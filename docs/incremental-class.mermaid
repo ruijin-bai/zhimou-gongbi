@@ -1,0 +1,37 @@
+%% 增量类图：数据模型变更（User.project_id / Project.is_active / 过滤 helper）
+%% 来源：docs/ARCHITECTURE_INCREMENTAL.md §三、§九附录
+
+classDiagram
+    class User {
+        +UUID id
+        +string username
+        +UserRole role
+        +bool is_active
+        +UUID project_id
+    }
+    class Project {
+        +UUID id
+        +string code
+        +ProjectStatus status
+        +bool is_active
+    }
+    class ProjectService {
+        +list_projects(db, status, include_inactive, viewer) List
+        +create_project(data, db) dict
+        +update_project(id, data, db) dict
+        +delete_project(id, db, force) void
+        +count_descendants(id, db) dict
+    }
+    class PermissionHelpers {
+        +require_admin() Dependency
+        +effective_project_id(user, requested) UUID|None
+        +assert_project_access(user, resource_pid) void
+    }
+    class ConflictException {
+        +int code = 409
+        +data counts
+    }
+    User "0..1" --> "0..1" Project : project_id(FK, SET NULL)
+    Project "1" --> "*" User : members(project_id)
+    ProjectService ..> PermissionHelpers : uses
+    PermissionHelpers ..> ConflictException : raises(409)

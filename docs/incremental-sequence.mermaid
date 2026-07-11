@@ -1,0 +1,91 @@
+%% 增量时序图：项目管理员 CRUD 与用户-项目归属隔离
+%% 来源：docs/ARCHITECTURE_INCREMENTAL.md §五
+
+%% === 5.1 管理员创建项目 ===
+sequenceDiagram
+    actor Admin as 管理员
+    participant FE as 前端(ProjectManagePage)
+    participant API as /projects (POST)
+    participant Perm as require_admin
+    participant Svc as ProjectService
+    participant DB as PostgreSQL
+    Admin->>FE: 填写表单（名称/编号/国家/位置/经理/开工日期/状态）
+    FE->>API: POST /projects (Bearer JWT)
+    API->>Perm: 校验角色=admin
+    alt 非 admin
+        Perm-->>FE: 403 无权限
+    else admin
+        Perm->>Svc: create_project(data)
+        Svc->>DB: INSERT projects
+        DB-->>Svc: 新项目行
+        Svc-->>API: Project dict
+        API-->>FE: 200 {data: project}
+        FE->>FE: 刷新列表 + 成功提示
+    end
+
+%% === 5.2 管理员删除（有下挂拦截） ===
+sequenceDiagram
+    actor Admin as 管理员
+    participant FE as 前端(ProjectManagePage)
+    participant API as /projects/{id} (DELETE)
+    participant Perm as require_admin
+    participant Svc as ProjectService
+    participant DB as PostgreSQL
+    Admin->>FE: 点击删除
+    FE->>API: DELETE /projects/{id} (force=false 默认)
+    API->>Perm: 校验 admin
+    Perm->>Svc: delete_project(id, force=false)
+    Svc->>DB: COUNT workpoints/images/daily_logs/weekly/monthly
+    DB-->>Svc: counts {workpoints:3, images:27, daily_logs:8, ...}
+    alt 任一>0 且 force=false
+        Svc-->>API: 抛 ConflictException(409, data=counts)
+        API-->>FE: 409 {data: counts}
+        FE->>FE: 弹窗"存在3工点/27影像/8日报"<br/>[级联删除(二次确认)] 默认禁用
+        Admin->>FE: 确认 force=true
+        FE->>API: DELETE /projects/{id}?force=true
+        API->>Svc: delete_project(id, force=true)
+        Svc->>DB: DELETE projects (FK CASCADE 清下挂)
+        DB-->>Svc: 成功
+        Svc-->>API: 200 删除成功
+        API-->>FE: 200
+    else 全部=0
+        Svc->>DB: DELETE projects
+        DB-->>Svc: 成功
+        Svc-->>API: 200
+    end
+
+%% === 5.3 技术员登录后数据过滤 ===
+sequenceDiagram
+    actor Tech as 技术员
+    participant FE as 前端(React)
+    participant API as 后端 API
+    participant Dep as get_current_user
+    participant Flt as effective_project_id
+    participant Svc as *Service
+    participant DB as PostgreSQL
+    Tech->>FE: 登录(technician/密码)
+    FE->>API: POST /auth/login
+    API->>DB: 校验密码
+    DB-->>API: user (project_id=IBETO-2024)
+    API-->>FE: {token, user(含 project_id)}
+    FE->>API: GET /projects (JWT)
+    API->>Dep: 解析 user
+    Dep->>Flt: 非 admin → 强制 project_id=user.project_id
+    Flt->>DB: SELECT projects WHERE id=user.project_id
+    DB-->>API: 仅 1 个项目
+    API-->>FE: [归属项目]
+    FE->>FE: setCurrentProject(唯一) + 锁定下拉(禁用切换)
+    Tech->>FE: 进入影像中心
+    FE->>API: GET /images?project_id=前端选中
+    API->>Flt: 非 admin → 忽略前端值，强制=user.project_id
+    Flt->>Svc: list_images(db, project_id=user.project_id)
+    Svc->>DB: SELECT site_images WHERE project_id=user.project_id
+    DB-->>API: 仅归属项目影像
+    API-->>FE: 影像列表
+    Tech->>FE: 尝试访问他人项目影像 GET /images/{other_id}
+    FE->>API: GET /images/{other_id}
+    API->>Svc: get_image(other_id)
+    Svc->>DB: 取影像 → project_id=OTHER
+    API->>Flt: assert_project_access(user, OTHER)
+    Flt-->>API: 抛 ForbiddenException(403)
+    API-->>FE: 403 越权
