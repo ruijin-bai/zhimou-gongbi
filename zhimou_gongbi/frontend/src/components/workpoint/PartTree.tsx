@@ -1,4 +1,8 @@
-/** PartTree — 施工部位结构树 */
+/**
+ * @deprecated PartTree — 施工部位结构树（已废弃）
+ * 方案 A 后节点即工点，分部分项树由 WorkpointTree 承载。
+ * 本文件仅保留以避免误删，已无任何引用，请勿在新代码中使用。
+ */
 import React from 'react'
 import { Box, Typography, IconButton, Collapse, List, ListItem, ListItemText, ListItemIcon } from '@mui/material'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'

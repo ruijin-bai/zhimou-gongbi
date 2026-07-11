@@ -3,8 +3,7 @@ import React, { useState, useCallback } from 'react'
 import { Box, Button, Typography, LinearProgress, Paper, Select, MenuItem, FormControl, InputLabel } from '@mui/material'
 import CloudUploadIcon from '@mui/icons-material/CloudUpload'
 import { imagesApi } from '../../api/images'
-import { workpointsApi } from '../../api/workpoints'
-import type { Workpoint, ConstructionPart, CaptureMethod } from '../../types'
+import type { Workpoint, CaptureMethod } from '../../types'
 import { CAPTURE_METHOD_LABELS } from '../../utils/constants'
 
 interface Props {
@@ -18,8 +17,6 @@ const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded }) => {
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState(0)
   const [workpointId, setWorkpointId] = useState('')
-  const [partId, setPartId] = useState('')
-  const [parts, setParts] = useState<ConstructionPart[]>([])
   const [captureMethod, setCaptureMethod] = useState<CaptureMethod>('phone')
 
   const handleDrop = useCallback((e: React.DragEvent) => {
@@ -36,23 +33,12 @@ const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded }) => {
     }
   }
 
-  const handleWorkpointChange = async (id: string) => {
-    setWorkpointId(id)
-    setPartId('')
-    if (id) {
-      const partsRes = await workpointsApi.getParts(id)
-      setParts(partsRes.data || [])
-    } else {
-      setParts([])
-    }
-  }
-
   const handleUpload = async () => {
     if (!workpointId || files.length === 0) return
     setUploading(true)
     setProgress(0)
     try {
-      const res = await imagesApi.upload(files, workpointId, partId || undefined, captureMethod)
+      const res = await imagesApi.upload(files, workpointId, undefined, captureMethod)
       setProgress(100)
       setFiles([])
       onUploaded?.()
@@ -68,23 +54,12 @@ const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded }) => {
       <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap' }}>
         <FormControl size="small" sx={{ minWidth: 200 }}>
           <InputLabel>选择工点</InputLabel>
-          <Select value={workpointId} onChange={(e) => handleWorkpointChange(e.target.value)} label="选择工点">
+          <Select value={workpointId} onChange={(e) => setWorkpointId(e.target.value)} label="选择工点">
             {workpoints.map((wp) => (
               <MenuItem key={wp.id} value={wp.id}>{wp.name}</MenuItem>
             ))}
           </Select>
         </FormControl>
-        {parts.length > 0 && (
-          <FormControl size="small" sx={{ minWidth: 200 }}>
-            <InputLabel>施工部位</InputLabel>
-            <Select value={partId} onChange={(e) => setPartId(e.target.value)} label="施工部位">
-              <MenuItem value="">不指定</MenuItem>
-              {parts.map((p) => (
-                <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-        )}
         <FormControl size="small" sx={{ minWidth: 120 }}>
           <InputLabel>采集方式</InputLabel>
           <Select value={captureMethod} onChange={(e) => setCaptureMethod(e.target.value as CaptureMethod)} label="采集方式">

@@ -75,7 +75,9 @@ export interface TokenResponse {
   user: UserBrief
 }
 
-// ===== 工点 =====
+// ===== 工点（多级分部分项树节点）=====
+export type NodeType = 'unit' | 'division' | 'subdivision' | 'inspection_batch'
+
 export interface Workpoint {
   id: string
   project_id: string | null
@@ -84,10 +86,31 @@ export interface Workpoint {
   manager: string | null
   status: WorkpointStatus
   description: string | null
+  // 树结构（方案 A：节点即工点）
+  parent_id: string | null
+  hierarchy_level: number
+  node_type: NodeType
+  code: string | null
+  // 进度产值（WP0-05）
+  start_date: string | null
+  planned_end_date: string | null
+  progress_percent: number | null
+  quantity_value: number | null
+  quantity_unit: string | null
+  output_value: number | null
   created_at: string
   updated_at: string
 }
 
+/** 嵌套树节点（children 递归） */
+export interface WorkpointNode extends Workpoint {
+  children: WorkpointNode[]
+}
+
+/**
+ * @deprecated 施工部位类型已废弃——节点即工点（Workpoint）。
+ * 保留类型定义仅为向后兼容，新代码请勿使用。
+ */
 export interface ConstructionPart {
   id: string
   workpoint_id: string
@@ -97,6 +120,23 @@ export interface ConstructionPart {
   created_at: string
   children?: ConstructionPart[]
 }
+
+// ===== 工点共享常量（集中维护，见 ARCHITECTURE 第十一节）=====
+export const NODE_TYPE_LABELS: Record<NodeType, string> = {
+  unit: '单位工程',
+  division: '分部工程',
+  subdivision: '分项工程',
+  inspection_batch: '检验批',
+}
+
+export const STATUS_LABELS: Record<WorkpointStatus, string> = {
+  active: '在建',
+  completed: '完工',
+  suspended: '暂停',
+}
+
+/** 工程量单位预设（Q3）+ 允许自定义 */
+export const QUANTITY_UNITS: string[] = ['m³', 't', '㎡', '个', 'm', 'kg', '延米']
 
 // ===== 影像 =====
 export interface SiteImage {

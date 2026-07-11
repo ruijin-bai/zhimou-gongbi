@@ -1,4 +1,8 @@
-/** WorkpointCard — 工点信息卡片 */
+/**
+ * @deprecated WorkpointCard — 工点信息卡片（已废弃）
+ * 方案 A 后工点管理由 WorkpointTree + WorkpointDetail 承载。
+ * 本文件仅保留以避免误删，已无任何引用，请勿在新代码中使用。
+ */
 import React from 'react'
 import { Card, CardContent, Typography, Box, Chip, Button } from '@mui/material'
 import LocationOnIcon from '@mui/icons-material/LocationOn'

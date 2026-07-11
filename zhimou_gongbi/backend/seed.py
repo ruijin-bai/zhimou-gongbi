@@ -1,4 +1,8 @@
-"""种子数据初始化脚本 — 4个项目×多工点×施工部位×影像×日报"""
+"""种子数据初始化脚本 — 4个项目×多工点（多级分部分项树）×影像×日报
+
+说明：方案 A 后节点即工点，工点树（单位工程→分部→分项→检验批）直接写入
+workpoints 表，不再写入已废弃的 construction_parts 表。
+"""
 import asyncio
 import os
 import sys
@@ -10,10 +14,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from sqlalchemy import select
 from app.database import async_session_factory, engine
-from app.models import Base, User, Workpoint, ConstructionPart, SiteImage, DailyLog, DailyLogImage, DailyLogStatus, RecognitionResult
+from app.models import Base, User, Workpoint, SiteImage, DailyLog, DailyLogImage, DailyLogStatus, RecognitionResult
 from app.models.project import Project, ProjectStatus
 from app.models.user import UserRole
-from app.models.workpoint import WorkpointStatus
+from app.models.workpoint import WorkpointStatus, NodeType
 from app.models.image import CaptureMethod, RecognitionStatus
 from app.models.recognition import RecognitionSource
 from app.core.security import hash_password
@@ -35,7 +39,7 @@ SEED_PROJECTS = [
     {"name": "尼日利亚阿夸伊博姆州SPFL疏浚吹填项目", "code": "SPFL-2024", "country": "尼日利亚", "location": "阿夸伊博姆州", "manager": "李经理", "status": ProjectStatus.active, "description": "SPFL疏浚吹填工程，含航道疏浚、吹填造陆等"},
 ]
 
-# 每个项目对应的工点
+# 每个项目对应的工点（单位工程，根节点）
 SEED_WORKPOINTS_BY_PROJECT = {
     "IBETO-2024": [
         {"name": "泊位施工区", "location": "伊贝托码头泊位段", "manager": "王继军", "status": WorkpointStatus.active, "description": "码头泊位主体结构施工"},
@@ -56,18 +60,118 @@ SEED_WORKPOINTS_BY_PROJECT = {
     ],
 }
 
-# 每个工点的施工部位
-SEED_PARTS_BY_WORKPOINT = {
-    "泊位施工区": [("沉箱预制", 0), ("沉箱安装", 0), ("胸墙施工", 0), ("码头面层", 0)],
-    "护岸施工区": [("护岸基槽开挖", 0), ("护岸抛石", 0), ("护面块体安装", 0)],
-    "疏浚施工区": [("港池疏浚", 0), ("航道疏浚", 0)],
-    "K15+000~K18+000路基工程": [("K15+200填方段", 0), ("K15+500挖方段", 0), ("K16+000边坡防护", 0), ("排水沟施工", 0)],
-    "跨河大桥工程": [("0#桥台", 0), ("1#墩柱", 0), ("2#墩柱", 0), ("预制梁场", 0), ("桥面铺装", 0)],
-    "K10+000~K15+000路基工程": [("K10+500填方段", 0), ("K11+200挖方段", 0), ("K12+000边坡防护", 0)],
-    "箱涵工程": [("基础开挖", 0), ("底板浇筑", 0), ("侧墙施工", 0), ("顶板浇筑", 0)],
-    "航道疏浚区": [("主航道疏浚", 0), ("支航道疏浚", 0)],
-    "吹填区A区": [("围堰施工", 0), ("吹填作业", 0), ("地基处理", 0)],
+# 每个单位工程（根节点）下的多级分部分项树（演示 ≥3 级：单位→分部→分项→检验批）
+# 说明：node_type ∈ unit/division/subdivision/inspection_batch
+SEED_TREE_BY_WORKPOINT = {
+    "泊位施工区": [
+        {"name": "基础工程", "node_type": "division", "children": [
+            {"name": "基础钢筋工程", "node_type": "subdivision", "progress": 45, "quantity_value": 120, "quantity_unit": "t", "output_value": 850000, "children": [
+                {"name": "基础钢筋绑扎检验批", "node_type": "inspection_batch", "progress": 60},
+            ]},
+            {"name": "基础混凝土工程", "node_type": "subdivision", "progress": 30, "quantity_value": 860, "quantity_unit": "m³", "output_value": 1200000, "children": []},
+        ]},
+        {"name": "上部结构", "node_type": "division", "children": [
+            {"name": "胸墙施工", "node_type": "subdivision", "progress": 55, "quantity_value": 320, "quantity_unit": "m³", "output_value": 540000, "children": []},
+        ]},
+    ],
+    "护岸施工区": [
+        {"name": "护岸基础", "node_type": "division", "children": [
+            {"name": "基槽开挖工程", "node_type": "subdivision", "progress": 70, "quantity_value": 1500, "quantity_unit": "m³", "output_value": 900000, "children": [
+                {"name": "基槽开挖检验批", "node_type": "inspection_batch", "progress": 80},
+            ]},
+            {"name": "抛石工程", "node_type": "subdivision", "progress": 40, "quantity_value": 2200, "quantity_unit": "m³", "output_value": 1500000, "children": []},
+        ]},
+    ],
+    "疏浚施工区": [
+        {"name": "疏浚工程", "node_type": "division", "children": [
+            {"name": "港池疏浚", "node_type": "subdivision", "progress": 65, "quantity_value": 120000, "quantity_unit": "m³", "output_value": 3600000, "children": []},
+            {"name": "航道疏浚", "node_type": "subdivision", "progress": 50, "quantity_value": 90000, "quantity_unit": "m³", "output_value": 2700000, "children": [
+                {"name": "航道疏浚检验批", "node_type": "inspection_batch", "progress": 50},
+            ]},
+        ]},
+    ],
+    "K15+000~K18+000路基工程": [
+        {"name": "路基土石方", "node_type": "division", "children": [
+            {"name": "填方工程", "node_type": "subdivision", "progress": 58, "quantity_value": 45000, "quantity_unit": "m³", "output_value": 1800000, "children": [
+                {"name": "K15+200填方检验批", "node_type": "inspection_batch", "progress": 70},
+            ]},
+            {"name": "挖方工程", "node_type": "subdivision", "progress": 42, "quantity_value": 30000, "quantity_unit": "m³", "output_value": 1200000, "children": []},
+            {"name": "边坡防护", "node_type": "subdivision", "progress": 35, "quantity_value": 1200, "quantity_unit": "㎡", "output_value": 360000, "children": []},
+        ]},
+    ],
+    "跨河大桥工程": [
+        {"name": "下部结构", "node_type": "division", "children": [
+            {"name": "桥台工程", "node_type": "subdivision", "progress": 60, "quantity_value": 1, "quantity_unit": "个", "output_value": 800000, "children": [
+                {"name": "0#桥台检验批", "node_type": "inspection_batch", "progress": 60},
+            ]},
+            {"name": "墩柱工程", "node_type": "subdivision", "progress": 48, "quantity_value": 2, "quantity_unit": "个", "output_value": 1500000, "children": []},
+        ]},
+        {"name": "上部结构", "node_type": "division", "children": [
+            {"name": "预制梁工程", "node_type": "subdivision", "progress": 30, "quantity_value": 5, "quantity_unit": "个", "output_value": 2000000, "children": []},
+            {"name": "桥面铺装", "node_type": "subdivision", "progress": 15, "quantity_value": 800, "quantity_unit": "㎡", "output_value": 640000, "children": []},
+        ]},
+    ],
+    "K10+000~K15+000路基工程": [
+        {"name": "路基土石方", "node_type": "division", "children": [
+            {"name": "填方工程", "node_type": "subdivision", "progress": 52, "quantity_value": 38000, "quantity_unit": "m³", "output_value": 1520000, "children": [
+                {"name": "K10+500填方检验批", "node_type": "inspection_batch", "progress": 52},
+            ]},
+            {"name": "挖方工程", "node_type": "subdivision", "progress": 38, "quantity_value": 25000, "quantity_unit": "m³", "output_value": 1000000, "children": []},
+        ]},
+    ],
+    "箱涵工程": [
+        {"name": "箱涵主体", "node_type": "division", "children": [
+            {"name": "基础工程", "node_type": "subdivision", "progress": 66, "quantity_value": 280, "quantity_unit": "m³", "output_value": 420000, "children": []},
+            {"name": "侧墙工程", "node_type": "subdivision", "progress": 44, "quantity_value": 190, "quantity_unit": "m³", "output_value": 380000, "children": [
+                {"name": "侧墙浇筑检验批", "node_type": "inspection_batch", "progress": 44},
+            ]},
+            {"name": "顶板工程", "node_type": "subdivision", "progress": 20, "quantity_value": 160, "quantity_unit": "m³", "output_value": 320000, "children": []},
+        ]},
+    ],
+    "航道疏浚区": [
+        {"name": "疏浚工程", "node_type": "division", "children": [
+            {"name": "主航道疏浚", "node_type": "subdivision", "progress": 72, "quantity_value": 200000, "quantity_unit": "m³", "output_value": 6000000, "children": [
+                {"name": "主航道疏浚检验批", "node_type": "inspection_batch", "progress": 72},
+            ]},
+            {"name": "支航道疏浚", "node_type": "subdivision", "progress": 55, "quantity_value": 80000, "quantity_unit": "m³", "output_value": 2400000, "children": []},
+        ]},
+    ],
+    "吹填区A区": [
+        {"name": "吹填工程", "node_type": "division", "children": [
+            {"name": "围堰工程", "node_type": "subdivision", "progress": 85, "quantity_value": 3000, "quantity_unit": "m", "output_value": 900000, "children": []},
+            {"name": "吹填作业", "node_type": "subdivision", "progress": 60, "quantity_value": 500000, "quantity_unit": "m³", "output_value": 7500000, "children": [
+                {"name": "吹填A区检验批", "node_type": "inspection_batch", "progress": 60},
+            ]},
+            {"name": "地基处理", "node_type": "subdivision", "progress": 40, "quantity_value": 40000, "quantity_unit": "㎡", "output_value": 1200000, "children": []},
+        ]},
+    ],
 }
+
+
+async def _create_tree(db, project, specs, parent, level):
+    """递归创建分部分项树节点（parent 为 Workpoint 或 None）"""
+    created = []
+    for spec in specs:
+        node = Workpoint(
+            project_id=project.id,
+            name=spec["name"],
+            node_type=NodeType[spec["node_type"]],
+            hierarchy_level=level,
+            parent_id=parent.id if parent else None,
+            status=WorkpointStatus.active,
+            progress_percent=spec.get("progress"),
+            quantity_value=spec.get("quantity_value"),
+            quantity_unit=spec.get("quantity_unit"),
+            output_value=spec.get("output_value"),
+            description=spec.get("description"),
+        )
+        db.add(node)
+        await db.flush()
+        created.append(node)
+        children = spec.get("children") or []
+        if children:
+            created.extend(await _create_tree(db, project, children, node, level + 1))
+    return created
 
 
 async def seed():
@@ -120,69 +224,61 @@ async def seed():
         tech_user = users["technician"]
         mgr_user = users["manager"]
 
-        # 3. 创建工点（关联到项目）
-        print("📋 创建工点...")
-        workpoints = []
+        # 3. 创建工点（单位工程 = 树根节点）+ 其下多级分部分项树
+        print("📋 创建工点（分部分项树）...")
+        workpoints = []  # (project, unit_workpoint)
         for code, wp_list in SEED_WORKPOINTS_BY_PROJECT.items():
             project = projects[code]
             for wp_data in wp_list:
-                wp = Workpoint(
+                unit = Workpoint(
                     project_id=project.id,
-                    **wp_data,
+                    name=wp_data["name"],
+                    location=wp_data.get("location"),
+                    manager=wp_data.get("manager"),
+                    status=wp_data.get("status", WorkpointStatus.active),
+                    description=wp_data.get("description"),
+                    node_type=NodeType.unit,
+                    hierarchy_level=0,
                 )
-                db.add(wp)
-                workpoints.append((project, wp))
+                db.add(unit)
+                await db.flush()
+                workpoints.append((project, unit))
+                # 递归创建其下的分部分项树（division→subdivision→inspection_batch）
+                tree_specs = SEED_TREE_BY_WORKPOINT.get(unit.name, [])
+                await _create_tree(db, project, tree_specs, unit, 1)
         await db.flush()
-        print(f"  ✅ 创建 {len(workpoints)} 个工点")
+        total_nodes = len(workpoints)
+        for _p, wp in workpoints:
+            total_nodes += len(SEED_TREE_BY_WORKPOINT.get(wp.name, []))
+        print(f"  ✅ 创建 {len(workpoints)} 个单位工程根节点 + 下级分部分项节点")
 
-        # 4. 创建施工部位
-        print("📋 创建施工部位...")
-        total_parts = 0
-        for project, wp in workpoints:
-            parts_list = SEED_PARTS_BY_WORKPOINT.get(wp.name, [])
-            for part_name, level in parts_list:
-                part = ConstructionPart(
-                    workpoint_id=wp.id,
-                    name=part_name,
-                    level=level,
-                )
-                db.add(part)
-                total_parts += 1
-        await db.flush()
-        print(f"  ✅ 创建 {total_parts} 个施工部位")
-
-        # 5. 创建影像记录（模拟，不实际存储文件）
+        # 4. 创建影像记录（模拟，不实际存储文件；关联到单位工程根节点）
         print("📋 创建影像记录...")
         total_images = 0
         today = date.today()
         for project, wp in workpoints:
-            parts_result = await db.execute(
-                select(ConstructionPart).where(ConstructionPart.workpoint_id == wp.id)
-            )
-            parts = parts_result.scalars().all()
-            for part in parts[:3]:  # 每个工点前3个部位各3张影像
-                for i in range(3):
-                    img = SiteImage(
-                        project_id=project.id,
-                        workpoint_id=wp.id,
-                        part_id=part.id,
-                        file_path=f"uploads/{wp.name[:10]}/{today.isoformat()}/img_{total_images+1}.jpg",
-                        thumbnail_path=f"uploads/{wp.name[:10]}/{today.isoformat()}/thumb_img_{total_images+1}.jpg",
-                        original_filename=f"DJI_{total_images+1:04d}.JPG",
-                        file_size=f"{2.5 + i * 0.3:.1f}MB",
-                        file_type="jpg",
-                        capture_time=datetime.now() - timedelta(hours=i),
-                        capture_method=CaptureMethod.drone if "疏浚" in wp.name or "吹填" in wp.name else CaptureMethod.phone,
-                        recognition_status=RecognitionStatus.pending if total_images % 3 != 0 else RecognitionStatus.recognized,
-                        uploaded_by=tech_user.id,
-                        exif_data={"width": 4000, "height": 3000, "format": "JPEG"},
-                    )
-                    db.add(img)
-                    total_images += 1
+            for i in range(3):
+                img = SiteImage(
+                    project_id=project.id,
+                    workpoint_id=wp.id,
+                    part_id=None,
+                    file_path=f"uploads/{wp.name[:10]}/{today.isoformat()}/img_{total_images+1}.jpg",
+                    thumbnail_path=f"uploads/{wp.name[:10]}/{today.isoformat()}/thumb_img_{total_images+1}.jpg",
+                    original_filename=f"DJI_{total_images+1:04d}.JPG",
+                    file_size=f"{2.5 + i * 0.3:.1f}MB",
+                    file_type="jpg",
+                    capture_time=datetime.now() - timedelta(hours=i),
+                    capture_method=CaptureMethod.drone if "疏浚" in wp.name or "吹填" in wp.name else CaptureMethod.phone,
+                    recognition_status=RecognitionStatus.pending if total_images % 3 != 0 else RecognitionStatus.recognized,
+                    uploaded_by=tech_user.id,
+                    exif_data={"width": 4000, "height": 3000, "format": "JPEG"},
+                )
+                db.add(img)
+                total_images += 1
         await db.flush()
         print(f"  ✅ 创建 {total_images} 张影像记录")
 
-        # 6. 为部分影像创建识别结果
+        # 5. 为部分影像创建识别结果
         print("📋 创建识别结果...")
         img_result = await db.execute(
             select(SiteImage).where(SiteImage.recognition_status == RecognitionStatus.recognized).limit(5)
@@ -207,7 +303,7 @@ async def seed():
         await db.flush()
         print(f"  ✅ 创建 {len(recognized_images)} 条识别结果")
 
-        # 7. 创建示例日报（每个项目1-2份）
+        # 6. 创建示例日报（每个项目1-2份，挂到单位工程根节点）
         print("📋 创建示例日报...")
         sample_logs = [
             # IBETO项目
@@ -216,7 +312,7 @@ async def seed():
                 "wp_idx": 0,
                 "date": today - timedelta(days=1),
                 "weather": "晴 32°C",
-                "construction_part": "沉箱预制",
+                "construction_part": "基础钢筋工程",
                 "process": "沉箱预制施工，第3批次沉箱浇筑",
                 "personnel": "预制组10人，测量组2人",
                 "machinery": "混凝土泵车×1，龙门吊×1",
@@ -231,7 +327,7 @@ async def seed():
                 "wp_idx": 1,
                 "date": today,
                 "weather": "多云 30°C",
-                "construction_part": "护岸抛石",
+                "construction_part": "抛石工程",
                 "process": "护岸基槽抛石施工",
                 "personnel": "抛石组8人，测量组2人",
                 "machinery": "挖掘机×2，自卸车×4",
@@ -247,7 +343,7 @@ async def seed():
                 "wp_idx": 0,
                 "date": today - timedelta(days=1),
                 "weather": "晴 31°C",
-                "construction_part": "K15+200填方段",
+                "construction_part": "填方工程",
                 "process": "路基填筑碾压，第3层填筑施工",
                 "personnel": "填筑组8人，测量组2人，安全员1人",
                 "machinery": "压路机×2，挖掘机×1，推土机×1",
@@ -262,7 +358,7 @@ async def seed():
                 "wp_idx": 1,
                 "date": today,
                 "weather": "多云 29°C",
-                "construction_part": "1#墩柱",
+                "construction_part": "墩柱工程",
                 "process": "墩柱混凝土浇筑",
                 "personnel": "钢筋组6人，混凝土组4人",
                 "machinery": "混凝土泵车×1，吊车×1",
@@ -278,7 +374,7 @@ async def seed():
                 "wp_idx": 0,
                 "date": today - timedelta(days=1),
                 "weather": "晴 31°C",
-                "construction_part": "K10+500填方段",
+                "construction_part": "填方工程",
                 "process": "路基填筑施工",
                 "personnel": "填筑组8人",
                 "machinery": "压路机×1，挖掘机×1",
@@ -293,7 +389,7 @@ async def seed():
                 "wp_idx": 1,
                 "date": today,
                 "weather": "多云 30°C",
-                "construction_part": "底板浇筑",
+                "construction_part": "基础工程",
                 "process": "箱涵底板混凝土浇筑",
                 "personnel": "钢筋组4人，混凝土组4人",
                 "machinery": "混凝土泵车×1",
@@ -335,14 +431,11 @@ async def seed():
                 "status": DailyLogStatus.draft,
             },
         ]
-
         for log_data in sample_logs:
             project_idx = log_data.pop("project_idx")
             wp_idx = log_data.pop("wp_idx")
-            # 找到对应项目的工点
             project_code = list(SEED_WORKPOINTS_BY_PROJECT.keys())[project_idx]
             project = projects[project_code]
-            # 找到该项目第wp_idx个工点
             wp_list = [wp for p, wp in workpoints if p == project]
             wp = wp_list[wp_idx] if wp_idx < len(wp_list) else workpoints[0][1]
 
@@ -358,7 +451,6 @@ async def seed():
         print(f"  ✅ 创建 {len(sample_logs)} 条示例日报")
 
         await db.commit()
-
     print("✅ 种子数据初始化完成！")
     print()
     print("🔑 默认账号：")

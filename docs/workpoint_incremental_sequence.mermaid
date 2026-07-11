@@ -1,0 +1,53 @@
+sequenceDiagram
+    autonumber
+    actor U as 技术员
+    participant FE as WorkpointPage
+    participant Tree as WorkpointTree
+    participant Detail as WorkpointDetail
+    participant API as /workpoints (FastAPI)
+    participant SVC as WorkpointService
+    participant DL as /daily-logs
+    participant IMG as /images
+
+    Note over FE: 进入工点管理页（携带 effective_project_id）
+    FE->>API: GET /workpoints/tree
+    API->>API: effective_project_id / assert_project_access
+    API->>SVC: list_nodes(project_id)
+    SVC->>SVC: _build_tree(nodes) 应用层组装
+    API-->>FE: WorkpointTreeNode[]
+    FE->>Tree: 渲染多级树(可展开/选中)
+
+    U->>Tree: 选中节点 N
+    Tree->>FE: onSelect(N.id)
+    par 下挂日报(复用现有接口)
+        FE->>DL: GET /daily-logs?workpoint_id=N.id
+        DL-->>Detail: DailyLog[] (分页)
+    and 下挂影像(复用现有接口)
+        FE->>IMG: GET /images?workpoint_id=N.id
+        IMG-->>Detail: SiteImage[] (含 thumbnail_path)
+    end
+    Detail->>U: 展示 基本信息/进度产值/日报/影像
+
+    U->>Tree: 右键「加子节点」于 N
+    Tree->>FE: onAddChild(N.id)
+    FE->>U: 打开 WorkpointFormDialog(父=N)
+    U->>FE: 填名称/层级/进度产值 提交
+    FE->>API: POST /workpoints {parent_id:N.id, node_type, ...进度产值}
+    API->>API: assert_project_access / effective_project_id
+    API->>SVC: create_node(data)
+    SVC->>SVC: 校验父节点同项目; hierarchy_level=父+1
+    SVC-->>API: 新节点 dict
+    API-->>FE: 200 新节点
+    FE->>Tree: 刷新树
+
+    U->>Detail: 切换状态 / 编辑字段 / 触发自动折算
+    FE->>API: PATCH /workpoints/{id}
+    API->>SVC: update_node(防环校验)
+    API-->>FE: 更新后节点
+    FE->>Detail: 刷新详情
+
+    U->>Tree: 删除节点 M (二次确认)
+    FE->>API: DELETE /workpoints/{M.id}
+    API->>SVC: delete(M) 自引用 CASCADE 删子树
+    API-->>FE: 200
+    FE->>Tree: 刷新树

@@ -90,6 +90,12 @@ def _migrate_sqlite_incremental_columns(conn) -> None:
     2. projects.is_active（启用/停用）
     3. 将存量 demo 用户（technician/manager/leader/docs）绑定到 IBETO-2024
        项目，仅当其 project_id 仍为 NULL（幂等，不重复写）。
+    4. workpoints 树结构列（parent_id 自引用 / hierarchy_level / node_type / code
+       / start_date / planned_end_date / progress_percent / quantity_value /
+       quantity_unit / output_value），缺失才 ALTER（幂等）。
+    5. 幂等并入 construction_parts → workpoints（复用同一 UUID 作为 workpoint.id，
+       按 level 升序、目标 id 守卫），并入后清空 construction_parts（保留空表以保全
+       site_images.part_id 外键）。依赖 PRAGMA foreign_keys=ON（见文件顶部事件监听）。
     """
     # 1. users.project_id
     existing = {row[1] for row in conn.execute(text("PRAGMA table_info(users)")).fetchall()}
@@ -119,7 +125,60 @@ def _migrate_sqlite_incremental_columns(conn) -> None:
             ),
             {"pid": ibeto_id},
         )
-    logger.info("✅ SQLite 增量列迁移完成")
+
+    # 4. workpoints 树结构列（幂等）
+    wp_existing = {row[1] for row in conn.execute(text("PRAGMA table_info(workpoints)")).fetchall()}
+    if "parent_id" not in wp_existing:
+        conn.execute(text("ALTER TABLE workpoints ADD COLUMN parent_id VARCHAR"))
+        try:
+            conn.execute(text("CREATE INDEX ix_workpoints_parent_id ON workpoints (parent_id)"))
+        except Exception:  # noqa: BLE001
+            pass
+    if "hierarchy_level" not in wp_existing:
+        conn.execute(text("ALTER TABLE workpoints ADD COLUMN hierarchy_level INTEGER NOT NULL DEFAULT 0"))
+    if "node_type" not in wp_existing:
+        conn.execute(text("ALTER TABLE workpoints ADD COLUMN node_type VARCHAR NOT NULL DEFAULT 'unit'"))
+    if "code" not in wp_existing:
+        conn.execute(text("ALTER TABLE workpoints ADD COLUMN code VARCHAR"))
+    if "start_date" not in wp_existing:
+        conn.execute(text("ALTER TABLE workpoints ADD COLUMN start_date DATE"))
+    if "planned_end_date" not in wp_existing:
+        conn.execute(text("ALTER TABLE workpoints ADD COLUMN planned_end_date DATE"))
+    if "progress_percent" not in wp_existing:
+        conn.execute(text("ALTER TABLE workpoints ADD COLUMN progress_percent INTEGER"))
+    if "quantity_value" not in wp_existing:
+        conn.execute(text("ALTER TABLE workpoints ADD COLUMN quantity_value NUMERIC(18,3)"))
+    if "quantity_unit" not in wp_existing:
+        conn.execute(text("ALTER TABLE workpoints ADD COLUMN quantity_unit VARCHAR(20)"))
+    if "output_value" not in wp_existing:
+        conn.execute(text("ALTER TABLE workpoints ADD COLUMN output_value NUMERIC(18,2)"))
+
+    # 5. 幂等并入 construction_parts → workpoints（复用 id）
+    part_rows = conn.execute(
+        text(
+            "SELECT id, workpoint_id, name, parent_id, level "
+            "FROM construction_parts ORDER BY level ASC"
+        )
+    ).fetchall()
+    for pid, wp_id, name, parent_id, level in part_rows:
+        already = conn.execute(text("SELECT 1 FROM workpoints WHERE id = :id"), {"id": pid}).fetchone()
+        if already:
+            continue
+        proj = conn.execute(text("SELECT project_id FROM workpoints WHERE id = :id"), {"id": wp_id}).fetchone()
+        proj_id = proj[0] if proj else None
+        node_type = "division" if level == 0 else "subdivision"
+        conn.execute(
+            text(
+                "INSERT INTO workpoints "
+                "(id, project_id, name, parent_id, hierarchy_level, node_type, status, description, created_at, updated_at) "
+                "VALUES (:id, :pid, :name, :parent_id, :lvl, :nt, 'active', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ),
+            {"id": pid, "pid": proj_id, "name": name, "parent_id": parent_id, "lvl": level, "nt": node_type},
+        )
+    # 并入后清空 construction_parts（保留空表以保全 site_images.part_id 外键）
+    conn.execute(text("DELETE FROM construction_parts"))
+
+    logger.info("✅ SQLite 增量列迁移完成（含 workpoints 树列 + construction_parts 并入）")
 
 
 async def init_db() -> None:

@@ -1,0 +1,116 @@
+classDiagram
+    %% ===== 枚举 =====
+    class WorkpointStatus {
+        <<enum>>
+        active 在建
+        completed 完工
+        suspended 暂停
+    }
+    class NodeType {
+        <<enum>>
+        unit 单位工程
+        division 分部工程
+        subdivision 分项工程
+        inspection_batch 检验批
+    }
+
+    %% ===== 核心数据模型：单一多级自引用树（节点即工点）=====
+    class Workpoint {
+        +UUID id
+        +UUID project_id  所属项目(FK)
+        +String name  名称
+        +String location  位置
+        +String manager  负责人
+        +WorkpointStatus status
+        +Text description
+        +UUID parent_id  自引用FK,可空=根
+        +Integer hierarchy_level  深度序号,0=根
+        +NodeType node_type  单位/分部/分项/检验批
+        +String code  分部分项编码(可空)
+        +Date start_date  开工日期
+        +Date planned_end_date  计划完工
+        +Integer progress_percent  形象进度 0-100
+        +Numeric quantity_value  工程量数值
+        +String quantity_unit  工程量单位
+        +Numeric output_value  产值(元)
+        +DateTime created_at
+        +DateTime updated_at
+    }
+
+    %% ===== 废弃但保留的兼容表（停止写入）=====
+    class ConstructionPart {
+        <<deprecated>>
+        +UUID id
+        +UUID workpoint_id
+        +String name
+        +UUID parent_id
+        +Integer level
+        +DateTime created_at
+    }
+
+    %% ===== 既有关联实体（字段不变）=====
+    class DailyLog {
+        +UUID id
+        +UUID workpoint_id
+        +Date date
+        +Text construction_part  自由文本部位
+    }
+    class SiteImage {
+        +UUID id
+        +UUID workpoint_id
+        +UUID part_id  废弃表遗留,可空
+        +String thumbnail_path
+    }
+
+    %% ===== 关系 =====
+    Workpoint "1" *--o "0..n" Workpoint : parent / children 自引用
+    Workpoint "1" --> "0..n" DailyLog : workpoint_id
+    Workpoint "1" --> "0..n" SiteImage : workpoint_id
+    Workpoint ..o SiteImage : part_id(遗留,可空)
+    note for Workpoint "ConstructionPart 表已废弃(保留空表以保证\nSiteImage.part_id 外键完整);日报/影像继续\n经 workpoint_id 关联本树节点。"
+
+    %% ===== Pydantic Schema（前后端契约）=====
+    class WorkpointCreate {
+        +project_id
+        +name
+        +parent_id 可选
+        +node_type
+        +code 可选
+        +start_date 可选
+        +planned_end_date 可选
+        +progress_percent 可选
+        +quantity_value 可选
+        +quantity_unit 可选
+        +output_value 可选
+        +status
+        +description 可选
+    }
+    class WorkpointUpdate {
+        +name 可选
+        +parent_id 可选(改父,防环)
+        +node_type 可选
+        +code 可选
+        +start_date 可选
+        +planned_end_date 可选
+        +progress_percent 可选
+        +quantity_value 可选
+        +quantity_unit 可选
+        +output_value 可选
+        +status 可选
+        +description 可选
+    }
+    class WorkpointTreeNode {
+        +id
+        +name
+        +node_type
+        +hierarchy_level
+        +status
+        +progress_percent 可选
+        +quantity_value 可选
+        +quantity_unit 可选
+        +output_value 可选
+        +children WorkpointTreeNode[]
+    }
+    WorkpointCreate ..> Workpoint : 写入
+    WorkpointUpdate ..> Workpoint : 更新
+    WorkpointTreeNode ..> Workpoint : 由 _build_tree 组装

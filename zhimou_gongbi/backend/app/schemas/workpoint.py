@@ -1,66 +1,63 @@
-"""工点/施工部位 Schema"""
-from datetime import datetime
+"""工点/分部分项树 Schema（Pydantic v2）"""
+from datetime import date, datetime
 from typing import List, Optional
+
 from pydantic import BaseModel, Field
 
-from app.models.workpoint import WorkpointStatus
-
-
-class ConstructionPartBase(BaseModel):
-    """施工部位基础"""
-    name: str
-    parent_id: Optional[str] = None
-    level: int = 0
-
-
-class ConstructionPartCreate(ConstructionPartBase):
-    """创建施工部位"""
-    pass
-
-
-class ConstructionPartResponse(ConstructionPartBase):
-    """施工部位响应"""
-    id: str
-    workpoint_id: str
-    created_at: datetime
-
-    class Config:
-        from_attributes = True
-
-
-class ConstructionPartTreeNode(ConstructionPartResponse):
-    """施工部位树节点"""
-    children: List["ConstructionPartTreeNode"] = []
+from app.models.workpoint import WorkpointStatus, NodeType
 
 
 class WorkpointBase(BaseModel):
-    """工点基础"""
+    """工点基础（含树结构 + 进度产值字段）"""
     project_id: Optional[str] = None
     name: str
     location: Optional[str] = None
     manager: Optional[str] = None
     status: WorkpointStatus = WorkpointStatus.active
     description: Optional[str] = None
+    # 树结构
+    parent_id: Optional[str] = None
+    node_type: NodeType = NodeType.unit
+    code: Optional[str] = None
+    # 进度产值（WP0-05）
+    start_date: Optional[date] = None
+    planned_end_date: Optional[date] = None
+    progress_percent: Optional[int] = Field(None, ge=0, le=100)
+    quantity_value: Optional[float] = None
+    quantity_unit: Optional[str] = None
+    output_value: Optional[float] = None
 
 
 class WorkpointCreate(WorkpointBase):
-    """创建工点"""
+    """创建工点节点"""
     pass
 
 
 class WorkpointUpdate(BaseModel):
-    """更新工点"""
+    """更新工点节点（全字段可选；改父走防环校验）"""
     project_id: Optional[str] = None
     name: Optional[str] = None
     location: Optional[str] = None
     manager: Optional[str] = None
     status: Optional[WorkpointStatus] = None
     description: Optional[str] = None
+    # 树结构
+    parent_id: Optional[str] = None
+    node_type: Optional[NodeType] = None
+    code: Optional[str] = None
+    # 进度产值
+    start_date: Optional[date] = None
+    planned_end_date: Optional[date] = None
+    progress_percent: Optional[int] = Field(None, ge=0, le=100)
+    quantity_value: Optional[float] = None
+    quantity_unit: Optional[str] = None
+    output_value: Optional[float] = None
 
 
 class WorkpointResponse(WorkpointBase):
     """工点响应"""
     id: str
+    hierarchy_level: int = 0
     created_at: datetime
     updated_at: datetime
 
@@ -68,10 +65,10 @@ class WorkpointResponse(WorkpointBase):
         from_attributes = True
 
 
-class WorkpointDetailResponse(WorkpointResponse):
-    """工点详情（含部位树）"""
-    parts: List[ConstructionPartResponse] = []
+class WorkpointTreeNode(WorkpointResponse):
+    """分部分项树节点（嵌套 children）"""
+    children: List["WorkpointTreeNode"] = []
 
 
 # 前向引用
-ConstructionPartTreeNode.model_rebuild()
+WorkpointTreeNode.model_rebuild()
