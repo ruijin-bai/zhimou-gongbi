@@ -5,6 +5,7 @@ from datetime import datetime, date
 
 from sqlalchemy import Column, String, Date, Integer, DateTime, ForeignKey, Enum as SAEnum, Text
 from sqlalchemy import UUID
+from app.core.db_types import StrSafeUUID
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -20,11 +21,11 @@ class WeeklyReport(Base):
     """周报表"""
     __tablename__ = "weekly_reports"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属项目")
+    id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属项目")
     week_start = Column(Date, nullable=False, index=True, comment="周开始日期")
     week_end = Column(Date, nullable=False, comment="周结束日期")
-    workpoint_id = Column(UUID(as_uuid=True), ForeignKey("workpoints.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属工点")
+    workpoint_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("workpoints.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属工点")
     progress = Column(Text, nullable=True, comment="本周进度")
     personnel_summary = Column(Text, nullable=True, comment="人员投入汇总")
     machinery_summary = Column(Text, nullable=True, comment="机械投入汇总")
@@ -48,10 +49,10 @@ class MonthlyReport(Base):
     """月报表"""
     __tablename__ = "monthly_reports"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属项目")
+    id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属项目")
     month = Column(String(7), nullable=False, index=True, comment="月份 YYYY-MM")
-    workpoint_id = Column(UUID(as_uuid=True), ForeignKey("workpoints.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属工点")
+    workpoint_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("workpoints.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属工点")
     progress = Column(Text, nullable=True, comment="本月进度")
     personnel_summary = Column(Text, nullable=True, comment="人员投入汇总")
     machinery_summary = Column(Text, nullable=True, comment="机械投入汇总")

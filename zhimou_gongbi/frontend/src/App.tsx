@@ -18,6 +18,7 @@ import DailyLogEditPage from './pages/DailyLogEditPage'
 import ReportPage from './pages/ReportPage'
 import WorkpointPage from './pages/WorkpointPage'
 import SettingsPage from './pages/SettingsPage'
+import ProjectManagePage from './pages/ProjectManagePage'
 import { Box, CircularProgress } from '@mui/material'
 
 /** ProtectedRoute — 认证守卫 */
@@ -50,6 +51,7 @@ const AppRoutes: React.FC = () => {
       <Route path="/reports" element={<ProtectedRoute><MainLayout><ReportPage /></MainLayout></ProtectedRoute>} />
       <Route path="/workpoints" element={<ProtectedRoute><MainLayout><WorkpointPage /></MainLayout></ProtectedRoute>} />
       <Route path="/settings" element={<ProtectedRoute><MainLayout><SettingsPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/settings/projects" element={<ProtectedRoute><MainLayout><ProjectManagePage /></MainLayout></ProtectedRoute>} />
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>

@@ -6,6 +6,7 @@ from datetime import datetime
 from sqlalchemy import Column, String, Float, DateTime, ForeignKey, Enum as SAEnum, JSON, Text
 from sqlalchemy import UUID
 from sqlalchemy.orm import relationship
+from app.core.db_types import StrSafeUUID
 
 from app.database import Base
 
@@ -20,8 +21,8 @@ class RecognitionResult(Base):
     """AI识别结果表（1:1 关联 SiteImage）"""
     __tablename__ = "recognition_results"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    image_id = Column(UUID(as_uuid=True), ForeignKey("site_images.id", ondelete="CASCADE"), nullable=False, unique=True, index=True, comment="关联影像")
+    id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    image_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("site_images.id", ondelete="CASCADE"), nullable=False, unique=True, index=True, comment="关联影像")
     # 6类施工要素
     construction_part = Column(Text, nullable=True, comment="施工部位")
     process = Column(Text, nullable=True, comment="工序内容")

@@ -3,8 +3,10 @@ import client from './client'
 import type { User, PaginatedResponse, UserRole } from '../types'
 
 export const usersApi = {
-  list: (page = 1, pageSize = 20, role?: UserRole) =>
-    client.get('/users', { params: { page, page_size: pageSize, role } }) as Promise<{ code: number; data: PaginatedResponse<User> }>,
+  list: (page = 1, pageSize = 20, role?: UserRole, projectId?: string | null) =>
+    client.get('/users', {
+      params: { page, page_size: pageSize, role, project_id: projectId ?? undefined },
+    }) as Promise<{ code: number; data: PaginatedResponse<User> }>,
 
   create: (data: { username: string; password: string; full_name: string; role: UserRole }) =>
     client.post('/users', data) as Promise<{ code: number; data: User }>,

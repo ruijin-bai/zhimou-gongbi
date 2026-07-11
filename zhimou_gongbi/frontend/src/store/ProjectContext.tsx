@@ -2,10 +2,14 @@
  * ProjectContext — 项目状态管理
  * currentProject（当前选中项目）/ projects（项目列表）/ setCurrentProject
  * 切换项目时自动保存到 localStorage，并触发 key 变化强制刷新
+ *
+ * 数据隔离收敛：后端已按角色过滤 /projects，这里仅消费结果。
+ * 非 admin 仅能拿到其归属项目 → 锁定下拉（不可切换）。
  */
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import type { Project } from '../types'
 import { projectsApi } from '../api/projects'
+import { useAuth } from '../hooks/useAuth'
 
 interface ProjectContextValue {
   projects: Project[]
@@ -14,17 +18,22 @@ interface ProjectContextValue {
   loading: boolean
   /** 当 currentProject.id 变化时自增，用于强制重新渲染页面 */
   projectKey: number
+  /** 是否允许切换项目（仅 admin 可切换；非 admin 锁定） */
+  canSwitchProject: boolean
+  /** 非 admin 且未分配项目时为真，前端应提示"联系管理员" */
+  noProjectAssigned: boolean
 }
 
 const ProjectContext = createContext<ProjectContextValue | undefined>(undefined)
 
 export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isAdmin } = useAuth()
   const [projects, setProjects] = useState<Project[]>([])
   const [currentProject, setCurrentProjectState] = useState<Project | null>(null)
   const [loading, setLoading] = useState(true)
   const [projectKey, setProjectKey] = useState(0)
 
-  // 初始化：加载项目列表
+  // 初始化：加载项目列表（后端已按角色过滤）
   useEffect(() => {
     projectsApi.list().then((res) => {
       const list = res.data || []
@@ -56,6 +65,9 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setProjectKey((k) => k + 1)
   }, [])
 
+  const canSwitchProject = !!isAdmin
+  const noProjectAssigned = !isAdmin && projects.length === 0
+
   return (
     <ProjectContext.Provider
       value={{
@@ -64,6 +76,8 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setCurrentProject,
         loading,
         projectKey,
+        canSwitchProject,
+        noProjectAssigned,
       }}
     >
       {children}

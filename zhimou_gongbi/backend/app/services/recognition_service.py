@@ -11,6 +11,7 @@ from sqlalchemy.orm import selectinload
 from app.ai.factory import AIServiceFactory
 from app.ai.base_provider import RecognitionElements
 from app.core.exceptions import NotFoundException
+from app.core.permissions import assert_project_access
 from app.models.image import SiteImage, RecognitionStatus
 from app.models.recognition import RecognitionResult, RecognitionSource
 from app.models.workpoint import Workpoint, ConstructionPart
@@ -26,8 +27,8 @@ class RecognitionService:
     """AI 识别服务"""
 
     @staticmethod
-    async def recognize_single(image_id: str, db: AsyncSession) -> dict:
-        """识别单张影像"""
+    async def recognize_single(image_id: str, db: AsyncSession, user: Optional[object] = None) -> dict:
+        """识别单张影像（user 非空时校验影像归属项目）"""
         # 获取影像
         result = await db.execute(
             select(SiteImage)
@@ -37,6 +38,8 @@ class RecognitionService:
         image = result.scalar_one_or_none()
         if not image:
             raise NotFoundException("影像不存在")
+        if user is not None:
+            assert_project_access(user, str(image.project_id) if image.project_id else None)
 
         # 获取 AI 供应商
         provider = AIServiceFactory.get_active_provider()
@@ -70,14 +73,14 @@ class RecognitionService:
         return elements.to_dict()
 
     @staticmethod
-    async def recognize_batch(image_ids: List[str], db: AsyncSession) -> List[dict]:
-        """批量识别（并发控制）"""
+    async def recognize_batch(image_ids: List[str], db: AsyncSession, user: Optional[object] = None) -> List[dict]:
+        """批量识别（并发控制；user 非空时逐张校验归属）"""
         semaphore = asyncio.Semaphore(MAX_CONCURRENT_RECOGNITIONS)
 
         async def _recognize_with_semaphore(image_id: str) -> dict:
             async with semaphore:
                 try:
-                    return await RecognitionService.recognize_single(image_id, db)
+                    return await RecognitionService.recognize_single(image_id, db, user)
                 except Exception as e:
                     logger.error("识别失败 image=%s: %s", image_id, e)
                     return {"image_id": image_id, "error": str(e)}
@@ -129,8 +132,15 @@ class RecognitionService:
         await db.flush()
 
     @staticmethod
-    async def get_result(image_id: str, db: AsyncSession) -> dict:
-        """获取识别结果"""
+    async def get_result(image_id: str, db: AsyncSession, user: Optional[object] = None) -> dict:
+        """获取识别结果（user 非空时校验影像归属项目）"""
+        img_result = await db.execute(select(SiteImage).where(SiteImage.id == image_id))
+        image = img_result.scalar_one_or_none()
+        if user is not None:
+            if image is None:
+                raise NotFoundException("影像不存在")
+            assert_project_access(user, str(image.project_id) if image.project_id else None)
+
         result = await db.execute(
             select(RecognitionResult).where(RecognitionResult.image_id == image_id)
         )

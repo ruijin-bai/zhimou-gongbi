@@ -1,4 +1,4 @@
-"""UserService — 用户 CRUD + 启用禁用"""
+"""UserService — 用户 CRUD + 启用禁用 + 项目归属"""
 import logging
 from typing import Optional
 
@@ -17,14 +17,23 @@ class UserService:
     """用户服务"""
 
     @staticmethod
-    async def list_users(db: AsyncSession, page: int = 1, page_size: int = 20, role: Optional[UserRole] = None) -> dict:
-        """用户列表（分页）"""
+    async def list_users(
+        db: AsyncSession,
+        page: int = 1,
+        page_size: int = 20,
+        role: Optional[UserRole] = None,
+        project_id: Optional[str] = None,
+    ) -> dict:
+        """用户列表（分页）；支持按角色与归属项目过滤（admin 成员管理用）。"""
         query = select(User).order_by(User.created_at.desc())
         count_query = select(func.count()).select_from(User)
 
         if role:
             query = query.where(User.role == role)
             count_query = count_query.where(User.role == role)
+        if project_id:
+            query = query.where(User.project_id == project_id)
+            count_query = count_query.where(User.project_id == project_id)
 
         total_result = await db.execute(count_query)
         total = total_result.scalar()
@@ -53,6 +62,7 @@ class UserService:
             full_name=data.full_name,
             role=data.role,
             is_active=True,
+            project_id=_to_uuid_str(data.project_id),
         )
         db.add(user)
         await db.flush()
@@ -61,7 +71,7 @@ class UserService:
 
     @staticmethod
     async def update_user(user_id: str, data: UserUpdate, db: AsyncSession) -> dict:
-        """更新用户"""
+        """更新用户（含 project_id 归属）"""
         result = await db.execute(select(User).where(User.id == user_id))
         user = result.scalar_one_or_none()
         if not user:
@@ -73,6 +83,8 @@ class UserService:
             user.role = data.role
         if data.is_active is not None:
             user.is_active = data.is_active
+        if data.project_id is not None:
+            user.project_id = _to_uuid_str(data.project_id)
 
         await db.flush()
         return _user_to_dict(user)
@@ -96,6 +108,17 @@ class UserService:
         return result.scalar_one_or_none()
 
 
+def _to_uuid_str(value) -> Optional[str]:
+    """将任意可转 UUID 的值规范为字符串；None/空串返回 None。"""
+    if value is None or value == "":
+        return None
+    try:
+        import uuid
+        return str(uuid.UUID(str(value)))
+    except (ValueError, AttributeError, TypeError):
+        return str(value)
+
+
 def _user_to_dict(user: User) -> dict:
     """User 对象转字典"""
     return {
@@ -104,6 +127,7 @@ def _user_to_dict(user: User) -> dict:
         "full_name": user.full_name,
         "role": user.role.value if user.role else "technician",
         "is_active": user.is_active,
+        "project_id": str(user.project_id) if user.project_id else None,
         "created_at": user.created_at.isoformat() if user.created_at else None,
         "updated_at": user.updated_at.isoformat() if user.updated_at else None,
     }

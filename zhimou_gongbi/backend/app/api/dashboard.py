@@ -1,11 +1,12 @@
 from uuid import UUID
-"""管理看板路由 — /dashboard kpi/heatmap/trend/input/issues/workpoint-summary"""
+"""管理看板路由 — /dashboard kpi/heatmap/trend/input/issues/workpoint-summary（注入项目过滤）"""
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import get_db, get_current_user
+from app.core.permissions import effective_project_id
 from app.models.user import User
 from app.schemas.common import ApiResponse
 from app.services.dashboard_service import DashboardService
@@ -19,8 +20,9 @@ async def get_kpi(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """KPI 汇总"""
-    result = await DashboardService.get_kpi(db, project_id=project_id)
+    """KPI 汇总（注入后端强制 project 过滤）"""
+    eff = effective_project_id(user, project_id)
+    result = await DashboardService.get_kpi(db, project_id=str(eff) if eff else None)
     return ApiResponse.success(data=result)
 
 
@@ -32,7 +34,8 @@ async def get_submission_heatmap(
     user: User = Depends(get_current_user),
 ):
     """提交状态热力图"""
-    result = await DashboardService.get_submission_heatmap(db, days, project_id=project_id)
+    eff = effective_project_id(user, project_id)
+    result = await DashboardService.get_submission_heatmap(db, days, project_id=str(eff) if eff else None)
     return ApiResponse.success(data=result)
 
 
@@ -44,7 +47,8 @@ async def get_progress_trend(
     user: User = Depends(get_current_user),
 ):
     """施工进度趋势"""
-    result = await DashboardService.get_progress_trend(db, days, project_id=project_id)
+    eff = effective_project_id(user, project_id)
+    result = await DashboardService.get_progress_trend(db, days, project_id=str(eff) if eff else None)
     return ApiResponse.success(data=result)
 
 
@@ -55,7 +59,8 @@ async def get_input_summary(
     user: User = Depends(get_current_user),
 ):
     """人员机械投入汇总"""
-    result = await DashboardService.get_input_summary(db, project_id=project_id)
+    eff = effective_project_id(user, project_id)
+    result = await DashboardService.get_input_summary(db, project_id=str(eff) if eff else None)
     return ApiResponse.success(data=result)
 
 
@@ -66,7 +71,8 @@ async def get_issues_distribution(
     user: User = Depends(get_current_user),
 ):
     """现场问题分布"""
-    result = await DashboardService.get_issues_distribution(db, project_id=project_id)
+    eff = effective_project_id(user, project_id)
+    result = await DashboardService.get_issues_distribution(db, project_id=str(eff) if eff else None)
     return ApiResponse.success(data=result)
 
 
@@ -77,5 +83,6 @@ async def get_workpoint_summary(
     user: User = Depends(get_current_user),
 ):
     """工点日报汇总"""
-    result = await DashboardService.get_workpoint_summary(db, project_id=project_id)
+    eff = effective_project_id(user, project_id)
+    result = await DashboardService.get_workpoint_summary(db, project_id=str(eff) if eff else None)
     return ApiResponse.success(data=result)

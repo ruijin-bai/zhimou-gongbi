@@ -8,6 +8,7 @@ export const useAuth = () => {
     isAdmin: auth.user?.role === 'admin',
     isManager: auth.user?.role === 'project_manager' || auth.user?.role === 'manager',
     isTechnician: auth.user?.role === 'technician',
+    projectId: auth.user?.project_id ?? null,
     canReview: auth.user?.role === 'project_manager' || auth.user?.role === 'manager' || auth.user?.role === 'admin',
   }
 }

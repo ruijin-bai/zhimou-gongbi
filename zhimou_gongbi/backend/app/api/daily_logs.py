@@ -1,14 +1,17 @@
 from uuid import UUID
-"""日报管理路由 — /daily-logs CRUD + submit/approve/return"""
+"""日报管理路由 — /daily-logs CRUD + submit/approve/return（注入项目过滤 + 越权校验）"""
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
 from app.dependencies import get_db, get_current_user
-from app.core.permissions import require_permission
-from app.models.user import User
-from app.models.daily_log import DailyLogStatus
+from app.core.permissions import require_permission, effective_project_id, assert_project_access
+from app.models.user import User, UserRole
+from app.models.daily_log import DailyLog, DailyLogStatus
+from app.models.workpoint import Workpoint
+from app.core.exceptions import NotFoundException
 from app.schemas.common import ApiResponse
 from app.schemas.daily_log import DailyLogCreate, DailyLogUpdate, ReturnRequest, BindImagesRequest
 from app.services.daily_log_service import DailyLogService
@@ -26,8 +29,11 @@ async def list_daily_logs(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """日报列表"""
-    result = await DailyLogService.list_daily_logs(db, page, page_size, workpoint_id, status, project_id=project_id)
+    """日报列表（注入后端强制 project 过滤）"""
+    eff = effective_project_id(user, project_id)
+    result = await DailyLogService.list_daily_logs(
+        db, page, page_size, workpoint_id, status, project_id=str(eff) if eff else None
+    )
     return ApiResponse.success(data=result)
 
 
@@ -37,7 +43,12 @@ async def create_daily_log(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """创建日报草稿"""
+    """创建日报草稿（非 admin 强制工点归属自身项目）"""
+    if user.role != UserRole.admin:
+        wp = (await db.execute(select(Workpoint).where(Workpoint.id == data.workpoint_id))).scalar_one_or_none()
+        if not wp:
+            raise NotFoundException("工点不存在")
+        assert_project_access(user, str(wp.project_id) if wp.project_id else None)
     result = await DailyLogService.create_daily_log(data, str(user.id), db)
     return ApiResponse.success(data=result, message="日报草稿创建成功")
 
@@ -48,7 +59,11 @@ async def create_from_recognition(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """根据识别结果生成日报草稿"""
+    """根据识别结果生成日报草稿（非 admin 强制工点归属）"""
+    if user.role != UserRole.admin and data.get("workpoint_id"):
+        wp = (await db.execute(select(Workpoint).where(Workpoint.id == data.get("workpoint_id")))).scalar_one_or_none()
+        if wp:
+            assert_project_access(user, str(wp.project_id) if wp.project_id else None)
     result = await DailyLogService.create_from_recognition(
         data.get("image_ids", []), data.get("workpoint_id", ""), data.get("date", ""), str(user.id), db
     )
@@ -61,9 +76,10 @@ async def get_daily_log(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """日报详情"""
-    result = await DailyLogService.get_daily_log(log_id, db)
-    return ApiResponse.success(data=result)
+    """日报详情（越权 403）"""
+    log = await DailyLogService.get_daily_log(log_id, db)
+    assert_project_access(user, log.get("project_id"))
+    return ApiResponse.success(data=log)
 
 
 @router.patch("/{log_id}")
@@ -73,7 +89,9 @@ async def update_daily_log(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """更新日报"""
+    """更新日报（越权 403）"""
+    log = await DailyLogService.get_daily_log(log_id, db)
+    assert_project_access(user, log.get("project_id"))
     result = await DailyLogService.update_daily_log(log_id, data, str(user.id), db)
     return ApiResponse.success(data=result, message="日报已保存")
 
@@ -84,7 +102,9 @@ async def delete_daily_log(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """删除日报"""
+    """删除日报（越权 403）"""
+    log = await DailyLogService.get_daily_log(log_id, db)
+    assert_project_access(user, log.get("project_id"))
     await DailyLogService.delete_daily_log(log_id, db)
     return ApiResponse.success(message="日报删除成功")
 
@@ -96,6 +116,8 @@ async def submit_daily_log(
     user: User = Depends(get_current_user),
 ):
     """提交复核"""
+    log = await DailyLogService.get_daily_log(log_id, db)
+    assert_project_access(user, log.get("project_id"))
     result = await DailyLogService.submit_daily_log(log_id, str(user.id), db)
     return ApiResponse.success(data=result, message="日报已提交复核")
 
@@ -130,7 +152,9 @@ async def bind_images(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """绑定影像"""
+    """绑定影像（越权 403）"""
+    log = await DailyLogService.get_daily_log(log_id, db)
+    assert_project_access(user, log.get("project_id"))
     await DailyLogService.bind_images(log_id, data.image_ids, db)
     return ApiResponse.success(message="影像绑定成功")
 
@@ -142,7 +166,9 @@ async def unbind_image(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """解绑影像"""
+    """解绑影像（越权 403）"""
+    log = await DailyLogService.get_daily_log(log_id, db)
+    assert_project_access(user, log.get("project_id"))
     await DailyLogService.unbind_image(log_id, image_id, db)
     return ApiResponse.success(message="影像解绑成功")
 
@@ -153,6 +179,8 @@ async def get_bound_images(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """获取日报绑定的影像"""
+    """获取日报绑定的影像（越权 403）"""
+    log = await DailyLogService.get_daily_log(log_id, db)
+    assert_project_access(user, log.get("project_id"))
     result = await DailyLogService.get_bound_images(log_id, db)
     return ApiResponse.success(data=result)

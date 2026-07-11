@@ -1,4 +1,6 @@
 """认证相关 Schema"""
+from typing import Optional
+
 from pydantic import BaseModel
 
 
@@ -21,6 +23,7 @@ class UserBrief(BaseModel):
     username: str
     full_name: str
     role: str
+    project_id: Optional[str] = None
 
 
 class RefreshTokenRequest(BaseModel):

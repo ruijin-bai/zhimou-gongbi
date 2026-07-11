@@ -5,6 +5,7 @@ from datetime import datetime, date
 
 from sqlalchemy import Column, String, Date, Integer, DateTime, ForeignKey, Enum as SAEnum, Text
 from sqlalchemy import UUID
+from app.core.db_types import StrSafeUUID
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -22,10 +23,10 @@ class DailyLog(Base):
     """施工日报表"""
     __tablename__ = "daily_logs"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属项目")
+    id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属项目")
     date = Column(Date, nullable=False, index=True, comment="日报日期")
-    workpoint_id = Column(UUID(as_uuid=True), ForeignKey("workpoints.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属工点")
+    workpoint_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("workpoints.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属工点")
     weather = Column(String(100), nullable=True, comment="天气")
     # 8 栏目内容
     construction_part = Column(Text, nullable=True, comment="施工部位")
@@ -38,7 +39,7 @@ class DailyLog(Base):
     next_day_plan = Column(Text, nullable=True, comment="次日计划")
     # 状态与版本
     status = Column(SAEnum(DailyLogStatus), nullable=False, default=DailyLogStatus.draft, comment="状态")
-    created_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, comment="编制人")
+    created_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=False, comment="编制人")
     version = Column(Integer, default=1, nullable=False, comment="版本号")
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False, comment="创建时间")
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间")
@@ -59,9 +60,9 @@ class DailyLogImage(Base):
     """日报-影像关联表（多对多）"""
     __tablename__ = "daily_log_images"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    daily_log_id = Column(UUID(as_uuid=True), ForeignKey("daily_logs.id", ondelete="CASCADE"), nullable=False, index=True, comment="日报ID")
-    image_id = Column(UUID(as_uuid=True), ForeignKey("site_images.id", ondelete="CASCADE"), nullable=False, index=True, comment="影像ID")
+    id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    daily_log_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("daily_logs.id", ondelete="CASCADE"), nullable=False, index=True, comment="日报ID")
+    image_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("site_images.id", ondelete="CASCADE"), nullable=False, index=True, comment="影像ID")
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False, comment="关联时间")
 
     # 关系

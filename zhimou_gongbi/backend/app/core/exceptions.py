@@ -37,6 +37,17 @@ class ValidationException(AppException):
         super().__init__(message=message, code=422, data=data)
 
 
+class ConflictException(AppException):
+    """资源冲突（如删除存在下挂数据的项目）
+
+    约定 data 携带各关联表的计数，例如：
+    {"workpoints": 3, "images": 27, "daily_logs": 8,
+     "weekly_reports": 0, "monthly_reports": 0}
+    """
+    def __init__(self, message: str = "资源冲突", data=None):
+        super().__init__(message=message, code=409, data=data)
+
+
 async def app_exception_handler(request: Request, exc: AppException):
     """全局应用异常处理器"""
     return JSONResponse(

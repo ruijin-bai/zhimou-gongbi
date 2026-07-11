@@ -1,4 +1,4 @@
-"""用户管理路由 — /users CRUD"""
+"""用户管理路由 — /users CRUD（成员管理支持按 project_id 过滤）"""
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
@@ -19,11 +19,12 @@ async def list_users(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     role: Optional[UserRole] = None,
+    project_id: Optional[str] = Query(None, description="按归属项目过滤（admin 成员管理）"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_permission("users:view")),
 ):
     """用户列表"""
-    result = await UserService.list_users(db, page, page_size, role)
+    result = await UserService.list_users(db, page, page_size, role, project_id=project_id)
     return ApiResponse.success(data=result)
 
 
@@ -45,7 +46,7 @@ async def update_user(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("users:edit")),
 ):
-    """更新用户"""
+    """更新用户（含 project_id 成员绑定/解绑）"""
     result = await UserService.update_user(user_id, data, db)
     return ApiResponse.success(data=result, message="用户更新成功")
 

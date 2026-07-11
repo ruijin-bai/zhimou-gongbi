@@ -1,12 +1,14 @@
-"""ProjectService — 项目 CRUD"""
+"""ProjectService — 项目 CRUD + 角色过滤 + 删除下挂校验"""
 import logging
 from typing import List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import NotFoundException, ValidationException
+from app.core.exceptions import NotFoundException, ValidationException, ConflictException
 from app.models.project import Project, ProjectStatus
+from app.models.workpoint import Workpoint
+from app.models.user import User, UserRole
 from app.schemas.project import ProjectCreate, ProjectUpdate
 
 logger = logging.getLogger(__name__)
@@ -16,14 +18,48 @@ class ProjectService:
     """项目服务"""
 
     @staticmethod
-    async def list_projects(db: AsyncSession, status: Optional[ProjectStatus] = None) -> List[dict]:
-        """项目列表"""
-        query = select(Project).order_by(Project.created_at.desc())
+    async def list_projects(
+        db: AsyncSession,
+        status: Optional[ProjectStatus] = None,
+        include_inactive: bool = False,
+        viewer: Optional[User] = None,
+    ) -> List[dict]:
+        """项目列表（按角色强制数据隔离）
+
+        - admin：默认返回 is_active=True 的项目；include_inactive=True 含停用项目。
+        - 非 admin：仅返回「归属且启用」的单一项目；未分配项目则返回空列表。
+        """
+        # 非 admin：强制只查归属且启用项目（忽略前端传入的 status / include_inactive）
+        if viewer is not None and viewer.role != UserRole.admin:
+            if viewer.project_id is None:
+                return []
+            query = (
+                select(Project)
+                .where(Project.id == viewer.project_id, Project.is_active == True)  # noqa: E712
+            )
+            result = await db.execute(query)
+            projects = result.scalars().all()
+            return [_project_to_dict(p, 0) for p in projects]
+
+        # admin：应用 is_active 过滤
+        query = select(Project)
+        if not include_inactive:
+            query = query.where(Project.is_active == True)  # noqa: E712
         if status:
             query = query.where(Project.status == status)
+        query = query.order_by(Project.created_at.desc())
         result = await db.execute(query)
         projects = result.scalars().all()
-        return [_project_to_dict(p) for p in projects]
+
+        # 批量统计各项目工点数
+        wp_counts = (
+            await db.execute(
+                select(Workpoint.project_id, func.count())
+                .group_by(Workpoint.project_id)
+            )
+        ).all()
+        count_map = {str(pid): c for pid, c in wp_counts}
+        return [_project_to_dict(p, count_map.get(str(p.id), 0)) for p in projects]
 
     @staticmethod
     async def create_project(data: ProjectCreate, db: AsyncSession) -> dict:
@@ -42,11 +78,12 @@ class ProjectService:
             status=data.status,
             description=data.description,
             start_date=data.start_date,
+            is_active=data.is_active,
         )
         db.add(project)
         await db.flush()
         logger.info("创建项目: %s (%s)", project.name, project.code)
-        return _project_to_dict(project)
+        return _project_to_dict(project, 0)
 
     @staticmethod
     async def get_project(project_id: str, db: AsyncSession) -> dict:
@@ -55,11 +92,11 @@ class ProjectService:
         project = result.scalar_one_or_none()
         if not project:
             raise NotFoundException("项目不存在")
-        return _project_to_dict(project)
+        return _project_to_dict(project, 0)
 
     @staticmethod
     async def update_project(project_id: str, data: ProjectUpdate, db: AsyncSession) -> dict:
-        """更新项目"""
+        """更新项目（支持 is_active 停用/恢复）"""
         result = await db.execute(select(Project).where(Project.id == project_id))
         project = result.scalar_one_or_none()
         if not project:
@@ -71,26 +108,73 @@ class ProjectService:
             if existing.scalar_one_or_none():
                 raise ValidationException(f"项目编号 {data.code} 已存在")
 
-        for field in ["name", "code", "country", "location", "manager", "status", "description", "start_date"]:
+        for field in [
+            "name", "code", "country", "location", "manager",
+            "status", "description", "start_date", "is_active",
+        ]:
             value = getattr(data, field, None)
             if value is not None:
                 setattr(project, field, value)
 
         await db.flush()
-        return _project_to_dict(project)
+        return _project_to_dict(project, 0)
 
     @staticmethod
-    async def delete_project(project_id: str, db: AsyncSession) -> None:
-        """删除项目"""
+    async def count_descendants(db: AsyncSession, project_id: str) -> dict:
+        """统计项目下挂的各业务表记录数（用于删除前校验）。"""
+        from app.models.image import SiteImage
+        from app.models.daily_log import DailyLog
+        from app.models.report import WeeklyReport, MonthlyReport
+
+        wp = (await db.execute(
+            select(func.count()).select_from(Workpoint).where(Workpoint.project_id == project_id)
+        )).scalar() or 0
+        img = (await db.execute(
+            select(func.count()).select_from(SiteImage).where(SiteImage.project_id == project_id)
+        )).scalar() or 0
+        dl = (await db.execute(
+            select(func.count()).select_from(DailyLog).where(DailyLog.project_id == project_id)
+        )).scalar() or 0
+        wr = (await db.execute(
+            select(func.count()).select_from(WeeklyReport).where(WeeklyReport.project_id == project_id)
+        )).scalar() or 0
+        mr = (await db.execute(
+            select(func.count()).select_from(MonthlyReport).where(MonthlyReport.project_id == project_id)
+        )).scalar() or 0
+        return {
+            "workpoints": wp,
+            "images": img,
+            "daily_logs": dl,
+            "weekly_reports": wr,
+            "monthly_reports": mr,
+        }
+
+    @staticmethod
+    async def delete_project(db: AsyncSession, project_id: str, force: bool = False) -> None:
+        """删除项目
+
+        - 默认（force=False）：若下挂任一业务表记录数 > 0，抛出 ConflictException(409)，
+          data 携带各表计数，供前端二次确认。
+        - force=True：直接删除（依赖 DB 外键 CASCADE 清下挂数据；不清理 uploads/ 物理文件，留 P2）。
+        """
         result = await db.execute(select(Project).where(Project.id == project_id))
         project = result.scalar_one_or_none()
         if not project:
             raise NotFoundException("项目不存在")
+
+        if not force:
+            counts = await ProjectService.count_descendants(db, project_id)
+            if any(v > 0 for v in counts.values()):
+                raise ConflictException(
+                    "项目下存在关联数据，无法删除；如需删除请先清空，或使用强制级联删除",
+                    data=counts,
+                )
+
         await db.delete(project)
         await db.flush()
 
 
-def _project_to_dict(p: Project) -> dict:
+def _project_to_dict(p: Project, workpoint_count: int = 0) -> dict:
     """Project 转 dict"""
     return {
         "id": str(p.id),
@@ -102,6 +186,8 @@ def _project_to_dict(p: Project) -> dict:
         "status": p.status.value if p.status else "active",
         "description": p.description,
         "start_date": p.start_date.isoformat() if p.start_date else None,
+        "is_active": bool(p.is_active),
+        "workpoint_count": workpoint_count,
         "created_at": p.created_at.isoformat() if p.created_at else None,
         "updated_at": p.updated_at.isoformat() if p.updated_at else None,
     }

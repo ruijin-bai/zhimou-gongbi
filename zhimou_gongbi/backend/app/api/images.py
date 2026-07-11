@@ -1,15 +1,19 @@
 from uuid import UUID
-"""影像管理路由 — /images upload/list/detail/file/thumbnail"""
+"""影像管理路由 — /images upload/list/detail/file/thumbnail（注入项目过滤 + 越权校验）"""
 import os
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, UploadFile, File, Form, Query
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
 from app.dependencies import get_db, get_current_user
-from app.models.user import User
-from app.models.image import CaptureMethod, RecognitionStatus
+from app.core.permissions import effective_project_id, assert_project_access
+from app.models.user import User, UserRole
+from app.models.image import SiteImage, CaptureMethod, RecognitionStatus
+from app.models.workpoint import Workpoint
+from app.core.exceptions import NotFoundException
 from app.schemas.common import ApiResponse
 from app.schemas.image import ImageMetadataUpdate
 from app.services.image_service import ImageService
@@ -30,9 +34,10 @@ async def list_images(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """影像列表（分页+筛选）"""
+    """影像列表（注入后端强制 project 过滤）"""
+    eff = effective_project_id(user, project_id)
     result = await image_service.list_images(
-        db, page, page_size, project_id, workpoint_id, part_id, recognition_status, capture_method
+        db, page, page_size, str(eff) if eff else None, workpoint_id, part_id, recognition_status, capture_method
     )
     return ApiResponse.success(data=result)
 
@@ -46,7 +51,12 @@ async def upload_images(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """批量上传影像"""
+    """批量上传影像（非 admin 强制校验工点归属自身项目）"""
+    wp = (await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))).scalar_one_or_none()
+    if not wp:
+        raise NotFoundException("工点不存在")
+    if user.role != UserRole.admin:
+        assert_project_access(user, str(wp.project_id) if wp.project_id else None)
     file_data = []
     for f in files:
         content = await f.read()
@@ -63,9 +73,10 @@ async def get_image(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """影像详情"""
-    result = await image_service.get_image(image_id, db)
-    return ApiResponse.success(data=result)
+    """影像详情（越权 403）"""
+    image = await image_service.get_image(image_id, db)
+    assert_project_access(user, image.get("project_id"))
+    return ApiResponse.success(data=image)
 
 
 @router.patch("/{image_id}")
@@ -75,7 +86,9 @@ async def update_image(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """更新影像元数据"""
+    """更新影像元数据（越权 403）"""
+    image = await image_service.get_image(image_id, db)
+    assert_project_access(user, image.get("project_id"))
     result = await image_service.update_image(image_id, data, db)
     return ApiResponse.success(data=result, message="影像元数据更新成功")
 
@@ -86,7 +99,9 @@ async def delete_image(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """删除影像"""
+    """删除影像（越权 403）"""
+    image = await image_service.get_image(image_id, db)
+    assert_project_access(user, image.get("project_id"))
     await image_service.delete_image(image_id, db)
     return ApiResponse.success(message="影像删除成功")
 
@@ -97,8 +112,9 @@ async def get_image_file(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """获取原图"""
+    """获取原图（越权 403）"""
     image = await image_service.get_image(image_id, db)
+    assert_project_access(user, image.get("project_id"))
     file_path = image.get("file_path", "")
     if file_path and os.path.exists(file_path):
         return FileResponse(file_path)
@@ -111,8 +127,9 @@ async def get_thumbnail(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """获取缩略图"""
+    """获取缩略图（越权 403）"""
     image = await image_service.get_image(image_id, db)
+    assert_project_access(user, image.get("project_id"))
     thumb_path = image.get("thumbnail_path") or image.get("file_path", "")
     if thumb_path and os.path.exists(thumb_path):
         return FileResponse(thumb_path)
@@ -125,6 +142,8 @@ async def get_related_logs(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """影像关联的日报列表（溯源）"""
+    """影像关联的日报列表（溯源，越权 403）"""
+    image = await image_service.get_image(image_id, db)
+    assert_project_access(user, image.get("project_id"))
     result = await image_service.get_related_logs(image_id, db)
     return ApiResponse.success(data=result)

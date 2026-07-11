@@ -1,10 +1,11 @@
-"""RBAC 角色权限 — API 级权限检查"""
+"""RBAC 角色权限 — API 级权限检查 + 项目数据隔离助手"""
 from typing import List, Optional
 
 from fastapi import Depends, HTTPException, status
 
-from app.models.user import UserRole
+from app.models.user import User, UserRole
 from app.dependencies import get_current_user
+from app.core.exceptions import ForbiddenException
 
 
 # 角色权限矩阵
@@ -62,3 +63,36 @@ def require_roles(roles: List[UserRole]):
             )
         return user
     return _check
+
+
+# 仅管理员可用的依赖（项目写接口 / 项目管理页后端守卫）
+require_admin = require_roles([UserRole.admin])
+
+
+def effective_project_id(user: User, requested: Optional[object]) -> Optional[object]:
+    """计算实际生效的 project_id（后端强制数据隔离核心）
+
+    - admin：使用前端传入的 requested（可为 None = 全部项目）
+    - 非 admin：忽略前端传入，强制返回 user.project_id（单值归属）
+    """
+    if user.role == UserRole.admin:
+        return requested
+    return user.project_id
+
+
+def assert_project_access(user: User, resource_project_id: Optional[object]) -> None:
+    """校验当前用户是否可访问某资源（越权返回 403）
+
+    - admin：全局可见，放行。
+    - 非 admin 且资源无归属：拒绝。
+    - 非 admin 且自身未分配项目：拒绝（前端提示联系管理员）。
+    - 非 admin 且资源归属 ≠ 自身归属：拒绝。
+    """
+    if user.role == UserRole.admin:
+        return
+    if resource_project_id is None:
+        raise ForbiddenException("无权限访问该资源")
+    if user.project_id is None:
+        raise ForbiddenException("用户未分配项目，请联系管理员")
+    if str(user.project_id) != str(resource_project_id):
+        raise ForbiddenException("无权限访问非归属项目的数据")

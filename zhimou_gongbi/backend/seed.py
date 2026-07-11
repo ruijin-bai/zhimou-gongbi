@@ -81,26 +81,7 @@ async def seed():
             print("⚠️  数据库已有数据，跳过种子初始化")
             return
 
-        # 1. 创建用户
-        print("📋 创建用户...")
-        users = {}
-        for u in SEED_USERS:
-            user = User(
-                username=u["username"],
-                password_hash=hash_password(u["password"]),
-                full_name=u["full_name"],
-                role=u["role"],
-                is_active=True,
-            )
-            db.add(user)
-            users[u["username"]] = user
-        await db.flush()
-        print(f"  ✅ 创建 {len(users)} 个用户")
-
-        tech_user = users["technician"]
-        mgr_user = users["manager"]
-
-        # 2. 创建项目
+        # 1. 先创建项目（供用户归属引用，避免引用未定义变量）
         print("📋 创建项目...")
         projects = {}
         for p_data in SEED_PROJECTS:
@@ -109,6 +90,35 @@ async def seed():
             projects[p_data["code"]] = project
         await db.flush()
         print(f"  ✅ 创建 {len(projects)} 个项目")
+
+        # 2. 创建用户（admin 不绑项目=全局可见；其余角色默认归属 IBETO-2024）
+        print("📋 创建用户...")
+        ibeto_id = projects["IBETO-2024"].id
+        # 角色 → 归属项目（admin 为 None 表示全局可见）
+        role_project_map = {
+            UserRole.admin: None,
+            UserRole.technician: ibeto_id,
+            UserRole.project_manager: ibeto_id,
+            UserRole.manager: ibeto_id,
+            UserRole.documenter: ibeto_id,
+        }
+        users = {}
+        for u in SEED_USERS:
+            user = User(
+                username=u["username"],
+                password_hash=hash_password(u["password"]),
+                full_name=u["full_name"],
+                role=u["role"],
+                is_active=True,
+                project_id=role_project_map.get(u["role"], ibeto_id),
+            )
+            db.add(user)
+            users[u["username"]] = user
+        await db.flush()
+        print(f"  ✅ 创建 {len(users)} 个用户")
+
+        tech_user = users["technician"]
+        mgr_user = users["manager"]
 
         # 3. 创建工点（关联到项目）
         print("📋 创建工点...")

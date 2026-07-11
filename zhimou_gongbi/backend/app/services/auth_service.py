@@ -45,6 +45,7 @@ class AuthService:
                 "username": user.username,
                 "full_name": user.full_name,
                 "role": user.role.value,
+                "project_id": str(user.project_id) if user.project_id else None,
             },
         }
 
@@ -71,4 +72,5 @@ class AuthService:
             "full_name": user.full_name,
             "role": user.role.value,
             "is_active": user.is_active,
+            "project_id": str(user.project_id) if user.project_id else None,
         }

@@ -5,6 +5,7 @@ from datetime import datetime
 
 from sqlalchemy import Column, String, DateTime, ForeignKey, Enum as SAEnum, JSON, Text
 from sqlalchemy import UUID
+from app.core.db_types import StrSafeUUID
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -29,10 +30,10 @@ class SiteImage(Base):
     """现场影像表"""
     __tablename__ = "site_images"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属项目")
-    workpoint_id = Column(UUID(as_uuid=True), ForeignKey("workpoints.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属工点")
-    part_id = Column(UUID(as_uuid=True), ForeignKey("construction_parts.id", ondelete="SET NULL"), nullable=True, index=True, comment="施工部位")
+    id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属项目")
+    workpoint_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("workpoints.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属工点")
+    part_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("construction_parts.id", ondelete="SET NULL"), nullable=True, index=True, comment="施工部位")
     file_path = Column(String(500), nullable=False, comment="文件路径")
     thumbnail_path = Column(String(500), nullable=True, comment="缩略图路径")
     original_filename = Column(String(255), nullable=True, comment="原始文件名")
@@ -41,7 +42,7 @@ class SiteImage(Base):
     capture_time = Column(DateTime, nullable=True, comment="拍摄时间(EXIF)")
     capture_method = Column(SAEnum(CaptureMethod), nullable=False, default=CaptureMethod.phone, comment="采集方式")
     recognition_status = Column(SAEnum(RecognitionStatus), nullable=False, default=RecognitionStatus.pending, comment="识别状态")
-    uploaded_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, comment="上传人")
+    uploaded_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=False, comment="上传人")
     exif_data = Column(JSON, nullable=True, comment="EXIF元数据")
     remark = Column(Text, nullable=True, comment="备注")
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False, comment="上传时间")

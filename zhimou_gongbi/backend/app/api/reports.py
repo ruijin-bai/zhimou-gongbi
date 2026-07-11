@@ -1,12 +1,16 @@
 from uuid import UUID
-"""周报月报路由 — /reports weekly/monthly generate/CRUD/submit"""
+"""周报月报路由 — /reports weekly/monthly（注入项目过滤 + 越权校验）"""
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
 from app.dependencies import get_db, get_current_user
+from app.core.permissions import effective_project_id, assert_project_access
 from app.models.user import User
+from app.models.report import WeeklyReport, MonthlyReport
+from app.core.exceptions import NotFoundException
 from app.schemas.common import ApiResponse
 from app.schemas.report import WeeklyReportGenerate, WeeklyReportUpdate, MonthlyReportGenerate, MonthlyReportUpdate
 from app.services.report_service import ReportService
@@ -23,8 +27,9 @@ async def list_weekly_reports(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """周报列表"""
-    result = await ReportService.list_weekly_reports(db, workpoint_id, project_id=project_id)
+    """周报列表（注入后端强制 project 过滤）"""
+    eff = effective_project_id(user, project_id)
+    result = await ReportService.list_weekly_reports(db, workpoint_id, project_id=str(eff) if eff else None)
     return ApiResponse.success(data=result)
 
 
@@ -45,9 +50,10 @@ async def get_weekly_report(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """周报详情"""
-    result = await ReportService.get_weekly_report(report_id, db)
-    return ApiResponse.success(data=result)
+    """周报详情（越权 403）"""
+    report = await ReportService.get_weekly_report(report_id, db)
+    assert_project_access(user, report.get("project_id"))
+    return ApiResponse.success(data=report)
 
 
 @router.patch("/weekly/{report_id}")
@@ -58,6 +64,8 @@ async def update_weekly_report(
     user: User = Depends(get_current_user),
 ):
     """更新周报"""
+    report = await ReportService.get_weekly_report(report_id, db)
+    assert_project_access(user, report.get("project_id"))
     result = await ReportService.update_weekly_report(report_id, data, db)
     return ApiResponse.success(data=result, message="周报已保存")
 
@@ -82,8 +90,9 @@ async def list_monthly_reports(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """月报列表"""
-    result = await ReportService.list_monthly_reports(db, workpoint_id, project_id=project_id)
+    """月报列表（注入后端强制 project 过滤）"""
+    eff = effective_project_id(user, project_id)
+    result = await ReportService.list_monthly_reports(db, workpoint_id, project_id=str(eff) if eff else None)
     return ApiResponse.success(data=result)
 
 
@@ -104,9 +113,10 @@ async def get_monthly_report(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """月报详情"""
-    result = await ReportService.get_monthly_report(report_id, db)
-    return ApiResponse.success(data=result)
+    """月报详情（越权 403）"""
+    report = await ReportService.get_monthly_report(report_id, db)
+    assert_project_access(user, report.get("project_id"))
+    return ApiResponse.success(data=report)
 
 
 @router.patch("/monthly/{report_id}")
@@ -117,6 +127,8 @@ async def update_monthly_report(
     user: User = Depends(get_current_user),
 ):
     """更新月报"""
+    report = await ReportService.get_monthly_report(report_id, db)
+    assert_project_access(user, report.get("project_id"))
     result = await ReportService.update_monthly_report(report_id, data, db)
     return ApiResponse.success(data=result, message="月报已保存")
 

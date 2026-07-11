@@ -16,6 +16,7 @@ class UserBase(BaseModel):
 class UserCreate(UserBase):
     """创建用户"""
     password: str = Field(..., min_length=6, max_length=128)
+    project_id: Optional[str] = None
 
 
 class UserUpdate(BaseModel):
@@ -23,6 +24,7 @@ class UserUpdate(BaseModel):
     full_name: Optional[str] = None
     role: Optional[UserRole] = None
     is_active: Optional[bool] = None
+    project_id: Optional[str] = None
 
 
 class UserResponse(BaseModel):
@@ -32,6 +34,7 @@ class UserResponse(BaseModel):
     full_name: str
     role: UserRole
     is_active: bool
+    project_id: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 

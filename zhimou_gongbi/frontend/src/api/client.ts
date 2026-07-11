@@ -55,7 +55,10 @@ client.interceptors.response.use(
       }
 
       const message = data?.message || `请求错误 (${status})`
-      return Promise.reject(new Error(message))
+      const err = new Error(message) as Error & { code?: number; data?: any }
+      err.code = status
+      err.data = data
+      return Promise.reject(err)
     }
     return Promise.reject(new Error('网络错误，请检查连接'))
   },

@@ -1,4 +1,4 @@
-"""AI 识别路由 — /recognition recognize/results/status"""
+"""AI 识别路由 — /recognition recognize/results/status（经 image.project_id 校验归属）"""
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,8 +24,8 @@ async def recognize(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """识别单张影像"""
-    result = await RecognitionService.recognize_single(request.image_id, db)
+    """识别单张影像（校验影像归属，越权 403）"""
+    result = await RecognitionService.recognize_single(request.image_id, db, user)
     return ApiResponse.success(data=result, message="识别完成")
 
 
@@ -35,8 +35,8 @@ async def recognize_batch(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """批量识别"""
-    result = await RecognitionService.recognize_batch(request.image_ids, db)
+    """批量识别（逐张校验归属）"""
+    result = await RecognitionService.recognize_batch(request.image_ids, db, user)
     return ApiResponse.success(data=result, message=f"批量识别完成（{len(request.image_ids)}张）")
 
 
@@ -46,8 +46,8 @@ async def get_result(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """获取识别结果"""
-    result = await RecognitionService.get_result(image_id, db)
+    """获取识别结果（校验影像归属，越权 403）"""
+    result = await RecognitionService.get_result(image_id, db, user)
     return ApiResponse.success(data=result)
 
 

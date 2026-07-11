@@ -19,7 +19,7 @@ interface TopBarProps {
 const TopBar: React.FC<TopBarProps> = ({ onMenuClick, sidebarWidth }) => {
   const navigate = useNavigate()
   const { user, logout } = useAuth()
-  const { projects, currentProject, setCurrentProject } = useProject()
+  const { projects, currentProject, setCurrentProject, canSwitchProject, noProjectAssigned } = useProject()
   const [anchorEl, setAnchorEl] = React.useState<HTMLElement | null>(null)
 
   const handleLogout = () => {
@@ -55,7 +55,16 @@ const TopBar: React.FC<TopBarProps> = ({ onMenuClick, sidebarWidth }) => {
           施工日志及报表自动生成平台
         </Typography>
 
-        {/* 项目选择下拉框 */}
+        {/* 未分配项目提示（非 admin 且未绑定项目） */}
+        {noProjectAssigned && (
+          <Chip
+            label="未分配项目，请联系管理员"
+            size="small"
+            sx={{ ml: 3, bgcolor: 'rgba(224,161,0,0.12)', color: '#E0A100' }}
+          />
+        )}
+
+        {/* 项目选择下拉框（非 admin 锁定，仅展示归属项目） */}
         <FormControl
           size="small"
           sx={{
@@ -75,6 +84,7 @@ const TopBar: React.FC<TopBarProps> = ({ onMenuClick, sidebarWidth }) => {
           <Select
             value={currentProject?.id || ''}
             onChange={handleProjectChange}
+            disabled={!canSwitchProject}
             displayEmpty
             renderValue={(value) => {
               if (!value) return <span style={{ color: '#5A6675' }}>选择项目...</span>

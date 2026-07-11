@@ -3,8 +3,9 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Column, String, Boolean, DateTime, Enum as SAEnum
+from sqlalchemy import Column, String, Boolean, DateTime, Enum as SAEnum, ForeignKey
 from sqlalchemy import UUID
+from app.core.db_types import StrSafeUUID
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -23,12 +24,20 @@ class User(Base):
     """用户表"""
     __tablename__ = "users"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     username = Column(String(50), unique=True, nullable=False, index=True, comment="用户名")
     password_hash = Column(String(255), nullable=False, comment="密码哈希")
     full_name = Column(String(100), nullable=False, comment="姓名")
     role = Column(SAEnum(UserRole), nullable=False, default=UserRole.technician, comment="角色")
     is_active = Column(Boolean, default=True, nullable=False, comment="是否启用")
+    # 单值项目归属：admin 为 NULL 表示全局可见；非 admin 强制按此 id 做数据隔离
+    project_id = Column(
+        StrSafeUUID(as_uuid=True),
+        ForeignKey("projects.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+        comment="归属项目（admin 为 NULL=全局可见）",
+    )
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False, comment="创建时间")
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间")
 
@@ -36,6 +45,8 @@ class User(Base):
     uploaded_images = relationship("SiteImage", back_populates="uploader", foreign_keys="SiteImage.uploaded_by")
     created_daily_logs = relationship("DailyLog", back_populates="creator", foreign_keys="DailyLog.created_by")
     operation_logs = relationship("OperationLog", back_populates="operator", foreign_keys="OperationLog.operator_id")
+    # 归属项目（反向）
+    project = relationship("Project", back_populates="members", foreign_keys=[project_id])
 
     def __repr__(self) -> str:
         return f"<User {self.username} ({self.role})>"

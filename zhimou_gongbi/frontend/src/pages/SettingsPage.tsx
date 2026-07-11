@@ -4,7 +4,8 @@ import { Box, Card, CardContent, Typography, Table, TableBody, TableCell, TableC
 import PersonAddIcon from '@mui/icons-material/PersonAdd'
 import PageHeader from '../components/common/PageHeader'
 import { usersApi } from '../api/users'
-import type { User, UserRole } from '../types'
+import { projectsApi } from '../api/projects'
+import type { User, UserRole, Project } from '../types'
 import { ROLE_LABELS } from '../utils/constants'
 import { formatDate } from '../utils/dateUtils'
 import { useAuth } from '../hooks/useAuth'
@@ -12,15 +13,38 @@ import { useAuth } from '../hooks/useAuth'
 const SettingsPage: React.FC = () => {
   const { isAdmin } = useAuth()
   const [users, setUsers] = useState<User[]>([])
+  const [projects, setProjects] = useState<Project[]>([])
   const [dialogOpen, setDialogOpen] = useState(false)
   const [newUser, setNewUser] = useState({ username: '', password: '', full_name: '', role: 'technician' as UserRole })
+  const [savingProjectId, setSavingProjectId] = useState<string | null>(null)
 
   const loadUsers = useCallback(async () => {
     const res = await usersApi.list(1, 100)
     setUsers(res.data?.items || [])
   }, [])
 
-  useEffect(() => { loadUsers() }, [loadUsers])
+  const loadProjects = useCallback(async () => {
+    try {
+      const res = await projectsApi.list(undefined, true)
+      setProjects(res.data || [])
+    } catch {
+      setProjects([])
+    }
+  }, [])
+
+  const handleProjectChange = async (u: User, projectId: string | null) => {
+    setSavingProjectId(u.id)
+    try {
+      await usersApi.update(u.id, { project_id: projectId })
+      setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, project_id: projectId } : x)))
+    } catch (err: any) {
+      alert(err?.message || '更新归属项目失败')
+    } finally {
+      setSavingProjectId(null)
+    }
+  }
+
+  useEffect(() => { loadUsers(); loadProjects() }, [loadUsers, loadProjects])
 
   const handleCreate = async () => {
     try {
@@ -53,6 +77,7 @@ const SettingsPage: React.FC = () => {
                   <TableCell>姓名</TableCell>
                   <TableCell>角色</TableCell>
                   <TableCell>状态</TableCell>
+                  <TableCell>归属项目</TableCell>
                   <TableCell>创建时间</TableCell>
                   <TableCell>操作</TableCell>
                 </TableRow>
@@ -64,6 +89,20 @@ const SettingsPage: React.FC = () => {
                     <TableCell sx={{ color: '#5A6675' }}>{u.full_name}</TableCell>
                     <TableCell><Chip label={ROLE_LABELS[u.role]} size="small" sx={{ bgcolor: '#EEF2F6', color: '#3D83BD' }} /></TableCell>
                     <TableCell><Chip label={u.is_active ? '启用' : '禁用'} size="small" sx={{ bgcolor: u.is_active ? 'rgba(46,125,91,0.12)' : 'rgba(192,57,43,0.12)', color: u.is_active ? '#2E7D5B' : '#C0392B' }} /></TableCell>
+                    <TableCell sx={{ minWidth: 160 }}>
+                      <FormControl size="small" fullWidth disabled={savingProjectId === u.id}>
+                        <Select
+                          value={u.project_id ?? ''}
+                          onChange={(e) => handleProjectChange(u, e.target.value ? e.target.value : null)}
+                          displayEmpty
+                        >
+                          <MenuItem value="">未分配</MenuItem>
+                          {projects.map((p) => (
+                            <MenuItem key={p.id} value={p.id}>{p.name}（{p.code}）</MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                    </TableCell>
                     <TableCell sx={{ color: '#5A6675' }}>{formatDate(u.created_at)}</TableCell>
                     <TableCell>
                       <Button size="small" onClick={async () => {

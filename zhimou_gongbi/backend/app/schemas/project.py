@@ -16,6 +16,7 @@ class ProjectBase(BaseModel):
     status: ProjectStatus = ProjectStatus.active
     description: Optional[str] = None
     start_date: Optional[date] = None
+    is_active: bool = True
 
 
 class ProjectCreate(ProjectBase):
@@ -33,11 +34,14 @@ class ProjectUpdate(BaseModel):
     status: Optional[ProjectStatus] = None
     description: Optional[str] = None
     start_date: Optional[date] = None
+    is_active: Optional[bool] = None
 
 
 class ProjectResponse(ProjectBase):
     """项目响应"""
     id: str
+    is_active: bool = True
+    workpoint_count: Optional[int] = None
     created_at: datetime
     updated_at: datetime
 

@@ -37,6 +37,8 @@ export interface Project {
   status: ProjectStatus
   description: string | null
   start_date: string | null
+  is_active: boolean
+  workpoint_count?: number | null
   created_at: string
   updated_at: string
 }
@@ -48,6 +50,7 @@ export interface User {
   full_name: string
   role: UserRole
   is_active: boolean
+  project_id?: string | null
   created_at: string
   updated_at: string
 }
@@ -57,6 +60,7 @@ export interface UserBrief {
   username: string
   full_name: string
   role: UserRole
+  project_id?: string | null
 }
 
 // ===== 认证 =====
