@@ -1,0 +1,130 @@
+from uuid import UUID
+"""影像管理路由 — /images upload/list/detail/file/thumbnail"""
+import os
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, UploadFile, File, Form, Query
+from fastapi.responses import FileResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.dependencies import get_db, get_current_user
+from app.models.user import User
+from app.models.image import CaptureMethod, RecognitionStatus
+from app.schemas.common import ApiResponse
+from app.schemas.image import ImageMetadataUpdate
+from app.services.image_service import ImageService
+
+router = APIRouter()
+image_service = ImageService()
+
+
+@router.get("")
+async def list_images(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    project_id: Optional[UUID] = None,
+    workpoint_id: Optional[str] = None,
+    part_id: Optional[str] = None,
+    recognition_status: Optional[RecognitionStatus] = None,
+    capture_method: Optional[CaptureMethod] = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """影像列表（分页+筛选）"""
+    result = await image_service.list_images(
+        db, page, page_size, project_id, workpoint_id, part_id, recognition_status, capture_method
+    )
+    return ApiResponse.success(data=result)
+
+
+@router.post("/upload")
+async def upload_images(
+    workpoint_id: str = Form(...),
+    part_id: Optional[str] = Form(None),
+    capture_method: CaptureMethod = Form(CaptureMethod.phone),
+    files: List[UploadFile] = File(...),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """批量上传影像"""
+    file_data = []
+    for f in files:
+        content = await f.read()
+        file_data.append((f.filename, content))
+    result = await image_service.upload_images(
+        file_data, workpoint_id, part_id, capture_method, str(user.id), db
+    )
+    return ApiResponse.success(data=result, message=f"成功上传 {len(result)} 张影像")
+
+
+@router.get("/{image_id}")
+async def get_image(
+    image_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """影像详情"""
+    result = await image_service.get_image(image_id, db)
+    return ApiResponse.success(data=result)
+
+
+@router.patch("/{image_id}")
+async def update_image(
+    image_id: str,
+    data: ImageMetadataUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """更新影像元数据"""
+    result = await image_service.update_image(image_id, data, db)
+    return ApiResponse.success(data=result, message="影像元数据更新成功")
+
+
+@router.delete("/{image_id}")
+async def delete_image(
+    image_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """删除影像"""
+    await image_service.delete_image(image_id, db)
+    return ApiResponse.success(message="影像删除成功")
+
+
+@router.get("/{image_id}/file")
+async def get_image_file(
+    image_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """获取原图"""
+    image = await image_service.get_image(image_id, db)
+    file_path = image.get("file_path", "")
+    if file_path and os.path.exists(file_path):
+        return FileResponse(file_path)
+    return ApiResponse.error(message="文件不存在", code=404)
+
+
+@router.get("/{image_id}/thumbnail")
+async def get_thumbnail(
+    image_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """获取缩略图"""
+    image = await image_service.get_image(image_id, db)
+    thumb_path = image.get("thumbnail_path") or image.get("file_path", "")
+    if thumb_path and os.path.exists(thumb_path):
+        return FileResponse(thumb_path)
+    return ApiResponse.error(message="缩略图不存在", code=404)
+
+
+@router.get("/{image_id}/related-logs")
+async def get_related_logs(
+    image_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """影像关联的日报列表（溯源）"""
+    result = await image_service.get_related_logs(image_id, db)
+    return ApiResponse.success(data=result)

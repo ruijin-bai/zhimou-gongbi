@@ -1,0 +1,267 @@
+/**
+ * TypeScript 类型定义 — 与后端 Pydantic schema 对齐
+ */
+
+// ===== 枚举 =====
+export type UserRole = 'technician' | 'project_manager' | 'manager' | 'documenter' | 'admin'
+export type WorkpointStatus = 'active' | 'completed' | 'suspended'
+export type CaptureMethod = 'drone' | 'phone' | 'camera' | 'surveillance'
+export type RecognitionStatus = 'pending' | 'recognized' | 'failed'
+export type RecognitionSource = 'ai' | 'rule_engine'
+export type DailyLogStatus = 'draft' | 'pending_review' | 'submitted' | 'returned'
+export type ReportStatus = 'draft' | 'submitted'
+export type ProjectStatus = 'active' | 'completed' | 'paused'
+
+// ===== 通用响应 =====
+export interface ApiResponse<T = any> {
+  code: number
+  message: string
+  data: T
+}
+
+export interface PaginatedResponse<T> {
+  items: T[]
+  total: number
+  page: number
+  page_size: number
+}
+
+// ===== 项目 =====
+export interface Project {
+  id: string
+  name: string
+  code: string
+  country: string | null
+  location: string | null
+  manager: string | null
+  status: ProjectStatus
+  description: string | null
+  start_date: string | null
+  created_at: string
+  updated_at: string
+}
+
+// ===== 用户 =====
+export interface User {
+  id: string
+  username: string
+  full_name: string
+  role: UserRole
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface UserBrief {
+  id: string
+  username: string
+  full_name: string
+  role: UserRole
+}
+
+// ===== 认证 =====
+export interface LoginRequest {
+  username: string
+  password: string
+}
+
+export interface TokenResponse {
+  access_token: string
+  token_type: string
+  user: UserBrief
+}
+
+// ===== 工点 =====
+export interface Workpoint {
+  id: string
+  project_id: string | null
+  name: string
+  location: string | null
+  manager: string | null
+  status: WorkpointStatus
+  description: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ConstructionPart {
+  id: string
+  workpoint_id: string
+  name: string
+  parent_id: string | null
+  level: number
+  created_at: string
+  children?: ConstructionPart[]
+}
+
+// ===== 影像 =====
+export interface SiteImage {
+  id: string
+  project_id: string | null
+  workpoint_id: string
+  part_id: string | null
+  file_path: string
+  thumbnail_path: string | null
+  original_filename: string | null
+  file_size: string | null
+  file_type: string | null
+  capture_time: string | null
+  capture_method: CaptureMethod
+  recognition_status: RecognitionStatus
+  uploaded_by: string
+  exif_data: Record<string, any> | null
+  remark: string | null
+  created_at: string
+}
+
+export interface ImageDetail extends SiteImage {
+  recognition_result?: RecognitionResult | null
+}
+
+// ===== 识别结果 =====
+export interface RecognitionResult {
+  id: string
+  image_id: string
+  construction_part: string | null
+  process: string | null
+  personnel: string | null
+  machinery: string | null
+  materials: string | null
+  completion_status: string | null
+  issues: string | null
+  confidence: number
+  source: RecognitionSource
+  ai_provider: string | null
+  original_elements: Record<string, any> | null
+  created_at: string
+  updated_at: string
+}
+
+export interface AIStatus {
+  provider: string
+  mode: string
+  available: boolean
+  api_key_configured: boolean
+}
+
+// ===== 日报 =====
+export interface DailyLog {
+  id: string
+  project_id: string | null
+  date: string
+  workpoint_id: string
+  weather: string | null
+  construction_part: string | null
+  process: string | null
+  personnel: string | null
+  machinery: string | null
+  materials: string | null
+  completion: string | null
+  issues: string | null
+  next_day_plan: string | null
+  status: DailyLogStatus
+  created_by: string
+  version: number
+  image_count: number
+  created_at: string
+  updated_at: string
+  submitted_at: string | null
+}
+
+export interface DailyLogDetail extends DailyLog {
+  images: BoundImage[]
+}
+
+export interface BoundImage {
+  id: string
+  file_path: string
+  thumbnail_path: string | null
+  original_filename: string | null
+  recognition_status: RecognitionStatus
+  capture_time: string | null
+}
+
+// ===== 报表 =====
+export interface WeeklyReport {
+  id: string
+  project_id: string | null
+  week_start: string
+  week_end: string
+  workpoint_id: string
+  progress: string | null
+  personnel_summary: string | null
+  machinery_summary: string | null
+  materials_summary: string | null
+  issues_summary: string | null
+  next_week_plan: string | null
+  status: ReportStatus
+  version: number
+  created_at: string
+  updated_at: string
+}
+
+export interface MonthlyReport {
+  id: string
+  project_id: string | null
+  month: string
+  workpoint_id: string
+  progress: string | null
+  personnel_summary: string | null
+  machinery_summary: string | null
+  materials_summary: string | null
+  issues_summary: string | null
+  next_month_plan: string | null
+  status: ReportStatus
+  version: number
+  created_at: string
+  updated_at: string
+}
+
+// ===== 看板 =====
+export interface KpiData {
+  today_submission_rate: number
+  active_workpoints: number
+  today_personnel: number
+  pending_issues: number
+  pending_review_count: number
+  total_images: number
+  total_daily_logs: number
+}
+
+export interface HeatmapItem {
+  workpoint_name: string
+  date: string
+  status: string
+}
+
+export interface SubmissionHeatmapData {
+  items: HeatmapItem[]
+  workpoints: string[]
+  dates: string[]
+}
+
+export interface TrendItem {
+  date: string
+  progress: number
+  workpoint_name: string
+}
+
+export interface InputSummaryItem {
+  workpoint_name: string
+  personnel: number
+  machinery: number
+}
+
+export interface IssueItem {
+  category: string
+  count: number
+}
+
+export interface WorkpointSummaryItem {
+  workpoint_id: string
+  workpoint_name: string
+  today_log_status: string
+  total_logs: number
+  submitted_count: number
+  pending_count: number
+}

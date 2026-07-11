@@ -1,0 +1,68 @@
+"""识别结果 Schema"""
+from datetime import datetime
+from typing import Any, List, Optional
+from pydantic import BaseModel
+
+from app.models.recognition import RecognitionSource
+
+
+class RecognitionElements(BaseModel):
+    """6类施工要素"""
+    construction_part: Optional[str] = None
+    process: Optional[str] = None
+    personnel: Optional[str] = None
+    machinery: Optional[str] = None
+    materials: Optional[str] = None
+    completion_status: Optional[str] = None
+    issues: Optional[str] = None
+
+
+class RecognizeRequest(BaseModel):
+    """识别请求（单张）"""
+    image_id: str
+
+
+class RecognizeBatchRequest(BaseModel):
+    """批量识别请求"""
+    image_ids: List[str]
+
+
+class RecognitionResultUpdate(BaseModel):
+    """更新识别结果（人工校核）"""
+    construction_part: Optional[str] = None
+    process: Optional[str] = None
+    personnel: Optional[str] = None
+    machinery: Optional[str] = None
+    materials: Optional[str] = None
+    completion_status: Optional[str] = None
+    issues: Optional[str] = None
+
+
+class RecognitionResultResponse(BaseModel):
+    """识别结果响应"""
+    id: str
+    image_id: str
+    construction_part: Optional[str] = None
+    process: Optional[str] = None
+    personnel: Optional[str] = None
+    machinery: Optional[str] = None
+    materials: Optional[str] = None
+    completion_status: Optional[str] = None
+    issues: Optional[str] = None
+    confidence: float
+    source: RecognitionSource
+    ai_provider: Optional[str] = None
+    original_elements: Optional[Any] = None
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class AIStatusResponse(BaseModel):
+    """AI服务状态"""
+    provider: str
+    mode: str  # "real" 或 "fallback"
+    available: bool
+    api_key_configured: bool

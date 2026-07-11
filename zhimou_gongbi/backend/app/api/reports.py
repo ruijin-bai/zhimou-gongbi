@@ -1,0 +1,132 @@
+from uuid import UUID
+"""周报月报路由 — /reports weekly/monthly generate/CRUD/submit"""
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.dependencies import get_db, get_current_user
+from app.models.user import User
+from app.schemas.common import ApiResponse
+from app.schemas.report import WeeklyReportGenerate, WeeklyReportUpdate, MonthlyReportGenerate, MonthlyReportUpdate
+from app.services.report_service import ReportService
+
+router = APIRouter()
+
+
+# ===== 周报 =====
+
+@router.get("/weekly")
+async def list_weekly_reports(
+    project_id: Optional[UUID] = None,
+    workpoint_id: Optional[str] = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """周报列表"""
+    result = await ReportService.list_weekly_reports(db, workpoint_id, project_id=project_id)
+    return ApiResponse.success(data=result)
+
+
+@router.post("/weekly/generate")
+async def generate_weekly_report(
+    data: WeeklyReportGenerate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """生成周报草稿"""
+    result = await ReportService.generate_weekly_report(data.week_start.isoformat(), data.workpoint_id, db)
+    return ApiResponse.success(data=result, message="周报草稿生成成功")
+
+
+@router.get("/weekly/{report_id}")
+async def get_weekly_report(
+    report_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """周报详情"""
+    result = await ReportService.get_weekly_report(report_id, db)
+    return ApiResponse.success(data=result)
+
+
+@router.patch("/weekly/{report_id}")
+async def update_weekly_report(
+    report_id: str,
+    data: WeeklyReportUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """更新周报"""
+    result = await ReportService.update_weekly_report(report_id, data, db)
+    return ApiResponse.success(data=result, message="周报已保存")
+
+
+@router.post("/weekly/{report_id}/submit")
+async def submit_weekly_report(
+    report_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """提交周报"""
+    result = await ReportService.submit_weekly_report(report_id, db)
+    return ApiResponse.success(data=result, message="周报已提交")
+
+
+# ===== 月报 =====
+
+@router.get("/monthly")
+async def list_monthly_reports(
+    project_id: Optional[UUID] = None,
+    workpoint_id: Optional[str] = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """月报列表"""
+    result = await ReportService.list_monthly_reports(db, workpoint_id, project_id=project_id)
+    return ApiResponse.success(data=result)
+
+
+@router.post("/monthly/generate")
+async def generate_monthly_report(
+    data: MonthlyReportGenerate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """生成月报草稿"""
+    result = await ReportService.generate_monthly_report(data.month, data.workpoint_id, db)
+    return ApiResponse.success(data=result, message="月报草稿生成成功")
+
+
+@router.get("/monthly/{report_id}")
+async def get_monthly_report(
+    report_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """月报详情"""
+    result = await ReportService.get_monthly_report(report_id, db)
+    return ApiResponse.success(data=result)
+
+
+@router.patch("/monthly/{report_id}")
+async def update_monthly_report(
+    report_id: str,
+    data: MonthlyReportUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """更新月报"""
+    result = await ReportService.update_monthly_report(report_id, data, db)
+    return ApiResponse.success(data=result, message="月报已保存")
+
+
+@router.post("/monthly/{report_id}/submit")
+async def submit_monthly_report(
+    report_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """提交月报"""
+    result = await ReportService.submit_monthly_report(report_id, db)
+    return ApiResponse.success(data=result, message="月报已提交")

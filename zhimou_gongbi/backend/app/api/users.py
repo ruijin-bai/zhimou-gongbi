@@ -1,0 +1,62 @@
+"""用户管理路由 — /users CRUD"""
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.dependencies import get_db, get_current_user
+from app.core.permissions import require_permission
+from app.models.user import User, UserRole
+from app.schemas.common import ApiResponse
+from app.schemas.user import UserCreate, UserUpdate, ResetPasswordRequest
+from app.services.user_service import UserService
+
+router = APIRouter()
+
+
+@router.get("")
+async def list_users(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    role: Optional[UserRole] = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_permission("users:view")),
+):
+    """用户列表"""
+    result = await UserService.list_users(db, page, page_size, role)
+    return ApiResponse.success(data=result)
+
+
+@router.post("")
+async def create_user(
+    data: UserCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_permission("users:create")),
+):
+    """创建用户"""
+    result = await UserService.create_user(data, db)
+    return ApiResponse.success(data=result, message="用户创建成功")
+
+
+@router.patch("/{user_id}")
+async def update_user(
+    user_id: str,
+    data: UserUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("users:edit")),
+):
+    """更新用户"""
+    result = await UserService.update_user(user_id, data, db)
+    return ApiResponse.success(data=result, message="用户更新成功")
+
+
+@router.post("/{user_id}/reset-password")
+async def reset_password(
+    user_id: str,
+    data: ResetPasswordRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_permission("users:edit")),
+):
+    """重置密码"""
+    await UserService.reset_password(user_id, data.new_password, db)
+    return ApiResponse.success(message="密码重置成功")

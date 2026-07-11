@@ -1,0 +1,218 @@
+/**
+ * RecognitionWorkbench — 三栏工作台（核心演示页）
+ * 左栏：影像列表 / 中栏：大图+标注 / 右栏：识别结果卡片
+ */
+import React, { useState, useEffect, useCallback } from 'react'
+import { Box, Typography, Button, LinearProgress, Chip, Grid, List, ListItemButton, ListItemText, ListItemIcon, Paper } from '@mui/material'
+import ImageIcon from '@mui/icons-material/Image'
+import ImageSearchIcon from '@mui/icons-material/ImageSearch'
+import DescriptionIcon from '@mui/icons-material/Description'
+import { useNavigate } from 'react-router-dom'
+import { imagesApi } from '../../api/images'
+import { recognitionApi } from '../../api/recognition'
+import { dailyLogsApi } from '../../api/dailyLogs'
+import type { SiteImage, RecognitionResult, AIStatus } from '../../types'
+import ScanAnimation from './ScanAnimation'
+import ResultCard from './ResultCard'
+import { RECOGNITION_STATUS_LABELS, RECOGNITION_STATUS_COLORS } from '../../utils/constants'
+
+interface Props {
+  workpointId?: string
+}
+
+const RecognitionWorkbench: React.FC<Props> = ({ workpointId }) => {
+  const navigate = useNavigate()
+  const [images, setImages] = useState<SiteImage[]>([])
+  const [selectedImage, setSelectedImage] = useState<SiteImage | null>(null)
+  const [result, setResult] = useState<RecognitionResult | null>(null)
+  const [aiStatus, setAiStatus] = useState<AIStatus | null>(null)
+  const [scanning, setScanning] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const [recognizing, setRecognizing] = useState(false)
+
+  // 加载影像列表
+  const loadImages = useCallback(async () => {
+    const res = await imagesApi.list({ workpoint_id: workpointId, page_size: 50 })
+    setImages(res.data?.items || [])
+    if (res.data?.items?.length > 0 && !selectedImage) {
+      setSelectedImage(res.data.items[0])
+      loadResult(res.data.items[0].id)
+    }
+  }, [workpointId])
+
+  // 加载 AI 状态
+  const loadStatus = useCallback(async () => {
+    const res = await recognitionApi.getStatus()
+    setAiStatus(res.data)
+  }, [])
+
+  // 加载识别结果
+  const loadResult = async (imageId: string) => {
+    try {
+      const res = await recognitionApi.getResult(imageId)
+      setResult(res.data)
+    } catch {
+      setResult(null)
+    }
+  }
+
+  useEffect(() => { loadImages(); loadStatus() }, [loadImages, loadStatus])
+
+  // 选中影像
+  const handleSelectImage = (img: SiteImage) => {
+    setSelectedImage(img)
+    loadResult(img.id)
+  }
+
+  // 开始识别
+  const handleRecognize = async () => {
+    if (!selectedImage) return
+    setRecognizing(true)
+    setScanning(true)
+    setProgress(0)
+
+    // 模拟进度
+    const timer = setInterval(() => {
+      setProgress((p) => Math.min(p + 10, 90))
+    }, 200)
+
+    try {
+      const res = await recognitionApi.recognize(selectedImage.id)
+      setResult(res.data)
+      setProgress(100)
+      // 刷新影像列表状态
+      loadImages()
+    } catch (err: any) {
+      console.error('识别失败:', err)
+    } finally {
+      clearInterval(timer)
+      setScanning(false)
+      setRecognizing(false)
+      setTimeout(() => setProgress(0), 500)
+    }
+  }
+
+  // 生成日报
+  const handleGenerateLog = async () => {
+    if (!selectedImage || !result) return
+    try {
+      const today = new Date().toISOString().slice(0, 10)
+      const wpId = selectedImage.workpoint_id
+      const res = await dailyLogsApi.createFromRecognition([selectedImage.id], wpId, today)
+      if (res.data?.id) {
+        navigate(`/daily-logs/${res.data.id}`)
+      }
+    } catch (err: any) {
+      console.error('生成日报失败:', err)
+    }
+  }
+
+  return (
+    <Box>
+      {/* 顶部工具栏 */}
+      <Paper sx={{ p: 2, mb: 2, bgcolor: '#FFFFFF' }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+            {aiStatus && (
+              <>
+                <Chip
+                  label={`供应商: ${aiStatus.provider}`}
+                  size="small"
+                  sx={{ bgcolor: '#EEF2F6', color: '#3D83BD' }}
+                />
+                <Chip
+                  label={`模式: ${aiStatus.mode === 'real' ? '真实调用' : '规则引擎降级'}`}
+                  size="small"
+                  sx={{ bgcolor: aiStatus.mode === 'real' ? 'rgba(46,125,91,0.12)' : 'rgba(224,123,57,0.12)', color: aiStatus.mode === 'real' ? '#2E7D5B' : '#E07B39' }}
+                />
+              </>
+            )}
+          </Box>
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Button variant="contained" color="primary" startIcon={<ImageSearchIcon />} onClick={handleRecognize} disabled={recognizing || !selectedImage}>
+              {recognizing ? '识别中...' : '开始识别'}
+            </Button>
+            <Button variant="outlined" color="secondary" startIcon={<DescriptionIcon />} onClick={handleGenerateLog} disabled={!result}>
+              生成日报草稿
+            </Button>
+          </Box>
+        </Box>
+        {progress > 0 && <LinearProgress variant="determinate" value={progress} sx={{ mt: 1 }} />}
+      </Paper>
+
+      {/* 三栏布局 */}
+      <Grid container spacing={2}>
+        {/* 左栏：影像列表 */}
+        <Grid item xs={2.5}>
+          <Paper sx={{ bgcolor: '#FFFFFF', height: 'calc(100vh - 220px)', overflow: 'auto' }}>
+            <Typography variant="subtitle2" sx={{ p: 1.5, color: '#5A6675', borderBottom: '1px solid #E2E8F0' }}>
+              影像列表 ({images.length})
+            </Typography>
+            <List dense>
+              {images.map((img) => (
+                <ListItemButton
+                  key={img.id}
+                  selected={selectedImage?.id === img.id}
+                  onClick={() => handleSelectImage(img)}
+                  sx={{
+                    '&.Mui-selected': { bgcolor: 'rgba(21,101,160,0.12)', borderLeft: '3px solid #1565A0' },
+                    borderBottom: '1px solid #E2E8F0',
+                  }}
+                >
+                  <ListItemIcon sx={{ minWidth: 32 }}>
+                    <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: RECOGNITION_STATUS_COLORS[img.recognition_status] }} />
+                  </ListItemIcon>
+                  <ListItemText
+                    primary={img.original_filename || '未命名'}
+                    secondary={RECOGNITION_STATUS_LABELS[img.recognition_status]}
+                    primaryTypographyProps={{ fontSize: 12, color: '#1F2933', noWrap: true }}
+                    secondaryTypographyProps={{ fontSize: 10, color: '#5A6675' }}
+                  />
+                </ListItemButton>
+              ))}
+            </List>
+          </Paper>
+        </Grid>
+
+        {/* 中栏：大图 */}
+        <Grid item xs={5.5}>
+          <Paper sx={{ bgcolor: '#F4F6F9', height: 'calc(100vh - 220px)', position: 'relative', overflow: 'hidden', borderRadius: 1 }}>
+            {selectedImage ? (
+              <>
+                <img
+                  src={imagesApi.getFileUrl(selectedImage.id)}
+                  alt={selectedImage.original_filename || ''}
+                  style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                  onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
+                />
+                <ScanAnimation active={scanning} />
+                <Box sx={{ position: 'absolute', bottom: 0, left: 0, right: 0, p: 1, bgcolor: 'rgba(244,246,249,0.85)' }}>
+                  <Typography variant="caption" sx={{ color: '#5A6675' }}>
+                    {selectedImage.original_filename} | {RECOGNITION_STATUS_LABELS[selectedImage.recognition_status]}
+                  </Typography>
+                </Box>
+              </>
+            ) : (
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
+                <ImageIcon sx={{ fontSize: 64, color: '#CBD5E1' }} />
+              </Box>
+            )}
+          </Paper>
+        </Grid>
+
+        {/* 右栏：识别结果 */}
+        <Grid item xs={4}>
+          <Box sx={{ height: 'calc(100vh - 220px)', overflow: 'auto' }}>
+            <ResultCard result={result} onSave={(data) => {
+              if (result) {
+                recognitionApi.updateResult(result.id, data).then(() => loadResult(selectedImage!.id))
+              }
+            }} />
+          </Box>
+        </Grid>
+      </Grid>
+    </Box>
+  )
+}
+
+export default RecognitionWorkbench

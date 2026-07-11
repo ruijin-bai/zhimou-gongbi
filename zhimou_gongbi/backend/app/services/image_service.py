@@ -1,0 +1,252 @@
+"""ImageService — 影像上传/列表/详情/删除/溯源"""
+import logging
+import os
+from datetime import datetime
+from typing import List, Optional
+
+from sqlalchemy import select, func
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.config import settings
+from app.core.exceptions import NotFoundException, ValidationException
+from app.models.image import SiteImage, CaptureMethod, RecognitionStatus
+from app.models.workpoint import Workpoint, ConstructionPart
+from app.models.daily_log import DailyLogImage, DailyLog
+from app.schemas.image import ImageMetadataUpdate
+from app.services.file_storage_service import LocalFileStorage
+from app.utils.exif import extract_exif, get_capture_time
+from app.utils.thumbnail import generate_thumbnail_from_bytes
+
+logger = logging.getLogger(__name__)
+
+# 允许的文件类型
+ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".mp4", ".mov"}
+
+
+class ImageService:
+    """影像服务"""
+
+    def __init__(self):
+        self.storage = LocalFileStorage()
+
+    async def upload_images(
+        self,
+        files: List[tuple],
+        workpoint_id: str,
+        part_id: Optional[str],
+        capture_method: CaptureMethod,
+        uploaded_by: str,
+        db: AsyncSession,
+    ) -> List[dict]:
+        """批量上传影像
+
+        Args:
+            files: [(filename, file_bytes), ...]
+            workpoint_id: 工点ID
+            part_id: 施工部位ID（可选）
+            capture_method: 采集方式
+            uploaded_by: 上传人ID
+            db: 数据库会话
+        """
+        # 检查工点是否存在并获取名称
+        wp_result = await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))
+        workpoint = wp_result.scalar_one_or_none()
+        if not workpoint:
+            raise NotFoundException("工点不存在")
+
+        uploaded_images = []
+        for filename, file_bytes in files:
+            # 验证文件大小
+            if len(file_bytes) > settings.max_upload_size_bytes:
+                raise ValidationException(f"文件 {filename} 超过大小限制 {settings.MAX_UPLOAD_SIZE_MB}MB")
+
+            # 验证文件类型
+            ext = os.path.splitext(filename)[1].lower()
+            if ext not in ALLOWED_EXTENSIONS:
+                raise ValidationException(f"不支持的文件类型: {ext}")
+
+            # 提取 EXIF
+            exif_data = {}
+            capture_time = None
+            if ext in (".jpg", ".jpeg", ".png"):
+                exif_data = extract_exif(file_bytes)
+                capture_time = get_capture_time(exif_data)
+
+            # 保存文件
+            capture_date = (capture_time or datetime.utcnow()).strftime("%Y-%m-%d")
+            file_path = await self.storage.save_file(file_bytes, filename, workpoint.name, capture_date)
+
+            # 生成缩略图
+            thumbnail_path = None
+            if ext in (".jpg", ".jpeg", ".png"):
+                thumb_dir = os.path.dirname(file_path)
+                thumb_name = f"thumb_{os.path.splitext(os.path.basename(file_path))[0]}.jpg"
+                thumb_full = os.path.join(thumb_dir, thumb_name)
+                thumbnail_path = generate_thumbnail_from_bytes(file_bytes, thumb_full)
+
+            # 创建数据库记录
+            image = SiteImage(
+                project_id=workpoint.project_id,
+                workpoint_id=workpoint_id,
+                part_id=part_id,
+                file_path=file_path,
+                thumbnail_path=thumbnail_path,
+                original_filename=filename,
+                file_size=f"{len(file_bytes) / 1024 / 1024:.2f}MB",
+                file_type=ext.lstrip("."),
+                capture_time=capture_time,
+                capture_method=capture_method,
+                recognition_status=RecognitionStatus.pending,
+                uploaded_by=uploaded_by,
+                exif_data=exif_data,
+            )
+            db.add(image)
+            await db.flush()
+            uploaded_images.append(_image_to_dict(image))
+
+        logger.info("上传 %d 张影像到工点 %s", len(uploaded_images), workpoint.name)
+        return uploaded_images
+
+    async def list_images(
+        self,
+        db: AsyncSession,
+        page: int = 1,
+        page_size: int = 20,
+        project_id: Optional[str] = None,
+        workpoint_id: Optional[str] = None,
+        part_id: Optional[str] = None,
+        recognition_status: Optional[RecognitionStatus] = None,
+        capture_method: Optional[CaptureMethod] = None,
+    ) -> dict:
+        """影像列表（分页+筛选）"""
+        query = select(SiteImage).order_by(SiteImage.created_at.desc())
+        count_query = select(func.count()).select_from(SiteImage)
+
+        if project_id:
+            query = query.where(SiteImage.project_id == project_id)
+            count_query = count_query.where(SiteImage.project_id == project_id)
+        if workpoint_id:
+            query = query.where(SiteImage.workpoint_id == workpoint_id)
+            count_query = count_query.where(SiteImage.workpoint_id == workpoint_id)
+        if part_id:
+            query = query.where(SiteImage.part_id == part_id)
+            count_query = count_query.where(SiteImage.part_id == part_id)
+        if recognition_status:
+            query = query.where(SiteImage.recognition_status == recognition_status)
+            count_query = count_query.where(SiteImage.recognition_status == recognition_status)
+        if capture_method:
+            query = query.where(SiteImage.capture_method == capture_method)
+            count_query = count_query.where(SiteImage.capture_method == capture_method)
+
+        total_result = await db.execute(count_query)
+        total = total_result.scalar()
+
+        result = await db.execute(query.offset((page - 1) * page_size).limit(page_size))
+        images = result.scalars().all()
+
+        return {
+            "items": [_image_to_dict(img) for img in images],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }
+
+    async def get_image(self, image_id: str, db: AsyncSession) -> dict:
+        """影像详情"""
+        result = await db.execute(
+            select(SiteImage)
+            .options(selectinload(SiteImage.recognition_result))
+            .where(SiteImage.id == image_id)
+        )
+        image = result.scalar_one_or_none()
+        if not image:
+            raise NotFoundException("影像不存在")
+        data = _image_to_dict(image)
+        if image.recognition_result:
+            data["recognition_result"] = {
+                "id": str(image.recognition_result.id),
+                "construction_part": image.recognition_result.construction_part,
+                "process": image.recognition_result.process,
+                "personnel": image.recognition_result.personnel,
+                "machinery": image.recognition_result.machinery,
+                "materials": image.recognition_result.materials,
+                "completion_status": image.recognition_result.completion_status,
+                "issues": image.recognition_result.issues,
+                "confidence": image.recognition_result.confidence,
+                "source": image.recognition_result.source.value if image.recognition_result.source else "rule_engine",
+                "ai_provider": image.recognition_result.ai_provider,
+            }
+        return data
+
+    async def update_image(self, image_id: str, data: ImageMetadataUpdate, db: AsyncSession) -> dict:
+        """更新影像元数据"""
+        result = await db.execute(select(SiteImage).where(SiteImage.id == image_id))
+        image = result.scalar_one_or_none()
+        if not image:
+            raise NotFoundException("影像不存在")
+
+        for field in ["workpoint_id", "part_id", "capture_method", "capture_time", "remark"]:
+            value = getattr(data, field, None)
+            if value is not None:
+                setattr(image, field, value)
+
+        await db.flush()
+        return _image_to_dict(image)
+
+    async def delete_image(self, image_id: str, db: AsyncSession) -> None:
+        """删除影像"""
+        result = await db.execute(select(SiteImage).where(SiteImage.id == image_id))
+        image = result.scalar_one_or_none()
+        if not image:
+            raise NotFoundException("影像不存在")
+
+        # 删除文件
+        if image.file_path:
+            await self.storage.delete_file(image.file_path)
+        if image.thumbnail_path:
+            await self.storage.delete_file(image.thumbnail_path)
+
+        await db.delete(image)
+        await db.flush()
+
+    async def get_related_logs(self, image_id: str, db: AsyncSession) -> List[dict]:
+        """获取影像关联的日报列表"""
+        result = await db.execute(
+            select(DailyLog)
+            .join(DailyLogImage, DailyLogImage.daily_log_id == DailyLog.id)
+            .where(DailyLogImage.image_id == image_id)
+            .order_by(DailyLog.date.desc())
+        )
+        logs = result.scalars().all()
+        return [
+            {
+                "id": str(log.id),
+                "date": log.date.isoformat() if log.date else None,
+                "workpoint_id": str(log.workpoint_id),
+                "status": log.status.value if log.status else "draft",
+            }
+            for log in logs
+        ]
+
+
+def _image_to_dict(img: SiteImage) -> dict:
+    """SiteImage 转 dict"""
+    return {
+        "id": str(img.id),
+        "project_id": str(img.project_id) if img.project_id else None,
+        "workpoint_id": str(img.workpoint_id),
+        "part_id": str(img.part_id) if img.part_id else None,
+        "file_path": img.file_path,
+        "thumbnail_path": img.thumbnail_path,
+        "original_filename": img.original_filename,
+        "file_size": img.file_size,
+        "file_type": img.file_type,
+        "capture_time": img.capture_time.isoformat() if img.capture_time else None,
+        "capture_method": img.capture_method.value if img.capture_method else "phone",
+        "recognition_status": img.recognition_status.value if img.recognition_status else "pending",
+        "uploaded_by": str(img.uploaded_by),
+        "exif_data": img.exif_data,
+        "remark": img.remark,
+        "created_at": img.created_at.isoformat() if img.created_at else None,
+    }

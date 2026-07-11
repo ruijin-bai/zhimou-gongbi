@@ -1,0 +1,31 @@
+# ===== WorkBuddy 本地状态（记忆/团队，不入库） =====
+.workbuddy/
+
+# ===== Python =====
+**/__pycache__/
+**/*.py[cod]
+**/*.egg-info/
+**/.venv/
+**/venv/
+
+# ===== 后端运行时（数据库含用户凭证哈希，用 seed.py 重建，不入库） =====
+**/*.db
+
+# ===== 前端依赖与构建产物 =====
+**/node_modules/
+**/dist/
+**/build/
+
+# ===== 真实环境变量（保留 .env.example 模板） =====
+**/.env
+**/.env.local
+*.local
+
+# ===== 日志 =====
+*.log
+
+# ===== 编辑器 / OS =====
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

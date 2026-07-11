@@ -1,0 +1,63 @@
+"""AI 识别路由 — /recognition recognize/results/status"""
+from fastapi import APIRouter, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.dependencies import get_db, get_current_user
+from app.models.user import User
+from app.schemas.common import ApiResponse
+from app.schemas.recognition import RecognizeRequest, RecognizeBatchRequest, RecognitionResultUpdate
+from app.services.recognition_service import RecognitionService
+
+router = APIRouter()
+
+
+@router.get("/status")
+async def get_ai_status(user: User = Depends(get_current_user)):
+    """获取 AI 服务状态"""
+    result = RecognitionService.get_status()
+    return ApiResponse.success(data=result)
+
+
+@router.post("/recognize")
+async def recognize(
+    request: RecognizeRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """识别单张影像"""
+    result = await RecognitionService.recognize_single(request.image_id, db)
+    return ApiResponse.success(data=result, message="识别完成")
+
+
+@router.post("/recognize-batch")
+async def recognize_batch(
+    request: RecognizeBatchRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """批量识别"""
+    result = await RecognitionService.recognize_batch(request.image_ids, db)
+    return ApiResponse.success(data=result, message=f"批量识别完成（{len(request.image_ids)}张）")
+
+
+@router.get("/results/{image_id}")
+async def get_result(
+    image_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """获取识别结果"""
+    result = await RecognitionService.get_result(image_id, db)
+    return ApiResponse.success(data=result)
+
+
+@router.patch("/results/{result_id}")
+async def update_result(
+    result_id: str,
+    data: RecognitionResultUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """更新识别结果（人工校核）"""
+    result = await RecognitionService.update_result(result_id, data, db)
+    return ApiResponse.success(data=result, message="识别结果已更新")

@@ -1,0 +1,81 @@
+from uuid import UUID
+"""管理看板路由 — /dashboard kpi/heatmap/trend/input/issues/workpoint-summary"""
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.dependencies import get_db, get_current_user
+from app.models.user import User
+from app.schemas.common import ApiResponse
+from app.services.dashboard_service import DashboardService
+
+router = APIRouter()
+
+
+@router.get("/kpi")
+async def get_kpi(
+    project_id: Optional[UUID] = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """KPI 汇总"""
+    result = await DashboardService.get_kpi(db, project_id=project_id)
+    return ApiResponse.success(data=result)
+
+
+@router.get("/submission-heatmap")
+async def get_submission_heatmap(
+    days: int = Query(7, ge=1, le=30),
+    project_id: Optional[UUID] = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """提交状态热力图"""
+    result = await DashboardService.get_submission_heatmap(db, days, project_id=project_id)
+    return ApiResponse.success(data=result)
+
+
+@router.get("/progress-trend")
+async def get_progress_trend(
+    days: int = Query(14, ge=1, le=90),
+    project_id: Optional[UUID] = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """施工进度趋势"""
+    result = await DashboardService.get_progress_trend(db, days, project_id=project_id)
+    return ApiResponse.success(data=result)
+
+
+@router.get("/input-summary")
+async def get_input_summary(
+    project_id: Optional[UUID] = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """人员机械投入汇总"""
+    result = await DashboardService.get_input_summary(db, project_id=project_id)
+    return ApiResponse.success(data=result)
+
+
+@router.get("/issues-distribution")
+async def get_issues_distribution(
+    project_id: Optional[UUID] = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """现场问题分布"""
+    result = await DashboardService.get_issues_distribution(db, project_id=project_id)
+    return ApiResponse.success(data=result)
+
+
+@router.get("/workpoint-summary")
+async def get_workpoint_summary(
+    project_id: Optional[UUID] = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """工点日报汇总"""
+    result = await DashboardService.get_workpoint_summary(db, project_id=project_id)
+    return ApiResponse.success(data=result)
