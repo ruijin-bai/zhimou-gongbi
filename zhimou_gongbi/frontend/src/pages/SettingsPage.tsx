@@ -1,4 +1,4 @@
-/** SettingsPage — 系统设置 */
+/** SettingsPage — 系统设置（用户管理，按角色分组展示） */
 import React, { useState, useEffect, useCallback } from 'react'
 import { Box, Card, CardContent, Typography, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper, Button, Chip, Dialog, DialogTitle, DialogContent, DialogActions, TextField, MenuItem, FormControl, InputLabel, Select } from '@mui/material'
 import PersonAddIcon from '@mui/icons-material/PersonAdd'
@@ -57,6 +57,64 @@ const SettingsPage: React.FC = () => {
     }
   }
 
+  /** 渲染单角色分组的用户表格 */
+  const renderUserGroup = (title: string, list: User[]) => (
+    <Card sx={{ mb: 2 }}>
+      <CardContent>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
+          <Typography variant="h6" sx={{ color: '#1F2933' }}>{title}</Typography>
+          <Chip label={list.length} size="small" sx={{ bgcolor: '#EEF2F6', color: '#3D83BD' }} />
+        </Box>
+        <TableContainer component={Paper} sx={{ bgcolor: '#FFFFFF' }}>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>用户名</TableCell>
+                <TableCell>姓名</TableCell>
+                <TableCell>角色</TableCell>
+                <TableCell>状态</TableCell>
+                <TableCell>归属项目</TableCell>
+                <TableCell>创建时间</TableCell>
+                <TableCell>操作</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {list.map((u) => (
+                <TableRow key={u.id} hover>
+                  <TableCell sx={{ color: '#1F2933' }}>{u.username}</TableCell>
+                  <TableCell sx={{ color: '#5A6675' }}>{u.full_name}</TableCell>
+                  <TableCell><Chip label={ROLE_LABELS[u.role]} size="small" sx={{ bgcolor: '#EEF2F6', color: '#3D83BD' }} /></TableCell>
+                  <TableCell><Chip label={u.is_active ? '启用' : '禁用'} size="small" sx={{ bgcolor: u.is_active ? 'rgba(46,125,91,0.12)' : 'rgba(192,57,43,0.12)', color: u.is_active ? '#2E7D5B' : '#C0392B' }} /></TableCell>
+                  <TableCell sx={{ minWidth: 160 }}>
+                    <FormControl size="small" fullWidth disabled={savingProjectId === u.id}>
+                      <Select
+                        value={u.project_id ?? ''}
+                        onChange={(e) => handleProjectChange(u, e.target.value ? e.target.value : null)}
+                        displayEmpty
+                      >
+                        <MenuItem value="">未分配</MenuItem>
+                        {projects.map((p) => (
+                          <MenuItem key={p.id} value={p.id}>{p.name}（{p.code}）</MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                  </TableCell>
+                  <TableCell sx={{ color: '#5A6675' }}>{formatDate(u.created_at)}</TableCell>
+                  <TableCell>
+                    <Button size="small" onClick={async () => {
+                      const pwd = prompt('输入新密码:')
+                      if (pwd) { await usersApi.resetPassword(u.id, pwd); alert('密码已重置') }
+                    }}>重置密码</Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </CardContent>
+    </Card>
+  )
+
   if (!isAdmin) {
     return <Box><Typography sx={{ color: '#5A6675' }}>仅管理员可访问系统设置</Typography></Box>
   }
@@ -66,57 +124,12 @@ const SettingsPage: React.FC = () => {
       <PageHeader title="系统设置" subtitle="用户管理与系统配置"
         action={<Button variant="contained" startIcon={<PersonAddIcon />} onClick={() => setDialogOpen(true)}>创建用户</Button>}
       />
-      <Card>
-        <CardContent>
-          <Typography variant="h6" sx={{ mb: 2, color: '#1F2933' }}>用户管理</Typography>
-          <TableContainer component={Paper} sx={{ bgcolor: '#FFFFFF' }}>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>用户名</TableCell>
-                  <TableCell>姓名</TableCell>
-                  <TableCell>角色</TableCell>
-                  <TableCell>状态</TableCell>
-                  <TableCell>归属项目</TableCell>
-                  <TableCell>创建时间</TableCell>
-                  <TableCell>操作</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {users.map((u) => (
-                  <TableRow key={u.id} hover>
-                    <TableCell sx={{ color: '#1F2933' }}>{u.username}</TableCell>
-                    <TableCell sx={{ color: '#5A6675' }}>{u.full_name}</TableCell>
-                    <TableCell><Chip label={ROLE_LABELS[u.role]} size="small" sx={{ bgcolor: '#EEF2F6', color: '#3D83BD' }} /></TableCell>
-                    <TableCell><Chip label={u.is_active ? '启用' : '禁用'} size="small" sx={{ bgcolor: u.is_active ? 'rgba(46,125,91,0.12)' : 'rgba(192,57,43,0.12)', color: u.is_active ? '#2E7D5B' : '#C0392B' }} /></TableCell>
-                    <TableCell sx={{ minWidth: 160 }}>
-                      <FormControl size="small" fullWidth disabled={savingProjectId === u.id}>
-                        <Select
-                          value={u.project_id ?? ''}
-                          onChange={(e) => handleProjectChange(u, e.target.value ? e.target.value : null)}
-                          displayEmpty
-                        >
-                          <MenuItem value="">未分配</MenuItem>
-                          {projects.map((p) => (
-                            <MenuItem key={p.id} value={p.id}>{p.name}（{p.code}）</MenuItem>
-                          ))}
-                        </Select>
-                      </FormControl>
-                    </TableCell>
-                    <TableCell sx={{ color: '#5A6675' }}>{formatDate(u.created_at)}</TableCell>
-                    <TableCell>
-                      <Button size="small" onClick={async () => {
-                        const pwd = prompt('输入新密码:')
-                        if (pwd) { await usersApi.resetPassword(u.id, pwd); alert('密码已重置') }
-                      }}>重置密码</Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </CardContent>
-      </Card>
+      <Typography variant="subtitle1" sx={{ mb: 1.5, color: '#5A6675', fontWeight: 600 }}>用户管理</Typography>
+      {Object.entries(ROLE_LABELS).map(([role, label]) => {
+        const list = users.filter((u) => u.role === role)
+        if (list.length === 0) return null
+        return <React.Fragment key={role}>{renderUserGroup(label, list)}</React.Fragment>
+      })}
 
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle sx={{ color: '#1F2933' }}>创建用户</DialogTitle>

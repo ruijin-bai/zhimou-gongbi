@@ -58,6 +58,8 @@ export interface NavItem {
   label: string
   icon: string
   roles: UserRole[]
+  /** 可选子菜单（用于可展开父级菜单，如「系统设置」） */
+  children?: NavItem[]
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -67,8 +69,16 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/daily-logs', label: '日报管理', icon: 'dailyLog', roles: ['technician', 'project_manager', 'manager', 'documenter', 'admin'] },
   { path: '/reports', label: '周报月报', icon: 'report', roles: ['technician', 'project_manager', 'manager', 'documenter', 'admin'] },
   { path: '/workpoints', label: '工点管理', icon: 'workpoint', roles: ['technician', 'project_manager', 'manager', 'admin'] },
-  { path: '/settings/projects', label: '项目管理', icon: 'project', roles: ['admin'] },
-  { path: '/settings', label: '系统设置', icon: 'settings', roles: ['admin'] },
+  {
+    path: '/settings',
+    label: '系统设置',
+    icon: 'settings',
+    roles: ['admin'],
+    children: [
+      { path: '/settings', label: '用户管理', icon: 'settings', roles: ['admin'] },
+      { path: '/settings/projects', label: '项目管理', icon: 'project', roles: ['admin'] },
+    ],
+  },
 ]
 
 // 日报表单栏目
