@@ -58,7 +58,7 @@ export interface NavItem {
   label: string
   icon: string
   roles: UserRole[]
-  /** 可选子菜单（用于可展开父级菜单，如「系统设置」） */
+  /** 可选子菜单（用于可展开父级菜单，如「系统管理」） */
   children?: NavItem[]
 }
 
@@ -70,7 +70,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/workpoints', label: '工点管理', icon: 'workpoint', roles: ['technician', 'project_manager', 'manager', 'admin'] },
   {
     path: '/settings',
-    label: '系统设置',
+    label: '系统管理',
     icon: 'settings',
     roles: ['admin'],
     children: [

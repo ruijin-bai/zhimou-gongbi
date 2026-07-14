@@ -1,4 +1,4 @@
-/** AiModelConfigPage — 系统设置 · 模型配置（AI 识别多模态大模型，保存即热更新） */
+/** AiModelConfigPage — 系统管理 · 模型配置（AI 识别多模态大模型，保存即热更新） */
 import React, { useState, useEffect, useCallback } from 'react'
 import {
   Box, Card, CardContent, Typography, Chip, TextField, MenuItem,

@@ -1,4 +1,4 @@
-/** UserManagePage — 系统设置 · 用户管理（按角色分组展示；创建用户 / 归属项目 / 重置密码） */
+/** UserManagePage — 系统管理 · 用户管理（按角色分组展示；创建用户 / 归属项目 / 重置密码） */
 import React, { useState, useEffect, useCallback } from 'react'
 import {
   Box, Card, CardContent, Typography, Table, TableBody, TableCell, TableContainer,
