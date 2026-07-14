@@ -80,7 +80,11 @@ function ImageCard({
   const statusLabel = RECOGNITION_STATUS_LABELS[status] || '待识别'
   const statusColor = RECOGNITION_STATUS_COLORS[status] || '#5A6675'
 
-  const isImageType = img.file_type?.startsWith('image/')
+  /* 兼容 MIME type("image/jpeg") 和 纯扩展名("jpg"/"png") */
+  const ft = (img.file_type || '').toLowerCase()
+  const isImageType = ft.startsWith('image/') ||
+                       ['jpg','jpeg','png','gif','webp','bmp','svg','heic','heif','avif'].includes(ft.replace('image/', '')) || 
+                       /\.(jpe?g|png|gif|webp|bmp|svg|heic|avif)$/i.test(img.original_filename || '')
 
   return (
     <Card
@@ -160,7 +164,7 @@ function ImageCard({
                 <ImageOutlinedIcon sx={{ fontSize: 36, opacity: 0.5 }} />
               )}
               <Typography variant="caption" sx={{ color: '#9AA3B0', fontSize: '0.68rem' }}>
-                {img.file_type?.replace('image/', '').toUpperCase() || 'FILE'}
+                {error ? '加载失败' : (ft.replace('image/', '').toUpperCase() || 'FILE')}
               </Typography>
             </Box>
           )}
