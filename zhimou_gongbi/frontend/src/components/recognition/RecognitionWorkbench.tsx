@@ -8,6 +8,7 @@ import ImageIcon from '@mui/icons-material/Image'
 import ImageSearchIcon from '@mui/icons-material/ImageSearch'
 import DescriptionIcon from '@mui/icons-material/Description'
 import { useNavigate } from 'react-router-dom'
+import { useProject } from '../../store/ProjectContext'
 import { imagesApi } from '../../api/images'
 import { recognitionApi } from '../../api/recognition'
 import { dailyLogsApi } from '../../api/dailyLogs'
@@ -22,6 +23,7 @@ interface Props {
 
 const RecognitionWorkbench: React.FC<Props> = ({ workpointId }) => {
   const navigate = useNavigate()
+  const { currentProject } = useProject()
   const [images, setImages] = useState<SiteImage[]>([])
   const [selectedImage, setSelectedImage] = useState<SiteImage | null>(null)
   const [result, setResult] = useState<RecognitionResult | null>(null)
@@ -30,15 +32,20 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId }) => {
   const [progress, setProgress] = useState(0)
   const [recognizing, setRecognizing] = useState(false)
 
-  // 加载影像列表
+  // 加载影像列表（始终按项目过滤；仅在选定工点时按工点过滤）
   const loadImages = useCallback(async () => {
-    const res = await imagesApi.list({ workpoint_id: workpointId, page_size: 50 })
+    const params: Record<string, any> = {
+      page_size: 50,
+      project_id: currentProject?.id,
+    }
+    if (workpointId) params.workpoint_id = workpointId
+    const res = await imagesApi.list(params)
     setImages(res.data?.items || [])
     if (res.data?.items?.length > 0 && !selectedImage) {
       setSelectedImage(res.data.items[0])
       loadResult(res.data.items[0].id)
     }
-  }, [workpointId])
+  }, [workpointId, currentProject?.id])
 
   // 加载 AI 状态
   const loadStatus = useCallback(async () => {
