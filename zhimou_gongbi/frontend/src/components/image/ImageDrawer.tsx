@@ -21,7 +21,7 @@ interface Props {
 const ImageDrawer: React.FC<Props> = ({ open, image, onClose, onRecognize, onGenerateLog }) => {
   const [recognizing, setRecognizing] = React.useState(false)
   const handleRecognize = async () => {
-    if (!onRecognize) return
+    if (!image || !onRecognize) return
     setRecognizing(true)
     try {
       await onRecognize(image.id)
