@@ -9,7 +9,7 @@ import { aiConfigApi } from '../api/aiConfig'
 import { useAuth } from '../hooks/useAuth'
 
 const PROVIDER_OPTIONS = [
-  { value: 'jiaorong', label: '交融 MaaS（jiaorong-qwen3-vl 多模态）' },
+  { value: 'jiaorong', label: '交融' },
   { value: 'glm-4v', label: '智谱 GLM-4V' },
   { value: 'qwen-vl', label: '通义千问 VL' },
   { value: 'gpt-4o', label: 'GPT-4o (OpenAI)' },
