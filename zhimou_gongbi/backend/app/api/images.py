@@ -44,25 +44,36 @@ async def list_images(
 
 @router.post("/upload")
 async def upload_images(
-    workpoint_id: str = Form(...),
+    workpoint_id: Optional[str] = Form(None),
     part_id: Optional[str] = Form(None),
     capture_method: CaptureMethod = Form(CaptureMethod.phone),
     files: List[UploadFile] = File(...),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """批量上传影像（非 admin 强制校验工点归属自身项目）"""
-    wp = (await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))).scalar_one_or_none()
-    if not wp:
-        raise NotFoundException("工点不存在")
-    if user.role != UserRole.admin:
-        assert_project_access(user, str(wp.project_id) if wp.project_id else None)
+    """批量上传影像（工点可选；未选工点时归入当前项目根级）"""
+    eff_project_id = effective_project_id(user, None)
+
+    # 工点可选：传了则校验归属；不传则用当前项目
+    wp = None
+    if workpoint_id:
+        wp = (await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))).scalar_one_or_none()
+        if not wp:
+            raise NotFoundException("工点不存在")
+        if user.role != UserRole.admin:
+            assert_project_access(user, str(wp.project_id) if wp.project_id else None)
+    else:
+        if user.role != UserRole.admin:
+            assert_project_access(user, str(eff_project_id) if eff_project_id else None)
+
     file_data = []
     for f in files:
         content = await f.read()
         file_data.append((f.filename, content))
     result = await image_service.upload_images(
-        file_data, workpoint_id, part_id, capture_method, str(user.id), db
+        file_data, workpoint_id, part_id, capture_method, str(user.id), db,
+        project_name=wp.name if wp else None,
+        project_id=str(wp.project_id) if wp and wp.project_id else (str(eff_project_id) if eff_project_id else None),
     )
     return ApiResponse.success(data=result, message=f"成功上传 {len(result)} 张影像")
 

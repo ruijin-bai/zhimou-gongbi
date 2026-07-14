@@ -34,7 +34,7 @@ const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded }) => {
   }
 
   const handleUpload = async () => {
-    if (!workpointId || files.length === 0) return
+    if (files.length === 0) return
     setUploading(true)
     setProgress(0)
     try {
@@ -95,7 +95,7 @@ const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded }) => {
         <Box sx={{ mt: 2 }}>
           <Typography variant="body2" sx={{ color: '#5A6675', mb: 1 }}>已选择 {files.length} 个文件</Typography>
           {uploading && <LinearProgress variant="determinate" value={progress} sx={{ mb: 1 }} />}
-          <Button variant="contained" color="primary" onClick={handleUpload} disabled={uploading || !workpointId}>
+          <Button variant="contained" color="primary" onClick={handleUpload} disabled={uploading || files.length === 0}>
             {uploading ? '上传中...' : `上传 ${files.length} 个文件`}
           </Button>
         </Box>

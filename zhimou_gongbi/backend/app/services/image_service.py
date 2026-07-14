@@ -33,27 +33,37 @@ class ImageService:
     async def upload_images(
         self,
         files: List[tuple],
-        workpoint_id: str,
+        workpoint_id: Optional[str],
         part_id: Optional[str],
         capture_method: CaptureMethod,
         uploaded_by: str,
         db: AsyncSession,
+        project_name: Optional[str] = None,
+        project_id: Optional[str] = None,
     ) -> List[dict]:
-        """批量上传影像
+        """批量上传影像（工点可选）
 
         Args:
             files: [(filename, file_bytes), ...]
-            workpoint_id: 工点ID
+            workpoint_id: 工点ID（可选）
             part_id: 施工部位ID（可选）
             capture_method: 采集方式
             uploaded_by: 上传人ID
             db: 数据库会话
+            project_name: 项目/工点名称，用于文件存储路径
+            project_id: 项目ID（未选工点时必传）
         """
-        # 检查工点是否存在并获取名称
-        wp_result = await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))
-        workpoint = wp_result.scalar_one_or_none()
-        if not workpoint:
-            raise NotFoundException("工点不存在")
+        # 工点可选：传了则校验存在
+        workpoint = None
+        if workpoint_id:
+            wp_result = await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))
+            workpoint = wp_result.scalar_one_or_none()
+            if not workpoint:
+                raise NotFoundException("工点不存在")
+
+        # 确定目录名和归属项目
+        dir_name = workpoint.name if workpoint else (project_name or "未分类")
+        eff_project_id = workpoint.project_id if workpoint else project_id
 
         uploaded_images = []
         for filename, file_bytes in files:
@@ -75,7 +85,7 @@ class ImageService:
 
             # 保存文件
             capture_date = (capture_time or datetime.utcnow()).strftime("%Y-%m-%d")
-            file_path = await self.storage.save_file(file_bytes, filename, workpoint.name, capture_date)
+            file_path = await self.storage.save_file(file_bytes, filename, dir_name, capture_date)
 
             # 生成缩略图
             thumbnail_path = None
@@ -87,7 +97,7 @@ class ImageService:
 
             # 创建数据库记录
             image = SiteImage(
-                project_id=workpoint.project_id,
+                project_id=eff_project_id,
                 workpoint_id=workpoint_id,
                 part_id=part_id,
                 file_path=file_path,
@@ -105,7 +115,7 @@ class ImageService:
             await db.flush()
             uploaded_images.append(_image_to_dict(image))
 
-        logger.info("上传 %d 张影像到工点 %s", len(uploaded_images), workpoint.name)
+        logger.info("上传 %d 张影像到 %s", len(uploaded_images), f"工点 {workpoint.name}" if workpoint else "项目根级")
         return uploaded_images
 
     async def list_images(
