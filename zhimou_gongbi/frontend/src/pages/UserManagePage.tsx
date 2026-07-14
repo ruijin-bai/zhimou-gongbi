@@ -3,9 +3,10 @@ import React, { useState, useEffect, useCallback } from 'react'
 import {
   Box, Card, CardContent, Typography, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, Paper, Button, Chip, Dialog, DialogTitle, DialogContent,
-  DialogActions, TextField, MenuItem, FormControl, InputLabel, Select,
+  DialogActions, TextField, MenuItem, FormControl, InputLabel, Select, Switch, FormControlLabel,
 } from '@mui/material'
 import PersonAddIcon from '@mui/icons-material/PersonAdd'
+import EditIcon from '@mui/icons-material/Edit'
 import PageHeader from '../components/common/PageHeader'
 import { usersApi } from '../api/users'
 import { projectsApi } from '../api/projects'
@@ -15,12 +16,16 @@ import { formatDate } from '../utils/dateUtils'
 import { useAuth } from '../hooks/useAuth'
 
 const UserManagePage: React.FC = () => {
-  const { isAdmin } = useAuth()
+  const { isAdmin, user: currentUser } = useAuth()
   const [users, setUsers] = useState<User[]>([])
   const [projects, setProjects] = useState<Project[]>([])
   const [dialogOpen, setDialogOpen] = useState(false)
   const [newUser, setNewUser] = useState({ username: '', password: '', full_name: '', role: 'technician' as UserRole })
   const [savingProjectId, setSavingProjectId] = useState<string | null>(null)
+  const [editOpen, setEditOpen] = useState(false)
+  const [editTarget, setEditTarget] = useState<User | null>(null)
+  const [editForm, setEditForm] = useState<{ full_name: string; role: UserRole; is_active: boolean }>({ full_name: '', role: 'technician', is_active: true })
+  const [savingEdit, setSavingEdit] = useState(false)
 
   const loadUsers = useCallback(async () => {
     const res = await usersApi.list(1, 100)
@@ -58,6 +63,35 @@ const UserManagePage: React.FC = () => {
       loadUsers()
     } catch (err: any) {
       console.error('创建失败:', err)
+    }
+  }
+
+  const openEdit = (u: User) => {
+    setEditTarget(u)
+    setEditForm({ full_name: u.full_name, role: u.role, is_active: u.is_active })
+    setEditOpen(true)
+  }
+
+  const handleEditSave = async () => {
+    if (!editTarget) return
+    // 防护：不能禁用当前登录账号，避免锁死自己
+    if (editTarget.id === currentUser?.id && !editForm.is_active) {
+      alert('不能禁用当前登录的账号')
+      return
+    }
+    setSavingEdit(true)
+    try {
+      await usersApi.update(editTarget.id, {
+        full_name: editForm.full_name,
+        role: editForm.role,
+        is_active: editForm.is_active,
+      })
+      setUsers((prev) => prev.map((x) => (x.id === editTarget.id ? { ...x, full_name: editForm.full_name, role: editForm.role, is_active: editForm.is_active } : x)))
+      setEditOpen(false)
+    } catch (err: any) {
+      alert(err?.message || '更新失败')
+    } finally {
+      setSavingEdit(false)
     }
   }
 
@@ -105,6 +139,7 @@ const UserManagePage: React.FC = () => {
                   </TableCell>
                   <TableCell sx={{ color: '#5A6675' }}>{formatDate(u.created_at)}</TableCell>
                   <TableCell>
+                    <Button size="small" startIcon={<EditIcon />} onClick={() => openEdit(u)}>编辑</Button>
                     <Button size="small" onClick={async () => {
                       const pwd = prompt('输入新密码:')
                       if (pwd) { await usersApi.resetPassword(u.id, pwd); alert('密码已重置') }
@@ -152,6 +187,29 @@ const UserManagePage: React.FC = () => {
         <DialogActions>
           <Button onClick={() => setDialogOpen(false)}>取消</Button>
           <Button variant="contained" onClick={handleCreate}>创建</Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ color: '#1F2933' }}>编辑用户{editTarget ? ` · ${editTarget.username}` : ''}</DialogTitle>
+        <DialogContent>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
+            <TextField label="姓名" value={editForm.full_name} onChange={(e) => setEditForm({ ...editForm, full_name: e.target.value })} />
+            <FormControl>
+              <InputLabel>角色</InputLabel>
+              <Select value={editForm.role} onChange={(e) => setEditForm({ ...editForm, role: e.target.value as UserRole })} label="角色">
+                {Object.entries(ROLE_LABELS).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
+              </Select>
+            </FormControl>
+            <FormControlLabel
+              control={<Switch checked={editForm.is_active} onChange={(e) => setEditForm({ ...editForm, is_active: e.target.checked })} />}
+              label={editForm.is_active ? '已启用' : '已禁用'}
+            />
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEditOpen(false)}>取消</Button>
+          <Button variant="contained" onClick={handleEditSave} disabled={savingEdit}>{savingEdit ? '保存中…' : '保存'}</Button>
         </DialogActions>
       </Dialog>
     </Box>
