@@ -128,6 +128,7 @@ class ImageService:
         part_id: Optional[str] = None,
         recognition_status: Optional[RecognitionStatus] = None,
         capture_method: Optional[CaptureMethod] = None,
+        uploader_id: Optional[str] = None,
     ) -> dict:
         """影像列表（分页+筛选）"""
         query = select(SiteImage).order_by(SiteImage.created_at.desc())
@@ -148,6 +149,9 @@ class ImageService:
         if capture_method:
             query = query.where(SiteImage.capture_method == capture_method)
             count_query = count_query.where(SiteImage.capture_method == capture_method)
+        if uploader_id:
+            query = query.where(SiteImage.uploaded_by == uploader_id)
+            count_query = count_query.where(SiteImage.uploaded_by == uploader_id)
 
         total_result = await db.execute(count_query)
         total = total_result.scalar()

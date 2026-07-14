@@ -31,13 +31,15 @@ async def list_images(
     part_id: Optional[str] = None,
     recognition_status: Optional[RecognitionStatus] = None,
     capture_method: Optional[CaptureMethod] = None,
+    uploader_id: Optional[str] = Query(None, description="按上传人ID筛选"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """影像列表（注入后端强制 project 过滤）"""
     eff = effective_project_id(user, project_id)
     result = await image_service.list_images(
-        db, page, page_size, str(eff) if eff else None, workpoint_id, part_id, recognition_status, capture_method
+        db, page, page_size, str(eff) if eff else None, workpoint_id, part_id,
+        recognition_status, capture_method, uploader_id
     )
     return ApiResponse.success(data=result)
 
