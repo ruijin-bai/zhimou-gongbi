@@ -37,8 +37,14 @@ export const imagesApi = {
   delete: (id: string) =>
     client.delete(`/images/${id}`) as Promise<{ code: number }>,
 
-  getFileUrl: (id: string) => `/api/v1/images/${id}/file`,
-  getThumbnailUrl: (id: string) => `/api/v1/images/${id}/thumbnail`,
+  getFileUrl: (id: string) => {
+    const t = localStorage.getItem('token')
+    return `/api/v1/images/${id}/file${t ? '?t=' + encodeURIComponent(t) : ''}`
+  },
+  getThumbnailUrl: (id: string) => {
+    const t = localStorage.getItem('token')
+    return `/api/v1/images/${id}/thumbnail${t ? '?t=' + encodeURIComponent(t) : ''}`
+  },
 
   getRelatedLogs: (id: string) =>
     client.get(`/images/${id}/related-logs`) as Promise<{ code: number; data: any[] }>,

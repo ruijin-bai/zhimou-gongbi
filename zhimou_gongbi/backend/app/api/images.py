@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
-from app.dependencies import get_db, get_current_user
+from app.dependencies import get_db, get_current_user, get_current_user_flexible
 from app.core.permissions import effective_project_id, assert_project_access
 from app.models.user import User, UserRole
 from app.models.image import SiteImage, CaptureMethod, RecognitionStatus
@@ -125,9 +125,9 @@ async def delete_image(
 async def get_image_file(
     image_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user_flexible),
 ):
-    """获取原图（越权 403）"""
+    """获取原图（支持 Header Bearer 或 query ?t=token，用于 <img> 标签）"""
     image = await image_service.get_image(image_id, db)
     assert_project_access(user, image.get("project_id"))
     file_path = image.get("file_path", "")
@@ -140,9 +140,9 @@ async def get_image_file(
 async def get_thumbnail(
     image_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user_flexible),
 ):
-    """获取缩略图（越权 403）"""
+    """获取缩略图（支持 Header Bearer 或 query ?t=token，用于 <img> 标签）"""
     image = await image_service.get_image(image_id, db)
     assert_project_access(user, image.get("project_id"))
     thumb_path = image.get("thumbnail_path") or image.get("file_path", "")

@@ -1,6 +1,19 @@
-/** ImageGrid — 缩略图网格 + 识别状态角标 */
-import React from 'react'
-import { Box, Grid, Card, CardMedia, CardActionArea, Chip, Typography, Pagination } from '@mui/material'
+/** ImageGrid — 美化版缩略图网格：圆角卡片、阴影悬浮、状态角标、加载态 */
+import React, { useState } from 'react'
+import {
+  Box,
+  Grid,
+  Card,
+  CardMedia,
+  CardActionArea,
+  Chip,
+  Typography,
+  Pagination,
+  Skeleton,
+  Tooltip,
+} from '@mui/material'
+import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
+import BrokenImageIcon from '@mui/icons-material/BrokenImage'
 import type { SiteImage } from '../../types'
 import { RECOGNITION_STATUS_LABELS, RECOGNITION_STATUS_COLORS } from '../../utils/constants'
 import { imagesApi } from '../../api/images'
@@ -13,57 +26,228 @@ interface Props {
   onImageClick?: (image: SiteImage) => void
 }
 
+/* ── 文件名截断 + 扩展名高亮 ── */
+function FileName({ name }: { name: string }) {
+  const truncated = name.length > 28 ? name.slice(0, 25) + '…' + name.slice(name.lastIndexOf('.')) : name
+  return (
+    <Tooltip title={name} arrow placement="bottom">
+      <Typography
+        variant="caption"
+        sx={{
+          color: '#5A6675',
+          fontWeight: 500,
+          letterSpacing: '-0.01em',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+          lineHeight: 1.4,
+        }}
+      >
+        {truncated}
+      </Typography>
+    </Tooltip>
+  )
+}
+
+/* ── 单张图片卡片 ── */
+function ImageCard({ img, onClick }: { img: SiteImage; onClick?: () => void }) {
+  const [loaded, setLoaded] = useState(false)
+  const [error, setError] = useState(false)
+
+  const status = img.recognition_status || 'pending'
+  const statusLabel = RECOGNITION_STATUS_LABELS[status] || '待识别'
+  const statusColor = RECOGNITION_STATUS_COLORS[status] || '#5A6675'
+
+  const isImageType = img.file_type?.startsWith('image/')
+
+  return (
+    <Card
+      sx={{
+        position: 'relative',
+        borderRadius: '12px',
+        overflow: 'hidden',
+        border: '1px solid #E8ECF0',
+        boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
+        transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
+        '&:hover': {
+          boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
+          transform: 'translateY(-2px)',
+          borderColor: '#C9D1DB',
+          '& .hover-overlay': { opacity: 1 },
+        },
+        cursor: 'pointer',
+        bgcolor: '#fff',
+      }}
+      onClick={onClick}
+    >
+      <CardActionArea disableRipple sx={{ height: '100%' }}>
+        {/* ── 图片区域 ── */}
+        <Box
+          sx={{
+            position: 'relative',
+            width: '100%',
+            height: 160,
+            bgcolor: '#F4F6F9',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'hidden',
+          }}
+        >
+          {/* 加载骨架屏 */}
+          {!loaded && !error && (
+            <Skeleton
+              variant="rectangular"
+              sx={{ position: 'absolute', inset: 0, transform: 'scale(1)' }}
+              animation="wave"
+            />
+          )}
+
+          {/* 实际图片 */}
+          {isImageType && (
+            <Box
+              component="img"
+              src={imagesApi.getThumbnailUrl(img.id)}
+              alt={img.original_filename || ''}
+              onLoad={() => setLoaded(true)}
+              onError={() => { setError(true); setLoaded(true) }}
+              sx={{
+                display: loaded ? 'block' : 'none',
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+              }}
+            />
+          )}
+
+          {/* 图片加载失败 / 非图片类型 → 占位图标 */}
+          {(error || !isImageType) && (
+            <Box
+              sx={{
+                display: (error || !isImageType) && (loaded || !isImageType) ? 'flex' : 'none',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 0.8,
+                color: '#B0BAC6',
+              }}
+            >
+              {error ? (
+                <BrokenImageIcon sx={{ fontSize: 36, opacity: 0.6 }} />
+              ) : (
+                <ImageOutlinedIcon sx={{ fontSize: 36, opacity: 0.5 }} />
+              )}
+              <Typography variant="caption" sx={{ color: '#9AA3B0', fontSize: '0.68rem' }}>
+                {img.file_type?.replace('image/', '').toUpperCase() || 'FILE'}
+              </Typography>
+            </Box>
+          )}
+
+          {/* hover 暗色遮罩（点击提示） */}
+          <Box
+            className="hover-overlay"
+            sx={{
+              position: 'absolute',
+              inset: 0,
+              bgcolor: 'rgba(0,0,0,0.04)',
+              opacity: 0,
+              transition: 'opacity 0.25s ease',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          />
+
+          {/* ── 右上角状态角标 ── */}
+          <Chip
+            label={statusLabel}
+            size="small"
+            sx={{
+              position: 'absolute',
+              top: 8,
+              right: 8,
+              bgcolor: `${statusColor}14`,
+              color: statusColor,
+              fontWeight: 700,
+              fontSize: '0.68rem',
+              letterSpacing: '0.03em',
+              border: `1px solid ${statusColor}30`,
+              backdropFilter: 'blur(8px)',
+              '.MuiChip-label': { px: 1 },
+              zIndex: 2,
+              textTransform: 'none',
+            }}
+          />
+        </Box>
+
+        {/* ── 底部信息栏 ── */}
+        <Box
+          sx={{
+            px: 1.5,
+            py: 1.2,
+            borderTop: '1px solid #F0F2F5',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 0.8,
+            minHeight: 40,
+          }}
+        >
+          {/* 小文件类型圆点 */}
+          <Box
+            sx={{
+              width: 7,
+              height: 7,
+              borderRadius: '50%',
+              bgcolor: isImageType ? '#4A90D9' : '#8E95A1',
+              flexShrink: 0,
+              mt: 0.15,
+            }}
+          />
+          <FileName name={img.original_filename || '未命名'} />
+        </Box>
+      </CardActionArea>
+    </Card>
+  )
+}
+
+/* ── 网格主体 ── */
 const ImageGrid: React.FC<Props> = ({ images, page, total, onPageChange, onImageClick }) => {
   const totalPages = Math.ceil(total / 20)
 
   return (
     <Box>
-      <Grid container spacing={2}>
+      <Grid container spacing={2.2}>
         {images.map((img) => (
           <Grid item xs={6} sm={4} md={3} lg={2.4} key={img.id}>
-            <Card sx={{ position: 'relative', cursor: 'pointer' }} onClick={() => onImageClick?.(img)}>
-              <CardActionArea>
-                <CardMedia
-                  component="img"
-                  height="140"
-                  image={imagesApi.getThumbnailUrl(img.id)}
-                  alt={img.original_filename || ''}
-                  sx={{ objectFit: 'cover', bgcolor: '#F4F6F9' }}
-                  onError={(e) => {
-                    const el = e.target as HTMLImageElement
-                    el.style.background = '#EEF2F6'
-                  }}
-                />
-                <Chip
-                  label={RECOGNITION_STATUS_LABELS[img.recognition_status]}
-                  size="small"
-                  sx={{
-                    position: 'absolute',
-                    top: 8,
-                    right: 8,
-                    bgcolor: `${RECOGNITION_STATUS_COLORS[img.recognition_status]}20`,
-                    color: RECOGNITION_STATUS_COLORS[img.recognition_status],
-                    fontWeight: 600,
-                    border: `1px solid ${RECOGNITION_STATUS_COLORS[img.recognition_status]}40`,
-                  }}
-                />
-                <Box sx={{ p: 1 }}>
-                  <Typography variant="caption" sx={{ color: '#5A6675', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {img.original_filename || '未命名'}
-                  </Typography>
-                </Box>
-              </CardActionArea>
-            </Card>
+            <ImageCard img={img} onClick={() => onImageClick?.(img)} />
           </Grid>
         ))}
       </Grid>
+
+      {/* 分页器 */}
       {totalPages > 1 && (
-        <Box sx={{ display: 'flex', justifyContent: 'center', mt: 3 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'center', mt: 4, mb: 1 }}>
           <Pagination
             count={totalPages}
             page={page}
             onChange={(_, p) => onPageChange(p)}
-            color="primary"
+            shape="rounded"
+            size="medium"
+            showFirstButton
+            showLastButton
+            sx={{
+              '.MuiPaginationItem-root': {
+                borderRadius: '8px',
+                fontWeight: 600,
+                fontSize: '0.85rem',
+                '&.Mui-selected': {
+                  bgcolor: '#1a73e8',
+                  color: '#fff',
+                  boxShadow: '0 2px 8px rgba(26,115,232,0.35)',
+                  '&:hover': { bgcolor: '#1557b0' },
+                },
+                '&:hover': { bgcolor: '#E8F0FE', textDecoration: 'none' },
+              },
+            }}
           />
         </Box>
       )}
