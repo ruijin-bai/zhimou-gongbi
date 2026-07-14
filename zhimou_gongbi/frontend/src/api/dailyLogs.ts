@@ -17,7 +17,7 @@ export const dailyLogsApi = {
   create: (data: any) =>
     client.post('/daily-logs', data) as Promise<{ code: number; data: DailyLog }>,
 
-  createFromRecognition: (imageIds: string[], workpointId: string, date: string) =>
+  createFromRecognition: (imageIds: string[], workpointId?: string, date?: string) =>
     client.post('/daily-logs/from-recognition', { image_ids: imageIds, workpoint_id: workpointId, date }) as Promise<{ code: number; data: DailyLog }>,
 
   getDetail: (id: string) =>

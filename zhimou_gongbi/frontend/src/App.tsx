@@ -12,7 +12,6 @@ import MainLayout from './components/layout/MainLayout'
 import LoginPage from './pages/LoginPage'
 import DashboardPage from './pages/DashboardPage'
 import ImageCenterPage from './pages/ImageCenterPage'
-import RecognitionPage from './pages/RecognitionPage'
 import DailyLogListPage from './pages/DailyLogListPage'
 import DailyLogEditPage from './pages/DailyLogEditPage'
 import ReportPage from './pages/ReportPage'
@@ -45,7 +44,6 @@ const AppRoutes: React.FC = () => {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/dashboard" element={<ProtectedRoute><MainLayout><DashboardPage /></MainLayout></ProtectedRoute>} />
       <Route path="/images" element={<ProtectedRoute><MainLayout><ImageCenterPage /></MainLayout></ProtectedRoute>} />
-      <Route path="/recognition" element={<ProtectedRoute><MainLayout><RecognitionPage /></MainLayout></ProtectedRoute>} />
       <Route path="/daily-logs" element={<ProtectedRoute><MainLayout><DailyLogListPage /></MainLayout></ProtectedRoute>} />
       <Route path="/daily-logs/:id" element={<ProtectedRoute><MainLayout><DailyLogEditPage /></MainLayout></ProtectedRoute>} />
       <Route path="/daily-logs/new" element={<ProtectedRoute><MainLayout><DailyLogEditPage /></MainLayout></ProtectedRoute>} />

@@ -3,7 +3,7 @@
  * 左栏：影像列表 / 中栏：大图+标注 / 右栏：识别结果卡片
  */
 import React, { useState, useEffect, useCallback } from 'react'
-import { Box, Typography, Button, LinearProgress, Chip, Grid, List, ListItemButton, ListItemText, ListItemIcon, Paper } from '@mui/material'
+import { Box, Typography, Button, LinearProgress, Chip, Grid, List, ListItemButton, ListItemText, ListItemIcon, Paper, FormControl, InputLabel, Select, MenuItem } from '@mui/material'
 import ImageIcon from '@mui/icons-material/Image'
 import ImageSearchIcon from '@mui/icons-material/ImageSearch'
 import DescriptionIcon from '@mui/icons-material/Description'
@@ -12,18 +12,22 @@ import { useProject } from '../../store/ProjectContext'
 import { imagesApi } from '../../api/images'
 import { recognitionApi } from '../../api/recognition'
 import { dailyLogsApi } from '../../api/dailyLogs'
-import type { SiteImage, RecognitionResult, AIStatus } from '../../types'
+import { workpointsApi } from '../../api/workpoints'
+import type { SiteImage, RecognitionResult, AIStatus, Workpoint } from '../../types'
 import ScanAnimation from './ScanAnimation'
 import ResultCard from './ResultCard'
 import { RECOGNITION_STATUS_LABELS, RECOGNITION_STATUS_COLORS } from '../../utils/constants'
 
 interface Props {
+  /** 可选：外部预选工点（嵌入场景一般留空，由内部加载工点列表） */
   workpointId?: string
 }
 
-const RecognitionWorkbench: React.FC<Props> = ({ workpointId }) => {
+const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId }) => {
   const navigate = useNavigate()
-  const { currentProject } = useProject()
+  const { currentProject, projectKey } = useProject()
+  const [workpoints, setWorkpoints] = useState<Workpoint[]>([])
+  const [workpointId, setWorkpointId] = useState<string>(initialWorkpointId || '')
   const [images, setImages] = useState<SiteImage[]>([])
   const [selectedImage, setSelectedImage] = useState<SiteImage | null>(null)
   const [result, setResult] = useState<RecognitionResult | null>(null)
@@ -31,6 +35,14 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId }) => {
   const [scanning, setScanning] = useState(false)
   const [progress, setProgress] = useState(0)
   const [recognizing, setRecognizing] = useState(false)
+
+  // 加载工点列表（仅用于识别工作台的工点筛选下拉）
+  useEffect(() => {
+    if (!currentProject?.id) return
+    workpointsApi.list(undefined, currentProject.id).then((res) => {
+      setWorkpoints(res.data || [])
+    }).catch(() => setWorkpoints([]))
+  }, [currentProject?.id, projectKey])
 
   // 加载影像列表（始终按项目过滤；仅在选定工点时按工点过滤）
   const loadImages = useCallback(async () => {
@@ -118,8 +130,21 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId }) => {
     <Box>
       {/* 顶部工具栏 */}
       <Paper sx={{ p: 2, mb: 2, bgcolor: '#FFFFFF' }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1, gap: 2, flexWrap: 'wrap' }}>
+          <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
+            <FormControl size="small" sx={{ minWidth: 180 }}>
+              <InputLabel>识别工点</InputLabel>
+              <Select
+                value={workpointId}
+                onChange={(e) => setWorkpointId(e.target.value)}
+                label="识别工点"
+              >
+                <MenuItem value="">全部工点</MenuItem>
+                {workpoints.map((wp) => (
+                  <MenuItem key={wp.id} value={wp.id}>{wp.name}</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
             {aiStatus && (
               <>
                 <Chip

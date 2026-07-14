@@ -1,16 +1,21 @@
 /** ImageCenterPage — 影像中心 */
 import React, { useState, useEffect, useCallback } from 'react'
-import { Box, Grid, Snackbar, Alert, Checkbox, LinearProgress, CircularProgress, Button, Typography } from '@mui/material'
+import { Box, Grid, Snackbar, Alert, Checkbox, LinearProgress, CircularProgress, Button, Typography, Tabs, Tab } from '@mui/material'
 import PageHeader from '../components/common/PageHeader'
 import ImageFilterBar from '../components/image/ImageFilterBar'
 import ImageGrid from '../components/image/ImageGrid'
 import ImageUploader from '../components/image/ImageUploader'
 import ImageDrawer from '../components/image/ImageDrawer'
+import RecognitionWorkbench from '../components/recognition/RecognitionWorkbench'
 import ImageSearchIcon from '@mui/icons-material/ImageSearch'
+import CloudUploadIcon from '@mui/icons-material/CloudUpload'
+import SearchIcon from '@mui/icons-material/Search'
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'
 import EmptyState from '../components/common/EmptyState'
 import { imagesApi } from '../api/images'
 import { workpointsApi } from '../api/workpoints'
 import { recognitionApi } from '../api/recognition'
+import { dailyLogsApi } from '../api/dailyLogs'
 import { usersApi } from '../api/users'
 import { useProject } from '../store/ProjectContext'
 import { useAuthContext } from '../store/AuthContext'
@@ -37,6 +42,7 @@ const ImageCenterPage: React.FC = () => {
   })
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [batchLoading, setBatchLoading] = useState(false)
+  const [tab, setTab] = useState<number>(1) // 默认进入「影像检索」
 
   const loadWorkpoints = useCallback(async () => {
     const res = await workpointsApi.list(undefined, currentProject?.id)
@@ -78,8 +84,21 @@ const ImageCenterPage: React.FC = () => {
     loadImages()
   }
 
-  const handleGenerateLog = (imageId: string) => {
-    navigate('/recognition')
+  const handleGenerateLog = async (imageId: string) => {
+    try {
+      const img = images.find((i) => i.id === imageId) || selectedImage
+      const today = new Date().toISOString().slice(0, 10)
+      const wpId = img?.workpoint_id || undefined
+      const res = await dailyLogsApi.createFromRecognition([imageId], wpId, today)
+      if (res.data?.id) {
+        navigate(`/daily-logs/${res.data.id}`)
+      } else {
+        setSnackbar({ open: true, msg: '日报已生成', severity: 'success' })
+      }
+    } catch (e: any) {
+      const msg = e?.response?.data?.message || e?.message || '生成日报失败'
+      setSnackbar({ open: true, msg, severity: 'error' })
+    }
   }
 
   const handleDelete = async (img: SiteImage) => {
@@ -142,48 +161,76 @@ const ImageCenterPage: React.FC = () => {
   return (
     <Box>
       <PageHeader title="影像中心" subtitle={currentProject ? `${currentProject.name} — 现场施工影像采集与管理` : '现场施工影像采集与管理'} />
-      <ImageUploader workpoints={workpoints} onUploaded={loadImages} />
-      <Box sx={{ mt: 3 }}>
-        <ImageFilterBar users={users} workpoints={workpoints} filters={filters} onFilterChange={(f) => { setFilters(f); setPage(1); setSelectedIds(new Set()) }} onReset={() => { setFilters({}); setPage(1); setSelectedIds(new Set()) }} />
-        {selectedIds.size > 0 && (
-          <Box sx={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 1.5, mb: 2, px: 2, py: 1.2, bgcolor: '#EAF1FE', border: '1px solid #C6DBFB', borderRadius: '12px' }}>
-            <Checkbox
-              checked={images.length > 0 && images.every((i) => selectedIds.has(i.id))}
-              indeterminate={images.some((i) => selectedIds.has(i.id)) && !images.every((i) => selectedIds.has(i.id))}
-              onChange={(e) => setSelectedIds(e.target.checked ? new Set(images.map((i) => i.id)) : new Set())}
-              sx={{ p: 0.3, color: '#1a73e8', '&.Mui-checked': { color: '#1a73e8' } }}
-            />
-            <Typography sx={{ fontWeight: 700, color: '#1a73e8', fontSize: '0.85rem', whiteSpace: 'nowrap' }}>
-              已选 {selectedIds.size} 张
-            </Typography>
-            <Box sx={{ flexGrow: 1 }} />
-            <Button size="small" onClick={() => setSelectedIds(new Set(images.map((i) => i.id)))} sx={{ textTransform: 'none', fontWeight: 600, color: '#1a73e8', borderRadius: '8px' }}>
-              本页全选
-            </Button>
-            <Button size="small" onClick={() => setSelectedIds(new Set())} sx={{ textTransform: 'none', fontWeight: 600, color: '#5A6675', borderRadius: '8px' }}>
-              取消选择
-            </Button>
-            <Button
-              variant="contained"
-              size="small"
-              disabled={batchLoading}
-              onClick={handleBatchRecognize}
-              startIcon={batchLoading ? <CircularProgress size={16} color="inherit" /> : <ImageSearchIcon />}
-              sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 700, boxShadow: '0 2px 8px rgba(26,115,232,0.35)' }}
-            >
-              {batchLoading ? '识别中…' : '批量识别'}
-            </Button>
-            {batchLoading && (
-              <LinearProgress sx={{ position: 'absolute', left: 0, right: 0, bottom: 0, borderBottomLeftRadius: '12px', borderBottomRightRadius: '12px' }} />
-            )}
-          </Box>
-        )}
-        {images.length > 0 ? (
-          <ImageGrid images={images} page={page} total={total} onPageChange={handlePageChange} onImageClick={handleImageClick} canDelete={isAdmin} onDelete={handleDelete} selectedIds={selectedIds} onToggleSelect={toggleSelect} onToggleSelectGroup={toggleSelectGroup} />
-        ) : (
-          <EmptyState title="暂无影像" description="请上传施工影像或调整筛选条件" />
-        )}
-      </Box>
+      <Tabs
+        value={tab}
+        onChange={(_, v) => setTab(v as number)}
+        sx={{
+          mb: 1, minHeight: 42, borderBottom: '1px solid #E2E8F0',
+          '& .MuiTab-root': { textTransform: 'none', fontWeight: 600, fontSize: '0.9rem', minHeight: 42, color: '#5A6675' },
+          '& .Mui-selected': { color: '#1a73e8' },
+          '& .MuiTabs-indicator': { bgcolor: '#1a73e8', height: 3 },
+        }}
+      >
+        <Tab icon={<CloudUploadIcon />} iconPosition="start" label="影像上传" />
+        <Tab icon={<SearchIcon />} iconPosition="start" label="影像检索" />
+        <Tab icon={<AutoAwesomeIcon />} iconPosition="start" label="影像识别" />
+      </Tabs>
+
+      {tab === 0 && (
+        <Box sx={{ mt: 3 }}>
+          <ImageUploader workpoints={workpoints} onUploaded={loadImages} />
+        </Box>
+      )}
+
+      {tab === 1 && (
+        <Box sx={{ mt: 3 }}>
+          <ImageFilterBar users={users} workpoints={workpoints} filters={filters} onFilterChange={(f) => { setFilters(f); setPage(1); setSelectedIds(new Set()) }} onReset={() => { setFilters({}); setPage(1); setSelectedIds(new Set()) }} />
+          {selectedIds.size > 0 && (
+            <Box sx={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 1.5, mb: 2, px: 2, py: 1.2, bgcolor: '#EAF1FE', border: '1px solid #C6DBFB', borderRadius: '12px' }}>
+              <Checkbox
+                checked={images.length > 0 && images.every((i) => selectedIds.has(i.id))}
+                indeterminate={images.some((i) => selectedIds.has(i.id)) && !images.every((i) => selectedIds.has(i.id))}
+                onChange={(e) => setSelectedIds(e.target.checked ? new Set(images.map((i) => i.id)) : new Set())}
+                sx={{ p: 0.3, color: '#1a73e8', '&.Mui-checked': { color: '#1a73e8' } }}
+              />
+              <Typography sx={{ fontWeight: 700, color: '#1a73e8', fontSize: '0.85rem', whiteSpace: 'nowrap' }}>
+                已选 {selectedIds.size} 张
+              </Typography>
+              <Box sx={{ flexGrow: 1 }} />
+              <Button size="small" onClick={() => setSelectedIds(new Set(images.map((i) => i.id)))} sx={{ textTransform: 'none', fontWeight: 600, color: '#1a73e8', borderRadius: '8px' }}>
+                本页全选
+              </Button>
+              <Button size="small" onClick={() => setSelectedIds(new Set())} sx={{ textTransform: 'none', fontWeight: 600, color: '#5A6675', borderRadius: '8px' }}>
+                取消选择
+              </Button>
+              <Button
+                variant="contained"
+                size="small"
+                disabled={batchLoading}
+                onClick={handleBatchRecognize}
+                startIcon={batchLoading ? <CircularProgress size={16} color="inherit" /> : <ImageSearchIcon />}
+                sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 700, boxShadow: '0 2px 8px rgba(26,115,232,0.35)' }}
+              >
+                {batchLoading ? '识别中…' : '批量识别'}
+              </Button>
+              {batchLoading && (
+                <LinearProgress sx={{ position: 'absolute', left: 0, right: 0, bottom: 0, borderBottomLeftRadius: '12px', borderBottomRightRadius: '12px' }} />
+              )}
+            </Box>
+          )}
+          {images.length > 0 ? (
+            <ImageGrid images={images} page={page} total={total} onPageChange={handlePageChange} onImageClick={handleImageClick} canDelete={isAdmin} onDelete={handleDelete} selectedIds={selectedIds} onToggleSelect={toggleSelect} onToggleSelectGroup={toggleSelectGroup} />
+          ) : (
+            <EmptyState title="暂无影像" description="请上传施工影像或调整筛选条件" />
+          )}
+        </Box>
+      )}
+
+      {tab === 2 && (
+        <Box sx={{ mt: 2 }}>
+          <RecognitionWorkbench />
+        </Box>
+      )}
       <ImageDrawer open={drawerOpen} image={selectedImage} onClose={() => setDrawerOpen(false)} onRecognize={handleRecognize} onGenerateLog={handleGenerateLog} />
       <Snackbar
         open={snackbar.open}

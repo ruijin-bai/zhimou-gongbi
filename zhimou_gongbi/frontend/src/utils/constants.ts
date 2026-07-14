@@ -65,7 +65,6 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { path: '/dashboard', label: '项目看板', icon: 'dashboard', roles: ['technician', 'project_manager', 'manager', 'documenter', 'admin'] },
   { path: '/images', label: '影像中心', icon: 'image', roles: ['technician', 'project_manager', 'manager', 'documenter', 'admin'] },
-  { path: '/recognition', label: '影像识别', icon: 'ai', roles: ['technician', 'project_manager', 'manager', 'admin'] },
   { path: '/daily-logs', label: '日报管理', icon: 'dailyLog', roles: ['technician', 'project_manager', 'manager', 'documenter', 'admin'] },
   { path: '/reports', label: '周报月报', icon: 'report', roles: ['technician', 'project_manager', 'manager', 'documenter', 'admin'] },
   { path: '/workpoints', label: '工点管理', icon: 'workpoint', roles: ['technician', 'project_manager', 'manager', 'admin'] },
