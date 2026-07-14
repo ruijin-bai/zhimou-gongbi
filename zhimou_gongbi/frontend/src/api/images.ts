@@ -16,10 +16,11 @@ export const imagesApi = {
   list: (params: ImageListParams = {}) =>
     client.get('/images', { params }) as Promise<{ code: number; data: PaginatedResponse<SiteImage> }>,
 
-  upload: (files: File[], workpointId?: string, partId?: string, captureMethod?: string) => {
+  upload: (files: File[], workpointId?: string, partId?: string, captureMethod?: string, projectId?: string) => {
     const formData = new FormData()
     if (workpointId) formData.append('workpoint_id', workpointId)
     if (partId) formData.append('part_id', partId)
+    if (projectId) formData.append('project_id', projectId)
     if (captureMethod) formData.append('capture_method', captureMethod)
     files.forEach((f) => formData.append('files', f))
     return client.post('/images/upload', formData, {

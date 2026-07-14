@@ -13,7 +13,7 @@ from app.core.permissions import effective_project_id, assert_project_access
 from app.models.user import User, UserRole
 from app.models.image import SiteImage, CaptureMethod, RecognitionStatus
 from app.models.workpoint import Workpoint
-from app.core.exceptions import NotFoundException
+from app.core.exceptions import NotFoundException, ValidationException
 from app.schemas.common import ApiResponse
 from app.schemas.image import ImageMetadataUpdate
 from app.services.image_service import ImageService
@@ -46,15 +46,14 @@ async def list_images(
 async def upload_images(
     workpoint_id: Optional[str] = Form(None),
     part_id: Optional[str] = Form(None),
+    project_id: Optional[str] = Form(None),
     capture_method: CaptureMethod = Form(CaptureMethod.phone),
     files: List[UploadFile] = File(...),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """批量上传影像（工点可选；未选工点时归入当前项目根级）"""
-    eff_project_id = effective_project_id(user, None)
-
-    # 工点可选：传了则校验归属；不传则用当前项目
+    """批量上传影像（工点可选；未选工点时归入指定项目根级）"""
+    # 工点可选：传了则校验归属；不传则需要指定项目
     wp = None
     if workpoint_id:
         wp = (await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))).scalar_one_or_none()
@@ -62,9 +61,14 @@ async def upload_images(
             raise NotFoundException("工点不存在")
         if user.role != UserRole.admin:
             assert_project_access(user, str(wp.project_id) if wp.project_id else None)
+        eff_project_id = wp.project_id
     else:
+        # 未选工点：admin 用前端传的 project_id；非 admin 用自身归属
+        eff_project_id = project_id if user.role == UserRole.admin else user.project_id
         if user.role != UserRole.admin:
             assert_project_access(user, str(eff_project_id) if eff_project_id else None)
+        if not eff_project_id:
+            raise ValidationException("请先选择项目或工点后再上传")
 
     file_data = []
     for f in files:
@@ -73,7 +77,7 @@ async def upload_images(
     result = await image_service.upload_images(
         file_data, workpoint_id, part_id, capture_method, str(user.id), db,
         project_name=wp.name if wp else None,
-        project_id=str(wp.project_id) if wp and wp.project_id else (str(eff_project_id) if eff_project_id else None),
+        project_id=str(eff_project_id) if eff_project_id else None,
     )
     return ApiResponse.success(data=result, message=f"成功上传 {len(result)} 张影像")
 

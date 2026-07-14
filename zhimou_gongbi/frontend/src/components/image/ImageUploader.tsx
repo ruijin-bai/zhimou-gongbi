@@ -3,6 +3,7 @@ import React, { useState, useCallback } from 'react'
 import { Box, Button, Typography, LinearProgress, Paper, Select, MenuItem, FormControl, InputLabel } from '@mui/material'
 import CloudUploadIcon from '@mui/icons-material/CloudUpload'
 import { imagesApi } from '../../api/images'
+import { useProject } from '../../store/ProjectContext'
 import type { Workpoint, CaptureMethod } from '../../types'
 import { CAPTURE_METHOD_LABELS } from '../../utils/constants'
 
@@ -18,6 +19,7 @@ const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded }) => {
   const [progress, setProgress] = useState(0)
   const [workpointId, setWorkpointId] = useState('')
   const [captureMethod, setCaptureMethod] = useState<CaptureMethod>('phone')
+  const { currentProject } = useProject()
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -38,7 +40,7 @@ const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded }) => {
     setUploading(true)
     setProgress(0)
     try {
-      const res = await imagesApi.upload(files, workpointId, undefined, captureMethod)
+      const res = await imagesApi.upload(files, workpointId || undefined, undefined, captureMethod, currentProject?.id)
       setProgress(100)
       setFiles([])
       onUploaded?.()
