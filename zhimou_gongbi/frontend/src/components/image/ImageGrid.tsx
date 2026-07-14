@@ -18,10 +18,16 @@ import {
   DialogContentText,
   DialogActions,
   Button,
+  Accordion,
+  AccordionSummary,
+  AccordionDetails,
 } from '@mui/material'
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
 import BrokenImageIcon from '@mui/icons-material/BrokenImage'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
+import CalendarTodayIcon from '@mui/icons-material/CalendarToday'
+import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary'
 import type { SiteImage } from '../../types'
 import { RECOGNITION_STATUS_LABELS, RECOGNITION_STATUS_COLORS } from '../../utils/constants'
 import { imagesApi } from '../../api/images'
@@ -269,7 +275,27 @@ function ImageCard({
   )
 }
 
-/* ── 网格主体 ── */
+/* ── 按日期分组 ── */
+function groupByDate(images: SiteImage[]): Map<string, SiteImage[]> {
+  const map = new Map<string, SiteImage[]>()
+  for (const img of images) {
+    const d = (img.created_at || '').slice(0, 10) // YYYY-MM-DD
+    if (!map.has(d)) map.set(d, [])
+    map.get(d)!.push(img)
+  }
+  return map
+}
+
+/** 格式化日期显示：2026-07-14 → "7月14日 周二" */
+function formatDateLabel(dateStr: string): string {
+  try {
+    const d = new Date(dateStr + 'T00:00:00')
+    const weekdays = ['周日','周一','周二','周三','周四','周五','周六']
+    return `${d.getMonth() + 1}月${d.getDate()}日 ${weekdays[d.getDay()]}`
+  } catch { return dateStr }
+}
+
+/* ── 网格主体（按上传日期折叠分组） ── */
 const ImageGrid: React.FC<Props> = ({
   images,
   page,
@@ -281,6 +307,10 @@ const ImageGrid: React.FC<Props> = ({
 }) => {
   const [confirmTarget, setConfirmTarget] = useState<SiteImage | null>(null)
   const totalPages = Math.ceil(total / 20)
+  const groups = groupByDate(images)
+
+  /* 按日期倒序排列（最新的在最上面） */
+  const sortedDates = [...groups.keys()].sort().reverse()
 
   const handleConfirmDelete = () => {
     if (confirmTarget && onDelete) onDelete(confirmTarget)
@@ -289,18 +319,82 @@ const ImageGrid: React.FC<Props> = ({
 
   return (
     <Box>
-      <Grid container spacing={2.2}>
-        {images.map((img) => (
-          <Grid item xs={6} sm={4} md={3} lg={2.4} key={img.id}>
-            <ImageCard
-              img={img}
-              onClick={() => onImageClick?.(img)}
-              canDelete={canDelete}
-              onDeleteClick={setConfirmTarget}
-            />
-          </Grid>
-        ))}
-      </Grid>
+      {/* 空状态 */}
+      {images.length === 0 && (
+        <Box sx={{ textAlign: 'center', py: 6, color: '#9AA3B0' }}>
+          <PhotoLibraryIcon sx={{ fontSize: 48, opacity: 0.3, mb: 1 }} />
+          <Typography variant="body2">暂无影像</Typography>
+        </Box>
+      )}
+
+      {/* 按日期折叠分组 */}
+      {sortedDates.map((dateStr) => {
+        const items = groups.get(dateStr)!
+        return (
+          <Accordion
+            key={dateStr}
+            defaultExpanded={sortedDates.length <= 1} /* 仅单组时默认展开 */
+            disableGutters
+            sx={{
+              mb: 1.5,
+              border: '1px solid #E8ECF0',
+              borderRadius: '12px !important',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+              overflow: 'hidden',
+              '&::before': { display: 'none' }, /* MUI 默认分割线 */
+              '&.Mui-expanded': { margin: '0 0 12px 0' },
+            }}
+          >
+            <AccordionSummary
+              expandIcon={<ExpandMoreIcon sx={{ color: '#7A869A' }} />}
+              sx={{
+                bgcolor: '#F7F9FB',
+                px: 2,
+                py: 1,
+                minHeight: 44,
+                '& .MuiAccordionSummary-content': { my: 0.5, gap: 1 },
+                transition: 'bgcolor 0.2s',
+                '&:hover': { bgcolor: '#EEF2F6' },
+              }}
+            >
+              <CalendarTodayIcon sx={{ fontSize: 18, color: '#4A90D9', mr: 0.5 }} />
+              <Typography
+                sx={{ fontWeight: 700, color: '#1F2933', fontSize: '0.88rem', letterSpacing: '0.02em' }}
+              >
+                {formatDateLabel(dateStr)}
+              </Typography>
+              <Chip
+                label={`${items.length} 张`}
+                size="small"
+                sx={{
+                  ml: 1,
+                  height: 22,
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  color: '#3D83BD',
+                  bgcolor: '#EBF3FA',
+                  '.MuiChip-label': { px: 1 },
+                }}
+              />
+            </AccordionSummary>
+
+            <AccordionDetails sx={{ px: 2, pb: 2, pt: 1.5 }}>
+              <Grid container spacing={2}>
+                {items.map((img) => (
+                  <Grid item xs={6} sm={4} md={3} lg={2.4} key={img.id}>
+                    <ImageCard
+                      img={img}
+                      onClick={() => onImageClick?.(img)}
+                      canDelete={canDelete}
+                      onDeleteClick={setConfirmTarget}
+                    />
+                  </Grid>
+                ))}
+              </Grid>
+            </AccordionDetails>
+          </Accordion>
+        )
+      })}
 
       {/* 删除确认弹窗 */}
       <Dialog
