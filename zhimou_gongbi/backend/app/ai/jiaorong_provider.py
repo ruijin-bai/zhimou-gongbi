@@ -1,4 +1,11 @@
-"""交融大模型多模态识别 Provider"""
+"""交融大模型多模态识别 Provider（MaaS，OpenAI 兼容接口）
+
+对接文档：https://c4ai.ccccltd.cn/open-doc/article/btpuere8/
+- base_url：https://c4ai.ccccltd.cn/api/compatible/v1
+- 鉴权：Authorization: Bearer {apikey}
+- 注意：python 直连会被集团安全规则 403 拦截，必须带 User-Agent 请求头
+- 多模态模型（拣选）：jiaorong-qwen3-vl-32b-instruct / jiaorong-glm-4.6v 等
+"""
 import base64
 import logging
 from typing import Any, Dict
@@ -10,24 +17,52 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-JIAORONG_PROMPT = """请分析这张施工照片，识别6类施工要素并以JSON返回：
-{"construction_part":"施工部位","process":"工序内容","personnel":"人员投入","machinery":"机械投入","materials":"材料使用","completion_status":"完成状态","issues":"现场问题"}
+# 交融官方要求：python 直连必须带 UA，否则被安全规则 403 拦截
+JIAORONG_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.3"
+)
+
+# 默认多模态模型（可用 AI_MODEL 环境变量覆盖）
+JIAORONG_DEFAULT_MODEL = "jiaorong-qwen3-vl-32b-instruct"
+
+JIAORONG_PROMPT = """你是一位专业的施工日志分析师。请分析这张施工照片，识别以下7类施工要素：
+1. construction_part（施工部位）：照片中施工的具体部位或位置
+2. process（工序内容）：正在进行的施工工序
+3. personnel（人员投入）：现场施工人员数量及分工
+4. machinery（机械投入）：使用的施工机械设备
+5. materials（材料使用）：使用的施工材料及数量
+6. completion_status（完成状态）：当前施工完成情况
+7. issues（现场问题）：是否存在安全/质量问题，无则填"无"
+
+请严格以 JSON 格式返回，不要输出多余内容：
+{"construction_part":"...","process":"...","personnel":"...","machinery":"...","materials":"...","completion_status":"...","issues":"..."}
 """
 
 
 class JiaorongProvider(AIRecognitionProvider):
-    """交融大模型 API 实现"""
+    """交融大模型 API 实现（OpenAI 兼容）"""
 
     def __init__(self):
-        self.api_key = settings.AI_API_KEY
-        self.base_url = settings.AI_API_BASE_URL or "https://api.jiaorong.com/v1"
-        self.model = "jiaorong-vl"
+        # 交融文档指定 key 环境变量 ZHIMOU_AI_API_KEY；兼容回退到通用 AI_API_KEY
+        self.api_key = settings.ZHIMOU_AI_API_KEY or settings.AI_API_KEY
+        self.base_url = settings.AI_API_BASE_URL or "https://c4ai.ccccltd.cn/api/compatible/v1"
+        self.model = settings.AI_MODEL or JIAORONG_DEFAULT_MODEL
 
     async def recognize(self, image_path: str, metadata: Dict[str, Any]) -> RecognitionElements:
-        """调用交融大模型 API"""
+        """调用交融大模型 API（OpenAI 兼容 /chat/completions）"""
         try:
             with open(image_path, "rb") as f:
                 image_b64 = base64.b64encode(f.read()).decode("utf-8")
+
+            # 构建 prompt（结合元数据增强识别准确度）
+            prompt = JIAORONG_PROMPT
+            if metadata.get("workpoint_name"):
+                prompt += f"\n工点信息：{metadata['workpoint_name']}"
+            if metadata.get("part_name"):
+                prompt += f"\n施工部位：{metadata['part_name']}"
+            if metadata.get("capture_method"):
+                prompt += f"\n采集方式：{metadata['capture_method']}"
 
             async with httpx.AsyncClient(timeout=60.0) as client:
                 response = await client.post(
@@ -35,6 +70,8 @@ class JiaorongProvider(AIRecognitionProvider):
                     headers={
                         "Authorization": f"Bearer {self.api_key}",
                         "Content-Type": "application/json",
+                        # 关键：交融会拦截一般 python 脚本请求，必须带 UA
+                        "User-Agent": JIAORONG_USER_AGENT,
                     },
                     json={
                         "model": self.model,
@@ -42,10 +79,12 @@ class JiaorongProvider(AIRecognitionProvider):
                             {
                                 "role": "user",
                                 "content": [
-                                    {"type": "text", "text": JIAORONG_PROMPT},
+                                    {"type": "text", "text": prompt},
                                     {
                                         "type": "image_url",
-                                        "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"},
+                                        "image_url": {
+                                            "url": f"data:image/jpeg;base64,{image_b64}"
+                                        },
                                     },
                                 ],
                             }
@@ -59,7 +98,7 @@ class JiaorongProvider(AIRecognitionProvider):
             elements = self._parse_response(content)
             elements.source = "ai"
             elements.ai_provider = self.get_provider_name()
-            elements.confidence = 0.88
+            elements.confidence = 0.90
             return elements
 
         except Exception as e:
@@ -67,8 +106,9 @@ class JiaorongProvider(AIRecognitionProvider):
             raise
 
     def _parse_response(self, content: str) -> RecognitionElements:
-        """解析返回"""
+        """解析返回（提取 JSON）"""
         import json
+
         try:
             start = content.find("{")
             end = content.rfind("}") + 1
@@ -84,7 +124,7 @@ class JiaorongProvider(AIRecognitionProvider):
                     issues=data.get("issues"),
                     original_elements=data,
                 )
-        except (json.JSONDecodeError, KeyError) as e:
+        except (json.JSONDecodeError, KeyError, TypeError) as e:
             logger.warning("交融返回解析失败: %s", e)
         return RecognitionElements()
 

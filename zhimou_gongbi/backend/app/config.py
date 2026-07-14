@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     # ----- AI 配置 -----
     AI_PROVIDER: str = "glm-4v"
     AI_API_KEY: str = ""
+    # 交融 MaaS 文档指定密钥环境变量（优先于 AI_API_KEY）
+    ZHIMOU_AI_API_KEY: str = ""
+    # 可选：覆盖默认多模态模型名（如 jiaorong-glm-4.6v / jiaorong-qwen3-vl-32b-instruct）
+    AI_MODEL: str = ""
     AI_API_BASE_URL: str = ""
 
     # ----- JWT 认证 -----
