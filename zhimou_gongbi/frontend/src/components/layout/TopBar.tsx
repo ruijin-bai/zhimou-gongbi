@@ -104,10 +104,9 @@ const TopBar: React.FC<TopBarProps> = ({ onMenuClick, sidebarWidth }) => {
             )}
             {projects.map((p) => (
               <MenuItem key={p.id} value={p.id}>
-                <Box sx={{ display: 'flex', flexDirection: 'column' }}>
-                  <Typography variant="body2">{p.name}</Typography>
-                  <Typography variant="caption" sx={{ color: '#5A6675' }}>{p.code} · {p.location}</Typography>
-                </Box>
+                <Typography variant="body2" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {p.name}
+                </Typography>
               </MenuItem>
             ))}
           </Select>
