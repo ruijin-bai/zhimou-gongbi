@@ -1,4 +1,4 @@
-/** ImageGrid — 美化版缩略图网格：圆角卡片、阴影悬浮、状态角标、加载态 */
+/** ImageGrid — 美化版缩略图网格：圆角卡片、阴影悬浮、状态角标、加载态、管理员删除 */
 import React, { useState } from 'react'
 import {
   Box,
@@ -11,9 +11,17 @@ import {
   Pagination,
   Skeleton,
   Tooltip,
+  IconButton,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogContentText,
+  DialogActions,
+  Button,
 } from '@mui/material'
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
 import BrokenImageIcon from '@mui/icons-material/BrokenImage'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import type { SiteImage } from '../../types'
 import { RECOGNITION_STATUS_LABELS, RECOGNITION_STATUS_COLORS } from '../../utils/constants'
 import { imagesApi } from '../../api/images'
@@ -24,6 +32,10 @@ interface Props {
   total: number
   onPageChange: (page: number) => void
   onImageClick?: (image: SiteImage) => void
+  /** 仅管理员可见删除按钮 */
+  canDelete?: boolean
+  /** 确认删除后回调（由父组件执行 API + 刷新） */
+  onDelete?: (image: SiteImage) => void
 }
 
 /* ── 文件名截断 + 扩展名高亮 ── */
@@ -50,7 +62,17 @@ function FileName({ name }: { name: string }) {
 }
 
 /* ── 单张图片卡片 ── */
-function ImageCard({ img, onClick }: { img: SiteImage; onClick?: () => void }) {
+function ImageCard({
+  img,
+  onClick,
+  canDelete,
+  onDeleteClick,
+}: {
+  img: SiteImage
+  onClick?: () => void
+  canDelete?: boolean
+  onDeleteClick?: (img: SiteImage) => void
+}) {
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState(false)
 
@@ -74,6 +96,7 @@ function ImageCard({ img, onClick }: { img: SiteImage; onClick?: () => void }) {
           transform: 'translateY(-2px)',
           borderColor: '#C9D1DB',
           '& .hover-overlay': { opacity: 1 },
+          '& .delete-btn': { opacity: 1, pointerEvents: 'auto' },
         },
         cursor: 'pointer',
         bgcolor: '#fff',
@@ -177,6 +200,39 @@ function ImageCard({ img, onClick }: { img: SiteImage; onClick?: () => void }) {
               textTransform: 'none',
             }}
           />
+
+          {/* ── 左上角删除按钮（仅管理员，hover 显示） ── */}
+          {canDelete && (
+            <IconButton
+              className="delete-btn"
+              size="small"
+              aria-label="删除影像"
+              onClick={(e) => {
+                e.stopPropagation()
+                onDeleteClick?.(img)
+              }}
+              sx={{
+                position: 'absolute',
+                top: 8,
+                left: 8,
+                zIndex: 3,
+                width: 30,
+                height: 30,
+                color: '#fff',
+                bgcolor: 'rgba(211,47,47,0.92)',
+                opacity: 0,
+                pointerEvents: 'none',
+                transition: 'all 0.2s ease',
+                backdropFilter: 'blur(4px)',
+                '&:hover': {
+                  bgcolor: '#d32f2f',
+                  transform: 'scale(1.08)',
+                },
+              }}
+            >
+              <DeleteOutlineIcon sx={{ fontSize: 17 }} />
+            </IconButton>
+          )}
         </Box>
 
         {/* ── 底部信息栏 ── */}
@@ -210,18 +266,70 @@ function ImageCard({ img, onClick }: { img: SiteImage; onClick?: () => void }) {
 }
 
 /* ── 网格主体 ── */
-const ImageGrid: React.FC<Props> = ({ images, page, total, onPageChange, onImageClick }) => {
+const ImageGrid: React.FC<Props> = ({
+  images,
+  page,
+  total,
+  onPageChange,
+  onImageClick,
+  canDelete,
+  onDelete,
+}) => {
+  const [confirmTarget, setConfirmTarget] = useState<SiteImage | null>(null)
   const totalPages = Math.ceil(total / 20)
+
+  const handleConfirmDelete = () => {
+    if (confirmTarget && onDelete) onDelete(confirmTarget)
+    setConfirmTarget(null)
+  }
 
   return (
     <Box>
       <Grid container spacing={2.2}>
         {images.map((img) => (
           <Grid item xs={6} sm={4} md={3} lg={2.4} key={img.id}>
-            <ImageCard img={img} onClick={() => onImageClick?.(img)} />
+            <ImageCard
+              img={img}
+              onClick={() => onImageClick?.(img)}
+              canDelete={canDelete}
+              onDeleteClick={setConfirmTarget}
+            />
           </Grid>
         ))}
       </Grid>
+
+      {/* 删除确认弹窗 */}
+      <Dialog
+        open={!!confirmTarget}
+        onClose={() => setConfirmTarget(null)}
+        PaperProps={{ sx: { borderRadius: '14px', maxWidth: 420 } }}
+      >
+        <DialogTitle sx={{ fontWeight: 700, fontSize: '1.05rem', pr: 4 }}>
+          确认删除影像？
+        </DialogTitle>
+        <DialogContent>
+          <DialogContentText sx={{ color: '#5A6675', lineHeight: 1.7 }}>
+            将永久删除影像
+            <Box component="span" sx={{ fontWeight: 700, color: '#1F2937', mx: 0.5 }}>
+              {confirmTarget?.original_filename || '未命名'}
+            </Box>
+            ，同时删除磁盘上的原图与缩略图文件，此操作<span style={{ color: '#d32f2f', fontWeight: 700 }}>不可恢复</span>。
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <Button onClick={() => setConfirmTarget(null)} sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}>
+            取消
+          </Button>
+          <Button
+            onClick={handleConfirmDelete}
+            color="error"
+            variant="contained"
+            sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 700, boxShadow: '0 2px 8px rgba(211,47,47,0.35)' }}
+          >
+            确认删除
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* 分页器 */}
       {totalPages > 1 && (

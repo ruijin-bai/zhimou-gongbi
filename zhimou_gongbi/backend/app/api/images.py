@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.dependencies import get_db, get_current_user, get_current_user_flexible
-from app.core.permissions import effective_project_id, assert_project_access
+from app.core.permissions import effective_project_id, assert_project_access, require_admin
 from app.models.user import User, UserRole
 from app.models.image import SiteImage, CaptureMethod, RecognitionStatus
 from app.models.workpoint import Workpoint
@@ -112,11 +112,9 @@ async def update_image(
 async def delete_image(
     image_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_admin),
 ):
-    """删除影像（越权 403）"""
-    image = await image_service.get_image(image_id, db)
-    assert_project_access(user, image.get("project_id"))
+    """删除影像（仅管理员，admin 可删所有项目的影像）"""
     await image_service.delete_image(image_id, db)
     return ApiResponse.success(message="影像删除成功")
 

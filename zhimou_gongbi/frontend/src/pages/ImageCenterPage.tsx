@@ -1,6 +1,6 @@
 /** ImageCenterPage — 影像中心 */
 import React, { useState, useEffect, useCallback } from 'react'
-import { Box, Grid } from '@mui/material'
+import { Box, Grid, Snackbar, Alert } from '@mui/material'
 import PageHeader from '../components/common/PageHeader'
 import ImageFilterBar from '../components/image/ImageFilterBar'
 import ImageGrid from '../components/image/ImageGrid'
@@ -11,12 +11,15 @@ import { imagesApi } from '../api/images'
 import { workpointsApi } from '../api/workpoints'
 import { recognitionApi } from '../api/recognition'
 import { useProject } from '../store/ProjectContext'
+import { useAuthContext } from '../store/AuthContext'
 import type { SiteImage, Workpoint, ImageDetail } from '../types'
 import { useNavigate } from 'react-router-dom'
 
 const ImageCenterPage: React.FC = () => {
   const navigate = useNavigate()
   const { currentProject, projectKey } = useProject()
+  const { user } = useAuthContext()
+  const isAdmin = user?.role === 'admin'
   const [images, setImages] = useState<SiteImage[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -24,6 +27,11 @@ const ImageCenterPage: React.FC = () => {
   const [filters, setFilters] = useState<any>({})
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [selectedImage, setSelectedImage] = useState<ImageDetail | null>(null)
+  const [snackbar, setSnackbar] = useState<{ open: boolean; msg: string; severity: 'success' | 'error' }>({
+    open: false,
+    msg: '',
+    severity: 'success',
+  })
 
   const loadWorkpoints = useCallback(async () => {
     const res = await workpointsApi.list(undefined, currentProject?.id)
@@ -56,6 +64,17 @@ const ImageCenterPage: React.FC = () => {
     navigate('/recognition')
   }
 
+  const handleDelete = async (img: SiteImage) => {
+    try {
+      await imagesApi.delete(img.id)
+      setSnackbar({ open: true, msg: `已删除「${img.original_filename}」`, severity: 'success' })
+      loadImages()
+    } catch (e) {
+      const msg = (e as any)?.response?.data?.message || (e as any)?.message || '删除失败'
+      setSnackbar({ open: true, msg, severity: 'error' })
+    }
+  }
+
   return (
     <Box>
       <PageHeader title="影像中心" subtitle={currentProject ? `${currentProject.name} — 现场施工影像采集与管理` : '现场施工影像采集与管理'} />
@@ -63,12 +82,27 @@ const ImageCenterPage: React.FC = () => {
       <Box sx={{ mt: 3 }}>
         <ImageFilterBar workpoints={workpoints} filters={filters} onFilterChange={(f) => { setFilters(f); setPage(1) }} onReset={() => { setFilters({}); setPage(1) }} />
         {images.length > 0 ? (
-          <ImageGrid images={images} page={page} total={total} onPageChange={setPage} onImageClick={handleImageClick} />
+          <ImageGrid images={images} page={page} total={total} onPageChange={setPage} onImageClick={handleImageClick} canDelete={isAdmin} onDelete={handleDelete} />
         ) : (
           <EmptyState title="暂无影像" description="请上传施工影像或调整筛选条件" />
         )}
       </Box>
       <ImageDrawer open={drawerOpen} image={selectedImage} onClose={() => setDrawerOpen(false)} onRecognize={handleRecognize} onGenerateLog={handleGenerateLog} />
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={3000}
+        onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert
+          severity={snackbar.severity}
+          variant="filled"
+          onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+          sx={{ borderRadius: '10px', fontWeight: 600 }}
+        >
+          {snackbar.msg}
+        </Alert>
+      </Snackbar>
     </Box>
   )
 }
