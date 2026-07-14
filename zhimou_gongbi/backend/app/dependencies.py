@@ -57,7 +57,7 @@ async def get_current_user(
     """从 Authorization Header 解析当前用户（JWT Bearer）"""
     if not authorization or not authorization.startswith("Bearer "):
         raise UnauthorizedException("缺少认证Token")
-    return _verify_token_and_get_user(authorization.split(" ")[1], db)
+    return await _verify_token_and_get_user(authorization.split(" ")[1], db)
 
 
 async def get_current_user_flexible(
@@ -69,8 +69,8 @@ async def get_current_user_flexible(
     用于 <img> / <video> 等无法自定义 header 的静态资源请求"""
     # 1) 尝试 Header
     if authorization and authorization.startswith("Bearer "):
-        return _verify_token_and_get_user(authorization.split(" ")[1], db)
+        return await _verify_token_and_get_user(authorization.split(" ")[1], db)
     # 2) fallback query param
     if token:
-        return _verify_token_and_get_user(token, db)
+        return await _verify_token_and_get_user(token, db)
     raise UnauthorizedException("缺少认证Token")
