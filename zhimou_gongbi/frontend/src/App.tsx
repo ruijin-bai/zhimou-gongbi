@@ -17,8 +17,9 @@ import DailyLogListPage from './pages/DailyLogListPage'
 import DailyLogEditPage from './pages/DailyLogEditPage'
 import ReportPage from './pages/ReportPage'
 import WorkpointPage from './pages/WorkpointPage'
-import SettingsPage from './pages/SettingsPage'
+import UserManagePage from './pages/UserManagePage'
 import ProjectManagePage from './pages/ProjectManagePage'
+import AiModelConfigPage from './pages/AiModelConfigPage'
 import { Box, CircularProgress } from '@mui/material'
 
 /** ProtectedRoute — 认证守卫 */
@@ -50,8 +51,10 @@ const AppRoutes: React.FC = () => {
       <Route path="/daily-logs/new" element={<ProtectedRoute><MainLayout><DailyLogEditPage /></MainLayout></ProtectedRoute>} />
       <Route path="/reports" element={<ProtectedRoute><MainLayout><ReportPage /></MainLayout></ProtectedRoute>} />
       <Route path="/workpoints" element={<ProtectedRoute><MainLayout><WorkpointPage /></MainLayout></ProtectedRoute>} />
-      <Route path="/settings" element={<ProtectedRoute><MainLayout><SettingsPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/settings" element={<Navigate to="/settings/users" replace />} />
+      <Route path="/settings/users" element={<ProtectedRoute><MainLayout><UserManagePage /></MainLayout></ProtectedRoute>} />
       <Route path="/settings/projects" element={<ProtectedRoute><MainLayout><ProjectManagePage /></MainLayout></ProtectedRoute>} />
+      <Route path="/settings/ai-model" element={<ProtectedRoute><MainLayout><AiModelConfigPage /></MainLayout></ProtectedRoute>} />
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>

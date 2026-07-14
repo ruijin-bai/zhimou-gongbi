@@ -75,8 +75,9 @@ export const NAV_ITEMS: NavItem[] = [
     icon: 'settings',
     roles: ['admin'],
     children: [
-      { path: '/settings', label: '用户管理', icon: 'settings', roles: ['admin'] },
+      { path: '/settings/users', label: '用户管理', icon: 'settings', roles: ['admin'] },
       { path: '/settings/projects', label: '项目管理', icon: 'project', roles: ['admin'] },
+      { path: '/settings/ai-model', label: '模型配置', icon: 'ai', roles: ['admin'] },
     ],
   },
 ]
