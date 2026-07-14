@@ -32,6 +32,8 @@ async def list_images(
     recognition_status: Optional[RecognitionStatus] = None,
     capture_method: Optional[CaptureMethod] = None,
     uploader_id: Optional[str] = Query(None, description="按上传人ID筛选"),
+    start_date: Optional[str] = Query(None, description="上传起始日期 YYYY-MM-DD"),
+    end_date: Optional[str] = Query(None, description="上传结束日期 YYYY-MM-DD（含当天）"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -39,7 +41,7 @@ async def list_images(
     eff = effective_project_id(user, project_id)
     result = await image_service.list_images(
         db, page, page_size, str(eff) if eff else None, workpoint_id, part_id,
-        recognition_status, capture_method, uploader_id
+        recognition_status, capture_method, uploader_id, start_date, end_date
     )
     return ApiResponse.success(data=result)
 

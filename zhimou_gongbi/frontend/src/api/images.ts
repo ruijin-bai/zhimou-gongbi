@@ -11,6 +11,8 @@ export interface ImageListParams {
   recognition_status?: string
   capture_method?: string
   uploader_id?: string
+  start_date?: string
+  end_date?: string
 }
 
 export const imagesApi = {

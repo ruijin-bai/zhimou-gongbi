@@ -1,6 +1,6 @@
 /** ImageFilterBar — 筛选条 */
 import React from 'react'
-import { Box, Select, MenuItem, FormControl, InputLabel, Button } from '@mui/material'
+import { Box, Select, MenuItem, FormControl, InputLabel, Button, TextField } from '@mui/material'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import type { Workpoint, CaptureMethod, RecognitionStatus, User } from '../../types'
 import { CAPTURE_METHOD_LABELS, RECOGNITION_STATUS_LABELS } from '../../utils/constants'
@@ -16,6 +16,9 @@ interface Props {
     capture_method?: string
     /** 上传人：''=全部；'me'=当前用户；否则为 userId */
     uploader_id?: string
+    /** 上传时间范围（YYYY-MM-DD） */
+    start_date?: string
+    end_date?: string
   }
   onFilterChange: (filters: any) => void
   onReset?: () => void
@@ -58,6 +61,36 @@ const ImageFilterBar: React.FC<Props> = ({ workpoints, users = [], filters, onFi
           {Object.entries(CAPTURE_METHOD_LABELS).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
         </Select>
       </FormControl>
+
+      <TextField
+        size="small"
+        type="date"
+        label="上传起始"
+        value={filters.start_date || ''}
+        InputLabelProps={{ shrink: true }}
+        onChange={(e) => {
+          const next = { ...filters }
+          if (e.target.value) next.start_date = e.target.value
+          else delete next.start_date
+          onFilterChange(next)
+        }}
+        sx={{ minWidth: 160 }}
+      />
+
+      <TextField
+        size="small"
+        type="date"
+        label="上传截止"
+        value={filters.end_date || ''}
+        InputLabelProps={{ shrink: true }}
+        onChange={(e) => {
+          const next = { ...filters }
+          if (e.target.value) next.end_date = e.target.value
+          else delete next.end_date
+          onFilterChange(next)
+        }}
+        sx={{ minWidth: 160 }}
+      />
 
       {onReset && (
         <Button size="small" startIcon={<RefreshIcon />} onClick={onReset} sx={{ color: '#5A6675' }}>重置</Button>

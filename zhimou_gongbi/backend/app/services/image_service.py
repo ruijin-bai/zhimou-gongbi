@@ -1,7 +1,7 @@
 """ImageService — 影像上传/列表/详情/删除/溯源"""
 import logging
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Optional
 
 from sqlalchemy import select, func
@@ -129,6 +129,8 @@ class ImageService:
         recognition_status: Optional[RecognitionStatus] = None,
         capture_method: Optional[CaptureMethod] = None,
         uploader_id: Optional[str] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> dict:
         """影像列表（分页+筛选）"""
         query = select(SiteImage).order_by(SiteImage.created_at.desc())
@@ -152,6 +154,21 @@ class ImageService:
         if uploader_id:
             query = query.where(SiteImage.uploaded_by == uploader_id)
             count_query = count_query.where(SiteImage.uploaded_by == uploader_id)
+        if start_date:
+            try:
+                start_dt = datetime.strptime(start_date, "%Y-%m-%d")
+                query = query.where(SiteImage.created_at >= start_dt)
+                count_query = count_query.where(SiteImage.created_at >= start_dt)
+            except ValueError:
+                pass
+        if end_date:
+            try:
+                # 含 end_date 当天（次日 00:00 之前）
+                end_dt = datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)
+                query = query.where(SiteImage.created_at < end_dt)
+                count_query = count_query.where(SiteImage.created_at < end_dt)
+            except ValueError:
+                pass
 
         total_result = await db.execute(count_query)
         total = total_result.scalar()
