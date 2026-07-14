@@ -14,11 +14,22 @@ interface Props {
   open: boolean
   image: ImageDetail | null
   onClose: () => void
-  onRecognize?: (imageId: string) => void
+  onRecognize?: (imageId: string) => void | Promise<void>
   onGenerateLog?: (imageId: string) => void
 }
 
 const ImageDrawer: React.FC<Props> = ({ open, image, onClose, onRecognize, onGenerateLog }) => {
+  const [recognizing, setRecognizing] = React.useState(false)
+  const handleRecognize = async () => {
+    if (!onRecognize) return
+    setRecognizing(true)
+    try {
+      await onRecognize(image.id)
+    } finally {
+      setRecognizing(false)
+    }
+  }
+
   if (!image) return null
 
   return (
@@ -72,11 +83,15 @@ const ImageDrawer: React.FC<Props> = ({ open, image, onClose, onRecognize, onGen
         {/* 操作按钮 */}
         <Divider sx={{ my: 2, borderColor: '#E2E8F0' }} />
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-          {image.recognition_status !== 'recognized' && (
-            <Button variant="contained" color="primary" startIcon={<ImageSearchIcon />} onClick={() => onRecognize?.(image.id)}>
-              开始识别
-            </Button>
-          )}
+          <Button
+            variant="contained"
+            color="primary"
+            startIcon={<ImageSearchIcon />}
+            disabled={recognizing}
+            onClick={handleRecognize}
+          >
+            {image.recognition_status === 'recognized' ? '重新识别' : '开始识别'}
+          </Button>
           {image.recognition_result && (
             <Button variant="outlined" color="secondary" startIcon={<DescriptionIcon />} onClick={() => onGenerateLog?.(image.id)}>
               生成日报
