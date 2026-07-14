@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from app.config import settings
 from app.api.router import api_router
 from app.core.exceptions import AppException, app_exception_handler
+from app.ai.factory import AIServiceFactory
 
 # 日志配置
 logging.basicConfig(
@@ -47,6 +48,9 @@ async def lifespan(app: FastAPI):
             logger.info("✅ 种子数据初始化完成")
         else:
             logger.info("📊 数据库已有数据，跳过种子初始化")
+
+    # 从数据库 system_config 同步 AI 配置（若已在前端配置过，则覆盖 .env 默认值）
+    await AIServiceFactory.sync_runtime_config()
 
     yield
     logger.info("👋 智眸·工笔 关闭")

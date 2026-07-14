@@ -33,8 +33,8 @@ class AIServiceFactory:
 
     @classmethod
     def check_api_key(cls) -> bool:
-        """检查 API Key 是否配置"""
-        return bool(settings.AI_API_KEY)
+        """检查 API Key 是否配置（交融 ZHIMOU_AI_API_KEY 或通用 AI_API_KEY）"""
+        return bool(settings.ZHIMOU_AI_API_KEY or settings.AI_API_KEY)
 
     @classmethod
     def create_provider(cls) -> AIRecognitionProvider:
@@ -72,7 +72,39 @@ class AIServiceFactory:
         }
 
     @classmethod
+    async def sync_runtime_config(cls):
+        """从数据库 system_config 同步 AI 配置到运行时（热更新，无需重启）
+
+        - DB 中有配置则覆盖 .env（settings 单例）
+        - DB 未初始化/读取失败时静默沿用 .env
+        - 同步后 reset()，下次请求重建 Provider 即生效
+        """
+        from app.services.system_config_service import system_config_service
+
+        try:
+            cfg = await system_config_service.get_ai_config_raw()
+        except Exception as e:  # 表不存在等
+            logger.warning("读取系统 AI 配置失败，沿用 .env：%s", e)
+            return
+
+        settings.AI_PROVIDER = cfg["provider"]
+        if cfg["api_key"]:
+            settings.AI_API_KEY = cfg["api_key"]
+            settings.ZHIMOU_AI_API_KEY = cfg["api_key"]
+        if cfg["api_base_url"]:
+            settings.AI_API_BASE_URL = cfg["api_base_url"]
+        if cfg["model"]:
+            settings.AI_MODEL = cfg["model"]
+
+        cls.reset()
+        logger.info(
+            "AI 配置已同步：provider=%s, mode=%s",
+            cfg["provider"],
+            "real" if cfg["api_key"] else "fallback",
+        )
+
+    @classmethod
     def reset(cls):
-        """重置（测试用）"""
+        """重置（测试用 / 配置热更新后调用）"""
         cls._instance = None
         cls._initialized = False

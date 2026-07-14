@@ -8,6 +8,7 @@ from app.models.recognition import RecognitionResult, RecognitionSource
 from app.models.daily_log import DailyLog, DailyLogImage, DailyLogStatus
 from app.models.report import WeeklyReport, MonthlyReport
 from app.models.operation_log import OperationLog
+from app.models.system_config import SystemConfig
 
 __all__ = [
     "Base",
@@ -19,4 +20,5 @@ __all__ = [
     "DailyLog", "DailyLogImage", "DailyLogStatus",
     "WeeklyReport", "MonthlyReport",
     "OperationLog",
+    "SystemConfig",
 ]

@@ -12,6 +12,7 @@ from app.api.reports import router as reports_router
 from app.api.dashboard import router as dashboard_router
 from app.api.export import router as export_router
 from app.api.health import router as health_router
+from app.api.system_config import router as system_config_router
 
 api_router = APIRouter()
 
@@ -27,3 +28,4 @@ api_router.include_router(reports_router, prefix="/reports", tags=["周报月报
 api_router.include_router(dashboard_router, prefix="/dashboard", tags=["管理看板"])
 api_router.include_router(export_router, prefix="/export", tags=["报表导出"])
 api_router.include_router(health_router, prefix="/health", tags=["健康检查"])
+api_router.include_router(system_config_router, prefix="/system", tags=["系统配置"])
