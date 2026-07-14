@@ -1,11 +1,12 @@
 /** ImageCenterPage — 影像中心 */
 import React, { useState, useEffect, useCallback } from 'react'
-import { Box, Grid, Snackbar, Alert } from '@mui/material'
+import { Box, Grid, Snackbar, Alert, Checkbox, LinearProgress, CircularProgress, Button, Typography } from '@mui/material'
 import PageHeader from '../components/common/PageHeader'
 import ImageFilterBar from '../components/image/ImageFilterBar'
 import ImageGrid from '../components/image/ImageGrid'
 import ImageUploader from '../components/image/ImageUploader'
 import ImageDrawer from '../components/image/ImageDrawer'
+import ImageSearchIcon from '@mui/icons-material/ImageSearch'
 import EmptyState from '../components/common/EmptyState'
 import { imagesApi } from '../api/images'
 import { workpointsApi } from '../api/workpoints'
@@ -29,11 +30,13 @@ const ImageCenterPage: React.FC = () => {
   const [filters, setFilters] = useState<any>({})
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [selectedImage, setSelectedImage] = useState<ImageDetail | null>(null)
-  const [snackbar, setSnackbar] = useState<{ open: boolean; msg: string; severity: 'success' | 'error' }>({
+  const [snackbar, setSnackbar] = useState<{ open: boolean; msg: string; severity: 'success' | 'error' | 'warning' }>({
     open: false,
     msg: '',
     severity: 'success',
   })
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [batchLoading, setBatchLoading] = useState(false)
 
   const loadWorkpoints = useCallback(async () => {
     const res = await workpointsApi.list(undefined, currentProject?.id)
@@ -90,14 +93,93 @@ const ImageCenterPage: React.FC = () => {
     }
   }
 
+  /* ── 批量选择 + 排队识别 ── */
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const n = new Set(prev)
+      if (n.has(id)) n.delete(id); else n.add(id)
+      return n
+    })
+  }
+
+  const toggleSelectGroup = (ids: string[], checked: boolean) => {
+    setSelectedIds((prev) => {
+      const n = new Set(prev)
+      if (checked) ids.forEach((i) => n.add(i)); else ids.forEach((i) => n.delete(i))
+      return n
+    })
+  }
+
+  const handleBatchRecognize = async () => {
+    if (selectedIds.size === 0) return
+    setBatchLoading(true)
+    try {
+      const ids = [...selectedIds]
+      const res = await recognitionApi.recognizeBatch(ids)
+      const results = (res.data as any[]) || []
+      const ok = results.filter((r) => !r.error).length
+      const fail = results.length - ok
+      setSnackbar({
+        open: true,
+        msg: `批量识别完成：成功 ${ok} 张，失败 ${fail} 张`,
+        severity: fail > 0 ? 'warning' : 'success',
+      })
+      setSelectedIds(new Set())
+      loadImages()
+    } catch (e: any) {
+      const msg = e?.response?.data?.message || e?.message || '批量识别失败'
+      setSnackbar({ open: true, msg, severity: 'error' })
+    } finally {
+      setBatchLoading(false)
+    }
+  }
+
+  const handlePageChange = (p: number) => {
+    setPage(p)
+    setSelectedIds(new Set())
+  }
+
   return (
     <Box>
       <PageHeader title="影像中心" subtitle={currentProject ? `${currentProject.name} — 现场施工影像采集与管理` : '现场施工影像采集与管理'} />
       <ImageUploader workpoints={workpoints} onUploaded={loadImages} />
       <Box sx={{ mt: 3 }}>
-        <ImageFilterBar users={users} workpoints={workpoints} filters={filters} onFilterChange={(f) => { setFilters(f); setPage(1) }} onReset={() => { setFilters({}); setPage(1) }} />
+        <ImageFilterBar users={users} workpoints={workpoints} filters={filters} onFilterChange={(f) => { setFilters(f); setPage(1); setSelectedIds(new Set()) }} onReset={() => { setFilters({}); setPage(1); setSelectedIds(new Set()) }} />
+        {selectedIds.size > 0 && (
+          <Box sx={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 1.5, mb: 2, px: 2, py: 1.2, bgcolor: '#EAF1FE', border: '1px solid #C6DBFB', borderRadius: '12px' }}>
+            <Checkbox
+              checked={images.length > 0 && images.every((i) => selectedIds.has(i.id))}
+              indeterminate={images.some((i) => selectedIds.has(i.id)) && !images.every((i) => selectedIds.has(i.id))}
+              onChange={(e) => setSelectedIds(e.target.checked ? new Set(images.map((i) => i.id)) : new Set())}
+              sx={{ p: 0.3, color: '#1a73e8', '&.Mui-checked': { color: '#1a73e8' } }}
+            />
+            <Typography sx={{ fontWeight: 700, color: '#1a73e8', fontSize: '0.85rem', whiteSpace: 'nowrap' }}>
+              已选 {selectedIds.size} 张
+            </Typography>
+            <Box sx={{ flexGrow: 1 }} />
+            <Button size="small" onClick={() => setSelectedIds(new Set(images.map((i) => i.id)))} sx={{ textTransform: 'none', fontWeight: 600, color: '#1a73e8', borderRadius: '8px' }}>
+              本页全选
+            </Button>
+            <Button size="small" onClick={() => setSelectedIds(new Set())} sx={{ textTransform: 'none', fontWeight: 600, color: '#5A6675', borderRadius: '8px' }}>
+              取消选择
+            </Button>
+            <Button
+              variant="contained"
+              size="small"
+              disabled={batchLoading}
+              onClick={handleBatchRecognize}
+              startIcon={batchLoading ? <CircularProgress size={16} color="inherit" /> : <ImageSearchIcon />}
+              sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 700, boxShadow: '0 2px 8px rgba(26,115,232,0.35)' }}
+            >
+              {batchLoading ? '识别中…' : '批量识别'}
+            </Button>
+            {batchLoading && (
+              <LinearProgress sx={{ position: 'absolute', left: 0, right: 0, bottom: 0, borderBottomLeftRadius: '12px', borderBottomRightRadius: '12px' }} />
+            )}
+          </Box>
+        )}
         {images.length > 0 ? (
-          <ImageGrid images={images} page={page} total={total} onPageChange={setPage} onImageClick={handleImageClick} canDelete={isAdmin} onDelete={handleDelete} />
+          <ImageGrid images={images} page={page} total={total} onPageChange={handlePageChange} onImageClick={handleImageClick} canDelete={isAdmin} onDelete={handleDelete} selectedIds={selectedIds} onToggleSelect={toggleSelect} onToggleSelectGroup={toggleSelectGroup} />
         ) : (
           <EmptyState title="暂无影像" description="请上传施工影像或调整筛选条件" />
         )}

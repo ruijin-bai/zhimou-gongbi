@@ -21,6 +21,7 @@ import {
   Accordion,
   AccordionSummary,
   AccordionDetails,
+  Checkbox,
 } from '@mui/material'
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
 import BrokenImageIcon from '@mui/icons-material/BrokenImage'
@@ -42,6 +43,12 @@ interface Props {
   canDelete?: boolean
   /** 确认删除后回调（由父组件执行 API + 刷新） */
   onDelete?: (image: SiteImage) => void
+  /** 多选：已选 id 集合 */
+  selectedIds?: Set<string>
+  /** 切换单张选中 */
+  onToggleSelect?: (id: string) => void
+  /** 切换整组（某日期）选中 */
+  onToggleSelectGroup?: (ids: string[], checked: boolean) => void
 }
 
 /* ── 文件名截断 + 扩展名高亮 ── */
@@ -73,11 +80,15 @@ function ImageCard({
   onClick,
   canDelete,
   onDeleteClick,
+  selected,
+  onToggleSelect,
 }: {
   img: SiteImage
   onClick?: () => void
   canDelete?: boolean
   onDeleteClick?: (img: SiteImage) => void
+  selected?: boolean
+  onToggleSelect?: () => void
 }) {
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState(false)
@@ -98,8 +109,10 @@ function ImageCard({
         position: 'relative',
         borderRadius: '12px',
         overflow: 'hidden',
-        border: '1px solid #E8ECF0',
-        boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
+        border: selected ? '1px solid #1a73e8' : '1px solid #E8ECF0',
+        boxShadow: selected
+          ? '0 0 0 2px rgba(26,115,232,0.35), 0 1px 3px rgba(0,0,0,0.06)'
+          : '0 1px 3px rgba(0,0,0,0.06)',
         transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
         '&:hover': {
           boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
@@ -190,13 +203,46 @@ function ImageCard({
             }}
           />
 
-          {/* ── 右上角状态角标 ── */}
+          {/* ── 右上角多选 checkbox ── */}
+          {onToggleSelect && (
+            <Checkbox
+              checked={!!selected}
+              onClick={(e) => e.stopPropagation()}
+              onChange={() => onToggleSelect()}
+              size="small"
+              sx={{
+                position: 'absolute',
+                top: 6,
+                right: 6,
+                zIndex: 6,
+                p: 0.3,
+                color: '#fff',
+                '&.Mui-checked': { color: '#fff' },
+                bgcolor: selected ? 'rgba(26,115,232,0.95)' : 'rgba(0,0,0,0.4)',
+                borderRadius: '6px',
+                '&:hover': { bgcolor: selected ? '#1a73e8' : 'rgba(0,0,0,0.55)' },
+              }}
+              icon={
+                <Box
+                  sx={{
+                    width: 16,
+                    height: 16,
+                    borderRadius: '4px',
+                    border: '2px solid #fff',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              }
+            />
+          )}
+
+          {/* ── 右下角状态角标 ── */}
           <Chip
             label={statusLabel}
             size="small"
             sx={{
               position: 'absolute',
-              top: 8,
+              bottom: 8,
               right: 8,
               bgcolor: `${statusColor}14`,
               color: statusColor,
@@ -304,6 +350,9 @@ const ImageGrid: React.FC<Props> = ({
   onImageClick,
   canDelete,
   onDelete,
+  selectedIds,
+  onToggleSelect,
+  onToggleSelectGroup,
 }) => {
   const [confirmTarget, setConfirmTarget] = useState<SiteImage | null>(null)
   const totalPages = Math.ceil(total / 20)
@@ -357,6 +406,16 @@ const ImageGrid: React.FC<Props> = ({
                 '&:hover': { bgcolor: '#EEF2F6' },
               }}
             >
+              {onToggleSelectGroup && (
+                <Checkbox
+                  checked={items.every((i) => selectedIds?.has(i.id))}
+                  indeterminate={items.some((i) => selectedIds?.has(i.id)) && !items.every((i) => selectedIds?.has(i.id))}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={() => onToggleSelectGroup(items.map((i) => i.id), !items.every((i) => selectedIds?.has(i.id)))}
+                  size="small"
+                  sx={{ p: 0.3, mr: 0.3, color: '#4A90D9', '&.Mui-checked': { color: '#1a73e8' } }}
+                />
+              )}
               <CalendarTodayIcon sx={{ fontSize: 18, color: '#4A90D9', mr: 0.5 }} />
               <Typography
                 sx={{ fontWeight: 700, color: '#1F2933', fontSize: '0.88rem', letterSpacing: '0.02em' }}
@@ -387,6 +446,8 @@ const ImageGrid: React.FC<Props> = ({
                       onClick={() => onImageClick?.(img)}
                       canDelete={canDelete}
                       onDeleteClick={setConfirmTarget}
+                      selected={selectedIds?.has(img.id)}
+                      onToggleSelect={onToggleSelect ? () => onToggleSelect(img.id) : undefined}
                     />
                   </Grid>
                 ))}
