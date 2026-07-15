@@ -1,0 +1,112 @@
+"""用户多项目分配回归测试
+
+覆盖「用户管理」页面为同一用户分配多个项目时的 PATCH /users/{id} 行为：
+
+  1. 单项目分配 project_ids=[A]                     -> 200，返回 [A]
+  2. 多项目分配 project_ids=[A, B]（含已分配项目）   -> 200，返回 [A, B]
+     （Bug 复现点：旧实现用裸 text() DELETE 传入带连字符的 user.id，
+      而 SQLite 以 32 位 hex 存储，DELETE 无法命中旧关联，再次写入已分配
+      项目触发 UNIQUE/PRIMARY KEY 冲突 -> 500）
+  3. 多项目分配 project_ids=[A, B, C]               -> 200，返回 [A, B, C]
+  4. 清空项目 project_ids=[]                         -> 200，返回 []
+
+运行态后端：http://localhost:8000/api/v1（复用现有运行态，不另起服务）。
+HTTP 客户端：httpx（运行态 venv 已安装）。
+"""
+import os
+import uuid
+
+import httpx
+import pytest
+
+BASE_URL = os.getenv("ZHIMOU_API_BASE", "http://localhost:8000/api/v1")
+ADMIN = ("admin", "admin123")
+
+
+@pytest.fixture(scope="module")
+def client() -> httpx.Client:
+    with httpx.Client(timeout=15.0) as c:
+        yield c
+
+
+@pytest.fixture(scope="module")
+def admin_token(client: httpx.Client) -> str:
+    resp = client.post(
+        f"{BASE_URL}/auth/login",
+        json={"username": ADMIN[0], "password": ADMIN[1]},
+    )
+    assert resp.status_code == 200, f"登录失败: {resp.status_code} {resp.text}"
+    return resp.json()["data"]["access_token"]
+
+
+def _auth(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _list_project_ids(client: httpx.Client, token: str, n: int = 3) -> list[str]:
+    resp = client.get(f"{BASE_URL}/projects", headers=_auth(token))
+    assert resp.status_code == 200, f"获取项目列表失败: {resp.status_code} {resp.text}"
+    return [p["id"] for p in resp.json()["data"][:n]]
+
+
+def _create_temp_user(client: httpx.Client, token: str) -> dict:
+    username = f"qa_multi_{uuid.uuid4().hex[:8]}"
+    resp = client.post(
+        f"{BASE_URL}/users",
+        headers=_auth(token),
+        json={"username": username, "password": "test123",
+              "full_name": "QA多项目", "role": "technician"},
+    )
+    assert resp.status_code == 200, f"创建临时用户失败: {resp.status_code} {resp.text}"
+    return resp.json()["data"]
+
+
+def _patch_projects(client: httpx.Client, token: str, uid: str, project_ids: list[str]) -> dict:
+    resp = client.patch(
+        f"{BASE_URL}/users/{uid}",
+        headers=_auth(token),
+        json={"project_ids": project_ids},
+    )
+    return resp
+
+
+def _safe_delete_user(client: httpx.Client, token: str, uid: str) -> None:
+    try:
+        client.delete(f"{BASE_URL}/users/{uid}", headers=_auth(token))
+    except Exception as exc:  # noqa: BLE001
+        print(f"[cleanup] 删除临时用户 {uid} 失败（可忽略）: {exc}")
+
+
+def test_user_multi_project_assignment(client: httpx.Client, admin_token: str):
+    """单/多/清空 三种 PATCH 均返回 200，且响应 project_ids 与入参一致。"""
+    project_ids = _list_project_ids(client, admin_token, n=3)
+    assert len(project_ids) >= 2, "项目数量不足，无法验证多项目分配"
+
+    user = _create_temp_user(client, admin_token)
+    uid = user["id"]
+    try:
+        A, B, C = project_ids[0], project_ids[1], (
+            project_ids[2] if len(project_ids) > 2 else project_ids[1]
+        )
+
+        # 1) 单项目
+        r1 = _patch_projects(client, admin_token, uid, [A])
+        assert r1.status_code == 200, f"单项目分配应 200: {r1.status_code} {r1.text}"
+        assert r1.json()["data"]["project_ids"] == [A]
+
+        # 2) 多项目（含已分配项目 A）—— 旧实现此处 500
+        r2 = _patch_projects(client, admin_token, uid, [A, B])
+        assert r2.status_code == 200, f"多项目[A,B]分配应 200: {r2.status_code} {r2.text}"
+        assert r2.json()["data"]["project_ids"] == [A, B]
+
+        # 3) 三项目覆盖
+        r3 = _patch_projects(client, admin_token, uid, [A, B, C])
+        assert r3.status_code == 200, f"多项目[A,B,C]分配应 200: {r3.status_code} {r3.text}"
+        assert r3.json()["data"]["project_ids"] == [A, B, C]
+
+        # 4) 清空
+        r4 = _patch_projects(client, admin_token, uid, [])
+        assert r4.status_code == 200, f"清空项目应 200: {r4.status_code} {r4.text}"
+        assert r4.json()["data"]["project_ids"] == []
+    finally:
+        _safe_delete_user(client, admin_token, uid)

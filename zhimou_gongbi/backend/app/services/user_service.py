@@ -2,7 +2,7 @@
 import logging
 from typing import List, Optional
 
-from sqlalchemy import select, func, text
+from sqlalchemy import select, func, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -108,28 +108,28 @@ class UserService:
             user.is_active = data.is_active
 
         # 项目归属：project_ids 优先；仅 project_id（旧兼容）转为单元素数组
-        if data.project_ids is not None:
-            # 全量替换：DELETE old + INSERT new
+        if data.project_ids is not None or data.project_id is not None:
+            # 归一化最终要写入的项目 id 列表
+            if data.project_ids is not None:
+                target_pids = [pid for pid in data.project_ids if pid]
+            else:
+                target_pids = [data.project_id] if data.project_id else []
+
+            # 全量替换：先删后插。
+            # 关键修复：必须使用 ORM delete()，让 user_id 经 StrSafeUUID.bind_processor
+            # 正确转为与存储一致的 hex 字符串。原实现用裸 text() 传入 str(user.id)
+            # （带连字符的规范 UUID），而 SQLite 字符型存储下该列实际以 32 位 hex 存储，
+            # 导致 DELETE 永远无法命中已存在的关联记录——后续再次写入一个已分配的项目
+            # 即触发 UNIQUE/PRIMARY KEY 冲突（HTTP 500）。多项目分配极易包含已分配项目，
+            # 因此表现为「单项目正常、多项目报错」。
             await db.execute(
-                text("DELETE FROM user_project_links WHERE user_id = :uid"),
-                {"uid": str(user.id)},
+                delete(UserProjectLink).where(UserProjectLink.user_id == user.id)
             )
-            for pid in data.project_ids:
+            for pid in target_pids:
                 link = UserProjectLink(user_id=user.id, project_id=_to_uuid_str(pid))
                 db.add(link)
             # 同步 user.project_id（向后兼容）
-            user.project_id = _to_uuid_str(data.project_ids[0]) if data.project_ids else None
-        elif data.project_id is not None:
-            # 旧兼容路径：单值 → 多值
-            await db.execute(
-                text("DELETE FROM user_project_links WHERE user_id = :uid"),
-                {"uid": str(user.id)},
-            )
-            pid = _to_uuid_str(data.project_id)
-            if pid:
-                link = UserProjectLink(user_id=user.id, project_id=pid)
-                db.add(link)
-            user.project_id = pid
+            user.project_id = _to_uuid_str(target_pids[0]) if target_pids else None
 
         await db.flush()
 
