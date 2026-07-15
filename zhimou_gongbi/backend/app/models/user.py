@@ -30,13 +30,13 @@ class User(Base):
     full_name = Column(String(100), nullable=False, comment="姓名")
     role = Column(SAEnum(UserRole), nullable=False, default=UserRole.technician, comment="角色")
     is_active = Column(Boolean, default=True, nullable=False, comment="是否启用")
-    # 单值项目归属：admin 为 NULL 表示全局可见；非 admin 强制按此 id 做数据隔离
+    # «deprecated» 单值项目归属：仅用于存量兼容，权限判定已迁移至 user_project_links 表
     project_id = Column(
         StrSafeUUID(as_uuid=True),
         ForeignKey("projects.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
-        comment="归属项目（admin 为 NULL=全局可见）",
+        comment="«deprecated» 归属项目（admin 为 NULL=全局可见），新逻辑使用 project_links",
     )
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False, comment="创建时间")
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间")
@@ -45,8 +45,13 @@ class User(Base):
     uploaded_images = relationship("SiteImage", back_populates="uploader", foreign_keys="SiteImage.uploaded_by")
     created_daily_logs = relationship("DailyLog", back_populates="creator", foreign_keys="DailyLog.created_by")
     operation_logs = relationship("OperationLog", back_populates="operator", foreign_keys="OperationLog.operator_id")
-    # 归属项目（反向）
+    # 归属项目（反向，deprecated）
     project = relationship("Project", back_populates="members", foreign_keys=[project_id])
+    # 多项目关联（新）
+    project_links = relationship(
+        "UserProjectLink", back_populates="user",
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self) -> str:
         return f"<User {self.username} ({self.role})>"

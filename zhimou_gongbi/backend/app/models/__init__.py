@@ -9,6 +9,7 @@ from app.models.daily_log import DailyLog, DailyLogImage, DailyLogStatus
 from app.models.report import WeeklyReport, MonthlyReport
 from app.models.operation_log import OperationLog
 from app.models.system_config import SystemConfig
+from app.models.user_project_link import UserProjectLink
 
 __all__ = [
     "Base",
@@ -21,4 +22,5 @@ __all__ = [
     "WeeklyReport", "MonthlyReport",
     "OperationLog",
     "SystemConfig",
+    "UserProjectLink",
 ]

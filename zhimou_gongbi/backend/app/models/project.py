@@ -64,10 +64,15 @@ class Project(Base):
         "MonthlyReport", back_populates="project",
         cascade="all, delete-orphan", passive_deletes=True,
     )
-    # 归属成员（单值 project_id 反向）：删除项目时由 ondelete=SET NULL 置空，不级联删人
+    # 归属成员（单值 project_id 反向，deprecated）：删除项目时由 ondelete=SET NULL 置空，不级联删人
     members = relationship(
         "User", back_populates="project",
         foreign_keys="User.project_id", passive_deletes=True,
+    )
+    # 多项目成员关联（新）
+    member_links = relationship(
+        "UserProjectLink", back_populates="project",
+        cascade="all, delete-orphan",
     )
 
     def __repr__(self) -> str:

@@ -50,7 +50,8 @@ export interface User {
   full_name: string
   role: UserRole
   is_active: boolean
-  project_id?: string | null
+  project_id?: string | null   // «deprecated»：保留兼容，取 project_ids[0] 或 null
+  project_ids?: string[]       // 新增：多项目 ID 列表
   created_at: string
   updated_at: string
 }
@@ -60,7 +61,8 @@ export interface UserBrief {
   username: string
   full_name: string
   role: UserRole
-  project_id?: string | null
+  project_id?: string | null   // «deprecated»
+  project_ids?: string[]       // 新增：多项目 ID 列表
 }
 
 // ===== 认证 =====

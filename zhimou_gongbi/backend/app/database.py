@@ -178,7 +178,29 @@ def _migrate_sqlite_incremental_columns(conn) -> None:
     # 并入后清空 construction_parts（保留空表以保全 site_images.part_id 外键）
     conn.execute(text("DELETE FROM construction_parts"))
 
-    logger.info("✅ SQLite 增量列迁移完成（含 workpoints 树列 + construction_parts 并入）")
+    # 6. 多项目支持：将 user.project_id 迁移到 user_project_links（幂等）
+    #    create_all 已自动建 user_project_links 表（由 ORM 模型声明）
+    #    将存量 user.project_id → user_project_links，已存在则跳过
+    link_rows = conn.execute(
+        text("SELECT id, project_id FROM users WHERE project_id IS NOT NULL")
+    ).fetchall()
+    existing_links = {
+        (row[0], row[1])
+        for row in conn.execute(
+            text("SELECT user_id, project_id FROM user_project_links")
+        ).fetchall()
+    }
+    for uid, pid in link_rows:
+        if (uid, pid) not in existing_links:
+            conn.execute(
+                text(
+                    "INSERT INTO user_project_links (user_id, project_id, created_at) "
+                    "VALUES (:uid, :pid, CURRENT_TIMESTAMP)"
+                ),
+                {"uid": uid, "pid": pid},
+            )
+
+    logger.info("✅ SQLite 增量列迁移完成（含 workpoints 树列 + construction_parts 并入 + 多项目 links 迁移）")
 
 
 async def init_db() -> None:
