@@ -13,7 +13,7 @@ from app.core.permissions import effective_project_id, assert_project_access, re
 from app.models.user import User, UserRole
 from app.models.image import SiteImage, CaptureMethod, RecognitionStatus
 from app.models.workpoint import Workpoint
-from app.core.exceptions import NotFoundException, ValidationException
+from app.core.exceptions import NotFoundException, ValidationException, ForbiddenException
 from app.schemas.common import ApiResponse
 from app.schemas.image import ImageMetadataUpdate
 from app.services.image_service import ImageService
@@ -116,9 +116,15 @@ async def update_image(
 async def delete_image(
     image_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_admin),
+    user: User = Depends(get_current_user),
 ):
-    """删除影像（仅管理员，admin 可删所有项目的影像）"""
+    """删除影像（管理员可删所有；普通用户仅可删除自己上传的影像）"""
+    image = await image_service.get_image(image_id, db)
+    # admin 全局可删
+    if user.role != UserRole.admin:
+        # 非 admin：上传者本人可删
+        if str(getattr(user, 'id', '')) != str(image.get('uploaded_by', '')):
+            raise ForbiddenException("仅可删除自己上传的影像，或联系管理员")
     await image_service.delete_image(image_id, db)
     return ApiResponse.success(message="影像删除成功")
 

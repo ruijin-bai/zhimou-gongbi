@@ -219,7 +219,7 @@ const ImageCenterPage: React.FC = () => {
             </Box>
           )}
           {images.length > 0 ? (
-            <ImageGrid images={images} page={page} total={total} onPageChange={handlePageChange} onImageClick={handleImageClick} canDelete={isAdmin} onDelete={handleDelete} selectedIds={selectedIds} onToggleSelect={toggleSelect} onToggleSelectGroup={toggleSelectGroup} />
+            <ImageGrid images={images} page={page} total={total} onPageChange={handlePageChange} onImageClick={handleImageClick} canDelete={true} onDelete={handleDelete} selectedIds={selectedIds} onToggleSelect={toggleSelect} onToggleSelectGroup={toggleSelectGroup} />
           ) : (
             <EmptyState title="暂无影像" description="请上传施工影像或调整筛选条件" />
           )}
