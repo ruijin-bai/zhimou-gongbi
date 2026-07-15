@@ -65,7 +65,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setProjectKey((k) => k + 1)
   }, [])
 
-  const canSwitchProject = !!isAdmin
+  const canSwitchProject = isAdmin || projects.length >= 1
   const noProjectAssigned = !isAdmin && projects.length === 0
 
   return (
