@@ -4,7 +4,7 @@ import {
   Box, Card, CardContent, Typography, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, Paper, Button, Chip, Dialog, DialogTitle, DialogContent,
   DialogActions, TextField, MenuItem, FormControl, InputLabel, Select, Switch, FormControlLabel,
-  Autocomplete,
+  Autocomplete, Snackbar, Alert,
 } from '@mui/material'
 import PersonAddIcon from '@mui/icons-material/PersonAdd'
 import EditIcon from '@mui/icons-material/Edit'
@@ -28,6 +28,11 @@ const UserManagePage: React.FC = () => {
   const [editForm, setEditForm] = useState<{ full_name: string; role: UserRole; is_active: boolean }>({ full_name: '', role: 'technician', is_active: true })
   const [editProjectIds, setEditProjectIds] = useState<string[]>([])
   const [savingEdit, setSavingEdit] = useState(false)
+  const [snackbar, setSnackbar] = useState<{ open: boolean; msg: string; severity: 'success' | 'error' | 'warning' | 'info' }>({
+    open: false,
+    msg: '',
+    severity: 'success',
+  })
 
   const loadUsers = useCallback(async () => {
     const res = await usersApi.list(1, 100)
@@ -58,13 +63,23 @@ const UserManagePage: React.FC = () => {
   useEffect(() => { loadUsers(); loadProjects() }, [loadUsers, loadProjects])
 
   const handleCreate = async () => {
+    if (!newUser.username.trim() || !newUser.password.trim() || !newUser.full_name.trim()) {
+      setSnackbar({ open: true, msg: '用户名、密码、姓名均为必填', severity: 'warning' })
+      return
+    }
+    if (newUser.password.length < 6) {
+      setSnackbar({ open: true, msg: '密码至少 6 个字符', severity: 'warning' })
+      return
+    }
     try {
       await usersApi.create(newUser)
       setDialogOpen(false)
       setNewUser({ username: '', password: '', full_name: '', role: 'technician' })
+      setSnackbar({ open: true, msg: `用户「${newUser.username}」创建成功`, severity: 'success' })
       loadUsers()
     } catch (err: any) {
-      console.error('创建失败:', err)
+      const msg = err?.response?.data?.message || err?.message || '创建失败'
+      setSnackbar({ open: true, msg, severity: 'error' })
     }
   }
 
@@ -140,10 +155,10 @@ const UserManagePage: React.FC = () => {
                       renderTags={(value, getTagProps) =>
                         value.map((p, idx) => (
                           <Chip
+                            {...getTagProps({ index: idx })}
                             key={p.id}
                             label={p.name}
                             size="small"
-                            {...getTagProps({ index: idx })}
                             sx={{ maxWidth: 120, '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis' } }}
                           />
                         ))
@@ -230,7 +245,7 @@ const UserManagePage: React.FC = () => {
               onChange={(_e, newVal) => setEditProjectIds(newVal.map((p) => p.id))}
               renderTags={(value, getTagProps) =>
                 value.map((p, idx) => (
-                  <Chip key={p.id} label={p.name} size="small" {...getTagProps({ index: idx })} />
+                  <Chip {...getTagProps({ index: idx })} key={p.id} label={p.name} size="small" />
                 ))
               }
               renderInput={(params) => <TextField {...params} label="归属项目" placeholder="选择项目…" />}
@@ -243,6 +258,21 @@ const UserManagePage: React.FC = () => {
           <Button variant="contained" onClick={handleEditSave} disabled={savingEdit}>{savingEdit ? '保存中…' : '保存'}</Button>
         </DialogActions>
       </Dialog>
+
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={4000}
+        onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert
+          severity={snackbar.severity}
+          onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+          sx={{ width: '100%' }}
+        >
+          {snackbar.msg}
+        </Alert>
+      </Snackbar>
     </Box>
   )
 }

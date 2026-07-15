@@ -4,6 +4,7 @@ from typing import List, Optional
 
 from sqlalchemy import select, func, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.security import hash_password
 from app.core.exceptions import NotFoundException, ValidationException
@@ -26,7 +27,7 @@ class UserService:
         project_id: Optional[str] = None,
     ) -> dict:
         """用户列表（分页）；支持按角色与归属项目过滤（admin 成员管理用）。"""
-        query = select(User).order_by(User.created_at.desc())
+        query = select(User).options(selectinload(User.project_links)).order_by(User.created_at.desc())
         count_query = select(func.count()).select_from(User)
 
         if role:
@@ -85,9 +86,11 @@ class UserService:
                 link = UserProjectLink(user_id=user.id, project_id=_to_uuid_str(pid))
                 db.add(link)
             await db.flush()
+            # 预加载 project_links 关系，避免后续 _user_to_dict 触发 lazy load
+            await db.refresh(user, ["project_links"])
 
         logger.info("创建用户: %s (%s), projects=%s", user.username, user.role, project_ids)
-        return _user_to_dict(user)
+        return _user_to_dict(user, project_ids=project_ids)
 
     @staticmethod
     async def update_user(user_id: str, data: UserUpdate, db: AsyncSession) -> dict:
@@ -129,7 +132,12 @@ class UserService:
             user.project_id = pid
 
         await db.flush()
-        return _user_to_dict(user)
+
+        # 预加载 project_links 关系（避免后续 _user_to_dict 触发 lazy load）
+        if data.project_ids is not None or data.project_id is not None:
+            await db.refresh(user, ["project_links"])
+
+        return _user_to_dict(user, project_ids=data.project_ids)
 
     @staticmethod
     async def reset_password(user_id: str, new_password: str, db: AsyncSession) -> None:
@@ -173,11 +181,14 @@ def _resolve_project_ids(
     return []
 
 
-def _user_to_dict(user: User) -> dict:
-    """User 对象转字典"""
-    project_ids = []
-    if hasattr(user, 'project_links') and user.project_links:
-        project_ids = [str(link.project_id) for link in user.project_links]
+def _user_to_dict(user: User, project_ids: Optional[List[str]] = None) -> dict:
+    """User 对象转字典（project_ids 显式传入避免 async lazy load）"""
+    if project_ids is None:
+        # 回退：尝试安全访问关系（如果已通过 selectinload 预加载则 OK）
+        try:
+            project_ids = [str(link.project_id) for link in user.project_links] if user.project_links else []
+        except Exception:
+            project_ids = []
     return {
         "id": str(user.id),
         "username": user.username,
