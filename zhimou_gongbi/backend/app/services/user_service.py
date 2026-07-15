@@ -152,6 +152,18 @@ class UserService:
         logger.info("重置密码: %s", user.username)
 
     @staticmethod
+    async def delete_user(user_id: str, db: AsyncSession) -> None:
+        """删除用户（外键 CASCADE 自动清理关联记录）"""
+        result = await db.execute(select(User).where(User.id == user_id))
+        user = result.scalar_one_or_none()
+        if not user:
+            raise NotFoundException("用户不存在")
+        username = user.username
+        await db.delete(user)
+        await db.flush()
+        logger.info("删除用户: %s", username)
+
+    @staticmethod
     async def get_user_by_id(user_id: str, db: AsyncSession) -> Optional[User]:
         """根据ID获取用户"""
         result = await db.execute(select(User).where(User.id == user_id))

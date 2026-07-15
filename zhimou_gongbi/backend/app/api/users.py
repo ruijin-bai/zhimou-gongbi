@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import get_db, get_current_user
-from app.core.permissions import require_permission
+from app.core.permissions import require_permission, require_admin
 from app.models.user import User, UserRole
 from app.schemas.common import ApiResponse
 from app.schemas.user import UserCreate, UserUpdate, ResetPasswordRequest
@@ -61,3 +61,17 @@ async def reset_password(
     """重置密码"""
     await UserService.reset_password(user_id, data.new_password, db)
     return ApiResponse.success(message="密码重置成功")
+
+
+@router.delete("/{user_id}")
+async def delete_user(
+    user_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_admin),
+):
+    """删除用户（仅管理员，不能删除自己）"""
+    if str(user.id) == user_id:
+        from app.core.exceptions import ForbiddenException
+        raise ForbiddenException("不能删除当前登录的账号")
+    await UserService.delete_user(user_id, db)
+    return ApiResponse.success(message="用户删除成功")

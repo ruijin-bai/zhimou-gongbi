@@ -17,4 +17,7 @@ export const usersApi = {
 
   resetPassword: (id: string, newPassword: string) =>
     client.post(`/users/${id}/reset-password`, { new_password: newPassword }) as Promise<{ code: number }>,
+
+  delete: (id: string) =>
+    client.delete(`/users/${id}`) as Promise<{ code: number; message: string }>,
 }

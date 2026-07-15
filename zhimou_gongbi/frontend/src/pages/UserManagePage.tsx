@@ -174,6 +174,23 @@ const UserManagePage: React.FC = () => {
                       const pwd = prompt('输入新密码:')
                       if (pwd) { await usersApi.resetPassword(u.id, pwd); alert('密码已重置') }
                     }}>重置密码</Button>
+                    <Button
+                      size="small"
+                      color="error"
+                      disabled={u.id === currentUser?.id}
+                      onClick={async () => {
+                        if (!window.confirm(`确认删除用户「${u.username}」(${u.full_name})？此操作不可撤销。`)) return
+                        try {
+                          await usersApi.delete(u.id)
+                          setSnackbar({ open: true, msg: `已删除用户「${u.username}」`, severity: 'success' })
+                          loadUsers()
+                        } catch (err: any) {
+                          setSnackbar({ open: true, msg: err?.response?.data?.message || err?.message || '删除失败', severity: 'error' })
+                        }
+                      }}
+                    >
+                      删除
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}
