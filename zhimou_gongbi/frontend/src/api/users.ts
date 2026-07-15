@@ -11,7 +11,8 @@ export const usersApi = {
   create: (data: { username: string; password: string; full_name: string; role: UserRole }) =>
     client.post('/users', data) as Promise<{ code: number; data: User }>,
 
-  update: (id: string, data: Partial<User>) =>
+  /** 更新用户（支持 project_ids 多项目分配，全量替换） */
+  update: (id: string, data: Partial<User> & { project_ids?: string[] }) =>
     client.patch(`/users/${id}`, data) as Promise<{ code: number; data: User }>,
 
   resetPassword: (id: string, newPassword: string) =>

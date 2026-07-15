@@ -4,6 +4,7 @@ import {
   Box, Card, CardContent, Typography, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, Paper, Button, Chip, Dialog, DialogTitle, DialogContent,
   DialogActions, TextField, MenuItem, FormControl, InputLabel, Select, Switch, FormControlLabel,
+  Autocomplete,
 } from '@mui/material'
 import PersonAddIcon from '@mui/icons-material/PersonAdd'
 import EditIcon from '@mui/icons-material/Edit'
@@ -25,6 +26,7 @@ const UserManagePage: React.FC = () => {
   const [editOpen, setEditOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<User | null>(null)
   const [editForm, setEditForm] = useState<{ full_name: string; role: UserRole; is_active: boolean }>({ full_name: '', role: 'technician', is_active: true })
+  const [editProjectIds, setEditProjectIds] = useState<string[]>([])
   const [savingEdit, setSavingEdit] = useState(false)
 
   const loadUsers = useCallback(async () => {
@@ -41,11 +43,11 @@ const UserManagePage: React.FC = () => {
     }
   }, [])
 
-  const handleProjectChange = async (u: User, projectId: string | null) => {
+  const handleProjectChange = async (u: User, projectIds: string[]) => {
     setSavingProjectId(u.id)
     try {
-      await usersApi.update(u.id, { project_id: projectId })
-      setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, project_id: projectId } : x)))
+      await usersApi.update(u.id, { project_ids: projectIds })
+      setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, project_ids: projectIds, project_id: projectIds[0] || null } : x)))
     } catch (err: any) {
       alert(err?.message || '更新归属项目失败')
     } finally {
@@ -69,6 +71,7 @@ const UserManagePage: React.FC = () => {
   const openEdit = (u: User) => {
     setEditTarget(u)
     setEditForm({ full_name: u.full_name, role: u.role, is_active: u.is_active })
+    setEditProjectIds(u.project_ids || [])
     setEditOpen(true)
   }
 
@@ -85,8 +88,9 @@ const UserManagePage: React.FC = () => {
         full_name: editForm.full_name,
         role: editForm.role,
         is_active: editForm.is_active,
+        project_ids: editProjectIds,
       })
-      setUsers((prev) => prev.map((x) => (x.id === editTarget.id ? { ...x, full_name: editForm.full_name, role: editForm.role, is_active: editForm.is_active } : x)))
+      setUsers((prev) => prev.map((x) => (x.id === editTarget.id ? { ...x, full_name: editForm.full_name, role: editForm.role, is_active: editForm.is_active, project_ids: editProjectIds, project_id: editProjectIds[0] || null } : x)))
       setEditOpen(false)
     } catch (err: any) {
       alert(err?.message || '更新失败')
@@ -123,19 +127,30 @@ const UserManagePage: React.FC = () => {
                   <TableCell sx={{ color: '#5A6675' }}>{u.full_name}</TableCell>
                   <TableCell><Chip label={ROLE_LABELS[u.role]} size="small" sx={{ bgcolor: '#EEF2F6', color: '#3D83BD' }} /></TableCell>
                   <TableCell><Chip label={u.is_active ? '启用' : '禁用'} size="small" sx={{ bgcolor: u.is_active ? 'rgba(46,125,91,0.12)' : 'rgba(192,57,43,0.12)', color: u.is_active ? '#2E7D5B' : '#C0392B' }} /></TableCell>
-                  <TableCell sx={{ minWidth: 160 }}>
-                    <FormControl size="small" fullWidth disabled={savingProjectId === u.id}>
-                      <Select
-                        value={u.project_id ?? ''}
-                        onChange={(e) => handleProjectChange(u, e.target.value ? e.target.value : null)}
-                        displayEmpty
-                      >
-                        <MenuItem value="">未分配</MenuItem>
-                        {projects.map((p) => (
-                          <MenuItem key={p.id} value={p.id}>{p.name}（{p.code}）</MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
+                  <TableCell sx={{ minWidth: 240 }}>
+                    <Autocomplete
+                      multiple
+                      size="small"
+                      options={projects}
+                      value={projects.filter((p) => (u.project_ids || []).includes(p.id))}
+                      getOptionLabel={(p) => `${p.name}（${p.code}）`}
+                      isOptionEqualToValue={(opt, val) => opt.id === val.id}
+                      onChange={(_e, newVal) => handleProjectChange(u, newVal.map((p) => p.id))}
+                      disabled={savingProjectId === u.id}
+                      renderTags={(value, getTagProps) =>
+                        value.map((p, idx) => (
+                          <Chip
+                            key={p.id}
+                            label={p.name}
+                            size="small"
+                            {...getTagProps({ index: idx })}
+                            sx={{ maxWidth: 120, '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis' } }}
+                          />
+                        ))
+                      }
+                      renderInput={(params) => <TextField {...params} placeholder="选择项目…" />}
+                      noOptionsText="无可用项目"
+                    />
                   </TableCell>
                   <TableCell sx={{ color: '#5A6675' }}>{formatDate(u.created_at)}</TableCell>
                   <TableCell>
@@ -190,7 +205,7 @@ const UserManagePage: React.FC = () => {
         </DialogActions>
       </Dialog>
 
-      <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="sm" fullWidth>
+      <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="md" fullWidth>
         <DialogTitle sx={{ color: '#1F2933' }}>编辑用户{editTarget ? ` · ${editTarget.username}` : ''}</DialogTitle>
         <DialogContent>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
@@ -204,6 +219,22 @@ const UserManagePage: React.FC = () => {
             <FormControlLabel
               control={<Switch checked={editForm.is_active} onChange={(e) => setEditForm({ ...editForm, is_active: e.target.checked })} />}
               label={editForm.is_active ? '已启用' : '已禁用'}
+            />
+            <Autocomplete
+              multiple
+              size="small"
+              options={projects}
+              value={projects.filter((p) => editProjectIds.includes(p.id))}
+              getOptionLabel={(p) => `${p.name}（${p.code}）`}
+              isOptionEqualToValue={(opt, val) => opt.id === val.id}
+              onChange={(_e, newVal) => setEditProjectIds(newVal.map((p) => p.id))}
+              renderTags={(value, getTagProps) =>
+                value.map((p, idx) => (
+                  <Chip key={p.id} label={p.name} size="small" {...getTagProps({ index: idx })} />
+                ))
+              }
+              renderInput={(params) => <TextField {...params} label="归属项目" placeholder="选择项目…" />}
+              noOptionsText="无可用项目"
             />
           </Box>
         </DialogContent>

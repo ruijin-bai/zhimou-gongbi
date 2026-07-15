@@ -17,7 +17,7 @@ interface ProjectContextValue {
   loading: boolean
   /** 当 currentProject.id 变化时自增，用于强制重新渲染页面 */
   projectKey: number
-  /** 是否允许切换项目（admin 或有多个项目时启用） */
+  /** 是否允许切换项目（admin 或多项目授权时启用） */
   canSwitchProject: boolean
   /** 非 admin 且未分配项目时为真，前端应提示"联系管理员" */
   noProjectAssigned: boolean
@@ -71,7 +71,8 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setProjectKey((k) => k + 1)
   }, [])
 
-  const canSwitchProject = isAdmin || projects.length >= 1
+  // 仅多项目时可切换，单项目时锁定
+  const canSwitchProject = isAdmin || projects.length > 1
   const noProjectAssigned = !isAdmin && projects.length === 0
 
   return (
