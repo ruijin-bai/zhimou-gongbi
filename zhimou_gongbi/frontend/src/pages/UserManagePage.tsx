@@ -1,7 +1,7 @@
-/** UserManagePage — 系统管理 · 用户管理（按角色分组展示；创建用户 / 归属项目 / 重置密码） */
+/** UserManagePage — 系统管理 · 用户管理（统一列表展示；创建用户 / 归属项目 / 重置密码） */
 import React, { useState, useEffect, useCallback } from 'react'
 import {
-  Box, Card, CardContent, Typography, Table, TableBody, TableCell, TableContainer,
+  Box, Typography, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, Paper, Button, Chip, Dialog, DialogTitle, DialogContent,
   DialogActions, TextField, MenuItem, FormControl, InputLabel, Select, Switch, FormControlLabel,
   Autocomplete, Snackbar, Alert,
@@ -33,6 +33,7 @@ const UserManagePage: React.FC = () => {
     msg: '',
     severity: 'success',
   })
+  const [search, setSearch] = useState('')
 
   const loadUsers = useCallback(async () => {
     const res = await usersApi.list(1, 100)
@@ -114,107 +115,132 @@ const UserManagePage: React.FC = () => {
     }
   }
 
-  /** 渲染单角色分组的用户表格 */
-  const renderUserGroup = (title: string, list: User[]) => (
-    <Card sx={{ mb: 2 }}>
-      <CardContent>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-          <Typography variant="h6" sx={{ color: '#1F2933' }}>{title}</Typography>
-          <Chip label={list.length} size="small" sx={{ bgcolor: '#EEF2F6', color: '#3D83BD' }} />
-        </Box>
-        <TableContainer component={Paper} sx={{ bgcolor: '#FFFFFF' }}>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>用户名</TableCell>
-                <TableCell>姓名</TableCell>
-                <TableCell>角色</TableCell>
-                <TableCell>状态</TableCell>
-                <TableCell>归属项目</TableCell>
-                <TableCell>创建时间</TableCell>
-                <TableCell>操作</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {list.map((u) => (
-                <TableRow key={u.id} hover>
-                  <TableCell sx={{ color: '#1F2933' }}>{u.username}</TableCell>
-                  <TableCell sx={{ color: '#5A6675' }}>{u.full_name}</TableCell>
-                  <TableCell><Chip label={ROLE_LABELS[u.role]} size="small" sx={{ bgcolor: '#EEF2F6', color: '#3D83BD' }} /></TableCell>
-                  <TableCell><Chip label={u.is_active ? '启用' : '禁用'} size="small" sx={{ bgcolor: u.is_active ? 'rgba(46,125,91,0.12)' : 'rgba(192,57,43,0.12)', color: u.is_active ? '#2E7D5B' : '#C0392B' }} /></TableCell>
-                  <TableCell sx={{ minWidth: 240 }}>
-                    <Autocomplete
-                      multiple
-                      size="small"
-                      options={projects}
-                      value={projects.filter((p) => (u.project_ids || []).includes(p.id))}
-                      getOptionLabel={(p) => `${p.name}（${p.code}）`}
-                      isOptionEqualToValue={(opt, val) => opt.id === val.id}
-                      onChange={(_e, newVal) => handleProjectChange(u, newVal.map((p) => p.id))}
-                      disabled={savingProjectId === u.id}
-                      renderTags={(value, getTagProps) =>
-                        value.map((p, idx) => (
-                          <Chip
-                            {...getTagProps({ index: idx })}
-                            key={p.id}
-                            label={p.name}
-                            size="small"
-                            sx={{ maxWidth: 120, '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis' } }}
-                          />
-                        ))
-                      }
-                      renderInput={(params) => <TextField {...params} placeholder="选择项目…" />}
-                      noOptionsText="无可用项目"
-                    />
-                  </TableCell>
-                  <TableCell sx={{ color: '#5A6675' }}>{formatDate(u.created_at)}</TableCell>
-                  <TableCell>
-                    <Button size="small" startIcon={<EditIcon />} onClick={() => openEdit(u)}>编辑</Button>
-                    <Button size="small" onClick={async () => {
-                      const pwd = prompt('输入新密码:')
-                      if (pwd) { await usersApi.resetPassword(u.id, pwd); alert('密码已重置') }
-                    }}>重置密码</Button>
-                    <Button
-                      size="small"
-                      color="error"
-                      disabled={u.id === currentUser?.id}
-                      onClick={async () => {
-                        if (!window.confirm(`确认删除用户「${u.username}」(${u.full_name})？此操作不可撤销。`)) return
-                        try {
-                          await usersApi.delete(u.id)
-                          setSnackbar({ open: true, msg: `已删除用户「${u.username}」`, severity: 'success' })
-                          loadUsers()
-                        } catch (err: any) {
-                          setSnackbar({ open: true, msg: err?.response?.data?.message || err?.message || '删除失败', severity: 'error' })
-                        }
-                      }}
-                    >
-                      删除
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </CardContent>
-    </Card>
-  )
-
   if (!isAdmin) {
     return <Box><Typography sx={{ color: '#5A6675' }}>仅管理员可访问用户管理</Typography></Box>
   }
+
+  /** 按关键词过滤（用户名 / 姓名）并按角色分组排序，得到统一列表 */
+  const roleOrder = Object.keys(ROLE_LABELS)
+  const filteredUsers = users
+    .filter((u) => {
+      const kw = search.trim().toLowerCase()
+      if (!kw) return true
+      return (
+        u.username.toLowerCase().includes(kw) ||
+        u.full_name.toLowerCase().includes(kw)
+      )
+    })
+    .sort((a, b) => {
+      const ia = roleOrder.indexOf(a.role)
+      const ib = roleOrder.indexOf(b.role)
+      if (ia !== ib) return ia - ib
+      return a.username.localeCompare(b.username)
+    })
 
   return (
     <Box>
       <PageHeader title="用户管理" subtitle="账号 / 角色 / 归属项目 / 密码"
         action={<Button variant="contained" startIcon={<PersonAddIcon />} onClick={() => setDialogOpen(true)}>创建用户</Button>}
       />
-      {Object.entries(ROLE_LABELS).map(([role, label]) => {
-        const list = users.filter((u) => u.role === role)
-        if (list.length === 0) return null
-        return <React.Fragment key={role}>{renderUserGroup(label, list)}</React.Fragment>
-      })}
+
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5, gap: 2 }}>
+        <Typography variant="body2" sx={{ color: '#5A6675' }}>
+          共 {users.length} 名用户{search.trim() ? `（匹配 ${filteredUsers.length} 名）` : ''}
+        </Typography>
+        <TextField
+          size="small"
+          placeholder="搜索用户名或姓名"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          sx={{ width: 240, bgcolor: '#FFFFFF', '& .MuiOutlinedInput-root': { borderRadius: 1 } }}
+        />
+      </Box>
+
+      <TableContainer
+        component={Paper}
+        sx={{ border: '1px solid #E3E8EF', borderRadius: 1, boxShadow: 'none', bgcolor: '#FFFFFF' }}
+      >
+        <Table size="small">
+          <TableHead>
+            <TableRow sx={{ '& .MuiTableCell-head': { bgcolor: '#F5F7FA', color: '#5A6675', fontWeight: 600, borderBottom: '1px solid #E3E8EF' } }}>
+              <TableCell>用户名</TableCell>
+              <TableCell>姓名</TableCell>
+              <TableCell>角色</TableCell>
+              <TableCell>状态</TableCell>
+              <TableCell>归属项目</TableCell>
+              <TableCell>创建时间</TableCell>
+              <TableCell>操作</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {filteredUsers.map((u) => (
+              <TableRow key={u.id} hover>
+                <TableCell sx={{ color: '#1F2933' }}>{u.username}</TableCell>
+                <TableCell sx={{ color: '#5A6675' }}>{u.full_name}</TableCell>
+                <TableCell><Chip label={ROLE_LABELS[u.role]} size="small" sx={{ bgcolor: '#EEF2F6', color: '#3D83BD' }} /></TableCell>
+                <TableCell><Chip label={u.is_active ? '启用' : '禁用'} size="small" sx={{ bgcolor: u.is_active ? 'rgba(46,125,91,0.12)' : 'rgba(192,57,43,0.12)', color: u.is_active ? '#2E7D5B' : '#C0392B' }} /></TableCell>
+                <TableCell sx={{ minWidth: 240 }}>
+                  <Autocomplete
+                    multiple
+                    size="small"
+                    options={projects}
+                    value={projects.filter((p) => (u.project_ids || []).includes(p.id))}
+                    getOptionLabel={(p) => `${p.name}（${p.code}）`}
+                    isOptionEqualToValue={(opt, val) => opt.id === val.id}
+                    onChange={(_e, newVal) => handleProjectChange(u, newVal.map((p) => p.id))}
+                    disabled={savingProjectId === u.id}
+                    renderTags={(value, getTagProps) =>
+                      value.map((p, idx) => (
+                        <Chip
+                          {...getTagProps({ index: idx })}
+                          key={p.id}
+                          label={p.name}
+                          size="small"
+                          sx={{ maxWidth: 120, '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis' } }}
+                        />
+                      ))
+                    }
+                    renderInput={(params) => <TextField {...params} placeholder="选择项目…" />}
+                    noOptionsText="无可用项目"
+                  />
+                </TableCell>
+                <TableCell sx={{ color: '#5A6675' }}>{formatDate(u.created_at)}</TableCell>
+                <TableCell>
+                  <Button size="small" startIcon={<EditIcon />} onClick={() => openEdit(u)}>编辑</Button>
+                  <Button size="small" onClick={async () => {
+                    const pwd = prompt('输入新密码:')
+                    if (pwd) { await usersApi.resetPassword(u.id, pwd); alert('密码已重置') }
+                  }}>重置密码</Button>
+                  <Button
+                    size="small"
+                    color="error"
+                    disabled={u.id === currentUser?.id}
+                    onClick={async () => {
+                      if (!window.confirm(`确认删除用户「${u.username}」(${u.full_name})？此操作不可撤销。`)) return
+                      try {
+                        await usersApi.delete(u.id)
+                        setSnackbar({ open: true, msg: `已删除用户「${u.username}」`, severity: 'success' })
+                        loadUsers()
+                      } catch (err: any) {
+                        setSnackbar({ open: true, msg: err?.response?.data?.message || err?.message || '删除失败', severity: 'error' })
+                      }
+                    }}
+                  >
+                    删除
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+            {filteredUsers.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={7} align="center" sx={{ color: '#5A6675', py: 4 }}>
+                  {search.trim() ? '无匹配的用户' : '暂无用户'}
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
 
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle sx={{ color: '#1F2933' }}>创建用户</DialogTitle>
