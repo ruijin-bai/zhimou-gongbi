@@ -30,7 +30,7 @@ async def get_tree(
     user: User = Depends(get_current_user),
 ):
     """分部分项工程树（服务端组装 children[]；注入后端强制 project 过滤）"""
-    eff = effective_project_id(user, project_id)
+    eff = await effective_project_id(user, project_id, db)
     result = await WorkpointService.get_tree(db, str(eff) if eff else None)
     return ApiResponse.success(data=result)
 
@@ -43,7 +43,7 @@ async def list_workpoints(
     user: User = Depends(get_current_user),
 ):
     """工点平列表（父节点下拉选择用；注入后端强制 project 过滤）"""
-    eff = effective_project_id(user, project_id)
+    eff = await effective_project_id(user, project_id, db)
     result = await WorkpointService.list_workpoints(db, status, str(eff) if eff else None)
     return ApiResponse.success(data=result)
 
@@ -72,7 +72,7 @@ async def update_workpoint(
     wp = (await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))).scalar_one_or_none()
     if not wp:
         raise NotFoundException("工点不存在")
-    assert_project_access(user, str(wp.project_id) if wp.project_id else None)
+    await assert_project_access(user, str(wp.project_id) if wp.project_id else None, db)
     result = await WorkpointService.update_node(workpoint_id, data, db)
     return ApiResponse.success(data=result, message="工点更新成功")
 
@@ -87,7 +87,7 @@ async def delete_workpoint(
     wp = (await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))).scalar_one_or_none()
     if not wp:
         raise NotFoundException("工点不存在")
-    assert_project_access(user, str(wp.project_id) if wp.project_id else None)
+    await assert_project_access(user, str(wp.project_id) if wp.project_id else None, db)
     await WorkpointService.delete_node(workpoint_id, db)
     return ApiResponse.success(message="工点删除成功")
 
@@ -102,6 +102,6 @@ async def rollup_progress(
     wp = (await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))).scalar_one_or_none()
     if not wp:
         raise NotFoundException("工点不存在")
-    assert_project_access(user, str(wp.project_id) if wp.project_id else None)
+    await assert_project_access(user, str(wp.project_id) if wp.project_id else None, db)
     result = await WorkpointService.rollup_progress(workpoint_id, db)
     return ApiResponse.success(data=result, message="进度折算完成")

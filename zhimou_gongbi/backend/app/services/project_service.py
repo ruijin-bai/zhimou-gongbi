@@ -9,6 +9,7 @@ from app.core.exceptions import NotFoundException, ValidationException, Conflict
 from app.models.project import Project, ProjectStatus
 from app.models.workpoint import Workpoint
 from app.models.user import User, UserRole
+from app.models.user_project_link import UserProjectLink
 from app.schemas.project import ProjectCreate, ProjectUpdate
 
 logger = logging.getLogger(__name__)
@@ -29,13 +30,15 @@ class ProjectService:
         - admin：默认返回 is_active=True 的项目；include_inactive=True 含停用项目。
         - 非 admin：仅返回「归属且启用」的单一项目；未分配项目则返回空列表。
         """
-        # 非 admin：强制只查归属且启用项目（忽略前端传入的 status / include_inactive）
+        # 非 admin：从 user_project_links 加载授权项目 ID，返回所有授权且启用的项目
         if viewer is not None and viewer.role != UserRole.admin:
-            if viewer.project_id is None:
-                return []
+            authorized_subq = (
+                select(UserProjectLink.project_id)
+                .where(UserProjectLink.user_id == viewer.id)
+            )
             query = (
                 select(Project)
-                .where(Project.id == viewer.project_id, Project.is_active == True)  # noqa: E712
+                .where(Project.id.in_(authorized_subq), Project.is_active == True)  # noqa: E712
             )
             result = await db.execute(query)
             projects = result.scalars().all()

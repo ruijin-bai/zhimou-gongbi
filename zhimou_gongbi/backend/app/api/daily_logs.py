@@ -30,7 +30,7 @@ async def list_daily_logs(
     user: User = Depends(get_current_user),
 ):
     """日报列表（注入后端强制 project 过滤）"""
-    eff = effective_project_id(user, project_id)
+    eff = await effective_project_id(user, project_id, db)
     result = await DailyLogService.list_daily_logs(
         db, page, page_size, workpoint_id, status, project_id=str(eff) if eff else None
     )
@@ -48,7 +48,7 @@ async def create_daily_log(
         wp = (await db.execute(select(Workpoint).where(Workpoint.id == data.workpoint_id))).scalar_one_or_none()
         if not wp:
             raise NotFoundException("工点不存在")
-        assert_project_access(user, str(wp.project_id) if wp.project_id else None)
+        await assert_project_access(user, str(wp.project_id) if wp.project_id else None, db)
     result = await DailyLogService.create_daily_log(data, str(user.id), db)
     return ApiResponse.success(data=result, message="日报草稿创建成功")
 
@@ -63,7 +63,7 @@ async def create_from_recognition(
     if user.role != UserRole.admin and data.get("workpoint_id"):
         wp = (await db.execute(select(Workpoint).where(Workpoint.id == data.get("workpoint_id")))).scalar_one_or_none()
         if wp:
-            assert_project_access(user, str(wp.project_id) if wp.project_id else None)
+            await assert_project_access(user, str(wp.project_id) if wp.project_id else None, db)
     result = await DailyLogService.create_from_recognition(
         data.get("image_ids", []), data.get("workpoint_id", ""), data.get("date", ""), str(user.id), db
     )
@@ -78,7 +78,7 @@ async def get_daily_log(
 ):
     """日报详情（越权 403）"""
     log = await DailyLogService.get_daily_log(log_id, db)
-    assert_project_access(user, log.get("project_id"))
+    await assert_project_access(user, log.get("project_id"), db)
     return ApiResponse.success(data=log)
 
 
@@ -91,7 +91,7 @@ async def update_daily_log(
 ):
     """更新日报（越权 403）"""
     log = await DailyLogService.get_daily_log(log_id, db)
-    assert_project_access(user, log.get("project_id"))
+    await assert_project_access(user, log.get("project_id"), db)
     result = await DailyLogService.update_daily_log(log_id, data, str(user.id), db)
     return ApiResponse.success(data=result, message="日报已保存")
 
@@ -104,7 +104,7 @@ async def delete_daily_log(
 ):
     """删除日报（越权 403）"""
     log = await DailyLogService.get_daily_log(log_id, db)
-    assert_project_access(user, log.get("project_id"))
+    await assert_project_access(user, log.get("project_id"), db)
     await DailyLogService.delete_daily_log(log_id, db)
     return ApiResponse.success(message="日报删除成功")
 
@@ -117,7 +117,7 @@ async def submit_daily_log(
 ):
     """提交复核"""
     log = await DailyLogService.get_daily_log(log_id, db)
-    assert_project_access(user, log.get("project_id"))
+    await assert_project_access(user, log.get("project_id"), db)
     result = await DailyLogService.submit_daily_log(log_id, str(user.id), db)
     return ApiResponse.success(data=result, message="日报已提交复核")
 
@@ -154,7 +154,7 @@ async def bind_images(
 ):
     """绑定影像（越权 403）"""
     log = await DailyLogService.get_daily_log(log_id, db)
-    assert_project_access(user, log.get("project_id"))
+    await assert_project_access(user, log.get("project_id"), db)
     await DailyLogService.bind_images(log_id, data.image_ids, db)
     return ApiResponse.success(message="影像绑定成功")
 
@@ -168,7 +168,7 @@ async def unbind_image(
 ):
     """解绑影像（越权 403）"""
     log = await DailyLogService.get_daily_log(log_id, db)
-    assert_project_access(user, log.get("project_id"))
+    await assert_project_access(user, log.get("project_id"), db)
     await DailyLogService.unbind_image(log_id, image_id, db)
     return ApiResponse.success(message="影像解绑成功")
 
@@ -181,6 +181,6 @@ async def get_bound_images(
 ):
     """获取日报绑定的影像（越权 403）"""
     log = await DailyLogService.get_daily_log(log_id, db)
-    assert_project_access(user, log.get("project_id"))
+    await assert_project_access(user, log.get("project_id"), db)
     result = await DailyLogService.get_bound_images(log_id, db)
     return ApiResponse.success(data=result)

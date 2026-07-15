@@ -39,7 +39,7 @@ class RecognitionService:
         if not image:
             raise NotFoundException("影像不存在")
         if user is not None:
-            assert_project_access(user, str(image.project_id) if image.project_id else None)
+            await assert_project_access(user, str(image.project_id) if image.project_id else None, db)
 
         # 获取 AI 供应商
         provider = AIServiceFactory.get_active_provider()
@@ -139,7 +139,7 @@ class RecognitionService:
         if user is not None:
             if image is None:
                 raise NotFoundException("影像不存在")
-            assert_project_access(user, str(image.project_id) if image.project_id else None)
+            await assert_project_access(user, str(image.project_id) if image.project_id else None, db)
 
         result = await db.execute(
             select(RecognitionResult).where(RecognitionResult.image_id == image_id)

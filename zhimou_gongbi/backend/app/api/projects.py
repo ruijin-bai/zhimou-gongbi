@@ -48,7 +48,7 @@ async def get_project(
 ):
     """项目详情（非 admin 仅可取归属项目，否则 403）"""
     result = await ProjectService.get_project(project_id, db)
-    assert_project_access(user, project_id)
+    await assert_project_access(user, project_id, db)
     return ApiResponse.success(data=result)
 
 

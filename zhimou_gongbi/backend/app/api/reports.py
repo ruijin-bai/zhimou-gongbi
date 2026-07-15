@@ -28,7 +28,7 @@ async def list_weekly_reports(
     user: User = Depends(get_current_user),
 ):
     """周报列表（注入后端强制 project 过滤）"""
-    eff = effective_project_id(user, project_id)
+    eff = await effective_project_id(user, project_id, db)
     result = await ReportService.list_weekly_reports(db, workpoint_id, project_id=str(eff) if eff else None)
     return ApiResponse.success(data=result)
 
@@ -52,7 +52,7 @@ async def get_weekly_report(
 ):
     """周报详情（越权 403）"""
     report = await ReportService.get_weekly_report(report_id, db)
-    assert_project_access(user, report.get("project_id"))
+    await assert_project_access(user, report.get("project_id"), db)
     return ApiResponse.success(data=report)
 
 
@@ -65,7 +65,7 @@ async def update_weekly_report(
 ):
     """更新周报"""
     report = await ReportService.get_weekly_report(report_id, db)
-    assert_project_access(user, report.get("project_id"))
+    await assert_project_access(user, report.get("project_id"), db)
     result = await ReportService.update_weekly_report(report_id, data, db)
     return ApiResponse.success(data=result, message="周报已保存")
 
@@ -91,7 +91,7 @@ async def list_monthly_reports(
     user: User = Depends(get_current_user),
 ):
     """月报列表（注入后端强制 project 过滤）"""
-    eff = effective_project_id(user, project_id)
+    eff = await effective_project_id(user, project_id, db)
     result = await ReportService.list_monthly_reports(db, workpoint_id, project_id=str(eff) if eff else None)
     return ApiResponse.success(data=result)
 
@@ -115,7 +115,7 @@ async def get_monthly_report(
 ):
     """月报详情（越权 403）"""
     report = await ReportService.get_monthly_report(report_id, db)
-    assert_project_access(user, report.get("project_id"))
+    await assert_project_access(user, report.get("project_id"), db)
     return ApiResponse.success(data=report)
 
 
@@ -128,7 +128,7 @@ async def update_monthly_report(
 ):
     """更新月报"""
     report = await ReportService.get_monthly_report(report_id, db)
-    assert_project_access(user, report.get("project_id"))
+    await assert_project_access(user, report.get("project_id"), db)
     result = await ReportService.update_monthly_report(report_id, data, db)
     return ApiResponse.success(data=result, message="月报已保存")
 

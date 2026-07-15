@@ -38,7 +38,7 @@ async def list_images(
     user: User = Depends(get_current_user),
 ):
     """影像列表（注入后端强制 project 过滤）"""
-    eff = effective_project_id(user, project_id)
+    eff = await effective_project_id(user, project_id, db)
     result = await image_service.list_images(
         db, page, page_size, str(eff) if eff else None, workpoint_id, part_id,
         recognition_status, capture_method, uploader_id, start_date, end_date
@@ -64,13 +64,13 @@ async def upload_images(
         if not wp:
             raise NotFoundException("工点不存在")
         if user.role != UserRole.admin:
-            assert_project_access(user, str(wp.project_id) if wp.project_id else None)
+            await assert_project_access(user, str(wp.project_id) if wp.project_id else None, db)
         eff_project_id = wp.project_id
     else:
         # 未选工点：admin 用前端传的 project_id；非 admin 用自身归属
         eff_project_id = project_id if user.role == UserRole.admin else user.project_id
         if user.role != UserRole.admin:
-            assert_project_access(user, str(eff_project_id) if eff_project_id else None)
+            await assert_project_access(user, str(eff_project_id) if eff_project_id else None, db)
         if not eff_project_id:
             raise ValidationException("请先选择项目或工点后再上传")
 
@@ -94,7 +94,7 @@ async def get_image(
 ):
     """影像详情（越权 403）"""
     image = await image_service.get_image(image_id, db)
-    assert_project_access(user, image.get("project_id"))
+    await assert_project_access(user, image.get("project_id"), db)
     return ApiResponse.success(data=image)
 
 
@@ -107,7 +107,7 @@ async def update_image(
 ):
     """更新影像元数据（越权 403）"""
     image = await image_service.get_image(image_id, db)
-    assert_project_access(user, image.get("project_id"))
+    await assert_project_access(user, image.get("project_id"), db)
     result = await image_service.update_image(image_id, data, db)
     return ApiResponse.success(data=result, message="影像元数据更新成功")
 
@@ -137,7 +137,7 @@ async def get_image_file(
 ):
     """获取原图（支持 Header Bearer 或 query ?t=token，用于 <img> 标签）"""
     image = await image_service.get_image(image_id, db)
-    assert_project_access(user, image.get("project_id"))
+    await assert_project_access(user, image.get("project_id"), db)
     file_path = image.get("file_path", "")
     if file_path and os.path.exists(file_path):
         return FileResponse(file_path)
@@ -152,7 +152,7 @@ async def get_thumbnail(
 ):
     """获取缩略图（支持 Header Bearer 或 query ?t=token，用于 <img> 标签）"""
     image = await image_service.get_image(image_id, db)
-    assert_project_access(user, image.get("project_id"))
+    await assert_project_access(user, image.get("project_id"), db)
     thumb_path = image.get("thumbnail_path") or image.get("file_path", "")
     if thumb_path and os.path.exists(thumb_path):
         return FileResponse(thumb_path)
@@ -167,6 +167,6 @@ async def get_related_logs(
 ):
     """影像关联的日报列表（溯源，越权 403）"""
     image = await image_service.get_image(image_id, db)
-    assert_project_access(user, image.get("project_id"))
+    await assert_project_access(user, image.get("project_id"), db)
     result = await image_service.get_related_logs(image_id, db)
     return ApiResponse.success(data=result)

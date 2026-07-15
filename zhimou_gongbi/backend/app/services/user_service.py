@@ -1,13 +1,14 @@
 """UserService — 用户 CRUD + 启用禁用 + 项目归属"""
 import logging
-from typing import Optional
+from typing import List, Optional
 
-from sqlalchemy import select, func
+from sqlalchemy import select, func, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import hash_password
 from app.core.exceptions import NotFoundException, ValidationException
 from app.models.user import User, UserRole
+from app.models.user_project_link import UserProjectLink
 from app.schemas.user import UserCreate, UserUpdate
 
 logger = logging.getLogger(__name__)
@@ -32,8 +33,16 @@ class UserService:
             query = query.where(User.role == role)
             count_query = count_query.where(User.role == role)
         if project_id:
-            query = query.where(User.project_id == project_id)
-            count_query = count_query.where(User.project_id == project_id)
+            query = query.where(
+                User.id.in_(
+                    select(UserProjectLink.user_id).where(UserProjectLink.project_id == project_id)
+                )
+            )
+            count_query = count_query.where(
+                User.id.in_(
+                    select(UserProjectLink.user_id).where(UserProjectLink.project_id == project_id)
+                )
+            )
 
         total_result = await db.execute(count_query)
         total = total_result.scalar()
@@ -56,22 +65,33 @@ class UserService:
         if existing.scalar_one_or_none():
             raise ValidationException(f"用户名 {data.username} 已存在")
 
+        # 解析 project_ids：兼容旧 project_id 单值
+        project_ids = _resolve_project_ids(data.project_ids, data.project_id)
+
         user = User(
             username=data.username,
             password_hash=hash_password(data.password),
             full_name=data.full_name,
             role=data.role,
             is_active=True,
-            project_id=_to_uuid_str(data.project_id),
+            project_id=_to_uuid_str(project_ids[0]) if project_ids else None,
         )
         db.add(user)
         await db.flush()
-        logger.info("创建用户: %s (%s)", user.username, user.role)
+
+        # 写入多项目关联
+        if project_ids:
+            for pid in project_ids:
+                link = UserProjectLink(user_id=user.id, project_id=_to_uuid_str(pid))
+                db.add(link)
+            await db.flush()
+
+        logger.info("创建用户: %s (%s), projects=%s", user.username, user.role, project_ids)
         return _user_to_dict(user)
 
     @staticmethod
     async def update_user(user_id: str, data: UserUpdate, db: AsyncSession) -> dict:
-        """更新用户（含 project_id 归属）"""
+        """更新用户（含 project_id / project_ids 归属）"""
         result = await db.execute(select(User).where(User.id == user_id))
         user = result.scalar_one_or_none()
         if not user:
@@ -83,8 +103,30 @@ class UserService:
             user.role = data.role
         if data.is_active is not None:
             user.is_active = data.is_active
-        if data.project_id is not None:
-            user.project_id = _to_uuid_str(data.project_id)
+
+        # 项目归属：project_ids 优先；仅 project_id（旧兼容）转为单元素数组
+        if data.project_ids is not None:
+            # 全量替换：DELETE old + INSERT new
+            await db.execute(
+                text("DELETE FROM user_project_links WHERE user_id = :uid"),
+                {"uid": str(user.id)},
+            )
+            for pid in data.project_ids:
+                link = UserProjectLink(user_id=user.id, project_id=_to_uuid_str(pid))
+                db.add(link)
+            # 同步 user.project_id（向后兼容）
+            user.project_id = _to_uuid_str(data.project_ids[0]) if data.project_ids else None
+        elif data.project_id is not None:
+            # 旧兼容路径：单值 → 多值
+            await db.execute(
+                text("DELETE FROM user_project_links WHERE user_id = :uid"),
+                {"uid": str(user.id)},
+            )
+            pid = _to_uuid_str(data.project_id)
+            if pid:
+                link = UserProjectLink(user_id=user.id, project_id=pid)
+                db.add(link)
+            user.project_id = pid
 
         await db.flush()
         return _user_to_dict(user)
@@ -119,8 +161,23 @@ def _to_uuid_str(value) -> Optional[str]:
         return str(value)
 
 
+def _resolve_project_ids(
+    project_ids: Optional[List[str]],
+    project_id: Optional[str],
+) -> List[str]:
+    """解析最终 project_ids：project_ids 优先；仅传 project_id（旧兼容）转单元素数组。"""
+    if project_ids is not None:
+        return [pid for pid in project_ids if pid]
+    if project_id is not None and project_id != "":
+        return [project_id]
+    return []
+
+
 def _user_to_dict(user: User) -> dict:
     """User 对象转字典"""
+    project_ids = []
+    if hasattr(user, 'project_links') and user.project_links:
+        project_ids = [str(link.project_id) for link in user.project_links]
     return {
         "id": str(user.id),
         "username": user.username,
@@ -128,6 +185,7 @@ def _user_to_dict(user: User) -> dict:
         "role": user.role.value if user.role else "technician",
         "is_active": user.is_active,
         "project_id": str(user.project_id) if user.project_id else None,
+        "project_ids": project_ids,
         "created_at": user.created_at.isoformat() if user.created_at else None,
         "updated_at": user.updated_at.isoformat() if user.updated_at else None,
     }

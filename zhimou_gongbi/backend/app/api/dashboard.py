@@ -21,7 +21,7 @@ async def get_kpi(
     user: User = Depends(get_current_user),
 ):
     """KPI 汇总（注入后端强制 project 过滤）"""
-    eff = effective_project_id(user, project_id)
+    eff = await effective_project_id(user, project_id, db)
     result = await DashboardService.get_kpi(db, project_id=str(eff) if eff else None)
     return ApiResponse.success(data=result)
 
@@ -34,7 +34,7 @@ async def get_submission_heatmap(
     user: User = Depends(get_current_user),
 ):
     """提交状态热力图"""
-    eff = effective_project_id(user, project_id)
+    eff = await effective_project_id(user, project_id, db)
     result = await DashboardService.get_submission_heatmap(db, days, project_id=str(eff) if eff else None)
     return ApiResponse.success(data=result)
 
@@ -47,7 +47,7 @@ async def get_progress_trend(
     user: User = Depends(get_current_user),
 ):
     """施工进度趋势"""
-    eff = effective_project_id(user, project_id)
+    eff = await effective_project_id(user, project_id, db)
     result = await DashboardService.get_progress_trend(db, days, project_id=str(eff) if eff else None)
     return ApiResponse.success(data=result)
 
@@ -59,7 +59,7 @@ async def get_input_summary(
     user: User = Depends(get_current_user),
 ):
     """人员机械投入汇总"""
-    eff = effective_project_id(user, project_id)
+    eff = await effective_project_id(user, project_id, db)
     result = await DashboardService.get_input_summary(db, project_id=str(eff) if eff else None)
     return ApiResponse.success(data=result)
 
@@ -71,7 +71,7 @@ async def get_issues_distribution(
     user: User = Depends(get_current_user),
 ):
     """现场问题分布"""
-    eff = effective_project_id(user, project_id)
+    eff = await effective_project_id(user, project_id, db)
     result = await DashboardService.get_issues_distribution(db, project_id=str(eff) if eff else None)
     return ApiResponse.success(data=result)
 
@@ -83,6 +83,6 @@ async def get_workpoint_summary(
     user: User = Depends(get_current_user),
 ):
     """工点日报汇总"""
-    eff = effective_project_id(user, project_id)
+    eff = await effective_project_id(user, project_id, db)
     result = await DashboardService.get_workpoint_summary(db, project_id=str(eff) if eff else None)
     return ApiResponse.success(data=result)
