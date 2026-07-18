@@ -10,6 +10,7 @@ import DescriptionIcon from '@mui/icons-material/Description'
 import { useNavigate } from 'react-router-dom'
 import { useProject } from '../../store/ProjectContext'
 import { imagesApi } from '../../api/images'
+import AuthImage from '../image/AuthImage'
 import { recognitionApi } from '../../api/recognition'
 import { dailyLogsApi } from '../../api/dailyLogs'
 import { workpointsApi } from '../../api/workpoints'
@@ -211,8 +212,9 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
           <Paper sx={{ bgcolor: '#F4F6F9', height: 'calc(100vh - 220px)', position: 'relative', overflow: 'hidden', borderRadius: 1 }}>
             {selectedImage ? (
               <>
-                <img
-                  src={imagesApi.getFileUrl(selectedImage.id)}
+                <AuthImage
+                  imageId={selectedImage.id}
+                  kind="file"
                   alt={selectedImage.original_filename || ''}
                   style={{ width: '100%', height: '100%', objectFit: 'contain' }}
                   onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}

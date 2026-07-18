@@ -1,5 +1,6 @@
 /** 影像 API — upload/list/detail/file */
 import client from './client'
+import { getLiveToken } from './client'
 import type { SiteImage, ImageDetail, PaginatedResponse } from '../types'
 
 export interface ImageListParams {
@@ -40,15 +41,33 @@ export const imagesApi = {
   delete: (id: string) =>
     client.delete(`/images/${id}`) as Promise<{ code: number }>,
 
-  getFileUrl: (id: string) => {
-    const t = localStorage.getItem('token')
-    return `/api/v1/images/${id}/file${t ? '?t=' + encodeURIComponent(t) : ''}`
-  },
-  getThumbnailUrl: (id: string) => {
-    const t = localStorage.getItem('token')
-    return `/api/v1/images/${id}/thumbnail${t ? '?t=' + encodeURIComponent(t) : ''}`
-  },
-
   getRelatedLogs: (id: string) =>
     client.get(`/images/${id}/related-logs`) as Promise<{ code: number; data: any[] }>,
+}
+
+/**
+ * 生成不带 token 的图片接口路径。
+ * 注意：不再附加 ?t= 查询参数，避免 JWT 出现在 URL / 访问日志 / Referer 中。
+ */
+export function getImageApiUrl(imageId: string, kind: 'file' | 'thumbnail' = 'file'): string {
+  const path = kind === 'thumbnail' ? 'thumbnail' : 'file'
+  return `/api/v1/images/${imageId}/${path}`
+}
+
+/**
+ * 通过 fetch + Authorization 头拉取鉴权图片，返回 Blob Object URL。
+ * 取代「把 JWT 拼进 URL 的 ?t=」做法：
+ *   - token 仅经 Authorization 头传递（来源为 AuthContext 注册的实时 token，不读 URL/localStorage 重组）；
+ *   - 返回临时 Blob URL，调用方需在组件卸载/复用前 URL.revokeObjectURL 释放。
+ */
+export async function getImageObjectUrl(imageUrl: string): Promise<string> {
+  const token = getLiveToken()
+  const res = await fetch(imageUrl, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  })
+  if (!res.ok) {
+    throw new Error(`图片加载失败 (${res.status})`)
+  }
+  const blob = await res.blob()
+  return URL.createObjectURL(blob)
 }

@@ -64,4 +64,19 @@ client.interceptors.response.use(
   },
 )
 
+/**
+ * 实时 token 持有者（由 AuthContext 注册）。
+ * 用于 fetch + Blob 加载鉴权图片等「不走 axios 拦截器」的场景，
+ * 确保 token 仅通过 Authorization 头传递，绝不进入 URL（杜绝 ?t= 泄露）。
+ */
+let liveToken: string | null = null
+
+export function setLiveToken(token: string | null): void {
+  liveToken = token
+}
+
+export function getLiveToken(): string | null {
+  return liveToken
+}
+
 export default client

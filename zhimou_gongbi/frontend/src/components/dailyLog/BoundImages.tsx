@@ -1,9 +1,9 @@
 /** BoundImages — 绑定影像缩略图列表 */
 import React from 'react'
-import { Box, Grid, Card, CardMedia, IconButton, Typography } from '@mui/material'
+import { Box, Grid, Card, IconButton, Typography } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
 import type { BoundImage } from '../../types'
-import { imagesApi } from '../../api/images'
+import AuthImage from '../image/AuthImage'
 import { RECOGNITION_STATUS_COLORS } from '../../utils/constants'
 
 interface Props {
@@ -23,12 +23,11 @@ const BoundImages: React.FC<Props> = ({ images, onRemove, onClick, readOnly = fa
       {images.map((img) => (
         <Grid item xs={6} sm={4} key={img.id}>
           <Card sx={{ position: 'relative', cursor: onClick ? 'pointer' : 'default' }} onClick={() => onClick?.(img.id)}>
-            <CardMedia
-              component="img"
-              height="100"
-              image={imagesApi.getThumbnailUrl(img.id)}
+            <AuthImage
+              imageId={img.id}
+              kind="thumbnail"
               alt={img.original_filename || ''}
-              sx={{ objectFit: 'cover' }}
+              style={{ height: 100, width: '100%', objectFit: 'cover' }}
               onError={(e) => { (e.target as HTMLImageElement).style.opacity = '0.3' }}
             />
             <Box sx={{ position: 'absolute', top: 4, left: 4, width: 8, height: 8, borderRadius: '50%', bgcolor: RECOGNITION_STATUS_COLORS[img.recognition_status] }} />

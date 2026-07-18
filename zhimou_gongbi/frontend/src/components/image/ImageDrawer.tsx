@@ -6,7 +6,8 @@ import VisibilityIcon from '@mui/icons-material/Visibility'
 import ImageSearchIcon from '@mui/icons-material/ImageSearch'
 import DescriptionIcon from '@mui/icons-material/Description'
 import type { ImageDetail } from '../../types'
-import { imagesApi } from '../../api/images'
+import { getImageApiUrl, getImageObjectUrl } from '../../api/images'
+import AuthImage from './AuthImage'
 import { RECOGNITION_STATUS_LABELS, RECOGNITION_STATUS_COLORS, CAPTURE_METHOD_LABELS, RECOGNITION_SOURCE_LABELS } from '../../utils/constants'
 import { formatDateTime } from '../../utils/dateUtils'
 
@@ -30,6 +31,23 @@ const ImageDrawer: React.FC<Props> = ({ open, image, onClose, onRecognize, onGen
     }
   }
 
+  // 查看原图：同样走 fetch + Authorization（Blob），不把 token 暴露到 URL 日志
+  const handleViewOriginal = async () => {
+    if (!image) return
+    try {
+      const url = await getImageObjectUrl(getImageApiUrl(image.id, 'file'))
+      const w = window.open(url, '_blank')
+      if (w) {
+        // Blob URL 在新标签中可用；延迟回收以免立即失效（权衡：极端情况下新标签未加载完被回收）
+        setTimeout(() => URL.revokeObjectURL(url), 60000)
+      } else {
+        URL.revokeObjectURL(url)
+      }
+    } catch {
+      // 忽略：原图打开失败时静默，不影响抽屉其余功能
+    }
+  }
+
   if (!image) return null
 
   return (
@@ -42,9 +60,7 @@ const ImageDrawer: React.FC<Props> = ({ open, image, onClose, onRecognize, onGen
       <Box sx={{ p: 2 }}>
         {/* 大图 */}
         <Box sx={{ width: '100%', height: 300, bgcolor: '#F4F6F9', borderRadius: 1, overflow: 'hidden', mb: 2 }}>
-          <img src={imagesApi.getFileUrl(image.id)} alt={image.original_filename || ''} style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-            onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
-          />
+          <AuthImage imageId={image.id} kind="file" alt={image.original_filename || ''} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         </Box>
 
         {/* 状态 */}
@@ -97,7 +113,7 @@ const ImageDrawer: React.FC<Props> = ({ open, image, onClose, onRecognize, onGen
               生成日报
             </Button>
           )}
-          <Button variant="outlined" startIcon={<VisibilityIcon />} onClick={() => window.open(imagesApi.getFileUrl(image.id), '_blank')}>
+          <Button variant="outlined" startIcon={<VisibilityIcon />} onClick={handleViewOriginal}>
             查看原图
           </Button>
         </Box>

@@ -31,7 +31,7 @@ import CalendarTodayIcon from '@mui/icons-material/CalendarToday'
 import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary'
 import type { SiteImage } from '../../types'
 import { RECOGNITION_STATUS_LABELS, RECOGNITION_STATUS_COLORS } from '../../utils/constants'
-import { imagesApi } from '../../api/images'
+import AuthImage from './AuthImage'
 
 interface Props {
   images: SiteImage[]
@@ -151,13 +151,13 @@ function ImageCard({
 
           {/* 实际图片 */}
           {isImageType && (
-            <Box
-              component="img"
-              src={imagesApi.getThumbnailUrl(img.id)}
+            <AuthImage
+              imageId={img.id}
+              kind="thumbnail"
               alt={img.original_filename || ''}
               onLoad={() => setLoaded(true)}
               onError={() => { setError(true); setLoaded(true) }}
-              sx={{
+              style={{
                 display: loaded ? 'block' : 'none',
                 width: '100%',
                 height: '100%',

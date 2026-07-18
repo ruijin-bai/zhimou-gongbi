@@ -1,10 +1,15 @@
 /**
  * AuthContext — 认证状态管理
  * token / user / role / login / logout
+ *
+ * 说明：token 当前存于 localStorage（已对 JSON.parse 做容错）。
+ * localStorage + XSS 仍可能被窃取，后续建议迁移至 httpOnly Cookie（由后端 Set-Cookie、
+ * 前端不再直接接触 token），可进一步降低 XSS 泄露风险；本次仅做最小改动，不调整整体架构。
  */
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import type { UserBrief, UserRole } from '../types'
 import { authApi } from '../api/auth'
+import { setLiveToken } from '../api/client'
 
 interface AuthContextValue {
   user: UserBrief | null
@@ -27,8 +32,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const storedToken = localStorage.getItem('token')
     const storedUser = localStorage.getItem('user')
     if (storedToken && storedUser) {
-      setToken(storedToken)
-      setUser(JSON.parse(storedUser))
+      try {
+        const parsed = JSON.parse(storedUser) as UserBrief
+        setToken(storedToken)
+        setUser(parsed)
+        setLiveToken(storedToken)
+      } catch {
+        // 解析失败：清除损坏的本地状态，回到未登录态
+        localStorage.removeItem('token')
+        localStorage.removeItem('user')
+        setToken(null)
+        setUser(null)
+        setLiveToken(null)
+      }
     }
     setLoading(false)
   }, [])
@@ -40,6 +56,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem('user', JSON.stringify(userInfo))
     setToken(access_token)
     setUser(userInfo)
+    setLiveToken(access_token)
   }, [])
 
   const logout = useCallback(() => {
@@ -47,6 +64,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.removeItem('user')
     setToken(null)
     setUser(null)
+    setLiveToken(null)
   }, [])
 
   return (

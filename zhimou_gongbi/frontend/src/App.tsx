@@ -37,6 +37,25 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   return <>{children}</>
 }
 
+/** AdminRoute — 管理类路由守卫：登录且角色为 admin（前端纵深防御，不替代后端 403 兜底） */
+const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isAuthenticated, loading, user } = useAuthContext()
+  const location = useLocation()
+
+  if (loading) {
+    return <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}><CircularProgress /></Box>
+  }
+  if (!isAuthenticated) {
+    return <Navigate to="/login" state={{ from: location }} replace />
+  }
+  if (user?.role !== 'admin') {
+    // 无权限访问管理页：前端拦截重定向至首页，避免技术员等角色直访 /settings/*
+    return <Navigate to="/dashboard" replace />
+  }
+
+  return <>{children}</>
+}
+
 /** AppRoutes — 路由表 */
 const AppRoutes: React.FC = () => {
   return (
@@ -50,9 +69,9 @@ const AppRoutes: React.FC = () => {
       <Route path="/reports" element={<ProtectedRoute><MainLayout><ReportPage /></MainLayout></ProtectedRoute>} />
       <Route path="/workpoints" element={<ProtectedRoute><MainLayout><WorkpointPage /></MainLayout></ProtectedRoute>} />
       <Route path="/settings" element={<Navigate to="/settings/users" replace />} />
-      <Route path="/settings/users" element={<ProtectedRoute><MainLayout><UserManagePage /></MainLayout></ProtectedRoute>} />
-      <Route path="/settings/projects" element={<ProtectedRoute><MainLayout><ProjectManagePage /></MainLayout></ProtectedRoute>} />
-      <Route path="/settings/ai-model" element={<ProtectedRoute><MainLayout><AiModelConfigPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/settings/users" element={<AdminRoute><MainLayout><UserManagePage /></MainLayout></AdminRoute>} />
+      <Route path="/settings/projects" element={<AdminRoute><MainLayout><ProjectManagePage /></MainLayout></AdminRoute>} />
+      <Route path="/settings/ai-model" element={<AdminRoute><MainLayout><AiModelConfigPage /></MainLayout></AdminRoute>} />
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>

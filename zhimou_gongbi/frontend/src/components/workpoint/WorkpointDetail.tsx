@@ -15,6 +15,7 @@ import { NODE_TYPE_LABELS, STATUS_LABELS } from '../../types'
 import { workpointsApi } from '../../api/workpoints'
 import { dailyLogsApi } from '../../api/dailyLogs'
 import { imagesApi } from '../../api/images'
+import AuthImage from '../image/AuthImage'
 
 interface Props {
   node: Workpoint | null
@@ -241,13 +242,13 @@ const WorkpointDetail: React.FC<Props> = ({ node, projectName, onNodeUpdated }) 
           <Grid container spacing={1}>
             {images.map((img) => (
               <Grid item xs={4} sm={3} md={2} key={img.id}>
-                <Box
-                  component="img"
-                  src={imagesApi.getThumbnailUrl(img.id)}
+                <AuthImage
+                  imageId={img.id}
+                  kind="thumbnail"
                   alt={img.original_filename || '影像'}
-                  sx={{
+                  style={{
                     width: '100%', aspectRatio: '1 / 1', objectFit: 'cover',
-                    borderRadius: 1, border: '1px solid #E2E8F0', bgcolor: '#F5F7FA',
+                    borderRadius: 4, border: '1px solid #E2E8F0', background: '#F5F7FA',
                   }}
                 />
               </Grid>
