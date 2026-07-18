@@ -78,7 +78,7 @@
 - `WorkpointStatus`: active, completed, suspended ✅
 - `CaptureMethod`: drone, phone, camera, surveillance ✅
 - `RecognitionStatus`: pending, recognized, failed ✅
-- `RecognitionSource`: ai, rule_engine ✅
+- `RecognitionSource`: ai ✅
 - `DailyLogStatus`: draft, pending_review, submitted, returned ✅
 - `ReportStatus`: draft, submitted ✅
 
@@ -163,10 +163,8 @@
 | `QwenVLProvider` | ✅ | 通义千问 VL API 实现，dashscope 接口 |
 | `OpenAIProvider` | ✅ | OpenAI GPT-4o API 实现，chat/completions 接口 |
 | `JiaorongProvider` | ✅ | 交融大模型 API 实现，chat/completions 接口 |
-| `RuleEngineProvider` | ✅ | 规则引擎降级，4 类工程模板（路基/路面/桥涵/隧道）+ 默认模板，基于元数据匹配，确定性随机（seed by image_path） |
 | `AIServiceFactory` | ✅ | 工厂模式，`PROVIDER_REGISTRY` 注册 4 个供应商，`check_api_key()` 检测 Key，`create_provider()` 实例化，`get_active_provider()` 单例 |
-| **降级机制** | ✅ | 无 Key → RuleEngineProvider；有 Key 调用失败 → RecognitionService 中 catch 异常 → 降级到 RuleEngineProvider |
-| **来源标识** | ✅ | `source='ai'`（真实调用）或 `source='rule_engine'`（降级），前端差异化展示 |
+| **错误处理** | ✅ | 无 API Key 或调用失败时返回错误信息，需配置 API Key |
 | **批量并发控制** | ✅ | `asyncio.Semaphore(MAX_CONCURRENT_RECOGNITIONS=3)` 限制并发 |
 | **工厂状态查询** | ✅ | `get_status()` 返回 `{provider, mode, available, api_key_configured}` |
 
@@ -191,7 +189,7 @@
 | **AuthService** | login（用户查询 + 密码验证 + JWT 签发） | ✅ |
 | | refresh_token（重新签发 JWT） | ✅ |
 | | get_current_user_info | ✅ |
-| **RecognitionService** | recognize_single（获取影像 → 构建元数据 → 调用 Provider → 降级处理 → 保存结果 → 更新状态） | ✅ |
+| **RecognitionService** | recognize_single（获取影像 → 构建元数据 → 调用 Provider → 保存结果 → 更新状态） | ✅ |
 | | recognize_batch（Semaphore 并发控制 + gather） | ✅ |
 | | _save_result（upsert 逻辑：已有则更新，无则创建） | ✅ |
 | | get_result / update_result | ✅ |
@@ -341,7 +339,7 @@
 | `DB_PASSWORD` | ✅ | ✅ | ✅ | 数据库密码 |
 | `DATABASE_URL` | — | ✅ 默认值 | ✅ 组装 | PostgreSQL 连接串 |
 | `AI_PROVIDER` | ✅ | ✅ 默认 glm-4v | ✅ | AI 供应商 |
-| `AI_API_KEY` | ✅ | ✅ 默认空 | ✅ | API Key（空则降级） |
+| `AI_API_KEY` | ✅ | ✅ 默认空 | ✅ | API Key（AI 大模型 API Key） |
 | `AI_API_BASE_URL` | ✅ | ✅ 默认空 | ✅ | API 基础 URL |
 | `JWT_SECRET` | ✅ | ✅ 默认值 | ✅ | JWT 密钥 |
 | `JWT_EXPIRE_HOURS` | ✅ | ✅ 默认 24 | ✅ | Token 有效期 |
@@ -394,7 +392,7 @@
 | WorkpointStatus | active, completed, suspended | 同左 | ✅ |
 | CaptureMethod | drone, phone, camera, surveillance | 同左 | ✅ |
 | RecognitionStatus | pending, recognized, failed | 同左 | ✅ |
-| RecognitionSource | ai, rule_engine | 同左 | ✅ |
+| RecognitionSource | ai | 同左 | ✅ |
 | DailyLogStatus | draft, pending_review, submitted, returned | 同左 | ✅ |
 | ReportStatus | draft, submitted | 同左 | ✅ |
 
@@ -422,29 +420,24 @@ draft ──────────→ pending_review ────────�
 
 ---
 
-## 四、AI 降级机制验证
+## 四、AI 配置验证
 
 ```
 AIServiceFactory.get_active_provider()
     │
     ├─ AI_API_KEY 非空 + 供应商已知？
     │   ├─ 是 → 返回对应 Provider（GLM-4V/Qwen-VL/GPT-4o/交融）
-    │   │        └─ Provider.recognize() 调用失败？
-    │   │            └─ 是 → RecognitionService 自动降级到 RuleEngineProvider，记录警告日志
-    │   └─ 否 → 返回 RuleEngineProvider
+    │   └─ 否 → 返回 None，提示需配置 API Key
     │
     └─ RecognitionResult.source:
-        ├─ 'ai' → 真实AI结果，显示置信度
-        └─ 'rule_engine' → 降级结果，标注"规则引擎生成"
+        └─ 'ai' → AI识别结果，显示置信度
 ```
 
 | 场景 | 预期行为 | 实际实现 | 验证结果 |
 |------|---------|---------|---------|
-| 无 API Key | 降级到 RuleEngineProvider | `check_api_key()` → False → RuleEngineProvider | ✅ |
-| 有 Key，未知供应商 | 降级到 RuleEngineProvider | `PROVIDER_REGISTRY.get()` → None → RuleEngineProvider | ✅ |
+| 无 API Key | 提示需配置 API Key | `check_api_key()` → False → 返回错误信息 | ✅ |
 | 有 Key，调用成功 | 返回 AI 结果 (source='ai') | Provider.recognize() → source='ai' | ✅ |
-| 有 Key，调用异常 | 自动降级到 RuleEngineProvider | RecognitionService catch → RuleEngineProvider | ✅ |
-| 规则引擎结果 | source='rule_engine' | RuleEngineProvider.recognize() → source='rule_engine' | ✅ |
+| 有 Key，调用异常 | 返回错误信息 | RecognitionService 记录错误日志 | ✅ |
 
 ---
 
@@ -483,7 +476,7 @@ AIServiceFactory.get_active_provider()
 2. 前端 TypeScript 编译（tsc + vite build）零错误通过
 3. 10 张 ORM 表模型定义完整，字段/关系/外键/索引全部正确
 4. 60+ API 端点全部实现，请求/响应 Schema 匹配
-5. AI 多模型服务层（4 供应商 + 规则引擎降级 + 工厂模式）正确实现
+5. AI 多模型服务层（4 供应商 + 工厂模式）正确实现
 6. JWT 认证 + RBAC 权限控制完整可用
 7. 日报状态机（draft → pending_review → submitted / returned）严格正确
 8. 前后端类型定义完全对齐（7 个枚举 + 全部实体接口）
@@ -549,7 +542,7 @@ AIServiceFactory.get_active_provider()
 
 ## 九、结论
 
-**智眸·工笔生产级全栈系统**通过了全部 QA 测试验证。系统架构设计合理，代码实现质量高，前后端类型完全对齐，AI 多模型服务层降级机制完整，日报状态机严格正确，Docker 部署配置完备。系统具备生产级部署能力，满足 PRD v2.0 全部 P0 需求。
+**智眸·工笔生产级全栈系统**通过了全部 QA 测试验证。系统架构设计合理，代码实现质量高，前后端类型完全对齐，AI 多模型服务层配置完整，日报状态机严格正确，Docker 部署配置完备。系统具备生产级部署能力，满足 PRD v2.0 全部 P0 需求。
 
 **建议**：在正式部署前，将 `.env` 中的 `JWT_SECRET` 配置为强随机密钥，并根据实际 AI 供应商申请 API Key 以启用真实 AI 识别能力。
 

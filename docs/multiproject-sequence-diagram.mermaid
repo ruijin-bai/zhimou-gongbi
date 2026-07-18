@@ -1,0 +1,62 @@
+%% 智眸·工笔 — 多项目权限：核心流程时序图
+sequenceDiagram
+    actor Admin as 管理员（admin）
+    actor Tech as 技术员（非admin，授权A/B/C三项目）
+    participant FE as 前端 React
+    participant BE as 后端 FastAPI
+    participant DB as 数据库
+
+    rect rgb(30, 111, 255, 0.08)
+        Note over Admin,DB: 流程1：管理员为用户分配多项目
+        Admin->>FE: 在 UserManagePage 多选 3 个项目
+        FE->>BE: PATCH /api/v1/users/{uid} { project_ids: ["A","B","C"] }
+        BE->>DB: DELETE FROM user_project_links WHERE user_id=?
+        BE->>DB: INSERT INTO user_project_links (...) ×3
+        BE->>DB: UPDATE users SET project_id='A'（兼容）
+        BE-->>FE: { code:200, data: { ...user, project_ids:["A","B","C"] } }
+        FE->>FE: 表格行刷新，显示 3 个 Chip
+    end
+
+    rect rgb(255, 138, 0, 0.08)
+        Note over Tech,DB: 流程2：非admin用户登录 → 获取多项目列表
+        Tech->>FE: 登录成功
+        FE->>BE: GET /api/v1/projects（JWT: 技术员）
+        BE->>DB: SELECT project_id FROM user_project_links WHERE user_id=?
+        DB-->>BE: ["A","B","C"]
+        BE->>DB: SELECT * FROM projects WHERE id IN ("A","B","C") AND is_active=true
+        DB-->>BE: [Project A, Project B, Project C]
+        BE-->>FE: { code:200, data: [A,B,C] }
+        FE->>FE: ProjectContext.projects = [A,B,C]<br/>TopBar 下拉展示 3 个项目
+    end
+
+    rect rgb(30, 111, 255, 0.08)
+        Note over Tech,DB: 流程3：用户切换项目 → 权限校验通过
+        Tech->>FE: TopBar 下拉选择"项目B"
+        FE->>FE: setCurrentProject(B)<br/>projectKey++ → 页面刷新
+        FE->>BE: GET /api/v1/daily-logs?project_id=B
+        BE->>BE: effective_project_id(user, "B", db)<br/>→ "B" 在授权列表 [A,B,C] 中 ✅
+        BE->>DB: SELECT * FROM daily_logs WHERE project_id='B'
+        BE-->>FE: 项目B的日报列表
+    end
+
+    rect rgb(192, 57, 43, 0.08)
+        Note over Tech,DB: 流程4：越权访问 → 拒绝
+        Tech->>FE: 尝试访问项目X（未授权）
+        FE->>BE: GET /api/v1/daily-logs?project_id=X
+        BE->>BE: effective_project_id(user, "X", db)<br/>→ "X" 不在授权列表 [A,B,C]<br/>→ fallback 到 "A"
+        BE->>DB: SELECT * FROM daily_logs WHERE project_id='A'
+        BE-->>FE: 项目A的日报（静默 fallback，非越权报错）
+    end
+
+    rect rgb(46, 125, 91, 0.08)
+        Note over Tech,DB: 流程5：无授权项目 → 提示
+        Tech->>FE: 登录（用户无任何项目授权）
+        FE->>BE: GET /api/v1/projects
+        BE->>DB: SELECT project_id FROM user_project_links WHERE user_id=?
+        DB-->>BE: []
+        BE-->>FE: { code:200, data: [] }
+        FE->>FE: ProjectContext.noProjectAssigned = true<br/>TopBar 显示"未分配项目，请联系管理员"
+        FE->>BE: 任何需项目的请求
+        BE->>BE: assert_project_access(user, pid, db)<br/>→ 授权列表为空 → 403
+        BE-->>FE: 403 Forbidden
+    end

@@ -134,7 +134,7 @@ classDiagram
         +datetime created_at
     }
 
-    %% ===== AI 服务层（多模型可配置 + 降级） =====
+    %% ===== AI 服务层（多模型可配置） =====
     class AIRecognitionProvider {
         <<abstract>>
         +async recognize(image_path, metadata) RecognitionResult
@@ -168,13 +168,6 @@ classDiagram
         -string base_url
         +async recognize(image_path, metadata) RecognitionResult
         +get_provider_name() string
-    }
-
-    class RuleEngineProvider {
-        -dict templates
-        +async recognize(image_path, metadata) RecognitionResult
-        +get_provider_name() string
-        +is_available() bool
     }
 
     class AIServiceFactory {
@@ -303,7 +296,6 @@ classDiagram
     class RecognitionSource {
         <<enumeration>>
         ai
-        rule_engine
     }
 
     class DailyLogStatus {
@@ -355,7 +347,6 @@ classDiagram
     AIRecognitionProvider <|-- QwenVLProvider
     AIRecognitionProvider <|-- OpenAIProvider
     AIRecognitionProvider <|-- JiaorongProvider
-    AIRecognitionProvider <|-- RuleEngineProvider
 
     AIServiceFactory --> AIRecognitionProvider : creates
     RecognitionService --> AIServiceFactory : uses

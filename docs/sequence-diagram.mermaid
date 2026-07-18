@@ -1,5 +1,5 @@
 %% 智眸·工笔 v2.0 — 核心流程时序图（生产级全栈）
-%% 登录 → 影像上传 → AI识别(真实/降级) → 日报生成 → 复核 → 周月报 → 看板 → 溯源
+%% 登录 → 影像上传 → AI识别 → 日报生成 → 复核 → 周月报 → 看板 → 溯源
 sequenceDiagram
     actor Tech as 技术员
     actor Mgr as 项目经理
@@ -10,7 +10,6 @@ sequenceDiagram
     participant FS as 文件存储
     participant AI as RecognitionService
     participant Provider as AI Provider
-    participant Rule as RuleEngine
 
     %% ===== 1. JWT 登录认证 =====
     rect rgb(30, 111, 255, 0.08)
@@ -46,32 +45,25 @@ sequenceDiagram
         FE-->>Tech: 缩略图网格展示(角标:未识别)
     end
 
-    %% ===== 3. AI 多模态识别（真实调用/降级） =====
+    %% ===== 3. AI 多模态识别 =====
     rect rgb(30, 111, 255, 0.08)
-        Note over Tech,Rule: 3. AI多模态识别 (P0-07/08/09/10)
+        Note over Tech,Provider: 3. AI多模态识别 (P0-07/08/10)
         Tech->>FE: 选择影像，点击"开始识别"
         FE->>BE: POST /api/v1/recognition/recognize-batch {imageIds[]}
         BE->>AI: recognize_batch(image_ids)
         AI->>AI: AIServiceFactory.get_active_provider()
         AI->>AI: check AI_API_KEY
 
-        alt 有 API Key（真实调用）
-            AI->>Provider: recognize(image_path, metadata)
-            Provider->>Provider: 调用 GLM-4V/Qwen-VL/GPT-4o API
-            Note over Provider: 发送图片base64 + Prompt<br/>请求6类施工要素结构化识别
-            Provider-->>AI: {construction_part, process, personnel,<br/>machinery, materials, completion, issues, confidence}
-            AI->>DB: INSERT recognition_results (source='ai', provider='glm-4v')
-        else 无 API Key 或调用失败（降级）
-            AI->>Rule: recognize(image_path, metadata)
-            Rule->>Rule: 基于工点+部位+采集方式匹配预置模板
-            Rule-->>AI: {6类要素, source='rule_engine'}
-            AI->>DB: INSERT recognition_results (source='rule_engine')
-        end
+        AI->>Provider: recognize(image_path, metadata)
+        Provider->>Provider: 调用 GLM-4V/Qwen-VL/GPT-4o API
+        Note over Provider: 发送图片base64 + Prompt<br/>请求6类施工要素结构化识别
+        Provider-->>AI: {construction_part, process, personnel,<br/>machinery, materials, completion, issues, confidence}
+        AI->>DB: INSERT recognition_results (source='ai', provider='glm-4v')
 
         AI->>DB: UPDATE site_images SET recognition_status='recognized'
         BE-->>FE: {code:200, data:results[]}
         FE-->>Tech: 三栏展示：影像列表/大图标注/6类要素卡片
-        Note over FE: 真实AI显示置信度；规则引擎标注"规则引擎生成"
+        Note over FE: AI识别显示置信度
     end
 
     %% ===== 4. 日报草稿生成 =====

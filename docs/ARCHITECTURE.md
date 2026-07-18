@@ -10,7 +10,7 @@
 | 项目代号 | zhimou_gongbi |
 | 项目性质 | 2026年"人工智能+"创新大赛参赛作品 — **生产级系统**（力争一等奖） |
 
-> **v2.0 变更说明**：项目方向从"纯前端演示原型"升级为"生产级全栈系统"。新增 FastAPI 后端、PostgreSQL 数据库、AI 多模型服务层（真实调用+降级）、JWT 认证、Docker Compose 部署。前端从 localStorage 改为 API 调用后端。
+> **v2.0 变更说明**：项目方向从"纯前端演示原型"升级为"生产级全栈系统"。新增 FastAPI 后端、PostgreSQL 数据库、AI 多模型服务层（真实调用）、JWT 认证、Docker Compose 部署。前端从 localStorage 改为 API 调用后端。
 
 ---
 
@@ -41,7 +41,6 @@
 │                       │  │ (多模型可配置) │  │           │            │
 │                       │  │ GLM-4V/Qwen/  │  │           │            │
 │                       │  │ GPT-4o/交融   │  │           │            │
-│                       │  │ +规则引擎降级  │  │           │            │
 │                       │  └──────────────┘  │           │            │
 │                       │                    │           │            │
 │                       │  ┌──────────────┐  │           │            │
@@ -66,7 +65,7 @@
 | 挑战 | 解决方案 |
 |------|---------|
 | **AI 大模型多供应商可配置** | 后端 `ai/` 模块抽象统一接口 `AIRecognitionProvider`，通过环境变量 `AI_PROVIDER` 选择实现类（GLM-4V / Qwen-VL / GPT-4o / 交融），各实现封装该供应商 API 调用细节。`AIServiceFactory` 负责实例化 |
-| **有 Key 真实调用 / 无 Key 降级** | 启动时 `AIServiceFactory.check_api_key()` 检测 `AI_API_KEY`：非空 → 真实调用对应 Provider；为空或调用异常 → 自动降级到 `RuleEngineProvider`（基于元数据 + 预置施工要素模板生成结果，标注 `source=rule_engine`）。降级自动触发且记录日志 |
+| **AI API Key 校验与异常处理** | 启动时从 `system_config` 表加载 AI 配置；无 API Key 或调用异常时返回错误信息，系统不自动降级 |
 | **真实影像存储** | `FileStorageService` 抽象存储层：默认 `LocalFileStorage`（本地 `uploads/{workpoint}/{date}/`），接口预留 MinIO/OSS 实现。上传时 Pillow 生成缩略图，exifread 提取 EXIF 元数据 |
 | **JWT 无状态认证** | 登录签发 JWT（含 user_id, role, exp）；FastAPI `Depends` 依赖注入校验 Token；前端 Axios 拦截器自动携带 Authorization Header，401 时自动重定向登录 |
 | **RBAC 角色权限** | 5 种角色（技术员/项目经理/管理层/资料员/管理员），后端 `core/permissions.py` 实现 API 级权限检查，前端按角色控制菜单可见性 |
@@ -203,7 +202,6 @@ zhimou_gongbi/
 │       │   ├── qwen_provider.py            # 通义千问 VL 实现
 │       │   ├── openai_provider.py          # OpenAI GPT-4o 实现
 │       │   ├── jiaorong_provider.py        # 交融大模型实现
-│       │   ├── rule_engine.py              # 规则引擎降级实现
 │       │   └── factory.py                  # AIServiceFactory（读取环境变量选择Provider）
 │       │
 │       ├── core/                           # 核心安全与权限
@@ -446,9 +444,6 @@ classDiagram
     class GLM4VProvider {
         +async recognize(image_path, metadata) RecognitionResult
     }
-    class RuleEngineProvider {
-        +async recognize(image_path, metadata) RecognitionResult
-    }
     class AIServiceFactory {
         +create_provider() AIRecognitionProvider
         +get_active_provider() AIRecognitionProvider
@@ -487,7 +482,6 @@ classDiagram
     SiteImage "1" --> "0..1" RecognitionResult : produces
     DailyLog "*" --> "*" SiteImage : binds
     AIRecognitionProvider <|-- GLM4VProvider
-    AIRecognitionProvider <|-- RuleEngineProvider
     AIServiceFactory --> AIRecognitionProvider : creates
     RecognitionService --> AIServiceFactory : uses
     FileStorageService <|-- LocalFileStorage
@@ -519,8 +513,7 @@ AIServiceFactory（读取 AI_PROVIDER + AI_API_KEY 环境变量）
     │   ├─ gpt-4o   → OpenAIProvider（OpenAI GPT-4o API）
     │   └─ jiaorong → JiaorongProvider（交融大模型 API）
     │
-    └─ AI_API_KEY 为空 或 Provider 调用异常
-        └─ RuleEngineProvider（基于元数据+预置模板生成结果）
+    └─ AI_API_KEY 为空 → 返回错误信息，需配置 API Key
 ```
 
 每个 Provider 实现统一接口：
@@ -568,17 +561,12 @@ sequenceDiagram
     end
 
     rect rgb(30, 111, 255, 0.08)
-        Note over Tech,AI: 3. AI识别(真实/降级)
+        Note over Tech,AI: 3. AI识别
         Tech->>FE: 点击"开始识别"
         FE->>BE: POST /recognition/recognize-batch
         BE->>AI: recognize_batch(image_ids)
-        alt 有API Key
-            AI->>AI: 调用GLM-4V API(图片base64+Prompt)
-            AI->>DB: INSERT results(source='ai')
-        else 无Key/失败
-            AI->>AI: 降级RuleEngine(元数据+模板)
-            AI->>DB: INSERT results(source='rule_engine')
-        end
+        AI->>AI: 调用GLM-4V API(图片base64+Prompt)
+        AI->>DB: INSERT results(source='ai')
         BE-->>FE: 6类要素结果
     end
 
@@ -622,13 +610,12 @@ sequenceDiagram
 3. INSERT `site_images`（元数据 + 文件路径 + EXIF JSONB）
 4. 支持真实 JPG/PNG/MP4，单文件 ≤ 50MB，批量 ≥ 10 张
 
-**流程3：AI 多模态识别（核心 — 真实调用 + 降级）**
+**流程3：AI 多模态识别（核心）**
 1. 前端 `POST /api/v1/recognition/recognize-batch`（imageIds[]）
 2. 后端 `RecognitionService` 调用 `AIServiceFactory.get_active_provider()`
-3. **有 API Key**：对应 Provider 将图片 base64 + Prompt 发送至大模型 API，接收 6 类施工要素结构化结果 + 置信度，`source='ai'`
-4. **无 API Key 或调用失败**：自动降级到 `RuleEngineProvider`，基于影像元数据（工点/部位/采集方式）+ 预置施工要素模板生成结果，`source='rule_engine'`
-5. INSERT `recognition_results`，UPDATE `site_images.recognition_status = 'recognized'`
-6. 前端三栏展示：真实 AI 结果显示置信度；规则引擎结果标注"规则引擎生成"
+3. 对应 Provider 将图片 base64 + Prompt 发送至大模型 API，接收 6 类施工要素结构化结果 + 置信度，`source='ai'`
+4. INSERT `recognition_results`，UPDATE `site_images.recognition_status = 'recognized'`
+5. 前端三栏展示：AI 识别结果显示置信度
 
 **流程4：日报生成 → 编辑 → 提交 → 复核（状态机）**
 1. 识别结果 → 日报模板映射 → `POST /daily-logs` 创建草稿（status=draft）
@@ -649,7 +636,7 @@ sequenceDiagram
 
 | # | 待明确事项 | 当前假设 | 影响范围 |
 |---|-----------|---------|---------|
-| 1 | 智谱 GLM-4V API Key 是否已申请 | 假设尚未申请，降级机制必须完整可用 | AI 服务层、部署 |
+| 1 | 智谱 GLM-4V API Key 是否已申请 | 假设尚未申请，需提前申请并配置 | AI 服务层、部署 |
 | 2 | 交融大模型 API 对接文档 | 假设可获取，JiaorongProvider 预留接口框架 | ai/jiaorong_provider.py |
 | 3 | 日报模板是否严格对齐公司标准 | 采用通用道路工程日报格式（8 栏目） | 模板映射、日报编辑器 |
 | 4 | 异步任务队列选型 | 初期用 FastAPI BackgroundTasks，预留 Celery 扩展 | recognition_service.py |
@@ -779,7 +766,7 @@ python-dotenv==1.0.0
   {
     "id": "T02",
     "name": "后端完整实现（ORM模型 + Schemas + 服务层 + AI多模型服务层 + API路由 + 认证 + 工具 + 迁移 + 种子数据）",
-    "description": "实现后端全部代码：(1) ORM模型层：10张表（users/workpoints/construction_parts/site_images/recognition_results/daily_logs/daily_log_images/weekly_reports/monthly_reports/operation_logs）SQLAlchemy模型+关系映射；(2) Pydantic Schemas：全部请求/响应模型+统一响应格式{code,message,data}+分页；(3) 服务层：AuthService(JWT生成/验证/bcrypt)、ImageService(上传/EXIF/缩略图/溯源)、FileStorageService(抽象+LocalFileStorage实现)、RecognitionService(识别调度+结果管理+日报草稿生成)、DailyLogService(CRUD+状态机+影像绑定)、ReportService(周月报聚合)、DashboardService(6类聚合查询)、ExportService(PDF/Excel/ZIP)、WorkpointService、UserService；(4) AI服务层：AIRecognitionProvider抽象基类+GLM4VProvider+QwenVLProvider+OpenAIProvider+JiaorongProvider+RuleEngineProvider降级+AIServiceFactory工厂(读环境变量)；(5) API路由层：全部RESTful端点(auth/users/workpoints/images/recognition/daily-logs/reports/dashboard/export/health)；(6) 核心安全：JWT工具+RBAC权限依赖+自定义异常处理；(7) 工具：EXIF提取/缩略图生成/日期工具；(8) Alembic初始迁移+种子数据脚本(3工点×5部位×15影像+预置用户+示例日报)",
+    "description": "实现后端全部代码：(1) ORM模型层：10张表（users/workpoints/construction_parts/site_images/recognition_results/daily_logs/daily_log_images/weekly_reports/monthly_reports/operation_logs）SQLAlchemy模型+关系映射；(2) Pydantic Schemas：全部请求/响应模型+统一响应格式{code,message,data}+分页；(3) 服务层：AuthService(JWT生成/验证/bcrypt)、ImageService(上传/EXIF/缩略图/溯源)、FileStorageService(抽象+LocalFileStorage实现)、RecognitionService(识别调度+结果管理+日报草稿生成)、DailyLogService(CRUD+状态机+影像绑定)、ReportService(周月报聚合)、DashboardService(6类聚合查询)、ExportService(PDF/Excel/ZIP)、WorkpointService、UserService；(4) AI服务层：AIRecognitionProvider抽象基类+GLM4VProvider+QwenVLProvider+OpenAIProvider+JiaorongProvider+AIServiceFactory工厂(读环境变量)；(5) API路由层：全部RESTful端点(auth/users/workpoints/images/recognition/daily-logs/reports/dashboard/export/health)；(6) 核心安全：JWT工具+RBAC权限依赖+自定义异常处理；(7) 工具：EXIF提取/缩略图生成/日期工具；(8) Alembic初始迁移+种子数据脚本(3工点×5部位×15影像+预置用户+示例日报)",
     "dependencies": ["T01"],
     "priority": "P0",
     "files": [
@@ -818,7 +805,6 @@ python-dotenv==1.0.0
       "backend/app/ai/qwen_provider.py",
       "backend/app/ai/openai_provider.py",
       "backend/app/ai/jiaorong_provider.py",
-      "backend/app/ai/rule_engine.py",
       "backend/app/ai/factory.py",
       "backend/app/api/__init__.py",
       "backend/app/api/router.py",
@@ -891,7 +877,7 @@ python-dotenv==1.0.0
   {
     "id": "T04",
     "name": "前端核心业务组件（影像 + AI识别工作台 + 日报 + 报表 + 工点）",
-    "description": "实现5大业务模块全部组件：(1) 影像模块：ImageUploader(拖拽批量上传真实文件+工点/部位选择+采集方式)、ImageGrid(缩略图网格+识别状态角标+分页)、ImageDrawer(大图抽屉+元数据+识别摘要+操作按钮)、ImageFilterBar(工点/部位/时间/采集方式/识别状态筛选)；(2) AI识别模块(核心演示)：RecognitionWorkbench(三栏布局：影像列表/大图+标注/6类要素卡片)、ScanAnimation(Framer Motion扫描线/粒子动效)、DetectionOverlay(检测框标注叠加)、ResultCard(6类要素可编辑卡片+来源标识AI/规则引擎+置信度)；(3) 日报模块：DailyLogEditor(左右分栏表单+绑定影像)、DailyLogForm(8栏目表单)、DailyLogTable(列表+状态Tab+行操作)、BoundImages(绑定影像缩略图+增删+溯源)；(4) 报表模块：PeriodSelector(周/月切换+日期+工点)、ReportPreview(分块预览)、ReportEditor(在线编辑+版本)；(5) 工点模块：WorkpointCard(工点信息卡片)、PartTree(施工部位结构树)",
+    "description": "实现5大业务模块全部组件：(1) 影像模块：ImageUploader(拖拽批量上传真实文件+工点/部位选择+采集方式)、ImageGrid(缩略图网格+识别状态角标+分页)、ImageDrawer(大图抽屉+元数据+识别摘要+操作按钮)、ImageFilterBar(工点/部位/时间/采集方式/识别状态筛选)；(2) AI识别模块(核心演示)：RecognitionWorkbench(三栏布局：影像列表/大图+标注/6类要素卡片)、ScanAnimation(Framer Motion扫描线/粒子动效)、DetectionOverlay(检测框标注叠加)、ResultCard(6类要素可编辑卡片+来源标识AI+置信度)；(3) 日报模块：DailyLogEditor(左右分栏表单+绑定影像)、DailyLogForm(8栏目表单)、DailyLogTable(列表+状态Tab+行操作)、BoundImages(绑定影像缩略图+增删+溯源)；(4) 报表模块：PeriodSelector(周/月切换+日期+工点)、ReportPreview(分块预览)、ReportEditor(在线编辑+版本)；(5) 工点模块：WorkpointCard(工点信息卡片)、PartTree(施工部位结构树)",
     "dependencies": ["T01", "T03"],
     "priority": "P0",
     "files": [
@@ -962,7 +948,7 @@ python-dotenv==1.0.0
 | 前端类型/接口 | PascalCase | `DailyLog`, `RecognitionElements` |
 | 数据库表 | snake_case 复数 | `daily_logs`, `site_images` |
 | 数据库字段 | snake_case | `created_at`, `workpoint_id` |
-| 枚举值 | lowercase | `draft`, `pending_review`, `rule_engine` |
+| 枚举值 | lowercase | `draft`, `pending_review` |
 | API 端点 | kebab-case | `/api/v1/daily-logs/{id}/submit` |
 
 #### 8.2 API 约定
@@ -1017,20 +1003,16 @@ draft ──submit──→ pending_review ──approve──→ submitted
 - `returned` → 技术员修改后重新提交
 - 每次状态变更写入 `operation_logs`（entity_type, entity_id, action, operator_id, remark）
 
-#### 8.6 AI 降级机制约定
+#### 8.6 AI 配置加载约定
 
 ```
-AIServiceFactory.get_active_provider()
+应用启动时从 system_config 表加载 AI 配置：
     │
     ├─ AI_API_KEY 非空？
     │   ├─ 是 → 返回对应 Provider（GLM-4V/Qwen-VL/GPT-4o/交融）
-    │   │        └─ Provider.recognize() 调用失败？
-    │   │            └─ 是 → 自动降级到 RuleEngineProvider，记录警告日志
-    │   └─ 否 → 返回 RuleEngineProvider
+    │   └─ 否 → 返回 None，系统提示需配置 API Key
     │
-    └─ RecognitionResult.source:
-        ├─ 'ai' → 真实AI结果，显示置信度
-        └─ 'rule_engine' → 降级结果，标注"规则引擎生成"
+    └─ Provider 调用失败 → 返回错误信息，不自动降级
 ```
 
 #### 8.7 Docker 部署约定
@@ -1052,7 +1034,7 @@ AIServiceFactory.get_active_provider()
 |------|------|--------|
 | `DATABASE_URL` | PostgreSQL 连接串 | `postgresql://user:pass@db:5432/zhimou` |
 | `AI_PROVIDER` | AI 供应商 | `glm-4v` |
-| `AI_API_KEY` | AI API Key（空则降级） | `` |
+| `AI_API_KEY` | AI API Key（AI 大模型 API Key） | `` |
 | `AI_API_BASE_URL` | AI API 基础 URL（可选） | 各供应商默认 |
 | `JWT_SECRET` | JWT 签名密钥 | 随机字符串 |
 | `JWT_EXPIRE_HOURS` | Token 有效期 | `24` |
@@ -1120,25 +1102,23 @@ graph LR
 │  读取 AI_PROVIDER + AI_API_KEY 环境变量        │
 └──────────────────┬──────────────────────────┘
                    │
-     ┌─────────────┴─────────────┐
-     ▼                           ▼
-┌──────────┐            ┌──────────────┐
-│ 真实AI   │            │ RuleEngine   │
-│ Provider │            │ (降级)        │
-└────┬─────┘            └──────┬───────┘
-     │                         │
-     ├─ GLM4VProvider          ├─ 基于工点+部位元数据
-     ├─ QwenVLProvider         ├─ 匹配预置施工要素模板
-     ├─ OpenAIProvider         ├─ 生成6类要素结构化结果
-     ├─ JiaorongProvider       ├─ source='rule_engine'
-     │                         └─ 标注"规则引擎生成"
-     └─ 调用失败 → 自动降级 ──→│
+                   ▼
+              ┌──────────┐
+              │ 真实AI   │
+              │ Provider │
+              └────┬─────┘
+                   │
+                   ├─ GLM4VProvider
+                   ├─ QwenVLProvider
+                   ├─ OpenAIProvider
+                   ├─ JiaorongProvider
+                   │
+                   └─ 调用失败 → 返回错误信息
 ```
 
 - **统一接口**：所有 Provider 实现 `AIRecognitionProvider` 抽象基类
 - **真实调用**：图片 base64 + Prompt 发送至大模型 API，接收 6 类施工要素 + 置信度
-- **自动降级**：无 Key 或调用异常时，自动切换 RuleEngineProvider，服务不中断
-- **来源标识**：识别结果记录 `source` 字段（ai/rule_engine），前端差异化展示
+- **错误处理**：无 Key 或调用异常时返回错误信息，需配置 API Key 后方可使用
 
 ### A2. 日报状态机设计
 
@@ -1183,7 +1163,7 @@ draft ──────────→ pending_review ────────�
 
 ```
 真实影像上传 ──→ AI真实识别 ──→ 日报草稿 ──→ 人工复核 ──→ 日报提交
-(文件存储)        (多模型/降级)    (模板映射)   (状态机)     (PostgreSQL)
+(文件存储)        (多模型)    (模板映射)   (状态机)     (PostgreSQL)
     ↑                                              │
     │                                              ↓
     │                                         周报/月报汇总

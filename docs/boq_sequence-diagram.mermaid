@@ -1,0 +1,79 @@
+%% 产值统计模块（BOQ）— 关键流程时序图（3 场景）
+
+%% ===== ① 管理员上传 BOQ 并解析入库 =====
+sequenceDiagram
+    actor Admin as 管理员
+    participant FE as 前端(React)
+    participant BE as 后端 /boq
+    participant Parser as BoqParser
+    participant DB as SQLite
+    Admin->>FE: 选项目 + 拖入 .xlsx
+    FE->>BE: POST /boq/parse (file, project_id) [boq:manage]
+    BE->>BE: effective_project_id 强制隔离
+    BE->>Parser: parse_xlsx(bytes)
+    Parser->>Parser: 展开合并单元格 → 定位表头列
+    Parser->>Parser: 按 BILL NO. 切分部 / 按编码识别子目 / 跳 TOTAL
+    Parser->>Parser: 量×单价 推导合价 / 缺列进 errors
+    Parser-->>BE: BoqParseResult(预览+错误行)
+    BE-->>FE: {code:200, data:preview}
+    FE-->>Admin: 左 Bill 树 + 右 Item 表 + 错误高亮 + 合同总额
+    Admin->>FE: 点「确认入库」
+    FE->>BE: POST /boq/versions (preview 原样回传)
+    BE->>DB: 旧激活版 status=superseded
+    BE->>DB: INSERT boqs + boq_bills + boq_items (单事务)
+    DB-->>BE: 新 boq.id
+    BE-->>FE: {code:200, data:boq}
+    FE-->>Admin: 入库成功提示
+
+%% ===== ② 技术员每日填报 =====
+sequenceDiagram
+    actor Tech as 技术员
+    participant FE as 前端(填报 Tab)
+    participant BE as 后端 /boq
+    participant DB as SQLite
+    Tech->>FE: 进入填报，选日期
+    FE->>BE: GET /boq/active (project_id) [boq:view]
+    BE->>DB: SELECT 激活 boq + bills + items
+    DB-->>FE: BOQ 树
+    FE->>BE: GET /boq/items?boq_id= (带累计) [boq:view]
+    BE->>DB: GROUP BY item_id SUM(completed_quantity)
+    DB-->>FE: 各子目累计量/产值/比例
+    FE->>BE: GET /boq/entries?date= (已存当天) [boq:fill]
+    DB-->>FE: 当天 entries
+    FE-->>Tech: 按 Bill 分组表：本期完成量(可填)+累计/比例
+    Tech->>FE: 填若干子目本期完成量 + 备注
+    FE->>BE: POST /boq/entries (entries[]) [boq:fill]
+    BE->>DB: UPSERT ON CONFLICT(item_id,date) 覆盖
+    DB-->>BE: QuantityEntry[]
+    BE-->>FE: {code:200}
+    FE-->>Tech: 保存成功（实时刷新累计/比例）
+
+%% ===== ③ 打开产值统计页加载聚合数据 =====
+sequenceDiagram
+    actor Mgr as 项目经理/管理层
+    participant FE as 前端(统计 Tab)
+    participant BE as 后端 /boq
+    participant DB as SQLite
+    Mgr->>FE: 进入「产值统计」
+    par 并发 4 类聚合
+        FE->>BE: GET /boq/statistics/summary [boq:view]
+        BE->>DB: 激活版 items + GROUP BY item_id 累计
+        BE->>BE: 按 bill 二次汇总 + 项目总进度
+        DB-->>BE: bills 汇总 + 项目总额
+        BE-->>FE: BoqSummary
+    and
+        FE->>BE: GET /boq/statistics/trend?granularity=month [boq:view]
+        BE->>DB: SELECT date, SUM(qty*rate) GROUP BY date
+        BE->>BE: 按 月 分桶 + 累积
+        DB-->>BE: 日值序列
+        BE-->>FE: {points:[{period,value,cumulative}]}
+    and
+        FE->>BE: GET /boq/statistics/items?limit=10 [boq:view]
+        DB-->>BE: 子目完成比例榜
+        BE-->>FE: 比例榜
+    and
+        FE->>BE: GET /boq/active [boq:view]
+        DB-->>BE: BOQ 树(分部名)
+        BE-->>FE: bills 元数据
+    end
+    FE-->>Mgr: KPI卡 + 项目总进度条 + 趋势折线 + 分部汇总表 + 比例榜

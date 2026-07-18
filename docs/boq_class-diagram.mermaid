@@ -1,0 +1,116 @@
+%% 产值统计模块（BOQ）— 类图（模型 + 服务层）
+classDiagram
+    %% ===== 现有模型（仅展示与 BOQ 的关联侧）=====
+    class Project {
+        +UUID id
+        +string name
+        +string code
+    }
+    class User {
+        +UUID id
+        +UserRole role
+        +UUID project_id
+    }
+    class Workpoint {
+        +UUID id
+        +UUID project_id
+        +Numeric output_value
+    }
+
+    %% ===== 新增 BOQ 模型 =====
+    class Boq {
+        +UUID id
+        +UUID project_id
+        +string name
+        +string source_filename
+        +BoqCurrency currency
+        +int version
+        +BoqStatus status
+        +UUID uploaded_by
+        +datetime created_at
+        +datetime updated_at
+    }
+    class BoqBill {
+        +UUID id
+        +UUID boq_id
+        +string bill_no
+        +string name
+        +int sort_order
+    }
+    class BoqItem {
+        +UUID id
+        +UUID boq_id
+        +UUID bill_id
+        +string item_code
+        +string description
+        +string unit
+        +Numeric contract_quantity
+        +Numeric contract_rate
+        +Numeric contract_amount
+    }
+    class QuantityEntry {
+        +UUID id
+        +UUID project_id
+        +UUID boq_id
+        +UUID item_id
+        +UUID workpoint_id
+        +date date
+        +Numeric completed_quantity
+        +string remark
+        +UUID created_by
+        +datetime created_at
+    }
+
+    class BoqCurrency {
+        <<enumeration>>
+        usd
+    }
+    class BoqStatus {
+        <<enumeration>>
+        active
+        superseded
+        archived
+    }
+
+    %% ===== 服务层 =====
+    class BoqParser {
+        +parse_xlsx(bytes) BoqParseResult
+        +parse_xls(bytes) BoqParseResult
+        -_expand_merged(ws) matrix
+        -_locate_header(rows) col_map
+        -_is_item_row(row) bool
+    }
+    class BoqService {
+        +create_version(payload, user) Boq
+        +get_active(project_id) Boq
+        +activate(version_id, user) Boq
+        +upsert_entries(payload, user) List~QuantityEntry~
+    }
+    class BoqStatisticsService {
+        +summary(project_id, boq_id, from, to) dict
+        +item_completion(project_id, boq_id, limit) List
+        +trend(project_id, boq_id, granularity, from, to) dict
+    }
+
+    %% ===== 关系 =====
+    Project "1" --> "*" Boq : CASCADE
+    Project "1" --> "*" QuantityEntry : CASCADE
+    User "1" --> "*" Boq : uploaded_by SET NULL
+    User "1" --> "*" QuantityEntry : created_by SET NULL
+    Workpoint "1" --> "*" QuantityEntry : workpoint_id SET NULL
+
+    Boq "1" --> "*" BoqBill : CASCADE
+    Boq "1" --> "*" BoqItem : CASCADE
+    Boq "1" --> "*" QuantityEntry : CASCADE
+    BoqBill "1" --> "*" BoqItem : CASCADE
+    BoqItem "1" --> "*" QuantityEntry : CASCADE
+
+    Boq ..> BoqCurrency
+    Boq ..> BoqStatus
+
+    BoqParser ..> BoqBill : produces draft
+    BoqParser ..> BoqItem : produces draft
+    BoqService --> Boq : manages
+    BoqService --> QuantityEntry : upserts
+    BoqStatisticsService --> QuantityEntry : aggregates
+    BoqStatisticsService --> BoqItem : reads rate

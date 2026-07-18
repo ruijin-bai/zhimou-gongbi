@@ -14,17 +14,23 @@ services:
     volumes:
       - ./uploads:/app/uploads
     environment:
-      - DATABASE_URL=postgresql+asyncpg://${DB_USER:-zhimou}:${DB_PASSWORD:-zhimou123}@db:5432/${DB_NAME:-zhimou}
+      # F-16：数据库口令改用环境变量，禁止写死弱口令
+      - DATABASE_URL=postgresql+asyncpg://${DB_USER:-zhimou}:${POSTGRES_PASSWORD}@db:5432/${DB_NAME:-zhimou}
       - AI_PROVIDER=${AI_PROVIDER:-glm-4v}
       - AI_API_KEY=${AI_API_KEY:-}
       - AI_API_BASE_URL=${AI_API_BASE_URL:-}
-      - JWT_SECRET=${JWT_SECRET:-zhimou_gongbi_secret_key_2026}
+      # F-01：JWT 签名密钥（必填，无默认值）。请用 `openssl rand -hex 32` 生成并注入。
+      - ZHIMOU_JWT_SECRET=${ZHIMOU_JWT_SECRET}
       - JWT_EXPIRE_HOURS=${JWT_EXPIRE_HOURS:-24}
       - STORAGE_TYPE=local
       - UPLOAD_DIR=/app/uploads
       - MAX_UPLOAD_SIZE_MB=${MAX_UPLOAD_SIZE_MB:-50}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost,http://localhost:80}
+      # 可选：AI Key 加密密钥（F-08），不设置则用 JWT_SECRET 派生
+      - ZHIMOU_ENCRYPTION_KEY=${ZHIMOU_ENCRYPTION_KEY:-}
     restart: unless-stopped
+    cap_drop:
+      - ALL
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s
@@ -50,11 +56,12 @@ services:
     environment:
       - POSTGRES_DB=${DB_NAME:-zhimou}
       - POSTGRES_USER=${DB_USER:-zhimou}
-      - POSTGRES_PASSWORD=${DB_PASSWORD:-zhimou123}
+      # F-16：数据库口令从环境变量/secret 注入，禁止写死弱口令 zhimou123。
+      # 部署前请设置强口令：export POSTGRES_PASSWORD=$(openssl rand -base64 24)
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
     volumes:
       - pgdata:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
+    # F-16：Postgres 不映射到宿主机，仅后端容器通过内部网络访问（避免 5432 暴露）
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-zhimou} -d ${DB_NAME:-zhimou}"]

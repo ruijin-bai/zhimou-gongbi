@@ -1,0 +1,58 @@
+%% 智眸·工笔 — 多项目权限：增量类图（user_project_links 关系）
+classDiagram
+    class User {
+        +UUID id
+        +string username
+        +string password_hash
+        +string full_name
+        +UserRole role
+        +bool is_active
+        +UUID project_id «deprecated»
+        +datetime created_at
+        +datetime updated_at
+    }
+
+    class UserProjectLink {
+        +UUID user_id «PK,FK»
+        +UUID project_id «PK,FK»
+        +datetime created_at
+    }
+
+    class Project {
+        +UUID id
+        +string name
+        +string code
+        +string country
+        +string location
+        +string manager
+        +ProjectStatus status
+        +string description
+        +date start_date
+        +bool is_active
+        +datetime created_at
+        +datetime updated_at
+    }
+
+    class UserRole {
+        <<enumeration>>
+        technician
+        project_manager
+        manager
+        documenter
+        admin
+    }
+
+    class ProjectStatus {
+        <<enumeration>>
+        active
+        completed
+        paused
+    }
+
+    User "1" --> "*" UserProjectLink : has
+    Project "1" --> "*" UserProjectLink : has
+    UserProjectLink ..> User : user_id → id
+    UserProjectLink ..> Project : project_id → id
+
+    note for UserProjectLink "联合主键 (user_id, project_id)\n双向外键 ON DELETE CASCADE\n存在即授权"
+    note for User "project_id 保留向后兼容\n权限判定改用 project_links"
