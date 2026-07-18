@@ -1,8 +1,9 @@
-"""认证路由 — /auth/login /auth/refresh /auth/me"""
-from fastapi import APIRouter, Depends
+"""认证路由 — /auth/login /auth/refresh /auth/me /auth/logout"""
+from fastapi import APIRouter, Depends, Header, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import get_db, get_current_user
+from app.core.security import get_jti, revoke_token
 from app.models.user import User
 from app.schemas.common import ApiResponse
 from app.schemas.auth import LoginRequest
@@ -12,9 +13,14 @@ router = APIRouter()
 
 
 @router.post("/login")
-async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
+async def login(
+    request: LoginRequest,
+    http_request: Request,
+    db: AsyncSession = Depends(get_db),
+):
     """用户登录"""
-    result = await AuthService.login(request.username, request.password, db)
+    client_ip = http_request.client.host if http_request.client else ""
+    result = await AuthService.login(request.username, request.password, db, client_ip)
     return ApiResponse.success(data=result, message="登录成功")
 
 
@@ -23,6 +29,19 @@ async def refresh_token(user: User = Depends(get_current_user)):
     """刷新 Token"""
     result = await AuthService.refresh_token(user)
     return ApiResponse.success(data=result, message="Token已刷新")
+
+
+@router.post("/logout")
+async def logout(
+    user: User = Depends(get_current_user),
+    authorization: str = Header(None),
+):
+    """退出登录（吊销当前 token，使其立即失效）"""
+    if authorization and authorization.startswith("Bearer "):
+        jti = get_jti(authorization.split(" ")[1])
+        if jti:
+            revoke_token(jti)
+    return ApiResponse.success(message="已退出登录")
 
 
 @router.get("/me")

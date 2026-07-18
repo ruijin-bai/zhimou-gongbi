@@ -1,9 +1,10 @@
 """ImageService — 影像上传/列表/详情/删除/溯源"""
 import logging
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
+from fastapi import UploadFile
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -23,6 +24,9 @@ logger = logging.getLogger(__name__)
 # 允许的文件类型
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".mp4", ".mov"}
 
+# 流式读取分块大小
+_CHUNK_SIZE = 1024 * 1024
+
 
 class ImageService:
     """影像服务"""
@@ -32,7 +36,7 @@ class ImageService:
 
     async def upload_images(
         self,
-        files: List[tuple],
+        files: List[UploadFile],
         workpoint_id: Optional[str],
         part_id: Optional[str],
         capture_method: CaptureMethod,
@@ -43,8 +47,11 @@ class ImageService:
     ) -> List[dict]:
         """批量上传影像（工点可选）
 
+        安全：流式分块读取并边读边限大小（不一次性 await f.read() 全量再校验），
+        校验扩展名 + 文件魔数（防伪造扩展名），并做基础文件名扫描。
+
         Args:
-            files: [(filename, file_bytes), ...]
+            files: FastAPI UploadFile 列表（由路由直接传入，避免路由层全量读入内存）
             workpoint_id: 工点ID（可选）
             part_id: 施工部位ID（可选）
             capture_method: 采集方式
@@ -66,15 +73,19 @@ class ImageService:
         eff_project_id = workpoint.project_id if workpoint else project_id
 
         uploaded_images = []
-        for filename, file_bytes in files:
-            # 验证文件大小
-            if len(file_bytes) > settings.max_upload_size_bytes:
-                raise ValidationException(f"文件 {filename} 超过大小限制 {settings.MAX_UPLOAD_SIZE_MB}MB")
+        for upload in files:
+            filename = upload.filename or "unknown"
 
-            # 验证文件类型
+            # 基础安全扫描：拒绝非法文件名（路径穿越 / 空字节）
+            _basic_security_scan(filename)
+
+            # 流式读取 + 边读边限大小（不一次性 await f.read() 全量）
+            file_bytes = await _read_upload_stream(upload, settings.max_upload_size_bytes, filename)
+
+            # 校验扩展名 + 文件魔数（防伪造扩展名）
+            _validate_file_signature(filename, file_bytes)
+
             ext = os.path.splitext(filename)[1].lower()
-            if ext not in ALLOWED_EXTENSIONS:
-                raise ValidationException(f"不支持的文件类型: {ext}")
 
             # 提取 EXIF
             exif_data = {}
@@ -84,7 +95,7 @@ class ImageService:
                 capture_time = get_capture_time(exif_data)
 
             # 保存文件
-            capture_date = (capture_time or datetime.utcnow()).strftime("%Y-%m-%d")
+            capture_date = (capture_time or datetime.now(timezone.utc)).strftime("%Y-%m-%d")
             file_path = await self.storage.save_file(file_bytes, filename, dir_name, capture_date)
 
             # 生成缩略图
@@ -183,8 +194,13 @@ class ImageService:
             "page_size": page_size,
         }
 
-    async def get_image(self, image_id: str, db: AsyncSession) -> dict:
-        """影像详情"""
+    async def get_image(self, image_id: str, db: AsyncSession, include_internal_paths: bool = False) -> dict:
+        """影像详情
+
+        Args:
+            include_internal_paths: 是否回传 file_path/thumbnail_path（仅服务端内部取文件用，
+                前端响应必须为 False，避免泄露服务器文件系统路径）
+        """
         result = await db.execute(
             select(SiteImage)
             .options(selectinload(SiteImage.recognition_result))
@@ -193,7 +209,7 @@ class ImageService:
         image = result.scalar_one_or_none()
         if not image:
             raise NotFoundException("影像不存在")
-        data = _image_to_dict(image)
+        data = _image_to_dict(image, include_internal_paths=include_internal_paths)
         if image.recognition_result:
             data["recognition_result"] = {
                 "id": str(image.recognition_result.id),
@@ -261,15 +277,17 @@ class ImageService:
         ]
 
 
-def _image_to_dict(img: SiteImage) -> dict:
-    """SiteImage 转 dict"""
-    return {
+def _image_to_dict(img: SiteImage, include_internal_paths: bool = False) -> dict:
+    """SiteImage 转 dict
+
+    默认不回传 file_path/thumbnail_path（服务器文件系统路径，信息泄露风险）；
+    仅当 include_internal_paths=True（服务端内部取文件接口）时返回。
+    """
+    data = {
         "id": str(img.id),
         "project_id": str(img.project_id) if img.project_id else None,
         "workpoint_id": str(img.workpoint_id),
         "part_id": str(img.part_id) if img.part_id else None,
-        "file_path": img.file_path,
-        "thumbnail_path": img.thumbnail_path,
         "original_filename": img.original_filename,
         "file_size": img.file_size,
         "file_type": img.file_type,
@@ -281,3 +299,46 @@ def _image_to_dict(img: SiteImage) -> dict:
         "remark": img.remark,
         "created_at": img.created_at.isoformat() if img.created_at else None,
     }
+    if include_internal_paths:
+        data["file_path"] = img.file_path
+        data["thumbnail_path"] = img.thumbnail_path
+    return data
+
+
+async def _read_upload_stream(upload: UploadFile, max_bytes: int, filename: str) -> bytes:
+    """流式分块读取上传文件，边读边限大小（超限制立即抛错，不先全量读入内存）"""
+    data = bytearray()
+    while True:
+        chunk = await upload.read(_CHUNK_SIZE)
+        if not chunk:
+            break
+        data.extend(chunk)
+        if len(data) > max_bytes:
+            raise ValidationException(f"文件 {filename} 超过大小限制 {settings.MAX_UPLOAD_SIZE_MB}MB")
+    return bytes(data)
+
+
+def _basic_security_scan(filename: str) -> None:
+    """基础安全扫描：拒绝路径穿越 / 空字节文件名"""
+    if not filename or "/" in filename or "\\" in filename or "\x00" in filename:
+        raise ValidationException("非法的文件名")
+
+
+def _validate_file_signature(filename: str, data: bytes) -> None:
+    """校验扩展名 + 文件魔数（防伪造扩展名 / 内容注入）"""
+    ext = os.path.splitext(filename)[1].lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise ValidationException(f"不支持的文件类型: {ext}")
+    if len(data) < 4:
+        raise ValidationException("文件内容为空或过小")
+
+    header = data[:12]
+    if ext in (".jpg", ".jpeg"):
+        if not data[:3].startswith(b"\xff\xd8\xff"):
+            raise ValidationException("JPEG 文件头校验失败（疑似伪造扩展名）")
+    elif ext == ".png":
+        if not data[:8].startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValidationException("PNG 文件头校验失败（疑似伪造扩展名）")
+    elif ext in (".mp4", ".mov"):
+        if header[4:8] != b"ftyp":
+            raise ValidationException("MP4/MOV 文件头校验失败（疑似伪造扩展名）")

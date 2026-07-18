@@ -1,9 +1,14 @@
 """AI 识别路由 — /recognition recognize/results/status（经 image.project_id 校验归属）"""
 from fastapi import APIRouter, Depends
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import get_db, get_current_user
+from app.core.exceptions import NotFoundException
+from app.core.permissions import assert_project_access
 from app.models.user import User
+from app.models.recognition import RecognitionResult
+from app.models.image import SiteImage
 from app.schemas.common import ApiResponse
 from app.schemas.recognition import RecognizeRequest, RecognizeBatchRequest, RecognitionResultUpdate
 from app.services.recognition_service import RecognitionService
@@ -59,5 +64,13 @@ async def update_result(
     user: User = Depends(get_current_user),
 ):
     """更新识别结果（人工校核）"""
+    # F-06：经 result → image 解析归属项目，越权返回 403
+    res = await db.execute(select(RecognitionResult).where(RecognitionResult.id == result_id))
+    rec = res.scalar_one_or_none()
+    if not rec:
+        raise NotFoundException("识别结果不存在")
+    img_res = await db.execute(select(SiteImage).where(SiteImage.id == rec.image_id))
+    img = img_res.scalar_one_or_none()
+    await assert_project_access(user, str(img.project_id) if img and img.project_id else None, db)
     result = await RecognitionService.update_result(result_id, data, db)
     return ApiResponse.success(data=result, message="识别结果已更新")

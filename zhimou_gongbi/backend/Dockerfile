@@ -18,8 +18,14 @@ COPY . .
 # 创建上传目录
 RUN mkdir -p /app/uploads
 
+# F-16：以非 root 用户运行，降低容器逃逸影响面
+RUN useradd --create-home --shell /bin/sh appuser \
+    && chown -R appuser:appuser /app
+USER appuser
+
 # 暴露端口
 EXPOSE 8000
 
 # 启动命令：先执行 Alembic 迁移 + 种子数据，再启动 Uvicorn
+# 注意：seed.py 现默认不创建弱口令演示账号；如需初始化管理员，请注入 INITIAL_ADMIN_PASSWORD 环境变量。
 CMD ["sh", "-c", "alembic upgrade head && python seed.py && uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1"]

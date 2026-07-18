@@ -54,18 +54,22 @@ DEFAULT_TEMPLATE = {
 
 
 class RuleEngineProvider(AIRecognitionProvider):
-    """规则引擎降级实现
+    """规则引擎实现
 
     基于影像元数据（工点/部位/采集方式）+ 预置施工要素模板，
-    生成结构化识别结果，标注 source=rule_engine
+    生成结构化识别结果。
+
+    仅在 DEMO 模式下启用（factory 传入 demo=True）。置信度使用明显偏低且诚实的
+    固定值（0.5），source 标注为 "demo"，绝不伪装成真实 AI 输出的高置信度。
     """
 
-    def __init__(self):
+    def __init__(self, demo: bool = False):
+        self._demo = demo
         self._provider_name = "rule_engine"
 
     async def recognize(self, image_path: str, metadata: Dict[str, Any]) -> RecognitionElements:
         """基于元数据 + 模板生成识别结果"""
-        logger.info("规则引擎降级识别: image=%s, metadata=%s", image_path, metadata.get("workpoint_name"))
+        logger.info("规则引擎识别(demo=%s): image=%s, metadata=%s", self._demo, image_path, metadata.get("workpoint_name"))
 
         # 根据工点/部位名称匹配模板
         workpoint_name = metadata.get("workpoint_name", "")
@@ -85,6 +89,10 @@ class RuleEngineProvider(AIRecognitionProvider):
         # 从模板中随机选择要素（模拟识别结果）
         rng = random.Random(hash(image_path) % 2**32)
 
+        # DEMO 模式：诚实标注来源为 "demo"，置信度使用明显偏低的固定值（绝不伪装真实 AI）
+        source = "demo" if self._demo else "rule_engine"
+        confidence = 0.5 if self._demo else 0.6
+
         elements = RecognitionElements(
             construction_part=part_name or workpoint_name or "未标注施工部位",
             process=rng.choice(template["process"]),
@@ -93,17 +101,20 @@ class RuleEngineProvider(AIRecognitionProvider):
             materials=rng.choice(template["materials"]),
             completion_status=rng.choice(template["completion_status"]),
             issues=rng.choice(template["issues"]),
-            confidence=round(rng.uniform(0.75, 0.92), 2),
-            source="rule_engine",
+            confidence=confidence,
+            source=source,
             ai_provider=self.get_provider_name(),
+            is_demo=self._demo,
+            needs_review=self._demo,  # DEMO 结果需人工复核，不应直接采信
             original_elements={
                 "matched_category": matched_category,
                 "metadata": metadata,
                 "engine": "rule_based_v1",
+                "is_demo": self._demo,
             },
         )
 
-        logger.info("规则引擎识别完成: source=%s, confidence=%s", elements.source, elements.confidence)
+        logger.info("规则引擎识别完成: source=%s, confidence=%s, is_demo=%s", elements.source, elements.confidence, elements.is_demo)
         return elements
 
     def _get_keywords(self, category: str) -> List[str]:

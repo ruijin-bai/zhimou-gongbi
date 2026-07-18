@@ -1,7 +1,7 @@
 """DailyLog 日报表 + DailyLogImage 关联表"""
 import enum
 import uuid
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 
 from sqlalchemy import Column, String, Date, Integer, DateTime, ForeignKey, Enum as SAEnum, Text
 from sqlalchemy import UUID
@@ -41,8 +41,8 @@ class DailyLog(Base):
     status = Column(SAEnum(DailyLogStatus), nullable=False, default=DailyLogStatus.draft, comment="状态")
     created_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=False, comment="编制人")
     version = Column(Integer, default=1, nullable=False, comment="版本号")
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, comment="创建时间")
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间")
+    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="创建时间")
+    updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False, comment="更新时间")
     submitted_at = Column(DateTime, nullable=True, comment="提交时间")
 
     # 关系
@@ -63,7 +63,7 @@ class DailyLogImage(Base):
     id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     daily_log_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("daily_logs.id", ondelete="CASCADE"), nullable=False, index=True, comment="日报ID")
     image_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("site_images.id", ondelete="CASCADE"), nullable=False, index=True, comment="影像ID")
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, comment="关联时间")
+    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="关联时间")
 
     # 关系
     daily_log = relationship("DailyLog", back_populates="images")

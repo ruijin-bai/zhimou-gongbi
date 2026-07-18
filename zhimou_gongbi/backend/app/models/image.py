@@ -1,7 +1,7 @@
 """SiteImage 影像表 ORM 模型"""
 import enum
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import Column, String, DateTime, ForeignKey, Enum as SAEnum, JSON, Text
 from sqlalchemy import UUID
@@ -45,7 +45,7 @@ class SiteImage(Base):
     uploaded_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=False, comment="上传人")
     exif_data = Column(JSON, nullable=True, comment="EXIF元数据")
     remark = Column(Text, nullable=True, comment="备注")
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, comment="上传时间")
+    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="上传时间")
 
     # 关系
     project = relationship("Project", back_populates="images")

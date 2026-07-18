@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.ai.factory import AIServiceFactory
+from app.ai.factory import AIServiceUnavailable
 from app.ai.base_provider import RecognitionElements
 from app.core.exceptions import NotFoundException
 from app.core.permissions import assert_project_access
@@ -21,6 +22,16 @@ logger = logging.getLogger(__name__)
 
 # 批量识别并发控制
 MAX_CONCURRENT_RECOGNITIONS = 3
+
+# 模型输出字段最大长度（防止异常长文本入库）
+_FIELD_MAX_LEN = 2000
+# 允许的来源取值（LLM 信任边界：来源必须白名单内）
+_ALLOWED_SOURCES = {"ai", "rule_engine", "demo"}
+
+
+def _ordered_dedup(values: List[str]) -> List[str]:
+    """保序去重（替代 set() 丢序问题）"""
+    return list(dict.fromkeys(values))
 
 
 class RecognitionService:
@@ -52,15 +63,18 @@ class RecognitionService:
             "capture_time": image.capture_time.isoformat() if image.capture_time else None,
         }
 
-        # 调用识别
+        # 调用识别（DEMO 模式走规则引擎；真实模式无 Key 会在此抛 AIServiceUnavailable）
         try:
             elements = await provider.recognize(image.file_path, metadata)
+        except AIServiceUnavailable:
+            # 明确错误，不静默降级、不伪造高置信度
+            raise
         except Exception as e:
-            logger.warning("AI 识别失败，降级到规则引擎: %s", e)
-            # 降级到规则引擎
-            from app.ai.rule_engine import RuleEngineProvider
-            fallback = RuleEngineProvider()
-            elements = await fallback.recognize(image.file_path, metadata)
+            logger.error("AI 识别调用失败，不降级: %s", e)
+            raise AIServiceUnavailable(f"AI 识别调用失败：{e}")
+
+        # LLM 信任边界：落库前校验/清洗模型输出，过滤异常值，缺失关键字段标记待人工复核
+        elements = _validate_and_sanitize(elements)
 
         # 保存/更新识别结果
         await RecognitionService._save_result(image_id, elements, db)
@@ -69,7 +83,8 @@ class RecognitionService:
         image.recognition_status = RecognitionStatus.recognized
         await db.flush()
 
-        logger.info("识别完成: image=%s, source=%s, confidence=%s", image_id, elements.source, elements.confidence)
+        logger.info("识别完成: image=%s, source=%s, confidence=%s, needs_review=%s",
+                    image_id, elements.source, elements.confidence, elements.needs_review)
         return elements.to_dict()
 
     @staticmethod
@@ -110,7 +125,7 @@ class RecognitionService:
             result.confidence = elements.confidence
             result.source = RecognitionSource(elements.source)
             result.ai_provider = elements.ai_provider
-            result.original_elements = elements.original_elements
+            result.original_elements = _merge_meta(elements)
         else:
             # 创建新结果
             result = RecognitionResult(
@@ -125,7 +140,7 @@ class RecognitionService:
                 confidence=elements.confidence,
                 source=RecognitionSource(elements.source),
                 ai_provider=elements.ai_provider,
-                original_elements=elements.original_elements,
+                original_elements=_merge_meta(elements),
             )
             db.add(result)
 
@@ -188,14 +203,14 @@ class RecognitionService:
         if not results:
             return {}
 
-        # 聚合识别结果
-        construction_parts = list(set(r.construction_part for r in results if r.construction_part))
-        processes = list(set(r.process for r in results if r.process))
-        personnel = list(set(r.personnel for r in results if r.personnel))
-        machinery = list(set(r.machinery for r in results if r.machinery))
-        materials = list(set(r.materials for r in results if r.materials))
-        completions = list(set(r.completion_status for r in results if r.completion_status))
-        issues = list(set(r.issues for r in results if r.issues and r.issues != "无"))
+        # 聚合识别结果（保序去重，避免 set() 丢序）
+        construction_parts = _ordered_dedup([r.construction_part for r in results if r.construction_part])
+        processes = _ordered_dedup([r.process for r in results if r.process])
+        personnel = _ordered_dedup([r.personnel for r in results if r.personnel])
+        machinery = _ordered_dedup([r.machinery for r in results if r.machinery])
+        materials = _ordered_dedup([r.materials for r in results if r.materials])
+        completions = _ordered_dedup([r.completion_status for r in results if r.completion_status])
+        issues = _ordered_dedup([r.issues for r in results if r.issues and r.issues != "无"])
 
         return {
             "construction_part": "；".join(construction_parts) if construction_parts else None,
@@ -208,22 +223,65 @@ class RecognitionService:
         }
 
 
+def _clean_text(value) -> Optional[str]:
+    """清洗模型输出文本：去控制字符、限长、去首尾空白（保留换行/制表）"""
+    if not isinstance(value, str):
+        return value
+    cleaned = "".join(
+        ch for ch in value if ch in ("\n", "\t", "\r") or ord(ch) >= 0x20
+    )
+    return cleaned[:_FIELD_MAX_LEN].strip()
+
+
+def _validate_and_sanitize(elements: RecognitionElements) -> RecognitionElements:
+    """LLM 信任边界：落库前校验/清洗模型输出。
+
+    - 字段白名单清洗（去控制字符 + 长度上限）；
+    - 来源必须合法，否则降级标记待人工复核；
+    - 关键字段（施工部位/工序/完成情况）全部缺失 → 标记待人工复核，
+      提示前端/审核人不要直接采信模型输出。
+    """
+    for field in ["construction_part", "process", "personnel", "machinery",
+                  "materials", "completion_status", "issues"]:
+        setattr(elements, field, _clean_text(getattr(elements, field)))
+
+    if elements.source not in _ALLOWED_SOURCES:
+        elements.source = "rule_engine"
+        elements.needs_review = True
+
+    core = [elements.construction_part, elements.process, elements.completion_status]
+    if all(not v for v in core):
+        elements.needs_review = True
+
+    return elements
+
+
+def _merge_meta(elements: RecognitionElements) -> dict:
+    """合并原始结果 + 演示/待复核标记，供持久化（避免新增 DB 列）"""
+    meta = dict(elements.original_elements or {})
+    meta["is_demo"] = bool(elements.is_demo)
+    meta["needs_review"] = bool(elements.needs_review)
+    return meta
+
+
 def _result_to_dict(rec: RecognitionResult) -> dict:
     """RecognitionResult 转 dict"""
     return {
         "id": str(rec.id),
-        "image_id": str(rec.image_id),
-        "construction_part": rec.construction_part,
-        "process": rec.process,
-        "personnel": rec.personnel,
-        "machinery": rec.machinery,
-        "materials": rec.materials,
-        "completion_status": rec.completion_status,
-        "issues": rec.issues,
-        "confidence": rec.confidence,
-        "source": rec.source.value if rec.source else "rule_engine",
-        "ai_provider": rec.ai_provider,
-        "original_elements": rec.original_elements,
-        "created_at": rec.created_at.isoformat() if rec.created_at else None,
-        "updated_at": rec.updated_at.isoformat() if rec.updated_at else None,
-    }
+            "image_id": str(rec.image_id),
+            "construction_part": rec.construction_part,
+            "process": rec.process,
+            "personnel": rec.personnel,
+            "machinery": rec.machinery,
+            "materials": rec.materials,
+            "completion_status": rec.completion_status,
+            "issues": rec.issues,
+            "confidence": rec.confidence,
+            "source": rec.source.value if rec.source else "rule_engine",
+            "ai_provider": rec.ai_provider,
+            "original_elements": rec.original_elements,
+            "is_demo": bool((rec.original_elements or {}).get("is_demo", rec.source == RecognitionSource.demo)),
+            "needs_review": bool((rec.original_elements or {}).get("needs_review", False)),
+            "created_at": rec.created_at.isoformat() if rec.created_at else None,
+            "updated_at": rec.updated_at.isoformat() if rec.updated_at else None,
+        }

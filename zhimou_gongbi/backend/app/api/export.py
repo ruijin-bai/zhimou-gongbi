@@ -1,14 +1,37 @@
-"""报表导出路由 — /export PDF/Excel/ZIP"""
+"""报表导出路由 — /export PDF/Excel/ZIP（越权校验，F-03 IDOR 防护）"""
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 import io
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import get_db, get_current_user
+from app.core.exceptions import NotFoundException
+from app.core.permissions import assert_project_access
 from app.models.user import User
+from app.models.daily_log import DailyLog
+from app.models.report import WeeklyReport, MonthlyReport
 from app.services.export_service import ExportService
 
 router = APIRouter()
+
+
+async def _check_daily_log_access(log_id: str, user: User, db: AsyncSession) -> None:
+    """加载日报并校验项目归属，越权返回 403（F-03）"""
+    res = await db.execute(select(DailyLog).where(DailyLog.id == log_id))
+    log = res.scalar_one_or_none()
+    if not log:
+        raise NotFoundException("日报不存在")
+    await assert_project_access(user, str(log.project_id) if log.project_id else None, db)
+
+
+async def _check_report_access(report_id: str, model, user: User, db: AsyncSession) -> None:
+    """加载报表并校验项目归属，越权返回 403（F-03）"""
+    res = await db.execute(select(model).where(model.id == report_id))
+    report = res.scalar_one_or_none()
+    if not report:
+        raise NotFoundException("报表不存在")
+    await assert_project_access(user, str(report.project_id) if report.project_id else None, db)
 
 
 @router.get("/daily-log/{log_id}")
@@ -19,6 +42,7 @@ async def export_daily_log(
     user: User = Depends(get_current_user),
 ):
     """导出日报"""
+    await _check_daily_log_access(log_id, user, db)
     if format == "pdf":
         content = await ExportService.export_daily_log_pdf(log_id, db)
         return StreamingResponse(
@@ -42,6 +66,7 @@ async def export_weekly_report(
     user: User = Depends(get_current_user),
 ):
     """导出周报"""
+    await _check_report_access(report_id, WeeklyReport, user, db)
     content = await ExportService.export_weekly_report_excel(report_id, db)
     return StreamingResponse(
         io.BytesIO(content),
@@ -57,6 +82,7 @@ async def export_monthly_report(
     user: User = Depends(get_current_user),
 ):
     """导出月报"""
+    await _check_report_access(report_id, MonthlyReport, user, db)
     content = await ExportService.export_monthly_report_excel(report_id, db)
     return StreamingResponse(
         io.BytesIO(content),
@@ -72,6 +98,7 @@ async def export_image_package(
     user: User = Depends(get_current_user),
 ):
     """导出关联影像包 ZIP"""
+    await _check_daily_log_access(log_id, user, db)
     content = await ExportService.export_image_package(log_id, db)
     return StreamingResponse(
         io.BytesIO(content),

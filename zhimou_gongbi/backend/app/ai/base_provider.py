@@ -18,6 +18,8 @@ class RecognitionElements:
     source: str = "ai"                             # 来源: ai / rule_engine
     ai_provider: Optional[str] = None              # AI供应商名称
     original_elements: Optional[Dict[str, Any]] = field(default_factory=dict)  # 原始结果
+    is_demo: bool = False              # 是否 DEMO 模式产出（诚实标注，非真实 AI）
+    needs_review: bool = False         # 模型输出关键字段缺失/异常，标记待人工复核（LLM 信任边界）
 
     def to_dict(self) -> Dict[str, Any]:
         """转为字典"""
@@ -33,6 +35,8 @@ class RecognitionElements:
             "source": self.source,
             "ai_provider": self.ai_provider,
             "original_elements": self.original_elements,
+            "is_demo": self.is_demo,
+            "needs_review": self.needs_review,
         }
 
 

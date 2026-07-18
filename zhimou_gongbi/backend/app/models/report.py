@@ -1,7 +1,7 @@
 """WeeklyReport 周报 + MonthlyReport 月报 ORM 模型"""
 import enum
 import uuid
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 
 from sqlalchemy import Column, String, Date, Integer, DateTime, ForeignKey, Enum as SAEnum, Text
 from sqlalchemy import UUID
@@ -34,8 +34,8 @@ class WeeklyReport(Base):
     next_week_plan = Column(Text, nullable=True, comment="下周计划")
     status = Column(SAEnum(ReportStatus), nullable=False, default=ReportStatus.draft, comment="状态")
     version = Column(Integer, default=1, nullable=False, comment="版本号")
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, comment="创建时间")
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间")
+    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="创建时间")
+    updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False, comment="更新时间")
 
     # 关系
     project = relationship("Project", back_populates="weekly_reports")
@@ -61,8 +61,8 @@ class MonthlyReport(Base):
     next_month_plan = Column(Text, nullable=True, comment="下月计划")
     status = Column(SAEnum(ReportStatus), nullable=False, default=ReportStatus.draft, comment="状态")
     version = Column(Integer, default=1, nullable=False, comment="版本号")
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, comment="创建时间")
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间")
+    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="创建时间")
+    updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False, comment="更新时间")
 
     # 关系
     project = relationship("Project", back_populates="monthly_reports")

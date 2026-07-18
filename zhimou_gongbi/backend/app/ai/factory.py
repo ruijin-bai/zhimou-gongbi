@@ -1,5 +1,6 @@
-"""AIServiceFactory — AI 供应商工厂（读取环境变量 + 自动降级）"""
+"""AIServiceFactory — AI 供应商工厂（读取环境变量 + 显式 demo 模式）"""
 import logging
+import os
 
 from app.ai.base_provider import AIRecognitionProvider
 from app.ai.glm_provider import GLM4VProvider
@@ -8,6 +9,7 @@ from app.ai.openai_provider import OpenAIProvider
 from app.ai.jiaorong_provider import JiaorongProvider
 from app.ai.rule_engine import RuleEngineProvider
 from app.config import settings
+from app.core.exceptions import AppException
 
 logger = logging.getLogger(__name__)
 
@@ -20,12 +22,35 @@ PROVIDER_REGISTRY = {
 }
 
 
+class AIServiceUnavailable(AppException):
+    """AI 识别服务不可用（无 Key / 调用失败 / 未知供应商）
+
+    替代旧版"静默降级到规则引擎并伪造高置信度"的伪真实行为：
+    明确抛错，前端据错误状态提示用户配置 AI，绝不偷换为规则引擎冒充真实 AI。
+    """
+
+    def __init__(self, message: str = "AI 识别服务暂不可用", data=None):
+        super().__init__(message=message, code=503, data=data)
+
+
+def is_demo_mode() -> bool:
+    """是否开启 DEMO 模式。
+
+    NOTE: app/config.py 的 Settings 归安全工程师维护，当前未提供 DEMO_MODE 字段；
+    此处从环境变量 DEMO_MODE 读取（"1/true/yes/on" 视为开启）。
+    待后端在 app/config.py 的 Settings 中补充 `DEMO_MODE: bool = False`（env=DEMO_MODE）
+    后，可改为 `return settings.DEMO_MODE` 统一经配置中心管理。
+    """
+    return os.getenv("DEMO_MODE", "false").lower() in ("1", "true", "yes", "on")
+
+
 class AIServiceFactory:
     """AI 服务工厂
 
     读取 AI_PROVIDER 和 AI_API_KEY 环境变量：
-    - 有 API Key → 实例化对应 Provider
-    - 无 API Key 或调用异常 → 降级到 RuleEngineProvider
+    - DEMO_MODE=true → 使用规则引擎（source=demo，低置信度，诚实标注演示）
+    - 有 API Key → 实例化对应真实 Provider
+    - 无 API Key / 未知供应商 → 明确抛 AIServiceUnavailable，不静默降级、不伪造高置信度
     """
 
     _instance: AIRecognitionProvider = None
@@ -38,19 +63,26 @@ class AIServiceFactory:
 
     @classmethod
     def create_provider(cls) -> AIRecognitionProvider:
-        """创建供应商实例"""
+        """创建供应商实例（在 DEMO 模式外，无 Key 直接抛错，绝不静默降级）"""
+        if cls.is_demo_mode():
+            logger.info("DEMO_MODE 开启：使用规则引擎（source=demo，低置信度，不作伪 AI）")
+            return RuleEngineProvider(demo=True)
+
         provider_name = settings.AI_PROVIDER.lower().strip()
         provider_cls = PROVIDER_REGISTRY.get(provider_name)
 
         if provider_cls and cls.check_api_key():
             logger.info("创建 AI 供应商: %s（真实调用模式）", provider_name)
             return provider_cls()
-        else:
-            if not cls.check_api_key():
-                logger.warning("AI_API_KEY 未配置，降级到规则引擎")
-            else:
-                logger.warning("未知 AI 供应商: %s，降级到规则引擎", provider_name)
-            return RuleEngineProvider()
+
+        # 明确报错：不静默降级、不伪造高置信度
+        if not cls.check_api_key():
+            raise AIServiceUnavailable(
+                "未配置 AI_API_KEY / ZHIMOU_AI_API_KEY，无法调用真实识别服务（已禁用静默降级，请配置密钥或开启 DEMO_MODE）"
+            )
+        raise AIServiceUnavailable(
+            f"未知的 AI 供应商: {provider_name}，无法调用真实识别服务（请检查 AI_PROVIDER 配置）"
+        )
 
     @classmethod
     def get_active_provider(cls) -> AIRecognitionProvider:
@@ -62,13 +94,20 @@ class AIServiceFactory:
 
     @classmethod
     def get_status(cls) -> dict:
-        """获取 AI 服务状态"""
-        provider = cls.get_active_provider()
+        """获取 AI 服务状态（不触发 Provider 实例化，避免无 Key 时抛错）"""
+        if cls.is_demo_mode():
+            mode, available, provider = "demo", True, "rule_engine"
+        elif cls.check_api_key():
+            mode, available, provider = "real", True, settings.AI_PROVIDER
+        else:
+            mode, available, provider = "unavailable", False, "none"
+
         return {
-            "provider": provider.get_provider_name(),
-            "mode": "real" if cls.check_api_key() else "fallback",
-            "available": provider.is_available(),
+            "provider": provider,
+            "mode": mode,
+            "available": available,
             "api_key_configured": cls.check_api_key(),
+            "demo_mode": cls.is_demo_mode(),
         }
 
     @classmethod

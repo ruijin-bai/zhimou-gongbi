@@ -10,6 +10,7 @@ from app.dependencies import get_db, get_current_user
 from app.core.permissions import effective_project_id, assert_project_access
 from app.models.user import User
 from app.models.report import WeeklyReport, MonthlyReport
+from app.models.workpoint import Workpoint
 from app.core.exceptions import NotFoundException
 from app.schemas.common import ApiResponse
 from app.schemas.report import WeeklyReportGenerate, WeeklyReportUpdate, MonthlyReportGenerate, MonthlyReportUpdate
@@ -40,6 +41,11 @@ async def generate_weekly_report(
     user: User = Depends(get_current_user),
 ):
     """生成周报草稿"""
+    # F-06：校验目标工点归属项目，越权返回 403
+    wp = (await db.execute(select(Workpoint).where(Workpoint.id == data.workpoint_id))).scalar_one_or_none()
+    if not wp:
+        raise NotFoundException("工点不存在")
+    await assert_project_access(user, str(wp.project_id) if wp.project_id else None, db)
     result = await ReportService.generate_weekly_report(data.week_start.isoformat(), data.workpoint_id, db)
     return ApiResponse.success(data=result, message="周报草稿生成成功")
 
@@ -77,6 +83,9 @@ async def submit_weekly_report(
     user: User = Depends(get_current_user),
 ):
     """提交周报"""
+    # F-06：校验报表归属项目，越权返回 403
+    report = await ReportService.get_weekly_report(report_id, db)
+    await assert_project_access(user, report.get("project_id"), db)
     result = await ReportService.submit_weekly_report(report_id, db)
     return ApiResponse.success(data=result, message="周报已提交")
 
@@ -103,6 +112,11 @@ async def generate_monthly_report(
     user: User = Depends(get_current_user),
 ):
     """生成月报草稿"""
+    # F-06：校验目标工点归属项目，越权返回 403
+    wp = (await db.execute(select(Workpoint).where(Workpoint.id == data.workpoint_id))).scalar_one_or_none()
+    if not wp:
+        raise NotFoundException("工点不存在")
+    await assert_project_access(user, str(wp.project_id) if wp.project_id else None, db)
     result = await ReportService.generate_monthly_report(data.month, data.workpoint_id, db)
     return ApiResponse.success(data=result, message="月报草稿生成成功")
 
@@ -140,5 +154,8 @@ async def submit_monthly_report(
     user: User = Depends(get_current_user),
 ):
     """提交月报"""
+    # F-06：校验报表归属项目，越权返回 403
+    report = await ReportService.get_monthly_report(report_id, db)
+    await assert_project_access(user, report.get("project_id"), db)
     result = await ReportService.submit_monthly_report(report_id, db)
     return ApiResponse.success(data=result, message="月报已提交")

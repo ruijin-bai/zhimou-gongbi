@@ -1,5 +1,6 @@
 from uuid import UUID
 """影像管理路由 — /images upload/list/detail/file/thumbnail（注入项目过滤 + 越权校验）"""
+import mimetypes
 import os
 from typing import List, Optional
 
@@ -20,6 +21,14 @@ from app.services.image_service import ImageService
 
 router = APIRouter()
 image_service = ImageService()
+
+
+def _guess_media_type(file_type: Optional[str]) -> Optional[str]:
+    """根据文件类型猜测 Content-Type，避免回传错误的媒体类型"""
+    if not file_type:
+        return None
+    mt, _ = mimetypes.guess_type(f"x.{file_type}")
+    return mt
 
 
 @router.get("")
@@ -67,19 +76,20 @@ async def upload_images(
             await assert_project_access(user, str(wp.project_id) if wp.project_id else None, db)
         eff_project_id = wp.project_id
     else:
-        # 未选工点：admin 用前端传的 project_id；非 admin 用自身归属
-        eff_project_id = project_id if user.role == UserRole.admin else user.project_id
-        if user.role != UserRole.admin:
-            await assert_project_access(user, str(eff_project_id) if eff_project_id else None, db)
+        # 未选工点：基于 user_project_links 授权项目归属（废弃的 user.project_id 单值不再使用）
+        # effective_project_id 内部从 user_project_links 取授权项目：admin 用前端传入值，
+        # 非 admin 校验前端传入值是否在授权列表内，否则取第一个授权项目。
+        eff_project_id = await effective_project_id(user, project_id, db)
         if not eff_project_id:
-            raise ValidationException("请先选择项目或工点后再上传")
+            if user.role == UserRole.admin:
+                raise ValidationException("请先选择项目或工点后再上传")
+            raise ForbiddenException("用户未分配任何项目，请联系管理员")
+        if user.role != UserRole.admin:
+            await assert_project_access(user, eff_project_id, db)
 
-    file_data = []
-    for f in files:
-        content = await f.read()
-        file_data.append((f.filename, content))
+    # 直接将 UploadFile 列表交给 service 流式处理（避免路由层全量读入内存）
     result = await image_service.upload_images(
-        file_data, workpoint_id, part_id, capture_method, str(user.id), db,
+        files, workpoint_id, part_id, capture_method, str(user.id), db,
         project_name=wp.name if wp else None,
         project_id=str(eff_project_id) if eff_project_id else None,
     )
@@ -136,11 +146,16 @@ async def get_image_file(
     user: User = Depends(get_current_user_flexible),
 ):
     """获取原图（支持 Header Bearer 或 query ?t=token，用于 <img> 标签）"""
-    image = await image_service.get_image(image_id, db)
+    image = await image_service.get_image(image_id, db, include_internal_paths=True)
     await assert_project_access(user, image.get("project_id"), db)
     file_path = image.get("file_path", "")
     if file_path and os.path.exists(file_path):
-        return FileResponse(file_path)
+        return FileResponse(
+            file_path,
+            media_type=_guess_media_type(image.get("file_type")),
+            content_disposition_type="inline",
+            filename=image.get("original_filename") or None,
+        )
     return ApiResponse.error(message="文件不存在", code=404)
 
 
@@ -151,11 +166,16 @@ async def get_thumbnail(
     user: User = Depends(get_current_user_flexible),
 ):
     """获取缩略图（支持 Header Bearer 或 query ?t=token，用于 <img> 标签）"""
-    image = await image_service.get_image(image_id, db)
+    image = await image_service.get_image(image_id, db, include_internal_paths=True)
     await assert_project_access(user, image.get("project_id"), db)
     thumb_path = image.get("thumbnail_path") or image.get("file_path", "")
     if thumb_path and os.path.exists(thumb_path):
-        return FileResponse(thumb_path)
+        return FileResponse(
+            thumb_path,
+            media_type=_guess_media_type(image.get("file_type")) or "image/jpeg",
+            content_disposition_type="inline",
+            filename=image.get("original_filename") or None,
+        )
     return ApiResponse.error(message="缩略图不存在", code=404)
 
 

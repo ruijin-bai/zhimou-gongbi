@@ -6,6 +6,7 @@ workpoints 表，不再写入已废弃的 construction_parts 表。
 import asyncio
 import os
 import sys
+import secrets
 import uuid
 from datetime import date, datetime, timedelta
 
@@ -178,6 +179,13 @@ async def seed():
     """执行种子数据初始化"""
     print("🌱 开始种子数据初始化...")
 
+    # F-02 安全硬化：默认不创建任何演示账号（避免 admin/admin123 等弱口令被烤入部署）。
+    # - 设置 INITIAL_ADMIN_PASSWORD：仅用该口令初始化 admin 账号（不打印口令）。
+    # - 设置 SEED_DEMO_ACCOUNTS=true：创建全部演示账号，口令随机生成，仅首次打印一次。
+    # - 两者均未设置：仅创建内部数据归属账号（随机口令），不暴露可登录的弱口令演示账号。
+    demo_mode = False
+    demo_accounts = {}
+
     async with async_session_factory() as db:
         # 检查是否已有数据
         result = await db.execute(select(User).limit(1))
@@ -195,7 +203,7 @@ async def seed():
         await db.flush()
         print(f"  ✅ 创建 {len(projects)} 个项目")
 
-        # 2. 创建用户（admin 不绑项目=全局可见；其余角色默认归属 IBETO-2024）
+        # 2. 创建用户（F-02 安全硬化：默认不建演示账号，避免弱口令）
         print("📋 创建用户...")
         ibeto_id = projects["IBETO-2024"].id
         # 角色 → 归属项目（admin 为 None 表示全局可见）
@@ -206,23 +214,65 @@ async def seed():
             UserRole.manager: ibeto_id,
             UserRole.documenter: ibeto_id,
         }
-        users = {}
-        for u in SEED_USERS:
-            user = User(
-                username=u["username"],
-                password_hash=hash_password(u["password"]),
-                full_name=u["full_name"],
-                role=u["role"],
-                is_active=True,
-                project_id=role_project_map.get(u["role"], ibeto_id),
-            )
-            db.add(user)
-            users[u["username"]] = user
-        await db.flush()
-        print(f"  ✅ 创建 {len(users)} 个用户")
+        seed_demo = os.getenv("SEED_DEMO_ACCOUNTS") == "true"
+        init_admin_pw = (os.getenv("INITIAL_ADMIN_PASSWORD") or "").strip()
 
-        tech_user = users["technician"]
-        mgr_user = users["manager"]
+        users = {}
+        if init_admin_pw:
+            # 初始化管理员流程：仅用环境变量口令建 admin（不打印口令）
+            admin = User(
+                username="admin",
+                password_hash=hash_password(init_admin_pw),
+                full_name="系统管理员",
+                role=UserRole.admin,
+                is_active=True,
+                project_id=None,
+            )
+            db.add(admin)
+            users["admin"] = admin
+            print("  ✅ 已用环境变量 INITIAL_ADMIN_PASSWORD 初始化管理员账号 admin")
+        elif seed_demo:
+            # 显式开启演示账号：随机口令（仅首次打印一次，不硬编码弱口令）
+            demo_mode = True
+            for u in SEED_USERS:
+                pw = secrets.token_urlsafe(12)
+                demo_accounts[u["username"]] = pw
+                user = User(
+                    username=u["username"],
+                    password_hash=hash_password(pw),
+                    full_name=u["full_name"],
+                    role=u["role"],
+                    is_active=True,
+                    project_id=role_project_map.get(u["role"], ibeto_id),
+                )
+                db.add(user)
+                users[u["username"]] = user
+            await db.flush()
+            print(f"  ✅ 创建 {len(users)} 个演示账号（随机口令，见文末）")
+        else:
+            # 默认：不创建任何可登录账号；仅建内部数据归属账号（随机口令）供外键使用
+            owner_pw = secrets.token_urlsafe(12)
+            owner = User(
+                username="seed_owner",
+                password_hash=hash_password(owner_pw),
+                full_name="种子数据归属账号",
+                role=UserRole.technician,
+                is_active=True,
+                project_id=ibeto_id,
+            )
+            db.add(owner)
+            users["seed_owner"] = owner
+            await db.flush()
+            print("  ⚠️ 未设置 INITIAL_ADMIN_PASSWORD / SEED_DEMO_ACCOUNTS，未创建可登录账号。")
+            print("     需要管理员请设置 INITIAL_ADMIN_PASSWORD；需要演示账号请设置 SEED_DEMO_ACCOUNTS=true。")
+
+        # tech_user / mgr_user 用于种子数据外键归属
+        if demo_mode:
+            tech_user = users["technician"]
+            mgr_user = users["manager"]
+        else:
+            owner = users.get("seed_owner") or users.get("admin")
+            tech_user = mgr_user = owner
 
         # 3. 创建工点（单位工程 = 树根节点）+ 其下多级分部分项树
         print("📋 创建工点（分部分项树）...")
@@ -453,13 +503,14 @@ async def seed():
         await db.commit()
     print("✅ 种子数据初始化完成！")
     print()
-    print("🔑 默认账号：")
-    print("   管理员: admin / admin123")
-    print("   技术员: technician / tech123")
-    print("   项目经理: manager / mgr123")
-    print("   管理层: leader / leader123")
-    print("   资料员: docs / docs123")
-    print()
+    if demo_mode:
+        print("🔑 演示账号（随机口令，仅此一次打印）：")
+        for username, pw in demo_accounts.items():
+            print(f"   {username} / {pw}")
+        print()
+    else:
+        print("🔑 未生成可登录演示账号（安全默认）。如需登录，请使用 INITIAL_ADMIN_PASSWORD 初始化的 admin。")
+        print()
     print("📦 项目列表：")
     print("   1. 伊贝托码头扩建 (IBETO-2024)")
     print("   2. 莱基疏港路LOT2 (LEKKI-LOT2)")

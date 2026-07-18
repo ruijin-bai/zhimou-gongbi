@@ -64,7 +64,7 @@ class JiaorongProvider(AIRecognitionProvider):
             if metadata.get("capture_method"):
                 prompt += f"\n采集方式：{metadata['capture_method']}"
 
-            async with httpx.AsyncClient(timeout=60.0) as client:
+            async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as client:
                 response = await client.post(
                     f"{self.base_url}/chat/completions",
                     headers={

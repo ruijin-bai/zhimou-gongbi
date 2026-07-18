@@ -47,7 +47,7 @@ class GLM4VProvider(AIRecognitionProvider):
             if metadata.get("part_name"):
                 prompt += f"\n施工部位：{metadata['part_name']}"
 
-            async with httpx.AsyncClient(timeout=60.0) as client:
+            async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as client:
                 response = await client.post(
                     f"{self.base_url}/chat/completions",
                     headers={

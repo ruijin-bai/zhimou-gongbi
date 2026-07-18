@@ -1,6 +1,6 @@
 """DailyLogService — 日报 CRUD + 状态流转 + 影像绑定"""
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from sqlalchemy import select, func, and_
@@ -175,8 +175,6 @@ class DailyLogService:
         data["images"] = [
             {
                 "id": str(assoc.image.id),
-                "file_path": assoc.image.file_path,
-                "thumbnail_path": assoc.image.thumbnail_path,
                 "original_filename": assoc.image.original_filename,
                 "recognition_status": assoc.image.recognition_status.value if assoc.image.recognition_status else "pending",
             }
@@ -228,7 +226,7 @@ class DailyLogService:
             raise ValidationException("当前状态不允许提交")
 
         log.status = DailyLogStatus.pending_review
-        log.submitted_at = datetime.utcnow()
+        log.submitted_at = datetime.now(timezone.utc)
         await db.flush()
 
         await DailyLogService._log_operation(db, str(log.id), "submit", user_id, "提交复核")
@@ -306,8 +304,6 @@ class DailyLogService:
         return [
             {
                 "id": str(img.id),
-                "file_path": img.file_path,
-                "thumbnail_path": img.thumbnail_path,
                 "original_filename": img.original_filename,
                 "recognition_status": img.recognition_status.value if img.recognition_status else "pending",
                 "capture_time": img.capture_time.isoformat() if img.capture_time else None,

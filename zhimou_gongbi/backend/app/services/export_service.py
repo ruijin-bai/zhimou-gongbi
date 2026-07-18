@@ -5,6 +5,7 @@ import zipfile
 import json
 import logging
 from typing import Optional
+from xml.sax.saxutils import escape as xml_escape
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -128,7 +129,8 @@ class ExportService:
         ]
 
         for label, value in sections:
-            elements.append(Paragraph(f"<b>{label}:</b> {value or '-'}", section_style))
+            # 安全防护：所有动态文本经 XML 转义，避免 reportlab 解析注入/DoS
+            elements.append(Paragraph(f"<b>{xml_escape(label)}:</b> {xml_escape(value or '-')}", section_style))
 
         doc.build(elements)
         return output.getvalue()

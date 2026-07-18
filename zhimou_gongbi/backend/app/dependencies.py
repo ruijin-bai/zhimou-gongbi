@@ -1,6 +1,6 @@
 """FastAPI 依赖注入 — get_db / get_current_user"""
 import uuid
-from fastapi import Depends, Header, Query
+from fastapi import Depends, Header
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import async_session_factory
@@ -62,15 +62,14 @@ async def get_current_user(
 
 async def get_current_user_flexible(
     authorization: str = Header(None),
-    token: str = Query(None, alias="t"),
     db: AsyncSession = Depends(get_db),
 ) -> User:
-    """灵活认证：优先取 Header Bearer，fallback 到 query param ?t=<token>
-    用于 <img> / <video> 等无法自定义 header 的静态资源请求"""
-    # 1) 尝试 Header
+    """认证：仅接受 Authorization: Bearer <token> 头。
+
+    【安全】已移除 ?t=<token> 查询参数回退，避免 token 经 URL 泄露
+    （出现在 access log / Referer / 浏览器历史）。前端静态资源（图片/视频）
+    请改用 fetch + Authorization 头 + Blob 方式获取。
+    """
     if authorization and authorization.startswith("Bearer "):
         return await _verify_token_and_get_user(authorization.split(" ")[1], db)
-    # 2) fallback query param
-    if token:
-        return await _verify_token_and_get_user(token, db)
     raise UnauthorizedException("缺少认证Token")

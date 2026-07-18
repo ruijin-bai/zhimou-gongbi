@@ -72,11 +72,11 @@ class ReportService:
         )
         logs = result.scalars().all()
 
-        # 聚合
+        # 聚合（保序去重，避免 set() 丢序；next_week_plan 汇总全周而非仅末日）
         progress_parts = [f"{log.date.isoformat()}: {log.completion or '无记录'}" for log in logs]
-        personnel_parts = list(set(log.personnel for log in logs if log.personnel))
-        machinery_parts = list(set(log.machinery for log in logs if log.machinery))
-        materials_parts = list(set(log.materials for log in logs if log.materials))
+        personnel_parts = list(dict.fromkeys(log.personnel for log in logs if log.personnel))
+        machinery_parts = list(dict.fromkeys(log.machinery for log in logs if log.machinery))
+        materials_parts = list(dict.fromkeys(log.materials for log in logs if log.materials))
         issues_parts = [f"{log.date.isoformat()}: {log.issues}" for log in logs if log.issues and log.issues != "无"]
         next_plans = [log.next_day_plan for log in logs if log.next_day_plan and log.next_day_plan != "待补充"]
 
@@ -90,7 +90,7 @@ class ReportService:
             machinery_summary="；".join(machinery_parts) if machinery_parts else None,
             materials_summary="；".join(materials_parts) if materials_parts else None,
             issues_summary="\n".join(issues_parts) if issues_parts else "无",
-            next_week_plan=next_plans[-1] if next_plans else "待制定",
+            next_week_plan="；".join(dict.fromkeys(next_plans)) if next_plans else "待制定",
             status=ReportStatus.draft,
             version=1,
         )
@@ -194,11 +194,11 @@ class ReportService:
         )
         logs = result.scalars().all()
 
-        # 聚合
+        # 聚合（保序去重）
         progress_parts = [f"第{log.date.day}天: {log.completion or '无记录'}" for log in logs]
-        personnel_parts = list(set(log.personnel for log in logs if log.personnel))
-        machinery_parts = list(set(log.machinery for log in logs if log.machinery))
-        materials_parts = list(set(log.materials for log in logs if log.materials))
+        personnel_parts = list(dict.fromkeys(log.personnel for log in logs if log.personnel))
+        machinery_parts = list(dict.fromkeys(log.machinery for log in logs if log.machinery))
+        materials_parts = list(dict.fromkeys(log.materials for log in logs if log.materials))
         issues_parts = [f"第{log.date.day}天: {log.issues}" for log in logs if log.issues and log.issues != "无"]
 
         report = MonthlyReport(

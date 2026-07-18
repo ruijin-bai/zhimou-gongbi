@@ -129,6 +129,9 @@ async def approve_daily_log(
     user: User = Depends(require_permission("daily_logs:approve")),
 ):
     """审核通过"""
+    # F-06：校验日报归属项目，越权返回 403
+    log = await DailyLogService.get_daily_log(log_id, db)
+    await assert_project_access(user, log.get("project_id"), db)
     result = await DailyLogService.approve_daily_log(log_id, str(user.id), db)
     return ApiResponse.success(data=result, message="日报审核通过")
 
@@ -141,6 +144,9 @@ async def return_daily_log(
     user: User = Depends(require_permission("daily_logs:return")),
 ):
     """退回修改"""
+    # F-06：校验日报归属项目，越权返回 403
+    log = await DailyLogService.get_daily_log(log_id, db)
+    await assert_project_access(user, log.get("project_id"), db)
     result = await DailyLogService.return_daily_log(log_id, data.reason, str(user.id), db)
     return ApiResponse.success(data=result, message="日报已退回")
 

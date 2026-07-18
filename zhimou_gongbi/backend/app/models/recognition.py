@@ -1,7 +1,7 @@
 """RecognitionResult 识别结果表 ORM 模型"""
 import enum
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import Column, String, Float, DateTime, ForeignKey, Enum as SAEnum, JSON, Text
 from sqlalchemy import UUID
@@ -14,7 +14,8 @@ from app.database import Base
 class RecognitionSource(str, enum.Enum):
     """识别来源枚举"""
     ai = "ai"                  # 真实AI识别
-    rule_engine = "rule_engine"  # 规则引擎降级
+    rule_engine = "rule_engine"  # 规则引擎
+    demo = "demo"              # DEMO 模式（规则引擎，诚实标注为演示，非真实AI）
 
 
 class RecognitionResult(Base):
@@ -36,8 +37,8 @@ class RecognitionResult(Base):
     source = Column(SAEnum(RecognitionSource), nullable=False, default=RecognitionSource.rule_engine, comment="识别来源")
     ai_provider = Column(String(50), nullable=True, comment="AI供应商")
     original_elements = Column(JSON, nullable=True, comment="原始识别结果JSON")
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, comment="识别时间")
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, comment="更新时间")
+    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="识别时间")
+    updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False, comment="更新时间")
 
     # 关系
     image = relationship("SiteImage", back_populates="recognition_result")
