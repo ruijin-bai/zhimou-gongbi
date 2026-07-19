@@ -6,9 +6,12 @@
 - AI Key 加密密钥从 ZHIMOU_ENCRYPTION_KEY 注入；缺失时用 JWT_SECRET 派生并告警
   （仅开发环境可接受，生产必须设置独立密钥）。
 """
+import logging
 from typing import List
 from pydantic import Field, AliasChoices
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
 
 
 class Settings(BaseSettings):
@@ -88,3 +91,15 @@ if not settings.JWT_SECRET:
         "   openssl rand -hex 32\n"
         "   示例：ZHIMOU_JWT_SECRET=$(openssl rand -hex 32)"
     )
+
+# F-05：弱密钥/弱口令告警（不阻断启动，但强制提醒部署前轮换；不硬编码真实密钥）
+_WEAK_JWT_SECRET_PLACEHOLDERS = {
+    "change-me", "changeit", "changeme", "secret", "9f2c", "123456", "password",
+}
+if settings.JWT_SECRET.lower() in _WEAK_JWT_SECRET_PLACEHOLDERS or \
+        settings.JWT_SECRET.lower().startswith("9f2c"):
+    logger.warning("⚠️ 安全告警：JWT 密钥为弱值/占位，部署前必须轮换 JWT 密钥！")
+
+_WEAK_DB_PASSWORDS = {"zhimou123", "postgres", "password", "123456", "root", ""}
+if settings.DB_PASSWORD in _WEAK_DB_PASSWORDS:
+    logger.warning("⚠️ 安全告警：数据库口令为弱默认口令，部署前必须轮换数据库密码！")

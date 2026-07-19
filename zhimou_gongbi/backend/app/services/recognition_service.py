@@ -97,8 +97,9 @@ class RecognitionService:
                 try:
                     return await RecognitionService.recognize_single(image_id, db, user)
                 except Exception as e:
-                    logger.error("识别失败 image=%s: %s", image_id, e)
-                    return {"image_id": image_id, "error": str(e)}
+                    logger.error("识别失败 image=%s: %s", image_id, e, exc_info=True)
+                    # F-06：异常详情仅记录日志，回显给客户端的错误码脱敏，避免泄露内部细节
+                    return {"image_id": image_id, "error": "AI_RECOGNITION_FAILED"}
 
         tasks = [_recognize_with_semaphore(img_id) for img_id in image_ids]
         results = await asyncio.gather(*tasks)

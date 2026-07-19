@@ -15,7 +15,7 @@ from app.dependencies import get_db, get_current_user
 from app.core.permissions import effective_project_id, assert_project_access
 from app.models.user import User, UserRole
 from app.models.workpoint import Workpoint
-from app.core.exceptions import NotFoundException
+from app.core.exceptions import NotFoundException, ValidationException, ForbiddenException
 from app.schemas.common import ApiResponse
 from app.schemas.workpoint import WorkpointCreate, WorkpointUpdate
 from app.services.workpoint_service import WorkpointService
@@ -54,9 +54,23 @@ async def create_workpoint(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """创建工点节点（非 admin 强制归属到自身项目；校验 parent_id 同项目）"""
-    if user.role != UserRole.admin and user.project_id is not None:
-        data.project_id = str(user.project_id)
+    """创建工点节点（基于 user_project_links 授权归属；admin 可显式指定项目）
+
+    F-01：废弃的 user.project_id 标量不再信任；统一用 effective_project_id 解析
+    实际生效项目，非 admin 未解析到授权项目时显式 assert_project_access 拒绝，
+    杜绝指定任意 project_id 跨项目植入工点。落库 project_id 始终来自解析结果。
+    """
+    eff = await effective_project_id(user, data.project_id, db)
+    if user.role == UserRole.admin:
+        if not eff:
+            raise ValidationException("请先指定项目后再创建工点")
+    else:
+        # 非 admin：解析不到授权项目时，对原始 body 的 project_id 显式校验，
+        # 未指定或非授权均触发 403，闭环跨项目写入防护。
+        if not eff:
+            await assert_project_access(user, data.project_id, db)
+    # 始终以解析结果覆盖 body，确保落库 project_id 来自 effective_project_id
+    data.project_id = str(eff)
     result = await WorkpointService.create_node(data, db)
     return ApiResponse.success(data=result, message="工点创建成功")
 

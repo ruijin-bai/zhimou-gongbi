@@ -114,13 +114,12 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 @app.get("/")
 async def root():
-    """根路径"""
-    return {
-        "code": 200,
-        "message": "欢迎使用智眸·工笔 API",
-        "data": {
-            "name": settings.APP_NAME,
-            "version": settings.APP_VERSION,
-            "docs": "/docs",
-        },
+    """根路径（DEBUG=False 时不暴露 docs 路径，避免信息泄露）"""
+    data = {
+        "name": settings.APP_NAME,
+        "version": settings.APP_VERSION,
     }
+    # F-04：仅在 DEBUG 开启时返回 docs 字段，生产环境不泄露文档路径
+    if settings.DEBUG:
+        data["docs"] = "/docs"
+    return {"code": 200, "message": "欢迎使用智眸·工笔 API", "data": data}

@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Header, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import get_db, get_current_user
-from app.core.security import get_jti, revoke_token
+from app.core.security import get_jti_and_exp, revoke_token
 from app.models.user import User
 from app.schemas.common import ApiResponse
 from app.schemas.auth import LoginRequest
@@ -38,9 +38,9 @@ async def logout(
 ):
     """退出登录（吊销当前 token，使其立即失效）"""
     if authorization and authorization.startswith("Bearer "):
-        jti = get_jti(authorization.split(" ")[1])
+        jti, exp = get_jti_and_exp(authorization.split(" ")[1])
         if jti:
-            revoke_token(jti)
+            revoke_token(jti, exp)
     return ApiResponse.success(message="已退出登录")
 
 

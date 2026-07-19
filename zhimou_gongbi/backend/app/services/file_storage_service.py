@@ -3,7 +3,7 @@ import logging
 import os
 import uuid
 from abc import ABC, abstractmethod
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from app.config import settings
@@ -44,7 +44,7 @@ class LocalFileStorage(FileStorageService):
         """保存文件到本地"""
         # 生成存储路径
         safe_wp = "".join(c if c.isalnum() or c in "-_" else "_" for c in workpoint_name or "unknown")
-        date_str = capture_date or datetime.utcnow().strftime("%Y-%m-%d")
+        date_str = capture_date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
         dir_path = os.path.join(self.upload_dir, safe_wp, date_str)
         os.makedirs(dir_path, exist_ok=True)
