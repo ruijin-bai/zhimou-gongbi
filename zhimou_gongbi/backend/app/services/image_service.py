@@ -144,7 +144,11 @@ class ImageService:
         end_date: Optional[str] = None,
     ) -> dict:
         """影像列表（分页+筛选）"""
-        query = select(SiteImage).order_by(SiteImage.created_at.desc())
+        query = (
+            select(SiteImage)
+            .options(selectinload(SiteImage.uploader))
+            .order_by(SiteImage.created_at.desc())
+        )
         count_query = select(func.count()).select_from(SiteImage)
 
         if project_id:
@@ -194,6 +198,18 @@ class ImageService:
             "page_size": page_size,
         }
 
+    async def list_uploaders(self, db: AsyncSession, project_id: str) -> List[dict]:
+        """返回该项目下真正上传过影像的去重上传人（id+展示名）"""
+        from app.models.user import User
+        result = await db.execute(
+            select(User.id, User.full_name, User.username)
+            .join(SiteImage, SiteImage.uploaded_by == User.id)
+            .where(SiteImage.project_id == project_id)
+            .distinct()
+        )
+        rows = result.all()
+        return [{"id": str(r.id), "name": r.full_name or r.username} for r in rows]
+
     async def get_image(self, image_id: str, db: AsyncSession, include_internal_paths: bool = False) -> dict:
         """影像详情
 
@@ -203,7 +219,10 @@ class ImageService:
         """
         result = await db.execute(
             select(SiteImage)
-            .options(selectinload(SiteImage.recognition_result))
+            .options(
+                selectinload(SiteImage.recognition_result),
+                selectinload(SiteImage.uploader),
+            )
             .where(SiteImage.id == image_id)
         )
         image = result.scalar_one_or_none()
@@ -295,6 +314,7 @@ def _image_to_dict(img: SiteImage, include_internal_paths: bool = False) -> dict
         "capture_method": img.capture_method.value if img.capture_method else "phone",
         "recognition_status": img.recognition_status.value if img.recognition_status else "pending",
         "uploaded_by": str(img.uploaded_by),
+        "uploader_name": (img.uploader.full_name or img.uploader.username) if img.uploader else None,
         "exif_data": img.exif_data,
         "remark": img.remark,
         "created_at": img.created_at.isoformat() if img.created_at else None,

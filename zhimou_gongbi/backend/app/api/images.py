@@ -96,6 +96,20 @@ async def upload_images(
     return ApiResponse.success(data=result, message=f"成功上传 {len(result)} 张影像")
 
 
+@router.get("/uploaders")
+async def list_uploaders(
+    project_id: Optional[str] = Query(None, description="归属项目ID"),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """项目内去重上传人列表（权限与查看影像一致，不要求 users:view）"""
+    eff = await effective_project_id(user, project_id, db)
+    if not eff:
+        raise ValidationException("请先选择项目")
+    result = await image_service.list_uploaders(db, str(eff))
+    return ApiResponse.success(data=result)
+
+
 @router.get("/{image_id}")
 async def get_image(
     image_id: str,

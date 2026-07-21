@@ -2,13 +2,13 @@
 import React from 'react'
 import { Box, Select, MenuItem, FormControl, InputLabel, Button, TextField } from '@mui/material'
 import RefreshIcon from '@mui/icons-material/Refresh'
-import type { Workpoint, CaptureMethod, RecognitionStatus, User } from '../../types'
+import type { Workpoint, CaptureMethod, RecognitionStatus, UploaderBrief } from '../../types'
 import { CAPTURE_METHOD_LABELS, RECOGNITION_STATUS_LABELS } from '../../utils/constants'
 
 interface Props {
   workpoints: Workpoint[]
-  /** 项目内用户（用于"上传人"筛选） */
-  users?: User[]
+  /** 项目内去重上传人（用于"上传人"筛选） */
+  uploaders?: UploaderBrief[]
   filters: {
     workpoint_id?: string
     part_id?: string
@@ -24,7 +24,7 @@ interface Props {
   onReset?: () => void
 }
 
-const ImageFilterBar: React.FC<Props> = ({ workpoints, users = [], filters, onFilterChange, onReset }) => {
+const ImageFilterBar: React.FC<Props> = ({ workpoints, uploaders = [], filters, onFilterChange, onReset }) => {
   return (
     <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
       <FormControl size="small" sx={{ minWidth: 180 }}>
@@ -40,8 +40,8 @@ const ImageFilterBar: React.FC<Props> = ({ workpoints, users = [], filters, onFi
         <Select value={filters.uploader_id || ''} onChange={(e) => onFilterChange({ ...filters, uploader_id: e.target.value })} label="上传人">
           <MenuItem value="">全部上传人</MenuItem>
           <MenuItem value="me">我上传的</MenuItem>
-          {users.map((u) => (
-            <MenuItem key={u.id} value={u.id}>{u.full_name || u.username}</MenuItem>
+          {uploaders.map((u) => (
+            <MenuItem key={u.id} value={u.id}>{u.name}</MenuItem>
           ))}
         </Select>
       </FormControl>

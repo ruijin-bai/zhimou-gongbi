@@ -16,10 +16,9 @@ import { imagesApi } from '../api/images'
 import { workpointsApi } from '../api/workpoints'
 import { recognitionApi } from '../api/recognition'
 import { dailyLogsApi } from '../api/dailyLogs'
-import { usersApi } from '../api/users'
 import { useProject } from '../store/ProjectContext'
 import { useAuthContext } from '../store/AuthContext'
-import type { SiteImage, Workpoint, ImageDetail, User } from '../types'
+import type { SiteImage, Workpoint, ImageDetail, UploaderBrief } from '../types'
 import { useNavigate } from 'react-router-dom'
 
 const ImageCenterPage: React.FC = () => {
@@ -31,7 +30,7 @@ const ImageCenterPage: React.FC = () => {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [workpoints, setWorkpoints] = useState<Workpoint[]>([])
-  const [users, setUsers] = useState<User[]>([])
+  const [uploaders, setUploaders] = useState<UploaderBrief[]>([])
   const [filters, setFilters] = useState<any>({})
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [selectedImage, setSelectedImage] = useState<ImageDetail | null>(null)
@@ -49,13 +48,13 @@ const ImageCenterPage: React.FC = () => {
     setWorkpoints(res.data || [])
   }, [currentProject?.id])
 
-  const loadUsers = useCallback(async () => {
+  const loadUploaders = useCallback(async () => {
     if (!currentProject?.id) return
     try {
-      const res = await usersApi.list(1, 200, undefined, currentProject.id)
-      setUsers(res.data?.items || [])
+      const res = await imagesApi.listUploaders(currentProject.id)
+      setUploaders(res.data || [])
     } catch {
-      // 非管理员或无权查看用户列表时忽略（上传人下拉仅显示"全部/我上传的"）
+      // 忽略（上传人下拉仅显示"全部/我上传的"）
     }
   }, [currentProject?.id])
 
@@ -68,13 +67,19 @@ const ImageCenterPage: React.FC = () => {
   }, [filters, page, currentProject?.id, user?.id])
 
   useEffect(() => { loadWorkpoints() }, [loadWorkpoints])
-  useEffect(() => { loadUsers() }, [loadUsers])
+  useEffect(() => { loadUploaders() }, [loadUploaders])
   useEffect(() => { loadImages() }, [loadImages, projectKey])
 
   const handleImageClick = async (img: SiteImage) => {
     const res = await imagesApi.getDetail(img.id)
     setSelectedImage(res.data)
     setDrawerOpen(true)
+  }
+
+  const handleUploaderClick = (id: string) => {
+    setFilters((f: any) => ({ ...f, uploader_id: id }))
+    setPage(1)
+    setSelectedIds(new Set())
   }
 
   const handleRecognize = async (imageId: string) => {
@@ -184,7 +189,7 @@ const ImageCenterPage: React.FC = () => {
 
       {tab === 1 && (
         <Box sx={{ mt: 3 }}>
-          <ImageFilterBar users={users} workpoints={workpoints} filters={filters} onFilterChange={(f) => { setFilters(f); setPage(1); setSelectedIds(new Set()) }} onReset={() => { setFilters({}); setPage(1); setSelectedIds(new Set()) }} />
+          <ImageFilterBar uploaders={uploaders} workpoints={workpoints} filters={filters} onFilterChange={(f) => { setFilters(f); setPage(1); setSelectedIds(new Set()) }} onReset={() => { setFilters({}); setPage(1); setSelectedIds(new Set()) }} />
           {selectedIds.size > 0 && (
             <Box sx={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 1.5, mb: 2, px: 2, py: 1.2, bgcolor: '#EAF1FE', border: '1px solid #C6DBFB', borderRadius: '12px' }}>
               <Checkbox
@@ -219,7 +224,7 @@ const ImageCenterPage: React.FC = () => {
             </Box>
           )}
           {images.length > 0 ? (
-            <ImageGrid images={images} page={page} total={total} onPageChange={handlePageChange} onImageClick={handleImageClick} canDelete={true} onDelete={handleDelete} selectedIds={selectedIds} onToggleSelect={toggleSelect} onToggleSelectGroup={toggleSelectGroup} />
+            <ImageGrid images={images} page={page} total={total} onPageChange={handlePageChange} onImageClick={handleImageClick} canDelete={true} onDelete={handleDelete} selectedIds={selectedIds} onToggleSelect={toggleSelect} onToggleSelectGroup={toggleSelectGroup} onUploaderClick={handleUploaderClick} />
           ) : (
             <EmptyState title="暂无影像" description="请上传施工影像或调整筛选条件" />
           )}

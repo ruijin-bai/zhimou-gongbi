@@ -1,7 +1,7 @@
 /** 影像 API — upload/list/detail/file */
 import client from './client'
 import { getLiveToken } from './client'
-import type { SiteImage, ImageDetail, PaginatedResponse } from '../types'
+import type { SiteImage, ImageDetail, PaginatedResponse, UploaderBrief } from '../types'
 
 export interface ImageListParams {
   page?: number
@@ -43,6 +43,9 @@ export const imagesApi = {
 
   getRelatedLogs: (id: string) =>
     client.get(`/images/${id}/related-logs`) as Promise<{ code: number; data: any[] }>,
+
+  listUploaders: (projectId?: string) =>
+    client.get('/images/uploaders', { params: { project_id: projectId } }) as Promise<{ code: number; data: UploaderBrief[] }>,
 }
 
 /**

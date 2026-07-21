@@ -30,6 +30,7 @@ class ImageResponse(BaseModel):
     capture_method: CaptureMethod
     recognition_status: RecognitionStatus
     uploaded_by: str
+    uploader_name: Optional[str] = None
     exif_data: Optional[Any] = None
     remark: Optional[str] = None
     created_at: datetime
@@ -41,6 +42,12 @@ class ImageResponse(BaseModel):
 class ImageDetailResponse(ImageResponse):
     """影像详情（含识别结果摘要）"""
     recognition_result: Optional[Any] = None
+
+
+class UploaderItem(BaseModel):
+    """项目内去重上传人（用于筛选下拉）"""
+    id: str
+    name: str
 
 
 class UploadResponse(BaseModel):

@@ -49,6 +49,8 @@ interface Props {
   onToggleSelect?: (id: string) => void
   /** 切换整组（某日期）选中 */
   onToggleSelectGroup?: (ids: string[], checked: boolean) => void
+  /** 点击卡片底部"上传人"信息筛选 */
+  onUploaderClick?: (id: string) => void
 }
 
 /* ── 文件名截断 + 扩展名高亮 ── */
@@ -82,6 +84,7 @@ function ImageCard({
   onDeleteClick,
   selected,
   onToggleSelect,
+  onUploaderClick,
 }: {
   img: SiteImage
   onClick?: () => void
@@ -89,6 +92,7 @@ function ImageCard({
   onDeleteClick?: (img: SiteImage) => void
   selected?: boolean
   onToggleSelect?: () => void
+  onUploaderClick?: (id: string) => void
 }) {
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState(false)
@@ -315,6 +319,12 @@ function ImageCard({
             }}
           />
           <FileName name={img.original_filename || '未命名'} />
+          <Chip
+            size="small"
+            label={`上传：${img.uploader_name || '未知'}`}
+            onClick={(e) => { e.stopPropagation(); onUploaderClick?.(img.uploaded_by) }}
+            sx={{ ml: 0.5, height: 20, fontSize: '0.66rem', fontWeight: 600, color: '#3D83BD', bgcolor: '#EBF3FA', cursor: 'pointer', '&:hover': { bgcolor: '#DCEBF8' }, '.MuiChip-label': { px: 0.8 } }}
+          />
         </Box>
       </CardActionArea>
     </Card>
@@ -353,6 +363,7 @@ const ImageGrid: React.FC<Props> = ({
   selectedIds,
   onToggleSelect,
   onToggleSelectGroup,
+  onUploaderClick,
 }) => {
   const [confirmTarget, setConfirmTarget] = useState<SiteImage | null>(null)
   const totalPages = Math.ceil(total / 20)
@@ -448,6 +459,7 @@ const ImageGrid: React.FC<Props> = ({
                       onDeleteClick={setConfirmTarget}
                       selected={selectedIds?.has(img.id)}
                       onToggleSelect={onToggleSelect ? () => onToggleSelect(img.id) : undefined}
+                      onUploaderClick={onUploaderClick}
                     />
                   </Grid>
                 ))}

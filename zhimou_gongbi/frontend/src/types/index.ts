@@ -155,6 +155,7 @@ export interface SiteImage {
   capture_method: CaptureMethod
   recognition_status: RecognitionStatus
   uploaded_by: string
+  uploader_name?: string
   exif_data: Record<string, any> | null
   remark: string | null
   created_at: string
@@ -162,6 +163,12 @@ export interface SiteImage {
 
 export interface ImageDetail extends SiteImage {
   recognition_result?: RecognitionResult | null
+}
+
+/** 去重上传人（用于筛选下拉 / 点击筛选） */
+export interface UploaderBrief {
+  id: string
+  name: string
 }
 
 // ===== 识别结果 =====
