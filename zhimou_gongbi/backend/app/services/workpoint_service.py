@@ -2,7 +2,7 @@
 import logging
 from typing import List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundException, ValidationException
@@ -154,6 +154,44 @@ class WorkpointService:
         workpoint.progress_percent = max(0, min(100, rolled))
         await db.flush()
         return _workpoint_to_dict(workpoint)
+
+    @staticmethod
+    async def get_output_value_summary(db: AsyncSession, project_id: str) -> dict:
+        """项目产值汇总：合计 output_value（coalesce 0 兜底）+ 逐项明细。
+
+        仅读取 Workpoint.output_value，不改动任何模型字段（最小可用版，
+        对应文档规划的 BOQ 模块雏形，尚未做 BOQ 四表 / 填报）。
+        """
+        total_res = await db.execute(
+            select(func.sum(func.coalesce(Workpoint.output_value, 0.0))).where(
+                Workpoint.project_id == project_id
+            )
+        )
+        total_raw = total_res.scalar_one_or_none()
+        total = round(float(total_raw or 0.0), 2)
+
+        nodes_res = await db.execute(
+            select(Workpoint)
+            .where(Workpoint.project_id == project_id)
+            .order_by(Workpoint.hierarchy_level, Workpoint.name)
+        )
+        nodes = nodes_res.scalars().all()
+        items = [
+            {
+                "id": str(w.id),
+                "name": w.name,
+                "node_type": w.node_type.value if w.node_type else "unit",
+                "hierarchy_level": w.hierarchy_level or 0,
+                "progress_percent": w.progress_percent,
+                "output_value": float(w.output_value) if w.output_value is not None else None,
+            }
+            for w in nodes
+        ]
+        return {
+            "total_output_value": total,
+            "workpoint_count": len(items),
+            "items": items,
+        }
 
 
 async def _ensure_not_descendant(db: AsyncSession, root_id: str, candidate_parent_id: object) -> None:

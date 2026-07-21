@@ -16,6 +16,7 @@ import DailyLogListPage from './pages/DailyLogListPage'
 import DailyLogEditPage from './pages/DailyLogEditPage'
 import ReportPage from './pages/ReportPage'
 import WorkpointPage from './pages/WorkpointPage'
+import OutputValuePage from './pages/OutputValuePage'
 import UserManagePage from './pages/UserManagePage'
 import ProjectManagePage from './pages/ProjectManagePage'
 import AiModelConfigPage from './pages/AiModelConfigPage'
@@ -68,6 +69,7 @@ const AppRoutes: React.FC = () => {
       <Route path="/daily-logs/new" element={<ProtectedRoute><MainLayout><DailyLogEditPage /></MainLayout></ProtectedRoute>} />
       <Route path="/reports" element={<ProtectedRoute><MainLayout><ReportPage /></MainLayout></ProtectedRoute>} />
       <Route path="/workpoints" element={<ProtectedRoute><MainLayout><WorkpointPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/output-value" element={<ProtectedRoute><MainLayout><OutputValuePage /></MainLayout></ProtectedRoute>} />
       <Route path="/settings" element={<Navigate to="/settings/users" replace />} />
       <Route path="/settings/users" element={<AdminRoute><MainLayout><UserManagePage /></MainLayout></AdminRoute>} />
       <Route path="/settings/projects" element={<AdminRoute><MainLayout><ProjectManagePage /></MainLayout></AdminRoute>} />

@@ -109,6 +109,23 @@ export interface WorkpointNode extends Workpoint {
   children: WorkpointNode[]
 }
 
+/** 产值明细项（裁剪自工点节点；用于产值统计聚合页） */
+export interface OutputValueItem {
+  id: string
+  name: string
+  node_type: string
+  hierarchy_level: number
+  progress_percent?: number | null
+  output_value?: number | null
+}
+
+/** 项目产值汇总（合计 + 明细） */
+export interface OutputValueSummary {
+  total_output_value: number
+  workpoint_count: number
+  items: OutputValueItem[]
+}
+
 /**
  * @deprecated 施工部位类型已废弃——节点即工点（Workpoint）。
  * 保留类型定义仅为向后兼容，新代码请勿使用。

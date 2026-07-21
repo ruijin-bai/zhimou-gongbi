@@ -72,3 +72,20 @@ class WorkpointTreeNode(WorkpointResponse):
 
 # 前向引用
 WorkpointTreeNode.model_rebuild()
+
+
+class OutputValueItem(BaseModel):
+    """产值明细项（裁剪自工点节点）"""
+    id: str
+    name: str
+    node_type: str
+    hierarchy_level: int
+    progress_percent: Optional[int] = None
+    output_value: Optional[float] = None
+
+
+class OutputValueSummary(BaseModel):
+    """项目产值汇总（合计 + 工点明细；最小可用，非 BOQ 四表）"""
+    total_output_value: float
+    workpoint_count: int
+    items: List[OutputValueItem]

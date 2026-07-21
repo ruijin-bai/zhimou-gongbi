@@ -11,6 +11,7 @@ import AssessmentIcon from '@mui/icons-material/Assessment'
 import BusinessIcon from '@mui/icons-material/Business'
 import SettingsIcon from '@mui/icons-material/Settings'
 import FolderIcon from '@mui/icons-material/Folder'
+import PaidIcon from '@mui/icons-material/Paid'
 import ExpandLess from '@mui/icons-material/ExpandLess'
 import ExpandMore from '@mui/icons-material/ExpandMore'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -25,6 +26,7 @@ const iconMap: Record<string, React.ReactNode> = {
   dailyLog: <DescriptionIcon />,
   report: <AssessmentIcon />,
   workpoint: <BusinessIcon />,
+  outputValue: <PaidIcon />,
   project: <FolderIcon />,
   settings: <SettingsIcon />,
 }

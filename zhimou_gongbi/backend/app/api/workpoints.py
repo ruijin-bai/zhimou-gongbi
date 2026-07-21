@@ -7,7 +7,7 @@ POST/PATCH/DELETE /workpoints 适配新字段与权限；移除原 /workpoints/{
 from uuid import UUID
 from typing import Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -32,6 +32,20 @@ async def get_tree(
     """分部分项工程树（服务端组装 children[]；注入后端强制 project 过滤）"""
     eff = await effective_project_id(user, project_id, db)
     result = await WorkpointService.get_tree(db, str(eff) if eff else None)
+    return ApiResponse.success(data=result)
+
+
+@router.get("/output-value-summary")
+async def get_output_value_summary(
+    project_id: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """项目产值汇总（合计 + 工点明细；最小可用，非 BOQ 四表 / 填报）"""
+    eff = await effective_project_id(user, project_id, db)
+    if not eff:
+        raise ValidationException("请先选择项目")
+    result = await WorkpointService.get_output_value_summary(db, str(eff))
     return ApiResponse.success(data=result)
 
 
