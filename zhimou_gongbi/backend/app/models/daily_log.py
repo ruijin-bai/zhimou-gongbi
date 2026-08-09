@@ -3,7 +3,7 @@ import enum
 import uuid
 from datetime import datetime, date, timezone
 
-from sqlalchemy import Column, String, Date, Integer, DateTime, ForeignKey, Enum as SAEnum, Text
+from sqlalchemy import Column, String, Date, Integer, DateTime, ForeignKey, Enum as SAEnum, Text, Boolean
 from sqlalchemy import UUID
 from app.core.db_types import StrSafeUUID
 from sqlalchemy.orm import relationship
@@ -44,6 +44,9 @@ class DailyLog(Base):
     created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="创建时间")
     updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False, comment="更新时间")
     submitted_at = Column(DateTime, nullable=True, comment="提交时间")
+    # 试点量化埋点：AI 草稿原始快照（from-recognition 创建时写入，提交时与最终内容对比算修改比）
+    ai_generated = Column(Boolean, default=False, nullable=False, comment="是否由 AI 识别生成")
+    ai_draft_snapshot = Column(Text, nullable=True, comment="AI 草稿原始内容快照（JSON）")
 
     # 关系
     project = relationship("Project", back_populates="daily_logs")

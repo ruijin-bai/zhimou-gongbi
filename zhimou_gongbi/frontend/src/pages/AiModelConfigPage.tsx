@@ -15,6 +15,27 @@ const PROVIDER_OPTIONS = [
   { value: 'gpt-4o', label: 'GPT-4o (OpenAI)' },
 ]
 
+// 各供应商可选的多模态模型白名单（防止误填文本模型导致图片识别超时失败）
+// 注：kimi 系为文本模型，不支持图像输入，严禁用于图片识别
+const MODEL_OPTIONS: Record<string, { value: string; label: string; note?: string }[]> = {
+  jiaorong: [
+    { value: 'jiaorong-qwen3-vl-32b-instruct', label: 'Qwen3-VL-32B（推荐，多模态）' },
+    { value: 'jiaorong-glm-4.6v', label: 'GLM-4.6V（多模态）' },
+  ],
+  'glm-4v': [
+    { value: 'glm-4v', label: 'GLM-4V（默认）' },
+    { value: 'glm-4v-plus', label: 'GLM-4V-Plus' },
+  ],
+  'qwen-vl': [
+    { value: 'qwen-vl-plus', label: 'Qwen-VL-Plus' },
+    { value: 'qwen-vl-max', label: 'Qwen-VL-Max' },
+  ],
+  'gpt-4o': [
+    { value: 'gpt-4o', label: 'GPT-4o（默认）' },
+    { value: 'gpt-4o-mini', label: 'GPT-4o-mini' },
+  ],
+}
+
 const AiModelConfigPage: React.FC = () => {
   const { isAdmin } = useAuth()
   const [aiCfg, setAiCfg] = useState<any>(null)
@@ -123,12 +144,34 @@ const AiModelConfigPage: React.FC = () => {
               onChange={(e) => setAiForm({ ...aiForm, api_base_url: e.target.value })}
             />
 
-            <TextField
-              label="模型名（可选）"
-              value={aiForm.model}
-              placeholder="如 jiaorong-qwen3-vl-32b-instruct，留空用供应商默认"
-              onChange={(e) => setAiForm({ ...aiForm, model: e.target.value })}
-            />
+            <FormControl fullWidth>
+              <InputLabel>多模态模型（图片识别专用）</InputLabel>
+              <Select
+                label="多模态模型（图片识别专用）"
+                value={aiForm.model}
+                onChange={(e) => setAiForm({ ...aiForm, model: e.target.value })}
+                // 切换供应商时若当前模型不在新白名单，清空
+                onOpen={() => {
+                  const allowed = (MODEL_OPTIONS[aiForm.provider] || []).map((o) => o.value)
+                  if (aiForm.model && !allowed.includes(aiForm.model)) {
+                    setAiForm((f) => ({ ...f, model: '' }))
+                  }
+                }}
+              >
+                {(MODEL_OPTIONS[aiForm.provider] || []).map((o) => (
+                  <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>
+                ))}
+                {/* 当前已存但不在白名单的旧值（兼容历史配置），红字标注 */}
+                {aiForm.model && !(MODEL_OPTIONS[aiForm.provider] || []).some((o) => o.value === aiForm.model) && (
+                  <MenuItem value={aiForm.model} sx={{ color: '#C0392B' }}>
+                    ⚠️ {aiForm.model}（非多模态模型，图片识别会失败，请改选上方选项）
+                  </MenuItem>
+                )}
+              </Select>
+              <Typography variant="caption" sx={{ color: '#E65100', mt: 0.5, display: 'block' }}>
+                仅可选多模态视觉模型；文本模型（如 kimi 系）不支持图像输入，会导致识别超时失败。
+              </Typography>
+            </FormControl>
 
             <Box>
               <Button variant="contained" onClick={handleSaveAi} disabled={aiSaving}>

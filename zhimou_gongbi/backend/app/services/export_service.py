@@ -85,16 +85,8 @@ class ExportService:
         from reportlab.lib.units import mm
         from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
         from reportlab.lib import colors
-        from reportlab.pdfbase import pdfmetrics
-        from reportlab.pdfbase.ttfonts import TTFont
 
-        # 注册中文字体
-        font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-        if os.path.exists(font_path):
-            pdfmetrics.registerFont(TTFont("Chinese", font_path))
-            font_name = "Chinese"
-        else:
-            font_name = "Helvetica"
+        font_name = ExportService._resolve_chinese_font()
 
         result = await db.execute(
             select(DailyLog)
@@ -113,19 +105,19 @@ class ExportService:
         content_style = ParagraphStyle("Content", parent=styles["Normal"], fontName=font_name, fontSize=10, spaceAfter=10, leftIndent=10)
 
         elements = []
-        elements.append(Paragraph(f"Construction Daily Log - {log.date}", title_style))
+        elements.append(Paragraph(f"施工日报 {log.date}", title_style))
         elements.append(Spacer(1, 10*mm))
 
         sections = [
-            ("Weather", log.weather),
-            ("Construction Part", log.construction_part),
-            ("Process", log.process),
-            ("Personnel", log.personnel),
-            ("Machinery", log.machinery),
-            ("Materials", log.materials),
-            ("Completion", log.completion),
-            ("Issues", log.issues),
-            ("Next Day Plan", log.next_day_plan),
+            ("天气", log.weather),
+            ("施工部位", log.construction_part),
+            ("工序内容", log.process),
+            ("人员投入", log.personnel),
+            ("机械投入", log.machinery),
+            ("材料使用", log.materials),
+            ("完成情况", log.completion),
+            ("现场问题", log.issues),
+            ("次日计划", log.next_day_plan),
         ]
 
         for label, value in sections:
@@ -194,6 +186,106 @@ class ExportService:
         output = io.BytesIO()
         wb.save(output)
         return output.getvalue()
+
+    @staticmethod
+    async def export_weekly_report_pdf(report_id: str, db: AsyncSession) -> bytes:
+        """导出周报为 PDF（复用日报 PDF 渲染管线）"""
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.units import mm
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+
+        font_name = ExportService._resolve_chinese_font()
+
+        result = await db.execute(select(WeeklyReport).where(WeeklyReport.id == report_id))
+        report = result.scalar_one_or_none()
+        if not report:
+            raise NotFoundException("周报不存在")
+
+        output = io.BytesIO()
+        doc = SimpleDocTemplate(output, pagesize=A4, topMargin=20*mm, bottomMargin=20*mm)
+        styles = getSampleStyleSheet()
+        title_style = ParagraphStyle("Title", parent=styles["Title"], fontName=font_name, fontSize=18)
+        section_style = ParagraphStyle("Section", parent=styles["Normal"], fontName=font_name, fontSize=12, spaceAfter=6)
+
+        elements = []
+        elements.append(Paragraph(f"施工周报 {xml_escape(str(report.week_start))} ~ {xml_escape(str(report.week_end))}", title_style))
+        elements.append(Spacer(1, 10*mm))
+        for label, value in [
+            ("进度汇总", report.progress),
+            ("人员投入", report.personnel_summary),
+            ("机械投入", report.machinery_summary),
+            ("材料使用", report.materials_summary),
+            ("问题汇总", report.issues_summary),
+            ("下周计划", report.next_week_plan),
+        ]:
+            elements.append(Paragraph(f"<b>{xml_escape(label)}:</b> {xml_escape(value or '-')}", section_style))
+
+        doc.build(elements)
+        return output.getvalue()
+
+    @staticmethod
+    async def export_monthly_report_pdf(report_id: str, db: AsyncSession) -> bytes:
+        """导出月报为 PDF"""
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.units import mm
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+
+        font_name = ExportService._resolve_chinese_font()
+
+        result = await db.execute(select(MonthlyReport).where(MonthlyReport.id == report_id))
+        report = result.scalar_one_or_none()
+        if not report:
+            raise NotFoundException("月报不存在")
+
+        output = io.BytesIO()
+        doc = SimpleDocTemplate(output, pagesize=A4, topMargin=20*mm, bottomMargin=20*mm)
+        styles = getSampleStyleSheet()
+        title_style = ParagraphStyle("Title", parent=styles["Title"], fontName=font_name, fontSize=18)
+        section_style = ParagraphStyle("Section", parent=styles["Normal"], fontName=font_name, fontSize=12, spaceAfter=6)
+
+        elements = []
+        elements.append(Paragraph(f"施工月报 {xml_escape(str(report.month))}", title_style))
+        elements.append(Spacer(1, 10*mm))
+        for label, value in [
+            ("进度汇总", report.progress),
+            ("人员投入", report.personnel_summary),
+            ("机械投入", report.machinery_summary),
+            ("材料使用", report.materials_summary),
+            ("问题汇总", report.issues_summary),
+            ("下月计划", report.next_month_plan),
+        ]:
+            elements.append(Paragraph(f"<b>{xml_escape(label)}:</b> {xml_escape(value or '-')}", section_style))
+
+        doc.build(elements)
+        return output.getvalue()
+
+    @staticmethod
+    def _resolve_chinese_font() -> str:
+        """解析中文字体（Linux DejaVu / Windows 系统字 / 兜底 Helvetica）"""
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+        # Linux
+        for fp in ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                   "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"]:
+            if os.path.exists(fp):
+                try:
+                    pdfmetrics.registerFont(TTFont("Chinese", fp))
+                    return "Chinese"
+                except Exception:
+                    pass
+        # Windows（CJK 系统字）
+        for fp in [r"C:\Windows\Fonts\msyh.ttc", r"C:\Windows\Fonts\simsun.ttc", r"C:\Windows\Fonts\simhei.ttf"]:
+            if os.path.exists(fp):
+                try:
+                    pdfmetrics.registerFont(TTFont("Chinese", fp))
+                    return "Chinese"
+                except Exception:
+                    pass
+        return "Helvetica"
 
     @staticmethod
     async def export_image_package(log_id: str, db: AsyncSession) -> bytes:

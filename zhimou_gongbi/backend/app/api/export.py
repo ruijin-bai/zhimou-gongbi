@@ -62,11 +62,19 @@ async def export_daily_log(
 @router.get("/weekly/{report_id}")
 async def export_weekly_report(
     report_id: str,
+    format: str = Query("excel", pattern="^(excel|pdf)$"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """导出周报"""
+    """导出周报（Excel/PDF）"""
     await _check_report_access(report_id, WeeklyReport, user, db)
+    if format == "pdf":
+        content = await ExportService.export_weekly_report_pdf(report_id, db)
+        return StreamingResponse(
+            io.BytesIO(content),
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename=weekly_report_{report_id}.pdf"},
+        )
     content = await ExportService.export_weekly_report_excel(report_id, db)
     return StreamingResponse(
         io.BytesIO(content),
@@ -78,11 +86,19 @@ async def export_weekly_report(
 @router.get("/monthly/{report_id}")
 async def export_monthly_report(
     report_id: str,
+    format: str = Query("excel", pattern="^(excel|pdf)$"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """导出月报"""
+    """导出月报（Excel/PDF）"""
     await _check_report_access(report_id, MonthlyReport, user, db)
+    if format == "pdf":
+        content = await ExportService.export_monthly_report_pdf(report_id, db)
+        return StreamingResponse(
+            io.BytesIO(content),
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename=monthly_report_{report_id}.pdf"},
+        )
     content = await ExportService.export_monthly_report_excel(report_id, db)
     return StreamingResponse(
         io.BytesIO(content),

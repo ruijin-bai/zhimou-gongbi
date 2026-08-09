@@ -1,7 +1,8 @@
 """DashboardService — 看板数据聚合查询"""
+import json
 import logging
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import List, Optional
 
 from sqlalchemy import select, func, and_, case
@@ -311,3 +312,82 @@ class DashboardService:
             })
 
         return {"items": items}
+
+    @staticmethod
+    async def get_pilot_metrics(db: AsyncSession, project_id: Optional[str] = None, days: int = 30) -> dict:
+        """试点量化指标：编制耗时 + AI 草稿修改比（兑现初选表预期效果指标）
+
+        指标口径：
+        - avg_edit_minutes：已提交日报的平均编制耗时（submitted_at - created_at）
+        - ai_draft_count：AI 生成的日报数
+        - ai_modified_field_ratio：AI 草稿各字段被修改的比例（对比 snapshot 与提交内容）
+        - ai_usable_rate：AI 草稿"核心字段未被大改"的可用率（7 字段改动率 < 50% 视为可用）
+        """
+        today = date.today()
+        start = today - timedelta(days=days)
+
+        query = select(DailyLog).where(
+            and_(
+                DailyLog.date >= start,
+                DailyLog.submitted_at.isnot(None),
+            )
+        )
+        if project_id:
+            query = query.where(DailyLog.project_id == project_id)
+        result = await db.execute(query)
+        logs = result.scalars().all()
+
+        if not logs:
+            return {
+                "days": days,
+                "sample_size": 0,
+                "avg_edit_minutes": None,
+                "ai_draft_count": 0,
+                "ai_modified_field_ratio": None,
+                "ai_usable_rate": None,
+                "note": "区间内无已提交日报",
+            }
+
+        # 编制耗时（分钟）
+        edit_minutes = []
+        for log in logs:
+            if log.created_at and log.submitted_at:
+                delta = (log.submitted_at - log.created_at).total_seconds() / 60.0
+                if 0 < delta < 24 * 60:  # 排除异常值（跨天等）
+                    edit_minutes.append(delta)
+        avg_edit = round(sum(edit_minutes) / len(edit_minutes), 1) if edit_minutes else None
+
+        # AI 草稿修改比
+        ai_logs = [l for l in logs if l.ai_generated and l.ai_draft_snapshot]
+        ai_total_fields = 0
+        ai_modified_fields = 0
+        ai_usable = 0
+        for log in ai_logs:
+            try:
+                snap = json.loads(log.ai_draft_snapshot)
+            except Exception:
+                continue
+            fields = ["construction_part", "process", "personnel", "machinery", "materials", "completion", "issues"]
+            modified_in_log = 0
+            for f in fields:
+                ai_total_fields += 1
+                snap_val = (snap.get(f) or "").strip()
+                final_val = (getattr(log, f, None) or "").strip()
+                if snap_val != final_val:
+                    ai_modified_fields += 1
+                    modified_in_log += 1
+            # 该日报核心字段改动率 < 50% 视为可用
+            if modified_in_log < len(fields) * 0.5:
+                ai_usable += 1
+
+        ai_modified_ratio = round(ai_modified_fields / ai_total_fields * 100, 1) if ai_total_fields else None
+        ai_usable_rate = round(ai_usable / len(ai_logs) * 100, 1) if ai_logs else None
+
+        return {
+            "days": days,
+            "sample_size": len(logs),
+            "avg_edit_minutes": avg_edit,
+            "ai_draft_count": len(ai_logs),
+            "ai_modified_field_ratio": ai_modified_ratio,
+            "ai_usable_rate": ai_usable_rate,
+        }

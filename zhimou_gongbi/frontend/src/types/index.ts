@@ -335,3 +335,14 @@ export interface WorkpointSummaryItem {
   submitted_count: number
   pending_count: number
 }
+
+/** 试点量化指标（编制耗时 + AI 草稿修改比） */
+export interface PilotMetrics {
+  days: number
+  sample_size: number
+  avg_edit_minutes: number | null
+  ai_draft_count: number
+  ai_modified_field_ratio: number | null
+  ai_usable_rate: number | null
+  note?: string
+}

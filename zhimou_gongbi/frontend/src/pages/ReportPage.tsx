@@ -1,6 +1,6 @@
 /** ReportPage — 周报月报 */
 import React, { useState, useEffect, useCallback } from 'react'
-import { Box, Button, Grid, Card, CardContent, Typography, List, ListItem, ListItemText, Chip } from '@mui/material'
+import { Box, Button, Grid, Card, CardContent, Typography, List, ListItem, ListItemText, Chip, Snackbar, Alert } from '@mui/material'
 import AutoGraphIcon from '@mui/icons-material/AutoGraph'
 import PageHeader from '../components/common/PageHeader'
 import PeriodSelector from '../components/report/PeriodSelector'
@@ -20,6 +20,7 @@ const ReportPage: React.FC = () => {
   const [workpoints, setWorkpoints] = useState<Workpoint[]>([])
   const [reportList, setReportList] = useState<any[]>([])
   const [selectedReport, setSelectedReport] = useState<any>(null)
+  const [snackbar, setSnackbar] = useState<{ open: boolean; msg: string; severity: 'success' | 'error' }>({ open: false, msg: '', severity: 'success' })
 
   useEffect(() => {
     workpointsApi.list(undefined, currentProject?.id).then((res) => {
@@ -48,8 +49,11 @@ const ReportPage: React.FC = () => {
         : await reportsApi.generateMonthly(dateValue.slice(0, 7), workpointId)
       setSelectedReport(res.data)
       loadReports()
+      setSnackbar({ open: true, msg: `${periodType === 'weekly' ? '周报' : '月报'}草稿已生成`, severity: 'success' })
     } catch (err: any) {
       console.error('生成失败:', err)
+      const msg = err?.message || '生成失败，请稍后重试'
+      setSnackbar({ open: true, msg, severity: 'error' })
     }
   }
 
@@ -99,6 +103,18 @@ const ReportPage: React.FC = () => {
           )}
         </Grid>
       </Grid>
+
+      {/* 生成结果反馈 */}
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={3500}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+      >
+        <Alert severity={snackbar.severity} variant="filled" sx={{ width: '100%' }} onClose={() => setSnackbar((s) => ({ ...s, open: false }))}>
+          {snackbar.msg}
+        </Alert>
+      </Snackbar>
     </Box>
   )
 }

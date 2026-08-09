@@ -13,7 +13,7 @@ import InputBarChart from '../components/charts/InputBarChart'
 import ProblemPieChart from '../components/charts/ProblemPieChart'
 import { dashboardApi } from '../api/dashboard'
 import { useProject } from '../store/ProjectContext'
-import type { KpiData, SubmissionHeatmapData, InputSummaryItem, IssueItem } from '../types'
+import type { KpiData, SubmissionHeatmapData, InputSummaryItem, IssueItem, PilotMetrics } from '../types'
 
 const DashboardPage: React.FC = () => {
   const { currentProject, projectKey } = useProject()
@@ -22,6 +22,7 @@ const DashboardPage: React.FC = () => {
   const [trend, setTrend] = useState<any[]>([])
   const [input, setInput] = useState<InputSummaryItem[]>([])
   const [issues, setIssues] = useState<IssueItem[]>([])
+  const [pilot, setPilot] = useState<PilotMetrics | null>(null)
 
   useEffect(() => {
     const pid = currentProject?.id
@@ -31,12 +32,14 @@ const DashboardPage: React.FC = () => {
       dashboardApi.getProgressTrend(14, pid),
       dashboardApi.getInputSummary(pid),
       dashboardApi.getIssuesDistribution(pid),
-    ]).then(([k, h, t, i, iss]) => {
+      dashboardApi.getPilotMetrics(90, pid),
+    ]).then(([k, h, t, i, iss, p]) => {
       setKpi(k.data)
       setHeatmap(h.data)
       setTrend(t.data?.items || [])
       setInput(i.data?.items || [])
       setIssues(iss.data?.items || [])
+      setPilot(p.data)
     }).catch(console.error)
   }, [currentProject?.id, projectKey])
 
@@ -87,6 +90,55 @@ const DashboardPage: React.FC = () => {
           </CardContent></Card>
         </Grid>
       </Grid>
+
+      {/* 试点量化指标（兑现初选表预期效果：编制耗时 + AI 草稿可用率） */}
+      {pilot && (
+        <Card sx={{ mt: 2 }}><CardContent>
+          <Typography variant="h6" sx={{ color: '#1F2933', mb: 1.5 }}>
+            试点量化指标
+            <Typography component="span" variant="caption" sx={{ color: '#5A6675', ml: 1 }}>
+              近 {pilot.days} 天 · 样本 {pilot.sample_size} 份
+            </Typography>
+          </Typography>
+          <Grid container spacing={2}>
+            <Grid item xs={12} sm={6} md={3}>
+              <Box sx={{ p: 1.5, bgcolor: '#F4F6F9', borderRadius: 1 }}>
+                <Typography variant="caption" sx={{ color: '#5A6675' }}>平均编制耗时</Typography>
+                <Typography variant="h5" sx={{ color: '#1565A0' }}>
+                  {pilot.avg_edit_minutes !== null ? `${pilot.avg_edit_minutes} 分钟` : '—'}
+                </Typography>
+                <Typography variant="caption" sx={{ color: '#5A6675' }}>目标：≤15 分钟</Typography>
+              </Box>
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <Box sx={{ p: 1.5, bgcolor: '#F4F6F9', borderRadius: 1 }}>
+                <Typography variant="caption" sx={{ color: '#5A6675' }}>AI 草稿可用率</Typography>
+                <Typography variant="h5" sx={{ color: '#2E7D5B' }}>
+                  {pilot.ai_usable_rate !== null ? `${pilot.ai_usable_rate}%` : '—'}
+                </Typography>
+                <Typography variant="caption" sx={{ color: '#5A6675' }}>目标：≥85%</Typography>
+              </Box>
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <Box sx={{ p: 1.5, bgcolor: '#F4F6F9', borderRadius: 1 }}>
+                <Typography variant="caption" sx={{ color: '#5A6675' }}>AI 字段修改率</Typography>
+                <Typography variant="h5" sx={{ color: '#E07B39' }}>
+                  {pilot.ai_modified_field_ratio !== null ? `${pilot.ai_modified_field_ratio}%` : '—'}
+                </Typography>
+                <Typography variant="caption" sx={{ color: '#5A6675' }}>AI 草稿 {pilot.ai_draft_count} 份</Typography>
+              </Box>
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <Box sx={{ p: 1.5, bgcolor: '#F4F6F9', borderRadius: 1 }}>
+                <Typography variant="caption" sx={{ color: '#5A6675' }}>样本说明</Typography>
+                <Typography variant="body2" sx={{ color: '#1F2933', mt: 0.5 }}>
+                  {pilot.note || `已提交 ${pilot.sample_size} 份日报参与统计`}
+                </Typography>
+              </Box>
+            </Grid>
+          </Grid>
+        </CardContent></Card>
+      )}
     </Box>
   )
 }

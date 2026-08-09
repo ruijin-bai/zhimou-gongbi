@@ -86,3 +86,16 @@ async def get_workpoint_summary(
     eff = await effective_project_id(user, project_id, db)
     result = await DashboardService.get_workpoint_summary(db, project_id=str(eff) if eff else None)
     return ApiResponse.success(data=result)
+
+
+@router.get("/pilot-metrics")
+async def get_pilot_metrics(
+    days: int = Query(30, ge=1, le=365),
+    project_id: Optional[UUID] = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """试点量化指标（编制耗时 + AI 草稿修改比，兑现初选表预期效果指标）"""
+    eff = await effective_project_id(user, project_id, db)
+    result = await DashboardService.get_pilot_metrics(db, project_id=str(eff) if eff else None, days=days)
+    return ApiResponse.success(data=result)

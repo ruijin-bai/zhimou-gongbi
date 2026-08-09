@@ -1,4 +1,5 @@
 """DailyLogService — 日报 CRUD + 状态流转 + 影像绑定"""
+import json
 import logging
 from datetime import datetime, timezone
 from typing import List, Optional
@@ -144,6 +145,17 @@ class DailyLogService:
             status=DailyLogStatus.draft,
             created_by=user_id,
             version=1,
+            # 试点量化埋点：标记 AI 生成 + 写入原始草稿快照（提交时对比算修改比）
+            ai_generated=True,
+            ai_draft_snapshot=json.dumps({
+                "construction_part": draft_data.get("construction_part"),
+                "process": draft_data.get("process"),
+                "personnel": draft_data.get("personnel"),
+                "machinery": draft_data.get("machinery"),
+                "materials": draft_data.get("materials"),
+                "completion": draft_data.get("completion"),
+                "issues": draft_data.get("issues"),
+            }, ensure_ascii=False),
         )
         db.add(log)
         await db.flush()

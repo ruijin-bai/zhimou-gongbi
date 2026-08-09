@@ -1,6 +1,6 @@
 /** DailyLogEditor — 日报编辑器（左右分栏） */
 import React, { useState, useEffect } from 'react'
-import { Box, Grid, Paper, Typography, Button, Chip } from '@mui/material'
+import { Box, Grid, Paper, Typography, Button, Chip, Dialog, DialogTitle, DialogContent, DialogActions, TextField } from '@mui/material'
 import SaveIcon from '@mui/icons-material/Save'
 import SendIcon from '@mui/icons-material/Send'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
@@ -23,6 +23,7 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
   const [data, setData] = useState<Record<string, any>>({})
   const [saving, setSaving] = useState(false)
   const [returnDialogOpen, setReturnDialogOpen] = useState(false)
+  const [returnReason, setReturnReason] = useState('')
 
   useEffect(() => {
     setData({
@@ -66,6 +67,8 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
 
   const handleReturn = async (reason: string) => {
     await dailyLogsApi.return(log.id, reason)
+    setReturnDialogOpen(false)
+    setReturnReason('')
     onStatusChange?.()
   }
 
@@ -107,10 +110,7 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
                 <Button variant="contained" color="success" startIcon={<CheckCircleIcon />} onClick={handleApprove}>
                   审核通过
                 </Button>
-                <Button variant="outlined" color="error" startIcon={<UndoIcon />} onClick={() => {
-                  const reason = prompt('请输入退回原因:')
-                  if (reason) handleReturn(reason)
-                }}>
+                <Button variant="outlined" color="error" startIcon={<UndoIcon />} onClick={() => setReturnDialogOpen(true)}>
                   退回修改
                 </Button>
               </>
@@ -141,6 +141,35 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
           </Paper>
         </Grid>
       </Grid>
+
+      {/* 退回原因对话框（替代原生 prompt，UX 更一致） */}
+      <Dialog open={returnDialogOpen} onClose={() => setReturnDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>退回日报修改</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            margin="dense"
+            label="退回原因"
+            fullWidth
+            multiline
+            rows={3}
+            value={returnReason}
+            onChange={(e) => setReturnReason(e.target.value)}
+            placeholder="请填写需要修改的具体内容，技术员将看到此说明"
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setReturnDialogOpen(false)}>取消</Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={!returnReason.trim()}
+            onClick={() => handleReturn(returnReason.trim())}
+          >
+            确认退回
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   )
 }
