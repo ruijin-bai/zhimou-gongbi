@@ -206,7 +206,9 @@ class DailyLogService:
             raise ValidationException("当前状态不允许编辑")
 
         for field in ["date", "workpoint_id", "weather", "construction_part", "process",
-                       "personnel", "machinery", "materials", "completion", "issues", "next_day_plan"]:
+                       "personnel", "machinery", "materials", "completion", "issues", "next_day_plan",
+                       "personnel_count", "machinery_count", "quantity_done", "quantity_unit",
+                       "completion_percent", "daily_output_value"]:
             value = getattr(data, field, None)
             if value is not None:
                 setattr(log, field, value)
@@ -353,10 +355,18 @@ def _log_to_dict(log: DailyLog, image_count: int = 0) -> dict:
         "completion": log.completion,
         "issues": log.issues,
         "next_day_plan": log.next_day_plan,
+        # 结构化数据字段（产值汇集与周月报汇总用）
+        "personnel_count": log.personnel_count,
+        "machinery_count": log.machinery_count,
+        "quantity_done": float(log.quantity_done) if log.quantity_done is not None else None,
+        "quantity_unit": log.quantity_unit,
+        "completion_percent": log.completion_percent,
+        "daily_output_value": float(log.daily_output_value) if log.daily_output_value is not None else None,
         "status": log.status.value if log.status else "draft",
         "created_by": str(log.created_by),
         "version": log.version,
         "image_count": image_count,
+        "ai_generated": bool(log.ai_generated) if hasattr(log, 'ai_generated') else False,
         "created_at": log.created_at.isoformat() if log.created_at else None,
         "updated_at": log.updated_at.isoformat() if log.updated_at else None,
         "submitted_at": log.submitted_at.isoformat() if log.submitted_at else None,

@@ -3,7 +3,7 @@ import enum
 import uuid
 from datetime import datetime, date, timezone
 
-from sqlalchemy import Column, String, Date, Integer, DateTime, ForeignKey, Enum as SAEnum, Text, Boolean
+from sqlalchemy import Column, String, Date, Integer, DateTime, ForeignKey, Enum as SAEnum, Text, Boolean, Numeric
 from sqlalchemy import UUID
 from app.core.db_types import StrSafeUUID
 from sqlalchemy.orm import relationship
@@ -37,6 +37,13 @@ class DailyLog(Base):
     completion = Column(Text, nullable=True, comment="完成情况")
     issues = Column(Text, nullable=True, comment="现场问题")
     next_day_plan = Column(Text, nullable=True, comment="次日计划")
+    # ===== 结构化数据字段（人工填写/AI辅助，用于产值汇集与周月报自动化汇总）=====
+    personnel_count = Column(Integer, nullable=True, comment="现场总人数（结构化）")
+    machinery_count = Column(Integer, nullable=True, comment="机械总台数（结构化）")
+    quantity_done = Column(Numeric(18, 3), nullable=True, comment="当日完成工程量（结构化）")
+    quantity_unit = Column(String(20), nullable=True, comment="工程量单位（如 m³/t/根）")
+    completion_percent = Column(Integer, nullable=True, comment="本工点完成度%（0-100）")
+    daily_output_value = Column(Numeric(18, 2), nullable=True, comment="当日产值（元，工程量×单价或手填）")
     # 状态与版本
     status = Column(SAEnum(DailyLogStatus), nullable=False, default=DailyLogStatus.draft, comment="状态")
     created_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=False, comment="编制人")

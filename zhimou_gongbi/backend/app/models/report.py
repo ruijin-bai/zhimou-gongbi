@@ -3,7 +3,7 @@ import enum
 import uuid
 from datetime import datetime, date, timezone
 
-from sqlalchemy import Column, String, Date, Integer, DateTime, ForeignKey, Enum as SAEnum, Text
+from sqlalchemy import Column, String, Date, Integer, DateTime, ForeignKey, Enum as SAEnum, Text, Numeric
 from sqlalchemy import UUID
 from app.core.db_types import StrSafeUUID
 from sqlalchemy.orm import relationship
@@ -32,6 +32,13 @@ class WeeklyReport(Base):
     materials_summary = Column(Text, nullable=True, comment="材料使用汇总")
     issues_summary = Column(Text, nullable=True, comment="问题汇总")
     next_week_plan = Column(Text, nullable=True, comment="下周计划")
+    # 结构化汇总字段（从日报结构化数据 SUM）
+    total_person_days = Column(Integer, nullable=True, comment="本周总人天")
+    total_machinery_days = Column(Integer, nullable=True, comment="本周总机械台班")
+    total_quantity = Column(Numeric(18, 3), nullable=True, comment="本周累计工程量")
+    quantity_unit = Column(String(20), nullable=True, comment="工程量单位")
+    total_output_value = Column(Numeric(18, 2), nullable=True, comment="本周累计产值（元）")
+    completion_percent = Column(Integer, nullable=True, comment="完成度%")
     status = Column(SAEnum(ReportStatus), nullable=False, default=ReportStatus.draft, comment="状态")
     version = Column(Integer, default=1, nullable=False, comment="版本号")
     created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="创建时间")
@@ -59,6 +66,13 @@ class MonthlyReport(Base):
     materials_summary = Column(Text, nullable=True, comment="材料使用汇总")
     issues_summary = Column(Text, nullable=True, comment="问题汇总")
     next_month_plan = Column(Text, nullable=True, comment="下月计划")
+    # 结构化汇总字段（从日报结构化数据 SUM）
+    total_person_days = Column(Integer, nullable=True, comment="本月总人天")
+    total_machinery_days = Column(Integer, nullable=True, comment="本月总机械台班")
+    total_quantity = Column(Numeric(18, 3), nullable=True, comment="本月累计工程量")
+    quantity_unit = Column(String(20), nullable=True, comment="工程量单位")
+    total_output_value = Column(Numeric(18, 2), nullable=True, comment="本月累计产值（元）")
+    completion_percent = Column(Integer, nullable=True, comment="完成度%")
     status = Column(SAEnum(ReportStatus), nullable=False, default=ReportStatus.draft, comment="状态")
     version = Column(Integer, default=1, nullable=False, comment="版本号")
     created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="创建时间")

@@ -2,7 +2,7 @@
 import logging
 from typing import List, Optional
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundException, ValidationException
@@ -157,18 +157,14 @@ class WorkpointService:
 
     @staticmethod
     async def get_output_value_summary(db: AsyncSession, project_id: str) -> dict:
-        """项目产值汇总：合计 output_value（coalesce 0 兜底）+ 逐项明细。
+        """项目产值汇总：合同产值（工点静态）+ 已完成产值（从日报 daily_output_value 汇集）。
 
-        仅读取 Workpoint.output_value，不改动任何模型字段（最小可用版，
-        对应文档规划的 BOQ 模块雏形，尚未做 BOQ 四表 / 填报）。
+        重构要点（白总要求"根据日报数据夯实产值模块"）：
+        - 合同/计划产值：读 Workpoint.output_value（静态，BOQ 雏形）
+        - 已完成产值：SUM(日报 daily_output_value)，按工点分组——日报结构化数据驱动
+        - 完成度：已完成/合同（合同为 0 或空时用日报 completion_percent 兜底）
         """
-        total_res = await db.execute(
-            select(func.sum(func.coalesce(Workpoint.output_value, 0.0))).where(
-                Workpoint.project_id == project_id
-            )
-        )
-        total_raw = total_res.scalar_one_or_none()
-        total = round(float(total_raw or 0.0), 2)
+        from app.models.daily_log import DailyLog, DailyLogStatus
 
         nodes_res = await db.execute(
             select(Workpoint)
@@ -176,19 +172,58 @@ class WorkpointService:
             .order_by(Workpoint.hierarchy_level, Workpoint.name)
         )
         nodes = nodes_res.scalars().all()
-        items = [
-            {
+        if not nodes:
+            return {"total_output_value": 0.0, "completed_value": 0.0, "workpoint_count": 0, "items": []}
+
+        wp_ids = [w.id for w in nodes]
+
+        # 从日报汇集各工点已完成产值（仅计已提交日报，按工点分组求和）
+        daily_agg_res = await db.execute(
+            select(
+                DailyLog.workpoint_id,
+                func.sum(func.coalesce(DailyLog.daily_output_value, 0.0)).label("completed"),
+                func.sum(func.coalesce(DailyLog.quantity_done, 0.0)).label("qty_done"),
+            ).where(
+                and_(
+                    DailyLog.workpoint_id.in_(wp_ids),
+                    DailyLog.status == DailyLogStatus.submitted,
+                )
+            ).group_by(DailyLog.workpoint_id)
+        )
+        daily_map = {row[0]: {"completed": float(row[1] or 0), "qty": float(row[2] or 0)} for row in daily_agg_res.all()}
+
+        items = []
+        total_contract = 0.0
+        total_completed = 0.0
+        for w in nodes:
+            contract_val = float(w.output_value) if w.output_value is not None else None
+            agg = daily_map.get(w.id, {"completed": 0.0, "qty": 0.0})
+            completed_val = round(agg["completed"], 2)
+            # 完成度：优先用日报累计/合同；合同为空则用工点静态 progress_percent
+            if contract_val and contract_val > 0:
+                progress = round(completed_val / contract_val * 100, 1)
+            elif w.progress_percent is not None:
+                progress = w.progress_percent
+            else:
+                progress = None
+            total_contract += (contract_val or 0.0)
+            total_completed += completed_val
+            items.append({
                 "id": str(w.id),
                 "name": w.name,
                 "node_type": w.node_type.value if w.node_type else "unit",
                 "hierarchy_level": w.hierarchy_level or 0,
-                "progress_percent": w.progress_percent,
-                "output_value": float(w.output_value) if w.output_value is not None else None,
-            }
-            for w in nodes
-        ]
+                "contract_value": round(contract_val, 2) if contract_val is not None else None,
+                "completed_value": completed_val,
+                "quantity_done": round(agg["qty"], 3),
+                "quantity_unit": w.quantity_unit,
+                "progress_percent": progress,
+            })
+
         return {
-            "total_output_value": total,
+            "total_output_value": round(total_contract, 2),  # 合同总产值
+            "total_completed_value": round(total_completed, 2),  # 已完成产值（日报汇集）
+            "overall_progress": round(total_completed / total_contract * 100, 1) if total_contract > 0 else None,
             "workpoint_count": len(items),
             "items": items,
         }

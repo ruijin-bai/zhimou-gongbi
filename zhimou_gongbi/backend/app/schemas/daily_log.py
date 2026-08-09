@@ -1,5 +1,6 @@
 """日报 Schema"""
 from datetime import date, datetime
+from decimal import Decimal
 from typing import List, Optional
 from pydantic import BaseModel
 
@@ -19,6 +20,13 @@ class DailyLogBase(BaseModel):
     completion: Optional[str] = None
     issues: Optional[str] = None
     next_day_plan: Optional[str] = None
+    # 结构化数据字段（产值汇集与周月报汇总用）
+    personnel_count: Optional[int] = None
+    machinery_count: Optional[int] = None
+    quantity_done: Optional[Decimal] = None
+    quantity_unit: Optional[str] = None
+    completion_percent: Optional[int] = None
+    daily_output_value: Optional[Decimal] = None
 
 
 class DailyLogCreate(DailyLogBase):
@@ -39,6 +47,12 @@ class DailyLogUpdate(BaseModel):
     completion: Optional[str] = None
     issues: Optional[str] = None
     next_day_plan: Optional[str] = None
+    personnel_count: Optional[int] = None
+    machinery_count: Optional[int] = None
+    quantity_done: Optional[Decimal] = None
+    quantity_unit: Optional[str] = None
+    completion_percent: Optional[int] = None
+    daily_output_value: Optional[Decimal] = None
 
 
 class DailyLogResponse(DailyLogBase):

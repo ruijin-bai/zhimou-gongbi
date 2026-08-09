@@ -229,10 +229,18 @@ export interface DailyLog {
   completion: string | null
   issues: string | null
   next_day_plan: string | null
+  // 结构化数据字段（产值汇集与周月报汇总用）
+  personnel_count: number | null
+  machinery_count: number | null
+  quantity_done: number | null
+  quantity_unit: string | null
+  completion_percent: number | null
+  daily_output_value: number | null
   status: DailyLogStatus
   created_by: string
   version: number
   image_count: number
+  ai_generated?: boolean
   created_at: string
   updated_at: string
   submitted_at: string | null

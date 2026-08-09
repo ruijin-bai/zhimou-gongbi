@@ -1,8 +1,14 @@
-"""ReportService — 周月报聚合生成 + 编辑提交"""
+"""ReportService — 周月报聚合生成 + 编辑提交
+
+重构要点（白总要求"周报月报自动化汇集"）：
+- 文本栏目仍保序去重拼接（保留可读性）
+- 新增结构化汇总：总人天/总机械台数/累计工程量/累计产值，从日报结构化字段 SUM
+- 周月报模型加 total_person_days/total_machinery_days/total_quantity/total_output_value 字段
+"""
 import logging
 from typing import List, Optional
 
-from sqlalchemy import select, and_
+from sqlalchemy import select, and_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundException, ValidationException
@@ -80,6 +86,16 @@ class ReportService:
         issues_parts = [f"{log.date.isoformat()}: {log.issues}" for log in logs if log.issues and log.issues != "无"]
         next_plans = [log.next_day_plan for log in logs if log.next_day_plan and log.next_day_plan != "待补充"]
 
+        # 结构化汇总（从日报结构化字段 SUM，驱动产值与自动化汇集）
+        total_person_days = sum((log.personnel_count or 0) for log in logs)
+        total_machinery_days = sum((log.machinery_count or 0) for log in logs)
+        total_output_value = sum(float(log.daily_output_value or 0) for log in logs)
+        # 工程量需同单位才可累加，取首份日报单位
+        qty_unit = next((log.quantity_unit for log in logs if log.quantity_unit), None)
+        total_quantity = sum(float(log.quantity_done or 0) for log in logs) if qty_unit else None
+        # 完成度取末日日报的 completion_percent（若有）
+        last_percent = next((log.completion_percent for log in reversed(logs) if log.completion_percent is not None), None)
+
         report = WeeklyReport(
             project_id=project_id,
             week_start=start_date,
@@ -91,6 +107,13 @@ class ReportService:
             materials_summary="；".join(materials_parts) if materials_parts else None,
             issues_summary="\n".join(issues_parts) if issues_parts else "无",
             next_week_plan="；".join(dict.fromkeys(next_plans)) if next_plans else "待制定",
+            # 结构化汇总字段
+            total_person_days=total_person_days or None,
+            total_machinery_days=total_machinery_days or None,
+            total_quantity=round(total_quantity, 3) if total_quantity is not None else None,
+            quantity_unit=qty_unit,
+            total_output_value=round(total_output_value, 2) if total_output_value else None,
+            completion_percent=last_percent,
             status=ReportStatus.draft,
             version=1,
         )
@@ -201,6 +224,14 @@ class ReportService:
         materials_parts = list(dict.fromkeys(log.materials for log in logs if log.materials))
         issues_parts = [f"第{log.date.day}天: {log.issues}" for log in logs if log.issues and log.issues != "无"]
 
+        # 结构化汇总
+        total_person_days = sum((log.personnel_count or 0) for log in logs)
+        total_machinery_days = sum((log.machinery_count or 0) for log in logs)
+        total_output_value = sum(float(log.daily_output_value or 0) for log in logs)
+        qty_unit = next((log.quantity_unit for log in logs if log.quantity_unit), None)
+        total_quantity = sum(float(log.quantity_done or 0) for log in logs) if qty_unit else None
+        last_percent = next((log.completion_percent for log in reversed(logs) if log.completion_percent is not None), None)
+
         report = MonthlyReport(
             project_id=project_id,
             month=month,
@@ -211,6 +242,12 @@ class ReportService:
             materials_summary="；".join(materials_parts) if materials_parts else None,
             issues_summary="\n".join(issues_parts) if issues_parts else "无",
             next_month_plan="待制定",
+            total_person_days=total_person_days or None,
+            total_machinery_days=total_machinery_days or None,
+            total_quantity=round(total_quantity, 3) if total_quantity is not None else None,
+            quantity_unit=qty_unit,
+            total_output_value=round(total_output_value, 2) if total_output_value else None,
+            completion_percent=last_percent,
             status=ReportStatus.draft,
             version=1,
         )
@@ -271,6 +308,12 @@ def _weekly_to_dict(r: WeeklyReport) -> dict:
         "materials_summary": r.materials_summary,
         "issues_summary": r.issues_summary,
         "next_week_plan": r.next_week_plan,
+        "total_person_days": r.total_person_days,
+        "total_machinery_days": r.total_machinery_days,
+        "total_quantity": float(r.total_quantity) if r.total_quantity is not None else None,
+        "quantity_unit": r.quantity_unit,
+        "total_output_value": float(r.total_output_value) if r.total_output_value is not None else None,
+        "completion_percent": r.completion_percent,
         "status": r.status.value if r.status else "draft",
         "version": r.version,
         "created_at": r.created_at.isoformat() if r.created_at else None,
@@ -290,6 +333,12 @@ def _monthly_to_dict(r: MonthlyReport) -> dict:
         "materials_summary": r.materials_summary,
         "issues_summary": r.issues_summary,
         "next_month_plan": r.next_month_plan,
+        "total_person_days": r.total_person_days,
+        "total_machinery_days": r.total_machinery_days,
+        "total_quantity": float(r.total_quantity) if r.total_quantity is not None else None,
+        "quantity_unit": r.quantity_unit,
+        "total_output_value": float(r.total_output_value) if r.total_output_value is not None else None,
+        "completion_percent": r.completion_percent,
         "status": r.status.value if r.status else "draft",
         "version": r.version,
         "created_at": r.created_at.isoformat() if r.created_at else None,

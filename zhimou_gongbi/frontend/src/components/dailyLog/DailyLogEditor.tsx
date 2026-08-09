@@ -36,6 +36,13 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
       completion: log.completion,
       issues: log.issues,
       next_day_plan: log.next_day_plan,
+      // 结构化字段
+      personnel_count: log.personnel_count ?? '',
+      machinery_count: log.machinery_count ?? '',
+      quantity_done: log.quantity_done ?? '',
+      quantity_unit: log.quantity_unit ?? '',
+      completion_percent: log.completion_percent ?? '',
+      daily_output_value: log.daily_output_value ?? '',
     })
   }, [log])
 
