@@ -124,6 +124,8 @@ class ImageService:
             )
             db.add(image)
             await db.flush()
+            # 预加载 uploader 关系，避免 _image_to_dict 触发懒加载在 async 上下文外报错（MissingGreenlet）
+            await db.refresh(image, attribute_names=["uploader"])
             uploaded_images.append(_image_to_dict(image))
 
         logger.info("上传 %d 张影像到 %s", len(uploaded_images), f"工点 {workpoint.name}" if workpoint else "项目根级")

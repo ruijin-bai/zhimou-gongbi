@@ -10,9 +10,10 @@ import { CAPTURE_METHOD_LABELS } from '../../utils/constants'
 interface Props {
   workpoints: Workpoint[]
   onUploaded?: () => void
+  onError?: (msg: string) => void
 }
 
-const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded }) => {
+const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded, onError }) => {
   const [dragOver, setDragOver] = useState(false)
   const [files, setFiles] = useState<File[]>([])
   const [uploading, setUploading] = useState(false)
@@ -46,6 +47,7 @@ const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded }) => {
       onUploaded?.()
     } catch (err: any) {
       console.error('上传失败:', err)
+      onError?.(err?.response?.data?.message || err?.message || '上传失败，请重试')
     } finally {
       setUploading(false)
     }

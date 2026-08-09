@@ -183,7 +183,7 @@ const ImageCenterPage: React.FC = () => {
 
       {tab === 0 && (
         <Box sx={{ mt: 3 }}>
-          <ImageUploader workpoints={workpoints} onUploaded={loadImages} />
+          <ImageUploader workpoints={workpoints} onUploaded={loadImages} onError={(msg) => setSnackbar({ open: true, msg, severity: 'error' })} />
         </Box>
       )}
 
