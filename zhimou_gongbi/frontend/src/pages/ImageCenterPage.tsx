@@ -83,10 +83,16 @@ const ImageCenterPage: React.FC = () => {
   }
 
   const handleRecognize = async (imageId: string) => {
-    await recognitionApi.recognize(imageId)
-    const res = await imagesApi.getDetail(imageId)
-    setSelectedImage(res.data)
-    loadImages()
+    try {
+      await recognitionApi.recognize(imageId)
+      const res = await imagesApi.getDetail(imageId)
+      setSelectedImage(res.data)
+      loadImages()
+      setSnackbar({ open: true, msg: '识别完成', severity: 'success' })
+    } catch (e: any) {
+      const msg = e?.response?.data?.message || e?.message || '识别失败'
+      setSnackbar({ open: true, msg, severity: 'error' })
+    }
   }
 
   const handleGenerateLog = async (imageId: string) => {

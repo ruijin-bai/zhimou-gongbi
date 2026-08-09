@@ -70,8 +70,8 @@ class RecognitionService:
             # 明确错误，不静默降级、不伪造高置信度
             raise
         except Exception as e:
-            logger.error("AI 识别调用失败，不降级: %s", e)
-            raise AIServiceUnavailable(f"AI 识别调用失败：{e}")
+            logger.error("AI 识别调用失败，不降级: %s", e, exc_info=True)
+            raise AIServiceUnavailable(f"AI 识别调用失败：{type(e).__name__}: {e}")
 
         # LLM 信任边界：落库前校验/清洗模型输出，过滤异常值，缺失关键字段标记待人工复核
         elements = _validate_and_sanitize(elements)

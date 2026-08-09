@@ -33,17 +33,6 @@ class AIServiceUnavailable(AppException):
         super().__init__(message=message, code=503, data=data)
 
 
-def is_demo_mode() -> bool:
-    """是否开启 DEMO 模式。
-
-    NOTE: app/config.py 的 Settings 归安全工程师维护，当前未提供 DEMO_MODE 字段；
-    此处从环境变量 DEMO_MODE 读取（"1/true/yes/on" 视为开启）。
-    待后端在 app/config.py 的 Settings 中补充 `DEMO_MODE: bool = False`（env=DEMO_MODE）
-    后，可改为 `return settings.DEMO_MODE` 统一经配置中心管理。
-    """
-    return os.getenv("DEMO_MODE", "false").lower() in ("1", "true", "yes", "on")
-
-
 class AIServiceFactory:
     """AI 服务工厂
 
@@ -52,6 +41,17 @@ class AIServiceFactory:
     - 有 API Key → 实例化对应真实 Provider
     - 无 API Key / 未知供应商 → 明确抛 AIServiceUnavailable，不静默降级、不伪造高置信度
     """
+
+    @classmethod
+    def is_demo_mode(cls) -> bool:
+        """是否开启 DEMO 模式。
+
+        NOTE: app/config.py 的 Settings 归安全工程师维护，当前未提供 DEMO_MODE 字段；
+        此处从环境变量 DEMO_MODE 读取（"1/true/yes/on" 视为开启）。
+        待后端在 app/config.py 的 Settings 中补充 `DEMO_MODE: bool = False`（env=DEMO_MODE）
+        后，可改为 `return settings.DEMO_MODE` 统一经配置中心管理。
+        """
+        return os.getenv("DEMO_MODE", "false").lower() in ("1", "true", "yes", "on")
 
     _instance: AIRecognitionProvider = None
     _initialized: bool = False
