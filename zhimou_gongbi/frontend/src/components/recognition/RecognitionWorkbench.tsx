@@ -3,7 +3,7 @@
  * 左栏：影像列表 / 中栏：大图+标注 / 右栏：识别结果卡片
  */
 import React, { useState, useEffect, useCallback } from 'react'
-import { Box, Typography, Button, LinearProgress, Chip, Grid, List, ListItemButton, ListItemText, ListItemIcon, Paper, FormControl, InputLabel, Select, MenuItem } from '@mui/material'
+import { Box, Typography, Button, LinearProgress, Chip, Grid, List, ListItemButton, ListItemText, ListItemIcon, Paper, FormControl, InputLabel, Select, MenuItem, Snackbar, Alert } from '@mui/material'
 import ImageIcon from '@mui/icons-material/Image'
 import ImageSearchIcon from '@mui/icons-material/ImageSearch'
 import DescriptionIcon from '@mui/icons-material/Description'
@@ -36,6 +36,7 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
   const [scanning, setScanning] = useState(false)
   const [progress, setProgress] = useState(0)
   const [recognizing, setRecognizing] = useState(false)
+  const [snackbar, setSnackbar] = useState<{ open: boolean; msg: string; severity: 'success' | 'error' | 'warning' }>({ open: false, msg: '', severity: 'success' })
 
   // 加载工点列表（仅用于识别工作台的工点筛选下拉）
   useEffect(() => {
@@ -100,10 +101,13 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
       const res = await recognitionApi.recognize(selectedImage.id)
       setResult(res.data)
       setProgress(100)
+      setSnackbar({ open: true, msg: '识别完成', severity: 'success' })
       // 刷新影像列表状态
       loadImages()
     } catch (err: any) {
       console.error('识别失败:', err)
+      const msg = err?.message || '识别失败，请检查 AI 模型配置'
+      setSnackbar({ open: true, msg, severity: 'error' })
     } finally {
       clearInterval(timer)
       setScanning(false)
@@ -124,6 +128,8 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
       }
     } catch (err: any) {
       console.error('生成日报失败:', err)
+      const msg = err?.message || '生成日报失败'
+      setSnackbar({ open: true, msg, severity: 'error' })
     }
   }
 
@@ -245,6 +251,18 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
           </Box>
         </Grid>
       </Grid>
+
+      {/* 全局操作反馈（识别/生成日报失败时明确提示，避免"点完没结果"） */}
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={4000}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+      >
+        <Alert severity={snackbar.severity} variant="filled" sx={{ width: '100%' }} onClose={() => setSnackbar((s) => ({ ...s, open: false }))}>
+          {snackbar.msg}
+        </Alert>
+      </Snackbar>
     </Box>
   )
 }
