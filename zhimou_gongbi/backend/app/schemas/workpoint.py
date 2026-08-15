@@ -25,6 +25,7 @@ class WorkpointBase(BaseModel):
     progress_percent: Optional[int] = Field(None, ge=0, le=100)
     quantity_value: Optional[float] = None
     quantity_unit: Optional[str] = None
+    unit_price: Optional[float] = None  # BOQ 认价：元/单位，产值=工程量×单价
     output_value: Optional[float] = None
 
 
@@ -51,6 +52,7 @@ class WorkpointUpdate(BaseModel):
     progress_percent: Optional[int] = Field(None, ge=0, le=100)
     quantity_value: Optional[float] = None
     quantity_unit: Optional[str] = None
+    unit_price: Optional[float] = None
     output_value: Optional[float] = None
 
 

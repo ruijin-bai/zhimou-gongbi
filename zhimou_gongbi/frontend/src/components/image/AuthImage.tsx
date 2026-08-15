@@ -6,6 +6,7 @@ import { useAuthContext } from '../../store/AuthContext'
 interface Props {
   imageId: string
   kind?: 'file' | 'thumbnail'
+  media?: 'image' | 'video'
   alt?: string
   style?: React.CSSProperties
   className?: string
@@ -14,11 +15,11 @@ interface Props {
 }
 
 /**
- * 统一以 Blob Object URL 渲染需要鉴权的图片。
+ * 统一以 Blob Object URL 渲染需要鉴权的图片/视频。
  * - token 来自 AuthContext（经 client 的 liveToken 持有者），仅走 Authorization 头；
  * - 组件卸载或 imageId/kind/token 变化前，旧的 Object URL 会被 revokeObjectURL 释放，避免内存泄漏。
  */
-const AuthImage: React.FC<Props> = ({ imageId, kind = 'file', alt = '', style, className, onLoad, onError }) => {
+const AuthImage: React.FC<Props> = ({ imageId, kind = 'file', media = 'image', alt = '', style, className, onLoad, onError }) => {
   const { token } = useAuthContext()
   const [objectUrl, setObjectUrl] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
@@ -53,6 +54,10 @@ const AuthImage: React.FC<Props> = ({ imageId, kind = 'file', alt = '', style, c
   }, [imageId, kind, token])
 
   if (failed || !objectUrl) return null
+
+  if (media === 'video') {
+    return <video src={objectUrl} controls style={style} className={className} playsInline />
+  }
 
   return (
     <img

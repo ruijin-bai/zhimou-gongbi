@@ -111,7 +111,7 @@ class WorkpointService:
         for field in [
             "project_id", "name", "location", "manager", "status", "description",
             "node_type", "code", "start_date", "planned_end_date",
-            "progress_percent", "quantity_value", "quantity_unit", "output_value",
+            "progress_percent", "quantity_value", "quantity_unit", "unit_price", "output_value",
         ]:
             value = getattr(data, field, None)
             if value is not None:
@@ -199,13 +199,16 @@ class WorkpointService:
             contract_val = float(w.output_value) if w.output_value is not None else None
             agg = daily_map.get(w.id, {"completed": 0.0, "qty": 0.0})
             completed_val = round(agg["completed"], 2)
-            # 完成度：优先用日报累计/合同；合同为空则用工点静态 progress_percent
+            # 完成度：优先已完成/合同（产值完成率）；合同为空则用工点静态 progress_percent（形象进度），标注口径
             if contract_val and contract_val > 0:
                 progress = round(completed_val / contract_val * 100, 1)
+                progress_source = "completed/contract"
             elif w.progress_percent is not None:
                 progress = w.progress_percent
+                progress_source = "manual_progress"
             else:
                 progress = None
+                progress_source = None
             total_contract += (contract_val or 0.0)
             total_completed += completed_val
             items.append({
@@ -218,6 +221,7 @@ class WorkpointService:
                 "quantity_done": round(agg["qty"], 3),
                 "quantity_unit": w.quantity_unit,
                 "progress_percent": progress,
+                "progress_source": progress_source,
             })
 
         return {
@@ -261,6 +265,7 @@ def _workpoint_to_dict(w: Workpoint) -> dict:
         "progress_percent": w.progress_percent,
         "quantity_value": float(w.quantity_value) if w.quantity_value is not None else None,
         "quantity_unit": w.quantity_unit,
+        "unit_price": float(w.unit_price) if w.unit_price is not None else None,
         "output_value": float(w.output_value) if w.output_value is not None else None,
         "created_at": w.created_at.isoformat() if w.created_at else None,
         "updated_at": w.updated_at.isoformat() if w.updated_at else None,

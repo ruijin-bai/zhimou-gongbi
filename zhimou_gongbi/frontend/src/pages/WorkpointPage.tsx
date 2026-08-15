@@ -1,14 +1,32 @@
-/** WorkpointPage — 工点管理（左：分部分项树 / 右：节点详情四分区） */
+/** WorkpointPage — 分部分项管理（左：分部分项树 / 右：节点详情；支持工程量清单 Excel 导入） */
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
-import { Box, Grid, Button, CircularProgress, Typography } from '@mui/material'
+import {
+  Box, Grid, Button, CircularProgress, Typography, Dialog, DialogTitle, DialogContent, DialogActions, Alert,
+  Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, MenuItem, Select, IconButton, Tooltip,
+} from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
+import UploadFileIcon from '@mui/icons-material/UploadFile'
+import DownloadIcon from '@mui/icons-material/Download'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
+import PreviewIcon from '@mui/icons-material/Preview'
 import PageHeader from '../components/common/PageHeader'
+import ConfirmDialog from '../components/common/ConfirmDialog'
 import WorkpointTree from '../components/workpoint/WorkpointTree'
 import WorkpointDetail from '../components/workpoint/WorkpointDetail'
 import WorkpointFormDialog from '../components/workpoint/WorkpointFormDialog'
-import { workpointsApi } from '../api/workpoints'
+import { workpointsApi, type BoqItem } from '../api/workpoints'
 import { useProject } from '../store/ProjectContext'
+import { useToastError } from '../hooks/useToastError'
+import { useUIContext } from '../store/UIContext'
 import type { Workpoint, WorkpointNode } from '../types'
+
+const BOQ_NODE_LABELS: Record<string, string> = {
+  single_item: '单项工程',
+  unit: '单位工程',
+  division: '分部工程',
+  subdivision: '分项工程',
+  inspection_batch: '检验批',
+}
 
 /** 将嵌套树平铺为节点数组 */
 const flatten = (nodes: WorkpointNode[], acc: WorkpointNode[] = []): WorkpointNode[] => {
@@ -63,6 +81,15 @@ const WorkpointPage: React.FC = () => {
     node: null,
     defaultParentId: null,
   })
+  const [deleteTarget, setDeleteTarget] = useState<WorkpointNode | null>(null)
+  const toastError = useToastError()
+  const { showSnackbar } = useUIContext()
+  const [boqOpen, setBoqOpen] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
+  const [boqFile, setBoqFile] = useState<File | null>(null)
+  const [boqPhase, setBoqPhase] = useState<'pick' | 'preview'>('pick')
+  const [previewItems, setPreviewItems] = useState<BoqItem[]>([])
 
   const projectId = currentProject?.id
 
@@ -106,13 +133,19 @@ const WorkpointPage: React.FC = () => {
     setDialog({ open: true, node, defaultParentId: null })
 
   const handleDelete = async (node: WorkpointNode) => {
-    if (!window.confirm(`确定删除「${node.name}」及其下所有子节点吗？此操作不可恢复。`)) return
+    setDeleteTarget(node)
+  }
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return
     try {
-      await workpointsApi.delete(node.id)
-      if (selectedId === node.id) setSelectedId(null)
+      await workpointsApi.delete(deleteTarget.id)
+      if (selectedId === deleteTarget.id) setSelectedId(null)
+      setDeleteTarget(null)
       await loadTree()
     } catch (e: any) {
-      window.alert(e?.message || '删除失败')
+      toastError(e, '删除失败')
+      setDeleteTarget(null)
     }
   }
 
@@ -129,7 +162,7 @@ const WorkpointPage: React.FC = () => {
         await loadTree()
       }
     } catch (e: any) {
-      window.alert(e?.message || '保存失败')
+      toastError(e, '保存失败')
     }
   }
 
@@ -140,7 +173,7 @@ const WorkpointPage: React.FC = () => {
       setDialog((d) => ({ ...d, open: false }))
       await loadTree()
     } catch (e: any) {
-      window.alert(e?.message || '删除失败')
+      toastError(e, '删除失败')
     }
   }
 
@@ -148,15 +181,69 @@ const WorkpointPage: React.FC = () => {
     setTree((prev) => replaceNode(prev, updated))
   }
 
+  const handleDownloadTemplate = () => {
+    workpointsApi.downloadBoqTemplate().then((res: any) => {
+      const blob = res instanceof Blob ? res : (res?.data || res)
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'boq-template.xlsx'
+      a.click()
+      URL.revokeObjectURL(url)
+    }).catch(() => toastError(new Error('模板下载失败')))
+  }
+
+  const handlePreview = async () => {
+    if (!boqFile) return
+    setPreviewing(true)
+    try {
+      const res = await workpointsApi.previewBoq(boqFile)
+      setPreviewItems(res.data?.items || [])
+      setBoqPhase('preview')
+      showSnackbar(`已识别 ${res.data?.items?.length || 0} 条清单项，请核对修正后导入`, 'info')
+    } catch (e) {
+      toastError(e, '清单识别失败')
+    } finally {
+      setPreviewing(false)
+    }
+  }
+
+  const updatePreviewItem = (idx: number, patch: Partial<BoqItem>) => {
+    setPreviewItems((prev) => prev.map((it, i) => (i === idx ? { ...it, ...patch } : it)))
+  }
+
+  const handleImportBoq = async () => {
+    if (!currentProject) return
+    setImporting(true)
+    try {
+      const res = await workpointsApi.importBoqItems(currentProject.id, previewItems)
+      showSnackbar(res.message || '清单导入完成', 'success')
+      setBoqOpen(false)
+      setBoqPhase('pick')
+      setBoqFile(null)
+      setPreviewItems([])
+      await loadTree()
+    } catch (e) {
+      toastError(e, '清单导入失败')
+    } finally {
+      setImporting(false)
+    }
+  }
+
   return (
     <Box>
       <PageHeader
-        title="工点管理"
-        subtitle={currentProject ? `${currentProject.name} — 分部分项工程树 / 进度产值 / 日报影像` : '分部分项工程树 / 进度产值 / 日报影像'}
+        title="分部分项管理"
+        subtitle={currentProject ? `${currentProject.name} — 单项/单位/分部/分项/检验批（GB 国标划分，产值按工程量清单计量）` : '单项/单位/分部/分项/检验批（GB 国标划分）'}
         action={
-          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreateRoot}>
-            新建工点
-          </Button>
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Button variant="outlined" startIcon={<UploadFileIcon />} onClick={() => setBoqOpen(true)}>
+              导入清单
+            </Button>
+            <Button variant="contained" startIcon={<AddIcon />} onClick={openCreateRoot}>
+              新建节点
+            </Button>
+          </Box>
         }
       />
 
@@ -170,7 +257,7 @@ const WorkpointPage: React.FC = () => {
             <Box sx={{ bgcolor: '#F5F7FA', p: 1, borderRadius: 1, maxHeight: 'calc(100vh - 180px)', overflow: 'auto' }}>
               {tree.length === 0 ? (
                 <Box sx={{ p: 3, textAlign: 'center' }}>
-                  <Typography sx={{ color: '#90A0B0', mb: 1 }}>暂无工点</Typography>
+                  <Typography sx={{ color: '#90A0B0', mb: 1 }}>暂无分部分项</Typography>
                   <Button variant="outlined" startIcon={<AddIcon />} onClick={openCreateRoot}>
                     新建工点
                   </Button>
@@ -207,6 +294,125 @@ const WorkpointPage: React.FC = () => {
         onSubmit={handleSubmit}
         onDelete={handleDeleteFromDialog}
         onClose={() => setDialog((d) => ({ ...d, open: false }))}
+      />
+
+      {/* 工程量清单导入（Excel → 自动识别 → 人工纠错 → 生成分部分项树） */}
+      <Dialog open={boqOpen} onClose={() => setBoqOpen(false)} maxWidth={boqPhase === 'preview' ? 'lg' : 'sm'} fullWidth>
+        <DialogTitle sx={{ color: '#1F2933' }}>
+          {boqPhase === 'pick' ? '导入工程量清单' : `清单识别与纠错（${previewItems.length} 条）`}
+        </DialogTitle>
+        <DialogContent>
+          {boqPhase === 'pick' ? (
+            <>
+              <Alert severity="info" sx={{ mb: 2 }}>
+                上传工程量清单 Excel（不要求固定表头，系统自动识别列映射与国标层级）。识别结果可逐条修正后导入。
+              </Alert>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
+                <Button variant="outlined" size="small" startIcon={<DownloadIcon />} onClick={handleDownloadTemplate}>
+                  下载参考模板
+                </Button>
+                <Typography variant="caption" sx={{ color: '#90A0B0' }}>模板含示例清单；实际也兼容其他常见清单格式</Typography>
+              </Box>
+              <Button
+                variant="contained"
+                component="label"
+                startIcon={<UploadFileIcon />}
+                sx={{ width: '100%', py: 1.5 }}
+              >
+                {boqFile ? `已选择：${boqFile.name}` : '选择清单 Excel 文件'}
+                <input
+                  type="file"
+                  accept=".xlsx,.xls"
+                  hidden
+                  onChange={(e) => setBoqFile(e.target.files?.[0] || null)}
+                />
+              </Button>
+            </>
+          ) : (
+            <>
+              <Alert severity="warning" sx={{ mb: 2 }}>
+                请核对自动识别结果：修正编码/名称/层级/单位/单价，删除多余行；层级可由编码推断，也可手动指定。
+              </Alert>
+              <TableContainer sx={{ maxHeight: 420, border: '1px solid #E2E8F0', borderRadius: 1 }}>
+                <Table size="small" stickyHeader>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>编码</TableCell>
+                      <TableCell>名称</TableCell>
+                      <TableCell>层级</TableCell>
+                      <TableCell>单位</TableCell>
+                      <TableCell>清单量</TableCell>
+                      <TableCell>综合单价</TableCell>
+                      <TableCell align="right">操作</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {previewItems.map((it, idx) => (
+                      <TableRow key={idx} hover>
+                        <TableCell sx={{ p: 0.5, minWidth: 90 }}>
+                          <TextField size="small" value={it.code} onChange={(e) => updatePreviewItem(idx, { code: e.target.value })} sx={{ '& .MuiInputBase-input': { py: 0.6 } }} />
+                        </TableCell>
+                        <TableCell sx={{ p: 0.5, minWidth: 180 }}>
+                          <TextField size="small" value={it.name || ''} onChange={(e) => updatePreviewItem(idx, { name: e.target.value })} sx={{ '& .MuiInputBase-input': { py: 0.6 } }} />
+                        </TableCell>
+                        <TableCell sx={{ p: 0.5, minWidth: 90 }}>
+                          <Select size="small" value={it.node_type || ''} onChange={(e) => updatePreviewItem(idx, { node_type: e.target.value })} sx={{ '& .MuiInputBase-input': { py: 0.6 } }}>
+                            {Object.entries(BOQ_NODE_LABELS).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
+                          </Select>
+                        </TableCell>
+                        <TableCell sx={{ p: 0.5, minWidth: 70 }}>
+                          <TextField size="small" value={it.quantity_unit || ''} onChange={(e) => updatePreviewItem(idx, { quantity_unit: e.target.value })} sx={{ '& .MuiInputBase-input': { py: 0.6 } }} />
+                        </TableCell>
+                        <TableCell sx={{ p: 0.5, minWidth: 80 }}>
+                          <TextField size="small" type="number" value={it.quantity_value ?? ''} onChange={(e) => updatePreviewItem(idx, { quantity_value: e.target.value === '' ? null : Number(e.target.value) })} sx={{ '& .MuiInputBase-input': { py: 0.6 } }} />
+                        </TableCell>
+                        <TableCell sx={{ p: 0.5, minWidth: 90 }}>
+                          <TextField size="small" type="number" value={it.unit_price ?? ''} onChange={(e) => updatePreviewItem(idx, { unit_price: e.target.value === '' ? null : Number(e.target.value) })} sx={{ '& .MuiInputBase-input': { py: 0.6 } }} />
+                        </TableCell>
+                        <TableCell align="right" sx={{ p: 0.5 }}>
+                          <Tooltip title="删除该行">
+                            <IconButton size="small" color="error" onClick={() => setPreviewItems((prev) => prev.filter((_, i) => i !== idx))}>
+                              <DeleteOutlineIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </>
+          )}
+        </DialogContent>
+        <DialogActions>
+          {boqPhase === 'pick' ? (
+            <>
+              <Button onClick={() => { setBoqOpen(false); setBoqFile(null) }}>取消</Button>
+              <Button variant="contained" startIcon={<PreviewIcon />} onClick={handlePreview} disabled={!boqFile || previewing}>
+                {previewing ? '识别中...' : '识别并预览'}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button onClick={() => { setBoqPhase('pick'); setPreviewItems([]) }}>重新选择</Button>
+              <Button variant="contained" onClick={handleImportBoq} disabled={importing || !previewItems.length}>
+                {importing ? '导入中...' : '确认导入'}
+              </Button>
+            </>
+          )}
+        </DialogActions>
+      </Dialog>
+
+      {/* 删除确认（替换原生 confirm） */}
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title="删除工点"
+        content={`确定删除「${deleteTarget?.name}」及其下所有子节点吗？此操作不可恢复。`}
+        confirmText="删除"
+        cancelText="取消"
+        confirmColor="error"
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
       />
     </Box>
   )

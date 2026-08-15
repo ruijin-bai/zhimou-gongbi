@@ -41,3 +41,4 @@ reportlab==4.2.2
 
 # ===== 配置 =====
 python-dotenv==1.0.1
+imageio-ffmpeg>=0.5.1

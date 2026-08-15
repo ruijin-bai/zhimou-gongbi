@@ -88,6 +88,16 @@ async def get_workpoint_summary(
     return ApiResponse.success(data=result)
 
 
+@router.get("/multi-project-summary")
+async def get_multi_project_summary(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """跨项目对比（admin 全项目 / 非 admin 仅授权项目）"""
+    result = await DashboardService.get_multi_project_summary(db, user)
+    return ApiResponse.success(data=result)
+
+
 @router.get("/pilot-metrics")
 async def get_pilot_metrics(
     days: int = Query(30, ge=1, le=365),

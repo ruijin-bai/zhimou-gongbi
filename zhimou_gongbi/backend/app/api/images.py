@@ -170,7 +170,7 @@ async def get_image_file(
             content_disposition_type="inline",
             filename=image.get("original_filename") or None,
         )
-    return ApiResponse.error(message="文件不存在", code=404)
+    raise NotFoundException("文件不存在")
 
 
 @router.get("/{image_id}/thumbnail")
@@ -190,7 +190,7 @@ async def get_thumbnail(
             content_disposition_type="inline",
             filename=image.get("original_filename") or None,
         )
-    return ApiResponse.error(message="缩略图不存在", code=404)
+    raise NotFoundException("缩略图不存在")
 
 
 @router.get("/{image_id}/related-logs")

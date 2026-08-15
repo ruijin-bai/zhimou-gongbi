@@ -5,12 +5,16 @@ import SaveIcon from '@mui/icons-material/Save'
 import SendIcon from '@mui/icons-material/Send'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import UndoIcon from '@mui/icons-material/Undo'
-import type { DailyLogDetail } from '../../types'
+import HistoryIcon from '@mui/icons-material/History'
+import type { DailyLogDetail, TemplateSection } from '../../types'
 import { dailyLogsApi } from '../../api/dailyLogs'
+import { templatesApi } from '../../api/templates'
 import { DAILY_LOG_STATUS_LABELS, DAILY_LOG_STATUS_COLORS } from '../../utils/constants'
 import DailyLogForm from './DailyLogForm'
 import BoundImages from './BoundImages'
 import { useAuth } from '../../hooks/useAuth'
+import { useProject } from '../../store/ProjectContext'
+import { useToastError } from '../../hooks/useToastError'
 
 interface Props {
   log: DailyLogDetail
@@ -20,14 +24,35 @@ interface Props {
 
 const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
   const { canReview } = useAuth()
+  const { currentProject } = useProject()
+  const toastError = useToastError()
   const [data, setData] = useState<Record<string, any>>({})
+  const [sections, setSections] = useState<TemplateSection[] | null>(null)
   const [saving, setSaving] = useState(false)
   const [returnDialogOpen, setReturnDialogOpen] = useState(false)
   const [returnReason, setReturnReason] = useState('')
+  const [versionsOpen, setVersionsOpen] = useState(false)
+  const [versions, setVersions] = useState<any[]>([])
+
+  const openVersions = async () => {
+    try {
+      const res = await dailyLogsApi.getVersions(log.id)
+      setVersions(res.data || [])
+      setVersionsOpen(true)
+    } catch { /* 忽略 */ }
+  }
+
+  // 加载日报模板栏目（项目专属 → 全局默认 → 内置兜底）
+  useEffect(() => {
+    templatesApi.getActive(currentProject?.id).then((res) => {
+      if (res.data?.sections?.length) setSections(res.data.sections)
+    }).catch(() => setSections(null))
+  }, [currentProject?.id])
 
   useEffect(() => {
     setData({
       weather: log.weather,
+      crew: log.crew ?? '',
       construction_part: log.construction_part,
       process: log.process,
       personnel: log.personnel,
@@ -63,20 +88,32 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
   }
 
   const handleSubmit = async () => {
-    await dailyLogsApi.submit(log.id)
-    onStatusChange?.()
+    try {
+      await dailyLogsApi.submit(log.id)
+      onStatusChange?.()
+    } catch (err) {
+      toastError(err, '提交失败')
+    }
   }
 
   const handleApprove = async () => {
-    await dailyLogsApi.approve(log.id)
-    onStatusChange?.()
+    try {
+      await dailyLogsApi.approve(log.id)
+      onStatusChange?.()
+    } catch (err) {
+      toastError(err, '审核失败')
+    }
   }
 
   const handleReturn = async (reason: string) => {
-    await dailyLogsApi.return(log.id, reason)
-    setReturnDialogOpen(false)
-    setReturnReason('')
-    onStatusChange?.()
+    try {
+      await dailyLogsApi.return(log.id, reason)
+      setReturnDialogOpen(false)
+      setReturnReason('')
+      onStatusChange?.()
+    } catch (err) {
+      toastError(err, '退回失败')
+    }
   }
 
   const handleRemoveImage = async (imageId: string) => {
@@ -100,6 +137,12 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
               sx={{ bgcolor: `${DAILY_LOG_STATUS_COLORS[log.status]}20`, color: DAILY_LOG_STATUS_COLORS[log.status] }}
             />
             <Typography variant="body2" sx={{ color: '#5A6675' }}>版本 v{log.version}</Typography>
+            {log.status === 'submitted' && (
+              <Typography variant="caption" sx={{ color: '#2E7D5B' }}>
+                已批准
+              </Typography>
+            )}
+            <Button size="small" startIcon={<HistoryIcon />} onClick={openVersions} sx={{ color: '#5A6675' }}>历史版本</Button>
           </Box>
           <Box sx={{ display: 'flex', gap: 1 }}>
             {canEdit && (
@@ -131,7 +174,7 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
         {/* 左栏：表单 */}
         <Grid item xs={12} md={8}>
           <Paper sx={{ p: 2, bgcolor: '#FFFFFF' }}>
-            <DailyLogForm data={data} onChange={handleChange} readOnly={!canEdit} />
+            <DailyLogForm data={data} onChange={handleChange} readOnly={!canEdit} sections={sections || undefined} />
           </Paper>
         </Grid>
         {/* 右栏：绑定影像 */}
@@ -177,8 +220,44 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* 历史版本（交工资料留痕） */}
+      <Dialog open={versionsOpen} onClose={() => setVersionsOpen(false)} maxWidth="md" fullWidth>
+        <DialogTitle sx={{ color: '#1F2933' }}>历史版本（共 {versions.length} 份）</DialogTitle>
+        <DialogContent>
+          {versions.length === 0 ? (
+            <Typography variant="body2" sx={{ color: '#5A6675', py: 3, textAlign: 'center' }}>暂无历史版本</Typography>
+          ) : (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+              {versions.map((v) => (
+                <Paper key={v.id} variant="outlined" sx={{ p: 1.5, bgcolor: '#F7F9FC' }}>
+                  <Typography variant="caption" sx={{ color: '#1565A0', fontWeight: 700 }}>
+                    v{v.version} · {v.created_at?.slice(0, 16)?.replace('T', ' ')}
+                  </Typography>
+                  <Box sx={{ mt: 0.5 }}>
+                    {v.data?.process && <VersionField k="工序" v={v.data.process} />}
+                    {v.data?.personnel && <VersionField k="人员" v={v.data.personnel} />}
+                    {v.data?.completion && <VersionField k="完成情况" v={v.data.completion} />}
+                    {v.data?.issues && <VersionField k="问题" v={v.data.issues} />}
+                    {v.data?.daily_output_value && <VersionField k="产值" v={`¥${v.data.daily_output_value}`} />}
+                  </Box>
+                </Paper>
+              ))}
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setVersionsOpen(false)}>关闭</Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   )
 }
+
+const VersionField: React.FC<{ k: string; v: string }> = ({ k, v }) => (
+  <Typography variant="caption" sx={{ color: '#5A6675', display: 'block' }}>
+    <b style={{ color: '#1F2933' }}>{k}：</b>{v}
+  </Typography>
+)
 
 export default DailyLogEditor

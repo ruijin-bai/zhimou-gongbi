@@ -7,7 +7,7 @@ POST/PATCH/DELETE /workpoints 适配新字段与权限；移除原 /workpoints/{
 from uuid import UUID
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, UploadFile, File, Form
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -19,6 +19,7 @@ from app.core.exceptions import NotFoundException, ValidationException, Forbidde
 from app.schemas.common import ApiResponse
 from app.schemas.workpoint import WorkpointCreate, WorkpointUpdate
 from app.services.workpoint_service import WorkpointService
+from app.services.boq_service import import_boq_to_tree, build_template_excel, preview_boq as preview_boq_excel
 
 router = APIRouter()
 
@@ -87,6 +88,72 @@ async def create_workpoint(
     data.project_id = str(eff)
     result = await WorkpointService.create_node(data, db)
     return ApiResponse.success(data=result, message="工点创建成功")
+
+
+@router.get("/boq-template")
+async def download_boq_template(
+    user: User = Depends(get_current_user),
+):
+    """下载工程量清单导入模板（含示例，管理员据此准备 Excel）"""
+    from fastapi.responses import Response
+    data = build_template_excel()
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=boq-template.xlsx; filename*=UTF-8''boq-template.xlsx"},
+    )
+
+
+@router.post("/boq-import")
+async def import_boq(
+    project_id: str = Form(...),
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """上传工程量清单 Excel → 生成/更新分部分项树（国标划分：单项→单位→分部→分项→检验批）"""
+    await assert_project_access(user, project_id, db)
+    data = await file.read()
+    if not data:
+        raise ValidationException("上传文件为空")
+    result = await import_boq_to_tree(project_id, data, db, file.filename or "")
+    return ApiResponse.success(
+        data=result,
+        message=f"清单导入完成：新建 {result['created']} 项，更新 {result['updated']} 项",
+    )
+
+
+@router.post("/boq-preview")
+async def preview_boq(
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """清单解析预览：自动识别列映射 + 解析结果（供前端编辑纠错后提交）"""
+    data = await file.read()
+    if not data:
+        raise ValidationException("上传文件为空")
+    preview = preview_boq_excel(data, file.filename or "")
+    return ApiResponse.success(data=preview, message=f"已识别 {len(preview['items'])} 条清单项，请核对后导入")
+
+
+@router.post("/boq-import-items")
+async def import_boq_items(
+    data: dict,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """按人工纠错后的清单项导入（预览→编辑→确认 流程）"""
+    project_id = data.get("project_id")
+    items = data.get("items", [])
+    if not project_id or not items:
+        raise ValidationException("缺少 project_id 或 items")
+    await assert_project_access(user, str(project_id), db)
+    result = await import_boq_to_tree(str(project_id), items=items, db=db)
+    return ApiResponse.success(
+        data=result,
+        message=f"清单导入完成：新建 {result['created']} 项，更新 {result['updated']} 项",
+    )
 
 
 @router.patch("/{workpoint_id}")

@@ -1,11 +1,17 @@
-"""SQLAlchemy 异步引擎 + 会话工厂 + 初始化迁移"""
-# NOTE: 本文件改动会触发 uvicorn --reload 重启并重新执行 init_db 迁移（幂等）。
+"""SQLAlchemy 异步引擎 + 会话工厂 + 初始化
+
+Schema 事实源约定：
+- 开发（SQLite）：以 ORM 元数据 `Base.metadata.create_all` 直接建表/加列（幂等）。
+- 生产（PostgreSQL）：以 Alembic 迁移（alembic/versions）为唯一权威，`upgrade head`
+  后 `create_all` 兜底（只补缺失表，保证零漂移）。
+二者都由 ORM 模型驱动，禁止在代码里再手写第二套 ALTER 阶梯。
+"""
 import logging
 import os
 
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
-from sqlalchemy import inspect, text, Engine
+from sqlalchemy import Engine
 from sqlalchemy import event
 
 from app.config import settings
@@ -66,7 +72,7 @@ async def get_db() -> AsyncSession:
 
 
 def _run_alembic_upgrade_head() -> None:
-    """生产环境（PostgreSQL）：执行 Alembic 迁移（001 建表 + 002 加列）。"""
+    """生产环境（PostgreSQL）：执行 Alembic 迁移至最新版本。"""
     try:
         from alembic.config import Config
         from alembic import command
@@ -83,139 +89,44 @@ def _run_alembic_upgrade_head() -> None:
         logger.warning("⚠️  Alembic 迁移失败（已回退至 create_all 兜底）：%s", exc)
 
 
-def _migrate_sqlite_incremental_columns(conn) -> None:
-    """SQLite 开发库增量加列（幂等，兼容存量库）。
-
-    1. users.project_id（归属项目）
-    2. projects.is_active（启用/停用）
-    3. 将存量 demo 用户（technician/manager/leader/docs）绑定到 IBETO-2024
-       项目，仅当其 project_id 仍为 NULL（幂等，不重复写）。
-    4. workpoints 树结构列（parent_id 自引用 / hierarchy_level / node_type / code
-       / start_date / planned_end_date / progress_percent / quantity_value /
-       quantity_unit / output_value），缺失才 ALTER（幂等）。
-    5. 幂等并入 construction_parts → workpoints（复用同一 UUID 作为 workpoint.id，
-       按 level 升序、目标 id 守卫），并入后清空 construction_parts（保留空表以保全
-       site_images.part_id 外键）。依赖 PRAGMA foreign_keys=ON（见文件顶部事件监听）。
-    """
-    # 1. users.project_id
-    existing = {row[1] for row in conn.execute(text("PRAGMA table_info(users)")).fetchall()}
-    if "project_id" not in existing:
-        conn.execute(text("ALTER TABLE users ADD COLUMN project_id VARCHAR"))
-        try:
-            conn.execute(text("CREATE INDEX ix_users_project_id ON users (project_id)"))
-        except Exception:  # noqa: BLE001
-            pass
-
-    # 2. projects.is_active
-    proj_existing = {row[1] for row in conn.execute(text("PRAGMA table_info(projects)")).fetchall()}
-    if "is_active" not in proj_existing:
-        conn.execute(text("ALTER TABLE projects ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT 1"))
-
-    # 3. 将存量 demo 用户绑定到 IBETO-2024（仅 NULL 才更新）
-    ibeto = conn.execute(
-        text("SELECT id FROM projects WHERE code = 'IBETO-2024' LIMIT 1")
-    ).fetchone()
-    if ibeto:
-        ibeto_id = ibeto[0]
-        conn.execute(
-            text(
-                "UPDATE users SET project_id = :pid "
-                "WHERE project_id IS NULL "
-                "AND username IN ('technician','manager','leader','docs')"
-            ),
-            {"pid": ibeto_id},
-        )
-
-    # 4. workpoints 树结构列（幂等）
-    wp_existing = {row[1] for row in conn.execute(text("PRAGMA table_info(workpoints)")).fetchall()}
-    if "parent_id" not in wp_existing:
-        conn.execute(text("ALTER TABLE workpoints ADD COLUMN parent_id VARCHAR"))
-        try:
-            conn.execute(text("CREATE INDEX ix_workpoints_parent_id ON workpoints (parent_id)"))
-        except Exception:  # noqa: BLE001
-            pass
-    if "hierarchy_level" not in wp_existing:
-        conn.execute(text("ALTER TABLE workpoints ADD COLUMN hierarchy_level INTEGER NOT NULL DEFAULT 0"))
-    if "node_type" not in wp_existing:
-        conn.execute(text("ALTER TABLE workpoints ADD COLUMN node_type VARCHAR NOT NULL DEFAULT 'unit'"))
-    if "code" not in wp_existing:
-        conn.execute(text("ALTER TABLE workpoints ADD COLUMN code VARCHAR"))
-    if "start_date" not in wp_existing:
-        conn.execute(text("ALTER TABLE workpoints ADD COLUMN start_date DATE"))
-    if "planned_end_date" not in wp_existing:
-        conn.execute(text("ALTER TABLE workpoints ADD COLUMN planned_end_date DATE"))
-    if "progress_percent" not in wp_existing:
-        conn.execute(text("ALTER TABLE workpoints ADD COLUMN progress_percent INTEGER"))
-    if "quantity_value" not in wp_existing:
-        conn.execute(text("ALTER TABLE workpoints ADD COLUMN quantity_value NUMERIC(18,3)"))
-    if "quantity_unit" not in wp_existing:
-        conn.execute(text("ALTER TABLE workpoints ADD COLUMN quantity_unit VARCHAR(20)"))
-    if "output_value" not in wp_existing:
-        conn.execute(text("ALTER TABLE workpoints ADD COLUMN output_value NUMERIC(18,2)"))
-
-    # 5. 幂等并入 construction_parts → workpoints（复用 id）
-    part_rows = conn.execute(
-        text(
-            "SELECT id, workpoint_id, name, parent_id, level "
-            "FROM construction_parts ORDER BY level ASC"
-        )
-    ).fetchall()
-    for pid, wp_id, name, parent_id, level in part_rows:
-        already = conn.execute(text("SELECT 1 FROM workpoints WHERE id = :id"), {"id": pid}).fetchone()
-        if already:
-            continue
-        proj = conn.execute(text("SELECT project_id FROM workpoints WHERE id = :id"), {"id": wp_id}).fetchone()
-        proj_id = proj[0] if proj else None
-        node_type = "division" if level == 0 else "subdivision"
-        conn.execute(
-            text(
-                "INSERT INTO workpoints "
-                "(id, project_id, name, parent_id, hierarchy_level, node_type, status, description, created_at, updated_at) "
-                "VALUES (:id, :pid, :name, :parent_id, :lvl, :nt, 'active', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
-            ),
-            {"id": pid, "pid": proj_id, "name": name, "parent_id": parent_id, "lvl": level, "nt": node_type},
-        )
-    # 并入后清空 construction_parts（保留空表以保全 site_images.part_id 外键）
-    conn.execute(text("DELETE FROM construction_parts"))
-
-    # 6. 多项目支持：将 user.project_id 迁移到 user_project_links（幂等）
-    #    create_all 已自动建 user_project_links 表（由 ORM 模型声明）
-    #    将存量 user.project_id → user_project_links，已存在则跳过
-    link_rows = conn.execute(
-        text("SELECT id, project_id FROM users WHERE project_id IS NOT NULL")
-    ).fetchall()
-    existing_links = {
-        (row[0], row[1])
-        for row in conn.execute(
-            text("SELECT user_id, project_id FROM user_project_links")
-        ).fetchall()
-    }
-    for uid, pid in link_rows:
-        if (uid, pid) not in existing_links:
-            conn.execute(
-                text(
-                    "INSERT INTO user_project_links (user_id, project_id, created_at) "
-                    "VALUES (:uid, :pid, CURRENT_TIMESTAMP)"
-                ),
-                {"uid": uid, "pid": pid},
-            )
-
-    logger.info("✅ SQLite 增量列迁移完成（含 workpoints 树列 + construction_parts 并入 + 多项目 links 迁移）")
+def _ensure_sqlite_missing_columns(conn) -> None:
+    """SQLite 开发库：create_all 只建表不加列，这里幂等补齐新增列（生产走 Alembic）。"""
+    from sqlalchemy import text
+    wp_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(workpoints)")).fetchall()}
+    if "unit_price" not in wp_cols:
+        conn.execute(text("ALTER TABLE workpoints ADD COLUMN unit_price NUMERIC(18,2)"))
+    dl_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(daily_logs)")).fetchall()}
+    if "crew" not in dl_cols:
+        conn.execute(text("ALTER TABLE daily_logs ADD COLUMN crew VARCHAR(100)"))
+    if "submitted_by" not in dl_cols:
+        conn.execute(text("ALTER TABLE daily_logs ADD COLUMN submitted_by VARCHAR(36)"))
+    if "approved_by" not in dl_cols:
+        conn.execute(text("ALTER TABLE daily_logs ADD COLUMN approved_by VARCHAR(36)"))
+    if "approved_at" not in dl_cols:
+        conn.execute(text("ALTER TABLE daily_logs ADD COLUMN approved_at DATETIME"))
+    img_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(site_images)")).fetchall()}
+    if "file_size_bytes" not in img_cols:
+        conn.execute(text("ALTER TABLE site_images ADD COLUMN file_size_bytes BIGINT"))
+    rr_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(recognition_results)")).fetchall()}
+    if "is_demo" not in rr_cols:
+        conn.execute(text("ALTER TABLE recognition_results ADD COLUMN is_demo BOOLEAN NOT NULL DEFAULT 0"))
+    if "needs_review" not in rr_cols:
+        conn.execute(text("ALTER TABLE recognition_results ADD COLUMN needs_review BOOLEAN NOT NULL DEFAULT 0"))
 
 
 async def init_db() -> None:
     """初始化数据库。
 
-    - SQLite 开发库：001 迁移为 PostgreSQL 专有，无法在 SQLite 上运行；
-      故直接以 create_all 兜底建表，再通过幂等 ALTER 加列（兼容存量 zhimou.db）。
-    - PostgreSQL 生产库：优先执行 Alembic（001+002），再以 create_all 兜底。
-    二者均保证不破坏存量 4 项目 + 5 用户数据。
+    - SQLite 开发库：create_all 直接按 ORM 建表（幂等，不重建已存在的表/列），
+      再补幂等补齐新增列（_ensure_sqlite_missing_columns）。
+    - PostgreSQL 生产库：先 Alembic upgrade head，再 create_all 兜底补缺失表。
     """
-    if _is_sqlite:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-            await conn.run_sync(_migrate_sqlite_incremental_columns)
-    else:
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+        if _is_sqlite:
+            await conn.run_sync(_ensure_sqlite_missing_columns)
+    if not _is_sqlite:
+        # 生产库迁移（含兜底建表）顺序：Alembic 权威 → create_all 补缺
         _run_alembic_upgrade_head()
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)

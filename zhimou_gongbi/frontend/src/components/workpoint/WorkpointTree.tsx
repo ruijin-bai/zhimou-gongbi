@@ -21,6 +21,7 @@ interface Props {
 }
 
 const NODE_TYPE_COLORS: Record<NodeType, string> = {
+  single_item: '#8E44AD',
   unit: '#1565A0',
   division: '#2E7D5B',
   subdivision: '#5A6675',

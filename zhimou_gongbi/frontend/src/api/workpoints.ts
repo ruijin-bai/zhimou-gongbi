@@ -24,7 +24,44 @@ export const workpointsApi = {
   rollupProgress: (id: string) =>
     client.post(`/workpoints/${id}/rollup-progress`) as Promise<{ code: number; data: Workpoint }>,
 
-  /** 项目产值汇总：合计 + 工点明细（最小可用，非 BOQ 四表） */
+  /** 项目产值汇总：合同 + 已完成（日报汇集） */
   getOutputValueSummary: (projectId?: string) =>
     client.get('/workpoints/output-value-summary', { params: { project_id: projectId } }) as Promise<{ code: number; data: OutputValueSummary }>,
+
+  /** 下载工程量清单导入模板（国标编码：单项→单位→分部→分项→检验批） */
+  downloadBoqTemplate: () =>
+    client.get('/workpoints/boq-template', { responseType: 'blob' }),
+
+  /** 上传工程量清单 Excel → 生成/更新分部分项树 */
+  importBoq: (projectId: string, file: File) => {
+    const fd = new FormData()
+    fd.append('project_id', projectId)
+    fd.append('file', file)
+    return client.post('/workpoints/boq-import', fd, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }) as Promise<{ code: number; message: string; data: { created: number; updated: number } }>
+  },
+
+  /** 清单解析预览：自动识别列映射 + 解析结果（供编辑纠错） */
+  previewBoq: (file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return client.post('/workpoints/boq-preview', fd, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }) as Promise<{ code: number; message: string; data: { columns: Record<string, number>; items: BoqItem[] } }>
+  },
+
+  /** 按人工纠错后的清单项导入 */
+  importBoqItems: (projectId: string, items: BoqItem[]) =>
+    client.post('/workpoints/boq-import-items', { project_id: projectId, items }) as Promise<{ code: number; message: string; data: { created: number; updated: number } }>,
+}
+
+export interface BoqItem {
+  code: string
+  name: string
+  description?: string | null
+  quantity_unit?: string | null
+  quantity_value?: number | null
+  unit_price?: number | null
+  node_type?: string
 }

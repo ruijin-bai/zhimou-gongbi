@@ -8,6 +8,7 @@ import { UIProvider } from './store/UIContext'
 import { ProjectProvider } from './store/ProjectContext'
 import { DemoProvider } from './components/demo/DemoProvider'
 import DemoGuide from './components/demo/DemoGuide'
+import GlobalSnackbar from './components/common/GlobalSnackbar'
 import MainLayout from './components/layout/MainLayout'
 import LoginPage from './pages/LoginPage'
 import DashboardPage from './pages/DashboardPage'
@@ -20,6 +21,8 @@ import OutputValuePage from './pages/OutputValuePage'
 import UserManagePage from './pages/UserManagePage'
 import ProjectManagePage from './pages/ProjectManagePage'
 import AiModelConfigPage from './pages/AiModelConfigPage'
+import TemplateManagePage from './pages/TemplateManagePage'
+import IssueManagePage from './pages/IssueManagePage'
 import { Box, CircularProgress } from '@mui/material'
 
 /** ProtectedRoute — 认证守卫 */
@@ -70,10 +73,12 @@ const AppRoutes: React.FC = () => {
       <Route path="/reports" element={<ProtectedRoute><MainLayout><ReportPage /></MainLayout></ProtectedRoute>} />
       <Route path="/workpoints" element={<ProtectedRoute><MainLayout><WorkpointPage /></MainLayout></ProtectedRoute>} />
       <Route path="/output-value" element={<ProtectedRoute><MainLayout><OutputValuePage /></MainLayout></ProtectedRoute>} />
+      <Route path="/issues" element={<ProtectedRoute><MainLayout><IssueManagePage /></MainLayout></ProtectedRoute>} />
       <Route path="/settings" element={<Navigate to="/settings/users" replace />} />
       <Route path="/settings/users" element={<AdminRoute><MainLayout><UserManagePage /></MainLayout></AdminRoute>} />
       <Route path="/settings/projects" element={<AdminRoute><MainLayout><ProjectManagePage /></MainLayout></AdminRoute>} />
       <Route path="/settings/ai-model" element={<AdminRoute><MainLayout><AiModelConfigPage /></MainLayout></AdminRoute>} />
+      <Route path="/settings/templates" element={<AdminRoute><MainLayout><TemplateManagePage /></MainLayout></AdminRoute>} />
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
@@ -89,6 +94,7 @@ const App: React.FC = () => {
           <DemoProvider>
             <AppRoutes />
             <DemoGuide />
+            <GlobalSnackbar />
           </DemoProvider>
         </UIProvider>
       </ProjectProvider>

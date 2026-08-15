@@ -3,7 +3,7 @@ import enum
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, String, Float, DateTime, ForeignKey, Enum as SAEnum, JSON, Text
+from sqlalchemy import Column, String, Float, DateTime, ForeignKey, Enum as SAEnum, JSON, Text, Boolean
 from sqlalchemy import UUID
 from sqlalchemy.orm import relationship
 from app.core.db_types import StrSafeUUID
@@ -37,6 +37,8 @@ class RecognitionResult(Base):
     source = Column(SAEnum(RecognitionSource), nullable=False, default=RecognitionSource.rule_engine, comment="识别来源")
     ai_provider = Column(String(50), nullable=True, comment="AI供应商")
     original_elements = Column(JSON, nullable=True, comment="原始识别结果JSON")
+    is_demo = Column(Boolean, default=False, nullable=False, comment="是否演示模式产出")
+    needs_review = Column(Boolean, default=False, nullable=False, index=True, comment="关键字段缺失需人工复核")
     created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="识别时间")
     updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False, comment="更新时间")
 

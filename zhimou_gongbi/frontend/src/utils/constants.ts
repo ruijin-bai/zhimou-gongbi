@@ -67,8 +67,9 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/images', label: '影像中心', icon: 'image', roles: ['technician', 'project_manager', 'manager', 'documenter', 'admin'] },
   { path: '/daily-logs', label: '日报管理', icon: 'dailyLog', roles: ['technician', 'project_manager', 'manager', 'documenter', 'admin'] },
   { path: '/reports', label: '周报月报', icon: 'report', roles: ['technician', 'project_manager', 'manager', 'documenter', 'admin'] },
-  { path: '/workpoints', label: '工点管理', icon: 'workpoint', roles: ['technician', 'project_manager', 'manager', 'admin'] },
+  { path: '/workpoints', label: '分部分项', icon: 'workpoint', roles: ['technician', 'project_manager', 'manager', 'admin'] },
   { path: '/output-value', label: '产值统计', icon: 'outputValue', roles: ['technician', 'project_manager', 'manager', 'admin'] },
+  { path: '/issues', label: '现场问题', icon: 'warning', roles: ['technician', 'project_manager', 'manager', 'admin'] },
   {
     path: '/settings',
     label: '系统管理',
@@ -77,6 +78,7 @@ export const NAV_ITEMS: NavItem[] = [
     children: [
       { path: '/settings/users', label: '用户管理', icon: 'settings', roles: ['admin'] },
       { path: '/settings/projects', label: '项目管理', icon: 'project', roles: ['admin'] },
+      { path: '/settings/templates', label: '日报模板', icon: 'report', roles: ['admin'] },
       { path: '/settings/ai-model', label: '模型配置', icon: 'ai', roles: ['admin'] },
     ],
   },

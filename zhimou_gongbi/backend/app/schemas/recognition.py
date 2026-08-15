@@ -1,7 +1,7 @@
 """识别结果 Schema"""
 from datetime import datetime
 from typing import Any, List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.models.recognition import RecognitionSource
 
@@ -23,8 +23,8 @@ class RecognizeRequest(BaseModel):
 
 
 class RecognizeBatchRequest(BaseModel):
-    """批量识别请求"""
-    image_ids: List[str]
+    """批量识别请求（上限 50 张，防资源耗尽）"""
+    image_ids: List[str] = Field(default_factory=list, max_length=50)
 
 
 class RecognitionResultUpdate(BaseModel):

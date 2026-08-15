@@ -41,9 +41,6 @@ export const imagesApi = {
   delete: (id: string) =>
     client.delete(`/images/${id}`) as Promise<{ code: number }>,
 
-  getRelatedLogs: (id: string) =>
-    client.get(`/images/${id}/related-logs`) as Promise<{ code: number; data: any[] }>,
-
   listUploaders: (projectId?: string) =>
     client.get('/images/uploaders', { params: { project_id: projectId } }) as Promise<{ code: number; data: UploaderBrief[] }>,
 }

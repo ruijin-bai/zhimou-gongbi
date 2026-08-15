@@ -12,12 +12,13 @@ from sqlalchemy.orm import selectinload
 from app.config import settings
 from app.core.exceptions import NotFoundException, ValidationException
 from app.models.image import SiteImage, CaptureMethod, RecognitionStatus
-from app.models.workpoint import Workpoint, ConstructionPart
+from app.models.workpoint import Workpoint
 from app.models.daily_log import DailyLogImage, DailyLog
 from app.schemas.image import ImageMetadataUpdate
 from app.services.file_storage_service import LocalFileStorage
 from app.utils.exif import extract_exif, get_capture_time
 from app.utils.thumbnail import generate_thumbnail_from_bytes
+from app.utils.video import VIDEO_EXTS, generate_video_thumbnail
 
 logger = logging.getLogger(__name__)
 
@@ -98,13 +99,18 @@ class ImageService:
             capture_date = (capture_time or datetime.now(timezone.utc)).strftime("%Y-%m-%d")
             file_path = await self.storage.save_file(file_bytes, filename, dir_name, capture_date)
 
-            # 生成缩略图
+            # 生成缩略图（图片直读；视频用 ffmpeg 取首帧）
             thumbnail_path = None
             if ext in (".jpg", ".jpeg", ".png"):
                 thumb_dir = os.path.dirname(file_path)
                 thumb_name = f"thumb_{os.path.splitext(os.path.basename(file_path))[0]}.jpg"
                 thumb_full = os.path.join(thumb_dir, thumb_name)
                 thumbnail_path = generate_thumbnail_from_bytes(file_bytes, thumb_full)
+            elif ext in VIDEO_EXTS:
+                thumb_dir = os.path.dirname(file_path)
+                thumb_name = f"thumb_{os.path.splitext(os.path.basename(file_path))[0]}.jpg"
+                thumb_full = os.path.join(thumb_dir, thumb_name)
+                thumbnail_path = generate_video_thumbnail(file_bytes, thumb_full)
 
             # 创建数据库记录
             image = SiteImage(
@@ -115,6 +121,7 @@ class ImageService:
                 thumbnail_path=thumbnail_path,
                 original_filename=filename,
                 file_size=f"{len(file_bytes) / 1024 / 1024:.2f}MB",
+                file_size_bytes=len(file_bytes),
                 file_type=ext.lstrip("."),
                 capture_time=capture_time,
                 capture_method=capture_method,
@@ -311,6 +318,7 @@ def _image_to_dict(img: SiteImage, include_internal_paths: bool = False) -> dict
         "part_id": str(img.part_id) if img.part_id else None,
         "original_filename": img.original_filename,
         "file_size": img.file_size,
+        "file_size_bytes": img.file_size_bytes,
         "file_type": img.file_type,
         "capture_time": img.capture_time.isoformat() if img.capture_time else None,
         "capture_method": img.capture_method.value if img.capture_method else "phone",

@@ -2,25 +2,29 @@
 from app.database import Base
 from app.models.project import Project, ProjectStatus
 from app.models.user import User, UserRole
-from app.models.workpoint import Workpoint, ConstructionPart, WorkpointStatus
+from app.models.workpoint import Workpoint, WorkpointStatus
 from app.models.image import SiteImage, CaptureMethod, RecognitionStatus
 from app.models.recognition import RecognitionResult, RecognitionSource
-from app.models.daily_log import DailyLog, DailyLogImage, DailyLogStatus
+from app.models.daily_log import DailyLog, DailyLogImage, DailyLogStatus, DailyLogVersion
 from app.models.report import WeeklyReport, MonthlyReport
 from app.models.operation_log import OperationLog
 from app.models.system_config import SystemConfig
 from app.models.user_project_link import UserProjectLink
+from app.models.daily_log_template import DailyLogTemplate
+from app.models.issue import Issue, IssueStatus
 
 __all__ = [
     "Base",
     "Project", "ProjectStatus",
     "User", "UserRole",
-    "Workpoint", "ConstructionPart", "WorkpointStatus",
+    "Workpoint", "WorkpointStatus",
     "SiteImage", "CaptureMethod", "RecognitionStatus",
     "RecognitionResult", "RecognitionSource",
-    "DailyLog", "DailyLogImage", "DailyLogStatus",
+    "DailyLog", "DailyLogImage", "DailyLogStatus", "DailyLogVersion",
     "WeeklyReport", "MonthlyReport",
     "OperationLog",
     "SystemConfig",
     "UserProjectLink",
+    "DailyLogTemplate",
+    "Issue", "IssueStatus",
 ]

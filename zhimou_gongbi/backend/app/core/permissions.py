@@ -1,7 +1,7 @@
 """RBAC 角色权限 — API 级权限检查 + 项目数据隔离助手"""
 from typing import List, Optional
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,10 +47,7 @@ def require_permission(permission: str):
     """FastAPI 依赖：要求指定权限"""
     async def _check(user = Depends(get_current_user)):
         if not check_permission(user.role, permission):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"无权限：需要 {permission} 权限",
-            )
+            raise ForbiddenException(f"无权限：需要 {permission} 权限")
         return user
     return _check
 
@@ -59,10 +56,7 @@ def require_roles(roles: List[UserRole]):
     """FastAPI 依赖：要求指定角色之一"""
     async def _check(user = Depends(get_current_user)):
         if user.role not in roles:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"无权限：需要 {', '.join(r.value for r in roles)} 角色",
-            )
+            raise ForbiddenException(f"无权限：需要 {', '.join(r.value for r in roles)} 角色")
         return user
     return _check
 

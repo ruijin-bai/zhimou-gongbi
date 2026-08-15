@@ -2,6 +2,7 @@
 import React from 'react'
 import ReactECharts from 'echarts-for-react'
 import type { IssueItem } from '../../types'
+import ChartEmpty from './ChartEmpty'
 
 interface Props {
   data: IssueItem[]
@@ -9,6 +10,7 @@ interface Props {
 }
 
 const ProblemPieChart: React.FC<Props> = ({ data, height = 300 }) => {
+  if (!data.length) return <ChartEmpty height={height} />
   const colors = ['#1565A0', '#E07B39', '#2E7D5B', '#C0392B', '#E0A100', '#3D83BD']
 
   const option = {

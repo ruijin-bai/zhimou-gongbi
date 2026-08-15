@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.workpoint import Workpoint, WorkpointStatus
 from app.models.daily_log import DailyLog, DailyLogStatus
 from app.models.image import SiteImage
+from app.models.project import Project
+from app.models.user import UserRole
 from app.utils.date_utils import get_week_range, date_range_list
 
 logger = logging.getLogger(__name__)
@@ -76,20 +78,28 @@ class DashboardService:
         log_count_result = await db.execute(dl_count_query)
         total_daily_logs = log_count_result.scalar()
 
-        # 待处理问题数（日报中有非"无"的issues）
-        issues_query = select(DailyLog).where(
-            and_(
-                DailyLog.issues.isnot(None),
-                DailyLog.issues != "无",
-                DailyLog.issues != "",
-            )
-        )
+        # 待处理问题数：优先 Issue 实体活跃数（open+rectifying），无记录回退日报文本
+        from app.models.issue import Issue, IssueStatus
+        issue_active_query = select(func.count()).select_from(Issue).where(Issue.status.in_([IssueStatus.open, IssueStatus.rectifying]))
         if project_id:
-            issues_query = issues_query.where(DailyLog.project_id == project_id)
-        issues_result = await db.execute(
-            select(func.count()).select_from(issues_query.subquery())
-        )
-        pending_issues = issues_result.scalar()
+            issue_active_query = issue_active_query.where(Issue.project_id == project_id)
+        issue_active = (await db.execute(issue_active_query)).scalar() or 0
+        if issue_active:
+            pending_issues = issue_active
+        else:
+            issues_query = select(DailyLog).where(
+                and_(
+                    DailyLog.issues.isnot(None),
+                    DailyLog.issues != "无",
+                    DailyLog.issues != "",
+                )
+            )
+            if project_id:
+                issues_query = issues_query.where(DailyLog.project_id == project_id)
+            issues_result = await db.execute(
+                select(func.count()).select_from(issues_query.subquery())
+            )
+            pending_issues = issues_result.scalar()
 
         # 人员投入：从今日已提交日报的 personnel 文本真实聚合（不再用 "日志条数×8" 伪造）
         personnel_sum = sum(_parse_personnel(getattr(l, "personnel", None)) for l in today_logs)
@@ -105,6 +115,60 @@ class DashboardService:
             # 人员数为文本解析估算值，前端据 is_estimated 提示
             "is_estimated": True,
         }
+
+    @staticmethod
+    async def get_multi_project_summary(db: AsyncSession, user) -> List[dict]:
+        """跨项目对比：返回每个项目一组 KPI（admin 全量 / 非 admin 仅其授权项目）。
+
+        用于管理看板的「多项目对比」视图，聚合日报提交率 / 累计产值 / 工点 / 影像。
+        """
+        from app.core.permissions import _get_authorized_project_ids
+
+        if user.role == UserRole.admin:
+            proj_result = await db.execute(select(Project).order_by(Project.created_at))
+            projects = list(proj_result.scalars().all())
+        else:
+            ids = await _get_authorized_project_ids(user, db)
+            if not ids:
+                return []
+            proj_result = await db.execute(
+                select(Project).where(Project.id.in_(ids)).order_by(Project.created_at)
+            )
+            projects = list(proj_result.scalars().all())
+
+        rows: List[dict] = []
+        for p in projects:
+            agg = await db.execute(
+                select(
+                    func.count(DailyLog.id),
+                    func.sum(case((DailyLog.status == DailyLogStatus.submitted, 1), else_=0)),
+                    func.sum(func.coalesce(DailyLog.daily_output_value, 0)),
+                ).where(DailyLog.project_id == p.id)
+            )
+            total, submitted, output = agg.one()
+            wp_count = await db.execute(
+                select(func.count()).select_from(Workpoint).where(
+                    Workpoint.project_id == p.id,
+                    Workpoint.status == WorkpointStatus.active,
+                )
+            )
+            img_count = await db.execute(
+                select(func.count()).select_from(SiteImage).where(SiteImage.project_id == p.id)
+            )
+            total = total or 0
+            submitted = submitted or 0
+            rows.append({
+                "project_id": str(p.id),
+                "name": p.name,
+                "code": p.code,
+                "total_daily_logs": total,
+                "submitted_daily_logs": submitted,
+                "submission_rate": round(submitted / total * 100, 1) if total else 0.0,
+                "total_output_value": round(float(output or 0), 2),
+                "active_workpoints": wp_count.scalar() or 0,
+                "total_images": img_count.scalar() or 0,
+            })
+        return rows
 
     @staticmethod
     async def get_submission_heatmap(db: AsyncSession, days: int = 7, project_id: Optional[str] = None) -> dict:
@@ -166,29 +230,60 @@ class DashboardService:
 
     @staticmethod
     async def get_progress_trend(db: AsyncSession, days: int = 14, project_id: Optional[str] = None) -> dict:
-        """施工进度趋势
+        """累计产值趋势（从日报 daily_output_value 真实汇集，替代空的进度线）
 
-        说明：系统未采集结构化"完成度百分比"，不存在真实进度指标。
-        因此不再用"日报条数×10"冒充真实进度，改为返回 null 并标注 is_estimated，
-        前端据此提示"需录入结构化进度数据"，避免伪真实。
+        按工点累计当日产值，日期升序累计求和；另附"项目合计"系列。
+        不伪造完成度百分比——用真实的产值数据讲进度故事。
         """
         today = date.today()
         start = today - timedelta(days=days - 1)
         dates = date_range_list(start, today)
+        date_set = set(dates)
 
-        items = []
+        query = select(
+            DailyLog.workpoint_id, DailyLog.date, DailyLog.daily_output_value
+        ).where(
+            and_(
+                DailyLog.date >= start,
+                DailyLog.date <= today,
+                DailyLog.status == DailyLogStatus.submitted,
+            )
+        )
+        if project_id:
+            query = query.where(DailyLog.project_id == project_id)
+        rows = (await db.execute(query)).all()
+
+        wp_result = await db.execute(select(Workpoint.id, Workpoint.name))
+        wp_names = {str(r.id): r.name for r in wp_result.all()}
+
+        # 每工点每日产值（累加，跨工点重名以 id 分组）
+        daily_sum: dict[str, dict] = {}
+        for wp_id, d, val in rows:
+            if d not in date_set:
+                continue
+            daily_sum.setdefault(str(wp_id), {})[d] = (daily_sum.get(str(wp_id), {}).get(d, 0.0) + float(val or 0))
+
+        totals_by_date = {d: 0.0 for d in dates}
+        items: List[dict] = []
+        for wp_id, by_date in daily_sum.items():
+            cum = 0.0
+            for d in dates:
+                cum += by_date.get(d, 0.0)
+                items.append({
+                    "date": d.isoformat(),
+                    "workpoint_name": wp_names.get(wp_id, "工点"),
+                    "progress": round(cum, 2),
+                })
+                totals_by_date[d] += cum
+        # 项目合计（跨工点累加）
         for d in dates:
             items.append({
                 "date": d.isoformat(),
-                "progress": None,
-                "workpoint_name": None,
+                "workpoint_name": "项目合计",
+                "progress": round(totals_by_date[d], 2),
             })
 
-        return {
-            "items": items,
-            "is_estimated": True,
-            "note": "系统未采集结构化完成度，进度指标需录入后展示",
-        }
+        return {"items": items, "metric": "cumulative_output_value", "is_estimated": False}
 
     @staticmethod
     async def get_input_summary(db: AsyncSession, project_id: Optional[str] = None) -> dict:
@@ -226,11 +321,24 @@ class DashboardService:
 
     @staticmethod
     async def get_issues_distribution(db: AsyncSession, project_id: Optional[str] = None) -> dict:
-        """现场问题分布"""
-        # 统计最近30天日报中的问题
+        """现场问题分布（优先用 Issue 实体的类别；无数据时回退日报文本分类）"""
+        from app.models.issue import Issue, IssueStatus
+
+        issue_query = select(Issue.category, Issue.status).where(Issue.status != IssueStatus.closed)
+        if project_id:
+            issue_query = issue_query.where(Issue.project_id == project_id)
+        issue_rows = (await db.execute(issue_query)).all()
+        if issue_rows:
+            categories = {"质量": 0, "安全": 0, "进度": 0, "资源": 0, "其他": 0}
+            for cat, _st in issue_rows:
+                c = cat or "其他"
+                categories[c] = categories.get(c, 0) + 1
+            items = [{"category": k, "count": v} for k, v in categories.items() if v > 0] or [{"category": "其他", "count": 0}]
+            return {"items": items, "source": "issue_entity"}
+
+        # 回退：统计最近30天日报文本中的问题（仅当系统无 Issue 记录时）
         today = date.today()
         start = today - timedelta(days=30)
-
         issues_query = select(DailyLog).where(
             and_(
                 DailyLog.date >= start,
@@ -244,7 +352,6 @@ class DashboardService:
         result = await db.execute(issues_query)
         logs = result.scalars().all()
 
-        # 简单分类
         categories = {"质量问题": 0, "安全问题": 0, "天气影响": 0, "材料问题": 0, "设备问题": 0, "其他": 0}
         for log in logs:
             issue = log.issues or ""
@@ -363,9 +470,13 @@ class DashboardService:
         ai_modified_fields = 0
         ai_usable = 0
         for log in ai_logs:
-            try:
-                snap = json.loads(log.ai_draft_snapshot)
-            except Exception:
+            snap = log.ai_draft_snapshot
+            if isinstance(snap, str):
+                try:
+                    snap = json.loads(snap)
+                except Exception:
+                    continue
+            if not isinstance(snap, dict):
                 continue
             fields = ["construction_part", "process", "personnel", "machinery", "materials", "completion", "issues"]
             modified_in_log = 0

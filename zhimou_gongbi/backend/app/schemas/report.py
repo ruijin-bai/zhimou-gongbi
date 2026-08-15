@@ -14,9 +14,11 @@ class WeeklyReportBase(BaseModel):
 
 
 class WeeklyReportGenerate(BaseModel):
-    """生成周报请求"""
+    """生成周报请求（workpoint_id 留空=项目级汇总）"""
     week_start: date
-    workpoint_id: str
+    workpoint_id: Optional[str] = None
+    project_id: Optional[str] = None
+    regenerate: bool = False  # 已存在时是否覆盖重算（日报补充后刷新）
 
 
 class WeeklyReportUpdate(BaseModel):
@@ -58,9 +60,11 @@ class MonthlyReportBase(BaseModel):
 
 
 class MonthlyReportGenerate(BaseModel):
-    """生成月报请求"""
+    """生成月报请求（workpoint_id 留空=项目级汇总）"""
     month: str
-    workpoint_id: str
+    workpoint_id: Optional[str] = None
+    project_id: Optional[str] = None
+    regenerate: bool = False  # 已存在时是否覆盖重算（日报补充后刷新）
 
 
 class MonthlyReportUpdate(BaseModel):

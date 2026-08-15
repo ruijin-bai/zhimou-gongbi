@@ -3,7 +3,7 @@ import enum
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, String, DateTime, ForeignKey, Enum as SAEnum, JSON, Text
+from sqlalchemy import Column, String, BigInteger, DateTime, ForeignKey, Enum as SAEnum, JSON, Text
 from sqlalchemy import UUID
 from app.core.db_types import StrSafeUUID
 from sqlalchemy.orm import relationship
@@ -33,11 +33,12 @@ class SiteImage(Base):
     id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     project_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属项目")
     workpoint_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("workpoints.id", ondelete="CASCADE"), nullable=True, index=True, comment="所属工点（可选）")
-    part_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("construction_parts.id", ondelete="SET NULL"), nullable=True, index=True, comment="施工部位")
+    part_id = Column(StrSafeUUID(as_uuid=True), nullable=True, index=True, comment="«legacy» 施工部位ID（已废弃，恒为 NULL，保留兼容）")
     file_path = Column(String(500), nullable=False, comment="文件路径")
     thumbnail_path = Column(String(500), nullable=True, comment="缩略图路径")
     original_filename = Column(String(255), nullable=True, comment="原始文件名")
-    file_size = Column(String(50), nullable=True, comment="文件大小")
+    file_size = Column(String(50), nullable=True, comment="文件大小（展示用）")
+    file_size_bytes = Column(BigInteger, nullable=True, comment="文件大小（字节，可聚合/排序）")
     file_type = Column(String(50), nullable=True, comment="文件类型")
     capture_time = Column(DateTime, nullable=True, comment="拍摄时间(EXIF)")
     capture_method = Column(SAEnum(CaptureMethod), nullable=False, default=CaptureMethod.phone, comment="采集方式")
@@ -50,7 +51,6 @@ class SiteImage(Base):
     # 关系
     project = relationship("Project", back_populates="images")
     workpoint = relationship("Workpoint", back_populates="images")
-    part = relationship("ConstructionPart", back_populates="images")
     uploader = relationship("User", back_populates="uploaded_images", foreign_keys=[uploaded_by])
     recognition_result = relationship("RecognitionResult", back_populates="image", uselist=False, cascade="all, delete-orphan")
     daily_log_associations = relationship("DailyLogImage", back_populates="image")

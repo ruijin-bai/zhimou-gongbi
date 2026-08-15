@@ -96,26 +96,15 @@ const ImageDrawer: React.FC<Props> = ({ open, image, onClose, onRecognize, onGen
           </>
         )}
 
-        {/* 操作按钮 */}
+        {/* 操作按钮（识别/生成日报收敛到「影像识别」工作台，此处仅查看/管理） */}
         <Divider sx={{ my: 2, borderColor: '#E2E8F0' }} />
-        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-          <Button
-            variant="contained"
-            color="primary"
-            startIcon={<ImageSearchIcon />}
-            disabled={recognizing}
-            onClick={handleRecognize}
-          >
-            {image.recognition_status === 'recognized' ? '重新识别' : '开始识别'}
-          </Button>
-          {image.recognition_result && (
-            <Button variant="outlined" color="secondary" startIcon={<DescriptionIcon />} onClick={() => onGenerateLog?.(image.id)}>
-              生成日报
-            </Button>
-          )}
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
           <Button variant="outlined" startIcon={<VisibilityIcon />} onClick={handleViewOriginal}>
             查看原图
           </Button>
+          <Typography variant="caption" sx={{ color: '#90A0B0' }}>
+            AI 识别与生成日报请切换到「影像识别」工作台
+          </Typography>
         </Box>
       </Box>
     </Drawer>

@@ -41,7 +41,7 @@ const ImageCenterPage: React.FC = () => {
   })
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [batchLoading, setBatchLoading] = useState(false)
-  const [tab, setTab] = useState<number>(1) // 默认进入「影像检索」
+  const [tab, setTab] = useState<number>(0) // 默认进入「影像上传」（技术员主操作）
 
   const loadWorkpoints = useCallback(async () => {
     const res = await workpointsApi.list(undefined, currentProject?.id)
@@ -178,8 +178,8 @@ const ImageCenterPage: React.FC = () => {
         sx={{
           mb: 1, minHeight: 42, borderBottom: '1px solid #E2E8F0',
           '& .MuiTab-root': { textTransform: 'none', fontWeight: 600, fontSize: '0.9rem', minHeight: 42, color: '#5A6675' },
-          '& .Mui-selected': { color: '#1a73e8' },
-          '& .MuiTabs-indicator': { bgcolor: '#1a73e8', height: 3 },
+          '& .Mui-selected': { color: '#1565A0' },
+          '& .MuiTabs-indicator': { bgcolor: '#1565A0', height: 3 },
         }}
       >
         <Tab icon={<CloudUploadIcon />} iconPosition="start" label="影像上传" />
@@ -202,13 +202,13 @@ const ImageCenterPage: React.FC = () => {
                 checked={images.length > 0 && images.every((i) => selectedIds.has(i.id))}
                 indeterminate={images.some((i) => selectedIds.has(i.id)) && !images.every((i) => selectedIds.has(i.id))}
                 onChange={(e) => setSelectedIds(e.target.checked ? new Set(images.map((i) => i.id)) : new Set())}
-                sx={{ p: 0.3, color: '#1a73e8', '&.Mui-checked': { color: '#1a73e8' } }}
+                sx={{ p: 0.3, color: '#1565A0', '&.Mui-checked': { color: '#1565A0' } }}
               />
-              <Typography sx={{ fontWeight: 700, color: '#1a73e8', fontSize: '0.85rem', whiteSpace: 'nowrap' }}>
+              <Typography sx={{ fontWeight: 700, color: '#1565A0', fontSize: '0.85rem', whiteSpace: 'nowrap' }}>
                 已选 {selectedIds.size} 张
               </Typography>
               <Box sx={{ flexGrow: 1 }} />
-              <Button size="small" onClick={() => setSelectedIds(new Set(images.map((i) => i.id)))} sx={{ textTransform: 'none', fontWeight: 600, color: '#1a73e8', borderRadius: '8px' }}>
+              <Button size="small" onClick={() => setSelectedIds(new Set(images.map((i) => i.id)))} sx={{ textTransform: 'none', fontWeight: 600, color: '#1565A0', borderRadius: '8px' }}>
                 本页全选
               </Button>
               <Button size="small" onClick={() => setSelectedIds(new Set())} sx={{ textTransform: 'none', fontWeight: 600, color: '#5A6675', borderRadius: '8px' }}>

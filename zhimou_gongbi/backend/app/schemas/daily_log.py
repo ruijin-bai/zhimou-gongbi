@@ -12,6 +12,7 @@ class DailyLogBase(BaseModel):
     date: date
     workpoint_id: str
     weather: Optional[str] = None
+    crew: Optional[str] = None
     construction_part: Optional[str] = None
     process: Optional[str] = None
     personnel: Optional[str] = None
@@ -39,6 +40,7 @@ class DailyLogUpdate(BaseModel):
     date: Optional[date] = None
     workpoint_id: Optional[str] = None
     weather: Optional[str] = None
+    crew: Optional[str] = None
     construction_part: Optional[str] = None
     process: Optional[str] = None
     personnel: Optional[str] = None

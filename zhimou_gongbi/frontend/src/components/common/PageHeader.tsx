@@ -1,6 +1,7 @@
 /** PageHeader — 页面标题栏 */
 import React from 'react'
 import { Box, Typography, Breadcrumbs, Link } from '@mui/material'
+import { Link as RouterLink } from 'react-router-dom'
 import NavigateNextIcon from '@mui/icons-material/NavigateNext'
 
 interface PageHeaderProps {
@@ -18,19 +19,22 @@ const PageHeader: React.FC<PageHeaderProps> = ({ title, subtitle, breadcrumbs, a
           separator={<NavigateNextIcon fontSize="small" />}
           sx={{ mb: 1 }}
         >
-          {breadcrumbs.map((bc, i) => (
-            <Link
-              key={i}
-              href={bc.href}
-              sx={{
-                color: i === breadcrumbs.length - 1 ? '#1F2933' : '#5A6675',
-                textDecoration: 'none',
-                fontSize: 13,
-              }}
-            >
-              {bc.label}
-            </Link>
-          ))}
+          {breadcrumbs.map((bc, i) => {
+            const isLast = i === breadcrumbs.length - 1
+            const color = isLast ? '#1F2933' : '#5A6675'
+            if (!bc.href || isLast) {
+              return (
+                <Typography key={i} sx={{ color, fontSize: 13, fontWeight: isLast ? 600 : 400 }}>
+                  {bc.label}
+                </Typography>
+              )
+            }
+            return (
+              <Link key={i} component={RouterLink} to={bc.href} underline="none" sx={{ color, fontSize: 13, cursor: 'pointer' }}>
+                {bc.label}
+              </Link>
+            )
+          })}
         </Breadcrumbs>
       )}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

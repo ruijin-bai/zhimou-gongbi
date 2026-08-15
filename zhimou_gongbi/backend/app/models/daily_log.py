@@ -3,7 +3,7 @@ import enum
 import uuid
 from datetime import datetime, date, timezone
 
-from sqlalchemy import Column, String, Date, Integer, DateTime, ForeignKey, Enum as SAEnum, Text, Boolean, Numeric
+from sqlalchemy import Column, String, Date, Integer, DateTime, ForeignKey, Enum as SAEnum, Text, Boolean, Numeric, JSON
 from sqlalchemy import UUID
 from app.core.db_types import StrSafeUUID
 from sqlalchemy.orm import relationship
@@ -28,6 +28,7 @@ class DailyLog(Base):
     date = Column(Date, nullable=False, index=True, comment="日报日期")
     workpoint_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("workpoints.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属工点")
     weather = Column(String(100), nullable=True, comment="天气")
+    crew = Column(String(100), nullable=True, comment="分包队伍/班组（土方队/结构队/测量组等）")
     # 8 栏目内容
     construction_part = Column(Text, nullable=True, comment="施工部位")
     process = Column(Text, nullable=True, comment="工序内容")
@@ -51,9 +52,14 @@ class DailyLog(Base):
     created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="创建时间")
     updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False, comment="更新时间")
     submitted_at = Column(DateTime, nullable=True, comment="提交时间")
+    # 三级审批签名（交工资料"编制/复核/批准"）：
+    # 编制 = created_by；复核 = submitted_by（提交复核人）；批准 = approved_by/approved_at
+    submitted_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=True, comment="复核人（提交人）")
+    approved_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=True, comment="批准人")
+    approved_at = Column(DateTime, nullable=True, comment="批准时间")
     # 试点量化埋点：AI 草稿原始快照（from-recognition 创建时写入，提交时与最终内容对比算修改比）
     ai_generated = Column(Boolean, default=False, nullable=False, comment="是否由 AI 识别生成")
-    ai_draft_snapshot = Column(Text, nullable=True, comment="AI 草稿原始内容快照（JSON）")
+    ai_draft_snapshot = Column(JSON, nullable=True, comment="AI 草稿原始内容快照")
 
     # 关系
     project = relationship("Project", back_populates="daily_logs")
@@ -81,3 +87,18 @@ class DailyLogImage(Base):
 
     def __repr__(self) -> str:
         return f"<DailyLogImage log={self.daily_log_id} image={self.image_id}>"
+
+
+class DailyLogVersion(Base):
+    """日报历史版本快照 — 每次编辑保存上一版，可回看（交工资料留痕）"""
+    __tablename__ = "daily_log_versions"
+
+    id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    daily_log_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("daily_logs.id", ondelete="CASCADE"), nullable=False, index=True, comment="日报ID")
+    version = Column(Integer, nullable=False, comment="版本号（编辑前的最新版本）")
+    data = Column(Text, nullable=False, comment="该版本内容快照（JSON）")
+    created_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=True, comment="操作人")
+    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="快照时间")
+
+    def __repr__(self) -> str:
+        return f"<DailyLogVersion log={self.daily_log_id} v{self.version}>"

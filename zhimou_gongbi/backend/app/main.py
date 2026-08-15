@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.config import settings
@@ -109,6 +110,20 @@ async def global_exception_handler(request: Request, exc: Exception):
     return JSONResponse(
         status_code=500,
         content={"code": 500, "message": "服务器内部错误", "data": None},
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """422 参数校验错误 → 统一 envelope（替代 FastAPI 默认 {"detail":[...]} 形状）"""
+    errors = exc.errors()
+    first = errors[0] if errors else {}
+    loc = ".".join(str(p) for p in first.get("loc", []) if p not in ("body",))
+    msg = first.get("msg", "参数校验失败")
+    message = f"参数校验失败: {loc} {msg}" if loc else f"参数校验失败: {msg}"
+    return JSONResponse(
+        status_code=422,
+        content={"code": 422, "message": message, "data": None},
     )
 
 

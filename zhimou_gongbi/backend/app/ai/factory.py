@@ -1,6 +1,5 @@
 """AIServiceFactory — AI 供应商工厂（读取环境变量 + 显式 demo 模式）"""
 import logging
-import os
 
 from app.ai.base_provider import AIRecognitionProvider
 from app.ai.glm_provider import GLM4VProvider
@@ -44,14 +43,8 @@ class AIServiceFactory:
 
     @classmethod
     def is_demo_mode(cls) -> bool:
-        """是否开启 DEMO 模式。
-
-        NOTE: app/config.py 的 Settings 归安全工程师维护，当前未提供 DEMO_MODE 字段；
-        此处从环境变量 DEMO_MODE 读取（"1/true/yes/on" 视为开启）。
-        待后端在 app/config.py 的 Settings 中补充 `DEMO_MODE: bool = False`（env=DEMO_MODE）
-        后，可改为 `return settings.DEMO_MODE` 统一经配置中心管理。
-        """
-        return os.getenv("DEMO_MODE", "false").lower() in ("1", "true", "yes", "on")
+        """是否开启 DEMO 模式（由 Settings/DEMO_MODE 统一管理，规则引擎 + source=demo 诚实标注）"""
+        return settings.DEMO_MODE
 
     _instance: AIRecognitionProvider = None
     _initialized: bool = False

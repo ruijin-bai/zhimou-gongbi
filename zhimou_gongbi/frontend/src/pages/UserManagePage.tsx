@@ -9,6 +9,7 @@ import {
 import PersonAddIcon from '@mui/icons-material/PersonAdd'
 import EditIcon from '@mui/icons-material/Edit'
 import PageHeader from '../components/common/PageHeader'
+import ConfirmDialog from '../components/common/ConfirmDialog'
 import { usersApi } from '../api/users'
 import { projectsApi } from '../api/projects'
 import type { User, UserRole, Project } from '../types'
@@ -34,6 +35,10 @@ const UserManagePage: React.FC = () => {
     severity: 'success',
   })
   const [search, setSearch] = useState('')
+  const [pwdTarget, setPwdTarget] = useState<User | null>(null)
+  const [pwdValue, setPwdValue] = useState('')
+  const [savingPwd, setSavingPwd] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<User | null>(null)
 
   const loadUsers = useCallback(async () => {
     const res = await usersApi.list(1, 100)
@@ -207,24 +212,12 @@ const UserManagePage: React.FC = () => {
                 <TableCell sx={{ color: '#5A6675' }}>{formatDate(u.created_at)}</TableCell>
                 <TableCell>
                   <Button size="small" startIcon={<EditIcon />} onClick={() => openEdit(u)}>编辑</Button>
-                  <Button size="small" onClick={async () => {
-                    const pwd = prompt('输入新密码:')
-                    if (pwd) { await usersApi.resetPassword(u.id, pwd); alert('密码已重置') }
-                  }}>重置密码</Button>
+                  <Button size="small" onClick={() => { setPwdTarget(u); setPwdValue('') }}>重置密码</Button>
                   <Button
                     size="small"
                     color="error"
                     disabled={u.id === currentUser?.id}
-                    onClick={async () => {
-                      if (!window.confirm(`确认删除用户「${u.username}」(${u.full_name})？此操作不可撤销。`)) return
-                      try {
-                        await usersApi.delete(u.id)
-                        setSnackbar({ open: true, msg: `已删除用户「${u.username}」`, severity: 'success' })
-                        loadUsers()
-                      } catch (err: any) {
-                        setSnackbar({ open: true, msg: err?.response?.data?.message || err?.message || '删除失败', severity: 'error' })
-                      }
-                    }}
+                    onClick={() => setDeleteTarget(u)}
                   >
                     删除
                   </Button>
@@ -301,6 +294,69 @@ const UserManagePage: React.FC = () => {
           <Button variant="contained" onClick={handleEditSave} disabled={savingEdit}>{savingEdit ? '保存中…' : '保存'}</Button>
         </DialogActions>
       </Dialog>
+
+      {/* 重置密码（替换原生 prompt） */}
+      <Dialog open={!!pwdTarget} onClose={() => setPwdTarget(null)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ color: '#1F2933' }}>
+          重置密码{ pwdTarget ? ` · ${pwdTarget.username}` : ''}
+        </DialogTitle>
+        <DialogContent>
+          <TextField
+            fullWidth
+            label="新密码"
+            type="password"
+            value={pwdValue}
+            onChange={(e) => setPwdValue(e.target.value)}
+            placeholder="输入新密码"
+            sx={{ mt: 1 }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setPwdTarget(null)}>取消</Button>
+          <Button
+            variant="contained"
+            disabled={!pwdValue || savingPwd}
+            onClick={async () => {
+              if (!pwdTarget || !pwdValue) return
+              setSavingPwd(true)
+              try {
+                await usersApi.resetPassword(pwdTarget.id, pwdValue)
+                setSnackbar({ open: true, msg: `已重置「${pwdTarget.username}」的密码`, severity: 'success' })
+                setPwdTarget(null)
+              } catch (err: any) {
+                setSnackbar({ open: true, msg: err?.response?.data?.message || err?.message || '重置密码失败', severity: 'error' })
+              } finally {
+                setSavingPwd(false)
+              }
+            }}
+          >
+            {savingPwd ? '重置中…' : '确认重置'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* 删除用户确认（替换原生 confirm） */}
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title="删除用户"
+        content={`确认删除用户「${deleteTarget?.username}」(${deleteTarget?.full_name})？此操作不可撤销。`}
+        confirmText="删除"
+        cancelText="取消"
+        confirmColor="error"
+        onConfirm={async () => {
+          if (!deleteTarget) return
+          try {
+            await usersApi.delete(deleteTarget.id)
+            setSnackbar({ open: true, msg: `已删除用户「${deleteTarget.username}」`, severity: 'success' })
+            setDeleteTarget(null)
+            loadUsers()
+          } catch (err: any) {
+            setSnackbar({ open: true, msg: err?.response?.data?.message || err?.message || '删除失败', severity: 'error' })
+            setDeleteTarget(null)
+          }
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
 
       <Snackbar
         open={snackbar.open}

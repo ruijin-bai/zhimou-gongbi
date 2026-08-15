@@ -78,7 +78,7 @@ export interface TokenResponse {
 }
 
 // ===== 工点（多级分部分项树节点）=====
-export type NodeType = 'unit' | 'division' | 'subdivision' | 'inspection_batch'
+export type NodeType = 'single_item' | 'unit' | 'division' | 'subdivision' | 'inspection_batch'
 
 export interface Workpoint {
   id: string
@@ -99,6 +99,7 @@ export interface Workpoint {
   progress_percent: number | null
   quantity_value: number | null
   quantity_unit: string | null
+  unit_price: number | null
   output_value: number | null
   created_at: string
   updated_at: string
@@ -116,12 +117,19 @@ export interface OutputValueItem {
   node_type: string
   hierarchy_level: number
   progress_percent?: number | null
+  progress_source?: string | null
+  contract_value?: number | null
+  completed_value?: number | null
+  quantity_done?: number | null
+  quantity_unit?: string | null
   output_value?: number | null
 }
 
-/** 项目产值汇总（合计 + 明细） */
+/** 项目产值汇总（合同 + 已完成 + 完成度） */
 export interface OutputValueSummary {
   total_output_value: number
+  total_completed_value: number
+  overall_progress: number | null
   workpoint_count: number
   items: OutputValueItem[]
 }
@@ -142,6 +150,7 @@ export interface ConstructionPart {
 
 // ===== 工点共享常量（集中维护，见 ARCHITECTURE 第十一节）=====
 export const NODE_TYPE_LABELS: Record<NodeType, string> = {
+  single_item: '单项工程',
   unit: '单位工程',
   division: '分部工程',
   subdivision: '分项工程',
@@ -221,6 +230,7 @@ export interface DailyLog {
   date: string
   workpoint_id: string
   weather: string | null
+  crew?: string | null
   construction_part: string | null
   process: string | null
   personnel: string | null
@@ -244,6 +254,9 @@ export interface DailyLog {
   created_at: string
   updated_at: string
   submitted_at: string | null
+  submitted_by?: string | null
+  approved_by?: string | null
+  approved_at?: string | null
 }
 
 export interface DailyLogDetail extends DailyLog {
@@ -335,15 +348,6 @@ export interface IssueItem {
   count: number
 }
 
-export interface WorkpointSummaryItem {
-  workpoint_id: string
-  workpoint_name: string
-  today_log_status: string
-  total_logs: number
-  submitted_count: number
-  pending_count: number
-}
-
 /** 试点量化指标（编制耗时 + AI 草稿修改比） */
 export interface PilotMetrics {
   days: number
@@ -353,4 +357,34 @@ export interface PilotMetrics {
   ai_modified_field_ratio: number | null
   ai_usable_rate: number | null
   note?: string
+}
+
+// ===== 日报模板 =====
+export interface TemplateSection {
+  key: string
+  label: string
+  enabled?: boolean
+}
+
+export interface DailyLogTemplate {
+  id: string | null
+  name: string
+  project_id: string | null
+  sections: TemplateSection[]
+  is_active: boolean
+  created_at?: string | null
+  updated_at?: string | null
+}
+
+// ===== 跨项目对比 =====
+export interface ProjectCompareItem {
+  project_id: string
+  name: string
+  code: string
+  total_daily_logs: number
+  submitted_daily_logs: number
+  submission_rate: number
+  total_output_value: number
+  active_workpoints: number
+  total_images: number
 }

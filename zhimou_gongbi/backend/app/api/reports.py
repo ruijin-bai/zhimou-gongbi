@@ -40,14 +40,31 @@ async def generate_weekly_report(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """生成周报草稿"""
+    """生成周报草稿（按工点；项目级请用 generate-all 批量生成）"""
     # F-06：校验目标工点归属项目，越权返回 403
+    if not data.workpoint_id:
+        raise NotFoundException("请选择工点")
     wp = (await db.execute(select(Workpoint).where(Workpoint.id == data.workpoint_id))).scalar_one_or_none()
     if not wp:
         raise NotFoundException("工点不存在")
     await assert_project_access(user, str(wp.project_id) if wp.project_id else None, db)
-    result = await ReportService.generate_weekly_report(data.week_start.isoformat(), data.workpoint_id, db)
+    result = await ReportService.generate_weekly_report(data.week_start.isoformat(), data.workpoint_id, db, regenerate=data.regenerate)
     return ApiResponse.success(data=result, message="周报草稿生成成功")
+
+
+@router.post("/weekly/generate-all")
+async def generate_all_weekly_reports(
+    week_start: str,
+    project_id: Optional[UUID] = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """一键为项目下全部工点生成周报草稿（资料员批量操作）"""
+    eff = await effective_project_id(user, project_id, db)
+    if not eff:
+        return ApiResponse.success(data=[])
+    result = await ReportService.generate_all_weekly(week_start, str(eff), db)
+    return ApiResponse.success(data=result, message=f"已生成/刷新 {len(result)} 份周报")
 
 
 @router.get("/weekly/{report_id}")
@@ -111,14 +128,31 @@ async def generate_monthly_report(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """生成月报草稿"""
+    """生成月报草稿（按工点；项目级请用 generate-all 批量生成）"""
     # F-06：校验目标工点归属项目，越权返回 403
+    if not data.workpoint_id:
+        raise NotFoundException("请选择工点")
     wp = (await db.execute(select(Workpoint).where(Workpoint.id == data.workpoint_id))).scalar_one_or_none()
     if not wp:
         raise NotFoundException("工点不存在")
     await assert_project_access(user, str(wp.project_id) if wp.project_id else None, db)
-    result = await ReportService.generate_monthly_report(data.month, data.workpoint_id, db)
+    result = await ReportService.generate_monthly_report(data.month, data.workpoint_id, db, regenerate=data.regenerate)
     return ApiResponse.success(data=result, message="月报草稿生成成功")
+
+
+@router.post("/monthly/generate-all")
+async def generate_all_monthly_reports(
+    month: str,
+    project_id: Optional[UUID] = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """一键为项目下全部工点生成月报草稿（资料员批量操作）"""
+    eff = await effective_project_id(user, project_id, db)
+    if not eff:
+        return ApiResponse.success(data=[])
+    result = await ReportService.generate_all_monthly(month, str(eff), db)
+    return ApiResponse.success(data=result, message=f"已生成/刷新 {len(result)} 份月报")
 
 
 @router.get("/monthly/{report_id}")

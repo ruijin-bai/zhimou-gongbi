@@ -1,26 +1,27 @@
 /** ReportPage — 周报月报 */
 import React, { useState, useEffect, useCallback } from 'react'
-import { Box, Button, Grid, Card, CardContent, Typography, List, ListItem, ListItemText, Chip, Snackbar, Alert } from '@mui/material'
+import { Box, Button, Grid, Card, CardContent, Typography, List, ListItem, ListItemText, Chip } from '@mui/material'
 import AutoGraphIcon from '@mui/icons-material/AutoGraph'
 import PageHeader from '../components/common/PageHeader'
+import EmptyState from '../components/common/EmptyState'
 import PeriodSelector from '../components/report/PeriodSelector'
-import ReportPreview from '../components/report/ReportPreview'
 import ReportEditor from '../components/report/ReportEditor'
 import { workpointsApi } from '../api/workpoints'
 import { reportsApi } from '../api/reports'
 import { useProject } from '../store/ProjectContext'
-import type { Workpoint, WeeklyReport, MonthlyReport } from '../types'
+import { useUIContext } from '../store/UIContext'
+import type { Workpoint } from '../types'
 import { formatDate, today } from '../utils/dateUtils'
 
 const ReportPage: React.FC = () => {
   const { currentProject, projectKey } = useProject()
+  const { showSnackbar } = useUIContext()
   const [periodType, setPeriodType] = useState<'weekly' | 'monthly'>('weekly')
   const [dateValue, setDateValue] = useState(today())
   const [workpointId, setWorkpointId] = useState('')
   const [workpoints, setWorkpoints] = useState<Workpoint[]>([])
   const [reportList, setReportList] = useState<any[]>([])
   const [selectedReport, setSelectedReport] = useState<any>(null)
-  const [snackbar, setSnackbar] = useState<{ open: boolean; msg: string; severity: 'success' | 'error' }>({ open: false, msg: '', severity: 'success' })
 
   useEffect(() => {
     workpointsApi.list(undefined, currentProject?.id).then((res) => {
@@ -49,11 +50,23 @@ const ReportPage: React.FC = () => {
         : await reportsApi.generateMonthly(dateValue.slice(0, 7), workpointId)
       setSelectedReport(res.data)
       loadReports()
-      setSnackbar({ open: true, msg: `${periodType === 'weekly' ? '周报' : '月报'}草稿已生成`, severity: 'success' })
+      showSnackbar(`${periodType === 'weekly' ? '周报' : '月报'}草稿已生成`, 'success')
     } catch (err: any) {
       console.error('生成失败:', err)
-      const msg = err?.message || '生成失败，请稍后重试'
-      setSnackbar({ open: true, msg, severity: 'error' })
+      showSnackbar(err?.message || '生成失败，请稍后重试', 'error')
+    }
+  }
+
+  const handleGenerateAll = async () => {
+    if (!dateValue) return
+    try {
+      const res = periodType === 'weekly'
+        ? await reportsApi.generateAllWeekly(dateValue, currentProject?.id)
+        : await reportsApi.generateAllMonthly(dateValue.slice(0, 7), currentProject?.id)
+      loadReports()
+      showSnackbar(`已为全部工点生成/刷新 ${res.data?.length || 0} 份${periodType === 'weekly' ? '周报' : '月报'}`, 'success')
+    } catch (err: any) {
+      showSnackbar(err?.message || '批量生成失败', 'error')
     }
   }
 
@@ -69,9 +82,12 @@ const ReportPage: React.FC = () => {
         onWorkpointChange={setWorkpointId}
         workpoints={workpoints}
       />
-      <Box sx={{ mb: 2 }}>
+      <Box sx={{ mb: 2, display: 'flex', gap: 1 }}>
         <Button variant="contained" color="primary" startIcon={<AutoGraphIcon />} onClick={handleGenerate}>
           生成{periodType === 'weekly' ? '周报' : '月报'}草稿
+        </Button>
+        <Button variant="outlined" startIcon={<AutoGraphIcon />} onClick={handleGenerateAll} disabled={!workpoints.length}>
+          一键生成全部工点
         </Button>
       </Box>
       <Grid container spacing={2}>
@@ -99,22 +115,14 @@ const ReportPage: React.FC = () => {
           {selectedReport ? (
             <ReportEditor report={selectedReport} type={periodType} onSaved={loadReports} />
           ) : (
-            <ReportPreview report={null} type={periodType} />
+            <EmptyState
+              icon={<AutoGraphIcon sx={{ fontSize: 40, color: '#CBD5E1' }} />}
+              title="选择一个报表查看，或点击「生成草稿」"
+              description="周月报由本周/本月已提交日报自动汇总生成，含人天、机械、工程量、产值、完成度结构化统计"
+            />
           )}
         </Grid>
       </Grid>
-
-      {/* 生成结果反馈 */}
-      <Snackbar
-        open={snackbar.open}
-        autoHideDuration={3500}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
-      >
-        <Alert severity={snackbar.severity} variant="filled" sx={{ width: '100%' }} onClose={() => setSnackbar((s) => ({ ...s, open: false }))}>
-          {snackbar.msg}
-        </Alert>
-      </Snackbar>
     </Box>
   )
 }

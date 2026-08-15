@@ -17,7 +17,6 @@ const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded, onError }) => 
   const [dragOver, setDragOver] = useState(false)
   const [files, setFiles] = useState<File[]>([])
   const [uploading, setUploading] = useState(false)
-  const [progress, setProgress] = useState(0)
   const [workpointId, setWorkpointId] = useState('')
   const [captureMethod, setCaptureMethod] = useState<CaptureMethod>('phone')
   const { currentProject } = useProject()
@@ -39,10 +38,8 @@ const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded, onError }) => 
   const handleUpload = async () => {
     if (files.length === 0) return
     setUploading(true)
-    setProgress(0)
     try {
-      const res = await imagesApi.upload(files, workpointId || undefined, undefined, captureMethod, currentProject?.id)
-      setProgress(100)
+      await imagesApi.upload(files, workpointId || undefined, undefined, captureMethod, currentProject?.id)
       setFiles([])
       onUploaded?.()
     } catch (err: any) {
@@ -98,7 +95,7 @@ const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded, onError }) => 
       {files.length > 0 && (
         <Box sx={{ mt: 2 }}>
           <Typography variant="body2" sx={{ color: '#5A6675', mb: 1 }}>已选择 {files.length} 个文件</Typography>
-          {uploading && <LinearProgress variant="determinate" value={progress} sx={{ mb: 1 }} />}
+          {uploading && <LinearProgress sx={{ mb: 1 }} />}
           <Button variant="contained" color="primary" onClick={handleUpload} disabled={uploading || files.length === 0}>
             {uploading ? '上传中...' : `上传 ${files.length} 个文件`}
           </Button>

@@ -1,28 +1,15 @@
-/** OutputValuePage — 产值统计独立聚合页（按项目聚合工点 output_value） */
+/** OutputValuePage — 产值统计独立聚合页（合同产值 vs 已完成产值，从日报汇集） */
 import React, { useState, useEffect, useCallback } from 'react'
 import {
-  Box,
-  Card,
-  CardContent,
-  CircularProgress,
-  Typography,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
+  Box, Card, CardContent, CircularProgress, Typography,
+  Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper, Tooltip,
 } from '@mui/material'
 import PageHeader from '../components/common/PageHeader'
 import { workpointsApi } from '../api/workpoints'
 import { useProject } from '../store/ProjectContext'
+import { formatYuan } from '../utils/formatMoney'
 import type { OutputValueSummary, NodeType } from '../types'
 import { NODE_TYPE_LABELS } from '../types'
-
-/** 千分位 + 两位小数格式化（元） */
-const formatYuan = (value: number): string =>
-  value.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 const OutputValuePage: React.FC = () => {
   const { currentProject, projectKey } = useProject()
@@ -52,16 +39,16 @@ const OutputValuePage: React.FC = () => {
     load()
   }, [load, projectKey])
 
-  const total = data ? data.total_output_value ?? 0 : 0
+  const completed = data?.total_completed_value ?? 0
+  const contract = data?.total_output_value ?? 0
+  const progress = data?.overall_progress
 
   return (
     <Box>
       <PageHeader
         title="产值统计"
         subtitle={
-          currentProject
-            ? `${currentProject.name} — 工点进度产值聚合（最小可用）`
-            : '工点进度产值聚合（最小可用）'
+          currentProject ? `${currentProject.name} — 已完成产值从日报结构化数据汇集` : '已完成产值从日报结构化数据汇集'
         }
       />
 
@@ -71,18 +58,22 @@ const OutputValuePage: React.FC = () => {
         </Box>
       ) : (
         <Box>
-          {/* 大数字：项目累计产值 */}
-          <Card sx={{ mb: 3, bgcolor: '#1565A0', color: '#fff' }}>
-            <CardContent>
-              <Typography variant="body2" sx={{ opacity: 0.85 }}>
-                项目累计产值（元）
-              </Typography>
-              <Typography variant="h3" sx={{ fontWeight: 700, mt: 1 }}>
-                {formatYuan(total)}
-              </Typography>
-              <Typography variant="caption" sx={{ opacity: 0.8 }}>
-                工点数量：{data ? data.workpoint_count : 0}
-              </Typography>
+          {/* 大数字：已完成产值（头条，真实数据） */}
+          <Card sx={{ mb: 2, bgcolor: '#1565A0', color: '#fff' }}>
+            <CardContent sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+              <Box>
+                <Typography variant="body2" sx={{ opacity: 0.85 }}>已完成产值（日报汇集，元）</Typography>
+                <Typography variant="h3" sx={{ fontWeight: 700, mt: 1 }}>
+                  {formatYuan(completed)}
+                </Typography>
+              </Box>
+              <Box sx={{ textAlign: 'right' }}>
+                <Typography variant="body2" sx={{ opacity: 0.85 }}>合同产值</Typography>
+                <Typography variant="h5" sx={{ fontWeight: 600, mt: 0.5 }}>{formatYuan(contract)}</Typography>
+                <Typography variant="caption" sx={{ opacity: 0.85 }}>
+                  {progress !== null ? `整体完成率 ${progress}%` : '未配置合同产值，完成率以工点形象进度展示'}
+                </Typography>
+              </Box>
             </CardContent>
           </Card>
 
@@ -93,26 +84,37 @@ const OutputValuePage: React.FC = () => {
                 <TableRow sx={{ bgcolor: '#F4F6F9' }}>
                   <TableCell sx={{ fontWeight: 600 }}>名称</TableCell>
                   <TableCell sx={{ fontWeight: 600 }}>类型</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">进度%</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">产值（元）</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }} align="right">已完成产值（元）</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }} align="right">合同产值（元）</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }} align="right">完成度</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {data && data.items.length > 0 ? (
                   data.items.map((item) => (
                     <TableRow key={item.id} hover>
-                      <TableCell>{item.name}</TableCell>
-                      <TableCell>
-                        {NODE_TYPE_LABELS[item.node_type as NodeType] ?? item.node_type}
+                      <TableCell sx={{ fontWeight: 500 }}>{item.name}</TableCell>
+                      <TableCell>{NODE_TYPE_LABELS[item.node_type as NodeType] ?? item.node_type}</TableCell>
+                      <TableCell align="right" sx={{ color: '#1565A0', fontWeight: 600 }}>
+                        {formatYuan(item.completed_value ?? 0)}
                       </TableCell>
-                      <TableCell align="right">{item.progress_percent ?? '-'}</TableCell>
-                      <TableCell align="right">{formatYuan(item.output_value ?? 0)}</TableCell>
+                      <TableCell align="right" sx={{ color: '#5A6675' }}>
+                        {item.contract_value != null ? formatYuan(item.contract_value) : '-'}
+                      </TableCell>
+                      <TableCell align="right">
+                        {item.progress_percent != null ? `${item.progress_percent}%` : '-'}
+                        {item.progress_source === 'completed/contract' && (
+                          <Tooltip title="完成度 = 已完成产值 / 合同产值">
+                            <Typography component="span" variant="caption" sx={{ color: '#9AA3B0', ml: 0.5 }}>产值口径</Typography>
+                          </Tooltip>
+                        )}
+                      </TableCell>
                     </TableRow>
                   ))
                 ) : (
                   <TableRow>
-                    <TableCell colSpan={4} align="center" sx={{ color: '#90A0B0', py: 4 }}>
-                      暂无工点产值数据
+                    <TableCell colSpan={5} align="center" sx={{ color: '#90A0B0', py: 4 }}>
+                      暂无产值数据，填写日报的结构化产值后自动汇集
                     </TableCell>
                   </TableRow>
                 )}

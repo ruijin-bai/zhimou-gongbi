@@ -6,9 +6,11 @@ import { AppBar, Toolbar, IconButton, Typography, Box, Avatar, Menu, MenuItem, B
 import MenuIcon from '@mui/icons-material/Menu'
 import LogoutIcon from '@mui/icons-material/Logout'
 import BusinessIcon from '@mui/icons-material/Business'
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { useProject } from '../../store/ProjectContext'
+import { useDemo } from '../demo/DemoProvider'
 import { ROLE_LABELS } from '../../utils/constants'
 
 interface TopBarProps {
@@ -20,6 +22,7 @@ const TopBar: React.FC<TopBarProps> = ({ onMenuClick, sidebarWidth }) => {
   const navigate = useNavigate()
   const { user, logout } = useAuth()
   const { projects, currentProject, setCurrentProject, canSwitchProject, noProjectAssigned } = useProject()
+  const { start: startDemo } = useDemo()
   const [anchorEl, setAnchorEl] = React.useState<HTMLElement | null>(null)
 
   const handleLogout = () => {
@@ -113,6 +116,15 @@ const TopBar: React.FC<TopBarProps> = ({ onMenuClick, sidebarWidth }) => {
         </FormControl>
 
         <Box sx={{ flexGrow: 1 }} />
+        <Button
+          size="small"
+          variant="outlined"
+          startIcon={<AutoAwesomeIcon sx={{ fontSize: 18, color: '#E07B39' }} />}
+          onClick={startDemo}
+          sx={{ mr: 1.5, color: '#1565A0', borderColor: '#D0D9E4', textTransform: 'none', fontWeight: 600 }}
+        >
+          产品演示
+        </Button>
         {user && (
           <>
             <Chip

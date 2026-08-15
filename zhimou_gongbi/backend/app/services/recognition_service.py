@@ -1,7 +1,7 @@
 """RecognitionService — AI 识别调度 + 结果管理 + 日报草稿生成"""
 import asyncio
 import logging
-from datetime import datetime
+import os
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import select
@@ -15,8 +15,9 @@ from app.core.exceptions import NotFoundException
 from app.core.permissions import assert_project_access
 from app.models.image import SiteImage, RecognitionStatus
 from app.models.recognition import RecognitionResult, RecognitionSource
-from app.models.workpoint import Workpoint, ConstructionPart
+from app.models.workpoint import Workpoint
 from app.schemas.recognition import RecognitionResultUpdate
+from app.utils.video import VIDEO_EXTS, extract_video_frames
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,7 @@ class RecognitionService:
         # 获取影像
         result = await db.execute(
             select(SiteImage)
-            .options(selectinload(SiteImage.workpoint), selectinload(SiteImage.part))
+            .options(selectinload(SiteImage.workpoint))
             .where(SiteImage.id == image_id)
         )
         image = result.scalar_one_or_none()
@@ -58,14 +59,18 @@ class RecognitionService:
         # 构建元数据
         metadata: Dict[str, Any] = {
             "workpoint_name": image.workpoint.name if image.workpoint else "",
-            "part_name": image.part.name if image.part else "",
             "capture_method": image.capture_method.value if image.capture_method else "phone",
             "capture_time": image.capture_time.isoformat() if image.capture_time else None,
         }
 
         # 调用识别（DEMO 模式走规则引擎；真实模式无 Key 会在此抛 AIServiceUnavailable）
+        ext = os.path.splitext(image.file_path)[1].lower() if image.file_path else ""
         try:
-            elements = await provider.recognize(image.file_path, metadata)
+            if ext in VIDEO_EXTS:
+                # 短视频/无人机航拍：抽帧逐帧识别后聚合
+                elements = await RecognitionService._recognize_video(provider, image.file_path, metadata)
+            else:
+                elements = await provider.recognize(image.file_path, metadata)
         except AIServiceUnavailable:
             # 明确错误，不静默降级、不伪造高置信度
             raise
@@ -86,6 +91,51 @@ class RecognitionService:
         logger.info("识别完成: image=%s, source=%s, confidence=%s, needs_review=%s",
                     image_id, elements.source, elements.confidence, elements.needs_review)
         return elements.to_dict()
+
+    @staticmethod
+    async def _recognize_video(provider, video_path: str, metadata: Dict[str, Any]) -> RecognitionElements:
+        """短视频识别：ffmpeg 抽关键帧 → 逐帧调用多模态识别 → 聚合 7 要素。
+
+        每帧结果各字段去重合并；置信度取各帧均值；任一帧成功即算成功。
+        """
+        frames = extract_video_frames(video_path)
+        if not frames:
+            raise AIServiceUnavailable("无法从视频中提取画面帧（ffmpeg 不可用或视频损坏）")
+
+        results: List[RecognitionElements] = []
+        for frame in frames:
+            try:
+                el = await provider.recognize(frame, metadata)
+                results.append(el)
+            except Exception as e:  # 单帧失败跳过，不整体失败
+                logger.warning("视频帧识别失败（跳过该帧）: %s", e)
+            finally:
+                try:
+                    os.remove(frame)
+                except OSError:
+                    pass
+
+        if not results:
+            raise AIServiceUnavailable("视频全部帧识别失败")
+
+        # 聚合：各字段保序去重合并，置信度取均值
+        merged = RecognitionElements(
+            source=results[0].source,
+            ai_provider=results[0].ai_provider,
+            is_demo=results[0].is_demo,
+            original_elements={**results[0].original_elements, "video_frames": len(results)},
+        )
+        for field in ["construction_part", "process", "personnel", "machinery",
+                      "materials", "completion_status", "issues"]:
+            values: List[str] = []
+            for el in results:
+                v = getattr(el, field)
+                if v and isinstance(v, str) and v.strip():
+                    values.append(v.strip())
+            if values:
+                setattr(merged, field, "；".join(_ordered_dedup(values)))
+        merged.confidence = round(sum(r.confidence for r in results) / len(results), 3)
+        return merged
 
     @staticmethod
     async def recognize_batch(image_ids: List[str], db: AsyncSession, user: Optional[object] = None) -> List[dict]:
@@ -126,7 +176,9 @@ class RecognitionService:
             result.confidence = elements.confidence
             result.source = RecognitionSource(elements.source)
             result.ai_provider = elements.ai_provider
-            result.original_elements = _merge_meta(elements)
+            result.original_elements = elements.original_elements
+            result.is_demo = elements.is_demo
+            result.needs_review = elements.needs_review
         else:
             # 创建新结果
             result = RecognitionResult(
@@ -141,7 +193,9 @@ class RecognitionService:
                 confidence=elements.confidence,
                 source=RecognitionSource(elements.source),
                 ai_provider=elements.ai_provider,
-                original_elements=_merge_meta(elements),
+                original_elements=elements.original_elements,
+                is_demo=elements.is_demo,
+                needs_review=elements.needs_review,
             )
             db.add(result)
 
@@ -257,14 +311,6 @@ def _validate_and_sanitize(elements: RecognitionElements) -> RecognitionElements
     return elements
 
 
-def _merge_meta(elements: RecognitionElements) -> dict:
-    """合并原始结果 + 演示/待复核标记，供持久化（避免新增 DB 列）"""
-    meta = dict(elements.original_elements or {})
-    meta["is_demo"] = bool(elements.is_demo)
-    meta["needs_review"] = bool(elements.needs_review)
-    return meta
-
-
 def _result_to_dict(rec: RecognitionResult) -> dict:
     """RecognitionResult 转 dict"""
     return {
@@ -281,8 +327,8 @@ def _result_to_dict(rec: RecognitionResult) -> dict:
             "source": rec.source.value if rec.source else "rule_engine",
             "ai_provider": rec.ai_provider,
             "original_elements": rec.original_elements,
-            "is_demo": bool((rec.original_elements or {}).get("is_demo", rec.source == RecognitionSource.demo)),
-            "needs_review": bool((rec.original_elements or {}).get("needs_review", False)),
+            "is_demo": bool(rec.is_demo) if hasattr(rec, 'is_demo') else bool((rec.original_elements or {}).get("is_demo", False)),
+            "needs_review": bool(rec.needs_review) if hasattr(rec, 'needs_review') else bool((rec.original_elements or {}).get("needs_review", False)),
             "created_at": rec.created_at.isoformat() if rec.created_at else None,
             "updated_at": rec.updated_at.isoformat() if rec.updated_at else None,
         }

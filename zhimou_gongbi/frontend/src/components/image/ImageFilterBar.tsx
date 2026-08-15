@@ -11,7 +11,6 @@ interface Props {
   uploaders?: UploaderBrief[]
   filters: {
     workpoint_id?: string
-    part_id?: string
     recognition_status?: string
     capture_method?: string
     /** 上传人：''=全部；'me'=当前用户；否则为 userId */

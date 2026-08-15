@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     APP_VERSION: str = "2.0.0"
     # 生产默认关闭 DEBUG（同时控制 SQLAlchemy echo 与 /docs、/redoc 挂载）
     DEBUG: bool = False
+    # 演示模式：使用规则引擎并诚实标注 source=demo（低置信度，不冒充真实 AI）
+    DEMO_MODE: bool = False
 
     # ----- 数据库 -----
     DATABASE_URL: str = "postgresql+asyncpg://zhimou:zhimou123@localhost:5432/zhimou"

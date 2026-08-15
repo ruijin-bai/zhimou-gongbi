@@ -29,6 +29,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import CalendarTodayIcon from '@mui/icons-material/CalendarToday'
 import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary'
+import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import type { SiteImage } from '../../types'
 import { RECOGNITION_STATUS_LABELS, RECOGNITION_STATUS_COLORS } from '../../utils/constants'
 import AuthImage from './AuthImage'
@@ -104,8 +105,9 @@ function ImageCard({
   /* 兼容 MIME type("image/jpeg") 和 纯扩展名("jpg"/"png") */
   const ft = (img.file_type || '').toLowerCase()
   const isImageType = ft.startsWith('image/') ||
-                       ['jpg','jpeg','png','gif','webp','bmp','svg','heic','heif','avif'].includes(ft.replace('image/', '')) || 
+                       ['jpg','jpeg','png','gif','webp','bmp','svg','heic','heif','avif'].includes(ft.replace('image/', '')) ||
                        /\.(jpe?g|png|gif|webp|bmp|svg|heic|avif)$/i.test(img.original_filename || '')
+  const isVideoType = ft === 'mp4' || ft === 'mov' || /\.(mp4|mov)$/i.test(img.original_filename || '')
 
   return (
     <Card
@@ -113,7 +115,7 @@ function ImageCard({
         position: 'relative',
         borderRadius: '12px',
         overflow: 'hidden',
-        border: selected ? '1px solid #1a73e8' : '1px solid #E8ECF0',
+        border: selected ? '1px solid #1565A0' : '1px solid #E8ECF0',
         boxShadow: selected
           ? '0 0 0 2px rgba(26,115,232,0.35), 0 1px 3px rgba(0,0,0,0.06)'
           : '0 1px 3px rgba(0,0,0,0.06)',
@@ -153,8 +155,8 @@ function ImageCard({
             />
           )}
 
-          {/* 实际图片 */}
-          {isImageType && (
+          {/* 实际图片 / 视频首帧缩略图 */}
+          {(isImageType || isVideoType) && (
             <AuthImage
               imageId={img.id}
               kind="thumbnail"
@@ -170,11 +172,37 @@ function ImageCard({
             />
           )}
 
-          {/* 图片加载失败 / 非图片类型 → 占位图标 */}
-          {(error || !isImageType) && (
+          {/* 视频播放角标 */}
+          {isVideoType && (
             <Box
               sx={{
-                display: (error || !isImageType) && (loaded || !isImageType) ? 'flex' : 'none',
+                position: 'absolute',
+                top: '50%',
+                left: '50%',
+                transform: 'translate(-50%, -50%)',
+                width: 44,
+                height: 44,
+                borderRadius: '50%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                bgcolor: 'rgba(0,0,0,0.55)',
+                backdropFilter: 'blur(4px)',
+                border: '2px solid rgba(255,255,255,0.85)',
+                color: '#fff',
+                zIndex: 3,
+                pointerEvents: 'none',
+              }}
+            >
+              <PlayArrowIcon sx={{ fontSize: 26 }} />
+            </Box>
+          )}
+
+          {/* 图片加载失败 / 非图片非视频类型 → 占位图标 */}
+          {(error || (!isImageType && !isVideoType)) && (
+            <Box
+              sx={{
+                display: (error || (!isImageType && !isVideoType)) && (loaded || (!isImageType && !isVideoType)) ? 'flex' : 'none',
                 flexDirection: 'column',
                 alignItems: 'center',
                 gap: 0.8,
@@ -224,7 +252,7 @@ function ImageCard({
                 '&.Mui-checked': { color: '#fff' },
                 bgcolor: selected ? 'rgba(26,115,232,0.95)' : 'rgba(0,0,0,0.4)',
                 borderRadius: '6px',
-                '&:hover': { bgcolor: selected ? '#1a73e8' : 'rgba(0,0,0,0.55)' },
+                '&:hover': { bgcolor: selected ? '#1565A0' : 'rgba(0,0,0,0.55)' },
               }}
               icon={
                 <Box
@@ -313,7 +341,7 @@ function ImageCard({
               width: 7,
               height: 7,
               borderRadius: '50%',
-              bgcolor: isImageType ? '#4A90D9' : '#8E95A1',
+              bgcolor: isImageType ? '#3D83BD' : '#8E95A1',
               flexShrink: 0,
               mt: 0.15,
             }}
@@ -424,10 +452,10 @@ const ImageGrid: React.FC<Props> = ({
                   onClick={(e) => e.stopPropagation()}
                   onChange={() => onToggleSelectGroup(items.map((i) => i.id), !items.every((i) => selectedIds?.has(i.id)))}
                   size="small"
-                  sx={{ p: 0.3, mr: 0.3, color: '#4A90D9', '&.Mui-checked': { color: '#1a73e8' } }}
+                  sx={{ p: 0.3, mr: 0.3, color: '#3D83BD', '&.Mui-checked': { color: '#1565A0' } }}
                 />
               )}
-              <CalendarTodayIcon sx={{ fontSize: 18, color: '#4A90D9', mr: 0.5 }} />
+              <CalendarTodayIcon sx={{ fontSize: 18, color: '#3D83BD', mr: 0.5 }} />
               <Typography
                 sx={{ fontWeight: 700, color: '#1F2933', fontSize: '0.88rem', letterSpacing: '0.02em' }}
               >
@@ -519,10 +547,10 @@ const ImageGrid: React.FC<Props> = ({
                 fontWeight: 600,
                 fontSize: '0.85rem',
                 '&.Mui-selected': {
-                  bgcolor: '#1a73e8',
+                  bgcolor: '#1565A0',
                   color: '#fff',
                   boxShadow: '0 2px 8px rgba(26,115,232,0.35)',
-                  '&:hover': { bgcolor: '#1557b0' },
+                  '&:hover': { bgcolor: '#0F4E7A' },
                 },
                 '&:hover': { bgcolor: '#E8F0FE', textDecoration: 'none' },
               },

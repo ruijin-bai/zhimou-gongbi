@@ -1,6 +1,7 @@
 """DailyLogService — 日报 CRUD + 状态流转 + 影像绑定"""
 import json
 import logging
+import re
 from datetime import datetime, timezone
 from typing import List, Optional
 
@@ -16,6 +17,67 @@ from app.schemas.daily_log import DailyLogCreate, DailyLogUpdate
 from app.services.recognition_service import RecognitionService
 
 logger = logging.getLogger(__name__)
+
+# 从识别文本解析结构化数量（"施工组8人"→8；"挖掘机×2"→2），让 AI 草稿带真实数字
+_PERSON_RE = re.compile(r"(\d+)\s*人")
+_MACHINE_UNIT_RE = re.compile(r"(\d+)\s*[台套辆]")
+_MULT_RE = re.compile(r"×\s*(\d+)")
+_QTY_RE = re.compile(r"([\d.]+)\s*([m㎡t根片延米kg吨方]+)")
+
+
+def _parse_personnel_count(text: Optional[str]) -> Optional[int]:
+    if not text:
+        return None
+    total = sum(int(m) for m in _PERSON_RE.findall(text))
+    return total or None
+
+
+def _parse_machinery_count(text: Optional[str]) -> Optional[int]:
+    if not text:
+        return None
+    total = sum(int(m) for m in _MACHINE_UNIT_RE.findall(text)) + sum(int(m) for m in _MULT_RE.findall(text))
+    return total or None
+
+
+def _parse_quantity(text: Optional[str]):
+    """从材料/完成文本解析「数值 单位」，返回 (quantity, unit) 或 (None, None)"""
+    if not text:
+        return None, None
+    m = _QTY_RE.search(text)
+    if m:
+        return float(m.group(1)), m.group(2)
+    return None, None
+
+
+def _auto_output_value(quantity_done, unit_price):
+    """BOQ 认价：产值 = 工程量 × 单价（有单价时作为权威口径，覆盖手填产值）"""
+    if quantity_done is not None and unit_price:
+        return round(float(quantity_done) * float(unit_price), 2)
+    return None
+
+
+def _log_content_dict(log) -> dict:
+    """日报内容快照（版本留痕用）"""
+    return {
+        "date": log.date.isoformat() if log.date else None,
+        "workpoint_id": str(log.workpoint_id) if log.workpoint_id else None,
+        "weather": log.weather,
+        "crew": log.crew,
+        "construction_part": log.construction_part,
+        "process": log.process,
+        "personnel": log.personnel,
+        "machinery": log.machinery,
+        "materials": log.materials,
+        "completion": log.completion,
+        "issues": log.issues,
+        "next_day_plan": log.next_day_plan,
+        "personnel_count": log.personnel_count,
+        "machinery_count": log.machinery_count,
+        "quantity_done": float(log.quantity_done) if log.quantity_done is not None else None,
+        "quantity_unit": log.quantity_unit,
+        "completion_percent": log.completion_percent,
+        "daily_output_value": float(log.daily_output_value) if log.daily_output_value is not None else None,
+    }
 
 
 class DailyLogService:
@@ -52,14 +114,17 @@ class DailyLogService:
         result = await db.execute(query.offset((page - 1) * page_size).limit(page_size))
         logs = result.scalars().all()
 
-        # 获取每个日报的影像数
-        items = []
-        for log in logs:
-            img_count_result = await db.execute(
-                select(func.count()).select_from(DailyLogImage).where(DailyLogImage.daily_log_id == log.id)
+        # 一次聚合查出当前页日报的影像数（GROUP BY，替代循环 N+1）
+        img_counts = {}
+        if logs:
+            log_ids = [log.id for log in logs]
+            count_rows = await db.execute(
+                select(DailyLogImage.daily_log_id, func.count())
+                .where(DailyLogImage.daily_log_id.in_(log_ids))
+                .group_by(DailyLogImage.daily_log_id)
             )
-            img_count = img_count_result.scalar()
-            items.append(_log_to_dict(log, img_count))
+            img_counts = {str(rid): cnt for rid, cnt in count_rows.all()}
+        items = [_log_to_dict(log, img_counts.get(str(log.id), 0)) for log in logs]
 
         return {
             "items": items,
@@ -83,6 +148,7 @@ class DailyLogService:
             date=data.date,
             workpoint_id=data.workpoint_id,
             weather=data.weather,
+            crew=data.crew,
             construction_part=data.construction_part,
             process=data.process,
             personnel=data.personnel,
@@ -91,10 +157,18 @@ class DailyLogService:
             completion=data.completion,
             issues=data.issues,
             next_day_plan=data.next_day_plan,
+            personnel_count=data.personnel_count,
+            machinery_count=data.machinery_count,
+            quantity_done=data.quantity_done,
+            quantity_unit=data.quantity_unit,
+            completion_percent=data.completion_percent,
             status=DailyLogStatus.draft,
             created_by=user_id,
             version=1,
         )
+        # BOQ 认价：工点有单价时产值=工程量×单价自动算（权威口径）；无单价则用技术员手填
+        auto_val = _auto_output_value(data.quantity_done, workpoint.unit_price)
+        log.daily_output_value = auto_val if auto_val is not None else data.daily_output_value
         db.add(log)
         await db.flush()
 
@@ -123,6 +197,11 @@ class DailyLogService:
         # 获取聚合识别结果
         draft_data = await RecognitionService.generate_daily_log_draft(image_ids, db)
 
+        # 从识别文本解析结构化数量（"施工组8人"→8；"挖掘机×2"→2；材料"500 m³"→工程量）
+        personnel_count = _parse_personnel_count(draft_data.get("personnel"))
+        machinery_count = _parse_machinery_count(draft_data.get("machinery"))
+        qty, qty_unit = _parse_quantity(draft_data.get("materials") or draft_data.get("completion") or draft_data.get("process"))
+
         # 查询工点获取 project_id
         from app.models.workpoint import Workpoint
         wp_result = await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))
@@ -133,7 +212,7 @@ class DailyLogService:
             project_id=project_id,
             date=date,
             workpoint_id=workpoint_id,
-            weather="晴",
+            weather=None,  # AI 无法从单张照片推断天气，留空由技术员填写，杜绝造假
             construction_part=draft_data.get("construction_part"),
             process=draft_data.get("process"),
             personnel=draft_data.get("personnel"),
@@ -141,13 +220,17 @@ class DailyLogService:
             materials=draft_data.get("materials"),
             completion=draft_data.get("completion"),
             issues=draft_data.get("issues"),
-            next_day_plan="待补充",
+            next_day_plan=None,  # 次日计划需技术员按现场安排填写
+            personnel_count=personnel_count,
+            machinery_count=machinery_count,
+            quantity_done=qty,
+            quantity_unit=qty_unit,
             status=DailyLogStatus.draft,
             created_by=user_id,
             version=1,
             # 试点量化埋点：标记 AI 生成 + 写入原始草稿快照（提交时对比算修改比）
             ai_generated=True,
-            ai_draft_snapshot=json.dumps({
+            ai_draft_snapshot={
                 "construction_part": draft_data.get("construction_part"),
                 "process": draft_data.get("process"),
                 "personnel": draft_data.get("personnel"),
@@ -155,8 +238,11 @@ class DailyLogService:
                 "materials": draft_data.get("materials"),
                 "completion": draft_data.get("completion"),
                 "issues": draft_data.get("issues"),
-            }, ensure_ascii=False),
+            },
         )
+        # BOQ 认价：工点有单价时产值=工程量×单价（从识别文本解析出的工程量）
+        if workpoint and workpoint.unit_price and qty is not None:
+            log.daily_output_value = _auto_output_value(qty, workpoint.unit_price)
         db.add(log)
         await db.flush()
 
@@ -205,13 +291,28 @@ class DailyLogService:
         if log.status not in (DailyLogStatus.draft, DailyLogStatus.returned):
             raise ValidationException("当前状态不允许编辑")
 
-        for field in ["date", "workpoint_id", "weather", "construction_part", "process",
+        # 版本留痕：编辑前保存当前内容快照（交工资料历史可查）
+        from app.models.daily_log import DailyLogVersion
+        db.add(DailyLogVersion(
+            daily_log_id=log.id,
+            version=log.version,
+            data=json.dumps(_log_content_dict(log), ensure_ascii=False),
+            created_by=user_id,
+        ))
+
+        for field in ["date", "workpoint_id", "weather", "crew", "construction_part", "process",
                        "personnel", "machinery", "materials", "completion", "issues", "next_day_plan",
                        "personnel_count", "machinery_count", "quantity_done", "quantity_unit",
                        "completion_percent", "daily_output_value"]:
             value = getattr(data, field, None)
             if value is not None:
                 setattr(log, field, value)
+
+        # BOQ 认价：工点有单价时，产值按当前工程量×单价自动重算（权威口径，防手填勾稽断裂）
+        from app.models.workpoint import Workpoint
+        wp = (await db.execute(select(Workpoint).where(Workpoint.id == log.workpoint_id))).scalar_one_or_none()
+        if wp and wp.unit_price and log.quantity_done is not None:
+            log.daily_output_value = _auto_output_value(log.quantity_done, wp.unit_price)
 
         log.version += 1
         await db.flush()
@@ -241,6 +342,7 @@ class DailyLogService:
 
         log.status = DailyLogStatus.pending_review
         log.submitted_at = datetime.now(timezone.utc)
+        log.submitted_by = user_id  # 复核签名（编制→复核）
         await db.flush()
 
         await DailyLogService._log_operation(db, str(log.id), "submit", user_id, "提交复核")
@@ -257,6 +359,8 @@ class DailyLogService:
             raise ValidationException("当前状态不允许审核")
 
         log.status = DailyLogStatus.submitted
+        log.approved_by = user_id  # 批准签名（复核→批准）
+        log.approved_at = datetime.now(timezone.utc)
         await db.flush()
 
         await DailyLogService._log_operation(db, str(log.id), "approve", user_id, "审核通过")
@@ -326,6 +430,26 @@ class DailyLogService:
         ]
 
     @staticmethod
+    async def list_versions(log_id: str, db: AsyncSession) -> List[dict]:
+        """日报历史版本（留痕，可回看）"""
+        from app.models.daily_log import DailyLogVersion
+        result = await db.execute(
+            select(DailyLogVersion)
+            .where(DailyLogVersion.daily_log_id == log_id)
+            .order_by(DailyLogVersion.version.desc())
+        )
+        return [
+            {
+                "id": str(v.id),
+                "version": v.version,
+                "data": json.loads(v.data) if v.data else {},
+                "created_by": str(v.created_by) if v.created_by else None,
+                "created_at": v.created_at.isoformat() if v.created_at else None,
+            }
+            for v in result.scalars().all()
+        ]
+
+    @staticmethod
     async def _log_operation(db: AsyncSession, entity_id: str, action: str, operator_id: str, remark: str) -> None:
         """记录操作日志"""
         log = OperationLog(
@@ -347,6 +471,7 @@ def _log_to_dict(log: DailyLog, image_count: int = 0) -> dict:
         "date": log.date.isoformat() if log.date else None,
         "workpoint_id": str(log.workpoint_id),
         "weather": log.weather,
+        "crew": log.crew,
         "construction_part": log.construction_part,
         "process": log.process,
         "personnel": log.personnel,
@@ -370,4 +495,7 @@ def _log_to_dict(log: DailyLog, image_count: int = 0) -> dict:
         "created_at": log.created_at.isoformat() if log.created_at else None,
         "updated_at": log.updated_at.isoformat() if log.updated_at else None,
         "submitted_at": log.submitted_at.isoformat() if log.submitted_at else None,
+        "submitted_by": str(log.submitted_by) if log.submitted_by else None,
+        "approved_by": str(log.approved_by) if log.approved_by else None,
+        "approved_at": log.approved_at.isoformat() if log.approved_at else None,
     }

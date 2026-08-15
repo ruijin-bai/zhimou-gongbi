@@ -2,6 +2,7 @@
 import React from 'react'
 import ReactECharts from 'echarts-for-react'
 import type { InputSummaryItem } from '../../types'
+import ChartEmpty from './ChartEmpty'
 
 interface Props {
   data: InputSummaryItem[]
@@ -9,6 +10,7 @@ interface Props {
 }
 
 const InputBarChart: React.FC<Props> = ({ data, height = 300 }) => {
+  if (!data.length) return <ChartEmpty height={height} />
   const option = {
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
     legend: {

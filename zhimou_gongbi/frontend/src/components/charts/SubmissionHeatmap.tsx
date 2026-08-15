@@ -2,6 +2,7 @@
 import React from 'react'
 import ReactECharts from 'echarts-for-react'
 import type { SubmissionHeatmapData } from '../../types'
+import ChartEmpty from './ChartEmpty'
 
 interface Props {
   data: SubmissionHeatmapData | null
@@ -9,7 +10,7 @@ interface Props {
 }
 
 const SubmissionHeatmap: React.FC<Props> = ({ data, height = 300 }) => {
-  if (!data) return <div style={{ height }} />
+  if (!data || data.items.length === 0) return <ChartEmpty height={height} />
 
   const statusColors: Record<string, string> = {
     submitted: '#2E7D5B',

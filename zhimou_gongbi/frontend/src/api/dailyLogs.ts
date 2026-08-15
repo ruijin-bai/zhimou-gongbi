@@ -23,6 +23,9 @@ export const dailyLogsApi = {
   getDetail: (id: string) =>
     client.get(`/daily-logs/${id}`) as Promise<{ code: number; data: DailyLogDetail }>,
 
+  getVersions: (id: string) =>
+    client.get(`/daily-logs/${id}/versions`) as Promise<{ code: number; data: any[] }>,
+
   update: (id: string, data: any) =>
     client.patch(`/daily-logs/${id}`, data) as Promise<{ code: number; data: DailyLog }>,
 
@@ -43,7 +46,4 @@ export const dailyLogsApi = {
 
   unbindImage: (id: string, imageId: string) =>
     client.delete(`/daily-logs/${id}/images/${imageId}`) as Promise<{ code: number }>,
-
-  getBoundImages: (id: string) =>
-    client.get(`/daily-logs/${id}/images`) as Promise<{ code: number; data: any[] }>,
 }

@@ -1,15 +1,23 @@
-/** DailyLogForm — 8栏目文本表单 + 结构化数据区（产值/周月报汇总的数据源） */
+/** DailyLogForm — 可配置栏目文本表单 + 结构化数据区（栏目来自日报模板，默认内置） */
 import React from 'react'
 import { Box, TextField, Grid, Typography, Paper, InputAdornment } from '@mui/material'
 import { DAILY_LOG_SECTIONS } from '../../utils/constants'
+import type { TemplateSection } from '../../types'
 
 interface Props {
   data: Record<string, any>
   onChange: (field: string, value: string) => void
   readOnly?: boolean
+  /** 日报模板栏目（未传则用内置默认） */
+  sections?: TemplateSection[]
 }
 
-const DailyLogForm: React.FC<Props> = ({ data, onChange, readOnly = false }) => {
+const DailyLogForm: React.FC<Props> = ({ data, onChange, readOnly = false, sections }) => {
+  const activeSections = (
+    sections && sections.length
+      ? sections
+      : DAILY_LOG_SECTIONS.map((s) => ({ ...s, enabled: true }))
+  ).filter((s) => s.enabled !== false)
   return (
     <Box>
       {/* 结构化数据区：技术员填写关键数字，驱动产值汇集与周月报自动汇总 */}
@@ -52,6 +60,12 @@ const DailyLogForm: React.FC<Props> = ({ data, onChange, readOnly = false }) => 
               InputProps={{ endAdornment: <InputAdornment position="end">%</InputAdornment> }}
             />
           </Grid>
+          <Grid item xs={6} sm={4} md={2}>
+            <TextField
+              fullWidth size="small" label="分包队伍" value={data.crew ?? ''} placeholder="土方队/结构队"
+              onChange={(e) => onChange('crew', e.target.value)} disabled={readOnly}
+            />
+          </Grid>
           <Grid item xs={6} sm={4} md={2.5}>
             <TextField
               fullWidth size="small" type="number" label="当日产值" value={data.daily_output_value ?? ''}
@@ -62,9 +76,9 @@ const DailyLogForm: React.FC<Props> = ({ data, onChange, readOnly = false }) => 
         </Grid>
       </Paper>
 
-      {/* 文本栏目区：描述性内容（AI 草稿填充 + 人工编辑补充） */}
+      {/* 文本栏目区：描述性内容（栏目由日报模板配置，AI 草稿填充 + 人工编辑补充） */}
       <Grid container spacing={2}>
-        {DAILY_LOG_SECTIONS.map((section) => (
+        {activeSections.map((section) => (
           <Grid item xs={12} sm={6} key={section.key}>
             <Typography variant="body2" sx={{ color: '#5A6675', mb: 0.5, fontWeight: 600 }}>
               {section.label}

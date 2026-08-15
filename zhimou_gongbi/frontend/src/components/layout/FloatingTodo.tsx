@@ -6,6 +6,7 @@ import { Fab, Badge, Popover, Card, CardContent, Typography, List, ListItem, Lis
 import AssignmentIcon from '@mui/icons-material/Assignment'
 import { useNavigate } from 'react-router-dom'
 import { dashboardApi } from '../../api/dashboard'
+import { useProject } from '../../store/ProjectContext'
 import type { KpiData } from '../../types'
 
 const INITIAL_POS = { x: window.innerWidth - 80, y: window.innerHeight - 80 }
@@ -18,10 +19,11 @@ const FloatingTodo: React.FC = () => {
   const offset = useRef({ x: 0, y: 0 })
   const moved = useRef(false)
   const navigate = useNavigate()
+  const { currentProject } = useProject()
 
   useEffect(() => {
-    dashboardApi.getKpi().then((res) => setKpi(res.data)).catch(() => {})
-  }, [])
+    dashboardApi.getKpi(currentProject?.id).then((res) => setKpi(res.data)).catch(() => {})
+  }, [currentProject?.id])
 
   const pendingCount = (kpi?.pending_review_count || 0) + (kpi?.pending_issues || 0)
 

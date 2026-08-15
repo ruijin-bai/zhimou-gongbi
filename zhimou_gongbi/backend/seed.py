@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from sqlalchemy import select
 from app.database import async_session_factory, engine
-from app.models import Base, User, Workpoint, SiteImage, DailyLog, DailyLogImage, DailyLogStatus, RecognitionResult
+from app.models import Base, User, Workpoint, SiteImage, DailyLog, DailyLogImage, DailyLogStatus, RecognitionResult, DailyLogTemplate
 from app.models.project import Project, ProjectStatus
 from app.models.user import UserRole
 from app.models.workpoint import WorkpointStatus, NodeType
@@ -182,7 +182,8 @@ async def seed():
     # F-02 安全硬化：默认不创建任何演示账号（避免 admin/admin123 等弱口令被烤入部署）。
     # - 设置 INITIAL_ADMIN_PASSWORD：仅用该口令初始化 admin 账号（不打印口令）。
     # - 设置 SEED_DEMO_ACCOUNTS=true：创建全部演示账号，口令随机生成，仅首次打印一次。
-    # - 两者均未设置：仅创建内部数据归属账号（随机口令），不暴露可登录的弱口令演示账号。
+    # - 设置 SEED_TEST_ACCOUNTS=true：创建固定凭据的演示账号（admin/admin123 等），仅限自动化测试使用。
+    # - 三者均未设置：仅创建内部数据归属账号（随机口令），不暴露可登录的弱口令演示账号。
     demo_mode = False
     demo_accounts = {}
 
@@ -215,6 +216,7 @@ async def seed():
             UserRole.documenter: ibeto_id,
         }
         seed_demo = os.getenv("SEED_DEMO_ACCOUNTS") == "true"
+        seed_test = os.getenv("SEED_TEST_ACCOUNTS") == "true"
         init_admin_pw = (os.getenv("INITIAL_ADMIN_PASSWORD") or "").strip()
 
         users = {}
@@ -231,11 +233,11 @@ async def seed():
             db.add(admin)
             users["admin"] = admin
             print("  ✅ 已用环境变量 INITIAL_ADMIN_PASSWORD 初始化管理员账号 admin")
-        elif seed_demo:
-            # 显式开启演示账号：随机口令（仅首次打印一次，不硬编码弱口令）
+        elif seed_demo or seed_test:
+            # 演示/测试账号：SEED_DEMO_ACCOUNTS 随机口令；SEED_TEST_ACCOUNTS 固定凭据（仅自动化测试）
             demo_mode = True
             for u in SEED_USERS:
-                pw = secrets.token_urlsafe(12)
+                pw = u["password"] if seed_test else secrets.token_urlsafe(12)
                 demo_accounts[u["username"]] = pw
                 user = User(
                     username=u["username"],
@@ -248,7 +250,7 @@ async def seed():
                 db.add(user)
                 users[u["username"]] = user
             await db.flush()
-            print(f"  ✅ 创建 {len(users)} 个演示账号（随机口令，见文末）")
+            print(f"  ✅ 创建 {len(users)} 个演示账号（{'固定测试凭据' if seed_test else '随机口令，见文末'}）")
         else:
             # 默认：不创建任何可登录账号；仅建内部数据归属账号（随机口令）供外键使用
             owner_pw = secrets.token_urlsafe(12)
@@ -273,6 +275,13 @@ async def seed():
         else:
             owner = users.get("seed_owner") or users.get("admin")
             tech_user = mgr_user = owner
+
+        # 2.5 用户-项目多对多关联（权限引擎依据；admin 全局旁路不入表）
+        from app.models.user_project_link import UserProjectLink
+        for u in users.values():
+            if u.role != UserRole.admin and u.project_id:
+                db.add(UserProjectLink(user_id=u.id, project_id=u.project_id))
+        await db.flush()
 
         # 3. 创建工点（单位工程 = 树根节点）+ 其下多级分部分项树
         print("📋 创建工点（分部分项树）...")
@@ -499,6 +508,27 @@ async def seed():
             db.add(log)
         await db.flush()
         print(f"  ✅ 创建 {len(sample_logs)} 条示例日报")
+
+        # 7. 日报模板（全局默认 + 每个项目一份默认模板）
+        print("📋 创建日报模板...")
+        default_sections = [
+            {"key": "weather", "label": "天气", "enabled": True},
+            {"key": "construction_part", "label": "施工部位", "enabled": True},
+            {"key": "process", "label": "工序内容", "enabled": True},
+            {"key": "personnel", "label": "人员投入", "enabled": True},
+            {"key": "machinery", "label": "机械投入", "enabled": True},
+            {"key": "materials", "label": "材料使用", "enabled": True},
+            {"key": "completion", "label": "完成情况", "enabled": True},
+            {"key": "issues", "label": "现场问题", "enabled": True},
+            {"key": "next_day_plan", "label": "次日计划", "enabled": True},
+        ]
+        has_tpl = (await db.execute(select(DailyLogTemplate).limit(1))).scalar_one_or_none()
+        if not has_tpl:
+            db.add(DailyLogTemplate(name="全局默认模板", project_id=None, sections=default_sections, is_active=True))
+            for code, proj in projects.items():
+                db.add(DailyLogTemplate(name=f"{proj.name} 默认模板", project_id=proj.id, sections=default_sections, is_active=True))
+            await db.flush()
+            print(f"  ✅ 创建 {len(projects) + 1} 份日报模板（全局 + 各项目）")
 
         await db.commit()
     print("✅ 种子数据初始化完成！")

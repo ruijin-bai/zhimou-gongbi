@@ -1,6 +1,6 @@
-/** 看板 API — kpi/heatmap/trend/input/issues/pilot-metrics */
+/** 看板 API — kpi/heatmap/trend/input/issues/pilot-metrics/multi-project */
 import client from './client'
-import type { KpiData, SubmissionHeatmapData, InputSummaryItem, IssueItem, WorkpointSummaryItem, PilotMetrics } from '../types'
+import type { KpiData, SubmissionHeatmapData, InputSummaryItem, IssueItem, PilotMetrics, ProjectCompareItem } from '../types'
 
 export const dashboardApi = {
   getKpi: (projectId?: string) =>
@@ -18,9 +18,9 @@ export const dashboardApi = {
   getIssuesDistribution: (projectId?: string) =>
     client.get('/dashboard/issues-distribution', { params: { project_id: projectId } }) as Promise<{ code: number; data: { items: IssueItem[] } }>,
 
-  getWorkpointSummary: (projectId?: string) =>
-    client.get('/dashboard/workpoint-summary', { params: { project_id: projectId } }) as Promise<{ code: number; data: { items: WorkpointSummaryItem[] } }>,
-
   getPilotMetrics: (days = 30, projectId?: string) =>
     client.get('/dashboard/pilot-metrics', { params: { days, project_id: projectId } }) as Promise<{ code: number; data: PilotMetrics }>,
+
+  getMultiProjectSummary: () =>
+    client.get('/dashboard/multi-project-summary') as Promise<{ code: number; data: ProjectCompareItem[] }>,
 }
