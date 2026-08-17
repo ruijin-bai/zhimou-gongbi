@@ -27,7 +27,7 @@ class Issue(Base):
 
     id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     project_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属项目")
-    workpoint_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("workpoints.id", ondelete="SET NULL"), nullable=True, index=True, comment="所属工点")
+    workpoint_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("workpoints.id", ondelete="SET NULL"), nullable=True, index=True, comment="所属分部分项")
     daily_log_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("daily_logs.id", ondelete="SET NULL"), nullable=True, comment="来源日报")
     title = Column(String(200), nullable=False, comment="问题描述")
     category = Column(String(50), nullable=True, comment="类别（质量/安全/进度/资源/其他）")

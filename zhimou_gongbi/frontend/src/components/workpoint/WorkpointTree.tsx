@@ -153,7 +153,7 @@ const WorkpointTree: React.FC<Props> = ({ nodes, selectedId, onSelect, onAddChil
         ) : (
           <ListItemButton disabled>
             <ListItemText
-              primary="暂无工点，点击右上角「新建工点」开始"
+              primary="暂无分部分项，点击右上角「新建分部分项」开始"
               primaryTypographyProps={{ color: '#90A0B0', fontSize: 13 }}
             />
           </ListItemButton>

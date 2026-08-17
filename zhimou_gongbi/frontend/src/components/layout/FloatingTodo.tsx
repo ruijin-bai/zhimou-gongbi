@@ -81,7 +81,7 @@ const FloatingTodo: React.FC = () => {
           <CardContent>
             <Typography variant="h6" sx={{ mb: 2, color: '#1F2933' }}>今日待办</Typography>
             <List>
-              <ListItem button onClick={() => { navigate('/daily-logs?status=pending_review'); setAnchorEl(null) }}>
+              <ListItem button onClick={() => { navigate('/records?tab=daily&status=pending_review'); setAnchorEl(null) }}>
                 <ListItemText
                   primary={`待复核日报：${kpi?.pending_review_count || 0} 条`}
                   primaryTypographyProps={{ color: '#1F2933', fontSize: 14 }}

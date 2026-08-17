@@ -1,4 +1,4 @@
-"""工点/分部分项树 Schema（Pydantic v2）"""
+"""分部分项树 Schema（Pydantic v2）"""
 from datetime import date, datetime
 from typing import List, Optional
 
@@ -8,7 +8,7 @@ from app.models.workpoint import WorkpointStatus, NodeType
 
 
 class WorkpointBase(BaseModel):
-    """工点基础（含树结构 + 进度产值字段）"""
+    """分部分项基础（含树结构 + 进度产值字段）"""
     project_id: Optional[str] = None
     name: str
     location: Optional[str] = None
@@ -30,12 +30,12 @@ class WorkpointBase(BaseModel):
 
 
 class WorkpointCreate(WorkpointBase):
-    """创建工点节点"""
+    """创建分部分项节点"""
     pass
 
 
 class WorkpointUpdate(BaseModel):
-    """更新工点节点（全字段可选；改父走防环校验）"""
+    """更新分部分项节点（全字段可选；改父走防环校验）"""
     project_id: Optional[str] = None
     name: Optional[str] = None
     location: Optional[str] = None
@@ -57,7 +57,7 @@ class WorkpointUpdate(BaseModel):
 
 
 class WorkpointResponse(WorkpointBase):
-    """工点响应"""
+    """分部分项响应"""
     id: str
     hierarchy_level: int = 0
     created_at: datetime
@@ -77,7 +77,7 @@ WorkpointTreeNode.model_rebuild()
 
 
 class OutputValueItem(BaseModel):
-    """产值明细项（裁剪自工点节点）"""
+    """产值明细项（裁剪自分部分项节点）"""
     id: str
     name: str
     node_type: str
@@ -87,7 +87,7 @@ class OutputValueItem(BaseModel):
 
 
 class OutputValueSummary(BaseModel):
-    """项目产值汇总（合计 + 工点明细；最小可用，非 BOQ 四表）"""
+    """项目产值汇总（合计 + 分部分项明细；最小可用，非 BOQ 四表）"""
     total_output_value: float
     workpoint_count: int
     items: List[OutputValueItem]

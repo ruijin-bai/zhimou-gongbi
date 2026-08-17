@@ -161,7 +161,7 @@ class ExportService:
         ctx = await _get_report_context(db, report.project_id, report.workpoint_id)
         ws.append(["施 工 周 报"])
         ws.append([f"工程名称：{ctx['project_name']}", f"标段/编号：{ctx['project_code']}"])
-        ws.append([f"施工工点：{ctx['workpoint_name']}", f"周期：{report.week_start} ~ {report.week_end}"])
+        ws.append([f"分部分项：{ctx['workpoint_name']}", f"周期：{report.week_start} ~ {report.week_end}"])
         ws.append([])
 
         # 结构化汇总
@@ -206,7 +206,7 @@ class ExportService:
         ctx = await _get_report_context(db, report.project_id, report.workpoint_id)
         ws.append(["施 工 月 报"])
         ws.append([f"工程名称：{ctx['project_name']}", f"标段/编号：{ctx['project_code']}"])
-        ws.append([f"施工工点：{ctx['workpoint_name']}", f"月份：{report.month}"])
+        ws.append([f"分部分项：{ctx['workpoint_name']}", f"月份：{report.month}"])
         ws.append([])
 
         ws.append(["结构化汇总（从日报汇集）"])
@@ -399,7 +399,7 @@ class ExportService:
 # ===== 交工资料 PDF 辅助：工程表头 / 结构化汇总 / 签字栏 =====
 
 async def _get_report_context(db: AsyncSession, project_id, workpoint_id) -> dict:
-    """加载工程上下文（工程名称/编号/工点/施工单位）用于文档表头"""
+    """加载工程上下文（工程名称/编号/分部分项/施工单位）用于文档表头"""
     from app.models.project import Project
     from app.models.workpoint import Workpoint
     ctx = {"project_name": "", "project_code": "", "workpoint_name": "", "contractor": ""}
@@ -432,7 +432,7 @@ def _add_doc_header(elements, title: str, subtitle: str, ctx: dict, styles, font
     info = Table(
         [
             ["工程名称", ctx["project_name"], "标段/编号", ctx["project_code"]],
-            ["施工工点", ctx["workpoint_name"], "施工单位", ctx["contractor"] or "（填施工单位）"],
+            ["分部分项", ctx["workpoint_name"], "施工单位", ctx["contractor"] or "（填施工单位）"],
         ],
         colWidths=[22 * mm, 72 * mm, 22 * mm, 72 * mm],
     )
@@ -485,4 +485,3 @@ def _add_signatures(elements, styles, font_name, names: Optional[dict] = None) -
         ("LINEABOVE", (0, 0), (-1, -1), 0.5, colors.HexColor("#999999")),
     ]))
     elements.append(t)
-

@@ -54,7 +54,7 @@ class ProjectService:
         result = await db.execute(query)
         projects = result.scalars().all()
 
-        # 批量统计各项目工点数
+        # 批量统计各项目分部分项数
         wp_counts = (
             await db.execute(
                 select(Workpoint.project_id, func.count())

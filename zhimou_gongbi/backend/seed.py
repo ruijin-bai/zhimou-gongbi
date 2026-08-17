@@ -1,6 +1,6 @@
-"""种子数据初始化脚本 — 4个项目×多工点（多级分部分项树）×影像×日报
+"""种子数据初始化脚本 — 4个项目×多分部分项（多级树）×影像×日报
 
-说明：方案 A 后节点即工点，工点树（单位工程→分部→分项→检验批）直接写入
+说明：方案 A 后节点即分部分项，树（单位工程→分部→分项→检验批）直接写入
 workpoints 表，不再写入已废弃的 construction_parts 表。
 """
 import asyncio
@@ -40,7 +40,7 @@ SEED_PROJECTS = [
     {"name": "尼日利亚阿夸伊博姆州SPFL疏浚吹填项目", "code": "SPFL-2024", "country": "尼日利亚", "location": "阿夸伊博姆州", "manager": "李经理", "status": ProjectStatus.active, "description": "SPFL疏浚吹填工程，含航道疏浚、吹填造陆等"},
 ]
 
-# 每个项目对应的工点（单位工程，根节点）
+# 每个项目对应的分部分项（单位工程，根节点）
 SEED_WORKPOINTS_BY_PROJECT = {
     "IBETO-2024": [
         {"name": "泊位施工区", "location": "伊贝托码头泊位段", "manager": "王继军", "status": WorkpointStatus.active, "description": "码头泊位主体结构施工"},
@@ -283,8 +283,8 @@ async def seed():
                 db.add(UserProjectLink(user_id=u.id, project_id=u.project_id))
         await db.flush()
 
-        # 3. 创建工点（单位工程 = 树根节点）+ 其下多级分部分项树
-        print("📋 创建工点（分部分项树）...")
+        # 3. 创建分部分项（单位工程 = 树根节点）+ 其下多级树
+        print("📋 创建分部分项树...")
         workpoints = []  # (project, unit_workpoint)
         for code, wp_list in SEED_WORKPOINTS_BY_PROJECT.items():
             project = projects[code]

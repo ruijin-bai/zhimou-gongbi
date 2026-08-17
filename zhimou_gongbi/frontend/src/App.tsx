@@ -6,23 +6,19 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuthContext } from './store/AuthContext'
 import { UIProvider } from './store/UIContext'
 import { ProjectProvider } from './store/ProjectContext'
-import { DemoProvider } from './components/demo/DemoProvider'
-import DemoGuide from './components/demo/DemoGuide'
 import GlobalSnackbar from './components/common/GlobalSnackbar'
 import MainLayout from './components/layout/MainLayout'
 import LoginPage from './pages/LoginPage'
 import DashboardPage from './pages/DashboardPage'
 import ImageCenterPage from './pages/ImageCenterPage'
-import DailyLogListPage from './pages/DailyLogListPage'
 import DailyLogEditPage from './pages/DailyLogEditPage'
-import ReportPage from './pages/ReportPage'
-import WorkpointPage from './pages/WorkpointPage'
-import OutputValuePage from './pages/OutputValuePage'
+import DailyLogCreatePage from './pages/DailyLogCreatePage'
 import UserManagePage from './pages/UserManagePage'
-import ProjectManagePage from './pages/ProjectManagePage'
 import AiModelConfigPage from './pages/AiModelConfigPage'
-import TemplateManagePage from './pages/TemplateManagePage'
 import IssueManagePage from './pages/IssueManagePage'
+import LogReportCenterPage from './pages/LogReportCenterPage'
+import DataAssetCenterPage from './pages/DataAssetCenterPage'
+import ProjectConfigPage from './pages/ProjectConfigPage'
 import { Box, CircularProgress } from '@mui/material'
 
 /** ProtectedRoute — 认证守卫 */
@@ -60,6 +56,14 @@ const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   return <>{children}</>
 }
 
+/** 兼容旧的日报列表链接，保留状态筛选等查询参数。 */
+const LegacyDailyLogRedirect: React.FC = () => {
+  const location = useLocation()
+  const params = new URLSearchParams(location.search)
+  params.set('tab', 'daily')
+  return <Navigate to={`/records?${params.toString()}`} replace />
+}
+
 /** AppRoutes — 路由表 */
 const AppRoutes: React.FC = () => {
   return (
@@ -67,18 +71,21 @@ const AppRoutes: React.FC = () => {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/dashboard" element={<ProtectedRoute><MainLayout><DashboardPage /></MainLayout></ProtectedRoute>} />
       <Route path="/images" element={<ProtectedRoute><MainLayout><ImageCenterPage /></MainLayout></ProtectedRoute>} />
-      <Route path="/daily-logs" element={<ProtectedRoute><MainLayout><DailyLogListPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/records" element={<ProtectedRoute><MainLayout><LogReportCenterPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/daily-logs" element={<LegacyDailyLogRedirect />} />
       <Route path="/daily-logs/:id" element={<ProtectedRoute><MainLayout><DailyLogEditPage /></MainLayout></ProtectedRoute>} />
-      <Route path="/daily-logs/new" element={<ProtectedRoute><MainLayout><DailyLogEditPage /></MainLayout></ProtectedRoute>} />
-      <Route path="/reports" element={<ProtectedRoute><MainLayout><ReportPage /></MainLayout></ProtectedRoute>} />
-      <Route path="/workpoints" element={<ProtectedRoute><MainLayout><WorkpointPage /></MainLayout></ProtectedRoute>} />
-      <Route path="/output-value" element={<ProtectedRoute><MainLayout><OutputValuePage /></MainLayout></ProtectedRoute>} />
+      <Route path="/daily-logs/new" element={<ProtectedRoute><MainLayout><DailyLogCreatePage /></MainLayout></ProtectedRoute>} />
+      <Route path="/reports" element={<Navigate to="/records?tab=reports" replace />} />
+      <Route path="/project-config" element={<ProtectedRoute><MainLayout><ProjectConfigPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/workpoints" element={<Navigate to="/project-config?tab=workpoints" replace />} />
+      <Route path="/output-value" element={<Navigate to="/data-assets?tab=progress-value" replace />} />
       <Route path="/issues" element={<ProtectedRoute><MainLayout><IssueManagePage /></MainLayout></ProtectedRoute>} />
+      <Route path="/data-assets" element={<ProtectedRoute><MainLayout><DataAssetCenterPage /></MainLayout></ProtectedRoute>} />
       <Route path="/settings" element={<Navigate to="/settings/users" replace />} />
       <Route path="/settings/users" element={<AdminRoute><MainLayout><UserManagePage /></MainLayout></AdminRoute>} />
-      <Route path="/settings/projects" element={<AdminRoute><MainLayout><ProjectManagePage /></MainLayout></AdminRoute>} />
+      <Route path="/settings/projects" element={<Navigate to="/project-config?tab=projects" replace />} />
       <Route path="/settings/ai-model" element={<AdminRoute><MainLayout><AiModelConfigPage /></MainLayout></AdminRoute>} />
-      <Route path="/settings/templates" element={<AdminRoute><MainLayout><TemplateManagePage /></MainLayout></AdminRoute>} />
+      <Route path="/settings/templates" element={<Navigate to="/project-config?tab=templates" replace />} />
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
@@ -91,11 +98,8 @@ const App: React.FC = () => {
     <AuthProvider>
       <ProjectProvider>
         <UIProvider>
-          <DemoProvider>
-            <AppRoutes />
-            <DemoGuide />
-            <GlobalSnackbar />
-          </DemoProvider>
+          <AppRoutes />
+          <GlobalSnackbar />
         </UIProvider>
       </ProjectProvider>
     </AuthProvider>

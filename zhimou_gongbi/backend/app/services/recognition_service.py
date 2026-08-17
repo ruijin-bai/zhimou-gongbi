@@ -1,9 +1,9 @@
 """RecognitionService — AI 识别调度 + 结果管理 + 日报草稿生成"""
-import asyncio
 import logging
 import os
 from typing import Any, Dict, List, Optional
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -21,9 +21,6 @@ from app.utils.video import VIDEO_EXTS, extract_video_frames
 
 logger = logging.getLogger(__name__)
 
-# 批量识别并发控制
-MAX_CONCURRENT_RECOGNITIONS = 3
-
 # 模型输出字段最大长度（防止异常长文本入库）
 _FIELD_MAX_LEN = 2000
 # 允许的来源取值（LLM 信任边界：来源必须白名单内）
@@ -33,6 +30,28 @@ _ALLOWED_SOURCES = {"ai", "rule_engine", "demo"}
 def _ordered_dedup(values: List[str]) -> List[str]:
     """保序去重（替代 set() 丢序问题）"""
     return list(dict.fromkeys(values))
+
+
+def _public_recognition_error(exc: Exception) -> str:
+    """将供应商/网络异常转换为可行动且不泄露密钥或内部地址的提示。"""
+    if isinstance(exc, FileNotFoundError):
+        return "原始影像文件不存在或无法读取，请重新上传后再识别"
+    if isinstance(exc, httpx.TimeoutException):
+        return "AI 服务响应超时，请稍后重试"
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+        if status in {401, 403}:
+            return "AI 服务鉴权失败，请检查模型密钥和访问权限"
+        if status == 413:
+            return "影像文件过大，AI 服务拒绝处理，请压缩后重试"
+        if status == 429:
+            return "AI 服务繁忙，请稍后重试"
+        if 500 <= status < 600:
+            return "AI 服务暂时异常，请稍后重试"
+        return f"AI 服务请求失败（HTTP {status}），请检查模型配置"
+    if isinstance(exc, (httpx.RequestError, OSError)):
+        return "无法连接 AI 服务，请检查网络或服务地址"
+    return "AI 识别处理失败，请稍后重试"
 
 
 class RecognitionService:
@@ -53,9 +72,6 @@ class RecognitionService:
         if user is not None:
             await assert_project_access(user, str(image.project_id) if image.project_id else None, db)
 
-        # 获取 AI 供应商
-        provider = AIServiceFactory.get_active_provider()
-
         # 构建元数据
         metadata: Dict[str, Any] = {
             "workpoint_name": image.workpoint.name if image.workpoint else "",
@@ -63,20 +79,27 @@ class RecognitionService:
             "capture_time": image.capture_time.isoformat() if image.capture_time else None,
         }
 
-        # 调用识别（DEMO 模式走规则引擎；真实模式无 Key 会在此抛 AIServiceUnavailable）
+        # 调用真实识别服务。先校验原始文件，避免向用户返回不明所以的“识别失败”。
         ext = os.path.splitext(image.file_path)[1].lower() if image.file_path else ""
         try:
+            if not image.file_path or not os.path.isfile(image.file_path):
+                raise AIServiceUnavailable("原始影像文件不存在或无法读取，请重新上传后再识别")
+
+            provider = AIServiceFactory.get_active_provider()
             if ext in VIDEO_EXTS:
                 # 短视频/无人机航拍：抽帧逐帧识别后聚合
                 elements = await RecognitionService._recognize_video(provider, image.file_path, metadata)
             else:
                 elements = await provider.recognize(image.file_path, metadata)
-        except AIServiceUnavailable:
-            # 明确错误，不静默降级、不伪造高置信度
-            raise
+        except AIServiceUnavailable as exc:
+            image.recognition_status = RecognitionStatus.failed
+            await db.flush()
+            raise exc
         except Exception as e:
             logger.error("AI 识别调用失败，不降级: %s", e, exc_info=True)
-            raise AIServiceUnavailable(f"AI 识别调用失败：{type(e).__name__}: {e}")
+            image.recognition_status = RecognitionStatus.failed
+            await db.flush()
+            raise AIServiceUnavailable(_public_recognition_error(e))
 
         # LLM 信任边界：落库前校验/清洗模型输出，过滤异常值，缺失关键字段标记待人工复核
         elements = _validate_and_sanitize(elements)
@@ -139,20 +162,16 @@ class RecognitionService:
 
     @staticmethod
     async def recognize_batch(image_ids: List[str], db: AsyncSession, user: Optional[object] = None) -> List[dict]:
-        """批量识别（并发控制；user 非空时逐张校验归属）"""
-        semaphore = asyncio.Semaphore(MAX_CONCURRENT_RECOGNITIONS)
-
-        async def _recognize_with_semaphore(image_id: str) -> dict:
-            async with semaphore:
-                try:
-                    return await RecognitionService.recognize_single(image_id, db, user)
-                except Exception as e:
-                    logger.error("识别失败 image=%s: %s", image_id, e, exc_info=True)
-                    # F-06：异常详情仅记录日志，回显给客户端的错误码脱敏，避免泄露内部细节
-                    return {"image_id": image_id, "error": "AI_RECOGNITION_FAILED"}
-
-        tasks = [_recognize_with_semaphore(img_id) for img_id in image_ids]
-        results = await asyncio.gather(*tasks)
+        """批量识别（逐张处理，避免并发复用同一数据库会话导致随机失败）。"""
+        results = []
+        for image_id in image_ids:
+            try:
+                results.append(await RecognitionService.recognize_single(image_id, db, user))
+            except Exception as exc:
+                logger.error("识别失败 image=%s: %s", image_id, exc, exc_info=True)
+                # 回传可执行的脱敏原因；完整堆栈仅写服务端日志。
+                message = exc.message if isinstance(exc, AIServiceUnavailable) else "识别服务处理失败，请稍后重试"
+                results.append({"image_id": image_id, "error": "AI_RECOGNITION_FAILED", "message": message})
         return results
 
     @staticmethod

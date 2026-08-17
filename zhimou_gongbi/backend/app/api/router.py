@@ -15,6 +15,7 @@ from app.api.health import router as health_router
 from app.api.system_config import router as system_config_router
 from app.api.templates import router as templates_router
 from app.api.issues import router as issues_router
+from app.api.data_assets import router as data_assets_router
 
 api_router = APIRouter()
 
@@ -22,7 +23,7 @@ api_router = APIRouter()
 api_router.include_router(auth_router, prefix="/auth", tags=["认证"])
 api_router.include_router(users_router, prefix="/users", tags=["用户管理"])
 api_router.include_router(projects_router, prefix="/projects", tags=["项目管理"])
-api_router.include_router(workpoints_router, prefix="/workpoints", tags=["工点管理"])
+api_router.include_router(workpoints_router, prefix="/workpoints", tags=["分部分项管理"])
 api_router.include_router(images_router, prefix="/images", tags=["影像管理"])
 api_router.include_router(recognition_router, prefix="/recognition", tags=["AI识别"])
 api_router.include_router(daily_logs_router, prefix="/daily-logs", tags=["日报管理"])
@@ -33,3 +34,4 @@ api_router.include_router(health_router, prefix="/health", tags=["健康检查"]
 api_router.include_router(system_config_router, prefix="/system", tags=["系统配置"])
 api_router.include_router(templates_router, prefix="/templates", tags=["日报模板"])
 api_router.include_router(issues_router, prefix="/issues", tags=["现场问题"])
+api_router.include_router(data_assets_router, prefix="/data-assets", tags=["数据资产"])

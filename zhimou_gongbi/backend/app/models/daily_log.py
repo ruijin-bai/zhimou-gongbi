@@ -3,7 +3,7 @@ import enum
 import uuid
 from datetime import datetime, date, timezone
 
-from sqlalchemy import Column, String, Date, Integer, DateTime, ForeignKey, Enum as SAEnum, Text, Boolean, Numeric, JSON
+from sqlalchemy import Column, String, Date, Integer, DateTime, ForeignKey, Enum as SAEnum, Text, Boolean, Numeric, JSON, UniqueConstraint
 from sqlalchemy import UUID
 from app.core.db_types import StrSafeUUID
 from sqlalchemy.orm import relationship
@@ -26,7 +26,7 @@ class DailyLog(Base):
     id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     project_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属项目")
     date = Column(Date, nullable=False, index=True, comment="日报日期")
-    workpoint_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("workpoints.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属工点")
+    workpoint_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("workpoints.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属分部分项")
     weather = Column(String(100), nullable=True, comment="天气")
     crew = Column(String(100), nullable=True, comment="分包队伍/班组（土方队/结构队/测量组等）")
     # 8 栏目内容
@@ -43,8 +43,13 @@ class DailyLog(Base):
     machinery_count = Column(Integer, nullable=True, comment="机械总台数（结构化）")
     quantity_done = Column(Numeric(18, 3), nullable=True, comment="当日完成工程量（结构化）")
     quantity_unit = Column(String(20), nullable=True, comment="工程量单位（如 m³/t/根）")
-    completion_percent = Column(Integer, nullable=True, comment="本工点完成度%（0-100）")
+    completion_percent = Column(Integer, nullable=True, comment="本分部分项完成度%（0-100）")
     daily_output_value = Column(Numeric(18, 2), nullable=True, comment="当日产值（元，工程量×单价或手填）")
+    # ===== 模板化信息资产 =====
+    # 保存日报创建时的字段定义快照，模板后续演进不影响历史日报的解释与报表口径。
+    template_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("daily_log_templates.id", ondelete="SET NULL"), nullable=True, index=True, comment="创建时使用的日报模板")
+    template_version = Column(Integer, nullable=True, comment="创建时模板版本")
+    template_snapshot = Column(JSON, nullable=True, comment="创建时字段定义快照")
     # 状态与版本
     status = Column(SAEnum(DailyLogStatus), nullable=False, default=DailyLogStatus.draft, comment="状态")
     created_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=False, comment="编制人")
@@ -66,6 +71,7 @@ class DailyLog(Base):
     workpoint = relationship("Workpoint", back_populates="daily_logs")
     creator = relationship("User", back_populates="created_daily_logs", foreign_keys=[created_by])
     images = relationship("DailyLogImage", back_populates="daily_log", cascade="all, delete-orphan")
+    field_values = relationship("DailyLogFieldValue", back_populates="daily_log", cascade="all, delete-orphan")
     operation_logs = relationship("OperationLog", back_populates="daily_log", foreign_keys="OperationLog.entity_id", primaryjoin="DailyLog.id == foreign(OperationLog.entity_id)")
 
     def __repr__(self) -> str:
@@ -102,3 +108,35 @@ class DailyLogVersion(Base):
 
     def __repr__(self) -> str:
         return f"<DailyLogVersion log={self.daily_log_id} v{self.version}>"
+
+
+class DailyLogFieldValue(Base):
+    """模板化字段值。
+
+    核心高频字段仍保留在 DailyLog 列中；模板扩展字段以一行一值保存，便于按字段
+    查询、聚合和溯源，而不是把全部信息塞进不可分析的长文本或 JSON。
+    """
+    __tablename__ = "daily_log_field_values"
+    __table_args__ = (
+        UniqueConstraint("daily_log_id", "field_key", name="uq_daily_log_field_value"),
+    )
+
+    id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    daily_log_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("daily_logs.id", ondelete="CASCADE"), nullable=False, index=True)
+    field_key = Column(String(100), nullable=False, index=True, comment="模板字段编码")
+    label = Column(String(200), nullable=False, comment="字段标签快照")
+    field_type = Column(String(30), nullable=False, default="text", comment="text/number/date/select/boolean")
+    value_text = Column(Text, nullable=True)
+    value_number = Column(Numeric(18, 3), nullable=True)
+    value_date = Column(Date, nullable=True)
+    value_boolean = Column(Boolean, nullable=True)
+    value_json = Column(JSON, nullable=True, comment="多选等复合值")
+    unit = Column(String(30), nullable=True)
+    source = Column(String(20), nullable=False, default="manual", comment="manual/ai/import/system")
+    is_confirmed = Column(Boolean, nullable=False, default=True, comment="人工确认状态")
+    updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False)
+
+    daily_log = relationship("DailyLog", back_populates="field_values")
+
+    def __repr__(self) -> str:
+        return f"<DailyLogFieldValue {self.daily_log_id}:{self.field_key}>"

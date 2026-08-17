@@ -4,11 +4,12 @@
 const { spawn } = require('child_process')
 const net = require('net')
 const fs = require('fs')
+const path = require('path')
 
 const LOG = 'C:/Users/baiRuijin/AppData/Local/Temp/zhimou_guard.log'
-const NODE = 'C:/Users/baiRuijin/.workbuddy/binaries/node/versions/22.22.2/node.exe'
-const PY = 'D:/桌面/CHEC/竞赛/人工智能+竞赛/作品开发/智眸工笔_产品开发_WB/zhimou_gongbi/backend/venv/Scripts/python.exe'
-const ROOT = 'D:/桌面/CHEC/竞赛/人工智能+竞赛\作品开发/智眸工笔_产品开发_WB/zhimou_gongbi'
+const ROOT = __dirname
+const NODE = process.execPath
+const PY = path.join(ROOT, 'backend', 'venv', 'Scripts', 'python.exe')
 
 function log(msg) {
   const line = '[' + new Date().toISOString() + '] ' + msg + '\n'
@@ -19,17 +20,17 @@ const services = [
   {
     name: 'backend(8000)',
     port: 8000,
-    cwd: ROOT + '/backend',
+    cwd: path.join(ROOT, 'backend'),
     cmd: PY,
-    args: ['-m', 'uvicorn', 'app.main:app', '--host', '0.0.0.0', '--port', '8000'],
+    args: ['-m', 'uvicorn', 'app.main:app', '--host', '0.0.0.0', '--port', '8000', '--reload'],
     proc: null,
   },
   {
     name: 'frontend(3000)',
     port: 3000,
-    cwd: ROOT + '/frontend',
+    cwd: path.join(ROOT, 'frontend'),
     cmd: NODE,
-    args: [ROOT + '/frontend/node_modules/vite/bin/vite.js', '--host', '0.0.0.0', '--port', '3000'],
+    args: [path.join(ROOT, 'frontend', 'node_modules', 'vite', 'bin', 'vite.js'), '--host', '0.0.0.0', '--port', '3000'],
     proc: null,
   },
 ]

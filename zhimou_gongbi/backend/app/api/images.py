@@ -65,24 +65,24 @@ async def upload_images(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """批量上传影像（工点可选；未选工点时归入指定项目根级）"""
-    # 工点可选：传了则校验归属；不传则需要指定项目
+    """批量上传影像（分部分项可选；未选时归入指定项目根级）"""
+    # 分部分项可选：传了则校验归属；不传则需要指定项目
     wp = None
     if workpoint_id:
         wp = (await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))).scalar_one_or_none()
         if not wp:
-            raise NotFoundException("工点不存在")
+            raise NotFoundException("分部分项不存在")
         if user.role != UserRole.admin:
             await assert_project_access(user, str(wp.project_id) if wp.project_id else None, db)
         eff_project_id = wp.project_id
     else:
-        # 未选工点：基于 user_project_links 授权项目归属（废弃的 user.project_id 单值不再使用）
+        # 未选分部分项：基于 user_project_links 授权项目归属（废弃的 user.project_id 单值不再使用）
         # effective_project_id 内部从 user_project_links 取授权项目：admin 用前端传入值，
         # 非 admin 校验前端传入值是否在授权列表内，否则取第一个授权项目。
         eff_project_id = await effective_project_id(user, project_id, db)
         if not eff_project_id:
             if user.role == UserRole.admin:
-                raise ValidationException("请先选择项目或工点后再上传")
+                raise ValidationException("请先选择项目或分部分项后再上传")
             raise ForbiddenException("用户未分配任何项目，请联系管理员")
         if user.role != UserRole.admin:
             await assert_project_access(user, eff_project_id, db)

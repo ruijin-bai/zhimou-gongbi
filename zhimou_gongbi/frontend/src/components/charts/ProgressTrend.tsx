@@ -1,4 +1,4 @@
-/** ProgressTrend — 累计产值趋势折线图（从日报产值真实汇集，分工点 + 项目合计） */
+/** ProgressTrend — 累计产值趋势折线图（从日报产值真实汇集，按分部分项 + 项目合计） */
 import React from 'react'
 import ReactECharts from 'echarts-for-react'
 import ChartEmpty from './ChartEmpty'
@@ -10,7 +10,7 @@ interface Props {
 
 const ProgressTrend: React.FC<Props> = ({ data, height = 300 }) => {
   if (!data.length) return <ChartEmpty height={height} />
-  // 按工点分组
+  // 按分部分项分组
   const groups: Record<string, { date: string; progress: number }[]> = {}
   data.forEach((item) => {
     if (!groups[item.workpoint_name]) groups[item.workpoint_name] = []

@@ -2,19 +2,21 @@
 import json
 import logging
 import re
-from datetime import datetime, timezone
-from typing import List, Optional
+from datetime import date as date_type, datetime, timezone
+from decimal import Decimal, InvalidOperation
+from typing import Any, List, Optional
 
 from sqlalchemy import select, func, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundException, ValidationException
-from app.models.daily_log import DailyLog, DailyLogImage, DailyLogStatus
+from app.models.daily_log import DailyLog, DailyLogFieldValue, DailyLogImage, DailyLogStatus
 from app.models.image import SiteImage
 from app.models.operation_log import OperationLog
 from app.schemas.daily_log import DailyLogCreate, DailyLogUpdate
 from app.services.recognition_service import RecognitionService
+from app.services.template_service import TemplateService
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +25,11 @@ _PERSON_RE = re.compile(r"(\d+)\s*人")
 _MACHINE_UNIT_RE = re.compile(r"(\d+)\s*[台套辆]")
 _MULT_RE = re.compile(r"×\s*(\d+)")
 _QTY_RE = re.compile(r"([\d.]+)\s*([m㎡t根片延米kg吨方]+)")
+_CORE_FIELDS = {
+    "weather", "crew", "construction_part", "process", "personnel", "machinery", "materials",
+    "completion", "issues", "next_day_plan", "personnel_count", "machinery_count", "quantity_done",
+    "quantity_unit", "completion_percent", "daily_output_value",
+}
 
 
 def _parse_personnel_count(text: Optional[str]) -> Optional[int]:
@@ -77,7 +84,110 @@ def _log_content_dict(log) -> dict:
         "quantity_unit": log.quantity_unit,
         "completion_percent": log.completion_percent,
         "daily_output_value": float(log.daily_output_value) if log.daily_output_value is not None else None,
+        "field_values": {v.field_key: _field_value_to_python(v) for v in log.__dict__.get("field_values", [])},
+        "template_snapshot": log.template_snapshot,
     }
+
+
+def _field_value_to_python(value: DailyLogFieldValue) -> Any:
+    if value.field_type == "number":
+        return float(value.value_number) if value.value_number is not None else None
+    if value.field_type == "date":
+        return value.value_date.isoformat() if value.value_date else None
+    if value.field_type == "boolean":
+        return bool(value.value_boolean) if value.value_boolean is not None else None
+    if value.field_type == "multiselect":
+        return value.value_json or []
+    return value.value_text
+
+
+def _is_blank(value: Any) -> bool:
+    return value is None or value == "" or value == []
+
+
+async def _template_snapshot(project_id: Any, db: AsyncSession) -> tuple[Optional[str], int, dict]:
+    template = await TemplateService.get_active_for_project(str(project_id) if project_id else None, db)
+    fields = template.get("sections") or []
+    return template.get("id"), int(template.get("version") or 1), {
+        "name": template.get("name", "默认模板"),
+        "fields": fields,
+    }
+
+
+async def _sync_field_values(
+    log: DailyLog, values: dict[str, Any], db: AsyncSession, *, source: str = "manual"
+) -> None:
+    """将可配置字段保存为类型化行；核心列不在这里重复写入。"""
+    fields = (log.template_snapshot or {}).get("fields") or []
+    field_map = {field.get("key"): field for field in fields if field.get("enabled", True)}
+    unknown = set(values) - set(field_map) - _CORE_FIELDS
+    if unknown:
+        raise ValidationException(f"模板中不存在字段: {', '.join(sorted(unknown))}")
+
+    # 不依赖 relationship 的惰性加载：新建日报在 flush 后同样能安全写入字段值。
+    existing_rows = (await db.execute(
+        select(DailyLogFieldValue).where(DailyLogFieldValue.daily_log_id == log.id)
+    )).scalars().all()
+    existing = {item.field_key: item for item in existing_rows}
+    for key, raw_value in values.items():
+        if key in _CORE_FIELDS:
+            continue
+        definition = field_map.get(key)
+        if not definition:
+            continue
+        if _is_blank(raw_value):
+            if key in existing:
+                await db.delete(existing[key])
+            continue
+        field_type = definition.get("field_type", "textarea")
+        options = definition.get("options") or []
+        if field_type in {"select", "multiselect"}:
+            selected = raw_value if field_type == "multiselect" else [raw_value]
+            if not isinstance(selected, list) or any(str(item) not in options for item in selected):
+                raise ValidationException(f"字段「{definition.get('label', key)}」的选项无效")
+        item = existing.get(key)
+        if not item:
+            item = DailyLogFieldValue(daily_log_id=log.id, field_key=key, label=definition.get("label", key))
+            db.add(item)
+        item.label = definition.get("label", key)
+        item.field_type = field_type
+        item.unit = definition.get("unit") or None
+        item.source = source
+        item.is_confirmed = source != "ai"
+        item.value_text = None
+        item.value_number = None
+        item.value_date = None
+        item.value_boolean = None
+        item.value_json = None
+        try:
+            if field_type == "number":
+                item.value_number = Decimal(str(raw_value))
+            elif field_type == "date":
+                item.value_date = date_type.fromisoformat(str(raw_value))
+            elif field_type == "boolean":
+                item.value_boolean = bool(raw_value)
+            elif field_type == "multiselect":
+                item.value_json = [str(value) for value in raw_value]
+            else:
+                item.value_text = str(raw_value)
+        except (ValueError, InvalidOperation):
+            raise ValidationException(f"字段「{definition.get('label', key)}」的填写格式无效")
+    await db.flush()
+
+
+async def _validate_required_fields(log: DailyLog, db: AsyncSession) -> None:
+    fields = (log.template_snapshot or {}).get("fields") or []
+    values = {item.field_key: _field_value_to_python(item) for item in log.field_values}
+    missing = []
+    for field in fields:
+        if not field.get("enabled", True) or not field.get("required", False):
+            continue
+        key = field.get("key")
+        value = getattr(log, key, None) if key in _CORE_FIELDS else values.get(key)
+        if _is_blank(value):
+            missing.append(field.get("label", key))
+    if missing:
+        raise ValidationException(f"请完成必填字段: {', '.join(missing)}")
 
 
 class DailyLogService:
@@ -136,12 +246,13 @@ class DailyLogService:
     @staticmethod
     async def create_daily_log(data: DailyLogCreate, user_id: str, db: AsyncSession) -> dict:
         """创建日报草稿"""
-        # 查询工点获取 project_id
+        # 查询分部分项获取 project_id
         from app.models.workpoint import Workpoint
         wp_result = await db.execute(select(Workpoint).where(Workpoint.id == data.workpoint_id))
         workpoint = wp_result.scalar_one_or_none()
         if not workpoint:
-            raise NotFoundException("工点不存在")
+            raise NotFoundException("分部分项不存在")
+        template_id, template_version, template_snapshot = await _template_snapshot(workpoint.project_id, db)
 
         log = DailyLog(
             project_id=workpoint.project_id,
@@ -162,15 +273,19 @@ class DailyLogService:
             quantity_done=data.quantity_done,
             quantity_unit=data.quantity_unit,
             completion_percent=data.completion_percent,
+            template_id=template_id,
+            template_version=template_version,
+            template_snapshot=template_snapshot,
             status=DailyLogStatus.draft,
             created_by=user_id,
             version=1,
         )
-        # BOQ 认价：工点有单价时产值=工程量×单价自动算（权威口径）；无单价则用技术员手填
+        # BOQ 认价：分部分项有单价时产值=工程量×单价自动算（权威口径）；无单价则用技术员手填
         auto_val = _auto_output_value(data.quantity_done, workpoint.unit_price)
         log.daily_output_value = auto_val if auto_val is not None else data.daily_output_value
         db.add(log)
         await db.flush()
+        await _sync_field_values(log, data.field_values, db)
 
         # 绑定影像
         if data.image_ids:
@@ -202,11 +317,12 @@ class DailyLogService:
         machinery_count = _parse_machinery_count(draft_data.get("machinery"))
         qty, qty_unit = _parse_quantity(draft_data.get("materials") or draft_data.get("completion") or draft_data.get("process"))
 
-        # 查询工点获取 project_id
+        # 查询分部分项获取 project_id
         from app.models.workpoint import Workpoint
         wp_result = await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))
         workpoint = wp_result.scalar_one_or_none()
         project_id = workpoint.project_id if workpoint else None
+        template_id, template_version, template_snapshot = await _template_snapshot(project_id, db)
 
         log = DailyLog(
             project_id=project_id,
@@ -225,6 +341,9 @@ class DailyLogService:
             machinery_count=machinery_count,
             quantity_done=qty,
             quantity_unit=qty_unit,
+            template_id=template_id,
+            template_version=template_version,
+            template_snapshot=template_snapshot,
             status=DailyLogStatus.draft,
             created_by=user_id,
             version=1,
@@ -240,7 +359,7 @@ class DailyLogService:
                 "issues": draft_data.get("issues"),
             },
         )
-        # BOQ 认价：工点有单价时产值=工程量×单价（从识别文本解析出的工程量）
+        # BOQ 认价：分部分项有单价时产值=工程量×单价（从识别文本解析出的工程量）
         if workpoint and workpoint.unit_price and qty is not None:
             log.daily_output_value = _auto_output_value(qty, workpoint.unit_price)
         db.add(log)
@@ -262,7 +381,10 @@ class DailyLogService:
         """日报详情"""
         result = await db.execute(
             select(DailyLog)
-            .options(selectinload(DailyLog.images).selectinload(DailyLogImage.image))
+            .options(
+                selectinload(DailyLog.images).selectinload(DailyLogImage.image),
+                selectinload(DailyLog.field_values),
+            )
             .where(DailyLog.id == log_id)
         )
         log = result.scalar_one_or_none()
@@ -283,7 +405,9 @@ class DailyLogService:
     @staticmethod
     async def update_daily_log(log_id: str, data: DailyLogUpdate, user_id: str, db: AsyncSession) -> dict:
         """更新日报"""
-        result = await db.execute(select(DailyLog).where(DailyLog.id == log_id))
+        result = await db.execute(
+            select(DailyLog).options(selectinload(DailyLog.field_values)).where(DailyLog.id == log_id)
+        )
         log = result.scalar_one_or_none()
         if not log:
             raise NotFoundException("日报不存在")
@@ -308,7 +432,10 @@ class DailyLogService:
             if value is not None:
                 setattr(log, field, value)
 
-        # BOQ 认价：工点有单价时，产值按当前工程量×单价自动重算（权威口径，防手填勾稽断裂）
+        if data.field_values is not None:
+            await _sync_field_values(log, data.field_values, db)
+
+        # BOQ 认价：分部分项有单价时，产值按当前工程量×单价自动重算（权威口径，防手填勾稽断裂）
         from app.models.workpoint import Workpoint
         wp = (await db.execute(select(Workpoint).where(Workpoint.id == log.workpoint_id))).scalar_one_or_none()
         if wp and wp.unit_price and log.quantity_done is not None:
@@ -323,7 +450,9 @@ class DailyLogService:
     @staticmethod
     async def delete_daily_log(log_id: str, db: AsyncSession) -> None:
         """删除日报"""
-        result = await db.execute(select(DailyLog).where(DailyLog.id == log_id))
+        result = await db.execute(
+            select(DailyLog).options(selectinload(DailyLog.field_values)).where(DailyLog.id == log_id)
+        )
         log = result.scalar_one_or_none()
         if not log:
             raise NotFoundException("日报不存在")
@@ -333,12 +462,16 @@ class DailyLogService:
     @staticmethod
     async def submit_daily_log(log_id: str, user_id: str, db: AsyncSession) -> dict:
         """提交复核（draft → pending_review）"""
-        result = await db.execute(select(DailyLog).where(DailyLog.id == log_id))
+        result = await db.execute(
+            select(DailyLog).options(selectinload(DailyLog.field_values)).where(DailyLog.id == log_id)
+        )
         log = result.scalar_one_or_none()
         if not log:
             raise NotFoundException("日报不存在")
         if log.status not in (DailyLogStatus.draft, DailyLogStatus.returned):
             raise ValidationException("当前状态不允许提交")
+
+        await _validate_required_fields(log, db)
 
         log.status = DailyLogStatus.pending_review
         log.submitted_at = datetime.now(timezone.utc)
@@ -487,6 +620,10 @@ def _log_to_dict(log: DailyLog, image_count: int = 0) -> dict:
         "quantity_unit": log.quantity_unit,
         "completion_percent": log.completion_percent,
         "daily_output_value": float(log.daily_output_value) if log.daily_output_value is not None else None,
+        "template_id": str(log.template_id) if log.template_id else None,
+        "template_version": log.template_version,
+        "template_snapshot": log.template_snapshot,
+        "field_values": {v.field_key: _field_value_to_python(v) for v in log.__dict__.get("field_values", [])},
         "status": log.status.value if log.status else "draft",
         "created_by": str(log.created_by),
         "version": log.version,

@@ -28,14 +28,14 @@ const STATUS_LABELS: Record<string, string> = {
 }
 
 const COUNT_LABELS: Record<string, string> = {
-  workpoints: '工点',
+  workpoints: '分部分项',
   images: '影像',
   daily_logs: '日报',
   weekly_reports: '周报',
   monthly_reports: '月报',
 }
 
-const ProjectManagePage: React.FC = () => {
+const ProjectManagePage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { isAdmin } = useAuth()
   const [projects, setProjects] = useState<Project[]>([])
   const [loading, setLoading] = useState(true)
@@ -117,7 +117,7 @@ const ProjectManagePage: React.FC = () => {
   if (!isAdmin) {
     return (
       <Box>
-        <PageHeader title="项目管理" subtitle="系统管理员项目增删与成员分配" />
+        {!embedded && <PageHeader title="项目管理" subtitle="系统管理员项目增删与成员分配" />}
         <Card><CardContent><Typography sx={{ color: '#5A6675' }}>仅系统管理员可访问项目管理</Typography></CardContent></Card>
       </Box>
     )
@@ -125,11 +125,14 @@ const ProjectManagePage: React.FC = () => {
 
   return (
     <Box>
-      <PageHeader
+      {!embedded && <PageHeader
         title="项目管理"
         subtitle="系统管理员项目增删 / 停用 / 成员分配"
         action={<Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>新建项目</Button>}
-      />
+      />}
+      {embedded && <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>新建项目</Button>
+      </Box>}
 
       <Card>
         <CardContent>
@@ -146,7 +149,7 @@ const ProjectManagePage: React.FC = () => {
                     <TableCell>项目经理</TableCell>
                     <TableCell>状态</TableCell>
                     <TableCell>启用</TableCell>
-                    <TableCell>工点数</TableCell>
+                    <TableCell>分部分项数</TableCell>
                     <TableCell>操作</TableCell>
                   </TableRow>
                 </TableHead>

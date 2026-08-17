@@ -9,7 +9,7 @@ import { dailyLogsApi } from '../api/dailyLogs'
 import { useProject } from '../store/ProjectContext'
 import type { DailyLog } from '../types'
 
-const DailyLogListPage: React.FC = () => {
+const DailyLogListPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { currentProject, projectKey } = useProject()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -25,11 +25,14 @@ const DailyLogListPage: React.FC = () => {
 
   return (
     <Box>
-      <PageHeader
+      {!embedded && <PageHeader
         title="日报管理"
         subtitle={currentProject ? `${currentProject.name} — 施工日报列表与复核` : '施工日报列表与复核'}
         action={<Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/daily-logs/new')}>新建日报</Button>}
-      />
+      />}
+      {embedded && <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/daily-logs/new')}>新建日报</Button>
+      </Box>}
       <DailyLogTable logs={logs} statusFilter={statusFilter} onStatusChange={setStatusFilter} />
     </Box>
   )

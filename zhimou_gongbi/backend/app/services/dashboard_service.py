@@ -45,7 +45,7 @@ class DashboardService:
         """KPI 汇总"""
         today = date.today()
 
-        # 在施工点数
+        # 在建分部分项数
         wp_query = select(Workpoint).where(Workpoint.status == WorkpointStatus.active)
         if project_id:
             wp_query = wp_query.where(Workpoint.project_id == project_id)
@@ -120,7 +120,7 @@ class DashboardService:
     async def get_multi_project_summary(db: AsyncSession, user) -> List[dict]:
         """跨项目对比：返回每个项目一组 KPI（admin 全量 / 非 admin 仅其授权项目）。
 
-        用于管理看板的「多项目对比」视图，聚合日报提交率 / 累计产值 / 工点 / 影像。
+        用于管理看板的「多项目对比」视图，聚合日报提交率 / 累计产值 / 分部分项 / 影像。
         """
         from app.core.permissions import _get_authorized_project_ids
 
@@ -172,11 +172,11 @@ class DashboardService:
 
     @staticmethod
     async def get_submission_heatmap(db: AsyncSession, days: int = 7, project_id: Optional[str] = None) -> dict:
-        """提交状态热力图（单次 IN 查询替代逐工点×逐日 N×M 循环）"""
+        """提交状态热力图（单次 IN 查询替代逐分部分项×逐日 N×M 循环）"""
         today = date.today()
         start = today - timedelta(days=days - 1)
 
-        # 获取工点列表
+        # 获取分部分项列表
         wp_query = select(Workpoint).order_by(Workpoint.name)
         if project_id:
             wp_query = wp_query.where(Workpoint.project_id == project_id)
@@ -232,7 +232,7 @@ class DashboardService:
     async def get_progress_trend(db: AsyncSession, days: int = 14, project_id: Optional[str] = None) -> dict:
         """累计产值趋势（从日报 daily_output_value 真实汇集，替代空的进度线）
 
-        按工点累计当日产值，日期升序累计求和；另附"项目合计"系列。
+        按分部分项累计当日产值，日期升序累计求和；另附"项目合计"系列。
         不伪造完成度百分比——用真实的产值数据讲进度故事。
         """
         today = date.today()
@@ -256,7 +256,7 @@ class DashboardService:
         wp_result = await db.execute(select(Workpoint.id, Workpoint.name))
         wp_names = {str(r.id): r.name for r in wp_result.all()}
 
-        # 每工点每日产值（累加，跨工点重名以 id 分组）
+        # 每个分部分项每日产值（累加，跨节点重名以 id 分组）
         daily_sum: dict[str, dict] = {}
         for wp_id, d, val in rows:
             if d not in date_set:
@@ -271,11 +271,11 @@ class DashboardService:
                 cum += by_date.get(d, 0.0)
                 items.append({
                     "date": d.isoformat(),
-                    "workpoint_name": wp_names.get(wp_id, "工点"),
+                    "workpoint_name": wp_names.get(wp_id, "分部分项"),
                     "progress": round(cum, 2),
                 })
                 totals_by_date[d] += cum
-        # 项目合计（跨工点累加）
+        # 项目合计（跨分部分项累加）
         for d in dates:
             items.append({
                 "date": d.isoformat(),
@@ -287,7 +287,7 @@ class DashboardService:
 
     @staticmethod
     async def get_input_summary(db: AsyncSession, project_id: Optional[str] = None) -> dict:
-        """人员机械投入汇总（单次 IN 查询 + 文本真实聚合，替代逐工点循环与"条数×常数"）"""
+        """人员机械投入汇总（单次 IN 查询 + 文本真实聚合，替代逐分部分项循环与"条数×常数"）"""
         wp_query = select(Workpoint).where(Workpoint.status == WorkpointStatus.active)
         if project_id:
             wp_query = wp_query.where(Workpoint.project_id == project_id)
@@ -373,7 +373,7 @@ class DashboardService:
 
     @staticmethod
     async def get_workpoint_summary(db: AsyncSession, project_id: Optional[str] = None) -> dict:
-        """工点日报汇总（单次分组计数替代逐工点 4 次查询的 N+1）"""
+        """分部分项日报汇总（单次分组计数替代逐节点 4 次查询的 N+1）"""
         today = date.today()
         wp_query = select(Workpoint).order_by(Workpoint.name)
         if project_id:
@@ -397,7 +397,7 @@ class DashboardService:
         )
         counts = {row[0]: {"total": row[1], "submitted": row[2], "pending": row[3]} for row in counts_result.all()}
 
-        # 今日各工点日报状态（一次查询）
+        # 今日各分部分项日报状态（一次查询）
         today_result = await db.execute(
             select(DailyLog.workpoint_id, DailyLog.status).where(
                 and_(DailyLog.workpoint_id.in_(wp_ids), DailyLog.date == today)

@@ -1,4 +1,4 @@
-/** MultiProjectCompare — 跨项目对比卡片（提交率进度条 + 产值/工点/影像小指标） */
+/** MultiProjectCompare — 跨项目对比卡片（提交率进度条 + 产值/分部分项/影像小指标） */
 import React from 'react'
 import { Box, Card, CardContent, Typography, LinearProgress, Divider } from '@mui/material'
 import type { ProjectCompareItem } from '../../types'
@@ -32,7 +32,7 @@ const MultiProjectCompare: React.FC<{ projects: ProjectCompareItem[] }> = ({ pro
                 <Metric label="日报" value={`${p.total_daily_logs}`} />
                 <Metric label="已提交" value={`${p.submitted_daily_logs}`} />
                 <Metric label="累计产值" value={formatYuan(p.total_output_value)} />
-                <Metric label="在施工点" value={`${p.active_workpoints}`} />
+                <Metric label="在建分部分项" value={`${p.active_workpoints}`} />
                 <Metric label="影像" value={`${p.total_images}`} />
               </Box>
               {/* 产值占比条 */}

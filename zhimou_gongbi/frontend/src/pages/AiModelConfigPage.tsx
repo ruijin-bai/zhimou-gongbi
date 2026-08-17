@@ -95,7 +95,7 @@ const AiModelConfigPage: React.FC = () => {
             {aiCfg?.status && (
               <Chip
                 size="small"
-                label={aiCfg.status.mode === 'real' ? '真实 AI 调用' : '规则引擎降级'}
+                label={aiCfg.status.mode === 'real' ? '真实 AI 调用' : '服务未配置'}
                 sx={{
                   bgcolor: aiCfg.status.mode === 'real' ? 'rgba(46,125,91,0.12)' : 'rgba(245,124,0,0.12)',
                   color: aiCfg.status.mode === 'real' ? '#2E7D5B' : '#E65100',

@@ -44,11 +44,11 @@ async def create_daily_log(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """创建日报草稿（非 admin 强制工点归属自身项目）"""
+    """创建日报草稿（非 admin 强制分部分项归属自身项目）"""
     if user.role != UserRole.admin:
         wp = (await db.execute(select(Workpoint).where(Workpoint.id == data.workpoint_id))).scalar_one_or_none()
         if not wp:
-            raise NotFoundException("工点不存在")
+            raise NotFoundException("分部分项不存在")
         await assert_project_access(user, str(wp.project_id) if wp.project_id else None, db)
     result = await DailyLogService.create_daily_log(data, str(user.id), db)
     return ApiResponse.success(data=result, message="日报草稿创建成功")
@@ -60,17 +60,17 @@ async def create_from_recognition(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """根据识别结果生成日报草稿（非 admin 强制工点归属 + 影像归属）"""
+    """根据识别结果生成日报草稿（非 admin 强制分部分项归属 + 影像归属）"""
     image_ids = data.get("image_ids", []) or []
     workpoint_id = data.get("workpoint_id", "") or ""
 
     if user.role != UserRole.admin:
-        # 工点必须存在且归属自身项目（缺工点则无法确定项目归属，拒绝而非 500）
+        # 分部分项必须存在且归属自身项目（缺失则无法确定项目归属，拒绝而非 500）
         if not workpoint_id:
-            raise ValidationException("缺少工点（workpoint_id），无法生成日报草稿")
+            raise ValidationException("缺少分部分项（workpoint_id），无法生成日报草稿")
         wp = (await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))).scalar_one_or_none()
         if not wp:
-            raise NotFoundException("工点不存在")
+            raise NotFoundException("分部分项不存在")
         await assert_project_access(user, str(wp.project_id) if wp.project_id else None, db)
         # 影像必须归属同一项目（杜绝借他人项目识别结果造草稿）
         if image_ids:
@@ -83,7 +83,7 @@ async def create_from_recognition(
             owned = {str(r[0]) for r in img_result.all()}
             foreign = [i for i in image_ids if str(i) not in owned]
             if foreign:
-                raise ForbiddenException("存在不属于本项目工点的影像，无法生成草稿")
+                raise ForbiddenException("存在不属于本项目分部分项的影像，无法生成草稿")
 
     result = await DailyLogService.create_from_recognition(
         image_ids, workpoint_id, data.get("date", ""), str(user.id), db
@@ -110,16 +110,16 @@ async def update_daily_log(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """更新日报（越权 403；禁止将工点指配到其他项目）"""
+    """更新日报（越权 403；禁止将分部分项指配到其他项目）"""
     log = await DailyLogService.get_daily_log(log_id, db)
     await assert_project_access(user, log.get("project_id"), db)
     # 防跨项目指配：新 workpoint 必须归属日报当前项目
     if data.workpoint_id:
         wp = (await db.execute(select(Workpoint).where(Workpoint.id == data.workpoint_id))).scalar_one_or_none()
         if not wp:
-            raise NotFoundException("工点不存在")
+            raise NotFoundException("分部分项不存在")
         if wp.project_id is not None and str(wp.project_id) != str(log.get("project_id")):
-            raise ForbiddenException("不能将日报指向其他项目的工点")
+            raise ForbiddenException("不能将日报指向其他项目的分部分项")
     result = await DailyLogService.update_daily_log(log_id, data, str(user.id), db)
     return ApiResponse.success(data=result, message="日报已保存")
 
@@ -200,7 +200,7 @@ async def bind_images(
         owned = {str(r[0]) for r in img_rows}
         foreign = [i for i in data.image_ids if str(i) not in owned]
         if foreign:
-            raise ForbiddenException("存在不属于本项目工点的影像，无法绑定")
+            raise ForbiddenException("存在不属于本项目分部分项的影像，无法绑定")
         # 关联校验：影像采集时间不应晚于日报日期（跨天补报除外，超1天拒绝）
         log_date = log.get("date", "")
         from datetime import date as _date

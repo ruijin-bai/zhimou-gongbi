@@ -27,9 +27,9 @@ const ImageFilterBar: React.FC<Props> = ({ workpoints, uploaders = [], filters, 
   return (
     <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
       <FormControl size="small" sx={{ minWidth: 180 }}>
-        <InputLabel>工点</InputLabel>
-        <Select value={filters.workpoint_id || ''} onChange={(e) => onFilterChange({ ...filters, workpoint_id: e.target.value })} label="工点">
-          <MenuItem value="">全部工点</MenuItem>
+        <InputLabel>分部分项</InputLabel>
+        <Select value={filters.workpoint_id || ''} onChange={(e) => onFilterChange({ ...filters, workpoint_id: e.target.value })} label="分部分项">
+          <MenuItem value="">全部分部分项</MenuItem>
           {workpoints.map((wp) => <MenuItem key={wp.id} value={wp.id}>{wp.name}</MenuItem>)}
         </Select>
       </FormControl>

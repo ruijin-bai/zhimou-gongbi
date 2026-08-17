@@ -54,8 +54,8 @@ const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded, onError }) => 
     <Paper sx={{ p: 3, bgcolor: '#FFFFFF', border: '1px solid #E2E8F0' }}>
       <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap' }}>
         <FormControl size="small" sx={{ minWidth: 200 }}>
-          <InputLabel>选择工点</InputLabel>
-          <Select value={workpointId} onChange={(e) => setWorkpointId(e.target.value)} label="选择工点">
+          <InputLabel>选择分部分项</InputLabel>
+          <Select value={workpointId} onChange={(e) => setWorkpointId(e.target.value)} label="选择分部分项">
             {workpoints.map((wp) => (
               <MenuItem key={wp.id} value={wp.id}>{wp.name}</MenuItem>
             ))}

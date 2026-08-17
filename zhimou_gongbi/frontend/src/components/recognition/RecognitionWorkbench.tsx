@@ -1,6 +1,6 @@
 /**
- * RecognitionWorkbench — 三栏工作台（核心演示页）
- * 左栏：影像列表 / 中栏：大图+标注 / 右栏：识别结果卡片
+ * RecognitionWorkbench — 三栏识别工作台
+ * 左栏：影像列表 / 中栏：原始影像 / 右栏：结构化识别结果
  */
 import React, { useState, useEffect, useCallback } from 'react'
 import { Box, Typography, Button, LinearProgress, Chip, Grid, List, ListItemButton, ListItemText, ListItemIcon, Paper, FormControl, InputLabel, Select, MenuItem, Snackbar, Alert } from '@mui/material'
@@ -16,9 +16,8 @@ import { dailyLogsApi } from '../../api/dailyLogs'
 import { workpointsApi } from '../../api/workpoints'
 import type { SiteImage, RecognitionResult, AIStatus, Workpoint } from '../../types'
 import ScanAnimation from './ScanAnimation'
-import DetectionOverlay, { type DetectionBox } from './DetectionOverlay'
 import ResultCard from './ResultCard'
-import { RECOGNITION_STATUS_LABELS, RECOGNITION_STATUS_COLORS, RECOGNITION_ELEMENTS } from '../../utils/constants'
+import { RECOGNITION_STATUS_LABELS, RECOGNITION_STATUS_COLORS } from '../../utils/constants'
 
 /** 是否为短视频/航拍视频文件（识别走抽帧聚合管线） */
 const isVideoFile = (img: SiteImage | null): boolean => {
@@ -26,36 +25,8 @@ const isVideoFile = (img: SiteImage | null): boolean => {
   return ft === 'mp4' || ft === 'mov' || /\.(mp4|mov)$/i.test(img?.original_filename || '')
 }
 
-/**
- * 将识别结果的 7 类要素映射为照片上的标注框（示意布局，非目标检测 bbox）。
- * 位置为固定交错排布，标签使用模型实际抽取的内容 —— 用于可视化"AI 从照片中抽取了哪些要素"。
- */
-const DETECT_COLORS = ['#1565A0', '#E07B39', '#2E7D5B', '#8E44AD', '#C0392B', '#E0A100', '#1ABC9C']
-function buildDetectionBoxes(result: RecognitionResult | null): DetectionBox[] {
-  if (!result) return []
-  const boxes: DetectionBox[] = []
-  let idx = 0
-  for (const el of RECOGNITION_ELEMENTS) {
-    const key = el.key as keyof RecognitionResult
-    const value = result[key]
-    if (!value || typeof value !== 'string' || !value.trim()) continue
-    const col = idx % 2
-    const row = Math.floor(idx / 2)
-    boxes.push({
-      x: col === 0 ? 0.03 : 0.52,
-      y: 0.06 + row * 0.26,
-      width: 0.45,
-      height: 0.2,
-      label: `${el.label}·${value.slice(0, 10)}${value.length > 10 ? '…' : ''}`,
-      color: DETECT_COLORS[idx % DETECT_COLORS.length],
-    })
-    idx += 1
-  }
-  return boxes
-}
-
 interface Props {
-  /** 可选：外部预选工点（嵌入场景一般留空，由内部加载工点列表） */
+  /** 可选：外部预选分部分项（嵌入场景一般留空，由内部加载列表） */
   workpointId?: string
 }
 
@@ -73,7 +44,7 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
   const [recognizing, setRecognizing] = useState(false)
   const [snackbar, setSnackbar] = useState<{ open: boolean; msg: string; severity: 'success' | 'error' | 'warning' }>({ open: false, msg: '', severity: 'success' })
 
-  // 加载工点列表（仅用于识别工作台的工点筛选下拉）
+  // 加载分部分项列表（仅用于识别工作台的筛选下拉）
   useEffect(() => {
     if (!currentProject?.id) return
     workpointsApi.list(undefined, currentProject.id).then((res) => {
@@ -81,7 +52,7 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
     }).catch(() => setWorkpoints([]))
   }, [currentProject?.id, projectKey])
 
-  // 加载影像列表（始终按项目过滤；仅在选定工点时按工点过滤）
+  // 加载影像列表（始终按项目过滤；仅在选定分部分项时过滤）
   const loadImages = useCallback(async () => {
     const params: Record<string, any> = {
       page_size: 50,
@@ -141,7 +112,7 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
       loadImages()
     } catch (err: any) {
       console.error('识别失败:', err)
-      const msg = err?.message || '识别失败，请检查 AI 模型配置'
+      const msg = err?.response?.data?.message || err?.message || '识别失败，请检查 AI 模型配置'
       setSnackbar({ open: true, msg, severity: 'error' })
     } finally {
       clearInterval(timer)
@@ -155,7 +126,7 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
   const handleGenerateLog = async () => {
     if (!selectedImage || !result) return
     if (!selectedImage.workpoint_id) {
-      setSnackbar({ open: true, msg: '该影像未归属工点，请先在影像中心给影像选择工点', severity: 'warning' })
+      setSnackbar({ open: true, msg: '该影像未归属分部分项，请先在影像中心补充分部分项', severity: 'warning' })
       return
     }
     try {
@@ -179,13 +150,13 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1, gap: 2, flexWrap: 'wrap' }}>
           <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
             <FormControl size="small" sx={{ minWidth: 180 }}>
-              <InputLabel>识别工点</InputLabel>
+              <InputLabel>识别分部分项</InputLabel>
               <Select
                 value={workpointId}
                 onChange={(e) => setWorkpointId(e.target.value)}
-                label="识别工点"
+                label="识别分部分项"
               >
-                <MenuItem value="">全部工点</MenuItem>
+                <MenuItem value="">全部分部分项</MenuItem>
                 {workpoints.map((wp) => (
                   <MenuItem key={wp.id} value={wp.id}>{wp.name}</MenuItem>
                 ))}
@@ -199,7 +170,7 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
                   sx={{ bgcolor: '#EEF2F6', color: '#3D83BD' }}
                 />
                 <Chip
-                  label={`模式: ${aiStatus.mode === 'real' ? '真实调用' : '规则引擎降级'}`}
+                  label={`模式: ${aiStatus.mode === 'real' ? '真实调用' : '服务未配置'}`}
                   size="small"
                   sx={{ bgcolor: aiStatus.mode === 'real' ? 'rgba(46,125,91,0.12)' : 'rgba(224,123,57,0.12)', color: aiStatus.mode === 'real' ? '#2E7D5B' : '#E07B39' }}
                 />
@@ -210,7 +181,7 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
             <Button variant="contained" color="primary" startIcon={<ImageSearchIcon />} onClick={handleRecognize} disabled={recognizing || !selectedImage}>
               {recognizing ? '识别中...' : '开始识别'}
             </Button>
-            <Button variant="outlined" color="secondary" startIcon={<DescriptionIcon />} onClick={handleGenerateLog} disabled={!result || !selectedImage?.workpoint_id} title={!selectedImage?.workpoint_id ? '该影像未归属工点，无法生成日报' : undefined}>
+            <Button variant="outlined" color="secondary" startIcon={<DescriptionIcon />} onClick={handleGenerateLog} disabled={!result || !selectedImage?.workpoint_id} title={!selectedImage?.workpoint_id ? '该影像未归属分部分项，无法生成日报' : undefined}>
               生成日报草稿
             </Button>
           </Box>
@@ -266,21 +237,12 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
                   onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
                 />
                 <ScanAnimation active={scanning} />
-                {/* AI 要素识别标注：识别完成后在画面/照片上标出抽取到的要素 */}
-                <DetectionOverlay boxes={buildDetectionBoxes(result)} visible={!!result && !scanning && !isVideoFile(selectedImage)} />
                 <Box sx={{ position: 'absolute', top: 8, right: 8, display: 'flex', gap: 1, zIndex: 2 }}>
                   {isVideoFile(selectedImage) && (
                     <Chip
                       label="短视频 · 抽帧识别"
                       size="small"
                       sx={{ bgcolor: 'rgba(224,123,57,0.9)', color: '#FFFFFF', fontSize: 11, fontWeight: 600 }}
-                    />
-                  )}
-                  {result && !scanning && (
-                    <Chip
-                      label={`AI 识别要素标注 · ${(result.original_elements as any)?.is_demo ? '演示' : '模型'}`}
-                      size="small"
-                      sx={{ bgcolor: 'rgba(21,101,160,0.9)', color: '#FFFFFF', fontSize: 11, fontWeight: 600 }}
                     />
                   )}
                 </Box>

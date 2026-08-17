@@ -86,7 +86,7 @@ const WorkpointDetail: React.FC<Props> = ({ node, projectName, onNodeUpdated }) 
     return (
       <Card sx={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <CardContent>
-          <Typography sx={{ color: '#90A0B0' }}>从左侧树选择一个工点节点查看详情</Typography>
+          <Typography sx={{ color: '#90A0B0' }}>从左侧树选择一个分部分项查看详情</Typography>
         </CardContent>
       </Card>
     )

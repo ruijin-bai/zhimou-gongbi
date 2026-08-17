@@ -1,4 +1,4 @@
-/** WorkpointFormDialog — 新建/编辑工点弹窗（字段对齐 P0-05） */
+/** WorkpointFormDialog — 新建/编辑分部分项弹窗（字段对齐 P0-05） */
 import React, { useState, useEffect } from 'react'
 import {
   Dialog, DialogTitle, DialogContent, DialogActions, TextField, FormControl, InputLabel,
@@ -121,7 +121,7 @@ const WorkpointFormDialog: React.FC<Props> = ({
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle sx={{ color: '#1F2933', fontWeight: 700 }}>
-        {isEdit ? '编辑工点' : '新建工点'}
+        {isEdit ? '编辑分部分项' : '新建分部分项'}
       </DialogTitle>
       <DialogContent dividers>
         <Grid container spacing={2} sx={{ mt: 0 }}>
@@ -131,7 +131,7 @@ const WorkpointFormDialog: React.FC<Props> = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               error={!name.trim()}
-              helperText={!name.trim() ? '请输入工点名称' : ' '}
+              helperText={!name.trim() ? '请输入分部分项名称' : ' '}
             />
           </Grid>
           <Grid item xs={6}>

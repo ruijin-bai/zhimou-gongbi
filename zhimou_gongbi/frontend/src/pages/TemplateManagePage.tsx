@@ -4,7 +4,7 @@ import {
   Box, Typography, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, Paper, Button, Chip, Dialog, DialogTitle, DialogContent,
   DialogActions, TextField, Switch, FormControlLabel, IconButton, Autocomplete,
-  Stack, Tooltip,
+  Stack, Tooltip, MenuItem,
 } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import EditIcon from '@mui/icons-material/Edit'
@@ -25,7 +25,7 @@ interface ProjectOption {
   code: string
 }
 
-const TemplateManagePage: React.FC = () => {
+const TemplateManagePage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const toastError = useToastError()
   const [templates, setTemplates] = useState<DailyLogTemplate[]>([])
   const [projects, setProjects] = useState<Project[]>([])
@@ -58,15 +58,15 @@ const TemplateManagePage: React.FC = () => {
     setName('')
     setProject(null)
     setSections([
-      { key: 'weather', label: '天气', enabled: true },
-      { key: 'construction_part', label: '施工部位', enabled: true },
-      { key: 'process', label: '工序内容', enabled: true },
-      { key: 'personnel', label: '人员投入', enabled: true },
-      { key: 'machinery', label: '机械投入', enabled: true },
-      { key: 'materials', label: '材料使用', enabled: true },
-      { key: 'completion', label: '完成情况', enabled: true },
-      { key: 'issues', label: '现场问题', enabled: true },
-      { key: 'next_day_plan', label: '次日计划', enabled: true },
+      { key: 'weather', label: '天气', enabled: true, field_type: 'text' },
+      { key: 'construction_part', label: '施工部位', enabled: true, field_type: 'text', analysis_enabled: true, aggregation: 'count' },
+      { key: 'process', label: '工序内容', enabled: true, field_type: 'textarea' },
+      { key: 'personnel', label: '人员投入', enabled: true, field_type: 'textarea' },
+      { key: 'machinery', label: '机械投入', enabled: true, field_type: 'textarea' },
+      { key: 'materials', label: '材料使用', enabled: true, field_type: 'textarea' },
+      { key: 'completion', label: '完成情况', enabled: true, field_type: 'textarea' },
+      { key: 'issues', label: '现场问题', enabled: true, field_type: 'textarea', analysis_enabled: true, aggregation: 'count' },
+      { key: 'next_day_plan', label: '次日计划', enabled: true, field_type: 'textarea' },
     ])
     setDialogOpen(true)
   }
@@ -83,7 +83,7 @@ const TemplateManagePage: React.FC = () => {
     setSections((prev) => prev.map((s, i) => (i === idx ? { ...s, ...patch } : s)))
   }
   const addSection = () => {
-    setSections((prev) => [...prev, { key: `custom_${Date.now() % 100000}`, label: '自定义栏目', enabled: true }])
+    setSections((prev) => [...prev, { key: `custom_${Date.now() % 100000}`, label: '自定义字段', enabled: true, field_type: 'text', analysis_enabled: false, aggregation: 'none' }])
   }
   const removeSection = (idx: number) => setSections((prev) => prev.filter((_, i) => i !== idx))
   const moveSection = (idx: number, dir: -1 | 1) => {
@@ -123,7 +123,7 @@ const TemplateManagePage: React.FC = () => {
 
   return (
     <Box>
-      <PageHeader title="日报模板" subtitle="配置不同项目/全局的日报栏目，编辑日报时按项目匹配生效" />
+      {!embedded && <PageHeader title="日报模板" subtitle="配置可填写、可审核、可汇总的字段；模板变更仅作用于之后新建的日报" />}
       <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate} sx={{ mb: 2 }}>
         新建模板
       </Button>
@@ -193,7 +193,7 @@ const TemplateManagePage: React.FC = () => {
               />
             </Box>
 
-            <Typography variant="subtitle2" sx={{ color: '#1F2933' }}>栏目配置（启用的栏目会显示在日报编辑页）</Typography>
+            <Typography variant="subtitle2" sx={{ color: '#1F2933' }}>字段定义（类型、单位与汇总口径决定后续的数据资产能力）</Typography>
             <TableContainer component={Paper} variant="outlined">
               <Table size="small">
                 <TableBody>
@@ -213,7 +213,33 @@ const TemplateManagePage: React.FC = () => {
                           placeholder="栏目名称"
                         />
                       </TableCell>
-                      <TableCell width={40} sx={{ color: '#9AA3B0', fontSize: '0.7rem' }}>{s.key}</TableCell>
+                      <TableCell sx={{ minWidth: 145 }}>
+                        <TextField select size="small" label="类型" value={s.field_type || 'textarea'} onChange={(e) => updateSection(idx, { field_type: e.target.value as TemplateSection['field_type'] })} fullWidth>
+                          <MenuItem value="text">短文本</MenuItem>
+                          <MenuItem value="textarea">长文本</MenuItem>
+                          <MenuItem value="number">数值</MenuItem>
+                          <MenuItem value="date">日期</MenuItem>
+                          <MenuItem value="select">单选</MenuItem>
+                          <MenuItem value="multiselect">多选</MenuItem>
+                          <MenuItem value="boolean">是/否</MenuItem>
+                        </TextField>
+                      </TableCell>
+                      <TableCell sx={{ minWidth: 135 }}>
+                        <TextField size="small" label="单位/选项" value={s.field_type === 'select' || s.field_type === 'multiselect' ? (s.options || []).join('、') : (s.unit || '')}
+                          onChange={(e) => updateSection(idx, s.field_type === 'select' || s.field_type === 'multiselect' ? { options: e.target.value.split(/[、,，]/).map((v) => v.trim()).filter(Boolean) } : { unit: e.target.value })} fullWidth />
+                      </TableCell>
+                      <TableCell sx={{ minWidth: 125 }}>
+                        <TextField select size="small" label="汇总" value={s.aggregation || 'none'} onChange={(e) => updateSection(idx, { aggregation: e.target.value as TemplateSection['aggregation'], analysis_enabled: e.target.value !== 'none' })} fullWidth>
+                          <MenuItem value="none">不汇总</MenuItem>
+                          <MenuItem value="sum">求和</MenuItem>
+                          <MenuItem value="avg">平均</MenuItem>
+                          <MenuItem value="latest">最新值</MenuItem>
+                          <MenuItem value="count">计数</MenuItem>
+                        </TextField>
+                      </TableCell>
+                      <TableCell width={80}>
+                        <FormControlLabel control={<Switch size="small" checked={!!s.required} onChange={(e) => updateSection(idx, { required: e.target.checked })} />} label="必填" sx={{ m: 0 }} />
+                      </TableCell>
                       <TableCell width={110}>
                         <Tooltip title="上移"><IconButton size="small" disabled={idx === 0} onClick={() => moveSection(idx, -1)}><ArrowUpwardIcon fontSize="small" /></IconButton></Tooltip>
                         <Tooltip title="下移"><IconButton size="small" disabled={idx === sections.length - 1} onClick={() => moveSection(idx, 1)}><ArrowDownwardIcon fontSize="small" /></IconButton></Tooltip>
@@ -224,7 +250,7 @@ const TemplateManagePage: React.FC = () => {
                 </TableBody>
               </Table>
             </TableContainer>
-            <Button size="small" startIcon={<AddIcon />} onClick={addSection} sx={{ alignSelf: 'flex-start' }}>添加栏目</Button>
+            <Button size="small" startIcon={<AddIcon />} onClick={addSection} sx={{ alignSelf: 'flex-start' }}>添加字段</Button>
           </Stack>
         </DialogContent>
         <DialogActions>

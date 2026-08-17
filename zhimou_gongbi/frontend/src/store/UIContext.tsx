@@ -1,6 +1,6 @@
 /**
  * UIContext — UI 状态管理（sidebar + 全局 Snackbar）
- * 注：演示引导由独立的 DemoProvider/DemoGuide 管理，不在此处重复实现。
+ * 注：页面交互状态仅在此处集中管理；产品不保留独立演示引导。
  */
 import React, { createContext, useContext, useState } from 'react'
 

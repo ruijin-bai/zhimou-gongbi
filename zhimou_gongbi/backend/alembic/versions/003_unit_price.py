@@ -1,4 +1,4 @@
-"""工点单价列 — workpoints.unit_price（BOQ 认价，产值=工程量×单价自动算）
+"""分部分项单价列 — workpoints.unit_price（BOQ 认价，产值=工程量×单价自动算）
 
 Revision ID: 003_unit_price
 Revises: 002_template

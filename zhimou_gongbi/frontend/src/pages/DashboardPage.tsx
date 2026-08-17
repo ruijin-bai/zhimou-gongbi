@@ -60,7 +60,7 @@ const DashboardPage: React.FC = () => {
 
   return (
     <Box>
-      <PageHeader title="项目看板" subtitle={currentProject ? `${currentProject.name} — 实时聚合各工点施工数据` : '实时聚合各工点施工数据'} />
+      <PageHeader title="项目看板" subtitle={currentProject ? `${currentProject.name} — 实时聚合各分部分项施工数据` : '实时聚合各分部分项施工数据'} />
 
       {/* AI 能力状态条 */}
       <Card sx={{ mb: 2, borderLeft: '4px solid #1565A0' }}>
@@ -71,11 +71,11 @@ const DashboardPage: React.FC = () => {
           </Typography>
           <Chip
             size="small"
-            label={aiStatus?.mode === 'real' ? `已接入：${aiStatus.provider}` : aiStatus?.mode === 'demo' ? '演示模式（规则引擎）' : '未配置'}
+            label={aiStatus?.mode === 'real' ? `已接入：${aiStatus.provider}` : '未配置'}
             sx={{ bgcolor: aiStatus?.mode === 'real' ? 'rgba(46,125,91,0.12)' : 'rgba(224,161,0,0.12)', color: aiStatus?.mode === 'real' ? '#2E7D5B' : '#E0A100', fontWeight: 600 }}
           />
           <Typography variant="caption" sx={{ color: '#5A6675' }}>
-            {aiStatus?.api_key_configured ? '大模型 API 已配置 · 照片上传后即可识别' : '演示环境使用规则引擎生成示例要素，配置 API Key 后启用真实多模态识别'}
+            {aiStatus?.api_key_configured ? '大模型 API 已配置 · 照片上传后即可识别' : '请先配置大模型 API Key，系统不会生成演示或模拟识别结果'}
           </Typography>
         </CardContent>
       </Card>
@@ -86,7 +86,7 @@ const DashboardPage: React.FC = () => {
           {loading ? <Skeleton variant="rounded" height={120} /> : <KpiCard title="今日提交率" value={kpi?.today_submission_rate || 0} unit="%" icon={<DashboardIcon />} color="#1565A0" subtitle="目标 ≥90%" />}
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
-          {loading ? <Skeleton variant="rounded" height={120} /> : <KpiCard title="在施工点" value={kpi?.active_workpoints || 0} unit="个" icon={<BusinessIcon />} color="#E07B39" subtitle="当前在建工点" />}
+          {loading ? <Skeleton variant="rounded" height={120} /> : <KpiCard title="在建分部分项" value={kpi?.active_workpoints || 0} unit="个" icon={<BusinessIcon />} color="#E07B39" subtitle="当前在建分部分项" />}
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           {loading ? <Skeleton variant="rounded" height={120} /> : <KpiCard title="当日人员投入" value={kpi?.today_personnel || 0} unit="人" icon={<GroupIcon />} color="#2E7D5B" subtitle="当日日报结构化汇总" />}

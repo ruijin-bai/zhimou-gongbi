@@ -32,7 +32,7 @@ class SiteImage(Base):
 
     id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     project_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属项目")
-    workpoint_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("workpoints.id", ondelete="CASCADE"), nullable=True, index=True, comment="所属工点（可选）")
+    workpoint_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("workpoints.id", ondelete="CASCADE"), nullable=True, index=True, comment="所属分部分项（可选）")
     part_id = Column(StrSafeUUID(as_uuid=True), nullable=True, index=True, comment="«legacy» 施工部位ID（已废弃，恒为 NULL，保留兼容）")
     file_path = Column(String(500), nullable=False, comment="文件路径")
     thumbnail_path = Column(String(500), nullable=True, comment="缩略图路径")

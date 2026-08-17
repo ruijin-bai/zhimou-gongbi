@@ -46,28 +46,28 @@ class ImageService:
         project_name: Optional[str] = None,
         project_id: Optional[str] = None,
     ) -> List[dict]:
-        """批量上传影像（工点可选）
+        """批量上传影像（分部分项可选）
 
         安全：流式分块读取并边读边限大小（不一次性 await f.read() 全量再校验），
         校验扩展名 + 文件魔数（防伪造扩展名），并做基础文件名扫描。
 
         Args:
             files: FastAPI UploadFile 列表（由路由直接传入，避免路由层全量读入内存）
-            workpoint_id: 工点ID（可选）
+            workpoint_id: 分部分项 ID（可选）
             part_id: 施工部位ID（可选）
             capture_method: 采集方式
             uploaded_by: 上传人ID
             db: 数据库会话
-            project_name: 项目/工点名称，用于文件存储路径
-            project_id: 项目ID（未选工点时必传）
+            project_name: 项目/分部分项名称，用于文件存储路径
+            project_id: 项目ID（未选分部分项时必传）
         """
-        # 工点可选：传了则校验存在
+        # 分部分项可选：传了则校验存在
         workpoint = None
         if workpoint_id:
             wp_result = await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))
             workpoint = wp_result.scalar_one_or_none()
             if not workpoint:
-                raise NotFoundException("工点不存在")
+                raise NotFoundException("分部分项不存在")
 
         # 确定目录名和归属项目
         dir_name = workpoint.name if workpoint else (project_name or "未分类")
@@ -135,7 +135,7 @@ class ImageService:
             await db.refresh(image, attribute_names=["uploader"])
             uploaded_images.append(_image_to_dict(image))
 
-        logger.info("上传 %d 张影像到 %s", len(uploaded_images), f"工点 {workpoint.name}" if workpoint else "项目根级")
+        logger.info("上传 %d 张影像到 %s", len(uploaded_images), f"分部分项 {workpoint.name}" if workpoint else "项目根级")
         return uploaded_images
 
     async def list_images(

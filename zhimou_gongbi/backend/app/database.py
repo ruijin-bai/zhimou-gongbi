@@ -104,6 +104,15 @@ def _ensure_sqlite_missing_columns(conn) -> None:
         conn.execute(text("ALTER TABLE daily_logs ADD COLUMN approved_by VARCHAR(36)"))
     if "approved_at" not in dl_cols:
         conn.execute(text("ALTER TABLE daily_logs ADD COLUMN approved_at DATETIME"))
+    if "template_id" not in dl_cols:
+        conn.execute(text("ALTER TABLE daily_logs ADD COLUMN template_id VARCHAR(36)"))
+    if "template_version" not in dl_cols:
+        conn.execute(text("ALTER TABLE daily_logs ADD COLUMN template_version INTEGER"))
+    if "template_snapshot" not in dl_cols:
+        conn.execute(text("ALTER TABLE daily_logs ADD COLUMN template_snapshot JSON"))
+    tpl_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(daily_log_templates)")).fetchall()}
+    if tpl_cols and "version" not in tpl_cols:
+        conn.execute(text("ALTER TABLE daily_log_templates ADD COLUMN version INTEGER NOT NULL DEFAULT 1"))
     img_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(site_images)")).fetchall()}
     if "file_size_bytes" not in img_cols:
         conn.execute(text("ALTER TABLE site_images ADD COLUMN file_size_bytes BIGINT"))

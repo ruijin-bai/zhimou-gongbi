@@ -11,7 +11,7 @@ import { formatYuan } from '../utils/formatMoney'
 import type { OutputValueSummary, NodeType } from '../types'
 import { NODE_TYPE_LABELS } from '../types'
 
-const OutputValuePage: React.FC = () => {
+const OutputValuePage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { currentProject, projectKey } = useProject()
   const [data, setData] = useState<OutputValueSummary | null>(null)
   const [loading, setLoading] = useState(false)
@@ -45,12 +45,12 @@ const OutputValuePage: React.FC = () => {
 
   return (
     <Box>
-      <PageHeader
+      {!embedded && <PageHeader
         title="产值统计"
         subtitle={
           currentProject ? `${currentProject.name} — 已完成产值从日报结构化数据汇集` : '已完成产值从日报结构化数据汇集'
         }
-      />
+      />}
 
       {loading ? (
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
@@ -71,13 +71,13 @@ const OutputValuePage: React.FC = () => {
                 <Typography variant="body2" sx={{ opacity: 0.85 }}>合同产值</Typography>
                 <Typography variant="h5" sx={{ fontWeight: 600, mt: 0.5 }}>{formatYuan(contract)}</Typography>
                 <Typography variant="caption" sx={{ opacity: 0.85 }}>
-                  {progress !== null ? `整体完成率 ${progress}%` : '未配置合同产值，完成率以工点形象进度展示'}
+                  {progress !== null ? `整体完成率 ${progress}%` : '未配置合同产值，完成率以分部分项形象进度展示'}
                 </Typography>
               </Box>
             </CardContent>
           </Card>
 
-          {/* 工点明细表 */}
+          {/* 分部分项明细表 */}
           <TableContainer component={Paper} sx={{ borderRadius: 2 }}>
             <Table>
               <TableHead>

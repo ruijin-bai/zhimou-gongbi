@@ -1,6 +1,6 @@
-/** LoginPage — 品牌双栏登录页（左：品牌 Hero；右：登录表单 + 演示快捷入口） */
+/** LoginPage — 品牌双栏登录页 */
 import React, { useState } from 'react'
-import { Box, TextField, Button, Typography, Alert, InputAdornment, IconButton, Divider, Chip, Paper } from '@mui/material'
+import { Box, TextField, Button, Typography, Alert, InputAdornment, IconButton, Paper } from '@mui/material'
 import VisibilityIcon from '@mui/icons-material/Visibility'
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'
@@ -10,16 +10,9 @@ import ArticleIcon from '@mui/icons-material/Article'
 import AssessmentIcon from '@mui/icons-material/Assessment'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
-import { useDemo } from '../components/demo/DemoProvider'
-
-const DEMO_ACCOUNTS = [
-  { label: '系统管理员', username: 'admin', password: 'admin123', color: '#1565A0' },
-  { label: '技术员', username: 'technician', password: 'tech123', color: '#E07B39' },
-  { label: '项目经理', username: 'manager', password: 'mgr123', color: '#2E7D5B' },
-]
 
 const FEATURES = [
-  { icon: <CameraAltIcon fontSize="small" />, title: '影像归档', desc: '现场照片/视频自动按项目·工点·日期归档' },
+  { icon: <CameraAltIcon fontSize="small" />, title: '影像归档', desc: '现场照片/视频自动按项目·分部分项·日期归档' },
   { icon: <AutoAwesomeIcon fontSize="small" />, title: 'AI 识别', desc: '多模态大模型抽取施工要素，一键生成日报草稿' },
   { icon: <ArticleIcon fontSize="small" />, title: '报表汇总', desc: '日报入库后自动汇总周报月报，结构化统计产值' },
   { icon: <AssessmentIcon fontSize="small" />, title: '管理看板', desc: '提交率·进度·投入·问题实时聚合可视化' },
@@ -28,14 +21,13 @@ const FEATURES = [
 const LoginPage: React.FC = () => {
   const navigate = useNavigate()
   const { login } = useAuth()
-  const { start: startDemo } = useDemo()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
-  const doLogin = async (uname: string, pw: string, thenDemo = false) => {
+  const doLogin = async (uname: string, pw: string) => {
     if (!uname || !pw) {
       setError('请输入用户名和密码')
       return
@@ -45,7 +37,6 @@ const LoginPage: React.FC = () => {
     try {
       await login(uname, pw)
       navigate('/dashboard')
-      if (thenDemo) setTimeout(() => startDemo(), 300)
     } catch (err: any) {
       setError(err.message || '登录失败，请检查用户名或密码')
     } finally {
@@ -54,12 +45,6 @@ const LoginPage: React.FC = () => {
   }
 
   const handleLogin = () => doLogin(username, password)
-  const quickFill = (uname: string, pw: string) => {
-    setUsername(uname)
-    setPassword(pw)
-    setError('')
-  }
-  const enterDemo = () => doLogin(DEMO_ACCOUNTS[0].username, DEMO_ACCOUNTS[0].password, true)
 
   return (
     <Box sx={{ minHeight: '100vh', display: 'flex', bgcolor: '#F4F6F9' }}>
@@ -176,33 +161,6 @@ const LoginPage: React.FC = () => {
             {loading ? '登录中...' : '登录'}
           </Button>
 
-          <Button
-            fullWidth
-            variant="outlined"
-            size="large"
-            onClick={enterDemo}
-            disabled={loading}
-            startIcon={<AutoAwesomeIcon sx={{ color: '#E07B39' }} />}
-            sx={{ mt: 1.5, color: '#1565A0', borderColor: '#D0D9E4', fontWeight: 600 }}
-          >
-            一键进入产品演示
-          </Button>
-
-          <Divider sx={{ my: 2.5 }}>
-            <Typography variant="caption" sx={{ color: '#5A6675' }}>演示账号（点击填入）</Typography>
-          </Divider>
-
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-            {DEMO_ACCOUNTS.map((acc) => (
-              <Chip
-                key={acc.username}
-                label={`${acc.label} · ${acc.username}`}
-                size="small"
-                onClick={() => quickFill(acc.username, acc.password)}
-                sx={{ bgcolor: `${acc.color}14`, color: acc.color, border: `1px solid ${acc.color}33`, fontWeight: 500, cursor: 'pointer' }}
-              />
-            ))}
-          </Box>
         </Paper>
       </Box>
     </Box>

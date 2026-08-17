@@ -71,7 +71,7 @@ const replaceNode = (nodes: WorkpointNode[], updated: Workpoint): WorkpointNode[
       : n
   })
 
-const WorkpointPage: React.FC = () => {
+const WorkpointPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { currentProject, projectKey } = useProject()
   const [tree, setTree] = useState<WorkpointNode[]>([])
   const [loading, setLoading] = useState(false)
@@ -232,7 +232,7 @@ const WorkpointPage: React.FC = () => {
 
   return (
     <Box>
-      <PageHeader
+      {!embedded && <PageHeader
         title="分部分项管理"
         subtitle={currentProject ? `${currentProject.name} — 单项/单位/分部/分项/检验批（GB 国标划分，产值按工程量清单计量）` : '单项/单位/分部/分项/检验批（GB 国标划分）'}
         action={
@@ -245,7 +245,11 @@ const WorkpointPage: React.FC = () => {
             </Button>
           </Box>
         }
-      />
+      />}
+      {embedded && <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mb: 2 }}>
+        <Button variant="outlined" startIcon={<UploadFileIcon />} onClick={() => setBoqOpen(true)}>导入清单</Button>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={openCreateRoot}>新建节点</Button>
+      </Box>}
 
       {loading ? (
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
@@ -259,7 +263,7 @@ const WorkpointPage: React.FC = () => {
                 <Box sx={{ p: 3, textAlign: 'center' }}>
                   <Typography sx={{ color: '#90A0B0', mb: 1 }}>暂无分部分项</Typography>
                   <Button variant="outlined" startIcon={<AddIcon />} onClick={openCreateRoot}>
-                    新建工点
+                    新建分部分项
                   </Button>
                 </Box>
               ) : (
@@ -406,7 +410,7 @@ const WorkpointPage: React.FC = () => {
       {/* 删除确认（替换原生 confirm） */}
       <ConfirmDialog
         open={!!deleteTarget}
-        title="删除工点"
+        title="删除分部分项"
         content={`确定删除「${deleteTarget?.name}」及其下所有子节点吗？此操作不可恢复。`}
         confirmText="删除"
         cancelText="取消"

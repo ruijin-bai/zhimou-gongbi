@@ -1,4 +1,4 @@
-"""工点管理重做（分部分项树）后端接口测试
+"""分部分项树管理后端接口测试
 
 采用 FastAPI TestClient + 隔离的临时 SQLite 数据库（在导入 app 之前通过
 环境变量 DATABASE_URL 指向临时文件），由应用 lifespan 自动建表并灌入种子数据，
@@ -100,15 +100,15 @@ def create_project(client: TestClient, admin_token: str, code: str = None) -> st
 
 
 def create_workpoint(client: TestClient, token: str, payload: dict) -> dict:
-    """创建工点节点，返回 data dict。"""
+    """创建分部分项节点，返回 data dict。"""
     r = client.post(f"{BASE}/workpoints", headers=auth_header(token), json=payload)
-    assert r.status_code == 200, f"创建工点失败: {r.status_code} {r.text}"
+    assert r.status_code == 200, f"创建分部分项失败: {r.status_code} {r.text}"
     return r.json()["data"]
 
 
 def delete_workpoint(client: TestClient, token: str, wid: str) -> None:
     r = client.delete(f"{BASE}/workpoints/{wid}", headers=auth_header(token))
-    assert r.status_code == 200, f"删除工点失败: {r.status_code} {r.text}"
+    assert r.status_code == 200, f"删除分部分项失败: {r.status_code} {r.text}"
 
 
 def flatten(nodes: list) -> list:
@@ -121,7 +121,7 @@ def flatten(nodes: list) -> list:
 
 
 def force_delete_project(client: TestClient, admin_token: str, pid: str) -> None:
-    """清理用：强制删除项目（级联删除其工点），忽略异常。"""
+    """清理用：强制删除项目（级联删除其分部分项），忽略异常。"""
     try:
         client.delete(
             f"{BASE}/projects/{pid}",
@@ -264,7 +264,7 @@ def test_T_isolation_non_admin(client, admin_token, tech_token, ibeto_id):
     r = client.get(f"{BASE}/workpoints/tree", headers=auth_header(tech_token))
     assert r.status_code == 200, f"技术员 GET /tree 失败: {r.status_code} {r.text}"
     nodes = flatten(r.json()["data"])
-    assert len(nodes) > 0, "技术员应至少能看到归属项目(IBETO)的工点"
+    assert len(nodes) > 0, "技术员应至少能看到归属项目(IBETO)的分部分项"
     for n in nodes:
         assert n["project_id"] == ibeto_id, f"非 admin 看到跨项目节点: {n['id']}"
 
@@ -342,16 +342,16 @@ def test_T_linkage_daily_logs_images(client, admin_token, ibeto_id):
             break
     assert log_unit is not None, "未找到挂有日报的种子单位工程（联动过滤异常）"
 
-    # 反向证明：新建无下挂的工点，两接口均返回空（过滤正确）
+    # 反向证明：新建无下挂的分部分项，两接口均返回空（过滤正确）
     tw = create_workpoint(client, admin_token,
                          {"project_id": ibeto_id, "name": "QA_LINK_TEMP", "node_type": "unit"})
     try:
         ri2 = client.get(f"{BASE}/images", headers=auth_header(admin_token),
                          params={"project_id": ibeto_id, "workpoint_id": tw["id"]})
-        assert len(_items_of(ri2.json())) == 0, "无下挂工点不应有影像"
+        assert len(_items_of(ri2.json())) == 0, "无下挂分部分项不应有影像"
         rd2 = client.get(f"{BASE}/daily-logs", headers=auth_header(admin_token),
                          params={"project_id": ibeto_id, "workpoint_id": tw["id"]})
-        assert len(_items_of(rd2.json())) == 0, "无下挂工点不应有日报"
+        assert len(_items_of(rd2.json())) == 0, "无下挂分部分项不应有日报"
     finally:
         delete_workpoint(client, admin_token, tw["id"])
 

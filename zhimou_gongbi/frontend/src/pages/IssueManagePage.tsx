@@ -131,7 +131,7 @@ const IssueManagePage: React.FC = () => {
             <TableRow>
               <TableCell sx={{ fontWeight: 600 }}>问题描述</TableCell>
               <TableCell>类别</TableCell>
-              <TableCell>工点</TableCell>
+              <TableCell>分部分项</TableCell>
               <TableCell>责任单位</TableCell>
               <TableCell>期限</TableCell>
               <TableCell>状态</TableCell>
@@ -189,8 +189,8 @@ const IssueManagePage: React.FC = () => {
                 </Select>
               </FormControl>
               <FormControl size="small" sx={{ minWidth: 180 }}>
-                <InputLabel>工点</InputLabel>
-                <Select value={form.workpoint_id} onChange={(e) => setForm({ ...form, workpoint_id: e.target.value })} label="工点">
+                <InputLabel>分部分项</InputLabel>
+                <Select value={form.workpoint_id} onChange={(e) => setForm({ ...form, workpoint_id: e.target.value })} label="分部分项">
                   <MenuItem value="">不指定</MenuItem>
                   {workpoints.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
                 </Select>

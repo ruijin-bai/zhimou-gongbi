@@ -13,13 +13,13 @@ logger = logging.getLogger(__name__)
 
 
 class WorkpointService:
-    """工点（分部分项树节点）服务"""
+    """分部分项树节点服务"""
 
     @staticmethod
     async def list_workpoints(
         db: AsyncSession, status: Optional[object] = None, project_id: Optional[str] = None
     ) -> List[dict]:
-        """工点平列表（父节点下拉选择用）"""
+        """分部分项平列表（父节点下拉选择用）"""
         query = select(Workpoint).order_by(Workpoint.hierarchy_level, Workpoint.created_at)
         if status is not None:
             query = query.where(Workpoint.status == status)
@@ -46,7 +46,7 @@ class WorkpointService:
 
     @staticmethod
     async def create_node(data: WorkpointCreate, db: AsyncSession) -> dict:
-        """创建工点节点（计算层级 + 校验父同项目）"""
+        """创建分部分项节点（计算层级 + 校验父同项目）"""
         parent_id = data.parent_id
         hierarchy_level = 0
         if parent_id:
@@ -78,16 +78,16 @@ class WorkpointService:
         )
         db.add(workpoint)
         await db.flush()
-        logger.info("创建工点节点: %s (level=%s)", workpoint.name, hierarchy_level)
+        logger.info("创建分部分项节点: %s (level=%s)", workpoint.name, hierarchy_level)
         return _workpoint_to_dict(workpoint)
 
     @staticmethod
     async def update_node(workpoint_id: str, data: WorkpointUpdate, db: AsyncSession) -> dict:
-        """更新工点节点（含改父防环校验）"""
+        """更新分部分项节点（含改父防环校验）"""
         result = await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))
         workpoint = result.scalar_one_or_none()
         if not workpoint:
-            raise NotFoundException("工点不存在")
+            raise NotFoundException("分部分项不存在")
 
         # 改父：防环 + 同项目校验
         if data.parent_id is not None:
@@ -122,11 +122,11 @@ class WorkpointService:
 
     @staticmethod
     async def delete_node(workpoint_id: str, db: AsyncSession) -> None:
-        """删除工点节点（依赖 DB 自引用 CASCADE 删除整棵子树）"""
+        """删除分部分项节点（依赖 DB 自引用 CASCADE 删除整棵子树）"""
         result = await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))
         workpoint = result.scalar_one_or_none()
         if not workpoint:
-            raise NotFoundException("工点不存在")
+            raise NotFoundException("分部分项不存在")
         await db.delete(workpoint)
         await db.flush()
 
@@ -139,7 +139,7 @@ class WorkpointService:
         result = await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))
         workpoint = result.scalar_one_or_none()
         if not workpoint:
-            raise NotFoundException("工点不存在")
+            raise NotFoundException("分部分项不存在")
         children_res = await db.execute(select(Workpoint).where(Workpoint.parent_id == workpoint_id))
         children = children_res.scalars().all()
         total_weight = sum(float(c.quantity_value) if c.quantity_value is not None else 0 for c in children)
@@ -157,11 +157,11 @@ class WorkpointService:
 
     @staticmethod
     async def get_output_value_summary(db: AsyncSession, project_id: str) -> dict:
-        """项目产值汇总：合同产值（工点静态）+ 已完成产值（从日报 daily_output_value 汇集）。
+        """项目产值汇总：合同产值（分部分项静态）+ 已完成产值（从日报 daily_output_value 汇集）。
 
         重构要点（白总要求"根据日报数据夯实产值模块"）：
         - 合同/计划产值：读 Workpoint.output_value（静态，BOQ 雏形）
-        - 已完成产值：SUM(日报 daily_output_value)，按工点分组——日报结构化数据驱动
+        - 已完成产值：SUM(日报 daily_output_value)，按分部分项分组——日报结构化数据驱动
         - 完成度：已完成/合同（合同为 0 或空时用日报 completion_percent 兜底）
         """
         from app.models.daily_log import DailyLog, DailyLogStatus
@@ -177,7 +177,7 @@ class WorkpointService:
 
         wp_ids = [w.id for w in nodes]
 
-        # 从日报汇集各工点已完成产值（仅计已提交日报，按工点分组求和）
+        # 从日报汇集各分部分项已完成产值（仅计已提交日报，按分部分项分组求和）
         daily_agg_res = await db.execute(
             select(
                 DailyLog.workpoint_id,
@@ -199,7 +199,7 @@ class WorkpointService:
             contract_val = float(w.output_value) if w.output_value is not None else None
             agg = daily_map.get(w.id, {"completed": 0.0, "qty": 0.0})
             completed_val = round(agg["completed"], 2)
-            # 完成度：优先已完成/合同（产值完成率）；合同为空则用工点静态 progress_percent（形象进度），标注口径
+            # 完成度：优先已完成/合同（产值完成率）；合同为空则用分部分项静态 progress_percent（形象进度），标注口径
             if contract_val and contract_val > 0:
                 progress = round(completed_val / contract_val * 100, 1)
                 progress_source = "completed/contract"

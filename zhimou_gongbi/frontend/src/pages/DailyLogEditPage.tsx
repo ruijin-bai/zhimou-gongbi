@@ -38,7 +38,7 @@ const DailyLogEditPage: React.FC = () => {
 
   return (
     <Box>
-      <PageHeader title="日报编辑" breadcrumbs={[{ label: '日报管理', href: '/daily-logs' }, { label: '编辑' }]} />
+      <PageHeader title="日报编辑" breadcrumbs={[{ label: '日志与报表', href: '/records' }, { label: '编辑' }]} />
       <DailyLogEditor log={log} onSaved={loadLog} onStatusChange={loadLog} />
     </Box>
   )

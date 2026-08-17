@@ -1,6 +1,7 @@
 """智谱 GLM-4V 多模态识别 Provider"""
 import base64
 import logging
+import mimetypes
 from typing import Any, Dict
 
 import httpx
@@ -39,15 +40,16 @@ class GLM4VProvider(AIRecognitionProvider):
             # 读取图片并转 base64
             with open(image_path, "rb") as f:
                 image_b64 = base64.b64encode(f.read()).decode("utf-8")
+            media_type = mimetypes.guess_type(image_path)[0] or "image/jpeg"
 
             # 构建 prompt（结合元数据）
             prompt = GLM4V_PROMPT
             if metadata.get("workpoint_name"):
-                prompt += f"\n工点信息：{metadata['workpoint_name']}"
+                prompt += f"\n分部分项信息：{metadata['workpoint_name']}"
             if metadata.get("part_name"):
                 prompt += f"\n施工部位：{metadata['part_name']}"
 
-            async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as client:
+            async with httpx.AsyncClient(timeout=60.0, follow_redirects=False, trust_env=False) as client:
                 response = await client.post(
                     f"{self.base_url}/chat/completions",
                     headers={
@@ -63,7 +65,7 @@ class GLM4VProvider(AIRecognitionProvider):
                                     {"type": "text", "text": prompt},
                                     {
                                         "type": "image_url",
-                                        "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"},
+                                        "image_url": {"url": f"data:{media_type};base64,{image_b64}"},
                                     },
                                 ],
                             }

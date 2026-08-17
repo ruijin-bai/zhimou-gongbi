@@ -42,8 +42,13 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
     } catch { /* 忽略 */ }
   }
 
-  // 加载日报模板栏目（项目专属 → 全局默认 → 内置兜底）
+  // 优先使用创建日报时冻结的模板快照，保证模板改版后历史日报仍可正确解释。
   useEffect(() => {
+    const snapshotFields = log.template_snapshot?.fields
+    if (snapshotFields?.length) {
+      setSections(snapshotFields)
+      return
+    }
     templatesApi.getActive(currentProject?.id).then((res) => {
       if (res.data?.sections?.length) setSections(res.data.sections)
     }).catch(() => setSections(null))
@@ -68,11 +73,15 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
       quantity_unit: log.quantity_unit ?? '',
       completion_percent: log.completion_percent ?? '',
       daily_output_value: log.daily_output_value ?? '',
+      field_values: log.field_values || {},
     })
   }, [log])
 
-  const handleChange = (field: string, value: string) => {
-    setData((prev) => ({ ...prev, [field]: value }))
+  const handleChange = (field: string, value: any, dynamic = false) => {
+    setData((prev) => dynamic
+      ? { ...prev, field_values: { ...(prev.field_values || {}), [field]: value } }
+      : { ...prev, [field]: value }
+    )
   }
 
   const handleSave = async () => {

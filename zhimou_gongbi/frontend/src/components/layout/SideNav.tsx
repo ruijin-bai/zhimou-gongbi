@@ -29,6 +29,7 @@ const iconMap: Record<string, React.ReactNode> = {
   outputValue: <PaidIcon />,
   project: <FolderIcon />,
   settings: <SettingsIcon />,
+  analytics: <AssessmentIcon />,
 }
 
 /** 选中样式（保持现有明亮工程台账风格，不引入渐变/玻璃/发光等 AI 感元素） */

@@ -1,4 +1,4 @@
-"""AIServiceFactory — AI 供应商工厂（读取环境变量 + 显式 demo 模式）"""
+"""AIServiceFactory — AI 供应商工厂（仅允许真实供应商调用）"""
 import logging
 
 from app.ai.base_provider import AIRecognitionProvider
@@ -6,7 +6,6 @@ from app.ai.glm_provider import GLM4VProvider
 from app.ai.qwen_provider import QwenVLProvider
 from app.ai.openai_provider import OpenAIProvider
 from app.ai.jiaorong_provider import JiaorongProvider
-from app.ai.rule_engine import RuleEngineProvider
 from app.config import settings
 from app.core.exceptions import AppException
 
@@ -35,16 +34,9 @@ class AIServiceUnavailable(AppException):
 class AIServiceFactory:
     """AI 服务工厂
 
-    读取 AI_PROVIDER 和 AI_API_KEY 环境变量：
-    - DEMO_MODE=true → 使用规则引擎（source=demo，低置信度，诚实标注演示）
-    - 有 API Key → 实例化对应真实 Provider
-    - 无 API Key / 未知供应商 → 明确抛 AIServiceUnavailable，不静默降级、不伪造高置信度
+    读取 AI_PROVIDER 和 AI_API_KEY 环境变量；仅实例化真实 Provider。
+    未配置 Key 或供应商错误时明确报错，绝不生成演示或规则引擎结果。
     """
-
-    @classmethod
-    def is_demo_mode(cls) -> bool:
-        """是否开启 DEMO 模式（由 Settings/DEMO_MODE 统一管理，规则引擎 + source=demo 诚实标注）"""
-        return settings.DEMO_MODE
 
     _instance: AIRecognitionProvider = None
     _initialized: bool = False
@@ -56,10 +48,7 @@ class AIServiceFactory:
 
     @classmethod
     def create_provider(cls) -> AIRecognitionProvider:
-        """创建供应商实例（在 DEMO 模式外，无 Key 直接抛错，绝不静默降级）"""
-        if cls.is_demo_mode():
-            logger.info("DEMO_MODE 开启：使用规则引擎（source=demo，低置信度，不作伪 AI）")
-            return RuleEngineProvider(demo=True)
+        """创建真实供应商；无 Key 时明确报错，不做演示降级。"""
 
         provider_name = settings.AI_PROVIDER.lower().strip()
         provider_cls = PROVIDER_REGISTRY.get(provider_name)
@@ -71,7 +60,7 @@ class AIServiceFactory:
         # 明确报错：不静默降级、不伪造高置信度
         if not cls.check_api_key():
             raise AIServiceUnavailable(
-                "未配置 AI_API_KEY / ZHIMOU_AI_API_KEY，无法调用真实识别服务（已禁用静默降级，请配置密钥或开启 DEMO_MODE）"
+                "未配置 AI_API_KEY / ZHIMOU_AI_API_KEY，无法调用真实识别服务，请先配置密钥"
             )
         raise AIServiceUnavailable(
             f"未知的 AI 供应商: {provider_name}，无法调用真实识别服务（请检查 AI_PROVIDER 配置）"
@@ -88,9 +77,7 @@ class AIServiceFactory:
     @classmethod
     def get_status(cls) -> dict:
         """获取 AI 服务状态（不触发 Provider 实例化，避免无 Key 时抛错）"""
-        if cls.is_demo_mode():
-            mode, available, provider = "demo", True, "rule_engine"
-        elif cls.check_api_key():
+        if cls.check_api_key():
             mode, available, provider = "real", True, settings.AI_PROVIDER
         else:
             mode, available, provider = "unavailable", False, "none"
@@ -100,7 +87,6 @@ class AIServiceFactory:
             "mode": mode,
             "available": available,
             "api_key_configured": cls.check_api_key(),
-            "demo_mode": cls.is_demo_mode(),
         }
 
     @classmethod
@@ -132,7 +118,7 @@ class AIServiceFactory:
         logger.info(
             "AI 配置已同步：provider=%s, mode=%s",
             cfg["provider"],
-            "real" if cfg["api_key"] else "fallback",
+            "real" if cfg["api_key"] else "unavailable",
         )
 
     @classmethod

@@ -69,7 +69,7 @@ class IssueService:
     async def create_issue(data: IssueCreate, user_id: str, db: AsyncSession) -> dict:
         if not data.title.strip():
             raise ValidationException("问题描述不能为空")
-        # 防重复：同项目同工点存在同描述未销项问题则复用，避免刷屏
+        # 防重复：同项目同分部分项存在同描述未销项问题则复用，避免刷屏
         dup = await db.execute(
             select(Issue).where(
                 Issue.project_id == data.project_id,

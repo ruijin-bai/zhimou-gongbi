@@ -1,102 +1,93 @@
-/** DailyLogForm — 可配置栏目文本表单 + 结构化数据区（栏目来自日报模板，默认内置） */
+/** DailyLogForm — 由模板字段定义驱动的施工信息采集表单。 */
 import React from 'react'
-import { Box, TextField, Grid, Typography, Paper, InputAdornment } from '@mui/material'
+import { Box, TextField, Grid, Typography, Paper, InputAdornment, Checkbox, FormControlLabel, MenuItem } from '@mui/material'
 import { DAILY_LOG_SECTIONS } from '../../utils/constants'
 import type { TemplateSection } from '../../types'
 
+const CORE_FIELDS = new Set([
+  'weather', 'crew', 'construction_part', 'process', 'personnel', 'machinery', 'materials',
+  'completion', 'issues', 'next_day_plan', 'personnel_count', 'machinery_count', 'quantity_done',
+  'quantity_unit', 'completion_percent', 'daily_output_value',
+])
+
 interface Props {
   data: Record<string, any>
-  onChange: (field: string, value: string) => void
+  onChange: (field: string, value: any, dynamic?: boolean) => void
   readOnly?: boolean
-  /** 日报模板栏目（未传则用内置默认） */
+  /** 日报模板字段；未传时使用兼容旧数据的内置默认字段。 */
   sections?: TemplateSection[]
 }
 
 const DailyLogForm: React.FC<Props> = ({ data, onChange, readOnly = false, sections }) => {
-  const activeSections = (
-    sections && sections.length
-      ? sections
-      : DAILY_LOG_SECTIONS.map((s) => ({ ...s, enabled: true }))
-  ).filter((s) => s.enabled !== false)
+  const defaultSections: TemplateSection[] = DAILY_LOG_SECTIONS.map((s) => ({ ...s, enabled: true }))
+  const activeSections: TemplateSection[] = (sections?.length ? sections : defaultSections)
+    .filter((s) => s.enabled !== false)
+  const readValue = (field: TemplateSection) => CORE_FIELDS.has(field.key)
+    ? (data[field.key] ?? '')
+    : (data.field_values?.[field.key] ?? (field.field_type === 'multiselect' ? [] : ''))
+  const writeValue = (field: TemplateSection, value: any) => onChange(field.key, value, !CORE_FIELDS.has(field.key))
+
+  const renderField = (field: TemplateSection) => {
+    const type = field.field_type || 'textarea'
+    const value = readValue(field)
+    if (type === 'boolean') {
+      return <FormControlLabel
+        control={<Checkbox checked={Boolean(value)} onChange={(e) => writeValue(field, e.target.checked)} disabled={readOnly} />}
+        label={field.label}
+      />
+    }
+    if (type === 'select' || type === 'multiselect') {
+      return <TextField
+        select fullWidth size="small" label={field.label} required={field.required} disabled={readOnly}
+        value={value} SelectProps={{ multiple: type === 'multiselect' }}
+        onChange={(e) => writeValue(field, e.target.value)}
+      >
+        {(field.options || []).map((option) => <MenuItem key={option} value={option}>{option}</MenuItem>)}
+      </TextField>
+    }
+    return <TextField
+      fullWidth size="small" label={field.label} required={field.required} disabled={readOnly}
+      type={type === 'number' ? 'number' : type === 'date' ? 'date' : 'text'}
+      multiline={type === 'textarea'} rows={type === 'textarea' ? 3 : undefined}
+      value={value} onChange={(e) => writeValue(field, e.target.value)}
+      InputLabelProps={type === 'date' ? { shrink: true } : undefined}
+      InputProps={field.unit ? { endAdornment: <InputAdornment position="end">{field.unit}</InputAdornment> } : undefined}
+    />
+  }
+
   return (
     <Box>
-      {/* 结构化数据区：技术员填写关键数字，驱动产值汇集与周月报自动汇总 */}
       <Paper variant="outlined" sx={{ p: 1.5, mb: 2, bgcolor: '#F4F6F9', borderColor: '#1565A0' }}>
         <Typography variant="body2" sx={{ color: '#1565A0', mb: 1, fontWeight: 600 }}>
-          关键数据（结构化 · 用于产值与报表自动汇总）
+          核心统计数据（用于产值、周报和月报自动汇总）
         </Typography>
         <Grid container spacing={1.5}>
-          <Grid item xs={6} sm={4} md={2}>
-            <TextField
-              fullWidth size="small" type="number" label="现场人数" value={data.personnel_count ?? ''}
-              onChange={(e) => onChange('personnel_count', e.target.value)} disabled={readOnly}
-              InputProps={{ endAdornment: <InputAdornment position="end">人</InputAdornment> }}
-            />
-          </Grid>
-          <Grid item xs={6} sm={4} md={2}>
-            <TextField
-              fullWidth size="small" type="number" label="机械台数" value={data.machinery_count ?? ''}
-              onChange={(e) => onChange('machinery_count', e.target.value)} disabled={readOnly}
-              InputProps={{ endAdornment: <InputAdornment position="end">台</InputAdornment> }}
-            />
-          </Grid>
-          <Grid item xs={6} sm={4} md={2}>
-            <TextField
-              fullWidth size="small" type="number" label="完成工程量" value={data.quantity_done ?? ''}
-              onChange={(e) => onChange('quantity_done', e.target.value)} disabled={readOnly}
-            />
-          </Grid>
-          <Grid item xs={6} sm={4} md={1.5}>
-            <TextField
-              fullWidth size="small" label="单位" value={data.quantity_unit ?? ''} placeholder="m³/t"
-              onChange={(e) => onChange('quantity_unit', e.target.value)} disabled={readOnly}
-            />
-          </Grid>
-          <Grid item xs={6} sm={4} md={2}>
-            <TextField
-              fullWidth size="small" type="number" label="完成度" value={data.completion_percent ?? ''}
-              onChange={(e) => onChange('completion_percent', e.target.value)} disabled={readOnly}
-              inputProps={{ min: 0, max: 100 }}
-              InputProps={{ endAdornment: <InputAdornment position="end">%</InputAdornment> }}
-            />
-          </Grid>
-          <Grid item xs={6} sm={4} md={2}>
-            <TextField
-              fullWidth size="small" label="分包队伍" value={data.crew ?? ''} placeholder="土方队/结构队"
-              onChange={(e) => onChange('crew', e.target.value)} disabled={readOnly}
-            />
-          </Grid>
-          <Grid item xs={6} sm={4} md={2.5}>
-            <TextField
-              fullWidth size="small" type="number" label="当日产值" value={data.daily_output_value ?? ''}
-              onChange={(e) => onChange('daily_output_value', e.target.value)} disabled={readOnly}
-              InputProps={{ endAdornment: <InputAdornment position="end">元</InputAdornment> }}
-            />
-          </Grid>
+          {[
+            ['personnel_count', '现场人数', '人'], ['machinery_count', '机械台数', '台'],
+            ['quantity_done', '完成工程量', ''], ['quantity_unit', '工程量单位', ''],
+            ['completion_percent', '完成度', '%'], ['crew', '分包队伍', ''], ['daily_output_value', '当日产值', '元'],
+          ].map(([key, label, unit]) => (
+            <Grid item xs={6} sm={4} md={key === 'daily_output_value' ? 2.5 : 2} key={key}>
+              <TextField
+                fullWidth size="small" label={label} disabled={readOnly}
+                type={['personnel_count', 'machinery_count', 'quantity_done', 'completion_percent', 'daily_output_value'].includes(key) ? 'number' : 'text'}
+                value={data[key] ?? ''} onChange={(e) => onChange(key, e.target.value)}
+                inputProps={key === 'completion_percent' ? { min: 0, max: 100 } : undefined}
+                InputProps={unit ? { endAdornment: <InputAdornment position="end">{unit}</InputAdornment> } : undefined}
+              />
+            </Grid>
+          ))}
         </Grid>
       </Paper>
 
-      {/* 文本栏目区：描述性内容（栏目由日报模板配置，AI 草稿填充 + 人工编辑补充） */}
+      <Typography variant="body2" sx={{ color: '#1565A0', mb: 1, fontWeight: 600 }}>
+        施工信息字段
+        <Typography component="span" variant="caption" sx={{ ml: 1, color: '#5A6675' }}>带 * 的字段提交前必须填写；影像请在右侧绑定。</Typography>
+      </Typography>
       <Grid container spacing={2}>
-        {activeSections.map((section) => (
-          <Grid item xs={12} sm={6} key={section.key}>
-            <Typography variant="body2" sx={{ color: '#5A6675', mb: 0.5, fontWeight: 600 }}>
-              {section.label}
-            </Typography>
-            <TextField
-              fullWidth
-              size="small"
-              multiline={section.key !== 'weather'}
-              rows={section.key === 'weather' ? 1 : 3}
-              value={data[section.key] || ''}
-              onChange={(e) => onChange(section.key, e.target.value)}
-              disabled={readOnly}
-              sx={{
-                '& .MuiOutlinedInput-root': {
-                  bgcolor: '#FFFFFF',
-                },
-              }}
-            />
+        {activeSections.map((field) => (
+          <Grid item xs={12} sm={field.field_type === 'textarea' ? 12 : 6} key={field.key}>
+            {renderField(field)}
           </Grid>
         ))}
       </Grid>

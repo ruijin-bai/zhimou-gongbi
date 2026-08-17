@@ -16,16 +16,48 @@ logger = logging.getLogger(__name__)
 
 # 默认栏目（与前端 constants.ts 的 DAILY_LOG_SECTIONS 对齐，作为全局默认模板）
 DEFAULT_SECTIONS = [
-    {"key": "weather", "label": "天气"},
-    {"key": "construction_part", "label": "施工部位"},
-    {"key": "process", "label": "工序内容"},
-    {"key": "personnel", "label": "人员投入"},
-    {"key": "machinery", "label": "机械投入"},
-    {"key": "materials", "label": "材料使用"},
-    {"key": "completion", "label": "完成情况"},
-    {"key": "issues", "label": "现场问题"},
-    {"key": "next_day_plan", "label": "次日计划"},
+    {"key": "weather", "label": "天气", "field_type": "text", "analysis_enabled": False},
+    {"key": "construction_part", "label": "施工部位", "field_type": "text", "analysis_enabled": True, "aggregation": "count"},
+    {"key": "process", "label": "工序内容", "field_type": "textarea", "analysis_enabled": True, "aggregation": "count"},
+    {"key": "personnel", "label": "人员投入", "field_type": "textarea"},
+    {"key": "machinery", "label": "机械投入", "field_type": "textarea"},
+    {"key": "materials", "label": "材料使用", "field_type": "textarea"},
+    {"key": "completion", "label": "完成情况", "field_type": "textarea"},
+    {"key": "issues", "label": "现场问题", "field_type": "textarea", "analysis_enabled": True, "aggregation": "count"},
+    {"key": "next_day_plan", "label": "次日计划", "field_type": "textarea"},
 ]
+
+_FIELD_DEFAULTS = {
+    "enabled": True,
+    "field_type": "textarea",
+    "required": False,
+    "unit": None,
+    "options": [],
+    "aggregation": "none",
+    "analysis_enabled": False,
+    "ai_assist": True,
+}
+_FIELD_TYPES = {"text", "textarea", "number", "date", "select", "multiselect", "boolean"}
+_AGGREGATIONS = {"none", "sum", "avg", "latest", "count"}
+
+
+def normalize_fields(fields: Optional[list]) -> list:
+    """兼容历史简版栏目，并将其规范为完整字段定义。"""
+    normalized = []
+    for raw in fields or DEFAULT_SECTIONS:
+        item = {**_FIELD_DEFAULTS, **raw}
+        item["options"] = list(item.get("options") or [])
+        if item["field_type"] not in _FIELD_TYPES:
+            raise ValidationException(f"字段 {item.get('label', item.get('key', ''))} 的类型无效")
+        if item["aggregation"] not in _AGGREGATIONS:
+            raise ValidationException(f"字段 {item.get('label', item.get('key', ''))} 的汇总口径无效")
+        if item["field_type"] in {"select", "multiselect"} and not item["options"]:
+            raise ValidationException(f"字段 {item.get('label', item.get('key', ''))} 请配置选项")
+        normalized.append(item)
+    keys = [item.get("key") for item in normalized]
+    if len(set(keys)) != len(keys):
+        raise ValidationException("同一模板内字段编码不能重复")
+    return normalized
 
 
 class TemplateService:
@@ -52,7 +84,7 @@ class TemplateService:
         tpl = DailyLogTemplate(
             name=data.name,
             project_id=data.project_id,
-            sections=[s.model_dump() for s in data.sections],
+            sections=normalize_fields([s.model_dump() for s in data.sections]),
             is_active=data.is_active,
         )
         db.add(tpl)
@@ -72,7 +104,8 @@ class TemplateService:
         if data.sections is not None:
             if not data.sections:
                 raise ValidationException("模板至少需要一个栏目")
-            tpl.sections = [s.model_dump() for s in data.sections]
+            tpl.sections = normalize_fields([s.model_dump() for s in data.sections])
+            tpl.version += 1
         if data.is_active is not None:
             tpl.is_active = data.is_active
         await db.flush()
@@ -114,7 +147,7 @@ class TemplateService:
             return _template_to_dict(tpl)
 
         # 无任何模板 → 返回内置默认栏目（前端可直接使用）
-        return {"id": None, "name": "默认模板", "project_id": None, "sections": DEFAULT_SECTIONS, "is_active": True}
+        return {"id": None, "name": "默认模板", "project_id": None, "sections": normalize_fields(DEFAULT_SECTIONS), "is_active": True, "version": 1}
 
 
 def _template_to_dict(tpl: DailyLogTemplate) -> dict:
@@ -122,8 +155,9 @@ def _template_to_dict(tpl: DailyLogTemplate) -> dict:
         "id": str(tpl.id),
         "name": tpl.name,
         "project_id": str(tpl.project_id) if tpl.project_id else None,
-        "sections": tpl.sections or DEFAULT_SECTIONS,
+        "sections": normalize_fields(tpl.sections or DEFAULT_SECTIONS),
         "is_active": bool(tpl.is_active),
+        "version": tpl.version or 1,
         "created_at": tpl.created_at.isoformat() if tpl.created_at else None,
         "updated_at": tpl.updated_at.isoformat() if tpl.updated_at else None,
     }

@@ -1,6 +1,6 @@
-"""Workpoint 工点表（多级分部分项树节点）
+"""Workpoint 分部分项表（多级树节点）
 
-方案 A：节点即工点，单一自引用实体承载「单位工程 → 分部工程 → 分项工程 →
+方案 A：节点即分部分项，单一自引用实体承载「单位工程 → 分部工程 → 分项工程 →
 检验批」多级树。原独立 ConstructionPart 表已删除（数据并入 workpoints 树）。
 """
 import enum
@@ -25,7 +25,7 @@ from app.database import Base
 
 
 class WorkpointStatus(str, enum.Enum):
-    """工点状态枚举"""
+    """分部分项状态枚举"""
     active = "active"        # 在建
     completed = "completed"  # 完工
     suspended = "suspended"  # 暂停
@@ -41,18 +41,18 @@ class NodeType(str, enum.Enum):
 
 
 class Workpoint(Base):
-    """工点表（多级分部分项树节点）"""
+    """分部分项表（多级树节点）"""
     __tablename__ = "workpoints"
 
     id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     project_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属项目")
-    name = Column(String(200), nullable=False, comment="工点/节点名称")
+    name = Column(String(200), nullable=False, comment="分部分项名称")
     location = Column(String(500), nullable=True, comment="位置")
     manager = Column(String(100), nullable=True, comment="负责人")
     status = Column(SAEnum(WorkpointStatus), nullable=False, default=WorkpointStatus.active, comment="状态")
     description = Column(Text, nullable=True, comment="描述")
 
-    # ===== 树结构字段（方案 A：自引用多级树，节点即工点）=====
+    # ===== 树结构字段（方案 A：自引用多级树，节点即分部分项）=====
     parent_id = Column(
         StrSafeUUID(as_uuid=True),
         ForeignKey("workpoints.id", ondelete="CASCADE"),

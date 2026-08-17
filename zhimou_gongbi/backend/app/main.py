@@ -25,7 +25,7 @@ async def lifespan(app: FastAPI):
     """应用生命周期：启动/关闭"""
     logger.info("🚀 智眸·工笔 v%s 启动中...", settings.APP_VERSION)
     logger.info("📋 AI 供应商: %s", settings.AI_PROVIDER)
-    logger.info("🔑 AI API Key: %s", "已配置" if settings.AI_API_KEY else "未配置（降级规则引擎）")
+    logger.info("🔑 AI API Key: %s", "已配置" if settings.AI_API_KEY else "未配置")
 
     # 初始化数据库（开发模式：自动建表 + 种子数据）
     from app.database import init_db

@@ -1,13 +1,13 @@
 """DailyLogTemplate 日报模板表 ORM 模型
 
-不同项目/工点可配置不同的日报栏目（原先硬编码在前端 constants.ts）。
-sections 存储有序栏目数组：`[{"key":"weather","label":"天气","enabled":true}, ...]`。
+不同项目可配置不同的日报字段。sections 存储有序字段定义：
+`[{"key":"concrete_volume","label":"混凝土浇筑量","field_type":"number", ...}]`。
 project_id 为空 = 全局默认模板（无项目专属模板时兜底）。
 """
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, String, Boolean, DateTime, JSON, ForeignKey
+from sqlalchemy import Column, String, Boolean, DateTime, Integer, JSON, ForeignKey
 from sqlalchemy.orm import relationship
 
 from app.core.db_types import StrSafeUUID
@@ -26,7 +26,8 @@ class DailyLogTemplate(Base):
         index=True,
         comment="专属项目（NULL=全局默认模板）",
     )
-    sections = Column(JSON, nullable=False, comment="栏目配置 [{key,label,enabled}]")
+    sections = Column(JSON, nullable=False, comment="字段配置 [{key,label,field_type,required,unit,aggregation,...}]")
+    version = Column(Integer, nullable=False, default=1, comment="字段定义版本；变更后递增")
     is_active = Column(Boolean, default=True, nullable=False, comment="是否启用")
     created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="创建时间")
     updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False, comment="更新时间")

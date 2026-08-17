@@ -1,8 +1,8 @@
 """日报 Schema"""
 from datetime import date, datetime
 from decimal import Decimal
-from typing import List, Optional
-from pydantic import BaseModel
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, Field
 
 from app.models.daily_log import DailyLogStatus
 
@@ -28,6 +28,7 @@ class DailyLogBase(BaseModel):
     quantity_unit: Optional[str] = None
     completion_percent: Optional[int] = None
     daily_output_value: Optional[Decimal] = None
+    field_values: Dict[str, Any] = Field(default_factory=dict)
 
 
 class DailyLogCreate(DailyLogBase):
@@ -55,6 +56,7 @@ class DailyLogUpdate(BaseModel):
     quantity_unit: Optional[str] = None
     completion_percent: Optional[int] = None
     daily_output_value: Optional[Decimal] = None
+    field_values: Optional[Dict[str, Any]] = None
 
 
 class DailyLogResponse(DailyLogBase):
@@ -68,6 +70,10 @@ class DailyLogResponse(DailyLogBase):
     updated_at: datetime
     submitted_at: Optional[datetime] = None
     image_count: int = 0
+    template_id: Optional[str] = None
+    template_version: Optional[int] = None
+    template_snapshot: Optional[dict] = None
+    field_values: Dict[str, Any] = Field(default_factory=dict)
 
     class Config:
         from_attributes = True

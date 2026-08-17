@@ -1,6 +1,7 @@
 """OpenAI GPT-4o 多模态识别 Provider"""
 import base64
 import logging
+import mimetypes
 from typing import Any, Dict
 
 import httpx
@@ -28,8 +29,9 @@ class OpenAIProvider(AIRecognitionProvider):
         try:
             with open(image_path, "rb") as f:
                 image_b64 = base64.b64encode(f.read()).decode("utf-8")
+            media_type = mimetypes.guess_type(image_path)[0] or "image/jpeg"
 
-            async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as client:
+            async with httpx.AsyncClient(timeout=60.0, follow_redirects=False, trust_env=False) as client:
                 response = await client.post(
                     f"{self.base_url}/chat/completions",
                     headers={
@@ -45,7 +47,7 @@ class OpenAIProvider(AIRecognitionProvider):
                                     {"type": "text", "text": GPT4O_PROMPT},
                                     {
                                         "type": "image_url",
-                                        "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"},
+                                        "image_url": {"url": f"data:{media_type};base64,{image_b64}"},
                                     },
                                 ],
                             }

@@ -6,7 +6,7 @@ from pydantic import BaseModel
 class KpiData(BaseModel):
     """KPI 汇总数据"""
     today_submission_rate: float = 0.0       # 今日日报提交率
-    active_workpoints: int = 0               # 在施工点数
+    active_workpoints: int = 0               # 在建分部分项数
     today_personnel: int = 0                 # 当日人员投入
     pending_issues: int = 0                  # 待处理问题数
     pending_review_count: int = 0            # 待复核日报数
@@ -64,7 +64,7 @@ class IssuesDistributionData(BaseModel):
 
 
 class WorkpointSummaryItem(BaseModel):
-    """工点汇总数据项"""
+    """分部分项汇总数据项"""
     workpoint_id: str
     workpoint_name: str
     today_log_status: str
@@ -74,5 +74,5 @@ class WorkpointSummaryItem(BaseModel):
 
 
 class WorkpointSummaryData(BaseModel):
-    """工点日报汇总数据"""
+    """分部分项日报汇总数据"""
     items: List[WorkpointSummaryItem]

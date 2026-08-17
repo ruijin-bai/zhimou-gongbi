@@ -82,7 +82,7 @@ async def get_workpoint_summary(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """工点日报汇总"""
+    """分部分项日报汇总"""
     eff = await effective_project_id(user, project_id, db)
     result = await DashboardService.get_workpoint_summary(db, project_id=str(eff) if eff else None)
     return ApiResponse.success(data=result)

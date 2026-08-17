@@ -49,7 +49,7 @@ class AIRecognitionProvider(ABC):
 
         Args:
             image_path: 图片文件路径
-            metadata: 影像元数据（工点/部位/采集方式等）
+            metadata: 影像元数据（分部分项/部位/采集方式等）
 
         Returns:
             RecognitionElements: 识别结果

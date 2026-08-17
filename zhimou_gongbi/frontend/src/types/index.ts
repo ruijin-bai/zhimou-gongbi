@@ -77,7 +77,7 @@ export interface TokenResponse {
   user: UserBrief
 }
 
-// ===== 工点（多级分部分项树节点）=====
+// ===== 分部分项（多级树节点）=====
 export type NodeType = 'single_item' | 'unit' | 'division' | 'subdivision' | 'inspection_batch'
 
 export interface Workpoint {
@@ -88,7 +88,7 @@ export interface Workpoint {
   manager: string | null
   status: WorkpointStatus
   description: string | null
-  // 树结构（方案 A：节点即工点）
+  // 树结构（方案 A：节点即分部分项）
   parent_id: string | null
   hierarchy_level: number
   node_type: NodeType
@@ -110,7 +110,7 @@ export interface WorkpointNode extends Workpoint {
   children: WorkpointNode[]
 }
 
-/** 产值明细项（裁剪自工点节点；用于产值统计聚合页） */
+/** 产值明细项（裁剪自分部分项节点；用于产值统计聚合页） */
 export interface OutputValueItem {
   id: string
   name: string
@@ -135,7 +135,7 @@ export interface OutputValueSummary {
 }
 
 /**
- * @deprecated 施工部位类型已废弃——节点即工点（Workpoint）。
+ * @deprecated 施工部位类型已废弃——节点即分部分项（Workpoint）。
  * 保留类型定义仅为向后兼容，新代码请勿使用。
  */
 export interface ConstructionPart {
@@ -148,7 +148,7 @@ export interface ConstructionPart {
   children?: ConstructionPart[]
 }
 
-// ===== 工点共享常量（集中维护，见 ARCHITECTURE 第十一节）=====
+// ===== 分部分项共享常量（集中维护，见 ARCHITECTURE 第十一节）=====
 export const NODE_TYPE_LABELS: Record<NodeType, string> = {
   single_item: '单项工程',
   unit: '单位工程',
@@ -246,6 +246,10 @@ export interface DailyLog {
   quantity_unit: string | null
   completion_percent: number | null
   daily_output_value: number | null
+  template_id?: string | null
+  template_version?: number | null
+  template_snapshot?: { name?: string; fields?: TemplateSection[] } | null
+  field_values?: Record<string, any>
   status: DailyLogStatus
   created_by: string
   version: number
@@ -364,6 +368,13 @@ export interface TemplateSection {
   key: string
   label: string
   enabled?: boolean
+  field_type?: 'text' | 'textarea' | 'number' | 'date' | 'select' | 'multiselect' | 'boolean'
+  required?: boolean
+  unit?: string | null
+  options?: string[]
+  aggregation?: 'none' | 'sum' | 'avg' | 'latest' | 'count'
+  analysis_enabled?: boolean
+  ai_assist?: boolean
 }
 
 export interface DailyLogTemplate {
@@ -372,6 +383,7 @@ export interface DailyLogTemplate {
   project_id: string | null
   sections: TemplateSection[]
   is_active: boolean
+  version?: number
   created_at?: string | null
   updated_at?: string | null
 }
@@ -387,4 +399,33 @@ export interface ProjectCompareItem {
   total_output_value: number
   active_workpoints: number
   total_images: number
+}
+
+// ===== 数据资产 / 分析 =====
+export interface DataAssetMetric {
+  key: string
+  label: string
+  aggregation: string
+  unit: string
+  value: number | string | null
+  sample_count: number
+}
+
+export interface DataAssetRecord {
+  id: string
+  date: string
+  workpoint_id: string
+  workpoint_name: string
+  crew?: string | null
+  daily_output_value?: number | null
+  quantity_done?: number | null
+  quantity_unit?: string | null
+  field_values: Record<string, any>
+}
+
+export interface DataAssetOverview {
+  summary: { approved_log_count: number; workpoint_count: number }
+  metrics: DataAssetMetric[]
+  fields: Array<{ key: string; label: string; field_type?: string; unit?: string | null }>
+  records: DataAssetRecord[]
 }

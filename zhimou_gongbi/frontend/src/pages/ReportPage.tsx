@@ -13,7 +13,7 @@ import { useUIContext } from '../store/UIContext'
 import type { Workpoint } from '../types'
 import { formatDate, today } from '../utils/dateUtils'
 
-const ReportPage: React.FC = () => {
+const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { currentProject, projectKey } = useProject()
   const { showSnackbar } = useUIContext()
   const [periodType, setPeriodType] = useState<'weekly' | 'monthly'>('weekly')
@@ -64,7 +64,7 @@ const ReportPage: React.FC = () => {
         ? await reportsApi.generateAllWeekly(dateValue, currentProject?.id)
         : await reportsApi.generateAllMonthly(dateValue.slice(0, 7), currentProject?.id)
       loadReports()
-      showSnackbar(`已为全部工点生成/刷新 ${res.data?.length || 0} 份${periodType === 'weekly' ? '周报' : '月报'}`, 'success')
+      showSnackbar(`已为全部分部分项生成/刷新 ${res.data?.length || 0} 份${periodType === 'weekly' ? '周报' : '月报'}`, 'success')
     } catch (err: any) {
       showSnackbar(err?.message || '批量生成失败', 'error')
     }
@@ -72,7 +72,7 @@ const ReportPage: React.FC = () => {
 
   return (
     <Box>
-      <PageHeader title="周报月报" subtitle={currentProject ? `${currentProject.name} — 自动汇总生成施工周报与月报` : '自动汇总生成施工周报与月报'} />
+      {!embedded && <PageHeader title="周报月报" subtitle={currentProject ? `${currentProject.name} — 自动汇总生成施工周报与月报` : '自动汇总生成施工周报与月报'} />}
       <PeriodSelector
         periodType={periodType}
         onPeriodTypeChange={setPeriodType}
@@ -87,7 +87,7 @@ const ReportPage: React.FC = () => {
           生成{periodType === 'weekly' ? '周报' : '月报'}草稿
         </Button>
         <Button variant="outlined" startIcon={<AutoGraphIcon />} onClick={handleGenerateAll} disabled={!workpoints.length}>
-          一键生成全部工点
+          一键生成全部分部分项
         </Button>
       </Box>
       <Grid container spacing={2}>

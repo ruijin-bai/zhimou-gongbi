@@ -1,4 +1,4 @@
-/** 工点 API — 分部分项树 CRUD / tree */
+/** 分部分项 API — 分部分项树 CRUD / tree */
 import client from './client'
 import type { Workpoint, WorkpointNode, OutputValueSummary } from '../types'
 

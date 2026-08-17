@@ -66,7 +66,7 @@ class ReportService:
         start_date = parse_date(week_start)
         end_date = get_week_range(start_date)[1]
 
-        # 确定项目：指定工点 → 取工点归属项目；否则项目级（workpoint_id=None）用传入 project_id
+        # 确定项目：指定分部分项 → 取所属项目；否则项目级（workpoint_id=None）用传入 project_id
         is_project_level = not workpoint_id
         if is_project_level:
             if not project_id:
@@ -93,7 +93,7 @@ class ReportService:
             await db.delete(existing_report)
             await db.flush()
 
-        # 查询该周所有已提交日报（项目级=全项目；工点级=单工点）
+        # 查询该周所有已提交日报（项目级=全项目；分部分项级=单项）
         log_where = [
             DailyLog.date >= start_date,
             DailyLog.date <= end_date,
@@ -156,20 +156,20 @@ class ReportService:
 
     @staticmethod
     async def generate_all_weekly(week_start: str, project_id: str, db: AsyncSession) -> List[dict]:
-        """一键为项目下全部工点生成/刷新周报（regenerate=True，日报补充后重算）"""
+        """一键为项目下全部分部分项生成/刷新周报（regenerate=True，日报补充后重算）"""
         from app.models.workpoint import Workpoint
         wps = (await db.execute(select(Workpoint).where(Workpoint.project_id == project_id))).scalars().all()
         results = []
         for wp in wps:
             try:
                 results.append(await ReportService.generate_weekly_report(week_start, str(wp.id), db, regenerate=True))
-            except Exception as e:  # 单工点失败不影响整体
+            except Exception as e:  # 单个分部分项失败不影响整体
                 logger.warning("批量生成周报失败 workpoint=%s: %s", wp.id, e)
         return results
 
     @staticmethod
     async def generate_all_monthly(month: str, project_id: str, db: AsyncSession) -> List[dict]:
-        """一键为项目下全部工点生成/刷新月报"""
+        """一键为项目下全部分部分项生成/刷新月报"""
         from app.models.workpoint import Workpoint
         wps = (await db.execute(select(Workpoint).where(Workpoint.project_id == project_id))).scalars().all()
         results = []
@@ -244,7 +244,7 @@ class ReportService:
         start_date = parse_date(f"{year}-{mon}-01")
         _, end_date = get_month_range(start_date)
 
-        # 确定项目：指定工点 → 取工点归属项目；否则项目级用传入 project_id
+        # 确定项目：指定分部分项 → 取所属项目；否则项目级用传入 project_id
         is_project_level = not workpoint_id
         if is_project_level:
             if not project_id:

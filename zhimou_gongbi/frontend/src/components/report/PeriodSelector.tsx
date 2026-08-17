@@ -40,8 +40,8 @@ const PeriodSelector: React.FC<Props> = ({
       />
 
       <FormControl size="small" sx={{ minWidth: 200 }}>
-        <InputLabel>工点</InputLabel>
-        <Select value={workpointId} onChange={(e) => onWorkpointChange(e.target.value)} label="工点">
+        <InputLabel>分部分项</InputLabel>
+        <Select value={workpointId} onChange={(e) => onWorkpointChange(e.target.value)} label="分部分项">
           {workpoints.map((wp) => <MenuItem key={wp.id} value={wp.id}>{wp.name}</MenuItem>)}
         </Select>
       </FormControl>

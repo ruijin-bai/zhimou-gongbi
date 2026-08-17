@@ -149,9 +149,13 @@ const ImageCenterPage: React.FC = () => {
       const results = (res.data as any[]) || []
       const ok = results.filter((r) => !r.error).length
       const fail = results.length - ok
+      const reasons = results
+        .filter((r) => r.error && r.message)
+        .map((r) => r.message as string)
+      const reasonText = [...new Set(reasons)].slice(0, 2).join('；')
       setSnackbar({
         open: true,
-        msg: `批量识别完成：成功 ${ok} 张，失败 ${fail} 张`,
+        msg: `批量识别完成：成功 ${ok} 张，失败 ${fail} 张${reasonText ? `。${reasonText}` : ''}`,
         severity: fail > 0 ? 'warning' : 'success',
       })
       setSelectedIds(new Set())

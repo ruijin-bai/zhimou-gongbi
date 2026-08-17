@@ -8,6 +8,7 @@
 """
 import base64
 import logging
+import mimetypes
 from typing import Any, Dict
 
 import httpx
@@ -54,17 +55,20 @@ class JiaorongProvider(AIRecognitionProvider):
         try:
             with open(image_path, "rb") as f:
                 image_b64 = base64.b64encode(f.read()).decode("utf-8")
+            media_type = mimetypes.guess_type(image_path)[0] or "image/jpeg"
 
             # 构建 prompt（结合元数据增强识别准确度）
             prompt = JIAORONG_PROMPT
             if metadata.get("workpoint_name"):
-                prompt += f"\n工点信息：{metadata['workpoint_name']}"
+                prompt += f"\n分部分项信息：{metadata['workpoint_name']}"
             if metadata.get("part_name"):
                 prompt += f"\n施工部位：{metadata['part_name']}"
             if metadata.get("capture_method"):
                 prompt += f"\n采集方式：{metadata['capture_method']}"
 
-            async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as client:
+            # 不继承进程环境中的代理变量。该变量在当前环境会阻断交融直连；
+            # 如需企业代理，应在系统配置中显式提供，而非由运行环境隐式注入。
+            async with httpx.AsyncClient(timeout=60.0, follow_redirects=False, trust_env=False) as client:
                 response = await client.post(
                     f"{self.base_url}/chat/completions",
                     headers={
@@ -83,7 +87,7 @@ class JiaorongProvider(AIRecognitionProvider):
                                     {
                                         "type": "image_url",
                                         "image_url": {
-                                            "url": f"data:image/jpeg;base64,{image_b64}"
+                                            "url": f"data:{media_type};base64,{image_b64}"
                                         },
                                     },
                                 ],
