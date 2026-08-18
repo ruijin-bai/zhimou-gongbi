@@ -322,8 +322,12 @@ async def import_boq_to_tree(project_id: str, file_bytes: bytes = b"", db: Async
             if item.get("unit_price") is not None:
                 node.unit_price = item["unit_price"]
             updated += 1
-        await db.flush()
+        # 叶子清单项不再作为后续父级时延迟 flush；数百行导入由逐行落库
+        # 降为仅结构节点取 ID，显著缩短国标清单的快速导入耗时。
+        if item.get("node_type") != NodeType.inspection_batch.value:
+            await db.flush()
 
+    await db.flush()
     # 按深度统一赋值 hierarchy_level（从根 0 开始 BFS）
     id_node = {str(n.id): n for n in code_node.values()}
     depth: Dict[str, int] = {}

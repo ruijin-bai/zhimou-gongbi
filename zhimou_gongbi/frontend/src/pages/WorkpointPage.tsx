@@ -3,6 +3,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import {
   Box, Grid, Button, CircularProgress, Typography, Dialog, DialogTitle, DialogContent, DialogActions, Alert,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, MenuItem, Select, IconButton, Tooltip,
+  Pagination,
 } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import UploadFileIcon from '@mui/icons-material/UploadFile'
@@ -90,6 +91,9 @@ const WorkpointPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) =
   const [boqFile, setBoqFile] = useState<File | null>(null)
   const [boqPhase, setBoqPhase] = useState<'pick' | 'preview'>('pick')
   const [previewItems, setPreviewItems] = useState<BoqItem[]>([])
+  const [previewPage, setPreviewPage] = useState(1)
+  const [quickImporting, setQuickImporting] = useState(false)
+  const previewPageSize = 40
 
   const projectId = currentProject?.id
 
@@ -199,6 +203,7 @@ const WorkpointPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) =
     try {
       const res = await workpointsApi.previewBoq(boqFile)
       setPreviewItems(res.data?.items || [])
+      setPreviewPage(1)
       setBoqPhase('preview')
       showSnackbar(`已识别 ${res.data?.items?.length || 0} 条清单项，请核对修正后导入`, 'info')
     } catch (e) {
@@ -229,6 +234,20 @@ const WorkpointPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) =
       setImporting(false)
     }
   }
+
+  const handleQuickImport = async () => {
+    if (!currentProject || !boqFile) return
+    setQuickImporting(true)
+    try {
+      const res = await workpointsApi.importBoq(currentProject.id, boqFile)
+      showSnackbar(res.message || '国标清单已快速导入', 'success')
+      setBoqOpen(false)
+      setBoqFile(null)
+      await loadTree()
+    } catch (e) { toastError(e, '快速导入失败') } finally { setQuickImporting(false) }
+  }
+
+  const pageItems = previewItems.slice((previewPage - 1) * previewPageSize, previewPage * previewPageSize)
 
   return (
     <Box>
@@ -309,7 +328,7 @@ const WorkpointPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) =
           {boqPhase === 'pick' ? (
             <>
               <Alert severity="info" sx={{ mb: 2 }}>
-                上传工程量清单 Excel（不要求固定表头，系统自动识别列映射与国标层级）。识别结果可逐条修正后导入。
+                国标格式（含“原清单号”、LOT 分页）可直接快速导入；其他格式可进入分页预览逐条修正。
               </Alert>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
                 <Button variant="outlined" size="small" startIcon={<DownloadIcon />} onClick={handleDownloadTemplate}>
@@ -331,6 +350,7 @@ const WorkpointPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) =
                   onChange={(e) => setBoqFile(e.target.files?.[0] || null)}
                 />
               </Button>
+              {boqFile && <Alert severity="success" sx={{ mt: 2 }}>已识别文件。国标清单建议直接快速导入，避免数百行预览占用浏览器。</Alert>}
             </>
           ) : (
             <>
@@ -351,8 +371,9 @@ const WorkpointPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) =
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {previewItems.map((it, idx) => (
-                      <TableRow key={idx} hover>
+                    {pageItems.map((it, offset) => {
+                      const idx = (previewPage - 1) * previewPageSize + offset
+                      return <TableRow key={idx} hover>
                         <TableCell sx={{ p: 0.5, minWidth: 90 }}>
                           <TextField size="small" value={it.code} onChange={(e) => updatePreviewItem(idx, { code: e.target.value })} sx={{ '& .MuiInputBase-input': { py: 0.6 } }} />
                         </TableCell>
@@ -381,10 +402,11 @@ const WorkpointPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) =
                           </Tooltip>
                         </TableCell>
                       </TableRow>
-                    ))}
+                    })}
                   </TableBody>
                 </Table>
               </TableContainer>
+              {previewItems.length > previewPageSize && <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2 }}><Pagination count={Math.ceil(previewItems.length / previewPageSize)} page={previewPage} onChange={(_, page) => setPreviewPage(page)} color="primary" /></Box>}
             </>
           )}
         </DialogContent>
@@ -394,6 +416,9 @@ const WorkpointPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) =
               <Button onClick={() => { setBoqOpen(false); setBoqFile(null) }}>取消</Button>
               <Button variant="contained" startIcon={<PreviewIcon />} onClick={handlePreview} disabled={!boqFile || previewing}>
                 {previewing ? '识别中...' : '识别并预览'}
+              </Button>
+              <Button variant="contained" color="success" onClick={handleQuickImport} disabled={!boqFile || quickImporting}>
+                {quickImporting ? '快速导入中...' : '国标清单快速导入'}
               </Button>
             </>
           ) : (
