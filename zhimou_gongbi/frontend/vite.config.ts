@@ -10,7 +10,8 @@ export default defineConfig({
     host: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        // 开发环境固定走受控的 IPv4 后端实例，避免本机遗留服务抢占 localhost:8000。
+        target: 'http://127.0.0.1:8000',
         changeOrigin: true,
       },
     },
