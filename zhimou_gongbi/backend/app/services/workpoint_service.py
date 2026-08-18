@@ -2,7 +2,7 @@
 import logging
 from typing import List, Optional
 
-from sqlalchemy import func, select, and_
+from sqlalchemy import delete, func, select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundException, ValidationException
@@ -121,14 +121,31 @@ class WorkpointService:
         return _workpoint_to_dict(workpoint)
 
     @staticmethod
-    async def delete_node(workpoint_id: str, db: AsyncSession) -> None:
-        """删除分部分项节点（依赖 DB 自引用 CASCADE 删除整棵子树）"""
+    async def delete_node(workpoint_id: str, db: AsyncSession) -> int:
+        """由叶至根显式删除整棵子树，不依赖 SQLite 外键开关。"""
         result = await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))
         workpoint = result.scalar_one_or_none()
         if not workpoint:
             raise NotFoundException("分部分项不存在")
-        await db.delete(workpoint)
+        nodes = (await db.execute(
+            select(Workpoint.id, Workpoint.parent_id).where(Workpoint.project_id == workpoint.project_id)
+        )).all()
+        children: dict[str, list[str]] = {}
+        for node_id, parent_id in nodes:
+            if parent_id:
+                children.setdefault(str(parent_id), []).append(str(node_id))
+        ordered: list[str] = []
+        stack = [str(workpoint.id)]
+        while stack:
+            node_id = stack.pop()
+            ordered.append(node_id)
+            stack.extend(children.get(node_id, []))
+        # 子节点先删，父节点最后删；即使开发 SQLite 未启用 FK CASCADE 也可靠。
+        for node_id in reversed(ordered):
+            await db.execute(delete(Workpoint).where(Workpoint.id == node_id))
         await db.flush()
+        logger.info("删除分部分项子树: root=%s nodes=%d", workpoint_id, len(ordered))
+        return len(ordered)
 
     @staticmethod
     async def rollup_progress(workpoint_id: str, db: AsyncSession) -> dict:

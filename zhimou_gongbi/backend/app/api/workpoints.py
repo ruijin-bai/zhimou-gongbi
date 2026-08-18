@@ -183,8 +183,8 @@ async def delete_workpoint(
     if not wp:
         raise NotFoundException("分部分项不存在")
     await assert_project_access(user, str(wp.project_id) if wp.project_id else None, db)
-    await WorkpointService.delete_node(workpoint_id, db)
-    return ApiResponse.success(message="分部分项删除成功")
+    deleted = await WorkpointService.delete_node(workpoint_id, db)
+    return ApiResponse.success(data={"deleted": deleted}, message=f"已删除 {deleted} 个分部分项节点")
 
 
 @router.post("/{workpoint_id}/rollup-progress")

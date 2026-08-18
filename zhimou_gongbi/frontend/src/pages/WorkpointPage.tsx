@@ -143,10 +143,11 @@ const WorkpointPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) =
   const confirmDelete = async () => {
     if (!deleteTarget) return
     try {
-      await workpointsApi.delete(deleteTarget.id)
+      const res = await workpointsApi.delete(deleteTarget.id)
       if (selectedId === deleteTarget.id) setSelectedId(null)
       setDeleteTarget(null)
       await loadTree()
+      showSnackbar(res.message || '分部分项已删除', 'success')
     } catch (e: any) {
       toastError(e, '删除失败')
       setDeleteTarget(null)

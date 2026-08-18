@@ -18,7 +18,7 @@ export const workpointsApi = {
     client.patch(`/workpoints/${id}`, data) as Promise<{ code: number; data: Workpoint }>,
 
   delete: (id: string) =>
-    client.delete(`/workpoints/${id}`) as Promise<{ code: number }>,
+    client.delete(`/workpoints/${id}`) as Promise<{ code: number; message?: string; data?: { deleted: number } }>,
 
   /** 可选：按子节点工程量加权自动折算父节点形象进度% */
   rollupProgress: (id: string) =>
