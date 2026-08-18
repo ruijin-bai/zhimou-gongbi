@@ -31,15 +31,16 @@ _INSPECTION_LEVEL = NodeType.inspection_batch
 
 # 列名别名库（模糊匹配，兼容五花八门的清单表头）
 _FIELD_ALIASES = {
-    "code": ["项目编码", "清单编码", "编码", "编号", "清单项目编码"],
+    "code": ["项目编码", "清单编码", "编码", "编号", "清单项目编码", "原清单号", "item no", "item"],
     "name": ["项目名称", "清单项目名称", "名称", "分项名称", "工程名称"],
     "desc": ["项目特征描述", "项目特征", "特征描述", "特征"],
     "unit": ["计量单位", "工程量单位", "单位"],
     "qty": ["清单工程量", "清单量", "工程量", "数量"],
     "price": ["综合单价", "全费用单价", "单价"],
+    "original_code": ["原清单号", "原item编号", "item no"],
     "level": ["层级", "级次", "工程类型", "节点类型"],
 }
-_FIELD_ORDER = ["code", "name", "desc", "unit", "qty", "price", "level"]
+_FIELD_ORDER = ["code", "name", "desc", "unit", "qty", "price", "original_code", "level"]
 _LEVEL_WORDS = {
     "单项": "single_item", "单位": "unit", "分部": "division",
     "分项": "subdivision", "检验批": "inspection_batch",
@@ -86,7 +87,7 @@ def _parse_rows_to_items(rows, header_idx, cols) -> List[dict]:
     for row in rows[header_idx + 1:]:
         if not row or all(c is None or str(c).strip() == "" for c in row):
             continue
-        raw_code = _cell(row, cols.get("code"))
+        raw_code = _cell(row, cols.get("original_code")) or _cell(row, cols.get("code"))
         name = _cell(row, cols.get("name"))
         if not raw_code and not name:
             continue
@@ -105,6 +106,58 @@ def _parse_rows_to_items(rows, header_idx, cols) -> List[dict]:
             "unit_price": _to_float(_cell(row, cols.get("price"))) if "price" in cols else None,
             "node_type": node_type,
         })
+    return items
+
+
+def _sheet_key(title: str, index: int) -> str:
+    """稳定的工作表前缀；避免同一项目中 LOT1/LOT2 的 ITEM 编号冲突。"""
+    matched = re.search(r"lot\s*([a-z0-9]+)", title, re.I)
+    return f"LOT{matched.group(1).upper()}" if matched else f"SHEET{index + 1}"
+
+
+def _parse_hierarchical_sheet(rows, header_idx: int, cols: dict, sheet_key: str, sheet_title: str) -> List[dict]:
+    """解析无国标编码清单：章节行建树，原 ITEM 号作为叶子唯一编码。
+
+    适配「项目编码留空、原清单号存在」的国标格式转换表，绝不再用行号伪造
+    12 位检验批编码，避免清单结构和工程量口径失真。
+    """
+    items: List[dict] = []
+    stack: List[tuple[int, str]] = []
+    branch_count = 0
+    root_code = f"{sheet_key}-ROOT"
+    items.append({"code": root_code, "name": sheet_title, "node_type": "single_item", "hierarchy_level": 0})
+    for row in rows[header_idx + 1:]:
+        name = _cell(row, cols.get("name"))
+        heading_name = name or next((str(cell).strip() for cell in row if cell is not None and str(cell).strip()), None)
+        raw_code = _cell(row, cols.get("original_code")) or _cell(row, cols.get("code"))
+        qty = _to_float(_cell(row, cols.get("qty"))) if "qty" in cols else None
+        price = _to_float(_cell(row, cols.get("price"))) if "price" in cols else None
+        if not heading_name:
+            continue
+        # 数量、单价或原 ITEM 号任一存在才是可计量叶子项。
+        is_leaf = bool(name) and (qty is not None or price is not None or bool(raw_code and re.search(r"\d", raw_code)))
+        if is_leaf:
+            item_no = re.sub(r"\W", "", raw_code or str(len(items)))
+            code = f"{sheet_key}-ITEM-{item_no}"
+            parent_code = stack[-1][1] if stack else root_code
+            items.append({
+                "code": code, "parent_code": parent_code, "name": name,
+                "description": _cell(row, cols.get("desc")) or None,
+                "quantity_unit": _cell(row, cols.get("unit")) or None,
+                "quantity_value": qty, "unit_price": price,
+                "node_type": "inspection_batch", "hierarchy_level": len(stack) + 1,
+            })
+            continue
+        # 无数量、单价和 ITEM 号的是章节标题；按照出现顺序嵌套为结构节点。
+        branch_count += 1
+        level = 1 if not stack else min(len(stack) + 1, 3)
+        while len(stack) >= level:
+            stack.pop()
+        code = f"{sheet_key}-GROUP-{branch_count}"
+        parent_code = stack[-1][1] if stack else root_code
+        node_type = ["unit", "division", "subdivision"][min(level - 1, 2)]
+        items.append({"code": code, "parent_code": parent_code, "name": heading_name, "node_type": node_type, "hierarchy_level": level})
+        stack.append((level, code))
     return items
 
 
@@ -128,21 +181,27 @@ def parse_boq_excel(file_bytes: bytes, filename: str = "") -> dict:
     except Exception as e:
         raise ValidationException(f"无法解析 Excel 文件（请使用 .xlsx/.xls 工程量清单）：{e}")
 
-    ws = wb.active
-    rows = list(ws.iter_rows(values_only=True))
-    if not rows:
-        raise ValidationException("Excel 为空")
-
-    header_idx, cols = _find_header_row(rows)
-    if header_idx is None or "code" not in cols or "name" not in cols:
-        raise ValidationException("未识别到清单表头（需包含「项目编码」「项目名称」列）")
-
-    items = _parse_rows_to_items(rows, header_idx, cols)
+    items: List[dict] = []
+    all_columns: dict = {}
+    for sheet_index, ws in enumerate(wb.worksheets):
+        rows = list(ws.iter_rows(values_only=True))
+        if not rows:
+            continue
+        header_idx, cols = _find_header_row(rows)
+        if header_idx is None or "name" not in cols:
+            continue
+        all_columns[ws.title] = {f: i for f, i in cols.items()}
+        # 该格式明确把「项目编码」留空，原清单号承载叶子项标识，必须按章节建树。
+        code_header = _cell(rows[header_idx], cols.get("code")) or ""
+        if "original_code" in cols or "原清单号" in code_header or all(_cell(r, cols.get("code")) is None for r in rows[header_idx + 1:header_idx + 8]):
+            items.extend(_parse_hierarchical_sheet(rows, header_idx, cols, _sheet_key(ws.title, sheet_index), ws.title))
+        else:
+            items.extend(_parse_rows_to_items(rows, header_idx, cols))
     if not items:
-        raise ValidationException("Excel 中没有有效清单数据行")
+        raise ValidationException("未识别到清单表头或有效清单数据行（需包含项目名称和工程量/原清单号列）")
 
     return {
-        "columns": {f: i for f, i in cols.items()},
+        "columns": all_columns,
         "items": items,
     }
 
@@ -190,7 +249,7 @@ async def import_boq_to_tree(project_id: str, file_bytes: bytes = b"", db: Async
         parsed = parse_boq_excel(file_bytes, filename)
         items = parsed["items"]
     items = [i for i in items if i.get("code") and i.get("name")]
-    items.sort(key=lambda i: len(i["code"]))
+    items.sort(key=lambda i: (i.get("hierarchy_level", 99), len(i["code"])))
 
     existing = (await db.execute(
         select(Workpoint).where(Workpoint.project_id == project_id)
@@ -204,7 +263,12 @@ async def import_boq_to_tree(project_id: str, file_bytes: bytes = b"", db: Async
         code = item["code"]
         node = code_node.get(code)
         parent = None
-        if len(code) > 2:
+        explicit_parent_code = item.get("parent_code")
+        if explicit_parent_code:
+            parent = code_node.get(explicit_parent_code)
+            if parent is None:
+                raise ValidationException(f"清单结构错误：未找到父级 {explicit_parent_code}")
+        elif len(code) > 2:
             # 父级 = code 的最长真前缀（已存在的节点编码；未命中则按 -2 隐式分组）
             parent_code = None
             for l in range(len(code) - 1, 1, -1):
