@@ -131,6 +131,8 @@ export interface OutputValueSummary {
   total_completed_value: number
   overall_progress: number | null
   workpoint_count: number
+  total_workpoint_count?: number
+  hidden_empty_count?: number
   items: OutputValueItem[]
 }
 
@@ -519,6 +521,12 @@ export interface DataAssetRecord {
 
 export interface DataAssetOverview {
   summary: { approved_log_count: number; workpoint_count: number }
+  quality?: {
+    evidence_ready_count: number
+    evidence_coverage_rate: number | null
+    structured_ready_count: number
+    structured_coverage_rate: number | null
+  }
   metrics: DataAssetMetric[]
   fields: Array<{ key: string; label: string; field_type?: string; unit?: string | null }>
   records: DataAssetRecord[]

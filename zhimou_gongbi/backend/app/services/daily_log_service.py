@@ -472,6 +472,9 @@ class DailyLogService:
             raise ValidationException("当前状态不允许提交")
 
         await _validate_required_fields(log, db)
+        readiness = await DailyLogService.get_readiness(log_id, db)
+        if not readiness["ready"]:
+            raise ValidationException("日报尚未形成完整证据闭环：" + "；".join(readiness["missing"]))
 
         log.status = DailyLogStatus.pending_review
         log.submitted_at = datetime.now(timezone.utc)
@@ -491,6 +494,11 @@ class DailyLogService:
         if log.status != DailyLogStatus.pending_review:
             raise ValidationException("当前状态不允许审核")
 
+        # 审批端再次执行门禁，避免历史待复核日报或绕过前端的请求进入数据资产。
+        readiness = await DailyLogService.get_readiness(log_id, db)
+        if not readiness["ready"]:
+            raise ValidationException("日报证据不完整，不能审核通过：" + "；".join(readiness["missing"]))
+
         log.status = DailyLogStatus.submitted
         log.approved_by = user_id  # 批准签名（复核→批准）
         log.approved_at = datetime.now(timezone.utc)
@@ -498,6 +506,42 @@ class DailyLogService:
 
         await DailyLogService._log_operation(db, str(log.id), "approve", user_id, "审核通过")
         return _log_to_dict(log)
+
+    @staticmethod
+    async def get_readiness(log_id: str, db: AsyncSession) -> dict:
+        """返回日报进入正式数据资产前的闭环检查结果。"""
+        log = (await db.execute(select(DailyLog).where(DailyLog.id == log_id))).scalar_one_or_none()
+        if not log:
+            raise NotFoundException("日报不存在")
+
+        missing: list[str] = []
+        if not (log.process or "").strip():
+            missing.append("工序内容")
+        if not (log.completion or "").strip():
+            missing.append("完成情况")
+        if log.personnel_count is None:
+            missing.append("现场人数")
+        if log.machinery_count is None:
+            missing.append("机械台数")
+        if log.quantity_done is None and log.completion_percent is None:
+            missing.append("完成工程量或完成度")
+        if log.quantity_done is not None and not (log.quantity_unit or "").strip():
+            missing.append("工程量单位")
+
+        image_count = int((await db.execute(
+            select(func.count()).select_from(DailyLogImage).where(DailyLogImage.daily_log_id == log.id)
+        )).scalar() or 0)
+        if image_count == 0:
+            missing.append("至少 1 张现场影像")
+
+        return {
+            "ready": not missing,
+            "missing": missing,
+            "image_count": image_count,
+            "statistics_ready": not any(item in missing for item in [
+                "现场人数", "机械台数", "完成工程量或完成度", "工程量单位",
+            ]),
+        }
 
     @staticmethod
     async def return_daily_log(log_id: str, reason: str, user_id: str, db: AsyncSession) -> dict:

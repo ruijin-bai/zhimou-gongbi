@@ -1,10 +1,10 @@
 /** DataAssetsPage — 已审核施工记录的结构化台账与配置化统计。 */
 import React, { useCallback, useEffect, useState } from 'react'
-import { Box, Button, Card, CardContent, Grid, MenuItem, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { Alert, Box, Button, Card, CardContent, Grid, MenuItem, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography, TablePagination } from '@mui/material'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import PageHeader from '../components/common/PageHeader'
 import { useProject } from '../store/ProjectContext'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { dataAssetsApi } from '../api/dataAssets'
 import { workpointsApi } from '../api/workpoints'
 import type { DataAssetOverview, Workpoint } from '../types'
@@ -17,6 +17,7 @@ const DataAssetsPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) 
   const { currentProject, projectKey } = useProject()
   const [searchParams] = useSearchParams()
   const toastError = useToastError()
+  const navigate = useNavigate()
   const [data, setData] = useState<DataAssetOverview | null>(null)
   const [workpoints, setWorkpoints] = useState<Workpoint[]>([])
   const [workpointId, setWorkpointId] = useState(() => searchParams.get('workpoint_id') || '')
@@ -24,12 +25,15 @@ const DataAssetsPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) 
   const [dateTo, setDateTo] = useState('')
   const [loading, setLoading] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [page, setPage] = useState(0)
+  const rowsPerPage = 25
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
       const res = await dataAssetsApi.overview({ project_id: currentProject?.id, workpoint_id: workpointId || undefined, date_from: dateFrom || undefined, date_to: dateTo || undefined })
       setData(res.data)
+      setPage(0)
     } catch (err) {
       toastError(err, '加载数据资产失败')
     } finally { setLoading(false) }
@@ -72,12 +76,18 @@ const DataAssetsPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) 
     <Grid container spacing={2} sx={{ mb: 2 }}>
       <Grid item xs={6} md={3}><Card><CardContent><Typography variant="caption" color="text.secondary">已审核日报</Typography><Typography variant="h4" color="primary">{data?.summary.approved_log_count ?? 0}</Typography></CardContent></Card></Grid>
       <Grid item xs={6} md={3}><Card><CardContent><Typography variant="caption" color="text.secondary">覆盖分部分项</Typography><Typography variant="h4" color="primary">{data?.summary.workpoint_count ?? 0}</Typography></CardContent></Card></Grid>
+      <Grid item xs={6} md={3}><Card><CardContent><Typography variant="caption" color="text.secondary">影像证据覆盖率</Typography><Typography variant="h4" color="primary">{data?.quality?.evidence_coverage_rate == null ? '—' : `${data.quality.evidence_coverage_rate}%`}</Typography><Typography variant="caption" color="text.secondary">{data?.quality?.evidence_ready_count ?? 0} 份可追溯</Typography></CardContent></Card></Grid>
+      <Grid item xs={6} md={3}><Card><CardContent><Typography variant="caption" color="text.secondary">结构化统计可用率</Typography><Typography variant="h4" color="primary">{data?.quality?.structured_coverage_rate == null ? '—' : `${data.quality.structured_coverage_rate}%`}</Typography><Typography variant="caption" color="text.secondary">{data?.quality?.structured_ready_count ?? 0} 份可汇总</Typography></CardContent></Card></Grid>
       {(data?.metrics || []).slice(0, 6).map((metric) => <Grid item xs={6} md={3} key={metric.key}><Card><CardContent>
         <Typography variant="caption" color="text.secondary">{metric.label} · {metric.aggregation === 'sum' ? '累计' : metric.aggregation === 'avg' ? '平均' : metric.aggregation === 'count' ? '记录数' : '最新'}</Typography>
         <Typography variant="h5" sx={{ color: '#1565A0' }}>{display(metric.value)} <Typography component="span" variant="caption">{metric.unit}</Typography></Typography>
         <Typography variant="caption" color="text.secondary">样本 {metric.sample_count} 条</Typography>
       </CardContent></Card></Grid>)}
     </Grid>
+
+    {data?.summary.approved_log_count ? <Alert severity={(data.quality?.evidence_coverage_rate === 100 && data.quality?.structured_coverage_rate === 100) ? 'success' : 'warning'} sx={{ mb: 2 }}>
+      数据质量门禁：影像证据和结构化统计均完整的日报才适合用于项目及公司决策。点击下方台账可回看原始日报与影像。
+    </Alert> : null}
 
     <Typography variant="h6" sx={{ mb: 1, color: '#1F2933' }}>结构化信息台账</Typography>
     <TableContainer component={Paper} sx={{ maxHeight: 560 }}>
@@ -87,7 +97,7 @@ const DataAssetsPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) 
           {(data?.fields || []).map((field) => <TableCell key={field.key}>{field.label}{field.unit ? `（${field.unit}）` : ''}</TableCell>)}
         </TableRow></TableHead>
         <TableBody>
-          {(data?.records || []).map((record) => <TableRow key={record.id} hover>
+          {(data?.records || []).slice(page * rowsPerPage, (page + 1) * rowsPerPage).map((record) => <TableRow key={record.id} hover onClick={() => navigate(`/daily-logs/${record.id}`)} sx={{ cursor: 'pointer' }} title="查看原始日报与绑定影像">
             <TableCell>{record.date}</TableCell><TableCell>{record.workpoint_name}</TableCell><TableCell>{record.crew || '—'}</TableCell>
             <TableCell>{record.quantity_done ?? '—'} {record.quantity_unit || ''}</TableCell><TableCell>{record.daily_output_value ?? '—'}</TableCell>
             {(data?.fields || []).map((field) => <TableCell key={field.key}>{display(record.field_values[field.key])}</TableCell>)}
@@ -96,6 +106,15 @@ const DataAssetsPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) 
         </TableBody>
       </Table>
     </TableContainer>
+    <TablePagination
+      component="div"
+      count={data?.records.length || 0}
+      page={page}
+      onPageChange={(_, next) => setPage(next)}
+      rowsPerPage={rowsPerPage}
+      rowsPerPageOptions={[rowsPerPage]}
+      labelDisplayedRows={({ from, to, count }) => `${from}-${to} / ${count}`}
+    />
   </Box>
 }
 

@@ -25,8 +25,8 @@ export const workpointsApi = {
     client.post(`/workpoints/${id}/rollup-progress`) as Promise<{ code: number; data: Workpoint }>,
 
   /** 项目产值汇总：合同 + 已完成（日报汇集） */
-  getOutputValueSummary: (projectId?: string) =>
-    client.get('/workpoints/output-value-summary', { params: { project_id: projectId } }) as Promise<{ code: number; data: OutputValueSummary }>,
+  getOutputValueSummary: (projectId?: string, includeEmpty = false) =>
+    client.get('/workpoints/output-value-summary', { params: { project_id: projectId, include_empty: includeEmpty } }) as Promise<{ code: number; data: OutputValueSummary }>,
 
   /** 下载工程量清单导入模板（国标编码：单项→单位→分部→分项→检验批） */
   downloadBoqTemplate: () =>

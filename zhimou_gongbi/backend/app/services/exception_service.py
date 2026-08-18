@@ -57,7 +57,7 @@ class ExceptionService:
                 "route": "/images", "entity_id": str(image.id),
             })
 
-        logs_query = select(DailyLog).options(selectinload(DailyLog.images)).where(
+        logs_query = select(DailyLog).options(selectinload(DailyLog.images), selectinload(DailyLog.workpoint)).where(
             DailyLog.status.in_([DailyLogStatus.submitted, DailyLogStatus.pending_review])
         )
         if project_id:
@@ -68,8 +68,8 @@ class ExceptionService:
             items.append({
                 "kind": "daily_log", "severity": "info",
                 "title": f"{log.date} 日报缺少影像",
-                "detail": "已提交日报未绑定现场影像，证据链不完整",
-                "workpoint_name": str(log.workpoint_id), "occurred_at": log.updated_at.isoformat() if log.updated_at else None,
+                "detail": "待复核或已审核日报未绑定现场影像，证据链不完整",
+                "workpoint_name": log.workpoint.name if log.workpoint else "未指定分部分项", "occurred_at": log.updated_at.isoformat() if log.updated_at else None,
                 "route": f"/daily-logs/{log.id}", "entity_id": str(log.id),
             })
 

@@ -1,13 +1,14 @@
 /** DailyLogEditor — 日报编辑器（左右分栏） */
 import React, { useState, useEffect, useRef } from 'react'
-import { Box, Grid, Paper, Typography, Button, Chip, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Alert } from '@mui/material'
+import { Box, Grid, Paper, Typography, Button, Chip, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Alert, Checkbox, FormControlLabel, Stack, CircularProgress } from '@mui/material'
 import SaveIcon from '@mui/icons-material/Save'
 import SendIcon from '@mui/icons-material/Send'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import UndoIcon from '@mui/icons-material/Undo'
 import HistoryIcon from '@mui/icons-material/History'
-import type { DailyLogDetail, TemplateSection } from '../../types'
+import type { DailyLogDetail, TemplateSection, SiteImage } from '../../types'
 import { dailyLogsApi } from '../../api/dailyLogs'
+import { imagesApi } from '../../api/images'
 import { templatesApi } from '../../api/templates'
 import { DAILY_LOG_STATUS_LABELS, DAILY_LOG_STATUS_COLORS } from '../../utils/constants'
 import DailyLogForm from './DailyLogForm'
@@ -37,6 +38,10 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
   const [versionsOpen, setVersionsOpen] = useState(false)
   const [versions, setVersions] = useState<any[]>([])
   const [dirty, setDirty] = useState(false)
+  const [evidenceOpen, setEvidenceOpen] = useState(false)
+  const [evidenceLoading, setEvidenceLoading] = useState(false)
+  const [evidenceCandidates, setEvidenceCandidates] = useState<SiteImage[]>([])
+  const [selectedEvidence, setSelectedEvidence] = useState<Set<string>>(new Set())
   const [offlineDraft, setOfflineDraft] = useState<{ saved_at: string; data: Record<string, unknown> } | null>(null)
   const saveRef = useRef<() => Promise<boolean>>(async () => false)
 
@@ -175,9 +180,55 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
     onSaved?.()
   }
 
+  const openEvidencePicker = async () => {
+    setEvidenceOpen(true)
+    setEvidenceLoading(true)
+    setSelectedEvidence(new Set())
+    try {
+      const response = await imagesApi.list({
+        project_id: log.project_id || undefined,
+        workpoint_id: log.workpoint_id,
+        start_date: log.date,
+        end_date: log.date,
+        page_size: 100,
+      })
+      const bound = new Set((log.images || []).map((image) => image.id))
+      setEvidenceCandidates((response.data?.items || []).filter((image) => !bound.has(image.id)))
+    } catch (err) {
+      toastError(err, '加载当日现场影像失败')
+    } finally {
+      setEvidenceLoading(false)
+    }
+  }
+
+  const bindSelectedEvidence = async () => {
+    if (!selectedEvidence.size) return
+    setEvidenceLoading(true)
+    try {
+      await dailyLogsApi.bindImages(log.id, [...selectedEvidence])
+      setEvidenceOpen(false)
+      showSnackbar(`已绑定 ${selectedEvidence.size} 张现场影像`, 'success')
+      onSaved?.()
+    } catch (err) {
+      toastError(err, '绑定影像失败')
+    } finally {
+      setEvidenceLoading(false)
+    }
+  }
+
   const canEdit = log.status === 'draft' || log.status === 'returned'
   const canSubmit = canEdit
   const canApproveOrReturn = canReview && log.status === 'pending_review'
+  const closureMissing = [
+    !String(data.process || '').trim() ? '工序内容' : '',
+    !String(data.completion || '').trim() ? '完成情况' : '',
+    data.personnel_count === '' || data.personnel_count == null ? '现场人数' : '',
+    data.machinery_count === '' || data.machinery_count == null ? '机械台数' : '',
+    (data.quantity_done === '' || data.quantity_done == null) && (data.completion_percent === '' || data.completion_percent == null) ? '完成工程量或完成度' : '',
+    data.quantity_done !== '' && data.quantity_done != null && !String(data.quantity_unit || '').trim() ? '工程量单位' : '',
+    !(log.images || []).length ? '至少 1 张现场影像' : '',
+  ].filter(Boolean)
+  const closureReady = closureMissing.length === 0
 
   return (
     <Box>
@@ -206,13 +257,13 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
               </Button>
             )}
             {canSubmit && (
-            <Button variant="contained" color="primary" startIcon={<SendIcon />} onClick={handleSubmit} disabled={saving}>
+            <Button variant="contained" color="primary" startIcon={<SendIcon />} onClick={handleSubmit} disabled={saving || !closureReady}>
                 提交复核
               </Button>
             )}
             {canApproveOrReturn && (
               <>
-                <Button variant="contained" color="success" startIcon={<CheckCircleIcon />} onClick={handleApprove}>
+                <Button variant="contained" color="success" startIcon={<CheckCircleIcon />} onClick={handleApprove} disabled={!closureReady}>
                   审核通过
                 </Button>
                 <Button variant="outlined" color="error" startIcon={<UndoIcon />} onClick={() => setReturnDialogOpen(true)}>
@@ -223,6 +274,11 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
           </Box>
         </Box>
       </Paper>
+
+      <Alert severity={closureReady ? 'success' : 'warning'} sx={{ mb: 2 }}>
+        <Typography variant="body2" fontWeight={700}>{closureReady ? '日报证据闭环完整，可提交或审核' : '日报尚不能进入正式数据资产'}</Typography>
+        {!closureReady && <Typography variant="caption">待补充：{closureMissing.join('、')}</Typography>}
+      </Alert>
 
       {/* 左右分栏 */}
       <Grid container spacing={2}>
@@ -238,6 +294,7 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
             <Typography variant="subtitle2" sx={{ color: '#5A6675', mb: 1.5 }}>
               绑定影像 ({log.images?.length || 0})
             </Typography>
+            {canEdit && <Button fullWidth variant="outlined" onClick={openEvidencePicker} sx={{ mb: 1.5 }}>从当日影像选择</Button>}
             <BoundImages
               images={log.images || []}
               onRemove={canEdit ? handleRemoveImage : undefined}
@@ -246,6 +303,33 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
           </Paper>
         </Grid>
       </Grid>
+
+      <Dialog open={evidenceOpen} onClose={() => setEvidenceOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>绑定当日现场影像</DialogTitle>
+        <DialogContent dividers>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+            仅显示当前分部分项在 {log.date} 采集、且尚未绑定到本日报的影像。
+          </Typography>
+          {evidenceLoading ? <Box sx={{ py: 4, textAlign: 'center' }}><CircularProgress size={28} /></Box> : (
+            <Stack spacing={0.5}>
+              {evidenceCandidates.map((image) => <FormControlLabel
+                key={image.id}
+                control={<Checkbox checked={selectedEvidence.has(image.id)} onChange={(event) => setSelectedEvidence((previous) => {
+                  const next = new Set(previous)
+                  if (event.target.checked) next.add(image.id); else next.delete(image.id)
+                  return next
+                })} />}
+                label={`${image.original_filename || '现场影像'} · ${image.recognition_status === 'recognized' ? '已识别' : image.recognition_status === 'failed' ? '识别失败' : '待识别'}`}
+              />)}
+              {!evidenceCandidates.length && <Alert severity="info">当前日期和分部分项下没有可绑定影像，请先到影像中心上传并归档。</Alert>}
+            </Stack>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEvidenceOpen(false)}>取消</Button>
+          <Button variant="contained" disabled={!selectedEvidence.size || evidenceLoading} onClick={bindSelectedEvidence}>绑定所选影像</Button>
+        </DialogActions>
+      </Dialog>
 
       {/* 退回原因对话框（替代原生 prompt，UX 更一致） */}
       <Dialog open={returnDialogOpen} onClose={() => setReturnDialogOpen(false)} maxWidth="sm" fullWidth>

@@ -35,6 +35,9 @@ export const dailyLogsApi = {
   submit: (id: string) =>
     client.post(`/daily-logs/${id}/submit`) as Promise<{ code: number; data: DailyLog }>,
 
+  getReadiness: (id: string) =>
+    client.get(`/daily-logs/${id}/readiness`) as Promise<{ code: number; data: { ready: boolean; missing: string[]; image_count: number; statistics_ready: boolean } }>,
+
   approve: (id: string) =>
     client.post(`/daily-logs/${id}/approve`) as Promise<{ code: number; data: DailyLog }>,
 

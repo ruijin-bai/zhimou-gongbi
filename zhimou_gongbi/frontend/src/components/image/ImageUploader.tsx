@@ -1,6 +1,6 @@
 /** ImageUploader — 拖拽批量上传 */
 import React, { useState, useCallback } from 'react'
-import { Box, Button, Typography, LinearProgress, Paper, Select, MenuItem, FormControl, InputLabel } from '@mui/material'
+import { Autocomplete, Box, Button, Typography, LinearProgress, Paper, Select, MenuItem, FormControl, InputLabel, TextField, Alert } from '@mui/material'
 import CloudUploadIcon from '@mui/icons-material/CloudUpload'
 import { imagesApi } from '../../api/images'
 import { useProject } from '../../store/ProjectContext'
@@ -9,7 +9,7 @@ import { CAPTURE_METHOD_LABELS } from '../../utils/constants'
 
 interface Props {
   workpoints: Workpoint[]
-  onUploaded?: () => void
+  onUploaded?: (workpointId: string) => void
   onError?: (msg: string) => void
 }
 
@@ -20,6 +20,9 @@ const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded, onError }) => 
   const [workpointId, setWorkpointId] = useState('')
   const [captureMethod, setCaptureMethod] = useState<CaptureMethod>('phone')
   const { currentProject } = useProject()
+  const parentIds = new Set(workpoints.map((item) => item.parent_id).filter(Boolean))
+  const reportableWorkpoints = workpoints.filter((item) => !parentIds.has(item.id))
+  const selectedWorkpoint = reportableWorkpoints.find((item) => item.id === workpointId) || null
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -36,12 +39,12 @@ const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded, onError }) => 
   }
 
   const handleUpload = async () => {
-    if (files.length === 0) return
+    if (files.length === 0 || !workpointId) return
     setUploading(true)
     try {
       await imagesApi.upload(files, workpointId || undefined, undefined, captureMethod, currentProject?.id)
       setFiles([])
-      onUploaded?.()
+      onUploaded?.(workpointId)
     } catch (err: any) {
       console.error('上传失败:', err)
       onError?.(err?.response?.data?.message || err?.message || '上传失败，请重试')
@@ -53,14 +56,16 @@ const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded, onError }) => 
   return (
     <Paper sx={{ p: 3, bgcolor: '#FFFFFF', border: '1px solid #E2E8F0' }}>
       <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap' }}>
-        <FormControl size="small" sx={{ minWidth: 200 }}>
-          <InputLabel>选择分部分项</InputLabel>
-          <Select value={workpointId} onChange={(e) => setWorkpointId(e.target.value)} label="选择分部分项">
-            {workpoints.map((wp) => (
-              <MenuItem key={wp.id} value={wp.id}>{wp.name}</MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        <Autocomplete
+          size="small"
+          options={reportableWorkpoints}
+          value={selectedWorkpoint}
+          onChange={(_, value) => setWorkpointId(value?.id || '')}
+          getOptionLabel={(wp) => `${wp.name}${wp.code ? `（${wp.code}）` : ''}`}
+          isOptionEqualToValue={(option, value) => option.id === value.id}
+          renderInput={(params) => <TextField {...params} required label="填报分项" placeholder="输入名称或编码搜索" />}
+          sx={{ minWidth: 320, flex: 1 }}
+        />
         <FormControl size="small" sx={{ minWidth: 120 }}>
           <InputLabel>采集方式</InputLabel>
           <Select value={captureMethod} onChange={(e) => setCaptureMethod(e.target.value as CaptureMethod)} label="采集方式">
@@ -70,6 +75,7 @@ const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded, onError }) => 
           </Select>
         </FormControl>
       </Box>
+      {!workpointId && <Alert severity="info" sx={{ mb: 2 }}>先确定填报分项，上传后的影像将自动进入该分项的识别与日报流程。</Alert>}
 
       <Box
         onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
@@ -96,7 +102,7 @@ const ImageUploader: React.FC<Props> = ({ workpoints, onUploaded, onError }) => 
         <Box sx={{ mt: 2 }}>
           <Typography variant="body2" sx={{ color: '#5A6675', mb: 1 }}>已选择 {files.length} 个文件</Typography>
           {uploading && <LinearProgress sx={{ mb: 1 }} />}
-          <Button variant="contained" color="primary" onClick={handleUpload} disabled={uploading || files.length === 0}>
+          <Button variant="contained" color="primary" onClick={handleUpload} disabled={uploading || files.length === 0 || !workpointId}>
             {uploading ? '上传中...' : `上传 ${files.length} 个文件`}
           </Button>
         </Box>

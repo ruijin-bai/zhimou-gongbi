@@ -1,6 +1,7 @@
 /** DashboardPage — 项目看板（各数据块独立加载、失败可重试） */
 import React, { useCallback, useEffect, useState } from 'react'
-import { Grid, Card, CardContent, Box, Typography, Skeleton, Button } from '@mui/material'
+import { Grid, Card, CardContent, Box, Typography, Skeleton, Button, Alert } from '@mui/material'
+import { useNavigate } from 'react-router-dom'
 import DashboardIcon from '@mui/icons-material/Dashboard'
 import BusinessIcon from '@mui/icons-material/Business'
 import GroupIcon from '@mui/icons-material/Group'
@@ -37,9 +38,10 @@ const BlockContent: React.FC<{ state: BlockState; onRetry: () => void; height: n
 }
 
 const DashboardPage: React.FC = () => {
-  const { currentProject, projectKey } = useProject()
-  const { isAdmin, isManager } = useAuth()
-  const showCompare = isAdmin || isManager
+  const navigate = useNavigate()
+  const { currentProject, projectKey, loading: projectLoading, projects } = useProject()
+  const { isAdmin, isManager, isTechnician } = useAuth()
+  const showCompare = isAdmin || (isManager && projects.length > 1)
   const [kpi, setKpi] = useState<KpiData | null>(null)
   const [heatmap, setHeatmap] = useState<SubmissionHeatmapData | null>(null)
   const [trend, setTrend] = useState<any[]>([])
@@ -61,6 +63,7 @@ const DashboardPage: React.FC = () => {
   }, [])
 
   const refresh = useCallback((only?: DashboardBlock[]) => {
+    if (projectLoading || !currentProject?.id) return
     const shouldLoad = (key: DashboardBlock) => !only || only.includes(key)
     const projectId = currentProject?.id
     if (shouldLoad('kpi')) loadBlock('kpi', () => dashboardApi.getKpi(projectId), setKpi)
@@ -70,7 +73,7 @@ const DashboardPage: React.FC = () => {
     if (shouldLoad('issues')) loadBlock('issues', () => dashboardApi.getIssuesDistribution(projectId), (data: any) => setIssues(data?.items || []))
     if (shouldLoad('pilot')) loadBlock('pilot', () => dashboardApi.getPilotMetrics(90, projectId), setPilot)
     if (showCompare && shouldLoad('compare')) loadBlock('compare', dashboardApi.getMultiProjectSummary, setCompare)
-  }, [currentProject?.id, loadBlock, showCompare])
+  }, [currentProject?.id, projectLoading, loadBlock, showCompare])
 
   useEffect(() => { refresh() }, [refresh, projectKey])
 
@@ -78,12 +81,20 @@ const DashboardPage: React.FC = () => {
   return <Box>
     <PageHeader title="项目看板" subtitle={currentProject ? `${currentProject.name} — 实时聚合各分部分项施工数据` : '实时聚合各分部分项施工数据'} />
 
+    {isTechnician ? <Alert severity="info" sx={{ mb: 2 }} action={<Button color="inherit" onClick={() => navigate('/images')}>进入今日填报</Button>}>
+      技术员主线：现场影像归档 → 核对识别结果 → 生成并补齐日报 → 提交复核。
+    </Alert> : isAdmin ? <Alert severity="info" sx={{ mb: 2 }}>
+      公司管理视角：上方为当前项目口径；下方“公司项目组合”用于跨项目比较，两个口径不混算。
+    </Alert> : <Alert severity="info" sx={{ mb: 2 }} action={<Button color="inherit" onClick={() => navigate('/records?tab=daily&status=pending_review')}>处理待复核</Button>}>
+      项目管理视角：优先处理待复核日报和证据缺口，再查看项目进度、产值与计划偏差。
+    </Alert>}
+
     {blockStates.kpi === 'error' ? (
       <Card sx={{ mb: 3 }}><CardContent><BlockContent state="error" onRetry={retry('kpi')} height={120}><></></BlockContent></CardContent></Card>
     ) : (
       <Grid container spacing={2} sx={{ mb: 3 }}>
         {[
-          ['今日提交率', kpi?.today_submission_rate || 0, '%', <DashboardIcon />, '#1565A0', '目标 ≥90%'],
+          [isAdmin ? '今日审核率' : '待复核日报', isAdmin ? (kpi?.today_submission_rate || 0) : (kpi?.pending_review_count || 0), isAdmin ? '%' : '条', <DashboardIcon />, '#1565A0', isAdmin ? '当前项目当日日报' : '需要项目管理人员处理'],
           ['在建分部分项', kpi?.active_workpoints || 0, '个', <BusinessIcon />, '#E07B39', '当前在建分部分项'],
           ['当日人员投入', kpi?.today_personnel || 0, '人', <GroupIcon />, '#2E7D5B', '当日日报结构化汇总'],
           ['待处理问题', kpi?.pending_issues || 0, '个', <WarningIcon />, '#C0392B', '现场问题待跟进'],
@@ -100,7 +111,7 @@ const DashboardPage: React.FC = () => {
       <Grid item xs={12} md={6}><ChartCard title="现场问题分布" state={blockStates.issues} onRetry={retry('issues')}><ProblemPieChart data={issues} /></ChartCard></Grid>
     </Grid>
 
-    {showCompare && <Box sx={{ mt: 2 }}><ChartCard title="跨项目对比" state={blockStates.compare} onRetry={retry('compare')} height={200}><MultiProjectCompare projects={compare} /></ChartCard></Box>}
+    {showCompare && <Box sx={{ mt: 2 }}><ChartCard title="公司项目组合" state={blockStates.compare} onRetry={retry('compare')} height={200}><MultiProjectCompare projects={compare} /></ChartCard></Box>}
 
     {(pilot || blockStates.pilot !== 'ready') && <Card sx={{ mt: 2 }}><CardContent>
       <Typography variant="h6" sx={{ color: '#1F2933', mb: 1.5 }}>试点量化指标{pilot && <Typography component="span" variant="caption" sx={{ color: '#5A6675', ml: 1 }}>近 {pilot.days} 天 · 样本 {pilot.sample_size} 份</Typography>}</Typography>

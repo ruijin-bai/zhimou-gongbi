@@ -1,8 +1,8 @@
 /** OutputValuePage — 产值统计独立聚合页（合同产值 vs 已完成产值，从日报汇集） */
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import {
-  Box, Card, CardContent, CircularProgress, Typography,
-  Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper, Tooltip,
+  Alert, Box, Button, Card, CardContent, CircularProgress, Typography, TextField,
+  Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper, Tooltip, TablePagination,
 } from '@mui/material'
 import PageHeader from '../components/common/PageHeader'
 import { workpointsApi } from '../api/workpoints'
@@ -15,6 +15,10 @@ const OutputValuePage: React.FC<{ embedded?: boolean }> = ({ embedded = false })
   const { currentProject, projectKey } = useProject()
   const [data, setData] = useState<OutputValueSummary | null>(null)
   const [loading, setLoading] = useState(false)
+  const [includeEmpty, setIncludeEmpty] = useState(false)
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState(0)
+  const rowsPerPage = 25
 
   const projectId = currentProject?.id
 
@@ -25,14 +29,15 @@ const OutputValuePage: React.FC<{ embedded?: boolean }> = ({ embedded = false })
     }
     setLoading(true)
     try {
-      const res = await workpointsApi.getOutputValueSummary(projectId)
+      const res = await workpointsApi.getOutputValueSummary(projectId, includeEmpty)
       setData(res.data || null)
+      setPage(0)
     } catch {
       setData(null)
     } finally {
       setLoading(false)
     }
-  }, [projectId])
+  }, [projectId, includeEmpty])
 
   // 切项目（projectKey 变化）自动重载
   useEffect(() => {
@@ -42,6 +47,10 @@ const OutputValuePage: React.FC<{ embedded?: boolean }> = ({ embedded = false })
   const completed = data?.total_completed_value ?? 0
   const contract = data?.total_output_value ?? 0
   const progress = data?.overall_progress
+  const filteredItems = useMemo(() => (data?.items || []).filter((item) =>
+    !query.trim() || item.name.toLowerCase().includes(query.trim().toLowerCase())
+  ), [data?.items, query])
+  const pageItems = filteredItems.slice(page * rowsPerPage, (page + 1) * rowsPerPage)
 
   return (
     <Box>
@@ -77,6 +86,17 @@ const OutputValuePage: React.FC<{ embedded?: boolean }> = ({ embedded = false })
             </CardContent>
           </Card>
 
+          <Paper sx={{ p: 1.5, mb: 1.5, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+            <TextField size="small" label="搜索分部分项" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} sx={{ minWidth: 280 }} />
+            <Button variant="outlined" onClick={() => setIncludeEmpty((value) => !value)}>
+              {includeEmpty ? '隐藏空节点' : '显示全部节点'}
+            </Button>
+            <Typography variant="caption" color="text.secondary">当前显示 {filteredItems.length} 项</Typography>
+          </Paper>
+          {!includeEmpty && Boolean(data?.hidden_empty_count) && <Alert severity="info" sx={{ mb: 1.5 }}>
+            已隐藏 {data?.hidden_empty_count} 个尚无合同值、日报实绩和进度的空节点，避免清单导入后形成无效长表。
+          </Alert>}
+
           {/* 分部分项明细表 */}
           <TableContainer component={Paper} sx={{ borderRadius: 2 }}>
             <Table>
@@ -90,8 +110,8 @@ const OutputValuePage: React.FC<{ embedded?: boolean }> = ({ embedded = false })
                 </TableRow>
               </TableHead>
               <TableBody>
-                {data && data.items.length > 0 ? (
-                  data.items.map((item) => (
+                {pageItems.length > 0 ? (
+                    pageItems.map((item) => (
                     <TableRow key={item.id} hover>
                       <TableCell sx={{ fontWeight: 500 }}>{item.name}</TableCell>
                       <TableCell>{NODE_TYPE_LABELS[item.node_type as NodeType] ?? item.node_type}</TableCell>
@@ -121,6 +141,15 @@ const OutputValuePage: React.FC<{ embedded?: boolean }> = ({ embedded = false })
               </TableBody>
             </Table>
           </TableContainer>
+          <TablePagination
+            component="div"
+            count={filteredItems.length}
+            page={page}
+            onPageChange={(_, next) => setPage(next)}
+            rowsPerPage={rowsPerPage}
+            rowsPerPageOptions={[rowsPerPage]}
+            labelDisplayedRows={({ from, to, count }) => `${from}-${to} / ${count}`}
+          />
         </Box>
       )}
     </Box>

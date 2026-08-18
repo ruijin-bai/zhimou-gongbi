@@ -70,6 +70,7 @@ const DailyLogForm: React.FC<Props> = ({ data, onChange, readOnly = false, secti
             <Grid item xs={6} sm={4} md={key === 'daily_output_value' ? 2.5 : 2} key={key}>
               <TextField
                 fullWidth size="small" label={label} disabled={readOnly}
+                required={['personnel_count', 'machinery_count'].includes(key)}
                 type={['personnel_count', 'machinery_count', 'quantity_done', 'completion_percent', 'daily_output_value'].includes(key) ? 'number' : 'text'}
                 value={data[key] ?? ''} onChange={(e) => onChange(key, e.target.value)}
                 inputProps={key === 'completion_percent' ? { min: 0, max: 100 } : undefined}

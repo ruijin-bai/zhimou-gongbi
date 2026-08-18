@@ -39,6 +39,7 @@ async def get_tree(
 @router.get("/output-value-summary")
 async def get_output_value_summary(
     project_id: Optional[str] = Query(None),
+    include_empty: bool = Query(False, description="是否返回尚无合同值、日报实绩和进度的空节点"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -46,7 +47,7 @@ async def get_output_value_summary(
     eff = await effective_project_id(user, project_id, db)
     if not eff:
         raise ValidationException("请先选择项目")
-    result = await WorkpointService.get_output_value_summary(db, str(eff))
+    result = await WorkpointService.get_output_value_summary(db, str(eff), include_empty=include_empty)
     return ApiResponse.success(data=result)
 
 

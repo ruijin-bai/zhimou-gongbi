@@ -60,8 +60,8 @@ async def list_images(
     recognition_status: Optional[RecognitionStatus] = None,
     capture_method: Optional[CaptureMethod] = None,
     uploader_id: Optional[str] = Query(None, description="按上传人ID筛选"),
-    start_date: Optional[str] = Query(None, description="上传起始日期 YYYY-MM-DD"),
-    end_date: Optional[str] = Query(None, description="上传结束日期 YYYY-MM-DD（含当天）"),
+    start_date: Optional[str] = Query(None, description="影像日期起始 YYYY-MM-DD（优先拍摄时间，否则上传时间）"),
+    end_date: Optional[str] = Query(None, description="影像日期结束 YYYY-MM-DD（含当天）"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_permission("images:view")),
 ):

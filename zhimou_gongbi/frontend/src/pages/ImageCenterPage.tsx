@@ -42,6 +42,7 @@ const ImageCenterPage: React.FC = () => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [batchLoading, setBatchLoading] = useState(false)
   const [tab, setTab] = useState<number>(0) // 默认进入「影像上传」（技术员主操作）
+  const [workflowWorkpointId, setWorkflowWorkpointId] = useState<string>('')
 
   const loadWorkpoints = useCallback(async () => {
     const res = await workpointsApi.list(undefined, currentProject?.id)
@@ -173,9 +174,19 @@ const ImageCenterPage: React.FC = () => {
     setSelectedIds(new Set())
   }
 
+  const handleWorkflowUploaded = (workpointId: string) => {
+    setWorkflowWorkpointId(workpointId)
+    loadImages()
+    setTab(2)
+    setSnackbar({ open: true, msg: '影像已归档，下一步请核对识别结果并生成日报草稿', severity: 'success' })
+  }
+
   return (
     <Box>
       <PageHeader title="影像中心" subtitle={currentProject ? `${currentProject.name} — 现场施工影像采集与管理` : '现场施工影像采集与管理'} />
+      <Alert severity="info" sx={{ mb: 1 }}>
+        今日闭环：① 选择填报分项并上传影像　② 核对 AI 识别结果　③ 生成日报草稿并补齐统计数据　④ 提交复核
+      </Alert>
       <Tabs
         value={tab}
         onChange={(_, v) => setTab(v as number)}
@@ -193,7 +204,7 @@ const ImageCenterPage: React.FC = () => {
 
       {tab === 0 && (
         <Box sx={{ mt: 3 }}>
-          <ImageUploader workpoints={workpoints} onUploaded={loadImages} onError={(msg) => setSnackbar({ open: true, msg, severity: 'error' })} />
+          <ImageUploader workpoints={workpoints} onUploaded={handleWorkflowUploaded} onError={(msg) => setSnackbar({ open: true, msg, severity: 'error' })} />
         </Box>
       )}
 
@@ -243,7 +254,7 @@ const ImageCenterPage: React.FC = () => {
 
       {tab === 2 && (
         <Box sx={{ mt: 2 }}>
-          <RecognitionWorkbench />
+          <RecognitionWorkbench workpointId={workflowWorkpointId || undefined} />
         </Box>
       )}
       <ImageDrawer open={drawerOpen} image={selectedImage} onClose={() => setDrawerOpen(false)} onRecognize={handleRecognize} onGenerateLog={handleGenerateLog} />

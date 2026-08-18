@@ -173,7 +173,7 @@ class WorkpointService:
         return _workpoint_to_dict(workpoint)
 
     @staticmethod
-    async def get_output_value_summary(db: AsyncSession, project_id: str) -> dict:
+    async def get_output_value_summary(db: AsyncSession, project_id: str, include_empty: bool = False) -> dict:
         """项目产值汇总：合同产值（分部分项静态）+ 已完成产值（从日报 daily_output_value 汇集）。
 
         重构要点（白总要求"根据日报数据夯实产值模块"）：
@@ -241,12 +241,21 @@ class WorkpointService:
                 "progress_source": progress_source,
             })
 
+        visible_items = items if include_empty else [
+            item for item in items
+            if item["contract_value"] is not None
+            or (item["completed_value"] or 0) != 0
+            or item["progress_percent"] is not None
+            or (item["quantity_done"] or 0) != 0
+        ]
         return {
             "total_output_value": round(total_contract, 2),  # 合同总产值
             "total_completed_value": round(total_completed, 2),  # 已完成产值（日报汇集）
             "overall_progress": round(total_completed / total_contract * 100, 1) if total_contract > 0 else None,
-            "workpoint_count": len(items),
-            "items": items,
+            "workpoint_count": len(visible_items),
+            "total_workpoint_count": len(items),
+            "hidden_empty_count": len(items) - len(visible_items),
+            "items": visible_items,
         }
 
 

@@ -40,6 +40,9 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setLoading(false)
       return
     }
+    // 切换账号时立即清除上一账号的项目，避免页面先用旧项目请求再被后端纠正。
+    setProjects([])
+    setCurrentProjectState(null)
     setLoading(true)
     projectsApi.list().then((res) => {
       const list = res.data || []
@@ -57,9 +60,14 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (initial) {
         setCurrentProjectState(initial)
         localStorage.setItem('currentProjectId', initial.id)
+      } else {
+        setCurrentProjectState(null)
+        localStorage.removeItem('currentProjectId')
       }
       setLoading(false)
     }).catch(() => {
+      setProjects([])
+      setCurrentProjectState(null)
       setLoading(false)
     })
   }, [user?.id])

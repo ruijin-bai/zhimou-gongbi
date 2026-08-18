@@ -3,7 +3,7 @@
  * 左栏：影像列表 / 中栏：原始影像 / 右栏：结构化识别结果
  */
 import React, { useState, useEffect, useCallback } from 'react'
-import { Box, Typography, Button, LinearProgress, Chip, Grid, List, ListItemButton, ListItemText, ListItemIcon, Paper, FormControl, InputLabel, Select, MenuItem, Snackbar, Alert, Tabs, Tab, useMediaQuery } from '@mui/material'
+import { Autocomplete, Box, Typography, Button, LinearProgress, Chip, Grid, List, ListItemButton, ListItemText, ListItemIcon, Paper, Snackbar, Alert, Tabs, Tab, useMediaQuery, TextField } from '@mui/material'
 import ImageIcon from '@mui/icons-material/Image'
 import ImageSearchIcon from '@mui/icons-material/ImageSearch'
 import DescriptionIcon from '@mui/icons-material/Description'
@@ -47,6 +47,9 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
   const [mobileStep, setMobileStep] = useState(0)
   const [snackbar, setSnackbar] = useState<{ open: boolean; msg: string; severity: 'success' | 'error' | 'warning' }>({ open: false, msg: '', severity: 'success' })
   const isMobile = useMediaQuery('(max-width:899.95px)')
+  const parentIds = new Set(workpoints.map((item) => item.parent_id).filter(Boolean))
+  const reportableWorkpoints = workpoints.filter((item) => !parentIds.has(item.id))
+  const selectedWorkpoint = reportableWorkpoints.find((item) => item.id === workpointId) || null
 
   // 加载分部分项列表（仅用于识别工作台的筛选下拉）
   useEffect(() => {
@@ -258,19 +261,16 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
       <Paper sx={{ p: 2, mb: 2, bgcolor: '#FFFFFF' }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1, gap: 2, flexWrap: 'wrap' }}>
           <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
-            <FormControl size="small" sx={{ minWidth: 180 }}>
-              <InputLabel>识别分部分项</InputLabel>
-              <Select
-                value={workpointId}
-                onChange={(e) => setWorkpointId(e.target.value)}
-                label="识别分部分项"
-              >
-                <MenuItem value="">全部分部分项</MenuItem>
-                {workpoints.map((wp) => (
-                  <MenuItem key={wp.id} value={wp.id}>{wp.name}</MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+            <Autocomplete
+              size="small"
+              options={reportableWorkpoints}
+              value={selectedWorkpoint}
+              onChange={(_, value) => setWorkpointId(value?.id || '')}
+              getOptionLabel={(wp) => `${wp.name}${wp.code ? `（${wp.code}）` : ''}`}
+              isOptionEqualToValue={(option, value) => option.id === value.id}
+              renderInput={(params) => <TextField {...params} label="识别分项" placeholder="全部或输入名称搜索" />}
+              sx={{ minWidth: 300 }}
+            />
             {aiStatus && (
               <>
                 <Chip

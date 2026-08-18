@@ -6,7 +6,7 @@ from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.daily_log import DailyLog, DailyLogFieldValue, DailyLogStatus
+from app.models.daily_log import DailyLog, DailyLogFieldValue, DailyLogImage, DailyLogStatus
 from app.models.workpoint import Workpoint
 
 _CORE_FIELD_KEYS = {
@@ -53,10 +53,14 @@ class DataAssetService:
         workpoint_names = {str(log.id): name for log, name in rows}
         log_ids = [log.id for log in logs]
         value_rows = []
+        image_log_ids: set[str] = set()
         if log_ids:
             value_rows = (await db.execute(
                 select(DailyLogFieldValue).where(DailyLogFieldValue.daily_log_id.in_(log_ids))
             )).scalars().all()
+            image_log_ids = {str(row[0]) for row in (await db.execute(
+                select(DailyLogImage.daily_log_id).where(DailyLogImage.daily_log_id.in_(log_ids)).distinct()
+            )).all()}
         values_by_log = defaultdict(dict)
         for item in value_rows:
             values_by_log[str(item.daily_log_id)][item.field_key] = _value(item)
@@ -108,8 +112,25 @@ class DataAssetService:
                 "quantity_done": float(log.quantity_done) if log.quantity_done is not None else None,
                 "quantity_unit": log.quantity_unit, "field_values": record_values,
             })
+        structured_ready = sum(
+            log.personnel_count is not None
+            and log.machinery_count is not None
+            and (
+                log.completion_percent is not None
+                or (log.quantity_done is not None and bool((log.quantity_unit or "").strip()))
+            )
+            for log in logs
+        )
+        evidence_ready = sum(str(log.id) in image_log_ids for log in logs)
+        denominator = len(logs)
         return {
             "summary": {"approved_log_count": len(logs), "workpoint_count": len({r["workpoint_id"] for r in records})},
+            "quality": {
+                "evidence_ready_count": evidence_ready,
+                "evidence_coverage_rate": round(evidence_ready / denominator * 100, 1) if denominator else None,
+                "structured_ready_count": structured_ready,
+                "structured_coverage_rate": round(structured_ready / denominator * 100, 1) if denominator else None,
+            },
             "metrics": metrics,
             "fields": [{"key": key, "label": field.get("label", key), "field_type": field.get("field_type"), "unit": field.get("unit")} for key, field in field_defs.items()],
             "records": records,

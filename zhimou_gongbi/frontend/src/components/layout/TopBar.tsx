@@ -21,7 +21,7 @@ const TopBar: React.FC<TopBarProps> = ({ onMenuClick, sidebarWidth }) => {
   const navigate = useNavigate()
   const { user, logout } = useAuth()
   const { requestNavigation } = useUIContext()
-  const { projects, currentProject, setCurrentProject, canSwitchProject, noProjectAssigned } = useProject()
+  const { projects, currentProject, setCurrentProject, canSwitchProject, noProjectAssigned, loading } = useProject()
   const [anchorEl, setAnchorEl] = React.useState<HTMLElement | null>(null)
 
   const handleLogout = () => {
@@ -60,7 +60,7 @@ const TopBar: React.FC<TopBarProps> = ({ onMenuClick, sidebarWidth }) => {
         </Typography>
 
         {/* 未分配项目提示（非 admin 且未绑定项目） */}
-        {noProjectAssigned && (
+        {!loading && noProjectAssigned && (
           <Chip
             label="未分配项目，请联系管理员"
             size="small"
@@ -93,7 +93,7 @@ const TopBar: React.FC<TopBarProps> = ({ onMenuClick, sidebarWidth }) => {
             disabled={!canSwitchProject}
             displayEmpty
             renderValue={(value) => {
-              if (!value) return <span style={{ color: '#5A6675' }}>{noProjectAssigned ? '未分配项目，请联系管理员' : '选择项目...'}</span>
+              if (!value) return <span style={{ color: '#5A6675' }}>{loading ? '项目加载中...' : noProjectAssigned ? '未分配项目，请联系管理员' : '选择项目...'}</span>
               const p = projects.find((p) => p.id === value)
               return (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, overflow: 'hidden' }}>

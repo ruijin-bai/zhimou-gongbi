@@ -1,6 +1,6 @@
 /** MultiProjectCompare — 跨项目对比卡片（提交率进度条 + 产值/分部分项/影像小指标） */
 import React from 'react'
-import { Box, Card, CardContent, Typography, LinearProgress, Divider } from '@mui/material'
+import { Box, Typography, LinearProgress } from '@mui/material'
 import type { ProjectCompareItem } from '../../types'
 import { formatYuan } from '../../utils/formatMoney'
 
@@ -8,9 +8,6 @@ const MultiProjectCompare: React.FC<{ projects: ProjectCompareItem[] }> = ({ pro
   const maxOutput = Math.max(...projects.map((p) => p.total_output_value), 1)
 
   return (
-    <Card>
-      <CardContent>
-        <Typography variant="h6" sx={{ color: '#1F2933', mb: 2 }}>跨项目对比</Typography>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           {projects.map((p) => (
             <Box key={p.project_id} sx={{ p: 1.5, borderRadius: 2, bgcolor: '#F7F9FC', border: '1px solid #E8ECF1' }}>
@@ -50,8 +47,6 @@ const MultiProjectCompare: React.FC<{ projects: ProjectCompareItem[] }> = ({ pro
             </Typography>
           )}
         </Box>
-      </CardContent>
-    </Card>
   )
 }
 

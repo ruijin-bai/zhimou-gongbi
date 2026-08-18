@@ -1,6 +1,6 @@
 /** DailyLogCreatePage — 先确定日期和分部分项，再进入对应模板的动态日报表单。 */
 import React, { useEffect, useState } from 'react'
-import { Box, Button, MenuItem, Paper, TextField, Typography } from '@mui/material'
+import { Autocomplete, Box, Button, Paper, TextField, Typography } from '@mui/material'
 import SaveIcon from '@mui/icons-material/Save'
 import { useNavigate } from 'react-router-dom'
 import PageHeader from '../components/common/PageHeader'
@@ -18,6 +18,9 @@ const DailyLogCreatePage: React.FC = () => {
   const [workpointId, setWorkpointId] = useState('')
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
   const [saving, setSaving] = useState(false)
+  const parentIds = new Set(workpoints.map((item) => item.parent_id).filter(Boolean))
+  const reportableWorkpoints = workpoints.filter((item) => !parentIds.has(item.id))
+  const selectedWorkpoint = reportableWorkpoints.find((item) => item.id === workpointId) || null
 
   useEffect(() => {
     if (!currentProject?.id) return
@@ -43,9 +46,18 @@ const DailyLogCreatePage: React.FC = () => {
       <Typography variant="body2" sx={{ color: '#5A6675', mb: 2 }}>
         选择日期和分部分项后，系统会加载该项目当前生效的字段模板；后续模板调整不会影响本次日报。
       </Typography>
-      <TextField select fullWidth label="所属分部分项" value={workpointId} onChange={(e) => setWorkpointId(e.target.value)} sx={{ mb: 2 }}>
-        {workpoints.map((wp) => <MenuItem key={wp.id} value={wp.id}>{wp.name}{wp.code ? `（${wp.code}）` : ''}</MenuItem>)}
-      </TextField>
+      <Autocomplete
+        options={reportableWorkpoints}
+        value={selectedWorkpoint}
+        onChange={(_, value) => setWorkpointId(value?.id || '')}
+        getOptionLabel={(wp) => `${wp.name}${wp.code ? `（${wp.code}）` : ''}`}
+        isOptionEqualToValue={(option, value) => option.id === value.id}
+        renderInput={(params) => <TextField {...params} label="填报分项" placeholder="输入名称或清单编码搜索" />}
+        sx={{ mb: 2 }}
+      />
+      <Typography variant="caption" sx={{ color: '#5A6675', display: 'block', mt: -1, mb: 2 }}>
+        仅显示可直接填报的末级节点，共 {reportableWorkpoints.length} 项；单位工程和分部工程用于汇总查看。
+      </Typography>
       <TextField fullWidth label="日报日期" type="date" value={date} onChange={(e) => setDate(e.target.value)} InputLabelProps={{ shrink: true }} sx={{ mb: 3 }} />
       <Button variant="contained" startIcon={<SaveIcon />} disabled={!workpointId || saving} onClick={create}>
         {saving ? '创建中...' : '创建并填写'}

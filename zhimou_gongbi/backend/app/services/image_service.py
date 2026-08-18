@@ -181,16 +181,18 @@ class ImageService:
         if start_date:
             try:
                 start_dt = datetime.strptime(start_date, "%Y-%m-%d")
-                query = query.where(SiteImage.created_at >= start_dt)
-                count_query = count_query.where(SiteImage.created_at >= start_dt)
+                evidence_time = func.coalesce(SiteImage.capture_time, SiteImage.created_at)
+                query = query.where(evidence_time >= start_dt)
+                count_query = count_query.where(evidence_time >= start_dt)
             except ValueError:
                 pass
         if end_date:
             try:
                 # 含 end_date 当天（次日 00:00 之前）
                 end_dt = datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)
-                query = query.where(SiteImage.created_at < end_dt)
-                count_query = count_query.where(SiteImage.created_at < end_dt)
+                evidence_time = func.coalesce(SiteImage.capture_time, SiteImage.created_at)
+                query = query.where(evidence_time < end_dt)
+                count_query = count_query.where(evidence_time < end_dt)
             except ValueError:
                 pass
 

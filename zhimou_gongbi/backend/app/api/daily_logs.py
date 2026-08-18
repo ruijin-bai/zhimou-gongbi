@@ -150,6 +150,18 @@ async def submit_daily_log(
     return ApiResponse.success(data=result, message="日报已提交复核")
 
 
+@router.get("/{log_id}/readiness")
+async def get_daily_log_readiness(
+    log_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_permission("daily_logs:view")),
+):
+    """提交/审批前闭环检查：结构化数据、施工内容和现场影像。"""
+    log = await DailyLogService.get_daily_log(log_id, db)
+    await assert_project_access(user, log.get("project_id"), db)
+    return ApiResponse.success(data=await DailyLogService.get_readiness(log_id, db))
+
+
 @router.post("/{log_id}/approve")
 async def approve_daily_log(
     log_id: str,
