@@ -68,13 +68,13 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/records', label: '日志与报表', icon: 'dailyLog', roles: ['technician', 'project_manager', 'manager', 'documenter', 'admin'] },
   { path: '/data-assets', label: '数据资产', icon: 'analytics', roles: ['technician', 'project_manager', 'manager', 'documenter', 'admin'] },
   { path: '/issues', label: '现场问题', icon: 'warning', roles: ['technician', 'project_manager', 'manager', 'admin'] },
-  { path: '/project-config', label: '项目配置', icon: 'project', roles: ['project_manager', 'manager', 'admin'] },
   {
     path: '/settings',
     label: '系统管理',
     icon: 'settings',
-    roles: ['admin'],
+    roles: ['project_manager', 'manager', 'admin'],
     children: [
+      { path: '/project-config', label: '项目配置', icon: 'project', roles: ['project_manager', 'manager', 'admin'] },
       { path: '/settings/users', label: '用户管理', icon: 'settings', roles: ['admin'] },
       { path: '/settings/ai-model', label: '模型配置', icon: 'ai', roles: ['admin'] },
     ],
