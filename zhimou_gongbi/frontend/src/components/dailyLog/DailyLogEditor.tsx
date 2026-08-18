@@ -1,6 +1,6 @@
 /** DailyLogEditor — 日报编辑器（左右分栏） */
-import React, { useState, useEffect } from 'react'
-import { Box, Grid, Paper, Typography, Button, Chip, Dialog, DialogTitle, DialogContent, DialogActions, TextField } from '@mui/material'
+import React, { useState, useEffect, useRef } from 'react'
+import { Box, Grid, Paper, Typography, Button, Chip, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Alert } from '@mui/material'
 import SaveIcon from '@mui/icons-material/Save'
 import SendIcon from '@mui/icons-material/Send'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
@@ -15,6 +15,8 @@ import BoundImages from './BoundImages'
 import { useAuth } from '../../hooks/useAuth'
 import { useProject } from '../../store/ProjectContext'
 import { useToastError } from '../../hooks/useToastError'
+import { useUIContext } from '../../store/UIContext'
+import { offlineDrafts } from '../../utils/offlineDrafts'
 
 interface Props {
   log: DailyLogDetail
@@ -26,6 +28,7 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
   const { canReview } = useAuth()
   const { currentProject } = useProject()
   const toastError = useToastError()
+  const { showSnackbar, setUnsavedChanges } = useUIContext()
   const [data, setData] = useState<Record<string, any>>({})
   const [sections, setSections] = useState<TemplateSection[] | null>(null)
   const [saving, setSaving] = useState(false)
@@ -33,6 +36,9 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
   const [returnReason, setReturnReason] = useState('')
   const [versionsOpen, setVersionsOpen] = useState(false)
   const [versions, setVersions] = useState<any[]>([])
+  const [dirty, setDirty] = useState(false)
+  const [offlineDraft, setOfflineDraft] = useState<{ saved_at: string; data: Record<string, unknown> } | null>(null)
+  const saveRef = useRef<() => Promise<boolean>>(async () => false)
 
   const openVersions = async () => {
     try {
@@ -75,34 +81,73 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
       daily_output_value: log.daily_output_value ?? '',
       field_values: log.field_values || {},
     })
+    setDirty(false)
   }, [log])
+  useEffect(() => { setOfflineDraft(offlineDrafts.get(log.id)) }, [log.id])
+
+  // 浏览器关闭/刷新时同样提示；侧栏与退出操作由 UIContext 的统一弹窗处理。
+  useEffect(() => {
+    if (!dirty) return
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty])
+
+  useEffect(() => {
+    setUnsavedChanges(dirty, () => saveRef.current())
+    return () => setUnsavedChanges(false)
+  }, [dirty, setUnsavedChanges])
 
   const handleChange = (field: string, value: any, dynamic = false) => {
+    setDirty(true)
     setData((prev) => dynamic
       ? { ...prev, field_values: { ...(prev.field_values || {}), [field]: value } }
       : { ...prev, [field]: value }
     )
   }
 
-  const handleSave = async () => {
+  const handleSave = async (): Promise<boolean> => {
     setSaving(true)
     try {
       await dailyLogsApi.update(log.id, data)
+      setDirty(false)
+      offlineDrafts.remove(log.id)
+      setOfflineDraft(null)
+      showSnackbar('日报草稿已保存', 'success')
       onSaved?.()
+      return true
     } catch (err: any) {
-      console.error('保存失败:', err)
+      offlineDrafts.save(log.id, data)
+      setOfflineDraft(offlineDrafts.get(log.id))
+      toastError(err, '网络不可用，草稿已安全保存在本机，恢复网络后可继续保存')
+      return false
     } finally {
       setSaving(false)
     }
   }
+  saveRef.current = handleSave
 
   const handleSubmit = async () => {
     try {
+      // 状态流转不携带表单内容；有修改时必须先成功保存，避免“已提交但内容未入库”。
+      if (dirty && !(await handleSave())) return
       await dailyLogsApi.submit(log.id)
+      showSnackbar('已提交复核', 'success')
       onStatusChange?.()
     } catch (err) {
       toastError(err, '提交失败')
     }
+  }
+
+  const restoreOfflineDraft = () => {
+    if (!offlineDraft) return
+    setData((current) => ({ ...current, ...offlineDraft.data }))
+    setDirty(true)
+    setOfflineDraft(null)
+    showSnackbar('已恢复本机弱网草稿，请确认后保存提交', 'info')
   }
 
   const handleApprove = async () => {
@@ -136,6 +181,7 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
 
   return (
     <Box>
+      {offlineDraft && <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={restoreOfflineDraft}>恢复草稿</Button>}>本机存在 {offlineDraft.saved_at.slice(0, 16).replace('T', ' ')} 保存的弱网草稿。</Alert>}
       {/* 顶部信息 */}
       <Paper sx={{ p: 2, mb: 2, bgcolor: '#FFFFFF' }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -160,7 +206,7 @@ const DailyLogEditor: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
               </Button>
             )}
             {canSubmit && (
-              <Button variant="contained" color="primary" startIcon={<SendIcon />} onClick={handleSubmit}>
+            <Button variant="contained" color="primary" startIcon={<SendIcon />} onClick={handleSubmit} disabled={saving}>
                 提交复核
               </Button>
             )}

@@ -31,7 +31,7 @@ async def lifespan(app: FastAPI):
     from app.database import init_db
     from app.models import Base
     # 确保所有模型已注册
-    from app.models import user, project, workpoint, image, recognition, daily_log, report, operation_log  # noqa
+    from app.models import user, project, workpoint, image, recognition, recognition_job, daily_log, report, operation_log  # noqa
     await init_db()
     logger.info("✅ 数据库表已创建")
 

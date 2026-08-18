@@ -6,13 +6,16 @@ import CheckIcon from '@mui/icons-material/Check'
 import CloseIcon from '@mui/icons-material/Close'
 import type { RecognitionResult } from '../../types'
 import { RECOGNITION_ELEMENTS, RECOGNITION_SOURCE_LABELS } from '../../utils/constants'
+import { CONTROLLED_DICTIONARY } from '../../utils/controlledDictionary'
 
 interface Props {
   result: RecognitionResult | null
   onSave?: (data: Partial<RecognitionResult>) => void
+  onConfirm?: () => void
+  confirmed?: boolean
 }
 
-const ResultCard: React.FC<Props> = ({ result, onSave }) => {
+const ResultCard: React.FC<Props> = ({ result, onSave, onConfirm, confirmed = false }) => {
   const [editing, setEditing] = useState(false)
   const [values, setValues] = useState<Record<string, string>>({})
 
@@ -36,6 +39,7 @@ const ResultCard: React.FC<Props> = ({ result, onSave }) => {
 
   const handleSave = () => {
     onSave?.(values)
+    onConfirm?.()
     setEditing(false)
   }
 
@@ -63,6 +67,10 @@ const ResultCard: React.FC<Props> = ({ result, onSave }) => {
             )}
           </Box>
         </Box>
+        {!editing && <Box sx={{ mb: 1.5 }}>
+          <Chip label={confirmed ? '已人工确认，可写入日报' : 'AI 建议待人工确认'} color={confirmed ? 'success' : 'warning'} size="small" sx={{ mr: 1 }} />
+          {!confirmed && <Button size="small" onClick={onConfirm}>确认纳入日报</Button>}
+        </Box>}
 
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           {RECOGNITION_ELEMENTS.map((el) => (
@@ -71,14 +79,18 @@ const ResultCard: React.FC<Props> = ({ result, onSave }) => {
                 {el.icon} {el.label}
               </Typography>
               {editing ? (
-                <TextField
-                  size="small"
-                  fullWidth
-                  multiline
-                  value={values[el.key] || ''}
-                  onChange={(e) => setValues({ ...values, [el.key]: e.target.value })}
-                  sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#FFFFFF' } }}
-                />
+                <>
+                  <TextField
+                    size="small"
+                    fullWidth
+                    multiline
+                    value={values[el.key] || ''}
+                    inputProps={CONTROLLED_DICTIONARY[el.key] ? { list: `dictionary-${el.key}` } : undefined}
+                    onChange={(e) => setValues({ ...values, [el.key]: e.target.value })}
+                    sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#FFFFFF' } }}
+                  />
+                  {CONTROLLED_DICTIONARY[el.key] && <datalist id={`dictionary-${el.key}`}>{CONTROLLED_DICTIONARY[el.key].map((v) => <option key={v} value={v} />)}</datalist>}
+                </>
               ) : (
                 <Typography variant="body2" sx={{ color: '#1F2933', flex: 1 }}>
                   {(result as any)[el.key] || '-'}

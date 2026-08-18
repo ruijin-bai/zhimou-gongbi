@@ -134,6 +134,77 @@ export interface OutputValueSummary {
   items: OutputValueItem[]
 }
 
+// ===== 生产驾驶舱：计划兑现 / 工程量产值 / 影像证据 =====
+export type ProductionTaskStatus = 'on_track' | 'behind' | 'not_started' | 'at_risk'
+
+export interface ProductionEvidence {
+  daily_log_id: string | null
+  daily_log_date: string | null
+  daily_log_status: DailyLogStatus | null
+  image_count: number
+  latest_image_id: string | null
+  recognition_count: number
+}
+
+export interface ProductionTaskVariance {
+  id: string
+  workpoint_id: string
+  workpoint_name: string
+  wbs_code: string | null
+  owner_name: string | null
+  quantity_unit: string | null
+  planned_quantity: number | null
+  actual_quantity: number | null
+  planned_value: number | null
+  actual_value: number | null
+  completion_rate: number | null
+  variance_rate: number | null
+  status: ProductionTaskStatus
+  evidence: ProductionEvidence
+}
+
+export interface ProductionCockpitSummary {
+  period_start: string
+  period_end: string
+  unit_label: string | null
+  planned_quantity: number | null
+  actual_quantity: number | null
+  planned_value: number | null
+  actual_value: number | null
+  completion_rate: number | null
+  variance_rate: number | null
+  contract_value: number | null
+  completed_value: number | null
+  measureable_value: number | null
+  pending_measurement_value: number | null
+  total_task_count: number
+  on_track_task_count: number
+  behind_task_count: number
+  evidence_coverage_rate: number | null
+  variance_tasks: ProductionTaskVariance[]
+}
+
+/** 周计划任务：由项目经理维护，日报实际量按同一分部分项和计划周自动汇集。 */
+export interface WeeklyPlanTask {
+  id: string
+  project_id: string
+  workpoint_id: string
+  workpoint_name?: string | null
+  workpoint_code?: string | null
+  week_start: string
+  week_end?: string | null
+  name: string
+  description: string | null
+  target_quantity: number
+  quantity_unit: string
+  unit_price: number | null
+  target_output_value: number | null
+  owner_name: string | null
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
 /**
  * @deprecated 施工部位类型已废弃——节点即分部分项（Workpoint）。
  * 保留类型定义仅为向后兼容，新代码请勿使用。
@@ -221,6 +292,29 @@ export interface AIStatus {
   mode: string
   available: boolean
   api_key_configured: boolean
+}
+
+/** 单次 AI 识别的可追溯任务记录。 */
+export interface RecognitionJob {
+  id: string
+  project_id: string
+  image_id: string
+  recognition_result_id: string | null
+  status: 'queued' | 'running' | 'succeeded' | 'failed'
+  retry_of_job_id?: string | null
+  attempt?: number
+  input_bytes?: number | null
+  cost_cents?: number | null
+  cost_status?: 'reported' | 'unreported'
+  provider: string | null
+  model_name: string | null
+  prompt_version: string | null
+  latency_ms: number | null
+  failure_code: string | null
+  failure_reason: string | null
+  human_feedback: Record<string, any> | null
+  created_at: string | null
+  completed_at: string | null
 }
 
 // ===== 日报 =====

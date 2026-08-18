@@ -70,6 +70,7 @@ const AppRoutes: React.FC = () => {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/dashboard" element={<ProtectedRoute><MainLayout><DashboardPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/production-cockpit" element={<Navigate to="/data-assets?tab=plan-fulfillment" replace />} />
       <Route path="/images" element={<ProtectedRoute><MainLayout><ImageCenterPage /></MainLayout></ProtectedRoute>} />
       <Route path="/records" element={<ProtectedRoute><MainLayout><LogReportCenterPage /></MainLayout></ProtectedRoute>} />
       <Route path="/daily-logs" element={<LegacyDailyLogRedirect />} />

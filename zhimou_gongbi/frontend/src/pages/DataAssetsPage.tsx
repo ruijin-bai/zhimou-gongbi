@@ -4,22 +4,26 @@ import { Box, Button, Card, CardContent, Grid, MenuItem, Paper, Table, TableBody
 import RefreshIcon from '@mui/icons-material/Refresh'
 import PageHeader from '../components/common/PageHeader'
 import { useProject } from '../store/ProjectContext'
+import { useSearchParams } from 'react-router-dom'
 import { dataAssetsApi } from '../api/dataAssets'
 import { workpointsApi } from '../api/workpoints'
 import type { DataAssetOverview, Workpoint } from '../types'
 import { useToastError } from '../hooks/useToastError'
+import { exportApi } from '../api/export'
 
 const display = (value: any) => Array.isArray(value) ? value.join('、') : value === true ? '是' : value === false ? '否' : (value ?? '—')
 
 const DataAssetsPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { currentProject, projectKey } = useProject()
+  const [searchParams] = useSearchParams()
   const toastError = useToastError()
   const [data, setData] = useState<DataAssetOverview | null>(null)
   const [workpoints, setWorkpoints] = useState<Workpoint[]>([])
-  const [workpointId, setWorkpointId] = useState('')
+  const [workpointId, setWorkpointId] = useState(() => searchParams.get('workpoint_id') || '')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [loading, setLoading] = useState(false)
+  const [exporting, setExporting] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -32,10 +36,25 @@ const DataAssetsPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) 
   }, [currentProject?.id, workpointId, dateFrom, dateTo, toastError])
 
   useEffect(() => { load() }, [load, projectKey])
+  useEffect(() => { setWorkpointId(searchParams.get('workpoint_id') || '') }, [searchParams])
   useEffect(() => {
     if (!currentProject?.id) return
     workpointsApi.list(undefined, currentProject.id).then((res) => setWorkpoints(res.data || [])).catch(() => setWorkpoints([]))
   }, [currentProject?.id, projectKey])
+
+  const downloadEvidence = async () => {
+    if (!currentProject) return
+    setExporting(true)
+    try {
+      const blob = await exportApi.evidencePackage({ project_id: currentProject.id, workpoint_id: workpointId || undefined, date_from: dateFrom || undefined, date_to: dateTo || undefined })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${currentProject.code || 'project'}_evidence_package.zip`
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (err) { toastError(err, '导出证据包失败') } finally { setExporting(false) }
+  }
 
   return <Box>
     {!embedded && <PageHeader title="数据资产与分析" subtitle="仅统计已审核日报；每项指标均可回溯至分部分项、日期和原始影像" />}
@@ -47,6 +66,7 @@ const DataAssetsPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) 
       <TextField size="small" label="开始日期" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} InputLabelProps={{ shrink: true }} />
       <TextField size="small" label="结束日期" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} InputLabelProps={{ shrink: true }} />
       <Button variant="outlined" startIcon={<RefreshIcon />} onClick={load} disabled={loading}>{loading ? '刷新中…' : '刷新'}</Button>
+      <Button variant="contained" onClick={downloadEvidence} disabled={!currentProject || exporting}>{exporting ? '打包中…' : '导出证据包'}</Button>
     </Paper>
 
     <Grid container spacing={2} sx={{ mb: 2 }}>

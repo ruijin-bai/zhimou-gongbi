@@ -121,3 +121,24 @@ async def export_image_package(
         media_type="application/zip",
         headers={"Content-Disposition": f"attachment; filename=images_{log_id}.zip"},
     )
+
+
+@router.get("/evidence-package")
+async def export_evidence_package(
+    project_id: str,
+    workpoint_id: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """导出按项目/工点/时间筛选的日报、问题及影像证据包。"""
+    from datetime import date
+    await assert_project_access(user, project_id, db)
+    try:
+        start = date.fromisoformat(date_from) if date_from else None
+        end = date.fromisoformat(date_to) if date_to else None
+    except ValueError:
+        raise NotFoundException("日期格式应为 YYYY-MM-DD")
+    content = await ExportService.export_evidence_package(project_id, db, workpoint_id, start, end)
+    return StreamingResponse(io.BytesIO(content), media_type="application/zip", headers={"Content-Disposition": "attachment; filename=evidence_package.zip"})

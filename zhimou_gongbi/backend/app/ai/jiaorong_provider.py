@@ -68,7 +68,13 @@ class JiaorongProvider(AIRecognitionProvider):
 
             # 不继承进程环境中的代理变量。该变量在当前环境会阻断交融直连；
             # 如需企业代理，应在系统配置中显式提供，而非由运行环境隐式注入。
-            async with httpx.AsyncClient(timeout=60.0, follow_redirects=False, trust_env=False) as client:
+            timeout = httpx.Timeout(
+                timeout=float(settings.AI_REQUEST_TIMEOUT_SECONDS),
+                connect=20.0,
+                write=60.0,
+                pool=20.0,
+            )
+            async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, trust_env=False) as client:
                 response = await client.post(
                     f"{self.base_url}/chat/completions",
                     headers={
@@ -79,6 +85,10 @@ class JiaorongProvider(AIRecognitionProvider):
                     },
                     json={
                         "model": self.model,
+                        # 施工日志仅需结构化要素；限制输出可显著降低视觉模型的无关推理时延。
+                        "temperature": 0.1,
+                        "max_tokens": 800,
+                        "response_format": {"type": "json_object"},
                         "messages": [
                             {
                                 "role": "user",

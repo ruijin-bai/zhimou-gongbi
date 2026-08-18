@@ -34,11 +34,11 @@ CREDENTIALS = {
     "docs": ("docs", "docs123"),
 }
 
-# 技术员归属项目编号
+# 带下挂数据的稳定种子项目，用于删除拦截与停用恢复用例。
 IBETO_CODE = "IBETO-2024"
 
-# 基线项目数（seed 固定 4 个）
-BASELINE_PROJECT_COUNT = 4
+# 说明：运行态项目库可能因演示项目/试点数据增加而变化；隔离测试只约束
+# “技术员只能看到一个获授权项目”及“临时项目清理后总数不变”，不再耦合固定种子编号。
 
 
 # ---------------------------------------------------------------------------
@@ -122,6 +122,24 @@ def tech_token(client: httpx.Client) -> str:
     return login(client, *CREDENTIALS["technician"])
 
 
+@pytest.fixture(scope="module")
+def tech_project(client: httpx.Client, tech_token: str) -> dict:
+    """记录测试开始时技术员唯一可见的授权项目，用于后续越权对照。"""
+    response = client.get(f"{BASE_URL}/projects", headers=auth_header(tech_token))
+    assert response.status_code == 200, f"技术员获取项目列表失败: {response.status_code} {response.text}"
+    projects = response.json()["data"]
+    assert len(projects) == 1, f"技术员应仅见 1 个授权项目，实际 {len(projects)} 个"
+    return projects[0]
+
+
+@pytest.fixture(scope="module")
+def baseline_project_count(client: httpx.Client, admin_token: str) -> int:
+    """记录运行态初始项目数；临时项目测试完成后必须恢复为这个数。"""
+    response = client.get(f"{BASE_URL}/projects", headers=auth_header(admin_token))
+    assert response.status_code == 200, f"获取项目列表失败: {response.status_code} {response.text}"
+    return len(response.json()["data"])
+
+
 # ---------------------------------------------------------------------------
 # 测试用例
 # ---------------------------------------------------------------------------
@@ -173,28 +191,27 @@ def test_non_admin_write_endpoints_forbidden(
     )
 
 
-def test_technician_sees_only_own_project(client: httpx.Client, tech_token: str):
-    """要点3：技术员登录后 GET /projects 仅返回 1 个且 code==IBETO-2024。"""
+def test_technician_sees_only_own_project(client: httpx.Client, tech_token: str, tech_project: dict):
+    """要点3：技术员登录后 GET /projects 仅返回开始时已授权的唯一项目。"""
     r = client.get(f"{BASE_URL}/projects", headers=auth_header(tech_token))
     assert r.status_code == 200, f"技术员获取项目列表失败: {r.status_code} {r.text}"
     body = r.json()
     items = body["data"]
     assert isinstance(items, list), f"响应 data 应为列表，实际类型 {type(items)}"
     assert len(items) == 1, f"技术员应仅见 1 个项目，实际 {len(items)} 个"
-    assert items[0]["code"] == IBETO_CODE, (
-        f"技术员可见项目 code 应为 {IBETO_CODE}，实际 {items[0]['code']}"
+    assert items[0]["id"] == tech_project["id"], (
+        f"技术员可见项目应保持为初始授权项目，实际 {items[0]['id']}"
     )
 
 
 def test_technician_cross_project_access_forbidden(
-    client: httpx.Client, admin_token: str, tech_token: str
+    client: httpx.Client, admin_token: str, tech_token: str, tech_project: dict
 ):
     """要点4：技术员访问非归属项目详情返回 403。"""
-    ibeto_id = get_ibeto_id(client, admin_token)
-    # 从管理员列表取一个非 IBETO 的项目 id
+    # 从管理员列表取一个非技术员归属项目 id
     resp = client.get(f"{BASE_URL}/projects", headers=auth_header(admin_token))
-    others = [p for p in resp.json()["data"] if p["code"] != IBETO_CODE]
-    assert others, "基线中缺少非 IBETO 项目，无法构造越权用例"
+    others = [p for p in resp.json()["data"] if p["id"] != tech_project["id"]]
+    assert others, "项目库缺少非技术员归属项目，无法构造越权用例"
     other_id = others[0]["id"]
 
     r = client.get(f"{BASE_URL}/projects/{other_id}", headers=auth_header(tech_token))
@@ -202,7 +219,7 @@ def test_technician_cross_project_access_forbidden(
         f"技术员访问非归属项目期望 403，实际 {r.status_code}: {r.text}"
     )
     # 确保技术员确实能访问归属项目（对比正确性）
-    r_ok = client.get(f"{BASE_URL}/projects/{ibeto_id}", headers=auth_header(tech_token))
+    r_ok = client.get(f"{BASE_URL}/projects/{tech_project['id']}", headers=auth_header(tech_token))
     assert r_ok.status_code == 200, f"技术员访问归属项目应 200，实际 {r_ok.status_code}"
 
 
@@ -293,16 +310,14 @@ def test_deactivate_and_reactivate_project(client: httpx.Client, admin_token: st
         )
 
 
-def test_baseline_project_count_unchanged(client: httpx.Client, admin_token: str):
-    """要点8：所有临时项目已清理，管理员 GET /projects 项目数仍为基线 4。"""
+def test_baseline_project_count_unchanged(client: httpx.Client, admin_token: str, baseline_project_count: int):
+    """要点8：所有临时项目已清理，管理员项目数恢复到测试开始时的基线。"""
     r = client.get(f"{BASE_URL}/projects", headers=auth_header(admin_token))
     assert r.status_code == 200, f"获取项目列表失败: {r.status_code} {r.text}"
     items = r.json()["data"]
-    assert len(items) == BASELINE_PROJECT_COUNT, (
-        f"基线项目数应仍为 {BASELINE_PROJECT_COUNT}，实际 {len(items)}"
+    assert len(items) == baseline_project_count, (
+        f"项目数应恢复为测试开始时的 {baseline_project_count}，实际 {len(items)}"
     )
-    codes = {p["code"] for p in items}
-    assert IBETO_CODE in codes, f"基线项目应包含 {IBETO_CODE}"
 
 
 if __name__ == "__main__":

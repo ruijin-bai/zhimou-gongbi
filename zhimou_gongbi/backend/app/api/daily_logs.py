@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
-from app.dependencies import get_db, get_current_user
+from app.dependencies import get_db
 from app.core.permissions import require_permission, effective_project_id, assert_project_access
 from app.models.user import User, UserRole
 from app.models.daily_log import DailyLog, DailyLogStatus
@@ -28,7 +28,7 @@ async def list_daily_logs(
     workpoint_id: Optional[str] = None,
     status: Optional[DailyLogStatus] = None,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("daily_logs:view")),
 ):
     """日报列表（注入后端强制 project 过滤）"""
     eff = await effective_project_id(user, project_id, db)
@@ -42,7 +42,7 @@ async def list_daily_logs(
 async def create_daily_log(
     data: DailyLogCreate,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("daily_logs:create")),
 ):
     """创建日报草稿（非 admin 强制分部分项归属自身项目）"""
     if user.role != UserRole.admin:
@@ -58,7 +58,7 @@ async def create_daily_log(
 async def create_from_recognition(
     data: dict,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("daily_logs:create")),
 ):
     """根据识别结果生成日报草稿（非 admin 强制分部分项归属 + 影像归属）"""
     image_ids = data.get("image_ids", []) or []
@@ -95,7 +95,7 @@ async def create_from_recognition(
 async def get_daily_log(
     log_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("daily_logs:view")),
 ):
     """日报详情（越权 403）"""
     log = await DailyLogService.get_daily_log(log_id, db)
@@ -108,7 +108,7 @@ async def update_daily_log(
     log_id: str,
     data: DailyLogUpdate,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("daily_logs:edit")),
 ):
     """更新日报（越权 403；禁止将分部分项指配到其他项目）"""
     log = await DailyLogService.get_daily_log(log_id, db)
@@ -128,7 +128,7 @@ async def update_daily_log(
 async def delete_daily_log(
     log_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("daily_logs:edit")),
 ):
     """删除日报（越权 403）"""
     log = await DailyLogService.get_daily_log(log_id, db)
@@ -141,7 +141,7 @@ async def delete_daily_log(
 async def submit_daily_log(
     log_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("daily_logs:submit")),
 ):
     """提交复核"""
     log = await DailyLogService.get_daily_log(log_id, db)
@@ -184,7 +184,7 @@ async def bind_images(
     log_id: str,
     data: BindImagesRequest,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("daily_logs:edit")),
 ):
     """绑定影像（越权 403；影像必须归属本项目，且采集时间不晚于日报日期）"""
     log = await DailyLogService.get_daily_log(log_id, db)
@@ -221,7 +221,7 @@ async def unbind_image(
     log_id: str,
     image_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("daily_logs:edit")),
 ):
     """解绑影像（越权 403）"""
     log = await DailyLogService.get_daily_log(log_id, db)
@@ -234,7 +234,7 @@ async def unbind_image(
 async def get_bound_images(
     log_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("daily_logs:view")),
 ):
     """获取日报绑定的影像（越权 403）"""
     log = await DailyLogService.get_daily_log(log_id, db)
@@ -247,7 +247,7 @@ async def get_bound_images(
 async def get_daily_log_versions(
     log_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("daily_logs:view")),
 ):
     """日报历史版本（留痕回看，越权 403）"""
     log = await DailyLogService.get_daily_log(log_id, db)

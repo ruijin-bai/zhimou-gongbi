@@ -17,9 +17,11 @@ from app.database import Base
 class IssueStatus(str, enum.Enum):
     """问题状态枚举"""
     open = "open"              # 待整改
+    dispatched = "dispatched"  # 已派发
     rectifying = "rectifying"  # 整改中
     resolved = "resolved"      # 已整改（待复查）
     closed = "closed"          # 已销项
+    voided = "voided"          # 作废
 
 
 class Issue(Base):
@@ -31,6 +33,8 @@ class Issue(Base):
     daily_log_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("daily_logs.id", ondelete="SET NULL"), nullable=True, comment="来源日报")
     title = Column(String(200), nullable=False, comment="问题描述")
     category = Column(String(50), nullable=True, comment="类别（质量/安全/进度/资源/其他）")
+    risk_level = Column(String(20), nullable=False, default="medium", comment="风险等级（low/medium/high/critical）")
+    control_measures = Column(Text, nullable=True, comment="风险管控措施")
     responsibility = Column(String(100), nullable=True, comment="责任单位/责任人")
     deadline = Column(Date, nullable=True, comment="整改期限")
     status = Column(SAEnum(IssueStatus), nullable=False, default=IssueStatus.open, index=True, comment="状态")
@@ -38,6 +42,11 @@ class Issue(Base):
     created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="发现时间")
     updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False, comment="更新时间")
     resolved_at = Column(DateTime, nullable=True, comment="销项时间")
+    rectification_note = Column(Text, nullable=True, comment="整改说明")
+    review_note = Column(Text, nullable=True, comment="复查结论")
+    discovery_image_id = Column(String(36), nullable=True, comment="发现影像ID")
+    rectification_image_id = Column(String(36), nullable=True, comment="整改影像ID")
+    review_image_id = Column(String(36), nullable=True, comment="复查影像ID")
 
     project = relationship("Project")
     workpoint = relationship("Workpoint")

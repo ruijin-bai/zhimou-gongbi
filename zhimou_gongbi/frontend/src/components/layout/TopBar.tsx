@@ -10,6 +10,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { useProject } from '../../store/ProjectContext'
 import { ROLE_LABELS } from '../../utils/constants'
+import { useUIContext } from '../../store/UIContext'
 
 interface TopBarProps {
   onMenuClick: () => void
@@ -19,18 +20,21 @@ interface TopBarProps {
 const TopBar: React.FC<TopBarProps> = ({ onMenuClick, sidebarWidth }) => {
   const navigate = useNavigate()
   const { user, logout } = useAuth()
+  const { requestNavigation } = useUIContext()
   const { projects, currentProject, setCurrentProject, canSwitchProject, noProjectAssigned } = useProject()
   const [anchorEl, setAnchorEl] = React.useState<HTMLElement | null>(null)
 
   const handleLogout = () => {
-    logout()
-    navigate('/login')
+    requestNavigation(() => {
+      logout()
+      navigate('/login')
+    })
   }
 
   const handleProjectChange = (event: SelectChangeEvent<string>) => {
     const selected = projects.find((p) => p.id === event.target.value)
     if (selected) {
-      setCurrentProject(selected)
+      requestNavigation(() => setCurrentProject(selected))
     }
   }
 
@@ -44,8 +48,8 @@ const TopBar: React.FC<TopBarProps> = ({ onMenuClick, sidebarWidth }) => {
         borderBottom: '1px solid #E2E8F0',
       }}
     >
-      <Toolbar>
-        <IconButton color="inherit" edge="start" onClick={onMenuClick} sx={{ mr: 2, display: { md: 'none' } }}>
+      <Toolbar sx={{ minHeight: { xs: 112, sm: 64 }, py: { xs: 1, sm: 0 }, flexWrap: 'wrap', alignContent: 'center', rowGap: 0.75 }}>
+        <IconButton color="inherit" edge="start" onClick={onMenuClick} aria-label="打开导航菜单" sx={{ mr: 1, display: { md: 'none' } }}>
           <MenuIcon />
         </IconButton>
         <Typography variant="h6" sx={{ flexGrow: 0, fontWeight: 700, color: '#1565A0', whiteSpace: 'nowrap' }}>
@@ -60,7 +64,7 @@ const TopBar: React.FC<TopBarProps> = ({ onMenuClick, sidebarWidth }) => {
           <Chip
             label="未分配项目，请联系管理员"
             size="small"
-            sx={{ ml: 3, bgcolor: 'rgba(224,161,0,0.12)', color: '#E0A100' }}
+            sx={{ ml: { xs: 1, sm: 3 }, bgcolor: 'rgba(224,161,0,0.12)', color: '#8A6500', display: { xs: 'none', sm: 'flex' } }}
           />
         )}
 
@@ -68,9 +72,11 @@ const TopBar: React.FC<TopBarProps> = ({ onMenuClick, sidebarWidth }) => {
         <FormControl
           size="small"
           sx={{
-            ml: 3,
+            order: { xs: 3, sm: 0 },
+            flexBasis: { xs: '100%', sm: 'auto' },
+            ml: { xs: 0, sm: 3 },
             minWidth: 220,
-            maxWidth: 360,
+            maxWidth: { xs: '100%', sm: 360 },
             '& .MuiOutlinedInput-root': {
               color: '#1F2933',
               bgcolor: '#EEF2F6',
@@ -87,7 +93,7 @@ const TopBar: React.FC<TopBarProps> = ({ onMenuClick, sidebarWidth }) => {
             disabled={!canSwitchProject}
             displayEmpty
             renderValue={(value) => {
-              if (!value) return <span style={{ color: '#5A6675' }}>选择项目...</span>
+              if (!value) return <span style={{ color: '#5A6675' }}>{noProjectAssigned ? '未分配项目，请联系管理员' : '选择项目...'}</span>
               const p = projects.find((p) => p.id === value)
               return (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, overflow: 'hidden' }}>
@@ -112,19 +118,19 @@ const TopBar: React.FC<TopBarProps> = ({ onMenuClick, sidebarWidth }) => {
           </Select>
         </FormControl>
 
-        <Box sx={{ flexGrow: 1 }} />
+        <Box sx={{ flexGrow: 1, display: { xs: 'block', sm: 'block' } }} />
         {user && (
           <>
             <Chip
               label={ROLE_LABELS[user.role]}
               size="small"
-              sx={{ mr: 1, bgcolor: '#EEF2F6', color: '#3D83BD' }}
+              sx={{ mr: 1, bgcolor: '#EEF2F6', color: '#1565A0', display: { xs: 'none', sm: 'flex' } }}
             />
-            <Button onClick={(e) => setAnchorEl(e.currentTarget)}>
+            <Button onClick={(e) => setAnchorEl(e.currentTarget)} aria-label="打开用户菜单" sx={{ minWidth: { xs: 40, sm: 64 }, px: { xs: 0.5, sm: 1 } }}>
               <Avatar sx={{ width: 32, height: 32, bgcolor: '#1565A0', fontSize: 14, mr: 1 }}>
                 {user.full_name?.charAt(0) || 'U'}
               </Avatar>
-              <Typography variant="body2" sx={{ color: '#1F2933' }}>{user.full_name}</Typography>
+              <Typography variant="body2" sx={{ color: '#1F2933', display: { xs: 'none', sm: 'block' } }}>{user.full_name}</Typography>
             </Button>
             <Menu anchorEl={anchorEl} open={!!anchorEl} onClose={() => setAnchorEl(null)}>
               <MenuItem onClick={handleLogout}>

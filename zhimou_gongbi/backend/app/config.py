@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     # 可选：覆盖默认多模态模型名（如 jiaorong-glm-4.6v / jiaorong-qwen3-vl-32b-instruct）
     AI_MODEL: str = ""
     AI_API_BASE_URL: str = ""
+    AI_PROMPT_VERSION: str = "v1"
+    # 多模态推理通常明显慢于文本接口；读超时单独放宽，避免已受理的图片请求被 60 秒误判失败。
+    AI_REQUEST_TIMEOUT_SECONDS: int = 180
 
     # ----- JWT 认证 -----
     # 安全刚需：无默认值，必须由环境变量 ZHIMOU_JWT_SECRET 提供。

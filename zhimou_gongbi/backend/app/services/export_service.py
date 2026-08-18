@@ -5,6 +5,7 @@ import zipfile
 import json
 import logging
 from typing import Optional
+from datetime import date
 from xml.sax.saxutils import escape as xml_escape
 
 from sqlalchemy import select
@@ -15,6 +16,7 @@ from app.core.exceptions import NotFoundException
 from app.models.daily_log import DailyLog, DailyLogImage
 from app.models.report import WeeklyReport, MonthlyReport
 from app.models.image import SiteImage
+from app.models.issue import Issue
 
 logger = logging.getLogger(__name__)
 
@@ -393,6 +395,44 @@ class ExportService:
 
             zf.writestr("metadata.json", json.dumps(metadata, ensure_ascii=False, indent=2))
 
+        return output.getvalue()
+
+    @staticmethod
+    async def export_evidence_package(
+        project_id: str, db: AsyncSession, workpoint_id: Optional[str] = None,
+        date_from: Optional[date] = None, date_to: Optional[date] = None,
+    ) -> bytes:
+        """按项目/工点/时间导出日报、问题及其多媒体证据，供审计或交工归档。"""
+        log_query = select(DailyLog).options(selectinload(DailyLog.images).selectinload(DailyLogImage.image)).where(DailyLog.project_id == project_id)
+        issue_query = select(Issue).where(Issue.project_id == project_id)
+        if workpoint_id:
+            log_query = log_query.where(DailyLog.workpoint_id == workpoint_id)
+            issue_query = issue_query.where(Issue.workpoint_id == workpoint_id)
+        if date_from:
+            log_query = log_query.where(DailyLog.date >= date_from)
+        if date_to:
+            log_query = log_query.where(DailyLog.date <= date_to)
+        logs = (await db.execute(log_query)).scalars().all()
+        issues = (await db.execute(issue_query)).scalars().all()
+        image_ids = {str(assoc.image_id) for log in logs for assoc in log.images}
+        image_ids.update(str(i) for issue in issues for i in [issue.discovery_image_id, issue.rectification_image_id, issue.review_image_id] if i)
+        images = []
+        if image_ids:
+            images = (await db.execute(select(SiteImage).where(SiteImage.id.in_(image_ids)))).scalars().all()
+        manifest = {
+            "project_id": project_id, "workpoint_id": workpoint_id, "date_from": date_from.isoformat() if date_from else None,
+            "date_to": date_to.isoformat() if date_to else None,
+            "daily_logs": [{"id": str(l.id), "date": l.date.isoformat(), "workpoint_id": str(l.workpoint_id), "status": l.status.value} for l in logs],
+            "issues": [{"id": str(i.id), "title": i.title, "status": i.status.value, "risk_level": i.risk_level, "deadline": i.deadline.isoformat() if i.deadline else None,
+                        "evidence": {"discovery": i.discovery_image_id, "rectification": i.rectification_image_id, "review": i.review_image_id}} for i in issues],
+        }
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
+            for image in images:
+                if image.file_path and os.path.isfile(image.file_path):
+                    safe_name = os.path.basename(image.original_filename or image.file_path).replace("..", "_")
+                    zf.write(image.file_path, f"images/{image.id}_{safe_name}")
         return output.getvalue()
 
 

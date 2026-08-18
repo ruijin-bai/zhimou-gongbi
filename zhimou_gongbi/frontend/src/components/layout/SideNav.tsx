@@ -12,10 +12,12 @@ import BusinessIcon from '@mui/icons-material/Business'
 import SettingsIcon from '@mui/icons-material/Settings'
 import FolderIcon from '@mui/icons-material/Folder'
 import PaidIcon from '@mui/icons-material/Paid'
+import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined'
 import ExpandLess from '@mui/icons-material/ExpandLess'
 import ExpandMore from '@mui/icons-material/ExpandMore'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
+import { useUIContext } from '../../store/UIContext'
 import { NAV_ITEMS } from '../../utils/constants'
 import type { NavItem } from '../../utils/constants'
 
@@ -27,6 +29,7 @@ const iconMap: Record<string, React.ReactNode> = {
   report: <AssessmentIcon />,
   workpoint: <BusinessIcon />,
   outputValue: <PaidIcon />,
+  warning: <WarningAmberOutlinedIcon />,
   project: <FolderIcon />,
   settings: <SettingsIcon />,
   analytics: <AssessmentIcon />,
@@ -53,6 +56,7 @@ const SideNav: React.FC<SideNavProps> = ({ mobileOpen, onClose, width }) => {
   const location = useLocation()
   const navigate = useNavigate()
   const { user } = useAuth()
+  const { requestNavigation } = useUIContext()
 
   // 初始展开：当前路径命中某父级或其子项时默认展开
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
@@ -87,9 +91,7 @@ const SideNav: React.FC<SideNavProps> = ({ mobileOpen, onClose, width }) => {
             <ListItemButton
               selected={parentSelected}
               onClick={() => {
-                setOpenGroups((prev) => ({ ...prev, [item.path]: true }))
-                navigate(item.children![0].path)
-                onClose()
+                setOpenGroups((prev) => ({ ...prev, [item.path]: !prev[item.path] }))
               }}
               sx={{ mx: 1, mb: 0.5, borderRadius: 1, ...selectedSx }}
             >
@@ -112,8 +114,10 @@ const SideNav: React.FC<SideNavProps> = ({ mobileOpen, onClose, width }) => {
           key={item.path}
           selected={location.pathname.startsWith(item.path)}
           onClick={() => {
-            navigate(item.path)
-            onClose()
+            requestNavigation(() => {
+              navigate(item.path)
+              onClose()
+            })
           }}
           sx={{ mx: 1, mb: 0.5, borderRadius: 1, pl: depth > 0 ? 4 : 2, ...selectedSx }}
         >

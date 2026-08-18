@@ -49,6 +49,7 @@ const ImageDrawer: React.FC<Props> = ({ open, image, onClose, onRecognize, onGen
   }
 
   if (!image) return null
+  const isVideo = /\.(mp4|mov)$/i.test(image.original_filename || '') || ['mp4', 'mov'].includes((image.file_type || '').toLowerCase())
 
   return (
     <Drawer anchor="right" open={open} onClose={onClose} sx={{ '& .MuiDrawer-paper': { width: { xs: '100%', sm: 480 }, bgcolor: '#FFFFFF' } }}>
@@ -60,7 +61,7 @@ const ImageDrawer: React.FC<Props> = ({ open, image, onClose, onRecognize, onGen
       <Box sx={{ p: 2 }}>
         {/* 大图 */}
         <Box sx={{ width: '100%', height: 300, bgcolor: '#F4F6F9', borderRadius: 1, overflow: 'hidden', mb: 2 }}>
-          <AuthImage imageId={image.id} kind="file" alt={image.original_filename || ''} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+          <AuthImage imageId={image.id} kind="file" media={isVideo ? 'video' : 'image'} alt={image.original_filename || ''} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         </Box>
 
         {/* 状态 */}

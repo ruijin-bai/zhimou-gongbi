@@ -23,7 +23,8 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
           p: 3,
           width: { md: `calc(100% - ${sidebarWidth}px)` },
           ml: { md: `${sidebarWidth}px` },
-          mt: '64px',
+          // 移动端顶栏将项目切换器置于第二行，预留空间避免内容被固定栏遮挡。
+          mt: { xs: '128px', md: '64px' },
         }}
       >
         {children}

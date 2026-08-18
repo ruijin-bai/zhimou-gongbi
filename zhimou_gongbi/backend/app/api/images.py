@@ -9,8 +9,8 @@ from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
-from app.dependencies import get_db, get_current_user, get_current_user_flexible
-from app.core.permissions import effective_project_id, assert_project_access, require_admin
+from app.dependencies import get_db
+from app.core.permissions import effective_project_id, assert_project_access, require_permission
 from app.models.user import User, UserRole
 from app.models.image import SiteImage, CaptureMethod, RecognitionStatus
 from app.models.workpoint import Workpoint
@@ -31,6 +31,25 @@ def _guess_media_type(file_type: Optional[str]) -> Optional[str]:
     return mt
 
 
+async def _assert_workpoint_in_project(
+    workpoint_id: Optional[str], project_id: object, db: AsyncSession, *, field_name: str
+) -> None:
+    """校验影像关联的树节点存在且属于影像项目。
+
+    ``part_id`` 是旧接口保留字段；分部分项树合并后仍要求它引用同项目的
+    Workpoint，避免留下跨项目或悬空的 legacy ID。
+    """
+    if not workpoint_id:
+        return
+    node = (await db.execute(
+        select(Workpoint).where(Workpoint.id == workpoint_id)
+    )).scalar_one_or_none()
+    if not node:
+        raise NotFoundException(f"{field_name}不存在")
+    if str(node.project_id) != str(project_id):
+        raise ForbiddenException(f"{field_name}必须属于影像所在项目")
+
+
 @router.get("")
 async def list_images(
     page: int = Query(1, ge=1),
@@ -44,7 +63,7 @@ async def list_images(
     start_date: Optional[str] = Query(None, description="上传起始日期 YYYY-MM-DD"),
     end_date: Optional[str] = Query(None, description="上传结束日期 YYYY-MM-DD（含当天）"),
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("images:view")),
 ):
     """影像列表（注入后端强制 project 过滤）"""
     eff = await effective_project_id(user, project_id, db)
@@ -63,7 +82,7 @@ async def upload_images(
     capture_method: CaptureMethod = Form(CaptureMethod.phone),
     files: List[UploadFile] = File(...),
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("images:upload")),
 ):
     """批量上传影像（分部分项可选；未选时归入指定项目根级）"""
     # 分部分项可选：传了则校验归属；不传则需要指定项目
@@ -75,6 +94,8 @@ async def upload_images(
         if user.role != UserRole.admin:
             await assert_project_access(user, str(wp.project_id) if wp.project_id else None, db)
         eff_project_id = wp.project_id
+        if project_id and str(project_id) != str(eff_project_id):
+            raise ValidationException("project_id 与分部分项所属项目不一致")
     else:
         # 未选分部分项：基于 user_project_links 授权项目归属（废弃的 user.project_id 单值不再使用）
         # effective_project_id 内部从 user_project_links 取授权项目：admin 用前端传入值，
@@ -86,6 +107,8 @@ async def upload_images(
             raise ForbiddenException("用户未分配任何项目，请联系管理员")
         if user.role != UserRole.admin:
             await assert_project_access(user, eff_project_id, db)
+
+    await _assert_workpoint_in_project(part_id, eff_project_id, db, field_name="施工部位")
 
     # 直接将 UploadFile 列表交给 service 流式处理（避免路由层全量读入内存）
     result = await image_service.upload_images(
@@ -100,7 +123,7 @@ async def upload_images(
 async def list_uploaders(
     project_id: Optional[str] = Query(None, description="归属项目ID"),
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("images:view")),
 ):
     """项目内去重上传人列表（权限与查看影像一致，不要求 users:view）"""
     eff = await effective_project_id(user, project_id, db)
@@ -114,7 +137,7 @@ async def list_uploaders(
 async def get_image(
     image_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("images:view")),
 ):
     """影像详情（越权 403）"""
     image = await image_service.get_image(image_id, db)
@@ -127,11 +150,17 @@ async def update_image(
     image_id: str,
     data: ImageMetadataUpdate,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("images:upload")),
 ):
     """更新影像元数据（越权 403）"""
     image = await image_service.get_image(image_id, db)
     await assert_project_access(user, image.get("project_id"), db)
+    await _assert_workpoint_in_project(
+        data.workpoint_id, image.get("project_id"), db, field_name="分部分项"
+    )
+    await _assert_workpoint_in_project(
+        data.part_id, image.get("project_id"), db, field_name="施工部位"
+    )
     result = await image_service.update_image(image_id, data, db)
     return ApiResponse.success(data=result, message="影像元数据更新成功")
 
@@ -140,10 +169,11 @@ async def update_image(
 async def delete_image(
     image_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("images:upload")),
 ):
     """删除影像（管理员可删所有；普通用户仅可删除自己上传的影像）"""
     image = await image_service.get_image(image_id, db)
+    await assert_project_access(user, image.get("project_id"), db)
     # admin 全局可删
     if user.role != UserRole.admin:
         # 非 admin：上传者本人可删
@@ -157,9 +187,9 @@ async def delete_image(
 async def get_image_file(
     image_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user_flexible),
+    user: User = Depends(require_permission("images:view")),
 ):
-    """获取原图（支持 Header Bearer 或 query ?t=token，用于 <img> 标签）"""
+    """获取原图（需 images:view，前端以 Authorization Header + Blob 加载）"""
     image = await image_service.get_image(image_id, db, include_internal_paths=True)
     await assert_project_access(user, image.get("project_id"), db)
     file_path = image.get("file_path", "")
@@ -177,9 +207,9 @@ async def get_image_file(
 async def get_thumbnail(
     image_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user_flexible),
+    user: User = Depends(require_permission("images:view")),
 ):
-    """获取缩略图（支持 Header Bearer 或 query ?t=token，用于 <img> 标签）"""
+    """获取缩略图（需 images:view，前端以 Authorization Header + Blob 加载）"""
     image = await image_service.get_image(image_id, db, include_internal_paths=True)
     await assert_project_access(user, image.get("project_id"), db)
     thumb_path = image.get("thumbnail_path") or image.get("file_path", "")
@@ -197,7 +227,7 @@ async def get_thumbnail(
 async def get_related_logs(
     image_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("images:view")),
 ):
     """影像关联的日报列表（溯源，越权 403）"""
     image = await image_service.get_image(image_id, db)

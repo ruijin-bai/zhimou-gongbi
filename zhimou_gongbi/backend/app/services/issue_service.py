@@ -1,6 +1,6 @@
 """IssueService — 现场问题闭环管理（发现/派发/整改/销项）"""
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date
 from typing import List, Optional
 
 from sqlalchemy import select, func
@@ -9,12 +9,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import NotFoundException, ValidationException
 from app.models.issue import Issue, IssueStatus
 from app.models.daily_log import DailyLog
+from app.models.image import SiteImage
+from app.models.recognition import RecognitionResult
 from app.schemas.issue import IssueCreate, IssueUpdate
 
 logger = logging.getLogger(__name__)
 
 # 问题类别
 ISSUE_CATEGORIES = ["质量", "安全", "进度", "资源", "其他"]
+RISK_LEVELS = {"low", "medium", "high", "critical"}
+_STATUS_TRANSITIONS = {
+    IssueStatus.open: {IssueStatus.dispatched, IssueStatus.voided},
+    IssueStatus.dispatched: {IssueStatus.rectifying, IssueStatus.voided},
+    IssueStatus.rectifying: {IssueStatus.resolved, IssueStatus.voided},
+    IssueStatus.resolved: {IssueStatus.closed, IssueStatus.rectifying, IssueStatus.voided},
+    IssueStatus.closed: set(),
+    IssueStatus.voided: set(),
+}
 
 
 def _status_value(s) -> str:
@@ -56,25 +67,37 @@ class IssueService:
             query = query.where(Issue.project_id == project_id)
         rows = (await db.execute(query)).all()
         counts = {_status_value(r[0]): r[1] for r in rows}
+        overdue_query = select(func.count()).select_from(Issue).where(
+            Issue.deadline < date.today(),
+            Issue.status.notin_([IssueStatus.closed, IssueStatus.voided]),
+        )
+        if project_id:
+            overdue_query = overdue_query.where(Issue.project_id == project_id)
+        overdue = (await db.execute(overdue_query)).scalar() or 0
         return {
             "open": counts.get("open", 0),
             "rectifying": counts.get("rectifying", 0),
             "resolved": counts.get("resolved", 0),
             "closed": counts.get("closed", 0),
+            "voided": counts.get("voided", 0),
+            "dispatched": counts.get("dispatched", 0),
             "total": sum(counts.values()),
-            "active": counts.get("open", 0) + counts.get("rectifying", 0),
+            "active": sum(counts.get(status, 0) for status in ("open", "dispatched", "rectifying", "resolved")),
+            "overdue": overdue,
         }
 
     @staticmethod
     async def create_issue(data: IssueCreate, user_id: str, db: AsyncSession) -> dict:
         if not data.title.strip():
             raise ValidationException("问题描述不能为空")
+        if data.risk_level not in RISK_LEVELS:
+            raise ValidationException("风险等级不合法")
         # 防重复：同项目同分部分项存在同描述未销项问题则复用，避免刷屏
         dup = await db.execute(
             select(Issue).where(
                 Issue.project_id == data.project_id,
                 Issue.title == data.title.strip(),
-                Issue.status.in_([IssueStatus.open, IssueStatus.rectifying]),
+                Issue.status.in_([IssueStatus.open, IssueStatus.dispatched, IssueStatus.rectifying, IssueStatus.resolved]),
             )
         )
         existing = dup.scalar_one_or_none()
@@ -87,8 +110,11 @@ class IssueService:
             daily_log_id=data.daily_log_id,
             title=data.title.strip(),
             category=data.category,
+            risk_level=data.risk_level,
+            control_measures=data.control_measures,
             responsibility=data.responsibility,
             deadline=data.deadline,
+            discovery_image_id=data.discovery_image_id,
             status=IssueStatus.open,
             created_by=user_id,
         )
@@ -102,11 +128,21 @@ class IssueService:
         issue = result.scalar_one_or_none()
         if not issue:
             raise NotFoundException("问题不存在")
-        for field in ["title", "category", "responsibility", "deadline", "workpoint_id"]:
+        if issue.status in {IssueStatus.closed, IssueStatus.voided}:
+            raise ValidationException("已销项或已作废的问题不可修改，闭环记录已固化")
+        if data.risk_level is not None and data.risk_level not in RISK_LEVELS:
+            raise ValidationException("风险等级不合法")
+        for field in ["title", "category", "risk_level", "control_measures", "responsibility", "deadline", "workpoint_id", "rectification_note", "review_note", "rectification_image_id", "review_image_id"]:
             value = getattr(data, field, None)
             if value is not None:
                 setattr(issue, field, value)
         if data.status is not None:
+            if data.status not in _STATUS_TRANSITIONS.get(issue.status, set()):
+                raise ValidationException("不允许的问题状态流转")
+            if data.status == IssueStatus.resolved and (not data.rectification_note or not data.rectification_image_id):
+                raise ValidationException("提交复查前必须填写整改说明并上传整改影像")
+            if data.status == IssueStatus.closed and (not data.review_note or not data.review_image_id):
+                raise ValidationException("销项前必须填写复查结论并上传复查影像")
             issue.status = data.status
             issue.resolved_at = datetime.now(timezone.utc) if data.status == IssueStatus.closed else None
         await db.flush()
@@ -118,6 +154,8 @@ class IssueService:
         issue = result.scalar_one_or_none()
         if not issue:
             raise NotFoundException("问题不存在")
+        if issue.status in {IssueStatus.closed, IssueStatus.voided}:
+            raise ValidationException("已销项或已作废的问题不可删除，闭环记录已固化")
         await db.delete(issue)
         await db.flush()
 
@@ -156,8 +194,34 @@ class IssueService:
         await db.flush()
         return {"collected": created}
 
+    @staticmethod
+    async def create_from_recognition(image_id: str, user_id: str, db: AsyncSession) -> dict:
+        """将 AI 识别出的现场问题转为可闭环问题，并保留来源影像。"""
+        image = (await db.execute(select(SiteImage).where(SiteImage.id == image_id))).scalar_one_or_none()
+        if not image:
+            raise NotFoundException("影像不存在")
+        recognition = (await db.execute(
+            select(RecognitionResult).where(RecognitionResult.image_id == image.id)
+        )).scalar_one_or_none()
+        title = (recognition.issues or "") if recognition else ""
+        if not title.strip() or title.strip() == "无":
+            raise ValidationException("该影像未识别出可归集的现场问题")
+        return await IssueService.create_issue(
+            IssueCreate(
+                project_id=str(image.project_id),
+                workpoint_id=str(image.workpoint_id) if image.workpoint_id else None,
+                title=title.strip()[:200],
+                category="安全" if "安全" in title else "质量",
+                discovery_image_id=str(image.id),
+            ),
+            user_id,
+            db,
+        )
+
 
 def _issue_to_dict(i: Issue) -> dict:
+    status = i.status.value if i.status else "open"
+    overdue = bool(i.deadline and i.deadline < date.today() and status not in {"closed", "voided"})
     return {
         "id": str(i.id),
         "project_id": str(i.project_id),
@@ -165,11 +229,19 @@ def _issue_to_dict(i: Issue) -> dict:
         "daily_log_id": str(i.daily_log_id) if i.daily_log_id else None,
         "title": i.title,
         "category": i.category,
+        "risk_level": i.risk_level or "medium",
+        "control_measures": i.control_measures,
         "responsibility": i.responsibility,
         "deadline": i.deadline.isoformat() if i.deadline else None,
-        "status": i.status.value if i.status else "open",
+        "status": status,
+        "overdue": overdue,
         "created_by": str(i.created_by),
         "created_at": i.created_at.isoformat() if i.created_at else None,
         "updated_at": i.updated_at.isoformat() if i.updated_at else None,
         "resolved_at": i.resolved_at.isoformat() if i.resolved_at else None,
+        "rectification_note": i.rectification_note,
+        "review_note": i.review_note,
+        "discovery_image_id": i.discovery_image_id,
+        "rectification_image_id": i.rectification_image_id,
+        "review_image_id": i.review_image_id,
     }

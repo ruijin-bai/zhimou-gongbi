@@ -128,6 +128,7 @@ class ProjectService:
         from app.models.image import SiteImage
         from app.models.daily_log import DailyLog
         from app.models.report import WeeklyReport, MonthlyReport
+        from app.models.production_plan import WeeklyPlanTask
 
         wp = (await db.execute(
             select(func.count()).select_from(Workpoint).where(Workpoint.project_id == project_id)
@@ -144,12 +145,16 @@ class ProjectService:
         mr = (await db.execute(
             select(func.count()).select_from(MonthlyReport).where(MonthlyReport.project_id == project_id)
         )).scalar() or 0
+        plans = (await db.execute(
+            select(func.count()).select_from(WeeklyPlanTask).where(WeeklyPlanTask.project_id == project_id)
+        )).scalar() or 0
         return {
             "workpoints": wp,
             "images": img,
             "daily_logs": dl,
             "weekly_reports": wr,
             "monthly_reports": mr,
+            "weekly_plan_tasks": plans,
         }
 
     @staticmethod

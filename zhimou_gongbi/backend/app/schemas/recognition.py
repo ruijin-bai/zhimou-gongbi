@@ -38,6 +38,11 @@ class RecognitionResultUpdate(BaseModel):
     issues: Optional[str] = None
 
 
+class RecognitionJobFeedbackUpdate(BaseModel):
+    """人工对一次识别任务的评价与修正建议；字段保持开放以支持后续评测体系。"""
+    feedback: dict[str, Any]
+
+
 class RecognitionResultResponse(BaseModel):
     """识别结果响应"""
     id: str

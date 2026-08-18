@@ -88,6 +88,10 @@ class Workpoint(Base):
     daily_logs = relationship("DailyLog", back_populates="workpoint")
     weekly_reports = relationship("WeeklyReport", back_populates="workpoint")
     monthly_reports = relationship("MonthlyReport", back_populates="workpoint")
+    weekly_plan_tasks = relationship(
+        "WeeklyPlanTask", back_populates="workpoint",
+        cascade="all, delete-orphan", passive_deletes=True,
+    )
 
     def __repr__(self) -> str:
         return f"<Workpoint {self.name} ({self.node_type.value if self.node_type else '?'})>"

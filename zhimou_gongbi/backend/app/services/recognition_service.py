@@ -1,6 +1,8 @@
 """RecognitionService — AI 识别调度 + 结果管理 + 日报草稿生成"""
 import logging
 import os
+import hashlib
+from time import perf_counter
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -16,6 +18,8 @@ from app.core.permissions import assert_project_access
 from app.models.image import SiteImage, RecognitionStatus
 from app.models.recognition import RecognitionResult, RecognitionSource
 from app.models.workpoint import Workpoint
+from app.services.recognition_job_service import RecognitionJobService
+from app.config import settings
 from app.schemas.recognition import RecognitionResultUpdate
 from app.utils.video import VIDEO_EXTS, extract_video_frames
 
@@ -79,6 +83,22 @@ class RecognitionService:
             "capture_time": image.capture_time.isoformat() if image.capture_time else None,
         }
 
+        # 同步调用也必须留下任务记录：失败信息在请求事务回滚前显式提交，
+        # 使运维和后续模型评测能够还原每一次实际尝试。
+        image_sha256 = _file_sha256(image.file_path) if image.file_path and os.path.isfile(image.file_path) else None
+        job = await RecognitionJobService.create(
+            db,
+            project_id=str(image.project_id),
+            image_id=str(image.id),
+            created_by=str(user.id) if user is not None and getattr(user, "id", None) else None,
+            image_sha256=image_sha256,
+            provider=settings.AI_PROVIDER,
+            model_name=settings.AI_MODEL or None,
+            prompt_version=settings.AI_PROMPT_VERSION,
+            input_bytes=os.path.getsize(image.file_path) if image.file_path and os.path.isfile(image.file_path) else None,
+        )
+        started = perf_counter()
+
         # 调用真实识别服务。先校验原始文件，避免向用户返回不明所以的“识别失败”。
         ext = os.path.splitext(image.file_path)[1].lower() if image.file_path else ""
         try:
@@ -86,6 +106,10 @@ class RecognitionService:
                 raise AIServiceUnavailable("原始影像文件不存在或无法读取，请重新上传后再识别")
 
             provider = AIServiceFactory.get_active_provider()
+            # 配置可为空或是供应商别名；任务台账以本次实际实例的模型为准。
+            job.provider = provider.get_provider_name()
+            job.model_name = getattr(provider, "model", None) or job.model_name
+            await db.flush()
             if ext in VIDEO_EXTS:
                 # 短视频/无人机航拍：抽帧逐帧识别后聚合
                 elements = await RecognitionService._recognize_video(provider, image.file_path, metadata)
@@ -94,22 +118,30 @@ class RecognitionService:
         except AIServiceUnavailable as exc:
             image.recognition_status = RecognitionStatus.failed
             await db.flush()
+            await RecognitionJobService.fail(
+                db, job, "AI_SERVICE_UNAVAILABLE", str(exc.message), _elapsed_ms(started)
+            )
+            await db.commit()
             raise exc
         except Exception as e:
             logger.error("AI 识别调用失败，不降级: %s", e, exc_info=True)
             image.recognition_status = RecognitionStatus.failed
             await db.flush()
-            raise AIServiceUnavailable(_public_recognition_error(e))
+            message = _public_recognition_error(e)
+            await RecognitionJobService.fail(db, job, "AI_RECOGNITION_FAILED", message, _elapsed_ms(started))
+            await db.commit()
+            raise AIServiceUnavailable(message)
 
         # LLM 信任边界：落库前校验/清洗模型输出，过滤异常值，缺失关键字段标记待人工复核
         elements = _validate_and_sanitize(elements)
 
         # 保存/更新识别结果
-        await RecognitionService._save_result(image_id, elements, db)
+        recognition_result_id = await RecognitionService._save_result(image_id, elements, db)
 
         # 更新影像状态
         image.recognition_status = RecognitionStatus.recognized
         await db.flush()
+        await RecognitionJobService.succeed(db, job, recognition_result_id, _elapsed_ms(started))
 
         logger.info("识别完成: image=%s, source=%s, confidence=%s, needs_review=%s",
                     image_id, elements.source, elements.confidence, elements.needs_review)
@@ -175,7 +207,7 @@ class RecognitionService:
         return results
 
     @staticmethod
-    async def _save_result(image_id: str, elements: RecognitionElements, db: AsyncSession) -> None:
+    async def _save_result(image_id: str, elements: RecognitionElements, db: AsyncSession) -> str:
         """保存识别结果到数据库"""
         # 检查是否已有结果
         existing = await db.execute(
@@ -219,6 +251,7 @@ class RecognitionService:
             db.add(result)
 
         await db.flush()
+        return str(result.id)
 
     @staticmethod
     async def get_result(image_id: str, db: AsyncSession, user: Optional[object] = None) -> dict:
@@ -305,6 +338,23 @@ def _clean_text(value) -> Optional[str]:
         ch for ch in value if ch in ("\n", "\t", "\r") or ord(ch) >= 0x20
     )
     return cleaned[:_FIELD_MAX_LEN].strip()
+
+
+def _file_sha256(file_path: str) -> Optional[str]:
+    """流式计算影像哈希；哈希失败不阻断识别，但任务台账保留空值。"""
+    try:
+        digest = hashlib.sha256()
+        with open(file_path, "rb") as source:
+            for block in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(block)
+        return digest.hexdigest()
+    except OSError as exc:
+        logger.warning("无法计算影像哈希 image=%s: %s", file_path, exc)
+        return None
+
+
+def _elapsed_ms(started: float) -> int:
+    return max(0, round((perf_counter() - started) * 1000))
 
 
 def _validate_and_sanitize(elements: RecognitionElements) -> RecognitionElements:

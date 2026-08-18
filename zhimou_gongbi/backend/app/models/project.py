@@ -74,6 +74,10 @@ class Project(Base):
         "UserProjectLink", back_populates="project",
         cascade="all, delete-orphan",
     )
+    weekly_plan_tasks = relationship(
+        "WeeklyPlanTask", back_populates="project",
+        cascade="all, delete-orphan", passive_deletes=True,
+    )
 
     def __repr__(self) -> str:
         return f"<Project {self.name} ({self.code})>"

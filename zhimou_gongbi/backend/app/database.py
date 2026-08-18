@@ -1,17 +1,17 @@
-"""SQLAlchemy 异步引擎 + 会话工厂 + 初始化
+"""SQLAlchemy 异步引擎 + 会话工厂 + 初始化。
 
 Schema 事实源约定：
 - 开发（SQLite）：以 ORM 元数据 `Base.metadata.create_all` 直接建表/加列（幂等）。
-- 生产（PostgreSQL）：以 Alembic 迁移（alembic/versions）为唯一权威，`upgrade head`
-  后 `create_all` 兜底（只补缺失表，保证零漂移）。
-二者都由 ORM 模型驱动，禁止在代码里再手写第二套 ALTER 阶梯。
+- 生产（PostgreSQL）：只允许 Alembic 管理 schema；容器启动命令先执行
+  `alembic upgrade head`，应用启动时只校验迁移状态，绝不以 ORM 自动建表兜底。
+
+禁止在生产代码里并行维护 create_all/手写 ALTER/Alembic 三套 schema 路径。
 """
 import logging
-import os
-
+from pathlib import Path
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 from sqlalchemy import event
 
 from app.config import settings
@@ -71,24 +71,6 @@ async def get_db() -> AsyncSession:
             await session.close()
 
 
-def _run_alembic_upgrade_head() -> None:
-    """生产环境（PostgreSQL）：执行 Alembic 迁移至最新版本。"""
-    try:
-        from alembic.config import Config
-        from alembic import command
-
-        ini_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "alembic.ini")
-        cfg = Config(ini_path)
-        cfg.set_main_option(
-            "script_location",
-            os.path.join(os.path.dirname(ini_path), "alembic"),
-        )
-        command.upgrade(cfg, "head")
-        logger.info("✅ Alembic 迁移完成（upgrade head）")
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("⚠️  Alembic 迁移失败（已回退至 create_all 兜底）：%s", exc)
-
-
 def _ensure_sqlite_missing_columns(conn) -> None:
     """SQLite 开发库：create_all 只建表不加列，这里幂等补齐新增列（生产走 Alembic）。"""
     from sqlalchemy import text
@@ -128,14 +110,37 @@ async def init_db() -> None:
 
     - SQLite 开发库：create_all 直接按 ORM 建表（幂等，不重建已存在的表/列），
       再补幂等补齐新增列（_ensure_sqlite_missing_columns）。
-    - PostgreSQL 生产库：先 Alembic upgrade head，再 create_all 兜底补缺失表。
+    - PostgreSQL 生产库：schema 只由启动前的 `alembic upgrade head` 创建或升级；
+      此处仅验证 alembic_version 存在，避免 ORM 自动建表掩盖迁移失败或 schema 漂移。
     """
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-        if _is_sqlite:
-            await conn.run_sync(_ensure_sqlite_missing_columns)
-    if not _is_sqlite:
-        # 生产库迁移（含兜底建表）顺序：Alembic 权威 → create_all 补缺
-        _run_alembic_upgrade_head()
+    if _is_sqlite:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+            await conn.run_sync(_ensure_sqlite_missing_columns)
+        return
+
+    try:
+        async with engine.connect() as conn:
+            result = await conn.execute(text("SELECT version_num FROM alembic_version"))
+            version = result.scalar_one_or_none()
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(
+            "PostgreSQL schema 未完成 Alembic 初始化；请先执行 `alembic upgrade head`"
+        ) from exc
+    if not version:
+        raise RuntimeError(
+            "PostgreSQL schema 缺少 Alembic 版本记录；请先执行 `alembic upgrade head`"
+        )
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    backend_dir = Path(__file__).resolve().parents[1]
+    alembic_config = Config(str(backend_dir / "alembic.ini"))
+    alembic_config.set_main_option("script_location", str(backend_dir / "alembic"))
+    expected_head = ScriptDirectory.from_config(alembic_config).get_current_head()
+    if version != expected_head:
+        raise RuntimeError(
+            f"PostgreSQL schema 迁移版本为 {version}，期望 {expected_head}；"
+            "请先执行 `alembic upgrade head`"
+        )
+    logger.info("✅ PostgreSQL Alembic schema 已就绪，当前版本: %s", version)

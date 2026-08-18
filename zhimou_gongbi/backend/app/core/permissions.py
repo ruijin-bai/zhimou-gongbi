@@ -18,21 +18,29 @@ ROLE_PERMISSIONS = {
         "daily_logs:view", "daily_logs:create", "daily_logs:edit", "daily_logs:submit", "daily_logs:approve", "daily_logs:return",
         "reports:view", "reports:generate", "reports:edit", "reports:submit",
         "workpoints:view", "export:view",
+        "issues:view", "issues:discover", "issues:dispatch", "issues:rectify", "issues:review", "issues:close",
+        "production_cockpit:view", "production_cockpit:manage",
     ],
     UserRole.project_manager: [
         "dashboard:view", "images:view", "images:upload", "recognition:view", "recognition:execute",
         "daily_logs:view", "daily_logs:create", "daily_logs:edit", "daily_logs:submit", "daily_logs:approve", "daily_logs:return",
         "reports:view", "reports:generate", "reports:edit", "reports:submit",
         "workpoints:view", "export:view",
+        "issues:view", "issues:discover", "issues:dispatch", "issues:rectify", "issues:review", "issues:close",
+        "production_cockpit:view", "production_cockpit:manage",
     ],
     UserRole.technician: [
         "dashboard:view", "images:view", "images:upload", "recognition:view", "recognition:execute",
         "daily_logs:view", "daily_logs:create", "daily_logs:edit", "daily_logs:submit",
         "reports:view", "workpoints:view",
+        "issues:view", "issues:discover", "issues:rectify",
+        "production_cockpit:view",
     ],
     UserRole.documenter: [
         "dashboard:view", "images:view", "recognition:view",
         "daily_logs:view", "reports:view", "workpoints:view", "export:view",
+        "issues:view",
+        "production_cockpit:view",
     ],
 }
 
