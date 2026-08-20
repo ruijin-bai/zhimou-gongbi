@@ -1,0 +1,19 @@
+{
+  "name": "智眸·工笔现场采集",
+  "short_name": "智眸采集",
+  "description": "施工现场影像采集、定位与弱网续传",
+  "start_url": "/mobile/",
+  "scope": "/mobile/",
+  "display": "standalone",
+  "background_color": "#f3f5f7",
+  "theme_color": "#005bac",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/mobile/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

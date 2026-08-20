@@ -10,8 +10,8 @@ export default defineConfig({
     host: true,
     proxy: {
       '/api': {
-        // 开发环境固定走受控的 IPv4 后端实例，避免本机遗留服务抢占 localhost:8000。
-        target: 'http://127.0.0.1:8000',
+        // 开发环境使用独立端口，避免本机遗留的 8000 服务抢占请求。
+        target: process.env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:8001',
         changeOrigin: true,
       },
     },
@@ -20,5 +20,11 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: false,
     chunkSizeWarningLimit: 1500,
+    rollupOptions: {
+      input: {
+        main: 'index.html',
+        mobile: 'mobile/index.html',
+      },
+    },
   },
 })

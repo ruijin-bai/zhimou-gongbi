@@ -45,6 +45,11 @@ class ImageService:
         db: AsyncSession,
         project_name: Optional[str] = None,
         project_id: Optional[str] = None,
+        capture_time_override: Optional[datetime] = None,
+        remark: Optional[str] = None,
+        latitude: Optional[float] = None,
+        longitude: Optional[float] = None,
+        location_accuracy: Optional[float] = None,
     ) -> List[dict]:
         """批量上传影像（分部分项可选）
 
@@ -94,6 +99,19 @@ class ImageService:
             if ext in (".jpg", ".jpeg", ".png"):
                 exif_data = extract_exif(file_bytes)
                 capture_time = get_capture_time(exif_data)
+            if latitude is not None and longitude is not None:
+                exif_data = {
+                    **exif_data,
+                    "mobile_location": {
+                        "latitude": latitude,
+                        "longitude": longitude,
+                        "accuracy": location_accuracy,
+                        "source": "browser_geolocation",
+                    },
+                }
+            # 手机浏览器现场拍摄的文件常会丢失 EXIF 时间；显式采集时间优先。
+            if capture_time_override is not None:
+                capture_time = capture_time_override
 
             # 保存文件
             capture_date = (capture_time or datetime.now(timezone.utc)).strftime("%Y-%m-%d")
@@ -128,6 +146,7 @@ class ImageService:
                 recognition_status=RecognitionStatus.pending,
                 uploaded_by=uploaded_by,
                 exif_data=exif_data,
+                remark=remark,
             )
             db.add(image)
             await db.flush()

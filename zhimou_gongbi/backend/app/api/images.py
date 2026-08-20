@@ -2,6 +2,7 @@ from uuid import UUID
 """影像管理路由 — /images upload/list/detail/file/thumbnail（注入项目过滤 + 越权校验）"""
 import mimetypes
 import os
+from datetime import datetime
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, UploadFile, File, Form, Query
@@ -80,11 +81,26 @@ async def upload_images(
     part_id: Optional[str] = Form(None),
     project_id: Optional[str] = Form(None),
     capture_method: CaptureMethod = Form(CaptureMethod.phone),
+    capture_time: Optional[datetime] = Form(None),
+    remark: Optional[str] = Form(None),
+    latitude: Optional[float] = Form(None),
+    longitude: Optional[float] = Form(None),
+    location_accuracy: Optional[float] = Form(None),
     files: List[UploadFile] = File(...),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_permission("images:upload")),
 ):
-    """批量上传影像（分部分项可选；未选时归入指定项目根级）"""
+    """批量上传影像（支持手机端补充拍摄时间、备注和定位元数据）。"""
+    if remark and len(remark) > 2000:
+        raise ValidationException("现场备注不能超过 2000 字")
+    if (latitude is None) != (longitude is None):
+        raise ValidationException("定位经纬度必须同时提供")
+    if latitude is not None and not -90 <= latitude <= 90:
+        raise ValidationException("纬度超出有效范围")
+    if longitude is not None and not -180 <= longitude <= 180:
+        raise ValidationException("经度超出有效范围")
+    if location_accuracy is not None and location_accuracy < 0:
+        raise ValidationException("定位精度不能为负数")
     # 分部分项可选：传了则校验归属；不传则需要指定项目
     wp = None
     if workpoint_id:
@@ -115,6 +131,11 @@ async def upload_images(
         files, workpoint_id, part_id, capture_method, str(user.id), db,
         project_name=wp.name if wp else None,
         project_id=str(eff_project_id) if eff_project_id else None,
+        capture_time_override=capture_time,
+        remark=remark.strip() if remark else None,
+        latitude=latitude,
+        longitude=longitude,
+        location_accuracy=location_accuracy,
     )
     return ApiResponse.success(data=result, message=f"成功上传 {len(result)} 张影像")
 

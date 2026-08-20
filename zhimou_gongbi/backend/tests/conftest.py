@@ -6,5 +6,13 @@
   避免污染开发库 zhimou.db（见 test_workpoint_tree.py 顶部）。
 """
 import os
+import tempfile
 
 os.environ.setdefault("SEED_TEST_ACCOUNTS", "true")
+
+# 必须在 pytest 收集任何测试模块之前锁定隔离库；否则先被导入的
+# app.database 会把后续 TestClient 测试错误地绑定到开发库。
+_PYTEST_DB = os.path.join(tempfile.gettempdir(), f"zhimou_pytest_{os.getpid()}.db")
+if os.path.exists(_PYTEST_DB):
+    os.remove(_PYTEST_DB)
+os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_PYTEST_DB}"

@@ -3,6 +3,7 @@
 
 # ===== Python =====
 **/__pycache__/
+**/.pytest_cache/
 **/*.py[cod]
 **/*.egg-info/
 **/.venv/
@@ -10,6 +11,7 @@
 
 # ===== 后端运行时（数据库含用户凭证哈希，用 seed.py 重建，不入库） =====
 **/*.db
+**/*.db.bak
 
 # ===== 上传文件（白总真图，不入库） =====
 **/uploads/
@@ -18,6 +20,10 @@
 **/node_modules/
 **/dist/
 **/build/
+
+# ===== 本地运行与验收产物 =====
+.runtime/
+outputs/
 
 # ===== 真实环境变量（保留 .env.example 模板） =====
 **/.env

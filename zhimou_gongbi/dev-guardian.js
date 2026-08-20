@@ -1,5 +1,5 @@
 // dev-guardian.js — keep Zhimou front/back processes alive.
-// Detects ports 3000 (vite) and 8000 (uvicorn); if a port is free, (re)spawns its process.
+// Detects ports 3000 (vite) and 8001 (uvicorn); if a port is free, (re)spawns its process.
 // Started via Start-Process so it is independent of the launching shell/session.
 const { spawn } = require('child_process')
 const net = require('net')
@@ -18,11 +18,11 @@ function log(msg) {
 
 const services = [
   {
-    name: 'backend(8000)',
-    port: 8000,
+    name: 'backend(8001)',
+    port: 8001,
     cwd: path.join(ROOT, 'backend'),
     cmd: PY,
-    args: ['-m', 'uvicorn', 'app.main:app', '--host', '0.0.0.0', '--port', '8000', '--reload'],
+    args: ['-m', 'uvicorn', 'app.main:app', '--host', '0.0.0.0', '--port', '8001', '--reload'],
     proc: null,
   },
   {
@@ -72,6 +72,6 @@ async function tick() {
   }
 }
 
-log('guardian started; watching ports 3000 & 8000')
+log('guardian started; watching ports 3000 & 8001')
 tick()
 setInterval(tick, 3000)

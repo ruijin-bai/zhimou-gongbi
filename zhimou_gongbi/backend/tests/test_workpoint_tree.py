@@ -23,11 +23,13 @@ import sys
 import tempfile
 import uuid
 
-# ---- 1) 必须在导入 app 之前设定隔离数据库，避免触及团队开发库 ----
-_TMP_DB = os.path.join(tempfile.gettempdir(), f"zhimou_qa_workpoint_{os.getpid()}.db")
-if os.path.exists(_TMP_DB):
-    os.remove(_TMP_DB)
-os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_TMP_DB}"
+# ---- 1) conftest 已在收集开始前设定隔离数据库，避免触及团队开发库 ----
+# 独立执行本文件时仍保留兜底。
+if "DATABASE_URL" not in os.environ:
+    _TMP_DB = os.path.join(tempfile.gettempdir(), f"zhimou_qa_workpoint_{os.getpid()}.db")
+    if os.path.exists(_TMP_DB):
+        os.remove(_TMP_DB)
+    os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_TMP_DB}"
 
 # 确保 backend 目录在 sys.path，使 `app` 与 `seed` 可导入（无论 pytest 工作目录）
 _BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

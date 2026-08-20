@@ -10,7 +10,7 @@
   7. 停用 / 恢复（is_active 切换）
   8. 测试不污染基线（4 项目 seed 不变）
 
-运行态后端：http://localhost:8000/api/v1（复用现有运行态，不另起服务）。
+运行态后端：http://localhost:8001/api/v1（复用现有运行态，不另起服务）。
 HTTP 客户端：httpx（运行态 venv 已安装）。
 """
 
@@ -23,7 +23,7 @@ import pytest
 # ---------------------------------------------------------------------------
 # 配置
 # ---------------------------------------------------------------------------
-BASE_URL = os.getenv("ZHIMOU_API_BASE", "http://localhost:8000/api/v1")
+BASE_URL = os.getenv("ZHIMOU_API_BASE", "http://localhost:8001/api/v1")
 
 # 登录账号（来自 team-lead 提供的 seed 账号）
 CREDENTIALS = {
@@ -208,19 +208,19 @@ def test_technician_cross_project_access_forbidden(
     client: httpx.Client, admin_token: str, tech_token: str, tech_project: dict
 ):
     """要点4：技术员访问非归属项目详情返回 403。"""
-    # 从管理员列表取一个非技术员归属项目 id
-    resp = client.get(f"{BASE_URL}/projects", headers=auth_header(admin_token))
-    others = [p for p in resp.json()["data"] if p["id"] != tech_project["id"]]
-    assert others, "项目库缺少非技术员归属项目，无法构造越权用例"
-    other_id = others[0]["id"]
-
-    r = client.get(f"{BASE_URL}/projects/{other_id}", headers=auth_header(tech_token))
-    assert r.status_code == 403, (
-        f"技术员访问非归属项目期望 403，实际 {r.status_code}: {r.text}"
-    )
-    # 确保技术员确实能访问归属项目（对比正确性）
-    r_ok = client.get(f"{BASE_URL}/projects/{tech_project['id']}", headers=auth_header(tech_token))
-    assert r_ok.status_code == 200, f"技术员访问归属项目应 200，实际 {r_ok.status_code}"
+    # 用临时项目构造越权目标，不依赖真实库必须预置多个项目。
+    other = create_temp_project(client, admin_token)
+    other_id = other["id"]
+    try:
+        r = client.get(f"{BASE_URL}/projects/{other_id}", headers=auth_header(tech_token))
+        assert r.status_code == 403, (
+            f"技术员访问非归属项目期望 403，实际 {r.status_code}: {r.text}"
+        )
+        # 确保技术员确实能访问归属项目（对比正确性）
+        r_ok = client.get(f"{BASE_URL}/projects/{tech_project['id']}", headers=auth_header(tech_token))
+        assert r_ok.status_code == 200, f"技术员访问归属项目应 200，实际 {r_ok.status_code}"
+    finally:
+        _force_delete_ignore_errors(client, admin_token, other_id)
 
 
 def test_delete_project_with_descendants_returns_409(

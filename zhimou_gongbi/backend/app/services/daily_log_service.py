@@ -114,6 +114,27 @@ async def _template_snapshot(project_id: Any, db: AsyncSession) -> tuple[Optiona
     }
 
 
+async def _validate_image_bindings(log: DailyLog, image_ids: List[str], db: AsyncSession) -> None:
+    """日报证据必须属于同一项目、同一分项和同一施工日期。"""
+    if not image_ids:
+        return
+    unique_ids = list(dict.fromkeys(str(image_id) for image_id in image_ids))
+    images = (await db.execute(select(SiteImage).where(SiteImage.id.in_(unique_ids)))).scalars().all()
+    found = {str(image.id) for image in images}
+    missing = [image_id for image_id in unique_ids if image_id not in found]
+    if missing:
+        raise ValidationException(f"影像不存在或已被删除：{', '.join(missing)}")
+
+    for image in images:
+        if str(image.project_id) != str(log.project_id):
+            raise ValidationException("日报只能绑定本项目影像")
+        if image.workpoint_id and str(image.workpoint_id) != str(log.workpoint_id):
+            raise ValidationException("日报只能绑定当前分部分项影像")
+        evidence_time = image.capture_time or image.created_at
+        if evidence_time and log.date and evidence_time.date() != log.date:
+            raise ValidationException("日报只能绑定施工日期当天的影像")
+
+
 async def _sync_field_values(
     log: DailyLog, values: dict[str, Any], db: AsyncSession, *, source: str = "manual"
 ) -> None:
@@ -289,6 +310,7 @@ class DailyLogService:
 
         # 绑定影像
         if data.image_ids:
+            await _validate_image_bindings(log, data.image_ids, db)
             for img_id in data.image_ids:
                 assoc = DailyLogImage(daily_log_id=log.id, image_id=img_id)
                 db.add(assoc)
@@ -366,6 +388,7 @@ class DailyLogService:
         await db.flush()
 
         # 绑定影像
+        await _validate_image_bindings(log, image_ids, db)
         for img_id in image_ids:
             assoc = DailyLogImage(daily_log_id=log.id, image_id=img_id)
             db.add(assoc)
@@ -562,6 +585,10 @@ class DailyLogService:
     @staticmethod
     async def bind_images(log_id: str, image_ids: List[str], db: AsyncSession) -> None:
         """绑定影像"""
+        log = (await db.execute(select(DailyLog).where(DailyLog.id == log_id))).scalar_one_or_none()
+        if not log:
+            raise NotFoundException("日报不存在")
+        await _validate_image_bindings(log, image_ids, db)
         for img_id in image_ids:
             # 检查是否已绑定
             existing = await db.execute(

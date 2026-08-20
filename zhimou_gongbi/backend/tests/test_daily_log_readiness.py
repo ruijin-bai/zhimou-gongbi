@@ -1,6 +1,6 @@
 """日报只有形成结构化数据 + 现场影像闭环后才能提交和审批。"""
 import asyncio
-from datetime import date
+from datetime import date, datetime, timedelta
 
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -50,7 +50,7 @@ async def _daily_log_requires_statistics_and_image_evidence():
 
         image = SiteImage(
             project_id=project.id, workpoint_id=workpoint.id, file_path="qa.jpg",
-            original_filename="qa.jpg", uploaded_by=user.id,
+            original_filename="qa.jpg", uploaded_by=user.id, capture_time=datetime.now(),
         )
         db.add(image)
         await db.flush()
@@ -73,5 +73,24 @@ async def _daily_log_requires_statistics_and_image_evidence():
         await db.flush()
         with pytest.raises(ValidationException, match="证据不完整"):
             await DailyLogService.approve_daily_log(str(legacy.id), str(user.id), db)
+
+        other_workpoint = Workpoint(project_id=project.id, name="桥涵工程")
+        db.add(other_workpoint)
+        await db.flush()
+        wrong_workpoint_image = SiteImage(
+            project_id=project.id, workpoint_id=other_workpoint.id, file_path="other.jpg",
+            original_filename="other.jpg", uploaded_by=user.id, capture_time=datetime.now(),
+        )
+        wrong_date_image = SiteImage(
+            project_id=project.id, workpoint_id=workpoint.id, file_path="yesterday.jpg",
+            original_filename="yesterday.jpg", uploaded_by=user.id,
+            capture_time=datetime.now() - timedelta(days=1),
+        )
+        db.add_all([wrong_workpoint_image, wrong_date_image])
+        await db.flush()
+        with pytest.raises(ValidationException, match="当前分部分项"):
+            await DailyLogService.bind_images(str(legacy.id), [str(wrong_workpoint_image.id)], db)
+        with pytest.raises(ValidationException, match="施工日期当天"):
+            await DailyLogService.bind_images(str(legacy.id), [str(wrong_date_image.id)], db)
 
     await engine.dispose()

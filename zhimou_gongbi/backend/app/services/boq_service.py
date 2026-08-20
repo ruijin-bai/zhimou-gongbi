@@ -32,11 +32,11 @@ _INSPECTION_LEVEL = NodeType.inspection_batch
 # 列名别名库（模糊匹配，兼容五花八门的清单表头）
 _FIELD_ALIASES = {
     "code": ["项目编码", "清单编码", "编码", "编号", "清单项目编码", "原清单号", "item no", "item"],
-    "name": ["项目名称", "清单项目名称", "名称", "分项名称", "工程名称"],
+    "name": ["项目名称", "清单项目名称", "名称", "分项名称", "工程名称", "description"],
     "desc": ["项目特征描述", "项目特征", "特征描述", "特征"],
-    "unit": ["计量单位", "工程量单位", "单位"],
-    "qty": ["清单工程量", "清单量", "工程量", "数量"],
-    "price": ["综合单价", "全费用单价", "单价"],
+    "unit": ["计量单位", "工程量单位", "单位", "unit"],
+    "qty": ["清单工程量", "清单量", "工程量", "数量", "quantity"],
+    "price": ["综合单价", "全费用单价", "单价", "rate"],
     "original_code": ["原清单号", "原item编号", "item no"],
     "level": ["层级", "级次", "工程类型", "节点类型"],
 }
@@ -116,48 +116,136 @@ def _sheet_key(title: str, index: int) -> str:
 
 
 def _parse_hierarchical_sheet(rows, header_idx: int, cols: dict, sheet_key: str, sheet_title: str) -> List[dict]:
-    """解析无国标编码清单：章节行建树，原 ITEM 号作为叶子唯一编码。
+    """按清单自然层级建树，避免将无 ITEM 号的标题误判为分项。
 
-    适配「项目编码留空、原清单号存在」的国标格式转换表，绝不再用行号伪造
-    12 位检验批编码，避免清单结构和工程量口径失真。
+    Bill、桥名及 ``EXCAVATION AND EARTHWORKS``、``BORED PILES`` 等均为结构标题；
+    即使金额列填了 0，也不会成为可填报条目。只有 ITEM 列有编号且存在名称的行才是分项。
     """
     items: List[dict] = []
-    stack: List[tuple[int, str]] = []
+    used_codes: set[str] = set()
     branch_count = 0
-    root_code = f"{sheet_key}-ROOT"
-    items.append({"code": root_code, "name": sheet_title, "node_type": "single_item", "hierarchy_level": 0})
-    for row in rows[header_idx + 1:]:
-        name = _cell(row, cols.get("name"))
-        heading_name = name or next((str(cell).strip() for cell in row if cell is not None and str(cell).strip()), None)
+    current_root: Optional[str] = None
+    current_bill: Optional[str] = None
+    current_unit: Optional[str] = None
+    current_section: Optional[str] = None
+    current_section_level = 0
+
+    def add_node(code: str, **payload) -> str:
+        unique_code = code
+        suffix = 2
+        while unique_code in used_codes:
+            unique_code = f"{code}-{suffix}"
+            suffix += 1
+        used_codes.add(unique_code)
+        items.append({"code": unique_code, **payload})
+        return unique_code
+
+    def add_root(name: str) -> str:
+        normalized = re.sub(r"\W", "", name).upper() or f"ROOT{len(items) + 1}"
+        return add_node(
+            f"{sheet_key}-ROOT-{normalized}",
+            name=name,
+            node_type="single_item",
+            hierarchy_level=0,
+        )
+
+    # ``MAIN LINE-LOT1`` 位于表头之前，是首个单项工程；项目总标题不导入。
+    for row in rows[:header_idx]:
+        text = next((str(cell).strip() for cell in row if cell is not None and str(cell).strip()), "")
+        if re.search(r"\b(MAIN\s*LINE|INTERCHANGE)\b", text, re.I):
+            current_root = add_root(text)
+            break
+    if current_root is None:
+        current_root = add_root(sheet_title)
+
+    # Bill 位于 ITEM 表头之前，必须从工作表首行扫描，不能只扫描表头之后的数据区。
+    for row_index, row in enumerate(rows, start=1):
         raw_code = _cell(row, cols.get("original_code")) or _cell(row, cols.get("code"))
+        name = _cell(row, cols.get("name"))
         qty = _to_float(_cell(row, cols.get("qty"))) if "qty" in cols else None
         price = _to_float(_cell(row, cols.get("price"))) if "price" in cols else None
-        if not heading_name:
+        unit = _cell(row, cols.get("unit")) or None
+        code_text = (raw_code or "").upper()
+        name_text = (name or "").strip()
+        upper_name = name_text.upper()
+
+        if not raw_code and not name:
             continue
-        # 数量、单价或原 ITEM 号任一存在才是可计量叶子项。
-        is_leaf = bool(name) and (qty is not None or price is not None or bool(raw_code and re.search(r"\d", raw_code)))
-        if is_leaf:
-            item_no = re.sub(r"\W", "", raw_code or str(len(items)))
-            code = f"{sheet_key}-ITEM-{item_no}"
-            parent_code = stack[-1][1] if stack else root_code
-            items.append({
-                "code": code, "parent_code": parent_code, "name": name,
-                "description": _cell(row, cols.get("desc")) or None,
-                "quantity_unit": _cell(row, cols.get("unit")) or None,
-                "quantity_value": qty, "unit_price": price,
-                "node_type": "inspection_batch", "hierarchy_level": len(stack) + 1,
-            })
+        if "TOTAL" in code_text or "SUB-TOTAL" in code_text or code_text in {"汇总", "SUMMARY", "ITEM"}:
             continue
-        # 无数量、单价和 ITEM 号的是章节标题；按照出现顺序嵌套为结构节点。
-        branch_count += 1
-        level = 1 if not stack else min(len(stack) + 1, 3)
-        while len(stack) >= level:
-            stack.pop()
-        code = f"{sheet_key}-GROUP-{branch_count}"
-        parent_code = stack[-1][1] if stack else root_code
-        node_type = ["unit", "division", "subdivision"][min(level - 1, 2)]
-        items.append({"code": code, "parent_code": parent_code, "name": heading_name, "node_type": node_type, "hierarchy_level": level})
-        stack.append((level, code))
+
+        # MAIN LINE / INTERCHANGE 独占首列，是新单项工程；重复页眉不重复创建。
+        is_section_root = bool(
+            raw_code and not name and "BILL" not in code_text
+            and re.search(r"\b(MAIN\s*LINE|INTERCHANGE)\b", raw_code, re.I)
+        )
+        if is_section_root:
+            current_root_item = next((item for item in items if item["code"] == current_root), None)
+            if current_root_item and current_root_item.get("name", "").strip().upper() == raw_code.strip().upper():
+                continue
+            current_root = add_root(raw_code)
+            current_bill = None
+            current_unit = None
+            current_section = None
+            current_section_level = 0
+            continue
+
+        if "BILL" in code_text:
+            branch_count += 1
+            current_bill = add_node(
+                f"{current_root}-BILL-{branch_count:02d}",
+                parent_code=current_root,
+                name=raw_code,
+                node_type="division",
+                hierarchy_level=1,
+            )
+            current_unit = None
+            current_section = current_bill
+            current_section_level = 1
+            continue
+
+        # ITEM 列为空的描述行都是结构标题，不因数量或金额为 0 而降为分项。
+        if not raw_code and name_text:
+            if current_bill is None:
+                continue
+            branch_count += 1
+            if "BRIDGE" in upper_name:
+                current_unit = add_node(
+                    f"{current_bill}-UNIT-{branch_count:03d}",
+                    parent_code=current_bill,
+                    name=name_text,
+                    node_type="unit",
+                    hierarchy_level=2,
+                )
+                current_section = current_unit
+                current_section_level = 2
+            else:
+                parent_code = current_unit or current_bill
+                parent_level = 3 if current_unit else 2
+                current_section = add_node(
+                    f"{parent_code}-DIV-{branch_count:03d}",
+                    parent_code=parent_code,
+                    name=name_text,
+                    node_type="division",
+                    hierarchy_level=parent_level,
+                )
+                current_section_level = parent_level
+            continue
+
+        # 唯一可填报节点：ITEM 号和清单名称都存在；数量或单价允许为 0/空。
+        if raw_code and name_text and current_section:
+            item_no = raw_code.strip() or str(row_index)
+            add_node(
+                f"{current_section}-ITEM-{item_no}",
+                parent_code=current_section,
+                name=name_text,
+                description=_cell(row, cols.get("desc")) or None,
+                quantity_unit=unit,
+                quantity_value=qty,
+                unit_price=price,
+                node_type="subdivision",
+                hierarchy_level=current_section_level + 1,
+            )
     return items
 
 
@@ -193,7 +281,8 @@ def parse_boq_excel(file_bytes: bytes, filename: str = "") -> dict:
         all_columns[ws.title] = {f: i for f, i in cols.items()}
         # 该格式明确把「项目编码」留空，原清单号承载叶子项标识，必须按章节建树。
         code_header = _cell(rows[header_idx], cols.get("code")) or ""
-        if "original_code" in cols or "原清单号" in code_header or all(_cell(r, cols.get("code")) is None for r in rows[header_idx + 1:header_idx + 8]):
+        is_item_based_boq = code_header.strip().upper().replace(".", "") in {"ITEM", "ITEM NO"}
+        if "original_code" in cols or "原清单号" in code_header or is_item_based_boq or all(_cell(r, cols.get("code")) is None for r in rows[header_idx + 1:header_idx + 8]):
             items.extend(_parse_hierarchical_sheet(rows, header_idx, cols, _sheet_key(ws.title, sheet_index), ws.title))
         else:
             items.extend(_parse_rows_to_items(rows, header_idx, cols))
@@ -268,7 +357,7 @@ async def import_boq_to_tree(project_id: str, file_bytes: bytes = b"", db: Async
             parent = code_node.get(explicit_parent_code)
             if parent is None:
                 raise ValidationException(f"清单结构错误：未找到父级 {explicit_parent_code}")
-        elif len(code) > 2:
+        elif len(code) > 2 and item.get("hierarchy_level", 1) > 0:
             # 父级 = code 的最长真前缀（已存在的节点编码；未命中则按 -2 隐式分组）
             parent_code = None
             for l in range(len(code) - 1, 1, -1):

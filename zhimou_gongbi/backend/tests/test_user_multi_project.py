@@ -10,7 +10,7 @@
   3. 多项目分配 project_ids=[A, B, C]               -> 200，返回 [A, B, C]
   4. 清空项目 project_ids=[]                         -> 200，返回 []
 
-运行态后端：http://localhost:8000/api/v1（复用现有运行态，不另起服务）。
+运行态后端：http://localhost:8001/api/v1（复用现有运行态，不另起服务）。
 HTTP 客户端：httpx（运行态 venv 已安装）。
 """
 import os
@@ -19,7 +19,7 @@ import uuid
 import httpx
 import pytest
 
-BASE_URL = os.getenv("ZHIMOU_API_BASE", "http://localhost:8000/api/v1")
+BASE_URL = os.getenv("ZHIMOU_API_BASE", "http://localhost:8001/api/v1")
 ADMIN = ("admin", "admin123")
 
 
@@ -43,10 +43,29 @@ def _auth(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-def _list_project_ids(client: httpx.Client, token: str, n: int = 3) -> list[str]:
-    resp = client.get(f"{BASE_URL}/projects", headers=_auth(token))
-    assert resp.status_code == 200, f"获取项目列表失败: {resp.status_code} {resp.text}"
-    return [p["id"] for p in resp.json()["data"][:n]]
+def _create_temp_projects(client: httpx.Client, token: str, n: int = 3) -> list[str]:
+    ids = []
+    for _ in range(n):
+        code = f"QA-MULTI-{uuid.uuid4().hex[:8].upper()}"
+        resp = client.post(
+            f"{BASE_URL}/projects",
+            headers=_auth(token),
+            json={"name": f"QA多项目_{code}", "code": code},
+        )
+        assert resp.status_code == 200, f"创建临时项目失败: {resp.status_code} {resp.text}"
+        ids.append(resp.json()["data"]["id"])
+    return ids
+
+
+def _safe_delete_project(client: httpx.Client, token: str, project_id: str) -> None:
+    try:
+        client.delete(
+            f"{BASE_URL}/projects/{project_id}",
+            headers=_auth(token),
+            params={"force": "true"},
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"[cleanup] 删除临时项目 {project_id} 失败（可忽略）: {exc}")
 
 
 def _create_temp_user(client: httpx.Client, token: str) -> dict:
@@ -79,9 +98,7 @@ def _safe_delete_user(client: httpx.Client, token: str, uid: str) -> None:
 
 def test_user_multi_project_assignment(client: httpx.Client, admin_token: str):
     """单/多/清空 三种 PATCH 均返回 200，且响应 project_ids 与入参一致。"""
-    project_ids = _list_project_ids(client, admin_token, n=3)
-    assert len(project_ids) >= 2, "项目数量不足，无法验证多项目分配"
-
+    project_ids = _create_temp_projects(client, admin_token, n=3)
     user = _create_temp_user(client, admin_token)
     uid = user["id"]
     try:
@@ -110,3 +127,5 @@ def test_user_multi_project_assignment(client: httpx.Client, admin_token: str):
         assert r4.json()["data"]["project_ids"] == []
     finally:
         _safe_delete_user(client, admin_token, uid)
+        for project_id in project_ids:
+            _safe_delete_project(client, admin_token, project_id)
