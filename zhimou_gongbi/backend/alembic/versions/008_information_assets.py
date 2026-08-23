@@ -16,12 +16,22 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+def _uuid_type():
+    """Keep foreign-key UUID columns compatible across PostgreSQL and SQLite."""
+    bind = op.get_bind()
+    if getattr(getattr(bind, "dialect", None), "name", "postgresql") == "postgresql":
+        from sqlalchemy.dialects import postgresql
+
+        return postgresql.UUID(as_uuid=True)
+    return sa.String(36)
+
+
 def upgrade() -> None:
     bind = op.get_bind()
     inspector = sa.inspect(bind)
     daily_cols = {c["name"] for c in inspector.get_columns("daily_logs")}
     if "template_id" not in daily_cols:
-        op.add_column("daily_logs", sa.Column("template_id", sa.String(36), nullable=True))
+        op.add_column("daily_logs", sa.Column("template_id", _uuid_type(), nullable=True))
         op.create_index("ix_daily_logs_template_id", "daily_logs", ["template_id"])
     if "template_version" not in daily_cols:
         op.add_column("daily_logs", sa.Column("template_version", sa.Integer(), nullable=True))
@@ -35,8 +45,8 @@ def upgrade() -> None:
     if "daily_log_field_values" not in inspector.get_table_names():
         op.create_table(
             "daily_log_field_values",
-            sa.Column("id", sa.String(36), primary_key=True),
-            sa.Column("daily_log_id", sa.String(36), sa.ForeignKey("daily_logs.id", ondelete="CASCADE"), nullable=False),
+            sa.Column("id", _uuid_type(), primary_key=True),
+            sa.Column("daily_log_id", _uuid_type(), sa.ForeignKey("daily_logs.id", ondelete="CASCADE"), nullable=False),
             sa.Column("field_key", sa.String(100), nullable=False),
             sa.Column("label", sa.String(200), nullable=False),
             sa.Column("field_type", sa.String(30), nullable=False, server_default="text"),
