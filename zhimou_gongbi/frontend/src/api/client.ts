@@ -2,7 +2,7 @@
  * Axios 实例 + JWT 拦截器
  * 请求自动携带 Token，401 自动重定向登录
  */
-import axios, { AxiosInstance, AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios'
+import axios, { AxiosInstance, InternalAxiosRequestConfig } from 'axios'
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1'
 

@@ -4,9 +4,10 @@
 const { spawn } = require('child_process')
 const net = require('net')
 const fs = require('fs')
+const os = require('os')
 const path = require('path')
 
-const LOG = 'C:/Users/baiRuijin/AppData/Local/Temp/zhimou_guard.log'
+const LOG = path.join(os.tmpdir(), 'zhimou_guard.log')
 const ROOT = __dirname
 const NODE = process.execPath
 const PY = path.join(ROOT, 'backend', 'venv', 'Scripts', 'python.exe')

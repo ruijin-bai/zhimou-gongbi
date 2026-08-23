@@ -18,17 +18,6 @@ const FEATURES = [
   { icon: <AssessmentIcon fontSize="small" />, title: '管理看板', desc: '提交率·进度·投入·问题实时聚合可视化' },
 ]
 
-const DEMO_ACCOUNTS = [
-  { label: '系统管理员', username: 'admin', password: 'admin123' },
-  { label: '项目经理', username: 'manager', password: 'mgr123' },
-  { label: '技术员', username: 'technician', password: 'tech123' },
-  { label: '领导', username: 'leader', password: 'leader123' },
-  { label: '资料员', username: 'docs', password: 'docs123' },
-]
-
-// 开发服务器默认展示；生产环境只有显式配置 VITE_SHOW_DEMO_CREDENTIALS=true 才展示。
-const SHOW_DEMO_CREDENTIALS = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_CREDENTIALS === 'true'
-
 const LoginPage: React.FC = () => {
   const navigate = useNavigate()
   const { login } = useAuth()
@@ -171,23 +160,6 @@ const LoginPage: React.FC = () => {
           <Button fullWidth variant="contained" color="primary" size="large" onClick={handleLogin} disabled={loading} startIcon={<LoginIcon />}>
             {loading ? '登录中...' : '登录'}
           </Button>
-
-          {SHOW_DEMO_CREDENTIALS && <Box sx={{ mt: 2.5, pt: 2, borderTop: '1px solid #E2E8F0' }}>
-            <Typography variant="subtitle2" sx={{ color: '#1F2933', mb: 0.25 }}>开发演示账号</Typography>
-            <Typography variant="caption" sx={{ color: '#5A6675', display: 'block', mb: 0.75 }}>点击账号可自动填入；生产环境默认不展示。</Typography>
-            <Box sx={{ display: 'grid', gap: 0.4 }}>
-              {DEMO_ACCOUNTS.map((account) => <Button
-                key={account.username}
-                variant="text"
-                size="small"
-                onClick={() => { setUsername(account.username); setPassword(account.password); setError('') }}
-                sx={{ justifyContent: 'space-between', px: 0.75, color: '#44515F', textTransform: 'none' }}
-              >
-                <Box component="span">{account.label}　<code>{account.username}</code></Box>
-                <Box component="span"><code>{account.password}</code></Box>
-              </Button>)}
-            </Box>
-          </Box>}
 
         </Paper>
       </Box>

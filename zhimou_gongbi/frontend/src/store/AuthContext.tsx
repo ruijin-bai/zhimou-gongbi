@@ -7,7 +7,7 @@
  * 前端不再直接接触 token），可进一步降低 XSS 泄露风险；本次仅做最小改动，不调整整体架构。
  */
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
-import type { UserBrief, UserRole } from '../types'
+import type { UserBrief } from '../types'
 import { authApi } from '../api/auth'
 import { setLiveToken } from '../api/client'
 

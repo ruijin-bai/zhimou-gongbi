@@ -3,11 +3,10 @@ import React from 'react'
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper, Tabs, Tab, Box, IconButton, Tooltip } from '@mui/material'
 import EditIcon from '@mui/icons-material/Edit'
 import VisibilityIcon from '@mui/icons-material/Visibility'
-import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import { useNavigate } from 'react-router-dom'
 import type { DailyLog } from '../../types'
 import StatusBadge from '../common/StatusBadge'
-import { DAILY_LOG_STATUS_LABELS, DAILY_LOG_STATUS_COLORS, ROLE_LABELS } from '../../utils/constants'
+import { DAILY_LOG_STATUS_LABELS, DAILY_LOG_STATUS_COLORS } from '../../utils/constants'
 import { formatDate } from '../../utils/dateUtils'
 
 interface Props {

@@ -11,8 +11,19 @@ echo "  前端页面 : http://localhost:3000"
 echo "===================================================="
 echo
 
+if [ -x "$ROOT/backend/venv/bin/python" ]; then
+  PYTHON="$ROOT/backend/venv/bin/python"
+elif [ -x "$ROOT/backend/venv/Scripts/python.exe" ]; then
+  PYTHON="$ROOT/backend/venv/Scripts/python.exe"
+elif command -v python3 >/dev/null 2>&1; then
+  PYTHON="$(command -v python3)"
+else
+  echo "未找到 Python，请先创建 backend/venv。" >&2
+  exit 1
+fi
+
 echo "[1/2] 启动后端 (uvicorn :8001, 自动重载) ..."
-( cd "$ROOT/backend" && ./venv/Scripts/python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload ) &
+( cd "$ROOT/backend" && "$PYTHON" -m uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload ) &
 BACK_PID=$!
 
 echo "[2/2] 启动前端 (vite :3000) ..."

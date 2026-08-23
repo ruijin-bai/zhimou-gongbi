@@ -1,7 +1,7 @@
 /** DailyLogEditPage — 日报编辑器页面 */
 import React, { useState, useEffect } from 'react'
 import { Box, CircularProgress, Typography } from '@mui/material'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import PageHeader from '../components/common/PageHeader'
 import DailyLogEditor from '../components/dailyLog/DailyLogEditor'
 import { dailyLogsApi } from '../api/dailyLogs'
@@ -9,7 +9,6 @@ import type { DailyLogDetail } from '../types'
 
 const DailyLogEditPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
-  const navigate = useNavigate()
   const [log, setLog] = useState<DailyLogDetail | null>(null)
   const [loading, setLoading] = useState(true)
 

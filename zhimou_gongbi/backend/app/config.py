@@ -29,10 +29,11 @@ class Settings(BaseSettings):
     # 生产默认关闭 DEBUG（同时控制 SQLAlchemy echo 与 /docs、/redoc 挂载）
     DEBUG: bool = False
     # ----- 数据库 -----
-    DATABASE_URL: str = "postgresql+asyncpg://zhimou:zhimou123@localhost:5432/zhimou"
+    # 本地安全默认使用 SQLite；生产/Docker 必须显式注入 PostgreSQL URL。
+    DATABASE_URL: str = "sqlite+aiosqlite:///./zhimou.db"
     DB_NAME: str = "zhimou"
     DB_USER: str = "zhimou"
-    DB_PASSWORD: str = "zhimou123"
+    DB_PASSWORD: str = ""
 
     # ----- AI 配置 -----
     AI_PROVIDER: str = "glm-4v"
@@ -103,5 +104,5 @@ if settings.JWT_SECRET.lower() in _WEAK_JWT_SECRET_PLACEHOLDERS or \
     logger.warning("⚠️ 安全告警：JWT 密钥为弱值/占位，部署前必须轮换 JWT 密钥！")
 
 _WEAK_DB_PASSWORDS = {"zhimou123", "postgres", "password", "123456", "root", ""}
-if settings.DB_PASSWORD in _WEAK_DB_PASSWORDS:
+if not settings.DATABASE_URL.startswith("sqlite") and settings.DB_PASSWORD in _WEAK_DB_PASSWORDS:
     logger.warning("⚠️ 安全告警：数据库口令为弱默认口令，部署前必须轮换数据库密码！")

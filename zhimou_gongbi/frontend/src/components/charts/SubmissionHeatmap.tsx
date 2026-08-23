@@ -12,12 +12,6 @@ interface Props {
 const SubmissionHeatmap: React.FC<Props> = ({ data, height = 300 }) => {
   if (!data || data.items.length === 0) return <ChartEmpty height={height} />
 
-  const statusColors: Record<string, string> = {
-    submitted: '#2E7D5B',
-    pending: '#E0A100',
-    missing: '#E2E8F0',
-  }
-
   const heatmapData: [number, number, number][] = []
   data.items.forEach((item) => {
     const x = data.dates.indexOf(item.date)

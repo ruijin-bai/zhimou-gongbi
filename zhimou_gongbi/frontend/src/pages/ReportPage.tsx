@@ -1,6 +1,6 @@
 /** ReportPage — 周报月报 */
 import React, { useState, useEffect, useCallback } from 'react'
-import { Box, Button, Grid, Card, CardContent, Typography, List, ListItem, ListItemText, Chip } from '@mui/material'
+import { Box, Button, Grid, Card, CardContent, Typography, List, ListItem, ListItemText } from '@mui/material'
 import AutoGraphIcon from '@mui/icons-material/AutoGraph'
 import PageHeader from '../components/common/PageHeader'
 import EmptyState from '../components/common/EmptyState'
@@ -11,7 +11,7 @@ import { reportsApi } from '../api/reports'
 import { useProject } from '../store/ProjectContext'
 import { useUIContext } from '../store/UIContext'
 import type { Workpoint } from '../types'
-import { formatDate, today } from '../utils/dateUtils'
+import { today } from '../utils/dateUtils'
 
 const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { currentProject, projectKey } = useProject()

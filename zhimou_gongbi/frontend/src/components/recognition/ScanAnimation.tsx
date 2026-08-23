@@ -5,10 +5,9 @@ import { motion } from 'framer-motion'
 
 interface Props {
   active: boolean
-  height?: number
 }
 
-const ScanAnimation: React.FC<Props> = ({ active, height = 400 }) => {
+const ScanAnimation: React.FC<Props> = ({ active }) => {
   if (!active) return null
 
   return (

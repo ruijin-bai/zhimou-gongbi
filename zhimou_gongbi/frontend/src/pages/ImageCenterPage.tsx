@@ -1,6 +1,6 @@
 /** ImageCenterPage — 影像中心 */
 import React, { useState, useEffect, useCallback } from 'react'
-import { Box, Grid, Snackbar, Alert, Checkbox, LinearProgress, CircularProgress, Button, Typography, Tabs, Tab } from '@mui/material'
+import { Box, Snackbar, Alert, Checkbox, LinearProgress, CircularProgress, Button, Typography, Tabs, Tab } from '@mui/material'
 import PageHeader from '../components/common/PageHeader'
 import ImageFilterBar from '../components/image/ImageFilterBar'
 import ImageGrid from '../components/image/ImageGrid'
@@ -15,17 +15,13 @@ import EmptyState from '../components/common/EmptyState'
 import { imagesApi } from '../api/images'
 import { workpointsApi } from '../api/workpoints'
 import { recognitionApi } from '../api/recognition'
-import { dailyLogsApi } from '../api/dailyLogs'
 import { useProject } from '../store/ProjectContext'
 import { useAuthContext } from '../store/AuthContext'
 import type { SiteImage, Workpoint, ImageDetail, UploaderBrief } from '../types'
-import { useNavigate } from 'react-router-dom'
 
 const ImageCenterPage: React.FC = () => {
-  const navigate = useNavigate()
   const { currentProject, projectKey } = useProject()
   const { user } = useAuthContext()
-  const isAdmin = user?.role === 'admin'
   const [images, setImages] = useState<SiteImage[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -81,36 +77,6 @@ const ImageCenterPage: React.FC = () => {
     setFilters((f: any) => ({ ...f, uploader_id: id }))
     setPage(1)
     setSelectedIds(new Set())
-  }
-
-  const handleRecognize = async (imageId: string) => {
-    try {
-      await recognitionApi.recognize(imageId)
-      const res = await imagesApi.getDetail(imageId)
-      setSelectedImage(res.data)
-      loadImages()
-      setSnackbar({ open: true, msg: '识别完成', severity: 'success' })
-    } catch (e: any) {
-      const msg = e?.response?.data?.message || e?.message || '识别失败'
-      setSnackbar({ open: true, msg, severity: 'error' })
-    }
-  }
-
-  const handleGenerateLog = async (imageId: string) => {
-    try {
-      const img = images.find((i) => i.id === imageId) || selectedImage
-      const today = new Date().toISOString().slice(0, 10)
-      const wpId = img?.workpoint_id || undefined
-      const res = await dailyLogsApi.createFromRecognition([imageId], wpId, today)
-      if (res.data?.id) {
-        navigate(`/daily-logs/${res.data.id}`)
-      } else {
-        setSnackbar({ open: true, msg: '日报已生成', severity: 'success' })
-      }
-    } catch (e: any) {
-      const msg = e?.response?.data?.message || e?.message || '生成日报失败'
-      setSnackbar({ open: true, msg, severity: 'error' })
-    }
   }
 
   const handleDelete = async (img: SiteImage) => {
@@ -257,7 +223,7 @@ const ImageCenterPage: React.FC = () => {
           <RecognitionWorkbench workpointId={workflowWorkpointId || undefined} />
         </Box>
       )}
-      <ImageDrawer open={drawerOpen} image={selectedImage} onClose={() => setDrawerOpen(false)} onRecognize={handleRecognize} onGenerateLog={handleGenerateLog} />
+      <ImageDrawer open={drawerOpen} image={selectedImage} onClose={() => setDrawerOpen(false)} />
       <Snackbar
         open={snackbar.open}
         autoHideDuration={3000}

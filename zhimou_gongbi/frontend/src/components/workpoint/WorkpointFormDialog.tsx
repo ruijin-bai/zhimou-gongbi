@@ -2,11 +2,11 @@
 import React, { useState, useEffect } from 'react'
 import {
   Dialog, DialogTitle, DialogContent, DialogActions, TextField, FormControl, InputLabel,
-  Select, MenuItem, Grid, Button, Typography, Box, Divider,
+  Select, MenuItem, Grid, Button, Typography, Box,
 } from '@mui/material'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import type { Workpoint, NodeType, WorkpointStatus } from '../../types'
-import { NODE_TYPE_LABELS, STATUS_LABELS, QUANTITY_UNITS } from '../../types'
+import { NODE_TYPE_LABELS, QUANTITY_UNITS } from '../../types'
 
 interface Props {
   open: boolean

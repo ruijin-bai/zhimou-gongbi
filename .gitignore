@@ -25,6 +25,10 @@
 .runtime/
 outputs/
 
+# ===== 单次业务数据修复工具（含破坏性操作/本地账号，不入公开仓库） =====
+/zhimou_gongbi/backend/rebuild_lekki_boq_tree.py
+/zhimou_gongbi/backend/sync_lekki_boq_to_live_api.py
+
 # ===== 真实环境变量（保留 .env.example 模板） =====
 **/.env
 **/.env.local

@@ -19,6 +19,8 @@ import uuid
 import httpx
 import pytest
 
+pytestmark = pytest.mark.live_api
+
 BASE_URL = os.getenv("ZHIMOU_API_BASE", "http://localhost:8001/api/v1")
 ADMIN = ("admin", "admin123")
 

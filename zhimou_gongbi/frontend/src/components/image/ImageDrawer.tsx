@@ -3,8 +3,6 @@ import React from 'react'
 import { Drawer, Box, Typography, Chip, Button, Divider, IconButton, List, ListItem, ListItemText } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
 import VisibilityIcon from '@mui/icons-material/Visibility'
-import ImageSearchIcon from '@mui/icons-material/ImageSearch'
-import DescriptionIcon from '@mui/icons-material/Description'
 import type { ImageDetail } from '../../types'
 import { getImageApiUrl, getImageObjectUrl } from '../../api/images'
 import AuthImage from './AuthImage'
@@ -15,22 +13,9 @@ interface Props {
   open: boolean
   image: ImageDetail | null
   onClose: () => void
-  onRecognize?: (imageId: string) => void | Promise<void>
-  onGenerateLog?: (imageId: string) => void
 }
 
-const ImageDrawer: React.FC<Props> = ({ open, image, onClose, onRecognize, onGenerateLog }) => {
-  const [recognizing, setRecognizing] = React.useState(false)
-  const handleRecognize = async () => {
-    if (!image || !onRecognize) return
-    setRecognizing(true)
-    try {
-      await onRecognize(image.id)
-    } finally {
-      setRecognizing(false)
-    }
-  }
-
+const ImageDrawer: React.FC<Props> = ({ open, image, onClose }) => {
   // 查看原图：同样走 fetch + Authorization（Blob），不把 token 暴露到 URL 日志
   const handleViewOriginal = async () => {
     if (!image) return

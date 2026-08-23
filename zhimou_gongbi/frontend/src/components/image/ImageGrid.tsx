@@ -4,7 +4,6 @@ import {
   Box,
   Grid,
   Card,
-  CardMedia,
   CardActionArea,
   Chip,
   Typography,

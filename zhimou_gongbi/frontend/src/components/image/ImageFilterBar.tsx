@@ -2,7 +2,7 @@
 import React from 'react'
 import { Box, Select, MenuItem, FormControl, InputLabel, Button, TextField } from '@mui/material'
 import RefreshIcon from '@mui/icons-material/Refresh'
-import type { Workpoint, CaptureMethod, RecognitionStatus, UploaderBrief } from '../../types'
+import type { Workpoint, UploaderBrief } from '../../types'
 import { CAPTURE_METHOD_LABELS, RECOGNITION_STATUS_LABELS } from '../../utils/constants'
 
 interface Props {
