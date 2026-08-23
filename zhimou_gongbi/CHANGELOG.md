@@ -4,6 +4,7 @@
 
 - 修复 `008_information_assets` 在 PostgreSQL 中以 `VARCHAR(36)` 引用原生 `UUID` 主键导致 CI 全量迁移失败的问题。
 - 日报模板 ID、字段值 ID 和日报外键现在统一按 PostgreSQL/SQLite 方言选择 UUID 类型。
+- GitHub 官方 Checkout、Node 和 Python Actions 升级至 v7，消除 Node.js 20 运行时弃用警告。
 
 ## 2026-08-23 — GitHub 建仓前整理
 
