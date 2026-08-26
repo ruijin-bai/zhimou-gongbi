@@ -1,551 +1,142 @@
-# QA 测试报告 — 智眸·工笔 生产级全栈系统
+# QA 测试与体检报告 — 智眸·工笔
 
 | 报告信息 | 内容 |
-|---------|------|
-| 项目名称 | 智眸·工笔 — 基于现场影像的施工日志及报表自动生成平台 |
-| 测试人员 | 严过关（Yan）— QA工程师 |
-| 测试日期 | 2026-07-10 |
-| 测试轮次 | 第1轮（全部通过，无需第2轮） |
-| 项目根目录 | `zhimou_gongbi/` |
-| 技术栈 | FastAPI + SQLAlchemy + PostgreSQL 15 + React 18 + TypeScript + MUI 5 + Docker Compose |
+|---|---|
+| 状态日期 | 2026-08-26 |
+| 代码基线 | `main@10722b129a5511b492ecff53c228917a0db38a9f` |
+| 最新 CI | GitHub Actions run `32650147727` |
+| CI 结论 | `success` |
+| 当前阶段 | 试点可运行；正式生产前仍需完成证据不可删除、问题动作级 RBAC、异步/共享状态和 E2E 收口 |
 
----
+> 本报告替代 2026-07-10 的第一轮静态 QA 报告。旧报告中的“全部 45 项通过、无需第二轮”“10 个路由/10 张表”等结论已被后续大规模迭代淘汰，不能继续作为当前质量结论。
 
-## 一、测试摘要
+## 1. 最新自动化门禁
 
-| 指标 | 数值 |
-|------|------|
-| 测试覆盖项 | 10 大类 / 45 子项 |
-| 通过 | 45 |
-| 失败 | 0 |
-| 跳过 | 0 |
-| 智能路由判定 | **NoOne（全部通过）** |
-| 后端 Python 文件数 | 63 |
-| 前端 TypeScript/TSX 文件数 | 63 |
-| 总审查文件数 | 126+（含配置文件） |
+### 后端
 
-### 测试结论
+最新 CI 在 PostgreSQL 15 服务上依次执行：
 
-**全部测试通过。** 后端 Python 语法检查、导入一致性、ORM 模型、API 路由、AI 服务层、认证安全、核心服务逻辑全部正确实现。前端 TypeScript 编译通过，类型定义与后端 Pydantic schema 完全对齐。Docker 配置、环境变量、Alembic 迁移脚本完整可用。无需进入第2轮测试。
-
----
-
-## 二、测试覆盖项详情
-
-### 2.1 后端测试
-
-#### 2.1.1 Python 语法检查 ✅ PASS
-
-- **测试方法**：对所有后端 Python 文件运行 `python -m py_compile`
-- **覆盖范围**：63 个 Python 文件（含 `app/` 目录全部模块 + `seed.py` + `alembic/env.py` + `alembic/versions/001_initial.py`）
-- **结果**：全部通过，无语法错误
-
-#### 2.1.2 导入一致性检查 ✅ PASS
-
-| 检查项 | 结果 | 说明 |
-|--------|------|------|
-| `models/__init__.py` | ✅ | 正确导出全部 10 个模型类 |
-| `schemas/__init__.py` | ✅ | 模块结构正确 |
-| `api/router.py` | ✅ | 正确注册 10 个子路由（auth/users/workpoints/images/recognition/daily-logs/reports/dashboard/export/health） |
-| `api/__init__.py` | ✅ | 模块初始化正确 |
-| `ai/__init__.py` | ✅ | 正确导出 AIRecognitionProvider, RecognitionElements, AIServiceFactory |
-| `core/__init__.py` | ✅ | 模块初始化正确 |
-| `services/__init__.py` | ✅ | 模块初始化正确 |
-| `utils/__init__.py` | ✅ | 模块初始化正确 |
-| `app/__init__.py` | ✅ | 版本号 `__version__ = "2.0.0"` |
-| `app/main.py` | ✅ | FastAPI 应用入口正确，CORS/路由注册/异常处理完整 |
-| `app/config.py` | ✅ | Pydantic Settings 正确读取 .env，所有配置项齐全 |
-| `app/database.py` | ✅ | SQLAlchemy async engine + async_session_factory + Base + get_db |
-| `app/dependencies.py` | ✅ | get_db + get_current_user（JWT 解析 + 用户查询 + 禁用检查） |
-
-#### 2.1.3 ORM 模型检查 ✅ PASS（10 张表全部验证）
-
-| # | 表名 | 模型文件 | 字段完整性 | 关系映射 | 外键 | 索引 |
-|---|------|---------|-----------|---------|------|------|
-| 1 | `users` | `models/user.py` | ✅ id, username(unique), password_hash, full_name, role, is_active, created_at, updated_at | ✅ uploaded_images, created_daily_logs, operation_logs | — | username |
-| 2 | `workpoints` | `models/workpoint.py` | ✅ id, name, location, manager, status, description, created_at, updated_at | ✅ parts, images, daily_logs, weekly_reports, monthly_reports | — | — |
-| 3 | `construction_parts` | `models/workpoint.py` | ✅ id, workpoint_id, name, parent_id(self-FK), level, created_at | ✅ workpoint, parent, children, images | workpoint_id→workpoints.id(CASCADE), parent_id→self(CASCADE) | workpoint_id |
-| 4 | `site_images` | `models/image.py` | ✅ id, workpoint_id, part_id, file_path, thumbnail_path, original_filename, file_size, file_type, capture_time, capture_method, recognition_status, uploaded_by, exif_data(JSON), remark, created_at | ✅ workpoint, part, uploader, recognition_result(1:1), daily_log_associations | workpoint_id→workpoints(CASCADE), part_id→construction_parts(SET NULL), uploaded_by→users | workpoint_id, part_id |
-| 5 | `recognition_results` | `models/recognition.py` | ✅ id, image_id(unique), construction_part, process, personnel, machinery, materials, completion_status, issues, confidence, source, ai_provider, original_elements(JSON), created_at, updated_at | ✅ image(1:1) | image_id→site_images(CASCADE) | image_id(unique) |
-| 6 | `daily_logs` | `models/daily_log.py` | ✅ id, date, workpoint_id, weather, 8栏内容(construction_part/process/personnel/machinery/materials/completion/issues/next_day_plan), status, created_by, version, created_at, updated_at, submitted_at | ✅ workpoint, creator, images, operation_logs | workpoint_id→workpoints(CASCADE), created_by→users | date, workpoint_id |
-| 7 | `daily_log_images` | `models/daily_log.py` | ✅ id, daily_log_id, image_id, created_at | ✅ daily_log, image | daily_log_id→daily_logs(CASCADE), image_id→site_images(CASCADE) | daily_log_id, image_id |
-| 8 | `weekly_reports` | `models/report.py` | ✅ id, week_start, week_end, workpoint_id, progress, personnel_summary, machinery_summary, materials_summary, issues_summary, next_week_plan, status, version, created_at, updated_at | ✅ workpoint | workpoint_id→workpoints(CASCADE) | week_start, workpoint_id |
-| 9 | `monthly_reports` | `models/report.py` | ✅ id, month, workpoint_id, progress, personnel_summary, machinery_summary, materials_summary, issues_summary, next_month_plan, status, version, created_at, updated_at | ✅ workpoint | workpoint_id→workpoints(CASCADE) | month, workpoint_id |
-| 10 | `operation_logs` | `models/operation_log.py` | ✅ id, entity_type, entity_id, action, operator_id, remark, created_at | ✅ operator, daily_log(viewonly) | operator_id→users | entity_id |
-
-**枚举定义验证：**
-- `UserRole`: technician, project_manager, manager, documenter, admin ✅
-- `WorkpointStatus`: active, completed, suspended ✅
-- `CaptureMethod`: drone, phone, camera, surveillance ✅
-- `RecognitionStatus`: pending, recognized, failed ✅
-- `RecognitionSource`: ai ✅
-- `DailyLogStatus`: draft, pending_review, submitted, returned ✅
-- `ReportStatus`: draft, submitted ✅
-
-#### 2.1.4 API 路由检查 ✅ PASS
-
-| 模块 | 端点 | 方法 | 鉴权 | Schema | 状态 |
-|------|------|------|------|--------|------|
-| 认证 | `/auth/login` | POST | 否 | LoginRequest → TokenResponse | ✅ |
-| 认证 | `/auth/refresh` | POST | 是 | → TokenResponse | ✅ |
-| 认证 | `/auth/me` | GET | 是 | → UserBrief | ✅ |
-| 用户 | `/users` | GET | admin | → PaginatedResponse | ✅ |
-| 用户 | `/users` | POST | admin | UserCreate → User | ✅ |
-| 用户 | `/users/{id}` | PATCH | admin | UserUpdate → User | ✅ |
-| 用户 | `/users/{id}/reset-password` | POST | admin | ResetPasswordRequest | ✅ |
-| 工点 | `/workpoints` | GET | 是 | → Workpoint[] | ✅ |
-| 工点 | `/workpoints` | POST | 是 | WorkpointCreate → Workpoint | ✅ |
-| 工点 | `/workpoints/{id}` | PATCH | 是 | WorkpointUpdate → Workpoint | ✅ |
-| 工点 | `/workpoints/{id}` | DELETE | 是 | — | ✅ |
-| 工点 | `/workpoints/{id}/parts` | GET | 是 | → ConstructionPart[] | ✅ |
-| 工点 | `/workpoints/{id}/parts` | POST | 是 | ConstructionPartCreate → ConstructionPart | ✅ |
-| 影像 | `/images` | GET | 是 | → PaginatedResponse | ✅ |
-| 影像 | `/images/upload` | POST | 是 | multipart → SiteImage[] | ✅ |
-| 影像 | `/images/{id}` | GET | 是 | → ImageDetail | ✅ |
-| 影像 | `/images/{id}` | PATCH | 是 | ImageMetadataUpdate → SiteImage | ✅ |
-| 影像 | `/images/{id}` | DELETE | 是 | — | ✅ |
-| 影像 | `/images/{id}/file` | GET | 是 | FileResponse | ✅ |
-| 影像 | `/images/{id}/thumbnail` | GET | 是 | FileResponse | ✅ |
-| 影像 | `/images/{id}/related-logs` | GET | 是 | → DailyLog[] | ✅ |
-| 识别 | `/recognition/status` | GET | 是 | → AIStatus | ✅ |
-| 识别 | `/recognition/recognize` | POST | 是 | RecognizeRequest → RecognitionResult | ✅ |
-| 识别 | `/recognition/recognize-batch` | POST | 是 | RecognizeBatchRequest → RecognitionResult[] | ✅ |
-| 识别 | `/recognition/results/{imageId}` | GET | 是 | → RecognitionResult | ✅ |
-| 识别 | `/recognition/results/{id}` | PATCH | 是 | RecognitionResultUpdate → RecognitionResult | ✅ |
-| 日报 | `/daily-logs` | GET | 是 | → PaginatedResponse | ✅ |
-| 日报 | `/daily-logs` | POST | 是 | DailyLogCreate → DailyLog | ✅ |
-| 日报 | `/daily-logs/from-recognition` | POST | 是 | {image_ids, workpoint_id, date} → DailyLog | ✅ |
-| 日报 | `/daily-logs/{id}` | GET | 是 | → DailyLogDetail | ✅ |
-| 日报 | `/daily-logs/{id}` | PATCH | 是 | DailyLogUpdate → DailyLog | ✅ |
-| 日报 | `/daily-logs/{id}` | DELETE | 是 | — | ✅ |
-| 日报 | `/daily-logs/{id}/submit` | POST | 是 | → DailyLog | ✅ |
-| 日报 | `/daily-logs/{id}/approve` | POST | approve权限 | → DailyLog | ✅ |
-| 日报 | `/daily-logs/{id}/return` | POST | return权限 | ReturnRequest → DailyLog | ✅ |
-| 日报 | `/daily-logs/{id}/images` | POST | 是 | BindImagesRequest | ✅ |
-| 日报 | `/daily-logs/{id}/images` | GET | 是 | → BoundImage[] | ✅ |
-| 日报 | `/daily-logs/{id}/images/{imageId}` | DELETE | 是 | — | ✅ |
-| 周报 | `/reports/weekly` | GET | 是 | → WeeklyReport[] | ✅ |
-| 周报 | `/reports/weekly/generate` | POST | 是 | WeeklyReportGenerate → WeeklyReport | ✅ |
-| 周报 | `/reports/weekly/{id}` | GET | 是 | → WeeklyReport | ✅ |
-| 周报 | `/reports/weekly/{id}` | PATCH | 是 | WeeklyReportUpdate → WeeklyReport | ✅ |
-| 周报 | `/reports/weekly/{id}/submit` | POST | 是 | → WeeklyReport | ✅ |
-| 月报 | `/reports/monthly` | GET | 是 | → MonthlyReport[] | ✅ |
-| 月报 | `/reports/monthly/generate` | POST | 是 | MonthlyReportGenerate → MonthlyReport | ✅ |
-| 月报 | `/reports/monthly/{id}` | GET | 是 | → MonthlyReport | ✅ |
-| 月报 | `/reports/monthly/{id}` | PATCH | 是 | MonthlyReportUpdate → MonthlyReport | ✅ |
-| 月报 | `/reports/monthly/{id}/submit` | POST | 是 | → MonthlyReport | ✅ |
-| 看板 | `/dashboard/kpi` | GET | 是 | → KpiData | ✅ |
-| 看板 | `/dashboard/submission-heatmap` | GET | 是 | → SubmissionHeatmapData | ✅ |
-| 看板 | `/dashboard/progress-trend` | GET | 是 | → ProgressTrendData | ✅ |
-| 看板 | `/dashboard/input-summary` | GET | 是 | → InputSummaryData | ✅ |
-| 看板 | `/dashboard/issues-distribution` | GET | 是 | → IssuesDistributionData | ✅ |
-| 看板 | `/dashboard/workpoint-summary` | GET | 是 | → WorkpointSummaryData | ✅ |
-| 导出 | `/export/daily-log/{id}` | GET | 是 | Excel/PDF StreamingResponse | ✅ |
-| 导出 | `/export/weekly/{id}` | GET | 是 | Excel StreamingResponse | ✅ |
-| 导出 | `/export/monthly/{id}` | GET | 是 | Excel StreamingResponse | ✅ |
-| 导出 | `/export/daily-log/{id}/images` | GET | 是 | ZIP StreamingResponse | ✅ |
-| 健康 | `/health` | GET | 否 | → {status, database, ai_service, version} | ✅ |
-
-**统一响应格式验证：**
-- 所有 API 端点返回 `{code, message, data}` 格式 ✅
-- `ApiResponse.success()` → `{code: 200, message: "...", data: ...}` ✅
-- `ApiResponse.error()` → `{code: 4xx, message: "...", data: null}` ✅
-- 全局异常处理器返回相同格式 ✅
-- HTTP 500 未捕获异常返回 `{code: 500, message: "服务器内部错误", data: null}` ✅
-
-#### 2.1.5 AI 服务层检查 ✅ PASS
-
-| 检查项 | 结果 | 说明 |
-|--------|------|------|
-| 抽象基类 `AIRecognitionProvider` | ✅ | ABC with `recognize()`, `get_provider_name()`, `is_available()` 抽象方法 |
-| 数据结构 `RecognitionElements` | ✅ | dataclass with 6 类施工要素 + confidence + source + ai_provider + original_elements + to_dict() |
-| `GLM4VProvider` | ✅ | 智谱 GLM-4V API 实现，base64 图片 + Prompt，JSON 解析，超时 60s |
-| `QwenVLProvider` | ✅ | 通义千问 VL API 实现，dashscope 接口 |
-| `OpenAIProvider` | ✅ | OpenAI GPT-4o API 实现，chat/completions 接口 |
-| `JiaorongProvider` | ✅ | 交融大模型 API 实现，chat/completions 接口 |
-| `AIServiceFactory` | ✅ | 工厂模式，`PROVIDER_REGISTRY` 注册 4 个供应商，`check_api_key()` 检测 Key，`create_provider()` 实例化，`get_active_provider()` 单例 |
-| **错误处理** | ✅ | 无 API Key 或调用失败时返回错误信息，需配置 API Key |
-| **批量并发控制** | ✅ | `asyncio.Semaphore(MAX_CONCURRENT_RECOGNITIONS=3)` 限制并发 |
-| **工厂状态查询** | ✅ | `get_status()` 返回 `{provider, mode, available, api_key_configured}` |
-
-#### 2.1.6 认证安全检查 ✅ PASS
-
-| 检查项 | 结果 | 说明 |
-|--------|------|------|
-| JWT 生成 | ✅ | `create_access_token()` 使用 python-jose，含 sub/username/role + exp（默认 24h） |
-| JWT 验证 | ✅ | `verify_access_token()` 解码 + 异常捕获返回 None |
-| 密码哈希 | ✅ | passlib bcrypt，`hash_password()` + `verify_password()` |
-| Token 校验流程 | ✅ | `get_current_user`: Header 提取 Bearer token → verify_access_token → 查询用户 → 检查 is_active |
-| RBAC 权限矩阵 | ✅ | 5 角色 × 权限矩阵，admin 通配符 `*`，technician 无 approve/return 权限 |
-| `require_permission()` | ✅ | FastAPI 依赖注入，403 拒绝越权 |
-| `require_roles()` | ✅ | FastAPI 依赖注入，多角色检查 |
-| 敏感端点保护 | ✅ | `/users/*` 需 admin 权限，`/daily-logs/{id}/approve` 需 approve 权限，`/daily-logs/{id}/return` 需 return 权限 |
-| 公开端点 | ✅ | `/auth/login` 和 `/health` 无需认证 |
-
-#### 2.1.7 核心服务逻辑检查 ✅ PASS
-
-| 服务 | 检查项 | 结果 |
-|------|--------|------|
-| **AuthService** | login（用户查询 + 密码验证 + JWT 签发） | ✅ |
-| | refresh_token（重新签发 JWT） | ✅ |
-| | get_current_user_info | ✅ |
-| **RecognitionService** | recognize_single（获取影像 → 构建元数据 → 调用 Provider → 保存结果 → 更新状态） | ✅ |
-| | recognize_batch（Semaphore 并发控制 + gather） | ✅ |
-| | _save_result（upsert 逻辑：已有则更新，无则创建） | ✅ |
-| | get_result / update_result | ✅ |
-| | generate_daily_log_draft（聚合多张影像识别结果 → 日报栏目映射） | ✅ |
-| **DailyLogService** | list_daily_logs（分页 + 筛选 + 影像数统计） | ✅ |
-| | create_daily_log（创建草稿 + 绑定影像 + 操作日志） | ✅ |
-| | create_from_recognition（识别结果聚合 → 草稿生成 + 影像绑定） | ✅ |
-| | get_daily_log（含 selectinload 影像关联） | ✅ |
-| | update_daily_log（状态检查 draft/returned 可编辑 + version+1 + 操作日志） | ✅ |
-| | **状态机** submit（draft/returned → pending_review） | ✅ |
-| | **状态机** approve（pending_review → submitted） | ✅ |
-| | **状态机** return（pending_review → returned + 退回原因） | ✅ |
-| | bind_images / unbind_image / get_bound_images | ✅ |
-| | _log_operation（每次状态变更写入 operation_logs） | ✅ |
-| **ReportService** | generate_weekly_report（自然周范围计算 + 查询 submitted 日报 + 聚合 + 去重检查） | ✅ |
-| | generate_monthly_report（自然月范围 + 聚合） | ✅ |
-| | update / submit / list / get（周报 + 月报） | ✅ |
-| **DashboardService** | get_kpi（提交率/工点数/影像数/日报数/问题数/待复核数） | ✅ |
-| | get_submission_heatmap（工点 × 日期矩阵 + 状态标注） | ✅ |
-| | get_progress_trend / get_input_summary / get_issues_distribution / get_workpoint_summary | ✅ |
-| **ImageService** | upload_images（文件验证 + EXIF 提取 + 缩略图 + 存储入库） | ✅ |
-| | list_images（分页 + 多条件筛选） | ✅ |
-| | get_image（含识别结果摘要） | ✅ |
-| | delete_image（文件删除 + DB 删除） | ✅ |
-| | get_related_logs（溯源：影像 → 关联日报） | ✅ |
-| **ExportService** | export_daily_log_excel（openpyxl 8 栏目 + 影像列表） | ✅ |
-| | export_daily_log_pdf（reportlab A4） | ✅ |
-| | export_weekly/monthly_report_excel | ✅ |
-| | export_image_package（ZIP + metadata.json） | ✅ |
-| **FileStorageService** | LocalFileStorage.save_file（{UPLOAD_DIR}/{workpoint}/{date}/{uuid}.ext） | ✅ |
-| | delete_file / get_file_path / file_exists | ✅ |
-| **WorkpointService** | list / create / update / delete / get_parts / get_part_tree / create_part | ✅ |
-| **UserService** | list / create（用户名去重）/ update / reset_password | ✅ |
-
----
-
-### 2.2 前端测试
-
-#### 2.2.1 TypeScript 编译检查 ✅ PASS
-
-- **测试方法**：`npm run build`（`tsc && vite build`）
-- **结果**：编译通过，0 错误
-- **构建输出**：
-  - `dist/index.html` — 0.53 kB
-  - `dist/assets/index-*.css` — 8.02 kB
-  - `dist/assets/index-*.js` — 1,790.35 kB（gzip: 585.77 kB）
-- **模块转换**：2025 个模块成功转换
-- **警告**：chunk 大小 > 1500KB（性能优化建议，非错误）
-
-#### 2.2.2 类型定义一致性 ✅ PASS
-
-| 后端 Pydantic Schema | 前端 TypeScript Type | 对齐状态 |
-|---------------------|---------------------|---------|
-| `UserRole` (enum) | `UserRole` (type union) | ✅ 5 值完全一致 |
-| `WorkpointStatus` (enum) | `WorkpointStatus` (type union) | ✅ 3 值完全一致 |
-| `CaptureMethod` (enum) | `CaptureMethod` (type union) | ✅ 4 值完全一致 |
-| `RecognitionStatus` (enum) | `RecognitionStatus` (type union) | ✅ 3 值完全一致 |
-| `RecognitionSource` (enum) | `RecognitionSource` (type union) | ✅ 2 值完全一致 |
-| `DailyLogStatus` (enum) | `DailyLogStatus` (type union) | ✅ 4 值完全一致 |
-| `ReportStatus` (enum) | `ReportStatus` (type union) | ✅ 2 值完全一致 |
-| `ApiResponse` | `ApiResponse<T>` | ✅ {code, message, data} 一致 |
-| `PaginatedResponse` | `PaginatedResponse<T>` | ✅ {items, total, page, page_size} 一致 |
-| `User` model | `User` interface | ✅ 字段完全对齐 |
-| `Workpoint` model | `Workpoint` interface | ✅ 字段完全对齐 |
-| `ConstructionPart` model | `ConstructionPart` interface | ✅ 字段完全对齐 |
-| `SiteImage` model | `SiteImage` interface | ✅ 字段完全对齐 |
-| `RecognitionResult` model | `RecognitionResult` interface | ✅ 字段完全对齐 |
-| `DailyLog` model | `DailyLog` interface | ✅ 字段完全对齐 |
-| `WeeklyReport` model | `WeeklyReport` interface | ✅ 字段完全对齐 |
-| `MonthlyReport` model | `MonthlyReport` interface | ✅ 字段完全对齐 |
-| `KpiData` schema | `KpiData` interface | ✅ 字段完全对齐 |
-| `TokenResponse` schema | `TokenResponse` interface | ✅ 字段完全对齐 |
-
-#### 2.2.3 API 客户端检查 ✅ PASS
-
-| 前端 API 模块 | 后端路由模块 | 端点对应 |
-|--------------|-------------|---------|
-| `api/auth.ts` | `api/auth.py` | login/refresh/me ✅ |
-| `api/users.ts` | `api/users.py` | list/create/update/resetPassword ✅ |
-| `api/workpoints.ts` | `api/workpoints.py` | list/create/update/delete/parts ✅ |
-| `api/images.ts` | `api/images.py` | list/upload/detail/update/delete/file/thumbnail/related-logs ✅ |
-| `api/recognition.ts` | `api/recognition.py` | status/recognize/recognizeBatch/getResult/updateResult ✅ |
-| `api/dailyLogs.ts` | `api/daily_logs.py` | list/create/createFromRecognition/detail/update/delete/submit/approve/return/bindImages/unbindImage/getBoundImages ✅ |
-| `api/reports.ts` | `api/reports.py` | weekly(monthly) list/generate/get/update/submit ✅ |
-| `api/dashboard.ts` | `api/dashboard.py` | kpi/heatmap/trend/input/issues/workpointSummary ✅ |
-| `api/client.ts` | — | Axios 实例 + JWT 请求拦截器 + 401 响应拦截器 ✅ |
-
-#### 2.2.4 组件完整性检查 ✅ PASS
-
-- 所有组件 import 路径正确（tsc 编译通过即证明）
-- 所有页面组件存在：LoginPage, DashboardPage, ImageCenterPage, RecognitionPage, DailyLogListPage, DailyLogEditPage, ReportPage, WorkpointPage, SettingsPage ✅
-
-#### 2.2.5 路由配置检查 ✅ PASS
-
-| 路由路径 | 页面组件 | ProtectedRoute | 状态 |
-|---------|---------|---------------|------|
-| `/login` | LoginPage | 否 | ✅ |
-| `/dashboard` | DashboardPage | 是 | ✅ |
-| `/images` | ImageCenterPage | 是 | ✅ |
-| `/recognition` | RecognitionPage | 是 | ✅ |
-| `/daily-logs` | DailyLogListPage | 是 | ✅ |
-| `/daily-logs/:id` | DailyLogEditPage | 是 | ✅ |
-| `/daily-logs/new` | DailyLogEditPage | 是 | ✅ |
-| `/reports` | ReportPage | 是 | ✅ |
-| `/workpoints` | WorkpointPage | 是 | ✅ |
-| `/settings` | SettingsPage | 是 | ✅ |
-| `/` | → redirect /dashboard | — | ✅ |
-| `*` | → redirect /dashboard | — | ✅ |
-
-- ProtectedRoute 守卫：检查 `isAuthenticated`，未认证重定向 `/login`（带 `state.from`）✅
-- Provider 嵌套：AuthProvider → UIProvider → DemoProvider → AppRoutes + DemoGuide ✅
-
----
-
-### 2.3 配置测试
-
-#### 2.3.1 Docker 配置检查 ✅ PASS
-
-| 文件 | 检查项 | 结果 |
-|------|--------|------|
-| `docker-compose.yml` | 3 服务（backend/frontend/db） | ✅ |
-| | 端口映射（8000/80/5432） | ✅ |
-| | depends_on + healthcheck | ✅ db healthy → backend healthy → frontend |
-| | volumes（uploads 持久化 + pgdata） | ✅ |
-| | environment 环境变量传递 | ✅ 全部 .env 变量 |
-| | restart: unless-stopped | ✅ |
-| `backend/Dockerfile` | Python 3.11-slim 基础镜像 | ✅ |
-| | gcc + libpq-dev 系统依赖 | ✅ |
-| | pip install requirements.txt | ✅ |
-| | CMD: alembic upgrade + seed + uvicorn | ✅ |
-| `frontend/Dockerfile` | 多阶段构建（node:18-alpine → nginx:alpine） | ✅ |
-| | npm install + npm run build | ✅ |
-| | COPY dist → nginx html | ✅ |
-| | COPY nginx.conf | ✅ |
-| `frontend/nginx.conf` | SPA 路由 try_files → /index.html | ✅ |
-| | /api/ 反代 → backend:8000 | ✅ |
-| | client_max_body_size 100m | ✅ |
-| | gzip 压缩 | ✅ |
-| | 静态资源缓存 30d | ✅ |
-
-#### 2.3.2 环境变量检查 ✅ PASS
-
-| 环境变量 | .env.example | config.py | docker-compose.yml | 说明 |
-|---------|-------------|-----------|-------------------|------|
-| `DB_NAME` | ✅ | ✅ | ✅ | 数据库名 |
-| `DB_USER` | ✅ | ✅ | ✅ | 数据库用户 |
-| `DB_PASSWORD` | ✅ | ✅ | ✅ | 数据库密码 |
-| `DATABASE_URL` | — | ✅ 默认值 | ✅ 组装 | PostgreSQL 连接串 |
-| `AI_PROVIDER` | ✅ | ✅ 默认 glm-4v | ✅ | AI 供应商 |
-| `AI_API_KEY` | ✅ | ✅ 默认空 | ✅ | API Key（AI 大模型 API Key） |
-| `AI_API_BASE_URL` | ✅ | ✅ 默认空 | ✅ | API 基础 URL |
-| `JWT_SECRET` | ✅ | ✅ 默认值 | ✅ | JWT 密钥 |
-| `JWT_EXPIRE_HOURS` | ✅ | ✅ 默认 24 | ✅ | Token 有效期 |
-| `STORAGE_TYPE` | ✅ | ✅ 默认 local | ✅ | 存储类型 |
-| `UPLOAD_DIR` | ✅ | ✅ 默认 ./uploads | ✅ /app/uploads | 上传目录 |
-| `MAX_UPLOAD_SIZE_MB` | ✅ | ✅ 默认 50 | ✅ | 单文件大小限制 |
-| `CORS_ORIGINS` | ✅ | ✅ 默认值 | ✅ | CORS 来源 |
-
-#### 2.3.3 Alembic 迁移检查 ✅ PASS
-
-| 检查项 | 结果 | 说明 |
-|--------|------|------|
-| `alembic.ini` | ✅ | script_location=alembic, URL 配置正确 |
-| `alembic/env.py` | ✅ | 异步迁移支持（async_engine_from_config + asyncio.run），target_metadata=Base.metadata |
-| `alembic/script.py.mako` | ✅ | 迁移脚本模板存在 |
-| `alembic/versions/001_initial.py` | ✅ | 10 张表全部创建，字段/外键/枚举/索引/server_default 正确 |
-| downgrade() | ✅ | 正确的 drop_table 顺序（反依赖序） |
-| `seed.py` | ✅ | 5 用户 + 3 工点 + 15 部位 + 15 影像 + 5 识别结果 + 3 示例日报 |
-
----
-
-### 2.4 全局一致性审查
-
-#### 2.4.1 前后端 API 端点一一对应 ✅ PASS
-
-所有 PRD 3.4 节定义的 API 端点均已在后端实现，且前端 API 客户端全部覆盖。端点路径、HTTP 方法、请求参数完全一致。
-
-#### 2.4.2 三层类型对齐 ✅ PASS
-
-```
-数据库模型 (SQLAlchemy ORM)  ↔  Pydantic Schema  ↔  TypeScript Type
-         10 张表                    9 个 Schema 文件       types/index.ts
+```text
+python -m pip install -r requirements-dev.txt
+python -m alembic upgrade head
+python -m pytest -m "not live_api" -p no:cacheprovider
 ```
 
-- 字段名一致（snake_case 贯穿前后端）✅
-- 字段类型映射正确（str→string, int→number, UUID→string, datetime→string, Optional→T|null）✅
-- 枚举值一致（7 个枚举类型全部对齐）✅
+上述步骤全部成功。这一门禁实际覆盖了：
 
-#### 2.4.3 统一响应格式 ✅ PASS
+- PostgreSQL 从空库执行当前完整 Alembic 迁移链；
+- 后端隔离测试与业务测试（排除标记为 `live_api` 的真实运行态 HTTP 用例）；
+- 近期新增的项目隔离、分部分项树、日报 readiness、问题闭环、移动采集元数据、计划兑现等测试进入仓库测试集。
 
-- 后端：`ApiResponse {code: int, message: str, data: T}` — 所有端点统一使用 ✅
-- 前端：`ApiResponse<T> {code: number, message: string, data: T}` — 类型定义 + Axios 拦截器解析 ✅
-- 异常响应：AppException 处理器 + 全局 Exception 处理器均返回相同格式 ✅
+### 前端
 
-#### 2.4.4 状态枚举值前后端一致 ✅ PASS
+最新 CI 依次执行：
 
-| 枚举 | 后端 (Python Enum) | 前端 (TS Type) | 一致性 |
-|------|-------------------|---------------|--------|
-| UserRole | technician, project_manager, manager, documenter, admin | 同左 | ✅ |
-| WorkpointStatus | active, completed, suspended | 同左 | ✅ |
-| CaptureMethod | drone, phone, camera, surveillance | 同左 | ✅ |
-| RecognitionStatus | pending, recognized, failed | 同左 | ✅ |
-| RecognitionSource | ai | 同左 | ✅ |
-| DailyLogStatus | draft, pending_review, submitted, returned | 同左 | ✅ |
-| ReportStatus | draft, submitted | 同左 | ✅ |
-
----
-
-## 三、日报状态机验证
-
-```
-         submit                 approve
-draft ──────────→ pending_review ──────────→ submitted
-  ↑                    │
-  │          return    │  (附退回原因)
-  └──modify────────── returned ←──────────┘
+```text
+npm ci
+npm run lint
+npm run build
 ```
 
-| 状态转换 | 触发动作 | 权限 | 操作日志 | 验证结果 |
-|---------|---------|------|---------|---------|
-| draft → pending_review | submit | 所有人 | ✅ "提交复核" | ✅ |
-| returned → pending_review | submit | 所有人 | ✅ "提交复核" | ✅ |
-| pending_review → submitted | approve | approve权限 | ✅ "审核通过" | ✅ |
-| pending_review → returned | return | return权限 | ✅ "退回原因: {reason}" | ✅ |
-| draft/returned 可编辑 | update | 所有人 | ✅ "编辑日报" + version+1 | ✅ |
-| 其他状态不可编辑 | update | — | ValidationException | ✅ |
-| 其他状态不可提交 | submit | — | ValidationException | ✅ |
+当前 `npm run lint` 实际执行 TypeScript `tsc --noEmit`，因此更准确的名称是**类型检查**，并非 ESLint 代码风格扫描。类型检查与生产构建均成功。
 
----
+## 2. 本轮代码体检通过项
 
-## 四、AI 配置验证
+| 领域 | 结论 | 核验要点 |
+|---|---|---|
+| PostgreSQL schema | 通过 | 生产只走 Alembic；应用启动会核验数据库版本必须等于当前 migration head |
+| 项目隔离 | 通过主体 | 非 admin 通过 `UserProjectLink` 授权；主要读写路径使用 `effective_project_id` / `assert_project_access` |
+| 日报流转 | 通过主体 | draft/returned 可编辑；提交和审批均在后端再次执行 readiness 门禁 |
+| 日报证据 | 通过 | 服务层强制同项目、同分部分项、同施工日期，且正式流转至少 1 张影像 |
+| 日报留痕 | 通过主体 | 编辑前保存 `DailyLogVersion`；提交人、批准人和操作日志均有记录 |
+| 问题状态机 | 通过主体 | open → dispatched → rectifying → resolved → closed/voided；整改/销项要求说明和影像 |
+| AI 失败治理 | 通过主体 | 真实调用失败明确报错，不静默伪造识别结果；失败任务保留审计记录 |
+| AI 任务审计 | 通过 | provider/model/prompt/耗时/失败/反馈/重试均有记录 |
+| 手机弱网采集 | 通过主体 | IndexedDB 保存待传 Blob；网络恢复且页面处于运行状态时自动按顺序续传 |
+| 上传安全 | 通过主体 | 文件名、扩展名、魔数、大小、GPS 范围等均有后端校验 |
+| 基础 Web 安全 | 通过主体 | 强制 JWT secret、bcrypt、显式 CORS、安全响应头、生产隐藏 Swagger/ReDoc |
 
-```
-AIServiceFactory.get_active_provider()
-    │
-    ├─ AI_API_KEY 非空 + 供应商已知？
-    │   ├─ 是 → 返回对应 Provider（GLM-4V/Qwen-VL/GPT-4o/交融）
-    │   └─ 否 → 返回 None，提示需配置 API Key
-    │
-    └─ RecognitionResult.source:
-        └─ 'ai' → AI识别结果，显示置信度
-```
+## 3. P0 缺陷/风险
 
-| 场景 | 预期行为 | 实际实现 | 验证结果 |
-|------|---------|---------|---------|
-| 无 API Key | 提示需配置 API Key | `check_api_key()` → False → 返回错误信息 | ✅ |
-| 有 Key，调用成功 | 返回 AI 结果 (source='ai') | Provider.recognize() → source='ai' | ✅ |
-| 有 Key，调用异常 | 返回错误信息 | RecognitionService 记录错误日志 | ✅ |
+这些问题不会阻止演示，但会直接削弱“正式工程证据可追溯”的成立条件。
 
----
+### P0-1 已审批日报可被物理删除
 
-## 五、发现的问题
+`DELETE /daily-logs/{id}` 使用 `daily_logs:edit` 权限，`DailyLogService.delete_daily_log()` 当前没有状态限制。理论上拥有编辑权限的项目成员可删除 `pending_review` 或 `submitted` 日报，连同关联版本/影像关联一起级联消失。
 
-### 5.1 阻塞问题（Blocking）
+**验收要求：**仅草稿/退回态允许物理删除，或统一改为作废；已进入复核/批准链路的数据必须冻结物理删除。
 
-**无。** 所有核心功能正确实现，无阻塞问题。
+### P0-2 正式影像证据可被删除
 
-### 5.2 非阻塞建议（Advisory / Enhancement）
+普通用户可以删除自己上传的影像，管理员可以删除项目内影像；`ImageService.delete_image()` 会删除原文件、缩略图和数据库记录。当前未先校验该影像是否：
 
-以下为代码审查中发现的非阻塞优化建议，不影响系统功能正确性：
+- 已绑定 `pending_review/submitted` 日报；
+- 被现场问题引用为发现、整改或复查证据。
 
-| # | 类别 | 描述 | 影响级别 | 建议优先级 |
-|---|------|------|---------|-----------|
-| A1 | 性能 | 前端打包 chunk 1.79MB（gzip 585KB），超过 Vite 默认 1500KB 警告阈值 | 低 | P2 — 可使用 `manualChunks` 或 `dynamic import()` 优化 |
-| A2 | 性能 | DashboardService 部分方法（如 `get_submission_heatmap`）使用 N+1 查询模式（循环内单条查询） | 低 | P2 — 数据量大时可优化为批量查询 |
-| A3 | 国际化 | PDF 导出使用 DejaVuSans 字体，不支持中文字符渲染 | 低 | P2 — 可注册 Noto Sans CJK 等中文字体 |
-| A4 | 兼容性 | `PILImage.LANCZOS` 在 Pillow 10.x 中已弃用，建议使用 `PILImage.Resampling.LANCZOS` | 极低 | P3 — 当前版本仍可正常工作，仅产生弃用警告 |
-| A5 | 安全 | JWT_SECRET 默认值硬编码在 config.py 中 | 低 | P1 — 生产环境必须通过 .env 配置强随机密钥（已在 .env.example 中说明） |
+由于日报影像关联对 `site_images` 使用级联删除，这会直接破坏历史证据链。
 
----
+**验收要求：**被正式业务引用的影像禁止物理删除；如需撤销必须保留记录、原因和操作人。
 
-## 六、智能路由判定
+### P0-3 问题动作级权限未完全闭合
 
-| 判定项 | 结果 |
-|--------|------|
-| 源码 Bug | **0 个** |
-| 测试代码 Bug | **0 个** |
-| 路由判定 | **NoOne — 全部通过** |
-| 是否需要第2轮测试 | **否** |
+问题状态变化时已有 dispatch/rectify/close 权限判断，但：
 
-### 判定依据
+- 仅修改责任、期限、措施、整改/复查字段而不改变 `status` 时，没有完整动作级权限检查；
+- `DELETE /issues/{id}` 只有项目归属校验，没有独立作废/删除权限；
+- 未销项问题仍可物理删除。
 
-1. 后端 63 个 Python 文件语法检查全部通过
-2. 前端 TypeScript 编译（tsc + vite build）零错误通过
-3. 10 张 ORM 表模型定义完整，字段/关系/外键/索引全部正确
-4. 60+ API 端点全部实现，请求/响应 Schema 匹配
-5. AI 多模型服务层（4 供应商 + 工厂模式）正确实现
-6. JWT 认证 + RBAC 权限控制完整可用
-7. 日报状态机（draft → pending_review → submitted / returned）严格正确
-8. 前后端类型定义完全对齐（7 个枚举 + 全部实体接口）
-9. 统一响应格式 {code, message, data} 一致使用
-10. Docker Compose / Dockerfile / nginx.conf / .env.example / Alembic 迁移全部配置正确
-11. 种子数据脚本完整（5 用户 + 3 工点 + 15 部位 + 15 影像 + 识别结果 + 示例日报）
+**验收要求：**派发、整改举证、复查、销项、作废分动作授权；删除改作废并留痕。
 
----
+## 4. P1 质量缺口
 
-## 七、测试方法说明
+| 缺口 | 当前事实 | 建议验收 |
+|---|---|---|
+| AI 异步任务 | `RecognitionJob` 是同步调用审计台账；识别仍在 HTTP 请求中执行，批量逐张串行 | Worker/队列、幂等、并发限制、超时、重试、跨实例可恢复 |
+| AI 人工确认 | 有 `needs_review` / `is_confirmed` 字段，但日报 readiness 未把全部 AI 待确认状态统一作为后端硬门禁 | AI 建议字段必须显式确认后进入正式数据口径 |
+| Token 吊销 | 进程内内存字典；重启清空，多 worker 不共享 | Redis/共享存储 |
+| 问题全过程审计 | 有创建人和状态时间，但缺派发人、整改提交人、复查人、销项人等独立字段 | 角色化操作人/时间 + 不可删除历史 |
+| 前端包体 | `App.tsx` 静态导入主要页面 | 路由级 lazy + 构建体积门禁 |
+| 移动本地队列 | IndexedDB 可保存 Blob，但无容量/过期治理 | 配额提示、失败可恢复、长期积压清理策略 |
+| 自动化测试 | 无真实浏览器 E2E / 移动离线 E2E / Compose 冒烟 / 安全扫描 / 备份恢复 | 纳入发布门禁 |
 
-| 测试类型 | 方法 | 工具 |
-|---------|------|------|
-| Python 语法检查 | `python -m py_compile` 逐文件编译 | Python 3 |
-| 前端编译检查 | `npm run build`（tsc + vite build） | Node.js + TypeScript 5 + Vite 5 |
-| 代码审查 | 逐文件人工阅读 + 逻辑分析 | — |
-| 交叉一致性 | 后端 Schema ↔ 前端 Type 逐字段比对 | — |
-| 配置验证 | Docker/Alembic/env 文件结构检查 | — |
-| 状态机验证 | 代码路径追踪 + 状态转换矩阵验证 | — |
+## 5. 当前 CI 没有证明的事项
 
----
+最新 CI 全绿，不代表以下场景已经通过：
 
-## 八、文件审查清单
+1. `live_api` 标记的真实 HTTP 写入/清理用例；
+2. 真实 AI Key、真实模型服务质量与供应商限流；
+3. Chrome/Safari/Android/iOS 的端到端操作；
+4. 真实断网、弱网、浏览器被系统回收后的移动续传；
+5. Docker Compose 完整起停、升级、备份与恢复；
+6. 多 worker/多实例部署；
+7. 生产 HTTPS/TLS、反向代理与真实域名 CORS；
+8. SAST/依赖漏洞扫描、容量/性能/压力测试。
 
-### 后端（63 文件，全部审查）
+因此对外表述应使用“**最新自动化编译、迁移和后端隔离测试全绿**”，不要使用“所有生产测试全部通过”。
 
-| 目录 | 文件数 | 审查状态 |
-|------|--------|---------|
-| `app/` (根) | 5 (init, main, config, database, dependencies) | ✅ 全部通过 |
-| `app/models/` | 8 (init + 7 模型文件) | ✅ 全部通过 |
-| `app/schemas/` | 10 (init + 9 schema 文件) | ✅ 全部通过 |
-| `app/api/` | 12 (init + router + 10 路由文件) | ✅ 全部通过 |
-| `app/services/` | 11 (init + 10 服务文件) | ✅ 全部通过 |
-| `app/ai/` | 8 (init + base + factory + 5 provider) | ✅ 全部通过 |
-| `app/core/` | 4 (init + security + permissions + exceptions) | ✅ 全部通过 |
-| `app/utils/` | 4 (init + exif + thumbnail + date_utils) | ✅ 全部通过 |
-| `alembic/` | 3 (env + script.py.mako + 001_initial) | ✅ 全部通过 |
-| 根目录 | 3 (Dockerfile + requirements.txt + alembic.ini + seed.py) | ✅ 全部通过 |
+## 6. 发布判定
 
-### 前端（63 文件，关键文件全部审查）
+### 当前可以做
 
-| 目录 | 文件数 | 审查状态 |
-|------|--------|---------|
-| `src/` (根) | 4 (main.tsx, App.tsx, vite-env.d.ts, globals.css) | ✅ 全部通过 |
-| `src/types/` | 1 (index.ts) | ✅ 全部通过 |
-| `src/api/` | 9 (client + 8 API 模块) | ✅ 全部通过 |
-| `src/store/` | 2 (AuthContext + UIContext) | ✅ 全部通过 |
-| `src/hooks/` | 3 (useAuth + useApi + useDemoMode) | ✅ 类型检查通过 |
-| `src/utils/` | 3 (constants + dateUtils + format) | ✅ 类型检查通过 |
-| `src/theme/` | 1 (theme.ts) | ✅ 类型检查通过 |
-| `src/components/` | 27 (layout/common/charts/image/recognition/dailyLog/report/workpoint/demo) | ✅ tsc 编译通过 |
-| `src/pages/` | 9 (Login + Dashboard + ImageCenter + Recognition + DailyLogList + DailyLogEdit + Report + Workpoint + Settings) | ✅ tsc 编译通过 |
-| 配置文件 | 7 (package.json + vite.config + tsconfig + tailwind + postcss + Dockerfile + nginx.conf) | ✅ 全部通过 |
+- 大赛完整业务演示；
+- 隔离开发/测试数据库上的真实流程试跑；
+- 小范围、有人值守的项目现场试点；
+- 收集 AI 草稿采纳率、日报编制时长、上传成功率、问题闭环时效等真实指标。
 
-### 根配置（2 文件）
+### 当前不应宣称
 
-| 文件 | 审查状态 |
-|------|---------|
-| `docker-compose.yml` | ✅ 全部通过 |
-| `.env.example` | ✅ 全部通过 |
+- 已达到不可篡改工程档案系统标准；
+- 已完成多实例高可用；
+- 已完成异步 AI 任务平台；
+- 已完成所有浏览器/移动设备/灾备/安全验收。
 
----
+## 7. 下一轮 QA 门禁顺序
 
-## 九、结论
+1. 为日报、影像、问题的不可物理删除规则补回归测试；
+2. 两项目 × 五角色做反向授权测试，重点覆盖问题字段更新/作废；
+3. 增加关键浏览器 E2E：登录 → 手机上传 → AI 识别 → 日报 → 审批 → 问题销项 → 证据导出；
+4. 将移动离线保存/恢复联网续传纳入 Playwright 或等价测试；
+5. 增加 Docker Compose 冒烟和数据库备份恢复演练；
+6. AI 异步化后再增加任务幂等、并发、超时和重试测试。
 
-**智眸·工笔生产级全栈系统**通过了全部 QA 测试验证。系统架构设计合理，代码实现质量高，前后端类型完全对齐，AI 多模型服务层配置完整，日报状态机严格正确，Docker 部署配置完备。系统具备生产级部署能力，满足 PRD v2.0 全部 P0 需求。
-
-**建议**：在正式部署前，将 `.env` 中的 `JWT_SECRET` 配置为强随机密钥，并根据实际 AI 供应商申请 API Key 以启用真实 AI 识别能力。
-
----
-
-*— 报告结束 —*
+当前实现事实与完整缺口清单见 `docs/CURRENT_STATE.md`。
