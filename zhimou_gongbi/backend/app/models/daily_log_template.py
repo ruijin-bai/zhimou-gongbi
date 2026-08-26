@@ -5,13 +5,13 @@
 project_id 为空 = 全局默认模板（无项目专属模板时兜底）。
 """
 import uuid
-from datetime import datetime, timezone
 
 from sqlalchemy import Column, String, Boolean, DateTime, Integer, JSON, ForeignKey
 from sqlalchemy.orm import relationship
 
 from app.core.db_types import StrSafeUUID
 from app.database import Base
+from app.utils.time import utcnow_naive
 
 
 class DailyLogTemplate(Base):
@@ -29,8 +29,8 @@ class DailyLogTemplate(Base):
     sections = Column(JSON, nullable=False, comment="字段配置 [{key,label,field_type,required,unit,aggregation,...}]")
     version = Column(Integer, nullable=False, default=1, comment="字段定义版本；变更后递增")
     is_active = Column(Boolean, default=True, nullable=False, comment="是否启用")
-    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="创建时间")
-    updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False, comment="更新时间")
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False, comment="创建时间（UTC）")
+    updated_at = Column(DateTime, default=utcnow_naive, onupdate=utcnow_naive, nullable=False, comment="更新时间（UTC）")
 
     project = relationship("Project")
 
