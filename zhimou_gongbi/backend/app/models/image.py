@@ -2,7 +2,7 @@
 import enum
 import uuid
 
-from sqlalchemy import Column, String, BigInteger, DateTime, ForeignKey, Enum as SAEnum, JSON, Text
+from sqlalchemy import Column, String, BigInteger, Integer, DateTime, ForeignKey, Enum as SAEnum, JSON, Text, UniqueConstraint
 from app.core.db_types import StrSafeUUID
 from sqlalchemy.orm import relationship
 
@@ -28,6 +28,14 @@ class RecognitionStatus(str, enum.Enum):
 class SiteImage(Base):
     """现场影像表"""
     __tablename__ = "site_images"
+    __table_args__ = (
+        UniqueConstraint(
+            "uploaded_by",
+            "client_upload_id",
+            "client_file_index",
+            name="uq_site_images_mobile_upload_item",
+        ),
+    )
 
     id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     project_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属项目")
@@ -43,6 +51,8 @@ class SiteImage(Base):
     capture_method = Column(SAEnum(CaptureMethod), nullable=False, default=CaptureMethod.phone, comment="采集方式")
     recognition_status = Column(SAEnum(RecognitionStatus), nullable=False, default=RecognitionStatus.pending, comment="识别状态")
     uploaded_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=False, comment="上传人")
+    client_upload_id = Column(String(64), nullable=True, comment="客户端上传批次幂等ID")
+    client_file_index = Column(Integer, nullable=True, comment="客户端上传批次内文件序号")
     exif_data = Column(JSON, nullable=True, comment="EXIF元数据")
     remark = Column(Text, nullable=True, comment="备注")
     created_at = Column(DateTime, default=utcnow_naive, nullable=False, comment="上传时间（UTC）")
