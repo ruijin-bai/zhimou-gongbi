@@ -1,11 +1,11 @@
 """Issue 现场问题表 ORM 模型
 
 问题管理闭环：发现 → 派发（责任单位/期限）→ 整改 → 复查 → 销项。
-issues 从"日报里的文本"升级为可跟踪的实体，支持状态流转与周报量化（新增/销项/遗留）。
+每个关键动作保存独立操作人和时间，避免仅凭最终状态推断全过程。
 """
 import enum
 import uuid
-from datetime import datetime, date, timezone
+from datetime import datetime, timezone
 
 from sqlalchemy import Column, String, Date, DateTime, Text, ForeignKey, Enum as SAEnum
 from sqlalchemy.orm import relationship
@@ -15,13 +15,12 @@ from app.database import Base
 
 
 class IssueStatus(str, enum.Enum):
-    """问题状态枚举"""
-    open = "open"              # 待整改
-    dispatched = "dispatched"  # 已派发
-    rectifying = "rectifying"  # 整改中
-    resolved = "resolved"      # 已整改（待复查）
-    closed = "closed"          # 已销项
-    voided = "voided"          # 作废
+    open = "open"
+    dispatched = "dispatched"
+    rectifying = "rectifying"
+    resolved = "resolved"
+    closed = "closed"
+    voided = "voided"
 
 
 class Issue(Base):
@@ -38,10 +37,24 @@ class Issue(Base):
     responsibility = Column(String(100), nullable=True, comment="责任单位/责任人")
     deadline = Column(Date, nullable=True, comment="整改期限")
     status = Column(SAEnum(IssueStatus), nullable=False, default=IssueStatus.open, index=True, comment="状态")
+
     created_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=False, comment="发现人")
     created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="发现时间")
     updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False, comment="更新时间")
+
+    dispatched_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, comment="派发人")
+    dispatched_at = Column(DateTime, nullable=True, comment="派发时间")
+    rectifying_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, comment="整改接收/启动人")
+    rectifying_at = Column(DateTime, nullable=True, comment="整改开始时间")
+    rectification_submitted_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, comment="整改提交人")
+    rectification_submitted_at = Column(DateTime, nullable=True, comment="整改提交时间")
+    reviewed_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, comment="复查人")
+    reviewed_at = Column(DateTime, nullable=True, comment="复查时间")
+    closed_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, comment="销项人")
     resolved_at = Column(DateTime, nullable=True, comment="销项时间")
+    voided_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, comment="作废人")
+    voided_at = Column(DateTime, nullable=True, comment="作废时间")
+
     rectification_note = Column(Text, nullable=True, comment="整改说明")
     review_note = Column(Text, nullable=True, comment="复查结论")
     discovery_image_id = Column(String(36), nullable=True, comment="发现影像ID")
