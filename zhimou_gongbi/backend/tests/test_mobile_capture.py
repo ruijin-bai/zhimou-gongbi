@@ -1,5 +1,6 @@
 """手机采集端影像上传契约回归。"""
 import io
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -107,3 +108,79 @@ def test_mobile_upload_rejects_partial_location(client: TestClient):
     )
     assert response.status_code == 422
     assert "经纬度必须同时提供" in response.json()["message"]
+
+
+def test_mobile_upload_idempotency_replays_without_duplicate(client: TestClient, tmp_path):
+    token = _login(client)
+    headers = _headers(token)
+    image_api.image_service.storage.upload_dir = str(tmp_path)
+    suffix = uuid4().hex[:8]
+
+    project_response = client.post(
+        f"{BASE}/projects",
+        headers=headers,
+        json={"name": f"幂等回归项目-{suffix}", "code": f"QA-IDEMP-{suffix}"},
+    )
+    assert project_response.status_code == 200, project_response.text
+    project_id = project_response.json()["data"]["id"]
+    image_ids: list[str] = []
+    try:
+        workpoint_response = client.post(
+            f"{BASE}/workpoints",
+            headers=headers,
+            json={
+                "project_id": project_id,
+                "name": "幂等上传末级节点",
+                "node_type": "inspection_batch",
+            },
+        )
+        assert workpoint_response.status_code == 200, workpoint_response.text
+        workpoint_id = workpoint_response.json()["data"]["id"]
+        client_upload_id = f"mobile-{uuid4()}"
+        data = {
+            "project_id": project_id,
+            "workpoint_id": workpoint_id,
+            "capture_method": "phone",
+            "capture_time": "2026-08-26T12:00:00Z",
+            "remark": "弱网重试幂等验证",
+            "client_upload_id": client_upload_id,
+        }
+        files = [
+            ("files", ("retry-a.jpg", _jpeg_bytes(), "image/jpeg")),
+            ("files", ("retry-b.jpg", _jpeg_bytes(), "image/jpeg")),
+        ]
+
+        first = client.post(f"{BASE}/images/upload", headers=headers, data=data, files=files)
+        assert first.status_code == 200, first.text
+        first_ids = [item["id"] for item in first.json()["data"]]
+        image_ids.extend(first_ids)
+
+        replay = client.post(f"{BASE}/images/upload", headers=headers, data=data, files=files)
+        assert replay.status_code == 200, replay.text
+        assert [item["id"] for item in replay.json()["data"]] == first_ids
+        assert "安全复用" in replay.json()["message"]
+
+        listed = client.get(
+            f"{BASE}/images?project_id={project_id}&workpoint_id={workpoint_id}&page_size=100",
+            headers=headers,
+        )
+        assert listed.status_code == 200, listed.text
+        names = [item["original_filename"] for item in listed.json()["data"]["items"]]
+        assert names.count("retry-a.jpg") == 1
+        assert names.count("retry-b.jpg") == 1
+
+        conflict = client.post(
+            f"{BASE}/images/upload",
+            headers=headers,
+            data=data,
+            files=[
+                ("files", ("retry-a.jpg", _jpeg_bytes(), "image/jpeg")),
+                ("files", ("different-name.jpg", _jpeg_bytes(), "image/jpeg")),
+            ],
+        )
+        assert conflict.status_code == 422, conflict.text
+        assert "不同的上传批次" in conflict.json()["message"]
+    finally:
+        for image_id in image_ids:
+            client.delete(f"{BASE}/images/{image_id}", headers=headers)
+        client.delete(f"{BASE}/projects/{project_id}?force=true", headers=headers)
