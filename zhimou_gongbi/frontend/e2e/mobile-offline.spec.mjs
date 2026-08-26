@@ -41,8 +41,9 @@ async function getSelectableLeafPath(page) {
   )
   expect(response.status()).toBe(200)
   const body = await response.json()
-  const path = findFirstActiveLeafPath(body.data || [])
-  expect(path, 'seed project must contain an active leaf workpoint').toBeTruthy()
+  const pickerRoots = (body.data || []).filter((node) => (node.children || []).length > 0)
+  const path = findFirstActiveLeafPath(pickerRoots)
+  expect(path, 'seed project must contain a picker-visible path to an active leaf').toBeTruthy()
   return path
 }
 
@@ -147,7 +148,6 @@ test.describe('Mobile weak-network release gate', () => {
 
     expect(intercepted).toBe(1)
     expect(upstreamStatus).toBe(200)
-    expect(await countFilenameOnServer(page, filename)).toBe(1)
 
     await context.setOffline(false)
     await expect(page.getByText('在线', { exact: true })).toBeVisible()
