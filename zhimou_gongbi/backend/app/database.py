@@ -17,16 +17,10 @@ from sqlalchemy import event
 from app.config import settings
 
 logger = logging.getLogger(__name__)
-
-# 判断是否为 SQLite（开发环境）
 _is_sqlite = settings.DATABASE_URL.startswith("sqlite")
 
-# 异步引擎
 if _is_sqlite:
-    engine = create_async_engine(
-        settings.DATABASE_URL,
-        echo=settings.DEBUG,
-    )
+    engine = create_async_engine(settings.DATABASE_URL, echo=settings.DEBUG)
 else:
     engine = create_async_engine(
         settings.DATABASE_URL,
@@ -36,7 +30,6 @@ else:
         pool_pre_ping=True,
     )
 
-# 异步会话工厂
 async_session_factory = async_sessionmaker(
     engine,
     class_=AsyncSession,
@@ -45,13 +38,11 @@ async_session_factory = async_sessionmaker(
 
 
 class Base(DeclarativeBase):
-    """ORM 基类"""
     pass
 
 
 @event.listens_for(Engine, "connect")
 def _set_sqlite_pragma(dbapi_connection, connection_record):
-    """SQLite 需显式开启外键约束，否则 ON DELETE CASCADE / SET NULL 不生效。"""
     if _is_sqlite:
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
@@ -59,7 +50,6 @@ def _set_sqlite_pragma(dbapi_connection, connection_record):
 
 
 async def get_db() -> AsyncSession:
-    """获取数据库会话（FastAPI 依赖注入）"""
     async with async_session_factory() as session:
         try:
             yield session
@@ -73,10 +63,10 @@ async def get_db() -> AsyncSession:
 
 def _ensure_sqlite_missing_columns(conn) -> None:
     """SQLite 开发库：create_all 只建表不加列，这里幂等补齐新增列（生产走 Alembic）。"""
-    from sqlalchemy import text
     wp_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(workpoints)")).fetchall()}
     if "unit_price" not in wp_cols:
         conn.execute(text("ALTER TABLE workpoints ADD COLUMN unit_price NUMERIC(18,2)"))
+
     dl_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(daily_logs)")).fetchall()}
     if "crew" not in dl_cols:
         conn.execute(text("ALTER TABLE daily_logs ADD COLUMN crew VARCHAR(100)"))
@@ -92,26 +82,46 @@ def _ensure_sqlite_missing_columns(conn) -> None:
         conn.execute(text("ALTER TABLE daily_logs ADD COLUMN template_version INTEGER"))
     if "template_snapshot" not in dl_cols:
         conn.execute(text("ALTER TABLE daily_logs ADD COLUMN template_snapshot JSON"))
+
     tpl_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(daily_log_templates)")).fetchall()}
     if tpl_cols and "version" not in tpl_cols:
         conn.execute(text("ALTER TABLE daily_log_templates ADD COLUMN version INTEGER NOT NULL DEFAULT 1"))
+
     img_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(site_images)")).fetchall()}
     if "file_size_bytes" not in img_cols:
         conn.execute(text("ALTER TABLE site_images ADD COLUMN file_size_bytes BIGINT"))
+
     rr_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(recognition_results)")).fetchall()}
     if "is_demo" not in rr_cols:
         conn.execute(text("ALTER TABLE recognition_results ADD COLUMN is_demo BOOLEAN NOT NULL DEFAULT 0"))
     if "needs_review" not in rr_cols:
         conn.execute(text("ALTER TABLE recognition_results ADD COLUMN needs_review BOOLEAN NOT NULL DEFAULT 0"))
 
+    issue_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(issues)")).fetchall()}
+    if issue_cols:
+        issue_audit_columns = {
+            "dispatched_by": "VARCHAR(36)",
+            "dispatched_at": "DATETIME",
+            "rectifying_by": "VARCHAR(36)",
+            "rectifying_at": "DATETIME",
+            "rectification_submitted_by": "VARCHAR(36)",
+            "rectification_submitted_at": "DATETIME",
+            "reviewed_by": "VARCHAR(36)",
+            "reviewed_at": "DATETIME",
+            "closed_by": "VARCHAR(36)",
+            "voided_by": "VARCHAR(36)",
+            "voided_at": "DATETIME",
+        }
+        for column, sql_type in issue_audit_columns.items():
+            if column not in issue_cols:
+                conn.execute(text(f"ALTER TABLE issues ADD COLUMN {column} {sql_type}"))
+
 
 async def init_db() -> None:
     """初始化数据库。
 
-    - SQLite 开发库：create_all 直接按 ORM 建表（幂等，不重建已存在的表/列），
-      再补幂等补齐新增列（_ensure_sqlite_missing_columns）。
-    - PostgreSQL 生产库：schema 只由启动前的 `alembic upgrade head` 创建或升级；
-      此处仅验证 alembic_version 存在，避免 ORM 自动建表掩盖迁移失败或 schema 漂移。
+    - SQLite 开发库：create_all 直接按 ORM 建表，再幂等补齐新增列。
+    - PostgreSQL 生产库：schema 只由 `alembic upgrade head` 管理；此处只验证版本。
     """
     if _is_sqlite:
         async with engine.begin() as conn:
@@ -131,6 +141,7 @@ async def init_db() -> None:
         raise RuntimeError(
             "PostgreSQL schema 缺少 Alembic 版本记录；请先执行 `alembic upgrade head`"
         )
+
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
