@@ -15,19 +15,55 @@ async function mobileLogin(page) {
   await expect(page.getByLabel('当前项目')).toBeEnabled()
 }
 
+function findFirstActiveLeafPath(nodes, path = []) {
+  for (const node of nodes) {
+    const children = node.children || []
+    if (children.length) {
+      const found = findFirstActiveLeafPath(children, [...path, node.id])
+      if (found) return found
+    } else if (node.status === 'active') {
+      return [...path, node.id]
+    }
+  }
+  return null
+}
+
+async function getSelectableLeafPath(page) {
+  const token = await page.evaluate(() => localStorage.getItem('zhimou:mobile:token'))
+  const projectId = await page.getByLabel('当前项目').inputValue()
+  expect(token).toBeTruthy()
+  expect(projectId).toBeTruthy()
+
+  const origin = new URL(page.url()).origin
+  const response = await page.request.get(
+    `${origin}/api/v1/workpoints/tree?project_id=${encodeURIComponent(projectId)}`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  )
+  expect(response.status()).toBe(200)
+  const body = await response.json()
+  const path = findFirstActiveLeafPath(body.data || [])
+  expect(path, 'seed project must contain an active leaf workpoint').toBeTruthy()
+  return path
+}
+
 async function selectFirstLeaf(page) {
+  const path = await getSelectableLeafPath(page)
   await page.getByRole('button', { name: /选择分部分项/ }).click()
   const dialog = page.getByRole('dialog', { name: '选择分部分项' })
   await expect(dialog).toBeVisible()
-  const confirm = dialog.getByRole('button', { name: '确认选择' })
 
-  for (let depth = 0; depth < 8 && await confirm.isDisabled(); depth += 1) {
-    const selects = dialog.locator('select')
-    const last = selects.last()
-    await expect(last.locator('option')).not.toHaveCount(1)
-    await last.selectOption({ index: 1 })
+  for (let levelIndex = 0; levelIndex < path.length; levelIndex += 1) {
+    const nodeId = path[levelIndex]
+    const select = dialog.locator('select').nth(levelIndex)
+    await expect(select).toBeVisible()
+    await expect.poll(
+      async () => select.locator(`option[value="${nodeId}"]`).count(),
+      { message: `workpoint level ${levelIndex + 1} should contain ${nodeId}` },
+    ).toBe(1)
+    await select.selectOption(nodeId)
   }
 
+  const confirm = dialog.getByRole('button', { name: '确认选择' })
   await expect(confirm).toBeEnabled()
   await confirm.click()
   await expect(dialog).toBeHidden()
@@ -43,10 +79,29 @@ async function setGalleryFile(page, filename, submitButtonName) {
   await expect(page.getByRole('button', { name: submitButtonName })).toBeEnabled()
 }
 
-async function expectQueuedThenSynced(page) {
+async function expectQueueStored(page) {
   await expect(page.getByText('待上传', { exact: true }).first()).toBeVisible()
   await expect(page.getByText('1 个文件', { exact: true }).first()).toBeVisible()
+}
+
+async function expectQueueSynced(page) {
   await expect(page.getByText('没有待上传的现场数据')).toBeVisible({ timeout: 15_000 })
+}
+
+async function countFilenameOnServer(page, filename) {
+  const token = await page.evaluate(() => localStorage.getItem('zhimou:mobile:token'))
+  const projectId = await page.getByLabel('当前项目').inputValue()
+  expect(token).toBeTruthy()
+  expect(projectId).toBeTruthy()
+
+  const origin = new URL(page.url()).origin
+  const response = await page.request.get(
+    `${origin}/api/v1/images?project_id=${encodeURIComponent(projectId)}&page_size=100`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  )
+  expect(response.status()).toBe(200)
+  const body = await response.json()
+  return body.data.items.filter((item) => item.original_filename === filename).length
 }
 
 test.describe('Mobile weak-network release gate', () => {
@@ -61,17 +116,15 @@ test.describe('Mobile weak-network release gate', () => {
     await setGalleryFile(page, filename, '保存到待传队列')
     await page.getByRole('button', { name: '保存到待传队列' }).click()
     await expect(page.getByText('当前离线，影像已保存到本机待传队列')).toBeVisible()
-    await expect(page.getByText('1 个文件', { exact: true }).first()).toBeVisible()
+    await expectQueueStored(page)
 
     await context.setOffline(false)
     await expect(page.getByText('在线', { exact: true })).toBeVisible()
-    await expectQueuedThenSynced(page)
-
-    await page.getByRole('button', { name: /最近/ }).click()
-    await expect(page.getByText(filename, { exact: true })).toBeVisible({ timeout: 10_000 })
+    await expectQueueSynced(page)
+    await expect.poll(() => countFilenameOnServer(page, filename), { timeout: 10_000 }).toBe(1)
   })
 
-  test('lost success response retries without creating duplicate image', async ({ page }) => {
+  test('lost success response retries without creating duplicate image', async ({ page, context }) => {
     await mobileLogin(page)
     await selectFirstLeaf(page)
 
@@ -82,30 +135,23 @@ test.describe('Mobile weak-network release gate', () => {
       intercepted += 1
       const response = await route.fetch()
       upstreamStatus = response.status()
+      await context.setOffline(true)
       await route.abort('failed')
     }, { times: 1 })
 
     await setGalleryFile(page, filename, '提交到影像库')
     await page.getByRole('button', { name: '提交到影像库' }).click()
+    await expect(page.getByText('离线', { exact: true })).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText('网络中断，影像已转入本机待传队列')).toBeVisible({ timeout: 15_000 })
-    await expectQueuedThenSynced(page)
+    await expectQueueStored(page)
 
     expect(intercepted).toBe(1)
     expect(upstreamStatus).toBe(200)
+    expect(await countFilenameOnServer(page, filename)).toBe(1)
 
-    const token = await page.evaluate(() => localStorage.getItem('zhimou:mobile:token'))
-    const projectId = await page.getByLabel('当前项目').inputValue()
-    expect(token).toBeTruthy()
-    expect(projectId).toBeTruthy()
-
-    const origin = new URL(page.url()).origin
-    const response = await page.request.get(
-      `${origin}/api/v1/images?project_id=${encodeURIComponent(projectId)}&page_size=100`,
-      { headers: { Authorization: `Bearer ${token}` } },
-    )
-    expect(response.status()).toBe(200)
-    const body = await response.json()
-    const matches = body.data.items.filter((item) => item.original_filename === filename)
-    expect(matches).toHaveLength(1)
+    await context.setOffline(false)
+    await expect(page.getByText('在线', { exact: true })).toBeVisible()
+    await expectQueueSynced(page)
+    await expect.poll(() => countFilenameOnServer(page, filename), { timeout: 10_000 }).toBe(1)
   })
 })
