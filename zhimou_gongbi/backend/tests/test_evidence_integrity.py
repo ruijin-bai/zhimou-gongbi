@@ -23,7 +23,9 @@ from app.schemas.issue import IssueUpdate
 
 
 def _user(role: UserRole) -> User:
-    return User(username=f"u-{role.value}", password_hash="x", role=role)
+    return User(
+        username=f"u-{role.value}", password_hash="x", full_name=role.value, role=role,
+    )
 
 
 def test_issue_update_permissions_are_action_scoped():
@@ -64,7 +66,9 @@ async def _formal_evidence_cannot_be_physically_deleted():
 
     async with Session() as db:
         project = Project(name="证据保护测试", code="EVIDENCE-QA")
-        user = User(username="evidence-qa", password_hash="x", role=UserRole.admin)
+        user = User(
+            username="evidence-qa", password_hash="x", full_name="QA", role=UserRole.admin,
+        )
         db.add_all([project, user])
         await db.flush()
         workpoint = Workpoint(project_id=project.id, name="路基")
