@@ -1,14 +1,14 @@
 """DailyLog 日报表 + DailyLogImage 关联表"""
 import enum
 import uuid
-from datetime import datetime, date, timezone
+from datetime import date
 
 from sqlalchemy import Column, String, Date, Integer, DateTime, ForeignKey, Enum as SAEnum, Text, Boolean, Numeric, JSON, UniqueConstraint
-from sqlalchemy import UUID
 from app.core.db_types import StrSafeUUID
 from sqlalchemy.orm import relationship
 
 from app.database import Base
+from app.utils.time import utcnow_naive
 
 
 class DailyLogStatus(str, enum.Enum):
@@ -54,14 +54,14 @@ class DailyLog(Base):
     status = Column(SAEnum(DailyLogStatus), nullable=False, default=DailyLogStatus.draft, comment="状态")
     created_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=False, comment="编制人")
     version = Column(Integer, default=1, nullable=False, comment="版本号")
-    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="创建时间")
-    updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False, comment="更新时间")
-    submitted_at = Column(DateTime, nullable=True, comment="提交时间")
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False, comment="创建时间（UTC）")
+    updated_at = Column(DateTime, default=utcnow_naive, onupdate=utcnow_naive, nullable=False, comment="更新时间（UTC）")
+    submitted_at = Column(DateTime, nullable=True, comment="提交时间（UTC）")
     # 三级审批签名（交工资料"编制/复核/批准"）：
     # 编制 = created_by；复核 = submitted_by（提交复核人）；批准 = approved_by/approved_at
     submitted_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=True, comment="复核人（提交人）")
     approved_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=True, comment="批准人")
-    approved_at = Column(DateTime, nullable=True, comment="批准时间")
+    approved_at = Column(DateTime, nullable=True, comment="批准时间（UTC）")
     # 试点量化埋点：AI 草稿原始快照（from-recognition 创建时写入，提交时与最终内容对比算修改比）
     ai_generated = Column(Boolean, default=False, nullable=False, comment="是否由 AI 识别生成")
     ai_draft_snapshot = Column(JSON, nullable=True, comment="AI 草稿原始内容快照")
@@ -85,7 +85,7 @@ class DailyLogImage(Base):
     id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     daily_log_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("daily_logs.id", ondelete="CASCADE"), nullable=False, index=True, comment="日报ID")
     image_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("site_images.id", ondelete="CASCADE"), nullable=False, index=True, comment="影像ID")
-    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="关联时间")
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False, comment="关联时间（UTC）")
 
     # 关系
     daily_log = relationship("DailyLog", back_populates="images")
@@ -104,7 +104,7 @@ class DailyLogVersion(Base):
     version = Column(Integer, nullable=False, comment="版本号（编辑前的最新版本）")
     data = Column(Text, nullable=False, comment="该版本内容快照（JSON）")
     created_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=True, comment="操作人")
-    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="快照时间")
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False, comment="快照时间（UTC）")
 
     def __repr__(self) -> str:
         return f"<DailyLogVersion log={self.daily_log_id} v{self.version}>"
@@ -134,7 +134,7 @@ class DailyLogFieldValue(Base):
     unit = Column(String(30), nullable=True)
     source = Column(String(20), nullable=False, default="manual", comment="manual/ai/import/system")
     is_confirmed = Column(Boolean, nullable=False, default=True, comment="人工确认状态")
-    updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False)
+    updated_at = Column(DateTime, default=utcnow_naive, onupdate=utcnow_naive, nullable=False)
 
     daily_log = relationship("DailyLog", back_populates="field_values")
 

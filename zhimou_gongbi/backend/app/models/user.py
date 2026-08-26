@@ -1,11 +1,10 @@
 """User 用户表 ORM 模型"""
 import enum
 import uuid
-from datetime import datetime, timezone
 
 from sqlalchemy import Column, String, Boolean, DateTime, Enum as SAEnum, ForeignKey
-from sqlalchemy import UUID
 from app.core.db_types import StrSafeUUID
+from app.utils.time import utcnow_naive
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -38,8 +37,8 @@ class User(Base):
         index=True,
         comment="«deprecated» 归属项目（admin 为 NULL=全局可见），新逻辑使用 project_links",
     )
-    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="创建时间")
-    updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False, comment="更新时间")
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False, comment="创建时间（UTC）")
+    updated_at = Column(DateTime, default=utcnow_naive, onupdate=utcnow_naive, nullable=False, comment="更新时间（UTC）")
 
     # 关系
     uploaded_images = relationship("SiteImage", back_populates="uploader", foreign_keys="SiteImage.uploaded_by")

@@ -1,13 +1,13 @@
 """RecognitionResult 识别结果表 ORM 模型"""
 import enum
 import uuid
-from datetime import datetime, timezone
 
 from sqlalchemy import Column, String, Float, DateTime, ForeignKey, Enum as SAEnum, JSON, Text, Boolean
 from sqlalchemy.orm import relationship
 from app.core.db_types import StrSafeUUID
 
 from app.database import Base
+from app.utils.time import utcnow_naive
 
 
 class RecognitionSource(str, enum.Enum):
@@ -61,11 +61,11 @@ class RecognitionResult(Base):
         StrSafeUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True, index=True, comment="最近一次人工确认/驳回人",
     )
-    reviewed_at = Column(DateTime, nullable=True, comment="最近一次人工确认/驳回时间")
+    reviewed_at = Column(DateTime, nullable=True, comment="最近一次人工确认/驳回时间（UTC）")
     review_note = Column(Text, nullable=True, comment="人工复核说明/驳回原因")
 
-    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="识别时间")
-    updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False, comment="更新时间")
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False, comment="识别时间（UTC）")
+    updated_at = Column(DateTime, default=utcnow_naive, onupdate=utcnow_naive, nullable=False, comment="更新时间（UTC）")
 
     # 关系
     image = relationship("SiteImage", back_populates="recognition_result")

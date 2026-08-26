@@ -1,14 +1,14 @@
 """WeeklyReport 周报 + MonthlyReport 月报 ORM 模型"""
 import enum
 import uuid
-from datetime import datetime, date, timezone
+from datetime import date
 
 from sqlalchemy import Column, String, Date, Integer, DateTime, ForeignKey, Enum as SAEnum, Text, Numeric
-from sqlalchemy import UUID
 from app.core.db_types import StrSafeUUID
 from sqlalchemy.orm import relationship
 
 from app.database import Base
+from app.utils.time import utcnow_naive
 
 
 class ReportStatus(str, enum.Enum):
@@ -41,8 +41,8 @@ class WeeklyReport(Base):
     completion_percent = Column(Integer, nullable=True, comment="完成度%")
     status = Column(SAEnum(ReportStatus), nullable=False, default=ReportStatus.draft, comment="状态")
     version = Column(Integer, default=1, nullable=False, comment="版本号")
-    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="创建时间")
-    updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False, comment="更新时间")
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False, comment="创建时间（UTC）")
+    updated_at = Column(DateTime, default=utcnow_naive, onupdate=utcnow_naive, nullable=False, comment="更新时间（UTC）")
 
     # 关系
     project = relationship("Project", back_populates="weekly_reports")
@@ -75,8 +75,8 @@ class MonthlyReport(Base):
     completion_percent = Column(Integer, nullable=True, comment="完成度%")
     status = Column(SAEnum(ReportStatus), nullable=False, default=ReportStatus.draft, comment="状态")
     version = Column(Integer, default=1, nullable=False, comment="版本号")
-    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="创建时间")
-    updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False, comment="更新时间")
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False, comment="创建时间（UTC）")
+    updated_at = Column(DateTime, default=utcnow_naive, onupdate=utcnow_naive, nullable=False, comment="更新时间（UTC）")
 
     # 关系
     project = relationship("Project", back_populates="monthly_reports")

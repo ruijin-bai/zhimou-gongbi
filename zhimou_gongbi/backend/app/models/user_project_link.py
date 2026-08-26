@@ -1,8 +1,7 @@
 """UserProjectLink 用户-项目多对多关联表 ORM 模型"""
-from datetime import datetime, timezone
-
 from sqlalchemy import Column, DateTime, ForeignKey
 from app.core.db_types import StrSafeUUID
+from app.utils.time import utcnow_naive
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -31,14 +30,8 @@ class UserProjectLink(Base):
         nullable=False,
         comment="项目标识",
     )
-    created_at = Column(
-        DateTime,
-        default=datetime.now(timezone.utc),
-        nullable=False,
-        comment="分配时间",
-    )
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False, comment="分配时间（UTC）")
 
-    # 关系
     user = relationship("User", back_populates="project_links")
     project = relationship("Project", back_populates="member_links")
 

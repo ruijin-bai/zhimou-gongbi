@@ -8,11 +8,12 @@ Schema 事实源约定：
 禁止在生产代码里并行维护 create_all/手写 ALTER/Alembic 三套 schema 路径。
 """
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
+
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
-from sqlalchemy.orm import DeclarativeBase
-from sqlalchemy import Engine, text
-from sqlalchemy import event
+from sqlalchemy.orm import DeclarativeBase, Session
+from sqlalchemy import DateTime, Engine, event, inspect, text
 
 from app.config import settings
 
@@ -47,6 +48,30 @@ def _set_sqlite_pragma(dbapi_connection, connection_record):
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
+
+
+@event.listens_for(Session, "before_flush")
+def _normalize_timestamp_without_timezone(session, flush_context, instances) -> None:
+    """防止 aware datetime 写入 ``TIMESTAMP WITHOUT TIME ZONE``。
+
+    当前 Alembic 历史 schema 的普通 ``DateTime`` 列均按 UTC-naive 持久化。
+    API 输入（例如带 ``Z`` 的拍摄时间）可能是 aware datetime，因此在 ORM flush
+    边界统一转换为 UTC-naive。声明为 ``DateTime(timezone=True)`` 的列不受影响。
+
+    只检查实例当前已载入的属性，避免 flush 钩子为读取过期/延迟列再触发 SQL。
+    """
+    candidates = session.new.union(session.dirty)
+    for obj in candidates:
+        state = inspect(obj)
+        for prop in state.mapper.column_attrs:
+            column = prop.columns[0]
+            if not isinstance(column.type, DateTime) or getattr(column.type, "timezone", False):
+                continue
+            if prop.key not in state.dict:
+                continue
+            value = state.dict[prop.key]
+            if isinstance(value, datetime) and value.tzinfo is not None:
+                setattr(obj, prop.key, value.astimezone(timezone.utc).replace(tzinfo=None))
 
 
 async def get_db() -> AsyncSession:

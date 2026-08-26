@@ -5,12 +5,12 @@
 """
 import enum
 import uuid
-from datetime import datetime, timezone
 
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, JSON, String, Text
 
 from app.core.db_types import StrSafeUUID
 from app.database import Base
+from app.utils.time import utcnow_naive
 
 
 class RecognitionJobStatus(str, enum.Enum):
@@ -45,10 +45,10 @@ class RecognitionJob(Base):
     # 为后续“人工判定 AI 是否可用、应如何修正”预留，不与识别原始结果混存。
     human_feedback = Column(JSON, nullable=True)
     feedback_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    feedback_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False)
-    started_at = Column(DateTime, nullable=True)
-    completed_at = Column(DateTime, nullable=True)
+    feedback_at = Column(DateTime, nullable=True, comment="反馈时间（UTC）")
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False, comment="创建时间（UTC）")
+    started_at = Column(DateTime, nullable=True, comment="开始时间（UTC）")
+    completed_at = Column(DateTime, nullable=True, comment="完成时间（UTC）")
 
     def __repr__(self) -> str:
         return f"<RecognitionJob {self.id} ({self.status})>"
