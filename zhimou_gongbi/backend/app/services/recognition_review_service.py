@@ -3,7 +3,8 @@
 原则：
 - AI/规则识别结果是“建议”，不是正式工程数据；
 - 每次重新识别或人工编辑识别文本后，都必须重新明确确认；
-- AI 生成日报可先形成草稿，但进入提交/批准链路前必须通过本服务的后端门禁。
+- AI 生成日报可先形成草稿，但进入提交/批准链路前必须通过本服务的后端门禁；
+- 当前复核状态保存在 RecognitionResult，历次确认/驳回/撤销同时写 OperationLog，不覆盖历史。
 """
 from datetime import datetime, timezone
 from typing import Optional
@@ -14,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import NotFoundException, ValidationException
 from app.models.daily_log import DailyLog, DailyLogFieldValue, DailyLogImage
 from app.models.image import SiteImage
+from app.models.operation_log import OperationLog
 from app.models.recognition import RecognitionResult, RecognitionReviewStatus
 
 
@@ -45,6 +47,24 @@ def recognition_result_to_dict(rec: RecognitionResult) -> dict:
     }
 
 
+async def _audit_review(
+    db: AsyncSession,
+    rec: RecognitionResult,
+    action: str,
+    user_id: str,
+    remark: Optional[str],
+) -> None:
+    """写不可变操作日志，保证当前状态变化后仍可追溯历史确认/驳回。"""
+    db.add(OperationLog(
+        entity_type="recognition_result",
+        entity_id=rec.id,
+        action=action,
+        operator_id=user_id,
+        remark=remark,
+    ))
+    await db.flush()
+
+
 class RecognitionReviewService:
     @staticmethod
     async def get_result_model(db: AsyncSession, result_id: str) -> RecognitionResult:
@@ -74,8 +94,17 @@ class RecognitionReviewService:
         return image
 
     @staticmethod
-    async def mark_pending(db: AsyncSession, rec: RecognitionResult) -> dict:
+    async def mark_pending(
+        db: AsyncSession,
+        rec: RecognitionResult,
+        user_id: Optional[str] = None,
+        reason: str = "识别结果发生变化，撤销旧人工确认",
+    ) -> dict:
         """重新识别/编辑后撤销旧确认，强制再次人工复核。"""
+        previous_status = rec.review_status or RecognitionReviewStatus.pending_review.value
+        had_review = bool(rec.reviewed_by or rec.reviewed_at)
+        if user_id and (previous_status != RecognitionReviewStatus.pending_review.value or had_review):
+            await _audit_review(db, rec, "review_reset", user_id, reason)
         rec.review_status = RecognitionReviewStatus.pending_review.value
         rec.reviewed_by = None
         rec.reviewed_at = None
@@ -90,10 +119,12 @@ class RecognitionReviewService:
         user_id: str,
         note: Optional[str] = None,
     ) -> dict:
+        review_note = note.strip() if note and note.strip() else None
         rec.review_status = RecognitionReviewStatus.confirmed.value
         rec.reviewed_by = user_id
         rec.reviewed_at = datetime.now(timezone.utc)
-        rec.review_note = note.strip() if note and note.strip() else None
+        rec.review_note = review_note
+        await _audit_review(db, rec, "confirm", user_id, review_note or "人工确认识别结果")
         await db.flush()
         return recognition_result_to_dict(rec)
 
@@ -111,6 +142,7 @@ class RecognitionReviewService:
         rec.reviewed_by = user_id
         rec.reviewed_at = datetime.now(timezone.utc)
         rec.review_note = reason
+        await _audit_review(db, rec, "reject", user_id, reason)
         await db.flush()
         return recognition_result_to_dict(rec)
 
