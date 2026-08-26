@@ -14,6 +14,7 @@ import { issuesApi, type Issue, type IssueStats } from '../api/issues'
 import { imagesApi } from '../api/images'
 import { workpointsApi } from '../api/workpoints'
 import { useProject } from '../store/ProjectContext'
+import { useAuth } from '../hooks/useAuth'
 import { useToastError } from '../hooks/useToastError'
 import type { Workpoint, SiteImage } from '../types'
 
@@ -26,20 +27,12 @@ const STATUS_LABELS: Record<Issue['status'], string> = {
   voided: '已作废',
 }
 const STATUS_COLORS: Record<Issue['status'], string> = {
-  open: '#C0392B',
-  dispatched: '#7C5CBF',
-  rectifying: '#E0A100',
-  resolved: '#3D83BD',
-  closed: '#2E7D5B',
-  voided: '#718096',
+  open: '#C0392B', dispatched: '#7C5CBF', rectifying: '#E0A100',
+  resolved: '#3D83BD', closed: '#2E7D5B', voided: '#718096',
 }
 const NEXT_STATUS: Record<Issue['status'], Issue['status']> = {
-  open: 'dispatched',
-  dispatched: 'rectifying',
-  rectifying: 'resolved',
-  resolved: 'closed',
-  closed: 'closed',
-  voided: 'voided',
+  open: 'dispatched', dispatched: 'rectifying', rectifying: 'resolved',
+  resolved: 'closed', closed: 'closed', voided: 'voided',
 }
 const CATEGORIES = ['质量', '安全', '进度', '资源', '其他']
 const RISK_LABELS: Record<Issue['risk_level'], string> = { low: '低风险', medium: '一般风险', high: '较大风险', critical: '重大风险' }
@@ -47,6 +40,7 @@ const RISK_COLORS: Record<Issue['risk_level'], string> = { low: '#2E7D5B', mediu
 
 const IssueManagePage: React.FC = () => {
   const { currentProject, projectKey } = useProject()
+  const { user } = useAuth()
   const toastError = useToastError()
   const [issues, setIssues] = useState<Issue[]>([])
   const [stats, setStats] = useState<IssueStats | null>(null)
@@ -58,6 +52,22 @@ const IssueManagePage: React.FC = () => {
   const [evidenceNote, setEvidenceNote] = useState('')
   const [evidenceImageId, setEvidenceImageId] = useState('')
   const [images, setImages] = useState<SiteImage[]>([])
+
+  const role = user?.role
+  const isAdmin = role === 'admin'
+  const isManager = role === 'manager' || role === 'project_manager'
+  const isTechnician = role === 'technician'
+  const canDiscover = isAdmin || isManager || isTechnician
+  const canDispatch = isAdmin || isManager
+  const canRectify = isAdmin || isTechnician
+  const canReviewClose = isAdmin || isManager
+
+  const canAdvance = (issue: Issue) => {
+    if (issue.status === 'open') return canDispatch
+    if (issue.status === 'dispatched' || issue.status === 'rectifying') return canRectify
+    if (issue.status === 'resolved') return canReviewClose
+    return false
+  }
 
   const load = useCallback(async () => {
     if (!currentProject?.id) return
@@ -82,9 +92,20 @@ const IssueManagePage: React.FC = () => {
   }, [currentProject?.id, projectKey])
 
   const handleCreate = async () => {
-    if (!form.title.trim() || !currentProject) return
+    if (!form.title.trim() || !currentProject || !canDiscover) return
     try {
-      await issuesApi.create({ project_id: currentProject.id, title: form.title.trim(), category: form.category, risk_level: form.risk_level, control_measures: form.control_measures || undefined, responsibility: form.responsibility || undefined, deadline: form.deadline || undefined, workpoint_id: form.workpoint_id || undefined })
+      await issuesApi.create({
+        project_id: currentProject.id,
+        title: form.title.trim(),
+        category: form.category,
+        risk_level: form.risk_level,
+        workpoint_id: form.workpoint_id || undefined,
+        ...(canDispatch ? {
+          control_measures: form.control_measures || undefined,
+          responsibility: form.responsibility || undefined,
+          deadline: form.deadline || undefined,
+        } : {}),
+      })
       setDialogOpen(false)
       setForm({ title: '', category: '质量', risk_level: 'medium', control_measures: '', responsibility: '', deadline: '', workpoint_id: '' })
       load()
@@ -92,6 +113,7 @@ const IssueManagePage: React.FC = () => {
   }
 
   const handleAdvance = async (issue: Issue) => {
+    if (!canAdvance(issue)) return
     const next = NEXT_STATUS[issue.status]
     if (next === issue.status) return
     if (next === 'resolved' || next === 'closed') {
@@ -107,7 +129,7 @@ const IssueManagePage: React.FC = () => {
   }
 
   const handleEvidenceTransition = async () => {
-    if (!transitionTarget || !evidenceNote.trim() || !evidenceImageId) return
+    if (!transitionTarget || !evidenceNote.trim() || !evidenceImageId || !canAdvance(transitionTarget)) return
     const next = NEXT_STATUS[transitionTarget.status]
     try {
       await issuesApi.update(transitionTarget.id, next === 'resolved'
@@ -119,6 +141,7 @@ const IssueManagePage: React.FC = () => {
   }
 
   const handleVoid = async (issue: Issue) => {
+    if (!canReviewClose) return
     try {
       await issuesApi.update(issue.id, { status: 'voided' })
       load()
@@ -126,7 +149,7 @@ const IssueManagePage: React.FC = () => {
   }
 
   const handleCollect = async () => {
-    if (!currentProject) return
+    if (!currentProject || !canDiscover) return
     try {
       const result = await issuesApi.collectFromLogs(currentProject.id)
       window.alert(`已归集 ${result.data?.collected ?? 0} 条日报问题`)
@@ -148,18 +171,13 @@ const IssueManagePage: React.FC = () => {
 
       <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: 'wrap' }}>
         {statChips.map((s) => (
-          <Chip
-            key={s.key}
-            label={`${s.label} ${stats?.[s.key] ?? 0}`}
+          <Chip key={s.key} label={`${s.label} ${stats?.[s.key] ?? 0}`}
             onClick={() => setStatusFilter(statusFilter === s.key ? '' : s.key)}
-            sx={{ bgcolor: `${s.color}14`, color: s.color, border: `1px solid ${s.color}33`, fontWeight: 600, cursor: 'pointer' }}
-          />
+            sx={{ bgcolor: `${s.color}14`, color: s.color, border: `1px solid ${s.color}33`, fontWeight: 600, cursor: 'pointer' }} />
         ))}
         <Chip label={`逾期 ${stats?.overdue ?? 0}`} sx={{ bgcolor: '#FFF1F0', color: '#C0392B', border: '1px solid #F5C2C0', fontWeight: 600 }} />
-        <Button size="small" variant="text" onClick={handleCollect}>从日报归集</Button>
-        <Button size="small" variant="contained" startIcon={<AddIcon />} onClick={() => setDialogOpen(true)} sx={{ ml: 'auto' }}>
-          登记问题
-        </Button>
+        {canDiscover && <Button size="small" variant="text" onClick={handleCollect}>从日报归集</Button>}
+        {canDiscover && <Button size="small" variant="contained" startIcon={<AddIcon />} onClick={() => setDialogOpen(true)} sx={{ ml: 'auto' }}>登记问题</Button>}
       </Stack>
 
       <Tabs value={statusFilter} onChange={(_, v) => setStatusFilter(v)} sx={{ mb: 2 }} variant="scrollable" allowScrollButtonsMobile>
@@ -169,114 +187,64 @@ const IssueManagePage: React.FC = () => {
 
       <TableContainer component={Paper} sx={{ border: '1px solid #E2E8F0', borderRadius: 2 }}>
         <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ fontWeight: 600 }}>问题描述</TableCell>
-              <TableCell>类别</TableCell>
-              <TableCell>风险</TableCell>
-              <TableCell>分部分项</TableCell>
-              <TableCell>责任单位</TableCell>
-              <TableCell>期限</TableCell>
-              <TableCell>状态</TableCell>
-              <TableCell align="right">操作</TableCell>
-            </TableRow>
-          </TableHead>
+          <TableHead><TableRow>
+            <TableCell sx={{ fontWeight: 600 }}>问题描述</TableCell><TableCell>类别</TableCell><TableCell>风险</TableCell>
+            <TableCell>分部分项</TableCell><TableCell>责任单位</TableCell><TableCell>期限</TableCell><TableCell>状态</TableCell><TableCell align="right">操作</TableCell>
+          </TableRow></TableHead>
           <TableBody>
-            {issues.map((issue) => (
-              <TableRow key={issue.id} hover>
-                <TableCell sx={{ maxWidth: 320, color: '#1F2933' }}>
-                  <Typography sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>{issue.title}</Typography>
-                </TableCell>
-                <TableCell><Chip size="small" label={issue.category || '其他'} sx={{ bgcolor: '#EEF2F6', color: '#1F2933' }} /></TableCell>
-                <TableCell><Chip size="small" label={RISK_LABELS[issue.risk_level]} sx={{ bgcolor: `${RISK_COLORS[issue.risk_level]}18`, color: RISK_COLORS[issue.risk_level], fontWeight: 600 }} /></TableCell>
-                <TableCell sx={{ color: '#5A6675', fontSize: 12 }}>{workpoints.find((w) => w.id === issue.workpoint_id)?.name || '—'}</TableCell>
-                <TableCell sx={{ color: '#5A6675' }}>{issue.responsibility || '—'}</TableCell>
-                <TableCell sx={{ color: issue.overdue ? '#C0392B' : '#5A6675', fontSize: 12 }}>
-                  {issue.deadline || '—'}{issue.overdue ? '（逾期）' : ''}
-                </TableCell>
-                <TableCell>
-                  <Chip size="small" label={STATUS_LABELS[issue.status]} sx={{ bgcolor: `${STATUS_COLORS[issue.status]}18`, color: STATUS_COLORS[issue.status], fontWeight: 600 }} />
-                </TableCell>
-                <TableCell align="right">
-                  <Tooltip title={['closed', 'voided'].includes(issue.status) ? STATUS_LABELS[issue.status] : `流转为「${STATUS_LABELS[NEXT_STATUS[issue.status]]}」`}>
-                    <span>
-                      <IconButton size="small" disabled={['closed', 'voided'].includes(issue.status)} onClick={() => handleAdvance(issue)} sx={{ color: '#1565A0' }}>
-                        <FlagIcon fontSize="small" />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
-                  <Tooltip title="作废并保留审计记录"><span><IconButton size="small" disabled={['closed', 'voided'].includes(issue.status)} onClick={() => handleVoid(issue)} sx={{ color: '#718096' }}><CloseIcon fontSize="small" /></IconButton></span></Tooltip>
-                </TableCell>
-              </TableRow>
-            ))}
-            {issues.length === 0 && (
-              <TableRow><TableCell colSpan={8} align="center" sx={{ py: 5, color: '#90A0B0' }}>
-                <FlagIcon sx={{ fontSize: 40, color: '#CBD5E1', mb: 1, display: 'block', margin: '0 auto' }} />
-                暂无问题，点击「登记问题」创建，或由日报中的问题自动归集
-              </TableCell></TableRow>
-            )}
+            {issues.map((issue) => {
+              const advanceAllowed = canAdvance(issue)
+              const voidAllowed = canReviewClose && !['closed', 'voided'].includes(issue.status)
+              return (
+                <TableRow key={issue.id} hover>
+                  <TableCell sx={{ maxWidth: 320, color: '#1F2933' }}><Typography sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>{issue.title}</Typography></TableCell>
+                  <TableCell><Chip size="small" label={issue.category || '其他'} sx={{ bgcolor: '#EEF2F6', color: '#1F2933' }} /></TableCell>
+                  <TableCell><Chip size="small" label={RISK_LABELS[issue.risk_level]} sx={{ bgcolor: `${RISK_COLORS[issue.risk_level]}18`, color: RISK_COLORS[issue.risk_level], fontWeight: 600 }} /></TableCell>
+                  <TableCell sx={{ color: '#5A6675', fontSize: 12 }}>{workpoints.find((w) => w.id === issue.workpoint_id)?.name || '—'}</TableCell>
+                  <TableCell sx={{ color: '#5A6675' }}>{issue.responsibility || '—'}</TableCell>
+                  <TableCell sx={{ color: issue.overdue ? '#C0392B' : '#5A6675', fontSize: 12 }}>{issue.deadline || '—'}{issue.overdue ? '（逾期）' : ''}</TableCell>
+                  <TableCell><Chip size="small" label={STATUS_LABELS[issue.status]} sx={{ bgcolor: `${STATUS_COLORS[issue.status]}18`, color: STATUS_COLORS[issue.status], fontWeight: 600 }} /></TableCell>
+                  <TableCell align="right">
+                    {advanceAllowed && <Tooltip title={`流转为「${STATUS_LABELS[NEXT_STATUS[issue.status]]}」`}><IconButton size="small" onClick={() => handleAdvance(issue)} sx={{ color: '#1565A0' }}><FlagIcon fontSize="small" /></IconButton></Tooltip>}
+                    {voidAllowed && <Tooltip title="作废并保留审计记录"><IconButton size="small" onClick={() => handleVoid(issue)} sx={{ color: '#718096' }}><CloseIcon fontSize="small" /></IconButton></Tooltip>}
+                    {!advanceAllowed && !voidAllowed && <Typography component="span" sx={{ color: '#A0AEC0', fontSize: 12 }}>—</Typography>}
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+            {issues.length === 0 && <TableRow><TableCell colSpan={8} align="center" sx={{ py: 5, color: '#90A0B0' }}><FlagIcon sx={{ fontSize: 40, color: '#CBD5E1', mb: 1, display: 'block', margin: '0 auto' }} />暂无问题，点击「登记问题」创建，或由日报中的问题自动归集</TableCell></TableRow>}
           </TableBody>
         </Table>
       </TableContainer>
 
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>登记现场问题</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField label="问题描述" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} multiline rows={2} placeholder="例如：K0+100 段路基压实度不足" />
-            <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
-              <FormControl size="small" sx={{ minWidth: 120 }}>
-                <InputLabel>类别</InputLabel>
-                <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} label="类别">
-                  {CATEGORIES.map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}
-                </Select>
-              </FormControl>
-              <FormControl size="small" sx={{ minWidth: 180 }}>
-                <InputLabel>分部分项</InputLabel>
-                <Select value={form.workpoint_id} onChange={(e) => setForm({ ...form, workpoint_id: e.target.value })} label="分部分项">
-                  <MenuItem value="">不指定</MenuItem>
-                  {workpoints.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-                </Select>
-              </FormControl>
-              <FormControl size="small" sx={{ minWidth: 120 }}>
-                <InputLabel>风险等级</InputLabel>
-                <Select value={form.risk_level} onChange={(e) => setForm({ ...form, risk_level: e.target.value as Issue['risk_level'] })} label="风险等级">
-                  {Object.entries(RISK_LABELS).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
-                </Select>
-              </FormControl>
-            </Box>
+        <DialogContent><Stack spacing={2} sx={{ mt: 1 }}>
+          <TextField label="问题描述" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} multiline rows={2} placeholder="例如：K0+100 段路基压实度不足" />
+          <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+            <FormControl size="small" sx={{ minWidth: 120 }}><InputLabel>类别</InputLabel><Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} label="类别">{CATEGORIES.map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}</Select></FormControl>
+            <FormControl size="small" sx={{ minWidth: 180 }}><InputLabel>分部分项</InputLabel><Select value={form.workpoint_id} onChange={(e) => setForm({ ...form, workpoint_id: e.target.value })} label="分部分项"><MenuItem value="">不指定</MenuItem>{workpoints.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}</Select></FormControl>
+            <FormControl size="small" sx={{ minWidth: 120 }}><InputLabel>风险等级</InputLabel><Select value={form.risk_level} onChange={(e) => setForm({ ...form, risk_level: e.target.value as Issue['risk_level'] })} label="风险等级">{Object.entries(RISK_LABELS).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}</Select></FormControl>
+          </Box>
+          {canDispatch ? <>
             <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
               <TextField size="small" label="责任单位/责任人" value={form.responsibility} onChange={(e) => setForm({ ...form, responsibility: e.target.value })} sx={{ flex: 1 }} />
               <TextField size="small" type="date" label="整改期限" value={form.deadline} InputLabelProps={{ shrink: true }} onChange={(e) => setForm({ ...form, deadline: e.target.value })} sx={{ flex: 1 }} />
             </Box>
             <TextField size="small" label="风险管控措施" value={form.control_measures} onChange={(e) => setForm({ ...form, control_measures: e.target.value })} multiline rows={2} placeholder="填写临时控制、整改要求或停工条件" />
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>取消</Button>
-          <Button variant="contained" onClick={handleCreate} disabled={!form.title.trim()}>登记</Button>
-        </DialogActions>
+          </> : <Typography variant="body2" color="text.secondary">问题登记后由项目管理人员派发责任单位、整改期限及管控措施。</Typography>}
+        </Stack></DialogContent>
+        <DialogActions><Button onClick={() => setDialogOpen(false)}>取消</Button><Button variant="contained" onClick={handleCreate} disabled={!form.title.trim()}>登记</Button></DialogActions>
       </Dialog>
 
       <Dialog open={!!transitionTarget} onClose={() => setTransitionTarget(null)} maxWidth="sm" fullWidth>
         <DialogTitle>{transitionTarget?.status === 'rectifying' ? '提交整改证据' : '提交复查并销项'}</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <Typography variant="body2" color="text.secondary">提交后将留存本次{transitionTarget?.status === 'rectifying' ? '整改' : '复查'}说明及影像，作为不可缺失的闭环证据。</Typography>
-            <TextField label={transitionTarget?.status === 'rectifying' ? '整改说明' : '复查结论'} value={evidenceNote} onChange={(e) => setEvidenceNote(e.target.value)} multiline rows={3} required />
-            <FormControl fullWidth size="small" required>
-              <InputLabel>佐证影像</InputLabel>
-              <Select value={evidenceImageId} onChange={(e) => setEvidenceImageId(e.target.value)} label="佐证影像">
-                <MenuItem value="">请选择已上传影像</MenuItem>
-                {images.map((image) => <MenuItem key={image.id} value={image.id}>{image.original_filename || image.id} · {image.capture_time?.slice(0, 10) || '未标注时间'}</MenuItem>)}
-              </Select>
-            </FormControl>
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setTransitionTarget(null)}>取消</Button>
-          <Button variant="contained" onClick={handleEvidenceTransition} disabled={!evidenceNote.trim() || !evidenceImageId}>确认提交</Button>
-        </DialogActions>
+        <DialogContent><Stack spacing={2} sx={{ mt: 1 }}>
+          <Typography variant="body2" color="text.secondary">提交后将留存本次{transitionTarget?.status === 'rectifying' ? '整改' : '复查'}说明及影像，作为不可缺失的闭环证据。</Typography>
+          <TextField label={transitionTarget?.status === 'rectifying' ? '整改说明' : '复查结论'} value={evidenceNote} onChange={(e) => setEvidenceNote(e.target.value)} multiline rows={3} required />
+          <FormControl fullWidth size="small" required><InputLabel>佐证影像</InputLabel><Select value={evidenceImageId} onChange={(e) => setEvidenceImageId(e.target.value)} label="佐证影像"><MenuItem value="">请选择已上传影像</MenuItem>{images.map((image) => <MenuItem key={image.id} value={image.id}>{image.original_filename || image.id} · {image.capture_time?.slice(0, 10) || '未标注时间'}</MenuItem>)}</Select></FormControl>
+        </Stack></DialogContent>
+        <DialogActions><Button onClick={() => setTransitionTarget(null)}>取消</Button><Button variant="contained" onClick={handleEvidenceTransition} disabled={!evidenceNote.trim() || !evidenceImageId}>确认提交</Button></DialogActions>
       </Dialog>
     </Box>
   )
