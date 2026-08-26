@@ -54,7 +54,9 @@ async def recognize(
     """识别单张影像；新结果只作为 AI 建议，默认待人工确认。"""
     await RecognitionService.recognize_single(request.image_id, db, user)
     rec = await _authorized_result_by_image(request.image_id, db, user)
-    result = await RecognitionReviewService.mark_pending(db, rec)
+    result = await RecognitionReviewService.mark_pending(
+        db, rec, str(user.id), "重新识别结果，撤销旧人工确认"
+    )
     return ApiResponse.success(data=result, message="识别完成，待人工确认")
 
 
@@ -72,7 +74,9 @@ async def recognize_batch(
             results.append(raw)
             continue
         rec = await _authorized_result_by_image(image_id, db, user)
-        results.append(await RecognitionReviewService.mark_pending(db, rec))
+        results.append(await RecognitionReviewService.mark_pending(
+            db, rec, str(user.id), "批量重新识别结果，撤销旧人工确认"
+        ))
     return ApiResponse.success(data=results, message=f"批量识别完成（{len(request.image_ids)}张），成功结果待人工确认")
 
 
@@ -97,7 +101,9 @@ async def update_result(
     """人工编辑识别结果；任何文本修改都会撤销旧确认，要求重新确认。"""
     rec = await _authorized_result(result_id, db, user)
     await RecognitionService.update_result(result_id, data, db)
-    result = await RecognitionReviewService.mark_pending(db, rec)
+    result = await RecognitionReviewService.mark_pending(
+        db, rec, str(user.id), "人工编辑识别内容，撤销旧人工确认"
+    )
     return ApiResponse.success(data=result, message="识别结果已更新，请重新人工确认")
 
 
@@ -186,5 +192,7 @@ async def retry_job(
         raise NotFoundException("仅失败的识别任务允许重试")
     await RecognitionService.recognize_single(str(job.image_id), db, user)
     rec = await _authorized_result_by_image(str(job.image_id), db, user)
-    result = await RecognitionReviewService.mark_pending(db, rec)
+    result = await RecognitionReviewService.mark_pending(
+        db, rec, str(user.id), "识别重试产生新结果，撤销旧人工确认"
+    )
     return ApiResponse.success(data=result, message="识别重试完成，结果待人工确认")
