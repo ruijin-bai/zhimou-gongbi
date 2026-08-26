@@ -115,6 +115,15 @@ def _ensure_sqlite_missing_columns(conn) -> None:
     img_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(site_images)")).fetchall()}
     if "file_size_bytes" not in img_cols:
         conn.execute(text("ALTER TABLE site_images ADD COLUMN file_size_bytes BIGINT"))
+    if "client_upload_id" not in img_cols:
+        conn.execute(text("ALTER TABLE site_images ADD COLUMN client_upload_id VARCHAR(64)"))
+    if "client_file_index" not in img_cols:
+        conn.execute(text("ALTER TABLE site_images ADD COLUMN client_file_index INTEGER"))
+    if img_cols:
+        conn.execute(text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_site_images_mobile_upload_item "
+            "ON site_images (uploaded_by, client_upload_id, client_file_index)"
+        ))
 
     rr_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(recognition_results)")).fetchall()}
     if "is_demo" not in rr_cols:
