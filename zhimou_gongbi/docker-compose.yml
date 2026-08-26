@@ -24,6 +24,8 @@ services:
       - JWT_EXPIRE_HOURS=${JWT_EXPIRE_HOURS:-24}
       - INITIAL_ADMIN_PASSWORD=${INITIAL_ADMIN_PASSWORD:-}
       - SEED_DEMO_ACCOUNTS=${SEED_DEMO_ACCOUNTS:-false}
+      # 仅供自动化测试显式开启固定测试凭据；默认 false，生产部署不会创建弱口令账号。
+      - SEED_TEST_ACCOUNTS=${SEED_TEST_ACCOUNTS:-false}
       - DEBUG=${DEBUG:-false}
       - STORAGE_TYPE=local
       - UPLOAD_DIR=/app/uploads
