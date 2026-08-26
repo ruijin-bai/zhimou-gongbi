@@ -4,13 +4,13 @@
 统一从已批准日报聚合。因此计划、现场记录和影像可以在同一条证据链内回溯。
 """
 import uuid
-from datetime import datetime, timezone
 
 from sqlalchemy import Column, Date, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from app.core.db_types import StrSafeUUID
 from app.database import Base
+from app.utils.time import utcnow_naive
 
 
 class WeeklyPlanTask(Base):
@@ -36,13 +36,8 @@ class WeeklyPlanTask(Base):
     target_output_value = Column(Numeric(18, 2), nullable=True, comment="目标产值；为空则按目标量乘单价")
     owner_name = Column(String(100), nullable=True, comment="责任人/班组")
     created_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    updated_at = Column(
-        DateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
-        nullable=False,
-    )
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False)
+    updated_at = Column(DateTime, default=utcnow_naive, onupdate=utcnow_naive, nullable=False)
 
     project = relationship("Project", back_populates="weekly_plan_tasks")
     workpoint = relationship("Workpoint", back_populates="weekly_plan_tasks")
