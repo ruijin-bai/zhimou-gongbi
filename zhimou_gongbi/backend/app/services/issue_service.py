@@ -1,4 +1,4 @@
-"""IssueService — 现场问题闭环管理（发现/派发/整改/销项）"""
+"""IssueService — 现场问题闭环管理（发现/派发/整改/复查/销项）"""
 import logging
 from datetime import datetime, timezone, date
 from typing import List, Optional
@@ -15,7 +15,6 @@ from app.schemas.issue import IssueCreate, IssueUpdate
 
 logger = logging.getLogger(__name__)
 
-# 问题类别
 ISSUE_CATEGORIES = ["质量", "安全", "进度", "资源", "其他"]
 RISK_LEVELS = {"low", "medium", "high", "critical"}
 _STATUS_TRANSITIONS = {
@@ -29,8 +28,22 @@ _STATUS_TRANSITIONS = {
 
 
 def _status_value(s) -> str:
-    """枚举成员/字符串统一取字符串值（str(枚举) 会带类名前缀，需 .value）"""
     return s.value if hasattr(s, "value") else str(s)
+
+
+async def _validate_image_reference(
+    db: AsyncSession, image_id: Optional[str], project_id: object, label: str
+) -> None:
+    """问题证据必须真实存在且与问题属于同一项目。"""
+    if not image_id:
+        return
+    row = (await db.execute(
+        select(SiteImage.id, SiteImage.project_id).where(SiteImage.id == image_id)
+    )).one_or_none()
+    if row is None:
+        raise ValidationException(f"{label}不存在或已被删除")
+    if str(row.project_id) != str(project_id):
+        raise ValidationException(f"{label}必须属于问题所在项目")
 
 
 class IssueService:
@@ -61,7 +74,6 @@ class IssueService:
 
     @staticmethod
     async def get_stats(db: AsyncSession, project_id: Optional[str] = None) -> dict:
-        """问题状态统计：待整改/整改中/待复查/已销项（供周报量化与看板）"""
         query = select(Issue.status, func.count()).group_by(Issue.status)
         if project_id:
             query = query.where(Issue.project_id == project_id)
@@ -92,7 +104,8 @@ class IssueService:
             raise ValidationException("问题描述不能为空")
         if data.risk_level not in RISK_LEVELS:
             raise ValidationException("风险等级不合法")
-        # 防重复：同项目同分部分项存在同描述未销项问题则复用，避免刷屏
+        await _validate_image_reference(db, data.discovery_image_id, data.project_id, "发现影像")
+
         dup = await db.execute(
             select(Issue).where(
                 Issue.project_id == data.project_id,
@@ -123,7 +136,9 @@ class IssueService:
         return _issue_to_dict(issue)
 
     @staticmethod
-    async def update_issue(issue_id: str, data: IssueUpdate, db: AsyncSession) -> dict:
+    async def update_issue(
+        issue_id: str, data: IssueUpdate, db: AsyncSession, user_id: Optional[str] = None
+    ) -> dict:
         result = await db.execute(select(Issue).where(Issue.id == issue_id))
         issue = result.scalar_one_or_none()
         if not issue:
@@ -132,10 +147,18 @@ class IssueService:
             raise ValidationException("已销项或已作废的问题不可修改，闭环记录已固化")
         if data.risk_level is not None and data.risk_level not in RISK_LEVELS:
             raise ValidationException("风险等级不合法")
-        for field in ["title", "category", "risk_level", "control_measures", "responsibility", "deadline", "workpoint_id", "rectification_note", "review_note", "rectification_image_id", "review_image_id"]:
+
+        await _validate_image_reference(db, data.rectification_image_id, issue.project_id, "整改影像")
+        await _validate_image_reference(db, data.review_image_id, issue.project_id, "复查影像")
+
+        for field in [
+            "title", "category", "risk_level", "control_measures", "responsibility", "deadline",
+            "workpoint_id", "rectification_note", "review_note", "rectification_image_id", "review_image_id",
+        ]:
             value = getattr(data, field, None)
             if value is not None:
                 setattr(issue, field, value)
+
         if data.status is not None:
             if data.status not in _STATUS_TRANSITIONS.get(issue.status, set()):
                 raise ValidationException("不允许的问题状态流转")
@@ -143,25 +166,40 @@ class IssueService:
                 raise ValidationException("提交复查前必须填写整改说明并上传整改影像")
             if data.status == IssueStatus.closed and (not data.review_note or not data.review_image_id):
                 raise ValidationException("销项前必须填写复查结论并上传复查影像")
+
+            now = datetime.now(timezone.utc)
             issue.status = data.status
-            issue.resolved_at = datetime.now(timezone.utc) if data.status == IssueStatus.closed else None
+            if data.status == IssueStatus.dispatched:
+                issue.dispatched_by = user_id
+                issue.dispatched_at = now
+            elif data.status == IssueStatus.rectifying:
+                issue.rectifying_by = user_id
+                issue.rectifying_at = now
+            elif data.status == IssueStatus.resolved:
+                issue.rectification_submitted_by = user_id
+                issue.rectification_submitted_at = now
+            elif data.status == IssueStatus.closed:
+                issue.reviewed_by = user_id
+                issue.reviewed_at = now
+                issue.closed_by = user_id
+                issue.resolved_at = now
+            elif data.status == IssueStatus.voided:
+                issue.voided_by = user_id
+                issue.voided_at = now
+
         await db.flush()
         return _issue_to_dict(issue)
 
     @staticmethod
     async def delete_issue(issue_id: str, db: AsyncSession) -> None:
-        result = await db.execute(select(Issue).where(Issue.id == issue_id))
-        issue = result.scalar_one_or_none()
-        if not issue:
+        """问题进入闭环即不允许物理删除；纠错必须走作废状态。"""
+        exists = (await db.execute(select(Issue.id).where(Issue.id == issue_id))).scalar_one_or_none()
+        if not exists:
             raise NotFoundException("问题不存在")
-        if issue.status in {IssueStatus.closed, IssueStatus.voided}:
-            raise ValidationException("已销项或已作废的问题不可删除，闭环记录已固化")
-        await db.delete(issue)
-        await db.flush()
+        raise ValidationException("问题单不允许物理删除；如登记有误，请使用“作废”并保留审计记录")
 
     @staticmethod
     async def auto_collect_from_logs(project_id: str, db: AsyncSession, user_id: str) -> dict:
-        """从区间日报的 issues 文本自动归集问题（去重）到 Issue 实体，返回新增数"""
         logs = (await db.execute(
             select(DailyLog).where(
                 DailyLog.project_id == project_id,
@@ -172,7 +210,6 @@ class IssueService:
         )).scalars().all()
         created = 0
         for log in logs:
-            # 文本以 '；'/'；' 分隔多条问题
             for text in str(log.issues).replace("；", "；").split("；"):
                 text = text.strip()
                 if not text or text == "无":
@@ -196,7 +233,6 @@ class IssueService:
 
     @staticmethod
     async def create_from_recognition(image_id: str, user_id: str, db: AsyncSession) -> dict:
-        """将 AI 识别出的现场问题转为可闭环问题，并保留来源影像。"""
         image = (await db.execute(select(SiteImage).where(SiteImage.id == image_id))).scalar_one_or_none()
         if not image:
             raise NotFoundException("影像不存在")
@@ -219,14 +255,22 @@ class IssueService:
         )
 
 
+def _iso(value) -> Optional[str]:
+    return value.isoformat() if value else None
+
+
+def _id(value) -> Optional[str]:
+    return str(value) if value else None
+
+
 def _issue_to_dict(i: Issue) -> dict:
     status = i.status.value if i.status else "open"
     overdue = bool(i.deadline and i.deadline < date.today() and status not in {"closed", "voided"})
     return {
         "id": str(i.id),
         "project_id": str(i.project_id),
-        "workpoint_id": str(i.workpoint_id) if i.workpoint_id else None,
-        "daily_log_id": str(i.daily_log_id) if i.daily_log_id else None,
+        "workpoint_id": _id(i.workpoint_id),
+        "daily_log_id": _id(i.daily_log_id),
         "title": i.title,
         "category": i.category,
         "risk_level": i.risk_level or "medium",
@@ -236,9 +280,20 @@ def _issue_to_dict(i: Issue) -> dict:
         "status": status,
         "overdue": overdue,
         "created_by": str(i.created_by),
-        "created_at": i.created_at.isoformat() if i.created_at else None,
-        "updated_at": i.updated_at.isoformat() if i.updated_at else None,
-        "resolved_at": i.resolved_at.isoformat() if i.resolved_at else None,
+        "created_at": _iso(i.created_at),
+        "updated_at": _iso(i.updated_at),
+        "dispatched_by": _id(i.dispatched_by),
+        "dispatched_at": _iso(i.dispatched_at),
+        "rectifying_by": _id(i.rectifying_by),
+        "rectifying_at": _iso(i.rectifying_at),
+        "rectification_submitted_by": _id(i.rectification_submitted_by),
+        "rectification_submitted_at": _iso(i.rectification_submitted_at),
+        "reviewed_by": _id(i.reviewed_by),
+        "reviewed_at": _iso(i.reviewed_at),
+        "closed_by": _id(i.closed_by),
+        "resolved_at": _iso(i.resolved_at),
+        "voided_by": _id(i.voided_by),
+        "voided_at": _iso(i.voided_at),
         "rectification_note": i.rectification_note,
         "review_note": i.review_note,
         "discovery_image_id": i.discovery_image_id,
