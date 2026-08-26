@@ -33,13 +33,14 @@ async function selectFirstLeaf(page) {
   await expect(dialog).toBeHidden()
 }
 
-async function setGalleryFile(page, filename) {
+async function setGalleryFile(page, filename, submitButtonName) {
   await page.locator('input[type="file"][multiple]').setInputFiles({
     name: filename,
     mimeType: 'image/png',
     buffer: ONE_PIXEL_PNG,
   })
-  await expect(page.getByText('1 个文件', { exact: true }).first()).toBeVisible()
+  await expect(page.getByAltText('待上传 1')).toBeVisible()
+  await expect(page.getByRole('button', { name: submitButtonName })).toBeEnabled()
 }
 
 async function expectQueuedThenSynced(page) {
@@ -57,7 +58,7 @@ test.describe('Mobile weak-network release gate', () => {
     await expect(page.getByText('离线', { exact: true })).toBeVisible()
 
     const filename = `offline-resume-${Date.now()}.png`
-    await setGalleryFile(page, filename)
+    await setGalleryFile(page, filename, '保存到待传队列')
     await page.getByRole('button', { name: '保存到待传队列' }).click()
     await expect(page.getByText('当前离线，影像已保存到本机待传队列')).toBeVisible()
     await expect(page.getByText('1 个文件', { exact: true }).first()).toBeVisible()
@@ -84,7 +85,7 @@ test.describe('Mobile weak-network release gate', () => {
       await route.abort('failed')
     }, { times: 1 })
 
-    await setGalleryFile(page, filename)
+    await setGalleryFile(page, filename, '提交到影像库')
     await page.getByRole('button', { name: '提交到影像库' }).click()
     await expect(page.getByText('网络中断，影像已转入本机待传队列')).toBeVisible({ timeout: 15_000 })
     await expectQueuedThenSynced(page)
