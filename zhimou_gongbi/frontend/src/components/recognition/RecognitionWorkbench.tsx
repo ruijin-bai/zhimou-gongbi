@@ -38,12 +38,12 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
   const [images, setImages] = useState<SiteImage[]>([])
   const [selectedImage, setSelectedImage] = useState<SiteImage | null>(null)
   const [result, setResult] = useState<RecognitionResult | null>(null)
-  const [resultConfirmed, setResultConfirmed] = useState(false)
   const [latestJob, setLatestJob] = useState<RecognitionJob | null>(null)
   const [aiStatus, setAiStatus] = useState<AIStatus | null>(null)
   const [scanning, setScanning] = useState(false)
   const [progress, setProgress] = useState(0)
   const [recognizing, setRecognizing] = useState(false)
+  const [reviewing, setReviewing] = useState(false)
   const [mobileStep, setMobileStep] = useState(0)
   const [snackbar, setSnackbar] = useState<{ open: boolean; msg: string; severity: 'success' | 'error' | 'warning' }>({ open: false, msg: '', severity: 'success' })
   const isMobile = useMediaQuery('(max-width:899.95px)')
@@ -81,12 +81,11 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
     setAiStatus(res.data)
   }, [])
 
-  // 加载识别结果
+  // 加载识别结果（人工复核状态来自服务器，前端不再维护本地“已确认”假状态）
   const loadResult = async (imageId: string) => {
     try {
       const res = await recognitionApi.getResult(imageId)
       setResult(res.data)
-      setResultConfirmed(false)
     } catch {
       setResult(null)
     }
@@ -126,10 +125,9 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
     try {
       const res = await recognitionApi.recognize(selectedImage.id)
       setResult(res.data)
-      setResultConfirmed(false)
       await loadLatestJob(selectedImage.id)
       setProgress(100)
-      setSnackbar({ open: true, msg: '识别完成', severity: 'success' })
+      setSnackbar({ open: true, msg: '识别完成，请人工核验后确认', severity: 'success' })
       if (isMobile) setMobileStep(2)
       // 刷新影像列表状态
       loadImages()
@@ -152,14 +150,52 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
       const res = await recognitionApi.retryJob(latestJob.id)
       setResult(res.data)
       await loadLatestJob(selectedImage.id)
-      setSnackbar({ open: true, msg: '已创建新的可追溯识别任务并完成重试', severity: 'success' })
+      setSnackbar({ open: true, msg: '重试完成，新结果需重新人工确认', severity: 'success' })
       loadImages()
     } catch (err: any) {
       setSnackbar({ open: true, msg: err?.response?.data?.message || err?.message || '重试失败', severity: 'error' })
     } finally { setRecognizing(false) }
   }
 
-  // 生成日报
+  const handleSaveResult = async (data: Partial<RecognitionResult>) => {
+    if (!result) return
+    setReviewing(true)
+    try {
+      const res = await recognitionApi.updateResult(result.id, data)
+      setResult(res.data)
+      setSnackbar({ open: true, msg: '识别内容已保存，原确认状态已撤销，请重新人工确认', severity: 'warning' })
+    } catch (err: any) {
+      setSnackbar({ open: true, msg: err?.response?.data?.message || err?.message || '保存识别结果失败', severity: 'error' })
+    } finally { setReviewing(false) }
+  }
+
+  const handleConfirmResult = async () => {
+    if (!result) return
+    setReviewing(true)
+    try {
+      const res = await recognitionApi.confirmResult(result.id)
+      setResult(res.data)
+      setSnackbar({ open: true, msg: '已写入服务器人工确认记录', severity: 'success' })
+    } catch (err: any) {
+      setSnackbar({ open: true, msg: err?.response?.data?.message || err?.message || '人工确认失败', severity: 'error' })
+    } finally { setReviewing(false) }
+  }
+
+  const handleRejectResult = async () => {
+    if (!result) return
+    const reason = window.prompt('请输入驳回原因（将作为审计记录保留）')?.trim()
+    if (!reason) return
+    setReviewing(true)
+    try {
+      const res = await recognitionApi.rejectResult(result.id, reason)
+      setResult(res.data)
+      setSnackbar({ open: true, msg: '识别结果已驳回并留痕', severity: 'warning' })
+    } catch (err: any) {
+      setSnackbar({ open: true, msg: err?.response?.data?.message || err?.message || '驳回失败', severity: 'error' })
+    } finally { setReviewing(false) }
+  }
+
+  // 生成日报草稿：允许先生成；后端会在正式提交/批准前强制检查人工确认状态。
   const handleGenerateLog = async () => {
     if (!selectedImage || !result) return
     if (!selectedImage.workpoint_id) {
@@ -167,9 +203,9 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
       return
     }
     try {
-      const today = new Date().toISOString().slice(0, 10)
+      const evidenceDate = (selectedImage.capture_time || selectedImage.created_at || new Date().toISOString()).slice(0, 10)
       const wpId = selectedImage.workpoint_id
-      const res = await dailyLogsApi.createFromRecognition([selectedImage.id], wpId, today)
+      const res = await dailyLogsApi.createFromRecognition([selectedImage.id], wpId, evidenceDate)
       if (res.data?.id) {
         navigate(`/daily-logs/${res.data.id}`)
       }
@@ -247,11 +283,13 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
 
   const resultPanel = (
     <Box sx={{ height: { xs: 'auto', md: 'calc(100vh - 220px)' }, minHeight: { xs: 360, md: 0 }, overflow: 'auto' }}>
-      <ResultCard result={result} confirmed={resultConfirmed} onConfirm={() => setResultConfirmed(true)} onSave={(data) => {
-        if (result) {
-          recognitionApi.updateResult(result.id, data).then(() => loadResult(selectedImage!.id))
-        }
-      }} />
+      <ResultCard
+        result={result}
+        reviewing={reviewing}
+        onConfirm={handleConfirmResult}
+        onReject={handleRejectResult}
+        onSave={handleSaveResult}
+      />
     </Box>
   )
 
@@ -302,7 +340,14 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
               {recognizing ? '识别中...' : '开始识别'}
             </Button>
             {latestJob?.status === 'failed' && <Button variant="outlined" color="warning" onClick={handleRetry} disabled={recognizing}>重试任务</Button>}
-            <Button variant="outlined" color="secondary" startIcon={<DescriptionIcon />} onClick={handleGenerateLog} disabled={!result || !resultConfirmed || !selectedImage?.workpoint_id} title={!resultConfirmed ? '请先人工确认 AI 建议，再写入日报统计口径' : !selectedImage?.workpoint_id ? '该影像未归属分部分项，无法生成日报' : undefined}>
+            <Button
+              variant="outlined"
+              color="secondary"
+              startIcon={<DescriptionIcon />}
+              onClick={handleGenerateLog}
+              disabled={!result || !selectedImage?.workpoint_id}
+              title={!selectedImage?.workpoint_id ? '该影像未归属分部分项，无法生成日报' : '可先生成草稿；正式提交/批准前后端会强制要求人工确认 AI 来源结果'}
+            >
               生成日报草稿
             </Button>
           </Box>
@@ -329,7 +374,7 @@ const RecognitionWorkbench: React.FC<Props> = ({ workpointId: initialWorkpointId
         </Grid>
       )}
 
-      {/* 全局操作反馈（识别/生成日报失败时明确提示，避免"点完没结果"） */}
+      {/* 全局操作反馈（识别/人工复核/生成日报失败时明确提示，避免“点完没结果”） */}
       <Snackbar
         open={snackbar.open}
         autoHideDuration={4000}

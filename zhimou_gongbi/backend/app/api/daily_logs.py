@@ -10,15 +10,29 @@ from app.dependencies import get_db
 from app.core.permissions import require_permission, effective_project_id, assert_project_access
 from app.core.evidence_guard import assert_daily_log_deletable, assert_daily_log_evidence_mutable
 from app.models.user import User, UserRole
-from app.models.daily_log import DailyLog, DailyLogStatus
+from app.models.daily_log import DailyLogStatus
 from app.models.workpoint import Workpoint
 from app.models.image import SiteImage
 from app.core.exceptions import NotFoundException, ValidationException, ForbiddenException
 from app.schemas.common import ApiResponse
 from app.schemas.daily_log import DailyLogCreate, DailyLogUpdate, ReturnRequest, BindImagesRequest
 from app.services.daily_log_service import DailyLogService
+from app.services.recognition_review_service import RecognitionReviewService
 
 router = APIRouter()
+
+
+async def _combined_readiness(log_id: str, db: AsyncSession) -> dict:
+    """把原有证据完整性门禁与 AI 人工复核门禁合并成一个权威结果。"""
+    base = await DailyLogService.get_readiness(log_id, db)
+    ai_review = await RecognitionReviewService.daily_log_gate(log_id, db)
+    missing = list(base.get("missing") or []) + list(ai_review.get("missing") or [])
+    return {
+        **base,
+        "ready": bool(base.get("ready")) and bool(ai_review.get("ready")),
+        "missing": missing,
+        "ai_review": ai_review,
+    }
 
 
 @router.get("")
@@ -61,7 +75,7 @@ async def create_from_recognition(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_permission("daily_logs:create")),
 ):
-    """根据识别结果生成日报草稿（非 admin 强制分部分项归属 + 影像归属）"""
+    """根据识别结果生成日报草稿；草稿可先生成，正式提交前必须人工确认 AI 来源结果。"""
     image_ids = data.get("image_ids", []) or []
     workpoint_id = data.get("workpoint_id", "") or ""
 
@@ -87,7 +101,7 @@ async def create_from_recognition(
     result = await DailyLogService.create_from_recognition(
         image_ids, workpoint_id, data.get("date", ""), str(user.id), db
     )
-    return ApiResponse.success(data=result, message="AI生成日报草稿成功")
+    return ApiResponse.success(data=result, message="AI生成日报草稿成功；正式提交前须完成识别结果人工确认")
 
 
 @router.get("/{log_id}")
@@ -142,9 +156,10 @@ async def submit_daily_log(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_permission("daily_logs:submit")),
 ):
-    """提交复核"""
+    """提交复核；AI来源数据必须已经在服务器端明确人工确认。"""
     log = await DailyLogService.get_daily_log(log_id, db)
     await assert_project_access(user, log.get("project_id"), db)
+    await RecognitionReviewService.assert_daily_log_ready(log_id, db)
     result = await DailyLogService.submit_daily_log(log_id, str(user.id), db)
     return ApiResponse.success(data=result, message="日报已提交复核")
 
@@ -155,10 +170,10 @@ async def get_daily_log_readiness(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_permission("daily_logs:view")),
 ):
-    """提交/审批前闭环检查：结构化数据、施工内容和现场影像。"""
+    """提交/审批前权威闭环检查：结构化数据、影像证据和 AI 人工复核。"""
     log = await DailyLogService.get_daily_log(log_id, db)
     await assert_project_access(user, log.get("project_id"), db)
-    return ApiResponse.success(data=await DailyLogService.get_readiness(log_id, db))
+    return ApiResponse.success(data=await _combined_readiness(log_id, db))
 
 
 @router.post("/{log_id}/approve")
@@ -167,9 +182,10 @@ async def approve_daily_log(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_permission("daily_logs:approve")),
 ):
-    """审核通过"""
+    """审核通过；审批端再次执行 AI 人工确认门禁。"""
     log = await DailyLogService.get_daily_log(log_id, db)
     await assert_project_access(user, log.get("project_id"), db)
+    await RecognitionReviewService.assert_daily_log_ready(log_id, db)
     result = await DailyLogService.approve_daily_log(log_id, str(user.id), db)
     return ApiResponse.success(data=result, message="日报审核通过")
 

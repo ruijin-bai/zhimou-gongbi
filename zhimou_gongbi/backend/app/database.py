@@ -96,6 +96,18 @@ def _ensure_sqlite_missing_columns(conn) -> None:
         conn.execute(text("ALTER TABLE recognition_results ADD COLUMN is_demo BOOLEAN NOT NULL DEFAULT 0"))
     if "needs_review" not in rr_cols:
         conn.execute(text("ALTER TABLE recognition_results ADD COLUMN needs_review BOOLEAN NOT NULL DEFAULT 0"))
+    if "review_status" not in rr_cols:
+        # 历史结果一律从“待人工确认”开始，不因升级自动获得正式数据资格。
+        conn.execute(text("ALTER TABLE recognition_results ADD COLUMN review_status VARCHAR(20) NOT NULL DEFAULT 'pending_review'"))
+    if "reviewed_by" not in rr_cols:
+        conn.execute(text("ALTER TABLE recognition_results ADD COLUMN reviewed_by VARCHAR(36)"))
+    if "reviewed_at" not in rr_cols:
+        conn.execute(text("ALTER TABLE recognition_results ADD COLUMN reviewed_at DATETIME"))
+    if "review_note" not in rr_cols:
+        conn.execute(text("ALTER TABLE recognition_results ADD COLUMN review_note TEXT"))
+    if rr_cols:
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_recognition_results_review_status ON recognition_results (review_status)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_recognition_results_reviewed_by ON recognition_results (reviewed_by)"))
 
     issue_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(issues)")).fetchall()}
     if issue_cols:
