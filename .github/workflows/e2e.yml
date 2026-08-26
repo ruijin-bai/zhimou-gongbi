@@ -1,0 +1,68 @@
+name: Browser E2E
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  browser-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      POSTGRES_PASSWORD: e2e-database-password
+      ZHIMOU_JWT_SECRET: e2e-only-secret-not-used-outside-ci-0123456789abcdef
+      SEED_TEST_ACCOUNTS: "true"
+      SEED_DEMO_ACCOUNTS: "false"
+      DEBUG: "false"
+      E2E_BASE_URL: http://127.0.0.1
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: zhimou_gongbi/frontend/package-lock.json
+
+      - name: Start production-like stack
+        working-directory: zhimou_gongbi
+        run: docker compose up -d --build
+
+      - name: Wait for backend and frontend
+        working-directory: zhimou_gongbi
+        run: |
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:8000/api/v1/health >/dev/null && curl -fsS http://127.0.0.1/ >/dev/null; then
+              echo "stack-ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose ps
+          docker compose logs --no-color
+          exit 1
+
+      - name: Install Playwright test runner
+        working-directory: zhimou_gongbi/frontend
+        run: |
+          npm ci
+          npm install --no-save --package-lock=false @playwright/test@1.55.0
+          npx playwright install --with-deps chromium
+
+      - name: Run browser release gate
+        working-directory: zhimou_gongbi/frontend
+        run: npx playwright test
+
+      - name: Show stack logs on failure
+        if: failure()
+        working-directory: zhimou_gongbi
+        run: docker compose logs --no-color
+
+      - name: Stop stack
+        if: always()
+        working-directory: zhimou_gongbi
+        run: docker compose down -v --remove-orphans
