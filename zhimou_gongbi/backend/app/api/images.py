@@ -46,6 +46,45 @@ async def _assert_workpoint_in_project(
         raise ForbiddenException(f"{field_name}必须属于影像所在项目")
 
 
+async def _replay_existing_upload(
+    *,
+    client_upload_id: str,
+    files: List[UploadFile],
+    user: User,
+    project_id: object,
+    workpoint_id: Optional[str],
+    part_id: Optional[str],
+    db: AsyncSession,
+) -> Optional[List[dict]]:
+    """同一用户的客户端上传批次已落库时，安全返回原结果而不重复写文件。"""
+    existing = (await db.execute(
+        select(SiteImage)
+        .where(
+            SiteImage.uploaded_by == user.id,
+            SiteImage.client_upload_id == client_upload_id,
+        )
+        .order_by(SiteImage.client_file_index.asc())
+    )).scalars().all()
+    if not existing:
+        return None
+
+    expected_names = [upload.filename or "unknown" for upload in files]
+    expected_indices = list(range(len(files)))
+    actual_indices = [image.client_file_index for image in existing]
+    same_batch = (
+        len(existing) == len(files)
+        and actual_indices == expected_indices
+        and all(str(image.project_id) == str(project_id) for image in existing)
+        and all((str(image.workpoint_id) if image.workpoint_id else None) == workpoint_id for image in existing)
+        and all((str(image.part_id) if image.part_id else None) == part_id for image in existing)
+        and [image.original_filename or "unknown" for image in existing] == expected_names
+    )
+    if not same_batch:
+        raise ValidationException("client_upload_id 已用于不同的上传批次")
+
+    return [await image_service.get_image(str(image.id), db) for image in existing]
+
+
 @router.get("")
 async def list_images(
     page: int = Query(1, ge=1),
@@ -80,10 +119,14 @@ async def upload_images(
     latitude: Optional[float] = Form(None),
     longitude: Optional[float] = Form(None),
     location_accuracy: Optional[float] = Form(None),
+    client_upload_id: Optional[str] = Form(None),
     files: List[UploadFile] = File(...),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_permission("images:upload")),
 ):
+    client_upload_id = client_upload_id.strip() if client_upload_id else None
+    if client_upload_id and len(client_upload_id) > 64:
+        raise ValidationException("client_upload_id 长度不能超过 64 个字符")
     if remark and len(remark) > 2000:
         raise ValidationException("现场备注不能超过 2000 字")
     if (latitude is None) != (longitude is None):
@@ -115,6 +158,20 @@ async def upload_images(
             await assert_project_access(user, eff_project_id, db)
 
     await _assert_workpoint_in_project(part_id, eff_project_id, db, field_name="施工部位")
+
+    if client_upload_id:
+        replayed = await _replay_existing_upload(
+            client_upload_id=client_upload_id,
+            files=files,
+            user=user,
+            project_id=eff_project_id,
+            workpoint_id=workpoint_id,
+            part_id=part_id,
+            db=db,
+        )
+        if replayed is not None:
+            return ApiResponse.success(data=replayed, message="重复上传请求已安全复用已有影像")
+
     result = await image_service.upload_images(
         files, workpoint_id, part_id, capture_method, str(user.id), db,
         project_name=wp.name if wp else None,
@@ -125,6 +182,21 @@ async def upload_images(
         longitude=longitude,
         location_accuracy=location_accuracy,
     )
+
+    if client_upload_id:
+        created_ids = [item["id"] for item in result]
+        created = (await db.execute(
+            select(SiteImage).where(SiteImage.id.in_(created_ids))
+        )).scalars().all()
+        by_id = {str(image.id): image for image in created}
+        for index, item in enumerate(result):
+            image = by_id.get(str(item["id"]))
+            if image is None:
+                raise RuntimeError("新上传影像未能写入幂等标识")
+            image.client_upload_id = client_upload_id
+            image.client_file_index = index
+        await db.flush()
+
     return ApiResponse.success(data=result, message=f"成功上传 {len(result)} 张影像")
 
 
