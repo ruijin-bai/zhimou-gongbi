@@ -7,11 +7,9 @@ import {
   Stack, Tabs, Tab, Tooltip, IconButton,
 } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import FlagIcon from '@mui/icons-material/Flag'
 import CloseIcon from '@mui/icons-material/Close'
 import PageHeader from '../components/common/PageHeader'
-import ConfirmDialog from '../components/common/ConfirmDialog'
 import { issuesApi, type Issue, type IssueStats } from '../api/issues'
 import { imagesApi } from '../api/images'
 import { workpointsApi } from '../api/workpoints'
@@ -56,7 +54,6 @@ const IssueManagePage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [form, setForm] = useState({ title: '', category: '质量', risk_level: 'medium' as Issue['risk_level'], control_measures: '', responsibility: '', deadline: '', workpoint_id: '' })
-  const [deleteTarget, setDeleteTarget] = useState<Issue | null>(null)
   const [transitionTarget, setTransitionTarget] = useState<Issue | null>(null)
   const [evidenceNote, setEvidenceNote] = useState('')
   const [evidenceImageId, setEvidenceImageId] = useState('')
@@ -137,15 +134,6 @@ const IssueManagePage: React.FC = () => {
     } catch (e) { toastError(e, '日报问题归集失败') }
   }
 
-  const handleDelete = async () => {
-    if (!deleteTarget) return
-    try {
-      await issuesApi.remove(deleteTarget.id)
-      setDeleteTarget(null)
-      load()
-    } catch (e) { toastError(e, '删除失败') }
-  }
-
   const statChips: { key: keyof IssueStats; label: string; color: string }[] = [
     { key: 'open', label: '待整改', color: '#C0392B' },
     { key: 'dispatched', label: '已派发', color: '#7C5CBF' },
@@ -158,7 +146,6 @@ const IssueManagePage: React.FC = () => {
     <Box>
       <PageHeader title="现场问题" subtitle="问题闭环管理：发现 → 派发（责任/期限）→ 整改 → 复查 → 销项；全过程留痕可追溯" />
 
-      {/* 状态统计 */}
       <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: 'wrap' }}>
         {statChips.map((s) => (
           <Chip
@@ -218,8 +205,7 @@ const IssueManagePage: React.FC = () => {
                       </IconButton>
                     </span>
                   </Tooltip>
-                  <Tooltip title="作废（不可恢复）"><span><IconButton size="small" disabled={['closed', 'voided'].includes(issue.status)} onClick={() => handleVoid(issue)} sx={{ color: '#718096' }}><CloseIcon fontSize="small" /></IconButton></span></Tooltip>
-                  <IconButton size="small" color="error" onClick={() => setDeleteTarget(issue)}><DeleteOutlineIcon fontSize="small" /></IconButton>
+                  <Tooltip title="作废并保留审计记录"><span><IconButton size="small" disabled={['closed', 'voided'].includes(issue.status)} onClick={() => handleVoid(issue)} sx={{ color: '#718096' }}><CloseIcon fontSize="small" /></IconButton></span></Tooltip>
                 </TableCell>
               </TableRow>
             ))}
@@ -233,7 +219,6 @@ const IssueManagePage: React.FC = () => {
         </Table>
       </TableContainer>
 
-      {/* 登记问题对话框 */}
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>登记现场问题</DialogTitle>
         <DialogContent>
@@ -293,17 +278,6 @@ const IssueManagePage: React.FC = () => {
           <Button variant="contained" onClick={handleEvidenceTransition} disabled={!evidenceNote.trim() || !evidenceImageId}>确认提交</Button>
         </DialogActions>
       </Dialog>
-
-      <ConfirmDialog
-        open={!!deleteTarget}
-        title="删除问题"
-        content={`确认删除问题「${deleteTarget?.title}」？`}
-        confirmText="删除"
-        cancelText="取消"
-        confirmColor="error"
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
-      />
     </Box>
   )
 }
