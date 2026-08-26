@@ -23,7 +23,9 @@ async def _summary_uses_confirmed_logs_and_returns_evidence():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     Session = async_sessionmaker(engine, expire_on_commit=False)
-    monday = date(2026, 8, 17)
+    # 始终使用测试执行当周，避免硬编码历史周在时间推进后从 at_risk 变成 behind。
+    today = date.today()
+    monday = today - timedelta(days=today.weekday())
     async with Session() as db:
         project = Project(name="驾驶舱测试项目", code="COCKPIT-QA")
         user = User(username="cockpit-qa", password_hash="x", full_name="QA", role=UserRole.admin)

@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.dependencies import get_db, get_current_user
 from app.core.permissions import effective_project_id, assert_project_access, check_permission
 from app.core.exceptions import ForbiddenException
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.models.issue import IssueStatus
 from app.models.image import SiteImage
 from app.schemas.common import ApiResponse
@@ -18,10 +18,40 @@ from app.services.issue_service import IssueService
 
 router = APIRouter()
 
+_DISCOVERY_FIELDS = {"title", "category", "risk_level", "workpoint_id"}
+_DISPATCH_FIELDS = {"responsibility", "deadline", "control_measures"}
+_RECTIFY_FIELDS = {"rectification_note", "rectification_image_id"}
+_REVIEW_FIELDS = {"review_note", "review_image_id"}
+_STATUS_PERMISSIONS = {
+    IssueStatus.dispatched: "issues:dispatch",
+    IssueStatus.rectifying: "issues:rectify",
+    IssueStatus.resolved: "issues:rectify",
+    IssueStatus.closed: "issues:close",
+    IssueStatus.voided: "issues:close",
+}
+
 
 def _require_issue_permission(user: User, permission: str) -> None:
     if not check_permission(user.role, permission):
         raise ForbiddenException(f"无权限：需要 {permission} 权限")
+
+
+def _authorize_issue_update(user: User, data: IssueUpdate) -> None:
+    """按修改字段和目标状态分别授权，不能只依赖项目可见性。"""
+    fields = set(data.model_fields_set)
+    if fields & _DISCOVERY_FIELDS:
+        _require_issue_permission(user, "issues:discover")
+    if fields & _DISPATCH_FIELDS:
+        _require_issue_permission(user, "issues:dispatch")
+    if fields & _RECTIFY_FIELDS:
+        _require_issue_permission(user, "issues:rectify")
+    if fields & _REVIEW_FIELDS:
+        _require_issue_permission(user, "issues:review")
+    if "status" in fields and data.status is not None:
+        _require_issue_permission(user, _STATUS_PERMISSIONS.get(data.status, "issues:discover"))
+        # 销项同时意味着完成复查，必须兼具 review 和 close 权限。
+        if data.status == IssueStatus.closed:
+            _require_issue_permission(user, "issues:review")
 
 
 @router.get("")
@@ -32,7 +62,6 @@ async def list_issues(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """问题列表（注入项目过滤）"""
     _require_issue_permission(user, "issues:view")
     eff = await effective_project_id(user, project_id, db)
     items = await IssueService.list_issues(db, project_id=str(eff) if eff else None, status=status, workpoint_id=workpoint_id)
@@ -45,7 +74,6 @@ async def get_issue_stats(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """问题状态统计（待整改/整改中/已销项）"""
     _require_issue_permission(user, "issues:view")
     eff = await effective_project_id(user, project_id, db)
     stats = await IssueService.get_stats(db, project_id=str(eff) if eff else None)
@@ -58,8 +86,10 @@ async def create_issue(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """登记问题（非 admin 仅可登记到授权项目）"""
+    """登记问题；责任、期限和措施属于派发动作，需 dispatch 权限。"""
     _require_issue_permission(user, "issues:discover")
+    if data.responsibility is not None or data.deadline is not None or data.control_measures is not None:
+        _require_issue_permission(user, "issues:dispatch")
     await assert_project_access(user, data.project_id, db)
     issue = await IssueService.create_issue(data, str(user.id), db)
     return ApiResponse.success(data=issue, message="问题已登记")
@@ -72,19 +102,10 @@ async def update_issue(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """更新问题（状态流转：待整改→整改中→已整改→已销项）"""
     target = await IssueService.get_issue(issue_id, db)
     await assert_project_access(user, target.get("project_id"), db)
-    if data.status is not None:
-        status_permissions = {
-            IssueStatus.dispatched: "issues:dispatch",
-            IssueStatus.rectifying: "issues:rectify",
-            IssueStatus.resolved: "issues:rectify",
-            IssueStatus.closed: "issues:close",
-            IssueStatus.voided: "issues:close",
-        }
-        _require_issue_permission(user, status_permissions.get(data.status, "issues:discover"))
-    result = await IssueService.update_issue(issue_id, data, db)
+    _authorize_issue_update(user, data)
+    result = await IssueService.update_issue(issue_id, data, db, str(user.id))
     return ApiResponse.success(data=result, message="问题已更新")
 
 
@@ -94,9 +115,10 @@ async def delete_issue(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """删除问题"""
+    """保留兼容入口，但问题闭环禁止物理删除；应使用 status=voided。"""
     target = await IssueService.get_issue(issue_id, db)
     await assert_project_access(user, target.get("project_id"), db)
+    _require_issue_permission(user, "issues:close")
     await IssueService.delete_issue(issue_id, db)
     return ApiResponse.success(message="问题已删除")
 
@@ -107,7 +129,6 @@ async def collect_issues_from_logs(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """将日报中的问题文本一次归集为可流转的现场问题。"""
     _require_issue_permission(user, "issues:discover")
     await assert_project_access(user, project_id, db)
     result = await IssueService.auto_collect_from_logs(str(project_id), db, str(user.id))
@@ -120,7 +141,6 @@ async def create_issue_from_recognition(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """将单张影像的 AI 识别问题转入闭环。"""
     _require_issue_permission(user, "issues:discover")
     image_project_id = (await db.execute(
         select(SiteImage.project_id).where(SiteImage.id == image_id)

@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from app.dependencies import get_db
 from app.core.permissions import require_permission, effective_project_id, assert_project_access
+from app.core.evidence_guard import assert_daily_log_deletable, assert_daily_log_evidence_mutable
 from app.models.user import User, UserRole
 from app.models.daily_log import DailyLog, DailyLogStatus
 from app.models.workpoint import Workpoint
@@ -65,14 +66,12 @@ async def create_from_recognition(
     workpoint_id = data.get("workpoint_id", "") or ""
 
     if user.role != UserRole.admin:
-        # 分部分项必须存在且归属自身项目（缺失则无法确定项目归属，拒绝而非 500）
         if not workpoint_id:
             raise ValidationException("缺少分部分项（workpoint_id），无法生成日报草稿")
         wp = (await db.execute(select(Workpoint).where(Workpoint.id == workpoint_id))).scalar_one_or_none()
         if not wp:
             raise NotFoundException("分部分项不存在")
         await assert_project_access(user, str(wp.project_id) if wp.project_id else None, db)
-        # 影像必须归属同一项目（杜绝借他人项目识别结果造草稿）
         if image_ids:
             img_result = await db.execute(
                 select(SiteImage.id).where(
@@ -113,7 +112,6 @@ async def update_daily_log(
     """更新日报（越权 403；禁止将分部分项指配到其他项目）"""
     log = await DailyLogService.get_daily_log(log_id, db)
     await assert_project_access(user, log.get("project_id"), db)
-    # 防跨项目指配：新 workpoint 必须归属日报当前项目
     if data.workpoint_id:
         wp = (await db.execute(select(Workpoint).where(Workpoint.id == data.workpoint_id))).scalar_one_or_none()
         if not wp:
@@ -130,11 +128,12 @@ async def delete_daily_log(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_permission("daily_logs:edit")),
 ):
-    """删除日报（越权 403）"""
+    """仅允许物理删除从未进入复核链路的草稿日报。"""
     log = await DailyLogService.get_daily_log(log_id, db)
     await assert_project_access(user, log.get("project_id"), db)
+    await assert_daily_log_deletable(log_id, db)
     await DailyLogService.delete_daily_log(log_id, db)
-    return ApiResponse.success(message="日报删除成功")
+    return ApiResponse.success(message="日报草稿删除成功")
 
 
 @router.post("/{log_id}/submit")
@@ -169,7 +168,6 @@ async def approve_daily_log(
     user: User = Depends(require_permission("daily_logs:approve")),
 ):
     """审核通过"""
-    # F-06：校验日报归属项目，越权返回 403
     log = await DailyLogService.get_daily_log(log_id, db)
     await assert_project_access(user, log.get("project_id"), db)
     result = await DailyLogService.approve_daily_log(log_id, str(user.id), db)
@@ -184,7 +182,6 @@ async def return_daily_log(
     user: User = Depends(require_permission("daily_logs:return")),
 ):
     """退回修改"""
-    # F-06：校验日报归属项目，越权返回 403
     log = await DailyLogService.get_daily_log(log_id, db)
     await assert_project_access(user, log.get("project_id"), db)
     result = await DailyLogService.return_daily_log(log_id, data.reason, str(user.id), db)
@@ -198,9 +195,10 @@ async def bind_images(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_permission("daily_logs:edit")),
 ):
-    """绑定影像（越权 403；影像必须归属本项目，且采集时间不晚于日报日期）"""
+    """绑定影像；待复核/已批准日报的证据绑定被冻结。"""
     log = await DailyLogService.get_daily_log(log_id, db)
     await assert_project_access(user, log.get("project_id"), db)
+    await assert_daily_log_evidence_mutable(log_id, db)
     if data.image_ids:
         img_result = await db.execute(
             select(SiteImage.id, SiteImage.capture_time).where(
@@ -213,7 +211,6 @@ async def bind_images(
         foreign = [i for i in data.image_ids if str(i) not in owned]
         if foreign:
             raise ForbiddenException("存在不属于本项目分部分项的影像，无法绑定")
-        # 关联校验：影像采集时间不应晚于日报日期（跨天补报除外，超1天拒绝）
         log_date = log.get("date", "")
         from datetime import date as _date
         if log_date:
@@ -235,9 +232,10 @@ async def unbind_image(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_permission("daily_logs:edit")),
 ):
-    """解绑影像（越权 403）"""
+    """解绑影像；待复核/已批准日报的证据绑定被冻结。"""
     log = await DailyLogService.get_daily_log(log_id, db)
     await assert_project_access(user, log.get("project_id"), db)
+    await assert_daily_log_evidence_mutable(log_id, db)
     await DailyLogService.unbind_image(log_id, image_id, db)
     return ApiResponse.success(message="影像解绑成功")
 

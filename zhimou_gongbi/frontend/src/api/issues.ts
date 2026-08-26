@@ -23,7 +23,18 @@ export interface Issue {
   created_by: string
   created_at: string | null
   updated_at: string | null
+  dispatched_by: string | null
+  dispatched_at: string | null
+  rectifying_by: string | null
+  rectifying_at: string | null
+  rectification_submitted_by: string | null
+  rectification_submitted_at: string | null
+  reviewed_by: string | null
+  reviewed_at: string | null
+  closed_by: string | null
   resolved_at: string | null
+  voided_by: string | null
+  voided_at: string | null
 }
 
 export interface IssueStats {
