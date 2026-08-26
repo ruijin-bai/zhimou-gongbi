@@ -64,9 +64,15 @@ test.describe('Release Quality Gate', () => {
     await page.goto('/login')
     await page.getByLabel('用户名').fill('admin')
     await page.getByLabel('密码').fill('wrong-password')
-    await page.getByRole('button', { name: /^登录$/ }).click()
 
+    const loginResponse = page.waitForResponse(
+      (response) => response.url().includes('/api/v1/auth/login') && response.request().method() === 'POST',
+    )
+    await page.getByRole('button', { name: /^登录$/ }).click()
+    const response = await loginResponse
+
+    expect(response.status()).toBe(401)
     await expect(page).toHaveURL(/\/login$/)
-    await expect(page.getByText('用户名或密码错误')).toBeVisible()
+    await expect(page.getByRole('alert')).toBeVisible()
   })
 })
