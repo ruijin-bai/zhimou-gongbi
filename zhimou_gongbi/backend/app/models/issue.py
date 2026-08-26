@@ -5,12 +5,12 @@
 """
 import enum
 import uuid
-from datetime import datetime, timezone
 
 from sqlalchemy import Column, String, Date, DateTime, Text, ForeignKey, Enum as SAEnum
 from sqlalchemy.orm import relationship
 
 from app.core.db_types import StrSafeUUID
+from app.utils.time import utcnow_naive
 from app.database import Base
 
 
@@ -39,21 +39,21 @@ class Issue(Base):
     status = Column(SAEnum(IssueStatus), nullable=False, default=IssueStatus.open, index=True, comment="状态")
 
     created_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=False, comment="发现人")
-    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False, comment="发现时间")
-    updated_at = Column(DateTime, default=datetime.now(timezone.utc), onupdate=datetime.now(timezone.utc), nullable=False, comment="更新时间")
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False, comment="发现时间（UTC）")
+    updated_at = Column(DateTime, default=utcnow_naive, onupdate=utcnow_naive, nullable=False, comment="更新时间（UTC）")
 
     dispatched_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, comment="派发人")
-    dispatched_at = Column(DateTime, nullable=True, comment="派发时间")
+    dispatched_at = Column(DateTime, nullable=True, comment="派发时间（UTC）")
     rectifying_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, comment="整改接收/启动人")
-    rectifying_at = Column(DateTime, nullable=True, comment="整改开始时间")
+    rectifying_at = Column(DateTime, nullable=True, comment="整改开始时间（UTC）")
     rectification_submitted_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, comment="整改提交人")
-    rectification_submitted_at = Column(DateTime, nullable=True, comment="整改提交时间")
+    rectification_submitted_at = Column(DateTime, nullable=True, comment="整改提交时间（UTC）")
     reviewed_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, comment="复查人")
-    reviewed_at = Column(DateTime, nullable=True, comment="复查时间")
+    reviewed_at = Column(DateTime, nullable=True, comment="复查时间（UTC）")
     closed_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, comment="销项人")
-    resolved_at = Column(DateTime, nullable=True, comment="销项时间")
+    resolved_at = Column(DateTime, nullable=True, comment="销项时间（UTC）")
     voided_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, comment="作废人")
-    voided_at = Column(DateTime, nullable=True, comment="作废时间")
+    voided_at = Column(DateTime, nullable=True, comment="作废时间（UTC）")
 
     rectification_note = Column(Text, nullable=True, comment="整改说明")
     review_note = Column(Text, nullable=True, comment="复查结论")
