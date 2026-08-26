@@ -3,6 +3,7 @@ import asyncio
 from datetime import date
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.daily_logs import _combined_readiness
@@ -10,6 +11,7 @@ from app.core.exceptions import ValidationException
 from app.database import Base
 from app.models.daily_log import DailyLog, DailyLogImage, DailyLogStatus
 from app.models.image import SiteImage
+from app.models.operation_log import OperationLog
 from app.models.project import Project
 from app.models.recognition import RecognitionResult, RecognitionReviewStatus, RecognitionSource
 from app.models.user import User, UserRole
@@ -112,8 +114,10 @@ async def _trusted_ai_gate_requires_explicit_human_confirmation():
         combined = await _combined_readiness(str(ai_log.id), db)
         assert combined["ready"] is True
 
-        # 3) 任何重新识别/人工编辑都必须撤销旧确认，不能沿用历史签名。
-        pending = await RecognitionReviewService.mark_pending(db, recognition)
+        # 3) 任何重新识别/人工编辑都必须撤销旧确认，不能沿用历史签名；撤销本身也留痕。
+        pending = await RecognitionReviewService.mark_pending(
+            db, recognition, str(reviewer.id), "测试：识别结果发生变化"
+        )
         assert pending["review_status"] == RecognitionReviewStatus.pending_review.value
         assert pending["reviewed_by"] is None
         assert pending["reviewed_at"] is None
@@ -130,7 +134,19 @@ async def _trusted_ai_gate_requires_explicit_human_confirmation():
         assert gate["ready"] is False
         assert str(recognition.id) in gate["rejected_result_ids"]
 
-        # 5) 纯手工日报不因为绑定一张待确认识别影像而被误伤。
+        # 当前结果只保存最近状态，但确认→撤销→驳回的历史动作必须全部可还原。
+        audit_rows = list((await db.execute(
+            select(OperationLog)
+            .where(
+                OperationLog.entity_type == "recognition_result",
+                OperationLog.entity_id == recognition.id,
+            )
+            .order_by(OperationLog.created_at.asc())
+        )).scalars().all())
+        assert [row.action for row in audit_rows] == ["confirm", "review_reset", "reject"]
+        assert all(str(row.operator_id) == str(reviewer.id) for row in audit_rows)
+
+        # 5) 纯手工日报不因为绑定一张待确认/已驳回识别影像而被误伤。
         manual_log = DailyLog(
             project_id=project.id,
             date=date.today(),
