@@ -5,18 +5,18 @@ from datetime import date
 
 from sqlalchemy import Column, String, Date, Integer, DateTime, ForeignKey, Enum as SAEnum, Text, Boolean, Numeric, JSON, UniqueConstraint
 from app.core.db_types import StrSafeUUID
-from app.utils.time import utcnow_naive
 from sqlalchemy.orm import relationship
 
 from app.database import Base
+from app.utils.time import utcnow_naive
 
 
 class DailyLogStatus(str, enum.Enum):
     """日报状态枚举"""
-    draft = "draft"
-    pending_review = "pending_review"
-    submitted = "submitted"
-    returned = "returned"
+    draft = "draft"                  # 草稿
+    pending_review = "pending_review"  # 待复核
+    submitted = "submitted"          # 已提交
+    returned = "returned"            # 已退回
 
 
 class DailyLog(Base):
@@ -29,6 +29,7 @@ class DailyLog(Base):
     workpoint_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("workpoints.id", ondelete="CASCADE"), nullable=False, index=True, comment="所属分部分项")
     weather = Column(String(100), nullable=True, comment="天气")
     crew = Column(String(100), nullable=True, comment="分包队伍/班组（土方队/结构队/测量组等）")
+    # 8 栏目内容
     construction_part = Column(Text, nullable=True, comment="施工部位")
     process = Column(Text, nullable=True, comment="工序内容")
     personnel = Column(Text, nullable=True, comment="人员投入")
@@ -37,27 +38,35 @@ class DailyLog(Base):
     completion = Column(Text, nullable=True, comment="完成情况")
     issues = Column(Text, nullable=True, comment="现场问题")
     next_day_plan = Column(Text, nullable=True, comment="次日计划")
+    # ===== 结构化数据字段（人工填写/AI辅助，用于产值汇集与周月报自动化汇总）=====
     personnel_count = Column(Integer, nullable=True, comment="现场总人数（结构化）")
     machinery_count = Column(Integer, nullable=True, comment="机械总台数（结构化）")
     quantity_done = Column(Numeric(18, 3), nullable=True, comment="当日完成工程量（结构化）")
     quantity_unit = Column(String(20), nullable=True, comment="工程量单位（如 m³/t/根）")
     completion_percent = Column(Integer, nullable=True, comment="本分部分项完成度%（0-100）")
     daily_output_value = Column(Numeric(18, 2), nullable=True, comment="当日产值（元，工程量×单价或手填）")
+    # ===== 模板化信息资产 =====
+    # 保存日报创建时的字段定义快照，模板后续演进不影响历史日报的解释与报表口径。
     template_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("daily_log_templates.id", ondelete="SET NULL"), nullable=True, index=True, comment="创建时使用的日报模板")
     template_version = Column(Integer, nullable=True, comment="创建时模板版本")
     template_snapshot = Column(JSON, nullable=True, comment="创建时字段定义快照")
+    # 状态与版本
     status = Column(SAEnum(DailyLogStatus), nullable=False, default=DailyLogStatus.draft, comment="状态")
     created_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=False, comment="编制人")
     version = Column(Integer, default=1, nullable=False, comment="版本号")
     created_at = Column(DateTime, default=utcnow_naive, nullable=False, comment="创建时间（UTC）")
     updated_at = Column(DateTime, default=utcnow_naive, onupdate=utcnow_naive, nullable=False, comment="更新时间（UTC）")
     submitted_at = Column(DateTime, nullable=True, comment="提交时间（UTC）")
+    # 三级审批签名（交工资料"编制/复核/批准"）：
+    # 编制 = created_by；复核 = submitted_by（提交复核人）；批准 = approved_by/approved_at
     submitted_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=True, comment="复核人（提交人）")
     approved_by = Column(StrSafeUUID(as_uuid=True), ForeignKey("users.id"), nullable=True, comment="批准人")
     approved_at = Column(DateTime, nullable=True, comment="批准时间（UTC）")
+    # 试点量化埋点：AI 草稿原始快照（from-recognition 创建时写入，提交时与最终内容对比算修改比）
     ai_generated = Column(Boolean, default=False, nullable=False, comment="是否由 AI 识别生成")
     ai_draft_snapshot = Column(JSON, nullable=True, comment="AI 草稿原始内容快照")
 
+    # 关系
     project = relationship("Project", back_populates="daily_logs")
     workpoint = relationship("Workpoint", back_populates="daily_logs")
     creator = relationship("User", back_populates="created_daily_logs", foreign_keys=[created_by])
@@ -70,6 +79,7 @@ class DailyLog(Base):
 
 
 class DailyLogImage(Base):
+    """日报-影像关联表（多对多）"""
     __tablename__ = "daily_log_images"
 
     id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -77,6 +87,7 @@ class DailyLogImage(Base):
     image_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("site_images.id", ondelete="CASCADE"), nullable=False, index=True, comment="影像ID")
     created_at = Column(DateTime, default=utcnow_naive, nullable=False, comment="关联时间（UTC）")
 
+    # 关系
     daily_log = relationship("DailyLog", back_populates="images")
     image = relationship("SiteImage", back_populates="daily_log_associations")
 
@@ -85,6 +96,7 @@ class DailyLogImage(Base):
 
 
 class DailyLogVersion(Base):
+    """日报历史版本快照 — 每次编辑保存上一版，可回看（交工资料留痕）"""
     __tablename__ = "daily_log_versions"
 
     id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -99,9 +111,15 @@ class DailyLogVersion(Base):
 
 
 class DailyLogFieldValue(Base):
-    """模板化字段值。"""
+    """模板化字段值。
+
+    核心高频字段仍保留在 DailyLog 列中；模板扩展字段以一行一值保存，便于按字段
+    查询、聚合和溯源，而不是把全部信息塞进不可分析的长文本或 JSON。
+    """
     __tablename__ = "daily_log_field_values"
-    __table_args__ = (UniqueConstraint("daily_log_id", "field_key", name="uq_daily_log_field_value"),)
+    __table_args__ = (
+        UniqueConstraint("daily_log_id", "field_key", name="uq_daily_log_field_value"),
+    )
 
     id = Column(StrSafeUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     daily_log_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("daily_logs.id", ondelete="CASCADE"), nullable=False, index=True)
