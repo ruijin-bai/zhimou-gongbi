@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="3" time="0.733" timestamp="2026-10-03T15:09:26.251014+01:00" hostname="LAPTOP-KDI6RNRJ"><testcase classname="tests.test_joint_vision_provider" name="test_joint_request_contains_all_original_images_once_with_paired_ids[OpenAIProvider]" time="0.098" /><testcase classname="tests.test_joint_vision_provider" name="test_joint_request_contains_all_original_images_once_with_paired_ids[QwenVLProvider]" time="0.012" /><testcase classname="tests.test_joint_vision_provider" name="test_joint_request_contains_all_original_images_once_with_paired_ids[JiaorongProvider]" time="0.006"><failure message="app.ai.base_provider.UnsupportedMultimodalError: 当前供应商不支持单请求多图联合视觉">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x000001BA3538F890&gt;
+tmp_path = WindowsPath('D:/桌面/CHEC/竞赛/人工智能+竞赛/作品开发/智眸工笔_产品开发_WB/.runtime/r32-provider-tests-eb9e16930477/pytest-root/pytest-of-baiRuijin/pytest-0/test_joint_request_contains_al2')
+cls = &lt;class 'app.ai.jiaorong_provider.JiaorongProvider'&gt;
+
+    @pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider, JiaorongProvider])
+    def test_joint_request_contains_all_original_images_once_with_paired_ids(monkeypatch, tmp_path, cls):
+        first, raw_first = _image(tmp_path, "first.png", "red")
+        second, raw_second = _image(tmp_path, "second.webp", "blue", "WEBP")
+        # 文件读取次数与传出的字节必须相符，不允许校验后重新读一次。
+        original_open = Path.open
+        read_count = {first["path"]: 0, second["path"]: 0}
+
+        def counted_open(path, *args, **kwargs):
+            if str(path) in read_count and args and args[0] == "rb":
+                read_count[str(path)] += 1
+            return original_open(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "open", counted_open)
+
+        def handler(request):
+            body = json.loads(request.content)
+            assert body["model"] == "synthetic-configured-model"
+            if cls is JiaorongProvider:
+                assert request.headers["User-Agent"] == JIAORONG_USER_AGENT
+                assert request.headers["Authorization"] == "Bearer synthetic-test-key"
+            assert str(request.url).startswith("https://joint-test.invalid/custom/")
+            messages = body["input"]["messages"] if cls is QwenVLProvider else body["messages"]
+            assert messages[0]["role"] == "system"
+            user = messages[1]
+            assert user["role"] == "user"
+            content = user["content"]
+            for index, (item, raw, mime) in enumerate(((first, raw_first, "image/png"), (second, raw_second, "image/webp"))):
+                text_part, image_part = content[1 + index * 2:3 + index * 2]
+                text = text_part["text"]
+                assert text == f'image_id={item["source_image_id"]}'
+                data_url = image_part["image"] if cls is QwenVLProvider else image_part["image_url"]["url"]
+                assert data_url.startswith(f"data:{mime};base64,")
+                assert base64.b64decode(data_url.split(",", 1)[1], validate=True) == raw
+            # 改变磁盘原件不会改变本次已冻结请求中的字节。
+            Path(first["path"]).write_bytes(b"now-invalid")
+            if cls is QwenVLProvider:
+                assert body["parameters"] == {"max_tokens": 321, "temperature": 0.2}
+                assert "response_format" not in body
+                assert str(request.url).endswith("/services/aigc/multimodal-generation/generation")
+            else:
+                assert body["max_tokens"] == 321 and body["temperature"] == 0.2
+                assert body["response_format"] == {"type": "json_object"}
+                assert str(request.url).endswith("/chat/completions")
+            return httpx.Response(200, json=_reply(cls))
+
+        calls, options = _transport(monkeypatch, handler)
+&gt;       result = asyncio.run(_provider(cls).complete_multimodal([first, second], "核查全部图片并引用ID", "只给可见证据", max_tokens=321, temperature=0.2))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_joint_vision_provider.py:114:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:196: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:119: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;app.ai.jiaorong_provider.JiaorongProvider object at 0x000001BA35610AD0&gt;
+images = [{'path': 'D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\r32-provider-tests-eb9e16930477\\pytest-root\\pyte...-root\\pytest-of-baiRuijin\\pytest-0\\test_joint_request_contains_al2\\second.webp', 'source_image_id': 'second-webp'}]
+prompt = '核查全部图片并引用ID', system = '只给可见证据', max_tokens = 321, temperature = 0.2
+json_object = True
+
+    async def complete_multimodal(
+        self,
+        images: list[MultimodalImage],
+        prompt: str,
+        system: Optional[str] = None,
+        *,
+        max_tokens: int = 1500,
+        temperature: float = 0.3,
+        json_object: bool = True,
+    ) -&gt; str:
+        """同一模型请求处理多张原始图片；缺能力明确失败，不逐张降级。"""
+&gt;       raise UnsupportedMultimodalError("当前供应商不支持单请求多图联合视觉")
+E       app.ai.base_provider.UnsupportedMultimodalError: 当前供应商不支持单请求多图联合视觉
+
+app\ai\base_provider.py:265: UnsupportedMultimodalError</failure></testcase></testsuite></testsuites>

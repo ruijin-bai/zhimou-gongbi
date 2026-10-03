@@ -13,7 +13,8 @@ from typing import Any, Dict
 
 import httpx
 
-from app.ai.base_provider import AIRecognitionProvider, RecognitionElements, parse_elements_json
+from app.ai.base_provider import RecognitionElements, parse_elements_json
+from app.ai.openai_provider import OpenAIProvider
 from app.ai.prompts import build_prompt
 from app.config import settings
 
@@ -31,8 +32,12 @@ JIAORONG_DEFAULT_MODEL = "jiaorong-qwen3-vl-32b-instruct"
 # 提示词统一在 app/ai/prompts.py 构建（唯一事实源），本模块不再内嵌副本
 
 
-class JiaorongProvider(AIRecognitionProvider):
-    """交融大模型 API 实现（OpenAI 兼容）"""
+class JiaorongProvider(OpenAIProvider):
+    """交融 API：复用兼容多图协议，保留交融模型、端点与请求头。
+
+    complete_multimodal沿用有界原件读取、ID配对与严格响应检查；
+    经本类text_headers发送UA。模型不支持时仍明确失败，不换模型。
+    """
 
     def __init__(self):
         # 交融文档指定 key 环境变量 ZHIMOU_AI_API_KEY；兼容回退到通用 AI_API_KEY

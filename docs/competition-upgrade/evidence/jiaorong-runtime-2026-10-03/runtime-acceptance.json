@@ -1,0 +1,39 @@
+{
+  "status": "accepted existing independent backend update",
+  "old_backend_commit": "d1cb1ae242c2c5cd4c94be9cc78309def324f0e1",
+  "backend_commit": "8d924fbff917cfdd6552b916f9cca1d1104f2cf3",
+  "frontend_commit": "b8569600a1919d6733604dd8730342ee7d1f4ca4",
+  "runtime_active_source_files_equal": 254,
+  "changed_source_files": 1,
+  "database_revision": "046_measure_decisions",
+  "tables_preserved": 44,
+  "table_rows_and_digests_equal": true,
+  "upload_files_preserved": 303,
+  "effect_attachment_files_preserved": 0,
+  "original_database_or_files_accessed": false,
+  "model_calls": 0,
+  "business_actions": 0,
+  "seed_or_migration_run": false,
+  "old_backend_stopped": true,
+  "frontend_identity_equal": true,
+  "new_backend_identity": {
+    "status": "new owned backend captured",
+    "backend_pid": 36088,
+    "launcher_pid": 56068,
+    "frontend_pid": 41736
+  },
+  "loaded_implementation": {
+    "status": "actual child loaded accepted Jiaorong implementation",
+    "commit": "8d924fbff917cfdd6552b916f9cca1d1104f2cf3",
+    "provider_sha256": "3a9ddf435efc8cb2ec3a68c1abb6fef42d04a835f589d5cdd534140c8b8e702e",
+    "supports_joint_images": true,
+    "compatible_method_loaded": true,
+    "pid": 36088,
+    "model_calls": 0
+  },
+  "openapi_paths": 179,
+  "health_and_proxy": "ready/app ok/db ok",
+  "protected_401": 2,
+  "rollback_source_retained": true,
+  "private_artifacts_in_git": false
+}

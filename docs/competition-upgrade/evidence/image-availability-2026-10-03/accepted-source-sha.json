@@ -1,8 +1,0 @@
-{
-  "zhimou_gongbi/frontend/src/api/images.ts": "3ef91c0762b3ff712fae3440553f6d8629d9a665908832647cfcfe0ce4dd3903",
-  "zhimou_gongbi/frontend/src/components/image/AuthImage.tsx": "5cd1464f30d26b6dc82976f3bb2f51f1928d478487cdcd667935f5ded97c8c22",
-  "zhimou_gongbi/frontend/src/components/image/ImageGrid.tsx": "4f7e2f86a77272f16f0440d0b92e9917496089a87e245b4fa556384f490985ab",
-  "zhimou_gongbi/frontend/src/components/image/ImageDrawer.tsx": "ee55cffad6c272bab153e21adeaa98800b0b42540c206165c33ed0f1b2202701",
-  "zhimou_gongbi/frontend/src/utils/imageAvailability.ts": "5cd12001e361bc0c818cb864b6eb9202b898b340615f8d6d836b057b2a056880",
-  "zhimou_gongbi/frontend/tools/e2e/image-availability.mjs": "d3d974e204aa5e6ce1177fceeb6208b22b665b2908e69642279ca846afcc486d"
-}

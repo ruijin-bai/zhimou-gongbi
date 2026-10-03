@@ -1,0 +1,106 @@
+{
+  "status": "passed",
+  "project_id": "a2b3420e-af49-43d9-ab62-d7edf2d8c943",
+  "work_task_id": "890e8aa4-4303-46d2-8be2-c1f00986233a",
+  "decision_id": "eb928667-b6a1-4f7e-a9b1-c05290fc85fd",
+  "study_id": "77d06706-5d20-4cea-9de8-9f9c21a0ab9d",
+  "report_id": "2ccd8c2b-4723-4b8b-b642-4cfc6ec35f6b",
+  "daily_log_id": "119d2a0a-5d7d-48d0-b64c-4e7992c61f7f",
+  "http": [
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/effects/participants",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/effects/studies",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/measurements",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/summary",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/eb928667-b6a1-4f7e-a9b1-c05290fc85fd",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks/890e8aa4-4303-46d2-8be2-c1f00986233a/entries",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/summary",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/reports/weekly/2ccd8c2b-4723-4b8b-b642-4cfc6ec35f6b",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/reports/weekly/2ccd8c2b-4723-4b8b-b642-4cfc6ec35f6b/sources",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/daily-logs/119d2a0a-5d7d-48d0-b64c-4e7992c61f7f",
+      "status": 200
+    }
+  ],
+  "api_errors": [],
+  "browser_errors": [],
+  "external_requests": [],
+  "unexpected_mutations": [],
+  "screens": [
+    "shared-study-top-1440.png",
+    "shared-study-top-390.png"
+  ],
+  "business_writes": 0,
+  "real_model_verified": false,
+  "verified": {
+    "same_project_and_task": true,
+    "approved_entries_equal": true,
+    "original_decision_and_review_equal": true,
+    "one_sided_effect_still_unknown": true,
+    "report_uses_three_earlier_approved_sources": true,
+    "report_excludes_later_observation": true,
+    "draft_log_not_published": true,
+    "model_suggestion_did_not_write_ledger": true
+  }
+}

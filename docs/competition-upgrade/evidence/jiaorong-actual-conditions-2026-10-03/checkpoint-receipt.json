@@ -1,0 +1,15 @@
+{
+  "commit": "ea16e628d7ed63d2306fd648cf708b06e9ecc6cb",
+  "tag": "codex/jiaorong-actual-conditions-20261003",
+  "files": 17,
+  "archive_sha256": "dc409311c932836a22481cb1795a830d7169b1b7561839efc8d7a1b7c8613508",
+  "archive_raw_bytes_equal": true,
+  "git_normalized_blobs_equal": true,
+  "product_source_changed": false,
+  "runtime_changed": false,
+  "actual_provider_requests": 2,
+  "authenticated_model_execution_verified": false,
+  "private_credential_or_raw_response_in_git": false,
+  "push_or_publish": false,
+  "full_competition_goal_complete": false
+}

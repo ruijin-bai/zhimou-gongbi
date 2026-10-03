@@ -1,0 +1,43 @@
+{
+  "status": "accepted actual condition diagnosis; real model acceptance pending valid key",
+  "actual_company_http_requests": 2,
+  "http_statuses": [
+    200,
+    200
+  ],
+  "business_codes": [
+    400,
+    400
+  ],
+  "business_success": [
+    false,
+    false
+  ],
+  "synthetic_images_per_request": 2,
+  "same_selected_model": true,
+  "model_request_attempts": 2,
+  "authenticated_model_executions_verified": 0,
+  "valid_joint_model_responses": 0,
+  "semantic_engineering_accuracy_verified": false,
+  "official_75_verified": false,
+  "raw_response_contains_echoed_key": true,
+  "raw_response_or_key_published": false,
+  "historical_http200_predicate_corrected": true,
+  "same_rejected_key_still_configured": true,
+  "credential_updated": false,
+  "public_current_helper_sha_verified": true,
+  "helper_not_frozen_before_actual_calls": true,
+  "private_original_response_sha_verified": true,
+  "configuration_rows_read_per_inventory": 4,
+  "configuration_writes": 0,
+  "business_project_data_sent": false,
+  "original_business_database_or_uploads_accessed": false,
+  "software_or_runtime_changed": false,
+  "protected_files_equal": true,
+  "request_elapsed_seconds": [
+    41.195,
+    2.842
+  ],
+  "cost_verified": false,
+  "full_competition_goal_complete": false
+}
