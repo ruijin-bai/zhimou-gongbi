@@ -4,7 +4,7 @@
 
 ## 当前协作基线
 
-共同仓库为 `ruijin-bai/zhimou-gongbi`，共同分支 `main`。你使用独立clone `.runtime/team-owner`；队友在自己的电脑clone同一私有仓库。旧工作目录有历史与未提交成果，不把其旧分支直接推回新的main。
+共同仓库为 `ruijin-bai/zhimou-gongbi`，共同分支 `main`。你现在使用独立项目目录 `智眸工笔_Codex`；队友在自己的电脑clone同一私有仓库。旧工作目录有历史与未提交成果，不把其旧分支直接推回新的main。
 
 当前代码以已验证协作基线为底，整合前端b8569600与后台8d924fbf的最新交融适配及相关回归/联合验收脚本。版本和真实接口阻塞统一见[当前基线](../CURRENT.md)，不沿旧Agent任务卡继续派单。
 
@@ -21,7 +21,7 @@
 | 队友权限 | 等用户名后邀请；队友接受后才生效 |
 | 队友电脑安装与启动 | 须队友执行，不能由本机测试代替 |
 
-两人各有代码目录、分支、数据库、上传目录和配置。分享的是**代码变更**。你现有3100独立业务副本仍用于已有体验，其数据不会复制给队友。完整云端CI已通过（SQLite1832、真实PG8、前端及两项安全门禁）；详细收据见acceptance-current.md。GitHub代码合并不等于原3100副本自动发布。
+两人各有代码目录、分支、数据库、上传目录和配置。分享的是**代码变更**。你现有3100独立业务副本仍用于已有体验，其数据不会复制给队友。最新共享代码云端CI已通过（SQLite1878、真实PG8、前端133及两项安全门禁）；详细收据见[最新共享验收](acceptance-latest.md)。GitHub代码合并不等于原3100副本自动发布。
 
 ## 先理解四个词
 
@@ -42,7 +42,7 @@
 
 本次实测：GitHub API 403明确表示当前私有仓库方案不支持分支保护。因此保持私有，Init 自动安装本地 pre-push 防误推：个人电脑直接 push/delete main 会被拒绝，个人任务分支正常。它不是远端强制权限，`--no-verify`或网页仍能绕过，所以两人必须遵守PR复核约定；本轮未购买服务。
 
-你使用本轮准备的新 clone `.runtime/team-owner`；队友在自己电脑另选目录 clone。不要把发布工作树或有未提交修改的原目录当作新的 main 开发目录。
+你使用本轮从远端重新克隆的新项目 `智眸工笔_Codex`；`.runtime/team-owner` 是上一轮临时副本，后续不再作为你的开发入口。队友在自己电脑另选目录 clone。不要把发布工作树或有未提交修改的原目录当作新的 main 开发目录。
 
 ## 第一次：队友做什么（Windows）
 
@@ -63,7 +63,7 @@ pwsh -NoProfile -File tools/team/team.ps1 -Action Doctor
 
 首次 GitHub 认证按 Git Credential Manager 浏览器提示登录**队友自己的账号**；账号密码不能直接用作 Git HTTPS 密码。没有访问权限先核实邀请是否接受，不改成公开仓库。
 
-你在 `.runtime/team-owner` 做同样操作，但 Init 用 `-Role owner`，个人分支叫 `codex/owner-first-task`。本机实测及本轮预配置范围见验收文件，重复 Init 保留配置。
+你在 `智眸工笔_Codex` 做同样操作，但 Init 用 `-Role owner`，个人分支使用 `codex/owner-任务名`。本次新目录已完成 Init、Install 与 Doctor，接下来认领具体任务再开发。本机实测及本轮预配置范围见验收文件，重复 Init 保留配置。
 
 启动分两个终端，两个终端都在同一个代码目录：
 
@@ -119,7 +119,7 @@ git switch -c codex/teammate-image-filter
 - 队友：先认领一个接口稳定、当前无人修改的独立页面或组件，只做错误提示、筛选、布局、手机体验等一个可验收问题。
 - 两人都能提问题与写测试；谁写代码，另一人复核。你仍掌握合并与运行版本启用。
 
-当前原目录正在修改效果队列相关文件，首单不要碰 `frontend/src/components/effects/EffectStudiesPanel.tsx` 及 `frontend/tools/e2e/effect-record-queue.mjs`，除非现有作者明确交接。App.tsx、api.ts、package文件、模型、迁移、STATUS 和根更新记录由你统筹。这个清单是启动时观察，认领时重新确认。
+原目录的竞赛升级已由你暂停，已验收的源码与最新交融受理记录已对齐共享基线。后续任务从新项目认领；涉及 `frontend/src/components/effects/EffectStudiesPanel.tsx` 或 `frontend/tools/e2e/effect-record-queue.mjs` 时，先确认负责人和验收范围。App.tsx、api.ts、package文件、模型、迁移、STATUS 和根更新记录由你统筹。这个清单是启动时观察，认领时重新确认。
 
 给 Codex 的任务可直接复制：
 
