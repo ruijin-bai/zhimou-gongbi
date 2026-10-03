@@ -38,6 +38,8 @@
 4. GitHub 默认分支维持 `main`；新的 main 是本次最新代码的全新起点。旧 GitHub 代码不再作为开发基线。
 5. 私有仓库分支保护取决于账号方案；若支持，对 main 启用：要求 PR、1人批准、最后提交后重新批准、讨论全部解决、必需 CI。检查名称为 `secret-scan`、`collaboration-boundary`、`frontend`、`backend-sqlite`、`backend-postgres`，以首轮云端实际显示为准。若不支持，继续保持私有，通过两人约定执行，不能宣称硬保护已生效。
 
+本次实测：GitHub API 403明确表示当前私有仓库方案不支持分支保护。因此保持私有，Init 自动安装本地 pre-push 防误推：个人电脑直接 push/delete main 会被拒绝，个人任务分支正常。它不是远端强制权限，`--no-verify`或网页仍能绕过，所以两人必须遵守PR复核约定；本轮未购买服务。
+
 你使用本轮准备的新 clone `.runtime/team-owner`；队友在自己电脑另选目录 clone。不要把发布工作树或有未提交修改的原目录当作新的 main 开发目录。
 
 ## 第一次：队友做什么（Windows）

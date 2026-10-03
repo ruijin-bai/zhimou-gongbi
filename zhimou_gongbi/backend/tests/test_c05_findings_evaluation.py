@@ -272,8 +272,12 @@ def test_legacy_formal_manifest_is_byte_equivalent_to_fixed_predecessor():
     # not an app import or historical configuration. This guards the promised
     # absence of new fields/hashes in manifests without the opt-in extension.
     backend = Path(__file__).resolve().parents[1]
-    old_source = subprocess.run(["git", "show", "34a191dff5f9cba7846c67df5f769264494667ed:zhimou_gongbi/backend/tools/eval_protocol.py"],
-        cwd=backend, capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    # The clean collaboration repository intentionally has no old Git history.
+    # Preserve exactly the same predecessor as a checksum-locked pure-code fixture.
+    import hashlib
+    old_bytes = (backend / "tests" / "fixtures" / "eval_protocol_34a191d.py").read_bytes()
+    assert hashlib.sha256(old_bytes).hexdigest() == "c976f89a910f6510937e8be7985f9fdc190b67be2e3759ec5a34feda1f4566ba"
+    old_source = old_bytes.decode("utf-8")
     import types
     module = types.ModuleType("synthetic_previous_eval_protocol")
     sys.modules[module.__name__] = module

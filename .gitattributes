@@ -8,6 +8,7 @@
 # 规则（不要删）：
 *.sh text eol=lf
 *.bash text eol=lf
+/.githooks/* text eol=lf
 
 # Docker / 配置：LF 更安全
 Dockerfile text eol=lf

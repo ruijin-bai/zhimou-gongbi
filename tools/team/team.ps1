@@ -29,6 +29,11 @@ function Assert-Tools {
     if ([version]$nodeVersion -lt [version]'24.0.0') { throw 'Use Node.js 24 LTS; unit tests execute TypeScript directly.' }
     if (Test-Path -LiteralPath (Join-Path $backendRoot '.env')) { throw 'This checkout has backend/.env. Use a fresh clone/worktree for team development.' }
 }
+function Enable-TeamPushGuard {
+    $existingHookPath = & git -C $repoRoot config --get core.hooksPath
+    if ($existingHookPath -and $existingHookPath -ne '.githooks') { throw 'Existing hooks configuration preserved. Review it before enabling team hooks.' }
+    Invoke-Checked git @('-C',$repoRoot,'config','--local','core.hooksPath','.githooks')
+}
 function Get-PythonExecutable {
     if (Get-Command py -ErrorAction SilentlyContinue) {
         foreach ($candidate in @('-3.12','-3.11')) {
@@ -98,6 +103,7 @@ function Assert-FreePort([int]$Port) {
 Assert-Tools
 switch ($Action) {
     'Init' {
+        Enable-TeamPushGuard
         if (Test-Path -LiteralPath $profilePath) {
             $profile = Read-Profile
             if ($profile['TEAM_ROLE'] -ne $Role) { throw 'Existing role differs; use another checkout.' }

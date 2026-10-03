@@ -31,6 +31,13 @@ jobs:
         with:
           python-version: "3.11"
       - run: python tools/team/guard.py
+      - name: Verify local main push guard rejects main and permits task branches
+        run: |
+          line='refs/heads/codex/task 0000000000000000000000000000000000000000 refs/heads/main 0000000000000000000000000000000000000000'
+          if printf '%s\n' "$line" | sh .githooks/pre-push; then
+            echo 'Expected main rejection was missing'; exit 1
+          fi
+          printf '%s\n' 'refs/heads/codex/task 0000000000000000000000000000000000000000 refs/heads/codex/task 0000000000000000000000000000000000000000' | sh .githooks/pre-push
 
   # ── 前端：类型检查 + 可达性门禁 + 最小行为测试 + 构建 ──
   frontend:

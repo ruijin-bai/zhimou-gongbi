@@ -360,8 +360,9 @@ async def run(args) -> int:
                 params = [r[0] if len(r) == 1 else tuple(r) for r in skip_children]
             try:
                 # ⚠️ 外层必须用别名：内层同名表会屏蔽外层，把"parent_id==id"误判成悬空（阶段 2B 实测）
+                select_pk = ", ".join('_t."' + k + '"' for k in pk_cols) or "NULL"
                 dangling = src.execute(
-                    f'SELECT {", ".join(f"_t.\"{k}\"" for k in pk_cols) or "NULL"} FROM "{ct}" AS _t '
+                    f'SELECT {select_pk} FROM "{ct}" AS _t '
                     f'WHERE _t."{cc}" IS NOT NULL AND NOT EXISTS '
                     f'(SELECT 1 FROM "{pt}" WHERE "{pt}"."{pc}" = _t."{cc}")'
                     + skip_clause,

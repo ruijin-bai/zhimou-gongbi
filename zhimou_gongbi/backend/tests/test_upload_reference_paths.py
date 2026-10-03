@@ -85,8 +85,8 @@ def test_hardlink_to_original_refused(roots):
 
 def test_junction_component_refused(roots, monkeypatch):
     original,copied=roots
-    old=Path.is_junction
-    monkeypatch.setattr(Path,'is_junction',lambda p: p==copied/'linked' or old(p))
+    old=getattr(Path,'is_junction',lambda p: False)
+    monkeypatch.setattr(Path,'is_junction',lambda p: p==copied/'linked' or old(p),raising=False)
     assert upload_reference_path(str(original/'linked'/'photo.png')) is None
 
 
