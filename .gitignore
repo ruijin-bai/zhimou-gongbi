@@ -75,3 +75,6 @@ zhimou_gongbi/backend/_*.txt
 **/*.dump
 **/*.sha256
 **/manifest_*.txt
+
+# Competition application kept outside the source repository
+/初选申请表 - 智眸工笔.docx
