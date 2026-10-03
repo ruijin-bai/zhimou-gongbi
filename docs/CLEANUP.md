@@ -6,7 +6,7 @@
 
 移除：已完成施工任务卡、WorkBuddy接入/派单规程、被替代的旧PRD/QA展开内容、评分提分与预期效益稿、旧专家评估/规划及重构审计、重复截图/JUnit/过程执行器与阶段回执。当前最终证据保留原字节；旧材料不作为现行状态。
 
-本工作副本移除1537个原跟踪文件/旧入口。恢复包在原项目 `.runtime/documents-before-cleanup-20261003T153544Z-collaboration.zip`，ZIP完整性及全部成员与删除前原文件逐字节一致；SHA256：`f7a3c61e1053ac8feb0e938246c00c46589da3c8db18aac3173a2e83c5ea161f`。完整删除清单另存于原项目本机 `.runtime/documents-cleanup-manifest-*.json`，不进入GitHub。本地归档不提交Git；历史Git提交仍可检索，不把历史文档重新堆回当前目录。
+本工作副本移除1537个原跟踪文件/旧入口。恢复包在原项目 `.runtime/documents-before-cleanup-20261003T153544Z-collaboration.zip`，ZIP完整性及全部成员与删除前原文件逐字节一致；SHA256：`f7a3c61e1053ac8feb0e938246c00c46589da3c8db18aac3173a2e83c5ea161f`。完整删除清单另存于原项目本机 `.runtime/documents-cleanup-manifest-*.json`，不进入GitHub。本地归档不提交Git；GitHub当前文件树只保留本次基线；已有Git历史用于追溯，不把历史文档重新堆回当前目录。
 
 恢复单个旧文件时先解压到新临时目录查看，再按需摘取，避免覆盖当前文档或未提交成果。新版文档入口固定为 `docs/README.md`，新增规则优先合并现有文件。
 

@@ -4,7 +4,7 @@
 
 | 范围 | 回执 | 结论 |
 |---|---|---|
-| 共享GitHub代码、独立开发工具 | [协作验收](collaboration/acceptance-current.md) | CI5/5；前端133、SQLite1832、PG8；空库启动已实测 |
+| 共享GitHub代码、独立开发工具 | [最新共享验收](collaboration/acceptance-latest.md) | CI5/5；前端133、SQLite1878、PG8；空库启动已实测 |
 | 基础软件主线 | [主线验收](competition-upgrade/evidence/mainline-2026-10-01/acceptance-current.md) | 五角色49/49限定软件验收 |
 | R27前端结束前核对 | [前端回执](competition-upgrade/evidence/effect-close-checklist-2026-10-03/acceptance-current.md) | 对应当前b8569600前端 |
 | 影像、处置、报告同上下文 | [联合验收](competition-upgrade/evidence/shared-context-real-http-2026-10-03/acceptance-current.md) | 正式App/空PG/合成项目22场景、8不变量 |
