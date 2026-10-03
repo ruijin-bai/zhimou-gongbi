@@ -1,0 +1,23 @@
+{
+  "ports_3100_8101_kept": true,
+  "backend_two_identities_unchanged": true,
+  "independent_frontend_restarted_once": true,
+  "both_ports_released": true,
+  "persistent_copy_three_identities_verified": true,
+  "test_previews": [
+    {
+      "pid": 53600,
+      "mode": "old",
+      "port": 3203,
+      "identity_verified": true,
+      "creation_utc": "2026-10-03T11:09:29.1145200Z"
+    },
+    {
+      "pid": 24480,
+      "mode": "new",
+      "port": 3204,
+      "identity_verified": true,
+      "creation_utc": "2026-10-03T11:09:40.7790040Z"
+    }
+  ]
+}

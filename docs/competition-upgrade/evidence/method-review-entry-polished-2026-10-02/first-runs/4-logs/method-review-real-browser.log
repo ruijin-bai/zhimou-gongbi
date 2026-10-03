@@ -1,0 +1,32 @@
+PASS manager explicitly chooses one frozen task and compares three actual-HTTP scenarios
+PASS manager saves all assumptions and independently reads one decision and one open Issue
+PASS manager dispatches the same decision Issue through its actual detail control
+PASS responsible technician starts implementation and submits separate original evidence by UI
+PASS independent reviewer records half-day observation and preserves unknown costs on actual HTTP close
+PASS fresh manager read keeps original alternatives, signed review and chronological Issue history
+PASS manager uses the completed P6 review handoff with only task-purpose prefill and exact return
+PASS independent reviewer uses one Issue handoff and returns to the same Issue and unchanged query
+PASS external slash and nonexact issues from values expose no return control or navigation
+FAIL manager inspects three actual multipart files and keeps the exact strict CLI queue references and coverage: Unexpected token '未', "未知 / 未填写" is not valid JSON
+{
+  "status": "failed",
+  "cases": 10,
+  "passed": 9,
+  "failed": 1,
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T125631Z-5774041bab07\\method-review-real-ui-2026-10-02T12-56-59-305Z",
+  "ids": {
+    "project": "7c74b0fd-d32d-4c28-8498-5ae5b3c25773",
+    "import": "2768587d-d883-49c9-bc54-78615c68a0f7",
+    "p6_task": "3c47491d-e632-43b7-b121-3b4a23c02ccd",
+    "work_task": "e4815f46-9091-42ab-b958-6c74962c7603",
+    "workpoint": "56c5a4c9-186e-4f86-941e-e6269b6d9fb1",
+    "decision": "c467ffa4-a297-4483-aaa2-b2259e095fed",
+    "issue": "004cc146-0f71-475e-b11e-c8f7082a5f08",
+    "rectification_image": "0890da05-c1f5-4274-b479-2dc40f9c52f0",
+    "review_image": "c276eaca-0b99-4998-b617-450e016721d7",
+    "review": "17293c9a-e78e-41f2-b9e4-7e802469c599"
+  },
+  "api_errors": 0,
+  "expected_api_errors": 0,
+  "external_requests": 0
+}

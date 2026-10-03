@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="3.738" timestamp="2026-10-02T06:01:45.042842+01:00" hostname="LAPTOP-KDI6RNRJ"><testcase classname="tests.test_notification_gateway_receiver" name="test_default_sender_real_https_receipt_loss_retries_without_duplicate_gateway_effect" time="2.329"><failure message="AssertionError: assert (0 == 1)&#10; +  where 0 = len({})&#10; +    where {} = &lt;tests.test_notification_gateway_receiver._ReceiverState object at 0x00000272D95EB230&gt;.accepted&#10; +      where &lt;tests.test_notification_gateway_receiver._ReceiverState object at 0x00000272D95EB230&gt; = namespace(state=&lt;tests.test_notification_gateway_receiver._ReceiverState object at 0x00000272D95EB230&gt;, url='https://127.0.0.1:55664/notices', port=55664, client_context=&lt;ssl.SSLContext object at 0x00000272D9B8FD90&gt;).state">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x00000272D95EF950&gt;
+owned_https_receiver = namespace(state=&lt;tests.test_notification_gateway_receiver._ReceiverState object at 0x00000272D95EB230&gt;, url='https://127.0.0.1:55664/notices', port=55664, client_context=&lt;ssl.SSLContext object at 0x00000272D9B8FD90&gt;)
+
+    def test_default_sender_real_https_receipt_loss_retries_without_duplicate_gateway_effect(monkeypatch, owned_https_receiver):
+        receiver = owned_https_receiver
+        original_client = httpx.AsyncClient
+        client_options, wire_requests = [], []
+    
+        async def require_owned_request(request):
+            assert request.url.scheme == "https" and request.url.host == "127.0.0.1"
+            assert request.url.port == receiver.port and request.url.path == "/notices"
+            assert not request.url.userinfo and not request.url.query and not request.url.fragment
+            wire_requests.append(str(request.url))
+    
+        def owned_ca_client(**options):
+            assert options == {"timeout": 5.0, "trust_env": False, "follow_redirects": False, "verify": True}
+            client_options.append(dict(options))
+            # Use the original production class and live socket transport. Only trust
+            # is changed to this test's CA; TLS/hostname validation remain required.
+            options["verify"] = receiver.client_context
+            client = original_client(**options)
+            client.event_hooks["request"].append(require_owned_request)
+            return client
+    
+        monkeypatch.setattr(webhook_delivery.httpx, "AsyncClient", owned_ca_client)
+    
+        async def run():
+            pid, other, owner, other_owner = await _base()
+            assert gateway.configured_registry().public_status(pid)["state"] == "disabled"
+            raw = json.dumps([{"project_id": pid, "recipient_ref": ALIAS, "url": receiver.url, "secret": SECRET}])
+            monkeypatch.setattr(settings, "OUTBOX_WEBHOOK_ENABLED", True)
+            monkeypatch.setattr(settings, "OUTBOX_WEBHOOK_TARGETS_JSON", raw)
+            assert gateway.configured_registry().public_status(pid) == {
+                "channel": "webhook", "label": "项目通知网关", "state": "configured", "target_count": 1}
+            assert gateway.configured_registry().targets_for(other) == ()
+            task = f"synthetic-tls-{uuid.uuid4().hex[:12]}"
+            async with async_session_factory() as db:
+                warning = await _scan(db, pid, owner, task)
+                other_warning = await _scan(db, other, other_owner, f"other-{task}")
+                assert other_warning.project_id != warning.project_id
+                assert len(await _rows(db, other)) == 1
+                assert (await _rows(db, other))[0].channel == "in_app"
+                rows = await _rows(db, pid)
+                assert len(rows) == 2
+                inside = next(row for row in rows if row.channel == "in_app")
+                external = next(row for row in rows if row.channel == "webhook")
+                assert external.status == OutboxStatus.pending and external.attempt == 0
+                assert external.receipt is None and external.delivered_at is None
+                assert inside.status == OutboxStatus.delivered and inside.read_at is None
+                assert str(inside.recipient_ref) == owner and inside.receipt.startswith("in_app:")
+                before_business = (warning.version, warning.status, warning.round)
+                before_in_app = (inside.status, inside.receipt, inside.delivered_at, inside.read_at)
+                wid, row_id, inside_id = str(warning.id), str(external.id), str(inside.id)
+                payload_snapshot = external.payload
+                receiver.state.expected = {"delivery_id": row_id, "project_id": pid,
+                    "warning_id": wid, "event_key": external.event_key, "notice": json.loads(external.payload),
+                    "url": receiver.url}
+                assert set(receiver.state.expected["notice"]) == NOTICE_FIELDS
+                # Only our owned row moves into the isolated historical dispatch
+                # window; all unrelated synthetic rows retain their actual due times.
+                external.next_attempt_at = STAMP
+                await db.commit()
+            assert receiver.state.requests == [], "Creating warnings must never synchronously send"
+            assert client_options == []
+    
+            async with async_session_factory() as db:
+                await _assert_only_due_owned_row(db, row_id, STAMP)
+                first = await WarningService.deliver_pending(db, now=STAMP)
+                assert first == {"delivered": 0, "failed": 1, "visited": 1}
+                await db.commit()
+            async with async_session_factory() as db:
+                external = await db.get(OutboxDelivery, row_id)
+                assert external.status == OutboxStatus.pending and external.attempt == 1
+                assert external.next_attempt_at == STAMP + timedelta(minutes=1)
+                assert external.receipt is None and external.delivered_at is None
+                assert external.last_error == webhook_delivery.PUBLIC_DELIVERY_ERROR
+                assert SECRET not in external.last_error and receiver.url not in external.last_error
+                assert external.payload == payload_snapshot
+                first_queue = await gateway.queue_snapshot(db, pid)
+                assert first_queue["counts"] == {"pending": 1, "delivered": 1, "failed": 0, "retrying": 1}
+                assert len(receiver.state.accepted) == 1 and len(receiver.state.requests) == 1
+                due = external.next_attempt_at
+                early = await WarningService.deliver_pending(db, now=due - timedelta(microseconds=1))
+                assert early == {"delivered": 0, "failed": 0, "visited": 0}
+                assert external.attempt == 1 and len(receiver.state.requests) == 1
+                await db.commit()
+    
+            async with async_session_factory() as db:
+                await _assert_only_due_owned_row(db, row_id, due)
+                second = await WarningService.deliver_pending(db, now=due)
+                assert second == {"delivered": 1, "failed": 0, "visited": 1}
+                await db.commit()
+            async with async_session_factory() as db:
+                external = await db.get(OutboxDelivery, row_id)
+                inside = await db.get(OutboxDelivery, inside_id)
+                warning = await db.get(Warning, wid)
+                assert external.status == OutboxStatus.delivered and external.attempt == 2
+                assert external.delivered_at == due and external.next_attempt_at is None and external.last_error is None
+                assert external.read_at is None and external.payload == payload_snapshot
+                assert (inside.status, inside.receipt, inside.delivered_at, inside.read_at) == before_in_app
+                assert (warning.version, warning.status, warning.round) == before_business
+                with receiver.state.lock:
+                    assert receiver.state.errors == []
+                    assert len(receiver.state.accepted) == 1 and len(receiver.state.requests) == 2
+                    receipts = list(receiver.state.accepted.values())
+                    assert external.receipt == "webhook:" + receipts[0]["receipt"]
+                    assert receiver.state.requests[0]["key"] == receiver.state.requests[1]["key"]
+                    assert receiver.state.requests[0]["body"] == receiver.state.requests[1]["body"]
+                    assert all(row["signature_verified"] and row["scope_verified"] and row["tls"]
+                               for row in receiver.state.requests)
+                queue = await gateway.queue_snapshot(db, pid)
+                assert queue["total"] == 2 and queue["pending"] == 0
+                assert queue["counts"] == {"pending": 0, "delivered": 2, "failed": 0, "retrying": 0}
+                assert SECRET not in json.dumps(queue) and receiver.url not in json.dumps(queue)
+                again = await WarningService.deliver_pending(db, now=due + timedelta(seconds=1))
+                assert again == {"delivered": 0, "failed": 0, "visited": 0}
+                await _scan(db, pid, owner, task)
+                assert len(await _rows(db, pid)) == 2  # Same business event does not requeue.
+                await db.commit()
+            assert len(client_options) == len(wire_requests) == len(receiver.state.requests) == 2
+            assert wire_requests == [receiver.url, receiver.url]
+&gt;       asyncio.run(run())
+
+tests\test_notification_gateway_receiver.py:373: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:196: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:119: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    async def run():
+        pid, other, owner, other_owner = await _base()
+        assert gateway.configured_registry().public_status(pid)["state"] == "disabled"
+        raw = json.dumps([{"project_id": pid, "recipient_ref": ALIAS, "url": receiver.url, "secret": SECRET}])
+        monkeypatch.setattr(settings, "OUTBOX_WEBHOOK_ENABLED", True)
+        monkeypatch.setattr(settings, "OUTBOX_WEBHOOK_TARGETS_JSON", raw)
+        assert gateway.configured_registry().public_status(pid) == {
+            "channel": "webhook", "label": "项目通知网关", "state": "configured", "target_count": 1}
+        assert gateway.configured_registry().targets_for(other) == ()
+        task = f"synthetic-tls-{uuid.uuid4().hex[:12]}"
+        async with async_session_factory() as db:
+            warning = await _scan(db, pid, owner, task)
+            other_warning = await _scan(db, other, other_owner, f"other-{task}")
+            assert other_warning.project_id != warning.project_id
+            assert len(await _rows(db, other)) == 1
+            assert (await _rows(db, other))[0].channel == "in_app"
+            rows = await _rows(db, pid)
+            assert len(rows) == 2
+            inside = next(row for row in rows if row.channel == "in_app")
+            external = next(row for row in rows if row.channel == "webhook")
+            assert external.status == OutboxStatus.pending and external.attempt == 0
+            assert external.receipt is None and external.delivered_at is None
+            assert inside.status == OutboxStatus.delivered and inside.read_at is None
+            assert str(inside.recipient_ref) == owner and inside.receipt.startswith("in_app:")
+            before_business = (warning.version, warning.status, warning.round)
+            before_in_app = (inside.status, inside.receipt, inside.delivered_at, inside.read_at)
+            wid, row_id, inside_id = str(warning.id), str(external.id), str(inside.id)
+            payload_snapshot = external.payload
+            receiver.state.expected = {"delivery_id": row_id, "project_id": pid,
+                "warning_id": wid, "event_key": external.event_key, "notice": json.loads(external.payload),
+                "url": receiver.url}
+            assert set(receiver.state.expected["notice"]) == NOTICE_FIELDS
+            # Only our owned row moves into the isolated historical dispatch
+            # window; all unrelated synthetic rows retain their actual due times.
+            external.next_attempt_at = STAMP
+            await db.commit()
+        assert receiver.state.requests == [], "Creating warnings must never synchronously send"
+        assert client_options == []
+    
+        async with async_session_factory() as db:
+            await _assert_only_due_owned_row(db, row_id, STAMP)
+            first = await WarningService.deliver_pending(db, now=STAMP)
+            assert first == {"delivered": 0, "failed": 1, "visited": 1}
+            await db.commit()
+        async with async_session_factory() as db:
+            external = await db.get(OutboxDelivery, row_id)
+            assert external.status == OutboxStatus.pending and external.attempt == 1
+            assert external.next_attempt_at == STAMP + timedelta(minutes=1)
+            assert external.receipt is None and external.delivered_at is None
+            assert external.last_error == webhook_delivery.PUBLIC_DELIVERY_ERROR
+            assert SECRET not in external.last_error and receiver.url not in external.last_error
+            assert external.payload == payload_snapshot
+            first_queue = await gateway.queue_snapshot(db, pid)
+            assert first_queue["counts"] == {"pending": 1, "delivered": 1, "failed": 0, "retrying": 1}
+&gt;           assert len(receiver.state.accepted) == 1 and len(receiver.state.requests) == 1
+E           AssertionError: assert (0 == 1)
+E            +  where 0 = len({})
+E            +    where {} = &lt;tests.test_notification_gateway_receiver._ReceiverState object at 0x00000272D95EB230&gt;.accepted
+E            +      where &lt;tests.test_notification_gateway_receiver._ReceiverState object at 0x00000272D95EB230&gt; = namespace(state=&lt;tests.test_notification_gateway_receiver._ReceiverState object at 0x00000272D95EB230&gt;, url='https://127.0.0.1:55664/notices', port=55664, client_context=&lt;ssl.SSLContext object at 0x00000272D9B8FD90&gt;).state
+
+tests\test_notification_gateway_receiver.py:332: AssertionError</failure></testcase></testsuite></testsuites>

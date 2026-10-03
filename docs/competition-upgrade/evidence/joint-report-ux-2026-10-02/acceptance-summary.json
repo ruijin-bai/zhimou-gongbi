@@ -1,0 +1,34 @@
+{
+  "status": "accepted bounded visible UX and real HTTP/UI software",
+  "migration_head": "046_measure_decisions",
+  "cases": 12,
+  "http_requests": 182,
+  "ui_context_rechecks": 3,
+  "screenshots": 30,
+  "provider_completions": 4,
+  "controlled_provider_modes": [
+    "http_error",
+    "valid"
+  ],
+  "provider_mode_counts": {
+    "valid": 3,
+    "http_error": 1
+  },
+  "explicit_ui_business_writes": 6,
+  "business_api_mocks": false,
+  "ai_before_visible_rule_summary": true,
+  "all_rule_citations_preserved": true,
+  "provider_failure_rules_default_open": true,
+  "historical_all_adoptions_disabled": true,
+  "compact_values_currency_source_scope_preserved": true,
+  "measurement_dialog_frozen_refs_preserved": true,
+  "actual_model_verified": false,
+  "original_database_changed": false,
+  "original_runtime_restarted": false,
+  "production_components_changed": 2,
+  "ui_first_failures_preserved": 1,
+  "frontend_gates": "91 unit, 167 modules/two entries, tsc, Vite build, 46 chunks no cycles",
+  "owned_helpers_terminated": true,
+  "owned_pg_removed": true,
+  "run_root": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T120732Z-6fb22910e312"
+}

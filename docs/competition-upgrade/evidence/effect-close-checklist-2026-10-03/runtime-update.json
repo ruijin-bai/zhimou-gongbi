@@ -1,0 +1,16 @@
+{
+  "status": "enabled independent copy frontend R27 final feedback",
+  "frontend_commit": "b8569600a1919d6733604dd8730342ee7d1f4ca4",
+  "backend_commit": "d1cb1ae242c2c5cd4c94be9cc78309def324f0e1",
+  "frontend_url": "http://127.0.0.1:3100",
+  "accepted_files": 55,
+  "served_files_equal_except_snapshot_badge": 54,
+  "snapshot_badge_retained": true,
+  "old_resources_retained": true,
+  "previous_index_sha256": "787205f48321fbb3f7c6c9fddc82865e2f07ac41d933a6f427b402c8d16e3415",
+  "current_index_sha256": "9d94e73b0fafbdc27a5bfef1b449ae883715e32e907e3a80e555e8321ccdd2ff",
+  "rollback_root": ".runtime\\preview-copy-20261003T092250Z-8096593c48b9\\ui-revisions\\r27b-before",
+  "backend_restarted": false,
+  "database_or_original_files_written": false,
+  "business_actions": 0
+}

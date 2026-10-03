@@ -1,0 +1,14 @@
+{
+  "source_file": "D:\\桌面\\CHEC\\P00-莱基疏港路★\\02-设计图纸\\KML\\疏港路-初设.kml",
+  "source_sha256": "6eacab6d254b9261fcd68049665f644f2fc25c1568d8da056e009e3369b22ce9",
+  "source_unchanged": true,
+  "asset_sha256": "5b454dd7814dc490d7ff533f78ac440d25460b99e1a31e150c6c846adf1558ad",
+  "asset_bytes": 38194,
+  "segments_verified": 25,
+  "points_verified": 789,
+  "markers_verified": 104,
+  "max_projection_roundtrip_error_m": 0.0007039129619209831,
+  "methods": "independent source-point and marker reread; inverse projection verifies transcription only, not surveyed accuracy",
+  "no_terrain_or_structure_dimensions": true,
+  "no_business_project_binding": true
+}

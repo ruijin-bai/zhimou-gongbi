@@ -1,0 +1,12 @@
+{
+  "scope": "controller-only project identity and schema metadata; no business records exported",
+  "writes": false,
+  "all_model_tables_exist": false,
+  "existing_user": true,
+  "configured_owner_matches": true,
+  "dialect": "postgresql",
+  "database_migration_head": "036_report_sources",
+  "migration_head_matches": false,
+  "background_dispatch_disabled": true,
+  "restart_safe": false
+}

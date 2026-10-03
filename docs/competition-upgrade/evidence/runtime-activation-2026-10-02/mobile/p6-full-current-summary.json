@@ -1,0 +1,146 @@
+{
+  "scope": "C02 synthetic UI only",
+  "port": 60119,
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\p6-risk-2026-10-02T10-38-59-602Z",
+  "cases": 34,
+  "passed": 34,
+  "failed": 0,
+  "results": [
+    {
+      "name": "D03 scoped owner failure keeps the complete draft and offers an explicit retry",
+      "passed": true
+    },
+    {
+      "name": "D03 scoped task switch clears assumptions even with identical quantity and unit",
+      "passed": true
+    },
+    {
+      "name": "D03 explicit task choice before saving a complete decision",
+      "passed": true
+    },
+    {
+      "name": "D02 same-payload retry keeps request UUID and unknown costs without an ordinary Issue write",
+      "passed": true
+    },
+    {
+      "name": "D02 changing a retained selection reason creates a fresh request UUID",
+      "passed": true
+    },
+    {
+      "name": "D03 saved decisions survive a later risk date with their own original cutoffs",
+      "passed": true
+    },
+    {
+      "name": "D03 late task context from the former project cannot replace the current choices",
+      "passed": true
+    },
+    {
+      "name": "D03 wrong-project task context offers no selectable assumed binding",
+      "passed": true
+    },
+    {
+      "name": "D03 390px comparison and decision form stay within the viewport",
+      "passed": true
+    },
+    {
+      "name": "Main view connects anomaly, milestone and actual manager action",
+      "passed": true
+    },
+    {
+      "name": "Dependency node click uses internal ID within the fixed batch",
+      "passed": true
+    },
+    {
+      "name": "SS and SF retain start-event meaning with original lag only in evidence",
+      "passed": true
+    },
+    {
+      "name": "Known zero remains zero; no fabricated duration or forecast",
+      "passed": true
+    },
+    {
+      "name": "Unknown target and actual never become zero remaining work",
+      "passed": true
+    },
+    {
+      "name": "Incomparable source groups do not supply an automatic measure quantity",
+      "passed": true
+    },
+    {
+      "name": "User-selected construction and knowledge dates both reach the API",
+      "passed": true
+    },
+    {
+      "name": "Warning deep link preserves batch task and precise UTC instant",
+      "passed": true
+    },
+    {
+      "name": "Missing fixed task never falls back to another task",
+      "passed": true
+    },
+    {
+      "name": "Missing fixed batch never falls back to latest import",
+      "passed": true
+    },
+    {
+      "name": "Invalid fixed date is visible and is not replaced with today",
+      "passed": true
+    },
+    {
+      "name": "Read failure stays distinct from no risk and retries successfully",
+      "passed": true
+    },
+    {
+      "name": "Response scope mismatch rejects current result",
+      "passed": true
+    },
+    {
+      "name": "Late old project risk cannot replace the newly selected project",
+      "passed": true
+    },
+    {
+      "name": "Late old batch risk cannot replace another fixed batch",
+      "passed": true
+    },
+    {
+      "name": "Late old account risk cannot enter a newly authenticated account",
+      "passed": true
+    },
+    {
+      "name": "Actual coordination registration preserves fixed source and explicit owner deadline",
+      "passed": true
+    },
+    {
+      "name": "Registration failure preserves the entered coordination draft",
+      "passed": true
+    },
+    {
+      "name": "Busy coordination locks duplicate registration and page controls",
+      "passed": true
+    },
+    {
+      "name": "Multiple work task mappings neither bind a guessed task nor supply single-task quantity",
+      "passed": true
+    },
+    {
+      "name": "Documenter keeps the existing P6 route permission boundary",
+      "passed": true
+    },
+    {
+      "name": "Project manager has existing coordination rights without new baseline write rights",
+      "passed": true
+    },
+    {
+      "name": "390px operational view wraps readable paths without page overflow",
+      "passed": true
+    },
+    {
+      "name": "Forbidden risk read is explicit and does not offer fabricated action",
+      "passed": true
+    },
+    {
+      "name": "Three explicit measure tabs retain and save all assumptions plus independent responsibility",
+      "passed": true
+    }
+  ]
+}

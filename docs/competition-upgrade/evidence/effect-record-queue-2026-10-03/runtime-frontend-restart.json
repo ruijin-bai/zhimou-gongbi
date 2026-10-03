@@ -1,0 +1,16 @@
+{
+  "old_frontend": {
+    "pid": 56784,
+    "name": "node.exe",
+    "created_utc": "2026-10-03T09:23:04.347406Z"
+  },
+  "three_current_identities_verified": true,
+  "backend_two_identities_unchanged": true,
+  "status": "owned frontend restarted once to release its locked HTML",
+  "new_frontend": {
+    "pid": 41736,
+    "name": "node.exe",
+    "created_utc": "2026-10-03T11:44:54.6601560Z"
+  },
+  "original_server_or_database_modified": false
+}

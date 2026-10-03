@@ -1,0 +1,213 @@
+
+> zhimou-gongbi-frontend@2.0.0 build
+> npm run check:architecture && npm run test:unit && tsc && vite build && node scripts/check-chunk-cycles.mjs
+
+
+> zhimou-gongbi-frontend@2.0.0 check:architecture
+> node scripts/check-reachability.mjs
+
+Source reachability passed: 2 entries, 187 reachable modules.
+
+> zhimou-gongbi-frontend@2.0.0 test:unit
+> node --test "tests/*.test.ts"
+
+✔ cross-project rows invalidate entire candidate read (0.7371ms)
+✔ duplicate ids and malformed responses are not candidates (0.1461ms)
+✔ same-workpoint choices retain multiple tasks without picking one (0.5039ms)
+✔ unknown workpoint stays empty instead of choosing elsewhere (0.0953ms)
+✔ task and P6 labels use supplied names without inventing mapping (0.1381ms)
+✔ 草稿写入后可读回，字段值原样保留（补图刷新场景） (2.3581ms)
+✔ 不同日报的草稿互不覆盖 (0.1749ms)
+✔ 值为空字符串也照原样保存，不把"清空"误判成没填 (0.1397ms)
+✔ 写入失败（配额/隐私模式）返回 false，且不抛错阻断填报 (0.8059ms)
+✔ 损坏的 JSON / 错误 schema 版本按"没有草稿"处理，不猜测迁移 (0.1902ms)
+✔ logId 不匹配的草稿不认（防止分片串号） (0.1301ms)
+✔ clearDraft 之后读不到（保存/提交成功后不该再提示恢复） (0.1221ms)
+✔ changedKeys 基于 trim 比较，忽略前后空白造成的假改动 (0.1529ms)
+✔ evaluateDraft：本地有改动且版本一致 -> recoverable (0.1839ms)
+✔ evaluateDraft：编辑期间远端已更新 -> conflict（不静默覆盖） (0.2229ms)
+✔ evaluateDraft：草稿与服务器一致 -> stale（没有恢复价值） (0.1219ms)
+✔ evaluateDraft：没有草稿 -> none (0.0622ms)
+✔ 草稿里不落任何凭据类字段（只存表单文本） (0.1358ms)
+✔ unreviewed, wrong ID/revision/hash, self review and changed protocol remain pending (0.6387ms)
+✔ accepted requires every frozen criterion, otherwise insufficient; exact negative reviews stay distinct (0.1485ms)
+✔ current counts keep failed/refused/not_run and do not count old accepted revision as current (1.2173ms)
+✔ filters locate exact pair and participant without mutation or dropping unknown time/cost (0.2569ms)
+✔ history is retained for all-record readback, status filters deliberately use current revisions (0.1101ms)
+✔ shared assumptions explain preparation-inclusive time/cost tradeoff without changing source results (1.7143ms)
+✔ zero and ties remain known; unknown money cannot become a cheapest option (0.2648ms)
+✔ changing baseline reverses differences and does not change source order or selection (0.149ms)
+✔ exact frozen decimal strings and scientific notation never lose cents or tiny differences (0.1918ms)
+✔ mixed currencies keep time comparable but block money difference and pooled cheapest (0.6364ms)
+✔ invalid baseline, duplicate identifiers and unsafe displayed numbers stay unverified (0.1725ms)
+✔ preview fees use raw decimals so binary multiplication cannot create a false cheapest option (0.1282ms)
+✔ 调配时间计入任务窗口，增量日费只按生产作业日，采用摘要保留假设和待确认状态 (11.1392ms)
+✔ 浮点整数附近不多算一整日；大于整数的真实余量仍向上取整 (0.1852ms)
+✔ 缺剩余量、单位、生产率或准备依据不能输出可采用结论，零剩余量是已知 (0.1948ms)
+✔ 未知费用或币种不填零；明确零费用和零可用窗口分别可判定 (0.1059ms)
+✔ 负量、无限、非整数日和溢出阻止推演，空输入保持null (0.1451ms)
+✔ 只允许当前报告、有效冻结出处的一键采纳；旧无引用文本保留但不采纳 (0.5361ms)
+✔ 引用和量化两项都通过且使用当前协议才允许采纳，不修改历史载荷 (0.1561ms)
+✔ 引用来源导航只接受站内确定类型与UUID (0.1914ms)
+✔ v1即使自报current和passed也只保留历史原文，禁止一键采纳 (0.0825ms)
+✔ shared dependency is drawn once and milestone retains explicit source type (1.1986ms)
+✔ node limit excludes whole paths and never connects a shortcut (0.1486ms)
+✔ broken, wrong-root, wrong-end and cyclic paths cannot become a graph (0.193ms)
+✔ reused relation ID with conflicting targets is refused within and across paths (0.1446ms)
+✔ all event types and unknown/zero/negative lag are preserved without conversion (0.783ms)
+✔ large source remains bounded and omitted nodes are counted explicitly (0.3551ms)
+✔ unknown intermediate names remain unknown, invalid limit is bounded (0.0957ms)
+✔ actual Axios HTTP envelope containing a bare task array reaches both items callers intact (455.7908ms)
+✔ existing items response retains its original task and response metadata (0.9599ms)
+✔ an explicit empty array and explicit empty items are empty results without invented rows (0.5122ms)
+✔ missing or malformed task lists are rejected rather than silently becoming empty success (1.9289ms)
+✔ an actual application error envelope remains the interceptor rejection even with array data (0.9081ms)
+✔ actual HTTP denial and transport failure remain errors, never an empty task list (0.9563ms)
+✔ triage prioritizes known overdue critical and zero float without calling float a critical path (2.5956ms)
+✔ null empty and boolean float are unknown; false critical is not a missing value or critical flag (0.3213ms)
+✔ unknown provenance does not promote a raw critical marker (0.1206ms)
+✔ foreign batch duplicate and unmatched rows invalidate the whole classification (0.1753ms)
+✔ import one microsecond after knowledge cutoff never supplies historical risk priority (0.7179ms)
+✔ closed target quantity and missing evidence remain distinct; excluded is never the default (0.1768ms)
+✔ missing response keeps unknown rows and matches day cutoffs only at the exact end of day (0.1046ms)
+✔ 归属正确、同项目、有文件 -> 可续传，且每个文件一个稳定幂等键 (0.8531ms)
+✔ 幂等键可重算：同一批在任何一次重试里键完全相同 (0.5321ms)
+✔ 历史队列没有采集账号 -> 不自动归属，要求显式处理 (0.1381ms)
+✔ 队列属于其它账号 -> 禁止用当前账号上传 (0.0685ms)
+✔ 未登录（无当前账号）时不允许上传队列 (0.0779ms)
+✔ 队列属于其它项目 -> 禁止自动上传（避免传错工地） (0.087ms)
+✔ 影像文件丢失 -> 明确提示不可续传，不假装成功 (0.1363ms)
+✔ 分区：可续传与需决策分开，阻塞项带原因 (0.1616ms)
+✔ 按采集账号统计待传数量，未归属单列 (0.1157ms)
+✔ recordKey：优先 clientRecordId，历史数据回退队列 id (0.118ms)
+✔ 幂等键不超过列宽 80 字符，且仍按文件区分 (0.1333ms)
+✔ 服务端确认足量才移除队列项 (0.0859ms)
+✔ 本机存储配额不足给具体提示，而不是笼统失败 (0.0944ms)
+✔ 全部未变且来源非空才判定通过 (1.2657ms)
+✔ 没有来源清单绝不能判定通过 (0.3416ms)
+✔ unverifiable 不能判定通过，且不得用 ok 色 (0.1794ms)
+✔ verdict 说 intact 但明细里有 changed 时按更保守的一方处理 (0.1037ms)
+✔ integrity 缺失时显示"尚未核验"，不得当作通过 (0.2329ms)
+✔ 未知 verdict 降级为"无法核验（不等于通过）" (0.1611ms)
+✔ 来源类型未知时原样回显，不吞掉信息 (0.1182ms)
+✔ 缺失哈希/时间显示占位符而不是空白 (0.102ms)
+✔ 无来源提示带出后端 note，便于解释历史报表 (1.0316ms)
+✔ nested warning to issue handoff preserves the complete task and microsecond return context (1.2268ms)
+✔ cross-site and malformed return targets are excluded from application navigation (0.3144ms)
+✔ image and daily-log returns stay internal and preserve exact focused evidence (0.1363ms)
+✔ 详情已就绪且空闲时可批准 (0.7864ms)
+✔ 详情加载中不可批准（否则批的是上一条的内容） (0.0817ms)
+✔ 详情加载失败不可批准 (0.0613ms)
+✔ 队列为空不可批准 (0.0629ms)
+✔ 请求处理中不可重复批准 (0.0615ms)
+✔ 输入框内不劫持快捷键 (0.0942ms)
+✔ 退回对话框打开时不响应快捷键 (0.0675ms)
+✔ 删掉一条后下标停在原位，后一条顶上 (0.0776ms)
+✔ 删掉最后一条时下标回退一格，不越界 (0.0923ms)
+✔ 左右切换下标夹在 [0, len-1] (0.9635ms)
+✔ 队列刷新后按 id 找回当前条，避免"刷新跳到别人身上" (0.1179ms)
+✔ fit all source bounds inside mobile and desktop padding for rotated and overhead views (2.9685ms)
+✔ east/north have correct overhead orientation; source origin does not become elevation (0.2002ms)
+✔ projection and inverse preserve original metres across orbit/zoom/negative coordinates (0.253ms)
+✔ yaw turns east through north; pitch is bounded and yaw normalized after long drags (0.138ms)
+✔ wheel zoom fixes ground under the cursor and clamps scale without moving world points (0.1124ms)
+✔ hit testing selects nearest displayed marker after rotation and display-only lift (0.1778ms)
+✔ screen-space labels are bounded, avoid header, and prioritize a selected point (0.3482ms)
+✔ metric grid uses readable 1/2/5 increments and adapts to zoom (0.1455ms)
+✔ degenerate/reversed/invalid bounds are safe and invalid points are never plotted at zero (0.6158ms)
+✔ same chainage/name keeps distinct marker IDs and never invents another pin (1.392ms)
+✔ stale, revoked, wrong project/task/source/asset and missing context cannot overlay (0.5081ms)
+✔ multiple tasks on one marker use the highest server concern without green safety claims (0.1678ms)
+✔ overview validates explicit metadata and dates; default resolved dates are accepted (0.5367ms)
+✔ handoff retains every distinct task and exact UTC cutoff and return batch/task (2.8363ms)
+✔ absent or excessive task references cannot expand to a project list (0.2203ms)
+✔ invalid dates and imprecise malformed timestamps fail visibly (0.1335ms)
+✔ UTC instant equivalence accepts naive UTC and offset but does not round to day (0.1987ms)
+✔ ordinary task list remains available without a fixed handoff (0.091ms)
+✔ source return preserves task collection, precise cutoff and second page (0.3818ms)
+✔ invalid source page is refused instead of silently reading page zero (0.3147ms)
+✔ ordinary task return carries editable dates and closed-task selection without inventing a fixed task set (0.1635ms)
+✔ 每个状态给出与后端一致的动作集合 (1.5583ms)
+✔ 非法状态不给出任何动作（不猜测） (0.1489ms)
+✔ 关闭与判误报必须填说明 (0.1155ms)
+✔ 自查自纠提前拦住：提交复查的人不能自己关闭 (0.2939ms)
+✔ 没有提交复查记录时不能关闭 (1.1734ms)
+✔ 不在当前状态的动作一律不可用 (0.1753ms)
+✔ 排序：证据不足排最前，其次严重度，最后时间 (0.193ms)
+✔ 计数把"证据不足"单列，不与未闭环混成一个数 (0.2555ms)
+✔ 计数缺失时不抛错（弱网/未加载） (0.1398ms)
+✔ 只有管理层与管理员能扫描/流转预警（与后端 p6:manage 一致） (0.1385ms)
+✔ 只读角色的处置动作全部提前禁用并说明原因 (0.4135ms)
+✔ 不传 role 时保持原行为（历史调用处不受影响） (0.1254ms)
+✔ 管理层仍受"不能自查自纠"约束（权限宽不等于能自己闭环） (0.1541ms)
+✔ 有积压才提示，并在文案里带上条数与去哪里补投 (0.1903ms)
+✔ 无积压或数据未加载时不提示（不制造噪音） (0.0613ms)
+✔ 预警定位固定批次、内部作业与两截点，不跳最新批次 (0.7781ms)
+✔ 历史源系统编号和模型URL不能变成跨站导航目标 (0.1238ms)
+ℹ tests 133
+ℹ suites 0
+ℹ pass 133
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1213.918
+[vite] API 代理目标: http://127.0.0.1:8001
+vite v5.4.21 building for production...
+transforming...
+✓ 2232 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                     0.95 kB │ gzip:   0.60 kB
+dist/mobile/index.html                              1.06 kB │ gzip:   0.51 kB
+dist/assets/main-7oiL3Z3g.css                       7.58 kB │ gzip:   2.27 kB
+dist/assets/mobile-BQCcIYnW.css                    11.99 kB │ gzip:   3.19 kB
+dist/assets/formatMoney-BWAQresZ.js                 0.16 kB │ gzip:   0.18 kB
+dist/assets/dateUtils-D0B26nlf.js                   0.20 kB │ gzip:   0.16 kB
+dist/assets/index-DOfalUs5.js                       0.21 kB │ gzip:   0.24 kB
+dist/assets/ledgerLabels-D8jjyK5L.js                0.26 kB │ gzip:   0.29 kB
+dist/assets/useToastError-ys1TGRmU.js               0.33 kB │ gzip:   0.27 kB
+dist/assets/users-qD89-Lbj.js                       0.34 kB │ gzip:   0.24 kB
+dist/assets/provenance-CzfisoS-.js                  0.39 kB │ gzip:   0.21 kB
+dist/assets/recognition-BaAlHK-0.js                 0.46 kB │ gzip:   0.25 kB
+dist/assets/factLedger-iZOgDH-q.js                  0.51 kB │ gzip:   0.29 kB
+dist/assets/warnings-5Av9CeJ3.js                    0.56 kB │ gzip:   0.27 kB
+dist/assets/issues-ZoKJ5n3z.js                      0.65 kB │ gzip:   0.30 kB
+dist/assets/warningRiskLink-ChyAj5mD.js             0.67 kB │ gzip:   0.33 kB
+dist/assets/modulepreload-polyfill-B5Qt9EMX.js      0.71 kB │ gzip:   0.40 kB
+dist/assets/ReturnToContext-Br3VWPlr.js             0.73 kB │ gzip:   0.58 kB
+dist/assets/ConfirmDialog-CWoJAQib.js               0.96 kB │ gzip:   0.62 kB
+dist/assets/workpoints-D-duVwE2.js                  1.02 kB │ gzip:   0.47 kB
+dist/assets/PageHeader-CwJqmNtI.js                  1.11 kB │ gzip:   0.63 kB
+dist/assets/AuthImage-BrLLdpZl.js                   1.17 kB │ gzip:   0.67 kB
+dist/assets/dailyLogs-DzkoRBSC.js                   1.31 kB │ gzip:   0.52 kB
+dist/assets/images-DKegvzri.js                      1.78 kB │ gzip:   1.06 kB
+dist/assets/ExceptionBoardPage-CzIseW89.js          2.72 kB │ gzip:   1.68 kB
+dist/assets/DataTable-BAHflpjQ.js                   2.99 kB │ gzip:   1.43 kB
+dist/assets/WorkpointPicker-0UjiaDvl.js             3.10 kB │ gzip:   1.86 kB
+dist/assets/LoginPage-CiH64tvc.js                   3.13 kB │ gzip:   1.81 kB
+dist/assets/reports-DiShvgoE.js                     5.40 kB │ gzip:   2.30 kB
+dist/assets/AiModelConfigPage-C-KCzy5X.js           5.88 kB │ gzip:   2.76 kB
+dist/assets/DailyLogListPage-C-c_UVY0.js            8.51 kB │ gzip:   3.86 kB
+dist/assets/DailyLogCreatePage-WoXz-IlF.js          9.77 kB │ gzip:   4.92 kB
+dist/assets/UserManagePage-CRKHaxR0.js              9.91 kB │ gzip:   3.98 kB
+dist/assets/IssueRegistration-CYmk3f9w.js           9.96 kB │ gzip:   4.83 kB
+dist/assets/MeasureDecisionDetail-C2AAvCFs.js      13.28 kB │ gzip:   6.29 kB
+dist/assets/ImageDrawer-CNxcxqR_.js                13.71 kB │ gzip:   6.42 kB
+dist/assets/ReviewDeskPage-Dt-_L3Ko.js             15.01 kB │ gzip:   6.17 kB
+dist/assets/IssueManagePage-CsUEd7bg.js            22.69 kB │ gzip:   9.38 kB
+dist/assets/WarningDeskPage-3j1hx57b.js            23.62 kB │ gzip:   9.78 kB
+dist/assets/DashboardPage-DFwI80I_.js              23.87 kB │ gzip:   9.61 kB
+dist/assets/RouteOverviewPage-vJyg8-Bt.js          37.28 kB │ gzip:  14.54 kB
+dist/assets/main-WdOIVX0L.js                       37.60 kB │ gzip:  13.42 kB
+dist/assets/DailyLogEditPage-wq92g4OI.js           38.90 kB │ gzip:  15.44 kB
+dist/assets/ImageCenterPage-D-UHZkA5.js            39.93 kB │ gzip:  15.33 kB
+dist/assets/mobile-BvfxcZXa.js                     41.54 kB │ gzip:  16.06 kB
+dist/assets/ProjectConfigPage-q4akJ5n8.js          74.89 kB │ gzip:  24.97 kB
+dist/assets/vendor-react-Fx9-B6vP.js              164.48 kB │ gzip:  53.56 kB
+dist/assets/vendor-CLMBUhbR.js                    207.20 kB │ gzip:  71.48 kB
+dist/assets/ProjectControlPages-Bpncad_L.js       305.08 kB │ gzip: 104.47 kB
+dist/assets/vendor-mui-Db0TotLe.js                380.28 kB │ gzip: 112.36 kB
+dist/assets/vendor-echarts-Eo-qEEHS.js          1,047.96 kB │ gzip: 348.51 kB
+✓ built in 10.24s
+✅ chunk 依赖无循环（47 个 chunk）

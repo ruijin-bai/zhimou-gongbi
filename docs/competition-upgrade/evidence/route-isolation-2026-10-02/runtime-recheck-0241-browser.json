@@ -1,0 +1,106 @@
+{
+  "evidence_scope": "Full actual App and actual RouteScene; explicit authenticated project-scoped API mocks with owner catalog and other-project null; no public asset, live business API, real business binding or engineering measurement",
+  "origin": "http://127.0.0.1:3000",
+  "case_filter": "05",
+  "passed": 8,
+  "failed": 0,
+  "case_groups": 8,
+  "session_count": 12,
+  "results": [
+    {
+      "name": "05 切换其他项目立即清除线路，返回所属项目重新加载并重置搜索与详情",
+      "passed": true,
+      "elapsed_ms": 2558
+    },
+    {
+      "name": "05b 所属项目迟到响应不得回流到其他项目",
+      "passed": true,
+      "elapsed_ms": 1385
+    },
+    {
+      "name": "05c 其他项目直接进入及管理员查看仍为空，无项目不请求任何线路",
+      "passed": true,
+      "elapsed_ms": 2601
+    },
+    {
+      "name": "05d 返回错误项目的线路响应必须拒绝，不渲染场景或来源",
+      "passed": true,
+      "elapsed_ms": 777
+    },
+    {
+      "name": "05e 真实AuthProvider切换合成账号时先清空来源，新账号不得看见旧线路",
+      "passed": true,
+      "elapsed_ms": 1206
+    },
+    {
+      "name": "05f 旧账号迟到projects响应不得覆盖新账号项目及空线路",
+      "passed": true,
+      "elapsed_ms": 953
+    },
+    {
+      "name": "05g 同名项目、复用编号和停用项目不获得莱基入口或线路请求",
+      "passed": true,
+      "elapsed_ms": 2350
+    },
+    {
+      "name": "05h 同账号重新登录的新凭据重载线路，旧会话迟到资料不能覆盖",
+      "passed": true,
+      "elapsed_ms": 1044
+    }
+  ],
+  "unmatched_api": [],
+  "external_requests": [],
+  "static_asset_requests": 0,
+  "route_api_requests": [
+    {
+      "path": "/spatial/route",
+      "method": "GET",
+      "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+      "authenticated": true,
+      "identity": "synthetic-a"
+    },
+    {
+      "path": "/spatial/route",
+      "method": "GET",
+      "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+      "authenticated": true,
+      "identity": "synthetic-a"
+    },
+    {
+      "path": "/spatial/route",
+      "method": "GET",
+      "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+      "authenticated": true,
+      "identity": "synthetic-a"
+    },
+    {
+      "path": "/spatial/route",
+      "method": "GET",
+      "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+      "authenticated": true,
+      "identity": "synthetic-a"
+    },
+    {
+      "path": "/spatial/route",
+      "method": "GET",
+      "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+      "authenticated": true,
+      "identity": "synthetic-a"
+    },
+    {
+      "path": "/spatial/route",
+      "method": "GET",
+      "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+      "authenticated": true,
+      "identity": "synthetic-a"
+    },
+    {
+      "path": "/spatial/route",
+      "method": "GET",
+      "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+      "authenticated": true,
+      "identity": "synthetic-b"
+    }
+  ],
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\route-overview-tests\\2026-10-02T02-41-03-702Z"
+}

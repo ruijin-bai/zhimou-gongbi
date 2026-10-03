@@ -1,0 +1,43 @@
+{
+  "scope": "owned synthetic migration validation and configured read-only metadata; no original runtime upgrade",
+  "source_sha256": {
+    "zhimou_gongbi/backend/tools/mainline_upgrade_preservation.py": "e69264317f71fff1022242a8208497bac8e439f4c6b159f893219db14c83a540",
+    "zhimou_gongbi/backend/tests/test_mainline_upgrade_guard.py": "b29e4eb56f2373327c67f3994559bd3ae57e669de2baa59bc9167c94f3619717"
+  },
+  "guard_unit": {
+    "passed": 75,
+    "skipped": 2,
+    "skip_reason": "OS account lacks directory symlink privilege; mocked junction refusal passed"
+  },
+  "owned_pg": {
+    "from": "036_report_sources",
+    "to": "044_effect_measurement",
+    "preserved_tables": 17,
+    "preserved_rows": 17,
+    "old_columns_equal": true,
+    "new_provenance_unknown": true,
+    "effect_tables_empty": 5,
+    "exact_enabled_guards": 5,
+    "cleaned_up": true
+  },
+  "catalog_fix": "PostgreSQL internal char decoded as bytes by asyncpg; explicit text cast preserves exact state checks",
+  "configured_metadata_read_only": true,
+  "original_process_loaded_git": "unknown",
+  "original_business_rows_read": false,
+  "original_file_contents_read": false,
+  "original_backup_captured": false,
+  "original_migration_executed": false,
+  "original_backend_restarted": false,
+  "authorization_received": false,
+  "proof_sha256": {
+    "configured-metadata.json": "df24d03a841798275ff0fa673fd548fac7301f48e06fdda894ec1e298b8c495b",
+    "original-process-metadata.json": "42e69001be6f4f411f57f08a61f9da6df2b3d138c4a1dbd94cdf1861f0c94001",
+    "guard-junit.xml": "efd1c62b7c85bce142c27952f2b6764795c43055e729e5076f859cd32318d3dd",
+    "owned-pg-summary.json": "6a185dee8bea9f14bf38b173e6c41a3202f6cacbc2814346f80b6a23a9e35a92",
+    "preservation.json": "6e9af6ed0f30b71a832021742e58fc8d370caaf77337891250262bf083faf65c",
+    "catalog-types.json": "63dea29ed41c7efc6e32b385b2956672b456a7c0745bbccfc99d2adce7e3b5e8",
+    "owned-upgrade.log": "1e300b0f30c832be5d3ccb1ac2c5cd16552b57a7162a5cbc05c3f14c0a355e96",
+    "previous-failed-summary.json": "6fa4555cd2561e433d7ebba13aec498ef011ee2656013cea0a46c6777f534cc6",
+    "previous-failed-upgrade.log": "87c46619efb9819b5361a2d7fd2cac1c888608dfeb206d17aa346416415b5252"
+  }
+}

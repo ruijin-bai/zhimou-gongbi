@@ -1,0 +1,46 @@
+[
+  {
+    "path": "zhimou_gongbi/frontend/src/components/issue-warning/IssueRegistration.tsx",
+    "sha256": "f02e4502126de5120989cb89a44ef75ebb5822f321d0fc549ba926de3b227375"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/src/components/issue-warning/IssueClosureDialog.tsx",
+    "sha256": "b1f0f0695b94e2228bdca29e0b094e314d4f2c873317d0da75e7d140443cc469"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/src/components/ledger/TaskCenterPanel.tsx",
+    "sha256": "b94e4d54f94aeced097c6752810ac67926fc1c932d5c2806bd9d3a4917044980"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/src/pages/IssueManagePage.tsx",
+    "sha256": "05f2bb4f6f9f0c449b84e260c38f7a428b7e0d746e71530ec02ca0e5e644b8b2"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/src/components/issue-warning/ConstructionTaskPicker.tsx",
+    "sha256": "3aca4e48711f16069b199e19033715484b9734050b494270c1a3e8a7441a540c"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/src/components/issue-warning/useConstructionTasks.ts",
+    "sha256": "5e105629f42566ea406108a5e6d8e72312ebbd3bfca5fda6a179847e50ba624b"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/src/utils/constructionTaskChoices.ts",
+    "sha256": "3f4f2403cd592ba741443010d2580bfdcd9d0afcb961f8bb965d68ed5bd7b26d"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/tests/constructionTaskChoices.test.ts",
+    "sha256": "8a9aab743623254e3d8e0367aa3c7097a28ab7d50757a79648e4ac7b9d7e12cf"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/tools/e2e/task-association-ui.mjs",
+    "sha256": "170b0f611e8a0df24194a6e9f13116d930c7ddf0364d4b84d0bf80f68d9a2632"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/tools/e2e/task-association-real-http.mjs",
+    "sha256": "0da41b4cf9be46836c0d972a8e3c6a3865bda24eb3a7b070365a104294d45eb7"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/tools/e2e/task-decision-real-http.mjs",
+    "sha256": "7d5a14fda363f56db58539af7709560d733d4e0e5e9ccee71d7002cdc92124b7"
+  }
+]

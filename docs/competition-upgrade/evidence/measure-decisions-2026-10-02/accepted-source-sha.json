@@ -1,0 +1,102 @@
+[
+  {
+    "sha256": "d099ced2a2019586f16192e8d7848b5892982459a208d6ab08f80be746b59a7f",
+    "path": "zhimou_gongbi/backend/app/api/router.py"
+  },
+  {
+    "sha256": "73462b7d171bbf192a478a955ecc942df83e9523a59d00cc82a2e770c55ff97f",
+    "path": "zhimou_gongbi/backend/app/api/measure_decisions.py"
+  },
+  {
+    "sha256": "4d60e86e0ee34d04de54736d0e463e5de8daa2c61a33f3a67f69e795ae03557f",
+    "path": "zhimou_gongbi/backend/app/models/__init__.py"
+  },
+  {
+    "sha256": "3382e7b211cc7dc8bfe2a02260763d62e18b3717dc125b213ec66724768e16d2",
+    "path": "zhimou_gongbi/backend/app/models/measure_decision.py"
+  },
+  {
+    "sha256": "85ea591939277beec46eadbaf3ab5e0fc6828b63a74db92fb24742d13fa6bd8d",
+    "path": "zhimou_gongbi/backend/app/schemas/measure_decision.py"
+  },
+  {
+    "sha256": "96cabe91a0b44733f32243328eca1eedb655c422d1d71a7771d10fdd1ac1aa49",
+    "path": "zhimou_gongbi/backend/app/services/measures_comparison.py"
+  },
+  {
+    "sha256": "ee60af0b6b5742680379726dd1c240ccf6d071ea62b79ad1e9da5dc0ad4e7ebc",
+    "path": "zhimou_gongbi/backend/app/services/measure_decision_service.py"
+  },
+  {
+    "sha256": "5a68babb58d4106d3ceedcb9d20acd20bce9ff3f76633ae19df46c44e38d6b9e",
+    "path": "zhimou_gongbi/backend/app/services/issue_service.py"
+  },
+  {
+    "sha256": "9116eee1f203954f50c66374341de56c20bf6e1840fa847ea17b15c25002e4c4",
+    "path": "zhimou_gongbi/backend/app/services/task_configuration_service.py"
+  },
+  {
+    "sha256": "acde3dbedc57ac45771a097bf7de955149a8f4b02b1f24d8d31505b00ba16a68",
+    "path": "zhimou_gongbi/backend/alembic/versions/046_measure_decisions.py"
+  },
+  {
+    "sha256": "7b5ef74f960db3c1a1a3b9fd0df587a147020e67c473ea14bb96107035d7fa4f",
+    "path": "zhimou_gongbi/backend/tools/pg_schema_diff.py"
+  },
+  {
+    "sha256": "ea0b9374b38ff25ce154de0b552c5703aaed859a7cc8850be69f84fd4cacbc1d",
+    "path": "zhimou_gongbi/backend/tests/test_measure_decisions.py"
+  },
+  {
+    "sha256": "b3d699602dc16517e64170db10cb45b6f5667675ca5bba68e509b132debb0ef0",
+    "path": "zhimou_gongbi/backend/tests/test_measure_decisions_registered.py"
+  },
+  {
+    "sha256": "3408128dd0e97b509d9fc0980c87fa0286e6e6389638a434330fcf7bf4c7b018",
+    "path": "zhimou_gongbi/backend/tests/test_measure_decisions_pg.py"
+  },
+  {
+    "sha256": "86e78c736d5ce5aaba1512286f4f3d47d013879900aa332bf3cdb8a0b74696f8",
+    "path": "zhimou_gongbi/backend/tests/test_measures_comparison.py"
+  },
+  {
+    "sha256": "4cba90d25933a791a2ddbd459cd5ac10febdfc7d372c995046e18d38bab25ddc",
+    "path": "zhimou_gongbi/backend/tests/test_migration_fk_type_consistency.py"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/src/api/measureDecisions.ts",
+    "sha256": "a9a52b73a5da5e6fb9fb59a3923ae2cb77b1787ea99a1427b18df2b9599a0dd7"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/src/components/decision/MeasureDecisionWorkspace.tsx",
+    "sha256": "06bb20fa8ed07e6acbe311a7cfd2be6976f88f469eb5461225afb1187a6a255c"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/src/components/decision/MeasureDecisionDetail.tsx",
+    "sha256": "53cafb03a1fe678c3ee6ba638bc3832705526057be9895721ecf84175754c7ab"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/src/components/decision/MeasuresComparisonPanel.tsx",
+    "sha256": "0ebec4757db38d071db1e0cffdaa7a9be2d698a6f2976a739012f89cc6559d9e"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/src/components/p6/P6RiskPanel.tsx",
+    "sha256": "36fa6da30537a449e88ba077a7c14dff16a5843f482ec62873b3fa71a69a24de"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/src/components/issue-warning/IssueClosureDialog.tsx",
+    "sha256": "9de2635d33e8c7c049145ea85b0bc2550a7e72295ceab65e3dec9d51dfdc74c4"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/tests/p6Risk.e2e.mjs",
+    "sha256": "fe24eb580a09cf00a82752e45c2875fa9a494a65b43f3213a375e2af7e28e13e"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/tests/mainlineClosure.e2e.mjs",
+    "sha256": "3908b136cf19002a5dafedd94adf79ac446ce7c305c200e1f8ad8df660b25e73"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/tests/measureDecisions.e2e.mjs",
+    "sha256": "160a32c1760e4db5e6bd4da1638db1512854805d5e07d1a9ea602eda7e487f49"
+  }
+]

@@ -1,0 +1,411 @@
+{
+  "kind": "synthetic_real_app_ui_real_http",
+  "status": "passed",
+  "frontend_origin": "http://127.0.0.1:54141",
+  "fixture_sha256": "d1ce8533c0577ba464a6696b740c31c2d248df999c31da3b3c232107705cdbf2",
+  "fixture_schema": "c04_integrated_fixture_v1",
+  "ids": {
+    "project": "18436aa5-0ea8-4b69-94b2-e4fcc2788e9e",
+    "import": "c1dab65c-d01b-456f-b4bd-1dc8414f806b",
+    "p6_task": "7425f4aa-069d-425e-b59d-f7c7941fa373",
+    "work_task": "a71cf5ea-3839-442c-ae4e-a6d2fb326547",
+    "workpoint": "df960c75-73c3-4de8-8ad6-fa268b18c05c"
+  },
+  "cases": [
+    {
+      "name": "current real risk names the exact fixed task and20m ledger before coordination",
+      "status": "passed",
+      "elapsed_ms": 1132
+    },
+    {
+      "name": "visible unselected coordination submits no hidden task and actual storage remains null",
+      "status": "passed",
+      "elapsed_ms": 316
+    },
+    {
+      "name": "real source candidates exclude other tasks and explicit selection is stored with its workpoint",
+      "status": "passed",
+      "elapsed_ms": 703
+    },
+    {
+      "name": "independent actual reads see both associations while frozen approved quantity stays20m",
+      "status": "passed",
+      "elapsed_ms": 1324
+    }
+  ],
+  "screenshots": [
+    {
+      "role": "manager",
+      "name": "explicit-fixed-source-task",
+      "file": "manager-explicit-fixed-source-task-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": 600
+      }
+    },
+    {
+      "role": "manager",
+      "name": "explicit-fixed-source-task",
+      "file": "manager-explicit-fixed-source-task-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": 326
+      }
+    },
+    {
+      "role": "reviewer",
+      "name": "stored-fixed-source-task",
+      "file": "reviewer-stored-fixed-source-task-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": 900
+      }
+    },
+    {
+      "role": "reviewer",
+      "name": "stored-fixed-source-task",
+      "file": "reviewer-stored-fixed-source-task-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": 326
+      }
+    }
+  ],
+  "api_errors": [],
+  "browser_errors": [],
+  "external_requests": [],
+  "unexpected_mutations": [],
+  "http": [
+    {
+      "role": "manager",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/workpoints",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports/c1dab65c-d01b-456f-b4bd-1dc8414f806b",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/tasks",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/variance",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports/c1dab65c-d01b-456f-b4bd-1dc8414f806b/risk",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/owners",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/context",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports/c1dab65c-d01b-456f-b4bd-1dc8414f806b/risk",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/owners",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/images",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/workpoints",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "POST",
+      "path": "/api/v1/issues",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/d9e62c36-b7fe-4e2b-9f86-007a0fd2f863",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/owners",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/workpoints",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/images",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "POST",
+      "path": "/api/v1/issues",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/5194604c-1be7-4e64-8041-6c2e3a901490",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues/stats",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/daily-logs",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/ledger/task-center",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks/a71cf5ea-3839-442c-ae4e-a6d2fb326547/entries",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/workpoints",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues/stats",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues/5194604c-1be7-4e64-8041-6c2e3a901490",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/by-issue/5194604c-1be7-4e64-8041-6c2e3a901490",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues/5194604c-1be7-4e64-8041-6c2e3a901490/history",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues/owners",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues/my-todo",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/images",
+      "status": 200
+    }
+  ],
+  "limitations": [
+    "All accounts, PostgreSQL records, original PNG files and quantities belong to this owned synthetic run.",
+    "This tests actual UI, actual application HTTP and role transitions, not a real project pilot or business benefit.",
+    "No business endpoint is fulfilled or mocked; browser requests outside the exact owned frontend origin are rejected.",
+    "Every business mutation comes from a visible application control. Independent HTTP verification is GET-only.",
+    "A technical close with insufficient evidence and unknown cost is never recorded as proven improvement."
+  ],
+  "fixed_context": {
+    "import_id": "c1dab65c-d01b-456f-b4bd-1dc8414f806b",
+    "p6_task_id": "7425f4aa-069d-425e-b59d-f7c7941fa373",
+    "as_of": "2026-10-01",
+    "fact_cutoff": "2026-10-01T23:59:59.123456Z",
+    "work_task_ids": [
+      "a71cf5ea-3839-442c-ae4e-a6d2fb326547"
+    ]
+  },
+  "associations": {
+    "unbound_issue_id": "d9e62c36-b7fe-4e2b-9f86-007a0fd2f863",
+    "bound_issue_id": "5194604c-1be7-4e64-8041-6c2e3a901490",
+    "work_task_id": "a71cf5ea-3839-442c-ae4e-a6d2fb326547",
+    "workpoint_id": "df960c75-73c3-4de8-8ad6-fa268b18c05c",
+    "ledger_net_quantity": 20
+  }
+}

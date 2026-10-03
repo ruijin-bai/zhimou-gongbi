@@ -1,0 +1,77 @@
+# ===== WorkBuddy 本地状态（记忆/团队，不入库） =====
+.workbuddy/
+
+# ===== Python =====
+**/__pycache__/
+**/.pytest_cache/
+**/*.py[cod]
+**/*.egg-info/
+**/.venv/
+**/venv/
+
+# ===== 后端运行时（数据库含用户凭证哈希，用 seed.py 重建，不入库） =====
+**/*.db
+**/*.db.bak
+**/*.dump
+**/backups/
+
+# ===== 上传文件（白总真图，不入库） =====
+**/uploads/
+
+# ===== 前端依赖与构建产物 =====
+**/node_modules/
+**/dist/
+**/build/
+
+# ===== 本地运行与验收产物 =====
+.runtime/
+.playwright-cli/
+/output/
+outputs/
+outputs_wb/
+**/.pytest_tmp/
+
+# ===== 单次业务数据修复工具（含破坏性操作/本地账号，不入公开仓库） =====
+/zhimou_gongbi/backend/rebuild_lekki_boq_tree.py
+/zhimou_gongbi/backend/sync_lekki_boq_to_live_api.py
+# 一次性迁移/修复脚本（已完成使命，防止误入公开仓库）
+/zhimou_gongbi/backend/tools/apply_route_permissions.py
+/zhimou_gongbi/backend/tools/fix_ai_providers.py
+/zhimou_gongbi/backend/tools/fix_deprecations.py
+
+# ===== 真实环境变量（保留 .env.example 模板） =====
+**/.env
+**/.env.local
+*.local
+
+# ===== 日志 =====
+*.log
+
+# ===== 编辑器 / OS =====
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+zhimou_gongbi/backend/tools/.seeded_leki.json
+
+# SQLite 运行副产物（启用 WAL 后会生成 -wal/-shm；崩溃恢复用 -journal）
+**/*.db-journal
+**/*.db-wal
+**/*.db-shm
+
+# 一次性调试/验证脚本（不入库）
+zhimou_gongbi/backend/_tmp_*.py
+zhimou_gongbi/backend/_*.txt
+
+# ===== 生产环境变量（阶段 6）：只允许提交 *.example =====
+**/.env.prod
+**/.env.production
+**/.env.*.local
+!**/.env.prod.example
+!**/.env.example
+
+# ===== 备份产物（阶段 6）：数据库 dump / 影像归档 / manifest =====
+**/backups/
+**/*.dump
+**/*.sha256
+**/manifest_*.txt

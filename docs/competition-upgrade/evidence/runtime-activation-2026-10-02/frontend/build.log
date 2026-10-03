@@ -1,0 +1,60 @@
+info: vite v5.4.21 building for production...
+warn: 
+(!) outDir D:\桌面\CHEC\竞赛\人工智能+竞赛\作品开发\智眸工笔_产品开发_WB\.runtime\p6-contract-integration-final\dist is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+info: transforming...
+info: ✓ 2212 modules transformed.
+info: rendering chunks...
+info: computing gzip size...
+info: ../../.runtime/p6-contract-integration-final/dist/index.html                                     0.95 kB │ gzip:   0.60 kB
+info: ../../.runtime/p6-contract-integration-final/dist/mobile/index.html                              1.06 kB │ gzip:   0.51 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/main-Dcn7N_i5.css                       7.55 kB │ gzip:   2.26 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/mobile-BQCcIYnW.css                    11.99 kB │ gzip:   3.19 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/formatMoney-BWAQresZ.js                 0.16 kB │ gzip:   0.18 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/dateUtils-BkahsS8C.js                   0.20 kB │ gzip:   0.16 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/index-DOfalUs5.js                       0.21 kB │ gzip:   0.24 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/ledgerLabels-D8jjyK5L.js                0.26 kB │ gzip:   0.29 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/useToastError-D_gkIU8O.js               0.33 kB │ gzip:   0.26 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/users-DIxtNRly.js                       0.34 kB │ gzip:   0.24 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/provenance-DaE0hXiP.js                  0.39 kB │ gzip:   0.21 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/factLedger-B32nG3U8.js                  0.39 kB │ gzip:   0.23 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/ReturnToContext-C2fT8QKh.js             0.45 kB │ gzip:   0.39 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/recognition-B1nnP8f2.js                 0.46 kB │ gzip:   0.25 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/warnings-BEmc7fAr.js                    0.56 kB │ gzip:   0.27 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/issues-BhbCmYdn.js                      0.65 kB │ gzip:   0.30 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/warningRiskLink-ChyAj5mD.js             0.67 kB │ gzip:   0.33 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/AuthImage-Dny82-ZM.js                   0.71 kB │ gzip:   0.45 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/modulepreload-polyfill-B5Qt9EMX.js      0.71 kB │ gzip:   0.40 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/ConfirmDialog-CxMl7eM3.js               0.96 kB │ gzip:   0.62 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/workpoints-BDuvKziZ.js                  1.02 kB │ gzip:   0.47 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/PageHeader-CvkzH8vp.js                  1.11 kB │ gzip:   0.63 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/images-WvYLCffY.js                      1.28 kB │ gzip:   0.64 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/dailyLogs-Docx4mFP.js                   1.31 kB │ gzip:   0.51 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/ExceptionBoardPage-CqmA5KNG.js          2.72 kB │ gzip:   1.67 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/DataTable-nSrAXi3V.js                   2.99 kB │ gzip:   1.43 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/WorkpointPicker-C8R_IX1E.js             3.10 kB │ gzip:   1.86 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/LoginPage-Dt-r1-9U.js                   3.13 kB │ gzip:   1.81 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/reports-CRa1vqSy.js                     5.40 kB │ gzip:   2.30 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/AiModelConfigPage-BR2x52ac.js           5.88 kB │ gzip:   2.76 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/IssueRegistration-Cfq2dQED.js           5.96 kB │ gzip:   2.78 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/MeasureDecisionDetail-nFFd7bb-.js       7.31 kB │ gzip:   3.47 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/DailyLogListPage-0azquYe5.js            8.51 kB │ gzip:   3.86 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/DailyLogCreatePage-ChsG05Ep.js          9.77 kB │ gzip:   4.93 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/UserManagePage-C2rJEeaf.js              9.91 kB │ gzip:   3.97 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/ReviewDeskPage-CDBKQWHr.js             15.01 kB │ gzip:   6.17 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/IssueManagePage-CPcGf5sr.js            20.82 kB │ gzip:   8.70 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/WarningDeskPage-VDh-LQzF.js            22.69 kB │ gzip:   9.37 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/DashboardPage-BOpQ3ISY.js              23.87 kB │ gzip:   9.62 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/DailyLogEditPage-DxHx_XQS.js           37.25 kB │ gzip:  14.93 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/RouteOverviewPage-C1niVMLs.js          37.28 kB │ gzip:  14.54 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/main-5xAfoS4I.js                       37.45 kB │ gzip:  13.37 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/mobile-BvfxcZXa.js                     41.54 kB │ gzip:  16.06 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/ImageCenterPage-BHP-RJid.js            51.88 kB │ gzip:  19.48 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/ProjectConfigPage-C4c6IWZ6.js          74.89 kB │ gzip:  24.97 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/vendor-react-Fx9-B6vP.js              164.48 kB │ gzip:  53.56 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/vendor-CLMBUhbR.js                    207.20 kB │ gzip:  71.48 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/ProjectControlPages-DfynPIdT.js       257.67 kB │ gzip:  87.36 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/vendor-mui-C5DwTbT5.js                380.28 kB │ gzip: 112.36 kB
+info: ../../.runtime/p6-contract-integration-final/dist/assets/vendor-echarts-Eo-qEEHS.js          1,047.96 kB │ gzip: 348.51 kB
+info: ✓ built in 10.86s

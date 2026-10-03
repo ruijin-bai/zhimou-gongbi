@@ -1,0 +1,42 @@
+[
+  {
+    "table": "effect_attachments",
+    "raw_type": "bytes",
+    "raw_repr": "b'O'",
+    "cast_type": "str",
+    "cast_value": "O",
+    "trigger_type": 27
+  },
+  {
+    "table": "effect_cost_reviews",
+    "raw_type": "bytes",
+    "raw_repr": "b'O'",
+    "cast_type": "str",
+    "cast_value": "O",
+    "trigger_type": 27
+  },
+  {
+    "table": "effect_measurements",
+    "raw_type": "bytes",
+    "raw_repr": "b'O'",
+    "cast_type": "str",
+    "cast_value": "O",
+    "trigger_type": 27
+  },
+  {
+    "table": "effect_reviews",
+    "raw_type": "bytes",
+    "raw_repr": "b'O'",
+    "cast_type": "str",
+    "cast_value": "O",
+    "trigger_type": 27
+  },
+  {
+    "table": "effect_studies",
+    "raw_type": "bytes",
+    "raw_repr": "b'O'",
+    "cast_type": "str",
+    "cast_value": "O",
+    "trigger_type": 27
+  }
+]

@@ -1,0 +1,28 @@
+{
+  "parent": "107b17a3050e0c03a491731fc6601619f1ab3750",
+  "browser_cases": 57,
+  "browser_passed": 57,
+  "browser_failed": 0,
+  "backend_cases": 30,
+  "frontend_unit": 103,
+  "reachable_modules": 173,
+  "build_chunks": 46,
+  "browser_apis": "synthetic explicit intercepts only",
+  "backend": "real ASGI route permissions/services with synthetic independent SQLite memory",
+  "real_model_verified": false,
+  "real_project_verified": false,
+  "original_runtime_changed": false,
+  "original_database_changed": false,
+  "migration_added": false,
+  "source_files": 13,
+  "first_browser": {
+    "cases": 52,
+    "passed": 49,
+    "failed": 3
+  },
+  "second_browser": {
+    "cases": 57,
+    "passed": 55,
+    "failed": 2
+  }
+}

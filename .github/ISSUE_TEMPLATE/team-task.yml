@@ -1,0 +1,31 @@
+name: 两人协作任务
+description: 先认领，再开发；每单一个可独立验收的行为。
+title: "[任务] "
+body:
+  - type: input
+    id: owner
+    attributes:
+      label: 负责人 / 分支
+      placeholder: "队友 / codex/teammate-image-filter"
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: 用户问题与预期结果
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: 允许修改的精确路径与禁止事项
+      description: 新文件也列出；共用 App、API、迁移和 STATUS 先协调。
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收案例 / 预期结果 / 复核人
+      description: 正常路径、异常路径与保留行为；合成隔离数据，不连接业务服务跑写入测试。
+    validations:
+      required: true

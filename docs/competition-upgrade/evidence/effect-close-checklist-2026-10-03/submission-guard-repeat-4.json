@@ -1,0 +1,14 @@
+{
+  "scope": "R16 closure return and retained R15/R14 actual built App, all business APIs explicitly synthetic; retained R13 and C02 cases",
+  "port": 3204,
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\p6-triage-2026-10-03T12-14-15-586Z",
+  "cases": 1,
+  "passed": 1,
+  "failed": 0,
+  "results": [
+    {
+      "name": "R16 warning link submission blocks parent return and clears draft only after server association",
+      "passed": true
+    }
+  ]
+}

@@ -1,0 +1,397 @@
+{
+  "protocol": "formal_v2",
+  "manifest_sha256": "998f9ef9cbddeff0f5f258f6daf71eb1ca73bd835fe38ecb7c732063c16de932",
+  "methods": [
+    {
+      "method_id": "single_image",
+      "queue_total": 2,
+      "completed": 0,
+      "failed": 0,
+      "not_run": 2,
+      "coverage": 0.0,
+      "fields": {},
+      "findings": {
+        "protocol": "finding_labels_v1",
+        "queue_total": 2,
+        "labelled": 0,
+        "evaluated": 0,
+        "unknown": 2,
+        "coverage": null,
+        "coverage_denominator": "labelled",
+        "label_coverage": 0.0,
+        "queue_evaluation_coverage": 0.0,
+        "unknown_reasons": {
+          "not_run": 2
+        },
+        "true_positive": null,
+        "false_positive": null,
+        "false_negative": null,
+        "true_negative_samples": null,
+        "invalid_citations": null,
+        "matched_citations": null,
+        "predicted_citations": null,
+        "expected": null,
+        "predicted": null,
+        "precision": null,
+        "recall": null,
+        "citation_match_rate": null
+      },
+      "numeric": {
+        "value_correct": 0,
+        "value_total": 0,
+        "unit_correct": 0,
+        "unit_total": 0
+      },
+      "refusal": {
+        "expected": 0,
+        "correct": 0,
+        "over_refused": 0,
+        "answered_without_basis": 0
+      },
+      "elapsed_ms": null,
+      "known_elapsed_ms": null,
+      "timed_items": 0,
+      "costs": null,
+      "costed_items": 0
+    },
+    {
+      "method_id": "evidence_check",
+      "queue_total": 2,
+      "completed": 0,
+      "failed": 0,
+      "not_run": 2,
+      "coverage": 0.0,
+      "fields": {},
+      "findings": {
+        "protocol": "finding_labels_v1",
+        "queue_total": 2,
+        "labelled": 0,
+        "evaluated": 0,
+        "unknown": 2,
+        "coverage": null,
+        "coverage_denominator": "labelled",
+        "label_coverage": 0.0,
+        "queue_evaluation_coverage": 0.0,
+        "unknown_reasons": {
+          "not_run": 2
+        },
+        "true_positive": null,
+        "false_positive": null,
+        "false_negative": null,
+        "true_negative_samples": null,
+        "invalid_citations": null,
+        "matched_citations": null,
+        "predicted_citations": null,
+        "expected": null,
+        "predicted": null,
+        "precision": null,
+        "recall": null,
+        "citation_match_rate": null
+      },
+      "numeric": {
+        "value_correct": 0,
+        "value_total": 0,
+        "unit_correct": 0,
+        "unit_total": 0
+      },
+      "refusal": {
+        "expected": 0,
+        "correct": 0,
+        "over_refused": 0,
+        "answered_without_basis": 0
+      },
+      "elapsed_ms": null,
+      "known_elapsed_ms": null,
+      "timed_items": 0,
+      "costs": null,
+      "costed_items": 0
+    },
+    {
+      "method_id": "cross_record",
+      "queue_total": 2,
+      "completed": 1,
+      "failed": 0,
+      "not_run": 1,
+      "coverage": 0.5,
+      "fields": {
+        "personnel": {
+          "field_key": "personnel",
+          "scored": 1,
+          "exact": 1,
+          "value_mismatch": 0,
+          "unit_mismatch": 0,
+          "miss": 0,
+          "refusal_match": 0,
+          "refusal_false": 0,
+          "refusal_wrong": 0,
+          "strict_accuracy": 100.0,
+          "abstention_rate": 0.0
+        }
+      },
+      "findings": {
+        "protocol": "finding_labels_v1",
+        "queue_total": 2,
+        "labelled": 1,
+        "evaluated": 1,
+        "unknown": 1,
+        "coverage": 1.0,
+        "coverage_denominator": "labelled",
+        "label_coverage": 0.5,
+        "queue_evaluation_coverage": 0.5,
+        "unknown_reasons": {
+          "not_run": 1
+        },
+        "true_positive": 1,
+        "false_positive": 1,
+        "false_negative": 0,
+        "true_negative_samples": 0,
+        "invalid_citations": 0,
+        "matched_citations": 1,
+        "predicted_citations": 2,
+        "expected": 1,
+        "predicted": 2,
+        "precision": 0.5,
+        "recall": 1.0,
+        "citation_match_rate": 0.5
+      },
+      "numeric": {
+        "value_correct": 1,
+        "value_total": 1,
+        "unit_correct": 1,
+        "unit_total": 1
+      },
+      "refusal": {
+        "expected": 0,
+        "correct": 0,
+        "over_refused": 0,
+        "answered_without_basis": 0
+      },
+      "elapsed_ms": null,
+      "known_elapsed_ms": null,
+      "timed_items": 0,
+      "costs": null,
+      "costed_items": 0
+    }
+  ],
+  "queue": [
+    {
+      "method_id": "single_image",
+      "sample_id": "owned-labelled",
+      "input_context_sha256": "6e08eecb00551c4cd601ef732d27793abe72931b2571e81034fe1598e2f7f671",
+      "status": "not_run",
+      "prediction": null,
+      "execution": null
+    },
+    {
+      "method_id": "single_image",
+      "sample_id": "owned-unlabelled",
+      "input_context_sha256": "6e08eecb00551c4cd601ef732d27793abe72931b2571e81034fe1598e2f7f671",
+      "status": "not_run",
+      "prediction": null,
+      "execution": null
+    },
+    {
+      "method_id": "evidence_check",
+      "sample_id": "owned-labelled",
+      "input_context_sha256": "5e0a7e83659218dc60207aeddccbcf25308cfa236fa64afe141972cfc394bc64",
+      "status": "not_run",
+      "prediction": null,
+      "execution": null
+    },
+    {
+      "method_id": "evidence_check",
+      "sample_id": "owned-unlabelled",
+      "input_context_sha256": "5e0a7e83659218dc60207aeddccbcf25308cfa236fa64afe141972cfc394bc64",
+      "status": "not_run",
+      "prediction": null,
+      "execution": null
+    },
+    {
+      "sample_id": "owned-labelled",
+      "method_id": "cross_record",
+      "status": "completed",
+      "prediction": {
+        "personnel": "0人"
+      },
+      "field_citations": {},
+      "findings": [
+        {
+          "finding_code": "record_conflict",
+          "citations": [
+            {
+              "source_kind": "daily_log",
+              "source_id": "own-log",
+              "source_version": 1,
+              "content_sha256": "b5d2cf179a531d8df11aaec65c5c0e4ab3e5293b642ee60890f6fdbb8fbf73e4",
+              "field_path": "personnel_count",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "finding_code": "record_conflict",
+          "citations": [
+            {
+              "source_kind": "daily_log",
+              "source_id": "own-log",
+              "source_version": 1,
+              "content_sha256": "b5d2cf179a531d8df11aaec65c5c0e4ab3e5293b642ee60890f6fdbb8fbf73e4",
+              "field_path": "personnel_count",
+              "value": 0
+            }
+          ]
+        }
+      ],
+      "execution": {
+        "execution_id": "own-execution",
+        "run_id": "own-run",
+        "adapter": "synthetic-json",
+        "method_id": "cross_record",
+        "started_at": "2026-10-02T00:00:00Z",
+        "output_contract": "recognition_output_v2",
+        "input_context_sha256": "e367c09a728e7e2f0d435fa034abbb303dec89faf87d6933bc956d868993c7fa",
+        "output_sha256": "7194a5b62337cb5a1399a7a6c18d743b9d8b4d987ee4fca358104c3ea657dec5"
+      }
+    },
+    {
+      "method_id": "cross_record",
+      "sample_id": "owned-unlabelled",
+      "input_context_sha256": "e367c09a728e7e2f0d435fa034abbb303dec89faf87d6933bc956d868993c7fa",
+      "status": "not_run",
+      "prediction": null,
+      "execution": null
+    }
+  ],
+  "cases": [
+    {
+      "method_id": "single_image",
+      "sample_id": "owned-labelled",
+      "status": "not_run",
+      "error_code": null,
+      "fields": [],
+      "findings": {
+        "protocol": "finding_labels_v1",
+        "labelled": false,
+        "status": "unknown",
+        "output_support": "legacy_reference",
+        "reason": "not_run"
+      }
+    },
+    {
+      "method_id": "single_image",
+      "sample_id": "owned-unlabelled",
+      "status": "not_run",
+      "error_code": null,
+      "fields": [],
+      "findings": {
+        "protocol": "finding_labels_v1",
+        "labelled": false,
+        "status": "unknown",
+        "output_support": "legacy_reference",
+        "reason": "not_run"
+      }
+    },
+    {
+      "method_id": "evidence_check",
+      "sample_id": "owned-labelled",
+      "status": "not_run",
+      "error_code": null,
+      "fields": [],
+      "findings": {
+        "protocol": "finding_labels_v1",
+        "labelled": false,
+        "status": "unknown",
+        "output_support": "legacy_reference",
+        "reason": "not_run"
+      }
+    },
+    {
+      "method_id": "evidence_check",
+      "sample_id": "owned-unlabelled",
+      "status": "not_run",
+      "error_code": null,
+      "fields": [],
+      "findings": {
+        "protocol": "finding_labels_v1",
+        "labelled": false,
+        "status": "unknown",
+        "output_support": "legacy_reference",
+        "reason": "not_run"
+      }
+    },
+    {
+      "method_id": "cross_record",
+      "sample_id": "owned-labelled",
+      "status": "completed",
+      "execution_id": "own-execution",
+      "fields": [
+        {
+          "field": "personnel",
+          "status": "exact",
+          "detail": "数值与原计量单位一致",
+          "expected": "0人",
+          "actual": "0人"
+        }
+      ],
+      "findings": {
+        "protocol": "finding_labels_v1",
+        "labelled": true,
+        "status": "evaluated",
+        "output_support": "recognition_output_v2",
+        "reason": null,
+        "true_positive": 1,
+        "false_positive": 1,
+        "false_negative": 0,
+        "expected": 1,
+        "predicted": 2,
+        "invalid_citations": 0,
+        "matched_citations": 1,
+        "predicted_citations": 2,
+        "true_negative_samples": 0,
+        "details": [
+          {
+            "index": 0,
+            "outcome": "matched"
+          },
+          {
+            "index": 1,
+            "outcome": "extra_or_duplicate"
+          }
+        ]
+      }
+    },
+    {
+      "method_id": "cross_record",
+      "sample_id": "owned-unlabelled",
+      "status": "not_run",
+      "error_code": null,
+      "fields": [],
+      "findings": {
+        "protocol": "finding_labels_v1",
+        "labelled": false,
+        "status": "unknown",
+        "output_support": "legacy_reference",
+        "reason": "not_run"
+      }
+    }
+  ],
+  "real_accuracy_eligibility": {
+    "declared_real_business_sources": false,
+    "declared_independent_labels": false,
+    "all_methods_completed": false,
+    "external_execution_verified": false,
+    "source_and_label_evidence_verified": false
+  },
+  "test_sources": {
+    "synthetic": 2
+  },
+  "can_claim_real_accuracy": false,
+  "limitations": [
+    "指标是固定标签的严格吻合程度；自由文本不代表工程事实认证。",
+    "失败/未执行独立保留，字段评分仅针对成功输出，须同时查看 coverage。",
+    "离线凭证是外部声明，未验证模型生产执行、原图真实性或独立标注；不能宣布真实75%达标。",
+    "费用按原币种分列；缺耗时/费用为 null，不补0，不做汇率换算。",
+    "疑点评分仅适用于完整输出v2及每方法独立冻结标签；旧输出、缺标签、失败和未执行均为unknown。",
+    "疑点按受控代码与精确引用集一对一匹配；字节摘要只定位原图，不证明画面解释真实。"
+  ]
+}

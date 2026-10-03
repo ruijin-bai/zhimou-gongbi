@@ -1,0 +1,49 @@
+{
+  "scope": "R26 built App explicit synthetic effects only",
+  "cases": 10,
+  "passed": 10,
+  "failed": 0,
+  "results": [
+    {
+      "name": "R26 visible review queue 1440",
+      "passed": true
+    },
+    {
+      "name": "R26 visible review queue 390",
+      "passed": true
+    },
+    {
+      "name": "R26 pending filter keeps failed and stale review; current passing record excluded",
+      "passed": true
+    },
+    {
+      "name": "R26 exact pair/search/page/history and no-match clear do not change complete summary",
+      "passed": true
+    },
+    {
+      "name": "R26 manager reviews exact selected pending record and filter refreshes without false pass",
+      "passed": true
+    },
+    {
+      "name": "R26 technician read-only review controls respect existing role",
+      "passed": true
+    },
+    {
+      "name": "R26 documenter read-only review controls respect existing role",
+      "passed": true
+    },
+    {
+      "name": "R26 closed study retains actionable classifications without write controls",
+      "passed": true
+    },
+    {
+      "name": "R26 study/project change resets previous filters and hides previous queue",
+      "passed": true
+    },
+    {
+      "name": "R26 filtered view still exports complete unfiltered thirteen-record queue",
+      "passed": true
+    }
+  ],
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\effect-record-queue-2026-10-03T11-29-10-036Z"
+}

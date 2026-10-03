@@ -1,0 +1,45 @@
+# ===== 依赖锁定说明 =====
+# 以下文本已锁定为精确版本（==）以避免供应链/兼容性问题。建议 CI 中执行
+# `pip-audit` 做漏洞扫描，并用 `pip-compile` + hash 进一步锁定（pip freeze 不可靠）。
+# 锁定版本均经过与现有代码兼容性的选取，未引入新主版本大升级。
+
+# ===== Web 框架 =====
+fastapi==0.111.0
+uvicorn[standard]==0.30.1
+gunicorn==22.0.0
+
+# ===== 数据库 =====
+sqlalchemy[asyncio]==2.0.30
+asyncpg==0.29.0
+aiosqlite==0.20.0
+aiomysql==0.3.2
+alembic==1.13.2
+
+# ===== 数据验证 =====
+pydantic==2.7.4
+pydantic-settings==2.3.4
+
+# ===== 认证 =====
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+bcrypt==4.1.3
+
+# ===== 密钥加密（F-08 AI Key 加密落库，cryptography.fernet） =====
+cryptography==42.0.8
+
+# ===== 文件处理 =====
+python-multipart==0.0.9
+pillow==10.4.0
+exifread==3.0.0
+
+# ===== HTTP 客户端（AI API 调用） =====
+httpx==0.27.0
+
+# ===== 导出 =====
+openpyxl==3.1.5
+reportlab==4.2.2
+pypdf==6.19.0
+
+# ===== 配置 =====
+python-dotenv==1.0.1
+imageio-ffmpeg>=0.5.1

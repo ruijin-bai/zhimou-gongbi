@@ -1,0 +1,253 @@
+{
+  "status": "passed",
+  "run_root": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T050011Z-aadac3ab995c",
+  "image": "postgres:15-alpine",
+  "container": "zhimou_m11_pg_aadac3ab995c4ef4b3fc1c7f0ff7d3f6",
+  "started_at": "2026-10-02T05:00:11.503436+00:00",
+  "steps": [
+    {
+      "step": "container-create",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T050011Z-aadac3ab995c\\logs\\00-container-create.log",
+      "seconds": 0.401
+    },
+    {
+      "step": "container-port",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T050011Z-aadac3ab995c\\logs\\01-container-port.log",
+      "seconds": 0.126
+    },
+    {
+      "step": "postgres-ready",
+      "exit_code": 2,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T050011Z-aadac3ab995c\\logs\\02-postgres-ready.log",
+      "seconds": 0.173
+    },
+    {
+      "step": "postgres-ready",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T050011Z-aadac3ab995c\\logs\\03-postgres-ready.log",
+      "seconds": 0.193
+    },
+    {
+      "step": "migration-head",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T050011Z-aadac3ab995c\\logs\\04-migration-head.log",
+      "seconds": 7.079
+    },
+    {
+      "step": "postgres-target",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T050011Z-aadac3ab995c\\logs\\05-postgres-target.log",
+      "seconds": 0.934
+    },
+    {
+      "step": "schema-diff",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T050011Z-aadac3ab995c\\logs\\06-schema-diff.log",
+      "seconds": 1.547
+    },
+    {
+      "step": "legacy-database-create",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T050011Z-aadac3ab995c\\logs\\07-legacy-database-create.log",
+      "seconds": 0.24
+    },
+    {
+      "step": "legacy-upgrade-preservation",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T050011Z-aadac3ab995c\\logs\\08-legacy-upgrade-preservation.log",
+      "seconds": 14.122
+    },
+    {
+      "step": "pytest-non-live",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T050011Z-aadac3ab995c\\logs\\09-pytest-non-live.log",
+      "seconds": 42.747
+    },
+    {
+      "step": "snapshot-before-backup",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T050011Z-aadac3ab995c\\logs\\10-snapshot-before-backup.log",
+      "seconds": 1.134
+    },
+    {
+      "step": "backup-bundle",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T050011Z-aadac3ab995c\\logs\\11-backup-bundle.log",
+      "seconds": 0.594
+    },
+    {
+      "step": "backup-verify",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T050011Z-aadac3ab995c\\logs\\12-backup-verify.log",
+      "seconds": 0.274
+    },
+    {
+      "step": "owned-container-identity",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T050011Z-aadac3ab995c\\logs\\13-owned-container-identity.log",
+      "seconds": 0.138
+    },
+    {
+      "step": "owned-container-remove",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T050011Z-aadac3ab995c\\logs\\14-owned-container-remove.log",
+      "seconds": 0.404
+    }
+  ],
+  "restore_requested": false,
+  "scope": "isolated PG integration plus independent SQLite cases; non-live tests",
+  "pytest_targets": [
+    "tests/test_notification_gateway_pg.py",
+    "tests/test_project_warning_delivery.py",
+    "tests/test_t10_warnings.py",
+    "tests/test_t10_warning_api.py",
+    "tests/test_issue_warning_closure.py",
+    "tests/test_p6_warning_context.py",
+    "tests/test_review_concurrency.py"
+  ],
+  "host_port": 54062,
+  "upgrade_preservation": {
+    "status": "passed",
+    "from_revision": "036_report_sources",
+    "to_revision": "044_effect_measurement",
+    "tables": 17,
+    "rows": 17,
+    "old_columns_content_equal": true,
+    "new_provenance_remains_unknown": true,
+    "covered_tables": [
+      "actual_entries",
+      "daily_logs",
+      "issues",
+      "monthly_reports",
+      "outbox_deliveries",
+      "p6_imports",
+      "p6_tasks",
+      "project_dictionaries",
+      "project_source_mappings",
+      "projects",
+      "report_sources",
+      "site_images",
+      "users",
+      "warnings",
+      "weekly_reports",
+      "work_tasks",
+      "workpoints"
+    ],
+    "new_unknown_columns": {
+      "work_tasks": [
+        "unit_price",
+        "currency",
+        "price_basis"
+      ],
+      "daily_logs": [
+        "work_task_id",
+        "ai_observation_refs",
+        "confirmed_facts"
+      ],
+      "p6_imports": [
+        "network_metadata"
+      ],
+      "p6_tasks": [
+        "source_snapshot",
+        "planned_duration_hours"
+      ],
+      "weekly_reports": [
+        "ledger_snapshot",
+        "as_of",
+        "fact_cutoff"
+      ],
+      "monthly_reports": [
+        "ledger_snapshot",
+        "as_of",
+        "fact_cutoff"
+      ],
+      "issues": [
+        "work_task_id",
+        "owner_id",
+        "review_submitted_by",
+        "review_submitted_at",
+        "reviewed_by",
+        "reviewed_at"
+      ],
+      "outbox_deliveries": [
+        "read_at"
+      ],
+      "project_source_mappings": [
+        "supersedes_id",
+        "confirmed_by",
+        "confirmed_at"
+      ]
+    },
+    "owned_target_preflight": {
+      "read_only": true,
+      "identity_matches": true,
+      "initial_user_relations": 0
+    },
+    "before_schema": {
+      "revision": "036_report_sources",
+      "effect_tables_present": false
+    },
+    "after_schema": {
+      "revision": "044_effect_measurement",
+      "effect_table_rows": {
+        "effect_studies": 0,
+        "effect_measurements": 0,
+        "effect_reviews": 0,
+        "effect_attachments": 0,
+        "effect_cost_reviews": 0
+      },
+      "effect_guards": {
+        "effect_studies": {
+          "trigger": "trg_effect_studies_guard",
+          "function": "zhimou_effect_study_guard",
+          "enabled": true,
+          "before_update_delete_row": true
+        },
+        "effect_measurements": {
+          "trigger": "trg_effect_measurements_append_only",
+          "function": "zhimou_effect_append_only",
+          "enabled": true,
+          "before_update_delete_row": true
+        },
+        "effect_reviews": {
+          "trigger": "trg_effect_reviews_append_only",
+          "function": "zhimou_effect_append_only",
+          "enabled": true,
+          "before_update_delete_row": true
+        },
+        "effect_attachments": {
+          "trigger": "trg_effect_attachments_append_only",
+          "function": "zhimou_effect_append_only",
+          "enabled": true,
+          "before_update_delete_row": true
+        },
+        "effect_cost_reviews": {
+          "trigger": "trg_effect_cost_reviews_append_only",
+          "function": "zhimou_effect_append_only",
+          "enabled": true,
+          "before_update_delete_row": true
+        }
+      }
+    }
+  },
+  "pytest": {
+    "cases": 87,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "backup": {
+    "path": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T050011Z-aadac3ab995c\\backup-bundle.tar.gz",
+    "bytes": 55092,
+    "sha256": "b541f473b074542d9ffcfb1358345e2c1a6f1c4e3e114566d344a6b15ce1da8f"
+  },
+  "restore": {
+    "status": "prepared",
+    "target": "second database in owned container",
+    "uploads": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T050011Z-aadac3ab995c\\restored-uploads"
+  },
+  "cleanup": "owned container removed; runtime evidence retained",
+  "finished_at": "2026-10-02T05:01:22.662186+00:00"
+}

@@ -1,0 +1,88 @@
+✖ actual Axios HTTP envelope containing a bare task array reaches both items callers intact (535.2558ms)
+✔ existing items response retains its original task and response metadata (1.5359ms)
+✖ an explicit empty array and explicit empty items are empty results without invented rows (0.6524ms)
+✖ missing or malformed task lists are rejected rather than silently becoming empty success (0.6465ms)
+✔ an actual application error envelope remains the interceptor rejection even with array data (0.5157ms)
+✔ actual HTTP denial and transport failure remain errors, never an empty task list (0.5427ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 3
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1229.3598
+
+✖ failing tests:
+
+test at tests\p6TaskContract.test.ts:50:1
+✖ actual Axios HTTP envelope containing a bare task array reaches both items callers intact (535.2558ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + undefined
+  - [
+  -   {
+  -     align_confidence: null,
+  -     align_method: 'manual',
+  -     excluded: false,
+  -     id: 'e3000000-0000-4000-8000-000000000003',
+  -     original_marker: 'Do not discard source fields',
+  -     phys_complete_pct: null,
+  -     planned_duration_days: null,
+  -     planned_duration_hours: '12.5',
+  -     planned_end: '2026-10-09',
+  -     planned_quantity: 0,
+  -     planned_start: '2026-10-01',
+  -     quantity_unit: 'm',
+  -     source_status: 'captured',
+  -     task_code: 'C04-A',
+  -     task_id: 'P6-ORIGINAL-17',
+  -     task_name: '合成排水施工',
+  -     wbs_path: '合成 / 排水',
+  -     workpoint_id: 'e4000000-0000-4000-8000-000000000004',
+  -     workpoint_name: '合成部位'
+  -   }
+  - ]
+  
+      at TestContext.<anonymous> (file:///D:/%E6%A1%8C%E9%9D%A2/CHEC/%E7%AB%9E%E8%B5%9B/%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD+%E7%AB%9E%E8%B5%9B/%E4%BD%9C%E5%93%81%E5%BC%80%E5%8F%91/%E6%99%BA%E7%9C%B8%E5%B7%A5%E7%AC%94_%E4%BA%A7%E5%93%81%E5%BC%80%E5%8F%91_WB/zhimou_gongbi/frontend/tests/p6TaskContract.test.ts:55:10)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: [ { id: 'e3000000-0000-4000-8000-000000000003', task_id: 'P6-ORIGINAL-17', task_code: 'C04-A', task_name: '合成排水施工', wbs_path: '合成 / 排水', planned_start: '2026-10-01', planned_end: '2026-10-09', planned_duration_days: null, planned_duration_hours: '12.5', planned_quantity: 0, quantity_unit: 'm', phys_complete_pct: null, workpoint_id: 'e4000000-0000-4000-8000-000000000004', workpoint_name: '合成部位', align_method: 'manual', align_confidence: null, excluded: false, source_status: 'captured', original_marker: 'Do not discard source fields' } ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\p6TaskContract.test.ts:72:1
+✖ an explicit empty array and explicit empty items are empty results without invented rows (0.6524ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  
+  undefined !== []
+  
+      at TestContext.<anonymous> (file:///D:/%E6%A1%8C%E9%9D%A2/CHEC/%E7%AB%9E%E8%B5%9B/%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD+%E7%AB%9E%E8%B5%9B/%E4%BD%9C%E5%93%81%E5%BC%80%E5%8F%91/%E6%99%BA%E7%9C%B8%E5%B7%A5%E7%AC%94_%E4%BA%A7%E5%93%81%E5%BC%80%E5%8F%91_WB/zhimou_gongbi/frontend/tests/p6TaskContract.test.ts:73:45)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\p6TaskContract.test.ts:77:1
+✖ missing or malformed task lists are rejected rather than silently becoming empty success (0.6465ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file:///D:/%E6%A1%8C%E9%9D%A2/CHEC/%E7%AB%9E%E8%B5%9B/%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD+%E7%AB%9E%E8%B5%9B/%E4%BD%9C%E5%93%81%E5%BC%80%E5%8F%91/%E6%99%BA%E7%9C%B8%E5%B7%A5%E7%AC%94_%E4%BA%A7%E5%93%81%E5%BC%80%E5%8F%91_WB/zhimou_gongbi/frontend/tests/p6TaskContract.test.ts:80:5)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /作业列表.*格式|任务列表.*格式/,
+    operator: 'rejects',
+    diff: 'simple'
+  }

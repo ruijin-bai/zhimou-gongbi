@@ -1,0 +1,89 @@
+{
+  "status": "failed",
+  "run_root": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T054552Z-9c6797cee713",
+  "image": "postgres:15-alpine",
+  "container": "zhimou_m11_pg_9c6797cee7134e2faa9a7142b584f46c",
+  "started_at": "2026-10-02T05:45:52.275368+00:00",
+  "steps": [
+    {
+      "step": "container-create",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T054552Z-9c6797cee713\\logs\\00-container-create.log",
+      "seconds": 0.462
+    },
+    {
+      "step": "container-port",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T054552Z-9c6797cee713\\logs\\01-container-port.log",
+      "seconds": 0.123
+    },
+    {
+      "step": "postgres-ready",
+      "exit_code": 2,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T054552Z-9c6797cee713\\logs\\02-postgres-ready.log",
+      "seconds": 0.191
+    },
+    {
+      "step": "postgres-ready",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T054552Z-9c6797cee713\\logs\\03-postgres-ready.log",
+      "seconds": 0.192
+    },
+    {
+      "step": "migration-head",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T054552Z-9c6797cee713\\logs\\04-migration-head.log",
+      "seconds": 6.725
+    },
+    {
+      "step": "postgres-target",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T054552Z-9c6797cee713\\logs\\05-postgres-target.log",
+      "seconds": 1.018
+    },
+    {
+      "step": "schema-diff",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T054552Z-9c6797cee713\\logs\\06-schema-diff.log",
+      "seconds": 1.665
+    },
+    {
+      "step": "legacy-database-create",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T054552Z-9c6797cee713\\logs\\07-legacy-database-create.log",
+      "seconds": 0.316
+    },
+    {
+      "step": "legacy-upgrade-preservation",
+      "exit_code": 1,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T054552Z-9c6797cee713\\logs\\08-legacy-upgrade-preservation.log",
+      "seconds": 12.44
+    },
+    {
+      "step": "owned-container-identity",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T054552Z-9c6797cee713\\logs\\09-owned-container-identity.log",
+      "seconds": 0.153
+    },
+    {
+      "step": "owned-container-remove",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T054552Z-9c6797cee713\\logs\\10-owned-container-remove.log",
+      "seconds": 0.513
+    }
+  ],
+  "restore_requested": false,
+  "scope": "isolated PG integration plus independent SQLite cases; non-live tests",
+  "pytest_targets": [
+    "tests/test_task_spatial_bindings_pg.py",
+    "tests/test_spatial_catalog.py",
+    "tests/test_t14_task_center.py",
+    "tests/test_t08_fact_ledger.py",
+    "tests/test_p6_warning_context.py",
+    "tests/test_issue_warning_closure.py"
+  ],
+  "host_port": 51977,
+  "error": "legacy-upgrade-preservation failed; see sanitized log D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T054552Z-9c6797cee713\\logs\\08-legacy-upgrade-preservation.log",
+  "cleanup": "owned container removed; runtime evidence retained",
+  "finished_at": "2026-10-02T05:46:17.108921+00:00"
+}

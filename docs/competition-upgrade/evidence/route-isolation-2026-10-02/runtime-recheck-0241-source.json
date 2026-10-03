@@ -1,0 +1,85 @@
+{
+  "scope": "Actual source-derived geometry and actual App/Canvas; isolated identities and mocked project-scoped API; not live deployment",
+  "source_sha256": "1c11ec56d296905251d23ddddc520189d45f365a8cc5317e32227d76da6c5a12",
+  "asset_sha256": "975ce790a19aa55cfdc898075658ae72a2d8fa3c9ffe12061b44f592cb8f87a7",
+  "passed": 4,
+  "results": [
+    {
+      "width": 1440,
+      "own": true,
+      "passed": true,
+      "api_calls": [
+        {
+          "path": "/projects",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37"
+        },
+        {
+          "path": "/spatial/route",
+          "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37"
+        }
+      ],
+      "unexpected": [],
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "own": false,
+      "passed": true,
+      "api_calls": [
+        {
+          "path": "/projects",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "project_id": "33333333-3333-4333-8333-333333333333"
+        }
+      ],
+      "unexpected": [],
+      "errors": []
+    },
+    {
+      "width": 390,
+      "own": true,
+      "passed": true,
+      "api_calls": [
+        {
+          "path": "/projects",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37"
+        },
+        {
+          "path": "/spatial/route",
+          "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37"
+        }
+      ],
+      "unexpected": [],
+      "errors": []
+    },
+    {
+      "width": 390,
+      "own": false,
+      "passed": true,
+      "api_calls": [
+        {
+          "path": "/projects",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "project_id": "33333333-3333-4333-8333-333333333333"
+        }
+      ],
+      "unexpected": [],
+      "errors": []
+    }
+  ],
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\route-source-isolation\\2026-10-02T02-41-04-701Z"
+}

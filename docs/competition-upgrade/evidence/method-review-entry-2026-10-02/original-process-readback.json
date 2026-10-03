@@ -1,0 +1,12 @@
+{
+  "checked_at_utc": "2026-10-02T13:05:48.6699080Z",
+  "port": 8001,
+  "pid": 29240,
+  "started_at_utc": "2026-10-01T11:12:01.0142377Z",
+  "paths": 134,
+  "spatial_paths": 0,
+  "effects_paths": 0,
+  "decision_paths": 0,
+  "method_inspect_paths": 0,
+  "scope": "Read-only original process/OpenAPI verification; no authentication, business queries, migration or restart"
+}

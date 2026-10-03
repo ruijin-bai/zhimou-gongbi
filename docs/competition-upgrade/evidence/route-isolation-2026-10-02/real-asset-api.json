@@ -1,0 +1,13 @@
+{
+  "scope": "actual source-derived geometry and actual new ASGI API; synthetic identities and independent in-memory DB; no original business DB",
+  "passed": true,
+  "paths": 86,
+  "path_points": 3045,
+  "markers": 128,
+  "source_sha256": "1c11ec56d296905251d23ddddc520189d45f365a8cc5317e32227d76da6c5a12",
+  "asset_sha256": "975ce790a19aa55cfdc898075658ae72a2d8fa3c9ffe12061b44f592cb8f87a7",
+  "other_project_empty_even_admin": true,
+  "outsider_forbidden": true,
+  "business_writes": false,
+  "public_and_dist_asset_absent": true
+}

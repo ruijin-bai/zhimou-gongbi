@@ -1,0 +1,30 @@
+PASS manager explicitly chooses one frozen task and compares three actual-HTTP scenarios
+PASS manager saves all assumptions and independently reads one decision and one open Issue
+PASS original decision task stays readonly and cannot be replaced by another candidate
+PASS manager dispatches the same decision Issue through its actual detail control
+PASS responsible technician starts implementation and submits separate original evidence by UI
+PASS independent reviewer records half-day observation and preserves unknown costs on actual HTTP close
+PASS fresh manager read keeps original alternatives, signed review and chronological Issue history
+PASS real integration produces no API failures, external traffic or hidden business mutations
+{
+  "status": "passed",
+  "cases": 8,
+  "passed": 8,
+  "failed": 0,
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261003T003900Z-f5af89c18f47\\task-decision-real-ui-2026-10-03T00-39-19-559Z",
+  "ids": {
+    "project": "c9e6b3c0-8747-4a00-bfc3-4821c98fdc78",
+    "import": "27723b85-4254-4811-916e-ac75db69347f",
+    "p6_task": "3aadda8b-3dcc-4ac2-9f7e-a7badebdd60a",
+    "work_task": "149e3c6b-7970-45e0-84ce-4d5ac1d7e39f",
+    "workpoint": "5c92f43c-c540-4aa1-9fc5-94023af3507e",
+    "decision": "65d563d1-39ed-4b71-b705-a50d9184b15d",
+    "issue": "36046dde-9081-4c18-9a82-4d2eaf561ee7",
+    "rectification_image": "179e5096-46b3-4619-9c64-873d90ce640a",
+    "review_image": "235fb83f-5359-4d06-809e-74c86ed75ca0",
+    "review": "0e9ac569-ff48-43c6-bd8f-2b72fc8dd62b"
+  },
+  "api_errors": 0,
+  "external_requests": 0
+}
+

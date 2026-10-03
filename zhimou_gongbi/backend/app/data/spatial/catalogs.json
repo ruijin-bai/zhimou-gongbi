@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "catalogs": [
+    {
+      "catalog_id": "lekki-overall",
+      "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+      "project_code": "LEKKI-LOT1-LOT2",
+      "asset_file": "lekki-route.json"
+    }
+  ]
+}

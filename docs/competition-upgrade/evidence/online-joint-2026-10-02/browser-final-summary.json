@@ -1,0 +1,326 @@
+{
+  "mode": "real-app-synthetic-all-api",
+  "base": "http://127.0.0.1:3174",
+  "external": "aborted",
+  "started_at": "2026-10-02T00:54:55.369Z",
+  "cases": [
+    {
+      "id": "joint-original-citations-and-draft-1440",
+      "passed": true,
+      "writes": [
+        {
+          "path": "/daily-logs/syn-log/evidence-reviews",
+          "method": "POST",
+          "payload": {
+            "expected_version": 2,
+            "use_ai": true,
+            "review_mode": "joint_images"
+          }
+        },
+        {
+          "path": "/daily-logs/syn-log",
+          "method": "PATCH",
+          "payload": {
+            "work_task_id": "syn-task",
+            "weather": null,
+            "construction_part": "合成基坑",
+            "crew": null,
+            "process": "合成开挖",
+            "personnel": null,
+            "machinery": null,
+            "materials": null,
+            "completion": "人工保存的完成说明",
+            "issues": "无",
+            "next_day_plan": "人工原计划\n【待确认的补证建议】补拍沟槽边坡近景并核对完成描述。",
+            "personnel_count": 2,
+            "machinery_count": 1,
+            "quantity_done": 6,
+            "quantity_unit": "m³",
+            "completion_percent": null,
+            "daily_output_value": null
+          }
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "externalAborts": []
+    },
+    {
+      "id": "joint-original-citations-and-draft-390",
+      "passed": true,
+      "writes": [
+        {
+          "path": "/daily-logs/syn-log/evidence-reviews",
+          "method": "POST",
+          "payload": {
+            "expected_version": 2,
+            "use_ai": true,
+            "review_mode": "joint_images"
+          }
+        },
+        {
+          "path": "/daily-logs/syn-log",
+          "method": "PATCH",
+          "payload": {
+            "work_task_id": "syn-task",
+            "weather": null,
+            "construction_part": "合成基坑",
+            "crew": null,
+            "process": "合成开挖",
+            "personnel": null,
+            "machinery": null,
+            "materials": null,
+            "completion": "人工保存的完成说明",
+            "issues": "无",
+            "next_day_plan": "人工原计划\n【待确认的补证建议】补拍沟槽边坡近景并核对完成描述。",
+            "personnel_count": 2,
+            "machinery_count": 1,
+            "quantity_done": 6,
+            "quantity_unit": "m³",
+            "completion_percent": null,
+            "daily_output_value": null
+          }
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "externalAborts": []
+    },
+    {
+      "id": "unsupported-joint-does-not-show-vision-completion",
+      "passed": true,
+      "writes": [
+        {
+          "path": "/daily-logs/syn-log/evidence-reviews",
+          "method": "POST",
+          "payload": {
+            "expected_version": 2,
+            "use_ai": true,
+            "review_mode": "joint_images"
+          }
+        },
+        {
+          "path": "/daily-logs/syn-log/evidence-reviews",
+          "method": "POST",
+          "payload": {
+            "expected_version": 2,
+            "use_ai": true,
+            "review_mode": "records"
+          }
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "externalAborts": []
+    },
+    {
+      "id": "joint-mode-locked-during-model-request",
+      "passed": true,
+      "writes": [
+        {
+          "path": "/daily-logs/syn-log/evidence-reviews",
+          "method": "POST",
+          "payload": {
+            "expected_version": 2,
+            "use_ai": true,
+            "review_mode": "joint_images"
+          }
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "externalAborts": []
+    },
+    {
+      "id": "changed-original-blocks-old-joint-adoption",
+      "passed": true,
+      "writes": [],
+      "unexpected": [],
+      "errors": [],
+      "externalAborts": []
+    },
+    {
+      "id": "late-joint-cannot-enter-rotated-identity",
+      "passed": true,
+      "writes": [
+        {
+          "path": "/daily-logs/syn-log/evidence-reviews",
+          "method": "POST",
+          "payload": {
+            "expected_version": 2,
+            "use_ai": true,
+            "review_mode": "joint_images"
+          }
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "externalAborts": []
+    },
+    {
+      "id": "real-button-frozen-citation-and-navigation",
+      "passed": true,
+      "writes": [
+        {
+          "path": "/daily-logs/syn-log/evidence-reviews",
+          "method": "POST",
+          "payload": {
+            "expected_version": 2,
+            "use_ai": true,
+            "review_mode": "records"
+          }
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "externalAborts": []
+    },
+    {
+      "id": "adoption-is-only-unconfirmed-plan-draft",
+      "passed": true,
+      "writes": [
+        {
+          "path": "/daily-logs/syn-log/evidence-reviews",
+          "method": "POST",
+          "payload": {
+            "expected_version": 2,
+            "use_ai": true,
+            "review_mode": "records"
+          }
+        },
+        {
+          "path": "/daily-logs/syn-log",
+          "method": "PATCH",
+          "payload": {
+            "work_task_id": "syn-task",
+            "weather": null,
+            "construction_part": "合成基坑",
+            "crew": null,
+            "process": "合成开挖",
+            "personnel": null,
+            "machinery": null,
+            "materials": null,
+            "completion": "人工保存的完成说明",
+            "issues": "无",
+            "next_day_plan": "人工原计划\n【待确认的补证建议】补拍当日部位全景并人工核对完成情况。",
+            "personnel_count": 2,
+            "machinery_count": 1,
+            "quantity_done": 6,
+            "quantity_unit": "m³",
+            "completion_percent": null,
+            "daily_output_value": null
+          }
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "externalAborts": []
+    },
+    {
+      "id": "dirty-input-blocks-generation",
+      "passed": true,
+      "writes": [],
+      "unexpected": [],
+      "errors": [],
+      "externalAborts": []
+    },
+    {
+      "id": "generation-locks-save-submit-and-recognition",
+      "passed": true,
+      "writes": [
+        {
+          "path": "/daily-logs/syn-log/evidence-reviews",
+          "method": "POST",
+          "payload": {
+            "expected_version": 2,
+            "use_ai": true,
+            "review_mode": "records"
+          }
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "externalAborts": []
+    },
+    {
+      "id": "failures-remain-visible-and-retry",
+      "passed": true,
+      "writes": [
+        {
+          "path": "/daily-logs/syn-log/evidence-reviews",
+          "method": "POST",
+          "payload": {
+            "expected_version": 2,
+            "use_ai": true,
+            "review_mode": "records"
+          }
+        },
+        {
+          "path": "/daily-logs/syn-log/evidence-reviews",
+          "method": "POST",
+          "payload": {
+            "expected_version": 2,
+            "use_ai": true,
+            "review_mode": "records"
+          }
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "externalAborts": []
+    },
+    {
+      "id": "documenter-can-read-not-generate-or-adopt",
+      "passed": true,
+      "writes": [],
+      "unexpected": [],
+      "errors": [],
+      "externalAborts": []
+    },
+    {
+      "id": "changed-context-cannot-adopt",
+      "passed": true,
+      "writes": [],
+      "unexpected": [],
+      "errors": [],
+      "externalAborts": []
+    },
+    {
+      "id": "late-get-cannot-enter-rotated-identity",
+      "passed": true,
+      "writes": [],
+      "unexpected": [],
+      "errors": [],
+      "externalAborts": []
+    },
+    {
+      "id": "late-post-cannot-enter-rotated-identity",
+      "passed": true,
+      "writes": [
+        {
+          "path": "/daily-logs/syn-log/evidence-reviews",
+          "method": "POST",
+          "payload": {
+            "expected_version": 2,
+            "use_ai": true,
+            "review_mode": "records"
+          }
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "externalAborts": []
+    },
+    {
+      "id": "390px-reference-and-draft-layout",
+      "passed": true,
+      "writes": [],
+      "unexpected": [],
+      "errors": [],
+      "externalAborts": []
+    }
+  ],
+  "finished_at": "2026-10-02T00:55:28.986Z",
+  "passed": 16,
+  "total": 16
+}

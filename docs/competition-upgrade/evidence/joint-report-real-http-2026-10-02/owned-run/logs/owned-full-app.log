@@ -1,0 +1,23 @@
+2026-10-02 12:42:26,860 [INFO] app.main: 🚀 智眸·工笔 v2.0.0 启动中...
+2026-10-02 12:42:26,862 [INFO] app.main: 📋 AI 供应商: gpt-4o
+2026-10-02 12:42:26,863 [INFO] app.main: 🔑 AI API Key: 已配置
+2026-10-02 12:42:26,864 [INFO] app.main: 🛡️ 日志脱敏: 已启用
+2026-10-02 12:42:28,676 [INFO] alembic.runtime.plugins: setup plugin alembic.autogenerate.schemas
+2026-10-02 12:42:28,677 [INFO] alembic.runtime.plugins: setup plugin alembic.autogenerate.tables
+2026-10-02 12:42:28,678 [INFO] alembic.runtime.plugins: setup plugin alembic.autogenerate.types
+2026-10-02 12:42:28,680 [INFO] alembic.runtime.plugins: setup plugin alembic.autogenerate.constraints
+2026-10-02 12:42:28,681 [INFO] alembic.runtime.plugins: setup plugin alembic.autogenerate.defaults
+2026-10-02 12:42:28,703 [INFO] alembic.runtime.plugins: setup plugin alembic.autogenerate.comments
+2026-10-02 12:42:29,523 [INFO] app.database: ✅ PostgreSQL Alembic schema 已就绪，当前版本: 046_measure_decisions
+2026-10-02 12:42:29,524 [INFO] app.main: ✅ 数据库表已创建
+2026-10-02 12:42:30,908 [INFO] app.main: 📊 数据库已有数据，跳过种子初始化
+2026-10-02 12:42:31,205 [INFO] app.ai.factory: AI 配置已同步：provider=gpt-4o, mode=real
+2026-10-02 12:42:31,206 [INFO] app.services.outbox_scheduler: 📨 站内通知定时投递未启用（OUTBOX_DISPATCH_ENABLED=false）；可手动调用 /ops/outbox/dispatch
+2026-10-02 12:43:10,826 [INFO] app.services.auth_service: 用户登录成功: r07-author-e3a9c4158dbd (technician)
+2026-10-02 12:43:14,092 [INFO] app.ai.factory: 创建 AI 供应商: gpt-4o（真实调用模式）
+2026-10-02 12:43:14,212 [INFO] httpx: HTTP Request: POST http://127.0.0.1:61259/v1/chat/completions "HTTP/1.0 200 OK"
+2026-10-02 12:43:24,892 [INFO] app.services.auth_service: 用户登录成功: r07-manager-e3a9c4158dbd (manager)
+2026-10-02 12:43:28,106 [INFO] app.ai.factory: 创建 AI 供应商: gpt-4o（真实调用模式）
+2026-10-02 12:43:28,136 [INFO] httpx: HTTP Request: POST http://127.0.0.1:61259/v1/chat/completions "HTTP/1.0 200 OK"
+2026-10-02 12:43:28,190 [INFO] app.services.report_service: AI 综述已生成 report=138f1550-1d97-44a3-a4dc-86ed6ac85a97 kind=weekly model=gpt-4o
+2026-10-02 12:43:37,150 [INFO] httpx: HTTP Request: POST http://127.0.0.1:61259/v1/chat/completions "HTTP/1.0 200 OK"

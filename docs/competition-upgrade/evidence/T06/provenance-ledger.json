@@ -1,0 +1,358 @@
+{
+  "tool": "provenance_audit.py",
+  "tool_version": "1.0.0",
+  "generated_at": "2026-09-24T23:44:31",
+  "access_mode": {
+    "engine": "sqlite3",
+    "uri": "file:D:/桌面/CHEC/竞赛/人工智能+竞赛/作品开发/智眸工笔_产品开发_WB/zhimou_gongbi/backend/zhimou.db?mode=ro",
+    "mode": "read-only (mode=ro + PRAGMA query_only)",
+    "db_path": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\backend\\zhimou.db",
+    "db_abs_path_echo": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\backend\\zhimou.db",
+    "writes_performed": false,
+    "note": "本工具只读；未运行任何 seed 脚本，未做迁移，未回填来源字段。"
+  },
+  "inputs": {
+    "manifest_path": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\backend\\tools\\.seeded_leki.json",
+    "manifest_keys": [
+      "daily_logs",
+      "image_files",
+      "images",
+      "issues",
+      "log_images",
+      "plans",
+      "workpoints"
+    ],
+    "manifest_counts": {
+      "daily_logs": 149,
+      "images": 155,
+      "plans": 32,
+      "issues": 13,
+      "workpoints": 8,
+      "log_images": 149,
+      "image_files": 150
+    },
+    "eval_set_path": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\backend\\tools\\eval_set\\leki_weak_labels.jsonl"
+  },
+  "classification_rules": {
+    "order": [
+      "demo_manifest",
+      "demo_project_code",
+      "demo_upload_path",
+      "ai_generated_marker",
+      "real_source_marker",
+      "unknown_source"
+    ],
+    "labels_zh": {
+      "demo_manifest": "与演示生成清单精确相交",
+      "demo_project_code": "所属项目编码声明为演示（DEMO-*）",
+      "demo_upload_path": "影像路径/文件名带演示灌入标记",
+      "ai_generated_marker": "AI 生成草稿标记（来源可辨为模型，不证明真实采集）",
+      "real_source_marker": "存在真实外部来源标识",
+      "unknown_source": "来源未知（不在清单内≠真实）"
+    },
+    "notes": [
+      "与演示清单精确相交按 id 字符串相等判定。",
+      "未相交行按可判定证据分类；证据不足一律 unknown_source。",
+      "不在演示清单内不构成「真实试点」的证据。",
+      "当前业务表无来源字段（见 key_tables_provenance_columns），real_source_marker 因此恒为 0。"
+    ]
+  },
+  "key_tables": {
+    "daily_logs": {
+      "label": "日报",
+      "table": "daily_logs",
+      "manifest_key": "daily_logs",
+      "manifest_ids": 149,
+      "table_exists": true,
+      "total_rows": 387,
+      "matched_manifest_ids_present": 149,
+      "unmatched_rows": 238,
+      "classification": {
+        "demo_manifest_matched": 149,
+        "unmatched": {
+          "demo_manifest": 0,
+          "demo_project_code": 226,
+          "demo_upload_path": 0,
+          "ai_generated_marker": 1,
+          "real_source_marker": 0,
+          "unknown_source": 11
+        }
+      },
+      "classification_labels_zh": {
+        "demo_manifest": "与演示生成清单精确相交",
+        "demo_project_code": "所属项目编码声明为演示（DEMO-*）",
+        "demo_upload_path": "影像路径/文件名带演示灌入标记",
+        "ai_generated_marker": "AI 生成草稿标记（来源可辨为模型，不证明真实采集）",
+        "real_source_marker": "存在真实外部来源标识",
+        "unknown_source": "来源未知（不在清单内≠真实）"
+      },
+      "non_manifest_evidence_counts": {
+        "distinct_created_by_in_unmatched_unknown": 2,
+        "unknown_project_code_counts": {
+          "SPFL-2024": 2,
+          "LEKKI-LOT1-LOT2": 3,
+          "P6VERIFY-FFC96A17": 3,
+          "P6VERIFY-540A389B": 3
+        },
+        "non_manifest_project_code_or_ai_status_counts": {
+          "submitted": 7,
+          "draft": 4,
+          "pending_review": 1
+        }
+      },
+      "classification_sums_to_unmatched": true
+    },
+    "site_images": {
+      "label": "影像",
+      "table": "site_images",
+      "manifest_key": "images",
+      "manifest_ids": 155,
+      "table_exists": true,
+      "total_rows": 506,
+      "matched_manifest_ids_present": 155,
+      "unmatched_rows": 351,
+      "classification": {
+        "demo_manifest_matched": 155,
+        "unmatched": {
+          "demo_manifest": 0,
+          "demo_project_code": 336,
+          "demo_upload_path": 0,
+          "ai_generated_marker": 0,
+          "real_source_marker": 0,
+          "unknown_source": 15
+        }
+      },
+      "classification_labels_zh": {
+        "demo_manifest": "与演示生成清单精确相交",
+        "demo_project_code": "所属项目编码声明为演示（DEMO-*）",
+        "demo_upload_path": "影像路径/文件名带演示灌入标记",
+        "ai_generated_marker": "AI 生成草稿标记（来源可辨为模型，不证明真实采集）",
+        "real_source_marker": "存在真实外部来源标识",
+        "unknown_source": "来源未知（不在清单内≠真实）"
+      },
+      "non_manifest_evidence_counts": {
+        "distinct_uploaded_by_in_unmatched_unknown": 1,
+        "unknown_project_code_counts": {
+          "LEKKI-LOT1-LOT2": 13,
+          "SPFL-2024": 2
+        },
+        "unmatched_capture_method_counts": {
+          "phone": 14,
+          "drone": 1
+        }
+      },
+      "classification_sums_to_unmatched": true
+    },
+    "weekly_plan_tasks": {
+      "label": "计划",
+      "table": "weekly_plan_tasks",
+      "manifest_key": "plans",
+      "manifest_ids": 32,
+      "table_exists": true,
+      "design_table_name": "production_plans",
+      "note": "01/03 设计称 production_plans；当前库实际表名为 weekly_plan_tasks，按实际表名审计。",
+      "total_rows": 42,
+      "matched_manifest_ids_present": 32,
+      "unmatched_rows": 10,
+      "classification": {
+        "demo_manifest_matched": 32,
+        "unmatched": {
+          "demo_manifest": 0,
+          "demo_project_code": 2,
+          "demo_upload_path": 0,
+          "ai_generated_marker": 0,
+          "real_source_marker": 0,
+          "unknown_source": 8
+        }
+      },
+      "classification_labels_zh": {
+        "demo_manifest": "与演示生成清单精确相交",
+        "demo_project_code": "所属项目编码声明为演示（DEMO-*）",
+        "demo_upload_path": "影像路径/文件名带演示灌入标记",
+        "ai_generated_marker": "AI 生成草稿标记（来源可辨为模型，不证明真实采集）",
+        "real_source_marker": "存在真实外部来源标识",
+        "unknown_source": "来源未知（不在清单内≠真实）"
+      },
+      "non_manifest_evidence_counts": {
+        "distinct_created_by_in_unmatched_unknown": 1,
+        "unknown_project_code_counts": {
+          "LEKKI-LOT1-LOT2": 8
+        }
+      },
+      "classification_sums_to_unmatched": true
+    },
+    "issues": {
+      "label": "问题",
+      "table": "issues",
+      "manifest_key": "issues",
+      "manifest_ids": 13,
+      "table_exists": true,
+      "total_rows": 20,
+      "matched_manifest_ids_present": 13,
+      "unmatched_rows": 7,
+      "classification": {
+        "demo_manifest_matched": 13,
+        "unmatched": {
+          "demo_manifest": 0,
+          "demo_project_code": 6,
+          "demo_upload_path": 0,
+          "ai_generated_marker": 0,
+          "real_source_marker": 0,
+          "unknown_source": 1
+        }
+      },
+      "classification_labels_zh": {
+        "demo_manifest": "与演示生成清单精确相交",
+        "demo_project_code": "所属项目编码声明为演示（DEMO-*）",
+        "demo_upload_path": "影像路径/文件名带演示灌入标记",
+        "ai_generated_marker": "AI 生成草稿标记（来源可辨为模型，不证明真实采集）",
+        "real_source_marker": "存在真实外部来源标识",
+        "unknown_source": "来源未知（不在清单内≠真实）"
+      },
+      "non_manifest_evidence_counts": {
+        "distinct_created_by_in_unmatched_unknown": 1,
+        "unknown_project_code_counts": {
+          "LEKKI-LOT1-LOT2": 1
+        }
+      },
+      "classification_sums_to_unmatched": true
+    }
+  },
+  "key_tables_provenance_columns": {
+    "daily_logs": {
+      "exists": true,
+      "provenance_columns": []
+    },
+    "site_images": {
+      "exists": true,
+      "provenance_columns": [
+        "original_filename"
+      ]
+    },
+    "weekly_plan_tasks": {
+      "exists": true,
+      "provenance_columns": []
+    },
+    "issues": {
+      "exists": true,
+      "provenance_columns": []
+    }
+  },
+  "eval_snapshots": {
+    "file": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\backend\\tools\\eval_set\\leki_weak_labels.jsonl",
+    "exists": true,
+    "total_snapshots": 100,
+    "with_daily_log_id": 100,
+    "daily_log_id_found_in_current_db": 0,
+    "daily_log_id_in_demo_manifest": 0,
+    "image_id_found_in_current_db": 0,
+    "recognition_source_counts": {
+      "ai": 2,
+      "None": 98
+    },
+    "ai_provider_counts": {
+      "jiaorong": 2,
+      "None": 98
+    }
+  },
+  "recognition_results_provenance": {
+    "exists": true,
+    "table": "recognition_results",
+    "has_provenance_columns": true,
+    "provenance_columns": [
+      "source",
+      "ai_provider",
+      "is_demo"
+    ],
+    "combinations": [
+      {
+        "source": "ai",
+        "ai_provider": "jiaorong",
+        "is_demo": 0,
+        "rows": 90
+      },
+      {
+        "source": "demo",
+        "ai_provider": "rule_engine",
+        "is_demo": 0,
+        "rows": 120
+      },
+      {
+        "source": "rule_engine",
+        "ai_provider": "rule_engine",
+        "is_demo": 0,
+        "rows": 3
+      }
+    ]
+  },
+  "cross_links": {
+    "daily_log_images": {
+      "total_links": 1392,
+      "distinct_images": 1392,
+      "distinct_images_in_demo_manifest": 150,
+      "links_to_demo_manifest_images": 150,
+      "links_from_demo_manifest_logs": 149,
+      "links_demo_image_from_non_demo_log": 1,
+      "demo_manifest_images_referenced": 155
+    },
+    "manifest_drift": {
+      "daily_logs": {
+        "in_manifest": 149,
+        "manifest_ids_missing_from_db": 0
+      },
+      "site_images": {
+        "in_manifest": 155,
+        "manifest_ids_missing_from_db": 0
+      },
+      "weekly_plan_tasks": {
+        "in_manifest": 32,
+        "manifest_ids_missing_from_db": 0
+      },
+      "issues": {
+        "in_manifest": 13,
+        "manifest_ids_missing_from_db": 0
+      }
+    }
+  },
+  "file_existence": {
+    "exists": true,
+    "rows_with_path": 506,
+    "files_missing_on_disk": 336,
+    "files_missing_by_project_code": {
+      "DEMO-2026": 336
+    },
+    "note": "仅统计路径可解析为本地文件的情况；不打开、不哈希文件内容。"
+  },
+  "limitations": [
+    "只做本地 SQLite 只读核验，未连接 PostgreSQL，未在生产库核验。",
+    "未做业务人员确认；「来源未知」不等于伪造，也不等于真实。",
+    "未执行 seed_leki_demo.py 或任何写入路径，未复制库做迁移验证。",
+    "演示清单 .seeded_leki.json 是唯一可判定的演示证据，清单本身由灌数工具生成。"
+  ],
+  "summary": {
+    "daily_logs": {
+      "total": 387,
+      "matched_manifest": 149,
+      "unmatched": 238,
+      "unknown_source": 11
+    },
+    "site_images": {
+      "total": 506,
+      "matched_manifest": 155,
+      "unmatched": 351,
+      "unknown_source": 15
+    },
+    "weekly_plan_tasks": {
+      "total": 42,
+      "matched_manifest": 32,
+      "unmatched": 10,
+      "unknown_source": 8
+    },
+    "issues": {
+      "total": 20,
+      "matched_manifest": 13,
+      "unmatched": 7,
+      "unknown_source": 1
+    }
+  }
+}

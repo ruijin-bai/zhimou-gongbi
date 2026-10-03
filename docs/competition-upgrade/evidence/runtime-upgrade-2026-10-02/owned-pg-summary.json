@@ -1,0 +1,193 @@
+{
+  "status": "passed",
+  "run_root": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T041258Z-be5b401fa7a6",
+  "image": "postgres:15-alpine",
+  "container": "zhimou_m11_pg_be5b401fa7a645029663a0697b626589",
+  "started_at": "2026-10-02T04:12:58.963856+00:00",
+  "steps": [
+    {
+      "step": "container-create",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T041258Z-be5b401fa7a6\\logs\\00-container-create.log",
+      "seconds": 0.414
+    },
+    {
+      "step": "container-port",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T041258Z-be5b401fa7a6\\logs\\01-container-port.log",
+      "seconds": 0.11
+    },
+    {
+      "step": "postgres-ready",
+      "exit_code": 2,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T041258Z-be5b401fa7a6\\logs\\02-postgres-ready.log",
+      "seconds": 0.173
+    },
+    {
+      "step": "postgres-ready",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T041258Z-be5b401fa7a6\\logs\\03-postgres-ready.log",
+      "seconds": 0.218
+    },
+    {
+      "step": "legacy-database-create",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T041258Z-be5b401fa7a6\\logs\\04-legacy-database-create.log",
+      "seconds": 0.223
+    },
+    {
+      "step": "legacy036-explicit044-preservation",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T041258Z-be5b401fa7a6\\logs\\05-legacy036-explicit044-preservation.log",
+      "seconds": 11.608
+    },
+    {
+      "step": "owned-catalog-type-check",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T041258Z-be5b401fa7a6\\logs\\06-owned-catalog-type-check.log",
+      "seconds": 0.516
+    },
+    {
+      "step": "owned-container-identity",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T041258Z-be5b401fa7a6\\logs\\07-owned-container-identity.log",
+      "seconds": 0.182
+    },
+    {
+      "step": "owned-container-remove",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T041258Z-be5b401fa7a6\\logs\\08-owned-container-remove.log",
+      "seconds": 0.495
+    }
+  ],
+  "restore_requested": false,
+  "scope": "new owned synthetic legacy036 -> explicit044 preservation and effect guards only",
+  "pytest_targets": [],
+  "upgrade_preservation": {
+    "status": "passed",
+    "from_revision": "036_report_sources",
+    "to_revision": "044_effect_measurement",
+    "tables": 17,
+    "rows": 17,
+    "old_columns_content_equal": true,
+    "new_provenance_remains_unknown": true,
+    "covered_tables": [
+      "actual_entries",
+      "daily_logs",
+      "issues",
+      "monthly_reports",
+      "outbox_deliveries",
+      "p6_imports",
+      "p6_tasks",
+      "project_dictionaries",
+      "project_source_mappings",
+      "projects",
+      "report_sources",
+      "site_images",
+      "users",
+      "warnings",
+      "weekly_reports",
+      "work_tasks",
+      "workpoints"
+    ],
+    "new_unknown_columns": {
+      "work_tasks": [
+        "unit_price",
+        "currency",
+        "price_basis"
+      ],
+      "daily_logs": [
+        "work_task_id",
+        "ai_observation_refs",
+        "confirmed_facts"
+      ],
+      "p6_imports": [
+        "network_metadata"
+      ],
+      "p6_tasks": [
+        "source_snapshot",
+        "planned_duration_hours"
+      ],
+      "weekly_reports": [
+        "ledger_snapshot",
+        "as_of",
+        "fact_cutoff"
+      ],
+      "monthly_reports": [
+        "ledger_snapshot",
+        "as_of",
+        "fact_cutoff"
+      ],
+      "issues": [
+        "work_task_id",
+        "owner_id",
+        "review_submitted_by",
+        "review_submitted_at",
+        "reviewed_by",
+        "reviewed_at"
+      ],
+      "outbox_deliveries": [
+        "read_at"
+      ],
+      "project_source_mappings": [
+        "supersedes_id",
+        "confirmed_by",
+        "confirmed_at"
+      ]
+    },
+    "owned_target_preflight": {
+      "read_only": true,
+      "identity_matches": true,
+      "initial_user_relations": 0
+    },
+    "before_schema": {
+      "revision": "036_report_sources",
+      "effect_tables_present": false
+    },
+    "after_schema": {
+      "revision": "044_effect_measurement",
+      "effect_table_rows": {
+        "effect_studies": 0,
+        "effect_measurements": 0,
+        "effect_reviews": 0,
+        "effect_attachments": 0,
+        "effect_cost_reviews": 0
+      },
+      "effect_guards": {
+        "effect_studies": {
+          "trigger": "trg_effect_studies_guard",
+          "function": "zhimou_effect_study_guard",
+          "enabled": true,
+          "before_update_delete_row": true
+        },
+        "effect_measurements": {
+          "trigger": "trg_effect_measurements_append_only",
+          "function": "zhimou_effect_append_only",
+          "enabled": true,
+          "before_update_delete_row": true
+        },
+        "effect_reviews": {
+          "trigger": "trg_effect_reviews_append_only",
+          "function": "zhimou_effect_append_only",
+          "enabled": true,
+          "before_update_delete_row": true
+        },
+        "effect_attachments": {
+          "trigger": "trg_effect_attachments_append_only",
+          "function": "zhimou_effect_append_only",
+          "enabled": true,
+          "before_update_delete_row": true
+        },
+        "effect_cost_reviews": {
+          "trigger": "trg_effect_cost_reviews_append_only",
+          "function": "zhimou_effect_append_only",
+          "enabled": true,
+          "before_update_delete_row": true
+        }
+      }
+    }
+  },
+  "original_database_read_or_changed": false,
+  "original_backend_restarted": false,
+  "cleanup": "owned container removed; runtime evidence retained"
+}

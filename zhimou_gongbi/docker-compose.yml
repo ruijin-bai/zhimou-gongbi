@@ -1,0 +1,80 @@
+services:
+  # ===== 后端 API 服务 =====
+  backend:
+    build: ./backend
+    container_name: zhimou_backend
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./uploads:/app/uploads
+    environment:
+      # F-16：数据库口令改用环境变量，禁止写死弱口令
+      - DATABASE_URL=postgresql+asyncpg://${DB_USER:-zhimou}:${POSTGRES_PASSWORD}@db:5432/${DB_NAME:-zhimou}
+      - DB_PASSWORD=${POSTGRES_PASSWORD}
+      - AI_PROVIDER=${AI_PROVIDER:-glm-4v}
+      - AI_API_KEY=${AI_API_KEY:-}
+      - ZHIMOU_AI_API_KEY=${ZHIMOU_AI_API_KEY:-}
+      - AI_MODEL=${AI_MODEL:-}
+      - AI_API_BASE_URL=${AI_API_BASE_URL:-}
+      # F-01：JWT 签名密钥（必填，无默认值）。请用 `openssl rand -hex 32` 生成并注入。
+      - ZHIMOU_JWT_SECRET=${ZHIMOU_JWT_SECRET}
+      - JWT_EXPIRE_HOURS=${JWT_EXPIRE_HOURS:-24}
+      - INITIAL_ADMIN_PASSWORD=${INITIAL_ADMIN_PASSWORD:-}
+      - SEED_DEMO_ACCOUNTS=${SEED_DEMO_ACCOUNTS:-false}
+      # 开发编排（非生产）保留演示业务数据：否则 PG 上首启只有 admin，开发/演示体验会缺项目与影像。
+      # 生产编排 docker-compose.prod.yml 默认 false——两者语义不同，别混用。
+      - SEED_DEMO_DATA=${SEED_DEMO_DATA:-true}
+      - DEBUG=${DEBUG:-false}
+      - STORAGE_TYPE=local
+      - UPLOAD_DIR=/app/uploads
+      - MAX_UPLOAD_SIZE_MB=${MAX_UPLOAD_SIZE_MB:-50}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost,http://localhost:80}
+      # 可选：AI Key 加密密钥（F-08），不设置则用 JWT_SECRET 派生
+      - ZHIMOU_ENCRYPTION_KEY=${ZHIMOU_ENCRYPTION_KEY:-}
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # ===== 前端静态服务 =====
+  frontend:
+    build: ./frontend
+    container_name: zhimou_frontend
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ===== 数据库 =====
+  db:
+    image: postgres:15
+    container_name: zhimou_db
+    environment:
+      - POSTGRES_DB=${DB_NAME:-zhimou}
+      - POSTGRES_USER=${DB_USER:-zhimou}
+      # F-16：数据库口令从环境变量/secret 注入，禁止写死弱口令 zhimou123。
+      # 部署前请设置强口令：export POSTGRES_PASSWORD=$(openssl rand -base64 24)
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # F-16：Postgres 不映射到宿主机，仅后端容器通过内部网络访问（避免 5432 暴露）
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-zhimou} -d ${DB_NAME:-zhimou}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
+    driver: local

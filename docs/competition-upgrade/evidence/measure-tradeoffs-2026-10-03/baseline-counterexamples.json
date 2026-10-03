@@ -1,0 +1,162 @@
+{
+  "scope": "R16 closure return and retained R15/R14 actual built App, all business APIs explicitly synthetic; retained R13 and C02 cases",
+  "port": 3201,
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\p6-triage-2026-10-03T10-38-32-539Z",
+  "cases": 2,
+  "passed": 0,
+  "failed": 2,
+  "results": [
+    {
+      "name": "R25 task tradeoffs show explicit baseline and conditional two-day/100NGN difference 1440",
+      "passed": false,
+      "error": "locator.waitFor: Timeout 2000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('measure-tradeoff-summary').filter({ hasText: '方案权衡 · 输入预览' }) to be visible\u001b[22m\n",
+      "unexpected": [],
+      "browser_errors": [],
+      "reads": [
+        {
+          "path": "/projects",
+          "query": "",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "query": "?project_id=risk-project-a&page=1&page_size=20&unread_only=false",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/workpoints",
+          "query": "?project_id=risk-project-a",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/p6/imports",
+          "query": "?project_id=risk-project-a",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/p6/imports/risk-project-a-import-1",
+          "query": "?project_id=risk-project-a",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/p6/tasks",
+          "query": "?project_id=risk-project-a&import_id=risk-project-a-import-1&aligned=all",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/p6/variance",
+          "query": "?project_id=risk-project-a&import_id=risk-project-a-import-1&as_of=2026-10-01",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/p6/imports/risk-project-a-import-1/risk",
+          "query": "?project_id=risk-project-a&p6_task_id=risk-project-a-import-1-internal-1&as_of=2026-10-01&limit=200",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/measure-decisions/context",
+          "query": "?project_id=risk-project-a&import_id=risk-project-a-import-1&p6_task_id=risk-project-a-import-1-internal-1&as_of=2026-10-01&fact_cutoff=2026-10-01T20:00:00Z",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/measure-decisions",
+          "query": "?project_id=risk-project-a&import_id=risk-project-a-import-1&p6_task_id=risk-project-a-import-1-internal-1",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/issues/owners",
+          "query": "?project_id=risk-project-a",
+          "method": "GET",
+          "pid": "risk-project-a"
+        }
+      ],
+      "body": "当前项目\n\n合成风险项目 A\n\n​\n0\n管理层\n合\n\n合成经理 A\n\n智眸·工笔\n\n施工证据与项目管理\n\n现场与复核\n\n今日工作\n施工日报\n影像证据\n证据复核\n现场整改\n\n管理与交付\n\n周计划兑现\n预警处置\n产值对账\n施工台账\n报告交付\n\n系统管理\n\n项目配置\n周计划兑现\n\nP6 关键节点研判\n\nP6 关键节点研判\n\n从当前异常追到依赖节点，核对固定依据，再落实经理下一步。\n\n关键节点研判\n进度核对\n计划版本与分项参考\n\n关键节点研判\n\n固定计划与事实截点，先看异常和依赖范围；工作日历与计划曲线未核定时不推算延期。\n\n研判计划版本\n合成固定计划 V1.xer · 2026-09-21 10:00:00\n研判计划版本\n研判作业\nPILE-01 · 桩基施工\n研判作业\n研判施工截至\n研判施工截至\n研判已知事实截至（UTC）\n研判已知事实截至（UTC）\n\n留空按本次读取时刻\n\n刷新研判\n优先核查清单\n按当前截点的逾期状态与P6导出标记排序；不是延误概率或正式关键路径重算。点击作业进入同版本研判。\n进度核对结果未取得或与当前范围不一致；清单只列计划作业，不据此认定没有异常。\n逾期未核定\n待核作业 3\n关键性未核定\n查找核查作业\n查找核查作业\n核查分类\n需核查作业\n核查分类\n作业\t核查重点\nMILE-01 · 节点交付\n计划完成 2026-09-28\n\t\n\n核对结果待取得\n\n关键性未取得\n\nPILE-01 · 桩基施工\n计划完成 2026-09-28\n\t\n\n核对结果待取得\n\n关键性未取得\n\nSTART-01 · 上部结构开工\n计划完成 2026-09-28\n\t\n\n核对结果待取得\n\n关键性未取得\n3 项 · 第 1/1 页\n上一页核查\n下一页核查\n优先协调\n桩基未完成，优先核对节点交接\n\nPILE-01 · 桩基施工\n\n已入账 60 m³ / 目标 100 m³ · 任务目标完成比例 60%\n\n固定计划：合成固定计划 V1.xer · 施工截至 2026-10-01 · 已知事实截至 2026-10-01 20:00:00 UTC\n当前异常依据\n\n已过完成日且批准量未完成：计划完成日 2026-09-28；批准净实绩完成率 60%，请核对交接安排。\n\nP6导出浮时低于阈值\n\n交接与里程碑关系图\n已解析后继 1\n其中里程碑 1\n从当前异常沿固定计划的已解析依赖查看交接。节点可点击；横向关系表示依赖，不表示时间或正式关键路径。\nFS · 8h\n当前研判作业\nPILE-01 · 桩基施工\n完成里程碑\nMILE-01 · 节点交付\n可能受影响的节点 / 里程碑\n沿已解析关系核对依赖，点击作业继续研判；“可达”不等于已发生延误。\nMILE-01 · 节点交付\n完成里程碑\n\n可能影响交付节点的交接条件，需核对责任人。\n\nPILE-01 · 桩基施工\n→ 完成约束开始 →\nMILE-01 · 节点交付\n路径约束出处\n以上为潜在依赖范围；工作日历与计划曲线待核，不据此认定影响天数或正式完工日期。\n先核对实绩来源\n\n沿本次研判关联的施工任务，核对批准量、来源日报及影像；保留同一施工日期与事实截点，回查后可返回当前计划版本和作业。\n\n核对批准实绩与证据\n经理下一步\n\n核对后继交接安排\n\n与后继责任人确认开始和完成交接条件，落实协调安排。\n\n登记协调事项\nMILE-01 · 节点交付\n\n补齐风险研判依据\n\n核对批准事实、计划曲线与日历出处。\n\n登记协调事项\nPILE-01 · 桩基施工\n处置方案比较\n\n比较增配资源、调整作业面的时间与增量费用，再落实责任。\n\n收起推演\n关联施工任务\n施工-1 · 合成施工任务1 · m³\n关联施工任务\n只列该截点有效的确认映射；即使仅一项也由你明确选择。\n\n所选任务：合成施工任务1 · 合成资料 · 剩余 40 m³。不足时请明确填写人工假设。\n\nPILE-01 · 桩基施工：按你输入的有效生产率推演单项任务。作业日由现场确定，结果需结合P6日历与资源约束复核。\n待完成数量\n待完成数量\n\n所选施工任务在固定截点下的目标量减已批准净量\n\n工程量单位\n工程量单位\n可用作业日\n可用作业日\n\n留空则不判断时间窗口\n\n费用币种\n费用币种\n\n如 NGN、CNY；留空不算费用\n\n当前组织\n资源增配\n作业面调整\n方案名称\n方案名称\n有效生产率（m³/作业日）\n有效生产率（m³/作业日）\n准备/调配作业日\n准备/调配作业日\n\n无准备时间时明确填0\n\n单次增量成本\n单次增量成本\n每生产作业日增量成本\n每生产作业日增量成本\n生产率、准备时间与资源可用性的依据\n生产率、准备时间与资源可用性的依据\n\n可填近期同工序实绩、班组承诺或待核假设；增配人数不自动等于生产率同比增加\n\n方案\t任务需要\t与窗口比较\t增量费用\t决定\n\n\n当前组织\n\n\t5 作业日\t\n满足输入窗口\n\t20 NGN\t采用为处置草案\n\n\n\n资源增配\n\n\t3 作业日\t\n满足输入窗口\n\t120 NGN\t采用为处置草案\n\n\n\n作业面调整\n\n\t5 作业日\t\n满足输入窗口\n\t65 NGN\t采用为处置草案\n此表为输入预览；正式结果在保存后按原值重新核算并留存。\n费用按单次增量＋每生产作业日增量×生产作业日计算，未包含其他间接费用。留空为未知；准备日不重复计入生产日费用。草案不会改写P6、批准实绩或审批结论。\n该作业已存决定\n刷新已存决定\n\n尚未保存处置决定。\n\n核查依据与读取边界"
+    },
+    {
+      "name": "R25 task tradeoffs show explicit baseline and conditional two-day/100NGN difference 390",
+      "passed": false,
+      "error": "locator.waitFor: Timeout 2000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('measure-tradeoff-summary').filter({ hasText: '方案权衡 · 输入预览' }) to be visible\u001b[22m\n",
+      "unexpected": [],
+      "browser_errors": [],
+      "reads": [
+        {
+          "path": "/projects",
+          "query": "",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "query": "?project_id=risk-project-a&page=1&page_size=20&unread_only=false",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/workpoints",
+          "query": "?project_id=risk-project-a",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/p6/imports",
+          "query": "?project_id=risk-project-a",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/p6/imports/risk-project-a-import-1",
+          "query": "?project_id=risk-project-a",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/p6/tasks",
+          "query": "?project_id=risk-project-a&import_id=risk-project-a-import-1&aligned=all",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/p6/variance",
+          "query": "?project_id=risk-project-a&import_id=risk-project-a-import-1&as_of=2026-10-01",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/p6/imports/risk-project-a-import-1/risk",
+          "query": "?project_id=risk-project-a&p6_task_id=risk-project-a-import-1-internal-1&as_of=2026-10-01&limit=200",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/measure-decisions/context",
+          "query": "?project_id=risk-project-a&import_id=risk-project-a-import-1&p6_task_id=risk-project-a-import-1-internal-1&as_of=2026-10-01&fact_cutoff=2026-10-01T20:00:00Z",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/measure-decisions",
+          "query": "?project_id=risk-project-a&import_id=risk-project-a-import-1&p6_task_id=risk-project-a-import-1-internal-1",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/issues/owners",
+          "query": "?project_id=risk-project-a",
+          "method": "GET",
+          "pid": "risk-project-a"
+        }
+      ],
+      "body": "智眸·工笔\n\n合成风险项目 A\n\n​\n0\n合\n周计划兑现\n\nP6 关键节点研判\n\nP6 关键节点研判\n\n从当前异常追到依赖节点，核对固定依据，再落实经理下一步。\n\n关键节点研判\n进度核对\n计划版本与分项参考\n\n关键节点研判\n\n固定计划与事实截点，先看异常和依赖范围；工作日历与计划曲线未核定时不推算延期。\n\n研判计划版本\n合成固定计划 V1.xer · 2026-09-21 10:00:00\n研判计划版本\n研判作业\nPILE-01 · 桩基施工\n研判作业\n研判施工截至\n研判施工截至\n研判已知事实截至（UTC）\n研判已知事实截至（UTC）\n\n留空按本次读取时刻\n\n刷新研判\n优先核查清单\n按当前截点的逾期状态与P6导出标记排序；不是延误概率或正式关键路径重算。点击作业进入同版本研判。\n进度核对结果未取得或与当前范围不一致；清单只列计划作业，不据此认定没有异常。\n逾期未核定\n待核作业 3\n关键性未核定\n查找核查作业\n查找核查作业\n核查分类\n需核查作业\n核查分类\n作业\t核查重点\nMILE-01 · 节点交付\n计划完成 2026-09-28\n\t\n\n核对结果待取得\n\n关键性未取得\n\nPILE-01 · 桩基施工\n计划完成 2026-09-28\n\t\n\n核对结果待取得\n\n关键性未取得\n\nSTART-01 · 上部结构开工\n计划完成 2026-09-28\n\t\n\n核对结果待取得\n\n关键性未取得\n3 项 · 第 1/1 页\n上一页核查\n下一页核查\n优先协调\n桩基未完成，优先核对节点交接\n\nPILE-01 · 桩基施工\n\n已入账 60 m³ / 目标 100 m³ · 任务目标完成比例 60%\n\n固定计划：合成固定计划 V1.xer · 施工截至 2026-10-01 · 已知事实截至 2026-10-01 20:00:00 UTC\n当前异常依据\n\n已过完成日且批准量未完成：计划完成日 2026-09-28；批准净实绩完成率 60%，请核对交接安排。\n\nP6导出浮时低于阈值\n\n交接与里程碑关系图\n已解析后继 1\n其中里程碑 1\n从当前异常沿固定计划的已解析依赖查看交接。节点可点击；横向关系表示依赖，不表示时间或正式关键路径。\nFS · 8h\n当前研判作业\nPILE-01 · 桩基施工\n完成里程碑\nMILE-01 · 节点交付\n可能受影响的节点 / 里程碑\n沿已解析关系核对依赖，点击作业继续研判；“可达”不等于已发生延误。\nMILE-01 · 节点交付\n完成里程碑\n\n可能影响交付节点的交接条件，需核对责任人。\n\nPILE-01 · 桩基施工\n→ 完成约束开始 →\nMILE-01 · 节点交付\n路径约束出处\n以上为潜在依赖范围；工作日历与计划曲线待核，不据此认定影响天数或正式完工日期。\n先核对实绩来源\n\n沿本次研判关联的施工任务，核对批准量、来源日报及影像；保留同一施工日期与事实截点，回查后可返回当前计划版本和作业。\n\n核对批准实绩与证据\n经理下一步\n\n核对后继交接安排\n\n与后继责任人确认开始和完成交接条件，落实协调安排。\n\n登记协调事项\nMILE-01 · 节点交付\n\n补齐风险研判依据\n\n核对批准事实、计划曲线与日历出处。\n\n登记协调事项\nPILE-01 · 桩基施工\n处置方案比较\n\n比较增配资源、调整作业面的时间与增量费用，再落实责任。\n\n收起推演\n关联施工任务\n施工-1 · 合成施工任务1 · m³\n关联施工任务\n只列该截点有效的确认映射；即使仅一项也由你明确选择。\n\n所选任务：合成施工任务1 · 合成资料 · 剩余 40 m³。不足时请明确填写人工假设。\n\nPILE-01 · 桩基施工：按你输入的有效生产率推演单项任务。作业日由现场确定，结果需结合P6日历与资源约束复核。\n待完成数量\n待完成数量\n\n所选施工任务在固定截点下的目标量减已批准净量\n\n工程量单位\n工程量单位\n可用作业日\n可用作业日\n\n留空则不判断时间窗口\n\n费用币种\n费用币种\n\n如 NGN、CNY；留空不算费用\n\n当前组织\n资源增配\n作业面调整\n方案名称\n方案名称\n有效生产率（m³/作业日）\n有效生产率（m³/作业日）\n准备/调配作业日\n准备/调配作业日\n\n无准备时间时明确填0\n\n单次增量成本\n单次增量成本\n每生产作业日增量成本\n每生产作业日增量成本\n生产率、准备时间与资源可用性的依据\n生产率、准备时间与资源可用性的依据\n\n可填近期同工序实绩、班组承诺或待核假设；增配人数不自动等于生产率同比增加\n\n方案\t任务需要\t与窗口比较\t增量费用\t决定\n\n\n当前组织\n\n\t5 作业日\t\n满足输入窗口\n\t20 NGN\t采用为处置草案\n\n\n\n资源增配\n\n\t3 作业日\t\n满足输入窗口\n\t120 NGN\t采用为处置草案\n\n\n\n作业面调整\n\n\t5 作业日\t\n满足输入窗口\n\t65 NGN\t采用为处置草案\n此表为输入预览；正式结果在保存后按原值重新核算并留存。\n费用按单次增量＋每生产作业日增量×生产作业日计算，未包含其他间接费用。留空为未知；准备日不重复计入生产日费用。草案不会改写P6、批准实绩或审批结论。\n该作业已存决定\n刷新已存决定\n\n尚未保存处置决定。\n\n核查依据与读取边界"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+..............................                                           [100%]
+============================== warnings summary ===============================
+tests/test_mainline_configuration_statistics.py::test_confirmed_plan_mapping_is_required_and_cancellation_preserves_cutoff
+  D:\桌面\CHEC\竞赛\人工智能+竞赛\作品开发\智眸工笔_产品开发_WB\zhimou_gongbi\backend\tests\test_mainline_configuration_statistics.py:95: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    known_at = datetime.utcnow()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+30 passed, 1 warning in 11.83s

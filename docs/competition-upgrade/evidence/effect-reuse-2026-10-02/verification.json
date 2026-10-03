@@ -1,0 +1,76 @@
+{
+  "accepted_scope": [
+    "E03-R controlled template reuse software",
+    "nine-stage implementation work records",
+    "edited draft derived plan and authenticated JSON export"
+  ],
+  "sqlite_registered_asgi_and_service": {
+    "passed": 68,
+    "skipped": 0
+  },
+  "isolated_pg_pipeline": {
+    "passed": 125,
+    "skipped": 1,
+    "actual_pg_reuse_cases": 6,
+    "database_guards": 39,
+    "schema_drift": 0,
+    "migration": "044_effect_measurement"
+  },
+  "frontend": {
+    "unit_passed": 79,
+    "entries": 2,
+    "reachable_modules": 161,
+    "chunks": 43,
+    "cycles": 0,
+    "typecheck_and_build": "passed"
+  },
+  "browser": {
+    "passed": 17,
+    "total": 17,
+    "unmatched_or_external_requests": 0,
+    "page_errors": 0,
+    "actual_registered_api": true,
+    "data": "explicitly owned synthetic inputs only",
+    "same_document_account_switch": true,
+    "project_switch_late_response": true,
+    "widths": [
+      1440,
+      390
+    ]
+  },
+  "business_database_migrated": false,
+  "original_backend_restarted": false,
+  "real_model_called": false,
+  "configuration_applied": false,
+  "real_pilot_verified": false,
+  "certified_cost": false,
+  "pushed": false,
+  "failed_runs_retained": [
+    ".runtime/effect-reuse-first-build.log",
+    ".runtime/mainline-pg-20261002T025148Z-64c59b1c7ade",
+    "zhimou_gongbi/frontend/output/playwright/effects-reuse/2026-10-02T02-57-32-503Z"
+  ],
+  "failure_resolution": {
+    "build": "optional study_id normalized to empty string; no domain weakening",
+    "pg": "synthetic username shortened to existing varchar50 limit",
+    "browser": "await actual visibility before negation; assertions unchanged"
+  },
+  "pending": [
+    "private-original operational backup/restore separately submitted and not accepted in this checkpoint",
+    "original runtime upgrade scope and authorization",
+    "J04 authorized real model and independent labels",
+    "real second-project implementation and effects evidence"
+  ],
+  "artifact_sha256": {
+    "desktop-target-draft.png": "cc2693639d1412bdbfd647c17c41ca4f4369f90b57a20eba864e764d85687523",
+    "edited-target-export.json": "af242d74a1c9caf373d4365fe63b4008d550c8d0539074b423e902e23b63cf60",
+    "frontend-build.log": "22610e374b1a5c90aa572beef6f74f2e0bad05db8778467d2e5eac32378590a7",
+    "independent-browser-summary.json": "df4e60c49b567269536efe4713bd9f6b4f3a86487ecc29d5426b358ebc1cc211",
+    "mobile-phases-middle.png": "7390eb78353120bc21f8c885582eeb2cb263df9cd98d1008ff4eb71fb8a8c2c1",
+    "mobile-phases-top.png": "2b65e5adfaf3f4f83a28ae3b06c57ff7d80dbe8559ccf9f49a5b373ba90ce12d",
+    "pg-junit.xml": "6ea0bbbb5e8e758465150b74a50db3718a6df61ab02d119b07982676c84a1876",
+    "pg-summary.json": "72cb53323f6edeb7e0e942936f7a2327ed7f9f963f0ad6807e333eb3c6830d10",
+    "schema-diff.log": "9e89696a9da14a0bbbe1e708fe69e37bd4aba33d961c1952a90ccbdfc8f6b032",
+    "sqlite-junit.xml": "6652ab129787d1ac276d1a603176f33b556f677b150d90934ba249456e11c378"
+  }
+}

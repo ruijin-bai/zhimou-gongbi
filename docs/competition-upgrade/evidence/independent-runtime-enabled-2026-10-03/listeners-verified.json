@@ -1,0 +1,18 @@
+[
+  {
+    "port": 8101,
+    "address": "127.0.0.1",
+    "pid": 35616,
+    "parent_pid": 21052,
+    "name": "python.exe",
+    "created_utc": "2026-10-03T09:35:51.0271500Z"
+  },
+  {
+    "port": 3100,
+    "address": "127.0.0.1",
+    "pid": 56784,
+    "parent_pid": 45728,
+    "name": "node.exe",
+    "created_utc": "2026-10-03T09:23:04.3474060Z"
+  }
+]

@@ -1,0 +1,28 @@
+PASS actual joint-image mode reaches the production provider protocol with frozen original and same-task record citations
+PASS actual citation dialogs identify saved record versions and exact original bytes
+PASS joint suggestion only appends an unconfirmed daily draft before explicit UI save
+PASS actual cited report AI generation preserves saved and unsaved manual body fields
+PASS report measurements and reference dialogs match the exact frozen ledger, task and currencies
+FAIL explicit report adoption rechecks latest context, confirms summary and saves only on the UI save action: UI adopt_plan_draft must independently GET the current report before draft adoption
+{
+  "status": "failed",
+  "cases": 6,
+  "passed": 5,
+  "failed": 1,
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T112606Z-377d5e9f516c\\joint-report-real-ui-2026-10-02T11-26-33-233Z",
+  "ids": {
+    "project": "2577bd1b-3416-4fc5-99fe-e6696ec7fb4b",
+    "workpoint": "3830e85f-2e0f-4af8-a6bc-ec3406ad4951",
+    "work_task": "7b94332e-ac7a-4203-8635-edbaa8f08c13",
+    "daily_log": "64e95528-78a8-45e8-a484-f929c9286c45",
+    "report": "8c2f9b5f-838c-4bea-8183-69816f39a118",
+    "image_ids": [
+      "8187d85d-6505-4d57-a8ca-a252344ffd6f",
+      "adc02899-da2b-4a9a-910a-61f08b7df4fb"
+    ],
+    "first_joint_review": "955ee925-d454-4e3f-ba41-13fc4850cdbe"
+  },
+  "original_invalidation_requested": true,
+  "api_errors": 0,
+  "external_requests": 0
+}

@@ -1,0 +1,10 @@
+{
+  "status": "actual native HTTP readback passed",
+  "static_resources_fetched_and_equal": 55,
+  "index_snapshot_badge": true,
+  "frontend_commit": "082592e1f91d3f7bfbd4dab0ffbeaf45b2e876f9",
+  "backend_commit": "d1cb1ae242c2c5cd4c94be9cc78309def324f0e1",
+  "proxy_readiness": "ready/app ok/db ok",
+  "business_api_or_original_data_read": false,
+  "business_actions": 0
+}

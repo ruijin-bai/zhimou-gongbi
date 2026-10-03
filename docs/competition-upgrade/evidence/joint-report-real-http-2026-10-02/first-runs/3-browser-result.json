@@ -1,0 +1,1748 @@
+{
+  "kind": "synthetic_real_joint_report_ui_http",
+  "status": "failed",
+  "frontend_origin": "http://127.0.0.1:50135",
+  "fixture_sha256": "373f6197dbff06306eeb9168332ba45ec1efcd61174f4b91863d1dc82c1bd39a",
+  "ids": {
+    "project": "2577bd1b-3416-4fc5-99fe-e6696ec7fb4b",
+    "workpoint": "3830e85f-2e0f-4af8-a6bc-ec3406ad4951",
+    "work_task": "7b94332e-ac7a-4203-8635-edbaa8f08c13",
+    "daily_log": "64e95528-78a8-45e8-a484-f929c9286c45",
+    "report": "8c2f9b5f-838c-4bea-8183-69816f39a118",
+    "image_ids": [
+      "8187d85d-6505-4d57-a8ca-a252344ffd6f",
+      "adc02899-da2b-4a9a-910a-61f08b7df4fb"
+    ],
+    "first_joint_review": "955ee925-d454-4e3f-ba41-13fc4850cdbe"
+  },
+  "cases": [
+    {
+      "name": "actual joint-image mode reaches the production provider protocol with frozen original and same-task record citations",
+      "status": "passed",
+      "elapsed_ms": 4324,
+      "review_id": "955ee925-d454-4e3f-ba41-13fc4850cdbe",
+      "mode": "joint_images",
+      "model_status": "completed",
+      "image_count": 2
+    },
+    {
+      "name": "actual citation dialogs identify saved record versions and exact original bytes",
+      "status": "passed",
+      "elapsed_ms": 5042,
+      "verified_image_id": "8187d85d-6505-4d57-a8ca-a252344ffd6f",
+      "displayed_original_sha256": "b578e0c8d309b09d23d0d1e572d9b422038f3b207fffd2630db567b7eca2ff4c",
+      "independent_file_sha256": "b578e0c8d309b09d23d0d1e572d9b422038f3b207fffd2630db567b7eca2ff4c"
+    },
+    {
+      "name": "joint suggestion only appends an unconfirmed daily draft before explicit UI save",
+      "status": "passed",
+      "elapsed_ms": 3307,
+      "persisted_status": "draft",
+      "quantity_unknown_preserved": true,
+      "saved_version": 2
+    },
+    {
+      "name": "actual cited report AI generation preserves saved and unsaved manual body fields",
+      "status": "passed",
+      "elapsed_ms": 3908,
+      "schema": 2,
+      "can_apply": true,
+      "unchanged_manual_fields": [
+        "进展摘要",
+        "人员投入",
+        "机械投入",
+        "材料使用",
+        "问题汇总",
+        "下周计划"
+      ]
+    },
+    {
+      "name": "report measurements and reference dialogs match the exact frozen ledger, task and currencies",
+      "status": "passed",
+      "elapsed_ms": 725,
+      "work_task_id": "7b94332e-ac7a-4203-8635-edbaa8f08c13",
+      "ledger_sha256": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0",
+      "separate_amounts": {
+        "USD": "20",
+        "NGN": "15"
+      },
+      "entries_without_price": 1
+    },
+    {
+      "name": "explicit report adoption rechecks latest context, confirms summary and saves only on the UI save action",
+      "status": "failed",
+      "error": "UI adopt_plan_draft must independently GET the current report before draft adoption",
+      "elapsed_ms": 1470,
+      "screenshot": "failure-6-manager.png",
+      "page_text": "当前项目\n\nR07 联合核查与报告合成验收\n\n​\n0\n管理层\n合\n\n合成经理\n\n智眸·工笔\n\n施工证据与项目管理\n\n现场与复核\n\n今日工作\n施工日报\n影像证据\n证据复核\n现场整改\n\n管理与交付\n\n周计划兑现\n预警处置\n产值对账\n施工台账\n报告交付\n\n系统管理\n\n项目配置\n报告交付\n\n选定周期与范围，核对正文、版本和来源后下载交付\n\n周报\n月报\n所属周（任选一周内日期）\n所属周（任选一周内日期）\n统计范围\n全部（项目级汇总）\n统计范围\n\n2026-09-28 ～ 2026-10-04\n\n项目汇总 · 1 个版本\n\n查看已有周期\n​\n查看已有周期\n按当前事实重算草稿\n\n周报\n\n报告版本\nv1 · 草稿\n报告版本\n草稿 · 待核对\n下载 Excel\n记录本次使用效果\n下载完整证据包（含 manifest）\n正文尚有未保存修改；下载内容以已保存版本为准。\n本周应报 5 天 / 实报 1 天，缺报 4 天\n09-28\n09-29\n10-01\n10-02\n缺报日期无日报，据此汇总的工程量、产值与完成度均不完整。请先催办补报，再据本报表上报或计量。\n报告正文\n汇总核对\n来源与影像\n\n周报正文\n\n核对事实后修改正文，保存草稿或提交本版本。\n\nAI 综述与计划建议\n进展摘要\n​\n人员投入\n​\n\n保持人天、日均人数与峰值人数各自的统计口径。\n\n机械投入\n​\n\n按设备核对台班合计、日均与峰值。\n\n材料使用\n​\n问题汇总\n​\n下周计划\n​\nAI 报告研判 · 事实与建议分开核对\ngpt-4o\n重新生成\n数量、单位和范围已与冻结依据绑定；AI 判断和措施仍需你核对。\n\n本周综述\n\n采纳到进展草稿\n依据：本期批准净量\n\n合成排水施工\n\n17 m\n资料来源：合成测试\n批准账本净量包含撤销和更正，不等于业主计量认证。\n依据：本期已计价金额\n\n当前报告项目范围\n\n15 NGN\n资料来源：合成测试\n按币种与资料来源单独列示，不换汇、不合计不同币种。本期报告全范围有1条缺单价或币种记录，金额仅列已计价部分；此缺口不归属于单一任务、来源或币种。\n依据：本期已计价金额\n\n当前报告项目范围\n\n20 USD\n资料来源：合成测试\n按币种与资料来源单独列示，不换汇、不合计不同币种。本期报告全范围有1条缺单价或币种记录，金额仅列已计价部分；此缺口不归属于单一任务、来源或币种。\n依据：本期缺价范围\n\n当前报告项目范围\n\n1 条\n报告全范围缺单价或币种的记录条数，不归属于单一任务、来源或币种。\n\n下周计划建议\n\n采纳到计划草稿\n\n待确认措施：建议核对合成排水施工的范围与缺价依据。\n\n依据：施工工序\n生成于 2026-10-02 11:26:56 · 依据 1 份日报 · 量化事实来自冻结依据，AI 解释和措施采用前请人工核对\n\n提交前先保存当前正文。AI 正在生成时，请等待生成完成。\n\n保存草稿\n提交"
+    }
+  ],
+  "screenshots": [
+    {
+      "role": "author",
+      "name": "joint-frozen-citations",
+      "filename": "author-joint-frozen-citations-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": null
+      }
+    },
+    {
+      "role": "author",
+      "name": "joint-frozen-citations",
+      "filename": "author-joint-frozen-citations-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": null
+      }
+    },
+    {
+      "role": "author",
+      "name": "record-citation",
+      "filename": "author-record-citation-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": 600
+      }
+    },
+    {
+      "role": "author",
+      "name": "record-citation",
+      "filename": "author-record-citation-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": 326
+      }
+    },
+    {
+      "role": "author",
+      "name": "original-citation",
+      "filename": "author-original-citation-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": 600
+      }
+    },
+    {
+      "role": "author",
+      "name": "original-citation",
+      "filename": "author-original-citation-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": 326
+      }
+    },
+    {
+      "role": "author",
+      "name": "original-byte-source",
+      "filename": "author-original-byte-source-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": null
+      }
+    },
+    {
+      "role": "author",
+      "name": "original-byte-source",
+      "filename": "author-original-byte-source-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": null
+      }
+    },
+    {
+      "role": "author",
+      "name": "unconfirmed-daily-draft",
+      "filename": "author-unconfirmed-daily-draft-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": null
+      }
+    },
+    {
+      "role": "author",
+      "name": "unconfirmed-daily-draft",
+      "filename": "author-unconfirmed-daily-draft-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": null
+      }
+    },
+    {
+      "role": "manager",
+      "name": "cited-ai-and-manual-body",
+      "filename": "manager-cited-ai-and-manual-body-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": null
+      }
+    },
+    {
+      "role": "manager",
+      "name": "cited-ai-and-manual-body",
+      "filename": "manager-cited-ai-and-manual-body-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": null
+      }
+    },
+    {
+      "role": "manager",
+      "name": "report-measurement-citation",
+      "filename": "manager-report-measurement-citation-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": 600
+      }
+    },
+    {
+      "role": "manager",
+      "name": "report-measurement-citation",
+      "filename": "manager-report-measurement-citation-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": 326
+      }
+    }
+  ],
+  "http": [
+    {
+      "role": "author",
+      "path": "/api/v1/auth/login",
+      "method": "POST",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/projects",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/projects",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/projects",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/warnings/inbox/messages",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/adc02899-da2b-4a9a-910a-61f08b7df4fb/thumbnail",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/8187d85d-6505-4d57-a8ca-a252344ffd6f/thumbnail",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/ledger/tasks",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/vocabulary/units",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/projects/2577bd1b-3416-4fc5-99fe-e6696ec7fb4b/dictionaries",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/adc02899-da2b-4a9a-910a-61f08b7df4fb/thumbnail",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/8187d85d-6505-4d57-a8ca-a252344ffd6f/thumbnail",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/projects/2577bd1b-3416-4fc5-99fe-e6696ec7fb4b/dictionaries",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/vocabulary/units",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45/readiness",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/ledger/tasks",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45/evidence-reviews",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45/evidence-reviews",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45/readiness",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45/evidence-reviews",
+      "method": "POST",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45/evidence-reviews",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/uploaders",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/uploaders",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/8187d85d-6505-4d57-a8ca-a252344ffd6f",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/workpoints",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/workpoints",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/8187d85d-6505-4d57-a8ca-a252344ffd6f",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/ai-observations/by-image/8187d85d-6505-4d57-a8ca-a252344ffd6f",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/ai-observations/by-image/8187d85d-6505-4d57-a8ca-a252344ffd6f",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/8187d85d-6505-4d57-a8ca-a252344ffd6f/file",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/8187d85d-6505-4d57-a8ca-a252344ffd6f/file",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/8187d85d-6505-4d57-a8ca-a252344ffd6f/related-logs",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/8187d85d-6505-4d57-a8ca-a252344ffd6f/thumbnail",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/8187d85d-6505-4d57-a8ca-a252344ffd6f/thumbnail",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/adc02899-da2b-4a9a-910a-61f08b7df4fb/thumbnail",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/adc02899-da2b-4a9a-910a-61f08b7df4fb/thumbnail",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/8187d85d-6505-4d57-a8ca-a252344ffd6f/file",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/8187d85d-6505-4d57-a8ca-a252344ffd6f/file",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/projects",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/warnings/inbox/messages",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/ledger/tasks",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/8187d85d-6505-4d57-a8ca-a252344ffd6f/thumbnail",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/8187d85d-6505-4d57-a8ca-a252344ffd6f/thumbnail",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/adc02899-da2b-4a9a-910a-61f08b7df4fb/thumbnail",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/adc02899-da2b-4a9a-910a-61f08b7df4fb/thumbnail",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/vocabulary/units",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/projects/2577bd1b-3416-4fc5-99fe-e6696ec7fb4b/dictionaries",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/ledger/tasks",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/vocabulary/units",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/projects/2577bd1b-3416-4fc5-99fe-e6696ec7fb4b/dictionaries",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45/readiness",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45/evidence-reviews",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45/readiness",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45/evidence-reviews",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45",
+      "method": "PATCH",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45/readiness",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/projects",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/warnings/inbox/messages",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/ledger/tasks",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/8187d85d-6505-4d57-a8ca-a252344ffd6f/thumbnail",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/adc02899-da2b-4a9a-910a-61f08b7df4fb/thumbnail",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/8187d85d-6505-4d57-a8ca-a252344ffd6f/thumbnail",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/images/adc02899-da2b-4a9a-910a-61f08b7df4fb/thumbnail",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/vocabulary/units",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/projects/2577bd1b-3416-4fc5-99fe-e6696ec7fb4b/dictionaries",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/ledger/tasks",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/vocabulary/units",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45/readiness",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/projects/2577bd1b-3416-4fc5-99fe-e6696ec7fb4b/dictionaries",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45/readiness",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45/evidence-reviews",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "author",
+      "path": "/api/v1/daily-logs/64e95528-78a8-45e8-a484-f929c9286c45/evidence-reviews",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "path": "/api/v1/auth/login",
+      "method": "POST",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "path": "/api/v1/projects",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "path": "/api/v1/projects",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "path": "/api/v1/projects",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "path": "/api/v1/warnings/inbox/messages",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "path": "/api/v1/workpoints",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "path": "/api/v1/workpoints",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "path": "/api/v1/reports/weekly",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "path": "/api/v1/reports/weekly",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "path": "/api/v1/reports/weekly/8c2f9b5f-838c-4bea-8183-69816f39a118/correction-impact",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "path": "/api/v1/reports/weekly/8c2f9b5f-838c-4bea-8183-69816f39a118",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "path": "/api/v1/reports/weekly/8c2f9b5f-838c-4bea-8183-69816f39a118/ai-narrative",
+      "method": "POST",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "path": "/api/v1/reports/weekly/8c2f9b5f-838c-4bea-8183-69816f39a118",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "path": "/api/v1/reports/weekly/8c2f9b5f-838c-4bea-8183-69816f39a118",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "path": "/api/v1/reports/weekly/8c2f9b5f-838c-4bea-8183-69816f39a118",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "path": "/api/v1/reports/weekly/8c2f9b5f-838c-4bea-8183-69816f39a118",
+      "method": "GET",
+      "status": 200
+    }
+  ],
+  "api_errors": [],
+  "browser_errors": [],
+  "external_requests": [],
+  "unexpected_mutations": [],
+  "original_invalidation_requested": true,
+  "limitations": [
+    "Accounts, PostgreSQL input rows and PNG originals belong exclusively to this owned synthetic run.",
+    "The actual production provider uses a controlled loopback OpenAI-protocol HTTP receiver; no real model or semantic accuracy is tested.",
+    "No business endpoint is mocked; all writes come from visible App controls, and independent programmatic requests are GET-only.",
+    "AI findings, suggestions, explicit adoption and saved drafts are separate states; none proves site truth, approval or business benefit.",
+    "When enabled, the final original-change case explicitly asks the controller to replace an owned synthetic PNG, not a user upload or production original."
+  ],
+  "first_joint_review": {
+    "id": "955ee925-d454-4e3f-ba41-13fc4850cdbe",
+    "daily_log_id": "64e95528-78a8-45e8-a484-f929c9286c45",
+    "log_version": 1,
+    "work_task_id": "7b94332e-ac7a-4203-8635-edbaa8f08c13",
+    "context_sha256": "0e2f789e68829c21df4dfa7bd2da63da8f5bf08d36f8e8d957a89b5d945cd1dd",
+    "context_snapshot": {
+      "daily_log_id": "64e95528-78a8-45e8-a484-f929c9286c45",
+      "project_id": "2577bd1b-3416-4fc5-99fe-e6696ec7fb4b",
+      "work_task_id": "7b94332e-ac7a-4203-8635-edbaa8f08c13",
+      "log_version": 1,
+      "as_of": "2026-10-01",
+      "fact_cutoff": "2026-10-02T11:26:41.716298",
+      "context_sha256": "0e2f789e68829c21df4dfa7bd2da63da8f5bf08d36f8e8d957a89b5d945cd1dd",
+      "sources": [
+        {
+          "source_kind": "actual_entry",
+          "source_id": "39de201c-1a27-4c1f-b844-d2890ecea003",
+          "source_version": 1,
+          "content_sha256": "09abeee5146ab650a9f09045bc9d65d2ab270aa03b7c176d6f4dbd7b2b07f785",
+          "authority": "approved_actual",
+          "data": {
+            "id": "39de201c-1a27-4c1f-b844-d2890ecea003",
+            "work_task_id": "7b94332e-ac7a-4203-8635-edbaa8f08c13",
+            "source_log_id": "751ed603-21a3-4541-9559-7e125e813ac2",
+            "source_revision": 1,
+            "quantity": "2",
+            "unit": "m",
+            "metric_code": "quantity",
+            "kind": "original",
+            "source_kind": "synthetic",
+            "corrects_entry_id": null,
+            "occurrence_date": "2026-09-30",
+            "released_at": "2026-09-30T12:00:00"
+          }
+        },
+        {
+          "source_kind": "actual_entry",
+          "source_id": "5862e335-2dc3-4e37-8d6d-56de08a1d347",
+          "source_version": 1,
+          "content_sha256": "1c0b7f04456059ebf9bc94a8740adad8859951cf47708114fe45e51b7c5ddd59",
+          "authority": "approved_actual",
+          "data": {
+            "id": "5862e335-2dc3-4e37-8d6d-56de08a1d347",
+            "work_task_id": "7b94332e-ac7a-4203-8635-edbaa8f08c13",
+            "source_log_id": "751ed603-21a3-4541-9559-7e125e813ac2",
+            "source_revision": 1,
+            "quantity": "10",
+            "unit": "m",
+            "metric_code": "quantity",
+            "kind": "original",
+            "source_kind": "synthetic",
+            "corrects_entry_id": null,
+            "occurrence_date": "2026-09-30",
+            "released_at": "2026-09-30T12:00:00"
+          }
+        },
+        {
+          "source_kind": "actual_entry",
+          "source_id": "b72368d1-453d-436b-b984-b545cba7c348",
+          "source_version": 1,
+          "content_sha256": "5d8bd41d37fe66c980d37713bd8a61c2f9706154c93275ded4eb08366ff58fe1",
+          "authority": "approved_actual",
+          "data": {
+            "id": "b72368d1-453d-436b-b984-b545cba7c348",
+            "work_task_id": "7b94332e-ac7a-4203-8635-edbaa8f08c13",
+            "source_log_id": "751ed603-21a3-4541-9559-7e125e813ac2",
+            "source_revision": 1,
+            "quantity": "5",
+            "unit": "m",
+            "metric_code": "quantity",
+            "kind": "original",
+            "source_kind": "synthetic",
+            "corrects_entry_id": null,
+            "occurrence_date": "2026-09-30",
+            "released_at": "2026-09-30T12:00:00"
+          }
+        },
+        {
+          "source_kind": "daily_log",
+          "source_id": "64e95528-78a8-45e8-a484-f929c9286c45",
+          "source_version": 1,
+          "content_sha256": "b8a0097682d98adbb04b51e57e21088533d22ef932f332446884042ba140d325",
+          "authority": "saved_declaration",
+          "data": {
+            "id": "64e95528-78a8-45e8-a484-f929c9286c45",
+            "project_id": "2577bd1b-3416-4fc5-99fe-e6696ec7fb4b",
+            "work_task_id": "7b94332e-ac7a-4203-8635-edbaa8f08c13",
+            "workpoint_id": "3830e85f-2e0f-4af8-a6bc-ec3406ad4951",
+            "date": "2026-10-01",
+            "version": 1,
+            "status": "draft",
+            "source_kind": "synthetic",
+            "process": "合成排水施工",
+            "construction_part": "R07 合成排水部位",
+            "crew": null,
+            "completion": "合成申报文字，完成工程量尚待核实。",
+            "issues": "原件与申报范围需现场复核。",
+            "next_day_plan": "人工次日计划原稿",
+            "personnel": null,
+            "machinery": null,
+            "materials": null,
+            "personnel_count": null,
+            "machinery_count": null,
+            "quantity_done": null,
+            "quantity_unit": "m",
+            "completion_percent": null,
+            "approved_at": null,
+            "confirmed_facts": null,
+            "image_ids": [
+              "8187d85d-6505-4d57-a8ca-a252344ffd6f",
+              "adc02899-da2b-4a9a-910a-61f08b7df4fb"
+            ]
+          }
+        },
+        {
+          "source_kind": "daily_log",
+          "source_id": "751ed603-21a3-4541-9559-7e125e813ac2",
+          "source_version": 1,
+          "content_sha256": "aa773846b4f10b104b046481672ea2f14863c4dc4530d1308c73333e389db5f5",
+          "authority": "approved_actual",
+          "data": {
+            "id": "751ed603-21a3-4541-9559-7e125e813ac2",
+            "project_id": "2577bd1b-3416-4fc5-99fe-e6696ec7fb4b",
+            "work_task_id": "7b94332e-ac7a-4203-8635-edbaa8f08c13",
+            "workpoint_id": "3830e85f-2e0f-4af8-a6bc-ec3406ad4951",
+            "date": "2026-09-30",
+            "version": 1,
+            "status": "submitted",
+            "source_kind": "synthetic",
+            "process": "合成排水施工",
+            "construction_part": null,
+            "crew": null,
+            "completion": "仅供验收的合成历史批准记录",
+            "issues": null,
+            "next_day_plan": null,
+            "personnel": null,
+            "machinery": null,
+            "materials": null,
+            "personnel_count": null,
+            "machinery_count": null,
+            "quantity_done": "17",
+            "quantity_unit": "m",
+            "completion_percent": null,
+            "approved_at": "2026-09-30T12:00:00",
+            "confirmed_facts": null,
+            "image_ids": []
+          }
+        },
+        {
+          "source_kind": "image",
+          "source_id": "8187d85d-6505-4d57-a8ca-a252344ffd6f",
+          "source_version": null,
+          "content_sha256": "b544e0d4450b9ebdae195e5cf4b93be7a34c339743a30a3b7fbfe529e7ca0a9d",
+          "authority": "image_metadata",
+          "data": {
+            "id": "8187d85d-6505-4d57-a8ca-a252344ffd6f",
+            "project_id": "2577bd1b-3416-4fc5-99fe-e6696ec7fb4b",
+            "workpoint_id": "3830e85f-2e0f-4af8-a6bc-ec3406ad4951",
+            "original_filename": "r07-synthetic-0.png",
+            "capture_time": "2026-10-01T08:00:00",
+            "created_at": "2026-10-01T09:00:00",
+            "content_sha256": "b578e0c8d309b09d23d0d1e572d9b422038f3b207fffd2630db567b7eca2ff4c",
+            "source_kind": "synthetic"
+          }
+        },
+        {
+          "source_kind": "image",
+          "source_id": "adc02899-da2b-4a9a-910a-61f08b7df4fb",
+          "source_version": null,
+          "content_sha256": "1e3fd1288afc485ecb765da0eb3a4daca315d8d126b54c3c695d3033f731b7e8",
+          "authority": "image_metadata",
+          "data": {
+            "id": "adc02899-da2b-4a9a-910a-61f08b7df4fb",
+            "project_id": "2577bd1b-3416-4fc5-99fe-e6696ec7fb4b",
+            "workpoint_id": "3830e85f-2e0f-4af8-a6bc-ec3406ad4951",
+            "original_filename": "r07-synthetic-1.png",
+            "capture_time": "2026-10-01T08:00:00",
+            "created_at": "2026-10-01T09:00:00",
+            "content_sha256": "a013473b5722fa95be8377e37da0dfb8705327e8c65d8ad88fbc151ba2e30bd9",
+            "source_kind": "synthetic"
+          }
+        },
+        {
+          "source_kind": "p6_import",
+          "source_id": "7f77759e-6d83-4303-b185-8c68b4a55ca5",
+          "source_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "content_sha256": "139c52e8e803e09c626a6ccc2686bb852666c27345a21417e5b4cdf31ca30134",
+          "authority": "plan_reference",
+          "data": {
+            "id": "7f77759e-6d83-4303-b185-8c68b4a55ca5",
+            "file_name": "r07-synthetic.xer",
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "imported_at": "2026-09-01T00:00:00"
+          }
+        },
+        {
+          "source_kind": "p6_task",
+          "source_id": "c911c089-4b5a-455e-a508-884dd0120e68",
+          "source_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "content_sha256": "c0dc6ddc622ebf9c217e789454ad493ad7553c7931057b3cc7c08ed16d6e5ba7",
+          "authority": "plan_reference",
+          "data": {
+            "id": "c911c089-4b5a-455e-a508-884dd0120e68",
+            "import_id": "7f77759e-6d83-4303-b185-8c68b4a55ca5",
+            "task_code": "R07-A",
+            "task_name": "合成排水作业",
+            "planned_start": "2026-09-01",
+            "planned_end": "2026-09-30",
+            "is_critical": null,
+            "total_float_hours": null
+          }
+        },
+        {
+          "source_kind": "task_plan_mapping",
+          "source_id": "0c7939d7-c7b9-4492-a061-0084cbfd4513",
+          "source_version": 1,
+          "content_sha256": "13b790bd9fbfc9e31e938ad71ae27a3de898fa446aabfc7f3c1039861cb95883",
+          "authority": "confirmed_mapping",
+          "data": {
+            "id": "0c7939d7-c7b9-4492-a061-0084cbfd4513",
+            "work_task_id": "7b94332e-ac7a-4203-8635-edbaa8f08c13",
+            "p6_task_id": "c911c089-4b5a-455e-a508-884dd0120e68",
+            "import_id": "7f77759e-6d83-4303-b185-8c68b4a55ca5",
+            "allocation_ratio": "1",
+            "version_number": 1,
+            "confirmed_at": "2026-09-01T00:00:00"
+          }
+        },
+        {
+          "source_kind": "work_task",
+          "source_id": "7b94332e-ac7a-4203-8635-edbaa8f08c13",
+          "source_version": "2026-09-01T00:00:00",
+          "content_sha256": "d51358430680d7cb04933c012e48d70f90ae8367a555f6739edd2aee200e247c",
+          "authority": "configured_target",
+          "data": {
+            "id": "7b94332e-ac7a-4203-8635-edbaa8f08c13",
+            "project_id": "2577bd1b-3416-4fc5-99fe-e6696ec7fb4b",
+            "workpoint_id": "3830e85f-2e0f-4af8-a6bc-ec3406ad4951",
+            "process_code": "R07-DRAIN",
+            "process_name": "合成排水施工",
+            "metric_code": "quantity",
+            "unit": "m",
+            "target_quantity": "100",
+            "status": "open",
+            "source_kind": "synthetic",
+            "updated_at": "2026-09-01T00:00:00"
+          }
+        },
+        {
+          "source_kind": "image_input",
+          "source_id": "8187d85d-6505-4d57-a8ca-a252344ffd6f",
+          "source_version": "b578e0c8d309b09d23d0d1e572d9b422038f3b207fffd2630db567b7eca2ff4c",
+          "content_sha256": "ff8c74ac30d15d6870ce2fc32278d8c3d9b9bfb04043c731c0607782bf7ab494",
+          "authority": "invocation_bytes_unconfirmed",
+          "data": {
+            "image_id": "8187d85d-6505-4d57-a8ca-a252344ffd6f",
+            "byte_sha256": "b578e0c8d309b09d23d0d1e572d9b422038f3b207fffd2630db567b7eca2ff4c",
+            "recorded_sha256": "b578e0c8d309b09d23d0d1e572d9b422038f3b207fffd2630db567b7eca2ff4c",
+            "capture_time": "2026-10-01T08:00:00",
+            "capture_date_basis": "recorded_capture_time",
+            "source_kind": "synthetic"
+          }
+        },
+        {
+          "source_kind": "image_input",
+          "source_id": "adc02899-da2b-4a9a-910a-61f08b7df4fb",
+          "source_version": "a013473b5722fa95be8377e37da0dfb8705327e8c65d8ad88fbc151ba2e30bd9",
+          "content_sha256": "fc65ec2fcd64689bde36d1c67ddbf9aeb5cd9355da36037b1ffc479d8439384d",
+          "authority": "invocation_bytes_unconfirmed",
+          "data": {
+            "image_id": "adc02899-da2b-4a9a-910a-61f08b7df4fb",
+            "byte_sha256": "a013473b5722fa95be8377e37da0dfb8705327e8c65d8ad88fbc151ba2e30bd9",
+            "recorded_sha256": "a013473b5722fa95be8377e37da0dfb8705327e8c65d8ad88fbc151ba2e30bd9",
+            "capture_time": "2026-10-01T08:00:00",
+            "capture_date_basis": "recorded_capture_time",
+            "source_kind": "synthetic"
+          }
+        }
+      ],
+      "truncated": false,
+      "current_source_id": "64e95528-78a8-45e8-a484-f929c9286c45",
+      "limits": [
+        "批准实绩不等于业主计量认证。",
+        "联合图件仅用于提出待人工核查的疑点；原件摘要和引用不证明施工真实性，不认证工程量。",
+        "P6日期/导出标记仅作参考，不据此推断关键路径损失或完工日期。"
+      ],
+      "review_mode": "joint_images",
+      "joint_input_state": "submitted",
+      "record_context_sha256": "9b71c34f60bfa433e8cc156b47c46d9b3432b618fe8cd818ba2d0cb4d6c799ee"
+    },
+    "review_mode": "joint_images",
+    "findings": [
+      {
+        "code": "missing_quantity_done",
+        "title": "完成工程量未知",
+        "detail": "未填写与零不同；照片或完成百分比不会被折算成该量值。",
+        "severity": "warning",
+        "origin": "rule",
+        "citations": [
+          {
+            "source_kind": "daily_log",
+            "source_id": "64e95528-78a8-45e8-a484-f929c9286c45",
+            "source_version": 1,
+            "content_sha256": "b8a0097682d98adbb04b51e57e21088533d22ef932f332446884042ba140d325",
+            "field_path": "quantity_done",
+            "value": null
+          }
+        ],
+        "suggestion": {
+          "field": "next_day_plan",
+          "text": "补充完成工程量的现场记录或明确说明无法判断。"
+        }
+      },
+      {
+        "code": "missing_personnel_count",
+        "title": "现场人数未知",
+        "detail": "未填写与零不同；照片或完成百分比不会被折算成该量值。",
+        "severity": "warning",
+        "origin": "rule",
+        "citations": [
+          {
+            "source_kind": "daily_log",
+            "source_id": "64e95528-78a8-45e8-a484-f929c9286c45",
+            "source_version": 1,
+            "content_sha256": "b8a0097682d98adbb04b51e57e21088533d22ef932f332446884042ba140d325",
+            "field_path": "personnel_count",
+            "value": null
+          }
+        ],
+        "suggestion": {
+          "field": "next_day_plan",
+          "text": "补充现场人数的现场记录或明确说明无法判断。"
+        }
+      },
+      {
+        "code": "missing_machinery_count",
+        "title": "机械台数未知",
+        "detail": "未填写与零不同；照片或完成百分比不会被折算成该量值。",
+        "severity": "warning",
+        "origin": "rule",
+        "citations": [
+          {
+            "source_kind": "daily_log",
+            "source_id": "64e95528-78a8-45e8-a484-f929c9286c45",
+            "source_version": 1,
+            "content_sha256": "b8a0097682d98adbb04b51e57e21088533d22ef932f332446884042ba140d325",
+            "field_path": "machinery_count",
+            "value": null
+          }
+        ],
+        "suggestion": {
+          "field": "next_day_plan",
+          "text": "补充机械台数的现场记录或明确说明无法判断。"
+        }
+      },
+      {
+        "code": "image_source_nature",
+        "title": "影像来源需区分",
+        "detail": "这张影像的来源类别为 synthetic；不能包装成真实项目成效。",
+        "severity": "info",
+        "origin": "rule",
+        "citations": [
+          {
+            "source_kind": "image",
+            "source_id": "8187d85d-6505-4d57-a8ca-a252344ffd6f",
+            "source_version": null,
+            "content_sha256": "b544e0d4450b9ebdae195e5cf4b93be7a34c339743a30a3b7fbfe529e7ca0a9d",
+            "field_path": "source_kind",
+            "value": "synthetic"
+          }
+        ],
+        "suggestion": null
+      },
+      {
+        "code": "image_source_nature",
+        "title": "影像来源需区分",
+        "detail": "这张影像的来源类别为 synthetic；不能包装成真实项目成效。",
+        "severity": "info",
+        "origin": "rule",
+        "citations": [
+          {
+            "source_kind": "image",
+            "source_id": "adc02899-da2b-4a9a-910a-61f08b7df4fb",
+            "source_version": null,
+            "content_sha256": "1e3fd1288afc485ecb765da0eb3a4daca315d8d126b54c3c695d3033f731b7e8",
+            "field_path": "source_kind",
+            "value": "synthetic"
+          }
+        ],
+        "suggestion": null
+      },
+      {
+        "code": "p6_date_reference",
+        "title": "日报日期已晚于关联作业的计划结束日期",
+        "detail": "这是导出日期参考，须结合计划版本和批准事实复核；不输出损失天数或预测完工日。",
+        "severity": "info",
+        "origin": "rule",
+        "citations": [
+          {
+            "source_kind": "daily_log",
+            "source_id": "64e95528-78a8-45e8-a484-f929c9286c45",
+            "source_version": 1,
+            "content_sha256": "b8a0097682d98adbb04b51e57e21088533d22ef932f332446884042ba140d325",
+            "field_path": "date",
+            "value": "2026-10-01"
+          },
+          {
+            "source_kind": "p6_task",
+            "source_id": "c911c089-4b5a-455e-a508-884dd0120e68",
+            "source_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "content_sha256": "c0dc6ddc622ebf9c217e789454ad493ad7553c7931057b3cc7c08ed16d6e5ba7",
+            "field_path": "planned_end",
+            "value": "2026-09-30"
+          }
+        ],
+        "suggestion": {
+          "field": "next_day_plan",
+          "text": "与计划人员复核作业日期及尚未完成的范围。"
+        }
+      },
+      {
+        "title": "合成原件与申报范围待核",
+        "detail": "本次只定位已发送的合成原件与保存声明，未推断施工事实。",
+        "severity": "info",
+        "citations": [
+          {
+            "source_kind": "image_input",
+            "source_id": "8187d85d-6505-4d57-a8ca-a252344ffd6f",
+            "source_version": "b578e0c8d309b09d23d0d1e572d9b422038f3b207fffd2630db567b7eca2ff4c",
+            "content_sha256": "ff8c74ac30d15d6870ce2fc32278d8c3d9b9bfb04043c731c0607782bf7ab494",
+            "field_path": "byte_sha256",
+            "value": "b578e0c8d309b09d23d0d1e572d9b422038f3b207fffd2630db567b7eca2ff4c"
+          },
+          {
+            "source_kind": "image_input",
+            "source_id": "adc02899-da2b-4a9a-910a-61f08b7df4fb",
+            "source_version": "a013473b5722fa95be8377e37da0dfb8705327e8c65d8ad88fbc151ba2e30bd9",
+            "content_sha256": "fc65ec2fcd64689bde36d1c67ddbf9aeb5cd9355da36037b1ffc479d8439384d",
+            "field_path": "byte_sha256",
+            "value": "a013473b5722fa95be8377e37da0dfb8705327e8c65d8ad88fbc151ba2e30bd9"
+          },
+          {
+            "source_kind": "daily_log",
+            "source_id": "64e95528-78a8-45e8-a484-f929c9286c45",
+            "source_version": 1,
+            "content_sha256": "b8a0097682d98adbb04b51e57e21088533d22ef932f332446884042ba140d325",
+            "field_path": "completion",
+            "value": "合成申报文字，完成工程量尚待核实。"
+          }
+        ],
+        "suggestion": {
+          "field": "next_day_plan",
+          "text": "请核对本次申报范围与原件，补充现场复核记录。"
+        },
+        "evidence_basis": "mixed",
+        "code": "ai_1",
+        "origin": "ai"
+      }
+    ],
+    "current_match": true,
+    "model_status": "completed",
+    "model_note": "联合原图疑点须人工核对；原件摘要与引用仅定位本次依据，不认证实绩。",
+    "model_name": "gpt-4o",
+    "provider": "gpt-4o",
+    "created_at": "2026-10-02T11:26:42.046811",
+    "prompt_version": "evidence-review-joint-v2"
+  },
+  "original_file_readback": {
+    "image_id": "8187d85d-6505-4d57-a8ca-a252344ffd6f",
+    "expected_sha256": "b578e0c8d309b09d23d0d1e572d9b422038f3b207fffd2630db567b7eca2ff4c",
+    "popup": {
+      "status": 200,
+      "content_type": "image/png",
+      "size": 400,
+      "sha256": "b578e0c8d309b09d23d0d1e572d9b422038f3b207fffd2630db567b7eca2ff4c"
+    },
+    "independent_authenticated_get": {
+      "status": 200,
+      "content_type": "image/png",
+      "size": 400,
+      "sha256": "b578e0c8d309b09d23d0d1e572d9b422038f3b207fffd2630db567b7eca2ff4c"
+    }
+  },
+  "saved_daily_log": {
+    "id": "64e95528-78a8-45e8-a484-f929c9286c45",
+    "version": 2,
+    "status": "draft",
+    "next_day_plan": "人工次日计划原稿\n【待确认的补证建议】请核对本次申报范围与原件，补充现场复核记录。",
+    "quantity_done": null,
+    "completion": "合成申报文字，完成工程量尚待核实。"
+  },
+  "manual_before_generation": {
+    "进展摘要": "人工周报进展原稿\n未保存人工核定：请保留此段。",
+    "人员投入": "",
+    "机械投入": "",
+    "材料使用": "",
+    "问题汇总": "【问题台账】本项目问题台账无记录（现场问题尚未登记）",
+    "下周计划": "人工下周计划原稿\n未保存人工安排：待岗位确认。"
+  },
+  "narrative": {
+    "summary": "本期合成排水施工〔任务 a8f08c13〕：合成测试记录批准净量17m（工程量）。\n本期报告项目范围：合成测试记录已计价部分金额15NGN。本期报告全范围有1条缺单价或币种记录，此数量不归属于单一任务、来源或币种。\n本期报告项目范围：合成测试记录已计价部分金额20USD。本期报告全范围有1条缺单价或币种记录，此数量不归属于单一任务、来源或币种。\n本期报告全范围缺单价或币种记录1条（不是单一任务或币种数量）。",
+    "risks": [],
+    "next_plan": "待确认措施：建议核对合成排水施工的范围与缺价依据。",
+    "claims": [
+      {
+        "id": "claim-1",
+        "section": "summary",
+        "kind": "fact",
+        "text": "本期合成排水施工〔任务 a8f08c13〕：合成测试记录批准净量17m（工程量）。",
+        "explanation": "",
+        "measurements": [
+          {
+            "measurement_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.actuals.0.net_quantity",
+            "role": "approved_net_quantity",
+            "period": "period",
+            "project_id": "2577bd1b-3416-4fc5-99fe-e6696ec7fb4b",
+            "workpoint_id": null,
+            "work_task_id": "7b94332e-ac7a-4203-8635-edbaa8f08c13",
+            "object_name": "合成排水施工",
+            "metric_code": "quantity",
+            "value": "17",
+            "unit": "m",
+            "currency": null,
+            "source_kind": "synthetic",
+            "start_date": "2026-09-28",
+            "as_of": "2026-10-04",
+            "fact_cutoff": "2026-10-05T00:00:00",
+            "entries_without_price": null,
+            "fact_ids": [
+              "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.actuals.0.net_quantity",
+              "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.actuals.0.unit",
+              "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.actuals.0.source_kind",
+              "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.actuals.0.work_task_id",
+              "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.actuals.0.work_task_name",
+              "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.actuals.0.metric_code"
+            ]
+          }
+        ],
+        "references": [
+          {
+            "fact_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.actuals.0.metric_code",
+            "source_kind": "ledger_snapshot",
+            "source_id": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0",
+            "field": "period.actuals.0.metric_code",
+            "value": "quantity",
+            "source_sha256": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0"
+          },
+          {
+            "fact_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.actuals.0.net_quantity",
+            "source_kind": "ledger_snapshot",
+            "source_id": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0",
+            "field": "period.actuals.0.net_quantity",
+            "value": "17",
+            "source_sha256": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0"
+          },
+          {
+            "fact_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.actuals.0.source_kind",
+            "source_kind": "ledger_snapshot",
+            "source_id": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0",
+            "field": "period.actuals.0.source_kind",
+            "value": "synthetic",
+            "source_sha256": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0"
+          },
+          {
+            "fact_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.actuals.0.unit",
+            "source_kind": "ledger_snapshot",
+            "source_id": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0",
+            "field": "period.actuals.0.unit",
+            "value": "m",
+            "source_sha256": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0"
+          },
+          {
+            "fact_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.actuals.0.work_task_id",
+            "source_kind": "ledger_snapshot",
+            "source_id": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0",
+            "field": "period.actuals.0.work_task_id",
+            "value": "7b94332e-ac7a-4203-8635-edbaa8f08c13",
+            "source_sha256": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0"
+          },
+          {
+            "fact_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.actuals.0.work_task_name",
+            "source_kind": "ledger_snapshot",
+            "source_id": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0",
+            "field": "period.actuals.0.work_task_name",
+            "value": "合成排水施工",
+            "source_sha256": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0"
+          }
+        ]
+      },
+      {
+        "id": "claim-2",
+        "section": "summary",
+        "kind": "fact",
+        "text": "本期报告项目范围：合成测试记录已计价部分金额15NGN。本期报告全范围有1条缺单价或币种记录，此数量不归属于单一任务、来源或币种。",
+        "explanation": "",
+        "measurements": [
+          {
+            "measurement_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.amounts.0.amount",
+            "role": "priced_amount",
+            "period": "period",
+            "project_id": "2577bd1b-3416-4fc5-99fe-e6696ec7fb4b",
+            "workpoint_id": null,
+            "work_task_id": null,
+            "object_name": null,
+            "metric_code": null,
+            "value": "15",
+            "unit": null,
+            "currency": "NGN",
+            "source_kind": "synthetic",
+            "start_date": "2026-09-28",
+            "as_of": "2026-10-04",
+            "fact_cutoff": "2026-10-05T00:00:00",
+            "entries_without_price": 1,
+            "fact_ids": [
+              "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.amounts.0.amount",
+              "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.amounts.0.currency",
+              "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.amounts.0.source_kind",
+              "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.entries_without_price"
+            ]
+          }
+        ],
+        "references": [
+          {
+            "fact_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.amounts.0.amount",
+            "source_kind": "ledger_snapshot",
+            "source_id": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0",
+            "field": "period.amounts.0.amount",
+            "value": "15",
+            "source_sha256": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0"
+          },
+          {
+            "fact_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.amounts.0.currency",
+            "source_kind": "ledger_snapshot",
+            "source_id": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0",
+            "field": "period.amounts.0.currency",
+            "value": "NGN",
+            "source_sha256": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0"
+          },
+          {
+            "fact_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.amounts.0.source_kind",
+            "source_kind": "ledger_snapshot",
+            "source_id": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0",
+            "field": "period.amounts.0.source_kind",
+            "value": "synthetic",
+            "source_sha256": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0"
+          },
+          {
+            "fact_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.entries_without_price",
+            "source_kind": "ledger_snapshot",
+            "source_id": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0",
+            "field": "period.entries_without_price",
+            "value": 1,
+            "source_sha256": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0"
+          }
+        ]
+      },
+      {
+        "id": "claim-3",
+        "section": "summary",
+        "kind": "fact",
+        "text": "本期报告项目范围：合成测试记录已计价部分金额20USD。本期报告全范围有1条缺单价或币种记录，此数量不归属于单一任务、来源或币种。",
+        "explanation": "",
+        "measurements": [
+          {
+            "measurement_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.amounts.1.amount",
+            "role": "priced_amount",
+            "period": "period",
+            "project_id": "2577bd1b-3416-4fc5-99fe-e6696ec7fb4b",
+            "workpoint_id": null,
+            "work_task_id": null,
+            "object_name": null,
+            "metric_code": null,
+            "value": "20",
+            "unit": null,
+            "currency": "USD",
+            "source_kind": "synthetic",
+            "start_date": "2026-09-28",
+            "as_of": "2026-10-04",
+            "fact_cutoff": "2026-10-05T00:00:00",
+            "entries_without_price": 1,
+            "fact_ids": [
+              "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.amounts.1.amount",
+              "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.amounts.1.currency",
+              "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.amounts.1.source_kind",
+              "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.entries_without_price"
+            ]
+          }
+        ],
+        "references": [
+          {
+            "fact_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.amounts.1.amount",
+            "source_kind": "ledger_snapshot",
+            "source_id": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0",
+            "field": "period.amounts.1.amount",
+            "value": "20",
+            "source_sha256": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0"
+          },
+          {
+            "fact_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.amounts.1.currency",
+            "source_kind": "ledger_snapshot",
+            "source_id": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0",
+            "field": "period.amounts.1.currency",
+            "value": "USD",
+            "source_sha256": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0"
+          },
+          {
+            "fact_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.amounts.1.source_kind",
+            "source_kind": "ledger_snapshot",
+            "source_id": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0",
+            "field": "period.amounts.1.source_kind",
+            "value": "synthetic",
+            "source_sha256": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0"
+          },
+          {
+            "fact_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.entries_without_price",
+            "source_kind": "ledger_snapshot",
+            "source_id": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0",
+            "field": "period.entries_without_price",
+            "value": 1,
+            "source_sha256": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0"
+          }
+        ]
+      },
+      {
+        "id": "claim-4",
+        "section": "summary",
+        "kind": "fact",
+        "text": "本期报告全范围缺单价或币种记录1条（不是单一任务或币种数量）。",
+        "explanation": "",
+        "measurements": [
+          {
+            "measurement_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.entries_without_price",
+            "role": "entries_without_price",
+            "period": "period",
+            "project_id": "2577bd1b-3416-4fc5-99fe-e6696ec7fb4b",
+            "workpoint_id": null,
+            "work_task_id": null,
+            "object_name": null,
+            "metric_code": "entry_count",
+            "value": "1",
+            "unit": "条",
+            "currency": null,
+            "source_kind": null,
+            "start_date": "2026-09-28",
+            "as_of": "2026-10-04",
+            "fact_cutoff": "2026-10-05T00:00:00",
+            "entries_without_price": null,
+            "fact_ids": [
+              "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.entries_without_price"
+            ]
+          }
+        ],
+        "references": [
+          {
+            "fact_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.entries_without_price",
+            "source_kind": "ledger_snapshot",
+            "source_id": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0",
+            "field": "period.entries_without_price",
+            "value": 1,
+            "source_sha256": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0"
+          }
+        ]
+      },
+      {
+        "id": "claim-5",
+        "section": "next_plan",
+        "kind": "proposal",
+        "text": "待确认措施：建议核对合成排水施工的范围与缺价依据。",
+        "explanation": "建议核对合成排水施工的范围与缺价依据。",
+        "measurements": [],
+        "references": [
+          {
+            "fact_id": "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#task_configuration.7b94332e-ac7a-4203-8635-edbaa8f08c13.process_name",
+            "source_kind": "ledger_snapshot",
+            "source_id": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0",
+            "field": "task_configuration.7b94332e-ac7a-4203-8635-edbaa8f08c13.process_name",
+            "value": "合成排水施工",
+            "source_sha256": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0"
+          }
+        ]
+      }
+    ],
+    "raw_model_output": {
+      "claims": [
+        {
+          "section": "summary",
+          "kind": "fact",
+          "text": "",
+          "fact_ids": [],
+          "measurement_ids": [
+            "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.actuals.0.net_quantity"
+          ]
+        },
+        {
+          "section": "summary",
+          "kind": "fact",
+          "text": "",
+          "fact_ids": [],
+          "measurement_ids": [
+            "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.amounts.0.amount"
+          ]
+        },
+        {
+          "section": "summary",
+          "kind": "fact",
+          "text": "",
+          "fact_ids": [],
+          "measurement_ids": [
+            "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.amounts.1.amount"
+          ]
+        },
+        {
+          "section": "summary",
+          "kind": "fact",
+          "text": "",
+          "fact_ids": [],
+          "measurement_ids": [
+            "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#period.entries_without_price"
+          ]
+        },
+        {
+          "section": "next_plan",
+          "kind": "proposal",
+          "text": "建议核对合成排水施工的范围与缺价依据。",
+          "fact_ids": [
+            "ledger_snapshot:d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0#task_configuration.7b94332e-ac7a-4203-8635-edbaa8f08c13.process_name"
+          ],
+          "measurement_ids": []
+        }
+      ]
+    },
+    "model": "gpt-4o",
+    "provider": "gpt-4o",
+    "generated_at": "2026-10-02T11:26:56.327944+00:00",
+    "period_label": "2026-09-28 ~ 2026-10-04",
+    "daily_log_count": 1,
+    "grounding": {
+      "schema_version": 2,
+      "context_sha256": "d473c28305b92b6f2fae50350a8f5629d2503014718666ae4b0d73bfc7395a64",
+      "ledger_sha256": "d7b75a030cbbd02f2a08f74ab973f5df1c20770217417e5feb3662abaa714ff0",
+      "report_id": "8c2f9b5f-838c-4bea-8183-69816f39a118",
+      "revision_number": 1,
+      "as_of": "2026-10-04",
+      "fact_cutoff": "2026-10-05T00:00:00",
+      "reference_validation": "passed",
+      "quantitative_validation": "passed",
+      "claim_rendering": "frozen_facts_v2",
+      "status": "current",
+      "can_apply": true,
+      "stale_reasons": [],
+      "source_verdict": "intact",
+      "limits": [
+        "量化事实由冻结目录生成；AI解释仍是待核判断，不等于语义或工程判断已确认。",
+        "批准实绩不等于业主计量认证、支付或结算。",
+        "未提供正式P6过程曲线，不计算计划完成率、影响天数或完工预测。"
+      ]
+    }
+  },
+  "ui_context_rechecks": [
+    {
+      "action": "cancel_summary_adoption",
+      "http": [
+        {
+          "role": "manager",
+          "path": "/api/v1/reports/weekly/8c2f9b5f-838c-4bea-8183-69816f39a118",
+          "method": "GET",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": "confirm_summary_adoption",
+      "http": [
+        {
+          "role": "manager",
+          "path": "/api/v1/reports/weekly/8c2f9b5f-838c-4bea-8183-69816f39a118",
+          "method": "GET",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": "adopt_plan_draft",
+      "http": []
+    }
+  ],
+  "error": "UI adopt_plan_draft must independently GET the current report before draft adoption",
+  "completed_at": "2026-10-02T11:26:59.758Z",
+  "case_count": 6,
+  "passed": 5,
+  "failed": 1
+}

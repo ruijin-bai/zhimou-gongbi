@@ -1,0 +1,9 @@
+{
+  "zhimou_gongbi/frontend/src/utils/measureTradeoffs.ts": "12034ded25f711ba9c11816f31dc55e89d9d938f3b6767ca0d16b4d83e729238",
+  "zhimou_gongbi/frontend/src/components/decision/MeasureTradeoffSummary.tsx": "1417ccec7d568906babd6584afda18a7061004a93a93a339588dd6741ae2d5df",
+  "zhimou_gongbi/frontend/src/components/decision/MeasuresComparisonPanel.tsx": "bad50e682684072fb5d8a87808e841ce3a00bd05b84fd615fc6ead72c6216d89",
+  "zhimou_gongbi/frontend/src/components/decision/MeasureDecisionDetail.tsx": "952888bd05aaaf5ad9b4d7f32a349f870428d187bfdf4e857428606d6767505a",
+  "zhimou_gongbi/frontend/tests/measureTradeoffs.test.ts": "053a324a55d05224363add2bcd22a7b1428d30e56c3ad7762599eec349cc8d27",
+  "zhimou_gongbi/frontend/tools/e2e/measure-tradeoffs-cases.mjs": "769f734ef66fbdecc5ec6770f519bbc015ccf2a2f2b20817383ee1bb28b654ec",
+  "zhimou_gongbi/frontend/tools/e2e/p6-triage-ui.mjs": "0ff1797861507b3a6bcaa67ab0956b9e722637775aa1b8385b5be184cd55d720"
+}

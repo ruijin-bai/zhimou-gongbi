@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="3" time="14.953" timestamp="2026-10-02T10:00:25.697038+01:00" hostname="LAPTOP-KDI6RNRJ"><testcase classname="tests.test_measures_comparison" name="test_review_cost_scope_defaults_to_unknown_without_discarding_reported_cost" time="10.264"><failure message="AttributeError: 'DecisionReviewCreate' object has no attribute 'cost_scope'">tests\test_measures_comparison.py:243: in test_review_cost_scope_defaults_to_unknown_without_discarding_reported_cost
+    assert value.cost_scope == "unspecified"
+           ^^^^^^^^^^^^^^^^
+venv\Lib\site-packages\pydantic\main.py:1042: in __getattr__
+    raise AttributeError(f'{type(self).__name__!r} object has no attribute {item!r}')
+E   AttributeError: 'DecisionReviewCreate' object has no attribute 'cost_scope'</failure></testcase><testcase classname="tests.test_measures_comparison" name="test_review_cost_scope_is_explicit_and_part_of_the_request_content" time="0.004"><failure message="pydantic_core._pydantic_core.ValidationError: 1 validation error for DecisionReviewCreate&#10;cost_scope&#10;  Extra inputs are not permitted [type=extra_forbidden, input_value='incremental_same_basis', input_type=str]&#10;    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden">tests\test_measures_comparison.py:250: in test_review_cost_scope_is_explicit_and_part_of_the_request_content
+    value = DecisionReviewCreate.model_validate(_review(
+E   pydantic_core._pydantic_core.ValidationError: 1 validation error for DecisionReviewCreate
+E   cost_scope
+E     Extra inputs are not permitted [type=extra_forbidden, input_value='incremental_same_basis', input_type=str]
+E       For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden</failure></testcase><testcase classname="tests.test_measures_comparison" name="test_review_cost_scope_rejects_illegal_values_and_unrecognized_fields" time="0.013" /></testsuite></testsuites>

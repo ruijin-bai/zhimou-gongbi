@@ -1,0 +1,10 @@
+{
+  "zhimou_gongbi/frontend/src/utils/effectRecordQueue.ts": "b2da9ba9c9a9900b1c646b98f539e7d4f0435f339eecbe4f5c7d663b95b38b7a",
+  "zhimou_gongbi/frontend/src/components/effects/EffectRecordsQueue.tsx": "ee27782b1ce03fef346800684e1b815d064fc1aad786da69fd626f45f3ee9f10",
+  "zhimou_gongbi/frontend/src/components/effects/EffectStudiesPanel.tsx": "d3c77d633d9a6d641f8ca1ef1f2572b2ff8e544f35e5a854b491fd9987eaaf57",
+  "zhimou_gongbi/frontend/src/components/issue-warning/useClosureNavigation.ts": "0ab4c518073e5cac701a7925bdff92483a7f1bdeed2bcca61f1bb0026e9f5750",
+  "zhimou_gongbi/frontend/src/store/UIContext.tsx": "7c02a4a10233f72fb4e1507f7fc05b4a4edf74e9e6ceb2f891de2ec5a4eb72b1",
+  "zhimou_gongbi/frontend/tests/effectRecordQueue.test.ts": "a1ea93636402e8f4eea223f7314927612c245002827f8721a67d241821d56111",
+  "zhimou_gongbi/frontend/tools/e2e/effect-record-queue.mjs": "549f14693954c7e35d15031da3d92c98ac9b4f6d1d7e3d6f884bcdbbe337ca53",
+  "zhimou_gongbi/frontend/tools/e2e/p6-triage-ui.mjs": "beb00485b14fc9915c4d90622463534c9d47828e35e6180b81abaa724f91b283"
+}

@@ -1,0 +1,18 @@
+{
+  "status": "enabled independent copy frontend R26",
+  "frontend_commit": "94416e3ced3060d84d5681db69876078b2ea5504",
+  "backend_commit": "d1cb1ae242c2c5cd4c94be9cc78309def324f0e1",
+  "frontend_url": "http://127.0.0.1:3100",
+  "accepted_files": 55,
+  "served_files_equal_except_snapshot_badge": 54,
+  "snapshot_badge_retained": true,
+  "old_resources_retained": true,
+  "previous_index_sha256": "4f6e79fd0d7eee386c593ab57df1fff8764243b8ecdc5d9be151087e5225ac52",
+  "current_index_sha256": "b397a5fb9e8f51b7fd9d095f49a98429132095d95f8aaa151eee6af16d2c09d5",
+  "rollback_root": ".runtime\\preview-copy-20261003T092250Z-8096593c48b9\\ui-revisions\\r26-before",
+  "backend_restarted": false,
+  "frontend_restart_required": true,
+  "database_or_original_files_written": false,
+  "business_actions": 0,
+  "first_activation_failure": "mobile/index.html atomic replacement WinError5; Restart Manager confirmed owned frontend PID56784 holds file; same staged bytes completed after exact frontend stop, no rebuild or repeated restore"
+}

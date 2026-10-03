@@ -1,0 +1,18 @@
+{
+  "status": "accepted bounded frontend product flow",
+  "parent": "8f172601ee4b27cec5d184ccd44ec5c6463bcf1d",
+  "source_files": 9,
+  "browser_cases": 73,
+  "browser_passed": 73,
+  "new_cases": 16,
+  "frontend_unit": 106,
+  "reachable_modules": 174,
+  "entrypoints": 2,
+  "build_chunks": 47,
+  "transport": "actual built App; every business API explicitly synthetic and intercepted",
+  "backend_changed": false,
+  "original_runtime_changed": false,
+  "real_project_verified": false,
+  "preview_initial_exit_retained": true,
+  "first_ui_failures_retained": 2
+}

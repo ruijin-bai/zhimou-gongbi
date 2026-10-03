@@ -1,0 +1,6 @@
+{
+  "zhimou_gongbi/frontend/src/components/effects/EffectCloseDialog.tsx": "d62aa2b86a9fab83bb6cb818c742c43b3ed1fc3b84e0ec2398c67672c984b82d",
+  "zhimou_gongbi/frontend/src/components/effects/EffectStudiesPanel.tsx": "b66e82d9a1ab1734a64965601d56b6334ffd6cced2cd45ecd3bbe68ce9359a2d",
+  "zhimou_gongbi/frontend/tools/e2e/effect-record-queue.mjs": "b64932aeb8e70486e37098202b27f4eadda4fd8f56fbbf0677230df613d15932",
+  "zhimou_gongbi/frontend/src/components/issue-warning/WarningIssueLink.tsx": "42b83b651862dab7022f9a08321c852d594df87b1a5e6ee418188a060d70539d"
+}

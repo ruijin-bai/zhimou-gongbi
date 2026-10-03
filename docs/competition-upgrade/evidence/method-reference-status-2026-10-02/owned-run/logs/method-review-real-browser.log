@@ -1,0 +1,45 @@
+PASS manager explicitly chooses one frozen task and compares three actual-HTTP scenarios
+PASS manager saves all assumptions and independently reads one decision and one open Issue
+PASS manager dispatches the same decision Issue through its actual detail control
+PASS responsible technician starts implementation and submits separate original evidence by UI
+PASS independent reviewer records half-day observation and preserves unknown costs on actual HTTP close
+PASS fresh manager read keeps original alternatives, signed review and chronological Issue history
+PASS manager uses the completed P6 review handoff with only task-purpose prefill and exact return
+PASS independent reviewer uses one Issue handoff and returns to the same Issue and unchanged query
+PASS external slash and nonexact issues from values expose no return control or navigation
+PASS manager inspects three actual multipart files and keeps the exact strict CLI queue references and coverage
+PASS responsible technician can inspect the same files without gaining approval powers
+PASS documenter can inspect the same files with read-only method semantics
+PASS reference wrong-version preserves actual strict score and shows explicit source state
+PASS reference wrong-version-type preserves actual strict score and shows explicit source state
+PASS reference wrong-hash preserves actual strict score and shows explicit source state
+PASS reference missing-source preserves actual strict score and shows explicit source state
+PASS reference legacy-ambiguous preserves actual strict score and shows explicit source state
+PASS named tampered manifest fails real strict inspection and cannot show the previous comparison
+PASS named duplicate JSON keys fails real strict inspection and cannot show the previous comparison
+PASS named oversized file fails real strict inspection and cannot show the previous comparison
+PASS switching to the second owned project clears files while the old real inspection is held
+PASS real UI logout and another owned login clears inspection without injecting authentication
+PASS real integration preserves the original seven business writes and permits only the three named file failures
+{
+  "status": "passed",
+  "cases": 23,
+  "passed": 20,
+  "failed": 0,
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T162901Z-078ad32a86d9\\method-review-real-ui-2026-10-02T16-29-20-373Z",
+  "ids": {
+    "project": "7dbd01bd-38cd-462d-8e1a-1f55bf0f3820",
+    "import": "1cca68e8-0a0f-4bc2-a720-70fc2bd0693a",
+    "p6_task": "468bce19-1eb4-42e1-bbc6-f0912e34adce",
+    "work_task": "59c99717-8024-454f-9c7f-fefae35261f2",
+    "workpoint": "49423528-b3c9-4490-a4b9-2b6c63505137",
+    "decision": "4d954a5b-3bb2-4e2f-b767-53eff02c2621",
+    "issue": "11b9f49f-e579-422b-99c7-8274ce3b1ce1",
+    "rectification_image": "07557297-d8a3-4a1e-879b-468a39ccc704",
+    "review_image": "10078a8c-c08e-4742-8036-1d7793bab73b",
+    "review": "1f02b269-46d2-47ee-afe8-87abf51009d9"
+  },
+  "api_errors": 0,
+  "expected_api_errors": 3,
+  "external_requests": 0
+}

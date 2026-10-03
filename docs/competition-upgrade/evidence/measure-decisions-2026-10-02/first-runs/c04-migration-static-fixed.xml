@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="3" time="7.567" timestamp="2026-10-02T09:22:58.562674+01:00" hostname="LAPTOP-KDI6RNRJ"><testcase classname="tests.test_migration_fk_type_consistency" name="test_fk_types_consistent_across_migrations" time="4.854"><failure message="AssertionError: D:\桌面\CHEC\竞赛\人工智能+竞赛\作品开发\智眸工笔_产品开发_WB\zhimou_gongbi\backend\alembic\versions\001_full_schema.py&#10;assert False&#10; +  where False = isinstance(None, str)&#10; +    where None = &lt;built-in method get of dict object at 0x0000015DA7A66640&gt;('revision')&#10; +      where &lt;built-in method get of dict object at 0x0000015DA7A66640&gt; = {}.get">def test_fk_types_consistent_across_migrations():
+        import glob
+    
+        migrations = sorted(glob.glob(str(VERSIONS / "0*.py")))
+        # Check the complete revision graph instead of a stale file count. Every
+        # existing revision must remain reachable from the explicit current head.
+        revisions = {}
+        for migration in migrations:
+            tree = ast.parse(Path(migration).read_text(encoding="utf-8"))
+            values = {node.targets[0].id: node.value.value for node in tree.body
+                      if isinstance(node, ast.Assign) and len(node.targets) == 1
+                      and isinstance(node.targets[0], ast.Name)
+                      and isinstance(node.value, ast.Constant)
+                      and node.targets[0].id in {"revision", "down_revision"}}
+&gt;           assert isinstance(values.get("revision"), str), migration
+E           AssertionError: D:\桌面\CHEC\竞赛\人工智能+竞赛\作品开发\智眸工笔_产品开发_WB\zhimou_gongbi\backend\alembic\versions\001_full_schema.py
+E           assert False
+E            +  where False = isinstance(None, str)
+E            +    where None = &lt;built-in method get of dict object at 0x0000015DA7A66640&gt;('revision')
+E            +      where &lt;built-in method get of dict object at 0x0000015DA7A66640&gt; = {}.get
+
+tests\test_migration_fk_type_consistency.py:107: AssertionError</failure></testcase><testcase classname="tests.test_migration_fk_type_consistency" name="test_no_new_hardcoded_string36" time="0.063" /><testcase classname="tests.test_migration_fk_type_consistency" name="test_enum_labels_match_orm" time="0.233" /></testsuite></testsuites>

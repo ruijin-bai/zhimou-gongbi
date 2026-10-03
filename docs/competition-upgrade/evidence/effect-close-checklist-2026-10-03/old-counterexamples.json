@@ -1,0 +1,27 @@
+{
+  "scope": "R26 built App explicit synthetic effects only",
+  "cases": 2,
+  "passed": 0,
+  "failed": 2,
+  "results": [
+    {
+      "name": "R27 complete closure checklist 1440 ignores queue filters",
+      "passed": false,
+      "error": "locator.waitFor: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByText('合成完整复核研究', { exact: true }) to be visible\u001b[22m\n",
+      "unexpected": [],
+      "reads": [],
+      "browser_errors": [],
+      "body": ""
+    },
+    {
+      "name": "R27 complete closure checklist 390 ignores queue filters",
+      "passed": false,
+      "error": "locator.waitFor: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByText('合成完整复核研究', { exact: true }) to be visible\u001b[22m\n",
+      "unexpected": [],
+      "reads": [],
+      "browser_errors": [],
+      "body": ""
+    }
+  ],
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\effect-record-queue-2026-10-03T11-57-14-661Z"
+}

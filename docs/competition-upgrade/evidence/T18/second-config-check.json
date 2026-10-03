@@ -1,0 +1,56 @@
+{
+  "steps": [
+    {
+      "step": "第二配置：仅用既有接口建项目（无代码改动）",
+      "ok": true,
+      "detail": "HTTP 200 code=T18-CFG-6fa308"
+    },
+    {
+      "step": "第二配置：新计量单位（延米）建分项",
+      "ok": true,
+      "detail": "HTTP 200 unit=延米"
+    },
+    {
+      "step": "第二配置：上传影像走既有上传接口",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "step": "第二配置：建日报（产值/工程量按该项目单位）",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "step": "第二配置：提交复核（状态机不因项目而变）",
+      "ok": true,
+      "detail": "status=pending_review"
+    },
+    {
+      "step": "第二配置：P6 导入 + 对齐可用（映射按项目隔离）",
+      "ok": true,
+      "detail": "import HTTP 201、对齐 1 条"
+    },
+    {
+      "step": "第二配置：偏差扫描在第二项目上产出预警",
+      "ok": true,
+      "detail": "created=2"
+    },
+    {
+      "step": "权限隔离：只归属项目 A 的技术员看不到第二配置的数据",
+      "ok": true,
+      "detail": "HTTP 403 total=None"
+    },
+    {
+      "step": "权限隔离：技术员不能往第二配置写分项",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "step": "管理员可同时看到演示配置与第二配置",
+      "ok": true,
+      "detail": "项目数=5"
+    }
+  ],
+  "passed": 10,
+  "total": 10
+}

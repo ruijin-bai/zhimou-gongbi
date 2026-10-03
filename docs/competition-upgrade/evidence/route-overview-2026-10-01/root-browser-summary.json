@@ -1,0 +1,59 @@
+{
+  "evidence_scope": "Full actual App and actual RouteScene, synthetic static asset and explicit mocked API only; not real business binding or engineering measurement",
+  "origin": "http://127.0.0.1:3174",
+  "case_filter": null,
+  "passed": 9,
+  "failed": 0,
+  "case_groups": 9,
+  "session_count": 15,
+  "results": [
+    {
+      "name": "01 全App入口、资料口径、折叠出处与米制点位详情",
+      "passed": true,
+      "elapsed_ms": 1593
+    },
+    {
+      "name": "02 桩号搜索与结构物筛选，不造缺失结构物点位",
+      "passed": true,
+      "elapsed_ms": 4080
+    },
+    {
+      "name": "03 放大缩小、俯视立体及巡航实际改变场景",
+      "passed": true,
+      "elapsed_ms": 2175
+    },
+    {
+      "name": "03b 实际Canvas点位命中与拖动旋转，无伪造DOM标记",
+      "passed": true,
+      "elapsed_ms": 1501
+    },
+    {
+      "name": "04 数据加载占位、失败重试及不完整格式明确报错",
+      "passed": true,
+      "elapsed_ms": 3166
+    },
+    {
+      "name": "05 切换业务项目不生成空间绑定、不把业务风险叠加线路",
+      "passed": true,
+      "elapsed_ms": 1512
+    },
+    {
+      "name": "06 真实业务按钮导航到现有P6、预警、影像页，无空间参数伪绑定",
+      "passed": true,
+      "elapsed_ms": 3840
+    },
+    {
+      "name": "07 390px全App空间页、来源与点位详情无横向溢出",
+      "passed": true,
+      "elapsed_ms": 1090
+    },
+    {
+      "name": "08 项目经理与管理员均能进入，减少动效偏好禁巡航",
+      "passed": true,
+      "elapsed_ms": 1664
+    }
+  ],
+  "unmatched_api": [],
+  "external_requests": [],
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\route-overview-tests\\2026-10-01T23-17-04-308Z"
+}

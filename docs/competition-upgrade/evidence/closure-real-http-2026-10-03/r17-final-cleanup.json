@@ -1,0 +1,10 @@
+{
+  "checked_at": "2026-10-03T00:09:30.6309209Z",
+  "run": "mainline-pg-20261003T000705Z-9209354c3346",
+  "container_absent": true,
+  "owned_helpers_absent": true,
+  "owned_ports_closed": [
+    53892,
+    53891
+  ]
+}

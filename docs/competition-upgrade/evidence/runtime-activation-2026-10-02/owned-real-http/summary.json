@@ -1,0 +1,98 @@
+{
+  "status": "passed",
+  "run_root": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T102950Z-17ba950d0a5f",
+  "image": "postgres:15-alpine",
+  "container": "zhimou_m11_pg_17ba950d0a5f438d9672ff1e0733770e",
+  "started_at": "2026-10-02T10:29:50.609407+00:00",
+  "steps": [
+    {
+      "step": "container-create",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T102950Z-17ba950d0a5f\\logs\\00-container-create.log",
+      "seconds": 0.407
+    },
+    {
+      "step": "container-port",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T102950Z-17ba950d0a5f\\logs\\01-container-port.log",
+      "seconds": 0.125
+    },
+    {
+      "step": "postgres-ready",
+      "exit_code": 2,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T102950Z-17ba950d0a5f\\logs\\02-postgres-ready.log",
+      "seconds": 0.218
+    },
+    {
+      "step": "postgres-ready",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T102950Z-17ba950d0a5f\\logs\\03-postgres-ready.log",
+      "seconds": 0.202
+    },
+    {
+      "step": "migration-head",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T102950Z-17ba950d0a5f\\logs\\04-migration-head.log",
+      "seconds": 6.766
+    },
+    {
+      "step": "postgres-target",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T102950Z-17ba950d0a5f\\logs\\05-postgres-target.log",
+      "seconds": 1.069
+    },
+    {
+      "step": "schema-diff",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T102950Z-17ba950d0a5f\\logs\\06-schema-diff.log",
+      "seconds": 1.832
+    },
+    {
+      "step": "decision-fixture",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T102950Z-17ba950d0a5f\\logs\\07-decision-fixture.log",
+      "seconds": 3.075
+    },
+    {
+      "step": "three-role-real-browser",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T102950Z-17ba950d0a5f\\logs\\08-three-role-real-browser.log",
+      "seconds": 27.566
+    },
+    {
+      "step": "owned-container-identity",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T102950Z-17ba950d0a5f\\logs\\09-owned-container-identity.log",
+      "seconds": 0.155
+    },
+    {
+      "step": "owned-container-remove",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T102950Z-17ba950d0a5f\\logs\\10-owned-container-remove.log",
+      "seconds": 0.489
+    }
+  ],
+  "restore_requested": false,
+  "scope": "Owned synthetic PG + actual app.main lifespan and three-role browser; no business API mocks",
+  "pytest_targets": [],
+  "full_app": {
+    "health_ready": true,
+    "paths": 177,
+    "decision_endpoints_registered": true,
+    "lifespan_enabled": true,
+    "http_port": 49810
+  },
+  "owned_helpers": [
+    {
+      "name": "owned-vite",
+      "pid": 40708,
+      "terminal": true
+    },
+    {
+      "name": "owned-full-app",
+      "pid": 47036,
+      "terminal": true
+    }
+  ],
+  "cleanup": "owned container removed; runtime evidence retained"
+}

@@ -1,0 +1,6 @@
+dialect        = postgresql
+alembic_version= ['046_measure_decisions']
+public tables  = 44
+code head      = ['046_measure_decisions']
+OK：目标库是真实 PostgreSQL，且迁移 head 与代码一致
+

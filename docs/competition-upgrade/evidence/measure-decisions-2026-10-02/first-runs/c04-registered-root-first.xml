@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="3" time="29.664" timestamp="2026-10-02T09:43:20.750395+01:00" hostname="LAPTOP-KDI6RNRJ"><testcase classname="tests.test_measure_decisions_registered" name="test_registered_decision_dispatch_implementation_and_independent_review" time="13.240"><failure message="AssertionError: assert '80.000' == '80'&#10;  &#10;  - 80&#10;  + 80.000">def test_registered_decision_dispatch_implementation_and_independent_review():
+        async def case(db, ids):
+            app, identity = _app(db, ids)
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://synthetic") as client:
+                prefix = "/api/v1/measure-decisions"
+                params = dict(project_id=ids["project"], import_id=ids["plan"], p6_task_id=ids["activity"],
+                    as_of=DAY.isoformat(), fact_cutoff=CUTOFF.isoformat())
+                context = await client.get(prefix + "/context", params=params)
+                assert context.status_code == 200 and context.headers["cache-control"] == "private, no-store"
+                assert context.json()["data"]["task_options"][0]["remaining_quantity"] == "80"
+                data = (await _payload(db, ids)).model_dump(mode="json", by_alias=True)
+                saved = await client.post(prefix, json=data)
+                assert saved.status_code == 200, saved.text
+                decision = saved.json()["data"]
+                assert (await client.post(prefix, json=data)).json()["data"]["id"] == decision["id"]
+                assert len((await client.get(prefix, params=params)).json()["data"]) == 1
+                issue_path = f"/api/v1/issues/{decision['issue_id']}/transition"
+                identity["id"] = ids["admin"]
+                result = await client.post(issue_path, json={"action": "dispatch", "expected_version": 1})
+                assert result.status_code == 200, result.text
+                identity["id"] = ids["tech"]
+                result = await client.post(issue_path, json={"action": "start", "expected_version": 2})
+                assert result.status_code == 200, result.text
+                result = await client.post(issue_path, json={"action": "submit_review", "expected_version": 3,
+                    "rectification_note": "合成实施后提请独立复查", "rectification_image_id": ids["images"][1]})
+                assert result.status_code == 200, result.text
+                decision["issue"] = result.json()["data"]
+                await _observed(db, ids)
+                await db.commit()
+                identity["id"] = ids["reviewer"]
+                review = _review_data(ids, decision, production_shifts="7.5", preparation_shifts="0.5",
+                    measurement_basis="合成岗位工时单据，非实际项目", assessment="observed_improvement").model_dump(mode="json")
+                result = await client.post(f"{prefix}/{decision['id']}/reviews", json=review)
+                assert result.status_code == 200, result.text
+                closed = result.json()["data"]
+                assert closed["issue"]["status"] == "closed" and closed["issue"]["version"] == 5
+                observation = closed["reviews"][0]
+                assert observation["production_shifts"] == "7.5" and observation["preparation_shifts"] == "0.5"
+                assert observation["cost_amount"] is None
+                assert observation["snapshot"]["comparison"]["production_shifts_delta"] == "-0.5"
+                assert observation["snapshot"]["comparison"]["cost_delta"] is None
+                retry = await client.post(f"{prefix}/{decision['id']}/reviews", json=review)
+                assert retry.status_code == 200 and len(retry.json()["data"]["reviews"]) == 1
+                reread = await client.get(f"{prefix}/by-issue/{decision['issue_id']}")
+                assert reread.json()["data"]["comparison_snapshot"] == decision["comparison_snapshot"]
+&gt;       _run(case)
+
+tests\test_measure_decisions_registered.py:75: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_measure_decisions.py:70: in _run
+    asyncio.run(run())
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:196: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:119: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests\test_measure_decisions.py:67: in run
+    await case(db, await _setup(db))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = &lt;sqlalchemy.ext.asyncio.session.AsyncSession object at 0x00000292FE813B10&gt;
+ids = {'project': 'ca551f99-c384-4177-af71-8d0709c2b5c8', 'other': '810f3e89-6538-41d7-b810-0c03254f272d', 'admin': '8334f078-0380-46c8-b9ce-7734d2b96929', 'tech': '8432c237-6e9d-44fc-b8d2-c7918e4983ac', ...}
+
+    async def case(db, ids):
+        app, identity = _app(db, ids)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://synthetic") as client:
+            prefix = "/api/v1/measure-decisions"
+            params = dict(project_id=ids["project"], import_id=ids["plan"], p6_task_id=ids["activity"],
+                as_of=DAY.isoformat(), fact_cutoff=CUTOFF.isoformat())
+            context = await client.get(prefix + "/context", params=params)
+            assert context.status_code == 200 and context.headers["cache-control"] == "private, no-store"
+&gt;           assert context.json()["data"]["task_options"][0]["remaining_quantity"] == "80"
+E           AssertionError: assert '80.000' == '80'
+E             
+E             - 80
+E             + 80.000
+
+tests\test_measure_decisions_registered.py:39: AssertionError</failure></testcase><testcase classname="tests.test_measure_decisions_registered" name="test_registered_router_rejects_current_cross_project_and_read_only_actors" time="3.922" /><testcase classname="tests.test_measure_decisions_registered" name="test_registered_context_requires_explicit_timezone_and_post_rejects_client_calculation" time="6.110" /></testsuite></testsuites>

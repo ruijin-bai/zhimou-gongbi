@@ -1,0 +1,35 @@
+PASS actual joint-image mode reaches the production provider protocol with frozen original and same-task record citations
+PASS 390px joint results place AI before visible rule counts and titles, with every rule citation and suggestion available on expansion
+PASS actual citation dialogs identify saved record versions and exact original bytes
+PASS joint suggestion only appends an unconfirmed daily draft before explicit UI save
+PASS actual cited report AI generation preserves saved and unsaved manual body fields
+PASS 390px compact report facts retain separate values, source nature and full-scope missing prices, with unchanged frozen dialogs
+PASS report measurements and reference dialogs match the exact frozen ledger, task and currencies
+PASS explicit report adoption rechecks latest context, confirms summary and saves only on the UI save action
+PASS saved report source list and integrity remain independently readable through actual HTTP and UI
+PASS actual loopback provider failure shows only valid frozen rules with details open, without claiming an AI result
+PASS controller replacement of an owned synthetic original invalidates a current joint review and disables adoption
+PASS integration has only explicit joint/report draft writes and no external browser or failing business HTTP requests
+{
+  "status": "passed",
+  "cases": 12,
+  "passed": 12,
+  "failed": 0,
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T120732Z-6fb22910e312\\joint-report-ux-real-ui-2026-10-02T12-08-00-744Z",
+  "ids": {
+    "project": "1322f30f-2258-4d08-badc-10eb118e2d37",
+    "workpoint": "0e49675e-a7bc-4145-a2fd-966c50b96d91",
+    "work_task": "5ffd2bb4-d04f-4697-afea-2dfa5cd9498f",
+    "daily_log": "8a3e69e5-d3c9-4e8f-b6ac-3ffab7ce9874",
+    "report": "b8f6b340-10bf-4475-a5a7-c4ae2b8e3e85",
+    "image_ids": [
+      "4e638291-9dcd-4ba6-b427-5d48a45c46c2",
+      "5e87b6fe-a26b-4e81-aa55-b5d09dfb430f"
+    ],
+    "first_joint_review": "f3288902-44fb-4739-8b5c-5ade572243cd",
+    "current_joint_before_change": "4d54c86a-6279-47d7-96ea-11e82b32c8a3"
+  },
+  "original_invalidation_requested": true,
+  "api_errors": 0,
+  "external_requests": 0
+}

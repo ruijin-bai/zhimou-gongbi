@@ -1,0 +1,59 @@
+{
+  "synthetic": true,
+  "real_model_verified": false,
+  "mode": "valid",
+  "requests": 3,
+  "events": [
+    {
+      "event": "ready",
+      "port": 61259,
+      "at": "2026-10-02T11:42:04.380888+00:00",
+      "synthetic": true
+    },
+    {
+      "event": "completion",
+      "number": 1,
+      "mode": "valid",
+      "kind": "joint_images",
+      "request_sha256": "385666bd601727452c5a37e36486965663dedfcf1abe98c2d96b3c4807d4e698",
+      "image_count": 2,
+      "image_sha256": {
+        "101ef3d4-2dd3-429e-b2f4-007ed4d80ce4": "b578e0c8d309b09d23d0d1e572d9b422038f3b207fffd2630db567b7eca2ff4c",
+        "6ec48eb9-2a82-4e57-be08-66b379e74747": "a013473b5722fa95be8377e37da0dfb8705327e8c65d8ad88fbc151ba2e30bd9"
+      },
+      "source_count": 13,
+      "at": "2026-10-02T11:43:14.204794+00:00",
+      "synthetic": true
+    },
+    {
+      "event": "completion",
+      "number": 2,
+      "mode": "valid",
+      "kind": "report_narrative",
+      "request_sha256": "442729e340e5d0d0334d3b6ffd11f0530ba7c2c94477e05772562a3da6874258",
+      "measurement_count": 4,
+      "currencies": [
+        "NGN",
+        "USD"
+      ],
+      "context_sha256": "3859ed2e3124e3cc381a3b70728fe8d8dc9041332175bdc05dcb765067247f80",
+      "at": "2026-10-02T11:43:28.131554+00:00",
+      "synthetic": true
+    },
+    {
+      "event": "completion",
+      "number": 3,
+      "mode": "valid",
+      "kind": "joint_images",
+      "request_sha256": "42d37f7c82e20d1ebdfbbb0ae5a598501bbc3ff0700622f8ebf8632bd093fb5f",
+      "image_count": 2,
+      "image_sha256": {
+        "101ef3d4-2dd3-429e-b2f4-007ed4d80ce4": "b578e0c8d309b09d23d0d1e572d9b422038f3b207fffd2630db567b7eca2ff4c",
+        "6ec48eb9-2a82-4e57-be08-66b379e74747": "a013473b5722fa95be8377e37da0dfb8705327e8c65d8ad88fbc151ba2e30bd9"
+      },
+      "source_count": 13,
+      "at": "2026-10-02T11:43:37.148517+00:00",
+      "synthetic": true
+    }
+  ]
+}

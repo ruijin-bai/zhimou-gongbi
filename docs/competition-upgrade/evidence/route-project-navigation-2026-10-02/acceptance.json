@@ -1,0 +1,34 @@
+{
+  "status": "accepted-software-and-current-user-navigation",
+  "source_sha256": {
+    "frontend/src/App.tsx": "b4772b1a9b3055a550fb85fed3a05d1ab93b2557aa6eff31796276d2805cf97d",
+    "frontend/tools/e2e/frontend-route-overview.mjs": "dce7c399f0d1770fdaa9943ee50c17f5e2604c1ca23eb22ef04ada23f6269bb7",
+    "frontend/tools/e2e/route-project-session.mjs": "1e316069ea60df1ead5fa319f4655d1d1551509b8435cf80d07ba1e6a7b98c3f",
+    "frontend/tools/e2e/route-task-bindings.mjs": "32bf6eff8fcb6fb107cc3a3f1b1f3af37c0d8b5676355530fdb43bdae2ced3ec",
+    "frontend/tools/e2e/route-project-navigation.mjs": "74c3f4dfd36705b6552fdd9636a623fcc20767d5180e509bdcbabc406cc96a36"
+  },
+  "browser_groups": 38,
+  "backend_tests": 69,
+  "frontend_build": {
+    "exit_code": 0,
+    "unit_tests": 85,
+    "reachable_modules": 164,
+    "chunks": 45,
+    "chunk_cycles": 0
+  },
+  "actual_user_browser": {
+    "origin": "http://localhost:3000",
+    "before": "Other project remained at route URL with route heading and empty catalog",
+    "after": [
+      "SPFL: direct route URL returned to plan; no route entry or heading",
+      "IBETO: direct route URL returned to plan; no route entry or heading",
+      "Original Lekki selection restored; route entry visible only there"
+    ],
+    "original_owner_page": "Displayed request error (404) before patch; original backend not upgraded"
+  },
+  "source_migration_head": "045_task_spatial_bindings",
+  "original_business_data_changed": false,
+  "original_backend_restarted": false,
+  "push": false,
+  "c04_drafts_accepted": false
+}

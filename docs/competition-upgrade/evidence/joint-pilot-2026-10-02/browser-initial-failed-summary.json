@@ -1,0 +1,374 @@
+{
+  "scope": "Actual App; synthetic HTTP; no business data or real-effect claim",
+  "passed": 4,
+  "total": 6,
+  "results": [
+    {
+      "id": "sources-zero-null-and-wall-clock-1440",
+      "passed": false,
+      "error": "locator.waitFor: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('table', { name: '按来源分列的日报使用参考' }).getByText('0 分钟', { exact: true }) to be visible\u001b[22m\n\n    at D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\tools\\e2e\\frontend-pilot-reference.mjs:77:52\n    at async run (D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\tools\\e2e\\frontend-pilot-reference.mjs:65:9)\n    at async file:///D:/%E6%A1%8C%E9%9D%A2/CHEC/%E7%AB%9E%E8%B5%9B/%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD+%E7%AB%9E%E8%B5%9B/%E4%BD%9C%E5%93%81%E5%BC%80%E5%8F%91/%E6%99%BA%E7%9C%B8%E5%B7%A5%E7%AC%94_%E4%BA%A7%E5%93%81%E5%BC%80%E5%8F%91_WB/zhimou_gongbi/frontend/tools/e2e/frontend-pilot-reference.mjs:74:38",
+      "calls": [
+        {
+          "p": "/projects",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/warnings/inbox/messages",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/kpi",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/pilot-metrics",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/multi-project-summary",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/dashboard/progress-trend",
+          "method": "GET",
+          "project": "syn-a"
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "oldHeld": false
+    },
+    {
+      "id": "sources-zero-null-and-wall-clock-390",
+      "passed": false,
+      "error": "locator.waitFor: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('table', { name: '按来源分列的日报使用参考' }).getByText('0 分钟', { exact: true }) to be visible\u001b[22m\n\n    at D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\tools\\e2e\\frontend-pilot-reference.mjs:77:52\n    at async run (D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\tools\\e2e\\frontend-pilot-reference.mjs:65:9)\n    at async file:///D:/%E6%A1%8C%E9%9D%A2/CHEC/%E7%AB%9E%E8%B5%9B/%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD+%E7%AB%9E%E8%B5%9B/%E4%BD%9C%E5%93%81%E5%BC%80%E5%8F%91/%E6%99%BA%E7%9C%B8%E5%B7%A5%E7%AC%94_%E4%BA%A7%E5%93%81%E5%BC%80%E5%8F%91_WB/zhimou_gongbi/frontend/tools/e2e/frontend-pilot-reference.mjs:74:38",
+      "calls": [
+        {
+          "p": "/projects",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/warnings/inbox/messages",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/kpi",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/pilot-metrics",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/multi-project-summary",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/dashboard/progress-trend",
+          "method": "GET",
+          "project": "syn-a"
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "oldHeld": false
+    },
+    {
+      "id": "old-api-does-not-render-false-effectiveness",
+      "passed": true,
+      "calls": [
+        {
+          "p": "/projects",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/warnings/inbox/messages",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/kpi",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/pilot-metrics",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/multi-project-summary",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/dashboard/progress-trend",
+          "method": "GET",
+          "project": "syn-a"
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "oldHeld": false
+    },
+    {
+      "id": "failure-is-visible",
+      "passed": true,
+      "calls": [
+        {
+          "p": "/projects",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/warnings/inbox/messages",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/kpi",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/pilot-metrics",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/multi-project-summary",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/dashboard/progress-trend",
+          "method": "GET",
+          "project": "syn-a"
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "oldHeld": false
+    },
+    {
+      "id": "project-change-removes-old-stats",
+      "passed": true,
+      "calls": [
+        {
+          "p": "/projects",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/warnings/inbox/messages",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/kpi",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/pilot-metrics",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/multi-project-summary",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/dashboard/progress-trend",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings/inbox/messages",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/dashboard/kpi",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/dashboard/pilot-metrics",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/dashboard/multi-project-summary",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/dashboard/progress-trend",
+          "method": "GET",
+          "project": "syn-b"
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "oldHeld": false
+    },
+    {
+      "id": "late-response-cannot-enter-other-project",
+      "passed": true,
+      "calls": [
+        {
+          "p": "/projects",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/warnings/inbox/messages",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/kpi",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/pilot-metrics",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/multi-project-summary",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/dashboard/progress-trend",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings/inbox/messages",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/dashboard/kpi",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/dashboard/pilot-metrics",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/dashboard/multi-project-summary",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/dashboard/progress-trend",
+          "method": "GET",
+          "project": "syn-b"
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "oldHeld": true
+    }
+  ],
+  "out": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\pilot-reference\\2026-10-02T00-21-14-451Z"
+}

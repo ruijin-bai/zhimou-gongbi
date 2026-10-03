@@ -1,0 +1,579 @@
+/** R14 task-evidence handoff and retained R13/C02 UI replay. Synthetic APIs only; no env, proxy, original uploads or live writes. */
+import assert from 'node:assert/strict'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { chromium } from 'playwright'
+
+const base = process.env.P6_RISK_UI_BASE || 'http://127.0.0.1:3174'
+const parsedBase = new URL(base)
+assert.ok(['127.0.0.1', 'localhost'].includes(parsedBase.hostname) && !['3000', '8000', '8001'].includes(parsedBase.port), 'only explicitly isolated loopback preview is allowed')
+const port = Number(parsedBase.port), origin = parsedBase.origin
+const output = resolve('output/playwright', `task-evidence-${new Date().toISOString().replace(/[:.]/g, '-')}`)
+await mkdir(output, { recursive: true })
+const browser = await chromium.launch()
+const a = { id: 'risk-project-a', name: '合成风险项目 A', code: 'RA', status: 'active', is_active: true }
+const b = { ...a, id: 'risk-project-b', name: '合成风险项目 B', code: 'RB' }
+const user = { id: 'risk-manager-a', role: 'manager', username: 'risk-manager', full_name: '合成经理 A', project_ids: [a.id, b.id] }
+const newUser = { ...user, id: 'risk-manager-new', username: 'risk-new', full_name: '合成新经理', project_ids: [b.id] }
+const batches = (pid) => [1, 2].map(i => ({ id: `${pid}-import-${i}`, project_id: pid, file_name: `合成固定计划 V${i}.xer`, xer_project_name: '合成P6计划', task_count: 3, aligned_count: 1, imported_at: `2026-09-2${i}T09:00:00Z`, task_total: 3, aligned_total: 1, excluded_total: 0 }))
+const tasks = (pid, iid = batches(pid)[0].id) => ['PILE', 'START', 'MILE'].map((code, i) => ({
+  id: `${iid}-internal-${i + 1}`, task_id: `source-id-${i + 1}`, task_code: `${code}-01`, task_name: ['桩基施工', '上部结构开工', '节点交付'][i],
+  wbs_path: '桥梁 / 主线', planned_start: '2026-09-01', planned_end: '2026-09-28', planned_duration_days: null, planned_quantity: 100,
+  quantity_unit: 'm³', phys_complete_pct: null, workpoint_id: 'risk-wp', workpoint_name: '合成桥梁部位', align_method: 'manual', align_confidence: 'high', excluded: false,
+}))
+const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r }); return { promise, resolve, used: false, delivered: false } }
+const results = []
+function decisionContext(pid, iid, taskId, query, options, newActor) {
+  const risk = assessment(pid, iid, taskId, query, options, newActor)
+  return { project_id: options.decisionWrongScope ? b.id : pid, import_id: iid, p6_task_id: taskId, as_of: risk.as_of, fact_cutoff: risk.fact_cutoff, context_sha256: 'b'.repeat(64), risk,
+    task_options: (options.multipleTasks ? [1, 2] : [1]).map(index => ({ id: `${pid === b.id ? 'b-' : ''}risk-work-task-${index}`, workpoint_id: 'risk-wp', name: `${pid === b.id ? 'B项目' : ''}合成施工任务${index}`, code: `施工-${index}`, unit: options.unknownTarget ? null : 'm³', metric_code: 'quantity', source_kind: 'synthetic', remaining_quantity: options.unknown || options.unknownTarget || options.incomparable ? null : index === 1 || options.sameTaskQuantity ? '40' : '20', configuration: { target_quantity: index === 1 ? '100' : '30' }, mappings: [{ id: `synthetic-mapping-${index}`, confirmed_at: '2026-09-20T12:00:00Z' }], ledger: { actuals: [] } })) }
+}
+function decisionFromInput(body, index, options, newActor) {
+  const query = new URLSearchParams({ as_of: body.as_of, fact_cutoff: body.fact_cutoff })
+  const input = { ...body.comparison, measures: body.comparison.measures.map(option => ({ ...option })) }
+  const results = input.measures.map(option => {
+    const valid = option.productivity != null && Number(option.productivity) > 0 && option.preparationShifts != null && option.basis.trim()
+    const production = valid ? Math.ceil(Number(input.remainingQuantity) / Number(option.productivity)) : null
+    const total = production == null ? null : production + Number(option.preparationShifts)
+    return { option_id: option.id, name: option.name, production_shifts: production, total_shifts: total, window_gap: input.availableShifts == null || total == null ? null : Math.max(0, total - Number(input.availableShifts)), incremental_cost: production == null || option.mobilizationCost == null || option.incrementalCostPerShift == null || !input.currency ? null : String(Number(option.mobilizationCost) + production * Number(option.incrementalCostPerShift)), currency: input.currency, errors: valid ? [] : ['合成备选未补齐'], gaps: [] }
+  })
+  const issue = { ...body.issue, id: `synthetic-decision-issue-${index}`, project_id: body.project_id, work_task_id: body.work_task_id, workpoint_id: 'risk-wp', status: 'open', version: 1, round: 1 }
+  return { ...body, id: `synthetic-decision-${index}`, context_sha256: body.expected_context_sha256, context_snapshot: decisionContext(body.project_id, body.import_id, body.p6_task_id, query, options, newActor), comparison_snapshot: { version: 'measure_comparison_v1', input, quantity_basis: body.quantity_basis, quantity_note: body.quantity_note, results }, issue_id: issue.id, issue, reviews: [], created_at: '2026-10-02T12:00:00Z', created_by: newActor ? newUser.id : user.id }
+}
+function assessment(pid, iid, taskId, query, options, isNewActor) {
+  const list = tasks(pid, iid), selected = list.find(t => t.id === taskId), root = list[0], milestone = list[2]
+  const cutoff = query.get('fact_cutoff') || '2026-10-01T20:00:00Z'
+  const exactCutoff = cutoff.length === 10 ? `${cutoff}T23:59:59Z` : /Z$/.test(cutoff) ? cutoff : new Date(cutoff).toISOString()
+  const unknown = options.unknown || taskId !== root.id
+  const relation = { relation_id: 'risk-rel-fs', predecessor_id: root.id, successor_id: milestone.id, relation_type: 'FS', lag_hours: 8, statement: '前作业完成约束后作业开始，须确认交接条件。' }
+  const result = {
+    project_id: options.wrongScope ? 'wrong-project' : pid, import_id: iid, p6_task_id: taskId,
+    task_code: selected?.task_code || '', task_name: selected?.task_name || '', as_of: query.get('as_of') || '2026-10-01', fact_cutoff: exactCutoff, rule_version: 'p6-risk-v1',
+    headline: isNewActor ? '新账号当前研判' : pid === b.id ? 'B项目当前节点研判' : iid.endsWith('-2') ? '第二批次当前节点研判' : taskId !== root.id ? '当前交付节点待核对' : '桩基未完成，优先核对节点交接',
+    severity: unknown ? 'info' : 'critical',
+    reasons: unknown ? [{ code: 'FACT_MISSING', label: '当前实绩未知', detail: '未取得同任务已批准净实绩，不能当作零完成。' }] : [{ code: 'P6_TASK_OVERDUE', label: '已过完成日且批准量未完成', detail: '计划完成日 2026-09-28；批准净实绩完成率 60%，请核对交接安排。' }, { code: 'P6_FLOAT_EXHAUSTED', label: 'P6导出浮时低于阈值', detail: '导出总浮时 0 小时，未重算排程。' }, { code: 'PLAN_CURVE_UNAVAILABLE', label: '过程计划偏差待核', detail: '日期线性位置仅供参考。' }],
+    actual: { target_quantity: options.unknownTarget ? null : 100, net_quantity: unknown ? null : options.zero ? 0 : 60, unit: options.unknownTarget ? null : 'm³', actual_percent: unknown ? null : options.zero ? 0 : 60, evidence_status: options.incomparable ? 'incomparable' : unknown ? 'missing' : 'known' },
+    authority: { criticality_basis: 'p6_export', is_critical: unknown ? null : true, total_float_hours: unknown ? null : 0, free_float_hours: null, calendar_status: 'raw_only', plan_curve_status: 'unavailable', planned_percent_reference: 80, percent_gap: null, impact_days: null, forecast_finish: null, plan_known_at_cutoff: !options.laterPlan, source_verification: options.legacy ? 'legacy_unknown' : 'captured' },
+    successors: taskId !== root.id ? [] : [{ p6_task_id: milestone.id, task_code: milestone.task_code, task_name: milestone.task_name, is_milestone: true, milestone_type: 'finish', path: [relation], implication: '可能影响交付节点的交接条件，需核对责任人。' }, ...(options.startRelations ? [{ p6_task_id: list[1].id, task_code: list[1].task_code, task_name: list[1].task_name, is_milestone: false, milestone_type: null, path: ['SS', 'SF'].map((kind, i) => ({ ...relation, relation_id: `risk-rel-${kind}`, successor_id: list[1].id, relation_type: kind, lag_hours: i === 0 ? 0 : null, statement: kind === 'SS' ? '前作业开始约束后作业开始，完成落后不能直接认定后继延期。' : '前作业开始约束后作业完成，须核对开始事实。' })), implication: '路径从开始事件出发，需核对开始事实。' }] : [])],
+    network: { has_cycle: !!options.cycle, truncated: !!options.truncated, unresolved_relation_count: options.unresolved ? 2 : 0 },
+    evidence_refs: { source_sha256: 'a'.repeat(64), data_date: '2026-09-22', source_row_number: 19, entry_ids: ['risk-entry-1'], mapping_ids: ['risk-mapping-1'], work_task_ids: options.multipleTasks ? ['risk-work-task-1', 'risk-work-task-2'] : ['risk-work-task-1'], relation_ids: ['risk-rel-fs'] },
+    missing_inputs: ['已解码工作时段及例外日', '权威计划曲线'],
+    manager_actions: [{ code: 'VERIFY_INPUTS', label: '补齐风险研判依据', detail: '核对批准事实、计划曲线与日历出处。', target_p6_task_ids: [taskId] }, { code: 'COORDINATE_SUCCESSORS', label: '核对后继交接安排', detail: '与后继责任人确认开始和完成交接条件，落实协调安排。', target_p6_task_ids: [milestone.id] }],
+  }
+  if (options.impactBranch && taskId === root.id) {
+    const first = { ...relation, relation_id: 'impact-ss', successor_id: list[1].id, relation_type: 'SS', lag_hours: 0, statement: '开始约束开始，合成来源0小时' }
+    const second = { ...relation, relation_id: 'impact-ff', predecessor_id: list[1].id, relation_type: 'FF', lag_hours: -8, statement: '完成约束完成，合成来源负8小时' }
+    result.successors = [{ p6_task_id: list[1].id, task_code: list[1].task_code, task_name: list[1].task_name, is_milestone: false, milestone_type: null, path: [first], implication: '开始事实须核对' }, { ...result.successors[0], path: [first, second] }]
+  }
+  if (options.impactLarge && taskId === root.id) result.successors = Array.from({ length: 200 }, (_, i) => ({ p6_task_id: `impact-synthetic-${i}`, task_code: `NODE-${i}`, task_name: `合成交接${i}`, is_milestone: i >= 196, milestone_type: i >= 196 ? 'finish' : null, path: [{ ...relation, relation_id: `impact-edge-${i}`, successor_id: `impact-synthetic-${i}`, lag_hours: null }], implication: '仅合成依赖' }))
+  if (options.noTaskRefs) result.evidence_refs.work_task_ids = []
+  if (options.wrongRiskMicros) result.fact_cutoff = result.fact_cutoff.replace('.123456Z', '.123457Z')
+  return result
+}
+
+async function session(options = {}) {
+  const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: options.mobile ? 390 : 1440, height: options.mobile ? 844 : 1000 }, timezoneId: 'Africa/Lagos' })
+  const actor = { ...user, role: options.role || user.role }
+  await context.addInitScript(({ actor, pid, origin }) => {
+    if (location.origin === origin && !sessionStorage.getItem('synthetic-risk-initialized')) {
+      localStorage.setItem('token', 'synthetic-risk-token'); localStorage.setItem('user', JSON.stringify(actor)); localStorage.setItem('currentProjectId', pid); sessionStorage.setItem('synthetic-risk-initialized', '1')
+    }
+  }, { actor, pid: a.id, origin })
+  const state = { reads: [], writes: [], errors: [], external: [], unexpected: [], decisions: [], riskCount: 0, actorChanged: false, ownersUnavailable: !!options.ownersUnavailable, gates: options.gates || {}, options }
+  await context.route('**/*', async route => {
+    const req = route.request(), url = new URL(req.url()), path = url.pathname.replace(/^\/api\/v1/, ''), method = req.method(), pid = url.searchParams.get('project_id') || a.id
+    if (url.origin !== origin) { state.external.push(url.origin); return route.abort() }
+    if (!url.pathname.startsWith('/api/')) return route.continue()
+    state.reads.push({ path, query: url.search, method, pid, authorization: req.headers().authorization })
+    const reply = async (data, status = 200, message = 'synthetic risk replay') => { try { await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code: status, message, data }) }) } catch { /* prior request may be deliberately aborted after a scope change */ } }
+    if (path === '/auth/login' && method === 'POST') { assert.deepEqual(req.postDataJSON(), { username: 'synthetic-new-account', password: 'synthetic-only' }); state.actorChanged = true; return reply({ access_token: 'synthetic-risk-new-token', user: newUser }) }
+    if (method !== 'GET') {
+      const payload = req.postDataJSON(); state.writes.push({ path, payload })
+      if (path === '/measure-decisions' && method === 'POST') {
+        assert.ok(/^[0-9a-f-]{36}$/.test(payload.request_id)); assert.equal(payload.expected_context_sha256, 'b'.repeat(64))
+        assert.ok(['risk-work-task-1', 'risk-work-task-2'].includes(payload.work_task_id))
+        assert.equal('results' in payload.comparison, false, 'Client must not post calculated results')
+        assert.equal('computed' in payload, false)
+        assert.ok(payload.selection_reason.trim() && payload.review_goal.trim() && payload.issue.owner_id)
+        if (options.decisionFail && state.writes.filter(write => write.path === path).length === 1) return reply(null, 503, '合成决定保存失败')
+        const previous = state.decisions.find(row => row.request_id === payload.request_id)
+        const row = previous || decisionFromInput(payload, state.decisions.length + 1, options, state.actorChanged)
+        if (!previous) state.decisions.push(row)
+        const gate = state.gates.decision
+        if (gate && !gate.used) { gate.used = true; await gate.promise }
+        await reply(row)
+        if (gate) gate.delivered = true
+        return
+      }
+      if (path !== '/issues' || method !== 'POST') { state.unexpected.push({ path, method }); return route.abort() }
+      if (options.issueFail && state.writes.filter(w => w.path === '/issues').length === 1) return reply(null, 503, '合成协调登记失败')
+      const gate = state.gates.issue
+      if (gate && !gate.used) { gate.used = true; await gate.promise }
+      await reply({ id: 'risk-created-issue', project_id: payload.project_id, ...payload, status: 'open', version: 1 })
+      if (gate) gate.delivered = true
+      return
+    }
+    if (path === '/projects') return reply(state.actorChanged ? [b] : [a, b])
+    if (path === '/workpoints' || path === '/workpoints/tree') return reply([{ id: 'risk-wp', project_id: pid, name: '合成桥梁部位', node_type: 'subdivision', children: [] }])
+    if (path === '/issues/owners') return state.ownersUnavailable ? reply(null, 503, '合成责任人接口不可用') : reply([{ id: 'risk-owner', name: '合成节点责任人', role: 'technician' }])
+    if (path === '/images') return reply({ items: [], total: 0 })
+    if (path === '/measure-decisions/context') {
+      const iid = url.searchParams.get('import_id'), taskId = url.searchParams.get('p6_task_id')
+      assert.ok(tasks(pid, iid).some(task => task.id === taskId), 'Decision context must use an internal task in the selected batch')
+      const data = decisionContext(pid, iid, taskId, url.searchParams, options, state.actorChanged)
+      const gate = state.gates.decisionContext
+      if (gate && !gate.used && pid === a.id && !state.actorChanged) { gate.used = true; await gate.promise; await reply(data); gate.delivered = true; return }
+      return reply(data)
+    }
+    if (path === '/measure-decisions') {
+      assert.equal(url.searchParams.has('as_of'), false, 'Saved decisions must not be filtered by the new dynamic construction date')
+      assert.equal(url.searchParams.has('fact_cutoff'), false, 'Saved decisions must keep each original knowledge cutoff')
+      return reply(state.decisions.filter(row => row.project_id === pid && row.import_id === url.searchParams.get('import_id') && row.p6_task_id === url.searchParams.get('p6_task_id')))
+    }
+
+    const centerItems = (ids) => ids.filter(id => ['risk-work-task-1', 'risk-work-task-2'].includes(id)).map((id, i) => ({ work_task_id: id, project_id: pid, workpoint_id: 'risk-wp', process_code: `施工-${id.endsWith('2') ? 2 : 1}`, process_name: `合成施工任务${id.endsWith('2') ? 2 : 1}`, metric_code: 'quantity', unit: 'm³', status: 'open', source_kind: 'synthetic', target_quantity: 100, plans: [{ mapping_id: 'risk-mapping-1', p6_task_id: tasks(pid)[0].id, import_id: batches(pid)[0].id, task_code: 'PILE-01', task_name: '桩基施工', allocation_ratio: 1, version_number: 1 }], actuals: [{ metric_code: 'quantity', unit: 'm³', source_kind: 'synthetic', net_quantity: 60, entry_count: 1 }], actual_total: 60, evidence: { daily_log_count: 1, image_count: 1, has_evidence: true }, todos: [], data_gaps: [], report_hint: '合成来源任务' }))
+    const normalizedCutoff = value => !value ? null : value.length === 10 ? `${value}T23:59:59.999999` : value.replace(/Z$/, '')
+    if (path === '/ledger/task-center') {
+      const gate = state.gates.center
+      if (gate && !gate.used) { gate.used = true; await gate.promise }
+      const requested = url.searchParams.getAll('work_task_id')
+      const ids = requested.length ? requested : ['risk-work-task-1', 'risk-work-task-2']
+      const items = options.missingSourceTask ? [] : centerItems(ids)
+      const value = { project_id: options.wrongCenter ? b.id : pid, as_of: url.searchParams.get('as_of'), fact_cutoff: normalizedCutoff(url.searchParams.get('fact_cutoff')), items, summary: { task_count: items.length, with_actual: items.length, without_actual: 0, without_evidence: 0, with_todos: 0 }, notes: [] }
+      await reply(value); if (gate) gate.delivered = true; return
+    }
+    if (path === '/ledger/tasks') return reply({ items: centerItems(['risk-work-task-1', 'risk-work-task-2']).map(item => ({ ...item, id: item.work_task_id })) })
+    if (path === '/data-assets/overview') return reply({ summary: { approved_log_count: 0, workpoint_count: 0 }, ledger: { amounts: [], approved_logs_without_ledger: [], entries_without_price: 0 }, fields: [], metrics: [], records: [] })
+    if (path === '/daily-logs/verification-summary') return reply({ total: 0, intact: 0, tampered: 0, unsigned: 0, coverage_percent: 0 })
+    if (path === '/provenance/summary') return reply({ project_id: pid, scope: 'current_project', daily_logs: {}, site_images: {}, total: { daily_logs: 0, site_images: 0 }, real_totals: { daily_logs: 0, site_images: 0 }, definitions: {}, caveats: ['合成验收项目，没有真实成效样本'] })
+    const sourceMatch = path.match(/^\/ledger\/tasks\/([^/]+)\/entries$/)
+    if (sourceMatch) {
+      const gate = state.gates.source
+      if (gate && !gate.used) { gate.used = true; await gate.promise }
+      const count = state.reads.filter(r => r.path === path).length
+      if (options.sourceFail && count === 1) return reply(null, 503, '合成来源读取失败')
+      const id = decodeURIComponent(sourceMatch[1]), offset = Number(url.searchParams.get('offset') || 0)
+      const entry = { id: 'synthetic-entry-original', work_task_id: id, metric_code: 'quantity', unit: 'm³', quantity: '60', occurrence_date: '2026-10-01', released_at: '2026-10-01T07:00:00', source_log_id: options.noSourceLog ? null : 'synthetic-approved-log', source_revision: 3, source_kind: 'synthetic', evidence_image_ids: ['synthetic-evidence-image'], kind: 'original', corrects_entry_id: null }
+      let entries = options.noSourceRows ? [] : [entry]
+      if (options.sourceCorrections) entries.push({ ...entry, id: 'synthetic-entry-reversal', kind: 'reversal', quantity: '-60', corrects_entry_id: entry.id }, { ...entry, id: 'synthetic-entry-replacement', kind: 'replacement', quantity: '55', corrects_entry_id: entry.id })
+      if (options.sourcePaged && offset === 0) entries = Array.from({ length: 50 }, (_, i) => ({ ...entry, id: `synthetic-entry-page-${i}`, source_log_id: null }))
+      if (options.sourcePaged && offset > 0) entries = [{ ...entry, id: 'synthetic-entry-page-last' }]
+      await reply({ project_id: options.wrongSources ? b.id : pid, work_task_id: id, as_of: url.searchParams.get('as_of'), fact_cutoff: normalizedCutoff(url.searchParams.get('fact_cutoff')), items: entries, offset, has_more: !!options.sourcePaged && offset === 0 })
+      if (gate) gate.delivered = true; return
+    }
+    if (path === '/daily-logs/synthetic-approved-log') return options.logMissing ? reply(null, 404, '合成来源日报不可访问') : reply({ id: 'synthetic-approved-log', project_id: pid, workpoint_id: 'risk-wp', work_task_id: 'risk-work-task-1', date: '2026-10-01', status: 'submitted', version: 4, revision_number: options.sameLogRevision ? 3 : 4, quantity_done: 60, quantity_unit: 'm³', completion: '合成批准记录供办理链验收', construction_part: '合成桥梁部位', process: '桩基施工', crew: '合成班组', source_kind: 'synthetic', counts_as_real: false, image_count: 1, approved_by_name: '合成批准人', output_value_published_at: '2026-10-01T07:00:00Z', images: [{ id: 'synthetic-evidence-image', original_filename: '合成验收影像.png', recognition_status: 'pending', thumbnail_path: 'synthetic-only', file_path: 'synthetic-only' }] })
+    if (path === '/daily-logs/synthetic-approved-log/readiness') return reply({ ready: true, missing: [], image_count: 1 })
+    if (path === '/daily-logs/synthetic-approved-log/evidence-reviews') return reply([])
+    if (/^\/projects\/[^/]+\/dictionaries$/.test(path)) return reply({ crews: [], processes: [], units: ['m³'] })
+    if (path === '/vocabulary/units') return reply({ units: ['m³'] })
+    if (/^\/images\/synthetic-evidence-image\/(thumbnail|file)$/.test(path)) return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jz0kAAAAASUVORK5CYII=', 'base64') })
+
+    if (path === '/p6/imports') return reply(batches(pid))
+    if (path === '/p6/tasks') return reply({ items: tasks(pid, url.searchParams.get('import_id') || batches(pid)[0].id) })
+    if (path === '/p6/variance') {
+      const iid = url.searchParams.get('import_id') || batches(pid)[0].id
+      return reply({ project_id: pid, as_of: url.searchParams.get('as_of'), fact_cutoff: url.searchParams.get('fact_cutoff'), import: batches(pid).find(i => i.id === iid), summary: { task_total: 3, aligned_total: 1, excluded_total: 0, lagging_count: 1, on_track_count: 0, ahead_count: 0, no_data_count: 2, planned_quantity_total: null, actual_quantity_total: null, planned_value_total: null, actual_value_total: null }, items: tasks(pid, iid).map((task, index) => ({ ...task, task_id: task.task_id, p6_task_id: task.id, import_id: iid, actual_quantity: index === 0 ? 60 : null, quantity_gap: index === 0 ? 40 : null, planned_percent: null, actual_percent: index === 0 ? 60 : null, percent_gap: null, planned_finish: '2026-09-28', forecast_finish: null, schedule_gap_days: null, planned_value: null, actual_value: null, value_gap: null, status: index === 0 ? 'lagging' : 'no_data', note: null })), notes: [] })
+    }
+    const riskMatch = path.match(/^\/p6\/imports\/([^/]+)\/risk$/)
+    if (riskMatch) {
+      state.riskCount += 1
+      const iid = decodeURIComponent(riskMatch[1]), taskId = url.searchParams.get('p6_task_id')
+      if (!tasks(pid, iid).some(task => task.id === taskId)) return reply(null, 404, '批次内作业不存在')
+      const data = assessment(pid, iid, taskId, url.searchParams, options, state.actorChanged)
+      const gate = state.gates.risk
+      if (gate && !gate.used && pid === a.id && !iid.endsWith('-2') && !state.actorChanged) { gate.used = true; await gate.promise; await reply(data); gate.delivered = true; return }
+      if ((options.riskFail && state.riskCount === 1) || options.forbidden) return reply(null, options.forbidden ? 403 : 503, options.forbidden ? '当前研判未授权' : '合成研判读取失败')
+      return reply(data)
+    }
+    const importMatch = path.match(/^\/p6\/imports\/([^/]+)$/)
+    if (importMatch) return reply(batches(pid).find(i => i.id === decodeURIComponent(importMatch[1])))
+    if (path === '/dashboard/kpi') return reply({ active_workpoints: 1, today_personnel: 0, total_images: 0, total_workpoints: 1 })
+    if (path === '/dashboard/multi-project-summary') return reply([])
+    if (path === '/dashboard/pilot-metrics') return reply({ sample_size: 0, note: '合成工程验证' })
+    if (path === '/dashboard/progress-trend') return reply({ items: [], basis: 'actual_entries' })
+    if (path === '/issues/stats') return reply({ open: 0, dispatched: 0, rectifying: 0, resolved: 0, closed: 0, voided: 0, overdue: 0, total: 0, active: 0 })
+    if (path === '/issues/my-todo') return reply({ scope: 'none', scope_note: '', total: 0, items: [] })
+    if (path === '/issues') return reply([])
+    if (path === '/warnings/inbox/messages') return reply({ items: [], total: 0, unread: 0, page: 1, page_size: 20 })
+    state.unexpected.push({ path, method }); return route.abort()
+  })
+  const page = await context.newPage(); page.setDefaultTimeout(12000); page.setDefaultNavigationTimeout(45000); page.on('pageerror', error => state.errors.push(error.message))
+  return { context, page, state }
+}
+async function open(s, query = '') { await s.page.goto(`${base}/project-control/plan/p6?as_of=2026-10-01${query}`, { waitUntil: 'domcontentloaded' }) }
+async function ready(s, headline = '桩基未完成，优先核对节点交接') { await s.page.getByText(headline, { exact: true }).waitFor({ timeout: 45000 }) }
+async function choose(s, label, name) { await s.page.getByRole('combobox', { name: label, exact: false }).click(); await s.page.getByRole('option', { name, exact: true }).click() }
+async function waitGate(gate) { const until = Date.now() + 12000; while (!gate.used && Date.now() < until) await new Promise(r => setTimeout(r, 10)); assert.equal(gate.used, true) }
+async function release(gate) { gate.resolve(); const until = Date.now() + 12000; while (!gate.delivered && Date.now() < until) await new Promise(r => setTimeout(r, 10)); assert.equal(gate.delivered, true); }
+async function register(s) { await s.page.getByRole('button', { name: '登记协调事项', exact: true }).first().click(); await s.page.getByRole('dialog', { name: '登记进度协调事项' }).waitFor() }
+async function draftDecision(s, skipOwner = false) {
+  await open(s); await ready(s); await s.page.getByRole('button', { name: '开始比较', exact: true }).click()
+  await choose(s, '关联施工任务', '施工-1 · 合成施工任务1 · m³')
+  for (const [name, productivity] of [['当前组织', '10'], ['资源增配', '20']]) {
+    await s.page.getByRole('tab', { name, exact: true }).click()
+    await s.page.getByLabel('有效生产率（m³/作业日）', { exact: true }).fill(productivity)
+    await s.page.getByLabel('准备/调配作业日', { exact: true }).fill('1')
+    await s.page.getByLabel('生产率、准备时间与资源可用性的依据', { exact: true }).fill(`合成输入依据：${name}`)
+  }
+  await s.page.getByRole('table', { name: '处置方案比较结果' }).getByRole('row').filter({ hasText: '资源增配' }).getByRole('button', { name: '采用为处置草案' }).click()
+  await s.page.getByRole('dialog', { name: '保存处置决定与责任事项' }).waitFor()
+  if (!skipOwner) await choose(s, '决定责任人', '合成节点责任人')
+  await s.page.getByLabel('责任单位', { exact: true }).fill('合成落实班组')
+  await s.page.getByLabel('选择理由', { exact: true }).fill('合成原选择理由')
+  await s.page.getByLabel('实施后复查目标', { exact: true }).fill('核对区间批准量及资源实际到位情况')
+}
+async function caseRun(name, options, check) {
+  if (process.env.MEASURE_DECISION_CASE && !name.includes(process.env.MEASURE_DECISION_CASE)) return
+  const s = await session(options)
+  try { await check(s); assert.deepEqual(s.state.errors, [], 'browser errors'); assert.deepEqual(s.state.external, [], 'outside requests'); assert.deepEqual(s.state.unexpected, [], 'Every API requires an explicit synthetic mock'); assert.equal(s.state.writes.some(w => !['/issues', '/measure-decisions'].includes(w.path)), false, 'unexpected write'); results.push({ name, passed: true }); console.log(`PASS ${name}`) }
+  catch (error) { results.push({ name, passed: false, error: error.message, unexpected: s.state.unexpected, browser_errors: s.state.errors, reads: s.state.reads.map(({ path, query, method, pid }) => ({ path, query, method, pid })), body: (await s.page.locator('body').innerText().catch(() => '')).slice(0, 3000) }); console.error(`FAIL ${name}: ${error.message.split('\n')[0]}`); await s.page.screenshot({ path: resolve(output, `failure-${results.length}.png`), fullPage: true }).catch(() => {}) }
+  finally { for (const gate of Object.values(s.state.gates)) gate.resolve(); await s.context.close() }
+}
+try {
+  await caseRun('D03 scoped owner failure keeps the complete draft and offers an explicit retry', { ownersUnavailable: true }, async s => {
+    await draftDecision(s, true)
+    const form = s.page.getByRole('dialog', { name: '保存处置决定与责任事项' })
+    await form.getByText(/合成责任人接口不可用/).waitFor()
+    assert.equal(await form.getByLabel('选择理由', { exact: true }).inputValue(), '合成原选择理由')
+    assert.equal(s.state.writes.length, 0)
+    s.state.ownersUnavailable = false
+    await form.getByRole('button', { name: '重读本项目责任人', exact: true }).click()
+    await choose(s, '决定责任人', '合成节点责任人')
+    assert.equal(await form.getByLabel('选择理由', { exact: true }).inputValue(), '合成原选择理由')
+    assert.equal(await form.getByText(/合成责任人接口不可用/).count(), 0)
+    assert.equal(s.state.writes.length, 0)
+    assert.ok(s.state.reads.filter(read => read.path === '/issues/owners').every(read => read.pid === a.id))
+  })
+  await caseRun('D03 scoped task switch clears assumptions even with identical quantity and unit', { multipleTasks: true, sameTaskQuantity: true }, async s => {
+    await open(s); await ready(s); await s.page.getByRole('button', { name: '开始比较', exact: true }).click()
+    await choose(s, '关联施工任务', '施工-1 · 合成施工任务1 · m³')
+    await s.page.getByLabel('待完成数量', { exact: true }).fill('55')
+    await s.page.getByLabel('可用作业日', { exact: true }).fill('5'); await s.page.getByLabel('费用币种', { exact: true }).fill('NGN')
+    await s.page.getByLabel('有效生产率（m³/作业日）', { exact: true }).fill('17')
+    await s.page.getByLabel('单次增量成本', { exact: true }).fill('19')
+    await s.page.getByLabel('生产率、准备时间与资源可用性的依据', { exact: true }).fill('仅适用于任务一的合成岗位依据')
+    await choose(s, '关联施工任务', '施工-2 · 合成施工任务2 · m³')
+    assert.equal(await s.page.getByLabel('待完成数量', { exact: true }).inputValue(), '40', 'Switching tasks must restore the selected frozen quantity even when the props have equal values')
+    for (const label of ['可用作业日', '费用币种', '有效生产率（m³/作业日）', '单次增量成本', '生产率、准备时间与资源可用性的依据']) assert.equal(await s.page.getByLabel(label, { exact: true }).inputValue(), '', `${label} must not migrate to another task`)
+    assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('D03 explicit task choice before saving a complete decision', { multipleTasks: true }, async s => {
+    await open(s); await ready(s)
+    await s.page.getByRole('button', { name: '开始比较', exact: true }).click()
+    await s.page.getByRole('combobox', { name: '关联施工任务', exact: true }).waitFor()
+    assert.equal(await s.page.getByLabel('待完成数量', { exact: true }).inputValue(), '', 'No P6 aggregate or first task is chosen implicitly')
+    await choose(s, '关联施工任务', '施工-2 · 合成施工任务2 · m³')
+    assert.equal(await s.page.getByLabel('待完成数量', { exact: true }).inputValue(), '20', 'Use only the selected task remaining quantity')
+    assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('D02 same-payload retry keeps request UUID and unknown costs without an ordinary Issue write', { decisionFail: true }, async s => {
+    await draftDecision(s)
+    await s.page.getByRole('button', { name: '确认保存决定', exact: true }).click(); await s.page.getByText(/合成决定保存失败.*输入已保留/).waitFor()
+    assert.equal(await s.page.getByLabel('选择理由', { exact: true }).inputValue(), '合成原选择理由')
+    await s.page.getByRole('button', { name: '确认保存决定', exact: true }).click(); await s.page.getByRole('button', { name: '资源增配 · 2026-10-01 · 办理中', exact: true }).waitFor()
+    assert.equal(s.state.writes.length, 2); assert.deepEqual(s.state.writes[0].payload, s.state.writes[1].payload)
+    assert.equal(s.state.decisions.length, 1); assert.ok(s.state.writes.every(write => write.path === '/measure-decisions'))
+    assert.equal(s.state.writes[1].payload.comparison.currency, null); assert.equal(s.state.writes[1].payload.comparison.measures[1].mobilizationCost, null)
+    assert.equal(s.state.decisions[0].comparison_snapshot.results[1].incremental_cost, null)
+  })
+  await caseRun('D02 changing a retained selection reason creates a fresh request UUID', { decisionFail: true }, async s => {
+    await draftDecision(s); await s.page.getByRole('button', { name: '确认保存决定', exact: true }).click(); await s.page.getByText(/合成决定保存失败.*输入已保留/).waitFor()
+    await s.page.getByLabel('选择理由', { exact: true }).fill('核对后更新选择理由')
+    await s.page.getByRole('button', { name: '确认保存决定', exact: true }).click(); await s.page.getByRole('button', { name: '资源增配 · 2026-10-01 · 办理中', exact: true }).waitFor()
+    assert.notEqual(s.state.writes[0].payload.request_id, s.state.writes[1].payload.request_id)
+    assert.equal(s.state.writes[1].payload.selection_reason, '核对后更新选择理由'); assert.equal(s.state.decisions.length, 1)
+  })
+  await caseRun('D03 saved decisions survive a later risk date with their own original cutoffs', {}, async s => {
+    await draftDecision(s); await s.page.getByRole('button', { name: '确认保存决定', exact: true }).click(); await s.page.getByRole('button', { name: '资源增配 · 2026-10-01 · 办理中', exact: true }).waitFor()
+    await s.page.getByLabel('研判施工截至', { exact: true }).fill('2026-10-02'); await ready(s)
+    await s.page.getByRole('button', { name: '资源增配 · 2026-10-01 · 办理中', exact: true }).click()
+    await s.page.getByText(/施工截至 2026-10-01 · 已知事实截至/).waitFor()
+    assert.ok(s.state.reads.filter(read => read.path === '/measure-decisions').every(read => !new URLSearchParams(read.query).has('as_of') && !new URLSearchParams(read.query).has('fact_cutoff')))
+  })
+  await caseRun('D03 late task context from the former project cannot replace the current choices', { gates: { decisionContext: deferred() } }, async s => {
+    await open(s); await ready(s); await waitGate(s.state.gates.decisionContext)
+    await s.page.getByRole('combobox').first().click(); await s.page.getByRole('option', { name: b.name, exact: true }).click(); await ready(s, 'B项目当前节点研判')
+    await s.page.getByRole('button', { name: '开始比较', exact: true }).click(); await release(s.state.gates.decisionContext)
+    await choose(s, '关联施工任务', '施工-1 · B项目合成施工任务1 · m³')
+    assert.equal(await s.page.getByLabel('待完成数量', { exact: true }).inputValue(), '40')
+    assert.equal(await s.page.getByText('所选任务：合成施工任务1', { exact: false }).count(), 0)
+    assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('D03 wrong-project task context offers no selectable assumed binding', { decisionWrongScope: true }, async s => {
+    await open(s); await ready(s); await s.page.getByRole('button', { name: '开始比较', exact: true }).click()
+    await s.page.getByText(/任务依据与当前计划、作业或截点不一致/).waitFor()
+    assert.equal(await s.page.getByRole('combobox', { name: '关联施工任务', exact: true }).isDisabled(), true); assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('D03 390px comparison and decision form stay within the viewport', { mobile: true }, async s => {
+    await draftDecision(s)
+    const size = await s.page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dialog: document.querySelector('[role="dialog"]')?.getBoundingClientRect().width }))
+    assert.ok(size.scroll <= size.width + 1, JSON.stringify(size)); assert.ok(size.dialog <= size.width, JSON.stringify(size))
+    await s.page.screenshot({ path: resolve(output, 'measure-decision-mobile-390.png'), fullPage: true })
+  })
+  await caseRun('Main view connects anomaly, milestone and actual manager action', {}, async s => {
+    await open(s); await ready(s); await s.page.getByText('完成里程碑', { exact: true }).last().waitFor(); await s.page.getByText('经理下一步', { exact: true }).waitFor()
+    assert.equal(await s.page.getByText('P6 导出总浮时', { exact: true }).isVisible(), false)
+    await s.page.screenshot({ path: resolve(output, 'risk-desktop.png'), fullPage: true })
+    const req = s.state.reads.find(r => r.path.endsWith('/risk')); assert.equal(new URLSearchParams(req.query).get('p6_task_id'), tasks(a.id)[0].id)
+    assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('Dependency node click uses internal ID within the fixed batch', {}, async s => {
+    await open(s); await ready(s); await s.page.getByRole('button', { name: 'MILE-01 · 节点交付', exact: true }).first().click(); await ready(s, '当前交付节点待核对')
+    assert.equal(new URL(s.page.url()).searchParams.get('risk_task_id'), tasks(a.id)[2].id)
+    assert.equal(new URLSearchParams(s.state.reads.filter(r => r.path.endsWith('/risk')).at(-1).query).get('p6_task_id'), tasks(a.id)[2].id)
+  })
+  await caseRun('SS and SF retain start-event meaning with original lag only in evidence', { startRelations: true }, async s => {
+    await open(s); await ready(s); await s.page.getByText('→ 开始约束开始 →', { exact: true }).waitFor(); await s.page.getByText('→ 开始约束完成 →', { exact: true }).waitFor()
+    await s.page.getByRole('button', { name: '路径约束出处' }).last().click(); await s.page.getByText(/前作业开始约束后作业完成，须核对开始事实/).waitFor()
+    assert.doesNotMatch(await s.page.locator('main').innerText(), /预测延期\s*\d/)
+  })
+  await caseRun('Known zero remains zero; no fabricated duration or forecast', { zero: true }, async s => {
+    await open(s); await ready(s); assert.match(await s.page.locator('main').innerText(), /已入账 0 m³/)
+    await s.page.getByRole('button', { name: '核查依据与读取边界' }).click(); await s.page.getByText('0 小时', { exact: true }).waitFor(); await s.page.getByText(/影响天数、完工预测均未取得/).waitFor()
+  })
+  await caseRun('Unknown target and actual never become zero remaining work', { unknown: true, unknownTarget: true }, async s => {
+    await open(s); await ready(s); assert.match(await s.page.locator('main').innerText(), /已入账 未取得/)
+    await s.page.getByRole('button', { name: '开始比较', exact: true }).click(); assert.equal(await s.page.getByLabel('待完成数量', { exact: true }).inputValue(), '')
+    assert.equal(await s.page.getByLabel('费用币种', { exact: true }).inputValue(), '')
+  })
+  await caseRun('Incomparable source groups do not supply an automatic measure quantity', { incomparable: true }, async s => {
+    await open(s); await ready(s); await s.page.getByRole('button', { name: '开始比较', exact: true }).click(); assert.equal(await s.page.getByLabel('待完成数量', { exact: true }).inputValue(), '')
+  })
+  await caseRun('User-selected construction and knowledge dates both reach the API', {}, async s => {
+    await open(s); await ready(s); await s.page.getByLabel('研判施工截至', { exact: true }).fill('2026-09-28'); await ready(s)
+    await s.page.getByLabel('研判已知事实截至（UTC）', { exact: true }).fill('2026-09-30'); await ready(s)
+    const q = new URLSearchParams(s.state.reads.filter(r => r.path.endsWith('/risk')).at(-1).query); assert.equal(q.get('as_of'), '2026-09-28'); assert.equal(q.get('fact_cutoff'), '2026-09-30')
+  })
+  await caseRun('Warning deep link preserves batch task and precise UTC instant', {}, async s => {
+    const iid = batches(a.id)[1].id, task = tasks(a.id, iid)[0].id
+    await open(s, `&import_id=${iid}&risk_task_id=${task}&fact_cutoff=2026-09-30T11%3A12%3A13Z`); await ready(s, '第二批次当前节点研判')
+    const req = s.state.reads.find(r => r.path.endsWith('/risk')), q = new URLSearchParams(req.query)
+    assert.equal(req.path, `/p6/imports/${iid}/risk`); assert.equal(q.get('p6_task_id'), task); assert.equal(q.get('fact_cutoff'), '2026-09-30T11:12:13Z')
+    assert.equal(await s.page.getByLabel('研判已知事实截至（UTC）').inputValue(), '2026-09-30T11:12:13Z')
+  })
+  await caseRun('Missing fixed task never falls back to another task', {}, async s => {
+    await open(s, `&import_id=${batches(a.id)[0].id}&risk_task_id=${tasks(a.id, batches(a.id)[1].id)[0].id}`)
+    await s.page.getByText(/指定研判作业不存在或不属于此计划版本/).waitFor(); assert.equal(s.state.riskCount, 0)
+  })
+  await caseRun('Missing fixed batch never falls back to latest import', {}, async s => {
+    await open(s, '&import_id=absent-batch&risk_task_id=absent-task'); await s.page.getByText(/指定计划版本不存在或不属于当前项目/).waitFor(); assert.equal(s.state.riskCount, 0)
+  })
+  await caseRun('Invalid fixed date is visible and is not replaced with today', {}, async s => {
+    await s.page.goto(`${base}/project-control/plan/p6?as_of=2026-02-31`); await s.page.getByText(/固定研判截点格式无效/).waitFor(); assert.equal(s.state.riskCount, 0)
+  })
+  await caseRun('Read failure stays distinct from no risk and retries successfully', { riskFail: true }, async s => {
+    await open(s); await s.page.getByText(/合成研判读取失败/).waitFor(); await s.page.getByRole('button', { name: '重试研判', exact: true }).click(); await ready(s); assert.equal(s.state.riskCount, 2)
+  })
+  await caseRun('Response scope mismatch rejects current result', { wrongScope: true }, async s => {
+    await open(s); await s.page.getByText(/研判结果与当前项目、计划版本、作业或截点不一致/).waitFor(); assert.equal(await s.page.getByText('经理下一步', { exact: true }).count(), 0)
+  })
+  await caseRun('Late old project risk cannot replace the newly selected project', { gates: { risk: deferred() } }, async s => {
+    await open(s); await waitGate(s.state.gates.risk); await s.page.getByRole('combobox').first().click(); await s.page.getByRole('option', { name: b.name, exact: true }).click(); await ready(s, 'B项目当前节点研判'); await release(s.state.gates.risk)
+    assert.equal(await s.page.getByText('桩基未完成，优先核对节点交接', { exact: true }).count(), 0)
+  })
+  await caseRun('Late old batch risk cannot replace another fixed batch', { gates: { risk: deferred() } }, async s => {
+    await open(s); await waitGate(s.state.gates.risk); await choose(s, '研判计划版本', /^合成固定计划 V2\.xer/); await ready(s, '第二批次当前节点研判'); await release(s.state.gates.risk)
+    assert.equal(await s.page.getByText('桩基未完成，优先核对节点交接', { exact: true }).count(), 0)
+  })
+  await caseRun('Late old account risk cannot enter a newly authenticated account', { gates: { risk: deferred() } }, async s => {
+    await open(s); await waitGate(s.state.gates.risk); await s.page.getByRole('button', { name: '打开用户菜单', exact: true }).click(); await s.page.getByText('退出登录', { exact: true }).click()
+    await s.page.getByLabel('用户名', { exact: true }).fill('synthetic-new-account'); await s.page.getByLabel('密码', { exact: true }).fill('synthetic-only'); await s.page.getByRole('button', { name: '登录', exact: true }).click()
+    await s.page.getByRole('button', { name: '打开用户菜单', exact: true }).waitFor(); await open(s); await ready(s, '新账号当前研判'); await release(s.state.gates.risk)
+    assert.equal(await s.page.getByText('桩基未完成，优先核对节点交接', { exact: true }).count(), 0)
+  })
+  await caseRun('Actual coordination registration preserves fixed source and explicit owner deadline', {}, async s => {
+    await open(s); await ready(s); await register(s)
+    assert.match(await s.page.getByRole('textbox', { name: /^问题描述/ }).inputValue(), /桩基施工.*核对后继交接安排/)
+    assert.doesNotMatch(await s.page.getByLabel('整改要求与管控措施', { exact: true }).inputValue(), /SHA-256/)
+    assert.equal(await s.page.getByLabel('整改期限', { exact: true }).inputValue(), '')
+    await choose(s, '整改责任人', '合成节点责任人'); await s.page.getByLabel('整改期限', { exact: true }).fill('2026-10-05')
+    await s.page.getByRole('button', { name: '确认登记', exact: true }).click(); await s.page.getByText(/协调事项已登记/).waitFor()
+    const body = s.state.writes[0].payload; assert.equal(body.project_id, a.id); assert.equal(body.work_task_id, 'risk-work-task-1'); assert.equal(body.owner_id, 'risk-owner'); assert.equal(body.deadline, '2026-10-05')
+    assert.match(body.control_measures, /固定研判来源/); assert.match(body.control_measures, /risk-entry-1/); assert.match(body.control_measures, /p6-risk-v1/); assert.doesNotMatch(JSON.stringify(body), /synthetic-risk-token/)
+    await s.page.screenshot({ path: resolve(output, 'risk-coordination-saved.png'), fullPage: true })
+  })
+  await caseRun('Registration failure preserves the entered coordination draft', { issueFail: true }, async s => {
+    await open(s); await ready(s); await register(s); await s.page.getByLabel('责任单位', { exact: true }).fill('合成桥梁班组'); await s.page.getByLabel('整改期限', { exact: true }).fill('2026-10-06')
+    await s.page.getByRole('button', { name: '确认登记', exact: true }).click(); await s.page.getByText(/合成协调登记失败.*输入已保留/).waitFor(); assert.equal(await s.page.getByLabel('责任单位', { exact: true }).inputValue(), '合成桥梁班组'); assert.equal(await s.page.getByLabel('整改期限', { exact: true }).inputValue(), '2026-10-06')
+    await s.page.getByRole('button', { name: '确认登记', exact: true }).click(); await s.page.getByText(/协调事项已登记/).waitFor(); assert.equal(s.state.writes.length, 2)
+  })
+  await caseRun('Busy coordination locks duplicate registration and page controls', { gates: { issue: deferred() } }, async s => {
+    await open(s); await ready(s); await register(s); await s.page.getByRole('button', { name: '确认登记', exact: true }).click(); await waitGate(s.state.gates.issue)
+    assert.equal(await s.page.getByRole('button', { name: '登记中…', exact: true }).isDisabled(), true); assert.equal(await s.page.getByRole('button', { name: '取消', exact: true }).isDisabled(), true)
+    assert.equal(s.state.writes.length, 1); await release(s.state.gates.issue); await s.page.getByText(/协调事项已登记/).waitFor()
+  })
+  await caseRun('Multiple work task mappings neither bind a guessed task nor supply single-task quantity', { multipleTasks: true }, async s => {
+    await open(s); await ready(s); await s.page.getByRole('button', { name: '开始比较', exact: true }).click(); assert.equal(await s.page.getByLabel('待完成数量', { exact: true }).inputValue(), '')
+    await register(s); await s.page.getByRole('button', { name: '确认登记', exact: true }).click(); await s.page.getByText(/协调事项已登记/).waitFor(); assert.equal('work_task_id' in s.state.writes[0].payload, false)
+  })
+  await caseRun('Documenter keeps the existing P6 route permission boundary', { role: 'documenter' }, async s => {
+    await open(s); await s.page.getByRole('button', { name: '打开用户菜单', exact: true }).waitFor(); assert.equal(s.state.riskCount, 0); assert.equal(await s.page.getByRole('button', { name: '登记协调事项', exact: true }).count(), 0); assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('Project manager has existing coordination rights without new baseline write rights', { role: 'project_manager' }, async s => {
+    await open(s); await ready(s); await register(s); await s.page.getByRole('button', { name: '取消', exact: true }).click(); await s.page.getByRole('tab', { name: /^计划版本与分项参考/ }).click(); assert.equal(await s.page.getByRole('button', { name: '导入 .xer', exact: true }).isVisible(), false)
+  })
+  await caseRun('390px operational view wraps readable paths without page overflow', { mobile: true }, async s => {
+    await open(s); await ready(s); await s.page.getByText('经理下一步', { exact: true }).waitFor()
+    const planBox = await s.page.getByRole('combobox', { name: '研判计划版本' }).boundingBox()
+    const taskBox = await s.page.getByRole('combobox', { name: '研判作业' }).boundingBox()
+    assert.ok(planBox && taskBox && taskBox.y - planBox.y < 100,
+      `Mobile filters should remain adjacent instead of consuming the viewport: ${JSON.stringify({ planBox, taskBox })}`)
+    const dimensions = await s.page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth })); assert.ok(dimensions.scroll <= dimensions.width + 1, JSON.stringify(dimensions))
+    await s.page.screenshot({ path: resolve(output, 'risk-mobile-390.png'), fullPage: true })
+  })
+  await caseRun('Forbidden risk read is explicit and does not offer fabricated action', { forbidden: true }, async s => {
+    await open(s); await s.page.getByText(/当前研判未授权/).waitFor(); assert.equal(await s.page.getByRole('button', { name: '登记协调事项', exact: true }).count(), 0)
+  })
+  await caseRun('Three explicit measure tabs retain and save all assumptions plus independent responsibility', {}, async s => {
+    await open(s); await ready(s); await s.page.getByRole('button', { name: '开始比较', exact: true }).click()
+    await choose(s, '关联施工任务', '施工-1 · 合成施工任务1 · m³')
+    assert.equal(await s.page.getByLabel('待完成数量', { exact: true }).inputValue(), '40')
+    await s.page.getByLabel('可用作业日', { exact: true }).fill('5'); await s.page.getByLabel('费用币种', { exact: true }).fill('NGN')
+    for (const [name, productivity, preparation, mobilization, daily] of [['当前组织', '10', '1', '0', '5'], ['资源增配', '20', '1', '100', '10'], ['作业面调整', '8', '0', '50', '3']]) {
+      await s.page.getByRole('tab', { name, exact: true }).click(); await s.page.getByLabel('有效生产率（m³/作业日）', { exact: true }).fill(productivity)
+      await s.page.getByLabel('准备/调配作业日', { exact: true }).fill(preparation); await s.page.getByLabel('单次增量成本', { exact: true }).fill(mobilization)
+      await s.page.getByLabel('每生产作业日增量成本', { exact: true }).fill(daily); await s.page.getByLabel('生产率、准备时间与资源可用性的依据', { exact: true }).fill(`合成明确假设：${name}`)
+    }
+    await s.page.getByRole('tab', { name: '当前组织', exact: true }).click(); assert.equal(await s.page.getByLabel('有效生产率（m³/作业日）', { exact: true }).inputValue(), '10')
+    const row = s.page.getByRole('table', { name: '处置方案比较结果', exact: true }).getByRole('row').filter({ hasText: '资源增配' })
+    assert.match(await row.innerText(), /3 作业日/); assert.match(await row.innerText(), /120 NGN/)
+    await s.page.screenshot({ path: resolve(output, 'risk-measures-comparison.png'), fullPage: true })
+    await row.getByRole('button', { name: '采用为处置草案', exact: true }).click(); await s.page.getByRole('dialog', { name: '保存处置决定与责任事项' }).waitFor()
+    await choose(s, '决定责任人', '合成节点责任人'); await s.page.getByLabel('责任单位', { exact: true }).fill('合成桩基班组')
+    await s.page.getByLabel('选择理由', { exact: true }).fill('同样数量下满足窗口，资源需责任人落实')
+    await s.page.getByLabel('实施后复查目标', { exact: true }).fill('按独立观察区间核对批准量与实际资源费用')
+    await s.page.getByRole('button', { name: '确认保存决定', exact: true }).click()
+    await s.page.getByRole('button', { name: '资源增配 · 2026-10-01 · 办理中', exact: true }).waitFor()
+    assert.equal(s.state.writes.length, 1); const body = s.state.writes[0].payload
+    assert.equal(s.state.writes[0].path, '/measure-decisions'); assert.equal(body.comparison.measures.length, 3); assert.equal(body.work_task_id, 'risk-work-task-1'); assert.equal(body.selected_option_id, '1'); assert.equal(body.quantity_basis, 'frozen_task')
+    assert.equal(body.comparison.remainingQuantity, '40'); assert.equal(body.comparison.measures[1].mobilizationCost, '100'); assert.equal(body.comparison.measures[1].incrementalCostPerShift, '10'); assert.equal(body.issue.owner_id, 'risk-owner')
+    await s.page.reload(); await ready(s)
+    await s.page.getByRole('button', { name: '资源增配 · 2026-10-01 · 办理中', exact: true }).click(); await s.page.getByText(/选择理由：同样数量下满足窗口/).waitFor()
+    await s.page.getByRole('button', { name: '全部备选与原假设', exact: true }).click()
+    await s.page.getByRole('table', { name: '已保存的全部处置方案' }).getByText('120 NGN', { exact: true }).waitFor()
+  })
+
+  await caseRun('R13 exact source event types and lag in shared graph', { impactBranch: true }, async s => {
+    await open(s); await ready(s); const map = s.page.getByTestId('p6-impact-map')
+    assert.equal(await map.getByTestId('p6-impact-node').count(), 3); assert.equal(await map.getByTestId('p6-impact-edge').count(), 2)
+    assert.match(await map.innerText(), /SS · 0h/); assert.match(await map.innerText(), /FF · -8h/); assert.match(await map.innerText(), /其中里程碑 1/)
+    assert.match(await map.innerText(), /不表示时间或正式关键路径/)
+    await map.screenshot({ path: resolve(output, 'impact-branch-1440.png') }); assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('R13 keyboard graph node retains fixed plan scope', { impactBranch: true }, async s => {
+    await open(s); await ready(s)
+    await s.page.getByTestId('p6-impact-map').getByRole('button', { name: '研判START-01 · 上部结构开工', exact: true }).focus()
+    await s.page.keyboard.press('Enter'); await ready(s, '当前交付节点待核对')
+    const req = s.state.reads.filter(r => r.path.endsWith('/risk')).at(-1), q = new URLSearchParams(req.query)
+    assert.equal(req.path, `/p6/imports/${batches(a.id)[0].id}/risk`); assert.equal(q.get('p6_task_id'), tasks(a.id)[1].id); assert.equal(q.get('as_of'), '2026-10-01')
+    assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('R13 bounded large graph preserves source gaps on mobile', { impactLarge: true, cycle: true, truncated: true, unresolved: true }, async s => {
+    await open(s); await ready(s); const map = s.page.getByTestId('p6-impact-map')
+    assert.equal(await map.getByTestId('p6-impact-node').count(), 12); assert.equal(await map.getByTestId('p6-impact-edge').count(), 11)
+    for (const pattern of [/未展示 189 个/, /已解析后继 200/, /其中里程碑 4/, /包含循环/, /2 条源关系尚未解析/, /滞后待核/]) assert.match(await map.innerText(), pattern)
+    await s.page.setViewportSize({ width: 390, height: 844 }); await map.getByRole('region').evaluate(el => { el.scrollLeft = el.scrollWidth })
+    assert.equal(await s.page.evaluate(() => document.documentElement.scrollWidth <= 390), true)
+    assert.ok((await map.getByRole('region').boundingBox()).height <= 360)
+    await map.getByRole('region').evaluate(el => { el.scrollTop = el.scrollHeight })
+    assert.ok(await map.getByRole('region').evaluate(el => el.scrollTop > 0))
+    await map.screenshot({ path: resolve(output, 'impact-large-390.png') })
+  })
+  await caseRun('R13 denied role cannot enter graph or trigger reads or writes', { role: 'documenter', impactBranch: true }, async s => {
+    await open(s); await s.page.getByRole('button', { name: '打开用户菜单', exact: true }).waitFor(); assert.equal(await s.page.getByTestId('p6-impact-map').count(), 0); assert.equal(s.state.riskCount, 0)
+    assert.equal(await s.page.getByRole('button', { name: '登记协调事项', exact: true }).count(), 0); assert.equal(s.state.writes.length, 0)
+  })
+
+  const sourceDialog = s => s.page.getByRole('dialog', { name: '施工任务核对', exact: true })
+  const enterSources = async s => { await open(s, '&fact_cutoff=2026-10-01T10%3A12%3A13.123456Z'); await ready(s); await s.page.getByRole('button', { name: '核对批准实绩与证据', exact: true }).click() }
+  const handoff = (ids = ['risk-work-task-1'], overrides = {}) => {
+    const from = `/project-control/plan/p6?${new URLSearchParams({ import_id: batches(a.id)[0].id, risk_task_id: tasks(a.id)[0].id, as_of: '2026-10-01', fact_cutoff: '2026-10-01T10:12:13.123456Z' })}`
+    const q = new URLSearchParams({ view: 'tasks', project_id: a.id, as_of: '2026-10-01', fact_cutoff: '2026-10-01T10:12:13.123456Z', from, ...overrides }); ids.forEach(id => q.append('work_task_id', id)); return `${base}/project-control/ledger?${q}`
+  }
+  await caseRun('R14 risk task source log image and precise return complete chain', {}, async s => {
+    await enterSources(s); const dialog = sourceDialog(s); await dialog.getByRole('button', { name: '回查日报与影像' }).waitFor()
+    const center = s.state.reads.filter(r => r.path === '/ledger/task-center').at(-1), q = new URLSearchParams(center.query)
+    assert.deepEqual(q.getAll('work_task_id'), ['risk-work-task-1']); assert.equal(q.get('fact_cutoff'), '2026-10-01T10:12:13.123456Z'); assert.equal(q.get('as_of'), '2026-10-01')
+    assert.equal(await s.page.getByLabel('已知事实截至（UTC）', { exact: true }).isDisabled(), true)
+    await dialog.getByText('发布时的影像标识', { exact: true }).click(); await dialog.getByText(/synthetic-evidence-image。引用存在/).waitFor()
+    await dialog.screenshot({ animations: 'disabled', path: resolve(output, 'handoff-task-sources-1440.png') })
+    await dialog.getByRole('button', { name: '回查日报与影像' }).click(); await s.page.getByText(/修订不同，当前正文与绑定影像不能当作发布时的原件/).waitFor()
+    const image = s.page.getByRole('img', { name: '合成验收影像.png', exact: true }); await image.waitFor(); assert.ok(await image.evaluate(async el => { await el.decode(); return el.naturalWidth > 0 })); await image.click(); await s.page.getByRole('img', { name: '现场影像', exact: true }).waitFor(); await s.page.keyboard.press('Escape')
+    await s.page.screenshot({ animations: 'disabled', path: resolve(output, 'handoff-log-revision-1440.png'), fullPage: true })
+    await s.page.getByRole('button', { name: '← 返回来源工作区', exact: true }).click(); await sourceDialog(s).getByRole('button', { name: '回查日报与影像' }).waitFor()
+    await sourceDialog(s).getByRole('button', { name: '返回来源研判', exact: true }).click(); await ready(s)
+    const risk = s.state.reads.filter(r => r.path.endsWith('/risk')).at(-1), returned = new URLSearchParams(risk.query)
+    assert.equal(risk.path, `/p6/imports/${batches(a.id)[0].id}/risk`); assert.equal(returned.get('p6_task_id'), tasks(a.id)[0].id); assert.equal(returned.get('fact_cutoff'), '2026-10-01T10:12:13.123456Z'); assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('R14 multiple source tasks require explicit choice', { multipleTasks: true }, async s => {
+    await enterSources(s); await s.page.getByText(/请逐项核对，多任务不默认选取一项/).waitFor(); assert.equal(await sourceDialog(s).count(), 0)
+    assert.equal(s.state.reads.filter(r => r.path.endsWith('/entries')).length, 0)
+    await s.page.getByRole('button', { name: '核对任务', exact: true }).nth(1).click(); await sourceDialog(s).getByRole('button', { name: '回查日报与影像' }).waitFor()
+    assert.equal(s.state.reads.filter(r => r.path.endsWith('/entries')).at(-1).path, '/ledger/tasks/risk-work-task-2/entries'); assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('R14 unavailable source task does not show project creation or another task', { missingSourceTask: true }, async s => {
+    await enterSources(s); await s.page.getByText('来源任务在当前项目与截点未取得，不自动改查其他任务。', { exact: true }).waitFor()
+    assert.equal(await s.page.getByRole('button', { name: '创建施工任务', exact: true }).count(), 0); assert.equal(s.state.reads.filter(r => r.path.endsWith('/entries')).length, 0)
+  })
+  await caseRun('R14 incomplete handoff makes no ledger read', {}, async s => {
+    await s.page.goto(handoff(['risk-work-task-1'], { fact_cutoff: '' })); await s.page.getByText(/来源任务或研判截点不完整/).waitFor(); assert.equal(s.state.reads.filter(r => r.path.startsWith('/ledger/')).length, 0)
+  })
+  await caseRun('R14 foreign project handoff makes no replacement ledger read', {}, async s => {
+    await s.page.goto(handoff(['risk-work-task-1'], { project_id: b.id })); await s.page.getByText(/来源研判属于另一项目/).waitFor(); assert.equal(s.state.reads.filter(r => r.path.startsWith('/ledger/')).length, 0)
+  })
+  await caseRun('R14 late former-project source response cannot reappear', { gates: { source: deferred() } }, async s => {
+    await enterSources(s); await waitGate(s.state.gates.source); await sourceDialog(s).getByRole('button', { name: '返回清单', exact: true }).click()
+    await s.page.getByRole('combobox').first().click(); await s.page.getByRole('option', { name: b.name, exact: true }).click(); await s.page.waitForURL(url => url.pathname === '/project-control/ledger' && url.search === ''); await s.page.getByText('暂无符合条件的已审核结构化记录', { exact: true }).waitFor(); await release(s.state.gates.source)
+    assert.equal(await s.page.getByText('synthetic-entry-original', { exact: false }).count(), 0); assert.equal(s.state.reads.filter(r => r.path.startsWith('/ledger/') && r.pid === b.id).length, 0)
+  })
+  await caseRun('R14 source read error retries the same task and instant', { sourceFail: true }, async s => {
+    await enterSources(s); await sourceDialog(s).getByRole('button', { name: '重读来源', exact: true }).click(); await sourceDialog(s).getByRole('button', { name: '回查日报与影像' }).waitFor()
+    const requests = s.state.reads.filter(r => r.path.endsWith('/entries')); assert.equal(requests.length, 2); assert.equal(requests[0].query, requests[1].query); assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('R14 wrong scope response is visible failure without source links', { wrongSources: true }, async s => {
+    await enterSources(s); await sourceDialog(s).getByText(/来源账本与当前任务或截点不一致/).waitFor(); assert.equal(await sourceDialog(s).getByRole('button', { name: '回查日报与影像' }).count(), 0)
+  })
+  await caseRun('R14 signed correction entries and paginated sources remain separate', { sourceCorrections: true }, async s => {
+    await enterSources(s); await sourceDialog(s).getByText(/更正原行 synthetic-entry-original/).first().waitFor(); assert.match(await sourceDialog(s).innerText(), /-60 m³/); assert.match(await sourceDialog(s).innerText(), /替代/); assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('R14 source pagination retains occurrence and exact fact cutoff', { sourcePaged: true }, async s => {
+    await enterSources(s); await sourceDialog(s).getByRole('button', { name: '下一页来源', exact: true }).click(); await sourceDialog(s).getByText(/账本 synthetic-entry-page-last/).waitFor()
+    const q = new URLSearchParams(s.state.reads.filter(r => r.path.endsWith('/entries')).at(-1).query); assert.equal(q.get('offset'), '50'); assert.equal(q.get('fact_cutoff'), '2026-10-01T10:12:13.123456Z'); assert.equal(await sourceDialog(s).getByRole('button', { name: '下一页来源', exact: true }).isDisabled(), true)
+    await sourceDialog(s).getByRole('button', { name: '上一页来源', exact: true }).click(); await sourceDialog(s).getByText(/账本 synthetic-entry-page-0$/).waitFor()
+  })
+  await caseRun('R14 missing original log preserves source return and no guessed evidence', { logMissing: true }, async s => {
+    await enterSources(s); await sourceDialog(s).getByRole('button', { name: '回查日报与影像' }).click(); await s.page.getByText(/日报加载失败，记录可能不存在/).waitFor(); await s.page.getByRole('button', { name: '← 返回来源工作区', exact: true }).click(); await sourceDialog(s).getByRole('button', { name: '回查日报与影像' }).waitFor(); assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('R14 documenter source review is read only and retains exact context', { role: 'documenter', sameLogRevision: true }, async s => {
+    await s.page.goto(handoff()); await sourceDialog(s).getByRole('button', { name: '回查日报与影像' }).waitFor(); assert.equal(await s.page.getByRole('button', { name: '创建施工任务', exact: true }).count(), 0)
+    await sourceDialog(s).getByRole('button', { name: '回查日报与影像' }).click(); await s.page.getByText(/当前记录不替代历史发布快照/).waitFor(); assert.equal(await s.page.getByRole('button', { name: '保存草稿', exact: true }).count(), 0); assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('R14 source detail and signed values fit 390px screen', { mobile: true, sourceCorrections: true }, async s => {
+    await enterSources(s); await sourceDialog(s).getByText(/账本 synthetic-entry-replacement/).waitFor(); assert.equal(await s.page.evaluate(() => document.documentElement.scrollWidth <= 390), true)
+    assert.ok((await sourceDialog(s).boundingBox()).width <= 390); await sourceDialog(s).getByText(/账本 synthetic-entry-replacement/).scrollIntoViewIfNeeded(); await s.page.screenshot({ animations: 'disabled', path: resolve(output, 'handoff-sources-390.png'), fullPage: true }); assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('R14 missing mapping reference does not offer inferred task link', { noTaskRefs: true }, async s => {
+    await open(s); await ready(s); await s.page.getByText(/未取得可回查的施工任务或固定截点/).waitFor(); assert.equal(await s.page.getByRole('button', { name: '核对批准实绩与证据', exact: true }).count(), 0); assert.equal(s.state.writes.length, 0)
+  })
+
+  await caseRun('R14 a one microsecond risk mismatch cannot open fact handoff', { wrongRiskMicros: true }, async s => {
+    await open(s, '&fact_cutoff=2026-10-01T10%3A12%3A13.123456Z'); await s.page.getByText(/研判结果与当前项目、计划版本、作业或截点不一致/).waitFor(); assert.equal(await s.page.getByRole('button', { name: '核对批准实绩与证据', exact: true }).count(), 0); assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('R14 old task-center response cannot leak after a project switch', { gates: { center: deferred() } }, async s => {
+    await s.page.goto(handoff()); await waitGate(s.state.gates.center); await s.page.getByRole('combobox').first().click(); await s.page.getByRole('option', { name: b.name, exact: true }).click(); await s.page.waitForURL(url => url.pathname === '/project-control/ledger' && url.search === ''); await s.page.getByText('暂无符合条件的已审核结构化记录', { exact: true }).waitFor(); await release(s.state.gates.center)
+    assert.equal(await sourceDialog(s).count(), 0); assert.equal(s.state.reads.filter(r => r.path.endsWith('/entries')).length, 0)
+  })
+  await caseRun('R14 wrong project summary cannot expose source task', { wrongCenter: true }, async s => {
+    await s.page.goto(handoff()); await s.page.getByText(/任务结果与当前项目、来源任务或截点不一致/).waitFor(); assert.equal(await sourceDialog(s).count(), 0); assert.equal(s.state.reads.filter(r => r.path.endsWith('/entries')).length, 0)
+  })
+  await caseRun('R14 absent original log reference has no guessed log link', { noSourceLog: true }, async s => {
+    await s.page.goto(handoff()); await sourceDialog(s).getByText('无来源日报引用，不能猜配原图。', { exact: true }).waitFor(); assert.equal(await sourceDialog(s).getByRole('button', { name: '回查日报与影像' }).count(), 0); assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('R14 empty source rows stay unknown and do not trigger writes', { noSourceRows: true }, async s => {
+    await s.page.goto(handoff()); await sourceDialog(s).getByText('当前任务与截点没有已发布账本行；未知值不补零。', { exact: true }).waitFor(); assert.equal(await sourceDialog(s).getByRole('button', { name: '回查日报与影像' }).count(), 0); assert.equal(s.state.writes.length, 0)
+  })
+} finally {
+  const summary = { scope: 'R14 actual built App, all business APIs explicitly synthetic; retained R13 and C02 cases', port, output, cases: results.length, passed: results.filter(r => r.passed).length, failed: results.filter(r => !r.passed).length, results }
+  await writeFile(resolve(output, 'summary.json'), JSON.stringify(summary, null, 2) + '\n'); console.log(JSON.stringify(summary, null, 2))
+  await browser.close(); if (summary.failed) process.exitCode = 1
+}

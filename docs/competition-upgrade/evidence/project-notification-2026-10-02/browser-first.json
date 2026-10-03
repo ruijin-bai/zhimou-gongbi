@@ -1,0 +1,878 @@
+PASS 01 完整统计超过100且终态失败可见，投递与已读分开
+PASS 02 禁用配置和关闭调度可见，重排不立即发送
+PASS 03 刷新失败明确暂不可用，旧失败明细清空后可刷新恢复
+PASS 04 409保留原因并刷新尝试次数，重交仅排队
+PASS 05 项目切换加载期间无旧明细，晚到回包不能恢复
+PASS 06 同ID新token隔离旧回包和当前项目
+PASS 07 新账号凭据切换关闭旧重排草稿
+PASS 08 技术员无通知投递API或面板
+PASS 09 390px完整明细和重排对话框不溢出
+PASS 10 旧契约缺统计渠道时明确未知，不猜零值
+PASS 11 not_configured渠道状态可见且不冒称已发送
+PASS 11 invalid渠道状态可见且不冒称已发送
+PASS 11 configured渠道状态可见且不冒称已发送
+{
+  "scope": "Actual App with explicit synthetic project/auth/warning/outbox mocks; no live API, originals, external send or dispatch",
+  "passed": 13,
+  "total": 13,
+  "results": [
+    {
+      "name": "01 完整统计超过100且终态失败可见，投递与已读分开",
+      "passed": true,
+      "api": [
+        {
+          "path": "/projects",
+          "method": "GET",
+          "identity": "old",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        }
+      ],
+      "requeues": []
+    },
+    {
+      "name": "02 禁用配置和关闭调度可见，重排不立即发送",
+      "passed": true,
+      "api": [
+        {
+          "path": "/projects",
+          "method": "GET",
+          "identity": "old",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/synthetic-failed/retry",
+          "method": "POST",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        }
+      ],
+      "requeues": [
+        {
+          "expected_attempt": 3,
+          "note": "合成重排原因",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        }
+      ]
+    },
+    {
+      "name": "03 刷新失败明确暂不可用，旧失败明细清空后可刷新恢复",
+      "passed": true,
+      "api": [
+        {
+          "path": "/projects",
+          "method": "GET",
+          "identity": "old",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        }
+      ],
+      "requeues": []
+    },
+    {
+      "name": "04 409保留原因并刷新尝试次数，重交仅排队",
+      "passed": true,
+      "api": [
+        {
+          "path": "/projects",
+          "method": "GET",
+          "identity": "old",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/synthetic-failed/retry",
+          "method": "POST",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/synthetic-failed/retry",
+          "method": "POST",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        }
+      ],
+      "requeues": [
+        {
+          "expected_attempt": 3,
+          "note": "合成冲突后仍保留的原因",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "expected_attempt": 4,
+          "note": "合成冲突后仍保留的原因",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        }
+      ]
+    },
+    {
+      "name": "05 项目切换加载期间无旧明细，晚到回包不能恢复",
+      "passed": true,
+      "api": [
+        {
+          "path": "/projects",
+          "method": "GET",
+          "identity": "old",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "66666666-6666-4666-8666-666666666666"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "66666666-6666-4666-8666-666666666666"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "66666666-6666-4666-8666-666666666666"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "66666666-6666-4666-8666-666666666666"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "66666666-6666-4666-8666-666666666666"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "66666666-6666-4666-8666-666666666666"
+        }
+      ],
+      "requeues": []
+    },
+    {
+      "name": "06 同ID新token隔离旧回包和当前项目",
+      "passed": true,
+      "api": [
+        {
+          "path": "/projects",
+          "method": "GET",
+          "identity": "old",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/auth/login",
+          "method": "POST",
+          "identity": "old",
+          "project_id": null
+        },
+        {
+          "path": "/projects",
+          "method": "GET",
+          "identity": "new",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "method": "GET",
+          "identity": "new",
+          "project_id": "66666666-6666-4666-8666-666666666666"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "new",
+          "project_id": "66666666-6666-4666-8666-666666666666"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "new",
+          "project_id": "66666666-6666-4666-8666-666666666666"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "new",
+          "project_id": "66666666-6666-4666-8666-666666666666"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "new",
+          "project_id": "66666666-6666-4666-8666-666666666666"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "new",
+          "project_id": "66666666-6666-4666-8666-666666666666"
+        }
+      ],
+      "requeues": []
+    },
+    {
+      "name": "07 新账号凭据切换关闭旧重排草稿",
+      "passed": true,
+      "api": [
+        {
+          "path": "/projects",
+          "method": "GET",
+          "identity": "old",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/auth/login",
+          "method": "POST",
+          "identity": "old",
+          "project_id": null
+        },
+        {
+          "path": "/projects",
+          "method": "GET",
+          "identity": "new",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "method": "GET",
+          "identity": "new",
+          "project_id": "66666666-6666-4666-8666-666666666666"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "new",
+          "project_id": "66666666-6666-4666-8666-666666666666"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "new",
+          "project_id": "66666666-6666-4666-8666-666666666666"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "new",
+          "project_id": "66666666-6666-4666-8666-666666666666"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "new",
+          "project_id": "66666666-6666-4666-8666-666666666666"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "new",
+          "project_id": "66666666-6666-4666-8666-666666666666"
+        }
+      ],
+      "requeues": []
+    },
+    {
+      "name": "08 技术员无通知投递API或面板",
+      "passed": true,
+      "api": [
+        {
+          "path": "/projects",
+          "method": "GET",
+          "identity": "old",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/daily-logs/report-candidates",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/daily-logs",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/daily-logs",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/images",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/daily-logs/report-candidates",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/daily-logs",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/daily-logs",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/images",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        }
+      ],
+      "requeues": []
+    },
+    {
+      "name": "09 390px完整明细和重排对话框不溢出",
+      "passed": true,
+      "api": [
+        {
+          "path": "/projects",
+          "method": "GET",
+          "identity": "old",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        }
+      ],
+      "requeues": []
+    },
+    {
+      "name": "10 旧契约缺统计渠道时明确未知，不猜零值",
+      "passed": true,
+      "api": [
+        {
+          "path": "/projects",
+          "method": "GET",
+          "identity": "old",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        }
+      ],
+      "requeues": []
+    },
+    {
+      "name": "11 not_configured渠道状态可见且不冒称已发送",
+      "passed": true,
+      "api": [
+        {
+          "path": "/projects",
+          "method": "GET",
+          "identity": "old",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        }
+      ],
+      "requeues": []
+    },
+    {
+      "name": "11 invalid渠道状态可见且不冒称已发送",
+      "passed": true,
+      "api": [
+        {
+          "path": "/projects",
+          "method": "GET",
+          "identity": "old",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        }
+      ],
+      "requeues": []
+    },
+    {
+      "name": "11 configured渠道状态可见且不冒称已发送",
+      "passed": true,
+      "api": [
+        {
+          "path": "/projects",
+          "method": "GET",
+          "identity": "old",
+          "project_id": null
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        },
+        {
+          "path": "/warnings/outbox/pending",
+          "method": "GET",
+          "identity": "old",
+          "project_id": "55555555-5555-4555-8555-555555555555"
+        }
+      ],
+      "requeues": []
+    }
+  ]
+}

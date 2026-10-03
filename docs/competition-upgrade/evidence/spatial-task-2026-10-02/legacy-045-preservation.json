@@ -1,0 +1,129 @@
+{
+  "status": "passed",
+  "from_revision": "036_report_sources",
+  "to_revision": "045_task_spatial_bindings",
+  "tables": 17,
+  "rows": 17,
+  "old_columns_content_equal": true,
+  "new_provenance_remains_unknown": true,
+  "covered_tables": [
+    "actual_entries",
+    "daily_logs",
+    "issues",
+    "monthly_reports",
+    "outbox_deliveries",
+    "p6_imports",
+    "p6_tasks",
+    "project_dictionaries",
+    "project_source_mappings",
+    "projects",
+    "report_sources",
+    "site_images",
+    "users",
+    "warnings",
+    "weekly_reports",
+    "work_tasks",
+    "workpoints"
+  ],
+  "new_unknown_columns": {
+    "work_tasks": [
+      "unit_price",
+      "currency",
+      "price_basis"
+    ],
+    "daily_logs": [
+      "work_task_id",
+      "ai_observation_refs",
+      "confirmed_facts"
+    ],
+    "p6_imports": [
+      "network_metadata"
+    ],
+    "p6_tasks": [
+      "source_snapshot",
+      "planned_duration_hours"
+    ],
+    "weekly_reports": [
+      "ledger_snapshot",
+      "as_of",
+      "fact_cutoff"
+    ],
+    "monthly_reports": [
+      "ledger_snapshot",
+      "as_of",
+      "fact_cutoff"
+    ],
+    "issues": [
+      "work_task_id",
+      "owner_id",
+      "review_submitted_by",
+      "review_submitted_at",
+      "reviewed_by",
+      "reviewed_at"
+    ],
+    "outbox_deliveries": [
+      "read_at"
+    ],
+    "project_source_mappings": [
+      "supersedes_id",
+      "confirmed_by",
+      "confirmed_at"
+    ]
+  },
+  "owned_target_preflight": {
+    "read_only": true,
+    "identity_matches": true,
+    "initial_user_relations": 0
+  },
+  "before_schema": {
+    "revision": "036_report_sources",
+    "effect_tables_present": false
+  },
+  "after_schema": {
+    "revision": "045_task_spatial_bindings",
+    "effect_table_rows": {
+      "effect_studies": 0,
+      "effect_measurements": 0,
+      "effect_reviews": 0,
+      "effect_attachments": 0,
+      "effect_cost_reviews": 0
+    },
+    "effect_guards": {
+      "effect_studies": {
+        "trigger": "trg_effect_studies_guard",
+        "function": "zhimou_effect_study_guard",
+        "enabled": true,
+        "before_update_delete_row": true
+      },
+      "effect_measurements": {
+        "trigger": "trg_effect_measurements_append_only",
+        "function": "zhimou_effect_append_only",
+        "enabled": true,
+        "before_update_delete_row": true
+      },
+      "effect_reviews": {
+        "trigger": "trg_effect_reviews_append_only",
+        "function": "zhimou_effect_append_only",
+        "enabled": true,
+        "before_update_delete_row": true
+      },
+      "effect_attachments": {
+        "trigger": "trg_effect_attachments_append_only",
+        "function": "zhimou_effect_append_only",
+        "enabled": true,
+        "before_update_delete_row": true
+      },
+      "effect_cost_reviews": {
+        "trigger": "trg_effect_cost_reviews_append_only",
+        "function": "zhimou_effect_append_only",
+        "enabled": true,
+        "before_update_delete_row": true
+      }
+    }
+  },
+  "spatial_migration": {
+    "revision": "045_task_spatial_bindings",
+    "empty_new_bindings": true,
+    "exact_guard_active": true
+  }
+}

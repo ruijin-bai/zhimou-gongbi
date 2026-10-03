@@ -1,0 +1,14 @@
+✔ actual Axios HTTP envelope containing a bare task array reaches both items callers intact (535.237ms)
+✔ existing items response retains its original task and response metadata (0.4697ms)
+✔ an explicit empty array and explicit empty items are empty results without invented rows (0.3859ms)
+✔ missing or malformed task lists are rejected rather than silently becoming empty success (2.5862ms)
+✔ an actual application error envelope remains the interceptor rejection even with array data (0.4281ms)
+✔ actual HTTP denial and transport failure remain errors, never an empty task list (0.859ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1183.0187

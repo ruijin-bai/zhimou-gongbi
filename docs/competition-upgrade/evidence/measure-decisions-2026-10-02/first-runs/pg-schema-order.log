@@ -1,0 +1,43 @@
+[说明性差异 35 项]
+  - actual_entries.kind: default 'original' vs ORM None
+  - actual_entries.metric_code: default 'quantity' vs ORM None
+  - actual_entries.source_kind: default 'legacy_unknown' vs ORM None
+  - ai_observations.attempt: default '1' vs ORM None
+  - ai_observations.status: default 'pending' vs ORM None
+  - archive_signatures.revision: default '1' vs ORM None
+  - daily_log_field_values.field_type: default 'text' vs ORM None
+  - daily_log_field_values.is_confirmed: default 'true' vs ORM None
+  - daily_log_field_values.source: default 'manual' vs ORM None
+  - daily_log_templates.version: default '1' vs ORM None
+  - issues.risk_level: default 'medium' vs ORM None
+  - observation_field_confirmations.is_modified: default 'false' vs ORM '0'
+  - observation_field_confirmations.unknown: default 'false' vs ORM '0'
+  - outbox_deliveries.channel: default 'in_app' vs ORM None
+  - outbox_deliveries.status: default 'pending' vs ORM None
+  - p6_imports.aligned_count: default '0' vs ORM None
+  - p6_imports.has_calendar_data: default 'false' vs ORM '0'
+  - p6_imports.has_float_data: default 'false' vs ORM '0'
+  - p6_imports.has_relation_data: default 'false' vs ORM '0'
+  - p6_imports.task_count: default '0' vs ORM None
+  - p6_tasks.excluded: default 'false' vs ORM None
+  - project_dictionaries.values: default '[]' vs ORM None
+  - project_source_mappings.is_active: default 'true' vs ORM None
+  - project_source_mappings.source_version: default '1' vs ORM None
+  - recognition_jobs.attempt: default '1' vs ORM None
+  - recognition_jobs.status: default 'queued' vs ORM None
+  - recognition_results.is_demo: default 'false' vs ORM None
+  - recognition_results.needs_review: default 'false' vs ORM None
+  - report_sources.report_revision: default '1' vs ORM None
+  - warning_events.round: default '1' vs ORM None
+  - warnings.evidence_sufficient: default 'true' vs ORM '1'
+  - warnings.status: default 'open' vs ORM None
+  - work_tasks.metric_code: default 'quantity' vs ORM None
+  - work_tasks.source_kind: default 'legacy_unknown' vs ORM None
+  - work_tasks.status: default 'open' vs ORM None
+
+❌ 实质漂移 4 项：
+  - measure_decision_reviews: 唯一约束 ('decision_id', 'created_by', 'request_id') 缺失
+  - measure_decision_reviews: 多余唯一 ('decision_id', 'request_id', 'created_by')
+  - measure_decisions: 唯一约束 ('project_id', 'created_by', 'request_id') 缺失
+  - measure_decisions: 多余唯一 ('project_id', 'request_id', 'created_by')
+

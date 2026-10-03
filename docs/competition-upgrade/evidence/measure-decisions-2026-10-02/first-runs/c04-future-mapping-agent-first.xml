@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="14.949" timestamp="2026-10-02T10:06:23.323287+01:00" hostname="LAPTOP-KDI6RNRJ"><testcase classname="tests.test_measure_decisions" name="test_future_explicit_mapping_does_not_remove_known_legacy_option_or_change_its_hash" time="9.486"><failure message="AssertionError: assert [] == [{'code': 'M0...', ...}, ...}]&#10;  &#10;  Right contains one more item: {'code': 'M08-SYNTHETIC', 'configuration': {'currency': None, 'id': '7a86129b-9e2e-4393-93d2-5013025e4012', 'metric_co...'source_kind': 'synthetic', ...}], 'amounts': [], 'approved_logs_without_ledger': [], 'as_of': '2026-10-01', ...}, ...}&#10;  Use -v to get more diff">tests\test_measure_decisions.py:626: in test_future_explicit_mapping_does_not_remove_known_legacy_option_or_change_its_hash
+    _run(case)
+tests\test_measure_decisions.py:70: in _run
+    asyncio.run(run())
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:196: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:119: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests\test_measure_decisions.py:67: in run
+    await case(db, await _setup(db))
+tests\test_measure_decisions.py:624: in case
+    assert after["task_options"] == before["task_options"]
+E   AssertionError: assert [] == [{'code': 'M0...', ...}, ...}]
+E     
+E     Right contains one more item: {'code': 'M08-SYNTHETIC', 'configuration': {'currency': None, 'id': '7a86129b-9e2e-4393-93d2-5013025e4012', 'metric_co...'source_kind': 'synthetic', ...}], 'amounts': [], 'approved_logs_without_ledger': [], 'as_of': '2026-10-01', ...}, ...}
+E     Use -v to get more diff</failure></testcase></testsuite></testsuites>

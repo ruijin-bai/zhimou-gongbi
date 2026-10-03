@@ -1,0 +1,19 @@
+{
+  "source_file": "D:\\桌面\\CHEC\\P00-莱基疏港路★\\最新总体合并.kml",
+  "source_sha256": "1c11ec56d296905251d23ddddc520189d45f365a8cc5317e32227d76da6c5a12",
+  "source_unchanged": true,
+  "user_source_decision": "latest user instruction: use 最新总体合并.kml; supersedes initial source choice",
+  "asset_sha256": "975ce790a19aa55cfdc898075658ae72a2d8fa3c9ffe12061b44f592cb8f87a7",
+  "asset_bytes": 99951,
+  "segments_verified": 86,
+  "points_verified": 3045,
+  "markers_verified": 128,
+  "structure_source_points": 35,
+  "coordinate_system_declarations": [
+    "CGCS2000"
+  ],
+  "max_projection_roundtrip_error_m": 0.0007019947993146319,
+  "methods": "Independent reread of selected raw folder/description/color and every source line/point; inverse projection verifies transcription only, not surveyed accuracy. Points must be in sibling folder in same source document.",
+  "no_terrain_or_structure_dimensions": true,
+  "no_business_project_binding": true
+}

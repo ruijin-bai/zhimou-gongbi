@@ -1,0 +1,116 @@
+{
+  "scope": "C02 synthetic UI only",
+  "port": 56754,
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\p6-risk-2026-10-02T09-48-50-646Z",
+  "cases": 1,
+  "passed": 0,
+  "failed": 1,
+  "results": [
+    {
+      "name": "390px operational view wraps readable paths without page overflow",
+      "passed": false,
+      "error": "Mobile filters should remain adjacent instead of consuming the viewport: {\"planBox\":{\"x\":29,\"y\":412.140625,\"width\":332,\"height\":37.125},\"taskBox\":{\"x\":29,\"y\":664.140625,\"width\":332,\"height\":37.125}}",
+      "unexpected": [],
+      "browser_errors": [],
+      "reads": [
+        {
+          "path": "/projects",
+          "query": "",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "query": "?project_id=risk-project-a&page=1&page_size=20&unread_only=false",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/workpoints",
+          "query": "?project_id=risk-project-a",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/p6/imports",
+          "query": "?project_id=risk-project-a",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/workpoints",
+          "query": "?project_id=risk-project-a",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/p6/imports",
+          "query": "?project_id=risk-project-a",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/p6/imports/risk-project-a-import-1",
+          "query": "?project_id=risk-project-a",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/p6/tasks",
+          "query": "?project_id=risk-project-a&import_id=risk-project-a-import-1&aligned=all",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/p6/variance",
+          "query": "?project_id=risk-project-a&import_id=risk-project-a-import-1&as_of=2026-10-01",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/p6/imports/risk-project-a-import-1/risk",
+          "query": "?project_id=risk-project-a&p6_task_id=risk-project-a-import-1-internal-1&as_of=2026-10-01&limit=200",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/measure-decisions/context",
+          "query": "?project_id=risk-project-a&import_id=risk-project-a-import-1&p6_task_id=risk-project-a-import-1-internal-1&as_of=2026-10-01&fact_cutoff=2026-10-01T20:00:00.000Z",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/measure-decisions",
+          "query": "?project_id=risk-project-a&import_id=risk-project-a-import-1&p6_task_id=risk-project-a-import-1-internal-1",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/issues/owners",
+          "query": "?project_id=risk-project-a",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/measure-decisions/context",
+          "query": "?project_id=risk-project-a&import_id=risk-project-a-import-1&p6_task_id=risk-project-a-import-1-internal-1&as_of=2026-10-01&fact_cutoff=2026-10-01T20:00:00.000Z",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/measure-decisions",
+          "query": "?project_id=risk-project-a&import_id=risk-project-a-import-1&p6_task_id=risk-project-a-import-1-internal-1",
+          "method": "GET",
+          "pid": "risk-project-a"
+        },
+        {
+          "path": "/issues/owners",
+          "query": "?project_id=risk-project-a",
+          "method": "GET",
+          "pid": "risk-project-a"
+        }
+      ],
+      "body": "智眸·工笔\n\n合成风险项目 A\n\n​\n0\n合\n周计划兑现\n\nP6 关键节点研判\n\nP6 关键节点研判\n\n从当前异常追到依赖节点，核对固定依据，再落实经理下一步。\n\n关键节点研判\n进度核对\n计划版本与分项参考\n\n关键节点研判\n\n固定计划与事实截点，先看异常和依赖范围；工作日历与计划曲线未核定时不推算延期。\n\n研判计划版本\n合成固定计划 V1.xer · 2026-09-21 10:00:00\n研判计划版本\n研判作业\nPILE-01 · 桩基施工\n研判作业\n研判施工截至\n研判施工截至\n研判已知事实截至（UTC）\n研判已知事实截至（UTC）\n\n留空按本次读取时刻\n\n刷新研判\n优先协调\n桩基未完成，优先核对节点交接\n\nPILE-01 · 桩基施工\n\n已入账 60 m³ / 目标 100 m³ · 任务目标完成比例 60%\n\n固定计划：合成固定计划 V1.xer · 施工截至 2026-10-01 · 已知事实截至 2026-10-01 20:00:00.000 UTC\n当前异常依据\n\n已过完成日且批准量未完成：计划完成日 2026-09-28；批准净实绩完成率 60%，请核对交接安排。\n\nP6导出浮时低于阈值\n\n可能受影响的节点 / 里程碑\n沿已解析关系核对依赖，点击作业继续研判；“可达”不等于已发生延误。\nMILE-01 · 节点交付\n完成里程碑\n\n可能影响交付节点的交接条件，需核对责任人。\n\nPILE-01 · 桩基施工\n→ 完成约束开始 →\nMILE-01 · 节点交付\n路径约束出处\n以上为潜在依赖范围；工作日历与计划曲线待核，不据此认定影响天数或正式完工日期。\n经理下一步\n\n核对后继交接安排\n\n与后继责任人确认开始和完成交接条件，落实协调安排。\n\n登记协调事项\nMILE-01 · 节点交付\n\n补齐风险研判依据\n\n核对批准事实、计划曲线与日历出处。\n\n登记协调事项\nPILE-01 · 桩基施工\n处置方案比较\n\n比较增配资源、调整作业面的时间与增量费用，再落实责任。\n\n开始比较\n该作业已存决定\n刷新已存决定\n\n尚未保存处置决定。\n\n核查依据与读取边界"
+    }
+  ]
+}

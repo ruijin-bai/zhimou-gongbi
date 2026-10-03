@@ -1,0 +1,26 @@
+{
+  "checked_at": "2026-10-02T10:29:31.603103+00:00",
+  "business_writes": false,
+  "raw_paths_exported": false,
+  "classification_is_current_readback_not_snapshot": true,
+  "database_revision": "036_report_sources",
+  "public_tables": 32,
+  "references_by_column": {
+    "file_path": {
+      "total": 511,
+      "declared_and_restored": 155,
+      "not_in_captured_inventory": 356,
+      "unrecognized_scope": 0,
+      "missing_source_file_current": 356
+    },
+    "thumbnail_path": {
+      "total": 176,
+      "declared_and_restored": 155,
+      "not_in_captured_inventory": 21,
+      "unrecognized_scope": 0,
+      "missing_source_file_current": 21
+    }
+  },
+  "source_file_count": 303,
+  "source_file_bytes": 103924215
+}

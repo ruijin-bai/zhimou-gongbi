@@ -1,0 +1,50 @@
+{
+  "accepted_scope": "O01 private-original v2 backup/restore software and owned real CLI only",
+  "independent_tests": {
+    "passed": 65,
+    "skipped": 1,
+    "skip": "OS synthetic symlink privilege; mocked DB/parent guard and tar link cases passed"
+  },
+  "actual_cli": {
+    "engines": [
+      "sqlite",
+      "postgresql"
+    ],
+    "pg_migration": "044_effect_measurement",
+    "public_tables": 42,
+    "tables_include_one_synthetic_reference_fixture": true,
+    "all_table_counts_and_hashes_equal": true,
+    "uploads_hashes_equal": true,
+    "private_original_hashes_equal": true,
+    "synthetic_private_reference_verified": true,
+    "sqlite_previous_database_and_files_retained": true,
+    "undeclared_old_files_preserved": true,
+    "pg_schema_drift_before_synthetic_fixture": 0,
+    "owned_container_removed": true
+  },
+  "v1_scope": "database + uploads only; warning and no private-root writes",
+  "limitations": [
+    "pause business writes to capture one business instant",
+    "quiesce database connections before restore",
+    "DB and file writes are not one transaction; unforeseen restore I/O errors require verified pre-restore rollback",
+    "synthetic reference readback is not a formal business-runtime or cost certification"
+  ],
+  "business_database_read_or_changed": false,
+  "original_backend_restarted": false,
+  "real_originals_captured": false,
+  "real_cost_certified": false,
+  "source_sha256": {
+    "zhimou_gongbi/backend/tools/backup_bundle.py": "0bc75bf94f85c0b743f2f4b2ec98633314db96beda8d518b10a996f2b331a857",
+    "zhimou_gongbi/backend/tests/test_backup_bundle_private.py": "bc11c3a55ea1417c698d25626be1e8456cdfce1b2413a57086fc964543f010e8"
+  },
+  "artifact_sha256": {
+    "actual-cli-restore.log": "5d7426763b1efae56fe9b6190db9e29c642f727ef54c60cd64e2121beaffa9e4",
+    "actual-cli-summary.json": "0250c4899b05a047486d3d7c8c195ec7c577763533b06d33bedf5f6d2961ec34",
+    "after-restore.json": "a6a98fa82a66c3f37757f1452b929c5f133f51a171e02251503b9c8dd002c992",
+    "before-restore.json": "a6a98fa82a66c3f37757f1452b929c5f133f51a171e02251503b9c8dd002c992",
+    "private-references-after.log": "4d548dbc001cd6adbbd7b1af9f03c3c268cfa38e65545eae0bc94198aaffde0d",
+    "schema-diff.log": "9e89696a9da14a0bbbe1e708fe69e37bd4aba33d961c1952a90ccbdfc8f6b032",
+    "sqlite-cli-roundtrip.log": "7ce346fc6c286b995494adc38e7f726672b121b90427958753a2daed6cf6446a",
+    "sqlite-junit.xml": "daa716b27e9d78936282f3eeb97966b38508a3e716747ad3beaa538d7515c26d"
+  }
+}

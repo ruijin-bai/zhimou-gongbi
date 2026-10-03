@@ -1,0 +1,42 @@
+{
+  "date": "2026-10-02",
+  "accepted": [
+    "J01_provider_protocol",
+    "J02_three_method_software",
+    "E00_metrics_semantics"
+  ],
+  "backend_passed": 356,
+  "backend_skipped": 0,
+  "browser_passed": 7,
+  "route_recheck_passed": 4,
+  "frontend_unit_passed": 79,
+  "source_entries": 2,
+  "reachable_modules": 149,
+  "build_modules": 2194,
+  "build_chunks": 43,
+  "chunk_cycles": 0,
+  "real_model_called": false,
+  "runtime_applied": false,
+  "business_database_mutated": false,
+  "no_new_migration": true,
+  "actual_effect_collection_implemented": false,
+  "online_joint_review_connected": false,
+  "source_sha256": {
+    "zhimou_gongbi/backend/app/ai/base_provider.py": "0c02ac0365a4627a1cc242a95b74039c82134865a413cd7b362c59ae97111f66",
+    "zhimou_gongbi/backend/app/ai/openai_provider.py": "2503e5aa7dac6c8f36b4710d4ff38fa78863bfcace9cb98b7876f3ab01264f4a",
+    "zhimou_gongbi/backend/app/ai/qwen_provider.py": "a2531d0238b057dee3d32ab671b43ac682cfcbe2c4013d9af81b689bd2da2782",
+    "zhimou_gongbi/backend/app/services/recognition_method_service.py": "4a2a58479e0118e8f480c2b1d4be21f3ab4e74965b8dc380bc84a9ab373de6ee",
+    "zhimou_gongbi/backend/app/schemas/recognition_methods.py": "e08adc67fd740481f7fa9ac38ae00eb96de27b0ce744fd15ec7c8eedde6ea20d",
+    "zhimou_gongbi/backend/tools/run_recognition_methods.py": "fa9f79e61967d76c3fef5071aeb57408fbe9243d1477eef242b2de677e7ec737",
+    "zhimou_gongbi/backend/tests/test_recognition_methods.py": "e97a04f6b56b2746deb41f3e9078390a724ae79446498215de00a391e4b1a674",
+    "zhimou_gongbi/backend/tests/test_recognition_joint_methods.py": "4326d61c27d1c1ee98d43b931b3adcc637a60d2569c1632ce3a0a3193ce38d3a",
+    "zhimou_gongbi/backend/tests/test_recognition_joint_current_contract.py": "cb06a873a6a0a104a22f4e9ab29775264b55dbc8476a4d6dbd08e493d879348e",
+    "zhimou_gongbi/backend/tests/test_joint_vision_provider.py": "36ede7b8945256559734735a29d8dd72f74a9e90495de6701378fd6b7bcdeaf2",
+    "zhimou_gongbi/backend/app/services/dashboard_service.py": "9df0e49a8fa80b2b8f8d159de3fab57dfe0e20348cfc67fae7ae7d5a79a8dd4a",
+    "zhimou_gongbi/backend/tests/test_pilot_metrics_semantics.py": "56e9b393ebcf2db9ab597e8267f18ac42f277dd665a3bfac84eb88615749325a",
+    "zhimou_gongbi/frontend/src/components/home/ExecutiveHome.tsx": "dae3e593c923eeb06dc46135ab04b4cee9154a0251d7763a573a01e387b5e607",
+    "zhimou_gongbi/frontend/src/types/index.ts": "eb19299014b1b5133249c1fbad200682f17c63eecf67a641d7b3f544a565139d",
+    "zhimou_gongbi/frontend/src/api/dashboard.ts": "f69416022a3e01689fc2175293591187e7c607024a198a015645522b80445340",
+    "zhimou_gongbi/frontend/tools/e2e/frontend-pilot-reference.mjs": "e266c2be54d4d3f87832d64f4037d3d31d5a81d53396c9ef2d0064613aaa801d"
+  }
+}

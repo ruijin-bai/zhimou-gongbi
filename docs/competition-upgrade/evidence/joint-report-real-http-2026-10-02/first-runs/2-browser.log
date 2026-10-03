@@ -1,0 +1,25 @@
+PASS actual joint-image mode reaches the production provider protocol with frozen original and same-task record citations
+PASS actual citation dialogs identify saved record versions and exact original bytes
+FAIL joint suggestion only appends an unconfirmed daily draft before explicit UI save: locator.click: Error: strict mode violation: getByTestId('evidence-review-panel').getByRole('button', { name: '加入次日计划草稿', exact: true }) resolved to 5 elements:
+{
+  "status": "failed",
+  "cases": 3,
+  "passed": 2,
+  "failed": 1,
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T112257Z-076a2aef9330\\joint-report-real-ui-2026-10-02T11-23-25-788Z",
+  "ids": {
+    "project": "c9956231-09bb-4f5b-aaa7-bdc70bd3f45b",
+    "workpoint": "7b31eb85-871e-4d1c-b959-d853d35c08d9",
+    "work_task": "0c3edbdf-02a1-4ab9-bcfd-4398588a795f",
+    "daily_log": "ac6897a1-c8cf-4eb3-9ffa-13bab98d2fa1",
+    "report": "83822447-ac0f-41f2-955a-0a29d43c86d2",
+    "image_ids": [
+      "161a8eb6-2373-4dd0-b3b6-0e74550ae746",
+      "afd11124-a9d8-4548-bb15-327b7d20f67c"
+    ],
+    "first_joint_review": "c75e8c67-8561-4c73-ba14-31d64ec2faad"
+  },
+  "original_invalidation_requested": true,
+  "api_errors": 0,
+  "external_requests": 0
+}

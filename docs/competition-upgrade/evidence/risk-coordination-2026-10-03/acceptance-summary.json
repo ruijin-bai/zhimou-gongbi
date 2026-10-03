@@ -1,0 +1,23 @@
+{
+  "status": "accepted bounded risk coordination task consistency",
+  "parent": "c978f2de2b4acc61f420eb72fe8de58568771fdb",
+  "source_files": 5,
+  "production_source_files": 3,
+  "mock_cases": 127,
+  "mock_passed": 127,
+  "final_mobile_corrected_new_cases": 9,
+  "real_http_cases": 4,
+  "actual_http_responses": 50,
+  "screenshots": 4,
+  "frontend_unit": 114,
+  "reachable_modules": 179,
+  "entrypoints": 2,
+  "build_chunks": 47,
+  "baseline_counterexample_failed_cases": 4,
+  "baseline_counterexample_passed_cases": 2,
+  "model_invocations": 0,
+  "backend_changed": false,
+  "original_runtime_changed": false,
+  "real_project_verified": false,
+  "owned_cleanup_verified": true
+}

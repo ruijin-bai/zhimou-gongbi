@@ -1,0 +1,507 @@
+{
+  "kind": "synthetic_real_app_ui_real_http",
+  "status": "failed",
+  "frontend_origin": "http://127.0.0.1:53588",
+  "fixture_sha256": "4bdbcec391b005dd0d577d253e591460d02f317a14cae7ce2107c9467e3052f5",
+  "fixture_schema": "c04_integrated_fixture_v1",
+  "ids": {
+    "project": "e198c5e0-abbb-41e1-bb4e-f16b3119956e",
+    "import": "0284ee20-efc9-48cc-90bd-6b2d65abe43e",
+    "p6_task": "2e074ed2-b3af-4ed7-b4bd-a25d3bc51a1d",
+    "work_task": "19bb7e62-05a6-465e-b73d-6a31b2d5fc0e",
+    "workpoint": "372a3e31-0195-44af-ba3b-9cae538ebdb5"
+  },
+  "cases": [
+    {
+      "name": "frozen P6 actual HTTP links the exact20m task and microsecond cutoff",
+      "status": "passed",
+      "elapsed_ms": 1838
+    },
+    {
+      "name": "actual52 sources page50 retains two exact published references",
+      "status": "passed",
+      "elapsed_ms": 283
+    },
+    {
+      "name": "frozen source image is the exact real synthetic PNG and readonly",
+      "status": "passed",
+      "elapsed_ms": 704
+    },
+    {
+      "name": "published revision3 image opens current revision4 log with explicit discrepancy",
+      "status": "passed",
+      "elapsed_ms": 628
+    },
+    {
+      "name": "log return restores the real second source page and cutoff",
+      "status": "passed",
+      "elapsed_ms": 360
+    },
+    {
+      "name": "task todo warning keeps exact source and dirty inline registration is protected",
+      "status": "passed",
+      "elapsed_ms": 843
+    },
+    {
+      "name": "explicit UI registration links exactly one real issue with owner and discovery",
+      "status": "failed",
+      "elapsed_ms": 36006,
+      "error": "page.waitForResponse: Timeout 35000ms exceeded while waiting for event \"response\"",
+      "screenshot": "failure-7-manager.png",
+      "page_text": "当前项目\n\nC04 合成运行验收\n\n​\n0\n管理层\n合\n\n合成经理\n\n智眸·工笔\n\n施工证据与项目管理\n\n现场与复核\n\n今日工作\n施工日报\n影像证据\n证据复核\n现场整改\n\n管理与交付\n\n周计划兑现\n预警处置\n产值对账\n施工台账\n报告交付\n\n系统管理\n\n项目配置\n预警处置\n\n区分工程滞后与证据缺口，逐轮跟进、独立复查。\n\n扫描计划偏差\n\n未闭环 2 条 · 已关闭 0 条 · 已判误报 0 条 · 其中证据不足/未报 1 条\n\n只看证据不足（1）\n刷新\n通知投递\n\n待发 0\n\n失败 0\n\n已投递 1\n\n重试中 0\n\n项目通知网关 · 未启用 · 目标 0\n配置状态不代表已发送；已投递不代表收件人已读。\n后台自动投递未启用，排队后等待后台投递。\n外部渠道未启用或未正确配置时不会发送；重新排队只保留待投递记录。\n\n投递明细（显示 1 / 共 1 条）\n\n待确认 (1)\n待处置 (1)\n处置中 (0)\n待复查 (0)\n已闭环 (0)\n已判误报 (0)\n警告\n证据不足/未报\nR17合成缺证跟进\n责任：合成责任人 · 期限：未设定\n查看办理\n当前筛选共 1 项\n1\n预警详情\n刷新最新版本\nR17合成节点跟进\n已确认 · 待处置\n\n第 1 轮 · 版本 2\n\n偏差与依据\n\n仅合成实际接口验收，不是规则实际命中或现场判断\n\n证据充分\n规则版本与计算口径\n查看关键节点研判与处置方案\n查看实绩与证据\n处置经过\n\nissue:link · 合成经理\n\n第 1 轮 · 2026-10-02 23:57\n\n{\"issue_id\": \"8d59ee54-58cf-45d9-b9a1-9558e5b2d352\", \"issue_version\": 1, \"warning_version\": 2, \"reason\": null, \"discovery_image_id\": \"24f73bb9-69cc-4d5f-ad69-dcf2925f8b8d\", \"rectification_image_id\": null, \"review_image_id\": null, \"review_submitted_by\": null}\n\n已关联整改事项，办理状态与证据由整改事项统一管理。\n\nR17合成节点跟进 · 第 1 轮 · 版本 1\n\n前往整改办理\n返回来源工作区\n返回清单"
+    }
+  ],
+  "screenshots": [
+    {
+      "role": "manager",
+      "name": "task-second-source-page",
+      "file": "manager-task-second-source-page-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": 900
+      }
+    },
+    {
+      "role": "manager",
+      "name": "task-second-source-page",
+      "file": "manager-task-second-source-page-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": 326
+      }
+    },
+    {
+      "role": "manager",
+      "name": "frozen-source-image",
+      "file": "manager-frozen-source-image-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": 900
+      }
+    },
+    {
+      "role": "manager",
+      "name": "frozen-source-image",
+      "file": "manager-frozen-source-image-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": 326
+      }
+    },
+    {
+      "role": "manager",
+      "name": "log-revision-mismatch",
+      "file": "manager-log-revision-mismatch-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": null
+      }
+    },
+    {
+      "role": "manager",
+      "name": "log-revision-mismatch",
+      "file": "manager-log-revision-mismatch-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": null
+      }
+    },
+    {
+      "role": "manager",
+      "name": "warning-inline-registration",
+      "file": "manager-warning-inline-registration-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": 900
+      }
+    },
+    {
+      "role": "manager",
+      "name": "warning-inline-registration",
+      "file": "manager-warning-inline-registration-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": 326
+      }
+    }
+  ],
+  "api_errors": [],
+  "browser_errors": [],
+  "external_requests": [],
+  "unexpected_mutations": [
+    {
+      "role": "manager",
+      "method": "POST",
+      "path": "/api/v1/warnings/3ffce0c7-ae7f-473e-aab9-afe7d84472cd/issue",
+      "status": 200
+    }
+  ],
+  "http": [
+    {
+      "role": "manager",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/workpoints",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/tasks",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports/0284ee20-efc9-48cc-90bd-6b2d65abe43e",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/variance",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports/0284ee20-efc9-48cc-90bd-6b2d65abe43e/risk",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/owners",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/context",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports/0284ee20-efc9-48cc-90bd-6b2d65abe43e/risk",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/ledger/task-center",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks/19bb7e62-05a6-465e-b73d-6a31b2d5fc0e/entries",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/ledger/task-center",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks/19bb7e62-05a6-465e-b73d-6a31b2d5fc0e/entries",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks/19bb7e62-05a6-465e-b73d-6a31b2d5fc0e/entries",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/images/24f73bb9-69cc-4d5f-ad69-dcf2925f8b8d",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/ai-observations/by-image/24f73bb9-69cc-4d5f-ad69-dcf2925f8b8d",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/images/24f73bb9-69cc-4d5f-ad69-dcf2925f8b8d/file",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/images/24f73bb9-69cc-4d5f-ad69-dcf2925f8b8d/related-logs",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/daily-logs/7e95974c-389d-4ab3-87d6-031357cbf60e",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/images/24f73bb9-69cc-4d5f-ad69-dcf2925f8b8d/thumbnail",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/vocabulary/units",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/projects/e198c5e0-abbb-41e1-bb4e-f16b3119956e/dictionaries",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/daily-logs/7e95974c-389d-4ab3-87d6-031357cbf60e",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/daily-logs/7e95974c-389d-4ab3-87d6-031357cbf60e/evidence-reviews",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/daily-logs/7e95974c-389d-4ab3-87d6-031357cbf60e/readiness",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/ledger/task-center",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks/19bb7e62-05a6-465e-b73d-6a31b2d5fc0e/entries",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks/19bb7e62-05a6-465e-b73d-6a31b2d5fc0e/entries",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/owners",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/outbox/pending",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/3ffce0c7-ae7f-473e-aab9-afe7d84472cd",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/outbox/pending",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/owners",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/workpoints",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/images",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/owners",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "POST",
+      "path": "/api/v1/warnings/3ffce0c7-ae7f-473e-aab9-afe7d84472cd/issue",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/3ffce0c7-ae7f-473e-aab9-afe7d84472cd",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/outbox/pending",
+      "status": 200
+    }
+  ],
+  "limitations": [
+    "All accounts, PostgreSQL records, original PNG files and quantities belong to this owned synthetic run.",
+    "This tests actual UI, actual application HTTP and role transitions, not a real project pilot or business benefit.",
+    "No business endpoint is fulfilled or mocked; browser requests outside the exact owned frontend origin are rejected.",
+    "Every business mutation comes from a visible application control. Independent HTTP verification is GET-only.",
+    "A technical close with insufficient evidence and unknown cost is never recorded as proven improvement."
+  ],
+  "error": "page.waitForResponse: Timeout 35000ms exceeded while waiting for event \"response\""
+}

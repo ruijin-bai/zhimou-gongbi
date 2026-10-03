@@ -1,0 +1,1377 @@
+{
+  "mode": "binding",
+  "exit_code": 0,
+  "source_sha256": {
+    "src/App.tsx": "b4772b1a9b3055a550fb85fed3a05d1ab93b2557aa6eff31796276d2805cf97d",
+    "src/store/ProjectContext.tsx": "1f4d35482261623fe7d06a7acb5619ca22fa5591f3e6fdf7f1192903a797a7aa",
+    "src/utils/projectRoutes.ts": "d00b58a5c04f2a2d3bdbc2ba0383465e4fa65c4e448e4e1b120c2cafef993e7c",
+    "src/pages/RouteOverviewPage.tsx": "f83072ef5017b40dc36063165fa56540db3292b6104156f560d270de88bcadfb",
+    "tools/e2e/route-project-navigation.mjs": "74c3f4dfd36705b6552fdd9636a623fcc20767d5180e509bdcbabc406cc96a36",
+    "tools/e2e/frontend-route-overview.mjs": "aa0397d75502fd4e793244b733aa867f95d5f7d7d35fb76200949a8c6932be6a",
+    "tools/e2e/route-project-session.mjs": "1e316069ea60df1ead5fa319f4655d1d1551509b8435cf80d07ba1e6a7b98c3f",
+    "tools/e2e/route-task-bindings.mjs": "32bf6eff8fcb6fb107cc3a3f1b1f3af37c0d8b5676355530fdb43bdae2ced3ec"
+  },
+  "browser": {
+    "mode": "actual-app-synthetic-all-api-mock",
+    "origin": "http://127.0.0.1:3000",
+    "screenshotDir": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\route-task-bindings\\2026-10-02T07-53-57-100Z",
+    "passed": 16,
+    "total": 16,
+    "results": [
+      {
+        "name": "01 点位精确ID与已有事实叠加，来源/单位不合计，旧资料不绘制",
+        "passed": true,
+        "api": [
+          {
+            "path": "/projects",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/route",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          }
+        ],
+        "posts": [],
+        "screenshots": [
+          "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\route-task-bindings\\2026-10-02T07-53-57-100Z\\01-desktop-task-detail.png"
+        ]
+      },
+      {
+        "name": "02 完整任务末项可选，未勾核对零写入，同桩号不猜点位",
+        "passed": true,
+        "api": [
+          {
+            "path": "/projects",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/route",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/tasks",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/bindings",
+            "method": "POST",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          }
+        ],
+        "posts": [
+          {
+            "type": "create",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "work_task_id": "44444444-4444-4444-8444-000000000406",
+            "catalog_id": "lekki-overall",
+            "asset_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "marker_id": "synthetic-b",
+            "route_label": "合成位置核对线路",
+            "confirmation_note": "合成现场明确核对依据",
+            "location_confirmed": true
+          }
+        ],
+        "screenshots": []
+      },
+      {
+        "name": "03 409确认保留依据和核对勾选，只在明确重提交后创建",
+        "passed": true,
+        "api": [
+          {
+            "path": "/projects",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/route",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/tasks",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/bindings",
+            "method": "POST",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/tasks",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/bindings",
+            "method": "POST",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          }
+        ],
+        "posts": [
+          {
+            "type": "create",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "work_task_id": "44444444-4444-4444-8444-000000000406",
+            "catalog_id": "lekki-overall",
+            "asset_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "marker_id": "synthetic-b",
+            "route_label": "合成位置核对线路",
+            "confirmation_note": "合成并发后仍保留依据",
+            "location_confirmed": true
+          },
+          {
+            "type": "create",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "work_task_id": "44444444-4444-4444-8444-000000000406",
+            "catalog_id": "lekki-overall",
+            "asset_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "marker_id": "synthetic-b",
+            "route_label": "合成位置核对线路",
+            "confirmation_note": "合成并发后仍保留依据",
+            "location_confirmed": true
+          }
+        ],
+        "screenshots": []
+      },
+      {
+        "name": "04 CAS撤销409保留原因，刷新修订后重提交，不改原任务事实",
+        "passed": true,
+        "api": [
+          {
+            "path": "/projects",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/route",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/bindings/44444444-4444-4444-8444-000000000501/revoke",
+            "method": "POST",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/bindings/44444444-4444-4444-8444-000000000501/revoke",
+            "method": "POST",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          }
+        ],
+        "posts": [
+          {
+            "type": "revoke",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "expected_version": 1,
+            "reason": "合成换位前撤销依据"
+          },
+          {
+            "type": "revoke",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "expected_version": 2,
+            "reason": "合成换位前撤销依据"
+          }
+        ],
+        "screenshots": []
+      },
+      {
+        "name": "05 刷新失败清空旧任务和pin，保留暂不可用与刷新入口",
+        "passed": true,
+        "api": [
+          {
+            "path": "/projects",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/route",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          }
+        ],
+        "posts": [],
+        "screenshots": []
+      },
+      {
+        "name": "06 跨项目迟到响应不恢复且其他项目零空间请求",
+        "passed": true,
+        "api": [
+          {
+            "path": "/projects",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/route",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "33333333-3333-4333-8333-333333333333",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/production-cockpit/summary",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "33333333-3333-4333-8333-333333333333",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/production-cockpit/plans",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "33333333-3333-4333-8333-333333333333",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/workpoints",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "33333333-3333-4333-8333-333333333333",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/production-cockpit/summary",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "33333333-3333-4333-8333-333333333333",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/production-cockpit/plans",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "33333333-3333-4333-8333-333333333333",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/workpoints",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "33333333-3333-4333-8333-333333333333",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          }
+        ],
+        "posts": [],
+        "screenshots": []
+      },
+      {
+        "name": "07 同账号新token首帧隔离与迟到响应抑制",
+        "passed": true,
+        "api": [
+          {
+            "path": "/projects",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/route",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/auth/login",
+            "method": "POST",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/projects",
+            "method": "GET",
+            "identity": "new",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "new",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/route",
+            "method": "GET",
+            "identity": "new",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "new",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          }
+        ],
+        "posts": [],
+        "screenshots": []
+      },
+      {
+        "name": "08 会话变化关闭草稿，迟到任务选项不恢复",
+        "passed": true,
+        "api": [
+          {
+            "path": "/projects",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/route",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/tasks",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/auth/login",
+            "method": "POST",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/projects",
+            "method": "GET",
+            "identity": "new",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "new",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/route",
+            "method": "GET",
+            "identity": "new",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "new",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          }
+        ],
+        "posts": [],
+        "screenshots": []
+      },
+      {
+        "name": "09 日期变化即时隐藏旧context/pin，旧日期晚到不覆盖新截点",
+        "passed": true,
+        "api": [
+          {
+            "path": "/projects",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/route",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": "2026-10-01",
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": "2026-10-03",
+            "fact_cutoff": null
+          }
+        ],
+        "posts": [],
+        "screenshots": []
+      },
+      {
+        "name": "10 已确认多个P6映射逐项深链，固定版本作业日期与事实截点",
+        "passed": true,
+        "api": [
+          {
+            "path": "/projects",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/route",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/workpoints",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/p6/imports",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/workpoints",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/p6/imports",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/p6/imports/44444444-4444-4444-8444-000000000202",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/p6/tasks",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/p6/variance",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": "2026-10-02",
+            "fact_cutoff": "2026-10-02T12:00:00"
+          },
+          {
+            "path": "/p6/imports/44444444-4444-4444-8444-000000000202/risk",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": "2026-10-02",
+            "fact_cutoff": "2026-10-02T12:00:00"
+          }
+        ],
+        "posts": [],
+        "screenshots": []
+      },
+      {
+        "name": "11 点位到任务再进入工点证据，入口含义与实际过滤一致",
+        "passed": true,
+        "api": [
+          {
+            "path": "/projects",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/route",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/workpoints",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/images/uploaders",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/images",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": "44444444-4444-4444-8444-000000000700",
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/workpoints",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/images/uploaders",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          }
+        ],
+        "posts": [],
+        "screenshots": []
+      },
+      {
+        "name": "12 点位任务责任待办深链打开同项目事项",
+        "passed": true,
+        "api": [
+          {
+            "path": "/projects",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/route",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/workpoints",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/issues",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/issues/stats",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/issues/my-todo",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/workpoints",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/issues",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/issues/stats",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/issues/my-todo",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/issues/44444444-4444-4444-8444-000000000800",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/issues/44444444-4444-4444-8444-000000000800/history",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/issues/owners",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/issues/44444444-4444-4444-8444-000000000800",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/issues/44444444-4444-4444-8444-000000000800/history",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/issues/owners",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/images",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/images",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          }
+        ],
+        "posts": [],
+        "screenshots": []
+      },
+      {
+        "name": "13 旧fixture元信息未获取，线路可读且零新空间业务API",
+        "passed": true,
+        "api": [
+          {
+            "path": "/projects",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/route",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          }
+        ],
+        "posts": [],
+        "screenshots": []
+      },
+      {
+        "name": "14 错项目回包无事实无pin，不用空列表伪装成功",
+        "passed": true,
+        "api": [
+          {
+            "path": "/projects",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/route",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          }
+        ],
+        "posts": [],
+        "screenshots": []
+      },
+      {
+        "name": "15 390px点位任务与确认表单无横向溢出",
+        "passed": true,
+        "api": [
+          {
+            "path": "/projects",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/route",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/overview",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/spatial/tasks",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          }
+        ],
+        "posts": [],
+        "screenshots": [
+          "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\route-task-bindings\\2026-10-02T07-53-57-100Z\\15-mobile-task-detail.png",
+          "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\route-task-bindings\\2026-10-02T07-53-57-100Z\\15-mobile-position-confirmation.png"
+        ]
+      },
+      {
+        "name": "16 无线路入口权限角色无空间API或面板",
+        "passed": true,
+        "api": [
+          {
+            "path": "/projects",
+            "method": "GET",
+            "identity": "old",
+            "project_id": null,
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          },
+          {
+            "path": "/warnings/inbox/messages",
+            "method": "GET",
+            "identity": "old",
+            "project_id": "d835e63b-cb84-44c6-b6c6-2172c79c2b37",
+            "workpoint_id": null,
+            "as_of": null,
+            "fact_cutoff": null
+          }
+        ],
+        "posts": [],
+        "screenshots": []
+      }
+    ]
+  }
+}

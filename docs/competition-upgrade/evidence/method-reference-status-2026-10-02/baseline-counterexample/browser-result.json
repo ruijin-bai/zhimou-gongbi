@@ -1,0 +1,113 @@
+{
+  "kind": "synthetic_real_app_ui_real_http",
+  "status": "failed",
+  "frontend_origin": "http://127.0.0.1:57221",
+  "fixture_sha256": "f399a9f113ccda3984400768c99bae637577a1fa7062868e8482fda2358bdb04",
+  "fixture_schema": "c04_integrated_fixture_v1",
+  "ids": {
+    "project": "14b6b9c0-e874-4dc2-a35f-5219aff6dfaa",
+    "import": "92c4efe4-793f-4413-a60a-99605c8564d5",
+    "p6_task": "67c1bc8f-57bd-4af0-94c5-10eb4f0a13b5",
+    "work_task": "91657ca4-2a55-429e-b799-4fc54b23ab08",
+    "workpoint": "f7996fd1-55c0-4ab0-ab39-e5014d009834"
+  },
+  "cases": [
+    {
+      "name": "baseline wrong-version lacks explicit mismatch status",
+      "status": "failed",
+      "elapsed_ms": 2831,
+      "error": "Explicit version status must be shown; baseline only displayed two JSON records\n\n0 !== 1\n",
+      "screenshot": "failure-1-manager.png",
+      "page_text": "当前项目\n\nC04 合成运行验收\n\n​\n0\n管理层\n合\n\n合成经理\n\n智眸·工笔\n\n施工证据与项目管理\n\n现场与复核\n\n今日工作\n施工日报\n影像证据\n证据复核\n现场整改\n\n管理与交付\n\n周计划兑现\n预警处置\n产值对账\n施工台账\n报告交付\n\n系统管理\n\n项目配置\n方法对照\n\n用同一冻结样本核对三方法结果，逐条查看差异、失败与精确引用\n\n已审核施工记录\n施工任务核对\n使用效果与复用\n方法对照\n只核对你选择的冻结文件，不运行模型、不保存研究或批准结果。来源真实性、独立标签和真实模型执行尚未验证，不能据此宣布官方 75% 达标。\n冻结样本（JSON / JSONL）\n选择文件\nset.json · 19300 字节\n冻结清单（JSON）\n选择文件\nmanifest.json · 25147 字节\n执行结果（JSON）\n选择文件\nresults.json · 8044 字节\n每件上限 3 MiB，共最多 200 个样本。失败与未执行保留在完整队列中。\n核对方法结果\n\n固定协议 formal_v2 · 3 个冻结样本 · 来源声明：合成对照样本 3（仅 test）\n\n查看冻结标识与核对边界\n单图识别\nsingle_image\n完整队列 3\n完成 2\n失败 0\n未执行 1\n\n执行覆盖：2/3 · 66.7%\n\n疑点标签覆盖：0/3 · 0.0%\n\n已标注评价覆盖：0/0 · 未知\n\n全队列评价覆盖：0/3 · 0.0%\n\n疑点评价未知：3 项\n\n数值吻合：0/1；单位吻合：1/1\n\n应拒答 1 · 正确拒答 1 · 过度拒答 0 · 无依据作答 0\n\n已知耗时：12 ms · 已记录 2/3 项\n\n已执行项耗时合计：12 ms；未执行项不推定耗时。\n\n已知费用：未知 · 已记录 0/3 项\n\n查看指标口径与未知原因\n当日证据核查\nevidence_check\n完整队列 3\n完成 1\n失败 1\n未执行 1\n\n执行覆盖：1/3 · 33.3%\n\n疑点标签覆盖：0/3 · 0.0%\n\n已标注评价覆盖：0/0 · 未知\n\n全队列评价覆盖：0/3 · 0.0%\n\n疑点评价未知：3 项\n\n数值吻合：0/0（分母为空，未评价）；单位吻合：0/0（分母为空，未评价）\n\n应拒答 1 · 正确拒答 0 · 过度拒答 0 · 无依据作答 1\n\n已知耗时：12 ms · 已记录 2/3 项\n\n已执行项耗时合计：12 ms；未执行项不推定耗时。\n\n已知费用：0 USD · 已记录 1/3 项\n\n查看指标口径与未知原因\n跨记录核查\ncross_record\n完整队列 3\n完成 1\n失败 0\n未执行 2\n\n执行覆盖：1/3 · 33.3%\n\n疑点标签覆盖：1/3 · 33.3%\n\n已标注评价覆盖：1/1 · 100.0%\n\n全队列评价覆盖：1/3 · 33.3%\n\n疑点评价未知：2 项\n\n数值吻合：1/1；单位吻合：1/1\n\n应拒答 0 · 正确拒答 0 · 过度拒答 0 · 无依据作答 0\n\n已知耗时：未知 / 未填写 · 已记录 0/3 项\n\n已执行项耗时合计：未知 / 未填写；未执行项不推定耗时。\n\n已知费用：2 NGN · 已记录 1/3 项\n\n查看指标口径与未知原因\n逐样本并列核对\nr09-case-a · test\n逐样本并列核对\n分组 test\n合成对照样本\n标签声明：synthetic_counterexample\n单图识别\n已完成\n疑点未知\n\n未评价原因：缺独立疑点标签\n\n当前上下文：冻结结构已核对，真实性仍未认证\n字段 / 固定标签\t实际输出 / 判定\npersonnel\n\n3人\n\n\t\n\n12人\n\n数值不一致 · 完整数值序列不一致或有数量漏答/添答\n本条输出的疑点\n\n未声明疑点；是否与标签吻合仍以上方服务端评价为准。\n\n核对本方法冻结标签与执行声明\n当日证据核查\n失败\n疑点未知\n执行错误：controlled_provider_unavailable\n\n未评价原因：执行失败\n\n当前上下文：冻结结构已核对，真实性仍未认证\n字段 / 固定标签\t实际输出 / 判定\npersonnel\n\n3人\n\n\t\n\n无成功输出\n\n本项未评分\n本条输出的疑点\n\n失败或未执行，无成功疑点输出。\n\n核对本方法冻结标签与执行声明\n跨记录核查\n已完成\n疑点已评价\n当前上下文：冻结结构已核"
+    }
+  ],
+  "screenshots": [],
+  "api_errors": [],
+  "expected_api_errors": [],
+  "browser_errors": [],
+  "external_requests": [],
+  "unexpected_mutations": [],
+  "http": [
+    {
+      "role": "manager",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200,
+      "project_id": "14b6b9c0-e874-4dc2-a35f-5219aff6dfaa"
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings",
+      "status": 200,
+      "project_id": "14b6b9c0-e874-4dc2-a35f-5219aff6dfaa"
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings",
+      "status": 200,
+      "project_id": "14b6b9c0-e874-4dc2-a35f-5219aff6dfaa"
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200,
+      "project_id": "14b6b9c0-e874-4dc2-a35f-5219aff6dfaa"
+    },
+    {
+      "role": "manager",
+      "method": "POST",
+      "path": "/api/v1/method-comparisons/inspect",
+      "status": 200,
+      "project_id": "14b6b9c0-e874-4dc2-a35f-5219aff6dfaa"
+    }
+  ],
+  "method_file_sha256": {
+    "set": "a69a5c66f93cadb8abc57dcb2382dd95464a71ed9a0175b72cf1447d47af0013",
+    "manifest": "f71cd44746b1e6a58c872c93f24bc7d022343c92df3957c09845e6fc20af5eee",
+    "results": "af6d5d0ce359b2d0cf4601badf8b9717d5c917e0029255c456225cd3462ebad4"
+  },
+  "expected_comparison_sha256": "2ab608daaceb3459c65453bbd55260b4056239a4a015fa306a83db98e7938e82",
+  "method_reference_checks": [],
+  "scope_checks": [],
+  "limitations": [
+    "All accounts, PostgreSQL records, original PNG files and quantities belong to this owned synthetic run.",
+    "This tests actual UI, actual application HTTP and role transitions, not a real project pilot or business benefit.",
+    "No business endpoint is fulfilled or mocked; browser requests outside the exact owned frontend origin are rejected.",
+    "Every business mutation comes from a visible application control. Independent HTTP verification is GET-only.",
+    "A technical close with insufficient evidence and unknown cost is never recorded as proven improvement.",
+    "The method files and labels are synthetic external declarations. The inspector invokes no model and certifies no real accuracy.",
+    "Only exact named tampered-manifest/duplicate-key/oversized-file requests may return their declared 422/413; every other HTTP error fails."
+  ],
+  "error": "Explicit version status must be shown; baseline only displayed two JSON records\n\n0 !== 1\n",
+  "case_count": 1,
+  "passed": 0,
+  "failed": 1,
+  "completed_at": "2026-10-02T16:28:00.160Z"
+}

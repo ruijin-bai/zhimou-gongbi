@@ -1,0 +1,23 @@
+{
+  "runs": [
+    {
+      "owned_helpers_absent": true,
+      "container_absent": true,
+      "run": "mainline-pg-20261003T003847Z-e3d45179a1b0",
+      "owned_ports_closed": [
+        62458,
+        62457
+      ]
+    },
+    {
+      "owned_helpers_absent": true,
+      "container_absent": true,
+      "run": "mainline-pg-20261003T003900Z-f5af89c18f47",
+      "owned_ports_closed": [
+        62732,
+        62731
+      ]
+    }
+  ],
+  "checked_at": "2026-10-03T00:42:06.3737143Z"
+}

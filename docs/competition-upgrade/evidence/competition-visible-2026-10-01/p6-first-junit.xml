@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="21" time="9.448" timestamp="2026-10-01T23:16:24.705862+01:00" hostname="LAPTOP-KDI6RNRJ"><testcase classname="tests.test_p6_risk_explanations" name="test_unknown_is_not_zero_and_float_stays_authoritative_reference" time="2.197" /><testcase classname="tests.test_p6_risk_explanations" name="test_reversal_net_zero_is_known_and_uses_baseline_finish" time="0.240" /><testcase classname="tests.test_p6_risk_explanations" name="test_occurrence_and_release_cutoff_exclude_later_information" time="0.247" /><testcase classname="tests.test_p6_risk_explanations" name="test_plan_unknown_at_cutoff_does_not_use_newer_same_source_id" time="0.202" /><testcase classname="tests.test_p6_risk_explanations" name="test_relation_semantics_negative_lag_and_explicit_milestone[FS-\u5b8c\u6210\u5173\u8054\u540e\u4f5c\u4e1a\u5f00\u59cb]" time="0.252" /><testcase classname="tests.test_p6_risk_explanations" name="test_relation_semantics_negative_lag_and_explicit_milestone[SS-\u5f00\u59cb\u5173\u8054\u540e\u4f5c\u4e1a\u5f00\u59cb]" time="0.235" /><testcase classname="tests.test_p6_risk_explanations" name="test_relation_semantics_negative_lag_and_explicit_milestone[FF-\u5b8c\u6210\u5173\u8054\u540e\u4f5c\u4e1a\u5b8c\u6210]" time="0.320" /><testcase classname="tests.test_p6_risk_explanations" name="test_relation_semantics_negative_lag_and_explicit_milestone[SF-\u5f00\u59cb\u5173\u8054\u540e\u4f5c\u4e1a\u5b8c\u6210]" time="0.303" /><testcase classname="tests.test_p6_risk_explanations" name="test_names_do_not_make_milestones_and_calendar_missing_stays_unknown" time="0.233" /><testcase classname="tests.test_p6_risk_explanations" name="test_unit_mismatch_does_not_claim_delay" time="0.208" /><testcase classname="tests.test_p6_risk_explanations" name="test_cycles_unknown_endpoints_and_truncation_explicit" time="0.195" /><testcase classname="tests.test_p6_risk_explanations" name="test_target_missing_never_substitutes_one_item_or_date_curve" time="0.306" /><testcase classname="tests.test_p6_risk_explanations" name="test_mapping_confirmed_after_cutoff_is_not_historical_evidence" time="0.232" /><testcase classname="tests.test_p6_risk_explanations" name="test_missing_task_unit_and_source_do_not_become_known_values" time="0.223" /><testcase classname="tests.test_p6_risk_explanations" name="test_excluded_task_does_not_create_risk_from_export_float" time="0.196" /><testcase classname="tests.test_p6_risk_explanations" name="test_later_data_date_does_not_promote_historical_risk_with_later_criticality" time="0.271" /><testcase classname="tests.test_p6_risk_explanations" name="test_transitive_milestone_path_is_auditable_not_a_delay_prediction" time="0.398" /><testcase classname="tests.test_p6_risk_api" name="test_http_permissions_fixed_version_and_no_writes" time="0.389" /><testcase classname="tests.test_p6_warning_context" name="test_node_context_survives_scan_and_live_refresh_preserves_lifecycle" time="0.281"><failure message="assert 0 &gt; 0">def test_node_context_survives_scan_and_live_refresh_preserves_lifecycle():
+        async def scenario(w):
+            db = w['db']
+            variance = await compute_variance(db, w['project'].id, str(w['plan'].id), AS_OF, fact_cutoff=CUTOFF)
+            enriched = await enrich_scan(db, project_id=w['project'].id, variance=variance, cutoff=CUTOFF)
+            first = await WarningService.scan_from_variance(db, project_id=str(w['project'].id), variance=enriched,
+                plan_version=str(w['plan'].id), fact_cutoff=CUTOFF, live_scan=True)
+            await db.commit()
+            warnings = (await db.execute(select(Warning).where(Warning.project_id == w['project'].id))).scalars().all()
+            assert first['created'] &gt;= 1
+            warning = next(row for row in warnings if row.subject_id == str(w['a'].id))
+            refs = json.loads(warning.evidence_refs)
+            assert refs['risk_context']['import_id'] == str(w['plan'].id)
+            assert refs['risk_context']['successors'][0]['p6_task_id'] == str(w['b'].id)
+            assert refs['risk_context']['successors'][0]['is_milestone'] is True
+            assert refs['risk_context']['authority']['impact_days'] is None
+            assert refs['risk_context']['evidence_refs']['entry_ids'] == [str(w['entries'][0].id)]
+            assert '需核对后继交接' in warning.detail
+            assert await db.scalar(select(func.count()).select_from(OutboxDelivery)) &gt; 0
+            count, identity = len(warnings), warning.id
+            warning.status = WarningStatus.closed
+            await db.commit()
+            later = datetime(2026, 10, 2)
+            second = await WarningService.scan_from_variance(db, project_id=str(w['project'].id), variance=enriched,
+                plan_version=str(w['plan'].id), fact_cutoff=later, live_scan=True)
+            await db.commit(); await db.refresh(warning)
+            assert second['created'] == 0
+            assert warning.id == identity and warning.status == WarningStatus.closed and warning.round == 1
+            assert warning.fact_cutoff == later
+            assert await db.scalar(select(func.count()).select_from(Warning).where(Warning.project_id == w['project'].id)) == count
+&gt;       asyncio.run(risk_world(scenario, entries=[('30', AS_OF, OLD)]))
+
+tests\test_p6_warning_context.py:45: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:196: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:119: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests\test_p6_risk_explanations.py:87: in risk_world
+    await scenario(dict(db=db, project=project, other=other, owner=owner, reviewer=reviewer, admin=admin,
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+w = {'db': &lt;sqlalchemy.ext.asyncio.session.AsyncSession object at 0x0000012803C25810&gt;, 'project': &lt;Project 合成风险项目 (SYN-RISK-A)&gt;, 'other': &lt;Project 其他合成项目 (SYN-RISK-B)&gt;, 'owner': &lt;User synthetic-risk-owner (UserRole.technician)&gt;, ...}
+
+    async def scenario(w):
+        db = w['db']
+        variance = await compute_variance(db, w['project'].id, str(w['plan'].id), AS_OF, fact_cutoff=CUTOFF)
+        enriched = await enrich_scan(db, project_id=w['project'].id, variance=variance, cutoff=CUTOFF)
+        first = await WarningService.scan_from_variance(db, project_id=str(w['project'].id), variance=enriched,
+            plan_version=str(w['plan'].id), fact_cutoff=CUTOFF, live_scan=True)
+        await db.commit()
+        warnings = (await db.execute(select(Warning).where(Warning.project_id == w['project'].id))).scalars().all()
+        assert first['created'] &gt;= 1
+        warning = next(row for row in warnings if row.subject_id == str(w['a'].id))
+        refs = json.loads(warning.evidence_refs)
+        assert refs['risk_context']['import_id'] == str(w['plan'].id)
+        assert refs['risk_context']['successors'][0]['p6_task_id'] == str(w['b'].id)
+        assert refs['risk_context']['successors'][0]['is_milestone'] is True
+        assert refs['risk_context']['authority']['impact_days'] is None
+        assert refs['risk_context']['evidence_refs']['entry_ids'] == [str(w['entries'][0].id)]
+        assert '需核对后继交接' in warning.detail
+&gt;       assert await db.scalar(select(func.count()).select_from(OutboxDelivery)) &gt; 0
+E       assert 0 &gt; 0
+
+tests\test_p6_warning_context.py:33: AssertionError</failure></testcase><testcase classname="tests.test_p6_warning_context" name="test_future_fixed_plan_cannot_create_float_or_progress_warning" time="0.363" /><testcase classname="tests.test_p6_warning_context" name="test_include_late_does_not_gain_historical_fixed_risk_label" time="0.302" /></testsuite></testsuites>

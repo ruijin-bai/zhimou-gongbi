@@ -1,0 +1,27 @@
+2026-10-02 14:27:23,434 [INFO] app.main: 🚀 智眸·工笔 v2.0.0 启动中...
+2026-10-02 14:27:23,434 [INFO] app.main: 📋 AI 供应商: glm-4v
+2026-10-02 14:27:23,435 [INFO] app.main: 🔑 AI API Key: 未配置
+2026-10-02 14:27:23,435 [INFO] app.main: 🛡️ 日志脱敏: 已启用
+2026-10-02 14:27:23,753 [INFO] alembic.runtime.plugins: setup plugin alembic.autogenerate.schemas
+2026-10-02 14:27:23,753 [INFO] alembic.runtime.plugins: setup plugin alembic.autogenerate.tables
+2026-10-02 14:27:23,753 [INFO] alembic.runtime.plugins: setup plugin alembic.autogenerate.types
+2026-10-02 14:27:23,753 [INFO] alembic.runtime.plugins: setup plugin alembic.autogenerate.constraints
+2026-10-02 14:27:23,754 [INFO] alembic.runtime.plugins: setup plugin alembic.autogenerate.defaults
+2026-10-02 14:27:23,773 [INFO] alembic.runtime.plugins: setup plugin alembic.autogenerate.comments
+2026-10-02 14:27:23,895 [INFO] app.database: ✅ PostgreSQL Alembic schema 已就绪，当前版本: 046_measure_decisions
+2026-10-02 14:27:23,895 [INFO] app.main: ✅ 数据库表已创建
+2026-10-02 14:27:24,138 [INFO] app.main: 📊 数据库已有数据，跳过种子初始化
+2026-10-02 14:27:24,198 [INFO] app.ai.factory: AI 配置已同步：provider=glm-4v, mode=unavailable
+2026-10-02 14:27:24,198 [INFO] app.services.outbox_scheduler: 📨 站内通知定时投递未启用（OUTBOX_DISPATCH_ENABLED=false）；可手动调用 /ops/outbox/dispatch
+2026-10-02 14:27:35,166 [INFO] app.services.auth_service: 用户登录成功: c04-manager-6807f4f0690b (manager)
+2026-10-02 14:27:51,735 [INFO] app.services.auth_service: 用户登录成功: c04-owner-6807f4f0690b (technician)
+2026-10-02 14:27:55,024 [WARNING] exifread: PNG file does not have exif data.
+2026-10-02 14:27:55,050 [INFO] app.services.file_storage_service: 文件保存: D:\桌面\CHEC\竞赛\人工智能+竞赛\作品开发\智眸工笔_产品开发_WB\.runtime\mainline-pg-20261002T132659Z-6807f4f0690b\uploads\C04_合成施工部位\2026-10-02\8918f58af7ee4f6780cffa4133569bcf.png (400 bytes)
+2026-10-02 14:27:55,087 [INFO] app.services.image_service: 上传 1 张影像到 分项 C04 合成施工部位
+2026-10-02 14:27:57,395 [INFO] app.services.auth_service: 用户登录成功: c04-reviewer-6807f4f0690b (project_manager)
+2026-10-02 14:27:59,737 [WARNING] exifread: PNG file does not have exif data.
+2026-10-02 14:27:59,738 [INFO] app.services.file_storage_service: 文件保存: D:\桌面\CHEC\竞赛\人工智能+竞赛\作品开发\智眸工笔_产品开发_WB\.runtime\mainline-pg-20261002T132659Z-6807f4f0690b\uploads\C04_合成施工部位\2026-10-02\ffd78f12fddb4a55af25f609225c819f.png (400 bytes)
+2026-10-02 14:27:59,764 [INFO] app.services.image_service: 上传 1 张影像到 分项 C04 合成施工部位
+2026-10-02 14:28:29,647 [INFO] app.services.auth_service: 用户登录成功: r09_doc_6807f4f0690b (documenter)
+2026-10-02 14:28:50,628 [INFO] app.services.auth_service: 用户登录成功: c04-manager-6807f4f0690b (manager)
+2026-10-02 14:28:54,481 [INFO] app.services.auth_service: 用户登录成功: c04-owner-6807f4f0690b (technician)

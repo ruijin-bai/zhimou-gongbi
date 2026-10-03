@@ -1,0 +1,15 @@
+PASS R16 warning source plan navigation guards draft and has an exact return
+{
+  "scope": "R16 closure return and retained R15/R14 actual built App, all business APIs explicitly synthetic; retained R13 and C02 cases",
+  "port": 58400,
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\closure-return-2026-10-02T23-33-53-746Z",
+  "cases": 1,
+  "passed": 1,
+  "failed": 0,
+  "results": [
+    {
+      "name": "R16 warning source plan navigation guards draft and has an exact return",
+      "passed": true
+    }
+  ]
+}

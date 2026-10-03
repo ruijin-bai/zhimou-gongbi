@@ -1,0 +1,9 @@
+PASS frozen P6 actual HTTP links the exact20m task and microsecond cutoff
+PASS actual52 sources page50 retains two exact published references
+PASS frozen source image is the exact real synthetic PNG and readonly
+PASS published revision3 image opens current revision4 log with explicit discrepancy
+PASS log return restores the real second source page and cutoff
+PASS task todo warning keeps exact source and dirty inline registration is protected
+{"status":"failed","cases":7,"passed":6,"http":57,"screenshots":8,"output":"D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T235731Z-3fd649f8fa71\\closure-real-ui-2026-10-02T23-57-51-206Z"}
+
+FAIL explicit UI registration links exactly one real issue with owner and discovery: page.waitForResponse: Timeout 35000ms exceeded while waiting for event "response"

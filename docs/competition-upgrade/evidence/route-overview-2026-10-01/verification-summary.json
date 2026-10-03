@@ -1,0 +1,49 @@
+{
+  "date": "2026-10-02",
+  "accepted_scope": "Source-derived lightweight overall route scene; no project/task binding",
+  "root_browser": {
+    "passed": 9,
+    "failed": 0,
+    "sessions": 15,
+    "synthetic_asset_and_api": true,
+    "path": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\route-overview-tests\\2026-10-01T23-17-04-308Z\\summary.json"
+  },
+  "real_source_browser": "real-source-browser-summary.json",
+  "unit": {
+    "passed": 79,
+    "failed": 0,
+    "skipped": 0
+  },
+  "source_extractor_unit": {
+    "passed": 7
+  },
+  "tsc_exit": 0,
+  "reachability": {
+    "entries": 2,
+    "modules": 148
+  },
+  "isolated_vite_build": {
+    "exit_code": 0,
+    "env_file": false,
+    "model_calls": 0,
+    "transformed": [
+      "2193 modules transformed"
+    ]
+  },
+  "chunk_cycles": 0,
+  "chunks": 43,
+  "business_database": "untouched",
+  "npm_dependencies_added": 0,
+  "source_hashes": {
+    "src/components/route/RouteScene.tsx": "3d7bf2de92e170b5c1d942adf2b9f0897965843a10d1f814767f710a1b4a399c",
+    "src/utils/routeSceneGeometry.ts": "6a87e9ba21760df1696e033a5911503d1cdb7ab2eed529f9c3b872d9da3b6cfc",
+    "src/pages/RouteOverviewPage.tsx": "67277945ea6b4f0479c5d92fc268669a7102388522221a8acec4a14473d9b9ff",
+    "src/App.tsx": "106428046a8bc920053eecef218f1aeadfa040f6b3f802713f3a5a056ddcc610",
+    "src/utils/constants.ts": "c7fcd4024bf4ec54cbdc12a395b445d51854068ff037ad892b74dd405645b591",
+    "tools/build-route-asset.py": "6232f076336b1e32e0923c131a3e8489998b31dde4e852265dafe06052d6a071",
+    "tools/test_build_route_asset.py": "79cc26840e99da07a779ef2bd4f4567ef9f817884fbe980b69570ab64f604f08",
+    "tests/routeSceneGeometry.test.ts": "589741ca1089e41f83a775a306b077e9a303976e3d49df1eddb8dacef2a7abdb",
+    "public/spatial/lekki-route.json": "975ce790a19aa55cfdc898075658ae72a2d8fa3c9ffe12061b44f592cb8f87a7",
+    "tools/e2e/frontend-route-overview.mjs": "f136d898540a6a1a28c60ba631fdb329d9ee05d400a18ed358171d9b7d888bc0"
+  }
+}

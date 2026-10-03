@@ -1,0 +1,302 @@
+{
+  "scope": "R15 source image and retained R14 actual built App, all business APIs explicitly synthetic; retained R13 and C02 cases",
+  "port": 60819,
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\source-image-2026-10-02T22-55-27-710Z",
+  "cases": 73,
+  "passed": 73,
+  "failed": 0,
+  "results": [
+    {
+      "name": "D03 scoped owner failure keeps the complete draft and offers an explicit retry",
+      "passed": true
+    },
+    {
+      "name": "D03 scoped task switch clears assumptions even with identical quantity and unit",
+      "passed": true
+    },
+    {
+      "name": "D03 explicit task choice before saving a complete decision",
+      "passed": true
+    },
+    {
+      "name": "D02 same-payload retry keeps request UUID and unknown costs without an ordinary Issue write",
+      "passed": true
+    },
+    {
+      "name": "D02 changing a retained selection reason creates a fresh request UUID",
+      "passed": true
+    },
+    {
+      "name": "D03 saved decisions survive a later risk date with their own original cutoffs",
+      "passed": true
+    },
+    {
+      "name": "D03 late task context from the former project cannot replace the current choices",
+      "passed": true
+    },
+    {
+      "name": "D03 wrong-project task context offers no selectable assumed binding",
+      "passed": true
+    },
+    {
+      "name": "D03 390px comparison and decision form stay within the viewport",
+      "passed": true
+    },
+    {
+      "name": "Main view connects anomaly, milestone and actual manager action",
+      "passed": true
+    },
+    {
+      "name": "Dependency node click uses internal ID within the fixed batch",
+      "passed": true
+    },
+    {
+      "name": "SS and SF retain start-event meaning with original lag only in evidence",
+      "passed": true
+    },
+    {
+      "name": "Known zero remains zero; no fabricated duration or forecast",
+      "passed": true
+    },
+    {
+      "name": "Unknown target and actual never become zero remaining work",
+      "passed": true
+    },
+    {
+      "name": "Incomparable source groups do not supply an automatic measure quantity",
+      "passed": true
+    },
+    {
+      "name": "User-selected construction and knowledge dates both reach the API",
+      "passed": true
+    },
+    {
+      "name": "Warning deep link preserves batch task and precise UTC instant",
+      "passed": true
+    },
+    {
+      "name": "Missing fixed task never falls back to another task",
+      "passed": true
+    },
+    {
+      "name": "Missing fixed batch never falls back to latest import",
+      "passed": true
+    },
+    {
+      "name": "Invalid fixed date is visible and is not replaced with today",
+      "passed": true
+    },
+    {
+      "name": "Read failure stays distinct from no risk and retries successfully",
+      "passed": true
+    },
+    {
+      "name": "Response scope mismatch rejects current result",
+      "passed": true
+    },
+    {
+      "name": "Late old project risk cannot replace the newly selected project",
+      "passed": true
+    },
+    {
+      "name": "Late old batch risk cannot replace another fixed batch",
+      "passed": true
+    },
+    {
+      "name": "Late old account risk cannot enter a newly authenticated account",
+      "passed": true
+    },
+    {
+      "name": "Actual coordination registration preserves fixed source and explicit owner deadline",
+      "passed": true
+    },
+    {
+      "name": "Registration failure preserves the entered coordination draft",
+      "passed": true
+    },
+    {
+      "name": "Busy coordination locks duplicate registration and page controls",
+      "passed": true
+    },
+    {
+      "name": "Multiple work task mappings neither bind a guessed task nor supply single-task quantity",
+      "passed": true
+    },
+    {
+      "name": "Documenter keeps the existing P6 route permission boundary",
+      "passed": true
+    },
+    {
+      "name": "Project manager has existing coordination rights without new baseline write rights",
+      "passed": true
+    },
+    {
+      "name": "390px operational view wraps readable paths without page overflow",
+      "passed": true
+    },
+    {
+      "name": "Forbidden risk read is explicit and does not offer fabricated action",
+      "passed": true
+    },
+    {
+      "name": "Three explicit measure tabs retain and save all assumptions plus independent responsibility",
+      "passed": true
+    },
+    {
+      "name": "R13 exact source event types and lag in shared graph",
+      "passed": true
+    },
+    {
+      "name": "R13 keyboard graph node retains fixed plan scope",
+      "passed": true
+    },
+    {
+      "name": "R13 bounded large graph preserves source gaps on mobile",
+      "passed": true
+    },
+    {
+      "name": "R13 denied role cannot enter graph or trigger reads or writes",
+      "passed": true
+    },
+    {
+      "name": "R14 risk task source log image and precise return complete chain",
+      "passed": true
+    },
+    {
+      "name": "R14 multiple source tasks require explicit choice",
+      "passed": true
+    },
+    {
+      "name": "R14 unavailable source task does not show project creation or another task",
+      "passed": true
+    },
+    {
+      "name": "R14 incomplete handoff makes no ledger read",
+      "passed": true
+    },
+    {
+      "name": "R14 foreign project handoff makes no replacement ledger read",
+      "passed": true
+    },
+    {
+      "name": "R14 late former-project source response cannot reappear",
+      "passed": true
+    },
+    {
+      "name": "R14 source read error retries the same task and instant",
+      "passed": true
+    },
+    {
+      "name": "R14 wrong scope response is visible failure without source links",
+      "passed": true
+    },
+    {
+      "name": "R14 signed correction entries and paginated sources remain separate",
+      "passed": true
+    },
+    {
+      "name": "R14 source pagination retains occurrence and exact fact cutoff",
+      "passed": true
+    },
+    {
+      "name": "R14 missing original log preserves source return and no guessed evidence",
+      "passed": true
+    },
+    {
+      "name": "R14 documenter source review is read only and retains exact context",
+      "passed": true
+    },
+    {
+      "name": "R14 source detail and signed values fit 390px screen",
+      "passed": true
+    },
+    {
+      "name": "R14 missing mapping reference does not offer inferred task link",
+      "passed": true
+    },
+    {
+      "name": "R14 a one microsecond risk mismatch cannot open fact handoff",
+      "passed": true
+    },
+    {
+      "name": "R14 old task-center response cannot leak after a project switch",
+      "passed": true
+    },
+    {
+      "name": "R14 wrong project summary cannot expose source task",
+      "passed": true
+    },
+    {
+      "name": "R14 absent original log reference has no guessed log link",
+      "passed": true
+    },
+    {
+      "name": "R14 empty source rows stay unknown and do not trigger writes",
+      "passed": true
+    },
+    {
+      "name": "R15 frozen image opens directly as read-only current evidence and returns in place",
+      "passed": true
+    },
+    {
+      "name": "R15 paged image to source log return preserves second page and precise risk context",
+      "passed": true
+    },
+    {
+      "name": "R15 direct source log return also preserves second page",
+      "passed": true
+    },
+    {
+      "name": "R15 missing source log does not prevent exact frozen image access or guess a log",
+      "passed": true
+    },
+    {
+      "name": "R15 missing image metadata gives explicit retry and keeps the original task",
+      "passed": true
+    },
+    {
+      "name": "R15 wrongImageProject cannot display image or request its bytes or AI",
+      "passed": true
+    },
+    {
+      "name": "R15 wrongImageId cannot display image or request its bytes or AI",
+      "passed": true
+    },
+    {
+      "name": "R15 missing bytes are visible and retry never substitutes thumbnail or gallery",
+      "passed": true
+    },
+    {
+      "name": "R15 failed related logs stay unknown while exact image remains viewable",
+      "passed": true
+    },
+    {
+      "name": "R15 closing pending image prevents late detail from reopening it",
+      "passed": true
+    },
+    {
+      "name": "R15 project switch before delayed detail cannot expose prior image",
+      "passed": true
+    },
+    {
+      "name": "R15 documenter may view reference but cannot confirm current AI",
+      "passed": true
+    },
+    {
+      "name": "R15 source image and cutoff disclosure fit 390px without horizontal overflow",
+      "passed": true
+    },
+    {
+      "name": "R15 invalid bookmarked offset refuses source read",
+      "passed": true
+    },
+    {
+      "name": "R15 ordinary task return retains editable construction cutoff and closed-task filter",
+      "passed": true
+    },
+    {
+      "name": "R15 unrestricted ordinary image review labels both date scopes explicitly",
+      "passed": true
+    }
+  ]
+}

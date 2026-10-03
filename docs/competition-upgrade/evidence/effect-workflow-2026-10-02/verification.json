@@ -1,0 +1,72 @@
+{
+  "accepted_scope": [
+    "E01-U software workflow",
+    "E02-A private attachment workflow",
+    "E03 full queue export software only"
+  ],
+  "sqlite": {
+    "passed": 211,
+    "skipped": 1
+  },
+  "isolated_pg_pipeline": {
+    "cases": 251,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1,
+    "database_guards": 39
+  },
+  "pg_schema_drift": 0,
+  "frontend": {
+    "entries": 2,
+    "reachable_modules": 157,
+    "unit_passed": 79,
+    "vite_modules": 2202,
+    "chunks": 43,
+    "cycles": 0
+  },
+  "browser": {
+    "passed": 21,
+    "total": 21,
+    "unmatched_or_external_requests": 0,
+    "page_errors": 0,
+    "native_pdf_uploads": 2,
+    "verified_downloads": 6,
+    "study_scope": "new synthetic study for each run",
+    "timer_project_switch": "cancel actual modal timer before switching; no forced inaccessible UI action",
+    "late_response": "actual old GET returned after project switch and was refused"
+  },
+  "failed_runs_retained": [
+    ".runtime/effect-integration-root-first.xml",
+    ".runtime/mainline-pg-20261002T020127Z-a7428c967c92",
+    ".runtime/mainline-pg-20261002T020448Z-df013a7a8b29",
+    "frontend/output/playwright/effects-workflow prior submitted runs"
+  ],
+  "failure_resolution": {
+    "membership": "project authority check kept before actual participant membership check",
+    "pg_paths": "WinError206; unique shorter synthetic tmp_path only; unchanged production and assertions",
+    "upload_transport": "Chromium intercepted multipart omitted file bytes; actual browser native upload to verified owned Vite proxy used; no body reconstruction"
+  },
+  "business_database_migrated": false,
+  "original_backend_restarted": false,
+  "real_model_called": false,
+  "real_pilot_verified": false,
+  "certified_cost": false,
+  "pushed": false,
+  "pending": [
+    "E03-R full UI/API/PG independent integration",
+    "J04 authorized real model and independent labels",
+    "business runtime migration authorization and original API restart",
+    "operational backup/restore including private effect originals"
+  ],
+  "artifact_sha256": {
+    "independent-browser-summary.json": "e7d3462a0fdd93a42050bcc9c90c54309f832aa9a4bfe6b2bc0797b6d2625b0d",
+    "sqlite-junit.xml": "c079aeeef4a3a6495206521a39f62094afe576d0a4b9ca30d18b6c6a91aca7c3",
+    "pg-junit.xml": "2c5163abea8e198bbdcb0fc8551e44306af092fa883dc55a49950d825dfd3386",
+    "pg-summary.json": "41f87938fa3b4362b2702d57ddfe97bc04f7c79c404797a6d3393aa827c46cf8",
+    "schema-diff.log": "9e89696a9da14a0bbbe1e708fe69e37bd4aba33d961c1952a90ccbdfc8f6b032",
+    "frontend-build.log": "ec796b30971f45dfee05dce8659be2a23fe192114295867a7e17eadb1acd4b11",
+    "desktop-record.png": "a4326e641fbca93d6026a3ff3cc97d5bff56d8d0cd3ed88558cb79950fabe42b",
+    "independent-cost-cas.png": "69f855526d2ead68a3c3fac7e62e1c14f571070f16def6d3a7a8462973d5dd0a",
+    "mobile-measurement.png": "b56cb0e58b9d9a0ec5f82072dc0edf15ec4d63f28e30edc1aa489b882942b007"
+  }
+}

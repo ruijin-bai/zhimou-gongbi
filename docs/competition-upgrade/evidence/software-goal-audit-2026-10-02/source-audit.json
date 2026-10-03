@@ -1,0 +1,2933 @@
+{
+  "head": "51804e4eef086697822ed4da77c8b13265934d79",
+  "checkpoints": [
+    {
+      "path": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "tag": "codex/accepted-software-20261001",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-effect-domain/checkpoint.json",
+      "commit": "c74156bce1d7e66024e9d294526a9ad31862559a",
+      "tag": "codex/effect-domain-software-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-effect-reuse/checkpoint.json",
+      "commit": "e1b51b3c3b5ffb6f7b2a5a0f66f910eceb34e6b1",
+      "tag": "codex/effect-reuse-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-effect-workflow/checkpoint.json",
+      "commit": "81472a68ababa4583562ba1e045d242f645201c2",
+      "tag": "codex/effect-workflow-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-grounded-comparison/checkpoint.json",
+      "commit": "d270d73e92df03228974168cbccf276ee0a96ccf",
+      "tag": "codex/grounded-comparison-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-joint-pilot/checkpoint.json",
+      "commit": "4fb06ea7ca7cc9dc94362974cdd1ac9658c099f5",
+      "tag": "codex/joint-pilot-software-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-joint-report-integration/checkpoint.json",
+      "commit": "d530899710d6df2fa371ff279e09bbb394b69f94",
+      "tag": "codex/joint-report-integration-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-joint-report-ux/checkpoint.json",
+      "commit": "5851574fc8197da34c7d2e8922f00f04b2f90525",
+      "tag": "codex/joint-report-ux-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-measure-decisions/checkpoint.json",
+      "commit": "f77a8167425c331200fe5950fed9ca3daf5c0a85",
+      "tag": "codex/measure-decisions-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-method-reference-status/checkpoint.json",
+      "commit": "51804e4eef086697822ed4da77c8b13265934d79",
+      "tag": "codex/method-reference-status-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-method-review-entry/checkpoint.json",
+      "commit": "65046bc7aaaec5de0eb08070945cfba9eaf4b6e1",
+      "tag": "codex/method-review-entry-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-online-joint/checkpoint.json",
+      "commit": "36faccdd51ff2e9bfdde8931d3418f99c0503b41",
+      "tag": "codex/online-joint-software-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-private-backup/checkpoint.json",
+      "commit": "5f71c9a5ad428529be5b9cce0eec5a39aee67360",
+      "tag": "codex/private-backup-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-project-notification/checkpoint.json",
+      "commit": "15197420f91321b116ca99d74d3bb36c728374b2",
+      "tag": "codex/project-notification-gateway-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-route-isolation/checkpoint.json",
+      "commit": "8a880acdb53afa3338020123580fe25a0780d7a8",
+      "tag": "codex/route-project-isolation-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-route-navigation/checkpoint.json",
+      "commit": "7bacdb6cf90dc55f8bd8337042ee86e282ca9b89",
+      "tag": "codex/route-navigation-isolation-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-route-project-navigation/checkpoint.json",
+      "commit": "f50d3c150ecc10023ed65ead5aaa01a3392c4def",
+      "tag": "codex/route-project-navigation-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-route-session/checkpoint.json",
+      "commit": "446d9d2b14b18a4941da06d87dc127e8c4a9ef46",
+      "tag": "codex/route-session-isolation-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-runtime-integration/checkpoint.json",
+      "commit": "3e7e395c60b03a7438b8bc73e7075a1e82806ad3",
+      "tag": "codex/runtime-integration-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-runtime-preflight/checkpoint.json",
+      "commit": "af2e350f26dd205a9a00268c66d4750e095dacf9",
+      "tag": "codex/runtime-upgrade-preflight-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-spatial-task/checkpoint.json",
+      "commit": "34a191dff5f9cba7846c67df5f769264494667ed",
+      "tag": "codex/spatial-task-linkage-20261002",
+      "tag_matches_commit": true
+    },
+    {
+      "path": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "tag": "codex/visible-highlights-20261002",
+      "tag_matches_commit": true
+    }
+  ],
+  "code_files": 295,
+  "matching": 295,
+  "mismatches": [],
+  "changed_since_baseline": 129,
+  "uncovered_changed": [],
+  "sources": [
+    {
+      "path": "zhimou_gongbi/backend/alembic/versions/030_report_freeze_revisions.py",
+      "sha256": "450cddde644152f9b453a3bcf829e2d376c5e809f51406045d909f71fe077b2a",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "450cddde644152f9b453a3bcf829e2d376c5e809f51406045d909f71fe077b2a",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/alembic/versions/031_image_content_sha256.py",
+      "sha256": "d86cd9933c81fd31ce966229be3f22c4462e1b06049e5856429cad50d3de8f24",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "d86cd9933c81fd31ce966229be3f22c4462e1b06049e5856429cad50d3de8f24",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/alembic/versions/032_fact_ledger.py",
+      "sha256": "50d0979b20c8cbc05a4795705e8635ea49297fd70f87cc871383ce08fd63fc9f",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "50d0979b20c8cbc05a4795705e8635ea49297fd70f87cc871383ce08fd63fc9f",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/alembic/versions/033_p6_baseline_mapping.py",
+      "sha256": "3e75f601793864b03f1652bef1146f28a3a17fdf10fd94f0134838a38e740ad7",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "3e75f601793864b03f1652bef1146f28a3a17fdf10fd94f0134838a38e740ad7",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/alembic/versions/034_warnings_outbox.py",
+      "sha256": "5ecdceea171dfff9c0f24bcca24c23c379420bb45ecaa88661c77e7cce370cc4",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "5ecdceea171dfff9c0f24bcca24c23c379420bb45ecaa88661c77e7cce370cc4",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/alembic/versions/035_ai_observations.py",
+      "sha256": "c066b79a8ac8a0a09d00d89d79f52ba04d753f802177ad1535cc6d67723e4429",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "c066b79a8ac8a0a09d00d89d79f52ba04d753f802177ad1535cc6d67723e4429",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/alembic/versions/036_report_sources.py",
+      "sha256": "8f031be5147756b84583ba9590fa668d007a1ec13ad873e4e89911c5c4e36938",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "8f031be5147756b84583ba9590fa668d007a1ec13ad873e4e89911c5c4e36938",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/alembic/versions/037_mainline_binding.py",
+      "sha256": "b35dfa40027258cb73a223ae150a8080a9e586e4c4827e560a3dbcb6c5d3bcbe",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "b35dfa40027258cb73a223ae150a8080a9e586e4c4827e560a3dbcb6c5d3bcbe",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/alembic/versions/038_p6_network_sources.py",
+      "sha256": "86dcd1dcba1a61bd7178547fa832d5340a85d4f51362d0aad45d53470ada370e",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "86dcd1dcba1a61bd7178547fa832d5340a85d4f51362d0aad45d53470ada370e",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/alembic/versions/039_issue_warning_closure.py",
+      "sha256": "c05c5686c207d09820823222339c8bd47be516c4ebf24dcf8614dbeaa11dc076",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "c05c5686c207d09820823222339c8bd47be516c4ebf24dcf8614dbeaa11dc076",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/alembic/versions/040_ledger_price_basis.py",
+      "sha256": "7a20c4526eec841b8e521350f5dfaee4ca26d987bbd0ffa2b00fe36542f8b20a",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "7a20c4526eec841b8e521350f5dfaee4ca26d987bbd0ffa2b00fe36542f8b20a",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/alembic/versions/041_report_ledger_snapshot.py",
+      "sha256": "92daad29cb9044ea957378fc0225ab6c7b009e234576aff54dc868a63d26b769",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "92daad29cb9044ea957378fc0225ab6c7b009e234576aff54dc868a63d26b769",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/alembic/versions/042_source_mapping_versions.py",
+      "sha256": "def887af811e2fca744e99f4a336128ba88d637ced39c1891676fe3bbf9ffe0b",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "def887af811e2fca744e99f4a336128ba88d637ced39c1891676fe3bbf9ffe0b",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/alembic/versions/043_evidence_review.py",
+      "sha256": "b765efd2ab2def2d6ed5f96fc53a886b9110c8e1aab85005f2ce7d101d08e934",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "current_sha256": "b765efd2ab2def2d6ed5f96fc53a886b9110c8e1aab85005f2ce7d101d08e934",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/alembic/versions/044_effect_measurement.py",
+      "sha256": "c724e3e8f3aafe91d60640e19ec96ed02dba50a60d37578a4627fb951695afb7",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-workflow/checkpoint.json",
+      "commit": "81472a68ababa4583562ba1e045d242f645201c2",
+      "current_sha256": "c724e3e8f3aafe91d60640e19ec96ed02dba50a60d37578a4627fb951695afb7",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/alembic/versions/045_task_spatial_bindings.py",
+      "sha256": "554bf1ed045a3d38ae3cab0f3da1ec411b307872985acff1a5104545c39bcc6d",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-spatial-task/checkpoint.json",
+      "commit": "34a191dff5f9cba7846c67df5f769264494667ed",
+      "current_sha256": "554bf1ed045a3d38ae3cab0f3da1ec411b307872985acff1a5104545c39bcc6d",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/alembic/versions/046_measure_decisions.py",
+      "sha256": "acde3dbedc57ac45771a097bf7de955149a8f4b02b1f24d8d31505b00ba16a68",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-measure-decisions/checkpoint.json",
+      "commit": "f77a8167425c331200fe5950fed9ca3daf5c0a85",
+      "current_sha256": "acde3dbedc57ac45771a097bf7de955149a8f4b02b1f24d8d31505b00ba16a68",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/ai/base_provider.py",
+      "sha256": "0c02ac0365a4627a1cc242a95b74039c82134865a413cd7b362c59ae97111f66",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-joint-pilot/checkpoint.json",
+      "commit": "4fb06ea7ca7cc9dc94362974cdd1ac9658c099f5",
+      "current_sha256": "0c02ac0365a4627a1cc242a95b74039c82134865a413cd7b362c59ae97111f66",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/ai/openai_provider.py",
+      "sha256": "2503e5aa7dac6c8f36b4710d4ff38fa78863bfcace9cb98b7876f3ab01264f4a",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-joint-pilot/checkpoint.json",
+      "commit": "4fb06ea7ca7cc9dc94362974cdd1ac9658c099f5",
+      "current_sha256": "2503e5aa7dac6c8f36b4710d4ff38fa78863bfcace9cb98b7876f3ab01264f4a",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/ai/qwen_provider.py",
+      "sha256": "a2531d0238b057dee3d32ab671b43ac682cfcbe2c4013d9af81b689bd2da2782",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-joint-pilot/checkpoint.json",
+      "commit": "4fb06ea7ca7cc9dc94362974cdd1ac9658c099f5",
+      "current_sha256": "a2531d0238b057dee3d32ab671b43ac682cfcbe2c4013d9af81b689bd2da2782",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/ai_observations.py",
+      "sha256": "5f3d028ac60d2a2c47f8a0d90376ebcb0a1ba275361d94e62aa31d9667425854",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "5f3d028ac60d2a2c47f8a0d90376ebcb0a1ba275361d94e62aa31d9667425854",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/daily_logs.py",
+      "sha256": "11651bb3c81060a3a3c81a03b77bc2e2e46a4906d9bf315829744a2b5b507be9",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-online-joint/checkpoint.json",
+      "commit": "36faccdd51ff2e9bfdde8931d3418f99c0503b41",
+      "current_sha256": "11651bb3c81060a3a3c81a03b77bc2e2e46a4906d9bf315829744a2b5b507be9",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/dashboard.py",
+      "sha256": "cbc02ff5ff421f68e3d9a5e099ffc28e574f608d4216b1ebe548b67dc5bbca03",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "cbc02ff5ff421f68e3d9a5e099ffc28e574f608d4216b1ebe548b67dc5bbca03",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/data_assets.py",
+      "sha256": "46f0cc8d18c3a9f5e564c44ba177aca5e371cd046405a99d4c556955418cfc9d",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "46f0cc8d18c3a9f5e564c44ba177aca5e371cd046405a99d4c556955418cfc9d",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/dictionaries.py",
+      "sha256": "1b0acd0b5b28e151c49c4fb5caa51c318028b0333096430cf4cf84d7ffc50740",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "1b0acd0b5b28e151c49c4fb5caa51c318028b0333096430cf4cf84d7ffc50740",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/effect_attachments.py",
+      "sha256": "7eecfbf4cac684bd5ea5bb26fcc9c978f0b886c5a962b6e953a9ecc249086cad",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-workflow/checkpoint.json",
+      "commit": "81472a68ababa4583562ba1e045d242f645201c2",
+      "current_sha256": "7eecfbf4cac684bd5ea5bb26fcc9c978f0b886c5a962b6e953a9ecc249086cad",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/effect_reuse.py",
+      "sha256": "be55aede1b705b60e7951c8a72eeb8c078db8c3cbb3a03335acc516732bf6afd",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-reuse/checkpoint.json",
+      "commit": "e1b51b3c3b5ffb6f7b2a5a0f66f910eceb34e6b1",
+      "current_sha256": "be55aede1b705b60e7951c8a72eeb8c078db8c3cbb3a03335acc516732bf6afd",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/effects.py",
+      "sha256": "3c511f1129841f35886854bd4144bd0880514ed943e51c3a5dc72bbbcbd73878",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-workflow/checkpoint.json",
+      "commit": "81472a68ababa4583562ba1e045d242f645201c2",
+      "current_sha256": "3c511f1129841f35886854bd4144bd0880514ed943e51c3a5dc72bbbcbd73878",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/fact_ledger.py",
+      "sha256": "5cfbfc2c218346818e47245b24b2fb71338c1262f14cec55a812bb578f5b00aa",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "5cfbfc2c218346818e47245b24b2fb71338c1262f14cec55a812bb578f5b00aa",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/images.py",
+      "sha256": "8b6e92c7a23979c592a28a2b5e5e723b23e283a437e2989e114f65ce078eabb4",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "8b6e92c7a23979c592a28a2b5e5e723b23e283a437e2989e114f65ce078eabb4",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/issues.py",
+      "sha256": "50b7079d4f5b3bd99276af192bdd4a881dfe85433817708c008fce92008e9eab",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "50b7079d4f5b3bd99276af192bdd4a881dfe85433817708c008fce92008e9eab",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/measure_decisions.py",
+      "sha256": "73462b7d171bbf192a478a955ecc942df83e9523a59d00cc82a2e770c55ff97f",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-measure-decisions/checkpoint.json",
+      "commit": "f77a8167425c331200fe5950fed9ca3daf5c0a85",
+      "current_sha256": "73462b7d171bbf192a478a955ecc942df83e9523a59d00cc82a2e770c55ff97f",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/method_comparisons.py",
+      "sha256": "caa635f7588679c342746bfebc95234dc00cc275876fe5e21cda00235a5eac59",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-method-reference-status/checkpoint.json",
+      "commit": "51804e4eef086697822ed4da77c8b13265934d79",
+      "current_sha256": "caa635f7588679c342746bfebc95234dc00cc275876fe5e21cda00235a5eac59",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/ops.py",
+      "sha256": "4666ac6abdc59d24f980f5aa483db63870f6ea90e5db9351567cdff85071c2b0",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "4666ac6abdc59d24f980f5aa483db63870f6ea90e5db9351567cdff85071c2b0",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/p6.py",
+      "sha256": "8e1677d2b9ef47db973b5b645cb5f7f0d35f5e162d8ad2d54ea434dfab6b1922",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "current_sha256": "8e1677d2b9ef47db973b5b645cb5f7f0d35f5e162d8ad2d54ea434dfab6b1922",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/provenance.py",
+      "sha256": "8b40123f1a3b38ed414ce5c59a6931d931a76af8af06cb4a8e2be9f0b7b1ad13",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "8b40123f1a3b38ed414ce5c59a6931d931a76af8af06cb4a8e2be9f0b7b1ad13",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/recognition.py",
+      "sha256": "64f0d2a635ac2ab5315718ec64886697a2f4fac365276a6257f28f230dbfe13f",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "64f0d2a635ac2ab5315718ec64886697a2f4fac365276a6257f28f230dbfe13f",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/reports.py",
+      "sha256": "c4d46d7cc9d016037a670bc79cc58815d28236090e71914803398ee5f0d68115",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "c4d46d7cc9d016037a670bc79cc58815d28236090e71914803398ee5f0d68115",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/router.py",
+      "sha256": "d0ea35450d3167e7b80f94b1f9b5b69ae5c92e2b587b8d798175e453be2fc7ec",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-method-reference-status/checkpoint.json",
+      "commit": "51804e4eef086697822ed4da77c8b13265934d79",
+      "current_sha256": "d0ea35450d3167e7b80f94b1f9b5b69ae5c92e2b587b8d798175e453be2fc7ec",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/spatial.py",
+      "sha256": "63700c9af072feba2900db6006522bdbf61786c070f7a083279673e2a9d37912",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-spatial-task/checkpoint.json",
+      "commit": "34a191dff5f9cba7846c67df5f769264494667ed",
+      "current_sha256": "63700c9af072feba2900db6006522bdbf61786c070f7a083279673e2a9d37912",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/vocabulary.py",
+      "sha256": "abc158976c31f62970e0f3b2ca7f5e90b57c962924d94e9bdf3c4d69cedc41a3",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "abc158976c31f62970e0f3b2ca7f5e90b57c962924d94e9bdf3c4d69cedc41a3",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/warnings.py",
+      "sha256": "7d5c3d61a4997f4b91bba5422d5c0db31a449ad4459c86ab0510dbd7283628f3",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-project-notification/checkpoint.json",
+      "commit": "15197420f91321b116ca99d74d3bb36c728374b2",
+      "current_sha256": "7d5c3d61a4997f4b91bba5422d5c0db31a449ad4459c86ab0510dbd7283628f3",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/workpoints.py",
+      "sha256": "48b4204abf75c2a089ce817e63113c51b32830a7820aa4b3490ebafb11d73d14",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "48b4204abf75c2a089ce817e63113c51b32830a7820aa4b3490ebafb11d73d14",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/config.py",
+      "sha256": "0b2ac71a92f8bf5b017af7894fa3c36e3ec3b320e79c207f4743df8507ace056",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-project-notification/checkpoint.json",
+      "commit": "15197420f91321b116ca99d74d3bb36c728374b2",
+      "current_sha256": "0b2ac71a92f8bf5b017af7894fa3c36e3ec3b320e79c207f4743df8507ace056",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/core/log_redaction.py",
+      "sha256": "340892010b681a8d8ddba6ed8313109bb2d8fd0bfb1676fa9fc7064e6cd989ea",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "340892010b681a8d8ddba6ed8313109bb2d8fd0bfb1676fa9fc7064e6cd989ea",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/core/permission_codes.py",
+      "sha256": "01044a3a29d8bae8aae875ea73037906ad973fbcc1e0973ebe372ecc1c986cfd",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-workflow/checkpoint.json",
+      "commit": "81472a68ababa4583562ba1e045d242f645201c2",
+      "current_sha256": "01044a3a29d8bae8aae875ea73037906ad973fbcc1e0973ebe372ecc1c986cfd",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/core/permissions.py",
+      "sha256": "1b5d5499ebe544913e29f3f62870ceb738106379b2175274de123ea9918e88f3",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-workflow/checkpoint.json",
+      "commit": "81472a68ababa4583562ba1e045d242f645201c2",
+      "current_sha256": "1b5d5499ebe544913e29f3f62870ceb738106379b2175274de123ea9918e88f3",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/core/source_kind.py",
+      "sha256": "a23bccdc4511a10a1de3e4b7f77e1857b824ee24bd5dd07fd29a9851fee95b6f",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "a23bccdc4511a10a1de3e4b7f77e1857b824ee24bd5dd07fd29a9851fee95b6f",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/data/spatial/catalogs.json",
+      "sha256": "56a4b95eaf9aa7b5ee03dfada75a0f306151a799a0bc42e5f114c05133843422",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-route-isolation/checkpoint.json",
+      "commit": "8a880acdb53afa3338020123580fe25a0780d7a8",
+      "current_sha256": "56a4b95eaf9aa7b5ee03dfada75a0f306151a799a0bc42e5f114c05133843422",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/data/spatial/lekki-route.json",
+      "sha256": "975ce790a19aa55cfdc898075658ae72a2d8fa3c9ffe12061b44f592cb8f87a7",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-route-isolation/checkpoint.json",
+      "commit": "8a880acdb53afa3338020123580fe25a0780d7a8",
+      "current_sha256": "975ce790a19aa55cfdc898075658ae72a2d8fa3c9ffe12061b44f592cb8f87a7",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/database.py",
+      "sha256": "f409e56dcd6aa6635f0c2e62525f78d278b1187bfe53368e1baf17a97d0930c5",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-project-notification/checkpoint.json",
+      "commit": "15197420f91321b116ca99d74d3bb36c728374b2",
+      "current_sha256": "f409e56dcd6aa6635f0c2e62525f78d278b1187bfe53368e1baf17a97d0930c5",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/main.py",
+      "sha256": "f8522d470f277c835318bdfbfa1f96159f7474b466801675eff5996c3771900c",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "f8522d470f277c835318bdfbfa1f96159f7474b466801675eff5996c3771900c",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/models/__init__.py",
+      "sha256": "4d60e86e0ee34d04de54736d0e463e5de8daa2c61a33f3a67f69e795ae03557f",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-measure-decisions/checkpoint.json",
+      "commit": "f77a8167425c331200fe5950fed9ca3daf5c0a85",
+      "current_sha256": "4d60e86e0ee34d04de54736d0e463e5de8daa2c61a33f3a67f69e795ae03557f",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/models/ai_observation.py",
+      "sha256": "cdef0ded7cba8e169f83ac83e7caab262ec4bc500c4b8269563b3592206bafe6",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "cdef0ded7cba8e169f83ac83e7caab262ec4bc500c4b8269563b3592206bafe6",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/models/daily_log.py",
+      "sha256": "e55657c40a1c13ce61a7c66aaa2de86393723fc265a78bc9de32645751622962",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "e55657c40a1c13ce61a7c66aaa2de86393723fc265a78bc9de32645751622962",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/models/dictionary.py",
+      "sha256": "74ee23f4438aadca6c525057696e9cb402cf3a7eae6705669f5239abe89dff2a",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "74ee23f4438aadca6c525057696e9cb402cf3a7eae6705669f5239abe89dff2a",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/models/effect_attachment.py",
+      "sha256": "2c814f1fc5de776edaa1aeb1df5c45488366f44068f3c9bfdea1e47f20d5a254",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-workflow/checkpoint.json",
+      "commit": "81472a68ababa4583562ba1e045d242f645201c2",
+      "current_sha256": "2c814f1fc5de776edaa1aeb1df5c45488366f44068f3c9bfdea1e47f20d5a254",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/models/effect_measurement.py",
+      "sha256": "15633d3fa11419b71c06ca529f7bbe88c6e408572dc2d730ad819e2f8dacec86",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-domain/checkpoint.json",
+      "commit": "c74156bce1d7e66024e9d294526a9ad31862559a",
+      "current_sha256": "15633d3fa11419b71c06ca529f7bbe88c6e408572dc2d730ad819e2f8dacec86",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/models/evidence_review.py",
+      "sha256": "6dd954a26d402e26032d55dea4ef314063a2d45652995184c36fea42b27b0dcb",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "current_sha256": "6dd954a26d402e26032d55dea4ef314063a2d45652995184c36fea42b27b0dcb",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/models/fact_ledger.py",
+      "sha256": "ee02a2f5a339e76cc7c7d237a38ed8de9c673610dce89c8daacd075219c01b89",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "ee02a2f5a339e76cc7c7d237a38ed8de9c673610dce89c8daacd075219c01b89",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/models/image.py",
+      "sha256": "5f9eaa078e69f014ad761c17d99da6f5607b6e11490a55e6f13b5f3aa164b71a",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "5f9eaa078e69f014ad761c17d99da6f5607b6e11490a55e6f13b5f3aa164b71a",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/models/issue.py",
+      "sha256": "87dcd0870004c3b43d68151a4f8ab16bb13df60681d1106228384eb32e62f92b",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "87dcd0870004c3b43d68151a4f8ab16bb13df60681d1106228384eb32e62f92b",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/models/measure_decision.py",
+      "sha256": "3382e7b211cc7dc8bfe2a02260763d62e18b3717dc125b213ec66724768e16d2",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-measure-decisions/checkpoint.json",
+      "commit": "f77a8167425c331200fe5950fed9ca3daf5c0a85",
+      "current_sha256": "3382e7b211cc7dc8bfe2a02260763d62e18b3717dc125b213ec66724768e16d2",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/models/p6.py",
+      "sha256": "2b18b4aec1ed93dc78dbdd0aedb204fcf747cef23114f99e398a92991def71d4",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "2b18b4aec1ed93dc78dbdd0aedb204fcf747cef23114f99e398a92991def71d4",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/models/report.py",
+      "sha256": "252f7d18f00c381d5c27f9eb028add551cbc8cca185dd8aed764c2ce87630e67",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "252f7d18f00c381d5c27f9eb028add551cbc8cca185dd8aed764c2ce87630e67",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/models/report_source.py",
+      "sha256": "f8138ac0f457491cf3d0ee98d4f73d3afe0d4cc60d917936207c312dfb697fc0",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "f8138ac0f457491cf3d0ee98d4f73d3afe0d4cc60d917936207c312dfb697fc0",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/models/task_spatial_binding.py",
+      "sha256": "9165727d94ef1cb03db185f5dec75bb2dfa219bde7f0cfd095438bb646108bdf",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-spatial-task/checkpoint.json",
+      "commit": "34a191dff5f9cba7846c67df5f769264494667ed",
+      "current_sha256": "9165727d94ef1cb03db185f5dec75bb2dfa219bde7f0cfd095438bb646108bdf",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/models/warning.py",
+      "sha256": "979b76b99c92c78f37776b8a337ffa1881a90824337c12901444047be4848147",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "979b76b99c92c78f37776b8a337ffa1881a90824337c12901444047be4848147",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/schemas/daily_log.py",
+      "sha256": "f7ac82136e21cb2995fb2fe8884597d549c1fbf9b309c521744eb9e89400147a",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "f7ac82136e21cb2995fb2fe8884597d549c1fbf9b309c521744eb9e89400147a",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/schemas/effect_attachment.py",
+      "sha256": "e479fc2e081012b01bdcdece834729b1d68b2aba2ecf27ebc3cefa71bc2547a6",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-workflow/checkpoint.json",
+      "commit": "81472a68ababa4583562ba1e045d242f645201c2",
+      "current_sha256": "e479fc2e081012b01bdcdece834729b1d68b2aba2ecf27ebc3cefa71bc2547a6",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/schemas/effect_measurement.py",
+      "sha256": "fcd75af9833c0a7ccd74775e149fad4bc4d62cdafcdd39e9bdd1d92d4e3f4dfa",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-domain/checkpoint.json",
+      "commit": "c74156bce1d7e66024e9d294526a9ad31862559a",
+      "current_sha256": "fcd75af9833c0a7ccd74775e149fad4bc4d62cdafcdd39e9bdd1d92d4e3f4dfa",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/schemas/effect_reuse.py",
+      "sha256": "de9cb2e020a3a9a4764c9dcd60bd0f0d8eee8d0a007c2a5ee3ec3f775db94b2c",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-reuse/checkpoint.json",
+      "commit": "e1b51b3c3b5ffb6f7b2a5a0f66f910eceb34e6b1",
+      "current_sha256": "de9cb2e020a3a9a4764c9dcd60bd0f0d8eee8d0a007c2a5ee3ec3f775db94b2c",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/schemas/evidence_review.py",
+      "sha256": "8459c35319495cc003c9d3d62612a4983e0741fe40cd3db8644dd7735f190e9a",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-online-joint/checkpoint.json",
+      "commit": "36faccdd51ff2e9bfdde8931d3418f99c0503b41",
+      "current_sha256": "8459c35319495cc003c9d3d62612a4983e0741fe40cd3db8644dd7735f190e9a",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/schemas/fact_ledger.py",
+      "sha256": "df38daeb02ea935eda954f654a5214ca54fcf12e5d2d43d72c035f8e769b572d",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "df38daeb02ea935eda954f654a5214ca54fcf12e5d2d43d72c035f8e769b572d",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/schemas/issue.py",
+      "sha256": "23e995d4e5161b589fdc4b87ea6dfa114304febbfff7ed19120a93896a8570fb",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "23e995d4e5161b589fdc4b87ea6dfa114304febbfff7ed19120a93896a8570fb",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/schemas/measure_decision.py",
+      "sha256": "85ea591939277beec46eadbaf3ab5e0fc6828b63a74db92fb24742d13fa6bd8d",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-measure-decisions/checkpoint.json",
+      "commit": "f77a8167425c331200fe5950fed9ca3daf5c0a85",
+      "current_sha256": "85ea591939277beec46eadbaf3ab5e0fc6828b63a74db92fb24742d13fa6bd8d",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/schemas/p6_risk.py",
+      "sha256": "98a0a4e06871fbb6b9ecdee863e5c06e2621268ac8f8e55c33919cb60e502342",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "current_sha256": "98a0a4e06871fbb6b9ecdee863e5c06e2621268ac8f8e55c33919cb60e502342",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/schemas/recognition_methods.py",
+      "sha256": "69b362438e576f85822adc20c42a6b88b9097391b1b7b9c3baae761b075c5837",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-grounded-comparison/checkpoint.json",
+      "commit": "d270d73e92df03228974168cbccf276ee0a96ccf",
+      "current_sha256": "69b362438e576f85822adc20c42a6b88b9097391b1b7b9c3baae761b075c5837",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/schemas/report.py",
+      "sha256": "80375f313c3db237c69668683ca18efd3bf4ebe8817e70adb1835c0ec585fb83",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "80375f313c3db237c69668683ca18efd3bf4ebe8817e70adb1835c0ec585fb83",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/schemas/source_mapping.py",
+      "sha256": "4cb2ac74675d35473e15d3e7227e45ab72fb84667c5666443a4c6d5bf7ea0de6",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "4cb2ac74675d35473e15d3e7227e45ab72fb84667c5666443a4c6d5bf7ea0de6",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/schemas/spatial.py",
+      "sha256": "dd3c4ed9bb9f40f1f0abc6f7a9c61ce1a355cfe3b182c4cd2fa9a40cc1ecce49",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-spatial-task/checkpoint.json",
+      "commit": "34a191dff5f9cba7846c67df5f769264494667ed",
+      "current_sha256": "dd3c4ed9bb9f40f1f0abc6f7a9c61ce1a355cfe3b182c4cd2fa9a40cc1ecce49",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/schemas/warning.py",
+      "sha256": "e1e1d7d33c2511ec3e954c54e2cab24e62dcaa289603d00e17317e772ee63a13",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-project-notification/checkpoint.json",
+      "commit": "15197420f91321b116ca99d74d3bb36c728374b2",
+      "current_sha256": "e1e1d7d33c2511ec3e954c54e2cab24e62dcaa289603d00e17317e772ee63a13",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/ai_narrative_service.py",
+      "sha256": "a787d2032bf1080854a3d7fb53bf6d790d2478a6153e9d01bf025734dff0324b",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-grounded-comparison/checkpoint.json",
+      "commit": "d270d73e92df03228974168cbccf276ee0a96ccf",
+      "current_sha256": "a787d2032bf1080854a3d7fb53bf6d790d2478a6153e9d01bf025734dff0324b",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/ai_observation_service.py",
+      "sha256": "aff2f68cbbf086133d7b528c2510c832159016c484a2af8344028e8ff39e230e",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "aff2f68cbbf086133d7b528c2510c832159016c484a2af8344028e8ff39e230e",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/archive_service.py",
+      "sha256": "acf57cf6b6c9be813d00d5a1888735fb3bd0f5bb50e1a05189bb9fda7204643e",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "acf57cf6b6c9be813d00d5a1888735fb3bd0f5bb50e1a05189bb9fda7204643e",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/daily_fact_service.py",
+      "sha256": "a9f67944112799ac07e90a68c9fed822b0c450a96195235f7a61d54b3daf4b7c",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "a9f67944112799ac07e90a68c9fed822b0c450a96195235f7a61d54b3daf4b7c",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/daily_log_service.py",
+      "sha256": "ab4ef70110d2f832da0a6b0262dabb13beccb1b53d5c55ad22c917c84a4677b4",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "ab4ef70110d2f832da0a6b0262dabb13beccb1b53d5c55ad22c917c84a4677b4",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/dashboard_service.py",
+      "sha256": "9df0e49a8fa80b2b8f8d159de3fab57dfe0e20348cfc67fae7ae7d5a79a8dd4a",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-joint-pilot/checkpoint.json",
+      "commit": "4fb06ea7ca7cc9dc94362974cdd1ac9658c099f5",
+      "current_sha256": "9df0e49a8fa80b2b8f8d159de3fab57dfe0e20348cfc67fae7ae7d5a79a8dd4a",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/data_asset_service.py",
+      "sha256": "8c7f41506712882feba3b903931e16724562a105350e5ded6511246ee9751fb2",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "8c7f41506712882feba3b903931e16724562a105350e5ded6511246ee9751fb2",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/dictionary_service.py",
+      "sha256": "55432f8ef946bd70f4c92e542a011f3437c37273d07db16088f1efd5dce70a95",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "55432f8ef946bd70f4c92e542a011f3437c37273d07db16088f1efd5dce70a95",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/effect_attachment_service.py",
+      "sha256": "38a7001862d7883e87b29931ec5195699ac735f9a06750af979b1ad9519c1265",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-workflow/checkpoint.json",
+      "commit": "81472a68ababa4583562ba1e045d242f645201c2",
+      "current_sha256": "38a7001862d7883e87b29931ec5195699ac735f9a06750af979b1ad9519c1265",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/effect_measurement_service.py",
+      "sha256": "f39fa1d3b1867ed2a60e860dc2cc0bf19651aac23e30cf714d3eac4a9e89c73b",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-workflow/checkpoint.json",
+      "commit": "81472a68ababa4583562ba1e045d242f645201c2",
+      "current_sha256": "f39fa1d3b1867ed2a60e860dc2cc0bf19651aac23e30cf714d3eac4a9e89c73b",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/effect_reuse_service.py",
+      "sha256": "eb95083edf75299275ff713cdb9c968ec2b693b57d8e4f6b83fec28d8ebf1d8a",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-reuse/checkpoint.json",
+      "commit": "e1b51b3c3b5ffb6f7b2a5a0f66f910eceb34e6b1",
+      "current_sha256": "eb95083edf75299275ff713cdb9c968ec2b693b57d8e4f6b83fec28d8ebf1d8a",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/evidence_citation_service.py",
+      "sha256": "c2d30eda792219875bdebbed01ed51cf97b319c58ea6d048ac6bf1a13e883c0a",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "current_sha256": "c2d30eda792219875bdebbed01ed51cf97b319c58ea6d048ac6bf1a13e883c0a",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/evidence_review_service.py",
+      "sha256": "178ce4e7e58c2c622c883b9b1121fdc9e8917f744a9c8288c5f6be0367389e09",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-online-joint/checkpoint.json",
+      "commit": "36faccdd51ff2e9bfdde8931d3418f99c0503b41",
+      "current_sha256": "178ce4e7e58c2c622c883b9b1121fdc9e8917f744a9c8288c5f6be0367389e09",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/export_service.py",
+      "sha256": "ff3768f3104e60ea41f68d9778b7fe31854b092bdfd6975d3f0a87aa8a3a4f15",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "ff3768f3104e60ea41f68d9778b7fe31854b092bdfd6975d3f0a87aa8a3a4f15",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/fact_ledger_service.py",
+      "sha256": "831ad357c1f19eebb3b6c8a85fa0bc3cdf04930513a02db6c4da1bc8e65a99f7",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-spatial-task/checkpoint.json",
+      "commit": "34a191dff5f9cba7846c67df5f769264494667ed",
+      "current_sha256": "831ad357c1f19eebb3b6c8a85fa0bc3cdf04930513a02db6c4da1bc8e65a99f7",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/image_service.py",
+      "sha256": "9de777c98e844de0b5889ff5d13435fd65d32a46e37aeb04d4a69e0d761399bf",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "9de777c98e844de0b5889ff5d13435fd65d32a46e37aeb04d4a69e0d761399bf",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/issue_service.py",
+      "sha256": "5a68babb58d4106d3ceedcb9d20acd20bce9ff3f76633ae19df46c44e38d6b9e",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-measure-decisions/checkpoint.json",
+      "commit": "f77a8167425c331200fe5950fed9ca3daf5c0a85",
+      "current_sha256": "5a68babb58d4106d3ceedcb9d20acd20bce9ff3f76633ae19df46c44e38d6b9e",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/issue_warning_service.py",
+      "sha256": "10ff6f0ab0f202221b746d74522a407406930fd6f37cc9648740a422092098d1",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "10ff6f0ab0f202221b746d74522a407406930fd6f37cc9648740a422092098d1",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/joint_evidence_service.py",
+      "sha256": "6c2943002a9788d57f6417fca3c24722e92710ba51808e9b234ff05c8475caf1",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-online-joint/checkpoint.json",
+      "commit": "36faccdd51ff2e9bfdde8931d3418f99c0503b41",
+      "current_sha256": "6c2943002a9788d57f6417fca3c24722e92710ba51808e9b234ff05c8475caf1",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/ledger_statistics_service.py",
+      "sha256": "535211080ceb1cb474da6617339139a8fcdb84b0c479a2dac1f39901f5022792",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "535211080ceb1cb474da6617339139a8fcdb84b0c479a2dac1f39901f5022792",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/measure_decision_service.py",
+      "sha256": "ee60af0b6b5742680379726dd1c240ccf6d071ea62b79ad1e9da5dc0ad4e7ebc",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-measure-decisions/checkpoint.json",
+      "commit": "f77a8167425c331200fe5950fed9ca3daf5c0a85",
+      "current_sha256": "ee60af0b6b5742680379726dd1c240ccf6d071ea62b79ad1e9da5dc0ad4e7ebc",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/measures_comparison.py",
+      "sha256": "96cabe91a0b44733f32243328eca1eedb655c422d1d71a7771d10fdd1ac1aa49",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-measure-decisions/checkpoint.json",
+      "commit": "f77a8167425c331200fe5950fed9ca3daf5c0a85",
+      "current_sha256": "96cabe91a0b44733f32243328eca1eedb655c422d1d71a7771d10fdd1ac1aa49",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/method_comparison_service.py",
+      "sha256": "4c32a8f5071c16ac8e18a643bc9c36a2681678c4f5165e6712c9d6c22926129c",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-method-reference-status/checkpoint.json",
+      "commit": "51804e4eef086697822ed4da77c8b13265934d79",
+      "current_sha256": "4c32a8f5071c16ac8e18a643bc9c36a2681678c4f5165e6712c9d6c22926129c",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/notification_service.py",
+      "sha256": "8caf1a31b859cfb964f25861372cb2f78a5e619200b764b6116d20f70295efdf",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-project-notification/checkpoint.json",
+      "commit": "15197420f91321b116ca99d74d3bb36c728374b2",
+      "current_sha256": "8caf1a31b859cfb964f25861372cb2f78a5e619200b764b6116d20f70295efdf",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/outbox_scheduler.py",
+      "sha256": "e2efbc9436742c761248602feb5a9315333f503ddaa8b2b40be89c257dd97994",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "e2efbc9436742c761248602feb5a9315333f503ddaa8b2b40be89c257dd97994",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/p6_ledger_service.py",
+      "sha256": "d0826caba417cc4b4264212ae75f1bc76822d46caa02615e65c6938e9860f928",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "d0826caba417cc4b4264212ae75f1bc76822d46caa02615e65c6938e9860f928",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/p6_network_service.py",
+      "sha256": "dee0ab3b29943ca4c3ade9632a70c3d25a1ec296617ad0fa91aaf8472cc85dd3",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "dee0ab3b29943ca4c3ade9632a70c3d25a1ec296617ad0fa91aaf8472cc85dd3",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/p6_risk_service.py",
+      "sha256": "d2f6d7e974800a5882ed8294380e4fce6dbea78baf1ff538ba45cf590d84bce0",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "current_sha256": "d2f6d7e974800a5882ed8294380e4fce6dbea78baf1ff538ba45cf590d84bce0",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/p6_service.py",
+      "sha256": "a833d1cdc3448dc8e8b2ed5c02180792331d5c938670cecd04a787b48c27affc",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "a833d1cdc3448dc8e8b2ed5c02180792331d5c938670cecd04a787b48c27affc",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/p6_warning_context_service.py",
+      "sha256": "f4f3bda01756886c48c74d1c18a2620e74c8e15c65361a0ebd8efb8319df0041",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "current_sha256": "f4f3bda01756886c48c74d1c18a2620e74c8e15c65361a0ebd8efb8319df0041",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/project_warning_delivery_service.py",
+      "sha256": "e7839f129f236d84c06e95977c7efbdee47fbae0c4a6d1a1a93821eed13cb283",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-project-notification/checkpoint.json",
+      "commit": "15197420f91321b116ca99d74d3bb36c728374b2",
+      "current_sha256": "e7839f129f236d84c06e95977c7efbdee47fbae0c4a6d1a1a93821eed13cb283",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/recognition_job_service.py",
+      "sha256": "0e9794c907904f6ea17001d1a2fcfb536498d9058dcfa007723cb72259aa99e6",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "0e9794c907904f6ea17001d1a2fcfb536498d9058dcfa007723cb72259aa99e6",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/recognition_method_service.py",
+      "sha256": "9e0aaa0586c3d2d20284004a5a3055ff7f46232c3b1111267168160d4979cba0",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-grounded-comparison/checkpoint.json",
+      "commit": "d270d73e92df03228974168cbccf276ee0a96ccf",
+      "current_sha256": "9e0aaa0586c3d2d20284004a5a3055ff7f46232c3b1111267168160d4979cba0",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/recognition_service.py",
+      "sha256": "6093fe96d12370cd696a4d2e974ebc7a71492ac1a89e7e6ab0f101e403ebc431",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "6093fe96d12370cd696a4d2e974ebc7a71492ac1a89e7e6ab0f101e403ebc431",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/report_ledger_service.py",
+      "sha256": "ad04d24839312dda9504d5f7bbf5720719c778a6b738e73162714a05a93a89c7",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "current_sha256": "ad04d24839312dda9504d5f7bbf5720719c778a6b738e73162714a05a93a89c7",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/report_measurement_service.py",
+      "sha256": "7a7e06d9aa1b2a52f38e05244d13344a5f360bc13ea2dd5dcc3cadef77958cde",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-grounded-comparison/checkpoint.json",
+      "commit": "d270d73e92df03228974168cbccf276ee0a96ccf",
+      "current_sha256": "7a7e06d9aa1b2a52f38e05244d13344a5f360bc13ea2dd5dcc3cadef77958cde",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/report_narrative_evidence_service.py",
+      "sha256": "5fc80a1c13cf39487f313674303974e02bbf1b72316fc57dff4af9eec96b09f3",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-grounded-comparison/checkpoint.json",
+      "commit": "d270d73e92df03228974168cbccf276ee0a96ccf",
+      "current_sha256": "5fc80a1c13cf39487f313674303974e02bbf1b72316fc57dff4af9eec96b09f3",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/report_service.py",
+      "sha256": "010d8b0d55ebe8466c1a6310db5001d54d457c3c302ba80ea995d85ec596bfe9",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "current_sha256": "010d8b0d55ebe8466c1a6310db5001d54d457c3c302ba80ea995d85ec596bfe9",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/report_source_service.py",
+      "sha256": "c1db8844a436e142068e848b42fecd03ad13937a4a36c8fbd5a6558ceb5985fa",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "c1db8844a436e142068e848b42fecd03ad13937a4a36c8fbd5a6558ceb5985fa",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/source_mapping_service.py",
+      "sha256": "c671eb003921dbead70a9bc6707cd8a0920de0782f1b318d8f130b48f9aa84ab",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "c671eb003921dbead70a9bc6707cd8a0920de0782f1b318d8f130b48f9aa84ab",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/spatial_binding_service.py",
+      "sha256": "4688452b4211d489316e5f565a2c8d76be7b9e47545cf1f83b34dec330a6f43c",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-spatial-task/checkpoint.json",
+      "commit": "34a191dff5f9cba7846c67df5f769264494667ed",
+      "current_sha256": "4688452b4211d489316e5f565a2c8d76be7b9e47545cf1f83b34dec330a6f43c",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/spatial_catalog_service.py",
+      "sha256": "347e7f47c6ca3588e4aebe3b4e5c61636aa8c590f516265d9208dc73fe5255c2",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-grounded-comparison/checkpoint.json",
+      "commit": "d270d73e92df03228974168cbccf276ee0a96ccf",
+      "current_sha256": "347e7f47c6ca3588e4aebe3b4e5c61636aa8c590f516265d9208dc73fe5255c2",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/task_configuration_service.py",
+      "sha256": "9116eee1f203954f50c66374341de56c20bf6e1840fa847ea17b15c25002e4c4",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-measure-decisions/checkpoint.json",
+      "commit": "f77a8167425c331200fe5950fed9ca3daf5c0a85",
+      "current_sha256": "9116eee1f203954f50c66374341de56c20bf6e1840fa847ea17b15c25002e4c4",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/warning_rules.py",
+      "sha256": "9a4e42913d3745ceb19698d0eb60404ec76bc440933a061089dd222ffa0a50b9",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "9a4e42913d3745ceb19698d0eb60404ec76bc440933a061089dd222ffa0a50b9",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/warning_service.py",
+      "sha256": "60d77864d93527467e2321ebe494e472abf0f698820c3a0f8d8b4e63a998c944",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-project-notification/checkpoint.json",
+      "commit": "15197420f91321b116ca99d74d3bb36c728374b2",
+      "current_sha256": "60d77864d93527467e2321ebe494e472abf0f698820c3a0f8d8b4e63a998c944",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/webhook_delivery.py",
+      "sha256": "82e7777821ecad1dafdf62eb651eda4402759342e6fe59582a4d90e2649c6592",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-project-notification/checkpoint.json",
+      "commit": "15197420f91321b116ca99d74d3bb36c728374b2",
+      "current_sha256": "82e7777821ecad1dafdf62eb651eda4402759342e6fe59582a4d90e2649c6592",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/workpoint_service.py",
+      "sha256": "1143c5485a8e8258528de9eb1179ef8b8903b4c2ca84b9ff282003a5613dbdd1",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "1143c5485a8e8258528de9eb1179ef8b8903b4c2ca84b9ff282003a5613dbdd1",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/utils/xer_parser.py",
+      "sha256": "09a8ff94f2091e1be0c972bce0d43c7ec0522b4800de60f2b2d5f746c49c13d7",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "09a8ff94f2091e1be0c972bce0d43c7ec0522b4800de60f2b2d5f746c49c13d7",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/tools/backup_bundle.py",
+      "sha256": "0bc75bf94f85c0b743f2f4b2ec98633314db96beda8d518b10a996f2b331a857",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-private-backup/checkpoint.json",
+      "commit": "5f71c9a5ad428529be5b9cce0eec5a39aee67360",
+      "current_sha256": "0bc75bf94f85c0b743f2f4b2ec98633314db96beda8d518b10a996f2b331a857",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/tools/check_pg_target.py",
+      "sha256": "26531e44380f62aa777a6d457d539b9a38c8fae6b90a689c8cada8ec17c0267c",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "26531e44380f62aa777a6d457d539b9a38c8fae6b90a689c8cada8ec17c0267c",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/tools/eval_compare.py",
+      "sha256": "31b59075ef5b82282e1a652b763e4663cd7b14f07fcb9fdc772492b12756a45a",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-method-reference-status/checkpoint.json",
+      "commit": "51804e4eef086697822ed4da77c8b13265934d79",
+      "current_sha256": "31b59075ef5b82282e1a652b763e4663cd7b14f07fcb9fdc772492b12756a45a",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/tools/eval_findings.py",
+      "sha256": "de744d98ac0d7d1a3c468aecfd561bbb6b3d08debd11d47b2fbae4eb4d6d1530",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-method-reference-status/checkpoint.json",
+      "commit": "51804e4eef086697822ed4da77c8b13265934d79",
+      "current_sha256": "de744d98ac0d7d1a3c468aecfd561bbb6b3d08debd11d47b2fbae4eb4d6d1530",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/tools/eval_protocol.py",
+      "sha256": "88afb8fb02970e70e5bdd7c8405cc28f64d87eb48e0afd559b6b93963db30efd",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-method-reference-status/checkpoint.json",
+      "commit": "51804e4eef086697822ed4da77c8b13265934d79",
+      "current_sha256": "88afb8fb02970e70e5bdd7c8405cc28f64d87eb48e0afd559b6b93963db30efd",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/tools/eval_recognition.py",
+      "sha256": "6ab9f824d097f5c51a33331b3fb343a5cc8cb6e5e544dc444e7bc72653ece9bd",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "current_sha256": "6ab9f824d097f5c51a33331b3fb343a5cc8cb6e5e544dc444e7bc72653ece9bd",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/tools/eval_scoring.py",
+      "sha256": "08ba8e083fcc3bec1dc5c57c273d9ce01d9dff6e10f431b121301ae7e1a4ce14",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-method-reference-status/checkpoint.json",
+      "commit": "51804e4eef086697822ed4da77c8b13265934d79",
+      "current_sha256": "08ba8e083fcc3bec1dc5c57c273d9ce01d9dff6e10f431b121301ae7e1a4ce14",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/tools/mainline_container_acceptance.py",
+      "sha256": "08fb81c5fb90b32e5a50b09f12037e7507768eea378466ef1d1373a78821b0e2",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "08fb81c5fb90b32e5a50b09f12037e7507768eea378466ef1d1373a78821b0e2",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/tools/mainline_http_acceptance.py",
+      "sha256": "6bf4120aa67377290e39e3ab1f8c74e05071ac87005c87769f51bc97a339b8d5",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "6bf4120aa67377290e39e3ab1f8c74e05071ac87005c87769f51bc97a339b8d5",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/tools/mainline_pg_acceptance.py",
+      "sha256": "31f108f28b15c183aa8aea805c11f8f17a292a379c5c10df12b6ae2a381c89ca",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "31f108f28b15c183aa8aea805c11f8f17a292a379c5c10df12b6ae2a381c89ca",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/tools/mainline_upgrade_preservation.py",
+      "sha256": "e69264317f71fff1022242a8208497bac8e439f4c6b159f893219db14c83a540",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-runtime-preflight/checkpoint.json",
+      "commit": "af2e350f26dd205a9a00268c66d4750e095dacf9",
+      "current_sha256": "e69264317f71fff1022242a8208497bac8e439f4c6b159f893219db14c83a540",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/tools/migrate_sqlite_to_pg.py",
+      "sha256": "206aa11b8d5ba1ca94a9f4a7c0eab22a05f6c624da0256ddd9b5142b55094a1c",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "current_sha256": "206aa11b8d5ba1ca94a9f4a7c0eab22a05f6c624da0256ddd9b5142b55094a1c",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/tools/pg_schema_diff.py",
+      "sha256": "7b5ef74f960db3c1a1a3b9fd0df587a147020e67c473ea14bb96107035d7fa4f",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-measure-decisions/checkpoint.json",
+      "commit": "f77a8167425c331200fe5950fed9ca3daf5c0a85",
+      "current_sha256": "7b5ef74f960db3c1a1a3b9fd0df587a147020e67c473ea14bb96107035d7fa4f",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/tools/provenance_audit.py",
+      "sha256": "012c42b264915d086a315610a611c89ae1722c5969c1ef9a2af518b65e10c9f2",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "012c42b264915d086a315610a611c89ae1722c5969c1ef9a2af518b65e10c9f2",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/tools/run_recognition_methods.py",
+      "sha256": "fa9f79e61967d76c3fef5071aeb57408fbe9243d1477eef242b2de677e7ec737",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-joint-pilot/checkpoint.json",
+      "commit": "4fb06ea7ca7cc9dc94362974cdd1ac9658c099f5",
+      "current_sha256": "fa9f79e61967d76c3fef5071aeb57408fbe9243d1477eef242b2de677e7ec737",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/backend/tools/second_config_check.py",
+      "sha256": "36f327810cbf72d6e2dd2dfaa0bdbd8cb49a5b2a9ed865fb9edc297751a5bb27",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "36f327810cbf72d6e2dd2dfaa0bdbd8cb49a5b2a9ed865fb9edc297751a5bb27",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/App.tsx",
+      "sha256": "a5b7116c479ff57efd2293ef0f6ce594e053f1bbc858c6152b73d840c7de2ce2",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-method-reference-status/checkpoint.json",
+      "commit": "51804e4eef086697822ed4da77c8b13265934d79",
+      "current_sha256": "a5b7116c479ff57efd2293ef0f6ce594e053f1bbc858c6152b73d840c7de2ce2",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/aiObservations.ts",
+      "sha256": "e3c3a4c700065042b16b038c167219e40c2af04bea2249fe52aaf5b9056b8262",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "e3c3a4c700065042b16b038c167219e40c2af04bea2249fe52aaf5b9056b8262",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/dailyLogs.ts",
+      "sha256": "c377cacefbb03ef2732626b9589f4fdcf8434b6053393d8afd5a392be49182be",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "c377cacefbb03ef2732626b9589f4fdcf8434b6053393d8afd5a392be49182be",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/dashboard.ts",
+      "sha256": "f69416022a3e01689fc2175293591187e7c607024a198a015645522b80445340",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-joint-pilot/checkpoint.json",
+      "commit": "4fb06ea7ca7cc9dc94362974cdd1ac9658c099f5",
+      "current_sha256": "f69416022a3e01689fc2175293591187e7c607024a198a015645522b80445340",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/dataAssets.ts",
+      "sha256": "4c08c267febbd3f6a75446bf4d8701913291c0364dfea4e4713463fb9bb2507b",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "4c08c267febbd3f6a75446bf4d8701913291c0364dfea4e4713463fb9bb2507b",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/dictionaries.ts",
+      "sha256": "cf35050019f6bb0c8f8dbc16eef919bc2a2227e7dd7771c33e81e90835ea7819",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "cf35050019f6bb0c8f8dbc16eef919bc2a2227e7dd7771c33e81e90835ea7819",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/effectAttachments.ts",
+      "sha256": "9c3773e0411ba0f6efcaed9d81baf3f652bbf5df36e10551fb4ff5017901dd1c",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-workflow/checkpoint.json",
+      "commit": "81472a68ababa4583562ba1e045d242f645201c2",
+      "current_sha256": "9c3773e0411ba0f6efcaed9d81baf3f652bbf5df36e10551fb4ff5017901dd1c",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/effectReuse.ts",
+      "sha256": "a8e40c72c3de7c27d0a99b955ea99e172ab864e00e5773f2f7db22ad4c948dfe",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-reuse/checkpoint.json",
+      "commit": "e1b51b3c3b5ffb6f7b2a5a0f66f910eceb34e6b1",
+      "current_sha256": "a8e40c72c3de7c27d0a99b955ea99e172ab864e00e5773f2f7db22ad4c948dfe",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/effects.ts",
+      "sha256": "664cf9c701170b72a215108176373c2fd756c7aa2b072bdda2bfb7ffd540dc59",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-workflow/checkpoint.json",
+      "commit": "81472a68ababa4583562ba1e045d242f645201c2",
+      "current_sha256": "664cf9c701170b72a215108176373c2fd756c7aa2b072bdda2bfb7ffd540dc59",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/evidenceReviews.ts",
+      "sha256": "31a3ab34ad3d4bb0271996a4dedafa07bf507ea67ca03c80bdcdefa6e9bd754e",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-online-joint/checkpoint.json",
+      "commit": "36faccdd51ff2e9bfdde8931d3418f99c0503b41",
+      "current_sha256": "31a3ab34ad3d4bb0271996a4dedafa07bf507ea67ca03c80bdcdefa6e9bd754e",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/factLedger.ts",
+      "sha256": "5d56cea8de3db28e7f65a4094d5bc6fb17c183dbbd69bd3fa6c2516aad3abeb5",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "5d56cea8de3db28e7f65a4094d5bc6fb17c183dbbd69bd3fa6c2516aad3abeb5",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/issues.ts",
+      "sha256": "41ca91523fe369afce9a2a6fc2e83cf872b69fe8dca10e6b12f9f26954dbe9f8",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "41ca91523fe369afce9a2a6fc2e83cf872b69fe8dca10e6b12f9f26954dbe9f8",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/measureDecisions.ts",
+      "sha256": "a9a52b73a5da5e6fb9fb59a3923ae2cb77b1787ea99a1427b18df2b9599a0dd7",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-measure-decisions/checkpoint.json",
+      "commit": "f77a8167425c331200fe5950fed9ca3daf5c0a85",
+      "current_sha256": "a9a52b73a5da5e6fb9fb59a3923ae2cb77b1787ea99a1427b18df2b9599a0dd7",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/methodComparisons.ts",
+      "sha256": "a82219b8ac7a086205323a5e7eaec32b234dcf5abf8aac02dbd109f2ef0e3d45",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-method-reference-status/checkpoint.json",
+      "commit": "51804e4eef086697822ed4da77c8b13265934d79",
+      "current_sha256": "a82219b8ac7a086205323a5e7eaec32b234dcf5abf8aac02dbd109f2ef0e3d45",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/notifications.ts",
+      "sha256": "a23c5a2ed8c5f2ce2d1f80916f0cfda7cf71b956ef2b4f9c55bb4b120c4b514f",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "a23c5a2ed8c5f2ce2d1f80916f0cfda7cf71b956ef2b4f9c55bb4b120c4b514f",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/p6.ts",
+      "sha256": "82f8302cab71e41f846e46cb2a9f0c1df142e9b16181a83ce6afb5f362485d60",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-runtime-integration/checkpoint.json",
+      "commit": "3e7e395c60b03a7438b8bc73e7075a1e82806ad3",
+      "current_sha256": "82f8302cab71e41f846e46cb2a9f0c1df142e9b16181a83ce6afb5f362485d60",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/p6RiskApi.ts",
+      "sha256": "7005f0496ba1d1940e79a3ee36f9776c690dc9e48baf563ac84e96957d718da7",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "current_sha256": "7005f0496ba1d1940e79a3ee36f9776c690dc9e48baf563ac84e96957d718da7",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/provenance.ts",
+      "sha256": "75306430da59934bf89c0306a6770078b4bc128ca5c02acc3b73bb910819ac6f",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "75306430da59934bf89c0306a6770078b4bc128ca5c02acc3b73bb910819ac6f",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/reports.ts",
+      "sha256": "b09eaab873562aee8a8ade976ec18f9772db690f43cf0ae83f5d9f28eff5c29b",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "b09eaab873562aee8a8ade976ec18f9772db690f43cf0ae83f5d9f28eff5c29b",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/spatial.ts",
+      "sha256": "3bc26a713646738a94078a1cc9ccfbe26a0aa7112712f97aa7b6a8e750c3a776",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-spatial-task/checkpoint.json",
+      "commit": "34a191dff5f9cba7846c67df5f769264494667ed",
+      "current_sha256": "3bc26a713646738a94078a1cc9ccfbe26a0aa7112712f97aa7b6a8e750c3a776",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/vocabulary.ts",
+      "sha256": "3b6ebbddbaa41cd118f227147e025a42ecc6024fefbffdc29f64eb124b248603",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "3b6ebbddbaa41cd118f227147e025a42ecc6024fefbffdc29f64eb124b248603",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/warnings.ts",
+      "sha256": "87a609d6a8741c55acced9ae3d27f179dfd26af5a019b256215e59ee2091fb3c",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-project-notification/checkpoint.json",
+      "commit": "15197420f91321b116ca99d74d3bb36c728374b2",
+      "current_sha256": "87a609d6a8741c55acced9ae3d27f179dfd26af5a019b256215e59ee2091fb3c",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/workpoints.ts",
+      "sha256": "4f03304e075be26baa7be7ecb92ca3308c532efafb236dc9627957ba06090fc1",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "4f03304e075be26baa7be7ecb92ca3308c532efafb236dc9627957ba06090fc1",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/ai/AiObservationPanel.tsx",
+      "sha256": "0edd942169ede873282b3495d1855fff71d7690f580ef2b2eb0f4624d581b574",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "0edd942169ede873282b3495d1855fff71d7690f580ef2b2eb0f4624d581b574",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/charts/InputBarChart.tsx",
+      "sha256": null,
+      "exists_at_acceptance": false,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": null,
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/charts/MultiProjectCompare.tsx",
+      "sha256": null,
+      "exists_at_acceptance": false,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": null,
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/charts/ProblemPieChart.tsx",
+      "sha256": null,
+      "exists_at_acceptance": false,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": null,
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/charts/ProgressTrend.tsx",
+      "sha256": "2e4f624b818f350331c202b37ce9773fbc65838e3d4c73dd47761af46af79eea",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "2e4f624b818f350331c202b37ce9773fbc65838e3d4c73dd47761af46af79eea",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/charts/SubmissionHeatmap.tsx",
+      "sha256": null,
+      "exists_at_acceptance": false,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": null,
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/common/GlobalSnackbar.tsx",
+      "sha256": "42008416945d8617f3f93709d20955c5ae36e47a3d3ed544393af2204ac2eb69",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-online-joint/checkpoint.json",
+      "commit": "36faccdd51ff2e9bfdde8931d3418f99c0503b41",
+      "current_sha256": "42008416945d8617f3f93709d20955c5ae36e47a3d3ed544393af2204ac2eb69",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/common/KpiCard.tsx",
+      "sha256": null,
+      "exists_at_acceptance": false,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": null,
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/common/PageHeader.tsx",
+      "sha256": "05030ad04e7afcbade509e3ed197bf0d9a625ac1ff8a85da87accb8eb9f88433",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "05030ad04e7afcbade509e3ed197bf0d9a625ac1ff8a85da87accb8eb9f88433",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/common/ReturnToContext.tsx",
+      "sha256": "87cdb3ce228843a602ea7ca336f46342888511af411213c783eaf655390c45fd",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-method-reference-status/checkpoint.json",
+      "commit": "51804e4eef086697822ed4da77c8b13265934d79",
+      "current_sha256": "87cdb3ce228843a602ea7ca336f46342888511af411213c783eaf655390c45fd",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/dailyLog/BoundImages.tsx",
+      "sha256": null,
+      "exists_at_acceptance": false,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": null,
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/dailyLog/DailyLogEditor.tsx",
+      "sha256": null,
+      "exists_at_acceptance": false,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": null,
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/dailyLog/DailyLogForm.tsx",
+      "sha256": null,
+      "exists_at_acceptance": false,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": null,
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/dailyLog/DailyLogTable.tsx",
+      "sha256": "a3f09e84f2b67749378f4668ae781b7a340141fa4801a9a0aee1e41e2a227e9e",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "a3f09e84f2b67749378f4668ae781b7a340141fa4801a9a0aee1e41e2a227e9e",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/dailyLog/DailyLogWorkbench.tsx",
+      "sha256": "8e45966584de3d7fbc651fd98f07f1b3be157fe4acc8ab4bae7691fc04e1fe2f",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-workflow/checkpoint.json",
+      "commit": "81472a68ababa4583562ba1e045d242f645201c2",
+      "current_sha256": "8e45966584de3d7fbc651fd98f07f1b3be157fe4acc8ab4bae7691fc04e1fe2f",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/dailyLog/EvidenceReviewPanel.tsx",
+      "sha256": "ceb64e7f269aed87861805891bf859779614625df45ab209be42db76053b749d",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-joint-report-ux/checkpoint.json",
+      "commit": "5851574fc8197da34c7d2e8922f00f04b2f90525",
+      "current_sha256": "ceb64e7f269aed87861805891bf859779614625df45ab209be42db76053b749d",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/dashboard/TodayWorkPanel.tsx",
+      "sha256": null,
+      "exists_at_acceptance": false,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": null,
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/decision/MeasureDecisionDetail.tsx",
+      "sha256": "155ec4adc30c3a7c00abefd00359c65b3e266417f56f15e7af240c2d38e4fb97",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-method-reference-status/checkpoint.json",
+      "commit": "51804e4eef086697822ed4da77c8b13265934d79",
+      "current_sha256": "155ec4adc30c3a7c00abefd00359c65b3e266417f56f15e7af240c2d38e4fb97",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/decision/MeasureDecisionWorkspace.tsx",
+      "sha256": "06bb20fa8ed07e6acbe311a7cfd2be6976f88f469eb5461225afb1187a6a255c",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-measure-decisions/checkpoint.json",
+      "commit": "f77a8167425c331200fe5950fed9ca3daf5c0a85",
+      "current_sha256": "06bb20fa8ed07e6acbe311a7cfd2be6976f88f469eb5461225afb1187a6a255c",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/decision/MeasuresComparisonPanel.tsx",
+      "sha256": "0ebec4757db38d071db1e0cffdaa7a9be2d698a6f2976a739012f89cc6559d9e",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-measure-decisions/checkpoint.json",
+      "commit": "f77a8167425c331200fe5950fed9ca3daf5c0a85",
+      "current_sha256": "0ebec4757db38d071db1e0cffdaa7a9be2d698a6f2976a739012f89cc6559d9e",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/effects/ConfigurationPhasesPanel.tsx",
+      "sha256": "009bfc17c4c79f34c4c3bdec28fd50bfc7e4a10407475ac0fe0b4a8a2080f230",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-reuse/checkpoint.json",
+      "commit": "e1b51b3c3b5ffb6f7b2a5a0f66f910eceb34e6b1",
+      "current_sha256": "009bfc17c4c79f34c4c3bdec28fd50bfc7e4a10407475ac0fe0b4a8a2080f230",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/effects/ConfigurationReuseDialog.tsx",
+      "sha256": "d6d7f529fc1496f6a5d42262bfa46e1f20434bf34232a0e51f57d414ac46fd04",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-reuse/checkpoint.json",
+      "commit": "e1b51b3c3b5ffb6f7b2a5a0f66f910eceb34e6b1",
+      "current_sha256": "d6d7f529fc1496f6a5d42262bfa46e1f20434bf34232a0e51f57d414ac46fd04",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/effects/EffectCostAttachments.tsx",
+      "sha256": "e5d695c42671fde83229c703e8dcefd4abb8bc428e8f6e0228e67c1c1ebadae5",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-workflow/checkpoint.json",
+      "commit": "81472a68ababa4583562ba1e045d242f645201c2",
+      "current_sha256": "e5d695c42671fde83229c703e8dcefd4abb8bc428e8f6e0228e67c1c1ebadae5",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/effects/EffectStudiesPanel.tsx",
+      "sha256": "b5eea2765e5580493935da7b411791e0470ec848a483b9e5e88fd0bde1620e7e",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-reuse/checkpoint.json",
+      "commit": "e1b51b3c3b5ffb6f7b2a5a0f66f910eceb34e6b1",
+      "current_sha256": "b5eea2765e5580493935da7b411791e0470ec848a483b9e5e88fd0bde1620e7e",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/effects/MeasurementDialog.tsx",
+      "sha256": "72b17157cc61c73d8621798dcbb18a92a89937d35c4fd3a1d78f2e4a59c149fe",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-reuse/checkpoint.json",
+      "commit": "e1b51b3c3b5ffb6f7b2a5a0f66f910eceb34e6b1",
+      "current_sha256": "72b17157cc61c73d8621798dcbb18a92a89937d35c4fd3a1d78f2e4a59c149fe",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/effects/MeasurementReviewDialog.tsx",
+      "sha256": "93ab15b7b125015314b26c9f65f539736078d2c85f76894ab8a1ef573f85f28c",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-workflow/checkpoint.json",
+      "commit": "81472a68ababa4583562ba1e045d242f645201c2",
+      "current_sha256": "93ab15b7b125015314b26c9f65f539736078d2c85f76894ab8a1ef573f85f28c",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/effects/MethodComparisonPanel.tsx",
+      "sha256": "8141cc19bb61ba6330308ac7f46864ec6b7da843d86d0e1433193adf6a665ed6",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-method-reference-status/checkpoint.json",
+      "commit": "51804e4eef086697822ed4da77c8b13265934d79",
+      "current_sha256": "8141cc19bb61ba6330308ac7f46864ec6b7da843d86d0e1433193adf6a665ed6",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/effects/PortableTemplateEditor.tsx",
+      "sha256": "b169d871f15f69a9af50fbeacc12420048f3888c4694da64d45c0f0b7cb1add3",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-reuse/checkpoint.json",
+      "commit": "e1b51b3c3b5ffb6f7b2a5a0f66f910eceb34e6b1",
+      "current_sha256": "b169d871f15f69a9af50fbeacc12420048f3888c4694da64d45c0f0b7cb1add3",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/effects/StudyProtocolDialog.tsx",
+      "sha256": "a50690357dadd39d824743ef2068bbbbedf04032ded3208c43e4c7c682ba9b71",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-reuse/checkpoint.json",
+      "commit": "e1b51b3c3b5ffb6f7b2a5a0f66f910eceb34e6b1",
+      "current_sha256": "a50690357dadd39d824743ef2068bbbbedf04032ded3208c43e4c7c682ba9b71",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/home/DocumenterHome.tsx",
+      "sha256": "d20869eb7694a65ae5ca92aaa8a7c450a813b533f977b7f6e21c7eccf652d86a",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "d20869eb7694a65ae5ca92aaa8a7c450a813b533f977b7f6e21c7eccf652d86a",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/home/ExecutiveHome.tsx",
+      "sha256": "dae3e593c923eeb06dc46135ab04b4cee9154a0251d7763a573a01e387b5e607",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-joint-pilot/checkpoint.json",
+      "commit": "4fb06ea7ca7cc9dc94362974cdd1ac9658c099f5",
+      "current_sha256": "dae3e593c923eeb06dc46135ab04b4cee9154a0251d7763a573a01e387b5e607",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/home/GreetingBar.tsx",
+      "sha256": "3ad67a2dfadd9527407a04e5f28c34f1359e5d81232f3b643badacd07447bf1b",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "3ad67a2dfadd9527407a04e5f28c34f1359e5d81232f3b643badacd07447bf1b",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/home/ManagerHome.tsx",
+      "sha256": "68ceb96507960ed548ef6f8729db80b0845a74c8fdcafa45ef68a93237290be5",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "68ceb96507960ed548ef6f8729db80b0845a74c8fdcafa45ef68a93237290be5",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/home/TechnicianHome.tsx",
+      "sha256": "dfcab2bd3c4439b19295ec2999f45d20b1735a530231143c0244824ddec281c6",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "dfcab2bd3c4439b19295ec2999f45d20b1735a530231143c0244824ddec281c6",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/home/shared.tsx",
+      "sha256": "3fd170c6ce4931931812aa5598ce28b9d1d1753f05fcd4df2884fe43eb2b1dec",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "3fd170c6ce4931931812aa5598ce28b9d1d1753f05fcd4df2884fe43eb2b1dec",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/image/ImageDrawer.tsx",
+      "sha256": "c9df2b18030cd41cd64fba5d26ad118c2551313d74d461dc968f42dd47082846",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "c9df2b18030cd41cd64fba5d26ad118c2551313d74d461dc968f42dd47082846",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/image/ImageFilterBar.tsx",
+      "sha256": "ba6cb49a0d0aa60b70231e8f64670547e664d4b59187ea65234bebc96ac34dee",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "ba6cb49a0d0aa60b70231e8f64670547e664d4b59187ea65234bebc96ac34dee",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/image/ImageGrid.tsx",
+      "sha256": "eba0c7247cd289349e699d553de625e144d392a8ffbb1fca2578c3f51a7fc827",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "eba0c7247cd289349e699d553de625e144d392a8ffbb1fca2578c3f51a7fc827",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/image/ImageUploader.tsx",
+      "sha256": "74f77fe6c94cc65d86e23845d6f69d6df45f956b4b97778476f9262f630b4241",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "74f77fe6c94cc65d86e23845d6f69d6df45f956b4b97778476f9262f630b4241",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/issue-warning/EvidencePicker.tsx",
+      "sha256": "ec8afac2c58bf0b961148895b28b8ffefacc956c0ad3cc9840c0ce1504e4d393",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "ec8afac2c58bf0b961148895b28b8ffefacc956c0ad3cc9840c0ce1504e4d393",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/issue-warning/IssueClosureDialog.tsx",
+      "sha256": "8c98b6185cab777a8a6c478a3edebe38c78b52e09109bf877829f0c337108de9",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-method-reference-status/checkpoint.json",
+      "commit": "51804e4eef086697822ed4da77c8b13265934d79",
+      "current_sha256": "8c98b6185cab777a8a6c478a3edebe38c78b52e09109bf877829f0c337108de9",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/issue-warning/IssueRegistration.tsx",
+      "sha256": "f14470f18de6741a295e30568465068ddcb6ab3ea8b9137abc39de7ebc357075",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "f14470f18de6741a295e30568465068ddcb6ab3ea8b9137abc39de7ebc357075",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/issue-warning/NotificationDeliveryPanel.tsx",
+      "sha256": "0d6c6ff5526de7889d3d7e4dc4d4511fd9f43e6a448b7a02202a71e3fb3e7c06",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-project-notification/checkpoint.json",
+      "commit": "15197420f91321b116ca99d74d3bb36c728374b2",
+      "current_sha256": "0d6c6ff5526de7889d3d7e4dc4d4511fd9f43e6a448b7a02202a71e3fb3e7c06",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/issue-warning/NotificationInbox.tsx",
+      "sha256": "2b10240022de3385d79457b42f56d36827259630efa3265019e04fe4f12fb8bf",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "2b10240022de3385d79457b42f56d36827259630efa3265019e04fe4f12fb8bf",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/issue-warning/WarningClosureDialog.tsx",
+      "sha256": "05d3d0e1cbecd9a3c260fb0c5aeeb9e324790411103356babeb65dbeec79e06b",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "current_sha256": "05d3d0e1cbecd9a3c260fb0c5aeeb9e324790411103356babeb65dbeec79e06b",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/issue-warning/WarningIssueLink.tsx",
+      "sha256": "a8aa21f087d2fc8dfc0f91f099a565d23c85895524b45ea7d69216dee09d8f9d",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "a8aa21f087d2fc8dfc0f91f099a565d23c85895524b45ea7d69216dee09d8f9d",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/issue-warning/closureContext.ts",
+      "sha256": "5a041af37165cb582c3f6c5ac4bcec536a8aeefc72a6f3c1a98c1f7a3aca5285",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "5a041af37165cb582c3f6c5ac4bcec536a8aeefc72a6f3c1a98c1f7a3aca5285",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/layout/FloatingTodo.tsx",
+      "sha256": null,
+      "exists_at_acceptance": false,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": null,
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/layout/MainLayout.tsx",
+      "sha256": "8d74923d8a1df8de93ca421152887f7bdc6698a3016d18b431d9626d283d6f40",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "8d74923d8a1df8de93ca421152887f7bdc6698a3016d18b431d9626d283d6f40",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/layout/SideNav.tsx",
+      "sha256": "47a61df3b9d99af9ef4ea01f2048ee3cf1e05469f71deb1be5984de293db01a5",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-route-navigation/checkpoint.json",
+      "commit": "7bacdb6cf90dc55f8bd8337042ee86e282ca9b89",
+      "current_sha256": "47a61df3b9d99af9ef4ea01f2048ee3cf1e05469f71deb1be5984de293db01a5",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/layout/TopBar.tsx",
+      "sha256": "641e8c743e260cda335e80206707bf78dda68b77e17fd445b2aa9567ee949b29",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-workflow/checkpoint.json",
+      "commit": "81472a68ababa4583562ba1e045d242f645201c2",
+      "current_sha256": "641e8c743e260cda335e80206707bf78dda68b77e17fd445b2aa9567ee949b29",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/ledger/TaskCenterPanel.tsx",
+      "sha256": "24984cf5079f45bc8c5aa0606290d5844e5f80ebd5f59823831cf010a0bcecf8",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "24984cf5079f45bc8c5aa0606290d5844e5f80ebd5f59823831cf010a0bcecf8",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/ledger/TaskConfigDialog.tsx",
+      "sha256": "2dcfa10115cb548a9c3ae69a18f28fadb6ff3147304d7403e4909de3c0f354e5",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "2dcfa10115cb548a9c3ae69a18f28fadb6ff3147304d7403e4909de3c0f354e5",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/outputValue/WeeklyValuePanel.tsx",
+      "sha256": null,
+      "exists_at_acceptance": false,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": null,
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/p6/P6NetworkPanel.tsx",
+      "sha256": "a76bd0a4a370409f5e1fe7d83620123e6e797d2490514d54963821c714393735",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "a76bd0a4a370409f5e1fe7d83620123e6e797d2490514d54963821c714393735",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/p6/P6RiskActionDialog.tsx",
+      "sha256": "a6a73f342c8c12e8d2de9135fea81860147ca93d8f23953e54d2a998b115510c",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "current_sha256": "a6a73f342c8c12e8d2de9135fea81860147ca93d8f23953e54d2a998b115510c",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/p6/P6RiskPanel.tsx",
+      "sha256": "36fa6da30537a449e88ba077a7c14dff16a5843f482ec62873b3fa71a69a24de",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-measure-decisions/checkpoint.json",
+      "commit": "f77a8167425c331200fe5950fed9ca3daf5c0a85",
+      "current_sha256": "36fa6da30537a449e88ba077a7c14dff16a5843f482ec62873b3fa71a69a24de",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/project/DictionaryPanel.tsx",
+      "sha256": "25f38e62a8088cd14e7651e5a5a171fb5db7c382d08c7f638a70b3470ad99c72",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "25f38e62a8088cd14e7651e5a5a171fb5db7c382d08c7f638a70b3470ad99c72",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/project/SourceMappingsPanel.tsx",
+      "sha256": "d0ae8b8e7a676e78c937a56edf4b069ea45fd5e5aa4b152cc1ae06264dcd97b9",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "d0ae8b8e7a676e78c937a56edf4b069ea45fd5e5aa4b152cc1ae06264dcd97b9",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/provenance/ProvenancePanel.tsx",
+      "sha256": "02df8fda61b9b8644b7efb47aadcfcd25b55be4f210605126a2661500bc508ca",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "02df8fda61b9b8644b7efb47aadcfcd25b55be4f210605126a2661500bc508ca",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/recognition/RecognitionWorkbench.tsx",
+      "sha256": "f707f03d03d3aca753e3855e016b9e97ec6ca92db9bbf8e6dce77a586219e7ad",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "f707f03d03d3aca753e3855e016b9e97ec6ca92db9bbf8e6dce77a586219e7ad",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/report/AINarrativePanel.tsx",
+      "sha256": "4ef4cce0a3d5be611185cb2c86557aa13955521672cf41494080b87e074f7119",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-grounded-comparison/checkpoint.json",
+      "commit": "d270d73e92df03228974168cbccf276ee0a96ccf",
+      "current_sha256": "4ef4cce0a3d5be611185cb2c86557aa13955521672cf41494080b87e074f7119",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/report/EvidencePanel.tsx",
+      "sha256": "7d97ab71f3444a54aae89dc19f054b89ca18e68c1c5672e1567e41ffbebb143a",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "7d97ab71f3444a54aae89dc19f054b89ca18e68c1c5672e1567e41ffbebb143a",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/report/LedgerSnapshotPanel.tsx",
+      "sha256": "f73297f383a52f8b4af08b962ec702666aa67f3da55f86f39cbc398ce327963f",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "f73297f383a52f8b4af08b962ec702666aa67f3da55f86f39cbc398ce327963f",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/report/NarrativeClaimSources.tsx",
+      "sha256": "559174edfa02b316854abbe8a863d8b6696f14c7e45b5f3eeb15cf719d965a69",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-joint-report-ux/checkpoint.json",
+      "commit": "5851574fc8197da34c7d2e8922f00f04b2f90525",
+      "current_sha256": "559174edfa02b316854abbe8a863d8b6696f14c7e45b5f3eeb15cf719d965a69",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/report/PeriodSelector.tsx",
+      "sha256": "cf5797d618e439c42b09a283843080d85cabe7ad2e0be4fab521df4a76ed62c6",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "cf5797d618e439c42b09a283843080d85cabe7ad2e0be4fab521df4a76ed62c6",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/report/PlanComparisonPanel.tsx",
+      "sha256": "c031adb84f7bf2de5dc9e38273991fed1f6b2e82b197a17ad39d6bc79a293ec0",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "c031adb84f7bf2de5dc9e38273991fed1f6b2e82b197a17ad39d6bc79a293ec0",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/report/ProgressMetricsPanel.tsx",
+      "sha256": "ab155688c6ba55b2b50a534b771d25f302f66780544dd168370724e34e6ea854",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "ab155688c6ba55b2b50a534b771d25f302f66780544dd168370724e34e6ea854",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/report/ReportEditor.tsx",
+      "sha256": "73e6648f20df7c95c67cf5bbaf2ffa7374bbcb1b24cc79016bc8bd848b0f66f7",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "73e6648f20df7c95c67cf5bbaf2ffa7374bbcb1b24cc79016bc8bd848b0f66f7",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/report/ReportSourcesPanel.tsx",
+      "sha256": "ae15824de67537574c4ac66711ee1abb23ddc0e2c0e28fb6b157e06cb1b74d4e",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "ae15824de67537574c4ac66711ee1abb23ddc0e2c0e28fb6b157e06cb1b74d4e",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/report/WorkpointBreakdownPanel.tsx",
+      "sha256": "ab2c65919711e87462a15acc5ec0f6a40c6cdf77b6fb7e6aa49204d68dea2e80",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "ab2c65919711e87462a15acc5ec0f6a40c6cdf77b6fb7e6aa49204d68dea2e80",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/route/RouteScene.tsx",
+      "sha256": "0c876cf61fb04a651c9710020333dd34b072aa304ddd7f0d5401f8eb2d7c8bfc",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-spatial-task/checkpoint.json",
+      "commit": "34a191dff5f9cba7846c67df5f769264494667ed",
+      "current_sha256": "0c876cf61fb04a651c9710020333dd34b072aa304ddd7f0d5401f8eb2d7c8bfc",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/route/RouteTaskPanel.tsx",
+      "sha256": "eecb498a50490707da9975a4ca93a5bf6702765ad4b3d81a1a50a3a364437fa5",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-spatial-task/checkpoint.json",
+      "commit": "34a191dff5f9cba7846c67df5f769264494667ed",
+      "current_sha256": "eecb498a50490707da9975a4ca93a5bf6702765ad4b3d81a1a50a3a364437fa5",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/workpoint/WorkpointDetail.tsx",
+      "sha256": "341e1576d9f0b32d83c1c418db3b7dc133913dfcd49df1972f1cc8d71c0b00ec",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "341e1576d9f0b32d83c1c418db3b7dc133913dfcd49df1972f1cc8d71c0b00ec",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/workpoint/WorkpointFormDialog.tsx",
+      "sha256": "c9e4b66cea6e98232309d50850228d9db99ca86f675e872fa44d56e0c9d07381",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "c9e4b66cea6e98232309d50850228d9db99ca86f675e872fa44d56e0c9d07381",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/components/workpoint/WorkpointTree.tsx",
+      "sha256": "acb75b7142b185c3b993b23fe1bfff48661b9c3abd4022e16c9fd6470d4aa871",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "acb75b7142b185c3b993b23fe1bfff48661b9c3abd4022e16c9fd6470d4aa871",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/hooks/useAuth.ts",
+      "sha256": "5f670318b8e7361502d527190b05fd81ed6004a53971e3491b70c29b9e269cc6",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "5f670318b8e7361502d527190b05fd81ed6004a53971e3491b70c29b9e269cc6",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/mobile/MobileApp.tsx",
+      "sha256": "4ff51052e8bbf9710d268b637e52480e6896aac56349520da653b2de0bbb01e5",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "4ff51052e8bbf9710d268b637e52480e6896aac56349520da653b2de0bbb01e5",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/mobile/MobileDailyLog.tsx",
+      "sha256": "2a29996e7f8a73b8339b651219c5ca1ba176eff4bcdf3882aa38b42250c45994",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "2a29996e7f8a73b8339b651219c5ca1ba176eff4bcdf3882aa38b42250c45994",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/mobile/api.ts",
+      "sha256": "3b94d9a9bf65d6a54e3a46e5e2d3d0ae8e68a7b88531489fea68e54ddf97216b",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "3b94d9a9bf65d6a54e3a46e5e2d3d0ae8e68a7b88531489fea68e54ddf97216b",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/mobile/mobile.css",
+      "sha256": "796387fb0ca61ed9836f85b58d81c291a1981bf38b337245b6fa6dcf21c2e931",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "796387fb0ca61ed9836f85b58d81c291a1981bf38b337245b6fa6dcf21c2e931",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/mobile/offlineQueue.ts",
+      "sha256": "bd991dcf52da5efe4eeb842f0b26a0dc629accf4c9a150b71d91f69ce02dc1f4",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "bd991dcf52da5efe4eeb842f0b26a0dc629accf4c9a150b71d91f69ce02dc1f4",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/mobile/queuePolicy.ts",
+      "sha256": "d1f0c5500eceefef784b248f65342e47eb24f9548314ee89913e32bf0548f980",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "d1f0c5500eceefef784b248f65342e47eb24f9548314ee89913e32bf0548f980",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/mobile/types.ts",
+      "sha256": "c9edbd8751eb09df3ec2d288ee755d4581ea6bd76d3de1cac38948d2d63c26c3",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "c9edbd8751eb09df3ec2d288ee755d4581ea6bd76d3de1cac38948d2d63c26c3",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/AiModelConfigPage.tsx",
+      "sha256": "2e0e3add1b235320f7129187e5dc28997f2f070b437d325d0d88a8132a4247a1",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "2e0e3add1b235320f7129187e5dc28997f2f070b437d325d0d88a8132a4247a1",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/DailyLogCreatePage.tsx",
+      "sha256": "71a921ec38d60d0e4be6e95407d2b1d906f93db33480f651f4d5f9e898cb0cd9",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "71a921ec38d60d0e4be6e95407d2b1d906f93db33480f651f4d5f9e898cb0cd9",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/DailyLogEditPage.tsx",
+      "sha256": "2b14e7fac7fbb2522c9887f6a1a3b4b6714fe5dd5add83706a18e153f939a718",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "2b14e7fac7fbb2522c9887f6a1a3b4b6714fe5dd5add83706a18e153f939a718",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/DailyLogListPage.tsx",
+      "sha256": "7a1a28d3dd6e87c0693b85d4dfd582ec093c1b558a87e0ae4863fea3f9952900",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "7a1a28d3dd6e87c0693b85d4dfd582ec093c1b558a87e0ae4863fea3f9952900",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/DashboardPage.tsx",
+      "sha256": "0551f1f8223b004525adf9339586806649527b005c417512f7bd5e93afaf27f1",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "0551f1f8223b004525adf9339586806649527b005c417512f7bd5e93afaf27f1",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/DataAssetCenterPage.tsx",
+      "sha256": null,
+      "exists_at_acceptance": false,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": null,
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/DataAssetsPage.tsx",
+      "sha256": "f61492085c7789af5034967f32b2a3b5ef8a0f11cca5c381f08f0ea9fd678eaa",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "f61492085c7789af5034967f32b2a3b5ef8a0f11cca5c381f08f0ea9fd678eaa",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/ExceptionBoardPage.tsx",
+      "sha256": "f522490ec9d38c062130841f73d1a36c00f401e216ebcd200a1008dd8f3786b4",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "f522490ec9d38c062130841f73d1a36c00f401e216ebcd200a1008dd8f3786b4",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/ImageCenterPage.tsx",
+      "sha256": "f1561af79c790222480260a86e9ead30d01ad3b5d88c9f229e1a384a9172602c",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "f1561af79c790222480260a86e9ead30d01ad3b5d88c9f229e1a384a9172602c",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/IssueManagePage.tsx",
+      "sha256": "dc6f52b5a7a9274ad3c105f76efe7e1124b7cb528277473b5cda934e92b091af",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "dc6f52b5a7a9274ad3c105f76efe7e1124b7cb528277473b5cda934e92b091af",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/LogReportCenterPage.tsx",
+      "sha256": null,
+      "exists_at_acceptance": false,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": null,
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/LoginPage.tsx",
+      "sha256": "db6fa116b54fb19970f4eb887324a32fefe5cb9173e584677339b24f41426eb5",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "db6fa116b54fb19970f4eb887324a32fefe5cb9173e584677339b24f41426eb5",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/OutputValuePage.tsx",
+      "sha256": "019b75e5b3d6e8aee1d167dcd01b4b4759da958991126fc1a800ae4bf4cb7f1d",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "019b75e5b3d6e8aee1d167dcd01b4b4759da958991126fc1a800ae4bf4cb7f1d",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/P6AlignmentPage.tsx",
+      "sha256": "ec8459629db868d3a0f0a4da10e9158657849eec96151924718ccbe9efdfc819",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-runtime-integration/checkpoint.json",
+      "commit": "3e7e395c60b03a7438b8bc73e7075a1e82806ad3",
+      "current_sha256": "ec8459629db868d3a0f0a4da10e9158657849eec96151924718ccbe9efdfc819",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/ProductionCockpitPage.tsx",
+      "sha256": "f29a4ec82b74d34801105aa1b4e81610a88b1ddfabb88c809a75e820006ecfd9",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "f29a4ec82b74d34801105aa1b4e81610a88b1ddfabb88c809a75e820006ecfd9",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/ProjectConfigPage.tsx",
+      "sha256": "4c04c459c92dea14f21f6eb36c2df55fc9e7d297f8d2fe8c989a74f77c6c28fa",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "4c04c459c92dea14f21f6eb36c2df55fc9e7d297f8d2fe8c989a74f77c6c28fa",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/ProjectManagePage.tsx",
+      "sha256": "a2d61a45583428b8b6466d7cd752df82c7947e9db581e60c92d95b2dcb3e59e8",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "a2d61a45583428b8b6466d7cd752df82c7947e9db581e60c92d95b2dcb3e59e8",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/ReportPage.tsx",
+      "sha256": "e10aa24ae27a4d68b8c5c9fa5673a6cc716b9d7b722fc098f4c5567ad7f09a44",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-effect-workflow/checkpoint.json",
+      "commit": "81472a68ababa4583562ba1e045d242f645201c2",
+      "current_sha256": "e10aa24ae27a4d68b8c5c9fa5673a6cc716b9d7b722fc098f4c5567ad7f09a44",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/ReviewDeskPage.tsx",
+      "sha256": "f753947ed08898a795dedc9a52b14f27cc0bd5cfdb7f9b6a034f9164809079ad",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "f753947ed08898a795dedc9a52b14f27cc0bd5cfdb7f9b6a034f9164809079ad",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/RouteOverviewPage.tsx",
+      "sha256": "f83072ef5017b40dc36063165fa56540db3292b6104156f560d270de88bcadfb",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-spatial-task/checkpoint.json",
+      "commit": "34a191dff5f9cba7846c67df5f769264494667ed",
+      "current_sha256": "f83072ef5017b40dc36063165fa56540db3292b6104156f560d270de88bcadfb",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/TemplateManagePage.tsx",
+      "sha256": "16be4af33819550f9109daa3510ff1a4ba5151b02c759b0d0dfa7d531c1742ca",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "16be4af33819550f9109daa3510ff1a4ba5151b02c759b0d0dfa7d531c1742ca",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/UserManagePage.tsx",
+      "sha256": "9b0a02c86e24df4f3ea3f394a568279a639f77a7c4f391a432e4f04bfabb31ae",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "9b0a02c86e24df4f3ea3f394a568279a639f77a7c4f391a432e4f04bfabb31ae",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/WarningDeskPage.tsx",
+      "sha256": "fc1c83d7da329ccf44a048a76535f8e9d05483d7fd02f892849c682729b76aea",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-project-notification/checkpoint.json",
+      "commit": "15197420f91321b116ca99d74d3bb36c728374b2",
+      "current_sha256": "fc1c83d7da329ccf44a048a76535f8e9d05483d7fd02f892849c682729b76aea",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/WorkpointPage.tsx",
+      "sha256": "b7666be35a1cd34f8f297eddbdc209f7ad8cd48303fe282dd6107071588b776c",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "b7666be35a1cd34f8f297eddbdc209f7ad8cd48303fe282dd6107071588b776c",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/project-control/ProjectControlPages.tsx",
+      "sha256": "1f7afda96b654e75ea2e849030a0d2301fad987cb645737952e7696a9fc75398",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-method-reference-status/checkpoint.json",
+      "commit": "51804e4eef086697822ed4da77c8b13265934d79",
+      "current_sha256": "1f7afda96b654e75ea2e849030a0d2301fad987cb645737952e7696a9fc75398",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/store/ProjectContext.tsx",
+      "sha256": "1f4d35482261623fe7d06a7acb5619ca22fa5591f3e6fdf7f1192903a797a7aa",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-route-session/checkpoint.json",
+      "commit": "446d9d2b14b18a4941da06d87dc127e8c4a9ef46",
+      "current_sha256": "1f4d35482261623fe7d06a7acb5619ca22fa5591f3e6fdf7f1192903a797a7aa",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/store/UIContext.tsx",
+      "sha256": "a3a18e60f4b8668facaaca3e639e4c171c76be799fb687922c05fbe882dd0695",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "a3a18e60f4b8668facaaca3e639e4c171c76be799fb687922c05fbe882dd0695",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/theme/theme.ts",
+      "sha256": "23dccc141a5322cb9bec9a03063e0a12eb0c6d53e00cb2397d3602e0f4e2913c",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "23dccc141a5322cb9bec9a03063e0a12eb0c6d53e00cb2397d3602e0f4e2913c",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/types/index.ts",
+      "sha256": "aed39eb47f220344404bd86ff9f5d728a6d27c959b61f20061036ced1de670e8",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-grounded-comparison/checkpoint.json",
+      "commit": "d270d73e92df03228974168cbccf276ee0a96ccf",
+      "current_sha256": "aed39eb47f220344404bd86ff9f5d728a6d27c959b61f20061036ced1de670e8",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/utils/constants.ts",
+      "sha256": "c7fcd4024bf4ec54cbdc12a395b445d51854068ff037ad892b74dd405645b591",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "current_sha256": "c7fcd4024bf4ec54cbdc12a395b445d51854068ff037ad892b74dd405645b591",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/utils/dailyLogDraft.ts",
+      "sha256": "7bcaa783da5c8805ea787b5be97a0251d925f622f3f4fe61248763565e30c4ae",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "7bcaa783da5c8805ea787b5be97a0251d925f622f3f4fe61248763565e30c4ae",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/utils/ledgerLabels.ts",
+      "sha256": "8cb1306a2d12a96e2f16260ccbadcc4dc0ea766348cabc3cfb3ae6afd570e976",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "8cb1306a2d12a96e2f16260ccbadcc4dc0ea766348cabc3cfb3ae6afd570e976",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/utils/measuresComparison.ts",
+      "sha256": "50ff36350d2a5fc8d798e5d63e22f7afafdde0f4d0d8085e95877bf3d44f5a75",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "current_sha256": "50ff36350d2a5fc8d798e5d63e22f7afafdde0f4d0d8085e95877bf3d44f5a75",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/utils/narrativeGrounding.ts",
+      "sha256": "5db0c16753d26a53e4249a3552e9a816070fc5aeabd12a5436c4c6eb8337b179",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-grounded-comparison/checkpoint.json",
+      "commit": "d270d73e92df03228974168cbccf276ee0a96ccf",
+      "current_sha256": "5db0c16753d26a53e4249a3552e9a816070fc5aeabd12a5436c4c6eb8337b179",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/utils/offlineDrafts.ts",
+      "sha256": null,
+      "exists_at_acceptance": false,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": null,
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/utils/projectRoutes.ts",
+      "sha256": "d00b58a5c04f2a2d3bdbc2ba0383465e4fa65c4e448e4e1b120c2cafef993e7c",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-route-navigation/checkpoint.json",
+      "commit": "7bacdb6cf90dc55f8bd8337042ee86e282ca9b89",
+      "current_sha256": "d00b58a5c04f2a2d3bdbc2ba0383465e4fa65c4e448e4e1b120c2cafef993e7c",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/utils/reportSources.ts",
+      "sha256": "99d9a50c66cfef7a3fd66e3dbb564fd02bc46cd9dd4ba34bd191cafb3cd8b6e6",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "99d9a50c66cfef7a3fd66e3dbb564fd02bc46cd9dd4ba34bd191cafb3cd8b6e6",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/utils/reviewQueue.ts",
+      "sha256": "3a56593814a11518f2fc20b5b632e1db3fcf06e0324faf994591c55829d60469",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "3a56593814a11518f2fc20b5b632e1db3fcf06e0324faf994591c55829d60469",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/utils/routeSceneGeometry.ts",
+      "sha256": "6a87e9ba21760df1696e033a5911503d1cdb7ab2eed529f9c3b872d9da3b6cfc",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "current_sha256": "6a87e9ba21760df1696e033a5911503d1cdb7ab2eed529f9c3b872d9da3b6cfc",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/utils/routeTaskPins.ts",
+      "sha256": "346ed98ced40daf76c8d4f36b099b346ee54e5b8291fecb1a7a95c66a9321c99",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-spatial-task/checkpoint.json",
+      "commit": "34a191dff5f9cba7846c67df5f769264494667ed",
+      "current_sha256": "346ed98ced40daf76c8d4f36b099b346ee54e5b8291fecb1a7a95c66a9321c99",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/utils/warningDesk.ts",
+      "sha256": "8789f3b4d923c3bd7c29757e6f5648fda329d696ad5f9cf6edf0b167c60ba1f4",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261001-pre-C/checkpoint.json",
+      "commit": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+      "current_sha256": "8789f3b4d923c3bd7c29757e6f5648fda329d696ad5f9cf6edf0b167c60ba1f4",
+      "matches": true
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/utils/warningRiskLink.ts",
+      "sha256": "7c465d45b64ad32497424b3aaa546e2accc570229c2b2fc3c92ce42edad3e7f5",
+      "exists_at_acceptance": true,
+      "checkpoint": ".runtime/checkpoints/20261002-visible/checkpoint.json",
+      "commit": "ba43ebd7b0ca49ada8774549a9ecd1006d42f28b",
+      "current_sha256": "7c465d45b64ad32497424b3aaa546e2accc570229c2b2fc3c92ce42edad3e7f5",
+      "matches": true
+    }
+  ],
+  "schema_version": 1,
+  "baseline": "9aceddc0e54e241a06ca81968b403fc6a45c7f98",
+  "scope": "read-only current code/evidence audit plus 17 synthetic in-memory dictionary guard tests; not a new full behavior acceptance",
+  "original_runtime_accessed": false,
+  "real_project_validation": false,
+  "behavior_tests_reused_not_rerun": true,
+  "proof_documents": [
+    {
+      "path": "docs/competition-upgrade/evidence/mainline-2026-10-01/acceptance-current.md",
+      "sha256": "3822ebcb059c33def06e7f1a012f1b1a9dabb8349a64393931f643aab4ef6fbf"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/mainline-2026-10-01/final-software-acceptance.json",
+      "sha256": "4e5d0f19ca98ff1048e8bf1832eb670fb98cc15d364b83e0ad297ed04a0d7feb"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/competition-visible-2026-10-01/acceptance-current.md",
+      "sha256": "42e2e1627b8b22bb3da7d24b247eedb2772484dc8036d1c4bccea9d279c5b3d0"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/joint-pilot-2026-10-02/acceptance-current.md",
+      "sha256": "403f9c3944c6c8a3ec7f81ad9c5eaf4784eb332e936f8743894d47e747d4a876"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/online-joint-2026-10-02/acceptance-current.md",
+      "sha256": "2a01e22b7c50fa9db7d00a5a1b8f7697dc31f0ab526ea367358129625e4cc462"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/effect-workflow-2026-10-02/acceptance-current.md",
+      "sha256": "310dc88486330d830f9365076d306f0c1001a838b3f9d0b5d1be78bff3b903f4"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/effect-workflow-2026-10-02/verification.json",
+      "sha256": "403a5bbd7c15d8af8f19143ef600456a00e7c5e6cc6627eb7e17133982e3078b"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/effect-reuse-2026-10-02/acceptance-current.md",
+      "sha256": "e8e068d586444468c98f67c9862d8d2198ae34f51b81d49c38075683b3349fe8"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/effect-reuse-2026-10-02/verification.json",
+      "sha256": "4b3ceb3789509bbe3254b6e0acfa9b629419258bd20e4b6a6933f9fd0526b71a"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/project-notification-2026-10-02/acceptance-current.md",
+      "sha256": "163a70590e11860869bbeeb1eaf1347cc88cb004411bdc5b7934a7f4efa2639a"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/project-notification-2026-10-02/acceptance.json",
+      "sha256": "3b0a5c8b0129597ee3165f68eccdf1e7fa36bffc3635c0a315f5371821f34fff"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/spatial-task-2026-10-02/acceptance-current.md",
+      "sha256": "c440370e37cced7806fdb78490ac05f10596d0df9914be4b44197c551c99118b"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/spatial-task-2026-10-02/acceptance.json",
+      "sha256": "4a372d9ebae03ca10cae97a9e313978e69f7fd54d49b2d6f12c99542a8da9b04"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/route-project-navigation-2026-10-02/acceptance-current.md",
+      "sha256": "506dcb9b26b2cfc2eb29dc81fb472d9f28edb14cf49cd1c254c24617d1532604"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/route-project-navigation-2026-10-02/acceptance.json",
+      "sha256": "65f54a7e882c579bafb4b0f955185b1379b5722a51cc4951628ad8c3e1812c7d"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/grounded-comparison-2026-10-02/acceptance-current.md",
+      "sha256": "c341bcbffbfbbef2b450f7a8d5f7d161fdc19a8e12d1e05916025c80f299f7c3"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/grounded-comparison-2026-10-02/acceptance.json",
+      "sha256": "440b8017c038bd5e44afed013c93440e787d845277e20ad362a0c507cc6b7d49"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/measure-decisions-2026-10-02/acceptance-current.md",
+      "sha256": "41171f44ba9d47dab846db780dd183483dfaa8eb8a3464a8be5dd7aec78f1e50"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/measure-decisions-2026-10-02/acceptance-summary.json",
+      "sha256": "2b169f3d4a9da6c9db329ab1dfca08e2b69a69048f1b29832145938e792ee3ed"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/runtime-activation-2026-10-02/acceptance-current.md",
+      "sha256": "f959b766779d7c3b68f4ae2201e6ab516cbfa7ea53c3c1f111f45a3af45e2b17"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/runtime-activation-2026-10-02/acceptance-summary.json",
+      "sha256": "4652db9e69586d927f3ad60edd8debf166cce1d7803ddd381476dd24f420368c"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/joint-report-ux-2026-10-02/acceptance-current.md",
+      "sha256": "f6115a9773943a1056d21f639f2c5a72062f86f874302742c9ec1cb1511f0700"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/joint-report-ux-2026-10-02/acceptance-summary.json",
+      "sha256": "c6de69079d44493d714b4c9e4b421b80c5a07836eb50a6015715fdd62a019df0"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/method-reference-status-2026-10-02/acceptance-current.md",
+      "sha256": "2754be1e38720fff23de8fc1b54f60a5f159e7815a01443280fbe744b54d51d7"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/method-reference-status-2026-10-02/acceptance-summary.json",
+      "sha256": "ed50b8f6f69ff8187c5eeeeda05b1171ccf702678a4ec4ec0e8f502b1574de9d"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/software-goal-audit-2026-10-02/dictionary-guard-junit.xml",
+      "sha256": "688b31695284fc983a13cb1592c915c52d2c757441fb5560bdb17030cfaf5fe4"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/software-goal-audit-2026-10-02/dictionary-guard.log",
+      "sha256": "bb51fe79674f9aee3f34bc0dce5d76498a5a8f89b7e7d0699fcd246fed52b307"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/software-goal-audit-2026-10-02/verify_sources.py",
+      "sha256": "2ec516db2f8f1c34bbbb50ddfffcf571569a3c5a416f18e9be1e95d3f90ee1e8"
+    },
+    {
+      "path": "docs/competition-upgrade/evidence/software-goal-audit-2026-10-02/run_dictionary_guard.py",
+      "sha256": "fea3997e1842004c976779362663eaaaa41066ebabef326b365140463df8567b"
+    }
+  ],
+  "new_dictionary_guard": {
+    "tests": 17,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "test_source": {
+    "path": "zhimou_gongbi/backend/tests/test_dictionary_mainline_governance.py",
+    "sha256": "2e25f7223874559aa836bb3a128ddb5c936e8c6a57736bdd02b19f61d6862325"
+  }
+}

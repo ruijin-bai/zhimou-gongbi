@@ -1,0 +1,141 @@
+{
+  "status": "passed",
+  "run_root": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T120732Z-6fb22910e312",
+  "image": "postgres:15-alpine",
+  "container": "zhimou_m11_pg_6fb22910e3124e05984f49e4bec64596",
+  "started_at": "2026-10-02T12:07:32.492746+00:00",
+  "steps": [
+    {
+      "step": "container-create",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T120732Z-6fb22910e312\\logs\\00-container-create.log",
+      "seconds": 0.545
+    },
+    {
+      "step": "container-port",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T120732Z-6fb22910e312\\logs\\01-container-port.log",
+      "seconds": 0.194
+    },
+    {
+      "step": "postgres-ready",
+      "exit_code": 2,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T120732Z-6fb22910e312\\logs\\02-postgres-ready.log",
+      "seconds": 0.45
+    },
+    {
+      "step": "postgres-ready",
+      "exit_code": 2,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T120732Z-6fb22910e312\\logs\\03-postgres-ready.log",
+      "seconds": 0.233
+    },
+    {
+      "step": "postgres-ready",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T120732Z-6fb22910e312\\logs\\04-postgres-ready.log",
+      "seconds": 0.264
+    },
+    {
+      "step": "migration-head",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T120732Z-6fb22910e312\\logs\\05-migration-head.log",
+      "seconds": 9.502
+    },
+    {
+      "step": "postgres-target",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T120732Z-6fb22910e312\\logs\\06-postgres-target.log",
+      "seconds": 1.367
+    },
+    {
+      "step": "schema-diff",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T120732Z-6fb22910e312\\logs\\07-schema-diff.log",
+      "seconds": 2.487
+    },
+    {
+      "step": "r07-synthetic-fixture",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T120732Z-6fb22910e312\\logs\\08-r07-synthetic-fixture.log",
+      "seconds": 4.825
+    },
+    {
+      "step": "owned-container-identity",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T120732Z-6fb22910e312\\logs\\09-owned-container-identity.log",
+      "seconds": 0.196
+    },
+    {
+      "step": "owned-container-remove",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T120732Z-6fb22910e312\\logs\\10-owned-container-remove.log",
+      "seconds": 0.569
+    }
+  ],
+  "restore_requested": false,
+  "scope": "R08 visible review/report UX and preserved gates; owned synthetic 046 PG + actual full-App HTTP/UI and controlled loopback success/failure; no business API mocks",
+  "pytest_targets": [],
+  "real_model_verified": false,
+  "source_hashes": {
+    "zhimou_gongbi\\frontend\\tools\\e2e\\joint-report-ux-real-http.mjs": "ac3cb28ceb313ef656cb7510aa380bc8aa11a2a707f277828c9f87800f5dbac8",
+    ".runtime\\run_joint_report_ux_real_http.py": "239780316ce9222820945a5420f3d5056762f80504ad92d5103819a37338782d",
+    "zhimou_gongbi\\frontend\\src\\components\\dailyLog\\EvidenceReviewPanel.tsx": "ceb64e7f269aed87861805891bf859779614625df45ab209be42db76053b749d",
+    "zhimou_gongbi\\frontend\\src\\components\\report\\NarrativeClaimSources.tsx": "559174edfa02b316854abbe8a863d8b6696f14c7e45b5f3eeb15cf719d965a69",
+    ".runtime\\r07_joint_report_fixture.py": "9aca019d3753aea60948dd1b3526687b3813ebae0568d922a36f12b5dd245866",
+    ".runtime\\r07_provider_protocol.py": "a291df04722a77836a443711e1181b11f5e978b50e78335f730533132e7cd2ba",
+    ".runtime\\r07_real_backend_boot.py": "47f6fb924d4251c35656069859b2185a31bdf25e49f7e5fa3c9837d8dc174633",
+    ".runtime\\c04_real_vite.mjs": "794d5680addcb3d6e4d911f0956ad40c1febd038769f195d154f0237086cce0e",
+    ".runtime\\c04_integrated_fixture.py": "da869d3669dddc6704c37b487f85f9480e531de8946712f15e83252a6c98d077"
+  },
+  "full_app": {
+    "health_ready": true,
+    "paths": 177,
+    "joint_report_endpoints_registered": true,
+    "lifespan_enabled": true,
+    "http_port": 60583,
+    "provider_port": 60582
+  },
+  "controlled_provider_modes": [
+    "http_error",
+    "valid"
+  ],
+  "controlled_original_change": {
+    "kind": "owned_synthetic_original_replaced",
+    "image_id": "4e638291-9dcd-4ba6-b427-5d48a45c46c2",
+    "sha256": "24c001537251ad1aaee52384e7948e2bb73ff3dc0c249d387606e6ebb752c599",
+    "controlled_by_root": true,
+    "scope": "own synthetic bytes only; no original business upload"
+  },
+  "browser_result": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T120732Z-6fb22910e312\\joint-report-ux-real-ui-2026-10-02T12-08-00-744Z\\result.json",
+  "provider_completion_counts": {
+    "joint_images": 3,
+    "report_narrative": 1
+  },
+  "provider_mode_counts": {
+    "valid": 3,
+    "http_error": 1
+  },
+  "owned_helpers": [
+    {
+      "name": "joint-report-real-browser",
+      "pid": 36980,
+      "terminal": true
+    },
+    {
+      "name": "owned-vite",
+      "pid": 21012,
+      "terminal": true
+    },
+    {
+      "name": "owned-full-app",
+      "pid": 67564,
+      "terminal": true
+    },
+    {
+      "name": "controlled-model-protocol",
+      "pid": 42336,
+      "terminal": true
+    }
+  ],
+  "cleanup": "owned container removed; runtime evidence retained"
+}

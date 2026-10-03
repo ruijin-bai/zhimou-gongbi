@@ -1,0 +1,141 @@
+{
+  "scope": "R26 built App explicit synthetic effects only",
+  "cases": 10,
+  "passed": 8,
+  "failed": 2,
+  "results": [
+    {
+      "name": "R26 visible review queue 1440",
+      "passed": true
+    },
+    {
+      "name": "R26 visible review queue 390",
+      "passed": true
+    },
+    {
+      "name": "R26 pending filter keeps failed and stale review; current passing record excluded",
+      "passed": true
+    },
+    {
+      "name": "R26 exact pair/search/page/history and no-match clear do not change complete summary",
+      "passed": true
+    },
+    {
+      "name": "R26 manager reviews exact selected pending record and filter refreshes without false pass",
+      "passed": false,
+      "error": "locator.click: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('combobox', { name: '条件1结论', exact: true })\u001b[22m\n",
+      "unexpected": [],
+      "reads": [
+        {
+          "path": "/projects",
+          "method": "GET",
+          "query": ""
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "method": "GET",
+          "query": "?project_id=queue-a&page=1&page_size=20&unread_only=false"
+        },
+        {
+          "path": "/effects/studies",
+          "method": "GET",
+          "query": "?project_id=queue-a"
+        },
+        {
+          "path": "/effects/participants",
+          "method": "GET",
+          "query": "?project_id=queue-a"
+        },
+        {
+          "path": "/ledger/tasks",
+          "method": "GET",
+          "query": "?project_id=queue-a&include_closed=true"
+        },
+        {
+          "path": "/effects/studies/queue-study",
+          "method": "GET",
+          "query": "?project_id=queue-a"
+        },
+        {
+          "path": "/effects/studies/queue-study/measurements",
+          "method": "GET",
+          "query": "?project_id=queue-a"
+        },
+        {
+          "path": "/effects/studies/queue-study/summary",
+          "method": "GET",
+          "query": "?project_id=queue-a"
+        }
+      ],
+      "browser_errors": [],
+      "body": "当前项目\n\n合成效果项目A\n\n​\n0\n管理层\n合\n\n合成经理\n\n智眸·工笔\n\n施工证据与项目管理\n\n现场与复核\n\n今日工作\n施工日报\n影像证据\n证据复核\n现场整改\n\n管理与交付\n\n周计划兑现\n预警处置\n产值对账\n施工台账\n报告交付\n\n系统管理\n\n项目配置\n使用效果与复用\n\n记录实际使用与配置实施，独立核对完整队列；复制模板后需在目标项目重新落实\n\n已审核施工记录\n施工任务核对\n使用效果与复用\n方法对照\n使用研究\n\n按冻结协议记录实际使用、失败回退和独立复核，保留完整对照队列。\n\n刷新\n新建使用研究\n选择使用研究\n合成完整复核研究 · 合成 · 已冻结 · 可采集\n选择使用研究\n已冻结 · 可采集\n合成\n证据核查\n研究版本 12\n合成完整复核研究\n\n测量周期：2026-10-01 至 2026-10-03；实际参与人：合成经理、合成现场工程师\n\n关联任务：整个项目 / 无特定任务\n\n记录实际尝试\n导出完整JSON\n导出完整CSV\n复用到其他项目\n结束采集\n\n查看协议与质量条件\n\n完整采集队列 · 当前尝试 11 条，含历史修订 13 条\n\n声明真实采集（待核验）\n\n0 条当前尝试\n\n完成 0 · 拒答 0 · 失败 0 · 未执行 0\n\n演示\n\n0 条当前尝试\n\n完成 0 · 拒答 0 · 失败 0 · 未执行 0\n\n合成\n\n11 条当前尝试\n\n完成 8 · 拒答 1 · 失败 1 · 未执行 1\n\n来源未知\n\n0 条当前尝试\n\n完成 0 · 拒答 0 · 失败 0 · 未执行 0\n\n严格节省比例：未知；实际费用核验：未知\n\n逐组人工与系统对照 · 2 组\n\n声明来源与记录差值不等于已证实项目成效。同人重复操作只作观察；失败、拒答、未执行不会从队列隐藏。\n实际尝试与精确复核\n当前尝试 11\n待独立复核 7\n需补充或修订 3\n已独立通过 1\n失败/拒答/未执行 3\n记录筛选\n待独立复核\n记录筛选\n配对组\n​\n配对组\n查找配对或操作人\n查找配对或操作人\n显示历史修订\n清除筛选\n状态概览统计当前版本；失败项可同时待复核。筛选不改变上方完整统计、采集分母或完整导出，历史修订保留 2 条。\n\n匹配 7 条 · 显示 1–5 条\n\n人工方法\n已完成\n版本 2 · 当前\n\n合成配对A · 操作人 合成现场工程师\n\n主动工作\n\n10分钟\n\n被动等待\n\n未知\n\n人工复核\n\n1分钟\n\n返工\n\n未知\n\n人工工作合计：未知；墙钟间隔（仅参考）：未知\n\n独立复核：尚未有效独立复核\n\n来源仍为声明，尚未核验\n独立质量复核\n\n查看计时依据、资料与复核历史\n\n费用凭证与人工核对\n\n使用智眸工笔\n已完成\n版本 2 · 当前\n\n合成配对A · 操作人 合成经理\n\n主动工作\n\n10分钟\n\n被动等待\n\n未知\n\n人工复核\n\n1分钟\n\n返工\n\n未知\n\n人工工作合计：未知；墙钟间隔（仅参考）：未知\n\n独立复核：尚未有效独立复核\n\n来源仍为声明，尚未核验\n追加修订\n独立质量复核\n本人操作的记录不能自审，请另一位有权限的经理独立复核。\n\n查看计时依据、资料与复核历史\n\n费用凭证与人工核对\n\n人工方法\n失败\n版本 2 · 当前\n\n合成配对A · 操作人 合成现场工程师\n\n主动工作\n\n10分钟\n\n被动等待\n\n未知\n\n人工复核\n\n1分钟\n\n返工\n\n未知\n\n人工工作合计：未知；墙钟间隔（仅参考）：未知\n\n独立复核：尚未有效独立复核\n\n来源仍为声明，尚未核验\n独立质量复核\n\n查看计时依据、资料与复核历史\n\n费用凭证与人工核对\n\n使用智眸工笔\n拒答\n版本 2 · 当前\n\n合成配对A · 操作人 合成现场工程师\n\n主动工作\n\n10分钟\n\n被动等待\n\n未知\n\n人工复核\n\n1分钟\n\n返工\n\n未知\n\n人工工作合计：未知；墙钟间隔（仅参考）：未知\n\n独立复核：尚未有效独立复核\n\n来源仍为声明，尚未核验\n独立质量复核\n\n查看计时依据、资料与复核历史\n\n费用凭证与人工核对\n\n人工方法\n未执行\n版本 2 · 当前\n\n合成配对B · 操作人 合成现场工程师\n\n主动工作\n\n10分钟\n\n被动等待\n\n未知\n\n人工复核\n\n1分钟\n\n返工\n\n未知\n\n人工工作合计：未知；墙钟间隔（仅参考）：未知\n\n独立复核：尚未有效独立复核\n\n来源仍为声明，尚未核验\n独立质量复核\n\n查看计时依据、资料与复核历史\n\n费用凭证与人工核对\n\n1\n2\n独立质量复核 · 版本 2\n\n合成配对A · 人工方法；本次复核只绑定这条精确版本，后续修订不继承通过结论。\n\n1. 资料完整\n\n条件1结论\n尚未核对\n条件1结论\n总体质量结论\n依据不足\n总体质量结论\n复核依据引用（可空）\n复核依据引用（可空）\n\n填写实际输出、检查记录或受控资料引用；声明引用不等于工程验收认证。\n\n复核说明\n复核说明\n被复核记录摘要：0000000000000000000000000000000000000000000000000000000000000001\n取消\n保存独立复核"
+    },
+    {
+      "name": "R26 technician read-only review controls respect existing role",
+      "passed": true
+    },
+    {
+      "name": "R26 documenter read-only review controls respect existing role",
+      "passed": true
+    },
+    {
+      "name": "R26 closed study retains actionable classifications without write controls",
+      "passed": true
+    },
+    {
+      "name": "R26 study/project change resets previous filters and hides previous queue",
+      "passed": false,
+      "error": "locator.click: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('combobox', { name: '选择使用研究', exact: true })\u001b[22m\n",
+      "unexpected": [],
+      "reads": [
+        {
+          "path": "/projects",
+          "method": "GET",
+          "query": ""
+        },
+        {
+          "path": "/warnings/inbox/messages",
+          "method": "GET",
+          "query": "?project_id=queue-a&page=1&page_size=20&unread_only=false"
+        },
+        {
+          "path": "/effects/studies",
+          "method": "GET",
+          "query": "?project_id=queue-a"
+        },
+        {
+          "path": "/effects/participants",
+          "method": "GET",
+          "query": "?project_id=queue-a"
+        },
+        {
+          "path": "/ledger/tasks",
+          "method": "GET",
+          "query": "?project_id=queue-a&include_closed=true"
+        },
+        {
+          "path": "/effects/studies/queue-study",
+          "method": "GET",
+          "query": "?project_id=queue-a"
+        },
+        {
+          "path": "/effects/studies/queue-study/measurements",
+          "method": "GET",
+          "query": "?project_id=queue-a"
+        },
+        {
+          "path": "/effects/studies/queue-study/summary",
+          "method": "GET",
+          "query": "?project_id=queue-a"
+        }
+      ],
+      "browser_errors": [],
+      "body": "当前项目\n\n合成效果项目A\n\n​\n0\n管理层\n合\n\n合成经理\n\n智眸·工笔\n\n施工证据与项目管理\n\n现场与复核\n\n今日工作\n施工日报\n影像证据\n证据复核\n现场整改\n\n管理与交付\n\n周计划兑现\n预警处置\n产值对账\n施工台账\n报告交付\n\n系统管理\n\n项目配置\n使用效果与复用\n\n记录实际使用与配置实施，独立核对完整队列；复制模板后需在目标项目重新落实\n\n已审核施工记录\n施工任务核对\n使用效果与复用\n方法对照\n使用研究\n\n按冻结协议记录实际使用、失败回退和独立复核，保留完整对照队列。\n\n刷新\n新建使用研究\n选择使用研究\n合成完整复核研究 · 合成 · 已冻结 · 可采集\n选择使用研究\n已冻结 · 可采集\n合成\n证据核查\n研究版本 12\n合成完整复核研究\n\n测量周期：2026-10-01 至 2026-10-03；实际参与人：合成经理、合成现场工程师\n\n关联任务：整个项目 / 无特定任务\n\n记录实际尝试\n导出完整JSON\n导出完整CSV\n复用到其他项目\n结束采集\n\n查看协议与质量条件\n\n完整采集队列 · 当前尝试 11 条，含历史修订 13 条\n\n声明真实采集（待核验）\n\n0 条当前尝试\n\n完成 0 · 拒答 0 · 失败 0 · 未执行 0\n\n演示\n\n0 条当前尝试\n\n完成 0 · 拒答 0 · 失败 0 · 未执行 0\n\n合成\n\n11 条当前尝试\n\n完成 8 · 拒答 1 · 失败 1 · 未执行 1\n\n来源未知\n\n0 条当前尝试\n\n完成 0 · 拒答 0 · 失败 0 · 未执行 0\n\n严格节省比例：未知；实际费用核验：未知\n\n逐组人工与系统对照 · 2 组\n\n声明来源与记录差值不等于已证实项目成效。同人重复操作只作观察；失败、拒答、未执行不会从队列隐藏。\n实际尝试与精确复核\n当前尝试 11\n待独立复核 7\n需补充或修订 3\n已独立通过 1\n失败/拒答/未执行 3\n记录筛选\n待独立复核\n记录筛选\n配对组\n​\n配对组\n查找配对或操作人\n查找配对或操作人\n显示历史修订\n清除筛选\n状态概览统计当前版本；失败项可同时待复核。筛选不改变上方完整统计、采集分母或完整导出，历史修订保留 2 条。\n\n匹配 0 条 · 显示 0–0 条\n\n没有匹配的记录，可清除筛选查看完整队列。"
+    },
+    {
+      "name": "R26 filtered view still exports complete unfiltered thirteen-record queue",
+      "passed": true
+    }
+  ],
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\effect-record-queue-2026-10-03T11-16-16-540Z"
+}

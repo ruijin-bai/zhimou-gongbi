@@ -1,0 +1,16 @@
+{"step": "container-create", "exit_code": 1, "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T235703Z-a91b323930d0\\logs\\00-container-create.log", "seconds": 0.161}
+{"step": "owned-container-lookup", "exit_code": 1, "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T235703Z-a91b323930d0\\logs\\01-owned-container-lookup.log", "seconds": 0.148}
+{
+  "status": "failed",
+  "run_root": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T235703Z-a91b323930d0",
+  "image": "postgres:15-alpine",
+  "container": "zhimou_m11_pg_a91b323930d040229a27f83796953bd0",
+  "started_at": "2026-10-02T23:57:03.258715+00:00",
+  "restore_requested": false,
+  "scope": "Owned synthetic PG + actual app.main lifespan and three-role browser; no business API mocks",
+  "pytest_targets": [],
+  "error": "container-create failed; see sanitized log D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T235703Z-a91b323930d0\\logs\\00-container-create.log",
+  "owned_helpers": [],
+  "cleanup": "lookup failed",
+  "cleanup_error": "cannot confirm owned container cleanup"
+}

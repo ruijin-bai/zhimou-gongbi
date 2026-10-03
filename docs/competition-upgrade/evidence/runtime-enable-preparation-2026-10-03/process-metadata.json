@@ -1,0 +1,20 @@
+{
+  "checked_at": "2026-10-03T01:37:12.7067096Z",
+  "ports": [
+    {
+      "port": 8001,
+      "listener_count": 0,
+      "process_ids": []
+    },
+    {
+      "port": 3000,
+      "listener_count": 0,
+      "process_ids": []
+    }
+  ],
+  "historical_pid_present": false,
+  "historical_process_name": null,
+  "historical_process_creation_utc": null,
+  "command_line_exported": false,
+  "mutations": false
+}

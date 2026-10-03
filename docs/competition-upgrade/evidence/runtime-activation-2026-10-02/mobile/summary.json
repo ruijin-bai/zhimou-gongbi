@@ -1,0 +1,18 @@
+{
+  "scope": "C02 synthetic UI only",
+  "port": 50394,
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\p6-risk-2026-10-02T09-49-36-235Z",
+  "cases": 2,
+  "passed": 2,
+  "failed": 0,
+  "results": [
+    {
+      "name": "D03 390px comparison and decision form stay within the viewport",
+      "passed": true
+    },
+    {
+      "name": "390px operational view wraps readable paths without page overflow",
+      "passed": true
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "software_accepted": true,
+  "backend": {
+    "spatial_cases": 26,
+    "other_permission_cases_passed": 9,
+    "existing_permission_cases_skipped": 1
+  },
+  "app_browser": {
+    "case_groups": 14,
+    "sessions": 22,
+    "unexpected_external_or_public_requests": 0
+  },
+  "source_browser": {
+    "scenes": 4,
+    "widths": [
+      1440,
+      390
+    ]
+  },
+  "frontend": {
+    "unit_pass": 79,
+    "typecheck": "passed",
+    "reachability_entries": 2,
+    "reachable_modules": 149,
+    "build_modules": 2194,
+    "chunks": 43,
+    "chunk_cycles": 0
+  },
+  "runtime_applied": false,
+  "source_files": [
+    {
+      "path": "zhimou_gongbi/backend/app/api/router.py",
+      "sha256": "b8c2810addee028cd3a234285ad8381bc3015b97f67962c787cd3d7a7fd29791"
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/api/spatial.py",
+      "sha256": "e0fa126dcd07516bb061806c4c548c35791d7ff8bc0157ada6e65000e5f40a0e"
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/services/spatial_catalog_service.py",
+      "sha256": "2c33e0072f82ba8fa98782d6517b9c0bbb42eecdc53aa380921ecb713f98b549"
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/data/spatial/catalogs.json",
+      "sha256": "56a4b95eaf9aa7b5ee03dfada75a0f306151a799a0bc42e5f114c05133843422"
+    },
+    {
+      "path": "zhimou_gongbi/backend/app/data/spatial/lekki-route.json",
+      "sha256": "975ce790a19aa55cfdc898075658ae72a2d8fa3c9ffe12061b44f592cb8f87a7"
+    },
+    {
+      "path": "zhimou_gongbi/backend/tests/test_spatial_catalog.py",
+      "sha256": "81e07daef70f4e61a701434b2e9cb7217e9e41e4a9ee67eeb2ccef491a756e70"
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/api/spatial.ts",
+      "sha256": "d1e9be5656a0bcfc4259d5d66626e1bf46906d5fddfb61ec46242103a1d2f52d"
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/pages/RouteOverviewPage.tsx",
+      "sha256": "8518daa8c0d12da19351a8d1324f24f0464965a8daa204ec6eaaddcd95389787"
+    },
+    {
+      "path": "zhimou_gongbi/frontend/src/store/ProjectContext.tsx",
+      "sha256": "435a3685089917fa1b8224758ff7ab3ef5ee8dc7e0a8cd250e23553a01054d73"
+    },
+    {
+      "path": "zhimou_gongbi/frontend/tools/e2e/frontend-route-overview.mjs",
+      "sha256": "539eb91cd04044170201aa40392af1850bb0e9493be49820db7cdbb4c6ae30bc"
+    },
+    {
+      "path": "zhimou_gongbi/frontend/tools/e2e/frontend-route-source-isolation.mjs",
+      "sha256": "1bec24340097053173826bf9ad9a432d1a88d52174636737968bdabcbd97fe96"
+    }
+  ]
+}

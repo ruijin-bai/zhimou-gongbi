@@ -1,0 +1,22 @@
+[
+  {
+    "path": "zhimou_gongbi/frontend/src/components/p6/P6RiskPanel.tsx",
+    "sha256": "8a3011f84ab708ae0ebd86e0f9a874db25497621bdd982eb9c285e26b36ac852"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/src/components/p6/P6ImpactMap.tsx",
+    "sha256": "a904826e46dc986b555c2b58ed5bc8fa844ce1952d2a9ba34cfae0b5e7ff6848"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/src/utils/p6ImpactGraph.ts",
+    "sha256": "a4ce91b7ad68d4f916d118b5ed7f959a72349c92902a9ba7d14f94b21a257f82"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/tests/p6ImpactGraph.test.ts",
+    "sha256": "387fc9bb17f311024533f62ac4e89cb1dd22da845c96ddc499e9dc3582a5f238"
+  },
+  {
+    "path": "zhimou_gongbi/frontend/tools/e2e/p6-impact-map.mjs",
+    "sha256": "f2dd083181d7ec22297cbcc8c4b5a5954f2958a2342eb09970f0e3dad21f4a19"
+  }
+]

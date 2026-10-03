@@ -1,0 +1,15 @@
+{
+  "retained_first_cleanup_error": "PowerShell inherited LASTEXITCODE after successful CheckOnly JSON; no repeated termination",
+  "test_ports": [
+    3201,
+    3202
+  ],
+  "persistent_copy_three_identities_unchanged": true,
+  "ports_3100_8101_kept": true,
+  "both_ports_released": true,
+  "termination_identity_checked_in_previous_call": true,
+  "test_preview_pids": [
+    38436,
+    25580
+  ]
+}

@@ -1,0 +1,416 @@
+{
+  "source_kind": "synthetic",
+  "live_api": false,
+  "env_files_loaded": false,
+  "external_network_blocked": true,
+  "cases": [
+    {
+      "name": "D04 association missing data in HTTP 200 stays unknown and read-only until an explicit retry",
+      "status": "passed",
+      "reads": 23,
+      "writes": 0
+    },
+    {
+      "name": "D04 association 503 preserves read-only base detail and retries explicitly",
+      "status": "passed",
+      "reads": 23,
+      "writes": 0
+    },
+    {
+      "name": "D04 association 404 preserves read-only base detail and retries explicitly",
+      "status": "passed",
+      "reads": 23,
+      "writes": 0
+    },
+    {
+      "name": "D04 late association cannot restore old project detail or enable current actions",
+      "status": "passed",
+      "reads": 29,
+      "writes": 0
+    },
+    {
+      "name": "D04 linked decision independently closes with interval facts, fractional days and unknown comparison",
+      "status": "passed",
+      "reads": 26,
+      "writes": 2
+    },
+    {
+      "name": "D04 linked independent return requires the original version and preserves historical review",
+      "status": "passed",
+      "reads": 30,
+      "writes": 1
+    },
+    {
+      "name": "issue edit dispatch start upload submit and self-review guard",
+      "status": "passed",
+      "reads": 46,
+      "writes": 5
+    },
+    {
+      "name": "independent issue close and reopen preserve round audit",
+      "status": "passed",
+      "reads": 36,
+      "writes": 2
+    },
+    {
+      "name": "independent issue return retains previous evidence audit",
+      "status": "passed",
+      "reads": 30,
+      "writes": 1
+    },
+    {
+      "name": "old resolved missing submitter blocks close permits independent return",
+      "status": "passed",
+      "reads": 30,
+      "writes": 1
+    },
+    {
+      "name": "issue void requires reason and reopens next round",
+      "status": "passed",
+      "reads": 32,
+      "writes": 2
+    },
+    {
+      "name": "issue 409 retains draft refreshes version without blind retry",
+      "status": "passed",
+      "reads": 23,
+      "writes": 2
+    },
+    {
+      "name": "issue 403 retains draft refreshes version without blind retry",
+      "status": "passed",
+      "reads": 29,
+      "writes": 2
+    },
+    {
+      "name": "registration real image id deletion and collect preserve APIs",
+      "status": "passed",
+      "reads": 35,
+      "writes": 3
+    },
+    {
+      "name": "warning open acknowledge uses current version and round",
+      "status": "passed",
+      "reads": 16,
+      "writes": 1
+    },
+    {
+      "name": "warning acknowledged start uses current version and round",
+      "status": "passed",
+      "reads": 16,
+      "writes": 1
+    },
+    {
+      "name": "warning in_progress submit_review uses current version and round",
+      "status": "passed",
+      "reads": 16,
+      "writes": 1
+    },
+    {
+      "name": "warning pending_review close uses current version and round",
+      "status": "passed",
+      "reads": 16,
+      "writes": 1
+    },
+    {
+      "name": "warning pending_review return_review uses current version and round",
+      "status": "passed",
+      "reads": 16,
+      "writes": 1
+    },
+    {
+      "name": "warning closed reopen uses current version and round",
+      "status": "passed",
+      "reads": 16,
+      "writes": 1
+    },
+    {
+      "name": "warning open dismiss uses current version and round",
+      "status": "passed",
+      "reads": 16,
+      "writes": 1
+    },
+    {
+      "name": "warning dismissed reopen uses current version and round",
+      "status": "passed",
+      "reads": 16,
+      "writes": 1
+    },
+    {
+      "name": "warning current round and responsibility self review blocked",
+      "status": "passed",
+      "reads": 13,
+      "writes": 0
+    },
+    {
+      "name": "warning old round cannot sign current review",
+      "status": "passed",
+      "reads": 13,
+      "writes": 0
+    },
+    {
+      "name": "warning 409 retains note and explicit refresh",
+      "status": "passed",
+      "reads": 15,
+      "writes": 2
+    },
+    {
+      "name": "warning 403 retains note and explicit refresh",
+      "status": "passed",
+      "reads": 17,
+      "writes": 2
+    },
+    {
+      "name": "project manager links existing issue linked warning only jumps",
+      "status": "passed",
+      "reads": 30,
+      "writes": 1
+    },
+    {
+      "name": "warning registers new issue with source discovery owner",
+      "status": "passed",
+      "reads": 22,
+      "writes": 1
+    },
+    {
+      "name": "link conflict preserves target and refreshed server version",
+      "status": "passed",
+      "reads": 15,
+      "writes": 2
+    },
+    {
+      "name": "inbox scoped GET own read and deep-link",
+      "status": "passed",
+      "reads": 22,
+      "writes": 1
+    },
+    {
+      "name": "issue late detail after project switch discarded",
+      "status": "passed",
+      "reads": 29,
+      "writes": 0
+    },
+    {
+      "name": "warning late detail after project switch discarded",
+      "status": "passed",
+      "reads": 19,
+      "writes": 0
+    },
+    {
+      "name": "late inbox project switch keeps only new project message",
+      "status": "passed",
+      "reads": 20,
+      "writes": 0
+    },
+    {
+      "name": "late old account inbox cannot enter new login session",
+      "status": "passed",
+      "reads": 20,
+      "writes": 1
+    },
+    {
+      "name": "issue dispatch 409 keeps input and refreshes before retry",
+      "status": "passed",
+      "reads": 29,
+      "writes": 2
+    },
+    {
+      "name": "issue dispatch 403 keeps input and refreshes before retry",
+      "status": "passed",
+      "reads": 29,
+      "writes": 2
+    },
+    {
+      "name": "issue start 409 keeps input and refreshes before retry",
+      "status": "passed",
+      "reads": 29,
+      "writes": 2
+    },
+    {
+      "name": "issue start 403 keeps input and refreshes before retry",
+      "status": "passed",
+      "reads": 25,
+      "writes": 2
+    },
+    {
+      "name": "issue submit_review 409 keeps input and refreshes before retry",
+      "status": "passed",
+      "reads": 31,
+      "writes": 2
+    },
+    {
+      "name": "issue submit_review 403 keeps input and refreshes before retry",
+      "status": "passed",
+      "reads": 25,
+      "writes": 2
+    },
+    {
+      "name": "issue close 409 keeps input and refreshes before retry",
+      "status": "passed",
+      "reads": 23,
+      "writes": 2
+    },
+    {
+      "name": "issue close 403 keeps input and refreshes before retry",
+      "status": "passed",
+      "reads": 29,
+      "writes": 2
+    },
+    {
+      "name": "issue return_review 409 keeps input and refreshes before retry",
+      "status": "passed",
+      "reads": 23,
+      "writes": 2
+    },
+    {
+      "name": "issue return_review 403 keeps input and refreshes before retry",
+      "status": "passed",
+      "reads": 33,
+      "writes": 2
+    },
+    {
+      "name": "issue reopen 409 keeps input and refreshes before retry",
+      "status": "passed",
+      "reads": 24,
+      "writes": 2
+    },
+    {
+      "name": "issue reopen 403 keeps input and refreshes before retry",
+      "status": "passed",
+      "reads": 21,
+      "writes": 2
+    },
+    {
+      "name": "issue void 409 keeps input and refreshes before retry",
+      "status": "passed",
+      "reads": 27,
+      "writes": 2
+    },
+    {
+      "name": "issue void 403 keeps input and refreshes before retry",
+      "status": "passed",
+      "reads": 23,
+      "writes": 2
+    },
+    {
+      "name": "warning open acknowledge 409 retains action draft",
+      "status": "passed",
+      "reads": 17,
+      "writes": 2
+    },
+    {
+      "name": "warning open acknowledge 403 retains action draft",
+      "status": "passed",
+      "reads": 16,
+      "writes": 2
+    },
+    {
+      "name": "warning acknowledged start 409 retains action draft",
+      "status": "passed",
+      "reads": 16,
+      "writes": 2
+    },
+    {
+      "name": "warning acknowledged start 403 retains action draft",
+      "status": "passed",
+      "reads": 17,
+      "writes": 2
+    },
+    {
+      "name": "warning in_progress submit_review 409 retains action draft",
+      "status": "passed",
+      "reads": 14,
+      "writes": 2
+    },
+    {
+      "name": "warning in_progress submit_review 403 retains action draft",
+      "status": "passed",
+      "reads": 16,
+      "writes": 2
+    },
+    {
+      "name": "warning pending_review close 409 retains action draft",
+      "status": "passed",
+      "reads": 14,
+      "writes": 2
+    },
+    {
+      "name": "warning pending_review close 403 retains action draft",
+      "status": "passed",
+      "reads": 17,
+      "writes": 2
+    },
+    {
+      "name": "warning pending_review return_review 409 retains action draft",
+      "status": "passed",
+      "reads": 17,
+      "writes": 2
+    },
+    {
+      "name": "warning pending_review return_review 403 retains action draft",
+      "status": "passed",
+      "reads": 16,
+      "writes": 2
+    },
+    {
+      "name": "warning closed reopen 409 retains action draft",
+      "status": "passed",
+      "reads": 16,
+      "writes": 2
+    },
+    {
+      "name": "warning closed reopen 403 retains action draft",
+      "status": "passed",
+      "reads": 17,
+      "writes": 2
+    },
+    {
+      "name": "warning open dismiss 409 retains action draft",
+      "status": "passed",
+      "reads": 14,
+      "writes": 2
+    },
+    {
+      "name": "warning open dismiss 403 retains action draft",
+      "status": "passed",
+      "reads": 14,
+      "writes": 2
+    },
+    {
+      "name": "warning dismissed reopen 409 retains action draft",
+      "status": "passed",
+      "reads": 15,
+      "writes": 2
+    },
+    {
+      "name": "warning dismissed reopen 403 retains action draft",
+      "status": "passed",
+      "reads": 14,
+      "writes": 2
+    },
+    {
+      "name": "inbox read forbidden retains unread message for retry",
+      "status": "passed",
+      "reads": 12,
+      "writes": 2
+    },
+    {
+      "name": "pending warning link closed and project changed does not reopen old issue",
+      "status": "passed",
+      "reads": 19,
+      "writes": 1
+    },
+    {
+      "name": "pending upload after registration close cannot attach to new project",
+      "status": "passed",
+      "reads": 31,
+      "writes": 1
+    },
+    {
+      "name": "390px issue warning inbox no horizontal overflow",
+      "status": "passed",
+      "reads": 34,
+      "writes": 0
+    }
+  ]
+}

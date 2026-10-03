@@ -1,0 +1,385 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="10" skipped="0" tests="15" time="6.044" timestamp="2026-10-01T15:42:09.454381+01:00" hostname="LAPTOP-KDI6RNRJ"><testcase classname="tests.test_t04_review_binding" name="test_stale_expected_version_is_rejected[approve-None]" time="2.306"><failure message="AssertionError: {&quot;code&quot;:403,&quot;message&quot;:&quot;编制人不能批准自己的日报，请由独立复核人批准&quot;,&quot;data&quot;:null}&#10;assert 403 == 409&#10; +  where 403 = &lt;Response [403 Forbidden]&gt;.status_code">scenario = (&lt;starlette.testclient.TestClient object at 0x0000014F563B78C0&gt;, {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI...'ce2c3af2-9694-4be5-b5d4-d7969fe7a0a4', 'a5b33283-cd8e-4e6b-9be3-9317c5e2625a', '7570848c-2b17-45ed-8a81-366871e5787e')
+action = 'approve', payload_key = None
+
+    @pytest.mark.parametrize("action,payload_key", [("approve", None), ("return", "reason")])
+    def test_stale_expected_version_is_rejected(scenario, action, payload_key):
+        client, headers, project, workpoint_id, user_id = scenario
+        log_id = asyncio.run(_make_pending_log(project, workpoint_id, user_id, version=3))
+    
+        payload = {"expected_version": 2}
+        if payload_key:
+            payload[payload_key] = "版本已过期，不应写入"
+    
+        response = client.post(f"{BASE}/daily-logs/{log_id}/{action}", headers=headers, json=payload)
+&gt;       assert response.status_code == 409, response.text
+E       AssertionError: {"code":403,"message":"编制人不能批准自己的日报，请由独立复核人批准","data":null}
+E       assert 403 == 409
+E        +  where 403 = &lt;Response [403 Forbidden]&gt;.status_code
+
+tests\test_t04_review_binding.py:88: AssertionError</failure></testcase><testcase classname="tests.test_t04_review_binding" name="test_stale_expected_version_is_rejected[return-reason]" time="0.025" /><testcase classname="tests.test_t04_review_binding" name="test_matching_expected_version_succeeds[approve-None]" time="0.020"><failure message="AssertionError: {&quot;code&quot;:403,&quot;message&quot;:&quot;编制人不能批准自己的日报，请由独立复核人批准&quot;,&quot;data&quot;:null}&#10;assert 403 == 200&#10; +  where 403 = &lt;Response [403 Forbidden]&gt;.status_code">scenario = (&lt;starlette.testclient.TestClient object at 0x0000014F563B78C0&gt;, {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI...'ce2c3af2-9694-4be5-b5d4-d7969fe7a0a4', 'a5b33283-cd8e-4e6b-9be3-9317c5e2625a', '7570848c-2b17-45ed-8a81-366871e5787e')
+action = 'approve', payload_key = None
+
+    @pytest.mark.parametrize("action,payload_key", [("approve", None), ("return", "reason")])
+    def test_matching_expected_version_succeeds(scenario, action, payload_key):
+        client, headers, project, workpoint_id, user_id = scenario
+        log_id = asyncio.run(_make_pending_log(project, workpoint_id, user_id, version=1))
+    
+        payload = {"expected_version": 1}
+        if payload_key:
+            payload[payload_key] = "复核台看到的就是这一版"
+    
+        response = client.post(f"{BASE}/daily-logs/{log_id}/{action}", headers=headers, json=payload)
+&gt;       assert response.status_code == 200, response.text
+E       AssertionError: {"code":403,"message":"编制人不能批准自己的日报，请由独立复核人批准","data":null}
+E       assert 403 == 200
+E        +  where 403 = &lt;Response [403 Forbidden]&gt;.status_code
+
+tests\test_t04_review_binding.py:106: AssertionError</failure></testcase><testcase classname="tests.test_t04_review_binding" name="test_matching_expected_version_succeeds[return-reason]" time="0.024" /><testcase classname="tests.test_t04_review_binding" name="test_callers_without_version_stay_compatible[approve-None]" time="0.033"><failure message="AssertionError: {&quot;code&quot;:403,&quot;message&quot;:&quot;编制人不能批准自己的日报，请由独立复核人批准&quot;,&quot;data&quot;:null}&#10;assert 403 == 200&#10; +  where 403 = &lt;Response [403 Forbidden]&gt;.status_code">scenario = (&lt;starlette.testclient.TestClient object at 0x0000014F563B78C0&gt;, {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI...'ce2c3af2-9694-4be5-b5d4-d7969fe7a0a4', 'a5b33283-cd8e-4e6b-9be3-9317c5e2625a', '7570848c-2b17-45ed-8a81-366871e5787e')
+action = 'approve', payload_key = None
+
+    @pytest.mark.parametrize("action,payload_key", [("approve", None), ("return", "reason")])
+    def test_callers_without_version_stay_compatible(scenario, action, payload_key):
+        """既有调用方（批量复核、脚本、旧前端）不带版本时行为不变。"""
+        client, headers, project, workpoint_id, user_id = scenario
+        log_id = asyncio.run(_make_pending_log(project, workpoint_id, user_id, version=5))
+    
+        payload = {}
+        if payload_key:
+            payload[payload_key] = "不带版本的老调用"
+    
+        if payload_key:
+            response = client.post(f"{BASE}/daily-logs/{log_id}/{action}", headers=headers, json=payload)
+        else:
+            response = client.post(f"{BASE}/daily-logs/{log_id}/{action}", headers=headers)
+&gt;       assert response.status_code == 200, response.text
+E       AssertionError: {"code":403,"message":"编制人不能批准自己的日报，请由独立复核人批准","data":null}
+E       assert 403 == 200
+E        +  where 403 = &lt;Response [403 Forbidden]&gt;.status_code
+
+tests\test_t04_review_binding.py:123: AssertionError</failure></testcase><testcase classname="tests.test_t04_review_binding" name="test_callers_without_version_stay_compatible[return-reason]" time="0.045" /><testcase classname="tests.test_t04_review_binding" name="test_invalid_expected_version_is_rejected_at_schema_layer" time="0.036" /><testcase classname="tests.test_output_value_publishing" name="test_publish_mark_set_on_approve_and_cleared_on_return" time="0.133"><failure message="app.core.exceptions.ForbiddenException: 编制人不能批准自己的日报，请由独立复核人批准">def test_publish_mark_set_on_approve_and_cleared_on_return():
+&gt;       asyncio.run(_publish_mark_set_on_approve_and_cleared_on_return())
+
+tests\test_output_value_publishing.py:67: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:196: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:119: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests\test_output_value_publishing.py:87: in _publish_mark_set_on_approve_and_cleared_on_return
+    await DailyLogService.approve_daily_log(str(log.id), str(user.id), db)
+app\services\daily_log_service.py:817: in approve_daily_log
+    return await DailyLogService._approve_daily_log(log_id, user_id, db, expected_version)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+log_id = '4f54a7cd-15eb-4165-9139-4ce49c0a3a0d'
+user_id = '519c9b9b-5372-4834-9d7f-6dc887b2b032'
+db = &lt;sqlalchemy.ext.asyncio.session.AsyncSession object at 0x0000014F58B49670&gt;
+expected_version = None
+
+    @staticmethod
+    async def _approve_daily_log(
+        log_id: str, user_id: str, db: AsyncSession, expected_version: Optional[int] = None
+    ) -&gt; dict:
+        """审核通过（pending_review → submitted）
+    
+        expected_version：复核台展示该条时的版本。若期间被合法修订（version 变化），
+        说明复核人看到的不是当前内容，直接报冲突而不是照旧批准。
+        """
+        result = await db.execute(select(DailyLog).where(DailyLog.id == log_id))
+        log = result.scalar_one_or_none()
+        if not log:
+            raise NotFoundException("日报不存在")
+        if log.status != DailyLogStatus.pending_review:
+            raise ValidationException("当前状态不允许审核")
+        if _norm_uuid(log.created_by) == _norm_uuid(user_id):
+&gt;           raise ForbiddenException("编制人不能批准自己的日报，请由独立复核人批准")
+E           app.core.exceptions.ForbiddenException: 编制人不能批准自己的日报，请由独立复核人批准
+
+app\services\daily_log_service.py:835: ForbiddenException</failure></testcase><testcase classname="tests.test_output_value_publishing" name="test_return_clears_publish_mark_when_still_pending" time="0.134" /><testcase classname="tests.test_daily_log_readiness" name="test_daily_log_requires_statistics_and_image_evidence" time="0.145"><failure message="app.core.exceptions.ForbiddenException: 编制人不能批准自己的日报，请由独立复核人批准">def test_daily_log_requires_statistics_and_image_evidence():
+&gt;       asyncio.run(_daily_log_requires_statistics_and_image_evidence())
+
+tests\test_daily_log_readiness.py:20: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:196: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:119: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests\test_daily_log_readiness.py:62: in _daily_log_requires_statistics_and_image_evidence
+    approved = await DailyLogService.approve_daily_log(str(log.id), str(user.id), db)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+app\services\daily_log_service.py:817: in approve_daily_log
+    return await DailyLogService._approve_daily_log(log_id, user_id, db, expected_version)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+log_id = '3c060f35-9542-46ca-a04b-15b7cd02ff29'
+user_id = '66eaf691-6ea2-47b0-870b-fd082de341cc'
+db = &lt;sqlalchemy.ext.asyncio.session.AsyncSession object at 0x0000014F59F317F0&gt;
+expected_version = None
+
+    @staticmethod
+    async def _approve_daily_log(
+        log_id: str, user_id: str, db: AsyncSession, expected_version: Optional[int] = None
+    ) -&gt; dict:
+        """审核通过（pending_review → submitted）
+    
+        expected_version：复核台展示该条时的版本。若期间被合法修订（version 变化），
+        说明复核人看到的不是当前内容，直接报冲突而不是照旧批准。
+        """
+        result = await db.execute(select(DailyLog).where(DailyLog.id == log_id))
+        log = result.scalar_one_or_none()
+        if not log:
+            raise NotFoundException("日报不存在")
+        if log.status != DailyLogStatus.pending_review:
+            raise ValidationException("当前状态不允许审核")
+        if _norm_uuid(log.created_by) == _norm_uuid(user_id):
+&gt;           raise ForbiddenException("编制人不能批准自己的日报，请由独立复核人批准")
+E           app.core.exceptions.ForbiddenException: 编制人不能批准自己的日报，请由独立复核人批准
+
+app\services\daily_log_service.py:835: ForbiddenException</failure></testcase><testcase classname="tests.test_archive_signature" name="test_sign_on_approve_and_verify_intact" time="0.133"><failure message="app.core.exceptions.ForbiddenException: 编制人不能批准自己的日报，请由独立复核人批准">def test_sign_on_approve_and_verify_intact():
+&gt;       asyncio.run(_sign_on_approve_and_verify_intact())
+
+tests\test_archive_signature.py:81: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:196: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:119: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests\test_archive_signature.py:101: in _sign_on_approve_and_verify_intact
+    result = await DailyLogService.approve_daily_log(str(log.id), str(user.id), db)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+app\services\daily_log_service.py:817: in approve_daily_log
+    return await DailyLogService._approve_daily_log(log_id, user_id, db, expected_version)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+log_id = '73aa1661-41bc-481a-aaf5-045534296b67'
+user_id = '766ea6a0-cf7a-4380-8a55-6e6882be85ba'
+db = &lt;sqlalchemy.ext.asyncio.session.AsyncSession object at 0x0000014F59F31F10&gt;
+expected_version = None
+
+    @staticmethod
+    async def _approve_daily_log(
+        log_id: str, user_id: str, db: AsyncSession, expected_version: Optional[int] = None
+    ) -&gt; dict:
+        """审核通过（pending_review → submitted）
+    
+        expected_version：复核台展示该条时的版本。若期间被合法修订（version 变化），
+        说明复核人看到的不是当前内容，直接报冲突而不是照旧批准。
+        """
+        result = await db.execute(select(DailyLog).where(DailyLog.id == log_id))
+        log = result.scalar_one_or_none()
+        if not log:
+            raise NotFoundException("日报不存在")
+        if log.status != DailyLogStatus.pending_review:
+            raise ValidationException("当前状态不允许审核")
+        if _norm_uuid(log.created_by) == _norm_uuid(user_id):
+&gt;           raise ForbiddenException("编制人不能批准自己的日报，请由独立复核人批准")
+E           app.core.exceptions.ForbiddenException: 编制人不能批准自己的日报，请由独立复核人批准
+
+app\services\daily_log_service.py:835: ForbiddenException</failure></testcase><testcase classname="tests.test_archive_signature" name="test_direct_db_edit_is_detected_and_blocks_further_edit" time="0.190"><failure message="app.core.exceptions.ForbiddenException: 编制人不能批准自己的日报，请由独立复核人批准">def test_direct_db_edit_is_detected_and_blocks_further_edit():
+&gt;       asyncio.run(_direct_db_edit_is_detected_and_blocks_further_edit())
+
+tests\test_archive_signature.py:123: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:196: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:119: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests\test_archive_signature.py:135: in _direct_db_edit_is_detected_and_blocks_further_edit
+    await DailyLogService.approve_daily_log(str(log.id), str(user.id), db)
+app\services\daily_log_service.py:817: in approve_daily_log
+    return await DailyLogService._approve_daily_log(log_id, user_id, db, expected_version)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+log_id = '0131c3db-c319-4f8d-b19b-579c1e288af6'
+user_id = '8d1ab7ff-6962-4b05-8cc8-5de65c8f8594'
+db = &lt;sqlalchemy.ext.asyncio.session.AsyncSession object at 0x0000014F5B066E70&gt;
+expected_version = None
+
+    @staticmethod
+    async def _approve_daily_log(
+        log_id: str, user_id: str, db: AsyncSession, expected_version: Optional[int] = None
+    ) -&gt; dict:
+        """审核通过（pending_review → submitted）
+    
+        expected_version：复核台展示该条时的版本。若期间被合法修订（version 变化），
+        说明复核人看到的不是当前内容，直接报冲突而不是照旧批准。
+        """
+        result = await db.execute(select(DailyLog).where(DailyLog.id == log_id))
+        log = result.scalar_one_or_none()
+        if not log:
+            raise NotFoundException("日报不存在")
+        if log.status != DailyLogStatus.pending_review:
+            raise ValidationException("当前状态不允许审核")
+        if _norm_uuid(log.created_by) == _norm_uuid(user_id):
+&gt;           raise ForbiddenException("编制人不能批准自己的日报，请由独立复核人批准")
+E           app.core.exceptions.ForbiddenException: 编制人不能批准自己的日报，请由独立复核人批准
+
+app\services\daily_log_service.py:835: ForbiddenException</failure></testcase><testcase classname="tests.test_archive_signature" name="test_legit_evidence_add_appends_revision_without_overwriting" time="0.175"><failure message="app.core.exceptions.ForbiddenException: 编制人不能批准自己的日报，请由独立复核人批准">def test_legit_evidence_add_appends_revision_without_overwriting():
+&gt;       asyncio.run(_legit_evidence_add_appends_revision_without_overwriting())
+
+tests\test_archive_signature.py:178: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:196: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:119: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests\test_archive_signature.py:196: in _legit_evidence_add_appends_revision_without_overwriting
+    await DailyLogService.approve_daily_log(str(log.id), str(user.id), db)
+app\services\daily_log_service.py:817: in approve_daily_log
+    return await DailyLogService._approve_daily_log(log_id, user_id, db, expected_version)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+log_id = 'c95537bc-43c3-40c6-b567-980a26ef28e0'
+user_id = '52ca7eb4-7e18-493a-9d97-a9946e5a5e72'
+db = &lt;sqlalchemy.ext.asyncio.session.AsyncSession object at 0x0000014F5B0478F0&gt;
+expected_version = None
+
+    @staticmethod
+    async def _approve_daily_log(
+        log_id: str, user_id: str, db: AsyncSession, expected_version: Optional[int] = None
+    ) -&gt; dict:
+        """审核通过（pending_review → submitted）
+    
+        expected_version：复核台展示该条时的版本。若期间被合法修订（version 变化），
+        说明复核人看到的不是当前内容，直接报冲突而不是照旧批准。
+        """
+        result = await db.execute(select(DailyLog).where(DailyLog.id == log_id))
+        log = result.scalar_one_or_none()
+        if not log:
+            raise NotFoundException("日报不存在")
+        if log.status != DailyLogStatus.pending_review:
+            raise ValidationException("当前状态不允许审核")
+        if _norm_uuid(log.created_by) == _norm_uuid(user_id):
+&gt;           raise ForbiddenException("编制人不能批准自己的日报，请由独立复核人批准")
+E           app.core.exceptions.ForbiddenException: 编制人不能批准自己的日报，请由独立复核人批准
+
+app\services\daily_log_service.py:835: ForbiddenException</failure></testcase><testcase classname="tests.test_archive_signature" name="test_hash_is_independent_of_python_numeric_type" time="0.154"><failure message="app.core.exceptions.ForbiddenException: 编制人不能批准自己的日报，请由独立复核人批准">def test_hash_is_independent_of_python_numeric_type():
+        """同一内容，内存对象与库读回对象必须算出**同一个**哈希。
+    
+        ⚠️ 这是踩过的真实缺陷：写入时对象里是 `int 120` / `float 1000.0`，
+        数据库读回来是 `Decimal('120')` / `Decimal('1000.00')`。
+        早期实现按类型分别格式化（Decimal 转字符串、int 原样留数字），
+        于是同一份未改动的内容会算出两个哈希 —— 批准后每次重新校验都误报"被篡改"。
+    
+        这类缺陷的危害不是漏报而是**误报**：一旦变成狼来了，真篡改就被淹没。
+        """
+&gt;       asyncio.run(_hash_is_independent_of_python_numeric_type())
+
+tests\test_archive_signature.py:253: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:196: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:119: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests\test_archive_signature.py:267: in _hash_is_independent_of_python_numeric_type
+    await DailyLogService.approve_daily_log(str(log.id), str(user.id), db)
+app\services\daily_log_service.py:817: in approve_daily_log
+    return await DailyLogService._approve_daily_log(log_id, user_id, db, expected_version)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+log_id = '2fa02dea-c367-4c64-bb49-80b1cef9982e'
+user_id = 'b8733284-2eea-49fe-88e2-d01c9b0afbbf'
+db = &lt;sqlalchemy.ext.asyncio.session.AsyncSession object at 0x0000014F5B045070&gt;
+expected_version = None
+
+    @staticmethod
+    async def _approve_daily_log(
+        log_id: str, user_id: str, db: AsyncSession, expected_version: Optional[int] = None
+    ) -&gt; dict:
+        """审核通过（pending_review → submitted）
+    
+        expected_version：复核台展示该条时的版本。若期间被合法修订（version 变化），
+        说明复核人看到的不是当前内容，直接报冲突而不是照旧批准。
+        """
+        result = await db.execute(select(DailyLog).where(DailyLog.id == log_id))
+        log = result.scalar_one_or_none()
+        if not log:
+            raise NotFoundException("日报不存在")
+        if log.status != DailyLogStatus.pending_review:
+            raise ValidationException("当前状态不允许审核")
+        if _norm_uuid(log.created_by) == _norm_uuid(user_id):
+&gt;           raise ForbiddenException("编制人不能批准自己的日报，请由独立复核人批准")
+E           app.core.exceptions.ForbiddenException: 编制人不能批准自己的日报，请由独立复核人批准
+
+app\services\daily_log_service.py:835: ForbiddenException</failure></testcase><testcase classname="tests.test_archive_signature" name="test_summary_reports_project_level_coverage" time="0.146"><failure message="app.core.exceptions.ForbiddenException: 编制人不能批准自己的日报，请由独立复核人批准">def test_summary_reports_project_level_coverage():
+&gt;       asyncio.run(_summary_reports_project_level_coverage())
+
+tests\test_archive_signature.py:291: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:196: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\runners.py:119: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\baiRuijin\.workbuddy\binaries\python\versions\3.13.12\Lib\asyncio\base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests\test_archive_signature.py:303: in _summary_reports_project_level_coverage
+    await DailyLogService.approve_daily_log(str(log.id), str(user.id), db)
+app\services\daily_log_service.py:817: in approve_daily_log
+    return await DailyLogService._approve_daily_log(log_id, user_id, db, expected_version)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+log_id = 'acb63089-60e0-4c2e-8ce5-f66e606f18e4'
+user_id = '31be12f0-92a2-4b43-86e3-05c6e781d1a9'
+db = &lt;sqlalchemy.ext.asyncio.session.AsyncSession object at 0x0000014F59F31F10&gt;
+expected_version = None
+
+    @staticmethod
+    async def _approve_daily_log(
+        log_id: str, user_id: str, db: AsyncSession, expected_version: Optional[int] = None
+    ) -&gt; dict:
+        """审核通过（pending_review → submitted）
+    
+        expected_version：复核台展示该条时的版本。若期间被合法修订（version 变化），
+        说明复核人看到的不是当前内容，直接报冲突而不是照旧批准。
+        """
+        result = await db.execute(select(DailyLog).where(DailyLog.id == log_id))
+        log = result.scalar_one_or_none()
+        if not log:
+            raise NotFoundException("日报不存在")
+        if log.status != DailyLogStatus.pending_review:
+            raise ValidationException("当前状态不允许审核")
+        if _norm_uuid(log.created_by) == _norm_uuid(user_id):
+&gt;           raise ForbiddenException("编制人不能批准自己的日报，请由独立复核人批准")
+E           app.core.exceptions.ForbiddenException: 编制人不能批准自己的日报，请由独立复核人批准
+
+app\services\daily_log_service.py:835: ForbiddenException</failure></testcase></testsuite></testsuites>

@@ -1,0 +1,473 @@
+{
+  "scope": "Actual App; synthetic HTTP; no business data or real-effect claim",
+  "passed": 7,
+  "total": 7,
+  "results": [
+    {
+      "id": "sources-zero-null-and-wall-clock-1440",
+      "passed": true,
+      "calls": [
+        {
+          "p": "/projects",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/warnings/inbox/messages",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/kpi",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/pilot-metrics",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/multi-project-summary",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/dashboard/progress-trend",
+          "method": "GET",
+          "project": "syn-a"
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "oldHeld": false,
+      "newIdentity": false
+    },
+    {
+      "id": "sources-zero-null-and-wall-clock-390",
+      "passed": true,
+      "calls": [
+        {
+          "p": "/projects",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/warnings/inbox/messages",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/kpi",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/pilot-metrics",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/multi-project-summary",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/dashboard/progress-trend",
+          "method": "GET",
+          "project": "syn-a"
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "oldHeld": false,
+      "newIdentity": false
+    },
+    {
+      "id": "old-api-does-not-render-false-effectiveness",
+      "passed": true,
+      "calls": [
+        {
+          "p": "/projects",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/warnings/inbox/messages",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/kpi",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/pilot-metrics",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/multi-project-summary",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/dashboard/progress-trend",
+          "method": "GET",
+          "project": "syn-a"
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "oldHeld": false,
+      "newIdentity": false
+    },
+    {
+      "id": "failure-is-visible",
+      "passed": true,
+      "calls": [
+        {
+          "p": "/projects",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/warnings/inbox/messages",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/kpi",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/pilot-metrics",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/multi-project-summary",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/dashboard/progress-trend",
+          "method": "GET",
+          "project": "syn-a"
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "oldHeld": false,
+      "newIdentity": false
+    },
+    {
+      "id": "project-change-removes-old-stats",
+      "passed": true,
+      "calls": [
+        {
+          "p": "/projects",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/warnings/inbox/messages",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/kpi",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/pilot-metrics",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/multi-project-summary",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/dashboard/progress-trend",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings/inbox/messages",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/dashboard/kpi",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/dashboard/pilot-metrics",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/dashboard/multi-project-summary",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/dashboard/progress-trend",
+          "method": "GET",
+          "project": "syn-b"
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "oldHeld": false,
+      "newIdentity": false
+    },
+    {
+      "id": "late-response-cannot-enter-other-project",
+      "passed": true,
+      "calls": [
+        {
+          "p": "/projects",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/warnings/inbox/messages",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/kpi",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/pilot-metrics",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/multi-project-summary",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/dashboard/progress-trend",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings/inbox/messages",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/dashboard/kpi",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/dashboard/pilot-metrics",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/dashboard/multi-project-summary",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/dashboard/progress-trend",
+          "method": "GET",
+          "project": "syn-b"
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "oldHeld": true,
+      "newIdentity": false
+    },
+    {
+      "id": "late-response-cannot-enter-new-account",
+      "passed": true,
+      "calls": [
+        {
+          "p": "/projects",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/warnings/inbox/messages",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/kpi",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/pilot-metrics",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/dashboard/multi-project-summary",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/dashboard/progress-trend",
+          "method": "GET",
+          "project": "syn-a"
+        },
+        {
+          "p": "/auth/login",
+          "method": "POST",
+          "project": null
+        },
+        {
+          "p": "/projects",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/warnings/inbox/messages",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/warnings",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/dashboard/kpi",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/dashboard/pilot-metrics",
+          "method": "GET",
+          "project": "syn-b"
+        },
+        {
+          "p": "/dashboard/multi-project-summary",
+          "method": "GET",
+          "project": null
+        },
+        {
+          "p": "/dashboard/progress-trend",
+          "method": "GET",
+          "project": "syn-b"
+        }
+      ],
+      "unexpected": [],
+      "errors": [],
+      "oldHeld": true,
+      "newIdentity": true
+    }
+  ],
+  "out": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\pilot-reference\\2026-10-02T00-29-24-120Z"
+}

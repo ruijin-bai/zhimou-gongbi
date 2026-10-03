@@ -1,0 +1,34 @@
+{
+  "scope": "R16 closure return and retained R15/R14 actual built App, all business APIs explicitly synthetic; retained R13 and C02 cases",
+  "port": 3202,
+  "output": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\frontend\\output\\playwright\\p6-triage-2026-10-03T10-38-32-254Z",
+  "cases": 6,
+  "passed": 6,
+  "failed": 0,
+  "results": [
+    {
+      "name": "R25 task tradeoffs show explicit baseline and conditional two-day/100NGN difference 1440",
+      "passed": true
+    },
+    {
+      "name": "R25 task tradeoffs show explicit baseline and conditional two-day/100NGN difference 390",
+      "passed": true
+    },
+    {
+      "name": "R25 baseline switch reverses time and cost without modifying original assumptions",
+      "passed": true
+    },
+    {
+      "name": "R25 unknown cost retains time advantage but no invented financial advantage",
+      "passed": true
+    },
+    {
+      "name": "R25 missing baseline evidence never borrows another default comparison",
+      "passed": true
+    },
+    {
+      "name": "R25 saved decision frozen tradeoff changes view only and retains original three-option payload",
+      "passed": true
+    }
+  ]
+}

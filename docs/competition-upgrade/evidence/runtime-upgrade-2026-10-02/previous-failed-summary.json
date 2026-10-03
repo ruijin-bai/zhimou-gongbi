@@ -1,0 +1,62 @@
+{
+  "status": "failed",
+  "run_root": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T040502Z-949df8ad9784",
+  "image": "postgres:15-alpine",
+  "container": "zhimou_m11_pg_949df8ad97844f2fb2cedc2cfe5236a2",
+  "started_at": "2026-10-02T04:05:02.503384+00:00",
+  "steps": [
+    {
+      "step": "container-create",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T040502Z-949df8ad9784\\logs\\00-container-create.log",
+      "seconds": 0.372
+    },
+    {
+      "step": "container-port",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T040502Z-949df8ad9784\\logs\\01-container-port.log",
+      "seconds": 0.118
+    },
+    {
+      "step": "postgres-ready",
+      "exit_code": 2,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T040502Z-949df8ad9784\\logs\\02-postgres-ready.log",
+      "seconds": 0.173
+    },
+    {
+      "step": "postgres-ready",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T040502Z-949df8ad9784\\logs\\03-postgres-ready.log",
+      "seconds": 0.227
+    },
+    {
+      "step": "legacy-database-create",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T040502Z-949df8ad9784\\logs\\04-legacy-database-create.log",
+      "seconds": 0.256
+    },
+    {
+      "step": "legacy036-explicit044-preservation",
+      "exit_code": 1,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T040502Z-949df8ad9784\\logs\\05-legacy036-explicit044-preservation.log",
+      "seconds": 12.357
+    },
+    {
+      "step": "owned-container-identity",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T040502Z-949df8ad9784\\logs\\06-owned-container-identity.log",
+      "seconds": 0.153
+    },
+    {
+      "step": "owned-container-remove",
+      "exit_code": 0,
+      "log": "D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T040502Z-949df8ad9784\\logs\\07-owned-container-remove.log",
+      "seconds": 0.446
+    }
+  ],
+  "restore_requested": false,
+  "scope": "new owned synthetic legacy036 -> explicit044 preservation and effect guards only",
+  "pytest_targets": [],
+  "failure": "legacy036-explicit044-preservation failed; see sanitized log D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261002T040502Z-949df8ad9784\\logs\\05-legacy036-explicit044-preservation.log",
+  "cleanup": "owned container removed; runtime evidence retained"
+}
