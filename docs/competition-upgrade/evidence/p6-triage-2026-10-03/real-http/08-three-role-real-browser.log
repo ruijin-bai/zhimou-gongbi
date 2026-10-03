@@ -1,5 +1,0 @@
-PASS actual variance fields support critical overdue priority and unknown mapping separately
-PASS actual queue search and classification preserve the bookmarked task and quantities
-PASS second authorized role reads the same actual queue without writing any business object
-{"status":"passed","cases":3,"passed":3,"http":37,"screenshots":4,"output":"D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\.runtime\\mainline-pg-20261003T012244Z-d7bf7aa9a65a\\p6-triage-real-ui-2026-10-03T01-23-00-575Z"}
-

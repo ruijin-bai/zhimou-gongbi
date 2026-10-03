@@ -1,8 +1,0 @@
-{
-  "cleanup_first_failure": "Stop-Process null-reference and session interrupt did not end preview; exact CIM identity terminated and absence rechecked",
-  "port": 54182,
-  "port_closed": true,
-  "owned_preview_absent": true,
-  "checked_at": "2026-10-03T00:45:46.7797125Z",
-  "pid": 18560
-}

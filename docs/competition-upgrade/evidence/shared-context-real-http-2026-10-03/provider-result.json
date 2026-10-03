@@ -1,0 +1,86 @@
+{
+  "synthetic": true,
+  "real_model_verified": false,
+  "mode": "valid",
+  "requests": 4,
+  "events": [
+    {
+      "event": "ready",
+      "port": 64425,
+      "at": "2026-10-03T13:48:05.382168+00:00",
+      "synthetic": true
+    },
+    {
+      "event": "completion",
+      "number": 1,
+      "mode": "valid",
+      "kind": "joint_images",
+      "request_sha256": "2c8c112cfc868b5ed2c7850795ea4bfa6e5ef76dcd25a39c39d2ec08cbec0382",
+      "image_count": 2,
+      "image_sha256": {
+        "2f322f01-4a1b-46c7-a315-cfb7aaa10201": "b578e0c8d309b09d23d0d1e572d9b422038f3b207fffd2630db567b7eca2ff4c",
+        "b6b85325-8601-4d91-89da-f58e8fb37e3a": "a013473b5722fa95be8377e37da0dfb8705327e8c65d8ad88fbc151ba2e30bd9"
+      },
+      "source_count": 13,
+      "at": "2026-10-03T13:48:41.037160+00:00",
+      "synthetic": true
+    },
+    {
+      "event": "completion",
+      "number": 2,
+      "mode": "valid",
+      "kind": "report_narrative",
+      "request_sha256": "49f76baf7c6f0cdb6ea5c9f2b9ea08e74f653a4a3a242442da060142c027cb94",
+      "measurement_count": 4,
+      "currencies": [
+        "NGN",
+        "USD"
+      ],
+      "context_sha256": "a659ddd6d6fc6f8e46794d1f61470a9b121df499838e82b929ed4f2541ebe3a0",
+      "at": "2026-10-03T13:48:52.947734+00:00",
+      "synthetic": true
+    },
+    {
+      "event": "control",
+      "mode": "http_error",
+      "at": "2026-10-03T13:49:00.612983+00:00",
+      "synthetic": true
+    },
+    {
+      "event": "completion",
+      "number": 3,
+      "mode": "http_error",
+      "kind": "joint_images",
+      "request_sha256": "3e3c8b50b2d006fa0a14fbdbc12e331927493fbb1e024889c38fa5ee4fca7918",
+      "image_count": 2,
+      "image_sha256": {
+        "2f322f01-4a1b-46c7-a315-cfb7aaa10201": "b578e0c8d309b09d23d0d1e572d9b422038f3b207fffd2630db567b7eca2ff4c",
+        "b6b85325-8601-4d91-89da-f58e8fb37e3a": "a013473b5722fa95be8377e37da0dfb8705327e8c65d8ad88fbc151ba2e30bd9"
+      },
+      "source_count": 13,
+      "at": "2026-10-03T13:49:00.813902+00:00",
+      "synthetic": true
+    },
+    {
+      "event": "control",
+      "mode": "valid",
+      "at": "2026-10-03T13:49:04.167424+00:00",
+      "synthetic": true
+    },
+    {
+      "event": "completion",
+      "number": 4,
+      "mode": "valid",
+      "kind": "joint_images",
+      "request_sha256": "e7e8cbbe3040d09c74ef99901e9f13f1688855dde62ac7593d3d5a5daf18a7f1",
+      "image_count": 2,
+      "image_sha256": {
+        "2f322f01-4a1b-46c7-a315-cfb7aaa10201": "b578e0c8d309b09d23d0d1e572d9b422038f3b207fffd2630db567b7eca2ff4c",
+        "b6b85325-8601-4d91-89da-f58e8fb37e3a": "a013473b5722fa95be8377e37da0dfb8705327e8c65d8ad88fbc151ba2e30bd9"
+      },
+      "source_count": 13,
+      "at": "2026-10-03T13:49:05.422428+00:00",
+      "synthetic": true
+    }
+  ]
+}

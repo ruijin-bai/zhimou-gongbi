@@ -1,0 +1,2140 @@
+{
+  "kind": "synthetic_real_app_ui_real_http",
+  "status": "passed",
+  "frontend_origin": "http://127.0.0.1:52901",
+  "fixture_sha256": "468e2dadd56ab6aefbe38252b7cfad2e7f057852c043848fb2d1beb95085b168",
+  "fixture_schema": "c04_integrated_fixture_v1",
+  "ids": {
+    "project": "a2b3420e-af49-43d9-ab62-d7edf2d8c943",
+    "import": "3ff0701b-0c23-439e-97ff-d939e2f9f744",
+    "p6_task": "9ded976e-2e1e-4767-94b0-fe2e4164a78e",
+    "work_task": "890e8aa4-4303-46d2-8be2-c1f00986233a",
+    "workpoint": "3b1b92d8-ff12-4a9b-9460-a9d95270b842",
+    "decision": "eb928667-b6a1-4f7e-a9b1-c05290fc85fd",
+    "issue": "77d04690-86ff-407e-a788-a93fdee88b9d",
+    "rectification_image": "b4af39dc-11a9-4693-8032-d454dc5c2e79",
+    "review_image": "c2f43495-cad0-47b1-b1cc-1efab71fc29c",
+    "review": "24353d62-c104-42f2-b0a7-6de22c58c956",
+    "study": "77d06706-5d20-4cea-9de8-9f9c21a0ab9d",
+    "measurement": "211cd972-d1c1-4e36-a1ab-8981c5bbc506"
+  },
+  "cases": [
+    {
+      "name": "manager explicitly chooses one frozen task and compares three actual-HTTP scenarios",
+      "status": "passed",
+      "elapsed_ms": 4350,
+      "selected_work_task": "890e8aa4-4303-46d2-8be2-c1f00986233a",
+      "chosen_owner": "cb014bd9-4f61-49cb-b9c9-beb9887c2822",
+      "quantity_basis": "frozen_task"
+    },
+    {
+      "name": "manager saves all assumptions and independently reads one decision and one open Issue",
+      "status": "passed",
+      "elapsed_ms": 1914,
+      "decision_id": "eb928667-b6a1-4f7e-a9b1-c05290fc85fd",
+      "issue_id": "77d04690-86ff-407e-a788-a93fdee88b9d",
+      "issue_version": 1
+    },
+    {
+      "name": "manager dispatches the same decision Issue through its actual detail control",
+      "status": "passed",
+      "elapsed_ms": 1608,
+      "version": 2,
+      "owner": "cb014bd9-4f61-49cb-b9c9-beb9887c2822"
+    },
+    {
+      "name": "responsible technician starts implementation and submits separate original evidence by UI",
+      "status": "passed",
+      "elapsed_ms": 2721,
+      "version": 4,
+      "submitted_by": "cb014bd9-4f61-49cb-b9c9-beb9887c2822",
+      "rectification_image_id": "b4af39dc-11a9-4693-8032-d454dc5c2e79"
+    },
+    {
+      "name": "independent reviewer records half-day observation and preserves unknown costs on actual HTTP close",
+      "status": "passed",
+      "elapsed_ms": 3196,
+      "review_id": "24353d62-c104-42f2-b0a7-6de22c58c956",
+      "reviewer": "f4ae6efa-b7f6-4e19-890e-efa41f36d9b8",
+      "version": 5,
+      "assessment": "insufficient_evidence",
+      "unknown_cost_preserved": true
+    },
+    {
+      "name": "fresh manager read keeps original alternatives, signed review and chronological Issue history",
+      "status": "passed",
+      "elapsed_ms": 1800,
+      "decision_id": "eb928667-b6a1-4f7e-a9b1-c05290fc85fd",
+      "review_count": 1,
+      "history_count": 5
+    },
+    {
+      "name": "real integration produces no API failures, external traffic or hidden business mutations",
+      "status": "passed",
+      "elapsed_ms": 2,
+      "real_http_count": 128,
+      "business_mutations": 5
+    },
+    {
+      "name": "the just-reviewed decision opens its own task use study and manager creates a frozen protocol",
+      "status": "passed",
+      "elapsed_ms": 2976,
+      "study_id": "77d06706-5d20-4cea-9de8-9f9c21a0ab9d",
+      "same_work_task": "890e8aa4-4303-46d2-8be2-c1f00986233a",
+      "exact_return": "/project-control/plan/p6?import_id=3ff0701b-0c23-439e-97ff-d939e2f9f744&risk_task_id=9ded976e-2e1e-4767-94b0-fe2e4164a78e&as_of=2026-10-01&fact_cutoff=2026-10-01T23%3A59%3A59Z",
+      "automatic_measurements": 0
+    },
+    {
+      "name": "the actual responsible technician records an attempt and another role reviews the exact frozen version",
+      "status": "passed",
+      "elapsed_ms": 4272,
+      "operator": "cb014bd9-4f61-49cb-b9c9-beb9887c2822",
+      "independent_reviewer": "f4ae6efa-b7f6-4e19-890e-efa41f36d9b8",
+      "missing_pair_does_not_claim_effectiveness": true
+    },
+    {
+      "name": "continuity retains the original decision and approved observation with no hidden business writes",
+      "status": "passed",
+      "elapsed_ms": 87,
+      "effect_mutations": 4,
+      "original_decision_unchanged": true,
+      "model_or_report_calls": 0
+    }
+  ],
+  "screenshots": [
+    {
+      "role": "manager",
+      "name": "three-option-comparison",
+      "file": "manager-three-option-comparison-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": null
+      }
+    },
+    {
+      "role": "manager",
+      "name": "three-option-comparison",
+      "file": "manager-three-option-comparison-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": null
+      }
+    },
+    {
+      "role": "manager",
+      "name": "decision-draft",
+      "file": "manager-decision-draft-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": 600
+      }
+    },
+    {
+      "role": "manager",
+      "name": "decision-draft",
+      "file": "manager-decision-draft-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": 326
+      }
+    },
+    {
+      "role": "manager",
+      "name": "saved-assumptions",
+      "file": "manager-saved-assumptions-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": null
+      }
+    },
+    {
+      "role": "manager",
+      "name": "saved-assumptions",
+      "file": "manager-saved-assumptions-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": null
+      }
+    },
+    {
+      "role": "manager",
+      "name": "dispatched",
+      "file": "manager-dispatched-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": 900
+      }
+    },
+    {
+      "role": "manager",
+      "name": "dispatched",
+      "file": "manager-dispatched-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": 326
+      }
+    },
+    {
+      "role": "owner",
+      "name": "implementation-evidence",
+      "file": "owner-implementation-evidence-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": 900
+      }
+    },
+    {
+      "role": "owner",
+      "name": "implementation-evidence",
+      "file": "owner-implementation-evidence-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": 326
+      }
+    },
+    {
+      "role": "reviewer",
+      "name": "independent-review-input",
+      "file": "reviewer-independent-review-input-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": 900
+      }
+    },
+    {
+      "role": "reviewer",
+      "name": "independent-review-input",
+      "file": "reviewer-independent-review-input-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": 326
+      }
+    },
+    {
+      "role": "reviewer",
+      "name": "independently-closed",
+      "file": "reviewer-independently-closed-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": 900
+      }
+    },
+    {
+      "role": "reviewer",
+      "name": "independently-closed",
+      "file": "reviewer-independently-closed-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": 326
+      }
+    },
+    {
+      "role": "manager",
+      "name": "refreshed-comparison-and-review",
+      "file": "manager-refreshed-comparison-and-review-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": null
+      }
+    },
+    {
+      "role": "manager",
+      "name": "refreshed-comparison-and-review",
+      "file": "manager-refreshed-comparison-and-review-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": null
+      }
+    },
+    {
+      "role": "manager",
+      "name": "decision-to-frozen-use-study",
+      "file": "manager-decision-to-frozen-use-study-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": null
+      }
+    },
+    {
+      "role": "manager",
+      "name": "decision-to-frozen-use-study",
+      "file": "manager-decision-to-frozen-use-study-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": null
+      }
+    },
+    {
+      "role": "reviewer",
+      "name": "independently-reviewed-one-sided-observation",
+      "file": "reviewer-independently-reviewed-one-sided-observation-1440.png",
+      "layout": {
+        "width": 1440,
+        "document": 1440,
+        "body": 1440,
+        "dialog": null
+      }
+    },
+    {
+      "role": "reviewer",
+      "name": "independently-reviewed-one-sided-observation",
+      "file": "reviewer-independently-reviewed-one-sided-observation-390.png",
+      "layout": {
+        "width": 390,
+        "document": 390,
+        "body": 390,
+        "dialog": null
+      }
+    }
+  ],
+  "api_errors": [],
+  "browser_errors": [],
+  "external_requests": [],
+  "unexpected_mutations": [],
+  "http": [
+    {
+      "role": "manager",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/workpoints",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports/3ff0701b-0c23-439e-97ff-d939e2f9f744",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/tasks",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/variance",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports/3ff0701b-0c23-439e-97ff-d939e2f9f744/risk",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/owners",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/context",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/context",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks/890e8aa4-4303-46d2-8be2-c1f00986233a/entries",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/owners",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/images",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "POST",
+      "path": "/api/v1/measure-decisions",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/eb928667-b6a1-4f7e-a9b1-c05290fc85fd",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/workpoints",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports/3ff0701b-0c23-439e-97ff-d939e2f9f744",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/tasks",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/variance",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports/3ff0701b-0c23-439e-97ff-d939e2f9f744/risk",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/owners",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/context",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/workpoints",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d/history",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/by-issue/77d04690-86ff-407e-a788-a93fdee88b9d",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/my-todo",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/stats",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/owners",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/images",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "POST",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d/transition",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/stats",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d/history",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/by-issue/77d04690-86ff-407e-a788-a93fdee88b9d",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/my-todo",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/daily-logs",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/images",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/daily-logs",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/daily-logs/report-candidates",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/issues",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/issues/stats",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/issues/my-todo",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/workpoints",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d/history",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/by-issue/77d04690-86ff-407e-a788-a93fdee88b9d",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/images",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "POST",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d/transition",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/issues",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/issues/my-todo",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/issues/stats",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d/history",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/by-issue/77d04690-86ff-407e-a788-a93fdee88b9d",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/images",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "POST",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d/transition",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/issues",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/issues/stats",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d/history",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/issues/my-todo",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/by-issue/77d04690-86ff-407e-a788-a93fdee88b9d",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues/stats",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/workpoints",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues/stats",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues/my-todo",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues/owners",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d/history",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/by-issue/77d04690-86ff-407e-a788-a93fdee88b9d",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/images",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "POST",
+      "path": "/api/v1/measure-decisions/eb928667-b6a1-4f7e-a9b1-c05290fc85fd/reviews",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues/stats",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d/history",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/issues/my-todo",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/by-issue/77d04690-86ff-407e-a788-a93fdee88b9d",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/eb928667-b6a1-4f7e-a9b1-c05290fc85fd",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/by-issue/77d04690-86ff-407e-a788-a93fdee88b9d",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/77d04690-86ff-407e-a788-a93fdee88b9d/history",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/workpoints",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports/3ff0701b-0c23-439e-97ff-d939e2f9f744",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/tasks",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/variance",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports/3ff0701b-0c23-439e-97ff-d939e2f9f744/risk",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/owners",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/context",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/effects/studies",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/effects/participants",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "POST",
+      "path": "/api/v1/effects/studies",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/effects/participants",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/effects/studies",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/measurements",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/summary",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "POST",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/freeze",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/effects/participants",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/effects/studies",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/measurements",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/summary",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/measurements",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/workpoints",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/tasks",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports/3ff0701b-0c23-439e-97ff-d939e2f9f744",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/variance",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/p6/imports/3ff0701b-0c23-439e-97ff-d939e2f9f744/risk",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/issues/owners",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/context",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/eb928667-b6a1-4f7e-a9b1-c05290fc85fd",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/effects/participants",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/effects/studies",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/measurements",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/summary",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "POST",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/measurements",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/effects/participants",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/effects/studies",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/summary",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/measurements",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/effects/participants",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/warnings/inbox/messages",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/effects/studies",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/measurements",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/summary",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "POST",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/measurements/211cd972-d1c1-4e36-a1ab-8981c5bbc506/reviews",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/effects/participants",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/effects/studies",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/measurements",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/measurements",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/summary",
+      "status": 200
+    },
+    {
+      "role": "reviewer",
+      "method": "GET",
+      "path": "/api/v1/effects/studies/77d06706-5d20-4cea-9de8-9f9c21a0ab9d/summary",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/measure-decisions/eb928667-b6a1-4f7e-a9b1-c05290fc85fd",
+      "status": 200
+    },
+    {
+      "role": "manager",
+      "method": "GET",
+      "path": "/api/v1/ledger/tasks/890e8aa4-4303-46d2-8be2-c1f00986233a/entries",
+      "status": 200
+    }
+  ],
+  "limitations": [
+    "All accounts, PostgreSQL records, original PNG files and quantities belong to this owned synthetic run.",
+    "This tests actual UI, actual application HTTP and role transitions, not a real project pilot or business benefit.",
+    "No business endpoint is fulfilled or mocked; browser requests outside the exact owned frontend origin are rejected.",
+    "Every business mutation comes from a visible application control. Independent HTTP verification is GET-only.",
+    "A technical close with insufficient evidence and unknown cost is never recorded as proven improvement."
+  ],
+  "context_sha256": "00a0a93c20d75fdc34ee968c08eb14095a4d12b87b0c7b2a23f27944c04dbe5b",
+  "approved_entries_before": {
+    "project_id": "a2b3420e-af49-43d9-ab62-d7edf2d8c943",
+    "work_task_id": "890e8aa4-4303-46d2-8be2-c1f00986233a",
+    "as_of": null,
+    "fact_cutoff": null,
+    "items": [
+      {
+        "id": "43b763b1-38e3-4a76-8076-c859836aa183",
+        "work_task_id": "890e8aa4-4303-46d2-8be2-c1f00986233a",
+        "workpoint_id": "3b1b92d8-ff12-4a9b-9460-a9d95270b842",
+        "work_task_name": "合成排水施工",
+        "metric_code": "quantity",
+        "unit": "m",
+        "quantity": "5.000",
+        "unit_price": "3.00",
+        "currency": "NGN",
+        "pricing_basis": null,
+        "occurrence_date": "2026-09-30",
+        "released_at": "2026-09-30T12:00:00",
+        "source_log_id": "6d2d4017-229a-4129-837f-6d8a26797a79",
+        "source_revision": 1,
+        "source_kind": "synthetic",
+        "evidence_image_ids": [],
+        "kind": "original",
+        "corrects_entry_id": null
+      },
+      {
+        "id": "72a16148-67d7-4be6-b524-7ef96fc976d1",
+        "work_task_id": "890e8aa4-4303-46d2-8be2-c1f00986233a",
+        "workpoint_id": "3b1b92d8-ff12-4a9b-9460-a9d95270b842",
+        "work_task_name": "合成排水施工",
+        "metric_code": "quantity",
+        "unit": "m",
+        "quantity": "2.000",
+        "unit_price": null,
+        "currency": null,
+        "pricing_basis": null,
+        "occurrence_date": "2026-09-30",
+        "released_at": "2026-09-30T12:00:00",
+        "source_log_id": "6d2d4017-229a-4129-837f-6d8a26797a79",
+        "source_revision": 1,
+        "source_kind": "synthetic",
+        "evidence_image_ids": [],
+        "kind": "original",
+        "corrects_entry_id": null
+      },
+      {
+        "id": "83a08900-6846-46a7-8684-a794b23fab80",
+        "work_task_id": "890e8aa4-4303-46d2-8be2-c1f00986233a",
+        "workpoint_id": "3b1b92d8-ff12-4a9b-9460-a9d95270b842",
+        "work_task_name": "合成排水施工",
+        "metric_code": "quantity",
+        "unit": "m",
+        "quantity": "10.000",
+        "unit_price": "2.00",
+        "currency": "USD",
+        "pricing_basis": null,
+        "occurrence_date": "2026-09-30",
+        "released_at": "2026-09-30T12:00:00",
+        "source_log_id": "6d2d4017-229a-4129-837f-6d8a26797a79",
+        "source_revision": 1,
+        "source_kind": "synthetic",
+        "evidence_image_ids": [],
+        "kind": "original",
+        "corrects_entry_id": null
+      },
+      {
+        "id": "faa28f39-820f-4d16-9cba-0f0a5817e1a3",
+        "work_task_id": "890e8aa4-4303-46d2-8be2-c1f00986233a",
+        "workpoint_id": "3b1b92d8-ff12-4a9b-9460-a9d95270b842",
+        "work_task_name": "合成排水施工",
+        "metric_code": "quantity",
+        "unit": "m",
+        "quantity": "80.000",
+        "unit_price": null,
+        "currency": null,
+        "pricing_basis": null,
+        "occurrence_date": "2026-10-02",
+        "released_at": "2026-10-03T00:00:00",
+        "source_log_id": null,
+        "source_revision": null,
+        "source_kind": "synthetic",
+        "evidence_image_ids": [],
+        "kind": "original",
+        "corrects_entry_id": null
+      }
+    ],
+    "has_more": false,
+    "offset": 0
+  },
+  "saved_input": {
+    "project_id": "a2b3420e-af49-43d9-ab62-d7edf2d8c943",
+    "import_id": "3ff0701b-0c23-439e-97ff-d939e2f9f744",
+    "p6_task_id": "9ded976e-2e1e-4767-94b0-fe2e4164a78e",
+    "work_task_id": "890e8aa4-4303-46d2-8be2-c1f00986233a",
+    "as_of": "2026-10-01",
+    "fact_cutoff": "2026-10-01T23:59:59+00:00",
+    "expected_context_sha256": "00a0a93c20d75fdc34ee968c08eb14095a4d12b87b0c7b2a23f27944c04dbe5b",
+    "comparison": {
+      "remainingQuantity": "80.000",
+      "unit": "m",
+      "availableShifts": "6",
+      "currency": "USD",
+      "measures": [
+        {
+          "id": "0",
+          "name": "当前组织",
+          "productivity": "10",
+          "preparationShifts": "1",
+          "mobilizationCost": "0",
+          "incrementalCostPerShift": "5",
+          "basis": "合成岗位假设：当前组织，独立核对有效生产率与资源可用性"
+        },
+        {
+          "id": "1",
+          "name": "资源增配",
+          "productivity": "20",
+          "preparationShifts": "1",
+          "mobilizationCost": "100",
+          "incrementalCostPerShift": "10",
+          "basis": "合成岗位假设：资源增配，独立核对有效生产率与资源可用性"
+        },
+        {
+          "id": "2",
+          "name": "作业面调整",
+          "productivity": "8",
+          "preparationShifts": "0",
+          "mobilizationCost": "50",
+          "incrementalCostPerShift": "3",
+          "basis": "合成岗位假设：作业面调整，独立核对有效生产率与资源可用性"
+        }
+      ]
+    },
+    "selected_option_id": "1",
+    "quantity_basis": "frozen_task",
+    "quantity_note": null,
+    "selection_reason": "同一任务余量下资源增配满足六个作业日窗口，实际到位与费用仍须独立复查",
+    "review_goal": "按基线后独立观察区间核对批准净量、半日岗位记录及未知费用，不把销项认定为收益",
+    "issue": {
+      "title": "合成排水施工：资源增配",
+      "risk_level": "high",
+      "owner_id": "cb014bd9-4f61-49cb-b9c9-beb9887c2822",
+      "responsibility": "合成受控施工班组",
+      "deadline": "2026-10-03",
+      "discovery_image_id": "4350dc94-caf4-4996-a7b1-423a2f110c6b",
+      "control_measures": "资源增配；选择理由：同一任务余量下资源增配满足六个作业日窗口，实际到位与费用仍须独立复查；复查目标：按基线后独立观察区间核对批准净量、半日岗位记录及未知费用，不把销项认定为收益"
+    },
+    "request_id": "fef1ebff-32f8-46c0-9c4b-b1f58358d1d6"
+  },
+  "review_input": {
+    "expected_context_sha256": "00a0a93c20d75fdc34ee968c08eb14095a4d12b87b0c7b2a23f27944c04dbe5b",
+    "expected_issue_version": 4,
+    "expected_issue_round": 1,
+    "action": "approve_review",
+    "assessment": "insufficient_evidence",
+    "note": "合成独立复查已留存；半日为岗位测量，费用未知，技术销项不认定改善或真实收益",
+    "review_image_id": "c2f43495-cad0-47b1-b1cc-1efab71fc29c",
+    "start_date": "2026-10-02",
+    "end_date": "2026-10-03",
+    "fact_cutoff": "2026-10-04T00:00:00Z",
+    "production_shifts": "0.5",
+    "preparation_shifts": "0",
+    "cost_amount": null,
+    "cost_scope": "unspecified",
+    "currency": null,
+    "resource_note": "合成独立岗位测量：半个生产作业日，准备已核对为零，费用未取得",
+    "measurement_basis": "合成半日岗位记录与批准净量分别核对；未取得费用票据或同口径成本",
+    "request_id": "e65e6f6c-b64a-49d7-847e-01b76680c24f"
+  },
+  "review_snapshot": {
+    "comparison": {
+      "comparable": true,
+      "cost_delta": null,
+      "gaps": [
+        "本区间仅为基线之后的观察；真实实施起止时点尚未独立证明，不能认定因果效果",
+        "实际费用或原增量费用缺失、币种不一致或工程量不可比",
+        "费用口径未确认为同口径增量费用，岗位总费用或未确认费用不计算增量差额"
+      ],
+      "notice": "差额仅为原假设与岗位观察之差；不证明因果收益，销项不等于改善证明",
+      "production_shifts_delta": "-3.5",
+      "quantity_matches": true,
+      "total_shifts_delta": "-4.5"
+    },
+    "decision": {
+      "context_sha256": "00a0a93c20d75fdc34ee968c08eb14095a4d12b87b0c7b2a23f27944c04dbe5b",
+      "id": "eb928667-b6a1-4f7e-a9b1-c05290fc85fd",
+      "selected_option_id": "1"
+    },
+    "issue_before": {
+      "round": 1,
+      "version": 4
+    },
+    "observation": {
+      "end_date": "2026-10-03",
+      "fact_cutoff": "2026-10-04T00:00:00+00:00",
+      "ledger": {
+        "actuals": [
+          {
+            "entry_count": 1,
+            "metric_code": "quantity",
+            "net_quantity": "80",
+            "source_kind": "synthetic",
+            "unit": "m",
+            "work_task_id": "890e8aa4-4303-46d2-8be2-c1f00986233a",
+            "work_task_name": "合成排水施工"
+          }
+        ],
+        "amounts": [],
+        "approved_logs_without_ledger": [],
+        "as_of": "2026-10-03",
+        "basis": "actual_entries",
+        "currency": null,
+        "daily_log_ids": [],
+        "entries_without_price": 1,
+        "entry_count": 1,
+        "entry_ids": [
+          "faa28f39-820f-4d16-9cba-0f0a5817e1a3"
+        ],
+        "fact_cutoff": "2026-10-04T00:00:00",
+        "image_ids": [],
+        "source_kinds": [
+          "synthetic"
+        ],
+        "total_amount": null
+      },
+      "start_date": "2026-10-02"
+    },
+    "reported": {
+      "authority": "operator_reported",
+      "cost_amount": null,
+      "cost_scope": "unspecified",
+      "currency": null,
+      "measurement_basis": "合成半日岗位记录与批准净量分别核对；未取得费用票据或同口径成本",
+      "preparation_shifts": "0",
+      "production_shifts": "0.5",
+      "resource_note": "合成独立岗位测量：半个生产作业日，准备已核对为零，费用未取得"
+    },
+    "version": "measure_review_v1"
+  },
+  "history": [
+    {
+      "id": "0e2fa1b7-1056-4d10-af91-f0a511810bb8",
+      "action": "create",
+      "actor_id": "8069eb0a-5349-49c8-a1ca-adee336cd239",
+      "round": 1,
+      "version": 1
+    },
+    {
+      "id": "ba7baadb-0cfa-4227-86e3-25cfb12ebb66",
+      "action": "dispatch",
+      "actor_id": "8069eb0a-5349-49c8-a1ca-adee336cd239",
+      "round": 1,
+      "version": 2
+    },
+    {
+      "id": "7ce2c7c0-466b-4c74-88de-f7d8f880184e",
+      "action": "start",
+      "actor_id": "cb014bd9-4f61-49cb-b9c9-beb9887c2822",
+      "round": 1,
+      "version": 3
+    },
+    {
+      "id": "a6004cde-2e26-421f-ad17-d541290bb844",
+      "action": "submit_review",
+      "actor_id": "cb014bd9-4f61-49cb-b9c9-beb9887c2822",
+      "round": 1,
+      "version": 4
+    },
+    {
+      "id": "3239b158-cd4b-4ab2-826b-b0a3ea37cc8b",
+      "action": "close",
+      "actor_id": "f4ae6efa-b7f6-4e19-890e-efa41f36d9b8",
+      "round": 1,
+      "version": 5
+    }
+  ],
+  "final_decision": {
+    "id": "eb928667-b6a1-4f7e-a9b1-c05290fc85fd",
+    "issue_id": "77d04690-86ff-407e-a788-a93fdee88b9d",
+    "context_sha256": "00a0a93c20d75fdc34ee968c08eb14095a4d12b87b0c7b2a23f27944c04dbe5b",
+    "comparison_snapshot": {
+      "input": {
+        "availableShifts": "6",
+        "currency": "USD",
+        "measures": [
+          {
+            "basis": "合成岗位假设：当前组织，独立核对有效生产率与资源可用性",
+            "id": "0",
+            "incrementalCostPerShift": "5",
+            "mobilizationCost": "0",
+            "name": "当前组织",
+            "preparationShifts": "1",
+            "productivity": "10"
+          },
+          {
+            "basis": "合成岗位假设：资源增配，独立核对有效生产率与资源可用性",
+            "id": "1",
+            "incrementalCostPerShift": "10",
+            "mobilizationCost": "100",
+            "name": "资源增配",
+            "preparationShifts": "1",
+            "productivity": "20"
+          },
+          {
+            "basis": "合成岗位假设：作业面调整，独立核对有效生产率与资源可用性",
+            "id": "2",
+            "incrementalCostPerShift": "3",
+            "mobilizationCost": "50",
+            "name": "作业面调整",
+            "preparationShifts": "0",
+            "productivity": "8"
+          }
+        ],
+        "remainingQuantity": "80",
+        "unit": "m"
+      },
+      "quantity_basis": "frozen_task",
+      "quantity_note": null,
+      "results": [
+        {
+          "currency": "USD",
+          "errors": [],
+          "gaps": [],
+          "incremental_cost": "40",
+          "name": "当前组织",
+          "option_id": "0",
+          "production_shifts": 8,
+          "total_shifts": 9,
+          "window_gap": 3
+        },
+        {
+          "currency": "USD",
+          "errors": [],
+          "gaps": [],
+          "incremental_cost": "140",
+          "name": "资源增配",
+          "option_id": "1",
+          "production_shifts": 4,
+          "total_shifts": 5,
+          "window_gap": 0
+        },
+        {
+          "currency": "USD",
+          "errors": [],
+          "gaps": [],
+          "incremental_cost": "80",
+          "name": "作业面调整",
+          "option_id": "2",
+          "production_shifts": 10,
+          "total_shifts": 10,
+          "window_gap": 4
+        }
+      ],
+      "version": "measure_comparison_v1"
+    },
+    "issue_status": "closed",
+    "issue_version": 5,
+    "issue_round": 1,
+    "review_id": "24353d62-c104-42f2-b0a7-6de22c58c956"
+  },
+  "study": {
+    "id": "77d06706-5d20-4cea-9de8-9f9c21a0ab9d",
+    "project_id": "a2b3420e-af49-43d9-ab62-d7edf2d8c943",
+    "work_task_id": "890e8aa4-4303-46d2-8be2-c1f00986233a",
+    "created_by": "8069eb0a-5349-49c8-a1ca-adee336cd239",
+    "title": "R30合成·本次独立复查流程",
+    "purpose": "review",
+    "source_kind": "synthetic",
+    "period_start": null,
+    "period_end": null,
+    "participant_ids": [
+      "cb014bd9-4f61-49cb-b9c9-beb9887c2822"
+    ],
+    "git_version": "b8569600",
+    "migration_version": "046_measure_decisions",
+    "model_version": null,
+    "prompt_version": null,
+    "quality_criteria": [
+      "核对固定施工任务、批准净量、复查轮次与费用未知状态一致"
+    ],
+    "quality_sha256": "0c6d9747c1b8101f56715a5fc634c36fc449d306c3ee9f5d0eb064ccd1570f8e",
+    "protocol": {
+      "measurement_steps": [
+        "使用同一合成复查影像核对固定批准量与原假设",
+        "按实际操作记录计时，未知保留"
+      ],
+      "independent_order_control": false,
+      "order_arrangement": ""
+    },
+    "protocol_sha256": "2bb9f9e952a12d2c1ece17882eef082b99ffb36c6083b518d5e0d60a3fc05fb8",
+    "status": "frozen",
+    "version": 2,
+    "frozen_by": "8069eb0a-5349-49c8-a1ca-adee336cd239",
+    "frozen_at": "2026-10-03T14:13:25.614395Z",
+    "created_at": "2026-10-03T14:13:25.231764Z",
+    "updated_at": "2026-10-03T14:13:25.602004Z",
+    "source_evidence_status": "declared_unverified"
+  },
+  "measurement": {
+    "id": "211cd972-d1c1-4e36-a1ab-8981c5bbc506",
+    "study_id": "77d06706-5d20-4cea-9de8-9f9c21a0ab9d",
+    "project_id": "a2b3420e-af49-43d9-ab62-d7edf2d8c943",
+    "logical_id": "ea029f79-ab13-4388-8b9d-481e07ca3024",
+    "revision": 1,
+    "study_version": 3,
+    "supersedes_id": null,
+    "operator_id": "cb014bd9-4f61-49cb-b9c9-beb9887c2822",
+    "source_kind": "synthetic",
+    "protocol_sha256": "2bb9f9e952a12d2c1ece17882eef082b99ffb36c6083b518d5e0d60a3fc05fb8",
+    "quality_sha256": "0c6d9747c1b8101f56715a5fc634c36fc449d306c3ee9f5d0eb064ccd1570f8e",
+    "pair_id": "r30-reviewed-decision-flow",
+    "input_sha256": "24c001537251ad1aaee52384e7948e2bb73ff3dc0c249d387606e6ebb752c599",
+    "method": "manual",
+    "attempt_status": "completed",
+    "active_minutes": "1",
+    "wait_minutes": null,
+    "review_minutes": null,
+    "rework_minutes": null,
+    "time_basis": {
+      "active_minutes": {
+        "kind": "activity_log",
+        "reference": "SYNTHETIC ONLY: scripted continuity acceptance; not real measured benefit",
+        "note": null
+      }
+    },
+    "wall_started_at": null,
+    "wall_ended_at": null,
+    "actual_cost": null,
+    "currency": null,
+    "bill_reference": null,
+    "fallback_for_id": null,
+    "output_sha256": null,
+    "note": "[输入资料] r31-synthetic-review.png\n仅合成使用流程；处置决定 eb928667-b6a1-4f7e-a9b1-c05290fc85fd；独立复查 24353d62-c104-42f2-b0a7-6de22c58c956。未知费用及等待不补零，不证明施工改善。",
+    "created_at": "2026-10-03T14:13:28.094373Z",
+    "measurement_sha256": "c77e1bb426c3822e15237abd416ae17f10d942d8d1616809b32b552cca906271",
+    "cost_evidence_status": "declared_unverified"
+  },
+  "effect_summary": {
+    "study": {
+      "id": "77d06706-5d20-4cea-9de8-9f9c21a0ab9d",
+      "project_id": "a2b3420e-af49-43d9-ab62-d7edf2d8c943",
+      "work_task_id": "890e8aa4-4303-46d2-8be2-c1f00986233a",
+      "created_by": "8069eb0a-5349-49c8-a1ca-adee336cd239",
+      "title": "R30合成·本次独立复查流程",
+      "purpose": "review",
+      "source_kind": "synthetic",
+      "period_start": null,
+      "period_end": null,
+      "participant_ids": [
+        "cb014bd9-4f61-49cb-b9c9-beb9887c2822"
+      ],
+      "git_version": "b8569600",
+      "migration_version": "046_measure_decisions",
+      "model_version": null,
+      "prompt_version": null,
+      "quality_criteria": [
+        "核对固定施工任务、批准净量、复查轮次与费用未知状态一致"
+      ],
+      "quality_sha256": "0c6d9747c1b8101f56715a5fc634c36fc449d306c3ee9f5d0eb064ccd1570f8e",
+      "protocol": {
+        "measurement_steps": [
+          "使用同一合成复查影像核对固定批准量与原假设",
+          "按实际操作记录计时，未知保留"
+        ],
+        "independent_order_control": false,
+        "order_arrangement": ""
+      },
+      "protocol_sha256": "2bb9f9e952a12d2c1ece17882eef082b99ffb36c6083b518d5e0d60a3fc05fb8",
+      "status": "frozen",
+      "version": 4,
+      "frozen_by": "8069eb0a-5349-49c8-a1ca-adee336cd239",
+      "frozen_at": "2026-10-03T14:13:25.614395Z",
+      "created_at": "2026-10-03T14:13:25.231764Z",
+      "updated_at": "2026-10-03T14:13:30.263796Z",
+      "source_evidence_status": "declared_unverified"
+    },
+    "queue_count": 1,
+    "all_revision_count": 1,
+    "source_groups": {
+      "real_capture": {
+        "current_attempt_count": 0,
+        "all_revision_count": 0,
+        "statuses": {
+          "completed": 0,
+          "refused": 0,
+          "failed": 0,
+          "not_run": 0
+        }
+      },
+      "demo": {
+        "current_attempt_count": 0,
+        "all_revision_count": 0,
+        "statuses": {
+          "completed": 0,
+          "refused": 0,
+          "failed": 0,
+          "not_run": 0
+        }
+      },
+      "synthetic": {
+        "current_attempt_count": 1,
+        "all_revision_count": 1,
+        "statuses": {
+          "completed": 1,
+          "refused": 0,
+          "failed": 0,
+          "not_run": 0
+        }
+      },
+      "legacy_unknown": {
+        "current_attempt_count": 0,
+        "all_revision_count": 0,
+        "statuses": {
+          "completed": 0,
+          "refused": 0,
+          "failed": 0,
+          "not_run": 0
+        }
+      }
+    },
+    "pairs": [
+      {
+        "pair_id": "r30-reviewed-decision-flow",
+        "source_kind": "synthetic",
+        "measurement_ids": [
+          "211cd972-d1c1-4e36-a1ab-8981c5bbc506"
+        ],
+        "comparison_level": "insufficient",
+        "manual_labor_minutes": null,
+        "system_attempt_labor_minutes": null,
+        "system_workflow_labor_minutes_including_fallback": null,
+        "observed_difference_minutes": null,
+        "recorded_difference_percent": null,
+        "strict_savings_percent": null,
+        "exclusion_reasons": [
+          "exactly_one_manual_and_system_attempt_required",
+          "frozen_order_or_learning_control_unknown",
+          "source_and_cost_evidence_declared_unverified"
+        ]
+      }
+    ],
+    "declared_amounts_by_currency": {},
+    "cost_records_with_unknown_currency": 0,
+    "duplicate_cost_references": [],
+    "verified_actual_cost": null,
+    "strict_savings_percent": null,
+    "evidence_status": "declared_unverified",
+    "limitations": [
+      "声明真实来源不等于已核验真实项目成效；费用原声明与凭证人工核对分别记录。",
+      "主动、复核、返工相加为人工工作记录；被动等待和UTC墙钟间隔分开。",
+      "同一操作人配对仅作观察，学习效应未被独立消除。",
+      "包含失败、拒答、未执行及修订历史；不同币种不相加、不换汇。"
+    ]
+  },
+  "approved_entries_after": {
+    "project_id": "a2b3420e-af49-43d9-ab62-d7edf2d8c943",
+    "work_task_id": "890e8aa4-4303-46d2-8be2-c1f00986233a",
+    "as_of": null,
+    "fact_cutoff": null,
+    "items": [
+      {
+        "id": "43b763b1-38e3-4a76-8076-c859836aa183",
+        "work_task_id": "890e8aa4-4303-46d2-8be2-c1f00986233a",
+        "workpoint_id": "3b1b92d8-ff12-4a9b-9460-a9d95270b842",
+        "work_task_name": "合成排水施工",
+        "metric_code": "quantity",
+        "unit": "m",
+        "quantity": "5.000",
+        "unit_price": "3.00",
+        "currency": "NGN",
+        "pricing_basis": null,
+        "occurrence_date": "2026-09-30",
+        "released_at": "2026-09-30T12:00:00",
+        "source_log_id": "6d2d4017-229a-4129-837f-6d8a26797a79",
+        "source_revision": 1,
+        "source_kind": "synthetic",
+        "evidence_image_ids": [],
+        "kind": "original",
+        "corrects_entry_id": null
+      },
+      {
+        "id": "72a16148-67d7-4be6-b524-7ef96fc976d1",
+        "work_task_id": "890e8aa4-4303-46d2-8be2-c1f00986233a",
+        "workpoint_id": "3b1b92d8-ff12-4a9b-9460-a9d95270b842",
+        "work_task_name": "合成排水施工",
+        "metric_code": "quantity",
+        "unit": "m",
+        "quantity": "2.000",
+        "unit_price": null,
+        "currency": null,
+        "pricing_basis": null,
+        "occurrence_date": "2026-09-30",
+        "released_at": "2026-09-30T12:00:00",
+        "source_log_id": "6d2d4017-229a-4129-837f-6d8a26797a79",
+        "source_revision": 1,
+        "source_kind": "synthetic",
+        "evidence_image_ids": [],
+        "kind": "original",
+        "corrects_entry_id": null
+      },
+      {
+        "id": "83a08900-6846-46a7-8684-a794b23fab80",
+        "work_task_id": "890e8aa4-4303-46d2-8be2-c1f00986233a",
+        "workpoint_id": "3b1b92d8-ff12-4a9b-9460-a9d95270b842",
+        "work_task_name": "合成排水施工",
+        "metric_code": "quantity",
+        "unit": "m",
+        "quantity": "10.000",
+        "unit_price": "2.00",
+        "currency": "USD",
+        "pricing_basis": null,
+        "occurrence_date": "2026-09-30",
+        "released_at": "2026-09-30T12:00:00",
+        "source_log_id": "6d2d4017-229a-4129-837f-6d8a26797a79",
+        "source_revision": 1,
+        "source_kind": "synthetic",
+        "evidence_image_ids": [],
+        "kind": "original",
+        "corrects_entry_id": null
+      },
+      {
+        "id": "faa28f39-820f-4d16-9cba-0f0a5817e1a3",
+        "work_task_id": "890e8aa4-4303-46d2-8be2-c1f00986233a",
+        "workpoint_id": "3b1b92d8-ff12-4a9b-9460-a9d95270b842",
+        "work_task_name": "合成排水施工",
+        "metric_code": "quantity",
+        "unit": "m",
+        "quantity": "80.000",
+        "unit_price": null,
+        "currency": null,
+        "pricing_basis": null,
+        "occurrence_date": "2026-10-02",
+        "released_at": "2026-10-03T00:00:00",
+        "source_log_id": null,
+        "source_revision": null,
+        "source_kind": "synthetic",
+        "evidence_image_ids": [],
+        "kind": "original",
+        "corrects_entry_id": null
+      }
+    ],
+    "has_more": false,
+    "offset": 0
+  },
+  "case_count": 10,
+  "passed": 10,
+  "failed": 0,
+  "completed_at": "2026-10-03T14:13:30.817Z"
+}

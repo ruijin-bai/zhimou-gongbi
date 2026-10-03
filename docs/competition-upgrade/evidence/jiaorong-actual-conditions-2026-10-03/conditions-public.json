@@ -1,0 +1,18 @@
+{
+  "status": "read-only configuration conditions inspected",
+  "selected_provider": "jiaorong",
+  "key_present": true,
+  "snapshot_key_state": "encrypted_usable",
+  "local_env_key_present": false,
+  "endpoint_matches_existing_official_origin": true,
+  "model_explicitly_configured": true,
+  "eligible_for_synthetic_real_jiaorong_probe": true,
+  "database_config_rows_read": 4,
+  "configuration_writes": 0,
+  "original_business_database_or_uploads_accessed": false,
+  "business_project_data_read": false,
+  "outbound_model_calls": 0,
+  "private_values_exported": false,
+  "same_key_as_platform_rejected_key": true,
+  "credential_change_since_rejection": false
+}

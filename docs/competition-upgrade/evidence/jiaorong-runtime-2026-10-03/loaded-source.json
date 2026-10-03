@@ -1,0 +1,9 @@
+{
+  "status": "actual child loaded accepted Jiaorong implementation",
+  "commit": "8d924fbff917cfdd6552b916f9cca1d1104f2cf3",
+  "provider_sha256": "3a9ddf435efc8cb2ec3a68c1abb6fef42d04a835f589d5cdd534140c8b8e702e",
+  "supports_joint_images": true,
+  "compatible_method_loaded": true,
+  "pid": 36088,
+  "model_calls": 0
+}

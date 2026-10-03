@@ -1,1 +1,0 @@
-原18项功能验收与失败证据原样保留。最后复核发现390px标签可发现性和泛化错误提示，两处呈现将补齐并另存method-review-entry-polished-2026-10-02，不改算法或业务门槛。historical-sources保存本次运行时两个呈现组件和执行器原SHA对应内容，原始source_hashes不是宣称后续代码仍未变。

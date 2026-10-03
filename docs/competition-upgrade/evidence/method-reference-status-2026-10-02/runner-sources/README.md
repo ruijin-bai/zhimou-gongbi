@@ -1,1 +1,0 @@
-将六份helper复制回项目忽略目录.runtime，用backend/venv/Scripts/python.exe -X utf8运行run_method_reference_real_http.py；--baseline-counterexample只在自有Vite加载65046bc组件字节，预期浏览器失败由外层严格断言认证。每轮依赖既有mainline_pg_acceptance守卫、新空自有046库、独立随机端口、禁dotenv/seed/原AI密钥，并最终按精确容器身份清理。此验收不访问真实业务资料或原运行，不调用模型、不证明准确率或现场成效。

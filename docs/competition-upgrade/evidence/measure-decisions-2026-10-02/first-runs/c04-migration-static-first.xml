@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="3" time="9.104" timestamp="2026-10-02T09:21:20.742883+01:00" hostname="LAPTOP-KDI6RNRJ"><testcase classname="tests.test_migration_fk_type_consistency" name="test_fk_types_consistent_across_migrations" time="6.021"><failure message="AssertionError: assert 46 == 44&#10; +  where 46 = len(['D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\backend\\alembic\\versions\\001_full_schema.py', 'D:\\...py', 'D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\backend\\alembic\\versions\\006_normalize.py', ...])">def test_fk_types_consistent_across_migrations():
-        import glob
-    
-        migrations = sorted(glob.glob(str(VERSIONS / "0*.py")))
-&gt;       assert len(migrations) == 44
-E       AssertionError: assert 46 == 44
-E        +  where 46 = len(['D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\backend\\alembic\\versions\\001_full_schema.py', 'D:\\...py', 'D:\\桌面\\CHEC\\竞赛\\人工智能+竞赛\\作品开发\\智眸工笔_产品开发_WB\\zhimou_gongbi\\backend\\alembic\\versions\\006_normalize.py', ...])
-
-tests\test_migration_fk_type_consistency.py:97: AssertionError</failure></testcase><testcase classname="tests.test_migration_fk_type_consistency" name="test_no_new_hardcoded_string36" time="0.120" /><testcase classname="tests.test_migration_fk_type_consistency" name="test_enum_labels_match_orm" time="0.262" /></testsuite></testsuites>

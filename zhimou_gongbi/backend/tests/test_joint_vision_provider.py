@@ -20,6 +20,7 @@ from app.ai.base_provider import (
 from app.ai.json_guard import RecognitionParseError
 from app.ai.openai_provider import OpenAIProvider
 from app.ai.qwen_provider import QwenVLProvider
+from app.ai.jiaorong_provider import JiaorongProvider, JIAORONG_USER_AGENT
 
 
 def _image(tmp_path, name="one.png", color="red", image_format="PNG"):
@@ -63,7 +64,7 @@ def _reply(cls, text='{"findings":[]}'):
     return {"choices": [{"message": {"content": text}}]}
 
 
-@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider])
+@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider, JiaorongProvider])
 def test_joint_request_contains_all_original_images_once_with_paired_ids(monkeypatch, tmp_path, cls):
     first, raw_first = _image(tmp_path, "first.png", "red")
     second, raw_second = _image(tmp_path, "second.webp", "blue", "WEBP")
@@ -81,6 +82,9 @@ def test_joint_request_contains_all_original_images_once_with_paired_ids(monkeyp
     def handler(request):
         body = json.loads(request.content)
         assert body["model"] == "synthetic-configured-model"
+        if cls is JiaorongProvider:
+            assert request.headers["User-Agent"] == JIAORONG_USER_AGENT
+            assert request.headers["Authorization"] == "Bearer synthetic-test-key"
         assert str(request.url).startswith("https://joint-test.invalid/custom/")
         messages = body["input"]["messages"] if cls is QwenVLProvider else body["messages"]
         assert messages[0]["role"] == "system"
@@ -137,7 +141,7 @@ def test_base_capability_is_optional_and_never_falls_back_to_single_image(tmp_pa
     assert provider.calls == 0
 
 
-@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider])
+@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider, JiaorongProvider])
 @pytest.mark.parametrize("kind", ["empty", "too_many", "duplicate", "blank_id", "injected_id", "url", "data_url", "unc", "not_image", "bad_extension", "missing", "animated"])
 def test_invalid_input_never_sends_http(monkeypatch, tmp_path, cls, kind):
     item, _ = _image(tmp_path)
@@ -176,7 +180,7 @@ def test_invalid_input_never_sends_http(monkeypatch, tmp_path, cls, kind):
     assert calls == []
 
 
-@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider])
+@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider, JiaorongProvider])
 def test_per_image_size_bound_and_aggregate_bound(monkeypatch, tmp_path, cls):
     item, raw = _image(tmp_path)
     calls, _ = _transport(monkeypatch, lambda request: httpx.Response(200, json=_reply(cls)))
@@ -192,7 +196,7 @@ def test_per_image_size_bound_and_aggregate_bound(monkeypatch, tmp_path, cls):
     assert calls == []
 
 
-@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider])
+@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider, JiaorongProvider])
 @pytest.mark.parametrize("failure", ["http", "redirect", "timeout", "invalid_json"])
 def test_provider_failure_is_not_retried_or_faked(monkeypatch, tmp_path, cls, failure):
     item, _ = _image(tmp_path)
@@ -236,7 +240,7 @@ def test_qwen_rejects_malformed_native_text_parts(monkeypatch, tmp_path, parts):
         asyncio.run(_provider(QwenVLProvider).complete_multimodal([item], "检查", json_object=False))
 
 
-@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider])
+@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider, JiaorongProvider])
 @pytest.mark.parametrize("text", ["", " ", "[]", "not JSON", '{"truncated":', '{"value":NaN}', '{"value":Infinity}'])
 def test_joint_object_response_must_be_complete_nonempty_json_object(monkeypatch, tmp_path, cls, text):
     item, _ = _image(tmp_path)
@@ -245,7 +249,7 @@ def test_joint_object_response_must_be_complete_nonempty_json_object(monkeypatch
         asyncio.run(_provider(cls).complete_multimodal([item], "检查"))
 
 
-@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider])
+@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider, JiaorongProvider])
 def test_non_json_mode_and_no_system_use_same_single_request(monkeypatch, tmp_path, cls):
     item, _ = _image(tmp_path)
     calls, _ = _transport(monkeypatch, lambda request: httpx.Response(200, json=_reply(cls, "只描述可见证据")))
@@ -256,7 +260,7 @@ def test_non_json_mode_and_no_system_use_same_single_request(monkeypatch, tmp_pa
     assert "response_format" not in body
 
 
-@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider])
+@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider, JiaorongProvider])
 def test_old_single_image_recognition_keeps_fields_and_parse_failure(monkeypatch, tmp_path, cls):
     item, _ = _image(tmp_path)
     outputs = ['{"process":"架梁","issues":"none","rationale":"吊装设备可见"}', "not JSON"]
@@ -279,7 +283,7 @@ def test_old_single_image_recognition_keeps_fields_and_parse_failure(monkeypatch
     assert len(calls) == 2
 
 
-@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider])
+@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider, JiaorongProvider])
 def test_old_complete_text_payload_is_unchanged(monkeypatch, cls):
     calls, _ = _transport(monkeypatch, lambda request: httpx.Response(200, json=_reply(OpenAIProvider, "{}")))
     assert asyncio.run(_provider(cls).complete_text("旧文本", "规则", max_tokens=123, temperature=0.4)) == "{}"
@@ -289,9 +293,11 @@ def test_old_complete_text_payload_is_unchanged(monkeypatch, cls):
         "messages": [{"role": "system", "content": "规则"}, {"role": "user", "content": "旧文本"}],
         "response_format": {"type": "json_object"},
     }
+    if cls is JiaorongProvider:
+        assert calls[0].headers["User-Agent"] == JIAORONG_USER_AGENT
 
 
-@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider])
+@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider, JiaorongProvider])
 @pytest.mark.parametrize("arguments", [
     {"prompt": ""}, {"prompt": None}, {"system": []},
     {"max_tokens": 0}, {"max_tokens": True}, {"max_tokens": 1.5},
@@ -307,7 +313,7 @@ def test_invalid_call_arguments_fail_before_io(monkeypatch, tmp_path, cls, argum
     assert calls == []
 
 
-@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider])
+@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider, JiaorongProvider])
 def test_sixteen_images_are_supported_in_one_request(monkeypatch, tmp_path, cls):
     item, _ = _image(tmp_path)
     images = [dict(item, source_image_id=f"image-{n}") for n in range(16)]
@@ -320,7 +326,7 @@ def test_sixteen_images_are_supported_in_one_request(monkeypatch, tmp_path, cls)
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider])
+@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider, JiaorongProvider])
 def test_pixel_budget_rejects_before_http(monkeypatch, tmp_path, cls):
     item, _ = _image(tmp_path)
     monkeypatch.setattr(base_provider, "MAX_JOINT_IMAGE_PIXELS", 10)
@@ -330,7 +336,7 @@ def test_pixel_budget_rejects_before_http(monkeypatch, tmp_path, cls):
     assert calls == []
 
 
-@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider])
+@pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider, JiaorongProvider])
 @pytest.mark.parametrize("shape", ["missing", "empty_choices", "bad_choice", "truncated"])
 def test_response_shape_and_truncation_cannot_fake_success(monkeypatch, tmp_path, cls, shape):
     item, _ = _image(tmp_path)
@@ -343,3 +349,17 @@ def test_response_shape_and_truncation_cannot_fake_success(monkeypatch, tmp_path
     with pytest.raises(MultimodalResponseError):
         asyncio.run(_provider(cls).complete_multimodal([item], "检查"))
     assert len(calls) == 1
+
+
+def test_jiaorong_keeps_configured_identity_endpoint_key_and_model(monkeypatch):
+    from app.ai.jiaorong_provider import settings
+    monkeypatch.setattr(settings, "ZHIMOU_AI_API_KEY", "synthetic-jiaorong-key")
+    monkeypatch.setattr(settings, "AI_API_KEY", "synthetic-other-key")
+    monkeypatch.setattr(settings, "AI_API_BASE_URL", "https://joint-test.invalid/custom")
+    monkeypatch.setattr(settings, "AI_MODEL", "synthetic-selected-jiaorong-model")
+    provider = JiaorongProvider()
+    assert provider.get_provider_name() == "jiaorong" and provider.supports_joint_images
+    assert provider.api_key == "synthetic-jiaorong-key"
+    assert provider.model == "synthetic-selected-jiaorong-model"
+    assert provider.text_endpoint() == "https://joint-test.invalid/custom/chat/completions"
+    assert provider.text_headers()["User-Agent"] == JIAORONG_USER_AGENT
