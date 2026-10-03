@@ -1,0 +1,16 @@
+[
+  {
+    "path": "image-red.png",
+    "image_id": "image-red",
+    "sha256": "68eb562430b8508f014985a342ffc9f43e30a0f13577658c86260df838785d6c",
+    "label": "red",
+    "kind": "synthetic solid color"
+  },
+  {
+    "path": "image-blue.png",
+    "image_id": "image-blue",
+    "sha256": "80f25a8f7d3b0f0516ac4a63b7311963fd3abf03a435e168d8b8b525fcae12ca",
+    "label": "blue",
+    "kind": "synthetic solid color"
+  }
+]

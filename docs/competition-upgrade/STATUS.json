@@ -2,9 +2,9 @@
   "schema_version": 2,
   "updated_at": "2026-10-03",
   "phase": "competition_product_deepening",
-  "current_task": "Codex共享基线与文档清理已验收；完整CI5/5通过。真实交融仍待有效平台凭据，其余外部条件见CURRENT。",
+  "current_task": "Codex共享源码与精简文档已验收；最新defcd96真实交融provider合成多图受理已恢复。完整真实业务链、工程准确率、成效及交付待验证。",
   "active_writer": "none (documentation and shared-source integration complete)",
-  "next_action": "真实交融须待本人更新有效平台授权后复验；队友提供GitHub用户名后邀请。真实资料、成效及参赛材料继续后置。",
+  "next_action": "队友提供GitHub用户名后邀请；按明确授权另验正式App真实模型业务链。真实资料、工程准确率、实测成效和参赛材料继续后置。",
   "controller_role": "Codex直接实施；每个工作副本一个写入者",
   "worker_role": "none (direct implementation)",
   "migration_head": "046_measure_decisions (owned isolated PG verified; original business DB unchanged at recorded 036)",
@@ -56,11 +56,11 @@
     "最新复选/决赛提交期限、演示时长及外部提交授权",
     "真实岗位持续使用、授权脱敏影像及P6基线/日历、业务复核人、完整报告周期",
     "独立真实样本标签、官方预警准确率分母、实测前后效益与真实成本",
-    "真实交融接入及授权外部通知目标/回执",
+    "正式App真实模型业务链及授权外部通知目标/回执",
     "真机相机和现场弱网、真实第二项目推广与配置实施记录",
     "独立10月2日快照副本已授权恢复并启用046；原库仍036，正式原库升级与重启未授权。快照跨媒体业务时点、335条原图缺文件与真实业务判断继续后置。"
   ],
-  "real_provider_accepted": false,
+  "real_provider_accepted": true,
   "full_competition_goal_complete": false,
   "evidence_index": "docs/ACCEPTANCE.md",
   "previous_full_status_archive": "documents-before-cleanup-20261003T153544Z-collaboration.zip",
@@ -68,5 +68,7 @@
   "shared_code_base_commit": "969a6a1bea6dd0bd1733e8dd38384dc7a8818237",
   "shared_backend_source": "8d924fbff917cfdd6552b916f9cca1d1104f2cf3",
   "latest_verified_code_commit": "7e76758c907ff40b53f000943b18a7d54efbc482",
-  "latest_ci_run": 37134300698
+  "latest_ci_run": 37134300698,
+  "real_provider_acceptance_scope": "Real company provider with two synthetic images only; native application real-model business flow not verified.",
+  "latest_local_evidence_commit": "defcd96"
 }
