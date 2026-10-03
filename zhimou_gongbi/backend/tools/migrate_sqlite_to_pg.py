@@ -71,6 +71,14 @@ TABLE_ORDER = [
     "observation_field_confirmations",
     "report_sources",
     "evidence_reviews",
+    "effect_studies",
+    "effect_measurements",
+    "effect_reviews",
+    "effect_attachments",
+    "effect_cost_reviews",
+    "task_spatial_bindings",
+    "measure_decisions",
+    "measure_decision_reviews",
     "operation_logs",
 ]
 SKIP_TABLES = {"construction_parts", "alembic_version"}  # 裁决：skip legacy；版本号目标库自管

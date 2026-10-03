@@ -102,6 +102,8 @@ jobs:
       ZHIMOU_JWT_SECRET: ci-only-secret-not-used-outside-tests-0123456789abcdef
       SEED_TEST_ACCOUNTS: "true"
       ZHIMOU_TEST_PG_DSN: postgresql+asyncpg://zhimou:ci-database-password@localhost:5432/zhimou_ci
+      # Independent, synthetic CI key required by the deployed Settings guard.
+      ZHIMOU_ENCRYPTION_KEY: ci-only-encryption-key-not-used-outside-tests-0123456789abcdef
       DATABASE_URL: postgresql+asyncpg://zhimou:ci-database-password@localhost:5432/zhimou_ci
     steps:
       - uses: actions/checkout@v7

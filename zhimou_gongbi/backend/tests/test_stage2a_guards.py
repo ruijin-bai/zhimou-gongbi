@@ -1,6 +1,6 @@
 ﻿"""阶段 2A 守卫测试：PG 迁移准备（027 / 搬运工具 / schema diff / compose 模板）
 
-- 当前迁移链 head=042_source_mapping_versions；027 历史保留 SQLite no-op 与非法值阻断语义；
+- 当前迁移链 head=046_measure_decisions；027 历史保留 SQLite no-op 与非法值阻断语义；
 - 搬运工具 TABLE_ORDER 必须与 ORM metadata 表集合完全一致（防漏表）；
 - UUID/JSON 转换函数单测（非法值阻断、不造新 UUID）；
 - zhimou_gongbi/.env.example（compose 变量模板）存在。
@@ -13,7 +13,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
 class TestMigration027:
-    def test_head_is_042(self):
+    def test_head_is_046(self):
         sys.path.insert(0, str(BACKEND_DIR))
         from alembic.config import Config
         from alembic.script import ScriptDirectory
@@ -21,7 +21,7 @@ class TestMigration027:
         cfg = Config(str(BACKEND_DIR / "alembic.ini"))
         cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
         script = ScriptDirectory.from_config(cfg)
-        assert script.get_heads() == ["042_source_mapping_versions"]
+        assert script.get_heads() == ["046_measure_decisions"]
 
     def test_027_has_sqlite_noop_and_blocking_semantics(self):
         src = (BACKEND_DIR / "alembic" / "versions" / "027_pg_native_uuid.py").read_text(encoding="utf-8")
@@ -96,6 +96,16 @@ class TestMigration027:
             # 038 固定批次的关系/日历原行，UUID只包含明确内部引用。
             "p6_source_relations": {"id", "project_id", "import_id", "predecessor_task_id", "successor_task_id"},
             "p6_source_calendars": {"id", "project_id", "import_id"},
+            # 043–046 each create these native UUID columns independently of 027.
+            "evidence_reviews": {"id", "project_id", "work_task_id", "requested_by", "daily_log_id"},
+            "effect_studies": {"id", "project_id", "created_by", "work_task_id", "frozen_by"},
+            "effect_measurements": {"id", "study_id", "fallback_for_id", "logical_id", "project_id", "operator_id", "supersedes_id"},
+            "effect_reviews": {"id", "reviewed_by", "study_id", "project_id", "measurement_id"},
+            "effect_attachments": {"id", "study_id", "project_id", "measurement_id", "uploaded_by"},
+            "effect_cost_reviews": {"id", "reviewed_by", "study_id", "project_id", "attachment_id", "measurement_id"},
+            "task_spatial_bindings": {"id", "project_id", "revoked_by", "work_task_id", "confirmed_by"},
+            "measure_decisions": {"id", "p6_task_id", "supersedes_decision_id", "request_id", "project_id", "created_by", "import_id", "workpoint_id", "work_task_id", "issue_id"},
+            "measure_decision_reviews": {"id", "request_id", "project_id", "created_by", "decision_id", "issue_id", "review_image_id"},
         }
         # 033 为已存在的 p6_tasks 追加的 UUID 列（表本身在 027 清单内，只吃列级差异）
         post_027_column_additions = {

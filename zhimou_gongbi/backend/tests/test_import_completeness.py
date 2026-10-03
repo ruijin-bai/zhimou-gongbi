@@ -56,7 +56,7 @@ def test_no_undefined_custom_exception_used():
             if isinstance(target, ast.Name) and target.id.endswith(WATCHED_SUFFIXES):
                 # 只关心项目自定义异常（大驼峰 + Exception/Error 结尾，且非内置）
                 builtin = {
-                    "Exception", "ValueError", "TypeError", "KeyError", "IndexError",
+                    "BaseException", "Exception", "ValueError", "TypeError", "KeyError", "IndexError",
                     "AttributeError", "RuntimeError", "OSError", "IOError", "FileNotFoundError",
                     "PermissionError", "TimeoutError", "ConnectionError", "NotImplementedError",
                     "ZeroDivisionError", "ArithmeticError", "StopIteration", "AssertionError",

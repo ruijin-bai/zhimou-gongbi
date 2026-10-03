@@ -118,6 +118,34 @@ def test_critical_tables_exist_with_expected_columns():
     _run(run())
 
 
+def test_043_046_uuid_columns_are_native_and_complete():
+    """Verify the new guard inventory against a real migrated PG, not ORM alone."""
+    expected = {
+        "evidence_reviews": {"id", "project_id", "work_task_id", "requested_by", "daily_log_id"},
+        "effect_studies": {"id", "project_id", "created_by", "work_task_id", "frozen_by"},
+        "effect_measurements": {"id", "study_id", "fallback_for_id", "logical_id", "project_id", "operator_id", "supersedes_id"},
+        "effect_reviews": {"id", "reviewed_by", "study_id", "project_id", "measurement_id"},
+        "effect_attachments": {"id", "study_id", "project_id", "measurement_id", "uploaded_by"},
+        "effect_cost_reviews": {"id", "reviewed_by", "study_id", "project_id", "attachment_id", "measurement_id"},
+        "task_spatial_bindings": {"id", "project_id", "revoked_by", "work_task_id", "confirmed_by"},
+        "measure_decisions": {"id", "p6_task_id", "supersedes_decision_id", "request_id", "project_id", "created_by", "import_id", "workpoint_id", "work_task_id", "issue_id"},
+        "measure_decision_reviews": {"id", "request_id", "project_id", "created_by", "decision_id", "issue_id", "review_image_id"},
+    }
+    async def run():
+        engine = await _engine()
+        try:
+            async with engine.connect() as conn:
+                rows = (await conn.execute(text(
+                    "SELECT table_name, column_name FROM information_schema.columns "
+                    "WHERE table_schema='public' AND udt_name='uuid'"
+                ))).all()
+        finally:
+            await engine.dispose()
+        actual = {table: {column for name, column in rows if name == table} for table in expected}
+        assert actual == expected, f"043–046 native UUID inventory differs: {actual}"
+    _run(run())
+
+
 def test_source_kind_default_is_bare_value_not_over_quoted():
     """T15 在真实 PG 上抓到的缺陷回归：`source_kind` 的默认值必须是裸值。
 
