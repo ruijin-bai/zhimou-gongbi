@@ -1,0 +1,65 @@
+{
+  "kind": "planning_audit_receipt",
+  "started_local_date": "2026-10-04",
+  "completed_local_date": "2026-10-05",
+  "timezone": "Africa/Lagos",
+  "baseline": "64b12b99573c1736c79d2ca6876bc800e77a001f",
+  "initial_branch": "codex/owner-task-evidence-story",
+  "initial_worktree_clean": true,
+  "planning_branch": "codex/astra-upgrade-design-20261004",
+  "remote_main": "f76147896c288d2a386c4ce3c10b8ce87a9b5ea6",
+  "remote_verification": "git ls-remote origin refs/heads/main; initial restricted network failed, read-only permitted retry succeeded",
+  "attachment_sha256": "51C99AF118201C07EEBB20B23FE750C008FC978B16A16936AE39E6C0C6E16CE5",
+  "health": {
+    "frontend_3111_http": 200,
+    "backend_8111_readiness_http": 200,
+    "backend_result": {"status":"ready","app":"ok","db":"ok"},
+    "proves_loaded_code_equals_head": false,
+    "business_data_inspected": false
+  },
+  "backend": {
+    "tests": ["test_resource_aggregate.py", "test_daily_log_readiness.py", "test_report_mainline_ledger.py", "test_p6_snapshot_protection.py"],
+    "result": "44 passed in 10.65s",
+    "initial_failure": "collection failed due to absent test JWT environment; retry generated an ephemeral test value without reading credentials",
+    "data_scope": "isolated in-memory SQLite / temporary synthetic fixtures",
+    "demo_seed": false,
+    "external_dispatch": false
+  },
+  "frontend": {
+    "typecheck": {"command":"node node_modules/typescript/bin/tsc --noEmit","exit_code":0},
+    "initial_npx": "could not resolve local command and registry request failed; not interpreted as a TypeScript diagnostic",
+    "targeted_tests": ["dailyLogDraft.test.ts", "p6TaskContract.test.ts", "queuePolicy.test.ts", "reportSources.test.ts"],
+    "targeted_results": {"passed":41,"failed_test_files":1,"cause":"PostCSS missing @alloc/quick-lru after p6TaskContract assertions"},
+    "week_helper": "7 cases and ReportPage guard passed",
+    "full_build": "not run"
+  },
+  "mobile_ui": {
+    "base":"http://127.0.0.1:3111",
+    "viewport":"390x844",
+    "source":"zhimou_gongbi/frontend/tests/mobileDailyLog.e2e.mjs",
+    "runner_adjustments":"ignored local copy only: 3928 -> 3111; local Playwright import; added filled-form screenshot; filter first scenario",
+    "result":"1 passed: manual draft, submit, return, correction, approved readonly",
+    "transport":"all APIs explicitly synthetic; external origins blocked; service workers blocked",
+    "screenshot":"mobile-filled.png",
+    "screenshot_viewed":true,
+    "manual_inputs_in_fixture":7,
+    "task_selections_in_fixture":1,
+    "human_elapsed_time_measured":false
+  },
+  "mainline_ui": {
+    "command":"node tools/e2e/product-mainline-workflow.mjs",
+    "result":{"passed":0,"failed":2},
+    "viewports":[1440,390],
+    "failure":"second diary image binding: actual synthetic-evidence-image versus expected synthetic-evidence-image-2; receiver abort leads to dialog-hidden timeout",
+    "original_receipt":"output/playwright/product-mainline/2026-10-04T22-44-30-074Z/results.json",
+    "scope":"actual React UI; all business APIs synthetic; no database or model calls"
+  },
+  "pure_function_counterexamples": {
+    "same_device_two_same_day_reports":{"total_shifts":2,"days":2},
+    "text_count_1_plus_numeric_count_2":{"total_shifts":1,"fallback_days":1},
+    "zero_personnel":"None",
+    "week_range_2026_10_01":["2026-09-28","2026-10-04"]
+  },
+  "not_verified":["real project facts","real provider business workflow","site voice or true devices","human usability gains","full current build","production database migration","official P6 accuracy"],
+  "mutations":"planning documents and ignored local verification artifacts only; no application changes"
+}

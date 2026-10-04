@@ -1,10 +1,32 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-10-04",
+  "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "配置前前端走查已本地修复并回归；按用户公司文件逐项复核P6硬条件，规定动作尚未达标。既有成果已保存为本地Git检查点d29702d；后续阶段改动默认本地提交。",
-  "active_writer": "none (configuration audit locally verified; independent review and real P6 validation pending)",
-  "next_action": "用户人工配置真实项目、人员、清单、P6与来源；软件需补自动扫描/关键节点接收策略，完成交融业务联验、真实授权通知及独立P6准确率验证。不自动迁移原库、灌数或外部提交。",
+  "current_task": "下一阶段产品升级设计与GPT 6.1 Sol交接包已编制；仅规划与隔离核查，等待用户审核，不进入升级实施。",
+  "active_writer": "none (planning delivered; awaiting human review)",
+  "next_action": "用户审核docs/upgrade/00-review.md的范围、证据政策与配置责任。未获批准只允许准备和基准差异核查，不开始正式升级。既有真实业务、P6准确率和独立复核缺口保留。",
+  "next_upgrade_design": {
+    "version": "Astra-plan-v1",
+    "completed_at": "2026-10-05",
+    "approval_status": "pending_human_review",
+    "implementation_authorized": false,
+    "source_baseline": "64b12b99573c1736c79d2ca6876bc800e77a001f",
+    "planning_branch": "codex/astra-upgrade-design-20261004",
+    "entry": "docs/upgrade/00-review.md",
+    "handoff": "docs/upgrade/05-sol-handoff.md",
+    "evidence": "docs/upgrade/evidence/audit-summary.json",
+    "checks": {
+      "isolated_backend": "44 passed",
+      "mobile_synthetic_ui": "1 passed at 390px",
+      "mainline_synthetic_ui": "0 passed / 2 failed; second diary image selection differs from fixture expectation",
+      "frontend_targeted": "41 passed / 1 test file failed; missing @alloc/quick-lru",
+      "typescript_direct_local": "passed",
+      "week_helper": "7 cases and ReportPage guard passed",
+      "full_build": "not rerun; baseline dependency failure remains",
+      "remote_main": "read-only verified f76147896c288d2a386c4ce3c10b8ce87a9b5ea6"
+    },
+    "boundaries": "Documents only. No application code changes, real data access/mutation, seed, model calls, migration, push, merge or deployment. No true-project, accuracy or usability-effect acceptance."
+  },
   "evidence_citation_workflow": {
     "verified_at": "2026-10-04",
     "status": "locally_verified; independent review pending",
