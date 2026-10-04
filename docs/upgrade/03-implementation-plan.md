@@ -1,5 +1,8 @@
 # GPT 6.1 Sol 分批实施计划
 
+> 用户新增方向以[产值主报与期初接入补充](08-value-report-and-opening-import.md)为准：G1接入历史月/周产值及工程量开累，后续累加实际填报，无照片不阻断；领导周月报以产值为主。原有综合章节为可选扩展，历史真实记录接入不属于演示仿真。补充任务归U05/U08，验收增加A19—A21。
+
+
 **待审批，不得据本文件自行启动升级。** [审批摘要](00-review.md) / [产品](02-product-and-design.md) / [契约](06-domain-contracts.md) / [AI报告](07-ai-and-reports.md) / [验收](04-acceptance.md)。
 
 ## 1 依赖与门槛
