@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-04",
   "phase": "competition_product_deepening",
-  "current_task": "配置前前端走查已本地修复并回归；按用户公司文件逐项复核P6硬条件，规定动作尚未达标。既有未提交成果保留。",
+  "current_task": "配置前前端走查已本地修复并回归；按用户公司文件逐项复核P6硬条件，规定动作尚未达标。既有成果已保存为本地Git检查点d29702d；后续阶段改动默认本地提交。",
   "active_writer": "none (configuration audit locally verified; independent review and real P6 validation pending)",
   "next_action": "用户人工配置真实项目、人员、清单、P6与来源；软件需补自动扫描/关键节点接收策略，完成交融业务联验、真实授权通知及独立P6准确率验证。不自动迁移原库、灌数或外部提交。",
   "evidence_citation_workflow": {
@@ -30,7 +30,7 @@
     },
     "browser_scope": "Real React; every API intercepted, external origins blocked, service workers disabled. Model generation and saves occur only in synthetic receivers; no real database or model requests.",
     "receipt": "output/playwright/evidence-workflow/verification.json (ignored local receipt with source hashes and exact result paths; initial failed assertions preserved)",
-    "source_state": "uncommitted; no push/merge/deploy",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
     "limitations": "Local software behavior only; independent human review and real business evidence pending. Model protocol, engineering quantities and independent approval rules unchanged. AI comparison untouched."
   },
   "daily_task_workflow": {
@@ -59,7 +59,7 @@
     },
     "browser_scope": "Real React frontend; every API intercepted with explicit synthetic responses, write receiver or rejection; external origins blocked and service workers disabled. No business database or real model requests.",
     "receipt": "output/playwright/daily-task-flow/verification.json (local ignored artifacts; full summary and final P02 summary retained)",
-    "source_state": "uncommitted local changes; no push/merge/deploy",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
     "limitations": "No independent human review, real project accuracy, business effects or overall product acceptance. No AI comparison changes."
   },
   "product_workflow_navigation": {
@@ -90,7 +90,7 @@
     },
     "browser_scope": "Real frontend; all API responses and writes explicitly intercepted with synthetic fixtures; external requests blocked; no database or model calls.",
     "receipt": "output/playwright/product-workflow-2026-10-04/verification-final.json (local ignored artifacts; previous receipt preserved)",
-    "source_state": "uncommitted local changes; no push/merge/deploy",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
     "limitations": "No independent human review, real project accuracy, business effects or overall product acceptance. AI method comparison unchanged."
   },
   "goal_scope_override": {
@@ -149,7 +149,7 @@
     "verified_at": "2026-10-03",
     "status": "locally_verified; independent review pending",
     "branch": "codex/owner-task-evidence-story",
-    "source_state": "uncommitted changes on f761478; remote unchanged",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
     "file_scope": [
       "zhimou_gongbi/frontend/src/components/home/ExecutiveHome.tsx",
       "zhimou_gongbi/frontend/src/components/home/ManagerHome.tsx",
@@ -257,7 +257,7 @@
       "desktop_and_390_screenshots": "viewed"
     },
     "receipt": "output/playwright/report-workflow/verification.json",
-    "source_state": "uncommitted; no push/merge/deploy",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
     "limitations": "Synthetic API software verification only. No real database/model use, production acceptance or independent human review; approval, quantity and backend protocols unchanged."
   },
   "stored_narrative_source_workflow": {
@@ -288,7 +288,7 @@
       "desktop_and_390_screenshots": "viewed"
     },
     "receipt": "output/playwright/report-workflow/narrative-verification.json",
-    "source_state": "uncommitted local changes; no push/merge/deploy",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
     "limitations": "No real model calls, business database mutation, engineering accuracy or independent human acceptance."
   },
   "management_role_product_workflow": {
@@ -313,7 +313,7 @@
       "desktop_and_390_screenshots": "viewed"
     },
     "receipt": "output/playwright/role-product-workflow/verification.json",
-    "source_state": "uncommitted local changes; no push/merge/deploy",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
     "limitations": "Pipeline proves creation and return through responsibility, not completed implementation or independent review. Page explicitly retains no-independent-review status. Real business and effects are deferred."
   },
   "decision_review_workflow": {
@@ -338,7 +338,7 @@
     },
     "receipt": "output/playwright/decision-review/verification.json",
     "browser_scope": "Actual frontend; every API explicit synthetic receiver; external origins blocked; no business DB or model calls",
-    "source_state": "uncommitted; no push/merge/deploy",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
     "limitations": "Local software behavior only; no independent human review or real implementation/effect proof. Task source uses interval end/cutoff, current diary is not frozen provenance. AI method comparison unchanged."
   },
   "issue_workspace_workflow": {
@@ -365,7 +365,7 @@
     },
     "receipt": "output/playwright/issue-list/verification.json",
     "browser_scope": "Actual React; every API explicit synthetic interception; external origins blocked; list tests block all writes; regressions receive writes only in memory; no DB/model calls",
-    "source_state": "uncommitted; no push/merge/deploy",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
     "limitations": "Local software behavior only; no independent human review, real project or effects proof. Overall goal completion remains unproven. AI method comparison untouched."
   },
   "product_mainline_workflow": {
@@ -390,7 +390,7 @@
     },
     "receipt": "output/playwright/product-mainline/verification.json",
     "browser_scope": "Actual React, all APIs explicitly synthetic; writes only in memory. No DB/model/outside calls. Download receipt proves frontend behavior, not backend package generation or real evidence.",
-    "source_state": "uncommitted; no push/merge/deploy",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
     "limitations": "Real provider business integration, real project facts, certification, effects, independent human review and external competition delivery deferred. AI method comparison excluded."
   },
   "corrected_goal_acceptance": {
@@ -433,7 +433,7 @@
     "runtime": "3111/8111 readiness ready/app ok/db ok; existing PG55433 validates 046; startup skipped seed; no migration; model unavailable and external dispatch disabled",
     "browser_scope": "All authenticated business APIs intercepted; explicit synthetic mutations only; external origins blocked. Build smoke uses fresh unauthenticated contexts and a dead proxy target.",
     "receipt": "output/playwright/configuration-audit/verification.json",
-    "source_state": "uncommitted; no push/merge/deploy",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
     "limitations": "No real P6 accuracy, independent review, IoT/edge integration or company one-source compliance acceptance."
   },
   "p6_company_requirements_audit": {
@@ -463,20 +463,40 @@
     "source_boundary": "177 isolated tests and synthetic browser flows do not prove real-project accuracy"
   },
   "latest_member_pagination_fix": {
-  "date": "2026-10-04",
-  "state": "runtime_updated_pending_github",
-  "runtime_url": "http://127.0.0.1:3111",
-  "source_branch": "codex/fix-project-member-pagination",
-  "local_commit": "20ca6874d4e53c5000bfa208c6e31a17a5ac5267",
-  "browser": "passed on running frontend; all business requests synthetic intercepted",
-  "main_typecheck": "passed",
-  "pagination_tests": 6,
-  "worktree_full_frontend_tests": 139,
-  "worktree_build": "passed",
-  "existing_project_memberships": "preserved",
-  "backend": "8111 ready/app ok/db ok; existing process unchanged",
-  "business_data_modified": false,
-  "github_pushed": false,
-  "integration": "Later reconcile this commit with existing uncommitted main-directory work via PR; preserve all current work"
-}
+    "date": "2026-10-04",
+    "state": "runtime_updated_local_checkpoint_pending_github",
+    "runtime_url": "http://127.0.0.1:3111",
+    "source_branch": "codex/fix-project-member-pagination",
+    "local_commit": "20ca6874d4e53c5000bfa208c6e31a17a5ac5267",
+    "browser": "passed on running frontend; all business requests synthetic intercepted",
+    "main_typecheck": "passed",
+    "pagination_tests": 6,
+    "worktree_full_frontend_tests": 139,
+    "worktree_build": "passed",
+    "existing_project_memberships": "preserved",
+    "backend": "8111 ready/app ok/db ok; existing process unchanged",
+    "business_data_modified": false,
+    "github_pushed": false,
+    "integration": "Code already included in primary local checkpoint d29702d; preserve original 20ca687. GitHub PR integration remains pending separate authorization."
+  },
+  "local_version_control": {
+    "recorded_at": "2026-10-04",
+    "primary_branch": "codex/owner-task-evidence-story",
+    "primary_checkpoint": "d29702de27362c4601b6e805c62b7021daabf794",
+    "primary_changed_files": 61,
+    "recognition_fill_checkpoint": "4eaf9ee639b6cc42ed9f1dc9bfaafff69f61dd6f",
+    "member_pagination_checkpoint": "20ca6874d4e53c5000bfa208c6e31a17a5ac5267",
+    "readback": "all primary and recognition-fill changed files match committed blobs after Git line-ending normalization",
+    "checks": {
+      "diff_and_path_boundary": "passed",
+      "frontend_type_check": "passed",
+      "frontend_reachability": "2 entries / 190 modules",
+      "frontend_units": "145 passed; 1 baseline P6 test file failed due to missing local @alloc/quick-lru dependency",
+      "frontend_full_build": "not passed this run; failure retained",
+      "recognition_fill_isolated_backend": "13 passed; in-memory SQLite synthetic fixtures"
+    },
+    "acceptance_scope": "Local preservation checkpoints only; previous independent-review and real-business conditions unchanged.",
+    "future_policy": "Commit each completed scoped change or explicit phase locally after diff and related verification; label incomplete checkpoints and failures; read back commit and status.",
+    "external_sync": "not pushed or merged; separate user authorization required"
+  }
 }

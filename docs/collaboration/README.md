@@ -133,6 +133,8 @@ git switch -c codex/teammate-image-filter
 
 ## 改完：保存 → 上传个人分支 → 开 PR
 
+按用户2026-10-04要求，每完成一项或一个明确阶段的更改，都必须先保存本地 Git commit，记录范围、验证结果和未完成条件，并回读提交哈希与工作区状态。只有未通过验证的保存点应明确标为 checkpoint/WIP，不宣称验收。Codex默认执行本地提交；下方 push、开PR和合并步骤仍须用户另行明确授权。发现 detached HEAD 先创建 codex/ 任务分支承载成果；只暂存已核对的具体文件，不混入其他任务或私有运行资料。
+
 先看 diff，再验证：
 
 ```powershell
