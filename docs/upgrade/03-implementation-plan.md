@@ -47,27 +47,27 @@ Sol可自定函数名、组件拆分、索引实现、显示间距及测试夹�
 - 迁移/回退：扩展列/枚举，旧数据不回填真实；隔离PG旧结构升级、行数/角色/权限差异清单。新角色存在后回退须关闭分配并保持可识别，不能直接降枚举丢账号。
 - 验收：A03/A09/A11/A18；项目ID篡改、旧客户端、viewer直调写API、多时区边界。
 
-### U03 原话采集、多项草稿与场景证据政策（R01/R06/R08/R10，依赖U02）
+### U03 低负担采集、多项草稿与现有复核（R01/R06/R08/R10，依赖U02）
 
 - 目标：允许无图数量上报、有缺数的情况记录；多项上报转现有日报，唯一账本不变。
 - 文件：新增B/app/models/capture_record.py、schemas/capture_record.py、services/capture_service.py、api/capture_records.py；现有daily_log.py/schema/service/API、daily_fact_service.py、fact_ledger_service.py、ledger_statistics_service.py、异常/来源消费者、路由注册、F类型/API及TaskEvidenceChain适配；新增政策配置及迁移。
-- I/O：按06§3 POST/PATCH/commit/submit契约；同键重试返回原日报，异内容409；批量失败不写；关键字段修改撤销确认；quantity_report→pending_review，activity_note不发量，部分选中包返回剩余项。
-- 固定：政策v2必须保存人确认原话，图片可选不等于依据可选；人数设备可空，量单位日期任务必须确认；独立批准同事务、旧政策不静默变更。Sol可选政策配置承载表，不能改行为。
-- 数据/兼容/回退：旧日志capture_item_id可空，旧接口仍旧默认；新端点显式policy；旧日报绑定原图/已批准/更正继续通过。关新入口不删新记录。
+- I/O：按06§3契约；同键重试返回原记录，异内容409；越权/冲突批量失败不写；直接填字段无需原话。一次提交自动留存当前值，已关联quantity→pending_review，未关联→pending_mapping交后台，情况记录不发量。
+- 固定：不强制照片、证明附件、人工声明、逐字段确认或纠错原因；不生成缺图/待补证任务。沿现有复核/批准，计算必要字段缺失不阻止先受理情况。Sol不得借“可信数据”重建证据关卡。
+- 数据/兼容/回退：新旧可写入口和未定稿草稿均接同一低负担服务，不能让旧接口继续强制照片；旧capture_item_id可空，已批准记录/更正/报告历史保持。关新入口也不能以补证为办理条件；保留新记录。
 - 验收：A01/A02/A03/A04/A06/A09/A18；并发双submit、响应丢失、跨项目附件、缺量0区别、无图批准来源回查。
 
 ### U04a 手机低负担人工入口（R01/R07/R08，依赖U03；G1）
 
 - 文件：F/src/mobile/MobileApp.tsx、MobileDailyLog.tsx、offlineQueue.ts、queuePolicy.ts、api.ts、types.ts、mobile.css；新增CaptureComposer/CaptureReview（F/src/mobile下）。桌面DailyLogCreatePage复用逻辑，不强制共享UI外壳。
 - I/O：文字/手机输入法文字+可选照片、最多3候选；无AI用人工精简卡片录一次量；IndexedDB用户项目隔离；离线local_draft、服务器回执后才显示成功。
-- 固定：不再先选BOQ；少选择不是默认认错任务；已派任务候选仍可改，原话/上下文可见。兼容原影像队列与localStorage草稿显式导入。
+- 固定：不再先选BOQ；已派任务可改，无歧义直接提交，无额外确认页；未匹配交后台。原话有则保留，直接字段输入同样可用。原影像队列和已知schema草稿自动兼容，不让用户再办迁移手续。
 - 数据/权限/回退：不保存真实凭据到新草稿结构；不续传其他账号队列；新旧入口功能开关，旧草稿保留到受理，不能清浏览器数据作升级手段。
 - 验收：A01/A02/A03/A04/A05/A14/A17；390/桌面、弱网与页面刷新、显式未同步、无图、返回保护；手动选择≤1目标由岗位计时后评价。
 
 ### U04b 共享AI提取/关联/质量提示（R01/R02/R08，依赖U04a；G2）
 
 - 文件：新增B/app/models/ai_run.py、schemas/ai_run.py、services/capture_ai_service.py；复用app/ai/factory.py，不重写图像provider；F采集确认组件与已有类型。
-- I/O：07的AIC1/2/3及capture-v1；词典+≤20候选→最多3；出处span校验、不匹配拒收，数量只取文字；provider超时/未配置→503/failed可人工继续。
+- I/O：07的AIC1/2/3及capture-v1；词典+≤20候选→最多3；系统核验AI提取与输入是否对应，不匹配只退候选，不要求用户填引用。原话或直接人工字段均可形成上报；provider失败仍可人工继续。
 - 固定：提取为建议，不自动提交/批准；model/prompt/schema/usage可追踪，同输入复用；不假定ASR可用。
 - 数据/权限/回退：run只追加且项目隔离；观察改动不覆盖手改；关闭AI继续U04a；应用内ASR本批不实现。
 - 验收：A05/A15，模型mock失败/恶意ID/错单位，中英混合独立标签小集；真实provider业务验收单列获授权后执行。
@@ -107,16 +107,16 @@ Sol可自定函数名、组件拆分、索引实现、显示间距及测试夹�
 ### U08 固定报告及口径修复（R04/R06/R09，依赖U03/U05/U06）
 
 - 文件：B/app/services/report_service.py、report_ledger_service.py、report_source_service.py、ai_narrative_service.py、export_service.py、utils/resource_aggregate.py、schemas/report.py、报告模型/API；F/src/pages/ReportPage.tsx和components/report。来源目录接入capture_record/capture_item的已受理修订，未确认线索与确认事项分栏。
-- I/O：07模板固定章节、1200USD样例；周一规则422；机械只报告观察，不把台数累加称台班；0与缺失分开；独立复核摘要后定稿，重生成出新修订。
+- I/O：07模板固定章节、1200USD样例；周一规则422；机械只报告观察，不把台数累加称台班；0与缺失分开；沿现有权限提交定稿，系统自动留底，重生成出新修订。
 - 固定：唯一定量来源净账本；AI不改数字；月份按发生日切，PDF/Excel/ZIP与冻结模型一致；无Word扩项。
-- 迁移/兼容/回退：新模板版本适用新报告；旧submitted/legacy模板可查可导，不要求历史补签复核，不改旧金额。新增复核记录扩展；新写后回退仅关生成功能。
+- 迁移/兼容/回退：新模板适用新报告；旧submitted/legacy模板可查可导，不补签、不改旧金额。取消v1计划中的新增独立报告复核记录；无需相应迁移，新写后回退仅关生成功能。
 - 验收：A10/A11/A12/A18；已定稿防改、人工段落保护、更正前后双截点、缺源、导出解析与实际渲染检查。
 
 ### U09a 人工安全/质量线索贯通（R10，依赖U03；G1）
 
 - 文件：采集服务、安全线索适配；复用B/app/api/issues.py及issue服务、F/src/pages/IssueManagePage.tsx与IssueClosureDialog。
 - I/O：原话/可选图→待核线索；岗位确认→Issue→dispatch/start/submit_review→独立review/close或退回，保留版本/轮次。
-- 固定：没有照片也可报线索；没有识别结果不是安全；复查必须有可追溯说明或附件，质量最终判断归岗位。
+- 固定：没有照片也可报问题；没有识别结果不是安全；整改人填简短处理说明，沿现有岗位复查/关闭，不新增附件、证明、签名等条件。质量判断归岗位，不让AI代作确认。
 - 数据/权限/回退：线索一键转Issue幂等且项目一致，无法定位不自动指派；旧Issue状态不变；关闭入口留历史。
 - 验收：A09/A13，同人复查403/409、退回重开不丢史、跨LOT证据拒绝。
 

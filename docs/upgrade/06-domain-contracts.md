@@ -1,13 +1,13 @@
 # 数据、接口、计量与进度契约
 
-返回 [02](02-product-and-design.md)。版本 `capture-policy-v2 / progress-v1 / valuation-v1` 均为拟新增版本。现有业务不变量仍有效；本页仅在用户批准后成为相应变更契约。
+返回 [02](02-product-and-design.md)。版本 `capture-policy-v2 / progress-v1 / valuation-v1` 均为拟新增版本。按用户最新指令，capture-policy-v2表示低负担填报规则，不是现场举证政策。追溯字段全部由系统自动生成，不增加人工举证、声明或补签；本轮只修设计，实施仍待批准。
 
 ## 1 数据权威与时间
 
 | 口径 | 权威对象/状态 | 时间与禁止混同 |
 |---|---|---|
-| 现场自报量 | 采集原话+明确人工输入，草稿 | 发生日不等于录入日；未确认不能进入实绩 |
-| 确认完成量 | DailyLog字段确认及修订，pending_review | 与已批准分开，不能直接发布产值 |
+| 现场自报量 | 人工结构化填报或原话提取，草稿 | 发生日不等于录入日；未确认不能进入实绩 |
+| 确认完成量 | DailyLog一次提交自动记录确认及修订，pending_review | 与已批准分开，不能直接发布产值 |
 | 批准完成量 | ActualEntry净账本，独立批准同事务发布 | occurrence_date≤as_of，released_at≤fact_cutoff；冲正/替代追加 |
 | 计划量/比例 | 已确认的计划快照与分期计划量 | 目标总量≠截止日计划量；P6 physical complete不是计划比例 |
 | 实物完成比例 | 净批准量/已确认目标量，同任务单位和范围 | 无目标或目标≤0未知；跨单位不相加 |
@@ -27,10 +27,10 @@ LOT1/LOT2不同project_id，价格、任务、导入、报告、AI上下文和�
 | 实体/文件 | 处理与必需字段/约束 |
 |---|---|
 | 现有 B/models/fact_ledger.py、daily_log.py、p6.py、report.py | 继续作为唯一事实/计划/报告数据链；不重建账本 |
-| 新 B/models/capture_record.py：capture_records | id、project_id、created_by、client_record_id、version、status、schema_version、raw_text、input_channel、input_sha256、occurred_at/date、timezone、source_kind、policy_version、parse_run_id、created_at；UNIQUE(project_id,created_by,client_record_id)。原文更改追加修订，已committed不可改 |
-| 同文件 capture_items | id、record_id、item_index、kind(quantity_report/activity_note/safety_clue/quality_clue)、state(draft/confirmed/submitted_note/pending_clue/linked)、work_task_id可空、location_text、quantity Numeric(18,3)可空、unit、source_spans、confirmation_snapshot、daily_log_id/issue_id可空。UNIQUE(record_id,item_index)；跨项目FK对象服务层严格验证 |
+| 新 B/models/capture_record.py：capture_records | id、project_id、created_by、client_record_id、version、status、schema_version、raw_text可空、input_channel（含structured_form）、input_sha256、occurred_at/date、timezone、source_kind、policy_version、parse_run_id、created_at；UNIQUE(project_id,created_by,client_record_id)。直接填字段无需附原话；自动记录字段快照，更改追加修订，已committed不可原地改 |
+| 同文件 capture_items | id、record_id、item_index、kind(quantity_report/activity_note/safety_clue/quality_clue)、state(draft/confirmed/submitted_note/pending_mapping/pending_clue/linked)、work_task_id可空、location_text、quantity Numeric(18,3)可空、unit、source_spans可空、confirmation_snapshot（提交时自动记录）、daily_log_id/issue_id可空。UNIQUE(record_id,item_index)；跨项目FK对象服务层严格验证 |
 | 新 B/models/ai_run.py：ai_runs | project_id、capability、input_ref+sha、schema/prompt/model/provider版本、status、output_json、field_sources、latency_ms、usage、failure_code、actor、created_at；只追加。文本作业不伪造现有recognition_jobs；图像仍用现有AIObservation并引用对应id |
-| 扩展 B/models/daily_log.py | capture_item_id可空且唯一、record_kind、evidence_policy_version、human_attestation、field_origin_snapshot；旧行为默认legacy-v1；quantity缺失的activity_note不发数量账本 |
+| 扩展 B/models/daily_log.py | capture_item_id可空且唯一、record_kind、capture_policy_version、field_origin_snapshot（系统字段）；不新增human_attestation；quantity缺失的activity_note不发数量账本。未定稿草稿在服务端自动适用新填报规则，无用户升级动作 |
 | 扩展 B/models/project.py | timezone、data_environment(production/demo/legacy_unknown)；新演示项目只允许独立演示运行；旧值不自动宣称真实 |
 | 新 B/models/task_pricing.py | task_pricing_versions与components：project/task、revision、effective_from/to、source_mapping_id+version、currency、component_fraction、conversion_factor、unit_from/to、unit_price、basis、confirmed_by/at、supersedes_id；同任务生效区间不重叠，确认后不可原地改 |
 | 新 B/models/progress_basis.py | progress_basis_versions、task_progress_weights、plan_quantity_points：project、plan_import_id、baseline_id、data_date、task、target、unit、weight、weight_method、period_start/end、cumulative_planned_quantity、source_ref、confirmed_by/at、version。已引用版本不可删除；唯一(project,basis,task,date) |
@@ -44,13 +44,13 @@ migration从实施时实际Alembic head线性追加，不预写会冲突的047�
 
 | 接口（拟新增） | 输入、输出及写入边界 |
 |---|---|
-| POST /capture-records | `{project_id,client_record_id,raw_text,input_channel,occurrence_date,timezone,image_ids,source_kind}`；返回record_id/version/status/items。人工输入属于当前项目；图片可空。身份由认证获取，不信created_by字段。重复同键同内容返回同一结果；不同内容409 |
-| PATCH /capture-records/{id} | expected_version + 新原话/日期/附件；CAS写新版本，已有确认失效，AI不覆盖手改 |
+| POST /capture-records | `{project_id,client_record_id,raw_text?,items?,input_channel,occurrence_date,timezone,image_ids?}`；原话或直接字段至少一种，来源由服务端按环境/账号自动记录。返回record_id/version/status/items；人工输入属于当前项目，图片可空。身份由认证获取，不信created_by字段。重复同键同内容返回同一结果；不同内容409 |
+| PATCH /capture-records/{id} | expected_version + 新原话或结构化字段/日期/附件；CAS写新版本，AI不覆盖手改；无需纠错原因、声明或重新勾选确认 |
 | POST /capture-records/{id}/parse | expected_version、request_id；202返回run_id；只运行提取/候选，不创建日报/账本。未配置503保留原文，已有成功相同输入可返回缓存 |
 | GET /capture-records/{id} 与 GET /ai-runs/{id} | 仅本人及有本项目复核权限者可读原话；viewer只读已发布来源摘要，无权读他人未提交草稿 |
 | GET /capture-records/by-client-id | 当前账号+project_id+client_record_id查回执；先查再重试，404才重新提交同键 |
-| POST /capture-records/{id}/commit | expected_version、request_id、item_confirmations（任务/日期/quantity/unit/原文修正/attestation）及selected_item_ids；只转现有DailyLog草稿或安全线索草稿。quantity项必须任务已定；同一选中批次全成或全败。未选项保留待办，不称整包完成 |
-| POST /capture-records/{id}/submit | expected_version、selected_item_ids、request_id；转草稿+既有提交服务在同事务执行，quantity记录进入pending_review，不批准。返回每项daily_log_id/state及still_pending_items；全选项失败整批回滚 |
+| POST /capture-records/{id}/commit | expected_version、request_id、items（可见字段的当前值）及selected_item_ids；转现有DailyLog草稿或采集项，不收attestation/证明材料。quantity任务已定才转日报，未定转pending_mapping交后台，不拒绝上报。选中批次全成或全败；未选项保留草稿 |
+| POST /capture-records/{id}/submit | expected_version、items（当前可见值）、selected_item_ids、request_id；一次提交自动保存确认快照，已关联quantity进入既有pending_review，不批准；未关联项受理为pending_mapping。返回各项去向；跨项目/无权/状态冲突整批回滚，无照片/原文/附件不构成失败 |
 | GET /workbench | project_id/as_of/fact_cutoff/source_mode、分页；返回metrics（value/unit/basis/coverage）、attention_items、todos、errors/stale字段；复用账本/预警读服务，不另算第二套量 |
 | POST /ledger/tasks/{id}/pricing-versions、/progress-bases | manager配置；expected_version、basis/source_refs与有效期；确认者固定。计划价格跨项目、区间重叠、分配>1→422/409；已有p6.manage和工点管理限制不放宽 |
 | POST /capture-items/{id}/convert-issue | expected_record_version、request_id、confirmed_category、位置核对、人工描述；有issues:discover权限且属于本项目者确认线索，已有issue_id同请求直接回读；不同内容409，跨项目403。只建open事项，不自动派发 |
@@ -60,7 +60,7 @@ migration从实施时实际Alembic head线性追加，不预写会冲突的047�
 ```json
 {
   "schema_version":"capture-v1",
-  "record_id":"C1", "version":2, "status":"needs_confirmation",
+  "record_id":"C1", "version":2, "status":"ready_to_submit",
   "project_id":"LOT1-id", "timezone":"Africa/Lagos",
   "raw_text":"10月1日 LOT1 K1+200 fill 80 cubic meters，边坡有裂缝。",
   "items":[{
@@ -69,17 +69,17 @@ migration从实施时实际Alembic head线性追加，不预写会冲突的047�
     "task_candidates":[{"task_id":"T1","reason_codes":["assigned","location_match","process_match"]}],
     "fields":{"process":"填筑","quantity":"80.000","unit":"m3"},
     "sources":{"quantity":{"type":"text_span","text":"80 cubic meters","start":23,"end":38}},
-    "missing":[], "confirm_required":["task_id","occurrence_date","quantity","unit"],
+    "missing":[], "clarifications":[], "submit_confirms_displayed_values":true,
     "image_ids":[]
   }]
 }
 ```
 
-span下标以Unicode码点、左含右不含切片校验，本例raw_text[23:38]为80 cubic meters（本轮已复算）。该JSON展示第一条数量项，完整提取还应包含同一句的安全线索项，见07样例。输入引用若不匹配原文字节摘要/范围则拒收字段。人工直接改值可保留，但source变human_correction并记录原值与操作者。
+span下标以Unicode码点、左含右不含切片校验，本例raw_text[23:38]为80 cubic meters。该JSON展示第一条数量项，完整提取还应包含同一句的安全线索项。span仅用于系统核验AI提取；无法对应则提示改正候选，不让用户补引用。直接填数或人工改值不需要span，后台记录field_origin=human及版本即可；没有原话不阻断提交或复核。
 
-新commit/submit幂等键UNIQUE(record_id,request_id)，存请求摘要、选中项、结果；事务失败不留成功回执。CAS先占用包版本、锁定选中项，再验证、写日报/提交并保存回执；同时确认产生一个成功一个409。DailyLog唯一capture_item_id确保不同request_id重试也不会生成第二份。既有批准/账本release_key保持，不将同任务同日作为去重键。只提交部分项时包状态为partially_committed，已转项只读，剩余项仍可补正；全项已转才committed。对已有日报的再次submit调用既有状态机，不再次创建。
+新commit/submit幂等键UNIQUE(record_id,request_id)，存请求摘要、选中项、结果；事务失败不留成功回执。CAS先占用包版本、锁定选中项，再验证、写日报/提交并保存回执；同时提交产生一个成功一个409。DailyLog唯一capture_item_id确保不同request_id重试也不会生成第二份。既有批准/账本release_key保持，不将同任务同日作为去重键。只提交部分项时包状态为partially_committed，已转项只读，剩余项仍可补正；全项已转才committed。对已有日报的再次submit调用既有状态机，不再次创建。
 
-activity_note若仍未关联任务，留在采集包作为正式提交的情况记录（submitted_note，原话/作者/项目/时间固定），不强造workpoint/WorkTask或DailyLog；关联到合法任务后才能转现有日报。已关联但无数量的日报批准不发ActualEntry，返回actual_state=not_applicable，不能被approved_logs_without_ledger误报漏发布。须同步DailyFactService.publish、账本缺口/异常中心、TaskEvidenceChain与报表的record_kind/policy判断；图数0不再等于无事实依据。不能只改_readiness_missing。
+activity_note若仍未关联任务，留在采集包作为已受理情况记录（submitted_note，自动保留内容/作者/项目/时间），不强造workpoint/WorkTask或DailyLog；quantity_report未关联则pending_mapping保留填报量，待后台关联后进入原复核流程。已关联但无数量的日报批准不发ActualEntry，返回actual_state=not_applicable，不能被approved_logs_without_ledger误报漏发布。同步DailyFactService.publish、异常中心、TaskEvidenceChain与报表的规则；无图无附件不显示缺证、降级、待补证或禁止复核，不能只改_readiness_missing。
 
 安全/质量项提交成为capture_item.pending_clue，含原话/图像出处，只有岗位确认转换后state=linked并存issue_id。用户可明确驳回候选，保存带原因的审查事件，不物理删原线索。采集包committed只表示各项已受理到上述目的状态，不表示量已批准或线索已确认。无任务情况记录后续关联时追加关联事件和日报ID，原文本快照不改。ReportSource与冻结目录新增capture_record/capture_item引用类型，收录已提交情况/已确认线索的受理修订；未提交包不得进入正式报告，pending_clue只在“待核线索”分栏，不计确认隐患数。
 
@@ -133,7 +133,7 @@ Oracle关于Physical/Duration/Units完成率及critical float/longest path区别
 
 ## 6 迁移、兼容与回退
 
-先扩展可空列/新表→隔离PG迁移/旧用例对账→功能开关启新创建→统一领域写服务→有限试用。不得改旧图来源、批量补真实、回填已批准账本、重算冻结报告。旧手机localStorage草稿按账号/项目读取，仅用户确认转IndexedDB，保留原草稿直到服务器受理，不把未知schema强迁。
+先扩展可空列/新表→隔离PG迁移/旧用例对账→功能开关启新入口→统一领域写服务→有限试用。不得改旧图来源、回填已批准账本或重算冻结报告。未定稿草稿自动适用新规则，不再继承强制照片/证明；已知schema的旧手机localStorage草稿按账号/项目自动兼容转存并保留原稿到服务器受理，未知schema保留并提示恢复，不要求用户重复填表。
 
 基线检查：各表行数、日报状态计数、按project/unit/source_kind净量、按currency金额、release_key唯一性、原件引用/哈希、报告revision/source_snapshot摘要、P6批次与映射总比例。迁移后旧数据这些值必须逐项一致；非标准周和资源旧口径列单独差异清单。PG约束与并发不能仅用SQLite证明。
 
@@ -141,9 +141,9 @@ Oracle关于Physical/Duration/Units完成率及critical float/longest path区别
 
 ## 7 来源与仿真隔离
 
-沿用source_kind：real_capture/demo/synthetic/legacy_unknown，另记channel（human_text/input_method_text/photo等）和AI推断状态。real_capture并不强制照片，须可追到真实授权上报者与原始陈述；AI猜测只在建议层，不能自行升级来源。真实来源录入规则实施前与项目负责人核对。
+沿用source_kind：real_capture/demo/synthetic/legacy_unknown，另记channel（human_text/structured_form/input_method_text/photo等）和AI推断状态。正式项目账号的日常人工填报按真实人员填报记录，用户不做“证明真实”或来源确认；real_capture是兼容枚举名称，不表示必须有照片。作者、项目、时间和字段值由系统自动留存。AI未采纳建议单列，演示运行/历史已知合成资料仍隔离，不能因为有人点击提交就把演示数据改为真实。
 
-生产工作台默认仅已核实real_capture，其他来源作为独立层可查；历史unknown被排除必须显示排除条数/口径变化，不能显示“全部项目总量”。历史报告仍用当时冻结来源范围。演示部署与生产分数据库/上传根/队列/模型预算，禁止仅用前端水印充当隔离。LOT也不混合。
+正式管理统计使用本项目已按现有流程复核/批准的业务记录，不再叠加“现场证据充分/来源已认证”筛选。明确demo/synthetic分开；历史legacy_unknown不因缺照片一律排除，展示历史来源备注并由既有业务状态决定是否参与，无法确认的历史汇入口径由后台一次处理。历史报告保持当时口径；演示部署仍分数据库/上传根/队列/预算，LOT也不混合。
 
 ## 8 未来周产值接入及可复现仿真（只设计）
 
