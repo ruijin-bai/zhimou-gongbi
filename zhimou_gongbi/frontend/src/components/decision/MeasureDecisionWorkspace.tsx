@@ -7,6 +7,7 @@ import { closureError, useClosureContext } from '../issue-warning/closureContext
 import EvidencePicker from '../issue-warning/EvidencePicker'
 import MeasuresComparisonPanel, { type ComparisonSelection } from './MeasuresComparisonPanel'
 import MeasureDecisionDetail from './MeasureDecisionDetail'
+import { useSearchParams } from 'react-router-dom'
 
 const utc = (value: string) => /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T23:59:59Z` : `${value}Z`
 const sameInstant = (a: string, b: string) => Number.isFinite(Date.parse(utc(a))) && Date.parse(utc(a)) === Date.parse(utc(b))
@@ -18,8 +19,11 @@ export default function MeasureDecisionWorkspace({ projectId, importId, taskId, 
   projectId: string; importId: string; taskId: string; asOf: string; factCutoff: string; workTaskName: string; canRegister: boolean; onBusyChange?: (busy: boolean) => void
 }) {
   const { key, projectId: currentProjectId, isCurrent } = useClosureContext()
+  const [params] = useSearchParams()
   const scope = `${key}:${projectId}:${importId}:${taskId}:${asOf}:${factCutoff}`
   const historyScope = `${key}:${projectId}:${importId}:${taskId}`
+  const [expanded, setExpanded] = useState<{ scope: string; id: string } | null>(null)
+  const expandedId = expanded?.scope === historyScope ? expanded.id : params.get('focus_decision_id') || ''
   const live = useRef(scope); live.current = scope
   const liveHistory = useRef(historyScope); liveHistory.current = historyScope
   const [context, setContext] = useState<{ scope: string; data: DecisionContext } | null>(null)
@@ -113,7 +117,8 @@ export default function MeasureDecisionWorkspace({ projectId, importId, taskId, 
       </Stack>} onSelect={value => { if (!chosen || !isCurrent(key)) return; setSelection(value); setForm({ ...initialForm(), title: `${chosen.name}：${value.comparison.measures.find(option => option.id === value.selectedOptionId)?.name || '处置决定'}` }); setError(''); attempt.current = null }} />
     <Stack direction="row" gap={1} justifyContent="space-between" alignItems="center"><Typography variant="subtitle2">该作业已存决定</Typography><Button size="small" disabled={listBusy || busy} onClick={readList}>刷新已存决定</Button></Stack>
     {listError && <Alert severity="error">{listError}。读取失败不能当作没有决定。</Alert>}
-    {listBusy ? <Typography variant="body2">正在回读决定与办理状态…</Typography> : rows && !rows.length ? <Typography variant="body2" color="text.secondary">尚未保存处置决定。</Typography> : rows?.map(row => <Accordion key={row.id} disableGutters elevation={0} sx={{ border: '1px solid #E2E8F0', '&:before': { display: 'none' } }}><AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{row.comparison_snapshot.results.find(option => option.option_id === row.selected_option_id)?.name || '处置决定'} · {row.as_of} · {row.issue.status === 'closed' ? '已销项' : '办理中'}</Typography></AccordionSummary><AccordionDetails><MeasureDecisionDetail decision={row} /></AccordionDetails></Accordion>)}
+    {!listBusy && rows && expandedId && !rows.some(row => row.id === expandedId) && <Alert severity="info">来源处置决定未在当前项目、计划和作业下取得，请核对来源；未打开其他决定替代。</Alert>}
+    {listBusy ? <Typography variant="body2">正在回读决定与办理状态…</Typography> : rows && !rows.length ? <Typography variant="body2" color="text.secondary">尚未保存处置决定。</Typography> : rows?.map(row => <Accordion key={row.id} expanded={expandedId === row.id} onChange={(_, open) => setExpanded({ scope: historyScope, id: open ? row.id : '' })} disableGutters elevation={0} sx={{ border: '1px solid #E2E8F0', '&:before': { display: 'none' } }}><AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{row.comparison_snapshot.results.find(option => option.option_id === row.selected_option_id)?.name || '处置决定'} · {row.as_of} · {row.issue.status === 'closed' ? '已销项' : '办理中'}</Typography></AccordionSummary><AccordionDetails><MeasureDecisionDetail decision={row} effectNavigationDisabled={busy} /></AccordionDetails></Accordion>)}
     <Dialog open={!!selection && !!chosen} fullWidth maxWidth="sm" onClose={busy ? undefined : () => setSelection(null)} data-testid="measure-decision-create">
       <DialogTitle>保存处置决定与责任事项</DialogTitle><DialogContent dividers sx={{ overflowWrap: 'anywhere' }}>
         <Stack spacing={1.5} sx={{ pt: .5 }}>{error && <Alert severity="error">{error}</Alert>}

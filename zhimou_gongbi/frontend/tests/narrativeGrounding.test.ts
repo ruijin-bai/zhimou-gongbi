@@ -18,7 +18,8 @@ test('引用和量化两项都通过且使用当前协议才允许采纳，不�
   }
 })
 test('引用来源导航只接受站内确定类型与UUID', () => {
-  assert.equal(narrativeSourceLink('daily_log', 'a1000000-0000-0000-0000-000000000001'), '/daily-logs?log_id=a1000000-0000-0000-0000-000000000001')
+  assert.equal(narrativeSourceLink('daily_log', 'a1000000-0000-0000-0000-000000000001'), '/daily-logs/a1000000-0000-0000-0000-000000000001')
+  assert.equal(narrativeSourceLink('work_task', 'a1000000-0000-0000-0000-000000000001'), '/project-control/ledger?view=tasks&focus_task_id=a1000000-0000-0000-0000-000000000001')
   assert.equal(narrativeSourceLink('daily_log', 'https://external.test'), null)
   assert.equal(narrativeSourceLink('arbitrary-model-url', 'a1000000-0000-0000-0000-000000000001'), null)
 })

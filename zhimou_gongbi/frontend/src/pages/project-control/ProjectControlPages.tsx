@@ -43,4 +43,4 @@ export const ProjectControlLedger: React.FC = () => {
   </ProjectControlShell>
 }
 export const ProjectControlWarnings: React.FC = () => <WarningDeskPage />
-export const ProjectControlReports: React.FC = () => <ProjectControlShell active="/project-control/reports"><ReportPage embedded /></ProjectControlShell>
+export const ProjectControlReports: React.FC = () => <ProjectControlShell active="/project-control/reports"><ReturnToContext /><ReportPage embedded /></ProjectControlShell>

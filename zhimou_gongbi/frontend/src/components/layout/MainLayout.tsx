@@ -2,7 +2,7 @@
  * MainLayout — 应用外壳（TopBar + SideNav + Content）
  */
 import React from 'react'
-import { Box, CssBaseline } from '@mui/material'
+import { Alert, Box, Button, CssBaseline } from '@mui/material'
 import TopBar from './TopBar'
 import SideNav from './SideNav'
 import { useProject } from '../../store/ProjectContext'
@@ -10,7 +10,7 @@ import { useProject } from '../../store/ProjectContext'
 const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [mobileOpen, setMobileOpen] = React.useState(false)
   const sidebarWidth = 220
-  const { currentProject, projectKey } = useProject()
+  const { currentProject, projectKey, error, loading, refreshProjects } = useProject()
 
   return (
     <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: '#F4F6F9' }}>
@@ -34,6 +34,7 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
           boxSizing: 'border-box',
         }}
       >
+        {error && <Alert data-testid="project-load-error" severity="error" sx={{ mb: 2 }} action={<Button disabled={loading} onClick={() => void refreshProjects()}>重读项目</Button>}>{error}</Alert>}
         <React.Fragment key={`${currentProject?.id || 'none'}:${projectKey}`}>{children}</React.Fragment>
       </Box>
     </Box>

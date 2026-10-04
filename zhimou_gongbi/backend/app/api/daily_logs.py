@@ -23,6 +23,7 @@ from app.schemas.daily_log import (
     DailyLogCreate, DailyLogUpdate, ReturnRequest, BindImagesRequest, BatchReviewRequest, ApproveRequest,
     ConvertIssueRequest,
     CorrectApprovalRequest,
+    FillRecognitionRequest,
 )
 from app.services.daily_log_service import DailyLogService
 from app.services.archive_service import ArchiveService
@@ -362,6 +363,21 @@ async def copy_from_previous_daily_log(
         data=result,
         message=f"已复制 {result['source_date']} 的日报内容（{len(result['copied_fields'])} 项），当日实绩请照实填写",
     )
+
+
+@router.post("/{log_id}/fill-from-recognition")
+async def fill_from_recognition(
+    log_id: str,
+    data: FillRecognitionRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_permission(Permissions.DAILY_LOGS_EDIT)),
+    _viewer: User = Depends(require_permission(Permissions.RECOGNITION_VIEW)),
+):
+    """显式把已绑定影像的固定识别文字补入空白栏目，不覆盖人工内容。"""
+    log = await DailyLogService.get_daily_log(log_id, db)
+    await assert_project_access(user, log.get("project_id"), db)
+    result = await DailyLogService.fill_from_recognition(log_id, data.expected_version, str(user.id), db)
+    return ApiResponse.success(data=result, message="已补充识别文字，请人工核对")
 
 
 @router.post("/{log_id}/convert-issue")

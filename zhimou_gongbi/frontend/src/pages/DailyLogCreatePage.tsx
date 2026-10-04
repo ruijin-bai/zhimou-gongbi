@@ -17,6 +17,8 @@ import { factLedgerApi, type ConstructionTask } from '../api/factLedger'
 import { useAuth } from '../hooks/useAuth'
 import type { Workpoint } from '../types'
 import { useToastError } from '../hooks/useToastError'
+import ReturnToContext from '../components/common/ReturnToContext'
+import { withReturnContext } from '../utils/returnContext'
 
 /** 我的常用分项（本机记忆，最多 8 个）：技术员天天干那 2~3 个分项，不该每次在几百项里翻 */
 const RECENT_KEY = 'zhimou:recent-workpoints'
@@ -168,7 +170,7 @@ const DailyLogCreatePage: React.FC = () => {
       if (!isCurrentCreation()) return
       // 建议日量通过路由 state 带入编辑页做输入框预填（不落库）：
       // 有建议值就从"对着空格想"变成"在建议上改"；没保存就等于没填。
-      navigate(`/daily-logs/${res.data.id}`, {
+      navigate(withReturnContext(`/daily-logs/${res.data.id}`, searchParams.get('from') || ''), {
         replace: true,
         state: !workTaskId && suggested?.suggested_daily_quantity != null ? {
           suggestedQuantity: suggested.suggested_daily_quantity,
@@ -223,6 +225,7 @@ const DailyLogCreatePage: React.FC = () => {
 
   return <Box>
     <PageHeader title="新建施工日报" subtitle="选择施工日期和分项，确认后进入填写" breadcrumbs={[{ label: '施工日报', href: '/daily-logs' }, { label: '新建' }]} />
+    <ReturnToContext disabled={!!savingId} />
     {projectMismatch && <Alert severity="warning" sx={{ mb: 2 }}>采集记录来自另一项目，当前不可创建或绑定日报。{incomingProject ? <Button onClick={() => setCurrentProject(incomingProject)}>切换到采集项目：{incomingProject.name}</Button> : '当前账号无权访问采集项目，请使用原采集账号。'}</Alert>}
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: deepLinkWorkpoint ? '1fr' : 'minmax(0, 1.6fr) minmax(280px, 1fr)' }, gap: 2, alignItems: 'start' }}>
       <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 }, minWidth: 0 }}>
@@ -244,7 +247,7 @@ const DailyLogCreatePage: React.FC = () => {
             <Typography variant="body2">P6：{selectedTask.plans?.map(plan => `${plan.task_code} · ${plan.task_name}`).join('；') || '未关联计划作业'}</Typography>
             <Typography variant="body2" color="text.secondary">单位 {selectedTask.unit || '未配置'} · 目标 {selectedTask.target_quantity == null ? '未知' : `${selectedTask.target_quantity} ${selectedTask.unit || ''}`}</Typography>
           </Box>}
-          {deepLinkWorkpoint && <Alert severity="info">已带入分项与施工日期；请核对后点击「创建并填写」。{searchParams.get('images') && '本批影像将在创建或打开可编辑日报时绑定。'}</Alert>}
+          {deepLinkWorkpoint && <Alert severity="info">已带入分项与施工日期；请核对后进入填写。{searchParams.get('images') && '本批影像将在创建或打开可编辑日报时绑定。'}</Alert>}
           {!workTaskId && selectedCandidate?.suggested_daily_quantity != null && !hasExisting && <Box sx={{ px: 1.5, py: 1, bgcolor: '#F5F8FB', borderLeft: '2px solid #1565A0' }}>
             <Typography variant="body2">建议今日 {num(selectedCandidate.suggested_daily_quantity)} {selectedCandidate.quantity_unit || ''}</Typography>
             <Typography variant="caption" color="text.secondary">根据本周剩余计划估算，进入日报后核对，保存前不会计入记录。</Typography>
@@ -257,7 +260,7 @@ const DailyLogCreatePage: React.FC = () => {
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>下一步填写施工情况、完成数量和现场影像，再提交复核。</Typography>
           </Box>
         </Stack>
-        {deepLinkWorkpoint && <Button size="small" disabled={!!savingId} sx={{ mt: 1.5 }} onClick={() => { showSnackbar('已上传影像保留在证据库；改选分项后请重新核对并绑定影像', 'info'); navigate(`/daily-logs/new?date=${date}`) }}>选择其他分项</Button>}
+        {deepLinkWorkpoint && <Button size="small" disabled={!!savingId} sx={{ mt: 1.5 }} onClick={() => { showSnackbar('已上传影像保留在证据库；改选分项后请重新核对并绑定影像', 'info'); navigate(withReturnContext(`/daily-logs/new?date=${date}`, searchParams.get('from') || '')) }}>选择其他分项</Button>}
       </Paper>
       {!deepLinkWorkpoint && <Paper variant="outlined" sx={{ minWidth: 0, overflow: 'hidden' }}>
         <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid #E2E8F0' }}>

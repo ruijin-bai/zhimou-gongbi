@@ -2,13 +2,14 @@
  * ProjectFormDialog — 新建/编辑项目弹窗
  * 字段：名称 / 编号 / 国家 / 位置 / 项目经理 / 开工日期 / 状态 / 描述 / 启用状态（编辑时）
  */
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import {
   Dialog, DialogTitle, DialogContent, DialogActions, TextField, Button,
   MenuItem, Box, FormControl, InputLabel, Select, Typography,
 } from '@mui/material'
 import { projectsApi } from '../../api/projects'
 import type { Project, ProjectStatus } from '../../types'
+import { useUIContext } from '../../store/UIContext'
 
 const STATUS_OPTIONS: { value: ProjectStatus; label: string }[] = [
   { value: 'active', label: '在建' },
@@ -41,15 +42,28 @@ interface Props {
 }
 
 const ProjectFormDialog: React.FC<Props> = ({ open, initial, onClose, onSaved }) => {
+  const { setUnsavedChanges } = useUIContext()
   const [form, setForm] = useState<FormState>(EMPTY)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [baseline, setBaseline] = useState('')
+  const [discard, setDiscard] = useState(false)
+  const busy = useRef(false)
+  const dirty = JSON.stringify(form) !== baseline
+  useEffect(() => {
+    if (!open) return
+    setUnsavedChanges(dirty || saving, undefined, saving ? { blocked: true, message: '项目正在保存，请等待完成。' } : undefined)
+    const guard = (event: BeforeUnloadEvent) => { if (dirty || saving) { event.preventDefault(); event.returnValue = '' } }
+    window.addEventListener('beforeunload', guard)
+    return () => { setUnsavedChanges(false); window.removeEventListener('beforeunload', guard) }
+  }, [open, dirty, saving, setUnsavedChanges])
 
   useEffect(() => {
     if (!open) return
     setError('')
+    setDiscard(false)
     if (initial) {
-      setForm({
+      const restored = {
         name: initial.name,
         code: initial.code,
         country: initial.country || '',
@@ -59,25 +73,35 @@ const ProjectFormDialog: React.FC<Props> = ({ open, initial, onClose, onSaved })
         status: initial.status,
         description: initial.description || '',
         is_active: initial.is_active,
-      })
+      }
+      setForm(restored)
+      setBaseline(JSON.stringify(restored))
     } else {
       setForm(EMPTY)
+      setBaseline(JSON.stringify(EMPTY))
     }
   }, [open, initial])
 
   const setField = (key: keyof FormState, value: any) => setForm({ ...form, [key]: value })
+  const close = () => {
+    if (busy.current) return
+    if (JSON.stringify(form) !== baseline) setDiscard(true)
+    else onClose()
+  }
 
   const handleSave = async () => {
-    if (!form.name || !form.code) {
+    if (busy.current) return
+    if (!form.name.trim() || !form.code.trim()) {
       setError('请填写项目名称和编号')
       return
     }
+    busy.current = true
     setSaving(true)
     setError('')
     try {
       const payload = {
-        name: form.name,
-        code: form.code,
+        name: form.name.trim(),
+        code: form.code.trim(),
         country: form.country || null,
         location: form.location || null,
         manager: form.manager || null,
@@ -96,15 +120,16 @@ const ProjectFormDialog: React.FC<Props> = ({ open, initial, onClose, onSaved })
     } catch (e: any) {
       setError(e?.message || '保存失败')
     } finally {
+      busy.current = false
       setSaving(false)
     }
   }
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+    <><Dialog open={open} onClose={close} disableEscapeKeyDown={saving} maxWidth="sm" fullWidth>
       <DialogTitle sx={{ color: '#1F2933' }}>{initial ? '编辑项目' : '新建项目'}</DialogTitle>
       <DialogContent>
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
+        <Box component="fieldset" disabled={saving} sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1, border: 0, p: 0, minWidth: 0 }}>
           <TextField label="项目名称" value={form.name} onChange={(e) => setField('name', e.target.value)} />
           <TextField
             label="项目编号"
@@ -151,12 +176,16 @@ const ProjectFormDialog: React.FC<Props> = ({ open, initial, onClose, onSaved })
         </Box>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>取消</Button>
+        <Button disabled={saving} onClick={close}>取消</Button>
         <Button variant="contained" onClick={handleSave} disabled={saving}>
           {saving ? '保存中...' : '保存'}
         </Button>
       </DialogActions>
-    </Dialog>
+    </Dialog><Dialog open={open && discard} onClose={() => setDiscard(false)} maxWidth="xs" fullWidth>
+      <DialogTitle>项目输入尚未保存</DialogTitle>
+      <DialogContent><Typography>放弃后，本次输入将丢失。</Typography></DialogContent>
+      <DialogActions><Button onClick={() => setDiscard(false)}>继续编辑</Button><Button color="error" onClick={() => { setDiscard(false); onClose() }}>放弃输入</Button></DialogActions>
+    </Dialog></>
   )
 }
 

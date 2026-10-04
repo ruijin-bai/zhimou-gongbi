@@ -1,10 +1,11 @@
-import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from '@mui/material'
+import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography, useMediaQuery, useTheme } from '@mui/material'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import { useLocation, useNavigate } from 'react-router-dom'
 import type { MeasureDecision } from '../../api/measureDecisions'
 import { useClosureContext } from '../issue-warning/closureContext'
 import { useUIContext } from '../../store/UIContext'
 import MeasureTradeoffSummary from './MeasureTradeoffSummary'
+import { withReturnContext } from '../../utils/returnContext'
 const issueStatusLabels = { open: '已发现', dispatched: '已派发', rectifying: '整改中', resolved: '待复查', closed: '已销项', voided: '已作废' }
 
 const value = (input: string | number | null | undefined, suffix = '') => input == null ? '未取得' : `${input}${suffix}`
@@ -15,6 +16,14 @@ export default function MeasureDecisionDetail({ decision, showIssueLink = true, 
   const location = useLocation()
   const { key, projectId, user, isCurrent } = useClosureContext()
   const { requestNavigation } = useUIContext()
+  const mobile = useMediaQuery(useTheme().breakpoints.down('sm'))
+  const returnParams = new URLSearchParams(location.search)
+  if (location.pathname.endsWith('/plan/p6')) returnParams.set('focus_decision_id', decision.id)
+  const sourceReturnTo = effectReturnTo || `${location.pathname}?${returnParams}`
+  const openSource = (target: string) => {
+    if (!isCurrent(key) || effectNavigationDisabled) return
+    requestNavigation(() => { if (isCurrent(key)) navigate(withReturnContext(target, sourceReturnTo)) })
+  }
   const task = decision.context_snapshot.task_options.find(option => option.id === decision.work_task_id)
   const selected = comparison.results.find(option => option.option_id === decision.selected_option_id)
   const canRecordEffects = ['technician', 'project_manager', 'manager', 'admin'].includes(user?.role || '') &&
@@ -28,7 +37,13 @@ export default function MeasureDecisionDetail({ decision, showIssueLink = true, 
     requestNavigation(() => { if (isCurrent(key)) navigate(`/project-control/ledger?${params}`) })
   }
   return <Stack spacing={1.25} data-testid="measure-decision-detail" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-    <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center"><Typography variant="subtitle2">{selected?.name || '原选择待核'} · {task?.name || '施工任务名称待核'}</Typography><Chip size="small" label={issueStatusLabels[decision.issue.status] || '事项状态待核'} />{showIssueLink && <Button size="small" onClick={() => navigate(`/issues?issue_id=${encodeURIComponent(decision.issue_id)}`)}>查看责任办理</Button>}</Stack>
+    <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center"><Typography variant="subtitle2">{selected?.name || '原选择待核'} · {task?.name || '施工任务名称待核'}</Typography><Chip size="small" label={issueStatusLabels[decision.issue.status] || '事项状态待核'} />{showIssueLink && <Button size="small" disabled={effectNavigationDisabled} onClick={() => {
+      if (!isCurrent(key) || effectNavigationDisabled) return
+      const returnParams = new URLSearchParams(location.search)
+      if (location.pathname.endsWith('/plan/p6')) returnParams.set('focus_decision_id', decision.id)
+      const target = withReturnContext(`/issues?issue_id=${encodeURIComponent(decision.issue_id)}`, `${location.pathname}?${returnParams}`)
+      requestNavigation(() => { if (isCurrent(key)) navigate(target) })
+    }}>查看责任办理</Button>}</Stack>
     <Typography variant="caption" color="text.secondary">施工截至 {decision.as_of} · 已知事实截至 {decision.fact_cutoff.replace('T', ' ')} UTC · 登记 {decision.created_at.replace('T', ' ').slice(0, 16)}</Typography>
     <Typography variant="body2">原数量 {value(comparison.input.remainingQuantity, ` ${comparison.input.unit || '单位未取得'}`)} · {comparison.quantity_basis === 'frozen_task' ? '所选任务的截点依据' : '人工假设'}{comparison.quantity_note ? `：${comparison.quantity_note}` : ''}</Typography>
     <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>选择理由：{decision.selection_reason}</Typography>
@@ -36,14 +51,24 @@ export default function MeasureDecisionDetail({ decision, showIssueLink = true, 
     <MeasureTradeoffSummary frozen contextKey={decision.id} options={comparison.results.map(result => ({ id: result.option_id, name: result.name, days: result.total_shifts, cost: result.incremental_cost, currency: result.currency, valid: result.errors.length === 0 }))} />
     <Accordion disableGutters elevation={0} sx={{ '&:before': { display: 'none' } }}>
       <AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="body2">全部备选与原假设</Typography></AccordionSummary>
-      <AccordionDetails sx={{ px: { xs: .5, sm: 2 } }}><TableContainer sx={{ maxWidth: '100%' }}><Table size="small" aria-label="已保存的全部处置方案" sx={{ minWidth: 540 }}>
+      <AccordionDetails sx={{ px: { xs: .5, sm: 2 } }}>{mobile ? <Stack spacing={1} data-testid="saved-measure-options">{comparison.results.map(result => {
+        const assumption = comparison.input.measures.find(option => option.id === result.option_id)
+        return <Box key={result.option_id} data-testid={`saved-measure-${result.option_id}`} sx={{ borderBottom: '1px solid', borderColor: 'divider', pb: 1 }}>
+          <Typography variant="subtitle2">{result.name}{result.option_id === decision.selected_option_id && '（选中）'}</Typography>
+          <Typography variant="body2">生产 {value(result.production_shifts)} / 总作业日 {value(result.total_shifts)}</Typography>
+          <Typography variant="body2">增量费用：{value(result.incremental_cost, ` ${result.currency || ''}`)}</Typography>
+          <Typography variant="caption" display="block">生产率 {value(assumption?.productivity, ` ${comparison.input.unit || ''}/作业日`)}；准备 {value(assumption?.preparationShifts)} 日；单次 {value(assumption?.mobilizationCost)}；每日 {value(assumption?.incrementalCostPerShift)}。</Typography>
+          <Typography variant="caption" display="block">{assumption?.basis || '未填依据'}</Typography>
+          {[...result.errors, ...result.gaps].map(message => <Typography key={message} variant="caption" color="warning.dark" display="block">{message}</Typography>)}
+        </Box>
+      })}</Stack> : <TableContainer sx={{ maxWidth: '100%' }}><Table size="small" aria-label="已保存的全部处置方案" sx={{ minWidth: 540 }}>
         <TableHead><TableRow><TableCell>方案</TableCell><TableCell>生产 / 总作业日</TableCell><TableCell>增量费用</TableCell><TableCell>原依据</TableCell></TableRow></TableHead>
         <TableBody>{comparison.results.map(result => { const assumption = comparison.input.measures.find(option => option.id === result.option_id); return <TableRow key={result.option_id} selected={result.option_id === decision.selected_option_id}>
           <TableCell>{result.name}{result.option_id === decision.selected_option_id && '（选中）'}{result.errors.map(error => <Typography key={error} variant="caption" color="error" display="block">{error}</Typography>)}</TableCell>
           <TableCell>{value(result.production_shifts)} / {value(result.total_shifts)}</TableCell><TableCell>{value(result.incremental_cost, ` ${result.currency || ''}`)}</TableCell>
           <TableCell sx={{ minWidth: 180 }}>生产率 {value(assumption?.productivity, ` ${comparison.input.unit || ''}/作业日`)}；准备 {value(assumption?.preparationShifts)} 日；单次 {value(assumption?.mobilizationCost)}；每日 {value(assumption?.incrementalCostPerShift)}。<Typography variant="caption" display="block">{assumption?.basis || '未填依据'}</Typography>{result.gaps.map(gap => <Typography key={gap} variant="caption" display="block">{gap}</Typography>)}</TableCell>
         </TableRow> })}</TableBody>
-      </Table></TableContainer><Typography variant="caption">输入窗口 {value(comparison.input.availableShifts, ' 作业日')}；费用仅为原增量假设，留空为未知。</Typography></AccordionDetails>
+      </Table></TableContainer>}<Typography variant="caption">输入窗口 {value(comparison.input.availableShifts, ' 作业日')}；费用仅为原增量假设，留空为未知。</Typography></AccordionDetails>
     </Accordion>
     {decision.reviews.length ? decision.reviews.map(review => {
       const { observation, reported, comparison: result } = review.snapshot
@@ -61,6 +86,14 @@ export default function MeasureDecisionDetail({ decision, showIssueLink = true, 
         <Typography variant="body2">与原假设差额：生产 {value(result.production_shifts_delta)} / 总作业日 {value(result.total_shifts_delta)}；费用 {value(result.cost_delta, ` ${reported.currency || ''}`)}</Typography>
         {result.gaps.map(gap => <Typography key={gap} variant="caption" color="warning.dark" display="block">{gap}</Typography>)}
         <Typography variant="caption" color="text.secondary">{result.notice}</Typography>
+        <Accordion disableGutters elevation={0} sx={{ '&:before': { display: 'none' } }}><AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="body2">回查本轮复查来源</Typography></AccordionSummary><AccordionDetails sx={{ px: { xs: .5, sm: 2 } }}>
+          <Typography variant="caption" color="text.secondary">任务账本按观察结束日与事实截点打开；区间起点请与上方冻结记录核对。日报打开当前版本，不能替代本轮冻结依据。</Typography>
+          <Stack direction="row" gap={.5} flexWrap="wrap" sx={{ mt: .5 }}>
+            <Button size="small" disabled={effectNavigationDisabled} onClick={() => openSource(`/project-control/ledger?${new URLSearchParams({ view: 'tasks', project_id: decision.project_id, work_task_id: decision.work_task_id, focus_task_id: decision.work_task_id, as_of: observation.end_date, fact_cutoff: observation.fact_cutoff })}`)}>回查任务实绩</Button>
+            {Array.isArray(observation.ledger.daily_log_ids) && observation.ledger.daily_log_ids.filter((id): id is string => typeof id === 'string' && !!id).map((id, index) => <Button key={id} size="small" disabled={effectNavigationDisabled} onClick={() => openSource(`/daily-logs/${encodeURIComponent(id)}`)}>日报 {index + 1}（当前版本）</Button>)}
+            {review.review_image_id && <Button size="small" disabled={effectNavigationDisabled} onClick={() => openSource(`/images?focus=${encodeURIComponent(review.review_image_id!)}`)}>本轮复查影像</Button>}
+          </Stack>
+        </AccordionDetails></Accordion>
       </Box>
     }) : <Alert severity="info">尚无独立实施复查。保存或销项本身不代表已产生改善。</Alert>}
     {canRecordEffects && <Stack spacing={0.5} alignItems="flex-start">

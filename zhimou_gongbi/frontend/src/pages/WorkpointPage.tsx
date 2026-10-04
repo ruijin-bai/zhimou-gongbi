@@ -110,6 +110,7 @@ const WorkpointPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) =
   const loadTree = useCallback(async () => {
     const token = ++treeRequest.current
     const scope = projectId || ''
+    if (!projectId) { setTree([]); setLoading(false); setLoadError(''); return }
     setLoading(true); setLoadError('')
     try {
       const res = await workpointsApi.getTree(projectId)
@@ -276,6 +277,7 @@ const WorkpointPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) =
   return (
     <Box>
       {!embedded && <PageHeader title="工程结构与清单" subtitle="维护工程部位、清单量与单价，关联施工来源" />}
+      {!projectId && <Alert severity="info" sx={{ mb: 2 }}>请先新建或选择项目，再配置工程结构与清单。</Alert>}
       <Paper variant="outlined" sx={{ p: 2, mb: 2 }}><Stack direction="row" gap={1.5} alignItems="center" flexWrap="wrap"><Box sx={{ flex: 1, minWidth: 180 }}><Typography fontWeight={700}>工程结构与清单</Typography><Typography variant="body2" color="text.secondary">共 {flat.length} 个节点 · 清单配置与日报实绩分开核对</Typography></Box>{canManage && <Button variant="outlined" startIcon={<UploadFileIcon />} disabled={!projectId} onClick={openBoq}>导入清单</Button>} {canManage && <Button variant="contained" startIcon={<AddIcon />} disabled={!projectId} onClick={openCreateRoot}>新建节点</Button>}</Stack></Paper>
       {loadError && <Alert severity="error" action={<Button onClick={loadTree}>重试</Button>} sx={{ mb: 2 }}>{loadError}</Alert>}
       {loading ? <Box sx={{ p: 5, textAlign: 'center' }}><CircularProgress size={26} /></Box> : <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(240px, 30%) minmax(0, 1fr)' }, gap: 2, alignItems: 'start' }}>

@@ -9,13 +9,14 @@ const base = process.env.P6_RISK_UI_BASE || 'http://127.0.0.1:3174'
 const parsedBase = new URL(base)
 assert.ok(['127.0.0.1', 'localhost'].includes(parsedBase.hostname) && !['3000', '8000', '8001'].includes(parsedBase.port), 'only explicitly isolated loopback preview is allowed')
 const port = Number(parsedBase.port), origin = parsedBase.origin
-const output = resolve('output/playwright', `p6-triage-${new Date().toISOString().replace(/[:.]/g, '-')}`)
+const output = resolve('../../output/playwright', `p6-triage-${new Date().toISOString().replace(/[:.]/g, '-')}`)
 await mkdir(output, { recursive: true })
 const browser = await chromium.launch()
 const a = { id: 'risk-project-a', name: '合成风险项目 A', code: 'RA', status: 'active', is_active: true }
 const b = { ...a, id: 'risk-project-b', name: '合成风险项目 B', code: 'RB' }
 const user = { id: 'risk-manager-a', role: 'manager', username: 'risk-manager', full_name: '合成经理 A', project_ids: [a.id, b.id] }
 const newUser = { ...user, id: 'risk-manager-new', username: 'risk-new', full_name: '合成新经理', project_ids: [b.id] }
+const pipelineReport = { id: 'synthetic-pipeline-report', project_id: a.id, workpoint_id: null, week_start: '2026-09-28', week_end: '2026-10-04', revision_number: 1, status: 'submitted', version: 1, progress: '合成冻结报告正文：批准实绩及来源仍须核对', expected_days: 7, reported_days: 7, missing_dates: [], evidence: { total_images: 1, items: [], workpoint_count: 1 }, ai_narrative: null }
 const warningImportId = '11111111-1111-4111-8111-111111111111', warningTaskId = '22222222-2222-4222-8222-222222222222'
 const batches = (pid) => [1, 2].map(i => ({ id: `${pid}-import-${i}`, project_id: pid, file_name: `合成固定计划 V${i}.xer`, xer_project_name: '合成P6计划', task_count: 3, aligned_count: 1, imported_at: `2026-09-2${i}T09:00:00Z`, task_total: 3, aligned_total: 1, excluded_total: 0 }))
 const tasks = (pid, iid = batches(pid)[0].id) => ['PILE', 'START', 'MILE'].map((code, i) => ({
@@ -75,7 +76,7 @@ function assessment(pid, iid, taskId, query, options, isNewActor) {
 
 async function session(options = {}) {
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: options.mobile ? 390 : 1440, height: options.mobile ? 844 : 1000 }, timezoneId: 'Africa/Lagos' })
-  const actor = { ...user, role: options.role || user.role }
+  const actor = { ...user, id: options.actorId || user.id, role: options.role || user.role }
   const currentBatches = pid => options.warningSourceValid ? [...batches(pid), { ...batches(pid)[0], id: warningImportId, file_name: '合成预警引用计划.xer' }] : batches(pid)
   const currentTasks = (pid, iid) => tasks(pid, iid).map((t, i) => iid === warningImportId && i === 0 ? { ...t, id: warningTaskId } : t)
   await context.addInitScript(({ actor, pid, origin }) => {
@@ -83,7 +84,7 @@ async function session(options = {}) {
       localStorage.setItem('token', 'synthetic-risk-token'); localStorage.setItem('user', JSON.stringify(actor)); localStorage.setItem('currentProjectId', pid); sessionStorage.setItem('synthetic-risk-initialized', '1')
     }
   }, { actor, pid: a.id, origin })
-  const state = { reads: [], writes: [], errors: [], external: [], unexpected: [], decisions: [], riskCount: 0, actorChanged: false, ownersUnavailable: !!options.ownersUnavailable, gates: options.gates || {}, options }
+  const state = { reads: [], writes: [], errors: [], external: [], unexpected: [], decisions: options.savedDecisions || [], riskCount: 0, actorChanged: false, ownersUnavailable: !!options.ownersUnavailable, gates: options.gates || {}, options }
   state.closureIssue = { id: 'synthetic-node-issue', project_id: a.id, work_task_id: 'risk-work-task-1', workpoint_id: 'risk-wp', title: '合成节点整改', category: '进度', risk_level: 'medium', control_measures: '合成原整改要求', responsibility: '合成原责任单位', deadline: '2026-10-05', discovery_image_id: 'synthetic-evidence-image', rectification_image_id: null, review_image_id: null, daily_log_id: 'synthetic-approved-log', status: options.issueStatus || 'open', version: 3, round: 1, owner_id: 'risk-owner', owner_name: '合成节点责任人', review_submitted_by: 'risk-owner', reviewed_by: null, linked_warning_ids: ['synthetic-node-warning'], overdue: false }
   state.closureWarning = { id: 'synthetic-node-warning', project_id: a.id, rule_code: 'synthetic-node-risk', rule_version: 'v1', plan_version: batches(a.id)[0].id, as_of: '2026-10-01', fact_cutoff: '2026-10-01T10:12:13.123456Z', subject_type: 'p6_task', subject_id: tasks(a.id)[0].id, title: '合成节点预警', detail: '合成预警用于办理往返验证', evidence_refs: { p6_task_id: tasks(a.id)[0].id, import_id: batches(a.id)[0].id, workpoint_id: 'risk-wp', as_of: '2026-10-01', fact_cutoff: '2026-10-01T10:12:13.123456Z' }, evidence_sufficient: true, evidence_label: '合成依据充分', severity: 'warning', status: 'open', version: 2, round: 1, owner_id: 'risk-owner', owner_name: '合成节点责任人', due_date: '2026-10-05T23:59:59', linked_issue_id: options.linkedWarning ? state.closureIssue.id : null, linked_issue: options.linkedWarning ? state.closureIssue : null, events: [] }
   if (options.warningSourceValid) state.closureWarning.evidence_refs.risk_context = { import_id: warningImportId, p6_task_id: warningTaskId, as_of: state.closureWarning.as_of, fact_cutoff: state.closureWarning.fact_cutoff }
@@ -94,6 +95,7 @@ async function session(options = {}) {
     if (!url.pathname.startsWith('/api/')) return route.continue()
     state.reads.push({ path, query: url.search, method, pid, authorization: req.headers().authorization })
     const reply = async (data, status = 200, message = 'synthetic risk replay') => { try { await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code: status, message, data }) }) } catch { /* prior request may be deliberately aborted after a scope change */ } }
+    if (options.api && await options.api({ route, request: req, url, path, method, pid, state, actor, reply })) return
     if (path === '/auth/login' && method === 'POST') { assert.deepEqual(req.postDataJSON(), { username: 'synthetic-new-account', password: 'synthetic-only' }); state.actorChanged = true; return reply({ access_token: 'synthetic-risk-new-token', user: newUser }) }
     if (method !== 'GET') {
       const payload = req.postDataJSON(); state.writes.push({ path, payload, method })
@@ -149,6 +151,14 @@ async function session(options = {}) {
     }
     if (path === '/projects') return reply(state.actorChanged ? [b] : [a, b])
     if (path === '/workpoints' || path === '/workpoints/tree') return reply([{id:'risk-wp',project_id:pid,name:'合成桥梁部位',node_type:'subdivision',children:[]}, ...(options.otherWorkpointChoice ? [{id:'risk-other-wp',project_id:pid,name:'合成另一部位',node_type:'subdivision',children:[]}] : [])])
+    if (options.rolePipeline && path === '/reports/weekly') return reply([pipelineReport])
+    if (options.rolePipeline && path === '/reports/monthly') return reply([])
+    if (options.rolePipeline && path === `/reports/weekly/${pipelineReport.id}/correction-impact`) return reply({ report_id: pipelineReport.id, report_kind: 'weekly', affected: false, corrections: [], note: '合成冻结版本' })
+    if (options.rolePipeline && path === `/reports/weekly/${pipelineReport.id}/sources`) return reply({ report_id: pipelineReport.id, report_kind: 'weekly', frozen: true, source_state: 'captured', items: [
+      { source_kind: 'daily_log', source_id: 'synthetic-approved-log', source_version: 4, content_sha256: 'a'.repeat(64), captured_at: '2026-10-01T10:12:13.123456Z', link: '/daily-logs/synthetic-approved-log', note: '合成批准日报' },
+      { source_kind: 'image', source_id: 'synthetic-evidence-image', source_version: null, content_sha256: 'a'.repeat(64), captured_at: '2026-10-01T10:12:13.123456Z', link: '/images?focus=synthetic-evidence-image', note: '合成现场影像' },
+    ], note: '合成软件验收，不代表真实项目' })
+    if (options.rolePipeline && path === `/reports/weekly/${pipelineReport.id}/integrity`) return reply({ report_id: pipelineReport.id, report_kind: 'weekly', verdict: 'intact', total_sources: 2, intact: 2, changed: [], unverifiable: [], limits: ['内容一致不证明工程事实真实'] })
     if (path === '/issues/owners') return state.ownersUnavailable ? reply(null, 503, '合成责任人接口不可用') : reply([{ id: 'risk-owner', name: '合成节点责任人', role: 'technician' }])
     if (path === '/images') return reply({ items: [], total: 0 })
     if (path === '/measure-decisions/context') {
@@ -266,6 +276,14 @@ async function session(options = {}) {
     if (path === '/dashboard/progress-trend') return reply({ items: [], basis: 'actual_entries' })
     if (path === '/issues/stats') return reply({ open: 0, dispatched: 0, rectifying: 0, resolved: 0, closed: 0, voided: 0, overdue: 0, total: 0, active: 0 })
     if (path === '/issues/my-todo') return reply({ scope: 'none', scope_note: '', total: 0, items: [] })
+    const linkedDecision = state.decisions.find(row => [
+      `/issues/${row.issue_id}`, `/issues/${row.issue_id}/history`, `/measure-decisions/by-issue/${row.issue_id}`,
+    ].includes(path))
+    if (linkedDecision) {
+      if (path === `/measure-decisions/by-issue/${linkedDecision.issue_id}`) return reply(linkedDecision)
+      if (path.endsWith('/history')) return reply([])
+      return reply({ ...state.closureIssue, ...linkedDecision.issue, linked_warning_ids: [] })
+    }
     if (path === '/issues') return reply(options.withTodo ? [state.closureIssue] : [])
     if (path === '/issues/synthetic-node-issue') {
       const gate = state.gates.issueRead
@@ -320,6 +338,7 @@ async function caseRun(name, options, check) {
   catch (error) { results.push({ name, passed: false, error: error.message, unexpected: s.state.unexpected, browser_errors: s.state.errors, reads: s.state.reads.map(({ path, query, method, pid }) => ({ path, query, method, pid })), body: (await s.page.locator('body').innerText().catch(() => '')).slice(0, 3000) }); console.error(`FAIL ${name}: ${error.message.split('\n')[0]}`); await s.page.screenshot({ path: resolve(output, `failure-${results.length}.png`), fullPage: true }).catch(() => {}) }
   finally { for (const gate of Object.values(s.state.gates)) gate.resolve(); await s.context.close() }
 }
+if (process.env.P6_RISK_UI_FIXTURE_ONLY !== '1') {
 try {
   await caseRun('D03 scoped owner failure keeps the complete draft and offers an explicit retry', { ownersUnavailable: true }, async s => {
     await draftDecision(s, true)
@@ -582,6 +601,173 @@ try {
     const from = `/project-control/plan/p6?${new URLSearchParams({ import_id: batches(a.id)[0].id, risk_task_id: tasks(a.id)[0].id, as_of: '2026-10-01', fact_cutoff: '2026-10-01T10:12:13.123456Z' })}`
     const q = new URLSearchParams({ view: 'tasks', project_id: a.id, as_of: '2026-10-01', fact_cutoff: '2026-10-01T10:12:13.123456Z', from, ...overrides }); ids.forEach(id => q.append('work_task_id', id)); return `${base}/project-control/ledger?${q}`
   }
+  for (const mobile of [false, true]) await caseRun(`P06 management task risk decision responsibility and frozen report full chain ${mobile ? '390' : '1440'}`, { mobile, sourcePaged: true, rolePipeline: true }, async s => {
+    await s.page.goto(`${base}/dashboard`)
+    await s.page.getByRole('button', { name: '查看任务履约链', exact: true }).click()
+    await s.page.getByTestId('task-open-risk-work-task-1').click(); await sourceDialog(s).waitFor()
+    // Explicitly choose an auditable historical scope; never imply the current day is the saved report cutoff.
+    await s.page.goto(handoff(['risk-work-task-1', 'risk-work-task-2'], { focus_task_id: 'risk-work-task-1', source_offset: '50' }))
+    await sourceDialog(s).getByText(/账本 synthetic-entry-page-last/).waitFor()
+    await sourceDialog(s).getByRole('button', { name: '核对计划', exact: true }).click(); await ready(s)
+    const taskReturn = new URL(s.page.url()).searchParams.get('from')
+    assert.equal(new URL(taskReturn, origin).searchParams.get('focus_task_id'), 'risk-work-task-1')
+    await s.page.getByRole('button', { name: '开始比较', exact: true }).click()
+    await choose(s, '关联施工任务', '施工-1 · 合成施工任务1 · m³')
+    for (const [name, productivity] of [['当前组织', '10'], ['资源增配', '20']]) {
+      await s.page.getByRole('tab', { name, exact: true }).click()
+      await s.page.getByLabel('有效生产率（m³/作业日）', { exact: true }).fill(productivity)
+      await s.page.getByLabel('准备/调配作业日', { exact: true }).fill('1')
+      await s.page.getByLabel('生产率、准备时间与资源可用性的依据', { exact: true }).fill(`合成人工落实依据：${name}`)
+    }
+    await s.page.getByLabel('可用作业日', { exact: true }).fill('4')
+    const selectedResult = mobile ? s.page.getByTestId('measure-result-1') : s.page.getByRole('table', { name: '处置方案比较结果', exact: true }).getByRole('row').filter({ hasText: '资源增配' })
+    await selectedResult.getByRole('button', { name: '采用为处置草案', exact: true }).click()
+    await choose(s, '决定责任人', '合成节点责任人'); await s.page.getByLabel('责任单位', { exact: true }).fill('合成人工落实班组')
+    await s.page.getByLabel('选择理由', { exact: true }).fill('核对交接窗口，费用保持待核')
+    await s.page.getByLabel('实施后复查目标', { exact: true }).fill('由独立岗位核对实施证据与批准量')
+    await s.page.getByRole('button', { name: '确认保存决定', exact: true }).click()
+    await s.page.getByRole('button', { name: '资源增配 · 2026-10-01 · 办理中', exact: true }).click()
+    const decision = s.state.decisions[0], originalPayload = structuredClone(s.state.writes[0].payload)
+    await s.page.getByText('尚无独立实施复查。保存或销项本身不代表已产生改善。', { exact: true }).waitFor()
+    assert.equal(decision.comparison_snapshot.input.remainingQuantity, '40'); assert.equal(originalPayload.comparison.currency, null)
+    assert.equal(decision.comparison_snapshot.results.find(r => r.option_id === '1').incremental_cost, null)
+    await s.page.getByRole('button', { name: '查看责任办理', exact: true }).click()
+    const issue = s.page.getByTestId('issue-closure-dialog'); await issue.getByText('合成施工任务1：资源增配', { exact: true }).waitFor()
+    await issue.getByRole('button', { name: '返回来源工作区', exact: true }).click(); await ready(s)
+    assert.equal(await s.page.getByRole('button', { name: '资源增配 · 2026-10-01 · 办理中', exact: true }).getAttribute('aria-expanded'), 'true')
+    await s.page.getByRole('button', { name: '← 返回来源工作区', exact: true }).click(); await sourceDialog(s).getByText(/账本 synthetic-entry-page-last/).waitFor()
+    await sourceDialog(s).getByRole('button', { name: '核对周期报告', exact: true }).click()
+    await s.page.getByRole('textbox', { name: '进展摘要', exact: true }).waitFor()
+    assert.equal(await s.page.getByRole('textbox', { name: '进展摘要', exact: true }).inputValue(), pipelineReport.progress)
+    assert.notEqual(await s.page.getByRole('textbox', { name: '进展摘要', exact: true }).getAttribute('readonly'), null)
+    await s.page.getByRole('tab', { name: '来源与影像', exact: true }).click()
+    const sources = s.page.getByTestId('report-sources-panel'); await sources.getByText('来源全部未变（可核验）', { exact: true }).waitFor()
+    await sources.scrollIntoViewIfNeeded(); await sources.screenshot({ path: resolve(output, `role-pipeline-frozen-report-${mobile ? '390' : '1440'}.png`), animations: 'disabled' })
+    await sources.getByRole('button', { name: '打开日报', exact: true }).click()
+    await s.page.getByTestId('evidence-source-version').getByText(/报告时保存版本 4；当前保存版本 4/).waitFor()
+    const reportReturn = new URL(new URL(s.page.url()).searchParams.get('from'), origin)
+    assert.equal(reportReturn.searchParams.get('focus'), pipelineReport.id); assert.equal(reportReturn.searchParams.get('from'), taskReturn)
+    await s.page.getByRole('button', { name: '← 返回来源工作区', exact: true }).click(); await s.page.getByRole('textbox', { name: '进展摘要', exact: true }).waitFor()
+    await s.page.getByRole('button', { name: '← 返回来源工作区', exact: true }).click(); await sourceDialog(s).getByText(/账本 synthetic-entry-page-last/).waitFor()
+    const restored = new URL(s.page.url()).searchParams
+    assert.equal(restored.get('source_offset'), '50'); assert.equal(restored.get('fact_cutoff'), '2026-10-01T10:12:13.123456Z')
+    assert.deepEqual(restored.getAll('work_task_id'), ['risk-work-task-1', 'risk-work-task-2'])
+    assert.equal(restored.get('focus_task_id'), 'risk-work-task-1'); assert.equal(s.state.writes.length, 1); assert.deepEqual(s.state.writes[0].payload, originalPayload)
+    await sourceDialog(s).screenshot({ path: resolve(output, `role-pipeline-final-task-${mobile ? '390' : '1440'}.png`), animations: 'disabled' })
+    assert.ok(await s.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+    await writeFile(resolve(output, `role-pipeline-network-${mobile ? '390' : '1440'}.json`), JSON.stringify({ mode: 'all API requests intercepted with synthetic data', reads: s.state.reads.map(({ path, query, method, pid }) => ({ path, query, method, pid })), writes: s.state.writes, unexpected: s.state.unexpected, external: s.state.external, browser_errors: s.state.errors }, null, 2))
+  })
+  for (const mobile of [false, true]) await caseRun(`P01 task plan return restores the focused second source page and complete fixed task set ${mobile ? '390' : '1440'}`, { mobile, sourcePaged: true }, async s => {
+    const ids = ['risk-work-task-1', 'risk-work-task-2']
+    await s.page.goto(handoff(ids, { focus_task_id: ids[1], source_offset: '50' }))
+    await sourceDialog(s).getByText(/账本 synthetic-entry-page-last/).waitFor()
+    await sourceDialog(s).getByRole('button', { name: '核对计划', exact: true }).click(); await ready(s)
+    const planQuery = new URL(s.page.url()).searchParams
+    assert.equal(planQuery.get('import_id'), batches(a.id)[0].id)
+    assert.equal(planQuery.get('risk_task_id'), tasks(a.id)[0].id)
+    assert.equal(planQuery.get('fact_cutoff'), '2026-10-01T10:12:13.123456Z')
+    const taskQuery = new URL(planQuery.get('from'), origin).searchParams
+    assert.deepEqual(taskQuery.getAll('work_task_id'), ids); assert.equal(taskQuery.get('focus_task_id'), ids[1]); assert.equal(taskQuery.get('source_offset'), '50')
+    await s.page.getByRole('button', { name: '← 返回来源工作区', exact: true }).click()
+    await sourceDialog(s).getByText(/账本 synthetic-entry-page-last/).waitFor()
+    const query = new URL(s.page.url()).searchParams
+    assert.deepEqual(query.getAll('work_task_id'), ids); assert.equal(query.get('focus_task_id'), ids[1]); assert.equal(query.get('fact_cutoff'), '2026-10-01T10:12:13.123456Z')
+    assert.equal(s.state.writes.length, 0)
+    await sourceDialog(s).screenshot({ path: resolve(output, `product-plan-return-${mobile ? '390' : '1440'}.png`), animations: 'disabled' })
+  })
+  await caseRun('P01 ordinary task plan return keeps editable cutoffs and closed-task filter without fixing the whole list', {}, async s => {
+    const query = new URLSearchParams({ view: 'tasks', focus_task_id: 'risk-work-task-1', as_of: '2026-10-01', fact_cutoff: '2026-10-01T10:12:13.123456Z', include_closed: 'true' })
+    await s.page.goto(`${base}/project-control/ledger?${query}`)
+    await sourceDialog(s).getByRole('button', { name: '核对计划', exact: true }).click(); await ready(s)
+    await s.page.getByRole('button', { name: '← 返回来源工作区', exact: true }).click()
+    await sourceDialog(s).getByRole('button', { name: '回查日报与影像', exact: true }).waitFor()
+    const lastRead = new URLSearchParams(s.state.reads.filter(r => r.path === '/ledger/task-center').at(-1).query)
+    assert.deepEqual(lastRead.getAll('work_task_id'), []); assert.equal(lastRead.get('include_closed'), 'true'); assert.equal(lastRead.get('as_of'), '2026-10-01'); assert.equal(lastRead.get('fact_cutoff'), '2026-10-01T10:12:13.123456Z')
+    assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('P01 evidence recheck preserves the earlier task origin through a nested risk return', { sourcePaged: true }, async s => {
+    await s.page.goto(handoff(['risk-work-task-1', 'risk-work-task-2'], { focus_task_id: 'risk-work-task-2', source_offset: '50' }))
+    await sourceDialog(s).getByText(/账本 synthetic-entry-page-last/).waitFor()
+    await sourceDialog(s).getByRole('button', { name: '核对计划', exact: true }).click(); await ready(s)
+    const taskOrigin = new URL(s.page.url()).searchParams.get('from')
+    await s.page.getByRole('button', { name: '核对批准实绩与证据', exact: true }).click()
+    await sourceDialog(s).getByRole('button', { name: '返回来源研判', exact: true }).waitFor()
+    const returnRisk = new URL(new URL(s.page.url()).searchParams.get('from'), origin)
+    assert.equal(returnRisk.searchParams.get('from'), taskOrigin)
+    await sourceDialog(s).getByRole('button', { name: '返回来源研判', exact: true }).click(); await ready(s)
+    await s.page.getByRole('button', { name: '← 返回来源工作区', exact: true }).click(); await sourceDialog(s).getByText(/账本 synthetic-entry-page-last/).waitFor()
+    const query = new URL(s.page.url()).searchParams
+    assert.deepEqual(query.getAll('work_task_id'), ['risk-work-task-1', 'risk-work-task-2']); assert.equal(query.get('focus_task_id'), 'risk-work-task-2'); assert.equal(query.get('source_offset'), '50'); assert.equal(s.state.writes.length, 0)
+  })
+  await caseRun('P01 mobile comparison keeps unknowns gates and original selection then returns through responsibility and exact task', { mobile: true, sourcePaged: true }, async s => {
+    const source = new URL(handoff(['risk-work-task-1', 'risk-work-task-2'], { focus_task_id: 'risk-work-task-2', source_offset: '50' }))
+    const from = `${source.pathname}${source.search}`
+    await open(s, `&import_id=${batches(a.id)[0].id}&risk_task_id=${tasks(a.id)[0].id}&fact_cutoff=2026-10-01T10%3A12%3A13.123456Z&from=${encodeURIComponent(from)}`)
+    await ready(s); await s.page.getByRole('button', { name: '开始比较', exact: true }).click()
+    const result = id => s.page.getByTestId(`measure-result-${id}`)
+    const region = s.page.getByRole('region', { name: '处置方案比较结果', exact: true })
+    await region.waitFor(); assert.equal(await s.page.getByRole('table', { name: '处置方案比较结果', exact: true }).count(), 0)
+    assert.match(await result('0').innerText(), /待补依据/); assert.match(await result('0').innerText(), /窗口未判定/)
+    assert.equal(await result('0').getByRole('button').isDisabled(), true)
+    await choose(s, '关联施工任务', '施工-1 · 合成施工任务1 · m³')
+    for (const [name, rate] of [['当前组织', '10'], ['资源增配', '20']]) {
+      await s.page.getByRole('tab', { name, exact: true }).click()
+      await s.page.getByLabel('有效生产率（m³/作业日）', { exact: true }).fill(rate)
+      await s.page.getByLabel('准备/调配作业日', { exact: true }).fill('1')
+      await s.page.getByLabel('生产率、准备时间与资源可用性的依据', { exact: true }).fill(`合成人工输入：${name}`)
+      if (name === '当前组织') assert.equal(await result('0').getByRole('button').isDisabled(), true, 'One valid option cannot be selected')
+    }
+    await s.page.getByLabel('可用作业日', { exact: true }).fill('4')
+    assert.match(await result('0').innerText(), /超出 1 作业日/); assert.match(await result('1').innerText(), /满足输入窗口/)
+    assert.match(await result('1').innerText(), /增量费用 待补依据/)
+    assert.equal(await region.evaluate(el => el.scrollWidth <= el.clientWidth), true)
+    assert.equal(await s.page.evaluate(() => document.documentElement.scrollWidth <= 390), true)
+    await region.screenshot({ path: resolve(output, 'product-mobile-measure-results.png'), animations: 'disabled' })
+    await result('1').getByRole('button', { name: '采用为处置草案', exact: true }).click()
+    await choose(s, '决定责任人', '合成节点责任人')
+    await s.page.getByLabel('责任单位', { exact: true }).fill('合成人工落实班组')
+    await s.page.getByLabel('选择理由', { exact: true }).fill('人工确认方案，费用仍待核定')
+    await s.page.getByLabel('实施后复查目标', { exact: true }).fill('独立核对实际实施与批准量')
+    await s.page.getByRole('button', { name: '确认保存决定', exact: true }).click()
+    await s.page.getByRole('button', { name: '资源增配 · 2026-10-01 · 办理中', exact: true }).click()
+    const payload = structuredClone(s.state.writes[0].payload)
+    assert.equal(payload.comparison.remainingQuantity, '40'); assert.equal(payload.comparison.currency, null)
+    assert.equal(payload.comparison.measures.length, 3); assert.equal(payload.selected_option_id, '1'); assert.equal(payload.comparison.measures[1].mobilizationCost, null)
+    await s.page.getByRole('button', { name: '查看责任办理', exact: true }).click()
+    const issue = s.page.getByTestId('issue-closure-dialog'); await issue.getByText('合成施工任务1：资源增配', { exact: true }).waitFor()
+    const riskQuery = new URL(new URL(s.page.url()).searchParams.get('from'), origin).searchParams
+    assert.equal(riskQuery.get('focus_decision_id'), s.state.decisions[0].id); assert.equal(riskQuery.get('from'), from)
+    await issue.getByRole('button', { name: '返回来源工作区', exact: true }).click(); await ready(s)
+    await s.page.getByTestId('measure-decision-detail').getByRole('button', { name: '查看责任办理', exact: true }).waitFor({ state: 'visible' })
+    assert.equal(await s.page.getByRole('button', { name: '资源增配 · 2026-10-01 · 办理中', exact: true }).getAttribute('aria-expanded'), 'true')
+    await s.page.getByRole('button', { name: '← 返回来源工作区', exact: true }).click(); await sourceDialog(s).getByText(/账本 synthetic-entry-page-last/).waitFor()
+    const query = new URL(s.page.url()).searchParams
+    assert.deepEqual(query.getAll('work_task_id'), ['risk-work-task-1', 'risk-work-task-2']); assert.equal(query.get('focus_task_id'), 'risk-work-task-2'); assert.equal(query.get('source_offset'), '50')
+    assert.equal(query.get('fact_cutoff'), '2026-10-01T10:12:13.123456Z'); assert.equal(s.state.writes.length, 1); assert.deepEqual(s.state.writes[0].payload, payload)
+  })
+  await caseRun('P01 missing focused decision has no substituted expanded decision', {}, async s => {
+    await draftDecision(s); await s.page.getByRole('button', { name: '确认保存决定', exact: true }).click()
+    const query = new URL(s.page.url()).searchParams; query.set('focus_decision_id', 'absent-decision')
+    await s.page.goto(`${base}/project-control/plan/p6?${query}`); await ready(s)
+    await s.page.getByText(/来源处置决定未在当前项目、计划和作业下取得/).waitFor()
+    assert.equal(await s.page.getByRole('button', { name: '资源增配 · 2026-10-01 · 办理中', exact: true }).getAttribute('aria-expanded'), 'false')
+    assert.equal(s.state.writes.length, 1)
+  })
+  await caseRun('P01 registered coordination returns to the exact source risk and originating task', { taskRegistration: true }, async s => {
+    const source = new URL(handoff(['risk-work-task-1'], { focus_task_id: 'risk-work-task-1' }))
+    const from = `${source.pathname}${source.search}`
+    await open(s, `&fact_cutoff=2026-10-01T10%3A12%3A13.123456Z&from=${encodeURIComponent(from)}`); await ready(s); await register(s)
+    await s.page.getByRole('combobox', { name: '关联施工任务', exact: true }).fill('施工-1'); await s.page.getByRole('option', { name: /^施工-1 · / }).click()
+    await choose(s, '整改责任人', '合成节点责任人'); await s.page.getByLabel('整改期限', { exact: true }).fill('2026-10-05')
+    await s.page.getByRole('button', { name: '确认登记', exact: true }).click(); await s.page.getByText(/协调事项已登记/).waitFor()
+    await s.page.getByRole('button', { name: '查看办理', exact: true }).click()
+    const issue = s.page.getByTestId('issue-closure-dialog'); await issue.getByLabel('责任单位', { exact: true }).waitFor()
+    const query = new URL(new URL(s.page.url()).searchParams.get('from'), origin).searchParams
+    assert.equal(query.get('import_id'), batches(a.id)[0].id); assert.equal(query.get('risk_task_id'), tasks(a.id)[0].id); assert.equal(query.get('fact_cutoff'), '2026-10-01T10:12:13.123456Z'); assert.equal(query.get('from'), from)
+    await issue.getByRole('button', { name: '返回来源工作区', exact: true }).click(); await ready(s)
+    await s.page.getByRole('button', { name: '← 返回来源工作区', exact: true }).click(); await sourceDialog(s).getByRole('button', { name: '核对计划', exact: true }).waitFor()
+    assert.equal(s.state.writes.length, 1)
+  })
   await caseRun('R14 risk task source log image and precise return complete chain', {}, async s => {
     await enterSources(s); const dialog = sourceDialog(s); await dialog.getByRole('button', { name: '回查日报与影像' }).waitFor()
     const center = s.state.reads.filter(r => r.path === '/ledger/task-center').at(-1), q = new URLSearchParams(center.query)
@@ -1113,3 +1299,5 @@ try {
   await writeFile(resolve(output, 'summary.json'), JSON.stringify(summary, null, 2) + '\n'); console.log(JSON.stringify(summary, null, 2))
   await browser.close(); if (summary.failed) process.exitCode = 1
 }
+}
+export { browser, session, assessment, decisionContext, decisionFromInput, a, b, user, batches, tasks }

@@ -6,8 +6,8 @@ import { chromium } from 'playwright'
 
 const base = process.env.ZHIMOU_UI_TEST_BASE || 'http://127.0.0.1:3174'
 const origin = new URL(base)
-if (!['127.0.0.1', 'localhost'].includes(origin.hostname) || origin.port !== '3174') throw new Error('Only isolated root test port 3174 permitted')
-const out = path.resolve('output/playwright/evidence-review-tests', new Date().toISOString().replace(/[:.]/g, '-'))
+if (!['127.0.0.1', 'localhost'].includes(origin.hostname) || !['3174', '3111'].includes(origin.port)) throw new Error('Only isolated root test ports 3174/3111 permitted')
+const out = path.resolve('../../output/playwright/evidence-review-tests', new Date().toISOString().replace(/[:.]/g, '-'))
 fs.mkdirSync(out, { recursive: true })
 const results = { mode: 'real-app-synthetic-all-api', base, external: 'aborted', started_at: new Date().toISOString(), cases: [] }
 const browser = await chromium.launch()
@@ -35,7 +35,7 @@ async function session(options = {}) {
   await context.addInitScript(({ role }) => {
     localStorage.setItem('token', 'synthetic-evidence-token'); localStorage.setItem('user', JSON.stringify({ id: 'syn-user', username: 'synthetic', full_name: '合成核查用户', role, project_id: 'syn-a' })); localStorage.setItem('currentProjectId', 'syn-a')
   }, { role: options.role || 'technician' })
-  const state = { server: structuredClone(log), reviews: options.history ? [review(options.history)] : [], writes: [], unexpected: [], errors: [], external: [], arrived: gate(), release: gate(), gets: 0 }
+  const state = { server: structuredClone(log), reviews: options.reviews || (options.history ? [review(options.history)] : []), writes: [], unexpected: [], errors: [], external: [], arrived: gate(), release: gate(), gets: 0 }
   if (options.mode === 'joint_images') { state.server.image_count = 2; state.server.images = photos }
   if (options.jointHistory) state.reviews = [jointReview(options.jointHistory)]
   await context.route('**/*', async route => {
@@ -70,12 +70,15 @@ async function session(options = {}) {
       }
     }
     if (p === '/daily-logs/syn-log' && method === 'GET') return json(state.server)
-    if (p === '/daily-logs/syn-history' && method === 'GET') return json({ ...log, id: 'syn-history', version: 3, date: '2026-09-30', status: 'submitted' })
+    if (p === '/daily-logs/syn-history' && method === 'GET') return json({ ...log, id: 'syn-history', version: options.historyVersion || 3, date: '2026-09-30', status: 'submitted' })
     if (p === '/daily-logs/syn-log' && method === 'PATCH') { Object.assign(state.server, payload); state.server.version++; state.server.updated_at = '2026-10-01T12:11:00Z'; return json(state.server) }
     state.unexpected.push({ p, method }); return route.abort()
   })
   const page = await context.newPage(); page.setDefaultTimeout(12000); page.on('pageerror', e => state.errors.push(e.message))
-  await page.goto(`${base}/daily-logs/syn-log`); await page.locator('[data-testid="daily-workbench"]').waitFor()
+  const entryParams = new URLSearchParams()
+  if (options.from) entryParams.set('from', options.from)
+  if (options.focusReview) entryParams.set('focus_evidence_review_id', options.focusReview)
+  await page.goto(`${base}/daily-logs/syn-log${entryParams.size ? `?${entryParams}` : ''}`); await page.locator('[data-testid="daily-workbench"]').waitFor()
   if ((options.role || 'technician') !== 'documenter' && options.mode !== 'joint_images' && !options.holdGet) {
     await page.getByRole('combobox', { name: /^核查依据/ }).click()
     await page.getByRole('option', { name: '核对已保存记录', exact: true }).click()
@@ -85,6 +88,7 @@ async function session(options = {}) {
 const panel = s => s.page.locator('[data-testid="evidence-review-panel"]')
 const runButton = s => panel(s).getByRole('button', { name: '核查已保存证据', exact: true })
 async function run(id, options, action) {
+  if (process.env.ZHIMOU_UI_TEST_CASE && !id.includes(process.env.ZHIMOU_UI_TEST_CASE)) return
   const s = await session(options); let error
   try { await action(s); assert.deepEqual(s.state.errors, []); assert.deepEqual(s.state.unexpected, [], 'All API requests must have synthetic fixtures') } catch (e) { error = e }
   s.state.release.release()
@@ -154,7 +158,7 @@ try {
     await panel(s).getByRole('button', { name: '施工日报 · 完成情况', exact: true }).click()
     const dialog = s.page.getByRole('dialog'); await dialog.getByText(/人工保存的完成说明/).waitFor(); await dialog.getByText(/版本 2/).waitFor(); await dialog.getByRole('button', { name: '关闭', exact: true }).click()
     await panel(s).getByRole('button', { name: '施工日报 · 施工日期', exact: true }).click(); await s.page.getByRole('dialog').getByRole('button', { name: '打开原记录', exact: true }).click()
-    await s.page.waitForURL('**/daily-logs/syn-history'); await s.page.locator('[data-testid="daily-workbench"]').waitFor(); assert.equal(s.state.writes.length, 1)
+    await s.page.waitForURL(url => url.pathname === '/daily-logs/syn-history'); await s.page.locator('[data-testid="daily-workbench"]').waitFor(); assert.equal(s.state.writes.length, 1)
   })
   await run('adoption-is-only-unconfirmed-plan-draft', {}, async s => {
     await runButton(s).click(); await panel(s).getByRole('button', { name: '加入次日计划草稿', exact: true }).click()
@@ -200,8 +204,112 @@ try {
     await panel(s).getByRole('button', { name: '施工日报 · 完成情况', exact: true }).click(); await s.page.getByRole('dialog').waitFor()
     assert.ok(await s.page.getByRole('dialog').evaluate(el => { const r = el.getBoundingClientRect(); return r.width <= innerWidth && r.left >= 0 && r.right <= innerWidth }))
   })
+  for (const phone of [false, true]) {
+    const prior = review({ id: 'syn-prior-review', log_version: 1, current_match: false, created_at: '2026-10-01T10:00:00' })
+    prior.findings[1].title = '原核查的历史引用'
+    await run(`P03-source-roundtrip-restores-frozen-review-${phone ? '390' : '1440'}`, { phone, from: '/daily-logs?date=2026-10-01', focusReview: prior.id, reviews: [review(), prior] }, async s => {
+      await panel(s).getByText('原核查的历史引用', { exact: true }).waitFor()
+      await panel(s).getByText(/上下文已变化/).waitFor()
+      assert.equal(await panel(s).getByRole('button', { name: '加入次日计划草稿', exact: true }).isDisabled(), true)
+      const original = new URL(s.page.url()).pathname + new URL(s.page.url()).search
+      await panel(s).getByRole('button', { name: '施工日报 · 施工日期', exact: true }).click()
+      await s.page.getByRole('dialog', { name: '定位引用来源', exact: true }).getByRole('button', { name: '打开原记录', exact: true }).click()
+      await s.page.waitForURL(url => url.pathname === '/daily-logs/syn-history')
+      assert.equal(new URL(s.page.url()).searchParams.get('from'), original)
+      await s.page.getByRole('button', { name: '← 返回来源工作区', exact: true }).click()
+      await panel(s).getByText('原核查的历史引用', { exact: true }).waitFor()
+      assert.equal(new URL(s.page.url()).searchParams.get('from'), '/daily-logs?date=2026-10-01')
+      assert.equal(new URL(s.page.url()).searchParams.get('focus_evidence_review_id'), prior.id)
+      assert.equal(s.state.writes.length, 0); assert.ok(await s.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+    })
+  }
+  await run('P03-citation-navigation-protects-unsaved-facts-and-save-before-leaving', { history: {} }, async s => {
+    await panel(s).getByText('查看同任务批准历史', { exact: true }).waitFor()
+    const completion = s.page.getByRole('textbox', { name: '完成情况', exact: true })
+    await completion.fill('人工新核对的完成说明')
+    await panel(s).getByRole('button', { name: '施工日报 · 施工日期', exact: true }).click()
+    const source = s.page.getByRole('dialog', { name: '定位引用来源', exact: true })
+    await source.getByRole('button', { name: '打开原记录', exact: true }).click()
+    let guard = s.page.getByRole('dialog', { name: '内容尚未保存', exact: true }); await guard.waitFor()
+    await guard.getByRole('button', { name: '继续编辑', exact: true }).click()
+    await source.getByRole('button', { name: '关闭', exact: true }).click()
+    assert.equal(new URL(s.page.url()).pathname, '/daily-logs/syn-log'); assert.equal(await completion.inputValue(), '人工新核对的完成说明'); assert.equal(s.state.writes.length, 0)
+    await panel(s).getByRole('button', { name: '施工日报 · 施工日期', exact: true }).click()
+    await source.getByRole('button', { name: '打开原记录', exact: true }).click()
+    guard = s.page.getByRole('dialog', { name: '内容尚未保存', exact: true })
+    await guard.getByRole('button', { name: '保存并离开', exact: true }).click()
+    await s.page.waitForURL(url => url.pathname === '/daily-logs/syn-history')
+    assert.equal(s.state.writes.length, 1); assert.equal(s.state.writes[0].method, 'PATCH'); assert.equal(s.state.writes[0].payload.completion, '人工新核对的完成说明')
+    assert.equal(s.state.writes[0].payload.quantity_done, 6); assert.equal(s.state.writes[0].payload.quantity_unit, 'm³')
+    await s.page.getByRole('button', { name: '← 返回来源工作区', exact: true }).click()
+    await panel(s).getByText(/上下文已变化/).waitFor()
+    assert.equal(await panel(s).getByRole('button', { name: '加入次日计划草稿', exact: true }).isDisabled(), true)
+  })
+  const failedHistory = { role: 'documenter', failGet: true, history: {} }
+  await run('P03-read-only-history-retry-does-not-call-model', failedHistory, async s => {
+    await panel(s).getByText('合成核查历史故障', { exact: true }).waitFor()
+    await panel(s).getByText(/可按岗位权限继续人工填写或复核/).waitFor()
+    const initialGets = s.state.gets
+    failedHistory.failGet = false
+    await panel(s).getByRole('button', { name: '重新读取核查记录', exact: true }).click()
+    await panel(s).getByText('本条日报没有影像依据', { exact: true }).waitFor()
+    assert.equal(s.state.gets, initialGets + 1); assert.equal(s.state.writes.length, 0)
+    assert.equal(await runButton(s).count(), 0); assert.equal(await panel(s).getByRole('button', { name: '加入次日计划草稿', exact: true }).count(), 0)
+  })
+  await run('P03-generation-failure-keeps-manual-facts-and-read-only-retry', { failPost: true }, async s => {
+    await runButton(s).click(); await panel(s).getByText('合成核查调用故障', { exact: true }).waitFor()
+    await s.page.getByRole('textbox', { name: '完成情况', exact: true }).fill('核查失败后人工继续')
+    await panel(s).getByRole('button', { name: '重新读取核查记录', exact: true }).click()
+    assert.equal(s.state.writes.length, 1)
+    assert.equal(await s.page.getByRole('textbox', { name: '完成情况', exact: true }).inputValue(), '核查失败后人工继续')
+    await s.page.getByRole('button', { name: '保存草稿', exact: true }).click(); await s.page.getByText(/内容已保存/).waitFor()
+    assert.equal(s.state.writes.length, 2); assert.equal(s.state.writes[1].method, 'PATCH'); assert.equal(s.state.writes[1].payload.completion, '核查失败后人工继续')
+  })
+  for (const invalid of ['version', 'hash', 'missing']) {
+    const invalidReview = review()
+    if (invalid === 'version') invalidReview.findings[1].citations[0].source_version = 99
+    if (invalid === 'hash') invalidReview.findings[1].citations[0].content_sha256 = 'f'.repeat(64)
+    if (invalid === 'missing') invalidReview.context_snapshot.sources.pop()
+    await run(`P03-unmatched-frozen-source-${invalid}-cannot-open-a-substitute`, { reviews: [invalidReview] }, async s => {
+      await panel(s).getByRole('button', { name: '施工日报 · 施工日期', exact: true }).click()
+      await panel(s).getByText(/该引用缺少匹配的固定来源或版本/).waitFor()
+      assert.equal(await s.page.getByRole('dialog', { name: '定位引用来源', exact: true }).count(), 0); assert.equal(s.state.writes.length, 0)
+    })
+  }
+  await run('P03-missing-source-review-requires-explicit-selection', { history: {}, focusReview: 'syn-missing-review' }, async s => {
+    await panel(s).getByText(/来源核查记录当前不可用/).waitFor()
+    assert.equal(await panel(s).getByText('本条日报没有影像依据', { exact: true }).count(), 0)
+    await panel(s).getByRole('button', { name: '查看当前核查记录', exact: true }).click()
+    await panel(s).getByText('本条日报没有影像依据', { exact: true }).waitFor(); assert.equal(s.state.writes.length, 0)
+  })
+  for (const historyVersion of [3, 4]) await run(`P03-source-log-version-${historyVersion === 3 ? 'matches-with-snapshot-notice' : 'differs-with-warning'}`, { history: {}, historyVersion, phone: true }, async s => {
+    await panel(s).getByRole('button', { name: '施工日报 · 施工日期', exact: true }).click()
+    await s.page.getByRole('dialog', { name: '定位引用来源', exact: true }).getByRole('button', { name: '打开原记录', exact: true }).click()
+    await s.page.waitForURL(url => url.pathname === '/daily-logs/syn-history')
+    assert.equal(new URL(s.page.url()).searchParams.get('source_log_version'), '3')
+    const notice = s.page.getByTestId('evidence-source-version')
+    await notice.getByText(new RegExp(`核查时保存版本 3；当前保存版本 ${historyVersion}`)).waitFor()
+    if (historyVersion === 4) await notice.getByText(/版本不同，当前正文与绑定影像不能当作核查时的原记录/).waitFor()
+    else await notice.getByText(/当前正文不替代核查时保存的来源快照/).waitFor()
+    assert.equal(s.state.writes.length, 0); assert.ok(await s.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+  })
+  for (const revision of [7, null]) {
+    const entry = { source_kind: 'actual_entry', source_id: 'syn-approved-entry', source_version: revision, content_sha256: 'c'.repeat(64), authority: 'approved_actual', data: { source_log_id: 'syn-history', source_revision: revision, quantity: 6, unit: 'm³' } }
+    const entryReview = review(); entryReview.context_snapshot.sources.push(entry)
+    entryReview.findings = [{ ...entryReview.findings[1], citations: [cite(entry, 'quantity')] }]
+    await run(`P03-actual-entry-source-${revision == null ? 'unknown-revision-stays-unknown' : 'published-revision-retained'}`, { reviews: [entryReview] }, async s => {
+      await panel(s).getByRole('button', { name: '批准实绩 · 实绩数量', exact: true }).click()
+      await s.page.getByRole('dialog', { name: '定位引用来源', exact: true }).getByRole('button', { name: '打开原记录', exact: true }).click()
+      await s.page.waitForURL(url => url.pathname === '/daily-logs/syn-history')
+      const query = new URL(s.page.url()).searchParams
+      assert.equal(query.get('source_entry_id'), entry.source_id); assert.equal(query.get('source_revision'), revision == null ? null : '7'); assert.equal(query.has('source_log_version'), false)
+      await s.page.getByText(new RegExp(`发布修订 ${revision == null ? '未记录' : 7}；当前修订 未记录`)).waitFor()
+      assert.equal(s.state.writes.length, 0)
+    })
+  }
 } finally {
   results.finished_at = new Date().toISOString(); results.passed = results.cases.filter(c => c.passed).length; results.total = results.cases.length
   fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(results, null, 2)); await browser.close()
+  console.log(JSON.stringify({ output: out, passed: results.passed, total: results.total }))
 }
 if (results.passed !== results.total) process.exitCode = 1

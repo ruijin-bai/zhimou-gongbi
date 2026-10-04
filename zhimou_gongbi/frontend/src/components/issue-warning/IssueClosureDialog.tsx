@@ -118,13 +118,13 @@ export default function IssueClosureDialog({ issueId, onClose, onChanged, workpo
       let result
       if (decision && decisionReview) {
         const input: Omit<DecisionReviewInput, 'request_id'> = { expected_context_sha256: decision.context_sha256, expected_issue_version: issue.version, expected_issue_round: issue.round,
-          action: action === 'close' ? 'approve_review' : 'return_review', assessment: observation.assessment, note: draft.note.trim(), review_image_id: draft.image || null,
+          action: action === 'close' ? 'approve_review' : 'return_review', assessment: observation.assessment, note: action === 'close' ? draft.note.trim() : `${draft.note.trim()}\n退回原因：${draft.reason.trim()}`, review_image_id: draft.image || null,
           start_date: observation.start, end_date: observation.end, fact_cutoff: observation.cutoff.trim(), production_shifts: optionalNumber(observation.production), preparation_shifts: optionalNumber(observation.preparation), cost_amount: optionalNumber(observation.cost), cost_scope: observation.costScope, currency: observation.currency.trim() || null, resource_note: observation.resources.trim() || null, measurement_basis: observation.basis.trim() || null }
         const body = JSON.stringify(input)
         if (!reviewAttempt.current || reviewAttempt.current.body !== body) reviewAttempt.current = { body, id: crypto.randomUUID() }
         const reviewed = await measureDecisionsApi.review(decision.id, { ...input, request_id: reviewAttempt.current.id })
         if (!isCurrent(key)) return
-        if (reviewed.data?.id !== decision.id || reviewed.data.project_id !== projectId || reviewed.data.issue_id !== issue.id || reviewed.data.issue?.id !== issue.id || reviewed.data.issue.project_id !== projectId || reviewed.data.context_sha256 !== decision.context_sha256 || !Array.isArray(reviewed.data.reviews) || reviewed.data.issue.status !== (action === 'close' ? 'closed' : 'rectifying')) throw new Error('复查回包与当前决定或责任事项不一致，请刷新核对')
+        if (reviewed.data?.id !== decision.id || reviewed.data.project_id !== projectId || reviewed.data.work_task_id !== issue.work_task_id || reviewed.data.issue_id !== issue.id || reviewed.data.issue?.id !== issue.id || reviewed.data.issue.project_id !== projectId || reviewed.data.issue.work_task_id !== issue.work_task_id || !Number.isInteger(reviewed.data.issue.version) || reviewed.data.issue.version <= issue.version || reviewed.data.issue.round !== issue.round + (action === 'return_review' ? 1 : 0) || reviewed.data.context_sha256 !== decision.context_sha256 || !Array.isArray(reviewed.data.reviews) || reviewed.data.issue.status !== (action === 'close' ? 'closed' : 'rectifying')) throw new Error('复查回包与当前决定或责任事项不一致，请刷新核对')
         setDecision(reviewed.data); setObservation(initialObservation()); reviewAttempt.current = null
         result = { data: reviewed.data.issue }
       } else if (action === 'edit') result = await issuesApi.update(issue.id, { expected_version: issue.version, ...(!decision ? { control_measures: draft.measures } : {}),

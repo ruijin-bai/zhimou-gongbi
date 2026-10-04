@@ -27,10 +27,11 @@ interface Props {
   showExport?: boolean
   onDirtyChange?: (dirty: boolean) => void
   sourcePanel?: React.ReactNode
+  sourceReturnTo?: string
   onBusyChange?: (busy: boolean) => void
 }
 
-const ReportEditor: React.FC<Props> = ({ report, type, onSaved, readOnly = false, showExport = true, onDirtyChange, sourcePanel, onBusyChange }) => {
+const ReportEditor: React.FC<Props> = ({ report, type, onSaved, readOnly = false, showExport = true, onDirtyChange, sourcePanel, sourceReturnTo, onBusyChange }) => {
   const [data, setData] = useState<Record<string, string>>({})
   const originalData = useRef<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
@@ -176,7 +177,7 @@ const ReportEditor: React.FC<Props> = ({ report, type, onSaved, readOnly = false
             </Grid>
           </Paper>
         </Grid>
-        {assistantOpen && <Grid item xs={12} lg={4}><AINarrativePanel reportId={report.id} type={type} narrative={report.ai_narrative} disabled={locked || saving} onBusyChange={setAssistantBusy} onApplySummary={text => { if (!data.progress.trim() || window.confirm('用 AI 综述替换现有进展摘要？采用后仍可人工修改，保存前请核对。')) handleChange('progress', text) }} onApplyNextPlan={text => handleChange(type === 'weekly' ? 'next_week_plan' : 'next_month_plan', text)} /></Grid>}
+        {assistantOpen && <Grid item xs={12} lg={4}><AINarrativePanel reportId={report.id} type={type} narrative={report.ai_narrative} sourceReturnTo={sourceReturnTo} disabled={locked || saving} onBusyChange={setAssistantBusy} onApplySummary={text => { if (!data.progress.trim() || window.confirm('用 AI 综述替换现有进展摘要？采用后仍可人工修改，保存前请核对。')) handleChange('progress', text) }} onApplyNextPlan={text => handleChange(type === 'weekly' ? 'next_week_plan' : 'next_month_plan', text)} /></Grid>}
       </Grid>
     </Box>
     {tab === 'checks' && <Box>

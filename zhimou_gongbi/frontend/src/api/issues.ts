@@ -89,7 +89,7 @@ export interface IssueStats {
 
 export const issuesApi = {
   /** 「待我办」：按真实权限口径（整改责任人 / 复核人 / 无待办） */
-  myTodo: (params: { project_id?: string } = {}) =>
+  myTodo: (params: { project_id?: string; page?: number; page_size?: number } = {}) =>
     client.get('/issues/my-todo', { params }) as Promise<{
       code: number
       data: { scope: 'rectify' | 'review' | 'none'; scope_note: string; total: number; items: Array<{ id: string }> }

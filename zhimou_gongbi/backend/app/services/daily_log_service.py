@@ -594,6 +594,42 @@ class DailyLogService:
         return draft
 
     @staticmethod
+    async def fill_from_recognition(log_id: str, expected_version: int, user_id: str, db: AsyncSession) -> dict:
+        """用户显式补入空白文字；固定观察出处，保持量值、审批和首次AI快照。"""
+        from sqlalchemy import update
+        async with _transition_savepoint(db):
+            # 条件更新取得写锁；旧版本或已提交状态均不得继续。
+            claimed = await db.execute(update(DailyLog).where(
+                DailyLog.id == log_id, DailyLog.version == expected_version,
+                DailyLog.status.in_((DailyLogStatus.draft, DailyLogStatus.returned)),
+            ).values(version=expected_version, updated_at=DailyLog.updated_at).execution_options(synchronize_session=False))
+            if claimed.rowcount != 1:
+                raise ConflictException("日报版本或状态已变化，请刷新后再补充识别内容")
+            log = (await db.execute(select(DailyLog).where(DailyLog.id == log_id)
+                .execution_options(populate_existing=True))).scalar_one()
+            image_ids = [str(i) for i in (await db.execute(select(DailyLogImage.image_id)
+                .where(DailyLogImage.daily_log_id == log.id))).scalars().all()]
+            if not image_ids:
+                raise ValidationException("请先绑定本次施工影像，再补充识别内容")
+            await _validate_image_bindings(log, image_ids, db)
+            draft = await RecognitionService.generate_daily_log_draft(image_ids, db)
+            text_fields = ("construction_part", "process", "personnel", "machinery", "materials", "completion", "issues")
+            values = {key: draft[key] for key in text_fields
+                if not (getattr(log, key) or "").strip() and isinstance(draft.get(key), str) and draft[key].strip()}
+            if not values:
+                return {"filled_fields": [], "version": log.version}
+            refs = list(log.ai_observation_refs or [])
+            known = {_norm_uuid(ref["id"]) for ref in refs}
+            refs.extend(ref for ref in draft.get("observation_refs", []) if _norm_uuid(ref["id"]) not in known)
+            await DailyLogService._update_daily_log(log_id, DailyLogUpdate(**values), user_id, db)
+            log.ai_observation_refs = refs
+            await DailyFactService.validate_observations(db, log)
+            await DailyLogService._log_operation(db, str(log.id), "fill_from_recognition", user_id,
+                "识别文字补充空白栏目：" + "、".join(values))
+            await db.flush()
+            return {"filled_fields": list(values), "version": log.version}
+
+    @staticmethod
     async def get_daily_log(log_id: str, db: AsyncSession) -> dict:
         """日报详情"""
         result = await db.execute(

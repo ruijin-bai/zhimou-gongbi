@@ -37,11 +37,11 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
   const toggleSidebar = () => setSidebarOpen((v) => !v)
 
-  const showSnackbar = (message: string, severity: 'success' | 'error' | 'info' | 'warning' = 'success') => {
+  const showSnackbar = useCallback((message: string, severity: 'success' | 'error' | 'info' | 'warning' = 'success') => {
     setSnackbar({ open: true, message, severity })
-  }
+  }, [])
 
-  const hideSnackbar = () => setSnackbar((s) => ({ ...s, open: false }))
+  const hideSnackbar = useCallback(() => setSnackbar((s) => ({ ...s, open: false })), [])
 
   const setUnsavedChanges = useCallback((dirty: boolean, save?: () => Promise<boolean>, notice?: { message: string; blocked?: boolean }) => {
     unsavedChangesRef.current = dirty

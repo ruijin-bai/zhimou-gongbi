@@ -124,6 +124,10 @@ class BindImagesRequest(BaseModel):
     image_ids: List[str]
 
 
+class FillRecognitionRequest(BaseModel):
+    expected_version: int = Field(..., ge=1)
+
+
 class CorrectApprovalRequest(BaseModel):
     """正式更正请求（撤回已批准记录，必须说明原因）"""
 

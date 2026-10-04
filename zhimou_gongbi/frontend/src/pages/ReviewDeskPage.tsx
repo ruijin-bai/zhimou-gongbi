@@ -20,6 +20,7 @@ import {
 } from '@mui/material'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import PageHeader from '../components/common/PageHeader'
+import ReturnToContext from '../components/common/ReturnToContext'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import UndoIcon from '@mui/icons-material/Undo'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
@@ -304,15 +305,16 @@ const ReviewDeskPage: React.FC = () => {
   /* ---------------- 渲染 ---------------- */
   if (loadingQueue) {
     return (
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, p: 4, color: '#5A6675' }}>
+      <Box><ReturnToContext /><Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, p: 4, color: '#5A6675' }}>
         <CircularProgress size={18} /> 正在加载待复核队列…
-      </Box>
+      </Box></Box>
     )
   }
 
   if (queueError) {
     return (
       <Box sx={{ p: 2 }}>
+        <ReturnToContext />
         <Alert severity="error" action={<Button color="inherit" size="small" onClick={loadQueue}>重试</Button>}>
           {queueError}
         </Alert>
@@ -322,6 +324,7 @@ const ReviewDeskPage: React.FC = () => {
 
   if (queue.length === 0) {
     return <Box>
+      <ReturnToContext disabled={busy || returnOpen} />
       <PageHeader title="证据复核" subtitle="对照施工事实与现场影像，逐条批准或退回" />
       <Paper variant="outlined" sx={{ p: 3 }}>
         <Stack direction="row" spacing={1.5} alignItems="flex-start">
@@ -338,6 +341,7 @@ const ReviewDeskPage: React.FC = () => {
 
   return (
     <Box>
+      <ReturnToContext disabled={busy || returnOpen} />
       <PageHeader title="证据复核" subtitle="对照施工事实与现场影像，逐条批准或退回" />
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '240px minmax(0, 1fr)' }, gap: 2, alignItems: 'start' }}>
         <Paper variant="outlined" sx={{ overflow: 'hidden', position: { md: 'sticky' }, top: 16 }}>

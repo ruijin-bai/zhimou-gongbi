@@ -1,15 +1,179 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-10-03",
+  "updated_at": "2026-10-04",
   "phase": "competition_product_deepening",
-  "current_task": "Codex共享源码与精简文档已验收；最新defcd96真实交融provider合成多图受理已恢复。完整真实业务链、工程准确率、成效及交付待验证。",
-  "active_writer": "none (documentation and shared-source integration complete)",
-  "next_action": "队友提供GitHub用户名后邀请；按明确授权另验正式App真实模型业务链。真实资料、工程准确率、实测成效和参赛材料继续后置。",
+  "current_task": "配置前前端走查已本地修复并回归；按用户公司文件逐项复核P6硬条件，规定动作尚未达标。既有未提交成果保留。",
+  "active_writer": "none (configuration audit locally verified; independent review and real P6 validation pending)",
+  "next_action": "用户人工配置真实项目、人员、清单、P6与来源；软件需补自动扫描/关键节点接收策略，完成交融业务联验、真实授权通知及独立P6准确率验证。不自动迁移原库、灌数或外部提交。",
+  "evidence_citation_workflow": {
+    "verified_at": "2026-10-04",
+    "status": "locally_verified; independent review pending",
+    "scope_root": "zhimou_gongbi/frontend",
+    "file_scope": [
+      "src/components/dailyLog/EvidenceReviewPanel.tsx",
+      "src/pages/DailyLogEditPage.tsx",
+      "tools/e2e/frontend-evidence-review.mjs"
+    ],
+    "changes": "核查引用导航遵守未保存保护并保留来源，返回展开原核查记录；缺失记录不替代。固定引用匹配对象、种类、版本与摘要，缺失明确提示。打开日报比对核查时保存版本与当前版本；批准实绩携带发布修订，未知不补零。历史失败可只重读记录，失败后仍按原岗位权限人工处理。",
+    "checks": {
+      "full_evidence_browser": 27,
+      "additional_actual_entry_browser": 2,
+      "unique_evidence_browser_total": 29,
+      "new_product_cases": 13,
+      "daily_workflow_regression": 8,
+      "frontend_unit": 139,
+      "type_build_reachability": "passed; 2 entries and 189 modules",
+      "chunk_cycles": "none across 47 chunks",
+      "actual_diff_and_scope": "reviewed; prior work preserved",
+      "tracked_private_path_guard": "passed (path only)",
+      "desktop_and_390_screenshots": "viewed"
+    },
+    "browser_scope": "Real React; every API intercepted, external origins blocked, service workers disabled. Model generation and saves occur only in synthetic receivers; no real database or model requests.",
+    "receipt": "output/playwright/evidence-workflow/verification.json (ignored local receipt with source hashes and exact result paths; initial failed assertions preserved)",
+    "source_state": "uncommitted; no push/merge/deploy",
+    "limitations": "Local software behavior only; independent human review and real business evidence pending. Model protocol, engineering quantities and independent approval rules unchanged. AI comparison untouched."
+  },
+  "daily_task_workflow": {
+    "verified_at": "2026-10-04",
+    "status": "locally_verified; independent review pending",
+    "scope_root": "zhimou_gongbi/frontend",
+    "file_scope": [
+      "src/components/ledger/TaskCenterPanel.tsx",
+      "src/pages/DailyLogCreatePage.tsx",
+      "src/pages/DailyLogEditPage.tsx",
+      "src/components/dailyLog/DailyLogWorkbench.tsx",
+      "src/pages/ReviewDeskPage.tsx",
+      "tests/constructionTasks.e2e.mjs"
+    ],
+    "changes": "任务进入新建日报、复用已有同任务日报与显式改选分项保留来源；管理岗位的日报/复核往返保留原日报及任务截点，技术员保留自己的日报列表入口。来源办理的提交成功后停留只读详情；状态受理回执先锁定待复核，详情刷新失败不会回到可编辑草稿。待复核不等于批准实绩，手机复核按钮另起一行。原岗位权限、任务归属、数量、保存保护、独立审批与无来源提交去首页的行为不变。",
+    "checks": {
+      "construction_task_browser_total": 27,
+      "new_daily_workflow_browser": 8,
+      "new_browser_after_final_mobile_layout": 8,
+      "frontend_unit": 139,
+      "type_build_reachability": "passed; 2 entries and 189 reachable modules",
+      "chunk_cycles": "none across 47 chunks",
+      "actual_diff_and_scope": "reviewed; previous local work preserved",
+      "tracked_private_path_guard": "passed (path only)",
+      "desktop_and_390_screenshots": "viewed"
+    },
+    "browser_scope": "Real React frontend; every API intercepted with explicit synthetic responses, write receiver or rejection; external origins blocked and service workers disabled. No business database or real model requests.",
+    "receipt": "output/playwright/daily-task-flow/verification.json (local ignored artifacts; full summary and final P02 summary retained)",
+    "source_state": "uncommitted local changes; no push/merge/deploy",
+    "limitations": "No independent human review, real project accuracy, business effects or overall product acceptance. No AI comparison changes."
+  },
+  "product_workflow_navigation": {
+    "verified_at": "2026-10-04",
+    "status": "locally_verified; independent review pending",
+    "file_scope": [
+      "src/components/ledger/TaskCenterPanel.tsx",
+      "src/components/ledger/TaskEvidenceChain.tsx",
+      "src/components/p6/P6RiskPanel.tsx",
+      "src/components/decision/MeasuresComparisonPanel.tsx",
+      "src/components/decision/MeasureDecisionDetail.tsx",
+      "src/components/decision/MeasureDecisionWorkspace.tsx",
+      "tools/e2e/p6-triage-ui.mjs",
+      "tools/e2e/task-evidence-story.mjs"
+    ],
+    "scope_root": "zhimou_gongbi/frontend",
+    "changes": "任务至P6/再次证据核对/协调办理保留原入口、任务集合、焦点、页码和精确截点；责任办理返回展开原决定，缺失不替代；390px直接选方案并压缩任务五环节导航，沿用原计算与门槛。",
+    "checks": {
+      "product_browser": 7,
+      "existing_responsibility_and_draft_browser": 33,
+      "existing_measure_browser": 7,
+      "task_evidence_browser_after_mobile_compaction": 12,
+      "frontend_unit": 139,
+      "type_build_reachability": "passed",
+      "chunk_cycles": "none across 47 chunks",
+      "actual_diff_and_scope": "reviewed; pre-existing changes preserved",
+      "tracked_private_path_guard": "passed (path only)"
+    },
+    "browser_scope": "Real frontend; all API responses and writes explicitly intercepted with synthetic fixtures; external requests blocked; no database or model calls.",
+    "receipt": "output/playwright/product-workflow-2026-10-04/verification-final.json (local ignored artifacts; previous receipt preserved)",
+    "source_state": "uncommitted local changes; no push/merge/deploy",
+    "limitations": "No independent human review, real project accuracy, business effects or overall product acceptance. AI method comparison unchanged."
+  },
+  "goal_scope_override": {
+    "effective_at": "2026-10-04",
+    "authority": "latest direct user instruction overrides the initial active-goal wording",
+    "prior_user_request_verified": "2026-10-01 09:04/11:17: role-visible product usability and real value before internal code optimization; 14:09: P6/BOQ integration and deferred effects/deliverables",
+    "product_goal": "把智眸工笔做成现场、复核、审批、责任和管理岗位实际可用的施工管理产品；P6为计划主线、稳定施工任务为事实归属、清单为数量和计价依据。竞赛优先级用于选择真实业务价值高的产品改进。",
+    "excluded_from_current_development": [
+      "AI方法对照与评测展示开发",
+      "装饰性竞赛演示功能",
+      "真实项目资料和业务核定",
+      "实测成效与参赛终稿/PPT/视频/外部提交"
+    ],
+    "preservation": "不删除既有AI核查、方法评测或其他已验收功能；本轮不修改方法对照模块。"
+  },
   "controller_role": "Codex直接实施；每个工作副本一个写入者",
   "worker_role": "none (direct implementation)",
+  "github_collaboration": {
+    "verified_at": "2026-10-03",
+    "repository": "ruijin-bai/zhimou-gongbi",
+    "private": true,
+    "default_branch": "main",
+    "merge_method": "merge commit only; auto merge disabled",
+    "update_branch_button": true,
+    "delete_branch_on_merge": true,
+    "actions_sources": "GitHub-owned only; existing workflows compatible",
+    "actions_default_token": "read; cannot approve PR reviews",
+    "private_fork_workflows": false,
+    "fork_write_tokens_and_secrets": false,
+    "dependabot_alerts": true,
+    "task_labels": "4 status labels and 2 shared-scope labels",
+    "main_protection": "unavailable: branch protection and rulesets HTTP403 require eligible paid plan",
+    "enforced_peer_review_and_ci": false,
+    "invitation_owner": "user; no invitations sent by Codex",
+    "pending_invitations_at_verification": 0,
+    "settings_receipts": ".runtime/github-collaboration",
+    "application_code_pushed_or_merged": false
+  },
   "migration_head": "046_measure_decisions (owned isolated PG verified; original business DB unchanged at recorded 036)",
   "local_runtime_frontend": "b8569600a1919d6733604dd8730342ee7d1f4ca4",
   "local_runtime_backend": "8d924fbff917cfdd6552b916f9cca1d1104f2cf3",
+  "codex_development_runtime": {
+    "source_commit": "f76147896c288d2a386c4ce3c10b8ce87a9b5ea6",
+    "frontend_url": "http://127.0.0.1:3111",
+    "backend_port": 8111,
+    "postgres_port": 55433,
+    "migration_head": "046_measure_decisions",
+    "verified_at": "2026-10-03",
+    "readiness": "frontend proxy and backend HTTP200 ready/app ok/db ok",
+    "business_data": "empty development database: projects/images/daily_logs=0; one bootstrap admin",
+    "external_ai_calls": false,
+    "process_records": ".runtime/team/backend-process.json and frontend-process.json",
+    "status_scope": "verified at startup; probe again before assuming services remain online"
+  },
+  "task_evidence_presentation": {
+    "verified_at": "2026-10-03",
+    "status": "locally_verified; independent review pending",
+    "branch": "codex/owner-task-evidence-story",
+    "source_state": "uncommitted changes on f761478; remote unchanged",
+    "file_scope": [
+      "zhimou_gongbi/frontend/src/components/home/ExecutiveHome.tsx",
+      "zhimou_gongbi/frontend/src/components/home/ManagerHome.tsx",
+      "zhimou_gongbi/frontend/src/components/ledger/TaskCenterPanel.tsx",
+      "zhimou_gongbi/frontend/src/components/ledger/TaskEvidenceChain.tsx",
+      "zhimou_gongbi/frontend/src/utils/taskEvidencePresentation.ts",
+      "zhimou_gongbi/frontend/src/pages/project-control/ProjectControlPages.tsx",
+      "zhimou_gongbi/frontend/tests/taskEvidencePresentation.test.ts",
+      "zhimou_gongbi/frontend/tests/constructionTasks.e2e.mjs",
+      "zhimou_gongbi/frontend/tools/e2e/task-evidence-story.mjs"
+    ],
+    "checks": {
+      "frontend_unit": 139,
+      "readonly_browser_scenarios": 12,
+      "existing_task_regression": 19,
+      "type_build_reachability_chunk_cycles": "passed",
+      "tracked_private_path_guard": "passed (path check only)",
+      "diff_scope": "reviewed; prior document changes preserved"
+    },
+    "browser_scope": "real frontend with all API requests intercepted using synthetic responses; no business database or external model calls",
+    "evidence_directory": "output/playwright/task-evidence-story (local ignored artifacts)",
+    "runtime_repair": "verified owning process tree; restarted only this workspace 3111 frontend via team.ps1 after Vite dependency 504; backend/database/old workspace untouched",
+    "limitations": "no independent human review, real project acceptance, engineering accuracy, actual benefits or competition submission"
+  },
   "task_states": {
     "T00": "accepted",
     "T01": "accepted",
@@ -70,5 +234,249 @@
   "latest_verified_code_commit": "7e76758c907ff40b53f000943b18a7d54efbc482",
   "latest_ci_run": 37134300698,
   "real_provider_acceptance_scope": "Real company provider with two synthetic images only; native application real-model business flow not verified.",
-  "latest_local_evidence_commit": "defcd96"
+  "latest_local_evidence_commit": "defcd96",
+  "report_source_workflow": {
+    "verified_at": "2026-10-04",
+    "status": "locally_verified; independent review pending",
+    "scope_root": "zhimou_gongbi/frontend",
+    "file_scope": [
+      "src/pages/ReportPage.tsx",
+      "src/components/report/ReportSourcesPanel.tsx",
+      "src/pages/DailyLogEditPage.tsx",
+      "tools/e2e/report-source-workflow.mjs"
+    ],
+    "changes": "报告引用往返保留原报告、原任务集合、期间和精确截点；日报显示报告保存版本与当前版本差异，批准实绩携带发布修订。来源清单与核验独立读取，错误、异报告结果、数量不一致和空清单不误报通过；只读重试保留有效数据。手机逐项显示来源；旧版本迟到响应不能覆盖新选择；导航遵守未保存保护。",
+    "checks": {
+      "report_source_browser": 18,
+      "evidence_citation_regression": 13,
+      "frontend_unit": 139,
+      "type_build_reachability": "passed; 2 entries and 189 modules",
+      "chunk_cycles": "none across 47 chunks",
+      "actual_diff_and_scope": "reviewed; prior work preserved",
+      "tracked_private_path_guard": "passed (path only)",
+      "desktop_and_390_screenshots": "viewed"
+    },
+    "receipt": "output/playwright/report-workflow/verification.json",
+    "source_state": "uncommitted; no push/merge/deploy",
+    "limitations": "Synthetic API software verification only. No real database/model use, production acceptance or independent human review; approval, quantity and backend protocols unchanged."
+  },
+  "stored_narrative_source_workflow": {
+    "verified_at": "2026-10-04",
+    "status": "locally_verified; independent review pending",
+    "scope_root": "zhimou_gongbi/frontend",
+    "file_scope": [
+      "src/pages/ReportPage.tsx",
+      "src/components/report/ReportEditor.tsx",
+      "src/components/report/AINarrativePanel.tsx",
+      "src/components/report/NarrativeClaimSources.tsx",
+      "src/utils/narrativeGrounding.ts",
+      "tests/narrativeGrounding.test.ts",
+      "tools/e2e/frontend-narrative-grounding.mjs",
+      "tools/e2e/report-source-workflow.mjs"
+    ],
+    "changes": "已保存建议回查纳入正文未保存保护；直达对应日报或施工任务，量值按明确任务与冻结截点回查；返回保留当前报告期间、范围、版本和原任务来源。明示当前业务记录不能替代本报告冻结依据；无明确单对象的引用标为查看当前账本，未宣称回到冻结记录。采纳、币种、工程量和岗位规则不变。",
+    "checks": {
+      "full_app_report_and_narrative_browser": 25,
+      "report_source_cases": 18,
+      "new_stored_narrative_cases": 7,
+      "narrative_component_regression": 12,
+      "frontend_unit": 139,
+      "type_build_reachability": "passed; 2 entries and 189 modules",
+      "chunk_cycles": "none across 47 chunks",
+      "actual_diff_and_scope": "reviewed; prior work preserved; no backend changes",
+      "tracked_private_path_guard": "passed (path only)",
+      "desktop_and_390_screenshots": "viewed"
+    },
+    "receipt": "output/playwright/report-workflow/narrative-verification.json",
+    "source_state": "uncommitted local changes; no push/merge/deploy",
+    "limitations": "No real model calls, business database mutation, engineering accuracy or independent human acceptance."
+  },
+  "management_role_product_workflow": {
+    "verified_at": "2026-10-04",
+    "status": "locally_verified; independent review pending",
+    "scope_root": "zhimou_gongbi/frontend",
+    "file_scope": [
+      "src/components/home/ManagerHome.tsx",
+      "src/components/home/ExecutiveHome.tsx",
+      "tools/e2e/role-home-workflow.mjs",
+      "tools/e2e/p6-triage-ui.mjs"
+    ],
+    "changes": "首页复核队列与整改统计独立读取、独立重试；一侧失败仍可用另一侧，未知影像/逾期数量不补零，项目切换和迟到响应不沿用旧值。手机预警逐项显示严重程度、责任人、期限、状态和跟进动作；桌面表格保留。两管理岗位计划入口直达P6节点核对。联验管理入口至任务/P6/措施草案/责任办理再到冻结报告、原日报及原任务的往返，保存决定仍明确尚无独立实施复查。",
+    "checks": {
+      "role_home_browser": 16,
+      "integrated_manager_pipeline_browser": 2,
+      "frontend_unit": 139,
+      "type_build_reachability": "passed; 2 entries and 189 modules",
+      "chunk_cycles": "none across 47 chunks",
+      "actual_diff_and_scope": "reviewed; prior work preserved; no backend or dependency changes",
+      "tracked_private_path_guard": "passed (path only)",
+      "desktop_and_390_screenshots": "viewed"
+    },
+    "receipt": "output/playwright/role-product-workflow/verification.json",
+    "source_state": "uncommitted local changes; no push/merge/deploy",
+    "limitations": "Pipeline proves creation and return through responsibility, not completed implementation or independent review. Page explicitly retains no-independent-review status. Real business and effects are deferred."
+  },
+  "decision_review_workflow": {
+    "verified_at": "2026-10-04",
+    "status": "locally_verified; independent review pending",
+    "file_scope": [
+      "zhimou_gongbi/frontend/src/components/decision/MeasureDecisionDetail.tsx",
+      "zhimou_gongbi/frontend/src/components/issue-warning/IssueClosureDialog.tsx",
+      "zhimou_gongbi/frontend/tools/e2e/decision-review-workflow.mjs"
+    ],
+    "changes": "退回结论与原因保留；回包任务/版本/轮次核对；手机保存方案逐项查阅；冻结复查来源往返及未保存保护。原独立复查、数量、费用与因果边界保持。",
+    "checks": {
+      "new_browser": 13,
+      "diff_scope_path_guard": "passed",
+      "desktop_and_390_screenshots": "viewed",
+      "final_return_receiver_alignment_browser": 1,
+      "type_build_reachability": "passed; 2 entries / 189 modules",
+      "chunk_cycles": "none / 47",
+      "management_pipeline_regression": 2,
+      "frontend_unit": 139,
+      "responsibility_regression": 33
+    },
+    "receipt": "output/playwright/decision-review/verification.json",
+    "browser_scope": "Actual frontend; every API explicit synthetic receiver; external origins blocked; no business DB or model calls",
+    "source_state": "uncommitted; no push/merge/deploy",
+    "limitations": "Local software behavior only; no independent human review or real implementation/effect proof. Task source uses interval end/cutoff, current diary is not frozen provenance. AI method comparison unchanged."
+  },
+  "issue_workspace_workflow": {
+    "verified_at": "2026-10-04",
+    "status": "locally_verified; independent review pending",
+    "file_scope": [
+      "zhimou_gongbi/frontend/src/pages/IssueManagePage.tsx",
+      "zhimou_gongbi/frontend/src/api/issues.ts",
+      "zhimou_gongbi/frontend/tools/e2e/issue-list-workflow.mjs",
+      "zhimou_gongbi/frontend/tools/e2e/decision-review-workflow.mjs"
+    ],
+    "changes": "独立读取/重试列表、统计、待办、姓名和分项；未知不补零、错误范围和迟到响应不采纳；待办全分页核对；姓名检索与手机逐项办理；筛选失效可返回全部；原数量/审批/责任写入语义不变。",
+    "checks": {
+      "frontend_unit": 139,
+      "browser_total": 73,
+      "responsibility_regression": 33,
+      "desktop_and_390_screenshots": "viewed",
+      "chunk_cycles": "none / 47",
+      "actual_diff_scope_path_guard": "passed",
+      "independent_review_regression": 13,
+      "management_pipeline_regression": 2,
+      "new_browser": 25,
+      "type_build_reachability": "passed; 2 entries / 189 reachable modules"
+    },
+    "receipt": "output/playwright/issue-list/verification.json",
+    "browser_scope": "Actual React; every API explicit synthetic interception; external origins blocked; list tests block all writes; regressions receive writes only in memory; no DB/model calls",
+    "source_state": "uncommitted; no push/merge/deploy",
+    "limitations": "Local software behavior only; no independent human review, real project or effects proof. Overall goal completion remains unproven. AI method comparison untouched."
+  },
+  "product_mainline_workflow": {
+    "verified_at": "2026-10-04",
+    "status": "corrected software workflow locally verified; independent human review pending",
+    "file_scope": [
+      "zhimou_gongbi/frontend/tools/e2e/p6-triage-ui.mjs",
+      "zhimou_gongbi/frontend/tools/e2e/product-mainline-workflow.mjs"
+    ],
+    "changes": "共享同任务状态走查：技术员人工日报与两份不同影像、另一人批准发布、管理P6方案、责任实施和独立复查、冻结报告编制提交、资料员只读来源回查与证据包下载、返回原任务精确截点。保留历史基线缺价与未知费用、因果判断和业主认证边界。",
+    "checks": {
+      "new_shared_role_mainline": 2,
+      "original_return_and_dirty_guards": 33,
+      "original_management_pipeline": 2,
+      "total_browser": 37,
+      "new_test_syntax": "passed",
+      "actual_diff_and_path_boundary": "passed",
+      "source_receipt_hash_matches": 22,
+      "desktop_and_390_screenshots": "viewed",
+      "last_application_build": "already passed: 139 units / 189 reachable modules / 2 entries / 47 chunks; application source unchanged this turn",
+      "archive_readback": "selected synthetic bytes identical, ZIP CRC and manifest readback passed; UI download only"
+    },
+    "receipt": "output/playwright/product-mainline/verification.json",
+    "browser_scope": "Actual React, all APIs explicitly synthetic; writes only in memory. No DB/model/outside calls. Download receipt proves frontend behavior, not backend package generation or real evidence.",
+    "source_state": "uncommitted; no push/merge/deploy",
+    "limitations": "Real provider business integration, real project facts, certification, effects, independent human review and external competition delivery deferred. AI method comparison excluded."
+  },
+  "corrected_goal_acceptance": {
+    "status": "current software scope locally achieved",
+    "authority": "latest human scope override; original AI comparison goal text does not govern",
+    "evidence": "product_mainline_workflow and retained accepted software batches",
+    "excluded": "AI method comparison; real material/business/effects/final competition delivery",
+    "production_or_business_acceptance": false
+  },
+  "configuration_preflight": {
+    "verified_at": "2026-10-04",
+    "status": "locally_verified; independent review pending",
+    "scope_root": "zhimou_gongbi/frontend",
+    "file_scope": [
+      "src/api/users.ts",
+      "src/store/ProjectContext.tsx",
+      "src/store/UIContext.tsx",
+      "src/components/layout/MainLayout.tsx",
+      "src/components/layout/TopBar.tsx",
+      "src/components/project/ProjectFormDialog.tsx",
+      "src/components/project/ProjectMembersDialog.tsx",
+      "src/pages/ProjectManagePage.tsx",
+      "src/pages/UserManagePage.tsx",
+      "src/pages/WorkpointPage.tsx",
+      "vite.config.ts",
+      "tools/e2e/configuration-audit.mjs"
+    ],
+    "checks": {
+      "configuration_browser": 18,
+      "shared_role_mainline_browser": 2,
+      "build_boot_browser": 3,
+      "frontend_unit": 139,
+      "backend_isolated_regression": 177,
+      "type_build_reachability": "passed; two entries and 189 modules",
+      "chunk_cycles": "none across 47 chunks",
+      "actual_diff_and_scope": "reviewed; prior uncommitted work preserved",
+      "tracked_private_path_guard": "passed; path only",
+      "desktop_and_390_screenshots": "viewed"
+    },
+    "runtime": "3111/8111 readiness ready/app ok/db ok; existing PG55433 validates 046; startup skipped seed; no migration; model unavailable and external dispatch disabled",
+    "browser_scope": "All authenticated business APIs intercepted; explicit synthetic mutations only; external origins blocked. Build smoke uses fresh unauthenticated contexts and a dead proxy target.",
+    "receipt": "output/playwright/configuration-audit/verification.json",
+    "source_state": "uncommitted; no push/merge/deploy",
+    "limitations": "No real P6 accuracy, independent review, IoT/edge integration or company one-source compliance acceptance."
+  },
+  "p6_company_requirements_audit": {
+    "assessed_at": "2026-10-04",
+    "authority": "user supplied company requirements in this chat",
+    "hard_requirement_met": false,
+    "assessment": "docs/CURRENT.md (configuration preflight and P6 table)",
+    "implemented": [
+      "XER immutable source snapshots and explicit allocation",
+      "approved actual-entry ledger and overdue/float rule model",
+      "versioned thresholds and manual idempotent scan",
+      "in-app notification and configurable webhook outbox",
+      "independent handling/review history",
+      "Jiaorong provider adapter and source-governance mechanisms"
+    ],
+    "gaps": [
+      "No unattended warning scan trigger; dispatcher only delivers existing outbox",
+      "No decoded work calendar or authoritative progress curve; process percent_gap remains unknown",
+      "No configured/verified real external notification target or explicit critical-node recipient policy",
+      "No real P6-specific labelled evaluation or confirmed official denominator proving >=75%",
+      "No completed official App real-project Jiaorong business acceptance in this runtime",
+      "No company data catalogue and real-source compliance sign-off",
+      "No feedback calibration and held-out revalidation",
+      "No implemented IoT/edge gateway"
+    ],
+    "accuracy_percent": null,
+    "source_boundary": "177 isolated tests and synthetic browser flows do not prove real-project accuracy"
+  },
+  "latest_member_pagination_fix": {
+  "date": "2026-10-04",
+  "state": "runtime_updated_pending_github",
+  "runtime_url": "http://127.0.0.1:3111",
+  "source_branch": "codex/fix-project-member-pagination",
+  "local_commit": "20ca6874d4e53c5000bfa208c6e31a17a5ac5267",
+  "browser": "passed on running frontend; all business requests synthetic intercepted",
+  "main_typecheck": "passed",
+  "pagination_tests": 6,
+  "worktree_full_frontend_tests": 139,
+  "worktree_build": "passed",
+  "existing_project_memberships": "preserved",
+  "backend": "8111 ready/app ok/db ok; existing process unchanged",
+  "business_data_modified": false,
+  "github_pushed": false,
+  "integration": "Later reconcile this commit with existing uncommitted main-directory work via PR; preserve all current work"
+}
 }

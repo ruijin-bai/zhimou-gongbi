@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Alert, Box, Button, Chip, Grid, Stack, Tab, Tabs, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { Alert, Box, Button, Chip, Grid, Stack, Tab, Tabs, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography, useMediaQuery, useTheme } from '@mui/material'
 import { compareMeasures, inputNumber, type ComparisonInput } from '../../utils/measuresComparison'
 import type { DecisionComparison } from '../../api/measureDecisions'
 import MeasureTradeoffSummary from './MeasureTradeoffSummary'
@@ -25,6 +25,7 @@ const decimalText = (value: string) => value.trim() || null
 const showNumber = (value: number | null, suffix = '') => value === null ? '待补依据' : `${value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}${suffix}`
 
 export default function MeasuresComparisonPanel({ contextKey, quantityUnit, remainingQuantity, workTaskName, canRegister, canSelect = true, onSelect, beforeFields, disabled = false }: Props) {
+  const compact = useMediaQuery(useTheme().breakpoints.down('sm'))
   const [quantity, setQuantity] = useState(numberText(remainingQuantity))
   const [unit, setUnit] = useState(quantityUnit || '')
   const [manualQuantity, setManualQuantity] = useState(false)
@@ -47,6 +48,8 @@ export default function MeasuresComparisonPanel({ contextKey, quantityUnit, rema
     measures: drafts.map(d => ({ id: d.id, name: d.name.trim() || '未命名方案', productivity: decimalText(d.productivity), preparationShifts: decimalText(d.preparation), mobilizationCost: decimalText(d.mobilization), incrementalCostPerShift: decimalText(d.daily), basis: d.basis.trim() })) }
   const validCount = results.filter(result => result.errors.length === 0).length
   const update = (id: string, field: keyof Draft, value: string) => setDrafts(rows => rows.map(row => row.id === id ? { ...row, [field]: value } : row))
+  const windowResult = (result: (typeof results)[number]) => result.windowGap === null ? '窗口未判定' : result.windowGap > 0 ? <Chip size="small" color="warning" label={`超出 ${result.windowGap} 作业日`} /> : <Chip size="small" color="success" label="满足输入窗口" />
+  const selectResult = (result: (typeof results)[number]) => <Button size="small" disabled={disabled || !canRegister || !canSelect || validCount < 2 || result.errors.length > 0} onClick={() => onSelect({ comparison: structured, selectedOptionId: result.assumption.id, quantityBasis: !manualQuantity && remainingQuantity != null ? 'frozen_task' : 'manual_assumption' })}>采用为处置草案</Button>
   return <Box sx={{ mt: 2, borderTop: '1px solid', borderColor: 'divider', pt: 2, minWidth: 0 }}>
     <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
       <Box><Typography variant="subtitle1" fontWeight={700}>处置方案比较</Typography><Typography variant="body2" color="text.secondary">比较增配资源、调整作业面的时间与增量费用，再落实责任。</Typography></Box>
@@ -73,16 +76,21 @@ export default function MeasuresComparisonPanel({ contextKey, quantityUnit, rema
           <Grid item xs={12}><TextField fullWidth size="small" label="生产率、准备时间与资源可用性的依据" value={d.basis} onChange={e => update(d.id, 'basis', e.target.value)} inputProps={{ maxLength: 500 }} helperText="可填近期同工序实绩、班组承诺或待核假设；增配人数不自动等于生产率同比增加" /></Grid>
         </Grid>
       </Box>)}
-      <TableContainer sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1 }}><Table size="small" aria-label="处置方案比较结果" sx={{ minWidth: 580 }}>
+      {compact ? <Stack spacing={1} role="region" aria-label="处置方案比较结果">{results.map(result => <Box key={result.assumption.id} data-testid={`measure-result-${result.assumption.id}`} sx={{ border: '1px solid', borderColor: 'divider', p: 1.25, minWidth: 0, overflowWrap: 'anywhere' }}>
+        <Typography variant="subtitle2">{result.assumption.name}</Typography>
+        {result.errors.length > 0 && <Typography variant="caption" color="text.secondary">{result.errors[0]}</Typography>}
+        <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center" sx={{ my: .75 }}><Typography variant="body2">任务需要 {showNumber(result.totalShifts, ' 作业日')}</Typography>{windowResult(result)}</Stack>
+        <Stack direction="row" gap={1} flexWrap="wrap" justifyContent="space-between" alignItems="center"><Typography variant="body2">增量费用 {showNumber(result.incrementalCost, ` ${currency}`)}</Typography>{selectResult(result)}</Stack>
+      </Box>)}</Stack> : <TableContainer sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1 }}><Table size="small" aria-label="处置方案比较结果" sx={{ minWidth: 580 }}>
         <TableHead><TableRow><TableCell>方案</TableCell><TableCell>任务需要</TableCell><TableCell>与窗口比较</TableCell><TableCell>增量费用</TableCell><TableCell>决定</TableCell></TableRow></TableHead>
         <TableBody>{results.map(result => <TableRow key={result.assumption.id}>
           <TableCell><Typography variant="body2" fontWeight={600}>{result.assumption.name}</Typography>{result.errors.length > 0 && <Typography variant="caption" color="text.secondary">{result.errors[0]}</Typography>}</TableCell>
           <TableCell>{showNumber(result.totalShifts, ' 作业日')}</TableCell>
-          <TableCell>{result.windowGap === null ? '窗口未判定' : result.windowGap > 0 ? <Chip size="small" color="warning" label={`超出 ${result.windowGap} 作业日`} /> : <Chip size="small" color="success" label="满足输入窗口" />}</TableCell>
+          <TableCell>{windowResult(result)}</TableCell>
           <TableCell>{showNumber(result.incrementalCost, ` ${currency}`)}</TableCell>
-          <TableCell><Button size="small" disabled={disabled || !canRegister || !canSelect || validCount < 2 || result.errors.length > 0} onClick={() => onSelect({ comparison: structured, selectedOptionId: result.assumption.id, quantityBasis: !manualQuantity && remainingQuantity != null ? 'frozen_task' : 'manual_assumption' })}>采用为处置草案</Button></TableCell>
+          <TableCell>{selectResult(result)}</TableCell>
         </TableRow>)}</TableBody>
-      </Table></TableContainer>
+      </Table></TableContainer>}
       {!canRegister && <Typography variant="body2" color="text.secondary">当前角色可比较方案；登记与派发由有权限的人员完成。</Typography>}
       {validCount < 2 && <Typography variant="caption" color="text.secondary">至少补齐两个有效方案后，再明确选择；未填写费用保留为未知。</Typography>}
       <Typography variant="caption" color="text.secondary">此表为输入预览；正式结果在保存后按原值重新核算并留存。</Typography>

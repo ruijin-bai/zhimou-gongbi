@@ -19,6 +19,7 @@ interface Props {
   reportId: string
   type: 'weekly' | 'monthly'
   narrative?: AINarrative | null
+  sourceReturnTo?: string
   disabled?: boolean
   /** 把 AI 建议写入计划栏（父组件负责保存） */
   onApplyNextPlan?: (text: string) => void
@@ -26,7 +27,7 @@ interface Props {
   onBusyChange?: (busy: boolean) => void
 }
 
-const AINarrativePanel: React.FC<Props> = ({ reportId, type, narrative, disabled, onApplyNextPlan, onApplySummary, onBusyChange }) => {
+const AINarrativePanel: React.FC<Props> = ({ reportId, type, narrative, sourceReturnTo, disabled, onApplyNextPlan, onApplySummary, onBusyChange }) => {
   const { key, isCurrent } = useClosureContext()
   const scopeKey = `${key}:${type}:${reportId}`
   const [riskExpanded, setRiskExpanded] = useState(false)
@@ -85,7 +86,7 @@ const AINarrativePanel: React.FC<Props> = ({ reportId, type, narrative, disabled
   }
   const canApply = !disabled && !loading && !error && canApplyNarrative(current, reportId) && isCurrent(key)
   const hasClaims = !!current?.claims?.length
-  const sourceClaims = (section: 'summary' | 'risks' | 'next_plan') => current?.claims ? <NarrativeClaimSources key={`${scopeKey}:${current.grounding?.context_sha256 || ''}:${section}`} claims={current.claims} section={section} /> : null
+  const sourceClaims = (section: 'summary' | 'risks' | 'next_plan') => current?.claims ? <NarrativeClaimSources key={`${scopeKey}:${current.grounding?.context_sha256 || ''}:${section}`} claims={current.claims} section={section} returnTo={sourceReturnTo} /> : null
   const apply = async (section: 'summary' | 'next_plan') => {
     if (!canApply || !current || running.current) return
     const requestScope = scope.current, originalHash = current.grounding?.context_sha256

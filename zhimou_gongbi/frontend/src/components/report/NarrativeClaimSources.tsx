@@ -4,6 +4,8 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import { useNavigate } from 'react-router-dom'
 import type { AINarrative, NarrativeMeasurement } from '../../types'
 import { narrativeSourceLink } from '../../utils/narrativeGrounding'
+import { useUIContext } from '../../store/UIContext'
+import { withReturnContext } from '../../utils/returnContext'
 type Claim = NonNullable<AINarrative['claims']>[number]
 type Reference = Claim['references'][number]
 const fields: Record<string, string> = { quantity: '工程量', net_quantity: '批准净实绩', unit: '计量单位', source_kind: '来源类别', completion: '完成情况', personnel: '人员', personnel_count: '人员数量', machinery: '机械', issues: '现场问题', total_quantity: '工程量', total_output_value: '产值', currency: '币种', amount: '金额', target_quantity: '目标量', occurrence_date: '发生日期', reported_days: '已报天数', entries_without_price: '缺少计价依据的实绩条数', work_task_name: '施工任务', process_name: '施工工序', planned_start: '计划开始日期', planned_end: '计划结束日期', as_of: '发生日期截点', fact_cutoff: '已知事实截点', start_date: '统计开始日期' }
@@ -48,15 +50,24 @@ function MeasurementDetails({ row }: { row: NarrativeMeasurement }) {
   </Stack>
 }
 type Selection = { kind: 'reference'; reference: Reference } | { kind: 'measurement'; measurement: NarrativeMeasurement; references: Reference[]; text: string }
-export default function NarrativeClaimSources({ claims, section }: { claims: Claim[]; section: Claim['section'] }) {
+export default function NarrativeClaimSources({ claims, section, returnTo = '' }: { claims: Claim[]; section: Claim['section']; returnTo?: string }) {
   const [selection, setSelection] = useState<Selection | null>(null)
   const navigate = useNavigate()
+  const { requestNavigation } = useUIContext()
   const rows = claims.filter(claim => claim.section === section)
   if (!rows.length) return null
   const notes = amountNotes(rows)
   const reference = selection?.kind === 'reference' ? selection.reference : selection?.references[0] || null
   const measurement = selection?.kind === 'measurement' ? selection.measurement : null
-  const link = reference ? narrativeSourceLink(reference.source_kind, reference.source_id) : null
+  let link = measurement?.work_task_id ? narrativeSourceLink('work_task', measurement.work_task_id) : reference ? narrativeSourceLink(reference.source_kind, reference.source_id) : null
+  if (link && measurement?.work_task_id) {
+    const [path, query] = link.split('?'), params = new URLSearchParams(query)
+    params.set('project_id', measurement.project_id)
+    if (measurement.as_of) params.set('as_of', measurement.as_of)
+    if (measurement.fact_cutoff) params.set('fact_cutoff', measurement.fact_cutoff)
+    link = `${path}?${params}`
+  }
+  const linkLabel = link?.startsWith('/daily-logs/') ? '核对当前日报' : link?.includes('focus_task_id=') ? '核对当前施工任务' : '查看当前施工账本'
   const close = () => setSelection(null)
   return <>
     <Stack spacing={1}>{rows.map(claim => {
@@ -88,13 +99,14 @@ export default function NarrativeClaimSources({ claims, section }: { claims: Cla
           <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{display(reference.value)}</Typography>
         </>}
         <Typography variant="body2" color="text.secondary">这里显示本报告冻结的依据。数值、单位和范围可核对，建议是否适合现场仍由你判断。</Typography>
+        {link && <Typography variant="caption" color="text.secondary">回查打开业务记录的当前内容；上方冻结依据保留在本报告，当前内容不能替代原依据。</Typography>}
         <Accordion disableGutters elevation={0}><AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="caption">查看追溯信息</Typography></AccordionSummary><AccordionDetails><Typography variant="caption" component="div" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
           {measurement && <>量值引用：{measurement.measurement_id}<br />项目：{measurement.project_id}<br />部位：{measurement.workpoint_id || '报告项目范围'}<br />施工任务：{measurement.work_task_id || '不归属于单一任务'}<br />指标口径：{measurement.metric_code || '不适用'}<br />统计起点：{measurement.start_date || '未设置期间起点'}<br />施工截至：{measurement.as_of || '待核'}<br />已知事实截至：{measurement.fact_cutoff || '待核'}<br /></>}
           {(selection.kind === 'measurement' ? selection.references : [selection.reference]).map(ref => <div key={ref.fact_id}>对象：{ref.source_id}<br />事实引用：{ref.fact_id}<br />冻结摘要：{ref.source_sha256}</div>)}
           {selection.kind === 'measurement' && <>冻结正文：<br />{selection.text}</>}
         </Typography></AccordionDetails></Accordion>
       </Stack>}</DialogContent>
-      <DialogActions><Button onClick={close}>返回建议</Button>{link && <Button onClick={() => { close(); navigate(link) }}>核对业务记录</Button>}</DialogActions>
+      <DialogActions><Button onClick={close}>返回建议</Button>{link && <Button onClick={() => { const target = link; if (target) requestNavigation(() => { close(); navigate(withReturnContext(target, returnTo)) }) }}>{linkLabel}</Button>}</DialogActions>
     </Dialog>
   </>
 }

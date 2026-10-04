@@ -1,5 +1,6 @@
 /** 用户 API — CRUD/resetPassword */
 import client from './client'
+import { loadAllUsers } from '../utils/usersPagination'
 import type { User, PaginatedResponse, UserRole } from '../types'
 
 export const usersApi = {
@@ -7,6 +8,9 @@ export const usersApi = {
     client.get('/users', {
       params: { page, page_size: pageSize, role, project_id: projectId ?? undefined },
     }) as Promise<{ code: number; data: PaginatedResponse<User> }>,
+
+  /** 配置界面使用完整用户范围；分页异常不得当成完整授权快照。 */
+  listAll: (): Promise<User[]> => loadAllUsers((page, pageSize) => usersApi.list(page, pageSize)),
 
   create: (data: { username: string; password: string; full_name: string; role: UserRole }) =>
     client.post('/users', data) as Promise<{ code: number; data: User }>,

@@ -18,10 +18,10 @@
 | PR、任务卡、私有文件门禁、Node 24 CI | 已在共同分支准备 |
 | main 上传 / 旧分支清理 / 云端 CI | 已完成；5/5作业通过，详见 acceptance-current.md |
 | main保护 | 当前私有方案API403；本地防误推已配置并实测，仍需互审PR |
-| 队友权限 | 等用户名后邀请；队友接受后才生效 |
+| 队友权限 | 用户自行在GitHub邀请；队友接受后才生效，当前状态见CURRENT |
 | 队友电脑安装与启动 | 须队友执行，不能由本机测试代替 |
 
-两人各有代码目录、分支、数据库、上传目录和配置。分享的是**代码变更**。你现有3100独立业务副本仍用于已有体验，其数据不会复制给队友。最新共享代码云端CI已通过（SQLite1878、真实PG8、前端133及两项安全门禁）；详细收据见[最新共享验收](acceptance-latest.md)。GitHub代码合并不等于原3100副本自动发布。
+两人各有代码目录、分支、数据库、上传目录和配置。分享的是**代码变更**。旧目录业务快照单独保留，其数据不会复制给队友；当前启动状态见CURRENT。最新共享代码云端CI已通过（SQLite1878、真实PG8、前端133及两项安全门禁）；详细收据见[最新共享验收](acceptance-latest.md)。GitHub代码合并不等于运行副本自动发布。
 
 ## 先理解四个词
 
@@ -34,8 +34,8 @@
 
 ## 第一次：你做什么
 
-1. 共同分支发布后，将此仓库链接发给队友，队友把自己的 GitHub 用户名发给你。
-2. 打开仓库 → Settings → Collaborators（可能显示 Collaborators and teams / Manage access）→ Add people → 搜用户名 → 邀请。私有仓库不能只发链接就让队友读取。
+1. 用户自行邀请：确认队友自己的GitHub用户名，不共享本人账号。
+2. 打开[仓库邀请页](https://github.com/ruijin-bai/zhimou-gongbi/settings/access) → Add people → 搜用户名 → 邀请。私有仓库不能只发链接就让队友读取。个人私有仓库协作者具有写权限；当前方案无法将其限定为“可推任务分支但绝不能合并main”，不能把双方约定当成服务器权限限制。
 3. 队友在自己的 GitHub 通知或邮件中接受邀请。回到 Settings 查看实际权限，不共享你的密码或令牌。
 4. GitHub 默认分支维持 `main`；新的 main 是本次最新代码的全新起点。旧 GitHub 代码不再作为开发基线。
 5. 私有仓库分支保护取决于账号方案；若支持，对 main 启用：要求 PR、1人批准、最后提交后重新批准、讨论全部解决、必需 CI。检查名称为 `secret-scan`、`collaboration-boundary`、`frontend`、`backend-sqlite`、`backend-postgres`，以首轮云端实际显示为准。若不支持，继续保持私有，通过两人约定执行，不能宣称硬保护已生效。
@@ -96,7 +96,7 @@ pwsh -NoProfile -File tools/team/team.ps1 -Action DbStop
 
 ## 每天开始：先同步，再做一个小任务
 
-先在 GitHub Issues 新建任务并认领，至少写：解决什么问题、负责人、精确文件范围、验收案例。用本目录 task-template.md。两人确认没有抢同一文件再开工。
+先在[GitHub任务入口](https://github.com/ruijin-bai/zhimou-gongbi/issues/new/choose)选择“两人协作任务”并认领，至少写：解决什么问题、负责人、精确文件范围、验收案例；指定另一人为复核人。可用本目录task-template.md起草。任务状态标签按进展选一个：`状态:待认领`、`状态:开发中`、`状态:待复核`或`状态:阻塞`；共享API/依赖或迁移另标`范围:共享接口`、`范围:数据库迁移`。标签由双方维护，不自动代表验收通过；实际验收后关闭Issue。两人确认没有抢同一文件再开工。
 
 工作区必须干净；若 `git status` 显示改动，先完成当前任务或保存为自己的提交，不能 reset/clean 丢掉它们。然后：
 
@@ -171,7 +171,7 @@ gh pr create --base main --head codex/teammate-image-filter --title "具体问�
 2. 等所有必需 CI 通过；红的打开 Details，按错误定位返工，不取消门槛。
 3. 在独立复核目录或个人干净工作区检出队友分支，实际跑一个有区分度的案例；UI 要在浏览器操作。
 4. 需要返工就在 PR 评论具体文件、现象和预期；队友在同一分支提交、push，PR 会自动更新。
-5. 通过后你 Approve/确认独立验收，再点 Merge（建议 Create a merge commit，保留任务关系；合并目的地是 main，不自动部署）。有冲突先协调，由一人处理，不能整文件覆盖另一人的成果。
+5. 通过后由另一人Approve、负责人确认独立验收，再点Merge（仓库只允许Create a merge commit，保留提交和任务关系；合并目的地是main，不自动部署）。当前服务器不强制批准/CI，须本人实际检查。仓库允许Update branch以合入main的新变更，并在合并后自动删除该任务分支；更新后重新核对CI和批准。自己的PR不能由自己Approve。有冲突先协调，由一人处理，不能整文件覆盖另一人的成果。
 6. 双方按“每天开始”重新同步共同分支，下一任务再开新分支。不要在已合入的旧任务分支继续堆改动。
 
 正在做的长任务需要取回共同分支更新时，先提交自己的进度，再 `git fetch origin`、`git merge origin/main`，处理冲突后重新验证；不使用 force push。涉及新接口先合接口 PR，再让依赖它的页面同步继续。

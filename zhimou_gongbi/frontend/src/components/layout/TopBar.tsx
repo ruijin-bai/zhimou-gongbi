@@ -23,7 +23,7 @@ const TopBar: React.FC<TopBarProps> = ({ onMenuClick, sidebarWidth }) => {
   const location = useLocation()
   const { user, logout } = useAuth()
   const { requestNavigation } = useUIContext()
-  const { projects, currentProject, setCurrentProject, canSwitchProject, noProjectAssigned, loading } = useProject()
+  const { projects, currentProject, setCurrentProject, canSwitchProject, noProjectAssigned, loading, error } = useProject()
   const [anchorEl, setAnchorEl] = React.useState<HTMLElement | null>(null)
 
   const handleLogout = () => {
@@ -103,10 +103,10 @@ const TopBar: React.FC<TopBarProps> = ({ onMenuClick, sidebarWidth }) => {
           <Select
             value={currentProject?.id || ''}
             onChange={handleProjectChange}
-            disabled={!canSwitchProject}
+            disabled={!canSwitchProject || loading || !!error}
             displayEmpty
             renderValue={(value) => {
-              if (!value) return <span style={{ color: '#5A6675' }}>{loading ? '项目加载中...' : noProjectAssigned ? '未分配项目，请联系管理员' : '选择项目...'}</span>
+              if (!value) return <span style={{ color: '#5A6675' }}>{loading ? '项目加载中...' : error ? '项目读取失败' : noProjectAssigned ? '未分配项目，请联系管理员' : '选择项目...'}</span>
               const p = projects.find((p) => p.id === value)
               return (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, overflow: 'hidden' }}>

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState, useRef } from 'react'
 import {
   Box, Button, Grid, Stack, Table, TableBody, TableCell, TableHead, TableRow,
-  Typography, Paper, Chip,
+  Typography, Paper, Chip, useMediaQuery, useTheme,
 } from '@mui/material'
 import { useNavigate } from 'react-router-dom'
 import { warningsApi, type WarningItem } from '../../api/warnings'
@@ -27,6 +27,7 @@ const ExecutiveHome: React.FC = () => {
   const { currentProject, projects, projectKey } = useProject()
   const projectId = currentProject?.id
   const navigate = useNavigate()
+  const mobile = useMediaQuery(useTheme().breakpoints.down('sm'))
   const [detailsOpen, setDetailsOpen] = useState(false)
   const currentScope = useRef(projectId)
   currentScope.current = projectId
@@ -69,14 +70,22 @@ const ExecutiveHome: React.FC = () => {
 
   const mine = compare.find((c) => c.project_id === projectId && c.project_id !== undefined)
   const multiProject = compare.length > 1
+  const severityLabel = (w: WarningItem) => ({ critical: '严重', warning: '警告', info: '提示' })[w.severity]
+  const statusLabel = (w: WarningItem) => ({ open: '待确认', acknowledged: '已确认', in_progress: '处置中', pending_review: '待复查', closed: '已关闭', dismissed: '已排除' })[w.status]
 
   return (
     <Box>
+      <Paper variant="outlined" sx={{ p: 2, mb: 2 }}><Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} alignItems={{ sm: 'center' }}><Box sx={{ flex: 1 }}><Typography fontWeight={700}>施工任务 · 把履约判断落实到依据</Typography><Typography variant="body2" color="text.secondary" sx={{ mt: .5 }}>核对P6计划、现场影像与批准量，跟进关联风险，再回查周期报告。</Typography></Box><Button variant="outlined" onClick={() => navigate('/project-control/ledger?view=tasks')}>查看任务履约链</Button></Stack></Paper>
       <Paper variant="outlined" sx={{ p: 2, mb: 2 }}><Stack direction="row" gap={2} alignItems="center" flexWrap="wrap"><Box sx={{ flex: 1 }}><Typography fontWeight={700}>先把风险交到责任人手里</Typography><Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>核对责任人、处置期限与证据，持续跟进到复查关闭。</Typography></Box><Button variant="contained" onClick={() => navigate('/project-control/warnings')}>进入处置台</Button></Stack></Paper>
       <SectionCard title="优先跟进的预警" hint="按严重程度与期限排序，显示最近取数中的优先事项" flush sx={{ mb: 2 }}>
-        {riskLoading ? <LoadingRows /> : riskError ? <EmptyHint text="预警取数失败" action={<MoreLink to="/project-control/warnings" text="打开预警台重试" />} /> : risks.length ? <Box sx={{ overflowX: 'auto' }}><Table size="small"><TableHead><TableRow><TableCell>事项与工程部位</TableCell><TableCell>责任人</TableCell><TableCell>期限</TableCell><TableCell>处置阶段</TableCell><TableCell align="right">操作</TableCell></TableRow></TableHead><TableBody>{risks.map(w => <TableRow key={w.id} hover><TableCell><Typography variant="body2" fontWeight={600}>{w.title}</Typography><Typography variant="caption" color="text.secondary">{w.subject_label || '项目事项'}</Typography></TableCell><TableCell><Typography variant="body2" color={w.owner_name ? 'text.primary' : 'warning.main'}>{w.owner_name || '未指派'}</Typography></TableCell><TableCell>{w.due_date?.slice(0, 10) || '未设置'}</TableCell><TableCell><Chip size="small" variant="outlined" label={({ open: '待确认', acknowledged: '已确认', in_progress: '处置中', pending_review: '待复查', closed: '已关闭', dismissed: '已排除' })[w.status]} /></TableCell><TableCell align="right"><Button size="small" onClick={() => navigate(`/project-control/warnings?focus=${w.id}`)}>跟进</Button></TableCell></TableRow>)}</TableBody></Table></Box> : <EmptyHint text="暂无未闭环预警" hint="未配置计划或未取得实绩时，需要继续核对数据覆盖情况" />}
+        {riskLoading ? <LoadingRows /> : riskError ? <EmptyHint text="预警取数失败" action={<MoreLink to="/project-control/warnings" text="打开预警台重试" />} /> : risks.length ? <Box data-testid="home-warning-list" sx={{ overflowX: mobile ? 'visible' : 'auto' }}>{mobile ? <Stack>{risks.map(w => <Box key={w.id} data-testid={`home-warning-${w.id}`} sx={{ px: 2, py: 1.5, borderTop: '1px solid', borderColor: 'divider', minWidth: 0 }}>
+          <Stack direction="row" spacing={1} justifyContent="space-between" alignItems="flex-start"><Typography variant="body2" fontWeight={600} sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{w.title}</Typography><Chip size="small" variant="outlined" color={w.severity === 'critical' ? 'error' : w.severity === 'warning' ? 'warning' : 'default'} label={severityLabel(w)} /></Stack>
+          <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{w.subject_label || '项目事项'}</Typography>
+          <Typography variant="body2" sx={{ mt: .75, overflowWrap: 'anywhere' }}>责任人：{w.owner_name || '未指派'} · 期限：{w.due_date?.slice(0, 10) || '未设置'}</Typography>
+          <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" sx={{ mt: .75 }}><Chip size="small" variant="outlined" label={statusLabel(w)} /><Button size="small" onClick={() => navigate(`/project-control/warnings?focus=${w.id}`)}>跟进</Button></Stack>
+        </Box>)}</Stack> : <Table size="small"><TableHead><TableRow><TableCell>事项与工程部位</TableCell><TableCell>责任人</TableCell><TableCell>期限</TableCell><TableCell>处置阶段</TableCell><TableCell align="right">操作</TableCell></TableRow></TableHead><TableBody>{risks.map(w => <TableRow key={w.id} data-testid={`home-warning-${w.id}`} hover><TableCell><Typography variant="body2" fontWeight={600}>{w.title}</Typography><Typography variant="caption" color="text.secondary">{severityLabel(w)} · {w.subject_label || '项目事项'}</Typography></TableCell><TableCell><Typography variant="body2" color={w.owner_name ? 'text.primary' : 'warning.main'}>{w.owner_name || '未指派'}</Typography></TableCell><TableCell>{w.due_date?.slice(0, 10) || '未设置'}</TableCell><TableCell><Chip size="small" variant="outlined" label={statusLabel(w)} /></TableCell><TableCell align="right"><Button size="small" onClick={() => navigate(`/project-control/warnings?focus=${w.id}`)}>跟进</Button></TableCell></TableRow>)}</TableBody></Table>}</Box> : <EmptyHint text="暂无未闭环预警" hint="未配置计划或未取得实绩时，需要继续核对数据覆盖情况" />}
       </SectionCard>
-      <Stack direction="row" gap={1.5} sx={{ mb: 2 }} flexWrap="wrap"><MoreLink to="/project-control/plan" text="核对计划偏差" /><MoreLink to="/project-control/progress-value" text="核对产值与来源" /><MoreLink to="/project-control/reports" text="查看报告交付" /></Stack>
+      <Stack direction="row" gap={1.5} sx={{ mb: 2 }} flexWrap="wrap"><MoreLink to="/project-control/plan/p6" text="核对P6计划与节点风险" /><MoreLink to="/project-control/progress-value" text="核对产值与来源" /><MoreLink to="/project-control/reports" text="查看报告交付" /></Stack>
       <Box component="details" open={detailsOpen} onToggle={event => setDetailsOpen(event.currentTarget.open)}><Typography component="summary" variant="body2" fontWeight={600} sx={{ cursor: 'pointer', mb: 2 }}>项目数据与 AI 使用记录</Typography>
       {/* ① 当前项目四个口径 —— 都是"点进去能看明细"的入口 */}
       <Grid container spacing={2} sx={{ mb: 2 }}>

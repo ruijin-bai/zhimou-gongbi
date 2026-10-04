@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, CircularProgress, Divider, Grid, Stack, Typography } from '@mui/material'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { p6RiskApi, type P6RiskAction, type P6RiskResponse } from '../../api/p6RiskApi'
 import { useClosureContext } from '../issue-warning/closureContext'
 import MeasureDecisionWorkspace from '../decision/MeasureDecisionWorkspace'
@@ -9,6 +9,7 @@ import P6RiskActionDialog from './P6RiskActionDialog'
 import P6ImpactMap from './P6ImpactMap'
 import { sameFactCutoff, taskEvidenceLink } from '../../utils/taskEvidenceContext'
 import { useUIContext } from '../../store/UIContext'
+import { withReturnContext } from '../../utils/returnContext'
 
 const number = (value: number | null | undefined, suffix = '') => value == null || !Number.isFinite(value)
   ? '未取得' : `${value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}${suffix}`
@@ -33,6 +34,7 @@ export default function P6RiskPanel({ projectId, importId, taskId, asOf, factCut
 }) {
   const { key, projectId: currentProjectId, user, isCurrent } = useClosureContext()
   const navigate = useNavigate()
+  const location = useLocation()
   const { requestNavigation } = useUIContext()
   const scope = `${key}:${projectId}:${importId}:${taskId}:${asOf}:${factCutoff || ''}:${refreshKey}`
   const liveScope = useRef(scope)
@@ -81,6 +83,10 @@ export default function P6RiskPanel({ projectId, importId, taskId, asOf, factCut
   const taskButton = (id: string) => <Button key={id} size="small" disabled={actionBusy} onClick={() => { if (isCurrent(key) && liveScope.current === scope) onTaskChange(id) }}>{nodeName(id)}</Button>
   const missing = data.missing_inputs.join('；') || '完整工作日历与计划曲线尚未核定，影响天数和完工日期待核。'
   const evidenceLink = taskEvidenceLink({ projectId, importId, taskId, asOf: data.as_of, factCutoff: data.fact_cutoff, workTaskIds: data.evidence_refs.work_task_ids })
+  const sourceParams = new URLSearchParams(location.search)
+  sourceParams.set('import_id', importId); sourceParams.set('risk_task_id', taskId)
+  sourceParams.set('as_of', data.as_of); sourceParams.set('fact_cutoff', data.fact_cutoff)
+  const riskReturn = `/project-control/plan/p6?${sourceParams}`
   return <Stack spacing={2} sx={{ minWidth: 0 }} aria-label="关键节点研判结果">
     <Box sx={{ borderLeft: '3px solid', borderColor: data.severity === 'critical' ? 'error.main' : data.severity === 'warning' ? 'warning.main' : 'primary.main', pl: 1.5 }}>
       <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
@@ -113,7 +119,7 @@ export default function P6RiskPanel({ projectId, importId, taskId, asOf, factCut
     <Box>
       <Typography variant="subtitle2">先核对实绩来源</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ my: .75 }}>沿本次研判关联的施工任务，核对批准量、来源日报及影像；保留同一施工日期与事实截点，回查后可返回当前计划版本和作业。</Typography>
-      {evidenceLink ? <Button size="small" variant="outlined" disabled={actionBusy} onClick={() => { if (isCurrent(key) && liveScope.current === scope) requestNavigation(() => navigate(evidenceLink)) }}>核对批准实绩与证据</Button> : <Typography variant="body2" color="warning.dark">未取得可回查的施工任务或固定截点；请先核定计划关联，不能据此猜配实绩。</Typography>}
+      {evidenceLink ? <Button size="small" variant="outlined" disabled={actionBusy} onClick={() => { if (isCurrent(key) && liveScope.current === scope) requestNavigation(() => navigate(withReturnContext(evidenceLink, riskReturn))) }}>核对批准实绩与证据</Button> : <Typography variant="body2" color="warning.dark">未取得可回查的施工任务或固定截点；请先核定计划关联，不能据此猜配实绩。</Typography>}
     </Box>
     <Box>
       <Typography variant="subtitle2">经理下一步</Typography>
@@ -124,7 +130,9 @@ export default function P6RiskPanel({ projectId, importId, taskId, asOf, factCut
       {!canRegister && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>当前角色只读研判，请由具备权限的项目管理人员办理。</Typography>}
     </Box>
     <MeasureDecisionWorkspace key={scope} projectId={projectId} importId={importId} taskId={taskId} asOf={data.as_of} factCutoff={data.fact_cutoff} workTaskName={taskLabel(data)} canRegister={canRegister} onBusyChange={reportBusy} />
-    {saved?.scope === scope && <Alert severity="success" action={<Button color="inherit" size="small" onClick={() => navigate(`/issues?issue_id=${encodeURIComponent(saved.id)}`)}>查看办理</Button>}>协调事项已登记，后续处置和复核在现场整改留痕。</Alert>}
+    {saved?.scope === scope && <Alert severity="success" action={<Button color="inherit" size="small" disabled={actionBusy} onClick={() => {
+      if (isCurrent(key) && liveScope.current === scope) requestNavigation(() => navigate(withReturnContext(`/issues?issue_id=${encodeURIComponent(saved.id)}`, riskReturn)))
+    }}>查看办理</Button>}>协调事项已登记，后续处置和复核在现场整改留痕。</Alert>}
     <Accordion disableGutters elevation={0} sx={{ '&:before': { display: 'none' } }}>
       <AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="caption">核查依据与读取边界</Typography></AccordionSummary>
       <AccordionDetails><Stack spacing={.75}>

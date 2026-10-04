@@ -1,6 +1,6 @@
 /** Q02 isolated component replay. Actual components/providers, synthetic APIs only. */
 import assert from 'node:assert/strict'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile, rename, rmdir } from 'node:fs/promises'
 import { resolve, relative } from 'node:path'
 import { chromium } from 'playwright'
 
@@ -8,11 +8,13 @@ const requestedOrigin = new URL(process.env.NARRATIVE_TEST_ORIGIN || 'http://127
 assert.ok(requestedOrigin.protocol === 'http:' && requestedOrigin.hostname === '127.0.0.1' && !requestedOrigin.username && !requestedOrigin.password && requestedOrigin.pathname === '/' && !requestedOrigin.search && !requestedOrigin.hash, 'Only an explicit loopback frontend origin is permitted')
 const origin = requestedOrigin.origin
 const runId = new Date().toISOString().replace(/[:.]/g, '-')
-const output = resolve('output/playwright/narrative-grounding-tests', runId)
+const output = resolve('../../output/playwright/narrative-grounding-tests', runId)
+const runtimeOutput = resolve('output/playwright/narrative-grounding-tests', runId)
 await mkdir(output, { recursive: true })
-const runtimePath = `/${relative(process.cwd(), output).replaceAll('\\', '/')}/index.html`
-await writeFile(resolve(output, 'index.html'), '<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>B05 隔离组件验收</title></head><body><div id="root"></div><script type="module" src="./harness.tsx"></script></body></html>', 'utf8')
-await writeFile(resolve(output, 'harness.tsx'), `import React, {useEffect, useState} from 'react'
+await mkdir(runtimeOutput, { recursive: true })
+const runtimePath = `/${relative(process.cwd(), runtimeOutput).replaceAll('\\', '/')}/index.html`
+await writeFile(resolve(runtimeOutput, 'index.html'), '<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>B05 隔离组件验收</title></head><body><div id="root"></div><script type="module" src="./harness.tsx"></script></body></html>', 'utf8')
+await writeFile(resolve(runtimeOutput, 'harness.tsx'), `import React, {useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {BrowserRouter, useLocation} from 'react-router-dom'
 import {ThemeProvider, CssBaseline, Box, Button, Stack, TextField, Typography} from '@mui/material'
@@ -20,6 +22,7 @@ import theme from '/src/theme/theme'
 import {AuthProvider} from '/src/store/AuthContext'
 import {ProjectProvider, useProject} from '/src/store/ProjectContext'
 import {useAuth} from '/src/hooks/useAuth'
+import {UIProvider} from '/src/store/UIContext'
 import AINarrativePanel from '/src/components/report/AINarrativePanel'
 const fixture = (window as any).__NARRATIVE_FIXTURE__
 function Workbench() {
@@ -53,7 +56,7 @@ function Workbench() {
       onApplyNextPlan={text => {setPlan(text); setApplied(n => n+1)}} />}
   </Box>
 }
-createRoot(document.getElementById('root')!).render(<React.StrictMode><ThemeProvider theme={theme}><CssBaseline /><BrowserRouter><AuthProvider><ProjectProvider><Workbench /></ProjectProvider></AuthProvider></BrowserRouter></ThemeProvider></React.StrictMode>)
+createRoot(document.getElementById('root')!).render(<React.StrictMode><ThemeProvider theme={theme}><CssBaseline /><BrowserRouter><AuthProvider><ProjectProvider><UIProvider><Workbench /></UIProvider></ProjectProvider></AuthProvider></BrowserRouter></ThemeProvider></React.StrictMode>)
 `, 'utf8')
 
 const projects = [
@@ -224,9 +227,9 @@ try {
     assert.equal((await page.locator('body').innerText()).includes(taskId), false)
     assert.equal((await page.locator('body').innerText()).includes('frozen_facts_v2'), false)
     const checks = [
-      { name: '依据：本期批准净量', value: '25 m³', fact: current.claims[0].measurements[0].measurement_id, source: taskId, destination: '/project-control/ledger?view=tasks', typed: true },
-      { name: '依据：完成情况', value: '现场人工记录：交接面待复核', fact: `daily_log:${sourceId}#completion`, source: sourceId, destination: `/daily-logs?log_id=${sourceId}` },
-      { name: '依据：截点配置目标量', value: '100 m³', fact: current.claims[2].measurements[0].measurement_id, source: taskId, destination: '/project-control/ledger?view=tasks', typed: true },
+      { name: '依据：本期批准净量', value: '25 m³', fact: current.claims[0].measurements[0].measurement_id, source: taskId, destination: `/project-control/ledger?view=tasks&focus_task_id=${taskId}`, typed: true },
+      { name: '依据：完成情况', value: '现场人工记录：交接面待复核', fact: `daily_log:${sourceId}#completion`, source: sourceId, destination: `/daily-logs/${sourceId}` },
+      { name: '依据：截点配置目标量', value: '100 m³', fact: current.claims[2].measurements[0].measurement_id, source: taskId, destination: `/project-control/ledger?view=tasks&focus_task_id=${taskId}`, typed: true },
     ]
     for(const check of checks) {
       await page.getByRole('button', { name: check.name, exact: true }).click()
@@ -237,8 +240,14 @@ try {
       assert.ok((await dialog.innerText()).includes(check.fact))
       assert.ok((await dialog.innerText()).includes(check.source))
       if(check.typed) { assert.ok((await dialog.innerText()).includes('施工截至：2026-10-01')); assert.ok((await dialog.innerText()).includes('已知事实截至：2026-10-01T20:00:00')) }
-      await dialog.getByRole('button', { name: '核对业务记录', exact: true }).click()
+      await dialog.getByRole('button', { name: check.typed ? '核对当前施工任务' : '核对当前日报', exact: true }).click()
       await page.getByTestId('route').filter({ hasText: check.destination }).waitFor()
+      if (check.typed) {
+        const query = new URL(page.url()).searchParams
+        assert.equal(query.get('project_id'), projects[0].id)
+        assert.equal(query.get('as_of'), '2026-10-01')
+        assert.equal(query.get('fact_cutoff'), '2026-10-01T20:00:00')
+      }
     }
     await screenshot(page, 'claims-desktop.png'); await clean(s)
   })
@@ -369,13 +378,14 @@ try {
     assert.equal(await page.getByRole('button', { name: '依据：本期已计价金额', exact: true }).count(), 2)
     await page.getByText('25 USD', { exact: true }).waitFor(); await page.getByText('5 NGN', { exact: true }).waitFor()
     assert.equal(await page.getByText('当前报告项目范围', { exact: true }).count(), 2)
-    assert.equal((await page.locator('body').innerText()).includes('此缺口不归属于单一任务、来源或币种'), true)
+    assert.equal(await page.getByText('本期报告全范围缺价 2 条；各币种仅列已计价金额，不代表支付或结算。', { exact: true }).count(), 1)
     assert.equal((await page.locator('body').innerText()).includes('30 USD'), false)
     const buttons = page.getByRole('button', { name: '依据：本期已计价金额', exact: true })
     for(const [index, row] of [usd, ngn].entries()) {
       await buttons.nth(index).click()
       const dialog = page.getByRole('dialog')
       await dialog.getByText(`${row.value} ${row.currency}`, { exact: true }).waitFor()
+      assert.ok((await dialog.innerText()).includes('此缺口不归属于单一任务、来源或币种'))
       await dialog.getByRole('button', { name: '查看追溯信息' }).click()
       await dialog.getByText('施工任务：不归属于单一任务', { exact: false }).first().waitFor()
       assert.ok((await dialog.innerText()).includes('施工任务：不归属于单一任务'))
@@ -416,6 +426,8 @@ try {
   const passed = results.filter(r => r.passed).length
   const summary = { evidence_scope: 'Actual AINarrativePanel and NarrativeClaimSources with actual AuthProvider/ProjectProvider/useAuth/BrowserRouter/theme; isolated component harness, not full App or real model invocation', origin, passed, failed: results.length - passed, case_groups: results.length, results, network: { all_api_explicitly_mocked: true, unmatched_api: sessions.flatMap(s => s.state.unmatched), external_requests: sessions.flatMap(s => s.state.external) }, output }
   await writeFile(resolve(output, 'summary.json'), JSON.stringify(summary, null, 2), 'utf8')
+  for (const file of ['index.html', 'harness.tsx']) await rename(resolve(runtimeOutput, file), resolve(output, file))
+  await rmdir(runtimeOutput)
   console.log(JSON.stringify({ passed, failed: summary.failed, output }))
   if(summary.failed || summary.network.unmatched_api.length || summary.network.external_requests.length) process.exitCode = 1
 }

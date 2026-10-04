@@ -1,9 +1,14 @@
 /** M03/M04 real React UI with synthetic transport; every API intercepted. */
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
 
-const base = 'http://127.0.0.1:3926'
+const base = process.env.TASK_UI_BASE || 'http://127.0.0.1:3926'
 const origin = new URL(base).origin
+assert.ok(['127.0.0.1', 'localhost'].includes(new URL(base).hostname), 'Only a loopback frontend is allowed')
+const output = resolve('../../output/playwright/daily-task-flow')
+await mkdir(output, { recursive: true })
 const browser = await chromium.launch()
 const project = { id: 'task-project-a', name: '任务隔离项目 A', code: 'TASK-A', is_active: true, status: 'active' }
 const projectB = { ...project, id: 'task-project-b', name: '任务隔离项目 B', code: 'TASK-B' }
@@ -16,7 +21,7 @@ const cases = []
 
 function deferred() { let resolve; const promise = new Promise(r => { resolve = r }); return { promise, resolve } }
 async function session(role = 'manager', options = {}) {
-  const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1440, height: 1050 }, timezoneId: 'Africa/Lagos' })
+  const context = await browser.newContext({ serviceWorkers: 'block', viewport: options.mobile ? { width: 390, height: 844 } : { width: 1440, height: 1050 }, timezoneId: 'Africa/Lagos' })
   const user = { id: `synthetic-${role}`, role, username: `test-${role}`, full_name: '隔离测试人员', project_id: project.id, project_ids: [project.id, projectB.id] }
   await context.addInitScript(({ user, origin, draft }) => {
     if (location.origin !== origin) return
@@ -74,16 +79,19 @@ async function session(role = 'manager', options = {}) {
       return json({ mapping_id: removeMapping[1], status: 'removed' })
     }
     if (p === '/ledger/task-center') {
-      const items = scopedTasks().map(item => ({ ...item, work_task_id: item.id, actuals: [], actual_total: null, evidence: { daily_log_count: 0, image_count: 0, has_evidence: false }, todos: [], data_gaps: ['无已发布实绩'], report_hint: '合成验收数据', source_kind: 'synthetic' }))
-      return json({ project_id: projectId, as_of: null, fact_cutoff: null, items, summary: { task_count: items.length, without_actual: items.length, without_evidence: items.length, with_todos: 0 }, notes: [] })
+      const ids = url.searchParams.getAll('work_task_id')
+      const items = scopedTasks().filter(item => !ids.length || ids.includes(item.id)).map(item => ({ ...item, work_task_id: item.id, actuals: [], actual_total: null, evidence: { daily_log_count: 0, image_count: 0, has_evidence: false }, todos: [], data_gaps: ['无已发布实绩'], report_hint: '合成验收数据', source_kind: 'synthetic' }))
+      return json({ project_id: projectId, as_of: url.searchParams.get('as_of'), fact_cutoff: url.searchParams.get('fact_cutoff'), items, summary: { task_count: items.length, without_actual: items.length, without_evidence: items.length, with_todos: 0 }, notes: [] })
     }
+    const entries = p.match(/^\/ledger\/tasks\/([^/]+)\/entries$/)
+    if (entries) return json({ project_id: projectId, work_task_id: entries[1], as_of: url.searchParams.get('as_of'), fact_cutoff: url.searchParams.get('fact_cutoff'), items: [], offset: Number(url.searchParams.get('offset') || 0), has_more: false })
     if (p === '/p6/imports') return json([{ id: 'p6-import-uuid', file_name: 'baseline.xer', xer_project_name: '计划基线', imported_at: '2026-06-01T00:00:00Z', project_id: project.id, task_count: 1, aligned_count: 0 }])
     if (p === '/p6/tasks') return json({ items: [{ id: 'p6-task-internal-uuid', task_id: 'source-number-17', task_code: 'P6-A100', task_name: '权威计划作业', excluded: false, wbs_path: 'A' }] })
     if (p === '/daily-logs/report-candidates') {
       state.logs[logTemplate.id].date = url.searchParams.get('date') || logTemplate.date
       return json({ target_date: state.logs[logTemplate.id].date, total: 1, filled_today: 1, plan_week_note: '', candidates: [{ workpoint_id: wp.id, name: wp.name, code: wp.code, filled_today: true, source: 'today', source_label: '今日已有', existing_log_id: logTemplate.id, log_status: 'draft' }] })
     }
-    if (p === '/daily-logs' && method === 'GET') { const logs = Object.values(state.logs).filter(log => log.project_id === projectId); return json({ items: logs, total: logs.length, page: 1, page_size: 100 }) }
+    if (p === '/daily-logs' && method === 'GET') { const logs = Object.values(state.logs).filter(log => log.project_id === projectId && (!url.searchParams.get('status') || log.status === url.searchParams.get('status'))); return json({ items: logs, total: logs.length, page: 1, page_size: 100 }) }
     if (p === '/daily-logs' && method === 'POST') {
       const body = req.postDataJSON(), id = 'task-log-created'
       state.logs[id] = { ...structuredClone(logTemplate), quantity_done: null, quantity_unit: null, id, ...body }
@@ -93,6 +101,7 @@ async function session(role = 'manager', options = {}) {
     const daily = p.match(/^\/daily-logs\/([^/]+)(?:\/(.*))?$/)
     if (daily && state.logs[daily[1]]) {
       const log = state.logs[daily[1]]
+      if (daily[2] === 'evidence-reviews') return json([])
       if (daily[2] === 'readiness') return json(options.readiness || { ready: true, missing: [], image_count: 0, ledger_ready: true, ledger_missing: [] })
       if (daily[2] === 'submit') { log.status = 'pending_review'; return json(log) }
       if (!daily[2] && method === 'PATCH') {
@@ -100,7 +109,10 @@ async function session(role = 'manager', options = {}) {
         Object.assign(log, req.postDataJSON()); log.version += 1; log.updated_at = `2026-06-02T12:00:${String(++state.serial).padStart(2, '0')}Z`
         return json(log)
       }
-      if (!daily[2] && method === 'GET') return json(log)
+      if (!daily[2] && method === 'GET') {
+        if (options.refreshFailAfterSubmit && log.status === 'pending_review') return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 503, message: '合成提交后详情刷新失败' }) })
+        return json(log)
+      }
     }
     if (method === 'GET') return json({ items: [], total: 0 })
     return route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ code: 422, message: `Synthetic test rejects unhandled write ${p}` }) })
@@ -165,10 +177,127 @@ try {
       await s.page.getByRole('combobox', { name: '本次施工任务', exact: false }).waitFor().catch(async e => { console.log(JSON.stringify({ url: s.page.url(), errors: s.state.errors, body: await s.page.locator('body').innerText() })); throw e })
       assert.match(s.page.url(), /work_task_id=work-task-b/)
       await s.page.getByRole('button', { name: '核对并填写', exact: true }).click()
-      await s.page.waitForURL('**/daily-logs/task-log-created')
+      await s.page.waitForURL(url => url.pathname === '/daily-logs/task-log-created')
+      assert.equal(new URL(new URL(s.page.url()).searchParams.get('from'), origin).searchParams.get('focus_task_id'), taskB.id)
       const create = s.state.writes.find(write => write.path === '/daily-logs' && write.method === 'POST')
       assert.equal(create.payload.work_task_id, taskB.id)
       assert.equal(s.state.logs['task-log-created'].quantity_done, null)
+    } finally { await s.context.close() }
+  })
+  const sourceQuery = () => new URLSearchParams({ view: 'tasks', as_of: logTemplate.date, fact_cutoff: '2026-06-02T10:12:13.123456Z', include_closed: 'true' })
+  const taskSource = id => { const query = sourceQuery(); query.set('focus_task_id', id); query.set('source_offset', '0'); return `/project-control/ledger?${query}` }
+  const returnButton = s => s.page.getByRole('button', { name: '← 返回来源工作区', exact: true })
+  const verifySource = (s, id) => {
+    const query = new URL(s.page.url()).searchParams
+    assert.equal(query.get('focus_task_id'), id); assert.equal(query.get('as_of'), logTemplate.date); assert.equal(query.get('fact_cutoff'), '2026-06-02T10:12:13.123456Z'); assert.equal(query.get('include_closed'), 'true'); assert.deepEqual(query.getAll('work_task_id'), [])
+    assert.deepEqual(s.state.external, []); assert.deepEqual(s.state.errors, [])
+  }
+  for (const mobile of [false, true]) await run(`P02 task diary saves confirmed input submits then returns to exact task ${mobile ? '390' : '1440'}`, async () => {
+    const s = await session('project_manager', { mobile })
+    try {
+      await s.page.goto(`${base}/project-control/ledger?${sourceQuery()}`)
+      await s.page.getByTestId(`task-row-${taskB.id}`).getByRole('button', { name: '记录本任务', exact: true }).click()
+      const incoming = new URL(s.page.url()).searchParams
+      assert.equal(incoming.get('work_task_id'), taskB.id); assert.equal(incoming.get('date'), logTemplate.date)
+      const from = incoming.get('from'); assert.equal(from, taskSource(taskB.id))
+      await returnButton(s).click(); await s.page.getByRole('dialog', { name: '施工任务核对', exact: true }).waitFor(); verifySource(s, taskB.id)
+      assert.equal(s.state.writes.length, 0, 'Entering/cancelling cannot create a record')
+      await s.page.getByRole('button', { name: '返回清单', exact: true }).click()
+      await s.page.getByTestId(`task-row-${taskB.id}`).getByRole('button', { name: '记录本任务', exact: true }).click()
+      await s.page.getByRole('button', { name: '核对并填写', exact: true }).click()
+      await s.page.waitForURL(url => url.pathname === '/daily-logs/task-log-created')
+      assert.equal(new URL(s.page.url()).searchParams.get('from'), from)
+      const quantity = s.page.getByRole('spinbutton', { name: '完成工程量', exact: true })
+      await quantity.waitFor(); assert.equal(await quantity.inputValue(), '', 'New quantity stays unknown')
+      await quantity.fill('3.5'); await s.page.getByRole('combobox', { name: '工程量单位', exact: true }).fill('m³')
+      await returnButton(s).click(); const guard = s.page.getByRole('dialog', { name: '内容尚未保存', exact: true }); await guard.waitFor()
+      await guard.getByRole('button', { name: '继续编辑', exact: true }).click(); assert.equal(await quantity.inputValue(), '3.5')
+      await s.page.getByRole('button', { name: '提交复核', exact: true }).click()
+      await s.page.getByText(/已提交复核，等待有权限的人员独立核对/).waitFor()
+      assert.equal(new URL(s.page.url()).pathname, '/daily-logs/task-log-created'); assert.equal(new URL(s.page.url()).searchParams.get('from'), from)
+      assert.equal(await s.page.getByRole('button', { name: '保存草稿', exact: true }).count(), 0)
+      assert.equal(await s.page.getByRole('button', { name: '提交复核', exact: true }).count(), 0)
+      assert.equal(s.state.logs['task-log-created'].status, 'pending_review')
+      const changes = s.state.writes.filter(w => w.path.startsWith('/daily-logs'))
+      assert.deepEqual(changes.map(w => [w.method, w.path]), [['POST', '/daily-logs'], ['PATCH', '/daily-logs/task-log-created'], ['POST', '/daily-logs/task-log-created/submit']])
+      assert.equal(changes[0].payload.work_task_id, taskB.id); assert.equal(changes[1].payload.work_task_id, taskB.id); assert.equal(changes[1].payload.quantity_done, 3.5)
+      assert.ok(await s.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+      await returnButton(s).scrollIntoViewIfNeeded()
+      await s.page.screenshot({ path: resolve(output, `submitted-task-diary-${mobile ? '390' : '1440'}.png`), animations: 'disabled' })
+      const diaryPath = new URL(s.page.url()).pathname + new URL(s.page.url()).search
+      await s.page.getByRole('button', { name: '进入证据复核', exact: true }).click()
+      await s.page.getByTestId('review-queue-item-task-log-created').waitFor()
+      await s.page.getByText('3.5 m³', { exact: true }).waitFor()
+      const reviewQuery = new URL(s.page.url()).searchParams
+      assert.equal(reviewQuery.get('focus'), 'task-log-created'); assert.equal(reviewQuery.get('from'), diaryPath)
+      await returnButton(s).click(); await s.page.getByText(/当前记录尚未成为批准实绩/).waitFor()
+      assert.equal(s.state.writes.length, 3, 'Opening/returning from review cannot approve or publish')
+      await returnButton(s).click(); await s.page.getByRole('dialog', { name: '施工任务核对', exact: true }).waitFor(); verifySource(s, taskB.id)
+    } finally { await s.context.close() }
+  })
+  await run('P02 opening same-task existing diary retains source without creating or rebinding another process', async () => {
+    const s = await session('project_manager')
+    try {
+      await s.page.goto(`${base}/daily-logs/new?${new URLSearchParams({ project_id: project.id, workpoint: wp.id, work_task_id: task.id, date: logTemplate.date, from: taskSource(task.id) })}`)
+      await s.page.getByRole('button', { name: '核对并填写', exact: true }).click(); await s.page.waitForURL(url => url.pathname === `/daily-logs/${logTemplate.id}`)
+      assert.equal(new URL(s.page.url()).searchParams.get('from'), taskSource(task.id)); assert.equal(s.state.writes.length, 0)
+      await returnButton(s).click(); await s.page.getByRole('dialog', { name: '施工任务核对', exact: true }).waitFor(); verifySource(s, task.id)
+    } finally { await s.context.close() }
+  })
+  await run('P02 acknowledged submit remains read-only if latest detail refresh fails and explicit retry recovers', async () => {
+    const options = { refreshFailAfterSubmit: true }, s = await session('project_manager', options)
+    try {
+      await s.page.goto(`${base}/daily-logs/${logTemplate.id}?${new URLSearchParams({ from: taskSource(task.id) })}`)
+      await s.page.getByRole('button', { name: '提交复核', exact: true }).click()
+      await s.page.getByText(/未能刷新最新日报/).waitFor(); await s.page.getByText(/当前记录尚未成为批准实绩/).waitFor()
+      assert.equal(new URL(s.page.url()).pathname, `/daily-logs/${logTemplate.id}`)
+      assert.equal(await s.page.getByRole('button', { name: '保存草稿', exact: true }).count(), 0); assert.equal(await s.page.getByRole('button', { name: '提交复核', exact: true }).count(), 0)
+      assert.equal(s.state.writes.length, 1); assert.equal(s.state.writes[0].path, `/daily-logs/${logTemplate.id}/submit`)
+      options.refreshFailAfterSubmit = false; await s.page.getByRole('button', { name: '重试刷新', exact: true }).click()
+      await s.page.getByText(/当前记录尚未成为批准实绩/).waitFor(); await returnButton(s).click()
+      await s.page.getByRole('dialog', { name: '施工任务核对', exact: true }).waitFor(); verifySource(s, task.id); assert.equal(s.state.writes.length, 1)
+    } finally { await s.context.close() }
+  })
+  await run('P02 source return stays available through explicit workpoint reselection', async () => {
+    const s = await session('project_manager')
+    try {
+      await s.page.goto(`${base}/daily-logs/new?${new URLSearchParams({ project_id: project.id, workpoint: wp.id, work_task_id: task.id, date: logTemplate.date, from: taskSource(task.id) })}`)
+      await s.page.getByRole('button', { name: '选择其他分项', exact: true }).click()
+      const query = new URL(s.page.url()).searchParams
+      assert.equal(query.get('from'), taskSource(task.id)); assert.equal(query.has('work_task_id'), false); assert.equal(query.has('workpoint'), false)
+      await returnButton(s).click(); await s.page.getByRole('dialog', { name: '施工任务核对', exact: true }).waitFor(); verifySource(s, task.id); assert.equal(s.state.writes.length, 0)
+    } finally { await s.context.close() }
+  })
+  await run('P02 in-flight creation disables source return until one server acknowledgement', async () => {
+    const gate = deferred(), s = await session('project_manager', { createGate: gate })
+    try {
+      await s.page.goto(`${base}/daily-logs/new?${new URLSearchParams({ project_id: project.id, workpoint: wp.id, work_task_id: taskB.id, date: logTemplate.date, from: taskSource(taskB.id) })}`)
+      const request = s.page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/daily-logs'))
+      await s.page.getByRole('button', { name: '核对并填写', exact: true }).click(); await request
+      assert.equal(await returnButton(s).isDisabled(), true); assert.equal(s.state.writes.length, 1)
+      gate.resolve(); await s.page.waitForURL(url => url.pathname === '/daily-logs/task-log-created')
+      assert.equal(new URL(s.page.url()).searchParams.get('from'), taskSource(taskB.id)); assert.equal(s.state.writes.length, 1); assert.deepEqual(s.state.external, []); assert.deepEqual(s.state.errors, [])
+    } finally { gate.resolve(); await s.context.close() }
+  })
+  await run('P02 technician submits from own diary list and returns there without management review entry', async () => {
+    const s = await session('technician', { mobile: true }), from = `/daily-logs?date=${logTemplate.date}`
+    try {
+      await s.page.goto(`${base}/daily-logs/${logTemplate.id}?${new URLSearchParams({ from })}`)
+      await s.page.getByRole('button', { name: '提交复核', exact: true }).click()
+      await s.page.getByText(/当前记录尚未成为批准实绩/).waitFor()
+      assert.equal(await s.page.getByRole('button', { name: '进入证据复核', exact: true }).count(), 0)
+      assert.equal(s.state.writes.length, 1); assert.equal(s.state.writes[0].path, `/daily-logs/${logTemplate.id}/submit`)
+      await returnButton(s).click(); await s.page.waitForURL(url => url.pathname === '/daily-logs' && url.searchParams.get('date') === logTemplate.date)
+      assert.deepEqual(s.state.errors, []); assert.deepEqual(s.state.external, [])
+    } finally { await s.context.close() }
+  })
+  await run('P02 ordinary technician submit without source retains dashboard destination', async () => {
+    const s = await session('technician')
+    try {
+      await s.page.goto(`${base}/daily-logs/${logTemplate.id}`)
+      await s.page.getByRole('button', { name: '提交复核', exact: true }).click(); await s.page.waitForURL(url => url.pathname === '/dashboard')
+      assert.equal(s.state.writes.length, 1); assert.equal(s.state.writes[0].path, `/daily-logs/${logTemplate.id}/submit`)
+      assert.deepEqual(s.state.errors, []); assert.deepEqual(s.state.external, [])
     } finally { await s.context.close() }
   })
   await run('task change preserves entered quantity/unit and save carries task binding', async () => {
@@ -436,5 +565,8 @@ try {
   })
 } finally {
   await browser.close()
-  console.log(JSON.stringify({ mode: 'real-app-synthetic-transport', base, allApiIntercepted: true, cases }, null, 2))
+  const summary = { mode: 'real-app-synthetic-transport', base, allApiIntercepted: true, cases }
+  const summaryName = process.env.TASK_UI_CASE ? `summary-${process.env.TASK_UI_CASE.replace(/[^a-zA-Z0-9_-]/g, '_')}.json` : 'summary.json'
+  await writeFile(resolve(output, summaryName), JSON.stringify(summary, null, 2))
+  console.log(JSON.stringify(summary, null, 2))
 }

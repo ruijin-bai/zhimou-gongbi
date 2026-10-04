@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, Autocomplete, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent,
-  DialogTitle, Grid, IconButton, Menu, MenuItem, Paper, Stack, TextField, Tooltip, Typography,
+  DialogTitle, Grid, IconButton, Menu, MenuItem, Pagination, Paper, Stack, TextField, Tooltip, Typography,
 } from '@mui/material'
 import SaveIcon from '@mui/icons-material/Save'
 import SendIcon from '@mui/icons-material/Send'
@@ -32,8 +32,9 @@ import { formatYuan } from '../../utils/formatMoney'
 import {
   clearDraft, evaluateDraft, saveDraft, type DailyLogDraft,
 } from '../../utils/dailyLogDraft'
-import type { DailyLogDetail, SiteImage } from '../../types'
+import type { DailyLog, DailyLogDetail, SiteImage } from '../../types'
 import EvidenceReviewPanel from './EvidenceReviewPanel'
+import { isContextReturnPath, withReturnContext } from '../../utils/returnContext'
 
 /* ------------------------------------------------------------------ */
 /* 字段定义                                                            */
@@ -114,7 +115,7 @@ const shortDate = (iso: string | null | undefined): string => {
 interface Props {
   log: DailyLogDetail
   onSaved?: () => void
-  onStatusChange?: () => void
+  onStatusChange?: (updated?: DailyLog) => void | Promise<void>
 }
 
 const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) => {
@@ -122,7 +123,7 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
   const navigate = useNavigate()
   const location = useLocation()
   const { currentProject, projectKey } = useProject()
-  const { showSnackbar, setUnsavedChanges } = useUIContext()
+  const { showSnackbar, setUnsavedChanges, requestNavigation } = useUIContext()
   const fileRef = useRef<HTMLInputElement>(null)
 
   /** 从「新建日报」页带过来的建议日量（不落库，未保存等于没填） */
@@ -137,6 +138,13 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
   const [pickerOpen, setPickerOpen] = useState(false)
   const [libraryImages, setLibraryImages] = useState<SiteImage[]>([])
   const [librarySel, setLibrarySel] = useState<string[]>([])
+  const [libraryMode, setLibraryMode] = useState<'workpoint' | 'unassigned'>('workpoint')
+  const [libraryPage, setLibraryPage] = useState(1)
+  const [libraryTotal, setLibraryTotal] = useState(0)
+  const [libraryLoading, setLibraryLoading] = useState(false)
+  const [libraryError, setLibraryError] = useState('')
+  const [libraryReload, setLibraryReload] = useState(0)
+  const libraryRequest = useRef(0)
   const [mutationBusy, setMutationBusy] = useState(false)
   const suggestionUsed = useRef<string>()
   const initializedBaseline = useRef<string>()
@@ -162,7 +170,7 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
   if (identityEpoch.current.key !== identity) identityEpoch.current = { key: identity, value: identityEpoch.current.value + 1 }
   const projectMismatch = !!log.project_id && currentProject?.id !== log.project_id
   useEffect(() => {
-    setSaving(false); setSubmitting(false); setReviewBusy(false)
+    setSaving(false); setSubmitting(false); setReviewBusy(false); setMutationBusy(false)
     return () => { identityEpoch.current.value += 1 }
   }, [identity])
   /**
@@ -178,6 +186,28 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
   const images = log.images || []
   /** 只有草稿/已退回状态允许编辑；其它状态一律只读 */
   const canEdit = canCreateRecords && ((log.status || 'draft') === 'draft' || log.status === 'returned')
+
+  useEffect(() => { setPickerOpen(false); setLibrarySel([]); libraryRequest.current += 1 }, [identity])
+  useEffect(() => {
+    const request = ++libraryRequest.current
+    setLibraryImages([]); setLibraryError(''); setLibraryTotal(0)
+    if (!pickerOpen || !log.project_id || projectMismatch) { setLibraryLoading(false); return }
+    setLibraryLoading(true)
+    imagesApi.list({ project_id: log.project_id, page: libraryPage, page_size: 24,
+      start_date: log.date, end_date: log.date,
+      ...(libraryMode === 'workpoint' ? { workpoint_id: log.workpoint_id } : { unassigned: true }),
+    }).then(res => {
+      if (request !== libraryRequest.current || identityRef.current !== identity) return
+      const bound = new Set(images.map(image => image.id))
+      setLibraryImages(res.data.items.filter(image => !bound.has(image.id)))
+      setLibraryTotal(res.data.total)
+    }).catch(e => {
+      if (request === libraryRequest.current && identityRef.current === identity) setLibraryError(errText(e, '影像库加载失败'))
+    }).finally(() => {
+      if (request === libraryRequest.current && identityRef.current === identity) setLibraryLoading(false)
+    })
+    return () => { libraryRequest.current += 1 }
+  }, [pickerOpen, libraryMode, libraryPage, libraryReload, identity, log.date, images.map(image => image.id).join(',')])
 
   useEffect(() => {
     const token = ++taskRequest.current
@@ -392,14 +422,15 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
       // 状态流转不携带表单内容；有改动必须先保存成功，避免"已提交但内容没入库"
       if (dirty && !(await handleSave())) return
       if (identityRef.current !== operationIdentity || identityEpoch.current.value !== operationEpoch || window.location.href !== operationUrl) return
-      await dailyLogsApi.submit(log.id)
+      const submitted = await dailyLogsApi.submit(log.id)
       if (identityRef.current !== operationIdentity || identityEpoch.current.value !== operationEpoch || window.location.href !== operationUrl) return
       // 已提交：本地草稿不再需要
       clearDraft(log.id)
       setDraftNotice(null)
       showSnackbar('已提交复核', 'success')
-      onStatusChange?.()
-      navigate('/dashboard')
+      await onStatusChange?.(submitted.data)
+      if (identityRef.current !== operationIdentity || identityEpoch.current.value !== operationEpoch || window.location.href !== operationUrl) return
+      if (!isContextReturnPath(new URLSearchParams(location.search).get('from') || '')) navigate('/dashboard')
     } catch (e) {
       if (identityRef.current !== operationIdentity || identityEpoch.current.value !== operationEpoch || window.location.href !== operationUrl) return
       showSnackbar(errText(e, '提交失败'), 'error')
@@ -466,29 +497,51 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
   }
 
   const openPicker = async () => {
+    if (editBusy || draftNotice) return
+    setLibraryMode('workpoint'); setLibraryPage(1); setLibraryImages([]); setLibraryError('')
     setPickerOpen(true)
     setLibrarySel([])
+  }
+
+  const handleFillRecognition = async () => {
+    if (!canEdit || editBusy || draftNotice || !images.length) return
+    const operationIdentity = identity
+    const operationEpoch = identityEpoch.current.value
+    const isCurrent = () => identityRef.current === operationIdentity && identityEpoch.current.value === operationEpoch
+    setMutationBusy(true)
     try {
-      const res = await imagesApi.list({ unassigned: true, project_id: currentProject?.id, page_size: 40 })
-      setLibraryImages((res.data as unknown as { items?: SiteImage[] })?.items || [])
-    } catch {
-      setLibraryImages([])
-    }
+      let version = log.version
+      if (dirty) {
+        if (!(await handleSave()) || !isCurrent()) return
+        version = (await dailyLogsApi.getDetail(log.id)).data.version
+      }
+      if (!isCurrent()) return
+      const res = await dailyLogsApi.fillFromRecognition(log.id, version)
+      if (!isCurrent()) return
+      showSnackbar(res.data.filled_fields.length ? `已补充 ${res.data.filled_fields.length} 个空白栏目，请人工核对` : '没有可补充的空白栏目；已有内容保留', 'info')
+      await onSaved?.()
+    } catch (e) { if (isCurrent()) showSnackbar(errText(e, '补充识别内容失败'), 'error') }
+    finally { if (isCurrent()) setMutationBusy(false) }
   }
 
   const confirmPick = async () => {
     if (librarySel.length === 0) return
     if (editBusy) return
+    const operationIdentity = identity
+    const operationEpoch = identityEpoch.current.value
+    const isCurrent = () => identityRef.current === operationIdentity && identityEpoch.current.value === operationEpoch
     setMutationBusy(true)
     try {
       if (dirty && !(await handleSave())) return
+      if (!isCurrent()) return
       await dailyLogsApi.bindImages(log.id, librarySel)
+      if (!isCurrent()) return
       showSnackbar(`已绑定 ${librarySel.length} 张影像`, 'success')
       setPickerOpen(false)
       await reloadImages()
     } catch (e) {
-      showSnackbar(errText(e, '绑定失败'), 'error')
-    } finally { setMutationBusy(false) }
+      if (isCurrent()) showSnackbar(errText(e, '绑定失败'), 'error')
+    } finally { if (isCurrent()) setMutationBusy(false) }
   }
 
   const handleUnbind = async (imageId: string) => {
@@ -577,7 +630,10 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
         <Typography variant="caption" display="block">涉及：{draftNotice.changedKeys.join('、') || '—'}</Typography>
       </Alert>}
       {status === 'returned' && <Alert severity="warning" sx={{ mb: 2 }}><b>请按退回意见修改：</b>{log.last_return?.reason || '修改后重新提交'}<Typography variant="caption" display="block">{log.last_return?.operator_name || '复核人'} {log.last_return?.returned_at?.slice(0, 16).replace('T', ' ')}</Typography></Alert>}
-      {status === 'pending_review' && <Alert severity="info" sx={{ mb: 2 }} action={canReview ? <Button onClick={() => navigate(`/review?focus=${log.id}`)}>进入证据复核</Button> : undefined}>已提交，等待复核；如需修改，请由复核人退回。</Alert>}
+      {status === 'pending_review' && <Alert severity="info" sx={{ mb: 2 }}>
+        <Box>已提交复核，等待有权限的人员独立核对。当前记录尚未成为批准实绩；如需修改，请由复核人员退回。</Box>
+        {canReview && <Button sx={{ mt: 0.75 }} disabled={editBusy} onClick={() => requestNavigation(() => navigate(withReturnContext(`/review?focus=${log.id}`, `${location.pathname}${location.search}`)))}>进入证据复核</Button>}
+      </Alert>}
       {projectMismatch && <Alert severity="warning" sx={{ mb: 2 }}>当前项目与日报项目不一致，已暂停编辑，请返回该日报所属项目。</Alert>}
       {dictionaryError && <Alert severity="info" sx={{ mb: 2 }}>{dictionaryError}</Alert>}
       <EvidenceReviewPanel logId={log.id} version={log.version} sourceKey={`${log.updated_at}:${log.status}:${log.work_task_id}:${imagesKey}`}
@@ -651,6 +707,7 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
               <Stack spacing={1} sx={{ mt: 1.5 }}><Button variant="outlined" startIcon={<AddPhotoAlternateIcon />} disabled={editBusy || !!draftNotice} onClick={() => fileRef.current?.click()}>上传照片</Button><Button size="small" startIcon={<PhotoLibraryIcon />} disabled={editBusy || !!draftNotice} onClick={openPicker}>从影像库选</Button></Stack>
               <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={e => handleUpload(e.target.files)} />
               {images.length > 0 && <Button fullWidth size="small" startIcon={recognizing ? <CircularProgress size={14} /> : <AutoAwesomeIcon />} disabled={editBusy || !!draftNotice} onClick={handleRecognize} sx={{ mt: 1 }}>{recognizing ? '识别处理中…' : unrecognizedCount ? `识别 ${unrecognizedCount} 张待识别影像` : '重新识别影像'}</Button>}
+              {images.some(image => image.recognition_status === 'recognized') && <Button fullWidth size="small" disabled={editBusy || !!draftNotice} onClick={handleFillRecognition}>用识别内容补充空白栏目</Button>}
             </>}
           </Paper>
           {canEdit && <Paper variant="outlined" sx={{ p: 2 }}><Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}><Typography component="h2" sx={{ fontSize: 15, fontWeight: 700 }}>提交检查</Typography><Button size="small" onClick={loadReadiness}>重新检查</Button></Stack>
@@ -670,15 +727,20 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
       {/* ============ 影像库选择对话框 ============ */}
       <Dialog open={pickerOpen} onClose={() => setPickerOpen(false)} maxWidth="md" fullWidth>
         <DialogTitle sx={{ fontSize: 16, fontWeight: 700 }}>
-          从影像库选择（未归档的 {libraryImages.length} 张）
+          从影像库选择
         </DialogTitle>
         <DialogContent>
           <Typography sx={{ fontSize: 12.5, color: '#5A6675', mb: 1.5 }}>
-            现场通常是先拍照、晚上再归档。这里列出还没归到分项的照片。
+            施工日期 {log.date}。选择本分项照片，或尚未指定分项的照片；已绑定的照片不重复列出。
           </Typography>
-          {libraryImages.length === 0 ? (
+          <TextField select fullWidth size="small" label="影像范围" value={libraryMode} disabled={editBusy} sx={{ mb: 1.5 }} onChange={e => {
+            libraryRequest.current += 1; setLibraryMode(e.target.value as typeof libraryMode); setLibraryPage(1); setLibrarySel([]); setLibraryImages([])
+          }}><MenuItem value="workpoint">本施工分项</MenuItem><MenuItem value="unassigned">未指定分项</MenuItem></TextField>
+          {libraryError ? <Alert severity="error" action={<Button onClick={() => setLibraryReload(value => value + 1)}>重试</Button>}>{libraryError}</Alert>
+          : libraryLoading ? <Box sx={{ py: 4, textAlign: 'center' }}><CircularProgress size={24} /><Typography variant="body2">正在查询影像…</Typography></Box>
+          : libraryImages.length === 0 ? (
             <Typography sx={{ fontSize: 13, color: '#9AA5B1', py: 4, textAlign: 'center' }}>
-              没有未归档的影像
+              {libraryMode === 'workpoint' ? '本页没有可绑定的当日本分项影像，可切换到“未指定分项”查询。' : '本页没有可绑定的当日未指定分项影像。'}
             </Typography>
           ) : (
             <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))' }}>
@@ -687,6 +749,7 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
                 return (
                   <Box
                     key={img.id}
+                    component="button" type="button" aria-label={`选择影像 ${img.original_filename || img.id}`} aria-pressed={sel} disabled={editBusy}
                     onClick={() => setLibrarySel((s) => sel ? s.filter((x) => x !== img.id) : [...s, img.id])}
                     sx={{
                       position: 'relative', pt: '75%', borderRadius: 1.5, overflow: 'hidden',
@@ -698,7 +761,7 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
                     <AuthImage
                       imageId={img.id}
                       kind="thumbnail"
-                      alt=""
+                      alt={img.original_filename || '现场影像'}
                       style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
                     />
                     {sel && (
@@ -711,10 +774,11 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
               })}
             </Box>
           )}
+          {!libraryLoading && !libraryError && libraryTotal > 24 && <Pagination sx={{ mt: 2 }} count={Math.ceil(libraryTotal / 24)} page={libraryPage} disabled={editBusy} onChange={(_, value) => { libraryRequest.current += 1; setLibraryPage(value); setLibrarySel([]); setLibraryImages([]) }} />}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setPickerOpen(false)}>取消</Button>
-          <Button variant="contained" disabled={librarySel.length === 0 || editBusy || !!draftNotice} onClick={confirmPick}>
+          <Button variant="contained" disabled={librarySel.length === 0 || libraryLoading || !!libraryError || editBusy || !!draftNotice} onClick={confirmPick}>
             绑定 {librarySel.length > 0 ? `${librarySel.length} 张` : ''}
           </Button>
         </DialogActions>

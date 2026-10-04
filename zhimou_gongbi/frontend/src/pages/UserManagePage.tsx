@@ -27,6 +27,9 @@ const UserManagePage: React.FC = () => {
   const [newUser, setNewUser] = useState({ username: '', password: '', full_name: '', role: 'technician' as UserRole })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [projectsError, setProjectsError] = useState('')
+  const [projectsLoading, setProjectsLoading] = useState(true)
+  const usersRequest = useRef(0), projectsRequest = useRef(0)
   const [creating, setCreating] = useState(false)
   const [roleFilter, setRoleFilter] = useState('all')
   const [more, setMore] = useState<{ anchor: HTMLElement; user: User } | null>(null)
@@ -47,22 +50,25 @@ const UserManagePage: React.FC = () => {
   const [deleteTarget, setDeleteTarget] = useState<User | null>(null)
 
   const loadUsers = useCallback(async () => {
+    const request = ++usersRequest.current
     setLoading(true); setError('')
-    try { const res = await usersApi.list(1, 100); setUsers(res.data?.items || []) }
-    catch { setError('账号列表加载失败，请重试。') }
-    finally { setLoading(false) }
+    try { const rows = await usersApi.listAll(); if (request === usersRequest.current) setUsers(rows) }
+    catch (e: any) { if (request === usersRequest.current) { setUsers([]); setError(e?.message || '账号列表加载失败，请重试。') } }
+    finally { if (request === usersRequest.current) setLoading(false) }
   }, [])
 
   const loadProjects = useCallback(async () => {
+    const request = ++projectsRequest.current
+    setProjectsLoading(true); setProjectsError('')
     try {
       const res = await projectsApi.list(undefined, true)
-      setProjects(res.data || [])
+      if (request === projectsRequest.current) setProjects(res.data || [])
     } catch {
-      setProjects([])
-    }
+      if (request === projectsRequest.current) { setProjects([]); setProjectsError('项目候选加载失败，权限修改暂不可保存。') }
+    } finally { if (request === projectsRequest.current) setProjectsLoading(false) }
   }, [])
 
-  useEffect(() => { loadUsers(); loadProjects() }, [loadUsers, loadProjects])
+  useEffect(() => { void loadUsers(); void loadProjects(); return () => { ++usersRequest.current; ++projectsRequest.current } }, [loadUsers, loadProjects])
 
   const handleCreate = async () => {
     if (creating) return
@@ -91,12 +97,12 @@ const UserManagePage: React.FC = () => {
     if (savingEdit) return
     setEditTarget(u)
     setEditForm({ full_name: u.full_name, role: u.role, is_active: u.is_active })
-    setEditProjectIds(u.project_ids || [])
+    setEditProjectIds(u.project_ids ?? (u.project_id ? [u.project_id] : []))
     setEditOpen(true)
   }
 
   const handleEditSave = async () => {
-    if (!editTarget || savingEdit) return
+    if (!editTarget || savingEdit || projectsLoading || projectsError) return
     const scope = activeEditTarget.current
     // 防护：不能禁用当前登录账号，避免锁死自己
     if (editTarget.id === currentUser?.id && !editForm.is_active) {
@@ -158,6 +164,7 @@ const UserManagePage: React.FC = () => {
         </Stack>
       </Paper>
       {error && <Alert severity="error" action={<Button onClick={loadUsers}>重试</Button>} sx={{ mb: 2 }}>{error}</Alert>}
+      {projectsError && <Alert severity="error" action={<Button disabled={projectsLoading} onClick={() => void loadProjects()}>重读项目候选</Button>} sx={{ mb: 2 }}>{projectsError}</Alert>}
       {loading ? <Box sx={{ p: 4, textAlign: 'center' }}><CircularProgress size={24} /></Box> : <TableContainer component={Paper} variant="outlined">
         <Table size="small"><TableHead><TableRow><TableCell>账号与姓名</TableCell><TableCell>岗位角色</TableCell><TableCell>账号状态</TableCell><TableCell>归属项目</TableCell><TableCell>创建时间</TableCell><TableCell align="right">操作</TableCell></TableRow></TableHead><TableBody>
           {filteredUsers.map(u => <TableRow key={u.id} hover>
@@ -211,14 +218,14 @@ const UserManagePage: React.FC = () => {
             />
             <Box sx={{ pt: 2, borderTop: '1px solid', borderColor: 'divider' }}><Typography variant="subtitle2" fontWeight={700}>项目访问范围</Typography><Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>岗位决定能办理什么，项目归属决定在哪些项目办理。修改后点击保存统一生效。</Typography></Box>
             <Autocomplete
-              disabled={savingEdit}
+              disabled={savingEdit || projectsLoading || !!projectsError}
               multiple
               size="small"
               options={projects}
               value={projects.filter((p) => editProjectIds.includes(p.id))}
               getOptionLabel={(p) => `${p.name}（${p.code}）`}
               isOptionEqualToValue={(opt, val) => opt.id === val.id}
-              onChange={(_e, newVal) => setEditProjectIds(newVal.map((p) => p.id))}
+              onChange={(_e, newVal) => setEditProjectIds([...editProjectIds.filter(id => !projects.some(p => p.id === id)), ...newVal.map(p => p.id)])}
               renderTags={(value, getTagProps) =>
                 value.map((p, idx) => (
                   <Chip {...getTagProps({ index: idx })} key={p.id} label={p.name} size="small" />
@@ -227,11 +234,13 @@ const UserManagePage: React.FC = () => {
               renderInput={(params) => <TextField {...params} label="归属项目" placeholder="选择项目…" />}
               noOptionsText="无可用项目"
             />
+            {projectsError && <Alert severity="error" action={<Button disabled={projectsLoading} onClick={() => void loadProjects()}>重读项目候选</Button>}>{projectsError}</Alert>}
+            {editProjectIds.some(id => !projects.some(p => p.id === id)) && <Alert severity="warning">部分原项目未取得候选，保存时保留其归属：{editProjectIds.filter(id => !projects.some(p => p.id === id)).join('、')}</Alert>}
           </Box>
         </DialogContent>
         <DialogActions>
           <Button disabled={savingEdit} onClick={() => setEditOpen(false)}>取消</Button>
-          <Button variant="contained" onClick={handleEditSave} disabled={savingEdit}>{savingEdit ? '保存中…' : '保存'}</Button>
+          <Button variant="contained" onClick={handleEditSave} disabled={savingEdit || projectsLoading || !!projectsError}>{savingEdit ? '保存中…' : '保存'}</Button>
         </DialogActions>
       </Dialog>
 

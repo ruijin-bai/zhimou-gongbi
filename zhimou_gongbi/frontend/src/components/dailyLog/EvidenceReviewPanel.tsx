@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material'
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { useProject } from '../../store/ProjectContext'
 import { evidenceReviewsApi, type EvidenceCitation, type EvidenceFinding, type EvidenceReview, type EvidenceSource } from '../../api/evidenceReviews'
+import { useUIContext } from '../../store/UIContext'
+import { withReturnContext } from '../../utils/returnContext'
 
 const labels: Record<string, string> = { daily_log: '施工日报', image: '现场影像', image_input: '本次原图', actual_entry: '批准实绩', work_task: '施工任务', ai_observation: '固定识别尝试', p6_task: 'P6参考作业', p6_import: 'P6来源批次', task_plan_mapping: '人工确认的计划关联' }
 const fields: Record<string, string> = { date: '施工日期', completion: '完成情况', process: '工序内容', construction_part: '施工部位', issues: '现场问题', next_day_plan: '次日计划', crew: '施工班组', personnel: '人员投入', machinery: '机械投入', materials: '材料使用', confirmed_facts: '人工确认事实', quantity_done: '完成工程量', quantity: '实绩数量', quantity_unit: '工程量单位', unit: '任务/实绩单位', image_ids: '绑定影像', image_id: '影像', capture_time: '拍摄时间', source_kind: '来源性质', content_sha256: '原件摘要', byte_sha256: '核查时原件摘要', recorded_sha256: '上传记录摘要', capture_date_basis: '日期依据', target_quantity: '任务目标量', work_task_id: '施工任务', personnel_count: '现场人数', machinery_count: '机械台数', planned_end: '计划结束日期', status: '记录状态', id: '对象标识', input_image_sha256: '识别时的影像摘要' }
@@ -26,6 +28,10 @@ const EvidenceReviewPanel: React.FC<Props> = ({ logId, version, sourceKey, dirty
   const { user, token, canCreateRecords } = useAuth()
   const { currentProject, projectKey } = useProject()
   const navigate = useNavigate()
+  const location = useLocation()
+  const [params] = useSearchParams()
+  const focusedReview = params.get('focus_evidence_review_id') || ''
+  const { requestNavigation } = useUIContext()
   const scope = JSON.stringify([user?.id, token, currentProject?.id, projectKey, logId, version, sourceKey])
   const scopeRef = useRef(scope); scopeRef.current = scope
   const alive = useRef(false), epoch = useRef(0), running = useRef(false)
@@ -36,6 +42,8 @@ const EvidenceReviewPanel: React.FC<Props> = ({ logId, version, sourceKey, dirty
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [historyReload, setHistoryReload] = useState(0)
+  const [citationError, setCitationError] = useState('')
   const [source, setSource] = useState<{ ref: EvidenceCitation; item: EvidenceSource; scope: string; reviewId: string } | null>(null)
   const [applied, setApplied] = useState('')
   const [ruleExpansion, setRuleExpansion] = useState<{ scope: string; reviewId: string; expanded: boolean } | null>(null)
@@ -46,21 +54,22 @@ const EvidenceReviewPanel: React.FC<Props> = ({ logId, version, sourceKey, dirty
     alive.current = true
     const request = ++epoch.current
     running.current = false; setBusy(false); busyCallback.current(false)
-    setReviews([]); setSelected(''); setLoadedScope(''); setSource(null); setError(''); setApplied(''); setRuleExpansion(null); setLoading(true); setReviewMode('joint_images')
+    setReviews([]); setSelected(''); setLoadedScope(''); setSource(null); setError(''); setCitationError(''); setApplied(''); setRuleExpansion(null); setLoading(true); setReviewMode('joint_images')
     evidenceReviewsApi.list(logId).then(res => {
       if (!fresh(scope, request)) return
-      setReviews(res.data || []); setSelected(res.data?.[0]?.id || ''); setLoadedScope(scope)
+      const items = res.data || []
+      setReviews(items); setSelected(focusedReview ? items.find(item => item.id === focusedReview)?.id || '' : items[0]?.id || ''); setLoadedScope(scope)
     }).catch(e => { if (fresh(scope, request)) setError(message(e)) })
       .finally(() => { if (fresh(scope, request)) setLoading(false) })
     return () => { alive.current = false; epoch.current += 1; running.current = false; busyCallback.current(false) }
     // 作用域包括身份/项目/日报版本和绑定影像；异步结果不得跨作用域进入。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope])
+  }, [scope, historyReload, focusedReview])
 
   const run = async () => {
     if (disabled || dirty || running.current || !canCreateRecords || localStorage.getItem('token') !== token) return
     const key = scope, request = ++epoch.current
-    running.current = true; setBusy(true); busyCallback.current(true); setError(''); setApplied('')
+    running.current = true; setBusy(true); busyCallback.current(true); setError(''); setCitationError(''); setApplied('')
     try {
       const res = await evidenceReviewsApi.generate(logId, version, true, reviewMode)
       if (!fresh(key, request)) return
@@ -74,6 +83,7 @@ const EvidenceReviewPanel: React.FC<Props> = ({ logId, version, sourceKey, dirty
   }
   const visible = loadedScope === scope ? reviews : []
   const review = visible.find(item => item.id === selected)
+  const missingFocusedReview = loadedScope === scope && !!focusedReview && !review && !visible.some(item => item.id === focusedReview)
   // Keep the server index with each item: display order must not change adoption identity.
   const indexedFindings = review?.findings.map((finding, index) => ({ finding, index })) || []
   const aiFindings = indexedFindings.filter(({ finding }) => finding.origin === 'ai')
@@ -88,16 +98,26 @@ const EvidenceReviewPanel: React.FC<Props> = ({ logId, version, sourceKey, dirty
   const current = !!review?.current_match && review.log_version === version && !dirty
   const canAdopt = canApply && current && !disabled && !busy && localStorage.getItem('token') === token
   const showSource = (ref: EvidenceCitation) => {
-    const item = review?.context_snapshot.sources.find(candidate => candidate.source_kind === ref.source_kind && candidate.source_id === ref.source_id && candidate.content_sha256 === ref.content_sha256)
+    const item = review?.context_snapshot.sources.find(candidate => candidate.source_kind === ref.source_kind && candidate.source_id === ref.source_id && candidate.source_version === ref.source_version && candidate.content_sha256 === ref.content_sha256)
+    setCitationError('')
     if (item && review) setSource({ ref, item, scope, reviewId: review.id })
+    else setCitationError('该引用缺少匹配的固定来源或版本，无法定位。请核对核查记录，不能用其他来源替代。')
   }
   const originalLink = () => {
     if (!visibleSource) return ''
     const { item } = visibleSource
-    if (item.source_kind === 'daily_log') return `/daily-logs/${encodeURIComponent(item.source_id)}`
+    if (item.source_kind === 'daily_log') {
+      const query = new URLSearchParams()
+      if (item.source_version != null) query.set('source_log_version', String(item.source_version))
+      return `/daily-logs/${encodeURIComponent(item.source_id)}${query.size ? `?${query}` : ''}`
+    }
     if (['image', 'image_input'].includes(item.source_kind)) return `/images?focus=${encodeURIComponent(item.source_id)}`
     if (item.source_kind === 'ai_observation' && item.data.primary_image_id) return `/images?focus=${encodeURIComponent(String(item.data.primary_image_id))}`
-    if (item.source_kind === 'actual_entry' && item.data.source_log_id) return `/daily-logs/${encodeURIComponent(String(item.data.source_log_id))}`
+    if (item.source_kind === 'actual_entry' && item.data.source_log_id) {
+      const query = new URLSearchParams({ source_entry_id: item.source_id })
+      if (item.data.source_revision != null) query.set('source_revision', String(item.data.source_revision))
+      return `/daily-logs/${encodeURIComponent(String(item.data.source_log_id))}?${query}`
+    }
     if (['project_manager', 'manager', 'admin'].includes(user?.role || '') && ['p6_task', 'p6_import'].includes(item.source_kind)) return `/project-control/plan/p6?import_id=${encodeURIComponent(String(item.data.import_id || item.source_id))}`
     return ''
   }
@@ -121,10 +141,15 @@ const EvidenceReviewPanel: React.FC<Props> = ({ logId, version, sourceKey, dirty
       </Stack>}
     </Stack>
     {dirty && <Alert severity="info" sx={{ mt: 1 }}>先保存本次修改，再核查该版本。已有结果只供参考，不能采纳到已变化的草稿。</Alert>}
-    {error && <Alert severity="warning" sx={{ mt: 1 }}>{error}</Alert>}
+    {error && <Alert severity="warning" sx={{ mt: 1 }}>
+      <Box>{error}</Box><Typography variant="body2">核查暂不可用，已保存的事实与影像保留，可按岗位权限继续人工填写或复核。</Typography>
+      <Button size="small" disabled={disabled || busy || loading} onClick={() => setHistoryReload(value => value + 1)}>重新读取核查记录</Button>
+    </Alert>}
+    {citationError && <Alert severity="warning" sx={{ mt: 1 }}>{citationError}</Alert>}
+    {missingFocusedReview && <Alert severity="warning" sx={{ mt: 1 }}>来源核查记录当前不可用，未替换为其他记录。{visible.length > 0 && <Button size="small" onClick={() => setSelected(visible[0].id)}>查看当前核查记录</Button>}</Alert>}
     {loading && <Typography variant="caption" display="block" sx={{ mt: 1 }}>正在读取核查历史…</Typography>}
-    {visible.length > 1 && <TextField select size="small" label="核查记录" value={selected} onChange={e => { setSelected(e.target.value); setApplied(''); setRuleExpansion(null) }} disabled={busy} sx={{ mt: 1.5, minWidth: 220, maxWidth: '100%' }}>{visible.map(item => <MenuItem key={item.id} value={item.id}>{item.created_at.slice(0, 16).replace('T', ' ')} · 日报 v{item.log_version}</MenuItem>)}</TextField>}
-    {!review && !loading && !error && <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>{canCreateRecords ? '核查结果会列出具体疑点、引用位置和补证建议；不会修改你的事实或替你批准。' : '尚无核查记录。资料员可查看已有结果及引用来源。'}</Typography>}
+    {visible.length > 1 && <TextField select size="small" label="核查记录" value={selected} onChange={e => { setSelected(e.target.value); setApplied(''); setCitationError(''); setRuleExpansion(null) }} disabled={busy} sx={{ mt: 1.5, minWidth: 220, maxWidth: '100%' }}>{visible.map(item => <MenuItem key={item.id} value={item.id}>{item.created_at.slice(0, 16).replace('T', ' ')} · 日报 v{item.log_version}</MenuItem>)}</TextField>}
+    {!review && !loading && !error && !missingFocusedReview && <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>{canCreateRecords ? '核查结果会列出具体疑点、引用位置和补证建议；不会修改你的事实或替你批准。' : '尚无核查记录。资料员可查看已有结果及引用来源。'}</Typography>}
     {review && <Box sx={{ mt: 1.5 }}>
       <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ mb: 1 }}><Chip size="small" variant="outlined" label={actualMode === 'joint_images' ? '现场原图联合核查' : '已保存记录核查'} /><Typography variant="caption" color="text.secondary">{actualMode === 'joint_images' ? imageInputs.length ? `本次调用输入 ${imageInputs.length} 张原图${unknownCaptureDates ? ` · ${unknownCaptureDates} 张拍摄日期待核` : ''}` : '本次未送入原图，仅保留规则检查' : '核对保存的文字、固定识别结果和来源记录，未重新读取原图'}</Typography></Stack>
       {!current && <Alert severity="warning" sx={{ mb: 1 }}>上下文已变化：此记录保留为历史，请重新核查当前保存版本；旧建议不能直接采纳。</Alert>}
@@ -146,7 +171,11 @@ const EvidenceReviewPanel: React.FC<Props> = ({ logId, version, sourceKey, dirty
     </Box>}
     <Dialog open={!!visibleSource} onClose={() => setSource(null)} fullWidth maxWidth="sm">
       <DialogTitle>定位引用来源</DialogTitle><DialogContent>{visibleSource && <Stack spacing={1}><Typography>{labels[visibleSource.ref.source_kind] || visibleSource.ref.source_kind} · {String(visibleSource.item.data.original_filename || visibleSource.item.data.date || visibleSource.item.data.task_code || '')}</Typography><Typography variant="body2">{fields[visibleSource.ref.field_path] || visibleSource.ref.field_path}：{valueText(visibleSource.ref.value)}</Typography>{visibleSource.item.source_kind === 'image_input' && <Typography variant="body2" color="text.secondary">拍摄时间：{valueText(visibleSource.item.data.capture_time)}。{visibleSource.item.data.recorded_sha256 ? '已与上传记录摘要比对；影像内容仍需人工核对。' : '缺少上传时的原件摘要，只固定了本次读取的内容。'}</Typography>}<Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>固定对象 {visibleSource.ref.source_id} · 版本 {visibleSource.ref.source_version ?? '未提供'}<br />摘要 {visibleSource.ref.content_sha256}</Typography><Typography variant="body2" color="text.secondary">以上为核查时固定的引用值。原记录可能已变化，请结合版本核对。</Typography></Stack>}</DialogContent>
-      <DialogActions><Button onClick={() => setSource(null)}>关闭</Button>{originalLink() && <Button onClick={() => { const link = originalLink(); setSource(null); navigate(link) }}>打开原记录</Button>}</DialogActions>
+      <DialogActions><Button onClick={() => setSource(null)}>关闭</Button>{originalLink() && <Button disabled={disabled || busy} onClick={() => {
+        const link = originalLink(), returnParams = new URLSearchParams(location.search)
+        returnParams.set('focus_evidence_review_id', review!.id)
+        requestNavigation(() => { setSource(null); navigate(withReturnContext(link, `${location.pathname}?${returnParams}`)) })
+      }}>打开原记录</Button>}</DialogActions>
     </Dialog>
   </Paper>
 }

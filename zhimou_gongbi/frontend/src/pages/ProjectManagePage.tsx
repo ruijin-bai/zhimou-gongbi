@@ -16,6 +16,7 @@ import { projectsApi } from '../api/projects'
 import type { Project } from '../types'
 import ProjectFormDialog from '../components/project/ProjectFormDialog'
 import ProjectMembersDialog from '../components/project/ProjectMembersDialog'
+import { useProject } from '../store/ProjectContext'
 
 const STATUS_LABELS: Record<string, string> = {
   active: '在建',
@@ -33,6 +34,7 @@ const COUNT_LABELS: Record<string, string> = {
 
 const ProjectManagePage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { isAdmin } = useAuth()
+  const { refreshProjects } = useProject()
   const [projects, setProjects] = useState<Project[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -63,6 +65,8 @@ const ProjectManagePage: React.FC<{ embedded?: boolean }> = ({ embedded = false 
 
   useEffect(() => { load() }, [load])
 
+  const saved = () => { void load(); void refreshProjects() }
+
   const openCreate = () => { setEditing(null); setFormOpen(true) }
   const openEdit = (p: Project) => { setEditing(p); setFormOpen(true) }
   const openMembers = (p: Project) => { setMembersProject(p); setMembersOpen(true) }
@@ -74,7 +78,7 @@ const ProjectManagePage: React.FC<{ embedded?: boolean }> = ({ embedded = false 
       } else {
         await projectsApi.reactivate(p.id)
       }
-      load()
+      saved()
     } catch (e: any) {
       alert(e?.message || '操作失败')
     }
@@ -87,7 +91,7 @@ const ProjectManagePage: React.FC<{ embedded?: boolean }> = ({ embedded = false 
     try {
       await projectsApi.delete(deleteTarget.id)
       setDeleteTarget(null)
-      load()
+      saved()
     } catch (e: any) {
       if (e?.code === 409 && e?.data) setDeleteCounts(e.data)
       else { setError(e?.message || '删除失败'); setDeleteTarget(null) }
@@ -101,7 +105,7 @@ const ProjectManagePage: React.FC<{ embedded?: boolean }> = ({ embedded = false 
       await projectsApi.delete(deleteTarget.id, true)
       setDeleteTarget(null)
       setDeleteCounts(null)
-      load()
+      saved()
     } catch (e: any) {
       alert(e?.message || '删除失败')
     } finally {
@@ -154,7 +158,7 @@ const ProjectManagePage: React.FC<{ embedded?: boolean }> = ({ embedded = false 
         open={formOpen}
         initial={editing}
         onClose={() => setFormOpen(false)}
-        onSaved={load}
+        onSaved={saved}
       />
 
       {/* 成员分配弹窗 */}

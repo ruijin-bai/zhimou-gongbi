@@ -125,6 +125,10 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
     finally { busyRef.current = false; setBusy(false) }
   }
   const scopeName = scope === PROJECT_LEVEL_VALUE ? '项目汇总' : workpoints.find(w => w.id === scope)?.name || '所选分项'
+  const sourceReturnParams = new URLSearchParams(params)
+  sourceReturnParams.set('period', kind); sourceReturnParams.set('date', normalized); sourceReturnParams.set('workpoint_id', scope)
+  if (selected) sourceReturnParams.set('focus', selected.id)
+  const sourceReturnTo = `/project-control/reports?${sourceReturnParams}`
   return <Box>
     {!embedded && <PageHeader title="报告交付" subtitle="核对本期施工、留存来源，再形成可交付的报告版本" />}
     <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
@@ -162,8 +166,8 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
         {impact.corrections.map(item => <Typography key={item.id} variant="caption" component="div" sx={{ overflowWrap: 'anywhere' }}>{item.reason || '已发布更正'} · {item.released_at} · {item.id}</Typography>)}
         {coveredRevision ? <Button disabled={busy || editorBusy} onClick={() => change(() => setSelectedId(coveredRevision.id))}>查看已重算修订 v{coveredRevision.revision_number}</Button> : <Typography variant="body2" sx={{ mt: 0.5 }}>{pendingManual ? '已有未提交人工修订，内容已保留且未自动重算。请核对后显式按当前事实重算草稿。' : '未发现覆盖本次更正的新修订；请项目管理岗位创建修订并显式重算。'}</Typography>}
       </Alert>}
-      <ReportEditor key={`${kind}:${selected.id}:${editorEpoch}`} report={selected} type={kind} onSaved={() => { setDirty(false); setReload(v => v + 1) }} readOnly={!canEditReports} showExport={false} onDirtyChange={setDirty} onBusyChange={setEditorBusy}
-        sourcePanel={<ReportSourcesPanel key={`${kind}:${selected.id}`} kind={kind} reportId={selected.id} returnTo={`/project-control/reports?period=${kind}&date=${normalized}&workpoint_id=${scope}&focus=${selected.id}`} />} />
+      <ReportEditor key={`${kind}:${selected.id}:${editorEpoch}`} report={selected} type={kind} onSaved={() => { setDirty(false); setReload(v => v + 1) }} readOnly={!canEditReports} showExport={false} onDirtyChange={setDirty} onBusyChange={setEditorBusy} sourceReturnTo={sourceReturnTo}
+        sourcePanel={<ReportSourcesPanel key={`${kind}:${selected.id}`} kind={kind} reportId={selected.id} returnTo={sourceReturnTo} />} />
     </Box>}
     <Dialog open={revisionOpen} onClose={() => !busy && setRevisionOpen(false)} maxWidth="sm" fullWidth><DialogTitle>创建新的报告修订</DialogTitle><DialogContent><Typography variant="body2" sx={{ mb: 2 }}>保留原件，复制其冻结统计、来源和正文为新草稿。普通修订不会改用当前事实；需更新量值时再显式确认重算。</Typography><TextField autoFocus fullWidth multiline minRows={3} label="修订原因（至少 3 字）" value={reason} onChange={e => setReason(e.target.value)} inputProps={{ maxLength: 500 }} /></DialogContent><DialogActions><Button disabled={busy} onClick={() => setRevisionOpen(false)}>取消</Button><Button variant="contained" disabled={busy || reason.trim().length < 3} onClick={revise}>{busy ? '创建中…' : '创建修订草稿'}</Button></DialogActions></Dialog>
   </Box>
