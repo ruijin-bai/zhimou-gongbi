@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-process.env.P6_RISK_UI_BASE = 'http://127.0.0.1:3111'
+process.env.P6_RISK_UI_BASE ||= 'http://127.0.0.1:3111'
 process.env.P6_RISK_UI_FIXTURE_ONLY = '1'
 const { browser, session, assessment, decisionContext, decisionFromInput, a, batches, tasks } = await import('./p6-triage-ui.mjs')
 const base = process.env.P6_RISK_UI_BASE, output = resolve('../../output/playwright/product-mainline', new Date().toISOString().replace(/[:.]/g, '-'))
@@ -101,7 +101,17 @@ function receiver(shared) {
     if (path === '/daily-logs/status-counts') return answer(Object.fromEntries(['draft', 'pending_review', 'submitted', 'returned'].map(status => [status, shared.logs.filter(log => log.status === status).length])))
     const log = shared.logs.find(log => path === `/daily-logs/${log.id}` || path.startsWith(`/daily-logs/${log.id}/`))
     if (log) { if (path.endsWith('/readiness')) return answer({ ready: !!log.images.length, missing: log.images.length ? [] : ['影像依据'], image_count: log.images.length, statistics_ready: !!log.work_task_id }); if (path.endsWith('/evidence-reviews')) return answer([]); if (path.endsWith('/verification')) return answer({ status: 'intact', message: '合成冻结资料', revision: 1, history: [] }); if (path.endsWith('/images')) return answer(log.images); return answer(log) }
-    if (path === '/images') { const items = shared.images.filter(image => url.searchParams.get('unassigned') !== 'true' || !image.workpoint_id); return answer({ items, total: items.length }) }
+    if (path === '/images') {
+      const start = url.searchParams.get('start_date'), end = url.searchParams.get('end_date')
+      const workpoint = url.searchParams.get('workpoint_id')
+      const items = shared.images.filter(image => {
+        const date = image.capture_time.slice(0, 10)
+        return (!start || date >= start) && (!end || date <= end)
+          && (url.searchParams.get('unassigned') !== 'true' || !image.workpoint_id)
+          && (!workpoint || image.workpoint_id === workpoint)
+      })
+      return answer({ items, total: items.length })
+    }
     for (const image of shared.images) {
       if (path === `/images/${image.id}`) return answer(image)
       if (path === `/images/${image.id}/related-logs`) return answer(shared.logs.filter(log => log.images.some(bound => bound.id === image.id)).map(log => ({ id: log.id, date: log.date, status: log.status })))
@@ -138,7 +148,10 @@ const taskUrl = date => `/project-control/ledger?${new URLSearchParams({ view: '
 async function diary(shared, s, date, quantity) {
   await s.page.goto(`${base}/daily-logs/new?${new URLSearchParams({ date, project_id: a.id, workpoint_id: 'risk-wp', work_task_id: taskId })}`); await s.page.getByRole('button', { name: '创建并填写', exact: true }).click(); await s.page.waitForURL(url => url.pathname.startsWith('/daily-logs/synthetic-mainline-log-'))
   const id = new URL(s.page.url()).pathname.split('/').at(-1); await s.page.getByRole('spinbutton', { name: '完成工程量', exact: true }).fill(String(quantity)); await s.page.getByRole('combobox', { name: '工程量单位', exact: true }).fill('m³'); await s.page.getByLabel('完成情况', { exact: true }).fill(`人工确认合成完成${quantity}m³，须由另一人审批`); await s.page.getByRole('spinbutton', { name: '现场人数', exact: true }).fill('2'); await s.page.getByRole('spinbutton', { name: '机械台数', exact: true }).fill('1')
-  await s.page.getByRole('button', { name: '从影像库选', exact: true }).click(); const picker = s.page.getByRole('dialog', { name: /从影像库选择/ }); await picker.locator('.MuiDialogContent-root img').first().click(); await picker.getByRole('button', { name: '绑定 1 张', exact: true }).click(); await picker.waitFor({ state: 'hidden' }); await s.page.getByRole('button', { name: '提交复核', exact: true }).click(); await s.page.getByText(/已提交复核，等待有权限的人员独立核对/).waitFor(); assert.equal(shared.logs.find(log => log.id === id).status, 'pending_review'); assert.equal(shared.entries.some(entry => entry.source_log_id === id), false); return id
+  await s.page.getByRole('button', { name: '从影像库选', exact: true }).click(); const picker = s.page.getByRole('dialog', { name: /从影像库选择/ })
+  await picker.getByText('本施工分项', { exact: true }).click(); await s.page.getByRole('option', { name: '未指定分项', exact: true }).click()
+  await picker.getByRole('button', { name: `选择影像 ${date === '2026-10-01' ? '合成引用原件.png' : '合成实施原件.png'}`, exact: true }).click()
+  await picker.getByRole('button', { name: '绑定 1 张', exact: true }).click(); await picker.waitFor({ state: 'hidden' }); await s.page.getByRole('button', { name: '提交复核', exact: true }).click(); await s.page.getByText(/已提交复核，等待有权限的人员独立核对/).waitFor(); assert.equal(shared.logs.find(log => log.id === id).status, 'pending_review'); assert.equal(shared.entries.some(entry => entry.source_log_id === id), false); return id
 }
 async function approve(shared, s, id) {
   await s.page.goto(`${base}/review?focus=${id}`); await s.page.getByTestId(`review-queue-item-${id}`).waitFor(); await s.page.getByText(/人工确认合成完成/).first().waitFor(); await s.page.getByRole('button', { name: /批准/ }).last().click(); await s.page.getByText('日报已批准', { exact: true }).waitFor(); assert.equal(shared.logs.find(log => log.id === id).status, 'submitted'); assert.equal(shared.entries.filter(entry => entry.source_log_id === id).length, 1)

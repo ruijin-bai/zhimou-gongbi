@@ -2,14 +2,14 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "升级规划与Sol交接包v3已补入产值主报、历史月/周记录及开累期初接入要求和原文件路径；仅文档修订，整体方案待审核，未开始实施。",
-  "active_writer": "none (planning delivered; awaiting human review)",
-  "next_action": "等待用户审核docs/upgrade/00-review.md的整体范围与配置责任；本轮到此停止，不开始正式升级。人员填报+现有复核、取消强制现场举证的方向已确定，不再请批；历史技术验证结果保留，不转为现场补证要求。",
+  "current_task": "U02 项目时区/来源/只读权限契约实施",
+  "active_writer": "Codex (single writer)",
+  "next_action": "完成U01后连续推进U02/U03/U04a/U05；真实业务库最终写入待用户审核",
   "next_upgrade_design": {
     "version": "Astra-plan-v3",
     "completed_at": "2026-10-05",
-    "approval_status": "pending_human_review",
-    "implementation_authorized": false,
+    "approval_status": "approved_by_user_20261005",
+    "implementation_authorized": true,
     "historical_value_handoff": "docs/upgrade/08-value-report-and-opening-import.md; user paths referenced only, inputs not parsed; historical opening plus subsequent actual increments in G1; no photo requirement; no import executed",
     "field_reporting_direction": "user_confirmed: human reporting and existing review; optional photos and attachments; no extra attestation, field confirmation, missing-evidence tasks or independent report review",
     "v2_document_checks": "links, JSON, code fences, requirements/acceptance coverage and docs-only diff checked; application tests not rerun",
@@ -523,5 +523,104 @@
     "acceptance_scope": "Local preservation checkpoints only; previous independent-review and real-business conditions unchanged.",
     "future_policy": "Commit each completed scoped change or explicit phase locally after diff and related verification; label incomplete checkpoints and failures; read back commit and status.",
     "external_sync": "not pushed or merged; separate user authorization required"
+  },
+  "product_upgrade_execution": {
+    "authority": "2026-10-05 user /goal; supersedes planning-only restrictions",
+    "branch": "codex/product-upgrade-20261005",
+    "handoff_commit": "248e3ed076f2b3308f0b6e23ed411259884b2bde",
+    "scope": "G0/G1/G2 including historical import preview and isolated reconciliation; no production writes",
+    "tasks": [
+      {
+        "id": "U01",
+        "status": "verified"
+      },
+      {
+        "id": "U02",
+        "status": "pending"
+      },
+      {
+        "id": "U03",
+        "status": "pending"
+      },
+      {
+        "id": "U04a",
+        "status": "pending"
+      },
+      {
+        "id": "U05",
+        "status": "pending"
+      },
+      {
+        "id": "U06",
+        "status": "pending"
+      },
+      {
+        "id": "U07a",
+        "status": "pending"
+      },
+      {
+        "id": "U08",
+        "status": "pending"
+      },
+      {
+        "id": "U09a",
+        "status": "pending"
+      },
+      {
+        "id": "U10a",
+        "status": "pending"
+      },
+      {
+        "id": "U04b",
+        "status": "pending"
+      },
+      {
+        "id": "U07b",
+        "status": "pending"
+      },
+      {
+        "id": "U09b",
+        "status": "pending"
+      },
+      {
+        "id": "U10b",
+        "status": "pending"
+      }
+    ],
+    "acceptance": {
+      "A00": "passed: frontend 145 units/full build; 44 isolated backend; mainline 1440/390 2 passed",
+      "A01": "not_run",
+      "A02": "not_run",
+      "A03": "not_run",
+      "A04": "not_run",
+      "A05": "not_run",
+      "A06": "not_run",
+      "A07": "not_run",
+      "A08": "not_run",
+      "A09": "not_run",
+      "A10": "not_run",
+      "A11": "not_run",
+      "A12": "not_run",
+      "A13": "not_run",
+      "A14": "not_run",
+      "A15": "not_run",
+      "A17": "not_run",
+      "A18": "not_run",
+      "A19": "not_run",
+      "A20": "not_run",
+      "A21": "not_run"
+    },
+    "limits": [
+      "No production migration/import, push/merge/deployment",
+      "No demo seed or fabricated historical logs",
+      "Real provider, field timing and independent human review not verified"
+    ],
+    "baseline_checks": {
+      "initial_failures": "missing @alloc/quick-lru restored with current locked dependencies; image fixture omitted date/workpoint filtering and selector picked first image; exact image assertions retained",
+      "frontend": "145 passed; type/build/reachability 2 entries/190 modules/chunks 47 passed",
+      "production_data_modified": false,
+      "backend": "44 passed in 9.77s",
+      "browser": "output/playwright/product-mainline/2026-10-04T23-50-59-513Z/results.json; 2 passed"
+    }
   }
 }
