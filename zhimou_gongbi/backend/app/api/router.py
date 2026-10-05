@@ -78,3 +78,5 @@ from app.api.progress import router as progress_router
 api_router.include_router(progress_router, prefix="/progress", tags=["物理进度基准"])
 from app.api.workbench import router as workbench_router
 api_router.include_router(workbench_router, prefix="/workbench", tags=["岗位工作台"])
+from app.api.scans import router as scans_router
+api_router.include_router(scans_router, prefix="/scans", tags=["版本化自动扫描"])

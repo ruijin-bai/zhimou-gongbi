@@ -39,6 +39,8 @@ from app.models.progress_basis import ProgressBasisVersion, TaskProgressWeight, 
 from app.models.ai_run import AIRun, AIProjectBudget
 from app.models.image_clue import ImageClueDecision
 
+from app.models.scan_run import ScanPolicy, ScanRun, ScanTrigger, ScanEpisode
+
 __all__ = [
     "Base",
     "Project", "ProjectStatus",

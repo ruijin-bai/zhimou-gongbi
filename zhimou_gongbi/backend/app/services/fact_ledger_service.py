@@ -281,6 +281,8 @@ class FactLedgerService:
                 raise
             logger.info("实绩发布幂等收敛：%s", key)
             return check_replay(dup)
+        from app.services.scan_run_service import ScanRunService
+        await ScanRunService.event(db, entry.project_id, 'actual:' + str(entry.id), 'actual_published')
         return entry
 
     # ---------------- 更正 ----------------
@@ -396,6 +398,10 @@ class FactLedgerService:
         except IntegrityError as exc:
             raise ConflictException("该实绩的更正行已存在，请勿重复更正") from exc
 
+        from app.services.scan_run_service import ScanRunService
+        for published in (reversal, replacement):
+            if published is not None:
+                await ScanRunService.event(db, published.project_id, 'actual:' + str(published.id), 'actual_published')
         return {
             "original_id": str(original.id),
             "reversal_id": str(reversal.id),

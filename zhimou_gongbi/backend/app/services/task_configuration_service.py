@@ -242,4 +242,6 @@ class TaskConfigurationService:
             db.add(OperationLog(entity_type="p6_mapping", entity_id=activity.id, action="confirm",
                                 operator_id=actor_id, remark=f"施工任务={task.id}；分配={ratio}；{note or ''}"))
             await db.flush()
+        from app.services.scan_run_service import ScanRunService
+        await ScanRunService.event(db, mapping.project_id, 'mapping:' + str(mapping.id), 'plan_confirmed')
         return {"id": str(mapping.id), "version_number": mapping.version_number, "allocation_ratio": float(ratio)}

@@ -98,6 +98,8 @@ class ProgressBasisService:
                     db.add(PlanQuantityPoint(basis_id=row.id, work_task_id=item.work_task_id, point_date=point.point_date,
                         cumulative_planned_quantity=str(point.cumulative_planned_quantity), source_ref=point.source_ref))
             await db.flush()
+        from app.services.scan_run_service import ScanRunService
+        await ScanRunService.event(db, row.project_id, 'basis:' + str(row.id), 'plan_confirmed')
         return await ProgressBasisService.detail(db, row)
 
     @staticmethod

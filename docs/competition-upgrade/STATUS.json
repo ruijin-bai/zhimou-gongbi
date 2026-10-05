@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U09b按需图像线索页面与恢复验证通过；继续版本化自动扫描与U10b",
+  "current_task": "U09b版本化扫描后端验证完成，继续管理配置/原生联验及U10b",
   "active_writer": "Codex (single writer)",
   "shared_ai_claim_budget_checks": {
     "status": "verified substep",
@@ -11,7 +11,7 @@
     "receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T07-07-17-486Z/results.json",
     "scope": "actual-start day accounting plus pre-call policy check; no schema/business writes or true model accuracy claim"
   },
-  "next_action": "实施日终/批准事实及确认计划事件合并扫描、不可变episode与outbox去重，随后完成U10b独立评测能力和最终回归；持续目标继续",
+  "next_action": "接扫描配置、冻结出处和管理员失败重排页面，原生两尺寸验证；随后补报告文字/待核线索出处和U10b独立评测能力与总回归",
   "u07b_report_runs_checks": {
     "status": "report narrative software substep verified; management explanation and whole G2 pending",
     "backend": "87 passed / 1 existing conditional skip; original scope, frozen source and manual text assertions retained",
@@ -901,5 +901,14 @@
     "runtime": "owned upgrade_ui DB053->054 old tables/columns/rows digest identical, app resumed without seed. output/upgrade/ui-schema-054_image_clues.json",
     "test_quota": "only owned synthetic project temporarily raised for accumulated protocol checks; original policy restored in finally",
     "limits": "local synthetic HTTP provider only, actual PNG transfer/SHA and API/PG integration verified; no real model precision/recall. Business DB unchanged; whole U09b/G2 not accepted"
+  },
+  "u09b_scan_backend_checks": {
+    "status": "backend substep verified; management UI/native pending",
+    "scope": "default-off independent schedule and project policy; local next-day00:05 previous occurrence day, durable once key; approved ActualEntry and confirmed quantity plan/mapping transaction triggers, fixed first-event60s window retaining all IDs. Strict frozen plan/rule/as_of/fact_cutoff, opening plus post-cutoff quantity and no overlap/demo double-count, date-linear P6 reference never formal process gap",
+    "backend": "124 related passed/3 existing PG-conditional skips;42 scan/history/report regressions passed; final core9 recheck passed",
+    "episodes": "continuous violation one warning with immutable original basis/new snapshot WarningEvents; closed only known normal then new violation gets related next-round warning. Unknown/expired source does not recover; new rule/plan basis separately linked. Explicit existing project owner only pending in-app outbox once; absent/inactive owner in configuration queue",
+    "runtime": "three attempts exponential60/120/240s then admin manual retry audit; interrupted running recovered after2min; cancelled queued jobs when project switch off. Missing timezone stores unresolved event rather than blocking manual facts. External webhook/default outbox unchanged",
+    "postgres": "output/upgrade/u09b-scans-pg.json: dedicated upgrade_u03_f8875c5985bc41a888314ed1f87613cf on55439;054->055 all old rows identical, empty downgrade passed, used refused/head055 retained; true concurrent events one run/two triggers, concurrent claims one worker, continued one original warning/two events/one outbox; old facts/report rows identical",
+    "limits": "only software/isolated synthetic sources; no actual independent false-positive labels or company denominator. Main UI remains054, business DB unmigrated; G2 not accepted"
   }
 }

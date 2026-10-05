@@ -84,6 +84,7 @@ class Settings(BaseSettings):
     # ----- 站内通知投递调度（T16：可运维性） -----
     # 默认关闭：定时器会周期性写库，属部署侧行为，需由部署方显式开启（见 docs/部署手册.md）。
     # 关闭时仍可手动调用 POST /ops/outbox/dispatch，积压情况用 GET /ops/outbox 查看。
+    SCAN_SCHEDULE_ENABLED: bool = False
     OUTBOX_DISPATCH_ENABLED: bool = False
     OUTBOX_DISPATCH_INTERVAL_SECONDS: int = 60
     OUTBOX_DISPATCH_BATCH: int = 50

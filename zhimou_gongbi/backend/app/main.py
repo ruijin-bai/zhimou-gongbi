@@ -71,11 +71,14 @@ async def lifespan(app: FastAPI):
     start_outbox_scheduler()
     from app.services.ai_run_scheduler import start_ai_run_scheduler, stop_ai_run_scheduler
     start_ai_run_scheduler()
+    from app.services.scan_scheduler import start_scan_scheduler, stop_scan_scheduler
+    start_scan_scheduler()
 
     yield
 
     await stop_outbox_scheduler()
     await stop_ai_run_scheduler()
+    await stop_scan_scheduler()
     logger.info("👋 智眸·工笔 关闭")
 
 
