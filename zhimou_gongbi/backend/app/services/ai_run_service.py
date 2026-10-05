@@ -46,9 +46,10 @@ class AIRunService:
             start,end = project_day_bounds(day,project.timezone)
         except (ZoneInfoNotFoundError,TypeError,ValueError):
             raise ValidationException('项目时区无效，AI日额度暂不可计算；人工流程仍可用') from None
+        accounting_time=func.coalesce(AIRun.started_at,AIRun.created_at)
         calls,tokens = (await db.execute(select(func.coalesce(func.sum(AIRun.calls_reserved),0),
             func.coalesce(func.sum(AIRun.tokens_reserved),0)).where(AIRun.project_id==project.id,
-                AIRun.created_at>=start,AIRun.created_at<end))).one()
+                accounting_time>=start,accounting_time<end))).one()
         return {'enabled':policy.enabled if policy else True,'version':policy.version if policy else 0,
             'daily_calls':policy.daily_calls if policy else 40,
             'daily_reserved_tokens':policy.daily_reserved_tokens if policy else 100000,

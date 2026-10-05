@@ -4,6 +4,13 @@
   "phase": "competition_product_deepening",
   "current_task": "U07b报告共享run与原生软件接线通过；继续运行边界复核/管理解释AIC5，随后U09b/U10b",
   "active_writer": "Codex (single writer)",
+  "shared_ai_claim_budget_checks": {
+    "status": "verified substep",
+    "backend": "67 passed; Lagos midnight accounting, disabled/lowered quota and missing timezone durable zero-call refusal; retained capture/report regressions",
+    "native": "3 report protocol cases passed on actual isolated PG/API/UI with updated claim path",
+    "receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T07-07-17-486Z/results.json",
+    "scope": "actual-start day accounting plus pre-call policy check; no schema/business writes or true model accuracy claim"
+  },
   "next_action": "继续共享运行边界复核、U07b管理解释AIC5，随后U09b按需图像线索/自动扫描及U10b。真实模型和独立参与者尚未验证，其他软件工作继续",
   "u07b_report_runs_checks": {
     "status": "report narrative software substep verified; management explanation and whole G2 pending",

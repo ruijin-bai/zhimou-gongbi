@@ -11,8 +11,9 @@ from app.models.project import Project
 from app.models.user import User
 from app.ai.factory import AIServiceFactory, AIServiceUnavailable
 from app.services.capture_ai_validation import SYSTEM, prompt_for, validate_capture_output
-from app.services.ai_run_service import MAX_OUTPUT_TOKENS
-from app.core.time_utils import utcnow_naive
+from app.services.ai_run_service import MAX_OUTPUT_TOKENS,AIRunService
+from app.core.time_utils import utcnow_naive,project_date
+from app.core.exceptions import AppException
 from app.services.capture_service import digest
 
 logger=logging.getLogger(__name__)
@@ -33,8 +34,25 @@ async def claim(db,run_id):
     actor_count=await db.scalar(select(func.count()).select_from(active.where(AIRun.actor_id==run.actor_id).subquery()))
     project_count=await db.scalar(select(func.count()).select_from(active.where(AIRun.project_id==run.project_id).subquery()))
     if actor_count>=1 or project_count>=2: return None
+    now=utcnow_naive()
+    project=await db.get(Project,run.project_id)
+    try:
+        budget=await AIRunService.budget(db,project,now=now)
+        allocated_today=project_date(run.created_at,project.timezone)==project_date(now,project.timezone)
+        extra_calls=0 if allocated_today else run.calls_reserved
+        extra_tokens=0 if allocated_today else run.tokens_reserved
+        allowed=budget['enabled'] and budget['used_calls_or_reservations']+extra_calls<=budget['daily_calls'] and budget['reserved_tokens']+extra_tokens<=budget['daily_reserved_tokens']
+        reason='quota_exceeded'
+    except AppException:
+        allowed=False
+        reason='quota_context_invalid'
+    if not allowed:
+        run.state='failed';run.error_code=reason;run.finished_at=now
+        run.calls_reserved=run.tokens_reserved=0
+        await db.flush()
+        return None
     run.state='running'
-    run.started_at=utcnow_naive()
+    run.started_at=now
     await db.flush()
     return run
 
@@ -76,7 +94,9 @@ async def execute(run_id,session_factory=None,provider_factory=None):
     sessions=session_factory or async_session_factory
     async with sessions() as db:
         run=await claim(db,run_id)
-        if not run: return
+        if not run:
+            await db.commit()  # quota/configuration refusals are durable, never paid
+            return
         snapshot=run.input_snapshot
         capability=run.capability
         prompt_sha=run.prompt_sha256
