@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-10-05T12:37:24.654749+00:00",
-  "phase": "local_software_verified_goal_blocked_on_real_validation",
-  "current_task": "Goal blocked after three consecutive verified external-condition audits; local implementation and recovery evidence saved",
+  "updated_at": "2026-10-05T14:05:23.530266+00:00",
+  "phase": "new_human_business_week_and_source_supplement_pending",
+  "current_task": "New human historical decisions saved; latest source re-previewed; Thursday-cycle/end-date interpretation pending clarification before renewed source trial",
   "active_writer": "Codex single writer",
   "authority": "Latest user /goal approves G0-G1-G2 and08; overrides planning-only restrictions; final business writes excluded",
   "product_upgrade_execution": {
@@ -32,8 +32,9 @@
       },
       {
         "id": "U05",
-        "state": "software_verified",
-        "remaining": "业务币种/LOT1差异/映射/截点确认及最终写入另审核"
+        "state": "supplement_implementation_pending",
+        "remaining": "User-confirmed Thursday business week/original date-label interpretation, effective opening and renewed latest-source isolated reconciliation; final business writes still excluded",
+        "previous_verified_scope": "Original Oct02 opening/source and canonical Monday report; previous receipts retained"
       },
       {
         "id": "U06",
@@ -47,8 +48,9 @@
       },
       {
         "id": "U08",
-        "state": "software_verified",
-        "remaining": "最终业务接入另审核"
+        "state": "supplement_implementation_pending",
+        "remaining": "User-confirmed Thursday business week/original date-label interpretation, effective opening and renewed latest-source isolated reconciliation; final business writes still excluded",
+        "previous_verified_scope": "Original Oct02 opening/source and canonical Monday report; previous receipts retained"
       },
       {
         "id": "U09a",
@@ -88,7 +90,8 @@
     },
     "G1": {
       "local_manual_mainline": "verified",
-      "business_acceptance": "not_claimed"
+      "business_acceptance": "not_claimed",
+      "new_business_week_supplement": "pending; old software receipts do not validate newly requested Thursday period interpretation"
     },
     "G2": {
       "local_software_protocol": "verified",
@@ -321,13 +324,17 @@
     },
     "A11": {
       "tasks": "U02/U08",
-      "state": "passed_local_software",
-      "result": "周一422/ISO跨年/UI标准周；月按发生日，旧非标准周只读；历史跨月周不均摊。",
+      "state": "implementation_pending",
+      "result": "Prior source/default-week local checks passed and preserved; latest user Thursday business cycle/Oct01 intake plus changed input require boundary implementation and current-source isolated verification after date-label clarification. No daily allocation or duplicate boundary day.",
       "evidence": [
         "E00",
         "E14",
-        "E15"
-      ]
+        "E15",
+        "E39",
+        "E40",
+        "E41"
+      ],
+      "previous_result": "周一422/ISO跨年/UI标准周；月按发生日，旧非标准周只读；历史跨月周不均摊。"
     },
     "A12": {
       "tasks": "U03/U08",
@@ -414,25 +421,33 @@
     },
     "A19": {
       "tasks": "U05/U08",
-      "state": "passed_local_software",
-      "result": "原451期间/2期初/28已知量按年月周原粒度接入、重复不累计、不造历史日报/图/识别/审批；无图出报。2025原件仅LOT1年汇总，不伪造月数。",
+      "state": "implementation_pending",
+      "result": "Prior source/default-week local checks passed and preserved; latest user Thursday business cycle/Oct01 intake plus changed input require boundary implementation and current-source isolated verification after date-label clarification. No daily allocation or duplicate boundary day.",
       "evidence": [
         "E07",
         "E08",
         "E09",
         "E14",
-        "E36"
-      ]
+        "E36",
+        "E39",
+        "E40",
+        "E41"
+      ],
+      "previous_result": "原451期间/2期初/28已知量按年月周原粒度接入、重复不累计、不造历史日报/图/识别/审批；无图出报。2025原件仅LOT1年汇总，不伪造月数。"
     },
     "A20": {
       "tasks": "U05/U08",
-      "state": "passed_local_software",
-      "result": "100+10=110，1000+100=1100，年度200+100=300合成契约；原期初开累16209524.44/年度15881986.02，截点后冲正净+80分别16209604.44/15882066.02；历史重叠排除。",
+      "state": "implementation_pending",
+      "result": "Prior source/default-week local checks passed and preserved; latest user Thursday business cycle/Oct01 intake plus changed input require boundary implementation and current-source isolated verification after date-label clarification. No daily allocation or duplicate boundary day.",
       "evidence": [
         "E00",
         "E08",
-        "E14"
-      ]
+        "E14",
+        "E39",
+        "E40",
+        "E41"
+      ],
+      "previous_result": "100+10=110，1000+100=1100，年度200+100=300合成契约；原期初开累16209524.44/年度15881986.02，截点后冲正净+80分别16209604.44/15882066.02；历史重叠排除。"
     },
     "A21": {
       "tasks": "U07a/U08",
@@ -701,6 +716,24 @@
       "path": "output/upgrade/external-audit-3-20261005T123724Z.json",
       "kind": "json",
       "sha256": "2c1db057cb964d015a0c583ebb41ea07bd9b0b671cc61020c5a144be9df80782"
+    },
+    "E39": {
+      "title": "Latest changed source read-only confirmation summary",
+      "path": "output/upgrade/history-confirmation-20261005T135901Z/summary.json",
+      "kind": "json",
+      "sha256": "79252f12e49f96b407c415451f0a178f51f8f8faba6bdb52e13aa08cf3d76780"
+    },
+    "E40": {
+      "title": "Latest source frozen parser preview",
+      "path": "output/upgrade/history-confirmation-20261005T135901Z/preview.json",
+      "kind": "json",
+      "sha256": "c0950a264cda9d4cf259f88abf5a83fae8ad52121d2460bea5dd647e061cd2a6"
+    },
+    "E41": {
+      "title": "User-confirmed USD/cumulative value-first mapping draft",
+      "path": "output/upgrade/history-confirmation-20261005T135901Z/mapping-draft.json",
+      "kind": "json",
+      "sha256": "205ddb12abe7a17d4eb59fc6ed08ac99aa040d5816dd8d248dbc9bfd7e4bbaff"
     }
   },
   "final_broad_checks": {
@@ -748,17 +781,16 @@
     "isolated_corrected_net_increment": "80.00",
     "isolated_after_increment_total": "16209604.44",
     "isolated_after_increment_annual": "15882066.02",
-    "currency": "Original $ unresolved. USD explicitly selected only for isolated trials, not business confirmation.",
-    "source_conflict": "LOT1 row28/code200-new-g Sep25 andOct02 weekly quantity differ from cumulative delta; original amount difference-321562.50 retained. Isolated trials selected source cumulative with explanation; not an approved business resolution.",
+    "currency": "USD explicitly confirmed by human user2026-10-05; prior receipts used isolated choice",
+    "source_conflict": "Human confirms use source cumulative. Prior source discrepancy-321562.50 remains in old receipts; new source Oct02 weekly amount changed to278138.07, remaining cumulative-vs-period gap-160868.75 retained in new preview. Never modify original source.",
     "report_preview": "June/October month reports and cross-month week frozen/submitted in dedicatedPG; Excel/PDF/ZIP source integrity intact and actual rendered pages viewed. Cross-month full period unknown, no equal allocation; opening-contained history excluded from later net increment.",
     "history_fabricated": false,
     "business_database_modified": false,
     "final_apply_enabled": false,
     "business_review": [
-      "Confirm original $ currency",
-      "Resolve LOT1 weekly/cumulative discrepancy",
-      "Confirm real task/BOQ mapping, opening cutoff/scope and LOT2 historical coverage",
-      "Review backup/source anchor/target migration, then explicitly authorize final business write"
+      "Confirm original last-labelOct02 versus actual ThursdayOct01 source coverage; report cycle Thursday to Thursday",
+      "Back-office quantity/task links only where real target-project tasks are known; value-only import does not require them",
+      "Review latest-source isolated reconciliation, actual backup/target migration and final business write separately"
     ],
     "evidence": [
       "E07",
@@ -766,7 +798,10 @@
       "E09",
       "E14",
       "E36"
-    ]
+    ],
+    "previous_verified_source_sha256": "7ae886b97ef0f7db6e938be38a51c546772384866f9578a9d664456912a46da4",
+    "current_source_preview_sha256": "49af5cb0f90ff73abb4dbbc3f95b8dd5c7f6fd2ad5aed42342080347345d7d6d",
+    "current_source_status": "New source revision read-only previewed and mapping schema validated; not staged/activated or covered by previous source-specific isolated receipts"
   },
   "migration": {
     "code_head": "055_automatic_scans",
@@ -852,7 +887,7 @@
     "latest_evidence": "E38",
     "previous_goal_turn_classification": "progress: stale planning-only navigation corrected and audit2 evidence saved; no real-validation progress"
   },
-  "next_action": "When relevant provider/materials/participant conditions change, resume the same Goal and recheck exact affected acceptance. Resumed blocked audit starts fresh; do not reuse count3 to block immediately. Final business writes remain separately reviewed. Preserve current commits, test DBs, original files and receipts; no repeated unchanged polling or broad test reruns.",
+  "next_action": "Resolve Thursday business coverage from latest human answer; preserve source labels, then implement/test affected report/import boundary without duplicating days. Current real AI/independent assessment conditions remain missing; do not assume older source receipts validate changed input.",
   "limits": [
     "Local software verified is not independent engineering/competition acceptance",
     "No true model accuracy, company75%, fieldtime/benefit or real pilot invented",
@@ -878,7 +913,7 @@
       "524aa2b28be6650523ea08f10dfb0ad58d6d3817"
     ],
     "delivery_commit": "Read git log -1 after this manifest commit; manifest does not invent its own future hash",
-    "status_at_manifest": "Final blocked audit changes CURRENT/STATUS only; original implementation and evidence intact; exact diff/manifest verification/local checkpoint/readback follow",
+    "status_at_manifest": "CURRENT/STATUS business decisions and revised source plus manifest pending-state support; no application code or database mutation; exact scope and local checkpoint readback follow",
     "external_sync": "not pushed/merged/deployed",
     "verified_delivery_commit": "5c74171997f522a39fc0cad8e47cd9df1b10dbee",
     "previous_audit_commit": "e9799bfd79a8e6f7bee46107ab0dad0e00d248ab"
@@ -899,5 +934,18 @@
       "source_commit": "e930da91247628a63a9795b51fb3587b7ab053cf"
     }
   ],
-  "history_policy": "CURRENT and STATUS only current authority; earlier process/status including older task and provider claims preserved in history snapshots, content equals prior commit with repository LF line endings; original planning00-08 retained and superseded by latest user authorization."
+  "history_policy": "CURRENT and STATUS only current authority; earlier process/status including older task and provider claims preserved in history snapshots, content equals prior commit with repository LF line endings; original planning00-08 retained and superseded by latest user authorization.",
+  "user_business_decisions": {
+    "currency": "USD",
+    "mismatch_resolution": "use_source_cumulative",
+    "lot2_no_production_years": [
+      2025
+    ],
+    "lot2_2026_records_retained": true,
+    "requested_system_start_date": "2026-10-01",
+    "report_cycle": "Thursday to Thursday",
+    "business_opening_cutoff": "pending whether original Oct02 label covers through ThursdayOct01",
+    "task_mapping_policy": "Back-office same-project/source-BOQ/unit task links only; no field BOQ selection. Value-only history may stage without any quantity/task links. Never guess real task IDs from synthetic acceptance fixtures.",
+    "final_business_write_authorized": false
+  }
 }

@@ -33,7 +33,7 @@ def main() -> None:
     if set(acceptance) != expected:
         raise ValueError('A00-A21 coverage incomplete')
     for code, row in acceptance.items():
-        if row['state'] not in ('passed_local_software', 'passed_real_validation', 'conditions_insufficient', 'deferred_out_of_scope'):
+        if row['state'] not in ('passed_local_software', 'passed_real_validation', 'conditions_insufficient', 'implementation_pending', 'deferred_out_of_scope'):
             raise ValueError(f'Invalid acceptance state: {code}')
         if not row['result'] or any(ref not in evidence for ref in row['evidence']):
             raise ValueError(f'Missing acceptance evidence: {code}')
