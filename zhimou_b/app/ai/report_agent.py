@@ -1,40 +1,109 @@
-"""周报/月报智能体：数字由系统从已确认日报与 P6 统计，模型只写叙述；“数字守卫”拦截模型自造的数字。"""
+"""报表Agent：按项目定义的模板逐栏撰写。模板规定每一栏写什么、多长、必须包含什么；数字由系统统计。"""
 from __future__ import annotations
 
+import copy
 import re
 
-PROMPT_VERSION = "report-v1-20261005"
+PROMPT_VERSION = "report-v2-20261006"
 
-SYSTEM = """你是中国港湾海外项目的工程部资料工程师，负责撰写项目{kind}的文字部分。
-要求：
-1. 只能使用【统计事实】中出现的数字，不得自行计算、推算或编造任何新数字（包括百分比、天数、合计）。
-2. 叙述中引用具体日报时用[L编号]标注，例如[L12]；引用预警用[W编号]。
-3. 重点写：本期完成情况与计划对比、主要问题及原因、关键路径风险、下期重点和需要协调的事项。
-4. 语言正式、简洁，适合直接报送项目经理和业主。只输出JSON：
-{{"overview":"总体情况(150字内)","progress":"进度完成情况分析","issues":"质量安全及主要问题","risks":"进度风险与关键路径","next_plan":"下期工作重点","coordination":["需协调事项"]}}"""
+_SECTIONS = [
+    {"key": "overview", "title": "一、{p}施工概况", "type": "narrative", "max_chars": 180,
+     "instruction": "概括{p}完成的主要施工内容和关键节点进展，提及依据的日志份数与主要作业"},
+    {"key": "progress", "title": "二、形象进度与计划对比", "type": "narrative", "table": "progress", "max_chars": 220,
+     "instruction": "逐项说明滞后作业的偏差百分点及原因，原因须引用日志编号[L]；无滞后写“各作业基本按计划推进”"},
+    {"key": "milestones", "title": "三、关键节点预测", "type": "narrative", "table": "milestones", "max_chars": 150,
+     "instruction": "说明按期概率低于60%的节点、预测日期与主要驱动作业；无风险写“关键节点预计按期”"},
+    {"key": "output", "title": "四、产值完成情况", "type": "narrative", "table": "output", "max_chars": 150,
+     "instruction": "说明{p}系统统计产值、与计划对比及主要贡献作业；无清单映射时说明“产值未统计”"},
+    {"key": "safety", "title": "五、安全管理", "type": "narrative", "table": "safety", "max_chars": 160,
+     "instruction": "说明{p}发现隐患数量、主要类别、整改闭环情况，单独点出未闭环的高风险隐患"},
+    {"key": "quality", "title": "六、质量管理", "type": "narrative", "max_chars": 120,
+     "instruction": "说明质量问题和质控点执行情况；无记录写“{p}未记录质量问题”"},
+    {"key": "issues", "title": "七、存在问题及解决措施", "type": "narrative", "table": "issues", "max_chars": 260,
+     "instruction": "列出主要问题及已采取或建议的措施，每条一行，以“1.”“2.”编号"},
+    {"key": "next_plan", "title": "八、{n}工作计划", "type": "narrative", "table": "next", "max_chars": 160,
+     "instruction": "写{n}重点作业、目标和需提前准备的资源"},
+    {"key": "coordination", "title": "九、需协调事项", "type": "list", "max_items": 5,
+     "instruction": "需业主、监理或公司协调的事项，没有则为空"},
+]
 
-FIELDS = ("overview", "progress", "issues", "risks", "next_plan")
+
+def default_template(kind: str) -> dict:
+    p, n = ("本周", "下周") if kind == "week" else ("本月", "下月")
+    secs = copy.deepcopy(_SECTIONS)
+    for s in secs:
+        s["title"] = s["title"].format(p=p, n=n)
+        s["instruction"] = s["instruction"].format(p=p, n=n)
+    return {"kind": kind, "title": "{project} 施工" + ("周报" if kind == "week" else "月报"), "sections": secs}
+
+
+def validate_template(t: dict, kind: str) -> dict:
+    if not isinstance(t, dict) or not isinstance(t.get("sections"), list) or not t["sections"]:
+        raise ValueError("模板需包含 sections 列表")
+    keys = set()
+    out = []
+    for s in t["sections"]:
+        key = str(s.get("key") or "").strip()
+        if not re.fullmatch(r"[a-z_]{2,30}", key) or key in keys:
+            raise ValueError(f"栏目键名无效或重复：{key}")
+        keys.add(key)
+        typ = s.get("type") if s.get("type") in ("narrative", "list") else "narrative"
+        out.append({"key": key, "title": str(s.get("title") or key)[:60], "type": typ,
+                    "instruction": str(s.get("instruction") or "")[:300], "table": s.get("table") if s.get("table") in TABLES else None,
+                    "max_chars": int(s.get("max_chars") or 200), "max_items": int(s.get("max_items") or 5)})
+    return {"kind": kind, "title": str(t.get("title") or "{project} 施工报告")[:60], "sections": out}
+
+
+TABLES = ("progress", "milestones", "output", "safety", "issues", "next")
+
+
+def system_prompt(tpl: dict) -> str:
+    slots = []
+    for s in tpl["sections"]:
+        if s["type"] == "list":
+            slots.append(f'"{s["key"]}": 字符串数组，最多{s["max_items"]}条。要求：{s["instruction"]}')
+        else:
+            slots.append(f'"{s["key"]}": 不超过{s["max_chars"]}字。要求：{s["instruction"]}')
+    return ("你是中国港湾海外项目的资料工程师，按公司报告模板逐栏撰写报告文字。\n"
+            "硬性规定：\n1. 只能使用【统计事实】中出现的数字，不得自行计算、推算或编造任何数字。\n"
+            "2. 引用日志用[L编号]，引用预警用[W编号]，引用隐患用[S编号]。\n"
+            "3. 每栏严格遵守字数与要求，语言正式简洁，可直接报送。\n"
+            "只输出JSON，键名固定如下：\n{" + ",\n".join(slots) + "}")
 
 
 def build_prompt(facts: dict) -> str:
-    L = [f"项目：{facts['project']}；周期：{facts['period_start']} ~ {facts['period_end']}；",
-         f"日报：应报{facts['logs']['expected']}份，实报{facts['logs']['count']}份，按时{facts['logs']['on_time']}份，技术员{facts['logs']['authors']}人，现场照片{facts['photos']}张。",
-         "\n【统计事实】作业进度（作业代码 名称：本期完成量；期末累计%；期末计划%；偏差百分点）"]
+    g = lambda v: "未知" if v is None else f"{v:g}"  # noqa: E731
+    L = [f"项目：{facts['project']}；周期：{facts['period_start']} ~ {facts['period_end']}",
+         f"日志：应报{facts['logs']['expected']}份，实报{facts['logs']['count']}份，当日及次日内提交{facts['logs']['on_time']}份，技术员{facts['logs']['authors']}人，照片{facts['photos']}张。",
+         "\n【统计事实】作业进度（代码 名称：本期完成量；期末累计%；期末计划%；偏差百分点）"]
     for p in facts["progress"]:
         qty = "、".join(f"{q['qty']:g}{q['unit']}" for q in p["qty"]) or "未填量"
-        L.append(f"{p['code']} {p['name']}：{qty}；累计{_fmt(p['end_pct'])}%；计划{_fmt(p['plan_pct'])}%；偏差{_fmt(p['gap'])}")
+        L.append(f"{p['code']} {p['name']}：{qty}；累计{g(p['end_pct'])}%；计划{g(p['plan_pct'])}%；偏差{g(p['gap'])}")
+    if facts.get("milestones"):
+        L.append("关键节点预测（代码 名称 P6日期 预测日期 P80日期 按期概率%）：")
+        for m in facts["milestones"]:
+            L.append(f"{m['code']} {m['name']} {m['p6_date']} {m['forecast']} {m['p80']} {g(m['prob_pct'])}")
+    o = facts.get("output") or {}
+    if o.get("total") is not None:
+        L.append(f"产值（{o.get('currency') or '本币'}）：系统统计{g(o.get('total'))}；记录实际{g(o.get('record_actual'))}；计划{g(o.get('planned'))}；"
+                 + "主要作业：" + "；".join(f"{a['activity_code']} {a['name']} {a['value']:g}" for a in o.get("by_activity", [])[:6]))
+    s = facts.get("safety") or {}
+    L.append(f"安全：发现隐患{s.get('found', 0)}项（高{s.get('high', 0)}），已闭环{s.get('resolved', 0)}项，未闭环{s.get('open', 0)}项。类别："
+             + "；".join(f"{k}{v}项" for k, v in (s.get("by_category") or {}).items()))
+    for h in s.get("open_high", [])[:5]:
+        L.append(f"[S{h['id']}] 未闭环高风险：{h['title']}（期限{h['due_date']}）")
+    q = facts.get("quality") or {}
+    L.append(f"质量：质量问题{q.get('issues', 0)}项，质控提醒{q.get('reminders', 0)}项。")
     if facts["labor"]:
         L.append("人员（工种 日均人数）：" + "；".join(f"{x['name']} {x['avg']:g}" for x in facts["labor"]))
     if facts["machinery"]:
         L.append("机械（名称 日均台数）：" + "；".join(f"{x['name']} {x['avg']:g}" for x in facts["machinery"]))
-    if facts["materials"]:
-        L.append("材料：" + "；".join(f"{x['name']}{x['action']} {x['qty']:g}{x['unit']}" for x in facts["materials"]))
     L.append("\n问题记录：")
     for i in facts["issues"][:25]:
         L.append(f"[L{i['log_id']}] {i['date']} {i['type']}/{i['severity']}：{i['desc']}（措施：{i['measure'] or '未写'}）")
     L.append("\n进度预警：")
     for w in facts["alerts"][:15]:
-        L.append(f"[W{w['id']}] {w['level_name']} {w['title']}（状态：{w['status_name']}）")
+        L.append(f"[W{w['id']}] {w['level_name']} {w['title']}（{w['status_name']}）")
     L.append("\n施工内容摘录：")
     for w in facts["works"][:40]:
         L.append(f"[L{w['log_id']}] {w['date']} {w['text']}")
@@ -44,28 +113,7 @@ def build_prompt(facts: dict) -> str:
     return "\n".join(L)
 
 
-def _fmt(v):
-    return "未知" if v is None else f"{v:g}"
-
-
 _NUM = re.compile(r"(?<![A-Za-z\d])(\d+(?:\.\d+)?)")
-
-
-def number_guard(narrative: dict, facts_text: str) -> list[dict]:
-    """叙述中出现但统计事实里没有的数字 → 疑似模型自造。编号引用[L12]/[W3]与日期不算。"""
-    allowed = {_canon(n) for n in _NUM.findall(facts_text)}
-    issues = []
-    for key, text in narrative.items():
-        if not isinstance(text, str):
-            text = "；".join(text) if isinstance(text, list) else str(text)
-        scrub = re.sub(r"\[(?:L|W)\d+\]", "", text)
-        scrub = re.sub(r"\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?", "", scrub)
-        scrub = re.sub(r"\d{1,2}月\d{1,2}日", "", scrub)
-        scrub = re.sub(r"[A-Za-z]+\d+", "", scrub)  # 作业代码、编号
-        for n in _NUM.findall(scrub):
-            if _canon(n) not in allowed:
-                issues.append({"field": key, "number": n})
-    return issues
 
 
 def _canon(n: str) -> str:
@@ -75,24 +123,61 @@ def _canon(n: str) -> str:
         return n
 
 
-def normalize(data) -> dict:
+def number_guard(narrative: dict, facts_text: str) -> list[dict]:
+    """叙述中出现但统计事实里没有的数字 → 疑似模型自造。引用编号、日期、作业代码、列表序号不算。"""
+    allowed = {_canon(n) for n in _NUM.findall(facts_text)}
+    issues = []
+    for key, text in narrative.items():
+        if not isinstance(text, str):
+            text = "；".join(text) if isinstance(text, list) else str(text)
+        scrub = re.sub(r"\[(?:L|W|S)\d+\]", "", text)
+        scrub = re.sub(r"\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?", "", scrub)
+        scrub = re.sub(r"\d{1,2}月\d{1,2}日", "", scrub)
+        scrub = re.sub(r"[A-Za-z]+\d+", "", scrub)
+        scrub = re.sub(r"(^|\n)\s*\d{1,2}[.、]", r"\1", scrub)
+        for n in _NUM.findall(scrub):
+            if _canon(n) not in allowed:
+                issues.append({"field": key, "number": n})
+    return issues
+
+
+def normalize(data, tpl: dict) -> dict:
     if not isinstance(data, dict):
         raise ValueError("顶层不是对象")
-    out = {k: str(data.get(k) or "").strip() for k in FIELDS}
-    coord = data.get("coordination") or []
-    out["coordination"] = [str(c).strip() for c in coord if str(c).strip()] if isinstance(coord, list) else [str(coord)]
-    if not out["overview"]:
-        raise ValueError("缺少总体情况")
+    out = {}
+    for s in tpl["sections"]:
+        v = data.get(s["key"])
+        if s["type"] == "list":
+            out[s["key"]] = [str(x).strip() for x in (v if isinstance(v, list) else ([v] if v else [])) if str(x).strip()][: s["max_items"]]
+        else:
+            out[s["key"]] = str(v or "").strip()
+    first = next((s for s in tpl["sections"] if s["type"] == "narrative"), None)
+    if first and not out.get(first["key"]):
+        raise ValueError(f"缺少栏目 {first['key']}")
     return out
 
 
-def mock(facts: dict) -> dict:
+def template_check(narrative: dict, tpl: dict) -> list[dict]:
+    """模板符合性：超字数、缺栏目。"""
+    out = []
+    for s in tpl["sections"]:
+        v = narrative.get(s["key"])
+        if s["type"] == "narrative":
+            if not v:
+                out.append({"field": s["key"], "issue": "栏目为空"})
+            elif len(v) > s["max_chars"] * 1.15:
+                out.append({"field": s["key"], "issue": f"超出字数要求（{len(v)}/{s['max_chars']}）"})
+    return out
+
+
+def mock(facts: dict, tpl: dict) -> dict:
     behind = [p for p in facts["progress"] if p["gap"] is not None and p["gap"] < 0]
-    return {
-        "overview": f"（离线模拟）本期共收到日报{facts['logs']['count']}份。",
-        "progress": "（离线模拟）" + ("；".join(f"{p['code']}{p['name']}偏差{_fmt(p['gap'])}" for p in behind[:3]) or "各作业基本按计划推进。"),
-        "issues": "（离线模拟）" + ("；".join(f"{i['desc']}[L{i['log_id']}]" for i in facts["issues"][:3]) or "本期未记录问题。"),
-        "risks": "（离线模拟）" + ("；".join(f"{w['title']}[W{w['id']}]" for w in facts["alerts"][:3]) or "暂无进度预警。"),
-        "next_plan": "（离线模拟）" + "；".join(n["name"] for n in facts["next"][:5]),
-        "coordination": [],
+    base = {
+        "overview": f"（离线模拟）本期依据日志{facts['logs']['count']}份。",
+        "progress": "（离线模拟）" + ("；".join(f"{p['code']}{p['name']}偏差{p['gap']:g}" for p in behind[:3]) or "各作业基本按计划推进。"),
+        "milestones": "（离线模拟）关键节点见下表。", "output": "（离线模拟）产值见下表。",
+        "safety": f"（离线模拟）发现隐患{(facts.get('safety') or {}).get('found', 0)}项。", "quality": "（离线模拟）未记录质量问题。",
+        "issues": "（离线模拟）" + ("\n".join(f"{k + 1}.{i['desc']}[L{i['log_id']}]" for k, i in enumerate(facts["issues"][:3])) or "无"),
+        "next_plan": "（离线模拟）" + "；".join(n["name"] for n in facts["next"][:5]), "coordination": [],
     }
+    return {s["key"]: base.get(s["key"], "（离线模拟）" if s["type"] == "narrative" else []) for s in tpl["sections"]}

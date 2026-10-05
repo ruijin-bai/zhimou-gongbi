@@ -50,6 +50,7 @@ class Settings:
     ai_trust_env: bool
     ai_allowed_hosts: tuple[str, ...]
     ai_max_images: int
+    ai_asr_model: str
     smtp_host: str
     smtp_port: int
     smtp_user: str
@@ -108,6 +109,7 @@ def load_settings() -> Settings:
         ai_trust_env=_bool("ZB_AI_TRUST_ENV", False),
         ai_allowed_hosts=DEFAULT_ALLOWED_AI_HOSTS + extra_hosts,
         ai_max_images=int(os.environ.get("ZB_AI_MAX_IMAGES", "8")),
+        ai_asr_model=os.environ.get("ZB_AI_ASR_MODEL", ""),
         smtp_host=os.environ.get("ZB_SMTP_HOST", ""),
         smtp_port=int(os.environ.get("ZB_SMTP_PORT", "465")),
         smtp_user=os.environ.get("ZB_SMTP_USER", ""),

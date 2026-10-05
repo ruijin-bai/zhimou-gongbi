@@ -27,6 +27,7 @@ def main(argv: list[str] | None = None) -> int:
     p_serve = sub.add_parser("serve", help="启动服务")
     p_serve.add_argument("--host", default=None)
     p_serve.add_argument("--port", type=int, default=None)
+    p_serve.add_argument("--https", action="store_true", help="自签名证书启用 HTTPS（手机浏览器录音需要）")
 
     sub.add_parser("check", help="检查交融大模型连通性（文本 + 多模态各一次，使用合成图片）")
 
@@ -41,7 +42,12 @@ def main(argv: list[str] | None = None) -> int:
         import uvicorn
 
         from .config import settings
-        uvicorn.run("app.main:app", host=args.host or settings.host, port=args.port or settings.port, log_level="info")
+        ssl = {}
+        if args.https:
+            key, cert = _self_signed(settings.data_dir / "tls")
+            ssl = {"ssl_keyfile": str(key), "ssl_certfile": str(cert)}
+            print("HTTPS 已启用：手机首次访问需在浏览器中选择“继续访问”（自签名证书）")
+        uvicorn.run("app.main:app", host=args.host or settings.host, port=args.port or settings.port, log_level="info", **ssl)
         return 0
 
     if args.cmd == "check":
@@ -99,6 +105,41 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         conn.close()
     return 1
+
+
+def _self_signed(folder):
+    """生成局域网自签名证书（含本机 IP），仅用于项目内网访问。"""
+    import datetime as dt
+    import ipaddress
+    import socket
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+
+    folder.mkdir(parents=True, exist_ok=True)
+    key_p, cert_p = folder / "key.pem", folder / "cert.pem"
+    if key_p.exists() and cert_p.exists():
+        return key_p, cert_p
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    ips = {"127.0.0.1"}
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))
+        ips.add(s.getsockname()[0])
+        s.close()
+    except OSError:
+        pass
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "zhimou-local")])
+    san = x509.SubjectAlternativeName([x509.DNSName("localhost")] + [x509.IPAddress(ipaddress.ip_address(i)) for i in ips])
+    now = dt.datetime.now(dt.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now - dt.timedelta(days=1)).not_valid_after(now + dt.timedelta(days=825)).add_extension(san, critical=False)
+            .sign(key, hashes.SHA256()))
+    key_p.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption()))
+    cert_p.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    return key_p, cert_p
 
 
 def _check() -> int:

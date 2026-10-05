@@ -11,20 +11,21 @@ from __future__ import annotations
 import re
 from typing import Any
 
-PROMPT_VERSION = "log-v1-20261005"
+PROMPT_VERSION = "log-v2-20261006"
 
 SECTIONS = ("works", "progress", "labor", "machinery", "materials", "issues", "tomorrow")
 ISSUE_TYPES = ("安全", "质量", "材料", "设备", "人员", "天气", "图纸", "外部", "其他")
 
-SYSTEM = """你是中国港湾海外施工项目的资深技术员助理，负责把现场证据整理成规范的《施工日志》。
+SYSTEM = """你是中国港湾海外施工项目的资深技术员助理，负责把技术员的语音口述和现场照片整理成规范的《施工日志》，目标是让技术员几乎不用打字。
 严格遵守：
-1. 只写有依据的内容。依据代号：P1、P2…为照片编号，V为技术员口述，PLAN为P6计划作业，Y为昨日日志。每条内容在sources中列出全部依据。
-2. 工程量、人数、台数等数字优先取自口述(V)；照片只能确认“有/在做/大致数量”，不能凭目测给出精确方量或长度。照片与口述矛盾时如实写入uncertain。
-3. 施工内容和工程量必须尽量挂接到给定的P6作业代码(activity_code)；无法确定对应作业时填空字符串并在uncertain中提问，不要编造代码。
-4. pct为该作业累计完成百分比(0-100)，只有口述明确或可由“已完成量/总量”推出时才填，否则填null。
-5. 看不清、未提及的内容不要猜；不要输出置信度数字。
-6. 结合昨日日志与计划，发现异常要提醒：例如关键作业今天没有进展、口述提到停工/缺料/设备故障、照片显示安全隐患。
-7. 用简洁规范的中文工程语言。只输出一个JSON对象，不要任何解释。"""
+1. 只写有依据的内容。依据代号：P1、P2…为照片，V为技术员口述，PLAN为P6计划作业，Y为昨日日志。每条内容在sources中列出依据。
+2. 工程量、人数、机械台数只能来自口述(V)；口述没提到的人员和机械，沿用昨日日志(Y)并标注来源Y；不要从照片数人数和机械台数，也不要凭照片估计方量长度。
+3. 照片用于说明施工部位与形象进度、发现安全质量问题；照片与口述矛盾时写入uncertain。
+4. 施工内容和工程量尽量挂接到给定的P6作业代码；确实无法确定时留空并在uncertain中提问，不要编造代码。
+5. pct为该作业累计完成百分比(0-100)，只有口述明确或可由“已完成量/总量”推出时才填，否则填null。
+6. 主动发现遗漏：关键作业今天没有进展、口述提到停工/缺料/设备故障、昨日问题今天未交代等，写入uncertain。
+7. uncertain 中每个问题都给出2-4个简短选项(options)，让技术员点选即可；最多4个问题，只问真正影响记录准确性的事。
+8. 看不清、未提及的内容不要猜；不要输出置信度数字。用简洁规范的中文工程语言。只输出一个JSON对象。"""
 
 SCHEMA_HINT = """输出JSON结构：
 {
@@ -38,7 +39,7 @@ SCHEMA_HINT = """输出JSON结构：
  "tomorrow": [{"desc":"次日计划","activity_code":"代码或空","sources":["PLAN","V"]}],
  "photo_notes": [{"photo":"P1","caption":"该照片显示的内容，20字内"}],
  "notes": "其他记事",
- "uncertain": [{"field":"相关栏目","question":"需要技术员确认的具体问题"}]
+ "uncertain": [{"field":"相关栏目","question":"需要技术员确认的具体问题","options":["选项1","选项2"]}]
 }"""
 
 
@@ -64,6 +65,10 @@ def build_user_prompt(ctx: dict) -> str:
         lines.append("\n【PLAN】未导入P6计划")
     if ctx.get("yesterday"):
         lines.append("\n【Y 昨日日志摘要】\n" + ctx["yesterday"])
+    answered = [q for q in ctx.get("qa") or [] if q.get("answer")]
+    if answered:
+        lines.append("\n【技术员对上次提问的回答（视同口述V，据此修正日志，不要再问同样问题）】")
+        lines += [f"问：{q['question']} 答：{q['answer']}" for q in answered]
     lines.append("\n" + SCHEMA_HINT)
     return "\n".join(lines)
 
@@ -127,7 +132,9 @@ def normalize(data: Any, photo_refs: list[str]) -> dict:
         "photo_notes": [{"photo": s(r, "photo").upper(), "caption": s(r, "caption")} for r in rows("photo_notes")
                         if s(r, "photo").upper() in photo_refs],
         "notes": str(data.get("notes") or "").strip(),
-        "uncertain": [{"field": s(r, "field"), "question": s(r, "question")} for r in rows("uncertain") if s(r, "question")],
+        "uncertain": [{"field": s(r, "field"), "question": s(r, "question"),
+                       "options": [str(o).strip()[:30] for o in (r.get("options") or []) if str(o).strip()][:4]}
+                      for r in rows("uncertain") if s(r, "question")][:4],
     }
     if not (out["works"] or out["progress"] or out["summary"]):
         raise ValueError("草稿没有任何施工内容")
@@ -187,6 +194,11 @@ def mock_draft(ctx: dict) -> dict:
             materials.append({"name": sent[:8], "qty": float(q.group(1)), "unit": q.group(2), "action": "消耗", "sources": ["V"]})
     labor = [{"trade": t, "count": float(n), "sources": ["V"]} for t, n in _PEOPLE.findall(voice)]
     machinery = [{"name": m, "count": float(n) if n else None, "status": "正常", "sources": ["V"]} for m, n in _MACH.findall(voice)]
+    y = ctx.get("yesterday_content") or {}
+    if not labor:
+        labor = [dict(x, sources=["Y"]) for x in y.get("labor", [])]
+    if not machinery:
+        machinery = [dict(x, sources=["Y"]) for x in y.get("machinery", [])]
     if not works and photos:
         works.append({"part": "", "process": "", "desc": "现场施工（离线模拟：未调用真实模型，照片内容未识别）",
                       "activity_code": "", "sources": photos})
@@ -199,5 +211,8 @@ def mock_draft(ctx: dict) -> dict:
         "works": works, "progress": progress, "labor": labor, "machinery": machinery, "materials": materials,
         "issues": issues, "tomorrow": tomorrow,
         "photo_notes": [{"photo": r, "caption": "离线模拟：未识别"} for r in photos],
-        "notes": "", "uncertain": [] if works else [{"field": "works", "question": "未识别到施工内容，请补充"}],
+        "notes": "", "uncertain": ([] if works else [{"field": "works", "question": "未识别到施工内容，请补充", "options": []}]) + [
+            {"field": "progress", "question": f"关键作业 {a['code']}「{a['name']}」今天有进展吗？", "options": ["有进展，按计划", "停工", "未开始"]}
+            for a in acts if a.get("is_critical") and a.get("cur_pct") and not any(p["activity_code"] == a["code"] for p in progress)
+            and not any(q.get("answer") and a["code"] in q.get("question", "") for q in ctx.get("qa") or [])][:2],
     }

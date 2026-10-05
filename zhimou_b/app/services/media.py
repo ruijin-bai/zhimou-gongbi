@@ -40,7 +40,24 @@ def _exif(img: Image.Image) -> tuple[str | None, bool]:
     return taken, has_gps
 
 
-def save_photo(conn, project_id: int, user_id: int, filename: str, raw: bytes) -> dict:
+def dhash(img: Image.Image) -> str:
+    """64 位差值哈希：识别同一张照片被重复/跨日使用（压缩、缩放后仍相近）。"""
+    small = img.convert("L").resize((9, 8), Image.Resampling.LANCZOS)
+    px = small.tobytes()
+    bits = 0
+    for row in range(8):
+        for col in range(8):
+            bits = (bits << 1) | (1 if px[row * 9 + col] > px[row * 9 + col + 1] else 0)
+    return f"{bits:016x}"
+
+
+def hamming(a: str | None, b: str | None) -> int:
+    if not a or not b:
+        return 64
+    return bin(int(a, 16) ^ int(b, 16)).count("1")
+
+
+def save_photo(conn, project_id: int, user_id: int, filename: str, raw: bytes, purpose: str = "log") -> dict:
     if not raw:
         raise MediaError("空文件")
     if len(raw) > MAX_UPLOAD:
@@ -77,6 +94,7 @@ def save_photo(conn, project_id: int, user_id: int, filename: str, raw: bytes) -
         "project_id": project_id, "uploader_id": user_id, "sha256": sha, "file": str(orig), "ai_file": str(ai_rel),
         "thumb": str(th_rel), "original_name": (filename or "")[:120], "width": upright.width, "height": upright.height,
         "taken_at": taken_at, "has_gps": 1 if has_gps else 0, "uploaded_at": now_iso(),
+        "dhash": dhash(upright), "purpose": purpose if purpose in ("log", "safety", "rectify") else "log",
     })
     return one(conn, "SELECT * FROM media WHERE id=?", (media_id,))
 
@@ -84,4 +102,4 @@ def save_photo(conn, project_id: int, user_id: int, filename: str, raw: bytes) -
 def public(m: dict) -> dict:
     return {"id": m["id"], "thumb": f"/api/media/{m['id']}/thumb", "url": f"/api/media/{m['id']}/file",
             "taken_at": m.get("taken_at"), "name": m.get("original_name"), "sha256": m["sha256"][:12],
-            "log_id": m.get("log_id")}
+            "log_id": m.get("log_id"), "purpose": m.get("purpose"), "safety_status": m.get("safety_status")}

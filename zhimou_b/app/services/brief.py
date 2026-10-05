@@ -1,0 +1,137 @@
+"""简报Agent + 工作台数据：把各 Agent 的结果压缩成领导/项目经理“一屏可读”的少量事项。"""
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+from ..ai.client import AIError, call_json
+from ..db import all_, dumps, loads, now_iso, one
+from . import findings, output, p6, schedule
+from .site_agents import missing_logs
+
+SYSTEM = """你是项目经理的参谋。根据各智能体汇总的项目今日态势，写一份给项目领导的简报：
+1. headline：一句话总体判断（进度、安全、产值三个方面中最需要关注的）。
+2. items：最多5条需要领导关注或决策的事项，按重要性排序；每条写清楚现状、影响和建议动作，必须来自给定事实，不要编造数字。
+3. 如果一切正常，就如实说正常，不要为了凑数制造问题。
+只输出JSON：{"headline":"","items":[{"level":"high|medium|info","area":"进度|安全|质量|产值|数据","title":"不超过20字","detail":"不超过60字","action":"建议动作"}]}"""
+
+
+def kpis(conn, project_id: int, day: date) -> dict:
+    d = day.isoformat()
+    techs = one(conn, "SELECT COUNT(*) n FROM users WHERE project_id=? AND role='tech' AND active=1", (project_id,))["n"]
+    done = one(conn, "SELECT COUNT(*) n FROM logs WHERE project_id=? AND log_date=? AND mode='ai' AND status IN ('submitted','approved')", (project_id, d))["n"]
+    alerts = {r["level"]: r["n"] for r in all_(conn, "SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND status='open' GROUP BY level", (project_id,))}
+    safety = one(conn, """SELECT SUM(status IN ('open','rectifying','rejected')) open, SUM(status IN ('open','rectifying','rejected') AND level='high') high,
+                          SUM(status IN ('open','rejected') AND due_date < ?) overdue, SUM(status='resolved') resolved, COUNT(*) total
+                          FROM findings WHERE project_id=? AND agent='safety'""", (d, project_id))
+    fc = schedule.latest_forecast(conn, project_id)
+    ms = (fc or {}).get("milestones", [])
+    next_ms = next((m for m in ms if m["p6_date"] and m["p6_date"] >= d), ms[0] if ms else None)
+    ov = output.overview(conn, project_id)
+    wk = ov["series"][-1] if ov["series"] else {}
+    prev = ov["series"][-2] if len(ov["series"]) > 1 else {}
+    pending = one(conn, "SELECT COUNT(*) n FROM logs WHERE project_id=? AND status='submitted' AND mode='ai'", (project_id,))["n"]
+    imp = p6.current_import(conn, project_id)
+    return {
+        "day": d, "logs": {"done": done, "expected": techs}, "pending_review": pending,
+        "alerts": {"red": alerts.get("red", 0), "orange": alerts.get("orange", 0), "yellow": alerts.get("yellow", 0)},
+        "safety": {"open": safety["open"] or 0, "high": safety["high"] or 0, "overdue": safety["overdue"] or 0,
+                   "resolved": safety["resolved"] or 0, "total": safety["total"] or 0},
+        "milestone": next_ms, "project_finish": (fc or {}).get("project_finish"), "forecast_at": (fc or {}).get("created_at"),
+        "output": {"week": wk.get("record_actual") if wk.get("record_actual") is not None else wk.get("system"),
+                   "week_planned": wk.get("planned"), "prev_week": prev.get("record_actual") if prev.get("record_actual") is not None else prev.get("system"),
+                   "currency": ov["currency"], "month_forecast": ov["month_forecast"]},
+        "p6": {"data_date": imp["data_date"], "file": imp["file_name"]} if imp else None,
+    }
+
+
+def facts_text(conn, project_id: int, k: dict) -> str:
+    L = [f"日期 {k['day']}；今日日志 {k['logs']['done']}/{k['logs']['expected']}；待审核 {k['pending_review']}"]
+    miss = missing_logs(conn, project_id, k["day"])
+    if miss:
+        L.append("未交日志：" + "、".join(m["name"] for m in miss))
+    L.append(f"进度预警：红{k['alerts']['red']} 橙{k['alerts']['orange']} 黄{k['alerts']['yellow']}")
+    for a in all_(conn, "SELECT id, title, explanation_json FROM alerts WHERE project_id=? AND status='open' AND level IN ('red','orange') ORDER BY level DESC, id LIMIT 5", (project_id,)):
+        exp = loads(a["explanation_json"], {}) or {}
+        L.append(f"[W{a['id']}] {a['title']}" + (f"；分析：{exp.get('judgement')}" if exp.get("judgement") else ""))
+    fc = schedule.latest_forecast(conn, project_id)
+    for m in (fc or {}).get("milestones", [])[:6]:
+        L.append(f"里程碑 {m['name']}：P6 {m['p6_date']}，预测 {m['forecast']}，P80 {m['p80']}，按期概率 {round((m['on_time_prob'] or 0) * 100)}%")
+    s = k["safety"]
+    L.append(f"安全隐患：未闭环 {s['open']}（高风险 {s['high']}，超期 {s['overdue']}），累计闭环 {s['resolved']}")
+    for f in findings.list_for(conn, project_id, agent="safety", status="active", limit=4):
+        L.append(f"[S{f['id']}] {f['level_name']} {f['title']}（{f['status_name']}，期限 {f['due_date']}）")
+    o = k["output"]
+    L.append(f"产值：本周 {o['week']}，计划 {o['week_planned']}，上周 {o['prev_week']}，月末预测 {o['month_forecast'].get('forecast')}（{o['currency']}）")
+    dq = one(conn, "SELECT COUNT(*) n FROM findings WHERE project_id=? AND agent='dq' AND status='open'", (project_id,))["n"]
+    L.append(f"数据审核未通过日志：{dq}")
+    return "\n".join(L)
+
+
+def generate(conn, project_id: int, user_id: int | None, day: str | None = None) -> dict:
+    d = date.fromisoformat(day) if day else date.today()
+    k = kpis(conn, project_id, d)
+    text = facts_text(conn, project_id, k)
+
+    def mock():
+        items = []
+        if k["alerts"]["red"]:
+            items.append({"level": "high", "area": "进度", "title": f"{k['alerts']['red']}项关键路径预警", "detail": "（离线模拟）关键作业滞后超过浮时", "action": "组织赶工评审"})
+        if k["safety"]["high"]:
+            items.append({"level": "high", "area": "安全", "title": f"{k['safety']['high']}项高风险隐患未闭环", "detail": "（离线模拟）", "action": "督促当日整改"})
+        if k["logs"]["done"] < k["logs"]["expected"]:
+            items.append({"level": "medium", "area": "数据", "title": "日志未交齐", "detail": f"{k['logs']['done']}/{k['logs']['expected']}", "action": "提醒提交"})
+        return {"headline": "（离线模拟）" + ("存在需关注事项" if items else "项目运行正常"), "items": items}
+    try:
+        res = call_json("brief.daily", system=SYSTEM, user=text, prompt_version="brief-v1-20261006", mock=mock,
+                        validate=lambda x: {"headline": str(x.get("headline") or ""), "items": [
+                            {"level": i.get("level") if i.get("level") in ("high", "medium", "info") else "info", "area": str(i.get("area") or ""),
+                             "title": str(i.get("title") or "")[:40], "detail": str(i.get("detail") or "")[:120], "action": str(i.get("action") or "")[:80]}
+                            for i in (x.get("items") or []) if isinstance(i, dict)][:5]},
+                        project_id=project_id, user_id=user_id, max_tokens=900)
+        content, run_id = res.data, res.run_id
+    except AIError as exc:
+        content, run_id = {"headline": f"简报Agent暂不可用：{exc}", "items": []}, None
+    content["facts"] = text
+    conn.execute("INSERT INTO briefs (project_id, day, content_json, ai_run_id, created_at) VALUES (?,?,?,?,?)",
+                 (project_id, d.isoformat(), dumps(content), run_id, now_iso()))
+    return {**content, "created_at": now_iso()}
+
+
+def latest(conn, project_id: int, day: str | None = None) -> dict | None:
+    d = day or date.today().isoformat()
+    row = one(conn, "SELECT content_json, created_at FROM briefs WHERE project_id=? AND day=? ORDER BY id DESC LIMIT 1", (project_id, d))
+    return {**loads(row["content_json"]), "created_at": row["created_at"]} if row else None
+
+
+def decision_queue(conn, project_id: int, limit: int = 30) -> list[dict]:
+    """项目经理“待我决策”：各 Agent 需要人拍板的事项，统一排序。"""
+    q = []
+    for a in all_(conn, "SELECT * FROM alerts WHERE project_id=? AND status='open' AND level IN ('red','orange') ORDER BY level DESC, id DESC LIMIT 15", (project_id,)):
+        exp = loads(a["explanation_json"], {}) or {}
+        q.append({"type": "alert", "id": a["id"], "agent": "进度Agent", "level": "high" if a["level"] == "red" else "medium", "title": a["title"],
+                  "detail": exp.get("judgement") or "", "suggest": (exp.get("measures") or [{}])[0].get("action", ""), "link": f"alert?id={a['id']}"})
+    for f in findings.list_for(conn, project_id, status="active", limit=40):
+        if f["agent"] == "quality" and f["kind"] == "qc_reminder":
+            continue
+        if f["agent"] == "safety" and f["level"] not in ("high",) and not f["overdue"] and f["status"] != "rectifying":
+            continue
+        q.append({"type": "finding", "id": f["id"], "agent": f["agent_name"], "level": f["level"] if f["level"] != "info" else "low",
+                  "title": f["title"], "detail": ("已超期 · " if f["overdue"] else "") + f["status_name"] + (f" · {f['assignee']}" if f["assignee"] else ""),
+                  "suggest": (f["body"] or {}).get("measure", ""), "link": f"finding?id={f['id']}"})
+    rk = {"high": 0, "medium": 1, "low": 2}
+    q.sort(key=lambda x: rk.get(x["level"], 3))
+    return q[:limit]
+
+
+def cockpit(conn, project_id: int, day: str | None = None) -> dict:
+    d = date.fromisoformat(day) if day else date.today()
+    k = kpis(conn, project_id, d)
+    fc = schedule.latest_forecast(conn, project_id)
+    ov = output.overview(conn, project_id)
+    trend = all_(conn, """SELECT log_date, COUNT(*) n FROM logs WHERE project_id=? AND mode='ai' AND status IN ('submitted','approved')
+                          AND log_date>? AND log_date<=? GROUP BY log_date ORDER BY log_date""", (project_id, (d - timedelta(days=14)).isoformat(), d.isoformat()))
+    safety_trend = all_(conn, """SELECT substr(created_at,1,10) day, COUNT(*) n, SUM(status='resolved') resolved FROM findings WHERE project_id=? AND agent='safety'
+                                 AND substr(created_at,1,10)>? GROUP BY day ORDER BY day""", (project_id, (d - timedelta(days=14)).isoformat()))
+    return {"kpis": k, "brief": latest(conn, project_id, d.isoformat()), "milestones": (fc or {}).get("milestones", [])[:8],
+            "output_series": ov["series"], "currency": ov["currency"], "log_trend": trend, "safety_trend": safety_trend,
+            "project": one(conn, "SELECT name, config_json FROM projects WHERE id=?", (project_id,))}

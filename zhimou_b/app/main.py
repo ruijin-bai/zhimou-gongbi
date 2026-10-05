@@ -7,7 +7,7 @@ import os
 import threading
 import time
 from contextlib import asynccontextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -16,11 +16,18 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .ai.client import AIError, call_json, provider_status
+from .agents import AGENTS, KIND_TO_AGENT
+from .ai.client import AIError, call_json, provider_status, transcribe
 from .config import ROOT, settings
 from .db import all_, audit, connect, dumps, event, init_db, insert, loads, now_iso, one, tx
 from .security import hash_password, issue_token, read_token, verify_password
 from .services import alerts as alert_svc
+from .services import brief as brief_svc
+from .services import findings as find_svc
+from .services import output as output_svc
+from .services import progress_agent
+from .services import schedule as sched_svc
+from .services import site_agents
 from .services import logs as log_svc
 from .services import media as media_svc
 from .services import metrics as metrics_svc
@@ -97,6 +104,13 @@ def manager(user=Depends(current_user)) -> dict:
     return user
 
 
+def viewer(user=Depends(current_user)) -> dict:
+    """项目部与领导可查看的汇总数据（领导只看不操作）。"""
+    if user["role"] not in ("manager", "admin", "leader"):
+        raise HTTPException(403, "需要项目部或领导权限")
+    return user
+
+
 def admin(user=Depends(current_user)) -> dict:
     if user["role"] != "admin":
         raise HTTPException(403, "需要管理员权限")
@@ -145,7 +159,9 @@ def me(user=Depends(current_user), conn=Depends(db)):
     project = one(conn, "SELECT id, name, code, config_json FROM projects WHERE id=?", (user["project_id"],))
     unread = one(conn, "SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read_at IS NULL", (user["id"],))["n"]
     imp = p6_svc.current_import(conn, user["project_id"])
+    projects = all_(conn, "SELECT id, name, code FROM projects ORDER BY id") if user["role"] in ("admin", "leader") else []
     return {"user": public_user(user), "project": {**project, "config": loads(project["config_json"], {})} if project else None,
+            "projects": projects,
             "ai": provider_status(), "unread": unread, "version": VERSION, "today": date.today().isoformat(),
             "p6": {"file": imp["file_name"], "data_date": imp["data_date"], "activities": imp["activity_count"]} if imp else None}
 
@@ -176,13 +192,13 @@ class UserIn(BaseModel):
 
 
 @app.get("/api/users")
-def list_users(user=Depends(manager), conn=Depends(db)):
+def list_users(user=Depends(viewer), conn=Depends(db)):
     return [public_user(u) for u in all_(conn, "SELECT * FROM users WHERE project_id=? ORDER BY role, id", (user["project_id"],))]
 
 
 @app.post("/api/users")
 def create_user(body: UserIn, user=Depends(admin), conn=Depends(db)):
-    if body.role not in ("tech", "manager", "admin"):
+    if body.role not in ("tech", "manager", "leader", "admin"):
         raise HTTPException(400, "角色无效")
     if not body.password or len(body.password) < 6:
         raise HTTPException(400, "初始密码至少6位")
@@ -200,7 +216,7 @@ def update_user(uid: int, body: UserIn, user=Depends(admin), conn=Depends(db)):
     target = one(conn, "SELECT * FROM users WHERE id=? AND project_id=?", (uid, user["project_id"]))
     if not target:
         raise HTTPException(404, "用户不存在")
-    if body.role not in ("tech", "manager", "admin"):
+    if body.role not in ("tech", "manager", "leader", "admin"):
         raise HTTPException(400, "角色无效")
     if uid == user["id"] and (body.role != "admin" or not body.active):
         raise HTTPException(400, "不能降低或停用自己的管理员账号")
@@ -240,8 +256,19 @@ def ai_test(user=Depends(admin)):
 
 # ----------------------------------------------------------------------------- 照片
 
+def _safety_bg(media_ids: list[int], user_id: int) -> None:
+    conn = connect()
+    try:
+        site_agents.safety_scan(conn, media_ids, user_id)
+    except Exception:  # noqa: BLE001
+        log.exception("安全Agent后台识别失败")
+    finally:
+        conn.close()
+
+
 @app.post("/api/media")
-def upload_media(files: list[UploadFile] = File(...), log_id: int | None = Form(None), user=Depends(current_user), conn=Depends(db)):
+def upload_media(bg: BackgroundTasks, files: list[UploadFile] = File(...), log_id: int | None = Form(None), purpose: str = Form("log"),
+                 user=Depends(current_user), conn=Depends(db)):
     if len(files) > 20:
         raise HTTPException(400, "一次最多上传20张")
     lg = _log_or_404(conn, log_id, user) if log_id else None
@@ -249,13 +276,16 @@ def upload_media(files: list[UploadFile] = File(...), log_id: int | None = Form(
     for f in files:
         raw = f.file.read(media_svc.MAX_UPLOAD + 1)
         try:
-            m = media_svc.save_photo(conn, user["project_id"], user["id"], f.filename or "", raw)
+            m = media_svc.save_photo(conn, user["project_id"], user["id"], f.filename or "", raw, purpose)
         except media_svc.MediaError as exc:
             raise HTTPException(400, f"{f.filename}: {exc}") from None
         if lg:
             log_svc.attach_photo(conn, lg, m["id"], user)
             m = one(conn, "SELECT * FROM media WHERE id=?", (m["id"],))
         out.append(media_svc.public(m))
+    scan = [m["id"] for m in out if m["purpose"] in ("log", "safety") and m["safety_status"] == "pending"]
+    if scan and purpose != "rectify":
+        bg.add_task(_safety_bg, scan, user["id"])
     return out
 
 
@@ -300,7 +330,9 @@ def log_view(conn, row: dict, viewer: dict) -> dict:
                                "edit_seconds", "edit_ratio", "reviewed_at", "review_note", "version")},
         "author": {"id": author["id"], "name": author["name"]}, "reviewer": reviewer["name"] if reviewer else None,
         "content": loads(row["content_json"], {}), "has_ai_draft": bool(row["ai_draft_json"]),
-        "checks": loads(row["checks_json"], []), "ai_run": run, "photos": photos,
+        "checks": loads(row["checks_json"], []), "ai_run": run, "photos": photos, "qa": loads(row["qa_json"], []),
+        "dq": loads(row["dq_json"]), "hazards": [find_svc.view(f) for f in all_(conn, """SELECT f.* FROM findings f JOIN media m ON f.ref_type='media'
+                    AND f.ref_id=m.id WHERE m.log_id=? AND f.agent='safety' ORDER BY f.id""", (row["id"],))],
         "activities": [{"code": a["code"], "name": a["name"], "wbs_path": a["wbs_path"], "is_critical": a["is_critical"],
                         "early_start": a["early_start"], "early_finish": a["early_finish"]} for a in window],
         "editable": row["author_id"] == viewer["id"] and row["status"] in ("draft", "returned"),
@@ -311,7 +343,7 @@ def log_view(conn, row: dict, viewer: dict) -> dict:
 @app.get("/api/logs")
 def list_logs(status: str | None = None, date_from: str | None = None, date_to: str | None = None, mode: str = "ai",
               author_id: int | None = None, user=Depends(current_user), conn=Depends(db)):
-    q = """SELECT l.id, l.log_date, l.mode, l.status, l.submitted_at, l.edit_seconds, l.edit_ratio, l.content_json, l.checks_json,
+    q = """SELECT l.id, l.log_date, l.mode, l.status, l.submitted_at, l.edit_seconds, l.edit_ratio, l.content_json, l.checks_json, l.dq_json,
                   u.name author, u.id author_id, (SELECT COUNT(*) FROM media m WHERE m.log_id=l.id) photos
            FROM logs l JOIN users u ON u.id=l.author_id WHERE l.project_id=?"""
     params: list[Any] = [user["project_id"]]
@@ -333,8 +365,10 @@ def list_logs(status: str | None = None, date_from: str | None = None, date_to: 
     for r in all_(conn, q, params):
         c = loads(r.pop("content_json"), {})
         checks = loads(r.pop("checks_json"), [])
+        dq = loads(r.pop("dq_json"))
         out.append({**r, "summary": c.get("summary", ""), "issues": len(c.get("issues", [])),
-                    "flags": sum(1 for x in checks if x["level"] in ("error", "warn"))})
+                    "flags": sum(1 for x in checks if x["level"] in ("error", "warn")),
+                    "dq_risk": dq["risk"] if dq else None, "dq_score": dq["score"] if dq else None, "dq_summary": dq["summary"] if dq else ""})
     return out
 
 
@@ -400,9 +434,27 @@ class SubmitIn(BaseModel):
     active_seconds: float | None = None
 
 
+def _after_submit(project_id: int, user_id: int, log_id: int) -> None:
+    conn = connect()
+    try:
+        lg = one(conn, "SELECT * FROM logs WHERE id=?", (log_id,))
+        pending = [m["id"] for m in all_(conn, "SELECT id FROM media WHERE log_id=? AND safety_status='pending'", (log_id,))]
+        if pending:
+            site_agents.safety_scan(conn, pending, user_id)
+        site_agents.quality_from_log(conn, lg)
+        site_agents.dq_review(conn, log_id, user_id)
+    except Exception:  # noqa: BLE001
+        log.exception("提交后Agent处理失败")
+    finally:
+        conn.close()
+    _detect_bg(project_id, user_id)
+
+
 def _detect_bg(project_id: int, user_id: int | None) -> None:
     conn = connect()
     try:
+        if p6_svc.current_import(conn, project_id):
+            sched_svc.forecast(conn, project_id)
         res = prog_svc.detect(conn, project_id)
         if res["new"] or res["escalated"]:
             alert_svc.process_new(conn, res["new"] + res["escalated"], user_id)
@@ -419,7 +471,7 @@ def submit_log(log_id: int, body: SubmitIn, bg: BackgroundTasks, user=Depends(cu
     row = _log_or_404(conn, log_id, user)
     saved = log_svc.submit(conn, row, user, body.version, body.active_seconds)
     if saved["mode"] == "ai":
-        bg.add_task(_detect_bg, user["project_id"], user["id"])
+        bg.add_task(_after_submit, user["project_id"], user["id"], log_id)
     return log_view(conn, saved, user)
 
 
@@ -693,9 +745,11 @@ def edit_report(rid: int, body: ReportEdit, user=Depends(manager), conn=Depends(
     if r["status"] == "published":
         raise HTTPException(400, "已发布的报表不能修改，请重新生成")
     from .ai import report_agent
-    nar = {k: str(body.narrative.get(k) or "") for k in report_agent.FIELDS}
-    nar["coordination"] = [str(c) for c in body.narrative.get("coordination") or []]
-    guard = report_agent.number_guard(nar, report_agent.build_prompt(loads(r["facts_json"])))
+    facts = loads(r["facts_json"])
+    tpl = facts.get("template") or report_agent.default_template(r["kind"])
+    nar = report_agent.normalize({**{s["key"]: body.narrative.get(s["key"]) for s in tpl["sections"]}}, tpl) if body.narrative else {}
+    guard = report_agent.number_guard(nar, report_agent.build_prompt(facts))
+    guard += [{"field": x["field"], "number": "", "issue": x["issue"]} for x in report_agent.template_check(nar, tpl)]
     status = "published" if body.status == "published" else "draft"
     conn.execute("UPDATE reports SET narrative_json=?, number_check_json=?, status=? WHERE id=?", (dumps(nar), dumps(guard), status, rid))
     audit(conn, user["id"], f"report.{status}", f"report:{rid}")
@@ -727,7 +781,7 @@ def ask(body: AskIn, user=Depends(current_user), conn=Depends(db)):
 
 
 @app.get("/api/metrics")
-def metrics(user=Depends(manager), conn=Depends(db)):
+def metrics(user=Depends(viewer), conn=Depends(db)):
     return metrics_svc.summary(conn, user["project_id"])
 
 
@@ -754,7 +808,306 @@ def ai_runs(user=Depends(manager), conn=Depends(db)):
                          FROM ai_runs WHERE project_id=? ORDER BY id DESC LIMIT 100""", (user["project_id"],))
 
 
+# ----------------------------------------------------------------------------- 语音 / 现场交互
+
+@app.post("/api/asr")
+def asr(file: UploadFile = File(...), user=Depends(current_user)):
+    import tempfile
+    raw = file.file.read(25 * 1024 * 1024 + 1)
+    if len(raw) > 25 * 1024 * 1024:
+        raise HTTPException(400, "录音不超过25MB")
+    suffix = Path(file.filename or "a.webm").suffix or ".webm"
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+        tmp.write(raw)
+        path = tmp.name
+    try:
+        res = transcribe(path, file.filename or f"voice{suffix}", project_id=user["project_id"], user_id=user["id"])
+    finally:
+        Path(path).unlink(missing_ok=True)
+    return {"text": res.data, "latency_ms": res.latency_ms}
+
+
+class AnswerIn(BaseModel):
+    index: int
+    answer: str = Field(max_length=200)
+
+
+@app.post("/api/logs/{log_id}/answer")
+def answer_q(log_id: int, body: AnswerIn, user=Depends(current_user), conn=Depends(db)):
+    row = _log_or_404(conn, log_id, user)
+    return log_view(conn, log_svc.answer(conn, row, user, body.index, body.answer), user)
+
+
+@app.post("/api/logs/{log_id}/carry")
+def carry(log_id: int, user=Depends(current_user), conn=Depends(db)):
+    row = _log_or_404(conn, log_id, user)
+    return log_view(conn, log_svc.carry_over(conn, row, user), user)
+
+
+class BatchIn(BaseModel):
+    ids: list[int]
+
+
+@app.post("/api/logs/batch-approve")
+def batch_approve(body: BatchIn, user=Depends(manager), conn=Depends(db)):
+    """一键通过数据审核Agent判定为低风险的日志；中高风险的不在此列，须逐份查看。"""
+    done, skipped = 0, 0
+    for i in body.ids[:100]:
+        row = log_svc.get_log(conn, i)
+        dq = loads(row["dq_json"]) if row else None
+        if not row or row["project_id"] != user["project_id"] or row["status"] != "submitted" or not dq or dq.get("risk") != "low":
+            skipped += 1
+            continue
+        try:
+            log_svc.review(conn, row, user, "approve", "数据审核Agent预审低风险，批量通过")
+            done += 1
+        except ValueError:
+            skipped += 1
+    return {"approved": done, "skipped": skipped}
+
+
+# ----------------------------------------------------------------------------- Agent 发现（安全/质量/数据）
+
+@app.get("/api/findings")
+def list_findings(agent: str = "", status: str = "active", mine: int = 0, user=Depends(current_user), conn=Depends(db)):
+    assignee = user["id"] if (mine or user["role"] == "tech") else None
+    return find_svc.list_for(conn, user["project_id"], agent=agent or None, status=status or None, assignee_id=assignee)
+
+
+@app.get("/api/findings/{fid}")
+def get_finding(fid: int, user=Depends(current_user), conn=Depends(db)):
+    f = one(conn, "SELECT * FROM findings WHERE id=? AND project_id=?", (fid, user["project_id"]))
+    if not f:
+        raise HTTPException(404, "记录不存在")
+    users = {u["id"]: u["name"] for u in all_(conn, "SELECT id, name FROM users WHERE project_id=?", (user["project_id"],))}
+    out = find_svc.view(f, users)
+    if f["ref_type"] == "media":
+        m = one(conn, "SELECT * FROM media WHERE id=?", (f["ref_id"],))
+        out["photo"] = media_svc.public(m) if m else None
+    if f["rectify_media_id"]:
+        m = one(conn, "SELECT * FROM media WHERE id=?", (f["rectify_media_id"],))
+        out["rectify_photo"] = media_svc.public(m) if m else None
+    return out
+
+
+class FindingStatusIn(BaseModel):
+    status: str
+    note: str = ""
+
+
+@app.post("/api/findings/{fid}/status")
+def finding_status(fid: int, body: FindingStatusIn, user=Depends(current_user), conn=Depends(db)):
+    if user["role"] == "leader":
+        raise HTTPException(403, "领导账号只读")
+    return find_svc.set_status(conn, fid, user, body.status, body.note)
+
+
+class RectifyIn(BaseModel):
+    media_id: int
+
+
+@app.post("/api/findings/{fid}/rectify")
+def finding_rectify(fid: int, body: RectifyIn, user=Depends(current_user), conn=Depends(db)):
+    return site_agents.safety_rectify(conn, fid, user, body.media_id)
+
+
+@app.post("/api/safety/rescan")
+def safety_rescan(user=Depends(manager), conn=Depends(db)):
+    ids = [m["id"] for m in all_(conn, "SELECT id FROM media WHERE project_id=? AND safety_status IN ('pending','failed') AND purpose<>'rectify' LIMIT 40", (user["project_id"],))]
+    return site_agents.safety_scan(conn, ids, user["id"]) | {"scanned": len(ids)}
+
+
+@app.post("/api/quality/reminders")
+def quality_rem(user=Depends(manager), conn=Depends(db)):
+    return {"created": site_agents.quality_reminders(conn, user["project_id"], user_id=user["id"])}
+
+
+# ----------------------------------------------------------------------------- 进度Agent：预测与赶工
+
+@app.get("/api/schedule/forecast")
+def get_forecast(user=Depends(viewer), conn=Depends(db)):
+    return sched_svc.latest_forecast(conn, user["project_id"]) or {"none": True}
+
+
+@app.post("/api/schedule/forecast")
+def run_forecast(body: DetectIn, user=Depends(manager), conn=Depends(db)):
+    res = sched_svc.forecast(conn, user["project_id"], body.as_of)
+    if not res:
+        raise HTTPException(400, "尚未导入 P6 计划")
+    return res
+
+
+@app.post("/api/schedule/recovery")
+def run_recovery(user=Depends(manager), conn=Depends(db)):
+    return progress_agent.recovery(conn, user["project_id"], user["id"])
+
+
+@app.get("/api/schedule/recovery")
+def get_recovery(user=Depends(viewer), conn=Depends(db)):
+    row = one(conn, "SELECT value_json FROM knowledge WHERE project_id=? AND kind='recovery' AND key='latest'", (user["project_id"],))
+    return loads(row["value_json"]) if row else {"none": True}
+
+
+class WhatIfIn(BaseModel):
+    measures: list[dict]
+
+
+@app.post("/api/schedule/whatif")
+def whatif(body: WhatIfIn, user=Depends(manager), conn=Depends(db)):
+    ms = [{"activity_code": str(m.get("activity_code")), "duration_factor": min(1.5, max(0.3, float(m.get("duration_factor") or 1)))} for m in body.measures[:10]]
+    return sched_svc.what_if(conn, user["project_id"], ms)
+
+
+# ----------------------------------------------------------------------------- 产值Agent
+
+@app.post("/api/output/boq")
+def output_boq(file: UploadFile = File(...), user=Depends(manager), conn=Depends(db)):
+    return output_svc.import_boq(conn, user["project_id"], user["id"], file.file.read(30 * 1024 * 1024))
+
+
+@app.post("/api/output/records")
+def output_records(file: UploadFile = File(...), user=Depends(manager), conn=Depends(db)):
+    return output_svc.import_records(conn, user["project_id"], user["id"], file.file.read(30 * 1024 * 1024))
+
+
+@app.post("/api/output/map/suggest")
+def output_suggest(user=Depends(manager), conn=Depends(db)):
+    return output_svc.suggest_map(conn, user["project_id"], user["id"])
+
+
+@app.get("/api/output/maps")
+def output_maps(user=Depends(viewer), conn=Depends(db)):
+    return output_svc.mappings(conn, user["project_id"])
+
+
+class MapStatusIn(BaseModel):
+    ids: list[int]
+    status: str
+
+
+@app.post("/api/output/maps")
+def output_map_status(body: MapStatusIn, user=Depends(manager), conn=Depends(db)):
+    return {"updated": output_svc.set_map(conn, user["project_id"], user["id"], body.ids, body.status)}
+
+
+@app.get("/api/output/overview")
+def output_overview(user=Depends(viewer), conn=Depends(db)):
+    return output_svc.overview(conn, user["project_id"])
+
+
+@app.post("/api/output/analyze")
+def output_analyze(user=Depends(manager), conn=Depends(db)):
+    return output_svc.analyze(conn, user["project_id"], user["id"])
+
+
+# ----------------------------------------------------------------------------- 报表模板
+
+@app.get("/api/reports/template/{kind}")
+def get_tpl(kind: str, user=Depends(viewer), conn=Depends(db)):
+    if kind not in ("week", "month"):
+        raise HTTPException(404, "模板不存在")
+    return report_svc.get_template(conn, user["project_id"], kind)
+
+
+@app.put("/api/reports/template/{kind}")
+def put_tpl(kind: str, body: dict, user=Depends(admin), conn=Depends(db)):
+    return report_svc.save_template(conn, user["project_id"], kind, body, user["id"])
+
+
+# ----------------------------------------------------------------------------- 工作台 / 驾驶舱 / 简报 / Agent 中心
+
+@app.get("/api/cockpit")
+def cockpit(user=Depends(viewer), conn=Depends(db)):
+    return brief_svc.cockpit(conn, user["project_id"])
+
+
+@app.post("/api/brief")
+def make_brief(user=Depends(viewer), conn=Depends(db)):
+    return brief_svc.generate(conn, user["project_id"], user["id"])
+
+
+@app.get("/api/queue")
+def queue(user=Depends(viewer), conn=Depends(db)):
+    pid = user["project_id"]
+    low = all_(conn, "SELECT id FROM logs WHERE project_id=? AND status='submitted' AND mode='ai' AND json_extract(dq_json,'$.risk')='low'", (pid,))
+    review = all_(conn, """SELECT l.id, l.log_date, u.name author, json_extract(l.dq_json,'$.risk') risk, json_extract(l.dq_json,'$.summary') summary
+                           FROM logs l JOIN users u ON u.id=l.author_id WHERE l.project_id=? AND l.status='submitted' AND l.mode='ai'
+                           AND COALESCE(json_extract(l.dq_json,'$.risk'),'pending')<>'low' ORDER BY l.log_date DESC LIMIT 20""", (pid,))
+    return {"decisions": brief_svc.decision_queue(conn, pid), "low_risk_logs": [r["id"] for r in low], "review_logs": review,
+            "kpis": brief_svc.kpis(conn, pid, date.today()), "missing": site_agents.missing_logs(conn, pid, date.today().isoformat())}
+
+
+@app.get("/api/tech/home")
+def tech_home(user=Depends(current_user), conn=Depends(db)):
+    today_log = one(conn, "SELECT id, status, qa_json FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND mode='ai'",
+                    (user["project_id"], user["id"], date.today().isoformat()))
+    tasks = find_svc.list_for(conn, user["project_id"], status="active", assignee_id=user["id"], limit=50)
+    week = all_(conn, "SELECT log_date, status FROM logs WHERE author_id=? AND mode='ai' AND log_date>=? ORDER BY log_date",
+                (user["id"], (date.today() - timedelta(days=6)).isoformat()))
+    return {"today_log": {"id": today_log["id"], "status": today_log["status"],
+                          "open_questions": sum(1 for q in loads(today_log["qa_json"], []) if not q.get("answer"))} if today_log else None,
+            "tasks": tasks, "week": week}
+
+
+@app.get("/api/agents")
+def agents(user=Depends(viewer), conn=Depends(db)):
+    pid = user["project_id"]
+    runs = all_(conn, "SELECT kind, COUNT(*) n, SUM(ok) ok, AVG(latency_ms) lat, MAX(created_at) last FROM ai_runs WHERE project_id=? GROUP BY kind", (pid,))
+    by_agent: dict[str, dict] = {}
+    for r in runs:
+        a = by_agent.setdefault(KIND_TO_AGENT.get(r["kind"], "other"), {"runs": 0, "ok": 0, "lat_sum": 0.0, "last": None})
+        a["runs"] += r["n"]
+        a["ok"] += r["ok"] or 0
+        a["lat_sum"] += (r["lat"] or 0) * r["n"]
+        a["last"] = max(a["last"] or "", r["last"] or "")
+    fstats = find_svc.stats(conn, pid)
+    out = []
+    for ag in AGENTS:
+        s = by_agent.get(ag["key"], {"runs": 0, "ok": 0, "lat_sum": 0, "last": None})
+        f = fstats.get(ag["key"], {})
+        decided = (f.get("resolved", 0) + f.get("dismissed", 0))
+        out.append({**ag, "runs": s["runs"], "ok": s["ok"], "avg_latency_s": round(s["lat_sum"] / s["runs"] / 1000, 1) if s["runs"] else None,
+                    "last": s["last"], "findings": f, "dismiss_rate": round(f.get("dismissed", 0) / decided, 3) if decided else None})
+    # AI 渗透率：业务记录中由 AI 起草/预审/发现/分析的比例（口径随数据返回）
+    q1 = one(conn, "SELECT COUNT(*) n, SUM(ai_draft_json IS NOT NULL) ai, SUM(dq_json IS NOT NULL) dq FROM logs WHERE project_id=? AND mode='ai' AND status IN ('submitted','approved','returned')", (pid,))
+    q2 = one(conn, "SELECT COUNT(*) n, SUM(kind='hazard') ai FROM findings WHERE project_id=? AND agent='safety'", (pid,))
+    q3 = one(conn, "SELECT COUNT(*) n, SUM(explanation_json IS NOT NULL) ai FROM alerts WHERE project_id=? AND level IN ('red','orange')", (pid,))
+    q4 = one(conn, "SELECT COUNT(*) n, SUM(ai_run_id IS NOT NULL) ai FROM reports WHERE project_id=?", (pid,))
+    q5 = one(conn, "SELECT COUNT(*) n, SUM(ai_run_id IS NOT NULL) ai FROM boq_map WHERE project_id=?", (pid,))
+    ratio = lambda r: {"n": r["n"] or 0, "ai": r["ai"] or 0, "rate": round((r["ai"] or 0) / r["n"], 3) if r["n"] else None}  # noqa: E731
+    pen = {"日志由AI起草": ratio(q1), "日志经AI预审": {"n": q1["n"] or 0, "ai": q1["dq"] or 0, "rate": round((q1["dq"] or 0) / q1["n"], 3) if q1["n"] else None},
+           "安全隐患由AI发现": ratio(q2), "红橙预警经AI分析": ratio(q3), "报表由AI起草": ratio(q4), "产值映射由AI建议": ratio(q5)}
+    return {"agents": out, "penetration": pen,
+            "definition": "AI渗透率=该类业务记录中由Agent起草、预审、发现或分析的数量÷该类记录总数；最终确认均由人完成"}
+
+
+class ProjectSwitchIn(BaseModel):
+    project_id: int
+
+
+@app.put("/api/me/project")
+def switch_project(body: ProjectSwitchIn, user=Depends(current_user), conn=Depends(db)):
+    if user["role"] not in ("admin", "leader"):
+        raise HTTPException(403, "仅管理员和领导可切换项目")
+    if not one(conn, "SELECT 1 FROM projects WHERE id=?", (body.project_id,)):
+        raise HTTPException(404, "项目不存在")
+    conn.execute("UPDATE users SET project_id=? WHERE id=?", (body.project_id, user["id"]))
+    return {"ok": True}
+
+
 # ----------------------------------------------------------------------------- 定时判定 + 静态页
+
+def _daily_agents(project_id: int) -> None:
+    conn = connect()
+    try:
+        site_agents.quality_reminders(conn, project_id)
+        sched_svc.forecast(conn, project_id)
+        brief_svc.generate(conn, project_id, None)
+    except Exception:  # noqa: BLE001
+        log.exception("每日Agent任务失败")
+    finally:
+        conn.close()
+
 
 def _scheduler() -> None:
     """每天 7 点后对每个项目自动判定一次（服务常驻即生效）。"""
@@ -770,6 +1123,7 @@ def _scheduler() -> None:
                         if not done and p6_svc.current_import(conn, p["id"]):
                             event(conn, "detect.daily", project_id=p["id"])
                             _detect_bg(p["id"], None)
+                            _daily_agents(p["id"])
                 finally:
                     conn.close()
         except Exception:  # noqa: BLE001

@@ -89,7 +89,24 @@ def build_facts(conn, project_id: int, start: str, end: str) -> dict:
     nxt.sort(key=lambda n: (not n["critical"], n["start"]))
     photos = one(conn, """SELECT COUNT(*) n FROM media m JOIN logs l ON l.id=m.log_id WHERE l.project_id=? AND l.mode='ai'
                           AND l.status IN ('submitted','approved') AND l.log_date BETWEEN ? AND ?""", (project_id, start, end))["n"]
+    from . import output as output_svc, schedule
+    fc = schedule.latest_forecast(conn, project_id)
+    milestones = [{**m, "prob_pct": round(m["on_time_prob"] * 100) if m["on_time_prob"] is not None else None} for m in (fc or {}).get("milestones", [])][:12]
+    out = output_svc.compute(conn, project_id, start, end)
+    rec = one(conn, "SELECT SUM(actual) a, SUM(planned) p FROM output_records WHERE project_id=? AND period_start BETWEEN ? AND ?", (project_id, start, end))
+    out_facts = {**out, "record_actual": rec["a"], "planned": rec["p"]} if (out["by_activity"] or rec["a"] is not None) else {"total": None}
+    fs = all_(conn, """SELECT * FROM findings WHERE project_id=? AND agent='safety' AND substr(created_at,1,10) BETWEEN ? AND ?""", (project_id, start, end))
+    cats: dict[str, int] = defaultdict(int)
+    for f in fs:
+        cats[(loads(f["body_json"], {}) or {}).get("category") or "日志上报"] += 1
+    open_high = all_(conn, """SELECT id, title, due_date FROM findings WHERE project_id=? AND agent='safety' AND level='high'
+                              AND status IN ('open','rectifying','rejected') ORDER BY id""", (project_id,))
+    safety = {"found": len(fs), "high": sum(1 for f in fs if f["level"] == "high"), "resolved": sum(1 for f in fs if f["status"] == "resolved"),
+              "open": sum(1 for f in fs if f["status"] in ("open", "rectifying", "rejected")), "by_category": dict(cats), "open_high": open_high}
+    q = one(conn, """SELECT SUM(kind<>'qc_reminder') i, SUM(kind='qc_reminder') r FROM findings WHERE project_id=? AND agent='quality'
+                     AND substr(created_at,1,10) BETWEEN ? AND ?""", (project_id, start, end))
     return {
+        "milestones": milestones, "output": out_facts, "safety": safety, "quality": {"issues": q["i"] or 0, "reminders": q["r"] or 0},
         "project": project["name"], "period_start": start, "period_end": end,
         "p6": {"file": imp["file_name"], "data_date": imp["data_date"]} if imp else None,
         "logs": {"count": len(logs), "expected": techs * max(days, 0), "on_time": on_time, "authors": len({l["author_id"] for l in logs}),
@@ -103,28 +120,66 @@ def build_facts(conn, project_id: int, start: str, end: str) -> dict:
     }
 
 
+def get_template(conn, project_id: int, kind: str) -> dict:
+    row = one(conn, "SELECT value_json FROM knowledge WHERE project_id=? AND kind='report_template' AND key=?", (project_id, kind))
+    return loads(row["value_json"]) if row else report_agent.default_template(kind)
+
+
+def save_template(conn, project_id: int, kind: str, tpl: dict, user_id: int) -> dict:
+    if kind not in ("week", "month"):
+        raise ValueError("kind 只能是 week 或 month")
+    clean = report_agent.validate_template(tpl, kind)
+    conn.execute("INSERT OR REPLACE INTO knowledge (project_id, kind, key, value_json, ai_run_id, updated_at) VALUES (?,?,?,?,?,?)",
+                 (project_id, "report_template", kind, dumps(clean), None, now_iso()))
+    return clean
+
+
 def generate(conn, project_id: int, user: dict, kind: str, ref: str | None) -> dict:
     start, end = period_for(kind, ref)
     t0 = time.monotonic()
     facts = build_facts(conn, project_id, start, end)
     if not facts["logs"]["count"]:
-        raise ValueError("该周期没有已提交的日报，无法生成报表")
+        raise ValueError("该周期没有已提交的日志，无法生成报表")
+    tpl = get_template(conn, project_id, kind)
+    facts["template"] = tpl
     prompt = report_agent.build_prompt(facts)
     result = call_json(
-        f"report.{kind}", system=report_agent.SYSTEM.format(kind="周报" if kind == "week" else "月报"), user=prompt,
-        prompt_version=report_agent.PROMPT_VERSION, mock=lambda: report_agent.mock(facts), validate=report_agent.normalize,
-        project_id=project_id, user_id=user["id"], max_tokens=3000, input_meta={"logs": facts["logs"]["count"], "period": [start, end]},
+        f"report.{kind}", system=report_agent.system_prompt(tpl), user=prompt,
+        prompt_version=report_agent.PROMPT_VERSION, mock=lambda: report_agent.mock(facts, tpl), validate=lambda d: report_agent.normalize(d, tpl),
+        project_id=project_id, user_id=user["id"], max_tokens=3500, input_meta={"logs": facts["logs"]["count"], "period": [start, end]},
     )
     guard = report_agent.number_guard(result.data, prompt)
+    tcheck = report_agent.template_check(result.data, tpl)
     with tx(conn):
         rid = insert(conn, "reports", {
             "project_id": project_id, "kind": kind, "period_start": start, "period_end": end, "facts_json": dumps(facts),
-            "narrative_json": dumps(result.data), "number_check_json": dumps(guard), "ai_run_id": result.run_id,
-            "status": "draft", "created_by": user["id"], "created_at": now_iso(), "gen_seconds": round(time.monotonic() - t0, 1),
+            "narrative_json": dumps(result.data), "number_check_json": dumps(guard + [{"field": x["field"], "number": "", "issue": x["issue"]} for x in tcheck]),
+            "ai_run_id": result.run_id, "status": "draft", "created_by": user["id"], "created_at": now_iso(), "gen_seconds": round(time.monotonic() - t0, 1),
         })
         event(conn, "report.generate", project_id=project_id, user_id=user["id"], ref_id=rid, value=round(time.monotonic() - t0, 1),
               data={"kind": kind, "logs": facts["logs"]["count"]})
     return one(conn, "SELECT * FROM reports WHERE id=?", (rid,))
+
+
+def table_rows(facts: dict, name: str) -> tuple[list[str], list[list]]:
+    g = lambda v: "未知" if v is None else f"{v:g}"  # noqa: E731
+    if name == "progress":
+        return (["作业代码", "作业名称", "本期完成量", "期末累计%", "期末计划%", "偏差"],
+                [[x["code"], x["name"], "、".join(f"{q['qty']:g}{q['unit']}" for q in x["qty"]) or "—", g(x["end_pct"]), g(x["plan_pct"]), g(x["gap"])] for x in facts["progress"]])
+    if name == "milestones":
+        return (["节点", "P6日期", "预测", "P80", "按期概率"],
+                [[f"{m['code']} {m['name']}", m["p6_date"], m["forecast"], m["p80"], f"{m['prob_pct']}%" if m["prob_pct"] is not None else "—"] for m in facts.get("milestones", [])])
+    if name == "output":
+        o = facts.get("output") or {}
+        return (["作业", "清单", "工程量", "产值"], [[f"{a['activity_code']} {a['name']}", a["boq"], f"{a['qty']:g}{a['unit']}", f"{a['value']:,.2f}"] for a in o.get("by_activity", [])])
+    if name == "safety":
+        s = facts.get("safety") or {}
+        return (["类别", "数量"], [[k, v] for k, v in (s.get("by_category") or {}).items()])
+    if name == "issues":
+        return (["日期", "类型", "等级", "问题", "措施", "来源"], [[i["date"], i["type"], i["severity"], i["desc"], i["measure"], f"L{i['log_id']}"] for i in facts["issues"]])
+    if name == "next":
+        return (["作业", "计划开始", "计划完成", "关键"], [[f"{n['code']} {n['name']}", n["start"], n["finish"], "是" if n["critical"] else ""] for n in facts["next"]])
+    return [], []
 
 
 def to_docx(report: dict) -> Path:
@@ -139,7 +194,8 @@ def to_docx(report: dict) -> Path:
     style.font.name = "宋体"
     style.element.rPr.rFonts.set(qn("w:eastAsia"), "宋体")
     style.font.size = Pt(10.5)
-    title = doc.add_heading(f"{facts['project']} 施工{'周' if report['kind'] == 'week' else '月'}报", level=0)
+    tpl0 = facts.get("template") or {}
+    title = doc.add_heading((tpl0.get("title") or "{project} 施工报告").replace("{project}", facts["project"]), level=0)
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p = doc.add_paragraph(f"报告期：{facts['period_start']} 至 {facts['period_end']}    "
                           f"依据日报 {facts['logs']['count']} 份 / 照片 {facts['photos']} 张"
@@ -157,42 +213,29 @@ def to_docx(report: dict) -> Path:
                 cells[i].text = "" if v is None else str(v)
         return t
 
-    def g(v):
-        return "未知" if v is None else f"{v:g}"
-    doc.add_heading("一、总体情况", level=1)
-    doc.add_paragraph(nar.get("overview", ""))
-    doc.add_heading("二、进度完成情况", level=1)
-    doc.add_paragraph(nar.get("progress", ""))
-    if facts["progress"]:
-        table(["作业代码", "作业名称", "本期完成量", "期末累计%", "期末计划%", "偏差(百分点)"],
-              [[x["code"], x["name"], "、".join(f"{q['qty']:g}{q['unit']}" for q in x["qty"]) or "—", g(x["end_pct"]), g(x["plan_pct"]), g(x["gap"])]
-               for x in facts["progress"]])
-    doc.add_heading("三、人员与机械投入", level=1)
-    if facts["labor"] or facts["machinery"]:
-        table(["类别", "名称", "日均"], [["人员", x["name"], g(x["avg"])] for x in facts["labor"]] +
-              [["机械", x["name"], g(x["avg"])] for x in facts["machinery"]])
-    if facts["materials"]:
-        doc.add_heading("四、主要材料", level=1)
-        table(["材料", "类别", "数量", "单位"], [[x["name"], x["action"], g(x["qty"]), x["unit"]] for x in facts["materials"]])
-    doc.add_heading("五、质量安全及主要问题", level=1)
-    doc.add_paragraph(nar.get("issues", ""))
-    if facts["issues"]:
-        table(["日期", "类型", "等级", "问题", "措施", "来源"],
-              [[i["date"], i["type"], i["severity"], i["desc"], i["measure"], f"L{i['log_id']}"] for i in facts["issues"]])
-    doc.add_heading("六、进度风险与关键路径预警", level=1)
-    doc.add_paragraph(nar.get("risks", ""))
-    if facts["alerts"]:
-        table(["编号", "等级", "预警", "状态"], [[f"W{a['id']}", a["level_name"], a["title"], a["status_name"]] for a in facts["alerts"]])
-    doc.add_heading("七、下期工作重点", level=1)
-    doc.add_paragraph(nar.get("next_plan", ""))
-    for c in nar.get("coordination", []):
-        doc.add_paragraph(c, style="List Bullet")
+    tpl = facts.get("template") or report_agent.default_template(report["kind"])
+    for sec in tpl["sections"]:
+        doc.add_heading(sec["title"], level=1)
+        val = nar.get(sec["key"])
+        if sec["type"] == "list":
+            for c in val or []:
+                doc.add_paragraph(c, style="List Bullet")
+            if not val:
+                doc.add_paragraph("无")
+        elif val:
+            doc.add_paragraph(val)
+        if sec.get("table"):
+            headers, rows = table_rows(facts, sec["table"])
+            if rows:
+                table(headers, rows)
     doc.add_heading("附：数据来源说明", level=1)
     doc.add_paragraph("表格数字由系统从技术员确认提交的施工日志及 P6 计划自动统计；文字部分由中国交建交融大模型起草，经项目部审核。"
                       f"引用编号 L 为施工日志编号（共 {len(facts['logs']['ids'])} 份），W 为进度预警编号。")
     guard = loads(report["number_check_json"], [])
     if guard:
-        doc.add_paragraph("数字核验提示：叙述中以下数字未在统计事实中找到，请审核人核实：" + "、".join(x["number"] for x in guard))
+        nums = [x["number"] for x in guard if x.get("number")]
+        if nums:
+            doc.add_paragraph("数字核验提示：叙述中以下数字未在统计事实中找到，请审核人核实：" + "、".join(nums))
     out = settings.export_dir / f"report_{report['id']}.docx"
     doc.save(out)
     return out

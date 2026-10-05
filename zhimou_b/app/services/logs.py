@@ -124,6 +124,8 @@ def _context(conn, log: dict, author: dict) -> dict:
                    for i, m in enumerate(photos[: settings.ai_max_images])],
         "activities": window, "all_codes": {a["code"]: a for a in acts},
         "yesterday": summarize(loads(prev["content_json"], {})) if prev else "",
+        "yesterday_content": loads(prev["content_json"], {}) if prev else {},
+        "qa": loads(log.get("qa_json"), []),
         "yesterday_date": prev["log_date"] if prev else None,
         "data_date": imp["data_date"] if imp else None,
     }
@@ -168,9 +170,14 @@ def draft(conn, log: dict, user: dict, voice_text: str | None = None, weather: s
     )
     content = result.data
     checks = run_checks(content, ctx)
+    # 已回答的问题保留；新问题追加（技术员只需点选）
+    qa = [q for q in ctx["qa"] if q.get("answer")]
+    asked = {q["question"] for q in qa}
+    qa += [{"field": u["field"], "question": u["question"], "options": u.get("options", []), "answer": None}
+           for u in content.get("uncertain", []) if u["question"] not in asked]
     with tx(conn):
-        conn.execute("""UPDATE logs SET content_json=?, ai_draft_json=?, checks_json=?, ai_run_id=?, drafted_at=?, version=version+1
-                        WHERE id=?""", (dumps(content), dumps(content), dumps(checks), result.run_id, now_iso(), log["id"]))
+        conn.execute("""UPDATE logs SET content_json=?, ai_draft_json=?, checks_json=?, ai_run_id=?, drafted_at=?, qa_json=?, version=version+1
+                        WHERE id=?""", (dumps(content), dumps(content), dumps(checks), result.run_id, now_iso(), dumps(qa), log["id"]))
         event(conn, "log.draft", project_id=log["project_id"], user_id=user["id"], ref_id=log["id"], value=result.latency_ms,
               data={"provider": result.provider, "model": result.model, "photos": len(refs)})
     return get_log(conn, log["id"])
@@ -230,9 +237,36 @@ def run_checks(content: dict, ctx: dict) -> list[dict]:
         if p.get("taken_at") and p["taken_at"][:10] != ctx["log_date"]:
             checks.append({"level": "warn", "section": "photos", "index": p["ref"],
                            "message": f"照片 {p['ref']} 拍摄于 {p['taken_at'][:10]}，不是日志当天"})
-    for u in content.get("uncertain", []):
-        checks.append({"level": "warn", "section": u.get("field") or "ai", "index": None, "message": "AI提问：" + u["question"]})
     return checks
+
+
+def answer(conn, log: dict, user: dict, index: int, value: str) -> dict:
+    """技术员回答 AI 的提问（点选或一句话）。全部回答后由前端触发重新起草。"""
+    _editable(log, user)
+    qa = loads(log["qa_json"], [])
+    if not 0 <= index < len(qa):
+        raise LogError("问题不存在")
+    value = (value or "").strip()[:200]
+    if not value:
+        raise LogError("回答不能为空")
+    qa[index]["answer"] = value
+    conn.execute("UPDATE logs SET qa_json=? WHERE id=?", (dumps(qa), log["id"]))
+    return get_log(conn, log["id"])
+
+
+def carry_over(conn, log: dict, user: dict) -> dict:
+    """“同昨日”：一键沿用昨日人员与机械配置（来源标注 Y）。"""
+    _editable(log, user)
+    prev = one(conn, """SELECT content_json FROM logs WHERE project_id=? AND author_id=? AND log_date<? AND status IN ('submitted','approved')
+                        ORDER BY log_date DESC LIMIT 1""", (log["project_id"], log["author_id"], log["log_date"]))
+    if not prev:
+        raise LogError("没有可沿用的昨日日志")
+    y = loads(prev["content_json"], {})
+    c = loads(log["content_json"], {})
+    c["labor"] = [dict(x, sources=["Y"]) for x in y.get("labor", [])]
+    c["machinery"] = [dict(x, sources=["Y"]) for x in y.get("machinery", [])]
+    conn.execute("UPDATE logs SET content_json=?, version=version+1 WHERE id=?", (dumps(c), log["id"]))
+    return get_log(conn, log["id"])
 
 
 # ----------------------------------------------------------------------------- 保存 / 提交 / 审核

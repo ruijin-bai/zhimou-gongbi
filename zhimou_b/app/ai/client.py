@@ -40,7 +40,7 @@ class AIResult:
 def provider_status() -> dict:
     if settings.ai_provider == "mock":
         return {"provider": "mock", "ready": True, "label": "离线模拟模型（仅开发测试，不可用于正式成果）",
-                "vision_model": "mock", "text_model": "mock"}
+                "vision_model": "mock", "text_model": "mock", "asr": True}
     ready = bool(settings.ai_api_key) and settings.ai_host_allowed()
     reason = ""
     if not settings.ai_api_key:
@@ -48,7 +48,7 @@ def provider_status() -> dict:
     elif not settings.ai_host_allowed():
         reason = "AI 地址不在境内白名单，已拒绝"
     return {"provider": "jiaorong", "ready": ready, "reason": reason, "label": "中国交建交融大模型",
-            "vision_model": settings.ai_vision_model, "text_model": settings.ai_text_model}
+            "vision_model": settings.ai_vision_model, "text_model": settings.ai_text_model, "asr": bool(settings.ai_asr_model)}
 
 
 def extract_json(text: str) -> Any:
@@ -198,3 +198,45 @@ def call_json(
     if error:
         raise AIError(error)
     return AIResult(data=data, run_id=run_id, provider=provider, model=model, latency_ms=latency)
+
+
+def transcribe(path: str, filename: str, *, project_id: int | None, user_id: int | None) -> AIResult:
+    """语音转写：调用交融 OpenAI 兼容 /audio/transcriptions（需配置 ZB_AI_ASR_MODEL）。"""
+    provider = settings.ai_provider
+    started = time.monotonic()
+    text, error = None, None
+    model = "mock" if provider == "mock" else settings.ai_asr_model
+    try:
+        if provider == "mock":
+            text = "（离线模拟转写）3#墩桩基施工今天完成2根桩，累计完成82%。明天继续桩基施工"
+        else:
+            if not settings.ai_asr_model:
+                raise AIError("未配置交融语音识别模型（ZB_AI_ASR_MODEL），请先用手机输入法的语音输入")
+            if not settings.ai_api_key or not settings.ai_host_allowed():
+                raise AIError("交融模型未就绪或地址不在境内白名单")
+            with open(path, "rb") as fh, httpx.Client(timeout=httpx.Timeout(settings.ai_timeout, connect=20.0), trust_env=settings.ai_trust_env) as c:
+                resp = c.post(f"{settings.ai_base_url}/audio/transcriptions",
+                              headers={"Authorization": f"Bearer {settings.ai_api_key}", "User-Agent": _UA},
+                              data={"model": settings.ai_asr_model, "language": "zh", "response_format": "json"},
+                              files={"file": (filename, fh, "application/octet-stream")})
+            if resp.status_code != 200:
+                raise AIError(f"语音识别返回 HTTP {resp.status_code}")
+            text = (resp.json() or {}).get("text", "").strip()
+            if not text:
+                raise AIError("语音识别结果为空")
+    except AIError as exc:
+        error = str(exc)
+    except (httpx.HTTPError, ValueError) as exc:
+        error = f"语音识别失败：{type(exc).__name__}"
+    latency = int((time.monotonic() - started) * 1000)
+    conn = connect()
+    try:
+        run_id = insert(conn, "ai_runs", {"project_id": project_id, "kind": "asr", "provider": provider, "model": model or "",
+                                          "prompt_version": "asr", "input_meta_json": dumps({"file": filename[-40:]}),
+                                          "output_text": (text or "")[:4000], "ok": 0 if error else 1, "latency_ms": latency,
+                                          "tokens_json": "{}", "error": error, "created_by": user_id, "created_at": now_iso()})
+    finally:
+        conn.close()
+    if error:
+        raise AIError(error)
+    return AIResult(data=text, run_id=run_id, provider=provider, model=model, latency_ms=latency)

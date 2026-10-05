@@ -10,7 +10,7 @@ from typing import Any, Iterable, Iterator
 
 from .config import settings
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (
@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY,
     username TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('tech','manager','admin')),
+    role TEXT NOT NULL CHECK (role IN ('tech','manager','leader','admin')),
     password_hash TEXT NOT NULL,
     project_id INTEGER REFERENCES projects(id),
     wbs_scope TEXT NOT NULL DEFAULT '',
@@ -87,6 +87,9 @@ CREATE TABLE IF NOT EXISTS media (
     width INTEGER, height INTEGER,
     taken_at TEXT,
     has_gps INTEGER NOT NULL DEFAULT 0,
+    dhash TEXT,
+    purpose TEXT NOT NULL DEFAULT 'log',
+    safety_status TEXT NOT NULL DEFAULT 'pending',
     uploaded_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_media_log ON media(log_id);
@@ -111,6 +114,8 @@ CREATE TABLE IF NOT EXISTS logs (
     reviewed_by INTEGER REFERENCES users(id),
     reviewed_at TEXT,
     review_note TEXT NOT NULL DEFAULT '',
+    qa_json TEXT NOT NULL DEFAULT '[]',
+    dq_json TEXT,
     version INTEGER NOT NULL DEFAULT 1,
     UNIQUE (project_id, author_id, log_date, mode)
 );
@@ -206,7 +211,91 @@ CREATE TABLE IF NOT EXISTS audit (
     detail TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
-"""
+CREATE TABLE IF NOT EXISTS findings (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    agent TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    level TEXT NOT NULL CHECK (level IN ('high','medium','low','info')),
+    title TEXT NOT NULL,
+    body_json TEXT NOT NULL DEFAULT '{}',
+    ref_type TEXT, ref_id INTEGER,
+    activity_code TEXT,
+    fingerprint TEXT,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','rectifying','resolved','rejected','dismissed')),
+    assignee_id INTEGER REFERENCES users(id),
+    due_date TEXT,
+    ai_run_id INTEGER,
+    rectify_media_id INTEGER REFERENCES media(id),
+    verify_json TEXT,
+    feedback_by INTEGER, feedback_note TEXT NOT NULL DEFAULT '', feedback_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    resolved_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_find_proj ON findings(project_id, agent, status);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_find_fp ON findings(project_id, fingerprint) WHERE fingerprint IS NOT NULL;
+CREATE TABLE IF NOT EXISTS boq_items (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    code TEXT NOT NULL,
+    name TEXT NOT NULL,
+    unit TEXT NOT NULL DEFAULT '',
+    unit_price REAL,
+    currency TEXT NOT NULL DEFAULT '',
+    contract_qty REAL,
+    UNIQUE (project_id, code)
+);
+CREATE TABLE IF NOT EXISTS boq_map (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    activity_code TEXT NOT NULL,
+    boq_id INTEGER NOT NULL REFERENCES boq_items(id) ON DELETE CASCADE,
+    factor REAL NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'suggested' CHECK (status IN ('suggested','confirmed','rejected')),
+    reason TEXT NOT NULL DEFAULT '',
+    ai_run_id INTEGER,
+    confirmed_by INTEGER,
+    updated_at TEXT NOT NULL,
+    UNIQUE (project_id, activity_code)
+);
+CREATE TABLE IF NOT EXISTS output_records (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    period_start TEXT NOT NULL,
+    period_end TEXT NOT NULL,
+    planned REAL,
+    actual REAL,
+    currency TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT 'record',
+    note TEXT NOT NULL DEFAULT '',
+    UNIQUE (project_id, period_start, source)
+);
+CREATE TABLE IF NOT EXISTS briefs (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    day TEXT NOT NULL,
+    content_json TEXT NOT NULL,
+    ai_run_id INTEGER,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS knowledge (
+    project_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    key TEXT NOT NULL,
+    value_json TEXT NOT NULL,
+    ai_run_id INTEGER,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (project_id, kind, key)
+);
+CREATE TABLE IF NOT EXISTS forecasts (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    import_id INTEGER NOT NULL,
+    as_of TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);"""
 
 _init_lock = threading.Lock()
 _initialized = False
@@ -248,11 +337,44 @@ def init_db() -> None:
         conn = connect()
         try:
             conn.execute("PRAGMA journal_mode=WAL")
+            _migrate(conn)
             conn.executescript(SCHEMA)
             conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
         finally:
             conn.close()
         _initialized = True
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    ver = conn.execute("PRAGMA user_version").fetchone()["user_version"]
+    if ver == 0 or ver >= SCHEMA_VERSION:
+        return
+    if ver < 2:
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(media)").fetchall()}
+        for name, ddl in (("dhash", "TEXT"), ("purpose", "TEXT NOT NULL DEFAULT 'log'"), ("safety_status", "TEXT NOT NULL DEFAULT 'pending'")):
+            if name not in cols:
+                conn.execute(f"ALTER TABLE media ADD COLUMN {name} {ddl}")
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(logs)").fetchall()}
+        if "qa_json" not in cols:
+            conn.execute("ALTER TABLE logs ADD COLUMN qa_json TEXT NOT NULL DEFAULT '[]'")
+        if "dq_json" not in cols:
+            conn.execute("ALTER TABLE logs ADD COLUMN dq_json TEXT")
+        # users 角色约束增加 leader：SQLite 需重建表（关闭外键与改名引用改写）
+        conn.execute("PRAGMA foreign_keys=OFF")
+        conn.execute("PRAGMA legacy_alter_table=ON")
+        conn.executescript("""
+            BEGIN;
+            CREATE TABLE users_v2 (
+                id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+                role TEXT NOT NULL CHECK (role IN ('tech','manager','leader','admin')), password_hash TEXT NOT NULL,
+                project_id INTEGER REFERENCES projects(id), wbs_scope TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '',
+                active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
+            INSERT INTO users_v2 SELECT id, username, name, role, password_hash, project_id, wbs_scope, email, active, created_at FROM users;
+            DROP TABLE users;
+            ALTER TABLE users_v2 RENAME TO users;
+            COMMIT;""")
+        conn.execute("PRAGMA legacy_alter_table=OFF")
+        conn.execute("PRAGMA foreign_keys=ON")
 
 
 @contextmanager
