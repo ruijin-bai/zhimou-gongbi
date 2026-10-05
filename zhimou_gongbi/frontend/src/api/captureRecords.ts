@@ -14,11 +14,12 @@ async function request<T>(token: string, path: string, method = 'GET', body?: un
   return result.data
 }
 export const captureApi = {
+  get: (token: string, id: string) => request<CaptureRecord>(token, `/capture-records/${encodeURIComponent(id)}`),
   candidates: (token: string, projectId: string, workpointId?: string) => request<CaptureCandidate[]>(token, `/capture-records/task-candidates?project_id=${encodeURIComponent(projectId)}${workpointId ? `&workpoint_id=${encodeURIComponent(workpointId)}` : ''}`),
   byClientId: (token: string, projectId: string, clientId: string) => request<CaptureRecord>(token, `/capture-records/by-client-id?project_id=${encodeURIComponent(projectId)}&client_record_id=${encodeURIComponent(clientId)}`),
   create: (token: string, body: CaptureCreate) => request<CaptureRecord>(token, '/capture-records', 'POST', body),
   patch: (token: string, id: string, body: { expected_version: number; raw_text?: string | null; occurrence_date?: string; image_ids?: string[]; items: CaptureItemInput[] }) => request<CaptureRecord>(token, `/capture-records/${id}`, 'PATCH', body),
   submit: (token: string, id: string, body: CaptureAction) => request<CaptureRecord>(token, `/capture-records/${id}/submit`, 'POST', body),
-  list: (token: string, projectId: string, state?: string) => request<{ items: CaptureRecord[]; total: number }>(token, `/capture-records?project_id=${encodeURIComponent(projectId)}${state ? `&state=${state}` : ''}`),
+  list: (token: string, projectId: string, state?: string, mine = false, page = 1) => request<{ items: CaptureRecord[]; total: number }>(token, `/capture-records?project_id=${encodeURIComponent(projectId)}${state ? `&state=${state}` : ''}${mine ? '&mine=true' : ''}&page=${page}`),
   associate: (token: string, itemId: string, body: { expected_record_version: number; request_id: string; work_task_id: string }) => request<CaptureRecord>(token, `/capture-items/${itemId}/associate`, 'POST', body),
 }

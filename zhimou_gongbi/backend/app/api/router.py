@@ -74,3 +74,5 @@ api_router.include_router(capture_items_router, prefix="/capture-items", tags=["
 api_router.include_router(historical_values_router, prefix="/historical-values", tags=["历史产值与期初"])
 from app.api.progress import router as progress_router
 api_router.include_router(progress_router, prefix="/progress", tags=["物理进度基准"])
+from app.api.workbench import router as workbench_router
+api_router.include_router(workbench_router, prefix="/workbench", tags=["岗位工作台"])

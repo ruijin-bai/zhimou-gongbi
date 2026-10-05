@@ -2,9 +2,9 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U05 原表解析/只读API预览已验证；期初衔接继续实施",
+  "current_task": "U07a工作台/后台关联软件验证通过；继续U08产值主报与期初来源",
   "active_writer": "Codex (single writer)",
-  "next_action": "完成历史批次/映射/期初与增量服务及隔离试导入对账；继续U06/U07a/U08",
+  "next_action": "完成产值主报的期间口径、历史期初与净增量、冻结来源和导出对账；再推进U09a及G2，目标保持active",
   "next_upgrade_design": {
     "version": "Astra-plan-v3",
     "completed_at": "2026-10-05",
@@ -536,7 +536,7 @@
       },
       {
         "id": "U02",
-        "status": "verified_public_contracts; viewer UI follows U07a"
+        "status": "verified_public_contracts_and_viewer_workbench; final scope permission regression pending"
       },
       {
         "id": "U03",
@@ -548,7 +548,7 @@
       },
       {
         "id": "U05",
-        "status": "pricing_parser_opening_backend_and_history_UI_verified; configuration_gap_queue_and_report_consumers_pending"
+        "status": "pricing_parser_opening_backend_history_UI_configuration_queue_verified; value_report_consumer_U08_pending"
       },
       {
         "id": "U06",
@@ -556,11 +556,11 @@
       },
       {
         "id": "U07a",
-        "status": "pending"
+        "status": "implemented_verified_software; field timing and warning enrichment follow U10/U09"
       },
       {
         "id": "U08",
-        "status": "pending"
+        "status": "in_progress"
       },
       {
         "id": "U09a",
@@ -597,14 +597,14 @@
       "A06": "not_run",
       "A07": "pricing/P6 backend contracts passed: 80*(10*.75+12*.25)=840; incomplete share/null amount, mixed currency and wrong dimensions refused, frozen revisions/reversal and real pricing UI passed; historical extension in progress",
       "A08": "U06 physical calculation contracts passed: 64/78/-14pp, missing task full null/known80% coverage60%, exact plan date versus later current actual, zero/negative/over-target, immutable cutoff/revisions and opening quantity semantics. Milestone/float/automatic warning U09 and frontend integration pending",
-      "A09": "not_run",
+      "A09": "Capture/workbench/report role and project isolation, viewer write/raw association/draft report read denial and independent diary approval passed; final full-scope issue/AI matrix pending",
       "A10": "not_run",
       "A11": "not_run",
       "A12": "not_run",
       "A13": "not_run",
       "A14": "not_run",
       "A15": "not_run",
-      "A17": "not_run",
+      "A17": "Workbench module failures unknown and section retry, exact return/focus/as_of/fact_cutoff, late date response rejection, own scoped records and old mainline URLs passed; final cross-scope acceptance follows U10",
       "A18": "047/048/049/050/051 dedicated PG migrations preserve all old rows; clean rollback passed and used rollback refused; final scope acceptance pending",
       "A19": "source parser, read-only API, persisted isolated original import and concurrent same-key replay passed; year/month/week retained, no historical diaries/photos/approvals; frontend/report integration pending",
       "A20": "backend and real isolated PG passed: opening 100 + post-cutoff 10 = 110; overlap excluded, correction net preserved, annual separate, unknown opening quantity not zero; report/UI consumers pending",
@@ -695,6 +695,15 @@
       "frontend": "155 units, type/full build, 2 entries/201 reachable modules, 48 chunks no cycles passed",
       "real_ui": "2 passed at1440/390: management confirms physical60/40 and dated90/30; actual no-photo capture + independent original approval80m3/20m →64/78/-14pp; persisted mobile readback; viewer metrics read200 and write403. output/playwright/upgrade-progress-real/2026-10-05T02-44-38-674Z/results.json; screenshots viewed",
       "limits": "Node completion/float/automatic warnings U09 and value report consumers U08 remain pending. Synthetic isolated software input only; no true field or model/business acceptance.",
+      "business_database_modified": false
+    },
+    "u07a_checks": {
+      "backend": "92 related regressions passed/1 existing admin skip; role-specific work queues, read savepoint isolates module failure, confirmed price priority and source date gaps; no new migration",
+      "frontend": "156 units/type/full build passed; 2 entries/204 reachable modules, 50 chunks no cycles; own capture records paginated; project-list failure distinct from no project",
+      "real_ui": "3 passed at1440/390 against native real API/PG: 1200USD/64%/78%/-14pp; unknown defaults, viewer drill and exact return, single injected HTTP503 isolated section retry, native delayed date response discarded, own pending mapping, original text, lost real associate response replays immutable request, single zero ledger row after independent approval, actor preserved, submitted report readback/no export/draft403. output/playwright/upgrade-workbench-real/2026-10-05T03-23-03-004Z/results.json; screenshots viewed",
+      "compatibility": "Old synthetic mainline 1440/390 2 passed; unchanged business assertions; new workbench reads explicitly unavailable in legacy synthetic receiver, new workspace is verified separately with real API/PG. output/playwright/product-mainline/2026-10-05T03-21-25-734Z/results.json",
+      "initial_failures": "Test ORM fixture supplied str instead of enum; changed to actual enum. Confirmed price test actor was project_manager without P6 manage; set isolated actor manager. Browser percent retained source decimal zeros; display now trims only trailing zeros. Repeated runs preserve older pending rows/locked submitted reports; per-run labels and ordinary revisions prevent ambiguous selectors or overwriting frozen reports. Unknown workbench calls added to old mock receiver without weakening its unexpected-request assertion.",
+      "limits": "No field timing/device/model/business verification. Current issue queue is live; not a historic frozen state. Node/float/automatic warning enrichment U09, manual clue consumer U09a and value-first report/history freeze U08 remain pending. Final business import disabled. No production mutation/push/merge/deploy.",
       "business_database_modified": false
     }
   }

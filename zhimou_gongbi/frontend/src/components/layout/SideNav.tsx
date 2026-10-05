@@ -37,7 +37,7 @@ const iconMap: Record<string, React.ReactNode> = {
 }
 
 /** 分组显示顺序 */
-const GROUP_ORDER: NavGroupKey[] = ['daily', 'analysis', 'admin']
+const GROUP_ORDER: NavGroupKey[] = ['workbench', 'daily', 'planning', 'issues', 'delivery']
 
 /** 选中样式：左侧指示条 + 浅蓝底。不引入渐变/发光等与工程台账气质不符的效果 */
 const itemSx = {
@@ -97,7 +97,7 @@ const SideNav: React.FC<SideNavProps> = ({ mobileOpen, onClose, width }) => {
 
   const drawerContent = (
     <Box sx={{ bgcolor: '#FFFFFF', height: '100%', overflowY: 'auto', overflowX: 'hidden' }}>
-      <Toolbar sx={{ minHeight: '64px !important', display: 'flex', alignItems: 'center', borderBottom: '1px solid #E2E8F0' }}><Box><Typography sx={{ fontWeight: 700, color: '#1565A0', fontSize: 18 }}>智眸·工笔</Typography><Typography variant="caption" color="text.secondary">施工证据与项目管理</Typography></Box></Toolbar>
+      <Toolbar sx={{ minHeight: '64px !important', display: 'flex', alignItems: 'center', borderBottom: '1px solid #E2E8F0' }}><Box><Typography sx={{ fontWeight: 700, color: '#1565A0', fontSize: 18 }}>智眸·工笔</Typography><Typography variant="caption" color="text.secondary">施工事实与行动工作台</Typography></Box></Toolbar>
       {GROUP_ORDER.map((groupKey) => {
         const items = NAV_ITEMS.filter((item) => item.group === groupKey && isVisible(item))
         if (items.length === 0) return null

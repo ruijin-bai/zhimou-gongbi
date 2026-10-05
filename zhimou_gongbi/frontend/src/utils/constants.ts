@@ -208,27 +208,29 @@ export interface NavItem {
 }
 
 /** 侧栏分组：按"这件事在你一天里的位置"划分，不按数据库表划分 */
-export type NavGroupKey = 'daily' | 'analysis' | 'admin'
+export type NavGroupKey = 'workbench' | 'daily' | 'planning' | 'issues' | 'delivery'
 
 export const NAV_GROUP_LABELS: Record<NavGroupKey, string> = {
-  daily: '现场与复核',
-  analysis: '管理与交付',
-  admin: '系统管理',
+  workbench: '工作台',
+  daily: '现场记录',
+  planning: '计划与履约',
+  issues: '问题办理',
+  delivery: '报告与配置',
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { path: '/dashboard', label: '今日工作', icon: 'dashboard', group: 'daily', roles: ['technician', 'project_manager', 'manager', 'documenter', 'admin'] },
+  { path: '/dashboard', label: '岗位工作台', icon: 'dashboard', group: 'workbench', roles: ['technician', 'project_manager', 'manager', 'documenter', 'viewer', 'admin'] },
   { path: '/daily-logs', label: '施工日报', icon: 'dailyLog', group: 'daily', roles: ['technician', 'project_manager', 'manager', 'documenter', 'admin'] },
-  { path: '/images', label: '影像证据', icon: 'image', group: 'daily', roles: ['technician', 'project_manager', 'manager', 'documenter', 'admin'] },
-  { path: '/review', label: '证据复核', icon: 'review', group: 'daily', roles: ['project_manager', 'manager', 'admin'] },
-  { path: '/issues', label: '现场整改', icon: 'warning', group: 'daily', roles: ['technician', 'project_manager', 'manager', 'admin'] },
-  { path: '/project-control/plan', label: '周计划兑现', icon: 'p6', group: 'analysis', roles: ['project_manager', 'manager', 'admin'] },
-  { path: '/project-control/route', label: '线路空间总览', icon: 'p6', group: 'analysis', roles: ['project_manager', 'manager', 'admin'] },
-  { path: '/project-control/warnings', label: '预警处置', icon: 'warning', group: 'analysis', roles: ['project_manager', 'manager', 'admin'] },
-  { path: '/project-control/progress-value', label: '产值对账', icon: 'outputValue', group: 'analysis', roles: ['project_manager', 'manager', 'documenter', 'admin'] },
-  { path: '/project-control/ledger', label: '施工台账', icon: 'workpoint', group: 'analysis', roles: ['project_manager', 'manager', 'documenter', 'admin'] },
-  { path: '/project-control/reports', label: '报告交付', icon: 'report', group: 'analysis', roles: ['project_manager', 'manager', 'documenter', 'admin'] },
-  { path: '/settings', label: '系统管理', icon: 'settings', group: 'admin', roles: ['project_manager', 'manager', 'admin'], children: [
+  { path: '/images', label: '照片与附件', icon: 'image', group: 'daily', roles: ['technician', 'project_manager', 'manager', 'documenter', 'admin'] },
+  { path: '/review', label: '施工复核', icon: 'review', group: 'daily', roles: ['project_manager', 'manager', 'admin'] },
+  { path: '/issues', label: '现场整改', icon: 'warning', group: 'issues', roles: ['technician', 'project_manager', 'manager', 'documenter', 'viewer', 'admin'] },
+  { path: '/project-control/plan', label: '周计划兑现', icon: 'p6', group: 'planning', roles: ['project_manager', 'manager', 'admin'] },
+  { path: '/project-control/route', label: '线路空间总览', icon: 'p6', group: 'planning', roles: ['project_manager', 'manager', 'admin'] },
+  { path: '/project-control/warnings', label: '预警处置', icon: 'warning', group: 'issues', roles: ['project_manager', 'manager', 'admin'] },
+  { path: '/project-control/progress-value', label: '产值对账', icon: 'outputValue', group: 'planning', roles: ['project_manager', 'manager', 'documenter', 'admin'] },
+  { path: '/project-control/ledger', label: '施工台账', icon: 'workpoint', group: 'planning', roles: ['project_manager', 'manager', 'documenter', 'viewer', 'admin'] },
+  { path: '/project-control/reports', label: '产值周月报', icon: 'report', group: 'delivery', roles: ['project_manager', 'manager', 'documenter', 'viewer', 'admin'] },
+  { path: '/settings', label: '系统管理', icon: 'settings', group: 'delivery', roles: ['project_manager', 'manager', 'admin'], children: [
     { path: '/settings/project', label: '项目配置', icon: 'project', roles: ['project_manager', 'manager', 'admin'] },
     { path: '/settings/users', label: '用户管理', icon: 'settings', roles: ['admin'] },
     { path: '/settings/ai-model', label: '模型配置', icon: 'ai', roles: ['admin'] },

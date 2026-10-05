@@ -29,7 +29,9 @@ export const ProjectControlShell: React.FC<{ active: string; children: React.Rea
 export const ProjectControlProgressValue: React.FC = () => <OutputValuePage />
 export const ProjectControlPlan: React.FC = () => {
   const [params, setParams] = useSearchParams(); const { requestNavigation } = useUIContext()
+  const { user } = useAuth()
   const view = params.get('view') === 'physical' ? 'physical' : 'weekly'
+  if (['viewer', 'technician', 'documenter'].includes(user?.role || '')) return <Box><ReturnToContext /><PhysicalProgressPanel /></Box>
   return <Box><Tabs value={view} onChange={(_, next) => requestNavigation(() => { const value = new URLSearchParams(params); value.set('view', next); setParams(value) })} sx={{ mb: 2 }}>
     <Tab value="weekly" label="周计划兑现" /><Tab value="physical" label="物理进度" /></Tabs>
     {view === 'physical' ? <PhysicalProgressPanel /> : <ProductionCockpitPage />}</Box>
@@ -38,14 +40,16 @@ export const ProjectControlPlanP6: React.FC = () => <P6AlignmentPage />
 export const ProjectControlLedger: React.FC = () => {
   const [params, setParams] = useSearchParams()
   const { user } = useAuth()
-  const view = ['tasks', 'effects', 'methods'].includes(params.get('view') || '') ? params.get('view')! : 'records'
-  const effectsOnly = user?.role === 'technician'
+  const requested = ['tasks', 'effects', 'methods'].includes(params.get('view') || '') ? params.get('view')! : 'records'
+  const viewer = user?.role === 'viewer'
+  const view = viewer || user?.role === 'technician' && requested === 'records' ? 'tasks' : requested
+  const effectsOnly = user?.role === 'technician' && view !== 'tasks'
   return <ProjectControlShell active="/project-control/ledger" headerOverride={view === 'effects' ? ['使用效果与复用', '记录实际使用与配置实施，独立核对完整队列；复制模板后需在目标项目重新落实'] : view === 'methods' ? ['方法对照', '用同一冻结样本核对三方法结果，逐条查看差异、失败与精确引用'] : undefined}>
     <ReturnToContext />
     <Tabs value={view} variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile onChange={(_, value) => { const next = new URLSearchParams(params); next.set('view', value); setParams(next) }} sx={{ mb: 2, borderBottom: '1px solid #E2E8F0', '& .MuiTab-root': { minWidth: { xs: 0, sm: 90 }, px: { xs: .75, sm: 2 }, fontSize: { xs: 12, sm: 14 } } }}>
-      {!effectsOnly && <Tab value="records" label="已审核施工记录" />}{!effectsOnly && <Tab value="tasks" label="施工任务核对" />}
-      <Tab value="effects" label="使用效果与复用" />
-      <Tab value="methods" label="方法对照" />
+      {!effectsOnly && !viewer && <Tab value="records" label="已审核施工记录" />}{!effectsOnly && <Tab value="tasks" label="施工任务核对" />}
+      {!viewer && <Tab value="effects" label="使用效果与复用" />}
+      {!viewer && <Tab value="methods" label="方法对照" />}
     </Tabs>
     {view === 'methods' ? <MethodComparisonPanel /> : view === 'effects' ? <EffectStudiesPanel /> : view === 'tasks' ? <TaskCenterPanel /> : <DataAssetsPage embedded />}
   </ProjectControlShell>

@@ -11,15 +11,21 @@ from sqlalchemy import select
 from app.dependencies import get_db, get_current_user
 from app.core.permission_codes import Permissions
 from app.core.permissions import assert_project_access, require_permission, resolve_project_query_scope
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.models.report import WeeklyReport, MonthlyReport
 from app.models.workpoint import Workpoint
-from app.core.exceptions import NotFoundException, ValidationException
+from app.core.exceptions import NotFoundException, ValidationException, ForbiddenException
 from app.schemas.common import ApiResponse
 from app.schemas.report import WeeklyReportGenerate, WeeklyReportUpdate, MonthlyReportGenerate, MonthlyReportUpdate, ReportRevisionRequest
 from app.services.report_service import ReportService
 
 router = APIRouter(dependencies=[Depends(require_permission(Permissions.REPORTS_VIEW))])
+
+
+async def _assert_report_read(user, report, db):
+    await assert_project_access(user, report.get("project_id"), db)
+    if user.role == UserRole.viewer and report.get("status") != "submitted":
+        raise ForbiddenException("领导只读账号仅能查看已提交报告")
 
 
 # ===== 周报 =====
@@ -36,6 +42,8 @@ async def list_weekly_reports(
     result = await ReportService.list_weekly_reports(
         db, workpoint_id, project_id=scope.project_id, allow_all=scope.all_projects,
     )
+    if user.role == UserRole.viewer:
+        result = [r for r in result if r.get("status") == "submitted"]
     return ApiResponse.success(data=result)
 
 
@@ -91,7 +99,7 @@ async def get_weekly_report(
 ):
     """周报详情（越权 403）"""
     report = await ReportService.get_weekly_report(report_id, db)
-    await assert_project_access(user, report.get("project_id"), db)
+    await _assert_report_read(user, report, db)
     return ApiResponse.success(data=report)
 
 
@@ -104,7 +112,7 @@ async def update_weekly_report(
 ):
     """更新周报"""
     report = await ReportService.get_weekly_report(report_id, db)
-    await assert_project_access(user, report.get("project_id"), db)
+    await _assert_report_read(user, report, db)
     result = await ReportService.update_weekly_report(report_id, data, db)
     return ApiResponse.success(data=result, message="周报已保存")
 
@@ -118,7 +126,7 @@ async def submit_weekly_report(
     """提交周报"""
     # F-06：校验报表归属项目，越权返回 403
     report = await ReportService.get_weekly_report(report_id, db)
-    await assert_project_access(user, report.get("project_id"), db)
+    await _assert_report_read(user, report, db)
     result = await ReportService.submit_weekly_report(report_id, db)
     return ApiResponse.success(data=result, message="周报已提交")
 
@@ -131,7 +139,7 @@ async def create_weekly_revision(
     user: User = Depends(require_permission(Permissions.REPORTS_EDIT)),
 ):
     report = await ReportService.get_weekly_report(report_id, db)
-    await assert_project_access(user, report.get("project_id"), db)
+    await _assert_report_read(user, report, db)
     result = await ReportService.create_weekly_revision(report_id, data.reason, db)
     return ApiResponse.success(data=result, message="周报修订草稿已创建")
 
@@ -150,6 +158,8 @@ async def list_monthly_reports(
     result = await ReportService.list_monthly_reports(
         db, workpoint_id, project_id=scope.project_id, allow_all=scope.all_projects,
     )
+    if user.role == UserRole.viewer:
+        result = [r for r in result if r.get("status") == "submitted"]
     return ApiResponse.success(data=result)
 
 
@@ -203,7 +213,7 @@ async def get_monthly_report(
 ):
     """月报详情（越权 403）"""
     report = await ReportService.get_monthly_report(report_id, db)
-    await assert_project_access(user, report.get("project_id"), db)
+    await _assert_report_read(user, report, db)
     return ApiResponse.success(data=report)
 
 
@@ -216,7 +226,7 @@ async def update_monthly_report(
 ):
     """更新月报"""
     report = await ReportService.get_monthly_report(report_id, db)
-    await assert_project_access(user, report.get("project_id"), db)
+    await _assert_report_read(user, report, db)
     result = await ReportService.update_monthly_report(report_id, data, db)
     return ApiResponse.success(data=result, message="月报已保存")
 
@@ -230,7 +240,7 @@ async def submit_monthly_report(
     """提交月报"""
     # F-06：校验报表归属项目，越权返回 403
     report = await ReportService.get_monthly_report(report_id, db)
-    await assert_project_access(user, report.get("project_id"), db)
+    await _assert_report_read(user, report, db)
     result = await ReportService.submit_monthly_report(report_id, db)
     return ApiResponse.success(data=result, message="月报已提交")
 
@@ -243,7 +253,7 @@ async def create_monthly_revision(
     user: User = Depends(require_permission(Permissions.REPORTS_EDIT)),
 ):
     report = await ReportService.get_monthly_report(report_id, db)
-    await assert_project_access(user, report.get("project_id"), db)
+    await _assert_report_read(user, report, db)
     result = await ReportService.create_monthly_revision(report_id, data.reason, db)
     return ApiResponse.success(data=result, message="月报修订草稿已创建")
 
@@ -267,7 +277,7 @@ async def list_report_sources(
         report = await ReportService.get_weekly_report(report_id, db)
     else:
         report = await ReportService.get_monthly_report(report_id, db)
-    await assert_project_access(user, report.get("project_id"), db)
+    await _assert_report_read(user, report, db)
 
     from app.services.report_source_service import ReportSourceService
 
@@ -303,7 +313,7 @@ async def check_report_integrity(
         report = await ReportService.get_weekly_report(report_id, db)
     else:
         report = await ReportService.get_monthly_report(report_id, db)
-    await assert_project_access(user, report.get("project_id"), db)
+    await _assert_report_read(user, report, db)
 
     from app.services.report_source_service import ReportSourceService
 
@@ -362,7 +372,7 @@ async def download_weekly_evidence_pack(
     from fastapi.responses import StreamingResponse
     from app.services.export_service import ExportService
     report = await ReportService.get_weekly_report(report_id, db)
-    await assert_project_access(user, report.get("project_id"), db)
+    await _assert_report_read(user, report, db)
     payload = await ExportService.export_report_package(report_id, "weekly", db)
     return StreamingResponse(io.BytesIO(payload), media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="report_{report_id}_evidence.zip"'})
@@ -379,7 +389,7 @@ async def download_monthly_evidence_pack(
     from fastapi.responses import StreamingResponse
     from app.services.export_service import ExportService
     report = await ReportService.get_monthly_report(report_id, db)
-    await assert_project_access(user, report.get("project_id"), db)
+    await _assert_report_read(user, report, db)
     payload = await ExportService.export_report_package(report_id, "monthly", db)
     return StreamingResponse(io.BytesIO(payload), media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="report_{report_id}_evidence.zip"'})
@@ -398,7 +408,7 @@ async def generate_weekly_ai_narrative(
     无 Key / 调用失败时明确报错（503），不返回模板文本冒充 AI。
     """
     report = await ReportService.get_weekly_report(report_id, db)
-    await assert_project_access(user, report.get("project_id"), db)
+    await _assert_report_read(user, report, db)
     result = await ReportService.generate_ai_narrative(report_id, "weekly", db)
     return ApiResponse.success(data=result, message="AI 综述已生成，可人工修改后再使用")
 
@@ -411,7 +421,7 @@ async def generate_monthly_ai_narrative(
 ):
     """用模型读全月日报，生成综述 + 风险提示 + 下月计划建议。"""
     report = await ReportService.get_monthly_report(report_id, db)
-    await assert_project_access(user, report.get("project_id"), db)
+    await _assert_report_read(user, report, db)
     result = await ReportService.generate_ai_narrative(report_id, "monthly", db)
     return ApiResponse.success(data=result, message="AI 综述已生成，可人工修改后再使用")
 
@@ -422,6 +432,6 @@ async def get_report_correction_impact(report_kind: str, report_id: str, db: Asy
     if report_kind not in ("weekly", "monthly"):
         raise ValidationException("report_kind 只能是 weekly 或 monthly")
     report = await (ReportService.get_weekly_report(report_id, db) if report_kind == "weekly" else ReportService.get_monthly_report(report_id, db))
-    await assert_project_access(user, report.get("project_id"), db)
+    await _assert_report_read(user, report, db)
     from app.services.report_source_service import ReportSourceService
     return ApiResponse.success(data=await ReportSourceService.correction_impact(db, report_kind=report_kind, report_id=report_id))

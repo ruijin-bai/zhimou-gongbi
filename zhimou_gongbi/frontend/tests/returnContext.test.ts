@@ -28,3 +28,11 @@ test('image and daily-log returns stay internal and preserve exact focused evide
   assert.equal(isContextReturnPath(image), true)
   assert.equal(new URL(log.searchParams.get('from')!, 'http://synthetic').searchParams.get('focus'), 'synthetic+id')
 })
+
+test('workbench handoff returns to the exact queue and numeric cutoffs', () => {
+  const from = '/dashboard?queue=association&record_id=r&as_of=2026-10-04&fact_cutoff=2026-10-05T09%3A00%3A00.123456Z'
+  const review = new URL(withReturnContext('/review?focus=d', from), 'http://synthetic')
+  assert.equal(review.searchParams.get('from'), from)
+  assert.equal(isContextReturnPath('/dashboard-bogus'), false)
+  assert.equal(isContextReturnPath('/dashboard/unknown'), false)
+})

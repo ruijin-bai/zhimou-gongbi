@@ -132,8 +132,15 @@ const LedgerRoleRoute: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const location = useLocation()
   const effects = ['effects', 'methods'].includes(new URLSearchParams(location.search).get('view') || '')
   const roles = effects ? ['technician', 'project_manager', 'manager', 'documenter', 'admin']
-    : ['project_manager', 'manager', 'documenter', 'admin']
+    : ['technician', 'project_manager', 'manager', 'documenter', 'viewer', 'admin']
   return <RoleRoute roles={roles}>{children}</RoleRoute>
+}
+
+/** Read-only physical metrics are available to authorized report viewers. */
+const PlanRoleRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const location = useLocation()
+  const physical = new URLSearchParams(location.search).get('view') === 'physical'
+  return <RoleRoute roles={physical ? ['technician', 'project_manager', 'manager', 'documenter', 'viewer', 'admin'] : ['project_manager', 'manager', 'admin']}>{children}</RoleRoute>
 }
 
 /** Project assets remain inside their registered project, including direct URLs. */
@@ -164,11 +171,11 @@ const AppRoutes: React.FC = () => {
           {/* ── 分析决策：项目管控（阶段 3 canonical routes，白总 2026-09-20 裁决）── */}
           <Route path="/project-control" element={<Navigate to="/project-control/progress-value" replace />} />
           <Route path="/project-control/progress-value" element={<RoleRoute roles={['project_manager', 'manager', 'documenter', 'admin']}><MainLayout>{page(ProjectControlProgressValue, '项目管控')}</MainLayout></RoleRoute>} />
-          <Route path="/project-control/plan" element={<RoleRoute roles={['project_manager', 'manager', 'admin']}><MainLayout>{page(ProjectControlPlan, '项目管控')}</MainLayout></RoleRoute>} />
+          <Route path="/project-control/plan" element={<PlanRoleRoute><MainLayout>{page(ProjectControlPlan, '项目管控')}</MainLayout></PlanRoleRoute>} />
           <Route path="/project-control/plan/p6" element={<RoleRoute roles={['project_manager', 'manager', 'admin']}><MainLayout>{page(ProjectControlPlanP6, '项目管控')}</MainLayout></RoleRoute>} />
           <Route path="/project-control/route" element={<RoleRoute roles={['project_manager', 'manager', 'admin']}><MainLayout><RegisteredRouteGuard>{page(RouteOverviewPage, '线路空间总览')}</RegisteredRouteGuard></MainLayout></RoleRoute>} />
           <Route path="/project-control/ledger" element={<LedgerRoleRoute><MainLayout>{page(ProjectControlLedger, '项目管控')}</MainLayout></LedgerRoleRoute>} />
-          <Route path="/project-control/reports" element={<RoleRoute roles={['project_manager', 'manager', 'documenter', 'admin']}><MainLayout>{page(ProjectControlReports, '项目管控')}</MainLayout></RoleRoute>} />
+          <Route path="/project-control/reports" element={<RoleRoute roles={['project_manager', 'manager', 'documenter', 'viewer', 'admin']}><MainLayout>{page(ProjectControlReports, '项目管控')}</MainLayout></RoleRoute>} />
           {/* 预警处置台（T14）：从只读异常看板升级为可确认/处置/复查关闭的闭环入口 */}
           <Route path="/project-control/warnings" element={<RoleRoute roles={['project_manager', 'manager', 'admin']}><MainLayout>{page(ProjectControlWarnings, '项目管控')}</MainLayout></RoleRoute>} />
           <Route path="/warnings" element={<RoleRoute roles={['project_manager', 'manager', 'admin']}><MainLayout>{page(WarningDeskPage, '预警处置台')}</MainLayout></RoleRoute>} />

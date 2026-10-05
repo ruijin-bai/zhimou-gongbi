@@ -143,7 +143,7 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
       </Stack>
     </Paper>
     {error && <Alert severity="error" action={<Button onClick={() => setReload(v => v + 1)}>重试</Button>} sx={{ mb: 2 }}>{error}</Alert>}
-    {!canEditReports && <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>当前账号可核对与下载；报告编制与提交由项目管理岗位办理。</Typography>}
+    {!canEditReports && <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{user?.role === 'viewer' ? '领导只读账号可查看已提交报告及冻结来源。' : '当前账号可核对与下载；报告编制与提交由项目管理岗位办理。'}</Typography>}
     {loading ? <Stack direction="row" gap={1}><CircularProgress size={18} />正在查找本期报告…</Stack> : !selected ? <Paper variant="outlined" sx={{ p: 4 }}><Typography fontWeight={600}>{selectedId ? '所选版本不在当前范围；未替换为其他版本' : '本期尚无报告'}</Typography><Typography color="text.secondary" variant="body2" sx={{ mt: 1 }}>选择已有周期查看历史件{canEditReports ? '，或生成本期草稿开始核对' : '；请项目管理岗位准备本期报告'}。</Typography></Paper> : <Box>
       <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
         <Stack direction="row" gap={1.5} alignItems="center" flexWrap="wrap">
@@ -152,9 +152,9 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
           <Chip size="small" variant="outlined" color={selected.status === 'submitted' ? 'success' : 'default'} label={selected.status === 'submitted' ? '已提交 · 只读' : '草稿 · 待核对'} />
           <Box sx={{ flex: 1 }} />
           {canEditReports && selected.status === 'submitted' && selected.id === latest?.id && <Button variant="contained" disabled={busy} onClick={() => { setReason(''); setRevisionOpen(true) }}>创建修订</Button>}
-          <Button variant="outlined" disabled={busy} onClick={() => download('excel')}>下载 Excel</Button>
-          <Button variant="text" disabled={busy || editorBusy || dirty} onClick={() => navigate(`/project-control/ledger?${new URLSearchParams({ view: 'effects', purpose: 'report', from: `/project-control/reports?${new URLSearchParams({ period: kind, date: normalized, workpoint_id: scope, focus: selected.id })}` })}`)}>记录本次使用效果</Button>
-          <Button variant="outlined" disabled={busy} onClick={() => download('package')}>下载完整证据包（含 manifest）</Button>
+          {user?.role !== 'viewer' && <Button variant="outlined" disabled={busy} onClick={() => download('excel')}>下载 Excel</Button>}
+          {user?.role !== 'viewer' && <Button variant="text" disabled={busy || editorBusy || dirty} onClick={() => navigate(`/project-control/ledger?${new URLSearchParams({ view: 'effects', purpose: 'report', from: `/project-control/reports?${new URLSearchParams({ period: kind, date: normalized, workpoint_id: scope, focus: selected.id })}` })}`)}>记录本次使用效果</Button>}
+          {user?.role !== 'viewer' && <Button variant="outlined" disabled={busy} onClick={() => download('package')}>下载完整证据包（含 manifest）</Button>}
         </Stack>
         {selected.revision_reason && <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>修订原因：{selected.revision_reason}</Typography>}
         {dirty && <Typography variant="caption" color="warning.main" sx={{ mt: 1, display: 'block' }}>正文尚有未保存修改；下载内容以已保存版本为准。</Typography>}

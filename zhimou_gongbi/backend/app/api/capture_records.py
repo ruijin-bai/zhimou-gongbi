@@ -29,11 +29,11 @@ async def create(data: CaptureCreate, db=Depends(get_db),
 
 @router.get("")
 async def list_records(project_id: UUID, state: str | None = Query(None, pattern="^(draft|pending_mapping|pending_clue|submitted_note|pending_review|linked|confirmed)$"),
-                       page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100), db=Depends(get_db),
+                       page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100), mine: bool = False, db=Depends(get_db),
                        user=Depends(require_permission(Permissions.DAILY_LOGS_VIEW))):
     await assert_project_access(user, str(project_id), db)
     query = select(CaptureRecord).where(CaptureRecord.project_id == str(project_id))
-    if not check_permission(user.role, Permissions.DAILY_LOGS_APPROVE) and user.role != UserRole.viewer:
+    if mine or (not check_permission(user.role, Permissions.DAILY_LOGS_APPROVE) and user.role != UserRole.viewer):
         query = query.where(CaptureRecord.created_by == user.id)
     if state:
         query = query.where(select(CaptureItem.id).where(CaptureItem.record_id == CaptureRecord.id,

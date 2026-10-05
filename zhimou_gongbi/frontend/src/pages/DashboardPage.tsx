@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { Alert, Box, CircularProgress, Stack } from '@mui/material'
+import { Alert, Box, Button, CircularProgress, Stack } from '@mui/material'
+import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { useProject } from '../store/ProjectContext'
 import GreetingBar from '../components/home/GreetingBar'
@@ -8,6 +9,7 @@ import TechnicianHome from '../components/home/TechnicianHome'
 import ManagerHome from '../components/home/ManagerHome'
 import ExecutiveHome from '../components/home/ExecutiveHome'
 import DocumenterHome from '../components/home/DocumenterHome'
+import WorkbenchPanel from '../components/home/WorkbenchPanel'
 
 /** 角色 → 默认视角。各岗位按实际权限进入工作视角。 */
 const defaultViewFor = (role: string | undefined): HomeView => {
@@ -21,7 +23,9 @@ const STORAGE_KEY = 'zhimou.homeView'
 
 const DashboardPage: React.FC = () => {
   const { user, isAdmin } = useAuth()
-  const { currentProject, projects, loading: projectLoading } = useProject()
+  const { currentProject, projects, loading: projectLoading, error: projectError, refreshProjects } = useProject()
+  const [params, setParams] = useSearchParams()
+  const legacy = params.get('legacy') === '1' && user?.role !== 'viewer'
   const role = user?.role
   const switchable = !!isAdmin
 
@@ -44,7 +48,7 @@ const DashboardPage: React.FC = () => {
     if (isAdmin) localStorage.setItem(STORAGE_KEY, next)
   }
 
-  const noProject = !projectLoading && !currentProject
+  const noProject = !projectLoading && !projectError && !currentProject
 
   return (
     <Box>
@@ -55,6 +59,7 @@ const DashboardPage: React.FC = () => {
       />
 
       {projectLoading && <Stack direction="row" gap={1} alignItems="center" sx={{ py: 4 }}><CircularProgress size={20} />正在加载所属项目…</Stack>}
+      {projectError && <Alert severity="error" action={<Button onClick={refreshProjects}>重试项目列表</Button>}>{projectError}</Alert>}
       {noProject && (
         <Alert severity={projects.length === 0 ? 'warning' : 'info'} sx={{ mb: 2 }}>
           {projects.length === 0
@@ -63,10 +68,13 @@ const DashboardPage: React.FC = () => {
         </Alert>
       )}
 
-      {!projectLoading && !noProject && view === 'field' && <TechnicianHome />}
-      {!projectLoading && !noProject && view === 'review' && <ManagerHome />}
-      {!projectLoading && !noProject && view === 'exec' && <ExecutiveHome />}
-      {!projectLoading && !noProject && view === 'delivery' && <DocumenterHome />}
+      {!projectLoading && currentProject && <Box>{user?.role !== 'viewer' && <Button size="small" sx={{ mb: 1 }} onClick={() => { const next = new URLSearchParams(params); if (legacy) next.delete('legacy'); else next.set('legacy', '1'); setParams(next) }}>{legacy ? '返回岗位工作台' : '查看原岗位工作页'}</Button>}
+        {!legacy && <WorkbenchPanel key={`${user?.id}:${currentProject.id}`} view={view} />}
+        {legacy && view === 'field' && <TechnicianHome />}
+        {legacy && view === 'review' && <ManagerHome />}
+        {legacy && view === 'exec' && <ExecutiveHome />}
+        {legacy && view === 'delivery' && <DocumenterHome />}
+      </Box>}
     </Box>
   )
 }

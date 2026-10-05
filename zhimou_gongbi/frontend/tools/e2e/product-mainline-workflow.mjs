@@ -98,6 +98,16 @@ function receiver(shared) {
     }
     if (path === '/daily-logs') { const items = shared.logs.filter(log => !url.searchParams.get('status') || log.status === url.searchParams.get('status')); return answer({ items, total: items.length, page: 1, page_size: 100 }) }
     if (path === '/daily-logs/report-candidates') return answer({ target_date: url.searchParams.get('date'), total: 1, filled_today: 0, candidates: [{ workpoint_id: 'risk-wp', name: '合成桥梁部位', code: 'WP', source: 'synthetic', filled_today: false }] })
+    // This old mainline fixture has no workbench metric basis. Keep its new reads
+    // explicit and unavailable; the new workbench runs against real PG separately.
+    if (path === '/workbench') {
+      assert.equal(method, 'GET')
+      return answer({ project_id: url.searchParams.get('project_id'), role: actor.role,
+        as_of: url.searchParams.get('as_of') || '2026-10-03', fact_cutoff: url.searchParams.get('fact_cutoff'),
+        read_at: laterCutoff, timezone: 'Africa/Lagos', data_environment: 'demo',
+        modules: Object.fromEntries((url.searchParams.get('section') ? [url.searchParams.get('section')] : ['summary', 'progress', 'attention', 'todos', 'configuration', 'reports'])
+          .map(name => [name, { state: 'failed', data: null, error: '旧合成接收器没有工作台依据；工作台由专属真实PG单独联验' }])) })
+    }
     if (path === '/daily-logs/status-counts') return answer(Object.fromEntries(['draft', 'pending_review', 'submitted', 'returned'].map(status => [status, shared.logs.filter(log => log.status === status).length])))
     const log = shared.logs.find(log => path === `/daily-logs/${log.id}` || path.startsWith(`/daily-logs/${log.id}/`))
     if (log) { if (path.endsWith('/readiness')) return answer({ ready: !!log.images.length, missing: log.images.length ? [] : ['影像依据'], image_count: log.images.length, statistics_ready: !!log.work_task_id }); if (path.endsWith('/evidence-reviews')) return answer([]); if (path.endsWith('/verification')) return answer({ status: 'intact', message: '合成冻结资料', revision: 1, history: [] }); if (path.endsWith('/images')) return answer(log.images); return answer(log) }

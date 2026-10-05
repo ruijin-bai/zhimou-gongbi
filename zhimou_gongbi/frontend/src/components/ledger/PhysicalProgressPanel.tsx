@@ -7,6 +7,7 @@ import { factLedgerApi, type ConstructionTask } from '../../api/factLedger'
 import { useProject } from '../../store/ProjectContext'
 import { useAuth } from '../../hooks/useAuth'
 import { useUIContext } from '../../store/UIContext'
+import { useSearchParams } from 'react-router-dom'
 import { today } from '../../utils/dateUtils'
 
 const text = (error: unknown) => error instanceof Error ? error.message : '物理进度读取失败'
@@ -17,9 +18,10 @@ const initial = (day: string): ProgressBasisInput => ({ request_id: '', scope_ke
 const projectDay = (timezone?: string | null) => timezone ? new Intl.DateTimeFormat('sv-SE', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()) : today()
 
 const PhysicalProgressPanel: React.FC = () => {
+  const [params] = useSearchParams()
   const { currentProject } = useProject(); const { user } = useAuth(); const { setUnsavedChanges, requestNavigation } = useUIContext()
   const projectId = currentProject?.id || ''; const canManage = user?.role === 'manager' || user?.role === 'admin'
-  const [asOf, setAsOf] = useState(() => projectDay(currentProject?.timezone)); const [cutoff, setCutoff] = useState('')
+  const [asOf, setAsOf] = useState(() => params.get('as_of') || projectDay(currentProject?.timezone)); const [cutoff, setCutoff] = useState(params.get('fact_cutoff') || '')
   const [scopeKey, setScopeKey] = useState('project'); const [tasks, setTasks] = useState<ConstructionTask[]>([])
   const [bases, setBases] = useState<ProgressBasis[]>([]); const [metrics, setMetrics] = useState<ProgressMetrics | null>(null)
   const [draft, setDraft] = useState<ProgressBasisInput>(() => initial(projectDay(currentProject?.timezone)))
