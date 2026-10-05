@@ -61,6 +61,14 @@ const ReportsCenterPage: React.FC = () => {
     siteloopApi.reports(currentProject.id).then((r) => setList(r.data)).catch((e) => setErr(e.message))
   }, [currentProject?.id])
   useEffect(loadList, [loadList])
+  // 进入页面默认打开最近一期：优先已发布版，其次最新草稿
+  const autoOpened = React.useRef(false)
+  useEffect(() => {
+    if (autoOpened.current || cur || !list.length) return
+    autoOpened.current = true
+    const latest = list.find((e) => e.status === 'published') || list[0]
+    siteloopApi.report(latest.id).then((r) => setCur(r.data)).catch(() => undefined)
+  }, [list, cur])
   if (!currentProject) return <Alert severity="info">请先选择项目</Alert>
   const open = async (id: string) => { setCur((await siteloopApi.report(id)).data) }
   const generate = async () => {

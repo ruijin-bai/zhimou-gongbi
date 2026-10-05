@@ -5,6 +5,7 @@ import {
 } from '@mui/material'
 import ReactECharts from 'echarts-for-react'
 import { getImageApiUrl, getImageObjectUrl } from '../../api/images'
+import { SUGGESTION_KIND_LABEL } from './labels'
 import {
   ENGINE_LABEL, SEVERITY_COLOR, SEVERITY_LABEL, STATUS_LABEL, fmtMoney, siteloopApi,
   type Evidence, type Suggestion, type WeekPoint,
@@ -42,12 +43,27 @@ const EVIDENCE_TYPE: Record<string, string> = {
   weekly_value_record: '周产值台账', daily_logs_pending: '待审日报',
 }
 
+const KEY_LABEL: Record<string, string> = {
+  baseline: '基线窗口', current_finish: '当前计划完成', total_float_days: '总浮时(天)', is_critical: '关键', calendar: '日历',
+  actual: '实际', planned_to_date: '计划至今', target: '目标量', unit: '单位', recent_rate: '近期日均', window: '统计窗口',
+  required_rate: '按期所需日产', forecast_finish: '预测完成', slip_workdays: '滞后(工作日)', capture_time: '拍摄时间',
+  source_kind: '来源', quantity: '数量', net: '已入账净量', cues: '关键词', unit_price: '单价', score: '匹配分',
+  ratio_sum: '分配合计',
+}
+const SOURCE_TEXT: Record<string, string> = { synthetic: '仿真', real_capture: '现场采集', demo: '演示', legacy_unknown: '来源未知' }
+const scalar = (k: string, x: unknown) => {
+  if (typeof x === 'boolean') return x ? '是' : '否'
+  if (k === 'source_kind') return SOURCE_TEXT[String(x)] || String(x)
+  if (k === 'capture_time') return String(x).slice(0, 16).replace('T', ' ')
+  return valueText(x)
+}
+
 const valueText = (v: unknown): string => {
   if (v === null || v === undefined) return ''
   if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return String(v)
   if (Array.isArray(v)) return v.map(valueText).join('；')
   return Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== null && x !== undefined && x !== '')
-    .map(([k, x]) => `${k}: ${valueText(x)}`).join('，')
+    .map(([k, x]) => `${KEY_LABEL[k] || k}：${scalar(k, x)}`).join('，')
 }
 
 export const EvidenceList: React.FC<{ evidence: Evidence[]; dense?: boolean }> = ({ evidence, dense }) => (
@@ -97,8 +113,9 @@ export const SuggestionCard: React.FC<SuggestionCardProps> = ({ s, onChanged, pr
       <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ mb: 0.5 }}>
         <SeverityChip severity={s.severity} />
         <Chip size="small" label={s.agent_name} sx={{ height: 22, bgcolor: '#E8F1F8', color: '#1565A0', fontWeight: 600 }} />
+        {SUGGESTION_KIND_LABEL[s.kind] && <Chip size="small" variant="outlined" label={SUGGESTION_KIND_LABEL[s.kind]} sx={{ height: 22 }} />}
         {s.status !== 'open' && <Chip size="small" label={STATUS_LABEL[s.status] || s.status} sx={{ height: 22 }} />}
-        <Typography sx={{ fontSize: 11, color: '#9AA5B1', ml: 'auto' }}>{s.created_at?.slice(0, 16).replace('T', ' ')}</Typography>
+        <Typography sx={{ fontSize: 11, color: '#9AA5B1', ml: 'auto' }}>{s.created_at?.slice(5, 16).replace('T', ' ')}</Typography>
       </Stack>
       <Typography sx={{ fontWeight: 700, fontSize: 14, cursor: 'pointer' }} onClick={() => setOpen(!open)}>{s.title}</Typography>
       <Collapse in={open}>
@@ -106,7 +123,7 @@ export const SuggestionCard: React.FC<SuggestionCardProps> = ({ s, onChanged, pr
         <Typography sx={{ fontSize: 11.5, fontWeight: 700, color: '#5A6675', mt: 1, mb: 0.5 }}>依据（可回查）</Typography>
         <EvidenceList evidence={s.evidence} />
         {s.decision_note && <Typography sx={{ fontSize: 12, mt: 1, color: '#5A6675' }}>处置说明：{s.decision_note}</Typography>}
-        {s.result_type && <Typography sx={{ fontSize: 12, color: '#2E7D5B' }}>已落到 {s.result_type === 'issue' ? '整改单' : s.result_type}：{s.result_id?.slice(0, 8)}</Typography>}
+        {s.result_type && <Typography sx={{ fontSize: 12, color: '#2E7D5B' }}>已形成{({ issue: '跟进/整改事项', work_task: '任务价格依据' } as Record<string, string>)[s.result_type] || '业务记录'}（编号 {s.result_id?.slice(0, 8)}）</Typography>}
       </Collapse>
       {err && <Typography color="error" sx={{ fontSize: 12, mt: 0.5 }}>{err}</Typography>}
       {s.status === 'open' && (
@@ -141,8 +158,8 @@ export const KpiCard: React.FC<{ label: string; value: React.ReactNode; sub?: Re
   )
 }
 
-export const SectionTitle: React.FC<{ children: React.ReactNode; action?: React.ReactNode; hint?: string }> = ({ children, action, hint }) => (
-  <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 1.25, mt: 0.5 }}>
+export const SectionTitle: React.FC<{ children: React.ReactNode; action?: React.ReactNode; hint?: string; spaced?: boolean }> = ({ children, action, hint, spaced }) => (
+  <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 1.25, mt: spaced ? 3 : 0.5 }}>
     <Typography sx={{ fontWeight: 800, fontSize: 15.5 }}>{children}</Typography>
     {hint && <Typography sx={{ fontSize: 12, color: '#7B8794' }}>{hint}</Typography>}
     <Box sx={{ ml: 'auto' }}>{action}</Box>

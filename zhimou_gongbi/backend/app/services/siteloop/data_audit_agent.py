@@ -15,6 +15,7 @@ from app.models.daily_log import DailyLog, DailyLogImage, DailyLogStatus
 from app.models.fact_ledger import ActualEntry, WorkTask
 from app.models.image import SiteImage
 from app.services.siteloop.agent_runtime import AgentContext, record_run, run_to_dict
+from app.services.siteloop.capture_agent import format_decimal
 
 
 async def audit_logs(db: AsyncSession, *, project_id: str, actor_id: Optional[str], log_ids: Optional[List[str]] = None,
@@ -42,7 +43,8 @@ async def audit_logs(db: AsyncSession, *, project_id: str, actor_id: Optional[st
         lid = normalize_uuid(log.id)
         tid = normalize_uuid(log.work_task_id) if log.work_task_id else None
         task = tasks.get(tid) if tid else None
-        label = f"{log.date.isoformat()} {log.process or ''} {log.quantity_done or ''}{log.quantity_unit or ''}"
+        qty_txt = format_decimal(Decimal(log.quantity_done)) if log.quantity_done is not None else ""
+        label = f"{log.date.isoformat()} {log.process or ''} {qty_txt}{log.quantity_unit or ''}"
         base_ev = {"type": "daily_log", "id": lid, "label": label,
                    "value": {"quantity": str(log.quantity_done) if log.quantity_done is not None else None, "unit": log.quantity_unit}}
         if task is None:
@@ -66,7 +68,7 @@ async def audit_logs(db: AsyncSession, *, project_id: str, actor_id: Optional[st
             after = net[tid] + q
             if after > Decimal(task.target_quantity) * Decimal("1.05"):
                 ctx.suggest(kind="exceeds_target", severity="high", title=f"批准后累计将超目标量：{label}",
-                            body=f"已入账净量{net[tid]}，本次{q}，合计{after}，超过目标量{task.target_quantity}{task.unit}的105%。请核实是否计量重复或目标量需变更。",
+                            body=f"已入账净量{format_decimal(net[tid])}，本次{format_decimal(q)}，合计{format_decimal(after)}，超过目标量{format_decimal(Decimal(task.target_quantity))}{task.unit}的105%。请核实是否计量重复或目标量需变更。",
                             evidence=[base_ev, {"type": "work_task", "id": tid, "label": "任务目标量", "value": {"target": str(task.target_quantity), "net": str(net[tid])}}],
                             proposed_action={"type": "verify_quantity"}, subject_type="daily_log", subject_id=lid,
                             dedupe_key=f"exceed:{lid}", audience="engineering")
@@ -77,7 +79,7 @@ async def audit_logs(db: AsyncSession, *, project_id: str, actor_id: Optional[st
             med = Decimal(str(statistics.median(hist)))
             if med > 0 and q > med * 3:
                 ctx.suggest(kind="outlier_quantity", severity="medium", title=f"单日产量异常偏高：{label}",
-                            body=f"本次{q}{task.unit}，该任务历史日产量中位数{med}，超过3倍。请核对是否为多日累计或单位错误。",
+                            body=f"本次{format_decimal(q)}{task.unit}，该任务历史日产量中位数{format_decimal(med.quantize(Decimal('0.1')))}，超过3倍。请核对是否为多日累计或单位错误。",
                             evidence=[base_ev, {"type": "metric", "id": "median_daily", "label": f"历史{len(hist)}个有效日中位数", "value": str(med)}],
                             proposed_action={"type": "verify_quantity"}, subject_type="daily_log", subject_id=lid,
                             dedupe_key=f"outlier:{lid}", audience="engineering")

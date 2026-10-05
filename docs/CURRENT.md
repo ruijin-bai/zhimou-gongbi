@@ -13,7 +13,7 @@
 
 ## 赛马分支：现场闭环版（未合入 main）
 
-分支 `claude/sharp-feynman-s7c30b`（起点 `f761478`）新增迁移 `047_siteloop`、7 个 Agent、工作台、手机现场助手、进度三分法、固定模板周月报与莱基 LOT1/LOT2 仿真生成器；在独立 PostgreSQL 仿真库完成四项场景 Playwright 验收。真实模型、真实周产值台账、真机现场均未实测。详见[现场闭环交付说明](siteloop/README.md)。main 与上表基线不因此改变。
+分支 `claude/sharp-feynman-s7c30b`（起点 `f761478`）新增迁移 `047_siteloop`、7 个 Agent、工作台、手机现场助手、进度三分法、固定模板周月报与莱基 LOT1/LOT2 仿真生成器；在独立 PostgreSQL 仿真库完成四项场景 Playwright 验收，并按六类角色、桌面与手机宽度完成界面走查修正。真实模型、真实周产值台账、真机现场均未实测。详见[现场闭环交付说明](siteloop/README.md)。main 与上表基线不因此改变。
 
 ## 已成立的软件范围
 

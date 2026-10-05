@@ -101,6 +101,7 @@ const SafetyPage: React.FC = () => {
   const [result, setResult] = useState<any>(null)
   const [step, setStep] = useState<{ issue: Issue; mode: 'dispatch' | 'rectify' | 'review' } | null>(null)
   const [err, setErr] = useState('')
+  const [morePhotos, setMorePhotos] = useState(false)
   const load = useCallback(() => {
     if (!currentProject) return
     const pid = currentProject.id
@@ -129,22 +130,22 @@ const SafetyPage: React.FC = () => {
   }
   return (
     <Box>
-      <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 1.5 }}>
-        <Typography sx={{ fontSize: 20, fontWeight: 800 }}>安全质量</Typography>
-        <Typography sx={{ fontSize: 12.5, color: '#5A6675' }}>照片用于发现疑似隐患、记录整改与复查；照片中的机械只作观察，不计入机械台数。</Typography>
-        <Button sx={{ ml: 'auto' }} size="small" onClick={runQuality}>运行质量检查员</Button>
+      <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 1.5 }} flexWrap="wrap">
+        <Typography sx={{ fontSize: 20, fontWeight: 800, whiteSpace: 'nowrap' }}>安全质量</Typography>
+        <Typography sx={{ fontSize: 12.5, color: '#5A6675', display: { xs: 'none', md: 'block' } }}>照片用于发现疑似隐患、记录整改与复查；照片中的机械只作观察，不计入机械台数。</Typography>
+        <Button sx={{ ml: 'auto' }} size="small" variant="outlined" onClick={runQuality}>运行质量检查员</Button>
       </Stack>
       {err && <Alert severity="error">{err}</Alert>}
       <Grid container spacing={2}>
         <Grid item xs={12} md={5}>
           <SectionTitle hint="选择照片交安全巡检员分析">最近照片</SectionTitle>
           <Grid container spacing={1}>
-            {images.map((img) => (
+            {images.slice(0, morePhotos ? images.length : 6).map((img) => (
               <Grid item xs={6} sm={4} key={img.id}>
                 <Paper variant="outlined" sx={{ p: 0.5 }}>
                   <AuthImg id={img.id} height={90} />
                   <Typography sx={{ fontSize: 10.5, color: '#5A6675' }} noWrap>{img.capture_time?.slice(0, 16).replace('T', ' ')}</Typography>
-                  {(img as any).source_kind === 'synthetic' && <Chip size="small" label="仿真照片" color="warning" sx={{ height: 16, fontSize: 10 }} />}
+                  <Box sx={{ height: 18 }}>{(img as any).source_kind === 'synthetic' && <Chip size="small" label="仿真照片" color="warning" sx={{ height: 16, fontSize: 10 }} />}</Box>
                   <Button size="small" fullWidth disabled={!!analyzing} onClick={() => analyze(img.id)} data-testid="analyze-photo">
                     {analyzing === img.id ? <CircularProgress size={14} /> : 'AI找隐患'}
                   </Button>
@@ -152,6 +153,8 @@ const SafetyPage: React.FC = () => {
               </Grid>
             ))}
           </Grid>
+          {images.length > 6 && !morePhotos && <Button size="small" sx={{ mt: 1 }} onClick={() => setMorePhotos(true)}>显示更多照片（{images.length}）</Button>}
+          {images.length === 0 && <Typography sx={{ fontSize: 13, color: '#7B8794' }}>本项目暂无照片</Typography>}
           {result && (
             <Paper variant="outlined" sx={{ p: 1.5, mt: 1.5 }} data-testid="safety-result">
               {result.error ? <Alert severity="error">{result.error}</Alert> : <>
@@ -177,9 +180,10 @@ const SafetyPage: React.FC = () => {
           const rows = issues.filter((i) => col.statuses.includes(i.status)).slice(0, col.key === 'closed' ? 8 : 30)
           return (
             <Grid item xs={12} sm={6} md={3} key={col.key}>
-              <Paper variant="outlined" sx={{ p: 1, bgcolor: '#F8FAFC', minHeight: 200 }} data-testid={`col-${col.key}`}>
+              <Paper variant="outlined" sx={{ p: 1, bgcolor: '#F8FAFC', minHeight: { xs: 0, md: 200 } }} data-testid={`col-${col.key}`}>
                 <Typography sx={{ fontWeight: 800, fontSize: 13.5, mb: 1 }}>{col.title}（{issues.filter((i) => col.statuses.includes(i.status)).length}）</Typography>
                 <Stack gap={1}>
+                  {rows.length === 0 && <Typography sx={{ fontSize: 12.5, color: '#9AA5B1' }}>无</Typography>}
                   {rows.map((i) => (
                     <Paper key={i.id} variant="outlined" sx={{ p: 1 }} data-testid="issue-card">
                       <Stack direction="row" gap={0.5} alignItems="center">

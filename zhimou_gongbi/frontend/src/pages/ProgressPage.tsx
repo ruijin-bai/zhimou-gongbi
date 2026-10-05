@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
-  Alert, Box, Button, Checkbox, Chip, CircularProgress, FormControlLabel, Grid, MenuItem, Paper, Stack, Tab, Table, TableBody,
+  Alert, Box, Button, Checkbox, Chip, ToggleButton, ToggleButtonGroup, useMediaQuery, CircularProgress, FormControlLabel, Grid, MenuItem, Paper, Stack, Tab, Table, TableBody,
   TableCell, TableHead, TableRow, Tabs, TextField, Typography,
 } from '@mui/material'
 import { useProject } from '../store/ProjectContext'
@@ -25,6 +25,8 @@ const ProgressPage: React.FC = () => {
   const [data, setData] = useState<ProgressAnalysis | null>(null)
   const [error, setError] = useState('')
   const [act, setAct] = useState<Activity | null>(null)
+  const [scope, setScope] = useState<'focus' | 'active' | 'all'>('focus')
+  const narrow = useMediaQuery('(max-width:700px)')
   const [running, setRunning] = useState(false)
   const [runMsg, setRunMsg] = useState<{ text: string; engine?: string } | null>(null)
   const [file, setFile] = useState<File | null>(null)
@@ -58,11 +60,15 @@ const ProgressPage: React.FC = () => {
   }
   const v = data?.value?.[0]
   const acts = (data?.activities || [])
+  const allActs = acts.filter((a) => !a.milestone)
+  const focusActs = allActs.filter((a) => a.risk === 'high' || a.risk === 'medium')
+  const openActs = allActs.filter((a) => a.forecast_finish !== '已完成目标量')
+  const shown = scope === 'focus' ? focusActs : scope === 'active' ? openActs : allActs
   return (
     <Box>
       <Stack direction="row" alignItems="center" gap={1.5} sx={{ mb: 1 }} flexWrap="wrap">
         <Typography sx={{ fontSize: 20, fontWeight: 800 }}>进度分析</Typography>
-        {data?.plan && <Typography sx={{ fontSize: 12.5, color: '#5A6675' }}>计划：{data.plan.file_name}｜数据日期 {data.plan.data_date || '未知'}｜基线 {data.plan.baseline_name || '未知'}｜映射 {data.plan.mapped_activity_count}/{data.plan.activity_count}</Typography>}
+        {data?.plan && <Typography sx={{ fontSize: 12.5, color: '#5A6675', flexBasis: { xs: '100%', md: 'auto' }, order: { xs: 3, md: 0 } }}>计划：{data.plan.file_name}｜数据日期 {data.plan.data_date || '未知'}｜基线 {data.plan.baseline_name || '未知'}｜映射 {data.plan.mapped_activity_count}/{data.plan.activity_count}</Typography>}
         <Box sx={{ ml: 'auto' }} />
         {canReview && <Button variant="contained" onClick={runAgent} disabled={running} data-testid="run-progress-agent">{running ? <CircularProgress size={18} /> : '运行进度分析师'}</Button>}
       </Stack>
@@ -98,13 +104,33 @@ const ProgressPage: React.FC = () => {
                   ))}
                 </Stack>
               )}
+              <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 1 }} flexWrap="wrap">
+                <Typography sx={{ fontWeight: 800, fontSize: 15, whiteSpace: 'nowrap' }}>作业清单</Typography>
+                <ToggleButtonGroup size="small" exclusive value={scope} onChange={(_, v) => v && setScope(v)}>
+                  <ToggleButton value="focus" data-testid="scope-focus">需关注（{focusActs.length}）</ToggleButton>
+                  <ToggleButton value="active">进行中/未开工（{openActs.length}）</ToggleButton>
+                  <ToggleButton value="all">全部（{allActs.length}）</ToggleButton>
+                </ToggleButtonGroup>
+              </Stack>
+              {narrow ? (
+                <Stack gap={1}>
+                  {shown.map((a) => (
+                    <Paper key={a.p6_task_id} variant="outlined" sx={{ p: 1.25 }} onClick={() => setAct(a)} data-testid="activity-row">
+                      <Stack direction="row" gap={1} alignItems="center"><Chip size="small" label={RISK_LABEL[a.risk]} sx={{ bgcolor: RISK_COLOR[a.risk], color: '#fff', height: 20, fontSize: 11 }} />
+                        <Typography sx={{ fontWeight: 700, fontSize: 13 }}>{a.task_code}</Typography>{a.is_critical && <Chip size="small" label="关键" color="error" variant="outlined" sx={{ height: 18 }} />}</Stack>
+                      <Typography sx={{ fontSize: 13, mt: 0.5 }}>{a.task_name}</Typography>
+                      <Typography sx={{ fontSize: 12, color: '#5A6675', mt: 0.5 }}>实物 {a.actual_pct ?? '—'}% / 计划 {a.planned_pct ?? '—'}%｜计划完成 {a.current_finish}｜预测 {a.forecast_finish || '—'}{(a.slip_workdays || 0) > 0 ? `（滞后 ${a.slip_workdays} 工作日）` : ''}</Typography>
+                    </Paper>))}
+                  {shown.length === 0 && <Typography sx={{ fontSize: 13, color: '#7B8794' }}>无</Typography>}
+                </Stack>
+              ) : (
               <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
                 <Table size="small">
                   <TableHead><TableRow>
                     {['风险', '作业', '实物/计划%', '近期日产/所需', '计划完成', '预测完成', '滞后(工作日)', '浮时(天)', '关键'].map((h) => <TableCell key={h} sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{h}</TableCell>)}
                   </TableRow></TableHead>
                   <TableBody>
-                    {acts.filter((a) => !a.milestone).map((a) => (
+                    {shown.map((a) => (
                       <TableRow key={a.p6_task_id} hover sx={{ cursor: 'pointer' }} onClick={() => setAct(a)} data-testid="activity-row">
                         <TableCell><Chip size="small" label={RISK_LABEL[a.risk]} sx={{ bgcolor: RISK_COLOR[a.risk], color: '#fff', height: 20, fontSize: 11 }} /></TableCell>
                         <TableCell sx={{ minWidth: 220 }}><b>{a.task_code}</b><br /><span style={{ fontSize: 12, color: '#5A6675' }}>{a.task_name}</span></TableCell>
@@ -119,7 +145,9 @@ const ProgressPage: React.FC = () => {
                     ))}
                   </TableBody>
                 </Table>
+                {shown.length === 0 && <Typography sx={{ fontSize: 13, color: '#7B8794', p: 2 }}>当前筛选下没有作业</Typography>}
               </Paper>
+              )}
             </>
           )}
           {tab === 'quantity' && (

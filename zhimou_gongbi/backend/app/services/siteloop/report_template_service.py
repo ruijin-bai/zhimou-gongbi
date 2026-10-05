@@ -69,7 +69,7 @@ METRIC_DEFS: Dict[str, Dict[str, str]] = {
     "ev_pct": {"label": "产值完成率", "rule": "累计EV / 已映射作业BAC（目标量×单价×分配比例）", "source": "actual_entries+work_tasks"},
     "pv_pct": {"label": "计划产值完成率（期末）", "rule": "PV/BAC，PV按基线窗口工作日线性分布", "source": "p6_tasks+work_tasks"},
     "spi": {"label": "进度绩效指数SPI", "rule": "EV/PV（产值口径）", "source": "derived"},
-    "quantity_table": {"label": "实物工程量", "rule": "按作业WBS末级分组，同单位合计；本期=本期发生账本净量", "source": "actual_entries"},
+    "quantity_table": {"label": "实物工程量", "rule": "按工序分组，同单位合计；本期=本期发生的已批准账本净量", "source": "actual_entries"},
     "risk_high": {"label": "高风险作业数", "rule": "预测滞后超过总浮时，或关键作业滞后/停滞", "source": "progress_engine"},
     "risk_medium": {"label": "中风险作业数", "rule": "预测滞后在浮时内或实物进度落后>10个百分点", "source": "progress_engine"},
     "delay_lower_bound": {"label": "完工推迟下限（工作日）", "rule": "max(滞后−总浮时)，未重算全网", "source": "progress_engine"},
@@ -84,9 +84,9 @@ METRIC_DEFS: Dict[str, Dict[str, str]] = {
     "report_days": {"label": "有报日数", "rule": "本期有已批准日报的日历日数", "source": "daily_logs"},
     "pending_review": {"label": "待审核报量", "rule": "截点时待复核日报数（未计入本报告任何数值）", "source": "daily_logs"},
     "returned": {"label": "本期退回", "rule": "本期被退回修改的日报数", "source": "daily_logs"},
-    "audit_open": {"label": "数据审核未处理提示", "rule": "数据审核员open状态建议数", "source": "agent_suggestions"},
+    "audit_open": {"label": "数据审核未处理提示", "rule": "数据审核员尚未处理的建议数", "source": "agent_suggestions"},
     "next_activities": {"label": "下期计划作业", "rule": "当前计划窗口与下一期重叠的已映射作业", "source": "p6_tasks"},
-    "decisions": {"label": "待决策事项", "rule": "open状态的高风险进度建议", "source": "agent_suggestions"},
+    "decisions": {"label": "待决策事项", "rule": "尚未处理的高风险进度建议", "source": "agent_suggestions"},
     "weekly_trend": {"label": "周度产值", "rule": "本月各周EV（账本）、PV（计划）、外部台账（真实导入/仿真分列）", "source": "actual_entries+weekly_value_records"},
 }
 

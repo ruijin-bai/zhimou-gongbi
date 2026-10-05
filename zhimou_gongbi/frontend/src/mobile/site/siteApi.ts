@@ -50,6 +50,7 @@ export const siteApi = {
   analyze: (t: string, body: Record<string, unknown>) => request<any>('/siteloop/capture/drafts', t, { method: 'POST', body: JSON.stringify(body) }),
   submit: (t: string, draftId: string, body: Record<string, unknown>) => request<any>(`/siteloop/capture/drafts/${draftId}/submit`, t, { method: 'POST', body: JSON.stringify(body) }),
   oneShot: (t: string, body: Record<string, unknown>) => request<any>('/siteloop/capture/submit', t, { method: 'POST', body: JSON.stringify(body) }),
+  fieldBoard: (t: string, projectId: string) => request<any>(`/siteloop/workbench?project_id=${projectId}&view=field`, t),
   myDrafts: (t: string, projectId: string) => request<any[]>(`/siteloop/capture/drafts?project_id=${projectId}`, t),
   log: (t: string, id: string) => request<any>(`/daily-logs/${id}`, t),
   myImages: (t: string, projectId: string, userId: string) => request<{ items: any[] }>(`/images?project_id=${projectId}&uploader_id=${userId}&page_size=12`, t).then((r) => r.items),

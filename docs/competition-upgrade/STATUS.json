@@ -76,7 +76,7 @@
     "base_commit": "f76147896c288d2a386c4ce3c10b8ce87a9b5ea6",
     "migration_head": "047_siteloop (branch only)",
     "delivery_doc": "docs/siteloop/README.md",
-    "verified": "isolated PG simulation DB: 4-scenario Playwright demo + backend tests (see delivery doc)",
+    "verified": "isolated PG simulation DB: 4-scenario Playwright demo + backend tests + 6-role desktop/phone UI walkthrough (see delivery doc)",
     "not_verified": [
       "real LLM/vision provider",
       "real Lekki weekly output records",

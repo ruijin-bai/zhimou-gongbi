@@ -621,6 +621,11 @@ class DailyLogService:
             )).scalar_one_or_none()
             if wp:
                 data["workpoint_name"] = wp
+        # 产值币种取自施工任务量价依据（未配置则为空，界面不得默认人民币）
+        if log.work_task_id:
+            from app.models.fact_ledger import WorkTask
+            data["value_currency"] = (await db.execute(
+                select(WorkTask.currency).where(WorkTask.id == log.work_task_id))).scalar_one_or_none()
         data["images"] = [
             {
                 "id": str(assoc.image.id),

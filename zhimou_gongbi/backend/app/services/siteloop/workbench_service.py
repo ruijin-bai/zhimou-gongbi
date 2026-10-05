@@ -33,8 +33,23 @@ VIEWS = {
 }
 
 
+# 各权限角色可切换的视角（视角只决定展示，数据仍受权限约束；现场人员不需要看领导/商务汇总）
+ROLE_VIEWS = {
+    UserRole.technician: ["field", "safety"],
+    UserRole.documenter: ["commercial", "leader"],
+}
+
+
+def allowed_views(user: User) -> list:
+    return ROLE_VIEWS.get(user.role, list(VIEWS))
+
+
 def default_view(user: User) -> str:
-    return user.workbench_role if user.workbench_role in VIEWS else ROLE_DEFAULT.get(user.role, "field")
+    allowed = allowed_views(user)
+    if user.workbench_role in allowed:
+        return user.workbench_role
+    fallback = ROLE_DEFAULT.get(user.role, "field")
+    return fallback if fallback in allowed else allowed[0]
 
 
 async def _suggestions(db, project_id, *, audience=None, kinds=None, limit=10):
@@ -63,6 +78,24 @@ async def _issue_pipeline(db, project_id, categories=("安全", "质量")):
     }
 
 
+def _headline(analysis: dict) -> dict:
+    """领导首屏一句话：最重要的进度结论 + 主因（无计划时如实说明）。"""
+    sch = analysis.get("schedule") or {}
+    late = sorted([m for m in sch.get("milestones") or [] if (m.get("slip_workdays") or 0) > 0], key=lambda m: -(m.get("slip_workdays") or 0))
+    top = next((a for a in analysis.get("activities", []) if a.get("risk") == "high"), None)
+    if late:
+        m = late[0]
+        driver = top or {}
+        text = f"{m['task_name'].replace('里程碑：', '')} 预测 {m['forecast_finish']}，较计划推迟{m['slip_workdays']}个工作日"
+        cause = f"主因：{driver.get('task_name')}滞后{driver.get('slip_workdays')}个工作日" if driver.get("slip_workdays") else ""
+        return {"level": "warning", "text": text, "cause": cause}
+    if top:
+        return {"level": "warning", "text": f"{top['task_name']}预测滞后{top.get('slip_workdays')}个工作日", "cause": "；".join(top.get("risk_reasons") or [])[:80]}
+    if not analysis.get("plan"):
+        return {"level": "info", "text": "尚未导入P6计划，暂不能判断工期偏差", "cause": ""}
+    return {"level": "success", "text": "里程碑按当前产量前推未见推迟", "cause": ""}
+
+
 def _briefing(analysis: dict, safety: dict, pending: int) -> str:
     parts = []
     for v in analysis.get("value", []):
@@ -72,10 +105,10 @@ def _briefing(analysis: dict, safety: dict, pending: int) -> str:
     if sch:
         parts.append(f"高风险作业{sch.get('high', 0)}项、中风险{sch.get('medium', 0)}项")
         late = [m for m in sch.get("milestones") or [] if (m.get("slip_workdays") or 0) > 0]
-        for m in late[:2]:
-            parts.append(f"{m['task_name'].replace('里程碑：', '')}按逻辑前推预测{m['forecast_finish']}，推迟{m['slip_workdays']}个工作日")
+        for m in late[1:2]:  # 首要里程碑已在标题，这里只补充其余
+            parts.append(f"{m['task_name'].replace('里程碑：', '')}预测推迟{m['slip_workdays']}个工作日")
         if not late and sch.get("max_completion_delay_lower_bound_workdays"):
-            parts.append(f"有作业滞后超出P6浮时{sch['max_completion_delay_lower_bound_workdays']}个工作日")
+            parts.append(f"有作业滞后超出P6浮时{progress_engine._fmt_days(sch['max_completion_delay_lower_bound_workdays'])}个工作日")
     if safety["high_open"]:
         parts.append(f"高风险安全/质量问题未销项{safety['high_open']}项")
     if safety["overdue"]:
@@ -89,14 +122,15 @@ def _briefing(analysis: dict, safety: dict, pending: int) -> str:
 
 async def summary(db: AsyncSession, *, project_id: str, user: User, view: Optional[str] = None,
                   as_of: Optional[date] = None) -> Dict[str, Any]:
-    view = view if view in VIEWS else default_view(user)
+    allowed = allowed_views(user)
+    view = view if view in allowed else default_view(user)
     as_of = as_of or date.today()
     uid = normalize_uuid(user.id)
-    out: Dict[str, Any] = {"view": view, "views": VIEWS, "default_view": default_view(user), "as_of": as_of.isoformat(),
-                           "project_id": project_id}
+    out: Dict[str, Any] = {"view": view, "views": {k: VIEWS[k] for k in allowed}, "default_view": default_view(user),
+                           "as_of": as_of.isoformat(), "project_id": project_id}
     pending = int((await db.execute(select(func.count()).select_from(DailyLog).where(
         DailyLog.project_id == project_id, DailyLog.status == DailyLogStatus.pending_review))).scalar() or 0)
-    if view in ("leader", "engineering", "commercial"):
+    if view in ("leader", "engineering", "commercial", "field"):
         analysis = await progress_engine.compute(db, project_id, as_of)
     else:
         analysis = None
@@ -104,7 +138,8 @@ async def summary(db: AsyncSession, *, project_id: str, user: User, view: Option
 
     if view == "leader":
         decisions, n_dec = await _suggestions(db, project_id, audience="leader", limit=6)
-        out["briefing"] = {"text": _briefing(analysis, safety, pending), "engine": "rules:v1（由计算结果直接生成）"}
+        out["briefing"] = {"text": _briefing(analysis, safety, pending), "headline": _headline(analysis),
+                           "engine": "系统按已批准数据自动汇总"}
         out["kpis"] = {"value": analysis["value"], "schedule": analysis["schedule"], "safety": {"high_open": safety["high_open"], "overdue": len(safety["overdue"])},
                        "pending_review": pending, "plan": analysis.get("plan")}
         out["decisions"] = {"items": decisions, "total": n_dec}
@@ -152,6 +187,17 @@ async def summary(db: AsyncSession, *, project_id: str, user: User, view: Option
                            "mapped_activities": (analysis.get("plan") or {}).get("mapped_activity_count"),
                            "activities": (analysis.get("plan") or {}).get("activity_count")}
         out["this_week"] = [w for w in analysis["weekly"] if w["week_start"] == week_start.isoformat()]
+        comp: Dict[tuple, Dict[str, float]] = {}
+        for a in analysis["activities"]:
+            for v in a.get("value") or []:
+                name = (a.get("work_tasks") or [{}])[0].get("process_name") or a.get("task_name")
+                row = comp.setdefault((name, v["currency"]), {"process": name, "currency": v["currency"], "bac": 0.0, "ev": 0.0, "pv": 0.0})
+                row["bac"] += v.get("bac") or 0
+                row["ev"] += v.get("ev") or 0
+                row["pv"] += v.get("pv") or 0
+        out["value_by_process"] = sorted(({**r, "ev_pct": round(r["ev"] / r["bac"] * 100, 1) if r["bac"] else None,
+                                           "pv_pct": round(r["pv"] / r["bac"] * 100, 1) if r["bac"] else None} for r in comp.values()),
+                                         key=lambda r: -r["bac"])
         out["suggestions"] = {"items": sugg, "total": n}
         out["pending_review"] = pending
         out["notes"] = analysis["notes"]
@@ -171,6 +217,7 @@ async def summary(db: AsyncSession, *, project_id: str, user: User, view: Option
                                                             DailyLog.status == DailyLogStatus.returned))).scalars().all()
         mine_issues = (await db.execute(select(Issue).where(Issue.project_id == project_id, Issue.owner_id == user.id,
                                                             Issue.status.in_((IssueStatus.dispatched, IssueStatus.rectifying))))).scalars().all()
+        out["unreported_today"] = await _unreported(db, project_id, as_of, analysis)
         out["drafts"] = [{"id": normalize_uuid(d.id), "status": d.status, "text": d.raw_text, "daily_log_id": normalize_uuid(d.daily_log_id) or None,
                           "created_at": d.created_at.isoformat()} for d in drafts]
         out["returned"] = [{"id": normalize_uuid(l.id), "date": l.date.isoformat(), "process": l.process} for l in returned]
@@ -195,7 +242,7 @@ async def _unreported(db, project_id, as_of, analysis) -> list:
         s, f = a.get("baseline_start"), a.get("current_finish") or a.get("baseline_finish")
         if a.get("mapped") and s and f and date.fromisoformat(s) <= as_of <= date.fromisoformat(f) and (a.get("actual_pct") or 0) < 100:
             for wt in a.get("work_tasks", []):
-                active_tasks.add((wt["work_task_id"], wt["label"], a["task_code"]))
+                active_tasks.add((wt["work_task_id"], wt["label"], a["task_code"], wt.get("unit") or ""))
     reported = {normalize_uuid(t) for t in (await db.execute(select(DailyLog.work_task_id).where(
         DailyLog.project_id == project_id, DailyLog.date == as_of, DailyLog.work_task_id.is_not(None)))).scalars().all()}
-    return [{"work_task_id": t, "label": l, "task_code": c} for t, l, c in sorted(active_tasks, key=lambda x: x[2]) if t not in reported][:12]
+    return [{"work_task_id": t, "label": l, "task_code": c, "unit": u} for t, l, c, u in sorted(active_tasks, key=lambda x: x[2]) if t not in reported][:12]

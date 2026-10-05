@@ -22,6 +22,7 @@ export default function SafetySnap({ token, userId, projectId }: Props) {
   const [issues, setIssues] = useState<any[]>([])
   const [rect, setRect] = useState<{ issue: any; note: string; file: File | null } | null>(null)
   const [msg, setMsg] = useState('')
+  const [allPhotos, setAllPhotos] = useState(false)
   const load = () => {
     siteApi.myImages(token, projectId, userId).then(setImages).catch(() => undefined)
     siteApi.myIssues(token, projectId).then((rows) => setIssues(rows.filter((i) => i.owner_id === userId && ['dispatched', 'rectifying'].includes(i.status)))).catch(() => undefined)
@@ -75,7 +76,7 @@ export default function SafetySnap({ token, userId, projectId }: Props) {
             {result.error ? <p className="err">{result.error}</p> : <>
               <p><b>{result.run?.status === 'failed' ? '未能自动识别' : `发现疑似隐患 ${result.hazards?.length || 0} 项`}</b> <span className="tag">{result.run?.engine === 'sim-annotation' ? '仿真标注（非模型识别）' : result.run?.engine}</span></p>
               {result.run?.status === 'failed' && <p className="muted small">{result.run.error}</p>}
-              {result.hazards?.map((h: any, i: number) => <p key={i}>⚠ {h.category}：{h.description}（{h.severity}）</p>)}
+              {result.hazards?.map((h: any, i: number) => <p key={i}>⚠ {h.category}：{h.description}（{({ low: '低', medium: '中', high: '高', critical: '严重' } as Record<string, string>)[h.severity] || h.severity}风险）</p>)}
               {result.hazards?.length > 0 && <p className="muted small">已推送给安全员确认。</p>}
               {result.equipment_observed?.length > 0 && <p className="muted small">观察到：{result.equipment_observed.map((e: any) => e.name).join('、')}（仅观察）</p>}
             </>}
@@ -93,15 +94,16 @@ export default function SafetySnap({ token, userId, projectId }: Props) {
         )}
         <div className="site-subtitle">我最近的照片</div>
         <div className="snap-grid">
-          {images.map((img) => (
+          {images.slice(0, allPhotos ? images.length : 6).map((img) => (
             <div key={img.id} className="snap-item">
               <Thumb token={token} id={img.id} />
-              {img.source_kind === 'synthetic' && <span className="tag warn">仿真</span>}
-              {img.remark && <span className="muted small">{String(img.remark).slice(0, 14)}</span>}
+              <span className="snap-meta">{img.source_kind === 'synthetic' ? <span className="tag warn">仿真</span> : null}
+                {img.remark ? <span className="muted small" title={img.remark}>{String(img.remark).slice(0, 12)}</span> : null}</span>
               <button className="site-btn small" data-testid="snap-analyze" disabled={!!busy} onClick={() => analyze(img.id)}>{busy === img.id ? '分析中…' : 'AI找隐患'}</button>
             </div>
           ))}
         </div>
+        {images.length > 6 && !allPhotos && <button className="site-btn small" onClick={() => setAllPhotos(true)}>更多照片（{images.length}）</button>}
       </div>
       <div className="site-card">
         <div className="site-title">我的整改任务（{issues.length}）</div>

@@ -49,6 +49,10 @@ export default function QuickReport({ token, userId, projectId, online, onQueued
   const [result, setResult] = useState<any>(null)
   const [previews, setPreviews] = useState<string[]>([])
   const baseText = useRef('')
+  const [todo, setTodo] = useState<{ work_task_id: string; label: string; unit: string }[]>([])
+  useEffect(() => {
+    siteApi.fieldBoard(token, projectId).then((d) => setTodo(d.unreported_today || [])).catch(() => setTodo([]))
+  }, [token, projectId, phase === 'done'])
 
   const fresh = useCallback((): QuickDraft => ({ key, clientDraftId: newClientId(), projectId, text: '', channel: 'text', photos: [], updatedAt: Date.now() }), [key, projectId])
   useEffect(() => {
@@ -176,7 +180,12 @@ export default function QuickReport({ token, userId, projectId, online, onQueued
       {phase !== 'confirm' && phase !== 'submitting' && (
         <div className="site-card">
           <div className="site-title">今天干了什么？</div>
-          <p className="muted">例："K3+200到K3+450路基填筑1200方，15个人，挖掘机2台压路机1台"。不用选清单。</p>
+          {todo.length > 0 ? <>
+            <p className="muted small">今日待报（点一下开头，再补数量）：</p>
+            <div className="chips">{todo.slice(0, 6).map((u) => (
+              <button key={u.work_task_id} className="chip" data-testid="qr-todo-chip"
+                onClick={() => setDraft({ ...draft, text: `${u.label}，完成 ` + draft.text })}>{u.label}</button>))}</div>
+          </> : <p className="muted">例："K3+200到K3+450路基填筑1200方，15个人，挖掘机2台压路机1台"。不用选清单。</p>}
           <textarea className="site-text" data-testid="qr-text" rows={4} value={draft.text} placeholder="说一句或写一句"
             onChange={(e) => setDraft({ ...draft, text: e.target.value, channel: draft.channel === 'voice' ? 'voice' : 'text' })} />
           <div className="site-row">

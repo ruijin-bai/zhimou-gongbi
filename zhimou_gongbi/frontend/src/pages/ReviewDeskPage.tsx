@@ -395,7 +395,8 @@ const ReviewDeskPage: React.FC = () => {
                   {STRUCTURED_FIELDS.map(f => {
                     const raw = (detail as unknown as Record<string, unknown>)[f.key]
                     const empty = raw === null || raw === undefined || raw === ''
-                    const shown = empty ? '—' : f.money ? formatYuan(Number(raw)) : f.key === 'quantity_done' ? `${raw} ${detail.quantity_unit || ''}` : `${raw} ${f.suffix || ''}`
+                    const currency = (detail as unknown as { value_currency?: string | null }).value_currency
+                    const shown = empty ? '—' : f.money ? (currency && currency !== 'CNY' ? `${currency} ${Number(raw).toLocaleString('zh-CN', { maximumFractionDigits: 2 })}` : formatYuan(Number(raw))) : f.key === 'quantity_done' ? `${raw} ${detail.quantity_unit || ''}` : `${raw} ${f.suffix || ''}`
                     return <Box key={String(f.key)} sx={{ p: 1.25, bgcolor: '#F5F8FB', borderLeft: empty ? '2px solid #D49528' : '2px solid transparent' }}>
                       <Typography variant="caption" color="text.secondary">{f.label}</Typography>
                       <Typography sx={{ fontSize: 16, fontWeight: 700, mt: 0.5, color: empty ? '#B85E22' : '#1F2933', overflowWrap: 'anywhere', fontVariantNumeric: 'tabular-nums' }}>{shown}</Typography>

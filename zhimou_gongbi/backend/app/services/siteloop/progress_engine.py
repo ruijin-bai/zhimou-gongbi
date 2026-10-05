@@ -35,6 +35,12 @@ RECENT_WORKDAYS = 10
 D0 = Decimal(0)
 
 
+
+def _fmt_days(v) -> str:
+    """工作日数展示：整数不带小数位。"""
+    f = float(v)
+    return str(int(f)) if f == int(f) else f"{f:.1f}"
+
 def _f(v: Optional[Decimal], nd=3) -> Optional[float]:
     return None if v is None else round(float(v), nd)
 
@@ -427,7 +433,7 @@ async def compute(db: AsyncSession, project_id: str, as_of: Optional[date] = Non
         "statement": "；".join(
             [f"按逻辑前推，{m['task_name']}预测{m['forecast_finish']}（较计划{m['current_finish']}推迟{m['slip_workdays']}个工作日，驱动作业{m.get('forecast_driver') or '—'}）"
              for m in activities if m.get("milestone") and (m.get("slip_workdays") or 0) > 0]
-            + ([f"{len(delays)}项作业预测滞后超过P6可用浮时（最大超出{max(delays)}个工作日）"] if delays else [])
+            + ([f"{len(delays)}项作业预测滞后超过P6可用浮时（最大超出{_fmt_days(max(delays))}个工作日）"] if delays else [])
         ) + "。未重算全网资源与约束，需计划工程师在P6中复核。" if (delays or any(m.get("milestone") and (m.get("slip_workdays") or 0) > 0 for m in activities))
         else "未发现预测滞后超过可用浮时的作业，里程碑按逻辑前推未见推迟。",
     }

@@ -41,10 +41,17 @@
 .site-tabs button span { font-size: 20px; }
 .site-tabs button.on { color: #005BAC; font-weight: 700; }
 .site-login { padding: 40px 24px; max-width: 420px; margin: 0 auto; }
-.snap-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.snap-item { display: flex; flex-direction: column; gap: 4px; }
+.snap-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.snap-item { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.snap-meta .tag { flex-shrink: 0; white-space: nowrap; margin-left: 0; }
 .snap-img { width: 100%; height: 80px; object-fit: cover; border-radius: 8px; background: #E2E8F0; }
 .snap-result { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 10px; margin-top: 10px; font-size: 14px; }
 .todo-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #F1F5F9; font-size: 14px; }
 .site-toast { position: fixed; bottom: 80px; left: 16px; right: 16px; background: #1F2933; color: #fff; padding: 10px; border-radius: 8px; font-size: 14px; }
 .site-back { width: 100%; padding: 10px; border: none; background: #005BAC; color: #fff; font-size: 14px; }
+.snap-meta { display: flex; gap: 4px; align-items: center; min-height: 20px; }
+.snap-meta .small { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.snap-item .site-btn { margin-top: auto; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+.chip { border: 1px solid #CBD5E1; background: #F8FAFC; border-radius: 16px; padding: 6px 10px; font-size: 13px; }
+.chip:active { background: #EAF3FB; }
