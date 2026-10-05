@@ -8,6 +8,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { useProject } from '../../store/ProjectContext'
 import WorkpointPicker from '../common/WorkpointPicker'
 import type { Workpoint } from '../../types'
+import TaskPricingPanel from './TaskPricingPanel'
 
 interface Props {
   projectId: string
@@ -36,6 +37,7 @@ const TaskConfigDialog: React.FC<Props> = ({ projectId, task, edit = false, onCl
   const [imports, setImports] = useState<P6ImportItem[]>([])
   const [p6Tasks, setP6Tasks] = useState<P6Task[]>([])
   const [savedTask, setSavedTask] = useState(task || null)
+  const [hasPriceVersions, setHasPriceVersions] = useState(false)
   const [workpointId, setWorkpointId] = useState('')
   const [processCode, setProcessCode] = useState('')
   const [processName, setProcessName] = useState(task?.process_name || '')
@@ -93,11 +95,11 @@ const TaskConfigDialog: React.FC<Props> = ({ projectId, task, edit = false, onCl
       setError('目标量与单价须为非负有效数字；未知时请留空'); return
     }
     if (targetValue !== undefined && !unit.trim()) { setError('有目标量时须明确配置计量单位'); return }
-    const pricing = [priceValue !== undefined, !!currency.trim(), !!basis.trim()]
+    const pricing = hasPriceVersions ? [false, false, false] : [priceValue !== undefined, !!currency.trim(), !!basis.trim()]
     if (pricing.some(Boolean) && !pricing.every(Boolean)) {
       setError('填写单价时须同时注明币种和价格依据；无依据请全部留空'); return
     }
-    if (priceValue !== undefined && (!unit.trim() || !/^[A-Z]{3}$/.test(currency.trim().toUpperCase()))) {
+    if (!hasPriceVersions && priceValue !== undefined && (!unit.trim() || !/^[A-Z]{3}$/.test(currency.trim().toUpperCase()))) {
       setError('计价须配置单位，币种请填写三字母代码（如 CNY、USD）'); return
     }
     return { targetValue, priceValue }
@@ -135,9 +137,9 @@ const TaskConfigDialog: React.FC<Props> = ({ projectId, task, edit = false, onCl
     busyRef.current = true; setBusy(true)
     try {
       const res = await factLedgerApi.updateTask(savedTask.id, {
-        process_name: processName.trim() || null, unit: unit.trim() || null,
-        target_quantity: values.targetValue ?? null, unit_price: values.priceValue ?? null,
-        currency: currency.trim().toUpperCase() || null, price_basis: basis.trim() || null,
+        process_name: processName.trim() || null, target_quantity: values.targetValue ?? null,
+        ...(!hasPriceVersions ? { unit: unit.trim() || null, unit_price: values.priceValue ?? null,
+          currency: currency.trim().toUpperCase() || null, price_basis: basis.trim() || null } : {}),
         status, reason: reason.trim(),
       })
       if (!isCurrent()) return
@@ -191,12 +193,13 @@ const TaskConfigDialog: React.FC<Props> = ({ projectId, task, edit = false, onCl
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
           {!edit && <TextField label="工序编码" value={processCode} onChange={e => setProcessCode(e.target.value)} disabled={busy || !validScope} />}
           <TextField label="工序名称" value={processName} onChange={e => setProcessName(e.target.value)} disabled={busy || !validScope} />
-          <TextField label="计量单位（可留空）" value={unit} onChange={e => setUnit(e.target.value)} disabled={busy || !validScope} />
+          <TextField label="计量单位（可留空）" value={unit} onChange={e => setUnit(e.target.value)} disabled={busy || !validScope || hasPriceVersions} />
           <TextField label="目标量（可留空）" type="number" value={target} onChange={e => setTarget(e.target.value)} disabled={busy || !validScope} inputProps={{ min: 0 }} />
-          <TextField label="单价（无依据留空）" type="number" value={price} onChange={e => setPrice(e.target.value)} disabled={busy || !validScope} inputProps={{ min: 0 }} />
-          <TextField label="币种（不默认）" value={currency} onChange={e => setCurrency(e.target.value)} disabled={busy || !validScope} />
+          <TextField label="原任务单价（无依据留空）" type="number" value={price} onChange={e => setPrice(e.target.value)} disabled={busy || !validScope || hasPriceVersions} inputProps={{ min: 0 }} />
+          <TextField label="币种（不默认）" value={currency} onChange={e => setCurrency(e.target.value)} disabled={busy || !validScope || hasPriceVersions} />
         </Box>
-        <TextField label="价格依据及版本" value={basis} onChange={e => setBasis(e.target.value)} disabled={busy || !validScope} />
+        <TextField label="原任务价格依据及版本" value={basis} onChange={e => setBasis(e.target.value)} disabled={busy || !validScope || hasPriceVersions} />
+        {hasPriceVersions && <Alert severity="info">已有价格构成版本，请在下方量价版本中修订。原任务单价保留用于解释旧记录。</Alert>}
         {edit && <TextField select label="任务状态" value={status} onChange={e => setStatus(e.target.value as 'open' | 'closed')} disabled={busy || !validScope}><MenuItem value="open">开放</MenuItem><MenuItem value="closed">关闭</MenuItem></TextField>}
         {edit && <TextField label="本次修改原因" value={reason} onChange={e => setReason(e.target.value)} disabled={busy || !validScope} required inputProps={{ maxLength: 500 }} />}
         <Typography variant="body2" color="text.secondary">未知目标量或单位可留空，数量完成率会显示未知。P6 工时或金额不用于推算实物工程量。</Typography>
@@ -204,6 +207,7 @@ const TaskConfigDialog: React.FC<Props> = ({ projectId, task, edit = false, onCl
         <Button variant="contained" disabled={busy || loading || !validScope} onClick={edit ? update : create}>{busy ? '保存中…' : edit ? '确认修改任务配置' : '创建施工任务'}</Button>
       </Stack> : <Typography variant="body2" sx={{ mb: 2 }}>{savedTask.process_name || savedTask.process_code} · 工序 {savedTask.process_code} · 单位 {savedTask.unit || '未配置'}</Typography>}
       {savedTask && <Stack spacing={2}>
+        <TaskPricingPanel task={savedTask} validScope={validScope && !busy} onConfigured={setHasPriceVersions} onChanged={onChanged} />
         {savedTask.plans.length > 0 && <Box>
           <Typography variant="subtitle2" sx={{ mb: 1 }}>当前 P6 关联</Typography>
           {savedTask.plans.map(plan => <Stack key={plan.mapping_id} direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}><Typography variant="body2" sx={{ flex: 1 }}>{plan.task_code} · {plan.task_name} · {Math.round(plan.allocation_ratio * 10000) / 100}%</Typography><Button size="small" disabled={busy || !validScope} onClick={() => { setRemoveId(plan.mapping_id); setRemoveReason(''); setError('') }}>取消关联</Button></Stack>)}

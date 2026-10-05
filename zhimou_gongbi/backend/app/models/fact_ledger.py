@@ -102,7 +102,7 @@ class WorkTask(Base):
     metric_code = Column(String(64), nullable=False, default="quantity", comment="计量项编码")
     unit = Column(String(20), nullable=True, comment="计量单位；未配置任务可收事实，不能发布数量实绩")
     target_quantity = Column(Numeric(18, 3), nullable=True, comment="目标量（可空；未知不为 0）")
-    unit_price = Column(Numeric(18, 2), nullable=True, comment="经管理配置的单价；发布时冻结，不自动套同部位价格")
+    unit_price = Column(Numeric(18, 6), nullable=True, comment="经管理配置的单价；发布时冻结，不自动套同部位价格")
     currency = Column(String(8), nullable=True, comment="单价币种；缺失不计算金额")
     price_basis = Column(Text, nullable=True, comment="清单编号/依据版本及认价说明")
     owner_id = Column(
@@ -199,7 +199,8 @@ class ActualEntry(Base):
     evidence_image_ids = Column(Text, nullable=True, comment="证据影像 ID 列表（JSON 数组，不含字节）")
 
     # 价格与币种：留依据，缺依据不出正式金额
-    unit_price = Column(Numeric(18, 2), nullable=True, comment="单价快照；为空则该行不出正式金额")
+    unit_price = Column(Numeric(18, 6), nullable=True, comment="单价快照；为空则该行不出正式金额")
+    amount_snapshot = Column(Numeric(18, 2), nullable=True, comment="valuation-v1逐行HALF_UP金额；旧行不回填")
     currency = Column(String(8), nullable=True, comment="币种；与单价成对出现")
     pricing_basis = Column(JSON, nullable=True, comment="发布时固定的单价出处/依据版本；旧行未知，不回填")
 

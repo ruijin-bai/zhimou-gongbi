@@ -33,6 +33,27 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+@router.get("/tasks/{task_id}/price-versions")
+async def task_price_versions(task_id: UUID, db: AsyncSession = Depends(get_db),
+                              user: User = Depends(require_permission(Permissions.REPORTS_VIEW))):
+    from app.services.task_pricing_service import TaskPricingService
+    task = await FactLedgerService.get_work_task(str(task_id), db)
+    await assert_project_access(user, str(task.project_id), db)
+    return ApiResponse.success(data=await TaskPricingService.list_versions(db, str(task_id)))
+
+
+from app.schemas.task_pricing import PriceVersionInput
+
+
+@router.post("/tasks/{task_id}/price-versions")
+async def create_task_price_version(task_id: UUID, data: PriceVersionInput, db: AsyncSession = Depends(get_db),
+                                    user: User = Depends(require_permission(Permissions.P6_MANAGE))):
+    from app.services.task_pricing_service import TaskPricingService
+    task = await FactLedgerService.get_work_task(str(task_id), db)
+    await assert_project_access(user, str(task.project_id), db)
+    return ApiResponse.success(data=await TaskPricingService.create_version(db, str(task_id), data, str(user.id)))
+
+
 @router.get("/tasks/{task_id}/entries")
 async def task_entries(
     task_id: UUID, project_id: UUID = Query(...), as_of: Optional[date] = None,

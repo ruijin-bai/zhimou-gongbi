@@ -36,6 +36,7 @@ class LedgerStatisticsService:
             "metric_code": entry.metric_code, "unit": normalize_unit(entry.unit),
             "quantity": entry.quantity, "unit_price": entry.unit_price, "currency": entry.currency,
             "pricing_basis": entry.pricing_basis,
+            "amount_snapshot": entry.amount_snapshot,
             "occurrence_date": entry.occurrence_date, "released_at": entry.released_at,
             "source_log_id": str(entry.source_log_id) if entry.source_log_id else None,
             "source_revision": entry.source_revision,
@@ -56,7 +57,11 @@ class LedgerStatisticsService:
             item["entry_count"] += 1
             if row["unit_price"] is not None and row["currency"]:
                 amount_key = (row["currency"], row["source_kind"])
-                amounts[amount_key] = amounts.get(amount_key, Decimal(0)) + row["quantity"] * row["unit_price"]
+                amount = row.get("amount_snapshot")
+                # Legacy rows retain their prior aggregate-rounding interpretation; no backfill.
+                if amount is None:
+                    amount = row["quantity"] * row["unit_price"]
+                amounts[amount_key] = amounts.get(amount_key, Decimal(0)) + amount
         amount_rows = [{"currency": currency, "source_kind": source, "amount": amount.quantize(Decimal("0.01"))}
                        for (currency, source), amount in sorted(amounts.items())]
         missing_prices = sum(r["unit_price"] is None or not r["currency"] for r in rows)

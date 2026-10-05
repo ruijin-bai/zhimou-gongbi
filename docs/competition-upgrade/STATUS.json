@@ -2,9 +2,9 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U03 低负担采集与原复核/账本兼容实施",
+  "current_task": "U05 量价版本已验证；继续原表历史与期初衔接",
   "active_writer": "Codex (single writer)",
-  "next_action": "实现capture记录和待关联受理，清除现有无图/人数/机械门槛；继续U04a/U05历史期初",
+  "next_action": "实现原表年/月/周粒度预览、显式映射、期初及截点后增量；完成隔离对账，继续U06/U07a/U08",
   "next_upgrade_design": {
     "version": "Astra-plan-v3",
     "completed_at": "2026-10-05",
@@ -548,7 +548,7 @@
       },
       {
         "id": "U05",
-        "status": "in_progress"
+        "status": "pricing_implemented_verified; historical_opening_in_progress"
       },
       {
         "id": "U06",
@@ -595,7 +595,7 @@
       "A04": "idempotency/CAS/atomic rollback/response-loss and old draft preservation passed; full final integration pending",
       "A05": "offline account/project scoped drafts and refresh/retry passed; dev test excludes cold-start service worker",
       "A06": "not_run",
-      "A07": "not_run",
+      "A07": "pricing/P6 backend contracts passed: 80*(10*.75+12*.25)=840; incomplete share/null amount, mixed currency and wrong dimensions refused, frozen revisions/reversal and real pricing UI passed; historical extension in progress",
       "A08": "not_run",
       "A09": "not_run",
       "A10": "not_run",
@@ -605,7 +605,7 @@
       "A14": "not_run",
       "A15": "not_run",
       "A17": "not_run",
-      "A18": "not_run",
+      "A18": "047/048/049 dedicated PG migration preservation, clean rollback/used rollback refusal and true concurrency passed; remaining progress/history migrations and final scope acceptance pending",
       "A19": "not_run",
       "A20": "not_run",
       "A21": "not_run"
@@ -648,6 +648,15 @@
       "real_ui": "4 passed with latest real App/API/isolated PG55439: desktop/390 single submit no-photo→original independent review→exact 80 ledger; offline save/reload; lost committed submit response retries same durable key; known v1 zero draft and v2 upload queue preserved. output/playwright/upgrade-capture-real/2026-10-05T00-59-59-623Z/results.json",
       "prior_mainline": "2 passed desktop/390; output/playwright/product-mainline/2026-10-05T00-55-31-295Z/results.json; synthetic business receiver explicitly isolated",
       "limitations": "No real field timing, physical phone IME, or offline cold-start service-worker verification yet; manager workbench/association UX and capture report sources follow G1. Existing server-backed legacy drafts retain original diary review."
+    },
+    "u05_pricing_checks": {
+      "backend": "68 passed/1 existing admin skip; 6 pricing contracts include frozen old report field schema and tamper detection, per-entry rounding, zero distinct null, no automatic quantity rounding",
+      "frontend": "155 units, type/full build, 2 entries/197 reachable modules and 48 chunks without cycles passed",
+      "postgres": "048→049 all old fields/rows equal; clean downgrade passed; used downgrade refused; concurrent periods one success/one conflict, same-key replay same immutable version; output/upgrade/u05-pricing-pg.json",
+      "real_ui": "manager BOQ constituents→field no-photo capture→independent approval→840 USD; pricing revision 11.342592 does not rewrite old ledger; non-price rename retains unknown legacy basis; viewer writes 403. output/playwright/upgrade-pricing-real/2026-10-05T01-30-24-518Z/results.json",
+      "initial_failures": "integer fixture normalization and superscript conversion corrected; browser selectors narrowed to accordion button and required label; actual unrelated task edit initially demanded missing legacy price provenance, now validates authoritative version without backfilling old basis",
+      "remaining": "U05 historical workbook parser, opening/import mapping and reconciliation; physical progress U06; final value report U08",
+      "business_database_modified": false
     }
   }
 }

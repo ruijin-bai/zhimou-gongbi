@@ -304,7 +304,8 @@ class DashboardService:
             key = (row["workpoint_id"], row["currency"], row["source_kind"])
             by_date = daily_sum.setdefault(key, {})
             d = row["occurrence_date"]
-            by_date[d] = by_date.get(d, 0) + row["quantity"] * row["unit_price"]
+            amount = row.get("amount_snapshot")
+            by_date[d] = by_date.get(d, 0) + (amount if amount is not None else row["quantity"] * row["unit_price"])
 
         totals_by_date = {}
         items: List[dict] = []

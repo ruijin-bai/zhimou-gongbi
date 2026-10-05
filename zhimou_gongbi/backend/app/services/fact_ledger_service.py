@@ -15,7 +15,7 @@ import hashlib
 import json
 import logging
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Iterable, List, Optional, Sequence
 
 from sqlalchemy import and_, func, select
@@ -29,6 +29,7 @@ from app.services.standard_vocabulary_service import normalize_unit
 from app.models.daily_log import DailyLog, DailyLogImage, DailyLogStatus
 from app.models.fact_ledger import ActualEntry, ActualEntryKind, SourceKind, WorkTask, WorkTaskStatus
 from app.models.warning import Warning, WarningStatus
+from app.services.task_pricing_service import TaskPricingService, PRICE_SCALE, line_amount
 
 logger = logging.getLogger(__name__)
 
@@ -179,6 +180,8 @@ class FactLedgerService:
         value = _to_decimal(quantity)
         if value < _QUANTITY_MIN or value > _QUANTITY_MAX:
             raise ValidationException("数量超出合法范围，属异常复核范围，请核实后再发布")
+        if value != value.quantize(Decimal(".001")):
+            raise ValidationException("账本数量最多保留三位小数，请核对原始工程量，不自动舍入")
 
         if (unit_price is None) != (currency is None):
             raise ValidationException("单价与币种必须成对提供：缺依据不出正式金额")
@@ -201,6 +204,19 @@ class FactLedgerService:
         key = build_release_key(str(task.id), metric, resolved_unit, occurrence_date,
                                 str(source_log.id) if source_log else None, revision)
         price = None if unit_price is None else _to_decimal(unit_price)
+        if price is not None and (price < 0 or price >= Decimal("1000000000000")):
+            raise ValidationException("单价超出合法范围")
+        price = price.quantize(PRICE_SCALE, rounding=ROUND_HALF_UP) if price is not None else None
+        pricing_basis = {"source": "work_task" if price == task.unit_price and currency == task.currency else "explicit_release",
+            "work_task_id": str(task.id), "basis": task.price_basis if price == task.unit_price and currency == task.currency else None,
+            "configured_at": task.updated_at.isoformat() if task.updated_at else None,
+            "policy_version": "valuation-v1", "rounding": {"price": "HALF_UP_6", "amount": "HALF_UP_2_PER_ENTRY"}}
+        resolved = await TaskPricingService.resolve(db, task, occurrence_date)
+        if resolved is not None:
+            # Existing daily approval supplies the legacy task price. It cannot override a confirmed version.
+            if unit_price is not None and (_to_decimal(unit_price) != task.unit_price or currency != task.currency):
+                raise ValidationException("任务已有版本化价格，不能通过发布参数另行覆盖")
+            price, currency, pricing_basis = resolved["price"], resolved["currency"], resolved["basis"]
         try:
             kind = source_kind or (SourceKind(source_log.source_kind) if source_log else task.source_kind) or SourceKind.legacy_unknown
         except ValueError:
@@ -224,6 +240,9 @@ class FactLedgerService:
             await db.execute(select(ActualEntry).where(ActualEntry.release_key == key))
         ).scalars().first()
         if existing is not None:
+            if (existing.pricing_basis or {}).get("source") == "task_price_version":
+                # Retry returns the originally frozen price, even after a later configuration revision.
+                price, currency = existing.unit_price, existing.currency
             return check_replay(existing)
 
         if evidence_image_ids is None and source_log is not None:
@@ -244,9 +263,8 @@ class FactLedgerService:
             evidence_image_ids=json.dumps(list(evidence_image_ids), ensure_ascii=False) if evidence_image_ids else None,
             unit_price=price,
             currency=currency,
-            pricing_basis={"source": "work_task" if price == task.unit_price and currency == task.currency else "explicit_release",
-                "work_task_id": str(task.id), "basis": task.price_basis if price == task.unit_price and currency == task.currency else None,
-                "configured_at": task.updated_at.isoformat() if task.updated_at else None},
+            pricing_basis=pricing_basis,
+            amount_snapshot=line_amount(value, price),
             release_key=key,
             released_by=released_by,
         )
@@ -306,7 +324,12 @@ class FactLedgerService:
         value = None if new_quantity is None else _to_decimal(new_quantity)
         if value is not None and (value < _QUANTITY_MIN or value > _QUANTITY_MAX):
             raise ValidationException("替代数量超出合法范围，请核实后再更正")
-        price = original.unit_price if new_unit_price is None else _to_decimal(new_unit_price)
+        if value is not None and value != value.quantize(Decimal(".001")):
+            raise ValidationException("替代数量最多保留三位小数，不自动舍入")
+        price = (None if original.unit_price is None else _to_decimal(original.unit_price)) if new_unit_price is None else _to_decimal(new_unit_price)
+        if price is not None and (price < 0 or price >= Decimal("1000000000000")):
+            raise ValidationException("替代单价超出合法范围")
+        price = price.quantize(PRICE_SCALE, rounding=ROUND_HALF_UP) if price is not None else None
         curr = original.currency if new_currency is None else new_currency
         if (price is None) != (curr is None):
             raise ValidationException("单价与币种必须成对提供")
@@ -326,6 +349,7 @@ class FactLedgerService:
             source_revision=original.source_revision,
             evidence_image_ids=original.evidence_image_ids,
             unit_price=original.unit_price,
+            amount_snapshot=-original.amount_snapshot if original.amount_snapshot is not None else None,
             currency=original.currency,
             pricing_basis=original.pricing_basis,
             release_key=f"rev:{key_digest}",
@@ -348,9 +372,12 @@ class FactLedgerService:
                 source_revision=original.source_revision,
                 evidence_image_ids=original.evidence_image_ids,
                 unit_price=price,
+                amount_snapshot=line_amount(value, price),
                 currency=curr,
                 pricing_basis=original.pricing_basis if price == original.unit_price and curr == original.currency else {
                     "source": "correction", "original_basis": original.pricing_basis,
+                    "policy_version": "valuation-v1", "unit_price": str(price) if price is not None else None,
+                    "currency": curr, "rounding": {"price": "HALF_UP_6", "amount": "HALF_UP_2_PER_ENTRY"},
                     "reason": reason.strip(), "corrected_by": corrected_by},
                 release_key=f"rep:{key_digest}",
                 released_by=corrected_by,

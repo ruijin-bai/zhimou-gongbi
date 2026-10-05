@@ -50,6 +50,14 @@ def record_payload(record):
     return payload
 
 
+def payload_at_frozen_schema(record, frozen_data):
+    """Compare the fields frozen by that report, not columns introduced by a later migration."""
+    current = record_payload(record)
+    if isinstance(frozen_data, dict):
+        return {key: current.get(key) for key in frozen_data}
+    return current
+
+
 def content_digest(payload):
     return hashlib.sha256(json.dumps(json_value(payload), ensure_ascii=False, sort_keys=True,
                                     separators=(",", ":")).encode("utf-8")).hexdigest()
@@ -251,6 +259,7 @@ class ReportLedgerService:
             selected = [row for row in rows if tasks.get(row["work_task_id"], {}).get("workpoint_id") == wp_id
                         and row["occurrence_date"] >= snapshot["scope"]["start_date"]]
             normalized = [{**row, "quantity": Decimal(row["quantity"]), "unit_price": Decimal(row["unit_price"]) if row["unit_price"] is not None else None,
+                           "amount_snapshot": Decimal(row["amount_snapshot"]) if row.get("amount_snapshot") is not None else None,
                            "evidence_image_ids": json.loads(row["evidence_image_ids"] or "[]")} for row in selected]
             stats = json_value(LedgerStatisticsService.summarize_rows(normalized))
             metrics = scalar(stats)

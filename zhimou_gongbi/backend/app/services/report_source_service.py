@@ -284,7 +284,7 @@ class ReportSourceService:
             unverifiable.append({"source_id": "", "reason": "没有冻结的来源，无法判定内容一致性"})
         intact = 0
         for source in sources:
-            from app.services.report_ledger_service import content_digest, record_payload
+            from app.services.report_ledger_service import content_digest, record_payload, payload_at_frozen_schema
             try:
                 frozen = json.loads(source.note or "null")
             except (TypeError, ValueError):
@@ -300,7 +300,7 @@ class ReportSourceService:
                 if image is None:
                     changed.append({"source_id": str(source.source_id), "reason": "来源影像记录已不存在"})
                     continue
-                if isinstance(frozen, dict) and frozen.get("snapshot_sha256") != content_digest(record_payload(image)):
+                if isinstance(frozen, dict) and frozen.get("snapshot_sha256") != content_digest(payload_at_frozen_schema(image, frozen.get("snapshot"))):
                     changed.append({"source_id": str(source.source_id), "reason": "来源影像元数据与冻结时不一致"})
                     continue
                 from app.config import settings
@@ -346,7 +346,7 @@ class ReportSourceService:
                     changed.append({"source_id": str(source.source_id), "reason": "来源日报版本与冻结时不一致"})
                 elif not source.content_sha256:
                     unverifiable.append({"source_id": str(source.source_id), "reason": "引用时未记录日报内容摘要，无法判定"})
-                elif _daily_log_digest(log) != source.content_sha256:
+                elif (content_digest(payload_at_frozen_schema(log, frozen.get("snapshot"))) if isinstance(frozen, dict) and isinstance(frozen.get("snapshot"), dict) else _daily_log_digest(log)) != source.content_sha256:
                     changed.append({"source_id": str(source.source_id), "reason": "来源日报内容与冻结时不一致"})
                 else:
                     intact += 1
@@ -361,7 +361,7 @@ class ReportSourceService:
                 changed.append({"source_id": str(source.source_id), "reason": "来源记录已不存在"})
             elif not source.content_sha256:
                 unverifiable.append({"source_id": str(source.source_id), "reason": "引用时缺完整内容摘要，无法判定"})
-            elif content_digest(record_payload(record)) != source.content_sha256:
+            elif content_digest(payload_at_frozen_schema(record, frozen.get("snapshot") if isinstance(frozen, dict) else None)) != source.content_sha256:
                 changed.append({"source_id": str(source.source_id), "reason": "来源完整内容与冻结时不一致"})
             else:
                 intact += 1
@@ -392,7 +392,7 @@ class ReportSourceService:
 
     @staticmethod
     async def package_manifest(db, *, report_kind, report):
-        from app.services.report_ledger_service import SOURCE_MODELS, content_digest, record_payload
+        from app.services.report_ledger_service import SOURCE_MODELS, content_digest, record_payload, payload_at_frozen_schema
         rows = list((await db.execute(select(ReportSource).where(ReportSource.report_kind == report_kind,
             ReportSource.report_id == report.id).order_by(ReportSource.source_kind, ReportSource.source_id))).scalars())
         items = []
@@ -405,7 +405,7 @@ class ReportSourceService:
             model = SOURCE_MODELS.get(row.source_kind)
             current = (await db.execute(select(model).where(model.id == row.source_id))).scalar_one_or_none() if model else None
             current_data = record_payload(current) if current is not None else None
-            matched = current_data is not None and content_digest(current_data) == row.content_sha256
+            matched = current is not None and content_digest(payload_at_frozen_schema(current, frozen)) == row.content_sha256
             if frozen is None and matched:
                 frozen = current_data
             items.append({"source_kind": row.source_kind, "source_id": str(row.source_id),

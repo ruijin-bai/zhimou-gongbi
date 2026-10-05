@@ -30,6 +30,42 @@ export interface ConstructionTask {
   plans: TaskPlanMapping[]
 }
 
+export interface PriceComponent {
+  boq_code: string
+  source_ref: string
+  source_version: string
+  unit: string
+  share: string | null
+  rate: string | null
+  currency: string | null
+  source_mapping_id?: string | null
+  conversion_factor?: string | null
+}
+export interface PriceVersionInput {
+  request_id: string
+  effective_from: string
+  effective_to: string | null
+  supersedes_id?: string | null
+  note: string
+  components: PriceComponent[]
+}
+export interface PriceVersion {
+  id: string
+  work_task_id: string
+  version_number: number
+  effective_from: string
+  effective_to: string | null
+  supersedes_id: string | null
+  superseded_at: string | null
+  effective_unit_price: string | null
+  currency: string | null
+  gaps: string[]
+  note: string
+  confirmed_by: string
+  confirmed_at: string
+  basis: { task_unit: string; components: PriceComponent[]; raw_unit_price: string | null; share_total: string }
+}
+
 export interface ConstructionTaskCreate {
   project_id: string
   workpoint_id: string
@@ -124,6 +160,10 @@ export interface TaskFactEntry {
   evidence_image_ids: string[]
   kind: string
   corrects_entry_id: string | null
+  unit_price?: string | number | null
+  currency?: string | null
+  amount_snapshot?: string | number | null
+  pricing_basis?: { source?: string; policy_version?: string; version_number?: number; version_id?: string; confirmed_by?: string; confirmed_at?: string; gaps?: string[]; components?: PriceComponent[] } | null
 }
 export interface TaskFactEntries {
   project_id: string
@@ -136,6 +176,10 @@ export interface TaskFactEntries {
 }
 
 export const factLedgerApi = {
+  priceVersions: (taskId: string) =>
+    client.get(`/ledger/tasks/${encodeURIComponent(taskId)}/price-versions`) as Promise<{ code: number; data: { items: PriceVersion[] } }>,
+  createPriceVersion: (taskId: string, data: PriceVersionInput) =>
+    client.post(`/ledger/tasks/${encodeURIComponent(taskId)}/price-versions`, data) as Promise<{ code: number; data: PriceVersion }>,
   listTasks: (params: { project_id: string; workpoint_id?: string; include_closed?: boolean }) =>
     client.get('/ledger/tasks', { params }) as Promise<{ code: number; data: { items: ConstructionTask[] } }>,
 

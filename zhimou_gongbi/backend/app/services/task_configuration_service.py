@@ -113,11 +113,20 @@ class TaskConfigurationService:
         if not data.reason.strip():
             raise ValidationException("修改配置必须填写原因")
         patch = data.model_dump(exclude_unset=True, exclude={"reason"})
+        from app.models.task_pricing import TaskPricingVersion
+        has_price_versions = await db.scalar(select(TaskPricingVersion.id).where(TaskPricingVersion.work_task_id == task.id).limit(1))
+        if has_price_versions and {"unit", "unit_price", "currency", "price_basis"}.intersection(patch):
+            raise ConflictException("任务已有价格构成版本，请在量价版本中修订价格；计量单位需保留")
         current = task_dict(task)
         audit_before = task_dict(task, exact_numbers=True)
         merged = {**current, **patch}
         try:
-            WorkTaskCreate(**{key: merged[key] for key in WorkTaskCreate.model_fields})
+            validation = {key: merged[key] for key in WorkTaskCreate.model_fields}
+            if has_price_versions:
+                # Kept legacy price may have unknown provenance. New version is authoritative;
+                # an unrelated name/target update must not demand retroactive legacy confirmation.
+                validation.update(unit_price=None, currency=None, price_basis=None)
+            WorkTaskCreate(**validation)
         except ValidationError as exc:
             raise ValidationException("任务量价配置不完整：" + "; ".join(e["msg"] for e in exc.errors())) from exc
         if "status" in patch and patch["status"] is None:

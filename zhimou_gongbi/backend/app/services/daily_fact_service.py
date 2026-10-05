@@ -127,7 +127,7 @@ class DailyFactService:
             unit_price=task.unit_price, currency=task.currency,
         )
         # 批准时采用当前有效量价依据，正文留底与入账金额必须一致。
-        log.daily_output_value = (entry.quantity * entry.unit_price).quantize(Decimal("0.01")) if entry.unit_price is not None else None
+        log.daily_output_value = entry.amount_snapshot if entry.amount_snapshot is not None else ((entry.quantity * entry.unit_price).quantize(Decimal("0.01")) if entry.unit_price is not None else None)
         await db.flush()
         return entry
 
