@@ -28,6 +28,8 @@ def main(argv: list[str] | None = None) -> int:
     p_serve.add_argument("--host", default=None)
     p_serve.add_argument("--port", type=int, default=None)
 
+    sub.add_parser("check", help="检查交融大模型连通性（文本 + 多模态各一次，使用合成图片）")
+
     p_bt = sub.add_parser("backtest", help="用多期 P6 .xer 更新文件回测关键路径预警")
     p_bt.add_argument("files", nargs="+")
     p_bt.add_argument("--tolerance", type=float, default=0.0)
@@ -41,6 +43,9 @@ def main(argv: list[str] | None = None) -> int:
         from .config import settings
         uvicorn.run("app.main:app", host=args.host or settings.host, port=args.port or settings.port, log_level="info")
         return 0
+
+    if args.cmd == "check":
+        return _check()
 
     if args.cmd == "backtest":
         from pathlib import Path
@@ -94,6 +99,42 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         conn.close()
     return 1
+
+
+def _check() -> int:
+    """用一张程序生成的色块图验证多模态通道，不涉及任何业务数据。"""
+    import tempfile
+
+    from PIL import Image, ImageDraw
+
+    from .ai.client import AIError, call_json, provider_status
+    from .db import init_db
+    init_db()
+    st = provider_status()
+    print(f"模型：{st['label']} 视觉={st['vision_model']} 文本={st['text_model']} 就绪={st['ready']} {st.get('reason', '')}")
+    if not st["ready"]:
+        return 2
+    ok = True
+    try:
+        r = call_json("ai.check.text", system="只输出JSON。", user='输出 {"ok": true}', prompt_version="check",
+                      mock=lambda: {"ok": True}, max_tokens=50)
+        print(f"文本通道：成功 {r.latency_ms}ms → {r.data}")
+    except AIError as exc:
+        ok = False
+        print(f"文本通道：失败 {exc}")
+    with tempfile.TemporaryDirectory() as d:
+        path = f"{d}/check.jpg"
+        img = Image.new("RGB", (320, 240), (200, 40, 40))
+        ImageDraw.Draw(img).rectangle([160, 0, 320, 240], fill=(40, 60, 200))
+        img.save(path, "JPEG")
+        try:
+            r = call_json("ai.check.vision", system="只输出JSON。", user='图片左右两半分别是什么颜色？输出 {"left": "颜色", "right": "颜色"}',
+                          prompt_version="check", images=[path], mock=lambda: {"left": "红", "right": "蓝"}, max_tokens=80)
+            print(f"多模态通道：成功 {r.latency_ms}ms → {r.data}")
+        except AIError as exc:
+            ok = False
+            print(f"多模态通道：失败 {exc}")
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

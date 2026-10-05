@@ -156,10 +156,12 @@ def call_json(
             data = mock()
             output_text = json.dumps(data, ensure_ascii=False)
         else:
-            content: Any = user
             if images:
-                content = [{"type": "text", "text": user}] + [_image_part(p) for p in images]
-            messages = [{"role": "system", "content": system}, {"role": "user", "content": content}]
+                # 与此前已实测通过的交融多模态请求保持同一形态：单条 user 消息，文字在前、图片在后
+                content = [{"type": "text", "text": f"{system}\n\n{user}"}] + [_image_part(p) for p in images]
+                messages = [{"role": "user", "content": content}]
+            else:
+                messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
             output_text, usage = _post(model, messages, max_tokens, temperature)
             try:
                 data = extract_json(output_text)
