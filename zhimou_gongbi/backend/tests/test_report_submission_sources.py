@@ -10,11 +10,13 @@ from app.models.report_source import ReportSource
 from app.models.fact_ledger import ActualEntry, ActualEntryKind, SourceKind
 from app.services.report_service import ReportService
 from app.services.report_source_service import ReportSourceService
+from app.services.report_ledger_service import content_digest
 
 
 @pytest.mark.parametrize("kind", ["weekly", "monthly"])
+@pytest.mark.parametrize("policy", ["legacy", "value_report"])
 @pytest.mark.parametrize("fault", ["none", "changed", "missing_hash", "unincorporated_correction"])
-def test_submission_checks_frozen_sources_and_unincorporated_correction(tmp_path, monkeypatch, kind, fault):
+def test_submission_checks_frozen_sources_and_unincorporated_correction(tmp_path, monkeypatch, kind, fault, policy):
     from app.config import settings
     monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
     async def run():
@@ -22,6 +24,14 @@ def test_submission_checks_frozen_sources_and_unincorporated_correction(tmp_path
             result = await generate(db, c, kind)
             model = WeeklyReport if kind == "weekly" else MonthlyReport
             report = await db.get(model, result["id"])
+            if policy == "legacy":
+                snapshot = dict(report.ledger_snapshot)
+                snapshot.pop("value_report")
+                snapshot.pop("content_sha256")
+                snapshot["content_sha256"] = content_digest(snapshot)
+                report.ledger_snapshot = snapshot
+                result["ledger_snapshot"] = snapshot
+                await db.flush()
             submit = ReportService.submit_weekly_report if kind == "weekly" else ReportService.submit_monthly_report
             if fault == "changed":
                 c["image_file"].write_bytes(b"synthetic-changed-original")
@@ -37,7 +47,15 @@ def test_submission_checks_frozen_sources_and_unincorporated_correction(tmp_path
                 await db.flush()
                 integrity = await ReportSourceService.verify_integrity(db, report_kind=kind, report_id=result["id"])
                 assert integrity["verdict"] == "intact", integrity
-            if fault == "none":
+            if fault == "changed" and policy == "value_report":
+                # Optional file failure remains visible in the full evidence check,
+                # while intact numeric/source facts can be submitted without it.
+                full = await ReportSourceService.verify_integrity(db, report_kind=kind, report_id=result["id"])
+                assert full["verdict"] == "changed"
+                facts = await ReportSourceService.verify_integrity(db, report_kind=kind, report_id=result["id"], include_optional_images=False)
+                assert facts["verdict"] == "intact"
+                assert (await submit(result["id"], db))["status"] == "submitted"
+            elif fault == "none":
                 assert (await submit(result["id"], db))["status"] == "submitted"
             else:
                 expected = ValidationException if fault == "missing_hash" else ConflictException

@@ -8,7 +8,7 @@ import SendIcon from '@mui/icons-material/Send'
 import FileDownloadIcon from '@mui/icons-material/FileDownload'
 import type { WeeklyReport, MonthlyReport } from '../../types'
 import { reportsApi, reportSourcesApi } from '../../api/reports'
-import { summarizeIntegrity } from '../../utils/reportSources'
+import { summarizeIntegrity, canSubmitReportFacts } from '../../utils/reportSources'
 import LedgerSnapshotPanel from './LedgerSnapshotPanel'
 import PlanComparisonPanel from './PlanComparisonPanel'
 import ProgressMetricsPanel from './ProgressMetricsPanel'
@@ -81,14 +81,14 @@ const ReportEditor: React.FC<Props> = ({ report, type, onSaved, readOnly = false
     try {
       if (submit) {
         stage = '来源核验'
-        const [response, impact] = await Promise.all([reportSourcesApi.integrity(type, report.id), reportsApi.correctionImpact(type, report.id)])
+        const [response, impact] = await Promise.all([reportSourcesApi.integrity(type, report.id, true), reportsApi.correctionImpact(type, report.id)])
         if (scope !== activeReport.current) return
         if (impact.data.affected) {
           setError('未提交：该稿仍受已发布实绩更正影响。正文已保留，请核对后显式重算草稿。')
           return
         }
         const integrity = summarizeIntegrity(response.data)
-        if (!integrity.passed) {
+        if (!canSubmitReportFacts(response.data)) {
           setError(`未提交：${integrity.reasons.join('；')}。正文仍保留；请核对来源并显式重算草稿。`)
           return
         }

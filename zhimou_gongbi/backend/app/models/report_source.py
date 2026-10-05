@@ -36,6 +36,14 @@ class ReportSourceKind:
     task_plan_mapping = "task_plan_mapping"
     work_task = "work_task"
     issue = "issue"
+    historical_batch = "historical_batch"
+    historical_period = "historical_period"
+    opening_balance = "opening_balance"
+    opening_quantity = "opening_quantity"
+    progress_basis = "progress_basis"
+    progress_weight = "progress_weight"
+    plan_quantity = "plan_quantity"
+    capture_revision = "capture_revision"
 
 
 class ReportSource(Base):

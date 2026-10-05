@@ -43,13 +43,16 @@ REPORT_METRIC_VERSION = METRIC_VERSION
 async def _assert_submission_sources(db: AsyncSession, report_kind: str, report_id: str) -> None:
     """提交只能使用可复现的冻结来源；历史缺摘要不能按校验通过处理。"""
     from app.services.report_source_service import ReportSourceService
+    model = WeeklyReport if report_kind == "weekly" else MonthlyReport
+    report = (await db.execute(select(model).where(model.id == report_id))).scalar_one()
+    uses_value_report = bool((report.ledger_snapshot or {}).get("value_report"))
     integrity = await ReportSourceService.verify_integrity(
-        db, report_kind=report_kind, report_id=report_id,
+        db, report_kind=report_kind, report_id=report_id, include_optional_images=not uses_value_report,
     )
     if integrity["verdict"] == "changed":
         raise ConflictException("报告来源已变化，请查看来源差异并按最新事实重新生成修订后提交")
     if integrity["verdict"] != "intact":
-        raise ValidationException("报告来源无法完整校验，请补齐来源摘要或可读取的原件后再提交")
+        raise ValidationException("报告计算快照或业务来源无法完整校验，请保留草稿并重试；无需补照片或附件")
     impact = await ReportSourceService.correction_impact(
         db, report_kind=report_kind, report_id=report_id,
     )
@@ -71,7 +74,8 @@ async def _decorate_narrative(report, payload, kind, db):
         context = build_context(report, _narrative_period(report, kind))
     except ValidationException:
         context = None
-    integrity = await ReportSourceService.verify_integrity(db, report_kind=kind, report_id=str(report.id))
+    integrity = await ReportSourceService.verify_integrity(db, report_kind=kind, report_id=str(report.id),
+        include_optional_images=not bool((report.ledger_snapshot or {}).get("value_report")))
     impact = await ReportSourceService.correction_impact(db, report_kind=kind, report_id=str(report.id))
     payload["ai_narrative"] = evaluate(payload["ai_narrative"], context,
         source_verdict=integrity["verdict"], correction_affected=impact["affected"])
@@ -1787,6 +1791,8 @@ def _weekly_to_dict(r: WeeklyReport) -> dict:
         "source_state": r.source_state,
         "metric_version": r.metric_version,
         "ledger_snapshot": r.ledger_snapshot,
+        "value_report": (r.ledger_snapshot or {}).get("value_report"),
+        "physical_progress": (r.ledger_snapshot or {}).get("physical_progress"),
         "resource_observations": (r.ledger_snapshot or {}).get("resource_observations"),
         "resource_policy": "resource-observations-v1" if (r.ledger_snapshot or {}).get("resource_observations") else "legacy_resource_counts",
         "as_of": r.as_of.isoformat() if r.as_of else None,
@@ -1873,6 +1879,8 @@ def _monthly_to_dict(r: MonthlyReport) -> dict:
         "source_state": r.source_state,
         "metric_version": r.metric_version,
         "ledger_snapshot": r.ledger_snapshot,
+        "value_report": (r.ledger_snapshot or {}).get("value_report"),
+        "physical_progress": (r.ledger_snapshot or {}).get("physical_progress"),
         "resource_observations": (r.ledger_snapshot or {}).get("resource_observations"),
         "resource_policy": "resource-observations-v1" if (r.ledger_snapshot or {}).get("resource_observations") else "legacy_resource_counts",
         "as_of": r.as_of.isoformat() if r.as_of else None,

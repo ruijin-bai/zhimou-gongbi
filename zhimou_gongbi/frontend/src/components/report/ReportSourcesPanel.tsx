@@ -67,7 +67,7 @@ function destination(item: ReportSourceItem, canViewPlan: boolean) {
     return typeof data?.work_task_id === 'string' ? { href: `/project-control/ledger?view=tasks&focus_task_id=${encodeURIComponent(data.work_task_id)}`, label: '核对当前施工任务' } : null
   }
   if (item.source_kind === 'issue') return { href: `/issues?issue_id=${encodeURIComponent(item.source_id)}`, label: '打开问题记录' }
-  return isContextReturnPath(item.link || '') ? { href: item.link, label: `打开${kindLabel(item.source_kind)}` } : null
+  return typeof item.link === 'string' && isContextReturnPath(item.link) ? { href: item.link, label: `打开${kindLabel(item.source_kind)}` } : null
 }
 
 const TONE_STYLE: Record<'ok' | 'bad' | 'unknown', { color: string; bg: string }> = {
@@ -144,7 +144,7 @@ const ReportSourcesPanel: React.FC<{ kind: 'weekly' | 'monthly'; reportId?: stri
   const rows = items.map(item => {
     const changed = integrity?.changed.some(value => value.source_id === item.source_id)
     const unknown = integrity?.unverifiable.some(value => value.source_id === item.source_id)
-    return { item, changed, label: changed ? '已变化' : unknown ? '无法核验' : summary.passed ? '未变化' : '待核对', frozen: frozenNote(item.note), target: destination(item, canEditReports) }
+    return { item, changed, label: changed ? '已变化' : unknown ? '无法核验' : summary.passed ? '未变化' : '待核对', frozen: frozenNote(item.note), target: user?.role === 'viewer' ? null : destination(item, canEditReports) }
   })
   const sourceDetails = ({ item, frozen }: typeof rows[number]) => <>
     <Typography variant="body2" fontWeight={600} sx={{ overflowWrap: 'anywhere' }}>{kindLabel(item.source_kind)} · {frozen ? String(frozen.snapshot?.task_name || frozen.snapshot?.process_name || frozen.snapshot?.title || item.source_id.slice(0, 8)) : item.note || item.source_id.slice(0, 8)}</Typography>
@@ -152,7 +152,7 @@ const ReportSourcesPanel: React.FC<{ kind: 'weekly' | 'monthly'; reportId?: stri
     {frozen && <Box component="details" sx={{ mt: 0.75 }}><Typography component="summary" variant="caption" sx={{ cursor: 'pointer' }}>查看完整冻结记录</Typography><Typography variant="caption" component="div" sx={{ overflowWrap: 'anywhere' }}>记录 SHA256：{frozen.snapshot_sha256 || '未提供'}</Typography><Box component="pre" sx={{ fontSize: 12, maxWidth: { xs: '100%', md: 480 }, maxHeight: 260, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(frozen.snapshot, null, 2)}</Box></Box>}
   </>
   const sourceStatus = (row: typeof rows[number]) => <Chip size="small" variant="outlined" color={row.changed ? 'warning' : summary.passed ? 'success' : 'default'} label={row.label} />
-  const sourceAction = ({ target }: typeof rows[number]) => target ? <Button size="small" onClick={() => requestNavigation(() => navigate(withReturnContext(target.href, returnTo)))}>{target.label}</Button> : <Typography variant="caption">请查看完整冻结记录</Typography>
+  const sourceAction = ({ target }: typeof rows[number]) => target ? <Button size="small" onClick={() => requestNavigation(() => navigate(withReturnContext(target.href, returnTo)))}>{target.label}</Button> : <Typography variant="caption">{user?.role === 'viewer' ? '来源摘要只读' : '请查看完整冻结记录'}</Typography>
 
   return (
     <Paper variant="outlined" sx={{ p: 2, mb: 2 }} data-testid="report-sources-panel">

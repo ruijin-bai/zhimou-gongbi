@@ -17,11 +17,13 @@ from app.models.issue import Issue
 from app.models.production_plan import WeeklyPlanTask
 from app.services.ledger_statistics_service import LedgerStatisticsService
 from app.utils.resource_observations import observe_resources, format_observations, material_kind
+from app.services.report_upgrade_sources_service import UPGRADE_MODELS, IGNORED_FIELDS
 
 METRIC_VERSION = "report-ledger-v2"
 SOURCE_MODELS = {"daily_log": DailyLog, "image": SiteImage, "actual_entry": ActualEntry,
                  "p6_task": P6Task, "p6_import": P6Import,
                  "task_plan_mapping": TaskPlanMapping, "work_task": WorkTask, "plan_task": WeeklyPlanTask, "issue": Issue}
+SOURCE_MODELS.update(UPGRADE_MODELS)
 TABLE_KINDS = {model.__tablename__: kind for kind, model in SOURCE_MODELS.items()}
 
 
@@ -44,6 +46,8 @@ def json_value(value):
 def record_payload(record):
     payload = {}
     for column in record.__table__.columns:
+        if column.key in IGNORED_FIELDS.get(record.__tablename__, set()):
+            continue
         value = getattr(record, column.key)
         if value is not None and isinstance(column.type, Numeric):
             value = format(Decimal(str(value)).normalize(), "f")
@@ -158,12 +162,21 @@ class ReportLedgerService:
                 *([WeeklyPlanTask.workpoint_id == workpoint_id] if workpoint_id else []))
                 .order_by(WeeklyPlanTask.week_start, WeeklyPlanTask.name))).scalars())
         records = [frozen_record(record) for record in [*entries, *tasks, *plans, *mappings, *source_logs, *images, *issues, *next_plans, *([imp] if imp else [])]]
+        from app.services.report_value_service import ReportValueService
+        from app.services.progress_metrics_service import ProgressMetricsService
+        from app.services.report_upgrade_sources_service import capture_upgrade_sources
+        value_report = await ReportValueService.capture(db, project_id=project_id, workpoint_id=workpoint_id,
+            start_date=start_date, as_of=as_of, fact_cutoff=cutoff)
+        physical_progress = await ProgressMetricsService.compute(db, project_id=project_id, as_of=as_of, fact_cutoff=cutoff)
+        records.extend(await capture_upgrade_sources(db, project_id=project_id, as_of=as_of, fact_cutoff=cutoff,
+            value_snapshot=value_report, physical_snapshot=physical_progress, source_logs=source_logs))
         records.sort(key=lambda item: (item["source_kind"], item["source_id"]))
         snapshot = json_value({"schema_version": 1, "metric_version": METRIC_VERSION, "basis": "actual_entries",
             "scope": {"project_id": str(project_id), "workpoint_id": str(workpoint_id) if workpoint_id else None,
                       "start_date": start_date, "as_of": as_of, "fact_cutoff": cutoff},
             "period": current, "cumulative": cumulative, "previous_period": previous,
             "p6": p6, "task_configuration": configs, "records": records,
+            "value_report": value_report, "physical_progress": physical_progress,
             "next_month_plan_ids": [str(plan.id) for plan in next_plans],
             "resource_observations": observe_resources(logs),
             "resource_basis": "逐条已批准日报观察；无身份、工时或班次依据，不合计人天/台班。历史无批准时间者仅作来源待核记录。",

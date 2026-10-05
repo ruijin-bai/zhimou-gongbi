@@ -21,13 +21,15 @@ async function downloadWithAuth(url: string, filename: string, isCurrent: () => 
 
 export interface ReportSourceItem {
   source_kind: 'daily_log' | 'image' | 'actual_entry' | 'plan_task' | 'p6_task' | 'p6_import' | 'task_plan_mapping' | 'work_task' | 'issue'
+    | 'historical_batch' | 'historical_period' | 'opening_balance' | 'opening_quantity'
+    | 'progress_basis' | 'progress_weight' | 'plan_quantity' | 'capture_revision'
   source_id: string
   source_version: number | null
   content_sha256: string | null
   captured_at: string | null
   note: string | null
   /** 前端据此跳回原记录（T13：报告里的数字要能被追问） */
-  link: string
+  link: string | null
 }
 
 export interface ReportCorrectionImpact {
@@ -51,6 +53,8 @@ export interface ReportSourcesResult {
 }
 
 export interface ReportIntegrityResult {
+  verification_scope?: 'report_facts' | 'all_sources_including_optional_images'
+  expected_fact_sources?: number
   report_kind: string
   report_id: string
   /** intact / changed / unverifiable —— unverifiable **不等于**通过 */
@@ -67,8 +71,8 @@ export const reportSourcesApi = {
   sources: (kind: 'weekly' | 'monthly', reportId: string) =>
     client.get(`/reports/${kind}/${reportId}/sources`) as Promise<{ code: number; data: ReportSourcesResult }>,
 
-  integrity: (kind: 'weekly' | 'monthly', reportId: string) =>
-    client.get(`/reports/${kind}/${reportId}/integrity`) as Promise<{ code: number; data: ReportIntegrityResult }>,
+  integrity: (kind: 'weekly' | 'monthly', reportId: string, factsOnly = false) =>
+    client.get(`/reports/${kind}/${reportId}/integrity`, { params: factsOnly ? { facts_only: true } : undefined }) as Promise<{ code: number; data: ReportIntegrityResult }>,
 }
 
 export const reportsApi = {

@@ -24,6 +24,8 @@ export interface UnverifiableSource {
 }
 
 export interface IntegrityLike {
+  verification_scope?: 'report_facts' | 'all_sources_including_optional_images'
+  expected_fact_sources?: number
   verdict: IntegrityVerdict
   total_sources: number
   intact: number
@@ -53,6 +55,9 @@ export const SOURCE_KIND_LABELS: Record<string, string> = {
   image: '影像',
   actual_entry: '实绩台账',
   plan_task: '计划任务',
+  historical_batch: '历史接入批次', historical_period: '原期间产值', opening_balance: '接入期初',
+  opening_quantity: '期初工程量', progress_basis: '物理进度基准', progress_weight: '物理权重',
+  plan_quantity: '分期计划量', capture_revision: '填报版本',
 }
 
 export const sourceKindLabel = (kind: string): string => SOURCE_KIND_LABELS[kind] || kind
@@ -118,6 +123,14 @@ export function summarizeIntegrity(integrity: IntegrityLike | null | undefined):
     tone,
     reasons,
   }
+}
+
+/** A valid frozen no-data report can be submitted; this does not certify missing evidence. */
+export function canSubmitReportFacts(integrity: IntegrityLike | null | undefined): boolean {
+  if (integrity?.verification_scope !== 'report_facts') return summarizeIntegrity(integrity).passed
+  const expected = integrity.expected_fact_sources
+  return Number.isInteger(expected) && (expected ?? -1) >= 0 && integrity.intact === expected
+    && integrity.verdict === 'intact' && integrity.changed?.length === 0 && integrity.unverifiable?.length === 0
 }
 
 /** 内容哈希只显示前 12 位；没有哈希时明确显示"—"而不是留空（留空会被误读成"没问题"） */

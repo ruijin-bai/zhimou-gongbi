@@ -77,7 +77,9 @@ class ReportSourceService:
         from app.services.report_ledger_service import content_digest
         from app.core.ids import normalize_uuid
         data = item["data"]
-        if normalize_uuid(data.get("project_id")) != normalize_uuid(project_id):
+        from app.services.report_upgrade_sources_service import source_project_id
+        source_project = await source_project_id(db, item["source_kind"], data)
+        if normalize_uuid(source_project) != normalize_uuid(project_id):
             raise ValidationException("报告来源跨项目，不能冻结")
         expected = data.get("content_sha256") if item["source_kind"] == ReportSourceKind.image else item["content_sha256"]
         note = json.dumps({"snapshot": data, "snapshot_sha256": content_digest(data)}, ensure_ascii=False, sort_keys=True)
@@ -91,7 +93,7 @@ class ReportSourceService:
         captured = data.get("occurrence_date") or data.get("date") or data.get("capture_time") or data.get("created_at")
         db.add(ReportSource(project_id=project_id, report_kind=report_kind, report_id=report_id,
             report_revision=report_revision, source_kind=item["source_kind"], source_id=item["source_id"],
-            source_version=data.get("version") or data.get("source_revision"), content_sha256=expected,
+            source_version=data.get("version") or data.get("source_revision") or data.get("version_number"), content_sha256=expected,
             file_path=data.get("file_path"), captured_at=datetime.fromisoformat(captured) if captured else None, note=note))
         return True
 
@@ -236,6 +238,9 @@ class ReportSourceService:
     @staticmethod
     def source_link(source_kind: str, source_id: str) -> str:
         """逐项跳回原记录的前端路径（报告里"能被追问"的关键）。"""
+        from app.services.report_upgrade_sources_service import UPGRADE_MODELS
+        if source_kind in UPGRADE_MODELS:
+            return ""  # New source consumers show immutable frozen details; never route a history/capture ID as a P6 ID.
         if source_kind == ReportSourceKind.daily_log:
             return f"/daily-logs/{source_id}"
         if source_kind == ReportSourceKind.image:
@@ -250,7 +255,7 @@ class ReportSourceService:
 
     @staticmethod
     async def verify_integrity(
-        db: AsyncSession, *, report_kind: str, report_id: str
+        db: AsyncSession, *, report_kind: str, report_id: str, include_optional_images: bool = True
     ) -> dict:
         """逐条校验来源是否仍然一致：文件字节摘要 + 记录是否仍存在。
 
@@ -280,10 +285,20 @@ class ReportSourceService:
                 unverifiable.append({"source_id": report_id, "reason": "账本统计快照缺完整摘要，无法判定"})
             elif content_digest(snapshot) != expected:
                 changed.append({"source_id": report_id, "reason": "报告账本统计快照与生成时摘要不一致"})
-        if not sources:
+        value_report = (report.ledger_snapshot or {}).get("value_report") if report else None
+        if value_report:
+            expected_sources = {(item["source_kind"], item["source_id"]) for item in report.ledger_snapshot.get("records", [])
+                if include_optional_images or item["source_kind"] != "image"}
+            actual_sources = {(item.source_kind, str(item.source_id)) for item in sources
+                if include_optional_images or item.source_kind != "image"}
+            for kind, key in sorted(expected_sources - actual_sources):
+                unverifiable.append({"source_id": key, "source_kind": kind, "reason": "该报告冻结来源行缺失，无法校验"})
+        if not sources and not value_report:
             unverifiable.append({"source_id": "", "reason": "没有冻结的来源，无法判定内容一致性"})
         intact = 0
         for source in sources:
+            if not include_optional_images and source.source_kind == ReportSourceKind.image:
+                continue
             from app.services.report_ledger_service import content_digest, record_payload, payload_at_frozen_schema
             try:
                 frozen = json.loads(source.note or "null")

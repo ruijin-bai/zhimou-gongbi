@@ -22,10 +22,20 @@ from app.services.report_service import ReportService
 router = APIRouter(dependencies=[Depends(require_permission(Permissions.REPORTS_VIEW))])
 
 
+def _readonly_report_payload(report, user):
+    if user.role == UserRole.viewer and report.get("ledger_snapshot"):
+        snapshot = report["ledger_snapshot"]
+        report["ledger_snapshot"] = {**snapshot, "records": [
+            {key: item.get(key) for key in ("source_kind", "source_id", "content_sha256")}
+            for item in snapshot.get("records", [])]}
+    return report
+
+
 async def _assert_report_read(user, report, db):
     await assert_project_access(user, report.get("project_id"), db)
     if user.role == UserRole.viewer and report.get("status") != "submitted":
         raise ForbiddenException("领导只读账号仅能查看已提交报告")
+    _readonly_report_payload(report, user)
 
 
 # ===== 周报 =====
@@ -44,6 +54,7 @@ async def list_weekly_reports(
     )
     if user.role == UserRole.viewer:
         result = [r for r in result if r.get("status") == "submitted"]
+        result = [_readonly_report_payload(r, user) for r in result]
     return ApiResponse.success(data=result)
 
 
@@ -160,6 +171,7 @@ async def list_monthly_reports(
     )
     if user.role == UserRole.viewer:
         result = [r for r in result if r.get("status") == "submitted"]
+        result = [_readonly_report_payload(r, user) for r in result]
     return ApiResponse.success(data=result)
 
 
@@ -282,6 +294,8 @@ async def list_report_sources(
     from app.services.report_source_service import ReportSourceService
 
     items = await ReportSourceService.list_sources(db, report_kind=report_kind, report_id=report_id)
+    if user.role == UserRole.viewer:
+        items = [{**item, "note": None, "link": None} for item in items]
     return ApiResponse.success(data={
         "report_id": report_id,
         "report_kind": report_kind,
@@ -301,6 +315,7 @@ async def check_report_integrity(
     report_id: str,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_permission(Permissions.REPORTS_VIEW)),
+    facts_only: bool = False,
 ):
     """逐条校验来源是否仍与引用时一致（含影像**文件字节**摘要比对）。
 
@@ -319,7 +334,15 @@ async def check_report_integrity(
 
     result = await ReportSourceService.verify_integrity(
         db, report_kind=report_kind, report_id=report_id,
+        include_optional_images=not (facts_only and bool(report.get("value_report"))),
     )
+    result["verification_scope"] = "report_facts" if facts_only and report.get("value_report") else "all_sources_including_optional_images"
+    if result["verification_scope"] == "report_facts":
+        result["expected_fact_sources"] = len({(item["source_kind"], item["source_id"])
+            for item in report["ledger_snapshot"].get("records", []) if item["source_kind"] != "image"})
+    if result["verification_scope"] == "report_facts":
+        result["expected_fact_sources"] = len({(item["source_kind"], item["source_id"])
+            for item in report["ledger_snapshot"].get("records", []) if item["source_kind"] != "image"})
     return ApiResponse.success(data=result)
 
 

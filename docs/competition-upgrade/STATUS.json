@@ -2,9 +2,9 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U08期间与资源观察子步软件验证通过；继续产值主报/期初冻结来源",
+  "current_task": "U08产值计算/历史期初与采集冻结来源子步验证通过；继续主报UI/导出同口径",
   "active_writer": "Codex (single writer)",
-  "next_action": "完成产值主报的期间口径、历史期初与净增量、冻结来源和导出对账；再推进U09a及G2，目标保持active",
+  "next_action": "完成默认产值主表、可选细节与人工正文重生成保留，接新冻结模型到UI/Excel/PDF并做真实API/PG浏览器联验，再推进U09a和G2",
   "next_upgrade_design": {
     "version": "Astra-plan-v3",
     "completed_at": "2026-10-05",
@@ -560,7 +560,7 @@
       },
       {
         "id": "U08",
-        "status": "in_progress"
+        "status": "period_resources_value_calculator_and_frozen_sources_verified; primary_UI_export_regeneration_and_final_mainline_in_progress"
       },
       {
         "id": "U09a",
@@ -606,9 +606,9 @@
       "A15": "not_run",
       "A17": "Workbench module failures unknown and section retry, exact return/focus/as_of/fact_cutoff, late date response rejection, own scoped records and old mainline URLs passed; final cross-scope acceptance follows U10",
       "A18": "047/048/049/050/051 dedicated PG migrations preserve all old rows; clean rollback passed and used rollback refused; final scope acceptance pending",
-      "A19": "source parser, read-only API, persisted isolated original import and concurrent same-key replay passed; year/month/week retained, no historical diaries/photos/approvals; frontend/report integration pending",
-      "A20": "backend and real isolated PG passed: opening 100 + post-cutoff 10 = 110; overlap excluded, correction net preserved, annual separate, unknown opening quantity not zero; report/UI consumers pending",
-      "A21": "not_run"
+      "A19": "Original workbook isolated PG import (451 periods, two openings, 28 quantities) and three real-source frozen reports submitted without photos, no historical diaries/approvals created, duplicate keys retained. UI/export value consumers pending U08",
+      "A20": "Report contracts opening1000/prior800/current200+post100 = cum1100/annual300, overlap/synthetic excluded, history not double-add; actual original-source PG cum16209604.44/annual15882066.02 after net80 passed",
+      "A21": "Backend value facts and original-source frozen report submission without physical weights/resources/photos passed. Default UI/Excel/PDF primary value tables pending U08"
     },
     "limits": [
       "No production migration/import, push/merge/deployment",
@@ -713,6 +713,34 @@
       "exports": "weekly/monthly isolated PDF generated, Poppler rendered and both pages visually checked; Excel null remains unknown; Chinese wrapping and line spacing fixed",
       "evidence": "output/pdf/u08-resource-contract/weekly.pdf; monthly.pdf; weekly-final-1.png; monthly-final-1.png (isolated synthetic only)",
       "limits": "Value-first report, opening/history/capture/progress sources and actual API/PG/UI mainline integration still in progress; no live DB mutation/migration/provider calls"
+    },
+    "u08_value_source_checks": {
+      "status": "implemented_verified_substep; primary UI/export consumers pending",
+      "scope": "Versioned readonly period/annual/cumulative facts; original history grain and opening+post-cutoff net, no apportionment/double-add; full missing-price amount null with known subtotal. Freeze batch/period/opening quantities/progress sources/capture immutable revision, parent project guard and supersession lifecycle excluded from numeric hash. Viewer frozen raw notes/data redacted. New report numeric-source-only submission keeps optional image integrity warnings; legacy guard retained",
+      "backend": "145 related regressions passed; latest 29 submit/role regressions and 8 value/source/empty-snapshot contracts passed",
+      "frontend": "158 units, TypeScript, full build and 204 source reachability passed; pre-submit calls facts_only and checks expected-source count; old no-evidence integrity assertion unchanged",
+      "real_postgresql": {
+        "receipt": "output/upgrade/u08-value-reports-pg.json",
+        "database": "upgrade_u05_opening_5f128aaf19af4511ae8cce9f6d889684",
+        "port": 55439,
+        "original_sha_unchanged": true,
+        "history_periods": 451,
+        "openings": 2,
+        "known_opening_quantity_rows": 28,
+        "reports": "June monthly (72 frozen sources), October monthly/week (104 each), submitted+intact without photographs/physical weights",
+        "october_cumulative": "16209604.44",
+        "october_annual": "15882066.02",
+        "cross_month_period": "partial/complete amount null, original crossing/conflicting historical periods retained",
+        "historical_diaries_created": 0,
+        "historical_approvals_created": 0,
+        "business_database_modified": false
+      },
+      "limits": [
+        "USD and source-cumulative preference are isolated test choices only; business approval still outstanding",
+        "Primary UI/export currently retain compatibility metric fields until next consumer batch; no full U08 acceptance yet",
+        "No field timing/live model/real device or business DB mutation; original API runtime remains unchanged",
+        "Value-progress denominator not confirmed, remains unknown; physical progress separately frozen and never gates value report"
+      ]
     }
   }
 }

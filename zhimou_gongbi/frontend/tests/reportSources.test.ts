@@ -8,7 +8,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  verdictMeta, summarizeIntegrity, sourceKindLabel, shortHash, fmtCapturedAt, emptySourcesNotice,
+  verdictMeta, summarizeIntegrity, canSubmitReportFacts, sourceKindLabel, shortHash, fmtCapturedAt, emptySourcesNotice,
 } from '../src/utils/reportSources.ts'
 
 const base = {
@@ -93,4 +93,22 @@ test('无来源提示带出后端 note，便于解释历史报表', () => {
   assert.match(emptySourcesNotice(null), /没有登记任何来源/)
   assert.match(emptySourcesNotice({ note: '升级前生成' }), /升级前生成/)
   assert.match(emptySourcesNotice({ note: null }), /可能是升级前生成的历史报表/)
+})
+
+test('合法空计算快照可提交，但不能声称无来源证据已核验', () => {
+  const value = { ...base, total_sources: 0, intact: 0, verification_scope: 'report_facts' as const, expected_fact_sources: 0 }
+  assert.equal(canSubmitReportFacts(value), true)
+  assert.equal(summarizeIntegrity(value).passed, false)
+  assert.equal(canSubmitReportFacts({ ...value, expected_fact_sources: undefined }), false)
+  assert.equal(canSubmitReportFacts({ ...value, expected_fact_sources: 1 }), false)
+  assert.equal(canSubmitReportFacts({ ...value, expected_fact_sources: -1 }), false)
+})
+
+test('可选照片不进入数值核验分母，缺计算来源/更改仍拒绝', () => {
+  const facts = { ...base, intact: 2, verification_scope: 'report_facts' as const, expected_fact_sources: 2 }
+  assert.equal(canSubmitReportFacts(facts), true)
+  assert.equal(canSubmitReportFacts({ ...facts, changed: [{ source_id: 'entry', reason: 'amount changed' }] }), false)
+  assert.equal(canSubmitReportFacts({ ...facts, unverifiable: [{ source_id: 'opening', reason: 'source missing' }] }), false)
+  assert.equal(canSubmitReportFacts({ ...facts, verdict: 'unverifiable' }), false)
+  assert.equal(canSubmitReportFacts(null), false)
 })
