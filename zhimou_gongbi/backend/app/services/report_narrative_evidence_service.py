@@ -16,7 +16,7 @@ from app.services.report_measurement_service import CONTRACT, build_measurements
 SCHEMA_VERSION = 2
 LIMITS = ["量化事实由冻结目录生成；AI解释仍是待核判断，不等于语义或工程判断已确认。",
           "批准实绩不等于业主计量认证、支付或结算。",
-          "未提供正式P6过程曲线，不计算计划完成率、影响天数或完工预测。"]
+          "物理进度仅引用冻结的已确认权重与同日计划点；无依据不计算。P6节点仅作参照，不预测影响天数或完工日期。"]
 FIELDS = {
     "daily_log": ("date", "completion", "personnel", "personnel_count", "machinery", "issues", "source_kind"),
     # A current task target must never override its frozen cutoff configuration.
@@ -137,9 +137,11 @@ def build_context(report, period_label):
     for field in ("as_of", "fact_cutoff", "start_date"):
         if scope.get(field):
             facts.append(_fact("ledger_snapshot", ledger_sha, f"scope.{field}", scope[field], ledger_sha))
+    from app.services.report_upgrade_narrative_facts import append_upgrade_facts
+    append_upgrade_facts(ledger, ledger_sha, facts, _fact, content_digest)
     facts.sort(key=lambda fact: fact["fact_id"])
     if not facts:
-        raise ValidationException("报告没有可引用的冻结事实，须先补证或形成批准实绩")
+        raise ValidationException("报告没有可引用的冻结事实，仍可人工编写正文")
     context = {"schema_version": SCHEMA_VERSION, "report_id": str(report.id),
                "revision_number": report.revision_number, "project_id": str(report.project_id),
                "workpoint_id": str(report.workpoint_id) if report.workpoint_id else None,
@@ -191,7 +193,8 @@ def validate_claims(data, context):
                 raise AIServiceUnavailable("AI事实正文不能改写冻结数量、单位、对象或口径；请按目录选择事实")
             measure_fields = {ref for row in context.get("measurements", []) for ref in row["fact_ids"]}
             if not measures and any(ref in measure_fields or catalogue[ref]["field"].split(".")[-1] in
-                    {"net_quantity", "amount", "target_quantity", "entries_without_price"} for ref in refs):
+                    {"net_quantity", "amount", "known_subtotal", "target_quantity", "entries_without_price",
+                     "actual_percent", "planned_percent", "comparison_actual_percent", "gap_pp", "coverage_percent", "known_subscope_percent"} for ref in refs):
                 raise AIServiceUnavailable("AI量化事实须选择完整冻结量化项，不能仅摘取单个数值")
         else:
             if _explanation_has_numbers(text, references):

@@ -63,10 +63,15 @@ def build_measurements(ledger, ledger_sha, facts):
         add("task_target_quantity", "configured", f"task_configuration.{task_id}", "target_quantity",
             ("target_quantity", "unit", "process_name", "metric_code"), task_id=str(task_id),
             name=config.get("process_name"), metric=config.get("metric_code"), unit=config.get("unit"))
+    from app.services.report_upgrade_narrative_facts import append_upgrade_measurements
+    append_upgrade_measurements(ledger, ledger_sha, catalogue, result)
     return sorted(result, key=lambda row: row["measurement_id"])
 
 
 def render_measurement(row):
+    if row["role"].startswith(("internal_value", "physical_")):
+        from app.services.report_upgrade_narrative_facts import render_upgrade_measurement
+        return render_upgrade_measurement(row)
     period = PERIOD_LABELS[row["period"]]
     value = row["value"]
     unit = {"m3": "m³", "m2": "m²"}.get(row.get("unit"), row.get("unit") or "")
