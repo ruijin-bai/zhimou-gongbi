@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-rem 开发态启动：登录页出现角色一键登录按钮（无需密码）。正式部署请用 start.bat。
+rem 开发态启动：打开页面自动登录，可点角色按钮切换（无需密码）。正式部署请用 start.bat。
 set ZB_DEV_LOGIN=1
 cd /d %~dp0
 if not exist .venv (

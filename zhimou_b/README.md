@@ -76,7 +76,7 @@ python -m app serve
 
 **数据与备份**：全部数据在 `data/`（`zhimou.db` + `media/` 原图 + `exports/`）。停服务后复制整个 `data/` 即完成备份。原图按 sha256 留证不覆盖；发给模型的是去除 EXIF/GPS 的压缩副本。
 
-**开发态一键登录**：用 `start-dev.bat`（Linux/macOS 用 `./start-dev.sh`）启动，登录页会列出所有账号并可一键登录，无需密码；仅限本机/局域网访问。正式部署用 `start.bat`/`start.sh`，不会开启（或在 `.env` 手工设 `ZB_DEV_LOGIN=1`）。
+**开发态一键登录**：用 `start-dev.bat`（Linux/macOS 用 `./start-dev.sh`）启动，打开页面即自动以上次选的账号（默认管理员）登录，登录页可点角色切换；点“退出登录”后不再自动登录；仅限本机/局域网访问。正式部署用 `start.bat`/`start.sh`，不会开启（或在 `.env` 手工设 `ZB_DEV_LOGIN=1`）。
 
 **命令**：`python -m app init|adduser|serve [--https]|check|backtest|simulate`。`python -m app backtest u1.xer u2.xer u3.xer` 可离线回测。
 

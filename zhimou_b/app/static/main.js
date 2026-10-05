@@ -67,7 +67,7 @@ const Root = {
   },
   methods: {
     go,
-    async logout() { await POST("/api/logout"); store.me = null; go("login"); },
+    async logout() { await POST("/api/logout"); store.me = null; try { sessionStorage.setItem("zb_no_auto", "1"); } catch (_) { /* 忽略 */ } go("login"); },
     async switchProject(id) { await PUT("/api/me/project", { project_id: +id }); await loadMe(); go(homeOf()); location.reload(); },
   },
 };
