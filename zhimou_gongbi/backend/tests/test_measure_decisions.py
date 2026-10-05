@@ -373,6 +373,13 @@ def test_review_current_round_scope_independence_and_evidence(invalid):
             owner.role = UserRole.project_manager
             await db.flush()
             actor = ids["tech"]
+        if invalid == 'missing_image':
+            # Current approved policy: optional photos never block independent closure.
+            out=await svc.create_review(db,decision_id=decision['id'],data=_review_data(ids,decision,review_image_id=None),actor_id=actor)
+            assert await db.scalar(select(func.count()).select_from(MeasureDecisionReview))==1
+            assert out['issue']['status']=='closed' and out['reviews'][0]['review_image_id'] is None
+            assert out['reviews'][0]['created_by']==actor
+            return
         with pytest.raises(AppException):
             await svc.create_review(db, decision_id=decision["id"], data=_review_data(ids, decision, **changes.get(invalid, {})), actor_id=actor)
         assert await db.scalar(select(func.count()).select_from(MeasureDecisionReview)) == 0

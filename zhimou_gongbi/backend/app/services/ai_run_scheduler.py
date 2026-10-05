@@ -17,8 +17,7 @@ from app.core.exceptions import AppException
 from app.services.capture_service import digest
 
 logger=logging.getLogger(__name__)
-_loop_task=None
-_workers=set()
+_schedulers={}
 HARD_TIMEOUT_SECONDS=30
 
 
@@ -183,7 +182,7 @@ async def execute(run_id,session_factory=None,provider_factory=None):
     if cancelled: raise asyncio.CancelledError
 
 
-async def scheduler():
+async def scheduler(workers):
     while True:
         try:
             async with async_session_factory() as db:
@@ -195,32 +194,38 @@ async def scheduler():
                     await finish(db,run.id,state='failed',error_code='interrupted',output=None,usage=None,
                         attempts=run.attempts,elapsed_ms=None)
                 rows=(await db.execute(select(AIRun.id).where(AIRun.state=='queued',AIRun.reused_run_id.is_(None))
-                    .order_by(AIRun.created_at).limit(max(0,8-len(_workers))))).scalars().all()
+                    .order_by(AIRun.created_at).limit(max(0,8-len(workers))))).scalars().all()
                 await db.commit()
             for run_id in rows:
                 task=asyncio.create_task(execute(run_id))
-                _workers.add(task)
-                task.add_done_callback(worker_done)
+                workers.add(task)
+                task.add_done_callback(lambda finished: worker_done(finished,workers))
         except asyncio.CancelledError: raise
         except Exception as exc:
             logger.warning('AI请求恢复暂不可用: %s',type(exc).__name__)
         await asyncio.sleep(1)
 
 
-def worker_done(task):
-    _workers.discard(task)
+def worker_done(task,workers):
+    workers.discard(task)
     if not task.cancelled() and task.exception():
         logger.warning('AI请求执行失败: %s',type(task.exception()).__name__)
 
 
 def start_ai_run_scheduler():
-    global _loop_task
-    if _loop_task is None or _loop_task.done(): _loop_task=asyncio.create_task(scheduler())
+    loop=asyncio.get_running_loop()
+    for previous in list(_schedulers):
+        if previous.is_closed(): _schedulers.pop(previous)
+    current=_schedulers.get(loop)
+    if current is None or current[0].done():
+        workers=set()
+        _schedulers[loop]=(asyncio.create_task(scheduler(workers)),workers)
 
 
 async def stop_ai_run_scheduler():
-    global _loop_task
-    tasks=[task for task in ([_loop_task] if _loop_task else [])+list(_workers) if not task.done()]
+    current=_schedulers.pop(asyncio.get_running_loop(),None)
+    if current is None: return
+    scheduler_task,workers=current
+    tasks=[task for task in [scheduler_task,*workers] if not task.done()]
     for task in tasks: task.cancel()
     if tasks: await asyncio.gather(*tasks,return_exceptions=True)
-    _loop_task=None

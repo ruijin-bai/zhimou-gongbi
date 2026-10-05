@@ -143,7 +143,7 @@ def test_task_center_aggregates_plan_actual_evidence_todo(scenario):
         assert empty["evidence"]["has_evidence"] is False
         gaps = " ".join(empty["data_gaps"])
         assert "还没有已发布的实绩" in gaps
-        assert "没有绑定现场影像" in gaps
+        assert "没有绑定现场影像" not in gaps  # User-approved optional photos are not a data gap.
         assert "没有目标量" in gaps
 
 

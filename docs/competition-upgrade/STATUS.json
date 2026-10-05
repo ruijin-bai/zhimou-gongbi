@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "报告编制口径冻结子步通过；最终广域回归发现62失败，按根因修复后继续覆盖与能力条件核对",
+  "current_task": "广域回归附件短路径80项和调度/无图旧断言136项通过；继续055迁移门禁/搬运工具与全回归",
   "active_writer": "Codex (single writer)",
   "shared_ai_claim_budget_checks": {
     "status": "verified substep",
@@ -11,7 +11,16 @@
     "receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T07-07-17-486Z/results.json",
     "scope": "actual-start day accounting plus pre-call policy check; no schema/business writes or true model accuracy claim"
   },
-  "next_action": "逐组修广域回归：Windows长路径夹具、AI调度跨循环关闭、055迁移门禁和搬运清单、缺图旧断言；保留原失败，随后R/A覆盖和外部条件核对",
+  "next_action": "完成055迁移门禁/显式UUID清单和搬运工具全表/循环引用支持、隔离验证后重跑广域回归；随后R/A覆盖与外部条件核对",
+  "final_regression_lifecycle_checks": {
+    "status": "verified substep; migration guards and final complete regression still pending",
+    "scope": "AI app lifespans own scheduler/workers per running event loop. Repeated start does not duplicate within loop; stopping one app does not cancel/gather a different app's loop. Existing DB quota/claim/retry authority unchanged",
+    "checks": "136 passed: actual overlapping-loop lifecycle plus retained capture/budget/report/management/image protocol, reassessment/source visibility/report sources/task-center/measure decision tests; output/upgrade/scheduler-lifecycle-final-regression.log",
+    "authorized_contract_updates": "Two legacy photo-required assertions now positively test same valid independent no-photo closure with one attributable review, and no missing-photo data-gap. All invalid scope/owner/version/hash cases and actual unknown quantities remain asserted; latest user direction takes precedence over legacy mandatory-photo expectations",
+    "attachment_checks": "80 HTTP/private original/byte SHA/project scope/independent review tests passed with a new short temp root; output/upgrade/final-attachment-short-path-regression.log. One short-path probe passed first. No attachment code/assertion changes; old long path failures retained",
+    "initial_failures": "First broad log62 failures retained. Lifecycle-targeted first run85 passed/1 legacy missing-photo warning assertion failed, corrected to approved no-photo contract before136 final pass; no skipping failures",
+    "boundary": "Only synthetic isolated test databases/temp originals, no provider calls or business data. New migrations and final all-suite result are not yet accepted"
+  },
   "report_context_freeze_checks": {
     "status": "software substep verified; full backend regression failures being resolved",
     "scope": "New report-context-v1 compiles project/code/workpoint names, timezone/source environment, internal-value-weekly-v1 or internal-value-monthly-v1 and report-ledger-v2 into the hashed immutable value snapshot. UI/Excel/PDF read same context; later configuration edits do not rename original exports. No legacy backfill or claim of historical project configuration",
