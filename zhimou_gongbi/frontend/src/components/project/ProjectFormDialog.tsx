@@ -27,11 +27,14 @@ interface FormState {
   status: ProjectStatus
   description: string
   is_active: boolean
+  timezone: string
+  data_environment: 'production' | 'demo' | 'legacy_unknown'
 }
 
 const EMPTY: FormState = {
   name: '', code: '', country: '', location: '', manager: '',
   start_date: '', status: 'active', description: '', is_active: true,
+  timezone: '', data_environment: 'legacy_unknown',
 }
 
 interface Props {
@@ -73,6 +76,8 @@ const ProjectFormDialog: React.FC<Props> = ({ open, initial, onClose, onSaved })
         status: initial.status,
         description: initial.description || '',
         is_active: initial.is_active,
+        timezone: initial.timezone || '',
+        data_environment: initial.data_environment || 'legacy_unknown' as const,
       }
       setForm(restored)
       setBaseline(JSON.stringify(restored))
@@ -109,6 +114,8 @@ const ProjectFormDialog: React.FC<Props> = ({ open, initial, onClose, onSaved })
         description: form.description || null,
         start_date: form.start_date || null,
         is_active: form.is_active,
+        timezone: form.timezone || null,
+        data_environment: form.data_environment,
       }
       if (initial) {
         await projectsApi.update(initial.id, payload)
@@ -142,6 +149,10 @@ const ProjectFormDialog: React.FC<Props> = ({ open, initial, onClose, onSaved })
             <TextField label="项目经理" value={form.manager} onChange={(e) => setField('manager', e.target.value)} sx={{ flex: 1 }} />
           </Box>
           <TextField label="项目位置" value={form.location} onChange={(e) => setField('location', e.target.value)} />
+          <TextField label="项目时区" value={form.timezone} onChange={e => setField('timezone', e.target.value)} helperText="IANA名称，例如Africa/Lagos；未配置不猜测施工日期" />
+          <TextField select label="数据环境" value={form.data_environment} onChange={e => setField('data_environment', e.target.value)}>
+            <MenuItem value="legacy_unknown">历史未配置</MenuItem><MenuItem value="production">实际业务</MenuItem><MenuItem value="demo">独立演示环境</MenuItem>
+          </TextField>
           <Box sx={{ display: 'flex', gap: 2 }}>
             <TextField
               label="开工日期" type="date" value={form.start_date}

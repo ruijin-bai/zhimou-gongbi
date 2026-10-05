@@ -18,6 +18,7 @@ class UserRole(str, enum.Enum):
     project_manager = "project_manager"  # 项目经理
     manager = "manager"              # 管理层
     documenter = "documenter"        # 资料员
+    viewer = "viewer"                # 领导只读
     admin = "admin"                  # 系统管理员
 
 

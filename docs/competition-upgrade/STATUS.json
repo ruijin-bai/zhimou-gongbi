@@ -2,9 +2,9 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U02 项目时区/来源/只读权限契约实施",
+  "current_task": "U03 低负担采集与原复核/账本兼容实施",
   "active_writer": "Codex (single writer)",
-  "next_action": "完成U01后连续推进U02/U03/U04a/U05；真实业务库最终写入待用户审核",
+  "next_action": "实现capture记录和待关联受理，清除现有无图/人数/机械门槛；继续U04a/U05历史期初",
   "next_upgrade_design": {
     "version": "Astra-plan-v3",
     "completed_at": "2026-10-05",
@@ -536,11 +536,11 @@
       },
       {
         "id": "U02",
-        "status": "pending"
+        "status": "verified_public_contracts; viewer UI follows U07a"
       },
       {
         "id": "U03",
-        "status": "pending"
+        "status": "in_progress"
       },
       {
         "id": "U04a",
@@ -621,6 +621,14 @@
       "production_data_modified": false,
       "backend": "44 passed in 9.77s",
       "browser": "output/playwright/product-mainline/2026-10-04T23-50-59-513Z/results.json; 2 passed"
+    },
+    "u02_checks": {
+      "frontend_type": "passed",
+      "postgres": "046→047 repeated in unique dedicated test DB; all old fields/rows equal, clean rollback passed, configured rollback refused; output/upgrade/u02-pg.json",
+      "backend": "21 passed/1 admin skip/1 PG-specific deselected; final public contracts 9 passed including retained timezone and source update",
+      "browser": "2 passed at desktop/390; output/playwright/configuration-audit/2026-10-05T00-02-51-005Z/results.json",
+      "migration": "047_project_time_viewer; not applied to business DB",
+      "limitations": "Viewer role UI/workbench follows U07a; cross-capture permissions and final full-scope acceptance still pending"
     }
   }
 }

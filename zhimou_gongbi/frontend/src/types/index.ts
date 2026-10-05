@@ -3,7 +3,7 @@
  */
 
 // ===== 枚举 =====
-export type UserRole = 'technician' | 'project_manager' | 'manager' | 'documenter' | 'admin'
+export type UserRole = 'technician' | 'project_manager' | 'manager' | 'documenter' | 'viewer' | 'admin'
 export type WorkpointStatus = 'active' | 'completed' | 'suspended'
 export type CaptureMethod = 'drone' | 'phone' | 'camera' | 'surveillance'
 export type RecognitionStatus = 'pending' | 'recognized' | 'failed'
@@ -42,6 +42,8 @@ export interface Project {
   status: ProjectStatus
   description: string | null
   start_date: string | null
+  timezone?: string | null
+  data_environment?: 'production' | 'demo' | 'legacy_unknown'
   is_active: boolean
   workpoint_count?: number | null
   daily_log_count?: number | null

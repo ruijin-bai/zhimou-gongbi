@@ -7,6 +7,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   project_manager: '项目经理',
   manager: '管理层',
   documenter: '资料员',
+  viewer: '领导只读',
   admin: '系统管理员',
 }
 

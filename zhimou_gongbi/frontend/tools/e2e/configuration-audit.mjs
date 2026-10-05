@@ -68,6 +68,22 @@ async function run(name, options, check) {
 const create = async s => { await s.page.getByRole('button', { name: '新建项目', exact: true }).click(); await s.dialog().getByLabel('项目名称', { exact: true }).fill('合成首次项目'); await s.dialog().getByLabel('项目编号', { exact: true }).fill('SYN-FIRST'); await s.dialog().getByRole('button', { name: '保存', exact: true }).click() }
 const members = async s => { await s.page.getByRole('row').filter({ hasText: a.name }).getByRole('button', { name: '成员', exact: true }).click() }
 try {
+  for (const mobile of [false, true]) await run(`project-time-environment-${mobile ? 390 : 1440}`, { projects: [], mobile }, async s => {
+    await s.page.getByRole('button', { name: '新建项目', exact: true }).click()
+    await s.dialog().getByLabel('项目名称', { exact: true }).fill('合成时区项目')
+    await s.dialog().getByLabel('项目编号', { exact: true }).fill('SYN-TIME')
+    await s.dialog().getByLabel('项目时区', { exact: true }).fill('Africa/Lagos')
+    await s.dialog().getByText('历史未配置', { exact: true }).click()
+    await s.page.getByRole('option', { name: '实际业务', exact: true }).click()
+    await s.dialog().getByRole('button', { name: '保存', exact: true }).click()
+    await s.dialog().waitFor({ state: 'hidden' })
+    const created = s.state.requests.find(r => r.method === 'POST' && r.p === '/projects')
+    assert.equal(created.body.timezone, 'Africa/Lagos'); assert.equal(created.body.data_environment, 'production')
+    await s.page.getByRole('row').filter({ hasText: '合成时区项目' }).getByRole('button', { name: '编辑', exact: true }).click()
+    assert.equal(await s.dialog().getByLabel('项目时区', { exact: true }).inputValue(), 'Africa/Lagos')
+    await s.dialog().getByText('实际业务', { exact: true }).waitFor()
+    await s.page.screenshot({ path: resolve(output, `project-time-${mobile ? 390 : 1440}.png`), animations: 'disabled' })
+  })
   for (const mobile of [false, true]) await run(`first-project-refresh-${mobile ? 390 : 1440}`, { projects: [], mobile }, async s => {
     await create(s); await s.page.getByRole('dialog').waitFor({ state: 'hidden' })
     await s.page.locator('header').getByRole('combobox').filter({ hasText: '合成首次项目' }).waitFor({ timeout: 5000 })

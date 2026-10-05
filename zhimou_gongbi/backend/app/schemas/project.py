@@ -1,12 +1,28 @@
 """项目 Schema — ProjectCreate / ProjectUpdate / ProjectResponse"""
 from datetime import date, datetime
-from typing import Optional
-from pydantic import BaseModel, Field, ConfigDict
+from typing import Optional, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 
 from app.models.project import ProjectStatus
 
 
-class ProjectBase(BaseModel):
+class ProjectTimeConfig(BaseModel):
+    timezone: Optional[str] = Field(None, max_length=100)
+    data_environment: Literal["production", "demo", "legacy_unknown"] = "legacy_unknown"
+
+    @field_validator("timezone")
+    @classmethod
+    def valid_timezone(cls, value):
+        if value is not None:
+            try:
+                ZoneInfo(value)
+            except (ZoneInfoNotFoundError, ValueError):
+                raise ValueError("项目时区必须是有效IANA名称，例如Africa/Lagos")
+        return value
+
+
+class ProjectBase(ProjectTimeConfig):
     """项目基础"""
     name: str = Field(..., max_length=200, description="项目名称")
     code: str = Field(..., max_length=50, description="项目编号")
@@ -24,7 +40,7 @@ class ProjectCreate(ProjectBase):
     pass
 
 
-class ProjectUpdate(BaseModel):
+class ProjectUpdate(ProjectTimeConfig):
     """更新项目"""
     name: Optional[str] = None
     code: Optional[str] = None

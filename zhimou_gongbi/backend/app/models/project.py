@@ -32,6 +32,8 @@ class Project(Base):
     status = Column(SAEnum(ProjectStatus), nullable=False, default=ProjectStatus.active, comment="状态")
     description = Column(Text, nullable=True, comment="项目描述")
     start_date = Column(Date, nullable=True, comment="开工日期")
+    timezone = Column(String(100), nullable=True, comment="IANA项目时区；旧项目待配置")
+    data_environment = Column(String(30), nullable=False, default="legacy_unknown", server_default="legacy_unknown")
     # 生命周期开关：False=停用（对成员不可见、数据保留）；True=启用
     is_active = Column(
         Boolean,

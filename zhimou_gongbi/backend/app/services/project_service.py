@@ -110,6 +110,8 @@ class ProjectService:
             status=data.status,
             description=data.description,
             start_date=data.start_date,
+            timezone=data.timezone,
+            data_environment=data.data_environment,
             is_active=data.is_active,
         )
         db.add(project)
@@ -140,10 +142,18 @@ class ProjectService:
             if existing.scalar_one_or_none():
                 raise ValidationException(f"项目编号 {data.code} 已存在")
 
+        if "timezone" in data.model_fields_set and project.timezone and data.timezone != project.timezone:
+            from app.models.daily_log import DailyLog
+            count = (await db.execute(select(func.count()).select_from(DailyLog).where(DailyLog.project_id == project.id))).scalar()
+            if count:
+                raise ValidationException("项目已有施工记录；时区变更须建立新政策版本并对账，不能直接改已有发生日口径")
+
         for field in [
             "name", "code", "country", "location", "manager",
-            "status", "description", "start_date", "is_active",
+            "status", "description", "start_date", "is_active", "timezone", "data_environment",
         ]:
+            if field not in data.model_fields_set:
+                continue
             value = getattr(data, field, None)
             if value is not None:
                 setattr(project, field, value)
@@ -223,6 +233,8 @@ def _project_to_dict(p: Project, workpoint_count: int = 0, daily_log_count: int 
         "status": p.status.value if p.status else "active",
         "description": p.description,
         "start_date": p.start_date.isoformat() if p.start_date else None,
+        "timezone": p.timezone,
+        "data_environment": p.data_environment,
         "is_active": bool(p.is_active),
         "workpoint_count": workpoint_count,
         "daily_log_count": daily_log_count,

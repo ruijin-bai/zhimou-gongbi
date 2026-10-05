@@ -32,6 +32,12 @@ _ALL_VIEW = [
 ]
 
 ROLE_PERMISSIONS = {
+    UserRole.viewer: [
+        Permissions.DASHBOARD_VIEW, Permissions.PROJECTS_VIEW,
+        Permissions.WORKPOINTS_VIEW, Permissions.DAILY_LOGS_VIEW,
+        Permissions.REPORTS_VIEW, Permissions.ISSUES_VIEW,
+        Permissions.COCKPIT_VIEW, Permissions.P6_VIEW,
+    ],
     UserRole.admin: ["*"],  # 管理员拥有所有权限（含 users:* / projects:manage / system_config:manage）
     UserRole.manager: [
         *_ALL_VIEW,
