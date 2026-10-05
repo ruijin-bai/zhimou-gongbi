@@ -432,7 +432,8 @@ async def generate_weekly_ai_narrative(
     """
     report = await ReportService.get_weekly_report(report_id, db)
     await _assert_report_read(user, report, db)
-    result = await ReportService.generate_ai_narrative(report_id, "weekly", db)
+    from app.services.report_ai_run_service import ReportAIRunService
+    result = await ReportAIRunService.legacy_generate(db, report_id, "weekly", user)
     return ApiResponse.success(data=result, message="AI 综述已生成，可人工修改后再使用")
 
 
@@ -445,7 +446,8 @@ async def generate_monthly_ai_narrative(
     """用模型读全月日报，生成综述 + 风险提示 + 下月计划建议。"""
     report = await ReportService.get_monthly_report(report_id, db)
     await _assert_report_read(user, report, db)
-    result = await ReportService.generate_ai_narrative(report_id, "monthly", db)
+    from app.services.report_ai_run_service import ReportAIRunService
+    result = await ReportAIRunService.legacy_generate(db, report_id, "monthly", user)
     return ApiResponse.success(data=result, message="AI 综述已生成，可人工修改后再使用")
 
 

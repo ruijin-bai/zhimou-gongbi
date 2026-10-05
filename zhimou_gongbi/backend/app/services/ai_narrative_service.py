@@ -33,6 +33,36 @@ proposal的text为简短待核解释/措施，不写数量金额，不自行重�
 {context_json}"""
 
 
+def prompt_context(context):
+    """Bound the model catalogue, retain the full frozen context for validation.
+
+    Measurements already bind all dependencies server-side. Repeating every UUID
+    and SHA in the model prompt adds no authority and consumes the daily budget.
+    """
+    measures=sorted(context.get('measurements',[]),key=lambda row:
+        (0 if row['role'].startswith('internal_value') else 1 if row['role'].startswith('physical_') else 2,row['measurement_id']))[:20]
+    facts=sorted(context['facts'],key=lambda row:
+        (0 if row['source_kind'] in ('issue','p6_task','p6_import') else 1 if row['source_kind']=='ledger_snapshot' else 2,row['fact_id']))[:60]
+    selected=[]
+    for row in facts:
+        value=row['value']
+        if isinstance(value,str) and len(value)>500: value=value[:500]+'〔原文节选，完整出处保留〕'
+        selected.append({key:row[key] for key in ('fact_id','field','source_kind')}|{'value':value})
+    keys=('measurement_id','role','period','project_id','workpoint_id','work_task_id','object_name','value','unit','currency',
+          'source_kind','entries_without_price','basis_version','scope_name','comparison_as_of')
+    result={key:context[key] for key in ('schema_version','context_sha256','report_id','revision_number','period_label','as_of','fact_cutoff','limits')} | {
+        'facts':selected,'measurements':[{key:row[key] for key in keys if key in row} for row in measures],
+        'catalogue_selection':{'facts_in_prompt':len(selected),'facts_available':len(context['facts']),
+            'measurements_in_prompt':len(measures),'measurements_available':len(context.get('measurements',[])),
+            'limit':'输入为有限冻结目录，不代表项目没有其他事项；不得据此声称全量、安全或没有风险。'}}
+    while len(json.dumps(result,ensure_ascii=False,separators=(',',':')).encode('utf-8'))>20000:
+        if result['facts']: result['facts'].pop()
+        elif len(result['measurements'])>1: result['measurements'].pop()
+        else: raise AIServiceUnavailable('冻结目录单项超出可处理范围；原AI和人工正文保留')
+    result['catalogue_selection'].update(facts_in_prompt=len(result['facts']),measurements_in_prompt=len(result['measurements']))
+    return result
+
+
 def _extract_json(content: str) -> Dict[str, Any]:
     text = (content or "").strip()
     if text.startswith("```"):
@@ -55,7 +85,7 @@ class AINarrativeService:
             provider = AIServiceFactory.create_provider()
             if not provider.is_available():
                 raise AIServiceUnavailable("AI服务未配置或不可用")
-            prompt = USER_TEMPLATE.format(period=period, context_json=json.dumps(context, ensure_ascii=False))
+            prompt = USER_TEMPLATE.format(period=period, context_json=json.dumps(prompt_context(context), ensure_ascii=False,separators=(',',':')))
             content = await provider.complete_text(prompt, system=SYSTEM_PROMPT, max_tokens=2400)
         except Exception as exc:
             logger.warning("Report AI call unavailable (%s)", type(exc).__name__)

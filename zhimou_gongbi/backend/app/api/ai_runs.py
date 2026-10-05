@@ -5,11 +5,22 @@ from app.core.permissions import require_permission,assert_project_access
 from app.core.permission_codes import Permissions
 from app.core.exceptions import NotFoundException
 from app.models.project import Project
-from app.schemas.ai_run import CaptureAIRequest,AIBudgetUpdate
+from app.schemas.ai_run import CaptureAIRequest,AIBudgetUpdate,ReportAIRequest,ReportAIAttach
 from app.schemas.common import ApiResponse
 from app.services.ai_run_service import AIRunService
 
 router=APIRouter()
+
+@router.post('/report-narrative')
+async def create_report(data:ReportAIRequest,db=Depends(get_db),user=Depends(require_permission(Permissions.REPORTS_EDIT))):
+    from app.services.report_ai_run_service import ReportAIRunService
+    run=await ReportAIRunService.create(db,data,user)
+    return ApiResponse.success(data=await AIRunService.refreshed(db,run))
+
+@router.post('/report-narrative/{run_id}/attach')
+async def attach_report(run_id:UUID,data:ReportAIAttach,db=Depends(get_db),user=Depends(require_permission(Permissions.REPORTS_EDIT))):
+    from app.services.report_ai_run_service import ReportAIRunService
+    return ApiResponse.success(data=await ReportAIRunService.attach(db,run_id,data.expected_version,user))
 
 @router.post('/capture')
 async def create_capture(data:CaptureAIRequest,db=Depends(get_db),user=Depends(require_permission(Permissions.DAILY_LOGS_CREATE))):

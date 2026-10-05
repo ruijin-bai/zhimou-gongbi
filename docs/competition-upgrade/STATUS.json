@@ -2,9 +2,20 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U07b冻结产值与物理目录子步通过；继续共享AI运行/报告与管理解释接线，随后U09b/U10b",
+  "current_task": "U07b报告共享run与原生软件接线通过；继续运行边界复核/管理解释AIC5，随后U09b/U10b",
   "active_writer": "Codex (single writer)",
-  "next_action": "接通U07b共享run/预算/回执及报告显式生成、管理解释；随后U09b按需图像线索/自动扫描及U10b。真实模型和独立参与者尚未验证，其他软件工作继续",
+  "next_action": "继续共享运行边界复核、U07b管理解释AIC5，随后U09b按需图像线索/自动扫描及U10b。真实模型和独立参与者尚未验证，其他软件工作继续",
+  "u07b_report_runs_checks": {
+    "status": "report narrative software substep verified; management explanation and whole G2 pending",
+    "backend": "87 passed / 1 existing conditional skip; original scope, frozen source and manual text assertions retained",
+    "frontend": "164 units, types and full build passed; 214 reachable modules and 51 chunks without cycles",
+    "native": "3 passed at 1440/390; actual API/PG, dropped creation response + same key after reload, unchanged frozen amounts/manual body, explicit optional adoption, viewer run403 and create technician403, submitted immutable; screenshots viewed",
+    "receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T06-59-10-764Z/results.json",
+    "provider_scope": "local synthetic HTTP protocol fixture only; not actual model accuracy, cost or independent business evaluation",
+    "runtime": "dedicated PG55439 upgrade_ui_6389e41aabbf466489ebfb6a7d8f6552 resumed at052 without seed or migration; old reports and failed receipts retained; business DB unchanged",
+    "catalogue": "prioritized value/physical, maximum60 fact excerpts/20 complete measurement IDs/20KB model context; full frozen validation context retained; no unprovided references; missing complete value distinct from subtotal",
+    "limits": "AIC5, U09b and U10b pending; true provider/independent participants and final business enablement not verified/executed"
+  },
   "u07b_frozen_catalogue_checks": {
     "status": "substep_verified; shared run and UI integration pending",
     "backend": "45 passed (14 new boundary cases and 31 retained report narrative regressions)",

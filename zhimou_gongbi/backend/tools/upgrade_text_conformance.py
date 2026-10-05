@@ -40,14 +40,22 @@ def start():
             if not 0<size<=100000: self.send_error(413);return
             body=self.rfile.read(size)
             data=json.loads(body)
-            assert data['model']==MODEL and data['max_tokens']==2000
+            assert data['model']==MODEL and data['max_tokens'] in (2000,2400)
             assert data['response_format']=={'type':'json_object'} and len(data['messages'])==2
             assert 'tools' not in data
-            snapshot=json.loads(data['messages'][1]['content'])
-            assert len(snapshot['tasks'])<=20 and 'price' not in json.dumps(snapshot)
-            # Deliberately delayed synthetic reply exercises a user's edits while waiting.
-            if '[slow]' in snapshot['raw_text']: time.sleep(2)
-            content=json.dumps(response_for(snapshot),ensure_ascii=False)
+            if data['max_tokens']==2000:
+                snapshot=json.loads(data['messages'][1]['content'])
+                assert len(snapshot['tasks'])<=20 and 'price' not in json.dumps(snapshot)
+                # Deliberately delayed synthetic reply exercises a user's edits while waiting.
+                if '[slow]' in snapshot['raw_text']: time.sleep(2)
+                content=json.dumps(response_for(snapshot),ensure_ascii=False)
+            else:
+                snapshot=json.loads(data['messages'][1]['content'].split('===== 冻结上下文 =====',1)[1])
+                selected=[row['measurement_id'] for row in snapshot['measurements'] if row['role'] in ('internal_value','internal_value_known_subtotal')][:3]
+                if not selected: selected=[row['measurement_id'] for row in snapshot['measurements']][:1]
+                assert selected
+                content=json.dumps({'claims':[{'section':'summary','kind':'fact','text':'','fact_ids':[],'measurement_ids':selected},
+                    {'section':'next_plan','kind':'proposal','text':'建议核对剩余工作安排。','fact_ids':[],'measurement_ids':selected[:1]}]},ensure_ascii=False)
             result={'model':MODEL,'choices':[{'message':{'content':content},'finish_reason':'stop'}],
                 'usage':{'prompt_tokens':123,'completion_tokens':45,'total_tokens':168}}
             events.append({'request_sha256':hashlib.sha256(body).hexdigest(),'request_id_not_in_prompt':

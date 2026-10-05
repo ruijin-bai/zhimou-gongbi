@@ -13,6 +13,7 @@ from app.ai.factory import AIServiceFactory, AIServiceUnavailable
 from app.services.capture_ai_validation import SYSTEM, prompt_for, validate_capture_output
 from app.services.ai_run_service import MAX_OUTPUT_TOKENS
 from app.core.time_utils import utcnow_naive
+from app.services.capture_service import digest
 
 logger=logging.getLogger(__name__)
 _loop_task=None
@@ -62,12 +63,23 @@ def transient(error):
     return isinstance(error,(httpx.TransportError,)) or isinstance(error,httpx.HTTPStatusError) and error.response.status_code in (429,502,503,504)
 
 
+def protocol(capability,snapshot):
+    if capability=='capture_extract': return SYSTEM,prompt_for(snapshot),MAX_OUTPUT_TOKENS,validate_capture_output
+    if capability=='report_narrative':
+        from app.services.report_ai_run_service import prompt_for_report,validate_report_output,MAX_OUTPUT_TOKENS as report_tokens
+        from app.services.ai_narrative_service import SYSTEM_PROMPT
+        return SYSTEM_PROMPT,prompt_for_report(snapshot),report_tokens,validate_report_output
+    raise ValueError('unsupported_capability')
+
+
 async def execute(run_id,session_factory=None,provider_factory=None):
     sessions=session_factory or async_session_factory
     async with sessions() as db:
         run=await claim(db,run_id)
         if not run: return
         snapshot=run.input_snapshot
+        capability=run.capability
+        prompt_sha=run.prompt_sha256
         await db.commit()
     began=time.monotonic()
     attempts=0
@@ -79,6 +91,8 @@ async def execute(run_id,session_factory=None,provider_factory=None):
     cancelled=False
     try:
         async with asyncio.timeout(HARD_TIMEOUT_SECONDS):
+            system,prompt,max_tokens,validator=protocol(capability,snapshot)
+            if digest({'system':system,'prompt':prompt})!=prompt_sha: raise ValueError('prompt_changed')
             provider=(provider_factory or AIServiceFactory.create_provider)()
             provider_name=provider.get_provider_name()
             model=provider.model
@@ -90,12 +104,18 @@ async def execute(run_id,session_factory=None,provider_factory=None):
                     await db.execute(update(AIRun).where(AIRun.id==str(run_id),AIRun.state=='running').values(attempts=attempts))
                     await db.commit()
                 try:
-                    result=await provider.complete_text_result(prompt_for(snapshot),SYSTEM,max_tokens=MAX_OUTPUT_TOKENS,temperature=0,json_object=True)
+                    if hasattr(provider,'complete_text_result'):
+                        result=await provider.complete_text_result(prompt,system,max_tokens=max_tokens,temperature=0,json_object=True)
+                    elif capability=='report_narrative':
+                        # Older adapters expose text only. Unknown usage remains null.
+                        from app.ai.base_provider import TextCompletion
+                        result=TextCompletion(await provider.complete_text(prompt,system=system,max_tokens=max_tokens),None,model,None)
+                    else: raise AIServiceUnavailable('文本协议不可用')
                     # A failed first attempt has unknown consumption: do not invent a total.
                     usage=result.usage if attempts==1 else None
                     if isinstance(result.model,str) and 0<len(result.model)<=150: model=result.model
                     if result.finish_reason in ('length','content_filter'): raise ValueError('incomplete_output')
-                    output=validate_capture_output(result.content,snapshot)
+                    output=validator(result.content,snapshot)
                     state='succeeded'
                     break
                 except Exception as exc:

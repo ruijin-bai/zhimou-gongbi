@@ -14,6 +14,9 @@ import type { AINarrative } from '../../types'
 import NarrativeClaimSources from './NarrativeClaimSources'
 import { canApplyNarrative } from '../../utils/narrativeGrounding'
 import { useClosureContext } from '../issue-warning/closureContext'
+import { useAuth } from '../../hooks/useAuth'
+import { reportAIRunApi } from '../../api/reportAIRuns'
+import { checkedReportRun, readReportAttempt, writeReportAttempt, type ReportAIAttempt } from '../../utils/reportAIAttempt'
 
 interface Props {
   reportId: string
@@ -29,10 +32,13 @@ interface Props {
 
 const AINarrativePanel: React.FC<Props> = ({ reportId, type, narrative, sourceReturnTo, disabled, onApplyNextPlan, onApplySummary, onBusyChange }) => {
   const { key, isCurrent } = useClosureContext()
-  const scopeKey = `${key}:${type}:${reportId}`
+  const { user } = useAuth()
+  const scopeKey = `${user?.id}:${key}:${type}:${reportId}`
   const [riskExpanded, setRiskExpanded] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState<ReportAIAttempt | null>(null)
+  const [runMessage, setRunMessage] = useState('')
   const [stored, setStored] = useState<{ key: string; value: AINarrative | null }>({ key: scopeKey, value: narrative || null })
   const current = stored.key === scopeKey ? stored.value : null
   const setCurrent = (value: AINarrative | null) => setStored({ key: scopeKey, value })
@@ -53,6 +59,8 @@ const AINarrativePanel: React.FC<Props> = ({ reportId, type, narrative, sourceRe
     setLoading(false)
     setError(null)
     setRiskExpanded(false)
+    setAttempt(user ? readReportAttempt(localStorage, user.id, type, reportId) : null)
+    setRunMessage('')
     busyCallback.current?.(false)
     return () => {
       alive.current = false
@@ -64,8 +72,8 @@ const AINarrativePanel: React.FC<Props> = ({ reportId, type, narrative, sourceRe
 
   const periodLabel = type === 'weekly' ? '本周' : '本月'
 
-  const handleGenerate = async () => {
-    if (disabled || running.current || !alive.current || !isCurrent(key)) return
+  const handleGenerate = async (readBack = false) => {
+    if (!user || disabled || running.current || !alive.current || !isCurrent(key)) return
     const requestScope = scope.current
     const epoch = ++generation.current
     const fresh = () => alive.current && requestScope === scope.current && epoch === generation.current && isCurrent(key)
@@ -74,10 +82,36 @@ const AINarrativePanel: React.FC<Props> = ({ reportId, type, narrative, sourceRe
     setLoading(true)
     setError(null)
     try {
-      const res = type === 'weekly'
-        ? await reportsApi.generateWeeklyNarrative(reportId)
-        : await reportsApi.generateMonthlyNarrative(reportId)
-      if (fresh()) setCurrent(res.data)
+      let active = attempt
+      if (!active || (active.terminal && !readBack)) {
+        const report = (type === 'weekly' ? await reportsApi.getWeekly(reportId) : await reportsApi.getMonthly(reportId)).data
+        if (!fresh()) return
+        if (!report.project_id || report.id !== reportId) throw new Error('报告项目或标识不一致，AI请求未创建')
+        active = { ownerId: user.id, body: { project_id: report.project_id, report_id: reportId, report_kind: type,
+          expected_version: report.version, request_id: crypto.randomUUID() } }
+        writeReportAttempt(localStorage, active) // durable key before any paid request
+        setAttempt(active)
+      }
+      if (!active) throw new Error('AI请求尚未安全保存，仍可人工编辑')
+      const started = Date.now()
+      let run = checkedReportRun((active.runId ? await reportAIRunApi.get(active.runId) : await reportAIRunApi.create(active.body)).data, active)
+      if (!fresh()) return
+      active = { ...active, runId: run.id }
+      writeReportAttempt(localStorage, active); setAttempt(active)
+      while (run.state === 'queued' || run.state === 'running') {
+        if (!fresh()) return
+        setRunMessage(run.state === 'queued' ? 'AI请求已排队，仍可人工编辑正文' : 'AI正在处理，仍可人工编辑正文')
+        if (Date.now() - started >= 8000) { setRunMessage('AI仍在处理，可回读同一运行；人工正文仍可保存或提交'); return }
+        await new Promise(resolve => setTimeout(resolve, 400))
+        if (!fresh()) return
+        run = checkedReportRun((await reportAIRunApi.get(run.id)).data, active)
+      }
+      if (!fresh()) return
+      active = { ...active, terminal: true }
+      writeReportAttempt(localStorage, active); setAttempt(active)
+      if (run.state === 'failed') throw new Error(`AI未完成（${run.error_code || '服务不可用'}）；旧AI与人工正文保留，可重新生成或继续人工办理`)
+      const attached = await reportAIRunApi.attach(run.id, active.body.expected_version)
+      if (fresh()) { setCurrent(attached.data.narrative); setRunMessage('AI建议已生成，正文仍由你选择采纳') }
     } catch (e: any) {
       if (fresh()) setError(e?.message || 'AI 综述生成失败')
     } finally {
@@ -125,12 +159,14 @@ const AINarrativePanel: React.FC<Props> = ({ reportId, type, narrative, sourceRe
             size="small"
             variant={current ? 'outlined' : 'contained'}
             startIcon={loading ? <CircularProgress size={14} color="inherit" /> : (current ? <RefreshIcon /> : <AutoAwesomeIcon />)}
-            onClick={handleGenerate}
+            onClick={() => void handleGenerate()}
             disabled={disabled || loading}
           >
-            {loading ? '正在处理…' : current ? '重新生成' : `用 AI 写${periodLabel}综述`}
+            {loading ? '正在处理…' : attempt && !attempt.terminal ? '回读AI请求' : current ? '重新生成' : `用 AI 写${periodLabel}综述`}
           </Button>
         </Box>
+        {runMessage && <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>{runMessage}</Typography>}
+        {attempt?.runId && <Button size="small" disabled={disabled || loading} onClick={() => void handleGenerate(true)}>回读原运行</Button>}
 
         {error && (
           <Alert severity="warning" sx={{ mb: 1.5, fontSize: 13 }}>
@@ -196,7 +232,7 @@ const AINarrativePanel: React.FC<Props> = ({ reportId, type, narrative, sourceRe
             )}
 
             <Typography variant="caption" sx={{ color: '#5A6675', display: 'block', mt: 1.5 }}>
-              生成于 {current.generated_at?.replace('T', ' ').slice(0, 19)} · 依据 {current.daily_log_count ?? 0} 份日报 ·
+              生成于 {current.generated_at?.replace('T', ' ').slice(0, 19)} · 依据本报告冻结目录 ·
               量化事实来自冻结依据，AI 解释和措施采用前请人工核对
             </Typography>
           </Box>

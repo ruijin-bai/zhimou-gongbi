@@ -446,8 +446,9 @@ export interface IssueStats {
 
 export interface NarrativeMeasurement {
   measurement_id: string
-  role: 'task_target_quantity' | 'approved_net_quantity' | 'priced_amount' | 'entries_without_price'
-  period: 'configured' | 'period' | 'cumulative'
+  role: 'task_target_quantity' | 'approved_net_quantity' | 'priced_amount' | 'entries_without_price' | 'internal_value' | 'internal_value_known_subtotal'
+    | 'physical_actual_percent' | 'physical_planned_percent' | 'physical_comparison_actual_percent' | 'physical_gap_pp' | 'physical_coverage_percent' | 'physical_known_subscope_percent'
+  period: 'configured' | 'period' | 'cumulative' | 'annual' | 'previous_period' | 'physical'
   project_id: string
   workpoint_id: string | null
   work_task_id: string | null
@@ -462,6 +463,10 @@ export interface NarrativeMeasurement {
   fact_cutoff: string | null
   entries_without_price: number | null
   fact_ids: string[]
+  basis_id?: string
+  basis_version?: number
+  scope_name?: string
+  comparison_as_of?: string
 }
 
 export interface AINarrative {
@@ -473,6 +478,8 @@ export interface AINarrative {
   generated_at?: string | null
   period_label?: string | null
   daily_log_count?: number
+  run_id?: string
+  ai_trace?: { run_id: string; input_sha256: string; prompt_version: string; schema_version: string; usage: Record<string, number> | null; attempts: number }
   claims?: Array<{
     id: string
     section: 'summary' | 'risks' | 'next_plan'

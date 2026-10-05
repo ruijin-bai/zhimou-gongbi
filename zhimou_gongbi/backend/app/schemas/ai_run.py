@@ -46,3 +46,15 @@ class AIBudgetUpdate(BaseModel):
     enabled:bool
     daily_calls:int=Field(ge=0,le=10000)
     daily_reserved_tokens:int=Field(ge=0,le=10000000)
+
+class ReportAIRequest(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    project_id:UUID
+    request_id:str=Field(min_length=1,max_length=100)
+    report_kind:Literal['weekly','monthly']
+    report_id:UUID
+    expected_version:int=Field(ge=1)
+
+class ReportAIAttach(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    expected_version:int=Field(ge=1)

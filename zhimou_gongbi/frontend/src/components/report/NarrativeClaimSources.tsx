@@ -16,11 +16,14 @@ function fieldLabel(path: string) {
 }
 const kinds: Record<string, string> = { actual_entry: '批准账本', daily_log: '冻结日报', work_task: '施工任务', ledger_snapshot: '冻结实绩', report_statistic: '报表统计', report: '冻结报告' }
 const display = (value: unknown) => typeof value === 'string' ? value : JSON.stringify(value)
-const periods: Record<NarrativeMeasurement['period'], string> = { configured: '截点配置', period: '本期', cumulative: '累计' }
-const roles: Record<NarrativeMeasurement['role'], string> = { task_target_quantity: '目标量', approved_net_quantity: '批准净量', priced_amount: '已计价金额', entries_without_price: '缺价范围' }
-const sources: Record<string, string> = { real_capture: '现场采集', synthetic: '合成测试', demo: '演示', legacy_unknown: '来源待核' }
+const periods: Record<NarrativeMeasurement['period'], string> = { configured: '截点配置', period: '本期', cumulative: '项目开累', annual: '本年度', previous_period: '前一等长日期窗', physical: '管理物理进度' }
+const roles: Record<NarrativeMeasurement['role'], string> = { task_target_quantity: '目标量', approved_net_quantity: '批准净量', priced_amount: '已计价金额', entries_without_price: '缺价范围',
+  internal_value: '内部产值', internal_value_known_subtotal: '内部产值已知小计', physical_actual_percent: '实际', physical_planned_percent: '同日期权威计划',
+  physical_comparison_actual_percent: '同日期实际', physical_gap_pp: '同日期偏差', physical_coverage_percent: '权重数据覆盖率', physical_known_subscope_percent: '已知子范围实际' }
+const sources: Record<string, string> = { real_capture: '现场采集', synthetic: '合成测试', demo: '演示', legacy_unknown: '来源待核',
+  historical_internal_value_plus_approved_net_actual: '历史原记录/期初与批准净增量', confirmed_physical_basis: '已确认物理基准及计划点' }
 const measurementLabel = (row: NarrativeMeasurement) => `${periods[row.period]}${roles[row.role]}`
-const measurementObject = (row: NarrativeMeasurement) => row.work_task_id ? row.object_name || '任务名称待核' : row.workpoint_id ? '当前报告部位范围' : '当前报告项目范围'
+const measurementObject = (row: NarrativeMeasurement) => row.role.startsWith('physical_') ? `${row.scope_name || '确认权重范围'} · 基准版本${row.basis_version ?? '待核'} · 截至${row.comparison_as_of || '待核'}` : row.work_task_id ? row.object_name || '任务名称待核' : row.workpoint_id ? '当前报告部位范围' : '当前报告项目范围'
 const measurementValue = (row: NarrativeMeasurement) => `${row.value} ${row.currency || ({ m3: 'm³', m2: 'm²' } as Record<string, string>)[row.unit || ''] || row.unit || ''}`.trim()
 const measurementSource = (row: NarrativeMeasurement) => row.source_kind ? sources[row.source_kind] || '来源待核' : row.role === 'entries_without_price' ? '全来源范围' : '来源待核'
 function amountNotes(claims: Claim[]) {
@@ -47,6 +50,8 @@ function MeasurementDetails({ row }: { row: NarrativeMeasurement }) {
     {row.role === 'approved_net_quantity' && <Typography variant="caption" color="text.secondary">批准账本净量包含撤销和更正，不等于业主计量认证。{row.metric_code !== 'quantity' ? '指标口径须另行核对。' : ''}</Typography>}
     {row.role === 'priced_amount' && <Typography variant="caption" color="text.secondary">按币种与资料来源单独列示，不换汇、不合计不同币种。{row.entries_without_price == null ? '缺价范围待核，不能视为完整金额。' : row.entries_without_price > 0 ? `${periods[row.period]}报告全范围有${row.entries_without_price}条缺单价或币种记录，金额仅列已计价部分；此缺口不归属于单一任务、来源或币种。` : '所列金额来自已计价账本，不等于支付或结算。'}</Typography>}
     {row.role === 'entries_without_price' && <Typography variant="caption" color="text.secondary">报告全范围缺单价或币种的记录条数，不归属于单一任务、来源或币种。</Typography>}
+    {row.role.startsWith('internal_value') && <Typography variant="caption" color="text.secondary">原粒度历史、期初和截点后批准净增量；年度与项目开累分别计算。{row.role === 'internal_value_known_subtotal' ? '完整产值未知，所列仅为已知小计。' : ''}内部产值不等于成本、支付或业主认证。</Typography>}
+    {row.role.startsWith('physical_') && <Typography variant="caption" color="text.secondary">按已确认权重及同日期计划点计算，不推算延期天数或完工日期。{row.role === 'physical_known_subscope_percent' ? '仅已知子范围，不能代替全范围进度。' : ''}</Typography>}
   </Stack>
 }
 type Selection = { kind: 'reference'; reference: Reference } | { kind: 'measurement'; measurement: NarrativeMeasurement; references: Reference[]; text: string }

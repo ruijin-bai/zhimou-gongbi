@@ -44,7 +44,7 @@ async def world(kind="weekly", *, reversal=False):
     factory = async_sessionmaker(engine, expire_on_commit=False)
     try:
         async with factory() as db:
-            project = Project(name="报告引用合成项目", code=uuid4().hex)
+            project = Project(name="报告引用合成项目", code=uuid4().hex, timezone="Africa/Lagos")
             other = Project(name="其他合成项目", code=uuid4().hex)
             pm = User(username=uuid4().hex, password_hash="synthetic", full_name="合成经理", role=UserRole.project_manager)
             tech = User(username=uuid4().hex, password_hash="synthetic", full_name="合成编制人", role=UserRole.technician)

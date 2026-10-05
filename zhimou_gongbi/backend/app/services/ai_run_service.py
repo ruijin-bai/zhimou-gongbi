@@ -8,7 +8,7 @@ from app.models.capture_record import CaptureRecord
 from app.models.fact_ledger import WorkTask, WorkTaskStatus
 from app.core.permissions import assert_project_access, check_permission
 from app.core.permission_codes import Permissions
-from app.core.exceptions import ForbiddenException, ConflictException, NotFoundException, AppException
+from app.core.exceptions import ForbiddenException, ConflictException, NotFoundException, AppException, ValidationException
 from app.core.time_utils import utcnow_naive, project_date, project_day_bounds
 from app.services.capture_service import digest, same
 from app.services.capture_ai_validation import PROMPT_VERSION, SCHEMA_VERSION, SYSTEM, prompt_for
@@ -36,9 +36,16 @@ class AIRunService:
 
     @staticmethod
     async def budget(db, project, now=None):
+        if not project.timezone:
+            raise ValidationException('项目时区待配置，AI日额度暂不可计算；人工流程仍可用')
         policy = await db.get(AIProjectBudget,project.id)
         now = now or utcnow_naive()
-        start,end = project_day_bounds(project_date(now,project.timezone),project.timezone)
+        from zoneinfo import ZoneInfoNotFoundError
+        try:
+            day=project_date(now,project.timezone)
+            start,end = project_day_bounds(day,project.timezone)
+        except (ZoneInfoNotFoundError,TypeError,ValueError):
+            raise ValidationException('项目时区无效，AI日额度暂不可计算；人工流程仍可用') from None
         calls,tokens = (await db.execute(select(func.coalesce(func.sum(AIRun.calls_reserved),0),
             func.coalesce(func.sum(AIRun.tokens_reserved),0)).where(AIRun.project_id==project.id,
                 AIRun.created_at>=start,AIRun.created_at<end))).one()
@@ -46,7 +53,7 @@ class AIRunService:
             'daily_calls':policy.daily_calls if policy else 40,
             'daily_reserved_tokens':policy.daily_reserved_tokens if policy else 100000,
             'used_calls_or_reservations':calls,'reserved_tokens':tokens,
-            'day':project_date(now,project.timezone).isoformat(),'timezone':project.timezone,
+            'day':day.isoformat(),'timezone':project.timezone,
             'token_basis':'实际usage已知则使用；未知时按提示UTF8字节加输出上限保守预留，不代表实际消费'}
 
     @staticmethod
@@ -105,19 +112,29 @@ class AIRunService:
             CaptureRecord.project_id==project.id,CaptureRecord.created_by==user.id,CaptureRecord.status=='committed',
             CaptureRecord.occurrence_date==data.occurrence_date,CaptureRecord.raw_text==data.raw_text)
             .order_by(CaptureRecord.created_at.desc()).limit(3))).scalars()]
+        return await AIRunService.enqueue(db,project,user,data.request_id,request_hash,'capture_extract',snapshot,
+            SYSTEM,prompt_for(snapshot),PROMPT_VERSION,SCHEMA_VERSION,MAX_OUTPUT_TOKENS)
+
+    @staticmethod
+    async def enqueue(db,project,user,request_id,request_hash,capability,snapshot,system,prompt,prompt_version,schema_version,max_output_tokens):
+        """Caller holds the project row lock and validates scope before enqueueing."""
+        previous=(await db.execute(select(AIRun).where(AIRun.project_id==project.id,AIRun.actor_id==user.id,
+            AIRun.capability==capability,AIRun.request_id==request_id))).scalar_one_or_none()
+        if previous:
+            if previous.request_sha256!=request_hash: raise ConflictException('同一AI请求标识已用于不同输入')
+            return previous
         input_hash=digest(snapshot)
         cached=(await db.execute(select(AIRun).where(AIRun.project_id==project.id,AIRun.actor_id==user.id,
-            AIRun.capability=='capture_extract',AIRun.input_sha256==input_hash,
+            AIRun.capability==capability,AIRun.input_sha256==input_hash,
             AIRun.state.in_(['queued','running','succeeded']),AIRun.reused_run_id.is_(None)).order_by(AIRun.created_at).limit(1))).scalar_one_or_none()
-        prompt=prompt_for(snapshot)
-        reservation=2*(len((SYSTEM+prompt).encode('utf-8'))+MAX_OUTPUT_TOKENS)
+        reservation=2*(len((system+prompt).encode('utf-8'))+max_output_tokens)
         budget=await AIRunService.budget(db,project)
         if not cached and (not budget['enabled'] or budget['used_calls_or_reservations']+2>budget['daily_calls']
             or budget['reserved_tokens']+reservation>budget['daily_reserved_tokens']):
             raise AppException('项目AI日额度已用完，仍可人工填写',code=429,data={'error_code':'quota_exceeded'})
-        run=AIRun(project_id=project.id,actor_id=user.id,capability='capture_extract',request_id=data.request_id,
-            request_sha256=request_hash,input_sha256=input_hash,input_snapshot=snapshot,provider=provider_name,model=model,
-            prompt_version=PROMPT_VERSION,prompt_sha256=digest({'system':SYSTEM,'prompt':prompt}),schema_version=SCHEMA_VERSION,
+        run=AIRun(project_id=project.id,actor_id=user.id,capability=capability,request_id=request_id,
+            request_sha256=request_hash,input_sha256=input_hash,input_snapshot=snapshot,provider=snapshot.get('provider'),model=snapshot.get('model'),
+            prompt_version=prompt_version,prompt_sha256=digest({'system':system,'prompt':prompt}),schema_version=schema_version,
             calls_reserved=0 if cached else 2,tokens_reserved=0 if cached else reservation,
             reused_run_id=cached.id if cached else None,state=cached.state if cached else 'queued',
             output=cached.output if cached else None,finished_at=cached.finished_at if cached else None,attempts=0)
