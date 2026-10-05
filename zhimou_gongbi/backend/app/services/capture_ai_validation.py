@@ -89,7 +89,10 @@ def unit_in_text(unit, text):
 
 def resolve_date(raw, selected_date):
     dates = set()
-    for year, month, day in re.findall(r'(?:(\d{4})[年/-])?(\d{1,2})[月/-](\d{1,2})(?:日|号)?', raw):
+    pattern=r'(?<![A-Za-z0-9])(?:(\d{4})[年/-])?(\d{1,2})[月/](\d{1,2})(?:日|号)?(?![A-Za-z0-9])'
+    matches=re.findall(pattern,raw)
+    matches+=re.findall(r'(?<![A-Za-z0-9-])(\d{4})-(\d{1,2})-(\d{1,2})(?![A-Za-z0-9-])',raw)
+    for year, month, day in matches:
         try:
             dates.add(date(int(year) if year else selected_date.year, int(month), int(day)))
         except ValueError:

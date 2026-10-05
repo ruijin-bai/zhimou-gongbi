@@ -51,6 +51,9 @@ def test_ambiguous_amount_shared_total_and_date_are_not_invented():
     assert all(item['quantity'] is None for item in validated(raw,data)['items'])
     assert validated('昨天完成80方',payload('昨天完成80方','80','方'))['occurrence_date']=='2026-09-30'
     assert validated('9月30日和10月1日完成80方',payload('9月30日和10月1日完成80方','80','方',quantity_text='80方'))['date_ambiguous']
+    for raw,expected in [('2026-09-30 完成80方','2026-09-30'),('2026/09/30 完成80方','2026-09-30'),
+        ('编号 abc-12-34-def 完成80方','2026-10-01')]:
+        assert validated(raw,payload(raw,'80','方',quantity_text='80方'))['occurrence_date']==expected
 
 
 @pytest.mark.parametrize('change',[{'quantity':'81'},{'unit':'t'},{'quantity_span':None},{'confidence':.99},

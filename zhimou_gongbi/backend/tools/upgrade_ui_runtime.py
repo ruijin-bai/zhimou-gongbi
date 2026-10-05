@@ -1,4 +1,4 @@
-"""Real API against a new isolated test DB. No seed.py, uploads, business DB or provider."""
+"""Real API in a dedicated isolated DB; optional explicitly labelled local protocol fixture."""
 import asyncio
 import json
 import os
@@ -23,6 +23,12 @@ os.environ.update(DATABASE_URL=url, ZHIMOU_JWT_SECRET=uuid.uuid4().hex + uuid.uu
     HISTORICAL_IMPORT_APPLY_ENABLED="true" if '--historical-import' in sys.argv else "false",
     UPLOAD_DIR=str(Path('../../.runtime/upgrade-ui-uploads').resolve()))
 Path(os.environ['UPLOAD_DIR']).mkdir(parents=True, exist_ok=True)
+text_fixture = '--text-conformance' in sys.argv
+if text_fixture:
+    from upgrade_text_conformance import MODEL,start
+    text_server=start()
+    os.environ.update(AI_PROVIDER='jiaorong',AI_MODEL=MODEL,AI_API_KEY='isolated-nonsecret-conformance',
+        AI_API_BASE_URL='http://127.0.0.1:8161/v1')
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from alembic import command
@@ -48,7 +54,7 @@ async def fixture():
         db.add_all([project, *users]); await db.flush()
         for user in users:
             db.add(UserProjectLink(user_id=user.id, project_id=project.id))
-        point = Workpoint(project_id=project.id, name='隔离填筑部位', quantity_unit='m3')
+        point = Workpoint(project_id=project.id, name='隔离填筑部位', location='K1+200', quantity_unit='m3')
         db.add(point); await db.flush()
         task = WorkTask(project_id=project.id, workpoint_id=point.id, process_code='FILL', process_name='隔离填筑任务',
             owner_id=users[0].id, unit='m3', unit_price=10, currency='USD', target_quantity=100, source_kind='synthetic')
@@ -56,6 +62,7 @@ async def fixture():
         result = {'database': name, 'db_port': 55439, 'api_port': 8160, 'project_id': str(project.id),
             'task_id': str(task.id), 'users': {user.role.value if hasattr(user.role, 'value') else user.role: str(user.id) for user in users},
             'business_database_modified': False, 'fixture': 'synthetic test records; no historical or business inputs'}
+        result['text_conformance_fixture']=text_fixture
     await engine.dispose()
     output = Path('../../.runtime/upgrade-ui.json')
     output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
