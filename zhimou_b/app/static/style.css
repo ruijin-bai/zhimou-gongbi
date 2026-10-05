@@ -163,3 +163,42 @@ table.t tr.click { cursor: pointer; } table.t tr.click:hover td { background: #f
   .item input.cell.num { text-align: left; }
   table.t { font-size: 13px; }
 }
+
+/* v2 */
+.side nav .grp { padding: 14px 18px 4px; font-size: 11px; color: #6f86a0; letter-spacing: 1px; }
+.tip { position: absolute; top: 0; background: #18212f; color: #fff; font-size: 12px; padding: 6px 9px; border-radius: 6px; pointer-events: none; white-space: nowrap; z-index: 5; }
+.voice { display: flex; align-items: center; gap: 12px; }
+.mic { width: 64px; height: 64px; border-radius: 50%; border: none; background: linear-gradient(135deg, #0d5ea8, #5b3fb5); color: #fff; font-size: 26px; cursor: pointer; flex-shrink: 0; box-shadow: 0 4px 14px rgba(13,94,168,.35); }
+.mic.on { background: var(--red); animation: pulse 1.2s infinite; }
+.mic.busy { opacity: .6; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(198,40,40,.5); } 70% { box-shadow: 0 0 0 14px rgba(198,40,40,0); } 100% { box-shadow: 0 0 0 0 rgba(198,40,40,0); } }
+.qcard { border: 1px solid #e0d8f7; background: #faf8ff; border-radius: 10px; padding: 10px 12px; }
+.qcard + .qcard { margin-top: 8px; }
+.opts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.opt { border: 1px solid #cfc3f2; background: #fff; color: var(--violet); border-radius: 16px; padding: 5px 12px; font-size: 14px; cursor: pointer; }
+.opt.on { background: var(--violet); color: #fff; border-color: var(--violet); }
+.readrow { padding: 6px 0; border-bottom: 1px dashed #edf0f4; font-size: 14px; }
+.readrow:last-child { border-bottom: none; }
+.task { display: flex; gap: 10px; align-items: flex-start; }
+.task img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
+.hero-num { font-size: 40px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.queue-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid #eef0f3; cursor: pointer; }
+.queue-item:last-child { border-bottom: none; }
+.queue-item:hover { background: #fafbfd; }
+.lv-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; flex-shrink: 0; }
+.lv-dot.high { background: var(--red); } .lv-dot.medium { background: var(--orange); } .lv-dot.low { background: #d6b300; } .lv-dot.info { background: var(--brand); }
+.agent-card .ic { font-size: 26px; }
+.cockpit { background: #0b1726; color: #e6edf5; min-height: 100vh; padding: 20px 24px; }
+.cockpit .card, .cockpit .kpi { background: #13243a; box-shadow: none; color: #e6edf5; border: 1px solid #1e3552; }
+.cockpit .muted, .cockpit .kpi .l { color: #8fa6bf; }
+.cockpit h1 { font-size: 24px; } .cockpit h2 { color: #cfe0f2; }
+.cockpit table.t th { background: transparent; color: #8fa6bf; border-color: #1e3552; } .cockpit table.t td { border-color: #1a2e47; }
+.cockpit .chip { background: #1e3552; color: #cfe0f2; }
+.cockpit .chip.red { background: #4a1b20; color: #ff8a8a; } .cockpit .chip.green { background: #12392a; color: #6fd39b; } .cockpit .chip.yellow { background: #3d3412; color: #f2d25c; } .cockpit .chip.orange { background: #43280f; color: #ffb36b; }
+.cockpit .hero-num { font-size: 46px; }
+.brief-item { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(127,140,160,.18); }
+.brief-item:last-child { border-bottom: none; }
+.cockpit.full { position: fixed; inset: 0; z-index: 60; overflow: auto; }
+.main.wide { max-width: none; padding: 0; background: #0b1726; min-height: 100vh; }
+.cockpit .btn { background: #1e3552; color: #cfe0f2; border-color: #2a4a70; }
+@media (max-width: 860px) { .main .cockpit { margin: -12px; padding: 14px 12px 90px; } .cockpit .hero-num { font-size: 34px; } }

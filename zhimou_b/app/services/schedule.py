@@ -43,17 +43,20 @@ def build_network(conn, project_id: int, as_of: date) -> dict | None:
         factor, basis = 1.0, "P6尚需工期"
         if started and not done:
             p0 = a["phys_pct"] or 0.0
-            first = _d(st.get("first_date"))
+            first = _d(a["act_start"]) or _d(st.get("first_date"))
             last = _d(st.get("pct_date"))
-            if st.get("pct") is not None and last and first and pct > p0:
-                elapsed = max(1, (last - max(dd, _d(a["act_start"]) or dd)).days + 1)
-                rate = (pct - p0) / elapsed                       # 实测 %/天
-                planned_rate = (100 - p0) / max(1.0, remain)  # P6 尚需工期隐含的 %/天
-                if rate > 0:
-                    remain = min((100 - pct) / rate, max(remain, 1.0) * 5)
-                    basis = f"日志实测工效 {rate:.1f}%/天"
-                    if planned_rate:
-                        factor = round(planned_rate / rate, 2)
+            if st.get("pct") is not None and pct > p0:
+                remain = max(1.0, orig * (1 - pct / 100)) if orig else remain  # 以日志最新累计%重算尚需工期
+            if st.get("pct") is not None and last and first and pct > p0 and st.get("reports", 0) >= 3:
+                elapsed = max(1, (last - max(dd, first)).days + 1)
+                if elapsed >= 3:
+                    rate = (pct - p0) / elapsed                    # 实测 %/天（自实际开工起）
+                    planned_rate = 100.0 / max(1.0, orig) if orig else None
+                    if rate > 0:
+                        remain = min((100 - pct) / rate, max(1.0, orig * (1 - pct / 100)) * 3)
+                        basis = f"日志实测工效 {rate:.1f}%/天"
+                        if planned_rate:
+                            factor = round(planned_rate / rate, 2)
             elif pct > 0 and remain <= 0:
                 remain = max(1.0, orig * (1 - pct / 100))
         nodes[code] = {

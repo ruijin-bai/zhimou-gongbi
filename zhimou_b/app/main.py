@@ -230,6 +230,7 @@ def update_user(uid: int, body: UserIn, user=Depends(admin), conn=Depends(db)):
 class ProjectIn(BaseModel):
     name: str
     thresholds: dict[str, float] = {}
+    workdays_per_week: float | None = Field(None, ge=5, le=7)
 
 
 @app.put("/api/project")
@@ -237,6 +238,8 @@ def update_project(body: ProjectIn, user=Depends(admin), conn=Depends(db)):
     p = one(conn, "SELECT * FROM projects WHERE id=?", (user["project_id"],))
     cfg = loads(p["config_json"], {})
     cfg["thresholds"] = {k: float(v) for k, v in body.thresholds.items() if k in prog_svc.DEFAULT_THRESHOLDS}
+    if body.workdays_per_week:
+        cfg["workdays_per_week"] = body.workdays_per_week
     conn.execute("UPDATE projects SET name=?, config_json=? WHERE id=?", (body.name.strip() or p["name"], dumps(cfg), p["id"]))
     audit(conn, user["id"], "project.update", f"project:{p['id']}", dumps(cfg))
     return {"ok": True, "thresholds": prog_svc.thresholds(conn, p["id"])}
@@ -706,8 +709,16 @@ class ReportIn(BaseModel):
 
 
 def report_view(r: dict) -> dict:
+    from .ai import report_agent
+    facts = loads(r["facts_json"])
+    tpl = facts.get("template") or report_agent.default_template(r["kind"])
+    tables = {}
+    for sec in tpl["sections"]:
+        if sec.get("table"):
+            h, rows = report_svc.table_rows(facts, sec["table"])
+            tables[sec["key"]] = {"headers": h, "rows": rows}
     return {**{k: r[k] for k in ("id", "kind", "period_start", "period_end", "status", "created_at", "gen_seconds", "ai_run_id")},
-            "facts": loads(r["facts_json"]), "narrative": loads(r["narrative_json"], {}), "number_check": loads(r["number_check_json"], [])}
+            "facts": facts, "template": tpl, "tables": tables, "narrative": loads(r["narrative_json"], {}), "number_check": loads(r["number_check_json"], [])}
 
 
 @app.post("/api/reports")
@@ -1007,6 +1018,12 @@ def get_tpl(kind: str, user=Depends(viewer), conn=Depends(db)):
     if kind not in ("week", "month"):
         raise HTTPException(404, "模板不存在")
     return report_svc.get_template(conn, user["project_id"], kind)
+
+
+@app.delete("/api/reports/template/{kind}")
+def del_tpl(kind: str, user=Depends(admin), conn=Depends(db)):
+    conn.execute("DELETE FROM knowledge WHERE project_id=? AND kind='report_template' AND key=?", (user["project_id"], kind))
+    return {"ok": True}
 
 
 @app.put("/api/reports/template/{kind}")

@@ -27,8 +27,9 @@ def kpis(conn, project_id: int, day: date) -> dict:
     ms = (fc or {}).get("milestones", [])
     next_ms = next((m for m in ms if m["p6_date"] and m["p6_date"] >= d), ms[0] if ms else None)
     ov = output.overview(conn, project_id)
-    wk = ov["series"][-1] if ov["series"] else {}
-    prev = ov["series"][-2] if len(ov["series"]) > 1 else {}
+    # 本周未过完时，主数取上一个完整周
+    wk = ov["series"][-2] if len(ov["series"]) > 1 else {}
+    prev = ov["series"][-3] if len(ov["series"]) > 2 else {}
     pending = one(conn, "SELECT COUNT(*) n FROM logs WHERE project_id=? AND status='submitted' AND mode='ai'", (project_id,))["n"]
     imp = p6.current_import(conn, project_id)
     return {
@@ -114,6 +115,8 @@ def decision_queue(conn, project_id: int, limit: int = 30) -> list[dict]:
         if f["agent"] == "quality" and f["kind"] == "qc_reminder":
             continue
         if f["agent"] == "safety" and f["level"] not in ("high",) and not f["overdue"] and f["status"] != "rectifying":
+            continue
+        if f["level"] in ("low", "info") and not f["overdue"]:
             continue
         q.append({"type": "finding", "id": f["id"], "agent": f["agent_name"], "level": f["level"] if f["level"] != "info" else "low",
                   "title": f["title"], "detail": ("已超期 · " if f["overdue"] else "") + f["status_name"] + (f" · {f['assignee']}" if f["assignee"] else ""),

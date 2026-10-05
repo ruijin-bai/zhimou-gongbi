@@ -1,121 +1,3 @@
-/* 智眸工笔 B 版前端：Vue 3（免构建），哈希路由。 */
-const { createApp, reactive, ref, computed, onMounted, onUnmounted, watch, nextTick } = Vue;
-
-// ---------------------------------------------------------------------------- 基础
-const store = reactive({ me: null, route: { name: "", params: {} }, toast: null, viewer: null });
-
-function toast(msg, err = false) {
-  store.toast = { msg, err };
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => (store.toast = null), err ? 5000 : 2500);
-}
-
-async function api(method, url, body, opts = {}) {
-  const init = { method, headers: { "x-zb": "1" }, credentials: "same-origin" };
-  if (body instanceof FormData) init.body = body;
-  else if (body !== undefined) { init.body = JSON.stringify(body); init.headers["Content-Type"] = "application/json"; }
-  const res = await fetch(url, init);
-  if (res.status === 401 && !opts.quiet) { store.me = null; go("login"); throw new Error("请先登录"); }
-  if (opts.raw) return res;
-  let data = null;
-  try { data = await res.json(); } catch (_) { data = null; }
-  if (!res.ok) {
-    let msg = data && data.detail ? data.detail : `请求失败（${res.status}）`;
-    if (Array.isArray(msg)) msg = msg.map((m) => m.msg).join("；");
-    const e = new Error(msg); e.status = res.status; throw e;
-  }
-  return data;
-}
-const GET = (u, o) => api("GET", u, undefined, o);
-const POST = (u, b, o) => api("POST", u, b === undefined ? {} : b, o);
-const PUT = (u, b) => api("PUT", u, b);
-const DEL = (u) => api("DELETE", u);
-
-function go(name, params = {}) {
-  const q = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
-  location.hash = `#/${name}${q ? "?" + q : ""}`;
-}
-function parseRoute() {
-  const h = location.hash.replace(/^#\/?/, "");
-  const [name, qs] = h.split("?");
-  const params = {};
-  (qs || "").split("&").filter(Boolean).forEach((p) => { const [k, v] = p.split("="); params[k] = decodeURIComponent(v || ""); });
-  store.route = { name: name || "", params };
-}
-window.addEventListener("hashchange", parseRoute);
-
-const isMgr = () => store.me && ["manager", "admin"].includes(store.me.user.role);
-const fmtDT = (s) => (s ? s.replace("T", " ").slice(0, 16) : "");
-const fmtN = (v, d = 1) => (v === null || v === undefined || v === "" ? "—" : (+v).toFixed(d).replace(/\.0+$/, ""));
-const pct = (v) => (v === null || v === undefined ? "—" : `${fmtN(v * 100)}%`);
-const today = () => (store.me ? store.me.today : new Date().toISOString().slice(0, 10));
-const LEVEL = { red: "红色", orange: "橙色", yellow: "黄色" };
-const STATUS = { draft: "草稿", submitted: "待审核", approved: "已审核", returned: "已退回", none: "未填" };
-const STATUS_CHIP = { draft: "", submitted: "blue", approved: "green", returned: "red", none: "orange" };
-const ALERT_STATUS = { open: "待处理", confirmed: "已确认", false_alarm: "误报", closed: "已关闭" };
-const ISSUE_TYPES = ["安全", "质量", "材料", "设备", "人员", "天气", "图纸", "外部", "其他"];
-const SRC_NAME = { V: "口述", PLAN: "P6计划", Y: "昨日日志" };
-const clone = (o) => JSON.parse(JSON.stringify(o));
-function lsGet(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } }
-function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* 隐私模式忽略 */ } }
-function lsDel(k) { try { localStorage.removeItem(k); } catch (_) { /* ignore */ } }
-
-// ---------------------------------------------------------------------------- 日志栏目定义
-const SECTIONS = [
-  { key: "works", title: "施工内容", cols: [
-    { k: "part", label: "部位", w: 110 }, { k: "process", label: "工序", w: 120 }, { k: "desc", label: "内容", grow: true },
-    { k: "activity_code", label: "P6作业", type: "act", w: 130 }] },
-  { key: "progress", title: "完成工程量（回填P6进度）", cols: [
-    { k: "activity_code", label: "P6作业", type: "act", grow: true }, { k: "qty", label: "今日完成量", type: "num" },
-    { k: "unit", label: "单位", w: 60 }, { k: "pct", label: "累计%", type: "num" }, { k: "note", label: "备注", w: 120 }] },
-  { key: "labor", title: "人员投入", cols: [{ k: "trade", label: "工种", grow: true }, { k: "count", label: "人数", type: "num" }] },
-  { key: "machinery", title: "机械投入", cols: [{ k: "name", label: "机械", grow: true }, { k: "count", label: "台数", type: "num" }, { k: "status", label: "状态", w: 80 }] },
-  { key: "materials", title: "材料", cols: [{ k: "name", label: "材料", grow: true }, { k: "action", label: "类别", w: 70 }, { k: "qty", label: "数量", type: "num" }, { k: "unit", label: "单位", w: 60 }] },
-  { key: "issues", title: "质量安全及问题", cols: [
-    { k: "type", label: "类型", type: "sel", opts: ISSUE_TYPES, w: 76 }, { k: "severity", label: "等级", type: "sel", opts: ["高", "中", "低"], w: 60 },
-    { k: "desc", label: "问题", grow: true }, { k: "measure", label: "措施", w: 160 }, { k: "activity_code", label: "影响作业", type: "act", w: 120 }] },
-  { key: "tomorrow", title: "次日计划", cols: [{ k: "desc", label: "计划", grow: true }, { k: "activity_code", label: "P6作业", type: "act", w: 130 }] },
-];
-function blankRow(sec) {
-  const r = { sources: [] };
-  sec.cols.forEach((c) => (r[c.k] = c.type === "num" ? null : c.type === "sel" ? c.opts[0] : ""));
-  if (sec.key === "issues") { r.type = "其他"; r.severity = "中"; }
-  return r;
-}
-
-// ---------------------------------------------------------------------------- 通用组件
-const SrcChips = {
-  props: ["sources", "photos"],
-  template: `<span><span v-for="s in sources || []" :key="s" :class="['src', s.startsWith('P') && s !== 'PLAN' ? '' : s]"
-      :title="title(s)" @click.stop="open(s)">{{ s === 'PLAN' ? '计划' : s === 'V' ? '口述' : s === 'Y' ? '昨日' : s }}</span></span>`,
-  methods: {
-    title(s) { return SRC_NAME[s] || `照片 ${s}`; },
-    open(s) { const i = /^P(\d+)$/.exec(s); if (i && this.photos && this.photos[+i[1] - 1]) store.viewer = this.photos[+i[1] - 1].url; },
-  },
-};
-
-const LevelChip = { props: ["level"], template: `<span :class="['chip', level]">{{ LEVEL[level] || level }}</span>`, data: () => ({ LEVEL }) };
-
-// ---------------------------------------------------------------------------- 登录
-const Login = {
-  template: `<div class="login-wrap"><form class="login" @submit.prevent="submit">
-    <h1>智眸·工笔</h1><div class="sub">现场影像驱动的施工日志与P6进度预警平台</div>
-    <div class="field"><label class="f">账号</label><input class="in" v-model.trim="u" autocomplete="username" autofocus></div>
-    <div class="field"><label class="f">密码</label><input class="in" type="password" v-model="p" autocomplete="current-password"></div>
-    <button class="btn primary big block mt2" :disabled="busy">{{ busy ? '登录中…' : '登录' }}</button>
-    <div class="tiny muted mt" style="text-align:center">内部数据仅经中国交建交融大模型处理</div></form></div>`,
-  data: () => ({ u: "", p: "", busy: false }),
-  methods: {
-    async submit() {
-      this.busy = true;
-      try { await POST("/api/login", { username: this.u, password: this.p }); await loadMe(); go(isMgr() ? "dash" : "today"); }
-      catch (e) { toast(e.message, true); } finally { this.busy = false; }
-    },
-  },
-};
-
-async function loadMe() { store.me = await GET("/api/me", { quiet: true }); }
-
 // ---------------------------------------------------------------------------- 日志编辑/查看
 const LogEditor = {
   components: { SrcChips },
@@ -209,6 +91,16 @@ const LogEditor = {
       <textarea class="in" v-if="editable" v-model="content.notes" @input="touch" rows="2"></textarea><div v-else class="pre small">{{ content.notes || '无' }}</div></div>
   </div>
 
+  <div class="grid g2 stack mt" v-if="!editable">
+    <div class="ai-box" v-if="log.dq"><div class="hd">🧾 数据审核Agent 预审 · {{ log.dq.score }} 分</div>
+      <span :class="['chip', {low: 'green', medium: 'orange', high: 'red'}[log.dq.risk]]">{{ {low: '低风险，可直接通过', medium: '有待核实项', high: '高风险'}[log.dq.risk] }}</span>
+      <div class="small mt">{{ log.dq.summary }}</div><div class="small" v-for="(f, i) in log.dq.focus" :key="i">· 重点核实：{{ f }}</div>
+      <div class="tiny muted mt" v-for="(c, i) in log.dq.checks" :key="'c' + i">[{{ c.source }}] {{ c.message }}</div></div>
+    <div class="card" v-if="(log.hazards && log.hazards.length) || (log.qa && log.qa.length)">
+      <div v-if="log.hazards.length"><h3>🦺 照片隐患 {{ log.hazards.length }}</h3>
+        <div class="small" v-for="h in log.hazards" :key="h.id" style="cursor:pointer" @click="go('finding', {id: h.id})">{{ h.level_name }} · {{ h.title }}（{{ h.status_name }}）</div></div>
+      <div v-if="log.qa.length" class="mt"><h3>AI 问答</h3><div class="small" v-for="(q, i) in log.qa" :key="i">问：{{ q.question }} <b>答：{{ q.answer || '未回答' }}</b></div></div></div>
+  </div>
   <div class="card mt" v-if="!editable">
     <div class="small muted">提交：{{ fmtDT(log.submitted_at) || '—' }} · 编写用时 {{ log.edit_seconds ? mmss(log.edit_seconds) : '—' }}
       <span v-if="log.edit_ratio !== null"> · 相对AI草稿修改率 {{ pct(log.edit_ratio) }}</span>
@@ -225,7 +117,7 @@ const LogEditor = {
   </div>
 </div>
 <div v-else class="empty">加载中…</div>`,
-  data: () => ({ log: null, content: null, voice: "", weather: "", dirty: false, saving: false, drafting: false, draftSec: 0,
+  data: () => ({ log: null, content: null, voice: "", weather: "", dirty: false, go, saving: false, drafting: false, draftSec: 0,
     uploading: false, submitting: false, active: 0, note: "", timer: null, saveT: null, store, SECTIONS, STATUS, STATUS_CHIP }),
   computed: {
     editable() { return this.log && this.log.editable; },
@@ -349,43 +241,6 @@ const LogList = {
   created() { this.status = isMgr() ? "submitted" : ""; },
   mounted() { this.load(); },
   methods: { go, isMgr, pct, async load() { this.items = await GET(`/api/logs?status=${this.status}`); } },
-};
-
-// ---------------------------------------------------------------------------- 工作台
-const Dashboard = {
-  components: { LevelChip },
-  template: `<div v-if="d">
-  <div class="row between wrap mb"><h1>项目工作台</h1><span class="muted small">{{ d.day }}<span v-if="d.p6"> · P6 数据日期 {{ d.p6.data_date }}</span></span></div>
-  <div class="banner info" v-if="!d.p6">尚未导入 P6 计划。请到「P6计划」导入 .xer，日志才能挂接作业并启用关键路径预警。</div>
-  <div class="grid g4">
-    <div class="kpi"><div class="v">{{ submitted }}/{{ d.tech_count }}</div><div class="l">今日已交日志</div></div>
-    <div class="kpi" @click="go('logs')" style="cursor:pointer"><div class="v">{{ d.pending_review }}</div><div class="l">待审核</div></div>
-    <div class="kpi red" @click="go('alerts')" style="cursor:pointer"><div class="v">{{ d.alerts.red || 0 }}</div><div class="l">红色预警</div></div>
-    <div class="kpi orange" @click="go('alerts')" style="cursor:pointer"><div class="v">{{ (d.alerts.orange || 0) + (d.alerts.yellow || 0) }}</div><div class="l">橙/黄预警</div></div>
-  </div>
-  <div class="grid g2 stack mt">
-    <div class="card"><h2>今日日志</h2>
-      <table class="t"><tbody><tr v-for="r in d.roster" :key="r.id" :class="{click: r.log_id}" @click="r.log_id && go('log', {id: r.log_id})">
-        <td>{{ r.name }}</td><td class="muted small">{{ r.scope || '全部' }}</td>
-        <td><span :class="['chip', STATUS_CHIP[r.status]]">{{ STATUS[r.status] }}</span></td><td class="small muted">{{ fmtDT(r.submitted_at).slice(11) }}</td></tr>
-        <tr v-if="!d.roster.length"><td class="empty">尚无技术员账号</td></tr></tbody></table>
-      <div class="mt"><div class="tiny muted">近14天提交情况</div>
-        <div class="bars mt"><div v-for="t in d.trend" :key="t.log_date" :title="t.log_date + ' ' + t.done + '/' + d.tech_count">
-          <i :style="{height: (d.tech_count ? Math.min(100, t.done / d.tech_count * 100) : 0) + '%'}"></i></div></div></div>
-    </div>
-    <div class="card"><div class="row between"><h2>需关注的作业</h2><a class="small" @click="go('alerts')">全部预警 →</a></div>
-      <div class="empty small" v-if="!d.watch.length">{{ d.p6 ? '当前没有触发阈值的作业' : '—' }}</div>
-      <table class="t" v-else><thead><tr><th>作业</th><th>判定</th><th class="right">滞后</th><th class="right">浮时</th></tr></thead>
-        <tbody><tr v-for="w in d.watch" :key="w.code" class="click" @click="go('plan', {q: w.code})">
-          <td><b>{{ w.code }}</b> {{ w.name }}</td><td><level-chip :level="w.level"></level-chip> <span class="small">{{ w.rule }}</span></td>
-          <td class="right">{{ fmtN(w.slip) }}天</td><td class="right">{{ fmtN(w.float) }}天</td></tr></tbody></table>
-      <div class="row mt"><button class="btn" @click="go('ask')">问工笔</button><button class="btn" @click="go('reports')">生成周报</button></div>
-    </div>
-  </div></div><div v-else class="empty">加载中…</div>`,
-  data: () => ({ d: null, STATUS, STATUS_CHIP }),
-  computed: { submitted() { return this.d.roster.filter((r) => ["submitted", "approved"].includes(r.status)).length; } },
-  async mounted() { this.d = await GET("/api/dashboard"); },
-  methods: { go, fmtDT, fmtN },
 };
 
 // ---------------------------------------------------------------------------- 预警
@@ -547,7 +402,7 @@ const Reports = {
       <td>{{ r.gen_seconds }}s</td><td class="small muted">{{ fmtDT(r.created_at) }}</td></tr>
       <tr v-if="!items.length"><td colspan="6" class="empty">暂无报表</td></tr></tbody></table></div></div>`,
   data: () => ({ items: [], kind: "week", ref: "", busy: false, sec: 0 }),
-  mounted() { this.ref = today(); this.load(); },
+  mounted() { const d = new Date(today()); d.setDate(d.getDate() - 1); this.ref = d.toISOString().slice(0, 10); this.load(); },
   methods: {
     go, isMgr, fmtDT,
     async load() { this.items = await GET("/api/reports"); },
@@ -561,35 +416,38 @@ const Reports = {
 
 const ReportView = {
   props: ["id"],
-  template: `<div v-if="r"><div class="row between wrap mb"><div class="row"><a @click="go('reports')">←</a><h1>{{ f.project }} {{ r.kind === 'week' ? '周报' : '月报' }}</h1></div>
+  template: `<div v-if="r"><div class="row between wrap mb"><div class="row"><a @click="go('reports')">←</a><h1>{{ title }}</h1></div>
     <div class="row"><a class="btn" :href="'/api/reports/' + r.id + '/docx'">下载 Word</a>
       <template v-if="isMgr() && r.status !== 'published'"><button class="btn" @click="save('draft')">保存</button><button class="btn primary" @click="save('published')">审核发布</button></template></div></div>
-  <div class="muted small mb">{{ r.period_start }} ~ {{ r.period_end }} · 依据日志 {{ f.logs.count }} 份（应报 {{ f.logs.expected }}，当日及次日内提交 {{ f.logs.on_time }}）· 照片 {{ f.photos }} 张 · 生成用时 {{ r.gen_seconds }}s</div>
-  <div class="banner warn" v-if="r.number_check.length">数字守卫：叙述中以下数字未在统计事实中出现，请核实或删除 —— <b v-for="n in r.number_check" :key="n.field + n.number">{{ names[n.field] }}「{{ n.number }}」 </b></div>
-  <div class="card"><div class="ai-box"><div class="hd">交融大模型起草 · 人工审核</div>
-    <div class="field" v-for="k in keys" :key="k"><label class="f">{{ names[k] }}</label>
-      <textarea class="in" rows="3" v-model="nar[k]" :readonly="r.status === 'published' || !isMgr()"></textarea></div>
-    <div class="field"><label class="f">需协调事项（每行一条）</label><textarea class="in" rows="2" v-model="coord" :readonly="r.status === 'published' || !isMgr()"></textarea></div></div></div>
-  <div class="card scroll-x"><h2>进度完成情况（系统统计）</h2><table class="t"><thead><tr><th>作业</th><th>本期完成量</th><th class="right">期末累计</th><th class="right">期末计划</th><th class="right">偏差</th></tr></thead>
-    <tbody><tr v-for="p in f.progress" :key="p.code"><td><span v-if="p.critical" class="chip red">关键</span> <b>{{ p.code }}</b> {{ p.name }}</td>
-      <td>{{ p.qty.map(q => fmtN(q.qty, 2) + q.unit).join('、') || '—' }}</td><td class="right">{{ fmtN(p.end_pct) }}%</td><td class="right">{{ fmtN(p.plan_pct) }}%</td>
-      <td :class="['right', p.gap < 0 ? '' : '']" :style="{color: p.gap < 0 ? 'var(--red)' : ''}">{{ fmtN(p.gap) }}</td></tr></tbody></table></div>
-  <div class="grid g2 stack mt"><div class="card"><h2>人员机械（日均）</h2>
-      <div class="small" v-for="x in f.labor" :key="'l' + x.name">{{ x.name }}：{{ x.avg }} 人</div><div class="small" v-for="x in f.machinery" :key="'m' + x.name">{{ x.name }}：{{ x.avg }} 台</div></div>
-    <div class="card"><h2>问题记录</h2><div class="small" v-for="(i, n) in f.issues" :key="n"><a @click="go('log', {id: i.log_id})">L{{ i.log_id }}</a> {{ i.date }} {{ i.type }}/{{ i.severity }}：{{ i.desc }}</div>
-      <div class="empty small" v-if="!f.issues.length">无</div></div></div>
-  <div class="card"><h2>进度预警</h2><div class="small" v-for="a in f.alerts" :key="a.id"><a @click="go('alert', {id: a.id})">W{{ a.id }}</a> {{ a.level_name }} {{ a.title }}（{{ a.status_name }}）</div>
-    <div class="empty small" v-if="!f.alerts.length">无</div></div></div>`,
-  data: () => ({ r: null, nar: {}, coord: "", keys: ["overview", "progress", "issues", "risks", "next_plan"],
-    names: { overview: "一、总体情况", progress: "二、进度完成情况", issues: "三、质量安全及主要问题", risks: "四、进度风险与关键路径", next_plan: "五、下期工作重点" } }),
-  computed: { f() { return this.r.facts; } },
+  <div class="muted small mb">{{ r.period_start }} ~ {{ r.period_end }} · 依据日志 {{ f.logs.count }} 份（应报 {{ f.logs.expected }}）· 照片 {{ f.photos }} 张 · 生成 {{ r.gen_seconds }}s · 按项目模板逐栏撰写</div>
+  <div class="banner warn" v-if="nums.length">数字守卫：叙述中以下数字未在统计事实中出现，请核实或删除 —— <b v-for="n in nums" :key="n.field + n.number">{{ secTitle(n.field) }}「{{ n.number }}」 </b></div>
+  <div class="banner warn" v-if="tplIssues.length">模板检查：<span v-for="n in tplIssues" :key="n.field">{{ secTitle(n.field) }} {{ n.issue }}；</span></div>
+  <div class="card" v-for="sec in r.template.sections" :key="sec.key">
+    <div class="row between"><h2>{{ sec.title }}</h2><span class="tiny muted" v-if="sec.type === 'narrative'">{{ (nar[sec.key] || '').length }}/{{ sec.max_chars }} 字</span></div>
+    <div class="tiny muted mb">报表Agent 写作要求：{{ sec.instruction }}</div>
+    <textarea v-if="sec.type === 'narrative'" class="in" rows="3" v-model="nar[sec.key]" :readonly="r.status === 'published' || !isMgr()"></textarea>
+    <textarea v-else class="in" rows="2" v-model="lists[sec.key]" :readonly="r.status === 'published' || !isMgr()" placeholder="每行一条"></textarea>
+    <div class="scroll-x mt" v-if="r.tables[sec.key] && r.tables[sec.key].rows.length"><table class="t"><thead><tr><th v-for="h in r.tables[sec.key].headers" :key="h">{{ h }}</th></tr></thead>
+      <tbody><tr v-for="(row, i) in r.tables[sec.key].rows" :key="i"><td v-for="(c, j) in row" :key="j">{{ c }}</td></tr></tbody></table></div></div></div>`,
+  data: () => ({ r: null, nar: {}, lists: {} }),
+  computed: {
+    f() { return this.r.facts; },
+    title() { return (this.r.template.title || "{project} 施工报告").replace("{project}", this.f.project); },
+    nums() { return this.r.number_check.filter((x) => x.number); },
+    tplIssues() { return this.r.number_check.filter((x) => x.issue); },
+  },
   async mounted() { this.apply(await GET(`/api/reports/${this.id}`)); },
   methods: {
-    go, isMgr, fmtN,
-    apply(r) { this.r = r; this.nar = { ...r.narrative }; this.coord = (r.narrative.coordination || []).join("\n"); },
+    go, isMgr,
+    secTitle(k) { const s = this.r.template.sections.find((x) => x.key === k); return s ? s.title : k; },
+    apply(r) {
+      this.r = r; this.nar = {}; this.lists = {};
+      r.template.sections.forEach((s) => { if (s.type === "list") this.lists[s.key] = (r.narrative[s.key] || []).join("\n"); else this.nar[s.key] = r.narrative[s.key] || ""; });
+    },
     async save(status) {
-      try { this.apply(await PUT(`/api/reports/${this.id}`, { narrative: { ...this.nar, coordination: this.coord.split("\n").filter((x) => x.trim()) }, status }));
-        toast(status === "published" ? "已发布" : "已保存"); } catch (e) { toast(e.message, true); }
+      const narrative = { ...this.nar };
+      Object.entries(this.lists).forEach(([k, v]) => (narrative[k] = v.split("\n").filter((x) => x.trim())));
+      try { this.apply(await PUT(`/api/reports/${this.id}`, { narrative, status })); toast(status === "published" ? "已发布" : "已保存"); } catch (e) { toast(e.message, true); }
     },
   },
 };
@@ -620,7 +478,7 @@ const Ask = {
       if (last < text.length) out.push({ t: text.slice(last) });
       return out;
     },
-    openRef(ref) { if (/^L\d+$/.test(ref)) go("log", { id: ref.slice(1) }); else if (/^W\d+$/.test(ref)) go("alert", { id: ref.slice(1) }); else go("plan", { q: ref }); },
+    openRef(ref) { if (/^L\d+$/.test(ref)) go("log", { id: ref.slice(1) }); else if (/^W\d+$/.test(ref)) go("alert", { id: ref.slice(1) }); else go("progress", { tab: "plan", q: ref }); },
   },
 };
 
@@ -686,6 +544,10 @@ const Settings = {
       <span v-if="ai.reason" style="color:var(--red)"> · {{ ai.reason }}</span></div>
     <div class="small muted">视觉模型 {{ ai.vision_model }} · 文本模型 {{ ai.text_model }}（在服务器 .env 中配置，密钥不在界面显示）</div>
     <button class="btn mt" v-if="isAdmin" :disabled="testing" @click="test">{{ testing ? '测试中…' : '连通测试' }}</button> <span class="small">{{ testResult }}</span></div>
+  <div class="card" v-if="isAdmin"><h2>项目</h2><div class="row wrap"><label class="small">项目名称 <input class="in" style="width:260px;display:inline-block" v-model="pname"></label>
+    <label class="small">P6 日历每周工作天数 <input class="in" type="number" min="5" max="7" style="width:70px;display:inline-block" v-model.number="wpw"></label>
+    <button class="btn" @click="saveTh">保存</button></div></div>
+  <template-editor v-if="isAdmin"></template-editor>
   <div class="card" v-if="isAdmin"><h2>预警阈值</h2>
     <div class="grid g3"><div v-for="(v, k) in th" :key="k"><label class="f">{{ thName[k] || k }}</label><input class="in" type="number" step="0.1" v-model.number="th[k]"></div></div>
     <button class="btn primary mt" @click="saveTh">保存阈值</button></div>
@@ -698,25 +560,26 @@ const Settings = {
   <div class="modal-bg" v-if="form" @click.self="form = null"><div class="modal"><h2>{{ form.id ? '编辑账号' : '新增账号' }}</h2>
     <div class="field mt"><label class="f">账号</label><input class="in" v-model.trim="form.username" :disabled="!!form.id"></div>
     <div class="field"><label class="f">姓名</label><input class="in" v-model.trim="form.name"></div>
-    <div class="field"><label class="f">角色</label><select class="in" v-model="form.role"><option value="tech">技术员</option><option value="manager">项目部（审核/预警）</option><option value="admin">管理员</option></select></div>
+    <div class="field"><label class="f">角色</label><select class="in" v-model="form.role"><option value="tech">技术员</option><option value="manager">项目部（审核/预警）</option><option value="leader">领导（只看驾驶舱）</option><option value="admin">管理员</option></select></div>
     <div class="field"><label class="f">负责范围（WBS名称或作业代码前缀，逗号分隔；空=全部）</label><input class="in" v-model="form.wbs_scope"></div>
     <div class="field"><label class="f">邮箱（接收预警）</label><input class="in" v-model.trim="form.email"></div>
     <div class="field"><label class="f">{{ form.id ? '重置密码（不改留空）' : '初始密码' }}</label><input class="in" type="password" v-model="form.password"></div>
     <label class="small" v-if="form.id"><input type="checkbox" v-model="form.active"> 启用</label>
     <div class="row mt2"><div class="grow"></div><button class="btn" @click="form = null">取消</button><button class="btn primary" @click="saveUser">保存</button></div></div></div></div>`,
-  data: () => ({ users: [], th: {}, form: null, testing: false, testResult: "", pw: { old: "", new: "" }, roles: { tech: "技术员", manager: "项目部", admin: "管理员" },
+  data: () => ({ users: [], th: {}, form: null, testing: false, testResult: "", pw: { old: "", new: "" }, roles: { tech: "技术员", manager: "项目部", admin: "管理员", leader: "领导" }, pname: "", wpw: 7,
     thName: { critical_float_days: "关键作业浮时上限(天)", red_slip_days: "红色：关键作业滞后≥(天)", orange_float_ratio: "橙色：浮时消耗比例≥", orange_min_days: "橙色：最少滞后(天)",
       yellow_slip_days: "黄色：滞后≥(天)", start_grace_days: "应开未开宽限(天)", stale_days: "关键作业无进度(天)", risk_lookback_days: "日志风险回看(天)" } }),
   computed: { ai() { return store.me.ai; }, isAdmin() { return store.me.user.role === "admin"; } },
   mounted() { this.load(); },
   methods: {
-    async load() { this.users = await GET("/api/users"); this.th = (await GET("/api/project/thresholds")).values; },
+    async load() { this.users = await GET("/api/users"); this.th = (await GET("/api/project/thresholds")).values;
+      this.pname = store.me.project.name; this.wpw = (store.me.project.config || {}).workdays_per_week || 7; },
     edit(u) { this.form = { ...u, password: "" }; },
     async saveUser() {
       try { if (this.form.id) await PUT(`/api/users/${this.form.id}`, this.form); else await POST("/api/users", this.form); this.form = null; toast("已保存"); this.load(); }
       catch (e) { toast(e.message, true); }
     },
-    async saveTh() { try { await PUT("/api/project", { name: store.me.project.name, thresholds: this.th }); toast("阈值已保存"); } catch (e) { toast(e.message, true); } },
+    async saveTh() { try { await PUT("/api/project", { name: this.pname, thresholds: this.th, workdays_per_week: this.wpw }); await loadMe(); toast("已保存"); } catch (e) { toast(e.message, true); } },
     async test() {
       this.testing = true; this.testResult = "";
       try { const r = await POST("/api/ai/test"); this.testResult = `✓ ${r.provider === 'mock' ? '模拟' : r.model} ${r.latency_ms}ms`; }
@@ -736,58 +599,3 @@ const Notices = {
   methods: { go, fmtDT, async readAll() { await POST("/api/notifications/read"); store.me.unread = 0; this.items = await GET("/api/notifications"); } },
 };
 
-// ---------------------------------------------------------------------------- 根组件
-const NAV_TECH = [["today", "📷", "今日日志"], ["logs", "📋", "我的日志"], ["ask", "💬", "问工笔"], ["notices", "🔔", "消息"]];
-const NAV_MGR = [["dash", "🏠", "工作台"], ["logs", "📋", "日志审核"], ["alerts", "🚨", "进度预警"], ["plan", "📅", "P6计划"], ["reports", "📄", "周/月报"],
-  ["ask", "💬", "问工笔"], ["metrics", "📈", "应用成效"], ["notices", "🔔", "消息"], ["settings", "⚙️", "设置"]];
-
-const Root = {
-  components: { Login, LogEditor, TodayLog, LogList, Dashboard, Alerts, AlertDetail, Plan, Reports, ReportView, Ask, Metrics, Settings, Notices },
-  template: `<div>
-  <login v-if="!store.me && store.route.name === 'login'"></login>
-  <div v-else-if="store.me" class="shell">
-    <aside class="side"><div class="logo">智眸·工笔<small>{{ store.me.project ? store.me.project.name : '' }}</small></div>
-      <nav><a v-for="n in nav" :key="n[0]" :class="{on: active === n[0]}" @click="go(n[0])"><span>{{ n[1] }}</span>{{ n[2] }}
-        <span class="badge-dot" v-if="n[0] === 'notices' && store.me.unread">{{ store.me.unread }}</span></a></nav>
-      <div class="foot">{{ store.me.user.name }} · {{ roleName }}<br><span v-if="store.me.ai.provider === 'mock'" style="color:#ffb74d">离线模拟模型</span>
-        <span v-else>交融大模型 {{ store.me.ai.ready ? '已连接' : '未就绪' }}</span><br><a style="color:#8fa6bf" @click="logout">退出登录</a></div></aside>
-    <div class="grow">
-      <div class="topbar"><span class="t">智眸·工笔 <span class="tiny" style="opacity:.7">{{ store.me.user.name }}</span></span><a style="color:#cfdbe8" class="small" @click="logout">退出</a></div>
-      <main class="main" :key="routeKey">
-        <today-log v-if="r.name === 'today'"></today-log>
-        <today-log v-else-if="r.name === 'manual'" mode="manual"></today-log>
-        <log-editor v-else-if="r.name === 'log'" :id="r.params.id"></log-editor>
-        <log-list v-else-if="r.name === 'logs'"></log-list>
-        <dashboard v-else-if="r.name === 'dash'"></dashboard>
-        <alerts v-else-if="r.name === 'alerts'"></alerts>
-        <alert-detail v-else-if="r.name === 'alert'" :id="r.params.id"></alert-detail>
-        <plan v-else-if="r.name === 'plan'"></plan>
-        <reports v-else-if="r.name === 'reports'"></reports>
-        <report-view v-else-if="r.name === 'report'" :id="r.params.id"></report-view>
-        <ask v-else-if="r.name === 'ask'"></ask>
-        <metrics v-else-if="r.name === 'metrics'"></metrics>
-        <settings v-else-if="r.name === 'settings'"></settings>
-        <notices v-else-if="r.name === 'notices'"></notices>
-      </main></div>
-    <nav class="tabbar"><a v-for="n in nav.slice(0, 5)" :key="n[0]" :class="{on: active === n[0]}" @click="go(n[0])"><span class="i">{{ n[1] }}</span>{{ n[2] }}</a></nav>
-  </div>
-  <div v-if="store.toast" :class="['toast', store.toast.err ? 'err' : '']">{{ store.toast.msg }}</div>
-  <div class="viewer" v-if="store.viewer" @click="store.viewer = null"><img :src="store.viewer"></div></div>`,
-  data: () => ({ store }),
-  computed: {
-    r() { return store.route; },
-    routeKey() { return store.route.name + JSON.stringify(store.route.params); },
-    nav() { return isMgr() ? NAV_MGR : NAV_TECH; },
-    active() { const n = store.route.name; return { log: "logs", manual: "logs", alert: "alerts", report: "reports" }[n] || n; },
-    roleName() { return { tech: "技术员", manager: "项目部", admin: "管理员" }[store.me.user.role]; },
-  },
-  methods: { go, async logout() { await POST("/api/logout"); store.me = null; go("login"); } },
-};
-
-(async function boot() {
-  parseRoute();
-  try { await loadMe(); } catch (_) { store.me = null; }
-  if (!store.me) go("login");
-  else if (!store.route.name || store.route.name === "login") go(isMgr() ? "dash" : "today");
-  createApp(Root).mount("#app");
-})();

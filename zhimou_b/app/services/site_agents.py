@@ -74,7 +74,7 @@ def safety_rectify(conn, finding_id: int, user: dict, media_id: int) -> dict:
     images = [str(settings.media_dir / m["ai_file"]) for m in (before, after) if m]
     try:
         res = call_json(
-            "safety.verify", system=safety_agent.VERIFY_SYSTEM.format(hazard=f["title"]),
+            "safety.verify", system=safety_agent.VERIFY_SYSTEM.replace("{hazard}", f["title"]),
             user="第一张：整改前；第二张：整改后。" if before else "仅有整改后照片，请判断是否仍存在原隐患。",
             prompt_version=safety_agent.PROMPT_VERSION, images=images, mock=lambda: {"resolved": True, "same_scene": True, "reason": "（离线模拟）"},
             validate=safety_agent.normalize_verify, project_id=f["project_id"], user_id=user["id"], max_tokens=400,

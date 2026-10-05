@@ -29,6 +29,13 @@ def main(argv: list[str] | None = None) -> int:
     p_serve.add_argument("--port", type=int, default=None)
     p_serve.add_argument("--https", action="store_true", help="自签名证书启用 HTTPS（手机浏览器录音需要）")
 
+    p_sim = sub.add_parser("simulate", help="生成莱基疏港路仿真项目（独立项目，界面标注仿真）")
+    p_sim.add_argument("--records", help="真实周产值记录 xlsx（周起、实际产值、计划产值）")
+    p_sim.add_argument("--weeks", type=int, default=18)
+    p_sim.add_argument("--reset", action="store_true", help="删除已有仿真项目后重建")
+    p_sim.add_argument("--agents", action="store_true", help="生成后在仿真数据上运行各 Agent")
+    p_sim.add_argument("--password", default="sim12345")
+
     sub.add_parser("check", help="检查交融大模型连通性（文本 + 多模态各一次，使用合成图片）")
 
     p_bt = sub.add_parser("backtest", help="用多期 P6 .xer 更新文件回测关键路径预警")
@@ -48,6 +55,20 @@ def main(argv: list[str] | None = None) -> int:
             ssl = {"ssl_keyfile": str(key), "ssl_certfile": str(cert)}
             print("HTTPS 已启用：手机首次访问需在浏览器中选择“继续访问”（自签名证书）")
         uvicorn.run("app.main:app", host=args.host or settings.host, port=args.port or settings.port, log_level="info", **ssl)
+        return 0
+
+    if args.cmd == "simulate":
+        from . import sim
+        if args.reset:
+            print("已删除旧仿真项目" if sim.reset() else "没有旧仿真项目")
+        records = None
+        if args.records:
+            records = _read_records(args.records)
+            print(f"读取周产值记录 {len(records)} 周")
+        res = sim.build(records, weeks=args.weeks, password=args.password)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        if args.agents:
+            print(json.dumps(sim.run_agents(res["project_id"]), ensure_ascii=False, indent=2))
         return 0
 
     if args.cmd == "check":
@@ -105,6 +126,26 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         conn.close()
     return 1
+
+
+def _read_records(path: str) -> list[dict]:
+    """读取周产值记录 xlsx，复用产值记录导入的表头识别。"""
+    from datetime import date as _date, timedelta as _td
+    from pathlib import Path
+
+    from .services.output import _REC_ALIASES, _num, _sheet_rows
+    from .services.p6 import _d
+    rows, m = _sheet_rows(Path(path).read_bytes(), _REC_ALIASES)
+    out = []
+    for r in rows:
+        g = lambda k: r[m[k]] if k in m and m[k] < len(r) else None  # noqa: E731
+        s = _d(g("start"))
+        if not s or _num(g("actual")) is None:
+            continue
+        d = _date.fromisoformat(s)
+        out.append({"week": (d - _td(days=d.weekday())).isoformat(), "actual": _num(g("actual")), "planned": _num(g("planned")),
+                    "currency": str(g("currency") or "") or None})
+    return out
 
 
 def _self_signed(folder):
