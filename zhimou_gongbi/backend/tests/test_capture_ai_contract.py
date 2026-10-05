@@ -127,14 +127,14 @@ def test_timeout_schema_and_permanent_errors_preserve_manual_path_without_retrie
         def get_provider_name(self): return 'test-only'
         async def complete_text_result(self,*args,**kwargs):
             self.calls+=1
-            if failure=='timeout': await asyncio.sleep(.1)
+            if failure=='timeout': await asyncio.sleep(1)
             if failure=='permanent_error':
                 request=httpx.Request('POST','http://synthetic.invalid')
                 raise httpx.HTTPStatusError('synthetic nonretry',request=request,response=httpx.Response(401,request=request))
             return TextCompletion('{"fabricated":"schema"}',None,self.model,'stop')
     provider=Provider()
     monkeypatch.setattr(AIServiceFactory,'create_provider',lambda:provider)
-    monkeypatch.setattr(scheduler,'HARD_TIMEOUT_SECONDS',.02)
+    monkeypatch.setattr(scheduler,'HARD_TIMEOUT_SECONDS',.2 if failure=='timeout' else 30)
     async def run():
         async with scenario() as (db,project,author,manager,viewer,task,foreign):
             original=await AIRunService.create_capture(db,request(project),author)
@@ -222,6 +222,25 @@ def test_ai_draft_human_changes_and_single_submit_preserve_versions(monkeypatch)
             assert log.field_origin_snapshot['ai_proposal']['fields']['quantity']==fields['quantity']
             assert await db.scalar(select(func.count()).select_from(ActualEntry))==0
             assert ai.output['items'][0]['quantity']=='80' # cited model result never overwritten
+            from app.services.report_upgrade_sources_service import capture_upgrade_sources
+            from app.core.time_utils import utcnow_naive
+            sources=await capture_upgrade_sources(db,project_id=project.id,as_of=date(2026,10,1),fact_cutoff=utcnow_naive(),
+                value_snapshot={'opening_ids':[]},physical_snapshot={},source_logs=[log])
+            ai_source=next(source for source in sources if source['source_kind']=='ai_run')
+            assert ai_source['source_id']==str(ai.id) and ai_source['data']['output']['items'][0]['quantity']=='80'
+            assert ai_source['data']['usage'] is None
+            assert next(source for source in sources if source['source_kind']=='capture_revision')['data']['snapshot']['items'][0]['quantity']=='70'
+            duplicate=await AIRunService.create_capture(db,request(project),author)
+            assert duplicate.input_snapshot['duplicate_suspects']==[original['id']]
+            current_revision=(await db.execute(select(CaptureRevision).where(CaptureRevision.version==2))).scalar_one()
+            saved_snapshot=current_revision.snapshot
+            current_revision.snapshot={**saved_snapshot,'parse_run_id':str(uuid.uuid4())}
+            await db.flush()
+            from app.core.exceptions import ValidationException
+            with pytest.raises(ValidationException,match='缺失、跨项目或超出截点'):
+                await capture_upgrade_sources(db,project_id=project.id,as_of=date(2026,10,1),fact_cutoff=utcnow_naive(),
+                    value_snapshot={'opening_ids':[]},physical_snapshot={},source_logs=[log])
+            current_revision.snapshot=saved_snapshot;await db.flush()
             revision=(await db.execute(select(CaptureRevision).where(CaptureRevision.version==1))).scalar_one()
             assert revision.snapshot['items'][0]['quantity']=='70'
             summary=await CaptureService.view(db,await CaptureService.load(db,original['id'],viewer),summary=True)

@@ -77,6 +77,13 @@ class CaptureService:
                 parse_run_id=str(record.parse_run_id) if record.parse_run_id else None)
             for item, value in zip(items, result['items']):
                 value['field_origins'] = item.source_spans
+            if record.parse_run_id:
+                from app.models.ai_run import AIRun
+                run = await db.get(AIRun,record.parse_run_id)
+                if run and same(run.project_id,record.project_id):
+                    result['ai_trace'] = {'run_id':str(run.id),'model':run.model,'provider':run.provider,
+                        'prompt_version':run.prompt_version,'schema_version':run.schema_version,'usage':run.usage,
+                        'attempts':run.attempts,'finished_at':run.finished_at.isoformat() if run.finished_at else None}
         return result
 
     @staticmethod

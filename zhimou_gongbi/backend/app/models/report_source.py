@@ -44,6 +44,7 @@ class ReportSourceKind:
     progress_weight = "progress_weight"
     plan_quantity = "plan_quantity"
     capture_revision = "capture_revision"
+    ai_run = "ai_run"
 
 
 class ReportSource(Base):

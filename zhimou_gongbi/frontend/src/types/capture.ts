@@ -12,12 +12,14 @@ export interface CaptureItemInput {
   workpoint_id?: string | null
 }
 export interface CaptureItem extends CaptureItemInput {
+  field_origins?: { ai_run_id: string; fields: Record<string, { origin: string; proposed: string | null; accepted: string | null }> } | null
   id: string
   state: string
   daily_log_id: string | null
   issue_id: string | null
 }
 export interface CaptureRecord {
+  ai_trace?: { run_id: string; model: string | null; provider: string | null; prompt_version: string; schema_version: string; usage: Record<string,number> | null; attempts: number; finished_at: string | null }
   parse_run_id?: string | null
   id: string
   project_id: string

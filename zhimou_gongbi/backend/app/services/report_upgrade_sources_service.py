@@ -3,11 +3,13 @@ from sqlalchemy import select, or_
 from app.models.historical_value import HistoricalImportBatch, HistoricalPeriodValue, OpeningBalance, OpeningTaskQuantity
 from app.models.progress_basis import ProgressBasisVersion, TaskProgressWeight, PlanQuantityPoint
 from app.models.capture_record import CaptureItem, CaptureRecord, CaptureRevision
+from app.models.ai_run import AIRun
+from app.core.exceptions import ValidationException
 
 UPGRADE_MODELS = {"historical_batch": HistoricalImportBatch, "historical_period": HistoricalPeriodValue,
     "opening_balance": OpeningBalance, "opening_quantity": OpeningTaskQuantity,
     "progress_basis": ProgressBasisVersion, "progress_weight": TaskProgressWeight,
-    "plan_quantity": PlanQuantityPoint, "capture_revision": CaptureRevision}
+    "plan_quantity": PlanQuantityPoint, "capture_revision": CaptureRevision, "ai_run": AIRun}
 
 # These fields record later lifecycle transitions, not the numeric/source basis
 # that the report consumed. Removing them does not hide edits to source facts.
@@ -62,4 +64,11 @@ async def capture_upgrade_sources(db, *, project_id, as_of, fact_cutoff, value_s
         for revision in revisions:
             latest.setdefault(str(revision.record_id), revision)
         records.extend(latest.values())
+        ai_ids = {revision.snapshot.get('parse_run_id') for revision in latest.values() if revision.snapshot.get('parse_run_id')}
+        if ai_ids:
+            runs = list((await db.execute(select(AIRun).where(AIRun.id.in_(ai_ids),AIRun.project_id==project_id,
+                AIRun.state=='succeeded',AIRun.finished_at<=fact_cutoff))).scalars())
+            if {str(run.id) for run in runs} != ai_ids:
+                raise ValidationException('已引用AI运行缺失、跨项目或超出截点，不能伪造出处')
+            records.extend(runs)
     return [frozen_record(record) for record in records]

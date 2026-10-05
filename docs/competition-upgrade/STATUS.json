@@ -2,9 +2,9 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U04b共享AI提取基础与实际失败回退验证已保存阶段检查点；继续成功集成及G2其余范围",
+  "current_task": "U04b共享提取/关联/人工回退和冻结出处软件验证通过；继续U07b/U09b/U10b",
   "active_writer": "Codex (single writer)",
-  "next_action": "继续U04b原生成功提取集成/追溯来源与数据质量回归；随后U07b冻结事实解释和产值报告AI、U09b按需图像线索与自动扫描、U10b。真实模型和独立参与者尚未验证，其他软件工作继续",
+  "next_action": "继续U07b冻结事实解释和产值报告AI，随后U09b按需图像线索/自动扫描及U10b。真实模型和独立参与者尚未验证，其他软件工作继续",
   "next_upgrade_design": {
     "version": "Astra-plan-v3",
     "completed_at": "2026-10-05",
@@ -572,7 +572,7 @@
       },
       {
         "id": "U04b",
-        "status": "shared_backend_AI_runs_budget_provenance_UI_and_real_failure_fallback_verified; native_success_and_real_model_evaluation_pending"
+        "status": "implemented_verified_software_shared_runs_quantity_span_candidates_budget_manual_fallback_and_frozen_provenance; real_model_and_independent_evaluation_pending_U10b"
       },
       {
         "id": "U07b",
@@ -790,6 +790,7 @@
       "screenshots": "native mobile fallback and desktop budget viewed; no fake model success",
       "remaining": "whole U04b quality/provenance scope and true independent evaluation; native successful model-wire integration passed using explicitly synthetic local protocol fixture, not a pass for real model accuracy. U07b/U09b/U10b continue",
       "native_success_protocol_receipt": "output/playwright/upgrade-capture-ai-conformance/2026-10-05T06-10-16-292Z/results.json:3 passed, real App/API/PG with local synthetic HTTP response; desktop390 unique task/quantity and clue split, edit80to70 then once submit and independent approve70, late result preserves human edit. DedicatedDB upgrade_ui_6389e41aabbf466489ebfb6a7d8f6552; local provider metadata not real accuracy or cost.21 related backend cases passed, screenshots viewed",
+      "provenance_consumer": "output/playwright/upgrade-capture-ai-conformance/2026-10-05T06-23-13-634Z/results.json:4 passed including immutable model run plus human capture revision in submitted report new revision, facts verdict intact; viewer approved summary has IDs/hashes only and original AI run403. Same dedicatedDB retained all previous records.60 related backend passed including malformed/missing AI reference refusal and own-project duplicate clue;162 frontend/types/build212 modules/51 chunks passed; latest expanded390 trace screenshot viewed",
       "boundaries": "no live provider called by native failure checks; synthetic contract outputs clearly test-only; only dedicated PG databases changed; no business import/migration, push, merge or deploy"
     },
     "u10a_integrated_checks": {

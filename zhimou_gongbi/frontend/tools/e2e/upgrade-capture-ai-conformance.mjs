@@ -60,6 +60,8 @@ try{
     const source=entries.items.find(entry=>entry.source_log_id===log.id)
     assert.ok(source);assert.equal(Number(source.quantity),70)
     await page.getByText(/服务端已受理/).waitFor()
+    await page.getByText('自动整理与修改记录',{exact:true}).click()
+    await page.getByText('工程量：建议 80 → 填报 70',{exact:true}).waitFor()
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
     await page.screenshot({path:resolve(output,`accepted-${width}.png`),fullPage:true})
   })
@@ -71,6 +73,31 @@ try{
     await page.getByText('等待期间输入已修改，AI结果未覆盖当前草稿',{exact:true}).waitFor()
     assert.equal(await page.getByLabel('现场情况 1',{exact:true}).inputValue(),'等待期间的人工修改')
     await page.screenshot({path:resolve(output,'manual-edit-preserved-390.png'),fullPage:true})
+  })
+  await caseOf('frozen-report-retains-cited-model-run-and-human-revision',async()=>{
+    const history=await call(`/reports/weekly?project_id=${fixture.project_id}`,logins.manager.access_token)
+    assert.ok(Array.isArray(history))
+    const existing=history.filter(report=>report.week_start==='2026-09-28'&&report.status==='submitted')
+      .sort((a,b)=>b.revision_number-a.revision_number)[0]
+    if(existing)await call(`/reports/weekly/${existing.id}/revisions`,logins.manager.access_token,'POST',{reason:'隔离协议验收新增批准记录，保留原定稿'})
+    const report=await call('/reports/weekly/generate?as_of=2026-10-04',logins.manager.access_token,'POST',
+      {project_id:fixture.project_id,week_start:'2026-09-28',regenerate:true})
+    const sources=report.ledger_snapshot.records
+    const ai=sources.filter(source=>source.source_kind==='ai_run')
+    assert.ok(ai.length>=2)
+    assert.ok(ai.every(source=>source.data.state==='succeeded'&&source.data.model==='isolated-text-transport-conformance'))
+    const captures=sources.filter(source=>source.source_kind==='capture_revision')
+    assert.ok(captures.every(source=>source.data.snapshot.parse_run_id&&ai.some(run=>run.source_id===source.data.snapshot.parse_run_id)))
+    assert.ok(captures.some(source=>source.data.snapshot.items[0].field_origins.fields.quantity.proposed==='80'
+      &&Number(source.data.snapshot.items[0].field_origins.fields.quantity.accepted)===70))
+    const submitted=await call('/reports/weekly/'+report.id+'/submit',logins.manager.access_token,'POST')
+    assert.equal(submitted.status,'submitted')
+    const verified=await call('/reports/weekly/'+report.id+'/integrity?facts_only=true',logins.manager.access_token)
+    assert.equal(verified.verdict,'intact')
+    const viewer=await call('/reports/weekly/'+report.id,logins.viewer.access_token)
+    assert.equal(viewer.status,'submitted')
+    assert.ok(viewer.ledger_snapshot.records.every(source=>Object.keys(source).sort().join(',')==='content_sha256,source_id,source_kind'))
+    await call(`/ai-runs/${ai[0].source_id}`,logins.viewer.access_token,'GET',undefined,403)
   })
 }finally{
   await writeFile(resolve(output,'results.json'),JSON.stringify({database:fixture.database,port:55439,results,pageErrors:errors,
