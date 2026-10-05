@@ -55,6 +55,8 @@ cs_port_free() {
   "$CS_PY" - "$1" <<'PY'
 import socket, sys
 with socket.socket() as sock:
+    # A stopped HTTP server can leave TIME_WAIT sockets without a live listener.
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
         sock.bind(('127.0.0.1', int(sys.argv[1])))
     except OSError:
