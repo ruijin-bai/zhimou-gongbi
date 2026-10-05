@@ -32,6 +32,9 @@ async function resolveApiTarget(): Promise<string> {
 // Vite 配置 — 代理 /api → 后端服务（后端端口自动探测）
 export default defineConfig(async () => {
   const apiTarget = await resolveApiTarget()
+  const codespacesHost = process.env.CODESPACE_NAME
+    ? `${process.env.CODESPACE_NAME}-3000.${process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN || 'app.github.dev'}`
+    : undefined
   // eslint-disable-next-line no-console
   console.log(`[vite] API 代理目标: ${apiTarget}`)
 
@@ -41,6 +44,9 @@ export default defineConfig(async () => {
       port: 3000,
       strictPort: true,
       host: true,
+      // Allow only this Codespace's forwarded hostname; keep local defaults elsewhere.
+      allowedHosts: codespacesHost ? [codespacesHost] : undefined,
+      hmr: codespacesHost ? { protocol: 'wss', host: codespacesHost, clientPort: 443 } : undefined,
       proxy: {
         '/api': {
           target: apiTarget,

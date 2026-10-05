@@ -1,0 +1,41 @@
+name: Codespaces experience
+
+on:
+  push:
+    branches: [claude/sharp-feynman-s7c30b]
+    paths:
+      - '.devcontainer/**'
+      - '.github/workflows/codespaces.yml'
+      - 'zhimou_gongbi/frontend/vite.config.ts'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codespaces-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  devcontainer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify lifecycle isolation
+        run: python3 .devcontainer/verify.py
+      - name: Install pinned Dev Container CLI
+        run: npm install --global @devcontainers/cli@0.89.0
+      - name: Build and initialize the actual devcontainer
+        run: devcontainer up --workspace-folder . --no-lockfile
+      - name: Verify real app and persisted restart
+        run: |
+          devcontainer exec --workspace-folder . bash -c 'source .devcontainer/common.sh; cs_load_env; "$CS_PY" .devcontainer/smoke.py'
+          devcontainer exec --workspace-folder . bash -c 'sha256sum .runtime/codespaces/backend.env > .runtime/codespaces/env-before.sha256'
+          devcontainer exec --workspace-folder . bash .devcontainer/stop.sh
+          devcontainer exec --workspace-folder . bash .devcontainer/start.sh
+          devcontainer exec --workspace-folder . bash .devcontainer/start.sh
+          devcontainer exec --workspace-folder . bash -c 'sha256sum -c .runtime/codespaces/env-before.sha256; source .devcontainer/common.sh; cs_load_env; "$CS_PY" .devcontainer/smoke.py'

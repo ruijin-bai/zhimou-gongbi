@@ -1,0 +1,22 @@
+{
+  "name": "智眸工笔 · SiteLoop 体验",
+  "build": { "dockerfile": "Dockerfile" },
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "24" }
+  },
+  "remoteUser": "vscode",
+  "hostRequirements": { "cpus": 2, "memory": "8gb", "storage": "32gb" },
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": { "label": "智眸工笔（电脑 / 手机）", "onAutoForward": "openBrowser" },
+    "8121": { "onAutoForward": "ignore" },
+    "55435": { "onAutoForward": "ignore" }
+  },
+  "otherPortsAttributes": { "onAutoForward": "ignore" },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postStartCommand": "bash .devcontainer/start.sh",
+  "waitFor": "postStartCommand",
+  "customizations": {
+    "codespaces": { "openFiles": ["docs/siteloop/CODESPACES.md", ".runtime/codespaces/login.txt"] }
+  }
+}
