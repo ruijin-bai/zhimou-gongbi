@@ -13,6 +13,8 @@ async function call(path,token,method='GET',body,status=200){
   const value=await response.json();assert.equal(response.status,status,`${path}: ${JSON.stringify(value)}`);return value.data
 }
 const logins={};for(const role of ['technician','manager','viewer'])logins[role]=await call('/auth/login',null,'POST',{username:`upgrade-${role}`,password:'isolated-test-only'})
+const oldSubmitted=(await call(`/reports/weekly?project_id=${fixture.project_id}`,logins.manager.access_token)).filter(report=>report.status==='submitted')
+const submittedCaptures=[]
 const browser=await chromium.launch(),results=[],contexts=[],errors=[]
 async function session(width){
   const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block'});contexts.push(context)
@@ -43,6 +45,7 @@ try{
     await page.getByRole('button',{name:'提交',exact:true}).click()
     const response=await submitted;assert.equal(response.status(),200)
     const record=(await response.json()).data
+    submittedCaptures.push(record.id)
     assert.equal(record.raw_text,raw);assert.equal(Number(record.items[0].quantity),70);assert.equal(record.items[0].state,'pending_review')
     assert.equal(record.items[1].state,'pending_clue');assert.equal(record.items[1].issue_id,null);assert.deepEqual(record.image_ids,[])
     const run=await call('/ai-runs/'+record.parse_run_id,logins.technician.access_token)
@@ -77,16 +80,19 @@ try{
   await caseOf('frozen-report-retains-cited-model-run-and-human-revision',async()=>{
     const history=await call(`/reports/weekly?project_id=${fixture.project_id}`,logins.manager.access_token)
     assert.ok(Array.isArray(history))
-    const existing=history.filter(report=>report.week_start==='2026-09-28'&&report.status==='submitted')
+    const existing=history.filter(report=>report.week_start==='2026-09-28')
       .sort((a,b)=>b.revision_number-a.revision_number)[0]
-    if(existing)await call(`/reports/weekly/${existing.id}/revisions`,logins.manager.access_token,'POST',{reason:'隔离协议验收新增批准记录，保留原定稿'})
+    if(existing?.status==='submitted')await call(`/reports/weekly/${existing.id}/revisions`,logins.manager.access_token,'POST',{reason:'隔离协议验收新增批准记录，保留原定稿'})
     const report=await call('/reports/weekly/generate?as_of=2026-10-04',logins.manager.access_token,'POST',
       {project_id:fixture.project_id,week_start:'2026-09-28',regenerate:true})
     const sources=report.ledger_snapshot.records
     const ai=sources.filter(source=>source.source_kind==='ai_run')
     assert.ok(ai.length>=2)
     assert.ok(ai.every(source=>source.data.state==='succeeded'&&source.data.model==='isolated-text-transport-conformance'))
-    const captures=sources.filter(source=>source.source_kind==='capture_revision')
+    const allCaptures=sources.filter(source=>source.source_kind==='capture_revision')
+    const captures=allCaptures.filter(source=>source.data.snapshot.parse_run_id)
+    assert.equal(submittedCaptures.length,2)
+    for(const id of submittedCaptures)assert.ok(captures.some(source=>source.data.record_id===id),'each current once-submitted AI capture must be frozen')
     assert.ok(captures.every(source=>source.data.snapshot.parse_run_id&&ai.some(run=>run.source_id===source.data.snapshot.parse_run_id)))
     assert.ok(captures.some(source=>source.data.snapshot.items[0].field_origins.fields.quantity.proposed==='80'
       &&Number(source.data.snapshot.items[0].field_origins.fields.quantity.accepted)===70))
@@ -100,6 +106,7 @@ try{
     await call(`/ai-runs/${ai[0].source_id}`,logins.viewer.access_token,'GET',undefined,403)
   })
 }finally{
+  for(const old of oldSubmitted){const current=await call('/reports/weekly/'+old.id,logins.manager.access_token);assert.deepEqual(current.ledger_snapshot,old.ledger_snapshot)}
   await writeFile(resolve(output,'results.json'),JSON.stringify({database:fixture.database,port:55439,results,pageErrors:errors,
     provider:'LOCAL_SYNTHETIC_HTTP_PROTOCOL_FIXTURE',realModelAccuracyEvaluated:false,businessDatabaseModified:false},null,2))
   await Promise.all(contexts.map(context=>context.close()));await browser.close();console.log(JSON.stringify({output,results,pageErrors:errors}))

@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "055迁移门禁/搬运工具与真实隔离PG核对通过，执行第二轮全后端回归及最终覆盖/readback",
+  "current_task": "广域2094通过及最新采集4/报告3原生通过；补最终覆盖发现的A08节点完成日/日历日差",
   "active_writer": "Codex (single writer)",
   "shared_ai_claim_budget_checks": {
     "status": "verified substep",
@@ -11,7 +11,7 @@
     "receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T07-07-17-486Z/results.json",
     "scope": "actual-start day accounting plus pre-call policy check; no schema/business writes or true model accuracy claim"
   },
-  "next_action": "完成全回归、最新调度器原生联验、需求验收对应；最后判定仅真实模型/独立样本/岗位参与条件，不在本地提交结束目标",
+  "next_action": "实现批准范围节点来源完成日与+2日历日差只读展示/相同截点，相关回归和原生核对，再最终覆盖",
   "final_regression_lifecycle_checks": {
     "status": "verified substep; migration guards and final complete regression still pending",
     "scope": "AI app lifespans own scheduler/workers per running event loop. Repeated start does not duplicate within loop; stopping one app does not cancel/gather a different app's loop. Existing DB quota/claim/retry authority unchanged",
@@ -977,5 +977,18 @@
     "postgres": "new owned PG55439, all63 table original cells equal including334 published synthetic anchor rows, capture links and forward price/AI parents exact; populated target refused unchanged; deliberately invalid+1 anchor causes full rollback to empty schema; original source SHA unchanged",
     "initial_failures": "unit metadata not imported/async test marker and AST sa.UUID classifier fixed, no skip; script parameter collision and Decimal JSON text scale comparison fixed to actual per-PK cell value equality. Earlier logs and databases retained",
     "limits": "synthetic source explicitly new, no seed/model call/business migration; actual production SQLite anchor may differ and remains review scope, no generalized permission to migrate"
+  },
+  "final_broad_checks": {
+    "backend": "2094 passed/65 conditional skipped/9 live_api deselected,318.50s",
+    "log": "output/upgrade/final-backend-regression-2.log",
+    "warnings": "545 retained including library deprecation/serializer and two test SQLite thread cleanup warnings after event loop closed, no filter added",
+    "frontend": "latest170 units/type/full build224reachable51chunks in report-context-frontend-build.log, no product frontend changes since that build",
+    "native_runner": "output/playwright/upgrade-final-ai-regression/2026-10-05T11-50-08-702Z/results.json",
+    "capture_receipt": "output/playwright/upgrade-capture-ai-conformance/2026-10-05T11-50-09-166Z/results.json",
+    "report_receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T11-50-23-399Z/results.json",
+    "native": "4capture+3report on latest68a8d3c backend, real dedicatedPG/App/API/UI1440/390, old submitted ledger snapshots unchanged; temporary owned policy restored40/100000, source screenshots viewed, no page errors",
+    "initial_failures": "old AI-capture assertion incorrectly required later-added manual source revisions to have AI; explicitly scope all AI captures plus both current exact record IDs. Existing latest draft now resumed instead of conflicting revision from old submitted. Old failed artifacts retained",
+    "source_sha256": "7ae886b97ef0f7db6e938be38a51c546772384866f9578a9d664456912a46da4 verified unchanged again",
+    "boundary": "local synthetic HTTP only, no real model or business write. Final coverage found A08 actual node finish/calendar delta consumer missing and continues implementation"
   }
 }

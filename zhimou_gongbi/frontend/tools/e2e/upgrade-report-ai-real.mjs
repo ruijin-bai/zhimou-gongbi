@@ -15,8 +15,9 @@ async function call(path,token,method='GET',body,status=200){
 const logins={};for(const role of ['manager','technician','viewer'])logins[role]=await call('/auth/login',null,'POST',{username:`upgrade-${role}`,password:'isolated-test-only'})
 const token=logins.manager.access_token
 const history=await call(`/reports/weekly?project_id=${fixture.project_id}`,token)
-const previous=history.filter(r=>r.week_start==='2026-09-28'&&r.status==='submitted').sort((a,b)=>b.revision_number-a.revision_number)[0]
-if(previous)await call(`/reports/weekly/${previous.id}/revisions`,token,'POST',{reason:'隔离报告AI协议联验，保留旧定稿'})
+const oldSubmitted=history.filter(r=>r.status==='submitted')
+const previous=history.filter(r=>r.week_start==='2026-09-28').sort((a,b)=>b.revision_number-a.revision_number)[0]
+if(previous?.status==='submitted')await call(`/reports/weekly/${previous.id}/revisions`,token,'POST',{reason:'隔离报告AI协议联验，保留旧定稿'})
 let report=await call('/reports/weekly/generate?as_of=2026-10-04',token,'POST',{project_id:fixture.project_id,week_start:'2026-09-28',regenerate:true})
 report=await call('/reports/weekly/'+report.id,token,'PATCH',{progress:'人工正文仍保留',next_week_plan:'原人工计划'})
 const frozen=JSON.stringify(report.ledger_snapshot)
@@ -88,6 +89,7 @@ try{
     assert.equal((await call('/reports/weekly/'+report.id,token)).ai_narrative.run_id,submitted.ai_narrative.run_id)
   })
 }finally{
+  for(const old of oldSubmitted)assert.deepEqual((await call('/reports/weekly/'+old.id,token)).ledger_snapshot,old.ledger_snapshot)
   await writeFile(resolve(output,'results.json'),JSON.stringify({database:fixture.database,port:55439,results,pageErrors:errors,provider:'LOCAL_SYNTHETIC_HTTP_PROTOCOL_FIXTURE',realModelAccuracyEvaluated:false,businessDatabaseModified:false},null,2))
   await Promise.all(contexts.map(c=>c.close()));await browser.close();console.log(JSON.stringify({output,results,pageErrors:errors}))
 }
