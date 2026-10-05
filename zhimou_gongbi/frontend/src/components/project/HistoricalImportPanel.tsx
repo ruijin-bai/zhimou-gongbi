@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, MenuItem, Paper, Stack,
   Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, TextField, Typography } from '@mui/material'
-import { historicalValuesApi, type HistoryBatch, type HistoryMapping, type HistoryPreview, type HistoryScope, type SourceSheet } from '../../api/historicalValues'
+import { historicalValuesApi, type BusinessPeriod, type HistoryBatch, type HistoryMapping, type HistoryPreview, type HistoryScope, type SourceSheet } from '../../api/historicalValues'
 import { factLedgerApi, type ConstructionTask } from '../../api/factLedger'
 import { useProject } from '../../store/ProjectContext'
 import { useUIContext } from '../../store/UIContext'
@@ -18,7 +18,7 @@ const gapLabels: Record<string, string> = {
   period_overlap: '来源期间重叠', period_order_invalid: '来源期间顺序异常',
 }
 
-function SourceTables({ sheet }: { sheet: SourceSheet }) {
+function SourceTables({ sheet, businessPeriods }: { sheet: SourceSheet; businessPeriods?: BusinessPeriod[] }) {
   return <>
     <TableContainer><Table size="small" aria-label={`${sheet.sheet}原始期间`}><TableHead><TableRow>
       {['原粒度', '开始', '结束', '原表本期金额', '开累对账差'].map(h => <TableCell key={h}>{h}</TableCell>)}
@@ -27,6 +27,14 @@ function SourceTables({ sheet }: { sheet: SourceSheet }) {
       <TableCell title={`原精度 ${unknown(p.raw_amount)} · ${p.amount_basis}`}>{unknown(p.amount)}</TableCell>
       <TableCell>{unknown(p.cumulative_vs_period_cent_delta)}</TableCell>
     </TableRow>)}</TableBody></Table></TableContainer>
+    {!!businessPeriods?.length && <Box sx={{ mt: 2 }}><Typography variant="subtitle2">本批业务期间对应（原表金额保留）</Typography>
+      <TableContainer><Table size="small" aria-label={`${sheet.sheet}业务期间对应`}><TableHead><TableRow>
+        {['粒度', '原表开始', '原表结束标签', '业务开始', '业务截止', '原表金额', '报告采用金额'].map(h => <TableCell key={h}>{h}</TableCell>)}
+      </TableRow></TableHead><TableBody>{businessPeriods.map(p => <TableRow key={p.original_period_end}>
+        <TableCell>{grains[p.granularity]}</TableCell><TableCell>{p.original_period_start}</TableCell><TableCell>{p.original_period_end}</TableCell>
+        <TableCell>{p.period_start}</TableCell><TableCell>{p.period_end}</TableCell><TableCell>{unknown(p.original_amount)}</TableCell>
+        <TableCell>{unknown(p.report_amount)}<Typography variant="caption" display="block">{p.report_amount == null ? '待对账' : p.selected_report_basis === 'source_cumulative_difference' ? '原表开累差额' : '原表本期'}</Typography></TableCell>
+      </TableRow>)}</TableBody></Table></TableContainer></Box>}
     {sheet.row_reconciliation_differences.length > 0 && <Box sx={{ mt: 2 }}>
       <Typography variant="subtitle2">原表行差异</Typography>
       <TableContainer><Table size="small" aria-label={`${sheet.sheet}原表行差异`}><TableHead><TableRow>
@@ -172,14 +180,14 @@ const HistoricalImportPanel: React.FC = () => {
         {!!mapping.confirmed_zero_production_years?.length && <TextField label="无生产年度确认说明" required value={mapping.zero_production_note || ''} disabled={busy || !file} onChange={e => update(sheetIndex, { zero_production_note: e.target.value })} />}
       </Stack>
       {sheet.gaps.length > 0 && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>来源待核：{sheet.gaps.map(g => `${gapLabels[g.code] || '原表数据需核对'}${g.cell ? `(${g.cell})` : ''}`).join('；')}</Typography>}
-      {sheet.gaps.some(g => g.code === 'cumulative_period_mismatch') && <Stack spacing={1} sx={{ my: 2 }}>
-        <Alert severity="warning">原表本期与开累有差异，原数保持。未决定接入依据时，允许保存批次供对账，不能启用期初。</Alert>
+      <Stack spacing={1} sx={{ my: 2 }}>
+        {sheet.gaps.some(g => g.code === 'cumulative_period_mismatch') && <Alert severity="warning">原表本期与开累有差异，原数保持。未决定接入依据时，允许保存批次供对账，不能启用期初。</Alert>}
         <TextField select label="本批差异处理" value={mapping.mismatch_resolution} disabled={busy || !file} onChange={e => update(sheetIndex, { mismatch_resolution: e.target.value as HistoryScope['mismatch_resolution'] })}>
           <MenuItem value="pending">待对账，暂不启用</MenuItem><MenuItem value="use_source_cumulative">接入期初采用原表开累，保留本期差异</MenuItem>
         </TextField>
         {mapping.mismatch_resolution !== 'pending' && <TextField label="差异处理说明" required value={mapping.resolution_note || ''} disabled={busy || !file} onChange={e => update(sheetIndex, { resolution_note: e.target.value })} />}
-      </Stack>}
-      <Accordion><AccordionSummary>原始期间与对账出处</AccordionSummary><AccordionDetails><SourceTables sheet={sheet} /></AccordionDetails></Accordion>
+      </Stack>
+      <Accordion><AccordionSummary>原始期间与对账出处</AccordionSummary><AccordionDetails><SourceTables sheet={sheet} businessPeriods={!dirty ? selected?.reconciliation.scopes.find(s => s.scope_key === mapping.scope_key)?.business_periods : undefined} /></AccordionDetails></Accordion>
       <Accordion><AccordionSummary>后台任务关联（{mapping.task_links.length}项）</AccordionSummary><AccordionDetails>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>按原表行明确对应任务，不按名称自动确认。量未知保持未知；没有任务关联也可先接入已有产值。</Typography>
         <TextField label="查找原表清单" size="small" value={search} onChange={e => { setSearch(e.target.value); setPage(0) }} />

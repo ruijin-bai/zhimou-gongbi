@@ -213,6 +213,14 @@ class HistoricalValueService:
                 "confirmed_zero_production_years": scope.confirmed_zero_production_years, "zero_production_note": scope.zero_production_note,
                 "opening_amount": opening["amount"], "mapped_quantity_items": len(scope.task_links),
                 "known_quantity_items": opening["known_quantity_items"], "source_gaps": source["gaps"],
+                "business_periods": [{"granularity": p["granularity"],
+                    "original_period_start": p.get("original_period_start", p["period_start"]),
+                    "original_period_end": p.get("original_period_end", p["period_end"]),
+                    "period_start": p["period_start"], "period_end": p["period_end"], "original_amount": p["amount"],
+                    "selected_report_amount": p.get("selected_report_amount"), "selected_report_basis": p.get("selected_report_basis"),
+                    "report_amount": p.get("selected_report_amount") if p.get("selected_report_amount") is not None else
+                        None if Decimal(p.get("cumulative_vs_period_cent_delta") or "0") != 0 else p["amount"]}
+                    for p in source["periods"]],
                 "row_reconciliation_differences": source["row_reconciliation_differences"], "resolution": scope.mismatch_resolution,
                 "resolution_note": scope.resolution_note, "no_daily_logs_or_approvals_created": True})
         row = HistoricalImportBatch(project_id=project.id, request_id=data.request_id, source_sha256=data.source_sha256,
@@ -239,6 +247,8 @@ class HistoricalValueService:
                             source_key=item["source_key"], kind="task_quantity", granularity=period["granularity"],
                             period_start=date.fromisoformat(period["period_start"]), period_end=date.fromisoformat(period["period_end"]),
                             work_task_id=links.get(item["source_key"]), quantity=quantity, unit=normalize_unit(item["unit"]),
-                            source={"source_sha256": data.source_sha256, "sheet": scope.sheet, "row": item["source_row"], **values}))
+                            source={"source_sha256": data.source_sha256, "sheet": scope.sheet, "row": item["source_row"], **values,
+                                "business_period_start": period["period_start"], "business_period_end": period["period_end"],
+                                "business_calendar": period.get("business_calendar")}))
             await db.flush()
         return batch_dict(row)

@@ -49,13 +49,30 @@ def main() -> None:
         original = root / archive['path']
         if hashlib.sha256(original.read_bytes()).hexdigest() != archive['sha256']:
             raise ValueError('Previous state archive changed')
-    regression = (root / evidence['E00']['path']).read_text(encoding='utf-8-sig')
     counts = status['final_broad_checks']['backend']
+    regression = (root / evidence[counts.get('evidence', 'E00')]['path']).read_text(encoding='utf-8-sig')
     expected_summary = ', '.join(f"{counts[key]} {word}" for key, word in
                                  [('passed', 'passed'), ('skipped', 'skipped'),
                                   ('deselected', 'deselected'), ('warnings', 'warnings')])
     if expected_summary not in regression:
         raise ValueError('Final backend counts disagree with evidence')
+    if status['gates']['G1'].get('business_calendar_supplement') == 'verified':
+        history = status['historical_import']
+        trial = json.loads((root / evidence[history['current_source_trial_evidence']]['path']).read_text(encoding='utf-8'))
+        if not trial.get('passed') or trial.get('business_database_modified') is not False:
+            raise ValueError('Current business-week source trial not passed or not isolated')
+        for key, expected_value in {'source_sha256': history['current_source_preview_sha256'],
+            'opening_date': '2026-10-01', 'source_label_date': '2026-10-02', 'next_week': ['2026-10-02', '2026-10-08'],
+            'opening_total': history['opening_total'], 'annual_total': history['annual_2026'],
+            'oct01_excluded': True, 'oct02_increment': '100.00', 'corrected_increment': '80.00',
+            'cross_month_week_not_apportioned': True, 'source_read_only': True}.items():
+            if trial.get(key) != expected_value:
+                raise ValueError(f'Business calendar receipt mismatch: {key}')
+        native = json.loads((root / evidence[history['business_calendar_native_evidence']]['path']).read_text(encoding='utf-8'))
+        if not native.get('results') or any(row.get('passed') is not True for row in native['results']):
+            raise ValueError('Business calendar native checks not passed')
+        if not any(row.get('source_sha256') == history['current_source_preview_sha256'] for row in native['results']):
+            raise ValueError('Native history did not exercise the currently reconciled source')
     evaluation = json.loads((root / evidence['E32']['path']).read_text(encoding='utf-8'))
     roles = json.loads((root / evidence['E33']['path']).read_text(encoding='utf-8'))
     if not roles['raw_observations'] and acceptance['A14']['state'] != 'conditions_insufficient':

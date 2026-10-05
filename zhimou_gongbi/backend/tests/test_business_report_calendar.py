@@ -125,10 +125,40 @@ def test_stage_activate_and_net_increment_boundary_with_value_only_history(monke
             assert stats['cumulative']['amounts'][0]['amount']=='225.01'
             annual=await OpeningStatisticsService.snapshot(db,project_id=str(project.id),as_of=date(2026,10,8),year=2025)
             assert annual['annual']['amounts'][0]['amount']=='0.00'
+            openings[0].allocation_complete=False;await db.flush()
+            confirmed=await OpeningStatisticsService.snapshot(db,project_id=str(project.id),as_of=date(2026,10,8),year=2025)
+            unknown=await OpeningStatisticsService.snapshot(db,project_id=str(project.id),as_of=date(2026,10,8),year=2026)
+            assert confirmed['annual']['amounts'][0]['amount']=='0.00'
+            assert unknown['annual']['amounts'][0]['amount'] is None
             stored=list((await db.execute(select(HistoricalPeriodValue).order_by(HistoricalPeriodValue.period_end))).scalars())
             assert stored[-1].period_end==date(2026,10,1) and stored[-1].source['original_period']['period_end']=='2026-10-02'
             assert stored[-1].amount==Decimal('10.01')
     asyncio.run(run())
+
+
+def test_old_mapping_canonical_hash_retry_and_unconfigured_calendar_rejected():
+    async def run():
+        async with scenario() as (db,project,author,manager,viewer,task,wrong):
+            preview=source_fixture()
+            old_mapping={'source_sha256':preview['source_sha256'],'scopes':[{'sheet':'LOT2','scope_key':'LOT2',
+                'currency':'USD','task_links':[],'mismatch_resolution':'pending','resolution_note':None}]}
+            data=HistoryStageInput(request_id='old-calendar-retry',**old_mapping)
+            row=await HistoricalValueService.stage(db,project_id=str(project.id),data=data,preview=preview,actor_id=str(manager.id))
+            assert row['mapping_sha256']==canonical_hash(old_mapping)
+            assert (await HistoricalValueService.stage(db,project_id=str(project.id),data=data,preview=preview,actor_id=str(manager.id)))['id']==row['id']
+            with pytest.raises(ValidationException,match='配置一致'):
+                await HistoricalValueService.stage(db,project_id=str(project.id),data=mapped(preview),preview=preview,actor_id=str(manager.id))
+            assert row['reconciliation']['scopes'][0]['business_periods'][-1]['report_amount'] is None
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize('changes', [
+    {'business_calendar_note':None}, {'zero_production_note':''}, {'confirmed_zero_production_years':[2025,2025]},
+    {'business_week_end_weekday':7}, {'confirmed_zero_production_years':[True]},
+])
+def test_human_mapping_note_and_year_contract(changes):
+    data=mapped(source_fixture()).model_dump(mode='json');data['scopes'][0].update(changes)
+    with pytest.raises(ValueError): HistoryStageInput.model_validate(data)
 
 
 def test_reporting_calendar_frozen_legacy_exports_and_project_update(tmp_path):

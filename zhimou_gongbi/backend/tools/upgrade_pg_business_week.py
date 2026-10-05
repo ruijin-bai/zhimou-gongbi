@@ -109,7 +109,7 @@ async def verify(project_id,actor_id,task_id,preview):
         assert report['value_report']['period']['amounts'][0]['amount']=='100.00'
         assert report['value_report']['previous_period']['amounts'][0]['amount'] is not None
         assert Decimal(report['value_report']['cumulative']['amounts'][0]['amount'])==amount+100
-        assert report['value_report']['physical_progress_blocks_value'] is False if 'physical_progress_blocks_value' in report['value_report'] else report['physical_progress']['actual_percent'] is None
+        assert report['physical_progress']['actual_percent'] is None
         report=await ReportService.submit_weekly_report(report['id'],db)
         assert report['status']=='submitted'
         excel=await ExportService.export_weekly_report_excel(report['id'],db)
@@ -156,9 +156,19 @@ if __name__=='__main__':
     command.upgrade(config,'056_report_calendar')
     result=asyncio.run(verify(*fixture,preview))
     try: command.downgrade(config,'055_automatic_scans')
-    except RuntimeError as error: assert 'downgrade refused' in str(error)
+    except RuntimeError as error: assert 'Configured report calendars' in str(error)
+    else: raise AssertionError('Configured calendar must not be silently dropped')
+    async def clear_calendar_for_rollback_guard():
+        engine=create_async_engine(DSN)
+        async with engine.begin() as db:
+            await db.execute(text('UPDATE projects SET weekly_report_end_weekday=NULL'))
+        await engine.dispose()
+    asyncio.run(clear_calendar_for_rollback_guard())
+    try: command.downgrade(config,'055_automatic_scans')
+    except RuntimeError as error: assert 'Frozen business-week reports' in str(error)
     else: raise AssertionError('Configured calendar must not be silently dropped')
     result.update(all_old_columns_rows_preserved=True,empty_downgrade='passed',configured_downgrade='refused',
+        frozen_report_after_calendar_reset_downgrade='refused',
         source_read_only=True,source_unchanged_during_trial=hashlib.sha256(SOURCE.read_bytes()).hexdigest()==source_hash)
     (OUT/'receipt.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
     print(json.dumps({k:v for k,v in result.items() if k!='reconciliation'},ensure_ascii=False))

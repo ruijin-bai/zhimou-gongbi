@@ -30,6 +30,7 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const [factCutoff, setFactCutoff] = useState(params.get('fact_cutoff') || '')
   const [workpoints, setWorkpoints] = useState<Workpoint[]>([])
   const [reports, setReports] = useState<any[]>([])
+  const [reportOwner, setReportOwner] = useState('')
   const [selectedId, setSelectedId] = useState(params.get('focus') || '')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -48,10 +49,12 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const [impactEpoch, setImpactEpoch] = useState(0)
   const normalized = date.length === 7 ? `${date}-01` : date
   const [configuredStart, configuredEnd] = reportWeekRangeOf(new Date(`${normalized || today()}T12:00:00`), currentProject?.weekly_report_end_weekday)
-  const focusedReport = selectedId ? reports.find(r => r.id === selectedId) : undefined
+  const reportListScope = `${user?.id}:${currentProject?.id}:${kind}:${scope}`
+  const scopedReports = reportOwner === reportListScope ? reports : []
+  const focusedReport = selectedId ? scopedReports.find(r => r.id === selectedId) : undefined
   const period = (kind === 'weekly' ? focusedReport?.week_start : focusedReport?.month) || historyPeriod || (kind === 'weekly' ? configuredStart : date.slice(0, 7))
   const start = kind === 'weekly' ? period : configuredStart
-  const end = kind === 'weekly' && start !== configuredStart ? focusedReport?.week_end || reports.find(r => r.week_start === start)?.week_end || configuredEnd : configuredEnd
+  const end = kind === 'weekly' && start !== configuredStart ? focusedReport?.week_end || scopedReports.find(r => r.week_start === start)?.week_end || configuredEnd : configuredEnd
   const scopeKey = `${user?.id}:${currentProject?.id}:${kind}:${scope}:${period}:${asOf}:${factCutoff}`
   const activeScope = useRef(scopeKey)
   activeScope.current = scopeKey
@@ -68,13 +71,13 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
     const token = ++request.current
     setLoading(true); setError(''); setReports([]); setDirty(false)
     const promise = kind === 'weekly' ? reportsApi.listWeekly(scope === PROJECT_LEVEL_VALUE ? undefined : scope, currentProject.id) : reportsApi.listMonthly(scope === PROJECT_LEVEL_VALUE ? undefined : scope, currentProject.id)
-    promise.then(r => { if (alive && token === request.current) setReports(r.data.filter(item => item.project_id === currentProject.id && (scope === PROJECT_LEVEL_VALUE ? !item.workpoint_id : item.workpoint_id === scope))) })
+    promise.then(r => { if (alive && token === request.current) { setReports(r.data.filter(item => item.project_id === currentProject.id && (scope === PROJECT_LEVEL_VALUE ? !item.workpoint_id : item.workpoint_id === scope))); setReportOwner(reportListScope) } })
       .catch(() => { if (alive) setError('报告加载失败，请重试') })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
   }, [user?.id, currentProject?.id, kind, scope, reload])
   useEffect(() => () => { activeScope.current = '' }, [])
-  const current = reports.filter(r => kind === 'weekly' ? r.week_start === period : r.month === period).sort((a, b) => (b.revision_number || 1) - (a.revision_number || 1))
+  const current = scopedReports.filter(r => kind === 'weekly' ? r.week_start === period : r.month === period).sort((a, b) => (b.revision_number || 1) - (a.revision_number || 1))
   const selected = selectedId ? current.find(r => r.id === selectedId) || null : current[0] || null
   const latest = current[0]
   const selectionKey = `${scopeKey}:${selected?.id || ''}`
@@ -97,7 +100,7 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const coveredRevision = current.find(r => r.id !== selected?.id && r.ledger_snapshot?.correction &&
     correctionIds.size > 0 && [...correctionIds].every(id => r.ledger_snapshot.records.some((item: { source_kind: string; source_id: string }) => item.source_kind === 'actual_entry' && item.source_id === id)))
   const pendingManual = impact?.affected && !coveredRevision && latest?.status === 'draft'
-  const periods = [...new Set(reports.map(r => kind === 'weekly' ? r.week_start : r.month))].sort().reverse()
+  const periods = [...new Set(scopedReports.map(r => kind === 'weekly' ? r.week_start : r.month))].sort().reverse()
   useEffect(() => { setUnsavedChanges(dirty || editorBusy || busy, undefined, editorBusy || busy ? { message: '报告或 AI 建议正在处理中，请等待完成后离开。', blocked: true } : undefined); return () => setUnsavedChanges(false) }, [dirty, editorBusy, busy, setUnsavedChanges])
   useEffect(() => { const guard = (e: BeforeUnloadEvent) => { if (dirty) { e.preventDefault(); e.returnValue = '' } }; window.addEventListener('beforeunload', guard); return () => window.removeEventListener('beforeunload', guard) }, [dirty])
   const canLeave = () => !busyRef.current && !editorBusy && (!dirty || window.confirm('当前正文有未保存修改，确定离开并放弃这些修改？'))

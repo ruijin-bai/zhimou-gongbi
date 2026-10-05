@@ -47,7 +47,8 @@ class OpeningStatisticsService:
             if year > cutoff.year:
                 continue  # opening precedes this calendar year; it contributes no prior-year amount
             allocation = o.year_allocations.get(str(year))
-            if allocation is None or not o.allocation_complete:
+            confirmed_zero = year in o.source.get('confirmed_zero_production_years', []) and allocation == '0.00'
+            if allocation is None or not o.allocation_complete and not confirmed_zero:
                 annual_value["missing"] += 1
                 gaps.append(f"annual_opening_amount_unknown:{o.scope_key}:{year}")
             else:

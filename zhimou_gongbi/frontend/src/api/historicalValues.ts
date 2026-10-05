@@ -21,10 +21,12 @@ export interface HistoryScope {
   confirmed_zero_production_years?: number[]; zero_production_note?: string | null
 }
 export interface HistoryMapping { request_id: string; source_sha256: string; scopes: HistoryScope[] }
+export interface BusinessPeriod { granularity: SourcePeriod['granularity']; original_period_start: string; original_period_end: string
+  period_start: string; period_end: string; original_amount: string | null; selected_report_amount: string | null; selected_report_basis: string | null; report_amount: string | null }
 export interface HistoryBatch {
   id: string; state: string; staged_at: string; activated_at: string | null; file_name: string; source_sha256: string
   mapping: Omit<HistoryMapping, 'request_id'>
-  reconciliation: { activation_blockers: { scope_key: string; gaps: { code: string }[] }[]; scopes: { scope_key: string; opening_amount: string | null; cutoff_date: string | null; original_cutoff_date?: string | null }[] }
+  reconciliation: { activation_blockers: { scope_key: string; gaps: { code: string }[] }[]; scopes: { scope_key: string; opening_amount: string | null; cutoff_date: string | null; original_cutoff_date?: string | null; business_periods?: BusinessPeriod[] }[] }
 }
 const form = (projectId: string, file: File, mapping?: HistoryMapping) => {
   const body = new FormData(); body.set('project_id', projectId); body.set('file', file)
