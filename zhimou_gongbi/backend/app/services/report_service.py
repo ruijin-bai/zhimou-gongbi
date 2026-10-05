@@ -1337,6 +1337,9 @@ class ReportService:
             raise NotFoundException("项目不存在")
         start = require_report_week_start(parse_date(week_start), project.weekly_report_end_weekday)
         end = get_report_week_range(start, project.weekly_report_end_weekday)[1]
+        # Include existing ISO plan weeks overlapping the business report week.
+        # This selects their workpoints; it does not split or redate plan quantities.
+        planning_start = get_week_range(start)[0]
 
         log_wps = set(
             str(x) for x in (
@@ -1355,7 +1358,7 @@ class ReportService:
                 await db.execute(
                     select(WeeklyPlanTask.workpoint_id).where(
                         WeeklyPlanTask.project_id == project_id,
-                        WeeklyPlanTask.week_start >= start,
+                        WeeklyPlanTask.week_start >= planning_start,
                         WeeklyPlanTask.week_start <= end,
                     ).distinct()
                 )

@@ -184,3 +184,24 @@ def test_reporting_calendar_frozen_legacy_exports_and_project_update(tmp_path):
             assert xlsx_parts(await ExportService.export_weekly_report_excel(old['id'],db))==xlsx_parts(before)
             assert (await ExportService.export_weekly_report_pdf(weekly['id'],db)).startswith(b'%PDF')
     asyncio.run(run())
+
+
+def test_bulk_business_week_includes_both_overlapping_iso_plan_weeks_without_splitting(tmp_path):
+    async def run():
+        async with seeded(tmp_path) as (db,context):
+            from app.models.workpoint import Workpoint
+            from app.models.production_plan import WeeklyPlanTask
+            project=context['project'];project.weekly_report_end_weekday=3
+            points=[Workpoint(project_id=project.id,name='ISO planning '+str(i)) for i in range(3)]
+            db.add_all(points);await db.flush()
+            plans=[WeeklyPlanTask(project_id=project.id,workpoint_id=point.id,week_start=day,name='Preserved ISO plan',
+                target_quantity=20,quantity_unit='m3',unit_price=7,target_output_value=140)
+                for point,day in zip(points,[date(2026,9,28),date(2026,10,5),date(2026,10,12)])]
+            db.add_all(plans);await db.flush()
+            original=[(p.id,p.week_start,p.target_quantity,p.unit_price,p.target_output_value) for p in plans]
+            reports=await ReportService.generate_all_weekly('2026-10-02',str(project.id),db)
+            assert {r['workpoint_id'] for r in reports}=={str(p.id) for p in points[:2]}
+            assert all(r['week_start']=='2026-10-02' and r['week_end']=='2026-10-08' for r in reports)
+            assert [(p.id,p.week_start,p.target_quantity,p.unit_price,p.target_output_value) for p in plans]==original
+            assert all(r['value_report']['period']['amounts']==[] for r in reports)  # planned140 is never actual value
+    asyncio.run(run())
