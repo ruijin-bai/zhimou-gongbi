@@ -6,8 +6,10 @@ import {resolve} from 'node:path'
 import {execFileSync} from 'node:child_process'
 const base='http://127.0.0.1:3160',api=base+'/api/v1',fixture=JSON.parse(await readFile(resolve('../../.runtime/upgrade-ui.json'),'utf8'))
 assert.equal(fixture.db_port,55439);assert.match(fixture.database,/^upgrade_ui_[a-f0-9]{32}$/)
-const source=JSON.parse(await readFile(resolve('../../.runtime/upgrade-scan-fixture.json'),'utf8'));assert.equal(source.database,fixture.database)
+// Each execution owns a new synthetic plan basis; old warnings and runs remain intact.
+const source=JSON.parse(execFileSync(resolve('../backend/.venv/Scripts/python.exe'),['tools/upgrade_ui_scan_fixture.py','prepare'],{cwd:resolve('../backend'),encoding:'utf8',env:{...process.env,PYTHONIOENCODING:'utf-8'}}).trim().split(/\r?\n/).at(-1));assert.equal(source.database,fixture.database)
 const out=resolve('../../output/playwright/upgrade-scans-real',new Date().toISOString().replace(/[:.]/g,'-'));await mkdir(out,{recursive:true})
+await writeFile(resolve(out,'synthetic-plan-fixture.json'),JSON.stringify(source,null,2))
 async function call(path,token,method='GET',body,status=200){const r=await fetch(api+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},...(body?{body:JSON.stringify(body)}:{})});const v=await r.json();assert.equal(r.status,status,JSON.stringify(v));return v.data}
 const logins={};for(const role of ['manager','technician','viewer','admin'])logins[role]=await call('/auth/login',null,'POST',{username:`upgrade-${role}`,password:'isolated-test-only'})
 const token=logins.manager.access_token,admin=logins.admin.access_token,originalPolicy=await call('/scans/policy/'+fixture.project_id,token)
@@ -31,6 +33,7 @@ try{
  await check('merged-events-one-episode-no-owner-actual-dispatch',async()=>{
   first=inject();const {page,panel}=await pageFor('admin',1440);await panel.getByRole('button',{name:'执行到期扫描',exact:true}).click();await panel.getByText('已处理到期扫描；通知投递单独监测',{exact:true}).waitFor()
   const run=await call('/scans/'+first.run_id,token);assert.equal(run.state,'succeeded');assert.deepEqual(new Set(run.input_snapshot.trigger_ids),new Set(first.events));assert.equal(run.input_snapshot.cutoff_mode,'strict');assert.equal(run.result.created,1);assert.equal(run.result.owner_configuration_queue.length,1)
+  assert.equal(run.result.evaluation_schema,'scan-conditions-v1');assert.ok(run.result.conditions.length>0);assert.ok(run.result.conditions.every(c=>c.subject_id&&c.rule_code&&c.rule_version&&['violating','normal','unknown'].includes(c.state)));first.conditions=run.result.conditions
   warning=run.result.owner_configuration_queue[0];originalWarning=await call('/warnings/'+warning+'?project_id='+fixture.project_id,token)
   assert.equal(originalWarning.owner_id,null);assert.equal(originalWarning.rule_code,'P6_FLOAT_EXHAUSTED');assert.equal(originalWarning.evidence_refs.scan_run_id,first.run_id)
   const row=panel.getByTestId('scan-run-row').filter({hasText:run.as_of}).filter({hasText:'新预警 1'}).first();await row.getByRole('button',{name:'查看本次冻结出处'}).click()
@@ -39,6 +42,7 @@ try{
  })
  await check('continued-390-original-warning-retained-no-photo-gate',async()=>{
   const next=inject();await call('/scans/dispatch',admin,'POST');const run=await call('/scans/'+next.run_id,token);assert.equal(run.state,'succeeded');assert.equal(run.result.created,0);assert.equal(run.result.continued,1)
+  assert.deepEqual(run.result.conditions,first.conditions)
   const current=await call('/warnings/'+warning+'?project_id='+fixture.project_id,token);for(const key of ['id','detail','fact_cutoff','as_of','evidence_refs','plan_version','version'])assert.deepEqual(current[key],originalWarning[key],key)
   const {page,panel}=await pageFor('manager',390);assert.equal(await panel.evaluate(e=>e.scrollWidth<=e.clientWidth),true);assert.match(await panel.innerText(),/条扫描预警尚无责任人/)
   const row=panel.getByTestId('scan-run-row').filter({hasText:'持续命中 1'}).first();await row.getByRole('button',{name:'查看本次冻结出处'}).click();await page.getByRole('dialog').getByText(/事实截点/).waitFor();await page.getByRole('dialog').screenshot({path:resolve(out,'continued-source-390.png'),animations:'disabled'})
@@ -47,6 +51,7 @@ try{
  await check('expired-plan-unknown-does-not-recover-original-episode',async()=>{
   const saved=await call('/scans/policy/'+fixture.project_id,token);await call('/scans/policy/'+fixture.project_id,token,'PUT',{expected_version:saved.version,enabled:true,import_id:source.plan_id,plan_valid_until:'2026-10-01',owner_id:null})
   const event=inject();await call('/scans/dispatch',admin,'POST');const run=await call('/scans/'+event.run_id,token);assert.equal(run.state,'succeeded');assert.equal(run.result.created,0);assert.deepEqual(run.result.data_gaps,['plan_source_expired']);assert.ok(run.result.unknown_conditions>0)
+  assert.ok(run.result.conditions.length>0);assert.ok(run.result.conditions.every(c=>c.state==='unknown'))
   const current=await call('/warnings/'+warning+'?project_id='+fixture.project_id,token);assert.deepEqual(current.evidence_refs,originalWarning.evidence_refs);assert.equal(current.status,originalWarning.status)
   const {page,panel}=await pageFor('manager',390);await panel.getByText(/计划适用期已过/).first().waitFor();await panel.screenshot({path:resolve(out,'expired-unknown-390.png')})
  })

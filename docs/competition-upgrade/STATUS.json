@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "报告现场文字与线索冻结/下钻/导出联验通过；推进U10b独立评测与最终覆盖回归",
+  "current_task": "U10b评测/岗位任务包与扫描条件回执通过；推进最终范围回归、需求验收覆盖及外部条件核对",
   "active_writer": "Codex (single writer)",
   "shared_ai_claim_budget_checks": {
     "status": "verified substep",
@@ -11,7 +11,20 @@
     "receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T07-07-17-486Z/results.json",
     "scope": "actual-start day accounting plus pre-call policy check; no schema/business writes or true model accuracy claim"
   },
-  "next_action": "U10b独立留出评测能力、真实能力状态核对及G2总回归，整理R01-R11与A00-A21软件回执/外部条件边界",
+  "next_action": "最终相关回归、R01-R11与A00-A21对应、原表摘要/导入待审边界及真实模型/独立标签/参与者条件核对；继续全部可自主推进工作",
+  "u10b_evaluation_tools_checks": {
+    "status": "software tools verified; real independent evaluation and role measurements not run",
+    "scope": "Explicit offline input manifest only, no implicit raw-file/DB/env/network/model access; original group SHA frozen split, unique independent cases and capability versions, independent operator-declared labels. Separate model/submitted/reviewed quantities and errors, Top1/Top3 and wrong prefills; observable category/subject-rule confusion and missed categories, quality/narrative independent judgments, recorded timings/usage/actual bill with unknown preserved. Human confirmation/redo excluded from automatic completion; official scoped denominator must reconcile before >=75% output",
+    "backend": "58 passed: new evaluation tests plus retained strict T12 scoring and automatic scan contracts; 4 paired measurement tests passed via unittest discover. Earlier invocation missing test filename/import path corrected, no assertion removal",
+    "role_pack": "output/upgrade/u10b-role-task-pack-frozen-v2.json: four explicitly synthetic task materials, answer keys and hashes; actual tested old/new software versions required before observations; same-person frozen pairs and both order patterns with >=3 complete field and >=3 management task packs. output/upgrade/u10b-role-measurement-not-run.json has no participants or invented observations",
+    "empty_evaluation": "output/upgrade/u10b-evaluation-not-evaluable.json: selected0, no accuracy/time/cost/company rate; preceding frozen empty label pack retained; tool provides current template without executing sources",
+    "scan_conditions": "New successful scans append scan-conditions-v1 subject_id/rule_code/rule_version/violating-normal-unknown from actual frozen predicate; old runs not reconstructed. Real dedicated PG55439 upgrade_u03_425cf1d4b0e249878ecfd7c5905ed46f has10 frozen conditions, concurrent one run/worker, continued original warning/outbox and old facts/reports unchanged; old rows identical, empty downgrade passed, used downgrade refused at055",
+    "postgres_receipt": "output/upgrade/u09b-scans-pg-upgrade_u03_425cf1d4b0e249878ecfd7c5905ed46f.json",
+    "native_receipt": "output/playwright/upgrade-scans-real/2026-10-05T11-05-10-853Z/results.json",
+    "native": "6 actual owned PG/API/UI1440/390 cases passed with condition schema/readback/equal continued conditions and all-expired conditions unknown; no page errors, original actuals/reports unchanged, source screenshots viewed; per-run new synthetic plan retained, policy restored",
+    "initial_failures": "PG added assertion initially used nonexistent run_id corrected to actual ids[0]; prior failed database/log retained. First native replay correctly continued old plan warning, cascading absent first receipt fixed by new synthetic plan per execution and archived metadata; old rows and assertions retained",
+    "limits": "No real-model performance/business certification or participant observations. Offline declared identities are not authenticated and labels not independently certified by software. Need authorized real model/materials, independent labels, field participants and official company denominator; actual business migration/import awaits user review. No push/merge/deploy"
+  },
   "report_field_notes_checks": {
     "status": "software substep verified; independent model and field evaluation pending",
     "scope": "accepted unlinked/activity text and pending/registered/not-registered text/image observations frozen by occurrence day or explicit AI receipt local day and cutoff; draft/unmatched quantities excluded. Raw immutable model runs and separate human decisions, no quantity release or guessed approval; production excludes demo/synthetic notes, other environments explicitly label provenance",

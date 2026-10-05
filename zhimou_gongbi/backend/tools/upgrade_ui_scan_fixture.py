@@ -42,7 +42,12 @@ async def run(kind):
             db.add(task); await db.flush()
             output = {'database':saved['database'], 'port':55439, 'project_id':saved['project_id'], 'plan_id':str(plan.id), 'file_name':file_name,
                 'p6_task_id':str(task.id), 'admin_id':str(admin.id), 'fixture':'explicit synthetic plan/task; no actual facts/reports'}
-            await db.commit(); path.write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding='utf-8')
+            await db.commit()
+            if path.exists():
+                previous=json.loads(path.read_text(encoding='utf-8'))
+                archive=path.with_name('upgrade-scan-fixture-'+previous['plan_id']+'.json')
+                if not archive.exists(): archive.write_text(path.read_text(encoding='utf-8'),encoding='utf-8')
+            path.write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding='utf-8')
         elif kind == 'event':
             now = utcnow_naive()-timedelta(seconds=65); stamp=uuid4().hex
             first = await ScanRunService.event(db, saved['project_id'], 'synthetic-plan:'+stamp, 'plan_confirmed', now)

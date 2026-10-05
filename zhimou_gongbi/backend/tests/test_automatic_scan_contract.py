@@ -66,8 +66,11 @@ def test_continued_episode_frozen_warning_single_outbox_unknown_never_recovers()
     async def run():
         async with scenario() as (db, project, author, manager, viewer, task, _):
             first = await frozen_run(db, project, state='violating', owner=manager)
+            assert first.result['evaluation_schema'] == 'scan-conditions-v1'
+            assert first.result['conditions'] and all(row['subject_id']=='stable-subject' and row['state'] in ('normal','unknown','violating') for row in first.result['conditions'])
             warning = await db.scalar(select(Warning)); original = (warning.detail, warning.evidence_refs, warning.fact_cutoff, warning.plan_version, warning.version)
             second = await frozen_run(db, project, state='violating', owner=manager)
+            assert first.result['conditions'] == second.result['conditions']
             assert second.result['created'] == 0 and second.result['continued'] == 1
             assert await db.scalar(select(func.count()).select_from(OutboxDelivery)) == 1
             assert (warning.detail, warning.evidence_refs, warning.fact_cutoff, warning.plan_version, warning.version) == original

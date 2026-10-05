@@ -67,6 +67,10 @@ async def verify(project, actor, task):
         assert await db.scalar(select(func.count()).select_from(OutboxDelivery)) == 1
         assert await db.scalar(select(func.count()).select_from(WarningEvent)) == 2
         assert (await db.get(ScanRun, second_id)).result['continued'] == 1
+        first_result = (await db.get(ScanRun, ids[0])).result
+        second_result = (await db.get(ScanRun, second_id)).result
+        assert first_result['evaluation_schema'] == second_result['evaluation_schema'] == 'scan-conditions-v1'
+        assert first_result['conditions'] == second_result['conditions'] and first_result['conditions']
     after = await snapshot()
     for table in before:
         if table not in ('warnings', 'warning_events', 'outbox_deliveries', 'project_source_mappings'):
@@ -74,10 +78,14 @@ async def verify(project, actor, task):
     await engine.dispose()
     return {'database': TEST_DB, 'port': 55439, 'concurrent_events': 'one run/two retained triggers',
         'concurrent_claims': 'one worker', 'continuous_violation': 'one immutable warning/two snapshot events/one outbox',
-        'old_fact_report_rows': 'identical', 'business_database_modified': False}
+        'old_fact_report_rows': 'identical', 'frozen_condition_rows':len(first_result['conditions']),
+        'condition_sha256':hashlib.sha256(json.dumps(first_result['conditions'],sort_keys=True).encode()).hexdigest(),
+        'business_database_modified': False}
 
 
 if __name__ == '__main__':
+    out = Path(__file__).resolve().parents[3] / 'output/upgrade' / f'u09b-scans-pg-{TEST_DB}.json'
+    if out.exists(): raise FileExistsError('Preserve existing scan acceptance receipt')
     asyncio.run(prepare()); config = Config('alembic.ini'); command.upgrade(config, '054_image_clues')
     fixture = asyncio.run(old_fixture()); before = asyncio.run(snapshot())
     command.upgrade(config, '055_automatic_scans'); assert asyncio.run(snapshot()) == before
@@ -92,5 +100,5 @@ if __name__ == '__main__':
         await engine.dispose(); return value
     assert asyncio.run(head()) == '055_automatic_scans'
     result.update(old_rows_identical=True, empty_downgrade='passed', used_downgrade='refused', schema_after_refusal='055_automatic_scans')
-    out = Path('../../output/upgrade/u09b-scans-pg.json'); out.parent.mkdir(parents=True, exist_ok=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8'); print(json.dumps(result, ensure_ascii=False))

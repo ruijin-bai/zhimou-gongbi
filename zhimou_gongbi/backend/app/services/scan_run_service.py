@@ -235,12 +235,13 @@ class ScanRunService:
         if not snapshot or snapshot['cutoff_mode'] != 'strict': raise ValidationException('扫描冻结输入缺失')
         if run.rule_version != rule_version(): raise ValidationException('rule_version_unavailable')
         await db.scalar(select(Project).where(Project.id == run.project_id).with_for_update())
-        created = 0; continued = 0; unknown = 0; queue = []
+        created = 0; continued = 0; unknown = 0; queue = []; conditions = []
         for item in snapshot['variance']['items']:
             subject = item.get('p6_task_id')
             if not subject: continue
             for code, rule in RULES.items():
                 state = condition_state(code, item, run.as_of)
+                conditions.append({'subject_id': subject, 'rule_code': code, 'rule_version': rule.version, 'state': state})
                 episode = await db.scalar(select(ScanEpisode).where(ScanEpisode.project_id == run.project_id,
                     ScanEpisode.rule_code == code, ScanEpisode.rule_version == rule.version,
                     ScanEpisode.plan_version == run.plan_version, ScanEpisode.subject_id == subject).with_for_update())
@@ -305,6 +306,7 @@ class ScanRunService:
                 episode.last_state = state; episode.last_run_id = run.id
         await db.flush()
         return {'created': created, 'continued': continued, 'unknown_conditions': unknown,
+            'evaluation_schema': 'scan-conditions-v1', 'conditions': conditions,
             'owner_configuration_queue': sorted(set(queue)), 'data_gaps': snapshot['data_gaps']}
 
     @staticmethod
