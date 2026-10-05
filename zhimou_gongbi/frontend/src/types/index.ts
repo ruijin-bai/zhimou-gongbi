@@ -3,6 +3,7 @@
  */
 
 // ===== 枚举 =====
+import type { ReportValueSnapshot, ReportPhysicalSnapshot, ReportResourceObservations } from './reportValue'
 export type UserRole = 'technician' | 'project_manager' | 'manager' | 'documenter' | 'viewer' | 'admin'
 export type WorkpointStatus = 'active' | 'completed' | 'suspended'
 export type CaptureMethod = 'drone' | 'phone' | 'camera' | 'surveillance'
@@ -589,6 +590,12 @@ export interface ReportLedgerStatistics {
 }
 
 export interface ReportLedgerSnapshot {
+  generated_text?: Record<string, string | null>
+  preserved_manual_fields?: string[]
+  value_changes?: Array<{ metric: 'period' | 'annual' | 'cumulative'; previous: import('./reportValue').ReportValueAmount[]; current: import('./reportValue').ReportValueAmount[] }>
+  value_report?: ReportValueSnapshot
+  physical_progress?: ReportPhysicalSnapshot
+  resource_observations?: ReportResourceObservations
   metric_version: string
   basis: string
   scope: { project_id: string; workpoint_id: string | null; start_date: string; as_of: string; fact_cutoff: string }
@@ -617,6 +624,12 @@ export interface ReportLedgerSnapshot {
 }
 
 export interface WeeklyReport {
+  value_report?: ReportValueSnapshot | null
+  physical_progress?: ReportPhysicalSnapshot | null
+  resource_observations?: ReportResourceObservations | null
+  resource_policy?: string
+  period_basis?: 'iso_week' | 'legacy_period'
+  canonical_week_start?: string
   ledger_snapshot?: ReportLedgerSnapshot | null
   as_of?: string | null
   fact_cutoff?: string | null
@@ -673,6 +686,10 @@ export interface WeeklyReport {
 }
 
 export interface MonthlyReport {
+  value_report?: ReportValueSnapshot | null
+  physical_progress?: ReportPhysicalSnapshot | null
+  resource_observations?: ReportResourceObservations | null
+  resource_policy?: string
   ledger_snapshot?: ReportLedgerSnapshot | null
   as_of?: string | null
   fact_cutoff?: string | null

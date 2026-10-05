@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U08产值计算/历史期初与采集冻结来源子步验证通过；继续主报UI/导出同口径",
+  "current_task": "U08产值主表、冻结导出与人工正文保护已验证；继续U09a人工问题线索贯通，然后G1综合验收与G2",
   "active_writer": "Codex (single writer)",
   "next_action": "完成默认产值主表、可选细节与人工正文重生成保留，接新冻结模型到UI/Excel/PDF并做真实API/PG浏览器联验，再推进U09a和G2",
   "next_upgrade_design": {
@@ -540,7 +540,7 @@
       },
       {
         "id": "U03",
-        "status": "backend_verified; frontend/report consumers pending"
+        "status": "capture_backend_UI_workbench_report_consumers_verified; manual_issue_consumer_U09a_pending"
       },
       {
         "id": "U04a",
@@ -548,11 +548,11 @@
       },
       {
         "id": "U05",
-        "status": "pricing_parser_opening_backend_history_UI_configuration_queue_verified; value_report_consumer_U08_pending"
+        "status": "pricing_parser_opening_history_UI_and_frozen_value_report_verified; final_business_activation_awaits_review"
       },
       {
         "id": "U06",
-        "status": "physical_progress_backend_and_configuration_UI_verified; node_risk_and_report_consumers_follow_U09_U08"
+        "status": "physical_backend_configuration_UI_and_report_consumer_verified; node_risk_warning_enrichment_U09_pending"
       },
       {
         "id": "U07a",
@@ -560,7 +560,7 @@
       },
       {
         "id": "U08",
-        "status": "period_resources_value_calculator_and_frozen_sources_verified; primary_UI_export_regeneration_and_final_mainline_in_progress"
+        "status": "implemented_verified_software_value_primary_UI_frozen_exports_manual_text; AI_enrichment_G2_and_final_scope_U10_pending"
       },
       {
         "id": "U09a",
@@ -590,25 +590,25 @@
     "acceptance": {
       "A00": "passed: frontend 145 units/full build; 44 isolated backend; mainline 1440/390 2 passed",
       "A01": "software path passed desktop/390 against real isolated API/PG; field burden timing not measured",
-      "A02": "software optional photo/resource/no-quantity acceptance passed; report/issue consumers pending U08/U09",
-      "A03": "not_run",
+      "A02": "Manual capture optional/unknown multi-item contracts passed; report no-photo/resources gate passed. Text extraction ambiguity/candidate limits tested in G2; issue consumer U09a pending",
+      "A03": "Timezone/local-day contracts, project/account offline draft and lost-response durable replay passed; relative-day AI text interpretation G2 and final integrated case pending",
       "A04": "idempotency/CAS/atomic rollback/response-loss and old draft preservation passed; full final integration pending",
-      "A05": "offline account/project scoped drafts and refresh/retry passed; dev test excludes cold-start service worker",
-      "A06": "not_run",
+      "A05": "AI extraction/interpretation error and hostile-output branches U04b/U07b pending; human no-provider capture/review/report chain passed",
+      "A06": "Capture quantity-zero/null, unmatched accepted and backend association, foreign project refusal and exact-unit pricing contracts passed; final cross-scope closure U10 pending",
       "A07": "pricing/P6 backend contracts passed: 80*(10*.75+12*.25)=840; incomplete share/null amount, mixed currency and wrong dimensions refused, frozen revisions/reversal and real pricing UI passed; historical extension in progress",
       "A08": "U06 physical calculation contracts passed: 64/78/-14pp, missing task full null/known80% coverage60%, exact plan date versus later current actual, zero/negative/over-target, immutable cutoff/revisions and opening quantity semantics. Milestone/float/automatic warning U09 and frontend integration pending",
       "A09": "Capture/workbench/report role and project isolation, viewer write/raw association/draft report read denial and independent diary approval passed; final full-scope issue/AI matrix pending",
-      "A10": "not_run",
-      "A11": "ISO Monday 422 with canonical week/year boundary and legacy read metadata passed; existing UI canonical helper retained. Cross-month value report/opening integration pending U08",
-      "A12": "Backend per-record optional resources/zero versus null/same-day overlap/mixed structured and text, frozen source and Excel/PDF unknown semantics passed; old report values preserved with legacy resource basis. Final report UI drilldown follows U08",
+      "A10": "Real API/PG/browser unsaved manual text auto-saved before regeneration, calculation refreshed1200→1300 and manual text retained; once submit no files. Frozen submitted/correction/normal revisions passed backend. AI narrative value-v1 source catalogue enhancement G2 pending",
+      "A11": "ISO canonical week/date/year and legacy unchanged passed; original cross-month source week no allocation and complete period amount unknown; explicit UI as_of query passed",
+      "A12": "Zero/null and mixed observations preserved; no inferred person-days/equipment shifts, original legacy export assertions retained. New resource sheet and secondary UI verified, no photo gate",
       "A13": "not_run",
       "A14": "not_run",
       "A15": "not_run",
       "A17": "Workbench module failures unknown and section retry, exact return/focus/as_of/fact_cutoff, late date response rejection, own scoped records and old mainline URLs passed; final cross-scope acceptance follows U10",
       "A18": "047/048/049/050/051 dedicated PG migrations preserve all old rows; clean rollback passed and used rollback refused; final scope acceptance pending",
-      "A19": "Original workbook isolated PG import (451 periods, two openings, 28 quantities) and three real-source frozen reports submitted without photos, no historical diaries/approvals created, duplicate keys retained. UI/export value consumers pending U08",
+      "A19": "Original workbook isolated451 periods/two openings/28 quantities, three reports submitted+intact; Excel/PDF/ZIP share frozen values and exact cents, three PDFs rendered/viewed, no historical diary/approval fabricated. Final business mapping/currency/conflict review outstanding",
       "A20": "Report contracts opening1000/prior800/current200+post100 = cum1100/annual300, overlap/synthetic excluded, history not double-add; actual original-source PG cum16209604.44/annual15882066.02 after net80 passed",
-      "A21": "Backend value facts and original-source frozen report submission without physical weights/resources/photos passed. Default UI/Excel/PDF primary value tables pending U08"
+      "A21": "Default primary UI/Excel/PDF period-year-cumulative values passed; value-only/unknown-empty report submit no physical/photo/resource gate; 1440/390 real UI read-only and no overflow, optional details separate"
     },
     "limits": [
       "No production migration/import, push/merge/deployment",
@@ -741,6 +741,25 @@
         "No field timing/live model/real device or business DB mutation; original API runtime remains unchanged",
         "Value-progress denominator not confirmed, remains unknown; physical progress separately frozen and never gates value report"
       ]
+    },
+    "u08_delivery_checks": {
+      "status": "implemented_verified_software; full G1/G2 goal continues",
+      "scope": "Frozen period/annual/cumulative primary UI and Excel/PDF/ZIP; optional physical/task opening quantities/resource observations secondary; manual text auto baseline and deliberate clears retained in regeneration/correction, unsaved UI text auto-saved before regenerate; explicit generation dual cutoffs; numeric versus optional-image integrity separated; legacy primary export/assertions retained",
+      "backend": "154 related report/source/correction/quantitative/narrative/workbench/progress/history regressions passed; latest34 report exports/text/correction/mainline after optional monthly plan change passed",
+      "frontend": "160 units, TypeScript and full build passed;207 source modules reachable from2 entries;50 chunks no cycles",
+      "real_ui": "3 passed actual PG/API/frontend at1440/390:1200→1300 calculation, unsaved human paragraphs retained without confirmation, once submit auto-saves last text, viewer redaction/write403, no files, empty unknown month submit. output/playwright/upgrade-reports-real/2026-10-05T04-38-33-865Z/results.json; latest viewer source/hidden export buttons additional1 passed output/playwright/upgrade-report-viewer-real/2026-10-05T04-40-50-809Z/results.json; screenshots visually checked",
+      "original_source_exports": "Dedicated PG55439 newDB upgrade_u05_opening_6113e1e29aab49fcbaa9917a2fccf7ff; source SHA unchanged,451 periods/2 openings/28 quantities; June monthly/Oct monthly/cross-month week frozen+submitted+intact,72/104/104 sources. Each Excel/PDF/ZIP exported and cents checked; latest3 PDF pages Poppler-rendered and visually checked. output/upgrade/u08-value-reports-pg.json and output/pdf/u08-value-source/upgrade_u05_opening_6113e1e29aab49fcbaa9917a2fccf7ff/",
+      "original_source_cumulative": "16209604.44",
+      "original_source_annual": "15882066.02",
+      "cross_month_full_period_amount": null,
+      "initial_failures": "Two resource assertions initially read previous main-sheet location; old legacy assertions retained as parameterized legacy branch, new branch proves observed0 versus missing and no manufactured person-day/shift. Browser empty report had submitted successfully but expected footer is absent on submitted page; use actual submit response status plus real readonly chip, unchanged submission assertion strengthened",
+      "limits": [
+        "USD/source-cumulative conflict resolution are isolated validation choices, not business approval",
+        "Value-progress denominator unconfirmed and ratio unknown; cost/payment/client certification not connected",
+        "Real provider, physical device IME and field timing not verified; G2/U10 remain",
+        "No production migration/import, demo seed, external sync or deployment"
+      ],
+      "business_database_modified": false
     }
   }
 }

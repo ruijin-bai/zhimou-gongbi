@@ -27,7 +27,7 @@ import {
   type ReportSourcesResult,
 } from '../../api/reports'
 import {
-  emptySourcesNotice, fmtCapturedAt, shortHash, sourceKindLabel, summarizeIntegrity, verdictMeta,
+  canSubmitReportFacts, emptySourcesNotice, fmtCapturedAt, shortHash, sourceKindLabel, summarizeIntegrity, verdictMeta,
 } from '../../utils/reportSources'
 
 const errText = (e: unknown, fallback: string): string => {
@@ -77,7 +77,7 @@ const TONE_STYLE: Record<'ok' | 'bad' | 'unknown', { color: string; bg: string }
   unknown: { color: '#5A6675', bg: '#EEF2F6' },
 }
 
-const ReportSourcesPanel: React.FC<{ kind: 'weekly' | 'monthly'; reportId?: string | null; returnTo?: string }> = ({ kind, reportId, returnTo = '/project-control/reports' }) => {
+const ReportSourcesPanel: React.FC<{ kind: 'weekly' | 'monthly'; reportId?: string | null; returnTo?: string; valueReport?: boolean }> = ({ kind, reportId, returnTo = '/project-control/reports', valueReport = false }) => {
   const navigate = useNavigate()
   const { requestNavigation } = useUIContext()
   const { canEditReports, user, token } = useAuth()
@@ -85,6 +85,7 @@ const ReportSourcesPanel: React.FC<{ kind: 'weekly' | 'monthly'; reportId?: stri
   const mobile = useMediaQuery(useTheme().breakpoints.down('sm'))
   const [sources, setSources] = useState<ReportSourcesResult | null>(null)
   const [integrity, setIntegrity] = useState<ReportIntegrityResult | null>(null)
+  const [facts, setFacts] = useState<ReportIntegrityResult | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const request = useRef(0)
@@ -99,11 +100,12 @@ const ReportSourcesPanel: React.FC<{ kind: 'weekly' | 'monthly'; reportId?: stri
     const fresh = () => ticket === request.current && key === scope.current && localStorage.getItem('token') === token
     setLoading(true)
     setError('')
-    setSources(null); setIntegrity(null)
+    setSources(null); setIntegrity(null); setFacts(null)
     try {
-      const [s, i] = await Promise.allSettled([
+      const [s, i, f] = await Promise.allSettled([
         reportSourcesApi.sources(kind, reportId),
         reportSourcesApi.integrity(kind, reportId),
+        valueReport ? reportSourcesApi.integrity(kind, reportId, true) : Promise.resolve(null),
       ])
       if (!fresh()) return
       const errors: string[] = []
@@ -111,6 +113,10 @@ const ReportSourcesPanel: React.FC<{ kind: 'weekly' | 'monthly'; reportId?: stri
       else errors.push(s.status === 'rejected' ? `来源清单读取失败：${errText(s.reason, '请重试')}` : '来源清单与所选报告不一致或未返回，请重新读取。')
       if (i.status === 'fulfilled' && i.value.data?.report_id === reportId && i.value.data.report_kind === kind && Array.isArray(i.value.data.changed) && Array.isArray(i.value.data.unverifiable) && Array.isArray(i.value.data.limits)) setIntegrity(i.value.data)
       else errors.push(i.status === 'rejected' ? `完整性核验失败：${errText(i.reason, '请重试')}` : '完整性结果与所选报告不一致或未返回，请重新核验。')
+      if (valueReport) {
+        if (f.status === 'fulfilled' && f.value?.data.report_id === reportId && f.value.data.report_kind === kind) setFacts(f.value.data)
+        else errors.push('报告数字来源核验失败，请重试；不能据附件核验结果代替数字核验。')
+      }
       setError(errors.join('；'))
     } catch (e) {
       if (!fresh()) return
@@ -120,7 +126,7 @@ const ReportSourcesPanel: React.FC<{ kind: 'weekly' | 'monthly'; reportId?: stri
     } finally {
       if (fresh()) setLoading(false)
     }
-  }, [kind, reportId, scopeKey, token])
+  }, [kind, reportId, scopeKey, token, valueReport])
 
   useEffect(() => { load(); return () => { request.current += 1 } }, [load])
 
@@ -175,6 +181,9 @@ const ReportSourcesPanel: React.FC<{ kind: 'weekly' | 'monthly'; reportId?: stri
       </Stack>
 
       {error && <Alert severity="error" sx={{ mt: 1.5 }}>{error}</Alert>}
+      {valueReport && facts && <Alert severity={canSubmitReportFacts(facts) ? 'info' : 'warning'} sx={{ mt: 1.5 }}>
+        {canSubmitReportFacts(facts) ? `报告数字来源已核验（${facts.total_sources} 条）；没有照片或可选附件无法核验，不影响上报。下方保留包含附件的完整核验结果。` : '报告数字来源尚未通过核验，请核对变化或缺失的业务记录。'}
+      </Alert>}
       {sources && integrity && sources.items.length !== integrity.total_sources && <Alert severity="warning" sx={{ mt: 1.5 }}>来源清单与核验数量不一致，尚不能判定全部来源未变。请重新核验。</Alert>}
 
       {integrity && (
@@ -214,8 +223,8 @@ const ReportSourcesPanel: React.FC<{ kind: 'weekly' | 'monthly'; reportId?: stri
       )}
 
       {!sources ? <Alert severity="warning" sx={{ mt: 1.5 }}>来源清单尚未读取，无法据此判断报告有没有来源。请重新核验。</Alert> : items.length === 0 ? (
-        <Alert severity="warning" sx={{ mt: 1.5 }}>
-          这份报告未保存可回查的来源清单，无法核验。请作为待核对材料使用；重新生成报告后再核对当前来源。
+        <Alert severity={valueReport && facts && canSubmitReportFacts(facts) ? 'info' : 'warning'} sx={{ mt: 1.5 }}>
+          {valueReport && facts && canSubmitReportFacts(facts) ? '本次冻结范围没有业务来源记录；产值按未知保留，可提交该版本。' : '这份报告未保存可回查的来源清单，无法核验。请作为待核对材料使用；重新生成报告后再核对当前来源。'}
         </Alert>
       ) : mobile ? <Stack spacing={1.5} sx={{ mt: 1.5 }}>{rows.map(row => <Box key={`${row.item.source_kind}:${row.item.source_id}`} data-testid={`report-source-${row.item.source_kind}-${row.item.source_id}`} sx={{ borderTop: '1px solid', borderColor: 'divider', pt: 1.5, minWidth: 0 }}>
         {sourceDetails(row)}<Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{ mt: 1 }}><Typography variant="caption">保存版本：{row.item.source_version == null ? '未提供' : `v${row.item.source_version}`}</Typography>{sourceStatus(row)}</Stack><Box sx={{ mt: 0.5 }}>{sourceAction(row)}</Box>

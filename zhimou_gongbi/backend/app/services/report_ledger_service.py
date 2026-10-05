@@ -190,6 +190,8 @@ class ReportLedgerService:
         ids = set(snapshot.get("next_month_plan_ids", []))
         plans = [item["data"] for item in snapshot["records"] if item["source_kind"] == "plan_task" and item["source_id"] in ids]
         if not plans:
+            if snapshot.get("value_report"):
+                return ""
             return "截点前未录入下月周计划；下月目标未知。P6计划对照见冻结明细。"
         lines = ["【旧周计划参考】以下为独立录入目标，不代替P6工程归属或计价依据。"]
         for plan in sorted(plans, key=lambda item: (item["week_start"], item["name"])):
@@ -223,6 +225,8 @@ class ReportLedgerService:
 
     @staticmethod
     def progress(snapshot, logs):
+        if snapshot.get("value_report"):
+            return "\n".join(f"{log.date.isoformat()}：{log.completion}" for log in logs if log.completion)
         source_labels = {"real_capture": "现场采集", "synthetic": "合成测试", "demo": "演示", "legacy_unknown": "来源待核"}
         task_names = {str(record["source_id"]): (
             str(record["data"].get("process_name") or "").strip(),
@@ -300,6 +304,11 @@ class ReportLedgerService:
         """仅用于更正自动修订；人工普通修订不走这里、不换来源口径。"""
         from app.services.report_service import ReportService, _source_snapshot, _compose_issues, _data_completeness
         from app.utils.date_utils import get_month_range
+        from types import SimpleNamespace
+        from app.services.report_text_service import generated_text
+        text_keys = ("progress", "personnel_summary", "machinery_summary", "materials_summary", "issues_summary",
+            "next_week_plan" if report_kind == "weekly" else "next_month_plan")
+        previous_text = SimpleNamespace(ledger_snapshot=report.ledger_snapshot, **{key: getattr(report, key) for key in text_keys})
         start = report.week_start if report_kind == "weekly" else date.fromisoformat(f"{report.month}-01")
         end = report.week_end if report_kind == "weekly" else get_month_range(start)[1]
         as_of = report.as_of or end
@@ -336,6 +345,9 @@ class ReportLedgerService:
             "verification_basis": "冻结影像记录；文件字节与可用性由来源校验/导出核验。"}, ensure_ascii=False)
         if report_kind == "monthly":
             report.next_month_plan = ReportLedgerService.next_month_plan(snapshot)
+        text = generated_text(snapshot, {key: getattr(report, key) for key in text_keys}, previous_text)
+        for key, value in text.items():
+            setattr(report, key, value)
         report.workpoint_breakdown = json.dumps(await ReportLedgerService.breakdown(db, snapshot, logs), ensure_ascii=False) if not report.workpoint_id else None
         report.ledger_snapshot, report.as_of, report.fact_cutoff = snapshot, as_of, fact_cutoff
         report.metric_version, report.source_state = METRIC_VERSION, "captured"

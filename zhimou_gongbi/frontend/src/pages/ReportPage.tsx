@@ -25,6 +25,8 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const [kind, setKind] = useState<'weekly' | 'monthly'>(params.get('period') === 'monthly' ? 'monthly' : 'weekly')
   const [date, setDate] = useState(params.get('date') || today())
   const [scope, setScope] = useState(params.get('workpoint_id') || PROJECT_LEVEL_VALUE)
+  const [asOf, setAsOf] = useState(params.get('as_of') || '')
+  const [factCutoff, setFactCutoff] = useState(params.get('fact_cutoff') || '')
   const [workpoints, setWorkpoints] = useState<Workpoint[]>([])
   const [reports, setReports] = useState<any[]>([])
   const [selectedId, setSelectedId] = useState(params.get('focus') || '')
@@ -33,6 +35,7 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const [reload, setReload] = useState(0)
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
+  const draftText = useRef<{ id: string; data: Record<string, string> } | null>(null)
   const [dirty, setDirty] = useState(false)
   const [editorBusy, setEditorBusy] = useState(false)
   const [editorEpoch, setEditorEpoch] = useState(0)
@@ -45,7 +48,7 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const normalized = date.length === 7 ? `${date}-01` : date
   const [start, end] = weekRangeOf(new Date(`${normalized || today()}T12:00:00`))
   const period = kind === 'weekly' ? start : date.slice(0, 7)
-  const scopeKey = `${user?.id}:${currentProject?.id}:${kind}:${scope}:${period}`
+  const scopeKey = `${user?.id}:${currentProject?.id}:${kind}:${scope}:${period}:${asOf}:${factCutoff}`
   const activeScope = useRef(scopeKey)
   activeScope.current = scopeKey
   const request = useRef(0)
@@ -91,18 +94,26 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
     correctionIds.size > 0 && [...correctionIds].every(id => r.ledger_snapshot.records.some((item: { source_kind: string; source_id: string }) => item.source_kind === 'actual_entry' && item.source_id === id)))
   const pendingManual = impact?.affected && !coveredRevision && latest?.status === 'draft'
   const periods = [...new Set(reports.map(r => kind === 'weekly' ? r.week_start : r.month))].sort().reverse()
-  useEffect(() => { setUnsavedChanges(dirty || editorBusy, undefined, editorBusy ? { message: '报告或 AI 建议正在处理中，请等待完成后离开。', blocked: true } : undefined); return () => setUnsavedChanges(false) }, [dirty, editorBusy, setUnsavedChanges])
+  useEffect(() => { setUnsavedChanges(dirty || editorBusy || busy, undefined, editorBusy || busy ? { message: '报告或 AI 建议正在处理中，请等待完成后离开。', blocked: true } : undefined); return () => setUnsavedChanges(false) }, [dirty, editorBusy, busy, setUnsavedChanges])
   useEffect(() => { const guard = (e: BeforeUnloadEvent) => { if (dirty) { e.preventDefault(); e.returnValue = '' } }; window.addEventListener('beforeunload', guard); return () => window.removeEventListener('beforeunload', guard) }, [dirty])
   const canLeave = () => !busyRef.current && !editorBusy && (!dirty || window.confirm('当前正文有未保存修改，确定离开并放弃这些修改？'))
   const change = (fn: () => void) => { if (canLeave()) { if (dirty) setEditorEpoch(v => v + 1); setDirty(false); setSelectedId(''); fn() } }
   const generate = async () => {
-    if (!currentProject || !canEditReports || busyRef.current || !canLeave()) return
-    if (latest?.status === 'draft' && !window.confirm('按当前事实重新计算本期草稿，将替换其统计、来源和已有正文。已提交原件保留。确定继续？')) return
+    if (!currentProject || !canEditReports || busyRef.current || editorBusy) return
     const key = activeScope.current
     busyRef.current = true; setBusy(true)
     try {
-      const r = kind === 'weekly' ? await reportsApi.generateWeekly(start, scope === PROJECT_LEVEL_VALUE ? undefined : scope, currentProject.id) : await reportsApi.generateMonthly(period, scope === PROJECT_LEVEL_VALUE ? undefined : scope, currentProject.id)
-      if (key === activeScope.current) { setSelectedId(r.data.id); setReload(v => v + 1); showSnackbar('本期草稿已准备，请核对正文和来源', 'success') }
+      if (dirty) {
+        const pendingText = draftText.current
+        if (!selected || selected.status !== 'draft' || !pendingText || pendingText.id !== selected.id) throw new Error('当前编辑尚未就绪，请稍后重试；内容仍保留')
+        if (kind === 'weekly') await reportsApi.updateWeekly(selected.id, pendingText.data)
+        else await reportsApi.updateMonthly(selected.id, pendingText.data)
+        if (key !== activeScope.current) return
+        setDirty(false)
+      }
+      const cutoffs = { as_of: asOf || undefined, fact_cutoff: factCutoff || undefined }
+      const r = kind === 'weekly' ? await reportsApi.generateWeekly(start, scope === PROJECT_LEVEL_VALUE ? undefined : scope, currentProject.id, true, cutoffs) : await reportsApi.generateMonthly(period, scope === PROJECT_LEVEL_VALUE ? undefined : scope, currentProject.id, true, cutoffs)
+      if (key === activeScope.current) { setSelectedId(r.data.id); setReload(v => v + 1); showSnackbar('本期草稿已准备，已保存的人工段落保留', 'success') }
     } catch (e) { if (key === activeScope.current) toastError(e, '生成失败') }
     finally { busyRef.current = false; setBusy(false) }
   }
@@ -130,9 +141,13 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   if (selected) sourceReturnParams.set('focus', selected.id)
   const sourceReturnTo = `/project-control/reports?${sourceReturnParams}`
   return <Box>
-    {!embedded && <PageHeader title="报告交付" subtitle="核对本期施工、留存来源，再形成可交付的报告版本" />}
+    {!embedded && <PageHeader title="报告交付" subtitle="本期、年度与开累产值；工程量和其他事项按需要下钻" />}
     <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
       <PeriodSelector disabled={busy || editorBusy} periodType={kind} onPeriodTypeChange={next => change(() => setKind(next))} dateValue={date} onDateChange={next => change(() => setDate(next || today()))} workpointId={scope} onWorkpointChange={next => change(() => setScope(next))} workpoints={workpoints} />
+      {canEditReports && <Box component="details" sx={{ mt: 1 }}><Typography component="summary" variant="caption" sx={{ cursor: 'pointer' }}>生成截点（可选；默认整个周期与当前已知事实）</Typography><Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1 }}>
+        <TextField size="small" type="date" label="报告发生截至" value={asOf} onChange={e => change(() => setAsOf(e.target.value))} disabled={busy || editorBusy} InputLabelProps={{ shrink: true }} helperText="须在所选周期内；已有版本仍显示原冻结截点" />
+        <TextField size="small" label="报告事实截点（含时区）" value={factCutoff} onChange={e => change(() => setFactCutoff(e.target.value))} disabled={busy || editorBusy} placeholder="2026-10-05T09:00:00+01:00" helperText="留空采用当前已知事实；不会修改已有提交件" sx={{ minWidth: { sm: 340 } }} />
+      </Stack></Box>}
       <Stack direction="row" gap={1.5} alignItems="center" flexWrap="wrap" sx={{ pt: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
         <Box sx={{ flex: 1, minWidth: 220 }}>
           <Typography fontWeight={700}>{kind === 'weekly' ? `${start} ～ ${end}` : period}</Typography>
@@ -166,8 +181,8 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
         {impact.corrections.map(item => <Typography key={item.id} variant="caption" component="div" sx={{ overflowWrap: 'anywhere' }}>{item.reason || '已发布更正'} · {item.released_at} · {item.id}</Typography>)}
         {coveredRevision ? <Button disabled={busy || editorBusy} onClick={() => change(() => setSelectedId(coveredRevision.id))}>查看已重算修订 v{coveredRevision.revision_number}</Button> : <Typography variant="body2" sx={{ mt: 0.5 }}>{pendingManual ? '已有未提交人工修订，内容已保留且未自动重算。请核对后显式按当前事实重算草稿。' : '未发现覆盖本次更正的新修订；请项目管理岗位创建修订并显式重算。'}</Typography>}
       </Alert>}
-      <ReportEditor key={`${kind}:${selected.id}:${editorEpoch}`} report={selected} type={kind} onSaved={() => { setDirty(false); setReload(v => v + 1) }} readOnly={!canEditReports} showExport={false} onDirtyChange={setDirty} onBusyChange={setEditorBusy} sourceReturnTo={sourceReturnTo}
-        sourcePanel={<ReportSourcesPanel key={`${kind}:${selected.id}`} kind={kind} reportId={selected.id} returnTo={sourceReturnTo} />} />
+      <ReportEditor key={`${kind}:${selected.id}:${editorEpoch}`} report={selected} type={kind} onSaved={() => { setDirty(false); setReload(v => v + 1) }} readOnly={!canEditReports || busy} showExport={false} onDirtyChange={setDirty} onBusyChange={setEditorBusy} onDraftChange={(data, id) => { draftText.current = { id, data } }} sourceReturnTo={sourceReturnTo}
+        sourcePanel={<ReportSourcesPanel key={`${kind}:${selected.id}`} kind={kind} reportId={selected.id} returnTo={sourceReturnTo} valueReport={!!selected.ledger_snapshot?.value_report} />} />
     </Box>}
     <Dialog open={revisionOpen} onClose={() => !busy && setRevisionOpen(false)} maxWidth="sm" fullWidth><DialogTitle>创建新的报告修订</DialogTitle><DialogContent><Typography variant="body2" sx={{ mb: 2 }}>保留原件，复制其冻结统计、来源和正文为新草稿。普通修订不会改用当前事实；需更新量值时再显式确认重算。</Typography><TextField autoFocus fullWidth multiline minRows={3} label="修订原因（至少 3 字）" value={reason} onChange={e => setReason(e.target.value)} inputProps={{ maxLength: 500 }} /></DialogContent><DialogActions><Button disabled={busy} onClick={() => setRevisionOpen(false)}>取消</Button><Button variant="contained" disabled={busy || reason.trim().length < 3} onClick={revise}>{busy ? '创建中…' : '创建修订草稿'}</Button></DialogActions></Dialog>
   </Box>

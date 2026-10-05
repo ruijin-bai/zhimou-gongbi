@@ -71,7 +71,8 @@ def test_observations_preserve_zero_unknown_mixed_and_same_day_overlap():
 
 
 @pytest.mark.parametrize("kind", ["weekly", "monthly"])
-def test_generation_freezes_observations_and_export_does_not_zero_fill(tmp_path, kind):
+@pytest.mark.parametrize("layout", ["legacy", "value"])
+def test_generation_freezes_observations_and_export_does_not_zero_fill(tmp_path, kind, layout):
     async def run():
         async with seeded(tmp_path) as (db, context):
             context["log"].personnel_count = 0
@@ -85,10 +86,21 @@ def test_generation_freezes_observations_and_export_does_not_zero_fill(tmp_path,
             assert report["total_person_days"] is None and report["total_machinery_days"] is None
             assert "0 人" in report["personnel_summary"] and "0 台" in report["machinery_summary"]
             export = ExportService.export_weekly_report_excel if kind == "weekly" else ExportService.export_monthly_report_excel
+            if layout == "legacy":
+                from app.models.report import MonthlyReport
+                stored = await db.get(WeeklyReport if kind == "weekly" else MonthlyReport, report["id"])
+                stored.ledger_snapshot = {k: v for k, v in stored.ledger_snapshot.items() if k != "value_report"}
             content = await export(report["id"], db)
             cells = [str(cell) for row in load_workbook(io.BytesIO(content)).active.values for cell in row if cell is not None]
-            resource_row = next(row for row in load_workbook(io.BytesIO(content)).active.values if row[0] == "人员投入合计")
-            assert "未知" in resource_row[1] and "未知" in resource_row[3]
+            if layout == "legacy":
+                resource_row = next(row for row in load_workbook(io.BytesIO(content)).active.values if row[0] == "人员投入合计")
+                assert "未知" in resource_row[1] and "未知" in resource_row[3]
+            else:
+                rows = list(load_workbook(io.BytesIO(content))["可选资源观察"].values)
+                resource_row = next(row for row in rows if row[1] == str(context["log"].id))
+                assert resource_row[4] == resource_row[6] == 0
+                assert any(row[4] == row[6] == "未提供" for row in rows)
+                assert not any("人天" in text or "台班" in text for text in cells)
             assert "0 人天" not in cells and "0 个" not in cells
             pdf_export = ExportService.export_weekly_report_pdf if kind == "weekly" else ExportService.export_monthly_report_pdf
             assert (await pdf_export(report["id"], db)).startswith(b"%PDF")

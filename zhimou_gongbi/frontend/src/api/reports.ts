@@ -90,13 +90,13 @@ export const reportsApi = {
     client.get('/reports/weekly', { params: { workpoint_id: workpointId, project_id: projectId } }) as Promise<{ code: number; data: WeeklyReport[] }>,
 
   // workpointId 留空 = 生成项目级汇总周报（全项目合计 + 分项排行与红黄绿灯）
-  generateWeekly: (weekStart: string, workpointId?: string, projectId?: string, regenerate = true) =>
+  generateWeekly: (weekStart: string, workpointId?: string, projectId?: string, regenerate = true, cutoffs?: { as_of?: string; fact_cutoff?: string }) =>
     client.post('/reports/weekly/generate', {
       week_start: weekStart,
       workpoint_id: workpointId || null,
       project_id: projectId || null,
       regenerate,
-    }) as Promise<{ code: number; data: WeeklyReport }>,
+    }, { params: cutoffs }) as Promise<{ code: number; data: WeeklyReport }>,
 
   generateAllWeekly: (weekStart: string, projectId?: string) =>
     client.post('/reports/weekly/generate-all', null, { params: { week_start: weekStart, project_id: projectId } }) as Promise<{ code: number; data: WeeklyReport[]; message: string }>,
@@ -122,13 +122,13 @@ export const reportsApi = {
   listMonthly: (workpointId?: string, projectId?: string) =>
     client.get('/reports/monthly', { params: { workpoint_id: workpointId, project_id: projectId } }) as Promise<{ code: number; data: MonthlyReport[] }>,
 
-  generateMonthly: (month: string, workpointId?: string, projectId?: string, regenerate = true) =>
+  generateMonthly: (month: string, workpointId?: string, projectId?: string, regenerate = true, cutoffs?: { as_of?: string; fact_cutoff?: string }) =>
     client.post('/reports/monthly/generate', {
       month,
       workpoint_id: workpointId || null,
       project_id: projectId || null,
       regenerate,
-    }) as Promise<{ code: number; data: MonthlyReport }>,
+    }, { params: cutoffs }) as Promise<{ code: number; data: MonthlyReport }>,
 
   generateAllMonthly: (month: string, projectId?: string) =>
     client.post('/reports/monthly/generate-all', null, { params: { month, project_id: projectId } }) as Promise<{ code: number; data: MonthlyReport[]; message: string }>,

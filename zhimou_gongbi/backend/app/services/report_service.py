@@ -35,6 +35,7 @@ from app.utils.resource_aggregate import (
 )
 from app.services.report_ledger_service import ReportLedgerService, METRIC_VERSION
 from app.utils.resource_observations import format_observations, material_kind
+from app.services.report_text_service import generated_text
 
 logger = logging.getLogger(__name__)
 REPORT_METRIC_VERSION = METRIC_VERSION
@@ -1245,20 +1246,24 @@ class ReportService:
             "items": [], "verification_basis": "冻结影像记录；文件字节与可用性由来源校验/导出核验，未将记录存在当作原件通过。"}
         head_lines = []
         body = ReportLedgerService.progress(ledger, logs)
+        text = generated_text(ledger, {"progress": _compose_progress(head_lines, body),
+            "personnel_summary": personnel_summary, "machinery_summary": machinery_summary,
+            "materials_summary": materials_summary, "issues_summary": _compose_issues(issues_bd, issues_parts),
+            "next_week_plan": "；".join(dict.fromkeys(next_plans)) if next_plans else ""}, existing_report)
 
         report = WeeklyReport(
             project_id=project_id,
             week_start=start_date,
             week_end=end_date,
             workpoint_id=workpoint_id,
-            progress=_compose_progress(head_lines, body),
+            progress=text["progress"],
             workpoint_breakdown=json.dumps(breakdown, ensure_ascii=False) if breakdown else None,
-            personnel_summary=personnel_summary,
-            machinery_summary=machinery_summary,
-            materials_summary=materials_summary,
+            personnel_summary=text["personnel_summary"],
+            machinery_summary=text["machinery_summary"],
+            materials_summary=text["materials_summary"],
             materials_kind=materials_kind,
-            issues_summary=_compose_issues(issues_bd, issues_parts),
-            next_week_plan="；".join(dict.fromkeys(next_plans)) if next_plans else "待制定",
+            issues_summary=text["issues_summary"],
+            next_week_plan=text["next_week_plan"],
             # 结构化汇总字段
             total_person_days=total_person_days,
             total_machinery_days=total_machinery_days,
@@ -1629,19 +1634,23 @@ class ReportService:
         head_lines = []
         monthly_body = ReportLedgerService.progress(ledger, logs)
         next_month_plan = ReportLedgerService.next_month_plan(ledger)
+        text = generated_text(ledger, {"progress": _compose_progress(head_lines, monthly_body),
+            "personnel_summary": personnel_summary, "machinery_summary": machinery_summary,
+            "materials_summary": materials_summary, "issues_summary": _compose_issues(issues_bd, issues_parts),
+            "next_month_plan": next_month_plan}, existing_report)
 
         report = MonthlyReport(
             project_id=project_id,
             month=month,
             workpoint_id=workpoint_id,
-            progress=_compose_progress(head_lines, monthly_body),
+            progress=text["progress"],
             workpoint_breakdown=json.dumps(breakdown, ensure_ascii=False) if breakdown else None,
-            personnel_summary=personnel_summary,
-            machinery_summary=machinery_summary,
-            materials_summary=materials_summary,
+            personnel_summary=text["personnel_summary"],
+            machinery_summary=text["machinery_summary"],
+            materials_summary=text["materials_summary"],
             materials_kind=materials_kind,
-            issues_summary=_compose_issues(issues_bd, issues_parts),
-            next_month_plan=next_month_plan,
+            issues_summary=text["issues_summary"],
+            next_month_plan=text["next_month_plan"],
             total_person_days=total_person_days,
             total_machinery_days=total_machinery_days,
             total_quantity=round(total_quantity, 3) if total_quantity is not None else None,

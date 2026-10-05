@@ -22,6 +22,7 @@ from app.models.report_source import ReportSource
 from app.models.historical_value import HistoricalPeriodValue
 from app.services.report_service import ReportService
 from app.services.report_source_service import ReportSourceService
+from app.services.export_service import ExportService
 
 
 async def reports(project_id):
@@ -55,6 +56,20 @@ async def reports(project_id):
             result[key] = {"report_id": report["id"], "status": "submitted", "value": value,
                 "source_count": await db.scalar(select(func.count()).select_from(ReportSource).where(ReportSource.report_id == report["id"])),
                 "integrity": integrity["verdict"], "no_photos_or_physical_weights_required": True}
+            folder = Path("../../output/pdf/u08-value-source") / isolated.NAME
+            folder.mkdir(parents=True, exist_ok=True)
+            excel_export = ExportService.export_weekly_report_excel if kind == "weekly" else ExportService.export_monthly_report_excel
+            pdf_export = ExportService.export_weekly_report_pdf if kind == "weekly" else ExportService.export_monthly_report_pdf
+            for extension, payload in (("xlsx", await excel_export(report["id"], db)),
+                    ("pdf", await pdf_export(report["id"], db)), ("zip", await ExportService.export_report_package(report["id"], kind, db))):
+                (folder / f"{key}.{extension}").write_bytes(payload)
+            import io
+            from openpyxl import load_workbook
+            primary = load_workbook(io.BytesIO(await excel_export(report["id"], db))).active
+            if key != "june":
+                assert primary["C8"].value == "未知"
+                assert primary["C9"].value == "15,882,066.02" and primary["C10"].value == "16,209,604.44"
+            result[key]["export_folder"] = str(folder.resolve())
         assert await db.scalar(select(func.count()).select_from(DailyLog)) == 1  # the pre-existing isolated draft only
         result["counts"] = {"daily_logs": 1, "historical_periods": await db.scalar(select(func.count()).select_from(HistoricalPeriodValue)),
             "actual_entries": await db.scalar(select(func.count()).select_from(ActualEntry))}

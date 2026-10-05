@@ -190,6 +190,9 @@ class ExportService:
 
         ctx = await _get_report_context(db, report.project_id, report.workpoint_id)
         period_label = "本周" if is_weekly else "本月"
+        if (report.ledger_snapshot or {}).get("value_report"):
+            from app.services.report_value_export_service import build_workbook
+            return build_workbook(report, is_weekly, ctx)
         period_text = (
             f"{report.week_start} ~ {report.week_end}" if is_weekly else f"{report.month}"
         )
@@ -498,6 +501,12 @@ class ExportService:
                         "report.json": json.dumps(manifest["report"], ensure_ascii=False, indent=2).encode("utf-8"),
                         "sources.json": json.dumps(manifest["sources"], ensure_ascii=False, indent=2).encode("utf-8"),
                         "ledger.json": json.dumps(manifest["ledger_snapshot"], ensure_ascii=False, indent=2).encode("utf-8")}
+            if (report.ledger_snapshot or {}).get("value_report"):
+                from app.services.report_value_export_service import build_pdf
+                ctx = await _get_report_context(db, report.project_id, report.workpoint_id)
+                payloads["report.pdf"] = build_pdf(report, kind == "weekly", ctx, ExportService._resolve_chinese_font())
+                manifest["facts_integrity"] = await ReportSourceService.verify_integrity(db, report_kind=kind,
+                    report_id=str(report.id), include_optional_images=False)
             for arcname, payload in payloads.items():
                 zf.writestr(arcname, payload)
                 manifest["file_mapping"].append({"archive_path": arcname, "packaged": True,
@@ -554,6 +563,10 @@ class ExportService:
         if not report:
             raise NotFoundException("周报不存在")
 
+        if (report.ledger_snapshot or {}).get("value_report"):
+            from app.services.report_value_export_service import build_pdf
+            ctx = await _get_report_context(db, report.project_id, report.workpoint_id)
+            return build_pdf(report, True, ctx, font_name)
         output = io.BytesIO()
         doc = SimpleDocTemplate(output, pagesize=A4, topMargin=18*mm, bottomMargin=18*mm)
         styles = getSampleStyleSheet()
@@ -604,6 +617,10 @@ class ExportService:
         if not report:
             raise NotFoundException("月报不存在")
 
+        if (report.ledger_snapshot or {}).get("value_report"):
+            from app.services.report_value_export_service import build_pdf
+            ctx = await _get_report_context(db, report.project_id, report.workpoint_id)
+            return build_pdf(report, False, ctx, font_name)
         output = io.BytesIO()
         doc = SimpleDocTemplate(output, pagesize=A4, topMargin=18*mm, bottomMargin=18*mm)
         styles = getSampleStyleSheet()

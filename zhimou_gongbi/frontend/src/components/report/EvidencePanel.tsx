@@ -17,6 +17,7 @@ interface Props {
   type: 'weekly' | 'monthly'
   evidence?: ReportEvidence | null
   disabled?: boolean
+  showDownload?: boolean
 }
 
 /** 鉴权缩略图：以 Authorization 头拉取（token 不进 URL），卸载时释放 Blob。 */
@@ -61,7 +62,7 @@ const Thumb: React.FC<{ imageId: string; label: string; date?: string | null }> 
   )
 }
 
-const EvidencePanel: React.FC<Props> = ({ reportId, type, evidence, disabled }) => {
+const EvidencePanel: React.FC<Props> = ({ reportId, type, evidence, disabled, showDownload = true }) => {
   const [downloading, setDownloading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const frozen = evidence as (ReportEvidence & { records_count?: number; verification_basis?: string }) | null | undefined
@@ -83,7 +84,7 @@ const EvidencePanel: React.FC<Props> = ({ reportId, type, evidence, disabled }) 
     <Typography variant="body2" sx={{ my: 1 }}>该版本引用 {frozen.records_count} 条影像记录；原件字节是否存在且未变，以来源核验和证据包 manifest 为准。</Typography>
     <Typography variant="caption" component="div" color="text.secondary">{frozen.verification_basis}</Typography>
     {error && <Alert severity="error" sx={{ my: 1 }}>{error}</Alert>}
-    <Button sx={{ mt: 1 }} variant="outlined" disabled={disabled || downloading} onClick={handleDownload}>{downloading ? '下载中…' : '下载完整证据包（含 manifest）'}</Button>
+    {showDownload && <Button sx={{ mt: 1 }} variant="outlined" disabled={disabled || downloading} onClick={handleDownload}>{downloading ? '下载中…' : '下载完整证据包（含 manifest）'}</Button>}
   </CardContent></Card>
 
   if (!evidence || !evidence.total_images) {
@@ -92,7 +93,7 @@ const EvidencePanel: React.FC<Props> = ({ reportId, type, evidence, disabled }) 
         <CardContent>
           <Typography variant="subtitle1" sx={{ color: '#1F2933', fontWeight: 600, mb: 0.5 }}>影像证据</Typography>
           <Typography variant="body2" sx={{ color: '#5A6675' }}>
-            本期无影像记录。报表中的工程量与完成度缺少影像佐证，建议现场按天采集影像后再出报表。
+            本期未提供影像。照片和附件可选，不影响报告生成或提交；已有人员填报和复核结果仍可使用。
           </Typography>
         </CardContent>
       </Card>
@@ -109,9 +110,9 @@ const EvidencePanel: React.FC<Props> = ({ reportId, type, evidence, disabled }) 
           <Chip size="small" label={`本期 ${evidence.total_images} 张`} sx={{ bgcolor: '#E8F1F8', color: '#1565A0', height: 22 }} />
           <Chip size="small" label={`覆盖 ${evidence.workpoint_count} 个分项`} sx={{ bgcolor: '#ECEFF1', color: '#5A6675', height: 22 }} />
           <Box sx={{ flexGrow: 1 }} />
-          <Button size="small" variant="outlined" startIcon={<DownloadIcon />} onClick={handleDownload} disabled={disabled || downloading}>
+          {showDownload && <Button size="small" variant="outlined" startIcon={<DownloadIcon />} onClick={handleDownload} disabled={disabled || downloading}>
             {downloading ? '打包中...' : '下载完整证据包（含 manifest）'}
-          </Button>
+          </Button>}
         </Box>
 
         {error && (
