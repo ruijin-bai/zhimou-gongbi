@@ -11,6 +11,7 @@ import ProjectManagePage from './ProjectManagePage'
 import TemplateManagePage from './TemplateManagePage'
 import DictionaryPanel from '../components/project/DictionaryPanel'
 import SourceMappingsPanel from '../components/project/SourceMappingsPanel'
+import HistoricalImportPanel from '../components/project/HistoricalImportPanel'
 
 const TASKS = [
   { value: 'workpoints', title: '工程结构与清单', hint: '定义部位、清单量与单价' },
@@ -18,14 +19,15 @@ const TASKS = [
   { value: 'templates', title: '日报字段模板', hint: '定义填报字段与汇总口径' },
   { value: 'dictionaries', title: '数据字典', hint: '维护项目分类词表' },
   { value: 'sources', title: '来源关联', hint: '核对外部编号与修订历史' },
+  { value: 'history', title: '历史产值与期初', hint: '原表预览、映射与对账' },
 ]
 const ProjectConfigPage: React.FC = () => {
   const { currentProject } = useProject()
-  const { isAdmin } = useAuth()
+  const { isAdmin, user } = useAuth()
   const { requestNavigation } = useUIContext()
   const [searchParams, setSearchParams] = useSearchParams()
   const requested = searchParams.get('tab') || 'workpoints'
-  const tasks = TASKS.filter(task => isAdmin || ['workpoints', 'sources'].includes(task.value))
+  const tasks = TASKS.filter(task => isAdmin || ['workpoints', 'sources'].includes(task.value) || task.value === 'history' && user?.role === 'manager')
   const tab = tasks.some(task => task.value === requested) ? requested : 'workpoints'
   const changeTask = (next: string) => requestNavigation(() => { const params = new URLSearchParams(searchParams); params.set('tab', next); setSearchParams(params) })
   return <Box>
@@ -40,6 +42,7 @@ const ProjectConfigPage: React.FC = () => {
         {tab === 'templates' && isAdmin && <TemplateManagePage embedded />}
         {tab === 'dictionaries' && isAdmin && <DictionaryPanel />}
         {tab === 'sources' && <SourceMappingsPanel />}
+        {tab === 'history' && <HistoricalImportPanel />}
       </Box>
     </Box>
   </Box>

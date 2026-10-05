@@ -12,6 +12,7 @@ url = "postgresql+asyncpg://postgres@127.0.0.1:55439/" + name
 os.environ.update(DATABASE_URL=url, ZHIMOU_JWT_SECRET=uuid.uuid4().hex + uuid.uuid4().hex,
     ZHIMOU_ENCRYPTION_KEY=uuid.uuid4().hex + uuid.uuid4().hex, SEED_DEMO_DATA="false", SEED_TEST_ACCOUNTS="false",
     AI_API_KEY="", ZHIMOU_AI_API_KEY="", AI_PROVIDER="unconfigured", OUTBOX_DISPATCH_ENABLED="false",
+    HISTORICAL_IMPORT_APPLY_ENABLED="true" if '--historical-import' in sys.argv else "false",
     UPLOAD_DIR=str(Path('../../.runtime/upgrade-ui-uploads').resolve()))
 Path(os.environ['UPLOAD_DIR']).mkdir(parents=True, exist_ok=True)
 from sqlalchemy import text

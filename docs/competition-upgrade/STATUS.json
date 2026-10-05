@@ -548,7 +548,7 @@
       },
       {
         "id": "U05",
-        "status": "pricing_source_parser_and_opening_backend_verified; history_UI_and_report_integration_pending"
+        "status": "pricing_parser_opening_backend_and_history_UI_verified; configuration_gap_queue_and_report_consumers_pending"
       },
       {
         "id": "U06",
@@ -675,6 +675,13 @@
       "original_import": "451 historical period records, 2 openings, 28 mapped known quantities; synthetic isolated task mapping only; old 1 test diary unchanged and 0 historical diaries/approvals/actual entries fabricated",
       "original_amounts": "2026-10-02 opening total 16209524.44; 2026 annual 15881986.02; +100 post increment 16209624.44/15882086.02; correction net +80 →16209604.44",
       "limits": "USD and use_source_cumulative explicitly selected only for isolated validation. Original LOT1 weekly conflicts retained. Final business currency/conflict resolution/mapping and migration/import await user review; UI and report integration continue",
+      "business_database_modified": false
+    },
+    "u05_history_ui_checks": {
+      "frontend": "155 units, type/full build, 2 entries/199 reachable modules, 48 chunks no cycles passed",
+      "real_ui": "2 passed at 1440/390 against real isolated PG/API: original workbook preview, explicit USD mapping and one quantity task link, lost durable stage response retries same batch, default activation off403, raw viewer403, mobile persisted source periods/conflicts readback and no page overflow; screenshots visually reviewed. output/playwright/upgrade-history-real/2026-10-05T02-22-01-172Z/results.json",
+      "initial_failures": "Actual StrictMode initial read left busy state; superseded cancelled read now starts fresh. Binary multipart response-loss fixture cannot replay Chromium file-backed body via route.fetch; now pauses native response with CDP after original upload rather than synthesizing business response.",
+      "limits": "Final business activation remains off, currency and original LOT1 weekly/cumulative resolution await business review. Enabled activation UI will be covered in final isolated report/mainline integration. No production migration/import.",
       "business_database_modified": false
     }
   }
