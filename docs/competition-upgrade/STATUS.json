@@ -1,14 +1,14 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-10-05T14:36:19.251667+00:00",
-  "phase": "business_calendar_implemented_native_validation_pending",
-  "current_task": "Confirmed Oct01/Oct02-08 business boundary implemented;54 targeted/172 frontend and fresh source PG passed; native validation next",
+  "updated_at": "2026-10-05T15:03:43.977812+00:00",
+  "phase": "local_upgrade_and_business_calendar_verified_real_conditions_insufficient",
+  "current_task": "Latest confirmed Thursday/Oct01 supplement fully implemented, latest source reconciled in fresh PG, native1440/390 passed and local commits saved; real provider/labels/participants and final business enablement remain external",
   "active_writer": "Codex single writer",
   "authority": "Latest user /goal approves G0-G1-G2 and08; overrides planning-only restrictions; final business writes excluded",
   "product_upgrade_execution": {
     "branch": "codex/product-upgrade-20261005",
     "handoff_commit": "248e3ed076f2b3308f0b6e23ed411259884b2bde",
-    "latest_verified_code_commit": "e930da91247628a63a9795b51fb3587b7ab053cf",
+    "latest_verified_code_commit": "7522fff5e589078ea420f8f93f389bba44ee4699",
     "tasks": [
       {
         "id": "U01",
@@ -32,8 +32,8 @@
       },
       {
         "id": "U05",
-        "state": "supplement_implementation_pending",
-        "remaining": "Implementation/isolated PG passed; native business-week/history view and broader regression pending; final business write excluded",
+        "state": "software_verified",
+        "remaining": "Final real target/backup/migration/write separately reviewed; quantity links optional and only real same-project mapping",
         "previous_verified_scope": "Original Oct02 opening/source and canonical Monday report; previous receipts retained"
       },
       {
@@ -48,8 +48,8 @@
       },
       {
         "id": "U08",
-        "state": "supplement_implementation_pending",
-        "remaining": "Implementation/isolated PG passed; native business-week/history view and broader regression pending; final business write excluded",
+        "state": "software_verified",
+        "remaining": "Final real target/backup/migration/write separately reviewed; quantity links optional and only real same-project mapping",
         "previous_verified_scope": "Original Oct02 opening/source and canonical Monday report; previous receipts retained"
       },
       {
@@ -91,7 +91,8 @@
     "G1": {
       "local_manual_mainline": "verified",
       "business_acceptance": "not_claimed",
-      "new_business_week_supplement": "implemented; targeted54/frontend172/latest-source isolatedPG passed; native browser validation pending"
+      "new_business_week_supplement": "verified with current-source/native evidence; old source receipts retained separately",
+      "business_calendar_supplement": "verified"
     },
     "G2": {
       "local_software_protocol": "verified",
@@ -324,8 +325,8 @@
     },
     "A11": {
       "tasks": "U02/U08",
-      "state": "implementation_pending",
-      "result": "Explicit Thursday close/Oct01 opening/Oct02-08 week implemented and current49af source PG451rows/2openings passed; old labels/cells remain; USD/cumulative/LOT2 annual2025zero confirmed; native readback pending",
+      "state": "passed_local_software",
+      "result": "Project-specific Thursday settlement, FriOct02-ThuOct08 inclusive; wrong start422 before report mutation; unconfigured ISO/P6 unchanged; old report deep links/exports and frozen new calendar survive project setting changes. Native1440/390 and latest source passed. Batch reports include both intersecting ISO plan weeks without changing dates/quantities or treating planned value as actual.",
       "evidence": [
         "E00",
         "E14",
@@ -337,7 +338,19 @@
         "E43",
         "E44",
         "E45",
-        "E46"
+        "E46",
+        "E47",
+        "E48",
+        "E49",
+        "E50",
+        "E51",
+        "E52",
+        "E53",
+        "E54",
+        "E55",
+        "E56",
+        "E57",
+        "E58"
       ],
       "previous_result": "周一422/ISO跨年/UI标准周；月按发生日，旧非标准周只读；历史跨月周不均摊。"
     },
@@ -412,7 +425,7 @@
     "A18": {
       "tasks": "U02/U03/U05/U06/U08",
       "state": "passed_local_software",
-      "result": "047—055专属PG旧列旧行逐值保持、真实并发、空降级与已用拒降级；055原63表搬运/循环链接/原UUID精度/锚点不变及整事务回滚。真实业务迁移未执行。",
+      "result": "047—055专属PG旧列旧行逐值保持、真实并发、空降级与已用拒降级；055原63表搬运/循环链接/原UUID精度/锚点不变及整事务回滚。真实业务迁移未执行。 056 calendar adds only nullable config; UI63tables3823oldrows preserved; empty rollback passed, configured/frozen calendar downgrade refused even after settings reset.",
       "evidence": [
         "E03",
         "E05",
@@ -421,13 +434,16 @@
         "E18",
         "E25",
         "E27",
-        "E31"
+        "E31",
+        "E48",
+        "E50",
+        "E55"
       ]
     },
     "A19": {
       "tasks": "U05/U08",
-      "state": "implementation_pending",
-      "result": "Explicit Thursday close/Oct01 opening/Oct02-08 week implemented and current49af source PG451rows/2openings passed; old labels/cells remain; USD/cumulative/LOT2 annual2025zero confirmed; native readback pending",
+      "state": "passed_local_software",
+      "result": "Latest49af original read-only source451rows/2openings, USD/cumulative basis; original source labels/cells/month-year grain retained, Oct02 source label covers Oct01 business opening; value-only task_links=[] accepted; no diaries/photos/approvals fabricated; explicit LOT2 annual2025zero conflicts guarded.",
       "evidence": [
         "E07",
         "E08",
@@ -441,14 +457,25 @@
         "E43",
         "E44",
         "E45",
-        "E46"
+        "E46",
+        "E47",
+        "E48",
+        "E49",
+        "E50",
+        "E51",
+        "E52",
+        "E53",
+        "E54",
+        "E55",
+        "E56",
+        "E57"
       ],
       "previous_result": "原451期间/2期初/28已知量按年月周原粒度接入、重复不累计、不造历史日报/图/识别/审批；无图出报。2025原件仅LOT1年汇总，不伪造月数。"
     },
     "A20": {
       "tasks": "U05/U08",
-      "state": "implementation_pending",
-      "result": "Explicit Thursday close/Oct01 opening/Oct02-08 week implemented and current49af source PG451rows/2openings passed; old labels/cells remain; USD/cumulative/LOT2 annual2025zero confirmed; native readback pending",
+      "state": "passed_local_software",
+      "result": "Opening16209524.44USD/annual2026=15881986.02. Oct01 overlap excluded, Oct02 isolated100 net then80 after correction gives16209604.44; old frozen week100/export preserved. Annual2025zero remains known even if other annual allocation incomplete; cross-month weekly amount not apportioned.",
       "evidence": [
         "E00",
         "E08",
@@ -460,7 +487,18 @@
         "E43",
         "E44",
         "E45",
-        "E46"
+        "E46",
+        "E47",
+        "E48",
+        "E49",
+        "E50",
+        "E51",
+        "E52",
+        "E53",
+        "E54",
+        "E55",
+        "E56",
+        "E57"
       ],
       "previous_result": "100+10=110，1000+100=1100，年度200+100=300合成契约；原期初开累16209524.44/年度15881986.02，截点后冲正净+80分别16209604.44/15882066.02；历史重叠排除。"
     },
@@ -774,10 +812,97 @@
       "path": "output/upgrade/business-week-upgrade_u03_5b9928eda4274f6f9d00b1870e415f61/preview.json",
       "kind": "source_preview",
       "sha256": "87eb46bad90f28e7debc7fca3a23b35b7bd1f44e913bd14b33b02dad87c99b86"
+    },
+    "E47": {
+      "path": "output/upgrade/business-calendar-full-regression.log",
+      "kind": "log",
+      "sha256": "65dc9ef76c4b7c26092afd0f0a37c3a13ebffddb0b6fde00ed2249737bc489f9"
+    },
+    "E48": {
+      "path": "output/upgrade/ui-calendar-migration-db778323a3354572b09d8daca017c14e.json",
+      "kind": "isolated_pg",
+      "sha256": "358642a111ae3b475ecca8a66c6768c85d4b7d86cb009454b4c79536bcb7919b"
+    },
+    "E49": {
+      "path": "output/playwright/upgrade-business-week-real/2026-10-05T14-47-38-475Z/results.json",
+      "kind": "native",
+      "sha256": "791a5c451434849b2942d8474b640a3bbea77ed6d46cef4192bedf478b29029b"
+    },
+    "E50": {
+      "path": "output/upgrade/business-week-upgrade_u03_4f6c8dbb1c1940d6a6057ce6ccf076dd/receipt.json",
+      "kind": "isolated_pg",
+      "sha256": "e3a18921e6e69a34bbf3f6e83062977a64b9ace68201d3564673b38dd05fd80f"
+    },
+    "E51": {
+      "path": "output/upgrade/business-week-upgrade_u03_4f6c8dbb1c1940d6a6057ce6ccf076dd/mapping-review.json",
+      "kind": "mapping",
+      "sha256": "b834296843dd30a9d1539a40b61bfea9616131676be818461ed4c436d08e1da6"
+    },
+    "E52": {
+      "path": "output/upgrade/business-week-upgrade_u03_4f6c8dbb1c1940d6a6057ce6ccf076dd/preview.json",
+      "kind": "source_preview",
+      "sha256": "87eb46bad90f28e7debc7fca3a23b35b7bd1f44e913bd14b33b02dad87c99b86"
+    },
+    "E53": {
+      "path": "output/upgrade/business-calendar-frontend-2.log",
+      "kind": "log",
+      "sha256": "cb9df7cd38c189d6bf3904bdc057dc7346a59bc74ae9e0ff93e563133a7f2980"
+    },
+    "E54": {
+      "path": "output/upgrade/business-calendar-final-related.log",
+      "kind": "log",
+      "sha256": "f4bc31992e3646e12f4bd6e87b139c28734ccc2cd3d0ce771f90971bfa717e94"
+    },
+    "E55": {
+      "path": "output/upgrade/business-calendar-migration-final.log",
+      "kind": "log",
+      "sha256": "d586c409a5875297186dfd6c64cee1ed643caede6c4de15077fd3f7bf9917443"
+    },
+    "E56": {
+      "path": "output/upgrade/business-week-upgrade_u03_5b9928eda4274f6f9d00b1870e415f61/report-page-1.png",
+      "kind": "viewed_image",
+      "sha256": "71b10c0ebc9533d85741225dd96876f90656800725d7652b664e21d61cc0b440"
+    },
+    "E57": {
+      "path": "output/playwright/upgrade-business-week-real/2026-10-05T14-42-54-769Z/results.json",
+      "kind": "native",
+      "sha256": "d505bd88bf41cca1bd9a4fd12ca2092c4fe6af25bf20570ec08d4e8fa4bc6ab3"
+    },
+    "E58": {
+      "path": "output/upgrade/business-week-planning-overlap.log",
+      "kind": "log",
+      "sha256": "9293e885fdf3c8e276016a2331f061b8a928df4349046cd156cb4d292a15e69b"
     }
   },
   "final_broad_checks": {
     "backend": {
+      "passed": 2136,
+      "skipped": 65,
+      "deselected": 9,
+      "warnings": 543,
+      "seconds": 362.18,
+      "evidence": "E47",
+      "failure_count": 0,
+      "scope": "Full regression after78eb2bf; subsequent metadata/known-zero branch and18 calendar cases covered by40post-change related tests plus17migration guards and latest-source PG/native"
+    },
+    "skipped_scope": "Conditional isolated-PG/admin/synthetic-fixture/environment checks not enabled in the generic SQLite suite; separate explicit PG receipts are E03/E05/E08/E10/E18/E25/E27/E31. Nine pre-existing data-dependent live_api tests remain excluded by original pytest.ini; native owned API mainlines were run instead.",
+    "warnings": "Current broad543 dependency/serializer warnings retained; no filter added. Previous E00 thread-cleanup warnings retained in old evidence; current broad has no pytest thread-warning entry.",
+    "frontend": {
+      "units": 172,
+      "typecheck": "passed",
+      "build": "passed",
+      "reachable_modules": 224,
+      "entries": 2,
+      "chunks": 51,
+      "cycles": 0,
+      "evidence": "E53"
+    },
+    "initial_failures_preserved": [
+      "output/upgrade/final-backend-regression.log",
+      "output/upgrade/final-backend-regression-2.log"
+    ],
+    "failure_resolution": "Original broad62failures: Windows long attachment temp paths solved by fresh short root; AI scheduler loop ownership fixed; migration head/UUID/63table transport/cycle constraints fixed; two mandatory-photo assertions updated to latest explicit user policy with all other scope/CAS/independent-review assertions retained. Final30 new node cases included.",
+    "previous_backend": {
       "passed": 2124,
       "skipped": 65,
       "deselected": 9,
@@ -786,9 +911,16 @@
       "evidence": "E00",
       "failure_count": 0
     },
-    "skipped_scope": "Conditional isolated-PG/admin/synthetic-fixture/environment checks not enabled in the generic SQLite suite; separate explicit PG receipts are E03/E05/E08/E10/E18/E25/E27/E31. Nine pre-existing data-dependent live_api tests remain excluded by original pytest.ini; native owned API mainlines were run instead.",
-    "warnings": "Dependency deprecations/serializer notices and one pytest thread-warning report with two SQLite cleanup Event loop is closed traces. No warnings filter added; not a clean-warning claim. AI scheduler own-loop regression passed.",
-    "frontend": {
+    "post_change_related": {
+      "passed": 40,
+      "warnings": 3,
+      "evidence": "E54",
+      "migration_guards_passed": 17,
+      "migration_evidence": "E55",
+      "planning_overlap_passed": 56,
+      "planning_evidence": "E58"
+    },
+    "previous_frontend": {
       "units": 170,
       "typecheck": "passed",
       "build": "passed",
@@ -797,12 +929,7 @@
       "chunks": 51,
       "cycles": 0,
       "evidence": "E01"
-    },
-    "initial_failures_preserved": [
-      "output/upgrade/final-backend-regression.log",
-      "output/upgrade/final-backend-regression-2.log"
-    ],
-    "failure_resolution": "Original broad62failures: Windows long attachment temp paths solved by fresh short root; AI scheduler loop ownership fixed; migration head/UUID/63table transport/cycle constraints fixed; two mandatory-photo assertions updated to latest explicit user policy with all other scope/CAS/independent-review assertions retained. Final30 new node cases included."
+    }
   },
   "historical_import": {
     "original_path": "D:/桌面/CHEC/P00-莱基疏港路★/产值计算/产值计算表更正7.20/产值计算表7.22.xlsx",
@@ -823,7 +950,7 @@
     "isolated_after_increment_annual": "15882066.02",
     "currency": "USD explicitly confirmed by human user2026-10-05; prior receipts used isolated choice",
     "source_conflict": "Human confirms use source cumulative. Prior source discrepancy-321562.50 remains in old receipts; new source Oct02 weekly amount changed to278138.07, remaining cumulative-vs-period gap-160868.75 retained in new preview. Never modify original source.",
-    "report_preview": "June/October month reports and cross-month week frozen/submitted in dedicatedPG; Excel/PDF/ZIP source integrity intact and actual rendered pages viewed. Cross-month full period unknown, no equal allocation; opening-contained history excluded from later net increment.",
+    "report_preview": "Current-source FriOct02-ThuOct08 submitted/frozen/exported in isolated PG without photos/weights. Old report/export preserved; real API browser1440/390 reads source-vs-business periods and USD/cumulative/LOT2 zero-year mapping; final apply off.",
     "history_fabricated": false,
     "business_database_modified": false,
     "final_apply_enabled": false,
@@ -839,11 +966,17 @@
       "E36",
       "E44",
       "E45",
-      "E46"
+      "E46",
+      "E49",
+      "E50",
+      "E51",
+      "E52",
+      "E56",
+      "E57"
     ],
     "previous_verified_source_sha256": "7ae886b97ef0f7db6e938be38a51c546772384866f9578a9d664456912a46da4",
     "current_source_preview_sha256": "49af5cb0f90ff73abb4dbbc3f95b8dd5c7f6fd2ad5aed42342080347345d7d6d",
-    "current_source_status": "Current49af source isolated trial passed:451rows/2openings, no task links, no historical diary/approval fabrication; source and original period cells preserved; native review next",
+    "current_source_status": "Verified current source hash49af in fresh isolated PG and real API/native1440/390 management review; no business write",
     "source_label_cutoff": "2026-10-02",
     "next_business_week": [
       "2026-10-02",
@@ -852,7 +985,12 @@
     "confirmed_lot2_zero_production_years": [
       2025
     ],
-    "current_source_trial_evidence": "E44"
+    "current_source_trial_evidence": "E50",
+    "original_sha256_note": "Original7ae checksum belongs to preserved earlier receipts; current reconciled source is49af, not claimed identical across externally edited versions",
+    "business_calendar_native_evidence": "E49",
+    "current_review_mapping_evidence": "E51",
+    "current_quantity_opening_rows": 0,
+    "current_task_links": 0
   },
   "migration": {
     "code_head": "056_report_calendar",
@@ -860,16 +998,21 @@
     "tables": 63,
     "isolated_pg_port": 55439,
     "old_business_runtime_last_known_head": "046_measure_decisions; not migrated by this goal",
-    "checks": "Old cells/UUID/JSON/Decimal/parent revisions/capture bidirectional links preserved; populated target refused; deliberately invalid source anchor entire transaction rolled back; used-new-schema downgrade refused; original source unchanged",
-    "evidence": "E31",
+    "checks": "Old cells/UUID/JSON/Decimal/parent revisions/capture bidirectional links preserved; populated target refused; deliberately invalid source anchor entire transaction rolled back; used-new-schema downgrade refused; original source unchanged 056 only owned PG: new fresh fixture and main63tables3823rows all old cells preserved; unused downgrade passed; configured and frozen business-week downgrade refused after setting reset.",
+    "evidence": [
+      "E31",
+      "E48",
+      "E50",
+      "E55"
+    ],
     "final_business_migration_run": false,
     "rollback": "Keep original source and backup; turn off new entry/AI/scan features while retaining records. Empty unused schemas only may downgrade. Used schema refuses destructive downgrade; migrate forward after review. No reset or deletion of old task data."
   },
   "runtime": {
-    "verified_at": "2026-10-05T12:37:24.654749+00:00",
+    "verified_at": "2026-10-05T15:03:43.977812+00:00",
     "frontend_url": "http://127.0.0.1:3160",
     "api_url": "http://127.0.0.1:8160",
-    "readiness": "both200 ready/app ok/db ok",
+    "readiness": "3160=200;8160/api/v1/health/readiness=200 ready/app ok/db ok",
     "pg_container": "zhimou-upgrade-isolated-20261005",
     "pg_port": 55439,
     "database": "upgrade_ui_6389e41aabbf466489ebfb6a7d8f6552",
@@ -883,7 +1026,11 @@
     "outbox_dispatch_enabled": false,
     "webhook_enabled": false,
     "historical_apply_enabled": false,
-    "pg_container_state": "running true; read-only docker inspect revalidated"
+    "pg_container_state": "running true; read-only docker inspect revalidated",
+    "schema_head": "056_report_calendar",
+    "active_provider": "unconfigured",
+    "active_text_fixture": false,
+    "notes": "Manual fallback runtime resumed without seed/migration. Previous8161synthetic HTTP receipts retained; current runtime unconfigured. Global scan/outbox/history apply remain disabled."
   },
   "external_conditions": [
     {
@@ -927,7 +1074,7 @@
         "business_enablement"
       ],
       "condition": "Final real business import/migration explicitly reserved for user review; local implementation not blocked by this",
-      "recovery": "Review E07/E08/E14/E31 and original conflicts/mapping/currency/cutoff; preserve verified backup and source baseline before a separately authorized write."
+      "recovery": "Review E50/E51/E52 latest49af source with confirmed USD/cumulative/Oct01/LOT2-2025 policy, real target and verified backup/forward migration; task links optional. Final business write separately authorized."
     }
   ],
   "external_block_audit": {
@@ -936,9 +1083,10 @@
     "goal_status": "blocked",
     "reason": "X01/X02/X03 absent in original goal turn and both continuations. Fourteen local software tasks verified; no independent approved implementation remains. A14/A15 real measurements cannot be performed without authorized provider/independent labels/participants. update_goal blocked actually succeeded on this third audit; full objective not complete.",
     "latest_evidence": "E38",
-    "previous_goal_turn_classification": "progress: stale planning-only navigation corrected and audit2 evidence saved; no real-validation progress"
+    "previous_goal_turn_classification": "progress: stale planning-only navigation corrected and audit2 evidence saved; no real-validation progress",
+    "new_business_supplement": "After user supplied date/currency/cumulative/LOT2 facts, all newly independent implementation and verification completed; old Goal blocked state retained only for unchanged real provider/labels/participants. No new three-turn audit inferred from this supplement."
   },
-  "next_action": "Resolve Thursday business coverage from latest human answer; preserve source labels, then implement/test affected report/import boundary without duplicating days. Current real AI/independent assessment conditions remain missing; do not assume older source receipts validate changed input.",
+  "next_action": "Human review latest source/real target/backup before final business write; privately configure approved real provider, independent holdout labels and >=3+3 field/management participants, then resume real acceptance. No business-date clarification remains.",
   "limits": [
     "Local software verified is not independent engineering/competition acceptance",
     "No true model accuracy, company75%, fieldtime/benefit or real pilot invented",
@@ -958,16 +1106,18 @@
   "full_competition_goal_complete": false,
   "local_version_control": {
     "branch": "codex/product-upgrade-20261005",
-    "latest_verified_code_commit": "e930da91247628a63a9795b51fb3587b7ab053cf",
+    "latest_verified_code_commit": "7522fff5e589078ea420f8f93f389bba44ee4699",
     "previous_scoped_checkpoints": [
       "68a8d3c920cd95194583797b6194738a25c045b1",
       "524aa2b28be6650523ea08f10dfb0ad58d6d3817"
     ],
     "delivery_commit": "Read git log -1 after this manifest commit; manifest does not invent its own future hash",
-    "status_at_manifest": "CURRENT/STATUS business decisions and revised source plus manifest pending-state support; no application code or database mutation; exact scope and local checkpoint readback follow",
+    "status_at_manifest": "Verified business calendar/import implementation and UI review committed; only CURRENT/STATUS delivery manifest pending this local commit",
     "external_sync": "not pushed/merged/deployed",
     "verified_delivery_commit": "5c74171997f522a39fc0cad8e47cd9df1b10dbee",
-    "previous_audit_commit": "e9799bfd79a8e6f7bee46107ab0dad0e00d248ab"
+    "previous_audit_commit": "e9799bfd79a8e6f7bee46107ab0dad0e00d248ab",
+    "last_calendar_checkpoint": "78eb2bfd2761ddbe0cfe70f57a6aa24e25646da8",
+    "business_calendar_ui_code_commit": "ef3b89e85bbace810826285fda27d35445ca4283"
   },
   "previous_state_archives": [
     {
@@ -995,8 +1145,15 @@
     "lot2_2026_records_retained": true,
     "requested_system_start_date": "2026-10-01",
     "report_cycle": "Thursday to Thursday",
-    "business_opening_cutoff": "pending whether original Oct02 label covers through ThursdayOct01",
+    "business_opening_cutoff": "2026-10-01",
     "task_mapping_policy": "Back-office same-project/source-BOQ/unit task links only; no field BOQ selection. Value-only history may stage without any quantity/task links. Never guess real task IDs from synthetic acceptance fixtures.",
-    "final_business_write_authorized": false
+    "final_business_write_authorized": false,
+    "original_last_label_covers_through": "2026-10-01",
+    "original_last_label": "2026-10-02",
+    "next_reporting_week": [
+      "2026-10-02",
+      "2026-10-08"
+    ],
+    "boundary": "inclusive; Oct01 in opening, Oct02 post-opening"
   }
 }
