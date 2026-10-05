@@ -4,6 +4,13 @@
   "phase": "local_upgrade_and_business_calendar_verified_real_conditions_insufficient",
   "current_task": "Latest confirmed Thursday/Oct01 supplement fully implemented, latest source reconciled in fresh PG, native1440/390 passed and local commits saved; real provider/labels/participants and final business enablement remain external",
   "active_writer": "Codex single writer",
+  "verification_policy": {
+    "authority": "Latest user requests faster verification",
+    "routine": "Affected tests plus necessary main-flow smoke only; do not repeat unaffected builds or browser matrices",
+    "full_regression": "When justified by shared business logic, migrations or final delivery",
+    "retain": "Permission, quantity/pricing precision, duplicate exclusion and source integrity checks",
+    "real_model_progress": "Run real functional chains as soon as approved provider is configured; independent labels, participants and company denominator do not block functional runs and remain separately unaccepted"
+  },
   "authority": "Latest user /goal approves G0-G1-G2 and08; overrides planning-only restrictions; final business writes excluded",
   "product_upgrade_execution": {
     "branch": "codex/product-upgrade-20261005",
