@@ -526,7 +526,7 @@ def _image_to_dict(img: SiteImage, include_internal_paths: bool = False) -> dict
     data = {
         "id": str(img.id),
         "project_id": str(img.project_id) if img.project_id else None,
-        "workpoint_id": str(img.workpoint_id),
+        "workpoint_id": str(img.workpoint_id) if img.workpoint_id else None,
         "part_id": str(img.part_id) if img.part_id else None,
         "original_filename": img.original_filename,
         "file_size": img.file_size,

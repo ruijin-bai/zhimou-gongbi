@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U09b按需图像线索后端子步通过；继续页面接线、版本化自动扫描与U10b",
+  "current_task": "U09b按需图像线索页面与恢复验证通过；继续版本化自动扫描与U10b",
   "active_writer": "Codex (single writer)",
   "shared_ai_claim_budget_checks": {
     "status": "verified substep",
@@ -11,7 +11,7 @@
     "receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T07-07-17-486Z/results.json",
     "scope": "actual-start day accounting plus pre-call policy check; no schema/business writes or true model accuracy claim"
   },
-  "next_action": "继续图像候选页面、原生两尺寸及失败恢复验证，随后日终/事件合并扫描、episode/outbox去重与U10b；持续目标继续",
+  "next_action": "实施日终/批准事实及确认计划事件合并扫描、不可变episode与outbox去重，随后完成U10b独立评测能力和最终回归；持续目标继续",
   "u07b_report_runs_checks": {
     "status": "report narrative software substep verified; management explanation and whole G2 pending",
     "backend": "87 passed / 1 existing conditional skip; original scope, frozen source and manual text assertions retained",
@@ -891,5 +891,15 @@
     },
     "budget_basis": "single-image24000 product token reservation estimate, not verified supplier accounting or cost; actual reported usage replaces reservation, missing usage stays unknown; shared limits unchanged",
     "limits": "Synthetic local provider protocol only; no actual model precision/recall. Main owned UI remains053 pending explicit isolated migration; actual business DB unmigrated. Whole U09b/G2 pending"
+  },
+  "u09b_image_clues_ui_checks": {
+    "status": "software substep verified; scans and U10b pending",
+    "frontend": "170 units/types/full build passed;221 reachable modules and51 chunks without cycles",
+    "backend": "14 image/source locks and no-photo guards passed; unassigned workpoint returns null rather than text None",
+    "native": "6 actual isolated PG/API/UI cases passed at1440/390: selected photo no auto call, dropped create/reject responses durable same-key recovery, zero-call reuse, one explicit human Issue/no guessed owner/deadline, empty not safe/viewer403, transport failure manual submit, failed recheck preserves original success and decisions across reload. No page errors; source screenshots viewed",
+    "receipt": "output/playwright/upgrade-image-clues-real/2026-10-05T09-00-02-674Z/results.json",
+    "runtime": "owned upgrade_ui DB053->054 old tables/columns/rows digest identical, app resumed without seed. output/upgrade/ui-schema-054_image_clues.json",
+    "test_quota": "only owned synthetic project temporarily raised for accumulated protocol checks; original policy restored in finally",
+    "limits": "local synthetic HTTP provider only, actual PNG transfer/SHA and API/PG integration verified; no real model precision/recall. Business DB unchanged; whole U09b/G2 not accepted"
   }
 }

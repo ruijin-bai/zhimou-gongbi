@@ -43,7 +43,29 @@ def start():
             assert data['model']==MODEL and data['max_tokens'] in (2000,2400)
             assert data['response_format']=={'type':'json_object'} and len(data['messages'])==2
             assert 'tools' not in data
-            if data['max_tokens']==2000:
+            if isinstance(data['messages'][1]['content'],list):
+                import base64
+                from io import BytesIO
+                from PIL import Image
+                parts=data['messages'][1]['content']
+                assert data['max_tokens']==2000 and len(parts)==4
+                snapshot=json.loads(parts[0]['text'])
+                image=snapshot['image']
+                assert parts[1]['text']=='image_id='+image['id']
+                raw=base64.b64decode(parts[2]['image_url']['url'].split(',',1)[1],validate=True)
+                assert hashlib.sha256(raw).hexdigest()==image['sha256']
+                with Image.open(BytesIO(raw)) as decoded:
+                    # These are explicitly synthetic color fixtures, NOT visual recognition.
+                    marker=decoded.convert('RGB').getpixel((0,0))
+                if marker==(9,8,7) or marker==(40,80,120) and snapshot['checks']==['access']:
+                    self.send_error(503,'synthetic protocol transport failure');return
+                if marker==(10,20,30):clues=[]
+                else:
+                    clues=[{'category':'quality','check':snapshot['checks'][0],'image_id':image['id'],
+                        'description':'合成协议线索：表面痕迹待核','evidence_text':'合成颜色夹具，仅验证原图传输',
+                        'limitations':'此为协议夹具，不证明现场风险或模型准确率','suggested_check':'由既有岗位人工核对'}]
+                content=json.dumps({'clues':clues},ensure_ascii=False)
+            elif data['max_tokens']==2000:
                 snapshot=json.loads(data['messages'][1]['content'])
                 assert len(snapshot['tasks'])<=20 and 'price' not in json.dumps(snapshot)
                 # Deliberately delayed synthetic reply exercises a user's edits while waiting.

@@ -9,6 +9,7 @@ import type { ImageDetail } from '../../types'
 import { getImageApiUrl, getImageObjectUrl, imagesApi } from '../../api/images'
 import AuthImage from './AuthImage'
 import AiObservationPanel from '../ai/AiObservationPanel'
+import ImageCluePanel from './ImageCluePanel'
 import { CAPTURE_METHOD_LABELS, RECOGNITION_SOURCE_LABELS, RECOGNITION_STATUS_LABELS } from '../../utils/constants'
 import { formatDateTime } from '../../utils/dateUtils'
 import { formatConfidenceWithCaveat } from '../../utils/confidence'
@@ -98,6 +99,7 @@ const ImageDrawer: React.FC<Props> = ({ open, image, onClose, sourceContext, ret
             </Box>)}</Stack>}
         </Box>
         <Divider sx={{ my: 2.5 }} />
+        {open && !isVideo && image.project_id && <ImageCluePanel projectId={image.project_id} imageId={image.id} readOnly={!!sourceContext} />}
         <Box component="details" open={!!rec || image.recognition_status === 'failed'} sx={{ '& summary': { fontSize: 14, fontWeight: 600, cursor: 'pointer', display: 'list-item' } }}>
           <summary>AI 识别与人工确认 <Typography component="span" variant="caption" color="text.secondary">· {RECOGNITION_STATUS_LABELS[image.recognition_status] || '状态未知'}</Typography></summary>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1, mb: 1.5 }}>AI 提供建议；人工核对后的内容才能用于施工记录。</Typography>
