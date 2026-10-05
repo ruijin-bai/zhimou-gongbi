@@ -54,8 +54,11 @@ def start():
                 selected=[row['measurement_id'] for row in snapshot['measurements'] if row['role'] in ('internal_value','internal_value_known_subtotal')][:3]
                 if not selected: selected=[row['measurement_id'] for row in snapshot['measurements']][:1]
                 assert selected
-                content=json.dumps({'claims':[{'section':'summary','kind':'fact','text':'','fact_ids':[],'measurement_ids':selected},
-                    {'section':'next_plan','kind':'proposal','text':'建议核对剩余工作安排。','fact_ids':[],'measurement_ids':selected[:1]}]},ensure_ascii=False)
+                claims=[{'section':'summary','kind':'fact','text':'','fact_ids':[],'measurement_ids':selected},
+                    {'section':'next_plan','kind':'proposal','text':'建议核对剩余工作安排。','fact_ids':[],'measurement_ids':selected[:1]}]
+                plan=[row['fact_id'] for row in snapshot['facts'] if row['source_kind']=='p6_assessment' and row['field']=='task_name']
+                if plan: claims.append({'section':'summary','kind':'fact','text':'','fact_ids':plan,'measurement_ids':[]})
+                content=json.dumps({'claims':claims},ensure_ascii=False)
             result={'model':MODEL,'choices':[{'message':{'content':content},'finish_reason':'stop'}],
                 'usage':{'prompt_tokens':123,'completion_tokens':45,'total_tokens':168}}
             events.append({'request_sha256':hashlib.sha256(body).hexdigest(),'request_id_not_in_prompt':

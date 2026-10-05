@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U07b管理工作台解释及原生5项通过；继续P6解释原生复核，随后U09b/U10b",
+  "current_task": "U07b管理与报告解释软件联验通过；当前推进U09b按需图像线索/版本化自动扫描，随后U10b",
   "active_writer": "Codex (single writer)",
   "shared_ai_claim_budget_checks": {
     "status": "verified substep",
@@ -11,7 +11,7 @@
     "receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T07-07-17-486Z/results.json",
     "scope": "actual-start day accounting plus pre-call policy check; no schema/business writes or true model accuracy claim"
   },
-  "next_action": "完成选定P6版本解释的原生复核，再推进U09b按需图像候选/自动扫描和U10b综合评估。持续目标保持执行，真实模型/独立参与者/最终业务启用待核",
+  "next_action": "实施U09b按需图像候选、人工线索拒绝留底、日终/事件合并扫描及episode/outbox去重；再完成U10b软件综合验证与独立样本评估能力，真实外部条件如实列出",
   "u07b_report_runs_checks": {
     "status": "report narrative software substep verified; management explanation and whole G2 pending",
     "backend": "87 passed / 1 existing conditional skip; original scope, frozen source and manual text assertions retained",
@@ -849,5 +849,13 @@
     "receipt": "output/playwright/upgrade-management-ai-real/2026-10-05T07-44-49-801Z/results.json",
     "provider": "local synthetic HTTP protocol fixture only; no true model accuracy or actual cost claim",
     "limits": "P6 selected import/task frozen service verified by backend; new P6 panel build passed but native path pending. U09b/U10b and independent labels not complete. Business DB unchanged"
+  },
+  "u07b_management_p6_native_checks": {
+    "status": "software substep verified",
+    "native": "2 passed actual isolated PG/API/UI1440/390; exact selected old import/task with newer same source ID present; original task name/source hash referenced; calendar worktimes/plan curve unknown kept; no forecast or recomputed CPM; zero-attempt reuse; screenshots viewed",
+    "receipt": "output/playwright/upgrade-management-p6-real/2026-10-05T07-50-20-166Z/results.json",
+    "fixture": "explicit synthetic old/new plan/relation/raw-only calendar in owned upgrade_ui DB; replay uses same IDs;14 ActualEntry and7 reports unchanged",
+    "test_quota": "temporary only owned test project quota increased for accumulated protocol runs and restored; production default not changed",
+    "limitations": "local synthetic HTTP provider only. Actual AI/independent facts/actions outcome not evaluated. Whole G2, U09b/U10b and final business enablement pending"
   }
 }
