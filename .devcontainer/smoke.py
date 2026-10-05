@@ -2,6 +2,7 @@
 import json
 import os
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 
 def request(path, token=None, payload=None):
@@ -28,4 +29,13 @@ for path in ('/', '/mobile/'):
     with urlopen('http://127.0.0.1:3000' + path, timeout=60) as response:
         assert response.status == 200
         assert b'<html' in response.read().lower()
+if os.environ.get('CODESPACE_NAME'):
+    host = f"{os.environ['CODESPACE_NAME']}-3000.{os.environ.get('GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN', 'app.github.dev')}"
+    with urlopen(Request('http://127.0.0.1:3000/', headers={'Host': host}), timeout=60) as response:
+        assert response.status == 200
+    try:
+        urlopen(Request('http://127.0.0.1:3000/', headers={'Host': 'untrusted.example'}), timeout=60)
+        raise AssertionError('untrusted hostname must be rejected')
+    except HTTPError as error:
+        assert error.code == 403
 print('Real app smoke passed: login, project visibility, workbench, desktop/mobile, same-origin API.')

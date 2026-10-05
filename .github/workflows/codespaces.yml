@@ -30,7 +30,7 @@ jobs:
       - name: Install pinned Dev Container CLI
         run: npm install --global @devcontainers/cli@0.89.0
       - name: Build and initialize the actual devcontainer
-        run: devcontainer up --workspace-folder . --no-lockfile
+        run: devcontainer up --workspace-folder . --no-lockfile --remote-env CODESPACE_NAME=ci-siteloop --remote-env GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN=app.github.dev
       - name: Verify real app and persisted restart
         run: |
           devcontainer exec --workspace-folder . bash -c 'source .devcontainer/common.sh; cs_load_env; "$CS_PY" .devcontainer/smoke.py'
@@ -39,3 +39,7 @@ jobs:
           devcontainer exec --workspace-folder . bash .devcontainer/start.sh
           devcontainer exec --workspace-folder . bash .devcontainer/start.sh
           devcontainer exec --workspace-folder . bash -c 'sha256sum -c .runtime/codespaces/env-before.sha256; source .devcontainer/common.sh; cs_load_env; "$CS_PY" .devcontainer/smoke.py'
+      - name: Show initialization logs on failure
+        if: failure()
+        continue-on-error: true
+        run: devcontainer exec --workspace-folder . bash -c 'for file in pip-install npm-install migration simulation initdb postgres backend frontend; do if [[ -f ".runtime/codespaces/$file.log" ]]; then tail -n 40 ".runtime/codespaces/$file.log"; fi; done'
