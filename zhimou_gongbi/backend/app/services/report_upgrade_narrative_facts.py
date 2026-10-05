@@ -30,6 +30,18 @@ def append_upgrade_facts(ledger, ledger_sha, facts, fact, digest):
                 for key in ("amount", "known_subtotal", "currency", "missing_amount_records"):
                     add(f"{prefix}.{key}", row.get(key))
                 add(f"{prefix}.source_kind", value["value_basis"])
+    notes = ledger.get('field_notes')
+    if notes and notes.get('version') == 'report-field-notes-v1':
+        prefixes = {'activity_notes': '已受理人员文字（不是批准工程量）：', 'pending_text_clues': '待核文字线索（未确认为问题）：',
+            'pending_image_clues': '待核图像观察（未人工确认，不代表安全结论）：',
+            'registered_text_clues': '岗位已登记为问题的原文字线索（不是已销项）：',
+            'registered_image_clues': '岗位已登记为问题的图像线索（不是已销项）：',
+            'not_registered_text_clues': '岗位不登记的原文字线索（不是安全结论）：',
+            'not_registered_image_clues': '岗位不登记的原图像观察（不是安全结论）：'}
+        for group, prefix in prefixes.items():
+            for index, row in enumerate(notes.get(group, [])):
+                origin = '【仿真来源】' if row.get('source_kind') == 'synthetic' else '【演示来源】' if row.get('source_kind') == 'demo' else ''
+                add(f'field_notes.{group}.{index}.qualified_text', origin + prefix + row['text'])
     physical = ledger.get("physical_progress")
     if not physical:
         return

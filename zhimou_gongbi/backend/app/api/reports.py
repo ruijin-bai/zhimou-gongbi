@@ -28,6 +28,10 @@ def _readonly_report_payload(report, user):
         report["ledger_snapshot"] = {**snapshot, "records": [
             {key: item.get(key) for key in ("source_kind", "source_id", "content_sha256")}
             for item in snapshot.get("records", [])]}
+        if snapshot.get('field_notes'):
+            notes = snapshot['field_notes']
+            report['ledger_snapshot']['field_notes'] = {'version': notes['version'], 'basis': notes['basis'],
+                'data_gaps': notes['data_gaps'], 'counts': {key: len(value) for key, value in notes.items() if isinstance(value, list) and key != 'data_gaps'}}
     return report
 
 

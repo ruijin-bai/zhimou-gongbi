@@ -58,6 +58,7 @@ export const SOURCE_KIND_LABELS: Record<string, string> = {
   historical_batch: '历史接入批次', historical_period: '原期间产值', opening_balance: '接入期初',
   opening_quantity: '期初工程量', progress_basis: '物理进度基准', progress_weight: '物理权重',
   plan_quantity: '分期计划量', capture_revision: '填报版本',
+  ai_run: 'AI原运行', image_clue_decision: '图像线索人工办理',
 }
 
 export const sourceKindLabel = (kind: string): string => SOURCE_KIND_LABELS[kind] || kind

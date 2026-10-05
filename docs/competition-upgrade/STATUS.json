@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U09b扫描管理页面及原生验证通过；补齐报告现场文字/待核线索出处，推进U10b",
+  "current_task": "报告现场文字与线索冻结/下钻/导出联验通过；推进U10b独立评测与最终覆盖回归",
   "active_writer": "Codex (single writer)",
   "shared_ai_claim_budget_checks": {
     "status": "verified substep",
@@ -11,7 +11,19 @@
     "receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T07-07-17-486Z/results.json",
     "scope": "actual-start day accounting plus pre-call policy check; no schema/business writes or true model accuracy claim"
   },
-  "next_action": "完成报告中已受理活动文字与待核图文线索分栏和不可变出处，然后独立留出评测能力、真实能力状态核对与G2总回归",
+  "next_action": "U10b独立留出评测能力、真实能力状态核对及G2总回归，整理R01-R11与A00-A21软件回执/外部条件边界",
+  "report_field_notes_checks": {
+    "status": "software substep verified; independent model and field evaluation pending",
+    "scope": "accepted unlinked/activity text and pending/registered/not-registered text/image observations frozen by occurrence day or explicit AI receipt local day and cutoff; draft/unmatched quantities excluded. Raw immutable model runs and separate human decisions, no quantity release or guessed approval; production excludes demo/synthetic notes, other environments explicitly label provenance",
+    "backend": "87 related passed; final8 new cases cover previous accepted revision at cutoff, image local midnight, confirm/reject before/after cutoff and old/new integrity, production exclusion, period/workpoint, unknown timezone still submit, literal spreadsheet formula text and server-qualified AI facts. Existing source/revision/authority assertions retained",
+    "frontend": "170 units, types and final full build passed;224 reachable modules/51 chunks without cycles; collapsed per-class details and frozen IDs, viewer counts only, current Issue/image links with navigation guard",
+    "native": "3 passed actual owned PG/API/UI1440/390: no-photo accepted note/clue and unmatched quantity, original immutable model/decision sources, readonly counts/raw absence, separate human disposition and new report revision. Old report snapshots, task-center actuals and Issue list unchanged; no page errors",
+    "receipt": "output/playwright/upgrade-report-field-notes-real/2026-10-05T10-15-08-346Z/results.json",
+    "exports": "same directory exports-verified.json:2 submitted report versions,31 classified notes each,5 packaged file SHA each, exact ledger.json, source verdict intact; dedicated Excel detail rows,1-page value-first PDF each rendered and visually checked",
+    "screenshots": "source desktop/mobile/counts viewed; readonly rescreenshot hides sticky app header only during capture to keep component readable, no product state change",
+    "initial_failures": "test used nonexistent clue-service method and wrong exception type corrected to real contracts; submitted regenerate correctly409 so test creates revision; nested summary strict locator corrected, prior failed receipts retained",
+    "boundary": "only owned isolated database, no migration, no provider call, business database unchanged; historical source and original receipts retained. Whole G2, real labels and field measurement not accepted"
+  },
   "u07b_report_runs_checks": {
     "status": "report narrative software substep verified; management explanation and whole G2 pending",
     "backend": "87 passed / 1 existing conditional skip; original scope, frozen source and manual text assertions retained",

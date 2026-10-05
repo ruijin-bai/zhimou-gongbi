@@ -4,12 +4,14 @@ from app.models.historical_value import HistoricalImportBatch, HistoricalPeriodV
 from app.models.progress_basis import ProgressBasisVersion, TaskProgressWeight, PlanQuantityPoint
 from app.models.capture_record import CaptureItem, CaptureRecord, CaptureRevision
 from app.models.ai_run import AIRun
+from app.models.image_clue import ImageClueDecision
 from app.core.exceptions import ValidationException
 
 UPGRADE_MODELS = {"historical_batch": HistoricalImportBatch, "historical_period": HistoricalPeriodValue,
     "opening_balance": OpeningBalance, "opening_quantity": OpeningTaskQuantity,
     "progress_basis": ProgressBasisVersion, "progress_weight": TaskProgressWeight,
-    "plan_quantity": PlanQuantityPoint, "capture_revision": CaptureRevision, "ai_run": AIRun}
+    "plan_quantity": PlanQuantityPoint, "capture_revision": CaptureRevision, "ai_run": AIRun,
+    "image_clue_decision": ImageClueDecision}
 
 # These fields record later lifecycle transitions, not the numeric/source basis
 # that the report consumed. Removing them does not hide edits to source facts.

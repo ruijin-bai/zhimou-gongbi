@@ -596,7 +596,22 @@ export interface ReportLedgerStatistics {
   entry_ids?: string[]
 }
 
+export interface ReportFieldNote {
+  text: string; source_kind?: string; record_id?: string; capture_revision_id?: string; capture_version?: number
+  item_id?: string; occurrence_date?: string; run_id?: string; clue_index?: number; image_id?: string
+  image_sha256?: string; received_date?: string; limitations?: string; suggested_check?: string
+  decision_id?: string | null; issue_id?: string | null; reason?: string | null; disposition?: { reason?: string } | null
+}
+export interface ReportFieldNotes {
+  version: string; basis: string; data_gaps: string[]
+  counts?: Record<string, number>
+  activity_notes?: ReportFieldNote[]; pending_text_clues?: ReportFieldNote[]; registered_text_clues?: ReportFieldNote[]
+  not_registered_text_clues?: ReportFieldNote[]; pending_image_clues?: ReportFieldNote[]
+  registered_image_clues?: ReportFieldNote[]; not_registered_image_clues?: ReportFieldNote[]
+}
+
 export interface ReportLedgerSnapshot {
+  field_notes?: ReportFieldNotes
   generated_text?: Record<string, string | null>
   preserved_manual_fields?: string[]
   value_changes?: Array<{ metric: 'period' | 'annual' | 'cumulative'; previous: import('./reportValue').ReportValueAmount[]; current: import('./reportValue').ReportValueAmount[] }>

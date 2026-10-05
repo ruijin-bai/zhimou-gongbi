@@ -119,6 +119,16 @@ def build_workbook(report, weekly, context):
     for key, label in [("personnel_summary", "人员"), ("machinery_summary", "机械"), ("materials_summary", "材料"), ("issues_summary", "问题")]:
         if getattr(report, key, None):
             optional.append([label, getattr(report, key)])
+    field_notes = snapshot.get('field_notes') or {}
+    if any(field_notes.get(group) for group in FIELD_NOTE_LABELS):
+        field = wb.create_sheet('现场文字与线索')
+        field.append(['分类', '发生日/检查受理日', '人员文字/模型待核观察', '来源性质', '原记录/运行', '冻结版本/决策', '已登记问题', '办理说明'])
+        field.append(['口径', field_notes.get('basis')])
+        for group, label in FIELD_NOTE_LABELS.items():
+            for row in field_notes.get(group, []):
+                field.append([label, row.get('occurrence_date') or row.get('received_date'), row['text'], row.get('source_kind'),
+                    row.get('record_id') or row.get('run_id'), row.get('capture_revision_id') or row.get('decision_id'),
+                    row.get('issue_id'), json.dumps(row.get('disposition'), ensure_ascii=False) if row.get('disposition') else row.get('reason')])
     sources = wb.create_sheet("冻结来源")
     sources.append(["来源类型", "来源编号", "冻结SHA256", "完整数据"])
     for row in snapshot.get("records", []):
@@ -179,7 +189,7 @@ def build_pdf(report, weekly, context, font_name):
             elements += [p(label), p(text)]
     elements += [Spacer(1, 5), p("统计口径", body)]
     elements += [p(text, small) for text in limitations(value)]
-    elements += [p("工程量、物理进度、可选资源及逐条冻结来源可在同版本Excel或ZIP中下钻。照片可选；未提供照片不阻断交付。", small),
+    elements += [p("工程量、物理进度、可选资源、现场文字与待核线索及逐条冻结来源可在同版本Excel或ZIP中下钻。照片可选；未提供照片不阻断交付。", small),
         p(f"报告编号：{report.id}\n产值快照 SHA256：{value.get('content_sha256', '未提供')}", small)]
     def footer(canvas, document):
         canvas.setFont(font_name, 8)
@@ -187,3 +197,9 @@ def build_pdf(report, weekly, context, font_name):
         canvas.drawRightString(192*mm, 10*mm, f"第 {document.page} 页")
     doc.build(elements, onFirstPage=footer, onLaterPages=footer)
     return output.getvalue()
+
+
+FIELD_NOTE_LABELS = {'activity_notes': '已受理人员文字（非批准工程量）',
+    'pending_text_clues': '待核文字线索（未登记问题）', 'registered_text_clues': '已人工登记的文字线索（非销项结论）',
+    'not_registered_text_clues': '人工不登记的文字线索（非安全结论）', 'pending_image_clues': '待核图像观察（非安全结论）',
+    'registered_image_clues': '已人工登记的图像线索（非销项结论）', 'not_registered_image_clues': '人工不登记的图像观察（非安全结论）'}

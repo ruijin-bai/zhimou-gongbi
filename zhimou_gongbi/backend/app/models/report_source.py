@@ -45,6 +45,7 @@ class ReportSourceKind:
     plan_quantity = "plan_quantity"
     capture_revision = "capture_revision"
     ai_run = "ai_run"
+    image_clue_decision = "image_clue_decision"
 
 
 class ReportSource(Base):

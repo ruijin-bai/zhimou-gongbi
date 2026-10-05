@@ -20,6 +20,7 @@ import AINarrativePanel from './AINarrativePanel'
 import { colors } from '../../theme/tokens'
 import { ValueReportPanel, ReportFactDetails } from './ValueReportPanel'
 import { useAuth } from '../../hooks/useAuth'
+import ReportFieldNotesPanel from './ReportFieldNotesPanel'
 
 interface Props {
   report: WeeklyReport | MonthlyReport | null
@@ -213,6 +214,7 @@ const ReportEditor: React.FC<Props> = ({ report, type, onSaved, readOnly = false
       {section('现场问题', <IssuesBreakdownPanel stats={report.issue_stats} periodLabel={periodLabel} />)}
     </Box>}
     {tab === 'sources' && <Box>
+      <ReportFieldNotesPanel notes={report.ledger_snapshot?.field_notes} returnTo={sourceReturnTo} />
       {sourcePanel || <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>来源清单请在报告交付页面核对。</Typography>}
       {section('报告影像附件', <EvidencePanel reportId={report.id} type={type} evidence={report.evidence} disabled={saving} showDownload={user?.role !== 'viewer'} />, '照片与附件可选；已提交版本保持只读。')}
     </Box>}

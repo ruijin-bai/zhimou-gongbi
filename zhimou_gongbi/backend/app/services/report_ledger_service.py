@@ -170,6 +170,11 @@ class ReportLedgerService:
         physical_progress = await ProgressMetricsService.compute(db, project_id=project_id, as_of=as_of, fact_cutoff=cutoff)
         records.extend(await capture_upgrade_sources(db, project_id=project_id, as_of=as_of, fact_cutoff=cutoff,
             value_snapshot=value_report, physical_snapshot=physical_progress, source_logs=source_logs, source_issue_ids=[issue.id for issue in issues]))
+        from app.services.report_field_notes_service import capture_field_notes
+        field_notes, field_records = await capture_field_notes(db, project_id=project_id, start_date=start_date,
+            as_of=as_of, fact_cutoff=cutoff, workpoint_id=workpoint_id)
+        records.extend(frozen_record(record) for record in field_records)
+        records = list({(item['source_kind'], item['source_id']): item for item in records}.values())
         records.sort(key=lambda item: (item["source_kind"], item["source_id"]))
         snapshot = json_value({"schema_version": 1, "metric_version": METRIC_VERSION, "basis": "actual_entries",
             "scope": {"project_id": str(project_id), "workpoint_id": str(workpoint_id) if workpoint_id else None,
@@ -177,6 +182,7 @@ class ReportLedgerService:
             "period": current, "cumulative": cumulative, "previous_period": previous,
             "p6": p6, "task_configuration": configs, "records": records,
             "value_report": value_report, "physical_progress": physical_progress,
+            "field_notes": field_notes,
             "next_month_plan_ids": [str(plan.id) for plan in next_plans],
             "resource_observations": observe_resources(logs),
             "resource_basis": "逐条已批准日报观察；无身份、工时或班次依据，不合计人天/台班。历史无批准时间者仅作来源待核记录。",

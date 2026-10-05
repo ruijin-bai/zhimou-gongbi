@@ -22,7 +22,7 @@ async function downloadWithAuth(url: string, filename: string, isCurrent: () => 
 export interface ReportSourceItem {
   source_kind: 'daily_log' | 'image' | 'actual_entry' | 'plan_task' | 'p6_task' | 'p6_import' | 'task_plan_mapping' | 'work_task' | 'issue'
     | 'historical_batch' | 'historical_period' | 'opening_balance' | 'opening_quantity'
-    | 'progress_basis' | 'progress_weight' | 'plan_quantity' | 'capture_revision'
+    | 'progress_basis' | 'progress_weight' | 'plan_quantity' | 'capture_revision' | 'ai_run' | 'image_clue_decision'
   source_id: string
   source_version: number | null
   content_sha256: string | null
