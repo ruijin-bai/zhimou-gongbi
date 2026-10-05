@@ -12,7 +12,7 @@ import { withReturnContext } from '../../utils/returnContext'
 import CaptureAITrace from '../common/CaptureAITrace'
 
 const unitKey = (unit: string | null | undefined) => (unit || '').trim().toLowerCase().replace(/³/g, '3').replace(/²/g, '2')
-const states: Record<string, string> = { draft: '草稿', pending_mapping: '后台待关联', pending_review: '待现有独立复核', submitted_note: '情况已受理', pending_clue: '线索待岗位处理', linked: '已关联问题', confirmed: '已确认', committed: '已受理' }
+const states: Record<string, string> = { draft: '草稿', pending_mapping: '后台待关联', pending_review: '待现有独立复核', submitted_note: '情况已受理', pending_clue: '线索待岗位处理', linked: '已关联问题', rejected_clue: '线索已办理，不登记原因已留底', confirmed: '已确认', committed: '已受理' }
 
 const CaptureQueues: React.FC<{ association: boolean }> = ({ association }) => {
   const { user, token } = useAuth(), { currentProject, projectKey } = useProject(), navigate = useNavigate()
@@ -109,6 +109,7 @@ const CaptureQueues: React.FC<{ association: boolean }> = ({ association }) => {
       <Typography variant="caption">原作者 {source.created_by} · 自动保存的受理修订</Typography>
       <Typography sx={{ whiteSpace: 'pre-wrap', mt: 1 }}>{source.raw_text || '结构化填报，无原话'}</Typography>
       {source.items.map(item => <Typography variant="body2" key={item.id}>{item.description} · {item.quantity == null ? '量值未填写' : `${item.quantity} ${item.unit || '单位待核'}`} · {states[item.state] || item.state}</Typography>)}
+      {source.items.filter(item => item.clue_disposition).map(item => <Typography variant="body2" key={`disposition-${item.id}`}>不登记说明：{item.clue_disposition?.reason} · 办理人 {item.clue_disposition?.actor_id} · {item.clue_disposition?.at}</Typography>)}
       <Button onClick={() => setDetail(null)}>收起原始记录</Button>
       <CaptureAITrace record={source}/>
     </Box>}

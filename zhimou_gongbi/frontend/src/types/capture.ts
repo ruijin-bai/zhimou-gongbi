@@ -12,6 +12,7 @@ export interface CaptureItemInput {
   workpoint_id?: string | null
 }
 export interface CaptureItem extends CaptureItemInput {
+  clue_disposition?: { decision: 'rejected'; reason: string; actor_id: string; at: string; request_id: string } | null
   field_origins?: { ai_run_id: string; fields: Record<string, { origin: string; proposed: string | null; accepted: string | null }> } | null
   id: string
   state: string

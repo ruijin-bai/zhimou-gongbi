@@ -15,6 +15,7 @@ export async function captureRequest<T>(token: string, path: string, method = 'G
 }
 const request = captureRequest
 export const captureApi = {
+  rejectClue: (token: string, itemId: string, body: { expected_record_version: number; request_id: string; reason: string }) => request<CaptureRecord>(token, `/capture-items/${itemId}/reject-clue`, 'POST', body),
   confirmClue: (token: string, itemId: string, body: { expected_record_version: number; request_id: string; title: string; risk_level: 'low' | 'medium' | 'high' | 'critical' }) => request<CaptureRecord>(token, `/capture-items/${itemId}/confirm-clue`, 'POST', body),
   get: (token: string, id: string) => request<CaptureRecord>(token, `/capture-records/${encodeURIComponent(id)}`),
   candidates: (token: string, projectId: string, workpointId?: string) => request<CaptureCandidate[]>(token, `/capture-records/task-candidates?project_id=${encodeURIComponent(projectId)}${workpointId ? `&workpoint_id=${encodeURIComponent(workpointId)}` : ''}`),

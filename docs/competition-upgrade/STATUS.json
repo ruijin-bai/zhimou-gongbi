@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U09b人工线索不登记留底后端/053隔离迁移验证通过；接页面后继续按需图像候选和自动扫描",
+  "current_task": "U09b人工线索拒绝留底软件接线通过；继续按需图像候选及版本化自动扫描",
   "active_writer": "Codex (single writer)",
   "shared_ai_claim_budget_checks": {
     "status": "verified substep",
@@ -865,5 +865,15 @@
     "receipt": "output/upgrade/u09b-clue-disposition-pg.json",
     "migration_scope": "new dedicated upgrade_u03_882c12f5fc20483e80432d096bab4a62 on55439 only; main isolated UI still052; business DB unchanged",
     "limits": "rejection is human decision with brief reason, does not classify safe or close Issue. U09b image/scans, UI and whole G2 pending"
+  },
+  "u09b_clue_rejection_ui_checks": {
+    "status": "software substep verified; image and scan work pending",
+    "frontend": "168 units/types/full build passed;218 reachable modules and51 chunks without cycles; initial nullable guard failure fixed",
+    "native": "3 actual isolated PG/API/UI passed:1440/390 human refusal, actual dropped response + reload same key/reason, prior revisions/source/date/accepted snapshot unchanged, no Issue/report mutations, author audit readback; concurrent other-item version change readonly reconciliation releases stale CAS request without mutation",
+    "receipt": "output/playwright/upgrade-clue-rejection-real/2026-10-05T08-13-55-336Z/results.json",
+    "retained_mainline": "3 previous human clue -> Issue dispatch/no-photo rectify/return-second-round/independent close/viewer-source privacy passed",
+    "regression_receipt": "output/playwright/upgrade-clues-real/2026-10-05T08-08-10-067Z/results.json",
+    "runtime": "owned UI DB upgrade_ui_6389e41aabbf466489ebfb6a7d8f6552 explicitly052->053, every existing table/column row digest identical; app resumed no seed. Migration receipt output/upgrade/ui-schema-053_clue_disposition.json",
+    "scope": "No model calls in rejection tests, no business migration/write. Durable browser request scoped actor/project, no token. Source screenshots visually checked; initial test wrong actor own-record list and premature busy assertion retained as failures."
   }
 }
