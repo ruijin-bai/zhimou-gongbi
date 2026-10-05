@@ -15,6 +15,7 @@ ENV_FILE=""
 INTERVAL=20
 SERVE=0
 ONCE=0
+REPLACE=0
 BACKEND_PORT=8121
 FRONTEND_PORT=3000
 
@@ -23,8 +24,9 @@ usage() {
   cat <<'EOF'
 
 参数：
-  --env FILE           后端配置（迁移和 --serve 需要）
-  --serve              由本脚本启动后端(uvicorn --reload)与前端(vite)；先停掉已手动启动的同端口服务
+  --env FILE           后端配置；省略时在仓库、$HOME、/workspaces 下找库名含 race/sim 的唯一 env 文件
+  --serve              由本脚本启动后端(uvicorn --reload)与前端(vite)
+  --replace            与 --serve 合用：先停掉已在同端口运行的 uvicorn/vite
   --interval N         检查间隔秒数，默认 20
   --backend-port N     默认 8121
   --frontend-port N    默认 3000
@@ -38,6 +40,7 @@ while [ $# -gt 0 ]; do
     --interval) INTERVAL="${2:?}"; shift 2 ;;
     --serve) SERVE=1; shift ;;
     --once) ONCE=1; shift ;;
+    --replace) REPLACE=1; shift ;;
     --backend-port) BACKEND_PORT="${2:?}"; shift 2 ;;
     --frontend-port) FRONTEND_PORT="${2:?}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -53,19 +56,39 @@ mkdir -p "$LOG_DIR"
 
 log() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 
-if [ -n "$ENV_FILE" ]; then
-  [ -f "$ENV_FILE" ] || { echo "找不到 $ENV_FILE" >&2; exit 2; }
-  ENV_FILE="$(cd "$(dirname "$ENV_FILE")" && pwd)/$(basename "$ENV_FILE")"
-  set -a; . "$ENV_FILE"; set +a
-elif [ "$SERVE" = 1 ]; then
-  echo "--serve 需要 --env" >&2; exit 2
-fi
-
 if [ -n "${PYTHON:-}" ]; then PY="$PYTHON"
 elif [ -x "$BACKEND/venv/bin/python" ]; then PY="$BACKEND/venv/bin/python"
 elif [ -x "$BACKEND/.venv/bin/python" ]; then PY="$BACKEND/.venv/bin/python"
 elif [ -x "$ROOT/.venv/bin/python" ]; then PY="$ROOT/.venv/bin/python"
 else PY="$(command -v python3 || command -v python)"
+fi
+
+db_name_of() {
+  "$PY" -c 'import sys,urllib.parse as u;print(u.urlparse(sys.argv[1].strip().strip("\x27\x22").replace("+asyncpg","")).path.lstrip("/"))' "$1" 2>/dev/null
+}
+
+find_env() {
+  local f url hits=()
+  while IFS= read -r f; do
+    url="$(grep -m1 -E '^(export )?DATABASE_URL=' "$f" 2>/dev/null | sed -E 's/^(export )?DATABASE_URL=//')"
+    [ -n "$url" ] || continue
+    case "$(db_name_of "$url")" in *race*|*sim*) hits+=("$f") ;; esac
+  done < <(find "$ROOT" "$HOME" /workspaces -maxdepth 4 \( -name node_modules -o -name .git \) -prune -o \
+             -type f \( -name '*.env' -o -name '.env' \) -print 2>/dev/null | sort -u)
+  if [ "${#hits[@]}" -eq 1 ]; then ENV_FILE="${hits[0]}"; return 0; fi
+  if [ "${#hits[@]}" -eq 0 ]; then echo "没找到库名含 race/sim 的 env 文件，请用 --env 指定" >&2
+  else echo "找到多个候选 env 文件，请用 --env 指定其一：" >&2; printf '  %s\n' "${hits[@]}" >&2; fi
+  return 1
+}
+
+if [ -z "$ENV_FILE" ] && [ "$SERVE" = 1 ]; then
+  find_env || exit 2
+fi
+if [ -n "$ENV_FILE" ]; then
+  [ -f "$ENV_FILE" ] || { echo "找不到 $ENV_FILE" >&2; exit 2; }
+  ENV_FILE="$(cd "$(dirname "$ENV_FILE")" && pwd)/$(basename "$ENV_FILE")"
+  set -a; . "$ENV_FILE"; set +a
+  log "使用配置 $ENV_FILE"
 fi
 
 port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
@@ -104,7 +127,7 @@ trap cleanup EXIT
 db_is_isolated() {
   [ -n "${DATABASE_URL:-}" ] || return 1
   local name
-  name="$("$PY" -c 'import os,urllib.parse as u;print(u.urlparse(os.environ["DATABASE_URL"].replace("+asyncpg","")).path.lstrip("/"))' 2>/dev/null)"
+  name="$(db_name_of "$DATABASE_URL")"
   case "$name" in *race*|*sim*) return 0 ;; *) return 1 ;; esac
 }
 
@@ -180,10 +203,42 @@ check_once() {
   fi
 }
 
+listener_pids() {
+  if command -v ss >/dev/null; then
+    ss -ltnpH "sport = :$1" 2>/dev/null | grep -o 'pid=[0-9]*' | cut -d= -f2
+  elif command -v lsof >/dev/null; then
+    lsof -t -iTCP:"$1" -sTCP:LISTEN 2>/dev/null
+  elif command -v fuser >/dev/null; then
+    fuser "$1/tcp" 2>/dev/null | tr -s ' ' '\n'
+  fi
+}
+
+# 只停监听目标端口、且命令行像 uvicorn/vite 的进程；其他服务占端口时拒绝动它。
+stop_existing() {
+  local port pid cmd pids=""
+  for port in "$BACKEND_PORT" "$FRONTEND_PORT"; do
+    for pid in $(listener_pids "$port" | sort -u); do
+      [ "$pid" = "$$" ] && continue
+      cmd="$(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null)"
+      case "$cmd" in
+        *uvicorn*|*vite*|*node*) pids="$pids $pid"; log "停止 :$port 上的 $pid（${cmd:0:80}）" ;;
+        *) log ":$port 被非 uvicorn/vite 进程 $pid 占用（${cmd:0:80}），不自动停止" ;;
+      esac
+    done
+  done
+  [ -n "$pids" ] || return 0
+  kill -TERM $pids 2>/dev/null
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    port_busy "$BACKEND_PORT" || port_busy "$FRONTEND_PORT" || return 0
+    sleep 1
+  done
+}
+
 if [ "$SERVE" = 1 ]; then
+  [ "$REPLACE" = 1 ] && stop_existing
   for p in "$BACKEND_PORT" "$FRONTEND_PORT"; do
     if port_busy "$p"; then
-      echo "端口 $p 已被占用：先停掉已手动启动的后端/前端（Ctrl+C），再运行 --serve" >&2
+      echo "端口 $p 仍被占用：加 --replace，或先手动停掉该端口上的服务" >&2
       exit 2
     fi
   done
