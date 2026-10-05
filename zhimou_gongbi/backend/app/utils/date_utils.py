@@ -29,6 +29,32 @@ def require_iso_week_start(d: date) -> date:
     return d
 
 
+def get_report_week_range(d: date, end_weekday: int | None = None) -> Tuple[date, date]:
+    """Project reporting week, inclusive; Python weekday 0=Monday, 6=Sunday.
+
+    Planning continues to use get_week_range. An unconfigured project keeps ISO weeks.
+    """
+    if end_weekday is None:
+        return get_week_range(d)
+    if isinstance(end_weekday, bool) or not isinstance(end_weekday, int) or not 0 <= end_weekday <= 6:
+        from app.core.exceptions import ValidationException
+        raise ValidationException("周报结算日须为0至6（周一至周日）")
+    start = d - timedelta(days=(d.weekday() - (end_weekday + 1) % 7) % 7)
+    return start, start + timedelta(days=6)
+
+
+def require_report_week_start(d: date, end_weekday: int | None = None) -> date:
+    if end_weekday is None:
+        return require_iso_week_start(d)
+    start, end = get_report_week_range(d, end_weekday)
+    if d != start:
+        from app.core.exceptions import ValidationException
+        raise ValidationException("新周报须使用项目报告周的起点", data={
+            "canonical_week_start": start.isoformat(), "canonical_week_end": end.isoformat(),
+            "weekly_report_end_weekday": end_weekday})
+    return d
+
+
 def get_month_range(d: date) -> Tuple[date, date]:
     """获取自然月范围
 

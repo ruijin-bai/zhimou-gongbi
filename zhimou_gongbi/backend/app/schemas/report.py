@@ -20,11 +20,8 @@ class WeeklyReportGenerate(BaseModel):
     project_id: Optional[str] = None
     regenerate: bool = False  # 已存在时是否覆盖重算（日报补充后刷新）
 
-    @field_validator("week_start")
-    @classmethod
-    def canonical_week(cls, value):
-        from app.utils.date_utils import require_iso_week_start
-        return require_iso_week_start(value)
+    # The service validates the start after resolving the authorized project calendar.
+    # A request schema cannot know whether this project closes on Thursday or Sunday.
 
 
 class WeeklyReportUpdate(BaseModel):

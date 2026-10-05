@@ -24,7 +24,9 @@ def test_http_non_monday_has_machine_readable_iso_year_boundary():
     app.add_exception_handler(AppException, app_exception_handler)
     @app.post("/generate")
     def endpoint(data: WeeklyReportGenerate):
-        return {"week_start": data.week_start.isoformat()}
+        from app.utils.date_utils import require_report_week_start
+        # Resolve the default project's calendar at the service boundary, not in the schema.
+        return {"week_start": require_report_week_start(data.week_start, None).isoformat()}
     with TestClient(app) as client:
         response = client.post("/generate", json={"week_start": "2027-01-01"})
         assert response.status_code == 422
@@ -33,14 +35,18 @@ def test_http_non_monday_has_machine_readable_iso_year_boundary():
         assert client.post("/generate", json={"week_start": "2026-12-28"}).status_code == 200
 
 
-def test_direct_service_rejects_non_monday_before_any_db_access():
+def test_direct_service_rejects_non_monday_before_any_report_mutation(tmp_path):
     async def run():
-        for call in (ReportService.generate_weekly_report("2027-01-01", None, None, project_id="unused"),
-                     ReportService.generate_all_weekly("2027-01-01", "unused", None)):
-            with pytest.raises(ValidationException) as error:
-                await call
-            assert error.value.code == 422
-            assert error.value.data["canonical_week_start"] == "2026-12-28"
+        async with seeded(tmp_path) as (db, context):
+            project_id = str(context['project'].id)
+            before = list((await db.execute(select(WeeklyReport))).scalars())
+            for call in (ReportService.generate_weekly_report("2027-01-01", None, db, project_id=project_id),
+                         ReportService.generate_all_weekly("2027-01-01", project_id, db)):
+                with pytest.raises(ValidationException) as error:
+                    await call
+                assert error.value.code == 422
+                assert error.value.data["canonical_week_start"] == "2026-12-28"
+            assert list((await db.execute(select(WeeklyReport))).scalars()) == before
     asyncio.run(run())
 
 

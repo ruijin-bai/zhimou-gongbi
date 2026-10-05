@@ -117,7 +117,8 @@ class OpeningStatisticsService:
                 continue
             value = values.setdefault(row.currency, {"known": Decimal(0), "unknown": 0})
             delta = row.source.get("cumulative_vs_period_cent_delta")
-            if delta is not None and Decimal(delta) != 0:
+            selected = row.source.get("selected_report_amount")
+            if delta is not None and Decimal(delta) != 0 and selected is None:
                 conflicts.append({"id": str(row.id), "scope_key": row.scope_key, "amount": money(row.amount),
                     "period_start": row.period_start.isoformat(), "period_end": row.period_end.isoformat(),
                     "source_cumulative_delta": delta, "reason": "source period contradicts cumulative; original amount retained, complete period total unavailable"})
@@ -127,11 +128,12 @@ class OpeningStatisticsService:
                     "period_end": row.period_end.isoformat(), "amount": money(row.amount), "currency": row.currency,
                     "reason": "source period crosses requested boundary; no daily allocation supplied"})
                 value["unknown"] += 1
-            elif row.amount is None:
+            elif row.amount is None and selected is None:
                 value["unknown"] += 1
                 gaps.append({'scope_key': row.scope_key, 'code': 'historical_amount_unknown', 'record_id': str(row.id)})
             else:
-                value["known"] += row.amount; included.append(str(row.id))
+                value["known"] += Decimal(selected) if selected is not None else row.amount
+                included.append(str(row.id))
         return {"basis": "historical_periods", "start_date": start_date.isoformat(), "end_date": end_date.isoformat(),
             "amounts": [{"currency": c, "amount": money(v["known"]) if not v["unknown"] else None,
                 "known_subtotal": money(v["known"]), "unknown_periods": v["unknown"]} for c, v in sorted(values.items())],

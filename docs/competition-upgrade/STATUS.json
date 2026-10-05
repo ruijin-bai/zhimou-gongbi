@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-10-05T14:05:23.530266+00:00",
-  "phase": "new_human_business_week_and_source_supplement_pending",
-  "current_task": "New human historical decisions saved; latest source re-previewed; Thursday-cycle/end-date interpretation pending clarification before renewed source trial",
+  "updated_at": "2026-10-05T14:36:19.251667+00:00",
+  "phase": "business_calendar_implemented_native_validation_pending",
+  "current_task": "Confirmed Oct01/Oct02-08 business boundary implemented;54 targeted/172 frontend and fresh source PG passed; native validation next",
   "active_writer": "Codex single writer",
   "authority": "Latest user /goal approves G0-G1-G2 and08; overrides planning-only restrictions; final business writes excluded",
   "product_upgrade_execution": {
@@ -33,7 +33,7 @@
       {
         "id": "U05",
         "state": "supplement_implementation_pending",
-        "remaining": "User-confirmed Thursday business week/original date-label interpretation, effective opening and renewed latest-source isolated reconciliation; final business writes still excluded",
+        "remaining": "Implementation/isolated PG passed; native business-week/history view and broader regression pending; final business write excluded",
         "previous_verified_scope": "Original Oct02 opening/source and canonical Monday report; previous receipts retained"
       },
       {
@@ -49,7 +49,7 @@
       {
         "id": "U08",
         "state": "supplement_implementation_pending",
-        "remaining": "User-confirmed Thursday business week/original date-label interpretation, effective opening and renewed latest-source isolated reconciliation; final business writes still excluded",
+        "remaining": "Implementation/isolated PG passed; native business-week/history view and broader regression pending; final business write excluded",
         "previous_verified_scope": "Original Oct02 opening/source and canonical Monday report; previous receipts retained"
       },
       {
@@ -91,7 +91,7 @@
     "G1": {
       "local_manual_mainline": "verified",
       "business_acceptance": "not_claimed",
-      "new_business_week_supplement": "pending; old software receipts do not validate newly requested Thursday period interpretation"
+      "new_business_week_supplement": "implemented; targeted54/frontend172/latest-source isolatedPG passed; native browser validation pending"
     },
     "G2": {
       "local_software_protocol": "verified",
@@ -325,14 +325,19 @@
     "A11": {
       "tasks": "U02/U08",
       "state": "implementation_pending",
-      "result": "Prior source/default-week local checks passed and preserved; latest user Thursday business cycle/Oct01 intake plus changed input require boundary implementation and current-source isolated verification after date-label clarification. No daily allocation or duplicate boundary day.",
+      "result": "Explicit Thursday close/Oct01 opening/Oct02-08 week implemented and current49af source PG451rows/2openings passed; old labels/cells remain; USD/cumulative/LOT2 annual2025zero confirmed; native readback pending",
       "evidence": [
         "E00",
         "E14",
         "E15",
         "E39",
         "E40",
-        "E41"
+        "E41",
+        "E42",
+        "E43",
+        "E44",
+        "E45",
+        "E46"
       ],
       "previous_result": "周一422/ISO跨年/UI标准周；月按发生日，旧非标准周只读；历史跨月周不均摊。"
     },
@@ -422,7 +427,7 @@
     "A19": {
       "tasks": "U05/U08",
       "state": "implementation_pending",
-      "result": "Prior source/default-week local checks passed and preserved; latest user Thursday business cycle/Oct01 intake plus changed input require boundary implementation and current-source isolated verification after date-label clarification. No daily allocation or duplicate boundary day.",
+      "result": "Explicit Thursday close/Oct01 opening/Oct02-08 week implemented and current49af source PG451rows/2openings passed; old labels/cells remain; USD/cumulative/LOT2 annual2025zero confirmed; native readback pending",
       "evidence": [
         "E07",
         "E08",
@@ -431,21 +436,31 @@
         "E36",
         "E39",
         "E40",
-        "E41"
+        "E41",
+        "E42",
+        "E43",
+        "E44",
+        "E45",
+        "E46"
       ],
       "previous_result": "原451期间/2期初/28已知量按年月周原粒度接入、重复不累计、不造历史日报/图/识别/审批；无图出报。2025原件仅LOT1年汇总，不伪造月数。"
     },
     "A20": {
       "tasks": "U05/U08",
       "state": "implementation_pending",
-      "result": "Prior source/default-week local checks passed and preserved; latest user Thursday business cycle/Oct01 intake plus changed input require boundary implementation and current-source isolated verification after date-label clarification. No daily allocation or duplicate boundary day.",
+      "result": "Explicit Thursday close/Oct01 opening/Oct02-08 week implemented and current49af source PG451rows/2openings passed; old labels/cells remain; USD/cumulative/LOT2 annual2025zero confirmed; native readback pending",
       "evidence": [
         "E00",
         "E08",
         "E14",
         "E39",
         "E40",
-        "E41"
+        "E41",
+        "E42",
+        "E43",
+        "E44",
+        "E45",
+        "E46"
       ],
       "previous_result": "100+10=110，1000+100=1100，年度200+100=300合成契约；原期初开累16209524.44/年度15881986.02，截点后冲正净+80分别16209604.44/15882066.02；历史重叠排除。"
     },
@@ -734,6 +749,31 @@
       "path": "output/upgrade/history-confirmation-20261005T135901Z/mapping-draft.json",
       "kind": "json",
       "sha256": "205ddb12abe7a17d4eb59fc6ed08ac99aa040d5816dd8d248dbc9bfd7e4bbaff"
+    },
+    "E42": {
+      "path": "output/upgrade/business-calendar-targeted-4.log",
+      "kind": "log",
+      "sha256": "74e6247b262bc92171f26d8462430f083bea3ae538ad09c909b39f3ce01d0e87"
+    },
+    "E43": {
+      "path": "output/upgrade/business-calendar-frontend.log",
+      "kind": "log",
+      "sha256": "2d5c2f66aa15c51ae2b871985670e0605570ede0a81b64b0a4928b206a7525cd"
+    },
+    "E44": {
+      "path": "output/upgrade/business-week-upgrade_u03_5b9928eda4274f6f9d00b1870e415f61/receipt.json",
+      "kind": "isolated_pg",
+      "sha256": "9b1c67dcde5d709d679d174e576c5b6a7297048deced8432e6407a0450e154ee"
+    },
+    "E45": {
+      "path": "output/upgrade/business-week-upgrade_u03_5b9928eda4274f6f9d00b1870e415f61/mapping.json",
+      "kind": "mapping",
+      "sha256": "596e639f4d736ddf803808661c5fba39d067d982b270f9c46b98b518a414866f"
+    },
+    "E46": {
+      "path": "output/upgrade/business-week-upgrade_u03_5b9928eda4274f6f9d00b1870e415f61/preview.json",
+      "kind": "source_preview",
+      "sha256": "87eb46bad90f28e7debc7fca3a23b35b7bd1f44e913bd14b33b02dad87c99b86"
     }
   },
   "final_broad_checks": {
@@ -772,7 +812,7 @@
     "period_records": 451,
     "openings": 2,
     "known_cumulative_quantity_rows": 28,
-    "cutoff": "2026-10-02",
+    "cutoff": "2026-10-01",
     "original_grain": "LOT1 2025 annual only; LOT2 no 2025 completed column; both2026Jan-Jun monthly then14 actual source weeks2026July02-Oct02, irregular boundaries retained",
     "lot1_opening": "13221832.95",
     "lot2_opening": "2987691.49",
@@ -788,24 +828,35 @@
     "business_database_modified": false,
     "final_apply_enabled": false,
     "business_review": [
-      "Confirm original last-labelOct02 versus actual ThursdayOct01 source coverage; report cycle Thursday to Thursday",
-      "Back-office quantity/task links only where real target-project tasks are known; value-only import does not require them",
-      "Review latest-source isolated reconciliation, actual backup/target migration and final business write separately"
+      "Quantity links optional: associate only known real same-project tasks/units; value-only opening needs no links",
+      "Review current source reconciliation plus real target/backup/migration and authorize final business write separately"
     ],
     "evidence": [
       "E07",
       "E08",
       "E09",
       "E14",
-      "E36"
+      "E36",
+      "E44",
+      "E45",
+      "E46"
     ],
     "previous_verified_source_sha256": "7ae886b97ef0f7db6e938be38a51c546772384866f9578a9d664456912a46da4",
     "current_source_preview_sha256": "49af5cb0f90ff73abb4dbbc3f95b8dd5c7f6fd2ad5aed42342080347345d7d6d",
-    "current_source_status": "New source revision read-only previewed and mapping schema validated; not staged/activated or covered by previous source-specific isolated receipts"
+    "current_source_status": "Current49af source isolated trial passed:451rows/2openings, no task links, no historical diary/approval fabrication; source and original period cells preserved; native review next",
+    "source_label_cutoff": "2026-10-02",
+    "next_business_week": [
+      "2026-10-02",
+      "2026-10-08"
+    ],
+    "confirmed_lot2_zero_production_years": [
+      2025
+    ],
+    "current_source_trial_evidence": "E44"
   },
   "migration": {
-    "code_head": "055_automatic_scans",
-    "revisions": 55,
+    "code_head": "056_report_calendar",
+    "revisions": 56,
     "tables": 63,
     "isolated_pg_port": 55439,
     "old_business_runtime_last_known_head": "046_measure_decisions; not migrated by this goal",

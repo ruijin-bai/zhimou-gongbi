@@ -18,11 +18,21 @@ class HistoryScopeMapping(BaseModel):
     task_links: list[HistoryTaskLink] = Field(default_factory=list, max_length=10000)
     mismatch_resolution: Annotated[str, Field(pattern=r"^(pending|use_source_cumulative)$")] = "pending"
     resolution_note: str | None = Field(default=None, max_length=1000)
+    business_week_end_weekday: int | None = Field(default=None, ge=0, le=6, strict=True)
+    business_calendar_note: str | None = Field(default=None, max_length=1000)
+    confirmed_zero_production_years: list[Annotated[int, Field(ge=1900, le=2200, strict=True)]] = Field(default_factory=list, max_length=100)
+    zero_production_note: str | None = Field(default=None, max_length=1000)
 
     @model_validator(mode="after")
     def resolution(self):
         if self.mismatch_resolution != "pending" and not (self.resolution_note or "").strip():
             raise ValueError("选择来源开累优先须保留差异处理说明，不能静默修表")
+        if self.business_week_end_weekday is not None and not (self.business_calendar_note or "").strip():
+            raise ValueError("原表日期标签转换须保留业务周界说明")
+        if self.confirmed_zero_production_years and not (self.zero_production_note or "").strip():
+            raise ValueError("明确年度无生产须保留业务确认说明，不能从空白推断")
+        if len(set(self.confirmed_zero_production_years)) != len(self.confirmed_zero_production_years):
+            raise ValueError("年度无生产确认不能重复")
         return self
 
 

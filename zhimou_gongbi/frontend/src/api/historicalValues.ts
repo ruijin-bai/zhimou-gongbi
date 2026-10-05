@@ -17,12 +17,14 @@ export interface HistoryPreview { source_sha256: string; file_name: string; shee
 export interface HistoryScope {
   sheet: string; scope_key: string; currency: string; task_links: { source_key: string; work_task_id: string }[]
   mismatch_resolution: 'pending' | 'use_source_cumulative'; resolution_note: string | null
+  business_week_end_weekday?: number | null; business_calendar_note?: string | null
+  confirmed_zero_production_years?: number[]; zero_production_note?: string | null
 }
 export interface HistoryMapping { request_id: string; source_sha256: string; scopes: HistoryScope[] }
 export interface HistoryBatch {
   id: string; state: string; staged_at: string; activated_at: string | null; file_name: string; source_sha256: string
   mapping: Omit<HistoryMapping, 'request_id'>
-  reconciliation: { activation_blockers: { scope_key: string; gaps: { code: string }[] }[]; scopes: { scope_key: string; opening_amount: string | null; cutoff_date: string | null }[] }
+  reconciliation: { activation_blockers: { scope_key: string; gaps: { code: string }[] }[]; scopes: { scope_key: string; opening_amount: string | null; cutoff_date: string | null; original_cutoff_date?: string | null }[] }
 }
 const form = (projectId: string, file: File, mapping?: HistoryMapping) => {
   const body = new FormData(); body.set('project_id', projectId); body.set('file', file)

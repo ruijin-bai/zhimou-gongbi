@@ -2,7 +2,7 @@
 
 - database.py 禁止回潮手写 DDL（ALTER TABLE / 表重建 / _ensure_sqlite*）；
   SQLite 唯一 schema 路径 = create_all（等效 ORM），PG 唯一路径 = alembic。
-- 迁移链单 head = 055_automatic_scans（001→025 不重写，仅追加补漏）。
+- 迁移链单 head = 056_report_calendar（001→025 不重写，仅追加补漏）。
 - 演示库 reconciliation 后应与 ORM 等价（schema_doctor exit 0）—— live_api 用例。
 """
 import sys
@@ -23,7 +23,7 @@ class TestDatabasePyGuard:
 
 
 class TestMigrationChainGuard:
-    def test_single_head_is_055(self):
+    def test_single_head_is_056(self):
         sys.path.insert(0, str(BACKEND_DIR))
         from alembic.config import Config
         from alembic.script import ScriptDirectory
@@ -32,7 +32,7 @@ class TestMigrationChainGuard:
         cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
         script = ScriptDirectory.from_config(cfg)
         heads = script.get_heads()
-        assert heads == ["055_automatic_scans"], f"迁移链 head 应唯一且为 055_automatic_scans，实际 {heads}"
+        assert heads == ["056_report_calendar"], f"迁移链 head 应唯一且为 056_report_calendar，实际 {heads}"
 
     def test_026_down_revision_is_025(self):
         src = (BACKEND_DIR / "alembic" / "versions" / "026_orm_gap_fill.py").read_text(encoding="utf-8")
@@ -49,7 +49,7 @@ class TestMigrationChainGuard:
         cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
         script = ScriptDirectory.from_config(cfg)
         revs = {r.revision for r in script.walk_revisions()}
-        assert len(revs) == 55, f"迁移链应恰为 55 个 revision，实际 {len(revs)}"
+        assert len(revs) == 56, f"迁移链应恰为 56 个 revision，实际 {len(revs)}"
         # 每一条追加迁移必须显式接在预期前驱之后，防止链分叉或跳接
         for revision, expected_previous in (
             ("030_report_freeze_revisions", "029_idempotency_unique"),
@@ -78,6 +78,7 @@ class TestMigrationChainGuard:
             ("053_clue_disposition", "052_ai_runs"),
             ("054_image_clues", "053_clue_disposition"),
             ("055_automatic_scans", "054_image_clues"),
+            ("056_report_calendar", "055_automatic_scans"),
         ):
             rev = script.get_revision(revision)
             assert rev.down_revision == expected_previous, (

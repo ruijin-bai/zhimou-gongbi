@@ -1,6 +1,6 @@
 ﻿"""阶段 2A 守卫测试：PG 迁移准备（027 / 搬运工具 / schema diff / compose 模板）
 
-- 当前迁移链 head=055_automatic_scans；027 历史保留 SQLite no-op 与非法值阻断语义；
+- 当前迁移链 head=056_report_calendar；027 历史保留 SQLite no-op 与非法值阻断语义；
 - 搬运工具 TABLE_ORDER 必须与 ORM metadata 表集合完全一致（防漏表）；
 - UUID/JSON 转换函数单测（非法值阻断、不造新 UUID）；
 - zhimou_gongbi/.env.example（compose 变量模板）存在。
@@ -13,7 +13,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
 class TestMigration027:
-    def test_head_is_055(self):
+    def test_head_is_056(self):
         sys.path.insert(0, str(BACKEND_DIR))
         from alembic.config import Config
         from alembic.script import ScriptDirectory
@@ -21,7 +21,7 @@ class TestMigration027:
         cfg = Config(str(BACKEND_DIR / "alembic.ini"))
         cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
         script = ScriptDirectory.from_config(cfg)
-        assert script.get_heads() == ["055_automatic_scans"]
+        assert script.get_heads() == ["056_report_calendar"]
 
     def test_027_has_sqlite_noop_and_blocking_semantics(self):
         src = (BACKEND_DIR / "alembic" / "versions" / "027_pg_native_uuid.py").read_text(encoding="utf-8")

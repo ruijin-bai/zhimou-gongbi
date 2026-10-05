@@ -1161,13 +1161,6 @@ class ReportService:
         as_of: Optional[date] = None, fact_cutoff: Optional[datetime] = None,
     ) -> dict:
         """生成周报草稿（聚合指定周日报；workpoint_id 为空=项目级汇总；regenerate=True 覆盖重算）"""
-        start_date = require_iso_week_start(parse_date(week_start))
-        end_date = get_week_range(start_date)[1]
-
-        effective_as_of = as_of or end_date
-        if not start_date <= effective_as_of <= end_date:
-            raise ValidationException("as_of 必须在报告期间内")
-
         # 确定项目：指定分项 → 取所属项目；否则项目级（workpoint_id=None）用传入 project_id
         is_project_level = not workpoint_id
         if is_project_level:
@@ -1180,6 +1173,17 @@ class ReportService:
             if workpoint is None:
                 raise NotFoundException("分项不存在")
             project_id = workpoint.project_id
+
+        from app.models.project import Project
+        from app.utils.date_utils import require_report_week_start, get_report_week_range
+        project = await db.get(Project, str(project_id))
+        if project is None:
+            raise NotFoundException("项目不存在")
+        start_date = require_report_week_start(parse_date(week_start), project.weekly_report_end_weekday)
+        end_date = get_report_week_range(start_date, project.weekly_report_end_weekday)[1]
+        effective_as_of = as_of or end_date
+        if not start_date <= effective_as_of <= end_date:
+            raise ValidationException("as_of 必须在报告期间内")
 
         # 检查是否已存在（regenerate 时删除旧草稿后重建）
         existing = await db.execute(
@@ -1326,8 +1330,13 @@ class ReportService:
         """
         from app.models.production_plan import WeeklyPlanTask
 
-        start = require_iso_week_start(parse_date(week_start))
-        end = get_week_range(start)[1]
+        from app.models.project import Project
+        from app.utils.date_utils import require_report_week_start, get_report_week_range
+        project = await db.get(Project, str(project_id))
+        if project is None:
+            raise NotFoundException("项目不存在")
+        start = require_report_week_start(parse_date(week_start), project.weekly_report_end_weekday)
+        end = get_report_week_range(start, project.weekly_report_end_weekday)[1]
 
         log_wps = set(
             str(x) for x in (
@@ -1751,12 +1760,19 @@ class ReportService:
 
 
 def _weekly_to_dict(r: WeeklyReport) -> dict:
+    from app.utils.date_utils import get_report_week_range
+    calendar = ((r.ledger_snapshot or {}).get("value_report") or {}).get("report_context", {}).get("reporting_calendar") or {}
+    end_weekday = calendar.get("weekly_report_end_weekday")
+    canonical = get_report_week_range(r.week_start, end_weekday)[0] if r.week_start else None
+    valid_calendar = bool(r.week_start and canonical == r.week_start and r.week_end == r.week_start + timedelta(days=6))
+    basis = "business_week" if end_weekday is not None and valid_calendar else "legacy_period" if r.week_start and r.week_start.weekday() else "iso_week"
     return {
         "id": str(r.id),
         "project_id": str(r.project_id) if r.project_id else None,
         "week_start": r.week_start.isoformat() if r.week_start else None,
-        "period_basis": "legacy_period" if r.week_start and r.week_start.weekday() else "iso_week",
-        "canonical_week_start": get_week_range(r.week_start)[0].isoformat() if r.week_start else None,
+        "period_basis": basis,
+        "reporting_calendar": calendar or None,
+        "canonical_week_start": canonical.isoformat() if canonical else None,
         "week_end": r.week_end.isoformat() if r.week_end else None,
         "workpoint_id": str(r.workpoint_id) if r.workpoint_id else None,
         "progress": r.progress,

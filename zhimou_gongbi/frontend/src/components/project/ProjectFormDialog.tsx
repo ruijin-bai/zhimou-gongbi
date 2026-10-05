@@ -28,13 +28,14 @@ interface FormState {
   description: string
   is_active: boolean
   timezone: string
+  weekly_report_end_weekday: number | ''
   data_environment: 'production' | 'demo' | 'legacy_unknown'
 }
 
 const EMPTY: FormState = {
   name: '', code: '', country: '', location: '', manager: '',
   start_date: '', status: 'active', description: '', is_active: true,
-  timezone: '', data_environment: 'legacy_unknown',
+  timezone: '', weekly_report_end_weekday: '', data_environment: 'legacy_unknown',
 }
 
 interface Props {
@@ -77,6 +78,7 @@ const ProjectFormDialog: React.FC<Props> = ({ open, initial, onClose, onSaved })
         description: initial.description || '',
         is_active: initial.is_active,
         timezone: initial.timezone || '',
+        weekly_report_end_weekday: initial.weekly_report_end_weekday ?? '' as const,
         data_environment: initial.data_environment || 'legacy_unknown' as const,
       }
       setForm(restored)
@@ -115,6 +117,7 @@ const ProjectFormDialog: React.FC<Props> = ({ open, initial, onClose, onSaved })
         start_date: form.start_date || null,
         is_active: form.is_active,
         timezone: form.timezone || null,
+        weekly_report_end_weekday: form.weekly_report_end_weekday === '' ? null : form.weekly_report_end_weekday,
         data_environment: form.data_environment,
       }
       if (initial) {
@@ -150,6 +153,10 @@ const ProjectFormDialog: React.FC<Props> = ({ open, initial, onClose, onSaved })
           </Box>
           <TextField label="项目位置" value={form.location} onChange={(e) => setField('location', e.target.value)} />
           <TextField label="项目时区" value={form.timezone} onChange={e => setField('timezone', e.target.value)} helperText="IANA名称，例如Africa/Lagos；未配置不猜测施工日期" />
+          <TextField select label="周报结算日" value={form.weekly_report_end_weekday} onChange={e => setField('weekly_report_end_weekday', e.target.value === '' ? '' : Number(e.target.value))} helperText="例如周四结算：周五至下周四，起止日均计入。旧报告保留原周期；计划日期不变。">
+            <MenuItem value="">沿用自然周（周一至周日）</MenuItem>
+            {['周一', '周二', '周三', '周四', '周五', '周六', '周日'].map((label, day) => <MenuItem key={day} value={day}>{label}</MenuItem>)}
+          </TextField>
           <TextField select label="数据环境" value={form.data_environment} onChange={e => setField('data_environment', e.target.value)}>
             <MenuItem value="legacy_unknown">历史未配置</MenuItem><MenuItem value="production">实际业务</MenuItem><MenuItem value="demo">独立演示环境</MenuItem>
           </TextField>

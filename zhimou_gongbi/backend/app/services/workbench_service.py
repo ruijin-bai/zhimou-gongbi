@@ -1,5 +1,6 @@
 """Role-scoped live work queues and confirmed numeric summaries; photos never gate work."""
 from datetime import timedelta
+from decimal import Decimal
 from sqlalchemy import select, func, case
 from app.core.exceptions import ForbiddenException
 from app.core.permissions import check_permission
@@ -21,8 +22,8 @@ from app.services.value_workbook_parser import money
 
 def value_totals(stats):
     missing = stats.get('entries_without_price', 0)
-    return [{'currency': r['currency'], 'amount': money(r['amount']) if r.get('amount') is not None and not missing else None,
-        'known_subtotal': money(r.get('known_subtotal', r.get('amount'))) if r.get('known_subtotal', r.get('amount')) is not None else None,
+    return [{'currency': r['currency'], 'amount': money(Decimal(str(r['amount']))) if r.get('amount') is not None and not missing else None,
+        'known_subtotal': money(Decimal(str(r.get('known_subtotal', r.get('amount'))))) if r.get('known_subtotal', r.get('amount')) is not None else None,
         'missing_amount_records': r.get('missing_amount_records', missing)} for r in stats.get('amounts', [])]
 
 
@@ -30,7 +31,8 @@ class WorkbenchService:
     @staticmethod
     async def summary(db, project, user, as_of, fact_cutoff):
         values = await OpeningStatisticsService.snapshot(db, project_id=str(project.id), as_of=as_of, fact_cutoff=fact_cutoff)
-        week_start = as_of - timedelta(days=as_of.weekday())
+        from app.utils.date_utils import get_report_week_range
+        week_start = get_report_week_range(as_of, project.weekly_report_end_weekday)[0]
         # This card is explicitly post-opening approved increments, never a fake full historic week.
         real_rows = await LedgerStatisticsService.read_entries(db, project_id=str(project.id), start_date=week_start, as_of=as_of, fact_cutoff=fact_cutoff)
         if values.get('cutoff_date'):

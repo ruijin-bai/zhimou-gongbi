@@ -12,9 +12,10 @@ from app.models.historical_value import HistoricalImportBatch, HistoricalPeriodV
 from app.services.standard_vocabulary_service import normalize_unit
 from app.services.value_workbook_parser import money
 from app.core.time_utils import utcnow_naive
+from app.services.historical_calendar_service import business_history_view
 
 
-def opening_years(sheet, *, prefer_cumulative=False):
+def opening_years(sheet, *, prefer_cumulative=False, confirmed_zero_years=()):
     """Annual allocations use original amounts, never apportion a cross-year week."""
     opening = sheet["opening_preview"]
     if opening["raw_amount"] is None or opening["cutoff_date"] is None:
@@ -38,6 +39,10 @@ def opening_years(sheet, *, prefer_cumulative=False):
     elif money(sum(years.values(), Decimal(0))) != money(source_total):
         complete = False
     allocations = {str(year): money(value) for year, value in sorted(years.items())}
+    for year in confirmed_zero_years:
+        if year > cutoff.year or Decimal(allocations.get(str(year), '0')) != 0:
+            raise ValidationException('年度零生产确认与期初分年来源冲突')
+        allocations[str(year)] = '0.00'
     if complete and str(cutoff.year) in allocations:
         # One rounding boundary for the project opening. Keep previous years' cents;
         # the current year receives the explicitly visible cent-rounding remainder.
@@ -82,7 +87,10 @@ class HistoricalValueService:
         if expected != {normalize_uuid(v) for v in data.supersedes_opening_ids}:
             raise ConflictException("当前期初已存在或已变化，须明确引用被替代的版本；不得重复叠加")
         source_sheets = {s["sheet"]: s for s in batch.preview["sheets"]}
-        cutoffs = {source_sheets[m["sheet"]]["opening_preview"]["cutoff_date"] for m in scopes}
+        project = await db.get(Project, str(batch.project_id), populate_existing=True)
+        if any(m.get("business_week_end_weekday") is not None and m["business_week_end_weekday"] != project.weekly_report_end_weekday for m in scopes):
+            raise ConflictException("项目报告周界已变化，须保存与当前配置一致的新接入批次")
+        cutoffs = {business_history_view(source_sheets[m["sheet"]], m)["opening_preview"]["cutoff_date"] for m in scopes}
         cutoffs |= {r.cutoff_date.isoformat() for r in current if r.scope_key not in target_scopes}
         if len(cutoffs) != 1 or None in cutoffs:
             raise ValidationException("同项目活动期初须使用同一业务截点；不能按上传日或混合截点累计")
@@ -92,19 +100,24 @@ class HistoricalValueService:
         now = utcnow_naive()
         async with db.begin_nested():
             for mapping in scopes:
-                sheet = source_sheets[mapping["sheet"]]
+                sheet = business_history_view(source_sheets[mapping["sheet"]], mapping)
                 preview = sheet["opening_preview"]
                 old = existing.get(mapping["scope_key"])
                 version = (await db.scalar(select(func.max(OpeningBalance.version_number)).where(
                     OpeningBalance.project_id == batch.project_id, OpeningBalance.scope_key == mapping["scope_key"])) or 0) + 1
-                years, complete = opening_years(sheet, prefer_cumulative=mapping["mismatch_resolution"] == "use_source_cumulative")
+                years, complete = opening_years(sheet, prefer_cumulative=mapping["mismatch_resolution"] == "use_source_cumulative",
+                    confirmed_zero_years=mapping.get("confirmed_zero_production_years", []))
                 opening = OpeningBalance(batch_id=batch.id, project_id=batch.project_id, scope_key=mapping["scope_key"], version_number=version,
                     cutoff_date=date.fromisoformat(preview["cutoff_date"]), currency=mapping["currency"],
                     amount=Decimal(preview["amount"]) if preview["amount"] is not None else None, year_allocations=years,
                     allocation_complete=complete, source={"source_sha256": batch.source_sha256, "sheet": sheet["sheet"],
                         "amount_source": preview["amount_source"], "raw_amount": preview["raw_amount"],
                         "history_included_in_opening": True, "coverage_from": sheet["periods"][0]["period_start"],
-                        "resolution": mapping["mismatch_resolution"], "resolution_note": mapping["resolution_note"]},
+                        "resolution": mapping["mismatch_resolution"], "resolution_note": mapping["resolution_note"],
+                        "original_cutoff_date": preview.get("original_cutoff_date", preview["cutoff_date"]),
+                        "business_calendar": preview.get("business_calendar"),
+                        "confirmed_zero_production_years": mapping.get("confirmed_zero_production_years", []),
+                        "zero_production_note": mapping.get("zero_production_note")},
                     activated_by=actor_id, activated_at=now, supersedes_id=old.id if old else None)
                 if old:
                     old.superseded_at = now
@@ -142,6 +155,12 @@ class HistoricalValueService:
         if preview.get("source_sha256") != data.source_sha256 or preview.get("schema_version") != "history-preview-v1":
             raise ConflictException("文件摘要与解析预览不一致，不能使用客户端自行拼造的结果")
         mapping = data.model_dump(mode="json", exclude={"request_id"})
+        # Preserve the canonical hash of pre-calendar request retries.
+        for scope in mapping["scopes"]:
+            if scope.get("business_week_end_weekday") is None:
+                scope.pop("business_week_end_weekday", None); scope.pop("business_calendar_note", None)
+            if not scope.get("confirmed_zero_production_years"):
+                scope.pop("confirmed_zero_production_years", None); scope.pop("zero_production_note", None)
         digest = canonical_hash(mapping)
         old = (await db.execute(select(HistoricalImportBatch).where(HistoricalImportBatch.project_id == project.id,
             HistoricalImportBatch.request_id == data.request_id))).scalar_one_or_none()
@@ -161,6 +180,9 @@ class HistoricalValueService:
             source = sheet_lookup.get(scope.sheet)
             if source is None:
                 raise ValidationException("选择的工作表不在原文件解析结果中")
+            source = business_history_view(source, scope.model_dump(mode='json'))
+            if scope.business_week_end_weekday is not None and scope.business_week_end_weekday != project.weekly_report_end_weekday:
+                raise ValidationException("历史业务结算日须与项目周报配置一致")
             source_keys = {i["source_key"]: i for i in source["items"]}
             if len({r.source_key for r in scope.task_links}) != len(scope.task_links):
                 raise ValidationException("同一原表行不能关联两次")
@@ -186,7 +208,10 @@ class HistoricalValueService:
             if opening["cutoff_date"] is None:
                 reconciliation["activation_blockers"].append({"scope_key": scope.scope_key, "gaps": [{"code": "opening_cutoff_missing"}]})
             reconciliation["scopes"].append({"sheet": scope.sheet, "scope_key": scope.scope_key, "currency": scope.currency,
-                "cutoff_date": opening["cutoff_date"], "opening_amount": opening["amount"], "mapped_quantity_items": len(scope.task_links),
+                "cutoff_date": opening["cutoff_date"], "original_cutoff_date": opening.get("original_cutoff_date", opening["cutoff_date"]),
+                "business_calendar": opening.get("business_calendar"),
+                "confirmed_zero_production_years": scope.confirmed_zero_production_years, "zero_production_note": scope.zero_production_note,
+                "opening_amount": opening["amount"], "mapped_quantity_items": len(scope.task_links),
                 "known_quantity_items": opening["known_quantity_items"], "source_gaps": source["gaps"],
                 "row_reconciliation_differences": source["row_reconciliation_differences"], "resolution": scope.mismatch_resolution,
                 "resolution_note": scope.resolution_note, "no_daily_logs_or_approvals_created": True})
@@ -196,8 +221,8 @@ class HistoricalValueService:
         async with db.begin_nested():
             db.add(row); await db.flush()
             for scope in data.scopes:
-                source = sheet_lookup[scope.sheet]
-                periods = {p["period_end"]: p for p in source["periods"]}
+                source = business_history_view(sheet_lookup[scope.sheet], scope.model_dump(mode='json'))
+                periods = {p.get("original_period_end", p["period_end"]): p for p in source["periods"]}
                 for period in source["periods"]:
                     db.add(HistoricalPeriodValue(batch_id=row.id, project_id=project.id, scope_key=scope.scope_key,
                         source_key=f'{scope.sheet}:summary', kind="value_summary", granularity=period["granularity"],

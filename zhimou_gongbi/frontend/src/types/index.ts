@@ -44,6 +44,7 @@ export interface Project {
   description: string | null
   start_date: string | null
   timezone?: string | null
+  weekly_report_end_weekday?: number | null
   data_environment?: 'production' | 'demo' | 'legacy_unknown'
   is_active: boolean
   workpoint_count?: number | null
@@ -650,7 +651,7 @@ export interface WeeklyReport {
   physical_progress?: ReportPhysicalSnapshot | null
   resource_observations?: ReportResourceObservations | null
   resource_policy?: string
-  period_basis?: 'iso_week' | 'legacy_period'
+  period_basis?: 'iso_week' | 'legacy_period' | 'business_week'
   canonical_week_start?: string
   ledger_snapshot?: ReportLedgerSnapshot | null
   as_of?: string | null

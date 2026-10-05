@@ -177,7 +177,10 @@ class ReportLedgerService:
             'template_version': 'internal-value-'+kind+'-v1', 'metric_version': METRIC_VERSION,
             'project_name': project.name if project else None, 'project_code': project.code if project else None,
             'workpoint_name': workpoint.name if workpoint else None, 'timezone': project.timezone if project else None,
-            'source_mode': project.data_environment if project else 'legacy_unknown'}
+            'source_mode': project.data_environment if project else 'legacy_unknown',
+            'reporting_calendar': {'version': 'project-report-week-v1',
+                'weekly_report_end_weekday': project.weekly_report_end_weekday if project else None,
+                'boundary': 'inclusive_start_and_end'}}
         value_report['content_sha256'] = content_digest({k:v for k,v in value_report.items() if k!='content_sha256'})
         physical_progress = await ProgressMetricsService.compute(db, project_id=project_id, as_of=as_of, fact_cutoff=cutoff)
         records.extend(await capture_upgrade_sources(db, project_id=project_id, as_of=as_of, fact_cutoff=cutoff,

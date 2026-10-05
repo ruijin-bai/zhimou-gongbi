@@ -9,6 +9,7 @@ from app.models.project import ProjectStatus
 
 class ProjectTimeConfig(BaseModel):
     timezone: Optional[str] = Field(None, max_length=100)
+    weekly_report_end_weekday: Optional[int] = Field(None, ge=0, le=6, strict=True)
     data_environment: Literal["production", "demo", "legacy_unknown"] = "legacy_unknown"
 
     @field_validator("timezone")

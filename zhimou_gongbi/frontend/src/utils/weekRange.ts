@@ -26,3 +26,15 @@ export function weekRangeOf(date: Date = new Date(), offset = 0): [string, strin
   end.setDate(end.getDate() + 6)
   return [fmt(start), fmt(end)]
 }
+
+/** Reporting only. Python weekday: 0=Monday, 6=Sunday; null keeps ISO planning weeks. */
+export function reportWeekRangeOf(date: Date = new Date(), endWeekday?: number | null, offset = 0): [string, string] {
+  if (endWeekday == null) return weekRangeOf(date, offset)
+  if (!Number.isInteger(endWeekday) || endWeekday < 0 || endWeekday > 6) throw new RangeError('Invalid reporting weekday')
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+  const startDay = (endWeekday + 2) % 7 // Python end weekday -> JS start weekday
+  start.setDate(start.getDate() - (start.getDay() - startDay + 7) % 7 + offset * 7)
+  const end = new Date(start)
+  end.setDate(end.getDate() + 6)
+  return [fmt(start), fmt(end)]
+}

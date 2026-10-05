@@ -111,6 +111,7 @@ class ProjectService:
             description=data.description,
             start_date=data.start_date,
             timezone=data.timezone,
+            weekly_report_end_weekday=data.weekly_report_end_weekday,
             data_environment=data.data_environment,
             is_active=data.is_active,
         )
@@ -150,12 +151,12 @@ class ProjectService:
 
         for field in [
             "name", "code", "country", "location", "manager",
-            "status", "description", "start_date", "is_active", "timezone", "data_environment",
+            "status", "description", "start_date", "is_active", "timezone", "data_environment", "weekly_report_end_weekday",
         ]:
             if field not in data.model_fields_set:
                 continue
             value = getattr(data, field, None)
-            if value is not None:
+            if value is not None or field == "weekly_report_end_weekday":
                 setattr(project, field, value)
 
         await db.flush()
@@ -234,6 +235,7 @@ def _project_to_dict(p: Project, workpoint_count: int = 0, daily_log_count: int 
         "description": p.description,
         "start_date": p.start_date.isoformat() if p.start_date else None,
         "timezone": p.timezone,
+        "weekly_report_end_weekday": p.weekly_report_end_weekday,
         "data_environment": p.data_environment,
         "is_active": bool(p.is_active),
         "workpoint_count": workpoint_count,

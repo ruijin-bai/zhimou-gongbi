@@ -13,7 +13,7 @@ import { useUIContext } from '../store/UIContext'
 import { useToastError } from '../hooks/useToastError'
 import type { Workpoint } from '../types'
 import { today } from '../utils/dateUtils'
-import { weekRangeOf } from '../utils/weekRange'
+import { reportWeekRangeOf } from '../utils/weekRange'
 
 const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { currentProject } = useProject()
@@ -24,6 +24,7 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const toastError = useToastError()
   const [kind, setKind] = useState<'weekly' | 'monthly'>(params.get('period') === 'monthly' ? 'monthly' : 'weekly')
   const [date, setDate] = useState(params.get('date') || today())
+  const [historyPeriod, setHistoryPeriod] = useState('')
   const [scope, setScope] = useState(params.get('workpoint_id') || PROJECT_LEVEL_VALUE)
   const [asOf, setAsOf] = useState(params.get('as_of') || '')
   const [factCutoff, setFactCutoff] = useState(params.get('fact_cutoff') || '')
@@ -46,8 +47,11 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const [impactLoading, setImpactLoading] = useState(false)
   const [impactEpoch, setImpactEpoch] = useState(0)
   const normalized = date.length === 7 ? `${date}-01` : date
-  const [start, end] = weekRangeOf(new Date(`${normalized || today()}T12:00:00`))
-  const period = kind === 'weekly' ? start : date.slice(0, 7)
+  const [configuredStart, configuredEnd] = reportWeekRangeOf(new Date(`${normalized || today()}T12:00:00`), currentProject?.weekly_report_end_weekday)
+  const focusedReport = selectedId ? reports.find(r => r.id === selectedId) : undefined
+  const period = (kind === 'weekly' ? focusedReport?.week_start : focusedReport?.month) || historyPeriod || (kind === 'weekly' ? configuredStart : date.slice(0, 7))
+  const start = kind === 'weekly' ? period : configuredStart
+  const end = kind === 'weekly' && start !== configuredStart ? focusedReport?.week_end || reports.find(r => r.week_start === start)?.week_end || configuredEnd : configuredEnd
   const scopeKey = `${user?.id}:${currentProject?.id}:${kind}:${scope}:${period}:${asOf}:${factCutoff}`
   const activeScope = useRef(scopeKey)
   activeScope.current = scopeKey
@@ -68,7 +72,7 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
       .catch(() => { if (alive) setError('报告加载失败，请重试') })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
-  }, [user?.id, currentProject?.id, kind, scope, period, reload])
+  }, [user?.id, currentProject?.id, kind, scope, reload])
   useEffect(() => () => { activeScope.current = '' }, [])
   const current = reports.filter(r => kind === 'weekly' ? r.week_start === period : r.month === period).sort((a, b) => (b.revision_number || 1) - (a.revision_number || 1))
   const selected = selectedId ? current.find(r => r.id === selectedId) || null : current[0] || null
@@ -143,7 +147,7 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   return <Box>
     {!embedded && <PageHeader title="报告交付" subtitle="本期、年度与开累产值；工程量和其他事项按需要下钻" />}
     <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
-      <PeriodSelector disabled={busy || editorBusy} periodType={kind} onPeriodTypeChange={next => change(() => setKind(next))} dateValue={date} onDateChange={next => change(() => setDate(next || today()))} workpointId={scope} onWorkpointChange={next => change(() => setScope(next))} workpoints={workpoints} />
+      <PeriodSelector disabled={busy || editorBusy} periodType={kind} onPeriodTypeChange={next => change(() => { setKind(next); setHistoryPeriod('') })} dateValue={date} onDateChange={next => change(() => { setDate(next || today()); setHistoryPeriod('') })} workpointId={scope} onWorkpointChange={next => change(() => { setScope(next); setHistoryPeriod('') })} workpoints={workpoints} />
       {canEditReports && <Box component="details" sx={{ mt: 1 }}><Typography component="summary" variant="caption" sx={{ cursor: 'pointer' }}>生成截点（可选；默认整个周期与当前已知事实）</Typography><Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1 }}>
         <TextField size="small" type="date" label="报告发生截至" value={asOf} onChange={e => change(() => setAsOf(e.target.value))} disabled={busy || editorBusy} InputLabelProps={{ shrink: true }} helperText="须在所选周期内；已有版本仍显示原冻结截点" />
         <TextField size="small" label="报告事实截点（含时区）" value={factCutoff} onChange={e => change(() => setFactCutoff(e.target.value))} disabled={busy || editorBusy} placeholder="2026-10-05T09:00:00+01:00" helperText="留空采用当前已知事实；不会修改已有提交件" sx={{ minWidth: { sm: 340 } }} />
@@ -153,9 +157,10 @@ const ReportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
           <Typography fontWeight={700}>{kind === 'weekly' ? `${start} ～ ${end}` : period}</Typography>
           <Typography variant="body2" color="text.secondary">{scopeName} · {current.length ? `${current.length} 个版本` : '尚未生成'}</Typography>
         </Box>
-        <TextField select size="small" label="查看已有周期" disabled={busy || editorBusy} value="" onChange={e => change(() => setDate(kind === 'weekly' ? e.target.value : `${e.target.value}-01`))} sx={{ minWidth: 160 }}><MenuItem value="">选择周期</MenuItem>{periods.map(p => <MenuItem value={p} key={p}>{p}</MenuItem>)}</TextField>
-        {canEditReports && latest?.status !== 'submitted' && <Button variant={selected ? 'outlined' : 'contained'} disabled={busy || editorBusy || loading || !currentProject} onClick={generate}>{busy ? '处理中…' : latest ? '按当前事实重算草稿' : '生成本期草稿'}</Button>}
+        <TextField select size="small" label="查看已有周期" disabled={busy || editorBusy} value="" onChange={e => change(() => { setDate(kind === 'weekly' ? e.target.value : `${e.target.value}-01`); setHistoryPeriod(e.target.value) })} sx={{ minWidth: 160 }}><MenuItem value="">选择周期</MenuItem>{periods.map(p => <MenuItem value={p} key={p}>{p}</MenuItem>)}</TextField>
+        {canEditReports && latest?.status !== 'submitted' && <Button variant={selected ? 'outlined' : 'contained'} disabled={busy || editorBusy || loading || !currentProject || (kind === 'weekly' && start !== configuredStart)} onClick={generate}>{busy ? '处理中…' : latest ? '按当前事实重算草稿' : '生成本期草稿'}</Button>}
       </Stack>
+      {kind === 'weekly' && start !== configuredStart && <Typography variant="caption" color="text.secondary">当前查看历史报告原周期。按现项目周界生成新件时，请重新选择日期。</Typography>}
     </Paper>
     {error && <Alert severity="error" action={<Button onClick={() => setReload(v => v + 1)}>重试</Button>} sx={{ mb: 2 }}>{error}</Alert>}
     {!canEditReports && <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{user?.role === 'viewer' ? '领导只读账号可查看已提交报告及冻结来源。' : '当前账号可核对与下载；报告编制与提交由项目管理岗位办理。'}</Typography>}

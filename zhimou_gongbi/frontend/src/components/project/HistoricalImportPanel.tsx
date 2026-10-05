@@ -159,7 +159,18 @@ const HistoricalImportPanel: React.FC = () => {
         <TextField label="接入范围标识" value={mapping.scope_key} disabled={busy || !file} onChange={e => update(sheetIndex, { scope_key: e.target.value })} />
         <TextField required label="币种（三字母）" value={mapping.currency} disabled={busy || !file} onChange={e => update(sheetIndex, { currency: e.target.value.trim().toUpperCase() })} inputProps={{ maxLength: 3 }} />
       </Stack>
-      <Typography variant="body2">业务截点 {unknown(sheet.opening_preview.cutoff_date)} · 开累产值 {unknown(sheet.opening_preview.amount)} · 已知开累量 {sheet.opening_preview.known_quantity_items}项</Typography>
+      <Typography variant="body2">原表截止标签 {unknown(sheet.opening_preview.cutoff_date)} · 开累产值 {unknown(sheet.opening_preview.amount)} · 已知开累量 {sheet.opening_preview.known_quantity_items}项</Typography>
+      <Stack spacing={1} sx={{ my: 2 }}>
+        <TextField select label="原表周标签与业务结算日" value={mapping.business_week_end_weekday ?? ''} disabled={busy || !file} onChange={e => update(sheetIndex, { business_week_end_weekday: e.target.value === '' ? null : Number(e.target.value) })} helperText="仅明确原表标签是结算日或稍后登记日时选择；周标签按此前最近结算日覆盖，保留原标签。月、年不拆分。">
+          <MenuItem value="">直接使用原表日期</MenuItem>
+          {['周一', '周二', '周三', '周四', '周五', '周六', '周日'].map((label, day) => <MenuItem key={day} value={day} disabled={day !== currentProject?.weekly_report_end_weekday}>{label}</MenuItem>)}
+        </TextField>
+        {mapping.business_week_end_weekday != null && <TextField label="业务日期对应说明" required value={mapping.business_calendar_note || ''} disabled={busy || !file} onChange={e => update(sheetIndex, { business_calendar_note: e.target.value })} helperText="例如原10/2标签实际覆盖截至10/1；下一周10/2—8。项目需先配置相同结算日。" />}
+        <TextField label="已明确无生产的年度（可选）" value={(mapping.confirmed_zero_production_years || []).join(',')} disabled={busy || !file} onChange={e => {
+          const text = e.target.value.trim(); if (/^(\d{0,4})(,\d{0,4})*$/.test(text)) update(sheetIndex, { confirmed_zero_production_years: text ? text.split(',').map(Number) : [] })
+        }} helperText="仅填已明确确认的年份，如2025；不从原表空白推断，不补建月或日记录。" />
+        {!!mapping.confirmed_zero_production_years?.length && <TextField label="无生产年度确认说明" required value={mapping.zero_production_note || ''} disabled={busy || !file} onChange={e => update(sheetIndex, { zero_production_note: e.target.value })} />}
+      </Stack>
       {sheet.gaps.length > 0 && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>来源待核：{sheet.gaps.map(g => `${gapLabels[g.code] || '原表数据需核对'}${g.cell ? `(${g.cell})` : ''}`).join('；')}</Typography>}
       {sheet.gaps.some(g => g.code === 'cumulative_period_mismatch') && <Stack spacing={1} sx={{ my: 2 }}>
         <Alert severity="warning">原表本期与开累有差异，原数保持。未决定接入依据时，允许保存批次供对账，不能启用期初。</Alert>
@@ -188,6 +199,7 @@ const HistoricalImportPanel: React.FC = () => {
       </Stack>
       {selected && <Alert severity={selected.reconciliation.activation_blockers.length ? 'warning' : 'info'} sx={{ mt: 1 }}>
         批次 {selected.id} · {selected.state === 'activated' ? '已启用期初' : '已保存映射'}{selected.reconciliation.activation_blockers.length ? ` · 尚有${selected.reconciliation.activation_blockers.length}个范围待对账` : ''}
+        {selected.reconciliation.scopes.map(s => <Typography variant="body2" key={s.scope_key}>{s.scope_key} · 原表标签 {unknown(s.original_cutoff_date || s.cutoff_date)} → 业务期初截至 {unknown(s.cutoff_date)} · {unknown(s.opening_amount)}</Typography>)}
       </Alert>}
     </Paper>}
     <Paper variant="outlined" sx={{ p: 2 }}><Typography variant="subtitle1">已保存批次</Typography>
