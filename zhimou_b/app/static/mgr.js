@@ -11,8 +11,8 @@ const Workbench = {
         <div class="grow small"><b>[{{ it.area }}] {{ it.title }}</b> {{ it.detail }} <span class="muted">→ {{ it.action }}</span></div></div></template>
     <div class="small muted" v-else>尚未生成今日简报</div></div>
   <div class="grid g4">
-    <div class="kpi"><div class="v">{{ q.kpis.logs.done }}/{{ q.kpis.logs.expected }}</div><div class="l">今日日志<span v-if="q.missing.length"> · 未交：{{ q.missing.map(m => m.name).join('、') }}</span></div></div>
-    <div class="kpi"><div class="v">{{ q.kpis.pending_review }}</div><div class="l">待审核 · 低风险 {{ q.low_risk_logs.length }}</div>
+    <div class="kpi"><div class="v">{{ q.kpis.logs.done }}/{{ q.kpis.logs.expected }}</div><div class="l">今日有现场记录 · 随手记 {{ q.kpis.logs.notes_today }} 条<span v-if="q.missing.length"> · 未记：{{ q.missing.map(m => m.name).join('、') }}</span></div></div>
+    <div class="kpi"><div class="v">{{ q.kpis.weeks.last }}/{{ q.kpis.weeks.expected }}</div><div class="l">上周进度已确认 · 待审核 {{ q.kpis.pending_review }}（低风险 {{ q.low_risk_logs.length }}）</div>
       <button class="btn sm primary mt" v-if="q.low_risk_logs.length && !isLeader()" @click="batch">一键通过低风险</button></div>
     <div :class="['kpi', q.kpis.alerts.red ? 'red' : '']"><div class="v">{{ q.kpis.alerts.red }}</div><div class="l">关键路径红色预警</div></div>
     <div :class="['kpi', q.kpis.safety.high ? 'red' : '']"><div class="v">{{ q.kpis.safety.open }}</div><div class="l">未闭环隐患 · 高风险 {{ q.kpis.safety.high }} · 超期 {{ q.kpis.safety.overdue }}</div></div>
@@ -27,10 +27,10 @@ const Workbench = {
       <div class="card" v-if="q.kpis.milestone"><h2>下一关键节点</h2>
         <div class="row"><div class="grow"><b>{{ q.kpis.milestone.name }}</b><div class="small muted">P6 {{ q.kpis.milestone.p6_date }} · 预测 {{ q.kpis.milestone.forecast }} · P80 {{ q.kpis.milestone.p80 }}</div></div>
           <div class="right"><div class="hero-num" style="font-size:30px">{{ probText(q.kpis.milestone.on_time_prob) }}</div><span :class="['chip', probClass(q.kpis.milestone.on_time_prob)]">按期概率</span></div></div></div>
-      <div class="card"><h2>需人工看的日志 <span class="muted small">{{ q.review_logs.length }}</span></h2>
+      <div class="card"><h2>需人工看的周确认 <span class="muted small">{{ q.review_logs.length }}</span></h2>
         <div class="readrow" v-for="r in q.review_logs" :key="r.id" style="cursor:pointer" @click="go('log', {id: r.id})">
           <span :class="['chip', r.risk === 'high' ? 'red' : r.risk === 'medium' ? 'orange' : '']">{{ {high: '高风险', medium: '待核实'}[r.risk] || '预审中' }}</span>
-          {{ r.log_date }} {{ r.author }} <span class="tiny muted">{{ r.summary }}</span></div>
+          {{ r.period === 'week' ? r.log_date.slice(5) + '~' + r.period_end.slice(5) : r.log_date }} {{ r.author }} <span class="tiny muted">{{ r.summary }}</span></div>
         <div class="empty small" v-if="!q.review_logs.length">无</div></div>
     </div></div></div><div v-else class="empty">加载中…</div>`,
   data: () => ({ q: null, brief: null, briefing: false }),
@@ -46,19 +46,21 @@ const Workbench = {
 
 // 现场：日志审核 / 安全 / 质量
 const ReviewList = {
-  template: `<div><div class="row wrap mb"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="status = s[0]; load()">{{ s[1] }}</button></div>
+  template: `<div><div class="row wrap mb"><div class="seg"><button :class="{on: period === 'week'}" @click="period = 'week'; load()">周确认</button><button :class="{on: period === 'day'}" @click="period = 'day'; load()">每日日志</button></div>
+    <div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="status = s[0]; load()">{{ s[1] }}</button></div>
     <button class="btn sm primary" v-if="lowIds.length && isMgr()" @click="batch">一键通过低风险 {{ lowIds.length }} 份</button></div>
-  <div class="card scroll-x" style="padding:0"><table class="t"><thead><tr><th>日期</th><th>技术员</th><th>审核Agent</th><th>概述</th><th>照片</th><th>用时</th><th>状态</th></tr></thead>
-    <tbody><tr v-for="l in items" :key="l.id" class="click" @click="go('log', {id: l.id})"><td class="nowrap">{{ l.log_date }}</td><td class="nowrap">{{ l.author }}</td>
+  <div class="card scroll-x" style="padding:0"><table class="t"><thead><tr><th>{{ period === 'week' ? '周期' : '日期' }}</th><th>技术员</th><th>审核Agent</th><th>概述</th><th>照片</th><th>用时</th><th>状态</th></tr></thead>
+    <tbody><tr v-for="l in items" :key="l.id" class="click" @click="go('log', {id: l.id})"><td class="nowrap">{{ l.period === 'week' ? l.log_date.slice(5) + '~' + l.period_end.slice(5) : l.log_date }}<span v-if="l.auto" class="tiny muted"> AI整理</span></td><td class="nowrap">{{ l.author }}</td>
       <td class="nowrap"><span :class="['chip', {low: 'green', medium: 'orange', high: 'red'}[l.dq_risk] || '']">{{ {low: '低风险', medium: '待核实', high: '高风险'}[l.dq_risk] || '—' }}</span>
         <span class="tiny muted" v-if="l.dq_score !== null"> {{ l.dq_score }}分</span></td>
       <td>{{ l.summary || '（未生成）' }}<div class="tiny muted" v-if="l.dq_summary">{{ l.dq_summary }}</div></td><td>{{ l.photos }}</td>
       <td class="nowrap">{{ l.edit_seconds ? (l.edit_seconds / 60).toFixed(1) + '分' : '—' }}</td><td><span :class="['chip', STATUS_CHIP[l.status]]">{{ STATUS[l.status] }}</span></td></tr>
       <tr v-if="!items.length"><td colspan="7" class="empty">暂无</td></tr></tbody></table></div></div>`,
-  data: () => ({ items: [], status: "submitted", STATUS, STATUS_CHIP }),
+  data: () => ({ items: [], status: "submitted", period: "week", STATUS, STATUS_CHIP }),
+  created() { if (((store.me.project || {}).config || {}).cadence === "day") this.period = "day"; },
   computed: { tabs: () => [["submitted", "待审核"], ["approved", "已审核"], ["returned", "已退回"], ["", "全部"]], lowIds() { return this.items.filter((l) => l.status === "submitted" && l.dq_risk === "low").map((l) => l.id); } },
   mounted() { this.load(); },
-  methods: { go, isMgr, async load() { this.items = await GET(`/api/logs?status=${this.status}`); },
+  methods: { go, isMgr, async load() { this.items = await GET(`/api/logs?status=${this.status}&period=${this.period}`); },
     async batch() { const r = await POST("/api/logs/batch-approve", { ids: this.lowIds }); toast(`已通过 ${r.approved} 份`); this.load(); } },
 };
 

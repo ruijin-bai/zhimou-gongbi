@@ -10,7 +10,7 @@ from typing import Any, Iterable, Iterator
 
 from .config import settings
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (
@@ -117,7 +117,10 @@ CREATE TABLE IF NOT EXISTS logs (
     qa_json TEXT NOT NULL DEFAULT '[]',
     dq_json TEXT,
     version INTEGER NOT NULL DEFAULT 1,
-    UNIQUE (project_id, author_id, log_date, mode)
+    period TEXT NOT NULL DEFAULT 'day' CHECK (period IN ('day','week')),
+    period_end TEXT,
+    auto INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (project_id, author_id, log_date, mode, period)
 );
 CREATE TABLE IF NOT EXISTS log_progress (
     id INTEGER PRIMARY KEY,
@@ -211,6 +214,18 @@ CREATE TABLE IF NOT EXISTS audit (
     detail TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS notes (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    author_id INTEGER NOT NULL REFERENCES users(id),
+    note_date TEXT NOT NULL,
+    text TEXT NOT NULL DEFAULT '',
+    media_json TEXT NOT NULL DEFAULT '[]',
+    source TEXT NOT NULL DEFAULT 'text',
+    seconds REAL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_notes_day ON notes(project_id, author_id, note_date);
 CREATE TABLE IF NOT EXISTS findings (
     id INTEGER PRIMARY KEY,
     project_id INTEGER NOT NULL REFERENCES projects(id),
@@ -372,6 +387,31 @@ def _migrate(conn: sqlite3.Connection) -> None:
             INSERT INTO users_v2 SELECT id, username, name, role, password_hash, project_id, wbs_scope, email, active, created_at FROM users;
             DROP TABLE users;
             ALTER TABLE users_v2 RENAME TO users;
+            COMMIT;""")
+        conn.execute("PRAGMA legacy_alter_table=OFF")
+        conn.execute("PRAGMA foreign_keys=ON")
+        ver = 2
+    if ver < 3:
+        # logs 增加周期（日/周）：唯一约束变化需重建表
+        conn.execute("PRAGMA foreign_keys=OFF")
+        conn.execute("PRAGMA legacy_alter_table=ON")
+        cols = [r["name"] for r in conn.execute("PRAGMA table_info(logs)").fetchall()]
+        conn.executescript(f"""
+            BEGIN;
+            CREATE TABLE logs_v3 (
+                id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), author_id INTEGER NOT NULL REFERENCES users(id),
+                log_date TEXT NOT NULL, mode TEXT NOT NULL DEFAULT 'ai' CHECK (mode IN ('ai','manual')),
+                status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','submitted','approved','returned')),
+                weather TEXT NOT NULL DEFAULT '', voice_text TEXT NOT NULL DEFAULT '', content_json TEXT NOT NULL DEFAULT '{{}}',
+                ai_draft_json TEXT, checks_json TEXT NOT NULL DEFAULT '[]', ai_run_id INTEGER REFERENCES ai_runs(id),
+                started_at TEXT NOT NULL, drafted_at TEXT, submitted_at TEXT, edit_seconds REAL, edit_ratio REAL,
+                reviewed_by INTEGER REFERENCES users(id), reviewed_at TEXT, review_note TEXT NOT NULL DEFAULT '',
+                qa_json TEXT NOT NULL DEFAULT '[]', dq_json TEXT, version INTEGER NOT NULL DEFAULT 1,
+                period TEXT NOT NULL DEFAULT 'day' CHECK (period IN ('day','week')), period_end TEXT, auto INTEGER NOT NULL DEFAULT 0,
+                UNIQUE (project_id, author_id, log_date, mode, period));
+            INSERT INTO logs_v3 ({", ".join(cols)}) SELECT {", ".join(cols)} FROM logs;
+            DROP TABLE logs;
+            ALTER TABLE logs_v3 RENAME TO logs;
             COMMIT;""")
         conn.execute("PRAGMA legacy_alter_table=OFF")
         conn.execute("PRAGMA foreign_keys=ON")

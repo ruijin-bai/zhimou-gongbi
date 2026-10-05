@@ -29,12 +29,16 @@ def period_for(kind: str, ref: str | None) -> tuple[str, str]:
 
 def build_facts(conn, project_id: int, start: str, end: str) -> dict:
     project = one(conn, "SELECT * FROM projects WHERE id=?", (project_id,))
+    # 施工内容/人机料/问题取已确认的每日日志；工程量与累计%只取正式进度记录（周确认），避免重复计量
     logs = all_(conn, """SELECT l.*, u.name author FROM logs l JOIN users u ON u.id=l.author_id WHERE l.project_id=? AND l.mode='ai'
-                         AND l.status IN ('submitted','approved') AND l.log_date BETWEEN ? AND ? ORDER BY l.log_date, l.id""",
+                         AND l.period='day' AND l.status IN ('submitted','approved') AND l.log_date BETWEEN ? AND ? ORDER BY l.log_date, l.id""",
                       (project_id, start, end))
+    weeks = all_(conn, """SELECT * FROM logs WHERE project_id=? AND mode='ai' AND period='week' AND status IN ('submitted','approved')
+                          AND log_date<=? AND period_end>=?""", (project_id, end, start))
     techs = one(conn, "SELECT COUNT(*) n FROM users WHERE project_id=? AND role='tech' AND active=1", (project_id,))["n"]
     days = (min(date.fromisoformat(end), date.today()) - date.fromisoformat(start)).days + 1
-    on_time = sum(1 for l in logs if l["submitted_at"] and l["submitted_at"][:10] <= (date.fromisoformat(l["log_date"]) + timedelta(days=1)).isoformat())
+    n_weeks = max(1, round(((date.fromisoformat(end) - date.fromisoformat(start)).days + 1) / 7))
+    on_time = sum(1 for w in weeks if w["submitted_at"] and w["submitted_at"][:10] <= (date.fromisoformat(w["period_end"]) + timedelta(days=1)).isoformat())
     imp = p6.current_import(conn, project_id)
     acts = {a["code"]: a for a in p6.current_activities(conn, project_id)}
 
@@ -48,14 +52,6 @@ def build_facts(conn, project_id: int, start: str, end: str) -> dict:
         for w in c.get("works", []):
             works.append({"log_id": lg["id"], "date": lg["log_date"], "code": w.get("activity_code"),
                           "text": f"{w.get('part', '')}{w.get('process', '')}：{w.get('desc', '')}".strip("：")})
-        for p in c.get("progress", []):
-            code = p.get("activity_code")
-            if not code:
-                continue
-            if p.get("qty") is not None:
-                qty[code][p.get("unit") or ""] += p["qty"]
-            if p.get("pct") is not None:
-                last_pct[code] = p["pct"]
         for x in c.get("labor", []):
             if x.get("count") is not None:
                 labor_sum[x["trade"]] += x["count"]
@@ -70,6 +66,12 @@ def build_facts(conn, project_id: int, start: str, end: str) -> dict:
         for i in c.get("issues", []):
             issues.append({"log_id": lg["id"], "date": lg["log_date"], "author": lg["author"], **{k: i.get(k, "") for k in ("type", "severity", "desc", "measure", "activity_code")}})
 
+    for r in all_(conn, """SELECT lp.* FROM log_progress lp JOIN logs l ON l.id=lp.log_id WHERE lp.project_id=? AND l.status IN ('submitted','approved')
+                          AND lp.log_date BETWEEN ? AND ? ORDER BY lp.log_date, lp.id""", (project_id, start, end)):
+        if r["qty"] is not None:
+            qty[r["activity_code"]][r["unit"] or ""] += r["qty"]
+        if r["pct"] is not None:
+            last_pct[r["activity_code"]] = r["pct"]
     end_day = date.fromisoformat(end)
     dd = date.fromisoformat(imp["data_date"]) if imp else None
     progress = []
@@ -110,7 +112,7 @@ def build_facts(conn, project_id: int, start: str, end: str) -> dict:
         "project": project["name"], "period_start": start, "period_end": end,
         "p6": {"file": imp["file_name"], "data_date": imp["data_date"]} if imp else None,
         "logs": {"count": len(logs), "expected": techs * max(days, 0), "on_time": on_time, "authors": len({l["author_id"] for l in logs}),
-                 "ids": [l["id"] for l in logs]},
+                 "ids": [l["id"] for l in logs], "weeks": len(weeks), "weeks_expected": techs * n_weeks},
         "photos": photos, "works": works, "issues": issues, "progress": progress,
         "labor": [{"name": k, "avg": round(v / len(labor_days[k]), 1)} for k, v in sorted(labor_sum.items(), key=lambda x: -x[1])],
         "machinery": [{"name": k, "avg": round(v / len(mach_days[k]), 1)} for k, v in sorted(mach_sum.items(), key=lambda x: -x[1])],

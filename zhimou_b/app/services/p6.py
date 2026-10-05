@@ -295,3 +295,20 @@ def window_activities(acts: list[dict], day: str, scope: str = "", horizon_days:
             picked.append(a)
     picked.sort(key=lambda a: (0 if a.get("is_critical") else 1, a.get("early_start") or "9999", a["code"]))
     return picked[:limit]
+
+
+def range_activities(acts: list[dict], start: str, end: str, scope: str = "", horizon_days: int = 7, limit: int = 60) -> list[dict]:
+    """某一时段内应关注的作业：时段内计划进行、已开工未完成、或时段结束后一周内计划开工；关键作业优先。"""
+    s, e = date.fromisoformat(start), date.fromisoformat(end)
+    picked = []
+    for a in acts:
+        if a.get("act_finish") or a.get("is_milestone") or not in_scope(a, scope):
+            continue
+        es = date.fromisoformat(a["early_start"]) if a.get("early_start") else None
+        ef = date.fromisoformat(a["early_finish"]) if a.get("early_finish") else None
+        overlap = es and es <= e and (not ef or ef >= s)
+        upcoming = es and 0 < (es - e).days <= horizon_days
+        if a.get("act_start") or overlap or upcoming or (ef and ef < s):
+            picked.append(a)
+    picked.sort(key=lambda a: (0 if a.get("is_critical") else 1, a.get("early_start") or "9999", a["code"]))
+    return picked[:limit]

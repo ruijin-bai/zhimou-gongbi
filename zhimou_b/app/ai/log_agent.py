@@ -170,6 +170,7 @@ def mock_draft(ctx: dict) -> dict:
                 best, score = a, common
         return best if score >= 2 else None
 
+    voice = re.sub(r"\[\d{1,2}:\d{2}\]\s*", "", voice)
     sentences = [s.strip() for s in re.split(r"[。；;\n]", voice) if s.strip()]
     works, progress, materials, issues, tomorrow = [], [], [], [], []
     for sent in sentences:
@@ -216,3 +217,74 @@ def mock_draft(ctx: dict) -> dict:
             for a in acts if a.get("is_critical") and a.get("cur_pct") and not any(p["activity_code"] == a["code"] for p in progress)
             and not any(q.get("answer") and a["code"] in q.get("question", "") for q in ctx.get("qa") or [])][:2],
     }
+
+
+# ============================================================================ 周确认
+
+WEEK_PROMPT_VERSION = "week-v1-20261006"
+
+WEEK_SYSTEM = """你是中国港湾海外施工项目的技术员助理。技术员本周每天随手记了语音和照片，系统已整理成每日施工日志。请把本周汇总成《周进度确认单》，供技术员一次性核对提交，并回填P6进度。
+严格遵守：
+1. 依据代号：D1~D7为本周每日日志（按日期顺序），N为随手记原文，V为技术员本次补充说明，PLAN为P6计划作业，Y为上周确认单。每条内容在sources中列出依据。
+2. 本周工程量(progress.qty)必须等于每日日志中该作业数量之和；系统已给出【每日记录合计】，直接采用，不得自行增减；只有技术员补充说明(V)明确更正时才可改动，并在note中说明。
+3. pct为截至本周末的累计完成百分比：优先取每日日志中最后一次明确的累计%；无法确定时填null并在uncertain中提问。
+4. labor/machinery写本周日均投入（取每日记录平均，系统已给出），machinery状态有故障要写明。
+5. issues汇总本周问题，同一问题合并，写明是否已解决；tomorrow写下周计划（结合PLAN中下周作业和技术员口述）。
+6. 主动发现：PLAN中本周应进行的关键作业本周没有任何记录、累计%与工程量明显不匹配、问题未闭环等，写入uncertain并给2-4个选项。最多4个问题。
+7. 不要编造未记录的数量和事件。只输出一个JSON对象，结构与日志相同。"""
+
+
+def build_week_prompt(ctx: dict) -> str:
+    L = [f"周期：{ctx['week_start']} ~ {ctx['week_end']}；项目：{ctx['project_name']}；技术员：{ctx['author']}；负责范围：{ctx.get('scope') or '全部'}"]
+    L.append("\n【每日日志】")
+    for d in ctx["days"]:
+        L.append(f"{d['ref']} {d['date']}：" + (d["summary"] or "（无记录）"))
+    if ctx.get("notes"):
+        L.append("\n【N 随手记原文】")
+        L += [f"{n['date']} {n['time']} {n['text']}" for n in ctx["notes"][:80]]
+    L.append("\n【每日记录合计（系统计算，直接采用）】作业代码 | 本周合计 | 单位 | 最后一次累计% | 记录天数")
+    for code, v in ctx["sums"].items():
+        L.append(f"{code} | {v['qty']:g} | {v['unit']} | {v['last_pct'] if v['last_pct'] is not None else '未知'} | {v['days']}")
+    if ctx.get("labor_avg"):
+        L.append("日均人员：" + "；".join(f"{k} {v:g}" for k, v in ctx["labor_avg"].items()))
+    if ctx.get("mach_avg"):
+        L.append("日均机械：" + "；".join(f"{k} {v:g}" for k, v in ctx["mach_avg"].items()))
+    if ctx.get("voice_text"):
+        L.append("\n【V 技术员补充说明】\n" + ctx["voice_text"])
+    acts = ctx.get("activities") or []
+    if acts:
+        L.append("\n【PLAN 本周及下周P6作业】代码 | 名称 | 计划开始~完成 | 上周末完成% | 总浮时(天) | 关键")
+        for a in acts:
+            L.append(f"{a['code']} | {a['name']} | {a.get('early_start') or '?'}~{a.get('early_finish') or '?'} | "
+                     f"{a.get('cur_pct') if a.get('cur_pct') is not None else '未知'} | {a.get('total_float_d') if a.get('total_float_d') is not None else '未知'} | {'是' if a.get('is_critical') else '否'}")
+    if ctx.get("yesterday"):
+        L.append("\n【Y 上周确认单摘要】\n" + ctx["yesterday"])
+    answered = [q for q in ctx.get("qa") or [] if q.get("answer")]
+    if answered:
+        L.append("\n【技术员对提问的回答（视同V）】")
+        L += [f"问：{q['question']} 答：{q['answer']}" for q in answered]
+    L.append("\n" + SCHEMA_HINT.replace("次日计划", "下周计划"))
+    return "\n".join(L)
+
+
+def mock_week(ctx: dict) -> dict:
+    refs = {d["date"]: d["ref"] for d in ctx["days"]}
+    works = []
+    for d in ctx["days"]:
+        for w in d["content"].get("works", [])[:3]:
+            works.append({**{k: w.get(k, "") for k in ("part", "process", "desc", "activity_code")}, "sources": [refs[d["date"]]]})
+    progress = [{"activity_code": c, "qty": v["qty"], "unit": v["unit"], "pct": v["last_pct"], "note": "", "sources": v["refs"]}
+                for c, v in ctx["sums"].items()]
+    issues = []
+    for d in ctx["days"]:
+        for i in d["content"].get("issues", []):
+            issues.append({**{k: i.get(k, "") for k in ("type", "desc", "severity", "measure", "activity_code")}, "sources": [refs[d["date"]]]})
+    acts = ctx.get("activities") or []
+    unc = [{"field": "progress", "question": f"关键作业 {a['code']}「{a['name']}」本周没有记录，是否停工？", "options": ["本周停工", "有施工但漏记", "尚未开始"]}
+           for a in acts if a.get("is_critical") and a["code"] not in ctx["sums"] and a.get("early_start") and a["early_start"] <= ctx["week_end"]][:2]
+    return {"summary": f"（离线模拟）本周记录 {sum(1 for d in ctx['days'] if d['summary'])} 天", "works": works[:12], "progress": progress,
+            "labor": [{"trade": k, "count": v, "sources": list(refs.values())[:1]} for k, v in ctx.get("labor_avg", {}).items()],
+            "machinery": [{"name": k, "count": v, "status": "正常", "sources": list(refs.values())[:1]} for k, v in ctx.get("mach_avg", {}).items()],
+            "materials": [], "issues": issues[:8],
+            "tomorrow": [{"desc": f"推进{a['name']}", "activity_code": a["code"], "sources": ["PLAN"]} for a in acts if a.get("early_start", "") > ctx["week_end"]][:3],
+            "photo_notes": [], "notes": "", "uncertain": unc}

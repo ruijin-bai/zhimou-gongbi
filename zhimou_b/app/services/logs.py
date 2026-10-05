@@ -31,21 +31,33 @@ def get_log(conn, log_id: int) -> dict | None:
     return one(conn, "SELECT * FROM logs WHERE id=?", (log_id,))
 
 
-def ensure_log(conn, user: dict, log_date: str | None, mode: str = "ai") -> dict:
+def week_of(day: str) -> tuple[str, str]:
+    d = date.fromisoformat(day)
+    s = d - timedelta(days=d.weekday())
+    return s.isoformat(), (s + timedelta(days=6)).isoformat()
+
+
+def ensure_log(conn, user: dict, log_date: str | None, mode: str = "ai", period: str = "day", auto: bool = False) -> dict:
     log_date = log_date or _today()
     date.fromisoformat(log_date)
     if mode not in ("ai", "manual"):
         raise LogError("mode 只能是 ai 或 manual")
-    row = one(conn, "SELECT * FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND mode=?",
-              (user["project_id"], user["id"], log_date, mode))
+    if period not in ("day", "week"):
+        raise LogError("period 只能是 day 或 week")
+    period_end = None
+    if period == "week":
+        log_date, period_end = week_of(log_date)
+    row = one(conn, "SELECT * FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND mode=? AND period=?",
+              (user["project_id"], user["id"], log_date, mode, period))
     if row:
         return row
     with tx(conn):
         log_id = insert(conn, "logs", {
             "project_id": user["project_id"], "author_id": user["id"], "log_date": log_date, "mode": mode,
-            "content_json": dumps(log_agent.empty_content()), "started_at": now_iso(),
+            "content_json": dumps(log_agent.empty_content()), "started_at": now_iso(), "period": period,
+            "period_end": period_end, "auto": 1 if auto else 0,
         })
-        event(conn, "log.start", project_id=user["project_id"], user_id=user["id"], ref_id=log_id, data={"mode": mode})
+        event(conn, "log.start", project_id=user["project_id"], user_id=user["id"], ref_id=log_id, data={"mode": mode, "period": period})
     return get_log(conn, log_id)
 
 
@@ -114,8 +126,9 @@ def _context(conn, log: dict, author: dict) -> dict:
     for a in window:
         st = state.get(a["code"])
         a["cur_pct"] = st["pct"] if st and st["pct"] is not None else a.get("phys_pct")
-    prev = one(conn, """SELECT * FROM logs WHERE project_id=? AND author_id=? AND log_date<? AND status IN ('submitted','approved')
-                        ORDER BY log_date DESC LIMIT 1""", (log["project_id"], log["author_id"], log["log_date"]))
+    prev = one(conn, """SELECT * FROM logs WHERE project_id=? AND author_id=? AND log_date<? AND period=? AND mode='ai'
+                        AND (status IN ('submitted','approved') OR auto=1) ORDER BY log_date DESC LIMIT 1""",
+               (log["project_id"], log["author_id"], log["log_date"], log.get("period") or "day"))
     photos = photos_of(conn, log["id"])
     return {
         "log_date": log["log_date"], "project_name": project["name"] if project else "", "author": author["name"],
@@ -127,7 +140,7 @@ def _context(conn, log: dict, author: dict) -> dict:
         "yesterday_content": loads(prev["content_json"], {}) if prev else {},
         "qa": loads(log.get("qa_json"), []),
         "yesterday_date": prev["log_date"] if prev else None,
-        "data_date": imp["data_date"] if imp else None,
+        "data_date": imp["data_date"] if imp else None, "period": log.get("period") or "day",
     }
 
 
@@ -152,6 +165,8 @@ def draft(conn, log: dict, user: dict, voice_text: str | None = None, weather: s
     _editable(log, user)
     if log["mode"] != "ai":
         raise LogError("手工对照日志不使用 AI")
+    if log.get("period") == "week":
+        return draft_week(conn, log, user, voice_text)
     if voice_text is not None or weather is not None:
         conn.execute("UPDATE logs SET voice_text=COALESCE(?, voice_text), weather=COALESCE(?, weather) WHERE id=?",
                      (voice_text, weather, log["id"]))
@@ -190,7 +205,9 @@ def run_checks(content: dict, ctx: dict) -> list[dict]:
     checks: list[dict] = []
     codes = ctx.get("all_codes") or {}
     window = {a["code"]: a for a in ctx.get("activities") or []}
-    log_day = date.fromisoformat(ctx["log_date"])
+    week = ctx.get("period") == "week"
+    log_day = date.fromisoformat(ctx.get("week_end") or ctx["log_date"])
+    when = "本周" if week else "今天"
 
     def add(level, section, idx, msg):
         checks.append({"level": level, "section": section, "index": idx, "message": msg})
@@ -216,7 +233,13 @@ def run_checks(content: dict, ctx: dict) -> list[dict]:
             prev = window.get(code, {}).get("cur_pct") if code in window else (act or {}).get("phys_pct")
             if prev is not None and pct + 0.01 < prev:
                 add("error", "progress", i, f"累计完成 {pct}% 低于此前记录 {prev}%")
-        if row.get("qty") is not None and "V" not in row.get("sources", []):
+        if week:
+            sm = (ctx.get("sums") or {}).get(code)
+            if row.get("qty") is not None and sm and abs(row["qty"] - sm["qty"]) > 1e-6 and "V" not in row.get("sources", []):
+                add("warn", "progress", i, f"本周工程量 {row['qty']:g} 与每日记录合计 {sm['qty']:g}{sm['unit']} 不一致")
+            if row.get("qty") is not None and not sm and "V" not in row.get("sources", []):
+                add("warn", "progress", i, "每日记录中没有该作业的数量，请核实")
+        elif row.get("qty") is not None and "V" not in row.get("sources", []):
             add("warn", "progress", i, "工程量不是来自口述，可能是照片估计，请核实数量")
         if row.get("qty") is None and pct is None:
             add("warn", "progress", i, "没有填写完成量或累计百分比")
@@ -232,8 +255,8 @@ def run_checks(content: dict, ctx: dict) -> list[dict]:
         due = es and date.fromisoformat(es) <= log_day
         if a.get("is_critical") and (started or due) and code not in reported:
             checks.append({"level": "info", "section": "progress", "index": None,
-                           "message": f"关键作业 {code}「{a['name']}」今天没有进度记录，是否停工？如停工请写明原因"})
-    for p in ctx.get("photos") or []:
+                           "message": f"关键作业 {code}「{a['name']}」{when}没有进度记录，是否停工？如停工请写明原因"})
+    for p in ([] if week else ctx.get("photos") or []):
         if p.get("taken_at") and p["taken_at"][:10] != ctx["log_date"]:
             checks.append({"level": "warn", "section": "photos", "index": p["ref"],
                            "message": f"照片 {p['ref']} 拍摄于 {p['taken_at'][:10]}，不是日志当天"})
@@ -347,11 +370,19 @@ def submit(conn, log: dict, user: dict, version: int, active_seconds: float | No
         if cur.rowcount != 1:
             raise Conflict("日志状态已变化，请刷新")
         conn.execute("DELETE FROM log_progress WHERE log_id=?", (log["id"],))
-        if log["mode"] == "ai":
+        # 正式进度只来自“周确认”（避免日/周重复计量）；未启用周确认的项目由日志直接计入
+        counts = log["mode"] == "ai" and (log.get("period") == "week" or not weekly_mode(conn, log["project_id"]))
+        if counts:
+            pdate = min(log.get("period_end") or log["log_date"], now[:10]) if log.get("period") == "week" else log["log_date"]
             conn.executemany(
                 "INSERT INTO log_progress (log_id, project_id, log_date, activity_code, qty, unit, pct, note) VALUES (?,?,?,?,?,?,?,?)",
-                [(log["id"], log["project_id"], log["log_date"], p["activity_code"], p.get("qty"), p.get("unit") or "",
+                [(log["id"], log["project_id"], pdate, p["activity_code"], p.get("qty"), p.get("unit") or "",
                   p.get("pct"), p.get("note") or "") for p in content.get("progress", []) if p.get("activity_code")])
+        if log.get("period") == "week":
+            # 周确认即对本周每日日志的确认（技术员不必逐日提交）
+            conn.execute("""UPDATE logs SET status='submitted', submitted_at=?, version=version+1 WHERE project_id=? AND author_id=?
+                            AND period='day' AND mode='ai' AND log_date BETWEEN ? AND ? AND status IN ('draft','returned')""",
+                         (now, log["project_id"], log["author_id"], log["log_date"], log["period_end"]))
         event(conn, "log.submit", project_id=log["project_id"], user_id=user["id"], ref_id=log["id"], value=round(seconds, 1),
               data={"mode": log["mode"], "edit_ratio": ratio, "wall_seconds": round(wall, 1)})
         audit(conn, user["id"], "log.submit", f"log:{log['id']}")
@@ -377,6 +408,11 @@ def review(conn, log: dict, user: dict, action: str, note: str = "") -> dict:
             raise Conflict("日志状态已变化，请刷新")
         if action == "return":
             conn.execute("DELETE FROM log_progress WHERE log_id=?", (log["id"],))
+        if log.get("period") == "week":
+            conn.execute("""UPDATE logs SET status=?, reviewed_by=?, reviewed_at=?, version=version+1 WHERE project_id=? AND author_id=?
+                            AND period='day' AND mode='ai' AND log_date BETWEEN ? AND ? AND status='submitted'""",
+                         ("approved" if action == "approve" else "draft", user["id"], now_iso(), log["project_id"], log["author_id"],
+                          log["log_date"], log["period_end"]))
         event(conn, f"log.{action}", project_id=log["project_id"], user_id=user["id"], ref_id=log["id"])
         audit(conn, user["id"], f"log.{action}", f"log:{log['id']}", note[:200])
     return get_log(conn, log["id"])
@@ -384,10 +420,169 @@ def review(conn, log: dict, user: dict, action: str, note: str = "") -> dict:
 
 def recheck(conn, log: dict, user: dict) -> list[dict]:
     """技术员修改后重新跑规则校验（不调用模型）。"""
-    ctx = _context(conn, log, user if user["id"] == log["author_id"] else one(conn, "SELECT * FROM users WHERE id=?", (log["author_id"],)))
+    author = user if user["id"] == log["author_id"] else one(conn, "SELECT * FROM users WHERE id=?", (log["author_id"],))
+    ctx = _week_context(conn, log, author) if log.get("period") == "week" else _context(conn, log, author)
     checks = run_checks(loads(log["content_json"], {}), ctx)
     conn.execute("UPDATE logs SET checks_json=? WHERE id=?", (dumps(checks), log["id"]))
     return checks
+
+
+def weekly_mode(conn, project_id: int) -> bool:
+    """项目是否采用“随手记 + 按周确认”（默认是）。"""
+    p = one(conn, "SELECT config_json FROM projects WHERE id=?", (project_id,))
+    return (loads(p["config_json"], {}) if p else {}).get("cadence", "week") == "week"
+
+
+def daily_log_required(conn, project_id: int) -> bool:
+    p = one(conn, "SELECT config_json FROM projects WHERE id=?", (project_id,))
+    return (loads(p["config_json"], {}) if p else {}).get("daily_log", True)
+
+
+# ----------------------------------------------------------------------------- 随手记
+
+def add_note(conn, user: dict, text: str, media_ids: list[int], seconds: float | None, source: str, note_date: str | None = None) -> dict:
+    text = (text or "").strip()[:2000]
+    media_ids = [int(m) for m in media_ids or []][:9]
+    if not text and not media_ids:
+        raise LogError("请说一句或拍一张")
+    for mid in media_ids:
+        m = one(conn, "SELECT uploader_id FROM media WHERE id=? AND project_id=?", (mid, user["project_id"]))
+        if not m or m["uploader_id"] != user["id"]:
+            raise LogError("照片不存在或不属于你")
+    d = note_date or _today()
+    date.fromisoformat(d)
+    nid = insert(conn, "notes", {"project_id": user["project_id"], "author_id": user["id"], "note_date": d, "text": text,
+                                 "media_json": dumps(media_ids), "source": source if source in ("voice", "text", "photo") else "text",
+                                 "seconds": round(float(seconds), 1) if seconds and 0 < float(seconds) < 1800 else None, "created_at": now_iso()})
+    event(conn, "note.add", project_id=user["project_id"], user_id=user["id"], ref_id=nid, value=seconds, data={"source": source})
+    return one(conn, "SELECT * FROM notes WHERE id=?", (nid,))
+
+
+def notes_of(conn, project_id: int, author_id: int, start: str, end: str | None = None) -> list[dict]:
+    return all_(conn, "SELECT * FROM notes WHERE project_id=? AND author_id=? AND note_date BETWEEN ? AND ? ORDER BY created_at",
+                (project_id, author_id, start, end or start))
+
+
+def delete_note(conn, user: dict, note_id: int) -> None:
+    n = one(conn, "SELECT * FROM notes WHERE id=? AND author_id=?", (note_id, user["id"]))
+    if not n:
+        raise LogError("记录不存在")
+    day = one(conn, "SELECT status FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND period='day' AND mode='ai'",
+              (n["project_id"], n["author_id"], n["note_date"]))
+    if day and day["status"] in ("submitted", "approved"):
+        raise LogError("当日日志已确认，不能删除")
+    conn.execute("DELETE FROM notes WHERE id=?", (note_id,))
+
+
+def organize_day(conn, author: dict, day: str, force: bool = False) -> dict | None:
+    """现场记录Agent：把当天随手记整理成每日施工日志（技术员不必单独写日志）。"""
+    notes = notes_of(conn, author["project_id"], author["id"], day)
+    if not notes:
+        return None
+    lg = ensure_log(conn, author, day, "ai", "day", auto=True)
+    if lg["status"] not in ("draft", "returned"):
+        return lg
+    last = max(n["created_at"] for n in notes)
+    if not force and lg["drafted_at"] and lg["drafted_at"] >= last:
+        return lg
+    text = "\n".join(f"[{n['created_at'][11:16]}] {n['text']}" for n in notes if n["text"])
+    for n in notes:
+        for mid in loads(n["media_json"], []):
+            conn.execute("UPDATE media SET log_id=? WHERE id=? AND (log_id IS NULL OR log_id=?)", (lg["id"], mid, lg["id"]))
+    conn.execute("UPDATE logs SET voice_text=? WHERE id=?", (text, lg["id"]))
+    lg = get_log(conn, lg["id"])
+    if not text and not photos_of(conn, lg["id"]):
+        return lg
+    return draft(conn, lg, author)
+
+
+# ----------------------------------------------------------------------------- 周确认
+
+def _week_context(conn, log: dict, author: dict) -> dict:
+    ctx = _context(conn, log, author)
+    ws, we = log["log_date"], log["period_end"]
+    acts = list(ctx["all_codes"].values())
+    window = p6.range_activities(acts, ws, we, author.get("wbs_scope", ""))
+    imp = p6.current_import(conn, log["project_id"])
+    state = progress_state(conn, log["project_id"], imp, before=ws)
+    for a in window:
+        st = state.get(a["code"])
+        a["cur_pct"] = st["pct"] if st and st["pct"] is not None else a.get("phys_pct")
+    days = all_(conn, """SELECT * FROM logs WHERE project_id=? AND author_id=? AND period='day' AND mode='ai' AND log_date BETWEEN ? AND ?
+                         ORDER BY log_date""", (log["project_id"], log["author_id"], ws, we))
+    dlist, sums, labor, mach = [], {}, {}, {}
+    for i, d in enumerate(days):
+        c = loads(d["content_json"], {})
+        ref = f"D{i + 1}"
+        dlist.append({"ref": ref, "id": d["id"], "date": d["log_date"], "status": d["status"], "summary": summarize(c, 600), "content": c})
+        for pr in c.get("progress", []):
+            code = pr.get("activity_code")
+            if not code:
+                continue
+            sm = sums.setdefault(code, {"qty": 0.0, "unit": pr.get("unit") or "", "last_pct": None, "days": 0, "refs": []})
+            if pr.get("qty") is not None:
+                sm["qty"] += pr["qty"]
+            if pr.get("pct") is not None:
+                sm["last_pct"] = pr["pct"]
+            sm["days"] += 1
+            sm["refs"].append(ref)
+        for x in c.get("labor", []):
+            if x.get("count") is not None:
+                labor.setdefault(x["trade"], []).append(x["count"])
+        for x in c.get("machinery", []):
+            if x.get("count") is not None:
+                mach.setdefault(x["name"], []).append(x["count"])
+    for v in sums.values():
+        v["qty"] = round(v["qty"], 3)
+    notes = [{"date": n["note_date"], "time": n["created_at"][11:16], "text": n["text"]} for n in notes_of(conn, log["project_id"], log["author_id"], ws, we) if n["text"]]
+    ctx.update({"week_start": ws, "week_end": we, "activities": window, "days": dlist, "sums": sums, "notes": notes,
+                "labor_avg": {k: round(sum(v) / len(v), 1) for k, v in labor.items()},
+                "mach_avg": {k: round(sum(v) / len(v), 1) for k, v in mach.items()}, "period": "week", "photos": []})
+    return ctx
+
+
+def draft_week(conn, log: dict, user: dict, voice_text: str | None = None) -> dict:
+    if voice_text is not None:
+        conn.execute("UPDATE logs SET voice_text=? WHERE id=?", (voice_text, log["id"]))
+        log = get_log(conn, log["id"])
+    ctx = _week_context(conn, log, user)
+    if not ctx["days"] and not (ctx["voice_text"] or "").strip():
+        raise LogError("本周还没有随手记或每日日志；请先随手记，或在补充说明里口述本周情况")
+    refs = [d["ref"] for d in ctx["days"]] + ["N"]
+    result = call_json(
+        "log.week", system=log_agent.WEEK_SYSTEM, user=log_agent.build_week_prompt(ctx), prompt_version=log_agent.WEEK_PROMPT_VERSION,
+        mock=lambda: log_agent.mock_week(ctx), validate=lambda d: log_agent.normalize(d, refs), project_id=log["project_id"],
+        user_id=user["id"], max_tokens=4000, input_meta={"log_id": log["id"], "days": len(ctx["days"]), "notes": len(ctx["notes"])})
+    content = result.data
+    checks = run_checks(content, ctx)
+    qa = [q for q in ctx["qa"] if q.get("answer")]
+    asked = {q["question"] for q in qa}
+    qa += [{"field": u["field"], "question": u["question"], "options": u.get("options", []), "answer": None}
+           for u in content.get("uncertain", []) if u["question"] not in asked]
+    with tx(conn):
+        conn.execute("""UPDATE logs SET content_json=?, ai_draft_json=?, checks_json=?, ai_run_id=?, drafted_at=?, qa_json=?, version=version+1
+                        WHERE id=?""", (dumps(content), dumps(content), dumps(checks), result.run_id, now_iso(), dumps(qa), log["id"]))
+        event(conn, "log.draft", project_id=log["project_id"], user_id=user["id"], ref_id=log["id"], value=result.latency_ms,
+              data={"provider": result.provider, "period": "week", "days": len(ctx["days"])})
+    return get_log(conn, log["id"])
+
+
+def week_days(conn, log: dict) -> list[dict]:
+    rows = all_(conn, """SELECT id, log_date, status, auto, content_json, (SELECT COUNT(*) FROM media m WHERE m.log_id=logs.id) photos FROM logs
+                         WHERE project_id=? AND author_id=? AND period='day' AND mode='ai' AND log_date BETWEEN ? AND ? ORDER BY log_date""",
+                (log["project_id"], log["author_id"], log["log_date"], log["period_end"]))
+    notes = all_(conn, """SELECT note_date, COUNT(*) n FROM notes WHERE project_id=? AND author_id=? AND note_date BETWEEN ? AND ? GROUP BY note_date""",
+                 (log["project_id"], log["author_id"], log["log_date"], log["period_end"]))
+    nmap = {n["note_date"]: n["n"] for n in notes}
+    by_day = {r["log_date"]: r for r in rows}
+    out = []
+    d = date.fromisoformat(log["log_date"])
+    for i in range(7):
+        k = (d + timedelta(days=i)).isoformat()
+        r = by_day.get(k)
+        out.append({"date": k, "log_id": r["id"] if r else None, "status": r["status"] if r else None, "notes": nmap.get(k, 0),
+                    "photos": r["photos"] if r else 0, "summary": loads(r["content_json"], {}).get("summary", "") if r else ""})
+    return out
 
 
 __all__ = ["AIError", "LogError", "Conflict"]

@@ -138,7 +138,7 @@ def build(records: list[dict] | None = None, weeks: int = 18, seed: int = 2026, 
         start = end - timedelta(days=end.weekday()) - timedelta(days=7 * (weeks - 1))
         recs = None
     pid = insert(conn, "projects", {"name": "莱基深水港疏港路（仿真）", "code": SIM_CODE,
-                                    "config_json": dumps({"simulation": True, "workdays_per_week": 7}), "created_at": now_iso()})
+                                    "config_json": dumps({"simulation": True, "workdays_per_week": 7, "cadence": "week", "daily_log": True}), "created_at": now_iso()})
     users = {}
     for key, (uname, name, scope) in TECHS.items():
         users[key] = insert(conn, "users", {"username": uname, "name": name, "role": "tech", "password_hash": hash_password(password),
@@ -172,6 +172,7 @@ def build(records: list[dict] | None = None, weeks: int = 18, seed: int = 2026, 
     finished: dict[str, date] = {}
     plan_by = {p[0]: p for p in PLAN}
     logs_n = 0
+    weekly: dict[tuple, dict] = {}
     day = start
     lag = {"BR110": 0.72, "BR120": 0.8, "PV130": 0.85}  # 仿真情景：桥梁桩基工效偏低，形成关键路径风险
     while day <= end:
@@ -221,17 +222,52 @@ def build(records: list[dict] | None = None, weeks: int = 18, seed: int = 2026, 
                        "materials": [], "issues": issues, "tomorrow": [{"desc": f"继续{works[0]['process']}", "activity_code": works[0]["activity_code"], "sources": ["V"]}],
                        "photo_notes": [], "notes": "", "uncertain": []}
             voice = "；".join(w["desc"] for w in works) + ("。" + ev[2] if ev else "") + "。明天继续施工"
-            recent = (end - day).days <= 1
-            status = "submitted" if recent else "approved"
-            sub_at = f"{day.isoformat()}T{rng.randint(18, 22)}:{rng.randint(10, 59)}:00"
+            # 每日日志由现场记录Agent从随手记整理（auto=1）；状态随周确认生效
+            ws = day - timedelta(days=day.weekday())
+            week_done = ws + timedelta(days=6) <= end
+            last_week = week_done and (end - (ws + timedelta(days=6))).days < 7
+            status = ("submitted" if last_week else "approved") if week_done else "draft"
+            sub_at = f"{(ws + timedelta(days=6)).isoformat()}T{rng.randint(17, 21)}:{rng.randint(10, 59)}:00" if week_done else None
             lid = insert(conn, "logs", {"project_id": pid, "author_id": uid, "log_date": day.isoformat(), "mode": "ai", "status": status,
                                         "weather": rng.choice(["晴 32℃", "多云 30℃", "阵雨 28℃"]), "voice_text": voice, "content_json": dumps(content),
-                                        "checks_json": "[]", "started_at": sub_at, "submitted_at": sub_at,
-                                        "reviewed_by": None if recent else pm, "reviewed_at": None if recent else sub_at, "qa_json": "[]"})
-            conn.executemany("INSERT INTO log_progress (log_id, project_id, log_date, activity_code, qty, unit, pct, note) VALUES (?,?,?,?,?,?,?,?)",
-                             [(lid, pid, day.isoformat(), p["activity_code"], p["qty"], p["unit"], p["pct"], "") for p in progress])
+                                        "checks_json": "[]", "started_at": f"{day.isoformat()}T07:00:00", "submitted_at": sub_at, "drafted_at": f"{day.isoformat()}T20:00:00",
+                                        "reviewed_by": pm if status == "approved" else None, "reviewed_at": sub_at if status == "approved" else None,
+                                        "qa_json": "[]", "period": "day", "auto": 1})
+            for k, part in enumerate(voice.split("；")):
+                if part.strip():
+                    insert(conn, "notes", {"project_id": pid, "author_id": uid, "note_date": day.isoformat(), "text": part.strip()[:300],
+                                           "media_json": "[]", "source": "voice", "seconds": float(rng.randint(6, 25)),
+                                           "created_at": f"{day.isoformat()}T{8 + 3 * k:02d}:{rng.randint(0, 59):02d}:00"})
+            wk = weekly.setdefault((uid, ws.isoformat()), {"progress": {}, "labor": {}, "mach": {}, "works": [], "issues": [], "days": 0, "done": week_done, "status": status, "sub_at": sub_at})
+            wk["days"] += 1
+            for p in progress:
+                w = wk["progress"].setdefault(p["activity_code"], {"activity_code": p["activity_code"], "qty": 0.0, "unit": p["unit"], "pct": None, "note": "", "sources": []})
+                w["qty"] += p["qty"]
+                w["pct"] = p["pct"]
+            for x in labor:
+                wk["labor"].setdefault(x["trade"], []).append(x["count"])
+            for x in mach:
+                wk["mach"].setdefault(x["name"], []).append(x["count"])
+            wk["works"] += works[:2]
+            wk["issues"] += issues
             logs_n += 1
         day += timedelta(days=1)
+    # 周确认：已过完的每一周每人一份（上周的待审核，更早的已审核），正式进度只来自周确认
+    for (uid, ws), wk in weekly.items():
+        if not wk["done"]:
+            continue
+        we = (date.fromisoformat(ws) + timedelta(days=6)).isoformat()
+        content = {"summary": f"本周记录{wk['days']}天；" + "；".join(w["desc"] for w in wk["works"][:3]),
+                   "works": wk["works"][:12], "progress": [dict(v, qty=round(v["qty"], 2), sources=["D1"]) for v in wk["progress"].values()],
+                   "labor": [{"trade": k, "count": round(sum(v) / len(v), 1), "sources": ["D1"]} for k, v in wk["labor"].items()],
+                   "machinery": [{"name": k, "count": round(sum(v) / len(v), 1), "status": "正常", "sources": ["D1"]} for k, v in wk["mach"].items()],
+                   "materials": [], "issues": wk["issues"][:8], "tomorrow": [], "photo_notes": [], "notes": "", "uncertain": []}
+        lid = insert(conn, "logs", {"project_id": pid, "author_id": uid, "log_date": ws, "period_end": we, "period": "week", "mode": "ai",
+                                    "status": wk["status"], "content_json": dumps(content), "checks_json": "[]", "started_at": wk["sub_at"],
+                                    "submitted_at": wk["sub_at"], "reviewed_by": pm if wk["status"] == "approved" else None,
+                                    "reviewed_at": wk["sub_at"] if wk["status"] == "approved" else None, "qa_json": "[]"})
+        conn.executemany("INSERT INTO log_progress (log_id, project_id, log_date, activity_code, qty, unit, pct, note) VALUES (?,?,?,?,?,?,?,?)",
+                         [(lid, pid, min(we, end.isoformat()), p["activity_code"], p["qty"], p["unit"], p["pct"], "") for p in content["progress"]])
     conn.close()
     return {"project_id": pid, "start": start.isoformat(), "end": end.isoformat(), "logs": logs_n, "weeks": len(targets),
             "accounts": ["sim_pm", "sim_leader"] + [t[0] for t in TECHS.values()], "password": password, "from_records": bool(recs)}
@@ -243,8 +279,8 @@ def run_agents(project_id: int, recent_days: int = 7) -> dict:
     conn = connect()
     try:
         since = (date.today() - timedelta(days=recent_days)).isoformat()
-        logs = all_(conn, "SELECT * FROM logs WHERE project_id=? AND log_date>=? ORDER BY log_date", (project_id, since))
-        for lg in all_(conn, "SELECT * FROM logs WHERE project_id=?", (project_id,)):
+        logs = all_(conn, "SELECT * FROM logs WHERE project_id=? AND period='week' AND status='submitted'", (project_id,))
+        for lg in all_(conn, "SELECT * FROM logs WHERE project_id=? AND period='day'", (project_id,)):
             site_agents.quality_from_log(conn, lg)
         for lg in logs:
             site_agents.dq_review(conn, lg["id"], None)
@@ -267,7 +303,7 @@ def reset() -> bool:
             return False
         pid = p["id"]
         conn.execute("PRAGMA foreign_keys=OFF")
-        for t in ("log_progress", "notifications", "alerts", "findings", "boq_map", "boq_items", "output_records", "briefs", "knowledge",
+        for t in ("log_progress", "notes", "notifications", "alerts", "findings", "boq_map", "boq_items", "output_records", "briefs", "knowledge",
                   "forecasts", "reports", "events", "ai_runs", "media"):
             conn.execute(f"DELETE FROM {t} WHERE project_id=?", (pid,))
         conn.execute("DELETE FROM logs WHERE project_id=?", (pid,))

@@ -37,7 +37,7 @@ def env():
     dbmod._initialized = False
     dbmod.init_db()
     conn = dbmod.connect()
-    pid = dbmod.insert(conn, "projects", {"name": "示例大桥（合成测试）", "code": "T1", "config_json": "{}", "created_at": dbmod.now_iso()})
+    pid = dbmod.insert(conn, "projects", {"name": "示例大桥（合成测试）", "code": "T1", "config_json": '{"cadence": "day"}', "created_at": dbmod.now_iso()})
     users = {}
     for username, role, scope in (("admin", "admin", ""), ("pm", "manager", ""), ("tech1", "tech", "3#墩"), ("tech2", "tech", "路基")):
         users[username] = dbmod.insert(conn, "users", {

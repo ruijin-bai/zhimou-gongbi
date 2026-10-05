@@ -18,7 +18,16 @@ SYSTEM = """你是项目经理的参谋。根据各智能体汇总的项目今�
 def kpis(conn, project_id: int, day: date) -> dict:
     d = day.isoformat()
     techs = one(conn, "SELECT COUNT(*) n FROM users WHERE project_id=? AND role='tech' AND active=1", (project_id,))["n"]
-    done = one(conn, "SELECT COUNT(*) n FROM logs WHERE project_id=? AND log_date=? AND mode='ai' AND status IN ('submitted','approved')", (project_id, d))["n"]
+    # 今日有现场记录（随手记/日志）的技术员数；本周已确认的技术员数
+    done = one(conn, """SELECT COUNT(DISTINCT u.id) n FROM users u WHERE u.project_id=? AND u.role='tech' AND u.active=1 AND (
+                        EXISTS (SELECT 1 FROM notes n WHERE n.author_id=u.id AND n.note_date=?) OR
+                        EXISTS (SELECT 1 FROM logs l WHERE l.author_id=u.id AND l.log_date=? AND l.period='day' AND l.mode='ai'))""",
+               (project_id, d, d))["n"]
+    ws = (day - timedelta(days=day.weekday())).isoformat()
+    lws = (day - timedelta(days=day.weekday() + 7)).isoformat()
+    wk_done = one(conn, "SELECT COUNT(*) n FROM logs WHERE project_id=? AND period='week' AND log_date=? AND status IN ('submitted','approved')", (project_id, ws))["n"]
+    lwk_done = one(conn, "SELECT COUNT(*) n FROM logs WHERE project_id=? AND period='week' AND log_date=? AND status IN ('submitted','approved')", (project_id, lws))["n"]
+    notes_today = one(conn, "SELECT COUNT(*) n FROM notes WHERE project_id=? AND note_date=?", (project_id, d))["n"]
     alerts = {r["level"]: r["n"] for r in all_(conn, "SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND status='open' GROUP BY level", (project_id,))}
     safety = one(conn, """SELECT SUM(status IN ('open','rectifying','rejected')) open, SUM(status IN ('open','rectifying','rejected') AND level='high') high,
                           SUM(status IN ('open','rejected') AND due_date < ?) overdue, SUM(status='resolved') resolved, COUNT(*) total
@@ -30,10 +39,11 @@ def kpis(conn, project_id: int, day: date) -> dict:
     # 本周未过完时，主数取上一个完整周
     wk = ov["series"][-2] if len(ov["series"]) > 1 else {}
     prev = ov["series"][-3] if len(ov["series"]) > 2 else {}
-    pending = one(conn, "SELECT COUNT(*) n FROM logs WHERE project_id=? AND status='submitted' AND mode='ai'", (project_id,))["n"]
+    pending = one(conn, "SELECT COUNT(*) n FROM logs WHERE project_id=? AND status='submitted' AND mode='ai' AND period='week'", (project_id,))["n"]
     imp = p6.current_import(conn, project_id)
     return {
-        "day": d, "logs": {"done": done, "expected": techs}, "pending_review": pending,
+        "day": d, "logs": {"done": done, "expected": techs, "notes_today": notes_today}, "pending_review": pending,
+        "weeks": {"this": wk_done, "last": lwk_done, "expected": techs, "week_start": ws, "last_week_start": lws},
         "alerts": {"red": alerts.get("red", 0), "orange": alerts.get("orange", 0), "yellow": alerts.get("yellow", 0)},
         "safety": {"open": safety["open"] or 0, "high": safety["high"] or 0, "overdue": safety["overdue"] or 0,
                    "resolved": safety["resolved"] or 0, "total": safety["total"] or 0},
@@ -46,10 +56,11 @@ def kpis(conn, project_id: int, day: date) -> dict:
 
 
 def facts_text(conn, project_id: int, k: dict) -> str:
-    L = [f"日期 {k['day']}；今日日志 {k['logs']['done']}/{k['logs']['expected']}；待审核 {k['pending_review']}"]
+    L = [f"日期 {k['day']}；今日有现场记录的技术员 {k['logs']['done']}/{k['logs']['expected']}（随手记 {k['logs']['notes_today']} 条）；"
+         f"上周进度确认 {k['weeks']['last']}/{k['weeks']['expected']}；本周已确认 {k['weeks']['this']}；待审核周确认 {k['pending_review']}"]
     miss = missing_logs(conn, project_id, k["day"])
     if miss:
-        L.append("未交日志：" + "、".join(m["name"] for m in miss))
+        L.append("今日无现场记录：" + "、".join(m["name"] for m in miss))
     L.append(f"进度预警：红{k['alerts']['red']} 橙{k['alerts']['orange']} 黄{k['alerts']['yellow']}")
     for a in all_(conn, "SELECT id, title, explanation_json FROM alerts WHERE project_id=? AND status='open' AND level IN ('red','orange') ORDER BY level DESC, id LIMIT 5", (project_id,)):
         exp = loads(a["explanation_json"], {}) or {}
@@ -79,8 +90,8 @@ def generate(conn, project_id: int, user_id: int | None, day: str | None = None)
             items.append({"level": "high", "area": "进度", "title": f"{k['alerts']['red']}项关键路径预警", "detail": "（离线模拟）关键作业滞后超过浮时", "action": "组织赶工评审"})
         if k["safety"]["high"]:
             items.append({"level": "high", "area": "安全", "title": f"{k['safety']['high']}项高风险隐患未闭环", "detail": "（离线模拟）", "action": "督促当日整改"})
-        if k["logs"]["done"] < k["logs"]["expected"]:
-            items.append({"level": "medium", "area": "数据", "title": "日志未交齐", "detail": f"{k['logs']['done']}/{k['logs']['expected']}", "action": "提醒提交"})
+        if k["weeks"]["last"] < k["weeks"]["expected"]:
+            items.append({"level": "medium", "area": "数据", "title": "上周进度未确认齐", "detail": f"{k['weeks']['last']}/{k['weeks']['expected']}", "action": "提醒确认"})
         return {"headline": "（离线模拟）" + ("存在需关注事项" if items else "项目运行正常"), "items": items}
     try:
         res = call_json("brief.daily", system=SYSTEM, user=text, prompt_version="brief-v1-20261006", mock=mock,
@@ -131,8 +142,8 @@ def cockpit(conn, project_id: int, day: str | None = None) -> dict:
     k = kpis(conn, project_id, d)
     fc = schedule.latest_forecast(conn, project_id)
     ov = output.overview(conn, project_id)
-    trend = all_(conn, """SELECT log_date, COUNT(*) n FROM logs WHERE project_id=? AND mode='ai' AND status IN ('submitted','approved')
-                          AND log_date>? AND log_date<=? GROUP BY log_date ORDER BY log_date""", (project_id, (d - timedelta(days=14)).isoformat(), d.isoformat()))
+    trend = all_(conn, """SELECT note_date log_date, COUNT(*) n FROM notes WHERE project_id=? AND note_date>? AND note_date<=?
+                          GROUP BY note_date ORDER BY note_date""", (project_id, (d - timedelta(days=14)).isoformat(), d.isoformat()))
     safety_trend = all_(conn, """SELECT substr(created_at,1,10) day, COUNT(*) n, SUM(status='resolved') resolved FROM findings WHERE project_id=? AND agent='safety'
                                  AND substr(created_at,1,10)>? GROUP BY day ORDER BY day""", (project_id, (d - timedelta(days=14)).isoformat()))
     return {"kpis": k, "brief": latest(conn, project_id, d.isoformat()), "milestones": (fc or {}).get("milestones", [])[:8],

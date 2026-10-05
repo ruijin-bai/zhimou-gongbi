@@ -74,7 +74,7 @@ def system_prompt(tpl: dict) -> str:
 def build_prompt(facts: dict) -> str:
     g = lambda v: "未知" if v is None else f"{v:g}"  # noqa: E731
     L = [f"项目：{facts['project']}；周期：{facts['period_start']} ~ {facts['period_end']}",
-         f"日志：应报{facts['logs']['expected']}份，实报{facts['logs']['count']}份，当日及次日内提交{facts['logs']['on_time']}份，技术员{facts['logs']['authors']}人，照片{facts['photos']}张。",
+         f"依据：已确认每日日志{facts['logs']['count']}份；周进度确认{facts['logs'].get('weeks', 0)}份（应{facts['logs'].get('weeks_expected', 0)}份，按时{facts['logs']['on_time']}份）；技术员{facts['logs']['authors']}人，照片{facts['photos']}张。",
          "\n【统计事实】作业进度（代码 名称：本期完成量；期末累计%；期末计划%；偏差百分点）"]
     for p in facts["progress"]:
         qty = "、".join(f"{q['qty']:g}{q['unit']}" for q in p["qty"]) or "未填量"
