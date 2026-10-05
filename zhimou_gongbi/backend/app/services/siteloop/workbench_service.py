@@ -180,9 +180,10 @@ async def summary(db: AsyncSession, *, project_id: str, user: User, view: Option
 
 
 def _act_brief(a: dict) -> dict:
-    return {k: a.get(k) for k in ("p6_task_id", "task_code", "task_name", "risk", "risk_reasons", "actual_pct", "planned_pct", "pct_gap",
-                                  "slip_workdays", "total_float_days", "forecast_finish", "current_finish", "is_critical", "unit",
-                                  "recent_rate", "required_rate", "completion_delay_lower_bound_workdays", "causes", "downstream")}
+    """偏差卡片 + 下钻抽屉所需的完整计算依据（去掉长ID列表以控制体积）。"""
+    out = {k: v for k, v in a.items() if k != "entry_ids"}
+    out["entry_ids"] = (a.get("entry_ids") or [])[:5]
+    return out
 
 
 async def _unreported(db, project_id, as_of, analysis) -> list:

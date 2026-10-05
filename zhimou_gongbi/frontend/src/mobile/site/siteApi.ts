@@ -52,7 +52,7 @@ export const siteApi = {
   oneShot: (t: string, body: Record<string, unknown>) => request<any>('/siteloop/capture/submit', t, { method: 'POST', body: JSON.stringify(body) }),
   myDrafts: (t: string, projectId: string) => request<any[]>(`/siteloop/capture/drafts?project_id=${projectId}`, t),
   log: (t: string, id: string) => request<any>(`/daily-logs/${id}`, t),
-  myImages: (t: string, projectId: string, userId: string) => request<{ items: any[] }>(`/images?project_id=${projectId}&uploader_id=${userId}&page_size=8`, t).then((r) => r.items),
+  myImages: (t: string, projectId: string, userId: string) => request<{ items: any[] }>(`/images?project_id=${projectId}&uploader_id=${userId}&page_size=12`, t).then((r) => r.items),
   runSafety: (t: string, projectId: string, imageId: string) => request<any>('/siteloop/agents/safety/run', t, { method: 'POST', body: JSON.stringify({ project_id: projectId, image_id: imageId }) }),
   suggestions: (t: string, projectId: string, subjectId: string) => request<any[]>(`/siteloop/agents/suggestions?project_id=${projectId}&subject_id=${subjectId}&status=all`, t),
   createIssue: (t: string, body: Record<string, unknown>) => request<any>('/issues', t, { method: 'POST', body: JSON.stringify(body) }),

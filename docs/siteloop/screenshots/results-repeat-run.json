@@ -1,0 +1,120 @@
+{
+  "at": "2026-10-05T16:54:15.857Z",
+  "results": [
+    {
+      "name": "项目隔离：LOT1现场人员看不到LOT2",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "项目隔离：未授权人员访问LOT1被拒",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "角色权限：现场人员不能导入产值台账",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "①AI按桩号+工序推荐归属S3路基填筑",
+      "ok": true,
+      "detail": "S3 K2+800~K4+200 路基填筑 m³｜117分"
+    },
+    {
+      "name": "①数量从原话摘出，待人确认",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "①未勾选确认时不能提交",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "①重复报量被拦截，需写明理由",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "①联网后离线快报自动补发",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "①快报生成日报并处于待复核",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "①离线补发生成日报",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "①同一快报重放幂等：返回原日报，不新增",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "①报量人不能批准自己的日报",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "①独立审批后状态为已批准",
+      "ok": true,
+      "detail": "approved_by=aa4ee0e0"
+    },
+    {
+      "name": "①批准后进入实绩账本（仅一行，数量=人工确认值）",
+      "ok": true,
+      "detail": "731.000 m³"
+    },
+    {
+      "name": "②照片→安全巡检员给出疑似隐患（引擎如实标注）",
+      "ok": true,
+      "detail": "发现疑似隐患 1 项 仿真标注（非模型识别）"
+    },
+    {
+      "name": "②人工确认后生成安全整改单并派发",
+      "ok": true,
+      "detail": "dispatched"
+    },
+    {
+      "name": "②复查通过后销项（复查人≠整改人）",
+      "ok": true,
+      "detail": "closed"
+    },
+    {
+      "name": "③工作台首屏给出产值/工期/安全要点",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "③偏差可下钻到口径、预测与浮时依据",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "③领导采纳建议并派发跟进（形成可追踪事项）",
+      "ok": true,
+      "detail": "LOT1-S4-FIL S4 K4+200~K5+600 路基填筑：可能影响完工"
+    },
+    {
+      "name": "④关键数字可溯源到账本行与日报",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "④已发布版本冻结，修订另起新版本",
+      "ok": true,
+      "detail": "3:draft,2:published,1:superseded"
+    },
+    {
+      "name": "页面无未捕获异常",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

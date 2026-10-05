@@ -97,6 +97,7 @@ export default function SafetySnap({ token, userId, projectId }: Props) {
             <div key={img.id} className="snap-item">
               <Thumb token={token} id={img.id} />
               {img.source_kind === 'synthetic' && <span className="tag warn">仿真</span>}
+              {img.remark && <span className="muted small">{String(img.remark).slice(0, 14)}</span>}
               <button className="site-btn small" data-testid="snap-analyze" disabled={!!busy} onClick={() => analyze(img.id)}>{busy === img.id ? '分析中…' : 'AI找隐患'}</button>
             </div>
           ))}

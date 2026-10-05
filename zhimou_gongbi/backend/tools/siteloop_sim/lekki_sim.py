@@ -538,6 +538,13 @@ async def main(args):
                     await value_records_service.import_records(db, project_id=str(proj.id), content=f.read(), filename=os.path.basename(path),
                                                                source_kind="synthetic", actor_id=str(users["sim_commercial"].id))
                 await db.commit()
+            # 初始一轮 Agent（触发方式标 simulation，结果是建议，不改业务事实）
+            from app.services.siteloop import commercial_agent, data_audit_agent, progress_agent, quality_agent
+            await progress_agent.run(db, project_id=str(proj.id), actor_id=str(pm.id), trigger="simulation")
+            await data_audit_agent.audit_logs(db, project_id=str(proj.id), actor_id=str(pm.id), trigger="simulation")
+            await commercial_agent.run(db, project_id=str(proj.id), actor_id=str(users["sim_commercial"].id), trigger="simulation")
+            await quality_agent.run(db, project_id=str(proj.id), actor_id=str(users["sim_safety"].id), trigger="simulation")
+            await db.commit()
             summary[lot] = {"project_id": str(proj.id), "activities": len(acts), "work_tasks": len(tasks), "daily_logs": created,
                             "approved": approved, "finish_workday_index": finish, "planned_finish": days[finish].isoformat(),
                             "xer": xer_path, "constraint": note_constraint}

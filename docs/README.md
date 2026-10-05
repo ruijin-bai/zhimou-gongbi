@@ -15,5 +15,6 @@
 | 开发手机采集或执行走查 | [手机采集](MOBILE_CAPTURE.md)、[走查规则](走查脚本安全规范.md) |
 | 恢复开发任务 | [接手入口](competition-upgrade/00-接手入口.md)、[当前状态](competition-upgrade/STATUS.json) |
 | 查文档清理范围和找回旧材料 | [清理说明](CLEANUP.md) |
+| 赛马分支：现场闭环版（工作台/快报/Agent/进度三分/固定模板周月报/莱基仿真） | [现场闭环交付说明](siteloop/README.md) |
 
 当前状态只写入 `competition-upgrade/STATUS.json`，版本与限制只写入 `CURRENT.md`，协作步骤只维护 `collaboration/README.md`。根目录 `更新记录.md` 是既有变更历史，不重复抄写。

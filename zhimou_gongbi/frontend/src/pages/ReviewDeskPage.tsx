@@ -13,6 +13,7 @@
  * 证据不全的必须排在前面 —— 拖到最后的往往是这些，而它们恰恰是过不了门禁、
  * 进不了数据资产的。先把问题清掉，剩下的顺手通过。
  */
+import ReviewAuditHints from '../components/siteloop/ReviewAuditHints'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent,
@@ -402,6 +403,7 @@ const ReviewDeskPage: React.FC = () => {
                   })}
                 </Box>
               </Box>
+              <ReviewAuditHints logId={detail.id} projectId={String(detail.project_id || '')} snapshot={(detail as unknown as { ai_draft_snapshot?: Record<string, unknown> | null }).ai_draft_snapshot} />
               <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', xl: 'minmax(0, 1.1fr) minmax(0, 1fr)' }, gap: 2.5, mt: 2.5 }}>
                 <Box sx={{ minWidth: 0 }}>
                   <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5 }}>施工事实</Typography>

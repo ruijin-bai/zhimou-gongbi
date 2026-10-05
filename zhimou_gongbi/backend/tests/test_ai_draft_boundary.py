@@ -34,11 +34,13 @@ def test_snapshot_only_written_on_create_path():
             if line.startswith("#") or "Column(" in line:
                 continue
             hits.append(f"{py.relative_to(BACKEND)}:{line_no}: {line[:90]}")
-    assert len(hits) == 1, (
-        "ai_draft_snapshot 只允许在新建草稿路径写入（create_from_recognition）。"
+    # 两个新建路径：识别建草稿（create_from_recognition）与现场快报建日报（capture_service.submit_draft，
+    # 同一事务内创建后立即写入、提交复核前）。编辑/退回/返修路径一律不得写。
+    assert len(hits) == 2, (
+        "ai_draft_snapshot 只允许在新建草稿路径写入（create_from_recognition / 现场快报创建）。"
         f"发现 {len(hits)} 处：\n" + "\n".join(hits)
     )
-    assert "daily_log_service.py" in hits[0], f"唯一写入点应在 daily_log_service，实际 {hits[0]}"
+    assert sorted(h.split(":")[0].replace("\\", "/").split("/")[-1] for h in hits) == ["capture_service.py", "daily_log_service.py"], hits
 
 
 @pytest.fixture

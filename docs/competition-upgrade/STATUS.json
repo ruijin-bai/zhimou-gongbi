@@ -70,5 +70,18 @@
   "latest_verified_code_commit": "7e76758c907ff40b53f000943b18a7d54efbc482",
   "latest_ci_run": 37134300698,
   "real_provider_acceptance_scope": "Real company provider with two synthetic images only; native application real-model business flow not verified.",
-  "latest_local_evidence_commit": "defcd96"
+  "latest_local_evidence_commit": "defcd96",
+  "race_branch_siteloop": {
+    "branch": "claude/sharp-feynman-s7c30b",
+    "base_commit": "f76147896c288d2a386c4ce3c10b8ce87a9b5ea6",
+    "migration_head": "047_siteloop (branch only)",
+    "delivery_doc": "docs/siteloop/README.md",
+    "verified": "isolated PG simulation DB: 4-scenario Playwright demo + backend tests (see delivery doc)",
+    "not_verified": [
+      "real LLM/vision provider",
+      "real Lekki weekly output records",
+      "real device voice/camera/weak network"
+    ],
+    "merged_to_main": false
+  }
 }
