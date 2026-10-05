@@ -1,6 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import MobileApp from './MobileApp'
+import SiteApp from './site/SiteApp'
 import './mobile.css'
 
 // 开发态不注册缓存，避免 Vite 源码/HMR 被旧 Service Worker 截获。
@@ -12,6 +12,6 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 ReactDOM.createRoot(document.getElementById('mobile-root')!).render(
   <React.StrictMode>
-    <MobileApp />
+    <SiteApp />
   </React.StrictMode>,
 )

@@ -31,6 +31,11 @@ const WarningDeskPage = lazy(() => import('./pages/WarningDeskPage'))
 const ExceptionBoardPage = lazy(() => import('./pages/ExceptionBoardPage'))
 const RouteOverviewPage = lazy(() => import('./pages/RouteOverviewPage'))
 const DailyLogListPage = lazy(() => import('./pages/DailyLogListPage'))
+const WorkbenchPage = lazy(() => import('./pages/WorkbenchPage'))
+const ProgressPage = lazy(() => import('./pages/ProgressPage'))
+const SafetyPage = lazy(() => import('./pages/SafetyPage'))
+const ReportsCenterPage = lazy(() => import('./pages/ReportsCenterPage'))
+const AgentsPage = lazy(() => import('./pages/AgentsPage'))
 const PC = () => import('./pages/project-control/ProjectControlPages')
 const ProjectControlProgressValue = lazy(() => PC().then((m) => ({ default: m.ProjectControlProgressValue })))
 const ProjectControlPlan = lazy(() => PC().then((m) => ({ default: m.ProjectControlPlan })))
@@ -85,7 +90,7 @@ const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   if (!isAuthenticated) return <Navigate to="/login" state={{ from: location }} replace />
   if (user?.role !== 'admin') {
     // 无权限访问管理页：前端拦截重定向至首页，避免技术员等角色直访 /settings/*
-    return <Navigate to="/dashboard" replace />
+    return <Navigate to="/workbench" replace />
   }
   return <>{children}</>
 }
@@ -98,7 +103,7 @@ const RoleRoute: React.FC<{ children: React.ReactNode; roles: string[] }> = ({ c
   if (loading) return <FullPageLoading />
   if (!isAuthenticated) return <Navigate to="/login" state={{ from: location }} replace />
   if (!user?.role || !roles.includes(user.role)) {
-    return <Navigate to="/dashboard" replace />
+    return <Navigate to="/workbench" replace />
   }
   return <>{children}</>
 }
@@ -151,6 +156,11 @@ const AppRoutes: React.FC = () => {
       <Suspense fallback={<FullPageLoading />}>
         <Routes>
           <Route path="/login" element={page(LoginPage, '登录')} />
+          <Route path="/workbench" element={<ProtectedRoute><MainLayout>{page(WorkbenchPage, '工作台')}</MainLayout></ProtectedRoute>} />
+          <Route path="/progress" element={<RoleRoute roles={['project_manager', 'manager', 'documenter', 'admin']}><MainLayout>{page(ProgressPage, '进度分析')}</MainLayout></RoleRoute>} />
+          <Route path="/safety" element={<ProtectedRoute><MainLayout>{page(SafetyPage, '安全质量')}</MainLayout></ProtectedRoute>} />
+          <Route path="/reports-center" element={<RoleRoute roles={['project_manager', 'manager', 'documenter', 'admin']}><MainLayout>{page(ReportsCenterPage, '周报月报')}</MainLayout></RoleRoute>} />
+          <Route path="/agents" element={<ProtectedRoute><MainLayout>{page(AgentsPage, 'AI助手')}</MainLayout></ProtectedRoute>} />
           <Route path="/dashboard" element={<ProtectedRoute><MainLayout>{page(DashboardPage, '项目看板')}</MainLayout></ProtectedRoute>} />
           <Route path="/images" element={<ProtectedRoute><MainLayout>{page(ImageCenterPage, '影像与识别')}</MainLayout></ProtectedRoute>} />
           {/* ── 日常作业：日报（原 /records 的施工日报页签独立成 canonical route）── */}
@@ -189,8 +199,8 @@ const AppRoutes: React.FC = () => {
           <Route path="/settings/users" element={<AdminRoute><MainLayout>{page(UserManagePage, '用户管理')}</MainLayout></AdminRoute>} />
           <Route path="/settings/ai-model" element={<AdminRoute><MainLayout>{page(AiModelConfigPage, '模型配置')}</MainLayout></AdminRoute>} />
           <Route path="/settings/templates" element={<Navigate to="/settings/project?tab=templates" replace />} />
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/" element={<Navigate to="/workbench" replace />} />
+          <Route path="*" element={<Navigate to="/workbench" replace />} />
         </Routes>
       </Suspense>
     </ErrorBoundary>

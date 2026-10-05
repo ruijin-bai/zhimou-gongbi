@@ -29,6 +29,8 @@ _ALL_VIEW = [
     Permissions.EFFECTS_VIEW,
     Permissions.EFFECTS_EXPORT,
     Permissions.EXCEPTIONS_VIEW,
+    Permissions.WORKBENCH_VIEW,
+    Permissions.AGENTS_VIEW,
 ]
 
 ROLE_PERMISSIONS = {
@@ -50,6 +52,7 @@ ROLE_PERMISSIONS = {
         Permissions.COCKPIT_VIEW, Permissions.COCKPIT_MANAGE,
         Permissions.TEMPLATES_MANAGE,
         Permissions.P6_VIEW, Permissions.P6_MANAGE,
+        Permissions.AGENTS_RUN, Permissions.AGENTS_DECIDE, Permissions.VALUE_RECORDS_IMPORT,
     ],
     UserRole.project_manager: [
         *_ALL_VIEW,
@@ -68,6 +71,7 @@ ROLE_PERMISSIONS = {
         Permissions.COCKPIT_VIEW, Permissions.COCKPIT_MANAGE,
         Permissions.TEMPLATES_MANAGE,
         Permissions.P6_VIEW,
+        Permissions.AGENTS_RUN, Permissions.AGENTS_DECIDE, Permissions.VALUE_RECORDS_IMPORT,
     ],
     UserRole.technician: [
         *_ALL_VIEW,
@@ -79,6 +83,7 @@ ROLE_PERMISSIONS = {
         Permissions.REPORTS_VIEW,
         Permissions.ISSUES_VIEW, Permissions.ISSUES_DISCOVER, Permissions.ISSUES_RECTIFY,
         Permissions.COCKPIT_VIEW,
+        Permissions.AGENTS_RUN,
     ],
     UserRole.documenter: [
         *_ALL_VIEW,

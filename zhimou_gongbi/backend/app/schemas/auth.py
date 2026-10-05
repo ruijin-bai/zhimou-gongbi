@@ -23,6 +23,7 @@ class UserBrief(BaseModel):
     username: str
     full_name: str
     role: str
+    workbench_role: Optional[str] = None
     project_id: Optional[str] = None
 
 

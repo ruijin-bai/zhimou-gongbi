@@ -27,7 +27,7 @@ const LoginPage: React.FC = () => {
     try {
       await login(uname, pw)
       const from = location.state?.from
-      const next = typeof from?.pathname === 'string' && from.pathname.startsWith('/') && !from.pathname.startsWith('//') && from.pathname !== '/login' ? `${from.pathname}${from.search || ''}` : '/dashboard'
+      const next = typeof from?.pathname === 'string' && from.pathname.startsWith('/') && !from.pathname.startsWith('//') && from.pathname !== '/login' ? `${from.pathname}${from.search || ''}` : '/workbench'
       navigate(next, { replace: true })
     } catch (err: any) {
       setError(err.message || '登录失败，请检查用户名或密码')

@@ -93,6 +93,13 @@ class Permissions:
     P6_VIEW = "p6:view"        # 查看导入批次 / 作业 / 偏差
     P6_MANAGE = "p6:manage"    # 导入 / 删除 / 手工对齐 P6 计划
 
+    # 现场闭环：工作台 / Agent 运行与建议处置
+    WORKBENCH_VIEW = "workbench:view"
+    AGENTS_VIEW = "agents:view"        # 查看Agent运行记录与建议
+    AGENTS_RUN = "agents:run"          # 触发Agent分析（只产生建议，不改业务事实）
+    AGENTS_DECIDE = "agents:decide"    # 采纳/驳回/修正建议（落到业务对象仍受原权限约束）
+    VALUE_RECORDS_IMPORT = "value_records:import"  # 导入周度产值台账
+
     # 运维可观测（T16）：任务积压与投递失败可见性；仅管理员
     OPS_VIEW = "ops:view"
 

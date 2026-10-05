@@ -32,6 +32,7 @@ from app.api.effect_attachments import router as effect_attachments_router
 from app.api.effect_reuse import router as effect_reuse_router
 from app.api.measure_decisions import router as measure_decisions_router
 from app.api.method_comparisons import router as method_comparisons_router
+from app.api.siteloop import router as siteloop_router
 
 api_router = APIRouter()
 
@@ -67,3 +68,4 @@ api_router.include_router(effect_attachments_router, prefix="/effects", tags=["�
 api_router.include_router(effect_reuse_router, prefix="/effects", tags=["受控配置复用"])
 api_router.include_router(measure_decisions_router, prefix="/measure-decisions", tags=["处置决定与实施复查"])
 api_router.include_router(method_comparisons_router, prefix="/method-comparisons", tags=["严格方法对照"])
+api_router.include_router(siteloop_router, prefix="/siteloop", tags=["现场闭环"])

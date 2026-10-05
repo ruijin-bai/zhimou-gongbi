@@ -32,6 +32,9 @@ from app.models.effect_measurement import EffectStudy, EffectMeasurement, Effect
 from app.models.effect_attachment import EffectAttachment, EffectCostReview
 from app.models.task_spatial_binding import TaskSpatialBinding
 from app.models.measure_decision import MeasureDecision, MeasureDecisionReview
+from app.models.siteloop import (
+    AgentRun, AgentSuggestion, CaptureDraft, CaptureDraftStatus, ReportEdition, WeeklyValueRecord, WorkbenchRole,
+)
 
 __all__ = [
     "Base",
@@ -64,4 +67,6 @@ __all__ = [
     "EffectAttachment", "EffectCostReview",
     "TaskSpatialBinding",
     "MeasureDecision", "MeasureDecisionReview",
+    "AgentRun", "AgentSuggestion", "CaptureDraft", "CaptureDraftStatus", "ReportEdition",
+    "WeeklyValueRecord", "WorkbenchRole",
 ]

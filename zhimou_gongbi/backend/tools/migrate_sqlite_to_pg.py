@@ -79,6 +79,11 @@ TABLE_ORDER = [
     "task_spatial_bindings",
     "measure_decisions",
     "measure_decision_reviews",
+    "agent_runs",
+    "agent_suggestions",
+    "capture_drafts",
+    "report_editions",
+    "weekly_value_records",
     "operation_logs",
 ]
 SKIP_TABLES = {"construction_parts", "alembic_version"}  # 裁决：skip legacy；版本号目标库自管

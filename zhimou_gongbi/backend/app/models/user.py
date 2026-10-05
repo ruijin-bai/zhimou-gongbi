@@ -31,6 +31,8 @@ class User(Base):
     full_name = Column(String(100), nullable=False, comment="姓名")
     role = Column(SAEnum(UserRole), nullable=False, default=UserRole.technician, comment="角色")
     is_active = Column(Boolean, default=True, nullable=False, comment="是否启用")
+    # 工作台视角（leader/engineering/commercial/safety/field）；为空时按权限角色推断，不影响权限判定
+    workbench_role = Column(String(24), nullable=True, comment="工作台视角，不参与权限判定")
     # «deprecated» 单值项目归属：仅用于存量兼容，权限判定已迁移至 user_project_links 表
     project_id = Column(
         StrSafeUUID(as_uuid=True),

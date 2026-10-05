@@ -37,7 +37,7 @@ const iconMap: Record<string, React.ReactNode> = {
 }
 
 /** 分组显示顺序 */
-const GROUP_ORDER: NavGroupKey[] = ['daily', 'analysis', 'admin']
+const GROUP_ORDER: NavGroupKey[] = ['home', 'daily', 'analysis', 'admin', 'legacy']
 
 /** 选中样式：左侧指示条 + 浅蓝底。不引入渐变/发光等与工程台账气质不符的效果 */
 const itemSx = {
@@ -65,6 +65,7 @@ const SideNav: React.FC<SideNavProps> = ({ mobileOpen, onClose, width }) => {
   const { user } = useAuth()
   const { currentProject } = useProject()
   const { requestNavigation } = useUIContext()
+  const [legacyOpen, setLegacyOpen] = React.useState(() => NAV_ITEMS.some((i) => i.group === 'legacy' && location.pathname.startsWith(i.path)))
 
   const isVisible = (item: NavItem): boolean => !!user && item.roles.includes(user.role) &&
     (item.path !== '/project-control/route' || hasRegisteredRoute(currentProject))
@@ -97,19 +98,22 @@ const SideNav: React.FC<SideNavProps> = ({ mobileOpen, onClose, width }) => {
 
   const drawerContent = (
     <Box sx={{ bgcolor: '#FFFFFF', height: '100%', overflowY: 'auto', overflowX: 'hidden' }}>
-      <Toolbar sx={{ minHeight: '64px !important', display: 'flex', alignItems: 'center', borderBottom: '1px solid #E2E8F0' }}><Box><Typography sx={{ fontWeight: 700, color: '#1565A0', fontSize: 18 }}>智眸·工笔</Typography><Typography variant="caption" color="text.secondary">施工证据与项目管理</Typography></Box></Toolbar>
+      <Toolbar sx={{ minHeight: '64px !important', display: 'flex', alignItems: 'center', borderBottom: '1px solid #E2E8F0' }}><Box><Typography sx={{ fontWeight: 700, color: '#1565A0', fontSize: 18 }}>智眸·工笔</Typography><Typography variant="caption" color="text.secondary">现场闭环：采集·判断·处置·反馈</Typography></Box></Toolbar>
       {GROUP_ORDER.map((groupKey) => {
         const items = NAV_ITEMS.filter((item) => item.group === groupKey && isVisible(item))
         if (items.length === 0) return null
         return (
           <Box key={groupKey} sx={{ mt: 1.5 }}>
-            <Typography sx={{
-              px: 2.5, mb: 0.5, fontSize: 10.5, fontWeight: 700,
-              color: '#9AA5B1', letterSpacing: 0.6,
-            }}>
-              {NAV_GROUP_LABELS[groupKey]}
+            <Typography
+              onClick={groupKey === 'legacy' ? () => setLegacyOpen(!legacyOpen) : undefined}
+              data-testid={groupKey === 'legacy' ? 'nav-legacy-toggle' : undefined}
+              sx={{
+                px: 2.5, mb: 0.5, fontSize: 10.5, fontWeight: 700,
+                color: '#9AA5B1', letterSpacing: 0.6, cursor: groupKey === 'legacy' ? 'pointer' : 'default',
+              }}>
+              {NAV_GROUP_LABELS[groupKey]}{groupKey === 'legacy' ? (legacyOpen ? ' ▾' : ' ▸') : ''}
             </Typography>
-            {renderItems(items, 0)}
+            {(groupKey !== 'legacy' || legacyOpen) && renderItems(items, 0)}
           </Box>
         )
       })}

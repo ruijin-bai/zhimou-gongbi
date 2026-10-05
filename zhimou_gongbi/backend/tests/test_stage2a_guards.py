@@ -1,6 +1,6 @@
 ﻿"""阶段 2A 守卫测试：PG 迁移准备（027 / 搬运工具 / schema diff / compose 模板）
 
-- 当前迁移链 head=046_measure_decisions；027 历史保留 SQLite no-op 与非法值阻断语义；
+- 当前迁移链 head=047_siteloop；027 历史保留 SQLite no-op 与非法值阻断语义；
 - 搬运工具 TABLE_ORDER 必须与 ORM metadata 表集合完全一致（防漏表）；
 - UUID/JSON 转换函数单测（非法值阻断、不造新 UUID）；
 - zhimou_gongbi/.env.example（compose 变量模板）存在。
@@ -21,7 +21,7 @@ class TestMigration027:
         cfg = Config(str(BACKEND_DIR / "alembic.ini"))
         cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
         script = ScriptDirectory.from_config(cfg)
-        assert script.get_heads() == ["046_measure_decisions"]
+        assert script.get_heads() == ["047_siteloop"]
 
     def test_027_has_sqlite_noop_and_blocking_semantics(self):
         src = (BACKEND_DIR / "alembic" / "versions" / "027_pg_native_uuid.py").read_text(encoding="utf-8")
@@ -106,6 +106,12 @@ class TestMigration027:
             "task_spatial_bindings": {"id", "project_id", "revoked_by", "work_task_id", "confirmed_by"},
             "measure_decisions": {"id", "p6_task_id", "supersedes_decision_id", "request_id", "project_id", "created_by", "import_id", "workpoint_id", "work_task_id", "issue_id"},
             "measure_decision_reviews": {"id", "request_id", "project_id", "created_by", "decision_id", "issue_id", "review_image_id"},
+            # 047 现场闭环新表
+            "capture_drafts": {"id", "project_id", "created_by", "agent_run_id", "daily_log_id"},
+            "agent_runs": {"id", "project_id", "started_by"},
+            "agent_suggestions": {"id", "project_id", "run_id", "decided_by"},
+            "report_editions": {"id", "project_id", "created_by", "published_by", "revision_of_id"},
+            "weekly_value_records": {"id", "project_id", "created_by"},
         }
         # 033 为已存在的 p6_tasks 追加的 UUID 列（表本身在 027 清单内，只吃列级差异）
         post_027_column_additions = {

@@ -206,6 +206,7 @@ def _user_to_dict(user: User, project_ids: Optional[List[str]] = None) -> dict:
         "username": user.username,
         "full_name": user.full_name,
         "role": user.role.value if user.role else "technician",
+        "workbench_role": user.workbench_role,
         "is_active": user.is_active,
         "project_id": str(user.project_id) if user.project_id else None,
         "project_ids": project_ids,

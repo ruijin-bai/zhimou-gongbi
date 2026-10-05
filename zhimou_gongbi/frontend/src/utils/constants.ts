@@ -207,31 +207,38 @@ export interface NavItem {
 }
 
 /** 侧栏分组：按"这件事在你一天里的位置"划分，不按数据库表划分 */
-export type NavGroupKey = 'daily' | 'analysis' | 'admin'
+export type NavGroupKey = 'home' | 'daily' | 'analysis' | 'admin' | 'legacy'
 
 export const NAV_GROUP_LABELS: Record<NavGroupKey, string> = {
-  daily: '现场与复核',
-  analysis: '管理与交付',
-  admin: '系统管理',
+  home: '入口',
+  daily: '现场与审核',
+  analysis: '分析与处置',
+  admin: '后台配置',
+  legacy: '原有功能（兼容保留）',
 }
 
+const ALL_ROLES: UserRole[] = ['technician', 'project_manager', 'manager', 'documenter', 'admin']
+
 export const NAV_ITEMS: NavItem[] = [
-  { path: '/dashboard', label: '今日工作', icon: 'dashboard', group: 'daily', roles: ['technician', 'project_manager', 'manager', 'documenter', 'admin'] },
-  { path: '/daily-logs', label: '施工日报', icon: 'dailyLog', group: 'daily', roles: ['technician', 'project_manager', 'manager', 'documenter', 'admin'] },
-  { path: '/images', label: '影像证据', icon: 'image', group: 'daily', roles: ['technician', 'project_manager', 'manager', 'documenter', 'admin'] },
-  { path: '/review', label: '证据复核', icon: 'review', group: 'daily', roles: ['project_manager', 'manager', 'admin'] },
-  { path: '/issues', label: '现场整改', icon: 'warning', group: 'daily', roles: ['technician', 'project_manager', 'manager', 'admin'] },
-  { path: '/project-control/plan', label: '周计划兑现', icon: 'p6', group: 'analysis', roles: ['project_manager', 'manager', 'admin'] },
-  { path: '/project-control/route', label: '线路空间总览', icon: 'p6', group: 'analysis', roles: ['project_manager', 'manager', 'admin'] },
-  { path: '/project-control/warnings', label: '预警处置', icon: 'warning', group: 'analysis', roles: ['project_manager', 'manager', 'admin'] },
-  { path: '/project-control/progress-value', label: '产值对账', icon: 'outputValue', group: 'analysis', roles: ['project_manager', 'manager', 'documenter', 'admin'] },
-  { path: '/project-control/ledger', label: '施工台账', icon: 'workpoint', group: 'analysis', roles: ['project_manager', 'manager', 'documenter', 'admin'] },
-  { path: '/project-control/reports', label: '报告交付', icon: 'report', group: 'analysis', roles: ['project_manager', 'manager', 'documenter', 'admin'] },
-  { path: '/settings', label: '系统管理', icon: 'settings', group: 'admin', roles: ['project_manager', 'manager', 'admin'], children: [
-    { path: '/settings/project', label: '项目配置', icon: 'project', roles: ['project_manager', 'manager', 'admin'] },
-    { path: '/settings/users', label: '用户管理', icon: 'settings', roles: ['admin'] },
-    { path: '/settings/ai-model', label: '模型配置', icon: 'ai', roles: ['admin'] },
-  ] },
+  { path: '/workbench', label: '工作台', icon: 'dashboard', group: 'home', roles: ALL_ROLES },
+  { path: '/review', label: '审核队列', icon: 'review', group: 'daily', roles: ['project_manager', 'manager', 'admin'] },
+  { path: '/daily-logs', label: '施工日报', icon: 'dailyLog', group: 'daily', roles: ALL_ROLES },
+  { path: '/images', label: '影像证据', icon: 'image', group: 'daily', roles: ALL_ROLES },
+  { path: '/progress', label: '进度分析', icon: 'p6', group: 'analysis', roles: ['project_manager', 'manager', 'documenter', 'admin'] },
+  { path: '/safety', label: '安全质量', icon: 'warning', group: 'analysis', roles: ['technician', 'project_manager', 'manager', 'admin'] },
+  { path: '/reports-center', label: '周报月报', icon: 'report', group: 'analysis', roles: ['project_manager', 'manager', 'documenter', 'admin'] },
+  { path: '/agents', label: 'AI 助手', icon: 'ai', group: 'analysis', roles: ALL_ROLES },
+  { path: '/settings/project', label: '项目·清单·任务映射', icon: 'project', group: 'admin', roles: ['project_manager', 'manager', 'admin'] },
+  { path: '/settings/users', label: '用户管理', icon: 'settings', group: 'admin', roles: ['admin'] },
+  { path: '/settings/ai-model', label: '模型配置', icon: 'ai', group: 'admin', roles: ['admin'] },
+  { path: '/dashboard', label: '今日工作（旧首页）', icon: 'dashboard', group: 'legacy', roles: ALL_ROLES },
+  { path: '/issues', label: '现场整改（旧）', icon: 'warning', group: 'legacy', roles: ['technician', 'project_manager', 'manager', 'admin'] },
+  { path: '/project-control/plan', label: '周计划兑现', icon: 'p6', group: 'legacy', roles: ['project_manager', 'manager', 'admin'] },
+  { path: '/project-control/route', label: '线路空间总览', icon: 'p6', group: 'legacy', roles: ['project_manager', 'manager', 'admin'] },
+  { path: '/project-control/warnings', label: '预警处置', icon: 'warning', group: 'legacy', roles: ['project_manager', 'manager', 'admin'] },
+  { path: '/project-control/progress-value', label: '产值对账（旧）', icon: 'outputValue', group: 'legacy', roles: ['project_manager', 'manager', 'documenter', 'admin'] },
+  { path: '/project-control/ledger', label: '施工台账', icon: 'workpoint', group: 'legacy', roles: ['project_manager', 'manager', 'documenter', 'admin'] },
+  { path: '/project-control/reports', label: '报告交付（旧）', icon: 'report', group: 'legacy', roles: ['project_manager', 'manager', 'documenter', 'admin'] },
 ]
 
 // 日报表单栏目（术语统一：工程对象一律叫「分项」，不再出现「施工部位」）

@@ -114,9 +114,9 @@ def test_fk_types_consistent_across_migrations():
         assert values["revision"] not in revisions, "duplicate migration revision"
         revisions[values["revision"]] = values.get("down_revision")
     parents = {parent for parent in revisions.values() if parent is not None}
-    assert set(revisions) - parents == {"046_measure_decisions"}
+    assert set(revisions) - parents == {"047_siteloop"}
     visited = set()
-    current = "046_measure_decisions"
+    current = "047_siteloop"
     while current is not None:
         assert current in revisions and current not in visited, "broken or cyclic migration chain"
         visited.add(current)

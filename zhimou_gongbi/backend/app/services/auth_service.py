@@ -104,6 +104,7 @@ class AuthService:
                 "username": user.username,
                 "full_name": user.full_name,
                 "role": user.role.value,
+                "workbench_role": getattr(user, "workbench_role", None),
                 "project_id": str(user.project_id) if user.project_id else None,
             },
         }
@@ -130,6 +131,7 @@ class AuthService:
             "username": user.username,
             "full_name": user.full_name,
             "role": user.role.value,
+            "workbench_role": getattr(user, "workbench_role", None),
             "is_active": user.is_active,
             "project_id": str(user.project_id) if user.project_id else None,
         }
