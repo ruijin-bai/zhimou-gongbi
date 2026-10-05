@@ -12,7 +12,7 @@ from decimal import Decimal
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 
 
-def workbook(*, annual=True, mismatch=False, empty_cache=False, missing_cache=False):
+def workbook(*, annual=True, mismatch=False, empty_cache=False, missing_cache=False, weekly_qty=10):
     book = Workbook(); sheet = book.active; sheet.title = "LOT-A"
     sheet['A1'] = 'Isolated original history'
     for column, label in enumerate(['ITEM', 'DESCRIPTION', 'UNIT', 'QUANTITY', 'RATE($)', 'AMOUNT($)'], 1):
@@ -30,9 +30,9 @@ def workbook(*, annual=True, mismatch=False, empty_cache=False, missing_cache=Fa
         sheet.cell(3, col, end)
         for j, header in enumerate(['本周工程量', '本周产值', '开累工程量', '开累产值']): sheet.cell(4, col + j, header)
         start = (100 if annual else 20)
-        qty = 110 if mismatch and i else 10
-        for j, value in enumerate([qty, qty * 10, start + 10 * (i + 1), (start + 10 * (i + 1)) * 10]): sheet.cell(5, col + j, value)
-        sheet.cell(7, col + 1, qty * 10); sheet.cell(7, col + 3, (start + 10 * (i + 1)) * 10)
+        qty = 110 if mismatch and i else weekly_qty
+        for j, value in enumerate([qty, qty * 10, start + weekly_qty * (i + 1), (start + weekly_qty * (i + 1)) * 10]): sheet.cell(5, col + j, value)
+        sheet.cell(7, col + 1, qty * 10); sheet.cell(7, col + 3, (start + weekly_qty * (i + 1)) * 10)
         col += 4
     sheet['A5'] = 'B1'; sheet['B5'] = 'Isolated fill'; sheet['C5'] = 'm3'; sheet['D5'] = 1000; sheet['E5'] = 10
     sheet['A6'] = 'B2'; sheet['B6'] = 'No measured history'; sheet['C6'] = 'm'; sheet['D6'] = 0; sheet['E6'] = 0

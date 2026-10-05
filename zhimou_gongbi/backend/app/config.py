@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     # 需要演示环境的 PG 部署时显式 SEED_DEMO_DATA=true（或改用 tools/seed_leki_demo.py）。
     # 开发态（SQLite）不受此开关影响，保持原行为。
     SEED_DEMO_DATA: bool = False
+    HISTORICAL_IMPORT_APPLY_ENABLED: bool = False
 
     # ----- AI 配置 -----
     AI_PROVIDER: str = "glm-4v"

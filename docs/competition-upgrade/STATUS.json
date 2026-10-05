@@ -548,7 +548,7 @@
       },
       {
         "id": "U05",
-        "status": "pricing_and_source_preview_verified; historical_opening_in_progress"
+        "status": "pricing_source_parser_and_opening_backend_verified; history_UI_and_report_integration_pending"
       },
       {
         "id": "U06",
@@ -605,9 +605,9 @@
       "A14": "not_run",
       "A15": "not_run",
       "A17": "not_run",
-      "A18": "047/048/049 dedicated PG migration preservation, clean rollback/used rollback refusal and true concurrency passed; remaining progress/history migrations and final scope acceptance pending",
-      "A19": "source parser/real API preview passed without historical diaries/photos/approval fabrication; original grain retained; persisted isolated import/idempotency/report consumers pending",
-      "A20": "not_run",
+      "A18": "047/048/049/050 dedicated PG migrations preserve all old rows; clean rollback passed, used rollback refused; progress migration/final scope acceptance pending",
+      "A19": "source parser, read-only API, persisted isolated original import and concurrent same-key replay passed; year/month/week retained, no historical diaries/photos/approvals; frontend/report integration pending",
+      "A20": "backend and real isolated PG passed: opening 100 + post-cutoff 10 = 110; overlap excluded, correction net preserved, annual separate, unknown opening quantity not zero; report/UI consumers pending",
       "A21": "not_run"
     },
     "limits": [
@@ -667,6 +667,14 @@
       "real_api": "original workbook upload through real isolated API passed; source SHA unchanged, zero imported database records, ledger unchanged, viewer upload403; output/upgrade/history-api-preview.json",
       "output": "output/upgrade/history-preview.json and history-preview-summary.json (ignored local business source preview)",
       "remaining": "Historical models, explicit mappings, staged batch/opening activation in isolated DB, duplicate prevention, annual/overlap semantics and report/UI integration; final business import remains pending user review",
+      "business_database_modified": false
+    },
+    "u05_history_opening_checks": {
+      "backend": "68 passed/1 existing admin skip; 9 historical contracts incl amount-year rounding, default activation off, CAS scope replacement, unit protection, viewer/raw denial, exact history boundaries and 100+10/annual/correction",
+      "postgres": "049→050 all old rows equal; clean downgrade passed/used refused; concurrent staging and activation same immutable batch; output/upgrade/u05-opening-pg.json",
+      "original_import": "451 historical period records, 2 openings, 28 mapped known quantities; synthetic isolated task mapping only; old 1 test diary unchanged and 0 historical diaries/approvals/actual entries fabricated",
+      "original_amounts": "2026-10-02 opening total 16209524.44; 2026 annual 15881986.02; +100 post increment 16209624.44/15882086.02; correction net +80 →16209604.44",
+      "limits": "USD and use_source_cumulative explicitly selected only for isolated validation. Original LOT1 weekly conflicts retained. Final business currency/conflict resolution/mapping and migration/import await user review; UI and report integration continue",
       "business_database_modified": false
     }
   }

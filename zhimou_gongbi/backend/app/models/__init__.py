@@ -34,6 +34,7 @@ from app.models.task_spatial_binding import TaskSpatialBinding
 from app.models.measure_decision import MeasureDecision, MeasureDecisionReview
 from app.models.capture_record import CaptureRecord, CaptureItem, CaptureRevision, CaptureRequestReceipt
 from app.models.task_pricing import TaskPricingVersion, TaskPriceComponent
+from app.models.historical_value import HistoricalImportBatch, HistoricalPeriodValue, OpeningBalance, OpeningTaskQuantity
 
 __all__ = [
     "Base",
