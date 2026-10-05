@@ -235,5 +235,25 @@ def test_api_viewer_denial_and_schema_cannot_claim_source_or_author():
                 ('post', f'{base}/{key}/submit', {'expected_version': 1, 'request_id': 'x', 'selected_item_ids': [key]}),
                 ('post', f'/api/v1/capture-items/{key}/associate', {'expected_record_version': 1, 'request_id': 'x', 'work_task_id': key})]:
                 assert getattr(client, method)(url, json=body).status_code == 403
+            assert client.get(f'{base}/task-candidates', params={'project_id': key}).status_code == 403
     finally:
         app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_candidates_are_bounded_prioritize_assigned_and_refuse_foreign_workpoint():
+    async def run():
+        from app.api.capture_records import task_candidates
+        async with scenario() as (db, project, author, manager, viewer, task, wrong):
+            task.owner_id = author.id
+            for index in range(5):
+                db.add(WorkTask(project_id=project.id, workpoint_id=task.workpoint_id,
+                    process_code=f'OTHER-{index}', unit='m3'))
+            await db.flush()
+            result = await task_candidates(project.id, None, db, author)
+            assert len(result.data) == 3 and result.data[0]['id'] == str(task.id)
+            assert result.data[0]['assigned'] is True
+            with pytest.raises(ForbiddenException):
+                await task_candidates(project.id, wrong.workpoint_id, db, author)
+            with pytest.raises(ForbiddenException):
+                await task_candidates(wrong.project_id, None, db, author)
+    asyncio.run(run())

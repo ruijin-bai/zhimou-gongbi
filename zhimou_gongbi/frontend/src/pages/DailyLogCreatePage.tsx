@@ -19,6 +19,7 @@ import type { Workpoint } from '../types'
 import { useToastError } from '../hooks/useToastError'
 import ReturnToContext from '../components/common/ReturnToContext'
 import { withReturnContext } from '../utils/returnContext'
+import CaptureComposer from '../mobile/CaptureComposer'
 
 /** 我的常用分项（本机记忆，最多 8 个）：技术员天天干那 2~3 个分项，不该每次在几百项里翻 */
 const RECENT_KEY = 'zhimou:recent-workpoints'
@@ -50,7 +51,7 @@ const num = (value?: number | null) => {
   return rounded.toLocaleString('zh-CN')
 }
 
-const DailyLogCreatePage: React.FC = () => {
+const LegacyDailyLogCreatePage: React.FC = () => {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const { currentProject, projects, setCurrentProject } = useProject()
@@ -279,4 +280,20 @@ const DailyLogCreatePage: React.FC = () => {
   </Box>
 }
 
+const DailyLogCreatePage: React.FC = () => {
+  const [params] = useSearchParams()
+  const { currentProject } = useProject()
+  const { user, token } = useAuth()
+  const [online, setOnline] = useState(navigator.onLine)
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine)
+    window.addEventListener('online', update); window.addEventListener('offline', update)
+    return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update) }
+  }, [])
+  if (params.get('legacy') === '1' || params.has('workpoint_id')) return <LegacyDailyLogCreatePage />
+  if (!currentProject || !user || !token) return <Alert severity="info">请先选择已授权项目。</Alert>
+  if (params.get('project_id') && params.get('project_id') !== currentProject.id) return <Alert severity="info">入口项目与当前项目不同，请先切换到对应项目。</Alert>
+  return <Box><CaptureComposer key={`${user.id}:${currentProject.id}:${token}`} token={token} user={user} project={currentProject} online={online} />
+    <Button href="/daily-logs/new?legacy=1">打开已有分项日报</Button></Box>
+}
 export default DailyLogCreatePage

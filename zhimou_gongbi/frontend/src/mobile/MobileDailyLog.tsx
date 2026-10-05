@@ -11,12 +11,13 @@ interface Draft extends MobileDiaryEntry {
   v: 1; ownerId: string; projectId: string; taskId: string; values: Values
   logId?: string; serverUpdatedAt?: string; status: string; savedAt: string
   authorId?: string; viewOnly?: boolean
+  captureRecordId?: string
 }
 interface Props {
   token: string; user: UserBrief; projectId: string; online: boolean
   workpoints: WorkpointLeaf[]; images: SiteImage[]; initial?: MobileDiaryEntry
 }
-const labels: Record<string, string> = { draft: '草稿', returned: '已退回', pending_review: '待复核', submitted: '已批准' }
+const labels: Record<string, string> = { draft: '草稿', returned: '已退回', pending_review: '待复核', submitted: '已批准', capture_accepted: '采集已受理' }
 const normalize = (id?: string | null) => (id || '').replace(/-/g, '').toLowerCase()
 const same = (a?: string | null, b?: string | null) => !!a && !!b && normalize(a) === normalize(b)
 const imageDate = (image: SiteImage) => (image.capture_time || image.created_at || '').slice(0, 10)
@@ -126,7 +127,6 @@ export default function MobileDailyLog({ token, user, projectId, online, workpoi
   const saveOnline = async (start: Draft, current: () => boolean): Promise<MobileDailyLogRecord | null> => {
     if (!start.workpointId || !start.date || !workpoints.some(point => same(point.id, start.workpointId))) throw new Error('请选择当前项目的施工部位和施工日期')
     const body = payload()
-    if (body.quantity_done !== null && !start.taskId) throw new Error('填写工程量须明确选择施工任务')
     const verified = await Promise.all(start.imageIds.map(id => getUploadedImage(token, id)))
     if (!current()) return null
     if (verified.some(image => !same(image.uploaded_by, user.id) || !same(image.project_id, projectId) || (image.workpoint_id && !same(image.workpoint_id, start.workpointId)) || imageDate(image) !== start.date)) throw new Error('所选影像的账号、项目、部位或日期不一致，未写入日报')
@@ -214,7 +214,7 @@ export default function MobileDailyLog({ token, user, projectId, online, workpoi
     <section className="form-section">
       <label>施工日期<input type="date" value={draft.date} disabled={busy} onChange={event => changeContext(draft.workpointId, event.target.value)} /></label>
       <label>施工部位<select aria-label="施工部位" value={draft.workpointId} disabled={busy} onChange={event => changeContext(event.target.value, draft.date)}><option value="">请选择当前项目分项</option>{workpoints.map(point => <option key={point.id} value={point.id}>{point.path}</option>)}</select></label>
-      <label>施工任务<select aria-label="施工任务" value={draft.taskId} disabled={busy || locked || !draft.workpointId} onChange={event => changeTask(event.target.value)}><option value="">请明确选择施工任务</option>{draft.taskId && !chosenTask && <option value={draft.taskId}>原任务未核实</option>}{tasks.map(task => <option key={task.id} value={task.id} disabled={task.status !== 'open'}>{task.process_name || task.process_code}{task.status !== 'open' ? '（已关闭）' : ''}</option>)}</select></label>
+      <label>施工任务<select aria-label="施工任务" value={draft.taskId} disabled={busy || locked || !draft.workpointId} onChange={event => changeTask(event.target.value)}><option value="">未关联 · 可先提交记录</option>{draft.taskId && !chosenTask && <option value={draft.taskId}>原任务未核实</option>}{tasks.map(task => <option key={task.id} value={task.id} disabled={task.status !== 'open'}>{task.process_name || task.process_code}{task.status !== 'open' ? '（已关闭）' : ''}</option>)}</select></label>
       {taskError && <p className="inline-error">{taskError}</p>}
       {chosenTask && <p className="meta-line">P6 {chosenTask.plans.map(plan => plan.task_code).join('、') || '未关联'} · 单位 {chosenTask.unit || '未知'} · 目标 {chosenTask.target_quantity ?? '未知'}；不会改写已填数量或单位。</p>}
       <fieldset className="diary-evidence" disabled={busy || locked}><legend>已上传影像（同账号、项目、部位及日期）</legend>

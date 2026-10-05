@@ -1,0 +1,14 @@
+.capture-composer { max-width: 760px; margin: 0 auto; padding: 16px; background: #fff; color: #24364a; font: 14px/1.5 Arial, sans-serif; }
+.capture-composer h2 { font-size: 20px; margin: 0 0 8px; }
+.capture-composer .meta-line { color: #64748b; }
+.capture-composer label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.capture-composer input,.capture-composer textarea,.capture-composer select { width: 100%; box-sizing: border-box; border: 1px solid #ccd4dd; border-radius: 4px; background: #fff; padding: 10px; color: inherit; font: inherit; }
+.capture-composer fieldset { border: 1px solid #dbe2e9; padding: 12px; margin: 12px 0; min-width: 0; }
+.capture-composer legend { padding: 0 4px; font-weight: 600; }
+.capture-fields { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+.capture-actions { display: flex; gap: 12px; justify-content: space-between; }
+.capture-composer button { padding: 10px 16px; min-height: 44px; border: 1px solid #ccd4dd; border-radius: 4px; background: #f7f9fc; color: #24364a; cursor: pointer; }
+.capture-composer .capture-submit { background: #00549e; color: #fff; border-color: #00549e; }
+.capture-composer button:disabled { opacity: .55; cursor: default; }
+.capture-error { padding: 10px; color: #ab2c22; background: #fff3f1; }
+.capture-receipt>div { border-bottom: 1px solid #dbe2e9; padding: 12px 0; }

@@ -38,7 +38,7 @@ export default defineConfig(async () => {
   return {
     plugins: [react()],
     // 各工作副本的开发缓存独立放在可写运行目录，避免依赖目录中的旧优化缓存导致懒加载504。
-    cacheDir: '../../.runtime/vite-cache',
+    cacheDir: process.env.VITE_CACHE_DIR || '../../.runtime/vite-cache',
     server: {
       port: 3000,
       strictPort: true,

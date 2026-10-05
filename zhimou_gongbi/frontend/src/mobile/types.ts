@@ -12,6 +12,8 @@ export interface Project {
   location?: string | null
   status: string
   is_active: boolean
+  timezone?: string | null
+  data_environment?: string
 }
 
 export type NodeType = 'single_item' | 'unit' | 'division' | 'subdivision' | 'inspection_batch'

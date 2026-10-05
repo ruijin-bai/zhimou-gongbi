@@ -544,11 +544,11 @@
       },
       {
         "id": "U04a",
-        "status": "in_progress"
+        "status": "implemented_verified_software; field timing/device acceptance pending"
       },
       {
         "id": "U05",
-        "status": "pending"
+        "status": "in_progress"
       },
       {
         "id": "U06",
@@ -589,11 +589,11 @@
     ],
     "acceptance": {
       "A00": "passed: frontend 145 units/full build; 44 isolated backend; mainline 1440/390 2 passed",
-      "A01": "not_run",
-      "A02": "not_run",
+      "A01": "software path passed desktop/390 against real isolated API/PG; field burden timing not measured",
+      "A02": "software optional photo/resource/no-quantity acceptance passed; report/issue consumers pending U08/U09",
       "A03": "not_run",
-      "A04": "not_run",
-      "A05": "not_run",
+      "A04": "idempotency/CAS/atomic rollback/response-loss and old draft preservation passed; full final integration pending",
+      "A05": "offline account/project scoped drafts and refresh/retry passed; dev test excludes cold-start service worker",
       "A06": "not_run",
       "A07": "not_run",
       "A08": "not_run",
@@ -641,6 +641,13 @@
       "postgres": "048 migration every old row equal; clean rollback passed/used rollback refused; concurrent create same record, double submit 1 success/1 conflict, same-key retries durable receipt; output/upgrade/u03-pg.json",
       "schema": "048_capture_records only on dedicated PG55439; business DB unchanged",
       "remaining": "Mobile/desktop capture UX, association workbench, report capture-source integration and final A01—A21 acceptance pending"
+    },
+    "u04a_checks": {
+      "frontend": "155 units passed; type/full build passed; 2 entries/196 reachable modules; 48 chunks no cycle",
+      "backend": "29 passed/1 existing admin skip incl public permissions, bounded assigned task candidates and foreign workpoint denial",
+      "real_ui": "4 passed with latest real App/API/isolated PG55439: desktop/390 single submit no-photo→original independent review→exact 80 ledger; offline save/reload; lost committed submit response retries same durable key; known v1 zero draft and v2 upload queue preserved. output/playwright/upgrade-capture-real/2026-10-05T00-59-59-623Z/results.json",
+      "prior_mainline": "2 passed desktop/390; output/playwright/product-mainline/2026-10-05T00-55-31-295Z/results.json; synthetic business receiver explicitly isolated",
+      "limitations": "No real field timing, physical phone IME, or offline cold-start service-worker verification yet; manager workbench/association UX and capture report sources follow G1. Existing server-backed legacy drafts retain original diary review."
     }
   }
 }

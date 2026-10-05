@@ -15,6 +15,8 @@ import {
 } from './queuePolicy'
 import { NODE_TYPE_LABELS } from '../types'
 import MobileDailyLog, { type MobileDiaryEntry } from './MobileDailyLog'
+import CaptureComposer from './CaptureComposer'
+import { legacyDraft } from './legacyCapture'
 import type {
   LocationData,
   Project,
@@ -197,7 +199,8 @@ function MobileApp() {
   const [syncing, setSyncing] = useState(false)
   const [recent, setRecent] = useState<SiteImage[]>([])
   const [handoffs, setHandoffs] = useState<{ id: string; ownerId: string; projectId: string; workpointId: string; workpointPath: string; ids: string[]; date: string }[]>([])
-  const [tab, setTab] = useState<Tab>('capture')
+  const [tab, setTab] = useState<Tab>('daily')
+  const [legacyDiary, setLegacyDiary] = useState<'auto' | 'legacy' | 'quick'>('auto')
   const [diaryEntry, setDiaryEntry] = useState<(MobileDiaryEntry & { ownerId: string; projectId: string; key: string }) | null>(null)
   const [online, setOnline] = useState(navigator.onLine)
   const [message, setMessage] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null)
@@ -222,6 +225,9 @@ function MobileApp() {
   }, [hasUnsavedFiles, uploading, syncing])
 
   const currentProject = projects.find((item) => item.id === projectId) || null
+  const existingLegacyLog = user ? legacyDraft(user.id, projectId, key => localStorage.getItem(key))?.item.logId : null
+  const matchingDiary = diaryEntry && diaryEntry.ownerId === user?.id && diaryEntry.projectId === projectId ? diaryEntry : null
+  const showLegacyDiary = legacyDiary === 'legacy' || (legacyDiary === 'auto' && !!existingLegacyLog)
   const leaves = useMemo(() => flattenLeaves(workpoints), [workpoints])
   const selectedWorkpoint = leaves.find((item) => item.id === workpointId) || null
   const selectionLevels = useMemo(() => {
@@ -379,7 +385,7 @@ function MobileApp() {
 
   const openDiary = (entry: MobileDiaryEntry) => {
     if (!user || uploading || syncing) return
-    setDiaryEntry({ ...entry, ownerId: user.id, projectId, key: makeId() }); setTab('daily')
+    setDiaryEntry({ ...entry, ownerId: user.id, projectId, key: makeId() }); setLegacyDiary('quick'); setTab('daily')
   }
 
   const handleLogin = (nextToken: string, nextUser: UserBrief) => {
@@ -813,15 +819,19 @@ function MobileApp() {
             ))}
           </section>
         )}
-        {tab === 'daily' && <MobileDailyLog key={`${user.id}:${projectId}:${diaryEntry?.key || 'default'}`} token={token} user={user} projectId={projectId} online={online} workpoints={leaves} images={recent}
-          initial={diaryEntry?.ownerId === user.id && diaryEntry.projectId === projectId ? diaryEntry : undefined} />}
+        {tab === 'daily' && <>
+          {canCapture && currentProject && !showLegacyDiary && <CaptureComposer key={`${user.id}:${projectId}:${token}:${matchingDiary?.key || ''}`} token={token} user={user} project={currentProject} online={online} initial={matchingDiary || undefined} />}
+          {(!canCapture || showLegacyDiary) && <MobileDailyLog key={`${user.id}:${projectId}:${matchingDiary?.key || 'default'}`} token={token} user={user} projectId={projectId} online={online} workpoints={leaves} images={recent}
+            initial={matchingDiary || undefined} />}
+          {canCapture && <button className="text-button" onClick={() => { setDiaryEntry(null); setLegacyDiary(showLegacyDiary ? 'quick' : 'legacy') }}>{showLegacyDiary ? '现场简填' : '打开已有日报与旧草稿'}</button>}
+        </>}
       </main>
 
       <nav className="bottom-nav mobile-diary-nav" aria-label="采集端导航">
         {canCapture && <button className={tab === 'capture' ? 'active' : ''} onClick={() => setTab('capture')}><span>采集</span><small>拍照上传</small></button>}
         <button className={tab === 'queue' ? 'active' : ''} onClick={() => setTab('queue')}><span>待上传{queue.length ? ` ${queue.length}` : ''}</span><small>弱网续传</small></button>
         <button className={tab === 'recent' ? 'active' : ''} onClick={() => setTab('recent')}><span>已上传</span><small>查看记录</small></button>
-        <button className={tab === 'daily' ? 'active' : ''} onClick={() => setTab('daily')}><span>日报</span><small>填写与状态</small></button>
+        <button className={tab === 'daily' ? 'active' : ''} onClick={() => setTab('daily')}><span>简填</span><small>填报与状态</small></button>
       </nav>
 
       {pickerOpen && (

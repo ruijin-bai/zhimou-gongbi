@@ -8,6 +8,11 @@ from app.core.permissions import require_permission, assert_project_access, chec
 from app.core.permission_codes import Permissions
 from app.models.user import UserRole
 from app.models.capture_record import CaptureRecord, CaptureItem, CaptureRevision
+from app.models.fact_ledger import WorkTask, WorkTaskStatus
+from app.models.daily_log import DailyLog
+from app.models.workpoint import Workpoint
+from app.core.exceptions import ForbiddenException
+from sqlalchemy import case
 from app.schemas.common import ApiResponse
 from app.schemas.capture_record import CaptureCreate, CapturePatch, CaptureAction, CaptureMap
 from app.services.capture_service import CaptureService
@@ -52,6 +57,32 @@ async def by_client_id(project_id: UUID, client_record_id: str = Query(min_lengt
     if not record:
         raise NotFoundException("尚无服务端回执")
     return ApiResponse.success(data=await CaptureService.view(db, record))
+
+
+@router.get("/task-candidates")
+async def task_candidates(project_id: UUID, workpoint_id: UUID | None = None, db=Depends(get_db),
+                          user=Depends(require_permission(Permissions.DAILY_LOGS_CREATE))):
+    await assert_project_access(user, str(project_id), db)
+    if workpoint_id:
+        point = await db.get(Workpoint, str(workpoint_id))
+        if not point or str(point.project_id) != str(project_id):
+            raise ForbiddenException("施工部位不属于当前项目")
+    # Candidate search is scoped and bounded; no field BOQ traversal is required.
+    recent = select(DailyLog.work_task_id).where(DailyLog.project_id == str(project_id),
+        DailyLog.created_by == user.id, DailyLog.work_task_id.isnot(None)).order_by(DailyLog.date.desc()).limit(20)
+    query = select(WorkTask).where(WorkTask.project_id == str(project_id), WorkTask.status == WorkTaskStatus.open)
+    if workpoint_id:
+        query = query.where(WorkTask.workpoint_id == str(workpoint_id))
+    rows = (await db.execute(query.order_by(
+        case((WorkTask.owner_id == user.id, 0), (WorkTask.id.in_(recent), 1), else_=2),
+        WorkTask.updated_at.desc(), WorkTask.id).limit(3))).scalars()
+    result = []
+    for task in rows:
+        result.append({"id": str(task.id), "workpoint_id": str(task.workpoint_id),
+            "name": task.process_name or task.process_code, "unit": task.unit,
+            "reason": "已派给本人" if str(task.owner_id) == str(user.id) else "本项目施工任务",
+            "assigned": str(task.owner_id) == str(user.id)})
+    return ApiResponse.success(data=result)
 
 
 @router.get("/{record_id}")

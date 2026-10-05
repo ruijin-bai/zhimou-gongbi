@@ -1,9 +1,11 @@
 import type { QueuedUpload } from './types'
+import type { LocalCaptureDraft } from '../types/capture'
 
 const DB_NAME = 'zhimou-mobile-capture'
 const STORE_NAME = 'upload-queue'
 /** v2：队列记录新增 ownerId / clientRecordId 并按 ownerId 建索引，支持"按账号看谁还压着活" */
-const DB_VERSION = 2
+const DB_VERSION = 3
+const CAPTURE_STORE = 'capture-drafts'
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -16,19 +18,20 @@ function openDb(): Promise<IDBDatabase> {
       // 旧库升级：已有记录保持原样（**不猜测归属**），只补索引；
       // 缺 ownerId 的历史记录由 queuePolicy 判为 legacy-unassigned，要求用户显式处理。
       if (!store.indexNames.contains('ownerId')) store.createIndex('ownerId', 'ownerId', { unique: false })
+      if (!db.objectStoreNames.contains(CAPTURE_STORE)) db.createObjectStore(CAPTURE_STORE, { keyPath: 'id' })
     }
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error || new Error('无法打开本地待传队列'))
   })
 }
 
-async function transact<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function transact<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>, storeName = STORE_NAME): Promise<T> {
   const db = await openDb()
   return new Promise((resolve, reject) => {
     const fail = (error: unknown) => { db.close(); reject(error) }
     try {
-      const tx = db.transaction(STORE_NAME, mode)
-      const request = run(tx.objectStore(STORE_NAME))
+      const tx = db.transaction(storeName, mode)
+      const request = run(tx.objectStore(storeName))
       // request.success 仍可能随后事务 abort；只有 commit 才代表安全暂存。
       request.onerror = () => fail(request.error || new Error('本地队列操作失败'))
       tx.oncomplete = () => { db.close(); resolve(request.result) }
@@ -89,4 +92,13 @@ export const offlineQueue = {
       status: 'pending', error: undefined,
     }
   }),
+}
+
+export const captureDrafts = {
+  list: async (ownerId: string, projectId: string) => (await transact<LocalCaptureDraft[]>('readonly', store => store.getAll(), CAPTURE_STORE))
+    .filter(item => item.schema === 1 && item.ownerId === ownerId && item.projectId === projectId && typeof item.clientRecordId === 'string'
+      && typeof item.date === 'string' && typeof item.savedAt === 'string' && typeof item.rawText === 'string' && Array.isArray(item.imageIds)
+      && Array.isArray(item.items) && item.items.every(row => typeof row.description === 'string'))
+    .sort((a, b) => b.savedAt.localeCompare(a.savedAt)),
+  put: (item: LocalCaptureDraft) => transact<IDBValidKey>('readwrite', store => store.put(item), CAPTURE_STORE),
 }

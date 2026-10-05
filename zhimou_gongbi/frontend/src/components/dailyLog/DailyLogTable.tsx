@@ -128,7 +128,7 @@ const DailyLogTable: React.FC<Props> = ({
         </Tabs>
         {/* 卡点优先：复核时最需要处理的（证据不全）排到最前，不必在完备记录里翻找 */}
         {onSortChange && (
-          <Tooltip title="证据不全的日报排在最前（缺影像 → 缺完成情况 → 缺人数/机械/工程量），便于优先处理">
+          <Tooltip title="有量缺单位的记录优先核对，同类按积压日期排序">
             <Button
               size="small"
               variant={sortMode === 'attention' ? 'contained' : 'outlined'}

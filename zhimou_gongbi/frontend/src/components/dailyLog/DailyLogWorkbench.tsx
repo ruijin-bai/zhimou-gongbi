@@ -411,9 +411,6 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
     if (data.work_task_id && (tasksLoading || tasksError || !selectedTask || selectedTask.status !== 'open')) {
       showSnackbar('所选施工任务尚未核实或已失效，请重新选择后提交', 'warning'); return
     }
-    if (data.quantity_done?.trim() && !data.work_task_id) {
-      showSnackbar('填写工程量前请明确选择施工任务；无任务记录不进入任务统计', 'warning'); return
-    }
     const operationIdentity = identity
     const operationEpoch = identityEpoch.current.value
     const operationUrl = window.location.href
@@ -698,7 +695,7 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
         <Stack spacing={2} sx={{ minWidth: 0, position: { lg: 'sticky' }, top: 80 }}>
           <Paper variant="outlined" sx={{ p: 2 }}>
             <Typography component="h2" sx={{ fontSize: 15, fontWeight: 700, mb: 1.5 }}>现场影像 <Typography component="span" color="text.secondary">{images.length} 张</Typography></Typography>
-            {!images.length ? <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>尚未绑定影像。请补充能说明当日施工的照片。</Typography>
+            {!images.length ? <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>未附照片，可直接提交与复核。</Typography>
               : <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1 }}>{images.map(img => <Box key={img.id} sx={{ position: 'relative', aspectRatio: '4/3', bgcolor: '#EEF2F6', borderRadius: 1, overflow: 'hidden' }}>
                 {thumbs[img.id] ? <Box component="img" src={thumbs[img.id]} alt={img.original_filename || '现场影像'} onClick={() => setPreview(thumbs[img.id])} sx={{ width: '100%', height: '100%', objectFit: 'cover', cursor: 'zoom-in' }} /> : <Box sx={{ height: '100%', display: 'grid', placeItems: 'center' }}><Typography variant="caption" color="text.secondary">影像加载中</Typography></Box>}
                 {canEdit && <Tooltip title="解除绑定"><IconButton aria-label="解除影像绑定" size="small" disabled={editBusy || !!draftNotice} onClick={() => handleUnbind(img.id)} sx={{ position: 'absolute', top: 3, right: 3, bgcolor: 'rgba(0,0,0,.45)', color: '#fff' }}><DeleteOutlineIcon fontSize="small" /></IconButton></Tooltip>}
@@ -712,7 +709,7 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
           </Paper>
           {canEdit && <Paper variant="outlined" sx={{ p: 2 }}><Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}><Typography component="h2" sx={{ fontSize: 15, fontWeight: 700 }}>提交检查</Typography><Button size="small" onClick={loadReadiness}>重新检查</Button></Stack>
             {readinessError ? <Alert severity="warning">{readinessError}</Alert> : !readiness ? <Typography variant="body2" color="text.secondary">正在检查已保存内容…</Typography> : readiness.ready ? <Stack direction="row" spacing={1} alignItems="center"><CheckCircleOutlineIcon color="success" fontSize="small" /><Typography variant="body2">已保存内容齐备，可以提交复核</Typography></Stack> : <Stack spacing={0.75}>{missing.map(item => <Typography variant="body2" key={item} color="warning.dark">· {item}</Typography>)}</Stack>}
-            {readiness?.ledger_ready === false && <Alert severity="warning" sx={{ mt: 1 }}>任务统计尚有缺项：{readiness.ledger_missing?.join('；') || '请核对施工任务与计量配置'}。此提示独立于提交复核的内容检查，批准入账时由服务端核查。</Alert>}
+            {readiness?.ledger_ready === false && !!data.quantity_done?.trim() && <Alert severity="info" sx={{ mt: 1 }}>待后台关联后进入任务统计：{readiness.ledger_missing?.join('；') || '请核对施工任务与计量配置'}。</Alert>}
             {dirty && <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 1 }}>表单有未保存修改，提交时会先保存，再由服务端检查。</Typography>}
           </Paper>}
           {status === 'submitted' && <Paper variant="outlined" sx={{ p: 2 }}><Typography component="h2" sx={{ fontSize: 15, fontWeight: 700, mb: 1 }}>审批记录</Typography><Stack spacing={1}><Typography variant="body2">审批人：{log.approved_by_name || '历史记录未提供'}</Typography><Typography variant="body2">审批时间：{log.approved_at?.slice(0, 16).replace('T', ' ') || '历史记录未提供'}</Typography><Typography variant="body2">产值发布：{log.output_value_published_at ? '已发布' : '未发布'}</Typography>{log.archive_signature && <Typography variant="body2">归档版本：rev{log.archive_signature.revision}</Typography>}</Stack><Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.5 }}>内容已冻结。日报批准不代表业主计量认证。</Typography></Paper>}
