@@ -13,14 +13,13 @@ from app.schemas.p6_risk import P6RiskAssessment
 from app.services import p6_network_service, p6_service
 from app.services.warning_rules import get_rule
 from app.services.standard_vocabulary_service import normalize_unit
+from app.services.p6_node_progress import classify_milestone, node_progress
 
 
 _EVENTS = {"FS": ("完成", "开始"), "SS": ("开始", "开始"),
            "FF": ("完成", "完成"), "SF": ("开始", "完成")}
 # Oracle P6 TASK_TYPE mapping: Start/Finish Milestone, never inferred from names.
 # https://docs.oracle.com/cd/E75426_01/English/Mapping_and_Schema/p6_pro_prime_import_export_data_map_prime_sync/p6_pro_prime_import_export_data_map_prime_sync.pdf
-_MILESTONES = {"TT_Mile": "start", "TT_FinMile": "finish"}
-_ACTIVITY_TYPES = {"TT_Task", "TT_Rsrc", "TT_LOE", "TT_WBS"}
 
 
 def parse_fact_cutoff(value):
@@ -43,14 +42,7 @@ def _number(value):
 
 
 def _milestone(task):
-    row = (task.source_snapshot or {}).get("row") or {}
-    names = row.get("field_names", [])
-    kind = (row.get("fields") or {}).get("task_type")
-    if names.count("task_type") > 1:
-        return None, None
-    if kind in _MILESTONES:
-        return True, _MILESTONES[kind]
-    return (False, None) if kind in _ACTIVITY_TYPES else (None, None)
+    return classify_milestone(task)
 
 
 def _paths(tasks, relations, selected_id, limit):
@@ -208,6 +200,7 @@ def explain(*, project_id, plan, task, item, tasks, relations, calendars, as_of,
     return P6RiskAssessment(project_id=str(project_id), import_id=str(plan.id), p6_task_id=selected_id,
         task_code=task.task_code, task_name=task.task_name, as_of=as_of,
         fact_cutoff=cutoff.replace(tzinfo=timezone.utc), headline=headline, severity=severity, reasons=reasons,
+        node_progress=node_progress(plan,task,as_of=as_of,fact_cutoff=cutoff,actual_percent=item.get('actual_percent')),
         actual={"target_quantity": item.get("planned_quantity"), "net_quantity": quantity,
                 "unit": next(iter(units)) if len(units) == 1 and None not in units else None,
                 "actual_percent": item.get("actual_percent"), "evidence_status": state},

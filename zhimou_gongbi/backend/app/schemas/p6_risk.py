@@ -76,6 +76,20 @@ class RiskManagerAction(BaseModel):
     target_p6_task_ids: list[str] = Field(default_factory=list)
 
 
+class P6NodeProgress(BaseModel):
+    version: Literal['p6-node-progress-v1']
+    is_milestone: Optional[bool]
+    event: Literal['start','finish']
+    state: Literal['unknown','completed','overdue_incomplete','not_due','complete_date_unknown']
+    due_source: Optional[Literal['baseline','target','planned']]
+    due_date: Optional[date]
+    actual_date: Optional[date]
+    calendar_day_difference: Optional[int]
+    elapsed_calendar_days: Optional[int]
+    completion_basis: Optional[Literal['p6_export_actual_event','approved_quantity_at_cutoffs']]
+    data_gaps: list[str]
+
+
 class P6RiskAssessment(BaseModel):
     project_id: str
     import_id: str
@@ -90,6 +104,7 @@ class P6RiskAssessment(BaseModel):
     reasons: list[RiskReason]
     actual: RiskActual
     authority: RiskAuthority
+    node_progress: Optional[P6NodeProgress] = None
     successors: list[RiskSuccessor]
     network: RiskNetwork
     evidence_refs: RiskEvidenceRefs

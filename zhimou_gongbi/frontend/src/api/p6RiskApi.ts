@@ -7,6 +7,20 @@ export interface P6RiskAction {
   target_p6_task_ids: string[]
 }
 
+export interface P6NodeProgress {
+  version: 'p6-node-progress-v1'
+  is_milestone: boolean | null
+  event: 'start' | 'finish'
+  state: 'unknown' | 'completed' | 'overdue_incomplete' | 'not_due' | 'complete_date_unknown'
+  due_source: 'baseline' | 'target' | 'planned' | null
+  due_date: string | null
+  actual_date: string | null
+  calendar_day_difference: number | null
+  elapsed_calendar_days: number | null
+  completion_basis: 'p6_export_actual_event' | 'approved_quantity_at_cutoffs' | null
+  data_gaps: string[]
+}
+
 export interface P6RiskResponse {
   project_id: string
   import_id: string
@@ -16,6 +30,7 @@ export interface P6RiskResponse {
   as_of: string
   fact_cutoff: string
   rule_version: string
+  node_progress?: P6NodeProgress | null
   headline: string
   severity: 'critical' | 'warning' | 'info'
   reasons: Array<{ code: string; label: string; detail: string }>

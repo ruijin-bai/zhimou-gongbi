@@ -75,6 +75,7 @@ export default function P6RiskPanel({ projectId, importId, taskId, asOf, factCut
   const nodeName = (id: string) => nameById.get(id) || '计划作业名称待核'
   const actual = data.actual
   const authority = data.authority
+  const node = data.node_progress
   const primaryReasons = data.reasons.filter(reason => ['P6_TASK_OVERDUE', 'P6_FLOAT_EXHAUSTED', 'FACT_MISSING', 'FACT_INCOMPARABLE', 'TASK_EXCLUDED'].includes(reason.code))
   const managerActions = [...data.manager_actions].sort((a, b) => Number(a.code === 'VERIFY_INPUTS') - Number(b.code === 'VERIFY_INPUTS'))
   const openAction = (suggestion: Pick<P6RiskAction, 'label' | 'detail'>) => {
@@ -100,6 +101,17 @@ export default function P6RiskPanel({ projectId, importId, taskId, asOf, factCut
     </Box>
     {primaryReasons.length > 0 && <Box><Typography variant="subtitle2">当前异常依据</Typography><Stack spacing={.75} sx={{ mt: .75 }}>{primaryReasons.map((reason, i) => <Typography key={`${reason.code}:${i}`} variant="body2"><Box component="span" fontWeight={600}>{reason.label}</Box>{reason.code !== 'P6_FLOAT_EXHAUSTED' && `：${reason.detail}`}</Typography>)}</Stack></Box>}
     {!authority.plan_known_at_cutoff && <Alert severity="info">此计划在所选已知事实截点尚不可知，不能用后来导入的计划替当时作出判断。</Alert>}
+    {node && <Box data-testid="p6-node-progress" sx={{ border: '1px solid #E2E8F0', p: 1.25 }}>
+      <Typography variant="subtitle2">{node.is_milestone ? node.event === 'start' ? '开始里程碑' : '完成里程碑' : '作业完成日期'}</Typography>
+      <Typography variant="body2">{node.due_source === 'baseline' ? '基线' : node.due_source === 'target' ? '目标' : '计划'}日期：{node.due_date || '未取得'} · 来源实际日期：{node.actual_date || '未取得'}</Typography>
+      <Typography variant="body2" sx={{ mt: .5 }}>{node.calendar_day_difference != null
+        ? `已发生日期差：${node.calendar_day_difference > 0 ? '+' : ''}${node.calendar_day_difference} 日历日`
+        : node.elapsed_calendar_days != null ? `截至 ${data.as_of} 未完成，已过 ${node.elapsed_calendar_days} 日历日`
+        : node.state === 'complete_date_unknown' ? '批准量已达目标；实际完成日期未取得。'
+        : node.state === 'completed' ? '来源实际事件已取得；计划日期未取得，日期差未知。'
+        : node.state === 'not_due' ? '批准量未达目标，尚未过计划日期。' : '实际事件或批准量依据不足，完成状态未知。'}</Typography>
+      <Typography variant="caption" color="text.secondary">来源为选定 P6 版本实际事件或同截点批准量；日历日差不表示工作日、预计延期或全网影响。</Typography>
+    </Box>}
     <P6ImpactMap data={data} disabled={actionBusy} onSelect={id => { if (isCurrent(key) && liveScope.current === scope) onTaskChange(id) }} />
     <Box>
       <Typography variant="subtitle2">可能受影响的节点 / 里程碑</Typography>

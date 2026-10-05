@@ -10,6 +10,7 @@ from app.models.workpoint import Workpoint
 from app.services.ledger_statistics_service import LedgerStatisticsService
 from app.services.standard_vocabulary_service import normalize_unit
 from app.services.task_configuration_service import task_config_at as _config_at
+from app.services.p6_node_progress import node_progress
 
 
 async def compute(db, project_id, *, import_id, as_of, fact_cutoff, cutoff_mode):
@@ -143,6 +144,7 @@ async def compute(db, project_id, *, import_id, as_of, fact_cutoff, cutoff_mode)
         if task.is_critical is None and task.total_float_hours is None:
             explanation.append("来源缺浮时/关键标记，不判断关键路径影响。")
         item["note"] = "；".join(explanation)
+        item['node_progress']=node_progress(imp,task,as_of=as_of,fact_cutoff=fact_cutoff,actual_percent=item.get('actual_percent'))
         items.append(item)
     stats = LedgerStatisticsService.summarize_rows(allocated_rows)
     units = {normalize_unit(i["quantity_unit"]) for i in items}

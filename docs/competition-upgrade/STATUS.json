@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "广域2094通过及最新采集4/报告3原生通过；补最终覆盖发现的A08节点完成日/日历日差",
+  "current_task": "A08节点日历日子步通过，第三轮最终全回归执行，整理最终R/A对应与外部条件",
   "active_writer": "Codex (single writer)",
   "shared_ai_claim_budget_checks": {
     "status": "verified substep",
@@ -11,7 +11,7 @@
     "receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T07-07-17-486Z/results.json",
     "scope": "actual-start day accounting plus pre-call policy check; no schema/business writes or true model accuracy claim"
   },
-  "next_action": "实现批准范围节点来源完成日与+2日历日差只读展示/相同截点，相关回归和原生核对，再最终覆盖",
+  "next_action": "读取最后全回归结果，保存覆盖表/当前状态与历史归档；独立评测/参与者/真实模型条件单列，禁止当整体AI验收",
   "final_regression_lifecycle_checks": {
     "status": "verified substep; migration guards and final complete regression still pending",
     "scope": "AI app lifespans own scheduler/workers per running event loop. Repeated start does not duplicate within loop; stopping one app does not cancel/gather a different app's loop. Existing DB quota/claim/retry authority unchanged",
@@ -990,5 +990,15 @@
     "initial_failures": "old AI-capture assertion incorrectly required later-added manual source revisions to have AI; explicitly scope all AI captures plus both current exact record IDs. Existing latest draft now resumed instead of conflicting revision from old submitted. Old failed artifacts retained",
     "source_sha256": "7ae886b97ef0f7db6e938be38a51c546772384866f9578a9d664456912a46da4 verified unchanged again",
     "boundary": "local synthetic HTTP only, no real model or business write. Final coverage found A08 actual node finish/calendar delta consumer missing and continues implementation"
+  },
+  "u06_node_date_checks": {
+    "status": "software verified; final broad suite running",
+    "scope": "versioned p6-node-progress-v1 source start/finish milestone events; selected baseline/target/planned precedence, actual event signed calendar difference, approved quantity complete without invented completion date; ordinary incomplete elapsed days separate. Strict occurrence/knowledge/source SHA/data date/excluded boundaries; P6 export completion not client certification or quantity release",
+    "backend": "119 passed; output/upgrade/p6-node-regression-final.log; first import used bare test module fixed to actual tests package, first failed log retained",
+    "frontend": "170 tests/type/full build224reachable51chunks, output/upgrade/p6-node-frontend-build.log",
+    "fixture": "output/upgrade/u06-node-da1cfa6c303043b2b2fbb4502db726ed/fixture.json and explicitly synthetic-source.json; six new source tasks, existing actual/diary/Issue/reports SHA unchanged, no model calls or schema migration",
+    "native_receipt": "output/playwright/upgrade-node-dates-real/2026-10-05T12-05-42-359Z/results.json",
+    "native": "3 passed actual owned PG/API/UI: six sourced start/finish/+2/-1/0/unknown/future rows and earlier knowledge cutoff; identical ledger/risk interpretation, net quantity/forecast/impact unchanged unknown;1440/390 exact display/no page errors/overflow, original reports and actual task center unchanged; four source screenshots viewed",
+    "boundary": "source event not a working day, schedule forecast/network loss, client acceptance or invented quantity; real business data untouched; final third broad result pending"
   }
 }
