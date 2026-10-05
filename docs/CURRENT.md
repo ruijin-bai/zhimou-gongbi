@@ -1,8 +1,8 @@
 # 智眸工笔当前交付状态
 
-更新：2026-10-05T12:33:05.548586+00:00。用户已批准 G0→G1→G2 及08补充；本条取代规划包的旧“待批准”。单写入者、分支 `codex/product-upgrade-20261005`。
+更新：2026-10-05T12:37:24.654749+00:00。用户已批准 G0→G1→G2 及08补充；本条取代规划包的旧“待批准”。单写入者、分支 `codex/product-upgrade-20261005`。
 
-**G0与G1人工闭环已完成本地软件验证；G2软件及合成HTTP协议联验完成，真实模型/岗位效果验收条件不足。** 独立可实施内容已完成；Goal仍active，第二次外部条件核对仍缺模型配置、独立标签与参与者，尚未冒称总目标完成或独立验收。
+**G0与G1人工闭环已完成本地软件验证；G2软件及合成HTTP协议联验完成，真实模型/岗位效果验收条件不足。** 独立可实施内容已完成；同样外部条件连续三轮缺失，已实际调用Goal机制设为 **blocked**。剩余A14/A15需要真实模型配置、独立标签与参与者；总目标未标完成，未冒称独立验收。
 
 ## 可用功能
 
@@ -115,6 +115,7 @@
 - E35 [冻结岗位任务包/答案/摘要](../output/upgrade/u10b-role-task-pack-frozen-v2.json)
 - E36 [原表真实API预览零导入](../output/upgrade/history-api-preview.json)
 - E37 [第二次外部条件与隔离服务核对](../output/upgrade/external-audit-2-20261005T123305Z.json)
+- E38 [第三次外部条件/原表SHA/隔离服务核对](../output/upgrade/external-audit-3-20261005T123724Z.json)
 
 ## 剩余外部条件与恢复
 
@@ -124,6 +125,8 @@
 4. 最终业务接入按上述具体差异/映射审核另授权。应用内ASR、高级排程、实际成本/EVM、台班、IoT、仿真生成器仍后续，未扩项。
 
 后端评测：在backend执行 `.venv/Scripts/python.exe tools/upgrade_evaluation.py --input <明确标签文件> --output <新的输出文件>`。岗位测量：在仓库执行 `zhimou_gongbi/backend/.venv/Scripts/python.exe tools/upgrade/role_measurement.py --input <明确观察文件> --output <新的输出文件>`。工具拒绝覆盖已有输出；未提供输入不执行模型/读库。
+
+条件就绪后恢复同一Goal，先跑受影响真实链/岗位观察，不重开规划；恢复后的阻塞核对重新计轮。最终业务写入仍须对具体币种/差异/映射/截点与备份另审核。
 
 ## 本地运行、保存与回退
 

@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-10-05T12:33:05.548586+00:00",
-  "phase": "local_G0_G1_software_verified_G2_real_acceptance_incomplete",
-  "current_task": "Second external-condition audit unchanged; documentation entry corrected; goal active pending third consecutive audit",
+  "updated_at": "2026-10-05T12:37:24.654749+00:00",
+  "phase": "local_software_verified_goal_blocked_on_real_validation",
+  "current_task": "Goal blocked after three consecutive verified external-condition audits; local implementation and recovery evidence saved",
   "active_writer": "Codex single writer",
   "authority": "Latest user /goal approves G0-G1-G2 and08; overrides planning-only restrictions; final business writes excluded",
   "product_upgrade_execution": {
@@ -695,6 +695,12 @@
       "path": "output/upgrade/external-audit-2-20261005T123305Z.json",
       "kind": "json",
       "sha256": "88a87cfcf0307804c309994b32aac215e5528d94a2ead5bd0438b4cea23d28f3"
+    },
+    "E38": {
+      "title": "Third unchanged external-condition audit; source hash and owned runtime reverified",
+      "path": "output/upgrade/external-audit-3-20261005T123724Z.json",
+      "kind": "json",
+      "sha256": "2c1db057cb964d015a0c583ebb41ea07bd9b0b671cc61020c5a144be9df80782"
     }
   },
   "final_broad_checks": {
@@ -774,7 +780,7 @@
     "rollback": "Keep original source and backup; turn off new entry/AI/scan features while retaining records. Empty unused schemas only may downgrade. Used schema refuses destructive downgrade; migrate forward after review. No reset or deletion of old task data."
   },
   "runtime": {
-    "verified_at": "2026-10-05T12:33:05.548586+00:00",
+    "verified_at": "2026-10-05T12:37:24.654749+00:00",
     "frontend_url": "http://127.0.0.1:3160",
     "api_url": "http://127.0.0.1:8160",
     "readiness": "both200 ready/app ok/db ok",
@@ -839,14 +845,14 @@
     }
   ],
   "external_block_audit": {
-    "count": 2,
+    "count": 3,
     "condition": "X01/X02/X03 unavailable; all independent implementation work and local verification completed",
-    "goal_status": "active",
-    "reason": "Second consecutive goal-turn audit finds same X01/X02/X03 missing. README entry now directs to CURRENT/STATUS instead of old planning-only label. All independent implementation and recovery artifacts remain completed; no further safe real validation without provider/independent materials/participants. Third unchanged audit must set blocked.",
-    "latest_evidence": "E37",
-    "previous_goal_turn_classification": "progress: implementation/node cases/final regression and local delivery completed"
+    "goal_status": "blocked",
+    "reason": "X01/X02/X03 absent in original goal turn and both continuations. Fourteen local software tasks verified; no independent approved implementation remains. A14/A15 real measurements cannot be performed without authorized provider/independent labels/participants. update_goal blocked actually succeeded on this third audit; full objective not complete.",
+    "latest_evidence": "E38",
+    "previous_goal_turn_classification": "progress: stale planning-only navigation corrected and audit2 evidence saved; no real-validation progress"
   },
-  "next_action": "Revalidate X01/X02/X03 on next goal turn. If unchanged and no independent task remains, save final audit and call update_goal blocked; otherwise perform the affected real acceptance. Do not fabricate records, use old private credentials, or migrate real business data.",
+  "next_action": "When relevant provider/materials/participant conditions change, resume the same Goal and recheck exact affected acceptance. Resumed blocked audit starts fresh; do not reuse count3 to block immediately. Final business writes remain separately reviewed. Preserve current commits, test DBs, original files and receipts; no repeated unchanged polling or broad test reruns.",
   "limits": [
     "Local software verified is not independent engineering/competition acceptance",
     "No true model accuracy, company75%, fieldtime/benefit or real pilot invented",
@@ -872,9 +878,10 @@
       "524aa2b28be6650523ea08f10dfb0ad58d6d3817"
     ],
     "delivery_commit": "Read git log -1 after this manifest commit; manifest does not invent its own future hash",
-    "status_at_manifest": "Current scope README neutral navigation and CURRENT/STATUS audit2 only; actual diff/manifest validation/exact local commit/readback follow",
+    "status_at_manifest": "Final blocked audit changes CURRENT/STATUS only; original implementation and evidence intact; exact diff/manifest verification/local checkpoint/readback follow",
     "external_sync": "not pushed/merged/deployed",
-    "verified_delivery_commit": "5c74171997f522a39fc0cad8e47cd9df1b10dbee"
+    "verified_delivery_commit": "5c74171997f522a39fc0cad8e47cd9df1b10dbee",
+    "previous_audit_commit": "e9799bfd79a8e6f7bee46107ab0dad0e00d248ab"
   },
   "previous_state_archives": [
     {
