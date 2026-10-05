@@ -42,7 +42,7 @@ def prompt_context(context):
     measures=sorted(context.get('measurements',[]),key=lambda row:
         (0 if row['role'].startswith('internal_value') else 1 if row['role'].startswith('physical_') else 2,row['measurement_id']))[:20]
     facts=sorted(context['facts'],key=lambda row:
-        (0 if row['source_kind'] in ('issue','p6_task','p6_import') else 1 if row['source_kind']=='ledger_snapshot' else 2,row['fact_id']))[:60]
+        (0 if row['source_kind'] in ('issue','p6_task','p6_import','p6_assessment','management_gap') else 1 if row['source_kind']=='ledger_snapshot' else 2,row['fact_id']))[:60]
     selected=[]
     for row in facts:
         value=row['value']

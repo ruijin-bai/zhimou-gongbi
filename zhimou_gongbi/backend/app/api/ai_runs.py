@@ -1,15 +1,32 @@
 from uuid import UUID
+from datetime import date
 from fastapi import APIRouter,Depends
 from app.dependencies import get_db
 from app.core.permissions import require_permission,assert_project_access
 from app.core.permission_codes import Permissions
 from app.core.exceptions import NotFoundException
 from app.models.project import Project
-from app.schemas.ai_run import CaptureAIRequest,AIBudgetUpdate,ReportAIRequest,ReportAIAttach
+from app.schemas.ai_run import CaptureAIRequest,AIBudgetUpdate,ReportAIRequest,ReportAIAttach,ManagementAIRequest
 from app.schemas.common import ApiResponse
 from app.services.ai_run_service import AIRunService
 
 router=APIRouter()
+
+@router.post('/management')
+async def create_management(data:ManagementAIRequest,db=Depends(get_db),user=Depends(require_permission(Permissions.COCKPIT_MANAGE))):
+    from app.services.management_ai_service import ManagementAIService
+    run=await ManagementAIService.create(db,data,user)
+    return ApiResponse.success(data=await ManagementAIService.view(db,run.id,user))
+
+@router.get('/management/{run_id}')
+async def get_management(run_id:UUID,db=Depends(get_db),user=Depends(require_permission(Permissions.COCKPIT_VIEW))):
+    from app.services.management_ai_service import ManagementAIService
+    return ApiResponse.success(data=await ManagementAIService.view(db,run_id,user))
+
+@router.get('/management')
+async def list_management(project_id:UUID,as_of:date|None=None,db=Depends(get_db),user=Depends(require_permission(Permissions.COCKPIT_VIEW))):
+    from app.services.management_ai_service import ManagementAIService
+    return ApiResponse.success(data=await ManagementAIService.list(db,project_id,as_of,user))
 
 @router.post('/report-narrative')
 async def create_report(data:ReportAIRequest,db=Depends(get_db),user=Depends(require_permission(Permissions.REPORTS_EDIT))):

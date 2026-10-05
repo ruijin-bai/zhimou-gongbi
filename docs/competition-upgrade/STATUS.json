@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U07b报告共享run与原生软件接线通过；继续运行边界复核/管理解释AIC5，随后U09b/U10b",
+  "current_task": "U07b管理解释冻结后端子步验证通过，继续工作台接线/原生验证，随后U09b/U10b",
   "active_writer": "Codex (single writer)",
   "shared_ai_claim_budget_checks": {
     "status": "verified substep",
@@ -808,7 +808,10 @@
       "backend": "213 passed /1 existing conditional skip: capture AI contracts/manual capture/clue/joint provider/permissions/report text/mainline;21 capture AI cases rechecked after final scoped worker change",
       "frontend": "162 units/types/full build passed;2 entries/211 reachable modules/50 chunks no cycles; final wording and draft-switch UI fixes native rechecked",
       "postgres": "output/upgrade/u04b-ai-runs-pg.json: upgrade_u03_e1f93dbfb131424dade2740afa1716d7 on55439;052 old rows identical, empty downgrade passed, used trace downgrade refused/head retained; same key concurrent one run, alias zero reservation, changed body conflict, actor1/project2 actual concurrency",
-      "native_receipts": ["output/playwright/upgrade-capture-ai-real/2026-10-05T06-00-39-168Z/results.json", "output/playwright/upgrade-capture-real/2026-10-05T05-52-26-054Z/results.json"],
+      "native_receipts": [
+        "output/playwright/upgrade-capture-ai-real/2026-10-05T06-00-39-168Z/results.json",
+        "output/playwright/upgrade-capture-real/2026-10-05T05-52-26-054Z/results.json"
+      ],
       "native": "3 real API/PG/native cases:1440/390 unavailable AI with actual response loss/reload same request key/manual once, viewer raw-run403 and technician budget write403; native manager quota disable still manual submit. Original4 no-photo/offline/legacy cases passed. Dedicated DB upgrade_ui_67ae585304d348d096525436f82a409b; no page errors",
       "initial_failures": "numeric regex wrongly treated adjacent Chinese as identifier boundary fixed; budget role fixture exposed P6 privilege mismatch, isolated AI budget reuses existing cockpit management permission scoped by project; first budget browser test used legacy redirect URL, corrected to current /settings/project",
       "screenshots": "native mobile fallback and desktop budget viewed; no fake model success",
@@ -832,5 +835,11 @@
       "role_measurement": "tools/upgrade/role_measurement.py with empty task pack output/upgrade/role-measurement-empty.json;2 validation tests passed; no participants, times, accuracy or benefit fabricated",
       "limits": "G1 local software evidence only; independent user/business acceptance, field participants/device timing and real model pending. No business database modified; prior isolated DBs/receipts retained"
     }
+  },
+  "u07b_management_backend_checks": {
+    "status": "backend substep verified; UI/native pending",
+    "backend": "52 passed / 1 existing conditional skip; 5 management cases and retained quota/report/permission/P6/workbench assertions",
+    "scope": "readonly frozen management context, selected Issue and exact P6 import/task, strict references and numeric guards; shared bounded run/cache/quota; viewer no raw inputs; no report/issue/actual writes",
+    "limits": "local synthetic provider only; no actual accuracy/business or whole G2 acceptance"
   }
 }

@@ -87,6 +87,9 @@ def protocol(capability,snapshot):
         from app.services.report_ai_run_service import prompt_for_report,validate_report_output,MAX_OUTPUT_TOKENS as report_tokens
         from app.services.ai_narrative_service import SYSTEM_PROMPT
         return SYSTEM_PROMPT,prompt_for_report(snapshot),report_tokens,validate_report_output
+    if capability=='management_explain':
+        from app.services.management_ai_service import SYSTEM as management_system,prompt_for_management,validate_management_output,MAX_OUTPUT_TOKENS as management_tokens
+        return management_system,prompt_for_management(snapshot),management_tokens,validate_management_output
     raise ValueError('unsupported_capability')
 
 

@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date,datetime
 from typing import Literal
 from uuid import UUID
 from pydantic import BaseModel,ConfigDict,Field
@@ -58,3 +58,13 @@ class ReportAIRequest(BaseModel):
 class ReportAIAttach(BaseModel):
     model_config=ConfigDict(extra='forbid')
     expected_version:int=Field(ge=1)
+
+class ManagementAIRequest(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    project_id:UUID
+    request_id:str=Field(min_length=1,max_length=100)
+    as_of:date
+    fact_cutoff:datetime|None=None
+    issue_id:UUID|None=None
+    p6_import_id:UUID|None=None
+    p6_task_id:UUID|None=None
