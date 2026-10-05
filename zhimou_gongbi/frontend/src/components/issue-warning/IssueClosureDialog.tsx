@@ -102,8 +102,8 @@ export default function IssueClosureDialog({ issueId, onClose, onChanged, workpo
     if (!issue || !isCurrent(key) || !associationReady || busy || actionLock.current || loading || !Number.isInteger(issue.version)) return
     if (action === 'dispatch' && !draft.owner) { setError('派发前请选择本项目整改责任人。'); return }
     if (['return_review', 'reopen', 'void'].includes(action) && !draft.reason.trim()) { setError('请填写退回、重开或作废原因。'); return }
-    if (action === 'submit_review' && (!draft.note.trim() || !draft.image || !draft.discovery)) { setError('请填写整改说明，并选择发现影像及整改影像。'); return }
-    if (action === 'close' && (!draft.note.trim() || !draft.image)) { setError('请填写复查结论并选择复查影像。'); return }
+    if (action === 'submit_review' && !draft.note.trim()) { setError('请填写整改说明。'); return }
+    if (action === 'close' && !draft.note.trim()) { setError('请填写复查结论。'); return }
     const decisionReview = !!decision && ['close', 'return_review'].includes(action)
     if (decisionReview) {
       if (!independent || !canManage) return
@@ -134,8 +134,8 @@ export default function IssueClosureDialog({ issueId, onClose, onChanged, workpo
       else {
         const payload: IssueTransition = { action, expected_version: issue.version }
         if (action === 'dispatch') Object.assign(payload, { owner_id: draft.owner, responsibility: draft.responsibility || undefined, deadline: draft.deadline || undefined })
-        if (action === 'submit_review') Object.assign(payload, { discovery_image_id: draft.discovery, rectification_note: draft.note.trim(), rectification_image_id: draft.image })
-        if (action === 'close') Object.assign(payload, { review_note: draft.note.trim(), review_image_id: draft.image })
+        if (action === 'submit_review') Object.assign(payload, { discovery_image_id: draft.discovery || undefined, rectification_note: draft.note.trim(), rectification_image_id: draft.image || undefined })
+        if (action === 'close') Object.assign(payload, { review_note: draft.note.trim(), review_image_id: draft.image || undefined })
         if (['return_review', 'reopen', 'void'].includes(action)) payload.reason = draft.reason.trim()
         result = await issuesApi.transition(issue.id, payload)
       }
@@ -200,14 +200,14 @@ export default function IssueClosureDialog({ issueId, onClose, onChanged, workpo
               <TextField fullWidth size="small" label="责任单位" value={draft.responsibility} onChange={e => change('responsibility', e.target.value)} disabled={!!busy} />
               <TextField fullWidth size="small" type="date" label="整改期限" value={draft.deadline} InputLabelProps={{ shrink: true }} onChange={e => change('deadline', e.target.value)} disabled={!!busy} />
               <TextField fullWidth size="small" label="整改要求" multiline minRows={2} value={draft.measures} onChange={e => change('measures', e.target.value)} disabled={!!busy || !!decision} helperText={decision ? '原决定措施已留存；需要调整时新增决定，原记录保留。' : undefined} />
-              <EvidencePicker label="发现影像" value={draft.discovery} onChange={id => change('discovery', id)} workpointId={issue.workpoint_id} disabled={!!busy || !associationReady} />
+              <EvidencePicker label="发现影像（可选）" value={draft.discovery} onChange={id => change('discovery', id)} workpointId={issue.workpoint_id} disabled={!!busy || !associationReady} />
               <Button size="small" onClick={() => run('edit')} disabled={!!busy || loading || !associationReady}>保存要求与责任</Button>
             </>}
-            {issue.status === 'rectifying' && canRectify && <><TextField fullWidth multiline minRows={3} label="整改说明" value={draft.note} onChange={e => change('note', e.target.value)} disabled={!!busy} /><EvidencePicker label="整改影像" value={draft.image} onChange={id => change('image', id)} workpointId={issue.workpoint_id} disabled={!!busy || !associationReady} /></>}
+            {issue.status === 'rectifying' && canRectify && <><TextField fullWidth multiline minRows={3} label="整改说明" value={draft.note} onChange={e => change('note', e.target.value)} disabled={!!busy} /><EvidencePicker label="整改影像（可选）" value={draft.image} onChange={id => change('image', id)} workpointId={issue.workpoint_id} disabled={!!busy || !associationReady} /></>}
             {issue.status === 'resolved' && <>
               {!independent && <Alert severity="info">责任人和本轮提交人不得复查、销项或退回自己的处置。</Alert>}
               {!issue.review_submitted_by && <Alert severity="warning">本轮缺少真实提交人，需由独立复查人退回重新提交，不能补签销项。</Alert>}
-              {canManage && independent && <><TextField fullWidth multiline minRows={3} label="复查结论" value={draft.note} onChange={e => change('note', e.target.value)} disabled={!!busy} /><EvidencePicker label="复查影像" value={draft.image} onChange={id => change('image', id)} workpointId={issue.workpoint_id} disabled={!!busy || !associationReady} /></>}
+              {canManage && independent && <><TextField fullWidth multiline minRows={3} label="复查结论" value={draft.note} onChange={e => change('note', e.target.value)} disabled={!!busy} /><EvidencePicker label="复查影像（可选）" value={draft.image} onChange={id => change('image', id)} workpointId={issue.workpoint_id} disabled={!!busy || !associationReady} /></>}
               {decision && canManage && independent && <Stack spacing={1.5} data-testid="measure-review-input">
                 <Alert severity="info">记录基线之后的观察区间，再独立核对批准净量。资源、作业日和费用为岗位复查输入；未知请留空，销项不等于改善证明。</Alert>
                 <TextField select fullWidth size="small" label="实施复查判断" value={observation.assessment} disabled={!!busy} SelectProps={{ SelectDisplayProps: { 'aria-label': '实施复查判断', 'aria-labelledby': undefined } }} onChange={e => setObservation(current => ({ ...current, assessment: e.target.value as DecisionReviewInput['assessment'] }))}><MenuItem value="insufficient_evidence">证据不足</MenuItem><MenuItem value="not_improved">未改善</MenuItem><MenuItem value="observed_improvement">发现同口径改善差异</MenuItem></TextField>

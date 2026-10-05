@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U08产值主表、冻结导出与人工正文保护已验证；继续U09a人工问题线索贯通，然后G1综合验收与G2",
+  "current_task": "U09a问题闭环移除强制照片门槛子步验证通过；继续采集文字线索到Issue幂等贯通及实际UI验收",
   "active_writer": "Codex (single writer)",
   "next_action": "完成默认产值主表、可选细节与人工正文重生成保留，接新冻结模型到UI/Excel/PDF并做真实API/PG浏览器联验，再推进U09a和G2",
   "next_upgrade_design": {
@@ -564,7 +564,7 @@
       },
       {
         "id": "U09a",
-        "status": "pending"
+        "status": "optional_photo_closure_backend_and_UI_guards_verified; capture_clue_conversion_and_real_UI_in_progress"
       },
       {
         "id": "U10a",
@@ -759,6 +759,13 @@
         "Real provider, physical device IME and field timing not verified; G2/U10 remain",
         "No production migration/import, demo seed, external sync or deployment"
       ],
+      "business_database_modified": false
+    },
+    "u09a_photo_policy_checks": {
+      "scope": "Existing Issue submit_review and close require their original handling/review notes and independent actors, not photographs; existing supplied-image identity/project/workpoint validation retained. Front guard aligns, image pickers optional, blank optional image fields omitted",
+      "backend": "23 issue closure/state/warning/owner regressions passed;3 existing dedicated-PG optional tests skipped; all existing state/version/foreign-image/self-review assertions retained. New no-photo return→round2 resubmit→independent close retains real actors/time and old handling audit",
+      "frontend": "TypeScript passed; actual IssueClosure UI/new native API run still pending with clue integration",
+      "limits": "Scoped substep only; U09a capture clue conversion, management queue and real API/browser closure still in progress; no schema/business changes",
       "business_database_modified": false
     }
   }

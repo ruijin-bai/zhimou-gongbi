@@ -359,8 +359,8 @@ class IssueService:
                 raise ValidationException("派发前必须指定项目内责任人")
             if action == "submit_review":
                 note = (values.get("rectification_note", issue.rectification_note) or "").strip()
-                if not note or not context["rectification_image_id"] or not context["discovery_image_id"]:
-                    raise ValidationException("提交复查前必须填写整改说明并上传发现、整改影像")
+                if not note:
+                    raise ValidationException("提交复查前请填写整改说明")
                 values.update(rectification_note=note, review_submitted_by=actor.id,
                               review_submitted_at=utcnow_naive(), review_note=None, review_image_id=None,
                               reviewed_by=None, reviewed_at=None)
@@ -373,10 +373,8 @@ class IssueService:
                 if not issue.review_submitted_by or not issue.review_submitted_at:
                     raise ValidationException("本轮缺少真实提交复查人，旧记录不能补签销项；请退回重新提交")
                 note = (values.get("review_note") or "").strip()
-                if not note or not values.get("review_image_id"):
-                    raise ValidationException("销项前必须填写复查结论并上传复查影像")
-                if not context["discovery_image_id"] or not context["rectification_image_id"]:
-                    raise ValidationException("本轮发现或整改影像不完整")
+                if not note:
+                    raise ValidationException("销项前请填写复查结论")
                 values.update(review_note=note, reviewed_by=actor.id, reviewed_at=utcnow_naive(), resolved_at=utcnow_naive())
             if action in {"return", "reopen"}:
                 values.update(round=int(issue.round) + 1, review_submitted_by=None, review_submitted_at=None,
