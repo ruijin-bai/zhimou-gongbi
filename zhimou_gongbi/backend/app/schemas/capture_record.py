@@ -39,6 +39,7 @@ class CaptureCreate(BaseModel):
     occurrence_date: date
     timezone: str | None = Field(None, max_length=100)
     image_ids: list[UUID] = Field(default_factory=list, max_length=100)
+    parse_run_id: UUID | None = None
 
     @model_validator(mode="after")
     def has_input(self):

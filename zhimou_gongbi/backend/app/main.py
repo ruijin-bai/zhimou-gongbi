@@ -69,10 +69,13 @@ async def lifespan(app: FastAPI):
     # T16：站内通知定时投递（默认关闭，由 OUTBOX_DISPATCH_ENABLED 决定；关闭时仍可手动补投）
     from app.services.outbox_scheduler import start_outbox_scheduler, stop_outbox_scheduler
     start_outbox_scheduler()
+    from app.services.ai_run_scheduler import start_ai_run_scheduler, stop_ai_run_scheduler
+    start_ai_run_scheduler()
 
     yield
 
     await stop_outbox_scheduler()
+    await stop_ai_run_scheduler()
     logger.info("👋 智眸·工笔 关闭")
 
 

@@ -34,6 +34,7 @@ from app.api.measure_decisions import router as measure_decisions_router
 from app.api.method_comparisons import router as method_comparisons_router
 from app.api.capture_records import router as capture_records_router, items_router as capture_items_router
 from app.api.historical_values import router as historical_values_router
+from app.api.ai_runs import router as ai_runs_router
 
 api_router = APIRouter()
 
@@ -72,6 +73,7 @@ api_router.include_router(method_comparisons_router, prefix="/method-comparisons
 api_router.include_router(capture_records_router, prefix="/capture-records", tags=["现场采集"])
 api_router.include_router(capture_items_router, prefix="/capture-items", tags=["采集关联"])
 api_router.include_router(historical_values_router, prefix="/historical-values", tags=["历史产值与期初"])
+api_router.include_router(ai_runs_router, prefix="/ai-runs", tags=["AI草稿与运行记录"])
 from app.api.progress import router as progress_router
 api_router.include_router(progress_router, prefix="/progress", tags=["物理进度基准"])
 from app.api.workbench import router as workbench_router

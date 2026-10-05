@@ -1,0 +1,32 @@
+from uuid import UUID
+from fastapi import APIRouter,Depends
+from app.dependencies import get_db
+from app.core.permissions import require_permission,assert_project_access
+from app.core.permission_codes import Permissions
+from app.core.exceptions import NotFoundException
+from app.models.project import Project
+from app.schemas.ai_run import CaptureAIRequest,AIBudgetUpdate
+from app.schemas.common import ApiResponse
+from app.services.ai_run_service import AIRunService
+
+router=APIRouter()
+
+@router.post('/capture')
+async def create_capture(data:CaptureAIRequest,db=Depends(get_db),user=Depends(require_permission(Permissions.DAILY_LOGS_CREATE))):
+    run=await AIRunService.create_capture(db,data,user)
+    return ApiResponse.success(data=await AIRunService.refreshed(db,run))
+
+@router.get('/budget/{project_id}')
+async def get_budget(project_id:UUID,db=Depends(get_db),user=Depends(require_permission(Permissions.DAILY_LOGS_CREATE))):
+    await assert_project_access(user,str(project_id),db)
+    project=await db.get(Project,str(project_id))
+    if not project: raise NotFoundException('项目不存在')
+    return ApiResponse.success(data=await AIRunService.budget(db,project))
+
+@router.put('/budget/{project_id}')
+async def put_budget(project_id:UUID,data:AIBudgetUpdate,db=Depends(get_db),user=Depends(require_permission(Permissions.COCKPIT_MANAGE))):
+    return ApiResponse.success(data=await AIRunService.update_budget(db,project_id,data,user))
+
+@router.get('/{run_id}')
+async def get_run(run_id:UUID,db=Depends(get_db),user=Depends(require_permission(Permissions.DAILY_LOGS_VIEW))):
+    return ApiResponse.success(data=await AIRunService.refreshed(db,await AIRunService.load(db,run_id,user)))

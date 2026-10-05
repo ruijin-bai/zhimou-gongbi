@@ -2,9 +2,9 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U10a人工主链与更正双截点软件验收通过；继续U04b共享AI提取/关联/质量提示",
+  "current_task": "U04b共享AI提取基础与实际失败回退验证已保存阶段检查点；继续成功集成及G2其余范围",
   "active_writer": "Codex (single writer)",
-  "next_action": "按07 AIC1/2/3实现项目隔离追加AI run、原话字段核验、≤3候选与失败人工回退，接手机草稿并验证；随后U07b/U09b/U10b",
+  "next_action": "继续U04b原生成功提取集成/追溯来源与数据质量回归；随后U07b冻结事实解释和产值报告AI、U09b按需图像线索与自动扫描、U10b。真实模型和独立参与者尚未验证，其他软件工作继续",
   "next_upgrade_design": {
     "version": "Astra-plan-v3",
     "completed_at": "2026-10-05",
@@ -572,7 +572,7 @@
       },
       {
         "id": "U04b",
-        "status": "pending"
+        "status": "shared_backend_AI_runs_budget_provenance_UI_and_real_failure_fallback_verified; native_success_and_real_model_evaluation_pending"
       },
       {
         "id": "U07b",
@@ -605,7 +605,7 @@
       "A14": "NOT RUN with real participants: empty equal task packs and paired observation executor prepared, no field times/understanding/benefits fabricated. Native source drill/return and desktop390 software behavior verified",
       "A15": "not_run",
       "A17": "Workbench module failures unknown and section retry, exact return/focus/as_of/fact_cutoff, late date response rejection, own scoped records and old mainline URLs passed; final cross-scope acceptance follows U10",
-      "A18": "047-051 dedicatedPG old row/foreign key/value/report preservation and unused rollback/used rollback refusal verified in prior scoped receipts; true duplicate/CAS pricing/opening/clue concurrency verified. No final business migration authorized or executed",
+      "A18": "047-052 dedicatedPG old row/foreign key/value/report preservation and unused rollback/used rollback refusal verified in scoped receipts; true duplicate/CAS pricing/opening/clue/AI request and 1-user/2-project concurrency verified. No final business migration authorized or executed",
       "A19": "Original workbook isolated451 periods/two openings/28 quantities, three reports submitted+intact; Excel/PDF/ZIP share frozen values and exact cents, three PDFs rendered/viewed, no historical diary/approval fabricated. Final business mapping/currency/conflict review outstanding",
       "A20": "Report contracts opening1000/prior800/current200+post100 = cum1100/annual300, overlap/synthetic excluded, history not double-add; actual original-source PG cum16209604.44/annual15882066.02 after net80 passed",
       "A21": "Default primary UI/Excel/PDF period-year-cumulative values passed; value-only/unknown-empty report submit no physical/photo/resource gate; 1440/390 real UI read-only and no overflow, optional details separate"
@@ -778,6 +778,18 @@
       "initial_failures": "missing dashboard return control fixed; viewer GET expected403 corrected to approved redacted-summary contract, raw/image/confirmation snapshot absence explicitly asserted",
       "screenshots": "latest desktop/mobile/own-clue/viewer viewed",
       "boundaries": "only dedicated isolated databases changed, no business migration or import; real AI/field timing not verified"
+    },
+    "u04b_shared_checks": {
+      "status": "verified_scoped_foundation_checkpoint; U04b and G2 not fully accepted",
+      "backend": "213 passed /1 existing conditional skip: capture AI contracts/manual capture/clue/joint provider/permissions/report text/mainline;21 capture AI cases rechecked after final scoped worker change",
+      "frontend": "162 units/types/full build passed;2 entries/211 reachable modules/50 chunks no cycles; final wording and draft-switch UI fixes native rechecked",
+      "postgres": "output/upgrade/u04b-ai-runs-pg.json: upgrade_u03_e1f93dbfb131424dade2740afa1716d7 on55439;052 old rows identical, empty downgrade passed, used trace downgrade refused/head retained; same key concurrent one run, alias zero reservation, changed body conflict, actor1/project2 actual concurrency",
+      "native_receipts": ["output/playwright/upgrade-capture-ai-real/2026-10-05T06-00-39-168Z/results.json", "output/playwright/upgrade-capture-real/2026-10-05T05-52-26-054Z/results.json"],
+      "native": "3 real API/PG/native cases:1440/390 unavailable AI with actual response loss/reload same request key/manual once, viewer raw-run403 and technician budget write403; native manager quota disable still manual submit. Original4 no-photo/offline/legacy cases passed. Dedicated DB upgrade_ui_67ae585304d348d096525436f82a409b; no page errors",
+      "initial_failures": "numeric regex wrongly treated adjacent Chinese as identifier boundary fixed; budget role fixture exposed P6 privilege mismatch, isolated AI budget reuses existing cockpit management permission scoped by project; first budget browser test used legacy redirect URL, corrected to current /settings/project",
+      "screenshots": "native mobile fallback and desktop budget viewed; no fake model success",
+      "remaining": "native successful model-wire integration, whole U04b quality/provenance scope and true independent evaluation; real provider unavailable in dedicated fixture is explicit, not a pass for model accuracy. U07b/U09b/U10b continue",
+      "boundaries": "no live provider called by native failure checks; synthetic contract outputs clearly test-only; only dedicated PG databases changed; no business import/migration, push, merge or deploy"
     },
     "u10a_integrated_checks": {
       "status": "manual_mainline_software_verified; field measurements not run",

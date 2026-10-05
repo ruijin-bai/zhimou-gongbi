@@ -22,6 +22,14 @@ class MultimodalResponseError(ValueError):
     """供应商返回内容不符合联合视觉响应约定。"""
 
 
+@dataclass(frozen=True)
+class TextCompletion:
+    content: str
+    usage: Optional[Dict[str, int]] = None
+    model: Optional[str] = None
+    finish_reason: Optional[str] = None
+
+
 # 产品自己的成本/内存边界，较供应商协议上限保守；不是模型能力声明。
 MAX_JOINT_IMAGES = 16
 MAX_JOINT_IMAGE_BYTES = 8 * 1024 * 1024
@@ -309,6 +317,14 @@ class AIRecognitionProvider(ABC):
         temperature: float = 0.3,
         json_object: bool = True,
     ) -> str:
+        result = await self.complete_text_result(prompt, system, max_tokens=max_tokens,
+            temperature=temperature, json_object=json_object)
+        return result.content
+
+    async def complete_text_result(
+        self, prompt: str, system: Optional[str] = None, *, max_tokens: int = 1500,
+        temperature: float = 0.3, json_object: bool = True,
+    ) -> TextCompletion:
         """纯文本补全（不传图片）。
 
         与视觉识别走同一套供应商配置（base_url/key/model），失败即抛错，
@@ -342,4 +358,14 @@ class AIRecognitionProvider(ABC):
             response = await client.post(self.text_endpoint(), headers=self.text_headers(), json=payload)
             response.raise_for_status()
             result = response.json()
-        return result["choices"][0]["message"]["content"]
+        choice = result["choices"][0]
+        content = choice["message"]["content"]
+        if not isinstance(content, str):
+            raise ValueError("文本供应商返回格式错误")
+        raw_usage = result.get("usage")
+        usage = None
+        if isinstance(raw_usage, dict):
+            values = {key: raw_usage[key] for key in ("prompt_tokens", "completion_tokens", "total_tokens")
+                if type(raw_usage.get(key)) is int and raw_usage[key] >= 0}
+            usage = values or None
+        return TextCompletion(content, usage, result.get("model"), choice.get("finish_reason"))

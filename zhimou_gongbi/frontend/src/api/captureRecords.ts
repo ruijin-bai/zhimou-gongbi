@@ -3,7 +3,7 @@ import type { CaptureAction, CaptureCandidate, CaptureCreate, CaptureItemInput, 
 export class CaptureApiError extends Error {
   constructor(message: string, public status = 0) { super(message) }
 }
-async function request<T>(token: string, path: string, method = 'GET', body?: unknown): Promise<T> {
+export async function captureRequest<T>(token: string, path: string, method = 'GET', body?: unknown): Promise<T> {
   let response: Response
   try {
     response = await fetch(`/api/v1${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -13,6 +13,7 @@ async function request<T>(token: string, path: string, method = 'GET', body?: un
   if (!response.ok || result?.code !== 200) throw new CaptureApiError(result?.message || `受理状态未确认 (${response.status})`, response.status)
   return result.data
 }
+const request = captureRequest
 export const captureApi = {
   confirmClue: (token: string, itemId: string, body: { expected_record_version: number; request_id: string; title: string; risk_level: 'low' | 'medium' | 'high' | 'critical' }) => request<CaptureRecord>(token, `/capture-items/${itemId}/confirm-clue`, 'POST', body),
   get: (token: string, id: string) => request<CaptureRecord>(token, `/capture-records/${encodeURIComponent(id)}`),

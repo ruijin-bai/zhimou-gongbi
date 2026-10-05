@@ -38,7 +38,7 @@ def item_view(item):
         "workpoint_id": str(item.workpoint_id) if item.workpoint_id else None,
         "location_text": item.location_text, "process": item.process, "description": item.description,
         "quantity": str(item.quantity) if item.quantity is not None else None, "unit": item.unit,
-        "confirmation_snapshot": item.confirmation_snapshot,
+        "confirmation_snapshot": item.confirmation_snapshot, "field_origins": item.source_spans,
         "daily_log_id": str(item.daily_log_id) if item.daily_log_id else None,
         "issue_id": str(item.issue_id) if item.issue_id else None}
 
@@ -70,9 +70,13 @@ class CaptureService:
         if summary:
             for item in result["items"]:
                 item.pop("confirmation_snapshot", None)
+                item.pop("field_origins", None)
         else:
             result.update(raw_text=record.raw_text, image_ids=record.image_ids or [], input_channel=record.input_channel,
-                schema_version=record.schema_version, input_sha256=record.input_sha256)
+                schema_version=record.schema_version, input_sha256=record.input_sha256,
+                parse_run_id=str(record.parse_run_id) if record.parse_run_id else None)
+            for item, value in zip(items, result['items']):
+                value['field_origins'] = item.source_spans
         return result
 
     @staticmethod
@@ -122,7 +126,19 @@ class CaptureService:
             value = getattr(data, key)
             setattr(item, key, str(value) if key.endswith("_id") and value is not None else value)
         item.unit = normalize_unit(item.unit)
-        item.source_spans = None  # manual changes never borrow an AI citation
+        if item.source_spans:
+            origins = json.loads(json.dumps(item.source_spans))
+            for field, value in origins.get('fields',{}).items():
+                current = getattr(item,field)
+                equal = str(current) == str(value['proposed'])
+                if field=='unit': equal=normalize_unit(current)==normalize_unit(value['proposed'])
+                if field=='quantity' and current is not None and value['proposed'] is not None:
+                    from decimal import Decimal
+                    equal = current==Decimal(value['proposed'])
+                value.update(origin='ai_proposal' if equal else 'human_edit',accepted=str(current) if current is not None else None)
+            item.source_spans = origins
+        else:
+            item.source_spans = None
 
     @staticmethod
     async def revise(db, record, actor_id, action):
@@ -153,11 +169,23 @@ class CaptureService:
             raise NotFoundException("项目不存在")
         if data.timezone and data.timezone != project.timezone:
             raise ValidationException("施工日期时区须采用项目已配置的时区")
+        ai_run = None
+        if data.parse_run_id:
+            from app.services.ai_run_service import AIRunService
+            ai_run = await AIRunService.load(db, data.parse_run_id, user)
+            if not same(ai_run.project_id,project.id) or not same(ai_run.actor_id,user.id):
+                raise ForbiddenException('AI草稿不属于当前项目及编制人')
+            if ai_run.reused_run_id:
+                from app.models.ai_run import AIRun
+                ai_run = await db.get(AIRun,ai_run.reused_run_id)
+            if ai_run.state!='succeeded' or ai_run.capability!='capture_extract':
+                raise ValidationException('AI草稿尚无可用结果，请人工填写')
         record = CaptureRecord(project_id=project.id, created_by=user.id, client_record_id=data.client_record_id,
             raw_text=data.raw_text, input_channel=data.input_channel, input_sha256=key, creation_sha256=key,
             occurrence_date=data.occurrence_date, timezone=project.timezone,
             source_kind={"production": "real_capture", "demo": "demo"}.get(project.data_environment, "legacy_unknown"),
-            image_ids=[str(value) for value in data.image_ids], policy_version=POLICY)
+            image_ids=[str(value) for value in data.image_ids], policy_version=POLICY,
+            parse_run_id=ai_run.id if ai_run else None)
         try:
             async with _transition_savepoint(db):
                 db.add(record)
@@ -166,6 +194,22 @@ class CaptureService:
                 for index, fields in enumerate(data.items):
                     item = CaptureItem(record_id=record.id, item_index=index)
                     CaptureService.assign(item, fields)
+                    if ai_run:
+                        proposed = (ai_run.output or {}).get('items',[])
+                        original = proposed[index] if index < len(proposed) else {}
+                        origins = {}
+                        for field in ('kind','description','location_text','process','quantity','unit','work_task_id'):
+                            accepted_value = getattr(item,field)
+                            ai_value = original.get(field)
+                            equal = str(accepted_value) == str(ai_value)
+                            if field=='unit': equal = normalize_unit(accepted_value)==normalize_unit(ai_value)
+                            if field=='quantity' and accepted_value is not None and ai_value is not None:
+                                from decimal import Decimal
+                                equal = accepted_value == Decimal(ai_value)
+                            origins[field] = {'origin':'ai_proposal' if equal else 'human_edit',
+                                'proposed':ai_value,'accepted':str(accepted_value) if accepted_value is not None else None}
+                        item.source_spans = {'ai_run_id':str(ai_run.id),'input_sha256':ai_run.input_sha256,
+                            'fields':origins,'text_span':original.get('text_span') if data.raw_text==ai_run.input_snapshot['raw_text'] else None}
                     db.add(item)
                     items.append(item)
                 await CaptureService.validate_objects(db, record, items)
@@ -265,7 +309,8 @@ class CaptureService:
         log.capture_policy_version = POLICY
         log.source_kind = record.source_kind
         log.field_origin_snapshot = {"record_id": str(record.id), "record_version": record.version,
-            "item_id": str(item.id), "origin": "human", "actor_id": str(actor_id)}
+            "item_id": str(item.id), "origin": "human", "actor_id": str(actor_id),
+            "ai_proposal":item.source_spans}
         if submit:
             await DailyLogService.submit_daily_log(str(log.id), str(actor_id), db)
             item.state = "pending_review"

@@ -36,6 +36,7 @@ from app.models.capture_record import CaptureRecord, CaptureItem, CaptureRevisio
 from app.models.task_pricing import TaskPricingVersion, TaskPriceComponent
 from app.models.historical_value import HistoricalImportBatch, HistoricalPeriodValue, OpeningBalance, OpeningTaskQuantity
 from app.models.progress_basis import ProgressBasisVersion, TaskProgressWeight, PlanQuantityPoint
+from app.models.ai_run import AIRun, AIProjectBudget
 
 __all__ = [
     "Base",

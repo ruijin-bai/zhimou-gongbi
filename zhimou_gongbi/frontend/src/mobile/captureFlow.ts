@@ -35,7 +35,7 @@ export async function submitCapture(draft: LocalCaptureDraft, token: string, tra
   if (!state.createAttempt && !state.record) {
     state.createAttempt = { project_id: state.projectId, client_record_id: state.clientRecordId,
       occurrence_date: state.date, raw_text: state.rawText || null, input_channel: 'structured_form',
-      image_ids: state.imageIds, items: state.items.map(item => captureInput(item)) }
+      image_ids: state.imageIds, items: state.items.map(item => captureInput(item)), ...(state.parseRunId ? { parse_run_id: state.parseRunId } : {}) }
     state.status = 'pending_receipt'
     await persist()
   }

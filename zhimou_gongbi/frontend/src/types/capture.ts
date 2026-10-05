@@ -18,6 +18,7 @@ export interface CaptureItem extends CaptureItemInput {
   issue_id: string | null
 }
 export interface CaptureRecord {
+  parse_run_id?: string | null
   id: string
   project_id: string
   created_by: string
@@ -31,6 +32,7 @@ export interface CaptureRecord {
   items: CaptureItem[]
 }
 export interface CaptureCreate {
+  parse_run_id?: string | null
   project_id: string
   client_record_id: string
   occurrence_date: string
@@ -62,4 +64,6 @@ export interface LocalCaptureDraft {
   record?: CaptureRecord
   createAttempt?: CaptureCreate
   submitAttempt?: { recordId: string; body: CaptureAction }
+  parseRunId?: string
+  aiAttempt?: { body: { project_id: string; request_id: string; raw_text: string; occurrence_date: string; workpoint_id?: string | null }; fingerprint: string; runId?: string }
 }
