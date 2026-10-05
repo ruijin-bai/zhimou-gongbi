@@ -1,0 +1,1004 @@
+{
+  "schema_version": 2,
+  "updated_at": "2026-10-05",
+  "phase": "competition_product_deepening",
+  "current_task": "A08节点日历日子步通过，第三轮最终全回归执行，整理最终R/A对应与外部条件",
+  "active_writer": "Codex (single writer)",
+  "shared_ai_claim_budget_checks": {
+    "status": "verified substep",
+    "backend": "67 passed; Lagos midnight accounting, disabled/lowered quota and missing timezone durable zero-call refusal; retained capture/report regressions",
+    "native": "3 report protocol cases passed on actual isolated PG/API/UI with updated claim path",
+    "receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T07-07-17-486Z/results.json",
+    "scope": "actual-start day accounting plus pre-call policy check; no schema/business writes or true model accuracy claim"
+  },
+  "next_action": "读取最后全回归结果，保存覆盖表/当前状态与历史归档；独立评测/参与者/真实模型条件单列，禁止当整体AI验收",
+  "final_regression_lifecycle_checks": {
+    "status": "verified substep; migration guards and final complete regression still pending",
+    "scope": "AI app lifespans own scheduler/workers per running event loop. Repeated start does not duplicate within loop; stopping one app does not cancel/gather a different app's loop. Existing DB quota/claim/retry authority unchanged",
+    "checks": "136 passed: actual overlapping-loop lifecycle plus retained capture/budget/report/management/image protocol, reassessment/source visibility/report sources/task-center/measure decision tests; output/upgrade/scheduler-lifecycle-final-regression.log",
+    "authorized_contract_updates": "Two legacy photo-required assertions now positively test same valid independent no-photo closure with one attributable review, and no missing-photo data-gap. All invalid scope/owner/version/hash cases and actual unknown quantities remain asserted; latest user direction takes precedence over legacy mandatory-photo expectations",
+    "attachment_checks": "80 HTTP/private original/byte SHA/project scope/independent review tests passed with a new short temp root; output/upgrade/final-attachment-short-path-regression.log. One short-path probe passed first. No attachment code/assertion changes; old long path failures retained",
+    "initial_failures": "First broad log62 failures retained. Lifecycle-targeted first run85 passed/1 legacy missing-photo warning assertion failed, corrected to approved no-photo contract before136 final pass; no skipping failures",
+    "boundary": "Only synthetic isolated test databases/temp originals, no provider calls or business data. New migrations and final all-suite result are not yet accepted"
+  },
+  "report_context_freeze_checks": {
+    "status": "software substep verified; full backend regression failures being resolved",
+    "scope": "New report-context-v1 compiles project/code/workpoint names, timezone/source environment, internal-value-weekly-v1 or internal-value-monthly-v1 and report-ledger-v2 into the hashed immutable value snapshot. UI/Excel/PDF read same context; later configuration edits do not rename original exports. No legacy backfill or claim of historical project configuration",
+    "backend": "42 related passed; retained actual/history/source/revision/manual-text/field-note assertions; both report kinds mutate current project/timezone/environment after freeze and retain compiled export names/metadata. Legacy renderer unchanged and frozen unknown names cannot fall back to current values",
+    "frontend": "170 units/types/full build passed,224 reachable modules/51 chunks no cycles",
+    "native_receipt": "output/playwright/upgrade-report-field-notes-real/2026-10-05T11-19-40-329Z/results.json",
+    "native": "3 actual owned PG/API/UI1440/390 passed with explicit timezone/template/environment/code, old reports/task actuals/Issues unchanged, no page errors; submitted old and new disposition versions intact",
+    "exports": "same directory exports-verified.json:2 reports,35 field notes each,5 file hashes/exact ledger each,1-page PDF each; frozen project/timezone/template in Excel/PDF, source verdict intact; both pages and desktop/mobile main panel viewed",
+    "initial_failure": "Screenshot tried body pane while source tab active; explicit return to body and wait visible fixed test only, previous failed receipt retained",
+    "full_regression_first": "output/upgrade/final-backend-regression.log:2026 passed/62 failed/65 skipped/9 live deselected in305.87s. No live API tests. Related software gates are not overall acceptance; failures now being diagnosed",
+    "limits": "Only owned isolated DB/new report versions; no provider call, migration, real business writes or new report review"
+  },
+  "u10b_evaluation_tools_checks": {
+    "status": "software tools verified; real independent evaluation and role measurements not run",
+    "scope": "Explicit offline input manifest only, no implicit raw-file/DB/env/network/model access; original group SHA frozen split, unique independent cases and capability versions, independent operator-declared labels. Separate model/submitted/reviewed quantities and errors, Top1/Top3 and wrong prefills; observable category/subject-rule confusion and missed categories, quality/narrative independent judgments, recorded timings/usage/actual bill with unknown preserved. Human confirmation/redo excluded from automatic completion; official scoped denominator must reconcile before >=75% output",
+    "backend": "58 passed: new evaluation tests plus retained strict T12 scoring and automatic scan contracts; 4 paired measurement tests passed via unittest discover. Earlier invocation missing test filename/import path corrected, no assertion removal",
+    "role_pack": "output/upgrade/u10b-role-task-pack-frozen-v2.json: four explicitly synthetic task materials, answer keys and hashes; actual tested old/new software versions required before observations; same-person frozen pairs and both order patterns with >=3 complete field and >=3 management task packs. output/upgrade/u10b-role-measurement-not-run.json has no participants or invented observations",
+    "empty_evaluation": "output/upgrade/u10b-evaluation-not-evaluable.json: selected0, no accuracy/time/cost/company rate; preceding frozen empty label pack retained; tool provides current template without executing sources",
+    "scan_conditions": "New successful scans append scan-conditions-v1 subject_id/rule_code/rule_version/violating-normal-unknown from actual frozen predicate; old runs not reconstructed. Real dedicated PG55439 upgrade_u03_425cf1d4b0e249878ecfd7c5905ed46f has10 frozen conditions, concurrent one run/worker, continued original warning/outbox and old facts/reports unchanged; old rows identical, empty downgrade passed, used downgrade refused at055",
+    "postgres_receipt": "output/upgrade/u09b-scans-pg-upgrade_u03_425cf1d4b0e249878ecfd7c5905ed46f.json",
+    "native_receipt": "output/playwright/upgrade-scans-real/2026-10-05T11-05-10-853Z/results.json",
+    "native": "6 actual owned PG/API/UI1440/390 cases passed with condition schema/readback/equal continued conditions and all-expired conditions unknown; no page errors, original actuals/reports unchanged, source screenshots viewed; per-run new synthetic plan retained, policy restored",
+    "initial_failures": "PG added assertion initially used nonexistent run_id corrected to actual ids[0]; prior failed database/log retained. First native replay correctly continued old plan warning, cascading absent first receipt fixed by new synthetic plan per execution and archived metadata; old rows and assertions retained",
+    "limits": "No real-model performance/business certification or participant observations. Offline declared identities are not authenticated and labels not independently certified by software. Need authorized real model/materials, independent labels, field participants and official company denominator; actual business migration/import awaits user review. No push/merge/deploy"
+  },
+  "report_field_notes_checks": {
+    "status": "software substep verified; independent model and field evaluation pending",
+    "scope": "accepted unlinked/activity text and pending/registered/not-registered text/image observations frozen by occurrence day or explicit AI receipt local day and cutoff; draft/unmatched quantities excluded. Raw immutable model runs and separate human decisions, no quantity release or guessed approval; production excludes demo/synthetic notes, other environments explicitly label provenance",
+    "backend": "87 related passed; final8 new cases cover previous accepted revision at cutoff, image local midnight, confirm/reject before/after cutoff and old/new integrity, production exclusion, period/workpoint, unknown timezone still submit, literal spreadsheet formula text and server-qualified AI facts. Existing source/revision/authority assertions retained",
+    "frontend": "170 units, types and final full build passed;224 reachable modules/51 chunks without cycles; collapsed per-class details and frozen IDs, viewer counts only, current Issue/image links with navigation guard",
+    "native": "3 passed actual owned PG/API/UI1440/390: no-photo accepted note/clue and unmatched quantity, original immutable model/decision sources, readonly counts/raw absence, separate human disposition and new report revision. Old report snapshots, task-center actuals and Issue list unchanged; no page errors",
+    "receipt": "output/playwright/upgrade-report-field-notes-real/2026-10-05T10-15-08-346Z/results.json",
+    "exports": "same directory exports-verified.json:2 submitted report versions,31 classified notes each,5 packaged file SHA each, exact ledger.json, source verdict intact; dedicated Excel detail rows,1-page value-first PDF each rendered and visually checked",
+    "screenshots": "source desktop/mobile/counts viewed; readonly rescreenshot hides sticky app header only during capture to keep component readable, no product state change",
+    "initial_failures": "test used nonexistent clue-service method and wrong exception type corrected to real contracts; submitted regenerate correctly409 so test creates revision; nested summary strict locator corrected, prior failed receipts retained",
+    "boundary": "only owned isolated database, no migration, no provider call, business database unchanged; historical source and original receipts retained. Whole G2, real labels and field measurement not accepted"
+  },
+  "u07b_report_runs_checks": {
+    "status": "report narrative software substep verified; management explanation and whole G2 pending",
+    "backend": "87 passed / 1 existing conditional skip; original scope, frozen source and manual text assertions retained",
+    "frontend": "164 units, types and full build passed; 214 reachable modules and 51 chunks without cycles",
+    "native": "3 passed at 1440/390; actual API/PG, dropped creation response + same key after reload, unchanged frozen amounts/manual body, explicit optional adoption, viewer run403 and create technician403, submitted immutable; screenshots viewed",
+    "receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T06-59-10-764Z/results.json",
+    "provider_scope": "local synthetic HTTP protocol fixture only; not actual model accuracy, cost or independent business evaluation",
+    "runtime": "dedicated PG55439 upgrade_ui_6389e41aabbf466489ebfb6a7d8f6552 resumed at052 without seed or migration; old reports and failed receipts retained; business DB unchanged",
+    "catalogue": "prioritized value/physical, maximum60 fact excerpts/20 complete measurement IDs/20KB model context; full frozen validation context retained; no unprovided references; missing complete value distinct from subtotal",
+    "limits": "AIC5, U09b and U10b pending; true provider/independent participants and final business enablement not verified/executed"
+  },
+  "u07b_frozen_catalogue_checks": {
+    "status": "substep_verified; shared run and UI integration pending",
+    "backend": "45 passed (14 new boundary cases and 31 retained report narrative regressions)",
+    "scope": "immutable value-report-v1 period/year/cumulative and known-subtotal identity; confirmed physical basis/version/date/coverage and same-date gap; deterministic rendering and source hash/scope validation",
+    "limits": "No live model calls, new approval, business writes or forecast. No weights does not gate value narrative. Whole U07b/U09b/U10b and true independent evaluation remain."
+  },
+  "next_upgrade_design": {
+    "version": "Astra-plan-v3",
+    "completed_at": "2026-10-05",
+    "approval_status": "approved_by_user_20261005",
+    "implementation_authorized": true,
+    "historical_value_handoff": "docs/upgrade/08-value-report-and-opening-import.md; user paths referenced only, inputs not parsed; historical opening plus subsequent actual increments in G1; no photo requirement; no import executed",
+    "field_reporting_direction": "user_confirmed: human reporting and existing review; optional photos and attachments; no extra attestation, field confirmation, missing-evidence tasks or independent report review",
+    "v2_document_checks": "links, JSON, code fences, requirements/acceptance coverage and docs-only diff checked; application tests not rerun",
+    "source_baseline": "64b12b99573c1736c79d2ca6876bc800e77a001f",
+    "planning_branch": "codex/astra-upgrade-design-20261004",
+    "entry": "docs/upgrade/00-review.md",
+    "handoff": "docs/upgrade/05-sol-handoff.md",
+    "evidence": "docs/upgrade/evidence/audit-summary.json",
+    "checks": {
+      "isolated_backend": "44 passed",
+      "mobile_synthetic_ui": "1 passed at 390px",
+      "mainline_synthetic_ui": "0 passed / 2 failed; second diary image selection differs from fixture expectation",
+      "frontend_targeted": "41 passed / 1 test file failed; missing @alloc/quick-lru",
+      "typescript_direct_local": "passed",
+      "week_helper": "7 cases and ReportPage guard passed",
+      "full_build": "not rerun; baseline dependency failure remains",
+      "remote_main": "read-only verified f76147896c288d2a386c4ce3c10b8ce87a9b5ea6"
+    },
+    "boundaries": "Documents only. No application code changes, real data access/mutation, seed, model calls, migration, push, merge or deployment. No true-project, accuracy or usability-effect acceptance."
+  },
+  "evidence_citation_workflow": {
+    "verified_at": "2026-10-04",
+    "status": "locally_verified; independent review pending",
+    "scope_root": "zhimou_gongbi/frontend",
+    "file_scope": [
+      "src/components/dailyLog/EvidenceReviewPanel.tsx",
+      "src/pages/DailyLogEditPage.tsx",
+      "tools/e2e/frontend-evidence-review.mjs"
+    ],
+    "changes": "核查引用导航遵守未保存保护并保留来源，返回展开原核查记录；缺失记录不替代。固定引用匹配对象、种类、版本与摘要，缺失明确提示。打开日报比对核查时保存版本与当前版本；批准实绩携带发布修订，未知不补零。历史失败可只重读记录，失败后仍按原岗位权限人工处理。",
+    "checks": {
+      "full_evidence_browser": 27,
+      "additional_actual_entry_browser": 2,
+      "unique_evidence_browser_total": 29,
+      "new_product_cases": 13,
+      "daily_workflow_regression": 8,
+      "frontend_unit": 139,
+      "type_build_reachability": "passed; 2 entries and 189 modules",
+      "chunk_cycles": "none across 47 chunks",
+      "actual_diff_and_scope": "reviewed; prior work preserved",
+      "tracked_private_path_guard": "passed (path only)",
+      "desktop_and_390_screenshots": "viewed"
+    },
+    "browser_scope": "Real React; every API intercepted, external origins blocked, service workers disabled. Model generation and saves occur only in synthetic receivers; no real database or model requests.",
+    "receipt": "output/playwright/evidence-workflow/verification.json (ignored local receipt with source hashes and exact result paths; initial failed assertions preserved)",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
+    "limitations": "Local software behavior only; independent human review and real business evidence pending. Model protocol, engineering quantities and independent approval rules unchanged. AI comparison untouched."
+  },
+  "daily_task_workflow": {
+    "verified_at": "2026-10-04",
+    "status": "locally_verified; independent review pending",
+    "scope_root": "zhimou_gongbi/frontend",
+    "file_scope": [
+      "src/components/ledger/TaskCenterPanel.tsx",
+      "src/pages/DailyLogCreatePage.tsx",
+      "src/pages/DailyLogEditPage.tsx",
+      "src/components/dailyLog/DailyLogWorkbench.tsx",
+      "src/pages/ReviewDeskPage.tsx",
+      "tests/constructionTasks.e2e.mjs"
+    ],
+    "changes": "任务进入新建日报、复用已有同任务日报与显式改选分项保留来源；管理岗位的日报/复核往返保留原日报及任务截点，技术员保留自己的日报列表入口。来源办理的提交成功后停留只读详情；状态受理回执先锁定待复核，详情刷新失败不会回到可编辑草稿。待复核不等于批准实绩，手机复核按钮另起一行。原岗位权限、任务归属、数量、保存保护、独立审批与无来源提交去首页的行为不变。",
+    "checks": {
+      "construction_task_browser_total": 27,
+      "new_daily_workflow_browser": 8,
+      "new_browser_after_final_mobile_layout": 8,
+      "frontend_unit": 139,
+      "type_build_reachability": "passed; 2 entries and 189 reachable modules",
+      "chunk_cycles": "none across 47 chunks",
+      "actual_diff_and_scope": "reviewed; previous local work preserved",
+      "tracked_private_path_guard": "passed (path only)",
+      "desktop_and_390_screenshots": "viewed"
+    },
+    "browser_scope": "Real React frontend; every API intercepted with explicit synthetic responses, write receiver or rejection; external origins blocked and service workers disabled. No business database or real model requests.",
+    "receipt": "output/playwright/daily-task-flow/verification.json (local ignored artifacts; full summary and final P02 summary retained)",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
+    "limitations": "No independent human review, real project accuracy, business effects or overall product acceptance. No AI comparison changes."
+  },
+  "product_workflow_navigation": {
+    "verified_at": "2026-10-04",
+    "status": "locally_verified; independent review pending",
+    "file_scope": [
+      "src/components/ledger/TaskCenterPanel.tsx",
+      "src/components/ledger/TaskEvidenceChain.tsx",
+      "src/components/p6/P6RiskPanel.tsx",
+      "src/components/decision/MeasuresComparisonPanel.tsx",
+      "src/components/decision/MeasureDecisionDetail.tsx",
+      "src/components/decision/MeasureDecisionWorkspace.tsx",
+      "tools/e2e/p6-triage-ui.mjs",
+      "tools/e2e/task-evidence-story.mjs"
+    ],
+    "scope_root": "zhimou_gongbi/frontend",
+    "changes": "任务至P6/再次证据核对/协调办理保留原入口、任务集合、焦点、页码和精确截点；责任办理返回展开原决定，缺失不替代；390px直接选方案并压缩任务五环节导航，沿用原计算与门槛。",
+    "checks": {
+      "product_browser": 7,
+      "existing_responsibility_and_draft_browser": 33,
+      "existing_measure_browser": 7,
+      "task_evidence_browser_after_mobile_compaction": 12,
+      "frontend_unit": 139,
+      "type_build_reachability": "passed",
+      "chunk_cycles": "none across 47 chunks",
+      "actual_diff_and_scope": "reviewed; pre-existing changes preserved",
+      "tracked_private_path_guard": "passed (path only)"
+    },
+    "browser_scope": "Real frontend; all API responses and writes explicitly intercepted with synthetic fixtures; external requests blocked; no database or model calls.",
+    "receipt": "output/playwright/product-workflow-2026-10-04/verification-final.json (local ignored artifacts; previous receipt preserved)",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
+    "limitations": "No independent human review, real project accuracy, business effects or overall product acceptance. AI method comparison unchanged."
+  },
+  "goal_scope_override": {
+    "effective_at": "2026-10-04",
+    "authority": "latest direct user instruction overrides the initial active-goal wording",
+    "prior_user_request_verified": "2026-10-01 09:04/11:17: role-visible product usability and real value before internal code optimization; 14:09: P6/BOQ integration and deferred effects/deliverables",
+    "product_goal": "把智眸工笔做成现场、复核、审批、责任和管理岗位实际可用的施工管理产品；P6为计划主线、稳定施工任务为事实归属、清单为数量和计价依据。竞赛优先级用于选择真实业务价值高的产品改进。",
+    "excluded_from_current_development": [
+      "AI方法对照与评测展示开发",
+      "装饰性竞赛演示功能",
+      "真实项目资料和业务核定",
+      "实测成效与参赛终稿/PPT/视频/外部提交"
+    ],
+    "preservation": "不删除既有AI核查、方法评测或其他已验收功能；本轮不修改方法对照模块。"
+  },
+  "controller_role": "Codex直接实施；每个工作副本一个写入者",
+  "worker_role": "none (direct implementation)",
+  "github_collaboration": {
+    "verified_at": "2026-10-03",
+    "repository": "ruijin-bai/zhimou-gongbi",
+    "private": true,
+    "default_branch": "main",
+    "merge_method": "merge commit only; auto merge disabled",
+    "update_branch_button": true,
+    "delete_branch_on_merge": true,
+    "actions_sources": "GitHub-owned only; existing workflows compatible",
+    "actions_default_token": "read; cannot approve PR reviews",
+    "private_fork_workflows": false,
+    "fork_write_tokens_and_secrets": false,
+    "dependabot_alerts": true,
+    "task_labels": "4 status labels and 2 shared-scope labels",
+    "main_protection": "unavailable: branch protection and rulesets HTTP403 require eligible paid plan",
+    "enforced_peer_review_and_ci": false,
+    "invitation_owner": "user; no invitations sent by Codex",
+    "pending_invitations_at_verification": 0,
+    "settings_receipts": ".runtime/github-collaboration",
+    "application_code_pushed_or_merged": false
+  },
+  "migration_head": "046_measure_decisions (owned isolated PG verified; original business DB unchanged at recorded 036)",
+  "local_runtime_frontend": "b8569600a1919d6733604dd8730342ee7d1f4ca4",
+  "local_runtime_backend": "8d924fbff917cfdd6552b916f9cca1d1104f2cf3",
+  "codex_development_runtime": {
+    "source_commit": "f76147896c288d2a386c4ce3c10b8ce87a9b5ea6",
+    "frontend_url": "http://127.0.0.1:3111",
+    "backend_port": 8111,
+    "postgres_port": 55433,
+    "migration_head": "046_measure_decisions",
+    "verified_at": "2026-10-03",
+    "readiness": "frontend proxy and backend HTTP200 ready/app ok/db ok",
+    "business_data": "empty development database: projects/images/daily_logs=0; one bootstrap admin",
+    "external_ai_calls": false,
+    "process_records": ".runtime/team/backend-process.json and frontend-process.json",
+    "status_scope": "verified at startup; probe again before assuming services remain online"
+  },
+  "task_evidence_presentation": {
+    "verified_at": "2026-10-03",
+    "status": "locally_verified; independent review pending",
+    "branch": "codex/owner-task-evidence-story",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
+    "file_scope": [
+      "zhimou_gongbi/frontend/src/components/home/ExecutiveHome.tsx",
+      "zhimou_gongbi/frontend/src/components/home/ManagerHome.tsx",
+      "zhimou_gongbi/frontend/src/components/ledger/TaskCenterPanel.tsx",
+      "zhimou_gongbi/frontend/src/components/ledger/TaskEvidenceChain.tsx",
+      "zhimou_gongbi/frontend/src/utils/taskEvidencePresentation.ts",
+      "zhimou_gongbi/frontend/src/pages/project-control/ProjectControlPages.tsx",
+      "zhimou_gongbi/frontend/tests/taskEvidencePresentation.test.ts",
+      "zhimou_gongbi/frontend/tests/constructionTasks.e2e.mjs",
+      "zhimou_gongbi/frontend/tools/e2e/task-evidence-story.mjs"
+    ],
+    "checks": {
+      "frontend_unit": 139,
+      "readonly_browser_scenarios": 12,
+      "existing_task_regression": 19,
+      "type_build_reachability_chunk_cycles": "passed",
+      "tracked_private_path_guard": "passed (path check only)",
+      "diff_scope": "reviewed; prior document changes preserved"
+    },
+    "browser_scope": "real frontend with all API requests intercepted using synthetic responses; no business database or external model calls",
+    "evidence_directory": "output/playwright/task-evidence-story (local ignored artifacts)",
+    "runtime_repair": "verified owning process tree; restarted only this workspace 3111 frontend via team.ps1 after Vite dependency 504; backend/database/old workspace untouched",
+    "limitations": "no independent human review, real project acceptance, engineering accuracy, actual benefits or competition submission"
+  },
+  "task_states": {
+    "T00": "accepted",
+    "T01": "accepted",
+    "T02": "accepted",
+    "T03": "accepted",
+    "T04": "accepted",
+    "T05": "accepted",
+    "T06": "accepted",
+    "T07": "accepted",
+    "T08": "accepted",
+    "T09": "accepted",
+    "T10": "accepted",
+    "T11": "accepted",
+    "T12": "accepted",
+    "T13": "accepted",
+    "T14": "accepted",
+    "T15": "accepted",
+    "T16": "accepted",
+    "T17": "pending",
+    "T18": "partial",
+    "T19": "pending"
+  },
+  "blockers": [
+    {
+      "task": "T17",
+      "kind": "needs-real-pilot-evidence",
+      "detail": "真实试点未验收；须有真实岗位使用、授权脱敏资料和完整报告周期，不能用合成接收器/历史回放代替。",
+      "verified": true
+    },
+    {
+      "task": "T18",
+      "kind": "needs-real-second-project",
+      "detail": "已有合成第二配置技术证据，真实推广、配置手册和真实成本证据仍待补。",
+      "verified": true
+    },
+    {
+      "task": "T19",
+      "kind": "delivery-gap",
+      "detail": "原始三份材料路径及设计依据已有，可继续准备终稿/PPT/视频脚本/手册；真实效果与最终版本证据需补，外部提交须明确授权。",
+      "verified": true
+    }
+  ],
+  "pending_external_facts": [
+    "最新复选/决赛提交期限、演示时长及外部提交授权",
+    "真实岗位持续使用、授权脱敏影像及P6基线/日历、业务复核人、完整报告周期",
+    "独立真实样本标签、官方预警准确率分母、实测前后效益与真实成本",
+    "正式App真实模型业务链及授权外部通知目标/回执",
+    "真机相机和现场弱网、真实第二项目推广与配置实施记录",
+    "独立10月2日快照副本已授权恢复并启用046；原库仍036，正式原库升级与重启未授权。快照跨媒体业务时点、335条原图缺文件与真实业务判断继续后置。"
+  ],
+  "real_provider_accepted": true,
+  "full_competition_goal_complete": false,
+  "evidence_index": "docs/ACCEPTANCE.md",
+  "previous_full_status_archive": "documents-before-cleanup-20261003T153544Z-collaboration.zip",
+  "history_policy": "Previous exact STATUS, including unsaved R36 fields, is preserved in the verified local document archive.",
+  "shared_code_base_commit": "969a6a1bea6dd0bd1733e8dd38384dc7a8818237",
+  "shared_backend_source": "8d924fbff917cfdd6552b916f9cca1d1104f2cf3",
+  "latest_verified_code_commit": "7e76758c907ff40b53f000943b18a7d54efbc482",
+  "latest_ci_run": 37134300698,
+  "real_provider_acceptance_scope": "Real company provider with two synthetic images only; native application real-model business flow not verified.",
+  "latest_local_evidence_commit": "defcd96",
+  "report_source_workflow": {
+    "verified_at": "2026-10-04",
+    "status": "locally_verified; independent review pending",
+    "scope_root": "zhimou_gongbi/frontend",
+    "file_scope": [
+      "src/pages/ReportPage.tsx",
+      "src/components/report/ReportSourcesPanel.tsx",
+      "src/pages/DailyLogEditPage.tsx",
+      "tools/e2e/report-source-workflow.mjs"
+    ],
+    "changes": "报告引用往返保留原报告、原任务集合、期间和精确截点；日报显示报告保存版本与当前版本差异，批准实绩携带发布修订。来源清单与核验独立读取，错误、异报告结果、数量不一致和空清单不误报通过；只读重试保留有效数据。手机逐项显示来源；旧版本迟到响应不能覆盖新选择；导航遵守未保存保护。",
+    "checks": {
+      "report_source_browser": 18,
+      "evidence_citation_regression": 13,
+      "frontend_unit": 139,
+      "type_build_reachability": "passed; 2 entries and 189 modules",
+      "chunk_cycles": "none across 47 chunks",
+      "actual_diff_and_scope": "reviewed; prior work preserved",
+      "tracked_private_path_guard": "passed (path only)",
+      "desktop_and_390_screenshots": "viewed"
+    },
+    "receipt": "output/playwright/report-workflow/verification.json",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
+    "limitations": "Synthetic API software verification only. No real database/model use, production acceptance or independent human review; approval, quantity and backend protocols unchanged."
+  },
+  "stored_narrative_source_workflow": {
+    "verified_at": "2026-10-04",
+    "status": "locally_verified; independent review pending",
+    "scope_root": "zhimou_gongbi/frontend",
+    "file_scope": [
+      "src/pages/ReportPage.tsx",
+      "src/components/report/ReportEditor.tsx",
+      "src/components/report/AINarrativePanel.tsx",
+      "src/components/report/NarrativeClaimSources.tsx",
+      "src/utils/narrativeGrounding.ts",
+      "tests/narrativeGrounding.test.ts",
+      "tools/e2e/frontend-narrative-grounding.mjs",
+      "tools/e2e/report-source-workflow.mjs"
+    ],
+    "changes": "已保存建议回查纳入正文未保存保护；直达对应日报或施工任务，量值按明确任务与冻结截点回查；返回保留当前报告期间、范围、版本和原任务来源。明示当前业务记录不能替代本报告冻结依据；无明确单对象的引用标为查看当前账本，未宣称回到冻结记录。采纳、币种、工程量和岗位规则不变。",
+    "checks": {
+      "full_app_report_and_narrative_browser": 25,
+      "report_source_cases": 18,
+      "new_stored_narrative_cases": 7,
+      "narrative_component_regression": 12,
+      "frontend_unit": 139,
+      "type_build_reachability": "passed; 2 entries and 189 modules",
+      "chunk_cycles": "none across 47 chunks",
+      "actual_diff_and_scope": "reviewed; prior work preserved; no backend changes",
+      "tracked_private_path_guard": "passed (path only)",
+      "desktop_and_390_screenshots": "viewed"
+    },
+    "receipt": "output/playwright/report-workflow/narrative-verification.json",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
+    "limitations": "No real model calls, business database mutation, engineering accuracy or independent human acceptance."
+  },
+  "management_role_product_workflow": {
+    "verified_at": "2026-10-04",
+    "status": "locally_verified; independent review pending",
+    "scope_root": "zhimou_gongbi/frontend",
+    "file_scope": [
+      "src/components/home/ManagerHome.tsx",
+      "src/components/home/ExecutiveHome.tsx",
+      "tools/e2e/role-home-workflow.mjs",
+      "tools/e2e/p6-triage-ui.mjs"
+    ],
+    "changes": "首页复核队列与整改统计独立读取、独立重试；一侧失败仍可用另一侧，未知影像/逾期数量不补零，项目切换和迟到响应不沿用旧值。手机预警逐项显示严重程度、责任人、期限、状态和跟进动作；桌面表格保留。两管理岗位计划入口直达P6节点核对。联验管理入口至任务/P6/措施草案/责任办理再到冻结报告、原日报及原任务的往返，保存决定仍明确尚无独立实施复查。",
+    "checks": {
+      "role_home_browser": 16,
+      "integrated_manager_pipeline_browser": 2,
+      "frontend_unit": 139,
+      "type_build_reachability": "passed; 2 entries and 189 modules",
+      "chunk_cycles": "none across 47 chunks",
+      "actual_diff_and_scope": "reviewed; prior work preserved; no backend or dependency changes",
+      "tracked_private_path_guard": "passed (path only)",
+      "desktop_and_390_screenshots": "viewed"
+    },
+    "receipt": "output/playwright/role-product-workflow/verification.json",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
+    "limitations": "Pipeline proves creation and return through responsibility, not completed implementation or independent review. Page explicitly retains no-independent-review status. Real business and effects are deferred."
+  },
+  "decision_review_workflow": {
+    "verified_at": "2026-10-04",
+    "status": "locally_verified; independent review pending",
+    "file_scope": [
+      "zhimou_gongbi/frontend/src/components/decision/MeasureDecisionDetail.tsx",
+      "zhimou_gongbi/frontend/src/components/issue-warning/IssueClosureDialog.tsx",
+      "zhimou_gongbi/frontend/tools/e2e/decision-review-workflow.mjs"
+    ],
+    "changes": "退回结论与原因保留；回包任务/版本/轮次核对；手机保存方案逐项查阅；冻结复查来源往返及未保存保护。原独立复查、数量、费用与因果边界保持。",
+    "checks": {
+      "new_browser": 13,
+      "diff_scope_path_guard": "passed",
+      "desktop_and_390_screenshots": "viewed",
+      "final_return_receiver_alignment_browser": 1,
+      "type_build_reachability": "passed; 2 entries / 189 modules",
+      "chunk_cycles": "none / 47",
+      "management_pipeline_regression": 2,
+      "frontend_unit": 139,
+      "responsibility_regression": 33
+    },
+    "receipt": "output/playwright/decision-review/verification.json",
+    "browser_scope": "Actual frontend; every API explicit synthetic receiver; external origins blocked; no business DB or model calls",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
+    "limitations": "Local software behavior only; no independent human review or real implementation/effect proof. Task source uses interval end/cutoff, current diary is not frozen provenance. AI method comparison unchanged."
+  },
+  "issue_workspace_workflow": {
+    "verified_at": "2026-10-04",
+    "status": "locally_verified; independent review pending",
+    "file_scope": [
+      "zhimou_gongbi/frontend/src/pages/IssueManagePage.tsx",
+      "zhimou_gongbi/frontend/src/api/issues.ts",
+      "zhimou_gongbi/frontend/tools/e2e/issue-list-workflow.mjs",
+      "zhimou_gongbi/frontend/tools/e2e/decision-review-workflow.mjs"
+    ],
+    "changes": "独立读取/重试列表、统计、待办、姓名和分项；未知不补零、错误范围和迟到响应不采纳；待办全分页核对；姓名检索与手机逐项办理；筛选失效可返回全部；原数量/审批/责任写入语义不变。",
+    "checks": {
+      "frontend_unit": 139,
+      "browser_total": 73,
+      "responsibility_regression": 33,
+      "desktop_and_390_screenshots": "viewed",
+      "chunk_cycles": "none / 47",
+      "actual_diff_scope_path_guard": "passed",
+      "independent_review_regression": 13,
+      "management_pipeline_regression": 2,
+      "new_browser": 25,
+      "type_build_reachability": "passed; 2 entries / 189 reachable modules"
+    },
+    "receipt": "output/playwright/issue-list/verification.json",
+    "browser_scope": "Actual React; every API explicit synthetic interception; external origins blocked; list tests block all writes; regressions receive writes only in memory; no DB/model calls",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
+    "limitations": "Local software behavior only; no independent human review, real project or effects proof. Overall goal completion remains unproven. AI method comparison untouched."
+  },
+  "product_mainline_workflow": {
+    "verified_at": "2026-10-04",
+    "status": "corrected software workflow locally verified; independent human review pending",
+    "file_scope": [
+      "zhimou_gongbi/frontend/tools/e2e/p6-triage-ui.mjs",
+      "zhimou_gongbi/frontend/tools/e2e/product-mainline-workflow.mjs"
+    ],
+    "changes": "共享同任务状态走查：技术员人工日报与两份不同影像、另一人批准发布、管理P6方案、责任实施和独立复查、冻结报告编制提交、资料员只读来源回查与证据包下载、返回原任务精确截点。保留历史基线缺价与未知费用、因果判断和业主认证边界。",
+    "checks": {
+      "new_shared_role_mainline": 2,
+      "original_return_and_dirty_guards": 33,
+      "original_management_pipeline": 2,
+      "total_browser": 37,
+      "new_test_syntax": "passed",
+      "actual_diff_and_path_boundary": "passed",
+      "source_receipt_hash_matches": 22,
+      "desktop_and_390_screenshots": "viewed",
+      "last_application_build": "already passed: 139 units / 189 reachable modules / 2 entries / 47 chunks; application source unchanged this turn",
+      "archive_readback": "selected synthetic bytes identical, ZIP CRC and manifest readback passed; UI download only"
+    },
+    "receipt": "output/playwright/product-mainline/verification.json",
+    "browser_scope": "Actual React, all APIs explicitly synthetic; writes only in memory. No DB/model/outside calls. Download receipt proves frontend behavior, not backend package generation or real evidence.",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
+    "limitations": "Real provider business integration, real project facts, certification, effects, independent human review and external competition delivery deferred. AI method comparison excluded."
+  },
+  "corrected_goal_acceptance": {
+    "status": "current software scope locally achieved",
+    "authority": "latest human scope override; original AI comparison goal text does not govern",
+    "evidence": "product_mainline_workflow and retained accepted software batches",
+    "excluded": "AI method comparison; real material/business/effects/final competition delivery",
+    "production_or_business_acceptance": false
+  },
+  "configuration_preflight": {
+    "verified_at": "2026-10-04",
+    "status": "locally_verified; independent review pending",
+    "scope_root": "zhimou_gongbi/frontend",
+    "file_scope": [
+      "src/api/users.ts",
+      "src/store/ProjectContext.tsx",
+      "src/store/UIContext.tsx",
+      "src/components/layout/MainLayout.tsx",
+      "src/components/layout/TopBar.tsx",
+      "src/components/project/ProjectFormDialog.tsx",
+      "src/components/project/ProjectMembersDialog.tsx",
+      "src/pages/ProjectManagePage.tsx",
+      "src/pages/UserManagePage.tsx",
+      "src/pages/WorkpointPage.tsx",
+      "vite.config.ts",
+      "tools/e2e/configuration-audit.mjs"
+    ],
+    "checks": {
+      "configuration_browser": 18,
+      "shared_role_mainline_browser": 2,
+      "build_boot_browser": 3,
+      "frontend_unit": 139,
+      "backend_isolated_regression": 177,
+      "type_build_reachability": "passed; two entries and 189 modules",
+      "chunk_cycles": "none across 47 chunks",
+      "actual_diff_and_scope": "reviewed; prior uncommitted work preserved",
+      "tracked_private_path_guard": "passed; path only",
+      "desktop_and_390_screenshots": "viewed"
+    },
+    "runtime": "3111/8111 readiness ready/app ok/db ok; existing PG55433 validates 046; startup skipped seed; no migration; model unavailable and external dispatch disabled",
+    "browser_scope": "All authenticated business APIs intercepted; explicit synthetic mutations only; external origins blocked. Build smoke uses fresh unauthenticated contexts and a dead proxy target.",
+    "receipt": "output/playwright/configuration-audit/verification.json",
+    "source_state": "committed in local checkpoint d29702d; no push/merge/deploy; prior verification limits retained",
+    "limitations": "No real P6 accuracy, independent review, IoT/edge integration or company one-source compliance acceptance."
+  },
+  "p6_company_requirements_audit": {
+    "assessed_at": "2026-10-04",
+    "authority": "user supplied company requirements in this chat",
+    "hard_requirement_met": false,
+    "assessment": "docs/CURRENT.md (configuration preflight and P6 table)",
+    "implemented": [
+      "XER immutable source snapshots and explicit allocation",
+      "approved actual-entry ledger and overdue/float rule model",
+      "versioned thresholds and manual idempotent scan",
+      "in-app notification and configurable webhook outbox",
+      "independent handling/review history",
+      "Jiaorong provider adapter and source-governance mechanisms"
+    ],
+    "gaps": [
+      "No unattended warning scan trigger; dispatcher only delivers existing outbox",
+      "No decoded work calendar or authoritative progress curve; process percent_gap remains unknown",
+      "No configured/verified real external notification target or explicit critical-node recipient policy",
+      "No real P6-specific labelled evaluation or confirmed official denominator proving >=75%",
+      "No completed official App real-project Jiaorong business acceptance in this runtime",
+      "No company data catalogue and real-source compliance sign-off",
+      "No feedback calibration and held-out revalidation",
+      "No implemented IoT/edge gateway"
+    ],
+    "accuracy_percent": null,
+    "source_boundary": "177 isolated tests and synthetic browser flows do not prove real-project accuracy"
+  },
+  "latest_member_pagination_fix": {
+    "date": "2026-10-04",
+    "state": "runtime_updated_local_checkpoint_pending_github",
+    "runtime_url": "http://127.0.0.1:3111",
+    "source_branch": "codex/fix-project-member-pagination",
+    "local_commit": "20ca6874d4e53c5000bfa208c6e31a17a5ac5267",
+    "browser": "passed on running frontend; all business requests synthetic intercepted",
+    "main_typecheck": "passed",
+    "pagination_tests": 6,
+    "worktree_full_frontend_tests": 139,
+    "worktree_build": "passed",
+    "existing_project_memberships": "preserved",
+    "backend": "8111 ready/app ok/db ok; existing process unchanged",
+    "business_data_modified": false,
+    "github_pushed": false,
+    "integration": "Code already included in primary local checkpoint d29702d; preserve original 20ca687. GitHub PR integration remains pending separate authorization."
+  },
+  "local_version_control": {
+    "recorded_at": "2026-10-04",
+    "primary_branch": "codex/owner-task-evidence-story",
+    "primary_checkpoint": "d29702de27362c4601b6e805c62b7021daabf794",
+    "primary_changed_files": 61,
+    "recognition_fill_checkpoint": "4eaf9ee639b6cc42ed9f1dc9bfaafff69f61dd6f",
+    "member_pagination_checkpoint": "20ca6874d4e53c5000bfa208c6e31a17a5ac5267",
+    "readback": "all primary and recognition-fill changed files match committed blobs after Git line-ending normalization",
+    "checks": {
+      "diff_and_path_boundary": "passed",
+      "frontend_type_check": "passed",
+      "frontend_reachability": "2 entries / 190 modules",
+      "frontend_units": "145 passed; 1 baseline P6 test file failed due to missing local @alloc/quick-lru dependency",
+      "frontend_full_build": "not passed this run; failure retained",
+      "recognition_fill_isolated_backend": "13 passed; in-memory SQLite synthetic fixtures"
+    },
+    "acceptance_scope": "Local preservation checkpoints only; previous independent-review and real-business conditions unchanged.",
+    "future_policy": "Commit each completed scoped change or explicit phase locally after diff and related verification; label incomplete checkpoints and failures; read back commit and status.",
+    "external_sync": "not pushed or merged; separate user authorization required"
+  },
+  "product_upgrade_execution": {
+    "authority": "2026-10-05 user /goal; supersedes planning-only restrictions",
+    "branch": "codex/product-upgrade-20261005",
+    "handoff_commit": "248e3ed076f2b3308f0b6e23ed411259884b2bde",
+    "scope": "G0/G1/G2 including historical import preview and isolated reconciliation; no production writes",
+    "tasks": [
+      {
+        "id": "U01",
+        "status": "verified"
+      },
+      {
+        "id": "U02",
+        "status": "verified_public_contracts_and_viewer_workbench; final scope permission regression pending"
+      },
+      {
+        "id": "U03",
+        "status": "capture_backend_UI_workbench_report_and_manual_issue_consumers_verified; G2 extraction pending"
+      },
+      {
+        "id": "U04a",
+        "status": "implemented_verified_software; field timing/device acceptance pending"
+      },
+      {
+        "id": "U05",
+        "status": "pricing_parser_opening_history_UI_and_frozen_value_report_verified; final_business_activation_awaits_review"
+      },
+      {
+        "id": "U06",
+        "status": "physical_backend_configuration_UI_and_report_consumer_verified; node_risk_warning_enrichment_U09_pending"
+      },
+      {
+        "id": "U07a",
+        "status": "implemented_verified_software; field timing and warning enrichment follow U10/U09"
+      },
+      {
+        "id": "U08",
+        "status": "implemented_verified_software_value_primary_UI_frozen_exports_manual_text; AI_enrichment_G2_and_final_scope_U10_pending"
+      },
+      {
+        "id": "U09a",
+        "status": "implemented_verified_software; text clues to existing Issue/no-photo independent closure and native UI passed; AI-image candidates U09b pending"
+      },
+      {
+        "id": "U10a",
+        "status": "implemented_verified_software_native_same_source_and_correction_mainline; actual_field_role_measurement_requires_participants"
+      },
+      {
+        "id": "U04b",
+        "status": "implemented_verified_software_shared_runs_quantity_span_candidates_budget_manual_fallback_and_frozen_provenance; real_model_and_independent_evaluation_pending_U10b"
+      },
+      {
+        "id": "U07b",
+        "status": "pending"
+      },
+      {
+        "id": "U09b",
+        "status": "pending"
+      },
+      {
+        "id": "U10b",
+        "status": "pending"
+      }
+    ],
+    "acceptance": {
+      "A00": "passed: frontend 145 units/full build; 44 isolated backend; mainline 1440/390 2 passed",
+      "A01": "Native isolated PG/API/UI same two human captures to independent approval, approved source revisions/release keys ->64/78/-14pp and1200USD ->frozen report passed; no mandatory photo/resources/declarations/review",
+      "A02": "Manual capture optional/unknown multi-item contracts passed; report no-photo/resources gate passed. Text extraction ambiguity/candidate limits tested in G2; issue consumer U09a pending",
+      "A03": "Timezone/local-day contracts, project/account offline draft and lost-response durable replay passed; relative-day AI text interpretation G2 and final integrated case pending",
+      "A04": "Native original80 corrected by withdrawal/resubmission70 yields entries80/-80/70 net70,1100USD/58%; old fact cutoff and submitted original stay1200USD/64%, original/new1440/390 readback passed. Related CAS/atomic rollback/backend revisions passed",
+      "A05": "AI extraction/interpretation error and hostile-output branches U04b/U07b pending; human no-provider capture/review/report chain passed",
+      "A06": "Capture quantity-zero/null, unmatched accepted and backend association, foreign project refusal and exact-unit pricing contracts passed; final cross-scope closure U10 pending",
+      "A07": "Pricing hand calculation840USD, six-decimal price/cents rounding, version freezes/reversal/unit/currency guards, native pricing UI and historical/opening extension verified; real business mapping/currency/source conflicts awaiting review",
+      "A08": "Physical backend+UI+same frozen mainline64/78/-14pp then58% after70 correction, unknown/full coverage/date boundaries passed. P6 node/float and versioned automatic scanner integration U09b pending",
+      "A09": "Capture/workbench/report/Issue role/project and independent review contracts passed; existing discover permission author may register own clue, viewer writes403 and GET summaries redact raw data; G2 AI/run and final scope matrix pending",
+      "A10": "Real API/PG/browser unsaved manual text auto-saved before regeneration, calculation refreshed1200→1300 and manual text retained; once submit no files. Frozen submitted/correction/normal revisions passed backend. AI narrative value-v1 source catalogue enhancement G2 pending",
+      "A11": "ISO canonical week/date/year and legacy unchanged passed; original cross-month source week no allocation and complete period amount unknown; explicit UI as_of query passed",
+      "A12": "Zero/null and mixed observations preserved; no inferred person-days/equipment shifts, original legacy export assertions retained. New resource sheet and secondary UI verified, no photo gate",
+      "A13": "Manual text clue: native real API/PG/UI explicit risk, stable response-loss replay one Issue, original author/date/text, no-photo dispatch/start/submit/return round2/independent close, viewer protections passed. Existing invalid images/cross-project/self-review assertions retained. AI-image empty result branch U09b pending.",
+      "A14": "NOT RUN with real participants: empty equal task packs and paired observation executor prepared, no field times/understanding/benefits fabricated. Native source drill/return and desktop390 software behavior verified",
+      "A15": "not_run",
+      "A17": "Workbench module failures unknown and section retry, exact return/focus/as_of/fact_cutoff, late date response rejection, own scoped records and old mainline URLs passed; final cross-scope acceptance follows U10",
+      "A18": "047-052 dedicatedPG old row/foreign key/value/report preservation and unused rollback/used rollback refusal verified in scoped receipts; true duplicate/CAS pricing/opening/clue/AI request and 1-user/2-project concurrency verified. No final business migration authorized or executed",
+      "A19": "Original workbook isolated451 periods/two openings/28 quantities, three reports submitted+intact; Excel/PDF/ZIP share frozen values and exact cents, three PDFs rendered/viewed, no historical diary/approval fabricated. Final business mapping/currency/conflict review outstanding",
+      "A20": "Report contracts opening1000/prior800/current200+post100 = cum1100/annual300, overlap/synthetic excluded, history not double-add; actual original-source PG cum16209604.44/annual15882066.02 after net80 passed",
+      "A21": "Default primary UI/Excel/PDF period-year-cumulative values passed; value-only/unknown-empty report submit no physical/photo/resource gate; 1440/390 real UI read-only and no overflow, optional details separate"
+    },
+    "limits": [
+      "No production migration/import, push/merge/deployment",
+      "No demo seed or fabricated historical logs",
+      "Real provider, field timing and independent human review not verified"
+    ],
+    "baseline_checks": {
+      "initial_failures": "missing @alloc/quick-lru restored with current locked dependencies; image fixture omitted date/workpoint filtering and selector picked first image; exact image assertions retained",
+      "frontend": "145 passed; type/build/reachability 2 entries/190 modules/chunks 47 passed",
+      "production_data_modified": false,
+      "backend": "44 passed in 9.77s",
+      "browser": "output/playwright/product-mainline/2026-10-04T23-50-59-513Z/results.json; 2 passed"
+    },
+    "u02_checks": {
+      "frontend_type": "passed",
+      "postgres": "046→047 repeated in unique dedicated test DB; all old fields/rows equal, clean rollback passed, configured rollback refused; output/upgrade/u02-pg.json",
+      "backend": "21 passed/1 admin skip/1 PG-specific deselected; final public contracts 9 passed including retained timezone and source update",
+      "browser": "2 passed at desktop/390; output/playwright/configuration-audit/2026-10-05T00-02-51-005Z/results.json",
+      "migration": "047_project_time_viewer; not applied to business DB",
+      "limitations": "Viewer role UI/workbench follows U07a; cross-capture permissions and final full-scope acceptance still pending"
+    },
+    "u03_policy_checks": {
+      "status": "verified policy substep; multi-item capture in progress",
+      "backend": "9 passed: no-photo independent approval, activity note no-ledger/no missing publish, optional attachment scope/day/state, sorting and original approval state matrix",
+      "frontend": "7 task presentation units and typecheck passed; mobile removes photo prerequisite",
+      "limitations": "Capture package, report consumers and final scope acceptance remain pending"
+    },
+    "u03_capture_checks": {
+      "backend": "41 passed/1 existing admin skip; final capture 8 passed incl API viewer denial, atomic later-item rollback, note no-ledger, zero distinct unknown, response-loss retry, commit→submit same diary",
+      "postgres": "048 migration every old row equal; clean rollback passed/used rollback refused; concurrent create same record, double submit 1 success/1 conflict, same-key retries durable receipt; output/upgrade/u03-pg.json",
+      "schema": "048_capture_records only on dedicated PG55439; business DB unchanged",
+      "remaining": "Mobile/desktop capture UX, association workbench, report capture-source integration and final A01—A21 acceptance pending"
+    },
+    "u04a_checks": {
+      "frontend": "155 units passed; type/full build passed; 2 entries/196 reachable modules; 48 chunks no cycle",
+      "backend": "29 passed/1 existing admin skip incl public permissions, bounded assigned task candidates and foreign workpoint denial",
+      "real_ui": "4 passed with latest real App/API/isolated PG55439: desktop/390 single submit no-photo→original independent review→exact 80 ledger; offline save/reload; lost committed submit response retries same durable key; known v1 zero draft and v2 upload queue preserved. output/playwright/upgrade-capture-real/2026-10-05T00-59-59-623Z/results.json",
+      "prior_mainline": "2 passed desktop/390; output/playwright/product-mainline/2026-10-05T00-55-31-295Z/results.json; synthetic business receiver explicitly isolated",
+      "limitations": "No real field timing, physical phone IME, or offline cold-start service-worker verification yet; manager workbench/association UX and capture report sources follow G1. Existing server-backed legacy drafts retain original diary review."
+    },
+    "u05_pricing_checks": {
+      "backend": "68 passed/1 existing admin skip; 6 pricing contracts include frozen old report field schema and tamper detection, per-entry rounding, zero distinct null, no automatic quantity rounding",
+      "frontend": "155 units, type/full build, 2 entries/197 reachable modules and 48 chunks without cycles passed",
+      "postgres": "048→049 all old fields/rows equal; clean downgrade passed; used downgrade refused; concurrent periods one success/one conflict, same-key replay same immutable version; output/upgrade/u05-pricing-pg.json",
+      "real_ui": "manager BOQ constituents→field no-photo capture→independent approval→840 USD; pricing revision 11.342592 does not rewrite old ledger; non-price rename retains unknown legacy basis; viewer writes 403. output/playwright/upgrade-pricing-real/2026-10-05T01-30-24-518Z/results.json",
+      "initial_failures": "integer fixture normalization and superscript conversion corrected; browser selectors narrowed to accordion button and required label; actual unrelated task edit initially demanded missing legacy price provenance, now validates authoritative version without backfilling old basis",
+      "remaining": "U05 historical workbook parser, opening/import mapping and reconciliation; physical progress U06; final value report U08",
+      "business_database_modified": false
+    },
+    "u05_history_preview_checks": {
+      "backend": "15 passed/1 existing admin skip: source layout/year/month/week, cached blank versus missing cache, unknown versus zero, mismatch source preservation, upload permission coverage",
+      "original_source": "sha256 7ae886b97ef0f7db6e938be38a51c546772384866f9578a9d664456912a46da4; read-only; no recalculation or source modification",
+      "original_layout": "LOT1 2025 annual total derived from original item amount cells, 2026 Jan-Jun monthly, then 14 source week-end dates; LOT2 no 2025 completed column, 2026 Jan-Jun monthly then 14 week ends; irregular boundaries retained, first source week starts after June calendar period",
+      "preview": "LOT1 143 measured BOQ rows/21 periods, LOT2 403 rows/20 periods; source opening cutoff both 2026-10-02; 14 known cumulative quantity rows per LOT; blank rows not zero-filled; original $ currency label awaits mapping confirmation",
+      "reconciliation": "Summary/detail source amounts agree to cents. LOT2 period/cumulative agrees to cents. LOT1 row28 code200-new-g has weekly quantity98,625 at 2026-09-25 and2026-10-02 instead of cumulative differences; aggregate period/cumulative delta -321562.50 retained, not repaired or waived",
+      "real_api": "original workbook upload through real isolated API passed; source SHA unchanged, zero imported database records, ledger unchanged, viewer upload403; output/upgrade/history-api-preview.json",
+      "output": "output/upgrade/history-preview.json and history-preview-summary.json (ignored local business source preview)",
+      "remaining": "Historical models, explicit mappings, staged batch/opening activation in isolated DB, duplicate prevention, annual/overlap semantics and report/UI integration; final business import remains pending user review",
+      "business_database_modified": false
+    },
+    "u05_history_opening_checks": {
+      "backend": "68 passed/1 existing admin skip; 9 historical contracts incl amount-year rounding, default activation off, CAS scope replacement, unit protection, viewer/raw denial, exact history boundaries and 100+10/annual/correction",
+      "postgres": "049→050 all old rows equal; clean downgrade passed/used refused; concurrent staging and activation same immutable batch; output/upgrade/u05-opening-pg.json",
+      "original_import": "451 historical period records, 2 openings, 28 mapped known quantities; synthetic isolated task mapping only; old 1 test diary unchanged and 0 historical diaries/approvals/actual entries fabricated",
+      "original_amounts": "2026-10-02 opening total 16209524.44; 2026 annual 15881986.02; +100 post increment 16209624.44/15882086.02; correction net +80 →16209604.44",
+      "limits": "USD and use_source_cumulative explicitly selected only for isolated validation. Original LOT1 weekly conflicts retained. Final business currency/conflict resolution/mapping and migration/import await user review; UI and report integration continue",
+      "business_database_modified": false
+    },
+    "u05_history_ui_checks": {
+      "frontend": "155 units, type/full build, 2 entries/199 reachable modules, 48 chunks no cycles passed",
+      "real_ui": "2 passed at 1440/390 against real isolated PG/API: original workbook preview, explicit USD mapping and one quantity task link, lost durable stage response retries same batch, default activation off403, raw viewer403, mobile persisted source periods/conflicts readback and no page overflow; screenshots visually reviewed. output/playwright/upgrade-history-real/2026-10-05T02-22-01-172Z/results.json",
+      "initial_failures": "Actual StrictMode initial read left busy state; superseded cancelled read now starts fresh. Binary multipart response-loss fixture cannot replay Chromium file-backed body via route.fetch; now pauses native response with CDP after original upload rather than synthesizing business response.",
+      "limits": "Final business activation remains off, currency and original LOT1 weekly/cumulative resolution await business review. Enabled activation UI will be covered in final isolated report/mainline integration. No production migration/import.",
+      "business_database_modified": false
+    },
+    "u06_backend_checks": {
+      "backend": "73 related regressions passed/1 existing admin skip; final 5 progress contracts passed; missing weights cannot block value report",
+      "postgres": "050→051 all old fields/rows equal, clean downgrade passed/used refused; project lock concurrent new bases one accepted/one conflict, same-key retries same version; output/upgrade/u06-progress-pg.json",
+      "semantics": "Physical manual work points/budget hours separate price. Target/unit/curve/confirmed actor frozen. Source plan quantity points only, monotonic and bounded; latest complete common point compares same-date actuals, never linear interpolation. Opening included once; missing opening quantity unknown. Future-effective replacement preserves previous business dates and old knowledge cutoff.",
+      "limits": "Configuration/reading UI, P6 node/float consumers, management workspace, value reports and final browser scope acceptance remain pending. No production migration.",
+      "business_database_modified": false
+    },
+    "u06_ui_checks": {
+      "frontend": "155 units, type/full build, 2 entries/201 reachable modules, 48 chunks no cycles passed",
+      "real_ui": "2 passed at1440/390: management confirms physical60/40 and dated90/30; actual no-photo capture + independent original approval80m3/20m →64/78/-14pp; persisted mobile readback; viewer metrics read200 and write403. output/playwright/upgrade-progress-real/2026-10-05T02-44-38-674Z/results.json; screenshots viewed",
+      "limits": "Node completion/float/automatic warnings U09 and value report consumers U08 remain pending. Synthetic isolated software input only; no true field or model/business acceptance.",
+      "business_database_modified": false
+    },
+    "u07a_checks": {
+      "backend": "92 related regressions passed/1 existing admin skip; role-specific work queues, read savepoint isolates module failure, confirmed price priority and source date gaps; no new migration",
+      "frontend": "156 units/type/full build passed; 2 entries/204 reachable modules, 50 chunks no cycles; own capture records paginated; project-list failure distinct from no project",
+      "real_ui": "3 passed at1440/390 against native real API/PG: 1200USD/64%/78%/-14pp; unknown defaults, viewer drill and exact return, single injected HTTP503 isolated section retry, native delayed date response discarded, own pending mapping, original text, lost real associate response replays immutable request, single zero ledger row after independent approval, actor preserved, submitted report readback/no export/draft403. output/playwright/upgrade-workbench-real/2026-10-05T03-23-03-004Z/results.json; screenshots viewed",
+      "compatibility": "Old synthetic mainline 1440/390 2 passed; unchanged business assertions; new workbench reads explicitly unavailable in legacy synthetic receiver, new workspace is verified separately with real API/PG. output/playwright/product-mainline/2026-10-05T03-21-25-734Z/results.json",
+      "initial_failures": "Test ORM fixture supplied str instead of enum; changed to actual enum. Confirmed price test actor was project_manager without P6 manage; set isolated actor manager. Browser percent retained source decimal zeros; display now trims only trailing zeros. Repeated runs preserve older pending rows/locked submitted reports; per-run labels and ordinary revisions prevent ambiguous selectors or overwriting frozen reports. Unknown workbench calls added to old mock receiver without weakening its unexpected-request assertion.",
+      "limits": "No field timing/device/model/business verification. Current issue queue is live; not a historic frozen state. Node/float/automatic warning enrichment U09, manual clue consumer U09a and value-first report/history freeze U08 remain pending. Final business import disabled. No production mutation/push/merge/deploy.",
+      "business_database_modified": false
+    },
+    "u08_period_resource_checks": {
+      "status": "implemented_verified_substep; full value report and UI consumption pending",
+      "scope": "ISO Monday guard/schema/service/bulk; invalid as_of preserves drafts; optional per-record resource observations freeze, zero versus null, mixed inputs preserved, no inferred person-days/equipment shifts; old values and legacy basis retained",
+      "backend": "118 related report/source/correction/narrative/legacy-resource regression passed; latest 30 generation/export/mainline regressions passed",
+      "exports": "weekly/monthly isolated PDF generated, Poppler rendered and both pages visually checked; Excel null remains unknown; Chinese wrapping and line spacing fixed",
+      "evidence": "output/pdf/u08-resource-contract/weekly.pdf; monthly.pdf; weekly-final-1.png; monthly-final-1.png (isolated synthetic only)",
+      "limits": "Value-first report, opening/history/capture/progress sources and actual API/PG/UI mainline integration still in progress; no live DB mutation/migration/provider calls"
+    },
+    "u08_value_source_checks": {
+      "status": "implemented_verified_substep; primary UI/export consumers pending",
+      "scope": "Versioned readonly period/annual/cumulative facts; original history grain and opening+post-cutoff net, no apportionment/double-add; full missing-price amount null with known subtotal. Freeze batch/period/opening quantities/progress sources/capture immutable revision, parent project guard and supersession lifecycle excluded from numeric hash. Viewer frozen raw notes/data redacted. New report numeric-source-only submission keeps optional image integrity warnings; legacy guard retained",
+      "backend": "145 related regressions passed; latest 29 submit/role regressions and 8 value/source/empty-snapshot contracts passed",
+      "frontend": "158 units, TypeScript, full build and 204 source reachability passed; pre-submit calls facts_only and checks expected-source count; old no-evidence integrity assertion unchanged",
+      "real_postgresql": {
+        "receipt": "output/upgrade/u08-value-reports-pg.json",
+        "database": "upgrade_u05_opening_5f128aaf19af4511ae8cce9f6d889684",
+        "port": 55439,
+        "original_sha_unchanged": true,
+        "history_periods": 451,
+        "openings": 2,
+        "known_opening_quantity_rows": 28,
+        "reports": "June monthly (72 frozen sources), October monthly/week (104 each), submitted+intact without photographs/physical weights",
+        "october_cumulative": "16209604.44",
+        "october_annual": "15882066.02",
+        "cross_month_period": "partial/complete amount null, original crossing/conflicting historical periods retained",
+        "historical_diaries_created": 0,
+        "historical_approvals_created": 0,
+        "business_database_modified": false
+      },
+      "limits": [
+        "USD and source-cumulative preference are isolated test choices only; business approval still outstanding",
+        "Primary UI/export currently retain compatibility metric fields until next consumer batch; no full U08 acceptance yet",
+        "No field timing/live model/real device or business DB mutation; original API runtime remains unchanged",
+        "Value-progress denominator not confirmed, remains unknown; physical progress separately frozen and never gates value report"
+      ]
+    },
+    "u08_delivery_checks": {
+      "status": "implemented_verified_software; full G1/G2 goal continues",
+      "scope": "Frozen period/annual/cumulative primary UI and Excel/PDF/ZIP; optional physical/task opening quantities/resource observations secondary; manual text auto baseline and deliberate clears retained in regeneration/correction, unsaved UI text auto-saved before regenerate; explicit generation dual cutoffs; numeric versus optional-image integrity separated; legacy primary export/assertions retained",
+      "backend": "154 related report/source/correction/quantitative/narrative/workbench/progress/history regressions passed; latest34 report exports/text/correction/mainline after optional monthly plan change passed",
+      "frontend": "160 units, TypeScript and full build passed;207 source modules reachable from2 entries;50 chunks no cycles",
+      "real_ui": "3 passed actual PG/API/frontend at1440/390:1200→1300 calculation, unsaved human paragraphs retained without confirmation, once submit auto-saves last text, viewer redaction/write403, no files, empty unknown month submit. output/playwright/upgrade-reports-real/2026-10-05T04-38-33-865Z/results.json; latest viewer source/hidden export buttons additional1 passed output/playwright/upgrade-report-viewer-real/2026-10-05T04-40-50-809Z/results.json; screenshots visually checked",
+      "original_source_exports": "Dedicated PG55439 newDB upgrade_u05_opening_6113e1e29aab49fcbaa9917a2fccf7ff; source SHA unchanged,451 periods/2 openings/28 quantities; June monthly/Oct monthly/cross-month week frozen+submitted+intact,72/104/104 sources. Each Excel/PDF/ZIP exported and cents checked; latest3 PDF pages Poppler-rendered and visually checked. output/upgrade/u08-value-reports-pg.json and output/pdf/u08-value-source/upgrade_u05_opening_6113e1e29aab49fcbaa9917a2fccf7ff/",
+      "original_source_cumulative": "16209604.44",
+      "original_source_annual": "15882066.02",
+      "cross_month_full_period_amount": null,
+      "initial_failures": "Two resource assertions initially read previous main-sheet location; old legacy assertions retained as parameterized legacy branch, new branch proves observed0 versus missing and no manufactured person-day/shift. Browser empty report had submitted successfully but expected footer is absent on submitted page; use actual submit response status plus real readonly chip, unchanged submission assertion strengthened",
+      "limits": [
+        "USD/source-cumulative conflict resolution are isolated validation choices, not business approval",
+        "Value-progress denominator unconfirmed and ratio unknown; cost/payment/client certification not connected",
+        "Real provider, physical device IME and field timing not verified; G2/U10 remain",
+        "No production migration/import, demo seed, external sync or deployment"
+      ],
+      "business_database_modified": false
+    },
+    "u09a_photo_policy_checks": {
+      "scope": "Existing Issue submit_review and close require their original handling/review notes and independent actors, not photographs; existing supplied-image identity/project/workpoint validation retained. Front guard aligns, image pickers optional, blank optional image fields omitted",
+      "backend": "23 issue closure/state/warning/owner regressions passed;3 existing dedicated-PG optional tests skipped; all existing state/version/foreign-image/self-review assertions retained. New no-photo return→round2 resubmit→independent close retains real actors/time and old handling audit",
+      "frontend": "TypeScript passed; actual IssueClosure UI/new native API run still pending with clue integration",
+      "limits": "Scoped substep only; U09a capture clue conversion, management queue and real API/browser closure still in progress; no schema/business changes",
+      "business_database_modified": false
+    },
+    "u09a_clue_checks": {
+      "status": "implemented_verified_software",
+      "backend": "61 passed / 4 existing conditional skips; Issue state/project/self-review/invalid-image assertions retained",
+      "frontend": "160 unit tests, types/full build, 208 reachable modules, 49 chunks without cycles",
+      "postgres": "output/upgrade/u09-clues-pg.json; same-key true concurrency one Issue, changed body and second key conflict, original diary/ledger unchanged; dedicated PG55439",
+      "real_ui": "output/playwright/upgrade-clues-real/2026-10-05T05-07-14-737Z/results.json; 3 passed, 1440/390; lost native response replay identical body, source drill/return, no-photo second-round independent close, original author discover permission, viewer redacted summary/no write",
+      "source": "raw/date/author/accepted snapshot remain; separately audited Issue registrar; report freezes associated CaptureRevision; no diary/quantity/approval or guessed owner created",
+      "initial_failures": "missing dashboard return control fixed; viewer GET expected403 corrected to approved redacted-summary contract, raw/image/confirmation snapshot absence explicitly asserted",
+      "screenshots": "latest desktop/mobile/own-clue/viewer viewed",
+      "boundaries": "only dedicated isolated databases changed, no business migration or import; real AI/field timing not verified"
+    },
+    "u04b_shared_checks": {
+      "status": "verified_scoped_foundation_checkpoint; U04b and G2 not fully accepted",
+      "backend": "213 passed /1 existing conditional skip: capture AI contracts/manual capture/clue/joint provider/permissions/report text/mainline;21 capture AI cases rechecked after final scoped worker change",
+      "frontend": "162 units/types/full build passed;2 entries/211 reachable modules/50 chunks no cycles; final wording and draft-switch UI fixes native rechecked",
+      "postgres": "output/upgrade/u04b-ai-runs-pg.json: upgrade_u03_e1f93dbfb131424dade2740afa1716d7 on55439;052 old rows identical, empty downgrade passed, used trace downgrade refused/head retained; same key concurrent one run, alias zero reservation, changed body conflict, actor1/project2 actual concurrency",
+      "native_receipts": [
+        "output/playwright/upgrade-capture-ai-real/2026-10-05T06-00-39-168Z/results.json",
+        "output/playwright/upgrade-capture-real/2026-10-05T05-52-26-054Z/results.json"
+      ],
+      "native": "3 real API/PG/native cases:1440/390 unavailable AI with actual response loss/reload same request key/manual once, viewer raw-run403 and technician budget write403; native manager quota disable still manual submit. Original4 no-photo/offline/legacy cases passed. Dedicated DB upgrade_ui_67ae585304d348d096525436f82a409b; no page errors",
+      "initial_failures": "numeric regex wrongly treated adjacent Chinese as identifier boundary fixed; budget role fixture exposed P6 privilege mismatch, isolated AI budget reuses existing cockpit management permission scoped by project; first budget browser test used legacy redirect URL, corrected to current /settings/project",
+      "screenshots": "native mobile fallback and desktop budget viewed; no fake model success",
+      "remaining": "whole U04b quality/provenance scope and true independent evaluation; native successful model-wire integration passed using explicitly synthetic local protocol fixture, not a pass for real model accuracy. U07b/U09b/U10b continue",
+      "native_success_protocol_receipt": "output/playwright/upgrade-capture-ai-conformance/2026-10-05T06-10-16-292Z/results.json:3 passed, real App/API/PG with local synthetic HTTP response; desktop390 unique task/quantity and clue split, edit80to70 then once submit and independent approve70, late result preserves human edit. DedicatedDB upgrade_ui_6389e41aabbf466489ebfb6a7d8f6552; local provider metadata not real accuracy or cost.21 related backend cases passed, screenshots viewed",
+      "provenance_consumer": "output/playwright/upgrade-capture-ai-conformance/2026-10-05T06-23-13-634Z/results.json:4 passed including immutable model run plus human capture revision in submitted report new revision, facts verdict intact; viewer approved summary has IDs/hashes only and original AI run403. Same dedicatedDB retained all previous records.60 related backend passed including malformed/missing AI reference refusal and own-project duplicate clue;162 frontend/types/build212 modules/51 chunks passed; latest expanded390 trace screenshot viewed",
+      "boundaries": "no live provider called by native failure checks; synthetic contract outputs clearly test-only; only dedicated PG databases changed; no business import/migration, push, merge or deploy"
+    },
+    "u10a_integrated_checks": {
+      "status": "manual_mainline_software_verified; field measurements not run",
+      "backend": "113 passed /4 existing conditional skips; mainline/normal correction/revisions/frozen source/physical/history/capture/Issue/permission/text preservation",
+      "native_receipts": [
+        "output/playwright/upgrade-progress-real/2026-10-05T05-17-54-667Z/results.json",
+        "output/playwright/upgrade-g1-mainline-real/2026-10-05T05-18-04-565Z/results.json"
+      ],
+      "native_results": "same capture192ac27c/06c33775 -> daily revisions -> release keys and two approved entries ->64/78/-14 and1200 ->original report61d2ab01; correct80to70 -> entries80,-80,70 net70 ->1100/58 ->new reportc671afa9. Original cutoff/report remain1200/64; new source integrity intact, original can drill new correction revision; both1440/390 readonly no overflow",
+      "optional_original_file": "actual native upload/download 68-byte synthetic PNG SHAa38a4ff7320a3d8764ac959b264f15e335360d7c1e23a0627dee7f366c95c58f; viewer file403; separate from no-photo mainline",
+      "initial_failure_and_fix": "existing unknown-quantity assertion caught inferred activity classification for bound legacy task; restore quantity_report/quantity_unknown without quantity/ledger fabrication. Native screenshots exposed lost correction identity after regeneration; retain immutable marker only when all actual correction ids present in new snapshot. Existing assertions unchanged; added incomplete/wrong-kind marker rejection",
+      "frontend": "latest full160 units/types/build208 modules/49 chunks passed in U09a; current scope backend and validation tools only",
+      "screenshots": "latest original/corrected desktop and390 viewed",
+      "role_measurement": "tools/upgrade/role_measurement.py with empty task pack output/upgrade/role-measurement-empty.json;2 validation tests passed; no participants, times, accuracy or benefit fabricated",
+      "limits": "G1 local software evidence only; independent user/business acceptance, field participants/device timing and real model pending. No business database modified; prior isolated DBs/receipts retained"
+    }
+  },
+  "u07b_management_backend_checks": {
+    "status": "backend substep verified; UI/native pending",
+    "backend": "52 passed / 1 existing conditional skip; 5 management cases and retained quota/report/permission/P6/workbench assertions",
+    "scope": "readonly frozen management context, selected Issue and exact P6 import/task, strict references and numeric guards; shared bounded run/cache/quota; viewer no raw inputs; no report/issue/actual writes",
+    "limits": "local synthetic provider only; no actual accuracy/business or whole G2 acceptance"
+  },
+  "u07b_management_ui_checks": {
+    "status": "workbench software substep verified; selected P6 native pending",
+    "frontend": "166 units/types/full build passed; 217 reachable modules and 51 chunks without cycles",
+    "native": "5 passed at1440/390 actual isolated PG/API/UI; no homepage AI call, dropped response same-key recovery, frozen amounts/reports/issues unchanged, zero-attempt cache with original trace, viewer redaction/technician403, selected Issue original workflow, budget-off retains previous explanation and manual path; screenshots viewed",
+    "receipt": "output/playwright/upgrade-management-ai-real/2026-10-05T07-44-49-801Z/results.json",
+    "provider": "local synthetic HTTP protocol fixture only; no true model accuracy or actual cost claim",
+    "limits": "P6 selected import/task frozen service verified by backend; new P6 panel build passed but native path pending. U09b/U10b and independent labels not complete. Business DB unchanged"
+  },
+  "u07b_management_p6_native_checks": {
+    "status": "software substep verified",
+    "native": "2 passed actual isolated PG/API/UI1440/390; exact selected old import/task with newer same source ID present; original task name/source hash referenced; calendar worktimes/plan curve unknown kept; no forecast or recomputed CPM; zero-attempt reuse; screenshots viewed",
+    "receipt": "output/playwright/upgrade-management-p6-real/2026-10-05T07-50-20-166Z/results.json",
+    "fixture": "explicit synthetic old/new plan/relation/raw-only calendar in owned upgrade_ui DB; replay uses same IDs;14 ActualEntry and7 reports unchanged",
+    "test_quota": "temporary only owned test project quota increased for accumulated protocol runs and restored; production default not changed",
+    "limitations": "local synthetic HTTP provider only. Actual AI/independent facts/actions outcome not evaluated. Whole G2, U09b/U10b and final business enablement pending"
+  },
+  "u09b_clue_rejection_backend_checks": {
+    "status": "backend substep verified; UI/native pending",
+    "backend": "40 passed: rejection/current capture/clue/AI/management regressions; immutable prior accepted snapshots, actor/source/date preserved, stable replay/CAS/foreign scope, no Issue/Diary/Actual creation",
+    "postgres": "053 nullable audit column; all old rows identical, empty downgrade passed, used audit refuses destructive downgrade; true concurrent same-key returns one receipt/revision; different second key409",
+    "receipt": "output/upgrade/u09b-clue-disposition-pg.json",
+    "migration_scope": "new dedicated upgrade_u03_882c12f5fc20483e80432d096bab4a62 on55439 only; main isolated UI still052; business DB unchanged",
+    "limits": "rejection is human decision with brief reason, does not classify safe or close Issue. U09b image/scans, UI and whole G2 pending"
+  },
+  "u09b_clue_rejection_ui_checks": {
+    "status": "software substep verified; image and scan work pending",
+    "frontend": "168 units/types/full build passed;218 reachable modules and51 chunks without cycles; initial nullable guard failure fixed",
+    "native": "3 actual isolated PG/API/UI passed:1440/390 human refusal, actual dropped response + reload same key/reason, prior revisions/source/date/accepted snapshot unchanged, no Issue/report mutations, author audit readback; concurrent other-item version change readonly reconciliation releases stale CAS request without mutation",
+    "receipt": "output/playwright/upgrade-clue-rejection-real/2026-10-05T08-13-55-336Z/results.json",
+    "retained_mainline": "3 previous human clue -> Issue dispatch/no-photo rectify/return-second-round/independent close/viewer-source privacy passed",
+    "regression_receipt": "output/playwright/upgrade-clues-real/2026-10-05T08-08-10-067Z/results.json",
+    "runtime": "owned UI DB upgrade_ui_6389e41aabbf466489ebfb6a7d8f6552 explicitly052->053, every existing table/column row digest identical; app resumed no seed. Migration receipt output/upgrade/ui-schema-053_clue_disposition.json",
+    "scope": "No model calls in rejection tests, no business migration/write. Durable browser request scoped actor/project, no token. Source screenshots visually checked; initial test wrong actor own-record list and premature busy assertion retained as failures."
+  },
+  "u09b_image_clues_backend_checks": {
+    "status": "backend substep verified; UI/native/scan pending",
+    "scope": "Explicit selected image and finite checks only; same-project permission, bounded original bytes and repeated SHA guard before encoding; unverified capture/location flags; strict candidate refs/region/no extra authority fields; empty is not safe. Shared run/quota/retry/usage plus immutable RecognitionJob/AIObservation; separate human confirm/reject disposition, original output unchanged. Existing Issue manual lifecycle, no guessed owner/deadline or quantity/diary/ledger write. Referenced originals cannot be physically deleted through image API",
+    "backend": "262 related passed / 1 existing conditional skip; final reservation/deletion changes 17 passed with retained image evidence locks",
+    "real_postgresql": {
+      "receipt": "output/upgrade/u09b-image-clues-pg.json",
+      "old_rows_identical": true,
+      "empty_downgrade": "passed",
+      "used_downgrade": "refused; remains054_image_clues",
+      "concurrency": "same-key one run/job; same-key one Issue/decision and durable receipt; second key409",
+      "port": 55439,
+      "business_database_modified": false
+    },
+    "budget_basis": "single-image24000 product token reservation estimate, not verified supplier accounting or cost; actual reported usage replaces reservation, missing usage stays unknown; shared limits unchanged",
+    "limits": "Synthetic local provider protocol only; no actual model precision/recall. Main owned UI remains053 pending explicit isolated migration; actual business DB unmigrated. Whole U09b/G2 pending"
+  },
+  "u09b_image_clues_ui_checks": {
+    "status": "software substep verified; scans and U10b pending",
+    "frontend": "170 units/types/full build passed;221 reachable modules and51 chunks without cycles",
+    "backend": "14 image/source locks and no-photo guards passed; unassigned workpoint returns null rather than text None",
+    "native": "6 actual isolated PG/API/UI cases passed at1440/390: selected photo no auto call, dropped create/reject responses durable same-key recovery, zero-call reuse, one explicit human Issue/no guessed owner/deadline, empty not safe/viewer403, transport failure manual submit, failed recheck preserves original success and decisions across reload. No page errors; source screenshots viewed",
+    "receipt": "output/playwright/upgrade-image-clues-real/2026-10-05T09-00-02-674Z/results.json",
+    "runtime": "owned upgrade_ui DB053->054 old tables/columns/rows digest identical, app resumed without seed. output/upgrade/ui-schema-054_image_clues.json",
+    "test_quota": "only owned synthetic project temporarily raised for accumulated protocol checks; original policy restored in finally",
+    "limits": "local synthetic HTTP provider only, actual PNG transfer/SHA and API/PG integration verified; no real model precision/recall. Business DB unchanged; whole U09b/G2 not accepted"
+  },
+  "u09b_scan_backend_checks": {
+    "status": "backend substep verified; management UI/native pending",
+    "scope": "default-off independent schedule and project policy; local next-day00:05 previous occurrence day, durable once key; approved ActualEntry and confirmed quantity plan/mapping transaction triggers, fixed first-event60s window retaining all IDs. Strict frozen plan/rule/as_of/fact_cutoff, opening plus post-cutoff quantity and no overlap/demo double-count, date-linear P6 reference never formal process gap",
+    "backend": "124 related passed/3 existing PG-conditional skips;42 scan/history/report regressions passed; final core9 recheck passed",
+    "episodes": "continuous violation one warning with immutable original basis/new snapshot WarningEvents; closed only known normal then new violation gets related next-round warning. Unknown/expired source does not recover; new rule/plan basis separately linked. Explicit existing project owner only pending in-app outbox once; absent/inactive owner in configuration queue",
+    "runtime": "three attempts exponential60/120/240s then admin manual retry audit; interrupted running recovered after2min; cancelled queued jobs when project switch off. Missing timezone stores unresolved event rather than blocking manual facts. External webhook/default outbox unchanged",
+    "postgres": "output/upgrade/u09b-scans-pg.json: dedicated upgrade_u03_f8875c5985bc41a888314ed1f87613cf on55439;054->055 all old rows identical, empty downgrade passed, used refused/head055 retained; true concurrent events one run/two triggers, concurrent claims one worker, continued one original warning/two events/one outbox; old facts/report rows identical",
+    "limits": "only software/isolated synthetic sources; no actual independent false-positive labels or company denominator. Main UI remains054, business DB unmigrated; G2 not accepted"
+  },
+  "u09b_scan_ui_checks": {
+    "status": "software substep verified; full G2 not accepted",
+    "scope": "project manager/manager/admin configuration, explicit selected P6 applicability date and existing project member owner; scoped members only. Independent scheduler/outbox/external status, owner queue to existing warning desk, frozen source dialog, paginated runs/admin retry. Lost config response keeps edits, readonly reconciliation checks fields; pending changes navigation protected. UTC response suffix and explicit UTC listing avoid browser day confusion",
+    "frontend": "170 units/types/full build passed;223 reachable modules/51 chunks no cycles; final failure wording type recheck passed",
+    "backend": "18 scan/capture regressions passed;9 core cases rechecked after finite error-code mapping;124 prior related passed/3 existing conditional skips",
+    "native": "6 actual owned PG/API/UI1440/390 passed: actual dropped PUT plus readonly reconciliation; two synthetic injected events one run/one episode/no owner queue; persistent warning basis unchanged; expired source unknown; three real worker failures on explicit synthetic unavailable rule then admin requeues same run/audit; interrupted restart original ID and switch-off zero-attempt cancellation. No page errors; original reports/task-center actuals unchanged, source screenshots viewed after disabling screenshot transition animation",
+    "receipt": "output/playwright/upgrade-scans-real/2026-10-05T09-45-08-643Z/results.json",
+    "runtime": "owned UI DB054->055 all old table/column row digests identical; output/upgrade/ui-schema-055_automatic_scans.json. Global scan/outbox/webhook remain off; only owned project temporary policy restored; synthetic admin/plan/old runs retained",
+    "initial_failures": "fixture import path fixed; native wrong ledger URL/missing warning project query and premature CDP disabling corrected; assertion conditions retained. Original failed receipts retained. Dialog screenshot opacity during transition corrected by animation-disabled capture",
+    "limits": "no AI calls, real business migration/write or independent field labels. Trigger injection explicitly synthetic; actual approval hook/transaction rollback tested separately. Report unconsumed notes/clues and U10b remain"
+  },
+  "migration_transport_checks": {
+    "status": "software verified; second broad suite running",
+    "guards": "21 passed; output/upgrade/migration-transport-guards.log",
+    "head": "055_automatic_scans, exact single-chain55 revisions, explicit new UUID inventory and complete63-table coverage",
+    "transport": "same transaction parent-first stable original rows, exact nullable capture cycle restore, original anchor retained; current head and empty target enforced before write",
+    "postgres_receipt": "output/upgrade/u18-transport-530a93c25ea542d28c2539a692521e54.json",
+    "postgres": "new owned PG55439, all63 table original cells equal including334 published synthetic anchor rows, capture links and forward price/AI parents exact; populated target refused unchanged; deliberately invalid+1 anchor causes full rollback to empty schema; original source SHA unchanged",
+    "initial_failures": "unit metadata not imported/async test marker and AST sa.UUID classifier fixed, no skip; script parameter collision and Decimal JSON text scale comparison fixed to actual per-PK cell value equality. Earlier logs and databases retained",
+    "limits": "synthetic source explicitly new, no seed/model call/business migration; actual production SQLite anchor may differ and remains review scope, no generalized permission to migrate"
+  },
+  "final_broad_checks": {
+    "backend": "2094 passed/65 conditional skipped/9 live_api deselected,318.50s",
+    "log": "output/upgrade/final-backend-regression-2.log",
+    "warnings": "545 retained including library deprecation/serializer and two test SQLite thread cleanup warnings after event loop closed, no filter added",
+    "frontend": "latest170 units/type/full build224reachable51chunks in report-context-frontend-build.log, no product frontend changes since that build",
+    "native_runner": "output/playwright/upgrade-final-ai-regression/2026-10-05T11-50-08-702Z/results.json",
+    "capture_receipt": "output/playwright/upgrade-capture-ai-conformance/2026-10-05T11-50-09-166Z/results.json",
+    "report_receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T11-50-23-399Z/results.json",
+    "native": "4capture+3report on latest68a8d3c backend, real dedicatedPG/App/API/UI1440/390, old submitted ledger snapshots unchanged; temporary owned policy restored40/100000, source screenshots viewed, no page errors",
+    "initial_failures": "old AI-capture assertion incorrectly required later-added manual source revisions to have AI; explicitly scope all AI captures plus both current exact record IDs. Existing latest draft now resumed instead of conflicting revision from old submitted. Old failed artifacts retained",
+    "source_sha256": "7ae886b97ef0f7db6e938be38a51c546772384866f9578a9d664456912a46da4 verified unchanged again",
+    "boundary": "local synthetic HTTP only, no real model or business write. Final coverage found A08 actual node finish/calendar delta consumer missing and continues implementation"
+  },
+  "u06_node_date_checks": {
+    "status": "software verified; final broad suite running",
+    "scope": "versioned p6-node-progress-v1 source start/finish milestone events; selected baseline/target/planned precedence, actual event signed calendar difference, approved quantity complete without invented completion date; ordinary incomplete elapsed days separate. Strict occurrence/knowledge/source SHA/data date/excluded boundaries; P6 export completion not client certification or quantity release",
+    "backend": "119 passed; output/upgrade/p6-node-regression-final.log; first import used bare test module fixed to actual tests package, first failed log retained",
+    "frontend": "170 tests/type/full build224reachable51chunks, output/upgrade/p6-node-frontend-build.log",
+    "fixture": "output/upgrade/u06-node-da1cfa6c303043b2b2fbb4502db726ed/fixture.json and explicitly synthetic-source.json; six new source tasks, existing actual/diary/Issue/reports SHA unchanged, no model calls or schema migration",
+    "native_receipt": "output/playwright/upgrade-node-dates-real/2026-10-05T12-05-42-359Z/results.json",
+    "native": "3 passed actual owned PG/API/UI: six sourced start/finish/+2/-1/0/unknown/future rows and earlier knowledge cutoff; identical ledger/risk interpretation, net quantity/forecast/impact unchanged unknown;1440/390 exact display/no page errors/overflow, original reports and actual task center unchanged; four source screenshots viewed",
+    "boundary": "source event not a working day, schedule forecast/network loss, client acceptance or invented quantity; real business data untouched; final third broad result pending"
+  }
+}
