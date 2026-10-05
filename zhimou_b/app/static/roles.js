@@ -84,13 +84,14 @@ const SafeHome = {
 
 // ---------------------------------------------------------------------------- 工程主管（港湾）
 const EngHome = {
-  components: { Stat, PairBars },
+  components: { Stat, PairBars, AiFeed },
   template: `<div v-if="e && p"><div class="row between wrap mb"><div><h1>工程主管工作台</h1>
       <div class="small muted">{{ e.p6 ? 'P6：' + e.p6.file + ' · 数据日期 ' + e.p6.data_date : '尚未导入 P6 计划' }}</div></div>
     <div class="row wrap"><button class="btn" @click="go('progress', {tab: 'plan'})">导入 / 查看 P6</button><button class="btn" @click="go('reports')">周月报</button></div></div>
   <div class="banner warn" v-if="!e.p6">还没有 P6 计划，进度预警、作业挂接都无法工作 → <a @click="go('progress', {tab: 'plan'})">去导入</a></div>
   <div class="banner warn" v-else-if="e.p6.stale_days > 7">P6 数据日期距今已 {{ e.p6.stale_days }} 天，请让计划工程师更新后重新导入，否则预警判定基准偏旧。</div>
 
+  <ai-feed></ai-feed>
   <div class="grid g4">
     <stat :v="e.review.pending" l="待预审的分包日志" :sub="'高风险 ' + e.review.risk.high + ' · 待核实 ' + e.review.risk.medium + ' · 低风险 ' + e.review.risk.low" :tone="e.review.risk.high ? 'red' : ''"></stat>
     <stat :v="e.missing_today.length" l="今日无现场记录的技术员" :tone="e.missing_today.length ? 'orange' : 'green'" :sub="'上周未确认 ' + e.week_unconfirmed.length + ' 人'"></stat>
@@ -162,10 +163,11 @@ const EngHome = {
 
 // ---------------------------------------------------------------------------- 安全主管（港湾）
 const SafetyDash = {
-  components: { Stat, PairBars, HBars, AssignBox },
+  components: { Stat, PairBars, HBars, AssignBox, AiFeed },
   template: `<div v-if="d"><div class="row between wrap mb"><div><h1>安全驾驶舱</h1><div class="small muted">全场隐患 · 分包对比 · 超期督办 · 整改复核</div></div>
     <div class="row wrap"><button class="btn" v-if="can('site_safety')" :disabled="scanning" @click="rescan">{{ scanning ? '识别中…' : '重新识别未完成照片' }}</button>
       <button class="btn primary" @click="go('site', {tab: 'safety'})">隐患库</button></div></div>
+  <ai-feed></ai-feed>
   <div class="grid g4">
     <stat :v="k.open" l="未闭环隐患" :sub="'高风险 ' + k.high + ' · 未指派 ' + k.unassigned" :tone="k.high ? 'red' : ''"></stat>
     <stat :v="k.overdue" l="已超期未整改" :tone="k.overdue ? 'red' : 'green'"></stat>

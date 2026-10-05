@@ -466,6 +466,7 @@ const Ask = {
     <div class="row wrap" v-if="!msgs.length"><button class="btn sm" v-for="s in samples" :key="s" @click="q = s; send()">{{ s }}</button></div>
   </div>
   <div class="bottom-bar"><input class="in grow" v-model="q" @keyup.enter="send" placeholder="例如：上周关键作业为什么滞后？"><button class="btn primary" @click="send" :disabled="!q.trim()">发送</button></div></div>`,
+  mounted() { const q = store.route.params.q; if (q) { this.q = q; this.send(); } },
   data: () => ({ q: "", msgs: [], samples: ["本周有哪些关键作业滞后，原因是什么？", "最近记录了哪些设备故障？", "上周现场投入了多少人？"] }),
   methods: {
     async send() {

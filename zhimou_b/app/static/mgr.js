@@ -1,9 +1,10 @@
 /* 项目部（电脑端）：项目经理只关注 进度 / 质量 / 安全，不审核日志。项目首页只放“要我决定的事”，其余按 现场（安全/质量）/ 进度 / 产值 / 报表 / 智能应用 归集。 */
 
 const Workbench = {
-  components: { SimBanner },
+  components: { SimBanner, AiFeed },
   template: `<div v-if="q"><sim-banner></sim-banner>
   <div class="row between wrap mb"><h1>项目首页</h1><span class="small muted">{{ q.kpis.day }}<span v-if="q.kpis.p6"> · P6 数据日期 {{ q.kpis.p6.data_date }}</span></span></div>
+  <ai-feed></ai-feed>
   <div class="ai-box mb"><div class="row between"><span class="hd">🧭 简报Agent · 今日要点</span>
       <button class="btn ghost sm" :disabled="briefing" @click="makeBrief">{{ briefing ? '生成中…' : (brief ? '刷新' : '生成今日简报') }}</button></div>
     <template v-if="brief"><b>{{ brief.headline }}</b>
@@ -16,11 +17,6 @@ const Workbench = {
     <div :class="['kpi', q.kpis.safety.high ? 'red' : '']"><div class="v">{{ q.kpis.safety.open }}</div><div class="l">安全 · 未闭环隐患 · 高风险 {{ q.kpis.safety.high }} · 超期 {{ q.kpis.safety.overdue }}</div></div>
   </div>
   <div class="grid g2 stack mt">
-    <div class="card"><h2>待我决策 <span class="muted small">{{ q.decisions.length }}</span></h2>
-      <div class="queue-item" v-for="d in q.decisions" :key="d.type + d.id" @click="open(d.link)">
-        <span :class="['lv-dot', d.level]"></span><div class="grow"><div class="small"><span class="chip">{{ d.agent }}</span> <b>{{ d.title }}</b></div>
-          <div class="tiny muted">{{ d.detail }}<span v-if="d.suggest"> · 建议：{{ d.suggest }}</span></div></div></div>
-      <div class="empty small" v-if="!q.decisions.length">没有待决策事项</div></div>
     <div class="col">
       <div class="card scroll-x" v-if="comps.length"><div class="row between"><h2>分包单位一览</h2><span class="tiny muted">今日记录 · 安全 · 预警</span></div>
         <table class="t"><thead><tr><th>单位</th><th class="right">今日记录</th><th class="right">安全未闭环</th><th class="right">超期</th><th class="right">受影响预警</th></tr></thead>

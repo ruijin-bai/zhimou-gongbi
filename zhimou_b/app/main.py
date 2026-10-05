@@ -1136,6 +1136,11 @@ def make_brief(user=Depends(viewer), conn=Depends(db)):
     return brief_svc.generate(conn, user["project_id"], user["id"])
 
 
+@app.get("/api/ai/feed")
+def ai_feed(user=Depends(viewer), conn=Depends(db)):
+    return brief_svc.ai_feed(conn, user["project_id"], user["role"])
+
+
 @app.get("/api/queue")
 def queue(user=Depends(viewer), conn=Depends(db)):
     pid = user["project_id"]

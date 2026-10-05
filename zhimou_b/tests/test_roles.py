@@ -126,3 +126,16 @@ def test_user_admin_roles_and_company(env):
     roles = admin.get("/api/roles").json()
     assert [x["key"] for x in roles["roles"] if x["org"] == "sub"] == ["sub_safety", "tech"]
     assert login("pm").put(f"/api/users/{r.json()['id']}", json={"username": "e9", "name": "x", "role": "tech"}).status_code == 403
+
+
+def test_ai_feed_by_role(env):
+    _team(env)
+    login("pm").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
+    _hazard(env)
+    pm = login("pm").get("/api/ai/feed").json()
+    assert set(pm) == {"day", "did", "todo"}
+    assert all(a["runs"] >= a["ok"] > -1 for a in pm["did"])  # 只数真实调用，不补数
+    assert any(a["key"] == "safety" for a in pm["did"])
+    ss = login("ss").get("/api/ai/feed").json()
+    assert all(a["key"] == "safety" for a in ss["did"]) and all(i["agent_key"] == "safety" for i in ss["todo"])
+    assert login("sa_a").get("/api/ai/feed").status_code == 403  # 分包单位不看项目级汇总

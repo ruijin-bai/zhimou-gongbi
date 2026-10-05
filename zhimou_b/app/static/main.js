@@ -3,22 +3,19 @@ const NAV = {
   tech: [{ items: [["home", "🎙️", "随手记"], ["week", "✅", "本周确认"], ["snap", "🦺", "随手拍"], ["tasks", "📌", "待办"], ["logs", "📋", "记录"]] }],
   sub_safety: [{ items: [["shome", "🦺", "今日安全"], ["snap", "📷", "随手拍"], ["tasks", "📌", "整改单"], ["ledger", "📒", "隐患台账"], ["notices", "🔔", "消息"]] }],
   eng_sup: [
-    { items: [["eng", "🧭", "工作台"]] },
-    { title: "业务", items: [["progress", "📈", "进度"], ["site", "🏗️", "现场"], ["logs", "📋", "分包日志"], ["output", "💰", "产值"], ["reports", "📄", "报表"]] },
-    { title: "智能", items: [["agents", "🤖", "智能应用"]] },
-    { title: "", items: [["notices", "🔔", "消息"], ["settings", "⚙️", "设置"]] },
+    { items: [["eng", "🧭", "AI 首页"]] },
+    { items: [["progress", "📈", "进度"], ["site", "🏗️", "现场"], ["logs", "📋", "分包日志"], ["output", "💰", "产值"], ["reports", "📄", "报表"]] },
+    { items: [["notices", "🔔", "消息"], ["settings", "⚙️", "设置"]] },
   ],
   safety_sup: [
-    { items: [["sdash", "🦺", "安全驾驶舱"], ["site", "🗂️", "隐患库"]] },
-    { title: "智能", items: [["agents", "🤖", "智能应用"]] },
-    { title: "", items: [["notices", "🔔", "消息"], ["settings", "⚙️", "设置"]] },
+    { items: [["sdash", "🦺", "AI 首页"], ["site", "🗂️", "隐患库"]] },
+    { items: [["notices", "🔔", "消息"], ["settings", "⚙️", "设置"]] },
   ],
-  leader: [{ items: [["cockpit", "🖥️", "项目总览"], ["progress", "📈", "进度"], ["output", "💰", "产值"], ["reports", "📄", "报表"], ["agents", "🤖", "智能应用"]] }],
+  leader: [{ items: [["cockpit", "🖥️", "项目总览"], ["progress", "📈", "进度"], ["output", "💰", "产值"], ["reports", "📄", "报表"]] }],
   manager: [
-    { items: [["work", "🧭", "项目首页"], ["cockpit", "🖥️", "项目总览"]] },
-    { title: "业务", items: [["site", "🏗️", "现场"], ["progress", "📈", "进度"], ["output", "💰", "产值"], ["reports", "📄", "报表"]] },
-    { title: "智能", items: [["agents", "🤖", "智能应用"]] },
-    { title: "", items: [["notices", "🔔", "消息"], ["settings", "⚙️", "设置"]] },
+    { items: [["work", "🧭", "AI 首页"], ["cockpit", "🖥️", "项目总览"]] },
+    { items: [["site", "🏗️", "现场"], ["progress", "📈", "进度"], ["output", "💰", "产值"], ["reports", "📄", "报表"]] },
+    { items: [["notices", "🔔", "消息"], ["settings", "⚙️", "设置"]] },
   ],
   admin: [
     { items: [["sysh", "🛡️", "系统概况"], ["users", "👥", "账号与权限"]] },
@@ -26,12 +23,12 @@ const NAV = {
     { title: "", items: [["notices", "🔔", "消息"]] },
   ],
 };
-const MOBILE_TABS = { tech: ["home", "week", "snap", "tasks", "logs"], sub_safety: ["shome", "snap", "tasks", "ledger", "notices"], leader: ["cockpit", "progress", "output", "reports", "agents"],
-  eng_sup: ["eng", "progress", "site", "logs", "notices"], safety_sup: ["sdash", "site", "agents", "notices", "settings"], manager: ["work", "site", "progress", "output", "agents"],
+const MOBILE_TABS = { tech: ["home", "week", "snap", "tasks", "logs"], sub_safety: ["shome", "snap", "tasks", "ledger", "notices"], leader: ["cockpit", "progress", "output", "reports"],
+  eng_sup: ["eng", "progress", "site", "logs", "notices"], safety_sup: ["sdash", "site", "notices", "settings"], manager: ["work", "site", "progress", "output", "notices"],
   admin: ["sysh", "users", "settings", "audit", "notices"] };
 
 const Root = {
-  components: { Login, LogEditor, TechHome, TechLog, SafetySnap, TaskList, FindingDetail, LogList, Workbench, SiteHub, ProgressHub,
+  components: { AskBar, Login, LogEditor, TechHome, TechLog, SafetySnap, TaskList, FindingDetail, LogList, Workbench, SiteHub, ProgressHub,
     AlertDetail, OutputPage, Reports, ReportView, AgentsHub, Settings, Notices, Cockpit, TodayLog, SafeHome, LedgerPage, EngHome, SafetyDash, SysHome, UsersPage, AuditPage },
   template: `<div>
   <login v-if="!store.me && store.route.name === 'login'"></login>
@@ -47,6 +44,7 @@ const Root = {
         <a style="color:#8fa6bf" @click="logout">退出登录</a></div></aside>
     <div class="grow" style="min-width:0">
       <div class="topbar"><span class="t">智眸·工笔 <span class="tiny" style="opacity:.7">{{ roleName }}</span></span><a style="color:#cfdbe8" class="small" @click="logout">退出</a></div>
+      <ask-bar v-if="showAsk"></ask-bar>
       <main :class="['main', r.name === 'cockpit' ? 'wide' : '']" :key="routeKey">
         <safe-home v-if="r.name === 'shome'"></safe-home>
         <ledger-page v-else-if="r.name === 'ledger'"></ledger-page>
@@ -93,6 +91,7 @@ const Root = {
       return { log: isTech() ? "logs" : can("log_review") ? "logs" : "site", manual: "logs", alert: "progress", report: "reports", finding: sub ? "tasks" : "site", capture: "week" }[n] || n;
     },
     roleName() { return store.me.user.role_name || store.me.user.role; },
+    showAsk() { return !isSubOrg() && this.role !== "admin" && this.r.name !== "cockpit"; },
   },
   methods: {
     go,
