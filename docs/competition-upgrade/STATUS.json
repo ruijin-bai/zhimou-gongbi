@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "广域回归附件短路径80项和调度/无图旧断言136项通过；继续055迁移门禁/搬运工具与全回归",
+  "current_task": "055迁移门禁/搬运工具与真实隔离PG核对通过，执行第二轮全后端回归及最终覆盖/readback",
   "active_writer": "Codex (single writer)",
   "shared_ai_claim_budget_checks": {
     "status": "verified substep",
@@ -11,7 +11,7 @@
     "receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T07-07-17-486Z/results.json",
     "scope": "actual-start day accounting plus pre-call policy check; no schema/business writes or true model accuracy claim"
   },
-  "next_action": "完成055迁移门禁/显式UUID清单和搬运工具全表/循环引用支持、隔离验证后重跑广域回归；随后R/A覆盖与外部条件核对",
+  "next_action": "完成全回归、最新调度器原生联验、需求验收对应；最后判定仅真实模型/独立样本/岗位参与条件，不在本地提交结束目标",
   "final_regression_lifecycle_checks": {
     "status": "verified substep; migration guards and final complete regression still pending",
     "scope": "AI app lifespans own scheduler/workers per running event loop. Repeated start does not duplicate within loop; stopping one app does not cancel/gather a different app's loop. Existing DB quota/claim/retry authority unchanged",
@@ -967,5 +967,15 @@
     "runtime": "owned UI DB054->055 all old table/column row digests identical; output/upgrade/ui-schema-055_automatic_scans.json. Global scan/outbox/webhook remain off; only owned project temporary policy restored; synthetic admin/plan/old runs retained",
     "initial_failures": "fixture import path fixed; native wrong ledger URL/missing warning project query and premature CDP disabling corrected; assertion conditions retained. Original failed receipts retained. Dialog screenshot opacity during transition corrected by animation-disabled capture",
     "limits": "no AI calls, real business migration/write or independent field labels. Trigger injection explicitly synthetic; actual approval hook/transaction rollback tested separately. Report unconsumed notes/clues and U10b remain"
+  },
+  "migration_transport_checks": {
+    "status": "software verified; second broad suite running",
+    "guards": "21 passed; output/upgrade/migration-transport-guards.log",
+    "head": "055_automatic_scans, exact single-chain55 revisions, explicit new UUID inventory and complete63-table coverage",
+    "transport": "same transaction parent-first stable original rows, exact nullable capture cycle restore, original anchor retained; current head and empty target enforced before write",
+    "postgres_receipt": "output/upgrade/u18-transport-530a93c25ea542d28c2539a692521e54.json",
+    "postgres": "new owned PG55439, all63 table original cells equal including334 published synthetic anchor rows, capture links and forward price/AI parents exact; populated target refused unchanged; deliberately invalid+1 anchor causes full rollback to empty schema; original source SHA unchanged",
+    "initial_failures": "unit metadata not imported/async test marker and AST sa.UUID classifier fixed, no skip; script parameter collision and Decimal JSON text scale comparison fixed to actual per-PK cell value equality. Earlier logs and databases retained",
+    "limits": "synthetic source explicitly new, no seed/model call/business migration; actual production SQLite anchor may differ and remains review scope, no generalized permission to migrate"
   }
 }

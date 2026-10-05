@@ -23,7 +23,7 @@ def _classify_type(node: ast.AST) -> str:
     """把类型表达式节点分类：uuid / varchar36 / other。"""
     src = ast.unparse(node) if hasattr(ast, "unparse") else ""
     # 覆盖：_uuid_type() 直呼 / 局部变量 uuid_type = _uuid_type() / sa.Uuid / postgresql.UUID
-    if "_uuid_type" in src or "Uuid(" in src or "postgresql.UUID" in src or src == "uuid_type":
+    if "_uuid_type" in src or "Uuid(" in src or "sa.UUID(" in src or "postgresql.UUID" in src or src == "uuid_type":
         return "uuid"
     m = re.search(r"String\(36\)", src)
     if m:
@@ -114,9 +114,9 @@ def test_fk_types_consistent_across_migrations():
         assert values["revision"] not in revisions, "duplicate migration revision"
         revisions[values["revision"]] = values.get("down_revision")
     parents = {parent for parent in revisions.values() if parent is not None}
-    assert set(revisions) - parents == {"046_measure_decisions"}
+    assert set(revisions) - parents == {"055_automatic_scans"}
     visited = set()
-    current = "046_measure_decisions"
+    current = "055_automatic_scans"
     while current is not None:
         assert current in revisions and current not in visited, "broken or cyclic migration chain"
         visited.add(current)

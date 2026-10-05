@@ -79,6 +79,26 @@ TABLE_ORDER = [
     "task_spatial_bindings",
     "measure_decisions",
     "measure_decision_reviews",
+    "capture_records",
+    "capture_items",
+    "capture_revisions",
+    "capture_request_receipts",
+    "task_pricing_versions",
+    "task_price_components",
+    "historical_import_batches",
+    "historical_period_values",
+    "opening_balances",
+    "opening_task_quantities",
+    "progress_basis_versions",
+    "task_progress_weights",
+    "plan_quantity_points",
+    "ai_runs",
+    "ai_project_budgets",
+    "image_clue_decisions",
+    "scan_policies",
+    "scan_runs",
+    "scan_triggers",
+    "scan_episodes",
     "operation_logs",
 ]
 SKIP_TABLES = {"construction_parts", "alembic_version"}  # 裁决：skip legacy；版本号目标库自管
@@ -93,35 +113,36 @@ EXPECTED_ANCHOR = (334, 9369801.80)  # 产值锚点（白总基线，裁决固�
 _blockers: list[str] = []
 
 
-def _order_source_mapping_revisions(cols: list[str], rows: list):
-    """042 即时自引用FK：父修订先插入，保持原值和可用行的原始顺序。
-
-    只处理来源治理历史；缺父或循环在Pass 1阻断，不猜父行、不取消历史行。
-    旧来源库没有supersedes_id时保持原读取顺序。
-    """
-    if not rows or "supersedes_id" not in cols:
+def _order_parent_rows(table: str, cols: list[str], rows: list, parent_columns: list[str]):
+    """即时自引用FK按父行稳定排序；缺父/循环阻断，不修改原值。"""
+    parent_columns = [column for column in parent_columns if column in cols]
+    if not rows or not parent_columns:
         return rows
     if "id" not in cols:
-        _blockers.append("来源修订表缺少id，无法核对自引用顺序")
+        _blockers.append(f"{table}缺少id，无法核对自引用顺序")
         return rows
-    id_index, parent_index = cols.index("id"), cols.index("supersedes_id")
+    id_index = cols.index("id")
     positions = {row[id_index]: index for index, row in enumerate(rows)}
     if len(positions) != len(rows):
-        _blockers.append("project_source_mappings存在重复主键，不能保持修订历史")
+        _blockers.append(f"{table}存在重复主键，不能保持修订历史")
         return rows
     children = {index: [] for index in range(len(rows))}
     dependencies = [0] * len(rows)
     missing = False
     for index, row in enumerate(rows):
-        parent = row[parent_index]
-        if parent is None:
-            continue
-        if parent not in positions:
-            _blockers.append(f"来源修订缺父: project_source_mappings.supersedes_id (pk={row[id_index]}) → {parent}")
-            missing = True
-            continue
-        children[positions[parent]].append(index)
-        dependencies[index] += 1
+        parents = set()
+        for column in parent_columns:
+            parent = row[cols.index(column)]
+            if parent is None:
+                continue
+            if parent not in positions:
+                _blockers.append(f"自引用缺父: {table}.{column} (pk={row[id_index]}) → {parent}")
+                missing = True
+                continue
+            parents.add(positions[parent])
+        for parent in parents:
+            children[parent].append(index)
+            dependencies[index] += 1
     if missing:
         return rows
     ready = [index for index, degree in enumerate(dependencies) if not degree]
@@ -136,9 +157,35 @@ def _order_source_mapping_revisions(cols: list[str], rows: list):
                 heapq.heappush(ready, child)
     if len(ordered) != len(rows):
         remaining = [str(rows[index][id_index]) for index, degree in enumerate(dependencies) if degree]
-        _blockers.append(f"来源修订自引用循环: project_source_mappings.supersedes_id，涉及PK={remaining[:5]}")
+        _blockers.append(f"自引用循环: {table}.{','.join(parent_columns)}，涉及PK={remaining[:5]}")
         return rows
     return ordered
+
+
+def _order_source_mapping_revisions(cols: list[str], rows: list):
+    return _order_parent_rows("project_source_mappings", cols, rows, ["supersedes_id"])
+
+
+async def insert_plan(conn, plan):
+    """单事务内搬运；采集/日报双向链接暂存后精确恢复，FK始终有效。"""
+    deferred_links = []
+    for table, cols, rows in plan:
+        if not rows:
+            continue
+        insert_rows = rows
+        if table == "daily_logs" and "capture_item_id" in cols:
+            link_index, id_index = cols.index("capture_item_id"), cols.index("id")
+            insert_rows = [list(row) for row in rows]
+            for row in insert_rows:
+                if row[link_index] is not None:
+                    deferred_links.append((row[link_index], row[id_index]))
+                    row[link_index] = None
+        placeholders = ", ".join(f"${i + 1}" for i in range(len(cols)))
+        col_list = ", ".join(f'"{c}"' for c in cols)
+        await conn.executemany(f'INSERT INTO "{table}" ({col_list}) VALUES ({placeholders})', insert_rows)
+        print(f"  ✓ {table}: {len(rows)} 行")
+    if deferred_links:
+        await conn.executemany('UPDATE daily_logs SET capture_item_id=$1 WHERE id=$2', deferred_links)
 
 
 def _convert_uuid(table: str, col: str, pk: str, value):
@@ -290,6 +337,7 @@ async def verify_fk_integrity(conn) -> list[str]:
 
 
 async def run(args) -> int:
+    _blockers.clear()
     kinds, pks = load_column_kinds()
 
     sqlite_path = args.sqlite
@@ -322,10 +370,23 @@ async def run(args) -> int:
         return 3
     try:
         ver = await pre.fetchval("SELECT version_num FROM alembic_version")
+        from alembic.config import Config
+        from alembic.script import ScriptDirectory
+        config = Config(str(BACKEND_DIR / "alembic.ini"))
+        config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+        heads = ScriptDirectory.from_config(config).get_heads()
+        versions = [row[0] for row in await pre.fetch("SELECT version_num FROM alembic_version")]
+        if versions != heads:
+            print(f"❌ 目标 PG 版本 {versions} 不等于当前单链 head {heads}；拒绝搬运")
+            return 3
         if not ver:
             print("❌ 目标 PG 库缺少 alembic_version；请先执行 alembic upgrade head（阶段 2B 硬门）")
             return 3
         print(f"目标库 alembic_version = {ver}")
+        for table in TABLE_ORDER:
+            if await pre.fetchval(f'SELECT EXISTS(SELECT 1 FROM "{table}" LIMIT 1)'):
+                print(f"❌ 目标库 {table} 已有记录；本工具仅接受空 schema，不替换现有数据")
+                return 3
     finally:
         await pre.close()
 
@@ -406,8 +467,9 @@ async def run(args) -> int:
         src_counts[table] = len(rows)
         convert = row_converter(kinds, pks, table, cols)
         converted = [convert(r) for r in rows]
-        if table == "project_source_mappings":
-            converted = _order_source_mapping_revisions(cols, converted)
+        parent_columns = [c.name for c in Base.metadata.tables[table].columns
+                          if any(fk.column.table.name == table for fk in c.foreign_keys)]
+        converted = _order_parent_rows(table, cols, converted, parent_columns)
         plan.append((table, cols, converted))
 
     for line in orphan_report:
@@ -434,14 +496,7 @@ async def run(args) -> int:
     try:
         async with conn.transaction():
             await conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
-            for table, cols, rows in plan:
-                if not rows:
-                    continue
-                placeholders = ", ".join(f"${i + 1}" for i in range(len(cols)))
-                col_list = ", ".join(f'"{c}"' for c in cols)
-                sql = f'INSERT INTO "{table}" ({col_list}) VALUES ({placeholders})'
-                await conn.executemany(sql, rows)
-                print(f"  ✓ {table}: {len(rows)} 行")
+            await insert_plan(conn, plan)
 
             # ---- 事务内校验（失败即整体回滚）----
             tgt_counts = {}
@@ -479,7 +534,7 @@ async def run(args) -> int:
 
             print(f"锚点 ✅ 已批产值 {row['n']} 条 / ¥{row['v']}")
             print(f"状态分布 ✅ {tgt_status}")
-    except RuntimeError as e:
+    except (RuntimeError, asyncpg.PostgresError) as e:
         print(f"\n❌ 迁移失败已整体回滚（目标库保持空 schema 状态）：{e}")
         return 2
     finally:

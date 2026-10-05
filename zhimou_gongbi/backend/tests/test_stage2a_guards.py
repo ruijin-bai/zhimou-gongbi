@@ -1,6 +1,6 @@
 ﻿"""阶段 2A 守卫测试：PG 迁移准备（027 / 搬运工具 / schema diff / compose 模板）
 
-- 当前迁移链 head=046_measure_decisions；027 历史保留 SQLite no-op 与非法值阻断语义；
+- 当前迁移链 head=055_automatic_scans；027 历史保留 SQLite no-op 与非法值阻断语义；
 - 搬运工具 TABLE_ORDER 必须与 ORM metadata 表集合完全一致（防漏表）；
 - UUID/JSON 转换函数单测（非法值阻断、不造新 UUID）；
 - zhimou_gongbi/.env.example（compose 变量模板）存在。
@@ -13,7 +13,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
 class TestMigration027:
-    def test_head_is_046(self):
+    def test_head_is_055(self):
         sys.path.insert(0, str(BACKEND_DIR))
         from alembic.config import Config
         from alembic.script import ScriptDirectory
@@ -21,7 +21,7 @@ class TestMigration027:
         cfg = Config(str(BACKEND_DIR / "alembic.ini"))
         cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
         script = ScriptDirectory.from_config(cfg)
-        assert script.get_heads() == ["046_measure_decisions"]
+        assert script.get_heads() == ["055_automatic_scans"]
 
     def test_027_has_sqlite_noop_and_blocking_semantics(self):
         src = (BACKEND_DIR / "alembic" / "versions" / "027_pg_native_uuid.py").read_text(encoding="utf-8")
@@ -106,11 +106,32 @@ class TestMigration027:
             "task_spatial_bindings": {"id", "project_id", "revoked_by", "work_task_id", "confirmed_by"},
             "measure_decisions": {"id", "p6_task_id", "supersedes_decision_id", "request_id", "project_id", "created_by", "import_id", "workpoint_id", "work_task_id", "issue_id"},
             "measure_decision_reviews": {"id", "request_id", "project_id", "created_by", "decision_id", "issue_id", "review_image_id"},
+            # 048–055 approved additive migrations; explicit inventory, no blanket exclusion.
+            "capture_records": {"id","created_by","project_id","parse_run_id"},
+            "capture_items": {"id","record_id","work_task_id","workpoint_id","daily_log_id","issue_id"},
+            "capture_revisions": {"id","actor_id","record_id"},
+            "capture_request_receipts": {"id","record_id"},
+            "task_pricing_versions": {"id","project_id","work_task_id","confirmed_by","supersedes_id"},
+            "task_price_components": {"id","version_id","source_mapping_id"},
+            "historical_import_batches": {"id","project_id","activated_by","staged_by"},
+            "historical_period_values": {"id","project_id","batch_id","work_task_id"},
+            "opening_balances": {"id","project_id","batch_id","activated_by","supersedes_id"},
+            "opening_task_quantities": {"id","opening_id","work_task_id"},
+            "progress_basis_versions": {"id","project_id","plan_import_id","supersedes_id","confirmed_by"},
+            "task_progress_weights": {"id","basis_id","work_task_id"},
+            "plan_quantity_points": {"id","basis_id","work_task_id"},
+            "ai_runs": {"id","actor_id","project_id","reused_run_id"},
+            "ai_project_budgets": {"project_id","changed_by"},
+            "image_clue_decisions": {"id","run_id","project_id","actor_id","issue_id"},
+            "scan_policies": {"project_id","owner_id","changed_by","import_id"},
+            "scan_runs": {"id","project_id"},
+            "scan_triggers": {"id","project_id","run_id"},
+            "scan_episodes": {"id","project_id","warning_id","last_run_id"},
         }
         # 033 为已存在的 p6_tasks 追加的 UUID 列（表本身在 027 清单内，只吃列级差异）
         post_027_column_additions = {
             "p6_tasks": {"work_task_id", "mapping_confirmed_by"},
-            "daily_logs": {"work_task_id"},
+            "daily_logs": {"work_task_id","capture_item_id"},
             # 039 问题闭环归属与人工复核；032来源表的042两列在上方完整清单内。
             "issues": {"work_task_id", "owner_id", "review_submitted_by", "reviewed_by"},
         }
