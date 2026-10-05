@@ -1,0 +1,93 @@
+"""Capture creation and receipts reuse existing diary permissions and project scope."""
+from uuid import UUID
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select, func
+from app.dependencies import get_db
+from app.core.exceptions import NotFoundException
+from app.core.permissions import require_permission, assert_project_access, check_permission
+from app.core.permission_codes import Permissions
+from app.models.user import UserRole
+from app.models.capture_record import CaptureRecord, CaptureItem, CaptureRevision
+from app.schemas.common import ApiResponse
+from app.schemas.capture_record import CaptureCreate, CapturePatch, CaptureAction, CaptureMap
+from app.services.capture_service import CaptureService
+
+router = APIRouter()
+items_router = APIRouter()
+
+
+@router.post("")
+async def create(data: CaptureCreate, db=Depends(get_db),
+                 user=Depends(require_permission(Permissions.DAILY_LOGS_CREATE))):
+    return ApiResponse.success(data=await CaptureService.create(db, data, user))
+
+
+@router.get("")
+async def list_records(project_id: UUID, state: str | None = Query(None, pattern="^(draft|pending_mapping|pending_clue|submitted_note|pending_review|linked|confirmed)$"),
+                       page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100), db=Depends(get_db),
+                       user=Depends(require_permission(Permissions.DAILY_LOGS_VIEW))):
+    await assert_project_access(user, str(project_id), db)
+    query = select(CaptureRecord).where(CaptureRecord.project_id == str(project_id))
+    if not check_permission(user.role, Permissions.DAILY_LOGS_APPROVE) and user.role != UserRole.viewer:
+        query = query.where(CaptureRecord.created_by == user.id)
+    if state:
+        query = query.where(select(CaptureItem.id).where(CaptureItem.record_id == CaptureRecord.id,
+            CaptureItem.state == state).exists())
+    if user.role == UserRole.viewer:
+        # Draft source data is private. Viewer uses published summaries via workbench/report.
+        query = query.where(CaptureRecord.status == "committed")
+    total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar()
+    rows = (await db.execute(query.order_by(CaptureRecord.created_at.desc())
+        .limit(page_size).offset((page - 1) * page_size))).scalars()
+    values = [await CaptureService.view(db, row, summary=user.role == UserRole.viewer) for row in rows]
+    return ApiResponse.success(data={"items": values, "total": total, "page": page, "page_size": page_size})
+
+
+@router.get("/by-client-id")
+async def by_client_id(project_id: UUID, client_record_id: str = Query(min_length=1, max_length=100),
+                       db=Depends(get_db), user=Depends(require_permission(Permissions.DAILY_LOGS_CREATE))):
+    await assert_project_access(user, str(project_id), db)
+    record = (await db.execute(select(CaptureRecord).where(CaptureRecord.project_id == str(project_id),
+        CaptureRecord.created_by == user.id, CaptureRecord.client_record_id == client_record_id))).scalar_one_or_none()
+    if not record:
+        raise NotFoundException("尚无服务端回执")
+    return ApiResponse.success(data=await CaptureService.view(db, record))
+
+
+@router.get("/{record_id}")
+async def get_record(record_id: UUID, db=Depends(get_db), user=Depends(require_permission(Permissions.DAILY_LOGS_VIEW))):
+    record = await CaptureService.load(db, record_id, user)
+    return ApiResponse.success(data=await CaptureService.view(db, record, summary=user.role == UserRole.viewer))
+
+
+@router.get("/{record_id}/revisions")
+async def revisions(record_id: UUID, db=Depends(get_db), user=Depends(require_permission(Permissions.DAILY_LOGS_EDIT))):
+    record = await CaptureService.load(db, record_id, user, write=True)
+    rows = (await db.execute(select(CaptureRevision).where(CaptureRevision.record_id == record.id)
+        .order_by(CaptureRevision.version))).scalars()
+    return ApiResponse.success(data=[{"version": row.version, "actor_id": str(row.actor_id), "action": row.action,
+        "created_at": row.created_at.isoformat(), "snapshot": row.snapshot} for row in rows])
+
+
+@router.patch("/{record_id}")
+async def patch(record_id: UUID, data: CapturePatch, db=Depends(get_db),
+                user=Depends(require_permission(Permissions.DAILY_LOGS_EDIT))):
+    return ApiResponse.success(data=await CaptureService.patch(db, record_id, data, user))
+
+
+@router.post("/{record_id}/commit")
+async def commit(record_id: UUID, data: CaptureAction, db=Depends(get_db),
+                 user=Depends(require_permission(Permissions.DAILY_LOGS_CREATE))):
+    return ApiResponse.success(data=await CaptureService.act(db, record_id, data, user, submit=False))
+
+
+@router.post("/{record_id}/submit")
+async def submit(record_id: UUID, data: CaptureAction, db=Depends(get_db),
+                 user=Depends(require_permission(Permissions.DAILY_LOGS_SUBMIT))):
+    return ApiResponse.success(data=await CaptureService.act(db, record_id, data, user))
+
+
+@items_router.post("/{item_id}/associate")
+async def associate(item_id: UUID, data: CaptureMap, db=Depends(get_db),
+                    user=Depends(require_permission(Permissions.DAILY_LOGS_APPROVE))):
+    return ApiResponse.success(data=await CaptureService.map_item(db, item_id, data, user))

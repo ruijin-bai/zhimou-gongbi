@@ -24,7 +24,7 @@ from app.services.daily_fact_service import DailyFactService
 from app.services.standard_vocabulary_service import normalize_unit
 from app.services.recognition_service import RecognitionService
 from app.services.template_service import TemplateService
-from app.core.time_utils import utcnow_naive
+from app.core.time_utils import utcnow_naive, project_date
 
 logger = logging.getLogger(__name__)
 
@@ -153,6 +153,8 @@ async def _validate_image_bindings(
         raise ValidationException(f"影像不存在或已被删除：{', '.join(missing)}")
 
     unassigned: List[SiteImage] = []
+    from app.models.project import Project
+    project = await db.get(Project, log.project_id)
     for image in images:
         if _norm_uuid(image.project_id) != _norm_uuid(log.project_id):
             raise ValidationException("日报只能绑定本项目影像")
@@ -162,7 +164,8 @@ async def _validate_image_bindings(
         elif _norm_uuid(image.workpoint_id) != _norm_uuid(log.workpoint_id):
             raise ValidationException("日报只能绑定当前分项影像")
         evidence_time = image.capture_time or image.created_at
-        if evidence_time and log.date and evidence_time.date() != log.date:
+        evidence_day = project_date(evidence_time, project.timezone) if evidence_time and project and project.timezone else evidence_time.date() if evidence_time else None
+        if evidence_day and log.date and evidence_day != log.date:
             raise ValidationException("日报只能绑定施工日期当天的影像")
     return unassigned
 
@@ -837,6 +840,10 @@ class DailyLogService:
             raise ValidationException("请核对日报内容：" + "；".join(readiness["missing"]))
 
         await DailyFactService.validate_task(db, log)
+        log.capture_policy_version = "low-burden-v1"
+        log.record_kind = log.record_kind or ("quantity_report" if log.quantity_done is not None else "activity_note")
+        if not log.field_origin_snapshot:
+            log.field_origin_snapshot = {"origin": "human", "actor_id": str(user_id), "version": log.version}
         DailyFactService.confirm(log, user_id)
         log.status = DailyLogStatus.pending_review
         log.submitted_at = utcnow_naive()
@@ -1345,6 +1352,10 @@ def _log_to_dict(log: DailyLog, image_count: int = 0, workpoint_name: Optional[s
         "ai_observation_refs": log.ai_observation_refs or [],
         "confirmed_facts": log.confirmed_facts,
         "workpoint_name": workpoint_name,
+        "capture_item_id": str(log.capture_item_id) if log.capture_item_id else None,
+        "record_kind": log.record_kind,
+        "capture_policy_version": log.capture_policy_version,
+        "field_origin_snapshot": log.field_origin_snapshot,
         "weather": log.weather,
         "crew": log.crew,
         "construction_part": log.construction_part,

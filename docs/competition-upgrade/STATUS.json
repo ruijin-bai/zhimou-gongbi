@@ -540,11 +540,11 @@
       },
       {
         "id": "U03",
-        "status": "in_progress"
+        "status": "backend_verified; frontend/report consumers pending"
       },
       {
         "id": "U04a",
-        "status": "pending"
+        "status": "in_progress"
       },
       {
         "id": "U05",
@@ -635,6 +635,12 @@
       "backend": "9 passed: no-photo independent approval, activity note no-ledger/no missing publish, optional attachment scope/day/state, sorting and original approval state matrix",
       "frontend": "7 task presentation units and typecheck passed; mobile removes photo prerequisite",
       "limitations": "Capture package, report consumers and final scope acceptance remain pending"
+    },
+    "u03_capture_checks": {
+      "backend": "41 passed/1 existing admin skip; final capture 8 passed incl API viewer denial, atomic later-item rollback, note no-ledger, zero distinct unknown, response-loss retry, commit→submit same diary",
+      "postgres": "048 migration every old row equal; clean rollback passed/used rollback refused; concurrent create same record, double submit 1 success/1 conflict, same-key retries durable receipt; output/upgrade/u03-pg.json",
+      "schema": "048_capture_records only on dedicated PG55439; business DB unchanged",
+      "remaining": "Mobile/desktop capture UX, association workbench, report capture-source integration and final A01—A21 acceptance pending"
     }
   }
 }

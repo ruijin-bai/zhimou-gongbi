@@ -31,6 +31,10 @@ class DailyLog(Base):
     work_task_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("work_tasks.id", ondelete="RESTRICT"), nullable=True, index=True, comment="显式施工任务；历史未绑定不推断回填")
     ai_observation_refs = Column(JSON, nullable=True, comment="草稿固定的AI尝试、输入摘要、字段引用快照")
     confirmed_facts = Column(JSON, nullable=True, comment="提交人确认的当前结构化事实及版本，不替代独立批准")
+    capture_item_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("capture_items.id", ondelete="RESTRICT", use_alter=True, name="fk_daily_log_capture_item"), nullable=True, unique=True)
+    record_kind = Column(String(30), nullable=True)
+    capture_policy_version = Column(String(30), nullable=True)
+    field_origin_snapshot = Column(JSON, nullable=True)
     weather = Column(String(100), nullable=True, comment="天气")
     crew = Column(String(100), nullable=True, comment="分包队伍/班组（土方队/结构队/测量组等）")
     # 8 栏目内容
