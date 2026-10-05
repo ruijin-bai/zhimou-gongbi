@@ -14,6 +14,8 @@ import EffectStudiesPanel from '../../components/effects/EffectStudiesPanel'
 import MethodComparisonPanel from '../../components/effects/MethodComparisonPanel'
 import ReturnToContext from '../../components/common/ReturnToContext'
 import { useAuth } from '../../hooks/useAuth'
+import PhysicalProgressPanel from '../../components/ledger/PhysicalProgressPanel'
+import { useUIContext } from '../../store/UIContext'
 
 const HEADERS: Record<string, [string, string]> = {
   '/project-control/progress-value': ['产值对账', '金额对账与已批准记录；产值占比不代表实体工程进度'],
@@ -25,7 +27,13 @@ export const ProjectControlShell: React.FC<{ active: string; children: React.Rea
   return <Box>{header && <PageHeader title={header[0]} subtitle={header[1]} />}{children}</Box>
 }
 export const ProjectControlProgressValue: React.FC = () => <OutputValuePage />
-export const ProjectControlPlan: React.FC = () => <ProductionCockpitPage />
+export const ProjectControlPlan: React.FC = () => {
+  const [params, setParams] = useSearchParams(); const { requestNavigation } = useUIContext()
+  const view = params.get('view') === 'physical' ? 'physical' : 'weekly'
+  return <Box><Tabs value={view} onChange={(_, next) => requestNavigation(() => { const value = new URLSearchParams(params); value.set('view', next); setParams(value) })} sx={{ mb: 2 }}>
+    <Tab value="weekly" label="周计划兑现" /><Tab value="physical" label="物理进度" /></Tabs>
+    {view === 'physical' ? <PhysicalProgressPanel /> : <ProductionCockpitPage />}</Box>
+}
 export const ProjectControlPlanP6: React.FC = () => <P6AlignmentPage />
 export const ProjectControlLedger: React.FC = () => {
   const [params, setParams] = useSearchParams()

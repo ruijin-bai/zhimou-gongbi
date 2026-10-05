@@ -552,7 +552,7 @@
       },
       {
         "id": "U06",
-        "status": "deterministic_progress_backend_verified; configuration_UI_and_P6_report_consumers_in_progress"
+        "status": "physical_progress_backend_and_configuration_UI_verified; node_risk_and_report_consumers_follow_U09_U08"
       },
       {
         "id": "U07a",
@@ -689,6 +689,12 @@
       "postgres": "050→051 all old fields/rows equal, clean downgrade passed/used refused; project lock concurrent new bases one accepted/one conflict, same-key retries same version; output/upgrade/u06-progress-pg.json",
       "semantics": "Physical manual work points/budget hours separate price. Target/unit/curve/confirmed actor frozen. Source plan quantity points only, monotonic and bounded; latest complete common point compares same-date actuals, never linear interpolation. Opening included once; missing opening quantity unknown. Future-effective replacement preserves previous business dates and old knowledge cutoff.",
       "limits": "Configuration/reading UI, P6 node/float consumers, management workspace, value reports and final browser scope acceptance remain pending. No production migration.",
+      "business_database_modified": false
+    },
+    "u06_ui_checks": {
+      "frontend": "155 units, type/full build, 2 entries/201 reachable modules, 48 chunks no cycles passed",
+      "real_ui": "2 passed at1440/390: management confirms physical60/40 and dated90/30; actual no-photo capture + independent original approval80m3/20m →64/78/-14pp; persisted mobile readback; viewer metrics read200 and write403. output/playwright/upgrade-progress-real/2026-10-05T02-44-38-674Z/results.json; screenshots viewed",
+      "limits": "Node completion/float/automatic warnings U09 and value report consumers U08 remain pending. Synthetic isolated software input only; no true field or model/business acceptance.",
       "business_database_modified": false
     }
   }
