@@ -1,0 +1,294 @@
+"""SQLite 存储：单文件、零运维。每次请求一个连接，WAL 支持并发读。"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from typing import Any, Iterable, Iterator
+
+from .config import settings
+
+SCHEMA_VERSION = 1
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS projects (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    code TEXT NOT NULL UNIQUE,
+    config_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('tech','manager','admin')),
+    password_hash TEXT NOT NULL,
+    project_id INTEGER REFERENCES projects(id),
+    wbs_scope TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS p6_imports (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    file_name TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    proj_name TEXT,
+    data_date TEXT,
+    activity_count INTEGER NOT NULL,
+    relation_count INTEGER NOT NULL,
+    is_current INTEGER NOT NULL DEFAULT 0,
+    imported_by INTEGER REFERENCES users(id),
+    imported_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS activities (
+    id INTEGER PRIMARY KEY,
+    import_id INTEGER NOT NULL REFERENCES p6_imports(id) ON DELETE CASCADE,
+    task_id TEXT NOT NULL,
+    code TEXT NOT NULL,
+    name TEXT NOT NULL,
+    wbs_path TEXT NOT NULL DEFAULT '',
+    task_type TEXT,
+    status TEXT,
+    target_start TEXT, target_finish TEXT,
+    early_start TEXT, early_finish TEXT,
+    late_start TEXT, late_finish TEXT,
+    act_start TEXT, act_finish TEXT,
+    orig_dur_d REAL, remain_dur_d REAL,
+    total_float_d REAL,
+    phys_pct REAL,
+    is_critical INTEGER NOT NULL DEFAULT 0,
+    is_milestone INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (import_id, code)
+);
+CREATE INDEX IF NOT EXISTS ix_act_import ON activities(import_id);
+CREATE TABLE IF NOT EXISTS relations (
+    import_id INTEGER NOT NULL REFERENCES p6_imports(id) ON DELETE CASCADE,
+    pred_code TEXT NOT NULL,
+    succ_code TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    lag_d REAL NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_rel_import ON relations(import_id);
+CREATE TABLE IF NOT EXISTS media (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    uploader_id INTEGER NOT NULL REFERENCES users(id),
+    log_id INTEGER REFERENCES logs(id),
+    sha256 TEXT NOT NULL,
+    file TEXT NOT NULL,
+    ai_file TEXT NOT NULL,
+    thumb TEXT NOT NULL,
+    original_name TEXT,
+    width INTEGER, height INTEGER,
+    taken_at TEXT,
+    has_gps INTEGER NOT NULL DEFAULT 0,
+    uploaded_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_media_log ON media(log_id);
+CREATE TABLE IF NOT EXISTS logs (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    author_id INTEGER NOT NULL REFERENCES users(id),
+    log_date TEXT NOT NULL,
+    mode TEXT NOT NULL DEFAULT 'ai' CHECK (mode IN ('ai','manual')),
+    status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','submitted','approved','returned')),
+    weather TEXT NOT NULL DEFAULT '',
+    voice_text TEXT NOT NULL DEFAULT '',
+    content_json TEXT NOT NULL DEFAULT '{}',
+    ai_draft_json TEXT,
+    checks_json TEXT NOT NULL DEFAULT '[]',
+    ai_run_id INTEGER REFERENCES ai_runs(id),
+    started_at TEXT NOT NULL,
+    drafted_at TEXT,
+    submitted_at TEXT,
+    edit_seconds REAL,
+    edit_ratio REAL,
+    reviewed_by INTEGER REFERENCES users(id),
+    reviewed_at TEXT,
+    review_note TEXT NOT NULL DEFAULT '',
+    version INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (project_id, author_id, log_date, mode)
+);
+CREATE TABLE IF NOT EXISTS log_progress (
+    id INTEGER PRIMARY KEY,
+    log_id INTEGER NOT NULL REFERENCES logs(id) ON DELETE CASCADE,
+    project_id INTEGER NOT NULL,
+    log_date TEXT NOT NULL,
+    activity_code TEXT NOT NULL,
+    qty REAL,
+    unit TEXT NOT NULL DEFAULT '',
+    pct REAL,
+    note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS ix_prog_code ON log_progress(project_id, activity_code, log_date);
+CREATE TABLE IF NOT EXISTS ai_runs (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER,
+    kind TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    prompt_version TEXT NOT NULL,
+    input_meta_json TEXT NOT NULL DEFAULT '{}',
+    output_text TEXT,
+    ok INTEGER NOT NULL DEFAULT 0,
+    latency_ms INTEGER,
+    tokens_json TEXT,
+    error TEXT,
+    created_by INTEGER,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    import_id INTEGER NOT NULL,
+    fingerprint TEXT NOT NULL,
+    activity_code TEXT NOT NULL,
+    activity_name TEXT NOT NULL,
+    level TEXT NOT NULL CHECK (level IN ('red','orange','yellow')),
+    rule TEXT NOT NULL,
+    title TEXT NOT NULL,
+    detail_json TEXT NOT NULL,
+    explanation_json TEXT,
+    ai_run_id INTEGER,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','confirmed','false_alarm','closed')),
+    feedback_by INTEGER, feedback_note TEXT NOT NULL DEFAULT '', feedback_at TEXT,
+    first_detected TEXT NOT NULL,
+    last_detected TEXT NOT NULL,
+    as_of TEXT NOT NULL,
+    UNIQUE (project_id, fingerprint)
+);
+CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    alert_id INTEGER REFERENCES alerts(id),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    channels_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    read_at TEXT
+);
+CREATE TABLE IF NOT EXISTS reports (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    kind TEXT NOT NULL CHECK (kind IN ('week','month')),
+    period_start TEXT NOT NULL,
+    period_end TEXT NOT NULL,
+    facts_json TEXT NOT NULL,
+    narrative_json TEXT,
+    number_check_json TEXT,
+    ai_run_id INTEGER,
+    status TEXT NOT NULL DEFAULT 'draft',
+    created_by INTEGER,
+    created_at TEXT NOT NULL,
+    gen_seconds REAL
+);
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER,
+    user_id INTEGER,
+    kind TEXT NOT NULL,
+    ref_id INTEGER,
+    value REAL,
+    data_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audit (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER,
+    action TEXT NOT NULL,
+    target TEXT NOT NULL DEFAULT '',
+    detail TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+"""
+
+_init_lock = threading.Lock()
+_initialized = False
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
+def dumps(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def loads(value: str | None, default: Any = None) -> Any:
+    if value in (None, ""):
+        return default
+    return json.loads(value)
+
+
+def _dict_factory(cursor: sqlite3.Cursor, row: tuple) -> dict:
+    return {col[0]: row[i] for i, col in enumerate(cursor.description)}
+
+
+def connect() -> sqlite3.Connection:
+    conn = sqlite3.connect(settings.db_path, timeout=15, isolation_level=None, check_same_thread=False)
+    conn.row_factory = _dict_factory
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA busy_timeout=15000")
+    return conn
+
+
+def init_db() -> None:
+    global _initialized
+    with _init_lock:
+        if _initialized:
+            return
+        settings.media_dir.mkdir(parents=True, exist_ok=True)
+        settings.export_dir.mkdir(parents=True, exist_ok=True)
+        conn = connect()
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.executescript(SCHEMA)
+            conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+        finally:
+            conn.close()
+        _initialized = True
+
+
+@contextmanager
+def tx(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
+    """显式事务；IMMEDIATE 防止并发提交/审批的写写竞争。"""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield conn
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    else:
+        conn.execute("COMMIT")
+
+
+def one(conn: sqlite3.Connection, sql: str, params: Iterable = ()) -> dict | None:
+    return conn.execute(sql, tuple(params)).fetchone()
+
+
+def all_(conn: sqlite3.Connection, sql: str, params: Iterable = ()) -> list[dict]:
+    return conn.execute(sql, tuple(params)).fetchall()
+
+
+def insert(conn: sqlite3.Connection, table: str, values: dict) -> int:
+    cols = ", ".join(values)
+    marks = ", ".join("?" for _ in values)
+    cur = conn.execute(f"INSERT INTO {table} ({cols}) VALUES ({marks})", tuple(values.values()))
+    return int(cur.lastrowid)
+
+
+def audit(conn: sqlite3.Connection, user_id: int | None, action: str, target: str = "", detail: str = "") -> None:
+    insert(conn, "audit", {"user_id": user_id, "action": action, "target": target, "detail": detail, "created_at": now_iso()})
+
+
+def event(conn: sqlite3.Connection, kind: str, *, project_id=None, user_id=None, ref_id=None, value=None, data=None) -> None:
+    insert(conn, "events", {
+        "project_id": project_id, "user_id": user_id, "kind": kind, "ref_id": ref_id,
+        "value": value, "data_json": dumps(data or {}), "created_at": now_iso(),
+    })

@@ -1,0 +1,203 @@
+"""日报智能体：照片 + 口述 + P6 当日作业 + 昨日日报 → 整份结构化日报草稿。
+
+与“逐张识别字段”的区别：
+1. 多源联合推理：照片看现场、口述给数量、P6 给作业清单与编码、昨日日报给连续性；
+2. 每条内容必须标注依据（P1..Pn 照片 / V 口述 / PLAN 计划 / Y 昨日），没有依据就不写；
+3. 工程量只能来自口述或明确可读的标识，照片目测数量被规则层标记为“需核实”；
+4. 模型主动列出“需要技术员确认的问题”，技术员只处理被标记的地方。
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+PROMPT_VERSION = "log-v1-20261005"
+
+SECTIONS = ("works", "progress", "labor", "machinery", "materials", "issues", "tomorrow")
+ISSUE_TYPES = ("安全", "质量", "材料", "设备", "人员", "天气", "图纸", "外部", "其他")
+
+SYSTEM = """你是中国港湾海外施工项目的资深技术员助理，负责把现场证据整理成规范的《施工日志》。
+严格遵守：
+1. 只写有依据的内容。依据代号：P1、P2…为照片编号，V为技术员口述，PLAN为P6计划作业，Y为昨日日志。每条内容在sources中列出全部依据。
+2. 工程量、人数、台数等数字优先取自口述(V)；照片只能确认“有/在做/大致数量”，不能凭目测给出精确方量或长度。照片与口述矛盾时如实写入uncertain。
+3. 施工内容和工程量必须尽量挂接到给定的P6作业代码(activity_code)；无法确定对应作业时填空字符串并在uncertain中提问，不要编造代码。
+4. pct为该作业累计完成百分比(0-100)，只有口述明确或可由“已完成量/总量”推出时才填，否则填null。
+5. 看不清、未提及的内容不要猜；不要输出置信度数字。
+6. 结合昨日日志与计划，发现异常要提醒：例如关键作业今天没有进展、口述提到停工/缺料/设备故障、照片显示安全隐患。
+7. 用简洁规范的中文工程语言。只输出一个JSON对象，不要任何解释。"""
+
+SCHEMA_HINT = """输出JSON结构：
+{
+ "summary": "一句话概括当日施工",
+ "works": [{"part":"施工部位","process":"工序","desc":"具体内容","activity_code":"P6作业代码或空","sources":["P1","V"]}],
+ "progress": [{"activity_code":"代码","qty":数值或null,"unit":"单位","pct":累计百分比或null,"note":"","sources":["V"]}],
+ "labor": [{"trade":"工种","count":人数或null,"sources":["V"]}],
+ "machinery": [{"name":"机械名称","count":台数或null,"status":"正常/故障/待命","sources":["P2"]}],
+ "materials": [{"name":"材料","qty":数值或null,"unit":"单位","action":"进场/消耗/检验","sources":["V"]}],
+ "issues": [{"type":"安全|质量|材料|设备|人员|天气|图纸|外部|其他","desc":"问题","severity":"高|中|低","measure":"已采取或建议措施","activity_code":"受影响作业代码或空","sources":["P3"]}],
+ "tomorrow": [{"desc":"次日计划","activity_code":"代码或空","sources":["PLAN","V"]}],
+ "photo_notes": [{"photo":"P1","caption":"该照片显示的内容，20字内"}],
+ "notes": "其他记事",
+ "uncertain": [{"field":"相关栏目","question":"需要技术员确认的具体问题"}]
+}"""
+
+
+def build_user_prompt(ctx: dict) -> str:
+    lines = [f"日志日期：{ctx['log_date']}；项目：{ctx['project_name']}；技术员：{ctx['author']}；负责范围：{ctx.get('scope') or '全部'}"]
+    if ctx.get("weather"):
+        lines.append(f"天气：{ctx['weather']}")
+    lines.append("\n【技术员口述 V】\n" + (ctx.get("voice_text") or "（无口述）"))
+    photos = ctx.get("photos") or []
+    if photos:
+        lines.append("\n【照片】按顺序附图，编号依次为：" + "、".join(
+            f"{p['ref']}(拍摄{p.get('taken_at') or '时间未知'})" for p in photos))
+    else:
+        lines.append("\n【照片】无")
+    acts = ctx.get("activities") or []
+    if acts:
+        lines.append("\n【PLAN 今日相关P6作业】代码 | 名称 | WBS | 计划开始~完成 | 当前完成% | 总浮时(天) | 关键")
+        for a in acts:
+            lines.append(f"{a['code']} | {a['name']} | {a.get('wbs_path') or ''} | {a.get('early_start') or '?'}~{a.get('early_finish') or '?'}"
+                         f" | {a.get('cur_pct') if a.get('cur_pct') is not None else '未知'} | {a.get('total_float_d') if a.get('total_float_d') is not None else '未知'}"
+                         f" | {'是' if a.get('is_critical') else '否'}")
+    else:
+        lines.append("\n【PLAN】未导入P6计划")
+    if ctx.get("yesterday"):
+        lines.append("\n【Y 昨日日志摘要】\n" + ctx["yesterday"])
+    lines.append("\n" + SCHEMA_HINT)
+    return "\n".join(lines)
+
+
+# ----------------------------------------------------------------------------- 校验
+
+def _num(v: Any) -> float | None:
+    if v is None or v == "":
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        m = re.search(r"-?\d+(?:\.\d+)?", str(v))
+        return float(m.group()) if m else None
+
+
+def _sources(v: Any, valid: set[str]) -> list[str]:
+    if isinstance(v, str):
+        v = re.split(r"[,，、\s]+", v)
+    out = []
+    for s in v or []:
+        s = str(s).strip().upper()
+        if s in valid and s not in out:
+            out.append(s)
+    return out
+
+
+def normalize(data: Any, photo_refs: list[str]) -> dict:
+    """把模型输出收敛为固定结构；非法依据代号被剔除，数字统一为数值或 None。"""
+    if not isinstance(data, dict):
+        raise ValueError("顶层不是对象")
+    valid = set(photo_refs) | {"V", "PLAN", "Y"}
+
+    def rows(key: str) -> list[dict]:
+        val = data.get(key) or []
+        return [r for r in val if isinstance(r, dict)] if isinstance(val, list) else []
+
+    def s(r: dict, k: str) -> str:
+        v = r.get(k)
+        return "" if v is None else str(v).strip()
+
+    out = {
+        "summary": str(data.get("summary") or "").strip(),
+        "works": [{"part": s(r, "part"), "process": s(r, "process"), "desc": s(r, "desc"),
+                   "activity_code": s(r, "activity_code"), "sources": _sources(r.get("sources"), valid)} for r in rows("works")],
+        "progress": [{"activity_code": s(r, "activity_code"), "qty": _num(r.get("qty")), "unit": s(r, "unit"),
+                      "pct": _num(r.get("pct")), "note": s(r, "note"), "sources": _sources(r.get("sources"), valid)}
+                     for r in rows("progress") if s(r, "activity_code")],
+        "labor": [{"trade": s(r, "trade"), "count": _num(r.get("count")), "sources": _sources(r.get("sources"), valid)}
+                  for r in rows("labor") if s(r, "trade")],
+        "machinery": [{"name": s(r, "name"), "count": _num(r.get("count")), "status": s(r, "status") or "正常",
+                       "sources": _sources(r.get("sources"), valid)} for r in rows("machinery") if s(r, "name")],
+        "materials": [{"name": s(r, "name"), "qty": _num(r.get("qty")), "unit": s(r, "unit"), "action": s(r, "action"),
+                       "sources": _sources(r.get("sources"), valid)} for r in rows("materials") if s(r, "name")],
+        "issues": [{"type": s(r, "type") if s(r, "type") in ISSUE_TYPES else "其他", "desc": s(r, "desc"),
+                    "severity": s(r, "severity") if s(r, "severity") in ("高", "中", "低") else "中",
+                    "measure": s(r, "measure"), "activity_code": s(r, "activity_code"),
+                    "sources": _sources(r.get("sources"), valid)} for r in rows("issues") if s(r, "desc")],
+        "tomorrow": [{"desc": s(r, "desc"), "activity_code": s(r, "activity_code"), "sources": _sources(r.get("sources"), valid)}
+                     for r in rows("tomorrow") if s(r, "desc")],
+        "photo_notes": [{"photo": s(r, "photo").upper(), "caption": s(r, "caption")} for r in rows("photo_notes")
+                        if s(r, "photo").upper() in photo_refs],
+        "notes": str(data.get("notes") or "").strip(),
+        "uncertain": [{"field": s(r, "field"), "question": s(r, "question")} for r in rows("uncertain") if s(r, "question")],
+    }
+    if not (out["works"] or out["progress"] or out["summary"]):
+        raise ValueError("草稿没有任何施工内容")
+    return out
+
+
+def empty_content() -> dict:
+    return {"summary": "", "works": [], "progress": [], "labor": [], "machinery": [], "materials": [], "issues": [],
+            "tomorrow": [], "photo_notes": [], "notes": "", "uncertain": []}
+
+
+# ----------------------------------------------------------------------------- 离线模拟（仅开发测试）
+
+_QTY = re.compile(r"(\d+(?:\.\d+)?)\s*(方|m3|立方米|米|m|吨|t|根|片|个|榀|延米|平方米|m2|平方)")
+_PEOPLE = re.compile(r"([一-龥]{1,4}工)\s*(\d+)\s*(?:人|名)")
+_MACH = re.compile(r"(泵车|挖机|挖掘机|吊车|汽车吊|履带吊|装载机|压路机|罐车|搅拌车|旋挖钻|振动锤|发电机)\s*(\d+)?\s*台?")
+_PCT = re.compile(r"(?:完成|累计)\s*(\d{1,3}(?:\.\d+)?)\s*%")
+
+
+def mock_draft(ctx: dict) -> dict:
+    voice = ctx.get("voice_text") or ""
+    acts = ctx.get("activities") or []
+    photos = [p["ref"] for p in ctx.get("photos") or []]
+
+    def match_act(text: str) -> dict | None:
+        best, score = None, 0
+        for a in acts:
+            name = a["name"]
+            common = sum(1 for ch in set(name) if ch in text and "一" <= ch <= "龥")
+            if a["code"] in text:
+                common += 10
+            if common > score:
+                best, score = a, common
+        return best if score >= 2 else None
+
+    sentences = [s.strip() for s in re.split(r"[。；;\n]", voice) if s.strip()]
+    works, progress, materials, issues, tomorrow = [], [], [], [], []
+    for sent in sentences:
+        act = match_act(sent)
+        code = act["code"] if act else ""
+        if any(k in sent for k in ("明天", "明日", "次日")):
+            tomorrow.append({"desc": sent, "activity_code": code, "sources": ["V"]})
+            continue
+        if any(k in sent for k in ("停工", "故障", "缺料", "未到", "下雨", "暴雨", "隐患", "没到")):
+            issues.append({"type": "设备" if "故障" in sent else ("天气" if "雨" in sent else "材料"), "desc": sent,
+                           "severity": "中", "measure": "", "activity_code": code, "sources": ["V"]})
+            continue
+        works.append({"part": act["wbs_path"].split(" / ")[-1] if act and act.get("wbs_path") else "",
+                      "process": act["name"] if act else "", "desc": sent, "activity_code": code,
+                      "sources": ["V"] + photos[:1]})
+        q = _QTY.search(sent)
+        p = _PCT.search(sent)
+        if code and (q or p):
+            progress.append({"activity_code": code, "qty": float(q.group(1)) if q else None, "unit": q.group(2) if q else "",
+                             "pct": float(p.group(1)) if p else None, "note": "", "sources": ["V"]})
+        if q and any(k in sent for k in ("混凝土", "钢筋", "砂", "碎石", "水泥")):
+            materials.append({"name": sent[:8], "qty": float(q.group(1)), "unit": q.group(2), "action": "消耗", "sources": ["V"]})
+    labor = [{"trade": t, "count": float(n), "sources": ["V"]} for t, n in _PEOPLE.findall(voice)]
+    machinery = [{"name": m, "count": float(n) if n else None, "status": "正常", "sources": ["V"]} for m, n in _MACH.findall(voice)]
+    if not works and photos:
+        works.append({"part": "", "process": "", "desc": "现场施工（离线模拟：未调用真实模型，照片内容未识别）",
+                      "activity_code": "", "sources": photos})
+    for a in acts:
+        if a.get("is_critical") and not any(p["activity_code"] == a["code"] for p in progress):
+            tomorrow.append({"desc": f"推进{a['name']}", "activity_code": a["code"], "sources": ["PLAN"]})
+            break
+    return {
+        "summary": (sentences[0] if sentences else "现场施工") + "（离线模拟草稿）",
+        "works": works, "progress": progress, "labor": labor, "machinery": machinery, "materials": materials,
+        "issues": issues, "tomorrow": tomorrow,
+        "photo_notes": [{"photo": r, "caption": "离线模拟：未识别"} for r in photos],
+        "notes": "", "uncertain": [] if works else [{"field": "works", "question": "未识别到施工内容，请补充"}],
+    }

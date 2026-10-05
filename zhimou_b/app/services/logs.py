@@ -1,0 +1,359 @@
+"""施工日志：起草（AI/手工对照）→ 规则交叉校验 → 技术员确认提交 → 项目部审核。
+
+计时与修改率在提交时自动记录，作为成效数据的唯一来源（口径见 metrics.py）。
+"""
+from __future__ import annotations
+
+import difflib
+import json
+from datetime import date, datetime, timedelta
+
+from ..ai import log_agent
+from ..ai.client import AIError, call_json
+from ..config import settings
+from ..db import all_, audit, dumps, event, insert, loads, now_iso, one, tx
+from . import p6
+
+
+class LogError(ValueError):
+    pass
+
+
+class Conflict(LogError):
+    pass
+
+
+def _today() -> str:
+    return date.today().isoformat()
+
+
+def get_log(conn, log_id: int) -> dict | None:
+    return one(conn, "SELECT * FROM logs WHERE id=?", (log_id,))
+
+
+def ensure_log(conn, user: dict, log_date: str | None, mode: str = "ai") -> dict:
+    log_date = log_date or _today()
+    date.fromisoformat(log_date)
+    if mode not in ("ai", "manual"):
+        raise LogError("mode 只能是 ai 或 manual")
+    row = one(conn, "SELECT * FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND mode=?",
+              (user["project_id"], user["id"], log_date, mode))
+    if row:
+        return row
+    with tx(conn):
+        log_id = insert(conn, "logs", {
+            "project_id": user["project_id"], "author_id": user["id"], "log_date": log_date, "mode": mode,
+            "content_json": dumps(log_agent.empty_content()), "started_at": now_iso(),
+        })
+        event(conn, "log.start", project_id=user["project_id"], user_id=user["id"], ref_id=log_id, data={"mode": mode})
+    return get_log(conn, log_id)
+
+
+def photos_of(conn, log_id: int) -> list[dict]:
+    return all_(conn, "SELECT * FROM media WHERE log_id=? ORDER BY COALESCE(taken_at, uploaded_at), id", (log_id,))
+
+
+def attach_photo(conn, log: dict, media_id: int, user: dict) -> None:
+    _editable(log, user)
+    m = one(conn, "SELECT * FROM media WHERE id=? AND project_id=?", (media_id, log["project_id"]))
+    if not m or m["uploader_id"] != user["id"]:
+        raise LogError("照片不存在或不属于你")
+    if m["log_id"] and m["log_id"] != log["id"]:
+        raise LogError("照片已用于其他日志")
+    conn.execute("UPDATE media SET log_id=? WHERE id=?", (log["id"], media_id))
+
+
+def detach_photo(conn, log: dict, media_id: int, user: dict) -> None:
+    _editable(log, user)
+    conn.execute("UPDATE media SET log_id=NULL WHERE id=? AND log_id=?", (media_id, log["id"]))
+
+
+def _editable(log: dict, user: dict) -> None:
+    if log["author_id"] != user["id"]:
+        raise LogError("只能编辑自己的日志")
+    if log["status"] not in ("draft", "returned"):
+        raise LogError("日志已提交，不能修改；如需更正请联系审核人退回")
+
+
+# ----------------------------------------------------------------------------- 进度现状
+
+def progress_state(conn, project_id: int, import_row: dict | None, before: str | None = None) -> dict[str, dict]:
+    """各作业的最新累计完成%与数据日期后累计完成量（只计已提交/已审核日志）。"""
+    if not import_row:
+        return {}
+    params: list = [project_id, import_row["data_date"]]
+    cond = ""
+    if before:
+        cond = " AND lp.log_date < ?"
+        params.append(before)
+    rows = all_(conn, f"""
+        SELECT lp.activity_code, lp.log_date, lp.qty, lp.unit, lp.pct
+        FROM log_progress lp JOIN logs l ON l.id = lp.log_id
+        WHERE lp.project_id=? AND lp.log_date>=? AND l.status IN ('submitted','approved'){cond}
+        ORDER BY lp.log_date, lp.id""", params)
+    state: dict[str, dict] = {}
+    for r in rows:
+        s = state.setdefault(r["activity_code"], {"pct": None, "pct_date": None, "qty": 0.0, "unit": r["unit"],
+                                                  "first_date": r["log_date"], "last_date": r["log_date"], "reports": 0})
+        s["reports"] += 1
+        s["last_date"] = r["log_date"]
+        if r["qty"] is not None:
+            s["qty"] += r["qty"]
+            s["unit"] = s["unit"] or r["unit"]
+        if r["pct"] is not None:
+            s["pct"], s["pct_date"] = r["pct"], r["log_date"]
+    return state
+
+
+def _context(conn, log: dict, author: dict) -> dict:
+    project = one(conn, "SELECT * FROM projects WHERE id=?", (log["project_id"],))
+    imp = p6.current_import(conn, log["project_id"])
+    acts = p6.current_activities(conn, log["project_id"])
+    window = p6.window_activities(acts, log["log_date"], author.get("wbs_scope", ""))
+    state = progress_state(conn, log["project_id"], imp, before=log["log_date"])
+    for a in window:
+        st = state.get(a["code"])
+        a["cur_pct"] = st["pct"] if st and st["pct"] is not None else a.get("phys_pct")
+    prev = one(conn, """SELECT * FROM logs WHERE project_id=? AND author_id=? AND log_date<? AND status IN ('submitted','approved')
+                        ORDER BY log_date DESC LIMIT 1""", (log["project_id"], log["author_id"], log["log_date"]))
+    photos = photos_of(conn, log["id"])
+    return {
+        "log_date": log["log_date"], "project_name": project["name"] if project else "", "author": author["name"],
+        "scope": author.get("wbs_scope", ""), "weather": log["weather"], "voice_text": log["voice_text"],
+        "photos": [{"ref": f"P{i + 1}", "id": m["id"], "taken_at": m["taken_at"], "ai_file": m["ai_file"]}
+                   for i, m in enumerate(photos[: settings.ai_max_images])],
+        "activities": window, "all_codes": {a["code"]: a for a in acts},
+        "yesterday": summarize(loads(prev["content_json"], {})) if prev else "",
+        "yesterday_date": prev["log_date"] if prev else None,
+        "data_date": imp["data_date"] if imp else None,
+    }
+
+
+def summarize(content: dict, limit: int = 900) -> str:
+    parts = []
+    if content.get("summary"):
+        parts.append(content["summary"])
+    for w in content.get("works", [])[:8]:
+        parts.append(f"- {w.get('part', '')}{w.get('process', '')}：{w.get('desc', '')}[{w.get('activity_code', '')}]")
+    for p in content.get("progress", [])[:10]:
+        parts.append(f"- 进度 {p.get('activity_code')} 量{p.get('qty')}{p.get('unit', '')} 累计{p.get('pct')}%")
+    for i in content.get("issues", [])[:5]:
+        parts.append(f"- 问题({i.get('type')}): {i.get('desc')}")
+    for t in content.get("tomorrow", [])[:5]:
+        parts.append(f"- 计划: {t.get('desc')}")
+    return "\n".join(parts)[:limit]
+
+
+# ----------------------------------------------------------------------------- AI 起草
+
+def draft(conn, log: dict, user: dict, voice_text: str | None = None, weather: str | None = None) -> dict:
+    _editable(log, user)
+    if log["mode"] != "ai":
+        raise LogError("手工对照日志不使用 AI")
+    if voice_text is not None or weather is not None:
+        conn.execute("UPDATE logs SET voice_text=COALESCE(?, voice_text), weather=COALESCE(?, weather) WHERE id=?",
+                     (voice_text, weather, log["id"]))
+        log = get_log(conn, log["id"])
+    ctx = _context(conn, log, user)
+    if not ctx["photos"] and not (ctx["voice_text"] or "").strip():
+        raise LogError("请至少上传一张照片或输入口述内容")
+    refs = [p["ref"] for p in ctx["photos"]]
+    result = call_json(
+        "log.draft", system=log_agent.SYSTEM, user=log_agent.build_user_prompt(ctx),
+        prompt_version=log_agent.PROMPT_VERSION, images=[str(settings.media_dir / p["ai_file"]) for p in ctx["photos"]],
+        mock=lambda: log_agent.mock_draft(ctx), validate=lambda d: log_agent.normalize(d, refs),
+        project_id=log["project_id"], user_id=user["id"], max_tokens=4000,
+        input_meta={"log_id": log["id"], "activities": len(ctx["activities"]), "voice_chars": len(ctx["voice_text"] or ""),
+                    "has_yesterday": bool(ctx["yesterday"])},
+    )
+    content = result.data
+    checks = run_checks(content, ctx)
+    with tx(conn):
+        conn.execute("""UPDATE logs SET content_json=?, ai_draft_json=?, checks_json=?, ai_run_id=?, drafted_at=?, version=version+1
+                        WHERE id=?""", (dumps(content), dumps(content), dumps(checks), result.run_id, now_iso(), log["id"]))
+        event(conn, "log.draft", project_id=log["project_id"], user_id=user["id"], ref_id=log["id"], value=result.latency_ms,
+              data={"provider": result.provider, "model": result.model, "photos": len(refs)})
+    return get_log(conn, log["id"])
+
+
+# ----------------------------------------------------------------------------- 规则交叉校验
+
+def run_checks(content: dict, ctx: dict) -> list[dict]:
+    """确定性校验：把需要人看的地方挑出来。level: error 必须处理 / warn 建议核实 / info 提醒。"""
+    checks: list[dict] = []
+    codes = ctx.get("all_codes") or {}
+    window = {a["code"]: a for a in ctx.get("activities") or []}
+    log_day = date.fromisoformat(ctx["log_date"])
+
+    def add(level, section, idx, msg):
+        checks.append({"level": level, "section": section, "index": idx, "message": msg})
+
+    for sec in ("works", "progress", "labor", "machinery", "materials", "issues"):
+        for i, row in enumerate(content.get(sec, [])):
+            if not row.get("sources"):
+                add("warn", sec, i, "没有标注依据（照片/口述/计划），请确认是否属实")
+    for i, row in enumerate(content.get("progress", [])):
+        code = row.get("activity_code")
+        act = codes.get(code)
+        if codes and not act:
+            add("error", "progress", i, f"作业代码 {code} 不在当前 P6 计划中")
+            continue
+        if act and act.get("act_finish"):
+            add("warn", "progress", i, f"{code} 在 P6 中已完成，仍有进度填报")
+        if act and code not in window and act.get("early_start") and date.fromisoformat(act["early_start"]) > log_day + timedelta(days=7):
+            add("warn", "progress", i, f"{code} 计划 {act['early_start']} 才开始，请确认是否提前施工")
+        pct = row.get("pct")
+        if pct is not None:
+            if not 0 <= pct <= 100:
+                add("error", "progress", i, "累计完成百分比应在 0~100 之间")
+            prev = window.get(code, {}).get("cur_pct") if code in window else (act or {}).get("phys_pct")
+            if prev is not None and pct + 0.01 < prev:
+                add("error", "progress", i, f"累计完成 {pct}% 低于此前记录 {prev}%")
+        if row.get("qty") is not None and "V" not in row.get("sources", []):
+            add("warn", "progress", i, "工程量不是来自口述，可能是照片估计，请核实数量")
+        if row.get("qty") is None and pct is None:
+            add("warn", "progress", i, "没有填写完成量或累计百分比")
+    for i, row in enumerate(content.get("works", [])):
+        if codes and row.get("activity_code") and row["activity_code"] not in codes:
+            add("error", "works", i, f"作业代码 {row['activity_code']} 不在 P6 计划中")
+        elif codes and not row.get("activity_code"):
+            add("info", "works", i, "未挂接 P6 作业，进度不会计入预警模型")
+    reported = {r.get("activity_code") for r in content.get("progress", [])} | {r.get("activity_code") for r in content.get("works", [])}
+    for code, a in window.items():
+        started = a.get("act_start") or (a.get("cur_pct") or 0) > 0
+        es = a.get("early_start")
+        due = es and date.fromisoformat(es) <= log_day
+        if a.get("is_critical") and (started or due) and code not in reported:
+            checks.append({"level": "info", "section": "progress", "index": None,
+                           "message": f"关键作业 {code}「{a['name']}」今天没有进度记录，是否停工？如停工请写明原因"})
+    for p in ctx.get("photos") or []:
+        if p.get("taken_at") and p["taken_at"][:10] != ctx["log_date"]:
+            checks.append({"level": "warn", "section": "photos", "index": p["ref"],
+                           "message": f"照片 {p['ref']} 拍摄于 {p['taken_at'][:10]}，不是日志当天"})
+    for u in content.get("uncertain", []):
+        checks.append({"level": "warn", "section": u.get("field") or "ai", "index": None, "message": "AI提问：" + u["question"]})
+    return checks
+
+
+# ----------------------------------------------------------------------------- 保存 / 提交 / 审核
+
+def save(conn, log: dict, user: dict, content: dict, version: int, weather: str | None = None, voice_text: str | None = None) -> dict:
+    _editable(log, user)
+    if version != log["version"]:
+        raise Conflict("日志已在其他页面更新，请刷新后再改")
+    clean = _clean_content(content)
+    with tx(conn):
+        cur = conn.execute("""UPDATE logs SET content_json=?, weather=COALESCE(?, weather), voice_text=COALESCE(?, voice_text),
+                              version=version+1 WHERE id=? AND version=?""",
+                           (dumps(clean), weather, voice_text, log["id"], version))
+        if cur.rowcount != 1:
+            raise Conflict("日志已在其他页面更新，请刷新后再改")
+    return get_log(conn, log["id"])
+
+
+def _clean_content(content: dict) -> dict:
+    base = log_agent.empty_content()
+    if not isinstance(content, dict):
+        raise LogError("内容格式错误")
+    for k in base:
+        if k in content:
+            base[k] = content[k]
+    for p in base["progress"]:
+        for key in ("qty", "pct"):
+            v = p.get(key)
+            p[key] = None if v in (None, "") else float(v)
+    return base
+
+
+def _flatten(content: dict | None) -> str:
+    if not content:
+        return ""
+    keep = {k: content.get(k) for k in ("summary", "works", "progress", "labor", "machinery", "materials", "issues", "tomorrow", "notes")}
+
+    def strip(obj):
+        if isinstance(obj, dict):
+            return {k: strip(v) for k, v in obj.items() if k != "sources"}
+        if isinstance(obj, list):
+            return [strip(v) for v in obj]
+        return obj
+    return json.dumps(strip(keep), ensure_ascii=False, sort_keys=True)
+
+
+def edit_ratio(ai_draft: dict | None, final: dict) -> float | None:
+    """1 - 相似度：0 表示 AI 草稿原样采用，1 表示全部重写。"""
+    if not ai_draft:
+        return None
+    a, b = _flatten(ai_draft), _flatten(final)
+    return round(1 - difflib.SequenceMatcher(None, a, b, autojunk=False).ratio(), 4)
+
+
+def submit(conn, log: dict, user: dict, version: int, active_seconds: float | None = None) -> dict:
+    _editable(log, user)
+    if version != log["version"]:
+        raise Conflict("日志已在其他页面更新，请刷新后再提交")
+    content = loads(log["content_json"], {})
+    if not (content.get("works") or content.get("summary")):
+        raise LogError("施工内容为空，不能提交")
+    imp = p6.current_import(conn, log["project_id"])
+    codes = {a["code"] for a in p6.current_activities(conn, log["project_id"])} if imp else set()
+    bad = [p["activity_code"] for p in content.get("progress", []) if codes and p.get("activity_code") not in codes]
+    if bad:
+        raise LogError(f"以下作业代码不在 P6 计划中：{', '.join(bad)}")
+    for p in content.get("progress", []):
+        if p.get("pct") is not None and not 0 <= p["pct"] <= 100:
+            raise LogError("累计完成百分比应在 0~100 之间")
+    now = now_iso()
+    wall = (datetime.fromisoformat(now) - datetime.fromisoformat(log["started_at"])).total_seconds()
+    seconds = float(active_seconds) if active_seconds and 0 < float(active_seconds) <= wall + 5 else wall
+    ratio = edit_ratio(loads(log["ai_draft_json"]), content) if log["mode"] == "ai" else None
+    with tx(conn):
+        cur = conn.execute("""UPDATE logs SET status='submitted', submitted_at=?, edit_seconds=?, edit_ratio=?, version=version+1
+                              WHERE id=? AND version=? AND status IN ('draft','returned')""",
+                           (now, round(seconds, 1), ratio, log["id"], version))
+        if cur.rowcount != 1:
+            raise Conflict("日志状态已变化，请刷新")
+        conn.execute("DELETE FROM log_progress WHERE log_id=?", (log["id"],))
+        if log["mode"] == "ai":
+            conn.executemany(
+                "INSERT INTO log_progress (log_id, project_id, log_date, activity_code, qty, unit, pct, note) VALUES (?,?,?,?,?,?,?,?)",
+                [(log["id"], log["project_id"], log["log_date"], p["activity_code"], p.get("qty"), p.get("unit") or "",
+                  p.get("pct"), p.get("note") or "") for p in content.get("progress", []) if p.get("activity_code")])
+        event(conn, "log.submit", project_id=log["project_id"], user_id=user["id"], ref_id=log["id"], value=round(seconds, 1),
+              data={"mode": log["mode"], "edit_ratio": ratio, "wall_seconds": round(wall, 1)})
+        audit(conn, user["id"], "log.submit", f"log:{log['id']}")
+    return get_log(conn, log["id"])
+
+
+def review(conn, log: dict, user: dict, action: str, note: str = "") -> dict:
+    if user["role"] not in ("manager", "admin"):
+        raise LogError("只有项目部审核人可以审核")
+    if log["author_id"] == user["id"]:
+        raise LogError("不能审核自己编写的日志")
+    if log["status"] != "submitted":
+        raise LogError("只有已提交的日志可以审核")
+    if action not in ("approve", "return"):
+        raise LogError("未知操作")
+    if action == "return" and not note.strip():
+        raise LogError("退回需填写原因")
+    with tx(conn):
+        cur = conn.execute("""UPDATE logs SET status=?, reviewed_by=?, reviewed_at=?, review_note=?, version=version+1
+                              WHERE id=? AND status='submitted'""",
+                           ("approved" if action == "approve" else "returned", user["id"], now_iso(), note.strip(), log["id"]))
+        if cur.rowcount != 1:
+            raise Conflict("日志状态已变化，请刷新")
+        if action == "return":
+            conn.execute("DELETE FROM log_progress WHERE log_id=?", (log["id"],))
+        event(conn, f"log.{action}", project_id=log["project_id"], user_id=user["id"], ref_id=log["id"])
+        audit(conn, user["id"], f"log.{action}", f"log:{log['id']}", note[:200])
+    return get_log(conn, log["id"])
+
+
+def recheck(conn, log: dict, user: dict) -> list[dict]:
+    """技术员修改后重新跑规则校验（不调用模型）。"""
+    ctx = _context(conn, log, user if user["id"] == log["author_id"] else one(conn, "SELECT * FROM users WHERE id=?", (log["author_id"],)))
+    checks = run_checks(loads(log["content_json"], {}), ctx)
+    conn.execute("UPDATE logs SET checks_json=? WHERE id=?", (dumps(checks), log["id"]))
+    return checks
+
+
+__all__ = ["AIError", "LogError", "Conflict"]
