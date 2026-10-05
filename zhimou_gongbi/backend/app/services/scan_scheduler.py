@@ -7,6 +7,7 @@ from app.config import settings
 from app.core.time_utils import utcnow_naive
 from app.models.scan_run import ScanRun, ScanPolicy
 from app.services.scan_run_service import ScanRunService
+from app.core.exceptions import ValidationException
 
 logger = logging.getLogger(__name__)
 _task = None
@@ -43,7 +44,8 @@ async def execute(run_id, factory=None, now=None):
             if run and run.state == 'running' and run.started_at == now:
                 run.state = 'failed' if run.attempts >= 3 else 'queued'
                 run.next_attempt_at = now + timedelta(seconds=60 * 2 ** (run.attempts - 1))
-                run.error_code = type(exc).__name__  # never persist credentials or unrelated raw exception messages
+                known = {'rule_version_unavailable', 'as_of_unknown_project_timezone', 'selected_plan_missing'}
+                run.error_code = exc.message if isinstance(exc, ValidationException) and exc.message in known else type(exc).__name__
                 run.finished_at = utcnow_naive() if run.state == 'failed' else None
                 await db.commit()
         logger.warning('自动扫描失败，run=%s type=%s', run_id, type(exc).__name__)

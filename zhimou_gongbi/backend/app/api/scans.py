@@ -1,5 +1,6 @@
 """Scoped scan configuration and visible operations; no field reporting forms."""
 from uuid import UUID
+from datetime import datetime
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select, func
 from app.dependencies import get_db
@@ -9,6 +10,8 @@ from app.core.exceptions import NotFoundException
 from app.models.scan_run import ScanPolicy, ScanRun
 from app.models.warning import Warning
 from app.models.project import Project
+from app.models.user import User
+from app.models.user_project_link import UserProjectLink
 from app.schemas.common import ApiResponse
 from app.schemas.scan_run import ScanPolicyUpdate
 from app.services.scan_run_service import ScanRunService, policy_view
@@ -20,6 +23,9 @@ router = APIRouter()
 def view(row, detailed=False):
     value = {key: str(getattr(row, key)) if getattr(row, key) is not None else None
         for key in ('id', 'project_id', 'as_of', 'fact_cutoff', 'started_at', 'finished_at', 'created_at', 'next_attempt_at')}
+    for key in ('fact_cutoff', 'started_at', 'finished_at', 'created_at', 'next_attempt_at'):
+        stamp = getattr(row, key)
+        if stamp is not None: value[key] = stamp.isoformat() + 'Z'
     value.update({key: getattr(row, key) for key in ('rule_version', 'plan_version', 'trigger_event_id', 'state', 'attempts', 'error_code', 'result', 'retry_audit')})
     if detailed: value.update(input_snapshot=row.input_snapshot, policy_snapshot=row.policy_snapshot)
     return value
@@ -33,6 +39,9 @@ async def policy(project_id: UUID, db=Depends(get_db), user=Depends(require_perm
     result = policy_view(await db.get(ScanPolicy, str(project_id)))
     result.update(scan_scheduler.status())
     result['timezone'] = project.timezone
+    result['owner_candidates'] = [{'id': str(member.id), 'name': member.full_name, 'role': member.role.value}
+        for member in (await db.execute(select(User).join(UserProjectLink, UserProjectLink.user_id == User.id)
+            .where(UserProjectLink.project_id == str(project_id), User.is_active.is_(True)).order_by(User.full_name, User.id))).scalars()]
     result['owner_configuration_queue'] = [str(v) for v in (await db.execute(select(Warning.id).where(
         Warning.project_id == str(project_id), Warning.dedup_key.like('auto:%'), Warning.owner_id.is_(None),
         Warning.status.notin_(['closed', 'dismissed'])).order_by(Warning.created_at).limit(100))).scalars()]

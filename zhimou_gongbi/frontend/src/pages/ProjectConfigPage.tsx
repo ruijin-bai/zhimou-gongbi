@@ -13,6 +13,7 @@ import DictionaryPanel from '../components/project/DictionaryPanel'
 import SourceMappingsPanel from '../components/project/SourceMappingsPanel'
 import HistoricalImportPanel from '../components/project/HistoricalImportPanel'
 import AIBudgetPanel from '../components/project/AIBudgetPanel'
+import ScanPolicyPanel from '../components/project/ScanPolicyPanel'
 
 const TASKS = [
   { value: 'workpoints', title: '工程结构与清单', hint: '定义部位、清单量与单价' },
@@ -22,6 +23,7 @@ const TASKS = [
   { value: 'sources', title: '来源关联', hint: '核对外部编号与修订历史' },
   { value: 'history', title: '历史产值与期初', hint: '原表预览、映射与对账' },
   { value: 'ai-budget', title: 'AI日额度', hint: '按项目控制调用与预留' },
+  { value: 'scans', title: '异常扫描与通知', hint: '维护计划依据与扫描运行' },
 ]
 const ProjectConfigPage: React.FC = () => {
   const { currentProject } = useProject()
@@ -30,7 +32,7 @@ const ProjectConfigPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams()
   const requested = searchParams.get('tab') || 'workpoints'
   const tasks = TASKS.filter(task => isAdmin || ['workpoints', 'sources'].includes(task.value) || task.value === 'history' && user?.role === 'manager'
-    || task.value === 'ai-budget' && ['manager','project_manager'].includes(user?.role||''))
+    || ['ai-budget', 'scans'].includes(task.value) && ['manager','project_manager'].includes(user?.role||''))
   const tab = tasks.some(task => task.value === requested) ? requested : 'workpoints'
   const changeTask = (next: string) => requestNavigation(() => { const params = new URLSearchParams(searchParams); params.set('tab', next); setSearchParams(params) })
   return <Box>
@@ -47,6 +49,7 @@ const ProjectConfigPage: React.FC = () => {
         {tab === 'sources' && <SourceMappingsPanel />}
         {tab === 'history' && <HistoricalImportPanel />}
         {tab === 'ai-budget' && <AIBudgetPanel />}
+        {tab === 'scans' && <ScanPolicyPanel />}
       </Box>
     </Box>
   </Box>

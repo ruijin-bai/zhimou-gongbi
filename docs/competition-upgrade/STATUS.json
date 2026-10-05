@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U09b版本化扫描后端验证完成，继续管理配置/原生联验及U10b",
+  "current_task": "U09b扫描管理页面及原生验证通过；补齐报告现场文字/待核线索出处，推进U10b",
   "active_writer": "Codex (single writer)",
   "shared_ai_claim_budget_checks": {
     "status": "verified substep",
@@ -11,7 +11,7 @@
     "receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T07-07-17-486Z/results.json",
     "scope": "actual-start day accounting plus pre-call policy check; no schema/business writes or true model accuracy claim"
   },
-  "next_action": "接扫描配置、冻结出处和管理员失败重排页面，原生两尺寸验证；随后补报告文字/待核线索出处和U10b独立评测能力与总回归",
+  "next_action": "完成报告中已受理活动文字与待核图文线索分栏和不可变出处，然后独立留出评测能力、真实能力状态核对与G2总回归",
   "u07b_report_runs_checks": {
     "status": "report narrative software substep verified; management explanation and whole G2 pending",
     "backend": "87 passed / 1 existing conditional skip; original scope, frozen source and manual text assertions retained",
@@ -910,5 +910,16 @@
     "runtime": "three attempts exponential60/120/240s then admin manual retry audit; interrupted running recovered after2min; cancelled queued jobs when project switch off. Missing timezone stores unresolved event rather than blocking manual facts. External webhook/default outbox unchanged",
     "postgres": "output/upgrade/u09b-scans-pg.json: dedicated upgrade_u03_f8875c5985bc41a888314ed1f87613cf on55439;054->055 all old rows identical, empty downgrade passed, used refused/head055 retained; true concurrent events one run/two triggers, concurrent claims one worker, continued one original warning/two events/one outbox; old facts/report rows identical",
     "limits": "only software/isolated synthetic sources; no actual independent false-positive labels or company denominator. Main UI remains054, business DB unmigrated; G2 not accepted"
+  },
+  "u09b_scan_ui_checks": {
+    "status": "software substep verified; full G2 not accepted",
+    "scope": "project manager/manager/admin configuration, explicit selected P6 applicability date and existing project member owner; scoped members only. Independent scheduler/outbox/external status, owner queue to existing warning desk, frozen source dialog, paginated runs/admin retry. Lost config response keeps edits, readonly reconciliation checks fields; pending changes navigation protected. UTC response suffix and explicit UTC listing avoid browser day confusion",
+    "frontend": "170 units/types/full build passed;223 reachable modules/51 chunks no cycles; final failure wording type recheck passed",
+    "backend": "18 scan/capture regressions passed;9 core cases rechecked after finite error-code mapping;124 prior related passed/3 existing conditional skips",
+    "native": "6 actual owned PG/API/UI1440/390 passed: actual dropped PUT plus readonly reconciliation; two synthetic injected events one run/one episode/no owner queue; persistent warning basis unchanged; expired source unknown; three real worker failures on explicit synthetic unavailable rule then admin requeues same run/audit; interrupted restart original ID and switch-off zero-attempt cancellation. No page errors; original reports/task-center actuals unchanged, source screenshots viewed after disabling screenshot transition animation",
+    "receipt": "output/playwright/upgrade-scans-real/2026-10-05T09-45-08-643Z/results.json",
+    "runtime": "owned UI DB054->055 all old table/column row digests identical; output/upgrade/ui-schema-055_automatic_scans.json. Global scan/outbox/webhook remain off; only owned project temporary policy restored; synthetic admin/plan/old runs retained",
+    "initial_failures": "fixture import path fixed; native wrong ledger URL/missing warning project query and premature CDP disabling corrected; assertion conditions retained. Original failed receipts retained. Dialog screenshot opacity during transition corrected by animation-disabled capture",
+    "limits": "no AI calls, real business migration/write or independent field labels. Trigger injection explicitly synthetic; actual approval hook/transaction rollback tested separately. Report unconsumed notes/clues and U10b remain"
   }
 }
