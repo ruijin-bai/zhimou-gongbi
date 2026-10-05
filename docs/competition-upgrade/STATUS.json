@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U10b评测/岗位任务包与扫描条件回执通过；推进最终范围回归、需求验收覆盖及外部条件核对",
+  "current_task": "报告编制口径冻结子步通过；最终广域回归发现62失败，按根因修复后继续覆盖与能力条件核对",
   "active_writer": "Codex (single writer)",
   "shared_ai_claim_budget_checks": {
     "status": "verified substep",
@@ -11,7 +11,19 @@
     "receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T07-07-17-486Z/results.json",
     "scope": "actual-start day accounting plus pre-call policy check; no schema/business writes or true model accuracy claim"
   },
-  "next_action": "最终相关回归、R01-R11与A00-A21对应、原表摘要/导入待审边界及真实模型/独立标签/参与者条件核对；继续全部可自主推进工作",
+  "next_action": "逐组修广域回归：Windows长路径夹具、AI调度跨循环关闭、055迁移门禁和搬运清单、缺图旧断言；保留原失败，随后R/A覆盖和外部条件核对",
+  "report_context_freeze_checks": {
+    "status": "software substep verified; full backend regression failures being resolved",
+    "scope": "New report-context-v1 compiles project/code/workpoint names, timezone/source environment, internal-value-weekly-v1 or internal-value-monthly-v1 and report-ledger-v2 into the hashed immutable value snapshot. UI/Excel/PDF read same context; later configuration edits do not rename original exports. No legacy backfill or claim of historical project configuration",
+    "backend": "42 related passed; retained actual/history/source/revision/manual-text/field-note assertions; both report kinds mutate current project/timezone/environment after freeze and retain compiled export names/metadata. Legacy renderer unchanged and frozen unknown names cannot fall back to current values",
+    "frontend": "170 units/types/full build passed,224 reachable modules/51 chunks no cycles",
+    "native_receipt": "output/playwright/upgrade-report-field-notes-real/2026-10-05T11-19-40-329Z/results.json",
+    "native": "3 actual owned PG/API/UI1440/390 passed with explicit timezone/template/environment/code, old reports/task actuals/Issues unchanged, no page errors; submitted old and new disposition versions intact",
+    "exports": "same directory exports-verified.json:2 reports,35 field notes each,5 file hashes/exact ledger each,1-page PDF each; frozen project/timezone/template in Excel/PDF, source verdict intact; both pages and desktop/mobile main panel viewed",
+    "initial_failure": "Screenshot tried body pane while source tab active; explicit return to body and wait visible fixed test only, previous failed receipt retained",
+    "full_regression_first": "output/upgrade/final-backend-regression.log:2026 passed/62 failed/65 skipped/9 live deselected in305.87s. No live API tests. Related software gates are not overall acceptance; failures now being diagnosed",
+    "limits": "Only owned isolated DB/new report versions; no provider call, migration, real business writes or new report review"
+  },
   "u10b_evaluation_tools_checks": {
     "status": "software tools verified; real independent evaluation and role measurements not run",
     "scope": "Explicit offline input manifest only, no implicit raw-file/DB/env/network/model access; original group SHA frozen split, unique independent cases and capability versions, independent operator-declared labels. Separate model/submitted/reviewed quantities and errors, Top1/Top3 and wrong prefills; observable category/subject-rule confusion and missed categories, quality/narrative independent judgments, recorded timings/usage/actual bill with unknown preserved. Human confirmation/redo excluded from automatic completion; official scoped denominator must reconcile before >=75% output",

@@ -39,6 +39,10 @@ for source in sorted(directory.glob('*.zip')):
         pdf = archive.read('report.pdf')
         pages = PdfReader(io.BytesIO(pdf)).pages
         text = '\n'.join(page.extract_text() for page in pages)
+        context=ledger['value_report'].get('report_context')
+        if context:
+            assert wb['产值主报']['B2'].value==context['project_name']
+            assert context['project_name'] in text and context['timezone'] in text and context['template_version'] in text
         assert '现场文字与待核线索' in text and '未知' in text
         for amount in ledger['value_report']['cumulative']['amounts']:
             if amount['amount'] is not None:

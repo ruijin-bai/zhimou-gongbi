@@ -22,6 +22,7 @@ try{
   if(existing){if(existing.status!=='submitted')await call('/reports/weekly/'+existing.id+'/submit',manager,'POST');await call('/reports/weekly/'+existing.id+'/revisions',manager,'POST',{reason:'隔离文字来源验收新版本，保留原版本'})}
   const report=await call('/reports/weekly/generate?as_of=2026-10-05',manager,'POST',{project_id:fixture.project_id,week_start:'2026-10-05',regenerate:true})
   const notes=report.ledger_snapshot.field_notes
+  assert.equal(report.value_report.report_context.template_version,'internal-value-weekly-v1');assert.equal(report.value_report.report_context.timezone,'Africa/Lagos');assert.equal(report.value_report.report_context.project_code,'UPGRADE-ISOLATED');assert.equal(report.value_report.report_context.source_mode,'legacy_unknown')
   assert.ok(notes.activity_notes.some(r=>r.record_id===capture.id));assert.ok(notes.pending_text_clues.some(r=>r.record_id===capture.id));assert.ok(!JSON.stringify(notes).includes('未关联80方'))
   assert.equal(report.value_report.period.state,'no_records');assert.deepEqual(report.value_report.period.amounts,[])
   const imageRuns=await call('/ai-runs/image-clues?project_id='+fixture.project_id,manager)
@@ -36,6 +37,7 @@ try{
  })
  await check('1440-390-frozen-original-and-readonly-counts',async()=>{
   assert.ok(original)
+  for(const width of [1440,390]){const page=await pageFor('manager',width,original);await page.getByRole('tab',{name:'报告正文',exact:true}).click();await page.getByTestId('report-frozen-context').waitFor();assert.match(await page.getByTestId('report-frozen-context').innerText(),/Africa\/Lagos/);await page.getByTestId('value-report-main').screenshot({path:resolve(output,'report-context-'+width+'.png'),animations:'disabled'})}
   for(const width of [1440,390]){const page=await pageFor('manager',width,original),panel=page.getByTestId('report-field-notes');await panel.locator('summary').filter({hasText:/^已受理人员文字/}).click();await panel.locator('summary').filter({hasText:/^待核文字线索/}).click();await panel.getByText('隔离验收：现场协调，无工程量',{exact:true}).first().waitFor();await panel.getByText('隔离验收：接缝痕迹待岗位核对',{exact:true}).first().waitFor();assert.equal(await page.getByRole('button',{name:'提交',exact:true}).count(),0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);await panel.screenshot({path:resolve(output,'field-notes-'+width+'.png'),animations:'disabled'})}
   const detail=await call('/reports/weekly/'+original.id,viewer);assert.ok(detail.ledger_snapshot.field_notes.counts.pending_text_clues>=1);assert.ok(!JSON.stringify(detail).includes('隔离验收：接缝痕迹'))
   const page=await pageFor('viewer',390,original);assert.equal(await page.getByTestId('report-field-notes').getByText('隔离验收：接缝痕迹待岗位核对',{exact:true}).count(),0);await page.getByText('领导只读账号显示分类汇总；原文字与办理内容按现有权限查看。',{exact:true}).waitFor();await page.getByTestId('report-field-notes').screenshot({path:resolve(output,'viewer-counts-390.png'),animations:'disabled'})

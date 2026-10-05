@@ -54,12 +54,26 @@ def limitations(value):
     return result
 
 
+def frozen_context(snapshot, current):
+    """New versions use compilation-time names; legacy reports retain their old renderer."""
+    frozen=(snapshot.get('value_report') or {}).get('report_context')
+    if frozen is None: return current
+    return {**current, **{key:frozen.get(key) or '' for key in ('project_name','project_code','workpoint_name')}}
+
+
+def context_note(value):
+    context=value.get('report_context')
+    if context is None: return None
+    return f"时区 {context.get('timezone') or '未配置'} · 来源环境 {context.get('source_mode') or '未知'} · 模板 {context['template_version']} · 计算 {context['metric_version']}"
+
+
 def build_workbook(report, weekly, context):
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
     snapshot = report.ledger_snapshot
     value = snapshot["value_report"]
+    context = frozen_context(snapshot, context)
     wb = Workbook()
     ws = wb.active
     ws.title = "产值主报"
@@ -79,6 +93,8 @@ def build_workbook(report, weekly, context):
     ws.append([])
     for text in limitations(value):
         ws.append(["口径说明", text]); ws.merge_cells(start_row=ws.max_row, start_column=2, end_row=ws.max_row, end_column=5)
+    if context_note(value):
+        ws.append(['编制时口径',context_note(value)]);ws.merge_cells(start_row=ws.max_row,start_column=2,end_row=ws.max_row,end_column=5)
     # Secondary material remains separate from the short value report.
     secondary = wb.create_sheet("期间对账")
     secondary.append(["统计窗", "开始", "截至", "币种", "完整金额", "已知小计"])
@@ -169,6 +185,7 @@ def build_pdf(report, weekly, context, font_name):
     from reportlab.lib.units import mm
     from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
     value = report.ledger_snapshot["value_report"]
+    context = frozen_context(report.ledger_snapshot, context)
     output = io.BytesIO()
     doc = SimpleDocTemplate(output, pagesize=A4, leftMargin=18*mm, rightMargin=18*mm, topMargin=16*mm, bottomMargin=16*mm)
     body = ParagraphStyle("ValueBody", fontName=font_name, fontSize=10, leading=15, wordWrap="CJK", spaceAfter=6)
@@ -189,6 +206,7 @@ def build_pdf(report, weekly, context, font_name):
             elements += [p(label), p(text)]
     elements += [Spacer(1, 5), p("统计口径", body)]
     elements += [p(text, small) for text in limitations(value)]
+    if context_note(value): elements.append(p(context_note(value),small))
     elements += [p("工程量、物理进度、可选资源、现场文字与待核线索及逐条冻结来源可在同版本Excel或ZIP中下钻。照片可选；未提供照片不阻断交付。", small),
         p(f"报告编号：{report.id}\n产值快照 SHA256：{value.get('content_sha256', '未提供')}", small)]
     def footer(canvas, document):

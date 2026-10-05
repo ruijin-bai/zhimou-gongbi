@@ -29,6 +29,8 @@ export interface ReportValuePeriod {
 
 export interface ReportValueSnapshot {
   version: string
+  report_context?: { version: string; report_kind: 'weekly' | 'monthly'; template_version: string; metric_version: string;
+    project_name: string | null; project_code: string | null; workpoint_name: string | null; timezone: string | null; source_mode: string }
   value_basis: string
   scope: { project_id: string; workpoint_id: string | null; start_date: string; as_of: string; fact_cutoff: string }
   period: ReportValuePeriod

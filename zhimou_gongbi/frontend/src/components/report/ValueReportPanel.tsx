@@ -22,6 +22,7 @@ const PeriodDetails: React.FC<{ label: string; period: ReportValuePeriod }> = ({
 
 export const ValueReportPanel: React.FC<{ value: ReportValueSnapshot; type: 'weekly' | 'monthly' }> = ({ value, type }) => <Paper variant="outlined" sx={{ p: 2, mb: 2, minWidth: 0 }} data-testid="value-report-main">
   <Typography variant="subtitle1" fontWeight={700}>{type === 'weekly' ? '产值周报' : '产值月报'}</Typography>
+  {value.report_context && <Typography variant="body2" data-testid="report-frozen-context">{value.report_context.project_name || '项目名称未提供'} · {value.report_context.timezone || '项目时区未配置'} · {value.report_context.source_mode === 'production' ? '业务环境' : value.report_context.source_mode === 'test' ? '测试环境' : value.report_context.source_mode === 'demo' ? '演示环境' : value.report_context.source_mode === 'synthetic' ? '合成环境' : '来源环境待核'}</Typography>}
   <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>{value.scope.start_date} 至 {value.scope.as_of} · 内部产值</Typography>
   <Box sx={{ overflowX: 'auto' }}><Table size="small" aria-label="本期年度开累产值">
     <TableHead><TableRow><TableCell>统计项</TableCell><TableCell>金额 / 币种</TableCell></TableRow></TableHead>
@@ -36,6 +37,7 @@ export const ValueReportPanel: React.FC<{ value: ReportValueSnapshot; type: 'wee
   {value.opening_cutoff_date && <Typography variant="body2" sx={{ mt: 1 }}>{value.scope.as_of < value.opening_cutoff_date ? `本版截至早于接入期初 ${value.opening_cutoff_date}；开累采用原期间汇总，未拆成逐日工程量。` : `接入期初截至 ${value.opening_cutoff_date}；开累只增加截点后的净增量。`}</Typography>}
   {!!value.overlap_entry_ids.length && <Typography variant="body2" sx={{ mt: 0.5 }}>{value.overlap_entry_ids.length} 笔截点前记录已单列，不重复加入期初。</Typography>}
   <Box component="details" sx={{ mt: 1.5 }}><Typography component="summary" variant="body2" sx={{ cursor: 'pointer' }}>期间对账与限制</Typography>
+    {value.report_context && <Typography variant="caption" component="div">编制时模板 {value.report_context.template_version} · 计算 {value.report_context.metric_version}</Typography>}
     <PeriodDetails label={type === 'weekly' ? '本周' : '本月'} period={value.period} />
     <PeriodDetails label="前一等长日期窗（参考）" period={value.previous_period} />
     {value.limits.map((text, index) => <Typography key={index} variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>{text}</Typography>)}

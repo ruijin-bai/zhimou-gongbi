@@ -21,7 +21,7 @@ from app.services.value_workbook_parser import ValueWorkbookParser
 from app.services.fact_ledger_service import FactLedgerService
 from app.services.report_service import ReportService
 from app.services.export_service import ExportService
-from app.services.report_value_export_service import decimal_text
+from app.services.report_value_export_service import decimal_text, frozen_context
 from tests.test_capture_contract import scenario
 from tests.test_historical_opening_contract import stage_input
 from tests.test_value_workbook_parser import workbook
@@ -31,6 +31,14 @@ def test_export_decimal_precision_is_not_limited_by_float_and_unknown_is_not_zer
     assert decimal_text("9007199254740993.01") == "9,007,199,254,740,993.01"
     assert decimal_text("0.00") == "0.00"
     assert decimal_text(None) == "未知"
+
+
+def test_legacy_context_is_not_backfilled_and_new_unknown_name_is_not_taken_from_live_project():
+    current={'project_name':'changed','project_code':'NEW','workpoint_name':'changed scope'}
+    assert frozen_context({'value_report':{}},current) is current
+    frozen={'value_report':{'report_context':{'project_name':None,'project_code':'OLD','workpoint_name':None}}}
+    assert frozen_context(frozen,current)=={'project_name':'','project_code':'OLD','workpoint_name':''}
+    assert current['project_name']=='changed'
 
 
 @pytest.mark.parametrize("kind", ["weekly", "monthly"])
@@ -54,12 +62,22 @@ def test_frozen_value_exports_keep_year_opening_net_unknown_and_manual_text(monk
             setattr(report, "next_week_plan" if kind == "weekly" else "next_month_plan", "human next action")
             await db.flush()
             frozen = report.ledger_snapshot["value_report"]
+            compiled_name=project.name
+            metadata=frozen['report_context']
+            assert metadata['template_version']=='internal-value-'+kind+'-v1'
+            assert metadata['timezone']==project.timezone and metadata['source_mode']==project.data_environment
+            assert metadata['metric_version']==report.metric_version
             # Real current records mutate after freeze; exports must retain this version's facts.
             task.unit_price = Decimal("999")
+            project.name='CHANGED AFTER FREEZE';project.timezone='Asia/Shanghai';project.data_environment='production'
+            await db.flush()
             export = ExportService.export_weekly_report_excel if kind == "weekly" else ExportService.export_monthly_report_excel
             payload = await export(str(report.id), db)
             wb = load_workbook(io.BytesIO(payload), data_only=False)
             primary = wb["产值主报"]
+            assert primary['B2'].value==compiled_name
+            assert any(metadata['template_version'] in str(cell.value) and metadata['timezone'] in str(cell.value) for row in primary for cell in row)
+            assert frozen['report_context']==metadata and metadata['project_name']==compiled_name
             assert primary["C9"].value == "300.00" and primary["C10"].value == "1,100.00"
             assert primary["D8"].value == "100.00"
             assert primary["C8"].value == ("未知" if kind == "weekly" else "100.00")
@@ -71,6 +89,8 @@ def test_frozen_value_exports_keep_year_opening_net_unknown_and_manual_text(monk
             pdf = await pdf_export(str(report.id), db)
             text = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(pdf)).pages)
             assert "1,100.00" in text and "300.00" in text and "100.00" in text
+            assert compiled_name in text and 'CHANGED AFTER FREEZE' not in text
+            assert metadata['template_version'] in text and metadata['timezone'] in text
             if kind == "weekly": assert "未知" in text
             assert "human exact" in text and "human next action" in text
             assert "总人天" not in text and "批准" not in text  # no fake signature/extra report approval

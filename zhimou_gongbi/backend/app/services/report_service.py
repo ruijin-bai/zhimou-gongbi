@@ -1211,7 +1211,7 @@ class ReportService:
             await db.flush()
 
         ledger = await ReportLedgerService.capture(db, project_id=project_id, workpoint_id=workpoint_id,
-            start_date=start_date, as_of=effective_as_of, fact_cutoff=fact_cutoff)
+            start_date=start_date, as_of=effective_as_of, fact_cutoff=fact_cutoff, report_kind='weekly')
         cutoff = datetime.fromisoformat(ledger["scope"]["fact_cutoff"])
         logs = await ReportLedgerService.approved_logs(db, project_id=project_id, workpoint_id=workpoint_id,
             start_date=start_date, as_of=effective_as_of, fact_cutoff=cutoff)
@@ -1599,7 +1599,7 @@ class ReportService:
 
         # 月报冻结下月参考计划；正文只读取该版快照。
         ledger = await ReportLedgerService.capture(db, project_id=project_id, workpoint_id=workpoint_id,
-            start_date=start_date, as_of=effective_as_of, fact_cutoff=fact_cutoff, next_month_after=end_date)
+            start_date=start_date, as_of=effective_as_of, fact_cutoff=fact_cutoff, next_month_after=end_date, report_kind='monthly')
         cutoff = datetime.fromisoformat(ledger["scope"]["fact_cutoff"])
         logs = await ReportLedgerService.approved_logs(db, project_id=project_id, workpoint_id=workpoint_id,
             start_date=start_date, as_of=effective_as_of, fact_cutoff=cutoff)

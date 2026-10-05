@@ -14,6 +14,7 @@ from app.models.image import SiteImage
 from app.models.p6 import P6Import, P6Task
 from app.models.workpoint import Workpoint
 from app.models.issue import Issue
+from app.models.project import Project
 from app.models.production_plan import WeeklyPlanTask
 from app.services.ledger_statistics_service import LedgerStatisticsService
 from app.utils.resource_observations import observe_resources, format_observations, material_kind
@@ -97,7 +98,7 @@ class ReportLedgerService:
         return list((await db.execute(select(DailyLog).where(*conditions).order_by(DailyLog.date, DailyLog.id))).scalars())
 
     @staticmethod
-    async def capture(db, *, project_id, workpoint_id, start_date, as_of, fact_cutoff=None, next_month_after=None):
+    async def capture(db, *, project_id, workpoint_id, start_date, as_of, fact_cutoff=None, next_month_after=None, report_kind=None):
         cutoff = fact_cutoff or utcnow_naive()
         if cutoff.tzinfo:
             cutoff = cutoff.astimezone(timezone.utc).replace(tzinfo=None)
@@ -167,6 +168,17 @@ class ReportLedgerService:
         from app.services.report_upgrade_sources_service import capture_upgrade_sources
         value_report = await ReportValueService.capture(db, project_id=project_id, workpoint_id=workpoint_id,
             start_date=start_date, as_of=as_of, fact_cutoff=cutoff)
+        project = await db.get(Project, project_id)
+        workpoint = await db.scalar(select(Workpoint).where(Workpoint.id == workpoint_id,
+            Workpoint.project_id == project_id)) if workpoint_id else None
+        kind = report_kind or ('monthly' if next_month_after is not None else 'weekly')
+        if kind not in ('weekly', 'monthly'): raise ValidationException('报告类型无效')
+        value_report['report_context'] = {'version': 'report-context-v1', 'report_kind': kind,
+            'template_version': 'internal-value-'+kind+'-v1', 'metric_version': METRIC_VERSION,
+            'project_name': project.name if project else None, 'project_code': project.code if project else None,
+            'workpoint_name': workpoint.name if workpoint else None, 'timezone': project.timezone if project else None,
+            'source_mode': project.data_environment if project else 'legacy_unknown'}
+        value_report['content_sha256'] = content_digest({k:v for k,v in value_report.items() if k!='content_sha256'})
         physical_progress = await ProgressMetricsService.compute(db, project_id=project_id, as_of=as_of, fact_cutoff=cutoff)
         records.extend(await capture_upgrade_sources(db, project_id=project_id, as_of=as_of, fact_cutoff=cutoff,
             value_snapshot=value_report, physical_snapshot=physical_progress, source_logs=source_logs, source_issue_ids=[issue.id for issue in issues]))
