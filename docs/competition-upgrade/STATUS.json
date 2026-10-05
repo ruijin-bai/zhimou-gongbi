@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-10-05T12:26:53.154113+00:00",
+  "updated_at": "2026-10-05T12:33:05.548586+00:00",
   "phase": "local_G0_G1_software_verified_G2_real_acceptance_incomplete",
-  "current_task": "Final local scope saved; first external-condition audit, goal remains active for continuation",
+  "current_task": "Second external-condition audit unchanged; documentation entry corrected; goal active pending third consecutive audit",
   "active_writer": "Codex single writer",
   "authority": "Latest user /goal approves G0-G1-G2 and08; overrides planning-only restrictions; final business writes excluded",
   "product_upgrade_execution": {
@@ -689,6 +689,12 @@
       "path": "output/upgrade/history-api-preview.json",
       "kind": "json",
       "sha256": "c4eff4734de49c793e2e118d5c8da3a59299593e254ec51a49126834e097ac41"
+    },
+    "E37": {
+      "title": "Second current external-condition and owned health audit",
+      "path": "output/upgrade/external-audit-2-20261005T123305Z.json",
+      "kind": "json",
+      "sha256": "88a87cfcf0307804c309994b32aac215e5528d94a2ead5bd0438b4cea23d28f3"
     }
   },
   "final_broad_checks": {
@@ -768,7 +774,7 @@
     "rollback": "Keep original source and backup; turn off new entry/AI/scan features while retaining records. Empty unused schemas only may downgrade. Used schema refuses destructive downgrade; migrate forward after review. No reset or deletion of old task data."
   },
   "runtime": {
-    "verified_at": "2026-10-05T12:26:53.154113+00:00",
+    "verified_at": "2026-10-05T12:33:05.548586+00:00",
     "frontend_url": "http://127.0.0.1:3160",
     "api_url": "http://127.0.0.1:8160",
     "readiness": "both200 ready/app ok/db ok",
@@ -784,7 +790,8 @@
     "scan_scheduler_enabled": false,
     "outbox_dispatch_enabled": false,
     "webhook_enabled": false,
-    "historical_apply_enabled": false
+    "historical_apply_enabled": false,
+    "pg_container_state": "running true; read-only docker inspect revalidated"
   },
   "external_conditions": [
     {
@@ -832,12 +839,14 @@
     }
   ],
   "external_block_audit": {
-    "count": 1,
+    "count": 2,
     "condition": "X01/X02/X03 unavailable; all independent implementation work and local verification completed",
     "goal_status": "active",
-    "reason": "First goal turn audit only; do not prematurely mark blocked or complete. Subsequent automatic goal turns recheck only changed external conditions; mark blocked at third consecutive audit if no meaningful independent work remains."
+    "reason": "Second consecutive goal-turn audit finds same X01/X02/X03 missing. README entry now directs to CURRENT/STATUS instead of old planning-only label. All independent implementation and recovery artifacts remain completed; no further safe real validation without provider/independent materials/participants. Third unchanged audit must set blocked.",
+    "latest_evidence": "E37",
+    "previous_goal_turn_classification": "progress: implementation/node cases/final regression and local delivery completed"
   },
-  "next_action": "Continue goal external-condition audit; if new model/materials/participants become available run affected real acceptance; otherwise save repeated audits and set blocked only at required threshold. No repeated full-suite reruns without new changes.",
+  "next_action": "Revalidate X01/X02/X03 on next goal turn. If unchanged and no independent task remains, save final audit and call update_goal blocked; otherwise perform the affected real acceptance. Do not fabricate records, use old private credentials, or migrate real business data.",
   "limits": [
     "Local software verified is not independent engineering/competition acceptance",
     "No true model accuracy, company75%, fieldtime/benefit or real pilot invented",
@@ -863,8 +872,9 @@
       "524aa2b28be6650523ea08f10dfb0ad58d6d3817"
     ],
     "delivery_commit": "Read git log -1 after this manifest commit; manifest does not invent its own future hash",
-    "status_at_manifest": "Only delivery documentation/manifest verifier added after clean code HEAD; exact staged scope and final hash/status readback follow",
-    "external_sync": "not pushed/merged/deployed"
+    "status_at_manifest": "Current scope README neutral navigation and CURRENT/STATUS audit2 only; actual diff/manifest validation/exact local commit/readback follow",
+    "external_sync": "not pushed/merged/deployed",
+    "verified_delivery_commit": "5c74171997f522a39fc0cad8e47cd9df1b10dbee"
   },
   "previous_state_archives": [
     {
