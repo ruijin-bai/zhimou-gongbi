@@ -9,6 +9,8 @@ import { sameFactCutoff } from '../../utils/taskEvidenceContext'
 import { withReturnContext } from '../../utils/returnContext'
 import type { HomeView } from './GreetingBar'
 import CaptureQueues from './CaptureQueues'
+import CaptureClueQueue from './CaptureClueQueue'
+import ReturnToContext from '../common/ReturnToContext'
 
 const titles: Record<WorkbenchSection, string> = { summary: '产值概况', progress: '物理进度', attention: '重点事项', todos: '岗位待办', configuration: '后台配置缺口', reports: '近期报告', association: '后台待关联' }
 const pct = (value: string) => value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value
@@ -80,18 +82,20 @@ const WorkbenchPanel: React.FC<{ view: HomeView }> = ({ view }) => {
   const queue = params.get('queue')
   const stale = current?.read_at && now - Date.parse(current.read_at) > 300000
   return <Stack gap={2}>
+    <ReturnToContext />
     <Paper variant="outlined" sx={{ p: 1.5 }}><Stack direction="row" gap={1} flexWrap="wrap" alignItems="center">
       <TextField label="工作台发生截点" type="date" value={dayInput} onChange={e => setDayInput(e.target.value)} size="small" InputLabelProps={{ shrink: true }} sx={{ width: 180 }} />
       <TextField label="事实截点（可选，含时区）" placeholder="2026-10-05T09:00:00Z" value={cutoffInput} onChange={e => setCutoffInput(e.target.value)} size="small" sx={{ width: { xs: '100%', sm: 270 } }} />
       <Button variant="outlined" onClick={query}>查询工作台</Button><Button disabled={loading.includes('all')} onClick={() => load()}>刷新全部</Button>
       {canCreateRecords && <Button variant="contained" onClick={() => requestNavigation(() => navigate('/daily-logs/new'))}>快速填报</Button>}
       {canReview && <Button onClick={() => setParams(new URLSearchParams({ ...Object.fromEntries(params), queue: 'association' }))}>后台待关联</Button>}
+      {canReview && <Button onClick={() => setParams(new URLSearchParams({ ...Object.fromEntries(params), queue: 'clues' }))}>文字线索待处理</Button>}
       {!viewer && !documenter && <Button onClick={() => setParams(new URLSearchParams({ ...Object.fromEntries(params), queue: 'my-records' }))}>我的已受理记录</Button>}
     </Stack>{queryError && <Alert severity="error">{queryError}</Alert>}
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>发生截点 {current?.as_of || '待读取'} · 事实截点 {current?.fact_cutoff || '当前已发布事实'} · {current?.timezone || '项目时区未配置，默认UTC，可更正日期'} · {current?.data_environment === 'isolated' ? '隔离软件验收环境' : current?.data_environment === 'demo' ? '演示环境' : current?.data_environment === 'production' ? '业务环境' : '环境待核'} · 读取时间 {current?.read_at || '尚未读取'}</Typography>
       {stale && <Alert severity="info">所示数据已超过5分钟，请刷新后办理。已保存来源截点保持原值。</Alert>}
     </Paper>
-    {queue && <Box><Button onClick={() => requestNavigation(() => { const next = new URLSearchParams(params); next.delete('queue'); next.delete('record_id'); setParams(next) })}>收起办理队列</Button>{queue === 'association' && canReview ? <CaptureQueues key={scope + queue} association /> : queue === 'my-records' && !viewer && !documenter ? <CaptureQueues key={scope + queue} association={false} /> : <Alert severity="info">当前岗位没有此办理入口</Alert>}</Box>}
+    {queue && <Box><Button onClick={() => requestNavigation(() => { const next = new URLSearchParams(params); next.delete('queue'); next.delete('record_id'); setParams(next) })}>收起办理队列</Button>{queue === 'clues' && canCreateRecords ? <CaptureClueQueue key={scope + queue} /> : queue === 'association' && canReview ? <CaptureQueues key={scope + queue} association /> : queue === 'my-records' && !viewer && !documenter ? <CaptureQueues key={scope + queue} association={false} /> : <Alert severity="info">当前岗位没有此办理入口</Alert>}</Box>}
     {view === 'field' && !viewer && panel('todos', workRows(todos?.items, '当前没有个人待办，可以继续填报'))}
     {panel('summary', <><Typography variant="body2" color="text.secondary">已批准内部产值，按币种分别列示。工程量、成本、支付和业主认证另按各自记录处理。</Typography><Stack direction="row" gap={2} flexWrap="wrap" sx={{ mt: 1.5 }}>
       {amounts(summary?.approved_week_increment, summary?.period_label || '本周批准新增', 'workbench-week-value')}

@@ -2,9 +2,9 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U09a问题闭环移除强制照片门槛子步验证通过；继续采集文字线索到Issue幂等贯通及实际UI验收",
+  "current_task": "U09a文字线索到现有Issue与无图独立销项已验证；继续U10a人工主线综合验收，随后G2",
   "active_writer": "Codex (single writer)",
-  "next_action": "完成默认产值主表、可选细节与人工正文重生成保留，接新冻结模型到UI/Excel/PDF并做真实API/PG浏览器联验，再推进U09a和G2",
+  "next_action": "贯通同一采集→日报→独立账本→工作台→冻结产值报告和更正双截点，逐项回读G1验收，再推进U04b/U07b/U09b/U10b",
   "next_upgrade_design": {
     "version": "Astra-plan-v3",
     "completed_at": "2026-10-05",
@@ -540,7 +540,7 @@
       },
       {
         "id": "U03",
-        "status": "capture_backend_UI_workbench_report_consumers_verified; manual_issue_consumer_U09a_pending"
+        "status": "capture_backend_UI_workbench_report_and_manual_issue_consumers_verified; G2 extraction pending"
       },
       {
         "id": "U04a",
@@ -564,7 +564,7 @@
       },
       {
         "id": "U09a",
-        "status": "optional_photo_closure_backend_and_UI_guards_verified; capture_clue_conversion_and_real_UI_in_progress"
+        "status": "implemented_verified_software; text clues to existing Issue/no-photo independent closure and native UI passed; AI-image candidates U09b pending"
       },
       {
         "id": "U10a",
@@ -597,11 +597,11 @@
       "A06": "Capture quantity-zero/null, unmatched accepted and backend association, foreign project refusal and exact-unit pricing contracts passed; final cross-scope closure U10 pending",
       "A07": "pricing/P6 backend contracts passed: 80*(10*.75+12*.25)=840; incomplete share/null amount, mixed currency and wrong dimensions refused, frozen revisions/reversal and real pricing UI passed; historical extension in progress",
       "A08": "U06 physical calculation contracts passed: 64/78/-14pp, missing task full null/known80% coverage60%, exact plan date versus later current actual, zero/negative/over-target, immutable cutoff/revisions and opening quantity semantics. Milestone/float/automatic warning U09 and frontend integration pending",
-      "A09": "Capture/workbench/report role and project isolation, viewer write/raw association/draft report read denial and independent diary approval passed; final full-scope issue/AI matrix pending",
+      "A09": "Capture/workbench/report/Issue role/project and independent review contracts passed; existing discover permission author may register own clue, viewer writes403 and GET summaries redact raw data; G2 AI/run and final scope matrix pending",
       "A10": "Real API/PG/browser unsaved manual text auto-saved before regeneration, calculation refreshed1200→1300 and manual text retained; once submit no files. Frozen submitted/correction/normal revisions passed backend. AI narrative value-v1 source catalogue enhancement G2 pending",
       "A11": "ISO canonical week/date/year and legacy unchanged passed; original cross-month source week no allocation and complete period amount unknown; explicit UI as_of query passed",
       "A12": "Zero/null and mixed observations preserved; no inferred person-days/equipment shifts, original legacy export assertions retained. New resource sheet and secondary UI verified, no photo gate",
-      "A13": "not_run",
+      "A13": "Manual text clue: native real API/PG/UI explicit risk, stable response-loss replay one Issue, original author/date/text, no-photo dispatch/start/submit/return round2/independent close, viewer protections passed. Existing invalid images/cross-project/self-review assertions retained. AI-image empty result branch U09b pending.",
       "A14": "not_run",
       "A15": "not_run",
       "A17": "Workbench module failures unknown and section retry, exact return/focus/as_of/fact_cutoff, late date response rejection, own scoped records and old mainline URLs passed; final cross-scope acceptance follows U10",
@@ -767,6 +767,17 @@
       "frontend": "TypeScript passed; actual IssueClosure UI/new native API run still pending with clue integration",
       "limits": "Scoped substep only; U09a capture clue conversion, management queue and real API/browser closure still in progress; no schema/business changes",
       "business_database_modified": false
+    },
+    "u09a_clue_checks": {
+      "status": "implemented_verified_software",
+      "backend": "61 passed / 4 existing conditional skips; Issue state/project/self-review/invalid-image assertions retained",
+      "frontend": "160 unit tests, types/full build, 208 reachable modules, 49 chunks without cycles",
+      "postgres": "output/upgrade/u09-clues-pg.json; same-key true concurrency one Issue, changed body and second key conflict, original diary/ledger unchanged; dedicated PG55439",
+      "real_ui": "output/playwright/upgrade-clues-real/2026-10-05T05-07-14-737Z/results.json; 3 passed, 1440/390; lost native response replay identical body, source drill/return, no-photo second-round independent close, original author discover permission, viewer redacted summary/no write",
+      "source": "raw/date/author/accepted snapshot remain; separately audited Issue registrar; report freezes associated CaptureRevision; no diary/quantity/approval or guessed owner created",
+      "initial_failures": "missing dashboard return control fixed; viewer GET expected403 corrected to approved redacted-summary contract, raw/image/confirmation snapshot absence explicitly asserted",
+      "screenshots": "latest desktop/mobile/own-clue/viewer viewed",
+      "boundaries": "only dedicated isolated databases changed, no business migration or import; real AI/field timing not verified"
     }
   }
 }

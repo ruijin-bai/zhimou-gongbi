@@ -71,3 +71,14 @@ class CaptureMap(BaseModel):
     expected_record_version: int = Field(ge=1)
     request_id: str = Field(min_length=1, max_length=100)
     work_task_id: UUID
+
+
+class CaptureClueConfirm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_record_version: int = Field(ge=1)
+    request_id: str = Field(min_length=1, max_length=100)
+    title: str = Field(min_length=1, max_length=200)
+    risk_level: Literal["low", "medium", "high", "critical"]
+    work_task_id: UUID | None = None
+    workpoint_id: UUID | None = None
+    discovery_image_id: UUID | None = None

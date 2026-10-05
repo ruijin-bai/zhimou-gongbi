@@ -7,7 +7,15 @@ import sys
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-name = "upgrade_ui_" + uuid.uuid4().hex
+resume = '--resume' in sys.argv
+if resume:
+    import re
+    saved = json.loads(Path('../../.runtime/upgrade-ui.json').read_text(encoding='utf-8'))
+    name = saved['database']
+    if saved.get('db_port') != 55439 or not re.fullmatch(r'upgrade_ui_[a-f0-9]{32}', name):
+        raise RuntimeError('Resume is restricted to the dedicated upgrade_ui test database')
+else:
+    name = "upgrade_ui_" + uuid.uuid4().hex
 url = "postgresql+asyncpg://postgres@127.0.0.1:55439/" + name
 os.environ.update(DATABASE_URL=url, ZHIMOU_JWT_SECRET=uuid.uuid4().hex + uuid.uuid4().hex,
     ZHIMOU_ENCRYPTION_KEY=uuid.uuid4().hex + uuid.uuid4().hex, SEED_DEMO_DATA="false", SEED_TEST_ACCOUNTS="false",
@@ -55,8 +63,11 @@ async def fixture():
 
 
 if __name__ == '__main__':
-    asyncio.run(create_database())
-    command.upgrade(Config('alembic.ini'), 'head')
-    asyncio.run(fixture())
+    if not resume:
+        asyncio.run(create_database())
+        command.upgrade(Config('alembic.ini'), 'head')
+        asyncio.run(fixture())
+    else:
+        print(json.dumps({'resume_isolated_database':name, 'port':55439, 'migration_or_seed_run':False}), flush=True)
     import uvicorn
     uvicorn.run('app.main:app', host='127.0.0.1', port=8160, log_level='warning')

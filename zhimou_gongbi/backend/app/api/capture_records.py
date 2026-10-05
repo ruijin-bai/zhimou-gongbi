@@ -14,7 +14,7 @@ from app.models.workpoint import Workpoint
 from app.core.exceptions import ForbiddenException
 from sqlalchemy import case
 from app.schemas.common import ApiResponse
-from app.schemas.capture_record import CaptureCreate, CapturePatch, CaptureAction, CaptureMap
+from app.schemas.capture_record import CaptureCreate, CapturePatch, CaptureAction, CaptureMap, CaptureClueConfirm
 from app.services.capture_service import CaptureService
 
 router = APIRouter()
@@ -122,3 +122,10 @@ async def submit(record_id: UUID, data: CaptureAction, db=Depends(get_db),
 async def associate(item_id: UUID, data: CaptureMap, db=Depends(get_db),
                     user=Depends(require_permission(Permissions.DAILY_LOGS_APPROVE))):
     return ApiResponse.success(data=await CaptureService.map_item(db, item_id, data, user))
+
+
+@items_router.post("/{item_id}/confirm-clue")
+async def confirm_clue(item_id: UUID, data: CaptureClueConfirm, db=Depends(get_db),
+                       user=Depends(require_permission(Permissions.ISSUES_DISCOVER))):
+    from app.services.capture_clue_service import CaptureClueService
+    return ApiResponse.success(data=await CaptureClueService.confirm(db, item_id, data, user))

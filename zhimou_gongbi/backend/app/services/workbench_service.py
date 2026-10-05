@@ -94,7 +94,7 @@ class WorkbenchService:
             items.append({'kind': item.state, 'id': str(item.id), 'record_id': str(record.id), 'title': item.description[:200],
                 'occurrence_date': record.occurrence_date.isoformat(), 'state': item.state,
                 'next_action': '后台关联任务' if item.state == 'pending_mapping' and approve else '线索待岗位处理' if item.state == 'pending_clue' else '后台待关联，现场可继续上报',
-                'href': f'/dashboard?queue=association&record_id={record.id}' if approve else f'/dashboard?queue=my-records&record_id={record.id}',
+                'href': f'/dashboard?queue={"clues" if item.state == "pending_clue" else "association"}&record_id={record.id}' if approve else f'/dashboard?queue=my-records&record_id={record.id}',
                 'created_at': record.created_at.isoformat() + 'Z'})
         return {'items': items, 'review_does_not_need_photo': True, 'scope': 'project_review' if approve else 'own_records'}
 

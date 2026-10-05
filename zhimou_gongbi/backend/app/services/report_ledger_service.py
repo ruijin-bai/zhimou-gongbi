@@ -169,7 +169,7 @@ class ReportLedgerService:
             start_date=start_date, as_of=as_of, fact_cutoff=cutoff)
         physical_progress = await ProgressMetricsService.compute(db, project_id=project_id, as_of=as_of, fact_cutoff=cutoff)
         records.extend(await capture_upgrade_sources(db, project_id=project_id, as_of=as_of, fact_cutoff=cutoff,
-            value_snapshot=value_report, physical_snapshot=physical_progress, source_logs=source_logs))
+            value_snapshot=value_report, physical_snapshot=physical_progress, source_logs=source_logs, source_issue_ids=[issue.id for issue in issues]))
         records.sort(key=lambda item: (item["source_kind"], item["source_id"]))
         snapshot = json_value({"schema_version": 1, "metric_version": METRIC_VERSION, "basis": "actual_entries",
             "scope": {"project_id": str(project_id), "workpoint_id": str(workpoint_id) if workpoint_id else None,

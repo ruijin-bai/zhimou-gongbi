@@ -7,6 +7,7 @@ export interface Issue {
   project_id: string
   workpoint_id: string | null
   daily_log_id: string | null
+  capture_record_id?: string | null
   title: string
   category: string | null
   responsibility: string | null

@@ -1,5 +1,5 @@
 """Freeze upgrade inputs by their immutable identities, with parent project guards."""
-from sqlalchemy import select
+from sqlalchemy import select, or_
 from app.models.historical_value import HistoricalImportBatch, HistoricalPeriodValue, OpeningBalance, OpeningTaskQuantity
 from app.models.progress_basis import ProgressBasisVersion, TaskProgressWeight, PlanQuantityPoint
 from app.models.capture_record import CaptureItem, CaptureRecord, CaptureRevision
@@ -27,7 +27,7 @@ async def source_project_id(db, kind, data):
     return None
 
 
-async def capture_upgrade_sources(db, *, project_id, as_of, fact_cutoff, value_snapshot, physical_snapshot, source_logs):
+async def capture_upgrade_sources(db, *, project_id, as_of, fact_cutoff, value_snapshot, physical_snapshot, source_logs, source_issue_ids=()):
     from app.services.report_ledger_service import frozen_record
     records = []
     openings = list((await db.execute(select(OpeningBalance).where(OpeningBalance.project_id == project_id,
@@ -53,9 +53,9 @@ async def capture_upgrade_sources(db, *, project_id, as_of, fact_cutoff, value_s
             PlanQuantityPoint.point_date <= as_of))).scalars())
         records.extend([version, *weights, *points])
     item_ids = [log.capture_item_id for log in source_logs if log.capture_item_id]
-    if item_ids:
+    if item_ids or source_issue_ids:
         record_ids = list((await db.execute(select(CaptureItem.record_id).join(CaptureRecord, CaptureRecord.id == CaptureItem.record_id)
-            .where(CaptureItem.id.in_(item_ids), CaptureRecord.project_id == project_id).distinct())).scalars())
+            .where(or_(CaptureItem.id.in_(item_ids), CaptureItem.issue_id.in_(source_issue_ids)), CaptureRecord.project_id == project_id).distinct())).scalars())
         revisions = list((await db.execute(select(CaptureRevision).where(CaptureRevision.record_id.in_(record_ids),
             CaptureRevision.created_at <= fact_cutoff).order_by(CaptureRevision.record_id, CaptureRevision.version.desc()))).scalars())
         latest = {}

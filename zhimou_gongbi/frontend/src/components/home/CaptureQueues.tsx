@@ -76,6 +76,7 @@ const CaptureQueues: React.FC<{ association: boolean }> = ({ association }) => {
     finally { busyRef.current = false; if (scopeRef.current === scope) setBusy(false) }
   }
   const source = detail?.scope === scope ? detail.record : null
+  useEffect(() => { const id = params.get('record_id'); if (id && !association) void openSource(id) }, [scope, params.get('record_id')])
   return <Paper variant="outlined" sx={{ p: 2 }} data-testid="capture-queue">
     <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap"><Typography component="h2" variant="h6" sx={{ flex: 1 }}>{association ? '后台待关联' : '我的已受理记录'}</Typography><Button disabled={busy || loading} onClick={load}>刷新队列</Button></Stack>
     <Typography variant="body2" color="text.secondary">{association ? '按原话选择本项目任务，保留原作者、发生日期与量值；后续沿用现有独立复核。' : '后台待关联的记录已受理，现场可继续填报。草稿及待复核记录可从原入口继续办理。'}</Typography>
@@ -98,8 +99,8 @@ const CaptureQueues: React.FC<{ association: boolean }> = ({ association }) => {
     </Box>}
     {current?.records.map(record => <Box key={record.id} sx={{ py: 1.5, borderBottom: 1, borderColor: 'divider', overflowWrap: 'anywhere' }}>
       <Typography>{record.occurrence_date} · 版本 {record.version} · {states[record.status] || record.status}</Typography>
-      {record.items.map(item => <Typography key={item.id} variant="body2">{item.description} · {states[item.state] || item.state}{item.daily_log_id && <Button size="small" onClick={() => requestNavigation(() => navigate(withReturnContext(`/daily-logs/${item.daily_log_id}`, from)))}>查看施工记录</Button>}</Typography>)}
-      <Button disabled={busy || loading} onClick={() => openSource(record.id)}>查看记录包</Button>
+      {record.items.map(item => <Typography key={item.id} variant="body2">{item.description} · {states[item.state] || item.state}{item.daily_log_id && <Button size="small" onClick={() => requestNavigation(() => navigate(withReturnContext(`/daily-logs/${item.daily_log_id}`, from)))}>查看施工记录</Button>}{item.issue_id && <Button size="small" onClick={() => requestNavigation(() => navigate(withReturnContext(`/issues?focus=${item.issue_id}`, from)))}>查看登记问题</Button>}</Typography>)}
+      <Button disabled={busy || loading} onClick={() => openSource(record.id)}>查看记录包</Button>{record.items.some(item => item.state === 'pending_clue') && <Button onClick={() => requestNavigation(() => navigate(withReturnContext(`/dashboard?queue=clues&record_id=${record.id}`, from)))}>办理本人问题线索</Button>}
     </Box>)}
     {!association && current && <Stack direction="row" gap={1} alignItems="center" sx={{ mt: 1 }}><Button disabled={busy || loading || page === 1} onClick={() => setPage(value => value - 1)}>上一页记录</Button><Typography variant="caption">第 {page} 页</Typography><Button disabled={busy || loading || page * 20 >= current.total} onClick={() => setPage(value => value + 1)}>下一页记录</Button></Stack>}
     {source && <Box sx={{ mt: 2, p: 1.5, border: 1, borderColor: 'divider', overflowWrap: 'anywhere' }} data-testid="capture-source">

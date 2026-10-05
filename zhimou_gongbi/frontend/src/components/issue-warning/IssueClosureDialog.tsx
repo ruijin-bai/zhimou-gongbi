@@ -175,7 +175,7 @@ export default function IssueClosureDialog({ issueId, onClose, onChanged, workpo
               {issue.work_task_id && taskRead.error && <Alert severity="warning" action={<Button onClick={taskRead.retry}>重读任务</Button>}>任务名称与当前计划关联读取失败；已记录任务标识保留。</Alert>}
               <Typography variant="body2" sx={{ mt: 1 }}>整改：{issue.rectification_note || '本轮尚未提交'}</Typography><Typography variant="body2">复查：{issue.review_note || '本轮尚未复查'}</Typography>
               <Typography variant="caption" color="text.secondary">本轮提交人：{actorName(issue.review_submitted_by)}；复查人：{actorName(issue.reviewed_by)}</Typography>
-              <Stack direction="row" gap={1} flexWrap="wrap">{issue.daily_log_id && <Button size="small" onClick={() => go(`/daily-logs/${encodeURIComponent(issue.daily_log_id!)}`)}>来源日报</Button>}{(['discovery', 'rectification', 'review'] as const).map((phase, index) => {
+              <Stack direction="row" gap={1} flexWrap="wrap">{issue.capture_record_id && canManage && <Button size="small" onClick={() => go(`/dashboard?queue=my-records&record_id=${encodeURIComponent(issue.capture_record_id!)}`)}>来源文字填报</Button>}{issue.daily_log_id && <Button size="small" onClick={() => go(`/daily-logs/${encodeURIComponent(issue.daily_log_id!)}`)}>来源日报</Button>}{(['discovery', 'rectification', 'review'] as const).map((phase, index) => {
                 const id = issue[`${phase}_image_id`]; return id && <Button key={phase} size="small" onClick={() => go(`/images?focus=${encodeURIComponent(id)}`)}>{['发现影像', '整改影像', '复查影像'][index]}</Button>
               })}{issue.linked_warning_ids?.map(id => <Button key={id} size="small" onClick={() => go(`/project-control/warnings?warning_id=${encodeURIComponent(id)}`)}>关联预警</Button>)}</Stack>
             </Paper>

@@ -173,6 +173,12 @@ async def get_issue(issue_id: str, db: AsyncSession = Depends(get_db),
                     user: User = Depends(get_current_user)):
     issue = await IssueService.get_issue(issue_id, db)
     await assert_project_access(user, issue["project_id"], db)
+    if check_permission(user.role, Permissions.DAILY_LOGS_APPROVE):
+        from app.models.capture_record import CaptureItem, CaptureRecord
+        record_id = await db.scalar(select(CaptureItem.record_id).join(CaptureRecord,
+            CaptureRecord.id == CaptureItem.record_id).where(CaptureItem.issue_id == issue_id,
+            CaptureRecord.project_id == issue['project_id']))
+        issue['capture_record_id'] = str(record_id) if record_id else None
     from app.models.warning import Warning
     issue["linked_warning_ids"] = [str(wid) for wid in (await db.execute(
         select(Warning.id).where(Warning.linked_issue_id == issue_id))).scalars().all()]
