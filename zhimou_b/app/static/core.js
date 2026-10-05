@@ -103,9 +103,19 @@ const Login = {
     <div class="field"><label class="f">账号</label><input class="in" v-model.trim="u" autocomplete="username" autofocus></div>
     <div class="field"><label class="f">密码</label><input class="in" type="password" v-model="p" autocomplete="current-password"></div>
     <button class="btn primary big block mt2" :disabled="busy">{{ busy ? '登录中…' : '登录' }}</button>
+    <div v-if="dev.length" class="mt2" style="border-top:1px dashed #d9dee5;padding-top:10px">
+      <div class="tiny muted" style="margin-bottom:6px">开发态一键登录（服务端 ZB_DEV_LOGIN=1 时显示）</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px"><button type="button" class="btn" v-for="a in dev" :key="a.id" :disabled="busy" @click="quick(a)"
+        :title="a.username + (a.project ? ' · ' + a.project : '')">{{ a.name }}<span class="tiny muted">（{{ ROLE_NAME[a.role] || a.role }}）</span></button></div></div>
     <div class="tiny muted mt" style="text-align:center">内部数据仅经中国交建交融大模型处理</div></form></div>`,
-  data: () => ({ u: "", p: "", busy: false }),
+  data: () => ({ u: "", p: "", busy: false, dev: [], ROLE_NAME: { admin: "管理员", manager: "项目部", leader: "领导", tech: "技术员" } }),
+  async created() { try { this.dev = await GET("/api/dev/accounts", { quiet: true }); } catch { this.dev = []; } },
   methods: {
+    async quick(a) {
+      this.busy = true;
+      try { await POST("/api/dev/login", { user_id: a.id }); await loadMe(); go(homeOf()); }
+      catch (e) { toast(e.message, true); } finally { this.busy = false; }
+    },
     async submit() {
       this.busy = true;
       try { await POST("/api/login", { username: this.u, password: this.p }); await loadMe(); go(homeOf()); }

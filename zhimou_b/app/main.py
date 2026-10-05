@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import ipaddress
 import logging
 import os
 import threading
@@ -145,6 +146,42 @@ def login(body: LoginIn, response: Response, conn=Depends(db)):
         raise HTTPException(401, "用户名或密码错误")
     response.set_cookie("zb_token", issue_token(u["id"], u["password_hash"]), httponly=True, samesite="lax", max_age=14 * 86400)
     audit(conn, u["id"], "login")
+    return public_user(u)
+
+
+# 开发态一键登录：默认关闭；仅在 .env 设置 ZB_DEV_LOGIN=1 且请求来自本机/局域网时可用。正式部署不设置该变量即可。
+def _dev_login_allowed(request: Request) -> bool:
+    if os.environ.get("ZB_DEV_LOGIN", "").strip().lower() not in {"1", "true", "yes", "on"}:
+        return False
+    host = request.client.host if request.client else ""
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return host == "testclient"
+    return ip.is_loopback or ip.is_private
+
+
+@app.get("/api/dev/accounts")
+def dev_accounts(request: Request, conn=Depends(db)):
+    if not _dev_login_allowed(request):
+        return []
+    return all_(conn, "SELECT u.id, u.username, u.name, u.role, p.name AS project FROM users u LEFT JOIN projects p ON p.id=u.project_id "
+                      "WHERE u.active=1 ORDER BY CASE u.role WHEN 'admin' THEN 0 WHEN 'manager' THEN 1 WHEN 'leader' THEN 2 ELSE 3 END, u.id")
+
+
+class DevLoginIn(BaseModel):
+    user_id: int
+
+
+@app.post("/api/dev/login")
+def dev_login(body: DevLoginIn, request: Request, response: Response, conn=Depends(db)):
+    if not _dev_login_allowed(request):
+        raise HTTPException(404, "未开启")
+    u = one(conn, "SELECT * FROM users WHERE id=? AND active=1", (body.user_id,))
+    if not u:
+        raise HTTPException(404, "账号不存在")
+    response.set_cookie("zb_token", issue_token(u["id"], u["password_hash"]), httponly=True, samesite="lax", max_age=14 * 86400)
+    audit(conn, u["id"], "dev_login")
     return public_user(u)
 
 
