@@ -2,9 +2,9 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U05 量价版本已验证；继续原表历史与期初衔接",
+  "current_task": "U05 原表解析/只读API预览已验证；期初衔接继续实施",
   "active_writer": "Codex (single writer)",
-  "next_action": "实现原表年/月/周粒度预览、显式映射、期初及截点后增量；完成隔离对账，继续U06/U07a/U08",
+  "next_action": "完成历史批次/映射/期初与增量服务及隔离试导入对账；继续U06/U07a/U08",
   "next_upgrade_design": {
     "version": "Astra-plan-v3",
     "completed_at": "2026-10-05",
@@ -548,7 +548,7 @@
       },
       {
         "id": "U05",
-        "status": "pricing_implemented_verified; historical_opening_in_progress"
+        "status": "pricing_and_source_preview_verified; historical_opening_in_progress"
       },
       {
         "id": "U06",
@@ -606,7 +606,7 @@
       "A15": "not_run",
       "A17": "not_run",
       "A18": "047/048/049 dedicated PG migration preservation, clean rollback/used rollback refusal and true concurrency passed; remaining progress/history migrations and final scope acceptance pending",
-      "A19": "not_run",
+      "A19": "source parser/real API preview passed without historical diaries/photos/approval fabrication; original grain retained; persisted isolated import/idempotency/report consumers pending",
       "A20": "not_run",
       "A21": "not_run"
     },
@@ -656,6 +656,17 @@
       "real_ui": "manager BOQ constituents→field no-photo capture→independent approval→840 USD; pricing revision 11.342592 does not rewrite old ledger; non-price rename retains unknown legacy basis; viewer writes 403. output/playwright/upgrade-pricing-real/2026-10-05T01-30-24-518Z/results.json",
       "initial_failures": "integer fixture normalization and superscript conversion corrected; browser selectors narrowed to accordion button and required label; actual unrelated task edit initially demanded missing legacy price provenance, now validates authoritative version without backfilling old basis",
       "remaining": "U05 historical workbook parser, opening/import mapping and reconciliation; physical progress U06; final value report U08",
+      "business_database_modified": false
+    },
+    "u05_history_preview_checks": {
+      "backend": "15 passed/1 existing admin skip: source layout/year/month/week, cached blank versus missing cache, unknown versus zero, mismatch source preservation, upload permission coverage",
+      "original_source": "sha256 7ae886b97ef0f7db6e938be38a51c546772384866f9578a9d664456912a46da4; read-only; no recalculation or source modification",
+      "original_layout": "LOT1 2025 annual total derived from original item amount cells, 2026 Jan-Jun monthly, then 14 source week-end dates; LOT2 no 2025 completed column, 2026 Jan-Jun monthly then 14 week ends; irregular boundaries retained, first source week starts after June calendar period",
+      "preview": "LOT1 143 measured BOQ rows/21 periods, LOT2 403 rows/20 periods; source opening cutoff both 2026-10-02; 14 known cumulative quantity rows per LOT; blank rows not zero-filled; original $ currency label awaits mapping confirmation",
+      "reconciliation": "Summary/detail source amounts agree to cents. LOT2 period/cumulative agrees to cents. LOT1 row28 code200-new-g has weekly quantity98,625 at 2026-09-25 and2026-10-02 instead of cumulative differences; aggregate period/cumulative delta -321562.50 retained, not repaired or waived",
+      "real_api": "original workbook upload through real isolated API passed; source SHA unchanged, zero imported database records, ledger unchanged, viewer upload403; output/upgrade/history-api-preview.json",
+      "output": "output/upgrade/history-preview.json and history-preview-summary.json (ignored local business source preview)",
+      "remaining": "Historical models, explicit mappings, staged batch/opening activation in isolated DB, duplicate prevention, annual/overlap semantics and report/UI integration; final business import remains pending user review",
       "business_database_modified": false
     }
   }
