@@ -1,37 +1,72 @@
 /* 技术员手机端：说一说 + 拍一拍 → AI 写好 → 点选回答 → 提交。尽量不打字、不选清单。 */
 
 const TechHome = {
-  components: { SimBanner },
+  components: { SimBanner, VoiceButton },
   template: `<div v-if="d"><sim-banner></sim-banner>
-  <div class="row between mb"><div><h1>{{ store.me.user.name }}，你好</h1><div class="small muted">{{ today() }} · {{ store.me.user.wbs_scope || '全部工点' }}</div></div></div>
-  <div class="card" @click="go('capture')" style="cursor:pointer">
-    <div class="row"><div class="mic" style="width:54px;height:54px;font-size:22px;display:flex;align-items:center;justify-content:center">🎙</div>
-      <div class="grow"><h2 style="margin:0">{{ d.today_log ? (d.today_log.status === 'draft' ? '继续今天的日志' : '今日日志：' + STATUS[d.today_log.status]) : '说一说今天的施工' }}</h2>
-        <div class="small muted">{{ d.today_log && d.today_log.open_questions ? 'AI 有 ' + d.today_log.open_questions + ' 个问题等你点选' : '语音 + 照片，AI 自动写成日志并回填 P6' }}</div></div><span>›</span></div></div>
-  <div class="grid g2 mt">
-    <div class="card" style="cursor:pointer" @click="go('snap')"><div style="font-size:24px">🦺</div><b>随手拍隐患</b><div class="tiny muted">安全Agent 自动识别并派单</div></div>
-    <div class="card" style="cursor:pointer" @click="go('tasks')"><div style="font-size:24px">📌</div><b>我的待办 {{ d.tasks.length }}</b><div class="tiny muted">整改、质控提醒</div></div>
-  </div>
-  <div class="card mt" v-if="d.tasks.length"><h2>待办</h2>
+  <div class="row between mb"><div><h1>{{ store.me.user.name }}，你好</h1><div class="small muted">{{ d.today }} · {{ store.me.user.wbs_scope || '全部工点' }}</div></div></div>
+  <div class="banner warn" v-if="d.prev_week">上周进度还没确认 → <a @click="go('week', {date: d.prev_week_date})">去确认</a></div>
+  <div class="card"><h2>随手记 <span class="tiny muted">想到就说一句，不用整理</span></h2>
+    <voice-button @text="saveVoice"></voice-button>
+    <div class="row mt"><input class="in grow" v-model="text" placeholder="或打字：如 3号墩承台浇完了，泵车下午坏了" @keyup.enter="saveText">
+      <button class="btn primary" :disabled="!text.trim() || busy" @click="saveText">记</button>
+      <label class="btn">📷<input type="file" accept="image/*" multiple hidden @change="savePhoto"></label></div>
+    <div class="mt" v-if="d.notes.length"><div class="readrow row" v-for="n in d.notes" :key="n.id">
+      <span class="tiny muted nowrap">{{ n.time }}</span><span class="grow small">{{ n.text || '（照片）' }}</span>
+      <img v-for="m in n.media" :key="m" :src="'/api/media/' + m + '/thumb'" style="width:34px;height:34px;object-fit:cover;border-radius:4px" @click="store.viewer = '/api/media/' + m + '/file'">
+      <button class="btn ghost sm" @click="del(n)">✕</button></div></div>
+    <div class="tiny muted mt" v-else>今天还没有记录。人员机械和昨天一样就不用说。</div></div>
+  <div class="card mt" v-if="d.daily_log"><div class="row between"><h2>今日施工日志 <span class="tiny muted">现场记录Agent 自动整理</span></h2>
+      <button class="btn sm" v-if="d.notes.length" :disabled="org" @click="organize">{{ org ? '整理中…' : '现在整理' }}</button></div>
+    <div class="small" v-if="d.day_log"><a @click="go('log', {id: d.day_log.id})">查看今日日志 →</a> <span class="tiny muted">{{ d.day_log.drafted_at ? '更新于 ' + fmtDT(d.day_log.drafted_at).slice(11) : '待整理' }}</span></div>
+    <div class="tiny muted" v-else>随手记后自动生成；晚上 8 点统一整理。随本周确认一并提交，无需每天单独提交。</div></div>
+  <div class="card mt" style="cursor:pointer" @click="go('week')"><div class="row between"><h2>本周进度确认</h2><span :class="['chip', STATUS_CHIP[d.week.status]]">{{ STATUS[d.week.status] }}</span></div>
+    <div class="row mt" style="gap:4px"><div v-for="w in d.week.days" :key="w.date" class="grow" style="text-align:center">
+      <div :style="{height: '8px', borderRadius: '4px', background: w.notes || w.log_id ? 'var(--brand)' : '#e2e6ec'}"></div><div class="tiny muted">{{ '一二三四五六日'[new Date(w.date).getDay() === 0 ? 6 : new Date(w.date).getDay() - 1] }}</div></div></div>
+    <div class="tiny muted mt">{{ d.week.start }} ~ {{ d.week.end }} · 每周确认一次（约3分钟），确认后进度回填 P6</div></div>
+  <div class="card mt" v-if="d.tasks.length"><h2>待办 {{ d.tasks.length }}</h2>
     <div class="readrow row" v-for="t in d.tasks.slice(0, 5)" :key="t.id" @click="go('finding', {id: t.id})" style="cursor:pointer">
       <span :class="['chip', LEVEL_F[t.level]]">{{ t.agent_name.replace('Agent', '') }}</span><span class="grow">{{ t.title }}</span>
-      <span :class="['tiny', t.overdue ? '' : 'muted']" :style="{color: t.overdue ? 'var(--red)' : ''}">{{ t.overdue ? '已超期' : t.due_date || '' }}</span></div></div>
-  <div class="card mt"><h2>近7天</h2><div class="row wrap">
-    <span v-for="w in d.week" :key="w.log_date" :class="['chip', STATUS_CHIP[w.status]]">{{ w.log_date.slice(5) }} {{ STATUS[w.status] }}</span>
-    <span class="muted small" v-if="!d.week.length">暂无</span></div></div></div><div v-else class="empty">加载中…</div>`,
-  data: () => ({ d: null, store, STATUS, STATUS_CHIP, LEVEL_F }),
-  async mounted() { this.d = await GET("/api/tech/home"); },
-  methods: { go, today },
+      <span class="tiny" :style="{color: t.overdue ? 'var(--red)' : ''}">{{ t.overdue ? '已超期' : t.due_date || '' }}</span></div></div>
+</div><div v-else class="empty">加载中…</div>`,
+  data: () => ({ d: null, text: "", busy: false, org: false, t0: 0, store, STATUS, STATUS_CHIP, LEVEL_F }),
+  async mounted() { await this.load(); this.t0 = Date.now(); },
+  methods: {
+    go, fmtDT,
+    async load() { this.d = await GET("/api/tech/home"); if (this.d.prev_week) this.d.prev_week_date = new Date(new Date(this.d.week.start).getTime() - 86400000).toISOString().slice(0, 10); },
+    async add(body) {
+      this.busy = true;
+      try { await POST("/api/notes", body); toast("已记下"); await this.load(); setTimeout(() => this.load(), 4000); }
+      catch (e) { toast(e.message, true); } finally { this.busy = false; this.t0 = Date.now(); }
+    },
+    saveVoice(t) { this.add({ text: t, source: "voice", seconds: 15 }); },
+    saveText() { if (!this.text.trim()) return; const secs = Math.min(300, (Date.now() - this.t0) / 1000); this.add({ text: this.text, source: "text", seconds: secs }); this.text = ""; },
+    async savePhoto(ev) {
+      const files = [...ev.target.files]; ev.target.value = ""; if (!files.length) return;
+      const fd = new FormData(); files.forEach((f) => fd.append("files", f));
+      try { const ms = await POST("/api/media", fd); await this.add({ text: this.text, media_ids: ms.map((m) => m.id), source: "photo", seconds: 8 }); this.text = ""; }
+      catch (e) { toast(e.message, true); }
+    },
+    async del(n) { try { await DEL(`/api/notes/${n.id}`); this.d.notes = this.d.notes.filter((x) => x.id !== n.id); } catch (e) { toast(e.message, true); } },
+    async organize() { this.org = true; try { const l = await POST("/api/logs/organize", {}); go("log", { id: l.id }); } catch (e) { toast(e.message, true); } finally { this.org = false; } },
+  },
 };
 
 // 日志采集：语音优先
 const TechLog = {
   components: { VoiceButton, SrcChips, SimBanner },
   template: `<div v-if="log"><sim-banner></sim-banner>
-  <div class="row between mb"><h1>{{ log.log_date }} 施工日志</h1><span :class="['chip', STATUS_CHIP[log.status]]">{{ STATUS[log.status] }}</span></div>
+  <div class="row between mb"><h1>{{ isWeek ? '本周进度确认' : log.log_date + ' 施工日志' }}</h1><span :class="['chip', STATUS_CHIP[log.status]]">{{ STATUS[log.status] }}</span></div>
+  <div class="small muted mb" v-if="isWeek">{{ log.log_date }} ~ {{ log.period_end }} · 汇总本周每日日志与随手记，核对后提交即回填 P6</div>
+  <div class="banner info" v-if="!isWeek && log.auto && weeklyMode">由随手记自动整理，随本周确认一并提交；可直接修改。<a v-if="log.week_log_id" @click="go('log', {id: log.week_log_id})">去本周确认 →</a></div>
   <div class="banner warn" v-if="log.status === 'returned'">审核退回：{{ log.review_note }}</div>
   <div class="banner warn" v-if="store.me.ai.provider === 'mock'">离线模拟模型：草稿不代表真实识别能力</div>
-  <template v-if="editable">
+  <div class="card" v-if="isWeek"><h2>本周记录</h2>
+    <div class="readrow row" v-for="(d, i) in log.days" :key="d.date"><span class="chip" :class="d.log_id ? 'blue' : ''">{{ d.log_id ? 'D' + dayRef(d) : '周' + '一二三四五六日'[i] }}</span>
+      <span class="tiny muted nowrap">{{ d.date.slice(5) }}</span><span class="grow small">{{ d.summary || (d.notes ? d.notes + ' 条随手记' : '无记录') }}</span>
+      <a class="small" v-if="d.log_id" @click="go('log', {id: d.log_id})">查看</a></div>
+    <template v-if="editable"><div class="mt"><voice-button @text="addVoice"></voice-button></div>
+      <textarea class="in mt" rows="2" v-model="voice" @input="dirty = true" placeholder="补充说明（可选）：本周漏记的、需要更正的"></textarea></template></div>
+  <template v-if="editable && !isWeek">
     <div class="card"><h2>① 说一说</h2>
       <voice-button @text="addVoice"></voice-button>
       <textarea class="in mt" rows="4" v-model="voice" @input="dirty = true" placeholder="例：3号墩承台钢筋绑扎完成六成，钢筋工12人；钢筋还差8吨没到；明天继续绑扎支模。人和机械跟昨天一样可以不说。"></textarea>
@@ -41,9 +76,9 @@ const TechLog = {
         <div class="photo" v-for="(p, i) in log.photos" :key="p.id"><img :src="p.thumb" @click="store.viewer = p.url"><span class="tag">P{{ i + 1 }}</span>
           <button class="x" @click="removePhoto(p)">×</button><span class="cap">{{ safetyText(p) }}</span></div>
         <label class="photo add"><span class="plus">📷</span><span>{{ uploading ? '上传中…' : '拍照' }}</span><input type="file" accept="image/*" multiple hidden @change="upload"></label></div></div>
-    <button class="btn ai big block" :disabled="drafting || (!voice.trim() && !log.photos.length)" @click="draft">
-      {{ drafting ? 'AI 正在写日志… ' + sec + 's' : (log.has_ai_draft ? '③ 重新生成' : '③ AI 写成日志') }}</button>
   </template>
+  <button v-if="editable" class="btn ai big block mt" :disabled="drafting || (!isWeek && !voice.trim() && !log.photos.length)" @click="draft">
+    {{ drafting ? 'AI 正在' + (isWeek ? '汇总本周' : '写日志') + '… ' + sec + 's' : isWeek ? (log.has_ai_draft ? '重新汇总' : 'AI 汇总本周') : (log.has_ai_draft ? '③ 重新生成' : '③ AI 写成日志') }}</button>
 
   <div class="card mt" v-if="openQs.length && editable"><h2>AI 想确认 {{ openQs.length }} 件事 <span class="tiny muted">点选即可</span></h2>
     <div class="qcard" v-for="q in openQs" :key="q.i"><div>{{ q.question }}</div>
@@ -54,10 +89,10 @@ const TechLog = {
   <template v-if="log.has_ai_draft || !editable">
     <div class="card mt" v-if="log.hazards && log.hazards.length"><h2>🦺 安全Agent 在照片中发现 {{ log.hazards.length }} 项隐患</h2>
       <div class="readrow" v-for="h in log.hazards" :key="h.id" @click="go('finding', {id: h.id})" style="cursor:pointer"><span :class="['chip', LEVEL_F[h.level]]">{{ h.level_name }}</span> {{ h.title }}</div></div>
-    <div class="card mt"><div class="row between"><h2>日志预览</h2><button class="btn sm" v-if="editable" @click="editing = !editing">{{ editing ? '完成修改' : '修改' }}</button></div>
+    <div class="card mt"><div class="row between"><h2>日志预览</h2><button class="btn sm" v-if="editable" @click="toggleEdit">{{ editing ? '完成修改' : '修改' }}</button></div>
       <div class="small mt"><b>{{ c.summary }}</b></div>
       <div v-for="sec in SECTIONS" :key="sec.key" class="sec" v-show="(c[sec.key] || []).length || editing">
-        <div class="sec-h"><h3>{{ sec.title }}</h3><div class="grow"></div>
+        <div class="sec-h"><h3>{{ secTitle(sec) }}</h3><div class="grow"></div>
           <button class="btn ghost sm" v-if="editing && (sec.key === 'labor' || sec.key === 'machinery')" @click="carry">同昨日</button>
           <button class="btn ghost sm" v-if="editing" @click="addRow(sec)">＋</button></div>
         <div v-for="(row, i) in c[sec.key]" :key="i" :class="['item', rowFlag(sec.key, i)]">
@@ -77,7 +112,7 @@ const TechLog = {
     <div class="card mt checks" v-if="warns.length"><b>规则提示 {{ warns.length }}</b>
       <div class="check" v-for="(w, i) in warns" :key="i"><span>{{ w.level === 'error' ? '⛔' : '⚠️' }}</span><span>{{ w.message }}</span></div></div>
   </template>
-  <div class="bottom-bar" v-if="editable && log.has_ai_draft">
+  <div class="bottom-bar" v-if="editable && log.has_ai_draft && (isWeek || !weeklyMode)">
     <span class="small muted grow">用时 {{ Math.floor(active / 60) }}分{{ active % 60 }}秒</span>
     <button class="btn primary big" :disabled="submitting" @click="submit">{{ submitting ? '提交中…' : '确认提交' }}</button></div>
 </div><div v-else class="empty">{{ err || '准备今日日志…' }}</div>`,
@@ -85,13 +120,16 @@ const TechLog = {
     active: 0, timer: null, err: "", store, STATUS, STATUS_CHIP, SECTIONS, LEVEL_F }),
   computed: {
     editable() { return this.log && this.log.editable; },
+    isWeek() { return this.log && this.log.period === "week"; },
+    weeklyMode() { return ((store.me.project || {}).config || {}).cadence !== "day"; },
     openQs() { return (this.log.qa || []).map((q, i) => ({ ...q, i })).filter((q) => !q.answer); },
     warns() { return (this.log.checks || []).filter((x) => x.level !== "info"); },
   },
   async mounted() {
     try {
       const id = store.route.params.id;
-      const l = id ? await GET(`/api/logs/${id}`) : await POST("/api/logs", { log_date: store.route.params.date || today(), mode: "ai" });
+      const week = store.route.name === "week";
+      const l = id ? await GET(`/api/logs/${id}`) : await POST("/api/logs", { log_date: store.route.params.date || today(), mode: "ai", period: week ? "week" : "day" });
       this.apply(l);
       this.active = lsGet(`zb_active_${l.id}`, 0);
     } catch (e) { this.err = e.message; }
@@ -108,10 +146,16 @@ const TechLog = {
       if (!this.log || !this.log.photos.some((p) => p.safety_status === "pending")) return;
       const l = await GET(`/api/logs/${this.log.id}`); this.log = { ...this.log, photos: l.photos, hazards: l.hazards };
     },
+    async toggleEdit() {
+      if (this.editing) { try { await this.save(); if (this.dirty === false) toast("已保存"); } catch (e) { toast(e.message, true); } }
+      this.editing = !this.editing;
+    },
+    secTitle(sec) { return this.isWeek ? ({ tomorrow: "下周计划", progress: "本周完成工程量（回填P6）", labor: "人员投入（日均）", machinery: "机械投入（日均）" }[sec.key] || sec.title) : sec.title; },
+    dayRef(d) { return this.log.days.filter((x) => x.log_id && x.date <= d.date).length || "-"; },
     readable(key, r) {
       const a = (code) => { if (!code) return ""; const x = this.log.activities.find((v) => v.code === code); return `［${code}${x ? " " + x.name : ""}］`; };
       if (key === "works") return `${r.part || ""}${r.process ? " " + r.process : ""}：${r.desc} ${a(r.activity_code)}`;
-      if (key === "progress") return `${a(r.activity_code)} ${r.qty !== null && r.qty !== undefined ? "完成 " + r.qty + (r.unit || "") : ""}${r.pct !== null && r.pct !== undefined ? "，累计 " + r.pct + "%" : ""} ${r.note || ""}`;
+      if (key === "progress") return `${a(r.activity_code)} ${r.qty !== null && r.qty !== undefined ? (this.isWeek ? "本周完成 " : "完成 ") + r.qty + (r.unit || "") : ""}${r.pct !== null && r.pct !== undefined ? "，累计 " + r.pct + "%" : ""} ${r.note || ""}`;
       if (key === "labor") return `${r.trade} ${r.count ?? "?"} 人`;
       if (key === "machinery") return `${r.name} ${r.count ?? "?"} 台 · ${r.status || ""}`;
       if (key === "materials") return `${r.name} ${r.action || ""} ${r.qty ?? ""}${r.unit || ""}`;
@@ -155,7 +199,7 @@ const TechLog = {
       if (this.openQs.length && !confirm(`还有 ${this.openQs.length} 个问题没回答，仍要提交吗？`)) return;
       this.submitting = true;
       try { await this.save(); this.apply(await POST(`/api/logs/${this.log.id}/submit`, { version: this.log.version, active_seconds: this.active }));
-        lsDel(`zb_active_${this.log.id}`); toast("已提交，进度已回填 P6，审核Agent 正在预审"); }
+        lsDel(`zb_active_${this.log.id}`); toast(this.isWeek ? "本周已确认：每日日志一并提交，进度已回填 P6" : "已提交，进度已回填 P6，审核Agent 正在预审"); }
       catch (e) { toast(e.message, true); } finally { this.submitting = false; }
     },
   },

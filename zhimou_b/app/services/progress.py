@@ -172,8 +172,9 @@ def _title(act: dict, res: dict) -> str:
 
 def risk_signals(conn, project_id: int, day: date, lookback: int) -> dict[str, list[dict]]:
     since = (day - timedelta(days=lookback)).isoformat()
-    rows = all_(conn, """SELECT id, log_date, content_json FROM logs WHERE project_id=? AND status IN ('submitted','approved')
-                         AND log_date>=? AND log_date<=? AND mode='ai'""", (project_id, since, day.isoformat()))
+    # 每日日志（含AI自动整理、尚未周确认的）即可发出风险信号，不必等周确认
+    rows = all_(conn, """SELECT id, log_date, content_json FROM logs WHERE project_id=? AND period='day'
+                         AND (status IN ('submitted','approved') OR auto=1) AND log_date>=? AND log_date<=? AND mode='ai'""", (project_id, since, day.isoformat()))
     out: dict[str, list[dict]] = {}
     for r in rows:
         for issue in loads(r["content_json"], {}).get("issues", []):
@@ -329,8 +330,8 @@ def feedback_stats(conn, project_id: int) -> dict:
 def related_logs(conn, project_id: int, code: str, day: str, days: int = 14) -> list[dict]:
     since = (date.fromisoformat(day) - timedelta(days=days)).isoformat()
     rows = all_(conn, """SELECT l.id, l.log_date, l.content_json, u.name author FROM logs l JOIN users u ON u.id=l.author_id
-                         WHERE l.project_id=? AND l.status IN ('submitted','approved') AND l.log_date>=? AND l.mode='ai'
-                         ORDER BY l.log_date DESC""", (project_id, since))
+                         WHERE l.project_id=? AND (l.status IN ('submitted','approved') OR l.auto=1) AND l.log_date>=? AND l.mode='ai'
+                         AND l.period='day' ORDER BY l.log_date DESC""", (project_id, since))
     out = []
     for r in rows:
         c = loads(r["content_json"], {})

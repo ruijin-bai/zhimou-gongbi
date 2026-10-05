@@ -231,6 +231,8 @@ class ProjectIn(BaseModel):
     name: str
     thresholds: dict[str, float] = {}
     workdays_per_week: float | None = Field(None, ge=5, le=7)
+    cadence: str | None = None
+    daily_log: bool | None = None
 
 
 @app.put("/api/project")
@@ -240,6 +242,10 @@ def update_project(body: ProjectIn, user=Depends(admin), conn=Depends(db)):
     cfg["thresholds"] = {k: float(v) for k, v in body.thresholds.items() if k in prog_svc.DEFAULT_THRESHOLDS}
     if body.workdays_per_week:
         cfg["workdays_per_week"] = body.workdays_per_week
+    if body.cadence in ("day", "week"):
+        cfg["cadence"] = body.cadence
+    if body.daily_log is not None:
+        cfg["daily_log"] = body.daily_log
     conn.execute("UPDATE projects SET name=?, config_json=? WHERE id=?", (body.name.strip() or p["name"], dumps(cfg), p["id"]))
     audit(conn, user["id"], "project.update", f"project:{p['id']}", dumps(cfg))
     return {"ok": True, "thresholds": prog_svc.thresholds(conn, p["id"])}
@@ -319,6 +325,7 @@ def media_full(mid: int, user=Depends(current_user), conn=Depends(db)):
 class LogCreate(BaseModel):
     log_date: str | None = None
     mode: str = "ai"
+    period: str = "day"
 
 
 def log_view(conn, row: dict, viewer: dict) -> dict:
@@ -327,7 +334,10 @@ def log_view(conn, row: dict, viewer: dict) -> dict:
     run = one(conn, "SELECT provider, model, latency_ms, prompt_version FROM ai_runs WHERE id=?", (row["ai_run_id"],)) if row["ai_run_id"] else None
     photos = [media_svc.public(m) for m in log_svc.photos_of(conn, row["id"])]
     acts = p6_svc.current_activities(conn, row["project_id"])
-    window = p6_svc.window_activities(acts, row["log_date"], author.get("wbs_scope", ""), limit=80)
+    if row["period"] == "week":
+        window = p6_svc.range_activities(acts, row["log_date"], row["period_end"], author.get("wbs_scope", ""), limit=80)
+    else:
+        window = p6_svc.window_activities(acts, row["log_date"], author.get("wbs_scope", ""), limit=80)
     return {
         **{k: row[k] for k in ("id", "log_date", "mode", "status", "weather", "voice_text", "started_at", "drafted_at", "submitted_at",
                                "edit_seconds", "edit_ratio", "reviewed_at", "review_note", "version")},
@@ -338,6 +348,12 @@ def log_view(conn, row: dict, viewer: dict) -> dict:
                     AND f.ref_id=m.id WHERE m.log_id=? AND f.agent='safety' ORDER BY f.id""", (row["id"],))],
         "activities": [{"code": a["code"], "name": a["name"], "wbs_path": a["wbs_path"], "is_critical": a["is_critical"],
                         "early_start": a["early_start"], "early_finish": a["early_finish"]} for a in window],
+        "period": row["period"], "period_end": row["period_end"], "auto": bool(row["auto"]),
+        "days": log_svc.week_days(conn, row) if row["period"] == "week" else None,
+        "notes": [{"id": n["id"], "time": n["created_at"][11:16], "text": n["text"], "media": loads(n["media_json"], [])}
+                  for n in log_svc.notes_of(conn, row["project_id"], row["author_id"], row["log_date"])] if row["period"] == "day" else None,
+        "week_log_id": (one(conn, """SELECT id FROM logs WHERE project_id=? AND author_id=? AND period='week' AND mode='ai' AND log_date<=? AND period_end>=?""",
+                            (row["project_id"], row["author_id"], row["log_date"], row["log_date"])) or {}).get("id") if row["period"] == "day" else None,
         "editable": row["author_id"] == viewer["id"] and row["status"] in ("draft", "returned"),
         "reviewable": viewer["role"] in ("manager", "admin") and row["author_id"] != viewer["id"] and row["status"] == "submitted",
     }
@@ -345,14 +361,17 @@ def log_view(conn, row: dict, viewer: dict) -> dict:
 
 @app.get("/api/logs")
 def list_logs(status: str | None = None, date_from: str | None = None, date_to: str | None = None, mode: str = "ai",
-              author_id: int | None = None, user=Depends(current_user), conn=Depends(db)):
+              author_id: int | None = None, period: str = "", user=Depends(current_user), conn=Depends(db)):
     q = """SELECT l.id, l.log_date, l.mode, l.status, l.submitted_at, l.edit_seconds, l.edit_ratio, l.content_json, l.checks_json, l.dq_json,
-                  u.name author, u.id author_id, (SELECT COUNT(*) FROM media m WHERE m.log_id=l.id) photos
+                  l.period, l.period_end, l.auto, u.name author, u.id author_id, (SELECT COUNT(*) FROM media m WHERE m.log_id=l.id) photos
            FROM logs l JOIN users u ON u.id=l.author_id WHERE l.project_id=?"""
     params: list[Any] = [user["project_id"]]
     if mode in ("ai", "manual"):
         q += " AND l.mode=?"
         params.append(mode)
+    if period in ("day", "week"):
+        q += " AND l.period=?"
+        params.append(period)
     if user["role"] == "tech":
         q += " AND l.author_id=?"
         params.append(user["id"])
@@ -377,7 +396,7 @@ def list_logs(status: str | None = None, date_from: str | None = None, date_to: 
 
 @app.post("/api/logs")
 def create_log(body: LogCreate, user=Depends(current_user), conn=Depends(db)):
-    row = log_svc.ensure_log(conn, user, body.log_date, body.mode)
+    row = log_svc.ensure_log(conn, user, body.log_date, body.mode, body.period)
     return log_view(conn, row, user)
 
 
@@ -444,7 +463,8 @@ def _after_submit(project_id: int, user_id: int, log_id: int) -> None:
         pending = [m["id"] for m in all_(conn, "SELECT id FROM media WHERE log_id=? AND safety_status='pending'", (log_id,))]
         if pending:
             site_agents.safety_scan(conn, pending, user_id)
-        site_agents.quality_from_log(conn, lg)
+        if lg["period"] == "day":
+            site_agents.quality_from_log(conn, lg)
         site_agents.dq_review(conn, log_id, user_id)
     except Exception:  # noqa: BLE001
         log.exception("提交后Agent处理失败")
@@ -1046,24 +1066,80 @@ def make_brief(user=Depends(viewer), conn=Depends(db)):
 @app.get("/api/queue")
 def queue(user=Depends(viewer), conn=Depends(db)):
     pid = user["project_id"]
-    low = all_(conn, "SELECT id FROM logs WHERE project_id=? AND status='submitted' AND mode='ai' AND json_extract(dq_json,'$.risk')='low'", (pid,))
+    per = "week" if log_svc.weekly_mode(conn, pid) else "day"
+    low = all_(conn, "SELECT id FROM logs WHERE project_id=? AND status='submitted' AND mode='ai' AND period=? AND json_extract(dq_json,'$.risk')='low'", (pid, per))
     review = all_(conn, """SELECT l.id, l.log_date, u.name author, json_extract(l.dq_json,'$.risk') risk, json_extract(l.dq_json,'$.summary') summary
-                           FROM logs l JOIN users u ON u.id=l.author_id WHERE l.project_id=? AND l.status='submitted' AND l.mode='ai'
-                           AND COALESCE(json_extract(l.dq_json,'$.risk'),'pending')<>'low' ORDER BY l.log_date DESC LIMIT 20""", (pid,))
+                           , l.period, l.period_end FROM logs l JOIN users u ON u.id=l.author_id WHERE l.project_id=? AND l.status='submitted' AND l.mode='ai'
+                           AND l.period=? AND COALESCE(json_extract(l.dq_json,'$.risk'),'pending')<>'low' ORDER BY l.log_date DESC LIMIT 20""", (pid, per))
     return {"decisions": brief_svc.decision_queue(conn, pid), "low_risk_logs": [r["id"] for r in low], "review_logs": review,
             "kpis": brief_svc.kpis(conn, pid, date.today()), "missing": site_agents.missing_logs(conn, pid, date.today().isoformat())}
 
 
 @app.get("/api/tech/home")
 def tech_home(user=Depends(current_user), conn=Depends(db)):
-    today_log = one(conn, "SELECT id, status, qa_json FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND mode='ai'",
-                    (user["project_id"], user["id"], date.today().isoformat()))
+    today = date.today().isoformat()
+    ws, we = log_svc.week_of(today)
+    day_log = one(conn, "SELECT id, status, drafted_at FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND mode='ai' AND period='day'",
+                  (user["project_id"], user["id"], today))
+    wk = log_svc.ensure_log(conn, user, today, "ai", "week")
+    prev_ws = (date.fromisoformat(ws) - timedelta(days=7)).isoformat()
+    prev = one(conn, "SELECT id, status FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND mode='ai' AND period='week'",
+               (user["project_id"], user["id"], prev_ws))
+    notes = [{"id": n["id"], "time": n["created_at"][11:16], "text": n["text"], "media": loads(n["media_json"], []), "source": n["source"]}
+             for n in log_svc.notes_of(conn, user["project_id"], user["id"], today)]
     tasks = find_svc.list_for(conn, user["project_id"], status="active", assignee_id=user["id"], limit=50)
-    week = all_(conn, "SELECT log_date, status FROM logs WHERE author_id=? AND mode='ai' AND log_date>=? ORDER BY log_date",
-                (user["id"], (date.today() - timedelta(days=6)).isoformat()))
-    return {"today_log": {"id": today_log["id"], "status": today_log["status"],
-                          "open_questions": sum(1 for q in loads(today_log["qa_json"], []) if not q.get("answer"))} if today_log else None,
-            "tasks": tasks, "week": week}
+    return {"today": today, "notes": notes, "day_log": day_log, "week": {"id": wk["id"], "status": wk["status"], "start": ws, "end": we,
+            "open_questions": sum(1 for q in loads(wk["qa_json"], []) if not q.get("answer")), "days": log_svc.week_days(conn, wk)},
+            "prev_week": prev if prev and prev["status"] in ("draft", "returned") else None,
+            "tasks": tasks, "daily_log": log_svc.daily_log_required(conn, user["project_id"])}
+
+
+class NoteIn(BaseModel):
+    text: str = Field("", max_length=2000)
+    media_ids: list[int] = []
+    seconds: float | None = None
+    source: str = "text"
+
+
+def _organize_bg(user_id: int, day: str) -> None:
+    conn = connect()
+    try:
+        u = one(conn, "SELECT * FROM users WHERE id=?", (user_id,))
+        if log_svc.daily_log_required(conn, u["project_id"]):
+            lg = log_svc.organize_day(conn, u, day)
+            if lg:
+                site_agents.quality_from_log(conn, log_svc.get_log(conn, lg["id"]))
+    except Exception:  # noqa: BLE001 — 整理失败不影响随手记保存
+        log.exception("每日日志整理失败")
+    finally:
+        conn.close()
+
+
+@app.post("/api/notes")
+def add_note(body: NoteIn, bg: BackgroundTasks, user=Depends(current_user), conn=Depends(db)):
+    n = log_svc.add_note(conn, user, body.text, body.media_ids, body.seconds, body.source)
+    # 每条随手记后后台更新当日日志（同一天多条时只按最新内容整理）
+    bg.add_task(_organize_bg, user["id"], n["note_date"])
+    return {"id": n["id"], "time": n["created_at"][11:16], "text": n["text"], "media": loads(n["media_json"], []), "source": n["source"]}
+
+
+@app.delete("/api/notes/{nid}")
+def del_note(nid: int, user=Depends(current_user), conn=Depends(db)):
+    log_svc.delete_note(conn, user, nid)
+    return {"ok": True}
+
+
+class OrganizeIn(BaseModel):
+    day: str | None = None
+
+
+@app.post("/api/logs/organize")
+def organize_now(body: OrganizeIn, user=Depends(current_user), conn=Depends(db)):
+    lg = log_svc.organize_day(conn, user, body.day or date.today().isoformat(), force=True)
+    if not lg:
+        raise HTTPException(400, "今天还没有随手记")
+    site_agents.quality_from_log(conn, log_svc.get_log(conn, lg["id"]))
+    return log_view(conn, log_svc.get_log(conn, lg["id"]), user)
 
 
 @app.get("/api/agents")
@@ -1114,6 +1190,29 @@ def switch_project(body: ProjectSwitchIn, user=Depends(current_user), conn=Depen
 
 # ----------------------------------------------------------------------------- 定时判定 + 静态页
 
+def _evening(project_id: int) -> None:
+    """20点后：把当天随手记整理成每日日志；周五起提醒未确认本周的技术员。"""
+    conn = connect()
+    try:
+        today = date.today()
+        for u in all_(conn, "SELECT * FROM users WHERE project_id=? AND role='tech' AND active=1", (project_id,)):
+            if log_svc.daily_log_required(conn, project_id):
+                lg = log_svc.organize_day(conn, u, today.isoformat())
+                if lg:
+                    site_agents.quality_from_log(conn, log_svc.get_log(conn, lg["id"]))
+            if today.weekday() >= 4 and log_svc.weekly_mode(conn, project_id):
+                ws, _ = log_svc.week_of(today.isoformat())
+                wk = one(conn, "SELECT status FROM logs WHERE author_id=? AND period='week' AND log_date=? AND mode='ai'", (u["id"], ws))
+                if not wk or wk["status"] in ("draft", "returned"):
+                    insert(conn, "notifications", {"project_id": project_id, "user_id": u["id"], "alert_id": None, "title": "请确认本周进度",
+                                                   "body": "现场记录Agent 已按本周随手记整理好周确认单，核对后提交即可（约3分钟）。",
+                                                   "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso()})
+    except Exception:  # noqa: BLE001
+        log.exception("晚间整理失败")
+    finally:
+        conn.close()
+
+
 def _daily_agents(project_id: int) -> None:
     conn = connect()
     try:
@@ -1141,6 +1240,10 @@ def _scheduler() -> None:
                             event(conn, "detect.daily", project_id=p["id"])
                             _detect_bg(p["id"], None)
                             _daily_agents(p["id"])
+                        if now.hour >= 20 and not one(conn, "SELECT 1 FROM events WHERE project_id=? AND kind='evening' AND substr(created_at,1,10)=?",
+                                                      (p["id"], now.date().isoformat())):
+                            event(conn, "evening", project_id=p["id"])
+                            _evening(p["id"])
                 finally:
                     conn.close()
         except Exception:  # noqa: BLE001

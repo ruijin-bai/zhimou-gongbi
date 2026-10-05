@@ -1,6 +1,6 @@
 /* 根组件与按角色归集的导航。 */
 const NAV = {
-  tech: [{ items: [["home", "🏠", "今日"], ["capture", "🎙️", "记日志"], ["snap", "🦺", "随手拍"], ["tasks", "📌", "待办"], ["logs", "📋", "记录"]] }],
+  tech: [{ items: [["home", "🎙️", "随手记"], ["week", "✅", "本周确认"], ["snap", "🦺", "随手拍"], ["tasks", "📌", "待办"], ["logs", "📋", "记录"]] }],
   leader: [{ items: [["cockpit", "🖥️", "驾驶舱"], ["progress", "📈", "进度"], ["output", "💰", "产值"], ["reports", "📄", "报表"], ["agents", "🤖", "智能体"]] }],
   manager: [
     { items: [["work", "🧭", "工作台"], ["cockpit", "🖥️", "驾驶舱"]] },
@@ -9,7 +9,7 @@ const NAV = {
     { title: "", items: [["notices", "🔔", "消息"], ["settings", "⚙️", "设置"]] },
   ],
 };
-const MOBILE_TABS = { tech: ["home", "capture", "snap", "tasks", "logs"], leader: ["cockpit", "progress", "output", "reports", "agents"], manager: ["work", "site", "progress", "output", "agents"] };
+const MOBILE_TABS = { tech: ["home", "week", "snap", "tasks", "logs"], leader: ["cockpit", "progress", "output", "reports", "agents"], manager: ["work", "site", "progress", "output", "agents"] };
 
 const Root = {
   components: { Login, LogEditor, TechHome, TechLog, SafetySnap, TaskList, FindingDetail, LogList, Workbench, SiteHub, ProgressHub,
@@ -30,7 +30,7 @@ const Root = {
       <div class="topbar"><span class="t">智眸·工笔 <span class="tiny" style="opacity:.7">{{ store.me.project ? store.me.project.name : '' }}</span></span><a style="color:#cfdbe8" class="small" @click="logout">退出</a></div>
       <main :class="['main', r.name === 'cockpit' ? 'wide' : '']" :key="routeKey">
         <tech-home v-if="r.name === 'home'"></tech-home>
-        <tech-log v-else-if="r.name === 'capture'"></tech-log>
+        <tech-log v-else-if="r.name === 'capture' || r.name === 'week'"></tech-log>
         <safety-snap v-else-if="r.name === 'snap'"></safety-snap>
         <task-list v-else-if="r.name === 'tasks'"></task-list>
         <today-log v-else-if="r.name === 'manual'" mode="manual"></today-log>

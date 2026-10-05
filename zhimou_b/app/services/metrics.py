@@ -1,6 +1,7 @@
 """成效统计：全部取自系统自动记录，口径随数据一起返回；样本不足时不出结论。"""
 from __future__ import annotations
 
+from datetime import date, timedelta
 from statistics import median
 
 from ..db import all_, loads, one
@@ -16,16 +17,51 @@ def _stats(values: list[float]) -> dict:
 
 
 def summary(conn, project_id: int) -> dict:
-    ai = all_(conn, "SELECT * FROM logs WHERE project_id=? AND mode='ai' AND submitted_at IS NOT NULL", (project_id,))
+    proj = one(conn, "SELECT config_json FROM projects WHERE id=?", (project_id,))
+    cfg = loads(proj["config_json"], {}) if proj else {}
+    wpw = float(cfg.get("workdays_per_week") or 6)
+    weekly = cfg.get("cadence", "week") == "week"
     manual = all_(conn, "SELECT * FROM logs WHERE project_id=? AND mode='manual' AND submitted_at IS NOT NULL", (project_id,))
-    ai_min = _stats([l["edit_seconds"] / 60 for l in ai if l["edit_seconds"]])
     man_min = _stats([l["edit_seconds"] / 60 for l in manual if l["edit_seconds"]])
+    per = "week" if weekly else "day"
+    weeks = all_(conn, "SELECT * FROM logs WHERE project_id=? AND mode='ai' AND period=? AND submitted_at IS NOT NULL" +
+                 ("" if weekly else " AND ai_draft_json IS NOT NULL"), (project_id, per))
+    days = all_(conn, "SELECT * FROM logs WHERE project_id=? AND mode='ai' AND period='day' AND submitted_at IS NOT NULL AND ai_draft_json IS NOT NULL", (project_id,))
+    # 每人每周记录负担 = 本周随手记录入时长 + 周确认编写时长
+    burden = []
+    for w in weeks:
+        n = one(conn, "SELECT SUM(seconds) s, COUNT(*) c FROM notes WHERE author_id=? AND note_date BETWEEN ? AND ?",
+                (w["author_id"], w["log_date"], w["period_end"] or w["log_date"]))
+        burden.append(((n["s"] or 0) + (w["edit_seconds"] or 0)) / 60)
+    sys_week = _stats(burden)
+    confirm_min = _stats([w["edit_seconds"] / 60 for w in weeks if w["edit_seconds"]])
+    note_sec = _stats([n["seconds"] for n in all_(conn, "SELECT seconds FROM notes WHERE project_id=? AND seconds IS NOT NULL", (project_id,))])
+    rep_base = [b["value"] for b in all_(conn, "SELECT value FROM events WHERE project_id=? AND kind='baseline.report_week'", (project_id,))]
+    if weekly:
+        base_week = round(man_min["median"] * wpw + (median(rep_base) if rep_base else 0), 1) if man_min["median"] else None
+    else:  # 按日模式：同口径比较单份日志
+        base_week = man_min["median"]
     saving = None
-    if ai_min["n"] >= MIN_SAMPLES and man_min["n"] >= MIN_SAMPLES and man_min["median"]:
-        saving = round(1 - ai_min["median"] / man_min["median"], 4)
-    on_time = [l for l in ai if l["submitted_at"][:10] <= l["log_date"]]
-    ratios = _stats([l["edit_ratio"] for l in ai if l["edit_ratio"] is not None])
-    adopted = [l for l in ai if l["edit_ratio"] is not None and l["edit_ratio"] <= 0.3]
+    if base_week and sys_week["n"] >= MIN_SAMPLES and man_min["n"] >= MIN_SAMPLES and sys_week["median"] is not None:
+        saving = round(1 - sys_week["median"] / base_week, 4)
+    on_time = [w for w in weeks if w["submitted_at"][:10] <= (date.fromisoformat(w["period_end"] or w["log_date"]) + timedelta(days=0 if not weekly else 1)).isoformat()]
+    ratios = _stats([w["edit_ratio"] for w in weeks if w["edit_ratio"] is not None])
+    adopted = [w for w in weeks if w["edit_ratio"] is not None and w["edit_ratio"] <= 0.3]
+    notes_n = one(conn, "SELECT COUNT(*) n, COUNT(DISTINCT author_id || note_date) d FROM notes WHERE project_id=?", (project_id,))
+    daily = {
+        "cadence": "week" if weekly else "day",
+        "week_minutes": sys_week, "confirm_minutes": confirm_min, "note_seconds": note_sec,
+        "manual_minutes": man_min, "baseline_week_minutes": base_week, "workdays_per_week": wpw,
+        "baseline_report_minutes": round(median(rep_base), 1) if rep_base else None,
+        "time_saving": saving,
+        "time_saving_note": None if saving is not None else f"周确认与手工对照日志各需至少{MIN_SAMPLES}份才计算节省比例",
+        "on_time_rate": round(len(on_time) / len(weeks), 4) if weeks else None,
+        "edit_ratio": ratios, "adopted_rate": round(len(adopted) / ratios["n"], 4) if ratios["n"] else None,
+        "submitted": len(weeks), "manual_submitted": len(manual), "auto_days": len(days),
+        "notes": notes_n["n"], "note_days": notes_n["d"],
+        # 兼容旧字段
+        "ai_minutes": confirm_min,
+    }
     runs = all_(conn, """SELECT kind, provider, COUNT(*) n, SUM(ok) ok, AVG(latency_ms) lat FROM ai_runs WHERE project_id=?
                          GROUP BY kind, provider""", (project_id,))
     reports = all_(conn, "SELECT kind, gen_seconds FROM reports WHERE project_id=?", (project_id,))
@@ -36,13 +72,7 @@ def summary(conn, project_id: int) -> dict:
     alerts = one(conn, "SELECT COUNT(*) n, SUM(status='confirmed') c, SUM(status='false_alarm') f FROM alerts WHERE project_id=?", (project_id,))
     backtest = one(conn, "SELECT data_json, created_at FROM events WHERE project_id=? AND kind='backtest' ORDER BY id DESC LIMIT 1", (project_id,))
     return {
-        "daily_log": {
-            "ai_minutes": ai_min, "manual_minutes": man_min, "time_saving": saving,
-            "time_saving_note": None if saving is not None else f"AI与手工对照日志各需至少{MIN_SAMPLES}份才计算节省比例",
-            "on_time_rate": round(len(on_time) / len(ai), 4) if ai else None,
-            "edit_ratio": ratios, "adopted_rate": round(len(adopted) / len([l for l in ai if l['edit_ratio'] is not None]), 4) if ratios["n"] else None,
-            "submitted": len(ai), "manual_submitted": len(manual),
-        },
+        "daily_log": daily,
         "reports": {"count": len(reports), "gen_seconds": _stats([r["gen_seconds"] for r in reports])},
         "baselines": [{"kind": b["kind"], "minutes": b["value"], **loads(b["data_json"], {}), "at": b["created_at"]} for b in baselines[:30]],
         "ai_runs": [{"kind": r["kind"], "provider": r["provider"], "n": r["n"], "ok": r["ok"], "avg_latency_s": round((r["lat"] or 0) / 1000, 1)} for r in runs],

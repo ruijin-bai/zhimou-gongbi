@@ -179,11 +179,17 @@ def _dq_checks(conn, lg: dict) -> list[dict]:
 
     def add(level, msg):
         out.append({"level": level, "message": msg, "source": "审核Agent"})
-    photos = all_(conn, "SELECT * FROM media WHERE log_id=?", (lg["id"],))
+    if lg["period"] == "week":
+        photos = all_(conn, """SELECT m.* FROM media m JOIN logs d ON d.id=m.log_id WHERE d.project_id=? AND d.author_id=? AND d.period='day'
+                               AND d.log_date BETWEEN ? AND ?""", (lg["project_id"], lg["author_id"], lg["log_date"], lg["period_end"]))
+    else:
+        photos = all_(conn, "SELECT * FROM media WHERE log_id=?", (lg["id"],))
+    own_ids = {p["log_id"] for p in photos}
     if photos:
         others = all_(conn, """SELECT m.id, m.dhash, m.log_id, l.log_date FROM media m JOIN logs l ON l.id=m.log_id
                                WHERE m.project_id=? AND m.log_id IS NOT NULL AND m.log_id<>? AND m.dhash IS NOT NULL""",
                       (lg["project_id"], lg["id"]))
+        others = [o for o in others if o["log_id"] not in own_ids]
         for p in photos:
             dup = next((o for o in others if hamming(p["dhash"], o["dhash"]) <= 4), None)
             if dup:
@@ -201,12 +207,18 @@ def _dq_checks(conn, lg: dict) -> list[dict]:
     unanswered = [q for q in loads(lg["qa_json"], []) if not q.get("answer")]
     if unanswered:
         add("warn", f"AI 提出的 {len(unanswered)} 个问题未回答")
-    hz = one(conn, """SELECT COUNT(*) n FROM findings f JOIN media m ON f.ref_type='media' AND f.ref_id=m.id
-                      WHERE m.log_id=? AND f.agent='safety'""", (lg["id"],))["n"]
+    hz = sum(one(conn, """SELECT COUNT(*) n FROM findings f WHERE f.ref_type='media' AND f.ref_id=? AND f.agent='safety'""", (p["id"],))["n"]
+             for p in photos)
     if hz and not any(i.get("type") == "安全" for i in c.get("issues", [])):
         add("warn", f"安全Agent在本日志照片中发现 {hz} 项隐患，日志未记录安全问题")
-    if lg["submitted_at"] and lg["submitted_at"][:10] > (date.fromisoformat(lg["log_date"]) + timedelta(days=1)).isoformat():
-        add("info", "日志晚于次日提交")
+    due = date.fromisoformat(lg["period_end"] or lg["log_date"]) + timedelta(days=1)
+    if lg["submitted_at"] and lg["submitted_at"][:10] > due.isoformat():
+        add("info", "周确认晚于下周一提交" if lg["period"] == "week" else "日志晚于次日提交")
+    if lg["period"] == "week":
+        recorded = one(conn, """SELECT COUNT(DISTINCT note_date) n FROM notes WHERE author_id=? AND note_date BETWEEN ? AND ?""",
+                       (lg["author_id"], lg["log_date"], lg["period_end"]))["n"]
+        if recorded < 3:
+            add("info", f"本周只有 {recorded} 天有随手记，周确认主要依赖回忆")
     return out
 
 
@@ -242,10 +254,11 @@ def dq_review(conn, log_id: int, user_id: int | None) -> dict:
 
 
 def missing_logs(conn, project_id: int, day: str) -> list[dict]:
-    """应交未交：活跃技术员当天没有提交日志。"""
-    return all_(conn, """SELECT u.id, u.name FROM users u WHERE u.project_id=? AND u.role='tech' AND u.active=1 AND NOT EXISTS
-                         (SELECT 1 FROM logs l WHERE l.author_id=u.id AND l.log_date=? AND l.mode='ai' AND l.status IN ('submitted','approved'))""",
-                (project_id, day))
+    """当天没有任何现场记录（随手记或日志）的活跃技术员。"""
+    return all_(conn, """SELECT u.id, u.name FROM users u WHERE u.project_id=? AND u.role='tech' AND u.active=1
+                         AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.author_id=u.id AND n.note_date=?)
+                         AND NOT EXISTS (SELECT 1 FROM logs l WHERE l.author_id=u.id AND l.log_date=? AND l.mode='ai' AND l.period='day'
+                                         AND (l.status IN ('submitted','approved') OR l.auto=1))""", (project_id, day, day))
 
 
 def quality_from_log(conn, lg: dict) -> int:

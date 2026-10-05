@@ -12,8 +12,8 @@ const Cockpit = {
       <div class="small muted">计划 {{ money(d.kpis.output.week_planned, '') }} · 前一周 {{ money(d.kpis.output.prev_week, '') }} {{ d.currency }}</div></div>
     <div class="kpi"><div class="l">安全隐患（未闭环 / 高风险）</div><div class="hero-num">{{ d.kpis.safety.open }}<span class="small"> / {{ d.kpis.safety.high }}</span></div>
       <div class="small muted">超期 {{ d.kpis.safety.overdue }} · 累计闭环 {{ d.kpis.safety.resolved }}</div></div>
-    <div class="kpi"><div class="l">今日现场日志</div><div class="hero-num">{{ d.kpis.logs.done }}<span class="small"> / {{ d.kpis.logs.expected }}</span></div>
-      <div class="small muted">关键路径预警 红 {{ d.kpis.alerts.red }} · 橙 {{ d.kpis.alerts.orange }}</div></div></div>
+    <div class="kpi"><div class="l">今日现场记录（人）</div><div class="hero-num">{{ d.kpis.logs.done }}<span class="small"> / {{ d.kpis.logs.expected }}</span></div>
+      <div class="small muted">随手记 {{ d.kpis.logs.notes_today }} 条 · 上周确认 {{ d.kpis.weeks.last }}/{{ d.kpis.weeks.expected }} · 红色预警 {{ d.kpis.alerts.red }}</div></div></div>
   <div class="grid g2 stack mt">
     <div class="card"><h2>🧭 今日要点（简报Agent）</h2>
       <template v-if="d.brief"><div class="mt"><b>{{ d.brief.headline }}</b></div>

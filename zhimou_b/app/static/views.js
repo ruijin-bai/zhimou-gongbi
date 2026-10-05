@@ -4,7 +4,8 @@ const LogEditor = {
   props: ["id"],
   template: `<div v-if="log">
   <div class="row between wrap mb">
-    <div class="row wrap"><h1>{{ log.mode === 'manual' ? '手工对照日志' : '施工日志' }} · {{ log.log_date }}</h1>
+    <div class="row wrap"><h1>{{ log.mode === 'manual' ? '手工对照日志' : log.period === 'week' ? '周进度确认' : '施工日志' }} · {{ log.log_date }}{{ log.period === 'week' ? ' ~ ' + log.period_end : '' }}</h1>
+      <span class="chip violet" v-if="log.auto">随手记自动整理</span>
       <span :class="['chip', STATUS_CHIP[log.status]]">{{ STATUS[log.status] }}</span>
       <span class="chip" v-if="!editable">{{ log.author.name }}</span></div>
     <div class="row small muted" v-if="editable"><span>用时 {{ mmss(active) }}</span><span v-if="saving">保存中…</span><span v-else-if="dirty">未保存</span><span v-else>已保存</span></div>
@@ -14,7 +15,7 @@ const LogEditor = {
   <div class="banner warn" v-if="store.me.ai.provider === 'mock' && log.mode === 'ai'">当前为离线模拟模型，仅供开发测试，草稿不代表真实识别能力。</div>
 
   <div class="grid g2 stack">
-    <div class="card">
+    <div class="card" v-if="log.period !== 'week'">
       <div class="row between"><h2>现场照片 <span class="muted small">{{ log.photos.length }} 张</span></h2>
         <span class="tiny muted">AI 最多读取前 8 张</span></div>
       <div class="photos mt">
@@ -59,10 +60,10 @@ const LogEditor = {
   </div>
 
   <div class="card mt" v-if="content && (log.has_ai_draft || log.mode === 'manual' || log.status !== 'draft')">
-    <div class="field"><label class="f">当日概述</label>
+    <div class="field"><label class="f">{{ log.period === 'week' ? '本周概述' : '当日概述' }}</label>
       <input class="in" v-if="editable" v-model="content.summary" @input="touch"><div v-else>{{ content.summary }}</div></div>
     <div class="sec" v-for="sec in SECTIONS" :key="sec.key">
-      <div class="sec-h"><h3>{{ sec.title }}</h3><span class="muted small">{{ (content[sec.key] || []).length }}</span><div class="grow"></div>
+      <div class="sec-h"><h3>{{ log.period === 'week' ? ({tomorrow: '下周计划', progress: '本周完成工程量（回填P6）', labor: '人员投入（日均）', machinery: '机械投入（日均）'}[sec.key] || sec.title) : sec.title }}</h3><span class="muted small">{{ (content[sec.key] || []).length }}</span><div class="grow"></div>
         <button class="btn ghost sm" v-if="editable" @click="addRow(sec)">＋ 添加</button></div>
       <div class="empty small" style="padding:6px" v-if="!(content[sec.key] || []).length">无</div>
       <div v-for="(row, i) in content[sec.key]" :key="i" :class="['item', rowFlag(sec.key, i), editable ? 'edit' : '']">
@@ -91,6 +92,9 @@ const LogEditor = {
       <textarea class="in" v-if="editable" v-model="content.notes" @input="touch" rows="2"></textarea><div v-else class="pre small">{{ content.notes || '无' }}</div></div>
   </div>
 
+  <div class="card mt" v-if="log.period === 'week' && log.days"><h3>本周每日日志</h3><div class="row wrap mt">
+    <a v-for="d in log.days" :key="d.date" :class="['chip', d.log_id ? STATUS_CHIP[d.status] || 'blue' : '']" @click="d.log_id && go('log', {id: d.log_id})">{{ d.date.slice(5) }} {{ d.log_id ? (STATUS[d.status] || '') : '无' }}{{ d.notes ? ' · ' + d.notes + '条' : '' }}</a></div></div>
+  <div class="card mt" v-if="log.notes && log.notes.length"><h3>当日随手记原文</h3><div class="small" v-for="n in log.notes" :key="n.id">{{ n.time }} {{ n.text }}</div></div>
   <div class="grid g2 stack mt" v-if="!editable">
     <div class="ai-box" v-if="log.dq"><div class="hd">🧾 数据审核Agent 预审 · {{ log.dq.score }} 分</div>
       <span :class="['chip', {low: 'green', medium: 'orange', high: 'red'}[log.dq.risk]]">{{ {low: '低风险，可直接通过', medium: '有待核实项', high: '高风险'}[log.dq.risk] }}</span>
@@ -231,7 +235,7 @@ const LogList = {
   <div class="card scroll-x" style="padding:0">
     <table class="t"><thead><tr><th>日期</th><th v-if="isMgr()">技术员</th><th>概述</th><th>照片</th><th>需确认</th><th>用时</th><th>修改率</th><th>状态</th></tr></thead>
     <tbody><tr v-for="l in items" :key="l.id" class="click" @click="go('log', {id: l.id})">
-      <td class="nowrap">{{ l.log_date }}</td><td v-if="isMgr()" class="nowrap">{{ l.author }}</td><td>{{ l.summary || '（未生成）' }}</td>
+      <td class="nowrap">{{ l.period === 'week' ? '周 ' + l.log_date.slice(5) + '~' + l.period_end.slice(5) : l.log_date }}</td><td v-if="isMgr()" class="nowrap">{{ l.author }}</td><td>{{ l.summary || '（未生成）' }}</td>
       <td>{{ l.photos }}</td><td><span :class="['chip', l.flags ? 'orange' : 'green']">{{ l.flags }}</span></td>
       <td class="nowrap">{{ l.edit_seconds ? (l.edit_seconds / 60).toFixed(1) + '分' : '—' }}</td><td>{{ l.edit_ratio === null ? '—' : pct(l.edit_ratio) }}</td>
       <td><span :class="['chip', STATUS_CHIP[l.status]]">{{ STATUS[l.status] }}</span></td></tr>
@@ -487,10 +491,10 @@ const Metrics = {
   template: `<div v-if="m"><h1 class="mb">应用成效（系统自动记录）</h1>
   <div class="banner info">所有数字来自系统日志，口径见页底。样本不足时不计算节省比例。</div>
   <div class="grid g4">
-    <div class="kpi"><div class="v">{{ fmtN(dl.ai_minutes.median) }}<small class="small">分</small></div><div class="l">AI日志编写耗时中位数（n={{ dl.ai_minutes.n }}）</div></div>
-    <div class="kpi"><div class="v">{{ fmtN(dl.manual_minutes.median) }}<small class="small">分</small></div><div class="l">手工对照耗时中位数（n={{ dl.manual_minutes.n }}）</div></div>
-    <div class="kpi green"><div class="v">{{ dl.time_saving === null ? '—' : pct(dl.time_saving) }}</div><div class="l">{{ dl.time_saving === null ? dl.time_saving_note : '日志编写时间节省' }}</div></div>
-    <div class="kpi"><div class="v">{{ pct(dl.on_time_rate) }}</div><div class="l">当日提交率（{{ dl.submitted }} 份）</div></div>
+    <div class="kpi"><div class="v">{{ fmtN(dl.week_minutes.median) }}<small class="small">分</small></div><div class="l">{{ dl.cadence === 'week' ? '每人每周记录耗时' : '每份日志耗时' }}中位数（n={{ dl.week_minutes.n }}）<span v-if="dl.cadence === 'week'"> · 随手记均 {{ fmtN(dl.note_seconds.median) }} 秒/条</span></div></div>
+    <div class="kpi"><div class="v">{{ fmtN(dl.baseline_week_minutes) }}<small class="small">分</small></div><div class="l">原方式{{ dl.cadence === 'week' ? '每周' : '每份' }}耗时（手写日志 {{ fmtN(dl.manual_minutes.median) }} 分 × {{ dl.cadence === 'week' ? dl.workdays_per_week + ' 天' : '1' }}{{ dl.baseline_report_minutes ? ' + 手工周报 ' + dl.baseline_report_minutes + ' 分' : '' }}，n={{ dl.manual_minutes.n }}）</div></div>
+    <div class="kpi green"><div class="v">{{ dl.time_saving === null ? '—' : pct(dl.time_saving) }}</div><div class="l">{{ dl.time_saving === null ? dl.time_saving_note : '记录时间节省' }}</div></div>
+    <div class="kpi"><div class="v">{{ pct(dl.on_time_rate) }}</div><div class="l">按时确认率（{{ dl.submitted }} 份）· 随手记 {{ dl.notes }} 条</div></div>
     <div class="kpi"><div class="v">{{ dl.edit_ratio.median === null ? '—' : pct(dl.edit_ratio.median) }}</div><div class="l">AI草稿修改率中位数</div></div>
     <div class="kpi"><div class="v">{{ pct(dl.adopted_rate) }}</div><div class="l">草稿采纳率（修改率≤30%）</div></div>
     <div class="kpi"><div class="v">{{ fmtN(m.reports.gen_seconds.median) }}<small class="small">秒</small></div><div class="l">周/月报生成用时（{{ m.reports.count }} 份）</div></div>
@@ -546,6 +550,8 @@ const Settings = {
     <button class="btn mt" v-if="isAdmin" :disabled="testing" @click="test">{{ testing ? '测试中…' : '连通测试' }}</button> <span class="small">{{ testResult }}</span></div>
   <div class="card" v-if="isAdmin"><h2>项目</h2><div class="row wrap"><label class="small">项目名称 <input class="in" style="width:260px;display:inline-block" v-model="pname"></label>
     <label class="small">P6 日历每周工作天数 <input class="in" type="number" min="5" max="7" style="width:70px;display:inline-block" v-model.number="wpw"></label>
+    <label class="small">记录节奏 <select class="in" style="width:200px;display:inline-block" v-model="cadence"><option value="week">随手记 + 按周确认（推荐）</option><option value="day">每日提交日志</option></select></label>
+    <label class="small"><input type="checkbox" v-model="dailyLog"> 自动整理每日施工日志</label>
     <button class="btn" @click="saveTh">保存</button></div></div>
   <template-editor v-if="isAdmin"></template-editor>
   <div class="card" v-if="isAdmin"><h2>预警阈值</h2>
@@ -566,20 +572,21 @@ const Settings = {
     <div class="field"><label class="f">{{ form.id ? '重置密码（不改留空）' : '初始密码' }}</label><input class="in" type="password" v-model="form.password"></div>
     <label class="small" v-if="form.id"><input type="checkbox" v-model="form.active"> 启用</label>
     <div class="row mt2"><div class="grow"></div><button class="btn" @click="form = null">取消</button><button class="btn primary" @click="saveUser">保存</button></div></div></div></div>`,
-  data: () => ({ users: [], th: {}, form: null, testing: false, testResult: "", pw: { old: "", new: "" }, roles: { tech: "技术员", manager: "项目部", admin: "管理员", leader: "领导" }, pname: "", wpw: 7,
+  data: () => ({ users: [], th: {}, form: null, testing: false, testResult: "", pw: { old: "", new: "" }, roles: { tech: "技术员", manager: "项目部", admin: "管理员", leader: "领导" }, pname: "", wpw: 7, cadence: "week", dailyLog: true,
     thName: { critical_float_days: "关键作业浮时上限(天)", red_slip_days: "红色：关键作业滞后≥(天)", orange_float_ratio: "橙色：浮时消耗比例≥", orange_min_days: "橙色：最少滞后(天)",
       yellow_slip_days: "黄色：滞后≥(天)", start_grace_days: "应开未开宽限(天)", stale_days: "关键作业无进度(天)", risk_lookback_days: "日志风险回看(天)" } }),
   computed: { ai() { return store.me.ai; }, isAdmin() { return store.me.user.role === "admin"; } },
   mounted() { this.load(); },
   methods: {
     async load() { this.users = await GET("/api/users"); this.th = (await GET("/api/project/thresholds")).values;
-      this.pname = store.me.project.name; this.wpw = (store.me.project.config || {}).workdays_per_week || 7; },
+      const cfg = store.me.project.config || {};
+      this.pname = store.me.project.name; this.wpw = cfg.workdays_per_week || 7; this.cadence = cfg.cadence || "week"; this.dailyLog = cfg.daily_log !== false; },
     edit(u) { this.form = { ...u, password: "" }; },
     async saveUser() {
       try { if (this.form.id) await PUT(`/api/users/${this.form.id}`, this.form); else await POST("/api/users", this.form); this.form = null; toast("已保存"); this.load(); }
       catch (e) { toast(e.message, true); }
     },
-    async saveTh() { try { await PUT("/api/project", { name: this.pname, thresholds: this.th, workdays_per_week: this.wpw }); await loadMe(); toast("已保存"); } catch (e) { toast(e.message, true); } },
+    async saveTh() { try { await PUT("/api/project", { name: this.pname, thresholds: this.th, workdays_per_week: this.wpw, cadence: this.cadence, daily_log: this.dailyLog }); await loadMe(); toast("已保存"); } catch (e) { toast(e.message, true); } },
     async test() {
       this.testing = true; this.testResult = "";
       try { const r = await POST("/api/ai/test"); this.testResult = `✓ ${r.provider === 'mock' ? '模拟' : r.model} ${r.latency_ms}ms`; }
