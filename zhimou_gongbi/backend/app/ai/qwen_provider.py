@@ -9,7 +9,7 @@ import httpx
 from app.ai.base_provider import (
     AIRecognitionProvider, RecognitionElements, parse_elements_json,
     MultimodalImage, MultimodalResponseError, prepare_multimodal_images,
-    validate_multimodal_arguments, validate_multimodal_text,
+    validate_multimodal_arguments, validate_multimodal_text, TextCompletion,
 )
 from app.ai.prompts import build_prompt
 from app.config import settings
@@ -24,6 +24,11 @@ class QwenVLProvider(AIRecognitionProvider):
     supports_joint_images = True
 
     async def complete_multimodal(
+        self, images, prompt, system=None, **kwargs,
+    ) -> str:
+        return (await self.complete_multimodal_result(images,prompt,system,**kwargs)).content
+
+    async def complete_multimodal_result(
         self,
         images: list[MultimodalImage],
         prompt: str,
@@ -32,7 +37,7 @@ class QwenVLProvider(AIRecognitionProvider):
         max_tokens: int = 1500,
         temperature: float = 0.3,
         json_object: bool = True,
-    ) -> str:
+    ) -> TextCompletion:
         """DashScope原生单请求多图，严格读取content=[{text:...}]。
 
         协议依据：https://www.alibabacloud.com/help/en/model-studio/vision
@@ -64,7 +69,7 @@ class QwenVLProvider(AIRecognitionProvider):
             result = response.json()
         try:
             choice = result["output"]["choices"][0]
-            if choice.get("finish_reason") == "length":
+            if choice.get("finish_reason") in ("length", "content_filter"):
                 raise MultimodalResponseError("联合视觉返回被截断")
             parts = choice["message"]["content"]
         except (KeyError, IndexError, TypeError, AttributeError):
@@ -76,7 +81,13 @@ class QwenVLProvider(AIRecognitionProvider):
             if not isinstance(part, dict) or set(part) != {"text"} or not isinstance(part["text"], str) or not part["text"].strip():
                 raise MultimodalResponseError("DashScope联合视觉返回包含空或非文本片段")
             texts.append(part["text"])
-        return validate_multimodal_text("".join(texts), json_object=json_object)
+        raw_usage=result.get('usage')
+        # DashScope token names differ; keep only actually reported nonnegative integers.
+        keys={'input_tokens':'prompt_tokens','output_tokens':'completion_tokens','total_tokens':'total_tokens'}
+        usage={target:raw_usage[source] for source,target in keys.items()
+            if type(raw_usage.get(source)) is int and raw_usage[source]>=0} if isinstance(raw_usage,dict) else None
+        return TextCompletion(validate_multimodal_text(''.join(texts),json_object=json_object),usage or None,
+            result.get('model'),choice.get('finish_reason'))
 
     def __init__(self):
         self.api_key = settings.AI_API_KEY

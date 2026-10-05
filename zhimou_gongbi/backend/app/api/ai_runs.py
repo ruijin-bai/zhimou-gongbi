@@ -8,9 +8,32 @@ from app.core.exceptions import NotFoundException
 from app.models.project import Project
 from app.schemas.ai_run import CaptureAIRequest,AIBudgetUpdate,ReportAIRequest,ReportAIAttach,ManagementAIRequest
 from app.schemas.common import ApiResponse
+from app.schemas.image_clue import ImageClueRequest,ImageClueDecisionRequest
 from app.services.ai_run_service import AIRunService
 
 router=APIRouter()
+
+@router.post('/image-clues')
+async def create_image_clues(data:ImageClueRequest,db=Depends(get_db),user=Depends(require_permission(Permissions.RECOGNITION_EXECUTE))):
+    from app.services.image_clue_service import ImageClueService
+    run=await ImageClueService.create(db,data,user)
+    return ApiResponse.success(data=await ImageClueService.view(db,run.id,user))
+
+@router.get('/image-clues/{run_id}')
+async def get_image_clues(run_id:UUID,db=Depends(get_db),user=Depends(require_permission(Permissions.RECOGNITION_VIEW))):
+    from app.services.image_clue_service import ImageClueService
+    return ApiResponse.success(data=await ImageClueService.view(db,run_id,user))
+
+@router.get('/image-clues')
+async def list_image_clues(project_id:UUID,image_id:UUID|None=None,db=Depends(get_db),user=Depends(require_permission(Permissions.RECOGNITION_VIEW))):
+    from app.services.image_clue_service import ImageClueService
+    return ApiResponse.success(data=await ImageClueService.list(db,project_id,image_id,user))
+
+@router.post('/image-clues/{run_id}/{clue_index}/decision')
+async def decide_image_clue(run_id:UUID,clue_index:int,data:ImageClueDecisionRequest,
+        db=Depends(get_db),user=Depends(require_permission(Permissions.ISSUES_DISCOVER))):
+    from app.services.image_clue_service import ImageClueService
+    return ApiResponse.success(data=await ImageClueService.decide(db,run_id,clue_index,data,user))
 
 @router.post('/management')
 async def create_management(data:ManagementAIRequest,db=Depends(get_db),user=Depends(require_permission(Permissions.COCKPIT_MANAGE))):

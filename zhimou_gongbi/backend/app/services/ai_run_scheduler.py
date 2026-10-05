@@ -49,10 +49,18 @@ async def claim(db,run_id):
     if not allowed:
         run.state='failed';run.error_code=reason;run.finished_at=now
         run.calls_reserved=run.tokens_reserved=0
+        if run.capability=='image_clues':
+            from app.services.image_clue_service import ImageClueService
+            await ImageClueService.record_result(db,run,state='failed',error_code=reason,output=None,
+                attempts=0,elapsed_ms=0,model=None,provider=None)
         await db.flush()
         return None
     run.state='running'
     run.started_at=now
+    if run.capability=='image_clues':
+        from app.models.recognition_job import RecognitionJob
+        job=await db.get(RecognitionJob,run.id)
+        if job:job.status='running';job.started_at=now
     await db.flush()
     return run
 
@@ -60,6 +68,10 @@ async def claim(db,run_id):
 async def finish(db,run_id,*,state,error_code,output,usage,attempts,elapsed_ms,provider=None,model=None):
     run=(await db.execute(select(AIRun).where(AIRun.id==str(run_id)).with_for_update())).scalar_one()
     if run.state!='running': return False  # late completion cannot replace a terminal result
+    if run.capability=='image_clues':
+        from app.services.image_clue_service import ImageClueService
+        output=await ImageClueService.record_result(db,run,state=state,error_code=error_code,output=output,
+            attempts=attempts,elapsed_ms=elapsed_ms,provider=provider,model=model)
     run.state=state
     run.error_code=error_code
     run.output=output
@@ -82,6 +94,9 @@ def transient(error):
 
 
 def protocol(capability,snapshot):
+    if capability=='image_clues':
+        from app.services.image_clue_service import SYSTEM as image_system,prompt_for_image,MAX_OUTPUT_TOKENS as image_tokens,validate_image_output
+        return image_system,prompt_for_image(snapshot),image_tokens,validate_image_output
     if capability=='capture_extract': return SYSTEM,prompt_for(snapshot),MAX_OUTPUT_TOKENS,validate_capture_output
     if capability=='report_narrative':
         from app.services.report_ai_run_service import prompt_for_report,validate_report_output,MAX_OUTPUT_TOKENS as report_tokens
@@ -121,13 +136,21 @@ async def execute(run_id,session_factory=None,provider_factory=None):
             model=provider.model
             if snapshot.get('provider')!=provider_name or snapshot.get('model')!=model:
                 raise ValueError('provider_changed')
+            images=None
+            if capability=='image_clues':
+                from app.services.image_clue_service import ImageClueService
+                async with sessions() as db:
+                    images=await ImageClueService.inputs(db,run_id,snapshot)
+                if not getattr(provider,'supports_joint_images',False):raise AIServiceUnavailable('图像协议不可用')
             for attempt in range(2):
                 attempts+=1
                 async with sessions() as db:
                     await db.execute(update(AIRun).where(AIRun.id==str(run_id),AIRun.state=='running').values(attempts=attempts))
                     await db.commit()
                 try:
-                    if hasattr(provider,'complete_text_result'):
+                    if images is not None:
+                        result=await provider.complete_multimodal_result(images,prompt,system,max_tokens=max_tokens,temperature=0,json_object=True)
+                    elif hasattr(provider,'complete_text_result'):
                         result=await provider.complete_text_result(prompt,system,max_tokens=max_tokens,temperature=0,json_object=True)
                     elif capability=='report_narrative':
                         # Older adapters expose text only. Unknown usage remains null.

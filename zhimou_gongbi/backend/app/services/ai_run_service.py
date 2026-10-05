@@ -117,7 +117,7 @@ class AIRunService:
             SYSTEM,prompt_for(snapshot),PROMPT_VERSION,SCHEMA_VERSION,MAX_OUTPUT_TOKENS)
 
     @staticmethod
-    async def enqueue(db,project,user,request_id,request_hash,capability,snapshot,system,prompt,prompt_version,schema_version,max_output_tokens):
+    async def enqueue(db,project,user,request_id,request_hash,capability,snapshot,system,prompt,prompt_version,schema_version,max_output_tokens,*,extra_input_reservation=0):
         """Caller holds the project row lock and validates scope before enqueueing."""
         previous=(await db.execute(select(AIRun).where(AIRun.project_id==project.id,AIRun.actor_id==user.id,
             AIRun.capability==capability,AIRun.request_id==request_id))).scalar_one_or_none()
@@ -128,7 +128,7 @@ class AIRunService:
         cached=(await db.execute(select(AIRun).where(AIRun.project_id==project.id,AIRun.actor_id==user.id,
             AIRun.capability==capability,AIRun.input_sha256==input_hash,
             AIRun.state.in_(['queued','running','succeeded']),AIRun.reused_run_id.is_(None)).order_by(AIRun.created_at).limit(1))).scalar_one_or_none()
-        reservation=2*(len((system+prompt).encode('utf-8'))+max_output_tokens)
+        reservation=2*(len((system+prompt).encode('utf-8'))+max_output_tokens+extra_input_reservation)
         budget=await AIRunService.budget(db,project)
         if not cached and (not budget['enabled'] or budget['used_calls_or_reservations']+2>budget['daily_calls']
             or budget['reserved_tokens']+reservation>budget['daily_reserved_tokens']):

@@ -9,7 +9,7 @@ import httpx
 from app.ai.base_provider import (
     AIRecognitionProvider, RecognitionElements, parse_elements_json,
     MultimodalImage, MultimodalResponseError, prepare_multimodal_images,
-    validate_multimodal_arguments, validate_multimodal_text,
+    validate_multimodal_arguments, validate_multimodal_text, TextCompletion,
 )
 from app.ai.prompts import build_prompt
 from app.config import settings
@@ -24,6 +24,11 @@ class OpenAIProvider(AIRecognitionProvider):
     supports_joint_images = True
 
     async def complete_multimodal(
+        self, images, prompt, system=None, **kwargs,
+    ) -> str:
+        return (await self.complete_multimodal_result(images, prompt, system, **kwargs)).content
+
+    async def complete_multimodal_result(
         self,
         images: list[MultimodalImage],
         prompt: str,
@@ -32,7 +37,7 @@ class OpenAIProvider(AIRecognitionProvider):
         max_tokens: int = 1500,
         temperature: float = 0.3,
         json_object: bool = True,
-    ) -> str:
+    ) -> TextCompletion:
         """单个chat请求的user content包含全部图片及各自ID。
 
         协议依据：https://developers.openai.com/api/docs/guides/images-vision
@@ -64,12 +69,16 @@ class OpenAIProvider(AIRecognitionProvider):
             result = response.json()
         try:
             choice = result["choices"][0]
-            if choice.get("finish_reason") == "length":
+            if choice.get("finish_reason") in ("length", "content_filter"):
                 raise MultimodalResponseError("联合视觉返回被截断")
             result_text = choice["message"]["content"]
         except (KeyError, IndexError, TypeError, AttributeError):
             raise MultimodalResponseError("联合视觉响应结构不合法") from None
-        return validate_multimodal_text(result_text, json_object=json_object)
+        raw_usage=result.get('usage')
+        usage={key:raw_usage[key] for key in ('prompt_tokens','completion_tokens','total_tokens')
+            if type(raw_usage.get(key)) is int and raw_usage[key]>=0} if isinstance(raw_usage,dict) else None
+        return TextCompletion(validate_multimodal_text(result_text,json_object=json_object),usage or None,
+            result.get('model'),choice.get('finish_reason'))
 
     def __init__(self):
         self.api_key = settings.AI_API_KEY

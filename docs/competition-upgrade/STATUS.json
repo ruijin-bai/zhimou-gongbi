@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U09b人工线索拒绝留底软件接线通过；继续按需图像候选及版本化自动扫描",
+  "current_task": "U09b按需图像线索后端子步通过；继续页面接线、版本化自动扫描与U10b",
   "active_writer": "Codex (single writer)",
   "shared_ai_claim_budget_checks": {
     "status": "verified substep",
@@ -11,7 +11,7 @@
     "receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T07-07-17-486Z/results.json",
     "scope": "actual-start day accounting plus pre-call policy check; no schema/business writes or true model accuracy claim"
   },
-  "next_action": "实施U09b按需图像候选、人工线索拒绝留底、日终/事件合并扫描及episode/outbox去重；再完成U10b软件综合验证与独立样本评估能力，真实外部条件如实列出",
+  "next_action": "继续图像候选页面、原生两尺寸及失败恢复验证，随后日终/事件合并扫描、episode/outbox去重与U10b；持续目标继续",
   "u07b_report_runs_checks": {
     "status": "report narrative software substep verified; management explanation and whole G2 pending",
     "backend": "87 passed / 1 existing conditional skip; original scope, frozen source and manual text assertions retained",
@@ -875,5 +875,21 @@
     "regression_receipt": "output/playwright/upgrade-clues-real/2026-10-05T08-08-10-067Z/results.json",
     "runtime": "owned UI DB upgrade_ui_6389e41aabbf466489ebfb6a7d8f6552 explicitly052->053, every existing table/column row digest identical; app resumed no seed. Migration receipt output/upgrade/ui-schema-053_clue_disposition.json",
     "scope": "No model calls in rejection tests, no business migration/write. Durable browser request scoped actor/project, no token. Source screenshots visually checked; initial test wrong actor own-record list and premature busy assertion retained as failures."
+  },
+  "u09b_image_clues_backend_checks": {
+    "status": "backend substep verified; UI/native/scan pending",
+    "scope": "Explicit selected image and finite checks only; same-project permission, bounded original bytes and repeated SHA guard before encoding; unverified capture/location flags; strict candidate refs/region/no extra authority fields; empty is not safe. Shared run/quota/retry/usage plus immutable RecognitionJob/AIObservation; separate human confirm/reject disposition, original output unchanged. Existing Issue manual lifecycle, no guessed owner/deadline or quantity/diary/ledger write. Referenced originals cannot be physically deleted through image API",
+    "backend": "262 related passed / 1 existing conditional skip; final reservation/deletion changes 17 passed with retained image evidence locks",
+    "real_postgresql": {
+      "receipt": "output/upgrade/u09b-image-clues-pg.json",
+      "old_rows_identical": true,
+      "empty_downgrade": "passed",
+      "used_downgrade": "refused; remains054_image_clues",
+      "concurrency": "same-key one run/job; same-key one Issue/decision and durable receipt; second key409",
+      "port": 55439,
+      "business_database_modified": false
+    },
+    "budget_basis": "single-image24000 product token reservation estimate, not verified supplier accounting or cost; actual reported usage replaces reservation, missing usage stays unknown; shared limits unchanged",
+    "limits": "Synthetic local provider protocol only; no actual model precision/recall. Main owned UI remains053 pending explicit isolated migration; actual business DB unmigrated. Whole U09b/G2 pending"
   }
 }

@@ -457,10 +457,18 @@ class ImageService:
 
     async def delete_image(self, image_id: str, db: AsyncSession) -> None:
         """删除影像（证据链保护：已提交/待复核日报引用的影像禁止物理删除）"""
-        result = await db.execute(select(SiteImage).where(SiteImage.id == image_id))
+        result = await db.execute(select(SiteImage).where(SiteImage.id == image_id).with_for_update())
         image = result.scalar_one_or_none()
         if not image:
             raise NotFoundException("影像不存在")
+
+        # Explicit shared image checks retain immutable input/observation provenance, including failures.
+        # Creation holds this same image row lock, so delete cannot race a new accepted request.
+        from app.models.ai_run import AIRun
+        selected = await db.scalar(select(AIRun.id).where(AIRun.project_id==image.project_id,
+            AIRun.capability=='image_clues',AIRun.input_snapshot['image']['id'].as_string()==str(image.id)).limit(1))
+        if selected:
+            raise ForbiddenException('该原件已被图像检查运行引用，须保留原观察出处；可继续人工办理')
 
         # 证据链保护（阶段 5 批 3）：pending_review/submitted 引用 → 禁止物理删除
         lock = await self.get_reference_lock(image_id, db)

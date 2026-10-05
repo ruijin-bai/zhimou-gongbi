@@ -63,6 +63,21 @@ def _reply(cls, text='{"findings":[]}'):
         return {"output": {"choices": [{"message": {"content": [{"text": text}]}}]}}
     return {"choices": [{"message": {"content": text}}]}
 
+@pytest.mark.parametrize('cls',[OpenAIProvider,QwenVLProvider,JiaorongProvider])
+@pytest.mark.parametrize('known',[True,False])
+def test_multimodal_result_reports_actual_usage_or_keeps_unknown(monkeypatch,tmp_path,cls,known):
+    item,_=_image(tmp_path)
+    result=_reply(cls,'{"clues":[]}')
+    result['model']='supplier-returned-model'
+    if known:
+        result['usage']=({'input_tokens':12,'output_tokens':5,'total_tokens':17,'fake':999}
+            if cls is QwenVLProvider else {'prompt_tokens':12,'completion_tokens':5,'total_tokens':17,'fake':999})
+    calls,_=_transport(monkeypatch,lambda request:httpx.Response(200,json=result))
+    value=asyncio.run(_provider(cls).complete_multimodal_result([item],'检查'))
+    assert value.content=='{"clues":[]}' and value.model=='supplier-returned-model'
+    assert value.usage==({'prompt_tokens':12,'completion_tokens':5,'total_tokens':17} if known else None)
+    assert len(calls)==1
+
 
 @pytest.mark.parametrize("cls", [OpenAIProvider, QwenVLProvider, JiaorongProvider])
 def test_joint_request_contains_all_original_images_once_with_paired_ids(monkeypatch, tmp_path, cls):

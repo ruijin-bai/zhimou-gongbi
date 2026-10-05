@@ -1,13 +1,14 @@
 """AIRecognitionProvider 抽象基类 — 统一多模态识别接口"""
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Any, Dict, Optional, TypedDict
+from typing import Any, Dict, Optional, TypedDict, NotRequired
 
 
 class MultimodalImage(TypedDict):
     """已由服务层授权的本地影像；ID用于把模型引用对应回原始影像。"""
     path: str
     source_image_id: str
+    expected_sha256: NotRequired[Optional[str]]
 
 
 class UnsupportedMultimodalError(NotImplementedError):
@@ -85,6 +86,10 @@ def prepare_multimodal_images(images: list[MultimodalImage]) -> list[tuple[str, 
             raise MultimodalInputError("本地影像不可读取") from None
         if not raw or len(raw) > MAX_JOINT_IMAGE_BYTES:
             raise MultimodalInputError("单张影像为空或超过8MiB")
+        if item.get('expected_sha256'):
+            import hashlib
+            if hashlib.sha256(raw).hexdigest() != item['expected_sha256']:
+                raise MultimodalInputError("所选原件字节已变化，未发送模型")
         total += len(raw)
         if total > MAX_JOINT_TOTAL_BYTES:
             raise MultimodalInputError("联合视觉影像合计超过32MiB")
@@ -271,6 +276,10 @@ class AIRecognitionProvider(ABC):
     ) -> str:
         """同一模型请求处理多张原始图片；缺能力明确失败，不逐张降级。"""
         raise UnsupportedMultimodalError("当前供应商不支持单请求多图联合视觉")
+
+    async def complete_multimodal_result(self, images, prompt, system=None, **kwargs) -> TextCompletion:
+        """Older adapters have no usage; preserve that unknown rather than inventing zero."""
+        return TextCompletion(await self.complete_multimodal(images, prompt, system, **kwargs), None, self.model, None)
 
     @abstractmethod
     async def recognize(self, image_path: str, metadata: Dict[str, Any]) -> RecognitionElements:

@@ -37,6 +37,7 @@ from app.models.task_pricing import TaskPricingVersion, TaskPriceComponent
 from app.models.historical_value import HistoricalImportBatch, HistoricalPeriodValue, OpeningBalance, OpeningTaskQuantity
 from app.models.progress_basis import ProgressBasisVersion, TaskProgressWeight, PlanQuantityPoint
 from app.models.ai_run import AIRun, AIProjectBudget
+from app.models.image_clue import ImageClueDecision
 
 __all__ = [
     "Base",
