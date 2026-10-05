@@ -11,6 +11,19 @@ from app.services.report_text_service import generated_text
 from tests.test_report_mainline_ledger import seeded, generate
 
 
+def test_regeneration_retains_correction_identity_only_when_new_snapshot_covers_actual_entries():
+    marker = {'original_entry_id':'original','correction_entry_ids':['reversal','replacement'],'reason':'human correction'}
+    old = SimpleNamespace(progress='human text',ledger_snapshot={'correction':marker})
+    snapshot = {'records':[{'source_kind':'actual_entry','source_id':item} for item in ['original','reversal','replacement']]}
+    generated_text(snapshot, {'progress':'automatic'}, old)
+    assert snapshot['correction'] == marker and snapshot['correction'] is not marker
+    assert content_digest({k:v for k,v in snapshot.items() if k != 'content_sha256'}) == snapshot['content_sha256']
+    for records in ([], [{'source_kind':'actual_entry','source_id':'reversal'}], [{'source_kind':'image','source_id':'replacement'},{'source_kind':'actual_entry','source_id':'reversal'}]):
+        incomplete = {'records':records}
+        generated_text(incomplete, {'progress':'automatic'}, old)
+        assert 'correction' not in incomplete
+
+
 def test_unknown_old_text_and_manual_clear_are_preserved_without_overwriting_auto_fields():
     snapshot = {"value_report": {"period": {"amounts": [{"currency": "USD", "amount": "20.00"}]}}}
     old = SimpleNamespace(progress="", personnel_summary="old auto", ledger_snapshot={

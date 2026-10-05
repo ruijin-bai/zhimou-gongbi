@@ -841,7 +841,7 @@ class DailyLogService:
 
         await DailyFactService.validate_task(db, log)
         log.capture_policy_version = "low-burden-v1"
-        log.record_kind = log.record_kind or ("quantity_report" if log.quantity_done is not None else "activity_note")
+        log.record_kind = log.record_kind or ("quantity_report" if log.quantity_done is not None or log.work_task_id else "activity_note")
         if not log.field_origin_snapshot:
             log.field_origin_snapshot = {"origin": "human", "actor_id": str(user_id), "version": log.version}
         DailyFactService.confirm(log, user_id)
@@ -926,7 +926,7 @@ class DailyLogService:
         result = _log_to_dict(log)
         result["signature"] = signature
         result["actual_entry_id"] = str(entry.id) if entry else None
-        result["actual_state"] = "published" if entry else ("not_applicable" if log.quantity_done is None else "task_unbound")
+        result["actual_state"] = "published" if entry else ("quantity_unknown" if log.quantity_done is None and log.record_kind == "quantity_report" else "not_applicable" if log.quantity_done is None else "task_unbound")
         return result
 
     # 复制上一条日报时带出的字段：只带"每天都在的东西"，当日实绩一律不带

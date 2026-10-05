@@ -23,9 +23,11 @@ async function capture(task, quantity, day) {
   const record = await call('/capture-records', author.access_token, 'POST', { project_id: fixture.project_id, client_record_id: crypto.randomUUID(),
     occurrence_date: day, input_channel: 'structured_form', items: [{ kind: 'quantity_report', work_task_id: task.id, unit: task.unit, quantity: String(quantity), description: 'Isolated U06 source input, no photo' }] })
   const submitted = await call(`/capture-records/${record.id}/submit`, author.access_token, 'POST', { expected_version: record.version, request_id: crypto.randomUUID(), selected_item_ids: record.items.map(i => i.id) })
-  await call(`/daily-logs/${submitted.items[0].daily_log_id}/approve`, manager.access_token, 'POST', {})
+  const approved = await call(`/daily-logs/${submitted.items[0].daily_log_id}/approve`, manager.access_token, 'POST', {})
+  return { capture_id: record.id, capture_item_id: submitted.items[0].id, daily_log_id: submitted.items[0].daily_log_id, approved_revision: approved.version, task_id: task.id, quantity, day }
 }
-await capture(t1, 80, '2026-10-01'); await capture(t2, 20, '2026-10-03')
+const captures = [await capture(t1, 80, '2026-10-01'), await capture(t2, 20, '2026-10-03')]
+await writeFile(resolve('../../.runtime/upgrade-g1-lineage.json'), JSON.stringify({ database: fixture.database, project_id: fixture.project_id, captures }, null, 2))
 const browser = await chromium.launch(), contexts = [], errors = [], results = []
 async function pageFor(width) {
   const context = await browser.newContext({ viewport: { width, height: 1000 }, serviceWorkers: 'block' }); contexts.push(context)

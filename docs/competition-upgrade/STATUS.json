@@ -2,9 +2,9 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U09a文字线索到现有Issue与无图独立销项已验证；继续U10a人工主线综合验收，随后G2",
+  "current_task": "U10a人工主链与更正双截点软件验收通过；继续U04b共享AI提取/关联/质量提示",
   "active_writer": "Codex (single writer)",
-  "next_action": "贯通同一采集→日报→独立账本→工作台→冻结产值报告和更正双截点，逐项回读G1验收，再推进U04b/U07b/U09b/U10b",
+  "next_action": "按07 AIC1/2/3实现项目隔离追加AI run、原话字段核验、≤3候选与失败人工回退，接手机草稿并验证；随后U07b/U09b/U10b",
   "next_upgrade_design": {
     "version": "Astra-plan-v3",
     "completed_at": "2026-10-05",
@@ -568,7 +568,7 @@
       },
       {
         "id": "U10a",
-        "status": "pending"
+        "status": "implemented_verified_software_native_same_source_and_correction_mainline; actual_field_role_measurement_requires_participants"
       },
       {
         "id": "U04b",
@@ -589,23 +589,23 @@
     ],
     "acceptance": {
       "A00": "passed: frontend 145 units/full build; 44 isolated backend; mainline 1440/390 2 passed",
-      "A01": "software path passed desktop/390 against real isolated API/PG; field burden timing not measured",
+      "A01": "Native isolated PG/API/UI same two human captures to independent approval, approved source revisions/release keys ->64/78/-14pp and1200USD ->frozen report passed; no mandatory photo/resources/declarations/review",
       "A02": "Manual capture optional/unknown multi-item contracts passed; report no-photo/resources gate passed. Text extraction ambiguity/candidate limits tested in G2; issue consumer U09a pending",
       "A03": "Timezone/local-day contracts, project/account offline draft and lost-response durable replay passed; relative-day AI text interpretation G2 and final integrated case pending",
-      "A04": "idempotency/CAS/atomic rollback/response-loss and old draft preservation passed; full final integration pending",
+      "A04": "Native original80 corrected by withdrawal/resubmission70 yields entries80/-80/70 net70,1100USD/58%; old fact cutoff and submitted original stay1200USD/64%, original/new1440/390 readback passed. Related CAS/atomic rollback/backend revisions passed",
       "A05": "AI extraction/interpretation error and hostile-output branches U04b/U07b pending; human no-provider capture/review/report chain passed",
       "A06": "Capture quantity-zero/null, unmatched accepted and backend association, foreign project refusal and exact-unit pricing contracts passed; final cross-scope closure U10 pending",
-      "A07": "pricing/P6 backend contracts passed: 80*(10*.75+12*.25)=840; incomplete share/null amount, mixed currency and wrong dimensions refused, frozen revisions/reversal and real pricing UI passed; historical extension in progress",
-      "A08": "U06 physical calculation contracts passed: 64/78/-14pp, missing task full null/known80% coverage60%, exact plan date versus later current actual, zero/negative/over-target, immutable cutoff/revisions and opening quantity semantics. Milestone/float/automatic warning U09 and frontend integration pending",
+      "A07": "Pricing hand calculation840USD, six-decimal price/cents rounding, version freezes/reversal/unit/currency guards, native pricing UI and historical/opening extension verified; real business mapping/currency/source conflicts awaiting review",
+      "A08": "Physical backend+UI+same frozen mainline64/78/-14pp then58% after70 correction, unknown/full coverage/date boundaries passed. P6 node/float and versioned automatic scanner integration U09b pending",
       "A09": "Capture/workbench/report/Issue role/project and independent review contracts passed; existing discover permission author may register own clue, viewer writes403 and GET summaries redact raw data; G2 AI/run and final scope matrix pending",
       "A10": "Real API/PG/browser unsaved manual text auto-saved before regeneration, calculation refreshed1200→1300 and manual text retained; once submit no files. Frozen submitted/correction/normal revisions passed backend. AI narrative value-v1 source catalogue enhancement G2 pending",
       "A11": "ISO canonical week/date/year and legacy unchanged passed; original cross-month source week no allocation and complete period amount unknown; explicit UI as_of query passed",
       "A12": "Zero/null and mixed observations preserved; no inferred person-days/equipment shifts, original legacy export assertions retained. New resource sheet and secondary UI verified, no photo gate",
       "A13": "Manual text clue: native real API/PG/UI explicit risk, stable response-loss replay one Issue, original author/date/text, no-photo dispatch/start/submit/return round2/independent close, viewer protections passed. Existing invalid images/cross-project/self-review assertions retained. AI-image empty result branch U09b pending.",
-      "A14": "not_run",
+      "A14": "NOT RUN with real participants: empty equal task packs and paired observation executor prepared, no field times/understanding/benefits fabricated. Native source drill/return and desktop390 software behavior verified",
       "A15": "not_run",
       "A17": "Workbench module failures unknown and section retry, exact return/focus/as_of/fact_cutoff, late date response rejection, own scoped records and old mainline URLs passed; final cross-scope acceptance follows U10",
-      "A18": "047/048/049/050/051 dedicated PG migrations preserve all old rows; clean rollback passed and used rollback refused; final scope acceptance pending",
+      "A18": "047-051 dedicatedPG old row/foreign key/value/report preservation and unused rollback/used rollback refusal verified in prior scoped receipts; true duplicate/CAS pricing/opening/clue concurrency verified. No final business migration authorized or executed",
       "A19": "Original workbook isolated451 periods/two openings/28 quantities, three reports submitted+intact; Excel/PDF/ZIP share frozen values and exact cents, three PDFs rendered/viewed, no historical diary/approval fabricated. Final business mapping/currency/conflict review outstanding",
       "A20": "Report contracts opening1000/prior800/current200+post100 = cum1100/annual300, overlap/synthetic excluded, history not double-add; actual original-source PG cum16209604.44/annual15882066.02 after net80 passed",
       "A21": "Default primary UI/Excel/PDF period-year-cumulative values passed; value-only/unknown-empty report submit no physical/photo/resource gate; 1440/390 real UI read-only and no overflow, optional details separate"
@@ -778,6 +778,21 @@
       "initial_failures": "missing dashboard return control fixed; viewer GET expected403 corrected to approved redacted-summary contract, raw/image/confirmation snapshot absence explicitly asserted",
       "screenshots": "latest desktop/mobile/own-clue/viewer viewed",
       "boundaries": "only dedicated isolated databases changed, no business migration or import; real AI/field timing not verified"
+    },
+    "u10a_integrated_checks": {
+      "status": "manual_mainline_software_verified; field measurements not run",
+      "backend": "113 passed /4 existing conditional skips; mainline/normal correction/revisions/frozen source/physical/history/capture/Issue/permission/text preservation",
+      "native_receipts": [
+        "output/playwright/upgrade-progress-real/2026-10-05T05-17-54-667Z/results.json",
+        "output/playwright/upgrade-g1-mainline-real/2026-10-05T05-18-04-565Z/results.json"
+      ],
+      "native_results": "same capture192ac27c/06c33775 -> daily revisions -> release keys and two approved entries ->64/78/-14 and1200 ->original report61d2ab01; correct80to70 -> entries80,-80,70 net70 ->1100/58 ->new reportc671afa9. Original cutoff/report remain1200/64; new source integrity intact, original can drill new correction revision; both1440/390 readonly no overflow",
+      "optional_original_file": "actual native upload/download 68-byte synthetic PNG SHAa38a4ff7320a3d8764ac959b264f15e335360d7c1e23a0627dee7f366c95c58f; viewer file403; separate from no-photo mainline",
+      "initial_failure_and_fix": "existing unknown-quantity assertion caught inferred activity classification for bound legacy task; restore quantity_report/quantity_unknown without quantity/ledger fabrication. Native screenshots exposed lost correction identity after regeneration; retain immutable marker only when all actual correction ids present in new snapshot. Existing assertions unchanged; added incomplete/wrong-kind marker rejection",
+      "frontend": "latest full160 units/types/build208 modules/49 chunks passed in U09a; current scope backend and validation tools only",
+      "screenshots": "latest original/corrected desktop and390 viewed",
+      "role_measurement": "tools/upgrade/role_measurement.py with empty task pack output/upgrade/role-measurement-empty.json;2 validation tests passed; no participants, times, accuracy or benefit fabricated",
+      "limits": "G1 local software evidence only; independent user/business acceptance, field participants/device timing and real model pending. No business database modified; prior isolated DBs/receipts retained"
     }
   }
 }
