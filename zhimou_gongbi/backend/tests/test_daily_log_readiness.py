@@ -1,4 +1,4 @@
-"""日报只有形成结构化数据 + 现场影像闭环后才能提交和审批。"""
+"""低负担日报允许无照片、无资源数字和缺量情况；可选照片仍校验归属。"""
 import asyncio
 from datetime import date, datetime, timedelta
 
@@ -16,7 +16,7 @@ from app.services.daily_log_service import DailyLogService
 from app.services.data_asset_service import DataAssetService
 
 
-def test_daily_log_requires_statistics_and_image_evidence():
+def test_daily_log_accepts_optional_images_and_resources():
     asyncio.run(_daily_log_requires_statistics_and_image_evidence())
 
 
@@ -37,17 +37,15 @@ async def _daily_log_requires_statistics_and_image_evidence():
         await db.flush()
         log = DailyLog(
             project_id=project.id, workpoint_id=workpoint.id, date=date.today(), created_by=user.id,
-            process="分层填筑", completion="完成当日作业面", personnel_count=8, machinery_count=2,
+            process="分层填筑", completion="完成当日作业面",
             quantity_done=120, quantity_unit="m³", status=DailyLogStatus.draft,
         )
         db.add(log)
         await db.flush()
 
         readiness = await DailyLogService.get_readiness(str(log.id), db)
-        assert readiness["ready"] is False
-        assert "至少 1 张现场影像" in readiness["missing"]
-        with pytest.raises(ValidationException, match="现场影像"):
-            await DailyLogService.submit_daily_log(str(log.id), str(user.id), db)
+        assert readiness["ready"] is True
+        assert readiness["missing"] == []
 
         image = SiteImage(
             project_id=project.id, workpoint_id=workpoint.id, file_path="qa.jpg",
@@ -55,16 +53,13 @@ async def _daily_log_requires_statistics_and_image_evidence():
         )
         db.add(image)
         await db.flush()
-        db.add(DailyLogImage(daily_log_id=log.id, image_id=image.id))
-        await db.flush()
-
         submitted = await DailyLogService.submit_daily_log(str(log.id), str(user.id), db)
         assert submitted["status"] == "pending_review"
         approved = await DailyLogService.approve_daily_log(str(log.id), str(reviewer.id), db)
         assert approved["status"] == "submitted"
         asset = await DataAssetService.overview(db, project_id=str(project.id))
-        assert asset["quality"]["evidence_coverage_rate"] == 100.0
-        assert asset["quality"]["structured_coverage_rate"] == 100.0
+        assert asset["quality"]["evidence_coverage_rate"] == 0.0  # optional coverage only
+        assert log.personnel_count is None and log.machinery_count is None
 
         legacy = DailyLog(
             project_id=project.id, workpoint_id=workpoint.id, date=date.today(), created_by=user.id,
@@ -72,8 +67,16 @@ async def _daily_log_requires_statistics_and_image_evidence():
         )
         db.add(legacy)
         await db.flush()
-        with pytest.raises(ValidationException, match="证据不完整"):
-            await DailyLogService.approve_daily_log(str(legacy.id), str(reviewer.id), db)
+        approved_note = await DailyLogService.approve_daily_log(str(legacy.id), str(reviewer.id), db)
+        assert approved_note["actual_state"] == "not_applicable"
+        assert approved_note["actual_entry_id"] is None
+        from app.services.ledger_statistics_service import LedgerStatisticsService
+        snapshot = await LedgerStatisticsService.snapshot(db, project_id=str(project.id))
+        assert all(item["id"] != str(legacy.id) for item in snapshot["approved_logs_without_ledger"])
+        from app.services.exception_service import ExceptionService
+        # Absence of photos never creates a follow-up or warning.
+        exceptions = await ExceptionService.overview(db, project_id=str(project.id))
+        assert not any("缺少影像" in item["title"] for item in exceptions["items"])
 
         other_workpoint = Workpoint(project_id=project.id, name="桥涵工程")
         db.add(other_workpoint)
@@ -102,8 +105,10 @@ async def _daily_log_requires_statistics_and_image_evidence():
         with pytest.raises(ValidationException, match="施工日期当天"):
             await DailyLogService.bind_images(str(editable.id), [str(wrong_date_image.id)], db)
         # 并锁定：pending_review 日报的影像证据不可变更（新守卫回归）
+        editable.status = DailyLogStatus.pending_review
+        await db.flush()
         from app.core.exceptions import ForbiddenException
         with pytest.raises(ForbiddenException, match="复核中"):
-            await DailyLogService.bind_images(str(legacy.id), [str(wrong_workpoint_image.id)], db)
+            await DailyLogService.bind_images(str(editable.id), [str(wrong_workpoint_image.id)], db)
 
     await engine.dispose()

@@ -77,7 +77,7 @@ class LedgerStatisticsService:
     async def snapshot(db, **scope):
         rows = await LedgerStatisticsService.read_entries(db, **scope)
         result = LedgerStatisticsService.summarize_rows(rows)
-        conditions = [DailyLog.output_value_published_at.isnot(None)]
+        conditions = [DailyLog.output_value_published_at.isnot(None), DailyLog.quantity_done.isnot(None)]
         for field, column in (("project_id", DailyLog.project_id), ("workpoint_id", DailyLog.workpoint_id),
                               ("work_task_id", DailyLog.work_task_id)):
             if scope.get(field) is not None:

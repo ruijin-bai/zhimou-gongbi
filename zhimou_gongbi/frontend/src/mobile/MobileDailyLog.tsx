@@ -127,7 +127,6 @@ export default function MobileDailyLog({ token, user, projectId, online, workpoi
     if (!start.workpointId || !start.date || !workpoints.some(point => same(point.id, start.workpointId))) throw new Error('请选择当前项目的施工部位和施工日期')
     const body = payload()
     if (body.quantity_done !== null && !start.taskId) throw new Error('填写工程量须明确选择施工任务')
-    if (!start.imageIds.length) throw new Error('请选择已上传的现场影像；待上传队列不能用于提交日报')
     const verified = await Promise.all(start.imageIds.map(id => getUploadedImage(token, id)))
     if (!current()) return null
     if (verified.some(image => !same(image.uploaded_by, user.id) || !same(image.project_id, projectId) || (image.workpoint_id && !same(image.workpoint_id, start.workpointId)) || imageDate(image) !== start.date)) throw new Error('所选影像的账号、项目、部位或日期不一致，未写入日报')
@@ -170,7 +169,7 @@ export default function MobileDailyLog({ token, user, projectId, online, workpoi
     setError(''); setNotice('')
     const locallySaved = persist(start)
     setDraft(start)
-    if (!online) { if (locallySaved) setNotice('离线：草稿已暂存在本机，尚未提交复核。联网后核对已上传影像并保存。'); return }
+    if (!online) { if (locallySaved) setNotice('离线：草稿已暂存在本机，尚未提交复核。联网后继续提交。'); return }
     const key = scope, currentEpoch = epoch.current
     readEpoch.current += 1
     const current = () => key === scopeRef.current && currentEpoch === epoch.current
@@ -219,7 +218,7 @@ export default function MobileDailyLog({ token, user, projectId, online, workpoi
       {taskError && <p className="inline-error">{taskError}</p>}
       {chosenTask && <p className="meta-line">P6 {chosenTask.plans.map(plan => plan.task_code).join('、') || '未关联'} · 单位 {chosenTask.unit || '未知'} · 目标 {chosenTask.target_quantity ?? '未知'}；不会改写已填数量或单位。</p>}
       <fieldset className="diary-evidence" disabled={busy || locked}><legend>已上传影像（同账号、项目、部位及日期）</legend>
-        {!eligibleImages.length && <p className="meta-line">暂无符合条件的已上传影像。请先完成上传；待上传队列不能提交日报。</p>}
+        {!eligibleImages.length && <p className="meta-line">暂无可选影像，可直接填写并提交。</p>}
         {eligibleImages.map(image => <label key={image.id}><input type="checkbox" checked={draft.imageIds.includes(image.id)} onChange={event => change({ ...draft, imageIds: event.target.checked ? [...new Set([...draft.imageIds, image.id])] : draft.imageIds.filter(id => id !== image.id) })} />{image.original_filename || '现场影像'}</label>)}
         <p className="meta-line">已选 {draft.imageIds.length} 份，联网保存前逐份核验服务端归属。</p>
       </fieldset>

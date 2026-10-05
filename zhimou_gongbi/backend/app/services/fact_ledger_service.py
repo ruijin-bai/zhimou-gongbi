@@ -580,8 +580,6 @@ class FactLedgerService:
             reasons: list[str] = []
             if not metrics:
                 reasons.append("该任务还没有已发布的实绩（账本为空）")
-            if not evidence["images"]:
-                reasons.append("没有绑定现场影像：证据链不完整")
             if config.get("target_quantity") is None:
                 reasons.append("任务没有目标量：无法计算完成率")
             if todo:
@@ -613,7 +611,7 @@ class FactLedgerService:
                 "evidence": {
                     "daily_log_count": len(evidence["logs"]),
                     "image_count": len(evidence["images"]),
-                    "has_evidence": bool(evidence["images"]),
+                    "has_evidence": bool(evidence["logs"]),
                 },
                 # 待办（预警）
                 "todos": todo,

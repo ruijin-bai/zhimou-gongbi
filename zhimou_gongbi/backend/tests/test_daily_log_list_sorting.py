@@ -42,18 +42,18 @@ async def _seed(db):
 
     today = date.today()
 
-    # ① 无影像（门禁第一条就过不了）——日期最新，按日期排序会排最前
+    # ① 无影像但可提交——日期最新，不能被无图提升优先级
     no_image = DailyLog(
         project_id=project.id, workpoint_id=wp.id, date=today,
         created_by=user.id, process="填筑", completion="完成", personnel_count=5,
         machinery_count=1, quantity_done=100, quantity_unit="m³",
         status=DailyLogStatus.pending_review,
     )
-    # ② 缺工程量（统计口径不可用）——日期居中
+    # ② 有工程量但缺单位（计算口径不明确）——日期居中
     missing_qty = DailyLog(
         project_id=project.id, workpoint_id=wp.id, date=today - timedelta(days=1),
         created_by=user.id, process="填筑", completion="完成", personnel_count=5,
-        machinery_count=1, status=DailyLogStatus.pending_review,
+        machinery_count=1, quantity_done=100, status=DailyLogStatus.pending_review,
     )
     # ③ 完全完备——日期最旧
     complete = DailyLog(
@@ -100,11 +100,9 @@ async def _attention_sort_puts_blockers_first():
         assert len(items) == 3
         ids = [item["id"] for item in items]
 
-        # 无影像的必须排第一（缺影像直接过不了复核门禁）
-        assert ids[0] == str(no_image.id), "缺影像的日报应排最前"
-        # 完备的必须排最后
-        assert ids[-1] == str(complete.id), "证据完备的日报应排最后"
-        assert ids[1] == str(missing_qty.id)
+        assert ids[0] == str(missing_qty.id), "有量缺单位优先核对"
+        assert ids[1] == str(complete.id), "同类按积压日期"
+        assert ids[-1] == str(no_image.id), "不以无图排序"
 
     await engine.dispose()
 
@@ -126,9 +124,9 @@ async def _attention_sort_exposes_missing_reasons():
         )
         by_id = {item["id"]: item for item in result["items"]}
 
-        assert by_id[str(no_image.id)]["ready"] is False
-        assert "至少 1 张现场影像" in by_id[str(no_image.id)]["missing"]
-        assert "完成工程量或完成度" in by_id[str(missing_qty.id)]["missing"]
+        assert by_id[str(no_image.id)]["ready"] is True
+        assert by_id[str(no_image.id)]["missing"] == []
+        assert "工程量单位" in by_id[str(missing_qty.id)]["missing"]
         assert by_id[str(complete.id)]["ready"] is True
         assert by_id[str(complete.id)]["missing"] == []
 

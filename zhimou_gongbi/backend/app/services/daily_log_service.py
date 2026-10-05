@@ -229,16 +229,9 @@ async def _sync_field_values(
 
 
 async def _validate_required_fields(log: DailyLog, db: AsyncSession) -> None:
-    fields = (log.template_snapshot or {}).get("fields") or []
-    values = {item.field_key: _field_value_to_python(item) for item in log.field_values}
-    missing = []
-    for field in fields:
-        if not field.get("enabled", True) or not field.get("required", False):
-            continue
-        key = field.get("key")
-        value = getattr(log, key, None) if key in _CORE_FIELDS else values.get(key)
-        if _is_blank(value):
-            missing.append(field.get("label", key))
+    # Templates retain their original snapshot for historical interpretation.
+    # The current capture policy applies automatically to every editable record.
+    missing = _readiness_missing(log, 0)
     if missing:
         raise ValidationException(f"请完成必填字段: {', '.join(missing)}")
 
@@ -251,25 +244,15 @@ def _readiness_missing(log: DailyLog, image_count: int) -> list:
     两份实现必然漂移，所以只留一份。
     """
     missing: list = []
-    if not (log.process or "").strip():
-        missing.append("工序内容")
-    if not (log.completion or "").strip():
-        missing.append("完成情况")
-    if log.personnel_count is None:
-        missing.append("现场人数")
-    if log.machinery_count is None:
-        missing.append("机械台数")
-    if log.quantity_done is None and log.completion_percent is None:
-        missing.append("完成工程量或完成度")
+    if not any((value or "").strip() for value in (log.process, log.completion, log.issues)):
+        missing.append("现场情况或工序内容")
     if log.quantity_done is not None and not (log.quantity_unit or "").strip():
         missing.append("工程量单位")
-    if image_count == 0:
-        missing.append("至少 1 张现场影像")
     return missing
 
 
 # 统计口径字段缺失清单（用于判断"结构化统计是否可用"）
-_STATS_CRITICAL_MISSING = ("现场人数", "机械台数", "完成工程量或完成度", "工程量单位")
+_STATS_CRITICAL_MISSING = ("工程量单位",)
 
 
 @asynccontextmanager
@@ -328,19 +311,8 @@ class DailyLogService:
             count_query = count_query.where(DailyLog.source_kind == normalized_source)
 
         if sort == "attention":
-            # 关联子查询取影像数：无影像 = 过不了复核，优先级最高
-            image_count_sq = (
-                select(func.count(DailyLogImage.id))
-                .where(DailyLogImage.daily_log_id == DailyLog.id)
-                .correlate(DailyLog)
-                .scalar_subquery()
-            )
             query = query.order_by(
-                case((image_count_sq == 0, 0), else_=1),          # 缺影像优先
-                case((DailyLog.completion.is_(None), 0), else_=1),  # 缺完成情况
-                case((DailyLog.personnel_count.is_(None), 0), else_=1),
-                case((DailyLog.machinery_count.is_(None), 0), else_=1),
-                case((DailyLog.quantity_done.is_(None), 0), else_=1),
+                case((and_(DailyLog.quantity_done.isnot(None), DailyLog.quantity_unit.is_(None)), 0), else_=1),
                 DailyLog.date.asc(),                               # 同类中积压久的先处理
             )
         else:
@@ -862,7 +834,7 @@ class DailyLogService:
         await _validate_required_fields(log, db)
         readiness = await DailyLogService.get_readiness(log_id, db)
         if not readiness["ready"]:
-            raise ValidationException("日报尚未形成完整证据闭环：" + "；".join(readiness["missing"]))
+            raise ValidationException("请核对日报内容：" + "；".join(readiness["missing"]))
 
         await DailyFactService.validate_task(db, log)
         DailyFactService.confirm(log, user_id)
@@ -906,7 +878,7 @@ class DailyLogService:
         # 审批端再次执行门禁，避免历史待复核日报或绕过前端的请求进入数据资产。
         readiness = await DailyLogService.get_readiness(log_id, db)
         if not readiness["ready"]:
-            raise ValidationException("日报证据不完整，不能审核通过：" + "；".join(readiness["missing"]))
+            raise ValidationException("日报内容需核对，不能审核通过：" + "；".join(readiness["missing"]))
 
         # ⚠️ 并发安全（复核台专项 2026-09-22 实测 P1）：两个复核人同时点批准时，
         # 上面的"读状态→判断"是 check-then-act，两人都会通过判断并各自写一条 approve 日志、
@@ -947,7 +919,7 @@ class DailyLogService:
         result = _log_to_dict(log)
         result["signature"] = signature
         result["actual_entry_id"] = str(entry.id) if entry else None
-        result["actual_state"] = "published" if entry else ("quantity_unknown" if log.quantity_done is None else "task_unbound")
+        result["actual_state"] = "published" if entry else ("not_applicable" if log.quantity_done is None else "task_unbound")
         return result
 
     # 复制上一条日报时带出的字段：只带"每天都在的东西"，当日实绩一律不带

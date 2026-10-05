@@ -57,22 +57,6 @@ class ExceptionService:
                 "route": "/images", "entity_id": str(image.id),
             })
 
-        logs_query = select(DailyLog).options(selectinload(DailyLog.images), selectinload(DailyLog.workpoint)).where(
-            DailyLog.status.in_([DailyLogStatus.submitted, DailyLogStatus.pending_review])
-        )
-        if project_id:
-            logs_query = logs_query.where(DailyLog.project_id == project_id)
-        for log in (await db.execute(logs_query)).scalars().all():
-            if log.images:
-                continue
-            items.append({
-                "kind": "daily_log", "severity": "info",
-                "title": f"{log.date} 日报缺少影像",
-                "detail": "待复核或已审核日报未绑定现场影像，证据链不完整",
-                "workpoint_name": log.workpoint.name if log.workpoint else "未指定分项", "occurred_at": log.updated_at.isoformat() if log.updated_at else None,
-                "route": f"/daily-logs/{log.id}", "entity_id": str(log.id),
-            })
-
         priority = {"critical": 0, "warning": 1, "info": 2}
         items.sort(key=lambda i: (priority[i["severity"]], i["occurred_at"] or ""))
         return {

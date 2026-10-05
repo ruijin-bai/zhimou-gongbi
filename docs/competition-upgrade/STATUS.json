@@ -629,6 +629,12 @@
       "browser": "2 passed at desktop/390; output/playwright/configuration-audit/2026-10-05T00-02-51-005Z/results.json",
       "migration": "047_project_time_viewer; not applied to business DB",
       "limitations": "Viewer role UI/workbench follows U07a; cross-capture permissions and final full-scope acceptance still pending"
+    },
+    "u03_policy_checks": {
+      "status": "verified policy substep; multi-item capture in progress",
+      "backend": "9 passed: no-photo independent approval, activity note no-ledger/no missing publish, optional attachment scope/day/state, sorting and original approval state matrix",
+      "frontend": "7 task presentation units and typecheck passed; mobile removes photo prerequisite",
+      "limitations": "Capture package, report consumers and final scope acceptance remain pending"
     }
   }
 }

@@ -41,9 +41,16 @@ test('mixed units and provenance stay independent groups without calculating a t
 
 test('evidence presence means references only, not verified originals or report delivery', () => {
   const stages = taskEvidenceStages({ ...item, evidence: { has_evidence: true, daily_log_count: 1, image_count: 2 } })
-  assert.equal(stages.find(s => s.id === 'evidence')?.status, '2 张影像引用')
-  assert.match(stages.find(s => s.id === 'evidence')!.detail, /原件可用性需逐笔核对/)
+  assert.equal(stages.find(s => s.id === 'evidence')?.status, '1 份来源日报')
+  assert.match(stages.find(s => s.id === 'evidence')!.detail, /可选影像 2 张/)
   assert.equal(stages.find(s => s.id === 'report')?.status, '待核对报告来源')
+})
+
+test('no photos never creates attention or a supplement-evidence action', () => {
+  const value = { ...item, plans: [plan], target_quantity: 100,
+    actuals: [{ metric_code: 'quantity', unit: 'm³', net_quantity: 80, entry_count: 1, source_kind: 'synthetic' }] }
+  assert.equal(taskEvidenceStages(value).find(s => s.id === 'evidence')?.attention, false)
+  assert.equal(taskNextAction(value).stage, 'report')
 })
 
 test('a current pending recheck stays open and insufficient evidence is explicit', () => {
