@@ -83,3 +83,17 @@ class CaptureClueConfirm(BaseModel):
     work_task_id: UUID | None = None
     workpoint_id: UUID | None = None
     discovery_image_id: UUID | None = None
+
+
+class CaptureClueReject(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_record_version: int = Field(ge=1)
+    request_id: str = Field(min_length=1, max_length=100)
+    reason: str = Field(min_length=1, max_length=1000)
+
+    @model_validator(mode="after")
+    def meaningful_reason(self):
+        self.reason = self.reason.strip()
+        if not self.reason:
+            raise ValueError("请简述不登记该线索的原因")
+        return self

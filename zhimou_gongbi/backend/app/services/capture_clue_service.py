@@ -7,9 +7,37 @@ from app.schemas.issue import IssueCreate
 from app.services.capture_service import CaptureService, digest
 from app.services.daily_log_service import _transition_savepoint
 from app.services.issue_service import IssueService
+from app.core.time_utils import utcnow_naive
 
 
 class CaptureClueService:
+    @staticmethod
+    async def reject(db, item_id, data, user):
+        if not check_permission(user.role, Permissions.ISSUES_DISCOVER):
+            raise ForbiddenException("文字线索办理需要本项目现有问题登记权限")
+        async with _transition_savepoint(db):
+            item = await db.get(CaptureItem, str(item_id))
+            if item is None:
+                raise NotFoundException("采集线索不存在")
+            record = await CaptureService.load(db, item.record_id, user, write=True, lock=True)
+            await db.refresh(item)
+            sha = digest({"action": "reject_clue", "item_id": str(item.id), **data.model_dump(mode="json")})
+            receipt = await CaptureService.receipt(db, record, data.request_id, sha)
+            if receipt is not None:
+                return receipt
+            await CaptureService.claim(db, record, data.expected_record_version)
+            if item.state != "pending_clue" or item.kind not in ("safety_clue", "quality_clue") or item.issue_id or item.clue_disposition:
+                raise ConflictException("线索已办理或不在待处理状态，请回看原记录")
+            item.state = "rejected_clue"
+            item.clue_disposition = {"decision": "rejected", "reason": data.reason, "actor_id": str(user.id),
+                "at": utcnow_naive().isoformat() + "Z", "request_id": data.request_id}
+            # Accepted input and prior immutable revisions remain intact; rejection is a new revision.
+            await CaptureService.revise(db, record, user.id, "reject_clue")
+            result = await CaptureService.view(db, record)
+            db.add(CaptureRequestReceipt(record_id=record.id, request_id=data.request_id, input_sha256=sha, result=result))
+            await db.flush()
+            return result
+
     @staticmethod
     async def confirm(db, item_id, data, user):
         if not check_permission(user.role, Permissions.ISSUES_DISCOVER):

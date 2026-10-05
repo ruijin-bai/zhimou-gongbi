@@ -39,6 +39,7 @@ def item_view(item):
         "location_text": item.location_text, "process": item.process, "description": item.description,
         "quantity": str(item.quantity) if item.quantity is not None else None, "unit": item.unit,
         "confirmation_snapshot": item.confirmation_snapshot, "field_origins": item.source_spans,
+        "clue_disposition": item.clue_disposition,
         "daily_log_id": str(item.daily_log_id) if item.daily_log_id else None,
         "issue_id": str(item.issue_id) if item.issue_id else None}
 
@@ -71,6 +72,7 @@ class CaptureService:
             for item in result["items"]:
                 item.pop("confirmation_snapshot", None)
                 item.pop("field_origins", None)
+                item.pop("clue_disposition", None)
         else:
             result.update(raw_text=record.raw_text, image_ids=record.image_ids or [], input_channel=record.input_channel,
                 schema_version=record.schema_version, input_sha256=record.input_sha256,

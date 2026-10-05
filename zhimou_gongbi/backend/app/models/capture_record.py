@@ -48,6 +48,7 @@ class CaptureItem(Base):
     unit = Column(String(30), nullable=True)
     source_spans = Column(JSON, nullable=True)
     confirmation_snapshot = Column(JSON, nullable=True)
+    clue_disposition = Column(JSON, nullable=True)
     daily_log_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("daily_logs.id", ondelete="RESTRICT"), nullable=True, unique=True)
     issue_id = Column(StrSafeUUID(as_uuid=True), ForeignKey("issues.id", ondelete="RESTRICT"), nullable=True, unique=True)
 

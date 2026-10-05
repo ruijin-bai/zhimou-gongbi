@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U07b管理与报告解释软件联验通过；当前推进U09b按需图像线索/版本化自动扫描，随后U10b",
+  "current_task": "U09b人工线索不登记留底后端/053隔离迁移验证通过；接页面后继续按需图像候选和自动扫描",
   "active_writer": "Codex (single writer)",
   "shared_ai_claim_budget_checks": {
     "status": "verified substep",
@@ -857,5 +857,13 @@
     "fixture": "explicit synthetic old/new plan/relation/raw-only calendar in owned upgrade_ui DB; replay uses same IDs;14 ActualEntry and7 reports unchanged",
     "test_quota": "temporary only owned test project quota increased for accumulated protocol runs and restored; production default not changed",
     "limitations": "local synthetic HTTP provider only. Actual AI/independent facts/actions outcome not evaluated. Whole G2, U09b/U10b and final business enablement pending"
+  },
+  "u09b_clue_rejection_backend_checks": {
+    "status": "backend substep verified; UI/native pending",
+    "backend": "40 passed: rejection/current capture/clue/AI/management regressions; immutable prior accepted snapshots, actor/source/date preserved, stable replay/CAS/foreign scope, no Issue/Diary/Actual creation",
+    "postgres": "053 nullable audit column; all old rows identical, empty downgrade passed, used audit refuses destructive downgrade; true concurrent same-key returns one receipt/revision; different second key409",
+    "receipt": "output/upgrade/u09b-clue-disposition-pg.json",
+    "migration_scope": "new dedicated upgrade_u03_882c12f5fc20483e80432d096bab4a62 on55439 only; main isolated UI still052; business DB unchanged",
+    "limits": "rejection is human decision with brief reason, does not classify safe or close Issue. U09b image/scans, UI and whole G2 pending"
   }
 }
