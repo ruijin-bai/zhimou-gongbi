@@ -7,6 +7,16 @@ import LoginIcon from '@mui/icons-material/Login'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 
+// 仅开发态（vite dev）的一键登录：账号取自 backend/seed.py 的演示种子用户。
+// import.meta.env.DEV 在生产构建中恒为 false，整块会被剔除，正式部署无需手工取消。
+const DEV_QUICK_LOGINS: Array<[string, string, string]> = import.meta.env.DEV ? [
+  ['系统管理员', 'admin', 'admin123'],
+  ['技术员', 'technician', 'tech123'],
+  ['项目经理', 'manager', 'mgr123'],
+  ['管理层', 'leader', 'leader123'],
+  ['资料员', 'docs', 'docs123'],
+] : []
+
 const LoginPage: React.FC = () => {
   const navigate = useNavigate()
   const location = useLocation()
@@ -59,6 +69,12 @@ const LoginPage: React.FC = () => {
         <TextField fullWidth label="密码" type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" disabled={loading}
           InputProps={{ endAdornment: <InputAdornment position="end"><IconButton aria-label={showPassword ? '隐藏密码' : '显示密码'} onClick={() => setShowPassword(v => !v)} edge="end">{showPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}</IconButton></InputAdornment> }} sx={{ mb: 3 }} />
         <Button fullWidth type="submit" variant="contained" size="large" disabled={loading} startIcon={<LoginIcon />}>{loading ? '登录中...' : '登录'}</Button>
+        {DEV_QUICK_LOGINS.length > 0 && <Box sx={{ mt: 3, pt: 2, borderTop: 1, borderColor: 'divider' }}>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>开发态一键登录（仅 dev 模式显示）</Typography>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+            {DEV_QUICK_LOGINS.map(([label, uname, pw]) => <Button key={uname} size="small" variant="outlined" disabled={loading} onClick={() => doLogin(uname, pw)}>{label}</Button>)}
+          </Box>
+        </Box>}
         <Typography variant="caption" color="text.secondary" sx={{ mt: 2.5 }}>账号或项目权限有问题，请联系系统管理员。</Typography>
       </Box>
     </Paper>
