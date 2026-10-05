@@ -10,6 +10,7 @@ import P6ImpactMap from './P6ImpactMap'
 import { sameFactCutoff, taskEvidenceLink } from '../../utils/taskEvidenceContext'
 import { useUIContext } from '../../store/UIContext'
 import { withReturnContext } from '../../utils/returnContext'
+import ManagementAIPanel from '../home/ManagementAIPanel'
 
 const number = (value: number | null | undefined, suffix = '') => value == null || !Number.isFinite(value)
   ? '未取得' : `${value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}${suffix}`
@@ -152,6 +153,7 @@ export default function P6RiskPanel({ projectId, importId, taskId, asOf, factCut
         <Typography variant="body2">日期线性位置：{number(authority.planned_percent_reference, '%')}（参考）；计划曲线偏差、影响天数、完工预测均未取得。</Typography>
       </Stack></AccordionDetails>
     </Accordion>
+    <ManagementAIPanel key={scope} selection={{ project_id: projectId, as_of: data.as_of, fact_cutoff: data.fact_cutoff, p6_import_id: importId, p6_task_id: taskId }} title={`当前计划作业：${taskLabel(data)}`} returnTo={riskReturn} exactCutoff />
     {action?.scope === scope && <P6RiskActionDialog key={`${scope}:${action.title}`} contextKey={scope} title={action.title} measures={action.measures} sourceNote={action.sourceNote} workTaskIds={data.evidence_refs.work_task_ids} onClose={() => setAction(null)} onSaved={issue => { setAction(null); setSaved({ scope, id: issue.id }) }} onBusyChange={reportBusy} />}
   </Stack>
 }

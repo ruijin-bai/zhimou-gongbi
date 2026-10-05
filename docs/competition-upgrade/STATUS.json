@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U07b管理解释冻结后端子步验证通过，继续工作台接线/原生验证，随后U09b/U10b",
+  "current_task": "U07b管理工作台解释及原生5项通过；继续P6解释原生复核，随后U09b/U10b",
   "active_writer": "Codex (single writer)",
   "shared_ai_claim_budget_checks": {
     "status": "verified substep",
@@ -11,7 +11,7 @@
     "receipt": "output/playwright/upgrade-report-ai-real/2026-10-05T07-07-17-486Z/results.json",
     "scope": "actual-start day accounting plus pre-call policy check; no schema/business writes or true model accuracy claim"
   },
-  "next_action": "继续共享运行边界复核、U07b管理解释AIC5，随后U09b按需图像线索/自动扫描及U10b。真实模型和独立参与者尚未验证，其他软件工作继续",
+  "next_action": "完成选定P6版本解释的原生复核，再推进U09b按需图像候选/自动扫描和U10b综合评估。持续目标保持执行，真实模型/独立参与者/最终业务启用待核",
   "u07b_report_runs_checks": {
     "status": "report narrative software substep verified; management explanation and whole G2 pending",
     "backend": "87 passed / 1 existing conditional skip; original scope, frozen source and manual text assertions retained",
@@ -841,5 +841,13 @@
     "backend": "52 passed / 1 existing conditional skip; 5 management cases and retained quota/report/permission/P6/workbench assertions",
     "scope": "readonly frozen management context, selected Issue and exact P6 import/task, strict references and numeric guards; shared bounded run/cache/quota; viewer no raw inputs; no report/issue/actual writes",
     "limits": "local synthetic provider only; no actual accuracy/business or whole G2 acceptance"
+  },
+  "u07b_management_ui_checks": {
+    "status": "workbench software substep verified; selected P6 native pending",
+    "frontend": "166 units/types/full build passed; 217 reachable modules and 51 chunks without cycles",
+    "native": "5 passed at1440/390 actual isolated PG/API/UI; no homepage AI call, dropped response same-key recovery, frozen amounts/reports/issues unchanged, zero-attempt cache with original trace, viewer redaction/technician403, selected Issue original workflow, budget-off retains previous explanation and manual path; screenshots viewed",
+    "receipt": "output/playwright/upgrade-management-ai-real/2026-10-05T07-44-49-801Z/results.json",
+    "provider": "local synthetic HTTP protocol fixture only; no true model accuracy or actual cost claim",
+    "limits": "P6 selected import/task frozen service verified by backend; new P6 panel build passed but native path pending. U09b/U10b and independent labels not complete. Business DB unchanged"
   }
 }

@@ -11,6 +11,7 @@ import type { HomeView } from './GreetingBar'
 import CaptureQueues from './CaptureQueues'
 import CaptureClueQueue from './CaptureClueQueue'
 import ReturnToContext from '../common/ReturnToContext'
+import ManagementAIPanel from './ManagementAIPanel'
 
 const titles: Record<WorkbenchSection, string> = { summary: '产值概况', progress: '物理进度', attention: '重点事项', todos: '岗位待办', configuration: '后台配置缺口', reports: '近期报告', association: '后台待关联' }
 const pct = (value: string) => value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value
@@ -27,6 +28,7 @@ const WorkbenchPanel: React.FC<{ view: HomeView }> = ({ view }) => {
   const [snapshot, setSnapshot] = useState<{ scope: string; result: WorkbenchResult } | null>(null)
   const [pending, setPending] = useState<{ scope: string; sections: string[] }>({ scope: '', sections: [] })
   const [queryError, setQueryError] = useState(''), [now, setNow] = useState(Date.now())
+  const [explainIssue, setExplainIssue] = useState<{ scope: string; id: string; title: string; href: string } | null>(null)
   const current = snapshot?.scope === scope ? snapshot.result : null
   const modules = current?.modules || {}, loading = pending.scope === scope ? pending.sections : []
   const from = `/dashboard?${params}`
@@ -76,6 +78,7 @@ const WorkbenchPanel: React.FC<{ view: HomeView }> = ({ view }) => {
   const workRows = (items: WorkItem[] | undefined, empty: string) => items?.length ? items.map(item => <Box key={`${item.kind}:${item.id}`} sx={{ py: 1, borderBottom: 1, borderColor: 'divider', overflowWrap: 'anywhere' }}>
     <Typography fontWeight={600}>{item.title}</Typography><Typography variant="body2" color="text.secondary">{[item.reason, item.occurrence_date, item.owner_name ? `责任人：${item.owner_name}` : item.kind === 'issue' ? '责任待安排' : '', item.deadline ? `期限 ${item.deadline}` : ''].filter(Boolean).join(' · ')}</Typography>
     <Button size="small" onClick={() => go(item.href)}>{item.next_action}</Button>
+    {canReview && item.kind === 'issue' && <Button size="small" onClick={() => setExplainIssue({ scope, id: item.id, title: item.title, href: item.href })}>解释此事项</Button>}
   </Box>) : <Typography sx={{ py: 1 }} color="text.secondary">{empty}</Typography>
   const summary = modules.summary?.data, progress = modules.progress?.data, attention = modules.attention?.data, todos = modules.todos?.data, config = modules.configuration?.data, reports = modules.reports?.data
   const viewer = user?.role === 'viewer', documenter = user?.role === 'documenter', manager = user?.role === 'manager' || user?.role === 'admin'
@@ -104,6 +107,7 @@ const WorkbenchPanel: React.FC<{ view: HomeView }> = ({ view }) => {
     </Stack>{summary?.opening_cutoff && <Typography variant="caption">期初截至 {summary.opening_cutoff}；仅累加截点后净增量，历史明细不重复累计。</Typography>}
       {!!summary?.week_entries_without_price && <Typography variant="body2">本周有 {summary.week_entries_without_price} 条价格未核定记录，不能把已知部分当作完整产值。</Typography>}
       <Button size="small" onClick={() => go('/project-control/ledger?view=tasks')}>查看批准账本</Button></>)}
+    {current?.read_at && projectId && <ManagementAIPanel selection={{ project_id: projectId, as_of: current.as_of, fact_cutoff: current.fact_cutoff || current.read_at, issue_id: explainIssue?.scope === scope ? explainIssue.id : null }} title={explainIssue?.scope === scope ? explainIssue.title : '项目产值与物理进度概况'} returnTo={from} exactCutoff={!!cutoff} onClear={explainIssue?.scope === scope ? () => setExplainIssue(null) : undefined} onOpenSource={explainIssue?.scope === scope ? () => go(explainIssue.href) : undefined} />}
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: 2 }}>
       {panel('attention', <>{workRows(attention?.items, '当前队列无事项；不等同于现场安全')}<Typography variant="caption" color="text.secondary">当前办理状态 · 共 {attention?.total ?? '—'} 项</Typography><Button size="small" onClick={() => go('/issues')}>查看现场整改</Button></>)}
       {view !== 'field' && !viewer && !documenter ? panel('todos', workRows(todos?.items, '当前没有需本岗位办理的记录')) : null}
