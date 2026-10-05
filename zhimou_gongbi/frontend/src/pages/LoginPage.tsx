@@ -1,5 +1,5 @@
 /** LoginPage — 岗位工作台入口。 */
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Box, TextField, Button, Typography, Alert, InputAdornment, IconButton, Paper } from '@mui/material'
 import VisibilityIcon from '@mui/icons-material/Visibility'
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
@@ -7,6 +7,7 @@ import LoginIcon from '@mui/icons-material/Login'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { authApi, type DevAccount } from '../api/auth'
+import { DEV_LAST_KEY, DEV_NO_AUTO_KEY } from '../store/AuthContext'
 
 const ROLE_ORDER = ['leader', 'engineering', 'commercial', 'safety', 'field']
 const roleRank = (a: DevAccount) => { const i = ROLE_ORDER.indexOf(a.workbench_role || ''); return i < 0 ? ROLE_ORDER.length : i }
@@ -42,8 +43,22 @@ const LoginPage: React.FC = () => {
   const handleLogin = () => doLogin(username, password)
 
   // 开发期角色快捷登录：后端未开启时接口 404，这里静默不显示
+  const autoTried = useRef(false)
   useEffect(() => {
-    authApi.devAccounts().then((r) => setDevAccounts([...r.data].sort((a, b) => roleRank(a) - roleRank(b) || a.username.localeCompare(b.username)))).catch(() => setDevAccounts([]))
+    authApi.devAccounts().then((r) => {
+      const rows = [...r.data].sort((a, b) => roleRank(a) - roleRank(b) || a.username.localeCompare(b.username))
+      setDevAccounts(rows)
+      // 开发期自动登录：接口开启且有仿真账号时，直接以上次所选角色（默认排第一的角色）进入；手动退出后暂停
+      let skip = false
+      try { skip = sessionStorage.getItem(DEV_NO_AUTO_KEY) === '1' } catch { /* ignore */ }
+      if (rows.length && !skip && !autoTried.current) {
+        autoTried.current = true
+        let last = ''
+        try { last = localStorage.getItem(DEV_LAST_KEY) || '' } catch { /* ignore */ }
+        doDevLogin((rows.find((a) => a.username === last) || rows[0]).username)
+      }
+    }).catch(() => setDevAccounts([]))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const goNext = () => {
