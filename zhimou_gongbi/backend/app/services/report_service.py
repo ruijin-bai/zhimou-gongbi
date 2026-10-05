@@ -28,14 +28,13 @@ from app.utils.date_utils import (
     get_month_string,
     get_week_range,
     parse_date,
+    require_iso_week_start,
 )
 from app.utils.resource_aggregate import (
-    aggregate_materials,
-    aggregate_personnel,
-    format_machinery,
     machinery_stats,
 )
 from app.services.report_ledger_service import ReportLedgerService, METRIC_VERSION
+from app.utils.resource_observations import format_observations, material_kind
 
 logger = logging.getLogger(__name__)
 REPORT_METRIC_VERSION = METRIC_VERSION
@@ -1157,8 +1156,12 @@ class ReportService:
         as_of: Optional[date] = None, fact_cutoff: Optional[datetime] = None,
     ) -> dict:
         """生成周报草稿（聚合指定周日报；workpoint_id 为空=项目级汇总；regenerate=True 覆盖重算）"""
-        start_date = parse_date(week_start)
+        start_date = require_iso_week_start(parse_date(week_start))
         end_date = get_week_range(start_date)[1]
+
+        effective_as_of = as_of or end_date
+        if not start_date <= effective_as_of <= end_date:
+            raise ValidationException("as_of 必须在报告期间内")
 
         # 确定项目：指定分项 → 取所属项目；否则项目级（workpoint_id=None）用传入 project_id
         is_project_level = not workpoint_id
@@ -1202,21 +1205,19 @@ class ReportService:
             await db.delete(existing_report)
             await db.flush()
 
-        effective_as_of = as_of or end_date
-        if effective_as_of > end_date:
-            raise ValidationException("as_of 不能晚于报告期间结束日")
         ledger = await ReportLedgerService.capture(db, project_id=project_id, workpoint_id=workpoint_id,
             start_date=start_date, as_of=effective_as_of, fact_cutoff=fact_cutoff)
         cutoff = datetime.fromisoformat(ledger["scope"]["fact_cutoff"])
         logs = await ReportLedgerService.approved_logs(db, project_id=project_id, workpoint_id=workpoint_id,
             start_date=start_date, as_of=effective_as_of, fact_cutoff=cutoff)
 
-        # 聚合：文本栏目保留明细，人员/机械/材料走真汇总（分号拼接等于把加法丢给读者）
+        # 可选资源保留逐条观察，不推算人天、台班或唯一设备数。
         progress_parts = [f"{log.date.isoformat()}: {log.completion or '无记录'}" for log in logs]
-        personnel_summary = aggregate_personnel(logs)
-        m_stats = machinery_stats(logs)
-        machinery_summary = format_machinery(m_stats)
-        materials_summary, materials_kind = aggregate_materials(log.materials for log in logs)
+        observations = ledger["resource_observations"]
+        personnel_summary = format_observations(observations, "personnel")
+        machinery_summary = format_observations(observations, "machinery")
+        materials_summary = format_observations(observations, "materials")
+        materials_kind = material_kind(observations)
         issues_parts = [f"{log.date.isoformat()}: {log.issues}" for log in logs if log.issues and log.issues != "无"]
         next_plans = [log.next_day_plan for log in logs if log.next_day_plan and log.next_day_plan != "待补充"]
 
@@ -1226,8 +1227,8 @@ class ReportService:
         )
 
         metrics = ReportLedgerService.metrics(ledger)
-        total_person_days = sum((log.personnel_count or 0) for log in logs)
-        total_machinery_days = m_stats["total_shifts"] if m_stats else None
+        total_person_days = observations["person_days"]
+        total_machinery_days = observations["machinery_shifts"]
         total_quantity, qty_unit = metrics["total_quantity"], metrics["quantity_unit"]
         total_output_value = metrics["total_output_value"]
         cumulative_qty = metrics["cumulative_quantity"]
@@ -1255,8 +1256,8 @@ class ReportService:
             issues_summary=_compose_issues(issues_bd, issues_parts),
             next_week_plan="；".join(dict.fromkeys(next_plans)) if next_plans else "待制定",
             # 结构化汇总字段
-            total_person_days=total_person_days or None,
-            total_machinery_days=total_machinery_days or None,
+            total_person_days=total_person_days,
+            total_machinery_days=total_machinery_days,
             total_quantity=round(total_quantity, 3) if total_quantity is not None else None,
             quantity_unit=qty_unit,
             total_output_value=round(total_output_value, 2) if total_output_value is not None else None,
@@ -1316,7 +1317,7 @@ class ReportService:
         """
         from app.models.production_plan import WeeklyPlanTask
 
-        start = parse_date(week_start)
+        start = require_iso_week_start(parse_date(week_start))
         end = get_week_range(start)[1]
 
         log_wps = set(
@@ -1541,6 +1542,10 @@ class ReportService:
         start_date = parse_date(f"{year}-{mon}-01")
         _, end_date = get_month_range(start_date)
 
+        effective_as_of = as_of or end_date
+        if not start_date <= effective_as_of <= end_date:
+            raise ValidationException("as_of 必须在报告期间内")
+
         # 确定项目：指定分项 → 取所属项目；否则项目级用传入 project_id
         is_project_level = not workpoint_id
         if is_project_level:
@@ -1583,9 +1588,6 @@ class ReportService:
             await db.delete(existing_report)
             await db.flush()
 
-        effective_as_of = as_of or end_date
-        if effective_as_of > end_date:
-            raise ValidationException("as_of 不能晚于报告期间结束日")
         # 月报冻结下月参考计划；正文只读取该版快照。
         ledger = await ReportLedgerService.capture(db, project_id=project_id, workpoint_id=workpoint_id,
             start_date=start_date, as_of=effective_as_of, fact_cutoff=fact_cutoff, next_month_after=end_date)
@@ -1595,10 +1597,11 @@ class ReportService:
 
         # 聚合：文本栏目保留明细，人员/机械/材料走真汇总
         progress_parts = [f"第{log.date.day}天: {log.completion or '无记录'}" for log in logs]
-        personnel_summary = aggregate_personnel(logs)
-        m_stats = machinery_stats(logs)
-        machinery_summary = format_machinery(m_stats)
-        materials_summary, materials_kind = aggregate_materials(log.materials for log in logs)
+        observations = ledger["resource_observations"]
+        personnel_summary = format_observations(observations, "personnel")
+        machinery_summary = format_observations(observations, "machinery")
+        materials_summary = format_observations(observations, "materials")
+        materials_kind = material_kind(observations)
         issues_parts = [f"第{log.date.day}天: {log.issues}" for log in logs if log.issues and log.issues != "无"]
 
         # 问题台账（Issue 实体）：本月新增 / 本期销项 / 期末遗留 + 逐条清单
@@ -1607,8 +1610,8 @@ class ReportService:
         )
 
         metrics = ReportLedgerService.metrics(ledger)
-        total_person_days = sum((log.personnel_count or 0) for log in logs)
-        total_machinery_days = m_stats["total_shifts"] if m_stats else None
+        total_person_days = observations["person_days"]
+        total_machinery_days = observations["machinery_shifts"]
         total_quantity, qty_unit = metrics["total_quantity"], metrics["quantity_unit"]
         total_output_value = metrics["total_output_value"]
         cumulative_qty = metrics["cumulative_quantity"]
@@ -1635,8 +1638,8 @@ class ReportService:
             materials_kind=materials_kind,
             issues_summary=_compose_issues(issues_bd, issues_parts),
             next_month_plan=next_month_plan,
-            total_person_days=total_person_days or None,
-            total_machinery_days=total_machinery_days or None,
+            total_person_days=total_person_days,
+            total_machinery_days=total_machinery_days,
             total_quantity=round(total_quantity, 3) if total_quantity is not None else None,
             quantity_unit=qty_unit,
             total_output_value=round(total_output_value, 2) if total_output_value is not None else None,
@@ -1739,6 +1742,8 @@ def _weekly_to_dict(r: WeeklyReport) -> dict:
         "id": str(r.id),
         "project_id": str(r.project_id) if r.project_id else None,
         "week_start": r.week_start.isoformat() if r.week_start else None,
+        "period_basis": "legacy_period" if r.week_start and r.week_start.weekday() else "iso_week",
+        "canonical_week_start": get_week_range(r.week_start)[0].isoformat() if r.week_start else None,
         "week_end": r.week_end.isoformat() if r.week_end else None,
         "workpoint_id": str(r.workpoint_id) if r.workpoint_id else None,
         "progress": r.progress,
@@ -1782,6 +1787,8 @@ def _weekly_to_dict(r: WeeklyReport) -> dict:
         "source_state": r.source_state,
         "metric_version": r.metric_version,
         "ledger_snapshot": r.ledger_snapshot,
+        "resource_observations": (r.ledger_snapshot or {}).get("resource_observations"),
+        "resource_policy": "resource-observations-v1" if (r.ledger_snapshot or {}).get("resource_observations") else "legacy_resource_counts",
         "as_of": r.as_of.isoformat() if r.as_of else None,
         "fact_cutoff": r.fact_cutoff.isoformat() if r.fact_cutoff else None,
         "source_cutoff_at": r.source_cutoff_at.isoformat() if r.source_cutoff_at else None,
@@ -1866,6 +1873,8 @@ def _monthly_to_dict(r: MonthlyReport) -> dict:
         "source_state": r.source_state,
         "metric_version": r.metric_version,
         "ledger_snapshot": r.ledger_snapshot,
+        "resource_observations": (r.ledger_snapshot or {}).get("resource_observations"),
+        "resource_policy": "resource-observations-v1" if (r.ledger_snapshot or {}).get("resource_observations") else "legacy_resource_counts",
         "as_of": r.as_of.isoformat() if r.as_of else None,
         "fact_cutoff": r.fact_cutoff.isoformat() if r.fact_cutoff else None,
         "source_cutoff_at": r.source_cutoff_at.isoformat() if r.source_cutoff_at else None,

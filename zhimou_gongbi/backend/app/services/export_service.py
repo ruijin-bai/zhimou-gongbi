@@ -31,6 +31,11 @@ def _report_currency(report):
     return amounts[0]["currency"] if len(amounts) == 1 else "币种分组见明细" if amounts else "币种未记录"
 
 
+def _report_resource_basis(report):
+    observations = (report.ledger_snapshot or {}).get("resource_observations")
+    return observations["basis"] if observations else "历史资源计数口径保留；原人天/台班总数未经人员、设备身份及工时或班次核验。"
+
+
 class ExportService:
     """导出服务"""
 
@@ -290,7 +295,8 @@ class ExportService:
             if not is_project_level else "项目级不计算占比（合同额口径常不完整）",
             "合同产值", (f"¥{contract_value:,.2f}" if contract_value else "-") if not is_project_level else "-",
         ])
-        ws.append(["人员投入合计", f"{report.total_person_days or 0} 人天", "机械台班合计", f"{report.total_machinery_days or 0} 个"])
+        ws.append(["人员投入合计", f"{_report_number(report.total_person_days)} 人天", "机械台班合计", f"{_report_number(report.total_machinery_days)} 个"])
+        ws.append(["资源口径", _report_resource_basis(report)])
         ws.append([])
 
         # 计划兑现
@@ -551,7 +557,8 @@ class ExportService:
         output = io.BytesIO()
         doc = SimpleDocTemplate(output, pagesize=A4, topMargin=18*mm, bottomMargin=18*mm)
         styles = getSampleStyleSheet()
-        section_style = ParagraphStyle("Section", parent=styles["Normal"], fontName=font_name, fontSize=12, spaceAfter=6)
+        section_style = ParagraphStyle("Section", parent=styles["Normal"], fontName=font_name,
+            fontSize=11, leading=16, spaceAfter=8, wordWrap="CJK")
 
         ctx = await _get_report_context(db, report.project_id, report.workpoint_id)
 
@@ -560,7 +567,8 @@ class ExportService:
 
         # 结构化汇总表（从日报汇总）
         _add_summary_table(elements, [
-            ["总人天", f"{report.total_person_days or 0}", "总机械台班", f"{report.total_machinery_days or 0}"],
+            ["总人天", f"{_report_number(report.total_person_days)}", "总机械台班", f"{_report_number(report.total_machinery_days)}"],
+            ["资源口径", _report_resource_basis(report), "", ""],
             ["累计工程量", f"{_report_number(report.total_quantity)} {report.quantity_unit or ''}", "累计产值", f"{_report_number(report.total_output_value)} {_report_currency(report)}"],
             ["完成度", f"{report.completion_percent or '-'}%", "", ""],
         ], styles, font_name)
@@ -573,7 +581,8 @@ class ExportService:
             ("问题汇总", report.issues_summary),
             ("下周计划", report.next_week_plan),
         ]:
-            elements.append(Paragraph(f"<b>{xml_escape(label)}:</b> {xml_escape(value or '-')}", section_style))
+            body = xml_escape(value or "-").replace("\n", "<br/>")
+            elements.append(Paragraph(f"<b>{xml_escape(label)}:</b> {body}", section_style))
 
         _add_signatures(elements, styles, font_name)
 
@@ -598,7 +607,8 @@ class ExportService:
         output = io.BytesIO()
         doc = SimpleDocTemplate(output, pagesize=A4, topMargin=18*mm, bottomMargin=18*mm)
         styles = getSampleStyleSheet()
-        section_style = ParagraphStyle("Section", parent=styles["Normal"], fontName=font_name, fontSize=12, spaceAfter=6)
+        section_style = ParagraphStyle("Section", parent=styles["Normal"], fontName=font_name,
+            fontSize=11, leading=16, spaceAfter=8, wordWrap="CJK")
 
         ctx = await _get_report_context(db, report.project_id, report.workpoint_id)
 
@@ -606,7 +616,8 @@ class ExportService:
         _add_doc_header(elements, "施 工 月 报", f"月份：{report.month}", ctx, styles, font_name)
 
         _add_summary_table(elements, [
-            ["总人天", f"{report.total_person_days or 0}", "总机械台班", f"{report.total_machinery_days or 0}"],
+            ["总人天", f"{_report_number(report.total_person_days)}", "总机械台班", f"{_report_number(report.total_machinery_days)}"],
+            ["资源口径", _report_resource_basis(report), "", ""],
             ["累计工程量", f"{_report_number(report.total_quantity)} {report.quantity_unit or ''}", "累计产值", f"{_report_number(report.total_output_value)} {_report_currency(report)}"],
             ["完成度", f"{report.completion_percent or '-'}%", "", ""],
         ], styles, font_name)
@@ -619,7 +630,8 @@ class ExportService:
             ("问题汇总", report.issues_summary),
             ("下月计划", report.next_month_plan),
         ]:
-            elements.append(Paragraph(f"<b>{xml_escape(label)}:</b> {xml_escape(value or '-')}", section_style))
+            body = xml_escape(value or "-").replace("\n", "<br/>")
+            elements.append(Paragraph(f"<b>{xml_escape(label)}:</b> {body}", section_style))
 
         _add_signatures(elements, styles, font_name)
 
@@ -788,9 +800,13 @@ def _add_summary_table(elements, rows: list, styles, font_name) -> None:
     """结构化汇总表（rows: [[label, value, label, value], ...]）"""
     from reportlab.lib.units import mm
     from reportlab.lib import colors
-    from reportlab.platypus import Table, TableStyle, Spacer
+    from reportlab.platypus import Table, TableStyle, Spacer, Paragraph
+    from reportlab.lib.styles import ParagraphStyle
 
-    t = Table(rows, colWidths=[32 * mm, 62 * mm, 32 * mm, 62 * mm])
+    cell_style = ParagraphStyle("SummaryCell", parent=styles["Normal"], fontName=font_name,
+        fontSize=9, leading=12, wordWrap="CJK")
+    cells = [[Paragraph(xml_escape(str(cell)), cell_style) for cell in row] for row in rows]
+    t = Table(cells, colWidths=[32 * mm, 62 * mm, 32 * mm, 62 * mm])
     t.setStyle(TableStyle([
         ("FONTNAME", (0, 0), (-1, -1), font_name),
         ("FONTSIZE", (0, 0), (-1, -1), 9),

@@ -1,7 +1,7 @@
 """周报/月报 Schema"""
 from datetime import date, datetime
 from typing import Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.report import ReportStatus
 
@@ -19,6 +19,12 @@ class WeeklyReportGenerate(BaseModel):
     workpoint_id: Optional[str] = None
     project_id: Optional[str] = None
     regenerate: bool = False  # 已存在时是否覆盖重算（日报补充后刷新）
+
+    @field_validator("week_start")
+    @classmethod
+    def canonical_week(cls, value):
+        from app.utils.date_utils import require_iso_week_start
+        return require_iso_week_start(value)
 
 
 class WeeklyReportUpdate(BaseModel):

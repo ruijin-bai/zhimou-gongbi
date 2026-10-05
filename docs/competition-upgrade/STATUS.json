@@ -2,7 +2,7 @@
   "schema_version": 2,
   "updated_at": "2026-10-05",
   "phase": "competition_product_deepening",
-  "current_task": "U07a工作台/后台关联软件验证通过；继续U08产值主报与期初来源",
+  "current_task": "U08期间与资源观察子步软件验证通过；继续产值主报/期初冻结来源",
   "active_writer": "Codex (single writer)",
   "next_action": "完成产值主报的期间口径、历史期初与净增量、冻结来源和导出对账；再推进U09a及G2，目标保持active",
   "next_upgrade_design": {
@@ -599,8 +599,8 @@
       "A08": "U06 physical calculation contracts passed: 64/78/-14pp, missing task full null/known80% coverage60%, exact plan date versus later current actual, zero/negative/over-target, immutable cutoff/revisions and opening quantity semantics. Milestone/float/automatic warning U09 and frontend integration pending",
       "A09": "Capture/workbench/report role and project isolation, viewer write/raw association/draft report read denial and independent diary approval passed; final full-scope issue/AI matrix pending",
       "A10": "not_run",
-      "A11": "not_run",
-      "A12": "not_run",
+      "A11": "ISO Monday 422 with canonical week/year boundary and legacy read metadata passed; existing UI canonical helper retained. Cross-month value report/opening integration pending U08",
+      "A12": "Backend per-record optional resources/zero versus null/same-day overlap/mixed structured and text, frozen source and Excel/PDF unknown semantics passed; old report values preserved with legacy resource basis. Final report UI drilldown follows U08",
       "A13": "not_run",
       "A14": "not_run",
       "A15": "not_run",
@@ -705,6 +705,14 @@
       "initial_failures": "Test ORM fixture supplied str instead of enum; changed to actual enum. Confirmed price test actor was project_manager without P6 manage; set isolated actor manager. Browser percent retained source decimal zeros; display now trims only trailing zeros. Repeated runs preserve older pending rows/locked submitted reports; per-run labels and ordinary revisions prevent ambiguous selectors or overwriting frozen reports. Unknown workbench calls added to old mock receiver without weakening its unexpected-request assertion.",
       "limits": "No field timing/device/model/business verification. Current issue queue is live; not a historic frozen state. Node/float/automatic warning enrichment U09, manual clue consumer U09a and value-first report/history freeze U08 remain pending. Final business import disabled. No production mutation/push/merge/deploy.",
       "business_database_modified": false
+    },
+    "u08_period_resource_checks": {
+      "status": "implemented_verified_substep; full value report and UI consumption pending",
+      "scope": "ISO Monday guard/schema/service/bulk; invalid as_of preserves drafts; optional per-record resource observations freeze, zero versus null, mixed inputs preserved, no inferred person-days/equipment shifts; old values and legacy basis retained",
+      "backend": "118 related report/source/correction/narrative/legacy-resource regression passed; latest 30 generation/export/mainline regressions passed",
+      "exports": "weekly/monthly isolated PDF generated, Poppler rendered and both pages visually checked; Excel null remains unknown; Chinese wrapping and line spacing fixed",
+      "evidence": "output/pdf/u08-resource-contract/weekly.pdf; monthly.pdf; weekly-final-1.png; monthly-final-1.png (isolated synthetic only)",
+      "limits": "Value-first report, opening/history/capture/progress sources and actual API/PG/UI mainline integration still in progress; no live DB mutation/migration/provider calls"
     }
   }
 }

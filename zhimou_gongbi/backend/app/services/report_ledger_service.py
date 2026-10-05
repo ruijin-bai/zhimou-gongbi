@@ -16,6 +16,7 @@ from app.models.workpoint import Workpoint
 from app.models.issue import Issue
 from app.models.production_plan import WeeklyPlanTask
 from app.services.ledger_statistics_service import LedgerStatisticsService
+from app.utils.resource_observations import observe_resources, format_observations, material_kind
 
 METRIC_VERSION = "report-ledger-v2"
 SOURCE_MODELS = {"daily_log": DailyLog, "image": SiteImage, "actual_entry": ActualEntry,
@@ -164,7 +165,8 @@ class ReportLedgerService:
             "period": current, "cumulative": cumulative, "previous_period": previous,
             "p6": p6, "task_configuration": configs, "records": records,
             "next_month_plan_ids": [str(plan.id) for plan in next_plans],
-            "resource_basis": "本期当前已批准日报；历史无批准时间者仅作来源待核记录，不纳入正式账本量值。",
+            "resource_observations": observe_resources(logs),
+            "resource_basis": "逐条已批准日报观察；无身份、工时或班次依据，不合计人天/台班。历史无批准时间者仅作来源待核记录。",
             "missing_sources": [{"source_kind": "image", "source_id": i} for i in sorted(image_ids - {str(image.id) for image in images})],
             "limits": ["批准实绩不等于业主计量认证、支付或结算。", "金额按币种/来源分组；缺价条目单列，未知不补零。"]})
         snapshot["content_sha256"] = content_digest(snapshot)
@@ -241,7 +243,7 @@ class ReportLedgerService:
             if stats.get("approved_logs_without_ledger"):
                 lines.append(f"【{label}旧批准未入账】{len(stats['approved_logs_without_ledger'])} 份单列，不回填、不并入量值。")
         lines.append("【P6计划对照】" + ("按确认施工任务及分配比例，详见冻结明细；日期线性百分比仅为参考。" if snapshot["p6"].get("items") else "缺可用计划或明确关联，计划偏差未知。"))
-        lines.append("【人天与文字依据】" + snapshot["resource_basis"])
+        lines.append("【可选资源与文字依据】" + snapshot["resource_basis"])
         lines.extend(f"{log.date.isoformat()}: {log.completion or '无记录'}" for log in logs)
         return "\n".join(lines)
 
@@ -252,7 +254,6 @@ class ReportLedgerService:
         wp_ids = {str(log.workpoint_id) for log in logs} | {tasks[row["work_task_id"]]["workpoint_id"] for row in rows
             if row["work_task_id"] in tasks and row["occurrence_date"] >= snapshot["scope"]["start_date"]}
         names = {str(point.id): point.name for point in (await db.execute(select(Workpoint).where(Workpoint.id.in_(wp_ids)))).scalars()}
-        from app.utils.resource_aggregate import machinery_stats
         items = []
         for wp_id in sorted(wp_ids):
             wp_logs = [log for log in logs if str(log.workpoint_id) == wp_id]
@@ -263,10 +264,10 @@ class ReportLedgerService:
                            "evidence_image_ids": json.loads(row["evidence_image_ids"] or "[]")} for row in selected]
             stats = json_value(LedgerStatisticsService.summarize_rows(normalized))
             metrics = scalar(stats)
-            machines = machinery_stats(wp_logs)
+            observations = observe_resources(wp_logs)
             items.append({"workpoint_id": wp_id, "name": names.get(wp_id, "未命名分项"),
                 "log_days": len({log.date for log in wp_logs}), "log_count": len(wp_logs),
-                "person_days": sum(int(log.personnel_count or 0) for log in wp_logs), "machinery_shifts": machines["total_shifts"] if machines else None,
+                "person_days": None, "machinery_shifts": None, "resource_observations": observations,
                 "quantity": json_value(metrics["quantity"]), "unit": metrics["unit"], "output_value": json_value(metrics["amount"]),
                 "currency": metrics["currency"], "actuals": stats["actuals"], "amounts": stats["amounts"],
                 "completion_percent": None, "plan_target_quantity": None, "plan_rate": None,
@@ -286,7 +287,6 @@ class ReportLedgerService:
         """仅用于更正自动修订；人工普通修订不走这里、不换来源口径。"""
         from app.services.report_service import ReportService, _source_snapshot, _compose_issues, _data_completeness
         from app.utils.date_utils import get_month_range
-        from app.utils.resource_aggregate import aggregate_materials, aggregate_personnel, machinery_stats, format_machinery
         start = report.week_start if report_kind == "weekly" else date.fromisoformat(f"{report.month}-01")
         end = report.week_end if report_kind == "weekly" else get_month_range(start)[1]
         as_of = report.as_of or end
@@ -302,12 +302,13 @@ class ReportLedgerService:
             as_of=as_of, fact_cutoff=fact_cutoff)
         for key, value in ReportLedgerService.metrics(snapshot).items():
             setattr(report, key, value)
-        machines = machinery_stats(logs)
-        report.total_person_days = sum(int(log.personnel_count or 0) for log in logs) if logs else None
-        report.total_machinery_days = machines["total_shifts"] if machines else None
-        report.personnel_summary = aggregate_personnel(logs)
-        report.machinery_summary = format_machinery(machines)
-        report.materials_summary, report.materials_kind = aggregate_materials(log.materials for log in logs)
+        observations = snapshot["resource_observations"]
+        report.total_person_days = observations["person_days"]
+        report.total_machinery_days = observations["machinery_shifts"]
+        report.personnel_summary = format_observations(observations, "personnel")
+        report.machinery_summary = format_observations(observations, "machinery")
+        report.materials_summary = format_observations(observations, "materials")
+        report.materials_kind = material_kind(observations)
         report.progress = ReportLedgerService.progress(snapshot, logs)
         workpoint_id = str(report.workpoint_id) if report.workpoint_id else None
         issues = await ReportService._issue_breakdown(db, str(report.project_id), workpoint_id, start, as_of, fact_cutoff=fact_cutoff)

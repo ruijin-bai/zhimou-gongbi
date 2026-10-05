@@ -17,6 +17,18 @@ def get_week_range(d: date) -> Tuple[date, date]:
     return monday, sunday
 
 
+def require_iso_week_start(d: date) -> date:
+    """Reject ambiguous new periods; do not silently normalize persisted reports."""
+    if d.weekday() != 0:
+        from app.core.exceptions import ValidationException
+        monday, sunday = get_week_range(d)
+        iso_year, iso_week, _ = monday.isocalendar()
+        raise ValidationException("新周报必须使用ISO自然周的周一起点", data={
+            "canonical_week_start": monday.isoformat(), "canonical_week_end": sunday.isoformat(),
+            "iso_year": iso_year, "iso_week": iso_week})
+    return d
+
+
 def get_month_range(d: date) -> Tuple[date, date]:
     """获取自然月范围
 
