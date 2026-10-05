@@ -137,7 +137,9 @@ class TaskConfigurationService:
                 has_entry = await db.scalar(select(ActualEntry.id).where(ActualEntry.work_task_id == task.id).limit(1))
                 from app.models.historical_value import OpeningTaskQuantity
                 has_opening = await db.scalar(select(OpeningTaskQuantity.id).where(OpeningTaskQuantity.work_task_id == task.id).limit(1))
-                if has_entry or has_opening:
+                from app.models.progress_basis import TaskProgressWeight
+                has_progress = await db.scalar(select(TaskProgressWeight.id).where(TaskProgressWeight.work_task_id == task.id).limit(1))
+                if has_entry or has_opening or has_progress:
                     raise ConflictException("已有实绩的任务不能改计量单位；请新建任务，原账本保留")
         async with db.begin_nested():
             for field, value in patch.items():

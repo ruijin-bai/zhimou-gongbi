@@ -552,7 +552,7 @@
       },
       {
         "id": "U06",
-        "status": "pending"
+        "status": "deterministic_progress_backend_verified; configuration_UI_and_P6_report_consumers_in_progress"
       },
       {
         "id": "U07a",
@@ -596,7 +596,7 @@
       "A05": "offline account/project scoped drafts and refresh/retry passed; dev test excludes cold-start service worker",
       "A06": "not_run",
       "A07": "pricing/P6 backend contracts passed: 80*(10*.75+12*.25)=840; incomplete share/null amount, mixed currency and wrong dimensions refused, frozen revisions/reversal and real pricing UI passed; historical extension in progress",
-      "A08": "not_run",
+      "A08": "U06 physical calculation contracts passed: 64/78/-14pp, missing task full null/known80% coverage60%, exact plan date versus later current actual, zero/negative/over-target, immutable cutoff/revisions and opening quantity semantics. Milestone/float/automatic warning U09 and frontend integration pending",
       "A09": "not_run",
       "A10": "not_run",
       "A11": "not_run",
@@ -605,7 +605,7 @@
       "A14": "not_run",
       "A15": "not_run",
       "A17": "not_run",
-      "A18": "047/048/049/050 dedicated PG migrations preserve all old rows; clean rollback passed, used rollback refused; progress migration/final scope acceptance pending",
+      "A18": "047/048/049/050/051 dedicated PG migrations preserve all old rows; clean rollback passed and used rollback refused; final scope acceptance pending",
       "A19": "source parser, read-only API, persisted isolated original import and concurrent same-key replay passed; year/month/week retained, no historical diaries/photos/approvals; frontend/report integration pending",
       "A20": "backend and real isolated PG passed: opening 100 + post-cutoff 10 = 110; overlap excluded, correction net preserved, annual separate, unknown opening quantity not zero; report/UI consumers pending",
       "A21": "not_run"
@@ -682,6 +682,13 @@
       "real_ui": "2 passed at 1440/390 against real isolated PG/API: original workbook preview, explicit USD mapping and one quantity task link, lost durable stage response retries same batch, default activation off403, raw viewer403, mobile persisted source periods/conflicts readback and no page overflow; screenshots visually reviewed. output/playwright/upgrade-history-real/2026-10-05T02-22-01-172Z/results.json",
       "initial_failures": "Actual StrictMode initial read left busy state; superseded cancelled read now starts fresh. Binary multipart response-loss fixture cannot replay Chromium file-backed body via route.fetch; now pauses native response with CDP after original upload rather than synthesizing business response.",
       "limits": "Final business activation remains off, currency and original LOT1 weekly/cumulative resolution await business review. Enabled activation UI will be covered in final isolated report/mainline integration. No production migration/import.",
+      "business_database_modified": false
+    },
+    "u06_backend_checks": {
+      "backend": "73 related regressions passed/1 existing admin skip; final 5 progress contracts passed; missing weights cannot block value report",
+      "postgres": "050→051 all old fields/rows equal, clean downgrade passed/used refused; project lock concurrent new bases one accepted/one conflict, same-key retries same version; output/upgrade/u06-progress-pg.json",
+      "semantics": "Physical manual work points/budget hours separate price. Target/unit/curve/confirmed actor frozen. Source plan quantity points only, monotonic and bounded; latest complete common point compares same-date actuals, never linear interpolation. Opening included once; missing opening quantity unknown. Future-effective replacement preserves previous business dates and old knowledge cutoff.",
+      "limits": "Configuration/reading UI, P6 node/float consumers, management workspace, value reports and final browser scope acceptance remain pending. No production migration.",
       "business_database_modified": false
     }
   }

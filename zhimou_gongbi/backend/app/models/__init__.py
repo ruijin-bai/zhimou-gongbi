@@ -35,6 +35,7 @@ from app.models.measure_decision import MeasureDecision, MeasureDecisionReview
 from app.models.capture_record import CaptureRecord, CaptureItem, CaptureRevision, CaptureRequestReceipt
 from app.models.task_pricing import TaskPricingVersion, TaskPriceComponent
 from app.models.historical_value import HistoricalImportBatch, HistoricalPeriodValue, OpeningBalance, OpeningTaskQuantity
+from app.models.progress_basis import ProgressBasisVersion, TaskProgressWeight, PlanQuantityPoint
 
 __all__ = [
     "Base",
