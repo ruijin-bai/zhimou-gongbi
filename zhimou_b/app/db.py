@@ -9,8 +9,10 @@ from datetime import datetime, timezone
 from typing import Any, Iterable, Iterator
 
 from .config import settings
+from .roles import ROLES
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
+_ROLE_CHECK = ",".join(f"'{r}'" for r in ROLES)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (
@@ -24,13 +26,14 @@ CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY,
     username TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('tech','manager','leader','admin')),
+    role TEXT NOT NULL CHECK (role IN (__ROLES__)),
     password_hash TEXT NOT NULL,
     project_id INTEGER REFERENCES projects(id),
     wbs_scope TEXT NOT NULL DEFAULT '',
     email TEXT NOT NULL DEFAULT '',
     active INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    company TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS p6_imports (
     id INTEGER PRIMARY KEY,
@@ -312,6 +315,8 @@ CREATE TABLE IF NOT EXISTS forecasts (
     created_at TEXT NOT NULL
 );"""
 
+SCHEMA = SCHEMA.replace("__ROLES__", _ROLE_CHECK)
+
 _init_lock = threading.Lock()
 _initialized = False
 
@@ -412,6 +417,25 @@ def _migrate(conn: sqlite3.Connection) -> None:
             INSERT INTO logs_v3 ({", ".join(cols)}) SELECT {", ".join(cols)} FROM logs;
             DROP TABLE logs;
             ALTER TABLE logs_v3 RENAME TO logs;
+            COMMIT;""")
+        conn.execute("PRAGMA legacy_alter_table=OFF")
+        conn.execute("PRAGMA foreign_keys=ON")
+        ver = 3
+    if ver < 4:
+        # 8 个业务角色 + 分包单位名称：放宽角色约束并增加 company，需重建 users 表
+        conn.execute("PRAGMA foreign_keys=OFF")
+        conn.execute("PRAGMA legacy_alter_table=ON")
+        conn.executescript(f"""
+            BEGIN;
+            CREATE TABLE users_v4 (
+                id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+                role TEXT NOT NULL CHECK (role IN ({_ROLE_CHECK})), password_hash TEXT NOT NULL,
+                project_id INTEGER REFERENCES projects(id), wbs_scope TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '',
+                active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, company TEXT NOT NULL DEFAULT '');
+            INSERT INTO users_v4 (id, username, name, role, password_hash, project_id, wbs_scope, email, active, created_at)
+                SELECT id, username, name, role, password_hash, project_id, wbs_scope, email, active, created_at FROM users;
+            DROP TABLE users;
+            ALTER TABLE users_v4 RENAME TO users;
             COMMIT;""")
         conn.execute("PRAGMA legacy_alter_table=OFF")
         conn.execute("PRAGMA foreign_keys=ON")

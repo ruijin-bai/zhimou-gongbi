@@ -1,10 +1,10 @@
-/* 领导驾驶舱 / 大屏：只看数据与现状，不操作。每分钟自动刷新。 */
+/* 领导项目总览 / 全屏展示：只看数据与现状，不操作。每分钟自动刷新。 */
 const Cockpit = {
   components: { BarChart },
   template: `<div :class="['cockpit', full ? 'full' : '']" v-if="d">
-  <div class="row between wrap mb"><div><h1>{{ d.project.name }}</h1><div class="small muted">项目驾驶舱 · {{ d.kpis.day }}<span v-if="d.kpis.p6"> · P6 数据日期 {{ d.kpis.p6.data_date }}</span>
+  <div class="row between wrap mb"><div><h1>{{ d.project.name }}</h1><div class="small muted">项目总览 · {{ d.kpis.day }}<span v-if="d.kpis.p6"> · P6 数据日期 {{ d.kpis.p6.data_date }}</span>
       <span v-if="sim" class="chip yellow" style="margin-left:6px">仿真数据</span></div></div>
-    <div class="row"><button class="btn sm" @click="toggleFull">{{ full ? '退出大屏' : '大屏' }}</button><button class="btn sm" v-if="!full" @click="go(isTech() ? 'home' : 'work')">返回</button></div></div>
+    <div class="row"><button class="btn sm" @click="toggleFull">{{ full ? '退出全屏' : '全屏展示' }}</button><button class="btn sm" v-if="!full" @click="go(homeOf())">返回</button></div></div>
   <div class="grid g4">
     <div class="kpi"><div class="l">下一关键节点</div><template v-if="ms"><div class="small" style="margin-top:4px">{{ ms.name }}</div>
       <div class="hero-num">{{ probText(ms.on_time_prob) }}</div><div class="small muted">按期概率 · P6 {{ ms.p6_date }} · 预测 {{ ms.forecast }}</div></template><div v-else class="hero-num">—</div></div>
@@ -36,7 +36,7 @@ const Cockpit = {
   async mounted() { await this.load(); this.t = setInterval(() => this.load(), 60000); },
   unmounted() { clearInterval(this.t); if (document.fullscreenElement) document.exitFullscreen().catch(() => null); },
   methods: {
-    go, isTech, money, probText, probClass,
+    go, homeOf, money, probText, probClass,
     async load() { this.d = await GET("/api/cockpit"); },
     toggleFull() {
       this.full = !this.full;

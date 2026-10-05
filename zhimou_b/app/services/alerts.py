@@ -8,6 +8,7 @@ from email.utils import formataddr
 
 import httpx
 
+from .. import roles as R
 from ..ai import alert_agent
 from ..ai.client import AIError, call_json
 from ..config import settings
@@ -43,7 +44,7 @@ def recipients(conn, project_id: int, code: str) -> list[dict]:
     users = all_(conn, "SELECT * FROM users WHERE project_id=? AND active=1", (project_id,))
     out = []
     for u in users:
-        if u["role"] in ("manager", "admin"):
+        if u["role"] in ("manager", "admin", "eng_sup"):
             out.append(u)
         elif u["role"] == "tech" and act and u["wbs_scope"] and p6.in_scope(act, u["wbs_scope"]):
             out.append(u)
@@ -125,8 +126,8 @@ def process_new(conn, alert_ids: list[int], user_id: int | None, explain_limit: 
 
 
 def feedback(conn, alert_id: int, user: dict, status: str, note: str) -> dict:
-    if user["role"] not in ("manager", "admin"):
-        raise ValueError("只有项目部人员可以反馈预警")
+    if not R.can(user["role"], "progress_ops"):
+        raise ValueError("只有港湾项目部相关岗位可以反馈预警")
     if status not in ("confirmed", "false_alarm", "closed"):
         raise ValueError("反馈状态无效")
     if status == "false_alarm" and not note.strip():

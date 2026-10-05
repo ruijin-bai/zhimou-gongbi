@@ -39,7 +39,7 @@ const LogEditor = {
       <div class="card thinking" v-if="drafting"><div class="spinner"></div><div><b>交融大模型正在联合理解 {{ log.photos.length }} 张照片、口述与 P6 计划…</b>
         <div class="small muted">已用 {{ draftSec }} 秒，通常 15~60 秒</div></div></div>
       <div :class="['checks', flags.length ? '' : 'ok']" v-if="log.has_ai_draft || log.status !== 'draft'">
-        <div class="row between"><b>{{ flags.length ? '需要你确认的 ' + flags.length + ' 处' : '规则校验通过' }}</b>
+        <div class="row between"><b>{{ flags.length ? '规则提示 ' + flags.length + ' 处（仅供参考）' : '规则校验通过' }}</b>
           <span class="tiny muted" v-if="log.ai_run">{{ log.ai_run.provider === 'mock' ? '模拟' : log.ai_run.model }} · {{ (log.ai_run.latency_ms / 1000).toFixed(1) }}s</span></div>
         <div class="check" v-for="(c, i) in log.checks" :key="i"><span class="lv">{{ c.level === 'error' ? '⛔' : c.level === 'warn' ? '⚠️' : 'ℹ️' }}</span>
           <span><span class="muted small" v-if="secTitle(c.section)">[{{ secTitle(c.section) }}{{ c.index !== null && typeof c.index === 'number' ? ' 第' + (c.index + 1) + '条' : '' }}]</span> {{ c.message }}</span></div>
@@ -109,9 +109,6 @@ const LogEditor = {
     <div class="small muted">提交：{{ fmtDT(log.submitted_at) || '—' }} · 编写用时 {{ log.edit_seconds ? mmss(log.edit_seconds) : '—' }}
       <span v-if="log.edit_ratio !== null"> · 相对AI草稿修改率 {{ pct(log.edit_ratio) }}</span>
       <span v-if="log.reviewer"> · 审核：{{ log.reviewer }} {{ fmtDT(log.reviewed_at) }}</span></div>
-    <div class="row mt wrap" v-if="log.reviewable">
-      <input class="in grow" v-model="note" placeholder="审核意见（退回必填）">
-      <button class="btn" @click="review('return')">退回修改</button><button class="btn primary" @click="review('approve')">审核通过</button></div>
   </div>
 
   <div class="bottom-bar" v-if="editable">
@@ -229,22 +226,22 @@ const TodayLog = {
 
 const LogList = {
   template: `<div>
-  <div class="row between wrap mb"><h1>{{ isMgr() ? '日志审核' : '我的日志' }}</h1>
+  <div class="row between wrap mb"><h1>{{ isTech() ? '我的日志' : '分包日志' }}</h1>
     <div class="row wrap"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="status = s[0]; load()">{{ s[1] }}</button></div>
-      <button class="btn" v-if="!isMgr()" @click="go('manual')">手工对照计时</button></div></div>
+      <button class="btn" v-if="isTech()" @click="go('manual')">手工对照计时</button></div></div>
   <div class="card scroll-x" style="padding:0">
-    <table class="t"><thead><tr><th>日期</th><th v-if="isMgr()">技术员</th><th>概述</th><th>照片</th><th>需确认</th><th>用时</th><th>修改率</th><th>状态</th></tr></thead>
+    <table class="t"><thead><tr><th>日期</th><th v-if="!isTech()">技术员</th><th>概述</th><th>照片</th><th>需确认</th><th>用时</th><th>修改率</th><th>状态</th></tr></thead>
     <tbody><tr v-for="l in items" :key="l.id" class="click" @click="go('log', {id: l.id})">
-      <td class="nowrap">{{ l.period === 'week' ? '周 ' + l.log_date.slice(5) + '~' + l.period_end.slice(5) : l.log_date }}</td><td v-if="isMgr()" class="nowrap">{{ l.author }}</td><td>{{ l.summary || '（未生成）' }}</td>
+      <td class="nowrap">{{ l.period === 'week' ? '周 ' + l.log_date.slice(5) + '~' + l.period_end.slice(5) : l.log_date }}</td><td v-if="!isTech()" class="nowrap">{{ l.author }}</td><td>{{ l.summary || '（未生成）' }}</td>
       <td>{{ l.photos }}</td><td><span :class="['chip', l.flags ? 'orange' : 'green']">{{ l.flags }}</span></td>
       <td class="nowrap">{{ l.edit_seconds ? (l.edit_seconds / 60).toFixed(1) + '分' : '—' }}</td><td>{{ l.edit_ratio === null ? '—' : pct(l.edit_ratio) }}</td>
       <td><span :class="['chip', STATUS_CHIP[l.status]]">{{ STATUS[l.status] }}</span></td></tr>
       <tr v-if="!items.length"><td colspan="8" class="empty">暂无日志</td></tr></tbody></table></div></div>`,
   data: () => ({ items: [], status: "", STATUS, STATUS_CHIP }),
-  computed: { tabs() { return isMgr() ? [["submitted", "待审核"], ["approved", "已审核"], ["returned", "已退回"], ["", "全部"]] : [["", "全部"], ["draft", "草稿"], ["submitted", "待审核"], ["returned", "退回"]]; } },
-  created() { this.status = isMgr() ? "submitted" : ""; },
+  computed: { tabs() { return !isTech() ? [["submitted", "待审核"], ["approved", "已审核"], ["returned", "已退回"], ["", "全部"]] : [["", "全部"], ["draft", "草稿"], ["submitted", "待审核"], ["returned", "退回"]]; } },
+  created() { this.status = !isTech() ? "submitted" : ""; },
   mounted() { this.load(); },
-  methods: { go, isMgr, pct, async load() { this.items = await GET(`/api/logs?status=${this.status}`); } },
+  methods: { go, isTech, pct, async load() { this.items = await GET(`/api/logs?status=${this.status}`); } },
 };
 
 // ---------------------------------------------------------------------------- 预警
@@ -276,7 +273,7 @@ const AlertCard = {
     <div class="tiny muted mt" v-if="a.explanation.data_gaps.length">信息缺口：{{ a.explanation.data_gaps.join('；') }}</div>
   </div>
   <div class="small mt muted" v-if="a.feedback_note">反馈：{{ a.feedback_note }}</div>
-  <div class="row wrap mt" v-if="isMgr()">
+  <div class="row wrap mt" v-if="can('progress_ops')">
     <button class="btn sm" :disabled="busy" @click="explain">{{ busy ? '分析中…' : (a.explanation ? '重新分析' : 'AI 分析原因') }}</button>
     <template v-if="a.status === 'open'"><button class="btn sm primary" @click="fb('confirmed')">确认属实</button>
       <button class="btn sm" @click="fb('false_alarm')">误报</button><button class="btn sm" @click="fb('closed')">已处置关闭</button></template>
@@ -284,7 +281,7 @@ const AlertCard = {
   data: () => ({ busy: false, ALERT_STATUS }),
   computed: { f() { return this.a.detail || {}; } },
   methods: {
-    go, isMgr, fmtN,
+    go, can, fmtN,
     async explain() { this.busy = true; try { this.$emit("changed", await POST(`/api/alerts/${this.a.id}/explain`)); } catch (e) { toast(e.message, true); } finally { this.busy = false; } },
     async fb(status) {
       const note = status === "false_alarm" ? prompt("误报原因（用于优化阈值）：") : (prompt("处置说明（可空）：") ?? null);
@@ -299,7 +296,7 @@ const Alerts = {
   template: `<div>
   <div class="row between wrap mb"><h1>进度预警</h1>
     <div class="row wrap"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="status = s[0]; load()">{{ s[1] }}</button></div>
-      <template v-if="isMgr()"><input type="date" class="in" style="width:150px" v-model="asOf"><button class="btn primary" :disabled="busy" @click="detect">{{ busy ? '判定中…' : '运行判定' }}</button></template></div></div>
+      <template v-if="can('progress_ops')"><input type="date" class="in" style="width:150px" v-model="asOf"><button class="btn primary" :disabled="busy" @click="detect">{{ busy ? '判定中…' : '运行判定' }}</button></template></div></div>
   <div class="banner info" v-if="stats && (stats.confirmed + stats.false_alarm)">人工反馈命中率 {{ pct(stats.precision) }}（确认 {{ stats.confirmed }} / 误报 {{ stats.false_alarm }}）· {{ stats.definition }}</div>
   <div class="tiny muted mb">判定规则：挣值进度法计算滞后天数，与 P6 总浮时比较；滞后超过浮时即影响关键路径（红色）。阈值可在「设置」调整。新预警自动推送并由交融大模型分析原因。</div>
   <alert-card v-for="a in items" :key="a.id" :a="a" @changed="replace"></alert-card>
@@ -308,7 +305,7 @@ const Alerts = {
   computed: { tabs: () => [["open", "待处理"], ["confirmed", "已确认"], ["false_alarm", "误报"], ["closed", "已关闭"], ["", "全部"]] },
   mounted() { this.asOf = today(); this.load(); },
   methods: {
-    isMgr, pct,
+    can, pct,
     async load() { this.items = await GET(`/api/alerts?status=${this.status}`); this.stats = await GET("/api/alerts/stats"); },
     replace(a) { const i = this.items.findIndex((x) => x.id === a.id); if (i >= 0) this.items.splice(i, 1, a); },
     async detect() {
@@ -331,13 +328,13 @@ const AlertDetail = {
     <div class="card"><h2>相关日志证据</h2>
       <div v-for="l in a.logs" :key="l.log_id" class="small" style="padding:4px 0"><a @click="go('log', {id: l.log_id})">L{{ l.log_id }}</a> {{ l.date }} {{ l.author }}：{{ l.items.concat(l.general).join('；') }}</div>
       <div class="empty small" v-if="!a.logs.length">近14天没有与该作业相关的日志记录</div></div>
-    <div class="card"><div class="row between"><h2>推送记录</h2><button class="btn sm" v-if="isMgr()" @click="renotify">重新推送</button></div>
+    <div class="card"><div class="row between"><h2>推送记录</h2><button class="btn sm" v-if="can('progress_ops')" @click="renotify">重新推送</button></div>
       <table class="t"><tbody><tr v-for="(n, i) in a.notifications" :key="i"><td>{{ n.name }}</td><td class="small muted">{{ fmtDT(n.created_at) }}</td><td class="small">{{ channels(n.channels_json) }}</td></tr></tbody></table></div>
   </div>`,
   data: () => ({ a: null }),
   mounted() { this.load(); },
   methods: {
-    go, isMgr, fmtDT,
+    go, can, fmtDT,
     back() { history.back(); },
     async load() { this.a = await GET(`/api/alerts/${this.id}`); },
     channels(j) { const c = JSON.parse(j); const n = { inapp: "站内", email: "邮件", webhook: "群机器人" }; const s = { sent: "已发", skipped: "未配置" };
@@ -351,8 +348,8 @@ const Plan = {
   components: { LevelChip },
   template: `<div>
   <div class="row between wrap mb"><h1>P6 计划与进度</h1>
-    <div class="row wrap" v-if="isMgr()"><a class="btn" href="/api/p6/export-progress">导出进度更新表(回写P6)</a></div></div>
-  <div class="card" v-if="isMgr()"><h2>导入 P6 计划</h2>
+    <div class="row wrap" v-if="can('progress_ops')"><a class="btn" href="/api/p6/export-progress">导出进度更新表(回写P6)</a></div></div>
+  <div class="card" v-if="can('progress_ops')"><h2>导入 P6 计划</h2>
     <div class="row wrap"><input type="file" accept=".xer,.xlsx" @change="file = $event.target.files[0]">
       <label class="small">数据日期 <input type="date" class="in" style="width:160px;display:inline-block" v-model="dataDate"></label>
       <button class="btn primary" :disabled="!file || busy" @click="upload">{{ busy ? '导入中…' : '导入' }}</button></div>
@@ -374,7 +371,7 @@ const Plan = {
   computed: { tabs: () => [["", "全部"], ["critical", "关键作业"], ["alert", "触发预警"], ["active", "进行中"]] },
   mounted() { this.q = store.route.params.q || ""; this.load(); },
   methods: {
-    isMgr, fmtN, fmtDT,
+    can, fmtN, fmtDT,
     async load() {
       const r = await GET(`/api/p6/activities?q=${encodeURIComponent(this.q)}&only=${this.only}`);
       this.items = r.items; this.loaded = true;
@@ -394,7 +391,7 @@ const Plan = {
 // ---------------------------------------------------------------------------- 报表
 const Reports = {
   template: `<div><div class="row between wrap mb"><h1>周报 / 月报</h1></div>
-  <div class="card" v-if="isMgr()"><h2>一键生成</h2>
+  <div class="card" v-if="can('report_gen')"><h2>一键生成</h2>
     <div class="row wrap"><div class="seg"><button :class="{on: kind === 'week'}" @click="kind = 'week'">周报</button><button :class="{on: kind === 'month'}" @click="kind = 'month'">月报</button></div>
       <label class="small">包含日期 <input type="date" class="in" style="width:160px;display:inline-block" v-model="ref"></label>
       <button class="btn ai" :disabled="busy" @click="gen">{{ busy ? '生成中 ' + sec + 's…' : '生成' }}</button></div>
@@ -408,7 +405,7 @@ const Reports = {
   data: () => ({ items: [], kind: "week", ref: "", busy: false, sec: 0 }),
   mounted() { const d = new Date(today()); d.setDate(d.getDate() - 1); this.ref = d.toISOString().slice(0, 10); this.load(); },
   methods: {
-    go, isMgr, fmtDT,
+    go, can, fmtDT,
     async load() { this.items = await GET("/api/reports"); },
     async gen() {
       this.busy = true; this.sec = 0; const t = setInterval(() => this.sec++, 1000);
@@ -422,15 +419,15 @@ const ReportView = {
   props: ["id"],
   template: `<div v-if="r"><div class="row between wrap mb"><div class="row"><a @click="go('reports')">←</a><h1>{{ title }}</h1></div>
     <div class="row"><a class="btn" :href="'/api/reports/' + r.id + '/docx'">下载 Word</a>
-      <template v-if="isMgr() && r.status !== 'published'"><button class="btn" @click="save('draft')">保存</button><button class="btn primary" @click="save('published')">审核发布</button></template></div></div>
+      <template v-if="can('report_gen') && r.status !== 'published'"><button class="btn" @click="save('draft')">保存</button><button class="btn primary" v-if="can('report_publish')" @click="save('published')">审核发布</button></template></div></div>
   <div class="muted small mb">{{ r.period_start }} ~ {{ r.period_end }} · 依据日志 {{ f.logs.count }} 份（应报 {{ f.logs.expected }}）· 照片 {{ f.photos }} 张 · 生成 {{ r.gen_seconds }}s · 按项目模板逐栏撰写</div>
   <div class="banner warn" v-if="nums.length">数字守卫：叙述中以下数字未在统计事实中出现，请核实或删除 —— <b v-for="n in nums" :key="n.field + n.number">{{ secTitle(n.field) }}「{{ n.number }}」 </b></div>
   <div class="banner warn" v-if="tplIssues.length">模板检查：<span v-for="n in tplIssues" :key="n.field">{{ secTitle(n.field) }} {{ n.issue }}；</span></div>
   <div class="card" v-for="sec in r.template.sections" :key="sec.key">
     <div class="row between"><h2>{{ sec.title }}</h2><span class="tiny muted" v-if="sec.type === 'narrative'">{{ (nar[sec.key] || '').length }}/{{ sec.max_chars }} 字</span></div>
     <div class="tiny muted mb">报表Agent 写作要求：{{ sec.instruction }}</div>
-    <textarea v-if="sec.type === 'narrative'" class="in" rows="3" v-model="nar[sec.key]" :readonly="r.status === 'published' || !isMgr()"></textarea>
-    <textarea v-else class="in" rows="2" v-model="lists[sec.key]" :readonly="r.status === 'published' || !isMgr()" placeholder="每行一条"></textarea>
+    <textarea v-if="sec.type === 'narrative'" class="in" rows="3" v-model="nar[sec.key]" :readonly="r.status === 'published' || !can('report_gen')"></textarea>
+    <textarea v-else class="in" rows="2" v-model="lists[sec.key]" :readonly="r.status === 'published' || !can('report_gen')" placeholder="每行一条"></textarea>
     <div class="scroll-x mt" v-if="r.tables[sec.key] && r.tables[sec.key].rows.length"><table class="t"><thead><tr><th v-for="h in r.tables[sec.key].headers" :key="h">{{ h }}</th></tr></thead>
       <tbody><tr v-for="(row, i) in r.tables[sec.key].rows" :key="i"><td v-for="(c, j) in row" :key="j">{{ c }}</td></tr></tbody></table></div></div></div>`,
   data: () => ({ r: null, nar: {}, lists: {} }),
@@ -442,7 +439,7 @@ const ReportView = {
   },
   async mounted() { this.apply(await GET(`/api/reports/${this.id}`)); },
   methods: {
-    go, isMgr,
+    go, can,
     secTitle(k) { const s = this.r.template.sections.find((x) => x.key === k); return s ? s.title : k; },
     apply(r) {
       this.r = r; this.nar = {}; this.lists = {};
@@ -542,7 +539,7 @@ const Metrics = {
 
 // ---------------------------------------------------------------------------- 设置
 const Settings = {
-  template: `<div><h1 class="mb">设置</h1>
+  template: `<div><h1 class="mb">{{ isAdmin ? '项目与规则' : '设置' }}</h1>
   <div class="card"><h2>交融大模型</h2>
     <div class="small">状态：<b :style="{color: ai.ready ? 'var(--green)' : 'var(--red)'}">{{ ai.ready ? '就绪' : '未就绪' }}</b> · {{ ai.label }}
       <span v-if="ai.reason" style="color:var(--red)"> · {{ ai.reason }}</span></div>
@@ -557,35 +554,17 @@ const Settings = {
   <div class="card" v-if="isAdmin"><h2>预警阈值</h2>
     <div class="grid g3"><div v-for="(v, k) in th" :key="k"><label class="f">{{ thName[k] || k }}</label><input class="in" type="number" step="0.1" v-model.number="th[k]"></div></div>
     <button class="btn primary mt" @click="saveTh">保存阈值</button></div>
-  <div class="card"><div class="row between"><h2>账号</h2><button class="btn" v-if="isAdmin" @click="edit({role: 'tech', active: true, wbs_scope: '', email: ''})">新增账号</button></div>
-    <div class="scroll-x"><table class="t"><thead><tr><th>账号</th><th>姓名</th><th>角色</th><th>负责范围(WBS/作业前缀)</th><th>邮箱</th><th>状态</th><th></th></tr></thead>
-      <tbody><tr v-for="u in users" :key="u.id"><td>{{ u.username }}</td><td>{{ u.name }}</td><td>{{ roles[u.role] }}</td><td class="small">{{ u.wbs_scope || '全部' }}</td>
-        <td class="small">{{ u.email }}</td><td>{{ u.active ? '启用' : '停用' }}</td><td><button class="btn sm" v-if="isAdmin" @click="edit(u)">编辑</button></td></tr></tbody></table></div></div>
   <div class="card"><h2>修改我的密码</h2><div class="row wrap"><input class="in" style="width:180px" type="password" v-model="pw.old" placeholder="原密码">
-    <input class="in" style="width:180px" type="password" v-model="pw.new" placeholder="新密码（≥6位）"><button class="btn" @click="changePw">修改</button></div></div>
-  <div class="modal-bg" v-if="form" @click.self="form = null"><div class="modal"><h2>{{ form.id ? '编辑账号' : '新增账号' }}</h2>
-    <div class="field mt"><label class="f">账号</label><input class="in" v-model.trim="form.username" :disabled="!!form.id"></div>
-    <div class="field"><label class="f">姓名</label><input class="in" v-model.trim="form.name"></div>
-    <div class="field"><label class="f">角色</label><select class="in" v-model="form.role"><option value="tech">技术员</option><option value="manager">项目部（审核/预警）</option><option value="leader">领导（只看驾驶舱）</option><option value="admin">管理员</option></select></div>
-    <div class="field"><label class="f">负责范围（WBS名称或作业代码前缀，逗号分隔；空=全部）</label><input class="in" v-model="form.wbs_scope"></div>
-    <div class="field"><label class="f">邮箱（接收预警）</label><input class="in" v-model.trim="form.email"></div>
-    <div class="field"><label class="f">{{ form.id ? '重置密码（不改留空）' : '初始密码' }}</label><input class="in" type="password" v-model="form.password"></div>
-    <label class="small" v-if="form.id"><input type="checkbox" v-model="form.active"> 启用</label>
-    <div class="row mt2"><div class="grow"></div><button class="btn" @click="form = null">取消</button><button class="btn primary" @click="saveUser">保存</button></div></div></div></div>`,
-  data: () => ({ users: [], th: {}, form: null, testing: false, testResult: "", pw: { old: "", new: "" }, roles: { tech: "技术员", manager: "项目部", admin: "管理员", leader: "领导" }, pname: "", wpw: 7, cadence: "week", dailyLog: true,
+    <input class="in" style="width:180px" type="password" v-model="pw.new" placeholder="新密码（≥6位）"><button class="btn" @click="changePw">修改</button></div></div></div>`,
+  data: () => ({ th: {}, testing: false, testResult: "", pw: { old: "", new: "" }, pname: "", wpw: 7, cadence: "week", dailyLog: true,
     thName: { critical_float_days: "关键作业浮时上限(天)", red_slip_days: "红色：关键作业滞后≥(天)", orange_float_ratio: "橙色：浮时消耗比例≥", orange_min_days: "橙色：最少滞后(天)",
       yellow_slip_days: "黄色：滞后≥(天)", start_grace_days: "应开未开宽限(天)", stale_days: "关键作业无进度(天)", risk_lookback_days: "日志风险回看(天)" } }),
   computed: { ai() { return store.me.ai; }, isAdmin() { return store.me.user.role === "admin"; } },
   mounted() { this.load(); },
   methods: {
-    async load() { this.users = await GET("/api/users"); this.th = (await GET("/api/project/thresholds")).values;
+    async load() { this.th = (await GET("/api/project/thresholds")).values;
       const cfg = store.me.project.config || {};
       this.pname = store.me.project.name; this.wpw = cfg.workdays_per_week || 7; this.cadence = cfg.cadence || "week"; this.dailyLog = cfg.daily_log !== false; },
-    edit(u) { this.form = { ...u, password: "" }; },
-    async saveUser() {
-      try { if (this.form.id) await PUT(`/api/users/${this.form.id}`, this.form); else await POST("/api/users", this.form); this.form = null; toast("已保存"); this.load(); }
-      catch (e) { toast(e.message, true); }
-    },
     async saveTh() { try { await PUT("/api/project", { name: this.pname, thresholds: this.th, workdays_per_week: this.wpw, cadence: this.cadence, daily_log: this.dailyLog }); await loadMe(); toast("已保存"); } catch (e) { toast(e.message, true); } },
     async test() {
       this.testing = true; this.testResult = "";

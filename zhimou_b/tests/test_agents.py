@@ -50,9 +50,10 @@ def test_dq_review_and_batch_approve(env):
     lg = pm.get(f"/api/logs/{s['id']}").json()
     assert lg["dq"] and lg["dq"]["risk"] in ("low", "medium", "high") and "score" in lg["dq"]
     q = pm.get("/api/queue").json()
-    ids = q["low_risk_logs"]
+    assert "review_logs" not in q and "low_risk_logs" not in q  # 项目经理不审核日志
+    assert "reviewable" not in lg
     r = pm.post("/api/logs/batch-approve", json={"ids": [s["id"]]}).json()
-    assert r["approved"] == (1 if s["id"] in ids else 0)
+    assert r["approved"] == (1 if lg["dq"]["risk"] == "low" else 0)
     # 复制照片到第二天的日志 → 重复照片
     tech2 = login("tech2")
     log2 = tech2.post("/api/logs", json={}).json()

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from .. import roles as R
 from ..agents import AGENT_BY_KEY
 from ..db import all_, audit, dumps, insert, loads, now_iso, one, tx
 
@@ -43,7 +44,7 @@ def view(f: dict, users: dict[int, str] | None = None) -> dict:
 
 
 def list_for(conn, project_id: int, *, agent: str | None = None, status: str | None = None, assignee_id: int | None = None,
-             kinds: list[str] | None = None, limit: int = 300) -> list[dict]:
+             assignee_ids: list[int] | None = None, kinds: list[str] | None = None, limit: int = 300) -> list[dict]:
     q, p = "SELECT * FROM findings WHERE project_id=?", [project_id]
     if agent:
         q += " AND agent=?"
@@ -56,6 +57,9 @@ def list_for(conn, project_id: int, *, agent: str | None = None, status: str | N
     if assignee_id:
         q += " AND assignee_id=?"
         p.append(assignee_id)
+    if assignee_ids is not None:
+        q += f" AND assignee_id IN ({','.join('?' for _ in assignee_ids) or 'NULL'})"
+        p.extend(assignee_ids)
     if kinds:
         q += f" AND kind IN ({','.join('?' for _ in kinds)})"
         p.extend(kinds)
@@ -72,8 +76,17 @@ def set_status(conn, finding_id: int, user: dict, status: str, note: str = "") -
     f = one(conn, "SELECT * FROM findings WHERE id=? AND project_id=?", (finding_id, user["project_id"]))
     if not f:
         raise ValueError("记录不存在")
-    if user["role"] == "tech" and f["assignee_id"] != user["id"]:
-        raise ValueError("只能处理派给自己的事项")
+    if R.is_sub(user["role"]):
+        from .role_views import in_scope
+        if not in_scope(conn, user, f["assignee_id"]):
+            raise ValueError("只能处理派给本单位的事项")
+        if status != "resolved" or f["agent"] == "safety":
+            raise ValueError("分包单位只能提交整改，闭环、忽略或重新打开由港湾对应岗位确认")
+    else:
+        # 港湾侧：安全事项由安全主管（或项目经理）确认，质量/数据事项由工程主管（或项目经理）确认
+        cap = "site_safety" if f["agent"] == "safety" else "site_quality"
+        if not R.can(user["role"], cap) and not (status == "resolved" and f["assignee_id"] == user["id"] and f["agent"] != "safety"):
+            raise ValueError("该事项应由" + ("安全主管" if cap == "site_safety" else "工程主管") + "确认")
     if status == "dismissed" and not note.strip():
         raise ValueError("忽略/误报需写明原因，用于改进 Agent")
     now = now_iso()

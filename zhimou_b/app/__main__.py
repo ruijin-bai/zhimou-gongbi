@@ -20,7 +20,9 @@ def main(argv: list[str] | None = None) -> int:
     p_user = sub.add_parser("adduser", help="新增账号")
     p_user.add_argument("username")
     p_user.add_argument("--name", required=True)
-    p_user.add_argument("--role", choices=["tech", "manager", "admin"], default="tech")
+    from .roles import ROLES
+    p_user.add_argument("--role", choices=list(ROLES), default="tech")
+    p_user.add_argument("--company", default="", help="分包单位名称（技术员、安全员）")
     p_user.add_argument("--scope", default="", help="技术员负责的 WBS/作业代码前缀，逗号分隔")
     p_user.add_argument("--project-code", default=None)
 
@@ -28,6 +30,9 @@ def main(argv: list[str] | None = None) -> int:
     p_serve.add_argument("--host", default=None)
     p_serve.add_argument("--port", type=int, default=None)
     p_serve.add_argument("--https", action="store_true", help="自签名证书启用 HTTPS（手机浏览器录音需要）")
+
+    p_roles = sub.add_parser("demo-roles", help="给已有仿真项目补齐各岗位演示账号（只新增缺失账号，不改其他数据）")
+    p_roles.add_argument("--password", default="sim12345")
 
     p_sim = sub.add_parser("simulate", help="生成莱基疏港路仿真项目（独立项目，界面标注仿真）")
     p_sim.add_argument("--records", help="真实周产值记录 xlsx（周起、实际产值、计划产值）")
@@ -69,6 +74,22 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(res, ensure_ascii=False, indent=2))
         if args.agents:
             print(json.dumps(sim.run_agents(res["project_id"]), ensure_ascii=False, indent=2))
+        return 0
+
+    if args.cmd == "demo-roles":
+        from . import sim
+        from .db import connect, init_db, one
+        init_db()
+        conn = connect()
+        try:
+            proj = one(conn, "SELECT id FROM projects WHERE code=?", (sim.SIM_CODE,))
+            if not proj:
+                print("没有仿真项目，请先运行 simulate", file=sys.stderr)
+                return 2
+            added = sim.ensure_role_accounts(conn, proj["id"], args.password)
+            print("已新增账号：" + "、".join(added) if added else "各岗位演示账号已齐全")
+        finally:
+            conn.close()
         return 0
 
     if args.cmd == "check":
@@ -120,7 +141,8 @@ def main(argv: list[str] | None = None) -> int:
                 print("密码太短", file=sys.stderr)
                 return 2
             insert(conn, "users", {"username": args.username, "name": args.name, "role": args.role, "password_hash": hash_password(pw),
-                                   "project_id": proj["id"], "wbs_scope": args.scope, "email": "", "active": 1, "created_at": now_iso()})
+                                   "project_id": proj["id"], "wbs_scope": args.scope, "email": "", "active": 1, "created_at": now_iso(),
+                                   "company": args.company})
             print(f"已创建账号 {args.username}（{args.role}）")
             return 0
     finally:

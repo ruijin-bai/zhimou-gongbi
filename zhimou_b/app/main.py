@@ -21,6 +21,8 @@ from .agents import AGENTS, KIND_TO_AGENT
 from .ai.client import AIError, call_json, provider_status, transcribe
 from .config import ROOT, settings
 from .db import all_, audit, connect, dumps, event, init_db, insert, loads, now_iso, one, tx
+from . import roles as roles_mod
+from .roles import ROLES
 from .security import hash_password, issue_token, read_token, verify_password
 from .services import alerts as alert_svc
 from .services import brief as brief_svc
@@ -36,6 +38,7 @@ from .services import p6 as p6_svc
 from .services import progress as prog_svc
 from .services import qa as qa_svc
 from .services import reports as report_svc
+from .services import role_views
 
 log = logging.getLogger("zhimou")
 STATIC = Path(__file__).resolve().parent / "static"
@@ -99,16 +102,19 @@ def current_user(request: Request, conn=Depends(db)) -> dict:
     return user
 
 
-def manager(user=Depends(current_user)) -> dict:
-    if user["role"] not in ("manager", "admin"):
-        raise HTTPException(403, "需要项目部权限")
-    return user
+def need(cap: str):
+    """按能力校验的依赖：能力表见 roles.CAPS。"""
+    def dep(user=Depends(current_user)) -> dict:
+        if not roles_mod.can(user["role"], cap):
+            raise HTTPException(403, "当前角色无此操作权限")
+        return user
+    return dep
 
 
 def viewer(user=Depends(current_user)) -> dict:
-    """项目部与领导可查看的汇总数据（领导只看不操作）。"""
-    if user["role"] not in ("manager", "admin", "leader"):
-        raise HTTPException(403, "需要项目部或领导权限")
+    """项目级汇总数据：港湾各角色、领导和管理员可看；分包单位只看自己单位范围（走专门接口）。"""
+    if user["role"] not in roles_mod.VIEW_ROLES:
+        raise HTTPException(403, "需要港湾项目部权限")
     return user
 
 
@@ -118,14 +124,23 @@ def admin(user=Depends(current_user)) -> dict:
     return user
 
 
+def sub_user(user=Depends(current_user)) -> dict:
+    if user["role"] not in roles_mod.SUB_ROLES:
+        raise HTTPException(403, "仅分包单位账号")
+    return user
+
+
 def public_user(u: dict) -> dict:
-    return {k: u[k] for k in ("id", "username", "name", "role", "project_id", "wbs_scope", "email", "active")}
+    return {**{k: u[k] for k in ("id", "username", "name", "role", "project_id", "wbs_scope", "email", "active", "company")},
+            "role_name": roles_mod.role_name(u["role"]), "org": ROLES.get(u["role"], {}).get("org", "")}
 
 
 def _log_or_404(conn, log_id: int, user: dict) -> dict:
     row = log_svc.get_log(conn, log_id)
     if not row or row["project_id"] != user["project_id"]:
         raise HTTPException(404, "日志不存在")
+    if user["role"] == "sub_safety":
+        raise HTTPException(403, "安全员不处理施工日志")
     if user["role"] == "tech" and row["author_id"] != user["id"]:
         raise HTTPException(403, "只能查看自己的日志")
     return row
@@ -165,8 +180,10 @@ def _dev_login_allowed(request: Request) -> bool:
 def dev_accounts(request: Request, conn=Depends(db)):
     if not _dev_login_allowed(request):
         return []
-    return all_(conn, "SELECT u.id, u.username, u.name, u.role, p.name AS project FROM users u LEFT JOIN projects p ON p.id=u.project_id "
-                      "WHERE u.active=1 ORDER BY CASE u.role WHEN 'admin' THEN 0 WHEN 'manager' THEN 1 WHEN 'leader' THEN 2 ELSE 3 END, u.id")
+    rows = all_(conn, "SELECT u.id, u.username, u.name, u.role, u.company, p.name AS project FROM users u LEFT JOIN projects p ON p.id=u.project_id "
+                      "WHERE u.active=1 ORDER BY u.id")
+    order = {r: i for i, r in enumerate(roles_mod.ROLE_ORDER)}
+    return [{**r, "role_name": roles_mod.role_name(r["role"]), "org": ROLES.get(r["role"], {}).get("org", "")} for r in sorted(rows, key=lambda r: (order.get(r["role"], 99), r["id"]))]
 
 
 class DevLoginIn(BaseModel):
@@ -197,7 +214,8 @@ def me(user=Depends(current_user), conn=Depends(db)):
     unread = one(conn, "SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read_at IS NULL", (user["id"],))["n"]
     imp = p6_svc.current_import(conn, user["project_id"])
     projects = all_(conn, "SELECT id, name, code FROM projects ORDER BY id") if user["role"] in ("admin", "leader") else []
-    return {"user": public_user(user), "project": {**project, "config": loads(project["config_json"], {})} if project else None,
+    return {"user": public_user(user), "can": roles_mod.caps_of(user["role"]), "home": ROLES[user["role"]]["home"],
+            "project": {**project, "config": loads(project["config_json"], {})} if project else None,
             "projects": projects,
             "ai": provider_status(), "unread": unread, "version": VERSION, "today": date.today().isoformat(),
             "p6": {"file": imp["file_name"], "data_date": imp["data_date"], "activities": imp["activity_count"]} if imp else None}
@@ -225,17 +243,30 @@ class UserIn(BaseModel):
     password: str | None = None
     wbs_scope: str = ""
     email: str = ""
+    company: str = Field("", max_length=60)
     active: bool = True
+
+
+@app.get("/api/roles")
+def roles_info(user=Depends(current_user)):
+    return {"roles": [{"key": k, **ROLES[k], "caps": roles_mod.caps_of(k)} for k in roles_mod.ROLE_ORDER], "orgs": roles_mod.ORG_NAME}
 
 
 @app.get("/api/users")
 def list_users(user=Depends(viewer), conn=Depends(db)):
-    return [public_user(u) for u in all_(conn, "SELECT * FROM users WHERE project_id=? ORDER BY role, id", (user["project_id"],))]
+    rows = [public_user(u) for u in all_(conn, "SELECT * FROM users WHERE project_id=? ORDER BY id", (user["project_id"],))]
+    order = {r: i for i, r in enumerate(roles_mod.ROLE_ORDER)}
+    rows.sort(key=lambda u: (order.get(u["role"], 99), u["id"]))
+    if user["role"] == "admin":
+        last = {r["user_id"]: r["last"] for r in all_(conn, "SELECT user_id, MAX(created_at) last FROM audit WHERE action IN ('login','dev_login') GROUP BY user_id")}
+        for u in rows:
+            u["last_login"] = last.get(u["id"])
+    return rows
 
 
 @app.post("/api/users")
 def create_user(body: UserIn, user=Depends(admin), conn=Depends(db)):
-    if body.role not in ("tech", "manager", "leader", "admin"):
+    if body.role not in ROLES:
         raise HTTPException(400, "角色无效")
     if not body.password or len(body.password) < 6:
         raise HTTPException(400, "初始密码至少6位")
@@ -243,7 +274,8 @@ def create_user(body: UserIn, user=Depends(admin), conn=Depends(db)):
         raise HTTPException(400, "用户名已存在")
     uid = insert(conn, "users", {"username": body.username.strip(), "name": body.name.strip(), "role": body.role,
                                  "password_hash": hash_password(body.password), "project_id": user["project_id"],
-                                 "wbs_scope": body.wbs_scope.strip(), "email": body.email.strip(), "active": 1, "created_at": now_iso()})
+                                 "wbs_scope": body.wbs_scope.strip(), "email": body.email.strip(), "active": 1, "created_at": now_iso(),
+                                 "company": body.company.strip() if roles_mod.is_sub(body.role) else ""})
     audit(conn, user["id"], "user.create", f"user:{uid}", body.role)
     return public_user(one(conn, "SELECT * FROM users WHERE id=?", (uid,)))
 
@@ -253,13 +285,14 @@ def update_user(uid: int, body: UserIn, user=Depends(admin), conn=Depends(db)):
     target = one(conn, "SELECT * FROM users WHERE id=? AND project_id=?", (uid, user["project_id"]))
     if not target:
         raise HTTPException(404, "用户不存在")
-    if body.role not in ("tech", "manager", "leader", "admin"):
+    if body.role not in ROLES:
         raise HTTPException(400, "角色无效")
     if uid == user["id"] and (body.role != "admin" or not body.active):
         raise HTTPException(400, "不能降低或停用自己的管理员账号")
     ph = hash_password(body.password) if body.password else target["password_hash"]
-    conn.execute("UPDATE users SET name=?, role=?, wbs_scope=?, email=?, active=?, password_hash=? WHERE id=?",
-                 (body.name, body.role, body.wbs_scope, body.email, 1 if body.active else 0, ph, uid))
+    conn.execute("UPDATE users SET name=?, role=?, wbs_scope=?, email=?, active=?, password_hash=?, company=? WHERE id=?",
+                 (body.name, body.role, body.wbs_scope, body.email, 1 if body.active else 0, ph,
+                  body.company.strip() if roles_mod.is_sub(body.role) else "", uid))
     audit(conn, user["id"], "user.update", f"user:{uid}")
     return public_user(one(conn, "SELECT * FROM users WHERE id=?", (uid,)))
 
@@ -289,7 +322,7 @@ def update_project(body: ProjectIn, user=Depends(admin), conn=Depends(db)):
 
 
 @app.get("/api/project/thresholds")
-def get_thresholds(user=Depends(current_user), conn=Depends(db)):
+def get_thresholds(user=Depends(viewer), conn=Depends(db)):
     return {"values": prog_svc.thresholds(conn, user["project_id"]), "defaults": prog_svc.DEFAULT_THRESHOLDS}
 
 
@@ -339,7 +372,7 @@ def _media_file(conn, mid: int, user: dict, field: str):
     m = one(conn, "SELECT * FROM media WHERE id=? AND project_id=?", (mid, user["project_id"]))
     if not m:
         raise HTTPException(404, "照片不存在")
-    if user["role"] == "tech" and m["uploader_id"] != user["id"]:
+    if roles_mod.is_sub(user["role"]) and not role_views.in_scope(conn, user, m["uploader_id"]):
         raise HTTPException(403, "无权查看")
     path = (settings.media_dir / m[field]).resolve()
     if settings.media_dir.resolve() not in path.parents or not path.is_file():
@@ -392,13 +425,14 @@ def log_view(conn, row: dict, viewer: dict) -> dict:
         "week_log_id": (one(conn, """SELECT id FROM logs WHERE project_id=? AND author_id=? AND period='week' AND mode='ai' AND log_date<=? AND period_end>=?""",
                             (row["project_id"], row["author_id"], row["log_date"], row["log_date"])) or {}).get("id") if row["period"] == "day" else None,
         "editable": row["author_id"] == viewer["id"] and row["status"] in ("draft", "returned"),
-        "reviewable": viewer["role"] in ("manager", "admin") and row["author_id"] != viewer["id"] and row["status"] == "submitted",
     }
 
 
 @app.get("/api/logs")
 def list_logs(status: str | None = None, date_from: str | None = None, date_to: str | None = None, mode: str = "ai",
               author_id: int | None = None, period: str = "", user=Depends(current_user), conn=Depends(db)):
+    if user["role"] == "sub_safety":
+        raise HTTPException(403, "安全员不处理施工日志")
     q = """SELECT l.id, l.log_date, l.mode, l.status, l.submitted_at, l.edit_seconds, l.edit_ratio, l.content_json, l.checks_json, l.dq_json,
                   l.period, l.period_end, l.auto, u.name author, u.id author_id, (SELECT COUNT(*) FROM media m WHERE m.log_id=l.id) photos
            FROM logs l JOIN users u ON u.id=l.author_id WHERE l.project_id=?"""
@@ -541,13 +575,13 @@ class ReviewIn(BaseModel):
 
 
 @app.post("/api/logs/{log_id}/review")
-def review_log(log_id: int, body: ReviewIn, user=Depends(manager), conn=Depends(db)):
+def review_log(log_id: int, body: ReviewIn, user=Depends(need("log_review")), conn=Depends(db)):
     row = _log_or_404(conn, log_id, user)
     return log_view(conn, log_svc.review(conn, row, user, body.action, body.note), user)
 
 
 @app.get("/api/dashboard")
-def dashboard(day: str | None = None, user=Depends(current_user), conn=Depends(db)):
+def dashboard(day: str | None = None, user=Depends(viewer), conn=Depends(db)):
     day = day or date.today().isoformat()
     pid = user["project_id"]
     techs = all_(conn, "SELECT id, name, wbs_scope FROM users WHERE project_id=? AND role='tech' AND active=1 ORDER BY id", (pid,))
@@ -572,7 +606,7 @@ def dashboard(day: str | None = None, user=Depends(current_user), conn=Depends(d
 
 @app.post("/api/p6/import")
 def p6_import(bg: BackgroundTasks, file: UploadFile = File(...), data_date: str | None = Form(None),
-                    user=Depends(manager), conn=Depends(db)):
+                    user=Depends(need("progress_ops")), conn=Depends(db)):
     raw = file.file.read(60 * 1024 * 1024 + 1)
     if data_date:
         date.fromisoformat(data_date)
@@ -582,14 +616,14 @@ def p6_import(bg: BackgroundTasks, file: UploadFile = File(...), data_date: str 
 
 
 @app.get("/api/p6/imports")
-def p6_imports(user=Depends(current_user), conn=Depends(db)):
+def p6_imports(user=Depends(viewer), conn=Depends(db)):
     return all_(conn, """SELECT i.id, i.file_name, i.proj_name, i.data_date, i.activity_count, i.relation_count, i.is_current, i.imported_at,
                          u.name imported_by FROM p6_imports i LEFT JOIN users u ON u.id=i.imported_by WHERE i.project_id=? ORDER BY i.id DESC""",
                 (user["project_id"],))
 
 
 @app.get("/api/p6/activities")
-def p6_activities(q: str = "", only: str = "", user=Depends(current_user), conn=Depends(db)):
+def p6_activities(q: str = "", only: str = "", user=Depends(viewer), conn=Depends(db)):
     pid = user["project_id"]
     imp = p6_svc.current_import(conn, pid)
     if not imp:
@@ -622,7 +656,7 @@ def p6_activities(q: str = "", only: str = "", user=Depends(current_user), conn=
 
 
 @app.get("/api/p6/export-progress")
-def p6_export(user=Depends(manager), conn=Depends(db)):
+def p6_export(user=Depends(need("progress_ops")), conn=Depends(db)):
     """导出日报确认的进度，供计划工程师在 P6 中更新（不直接写 P6 库）。"""
     from openpyxl import Workbook
 
@@ -654,7 +688,7 @@ def p6_export(user=Depends(manager), conn=Depends(db)):
 
 
 @app.post("/api/p6/backtest")
-def p6_backtest(files: list[UploadFile] = File(...), tolerance_days: float = Form(0.0), user=Depends(manager), conn=Depends(db)):
+def p6_backtest(files: list[UploadFile] = File(...), tolerance_days: float = Form(0.0), user=Depends(need("progress_ops")), conn=Depends(db)):
     snaps = []
     for f in files:
         raw = f.file.read(60 * 1024 * 1024 + 1)
@@ -679,7 +713,7 @@ class DetectIn(BaseModel):
 
 
 @app.post("/api/alerts/detect")
-def run_detect(body: DetectIn, bg: BackgroundTasks, user=Depends(manager), conn=Depends(db)):
+def run_detect(body: DetectIn, bg: BackgroundTasks, user=Depends(need("progress_ops")), conn=Depends(db)):
     res = prog_svc.detect(conn, user["project_id"], body.as_of)
     ids = res["new"] + res["escalated"]
     if ids:
@@ -696,7 +730,7 @@ def run_detect(body: DetectIn, bg: BackgroundTasks, user=Depends(manager), conn=
 
 
 @app.get("/api/alerts")
-def list_alerts(status: str = "", user=Depends(current_user), conn=Depends(db)):
+def list_alerts(status: str = "", user=Depends(viewer), conn=Depends(db)):
     q, params = "SELECT * FROM alerts WHERE project_id=?", [user["project_id"]]
     if status:
         q += " AND status=?"
@@ -706,12 +740,12 @@ def list_alerts(status: str = "", user=Depends(current_user), conn=Depends(db)):
 
 
 @app.get("/api/alerts/stats")
-def alert_stats(user=Depends(current_user), conn=Depends(db)):
+def alert_stats(user=Depends(viewer), conn=Depends(db)):
     return prog_svc.feedback_stats(conn, user["project_id"])
 
 
 @app.get("/api/alerts/{aid}")
-def get_alert(aid: int, user=Depends(current_user), conn=Depends(db)):
+def get_alert(aid: int, user=Depends(viewer), conn=Depends(db)):
     a = one(conn, "SELECT * FROM alerts WHERE id=? AND project_id=?", (aid, user["project_id"]))
     if not a:
         raise HTTPException(404, "预警不存在")
@@ -723,14 +757,14 @@ def get_alert(aid: int, user=Depends(current_user), conn=Depends(db)):
 
 
 @app.post("/api/alerts/{aid}/explain")
-def explain_alert(aid: int, user=Depends(manager), conn=Depends(db)):
+def explain_alert(aid: int, user=Depends(need("progress_ops")), conn=Depends(db)):
     if not one(conn, "SELECT 1 FROM alerts WHERE id=? AND project_id=?", (aid, user["project_id"])):
         raise HTTPException(404, "预警不存在")
     return alert_svc.explain(conn, aid, user["id"])
 
 
 @app.post("/api/alerts/{aid}/notify")
-def renotify(aid: int, user=Depends(manager), conn=Depends(db)):
+def renotify(aid: int, user=Depends(need("progress_ops")), conn=Depends(db)):
     if not one(conn, "SELECT 1 FROM alerts WHERE id=? AND project_id=?", (aid, user["project_id"])):
         raise HTTPException(404, "预警不存在")
     return alert_svc.notify(conn, aid)
@@ -742,7 +776,7 @@ class FeedbackIn(BaseModel):
 
 
 @app.post("/api/alerts/{aid}/feedback")
-def alert_feedback(aid: int, body: FeedbackIn, user=Depends(manager), conn=Depends(db)):
+def alert_feedback(aid: int, body: FeedbackIn, user=Depends(need("progress_ops")), conn=Depends(db)):
     return alert_svc.feedback(conn, aid, user, body.status, body.note)
 
 
@@ -779,21 +813,21 @@ def report_view(r: dict) -> dict:
 
 
 @app.post("/api/reports")
-def create_report(body: ReportIn, user=Depends(manager), conn=Depends(db)):
+def create_report(body: ReportIn, user=Depends(need("report_gen")), conn=Depends(db)):
     if body.kind not in ("week", "month"):
         raise HTTPException(400, "kind 只能是 week 或 month")
     return report_view(report_svc.generate(conn, user["project_id"], user, body.kind, body.ref_date))
 
 
 @app.get("/api/reports")
-def list_reports(user=Depends(current_user), conn=Depends(db)):
+def list_reports(user=Depends(viewer), conn=Depends(db)):
     rows = all_(conn, "SELECT * FROM reports WHERE project_id=? ORDER BY id DESC LIMIT 100", (user["project_id"],))
     return [{k: r[k] for k in ("id", "kind", "period_start", "period_end", "status", "created_at", "gen_seconds")} |
             {"warnings": len(loads(r["number_check_json"], []))} for r in rows]
 
 
 @app.get("/api/reports/{rid}")
-def get_report(rid: int, user=Depends(current_user), conn=Depends(db)):
+def get_report(rid: int, user=Depends(viewer), conn=Depends(db)):
     r = one(conn, "SELECT * FROM reports WHERE id=? AND project_id=?", (rid, user["project_id"]))
     if not r:
         raise HTTPException(404, "报表不存在")
@@ -806,7 +840,7 @@ class ReportEdit(BaseModel):
 
 
 @app.put("/api/reports/{rid}")
-def edit_report(rid: int, body: ReportEdit, user=Depends(manager), conn=Depends(db)):
+def edit_report(rid: int, body: ReportEdit, user=Depends(need("report_gen")), conn=Depends(db)):
     r = one(conn, "SELECT * FROM reports WHERE id=? AND project_id=?", (rid, user["project_id"]))
     if not r:
         raise HTTPException(404, "报表不存在")
@@ -825,7 +859,7 @@ def edit_report(rid: int, body: ReportEdit, user=Depends(manager), conn=Depends(
 
 
 @app.get("/api/reports/{rid}/docx")
-def report_docx(rid: int, user=Depends(current_user), conn=Depends(db)):
+def report_docx(rid: int, user=Depends(viewer), conn=Depends(db)):
     r = one(conn, "SELECT * FROM reports WHERE id=? AND project_id=?", (rid, user["project_id"]))
     if not r:
         raise HTTPException(404, "报表不存在")
@@ -841,7 +875,7 @@ class AskIn(BaseModel):
 
 
 @app.post("/api/ask")
-def ask(body: AskIn, user=Depends(current_user), conn=Depends(db)):
+def ask(body: AskIn, user=Depends(viewer), conn=Depends(db)):
     t0 = time.monotonic()
     res = qa_svc.ask(conn, user, body.question)
     event(conn, "qa.ask", project_id=user["project_id"], user_id=user["id"], value=round(time.monotonic() - t0, 1))
@@ -862,7 +896,7 @@ class BaselineIn(BaseModel):
 
 
 @app.post("/api/metrics/baseline")
-def add_baseline(body: BaselineIn, user=Depends(manager), conn=Depends(db)):
+def add_baseline(body: BaselineIn, user=Depends(need("metrics_ops")), conn=Depends(db)):
     if body.kind not in ("report_week", "report_month", "log_collect", "p6_update"):
         raise HTTPException(400, "类型无效")
     event(conn, f"baseline.{body.kind}", project_id=user["project_id"], user_id=user["id"], value=body.minutes,
@@ -871,7 +905,7 @@ def add_baseline(body: BaselineIn, user=Depends(manager), conn=Depends(db)):
 
 
 @app.get("/api/ai/runs")
-def ai_runs(user=Depends(manager), conn=Depends(db)):
+def ai_runs(user=Depends(need("metrics_ops")), conn=Depends(db)):
     return all_(conn, """SELECT id, kind, provider, model, prompt_version, ok, latency_ms, error, created_at, input_meta_json
                          FROM ai_runs WHERE project_id=? ORDER BY id DESC LIMIT 100""", (user["project_id"],))
 
@@ -917,7 +951,7 @@ class BatchIn(BaseModel):
 
 
 @app.post("/api/logs/batch-approve")
-def batch_approve(body: BatchIn, user=Depends(manager), conn=Depends(db)):
+def batch_approve(body: BatchIn, user=Depends(need("log_review")), conn=Depends(db)):
     """一键通过数据审核Agent判定为低风险的日志；中高风险的不在此列，须逐份查看。"""
     done, skipped = 0, 0
     for i in body.ids[:100]:
@@ -938,14 +972,16 @@ def batch_approve(body: BatchIn, user=Depends(manager), conn=Depends(db)):
 
 @app.get("/api/findings")
 def list_findings(agent: str = "", status: str = "active", mine: int = 0, user=Depends(current_user), conn=Depends(db)):
-    assignee = user["id"] if (mine or user["role"] == "tech") else None
-    return find_svc.list_for(conn, user["project_id"], agent=agent or None, status=status or None, assignee_id=assignee)
+    ids = role_views.scope_ids(conn, user)
+    if mine or user["role"] == "tech":
+        ids = [user["id"]]
+    return find_svc.list_for(conn, user["project_id"], agent=agent or None, status=status or None, assignee_ids=ids)
 
 
 @app.get("/api/findings/{fid}")
 def get_finding(fid: int, user=Depends(current_user), conn=Depends(db)):
     f = one(conn, "SELECT * FROM findings WHERE id=? AND project_id=?", (fid, user["project_id"]))
-    if not f:
+    if not f or not role_views.in_scope(conn, user, f["assignee_id"] if roles_mod.is_sub(user["role"]) else user["id"]):
         raise HTTPException(404, "记录不存在")
     users = {u["id"]: u["name"] for u in all_(conn, "SELECT id, name FROM users WHERE project_id=?", (user["project_id"],))}
     out = find_svc.view(f, users)
@@ -980,13 +1016,13 @@ def finding_rectify(fid: int, body: RectifyIn, user=Depends(current_user), conn=
 
 
 @app.post("/api/safety/rescan")
-def safety_rescan(user=Depends(manager), conn=Depends(db)):
+def safety_rescan(user=Depends(need("site_safety")), conn=Depends(db)):
     ids = [m["id"] for m in all_(conn, "SELECT id FROM media WHERE project_id=? AND safety_status IN ('pending','failed') AND purpose<>'rectify' LIMIT 40", (user["project_id"],))]
     return site_agents.safety_scan(conn, ids, user["id"]) | {"scanned": len(ids)}
 
 
 @app.post("/api/quality/reminders")
-def quality_rem(user=Depends(manager), conn=Depends(db)):
+def quality_rem(user=Depends(need("site_quality")), conn=Depends(db)):
     return {"created": site_agents.quality_reminders(conn, user["project_id"], user_id=user["id"])}
 
 
@@ -998,7 +1034,7 @@ def get_forecast(user=Depends(viewer), conn=Depends(db)):
 
 
 @app.post("/api/schedule/forecast")
-def run_forecast(body: DetectIn, user=Depends(manager), conn=Depends(db)):
+def run_forecast(body: DetectIn, user=Depends(need("progress_ops")), conn=Depends(db)):
     res = sched_svc.forecast(conn, user["project_id"], body.as_of)
     if not res:
         raise HTTPException(400, "尚未导入 P6 计划")
@@ -1006,7 +1042,7 @@ def run_forecast(body: DetectIn, user=Depends(manager), conn=Depends(db)):
 
 
 @app.post("/api/schedule/recovery")
-def run_recovery(user=Depends(manager), conn=Depends(db)):
+def run_recovery(user=Depends(need("progress_ops")), conn=Depends(db)):
     return progress_agent.recovery(conn, user["project_id"], user["id"])
 
 
@@ -1021,7 +1057,7 @@ class WhatIfIn(BaseModel):
 
 
 @app.post("/api/schedule/whatif")
-def whatif(body: WhatIfIn, user=Depends(manager), conn=Depends(db)):
+def whatif(body: WhatIfIn, user=Depends(need("progress_ops")), conn=Depends(db)):
     ms = [{"activity_code": str(m.get("activity_code")), "duration_factor": min(1.5, max(0.3, float(m.get("duration_factor") or 1)))} for m in body.measures[:10]]
     return sched_svc.what_if(conn, user["project_id"], ms)
 
@@ -1029,17 +1065,17 @@ def whatif(body: WhatIfIn, user=Depends(manager), conn=Depends(db)):
 # ----------------------------------------------------------------------------- 产值Agent
 
 @app.post("/api/output/boq")
-def output_boq(file: UploadFile = File(...), user=Depends(manager), conn=Depends(db)):
+def output_boq(file: UploadFile = File(...), user=Depends(need("output_ops")), conn=Depends(db)):
     return output_svc.import_boq(conn, user["project_id"], user["id"], file.file.read(30 * 1024 * 1024))
 
 
 @app.post("/api/output/records")
-def output_records(file: UploadFile = File(...), user=Depends(manager), conn=Depends(db)):
+def output_records(file: UploadFile = File(...), user=Depends(need("output_ops")), conn=Depends(db)):
     return output_svc.import_records(conn, user["project_id"], user["id"], file.file.read(30 * 1024 * 1024))
 
 
 @app.post("/api/output/map/suggest")
-def output_suggest(user=Depends(manager), conn=Depends(db)):
+def output_suggest(user=Depends(need("output_ops")), conn=Depends(db)):
     return output_svc.suggest_map(conn, user["project_id"], user["id"])
 
 
@@ -1054,7 +1090,7 @@ class MapStatusIn(BaseModel):
 
 
 @app.post("/api/output/maps")
-def output_map_status(body: MapStatusIn, user=Depends(manager), conn=Depends(db)):
+def output_map_status(body: MapStatusIn, user=Depends(need("output_ops")), conn=Depends(db)):
     return {"updated": output_svc.set_map(conn, user["project_id"], user["id"], body.ids, body.status)}
 
 
@@ -1064,7 +1100,7 @@ def output_overview(user=Depends(viewer), conn=Depends(db)):
 
 
 @app.post("/api/output/analyze")
-def output_analyze(user=Depends(manager), conn=Depends(db)):
+def output_analyze(user=Depends(need("output_ops")), conn=Depends(db)):
     return output_svc.analyze(conn, user["project_id"], user["id"])
 
 
@@ -1088,7 +1124,7 @@ def put_tpl(kind: str, body: dict, user=Depends(admin), conn=Depends(db)):
     return report_svc.save_template(conn, user["project_id"], kind, body, user["id"])
 
 
-# ----------------------------------------------------------------------------- 工作台 / 驾驶舱 / 简报 / Agent 中心
+# ----------------------------------------------------------------------------- 项目首页 / 项目总览 / 简报 / Agent 中心
 
 @app.get("/api/cockpit")
 def cockpit(user=Depends(viewer), conn=Depends(db)):
@@ -1103,17 +1139,14 @@ def make_brief(user=Depends(viewer), conn=Depends(db)):
 @app.get("/api/queue")
 def queue(user=Depends(viewer), conn=Depends(db)):
     pid = user["project_id"]
-    per = "week" if log_svc.weekly_mode(conn, pid) else "day"
-    low = all_(conn, "SELECT id FROM logs WHERE project_id=? AND status='submitted' AND mode='ai' AND period=? AND json_extract(dq_json,'$.risk')='low'", (pid, per))
-    review = all_(conn, """SELECT l.id, l.log_date, u.name author, json_extract(l.dq_json,'$.risk') risk, json_extract(l.dq_json,'$.summary') summary
-                           , l.period, l.period_end FROM logs l JOIN users u ON u.id=l.author_id WHERE l.project_id=? AND l.status='submitted' AND l.mode='ai'
-                           AND l.period=? AND COALESCE(json_extract(l.dq_json,'$.risk'),'pending')<>'low' ORDER BY l.log_date DESC LIMIT 20""", (pid, per))
-    return {"decisions": brief_svc.decision_queue(conn, pid), "low_risk_logs": [r["id"] for r in low], "review_logs": review,
+    return {"decisions": brief_svc.decision_queue(conn, pid),
             "kpis": brief_svc.kpis(conn, pid, date.today()), "missing": site_agents.missing_logs(conn, pid, date.today().isoformat())}
 
 
 @app.get("/api/tech/home")
 def tech_home(user=Depends(current_user), conn=Depends(db)):
+    if user["role"] != "tech":
+        raise HTTPException(403, "仅技术员使用")
     today = date.today().isoformat()
     ws, we = log_svc.week_of(today)
     day_log = one(conn, "SELECT id, status, drafted_at FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND mode='ai' AND period='day'",
@@ -1154,6 +1187,8 @@ def _organize_bg(user_id: int, day: str) -> None:
 
 @app.post("/api/notes")
 def add_note(body: NoteIn, bg: BackgroundTasks, user=Depends(current_user), conn=Depends(db)):
+    if user["role"] != "tech":
+        raise HTTPException(403, "仅技术员记录随手记")
     n = log_svc.add_note(conn, user, body.text, body.media_ids, body.seconds, body.source)
     # 每条随手记后后台更新当日日志（同一天多条时只按最新内容整理）
     bg.add_task(_organize_bg, user["id"], n["note_date"])
@@ -1223,6 +1258,83 @@ def switch_project(body: ProjectSwitchIn, user=Depends(current_user), conn=Depen
         raise HTTPException(404, "项目不存在")
     conn.execute("UPDATE users SET project_id=? WHERE id=?", (body.project_id, user["id"]))
     return {"ok": True}
+
+
+# ----------------------------------------------------------------------------- 角色首页数据与派单/催办
+
+@app.get("/api/safety/home")
+def safety_home(user=Depends(sub_user), conn=Depends(db)):
+    return role_views.safety_home(conn, user)
+
+
+@app.get("/api/safety/overview")
+def safety_overview(user=Depends(viewer), conn=Depends(db)):
+    return role_views.safety_overview(conn, user["project_id"])
+
+
+@app.get("/api/eng/overview")
+def eng_overview(user=Depends(viewer), conn=Depends(db)):
+    return role_views.eng_overview(conn, user["project_id"])
+
+
+@app.get("/api/production/overview")
+def production_overview(user=Depends(viewer), conn=Depends(db)):
+    return role_views.production_overview(conn, user["project_id"])
+
+
+@app.get("/api/companies")
+def companies(user=Depends(viewer), conn=Depends(db)):
+    return role_views.company_rollup(conn, user["project_id"])
+
+
+@app.get("/api/admin/overview")
+def admin_overview(user=Depends(admin), conn=Depends(db)):
+    return role_views.admin_overview(conn, user)
+
+
+@app.get("/api/admin/audit")
+def admin_audit(limit: int = 100, action: str = "", user=Depends(admin), conn=Depends(db)):
+    return role_views.audit_list(conn, limit, action)
+
+
+class AssignIn(BaseModel):
+    assignee_id: int
+
+
+class NudgeIn(BaseModel):
+    text: str = Field("", max_length=200)
+
+
+def _guard(fn, *a):
+    try:
+        return fn(*a)
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc))
+
+
+@app.put("/api/findings/{fid}/assignee")
+def finding_assign(fid: int, body: AssignIn, user=Depends(current_user), conn=Depends(db)):
+    return _guard(role_views.assign_finding, conn, fid, user, body.assignee_id)
+
+
+@app.post("/api/findings/{fid}/nudge")
+def finding_nudge(fid: int, body: NudgeIn, user=Depends(current_user), conn=Depends(db)):
+    return _guard(role_views.nudge_finding, conn, fid, user, body.text)
+
+
+@app.post("/api/users/{uid}/nudge")
+def user_nudge(uid: int, body: NudgeIn, user=Depends(current_user), conn=Depends(db)):
+    return _guard(role_views.nudge_user, conn, user, uid, body.text)
+
+
+@app.get("/api/assignees")
+def assignees(user=Depends(current_user), conn=Depends(db)):
+    """可派单对象：分包单位账号只能看到本单位人员。"""
+    ids = role_views.scope_ids(conn, user)
+    rows = all_(conn, "SELECT id, name, role, company FROM users WHERE project_id=? AND active=1 AND role NOT IN ('admin','leader') ORDER BY id", (user["project_id"],))
+    return [{"id": r["id"], "name": r["name"], "role_name": roles_mod.role_name(r["role"]),
+             "company": role_views.company_label(r["company"]) if roles_mod.is_sub(r["role"]) else "港湾"}
+            for r in rows if ids is None or r["id"] in ids]
 
 
 # ----------------------------------------------------------------------------- 定时判定 + 静态页

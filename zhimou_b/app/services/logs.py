@@ -8,6 +8,7 @@ import difflib
 import json
 from datetime import date, datetime, timedelta
 
+from .. import roles as R
 from ..ai import log_agent
 from ..ai.client import AIError, call_json
 from ..config import settings
@@ -390,8 +391,8 @@ def submit(conn, log: dict, user: dict, version: int, active_seconds: float | No
 
 
 def review(conn, log: dict, user: dict, action: str, note: str = "") -> dict:
-    if user["role"] not in ("manager", "admin"):
-        raise LogError("只有项目部审核人可以审核")
+    if not R.can(user["role"], "log_review"):
+        raise LogError("只有工程主管或项目经理可以审核")
     if log["author_id"] == user["id"]:
         raise LogError("不能审核自己编写的日志")
     if log["status"] != "submitted":

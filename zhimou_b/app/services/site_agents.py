@@ -6,6 +6,7 @@ import re
 from datetime import date, timedelta
 from statistics import median
 
+from .. import roles as R
 from ..ai import safety_agent
 from ..ai.client import AIError, call_json
 from ..config import settings
@@ -60,8 +61,10 @@ def safety_rectify(conn, finding_id: int, user: dict, media_id: int) -> dict:
     f = one(conn, "SELECT * FROM findings WHERE id=? AND project_id=? AND agent='safety'", (finding_id, user["project_id"]))
     if not f:
         raise ValueError("隐患不存在")
-    if user["role"] == "tech" and f["assignee_id"] != user["id"]:
-        raise ValueError("该隐患未派给你")
+    if R.is_sub(user["role"]):
+        from .role_views import in_scope
+        if not in_scope(conn, user, f["assignee_id"]):
+            raise ValueError("该隐患未派给你或你的单位")
     if f["status"] not in ("open", "rejected"):
         raise ValueError("该隐患当前不需要整改")
     after = one(conn, "SELECT * FROM media WHERE id=? AND project_id=?", (media_id, user["project_id"]))

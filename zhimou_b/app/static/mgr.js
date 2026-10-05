@@ -1,21 +1,19 @@
-/* 项目部（电脑端）：工作台只放“要我决定的事”，其余按 现场 / 进度 / 产值 / 报表 / 智能体 归集。 */
+/* 项目部（电脑端）：项目经理只关注 进度 / 质量 / 安全，不审核日志。项目首页只放“要我决定的事”，其余按 现场（安全/质量）/ 进度 / 产值 / 报表 / 智能应用 归集。 */
 
 const Workbench = {
   components: { SimBanner },
   template: `<div v-if="q"><sim-banner></sim-banner>
-  <div class="row between wrap mb"><h1>工作台</h1><span class="small muted">{{ q.kpis.day }}<span v-if="q.kpis.p6"> · P6 数据日期 {{ q.kpis.p6.data_date }}</span></span></div>
+  <div class="row between wrap mb"><h1>项目首页</h1><span class="small muted">{{ q.kpis.day }}<span v-if="q.kpis.p6"> · P6 数据日期 {{ q.kpis.p6.data_date }}</span></span></div>
   <div class="ai-box mb"><div class="row between"><span class="hd">🧭 简报Agent · 今日要点</span>
       <button class="btn ghost sm" :disabled="briefing" @click="makeBrief">{{ briefing ? '生成中…' : (brief ? '刷新' : '生成今日简报') }}</button></div>
     <template v-if="brief"><b>{{ brief.headline }}</b>
       <div class="brief-item" v-for="(it, i) in brief.items" :key="i"><span :class="['lv-dot', it.level]"></span>
         <div class="grow small"><b>[{{ it.area }}] {{ it.title }}</b> {{ it.detail }} <span class="muted">→ {{ it.action }}</span></div></div></template>
     <div class="small muted" v-else>尚未生成今日简报</div></div>
-  <div class="grid g4">
-    <div class="kpi"><div class="v">{{ q.kpis.logs.done }}/{{ q.kpis.logs.expected }}</div><div class="l">今日有现场记录 · 随手记 {{ q.kpis.logs.notes_today }} 条<span v-if="q.missing.length"> · 未记：{{ q.missing.map(m => m.name).join('、') }}</span></div></div>
-    <div class="kpi"><div class="v">{{ q.kpis.weeks.last }}/{{ q.kpis.weeks.expected }}</div><div class="l">上周进度已确认 · 待审核 {{ q.kpis.pending_review }}（低风险 {{ q.low_risk_logs.length }}）</div>
-      <button class="btn sm primary mt" v-if="q.low_risk_logs.length && !isLeader()" @click="batch">一键通过低风险</button></div>
-    <div :class="['kpi', q.kpis.alerts.red ? 'red' : '']"><div class="v">{{ q.kpis.alerts.red }}</div><div class="l">关键路径红色预警</div></div>
-    <div :class="['kpi', q.kpis.safety.high ? 'red' : '']"><div class="v">{{ q.kpis.safety.open }}</div><div class="l">未闭环隐患 · 高风险 {{ q.kpis.safety.high }} · 超期 {{ q.kpis.safety.overdue }}</div></div>
+  <div class="grid g3">
+    <div :class="['kpi', q.kpis.alerts.red ? 'red' : '']"><div class="v">{{ q.kpis.alerts.red }}</div><div class="l">进度 · 关键路径红色预警<span v-if="q.kpis.alerts.orange"> · 橙色 {{ q.kpis.alerts.orange }}</span></div></div>
+    <div :class="['kpi', q.kpis.quality.overdue ? 'red' : '']"><div class="v">{{ q.kpis.quality.open }}</div><div class="l">质量 · 未闭环问题 · 超期 {{ q.kpis.quality.overdue }} · 待执行质控提醒 {{ q.kpis.quality.reminders }}</div></div>
+    <div :class="['kpi', q.kpis.safety.high ? 'red' : '']"><div class="v">{{ q.kpis.safety.open }}</div><div class="l">安全 · 未闭环隐患 · 高风险 {{ q.kpis.safety.high }} · 超期 {{ q.kpis.safety.overdue }}</div></div>
   </div>
   <div class="grid g2 stack mt">
     <div class="card"><h2>待我决策 <span class="muted small">{{ q.decisions.length }}</span></h2>
@@ -24,51 +22,34 @@ const Workbench = {
           <div class="tiny muted">{{ d.detail }}<span v-if="d.suggest"> · 建议：{{ d.suggest }}</span></div></div></div>
       <div class="empty small" v-if="!q.decisions.length">没有待决策事项</div></div>
     <div class="col">
+      <div class="card scroll-x" v-if="comps.length"><div class="row between"><h2>分包单位一览</h2><span class="tiny muted">今日记录 · 安全 · 预警</span></div>
+        <table class="t"><thead><tr><th>单位</th><th class="right">今日记录</th><th class="right">安全未闭环</th><th class="right">超期</th><th class="right">受影响预警</th></tr></thead>
+          <tbody><tr v-for="c in comps" :key="c.company"><td><b>{{ c.company }}</b></td><td class="right">{{ c.record_today }}/{{ c.techs }}</td><td class="right">{{ c.safety_open }}</td>
+            <td class="right"><span :class="['chip', c.safety_overdue ? 'red' : '']">{{ c.safety_overdue }}</span></td><td class="right">{{ c.alerts }}</td></tr></tbody></table></div>
       <div class="card" v-if="q.kpis.milestone"><h2>下一关键节点</h2>
         <div class="row"><div class="grow"><b>{{ q.kpis.milestone.name }}</b><div class="small muted">P6 {{ q.kpis.milestone.p6_date }} · 预测 {{ q.kpis.milestone.forecast }} · P80 {{ q.kpis.milestone.p80 }}</div></div>
           <div class="right"><div class="hero-num" style="font-size:30px">{{ probText(q.kpis.milestone.on_time_prob) }}</div><span :class="['chip', probClass(q.kpis.milestone.on_time_prob)]">按期概率</span></div></div></div>
-      <div class="card"><h2>需人工看的周确认 <span class="muted small">{{ q.review_logs.length }}</span></h2>
-        <div class="readrow" v-for="r in q.review_logs" :key="r.id" style="cursor:pointer" @click="go('log', {id: r.id})">
-          <span :class="['chip', r.risk === 'high' ? 'red' : r.risk === 'medium' ? 'orange' : '']">{{ {high: '高风险', medium: '待核实'}[r.risk] || '预审中' }}</span>
-          {{ r.period === 'week' ? r.log_date.slice(5) + '~' + r.period_end.slice(5) : r.log_date }} {{ r.author }} <span class="tiny muted">{{ r.summary }}</span></div>
-        <div class="empty small" v-if="!q.review_logs.length">无</div></div>
+      <div class="card"><h2>现场质量与安全</h2>
+        <div class="readrow" style="cursor:pointer" @click="go('site', {tab: 'safety'})">🦺 安全：未闭环 {{ q.kpis.safety.open }} 项，高风险 {{ q.kpis.safety.high }}，超期 {{ q.kpis.safety.overdue }}</div>
+        <div class="readrow" style="cursor:pointer" @click="go('site', {tab: 'quality'})">🔍 质量：未闭环 {{ q.kpis.quality.open }} 项，超期 {{ q.kpis.quality.overdue }}</div>
+        <div class="tiny muted mt">现场记录由技术员自行确认，系统自动回填进度；这里只提示进度、质量、安全的异常。</div></div>
     </div></div></div><div v-else class="empty">加载中…</div>`,
-  data: () => ({ q: null, brief: null, briefing: false }),
+  data: () => ({ q: null, brief: null, briefing: false, comps: [] }),
   async mounted() { this.load(); },
   methods: {
     go, isLeader, probText, probClass,
-    async load() { this.q = await GET("/api/queue"); const c = await GET("/api/cockpit"); this.brief = c.brief; },
+    async load() { this.q = await GET("/api/queue"); const c = await GET("/api/cockpit"); this.brief = c.brief; this.comps = await GET("/api/companies"); },
     open(link) { const [n, qs] = link.split("?"); const [, id] = (qs || "").split("="); go(n, id ? { id } : {}); },
     async makeBrief() { this.briefing = true; try { this.brief = await POST("/api/brief"); } catch (e) { toast(e.message, true); } finally { this.briefing = false; } },
-    async batch() { const r = await POST("/api/logs/batch-approve", { ids: this.q.low_risk_logs }); toast(`已通过 ${r.approved} 份`); this.load(); },
   },
 };
 
-// 现场：日志审核 / 安全 / 质量
-const ReviewList = {
-  template: `<div><div class="row wrap mb"><div class="seg"><button :class="{on: period === 'week'}" @click="period = 'week'; load()">周确认</button><button :class="{on: period === 'day'}" @click="period = 'day'; load()">每日日志</button></div>
-    <div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="status = s[0]; load()">{{ s[1] }}</button></div>
-    <button class="btn sm primary" v-if="lowIds.length && isMgr()" @click="batch">一键通过低风险 {{ lowIds.length }} 份</button></div>
-  <div class="card scroll-x" style="padding:0"><table class="t"><thead><tr><th>{{ period === 'week' ? '周期' : '日期' }}</th><th>技术员</th><th>审核Agent</th><th>概述</th><th>照片</th><th>用时</th><th>状态</th></tr></thead>
-    <tbody><tr v-for="l in items" :key="l.id" class="click" @click="go('log', {id: l.id})"><td class="nowrap">{{ l.period === 'week' ? l.log_date.slice(5) + '~' + l.period_end.slice(5) : l.log_date }}<span v-if="l.auto" class="tiny muted"> AI整理</span></td><td class="nowrap">{{ l.author }}</td>
-      <td class="nowrap"><span :class="['chip', {low: 'green', medium: 'orange', high: 'red'}[l.dq_risk] || '']">{{ {low: '低风险', medium: '待核实', high: '高风险'}[l.dq_risk] || '—' }}</span>
-        <span class="tiny muted" v-if="l.dq_score !== null"> {{ l.dq_score }}分</span></td>
-      <td>{{ l.summary || '（未生成）' }}<div class="tiny muted" v-if="l.dq_summary">{{ l.dq_summary }}</div></td><td>{{ l.photos }}</td>
-      <td class="nowrap">{{ l.edit_seconds ? (l.edit_seconds / 60).toFixed(1) + '分' : '—' }}</td><td><span :class="['chip', STATUS_CHIP[l.status]]">{{ STATUS[l.status] }}</span></td></tr>
-      <tr v-if="!items.length"><td colspan="7" class="empty">暂无</td></tr></tbody></table></div></div>`,
-  data: () => ({ items: [], status: "submitted", period: "week", STATUS, STATUS_CHIP }),
-  created() { if (((store.me.project || {}).config || {}).cadence === "day") this.period = "day"; },
-  computed: { tabs: () => [["submitted", "待审核"], ["approved", "已审核"], ["returned", "已退回"], ["", "全部"]], lowIds() { return this.items.filter((l) => l.status === "submitted" && l.dq_risk === "low").map((l) => l.id); } },
-  mounted() { this.load(); },
-  methods: { go, isMgr, async load() { this.items = await GET(`/api/logs?status=${this.status}&period=${this.period}`); },
-    async batch() { const r = await POST("/api/logs/batch-approve", { ids: this.lowIds }); toast(`已通过 ${r.approved} 份`); this.load(); } },
-};
-
+// 现场：安全 / 质量
 const FindingBoard = {
   props: ["agent"],
   template: `<div><div class="row wrap mb"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="status = s[0]; load()">{{ s[1] }}</button></div>
-    <button class="btn sm" v-if="agent === 'safety' && isMgr()" @click="rescan">重新识别未完成照片</button>
-    <button class="btn sm" v-if="agent === 'quality' && isMgr()" @click="qc">生成质控提醒</button>
+    <button class="btn sm" v-if="agent === 'safety' && can('site_safety')" @click="rescan">重新识别未完成照片</button>
+    <button class="btn sm" v-if="agent === 'quality' && can('site_quality')" @click="qc">生成质控提醒</button>
     <span class="tiny muted">{{ desc }}</span></div>
   <div class="grid g3"><div class="card" v-for="f in items" :key="f.id" style="cursor:pointer" @click="go('finding', {id: f.id})">
     <div class="task"><img v-if="f.ref_type === 'media'" :src="'/api/media/' + f.ref_id + '/thumb'"><div class="grow">
@@ -81,7 +62,7 @@ const FindingBoard = {
     desc() { return this.agent === "safety" ? "安全Agent：照片隐患识别 → 派单 → 整改照片复核闭环" : "质量Agent：按工序生成质控点，开工前提醒；日志质量问题并轨跟踪"; } },
   mounted() { this.load(); },
   methods: {
-    go, isMgr,
+    go, can,
     async load() { this.items = await GET(`/api/findings?agent=${this.agent}&status=${this.status}`); },
     async rescan() { const r = await POST("/api/safety/rescan"); toast(`识别 ${r.scanned} 张，新增隐患 ${r.created.length}`); this.load(); },
     async qc() { const r = await POST("/api/quality/reminders"); toast(`新增质控提醒 ${r.created} 条`); this.load(); },
@@ -89,20 +70,20 @@ const FindingBoard = {
 };
 
 const SiteHub = {
-  components: { ReviewList, FindingBoard },
+  components: { FindingBoard },
   template: `<div><div class="row between wrap mb"><h1>现场</h1><div class="seg">
     <button v-for="t in tabs" :key="t[0]" :class="{on: tab === t[0]}" @click="setTab(t[0])">{{ t[1] }}</button></div></div>
-    <review-list v-if="tab === 'logs'"></review-list><finding-board v-else :agent="tab" :key="tab"></finding-board></div>`,
-  data: () => ({ tab: "logs" }),
-  computed: { tabs: () => [["logs", "🧾 日志审核"], ["safety", "🦺 安全"], ["quality", "🔍 质量"]] },
-  created() { this.tab = store.route.params.tab || "logs"; },
+    <finding-board :agent="tab" :key="tab"></finding-board></div>`,
+  data: () => ({ tab: "safety" }),
+  computed: { tabs: () => [["safety", "🦺 安全"], ["quality", "🔍 质量"]] },
+  created() { this.tab = ["safety", "quality"].includes(store.route.params.tab) ? store.route.params.tab : (can("site_quality") && !can("site_safety") ? "quality" : "safety"); },
   methods: { setTab(t) { this.tab = t; history.replaceState(null, "", `#/site?tab=${t}`); } },
 };
 
 // 进度：预测 / 预警 / P6
 const Forecast = {
   template: `<div>
-  <div class="row wrap mb" v-if="isMgr()"><button class="btn primary" :disabled="busy" @click="run">{{ busy ? '计算中…' : '重新预测' }}</button>
+  <div class="row wrap mb" v-if="can('progress_ops')"><button class="btn primary" :disabled="busy" @click="run">{{ busy ? '计算中…' : '重新预测' }}</button>
     <button class="btn ai" :disabled="rbusy || !f || f.none" @click="recover">{{ rbusy ? '进度Agent 思考中…' : 'AI 赶工方案（算法复算）' }}</button>
     <span class="tiny muted" v-if="f && !f.none">{{ f.method }} · {{ f.iterations }} 次模拟 · {{ f.calendar_note }} · {{ fmtDT(f.created_at) }}</span></div>
   <div class="empty card" v-if="!f || f.none">尚无预测。导入 P6 后点击“重新预测”。</div>
@@ -131,7 +112,7 @@ const Forecast = {
   data: () => ({ f: null, rec: null, busy: false, rbusy: false }),
   async mounted() { this.f = await GET("/api/schedule/forecast"); this.rec = await GET("/api/schedule/recovery"); },
   methods: {
-    isMgr, fmtN, fmtDT, probText, probClass,
+    can, fmtN, fmtDT, probText, probClass,
     async run() { this.busy = true; try { await POST("/api/schedule/forecast", {}); this.f = await GET("/api/schedule/forecast"); } catch (e) { toast(e.message, true); } finally { this.busy = false; } },
     async recover() { this.rbusy = true; try { this.rec = await POST("/api/schedule/recovery"); } catch (e) { toast(e.message, true); } finally { this.rbusy = false; } },
   },
@@ -152,7 +133,7 @@ const ProgressHub = {
 const OutputPage = {
   components: { BarChart, SimBanner },
   template: `<div v-if="o"><sim-banner></sim-banner><div class="row between wrap mb"><h1>产值</h1>
-    <button class="btn ai" v-if="isMgr()" :disabled="abusy" @click="analyze">{{ abusy ? '产值Agent 分析中…' : 'AI 产值分析' }}</button></div>
+    <button class="btn ai" v-if="can('output_ops')" :disabled="abusy" @click="analyze">{{ abusy ? '产值Agent 分析中…' : 'AI 产值分析' }}</button></div>
   <div class="grid g3">
     <div class="kpi"><div class="v">{{ money(last.value, o.currency) }}</div><div class="l">上周产值（{{ last.src }}）</div></div>
     <div class="kpi"><div class="v">{{ money(o.month_forecast.forecast, o.currency) }}</div><div class="l">月末预测 · {{ o.month_forecast.note }}</div></div>
@@ -162,7 +143,7 @@ const OutputPage = {
   <div class="ai-box mt" v-if="o.analysis"><div class="hd">产值Agent 分析 · {{ fmtDT(o.analysis.at) }}</div><b>{{ o.analysis.summary }}</b>
     <div class="small mt" v-if="o.analysis.drivers.length">主要作业：{{ o.analysis.drivers.join('；') }}</div>
     <div class="small" v-for="(a, i) in o.analysis.actions" :key="i">建议{{ i + 1 }}：{{ a }}</div></div>
-  <div class="card mt" v-if="isMgr()"><h2>数据接入（一次性，技术员无需选清单）</h2>
+  <div class="card mt" v-if="can('output_ops')"><h2>数据接入（一次性，技术员无需选清单）</h2>
     <div class="row wrap"><label class="btn">导入工程量清单<input type="file" accept=".xlsx" hidden @change="imp('boq', $event)"></label>
       <label class="btn">导入周产值记录<input type="file" accept=".xlsx" hidden @change="imp('records', $event)"></label>
       <button class="btn ai" :disabled="mbusy" @click="suggest">{{ mbusy ? 'AI 匹配中…' : 'AI 匹配 P6作业↔清单' }}</button>
@@ -183,7 +164,7 @@ const OutputPage = {
   },
   mounted() { this.load(); },
   methods: {
-    isMgr, money, fmtN, fmtDT,
+    can, money, fmtN, fmtDT,
     async load() { this.o = await GET("/api/output/overview"); this.maps = await GET("/api/output/maps"); },
     async imp(kind, ev) { const f = ev.target.files[0]; ev.target.value = ""; if (!f) return; const fd = new FormData(); fd.append("file", f);
       try { const r = await POST(`/api/output/${kind}`, fd); toast(`已导入 ${r.items ?? r.rows} 条`); this.load(); } catch (e) { toast(e.message, true); } },
@@ -195,7 +176,7 @@ const OutputPage = {
 
 // 智能体中心
 const AgentsCenter = {
-  template: `<div v-if="d"><h1 class="mb">智能体</h1>
+  template: `<div v-if="d"><h1 class="mb">智能应用</h1>
   <div class="card"><h2>AI 渗透率</h2><div class="grid g3">
     <div v-for="(v, k) in d.penetration" :key="k" class="kpi"><div class="v">{{ v.rate === null ? '—' : pct(v.rate) }}</div><div class="l">{{ k }}（{{ v.ai }}/{{ v.n }}）</div></div></div>
     <div class="tiny muted mt">{{ d.definition }}</div></div>
@@ -219,7 +200,7 @@ const AgentsHub = {
     <button v-for="t in tabs" :key="t[0]" :class="{on: tab === t[0]}" @click="setTab(t[0])">{{ t[1] }}</button></div></div>
     <agents-center v-if="tab === 'agents'"></agents-center><ask v-else-if="tab === 'ask'"></ask><metrics v-else></metrics></div>`,
   data: () => ({ tab: "agents" }),
-  computed: { tabs: () => [["agents", "🤖 智能体"], ["ask", "💬 问数"], ["metrics", "📊 应用成效"]] },
+  computed: { tabs: () => [["agents", "🤖 智能应用"], ["ask", "💬 问数"], ["metrics", "📊 应用成效"]] },
   created() { this.tab = store.route.params.tab || "agents"; },
   methods: { setTab(t) { this.tab = t; history.replaceState(null, "", `#/agents?tab=${t}`); } },
 };

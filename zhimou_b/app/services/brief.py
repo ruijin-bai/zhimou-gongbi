@@ -1,4 +1,4 @@
-"""简报Agent + 工作台数据：把各 Agent 的结果压缩成领导/项目经理“一屏可读”的少量事项。"""
+"""简报Agent + 项目首页数据：把各 Agent 的结果压缩成领导/项目经理“一屏可读”的少量事项。"""
 from __future__ import annotations
 
 from datetime import date, timedelta
@@ -9,10 +9,10 @@ from . import findings, output, p6, schedule
 from .site_agents import missing_logs
 
 SYSTEM = """你是项目经理的参谋。根据各智能体汇总的项目今日态势，写一份给项目领导的简报：
-1. headline：一句话总体判断（进度、安全、产值三个方面中最需要关注的）。
+1. headline：一句话总体判断（进度、质量、安全三个方面中最需要关注的）。项目经理不审核日志，不要把日志填报、审核当作事项。
 2. items：最多5条需要领导关注或决策的事项，按重要性排序；每条写清楚现状、影响和建议动作，必须来自给定事实，不要编造数字。
 3. 如果一切正常，就如实说正常，不要为了凑数制造问题。
-只输出JSON：{"headline":"","items":[{"level":"high|medium|info","area":"进度|安全|质量|产值|数据","title":"不超过20字","detail":"不超过60字","action":"建议动作"}]}"""
+只输出JSON：{"headline":"","items":[{"level":"high|medium|info","area":"进度|质量|安全|产值","title":"不超过20字","detail":"不超过60字","action":"建议动作"}]}"""
 
 
 def kpis(conn, project_id: int, day: date) -> dict:
@@ -39,12 +39,14 @@ def kpis(conn, project_id: int, day: date) -> dict:
     # 本周未过完时，主数取上一个完整周
     wk = ov["series"][-2] if len(ov["series"]) > 1 else {}
     prev = ov["series"][-3] if len(ov["series"]) > 2 else {}
-    pending = one(conn, "SELECT COUNT(*) n FROM logs WHERE project_id=? AND status='submitted' AND mode='ai' AND period='week'", (project_id,))["n"]
+    quality = one(conn, """SELECT SUM(kind<>'qc_reminder') open, SUM(kind='qc_reminder') reminders, SUM(kind<>'qc_reminder' AND due_date < ?) overdue
+                           FROM findings WHERE project_id=? AND agent='quality' AND status IN ('open','rectifying','rejected')""", (d, project_id))
     imp = p6.current_import(conn, project_id)
     return {
-        "day": d, "logs": {"done": done, "expected": techs, "notes_today": notes_today}, "pending_review": pending,
+        "day": d, "logs": {"done": done, "expected": techs, "notes_today": notes_today},
         "weeks": {"this": wk_done, "last": lwk_done, "expected": techs, "week_start": ws, "last_week_start": lws},
         "alerts": {"red": alerts.get("red", 0), "orange": alerts.get("orange", 0), "yellow": alerts.get("yellow", 0)},
+        "quality": {"open": quality["open"] or 0, "reminders": quality["reminders"] or 0, "overdue": quality["overdue"] or 0},
         "safety": {"open": safety["open"] or 0, "high": safety["high"] or 0, "overdue": safety["overdue"] or 0,
                    "resolved": safety["resolved"] or 0, "total": safety["total"] or 0},
         "milestone": next_ms, "project_finish": (fc or {}).get("project_finish"), "forecast_at": (fc or {}).get("created_at"),
@@ -57,7 +59,7 @@ def kpis(conn, project_id: int, day: date) -> dict:
 
 def facts_text(conn, project_id: int, k: dict) -> str:
     L = [f"日期 {k['day']}；今日有现场记录的技术员 {k['logs']['done']}/{k['logs']['expected']}（随手记 {k['logs']['notes_today']} 条）；"
-         f"上周进度确认 {k['weeks']['last']}/{k['weeks']['expected']}；本周已确认 {k['weeks']['this']}；待审核周确认 {k['pending_review']}"]
+         f"上周进度确认 {k['weeks']['last']}/{k['weeks']['expected']}；本周已确认 {k['weeks']['this']}"]
     miss = missing_logs(conn, project_id, k["day"])
     if miss:
         L.append("今日无现场记录：" + "、".join(m["name"] for m in miss))
@@ -74,8 +76,11 @@ def facts_text(conn, project_id: int, k: dict) -> str:
         L.append(f"[S{f['id']}] {f['level_name']} {f['title']}（{f['status_name']}，期限 {f['due_date']}）")
     o = k["output"]
     L.append(f"产值：本周 {o['week']}，计划 {o['week_planned']}，上周 {o['prev_week']}，月末预测 {o['month_forecast'].get('forecast')}（{o['currency']}）")
-    dq = one(conn, "SELECT COUNT(*) n FROM findings WHERE project_id=? AND agent='dq' AND status='open'", (project_id,))["n"]
-    L.append(f"数据审核未通过日志：{dq}")
+    qc = k["quality"]
+    L.append(f"质量问题：未闭环 {qc['open']}（超期 {qc['overdue']}），待执行质控提醒 {qc['reminders']}")
+    for f in findings.list_for(conn, project_id, agent="quality", status="active", limit=4):
+        if f["kind"] != "qc_reminder":
+            L.append(f"[Q{f['id']}] {f['level_name']} {f['title']}（{f['status_name']}，期限 {f['due_date']}）")
     return "\n".join(L)
 
 
@@ -90,8 +95,8 @@ def generate(conn, project_id: int, user_id: int | None, day: str | None = None)
             items.append({"level": "high", "area": "进度", "title": f"{k['alerts']['red']}项关键路径预警", "detail": "（离线模拟）关键作业滞后超过浮时", "action": "组织赶工评审"})
         if k["safety"]["high"]:
             items.append({"level": "high", "area": "安全", "title": f"{k['safety']['high']}项高风险隐患未闭环", "detail": "（离线模拟）", "action": "督促当日整改"})
-        if k["weeks"]["last"] < k["weeks"]["expected"]:
-            items.append({"level": "medium", "area": "数据", "title": "上周进度未确认齐", "detail": f"{k['weeks']['last']}/{k['weeks']['expected']}", "action": "提醒确认"})
+        if k["quality"]["open"]:
+            items.append({"level": "medium", "area": "质量", "title": f"{k['quality']['open']}项质量问题未闭环", "detail": "（离线模拟）", "action": "督促整改"})
         return {"headline": "（离线模拟）" + ("存在需关注事项" if items else "项目运行正常"), "items": items}
     try:
         res = call_json("brief.daily", system=SYSTEM, user=text, prompt_version="brief-v1-20261006", mock=mock,
@@ -123,8 +128,8 @@ def decision_queue(conn, project_id: int, limit: int = 30) -> list[dict]:
         q.append({"type": "alert", "id": a["id"], "agent": "进度Agent", "level": "high" if a["level"] == "red" else "medium", "title": a["title"],
                   "detail": exp.get("judgement") or "", "suggest": (exp.get("measures") or [{}])[0].get("action", ""), "link": f"alert?id={a['id']}"})
     for f in findings.list_for(conn, project_id, status="active", limit=40):
-        if f["agent"] == "quality" and f["kind"] == "qc_reminder":
-            continue
+        if f["agent"] == "dq" or (f["agent"] == "quality" and f["kind"] == "qc_reminder"):
+            continue  # 日志数据审核不是项目经理的事；质控提醒是给技术员的
         if f["agent"] == "safety" and f["level"] not in ("high",) and not f["overdue"] and f["status"] != "rectifying":
             continue
         if f["level"] in ("low", "info") and not f["overdue"]:

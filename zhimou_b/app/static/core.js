@@ -44,7 +44,9 @@ function parseRoute() {
 }
 window.addEventListener("hashchange", parseRoute);
 
-const isMgr = () => store.me && ["manager", "admin"].includes(store.me.user.role);
+const can = (cap) => !!(store.me && store.me.can && store.me.can.includes(cap));
+const roleOf = () => (store.me ? store.me.user.role : "");
+const ORG_NAME = { sub: "分包单位", harbour: "港湾", system: "系统" };
 const fmtDT = (s) => (s ? s.replace("T", " ").slice(0, 16) : "");
 const fmtN = (v, d = 1) => (v === null || v === undefined || v === "" ? "—" : (+v).toFixed(d).replace(/\.0+$/, ""));
 const pct = (v) => (v === null || v === undefined ? "—" : `${fmtN(v * 100)}%`);
@@ -99,16 +101,18 @@ const LevelChip = { props: ["level"], template: `<span :class="['chip', level]">
 // ---------------------------------------------------------------------------- 登录
 const Login = {
   template: `<div class="login-wrap"><form class="login" @submit.prevent="submit">
-    <h1>智眸·工笔</h1><div class="sub">现场影像驱动的施工日志与P6进度预警平台</div>
+    <h1>智眸·工笔</h1><div class="sub">分包现场记录 · 港湾协同管控 · 一线说一句拍一张</div>
     <div class="field"><label class="f">账号</label><input class="in" v-model.trim="u" autocomplete="username" autofocus></div>
     <div class="field"><label class="f">密码</label><input class="in" type="password" v-model="p" autocomplete="current-password"></div>
     <button class="btn primary big block mt2" :disabled="busy">{{ busy ? '登录中…' : '登录' }}</button>
-    <div v-if="dev.length" class="mt2" style="border-top:1px dashed #d9dee5;padding-top:10px">
-      <div class="tiny muted" style="margin-bottom:6px">开发态一键登录：点角色直接进入（服务端 ZB_DEV_LOGIN=1 时显示）</div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px"><button type="button" class="btn" v-for="a in dev" :key="a.id" :disabled="busy" @click="quick(a)"
-        :title="a.username + (a.project ? ' · ' + a.project : '')">{{ a.name }}<span class="tiny muted">（{{ ROLE_NAME[a.role] || a.role }}）</span></button></div></div>
+    <div v-if="dev.length" class="mt2 devbox">
+      <div class="tiny muted" style="margin-bottom:8px">开发态一键登录：点角色直接进入（服务端 ZB_DEV_LOGIN=1 时显示）</div>
+      <div v-for="g in devGroups" :key="g.org" class="devgrp"><div class="tiny muted">{{ ORG_NAME[g.org] }}</div>
+        <div class="row wrap" style="gap:6px"><button type="button" :class="['btn', 'rolebtn', 'r-' + a.role]" v-for="a in g.items" :key="a.id" :disabled="busy" @click="quick(a)"
+          :title="a.username + (a.company ? ' · ' + a.company : '')"><b>{{ a.role_name }}</b><span class="tiny muted">{{ a.name }}</span></button></div></div></div>
     <div class="tiny muted mt" style="text-align:center">内部数据仅经中国交建交融大模型处理</div></form></div>`,
-  data: () => ({ u: "", p: "", busy: false, dev: [], ROLE_NAME: { admin: "管理员", manager: "项目部", leader: "领导", tech: "技术员" } }),
+  data: () => ({ u: "", p: "", busy: false, dev: [], ORG_NAME }),
+  computed: { devGroups() { return ["sub", "harbour", "system"].map((org) => ({ org, items: this.dev.filter((a) => a.org === org) })).filter((g) => g.items.length); } },
   async created() {
     try { this.dev = await GET("/api/dev/accounts", { quiet: true }); } catch { this.dev = []; }
     // 开发态免登录：自动以上次选的账号（默认第一个，即管理员）进入；点「退出登录」后停止自动登录，直到再点一次角色按钮。
@@ -139,6 +143,8 @@ async function loadMe() { store.me = await GET("/api/me", { quiet: true }); }
 // ---------------------------------------------------------------------------- 角色与格式
 const isLeader = () => store.me && store.me.user.role === "leader";
 const isTech = () => store.me && store.me.user.role === "tech";
+function homeOf() { return (store.me && store.me.home) || "work"; }
+const isSubOrg = () => !!(store.me && store.me.user.org === "sub");
 const isSim = () => !!(store.me && store.me.project && store.me.project.config && store.me.project.config.simulation);
 function money(v, cur) {
   if (v === null || v === undefined) return "—";

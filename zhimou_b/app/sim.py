@@ -52,6 +52,31 @@ CREW = {
     "pave": ([("普工", 8), ("机手", 6)], [("摊铺机", 1), ("压路机", 3), ("自卸车", 6)]),
     "drain": ([("普工", 9), ("瓦工", 4)], [("挖掘机", 1), ("自卸车", 2)]),
 }
+# 仿真的两家分包单位及各岗位演示账号（技术员归属见 COMPANY_OF）
+COMPANY_OF = {"sim_zhao": "甲分包单位（路基桥涵）", "sim_qian": "甲分包单位（路基桥涵）", "sim_sun": "乙分包单位（路面排水）", "sim_li": "乙分包单位（路面排水）"}
+ROLE_ACCOUNTS = [  # (账号, 姓名, 角色, 所属分包单位)
+    ("sim_safe_a", "周安全员（仿真·甲）", "sub_safety", "甲分包单位（路基桥涵）"),
+    ("sim_safe_b", "吴安全员（仿真·乙）", "sub_safety", "乙分包单位（路面排水）"),
+    ("sim_eng", "郑工程主管（仿真）", "eng_sup", ""),
+    ("sim_safety", "王安全主管（仿真）", "safety_sup", ""),
+    ("sim_admin", "系统管理员（仿真）", "admin", ""),
+]
+
+
+def ensure_role_accounts(conn, project_id: int, password: str = "sim12345") -> list[str]:
+    """给仿真项目补齐各岗位演示账号并标注分包单位；只新增缺失账号，不改动其他数据。"""
+    added = []
+    for uname, company in COMPANY_OF.items():
+        conn.execute("UPDATE users SET company=? WHERE username=? AND project_id=? AND company=''", (company, uname, project_id))
+    for uname, name, role, company in ROLE_ACCOUNTS:
+        if one(conn, "SELECT 1 FROM users WHERE username=?", (uname,)):
+            continue
+        insert(conn, "users", {"username": uname, "name": name, "role": role, "password_hash": hash_password(password), "project_id": project_id,
+                               "wbs_scope": "", "email": "", "active": 1, "created_at": now_iso(), "company": company})
+        added.append(uname)
+    return added
+
+
 EVENTS = [  # (概率, 类型, 严重度, 描述, 效率系数)
     (0.05, "天气", "中", "午后强降雨停工约3小时", 0.6),
     (0.03, "设备", "中", "{mach}故障，维修半天", 0.7),
@@ -142,11 +167,13 @@ def build(records: list[dict] | None = None, weeks: int = 18, seed: int = 2026, 
     users = {}
     for key, (uname, name, scope) in TECHS.items():
         users[key] = insert(conn, "users", {"username": uname, "name": name, "role": "tech", "password_hash": hash_password(password),
-                                            "project_id": pid, "wbs_scope": scope, "email": "", "active": 1, "created_at": now_iso()})
+                                            "project_id": pid, "wbs_scope": scope, "email": "", "active": 1, "created_at": now_iso(),
+                                            "company": COMPANY_OF.get(uname, "")})
     pm = insert(conn, "users", {"username": "sim_pm", "name": "项目经理（仿真）", "role": "manager", "password_hash": hash_password(password),
                                 "project_id": pid, "wbs_scope": "", "email": "", "active": 1, "created_at": now_iso()})
     insert(conn, "users", {"username": "sim_leader", "name": "公司领导（仿真）", "role": "leader", "password_hash": hash_password(password),
                            "project_id": pid, "wbs_scope": "", "email": "", "active": 1, "created_at": now_iso()})
+    ensure_role_accounts(conn, pid, password)
     p6.import_schedule(conn, pid, pm, "LEKKI-SIM-baseline.xer", _xer(start).encode("utf-8"), start.isoformat())
     # 清单与已确认映射（仿真中由商务一次性确认）
     for code, name, wbs, wk, dur, qty, unit, price, pr, own in PLAN:
@@ -270,7 +297,7 @@ def build(records: list[dict] | None = None, weeks: int = 18, seed: int = 2026, 
                          [(lid, pid, min(we, end.isoformat()), p["activity_code"], p["qty"], p["unit"], p["pct"], "") for p in content["progress"]])
     conn.close()
     return {"project_id": pid, "start": start.isoformat(), "end": end.isoformat(), "logs": logs_n, "weeks": len(targets),
-            "accounts": ["sim_pm", "sim_leader"] + [t[0] for t in TECHS.values()], "password": password, "from_records": bool(recs)}
+            "accounts": ["sim_pm", "sim_leader"] + [a[0] for a in ROLE_ACCOUNTS] + [t[0] for t in TECHS.values()], "password": password, "from_records": bool(recs)}
 
 
 def run_agents(project_id: int, recent_days: int = 7) -> dict:
