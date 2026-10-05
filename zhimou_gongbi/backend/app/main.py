@@ -36,6 +36,8 @@ async def lifespan(app: FastAPI):
     if not is_redaction_installed():
         install_log_redaction()
     logger.info("🛡️ 日志脱敏: %s", "已启用" if is_redaction_installed() else "未启用（请检查日志配置）")
+    if settings.DEV_QUICK_LOGIN:
+        logger.warning("⚠️ DEV_QUICK_LOGIN 已开启：仿真账号可在登录页按角色免密进入，正式部署必须关闭")
 
     # 初始化数据库（开发模式：自动建表 + 种子数据）
     from app.database import init_db

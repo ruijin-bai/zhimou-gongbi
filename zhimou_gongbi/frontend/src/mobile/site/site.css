@@ -55,3 +55,6 @@
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
 .chip { border: 1px solid #CBD5E1; background: #F8FAFC; border-radius: 16px; padding: 6px 10px; font-size: 13px; }
 .chip:active { background: #EAF3FB; }
+
+.dev-login { margin-top: 20px; padding-top: 12px; border-top: 1px dashed #E0A100; text-align: left; }
+.dev-login-title { font-weight: 700; color: #8A5A00; font-size: 14px; }

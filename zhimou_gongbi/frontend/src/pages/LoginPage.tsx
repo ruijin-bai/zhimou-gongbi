@@ -1,16 +1,21 @@
 /** LoginPage — 岗位工作台入口。 */
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Box, TextField, Button, Typography, Alert, InputAdornment, IconButton, Paper } from '@mui/material'
 import VisibilityIcon from '@mui/icons-material/Visibility'
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import LoginIcon from '@mui/icons-material/Login'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
+import { authApi, type DevAccount } from '../api/auth'
+
+const ROLE_ORDER = ['leader', 'engineering', 'commercial', 'safety', 'field']
+const roleRank = (a: DevAccount) => { const i = ROLE_ORDER.indexOf(a.workbench_role || ''); return i < 0 ? ROLE_ORDER.length : i }
 
 const LoginPage: React.FC = () => {
   const navigate = useNavigate()
   const location = useLocation()
-  const { login } = useAuth()
+  const { login, devLogin } = useAuth()
+  const [devAccounts, setDevAccounts] = useState<DevAccount[]>([])
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -26,9 +31,7 @@ const LoginPage: React.FC = () => {
     setError('')
     try {
       await login(uname, pw)
-      const from = location.state?.from
-      const next = typeof from?.pathname === 'string' && from.pathname.startsWith('/') && !from.pathname.startsWith('//') && from.pathname !== '/login' ? `${from.pathname}${from.search || ''}` : '/workbench'
-      navigate(next, { replace: true })
+      goNext()
     } catch (err: any) {
       setError(err.message || '登录失败，请检查用户名或密码')
     } finally {
@@ -37,6 +40,30 @@ const LoginPage: React.FC = () => {
   }
 
   const handleLogin = () => doLogin(username, password)
+
+  // 开发期角色快捷登录：后端未开启时接口 404，这里静默不显示
+  useEffect(() => {
+    authApi.devAccounts().then((r) => setDevAccounts([...r.data].sort((a, b) => roleRank(a) - roleRank(b) || a.username.localeCompare(b.username)))).catch(() => setDevAccounts([]))
+  }, [])
+
+  const goNext = () => {
+    const from = location.state?.from
+    const next = typeof from?.pathname === 'string' && from.pathname.startsWith('/') && !from.pathname.startsWith('//') && from.pathname !== '/login' ? `${from.pathname}${from.search || ''}` : '/workbench'
+    navigate(next, { replace: true })
+  }
+
+  const doDevLogin = async (uname: string) => {
+    setLoading(true)
+    setError('')
+    try {
+      await devLogin(uname)
+      goNext()
+    } catch (err: any) {
+      setError(err.message || '快捷登录失败')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   return <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', display: 'flex', alignItems: 'center', justifyContent: 'center', p: { xs: 2, md: 4 } }}>
     <Paper variant="outlined" sx={{ width: 900, maxWidth: '100%', display: 'grid', gridTemplateColumns: { xs: '1fr', md: '0.9fr 1.1fr' }, overflow: 'hidden' }}>
@@ -60,6 +87,17 @@ const LoginPage: React.FC = () => {
           InputProps={{ endAdornment: <InputAdornment position="end"><IconButton aria-label={showPassword ? '隐藏密码' : '显示密码'} onClick={() => setShowPassword(v => !v)} edge="end">{showPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}</IconButton></InputAdornment> }} sx={{ mb: 3 }} />
         <Button fullWidth type="submit" variant="contained" size="large" disabled={loading} startIcon={<LoginIcon />}>{loading ? '登录中...' : '登录'}</Button>
         <Typography variant="caption" color="text.secondary" sx={{ mt: 2.5 }}>账号或项目权限有问题，请联系系统管理员。</Typography>
+        {devAccounts.length > 0 && <Box data-testid="dev-quick-login" sx={{ mt: 3, pt: 2, borderTop: '1px dashed', borderColor: 'warning.main' }}>
+          <Typography variant="subtitle2" sx={{ color: 'warning.dark', fontWeight: 700 }}>开发环境 · 点角色直接进入</Typography>
+          <Typography variant="caption" color="text.secondary">仅仿真演示账号；正式部署关闭 DEV_QUICK_LOGIN 后此区域不出现。</Typography>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, 1fr)' }, gap: 1, mt: 1.25 }}>
+            {devAccounts.map((a) => <Button key={a.username} variant="outlined" color="warning" disabled={loading} onClick={() => doDevLogin(a.username)} data-testid={`dev-login-${a.username}`}
+              sx={{ flexDirection: 'column', alignItems: 'flex-start', textAlign: 'left', py: 0.75, px: 1.25, lineHeight: 1.35, minWidth: 0, '& > span': { maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }}>
+              <Typography component="span" sx={{ fontSize: 13, fontWeight: 700, color: 'text.primary' }}>{a.full_name.replace(/^仿真·/, '')}</Typography>
+              <Typography component="span" sx={{ fontSize: 11.5, color: 'text.secondary' }}>{a.workbench_label || '—'} · {a.projects.length ? a.projects.map((c) => c.split('-').pop()).join('/') : '无项目'}</Typography>
+            </Button>)}
+          </Box>
+        </Box>}
       </Box>
     </Paper>
   </Box>

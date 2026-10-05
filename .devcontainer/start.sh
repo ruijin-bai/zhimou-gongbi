@@ -10,6 +10,8 @@ cd "$CS_ROOT"
 (cd "$CS_BACKEND" && "$CS_PY" -m alembic upgrade head) >"$CS_STATE/migration.log" 2>&1
 export VITE_API_PROXY_TARGET=http://127.0.0.1:8121
 export VITE_API_BASE_URL=/api/v1
+# Codespaces 仅用于仿真体验：登录页显示角色按钮，点一下即以该仿真账号进入（只对 sim_ 账号生效）。
+export DEV_QUICK_LOGIN=true
 if ! cs_owned_process backend; then
   cs_port_free 8121
   nohup setsid "$CS_PY" -m uvicorn app.main:app --app-dir "$CS_BACKEND" \
@@ -33,4 +35,4 @@ if [[ -n "${CODESPACE_NAME:-}" ]]; then
 else
   CS_URL=http://localhost:3000
 fi
-printf '\n电脑：%s/\n手机：%s/mobile/\n登录资料：.runtime/codespaces/login.txt\n' "$CS_URL" "$CS_URL"
+printf '\n电脑：%s/\n手机：%s/mobile/\n登录页可直接点角色进入；账号密码见 .runtime/codespaces/login.txt\n' "$CS_URL" "$CS_URL"

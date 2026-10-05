@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     APP_VERSION: str = "2.0.0"
     # 生产默认关闭 DEBUG（同时控制 SQLAlchemy echo 与 /docs、/redoc 挂载）
     DEBUG: bool = False
+    # 开发期"点角色直接进入"：仅对 sim_ 开头、且只属于 -SIM 仿真项目的账号生效。
+    # 默认关闭；正式部署不得开启（关闭时相关端点一律 404，登录页不显示角色按钮）。
+    DEV_QUICK_LOGIN: bool = False
     # ----- 数据库 -----
     # 本地安全默认使用 SQLite；生产/Docker 必须显式注入 PostgreSQL URL。
     DATABASE_URL: str = "sqlite+aiosqlite:///./zhimou.db"

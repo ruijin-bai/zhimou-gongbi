@@ -67,6 +67,7 @@
 ```bash
 # 1) backend.env（示例键）：DATABASE_URL / DB_PASSWORD / ZHIMOU_JWT_SECRET / ZHIMOU_ENCRYPTION_KEY /
 #    UPLOAD_DIR / INITIAL_ADMIN_PASSWORD / SIM_PG_ADMIN_URL（建库连接）
+#    开发期可加 DEV_QUICK_LOGIN=true：登录页（电脑与 /mobile/）出现角色按钮，点一下即以该仿真账号进入
 # 2) 重建仿真演示库（删除并重建该独立库 → 迁移 → admin 引导 → 生成 LOT1/LOT2，约 5 分钟）
 cd zhimou_gongbi/backend && tools/siteloop_sim/rebuild_demo.sh /path/to/backend.env
 #    有真实周产值台账时作为仿真约束：追加参数 --weekly-csv LOT1=lot1.csv --weekly-csv LOT2=lot2.csv
@@ -79,6 +80,8 @@ tools/e2e/run-siteloop-demo.sh /path/to/backend.env ./demo-shots
 ```
 
 仿真账号（密码取 `SIM_DEMO_PASSWORD`，未设置为 `Demo#2026`，仅限本地仿真库）：`sim_leader`（领导）、`sim_pm1`/`sim_pm2`（工程，分属 LOT1/LOT2）、`sim_commercial`、`sim_safety`、`sim_field1`/`sim_field2`（现场）、`sim_foreman`（整改班组长）、`sim_outsider`（无项目，用于隔离验证）。
+
+角色快捷登录只在 `DEV_QUICK_LOGIN=true` 时开放，且只对 `sim_` 开头、只属于 `-SIM` 仿真项目的非管理员账号签发会话；默认关闭，正式部署不设置该变量即可（接口 404、登录页无按钮）。
 
 ## 7. 验收结果（2026-10-05，本机独立 PG 仿真库）
 

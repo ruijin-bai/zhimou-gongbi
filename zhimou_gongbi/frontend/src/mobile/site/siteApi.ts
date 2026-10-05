@@ -37,6 +37,23 @@ export const siteApi = {
     if (!res.ok || !body || body.code !== 200) throw new SiteApiError(body?.message || '登录失败', res.status)
     return body.data as { access_token: string; user: { id: string; username: string; full_name: string; role: string; workbench_role?: string | null } }
   },
+  /** 开发期角色快捷登录：后端未开启时 404，返回空列表 */
+  devAccounts: async () => {
+    try {
+      const res = await fetch('/api/v1/auth/dev-accounts')
+      const body = await res.json().catch(() => null)
+      return res.ok && body?.code === 200 ? (body.data as { username: string; full_name: string; workbench_role: string | null; workbench_label: string; projects: string[] }[]) : []
+    } catch { return [] }
+  },
+  devLogin: async (username: string) => {
+    let res: Response
+    try {
+      res = await fetch('/api/v1/auth/dev-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username }) })
+    } catch { throw new SiteApiError('网络不可用', 0) }
+    const body = await res.json().catch(() => null)
+    if (!res.ok || !body || body.code !== 200) throw new SiteApiError(body?.message || '登录失败', res.status)
+    return body.data as { access_token: string; user: { id: string; username: string; full_name: string; role: string; workbench_role?: string | null } }
+  },
   projects: (t: string) => request<any[]>('/projects?status=active', t),
   uploadPhoto: (t: string, projectId: string, file: Blob, name: string, key: string) => {
     const form = new FormData()

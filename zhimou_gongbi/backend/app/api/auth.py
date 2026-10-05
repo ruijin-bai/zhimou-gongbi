@@ -6,8 +6,9 @@ from app.dependencies import get_db, get_current_user
 from app.core.security import get_jti_and_exp, revoke_token
 from app.models.user import User
 from app.schemas.common import ApiResponse
-from app.schemas.auth import LoginRequest
+from app.schemas.auth import DevLoginRequest, LoginRequest
 from app.services.auth_service import AuthService
+from app.services import dev_quick_login
 
 router = APIRouter()
 
@@ -22,6 +23,18 @@ async def login(
     client_ip = http_request.client.host if http_request.client else ""
     result = await AuthService.login(request.username, request.password, db, client_ip)
     return ApiResponse.success(data=result, message="登录成功")
+
+
+@router.get("/dev-accounts")
+async def dev_accounts(db: AsyncSession = Depends(get_db)):
+    """开发期角色快捷登录可选账号（DEV_QUICK_LOGIN 关闭时 404）"""
+    return ApiResponse.success(data=await dev_quick_login.list_accounts(db))
+
+
+@router.post("/dev-login")
+async def dev_login(request: DevLoginRequest, db: AsyncSession = Depends(get_db)):
+    """开发期按角色免密登录：仅仿真演示账号，DEV_QUICK_LOGIN 关闭时 404"""
+    return ApiResponse.success(data=await dev_quick_login.login(db, request.username), message="登录成功")
 
 
 @router.post("/refresh")

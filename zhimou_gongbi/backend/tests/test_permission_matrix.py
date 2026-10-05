@@ -25,6 +25,9 @@ PUBLIC_PATHS = {
     "/api/v1/health",
     "/api/v1/health/liveness",
     "/api/v1/health/readiness",
+    # 开发期角色快捷登录：默认关闭即 404；开启后也只对 sim_ 仿真账号签发会话
+    # （见 app/services/dev_quick_login.py 与 tests/test_dev_quick_login.py）。
+    "/api/v1/auth/dev-accounts", "/api/v1/auth/dev-login",
 }
 
 # 自助会话端点：只作用于「调用者自己的会话」，不触碰他人/项目数据，

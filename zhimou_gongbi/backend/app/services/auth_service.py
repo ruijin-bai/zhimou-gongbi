@@ -85,8 +85,11 @@ class AuthService:
 
         # 登录成功，清除失败计数
         _clear_login_failures(key)
+        return AuthService.issue_session(user)
 
-        # 生成 JWT Token
+    @staticmethod
+    def issue_session(user: User) -> dict:
+        """为已通过校验的用户签发 Token 与用户摘要（口令登录与开发快捷登录共用）。"""
         token_data = {
             "sub": str(user.id),
             "username": user.username,

@@ -21,6 +21,12 @@ function Login({ onLogin }: { onLogin: (t: string, u: any) => void }) {
   const [u, setU] = useState('')
   const [p, setP] = useState('')
   const [err, setErr] = useState('')
+  const [dev, setDev] = useState<Awaited<ReturnType<typeof siteApi.devAccounts>>>([])
+  useEffect(() => {
+    // 现场角色排前面；后端未开启 DEV_QUICK_LOGIN 时为空，不显示
+    const rank = (r: string | null) => ['field', 'safety', 'engineering', 'commercial', 'leader'].indexOf(r || '') >>> 0
+    siteApi.devAccounts().then((rows) => setDev([...rows].sort((a, b) => rank(a.workbench_role) - rank(b.workbench_role) || a.username.localeCompare(b.username))))
+  }, [])
   return (
     <div className="site-login">
       <h2>智眸·工笔 现场助手</h2>
@@ -31,6 +37,15 @@ function Login({ onLogin }: { onLogin: (t: string, u: any) => void }) {
         try { const r = await siteApi.login(u, p); onLogin(r.access_token, r.user) } catch (e) { setErr((e as Error).message) }
       }}>登录</button>
       {err && <p className="err">{err}</p>}
+      {dev.length > 0 && <div className="dev-login" data-testid="m-dev-login">
+        <div className="dev-login-title">开发环境 · 点角色直接进入</div>
+        <div className="chips">
+          {dev.map((a) => <button key={a.username} className="chip" data-testid={`m-dev-${a.username}`} onClick={async () => {
+            try { const r = await siteApi.devLogin(a.username); onLogin(r.access_token, r.user) } catch (e) { setErr((e as Error).message) }
+          }}>{a.full_name.replace(/^仿真·/, '')}</button>)}
+        </div>
+        <p className="muted small">仅仿真演示账号；正式部署关闭后不出现。</p>
+      </div>}
     </div>
   )
 }

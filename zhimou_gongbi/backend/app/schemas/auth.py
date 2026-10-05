@@ -1,13 +1,18 @@
 """认证相关 Schema"""
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class LoginRequest(BaseModel):
     """登录请求"""
     username: str
     password: str
+
+
+class DevLoginRequest(BaseModel):
+    """开发期角色快捷登录请求（仅仿真演示账号）"""
+    username: str = Field(min_length=1, max_length=64)
 
 
 class TokenResponse(BaseModel):

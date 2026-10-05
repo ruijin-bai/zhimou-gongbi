@@ -16,6 +16,7 @@ interface AuthContextValue {
   token: string | null
   isAuthenticated: boolean
   login: (username: string, password: string) => Promise<void>
+  devLogin: (username: string) => Promise<void>
   logout: () => void
   loading: boolean
 }
@@ -49,15 +50,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoading(false)
   }, [])
 
-  const login = useCallback(async (username: string, password: string) => {
-    const res = await authApi.login({ username, password })
-    const { access_token, user: userInfo } = res.data
+  const applySession = useCallback((access_token: string, userInfo: UserBrief) => {
     localStorage.setItem('token', access_token)
     localStorage.setItem('user', JSON.stringify(userInfo))
     setToken(access_token)
     setUser(userInfo)
     setLiveToken(access_token)
   }, [])
+
+  const login = useCallback(async (username: string, password: string) => {
+    const res = await authApi.login({ username, password })
+    applySession(res.data.access_token, res.data.user)
+  }, [applySession])
+
+  const devLogin = useCallback(async (username: string) => {
+    const res = await authApi.devLogin(username)
+    applySession(res.data.access_token, res.data.user)
+  }, [applySession])
 
   const logout = useCallback(() => {
     localStorage.removeItem('token')
@@ -74,6 +83,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         token,
         isAuthenticated: !!token,
         login,
+        devLogin,
         logout,
         loading,
       }}
