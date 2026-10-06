@@ -1,4 +1,4 @@
-/* x_cmd：指挥Agent。askbar 旁的“🎯 指令”（一句话派单/催办动作卡、纪要模式）+ 例会行动项页（meetings）。
+/* x_cmd：指挥Agent。统一输入框（aifeed.js 的 AskBar）判出“指令/纪要”后的处理面板（一句话派单/催办动作卡、纪要整理）+ 例会行动项页（meetings）。
    动作卡：Agent 解析 → 带依据的卡片就地展示 → 人改字段/点选候选 → 点“确认执行”才真正落库。 */
 (function () {
   const COMMANDERS = ["manager", "eng_sup", "safety_sup"];
@@ -123,6 +123,7 @@
   // ---------------------------------------------------------------------- 纪要整理（指令条的纪要模式、例会页共用）
   const CmdMinutes = {
     components: { CmdItem, VoiceButton },
+    props: { init: { type: String, default: "" } },   // 统一输入框交来的纪要文字：有则直接整理
     emits: ["changed"],
     template: `<div class="cmd-min">
       <div v-if="!out">
@@ -142,7 +143,8 @@
           <button class="btn" @click="reset" v-if="!n">重新整理</button></div>
       </div>
     </div>`,
-    data: () => ({ text: "", title: "", date: today(), out: null, busy: false, n: 0, saved: false }),
+    data() { return { text: this.init, title: "", date: today(), out: null, busy: false, n: 0, saved: false }; },
+    mounted() { if (this.init.trim().length >= 6) this.parse(); },
     methods: {
       onVoice(t) { this.text = (this.text ? this.text + "\n" : "") + t; },
       async parse() {
@@ -158,32 +160,31 @@
     },
   };
 
-  // ---------------------------------------------------------------------- askbar 旁的指令入口
-  const CmdBar = {
-    components: { CmdCard, CmdMinutes, VoiceButton },
-    template: `<div class="cmd" v-if="ok">
-      <div class="askbar cmdbar"><span class="ai-mark"><ic n="target"></ic></span>
-        <input class="in grow" v-model="text" :disabled="mode === 'minutes'" maxlength="300" @keyup.enter="parse"
-          :placeholder="mode === 'minutes' ? '纪要模式：在下方录入例会内容' : '指令：3#墩钢筋整改派给乙分包李工，明日下班前'">
-        <voice-button v-if="mode === 'cmd'" @text="onVoice"></voice-button>
-        <button class="btn primary sm" v-if="mode === 'cmd'" :disabled="busy || !text.trim()" @click="parse">{{ busy ? '解析中' : '下指令' }}</button>
-        <button :class="['btn', 'sm', mode === 'minutes' ? 'primary' : '']" @click="toggle"><ic n="edit"></ic>纪要</button></div>
-      <div class="cmd-panel" v-if="card || mode === 'minutes'">
-        <div class="row between"><span class="tiny muted">{{ mode === 'minutes' ? '纪要转行动项' : '指令 · 动作卡' }}</span><a class="small" @click="close">收起</a></div>
-        <cmd-minutes v-if="mode === 'minutes'" @changed="close"></cmd-minutes>
-        <cmd-card v-else-if="card" :key="key" :card="card" :source="source" @done="close" @cancel="close"></cmd-card>
+  // ---------------------------------------------------------------------- 统一输入框的指令/纪要面板
+  // 输入框本身是 aifeed.js 的 AskBar（唯一入口）；它判断出“指令”或“纪要”后经 AI_INPUT.req 把文字交到这里：
+  // 指令 → 解析成动作卡（点“确认执行”才生效）；纪要 → 整理成纪要与行动项（逐条确认后记入）。
+  AI_INPUT.commander = isCommander;
+  const CmdHost = {
+    components: { CmdCard, CmdMinutes },
+    template: `<div class="cmd" v-if="req && ok">
+      <div class="cmd-panel">
+        <div class="row between"><span class="tiny muted">{{ req.kind === 'minutes' ? '纪要转行动项' : '指令 · 动作卡' }}</span><a class="small" @click="close">收起</a></div>
+        <div class="small cmd-src" v-if="req.kind === 'cmd'">“{{ req.text }}”</div>
+        <div class="small muted mt" v-if="busy">解析中…</div>
+        <cmd-minutes v-if="req.kind === 'minutes'" :key="req.key" :init="req.text" @changed="close"></cmd-minutes>
+        <cmd-card v-else-if="card" :key="req.key" :card="card" :source="source" @done="close" @cancel="close"></cmd-card>
       </div></div>`,
-    data: () => ({ text: "", mode: "cmd", busy: false, card: null, source: "", key: 0 }),
-    computed: { ok() { return isCommander(); } },
+    data: () => ({ card: null, source: "", busy: false }),
+    computed: { ok() { return isCommander(); }, req() { return AI_INPUT.req; } },
+    watch: { req: { immediate: true, handler(r) { this.card = null; if (r && r.kind === "cmd") this.parse(r); } } },
     methods: {
-      onVoice(t) { this.text = t; this.parse(); },
-      toggle() { this.mode = this.mode === "cmd" ? "minutes" : "cmd"; this.card = null; },
-      close() { this.card = null; this.text = ""; this.mode = "cmd"; },
-      async parse() {
-        const t = this.text.trim(); if (!t || this.busy) return;
+      close() { AI_INPUT.req = null; this.card = null; },
+      async parse(r) {
         this.busy = true;
-        try { const r = await POST("/api/cmd/parse", { text: t }); this.card = r.card; this.source = r.text; this.key++; }
-        catch (e) { toast(e.message, true); } finally { this.busy = false; }
+        try {
+          const x = await POST("/api/cmd/parse", { text: r.text });
+          if (AI_INPUT.req === r) { this.card = x.card; this.source = x.text; }
+        } catch (e) { toast(e.message, true); if (AI_INPUT.req === r) this.close(); } finally { this.busy = false; }
       },
     },
   };
@@ -241,5 +242,5 @@
   };
 
   EXT.route("meetings", MeetingsPage);
-  EXT.slot("askbar", CmdBar);
+  EXT.slot("askbar", CmdHost);
 })();
