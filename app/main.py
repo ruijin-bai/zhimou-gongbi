@@ -1327,7 +1327,10 @@ def safety_overview(user=Depends(viewer), conn=Depends(db)):
 
 @app.get("/api/eng/overview")
 def eng_overview(user=Depends(viewer), conn=Depends(db)):
-    return role_views.eng_overview(conn, user["project_id"])
+    out = role_views.eng_overview(conn, user["project_id"])
+    if user["role"] == "manager":  # 数据缺口止于工程主管，不进项目经理视图
+        out = {**out, "gaps": [], "gaps_total": 0}
+    return out
 
 
 @app.get("/api/production/overview")

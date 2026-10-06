@@ -250,6 +250,14 @@ def test_gap_not_in_pm_brief_decision_queue_or_facts(env):
         assert not any(word in str(q) for q in queue)
 
 
+def test_gap_hidden_from_pm_on_eng_overview_api(env):
+    _gap_env(env)
+    eng = login("eng").get("/api/eng/overview").json()
+    pm = login("pm").get("/api/eng/overview").json()
+    assert eng["gaps_total"] >= 1
+    assert pm["gaps"] == [] and pm["gaps_total"] == 0
+
+
 def test_page_text_states_gap_exclusion():
     from pathlib import Path
     root = Path(__file__).resolve().parent.parent / "app" / "static"
