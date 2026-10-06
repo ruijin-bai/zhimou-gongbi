@@ -1,7 +1,7 @@
 /* x_gate：放行Agent（🚦 放行清单）。
    往前看未来 7/14/21 天将开工的 P6 作业，按工序列出开工/浇筑条件：系统核到的打勾，没核到的是“待落实”（不等于没做），缺项指到责任人。
    - 路由 gate：天数切换 + KPI + 按最紧迫排序的作业卡片，点开就地展开条件清单，就地标记/指派，不跳页；
-   - EXT.feed eng / work：首页 AI 提醒流里的“放行预警”条目（无临近缺项/受阻时不出），动作直达 gate 页并展开对应作业；插槽 top:todo 仍用 GateDigest 小卡；
+   - 放行清单缺项是首页统一待办（/api/todo）的来源之一（技术员只看自己负责范围），“看放行条件”直达 gate 页并展开对应作业；原 top:todo 小卡（todo 只是导航分区键、不是路由，从未渲染）已清理；
    - “系统已核到”与“某某确认”分开显示；人工优先于系统核验；条件为通用模板，以项目方案和监理要求为准。 */
 (function () {
   const VERDICT = { ready: ["green", "可开工"], near: ["orange", "临近缺项"], gap: ["yellow", "有缺项"], blocked: ["red", "受阻"] };
@@ -9,31 +9,6 @@
   const MAN = { ready: "确认已具备", na: "标为不适用", blocked: "标为受阻" };
   const NOTE_HINT = { ready: "凭证或说明（选填）", na: "不适用原因（必填）", blocked: "受阻原因（必填）" };
   const when = (d) => (d == null ? "未排期" : d === 0 ? "今日开工" : d > 0 ? d + " 天后开工" : "应开未开 " + -d + " 天");
-
-  // ---------------------------------------------------------------------- 首页预警
-  // 工程主管/项目经理：每项开工条件未齐的作业一条 AI 提醒（受阻红、临近缺项橙）
-  async function gateFeedItems() {
-    const d = await GET("/api/gate/digest", { quiet: true });
-    return (d && d.count ? d.items : []).map((i) => ({
-      agent: "放行Agent", level: i.verdict === "blocked" ? "red" : "orange",
-      title: `${i.code} ${i.name} · ${when(i.days_to_start)}${i.is_critical ? " · 关键线路" : ""}`,
-      basis: `${i.verdict_name}${i.first_gap ? "；缺：" + i.first_gap + (i.gap_n > 1 ? " 等 " + i.gap_n + " 项" : "") : ""}`,
-      actions: [{ label: "看放行条件", route: "gate", params: { open: i.code } }] }));
-  }
-
-  // 技术员首页（top:todo）仍用小卡
-  const GateDigest = {
-    template: `<div class="card xg-dg mb" v-if="d && d.count">
-      <div class="row between"><b><ic n="signal"></ic>放行预警</b><a class="small" @click="go('gate')">放行清单 →</a></div>
-      <div class="small mt">未来 7 天 <b>{{ d.count }}</b> 项作业开工条件未齐<template v-if="d.blocked">，其中 {{ d.blocked }} 项受阻</template>。</div>
-      <div class="xg-dg-i" v-for="i in d.items" :key="i.code" @click="go('gate', {open: i.code})">
-        <span :class="['chip', i.verdict === 'blocked' ? 'red' : 'orange']">{{ i.verdict_name }}</span>
-        <span class="grow"><b>{{ i.code }}</b> {{ i.name }}<span class="muted"> · {{ when(i.days_to_start) }}</span><template v-if="i.first_gap"><span class="muted"> · 缺：</span>{{ i.first_gap }}<span class="muted" v-if="i.gap_n > 1"> 等 {{ i.gap_n }} 项</span></template></span>
-        <span class="chip red" v-if="i.is_critical">关键</span></div></div>`,
-    data: () => ({ d: null }),
-    async mounted() { try { this.d = await GET("/api/gate/digest", { quiet: true }); } catch (_) { this.d = null; } },
-    methods: { go, when },
-  };
 
   // ---------------------------------------------------------------------- 放行清单页
   const GatePage = {
@@ -186,6 +161,4 @@
 
   EXT.route("gate", GatePage);
   EXT.nav("tech", ["gate", "🚦", "放行清单"], { after: "todo" });
-  EXT.slot("top:todo", GateDigest);
-  EXT.feed(["eng", "work"], gateFeedItems);
 })();

@@ -452,15 +452,7 @@
     riskState.at = Date.now();
     try { riskState.r = await GET("/api/tickets/risks", { quiet: true }); } catch (_) { riskState.r = null; }
   }
-  // 工程主管/项目经理首页：材料与砼的疑点，进 AI 提醒流（无预警不出条目；疑点提示须人工核实）
-  async function riskFeedItems() {
-    const r = await GET("/api/tickets/risks", { quiet: true });
-    const clip = (t) => (t && t.length > 110 ? t.slice(0, 110) + "…" : t || "");
-    const top = r.items.filter((i) => i.level !== "low").slice(0, 3).concat(r.items.filter((i) => i.level === "low").slice(0, 1)).slice(0, 3);
-    const out = top.map((i) => ({ agent: "材料Agent", level: i.level === "high" ? "red" : i.level === "medium" ? "orange" : "info", title: i.title,
-      basis: clip(i.detail) || "系统记录疑点，须人工核实", actions: [{ label: "查看", route: "tickets", params: { tab: "alerts" } }] }));
-    return out;
-  }
+  // 材料与砼疑点是首页统一待办（/api/todo）的来源之一，这里不再向首页注册提醒流条目
   // 技术员：材料与砼的完整页面入口放在“记录”页顶部的小标签里，不占首页（首页第一屏是随手记；拍到小票时由随手记归类建议转入草稿）
   const XtTechCard = {
     template: `<a class="entry-chip" v-if="ok" @click="go('tickets')"><ic n="brick"></ic> 材料与砼<span class="chip orange" v-if="n">{{ n }} 张待确认</span></a>`,
@@ -471,6 +463,5 @@
 
   EXT.route("tickets", TicketsPage);
   EXT.nav("tech", ["tickets", "🧱", "材料与砼"], { group: 0, after: "home" });
-  EXT.feed(["eng", "work"], riskFeedItems);
   EXT.slot("top:logs", XtTechCard, { order: 10, id: "tickets" });
 })();

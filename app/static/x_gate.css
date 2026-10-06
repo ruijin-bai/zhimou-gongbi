@@ -39,10 +39,6 @@
 .xg-add .in { flex: 1 1 220px; min-width: 0; }
 
 /* 首页预警小卡 */
-.xg-dg { border-left: 5px solid var(--orange); }
-.xg-dg-i { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px dashed #eef0f3; cursor: pointer; font-size: 13px; }
-.xg-dg-i:first-of-type { margin-top: 6px; }
-.xg-dg-i .grow { word-break: break-all; }
 
 @media (max-width: 860px) {
   .xg-kpis { grid-template-columns: 1fr 1fr; }

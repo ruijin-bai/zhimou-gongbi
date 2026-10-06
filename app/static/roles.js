@@ -35,33 +35,11 @@ const RISK = { high: ["red", "高风险"], medium: ["orange", "待核实"], low:
 
 // ---------------------------------------------------------------------------- 安全员（分包·手机）
 const SafeHome = {
-  components: { Stat, SafetySnap, ExtSlot, CandidateBox },
+  components: { SafetySnap, TodoMobile },
   template: `<div v-if="d">
   <div class="role-hero"><div class="tiny">{{ d.today }} · {{ d.company }}</div><h1>{{ store.me.user.name }} · 今日安全</h1></div>
   <safety-snap :embedded="true"></safety-snap>
-  <div class="grid g4 mt"><stat :v="d.counts.pending" l="待整改"></stat><stat :v="d.counts.rectifying" l="待港湾复核"></stat>
-    <stat :v="d.counts.overdue" l="已超期" :tone="d.counts.overdue ? 'red' : ''"></stat><stat :v="d.counts.resolved_week" l="本周已闭环" tone="green"></stat></div>
-  <div class="tiny muted mt" v-if="d.snaps_today.photos">今日随手拍 {{ d.snaps_today.photos }} 张，识别隐患 {{ d.snaps_today.hazards }} 项<span v-if="d.snaps_today.pending">，识别中 {{ d.snaps_today.pending }} 张</span></div>
-
-  <div v-if="d.candidate_count"><div class="sec-title mt2"><h2>待确认隐患 <span class="chip orange">{{ d.candidate_count }}</span></h2><span class="tiny muted">AI 识别，确认后才派单、计入台账</span></div>
-    <div class="card due-card" v-for="f in d.candidates" :key="f.id">
-      <div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip orange">候选·待确认</span></div>
-      <div class="small mt" @click="go('finding', {id: f.id})"><b>{{ f.title }}</b></div>
-      <candidate-box :f="f" @changed="load"></candidate-box></div></div>
-
-  <div class="sec-title mt2"><h2>待整改事项 <span class="muted small">{{ d.due.length }}</span></h2></div>
-  <div :class="['card', 'due-card', f.overdue ? 'over' : '']" v-for="f in d.due" :key="f.id">
-    <div class="task"><img v-if="f.ref_type === 'media'" :src="'/api/media/' + f.ref_id + '/thumb'" @click="go('finding', {id: f.id})"><div class="grow">
-      <div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.status_name }}</span><div class="grow"></div>
-        <span class="tiny" :style="{color: f.overdue ? 'var(--red)' : ''}">{{ f.overdue ? '已超期 ' : '期限 ' }}{{ f.due_date }}</span></div>
-      <div class="small mt" @click="go('finding', {id: f.id})"><b>{{ f.title }}</b></div>
-      <div class="tiny muted">责任人：{{ f.assignee || '未指派' }}<span v-if="f.body.measure"> · 措施：{{ f.body.measure }}</span></div></div></div>
-    <div class="row wrap mt">
-      <button class="btn ai sm" v-if="['open', 'rejected'].includes(f.status)" :disabled="!!busy" @click="rectify(f)"><template v-if="busy === f.id">复核中</template><template v-else><ic n="camera"></ic> 拍整改照片</template></button>
-      <span class="tiny muted" v-else>整改照片待港湾复核</span>
-      <button class="btn sm" @click="go('finding', {id: f.id})">详情 · 派单</button></div></div>
-  <div class="card empty" v-if="!d.due.length">暂无待整改隐患</div>
-  <ext-slot name="shome:due"></ext-slot>
+  <todo-mobile :strip="true" title="我的待办"></todo-mobile>
 
   <div class="sec-title mt2"><h2>今日重点作业巡查</h2><span class="tiny muted">按作业名称关键词提示</span></div>
   <div class="card" v-if="d.focus.length"><div class="readrow" v-for="a in d.focus" :key="a.code">
@@ -74,76 +52,20 @@ const SafeHome = {
   <div class="card"><div class="row wrap"><span class="chip blue" v-for="m in d.team" :key="m.id">{{ m.name }} · {{ m.role_name }}</span></div>
     <div class="tiny muted mt">仅可派单给本单位人员，闭环由港湾安全主管复核。</div></div>
 </div><div v-else class="empty">加载中</div>`,
-  data: () => ({ d: null, busy: 0, store, LEVEL_F }),
+  data: () => ({ d: null, store }),
   mounted() { this.load(); },
   methods: {
-    go,
     async load() { this.d = await GET("/api/safety/home"); },
-    async rectify(f) {
-      const [file] = await takePhotos({ multi: false }); if (!file) return;
-      this.busy = f.id;
-      try { const fd = new FormData(); fd.append("purpose", "rectify"); addPhotos(fd, [file]); const [m] = await POST("/api/media", fd);
-        await POST("/api/findings/" + f.id + "/rectify", { media_id: m.id }); toast("整改照片已提交复核"); await this.load(); }
-      catch (e) { toast(e.message, true); } finally { this.busy = 0; }
-    },
   },
 };
 
 // ---------------------------------------------------------------------------- 工程主管（港湾）
 const EngHome = {
-  components: { Stat, PairBars, AiFeed },
-  template: `<div v-if="e && p"><div class="row between wrap mb"><div><h1>工程主管工作台</h1>
-      <div class="small muted">{{ e.p6 ? 'P6：' + e.p6.file + ' · 数据日期 ' + e.p6.data_date : '未导入 P6 计划' }}</div></div>
-</div>
-  <div class="banner warn" v-if="!e.p6">未导入 P6 计划，进度预警与作业挂接不可用 →<a @click="go('progress', {tab: 'plan'})">去导入</a></div>
-  <div class="banner warn" v-else-if="e.p6.stale_days > 7">P6 数据日期距今 {{ e.p6.stale_days }} 天，请更新后重新导入。</div>
-
-  <ai-feed home="eng"></ai-feed>
-  <div class="grid g4">
-    <stat :v="e.review.pending" l="待预审分包日志" :sub="'高风险 ' + e.review.risk.high + ' · 待核实 ' + e.review.risk.medium + ' · 低风险 ' + e.review.risk.low" :tone="e.review.risk.high ? 'red' : ''"></stat>
-    <stat :v="e.missing_today.length" l="今日无记录技术员" :tone="e.missing_today.length ? 'orange' : 'green'" :sub="'上周未确认 ' + e.week_unconfirmed.length + ' 人'"></stat>
-    <stat :v="e.slip.length" l="进度预警作业（前8）" :tone="e.slip.some(s => s.level === 'red') ? 'red' : e.slip.length ? 'orange' : 'green'" :sub="'红色 ' + e.slip.filter(s => s.level === 'red').length"></stat>
-    <stat :v="e.quality.open" l="质量问题未闭环" :tone="e.quality.overdue ? 'red' : ''" :sub="'超期 ' + e.quality.overdue + ' · 待执行质控提醒 ' + e.quality.reminders"></stat></div>
-
+  components: { PairBars, TodoHome },
+  template: `<div><todo-home home="eng" title="工程主管工作台"></todo-home>
+  <div v-if="e && p"><div class="sec-title mt2"><h2>更多信息</h2><span class="tiny muted">待办之外的概况：分包单位、人机投入、阻碍进度的问题、清单映射</span></div>
   <div class="grid g2 stack mt">
     <div class="col">
-      <div class="card"><div class="row between"><h2>分包日志预审</h2>
-          <button class="btn sm primary" v-if="can('log_review') && e.review.low_ids.length" :disabled="busy" @click="approveLow">通过 {{ e.review.low_ids.length }} 份低风险</button></div>
-        <div class="tiny muted mb">已逐份预审，仅需处理高风险与待核实项。</div>
-        <div class="readrow row" v-for="l in e.review.items" :key="l.id" style="cursor:pointer" @click="go('log', {id: l.id})">
-          <span :class="['chip', RISK[l.risk][0]]">{{ RISK[l.risk][1] }}</span><span class="tiny muted nowrap">{{ l.date.slice(5) }}</span>
-          <span class="grow small"><b>{{ l.author }}</b> <span class="muted">{{ l.company }}</span> {{ l.summary }}</span><span class="tiny" v-if="l.flags"><ic n="alert"></ic> {{ l.flags }}</span></div>
-        <div class="empty small" v-if="!e.review.items.length">暂无待预审日志</div>
-        <div class="tiny muted" v-if="e.review.pending > e.review.items.length">显示重点 {{ e.review.items.length }} 份，共 {{ e.review.pending }} 份待预审</div></div>
-      <div class="card"><div class="row between"><h2>进度预警 TOP</h2></div>
-        <div class="readrow" v-for="s in e.slip" :key="s.code"><div class="row wrap"><span :class="['chip', s.level]">{{ LEVEL[s.level] }}</span><b class="small">{{ s.code }} {{ s.name }}</b>
-          <span class="chip red" v-if="s.critical">关键</span></div>
-          <div class="tiny muted">{{ s.rule }} · 滞后 {{ fmtN(s.slip) }} 天 / 总浮时 {{ fmtN(s.float) }} 天 · 责任单位：{{ s.companies.length ? s.companies.join('、') : '未按负责范围匹配' }}</div></div>
-        <div class="empty small" v-if="!e.slip.length">暂无预警</div></div>
-      <div class="card"><div class="row between"><h2>数据缺口 <span class="muted small">{{ e.gaps_total }}</span></h2></div>
-        <div class="tiny muted mb">已开工关键作业连续多日没有日报进度。这是“没报”，不是“落后”：不计入进度预警和预警准确率，也不推送项目经理。</div>
-        <div class="readrow" v-for="g in e.gaps" :key="g.code"><div class="row wrap"><b class="small grow">{{ g.code }} {{ g.name }}</b>
-            <span class="chip orange">已 {{ g.idle_days }} 天无进度</span>
-            <button class="btn sm" v-if="can('nudge') && g.owners.length" :disabled="sent['g' + g.code]" @click="nudgeGap(g)">{{ sent['g' + g.code] ? '已提醒' : '提醒补报' }}</button></div>
-          <div class="tiny muted">最后上报：{{ g.last_report || '数据日期后无上报' }} · 责任人：{{ g.owners.length ? g.owners.map(o => o.name + (o.company ? '（' + o.company + '）' : '')).join('、') : '未按负责范围匹配到技术员，请人工联系' }}</div></div>
-        <div class="empty small" v-if="!e.gaps.length">暂无数据缺口</div>
-        <div class="tiny muted" v-if="e.gaps_total > e.gaps.length">显示前 {{ e.gaps.length }} 项，共 {{ e.gaps_total }} 项</div></div>
-      <div class="card"><div class="row between"><h2>质量待办</h2></div>
-        <div class="readrow row" v-for="f in e.quality.items" :key="f.id" style="cursor:pointer" @click="go('finding', {id: f.id})">
-          <span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="grow small">{{ f.title }}</span>
-          <span class="tiny" :style="{color: f.overdue ? 'var(--red)' : ''}">{{ f.overdue ? '超期 ' : '' }}{{ f.assignee || '未指派' }}</span></div>
-        <div class="empty small" v-if="!e.quality.items.length">暂无未闭环质量问题</div></div>
-    </div>
-    <div class="col">
-      <div class="card"><h2>待提醒人员</h2>
-        <div class="tiny muted">今日无现场记录</div>
-        <div class="readrow row" v-for="m in e.missing_today" :key="'m' + m.id"><span class="grow small"><b>{{ m.name }}</b> <span class="muted">{{ m.company }}</span></span>
-          <button class="btn sm" :disabled="sent[m.id]" @click="nudge(m, '今日暂无现场记录，请补充随手记')">{{ sent[m.id] ? '已提醒' : '提醒' }}</button></div>
-        <div class="tiny muted" v-if="!e.missing_today.length"><ic n="check"></ic> 全员已有记录</div>
-        <div class="tiny muted mt">上周进度确认未提交</div>
-        <div class="readrow row" v-for="m in e.week_unconfirmed" :key="'w' + m.id"><span class="grow small"><b>{{ m.name }}</b> <span class="muted">{{ m.company }}</span></span>
-          <button class="btn sm" :disabled="sent['w' + m.id]" @click="nudge(m, '上周进度尚未确认，请尽快提交', 'w')">{{ sent['w' + m.id] ? '已提醒' : '提醒' }}</button></div>
-        <div class="tiny muted" v-if="!e.week_unconfirmed.length"><ic n="check"></ic> 上周均已确认</div></div>
       <div class="card scroll-x"><h2>分包单位一览</h2><table class="t"><thead><tr><th>单位</th><th class="right">今日记录</th><th class="right">今日人数</th><th class="right">安全未闭环</th><th class="right">超期</th><th class="right">预警</th></tr></thead>
         <tbody><tr v-for="c in p.companies" :key="c.company"><td><b>{{ c.company }}</b><div class="tiny muted">{{ c.members }} 人</div></td>
           <td class="right">{{ c.record_today }}/{{ c.techs }}</td><td class="right">{{ c.people_today || '—' }}</td><td class="right">{{ c.safety_open }}</td>
@@ -151,92 +73,47 @@ const EngHome = {
           <tr v-if="!p.companies.length"><td colspan="6" class="muted">暂无分包单位账号</td></tr></tbody></table></div>
       <div class="card"><h2>近14天人、机投入</h2><div class="tiny muted mb">取自分包日志人数与台数合计，无日志日期留空。</div>
         <pair-bars v-if="trend.length" :items="trend" a="labor" b="machinery" a-name="人" b-name="机械台" :height="120"></pair-bars><div class="empty small" v-else>暂无日志数据</div></div>
+    </div>
+    <div class="col">
       <div class="card"><div class="row between"><h2>阻碍进度的问题（近7天）</h2></div>
         <div class="row wrap mb"><span class="chip orange" v-for="c in p.blockers.counts" :key="c.type">{{ c.type }} {{ c.n }}</span><span class="tiny muted" v-if="!p.blockers.counts.length">无材料/设备/图纸/外部类问题</span></div>
         <div class="readrow" v-for="(b, i) in p.blockers.items.slice(0, 6)" :key="i"><div class="small"><span class="chip">{{ b.type }}</span> <b>{{ b.desc }}</b></div>
           <div class="tiny muted">{{ b.date.slice(5) }} · {{ b.author }} · {{ b.company }}<span v-if="b.measure"> · 措施：{{ b.measure }}</span><span v-if="b.activity_code"> · 影响 {{ b.activity_code }}</span></div></div></div>
       <div class="card"><h2>清单映射与产值</h2><div class="row wrap"><span class="chip green">已确认 {{ e.mapping.confirmed }}</span><span class="chip orange" v-if="e.mapping.suggested">待确认 {{ e.mapping.suggested }}</span>
         <span class="chip red" v-if="e.mapping.unmapped_progress">有进度但未映射 {{ e.mapping.unmapped_progress }}</span></div>
-        <div class="tiny muted mt">未映射作业不计入产值统计。</div></div>
-    </div></div></div><div v-else class="empty">加载中</div>`,
-  data: () => ({ e: null, p: null, busy: false, sent: {}, store, LEVEL_F, LEVEL, RISK }),
+        <div class="tiny muted mt">未映射作业不计入内部产值统计（非计量认证）。</div></div>
+    </div></div></div></div>`,
+  data: () => ({ e: null, p: null }),
   computed: { trend() { return this.p.trend.map((d) => ({ ...d, label: d.date.slice(5) })); } },
   mounted() { this.load(); },
   methods: {
-    go, can, fmtN,
     async load() { [this.e, this.p] = await Promise.all([GET("/api/eng/overview"), GET("/api/production/overview")]); },
-    async nudge(m, text, prefix) {
-      try { await POST("/api/users/" + m.id + "/nudge", { text }); this.sent = { ...this.sent, [(prefix || "") + m.id]: true }; toast("已发提醒"); } catch (e) { toast(e.message, true); }
-    },
-    async nudgeGap(g) {
-      try {
-        const text = g.code + " " + g.name + " 已连续 " + g.idle_days + " 天没有日报进度，请补记随手记或在本周确认中补上进度";
-        for (const o of g.owners) await POST("/api/users/" + o.id + "/nudge", { text });
-        this.sent = { ...this.sent, ["g" + g.code]: true }; toast("已提醒 " + g.owners.length + " 人");
-      } catch (e) { toast(e.message, true); }
-    },
-    async approveLow() {
-      if (!confirm("通过 " + this.e.review.low_ids.length + " 份低风险日志？")) return;
-      this.busy = true;
-      try { const r = await POST("/api/logs/batch-approve", { ids: this.e.review.low_ids }); toast("已通过 " + r.approved + " 份"); await this.load(); } catch (e) { toast(e.message, true); } finally { this.busy = false; }
-    },
   },
 };
 
 // ---------------------------------------------------------------------------- 安全主管（港湾）
 const SafetyDash = {
-  components: { Stat, PairBars, HBars, AssignBox, AiFeed },
-  template: `<div v-if="d"><div class="row between wrap mb"><div><h1>安全驾驶舱</h1><div class="small muted">全场隐患 · 分包对比 · 超期督办 · 整改复核</div></div>
-    <div class="row wrap"><button class="btn" v-if="can('site_safety')" :disabled="scanning" @click="rescan">{{ scanning ? '识别中' : '重新识别' }}</button></div></div>
-  <ai-feed home="sdash"></ai-feed>
-  <div class="grid g4">
-    <stat :v="k.open" l="未闭环隐患" :sub="'高风险 ' + k.high + ' · 未指派 ' + k.unassigned" :tone="k.high ? 'red' : ''"></stat>
-    <stat :v="k.overdue" l="已超期未整改" :tone="k.overdue ? 'red' : 'green'"></stat>
-    <stat :v="k.review" l="待复核" :tone="k.review ? 'orange' : 'green'" sub="整改照片已提交"></stat>
-    <stat :v="k.close_rate_30d === null ? '—' : pct(k.close_rate_30d)" l="近30天闭环率" :sub="'平均闭环 ' + (k.avg_close_days === null ? '—' : k.avg_close_days + ' 天') + ' · 近7天新增 ' + k.new_7d + ' / 闭环 ' + k.resolved_7d"></stat></div>
-
-  <div class="card mt"><div class="row between"><h2>待复核 <span class="muted small">{{ d.review.length }}</span></h2><span class="tiny muted">AI 已对比整改前后照片，由安全主管确认闭环</span></div>
-    <div class="review-item" v-for="f in d.review" :key="f.id"><div class="pair">
-      <div><div class="tiny muted">发现时</div><img v-if="f.ref_type === 'media'" :src="'/api/media/' + f.ref_id + '/thumb'" @click="store.viewer = '/api/media/' + f.ref_id + '/file'"></div>
-      <div><div class="tiny muted">整改后</div><img v-if="f.rectify_media_id" :src="'/api/media/' + f.rectify_media_id + '/thumb'" @click="store.viewer = '/api/media/' + f.rectify_media_id + '/file'"><div class="ph" v-else>无照片</div></div></div>
-      <div class="grow"><div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.status_name }}</span><span class="chip blue">{{ f.company }}</span></div>
-        <div class="small mt"><b>{{ f.title }}</b></div><div class="tiny muted">责任人 {{ f.assignee || '—' }}</div>
-        <div class="small mt" v-if="f.verify">AI 复核：<b :style="{color: f.verify.resolved === true ? 'var(--green)' : f.verify.resolved === false ? 'var(--red)' : ''}">{{ f.verify.resolved === true ? '已消除' : f.verify.resolved === false ? '未消除' : '待人工' }}</b> <span class="muted">{{ f.verify.reason }}</span></div>
-        <div class="row wrap mt"><button class="btn primary sm" v-if="can('site_safety')" @click="decide(f, 'resolved')">确认闭环</button><button class="btn sm" v-if="can('site_safety')" @click="decide(f, 'open')">退回重改</button>
-          <button class="btn sm" @click="go('finding', {id: f.id})">详情</button></div></div></div>
-    <div class="empty small" v-if="!d.review.length">暂无待复核整改</div></div>
-
+  components: { PairBars, HBars, TodoHome },
+  template: `<div><todo-home home="sdash" title="安全驾驶舱"><template #actions><button class="btn" v-if="can('site_safety')" :disabled="scanning" @click="rescan">{{ scanning ? '识别中' : '重新识别' }}</button></template></todo-home>
+  <div v-if="d">
+  <div class="tiny muted mt2">近30天闭环率 {{ k.close_rate_30d === null ? '—' : pct(k.close_rate_30d) }} · 平均闭环 {{ k.avg_close_days === null ? '—' : k.avg_close_days + ' 天' }} · 近7天新增 {{ k.new_7d }} / 闭环 {{ k.resolved_7d }} · 未闭环 {{ k.open }}（高风险 {{ k.high }}）</div>
   <div class="grid g2 stack mt">
-    <div class="card"><h2>超期督办 <span class="muted small">{{ d.overdue.length }}</span></h2>
-      <div class="readrow" v-for="f in d.overdue" :key="f.id"><div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><b class="small grow" style="cursor:pointer" @click="go('finding', {id: f.id})">{{ f.title }}</b>
-          <span class="chip red">超 {{ f.days_over }} 天</span></div>
-        <div class="tiny muted">{{ f.company }} · {{ f.assignee || '未指派' }} · 期限 {{ f.due_date }}</div>
-        <div class="row wrap mt"><button class="btn sm" v-if="f.assignee_id" @click="nudge(f)"><ic n="bell"></ic> 催办</button><assign-box :finding="f" @changed="load" v-if="can('dispatch')"></assign-box></div></div>
-      <div class="empty small" v-if="!d.overdue.length">暂无超期隐患</div></div>
     <div class="card scroll-x"><h2>分包安全对比</h2><table class="t"><thead><tr><th>单位</th><th class="right">未闭环</th><th class="right">超期</th><th class="right">高风险</th><th class="right">30天闭环率</th><th class="right">平均闭环</th></tr></thead>
       <tbody><tr v-for="c in d.by_company" :key="c.company"><td><b>{{ c.company }}</b></td><td class="right">{{ c.open }}</td>
         <td class="right"><span :class="['chip', c.overdue ? 'red' : '']">{{ c.overdue }}</span></td><td class="right">{{ c.high }}</td>
         <td class="right">{{ c.close_rate === null ? '—' : pct(c.close_rate) }}<div class="lvl-bar" v-if="c.close_rate !== null"><i :style="{width: Math.min(100, c.close_rate * 100) + '%', background: 'var(--green)'}"></i></div></td>
         <td class="right">{{ c.avg_days === null ? '—' : c.avg_days + ' 天' }}</td></tr>
         <tr v-if="!d.by_company.length"><td colspan="6" class="muted">暂无隐患记录</td></tr></tbody></table>
-      <div class="tiny muted mt">闭环率 = 近30天发现且已闭环 ÷ 近30天发现，无样本不显示。“港湾”指派给港湾人员的事项。</div></div></div>
-
-  <div class="grid g2 stack mt">
-    <div class="card"><h2>近14天：新增 vs 闭环</h2><pair-bars :items="trend" a="new" b="resolved" a-name="新增" b-name="闭环" :height="120"></pair-bars></div>
-    <div class="card"><h2>未闭环隐患类别</h2><h-bars :items="d.by_category" color="var(--orange)"></h-bars></div></div></div><div v-else class="empty">加载中</div>`,
-  data: () => ({ d: null, scanning: false, store, LEVEL_F }),
+      <div class="tiny muted mt">闭环率 = 近30天发现且已闭环 ÷ 近30天发现，无样本不显示。“港湾”指派给港湾人员的事项。</div></div>
+    <div class="col"><div class="card"><h2>近14天：新增 vs 闭环</h2><pair-bars :items="trend" a="new" b="resolved" a-name="新增" b-name="闭环" :height="120"></pair-bars></div>
+      <div class="card"><h2>未闭环隐患类别</h2><h-bars :items="d.by_category" color="var(--orange)"></h-bars></div></div></div></div></div>`,
+  data: () => ({ d: null, scanning: false }),
   computed: { k() { return this.d.kpis; }, trend() { return this.d.trend.map((x) => ({ ...x, label: x.date.slice(5) })); } },
   mounted() { this.load(); },
   methods: {
-    go, can, pct,
+    can, pct,
     async load() { this.d = await GET("/api/safety/overview"); },
     async rescan() { this.scanning = true; try { const r = await POST("/api/safety/rescan"); toast("识别 " + r.scanned + " 张，新增隐患 " + r.created.length); this.load(); } catch (e) { toast(e.message, true); } finally { this.scanning = false; } },
-    async decide(f, status) {
-      let note = "";
-      if (status === "open") { note = prompt("退回原因（将通知责任人）："); if (note === null) return; if (!note.trim()) { toast("请填写退回原因", true); return; } }
-      try { await POST("/api/findings/" + f.id + "/status", { status, note }); toast(status === "resolved" ? "已确认闭环" : "已退回重改"); this.load(); } catch (e) { toast(e.message, true); }
-    },
-    async nudge(f) { const t = prompt("催办说明（可空）：", ""); if (t === null) return; try { await POST("/api/findings/" + f.id + "/nudge", { text: t }); toast("已催办"); } catch (e) { toast(e.message, true); } },
   },
 };
 

@@ -470,18 +470,4 @@ const QuickQr = {
 EXT.route("qrcodes", QuickQr);
 EXT.nav("sub_safety", ["qrcodes", "📷", "现场扫码"], { after: "ledger", tab: true });
 
-// 待认领提示：分包安全员首页（shome）仍用小横幅，排在“待整改事项”之后；项目经理、安全主管首页进 AI 提醒流（有才出，不占位）
-const QuickPending = {
-  template: `<div class="banner info" v-if="n"><ic n="camera"></ic> 扫码上报 <b>{{ n }}</b> 条待认领 →<a @click="go('qrcodes')">去认领</a></div>`,
-  data: () => ({ n: 0 }),
-  async mounted() { if (QR_ROLES.includes(roleOf())) { try { this.n = (await GET("/api/quick/summary", { quiet: true })).new; } catch (_) { this.n = 0; } } },
-  methods: { go },
-};
-async function quickFeedItems() {
-  if (!QR_ROLES.includes(roleOf())) return [];
-  const n = (await GET("/api/quick/summary", { quiet: true })).new;
-  return n ? [{ agent: "现场扫码", level: "info", title: `扫码上报 ${n} 条待认领`, basis: "现场人员扫码提交的随手拍，识别后等待认领与派单",
-    actions: [{ label: "去认领", route: "qrcodes" }] }] : [];
-}
-EXT.slot("shome:due", QuickPending);  // 安全员首页：随手拍隐患与待整改在前，扩展提示排在其后（SafeHome 内部插槽）
-EXT.feed(["sdash", "work"], quickFeedItems);
+// 扫码待认领是首页统一待办（/api/todo）的来源之一（有候选隐患的上报以候选条目为准，同一件事只一个入口），这里不再注册首页提示

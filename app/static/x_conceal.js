@@ -391,15 +391,7 @@
   };
 
   // ---------------------------------------------------------------------- 插槽小件
-  // 工程主管/项目经理首页：缺验收资料进 AI 提醒流（无缺项不出条目）；技术员首页：入口小卡（只看自己范围）
-  async function gapFeedItems() {
-    if (!canRead() || !["manager", "eng_sup"].includes(roleOf())) return [];
-    const g = await GET("/api/conceal/gaps", { quiet: true });
-    if (!g.gaps.length) return [];
-    return [{ agent: "资料Agent", level: "orange", title: `${g.gaps.length} 项已开工作业疑似缺验收资料`,
-      basis: "P6 状态与系统记录比对：" + g.gaps.slice(0, 3).map((x) => `${x.part} ${x.template_name}`).join("；") + (g.gaps.length > 3 ? " 等" : ""),
-      actions: [{ label: "查看缺项", route: "conceal", params: { tab: "gaps" } }] }];
-  }
+  // 缺验收资料是首页统一待办（/api/todo）的来源之一，这里不再向首页注册提醒流条目
 
   // 技术员：隐蔽验收的完整页面入口放在“记录”页顶部的小标签里，不占首页（拍到验收照片时由随手记归类建议转入草稿）
   const CcTechCard = {
@@ -430,7 +422,6 @@
 
   EXT.route("conceal", ConcealPage);
   EXT.nav("tech", ["conceal", "📑", "隐蔽验收"], { group: 0, after: "home" });
-  EXT.feed(["eng", "work"], gapFeedItems);
   EXT.slot("top:logs", CcTechCard, { order: 20, id: "conceal" });
   EXT.slot("bottom:sites", CcPartSection);
 })();

@@ -1,13 +1,8 @@
-/* 项目部（电脑端）：项目经理只关注 进度 / 质量 / 安全，不审核日志。项目首页只放“要我决定的事”，其余按 进度 / 质量 / 安全 / 产值 / 报表 / 智能应用 归集。 */
+/* 项目部（电脑端）：项目经理只关注 进度 / 质量 / 安全，不审核日志。项目首页 = 统一待办（todo.js：页头、概览条、待办表、需要关注），只放“要我决定的事”，其余按 进度 / 质量 / 安全 / 产值 / 报表 / 智能应用 归集；Agent 卡片墙在“智能体与成效”页。 */
 
 const Workbench = {
-  components: { SimBanner, AiFeed },
-  template: `<div v-if="q">
-  <div class="row between wrap mb"><h1>项目首页</h1><span class="small muted">{{ q.kpis.day }}<span v-if="q.kpis.p6"> · P6 数据日期 {{ q.kpis.p6.data_date }}</span></span></div>
-  <sim-banner></sim-banner>
-  <ai-feed home="work"></ai-feed></div><div v-else class="empty">加载中</div>`,
-  data: () => ({ q: null }),
-  async mounted() { this.q = await GET("/api/queue"); },
+  components: { TodoHome },
+  template: `<todo-home home="work" title="项目首页"></todo-home>`,
 };
 
 // 质量 / 安全 看板
