@@ -25,7 +25,7 @@ from . import circle_board as board
 from . import feed as feed_svc
 
 PROMPT_VERSION = "feed-summary-v1-20261006"
-ARTICLE_KINDS = ("log", "notice", "honor", "note")
+ARTICLE_KINDS = ("log", "notice", "note")
 MAX_REPOST = 300
 MAX_DM = 1000
 MAX_QUOTE = 200
@@ -188,7 +188,8 @@ def profile(conn, user: dict, uid: int) -> dict:
                       (pid, uid, since, pid, uid, since))
         out["located_30d"] = located["n"] if located else 0
     if u["role"] == "tech" and (uid == user["id"] or not R.is_sub(user["role"])):
-        ws = board.week_range(datetime.now().date())[0]
+        today = datetime.now().date()
+        ws = (today - timedelta(days=today.weekday())).isoformat()
         wk = one(conn, "SELECT status FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND mode='ai' AND period='week'", (pid, uid, ws))
         out["week"] = {"start": ws, "status": wk["status"] if wk else None}
     return out
@@ -264,13 +265,6 @@ def _paragraphs(conn, user: dict, raw: dict, post: dict) -> tuple[str, list[dict
         for line in n["body"].splitlines():
             add(line)
         return n["title"], paras
-    if kind == "honor":
-        h = post["honor"]
-        add(h["lead"])
-        for a in h["awards"]:
-            ws = "；".join(f"{w['name']}（{w['detail']}）" for w in a["winners"])
-            add(f"{a['title']}：{ws}。评选依据：{a['basis']}", a["title"])
-        return f"光荣榜 {h['week_start']} ~ {h['week_end']}", paras
     if kind == "log":
         lg = raw["log"]
         c = loads(lg["content_json"], {})
@@ -476,7 +470,7 @@ def my_highlights(conn, user: dict, limit: int = 50) -> list[dict]:
         if not raw:
             continue
         out.append({"id": h["id"], "key": h["post_key"], "para": h["para"], "quote": h["quote"], "note": h["note"], "public": bool(h["public"]),
-                    "time": h["created_at"], "tag": {"log": "日志/周确认", "notice": "公告", "honor": "光荣榜", "note": "随手记"}.get(raw["kind"], "")})
+                    "time": h["created_at"], "tag": {"log": "日志/周确认", "notice": "公告", "note": "随手记"}.get(raw["kind"], "")})
     return out
 
 

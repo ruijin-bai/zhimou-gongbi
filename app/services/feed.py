@@ -4,7 +4,7 @@
 只有点赞与评论是新增数据，用 `kind:id` 形式的动态键关联。只读汇总，不改变进度、审批、计量语义。
 分包单位只看到本单位（同公司）的动态；港湾岗位、管理员、领导看到全项目。
 
-现场圈 Agent 化新增两类“发布”：港湾公告（notice，含置顶与已读回执）与周五光荣榜（honor），见 circle_board.py；
+现场圈 Agent 化新增港湾公告（notice，含置顶与已读回执），见 circle_board.py；Agent 从真实动态里挑的“AI精选”存于 circle_picks，见 circle_picks.py，读取时按动态键附上；
 动态下的 Agent 同事点评与 @工笔 问答存于 feed_agent_notes，见 feed_agents.py，读取时按动态键附上。
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ from . import circle_board as board
 from .media import geo_of
 from .role_views import NO_COMPANY
 
-KINDS = ("note", "snap", "rect", "log", "notice", "honor", "repost")
+KINDS = ("note", "snap", "rect", "log", "notice", "repost")
 MAX_COMMENT = 300
 
 
@@ -209,9 +209,6 @@ def raw_by_key(conn, user: dict, key: str) -> dict | None:
     if kind == "notice":
         n = one(conn, "SELECT * FROM circle_notices WHERE id=? AND project_id=? AND status='active'", (rid, pid))
         return {"key": key, "kind": "notice", "author_id": n["author_id"], "time": n["created_at"], "notice": n, "pinned": bool(n["pinned"])} if n else None
-    if kind == "honor":
-        h = one(conn, "SELECT * FROM circle_honors WHERE id=? AND project_id=?", (rid, pid))
-        return {"key": key, "kind": "honor", "author_id": None, "time": h["created_at"], "honor": h} if h else None
     r = one(conn, "SELECT * FROM feed_reposts WHERE id=? AND project_id=?", (rid, pid))
     return _repost_raw(r) if r else None
 
@@ -226,8 +223,6 @@ def _post(conn, user, raw: dict, people: dict[int, dict], hazards: dict[int, lis
     a = people.get(raw["author_id"], {})
     author = {"id": raw["author_id"], "name": a.get("name", "已离职"), "role_name": R.role_name(a.get("role", "")),
               "company": a.get("company") or "", "mine": raw["author_id"] == user["id"]}
-    if raw["kind"] == "honor":  # 光荣榜由现场圈Agent 发布
-        author = {"id": 0, "name": "现场圈Agent", "role_name": "Agent", "company": "", "mine": False, "agent": True, "icon": "📣"}
     base = {"key": raw["key"], "kind": raw["kind"], "time": raw["time"], "author": author,
             "text": "", "photos": [_media_view(m) for m in raw.get("media", [])], "tag": None, "ai": [], "link": None,
             "geo": raw.get("geo"), "geo_slot": raw["kind"] in ("note", "snap", "rect")}
@@ -280,9 +275,6 @@ def _post(conn, user, raw: dict, people: dict[int, dict], hazards: dict[int, lis
         base["tag"] = "置顶公告" if raw.get("pinned") else "公告"
         base["notice"] = board.notice_view(conn, user, raw["notice"])
         base["pinned"] = bool(raw.get("pinned"))
-    elif k == "honor":
-        base["tag"] = "光荣榜"
-        base["honor"] = board.honor_view(user, raw["honor"])
     elif k == "repost":
         base["tag"] = "转发"
         base["text"] = raw["text"]
@@ -338,22 +330,28 @@ def _attach_social(conn, user, posts: list[dict]) -> None:
         comments[key] = sorted(comments.get(key, []) + cs, key=lambda c: (c["time"], 1 if c.get("agent") else 0))
     from . import social
     favs, reposts = social.fav_keys(conn, user, keys), social.repost_counts(conn, user, keys)
+    picks = {r["post_key"]: r for r in all_(conn, f"SELECT post_key, reason, source, created_at FROM circle_picks WHERE project_id=? AND post_key IN ({marks})",
+                                            [user["project_id"], *keys])}
     for p in posts:
+        pk = picks.get(p["key"])
+        p["ai_pick"] = {"reason": pk["reason"], "source": pk["source"], "time": pk["created_at"]} if pk else None
         p["fav"] = {"me": p["key"] in favs}
         p["reposts"] = reposts.get(p["key"], 0)
         ls = likes.get(p["key"], [])
         p["likes"] = {"n": len(ls), "me": any(x["user_id"] == user["id"] for x in ls), "names": [x["name"] for x in ls][:8]}
         # 精选评论排在最前，其余保持时间顺序
         p["comments"] = sorted(comments.get(p["key"], []), key=lambda c: 0 if c.get("featured") else 1)
-        p["article"] = p["kind"] in ("log", "notice", "honor") or (p["kind"] == "note" and len(p.get("text") or "") > 80)
+        p["article"] = p["kind"] in ("log", "notice") or (p["kind"] == "note" and len(p.get("text") or "") > 80)
 
 
 def feed(conn, user: dict, before: str | None = None, limit: int = 20, mine: bool = False, view: str = "", author: int | None = None,
          geo: dict | None = None) -> dict:
-    """view：""全部 / "follow" 只看我关注的人 / "fav" 我的收藏；author 看某人的动态（主页）；geo 同地点动态。"""
+    """view：""全部 / "follow" 只看我关注的人 / "fav" 我的收藏 / "ai" AI精选；author 看某人的动态（主页）；geo 同地点动态。"""
     limit = max(1, min(50, limit))
     if view == "fav":
         return fav_feed(conn, user, before, limit)
+    if view == "ai":
+        return pick_feed(conn, user, before, limit)
     ids = scope_ids(conn, user)
     if mine:
         ids = [user["id"]]
@@ -367,13 +365,13 @@ def feed(conn, user: dict, before: str | None = None, limit: int = 20, mine: boo
     lim = limit + 1  # 每类多取一条，才能判断后面是否还有更早的动态（只有一类动态时也能翻页）
     raws = _notes(conn, user, ids, before, lim, geo) + _snaps(conn, user, ids, before, lim, geo) + _rects(conn, user, ids, before, lim, geo)
     pinned: list[dict] = []
-    if not geo:  # 同地点视图只看有定位的现场发布，不混入日志、公告、光荣榜、转发
+    if not geo:  # 同地点视图只看有定位的现场发布，不混入日志、公告、转发
         raws += _logs(conn, user, ids, before, lim) + _reposts(conn, user, ids, before, lim)
         notices, pinned = board.notice_raws(conn, user, before, lim, mine)
         if narrowed and not mine:  # 关注/主页视图：公告只留被关注/被查看人发布的
             notices = [n for n in notices + pinned if ids is not None and n["author_id"] in ids]
             pinned = []
-        raws += notices + ([] if narrowed else board.honor_raws(conn, user, before, lim))
+        raws += notices
     raws.sort(key=lambda x: x["time"], reverse=True)
     more = len(raws) > limit
     raws = raws[:limit]
@@ -415,6 +413,37 @@ def fav_feed(conn, user: dict, before: str | None, limit: int) -> dict:
     return out
 
 
+def pick_feed(conn, user: dict, before: str | None, limit: int) -> dict:
+    """AI精选：项目级精选记录，读取时按当前用户可见范围过滤（分包单位只见本单位动态）；按精选先后倒序，游标为精选记录 id。"""
+    cursor = int(before) if before and before.isdigit() else None
+    raws: list[dict] = []
+    last_id: dict[str, int] = {}
+    more = False
+    while True:
+        q, p = "SELECT id, post_key FROM circle_picks WHERE project_id=?", [user["project_id"]]
+        if cursor is not None:
+            q += " AND id<?"
+            p.append(cursor)
+        rows = all_(conn, q + " ORDER BY id DESC LIMIT 100", p)
+        for r in rows:
+            cursor = r["id"]
+            try:
+                _author_of(conn, user, r["post_key"])
+                raw = raw_by_key(conn, user, r["post_key"])
+            except ValueError:
+                continue
+            if not raw:
+                continue
+            if len(raws) == limit:
+                more = True
+                break
+            raws.append(raw)
+            last_id[raw["key"]] = r["id"]
+        if more or len(rows) < 100:
+            break
+    return _assemble(conn, user, raws, str(last_id[raws[-1]["key"]]) if more and raws else None)
+
+
 # ----------------------------------------------------------------------------- 点赞与评论
 
 def _author_of(conn, user: dict, key: str) -> int | None:
@@ -430,10 +459,6 @@ def _author_of(conn, user: dict, key: str) -> int | None:
         if not row or not can_see_author(conn, user, row["a"]):
             raise ValueError("动态不存在")
         return row["a"]
-    if kind == "honor":
-        if not board.can_see_honor(conn, user, rid):
-            raise ValueError("动态不存在")
-        return None  # 光荣榜由 Agent 发布，没有发布人需要通知
     if kind == "note":
         row = one(conn, "SELECT author_id a FROM notes WHERE id=? AND project_id=?", (rid, pid))
     elif kind == "snap":

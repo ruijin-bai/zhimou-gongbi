@@ -1,6 +1,6 @@
 /* 现场圈：现场所有发布（随手记、随手拍、整改、周确认）自动汇成动态流，可点赞、评论。
    Agent 化增强：Agent 同事点评（带依据）、一张照片的 Agent 接力时间线、评论里 @工笔 就地问答、
-   港湾公告（置顶/已读回执）、周五光荣榜。公告发布框 notice-composer 在 x_circle.js 注册。 */
+   港湾公告（置顶/已读回执）、AI精选（Agent 从真实动态里挑选并写理由）。公告发布框 notice-composer 在 x_circle.js 注册。 */
 
 const AGO_UNITS = [[86400, "天"], [3600, "小时"], [60, "分钟"]];
 function ago(iso) {
@@ -19,7 +19,6 @@ const CircleFeed = {
     <div class="row wrap"><div class="seg"><button v-for="v in views" :key="v[0]" :class="{on: view === v[0]}" @click="setView(v[0])">{{ v[1] }}</button></div>
       <button class="btn sm" v-if="social && canWrite" @click="openDm()"><ic n="message"></ic> 私信<span class="badge-dot" v-if="dmUnread">{{ dmUnread }}</span></button>
       <button class="btn sm" v-if="meta.can_publish" @click="compose = !compose"><ic n="megaphone"></ic> 发公告</button>
-      <button class="btn sm" v-if="meta.can_honor" :disabled="busy" @click="honorNow"><ic n="award"></ic> 评选本周光荣榜</button>
       <button class="btn sm" :disabled="busy" @click="load()">刷新</button></div></div>
   <notice-composer v-if="compose && meta.can_publish" :companies="meta.companies" @done="onPublished" @cancel="compose = false"></notice-composer>
   <div class="place-chip chip blue" v-if="place"><ic n="map-pin"></ic> 同地点：{{ place.label }} <a @click="clearPlace">✕ 返回全部</a></div>
@@ -29,9 +28,10 @@ const CircleFeed = {
   <template v-else>
   <article :class="['card', 'post', 'k-' + p.kind, p.pinned ? 'pinned' : '']" v-for="p in posts" :key="p.key">
     <div class="row post-hd"><span :class="['av', p.author.agent ? 'ag' : (p.author.id ? 'click' : '')]" @click="openProfile(p.author)"><ic v-if="p.author.agent" :n="p.author.icon"></ic><template v-else>{{ p.author.name.slice(0, 1) }}</template></span>
-      <div class="grow"><div><b>{{ p.author.name }}</b> <span :class="['chip', p.author.agent ? 'ag-chip' : 'blue']">{{ p.tag }}</span></div>
+      <div class="grow"><div><b>{{ p.author.name }}</b> <span :class="['chip', p.author.agent ? 'ag-chip' : 'blue']">{{ p.tag }}</span> <span class="chip blue pick-chip" v-if="p.ai_pick"><ic n="bot"></ic> AI精选</span></div>
         <div class="tiny muted">{{ p.author.role_name }}<template v-if="p.author.company"> · {{ p.author.company }}</template> · {{ ago(p.time) }}</div></div></div>
     <div class="post-tx small pre" v-if="p.text"><template v-for="(sg, i) in atParts(p.text)" :key="i"><b v-if="sg.at" class="at">{{ sg.t }}</b><template v-else>{{ sg.t }}</template></template></div>
+    <div class="post-pick tiny" v-if="p.ai_pick"><b>AI 精选理由：</b>{{ p.ai_pick.reason }} <span class="muted">（{{ p.ai_pick.source === 'ai' ? 'AI 生成' : '规则生成' }}）</span></div>
     <orig-card v-if="p.kind === 'repost'" :orig="p.orig"></orig-card>
     <div class="notice" v-if="p.kind === 'notice'">
       <div class="nt-t"><b>{{ p.notice.title }}</b> <span class="chip">{{ p.notice.scope_label }}</span></div>
@@ -45,12 +45,6 @@ const CircleFeed = {
           <span v-for="(u, i) in reads[p.key].unread" :key="u.id">{{ i ? '、' : '' }}{{ u.name }}<span class="tiny muted">（{{ u.company || u.role_name }}）</span></span></div>
         <div class="small mt"><b>已读（{{ reads[p.key].read.length }}）</b>：<span v-if="!reads[p.key].read.length" class="muted">暂无</span>
           <span v-for="(u, i) in reads[p.key].read" :key="u.id">{{ i ? '、' : '' }}{{ u.name }}<span class="tiny muted"> {{ ago(u.read_at) }}</span></span></div></template></div></div>
-    <div class="honor" v-if="p.kind === 'honor'">
-      <div class="post-tx small pre">{{ p.honor.lead }}</div>
-      <div class="hn-award" v-for="a in p.honor.awards" :key="a.key"><div class="hn-t"><ic :n="a.icon"></ic> <b>{{ a.title }}</b></div>
-        <div class="hn-w" v-for="(w, i) in a.winners" :key="i"><b>{{ w.name }}</b><span class="tiny muted" v-if="w.company && w.company !== w.name"> · {{ w.company }}</span><div class="tiny">{{ w.detail }}</div></div>
-        <div class="tiny muted">评选依据：{{ a.basis }}</div></div>
-      <div class="tiny muted mt">{{ p.honor.week_start }} ~ {{ p.honor.week_end }} · {{ p.honor.basis }}</div></div>
     <div :class="['post-geo', p.geo ? '' : 'none']" v-if="p.geo_slot"><ic n="map-pin"></ic> <a v-if="p.geo" title="看同一地点的动态" @click="samePlace(p)">{{ geoText(p.geo) }}</a><template v-else>{{ geoText(p.geo) }}</template></div>
     <div :class="['pics', 'n' + Math.min(p.photos.length, 4)]" v-if="p.photos.length">
       <div class="pic" v-for="(ph, i) in p.photos" :key="ph.id" @click="store.viewer = ph.url">
@@ -106,8 +100,8 @@ const CircleFeed = {
   <reader-panel v-if="social && drawer && drawer.type === 'reader'" :post-key="drawer.key" @close="drawer = null" @changed="load(true)"></reader-panel>
   </div>`,
   data: () => ({ d: null, posts: [], view: "", place: null, favTab: "posts", repostOpen: "", replyTo: null, drawer: null, dmUnread: 0,
-    VIEWS: [["", "全部"], ["follow", "关注"], ["mine", "我发的"], ["fav", "收藏"]], busy: false, cmt: "", draft: "", store, LEVEL_F, timer: null,
-    meta: { can_publish: false, can_honor: false, companies: [] }, compose: false, asking: false,
+    VIEWS: [["", "全部"], ["ai", "AI精选"], ["follow", "关注"], ["mine", "我发的"], ["fav", "收藏"]], busy: false, cmt: "", draft: "", store, LEVEL_F, timer: null,
+    meta: { can_publish: false, companies: [] }, compose: false, asking: false,
     relayOpen: {}, relay: {}, evOpen: {}, readsOpen: {}, reads: {}, RELAY_KINDS: ["note", "snap", "rect", "log"],
     ASK_HINT: "输入评论，@工笔 可提问",
     FSTATUS: { open: "待整改", rectifying: "待复核", resolved: "已闭环", rejected: "复核未通过", dismissed: "已忽略" } }),
@@ -115,11 +109,12 @@ const CircleFeed = {
     canWrite() { return !["leader", "admin"].includes(roleOf()); },
     // 社交层（关注/收藏/转发/私信/划重点）默认关闭，管理员在“项目与规则”开启；点赞、评论、Agent 点评、公告不受影响
     social() { const p = store.me && store.me.project; return !!(p && p.config && p.config.social_enabled); },
-    views() { return this.social ? this.VIEWS : this.VIEWS.slice(0, 1); },
+    views() { return this.social ? this.VIEWS : this.VIEWS.filter((v) => v[0] === "" || v[0] === "ai"); },  // AI精选对所有人可见，不受社交层开关影响
     mine() { return this.view === "mine"; },
     emptyText() {
       return this.place ? "这个地点暂时没有其他动态" : this.view === "mine" ? "暂无我发布的内容" : this.view === "follow" ? "还没有关注的人发布内容，点头像可以关注同事"
-        : this.view === "fav" ? "还没有收藏。点动态下方的“收藏”即可" : "暂无发布内容";
+        : this.view === "fav" ? "还没有收藏。点动态下方的“收藏”即可"
+        : this.view === "ai" ? "暂无精选：只有出现已闭环整改、已派单的高/中风险隐患或低风险周确认时才会挑选" : "暂无发布内容";
     },
     canRead() { return roleOf() !== "admin"; },
     isAsk() { return this.draft.trim().startsWith("@工笔"); },
@@ -155,7 +150,7 @@ const CircleFeed = {
           if (p) p.comments = p.comments.concat(cs.filter((c) => !p.comments.some((x) => x.id === c.id)))
             .sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : (a.agent ? 1 : 0) - (b.agent ? 1 : 0)));
         }
-        if (r.honor) this.load(true);
+        if (r.picked) this.load(true);
         else if ((r.left || []).length) { r.left.forEach((k) => this.seen.delete(k)); this.review(round + 1); }
       } catch (_) { /* 点评是附加信息，失败不打扰 */ }
     },
@@ -179,14 +174,6 @@ const CircleFeed = {
       try { await DEL(`/api/circle/notices/${p.notice.id}`); await this.load(true); toast("已撤回"); } catch (e) { toast(e.message, true); }
     },
     async onPublished() { this.compose = false; toast("公告已发布"); await this.load(true); },
-    async honorNow() {
-      this.busy = true;
-      try {
-        const r = await POST("/api/circle/honor", {});
-        toast(r.created ? "本周光荣榜已生成" : r.reason);
-        if (r.created) await this.load(true);
-      } catch (e) { toast(e.message, true); } finally { this.busy = false; }
-    },
     async toggleRelay(p) {
       this.relayOpen[p.key] = !this.relayOpen[p.key];
       if (this.relayOpen[p.key] && !this.relay[p.key]) {

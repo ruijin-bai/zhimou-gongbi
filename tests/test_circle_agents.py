@@ -1,12 +1,9 @@
-"""现场圈 Agent 化：Agent 同事点评、@工笔、接力时间线、周五光荣榜、公告与已读回执。"""
-from datetime import date, timedelta
-
+"""现场圈 Agent 化：Agent 同事点评、@工笔、接力时间线、AI精选（见 test_circle_picks.py）、公告与已读回执。"""
 from conftest import PW, jpeg, login, sample_xer
 from test_agents import _setup, _submit_today
 from test_roles import _add, _team
 
 from app import db as dbmod
-from app.services import circle_board as board
 
 
 def _setup_site(env):
@@ -163,7 +160,7 @@ def test_ask_gongbi_in_comments_with_scope(env):
     _add(env, "boss", "leader", "领导")
     assert login("boss").post("/api/circle/ask", json={"key": key, "text": "@工笔 进度"}).status_code == 403
     assert login("admin").post("/api/circle/ask", json={"key": key, "text": "@工笔 进度"}).status_code == 403
-    # 公告可以问；光荣榜不支持提问
+    # 公告可以问；旧库里残留的 honor:N 动态键已不存在，不报 500
     nid = eng.post("/api/circle/notices", json={"title": "停电", "body": "明日7点停电"}).json()["key"]
     assert t1.post("/api/circle/ask", json={"key": nid, "text": "@工笔 什么时候停电"}).status_code == 200
     assert eng.post("/api/circle/ask", json={"key": "honor:1", "text": "@工笔 谁入选"}).status_code == 400
@@ -173,119 +170,7 @@ def test_ask_gongbi_in_comments_with_scope(env):
     assert eng.delete(f"/api/circle/agent-comments/{raw}").status_code == 200
 
 
-# ----------------------------------------------------------------------------- 3 光荣榜
-
-def _hazard_closed(tech, n):
-    for i in range(n):
-        _snap(tech, (200 - i * 20, 50, 50))
-    for f in tech.get("/api/findings?agent=safety&status=active&mine=1").json():
-        rect = tech.post("/api/media", data={"purpose": "rectify"}, files=[("files", (f"r{f['id']}.jpg", jpeg((20 + f["id"], 210, 20)), "image/jpeg"))]).json()[0]
-        assert tech.post(f"/api/findings/{f['id']}/rectify", json={"media_id": rect["id"]}).status_code == 200
-
-
-def test_honor_roll_only_with_real_data_and_praise_only(env):
-    eng = _setup_site(env)
-    t1, t2, sa = login("tech1"), login("tech2"), login("sa_a")
-    # 数据不足：不评选，不生成动态
-    r = eng.post("/api/circle/honor", json={})
-    assert r.status_code == 200 and r.json()["created"] is False and r.json()["id"] is None
-    assert not [p for p in eng.get("/api/feed").json()["posts"] if p["kind"] == "honor"]
-
-    _hazard_closed(t1, 3)
-    _snap(t2)  # 乙单位只有一处隐患未整改：不入选，也不被点名
-    assert t1.post("/api/circle/honor", json={}).status_code == 403
-    assert sa.post("/api/circle/honor", json={}).status_code == 403
-    r = eng.post("/api/circle/honor", json={})
-    assert r.status_code == 200 and r.json()["created"] is True, r.text
-    posts = [p for p in eng.get("/api/feed").json()["posts"] if p["kind"] == "honor"]
-    assert len(posts) == 1
-    h = posts[0]
-    assert h["tag"] == "光荣榜" and h["author"]["agent"] and h["honor"]["lead"]
-    awards = {a["key"]: a for a in h["honor"]["awards"]}
-    assert set(awards) == {"safety_star", "rectify_pace", "zero_overdue"}
-    assert awards["safety_star"]["winners"][0]["name"] == "张工" and "3 处" in awards["safety_star"]["winners"][0]["detail"]
-    assert awards["rectify_pace"]["winners"][0]["detail"].startswith("本周整改闭环 3 项")
-    assert awards["zero_overdue"]["winners"][0]["name"] == "甲"
-    assert "李工" not in str(h["honor"]) and "乙" not in str(h["honor"])  # 只表扬，不点名未入选者
-
-    # 幂等：一周一条；force 才覆盖
-    again = eng.post("/api/circle/honor", json={})
-    assert again.json()["created"] is False and again.json()["id"] == r.json()["id"]
-    assert eng.post("/api/circle/honor", json={"force": True}).json()["id"] == r.json()["id"]
-    assert len([p for p in eng.get("/api/feed").json()["posts"] if p["kind"] == "honor"]) == 1
-
-    # 可见范围：甲单位看得到（同单位的安全员也行），乙单位看不到
-    assert [p for p in sa.get("/api/feed").json()["posts"] if p["kind"] == "honor"]
-    assert not [p for p in t2.get("/api/feed").json()["posts"] if p["kind"] == "honor"]
-    key = h["key"]
-    assert t2.post("/api/feed/like", json={"key": key}).status_code == 400
-    assert t1.post("/api/feed/like", json={"key": key}).status_code == 200
-    assert t1.post("/api/feed/comments", json={"key": key, "text": "谢谢大家"}).status_code == 200
-    assert next(p for p in eng.get("/api/feed").json()["posts"] if p["key"] == key)["likes"]["n"] == 1
-    assert "feed.honor" in _kinds()
-    conn = dbmod.connect()
-    try:  # 开场语经 call_json 生成且通过数字守卫（不是回退模板）
-        assert conn.execute("SELECT source FROM circle_honors").fetchone()["source"] == "ai"
-    finally:
-        conn.close()
-
-
-def test_honor_auto_trigger_only_from_friday(env, monkeypatch):
-    eng = _setup_site(env)
-    t1 = login("tech1")
-    _hazard_closed(t1, 3)
-    conn = dbmod.connect()
-    board._auto_tried.clear()
-    try:
-        assert board.maybe_auto_honor(conn, env["project_id"], date(2026, 10, 5)) is None  # 周一不自动评
-    finally:
-        conn.close()
-    today = date.today()
-    out = login("eng").post("/api/circle/review", json={"keys": []}).json()
-    if today.weekday() >= 4:
-        assert out["honor"] is True and [p for p in eng.get("/api/feed").json()["posts"] if p["kind"] == "honor"]
-    else:
-        assert out["honor"] is False
-        # 模拟“本周五”：评选周期取到今天，周五的第一次打开自动评选，之后不再重复
-        monkeypatch.setattr(board, "week_range", lambda d: ((today - timedelta(days=today.weekday())).isoformat(), today.isoformat()))
-        board._auto_tried.clear()
-        conn = dbmod.connect()
-        try:
-            res = board.maybe_auto_honor(conn, env["project_id"], date(2026, 10, 9))
-            assert res and res["created"] is True
-            assert board.maybe_auto_honor(conn, env["project_id"], date(2026, 10, 9)) is None
-        finally:
-            conn.close()
-        assert len([p for p in eng.get("/api/feed").json()["posts"] if p["kind"] == "honor"]) == 1
-
-
-def test_log_star_needs_ontime_low_risk_confirmation(env):
-    """日志标兵：上周周确认按时提交且数据审核低风险才入选；中风险或迟交不入选。"""
-    from datetime import timedelta
-    _setup_site(env)
-    today = date.today()
-    mon = today - timedelta(days=today.weekday())
-    last_sun, last_mon = mon - timedelta(days=1), mon - timedelta(days=7)
-    conn = dbmod.connect()
-
-    def week_log(user, risk, submitted):
-        dbmod.insert(conn, "logs", {
-            "project_id": env["project_id"], "author_id": env["users"][user], "log_date": last_mon.isoformat(), "mode": "ai", "status": "submitted",
-            "started_at": dbmod.now_iso(), "submitted_at": submitted, "period": "week", "period_end": last_sun.isoformat(),
-            "dq_json": dbmod.dumps({"score": 96, "risk": risk, "summary": "ok", "checks": [], "at": dbmod.now_iso()})})
-    try:
-        week_log("tech1", "low", f"{mon.isoformat()}T09:00:00+08:00")      # 周一按时提交，低风险 → 入选
-        week_log("tech2", "medium", f"{mon.isoformat()}T09:00:00+08:00")   # 中风险 → 不入选
-        res = board.compute_awards(conn, env["project_id"], today)
-        star = next(a for a in res["awards"] if a["key"] == "log_star")
-        assert [w["name"] for w in star["winners"]] == ["张工"] and "评分 96" in star["winners"][0]["detail"]
-        conn.execute("UPDATE logs SET submitted_at=? WHERE author_id=?", ((mon + timedelta(days=2)).isoformat() + "T09:00:00+08:00", env["users"]["tech1"]))
-        assert not [a for a in board.compute_awards(conn, env["project_id"], today)["awards"] if a["key"] == "log_star"]  # 迟交
-    finally:
-        conn.close()
-
-
-# ----------------------------------------------------------------------------- 4 公告与已读回执
+# ----------------------------------------------------------------------------- 3 公告与已读回执
 
 def test_notice_publish_pin_scope_and_read_receipts(env):
     eng = _setup_site(env)
@@ -295,7 +180,7 @@ def test_notice_publish_pin_scope_and_read_receipts(env):
     for c in (t1, sa, boss, login("admin")):
         r = c.post("/api/circle/notices", json={"title": "x", "body": "y"})
         assert r.status_code == 403  # 分包、领导只读，管理员不参与
-    assert eng.get("/api/circle/meta").json() == {"can_publish": True, "can_honor": True, "companies": ["乙", "甲"], "can_write": True}
+    assert eng.get("/api/circle/meta").json() == {"can_publish": True, "companies": ["乙", "甲"], "can_write": True}
     assert t1.get("/api/circle/meta").json()["can_publish"] is False
 
     # 校验

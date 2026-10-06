@@ -639,8 +639,6 @@ def _qa_evidence(conn, user: dict, refs: list[str]) -> list[dict]:
 
 def ask(conn, user: dict, key: str, text: str) -> dict:
     """评论里以 @工笔 开头的提问：港湾岗位走问工笔（全项目记录），分包单位只基于该动态可见内容回答。"""
-    if key.startswith("honor:"):
-        raise ValueError("光荣榜动态不支持向工笔提问")
     feed_svc._author_of(conn, user, key)
     text = (text or "").strip()
     if not text.startswith("@工笔"):

@@ -1,5 +1,5 @@
 /* x_circle：现场圈 Agent 化的子组件。
-   现场圈主体在 circle.js（Agent 同事点评、接力时间线、@工笔、公告卡、光荣榜卡）；
+   现场圈主体在 circle.js（Agent 同事点评、接力时间线、@工笔、公告卡、AI精选徽标与理由）；
    这里提供“发公告”输入框 notice-composer，就地展开在现场圈顶部，发布后不跳页。 */
 (function () {
   const NoticeComposer = {
