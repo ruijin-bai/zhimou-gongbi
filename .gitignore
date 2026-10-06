@@ -14,3 +14,4 @@ __pycache__/
 *.db.bak
 uploads/
 backups/
+.claude/worktrees/
