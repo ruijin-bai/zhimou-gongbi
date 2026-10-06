@@ -1030,7 +1030,10 @@ def finding_rectify(fid: int, body: RectifyIn, user=Depends(current_user), conn=
 @app.post("/api/safety/rescan")
 def safety_rescan(user=Depends(need("site_safety")), conn=Depends(db)):
     ids = [m["id"] for m in all_(conn, "SELECT id FROM media WHERE project_id=? AND safety_status IN ('pending','failed') AND purpose<>'rectify' LIMIT 40", (user["project_id"],))]
-    return site_agents.safety_scan(conn, ids, user["id"]) | {"scanned": len(ids)}
+    res = site_agents.safety_scan(conn, ids, user["id"])
+    if ids:
+        site_agents.after_rescan(conn, ids)
+    return res | {"scanned": len(ids)}
 
 
 @app.post("/api/quality/reminders")
@@ -1464,13 +1467,12 @@ def _daily_agents(project_id: int) -> None:
 
 
 def _ai_retries() -> None:
-    """定时补跑 AI 失败项（每个调度周期一次）：安全识别失败/卡住的照片、当天生成失败的质控点。
-    各自有次数与间隔上限，超限后保留失败状态，由人工重试（安全员“重新识别”）。"""
+    """定时补跑当天生成失败的质控点（每个调度周期一次，有次数与间隔上限）。
+    安全识别失败/卡住的照片不自动补跑，由安全员点“重新识别”人工重试。"""
     conn = connect()
     try:
         for p in all_(conn, "SELECT id FROM projects"):
-            for name, fn in (("安全识别补跑", lambda: site_agents.retry_failed_scans(conn, p["id"])),
-                             ("质控点补跑", lambda: site_agents.retry_quality(conn, p["id"]))):
+            for name, fn in (("质控点补跑", lambda: site_agents.retry_quality(conn, p["id"])),):
                 try:
                     r = fn()
                     if r.get("tried"):
