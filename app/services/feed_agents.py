@@ -19,12 +19,13 @@ from ..agents import AGENT_BY_KEY
 from ..ai.client import AIError, call_json
 from ..db import all_, dumps, insert, loads, now_iso, one
 from . import feed as feed_svc
+from . import facts as F
 from . import findings, p6
 from .logs import progress_state
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "feed-comment-v1-20261006"
+PROMPT_VERSION = "feed-comment-v2-20261006"
 VIEWS = {
     "safety": {"agent": "safety", "label": "安全"},
     "quality": {"agent": "quality", "label": "质量"},
@@ -307,22 +308,71 @@ COMMENT_SYSTEM = """你是施工项目“现场圈”里的 Agent 同事，要�
 1. 只能依据【依据】里的事实，不得出现依据以外的数字、人名、作业代码、规范条号；事实里没有的结论一律不写。
 2. 像同事一样口语化，80字以内；提醒而不下命令，不替人确认、不宣布进度或闭环。
 3. 只为【依据】里出现的视角写点评。
+4. 【依据】里写有“未关闭的进度预警”的作业，必须如实点明滞后，不得写“按计划推进/进度挺稳/正常”等相反结论；天数、百分比只能照抄依据。
+5. 不要提醒“同步P6/P6没更新”，除非依据里明确带有【P6待同步】标记。
 只输出JSON：{"comments":[{"view":"safety|quality|progress","text":"点评"}]}"""
 
 
-def _write(conn, post: dict, by_view: dict[str, list[dict]], user_id: int | None) -> tuple[dict[str, str], int | None, str]:
+def _write(post: dict, by_view: dict[str, list[dict]], user_id: int | None, afacts: list[dict]) -> tuple[dict[str, str], int | None, str]:
     summary = f"动态类型：{post['kind']}；时间：{post['time']}" + (f"；正文：{post['text'][:100]}" if post["text"] else "")
     lines = "\n".join(f"[{v}] " + " / ".join(f['text'] for f in fs) for v, fs in by_view.items())
     templ = {v: _template(fs) for v, fs in by_view.items()}
+
+    def call(feedback: str):
+        return call_json("feed.comment", system=COMMENT_SYSTEM, user=f"{summary}\n【依据】\n{lines}{feedback}", prompt_version=PROMPT_VERSION,
+                         mock=lambda: {"comments": [{"view": v, "text": t} for v, t in templ.items()]},
+                         validate=lambda d: _norm_comments(d, by_view), project_id=post["project_id"], user_id=user_id,
+                         max_tokens=800, temperature=0.4, input_meta={"post": post["key"], "views": list(by_view)})
     try:
-        res = call_json("feed.comment", system=COMMENT_SYSTEM, user=f"{summary}\n【依据】\n{lines}", prompt_version=PROMPT_VERSION,
-                        mock=lambda: {"comments": [{"view": v, "text": t} for v, t in templ.items()]},
-                        validate=lambda d: _norm_comments(d, by_view), project_id=post["project_id"], user_id=user_id,
-                        max_tokens=800, temperature=0.4, input_meta={"post": post["key"], "views": list(by_view)})
-        return {**templ, **res.data}, res.run_id, "ai"
+        # 进度点评须与事实底稿一致（预警/天数/百分比/P6 同步提醒）；不一致重试一次，仍不过用依据模板
+        g = F.guarded(call, lambda d: d.get("progress", ""), afacts, lambda: templ, extra=lines)
+        return {**templ, **g.data}, g.run_id, "ai" if g.source == "ai" else "rule"
     except AIError as exc:
         log.warning("现场圈点评改写失败，使用模板：%s", exc)
         return templ, None, "rule"
+
+
+# ---------------------------------------------------------------------------- 进度点评：事实底稿与“无新信息不评”
+
+def _prev_marks(conn, pid: int) -> tuple[dict, dict]:
+    """各作业上一次进度点评时的状况签名，以及已提醒过“P6 待同步”的 P6 数据日期（取最近一次）。"""
+    sigs, syncs = {}, {}
+    for r in all_(conn, "SELECT evidence_json FROM feed_agent_notes WHERE project_id=? AND perspective='progress' ORDER BY id DESC LIMIT 300", (pid,)):
+        for e in loads(r["evidence_json"], []):
+            m = e.get("meta") if isinstance(e, dict) else None
+            if m:
+                for c, v in (m.get("sig") or {}).items():
+                    sigs.setdefault(c, v)
+                for c, v in (m.get("p6_sync") or {}).items():
+                    syncs.setdefault(c, v)
+    return sigs, syncs
+
+
+def _progress_for_comment(conn, pid: int, prog: list[dict]) -> tuple[list[dict], dict, list[dict]]:
+    """把进度依据换成点评用的版本：同一作业与上次点评相比状况未变（无新预警/新偏差/里程碑变化）不再评；
+    有未关闭预警的作业附上预警事实；“P6 待同步”在一个 P6 数据日期内同一作业只提醒一次。返回 (依据, 记入点评的标记, 作业底稿)。"""
+    ctx = F.context(conn, pid)
+    sigs, syncs = _prev_marks(conn, pid)
+    kept, afacts, meta = [], [], {"sig": {}, "p6_sync": {}}
+    for pf in prog:
+        code = pf["ref"]["code"]
+        af = F.activity_facts(conn, pid, code, ctx)
+        sig = F.signature(af)
+        if sigs.get(code) == sig:
+            continue
+        kept.append(pf)
+        meta["sig"][code] = sig
+        if af["has_open_alert"]:
+            lag = f"滞后 {af['slip_days']:g} 天" if af["slip_days"] else af["rule_name"]
+            kept.append(_f("progress", f"该作业有未关闭的进度预警（{F.LEVEL_NAME.get(af['level'], '')}）：{lag}",
+                           {"type": "alert", "id": af["alert_id"], "label": f"预警 #{af['alert_id']}"}))
+        dd = af["p6_data_date"]
+        if af["pct_log"] is not None and af["pct_p6"] is not None and af["pct_log"] > af["pct_p6"] and dd and syncs.get(code) != dd:
+            af["p6_sync_due"] = True
+            meta["p6_sync"][code] = dd
+            kept.append(_f("progress", f"【P6待同步】日志最新累计 {af['pct_log']:g}% 高于 P6 记录的 {af['pct_p6']:g}%（P6 数据日期 {dd}）", pf["ref"]))
+        afacts.append(af)
+    return kept, meta, afacts
 
 
 def ensure_comments(conn, user: dict, key: str) -> list[str]:
@@ -335,18 +385,27 @@ def ensure_comments(conn, user: dict, key: str) -> list[str]:
             return []
         have = {r["perspective"] for r in all_(conn, "SELECT perspective FROM feed_agent_notes WHERE project_id=? AND post_key=? AND perspective<>'qa'", (pid, key))}
         facts = collect_facts(conn, post)
+        meta, afacts = None, []
+        if "progress" not in have and any(f["view"] == "progress" for f in facts):
+            kept, meta, afacts = _progress_for_comment(conn, pid, [f for f in facts if f["view"] == "progress"])
+            facts = [f for f in facts if f["view"] != "progress"] + kept
+            for i, f in enumerate(facts, 1):
+                f["id"] = f"F{i}"
         by_view: dict[str, list[dict]] = defaultdict(list)
         for f in facts:
             if f["view"] not in have:
                 by_view[f["view"]].append(f)
         if not by_view:
             return []
-        texts, run_id, source = _write(conn, post, dict(by_view), user["id"])
+        texts, run_id, source = _write(post, dict(by_view), user["id"], afacts)
         made = []
         for v, fs in by_view.items():
+            ev = [{"text": f["text"], "ref": f["ref"]} for f in fs]
+            if v == "progress" and meta:
+                ev.append({"meta": meta})  # 供下次判断“有无新信息”，不在评论依据里显示
             cur = conn.execute("INSERT OR IGNORE INTO feed_agent_notes (project_id, post_key, perspective, text, evidence_json, source, ai_run_id, audience, created_at) "
                                "VALUES (?,?,?,?,?,?,?,?,?)",
-                               (pid, key, v, texts[v], dumps([{"text": f["text"], "ref": f["ref"]} for f in fs]), source, run_id, "all", now_iso()))
+                               (pid, key, v, texts[v], dumps(ev), source, run_id, "all", now_iso()))
             if cur.rowcount:
                 made.append(v)
         return made
@@ -388,7 +447,7 @@ def _link(user: dict, ref: dict | None) -> dict | None:
 
 
 def _evidence(user: dict, items: list[dict]) -> list[dict]:
-    return [{"text": e["text"], "label": (e.get("ref") or {}).get("label") or "", "link": _link(user, e.get("ref"))} for e in items]
+    return [{"text": e["text"], "label": (e.get("ref") or {}).get("label") or "", "link": _link(user, e.get("ref"))} for e in items if "text" in e]
 
 
 def attach(conn, user: dict, keys: list[str]) -> dict[str, list[dict]]:

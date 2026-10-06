@@ -5,6 +5,7 @@ from datetime import date, timedelta
 
 from ..ai.client import AIError, call_json
 from ..db import all_, dumps, loads, now_iso, one
+from . import facts as F
 from . import findings, output, p6, schedule
 from .site_agents import missing_logs
 
@@ -12,6 +13,7 @@ SYSTEM = """你是项目经理的参谋。根据各智能体汇总的项目今�
 1. headline：一句话总体判断（进度、质量、安全三个方面中最需要关注的）。项目经理不审核日志，不要把日志填报、审核当作事项。
 2. items：最多5条需要领导关注或决策的事项，按重要性排序；每条写清楚现状、影响和建议动作，必须来自给定事实，不要编造数字。
 3. 如果一切正常，就如实说正常，不要为了凑数制造问题。
+4. 【事实底稿】是各 Agent 共用的口径：天数、百分比只能照抄，不得与之矛盾；有未关闭进度预警就不能写“进度正常/按计划”；里程碑按期概率是模拟估计值，须带“估计”字样，缺值写“未知”，不要写成确定结论。
 只输出JSON：{"headline":"","items":[{"level":"high|medium|info","area":"进度|质量|安全|产值","title":"不超过20字","detail":"不超过60字","action":"建议动作"}]}"""
 
 
@@ -64,12 +66,9 @@ def facts_text(conn, project_id: int, k: dict) -> str:
     if miss:
         L.append("今日无现场记录：" + "、".join(m["name"] for m in miss))
     L.append(f"进度预警：红{k['alerts']['red']} 橙{k['alerts']['orange']} 黄{k['alerts']['yellow']}")
-    for a in all_(conn, "SELECT id, title, explanation_json FROM alerts WHERE project_id=? AND status='open' AND level IN ('red','orange') ORDER BY level DESC, id LIMIT 5", (project_id,)):
-        exp = loads(a["explanation_json"], {}) or {}
-        L.append(f"[W{a['id']}] {a['title']}" + (f"；分析：{exp.get('judgement')}" if exp.get("judgement") else ""))
-    fc = schedule.latest_forecast(conn, project_id)
-    for m in (fc or {}).get("milestones", [])[:6]:
-        L.append(f"里程碑 {m['name']}：P6 {m['p6_date']}，预测 {m['forecast']}，P80 {m['p80']}，按期概率 {round((m['on_time_prob'] or 0) * 100)}%")
+    for a in all_(conn, "SELECT * FROM alerts WHERE project_id=? AND status='open' AND level IN ('red','orange') ORDER BY level DESC, id LIMIT 5", (project_id,)):
+        L.append(f"[W{a['id']}] {a['title']}；分析：{F.alert_judgement(conn, a)}")
+    L.append("【事实底稿】\n" + F.render_project(F.project_facts(conn, project_id)))  # 里程碑按期概率缺值写“未知”，不当作 0%
     s = k["safety"]
     L.append(f"安全隐患：未闭环 {s['open']}（高风险 {s['high']}，超期 {s['overdue']}），累计闭环 {s['resolved']}")
     for f in findings.list_for(conn, project_id, agent="safety", status="active", limit=4):
@@ -84,28 +83,59 @@ def facts_text(conn, project_id: int, k: dict) -> str:
     return "\n".join(L)
 
 
+PROMPT_VERSION = "brief-v2-20261006"
+
+
+def _texts(d: dict) -> str:
+    return "\n".join([d["headline"]] + [f"{i['title']} {i['detail']} {i['action']}" for i in d["items"]])
+
+
+def template(k: dict, pf: dict) -> dict:
+    """确定性简报：只复述预警/隐患/质量问题的数量与头部预警作业，数字全部取自底稿与 KPI。"""
+    items = []
+    for f in pf["lag_alerts"][:3]:
+        items.append({"level": "high" if f["level"] == "red" else "medium", "area": "进度",
+                      "title": f"{f['code']} 进度预警"[:40], "detail": F.alert_line(f)[:120], "action": "核实现场资源并组织赶工评审"})
+    if k["safety"]["high"]:
+        items.append({"level": "high", "area": "安全", "title": f"{k['safety']['high']}项高风险隐患未闭环", "detail": f"未闭环隐患共 {k['safety']['open']} 项，超期 {k['safety']['overdue']} 项", "action": "督促当日整改"})
+    if k["quality"]["open"]:
+        items.append({"level": "medium", "area": "质量", "title": f"{k['quality']['open']}项质量问题未闭环", "detail": f"其中超期 {k['quality']['overdue']} 项", "action": "督促整改"})
+    a = pf["alerts"]
+    head = f"进度预警 红{a['red']} 橙{a['orange']} 黄{a['yellow']}；安全隐患未闭环 {k['safety']['open']} 项；质量问题未闭环 {k['quality']['open']} 项" if items or sum(a.values()) else "暂无未关闭的预警与未闭环问题"
+    return {"headline": head, "items": items[:5]}
+
+
 def generate(conn, project_id: int, user_id: int | None, day: str | None = None) -> dict:
     d = date.fromisoformat(day) if day else date.today()
     k = kpis(conn, project_id, d)
     text = facts_text(conn, project_id, k)
 
+    pf = F.project_facts(conn, project_id)
+
     def mock():
         items = []
         if k["alerts"]["red"]:
             items.append({"level": "high", "area": "进度", "title": f"{k['alerts']['red']}项关键路径预警", "detail": "（离线模拟）关键作业滞后超过浮时", "action": "组织赶工评审"})
+        elif k["alerts"]["orange"]:
+            items.append({"level": "medium", "area": "进度", "title": f"{k['alerts']['orange']}项进度预警", "detail": "（离线模拟）滞后消耗了较多浮时", "action": "组织赶工评审"})
         if k["safety"]["high"]:
             items.append({"level": "high", "area": "安全", "title": f"{k['safety']['high']}项高风险隐患未闭环", "detail": "（离线模拟）", "action": "督促当日整改"})
         if k["quality"]["open"]:
             items.append({"level": "medium", "area": "质量", "title": f"{k['quality']['open']}项质量问题未闭环", "detail": "（离线模拟）", "action": "督促整改"})
         return {"headline": "（离线模拟）" + ("存在需关注事项" if items else "项目运行正常"), "items": items}
+    def call(feedback: str):
+        return call_json("brief.daily", system=SYSTEM, user=text + feedback, prompt_version=PROMPT_VERSION, mock=mock,
+                         validate=lambda x: {"headline": str(x.get("headline") or ""), "items": [
+                             {"level": i.get("level") if i.get("level") in ("high", "medium", "info") else "info", "area": str(i.get("area") or ""),
+                              "title": str(i.get("title") or "")[:40], "detail": str(i.get("detail") or "")[:120], "action": str(i.get("action") or "")[:80]}
+                             for i in (x.get("items") or []) if isinstance(i, dict)][:5]},
+                         project_id=project_id, user_id=user_id, max_tokens=900)
     try:
-        res = call_json("brief.daily", system=SYSTEM, user=text, prompt_version="brief-v1-20261006", mock=mock,
-                        validate=lambda x: {"headline": str(x.get("headline") or ""), "items": [
-                            {"level": i.get("level") if i.get("level") in ("high", "medium", "info") else "info", "area": str(i.get("area") or ""),
-                             "title": str(i.get("title") or "")[:40], "detail": str(i.get("detail") or "")[:120], "action": str(i.get("action") or "")[:80]}
-                            for i in (x.get("items") or []) if isinstance(i, dict)][:5]},
-                        project_id=project_id, user_id=user_id, max_tokens=900)
-        content, run_id = res.data, res.run_id
+        # 与事实底稿矛盾（按计划/天数/百分比对不上）则重试一次，仍不过用确定性模板并标注
+        g = F.guarded(call, _texts, [pf], lambda: template(k, pf), extra=text)
+        content, run_id = {**g.data, "source": g.source}, g.run_id
+        if g.source == "template":
+            content["note"] = "AI 简报与事实底稿不一致，已改用系统模板文字：" + "；".join(g.problems[:2])
     except AIError as exc:
         content, run_id = {"headline": f"简报Agent暂不可用：{exc}", "items": []}, None
     content["facts"] = text
@@ -126,7 +156,7 @@ def decision_queue(conn, project_id: int, limit: int = 30) -> list[dict]:
     for a in all_(conn, "SELECT * FROM alerts WHERE project_id=? AND status='open' AND level IN ('red','orange') ORDER BY level DESC, id DESC LIMIT 15", (project_id,)):
         exp = loads(a["explanation_json"], {}) or {}
         q.append({"type": "alert", "id": a["id"], "agent": "进度Agent", "agent_key": "progress", "status": a["status"], "level": "high" if a["level"] == "red" else "medium", "title": a["title"],
-                  "detail": exp.get("judgement") or "", "suggest": (exp.get("measures") or [{}])[0].get("action", ""), "link": f"alert?id={a['id']}"})
+                  "detail": F.alert_judgement(conn, a), "suggest": (exp.get("measures") or [{}])[0].get("action", ""), "link": f"alert?id={a['id']}"})
     for f in findings.list_for(conn, project_id, status="active", limit=40):
         if f["agent"] == "dq" or (f["agent"] == "quality" and f["kind"] == "qc_reminder"):
             continue  # 日志数据审核不是项目经理的事；质控提醒是给技术员的

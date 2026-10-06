@@ -7,6 +7,7 @@ from ..ai import qa_agent
 from ..ai.client import call_json
 from ..agents import AGENT_BY_KEY
 from ..db import all_, loads
+from . import facts as facts_svc
 from . import output as output_svc
 from . import p6
 from .logs import progress_state
@@ -121,9 +122,9 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
         for a in all_(conn, q, (pid,)):
             if not codes or a["activity_code"] in codes or any(w in a["title"] for w in words):
                 d = loads(a["detail_json"], {})
-                exp = loads(a["explanation_json"], {}) or {}
+                judge = facts_svc.alert_judgement(conn, a) if a["explanation_json"] else ""  # 与最新判定天数不一致的旧分析不再引用
                 facts.append(f"[W{a['id']}] {a['as_of']} {a['title']}（状态{a['status']}，滞后{d.get('slip_days')}天，浮时{d.get('total_float_d')}天）"
-                             + (f" 分析：{exp.get('judgement')}" if exp.get("judgement") else ""))
+                             + (f" 分析：{judge}" if judge else ""))
     if "plan" in plan["need"] or "progress" in plan["need"]:
         imp = p6.current_import(conn, pid)
         state = progress_state(conn, pid, imp) if imp else {}
