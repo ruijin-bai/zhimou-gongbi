@@ -11,6 +11,7 @@ import ProjectManagePage from './ProjectManagePage'
 import TemplateManagePage from './TemplateManagePage'
 import DictionaryPanel from '../components/project/DictionaryPanel'
 import SourceMappingsPanel from '../components/project/SourceMappingsPanel'
+import ConfigurationCenter from '../components/configuration/ConfigurationCenter'
 
 const TASKS = [
   { value: 'workpoints', title: '工程结构与清单', hint: '定义部位、清单量与单价' },
@@ -28,6 +29,7 @@ const ProjectConfigPage: React.FC = () => {
   const tasks = TASKS.filter(task => isAdmin || ['workpoints', 'sources'].includes(task.value))
   const tab = tasks.some(task => task.value === requested) ? requested : 'workpoints'
   const changeTask = (next: string) => requestNavigation(() => { const params = new URLSearchParams(searchParams); params.set('tab', next); setSearchParams(params) })
+  if (!searchParams.has('tab') && searchParams.get('mode') !== 'real') return <ConfigurationCenter onReal={(next = 'workpoints') => requestNavigation(() => setSearchParams({mode:'real',tab:next}))}/>
   return <Box>
     <PageHeader title="项目配置" subtitle={currentProject ? `${currentProject.name} · 维护工程结构、填报口径与来源身份` : '维护工程结构、填报口径与来源身份'} />
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '208px minmax(0, 1fr)' }, gap: 2, alignItems: 'start' }}>

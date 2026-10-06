@@ -70,5 +70,398 @@
   "latest_verified_code_commit": "7e76758c907ff40b53f000943b18a7d54efbc482",
   "latest_ci_run": 37134300698,
   "real_provider_acceptance_scope": "Real company provider with two synthetic images only; native application real-model business flow not verified.",
-  "latest_local_evidence_commit": "defcd96"
+  "latest_local_evidence_commit": "defcd96",
+  "local_home_visual_update": {
+    "date": "2026-10-06",
+    "scope": "Frontend homepage reference restoration with isolated browser demo fixtures and imagegen assets",
+    "validation": "133 frontend unit tests, TypeScript, production build and chunk-cycle check passed. Browser verified original live navigation, demo controls, version control, and responsive widths 390/1024/1280/1440/1920.",
+    "business_data_mutated": false,
+    "published": false,
+    "remaining": "Real-time mobile sync, scheduled generation and unified agent controls remain pending",
+    "visual_acceptance": "User target 95; fourth layout and SVG icon pass checked against reference geometry at 1586px; screenshots and geometry saved locally. Visual score remains subjective, not formal acceptance."
+  },
+  "local_home_linkage": {
+    "scope": "Phase 1 frontend linkage: source evidence dialog, image focus, dashboard return, field focus, on-resume refresh and isolated demo workflow",
+    "business_data_mutated": false,
+    "remaining": "Real mobile background event push, scheduled draft generation and unified agent automation",
+    "validation": "133 frontend tests, TypeScript, production build and chunk-cycle checks passed; GET-only synthetic browser fixtures verified source isolation, resume refresh, original navigation, demo persistence and review gates, plus non-overlapping analysis titles at widths 390/1024/1280/1440/1457/1631/1920.",
+    "comment_fixes": "Native demo unit selector and persisted personnel/machinery inputs; separate image observations from manual resource records; real resource field focus in original editor; responsive analysis title tracks."
+  },
+  "local_weekly_panel": {
+    "date": "2026-10-06",
+    "scope": "Selected weekly-report panel reference implementation with native SVG icons, seven-day status, isolated local demo draft and original live report navigation",
+    "validation": "133 frontend tests, TypeScript, build and chunk-cycle checks passed; GET-only browser fixtures verified demo persistence, weekday and version controls, live navigation and six responsive widths without page overflow. Final CSS adjustment visually checked at1457px.",
+    "business_data_mutated": false,
+    "published": false,
+    "remaining": "Real weekly body integration, automated source-update comparison and historical version differences remain pending; simulated review is not real approval.",
+    "visual_target": "90; screenshot comparison only, no objective score claimed"
+  },
+  "local_site_perception_update": {
+    "date": "2026-10-06",
+    "scope": "Site perception purpose and role guidance, mobile upload destination explanation, pending/recognized filters, capture provenance, image navigation and existing daily-log handoff; focus refresh, project context cleanup and failed selection retention",
+    "validation": "133 frontend tests, TypeScript, production build, chunk-cycle and diff checks passed; 13 existing browser cases passed; synthetic 1440/1024/390 filtering, image navigation and daily-log query handoff plus one intercepted partial recognition response verified.",
+    "business_data_mutated": false,
+    "published": false,
+    "real_upload_or_model_execution_verified": false,
+    "evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-05T19-32-10-001Z/summary.json",
+    "remaining": "Project-wide pending-human-confirmation statistics, real-device weak-network capture and role-based field usage validation.",
+    "design_assessment": "Approximately 88; subjective product design assessment, not formal acceptance."
+  },
+  "local_home_heading_date": {
+    "scope": "Imagegen highway gradient background with readable title/card overlay, compact account menu combining name and role; original notification and logout preserved; contained outcome buttons and shared date hook",
+    "validation": "133 tests and build passed; GET-only synthetic browser checks at seven widths verified card containment, no heading overlap, date updates and account menu open/close without logout.",
+    "business_data_mutated": false,
+    "published": false,
+    "background": "Restored previous imagegen pale blue/teal engineering gradient at user request; account/date/layout fixes retained."
+  },
+  "local_dev_module_recovery": {
+    "scope": "Separate Vite dev/build caches and scan all lazy page entries before navigation; forced dependency rebuild",
+    "validation": "133 frontend tests and build passed; home interaction fixtures passed; site perception loaded without module failures before and after build",
+    "business_data_mutated": false,
+    "published": false
+  },
+  "local_site_perception_visual_restoration": {
+    "date": "2026-10-06",
+    "scope": "Approved site-perception reference restoration; default browser-only demo with six illustrative records, structured observation decisions, evidence regions and local draft persistence; original real mode and deep links preserved",
+    "visual_target": "90; subjective screenshot comparison, not objective acceptance",
+    "validation": "133 frontend tests, TypeScript, production build and chunk checks passed; 13 existing real-image browser cases and six demo browser scenarios passed; responsive widths 390/1024/1280/1586/1920 without document overflow. Final region-label CSS fix rebuilt and browser rechecked.",
+    "business_data_mutated": false,
+    "published": false,
+    "evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-05T20-07-08-410Z/summary.json",
+    "data_boundary": "Illustrative AI-generated images and fixed mock records; drafts stored locally in browser, recognition/upload/handoff are simulated; no real model call or business write."
+  },
+  "local_report_center_visual": {
+    "scope": "Three-column report-center demo at daily-logs, original real/embedded/context-filter entries preserved",
+    "validation": "133 tests, TypeScript, build and chunk checks passed; GET-only browser fixtures verified inspector, simulated plan persistence, filtering, original real entry and six responsive widths",
+    "business_data_mutated": false,
+    "published": false,
+    "remaining": "Real automated generation, source diff merging and export still use existing flows or remain pending",
+    "visual_target": "90; subjective reference comparison"
+  },
+  "local_site_perception_parallel_pages": {
+    "date": "2026-10-06",
+    "scope": "Latest low-workload capture and grouped AI-observation mockups restored as independent sibling tabs alongside image library",
+    "validation": "133 frontend tests, TypeScript, build and chunk-cycle checks passed; 13 existing real-image browser cases passed; six synthetic browser scenarios verified five responsive widths, batch/single settings, draft recovery, failed upload retry, source region selection, purpose-based review and mock confirmation. No API writes or page errors.",
+    "business_data_mutated": false,
+    "published": false,
+    "evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-05T20-46-30-847Z/summary.json",
+    "limits": "Browser-only simulated upload, recognition, grouped confirmation and handoff. AI groups remain fixed examples; newly received mock assets enter image library but are not automatically grouped. Visual score subjective; operator time saving unverified."
+  },
+  "local_perception_header_stability": {
+    "scope": "Remove tab-dependent header CSS, preserve heading/actions/process/mode geometry across sibling tabs",
+    "validation": "Five-width GET-only browser geometry and selected-state checks passed; diff check passed",
+    "business_data_mutated": false
+  },
+  "local_report_center_strengthening": {
+    "scope": "Reading-first two-column default, on-demand differences, calculated missing fields, local persistence and source-decision states, filter consistency and unsaved navigation protection",
+    "validation": "133 tests, TypeScript and build passed; GET-only synthetic browser checked six widths, empty filtering, dirty-switch guard, simulated persistence and missing-count updates plus original real entry",
+    "business_data_mutated": false,
+    "published": false,
+    "remaining": "Real generation, source merge, approval and export not added by demo UI"
+  },
+  "local_capture_visual_polish": {
+    "date": "2026-10-06",
+    "scope": "Capture content only: reference typography and geometry, separate numbered thumbnail table, local Lucide line icons, photo navigation, compact inspector/check summary/action strip and mobile input layout; shared header unchanged",
+    "visual_target": "95; subjective reference-restoration target, not objective usability acceptance",
+    "validation": "133 tests, TypeScript, build, chunk and diff checks passed; six final synthetic browser scenarios at 390/1024/1280/1586/1920 passed without API writes, page errors or document overflow. Desktop screenshot visually inspected.",
+    "business_data_mutated": false,
+    "published": false,
+    "evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-05T21-10-42-881Z/summary.json",
+    "final_pass": "Readable table and summary typography; compact expandable capture-time correction; unified controls and keyboard focus; shared header unchanged"
+  },
+  "local_report_workbench_style_alignment": {
+    "scope": "Shared font loading and report typography, navy buttons, pale-blue tables, borders, tabs and status colors aligned with workbench; report interactions preserved",
+    "validation": "133 frontend tests and TypeScript passed; production build and GET-only report browser checks across six widths passed",
+    "business_data_mutated": false,
+    "published": false
+  },
+  "local_observation_visual_polish": {
+    "date": "2026-10-06",
+    "scope": "AI content reference restoration: group/error visual separation, selected cards, evidence filmstrip, regional boxes, purpose-based review table, decision edit focus, original illustrative photo dialog and line action icons; stable header and capture styles preserved",
+    "visual_target": "95 target; subjective reference comparison, not objective usability score",
+    "validation": "133 tests, TypeScript, build, chunk and diff checks passed; six synthetic browser scenarios at five widths passed without API writes, page errors or document overflow; final desktop/mobile screenshots inspected",
+    "business_data_mutated": false,
+    "published": false,
+    "evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-05T21-44-49-575Z/summary.json",
+    "polish": "Refined typography, image/table density and action hierarchy; mobile review shows observation, decision and usage vertically with full-width actions; isolated AI content CSS"
+  },
+  "local_weekly_report_center_visual": {
+    "date": "2026-10-06",
+    "scope": "Weekly sibling tab restored from approved image: week list, seven-day source navigation, automatic summary strip, work quantities table, personnel/machinery, quality/progress, next-week editing and action footer; on-demand accessible review drawer",
+    "visual_target": "95 target; subjective reference comparison, no objective score claimed",
+    "validation": "133 tests, TypeScript, production build and chunk checks passed; GET-only weekly browser checks across 390/1024/1152/1280/1457/1631/1920 verified tab switching, seven-day source details, missing-item drawer, local persistence, unsaved guard, filtering and frozen read-only states; existing daily report regression passed; desktop and mobile screenshots reviewed",
+    "business_data_mutated": false,
+    "published": false,
+    "remaining": "Fixed browser-only demo; real model generation, incremental merging, approval and export not implemented by this preview",
+    "polish": "Refined 220px list, consistent typography/table rows, muted future day states and selected borders, aligned workflow/action footer with shared SVG icons, seven visible mobile day tiles and readable review drawer styles. 133 tests, TypeScript, build/chunk and seven-width browser checks passed; final desktop/mobile screenshots reviewed."
+  },
+  "local_monthly_report_center_visual": {
+    "date": "2026-10-06",
+    "scope": "Monthly sibling report tab from approved mockup, month list/filter, cutoff and partial-month status, three-part summary, five coverage segments, two-column body, quantities/coordination tables, local plan editing and review drawer",
+    "validation": "133 tests, TypeScript, build/chunk checks passed; seven-width GET-only browser validation covers sibling switching, coverage, coordination drawer, Escape close, month filtering, empty state, frozen read-only state, dirty guard and local persistence; daily/weekly regressions passed; desktop/mobile screenshots reviewed and mobile grid/table containment corrected",
+    "business_data_mutated": false,
+    "published": false,
+    "limits": "Fixed demo sources and local draft only; no real generation, approval, certification or incremental merge",
+    "visual_target": "95 target; subjective screenshot comparison, not objective acceptance score",
+    "polish": "Refined heading hierarchy, 38px summary icons, coverage status dots, balanced columns from 1400px, table weights/spacing, source badges, mobile spacing and footer alignment. 133 tests, TypeScript, build/chunk and seven-width browser checks passed; final desktop screenshot reviewed."
+  },
+  "local_safety_workbench_visual_restoration": {
+    "date": "2026-10-06",
+    "scope": "Latest safety/quality mockup restored with queue, separate child decisions, shared evidence preview, confirmation, rectification and review tabs; original real issue entry and deep links preserved",
+    "validation": "133 frontend tests, TypeScript, production build and chunk checks passed; six GET-only browser scenarios cover 390/1024/1280/1586/1920 layouts and linked evidence/confirmation/local persistence/next item/rectification/review/real-entry flow; desktop and mobile screenshots reviewed; nested main layout interference corrected",
+    "evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-05T22-27-46-544Z/summary.json",
+    "business_data_mutated": false,
+    "published": false,
+    "limits": "Fixed demo assets and browser drafts only; no real source aggregation or model recognition; review opinions do not perform independent review or close issues",
+    "visual_target": "Latest approved clearer mockup; subjective comparison, no objective 97-point acceptance claim"
+  },
+  "local_progress_insight_visual": {
+    "date": "2026-10-06",
+    "scope": "Progress insight demo at project-control/plan: exact weighted overall bars, division contributions, task/source sync, plan comparison, evidence/quality drawer, local review creation and followup; original real weekly plan and P6 imports preserved",
+    "ai_boundary": "Injectable ProgressDiagnosisProvider; no default endpoint or model call. Request includes project, baseline, cutoff, task and explicit demo/real mode; response context and fact source allowlist validated; stale requests cancelled. Real provider transport and backend diagnosis are not implemented.",
+    "validation": "135 frontend tests, TypeScript, build and 48-chunk cycle check passed; GET-only synthetic browser verified bar proportions, division/task sync, provider-unavailable notice, review validation/dirty guard/local persistence/followup evidence, filtering, real plan entry and seven responsive widths; desktop/mobile screenshots inspected; diff check passed",
+    "business_data_mutated": false,
+    "published": false,
+    "limits": "Fixed simulated plan/quantities/weights and diagnosis examples; local records do not create real tasks, confirm causes, perform independent review or close alerts. No Project/PDF adapter added.",
+    "visual_target": "95 target; subjective reference comparison",
+    "polish": "Reference refinement of bold headings, compact overall panel, contribution cards, 1.65:1 workspace, table rows, three-column review fields and aligned buttons. Exact bar proportions and original interactions retained; 135 tests/build and seven-width browser passed; final 1457 screenshot reviewed.",
+    "terminology_polish": "Approved actual cumulative quantity header with accessible hover/focus tooltip and click-through explanation drawer; precise delta formula and approval/certification boundary. Consistent SVG action icons/arrows, aligned buttons and four-stage review indicator without duplicated state. 135 tests/build passed; final seven-width GET-only browser verifies explanation drawer and existing interactions.",
+    "icon_restoration": "Reference diagnostic emblems restored as blue document, violet question and gold bulb SVGs; workflow restored as circular directional nodes, connecting arrows and dynamic amber current stage. Imagegen skill followed native-vector matching guidance. 135 tests/type/build/chunks and seven-width browser passed; desktop screenshot inspected."
+  },
+  "local_safety_judgment_redesign": {
+    "date": "2026-10-06",
+    "scope": "Selected judgment mockup: independent candidate list, pending/all filters, shared sources, four human judgment rows, conditional confirmation to rectification and responsive stacked mobile decisions",
+    "validation": "135 frontend tests, TypeScript, build and chunk checks passed; seven GET-only browser cases cover five widths, source linkage/draft restoration/conditional confirmation/rectification/review/real entry and rejected/deferred candidates/filter consistency. Desktop and mobile screenshots reviewed",
+    "evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-05T23-16-28-843Z/summary.json",
+    "business_data_mutated": false,
+    "published": false,
+    "limits": "Browser mock only. Free-text site-check record is explicitly simulated; no real evidence certification, AI aggregation or automatic closure. Original real issue entry and closure permissions retained.",
+    "polish": "95 visual target: reference-aligned top flow, 31/69 columns, source-column thumbnails, larger list typography, dynamic filter counts, native classification radios, compact decision table and aligned action footer. 135 tests/type/build passed; final eight GET-only scenarios cover six widths, heading/flow separation, thumbnail placement and prior interactions. Desktop/mobile screenshots reviewed; subjective comparison, not objective 95-point acceptance."
+  },
+  "local_safety_rectification_visual": {
+    "date": "2026-10-06",
+    "scope": "Rectification sibling restored from approved mockup: 31/69 list/detail, SVG flow arrows, before/after synthetic photo, evidence chooser/summary/mock addition, local statement and owner/deadline, versioned fixed AI review preview and conditional submission to pending independent review",
+    "validation": "135 frontend tests, TypeScript, build and 48-chunk check passed; 8 GET-only rectification browser scenarios across 6 widths plus 8 judgment regression scenarios passed. Evidence mutation invalidates check and confirmation; missing evidence blocks submit; filters/relation/dirty guard/local reload verified; desktop/mobile screenshots reviewed",
+    "evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-05T23-34-47-559Z/summary.json",
+    "judgment_regression": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-05T23-35-26-778Z/summary.json",
+    "business_data_mutated": false,
+    "published": false,
+    "limits": "Fixed synthetic images and AI suggestions, browser-local drafts only; no real uploads/model calls/independent review/closure. Demo source-confirmed issues synchronize local pending review; standalone fixtures only show review handoff preview.",
+    "visual_target": "95 target, subjective screenshot comparison rather than objective acceptance score"
+  },
+  "local_preview_blank_recovery": {
+    "date": "2026-10-06",
+    "failure": "Reproduced styled_default is not a function on actual Vite development port 3000",
+    "action": "Verified project-owned process restarted with --force; dependency preoptimization regenerated; source and business database unchanged",
+    "validation": "Anonymous login page renders without page errors; 8 synthetic GET-only rectification scenarios passed against actual localhost:3000 dev server",
+    "evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-05T23-44-03-973Z/summary.json",
+    "business_data_mutated": false
+  },
+  "local_evidence_library_visual": {
+    "date": "2026-10-06",
+    "scope": "Approved evidence-library mockup restored at project-control/ledger: report/task modes, issue-process handoff, filters/selection, check-item cards, provenance SVG nodes, source version comparison and package check flow; original ledger/views/context retained through real/view query entry.",
+    "validation": "137 tests, TypeScript, production build and 48-chunk cycle check passed. GET-only synthetic browser verifies selected details, search/status filters, missing checks, blocked freeze, session draft/retain boundaries, three modes, original ledger and seven widths with no page errors or business writes. Desktop screenshot inspected.",
+    "limits": "Fixed simulated sources, checks, task quantities and version history. No real document preview/download, automatic source aggregation, AI call, archive freeze, approval or certification. New draft lives only in page session; issue trace hands off to safety demo.",
+    "business_data_mutated": false,
+    "published": false,
+    "reference": "Latest approved generated evidence library mockup; vector icons and original generated construction thumbnail reused; shared shell retained.",
+    "polish": "95 subjective visual target: larger headings/table metadata, 1.27:1 columns, circular check emblems/violet bolt, filled red PDF glyphs, teal human-review node, stronger provenance icons and connectors, aligned source-version actions and package steps. 137 tests/type/build/48 chunks and seven-width browser regression passed; final desktop screenshot reviewed."
+  },
+  "local_independent_review_restoration": {
+    "date": "2026-10-06",
+    "scope": "Independent review reference restored in existing safety workbench: issue list, five-step flow, before/after evidence, auxiliary AI references, review opinion, closure conditions, local drafts and rectification handoff.",
+    "validation": "137 tests, TypeScript, production build and chunk cycles passed; 9 review, 8 judgment and 8 rectification GET-only browser scenarios passed; additional 9 review scenarios passed against actual localhost:3000. Desktop/mobile screenshots inspected.",
+    "evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-06T00-01-24-957Z/summary.json",
+    "dev_evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-06T00-01-53-180Z/summary.json",
+    "limits": "Fixed simulated images, selected mock identity and browser-local results only. Review pass requires separated roles, current source, submitted evidence, basis and supplemental review evidence. Negative/insufficient opinions return own item; related safety/quality items stay independent. No real AI, authentication, review or business closure.",
+    "business_data_mutated": false,
+    "published": false
+  },
+  "local_independent_review_visual_refinement": {
+    "date": "2026-10-06",
+    "scope": "Independent review visual refinement only: reference tabs, numbered flow with SVG status icons, 30/70 layout, category badges, aligned metadata icons, image marker, compact evidence/confirmation and character count. Existing local review rules retained.",
+    "validation": "137 tests, TypeScript, build and chunk check passed. Final 9 browser scenarios passed on built preview and localhost:3000, including six widths, column ratio/alignment, icon sizes and review flow; 8 judgment regression scenarios passed. Desktop/mobile screenshots inspected.",
+    "evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-06T00-10-24-329Z/summary.json",
+    "dev_evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-06T00-10-24-311Z/summary.json",
+    "visual_target": "95 subjective visual target, not an objective measurement",
+    "business_data_mutated": false,
+    "published": false
+  },
+  "local_independent_review_integrated_reference": {
+    "date": "2026-10-06",
+    "scope": "Latest selected independent-review mockup restored to compact flow, 31/69 split, integrated right panel, evidence summary/preview, flat AI table, review form and closure sidebar. Status filtering/category counts added; existing synthetic records and review conditions preserved.",
+    "validation": "137 tests, TypeScript, build and 48-chunk check passed. Final review 9 scenarios passed on built preview and actual localhost:3000; judgment 8 and rectification 8 passed. Six widths plus icon/alignment checks, evidence preview and local review flow; desktop/mobile screenshots inspected.",
+    "evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-06T00-32-23-394Z/summary.json",
+    "dev_evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-06T00-31-51-548Z/summary.json",
+    "limits": "Fixed synthetic data and browser-local review only. No real uploads, AI invocation, independent review or business closure. Existing fixture statuses retained rather than changed to match reference labels.",
+    "business_data_mutated": false,
+    "published": false
+  },
+  "local_configuration_center_visual": {
+    "date": "2026-10-06",
+    "scope": "Configuration-center reference restored at settings/project default: three summary states, onboarding strip, category navigation, pending rules/task statuses, SVG automation nodes/arrows, template-copy preview and version flow. Original tab/mode=real configuration preserved.",
+    "validation": "137 tests, TypeScript, build and 48-chunk check passed. GET-only browser verifies session save, blocked validation/publish, change preview, copy/restore boundaries, category switching, original configuration and seven widths. Desktop/mobile screenshots inspected.",
+    "limits": "Fixed configuration examples only; draft/copy/restore state lasts in current page session. No real model connections, secrets collection, configuration publication, target-project copy, backend validation or business rollback. Existing permissions preserved.",
+    "business_data_mutated": false,
+    "published": false,
+    "visual_target": "Approved mockup restoration; subjective visual comparison.",
+    "polish": "95 subjective visual target: reference-aligned paired panel heights, larger typography/table rows, clipboard summary glyph, circular onboarding status badges, green/amber automation status icons, folder shapes, template-action alignment and version-node sizing. 137 tests/type/build/48 chunks and seven-width browser regression passed; desktop screenshot reviewed."
+  },
+  "local_auxiliary_check_drawer_restoration": {
+    "date": "2026-10-06",
+    "scope": "Shared AuxiliaryCheckDrawer from approved mockup, integrated at rectification check references and independent review difference entry. Sources, before/after current images, zoom, checks, gaps, local record, expansion, evidence handoff and return implemented.",
+    "validation": "137 unit tests, TypeScript, build and 48-chunk cycles passed. Final 8 auxiliary GET-only scenarios passed in built preview and localhost:3000: six widths/bounds, sources/zoom/evidence navigation, local drafts retained and stale references. Review 9 and rectification 8 regression scenarios passed. Desktop/mobile screenshots inspected.",
+    "evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-06T00-55-42-838Z/summary.json",
+    "dev_evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-06T00-55-17-206Z/summary.json",
+    "limits": "Fixed demonstration only, current browser evidence references and history, no fictional run timestamp/version. No AI calls, real uploads, business writes or authorization to close. Mobile uses full-screen internal scrolling/table scrolling.",
+    "business_data_mutated": false,
+    "published": false
+  },
+  "local_auxiliary_check_visual_refinement": {
+    "date": "2026-10-06",
+    "scope": "Auxiliary drawer 95 visual-target refinement limited to drawer TSX/CSS: 740px reference width, source icon blocks, paired image region markers, table status glyphs, gap rows, timeline connector, footer alignment and mobile table hint.",
+    "validation": "137 tests, TypeScript, build and 48 chunk check passed; 8 GET-only scenarios passed on preview and localhost:3000, including 6 widths/bounds, source/zoom/evidence navigation, draft preservation and stale check state. Final desktop screenshot reviewed; default fixture five sections visible.",
+    "evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-06T01-10-53-497Z/summary.json",
+    "dev_evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-06T01-10-30-253Z/summary.json",
+    "visual_target": "95 subjective reference fidelity target, not objective measurement",
+    "business_data_mutated": false,
+    "published": false
+  },
+  "local_closure_result_clarity": {
+    "date": "2026-10-06",
+    "scope": "Closure wording, dynamic selected-item workflow stage, actionable missing conditions, distinct local results, persisted mock closure timestamp/owner and readonly review records. Legacy missing fields remain unspecified.",
+    "validation": "137 tests, TypeScript, build and 48 chunk cycles passed. Final 9 review scenarios passed on preview and localhost:3000, including 6 widths, readonly fields, timestamp/owner persistence, dynamic closed/returned stages and existing source checks; rectification 8 regression scenarios passed. Closure screenshot inspected.",
+    "evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-06T01-21-47-658Z/summary.json",
+    "dev_evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-06T01-21-15-453Z/summary.json",
+    "business_data_mutated": false,
+    "published": false
+  },
+  "local_engineering_structure_restoration": {
+    "date": "2026-10-06",
+    "scope": "Engineering structure sibling inside configuration center: searchable/filterable expandable hierarchy, task/metric details, four tabs, SVG icons/table/impact strip, edit/save/validate header linkage, per-project browser drafts, guarded navigation, import JSON preview/new task, candidate handoff and simulated version activation. Original business configuration retained.",
+    "validation": "137 tests, TypeScript, production build and 48 chunks passed. GET-only browser covers seven widths, tree/search, rule edits, dirty navigation, header action linkage, local save/reload, validate/save/impact activation conditions, invalid quantity, duplicate import/accepted preview and duplicate add, candidate confirmation boundary. Configuration overview/original config regression passed; desktop/mobile screenshots inspected.",
+    "limits": "Fixed engineering examples and browser-only draft/version state; no model calls, real structure import, actual task mapping, backend version activation, historical record migration or business writes. Imported records appended to demo only; real imports remain old entry. Unit changes affect draft metric label only and never convert historical quantities.",
+    "business_data_mutated": false,
+    "published": false,
+    "polish": "95 subjective visual target: compact structure-specific configuration summary, 29/71 tree/detail proportions, SVG expand chevrons/tree joints/upload/plus glyphs, typography/input/table density, filled association status marks and aligned impact/footer actions. Existing guards and interactions retained. 137 tests/type/build/48 chunks and seven-width interaction verification passed; desktop screenshot reviewed."
+  },
+  "local_system_workbench_optimization": {
+    "date": "2026-10-06",
+    "scope": "SystemWorkbench default dashboard with compact project/quick actions, cross-module fixture queue, same-queue counts, alert locating, timeline and report summary. Original dashboard at mode=real preserved. Scoped demo entry parameters for image upload/AI, safety rectification and weekly report; mobile task cards.",
+    "validation": "137 unit tests passed, Vite build and 48 chunk cycles passed. Final 11 GET-only scenarios passed on preview and actual localhost:3000: six widths, filters/counts/alert location, review route, role/original entry and upload/AI/weekly entries. Desktop and mobile screenshots inspected.",
+    "evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-06T02-03-01-834Z/summary.json",
+    "dev_evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-06T02-03-11-387Z/summary.json",
+    "full_check_limit": "Architecture/type checks blocked by out-of-scope new CollectionReportRules.tsx unreachable module and two arrow IconName errors; file preserved, full npm build not claimed passed.",
+    "limits": "Fixed fixture tasks/deadlines/dynamics, not real assigned tasks or real-time statistics. Current project and account permission used; other task routes open demo module where exact fixture identifiers do not exist. No business writes or model calls.",
+    "business_data_mutated": false,
+    "published": false
+  },
+  "local_collection_report_rules_restoration": {
+    "date": "2026-10-06",
+    "scope": "Approved reference restoration: fixed left configuration categories, stable navigation origin across sibling pages, five rule categories, editable daily fields, mobile/report preview, source update/stage explanations, checks/impact drawers and header actions. Per-project browser draft persistence, unsaved navigation guard, invalidate checks on edits, save/check/impact gating for simulated activation.",
+    "validation": "137 tests, TypeScript, production build and 48 chunk cycles passed. GET-only browser verified seven widths, fixed navigation coordinates, draft reload, invalid human-review/source rules blocking, activation gates, week/month shared cutoff, preview and category switching. Configuration overview/original entry and engineering structure regressions passed. Desktop/mobile screenshots inspected; diff whitespace checked.",
+    "limits": "Fixed synthetic rule scenarios and preview only; no real uploads, AI calls, scheduling, report mutations, approval or backend configuration publication. Existing original configuration entry preserved.",
+    "business_data_mutated": false,
+    "published": false
+  },
+  "local_system_workbench_reference_restoration": {
+    "date": "2026-10-06",
+    "scope": "Selected dashboard reference: project image summary, six quick entries, seven-column task queue, attention alerts, timeline and report summary; desktop/mobile layout and SVG icons. Filters/search/sort/counts/expand/locate, allowlisted image/AI/upload/quality/daily source/weekly routes, role-aware original view. Local independent-review closure removes matching task and recalculates queue; returned review links rectification.",
+    "validation": "Final full npm run build passed: architecture, 137 unit tests, TypeScript, Vite and 49 chunk cycles. Final 15 GET-only browser scenarios passed on built preview and actual localhost:3000, including six widths, role/old entry, filters/counts/alerts/direct links and local closure queue update. Desktop/mobile screenshots reviewed; git diff whitespace check passed.",
+    "evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-06T02-25-05-403Z/summary.json",
+    "dev_evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-06T02-24-19-401Z/summary.json",
+    "limits": "Fixed fixture counts/tasks/deadlines/dynamics plus project-isolated browser review records. Real cross-module assigned-task aggregation not connected. Entries without matching fixture IDs open module only. Original real dashboard and formal business/review rules preserved. No model calls, business writes or publication.",
+    "business_data_mutated": false,
+    "published": false
+  },
+  "local_system_workbench_visual_97": {
+    "date": "2026-10-06",
+    "scope": "Workbench-only three-file visual refinement against selected reference: explicit bundled font, 32px title/22px section/14px body/13px secondary hierarchy; blue SVG cloud upload/AI chip/search/clipboard/pin/filter and orange outlined alert; compact summary, status/deadline labels, 214px navigation, 44px toolbar content, restrained footer, report glyph and timeline. Existing role filters, routes, queue/local review interactions preserved. Shell overrides removed on leaving workbench.",
+    "validation": "137 unit tests and type check passed during this round; final Vite build and 49 chunk cycle check passed. Final 15 GET-only browser cases passed on preview and localhost:3000, including six widths, loaded font/size, glyph/shell dimensions and shell cleanup after navigation. Desktop/mobile screenshots inspected; scoped diff whitespace check passed.",
+    "evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-06T02-39-17-397Z/summary.json",
+    "dev_evidence": "zhimou_gongbi/frontend/output/playwright/image-availability-2026-10-06T02-39-17-986Z/summary.json",
+    "full_check_limit": "Final npm run build blocked at architecture reachability by out-of-scope unfinished AIAutomation.tsx, AutomationIcon.tsx and automationDemo.ts; all preserved, full workspace acceptance not claimed.",
+    "limits": "97 is a subjective visual target, not measured score. Existing real brand and construction illustration preserved; fixed demo data and local records only. No business writes, rule changes, model calls or publication.",
+    "business_data_mutated": false,
+    "published": false
+  },
+  "local_ai_automation_restoration": {
+    "date": "2026-10-06",
+    "scope": "Approved AI automation mockup: stable configuration navigation, six-task list and derived filters/counts, readiness gates, vector workflow, editable configurations/subtasks/permissions/limits, service and handoff drawers, trials/differences/snapshot records, impact and guarded activation/pause. Project-isolated browser drafts and records, unsaved navigation protection, current fingerprint gates, original entry preserved.",
+    "validation": "140 unit tests, TypeScript, architecture, production build and 49 chunk cycles passed. GET-only browser covered seven widths, stable navigation origin, save/reload, dirty guard, mapping/service errors, waiting/stale trials, successful guarded activation and pause, records/snapshots, filters, subtask changes and report-rule navigation. Configuration overview/original entry, collection rules and engineering structure regressions passed; desktop/mobile screenshots inspected; scoped whitespace checked.",
+    "limits": "Synthetic service results and deterministic local scenario checks only. No actual model service request, execution scheduler, billing, report writes, dispatch, approvals or backend configuration publication. Active configuration examples and local new drafts remain labelled separately.",
+    "business_data_mutated": false,
+    "published": false,
+    "visual_polish": "97-target reference polish: larger navy typography, wider task list with inline badges, filled summary/status icons, document-check workflow icon and solid arrows, bright-blue primary buttons, responsive field/card spacing. Final 140 tests, architecture, TypeScript, production build and 49 chunk checks passed; seven-width GET-only interaction regression and desktop/mobile screenshots verified. 97 is a subjective target, not a measured score; simulation and existing activation guards retained."
+  },
+  "local_progress_warning_rules_restoration": {
+    "date": "2026-10-06",
+    "scope": "Reference restoration with six rule categories, vector calculation chain, threshold table, project-local drafts, inheritance/override reasons, trials, impact confirmation and version snapshots. Existing configuration navigation and original entries preserved.",
+    "validation": "143 unit tests, architecture, TypeScript, production build and 50 chunk cycle checks passed. GET-only browser seven widths, rule switching, mapping, save/reload, dirty guard, trial/impact/activation, stale and incompatible inputs verified. Configuration overview regression passed; desktop/mobile screenshots inspected.",
+    "limits": "Fixed V2/2026-10-06 subsection trial samples only; other baselines/cutoffs/levels cannot calculate. AI explanation is a local template. No real model, scheduler, notification, approval, backend publication, historical recalculation or business writes.",
+    "business_data_mutated": false,
+    "published": false,
+    "visual_polish": "97 subjective target: dedicated calendar/pie/trend/bell/check/cube/calculator/alert SVGs, filled status/document summary glyphs, consistent typography and blue primary/disabled buttons, quieter editable threshold cells, scoped responsive spacing. 145 unit tests, architecture, TypeScript, production build and 50 chunk checks passed; seven-width GET-only interaction regression and desktop/mobile screenshots verified. No business behavior or data changes."
+  },
+  "local_mobile_work_entry": {
+    "date": "2026-10-06",
+    "scope": "Mobile-only shared-platform work entry /mobile/: reference visual, four tabs, true scoped issue/diary todos, capture/offline queue/upload references, voice text confirmation, original diary validation, owner rectification and independent review through existing versioned transition APIs; explicit local-only mockup at mode=demo. Mobile worker cleans its own obsolete cache only. Desktop implementation untouched.",
+    "validation": "Architecture, 145 unit tests, TypeScript, production build and 50 chunk cycles passed. Home 9 browser groups (six widths) and issue 4 synthetic-transport groups passed on dev and built preview; speech stub 2 groups, original diary 12 regression groups, desktop workbench 15 GET-only groups passed. Scoped diff and screenshot reviewed.",
+    "evidence": "zhimou_gongbi/frontend/output/mobile-workbench/",
+    "limits": "No real microphone recognition, camera/GPS or physical phone offline field certification. Voice depends on supported browser/service and secure context; manual input fallback. Demo image recognition and simulated workflow do not write formal facts. Real home aggregates server issue todos and own draft/returned diaries only. Decision-linked issue review remains guarded by original backend rules. All test APIs intercepted; no original uploads, live credentials, model requests or business DB changes.",
+    "business_data_mutated": false,
+    "published": false,
+    "visual_polish_97": {
+      "date": "2026-10-06",
+      "scope": "Mobile-only font hierarchy, navy text, blue primary/outlined secondary states, document-pen and filled clipboard/camera/eye SVG glyphs, inline todo rows with 320px fallback, original demo bridge image CSS framing, chrome/card/dialog spacing and colors. No behavior or API changes.",
+      "validation": "145 unit tests, architecture, TypeScript, final production build and 50 chunk cycle check passed; 10 home visual/interaction groups (six widths, loaded font, sizes, colors, inline rows, image) and 4 synthetic issue groups passed on dev and built preview; 2 synthetic voice groups passed. Five page screenshots and scoped diff reviewed.",
+      "evidence": "zhimou_gongbi/frontend/output/mobile-workbench/visual-97-home.png",
+      "limits": "97 is a subjective restoration target, not a measured score. Existing mock images preserved, no true evidence substituted. Original hardware/recognition certification limits retained; no business data or desktop implementation changes."
+    }
+  },
+  "local_permission_approval_restoration": {
+    "date": "2026-10-06",
+    "scope": "Approved reference restoration: six categories, vector five-stage workflow, node assignments and conflict locating, member roles/scopes, daily permission matrix and explanation, delegation/handoff, six trial scenarios, changes and version snapshots. Project-isolated browser drafts and navigation guard; existing configuration entries and role route preserved.",
+    "validation": "149 unit tests, architecture, TypeScript, production build and 50 chunk checks passed. GET-only browser seven widths, permission explanation, assignees, dirty guard, persistence, current normal trial/impact activation gate, last-admin guard, delegation/expiry, histories and technician route denial passed. Original configuration overview regression passed. Desktop/mobile screenshots and scoped files/whitespace reviewed.",
+    "limits": "Fixed 2026-10-06 synthetic daily workflow; other business permission configuration remains original / pending integration. Local simulated version registration only; no real authorization/revocation, approval, backend publication, notification, model request or pending-item migration. AI helper is a template.",
+    "business_data_mutated": false,
+    "published": false
+  },
+  "local_mobile_capture_restoration": {
+    "date": "2026-10-06",
+    "scope": "Selected capture reference restored in shared mobile-only UI for real/demo entries: source/workpoint locking, original evidence and requirement, camera/gallery/continued capture, zoom/removal, voice/manual note, expandable time/GPS, upload dock and explicit return to original issue or diary with refs. Independent per-user/project IndexedDB Blob drafts, current-snapshot commit states and quota recovery; existing queue gains confirmed-file progress to retry unfinished files with stable idempotency. Desktop implementation and formal review rules preserved.",
+    "validation": "Final full npm build passed: architecture, 149 unit tests, TypeScript, production bundle and 50 chunk cycles. Capture 7 browser groups (six widths, photo/draft reload, original issue/daily returns, partial retry key consistency, offline Blob restore and no API writes, quota failure) plus home10/issue4/voice2 passed on dev and final built preview; diary12 and desktop15 regression passed. Screenshots and scoped diff checked.",
+    "evidence": "zhimou_gongbi/frontend/output/mobile-capture/",
+    "limits": "Demo keeps existing fixed illustration assets with alternate crops and simulated uploads; no true evidence or GPS substituted. All business test APIs intercepted with synthetic users/files. Real camera/GPS/ASR and physical phone weak-network certification pending HTTPS hardware checks. Browser-native camera supported with retained draft; no claim of universal in-page camera streaming. No business DB changes, model request or deployment.",
+    "business_data_mutated": false,
+    "published": false,
+    "visual_polish_97": {
+      "date": "2026-10-06",
+      "scope": "Three mobile-only visual files: navy font hierarchy, 27px title, 18/19/20px section headings, 16px input, gallery stack and filled upload SVGs, blue primary/outlined secondary buttons, compact source context, voice hierarchy, metadata arrow, image framing, commit-state colors and counter spacing. Business interactions, real original images and desktop unchanged.",
+      "validation": "149 unit tests and full build passed; final TypeScript/Vite/50chunk checks passed. Final built preview capture7 (six widths), home10, issue4, voice2 groups passed; screenshot and scoped diff reviewed.",
+      "evidence": "zhimou_gongbi/frontend/output/mobile-capture/reference-390.png",
+      "limits": "97 is subjective reference restoration goal, not a measured score. Existing fixed illustration crops retained. Hardware/real ASR field acceptance still pending; no business writes or publication."
+    }
+  },
+  "local_config_navigation_fix": {
+    "date": "2026-10-06",
+    "scope": "SideNav configuration entry now navigates directly with existing role filtering and dirty-navigation guard. Separate More features disclosure preserves remaining legacy routes without primary duplicates.",
+    "validation": "149 tests, architecture, TypeScript, production build and 50 chunk checks passed; GET-only browser direct navigation, selected state, no legacy expansion and unsaved guard passed; screenshot and scoped diff checked.",
+    "business_data_mutated": false,
+    "published": false
+  },
+  "local_workbench_no_project_fix": {
+    "date": "2026-10-06",
+    "scope": "Remove real-project selection gate from demo SystemWorkbench; explicit simulated project fallback, existing project keys/roles and original mode preserved.",
+    "validation": "149 tests, TypeScript, architecture, production build and 50 chunks passed; GET-only empty-project browser verifies three widths, task locating and original-mode isolation; screenshot reviewed.",
+    "business_data_mutated": false,
+    "published": false
+  },
+  "local_shell_title_alignment": {
+    "date": "2026-10-06",
+    "scope": "Three page CSS files only: remove workbench/perception shell overrides; inherit report center common sidebar and align workbench, perception and safety page titles.",
+    "validation": "149 tests, TypeScript, architecture, production build and 50 chunks passed. GET-only four-route computed styles at 1457/1152/390: matching titles, 264px desktop sidebars, no horizontal overflow. Screenshots reviewed.",
+    "business_data_mutated": false,
+    "published": false
+  }
 }

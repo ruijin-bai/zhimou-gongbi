@@ -30,13 +30,17 @@ async function resolveApiTarget(): Promise<string> {
 }
 
 // Vite 配置 — 代理 /api → 后端服务（后端端口自动探测）
-export default defineConfig(async () => {
+export default defineConfig(async ({ command }) => {
   const apiTarget = await resolveApiTarget()
   // eslint-disable-next-line no-console
   console.log(`[vite] API 代理目标: ${apiTarget}`)
 
   return {
     plugins: [react()],
+    // Keep build operations from sharing the active dev optimizer cache.
+    cacheDir: command === 'serve' ? 'node_modules/.vite-dev' : 'node_modules/.vite-build',
+    // Scan every lazy route before opening it; avoid late icon dependency discovery.
+    optimizeDeps: { entries: ['index.html', 'mobile/index.html', 'src/pages/**/*.tsx'] },
     server: {
       port: 3000,
       strictPort: true,

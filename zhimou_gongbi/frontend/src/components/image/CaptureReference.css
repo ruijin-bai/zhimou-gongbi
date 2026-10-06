@@ -1,0 +1,98 @@
+/* Capture content only; sibling-page header geometry remains unchanged. */
+.perception-demo .pp-capture{position:relative}
+.perception-demo .pp-capture button{box-sizing:border-box}
+.perception-demo .pp-capture .pp-title{position:absolute;top:0;left:0;z-index:1;padding:14px 16px;margin:0;gap:14px;max-width:60%;box-sizing:border-box;pointer-events:none}
+.perception-demo .pp-capture .pp-title h2{font-size:21px;font-weight:750;white-space:nowrap}
+.perception-demo .pp-capture .pp-title p{font-size:12px;line-height:1.5}
+.perception-demo .pp-capture .pp-capture-grid{gap:14px;grid-template-columns:minmax(0,62fr) minmax(0,38fr)}
+.perception-demo .pp-capture .pp-batch{padding:50px 14px 12px}
+.perception-demo .pp-capture .pp-card h3{font-weight:720;font-size:17px}
+.perception-demo .pp-capture .pp-drop{margin-bottom:14px;gap:12px}
+.perception-demo .pp-capture .pp-drop>span{display:flex;align-items:center;justify-content:center;gap:12px;padding:17px 8px;background:#f8fbfe;font-size:12px}
+.perception-demo .pp-capture .pp-drop>span .pc-icon{width:29px;height:29px;color:#7b91ad}
+.perception-demo .pp-capture .pp-drop>button{height:45px;border-color:#3983c6;color:#095a9d;font-weight:650;white-space:nowrap}
+.perception-demo .pp-capture .pc-icon{width:19px;height:19px;flex-shrink:0;vertical-align:middle}
+.perception-demo .pp-capture .pp-reuse{padding:10px 13px;min-height:34px;box-sizing:content-box;margin-bottom:14px;background:#dff2ff;font-size:13px}
+.perception-demo .pp-capture .pp-reuse button{height:35px;border-color:#92b4d5;padding:7px 17px}
+.perception-demo .pp-capture .pp-reuse small{background:#f8fbfe;border:1px solid #d5e2ee;border-radius:4px;padding:8px 11px;font-size:11px}
+.perception-demo .pp-capture .pp-fields{gap:10px;margin:9px 0 18px;flex-wrap:nowrap;font-size:12px}
+.perception-demo .pp-capture .pp-fields label{gap:8px}
+.perception-demo .pp-capture .pp-fields label:first-child{flex:1.05}
+.perception-demo .pp-capture .pp-fields select,.perception-demo .pp-capture .pp-fields input{height:34px;box-sizing:border-box;min-width:50px}
+.perception-demo .pp-capture .pp-fields>button{font-size:11px;color:#0962a5;border-color:#5b91cb;font-weight:600;min-height:36px;padding:5px 8px}
+.perception-demo .pp-capture .pc-help{color:#90a4bd;display:flex}
+.perception-demo .pp-capture .pp-row-heading{margin:8px 0 12px}
+.perception-demo .pp-capture .pp-upload-table{table-layout:fixed;border:1px solid #dce6ef;font-size:12px;min-width:690px}
+.perception-demo .pp-capture .pp-upload-table th{padding:10px 6px;font-size:12px;background:#f4f7fb;border-right:1px solid #edf1f6}
+.perception-demo .pp-capture .pp-upload-table td{padding:6px;height:36px;box-sizing:content-box;border-color:#e8eff5}
+.perception-demo .pp-capture .pp-upload-table td:nth-child(3){white-space:normal}
+.perception-demo .pp-capture .pp-upload-table td:nth-child(5){white-space:nowrap}
+.perception-demo .pp-capture .pp-upload-table tr.selected{background:#e8f7fc}
+.perception-demo .pp-capture .pp-file .pd-photo{width:100%;height:36px;aspect-ratio:1.6;min-width:60px;max-width:72px;border-radius:3px}
+.perception-demo .pp-capture .pp-file{width:100%}
+.perception-demo .pp-capture .pc-file-name{border:0;background:transparent;padding:0;font-size:11px;text-align:left;overflow-wrap:anywhere;justify-content:flex-start}
+.perception-demo .pp-capture .pp-upload-table .pd-link{font-size:12px;text-decoration:none;padding:3px 0;gap:6px;white-space:nowrap}
+.perception-demo .pp-capture .pp-upload-table .pd-link .pc-icon{width:16px;height:16px}
+.perception-demo .pp-capture .pp-status{font-size:11px;display:inline-flex;align-items:center;gap:5px;background:transparent;padding:3px 4px}
+.perception-demo .pp-capture .pp-status.teal{background:#def3f7;color:#168699;padding:3px 7px}
+.perception-demo .pp-capture .pp-status.amber{color:#d88500}
+.perception-demo .pp-capture .pp-status .pc-icon{width:17px;height:17px}
+.perception-demo .pp-capture .pp-batch-tools{font-size:10px;padding-top:7px;gap:8px}
+.perception-demo .pp-capture .pp-batch-tools button{font-size:10px;padding:4px 7px}
+.perception-demo .pp-capture .pp-right{gap:13px}
+.perception-demo .pp-capture .pp-right>.pp-card:first-child{padding:0 14px 12px}
+.perception-demo .pp-capture .pp-right>.pp-card:first-child>.pp-row-heading:first-child{border-bottom:1px solid #e5edf5;margin:0 -14px;padding:11px 14px;min-height:23px}
+.perception-demo .pp-capture .pc-navigation{display:flex;align-items:center;gap:11px;font-size:12px}
+.perception-demo .pp-capture .pc-navigation button{border:0;background:#eff4f9;padding:3px;color:#395d81}
+.perception-demo .pp-capture .pc-navigation .pc-icon{width:16px;height:16px}
+.perception-demo .pp-capture .pp-filename{font-size:15px!important;font-weight:700;margin:9px 0!important}
+.perception-demo .pp-capture .pp-upload-photo{aspect-ratio:2.2/1;border-radius:0}
+.perception-demo .pp-capture .pp-meta{padding:8px 11px;margin:9px 0 11px;font-size:11px}
+.perception-demo .pp-capture .pp-single-fields{grid-template-columns:1fr 1fr;gap:9px;margin:10px 0}
+.perception-demo .pp-capture .pp-single-fields label{grid-template-columns:65px minmax(0,1fr);font-size:11px;gap:6px}
+.perception-demo .pp-capture .pp-single-fields label:first-child{grid-column:1/-1;grid-template-columns:65px minmax(0,1fr)}
+.perception-demo .pp-capture .pp-single-fields :is(input,select){height:33px;box-sizing:border-box;padding:5px 7px;font-size:12px}
+.perception-demo .pp-capture .pp-right details summary{padding:7px 0;font-size:12px}
+.perception-demo .pp-capture .pc-note{display:flex;align-items:center;gap:8px;font-size:11px}
+.perception-demo .pp-capture .pc-note .pc-icon{color:#91a5bb;width:17px;height:17px}
+.perception-demo .pp-capture .pp-right .pd-primary{height:35px;padding:7px 16px}
+.perception-demo .pp-capture .pp-check{padding:12px 14px}
+.perception-demo .pp-capture .pp-check p{display:flex;align-items:center;gap:5px;padding:8px 0;font-size:12px}
+.perception-demo .pp-capture .pp-check b{color:#15344f}
+.perception-demo .pp-capture .pp-check small{display:flex;align-items:center;gap:7px;padding-top:7px;font-size:11px;color:#d48100}
+.perception-demo .pp-capture .pp-check small .pc-icon{width:17px;height:17px}
+.perception-demo .pp-capture .pp-upload-footer{padding:12px 15px;margin-top:13px}
+.perception-demo .pp-capture .pp-upload-footer>.pp-row-heading{margin:0 0 10px}
+.perception-demo .pp-capture .pp-upload-footer label{margin-left:auto;font-size:11px}
+.perception-demo .pp-capture .pp-upload-footer .pd-primary{height:38px;padding:7px 18px}
+.perception-demo .pp-capture .pp-upload-footer details{margin-top:7px;border:1px solid #e4edf5;border-radius:4px;padding:2px 12px}
+.perception-demo .pp-capture .pp-upload-footer details summary{font-weight:600;padding:7px 0}
+.perception-demo .pp-capture .pp-upload-footer>small{font-size:10px;margin-top:7px}
+@media(max-width:1400px){.perception-demo .pp-capture .pp-fields{flex-wrap:wrap}.perception-demo .pp-capture .pp-fields label{flex-basis:40%}.perception-demo .pp-capture .pp-fields>button{margin-left:auto}.perception-demo .pp-capture .pp-title{max-width:61%}.perception-demo .pp-capture .pp-title p{font-size:11px}.perception-demo .pp-capture .pp-single-fields label{grid-template-columns:1fr}}
+@media(max-width:1050px){.perception-demo .pp-capture .pp-capture-grid{grid-template-columns:1fr}.perception-demo .pp-capture .pp-title{max-width:100%}.perception-demo .pp-capture .pp-right{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}.perception-demo .pp-capture .pp-single-fields label{grid-template-columns:1fr}}
+@media(max-width:600px){.perception-demo .pp-capture .pp-title{position:static;padding:0 0 12px;pointer-events:auto}.perception-demo .pp-capture .pp-batch{padding:12px}.perception-demo .pp-capture .pp-drop>span{flex-basis:100%}.perception-demo .pp-capture .pp-reuse small{padding:5px 8px}.perception-demo .pp-capture .pp-right{display:block}.perception-demo .pp-capture .pp-single-fields label:first-child{grid-template-columns:65px minmax(0,1fr)}.perception-demo .pp-capture .pp-upload-footer label{margin-left:0}.perception-demo .pp-capture .pp-upload-footer>.pp-row-heading>b{width:100%}.perception-demo .pp-capture .pp-upload-table{min-width:690px}}
+@media(max-width:600px){.perception-demo .pp-capture .pp-fields label,.perception-demo .pp-capture .pp-fields label:first-child{flex:1 1 100%;display:grid;grid-template-columns:65px minmax(0,1fr)}.perception-demo .pp-capture .pp-fields .pc-help{display:none}.perception-demo .pp-capture .pp-fields>button{width:100%;margin-left:0}}
+/* Final reference pass: readable type and a compact, aligned inspector. */
+.perception-demo .pp-capture .pc-time-meta{background:#f0f6fc;margin:10px 0 14px;border-radius:3px;padding:0 10px}
+.perception-demo .pp-capture .pc-time-meta summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0!important;font-size:12px!important;color:#647c95;list-style:none}
+.perception-demo .pp-capture .pc-time-meta summary::-webkit-details-marker{display:none}
+.perception-demo .pp-capture .pc-correct{color:#0965b5;white-space:nowrap}
+.perception-demo .pp-capture .pc-time-meta label{display:flex;align-items:center;gap:10px;padding:0 0 10px;font-size:12px}
+.perception-demo .pp-capture .pc-time-meta input{width:100%;box-sizing:border-box;font-size:12px}
+.perception-demo .pp-capture .pp-single-fields label:first-child{grid-column:auto;grid-template-columns:65px minmax(0,1fr)}
+.perception-demo .pp-capture .pp-upload-table,.perception-demo .pp-capture .pc-file-name{font-size:12px}
+.perception-demo .pp-capture .pp-title p{font-size:13px}
+.perception-demo .pp-capture .pp-upload-table th{font-size:12px;color:#66768c}
+.perception-demo .pp-capture .pp-upload-table th:first-child,.perception-demo .pp-capture .pp-upload-table td:first-child{padding-left:10px}
+.perception-demo .pp-capture .pp-upload-table td{font-size:12px}
+.perception-demo .pp-capture .pp-upload-photo{aspect-ratio:2.25/1}
+.perception-demo .pp-capture .pp-check p{padding:6px 0;font-size:13px}
+.perception-demo .pp-capture .pp-check small{padding-top:5px;font-size:12px}
+.perception-demo .pp-capture .pp-right .pp-row-heading:last-child{margin-bottom:2px}
+.perception-demo .pp-capture .pp-upload-footer>small{font-size:11px}
+.perception-demo .pp-capture .pp-batch-tools button{font-size:11px}
+.perception-demo .pp-capture .pc-navigation button:hover{background:#dceef9}
+.perception-demo .pp-capture .pp-upload-table tr:focus-within{outline:1px solid #38a2ba;outline-offset:-1px}
+.perception-demo .pp-capture :is(button,input,select,summary,textarea):focus-visible{outline:2px solid #008a98;outline-offset:2px}
+@media(min-width:1401px){.perception-demo .pp-capture .pp-upload-footer{padding:12px 15px 8px}.perception-demo .pp-capture .pp-batch{padding-bottom:10px}.perception-demo .pp-capture .pp-right>.pp-card:first-child{padding-bottom:10px}}
+@media(max-width:600px){.perception-demo .pp-capture .pp-title p{font-size:12px}.perception-demo .pp-capture .pc-time-meta summary{align-items:flex-start;font-size:11px!important}.perception-demo .pp-capture .pp-single-fields label:first-child{grid-template-columns:1fr}.perception-demo .pp-capture .pp-upload-footer .pd-primary{min-height:42px}.perception-demo .pp-capture .pp-drop>button{min-height:42px}}

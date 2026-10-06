@@ -14,6 +14,8 @@ import EffectStudiesPanel from '../../components/effects/EffectStudiesPanel'
 import MethodComparisonPanel from '../../components/effects/MethodComparisonPanel'
 import ReturnToContext from '../../components/common/ReturnToContext'
 import { useAuth } from '../../hooks/useAuth'
+import ProgressInsight from '../../components/progress/ProgressInsight'
+import EvidenceLibrary from '../../components/evidence/EvidenceLibrary'
 
 const HEADERS: Record<string, [string, string]> = {
   '/project-control/progress-value': ['产值对账', '金额对账与已批准记录；产值占比不代表实体工程进度'],
@@ -25,13 +27,18 @@ export const ProjectControlShell: React.FC<{ active: string; children: React.Rea
   return <Box>{header && <PageHeader title={header[0]} subtitle={header[1]} />}{children}</Box>
 }
 export const ProjectControlProgressValue: React.FC = () => <OutputValuePage />
-export const ProjectControlPlan: React.FC = () => <ProductionCockpitPage />
+export const ProjectControlPlan: React.FC = () => {
+  const [params, setParams] = useSearchParams()
+  if (params.get('mode') === 'real' || ['from','task_id','import_id'].some(key => params.has(key))) return <><Box sx={{mb:1}}><button onClick={() => setParams({mode:'demo'})}>返回模拟进度洞察</button></Box><ProductionCockpitPage /></>
+  return <ProgressInsight onReal={() => setParams({mode:'real'})}/>
+}
 export const ProjectControlPlanP6: React.FC = () => <P6AlignmentPage />
 export const ProjectControlLedger: React.FC = () => {
   const [params, setParams] = useSearchParams()
   const { user } = useAuth()
   const view = ['tasks', 'effects', 'methods'].includes(params.get('view') || '') ? params.get('view')! : 'records'
   const effectsOnly = user?.role === 'technician'
+  if (params.get('mode') !== 'real' && !['view','from','task_id','workpoint_id'].some(key => params.has(key))) return <EvidenceLibrary onReal={() => setParams({mode:'real'})}/>
   return <ProjectControlShell active="/project-control/ledger" headerOverride={view === 'effects' ? ['使用效果与复用', '记录实际使用与配置实施，独立核对完整队列；复制模板后需在目标项目重新落实'] : view === 'methods' ? ['方法对照', '用同一冻结样本核对三方法结果，逐条查看差异、失败与精确引用'] : undefined}>
     <ReturnToContext />
     <Tabs value={view} variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile onChange={(_, value) => { const next = new URLSearchParams(params); next.set('view', value); setParams(next) }} sx={{ mb: 2, borderBottom: '1px solid #E2E8F0', '& .MuiTab-root': { minWidth: { xs: 0, sm: 90 }, px: { xs: .75, sm: 2 }, fontSize: { xs: 12, sm: 14 } } }}>

@@ -1,5 +1,6 @@
 import type { LocationData, MobileDailyLogRecord, MobileWorkTask, Project, QueuedUpload, SiteImage, UserBrief, WorkpointNode } from './types'
 import { fileIdempotencyKey } from './queuePolicy'
+import type { Issue, IssueHistory, IssueTransition } from '../api/issues'
 
 interface Envelope<T> {
   code: number
@@ -62,6 +63,30 @@ export const getRecentImages = (token: string, projectId: string, uploaderId: st
   ).then((data) => data.items)
 
 export const getUploadedImage = (token: string, id: string) => request<SiteImage>(`/images/${encodeURIComponent(id)}`, {}, token)
+export async function getMobileIssueTodos(token: string, projectId: string) {
+  const items: Issue[] = [], seen = new Set<string>()
+  let scope = 'none', scopeNote = ''
+  for (let page = 1; ; page++) {
+    const data = await request<{items: Issue[]; total: number; scope: string; scope_note: string}>(`/issues/my-todo?project_id=${encodeURIComponent(projectId)}&page=${page}&page_size=100`, {}, token)
+    if (!Array.isArray(data.items) || !Number.isInteger(data.total) || data.total < 0) throw new ApiError('待办返回不完整，请刷新后再办理')
+    scope = data.scope; scopeNote = data.scope_note
+    for (const item of data.items) {
+      if (item.project_id !== projectId || seen.has(item.id)) throw new ApiError('待办归属或分页结果异常，请刷新后再办理')
+      seen.add(item.id); items.push(item)
+    }
+    if (items.length >= data.total) return {items, scope, scopeNote}
+    if (!data.items.length) throw new ApiError('待办列表不完整，请刷新后再办理')
+  }
+}
+export const getMobileIssues = (token: string, projectId: string) => request<Issue[]>(`/issues?project_id=${encodeURIComponent(projectId)}`, {}, token)
+export const getMobileIssue = (token: string, id: string) => request<Issue>(`/issues/${encodeURIComponent(id)}`, {}, token)
+export const getMobileIssueHistory = (token: string, id: string) => request<IssueHistory[]>(`/issues/${encodeURIComponent(id)}/history`, {}, token)
+export const transitionMobileIssue = (token: string, id: string, data: IssueTransition) => request<Issue>(`/issues/${encodeURIComponent(id)}/transition`, {method: 'POST', body: JSON.stringify(data)}, token)
+export async function getMobileImageUrl(token: string, id: string) {
+  const response = await fetch(`${API_BASE}/images/${encodeURIComponent(id)}/file`, {headers: {Authorization: `Bearer ${token}`}})
+  if (!response.ok) throw new ApiError('影像无法读取，请重试', response.status)
+  return URL.createObjectURL(await response.blob())
+}
 export const getMobileTasks = (token: string, projectId: string, workpointId: string) =>
   request<{ items: MobileWorkTask[] }>(`/ledger/tasks?project_id=${encodeURIComponent(projectId)}&workpoint_id=${encodeURIComponent(workpointId)}&include_closed=true`, {}, token).then(data => data.items || [])
 export async function getMobileDailyLogs(token: string, projectId: string, workpointId?: string, date?: string) {
@@ -142,9 +167,13 @@ export async function uploadQueued(
   token: string,
   item: QueuedUpload,
   idempotencyKeys: string[],
+  onProgress?: (progress:{index:number;image:SiteImage}[])=>Promise<unknown>,
 ): Promise<SiteImage[]> {
-  const uploaded: SiteImage[] = []
+  const progress=[...(item.confirmedFiles||[])]
+  if(progress.some((entry,i)=>!Number.isInteger(entry.index)||entry.index<0||entry.index>=item.files.length||entry.image.project_id!==item.projectId||entry.image.workpoint_id!==item.workpointId||progress.slice(0,i).some(previous=>previous.index===entry.index))) throw new ApiError('上传进度归属异常，请核对原记录')
+  const uploaded: SiteImage[] = progress.map(entry=>entry.image)
   for (let index = 0; index < item.files.length; index += 1) {
+    if(progress.some(entry=>entry.index===index)) continue
     const queued = item.files[index]
     const file = new File([queued.blob], queued.name, {
       type: queued.type,
@@ -158,7 +187,10 @@ export async function uploadQueued(
       location: item.location,
       idempotencyKey: idempotencyKeys[index] || fileIdempotencyKey(item, index),
     })
+    if(result.length!==1||result[0].project_id!==item.projectId||result[0].workpoint_id!==item.workpointId) throw new ApiError('上传结果未完整确认，请按原记录重试',0)
     uploaded.push(...result)
+    progress.push({index,image:result[0]})
+    await onProgress?.(progress)
   }
   return uploaded
 }

@@ -1,0 +1,123 @@
+/* Only the AI-observation content beneath the stable sibling navigation. */
+.perception-demo .pp-observe{font-size:13px}
+.perception-demo .pp-observe button{box-sizing:border-box}
+.perception-demo .pp-observe .pc-icon{width:18px;height:18px;flex-shrink:0;vertical-align:middle}
+.perception-demo .pp-observe .pp-observe-grid{grid-template-columns:minmax(0,31fr) minmax(0,69fr);gap:12px}
+.perception-demo .pp-observe .pp-card{padding:16px;border-radius:4px}
+.perception-demo .pp-observe h2{font-size:22px;font-weight:750}
+.perception-demo .pp-observe h3{font-size:15px;font-weight:700;margin-bottom:7px}
+.perception-demo .pp-observe .pp-groups{min-height:780px}
+.perception-demo .pp-observe .pp-fields{margin:20px 0 17px;flex-wrap:nowrap;gap:10px}
+.perception-demo .pp-observe .pp-fields label{flex:1;gap:7px;white-space:nowrap}
+.perception-demo .pp-observe .pp-fields label:first-child{flex:1.1}
+.perception-demo .pp-observe .pp-fields input,.perception-demo .pp-observe .pp-fields select{height:34px;box-sizing:border-box;min-width:55px;padding:5px 7px;font-size:12px}
+.perception-demo .pp-observe .pp-chips{gap:6px;margin-bottom:16px}
+.perception-demo .pp-observe .pp-chips button{border-radius:20px;padding:9px 10px;font-size:12px;background:#eff5fb;border-color:#e0e9f1}
+.perception-demo .pp-observe .pp-chips button.active{background:#0093a4;border-color:#0093a4}
+.perception-demo .pp-observe .pp-group{padding:12px 10px;gap:12px;margin-bottom:8px;min-height:97px}
+.perception-demo .pp-observe .pp-group .pd-photo{width:106px;height:77px;border-radius:3px}
+.perception-demo .pp-observe .pp-group b{font-size:14px;line-height:1.5}
+.perception-demo .pp-observe .pp-group small{font-size:12px;color:#607d98}
+.perception-demo .pp-observe .pp-group .pp-status{background:#dceeff;color:#1876bf;padding:3px 7px;font-size:11px}
+.perception-demo .pp-observe .pp-group.selected{border-color:#1cabc1;background:#e8f9fc}
+.perception-demo .pp-observe .pp-group>span:last-child{color:#426384}
+.perception-demo .pp-observe .pp-error-list{margin:13px -16px 0;border-top:8px solid #f4f8fc;padding:0 16px 16px}
+.perception-demo .pp-observe .pp-error-list summary{font-size:17px;font-weight:700;padding:14px 0;color:#183b58}
+.perception-demo .pp-observe .pp-error-list .pp-row-heading{padding:10px 12px;margin:0 0 8px;border-color:#e0eaf3;min-height:29px}
+.perception-demo .pp-observe .pp-error-list .pp-status{display:flex;align-items:center;gap:12px;flex:1;font-size:13px;font-weight:650;background:transparent;color:#173a59;padding:0}
+.perception-demo .pp-observe .pp-error-list .pp-status small{font-size:12px;font-weight:400;color:#486780}
+.perception-demo .pp-observe .pp-status.error>.pc-icon{color:#d32b4b;width:22px;height:22px}
+.perception-demo .pp-observe .pp-status.amber>.pc-icon{color:#d68b00;width:22px;height:22px}
+.perception-demo .pp-observe .pp-error-list .pd-link{font-size:12px;text-decoration:none;padding:0}
+.perception-demo .pp-observe .pp-group-footer{font-size:12px;padding-top:22px}
+.perception-demo .pp-observe .pp-group-footer small{font-size:11px}
+.perception-demo .pp-observe .pp-group-review>.pp-row-heading{margin-bottom:10px}
+.perception-demo .pp-observe .pp-group-review>.pp-row-heading p{font-size:12px;font-weight:550;color:#375674;margin-top:3px}
+.perception-demo .pp-observe .pp-group-review>.pp-row-heading>button{height:36px;font-size:13px;padding:6px 16px;border-color:#739ac0}
+.perception-demo .pp-observe .pp-group-photo{aspect-ratio:3.35/1;border-radius:3px}
+.perception-demo .pp-observe .pp-photo-name{padding:5px 9px;background:#173548a6;font-size:11px}
+.perception-demo .pp-observe .pd-region{border-width:1.5px}
+.perception-demo .pp-observe .region-A{border-color:#009eaa}
+.perception-demo .pp-observe .region-A>span{background:#009caa}
+.perception-demo .pp-observe .region-B{border-color:#d49314}
+.perception-demo .pp-observe .region-B>span{background:#d59413}
+.perception-demo .pp-observe .pd-region.highlight{border-color:#0de1ed;box-shadow:0 0 0 2px #00d4df88}
+.perception-demo .pp-observe .pp-filmstrip{gap:10px;margin:7px 0 12px}
+.perception-demo .pp-observe .po-film-item{width:26%;min-width:0}
+.perception-demo .pp-observe .po-film-item>button:first-child{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:0;border:0;background:transparent}
+.perception-demo .pp-observe .pp-filmstrip .pd-photo{aspect-ratio:3/1;border-width:2px}
+.perception-demo .pp-observe .pp-filmstrip b{font-size:12px;font-weight:650}
+.perception-demo .pp-observe .pp-filmstrip small{font-size:11px}
+.perception-demo .pp-observe .po-film-item .po-original{font-size:11px;width:auto;margin-top:2px;display:inline-flex;flex-direction:row;padding:0;border:0;background:transparent;text-decoration:none;color:#0870b7}
+.perception-demo .pp-observe .po-original .pc-icon{width:13px;height:13px}
+.perception-demo .pp-observe .pp-use{padding:10px 11px;gap:13px;margin-bottom:9px;background:#f0f7fc}
+.perception-demo .pp-observe .pp-use b{font-size:12px}
+.perception-demo .pp-observe .pp-use small{font-size:10px}
+.perception-demo .pp-observe .pp-review-table{table-layout:fixed;border-radius:4px;font-size:12px}
+.perception-demo .pp-observe .pp-review-table th{padding:8px 10px;font-size:12px;color:#58728f;font-weight:650}
+.perception-demo .pp-observe .pp-review-table td{padding:8px 10px;vertical-align:middle}
+.perception-demo .pp-observe .pp-review-table th:first-child{width:43%}
+.perception-demo .pp-observe .pp-review-table th:nth-child(2){width:38%}
+.perception-demo .pp-observe .pp-review-table th:last-child{width:19%}
+.perception-demo .pp-observe .pp-review-table b{font-size:12px}
+.perception-demo .pp-observe .pp-source{font-size:11px;margin-top:7px}
+.perception-demo .pp-observe .pp-source button{font-size:11px;padding:3px 7px;background:#e5f2ff;color:#1579bb;border:0}
+.perception-demo .pp-observe .pp-review-table details summary{font-size:11px;padding:4px 0}
+.perception-demo .pp-observe .po-decision{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.perception-demo .pp-observe .po-decision select{width:auto;flex:1;min-width:95px;height:32px;box-sizing:border-box;margin:0;padding:5px 7px;font-size:12px}
+.perception-demo .pp-observe .po-edit{padding:0;font-size:11px;text-decoration:none}
+.perception-demo .pp-observe .po-edit .pc-icon{width:14px;height:14px}
+.perception-demo .pp-observe .po-decision .pp-status{padding:4px 7px;font-size:10px}
+.perception-demo .pp-observe .po-edit-hint{display:block;font-size:10px;margin-top:5px;color:#526d86}
+.perception-demo .pp-observe .pp-group-review>details{margin-top:0;border-radius:0;border-top:0;padding:0 10px;background:#f5f9fc}
+.perception-demo .pp-observe .pp-group-review>details summary{padding:7px 0;font-size:12px}
+.perception-demo .pp-observe .pp-review-summary{display:flex;align-items:center;gap:9px;padding:10px 12px;margin-top:8px;font-size:12px;background:#e9f5ff}
+.perception-demo .pp-observe .pp-review-summary>.pc-icon{color:#008fe0;width:17px;height:17px}
+.perception-demo .pp-observe .pp-review-actions{gap:8px;margin-top:12px}
+.perception-demo .pp-observe .pp-review-actions small{font-size:10px;flex:1;min-width:110px}
+.perception-demo .pp-observe .pp-review-actions button{font-size:12px;padding:7px 11px;min-height:36px;white-space:nowrap}
+.perception-demo .pp-observe .pp-review-actions .pc-icon{width:15px;height:15px}
+.po-original-photo{width:100%;aspect-ratio:16/9;position:relative}
+.perception-demo .pp-observe :is(button,input,select,summary,textarea):focus-visible{outline:2px solid #008a98;outline-offset:2px}
+@media(max-width:1400px){.perception-demo .pp-observe .pp-group .pd-photo{width:78px;height:62px}.perception-demo .pp-observe .pp-fields{flex-wrap:wrap}.perception-demo .pp-observe .pp-fields label{flex:1 1 100%}.perception-demo .pp-observe .pp-chips button{font-size:11px;padding:8px}.perception-demo .pp-observe .pp-review-actions small{flex-basis:100%}.perception-demo .pp-observe .po-decision .pp-status{margin-left:0}}
+@media(max-width:1050px){.perception-demo .pp-observe .pp-observe-grid{grid-template-columns:1fr}.perception-demo .pp-observe .pp-groups{min-height:0}.perception-demo .pp-observe .pp-fields label{flex:1 1 40%}.perception-demo .pp-observe .pp-group-photo{aspect-ratio:2.8/1}.perception-demo .pp-observe .pp-group-footer{margin-top:0}.perception-demo .pp-observe .pp-group .pd-photo{width:95px;height:68px}}
+@media(max-width:600px){.perception-demo .pp-observe .pp-card{padding:12px}.perception-demo .pp-observe .pp-fields label{flex:1 1 100%}.perception-demo .pp-observe h2{font-size:20px}.perception-demo .pp-observe .pp-group-photo{aspect-ratio:2/1}.perception-demo .pp-observe .po-film-item{width:32%}.perception-demo .pp-observe .po-film-item>button:first-child{width:100%!important}.perception-demo .pp-observe .po-film-item .po-original{width:auto!important}.perception-demo .pp-observe .pp-filmstrip b{font-size:10px}.perception-demo .pp-observe .pp-filmstrip small{font-size:10px}.perception-demo .pp-observe .pp-error-list{margin-left:-12px;margin-right:-12px;padding-left:12px;padding-right:12px}.perception-demo .pp-observe .pp-review-table{min-width:600px}.perception-demo .pp-observe .pp-review-actions button{white-space:normal;flex:1}.perception-demo .pp-observe .pp-group-review>.pp-row-heading>button{font-size:12px;padding:6px 10px}}
+/* 95-target pass: consistent optical weight, source hierarchy and mobile review. */
+.perception-demo .pp-observe .pp-group-review>.pp-row-heading h2{font-size:24px;letter-spacing:.1px}
+.perception-demo .pp-observe .pp-group-review>.pp-row-heading p{font-weight:400;font-size:13px}
+.perception-demo .pp-observe .pp-group-photo{aspect-ratio:3.6/1}
+.perception-demo .pp-observe .pp-groups{min-height:750px}
+.perception-demo .pp-observe .pp-review-table th{font-size:13px;background:#f1f6fb}
+.perception-demo .pp-observe .pp-review-table td{padding:7px 10px;font-size:12px}
+.perception-demo .pp-observe .pp-review-table b{font-size:13px;line-height:1.55}
+.perception-demo .pp-observe .pp-filmstrip b{font-size:12px;line-height:1.4;color:#153752}
+.perception-demo .pp-observe .pp-filmstrip small{color:#637e99;line-height:1.4}
+.perception-demo .pp-observe .po-film-item .po-original{font-size:12px}
+.perception-demo .pp-observe .pp-filmstrip .pd-photo{border-radius:4px;transition:border-color .15s}
+.perception-demo .pp-observe .pp-filmstrip button:hover .pd-photo{border-color:#79bdcd}
+.perception-demo .pp-observe .pp-filmstrip .selected .pd-photo{border-color:#00a0ad}
+.perception-demo .pp-observe .pp-group-review>details summary{font-size:12px;font-weight:550;padding:6px 0}
+.perception-demo .pp-observe .pp-group-review>details:last-of-type{border-radius:0 0 4px 4px}
+.perception-demo .pp-observe .pp-review-summary{font-size:12px;line-height:1.5;padding:9px 12px}
+.perception-demo .pp-observe .pp-review-actions{padding-top:3px;margin-top:9px;gap:9px}
+.perception-demo .pp-observe .pp-review-actions button{font-weight:600;min-height:37px;border-color:#87a9cc}
+.perception-demo .pp-observe .pp-review-actions .pd-primary{border-color:var(--pd-navy)}
+.perception-demo .pp-observe .pp-review-actions small{font-size:11px;line-height:1.5}
+.perception-demo .pp-observe .pp-group:focus-visible{outline-offset:-3px}
+@media(max-width:1050px){.perception-demo .pp-observe .pp-groups{min-height:0}.perception-demo .pp-observe .pp-group-photo{aspect-ratio:2.8/1}}
+@media(max-width:600px){
+ .perception-demo .pp-observe .pp-group-review>.pp-row-heading h2{font-size:20px}
+ .perception-demo .pp-observe .pp-group-photo{aspect-ratio:2/1}
+ .perception-demo .pp-observe .pp-filmstrip b{font-size:10px}
+ .perception-demo .pp-observe .po-film-item .po-original{font-size:11px}
+ .perception-demo .pp-observe .pp-review-table{min-width:0;table-layout:auto}
+ .perception-demo .pp-observe .pp-review-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .perception-demo .pp-observe .pp-review-table tbody,.perception-demo .pp-observe .pp-review-table tr{display:block}
+ .perception-demo .pp-observe .pp-review-table td{display:block;width:auto!important;padding:10px 12px;border-bottom:1px solid #e4edf5}
+ .perception-demo .pp-observe .pp-review-table td:nth-child(2)::before{content:'人工决定';display:block;color:#617b94;font-size:11px;margin-bottom:7px}
+ .perception-demo .pp-observe .pp-review-table td:last-child::before{content:'使用状态：';color:#617b94;font-size:11px}
+ .perception-demo .pp-observe .po-decision select{min-width:100px}
+ .perception-demo .pp-observe .pp-review-actions small{flex-basis:100%}
+ .perception-demo .pp-observe .pp-review-actions button{flex:1 1 100%;justify-content:center;min-height:42px;white-space:nowrap}
+}
+@media(prefers-reduced-motion:reduce){.perception-demo .pp-observe .pp-filmstrip .pd-photo{transition:none}}

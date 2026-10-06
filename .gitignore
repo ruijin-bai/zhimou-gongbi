@@ -78,3 +78,6 @@ zhimou_gongbi/backend/_*.txt
 
 # Competition application kept outside the source repository
 /初选申请表 - 智眸工笔.docx
+
+# Frontend local visual verification artifacts
+/zhimou_gongbi/frontend/output/

@@ -4,8 +4,9 @@ import {
   getMobileReadiness, getMobileTasks, getUploadedImage, submitMobileDailyLog, updateMobileDailyLog,
 } from './api'
 import type { MobileDailyLogRecord, MobileWorkTask, SiteImage, UserBrief, WorkpointLeaf } from './types'
+import { VoiceInput } from './VoiceInput'
 
-export interface MobileDiaryEntry { workpointId: string; date: string; imageIds: string[] }
+export interface MobileDiaryEntry { workpointId: string; date: string; imageIds: string[]; logId?: string }
 type Values = Record<'process' | 'completion' | 'issues' | 'quantity_done' | 'quantity_unit' | 'personnel_count' | 'machinery_count', string>
 interface Draft extends MobileDiaryEntry {
   v: 1; ownerId: string; projectId: string; taskId: string; values: Values
@@ -15,6 +16,8 @@ interface Draft extends MobileDiaryEntry {
 interface Props {
   token: string; user: UserBrief; projectId: string; online: boolean
   workpoints: WorkpointLeaf[]; images: SiteImage[]; initial?: MobileDiaryEntry
+  onCapture?: (entry:MobileDiaryEntry) => void
+  onBusyChange?: (busy: boolean) => void
 }
 const labels: Record<string, string> = { draft: '草稿', returned: '已退回', pending_review: '待复核', submitted: '已批准' }
 const normalize = (id?: string | null) => (id || '').replace(/-/g, '').toLowerCase()
@@ -39,7 +42,7 @@ function writeDraft(draft: Draft) {
 }
 const valuesFrom = (record: MobileDailyLogRecord): Values => Object.fromEntries(Object.keys(emptyValues()).map(key => [key, (record as unknown as Record<string, unknown>)[key] == null ? '' : String((record as unknown as Record<string, unknown>)[key])])) as Values
 
-export default function MobileDailyLog({ token, user, projectId, online, workpoints, images, initial }: Props) {
+export default function MobileDailyLog({ token, user, projectId, online, workpoints, images, initial, onBusyChange, onCapture }: Props) {
   const canWrite = ['technician', 'project_manager', 'manager', 'admin'].includes(user.role)
   const seed = (entry: MobileDiaryEntry, taskId = ''): Draft => ({ v: 1, ownerId: user.id, projectId, ...entry, taskId, values: emptyValues(), status: 'draft', savedAt: '' })
   const [draft, setDraft] = useState(() => {
@@ -58,6 +61,7 @@ export default function MobileDailyLog({ token, user, projectId, online, workpoi
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
+  useEffect(() => {onBusyChange?.(busy); return () => onBusyChange?.(false)}, [busy, onBusyChange])
   const busyRef = useRef(false)
   const epoch = useRef(0)
   const readEpoch = useRef(0)
@@ -206,6 +210,7 @@ export default function MobileDailyLog({ token, user, projectId, online, workpoi
       setDraft(next); setRecord(item); setDirty(false); setError(''); setNotice('已载入服务器日报。之前的本机输入仍保留。')
     } catch (err) { if (key === scopeRef.current && epoch.current === currentEpoch) setError(err instanceof Error ? err.message : '日报状态读取失败') }
   }
+  useEffect(() => {if (initial?.logId && online) void openRecord(initial.logId)}, [initial?.logId])
   const updateValue = (key: keyof Values, value: string) => change({ ...draft, values: { ...draft.values, [key]: value } })
   return <section className="list-page mobile-diary" aria-label="手机施工日报">
     <div className="page-title"><div><h2>施工日报</h2><p>人工核对事实，保存草稿后提交复核；影像上传与日报提交分开。</p></div></div>
@@ -226,9 +231,11 @@ export default function MobileDailyLog({ token, user, projectId, online, workpoi
     </section>
     <section className="form-section"><h3>人工确认事实</h3>
       <div className="diary-facts">{([['quantity_done', '完成工程量'], ['quantity_unit', '工程量单位'], ['personnel_count', '现场人数'], ['machinery_count', '机械台数']] as const).map(([key, label]) => <label key={key}>{label}<input aria-label={label} type={key === 'quantity_unit' ? 'text' : 'number'} min={0} step={key === 'quantity_done' ? 'any' : 1} disabled={busy || locked} value={draft.values[key]} onChange={event => updateValue(key, event.target.value)} /></label>)}</div>
+      {!locked && <VoiceInput label="语音填写施工记录" disabled={busy} onConfirm={text => updateValue('process', [draft.values.process,text].filter(Boolean).join('\n').slice(0,2000))}/>}
       <label>工序内容<textarea aria-label="工序内容" rows={3} disabled={busy || locked} value={draft.values.process} onChange={event => updateValue('process', event.target.value)} /></label>
       <label>完成情况<textarea aria-label="完成情况" rows={3} disabled={busy || locked} value={draft.values.completion} onChange={event => updateValue('completion', event.target.value)} /></label>
       <label>现场问题<textarea aria-label="现场问题" rows={2} disabled={busy || locked} value={draft.values.issues} onChange={event => updateValue('issues', event.target.value)} /></label>
+      {canWrite && !locked && onCapture && <button className="secondary-button" disabled={busy || !draft.workpointId} onClick={() => onCapture({workpointId:draft.workpointId,date:draft.date,imageIds:draft.imageIds,logId:draft.logId})}>拍照补充本日报材料</button>}
       <p className="meta-line">本页支持人工填报，不生成 AI 结论或自动认价。</p>
       <p className="diary-status">{online ? '当前服务器状态' : '上次已知状态（离线未核实）'}：{labels[record?.status || draft.status] || record?.status || draft.status}{draft.logId ? '' : ' · 尚未保存到服务器'}</p>
       {record?.last_return?.reason && <div className="message error">退回原因：{record.last_return.reason}</div>}

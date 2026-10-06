@@ -31,7 +31,7 @@ import CalendarTodayIcon from '@mui/icons-material/CalendarToday'
 import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import type { SiteImage } from '../../types'
-import { RECOGNITION_STATUS_LABELS, RECOGNITION_STATUS_COLORS } from '../../utils/constants'
+import { CAPTURE_METHOD_LABELS, RECOGNITION_STATUS_LABELS, RECOGNITION_STATUS_COLORS } from '../../utils/constants'
 import AuthImage from './AuthImage'
 import type { ImageFailure } from '../../utils/imageAvailability'
 
@@ -106,6 +106,7 @@ function ImageCard({
           '& .hover-overlay': { opacity: 1 },
           '& .delete-btn': { opacity: 1, pointerEvents: 'auto' },
         },
+        '&:focus-within .delete-btn': { opacity: 1, pointerEvents: 'auto' },
         cursor: 'pointer',
         bgcolor: '#fff',
       }}
@@ -220,6 +221,7 @@ function ImageCard({
           {/* ── 右上角多选 checkbox ── */}
           {onToggleSelect && (
             <Checkbox
+              inputProps={{ 'aria-label': `选择影像 ${img.original_filename || img.id}` }}
               checked={!!selected}
               onClick={(e) => e.stopPropagation()}
               onChange={() => onToggleSelect()}
@@ -258,7 +260,7 @@ function ImageCard({
               position: 'absolute',
               bottom: 8,
               right: 8,
-              bgcolor: `${statusColor}14`,
+              bgcolor: '#fff',
               color: statusColor,
               fontWeight: 700,
               fontSize: '0.68rem',
@@ -335,6 +337,7 @@ function ImageCard({
             </Typography>
             <Typography variant="body2" title={img.workpoint_name || '未指定分项'} sx={{ mt: 0.5, fontSize: 12, fontWeight: 600, lineHeight: 1.4, color: colors.textPrimary, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{img.workpoint_name || '未指定施工分项'}</Typography>
             <Typography variant="caption" title={img.original_filename || '未命名'} sx={{ display: 'block', mt: 0.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: colors.textSecondary }}>{img.original_filename || '未命名'}</Typography>
+            <Typography variant="caption" sx={{ display: 'block', mt: 0.5, lineHeight: 1.6, color: colors.textSecondary }}>{CAPTURE_METHOD_LABELS[img.capture_method] || '采集方式未记录'} · {img.source_kind_label || '来源类型未说明'}</Typography>
             <Button size="small" onClick={e => { e.stopPropagation(); onUploaderClick?.(img.uploaded_by) }} sx={{ p: 0, mt: 0.25, minWidth: 0, fontSize: 11, fontWeight: 400, color: colors.textSecondary }}>上传：{img.uploader_name || '未知'}</Button>
           </Box>
         </Box>
@@ -358,6 +361,7 @@ function groupByDate(images: SiteImage[]): Map<string, SiteImage[]> {
 function formatDateLabel(dateStr: string): string {
   try {
     const d = new Date(dateStr + 'T00:00:00')
+    if (Number.isNaN(d.getTime())) return '上传日期未知'
     const weekdays = ['周日','周一','周二','周三','周四','周五','周六']
     return `${d.getMonth() + 1}月${d.getDate()}日 ${weekdays[d.getDay()]}`
   } catch { return dateStr }
@@ -431,6 +435,7 @@ const ImageGrid: React.FC<Props> = ({
             >
               {onToggleSelectGroup && (
                 <Checkbox
+                  inputProps={{ 'aria-label': `选择 ${dateStr || '未知日期'} 上传的全部影像` }}
                   checked={items.every((i) => selectedIds?.has(i.id))}
                   indeterminate={items.some((i) => selectedIds?.has(i.id)) && !items.every((i) => selectedIds?.has(i.id))}
                   onClick={(e) => e.stopPropagation()}
@@ -481,7 +486,7 @@ const ImageGrid: React.FC<Props> = ({
             <AccordionDetails sx={{ px: 2, pb: 2, pt: 1.5 }}>
               <Grid container spacing={2}>
                 {items.map((img) => (
-                  <Grid item xs={6} sm={4} lg={3} key={img.id}>
+                  <Grid item xs={12} sm={6} md={4} xl={3} key={img.id}>
                     <ImageCard
                       img={img}
                       onClick={() => onImageClick?.(img)}

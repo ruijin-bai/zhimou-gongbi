@@ -1,5 +1,7 @@
+import { useSearchParams } from 'react-router-dom'
+import SystemWorkbench from '../components/home/SystemWorkbench'
 import React, { useEffect, useState } from 'react'
-import { Alert, Box, CircularProgress, Stack } from '@mui/material'
+import { Alert, Box, CircularProgress, Stack, Typography } from '@mui/material'
 import { useAuth } from '../hooks/useAuth'
 import { useProject } from '../store/ProjectContext'
 import GreetingBar from '../components/home/GreetingBar'
@@ -8,6 +10,7 @@ import TechnicianHome from '../components/home/TechnicianHome'
 import ManagerHome from '../components/home/ManagerHome'
 import ExecutiveHome from '../components/home/ExecutiveHome'
 import DocumenterHome from '../components/home/DocumenterHome'
+import ReportWorkbench from '../components/home/ReportWorkbench'
 
 /** 角色 → 默认视角。各岗位按实际权限进入工作视角。 */
 const defaultViewFor = (role: string | undefined): HomeView => {
@@ -20,6 +23,7 @@ const defaultViewFor = (role: string | undefined): HomeView => {
 const STORAGE_KEY = 'zhimou.homeView'
 
 const DashboardPage: React.FC = () => {
+  const [params] = useSearchParams()
   const { user, isAdmin } = useAuth()
   const { currentProject, projects, loading: projectLoading } = useProject()
   const role = user?.role
@@ -46,8 +50,13 @@ const DashboardPage: React.FC = () => {
 
   const noProject = !projectLoading && !currentProject
 
+  if (params.get('mode') !== 'real') return <SystemWorkbench />
+
   return (
     <Box>
+      <ReportWorkbench />
+      <Box component="details" sx={{ mt: 3 }}>
+      <Typography component="summary" sx={{ cursor: 'pointer', color: '#536b84', fontSize: 13 }}>岗位工作视角与原有快捷操作</Typography>
       <GreetingBar
         view={view}
         onViewChange={handleViewChange}
@@ -67,6 +76,7 @@ const DashboardPage: React.FC = () => {
       {!projectLoading && !noProject && view === 'review' && <ManagerHome />}
       {!projectLoading && !noProject && view === 'exec' && <ExecutiveHome />}
       {!projectLoading && !noProject && view === 'delivery' && <DocumenterHome />}
+      </Box>
     </Box>
   )
 }

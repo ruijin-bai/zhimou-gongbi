@@ -5,7 +5,8 @@ import CloseIcon from '@mui/icons-material/Close'
 import VisibilityIcon from '@mui/icons-material/Visibility'
 import LockIcon from '@mui/icons-material/Lock'
 import { useNavigate } from 'react-router-dom'
-import type { ImageDetail } from '../../types'
+import type { ImageDetail, SiteImage } from '../../types'
+import { useAuth } from '../../hooks/useAuth'
 import { getImageApiUrl, getImageObjectUrl, imagesApi } from '../../api/images'
 import AuthImage from './AuthImage'
 import AiObservationPanel from '../ai/AiObservationPanel'
@@ -16,22 +17,24 @@ import { useUIContext } from '../../store/UIContext'
 import { imageFailure } from '../../utils/imageAvailability'
 
 export interface ImageSourceContext { entryId: string; from: string; sourceLogId: string | null; sourceRevision: number | null; asOf: string; factCutoff: string }
-interface Props { open: boolean; image: ImageDetail | null; onClose: () => void; sourceContext?: ImageSourceContext; returnTo?: string }
+interface Props { open: boolean; image: ImageDetail | null; onClose: () => void; sourceContext?: ImageSourceContext; returnTo?: string; onObserve?: () => void; previousImage?: SiteImage; nextImage?: SiteImage; onNavigateImage?: (image: SiteImage) => void }
 const STATUS_LABEL: Record<string, string> = { draft: '草稿', pending_review: '待复核', submitted: '已批准', returned: '已退回' }
 
-const ImageDrawer: React.FC<Props> = ({ open, image, onClose, sourceContext, returnTo }) => {
+const ImageDrawer: React.FC<Props> = ({ open, image, onClose, sourceContext, returnTo, onObserve, previousImage, nextImage, onNavigateImage }) => {
   const navigate = useNavigate()
+  const { canCreateRecords } = useAuth()
   const { requestNavigation } = useUIContext()
   const [relatedLogs, setRelatedLogs] = useState<{ id: string; date: string; status: string }[]>([])
   const [referenceError, setReferenceError] = useState(false)
+  const [referencesLoading, setReferencesLoading] = useState(true)
   const [originalError, setOriginalError] = useState('')
   const [reload, setReload] = useState(0)
   const [imageReload, setImageReload] = useState(0)
   useEffect(() => {
-    setRelatedLogs([]); setReferenceError(false); setOriginalError('')
+    setRelatedLogs([]); setReferenceError(false); setOriginalError(''); setReferencesLoading(true)
     if (!open || !image) return
     let alive = true
-    imagesApi.relatedLogs(image.id).then(res => { if (alive) setRelatedLogs(res.data || []) }).catch(() => { if (alive) setReferenceError(true) })
+    imagesApi.relatedLogs(image.id).then(res => { if (alive) setRelatedLogs(res.data || []) }).catch(() => { if (alive) setReferenceError(true) }).finally(() => { if (alive) setReferencesLoading(false) })
     return () => { alive = false }
   }, [open, image?.id, reload])
 
@@ -61,6 +64,7 @@ const ImageDrawer: React.FC<Props> = ({ open, image, onClose, sourceContext, ret
       <Box sx={{ minWidth: 0 }}><Typography component="h2" sx={{ fontSize: 19, fontWeight: 700 }}>影像详情</Typography><Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, overflowWrap: 'anywhere' }}>{image.original_filename || '未命名影像'}</Typography></Box>
       {sourceContext ? <Button sx={{ flexShrink: 0 }} onClick={onClose}>返回实绩核对</Button> : <IconButton aria-label="关闭影像详情" onClick={onClose}><CloseIcon /></IconButton>}
     </Box>
+    {!sourceContext && onNavigateImage && <Stack direction="row" spacing={1} alignItems="center" sx={{ px: 2.5, py: 1, borderBottom: '1px solid #E2E8F0' }}><Typography variant="caption" sx={{ flex: 1 }}>浏览当前页影像</Typography><Button size="small" disabled={!previousImage} onClick={() => previousImage && requestNavigation(() => onNavigateImage(previousImage))}>上一张</Button><Button size="small" disabled={!nextImage} onClick={() => nextImage && requestNavigation(() => onNavigateImage(nextImage))}>下一张</Button></Stack>}
     {sourceContext && <Alert severity="info" sx={{ mx: 2, mt: 2, overflowWrap: 'anywhere' }}>发布引用回查 · 施工日期截至 {sourceContext.asOf || '不限'} · 入账截至 {sourceContext.factCutoff ? `${sourceContext.factCutoff} UTC` : '不限'}。账本 {sourceContext.entryId} 冻结的是影像标识；此处显示当前可访问文件及当前AI观察，不证明文件内容与发布时完全相同。本入口只读。</Alert>}
     <Box sx={{ p: { xs: 2, md: 2.5 }, display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.25fr) minmax(300px, 1fr)' }, gap: 2.5, alignItems: 'start' }}>
       <Box sx={{ minWidth: 0, position: { md: 'sticky' }, top: 20 }}>
@@ -73,13 +77,14 @@ const ImageDrawer: React.FC<Props> = ({ open, image, onClose, sourceContext, ret
         {image.counts_as_real === false && <Alert severity="info" sx={{ mt: 1 }}>本影像不计为真实现场实证，使用时须保留来源说明。</Alert>}
       </Box>
       <Box sx={{ minWidth: 0 }}>
+        {!sourceContext && <Box sx={{ mb: 2.5, p: 1.75, bgcolor: '#eff7f6', borderRadius: 2 }}><Typography variant="subtitle2" sx={{ fontWeight: 700 }}>下一步 · {referencesLoading ? '查询日报引用' : referenceError ? '重试引用查询' : relatedLogs.length ? '回到关联日报核对' : !image.workpoint_id ? '补充分项并记录施工事实' : '核对事实并填写日报'}</Typography><Typography variant="body2" sx={{ my: 1, color: '#426763', lineHeight: 1.7 }}>采集信息 → AI 观察（按需）→ 人工核对 → 日报引用。影像和识别成功均不等于日报已确认或已批准。</Typography><Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>{canCreateRecords && !referencesLoading && !referenceError && !relatedLogs.length && <Button size="small" variant="contained" onClick={() => requestNavigation(() => { const query = new URLSearchParams({ images: image.id }); if (image.project_id) query.set('project_id', image.project_id); if (image.workpoint_id) query.set('workpoint', image.workpoint_id); if (image.capture_time) query.set('date', image.capture_time.slice(0, 10)); if (returnTo) query.set('from', returnTo); onClose(); navigate(`/daily-logs/new?${query}`) })}>{image.workpoint_id ? '核对并填写日报' : '补充分项并填写日报'}</Button>}{onObserve && <Button size="small" onClick={() => requestNavigation(onObserve)}>{image.recognition_status === 'failed' ? '重新选择 AI 识别' : '选用 AI 辅助'}</Button>}</Stack></Box>}
         <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>工程归属与日报用途</Typography>
         <Typography variant="body2" sx={{ mt: 1, lineHeight: 1.7, overflowWrap: 'anywhere' }}>{image.workpoint_name || (image.workpoint_id ? '已指定分项，名称暂未返回' : '尚未指定施工分项')}</Typography>
         {!image.workpoint_id && <Typography variant="caption" sx={{ color: '#8A5A00', display: 'block', mt: 0.5 }}>归属尚未明确，引用前需核对分项。</Typography>}
         {lockLevel === 'submitted' && <Alert severity="info" icon={<LockIcon fontSize="inherit" />} sx={{ mt: 1.5 }}>已进入已批准日报，影像及工程归属已锁定。</Alert>}
         {lockLevel === 'pending_review' && <Alert severity="warning" sx={{ mt: 1.5 }}>已进入待复核日报，需先退回后才能修改工程归属或删除。</Alert>}
         <Box sx={{ mt: 2 }}>
-          {referenceError ? <Alert severity="warning" action={<Button onClick={() => setReload(value => value + 1)}>重试</Button>}>日报关联加载失败，当前无法判断引用状态。</Alert>
+          {referencesLoading ? <Typography variant="body2" color="text.secondary">正在查询日报引用…</Typography> : referenceError ? <Alert severity="warning" action={<Button onClick={() => setReload(value => value + 1)}>重试</Button>}>日报关联加载失败，当前无法判断引用状态。</Alert>
             : relatedLogs.length === 0 ? <Typography variant="body2" color="text.secondary">暂无日报引用</Typography>
             : <Stack spacing={1}>{relatedLogs.map(log => <Box key={log.id} sx={{ border: '1px solid #E2E8F0', p: 1.25, display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
               <Typography variant="body2" sx={{ fontWeight: 600, flex: 1 }}>日报 {log.date}</Typography><Chip size="small" label={STATUS_LABEL[log.status] || log.status} variant="outlined" />
@@ -107,7 +112,7 @@ const ImageDrawer: React.FC<Props> = ({ open, image, onClose, sourceContext, ret
           </Stack></Box>}
         </Box>
         <Divider sx={{ my: 2.5 }} />
-        <Box component="details" sx={{ '& summary': { fontSize: 14, fontWeight: 600, cursor: 'pointer' } }}>
+        <Box component="details" open sx={{ '& summary': { fontSize: 14, fontWeight: 600, cursor: 'pointer' } }}>
           <summary>采集信息</summary>
           <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: '80px minmax(0, 1fr)', gap: 1, mt: 1.5, mb: 0 }}>{metadata.map(([label, value]) => <React.Fragment key={label}><Typography component="dt" variant="caption" color="text.secondary">{label}</Typography><Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: 'anywhere' }}>{value}</Typography></React.Fragment>)}</Box>
         </Box>

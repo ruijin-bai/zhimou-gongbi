@@ -1,0 +1,17 @@
+@font-face {
+  font-family: 'Gongbi Sans';
+  src: url('/assets/gongbi-sans.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+.report-workbench, .rc-page {
+  --gb-ink: #102567;
+  --gb-line: #d7e9fb;
+  --gb-primary: #0d3555;
+  --gb-link: #0646aa;
+  --gb-muted: #6c89b1;
+  --gb-table-head: #edf6fd;
+  font-family: 'Gongbi Sans', 'Microsoft YaHei', sans-serif;
+  font-variant-numeric: tabular-nums;
+}

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zhimou-mobile-v1'
+const CACHE_NAME = 'zhimou-mobile-v2'
 const APP_SHELL = ['/mobile/', '/mobile/index.html', '/mobile/manifest.webmanifest', '/mobile/icon.svg']
 
 self.addEventListener('install', (event) => {
@@ -8,7 +8,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))),
+    caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith('zhimou-mobile-') && key !== CACHE_NAME).map((key) => caches.delete(key)))),
   )
   self.clients.claim()
 })

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Box, Button, Chip, Stack, Tab, Tabs, TextField, Tooltip, Typography } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import PageHeader from '../components/common/PageHeader'
 import ReturnToContext from '../components/common/ReturnToContext'
 import DataTable from '../components/common/DataTable'
@@ -12,6 +12,8 @@ import { closureError, useClosureContext } from '../components/issue-warning/clo
 import { issuesApi, type Issue, type IssueStats } from '../api/issues'
 import { workpointsApi } from '../api/workpoints'
 import { useUIContext } from '../store/UIContext'
+import SafetyWorkbench from '../components/safety/SafetyWorkbench'
+import { useProject } from '../store/ProjectContext'
 import type { Workpoint } from '../types'
 
 const riskLabels = { low: '低风险', medium: '一般风险', high: '较大风险', critical: '重大风险' }
@@ -24,7 +26,7 @@ function overdueLabel(deadline: string | null) {
   return days > 0 ? `逾期 ${days} 天` : '逾期'
 }
 
-export default function IssueManagePage() {
+function RealIssueManagePage() {
   const { key, projectId, user, isCurrent } = useClosureContext()
   const { showSnackbar } = useUIContext()
   const location = useLocation()
@@ -102,4 +104,12 @@ export default function IssueManagePage() {
     {detail?.scope === key && <IssueClosureDialog key={`${key}:${detail.id}`} issueId={detail.id} onClose={closeDetail} onChanged={load} workpointLabels={Object.fromEntries(workpoints.filter(wp => wp.project_id === projectId).map(wp => [wp.id, wp.name]))} />}
     {createScope === key && <IssueRegistration key={key} onClose={() => setCreateScope('')} onSaved={issue => { setCreateScope(''); setDetail({ id: issue.id, scope: key }); void load() }} />}
   </Box>
+}
+
+export default function IssueManagePage() {
+  const [params, setParams] = useSearchParams()
+  const { currentProject } = useProject()
+  const { requestNavigation } = useUIContext()
+  const real = params.get('mode') === 'real' || ['issue_id', 'focus'].some(k => params.has(k)) || (params.get('mode') !== 'demo' && params.size > 0)
+  return real ? <><Button size="small" onClick={() => requestNavigation(() => setParams({ mode: 'demo' }))}>返回模拟研判</Button><RealIssueManagePage/></> : <SafetyWorkbench key={currentProject?.id || 'preview'} onReal={() => requestNavigation(() => setParams({ mode: 'real' }))}/>
 }

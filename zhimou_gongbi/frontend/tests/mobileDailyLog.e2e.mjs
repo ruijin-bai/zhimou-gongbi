@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 
-const base = 'http://127.0.0.1:3928', origin = new URL(base).origin
+const base = process.env.MOBILE_TEST_BASE || 'http://127.0.0.1:3000', origin = new URL(base).origin
 const browser = await chromium.launch()
 const project = { id: 'mobile-project-a', name: '手机合成项目 A', code: 'MA', status: 'active', is_active: true }
 const projectB = { ...project, id: 'mobile-project-b', name: '手机合成项目 B', code: 'MB' }
@@ -14,6 +14,12 @@ const actorB = { ...actor, id: 'mobile-user-b', username: 'actor-b', full_name: 
 const task = { id: 'mobile-task-a', project_id: project.id, workpoint_id: wp.id, process_code: 'FILL', process_name: '手机填筑任务', unit: 'm³', target_quantity: null, status: 'open', plans: [] }
 const image = { id: 'mobile-image-a', project_id: project.id, workpoint_id: wp.id, uploaded_by: actor.id, original_filename: '合成现场照片.png', capture_time: `${date}T12:00:00Z`, created_at: `${date}T12:05:00Z`, recognition_status: 'pending' }
 const cases = []
+async function recordNav(page, name) {
+ const button = page.getByRole('button', {name, exact:true});
+ if (await button.isVisible()) return button.click();
+ await page.getByRole('button', {name:'我的', exact:true}).click();
+ await page.getByRole('button', {name: name === '已上传 查看记录' ? '上传记录' : '工程日报', exact:true}).click();
+}
 function deferred() { let resolve; const promise = new Promise(r => { resolve = r }); return { promise, resolve } }
 async function session(options = {}) {
   const user = { ...actor, ...(options.user || {}) }
@@ -86,7 +92,7 @@ async function session(options = {}) {
 }
 async function openImageDiary(s) {
   await s.page.goto(`${base}/mobile/`)
-  await s.page.getByRole('button', { name: '已上传 查看记录', exact: true }).click()
+  await recordNav(s.page, '已上传 查看记录')
   await s.page.getByRole('button', { name: '填写日报', exact: true }).click()
   await s.page.getByLabel('施工任务', { exact: true }).selectOption(task.id)
 }
@@ -145,7 +151,7 @@ try {
       await s.page.getByText(/离线：草稿已暂存在本机/).waitFor()
       assert.equal(s.state.writes.length, 0)
       await s.page.reload()
-      await s.page.getByRole('button', { name: '日报 填写与状态', exact: true }).click()
+      await recordNav(s.page, '日报 填写与状态')
       assert.equal(await s.page.getByLabel('完成工程量', { exact: true }).inputValue(), '9')
       assert.equal(await s.page.getByLabel('工序内容', { exact: true }).inputValue(), '人工填筑记录')
       assert.equal(await s.page.getByRole('button', { name: '提交复核', exact: true }).isDisabled(), true)
@@ -175,7 +181,7 @@ try {
       await s.page.getByRole('alert').filter({ hasText: '合成保存失败' }).waitFor()
       assert.equal(await s.page.getByLabel('完成工程量', { exact: true }).inputValue(), '13')
       assert.equal(s.state.writes.some(item => item.path.endsWith('/submit')), false)
-      await s.page.reload(); await s.page.getByRole('button', { name: '日报 填写与状态', exact: true }).click()
+      await s.page.reload(); await recordNav(s.page, '日报 填写与状态')
       assert.equal(await s.page.getByLabel('完成工程量', { exact: true }).inputValue(), '13')
     } finally { await s.context.close() }
   })
@@ -188,11 +194,12 @@ try {
         await s.page.getByRole('button', { name: '保存草稿', exact: true }).click(); await requested
         if (change === 'project') await s.page.getByLabel('当前项目', { exact: true }).selectOption(projectB.id)
         else {
-          await s.page.getByRole('button', { name: `${actor.full_name} · 退出`, exact: true }).click()
+          await s.page.getByRole('button', {name:'我的', exact:true}).click()
+          await s.page.getByRole('button', { name: '退出手机账号', exact: true }).click()
           await s.page.getByLabel('账号', { exact: true }).fill('synthetic-b')
           await s.page.getByLabel('密码', { exact: true }).fill('synthetic-password')
           await s.page.getByRole('button', { name: '登录并进入采集', exact: true }).click()
-          await s.page.getByRole('button', { name: '日报 填写与状态', exact: true }).click()
+          await recordNav(s.page, '日报 填写与状态')
         }
         gate.resolve(); await s.page.waitForTimeout(350)
         assert.equal(await s.page.getByLabel('完成工程量', { exact: true }).inputValue(), '')
@@ -206,7 +213,7 @@ try {
   await run('documenter remains readonly and unuploaded evidence cannot submit', async () => {
     const s = await session({ user: { role: 'documenter' } })
     try {
-      await s.page.goto(`${base}/mobile/`); await s.page.getByRole('button', { name: '日报 填写与状态', exact: true }).click()
+      await s.page.goto(`${base}/mobile/`); await recordNav(s.page, '日报 填写与状态')
       await s.page.getByText('当前账号只读，可查看日报状态与退回原因。', { exact: true }).waitFor()
       assert.equal(await s.page.getByLabel('完成工程量', { exact: true }).isDisabled(), true)
       assert.equal(await s.page.getByRole('button', { name: '提交复核', exact: true }).count(), 0)
@@ -214,7 +221,7 @@ try {
     } finally { await s.context.close() }
     const offline = await session({ offline: true })
     try {
-      await offline.page.goto(`${base}/mobile/`); await offline.page.getByRole('button', { name: '日报 填写与状态', exact: true }).click()
+      await offline.page.goto(`${base}/mobile/`); await recordNav(offline.page, '日报 填写与状态')
       await offline.page.getByText('暂无符合条件的已上传影像。请先完成上传；待上传队列不能提交日报。', { exact: true }).waitFor()
       assert.equal(await offline.page.getByRole('button', { name: '提交复核', exact: true }).isDisabled(), true)
       assert.equal(offline.state.writes.length, 0)
@@ -290,8 +297,8 @@ try {
       await s.page.getByText('已载入服务器日报。之前的本机输入仍保留。', { exact: true }).waitFor()
       assert.equal(await s.page.getByLabel('完成工程量', { exact: true }).isDisabled(), true)
       assert.equal(await s.page.getByLabel('完成工程量', { exact: true }).inputValue(), '3')
-      await s.page.getByRole('button', { name: '已上传 查看记录', exact: true }).click()
-      await s.page.getByRole('button', { name: '日报 填写与状态', exact: true }).click()
+      await recordNav(s.page, '已上传 查看记录')
+      await recordNav(s.page, '日报 填写与状态')
       assert.equal(await s.page.getByLabel('完成工程量', { exact: true }).inputValue(), '29')
       assert.equal(s.state.writes.length, 0)
     } finally { await s.context.close() }

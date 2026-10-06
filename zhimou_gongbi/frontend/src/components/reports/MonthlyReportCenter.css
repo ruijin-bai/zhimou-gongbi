@@ -1,0 +1,52 @@
+.mc-page .wc-layout{grid-template-columns:220px minmax(0,1fr);gap:8px}.mc-cutoff{color:#6c89b1!important}.mc-highlights{display:grid;grid-template-columns:1.2fr 1fr 1fr;border:1px solid var(--gb-line);border-radius:5px;margin:9px 0 12px;padding:12px 8px;gap:0}.mc-highlights>div,.rc-page .mc-highlights>button{display:flex;align-items:center;gap:10px;text-align:left;padding:0 12px;min-width:0;background:transparent;border:0;border-right:1px solid var(--gb-line);border-radius:0}.rc-page .mc-highlights>button:last-child{border-right:0}.mc-highlights svg{width:32px;height:32px;flex-shrink:0;background:#edf6ff;color:#0780ff;padding:7px;border-radius:50%}.mc-highlights>button:nth-child(2) svg{background:#fff3df;color:#b47613}.mc-highlights h4{font-size:14px;margin-bottom:4px}.mc-highlights p{font-size:12px;font-weight:400;color:#55739a;line-height:1.6}.mc-coverage-title{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;margin-bottom:8px}.mc-coverage-title strong{font-size:14px}.mc-coverage-title span{color:#6c89b1}.rc-page .mc-coverage-title button{margin-left:auto;background:#edf6ff;border-color:var(--gb-line);font-size:12px;padding:6px 8px}.mc-coverage{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--gb-line);border-radius:5px;overflow:hidden;margin-bottom:10px}.rc-page .mc-coverage button{display:flex;flex-direction:column;gap:5px;border:0;border-right:1px solid var(--gb-line);border-radius:0;background:#fbfdff;padding:10px 4px;font-size:12px;color:#6c89b1;line-height:1.5}.rc-page .mc-coverage button:last-child{border-right:0}.mc-coverage b{font-weight:400}.rc-page .mc-coverage .mc-active{background:#e4f2ff;color:#006de0;box-shadow:inset 0 -2px #0780ff}.mc-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 24px;padding-top:7px}.mc-body>div:nth-child(2){border-left:1px solid var(--gb-line);padding-left:20px}.mc-body p{font-size:13px;line-height:1.7;color:#355997}.mc-body h3{font-size:16px;margin:12px 0 8px}.mc-body table{font-size:12px}.mc-body th{font-size:12px}.mc-body td,.mc-body th{padding:6px 8px;height:33px}.mc-body .wc-summary{display:block}.rc-page .mc-body .wc-summary>button{float:right;margin-top:3px;font-size:11px}.mc-body .wc-summary>p{padding:0;font-size:13px}.mc-auto-tag{font-size:11px;background:#e8f8f8;color:#008b8b;padding:2px 5px;display:inline-block;margin-left:5px}.rc-page .mc-link{border:0;background:none;padding:0;font-size:12px;margin-left:8px}.mc-body .mc-coordination th{width:auto}.mc-body .mc-coordination th:last-child{width:36%}.mc-boundary{grid-column:1/-1;margin:0!important}.mc-body .wc-table-scroll{min-width:0}.mc-page .wc-footer{margin-top:10px}.mc-page .wc-auto>.rc-amber svg{background:transparent;color:#ab7216;padding:0}.mc-page .wc-plan{min-height:46px}.mc-page .wc-plan p{font-size:13px}
+@media(max-width:1500px){.mc-body{grid-template-columns:1fr;gap:0}.mc-body>div:nth-child(2){border-left:0;padding-left:0}.mc-highlights{grid-template-columns:1fr 1fr}.mc-highlights>div:first-child{grid-column:1/-1;border-right:0;border-bottom:1px solid var(--gb-line);padding-bottom:10px;margin-bottom:10px}.mc-page .wc-layout{grid-template-columns:190px minmax(0,1fr)}}
+@media(max-width:700px){.mc-page .wc-layout{grid-template-columns:1fr}.mc-highlights{padding:10px 4px}.mc-highlights>div,.rc-page .mc-highlights>button{padding:0 7px;gap:6px}.mc-highlights h4{font-size:12px}.mc-highlights svg{width:25px;height:25px;padding:5px}.mc-coverage{grid-template-columns:repeat(5,minmax(0,1fr))}.rc-page .mc-coverage button{font-size:10px;padding:8px 2px}.mc-body table{min-width:440px}.mc-body h3{font-size:16px}.rc-page .mc-coverage-title button{margin-left:0}.mc-body .mc-boundary{font-size:11px}.mc-page .wc-list>button{min-width:150px}}
+.rc-page .mc-highlights>button svg{width:32px;height:32px;padding:7px;flex-shrink:0}
+@media(max-width:700px){.rc-page .mc-highlights>button svg{width:25px;height:25px;padding:5px}}
+.mc-body>div{min-width:0}.mc-body .wc-boundary{white-space:normal;overflow-wrap:anywhere}
+
+/* Monthly reference polish: clearer hierarchy, balanced summary and report columns. */
+.mc-page .wc-document{padding:16px 20px 0}
+.mc-page .wc-document h2{font-size:25px;font-weight:750;letter-spacing:.1px}
+.mc-page .wc-document>header p{font-size:13px;line-height:1.5;margin-top:5px}
+.mc-page .mc-cutoff{font-size:12px!important}
+.mc-page .wc-auto{min-height:40px;margin-top:2px}
+.mc-highlights{padding:14px 8px;margin:9px 0 12px;background:linear-gradient(90deg,#fff,#fbfdff);min-height:74px}
+.mc-highlights h4{font-size:14px;font-weight:650;line-height:1.4}
+.mc-highlights p{font-size:13px;line-height:1.6}
+.mc-highlights section{min-width:0}
+.mc-highlights>div,.rc-page .mc-highlights>button{gap:10px}
+.mc-highlights>div svg,.rc-page .mc-highlights>button svg{width:38px;height:38px;padding:9px}
+.rc-page .mc-highlights>button:hover{background:#f2f8ff}
+.mc-coverage-title{margin:10px 0 7px;gap:6px;line-height:1.5}
+.mc-coverage-title span{font-size:12px}
+.rc-page .mc-coverage button{padding:10px 5px;min-height:59px;font-size:12px;position:relative}
+.mc-coverage button b{display:flex;justify-content:center;align-items:center;gap:6px;line-height:1.5}
+.mc-coverage button b:before{content:'';width:7px;height:7px;border-radius:50%;background:#9eafc5;flex-shrink:0}
+.mc-coverage .mc-active b:before{background:#0780ff}
+.rc-page .mc-coverage .mc-active{background:linear-gradient(90deg,#e8f4ff,#dceeff)}
+.mc-page .rc-doc-tabs{margin-top:3px}
+.mc-body{column-gap:24px;padding-top:7px}
+.mc-body>div:nth-child(2){padding-left:18px}
+.mc-body h3{font-size:17px;line-height:1.4;margin:12px 0 8px}
+.mc-body p{font-size:13px;line-height:1.7}
+.mc-body table,.mc-body th{font-size:13px;line-height:1.55}
+.mc-body td,.mc-body th{padding:6px 8px;height:33px;vertical-align:middle}
+.mc-body table:first-of-type th:first-child{width:24%}
+.mc-body table:first-of-type th:nth-child(2){width:29%}
+.mc-body table:first-of-type th:nth-child(3){width:28%}
+.mc-body table.mc-coordination th{width:23%}
+.mc-body table.mc-coordination th:nth-child(3){width:17%}
+.mc-body table.mc-coordination th:last-child{width:37%}
+.mc-body .wc-summary{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px}
+.mc-body .wc-summary h3{margin-bottom:5px}
+.rc-page .mc-body .wc-summary>button{float:none;align-self:center;margin-top:8px;padding:2px 6px;border-radius:3px;background:#e4f7f2;color:#008c88;font-size:11px}
+.mc-body .wc-summary>p{flex-basis:100%;margin:0}
+.mc-auto-tag{border-radius:3px;background:#e9f3ff;color:#0864bf}
+.mc-page .wc-plan{min-height:45px;padding:10px;line-height:1.6}
+.mc-page .wc-footer{padding:11px 0;margin-top:8px}
+.mc-page .wc-footer>p{justify-self:end;margin:0;text-align:right}
+.mc-page .wc-list h4{font-size:15px;font-weight:650}
+@media(min-width:1400px){.mc-body{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 24px}.mc-body>div:nth-child(2){border-left:1px solid var(--gb-line);padding-left:18px}.mc-highlights{grid-template-columns:1.2fr 1fr 1fr}.mc-highlights>div:first-child{grid-column:auto;border-bottom:0;border-right:1px solid var(--gb-line);padding:0 12px;margin:0}.mc-page .wc-layout{grid-template-columns:220px minmax(0,1fr)}}
+@media(max-width:1399px){.mc-body>div:nth-child(2){padding-left:0}.mc-highlights h4{font-size:13px}.mc-highlights p{font-size:12px}.mc-page .wc-document{padding:16px 14px 0}}
+@media(max-width:700px){.mc-page .wc-document{padding:14px 12px 0}.mc-page .wc-document h2{font-size:22px;line-height:1.5}.mc-page .wc-document>header{gap:7px}.mc-highlights{padding:10px 4px}.mc-highlights>div svg,.rc-page .mc-highlights>button svg{width:30px;height:30px;padding:7px}.mc-highlights>div,.rc-page .mc-highlights>button{padding:0 6px;gap:7px}.mc-highlights>div:first-child{padding-bottom:10px}.mc-highlights h4{font-size:12px}.mc-highlights p{font-size:12px}.rc-page .mc-coverage button{font-size:10px;padding:8px 2px;min-height:60px}.mc-coverage button b{gap:3px;font-size:10px;flex-wrap:wrap}.mc-coverage button b:before{width:5px;height:5px}.mc-body h3{font-size:16px}.mc-body table,.mc-body th{font-size:12px}.mc-page .wc-footer>p{justify-self:start;text-align:left}.mc-page .wc-actions>button{min-height:38px}}

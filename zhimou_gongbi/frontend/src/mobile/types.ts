@@ -94,6 +94,7 @@ export interface QueuedFile {
 }
 
 export interface QueuedUpload {
+  confirmedFiles?: {index:number;image:SiteImage}[]
   id: string
   createdAt: string
   /** 采集账号：续传时必须与当前登录账号一致，否则不允许用当前身份上传 */

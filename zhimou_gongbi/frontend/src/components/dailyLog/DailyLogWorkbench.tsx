@@ -121,6 +121,13 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
   const { user, token, canCreateRecords, canReview } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+  useEffect(() => {
+    const field = new URLSearchParams(location.search).get('focus_field')
+    if (!field || !['quantity_done','next_day_plan','work_task_id','personnel'].includes(field)) return
+    const timer = window.setTimeout(() => { const element = document.getElementById(`daily-field-${field}`); element?.scrollIntoView({ block: 'center', behavior: 'smooth' }); element?.focus() }, 250)
+    return () => window.clearTimeout(timer)
+  }, [location.search, log.id])
+
   const { currentProject, projectKey } = useProject()
   const { showSnackbar, setUnsavedChanges } = useUIContext()
   const fileRef = useRef<HTMLInputElement>(null)
@@ -542,7 +549,7 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
         onChange={(_, value) => { setData(d => ({ ...d, crew: value || '' })); setDirty(true) }}
         onInputChange={(_, value, reason) => { if (reason === 'input' || reason === 'clear') { setData(d => ({ ...d, crew: value })); setDirty(true) } }}
         renderInput={params => <TextField {...params} label="施工班组" placeholder="自由填写或选择项目候选" />} /> : canEdit ? <TextField disabled={editBusy || !!draftNotice} fullWidth multiline={field.rows > 1} minRows={field.rows} maxRows={7}
-        inputProps={{ 'aria-label': field.label }} value={data[field.key] || ''}
+        id={`daily-field-${field.key}`} inputProps={{ 'aria-label': field.label }} value={data[field.key] || ''}
         onChange={e => { setData(d => ({ ...d, [field.key]: e.target.value })); setDirty(true) }}
         placeholder={`填写${field.label}`} />
         : <Typography sx={{ fontSize: 14, lineHeight: 1.9, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: data[field.key] ? 'text.primary' : 'text.secondary' }}>{data[field.key] || '未记录'}</Typography>}
@@ -593,7 +600,7 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
           <Typography component="h2" sx={{ fontSize: 18, fontWeight: 700, mb: 0.5 }}>{log.construction_part || log.workpoint_name || '当日施工记录'}</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>{canEdit ? '先选择施工任务，再核对完成数量与施工内容。AI 建议需由你核实。' : '以下为已保存的施工内容与数量，影像可在右侧对照。'}</Typography>
           <Stack spacing={1} sx={{ mb: 2.5 }}>
-            {canEdit ? <TextField select label="本次施工任务" SelectProps={{ inputProps: { 'aria-label': '本次施工任务' } }} value={data.work_task_id || ''} disabled={editBusy || !!draftNotice || tasksLoading || !!tasksError}
+            {canEdit ? <TextField id="daily-field-work_task_id" select label="本次施工任务" SelectProps={{ inputProps: { 'aria-label': '本次施工任务' } }} value={data.work_task_id || ''} disabled={editBusy || !!draftNotice || tasksLoading || !!tasksError}
               onChange={e => { setData(d => ({ ...d, work_task_id: e.target.value })); setDirty(true) }} helperText="任务只决定事实归属，选择后不会改写已填的数量、单位或产值。">
               <MenuItem value="">未关联施工任务</MenuItem>
               {data.work_task_id && !tasks.some(task => task.id === data.work_task_id) && <MenuItem value={data.work_task_id} disabled>原绑定任务未找到，请核对</MenuItem>}
@@ -614,7 +621,7 @@ const DailyLogWorkbench: React.FC<Props> = ({ log, onSaved, onStatusChange }) =>
             <Typography component="h3" sx={{ fontSize: 13, fontWeight: 700, mb: 1.5 }}>完成数量与投入</Typography>
             <Grid container spacing={2}>
               {STRUCTURED.map(f => <Grid item xs={6} md={4} key={f.key}>
-                {canEdit ? <TextField disabled={editBusy || !!draftNotice} fullWidth type="number" label={f.label} value={data[f.key] ?? ''}
+                {canEdit ? <TextField disabled={editBusy || !!draftNotice} fullWidth id={`daily-field-${f.key}`} type="number" label={f.label} value={data[f.key] ?? ''}
                   onChange={e => { setData(d => ({ ...d, [f.key]: e.target.value })); setDirty(true) }}
                   InputProps={{ endAdornment: f.unit ? <Typography variant="caption">{f.unit}</Typography> : undefined }} />
                   : <Box><Typography variant="caption" color="text.secondary">{f.label}</Typography><Typography sx={{ fontSize: 19, fontWeight: 600, fontVariantNumeric: 'tabular-nums', mt: 0.5 }}>{data[f.key] === '' || data[f.key] == null ? '未记录' : f.money ? formatYuan(Number(data[f.key])) : `${data[f.key]} ${f.key === 'quantity_done' ? data.quantity_unit || '' : f.unit || ''}`}</Typography></Box>}

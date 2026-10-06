@@ -1,12 +1,12 @@
 {
-  "name": "智眸·工笔现场采集",
-  "short_name": "智眸采集",
-  "description": "施工现场影像采集、定位与弱网续传",
+  "name": "智眸·工笔手机工作入口",
+  "short_name": "智眸工笔",
+  "description": "现场待办、影像采集、语音录入、日报与问题办理",
   "start_url": "/mobile/",
   "scope": "/mobile/",
   "display": "standalone",
   "background_color": "#f3f5f7",
-  "theme_color": "#005bac",
+  "theme_color": "#006bff",
   "orientation": "portrait-primary",
   "icons": [
     {

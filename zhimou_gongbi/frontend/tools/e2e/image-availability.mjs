@@ -50,7 +50,7 @@ async function run(name, options, action) {
   const page=await context.newPage();page.setDefaultTimeout(baseline?2000:10000);page.on('pageerror',e=>state.pageErrors.push(e.message))
   let error
   try{
-    await page.goto(base+'/images');await page.getByText(images[0].original_filename,{exact:true}).waitFor()
+    await page.goto(base+'/images?mode=real');await page.getByText(images[0].original_filename,{exact:true}).waitFor()
     await action({page,state,release,context})
     assert.deepEqual(state.writes,[]);assert.deepEqual(state.unexpected,[]);assert.deepEqual(state.external,[]);assert.deepEqual(state.pageErrors,[])
   }catch(e){error=e}

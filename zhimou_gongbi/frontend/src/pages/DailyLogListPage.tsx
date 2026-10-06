@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Alert, Box, Button, CircularProgress, Pagination, Paper, Stack, Typography } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import { useSearchParams, useNavigate } from 'react-router-dom'
+import ReportCenterDemo from '../components/reports/ReportCenterDemo'
 import PageHeader from '../components/common/PageHeader'
 import DailyLogTable from '../components/dailyLog/DailyLogTable'
 import { dailyLogsApi } from '../api/dailyLogs'
@@ -9,7 +10,7 @@ import { useProject } from '../store/ProjectContext'
 import { useAuth } from '../hooks/useAuth'
 import type { DailyLog } from '../types'
 
-const DailyLogListPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
+const RealDailyLogListPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { currentProject } = useProject()
   const { canReview, canCreateRecords } = useAuth()
   const navigate = useNavigate()
@@ -66,4 +67,9 @@ const DailyLogListPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }
   </Box>
 }
 
+const DailyLogListPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
+  const [params, setParams] = useSearchParams()
+  const real = embedded || params.get('mode') === 'real' || ['status','from','date','workpoint_id'].some(key => params.has(key))
+  return real ? <>{!embedded && <Button size="small" sx={{ mb: 1 }} onClick={() => setParams({ mode: 'demo' })}>返回模拟展示</Button>}<RealDailyLogListPage embedded={embedded}/></> : <ReportCenterDemo onReal={() => setParams({ mode: 'real' })}/>
+}
 export default DailyLogListPage
