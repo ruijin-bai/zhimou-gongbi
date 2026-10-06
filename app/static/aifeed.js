@@ -109,23 +109,71 @@ const AiFeed = {
   },
 };
 
-// 全站常驻“问工笔”：港湾侧岗位在任何页面顶部都能直接提问，进入问数页自动发送
-// 聚焦时下拉示例问题：按岗位和项目里真实存在的数据出题（/api/ask/suggest），没有数据就不出
+// 统一 AI 输入框：全站常驻在港湾侧岗位页面顶部，只有这一个输入入口。
+//   提问/问数 → 问工笔（进入问数页自动发送，回答带出处）；指令 → x_cmd.js 的动作卡（须点“确认执行”才生效）；
+//   纪要 → x_cmd.js 的纪要整理（行动项逐条确认）。意图由 /api/ai/intent 判断（规则优先，拿不准再问轻量模型），
+//   仍不确定时列出可点选的意图让人选，绝不猜着执行。右侧小切换可手动指定（自动/问/指令/纪要）。
+// 聚焦且为空时下拉示例问题：按岗位和项目里真实存在的数据出题（/api/ask/suggest），没有数据就不出。
+// 指令/纪要的面板由 x_cmd.js 通过 EXT.slot("askbar") 渲染，经 AI_INPUT.req 接收请求。
+const AI_INPUT = reactive({ req: null, seq: 0, commander: () => false });
+
+const INTENT_HINT = { ask: "查数据、问原因，回答附出处", cmd: "生成派单/催办动作卡，确认后才执行", minutes: "整理成纪要和行动项，逐条确认后记入" };
+
 const AskBar = {
+  components: { VoiceButton },
   template: `<div class="askbar"><div class="ask-wrap"><div class="ask-pill"><span class="ask-ic"><ic n="sparkles"></ic></span>
-    <input class="ask-in" v-model="q" @keyup.enter="send" @focus="show = true" @blur="hide" @keyup.esc="show = false" placeholder="问工笔：上周关键作业滞后原因" aria-label="问工笔">
-    <button class="ask-go" :disabled="!q.trim()" @click="send" aria-label="提问"><ic n="arrow-up"></ic></button></div>
+    <textarea ref="in" class="ask-in" rows="1" v-model="q" maxlength="12000" @input="grow" @keydown.enter="onEnter" @focus="show = true" @blur="hide" @keyup.esc="esc"
+      :placeholder="ph" aria-label="问工笔、下指令或记纪要"></textarea>
+    <select class="ask-mode" v-if="cmdr" v-model="mode" title="输入类型：默认由 AI 判断，也可手动指定" aria-label="输入类型">
+      <option value="auto">自动</option><option value="ask">问</option><option value="cmd">指令</option><option value="minutes">纪要</option></select>
+    <voice-button @text="onVoice"></voice-button>
+    <button class="ask-go" :disabled="!q.trim() || busy" @click="send()" aria-label="发送"><ic n="arrow-up"></ic></button></div>
     <div class="ask-sug" v-if="show && !q.trim() && items.length" role="listbox" aria-label="示例问题">
       <div class="tiny muted ask-sug-h">试试问</div>
-      <button class="ask-sug-i" v-for="s in items" :key="s.q" role="option" @mousedown.prevent="pick(s.q)"><span>{{ s.q }}</span><small class="muted">{{ s.why }}</small></button></div></div></div>`,
-  data: () => ({ q: "", show: false, items: [], loaded: false }),
+      <button class="ask-sug-i" v-for="s in items" :key="s.q" role="option" @mousedown.prevent="pick(s.q)"><span>{{ s.q }}</span><small class="muted">{{ s.why }}</small></button></div>
+    <div class="ask-sug ask-choice" v-if="choice" role="listbox" aria-label="请选择意图">
+      <div class="tiny muted ask-sug-h">{{ choice.reason }}，这句话想做什么？</div>
+      <button class="ask-sug-i" v-for="o in choice.options" :key="o.intent" role="option" @mousedown.prevent="send(o.intent)"><span>{{ o.label }}</span><small class="muted">{{ hint(o.intent) }}</small></button>
+      <button class="ask-sug-i" @mousedown.prevent="choice = null"><span class="muted">取消，继续编辑</span></button></div></div></div>`,
+  data: () => ({ q: "", show: false, items: [], loaded: false, mode: "auto", busy: false, choice: null }),
+  computed: {
+    cmdr() { return !!AI_INPUT.commander(); },
+    ph() {
+      if (!this.cmdr) return "问工笔：上周关键作业滞后原因";
+      return { auto: "问数、派单催办，或粘贴会议纪要", ask: "问工笔：上周关键作业滞后原因", cmd: "指令：3#墩钢筋整改派给乙分包李工，明日下班前", minutes: "粘贴或口述例会内容，整理为纪要和行动项" }[this.mode];
+    },
+  },
+  watch: { q() { this.choice = null; } },
   async mounted() {
     try { this.items = (await GET("/api/ask/suggest")).items || []; } catch (e) { this.items = []; }
     this.loaded = true;
   },
   methods: {
+    hint: (i) => INTENT_HINT[i] || "",
     hide() { setTimeout(() => { this.show = false; }, 120); },
-    pick(q) { this.q = q; this.show = false; this.send(); },
-    send() { const q = this.q.trim(); if (!q) return; this.q = ""; this.show = false; go("agents", { tab: "ask", q }); },
+    esc() { this.show = false; this.choice = null; },
+    grow() { const el = this.$refs.in; if (!el) return; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 150) + "px"; },
+    pick(q) { this.q = q; this.show = false; this.send("ask"); },
+    onEnter(e) { if (e.shiftKey || e.isComposing) return; e.preventDefault(); this.send(); },
+    onVoice(t) { this.q = (this.q ? this.q + "\n" : "") + t; this.$nextTick(() => { this.grow(); this.send(); }); },
+    async send(force) {
+      const t = this.q.trim(); if (!t || this.busy) return;
+      this.choice = null; this.show = false;
+      let intent = force || (this.cmdr && this.mode !== "auto" ? this.mode : "");
+      if (!intent) {
+        if (!this.cmdr) intent = "ask";
+        else {
+          this.busy = true;
+          try { const r = await POST("/api/ai/intent", { text: t }); if (r.confident) intent = r.intent; else { this.choice = r; return; } }
+          catch (e) { toast(e.message, true); return; } finally { this.busy = false; }
+        }
+      }
+      this.dispatch(this.cmdr ? intent : "ask", t);
+    },
+    dispatch(intent, t) {
+      this.q = ""; this.mode = "auto"; this.$nextTick(this.grow);
+      if (intent === "ask") go("agents", { tab: "ask", q: t });
+      else AI_INPUT.req = { kind: intent, text: t, key: ++AI_INPUT.seq };
+    },
   },
 };

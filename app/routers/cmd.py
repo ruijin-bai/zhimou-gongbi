@@ -49,6 +49,10 @@ class ParseIn(BaseModel):
     text: str = Field(max_length=2000)
 
 
+class IntentIn(BaseModel):
+    text: str = Field(max_length=12000)
+
+
 class ExecIn(BaseModel):
     type: str = Field(max_length=20)
     finding_id: int | None = None
@@ -84,6 +88,11 @@ def register(app) -> None:
     @app.post("/api/cmd/parse")
     def cmd_parse(body: ParseIn, user=Depends(M.current_user), conn=Depends(M.db)):
         return M._guard(svc.parse_command, conn, user, body.text)
+
+    @app.post("/api/ai/intent")
+    def ai_intent(body: IntentIn, user=Depends(M.current_user), conn=Depends(M.db)):
+        """统一输入框：判断一句话是提问、指令还是纪要。只判断，不执行任何动作。"""
+        return M._guard(svc.classify_intent, conn, user, body.text)
 
     @app.get("/api/cmd/findings")
     def cmd_findings(q: str = "", user=Depends(M.current_user), conn=Depends(M.db)):
