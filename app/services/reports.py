@@ -66,10 +66,17 @@ def build_facts(conn, project_id: int, start: str, end: str) -> dict:
         for i in c.get("issues", []):
             issues.append({"log_id": lg["id"], "date": lg["log_date"], "author": lg["author"], **{k: i.get(k, "") for k in ("type", "severity", "desc", "measure", "activity_code")}})
 
-    for r in all_(conn, """SELECT lp.* FROM log_progress lp JOIN logs l ON l.id=lp.log_id WHERE lp.project_id=? AND l.status IN ('submitted','approved')
-                          AND lp.log_date BETWEEN ? AND ? ORDER BY lp.log_date, lp.id""", (project_id, start, end)):
+    # 自报 = 日志待审核；核定 = 港湾已审核；失效（退回）行不计。合计 = 自报 + 核定，口径不变
+    qty_by: dict[str, dict[str, dict[str, float]]] = {"self": defaultdict(lambda: defaultdict(float)), "approved": defaultdict(lambda: defaultdict(float))}
+    prog_logs: dict[str, dict[str, list[int]]] = {"self": defaultdict(list), "approved": defaultdict(list)}
+    for r in all_(conn, """SELECT lp.*, l.status lstatus FROM log_progress lp JOIN logs l ON l.id=lp.log_id WHERE lp.project_id=? AND l.status IN ('submitted','approved')
+                          AND lp.voided_at IS NULL AND lp.log_date BETWEEN ? AND ? ORDER BY lp.log_date, lp.id""", (project_id, start, end)):
+        tk = "approved" if r["lstatus"] == "approved" else "self"
         if r["qty"] is not None:
             qty[r["activity_code"]][r["unit"] or ""] += r["qty"]
+            qty_by[tk][r["activity_code"]][r["unit"] or ""] += r["qty"]
+        if r["log_id"] not in prog_logs[tk][r["activity_code"]]:
+            prog_logs[tk][r["activity_code"]].append(r["log_id"])
         if r["pct"] is not None:
             last_pct[r["activity_code"]] = r["pct"]
     end_day = date.fromisoformat(end)
@@ -79,7 +86,10 @@ def build_facts(conn, project_id: int, start: str, end: str) -> dict:
         a = acts.get(code, {})
         plan = round(planned_pct(a, min(end_day, date.today()), dd), 1) if a and dd else None
         endp = last_pct.get(code)
-        progress.append({"code": code, "name": a.get("name", "（不在当前计划）"), "qty": [{"qty": round(v, 2), "unit": u} for u, v in qty[code].items()],
+        progress.append({"code": code, "name": a.get("name", "（不在当前计划）"),
+                         "qty": [{"qty": round(v, 2), "unit": u, "self": round(qty_by["self"][code].get(u, 0.0), 2),
+                                  "approved": round(qty_by["approved"][code].get(u, 0.0), 2)} for u, v in qty[code].items()],
+                         "log_ids_self": prog_logs["self"].get(code, []), "log_ids_approved": prog_logs["approved"].get(code, []),
                          "end_pct": endp, "plan_pct": plan, "gap": round(endp - plan, 1) if endp is not None and plan is not None else None,
                          "critical": bool(a.get("is_critical"))})
     alerts = all_(conn, """SELECT id, level, title, status FROM alerts WHERE project_id=? AND substr(last_detected,1,10)>=? AND substr(first_detected,1,10)<=?
@@ -163,17 +173,30 @@ def generate(conn, project_id: int, user: dict, kind: str, ref: str | None) -> d
     return one(conn, "SELECT * FROM reports WHERE id=?", (rid,))
 
 
+def _split_text(qty: list[dict], key: str) -> str:
+    """某一层（self/approved）的完成量文字；没有这一层的数量写“0”，没有任何数量写“—”。旧报表事实里没有拆分字段，写“—”不补零。"""
+    if not qty:
+        return "—"
+    if any(key not in q for q in qty):
+        return "—"
+    return "、".join(f"{q[key]:g}{q['unit']}" for q in qty)
+
+
 def table_rows(facts: dict, name: str) -> tuple[list[str], list[list]]:
     g = lambda v: "未知" if v is None else f"{v:g}"  # noqa: E731
     if name == "progress":
-        return (["作业代码", "作业名称", "本期完成量", "期末累计%", "期末计划%", "偏差"],
-                [[x["code"], x["name"], "、".join(f"{q['qty']:g}{q['unit']}" for q in x["qty"]) or "—", g(x["end_pct"]), g(x["plan_pct"]), g(x["gap"])] for x in facts["progress"]])
+        return (["作业代码", "作业名称", "本期完成量（合计）", "其中分包自报", "其中港湾核定", "期末累计%", "期末计划%", "偏差"],
+                [[x["code"], x["name"], "、".join(f"{q['qty']:g}{q['unit']}" for q in x["qty"]) or "—", _split_text(x["qty"], "self"), _split_text(x["qty"], "approved"),
+                  g(x["end_pct"]), g(x["plan_pct"]), g(x["gap"])] for x in facts["progress"]])
     if name == "milestones":
         return (["节点", "P6日期", "预测", "P80", "按期概率"],
                 [[f"{m['code']} {m['name']}", m["p6_date"], m["forecast"], m["p80"], f"{m['prob_pct']}%" if m["prob_pct"] is not None else "—"] for m in facts.get("milestones", [])])
     if name == "output":
         o = facts.get("output") or {}
-        return (["作业", "清单", "工程量", "产值"], [[f"{a['activity_code']} {a['name']}", a["boq"], f"{a['qty']:g}{a['unit']}", f"{a['value']:,.2f}"] for a in o.get("by_activity", [])])
+        return (["作业", "清单", "工程量（合计）", "分包自报 / 港湾核定", "内部产值统计（非计量认证）", "其中自报 / 核定"],
+                [[f"{a['activity_code']} {a['name']}", a["boq"], f"{a['qty']:g}{a['unit']}",
+                  f"{a['qty_self']:g} / {a['qty_approved']:g}{a['unit']}" if "qty_self" in a else "—", f"{a['value']:,.2f}",
+                  f"{a['value_self']:,.2f} / {a['value_approved']:,.2f}" if "value_self" in a else "—"] for a in o.get("by_activity", [])])
     if name == "safety":
         s = facts.get("safety") or {}
         return (["类别", "数量"], [[k, v] for k, v in (s.get("by_category") or {}).items()])
@@ -233,6 +256,8 @@ def to_docx(report: dict) -> Path:
     doc.add_heading("附：数据来源说明", level=1)
     doc.add_paragraph("表格数字由系统从技术员确认提交的施工日志及 P6 计划自动统计；文字部分由中国交建交融大模型起草，经项目部审核。"
                       f"引用编号 L 为施工日志编号（共 {len(facts['logs']['ids'])} 份），W 为进度预警编号。")
+    doc.add_paragraph("工程量分两层：分包自报＝技术员已提交、待港湾审核的数量；港湾核定＝港湾已审核通过的数量；二者相加为合计。"
+                      "被退回的数量不计入。产值为内部产值统计（非计量认证），不是业主计量或结算金额。")
     guard = loads(report["number_check_json"], [])
     if guard:
         nums = [x["number"] for x in guard if x.get("number")]

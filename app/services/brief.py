@@ -62,6 +62,8 @@ def kpis(conn, project_id: int, day: date) -> dict:
                    "resolved": safety["resolved"] or 0, "total": safety["total"] or 0},
         "milestone": next_ms, "project_finish": (fc or {}).get("project_finish"), "forecast_at": (fc or {}).get("created_at"),
         "output": {"week": wk.get("record_actual") if wk.get("record_actual") is not None else wk.get("system"),
+                   "week_source": "record" if wk.get("record_actual") is not None else ("system" if wk.get("system") is not None else None),
+                   "week_self": wk.get("system_self"), "week_approved": wk.get("system_approved"),
                    "week_planned": wk.get("planned"), "prev_week": prev.get("record_actual") if prev.get("record_actual") is not None else prev.get("system"),
                    "currency": ov["currency"], "month_forecast": ov["month_forecast"]},
         "p6": {"data_date": imp["data_date"], "file": imp["file_name"]} if imp else None,

@@ -202,3 +202,13 @@ textarea.ask-in { resize: none; font: inherit; font-size: 15px; line-height: 22p
 .cmd-src { margin: 4px 0 2px; padding: 6px 10px; background: var(--brand-soft); border-radius: 6px; color: var(--ink2); }
 @media (max-width: 760px) { .askrow > .askbar { flex-basis: 100%; } .ask-mode { font-size: 12px; } }
 .askrow .cmd-panel { max-height: calc(100vh - 110px); overflow-y: auto; }
+
+/* 工程量可信分级小标签：核定=绿，自报=蓝灰（只表示“谁认的”，合计口径不变） */
+.trust-tag { display: inline-block; padding: 0 6px; margin-right: 4px; border-radius: 4px; font-size: 11px; line-height: 17px; font-weight: 500; vertical-align: 1px; white-space: nowrap; }
+.trust-tag.self { background: #e7edf4; color: #46607a; }
+.trust-tag.appr { background: var(--green-soft); color: var(--green); }
+.trust-tag.link { cursor: pointer; }
+.trust-split { display: inline-flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; }
+.trust-split .ts-i { white-space: nowrap; }
+.trust-box { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm, 6px); background: var(--panel); }
+.trust-note { margin-top: 6px; }

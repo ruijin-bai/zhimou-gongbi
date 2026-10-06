@@ -430,6 +430,7 @@ def log_view(conn, row: dict, viewer: dict) -> dict:
         "activities": [{"code": a["code"], "name": a["name"], "wbs_path": a["wbs_path"], "is_critical": a["is_critical"],
                         "early_start": a["early_start"], "early_finish": a["early_finish"]} for a in window],
         "period": row["period"], "period_end": row["period_end"], "auto": bool(row["auto"]),
+        "progress_rows": log_svc.progress_rows_of(conn, row["id"]),  # 已计入的工程量 + 已退回失效的原数量（留痕）
         "days": log_svc.week_days(conn, row) if row["period"] == "week" else None,
         "notes": [{"id": n["id"], "time": n["created_at"][11:16], "text": n["text"], "media": loads(n["media_json"], [])}
                   for n in log_svc.notes_of(conn, row["project_id"], row["author_id"], row["log_date"])] if row["period"] == "day" else None,
@@ -659,6 +660,10 @@ def p6_activities(q: str = "", only: str = "", user=Depends(viewer), conn=Depend
         items.append({**{k: a[k] for k in ("code", "name", "wbs_path", "status", "early_start", "early_finish", "act_start", "act_finish",
                                            "total_float_d", "phys_pct", "is_critical", "is_milestone", "orig_dur_d")},
                       "log_pct": st.get("pct"), "log_pct_date": st.get("pct_date"), "log_qty": round(st["qty"], 2) if st.get("qty") else None,
+                      "log_qty_self": round(st["qty_self"], 2) if st.get("qty_self") else None,
+                      "log_qty_approved": round(st["qty_approved"], 2) if st.get("qty_approved") else None,
+                      "log_ids_self": st.get("log_ids_self", []), "log_ids_approved": st.get("log_ids_approved", []),
+                      "log_trust": log_svc.trust_label(st),
                       "log_unit": st.get("unit"), "reports": st.get("reports", 0), "plan_pct": round(plan, 1) if plan is not None else None,
                       "level": r["level"] if r else None, "slip": r["facts"].get("slip_days") if r else None})
         if len(items) >= 800:
@@ -680,8 +685,10 @@ def p6_export(user=Depends(need("progress_ops")), conn=Depends(db)):
     wb = Workbook()
     ws = wb.active
     ws.title = "TASK"
-    ws.append(["task_code", "task_name", "act_start_date", "act_end_date", "phys_complete_pct", "日报最新日期", "数据日期后累计量", "单位", "依据日报数"])
-    ws.append(["作业代码", "作业名称", "实际开始", "实际完成", "实物完成%", "日报最新日期", "累计量", "单位", "日报份数"])
+    ws.append(["task_code", "task_name", "act_start_date", "act_end_date", "phys_complete_pct", "日报最新日期", "数据日期后累计量", "单位", "依据日报数",
+               "qty_self", "qty_approved", "approval_status"])
+    ws.append(["作业代码", "作业名称", "实际开始", "实际完成", "实物完成%", "日报最新日期", "累计量", "单位", "日报份数",
+               "其中分包自报", "其中港湾核定", "核定状态"])
     for code, st in sorted(state.items()):
         a = acts.get(code)
         if not a:
@@ -689,7 +696,8 @@ def p6_export(user=Depends(need("progress_ops")), conn=Depends(db)):
         act_start = a["act_start"] or st["first_date"]
         act_end = st["pct_date"] if st.get("pct") is not None and st["pct"] >= 100 else None
         ws.append([code, a["name"], act_start, act_end, st.get("pct"), st["last_date"], round(st["qty"], 2) if st["qty"] else None,
-                   st["unit"], st["reports"]])
+                   st["unit"], st["reports"], round(st["qty_self"], 2) or None, round(st["qty_approved"], 2) or None,
+                   log_svc.trust_label(st)])
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)

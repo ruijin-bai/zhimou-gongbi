@@ -78,14 +78,15 @@ def build_prompt(facts: dict) -> str:
          "\n【统计事实】作业进度（代码 名称：本期完成量；期末累计%；期末计划%；偏差百分点）"]
     for p in facts["progress"]:
         qty = "、".join(f"{q['qty']:g}{q['unit']}" for q in p["qty"]) or "未填量"
-        L.append(f"{p['code']} {p['name']}：{qty}；累计{g(p['end_pct'])}%；计划{g(p['plan_pct'])}%；偏差{g(p['gap'])}")
+        split = "".join(f"（其中分包自报{q['self']:g}、港湾核定{q['approved']:g}{q['unit']}）" for q in p["qty"] if "self" in q)
+        L.append(f"{p['code']} {p['name']}：{qty}{split}；累计{g(p['end_pct'])}%；计划{g(p['plan_pct'])}%；偏差{g(p['gap'])}")
     if facts.get("milestones"):
         L.append("关键节点预测（代码 名称 P6日期 预测日期 P80日期 按期概率%）：")
         for m in facts["milestones"]:
             L.append(f"{m['code']} {m['name']} {m['p6_date']} {m['forecast']} {m['p80']} {g(m['prob_pct'])}")
     o = facts.get("output") or {}
     if o.get("total") is not None:
-        L.append(f"产值（{o.get('currency') or '本币'}）：系统统计{g(o.get('total'))}；记录实际{g(o.get('record_actual'))}；计划{g(o.get('planned'))}；"
+        L.append(f"产值（{o.get('currency') or '本币'}）：系统统计{g(o.get('total'))}（内部产值统计，非计量认证；其中分包自报{g(o.get('self_total'))}、港湾核定{g(o.get('approved_total'))}）；记录实际{g(o.get('record_actual'))}；计划{g(o.get('planned'))}；"
                  + "主要作业：" + "；".join(f"{a['activity_code']} {a['name']} {a['value']:g}" for a in o.get("by_activity", [])[:6]))
     s = facts.get("safety") or {}
     L.append(f"安全：发现隐患{s.get('found', 0)}项（高{s.get('high', 0)}），已闭环{s.get('resolved', 0)}项，未闭环{s.get('open', 0)}项。类别："

@@ -121,7 +121,7 @@ def collect(conn, user: dict) -> dict:
     logs = all_(conn, "SELECT * FROM logs WHERE project_id=? AND period='day' AND status<>'returned' ORDER BY log_date, id", (pid,))
     prog_rows = defaultdict(list)
     conf_ids = [lg["id"] for lg in logs if lg["status"] in CONFIRMED]
-    for r in all_(conn, f"SELECT * FROM log_progress WHERE log_id IN ({_in(conf_ids)}) ORDER BY id", conf_ids):
+    for r in all_(conn, f"SELECT * FROM log_progress WHERE voided_at IS NULL AND log_id IN ({_in(conf_ids)}) ORDER BY id", conf_ids):
         prog_rows[r["log_id"]].append(r)
     log_parts: dict[int, list[str]] = {}
     issue_part: dict[tuple, str] = {}

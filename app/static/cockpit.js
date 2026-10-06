@@ -9,7 +9,8 @@ const Cockpit = {
     <div :class="['cp-kpi', ms ? probClass(ms.on_time_prob) : '']"><div class="cp-k-l">下一关键节点 · 按期概率</div><template v-if="ms"><div class="cp-k-name">{{ ms.name }}</div>
       <div class="cp-k-v">{{ probText(ms.on_time_prob) }}</div><div class="cp-k-s">P6 {{ ms.p6_date }} · 预测 {{ ms.forecast }}</div></template><div v-else class="cp-k-v">—</div></div>
     <div class="cp-kpi" v-if="showOutput"><div class="cp-k-l">上周产值</div><div class="cp-k-v">{{ money(d.kpis.output.week, '') }}</div>
-      <div class="cp-k-s">计划 {{ money(d.kpis.output.week_planned, '') }} · 前一周 {{ money(d.kpis.output.prev_week, '') }} {{ d.currency }}</div></div></div>
+      <div class="cp-k-s">计划 {{ money(d.kpis.output.week_planned, '') }} · 前一周 {{ money(d.kpis.output.prev_week, '') }} {{ d.currency }}</div>
+      <div class="cp-k-s" v-if="d.kpis.output.week_source === 'system'"><trust-split :self="d.kpis.output.week_self" :approved="d.kpis.output.week_approved" :fmt="(v) => money(v, '')"></trust-split></div></div></div>
 
   <div class="cp-sec">进度 · 质量 · 安全</div>
   <div class="cp-signals">

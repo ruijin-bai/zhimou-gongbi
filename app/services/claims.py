@@ -120,7 +120,7 @@ def _impact(conn, pid: int, ev: dict, acts: dict) -> dict:
     for code in ev["codes"]:
         a = acts.get(code) or {}
         rows = all_(conn, """SELECT lp.log_date, lp.qty, lp.unit FROM log_progress lp JOIN logs l ON l.id=lp.log_id
-                             WHERE lp.project_id=? AND lp.activity_code=? AND lp.qty IS NOT NULL AND l.status IN ('submitted','approved') AND l.period='day'
+                             WHERE lp.project_id=? AND lp.activity_code=? AND lp.qty IS NOT NULL AND lp.voided_at IS NULL AND l.status IN ('submitted','approved') AND l.period='day'
                              ORDER BY lp.log_date""", (pid, code))
         units = [r["unit"] for r in rows]
         unit = max(set(units), key=units.count) if units else ""

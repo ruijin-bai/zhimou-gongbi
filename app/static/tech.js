@@ -143,6 +143,7 @@ const TechLog = {
   <div class="small muted mb" v-if="isWeek">{{ log.log_date }} ~ {{ log.period_end }} · 汇总本周日志与随手记，提交后回填 P6</div>
   <div class="banner info" v-if="!isWeek && log.auto && weeklyMode">由随手记自动整理，随本周确认一并提交。<a v-if="log.week_log_id" @click="go('log', {id: log.week_log_id})">去本周确认 →</a></div>
   <div class="banner warn" v-if="log.status === 'returned'">审核退回：{{ log.review_note }}</div>
+  <log-progress-trust :log="log"></log-progress-trust>
   <div class="banner warn" v-if="store.me.ai.provider === 'mock'">离线模拟模型：草稿不代表真实识别能力</div>
   <div class="card" v-if="isWeek"><h2>本周记录</h2>
     <div class="readrow row" v-for="(d, i) in log.days" :key="d.date"><span class="chip" :class="d.log_id ? 'blue' : ''">{{ d.log_id ? 'D' + dayRef(d) : '周' + '一二三四五六日'[i] }}</span>

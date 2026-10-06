@@ -342,7 +342,7 @@ def eng_overview(conn, project_id: int) -> dict:
                          "slip": r["facts"].get("slip_days"), "float": r["facts"].get("total_float_d"), "companies": _responsible(acts, members, a["code"])})
     qrows = findings.list_for(conn, project_id, agent="quality", status="active", limit=100)
     qissues = [f for f in qrows if f["kind"] != "qc_reminder"]
-    unmapped = one(conn, """SELECT COUNT(DISTINCT lp.activity_code) n FROM log_progress lp WHERE lp.project_id=? AND NOT EXISTS
+    unmapped = one(conn, """SELECT COUNT(DISTINCT lp.activity_code) n FROM log_progress lp WHERE lp.project_id=? AND lp.voided_at IS NULL AND NOT EXISTS
                             (SELECT 1 FROM boq_map m WHERE m.project_id=lp.project_id AND m.activity_code=lp.activity_code AND m.status='confirmed')""", (project_id,))["n"]
     maps = {r["status"]: r["n"] for r in all_(conn, "SELECT status, COUNT(*) n FROM boq_map WHERE project_id=? GROUP BY status", (project_id,))}
     return {"p6": {"file": imp["file_name"], "data_date": imp["data_date"], "activities": imp["activity_count"], "stale_days": (today - date.fromisoformat(imp["data_date"])).days} if imp else None,

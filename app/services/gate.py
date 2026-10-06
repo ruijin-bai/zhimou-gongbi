@@ -255,7 +255,7 @@ class Ctx:
             self.preds.setdefault(r["succ_code"], []).append(r)
         self.logmax = {r["activity_code"]: r["m"] for r in all_(
             conn, """SELECT lp.activity_code, MAX(lp.pct) m FROM log_progress lp JOIN logs l ON l.id=lp.log_id
-                     WHERE lp.project_id=? AND l.status IN ('submitted','approved') AND lp.pct IS NOT NULL GROUP BY lp.activity_code""",
+                     WHERE lp.project_id=? AND l.status IN ('submitted','approved') AND lp.voided_at IS NULL AND lp.pct IS NOT NULL GROUP BY lp.activity_code""",
             (project_id,))}
         self.qc: dict[str, list[dict]] = {}
         for f in all_(conn, """SELECT activity_code, status, due_date FROM findings WHERE project_id=? AND agent='quality'

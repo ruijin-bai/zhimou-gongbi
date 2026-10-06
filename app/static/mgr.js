@@ -101,10 +101,12 @@ const OutputPage = {
   template: `<div v-if="o"><sim-banner></sim-banner><div class="row between wrap mb"><h1>产值</h1>
     <button class="btn ai" v-if="can('output_ops')" :disabled="abusy" @click="analyze">{{ abusy ? '分析中' : 'AI 产值分析' }}</button></div>
   <div class="grid g3">
-    <div class="kpi"><div class="v">{{ money(last.value, o.currency) }}</div><div class="l">上周产值（{{ last.src }}）</div></div>
+    <div class="kpi"><div class="v">{{ money(last.value, o.currency) }}</div><div class="l">上周产值（{{ last.src }}）</div>
+      <div class="tiny mt" v-if="last.src === '系统统计' && (last.self || last.approved)"><trust-split :self="last.self" :approved="last.approved" :self-ids="last.selfIds" :approved-ids="last.approvedIds" :fmt="(v) => money(v, '')"></trust-split></div></div>
     <div class="kpi"><div class="v">{{ money(o.month_forecast.forecast, o.currency) }}</div><div class="l">月末预测 · {{ o.month_forecast.note }}</div></div>
     <div class="kpi"><div class="v">{{ o.maps_confirmed }}</div><div class="l">已确认映射 · 待确认 {{ o.maps_suggested }}</div></div></div>
   <div class="card mt"><div class="row between"><h2>近16周产值</h2><span class="tiny muted">优先取周记录，缺失时按日志工程量统计</span></div>
+    <div class="tiny muted">按日志统计的产值分两层：<trust-tag kind="self"></trust-tag>分包提交、待港湾审核；<trust-tag kind="approved"></trust-tag>港湾已审核；合计为两者之和，被退回的不计入。</div>
     <bar-chart :items="bars" :height="180" :fmt="v => money(v, o.currency)"></bar-chart></div>
   <div class="ai-box mt" v-if="o.analysis"><div class="hd">产值分析 · {{ fmtDT(o.analysis.at) }}</div><b>{{ o.analysis.summary }}</b>
     <div class="small mt" v-if="o.analysis.drivers.length">主要作业：{{ o.analysis.drivers.join('；') }}</div>
@@ -114,7 +116,7 @@ const OutputPage = {
       <label class="btn">导入周产值记录<input type="file" accept=".xlsx" hidden @change="imp('records', $event)"></label>
       <button class="btn ai" :disabled="mbusy" @click="suggest">{{ mbusy ? '匹配中' : 'AI 匹配清单' }}</button>
       <button class="btn primary" v-if="suggested.length" @click="setMap(suggested.map(m => m.id), 'confirmed')">全部确认 {{ suggested.length }} 条</button></div>
-    <div class="tiny muted mt">产值 = 确认工程量 × 映射系数 × 单价，为内部统计，不等同业主计量。清单 {{ o.boq_items }} 项。</div>
+    <div class="tiny muted mt">内部产值统计（非计量认证）：产值 = 工程量 × 映射系数 × 单价，不是业主计量或结算金额。清单 {{ o.boq_items }} 项。</div>
     <div class="scroll-x mt" v-if="maps.length"><table class="t"><thead><tr><th>P6 作业</th><th>清单子目</th><th>单位</th><th class="right">单价</th><th>AI 理由</th><th>状态</th><th></th></tr></thead>
       <tbody><tr v-for="m in maps" :key="m.id"><td><b>{{ m.activity_code }}</b> {{ m.activity_name }}</td><td>{{ m.boq_code }} {{ m.boq_name }}</td><td>{{ m.unit }}</td>
         <td class="right">{{ fmtN(m.unit_price, 2) }}</td><td class="tiny muted">{{ m.reason }}</td>
@@ -125,7 +127,11 @@ const OutputPage = {
   data: () => ({ o: null, maps: [], abusy: false, mbusy: false }),
   computed: {
     bars() { return this.o.series.map((w) => ({ label: w.week.slice(5), value: w.record_actual ?? w.system, target: w.planned, muted: w.record_actual === null && w.system !== null, name: w.record_actual !== null ? "记录实际" : "系统统计" })); },
-    last() { const w = this.o.series[this.o.series.length - 2] || {}; return { value: w.record_actual ?? w.system, src: w.record_actual !== null && w.record_actual !== undefined ? "周记录" : "系统统计" }; },
+    last() {
+      const w = this.o.series[this.o.series.length - 2] || {};
+      return { value: w.record_actual ?? w.system, src: w.record_actual !== null && w.record_actual !== undefined ? "周记录" : "系统统计",
+               self: w.system_self, approved: w.system_approved, selfIds: w.log_ids_self || [], approvedIds: w.log_ids_approved || [] };
+    },
     suggested() { return this.maps.filter((m) => m.status === "suggested"); },
   },
   mounted() { this.load(); },

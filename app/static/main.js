@@ -140,5 +140,8 @@ const Root = {
   const app = createApp(Root);
   app.component("template-editor", TemplateEditor);
   app.component("ic", Ic);
+  app.component("trust-tag", TrustTag);
+  app.component("trust-split", TrustSplit);
+  app.component("log-progress-trust", LogProgressTrust);
   app.mount("#app");
 })();

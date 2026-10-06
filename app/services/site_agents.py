@@ -357,7 +357,7 @@ def _dq_checks(conn, lg: dict) -> list[dict]:
         if pr.get("qty") is None:
             continue
         hist = [r["qty"] for r in all_(conn, """SELECT lp.qty FROM log_progress lp JOIN logs l ON l.id=lp.log_id WHERE lp.project_id=?
-                    AND lp.activity_code=? AND lp.unit=? AND lp.log_id<>? AND lp.qty IS NOT NULL AND l.status IN ('submitted','approved')""",
+                    AND lp.activity_code=? AND lp.unit=? AND lp.log_id<>? AND lp.qty IS NOT NULL AND lp.voided_at IS NULL AND l.status IN ('submitted','approved')""",
                     (lg["project_id"], pr["activity_code"], pr.get("unit") or "", lg["id"])) if r["qty"] > 0]
         if len(hist) >= 3 and pr["qty"] > 3 * median(hist):
             add("warn", f"{pr['activity_code']} 今日完成 {pr['qty']:g}{pr.get('unit') or ''}，超过历史日均中位数 {median(hist):g} 的3倍")

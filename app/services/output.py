@@ -1,7 +1,7 @@
 """产值Agent：清单只在后台使用。AI 建立 P6 作业→清单单价映射，商务确认一次；此后按日志工程量自动算产值。
 
 产值 = Σ 日志确认工程量 × 映射系数 × 清单单价（单位一致才计入；不一致或未映射的工程量单列，不补零）。
-这是内部产值统计，不等同于业主计量或结算。
+这是内部产值统计（非计量认证），不是业主计量或结算金额。工程量分两层：分包自报（日志待审核）与港湾核定（日志已审核），合计=两者之和。
 """
 from __future__ import annotations
 
@@ -187,17 +187,24 @@ def set_map(conn, project_id: int, user_id: int, ids: list[int], status: str) ->
 # ----------------------------------------------------------------------------- 产值计算
 
 def compute(conn, project_id: int, start: str, end: str) -> dict:
+    """产值统计。total = 自报 + 核定（原口径不变）；另给出拆分：
+    自报 = 来自“待审核”日志的工程量；核定 = 来自“港湾已审核”日志的工程量。失效（退回）行不计。"""
     maps = {m["activity_code"]: m for m in mappings(conn, project_id) if m["status"] == "confirmed"}
-    rows = all_(conn, """SELECT lp.activity_code, lp.log_date, lp.qty, lp.unit FROM log_progress lp JOIN logs l ON l.id=lp.log_id
-                         WHERE lp.project_id=? AND l.status IN ('submitted','approved') AND lp.log_date BETWEEN ? AND ? AND lp.qty IS NOT NULL""",
+    rows = all_(conn, """SELECT lp.activity_code, lp.log_date, lp.qty, lp.unit, lp.log_id, l.status FROM log_progress lp JOIN logs l ON l.id=lp.log_id
+                         WHERE lp.project_id=? AND l.status IN ('submitted','approved') AND lp.voided_at IS NULL
+                         AND lp.log_date BETWEEN ? AND ? AND lp.qty IS NOT NULL ORDER BY lp.log_date, lp.id""",
                       (project_id, start, end))
     by_act: dict[str, dict] = {}
     by_day: dict[str, float] = defaultdict(float)
-    unmapped, unit_mismatch, currency = defaultdict(float), [], ""
+    unmapped, unit_mismatch, currency = defaultdict(lambda: {"self": 0.0, "approved": 0.0}), [], ""
+    src: dict[str, list[int]] = {"self": [], "approved": []}
     for r in rows:
+        k = "approved" if r["status"] == "approved" else "self"
+        if r["log_id"] not in src[k]:
+            src[k].append(r["log_id"])
         m = maps.get(r["activity_code"])
         if not m or m["unit_price"] is None:
-            unmapped[f"{r['activity_code']}|{r['unit']}"] += r["qty"]
+            unmapped[f"{r['activity_code']}|{r['unit']}"][k] += r["qty"]
             continue
         if (r["unit"] or "").lower() != (m["unit"] or "").lower() and m["factor"] == 1:
             unit_mismatch.append({"activity_code": r["activity_code"], "log_unit": r["unit"], "boq_unit": m["unit"]})
@@ -205,17 +212,27 @@ def compute(conn, project_id: int, start: str, end: str) -> dict:
         v = r["qty"] * m["factor"] * m["unit_price"]
         currency = currency or m["currency"]
         a = by_act.setdefault(r["activity_code"], {"activity_code": r["activity_code"], "name": m["activity_name"], "boq": m["boq_code"],
-                                                    "qty": 0.0, "unit": m["unit"], "value": 0.0})
+                                                    "qty": 0.0, "unit": m["unit"], "value": 0.0, "qty_self": 0.0, "qty_approved": 0.0,
+                                                    "value_self": 0.0, "value_approved": 0.0, "log_ids_self": [], "log_ids_approved": []})
         a["qty"] += r["qty"] * m["factor"]
         a["value"] += v
+        a["qty_" + k] += r["qty"] * m["factor"]
+        a["value_" + k] += v
+        if r["log_id"] not in a["log_ids_" + k]:
+            a["log_ids_" + k].append(r["log_id"])
         by_day[r["log_date"]] += v
     total = round(sum(a["value"] for a in by_act.values()), 2)
+    r2 = lambda x: round(x, 2)  # noqa: E731
     return {"start": start, "end": end, "total": total, "currency": currency,
-            "by_activity": sorted(({**a, "qty": round(a["qty"], 2), "value": round(a["value"], 2)} for a in by_act.values()), key=lambda a: -a["value"]),
+            "self_total": r2(sum(a["value_self"] for a in by_act.values())), "approved_total": r2(sum(a["value_approved"] for a in by_act.values())),
+            "log_ids_self": src["self"], "log_ids_approved": src["approved"],
+            "by_activity": sorted(({**a, "qty": r2(a["qty"]), "value": r2(a["value"]), "qty_self": r2(a["qty_self"]), "qty_approved": r2(a["qty_approved"]),
+                                    "value_self": r2(a["value_self"]), "value_approved": r2(a["value_approved"])} for a in by_act.values()), key=lambda a: -a["value"]),
             "by_day": [{"day": d, "value": round(v, 2)} for d, v in sorted(by_day.items())],
-            "unmapped": [{"activity_code": k.split("|")[0], "unit": k.split("|")[1], "qty": round(v, 2)} for k, v in unmapped.items()],
+            "unmapped": [{"activity_code": k.split("|")[0], "unit": k.split("|")[1], "qty": r2(v["self"] + v["approved"]),
+                          "qty_self": r2(v["self"]), "qty_approved": r2(v["approved"])} for k, v in unmapped.items()],
             "unit_mismatch": unit_mismatch[:20],
-            "note": "内部产值统计（日志工程量×清单单价），不等同于业主计量或结算"}
+            "note": "内部产值统计（非计量认证）：日志工程量×清单单价，不是业主计量或结算金额；自报=分包提交待审核，核定=港湾已审核"}
 
 
 def weekly_series(conn, project_id: int, weeks: int = 16, end: date | None = None) -> list[dict]:
@@ -226,10 +243,13 @@ def weekly_series(conn, project_id: int, weeks: int = 16, end: date | None = Non
     for i in range(weeks - 1, -1, -1):
         s = monday - timedelta(days=7 * i)
         e = s + timedelta(days=6)
-        sys_v = compute(conn, project_id, s.isoformat(), e.isoformat())["total"]
+        c = compute(conn, project_id, s.isoformat(), e.isoformat())
         rec = recs.get(s.isoformat())
-        out.append({"week": s.isoformat(), "system": sys_v or None, "record_actual": rec["actual"] if rec else None,
-                    "planned": rec["planned"] if rec else None, "source": rec["source"] if rec else None})
+        out.append({"week": s.isoformat(), "system": c["total"] or None, "record_actual": rec["actual"] if rec else None,
+                    "planned": rec["planned"] if rec else None, "source": rec["source"] if rec else None,
+                    # 系统统计的自报/核定拆分（自报+核定=system）与来源日志；无统计时为 None（不补零）
+                    "system_self": c["self_total"] if c["total"] else None, "system_approved": c["approved_total"] if c["total"] else None,
+                    "log_ids_self": c["log_ids_self"], "log_ids_approved": c["log_ids_approved"]})
     return out
 
 

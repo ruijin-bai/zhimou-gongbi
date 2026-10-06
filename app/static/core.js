@@ -298,6 +298,42 @@ const BarChart = {
   },
 };
 
+// ---------------------------------------------------------------------------- 工程量可信分级：自报（分包提交、待港湾审核）/ 核定（港湾已审核）
+// 小标签只表示“谁认的”，合计口径不变（自报 + 核定）。悬停显示来源日志，点击打开第一份来源日志。
+const TrustTag = {
+  props: { kind: String, ids: { type: Array, default: () => [] } },
+  template: `<span :class="['trust-tag', kind === 'approved' ? 'appr' : 'self', ids.length ? 'link' : '']" :title="tip" @click.stop="open">{{ kind === 'approved' ? '核定' : '自报' }}</span>`,
+  computed: {
+    tip() {
+      const base = this.kind === "approved" ? "核定：港湾已审核通过的数量" : "自报：分包提交、待港湾审核的数量";
+      return this.ids.length ? `${base}
+来源日志：${this.ids.map((i) => "L" + i).join("、")}（点击打开第一份）` : base;
+    },
+  },
+  methods: { open() { if (this.ids.length) go("log", { id: this.ids[0] }); } },
+};
+// 一个数字的自报/核定拆分：两层都没有数量时不显示（不补零）
+const TrustSplit = {
+  components: { TrustTag },
+  props: { self: { default: null }, approved: { default: null }, selfIds: { type: Array, default: () => [] }, approvedIds: { type: Array, default: () => [] },
+           fmt: { type: Function, default: (v) => fmtN(v, 2) }, unit: { type: String, default: "" } },
+  template: `<span class="trust-split" v-if="self || approved"><span class="ts-i"><trust-tag kind="self" :ids="selfIds"></trust-tag>{{ fmt(self || 0) }}{{ unit }}</span>
+    <span class="ts-i"><trust-tag kind="approved" :ids="approvedIds"></trust-tag>{{ fmt(approved || 0) }}{{ unit }}</span></span>`,
+};
+// 日志详情：已计入的工程量（自报/核定）与被退回失效的原数量（留痕，不计入）
+const LogProgressTrust = {
+  components: { TrustTag },
+  props: { log: Object },
+  template: `<div v-if="pr && (pr.active.length || pr.voided.length)" class="trust-box">
+    <div v-if="pr.active.length && counted"><b>已计入统计的工程量</b>
+      <div class="small" v-for="(r, i) in pr.active" :key="'a' + i"><trust-tag :kind="log.status === 'approved' ? 'approved' : 'self'" :ids="[log.id]"></trust-tag>
+        {{ r.activity_code }} <template v-if="r.qty !== null">{{ fmtN(r.qty, 2) }}{{ r.unit }}</template><template v-else>仅填累计%</template></div></div>
+    <div v-if="pr.voided.length" :class="{ mt: pr.active.length && counted }"><b>已退回，原数量（不计入）</b>
+      <div class="small" v-for="(r, i) in pr.voided" :key="'v' + i">{{ r.activity_code }} <template v-if="r.qty !== null">{{ fmtN(r.qty, 2) }}{{ r.unit }}</template><template v-else>仅填累计%</template>
+        <span class="muted">· {{ r.void_reason }}</span></div></div></div>`,
+  computed: { pr() { return this.log && this.log.progress_rows; }, counted() { return ["submitted", "approved"].includes(this.log.status); } },
+  methods: { fmtN },
+};
 const SimBanner = { template: `<div class="banner warn" v-if="isSim()">仿真数据，仅用于演示，不计入应用成效。</div>`, methods: { isSim } };
 
 // ---------------------------------------------------------------------------- 语音输入（交融 ASR，降级为输入法语音）

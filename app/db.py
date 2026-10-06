@@ -11,7 +11,7 @@ from typing import Any, Iterable, Iterator
 from .config import settings
 from .roles import ROLES
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 _ROLE_CHECK = ",".join(f"'{r}'" for r in ROLES)
 
 SCHEMA = """
@@ -135,7 +135,9 @@ CREATE TABLE IF NOT EXISTS log_progress (
     qty REAL,
     unit TEXT NOT NULL DEFAULT '',
     pct REAL,
-    note TEXT NOT NULL DEFAULT ''
+    note TEXT NOT NULL DEFAULT '',
+    voided_at TEXT,
+    void_reason TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS ix_prog_code ON log_progress(project_id, activity_code, log_date);
 CREATE TABLE IF NOT EXISTS ai_runs (
@@ -468,6 +470,13 @@ def _migrate(conn: sqlite3.Connection) -> None:
             for name, ddl in (("geo_lat", "REAL"), ("geo_lon", "REAL"), ("geo_acc", "REAL"), ("geo_place", "TEXT NOT NULL DEFAULT ''")):
                 if name not in cols:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
+    if ver < 6:
+        # 工程量留痕：退回的数量不再物理删除，标记失效（统计一律排除 voided_at 非空的行）
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(log_progress)").fetchall()}
+        if cols:  # 表还不存在则随后由 SCHEMA 按新结构创建
+            for name, ddl in (("voided_at", "TEXT"), ("void_reason", "TEXT NOT NULL DEFAULT ''")):
+                if name not in cols:
+                    conn.execute(f"ALTER TABLE log_progress ADD COLUMN {name} {ddl}")
 
 
 @contextmanager

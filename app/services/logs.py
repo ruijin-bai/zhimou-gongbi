@@ -92,7 +92,11 @@ def _editable(log: dict, user: dict) -> None:
 # ----------------------------------------------------------------------------- 进度现状
 
 def progress_state(conn, project_id: int, import_row: dict | None, before: str | None = None) -> dict[str, dict]:
-    """各作业的最新累计完成%与数据日期后累计完成量（只计已提交/已审核日志）。"""
+    """各作业的最新累计完成%与数据日期后累计完成量（只计已提交/已审核日志，失效行不计）。
+
+    qty 为合计（自报+核定，口径不变）；qty_self=分包自报（日志待审核），qty_approved=港湾核定（日志已审核），
+    log_ids_self / log_ids_approved 为来源日志编号。
+    """
     if not import_row:
         return {}
     params: list = [project_id, import_row["data_date"]]
@@ -101,22 +105,51 @@ def progress_state(conn, project_id: int, import_row: dict | None, before: str |
         cond = " AND lp.log_date < ?"
         params.append(before)
     rows = all_(conn, f"""
-        SELECT lp.activity_code, lp.log_date, lp.qty, lp.unit, lp.pct
+        SELECT lp.activity_code, lp.log_date, lp.qty, lp.unit, lp.pct, lp.log_id, l.status
         FROM log_progress lp JOIN logs l ON l.id = lp.log_id
-        WHERE lp.project_id=? AND lp.log_date>=? AND l.status IN ('submitted','approved'){cond}
+        WHERE lp.project_id=? AND lp.log_date>=? AND l.status IN ('submitted','approved') AND lp.voided_at IS NULL{cond}
         ORDER BY lp.log_date, lp.id""", params)
     state: dict[str, dict] = {}
     for r in rows:
         s = state.setdefault(r["activity_code"], {"pct": None, "pct_date": None, "qty": 0.0, "unit": r["unit"],
-                                                  "first_date": r["log_date"], "last_date": r["log_date"], "reports": 0})
+                                                  "first_date": r["log_date"], "last_date": r["log_date"], "reports": 0,
+                                                  "qty_self": 0.0, "qty_approved": 0.0, "log_ids_self": [], "log_ids_approved": []})
         s["reports"] += 1
         s["last_date"] = r["log_date"]
+        key = "approved" if r["status"] == "approved" else "self"
+        if r["log_id"] not in s[f"log_ids_{key}"]:
+            s[f"log_ids_{key}"].append(r["log_id"])
         if r["qty"] is not None:
             s["qty"] += r["qty"]
+            s[f"qty_{key}"] += r["qty"]
             s["unit"] = s["unit"] or r["unit"]
         if r["pct"] is not None:
             s["pct"], s["pct_date"] = r["pct"], r["log_date"]
     return state
+
+
+def trust_label(st: dict) -> str:
+    """某作业进度的可信分级文字（依据 progress_state 的来源日志）：全部核定 / 全部自报 / 部分核定。"""
+    has_s, has_a = bool(st.get("log_ids_self")), bool(st.get("log_ids_approved"))
+    if has_a and not has_s:
+        return "港湾核定"
+    if has_s and not has_a:
+        return "分包自报"
+    if has_s and has_a:
+        return "部分核定"
+    return ""
+
+
+def progress_rows_of(conn, log_id: int) -> dict:
+    """某份日志的工程量记录：当前有效行 + 已失效（退回）的行及原因，供详情页显示。"""
+    rows = all_(conn, "SELECT activity_code, qty, unit, pct, voided_at, void_reason FROM log_progress WHERE log_id=? ORDER BY id", (log_id,))
+    return {"active": [r for r in rows if not r["voided_at"]], "voided": [r for r in rows if r["voided_at"]]}
+
+
+def void_progress(conn, log_id: int, reason: str) -> int:
+    """把某份日志的有效工程量标记失效（保留原数量与原因，统计一律排除）。"""
+    return conn.execute("UPDATE log_progress SET voided_at=?, void_reason=? WHERE log_id=? AND voided_at IS NULL",
+                        (now_iso(), (reason or "")[:300], log_id)).rowcount
 
 
 def _context(conn, log: dict, author: dict) -> dict:
@@ -371,7 +404,7 @@ def submit(conn, log: dict, user: dict, version: int, active_seconds: float | No
                            (now, round(seconds, 1), ratio, log["id"], version))
         if cur.rowcount != 1:
             raise Conflict("日志状态已变化，请刷新")
-        conn.execute("DELETE FROM log_progress WHERE log_id=?", (log["id"],))
+        void_progress(conn, log["id"], "重新提交，旧数量作废")  # 理论上草稿/退回态无有效行；防重复计数
         # 正式进度只来自“周确认”（避免日/周重复计量）；未启用周确认的项目由日志直接计入
         counts = log["mode"] == "ai" and (log.get("period") == "week" or not weekly_mode(conn, log["project_id"]))
         if counts:
@@ -409,7 +442,7 @@ def review(conn, log: dict, user: dict, action: str, note: str = "") -> dict:
         if cur.rowcount != 1:
             raise Conflict("日志状态已变化，请刷新")
         if action == "return":
-            conn.execute("DELETE FROM log_progress WHERE log_id=?", (log["id"],))
+            void_progress(conn, log["id"], f"港湾退回：{note.strip()}")  # 留痕不删除；统计排除
         if log.get("period") == "week":
             conn.execute("""UPDATE logs SET status=?, reviewed_by=?, reviewed_at=?, version=version+1 WHERE project_id=? AND author_id=?
                             AND period='day' AND mode='ai' AND log_date BETWEEN ? AND ? AND status='submitted'""",

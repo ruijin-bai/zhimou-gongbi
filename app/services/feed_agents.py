@@ -564,7 +564,7 @@ def relay(conn, user: dict, key: str) -> list[dict]:
 
     # 5 进度Agent
     if post["kind"] == "log" and post["log"]:
-        rows = all_(conn, "SELECT activity_code, qty, unit, pct FROM log_progress WHERE log_id=? ORDER BY id", (post["log"]["id"],))
+        rows = all_(conn, "SELECT activity_code, qty, unit, pct FROM log_progress WHERE log_id=? AND voided_at IS NULL ORDER BY id", (post["log"]["id"],))
         if rows and post["log"]["status"] in ("submitted", "approved"):
             add("progress", f"本期确认的 {len(rows)} 项作业进度已回填：" + "、".join(
                 f"{r['activity_code']}" + (f" 累计{r['pct']:g}%" if r["pct"] is not None else "") for r in rows[:4]), post["log"]["submitted_at"])
