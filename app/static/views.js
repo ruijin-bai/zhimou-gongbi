@@ -592,6 +592,7 @@ const Settings = {
     <label class="small">P6 日历每周工作天数 <input class="in" type="number" min="5" max="7" style="width:70px;display:inline-block" v-model.number="wpw"></label>
     <label class="small">记录节奏 <select class="in" style="width:200px;display:inline-block" v-model="cadence"><option value="week">随手记 + 按周确认</option><option value="day">每日提交日志</option></select></label>
     <label class="small"><input type="checkbox" v-model="dailyLog"> 自动整理每日施工日志</label>
+    <label class="small" title="关注/粉丝、收藏、转发、私信、划重点；点赞、评论、Agent 点评与公告不受影响"><input type="checkbox" v-model="socialEnabled"> 开启现场圈社交层（默认关闭）</label>
     <button class="btn" @click="saveTh">保存</button></div></div>
   <template-editor v-if="isAdmin && sec === 'tpl'"></template-editor>
   <div class="card" v-if="isAdmin && sec === 'th'"><h2>预警阈值</h2>
@@ -599,7 +600,7 @@ const Settings = {
     <button class="btn primary mt" @click="saveTh">保存阈值</button></div>
   <div class="card" v-if="sec === 'pw'"><h2>修改密码</h2><div class="row wrap"><input class="in" style="width:180px" type="password" v-model="pw.old" placeholder="原密码">
     <input class="in" style="width:180px" type="password" v-model="pw.new" placeholder="新密码，至少 6 位"><button class="btn" @click="changePw">修改</button></div></div></div>`,
-  data: () => ({ sec: "ai", th: {}, testing: false, testResult: "", pw: { old: "", new: "" }, pname: "", wpw: 7, cadence: "week", dailyLog: true,
+  data: () => ({ sec: "ai", th: {}, testing: false, testResult: "", pw: { old: "", new: "" }, pname: "", wpw: 7, cadence: "week", dailyLog: true, socialEnabled: false,
     thName: { critical_float_days: "关键作业浮时上限(天)", red_slip_days: "红色：关键作业滞后≥(天)", orange_float_ratio: "橙色：浮时消耗比例≥", orange_min_days: "橙色：最少滞后(天)",
       yellow_slip_days: "黄色：滞后≥(天)", start_grace_days: "应开未开宽限(天)", stale_days: "关键作业无进度(天)", risk_lookback_days: "日志风险回看(天)" } }),
   computed: { ai() { return store.me.ai; }, isAdmin() { return store.me.user.role === "admin"; },
@@ -608,8 +609,8 @@ const Settings = {
   methods: {
     async load() { this.th = (await GET("/api/project/thresholds")).values;
       const cfg = store.me.project.config || {};
-      this.pname = store.me.project.name; this.wpw = cfg.workdays_per_week || 7; this.cadence = cfg.cadence || "week"; this.dailyLog = cfg.daily_log !== false; },
-    async saveTh() { try { await PUT("/api/project", { name: this.pname, thresholds: this.th, workdays_per_week: this.wpw, cadence: this.cadence, daily_log: this.dailyLog }); await loadMe(); toast("已保存"); } catch (e) { toast(e.message, true); } },
+      this.pname = store.me.project.name; this.wpw = cfg.workdays_per_week || 7; this.cadence = cfg.cadence || "week"; this.dailyLog = cfg.daily_log !== false; this.socialEnabled = !!cfg.social_enabled; },
+    async saveTh() { try { await PUT("/api/project", { name: this.pname, thresholds: this.th, workdays_per_week: this.wpw, cadence: this.cadence, daily_log: this.dailyLog, social_enabled: this.socialEnabled }); await loadMe(); toast("已保存"); } catch (e) { toast(e.message, true); } },
     async test() {
       this.testing = true; this.testResult = "";
       try { const r = await POST("/api/ai/test"); this.testResult = `连通 ${r.provider === 'mock' ? '模拟' : r.model} ${r.latency_ms}ms`; }

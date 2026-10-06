@@ -80,7 +80,7 @@
 
   // ---------------------------------------------------------------------- 主页
   const ProfilePanel = {
-    props: ["uid"],
+    props: ["uid", "social"],
     emits: ["close", "dm", "place", "open"],
     components: { Drawer },
     template: `<drawer :title="p ? p.name : '主页'" @close="$emit('close')">
@@ -88,9 +88,9 @@
       <template v-else>
         <div class="row pf-hd"><span class="av lg">{{ p.name.slice(0, 1) }}</span>
           <div class="grow"><div><b class="pf-nm">{{ p.name }}</b> <span class="chip blue">{{ p.role_name }}</span></div><div class="tiny muted">{{ p.company || '港湾' }}</div></div></div>
-        <div class="row pf-nums"><a @click="tab = 'following'">关注 <b>{{ p.following }}</b></a><a @click="tab = 'followers'">粉丝 <b>{{ p.followers }}</b></a>
+        <div class="row pf-nums" v-if="social"><a @click="tab = 'following'">关注 <b>{{ p.following }}</b></a><a @click="tab = 'followers'">粉丝 <b>{{ p.followers }}</b></a>
           <span class="tiny muted" v-if="p.follows_me && !p.mine">· 关注了你</span></div>
-        <div class="row mt" v-if="!p.mine && (p.can_follow || p.can_dm)">
+        <div class="row mt" v-if="social && !p.mine && (p.can_follow || p.can_dm)">
           <button :class="['btn', 'sm', p.i_follow ? '' : 'primary']" v-if="p.can_follow" :disabled="busy" @click="toggleFollow">{{ p.i_follow ? '已关注' : '关注' }}</button>
           <button class="btn sm" v-if="p.can_dm" @click="$emit('dm', p.id)"><ic n="message"></ic> 发消息</button></div>
         <div class="pf-sec" v-if="p.places.length || p.located_30d"><div class="tiny muted">近 30 天去过的地点（取自照片与随手记的手机定位）</div>
@@ -98,9 +98,9 @@
             <span class="tiny muted" v-if="!p.places.length">{{ p.located_30d }} 条记录带定位，未填地点名称</span></div></div>
         <div class="pf-sec tiny" v-if="p.week"><span class="muted">本周确认（{{ p.week.start }} 起）</span>
           <span :class="['chip', p.week.status === 'submitted' || p.week.status === 'approved' ? 'green' : 'orange']">{{ weekText }}</span></div>
-        <div class="seg mt"><button :class="{on: tab === 'posts'}" @click="tab = 'posts'">动态</button><button :class="{on: tab === 'following'}" @click="tab = 'following'">关注</button>
+        <div class="seg mt" v-if="social"><button :class="{on: tab === 'posts'}" @click="tab = 'posts'">动态</button><button :class="{on: tab === 'following'}" @click="tab = 'following'">关注</button>
           <button :class="{on: tab === 'followers'}" @click="tab = 'followers'">粉丝</button></div>
-        <div class="mt" v-if="tab === 'posts'">
+        <div class="mt" v-if="!social || tab === 'posts'">
           <div class="tiny muted" v-if="!p.posts_visible">这位同事的动态不在你的可见范围内。</div>
           <div class="tiny muted" v-else-if="!posts.length">{{ loaded ? '暂无动态' : '加载中' }}</div>
           <div class="pf-post" v-for="x in posts" :key="x.key"><div class="tiny"><span class="chip">{{ x.tag }}</span> <span class="muted">{{ ago(x.time) }}</span></div>

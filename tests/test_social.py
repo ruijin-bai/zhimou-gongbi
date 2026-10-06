@@ -2,6 +2,12 @@ from conftest import jpeg, login
 from test_roles import _add, _team
 
 
+def enable_social(env, on=True):
+    """社交层默认关闭；这些测试验证开启后的行为。"""
+    r = login("admin").put("/api/project", json={"name": "示例大桥（合成测试）", "social_enabled": on})
+    assert r.status_code == 200, r.text
+
+
 def _keys(c, **q):
     qs = "&".join(f"{k}={v}" for k, v in q.items())
     return [p["key"] for p in c.get(f"/api/feed?{qs}").json()["posts"]]
@@ -9,6 +15,7 @@ def _keys(c, **q):
 
 def _setup(env):
     _team(env)
+    enable_social(env)
     t1, t2, sa, eng = login("tech1"), login("tech2"), login("sa_a"), login("eng")
     n1 = t1.post("/api/notes", json={"text": "3号墩承台钢筋绑扎完成六成", "lat": 30.6, "lon": 114.3, "acc": 12, "place": "3号墩承台"}).json()
     n2 = t2.post("/api/notes", json={"text": "乙分包路基碾压"}).json()
