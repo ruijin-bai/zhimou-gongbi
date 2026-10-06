@@ -35,7 +35,7 @@ const RISK = { high: ["red", "高风险"], medium: ["orange", "待核实"], low:
 
 // ---------------------------------------------------------------------------- 安全员（分包·手机）
 const SafeHome = {
-  components: { Stat, SafetySnap },
+  components: { Stat, SafetySnap, ExtSlot },
   template: `<div v-if="d">
   <div class="role-hero"><div class="tiny">{{ d.today }} · {{ d.company }}</div><h1>{{ store.me.user.name }} · 今日安全</h1></div>
   <safety-snap :embedded="true"></safety-snap>
@@ -55,6 +55,7 @@ const SafeHome = {
       <span class="tiny muted" v-else>整改照片待港湾复核</span>
       <button class="btn sm" @click="go('finding', {id: f.id})">详情 · 派单</button></div></div>
   <div class="card empty" v-if="!d.due.length">暂无待整改隐患</div>
+  <ext-slot name="shome:due"></ext-slot>
 
   <div class="sec-title mt2"><h2>今日重点作业巡查</h2><span class="tiny muted">按作业名称关键词提示</span></div>
   <div class="card" v-if="d.focus.length"><div class="readrow" v-for="a in d.focus" :key="a.code">

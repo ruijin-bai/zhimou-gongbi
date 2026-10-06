@@ -49,7 +49,9 @@ const DEL = (u) => api("DELETE", u);
 // ---------------------------------------------------------------------------- 扩展点（x_*.js 各自注册，不改主文件）
 // EXT.route("name", 组件)            新页面，哈希路由 #/name
 // EXT.nav(角色, [键,图标,名称], {group:0, tab:true, after:"circle"})  侧栏入口（tab:true 同时进手机底栏）
-// EXT.slot("top:work", 组件)         在某页面顶部/底部插入组件：top:<路由名> / bottom:<路由名>；"askbar" 问工笔条旁；"global" 全局常驻
+// EXT.slot("top:work", 组件, {order, id, after})
+//                                    在某页面顶部/底部插入组件：top:<路由名> / bottom:<路由名>；"askbar" 问工笔条旁；"global" 全局常驻；页面也可自带内部插槽（如 shome:due）
+//   第三个参数可选：order 数值越小越靠前（默认 0，同值按注册先后）；id 给本条起名；after 填同一插槽内另一条的 id，紧跟其后。不传则与以前完全一致。
 // EXT.alias("name", "导航高亮的路由")  子页面归属哪个导航项
 // EXT.feed("work" 或 ["work","eng","sdash"], provider)  向岗位首页的“AI 提醒流”提供条目（不再往首页插独立卡片）。
 //   provider() 返回（或 resolve 为）数组，条目：{agent, level: red|orange|yellow|info, title, basis, actions: [{label, route, params} | {label, api: {method, url, body}, confirm?}], at}
@@ -65,7 +67,26 @@ const EXT = {
       .sort((a, b) => rk[a.level] - rk[b.level] || String(b.at || "").localeCompare(String(a.at || "")) || a._n - b._n);
   },
   route(name, comp) { this.routes[name] = comp; },
-  slot(name, comp) { (this.slots[name] = this.slots[name] || []).push(comp); },
+  slot(name, comp, o = {}) { (this.slots[name] = this.slots[name] || []).push({ comp, order: Number(o.order) || 0, id: o.id || "", after: o.after || "" }); },
+  // 某插槽按 order → 注册先后排好的组件列表；after 指向本插槽内存在的 id 时，紧跟该条（锚点不存在或成环则退回按 order 的位置）
+  slotList(name) {
+    const es = (this.slots[name] || []).map((e, n) => ({ ...e, n })).sort((a, b) => a.order - b.order || a.n - b.n);
+    const anchored = (e) => e.after && es.some((x) => x !== e && x.id === e.after);
+    const out = es.filter((e) => !anchored(e));
+    let rest = es.filter(anchored);
+    while (rest.length) {
+      const next = [];
+      for (const e of rest) {
+        let i = out.findIndex((x) => x.id === e.after);
+        if (i < 0) { next.push(e); continue; }
+        while (out[i + 1] && out[i + 1].after === e.after) i++;
+        out.splice(i + 1, 0, e);
+      }
+      if (next.length === rest.length) { out.push(...next); break; }
+      rest = next;
+    }
+    return out.map((e) => e.comp);
+  },
   alias(name, to) { this.aliases[name] = to; },
   nav(role, item, o = {}) { this.navs.push({ role, item, o }); },
   applyNav(NAV, TABS) {
@@ -84,7 +105,7 @@ const EXT = {
 const ExtSlot = {
   props: ["name"],
   template: `<component v-for="(c, i) in list" :is="c" :key="name + i"></component>`,
-  computed: { list() { return EXT.slots[this.name] || []; } },
+  computed: { list() { return EXT.slotList(this.name); } },
 };
 
 function go(name, params = {}) {

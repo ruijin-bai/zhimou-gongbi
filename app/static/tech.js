@@ -4,8 +4,6 @@ const TechHome = {
   components: { SimBanner, VoiceButton },
   template: `<div v-if="d"><sim-banner></sim-banner>
   <div class="row between mb"><div><h1>{{ store.me.user.name }}</h1><div class="small muted">{{ d.today }} · {{ store.me.user.company ? store.me.user.company + ' · ' : '' }}{{ store.me.user.wbs_scope || '全部工点' }}</div></div></div>
-  <div class="banner warn" v-if="d.prev_week">上周进度待确认 →<a @click="go('week', {date: d.prev_week_date})">去确认</a></div>
-  <div class="banner warn" v-if="d.tasks.length">有 {{ d.tasks.length }} 项待办 →<a @click="go('tasks')">去处理</a></div>
   <div class="card"><h2>随手记</h2>
     <voice-button :big="true" @text="saveVoice"></voice-button>
     <div class="row mt"><input class="in grow" v-model="text" placeholder="文字记录，如 3号墩承台浇筑完成" @keyup.enter="saveText">
@@ -36,12 +34,16 @@ const TechHome = {
     <div class="small" v-if="d.day_log"><a @click="go('log', {id: d.day_log.id})">查看今日日志 →</a> <span class="tiny muted">{{ d.day_log.drafted_at ? '更新于 ' + fmtDT(d.day_log.drafted_at).slice(11) : '待整理' }}</span></div>
     <div class="tiny muted" v-else>随手记自动生成，每晚 20:00 统一整理；随本周确认一并提交。</div></div>
   <div class="card mt" style="cursor:pointer" @click="go('week')"><div class="row between"><h2>本周进度确认</h2><span :class="['chip', STATUS_CHIP[d.week.status]]">{{ STATUS[d.week.status] }}</span></div>
+    <div class="banner warn" style="margin:0 0 8px" v-if="d.prev_week" @click.stop>上周进度待确认 →<a @click="go('week', {date: d.prev_week_date})">去确认</a></div>
     <div class="row mt" style="gap:4px"><div v-for="w in d.week.days" :key="w.date" class="grow" style="text-align:center">
       <div :style="{height: '8px', borderRadius: '4px', background: w.notes || w.log_id ? 'var(--brand)' : '#e2e6ec'}"></div><div class="tiny muted">{{ '一二三四五六日'[new Date(w.date).getDay() === 0 ? 6 : new Date(w.date).getDay() - 1] }}</div></div></div>
     <div class="tiny muted mt">{{ d.week.start }} ~ {{ d.week.end }} · 每周确认一次，确认后进度回填 P6</div></div>
+  <div class="card mt row between tech-todo" v-if="d.tasks.length" style="cursor:pointer" @click="go('tasks')"><div><h2 style="margin:0">我的待办 <span class="chip orange">{{ d.tasks.length }} 项</span></h2>
+      <div class="tiny muted" :style="{color: overdueN ? 'var(--red)' : ''}">整改 / 质控事项<span v-if="overdueN"> · 已超期 {{ overdueN }} 项</span></div></div><a class="small">去处理 →</a></div>
 </div><div v-else class="empty">加载中</div>`,
   data: () => ({ d: null, text: "", busy: false, org: false, t0: 0, sug: {}, sugBusy: false, fill: { part: "", tpl: "" }, store, STATUS, STATUS_CHIP, LEVEL_F }),
   computed: {
+    overdueN() { return this.d.tasks.filter((t) => t.overdue).length; },
     // 弱网暂存的随手记（待上传）排在前面，联网同步后自然并入服务器记录
     notes() { return [...(window.QUICK ? window.QUICK.pendingNotes() : []), ...this.d.notes]; },
   },

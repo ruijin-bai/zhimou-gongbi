@@ -472,5 +472,5 @@
   EXT.route("tickets", TicketsPage);
   EXT.nav("tech", ["tickets", "🧱", "材料与砼"], { group: 0, after: "home" });
   EXT.feed(["eng", "work"], riskFeedItems);
-  EXT.slot("top:logs", XtTechCard);
+  EXT.slot("top:logs", XtTechCard, { order: 10, id: "tickets" });
 })();
