@@ -11,7 +11,7 @@ from typing import Any, Iterable, Iterator
 from .config import settings
 from .roles import ROLES
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 _ROLE_CHECK = ",".join(f"'{r}'" for r in ROLES)
 
 SCHEMA = """
@@ -140,6 +140,23 @@ CREATE TABLE IF NOT EXISTS log_progress (
     void_reason TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS ix_prog_code ON log_progress(project_id, activity_code, log_date);
+CREATE TABLE IF NOT EXISTS review_fields (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    ref_type TEXT NOT NULL,
+    ref_id INTEGER NOT NULL,
+    field_key TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    ai_value TEXT,
+    final_value TEXT,
+    decision TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    decided_by INTEGER,
+    decided_at TEXT NOT NULL,
+    UNIQUE (kind, ref_type, ref_id, field_key)
+);
+CREATE INDEX IF NOT EXISTS ix_review_proj ON review_fields(project_id, kind);
 CREATE TABLE IF NOT EXISTS ai_runs (
     id INTEGER PRIMARY KEY,
     project_id INTEGER,
@@ -489,6 +506,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
                     conn.execute(f"ALTER TABLE findings ADD COLUMN {name} {ddl}")
             if fresh:  # 仅首次加列时回填，保证重复执行不会把之后新增的候选误当作已确认
                 conn.execute("UPDATE findings SET confirmed_at=created_at WHERE confirmed_at IS NULL")
+    # ver < 8：新增 review_fields（逐字段 AI 原值/人工最终值）。只是新表，由 SCHEMA 的 CREATE TABLE IF NOT EXISTS 幂等创建，无需改既有表
 
 
 @contextmanager

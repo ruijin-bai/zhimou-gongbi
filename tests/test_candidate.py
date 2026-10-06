@@ -378,4 +378,4 @@ def test_new_db_has_confirm_columns(env):
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(findings)").fetchall()}
     finally:
         conn.close()
-    assert {"confirmed_by", "confirmed_at"} <= cols and dbmod.SCHEMA_VERSION == 7
+    assert {"confirmed_by", "confirmed_at"} <= cols and dbmod.SCHEMA_VERSION >= 7

@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------- 日志编辑/查看
 const LogEditor = {
-  components: { SrcChips },
+  components: { SrcChips, ReviewTable },
   props: ["id"],
   template: `<div v-if="log">
   <div class="row between wrap mb">
@@ -99,18 +99,27 @@ const LogEditor = {
     <div class="ai-box" v-if="log.dq"><div class="hd"><ic n="file"></ic>数据审核预审 · {{ log.dq.score }} 分</div>
       <span :class="['chip', {low: 'green', medium: 'orange', high: 'red'}[log.dq.risk]]">{{ {low: '低风险，可直接通过', medium: '有待核实项', high: '高风险'}[log.dq.risk] }}</span>
       <div class="small mt">{{ log.dq.summary }}</div><div class="small" v-for="(f, i) in log.dq.focus" :key="i">· 重点核实：{{ f }}</div>
-      <div class="tiny muted mt" v-for="(c, i) in log.dq.checks" :key="'c' + i">[{{ c.source }}] {{ c.message }}</div></div>
+      <template v-if="!dqRows.length"><div class="tiny muted mt" v-for="(c, i) in log.dq.checks" :key="'c' + i">[{{ c.source }}] {{ c.message }}</div></template>
+      <div class="tiny muted mt" v-else>{{ dqRows.length }} 条检查结论在下方逐条核对。</div></div>
     <div class="card" v-if="(log.hazards && log.hazards.length) || (log.qa && log.qa.length)">
       <div v-if="log.hazards.length"><h3><ic n="helmet"></ic>照片隐患 {{ log.hazards.length }}</h3>
         <div class="small" v-for="h in log.hazards" :key="h.id" style="cursor:pointer" @click="go('finding', {id: h.id})">{{ h.level_name }} · {{ h.title }}（{{ h.status_name }}）</div></div>
       <div v-if="log.qa.length" class="mt"><h3>AI 问答</h3><div class="small" v-for="(q, i) in log.qa" :key="i">问：{{ q.question }} <b>答：{{ q.answer || '未回答' }}</b></div></div></div>
   </div>
+  <div class="card mt" v-if="!editable && dqRows.length">
+    <review-table title="日志预审：逐条核对数据审核Agent 的检查结论" mode="verify" :rows="dqRows" v-model="dqDec" :readonly="!reviewable" :cols="DQ_COLS"
+      hint="每条结论判为“属实”或“误报”；判为误报须写明原因。全部决定后才能通过或退回。"></review-table></div>
   <div class="card mt" v-if="!editable">
     <div class="small muted">提交：{{ fmtDT(log.submitted_at) || '—' }} · 编写用时 {{ log.edit_seconds ? mmss(log.edit_seconds) : '—' }}
       <span v-if="log.edit_ratio !== null"> · 相对AI草稿修改率 {{ pct(log.edit_ratio) }}</span>
       <span v-if="log.reviewer"> · 审核：{{ log.reviewer }} {{ fmtDT(log.reviewed_at) }}</span></div>
   </div>
 
+  <div class="bottom-bar" v-if="reviewable">
+    <span class="small muted grow">{{ dqLeft ? '还有 ' + dqLeft + ' 条检查结论未决定' : '检查结论已全部决定，可通过或退回' }}</span>
+    <button class="btn" :disabled="dqLeft > 0 || reviewing" @click="review('return')">退回</button>
+    <button class="btn primary" :disabled="dqLeft > 0 || reviewing" @click="review('approve')">{{ reviewing ? '处理中…' : '审核通过' }}</button>
+  </div>
   <div class="bottom-bar" v-if="editable">
     <span class="small muted grow">{{ flags.length ? '待确认 ' + flags.length + ' 处' : '可提交' }}</span>
     <button class="btn" @click="saveNow">保存</button>
@@ -118,11 +127,15 @@ const LogEditor = {
   </div>
 </div>
 <div v-else class="empty">加载中…</div>`,
-  data: () => ({ log: null, content: null, voice: "", weather: "", dirty: false, go, saving: false, drafting: false, draftSec: 0,
+  data: () => ({ log: null, content: null, dqDec: {}, reviewing: false, DQ_COLS: { item: "检查项", ai: "AI 检查结论", ev: "依据", dec: "人工决定" }, voice: "", weather: "", dirty: false, go, saving: false, drafting: false, draftSec: 0,
     uploading: false, submitting: false, active: 0, note: "", timer: null, saveT: null, store, SECTIONS, STATUS, STATUS_CHIP }),
   computed: {
     editable() { return this.log && this.log.editable; },
     flags() { return (this.log ? this.log.checks : []).filter((c) => c.level !== "info"); },
+    // 日志预审（只给工程主管）：数据审核Agent 的每条检查结论一行；待办里的“去预审”跳到这里，待办表不再另放一份
+    dqRows() { return this.log && this.log.dq_review ? this.log.dq_review.rows.map((r) => ({ key: r.key, label: r.label, ai_text: r.ai_value, ai_raw: r.ai_value, evidence: r.evidence, flag: r.flag ? "错误级，需认真核实" : "" })) : []; },
+    reviewable() { return !!(this.log && this.log.dq_review && this.log.dq_review.reviewable && this.dqRows.length); },
+    dqLeft() { return reviewStatus(this.dqRows, this.dqDec, "verify").remaining; },
   },
   async mounted() {
     await this.load();
@@ -141,6 +154,7 @@ const LogEditor = {
     },
     apply(l, withContent) {
       this.log = l;
+      this.dqDec = l.dq_review ? reviewFromSaved(l.dq_review.rows) : {};
       if (withContent) { this.content = clone(l.content); this.voice = l.voice_text; this.weather = l.weather; this.dirty = false; }
     },
     caption(i) { const n = (this.content && this.content.photo_notes || []).find((x) => x.photo === `P${i + 1}`); return n ? n.caption : ""; },
@@ -208,8 +222,17 @@ const LogEditor = {
       } catch (e) { toast(e.message, true); } finally { this.submitting = false; }
     },
     async review(action) {
-      try { const l = await POST(`/api/logs/${this.id}/review`, { action, note: this.note }); this.apply(l, true); toast(action === "approve" ? "已审核通过" : "已退回"); }
-      catch (e) { toast(e.message, true); }
+      let note = "";
+      if (action === "return") {
+        note = prompt("请填写退回原因（将通知技术员）：");
+        if (note === null) return;
+        if (!note.trim()) { toast("请填写退回原因", true); return; }
+      }
+      this.reviewing = true;
+      try {
+        const l = await POST(`/api/logs/${this.id}/review`, { action, note, decisions: reviewPayload(this.dqRows, this.dqDec) });
+        this.apply(l, true); toast(action === "approve" ? "已审核通过" : "已退回");
+      } catch (e) { toast(e.message, true); } finally { this.reviewing = false; }
     },
   },
 };

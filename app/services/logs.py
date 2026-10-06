@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import re
 from datetime import date, datetime, timedelta
 
 from .. import roles as R
@@ -15,6 +16,7 @@ from ..ai.client import AIError, call_json
 from ..config import settings
 from ..db import all_, audit, dumps, event, insert, loads, now_iso, one, tx
 from . import p6
+from . import review as review_svc
 
 
 class LogError(ValueError):
@@ -379,11 +381,23 @@ def edit_ratio(ai_draft: dict | None, final: dict) -> float | None:
     return round(1 - difflib.SequenceMatcher(None, a, b, autojunk=False).ratio(), 4)
 
 
-def submit(conn, log: dict, user: dict, version: int, active_seconds: float | None = None) -> dict:
+def submit(conn, log: dict, user: dict, version: int, active_seconds: float | None = None, decisions: list | None = None) -> dict:
+    """提交日志。周进度确认可带逐行 decisions（界面 ReviewTable）：给出就必须覆盖本周每个作业（否则不予提交并提示剩余数），
+    “不采纳/无法判断”的作业不入 log_progress（不补零）；不给 decisions 时沿用原口径（API 兼容）。"""
     _editable(log, user)
     if version != log["version"]:
         raise Conflict("日志已在其他页面更新，请刷新后再提交")
     content = loads(log["content_json"], {})
+    review_rows = None
+    if decisions is not None:
+        if log["mode"] != "ai" or log.get("period") != "week":
+            raise LogError("只有周进度确认需要逐项决定")
+        wrows = week_review(conn, log, user)["rows"]
+        try:
+            chosen = review_svc.check_decisions([r["key"] for r in wrows], decisions, "adopt", {r["key"]: r["label"] for r in wrows}, numeric=True)
+        except review_svc.ReviewError as exc:
+            raise LogError(str(exc)) from None
+        content, review_rows = _apply_week_decisions(content, wrows, chosen)
     if not (content.get("works") or content.get("summary")):
         raise LogError("施工内容为空，不能提交")
     imp = p6.current_import(conn, log["project_id"])
@@ -405,6 +419,9 @@ def submit(conn, log: dict, user: dict, version: int, active_seconds: float | No
         if cur.rowcount != 1:
             raise Conflict("日志状态已变化，请刷新")
         void_progress(conn, log["id"], "重新提交，旧数量作废")  # 理论上草稿/退回态无有效行；防重复计数
+        if review_rows is not None:
+            conn.execute("UPDATE logs SET content_json=? WHERE id=?", (dumps(content), log["id"]))
+            review_svc.save_rows(conn, log["project_id"], "week_progress", "log", log["id"], review_rows, user["id"])
         # 正式进度只来自“周确认”（避免日/周重复计量）；未启用周确认的项目由日志直接计入
         counts = log["mode"] == "ai" and (log.get("period") == "week" or not weekly_mode(conn, log["project_id"]))
         if counts:
@@ -419,12 +436,13 @@ def submit(conn, log: dict, user: dict, version: int, active_seconds: float | No
                             AND period='day' AND mode='ai' AND log_date BETWEEN ? AND ? AND status IN ('draft','returned')""",
                          (now, log["project_id"], log["author_id"], log["log_date"], log["period_end"]))
         event(conn, "log.submit", project_id=log["project_id"], user_id=user["id"], ref_id=log["id"], value=round(seconds, 1),
-              data={"mode": log["mode"], "edit_ratio": ratio, "wall_seconds": round(wall, 1)})
+              data={"mode": log["mode"], "edit_ratio": ratio, "wall_seconds": round(wall, 1),
+                    **({"decisions": {k: sum(1 for r in review_rows if r["decision"] == k) for k in review_svc.ADOPT}} if review_rows is not None else {})})
         audit(conn, user["id"], "log.submit", f"log:{log['id']}")
     return get_log(conn, log["id"])
 
 
-def review(conn, log: dict, user: dict, action: str, note: str = "") -> dict:
+def review(conn, log: dict, user: dict, action: str, note: str = "", decisions: list | None = None) -> dict:
     if not R.can(user["role"], "log_review"):
         raise LogError("只有工程主管或项目经理可以审核")
     if log["author_id"] == user["id"]:
@@ -435,12 +453,23 @@ def review(conn, log: dict, user: dict, action: str, note: str = "") -> dict:
         raise LogError("未知操作")
     if action == "return" and not note.strip():
         raise LogError("退回需填写原因")
+    dq_rows = None
+    if decisions is not None:  # 日志预审：数据审核Agent 的每条检查结论逐条核对（属实/误报，误报必填原因），全部决定后才能通过或退回
+        rows = dq_review_rows(conn, log)
+        try:
+            chosen = review_svc.check_decisions([r["key"] for r in rows], decisions, "verify", {r["key"]: r["ai_value"] for r in rows})
+        except review_svc.ReviewError as exc:
+            raise LogError(str(exc)) from None
+        dq_rows = [{"key": r["key"], "label": r["label"], "ai": r["ai_value"], "final": r["ai_value"] if chosen[r["key"]]["decision"] == "true" else None,
+                    "decision": chosen[r["key"]]["decision"], "reason": chosen[r["key"]]["reason"]} for r in rows]
     with tx(conn):
         cur = conn.execute("""UPDATE logs SET status=?, reviewed_by=?, reviewed_at=?, review_note=?, version=version+1
                               WHERE id=? AND status='submitted'""",
                            ("approved" if action == "approve" else "returned", user["id"], now_iso(), note.strip(), log["id"]))
         if cur.rowcount != 1:
             raise Conflict("日志状态已变化，请刷新")
+        if dq_rows is not None:
+            review_svc.save_rows(conn, log["project_id"], "dq_check", "log", log["id"], dq_rows, user["id"])
         if action == "return":
             void_progress(conn, log["id"], f"港湾退回：{note.strip()}")  # 留痕不删除；统计排除
         if log.get("period") == "week":
@@ -627,6 +656,130 @@ def week_days(conn, log: dict) -> list[dict]:
         out.append({"date": k, "log_id": r["id"] if r else None, "status": r["status"] if r else None, "notes": nmap.get(k, 0),
                     "photos": r["photos"] if r else 0, "summary": loads(r["content_json"], {}).get("summary", "") if r else ""})
     return out
+
+
+# ----------------------------------------------------------------------------- “AI建议｜依据｜人工决定”核对行
+
+_WEEKDAY = "一二三四五六日"
+_SEC_NAME = {"works": "施工内容", "progress": "工程量", "labor": "人员", "machinery": "机械", "materials": "材料", "issues": "问题", "photos": "照片"}
+_LV_NAME = {"error": "错误", "warn": "待核实", "info": "提示"}
+
+
+def week_review(conn, log: dict, author: dict) -> dict:
+    """周进度确认的核对行：每个 P6 作业一行 = AI 汇总的本周工程量｜依据（每日日志哪几天哪条）｜人工决定。
+    AI 原值取 AI 草稿（ai_draft_json）；每日记录合计单列为“依据”，两者不一致时给出提示（保留，不自动改）。没有数量就是 None，不补零。"""
+    ai_draft = loads(log["ai_draft_json"], None)
+    if log.get("period") != "week" or not ai_draft:
+        return {"rows": [], "decided": False}
+    ctx = _week_context(conn, log, author)
+    content = loads(log["content_json"], {})
+    ai_rows: dict[str, dict] = {}
+    for r in ai_draft.get("progress", []):
+        if r.get("activity_code") and r["activity_code"] not in ai_rows:
+            ai_rows[r["activity_code"]] = r
+    cur_rows: dict[str, dict] = {}
+    for r in content.get("progress", []):
+        if r.get("activity_code") and r["activity_code"] not in cur_rows:
+            cur_rows[r["activity_code"]] = r
+    daily: dict[str, list[dict]] = {}
+    for d in ctx["days"]:
+        wd = _WEEKDAY[date.fromisoformat(d["date"]).weekday()]
+        for pr in d["content"].get("progress", []):
+            code = pr.get("activity_code")
+            if not code:
+                continue
+            bits = []
+            if pr.get("qty") is not None:
+                bits.append(f"完成 {pr['qty']:g}{pr.get('unit') or ''}")
+            if pr.get("pct") is not None:
+                bits.append(f"累计 {pr['pct']:g}%")
+            daily.setdefault(code, []).append({"type": "log", "ref": d["ref"], "log_id": d["id"], "date": d["date"], "qty": pr.get("qty"), "unit": pr.get("unit") or "",
+                                               "text": f"周{wd} {d['date'][5:]}（{d['ref']}）" + ("，".join(bits) or "有记录，无数量")})
+    codes = list(dict.fromkeys([*ai_rows, *cur_rows, *daily]))
+    saved = review_svc.saved_map(conn, "log", log["id"], "week_progress")
+    acts = ctx["all_codes"]
+    rows = []
+    for code in codes:
+        ai = ai_rows.get(code)
+        ai_qty = ai.get("qty") if ai else None
+        ev = [{k: v for k, v in e.items() if k not in ("qty", "unit")} for e in daily.get(code, [])]
+        qtys = [e["qty"] for e in daily.get(code, []) if e["qty"] is not None]
+        dsum = round(sum(qtys), 3) if qtys else None
+        unit = (ai or {}).get("unit") or next((e["unit"] for e in daily.get(code, []) if e["unit"]), "") or (cur_rows.get(code) or {}).get("unit") or ""
+        flag = ""
+        verbal = bool(ai and "V" in (ai.get("sources") or []))
+        if ai is None and dsum is not None:
+            flag = f"AI 草稿没有汇总该作业；每日记录合计 {dsum:g}{unit}"
+        elif ai_qty is not None and dsum is not None and abs(ai_qty - dsum) > 1e-6 and not verbal:
+            flag = f"AI 汇总 {ai_qty:g}{unit} 与每日记录合计 {dsum:g}{unit} 不一致，请核对"
+        elif ai_qty is not None and dsum is None and not verbal:
+            flag = "每日记录里没有该作业的数量（来自口述或补充），请核实"
+        if not ev:
+            ev = [{"type": "text", "ref": "", "text": "每日日志里没有该作业的记录"}]
+        name = (acts.get(code) or {}).get("name", "")
+        sv = saved.get(code)
+        rows.append({"key": code, "code": code, "name": name, "label": f"{code} {name}".strip(), "unit": unit, "ai_value": ai_qty,
+                     "pct": (ai or cur_rows.get(code) or {}).get("pct"), "daily_sum": dsum, "cur_value": (cur_rows.get(code) or {}).get("qty"),
+                     "evidence": ev, "flag": flag,
+                     "saved": {"decision": sv["decision"], "final": sv["final_value"], "reason": sv["reason"]} if sv else None})
+    return {"rows": rows, "decided": bool(saved)}
+
+
+def _apply_week_decisions(content: dict, rows: list[dict], chosen: dict[str, dict]) -> tuple[dict, list[dict]]:
+    """把逐行决定落到周确认内容：确认=采用 AI 数量，修改=人工数量，不采纳/无法判断=该作业不提交数量（行直接去掉，不补零）。
+    返回（新内容，逐字段记录：AI 原值与最终值）。"""
+    progress = content.get("progress", [])
+    first: dict[str, dict] = {}
+    for p in progress:
+        if p.get("activity_code") and p["activity_code"] not in first:
+            first[p["activity_code"]] = p
+    new, recs = [], []
+    for r in rows:
+        d = chosen[r["key"]]
+        dec = d["decision"]
+        base = first.get(r["code"])
+        if dec == "confirm":
+            qty = r["ai_value"] if r["ai_value"] is not None else (base.get("qty") if base else None)
+        elif dec == "modify":
+            qty = d["final"]
+        else:
+            qty = None
+        recs.append({"key": r["key"], "label": r["label"], "ai": r["ai_value"], "final": qty, "decision": dec, "reason": d["reason"]})
+        if dec in ("reject", "unknown"):
+            continue
+        row = dict(base) if base else {"activity_code": r["code"], "unit": r["unit"], "pct": r["pct"], "note": "",
+                                       "sources": [e["ref"] for e in r["evidence"] if e.get("ref")]}
+        row["qty"] = qty
+        if not row.get("unit") and r["unit"]:
+            row["unit"] = r["unit"]
+        if row["qty"] is None and row.get("pct") is None:
+            continue
+        new.append(row)
+    out = dict(content)
+    out["progress"] = new + [p for p in progress if not p.get("activity_code")]
+    return out, recs
+
+
+def dq_review_rows(conn, log: dict) -> list[dict]:
+    """日志预审的核对行：数据审核Agent 的每条检查结论一行，人工决定 属实/误报（误报必填原因）。"""
+    dq = loads(log.get("dq_json"), None) or {}
+    saved = review_svc.saved_map(conn, "log", log["id"], "dq_check")
+    rows = []
+    for i, c in enumerate(dq.get("checks") or []):
+        msg = str(c.get("message") or "")
+        src = c.get("source") or ""
+        lv = _LV_NAME.get(c.get("level"), "提示")
+        where = _SEC_NAME.get(c.get("section") or "", "")
+        nth = f" 第{c['index'] + 1}条" if isinstance(c.get("index"), int) else ""
+        ev = [{"type": "text", "ref": src, "text": f"{src or '检查'}：{lv}" + (f"（{where}{nth}）" if where else "")}]
+        for lid in dict.fromkeys(re.findall(r"L(\d+)", msg)):
+            ev.append({"type": "log", "ref": f"L{lid}", "log_id": int(lid), "text": f"相关日志 L{lid}"})
+        key = f"c{i}"
+        sv = saved.get(key)
+        rows.append({"key": key, "label": f"{lv}·{src}" if src else lv, "ai_value": msg, "level": c.get("level"), "evidence": ev,
+                     "flag": "error" if c.get("level") == "error" else "",
+                     "saved": {"decision": sv["decision"], "final": sv["final_value"], "reason": sv["reason"]} if sv else None})
+    return rows
 
 
 __all__ = ["AIError", "LogError", "Conflict"]

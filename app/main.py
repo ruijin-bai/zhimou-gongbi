@@ -448,6 +448,10 @@ def log_view(conn, row: dict, viewer: dict) -> dict:
         "week_log_id": (one(conn, """SELECT id FROM logs WHERE project_id=? AND author_id=? AND period='week' AND mode='ai' AND log_date<=? AND period_end>=?""",
                             (row["project_id"], row["author_id"], row["log_date"], row["log_date"])) or {}).get("id") if row["period"] == "day" else None,
         "editable": row["author_id"] == viewer["id"] and row["status"] in ("draft", "returned"),
+        # “AI建议｜依据｜人工决定”核对行：周进度确认只给作者本人；日志预审只给工程主管（项目经理不审核日志）
+        "week_review": log_svc.week_review(conn, row, author) if row["period"] == "week" and row["mode"] == "ai" and row["author_id"] == viewer["id"] else None,
+        "dq_review": ({"rows": log_svc.dq_review_rows(conn, row), "reviewable": row["status"] == "submitted" and row["author_id"] != viewer["id"]}
+                      if viewer["role"] == "eng_sup" and row["dq_json"] else None),
     }
 
 
@@ -548,6 +552,7 @@ def save_log(log_id: int, body: LogSave, user=Depends(current_user), conn=Depend
 class SubmitIn(BaseModel):
     version: int
     active_seconds: float | None = None
+    decisions: list[dict] | None = None  # 周进度确认逐行决定：[{key, decision, final?, reason?}]，给出则须覆盖全部作业
 
 
 def _after_submit(project_id: int, user_id: int, log_id: int) -> None:
@@ -586,7 +591,7 @@ def _detect_bg(project_id: int, user_id: int | None) -> None:
 @app.post("/api/logs/{log_id}/submit")
 def submit_log(log_id: int, body: SubmitIn, bg: BackgroundTasks, user=Depends(current_user), conn=Depends(db)):
     row = _log_or_404(conn, log_id, user)
-    saved = log_svc.submit(conn, row, user, body.version, body.active_seconds)
+    saved = log_svc.submit(conn, row, user, body.version, body.active_seconds, body.decisions)
     if saved["mode"] == "ai":
         bg.add_task(_after_submit, user["project_id"], user["id"], log_id)
     return log_view(conn, saved, user)
@@ -595,12 +600,13 @@ def submit_log(log_id: int, body: SubmitIn, bg: BackgroundTasks, user=Depends(cu
 class ReviewIn(BaseModel):
     action: str
     note: str = ""
+    decisions: list[dict] | None = None  # 日志预审逐条决定：[{key, decision: true|false, reason?}]，误报必填原因
 
 
 @app.post("/api/logs/{log_id}/review")
 def review_log(log_id: int, body: ReviewIn, user=Depends(need("log_review")), conn=Depends(db)):
     row = _log_or_404(conn, log_id, user)
-    return log_view(conn, log_svc.review(conn, row, user, body.action, body.note), user)
+    return log_view(conn, log_svc.review(conn, row, user, body.action, body.note, body.decisions), user)
 
 
 @app.get("/api/dashboard")

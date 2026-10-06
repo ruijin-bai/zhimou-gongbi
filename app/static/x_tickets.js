@@ -30,6 +30,7 @@
 
   // ---------------------------------------------------------------------- 一张票据草稿：识别中 / 字段核对 / 确认入账
   const XtDraft = {
+    components: { ReviewTable },
     props: ["t"],
     emits: ["changed"],
     template: `<div class="card xt-card">
@@ -50,18 +51,10 @@
         <div class="banner warn mt" v-if="t.mock">离线模拟模型，字段为演示数据，须对照原图核对。</div>
         <div class="banner warn mt" v-if="t.dups.length"><b>疑似重复：</b><div v-for="d in t.dups" :key="d.text">{{ d.text }}</div>
           <label class="row mt"><input type="checkbox" v-model="force"> 已核对，非重复票据，仍入账</label></div>
-        <div class="xt-grid mt">
-          <label v-for="f in fieldDefs" :key="f[0]" :class="['xt-f', cls(f[0])]">
-            <span class="xt-fl">{{ f[1] }}<b v-if="req.includes(f[0])" class="xt-req">*</b></span>
-            <input class="in" :type="f[2] === 'num' ? 'number' : 'text'" :step="f[2] === 'num' ? 'any' : null" v-model="form[f[0]]" :placeholder="f[3] || (isMiss(f[0]) ? '未识别，请补填' : '')" :disabled="busy">
-            <span class="xt-fn" v-if="t.doubts[f[0]]">存疑：{{ t.doubts[f[0]] }}</span>
-            <span class="xt-fn" v-else-if="isMiss(f[0]) && f[0] === 'slump' && kind === 'concrete_ticket'">未记录</span>
-            <span class="xt-fn" v-else-if="isMiss(f[0]) && f[0] === 'temp' && kind === 'concrete_ticket'">未记录</span>
-          </label>
-          <label :class="['xt-f', cls('issued_at')]"><span class="xt-fl">{{ kind === 'concrete_ticket' ? '发货时间' : '到场/出具日期' }}<b class="xt-req" v-if="kind !== 'cert'">*</b></span>
-            <span class="row"><input class="in" type="date" v-model="form.date" :disabled="busy"><input class="in" type="time" v-model="form.time" :disabled="busy"></span>
-            <span class="xt-fn" v-if="t.doubts.issued_at">存疑：{{ t.doubts.issued_at }}</span></label>
-          <label class="xt-f" v-if="kind !== 'concrete_ticket'"><span class="xt-fl">材料类别</span>
+        <div class="mt"><review-table title="识别字段核对：确认后才入账" :rows="rowsT" v-model="decisions" :bulk="true" :cols="TK_COLS"
+          hint="每个字段一行：AI 读到的值、对照的原图，由你决定确认、修改、不采纳或无法判断；必填项只能确认或修改，看不清的不要猜。"></review-table></div>
+        <div class="xt-grid mt" v-if="kind !== 'concrete_ticket'">
+          <label class="xt-f"><span class="xt-fl">材料类别</span>
             <select class="in" v-model="category" :disabled="busy"><option v-for="(n, k) in CAT" :key="k" :value="k">{{ n }}</option></select></label>
         </div>
         <div class="xt-pour mt" v-if="kind === 'concrete_ticket'">
@@ -80,42 +73,54 @@
           </div>
         </div>
         <div class="banner warn mt" v-if="err">{{ err }}</div>
-        <div class="row mt wrap"><button class="btn primary" :disabled="busy" @click="confirm">{{ busy ? '入账中…' : '确认入账' }}</button>
+        <div class="row mt wrap"><button class="btn primary" :disabled="busy || left > 0" @click="confirm">{{ busy ? '入账中…' : '确认入账' }}</button>
+          <span class="tiny rt-left" v-if="left > 0">还有 {{ left }} 项字段未决定</span>
           <button class="btn danger" :disabled="busy" @click="voidIt">作废</button>
           <span class="tiny muted" v-if="!t.can_confirm">仅上传人或工程主管可确认</span></div>
       </template>
       <div class="row mt" v-else-if="t.can_void"><button class="btn danger sm" @click="voidIt">作废</button></div>
     </div>`,
-    data() { return { KIND, CAT, kind: this.t.doc_kind, category: this.t.category || "other", form: this.initForm(), force: false, busy: false, err: "", cands: [], pick: null,
+    data() { return { KIND, CAT, TK_COLS: { item: "字段", ai: "AI 识别", ev: "依据（原图 / 存疑）", dec: "人工决定" }, decisions: {}, kind: this.t.doc_kind, category: this.t.category || "other", force: false, busy: false, err: "", cands: [], pick: null,
       np: { part: this.t.fields.part || "", grade: this.t.fields.grade || "", pour_date: dayOf(this.t.fields.issued_at) || today(), design_qty: "" } }; },
     computed: {
       fieldDefs() { return FIELDS[this.kind]; },
       req() { return REQUIRED[this.kind]; },
+      // 识别字段一行一个：AI 原值 | 依据（原图、存疑原因）| 人工决定。必填项只能确认/修改；AI 没识别出的选填项不强制决定
+      rowsT() {
+        const ai = this.t.ai_fields || {}, doubts = this.t.doubts || {};
+        const defs = this.fieldDefs.slice();
+        defs.splice(Math.min(2, defs.length), 0, ["issued_at", this.kind === "concrete_ticket" ? "发货时间" : "到场/出具日期", "text", "如 2026-10-06 08:30"]);
+        return defs.map((f) => {
+          const k = f[0], raw = ai[k] === undefined || ai[k] === "" ? null : ai[k];
+          const required = this.req.includes(k) || (k === "issued_at" && this.kind !== "cert"), num = f[2] === "num";
+          const ev = (this.t.media || []).map((m, i) => ({ type: "photo", url: m.url, thumb: m.thumb, text: `原图 ${i + 1}（点开放大）` }));
+          if (doubts[k]) ev.unshift({ type: "text", text: "存疑：" + doubts[k] });
+          else if ((this.t.unclear || []).includes(k)) ev.unshift({ type: "text", text: "AI 标注：票面上看不清" });
+          return { key: k, label: f[1] + (required ? " *" : ""), numeric: num, input: "text", placeholder: f[3] || "", ai_raw: raw, ai_text: raw === null ? "" : String(raw),
+            flag: doubts[k] ? "存疑：" + doubts[k] : "", evidence: ev, optional: raw === null && !required, modifyLabel: raw === null ? "填写" : "",
+            opts: required ? (raw === null ? ["modify"] : ["confirm", "modify"]) : (raw === null ? ["modify", "unknown"] : undefined) };
+        });
+      },
+      left() { return reviewStatus(this.rowsT, this.decisions, "adopt").remaining; },
     },
     watch: {
-      "t.ai_status"() { this.form = this.initForm(); this.kind = this.t.doc_kind; this.category = this.t.category || "other"; this.loadCands(); },
+      "t.ai_status"() { this.decisions = {}; this.kind = this.t.doc_kind; this.category = this.t.category || "other"; this.loadCands(); },
       kind() { this.loadCands(); },
     },
     mounted() { if (this.t.ai_status === "done") this.loadCands(); },
     methods: {
       fmtDT,
-      initForm() {
-        const f = this.t.fields || {}, o = {};
-        for (const k of ["supplier", "ticket_no", "vehicle", "grade", "qty", "slump", "temp", "part", "receiver", "remark", "material", "spec", "unit", "batch_no"]) o[k] = f[k] === null || f[k] === undefined ? "" : f[k];
-        o.date = dayOf(f.issued_at); o.time = timeOf(f.issued_at);
-        return o;
-      },
-      isMiss(k) { return this.form[k] === "" || this.form[k] === null; },
-      cls(k) {
-        if (this.t.doubts[k]) return "doubt";
-        if (this.isMiss(k === "issued_at" ? "date" : k)) return this.req.includes(k) || k === "issued_at" ? "miss" : "";
-        return "";
+      // 候选浇筑单元用的“当前值”：已决定的取人工值，没决定先用 AI 原值
+      tent(k) {
+        const d = this.decisions[k] || {}, r = this.rowsT.find((x) => x.key === k) || {};
+        const v = d.decision === "confirm" ? r.ai_raw : d.decision === "modify" ? d.final : d.decision ? null : r.ai_raw;
+        return v === null || v === undefined ? "" : String(v);
       },
       async loadCands() {
         if (this.kind !== "concrete_ticket" || this.t.ai_status !== "done") return;
         try {
-          const q = [`ticket_id=${this.t.id}`, this.form.part ? "part=" + encodeURIComponent(this.form.part) : "", this.form.grade ? "grade=" + encodeURIComponent(this.form.grade) : "",
-            this.form.date ? "day=" + this.form.date : ""].filter(Boolean).join("&");
+          const part = this.tent("part"), grade = this.tent("grade"), day = this.tent("issued_at").slice(0, 10);
+          const q = [`ticket_id=${this.t.id}`, part ? "part=" + encodeURIComponent(part) : "", grade ? "grade=" + encodeURIComponent(grade) : "", day ? "day=" + day : ""].filter(Boolean).join("&");
           const r = await GET("/api/pours/candidates?" + q);
           this.cands = r.items;
           if (r.suggest_new) { this.np.part = this.np.part || r.suggest_new.part || ""; this.np.grade = this.np.grade || r.suggest_new.grade || ""; }
@@ -123,14 +128,14 @@
       },
       payload() {
         const fields = {};
-        for (const f of this.fieldDefs) {
-          const v = this.form[f[0]];
-          fields[f[0]] = v === "" || v === undefined ? null : (f[2] === "num" ? +v : v);
+        for (const r of this.rowsT) {  // 每个字段都显式给出：确认=AI 原值，修改=人工值，不采纳/无法判断/未决定=空（不补零）
+          const d = this.decisions[r.key] || {};
+          const v = d.decision === "confirm" ? r.ai_raw : d.decision === "modify" ? (r.numeric ? +d.final : String(d.final).trim()) : null;
+          fields[r.key] = v === undefined || v === "" ? null : v;
         }
-        fields.issued_at = this.form.date ? this.form.date + (this.form.time ? " " + this.form.time : "") : null;
-        const body = { doc_kind: this.kind, fields, force_dup: this.force };
+        const body = { doc_kind: this.kind, fields, force_dup: this.force, decisions: reviewPayload(this.rowsT, this.decisions) };
         if (this.kind !== "concrete_ticket") body.category = this.category;
-        else if (this.pick === "new") body.new_pour = { part: this.np.part, grade: this.np.grade || fields.grade, pour_date: this.np.pour_date || this.form.date, design_qty: this.np.design_qty === "" ? null : +this.np.design_qty };
+        else if (this.pick === "new") body.new_pour = { part: this.np.part, grade: this.np.grade || fields.grade, pour_date: this.np.pour_date || (fields.issued_at || "").slice(0, 10), design_qty: this.np.design_qty === "" ? null : +this.np.design_qty };
         else if (this.pick) body.pour_id = this.pick;
         return body;
       },

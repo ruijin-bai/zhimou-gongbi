@@ -242,3 +242,63 @@ textarea.ask-in { resize: none; font: inherit; font-size: 15px; line-height: 22p
 .sh-pages a .ic { margin: 0; }
 .sh-pages a.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
 @media (min-width: 861px) { .sheet-bg { display: none; } }
+
+/* 通用核对表 ReviewTable（x_ui.js）：核对项｜AI 整理｜依据（可点开）｜人工决定。窄屏每行折成一张卡片，不出现横向滚动 */
+.rt { min-width: 0; container: rt / inline-size; }
+.rt-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.rt-count { font-size: 13px; font-weight: 500; color: var(--orange); }
+.rt-count.ok { color: var(--green); }
+.rt-bar { width: 96px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.rt-bar i { display: block; height: 100%; background: var(--brand); transition: width .15s; }
+.rt-hint { margin-bottom: 6px; }
+.rt-grid { border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: var(--panel); }
+.rt-tr { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.7fr); gap: 0 14px; padding: 10px 12px; border-top: 1px solid var(--line2); align-items: start; }
+.rt-tr.rt-th { border-top: 0; background: #f8fafc; font-size: 12px; font-weight: 500; color: var(--ink3); padding-top: 8px; padding-bottom: 8px; }
+.rt-tr.undecided { background: #fffdf8; }
+.rt-tr.flag .rt-ai { color: var(--ink); }
+.rt-tr.bad { box-shadow: inset 3px 0 0 var(--red); }
+.rt-c { min-width: 0; overflow-wrap: anywhere; }
+.rt-item .chip { margin-top: 4px; }
+.rt-aiv { font-weight: 500; }
+.rt-flag { margin-top: 4px; font-size: 12px; color: var(--orange); line-height: 1.5; }
+.rt-evb { background: none; border: 0; padding: 0; color: var(--brand); font-size: 13px; cursor: pointer; }
+.rt-evl { margin: 6px 0 0; padding: 0; list-style: none; font-size: 12.5px; line-height: 1.6; color: var(--ink2); }
+.rt-evl li { padding: 2px 0; }
+.rt-evl a { color: var(--brand); cursor: pointer; }
+.rt-evimg { display: block; width: 72px; height: 54px; object-fit: cover; border-radius: 4px; border: 1px solid var(--line); margin: 2px 0 3px; cursor: zoom-in; }
+.rt-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.rt-seg button { border: 1px solid #d5dce6; background: #fff; color: var(--ink); border-radius: var(--r-sm); padding: 4px 11px; font-size: 13px; cursor: pointer; min-height: 30px; }
+.rt-seg button:hover { border-color: #aab6c6; }
+.rt-seg button.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); font-weight: 500; }
+.rt-in { margin-top: 6px; width: 100%; box-sizing: border-box; }
+.rt-warn { color: var(--red); margin-top: 4px; }
+.rt.ro .rt-tr.undecided { background: none; }
+@media (max-width: 720px) {
+  .rt-tr.rt-th { display: none; }
+  .rt-grid { border: 0; background: none; overflow: visible; }
+  .rt-tr { display: block; margin-bottom: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+  .rt-tr.undecided { background: #fffdf8; }
+  .rt-c { display: block; padding: 5px 0; }
+  .rt-c[data-l]::before { content: attr(data-l); display: block; font-size: 11.5px; color: var(--ink3); margin-bottom: 2px; }
+  .rt-item { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding-top: 0; }
+  .rt-item > div { flex-basis: 100%; }
+  .rt-item .chip { margin-top: 0; }
+  .rt-seg button { flex: 1 1 22%; min-height: 40px; padding: 6px 4px; }
+  .rt-in { min-height: 40px; font-size: 16px; }
+  .rt-bar { flex: 1 1 60px; }
+}
+/* 容器宽度不够放四列（手机，或带侧栏的窄桌面窗口）也折成卡片；不支持容器查询的浏览器由上面的媒体查询兜底 */
+@container rt (max-width: 680px) {
+  .rt-tr.rt-th { display: none; }
+  .rt-grid { border: 0; background: none; overflow: visible; }
+  .rt-tr { display: block; margin-bottom: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+  .rt-tr.undecided { background: #fffdf8; }
+  .rt-c { display: block; padding: 5px 0; }
+  .rt-c[data-l]::before { content: attr(data-l); display: block; font-size: 11.5px; color: var(--ink3); margin-bottom: 2px; }
+  .rt-item { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding-top: 0; }
+  .rt-item > div { flex-basis: 100%; }
+  .rt-item .chip { margin-top: 0; }
+  .rt-seg button { flex: 1 1 22%; min-height: 40px; padding: 6px 4px; }
+  .rt-in { min-height: 40px; font-size: 16px; }
+  .rt-bar { flex: 1 1 60px; }
+}

@@ -133,7 +133,7 @@ const TechHome = {
 
 // 日志采集：语音优先
 const TechLog = {
-  components: { VoiceButton, SrcChips, SimBanner },
+  components: { VoiceButton, SrcChips, SimBanner, ReviewTable },
   template: `<div v-if="log"><sim-banner></sim-banner>
   <div class="row between mb"><h1>{{ isWeek ? '本周进度确认' : log.log_date + ' 施工日志' }}</h1><span :class="['chip', STATUS_CHIP[log.status]]">{{ STATUS[log.status] }}</span></div>
   <div class="small muted mb" v-if="isWeek">{{ log.log_date }} ~ {{ log.period_end }} · 汇总本周日志与随手记，提交后回填 P6</div>
@@ -168,11 +168,14 @@ const TechLog = {
     <div class="tiny muted mt">全部回答后，将据此自动修正日志。</div></details>
 
   <template v-if="log.has_ai_draft || !editable">
+    <div class="card mt" v-if="isWeek && log.week_review && log.week_review.rows.length">
+      <review-table title="本周完成工程量：逐个作业核对（回填 P6）" :rows="wrRows" v-model="decisions" :readonly="!editable" :bulk="true" :cols="WR_COLS"
+        hint="AI 汇总来自每日日志，点开“依据”可看是哪几天哪条记录。选“无法判断”或“不采纳”的作业不提交数量，不会补零。"></review-table></div>
     <div class="card mt" v-if="log.hazards && log.hazards.length"><h2><ic n="helmet"></ic> 照片识别隐患 {{ log.hazards.length }} 项</h2>
       <div class="readrow" v-for="h in log.hazards" :key="h.id" @click="go('finding', {id: h.id})" style="cursor:pointer"><span :class="['chip', LEVEL_F[h.level]]">{{ h.level_name }}</span><span class="chip orange" v-if="h.candidate">候选</span> {{ h.title }}</div></div>
     <div class="card mt"><div class="row between"><h2>日志预览</h2><button class="btn sm" v-if="editable" @click="toggleEdit">{{ editing ? '完成修改' : '修改' }}</button></div>
       <div class="small mt"><b>{{ c.summary }}</b></div>
-      <div v-for="sec in SECTIONS" :key="sec.key" class="sec" v-show="(c[sec.key] || []).length || editing">
+      <div v-for="sec in SECTIONS" :key="sec.key" class="sec" v-show="!(isWeek && sec.key === 'progress') && ((c[sec.key] || []).length || editing)">
         <div class="sec-h"><h3>{{ secTitle(sec) }}</h3><div class="grow"></div>
           <button class="btn ghost sm" v-if="editing && (sec.key === 'labor' || sec.key === 'machinery')" @click="carry">同昨日</button>
           <button class="btn ghost sm" v-if="editing" @click="addRow(sec)"><ic n="plus"></ic></button></div>
@@ -194,17 +197,25 @@ const TechLog = {
       <div class="check" v-for="(w, i) in warns" :key="i"><span><ic :n="w.level === 'error' ? 'ban' : 'alert'"></ic></span><span>{{ w.message }}</span></div></div>
   </template>
   <div class="bottom-bar" v-if="editable && log.has_ai_draft && (isWeek || !weeklyMode)">
-    <span class="small muted grow">用时 {{ Math.floor(active / 60) }}分{{ active % 60 }}秒</span>
-    <button class="btn primary big" :disabled="submitting" @click="submit">{{ submitting ? '提交中' : '确认提交' }}</button></div>
+    <span class="small muted grow">用时 {{ Math.floor(active / 60) }}分{{ active % 60 }}秒<b class="rt-left" v-if="wrLeft"> · 还有 {{ wrLeft }} 项作业未决定</b></span>
+    <button class="btn primary big" :disabled="submitting || wrLeft > 0" @click="submit">{{ submitting ? '提交中' : '确认提交' }}</button></div>
 </div><div v-else class="empty">{{ err || '加载中' }}</div>`,
-  data: () => ({ log: null, c: {}, voice: "", dirty: false, drafting: false, sec: 0, uploading: false, submitting: false, editing: false,
+  data: () => ({ log: null, c: {}, decisions: {}, WR_COLS: { item: "作业", ai: "AI 汇总的本周工程量", ev: "依据（哪几天哪条）", dec: "人工决定" }, voice: "", dirty: false, drafting: false, sec: 0, uploading: false, submitting: false, editing: false,
     active: 0, timer: null, err: "", store, STATUS, STATUS_CHIP, SECTIONS, LEVEL_F }),
   computed: {
     editable() { return this.log && this.log.editable; },
     isWeek() { return this.log && this.log.period === "week"; },
     weeklyMode() { return ((store.me.project || {}).config || {}).cadence !== "day"; },
     openQs() { return (this.log.qa || []).map((q, i) => ({ ...q, i })).filter((q) => !q.answer); },
-    warns() { return (this.log.checks || []).filter((x) => x.level !== "info"); },
+    // 周确认里“与每日合计不一致/没有数量”的提示已在核对表对应行显示，这里不重复
+    warns() { return (this.log.checks || []).filter((x) => x.level !== "info" && !(this.isWeek && this.log.week_review && /与每日记录合计|没有该作业的数量/.test(x.message))); },
+    wrRows() {
+      return ((this.log.week_review && this.log.week_review.rows) || []).map((r) => ({
+        key: r.key, label: r.label, numeric: true, unit: r.unit, ai_raw: r.ai_value, flag: r.flag,
+        ai_text: r.ai_value === null || r.ai_value === undefined ? "" : String(Math.round(r.ai_value * 1000) / 1000) + (r.unit ? " " + r.unit : "") + (r.pct !== null && r.pct !== undefined ? `，累计 ${r.pct}%` : ""),
+        evidence: r.evidence }));
+    },
+    wrLeft() { return this.isWeek && this.log.week_review && this.editable ? reviewStatus(this.wrRows, this.decisions, "adopt").remaining : 0; },
   },
   async mounted() {
     try {
@@ -222,7 +233,10 @@ const TechLog = {
   unmounted() { clearInterval(this.timer); clearInterval(this.poll); window.removeEventListener("zb-quick-synced", this.onSynced); },
   methods: {
     go,
-    apply(l) { this.log = l; this.c = clone(l.content); this.voice = l.voice_text; this.dirty = false; },
+    apply(l) {
+      this.log = l; this.c = clone(l.content); this.voice = l.voice_text; this.dirty = false;
+      this.decisions = l.week_review ? reviewFromSaved(l.week_review.rows) : {};  // 退回后重新提交：带出上次的决定，可改
+    },
     addVoice(t) { this.voice = (this.voice ? this.voice + "。" : "") + t; this.dirty = true; },
     safetyText(p) { return { queued: "待上传", pending: "识别中", hazard: "发现隐患", clear: "未见隐患", failed: "识别失败", skipped: "未识别" }[p.safety_status] || ""; },
     async refreshPhotos() {
@@ -289,7 +303,14 @@ const TechLog = {
     async carry() { try { await this.save(); this.apply(await POST(`/api/logs/${this.log.id}/carry`)); toast("已沿用昨日人员机械"); } catch (e) { toast(e.message, true); } },
     async submit() {
       this.submitting = true;
-      try { await this.save(); this.apply(await POST(`/api/logs/${this.log.id}/submit`, { version: this.log.version, active_seconds: this.active }));
+      try {
+        await this.save();
+        const body = { version: this.log.version, active_seconds: this.active };
+        if (this.isWeek && this.log.week_review) {  // 周进度确认：每个作业都有决定才提交；无法判断/不采纳的不提交数量
+          if (this.wrLeft) { toast(`还有 ${this.wrLeft} 项作业未决定`, true); return; }
+          body.decisions = reviewPayload(this.wrRows, this.decisions);
+        }
+        this.apply(await POST(`/api/logs/${this.log.id}/submit`, body));
         lsDel(`zb_active_${this.log.id}`); toast(this.isWeek ? "本周已确认：每日日志一并提交，进度已回填 P6" : "已提交，进度已回填 P6，审核智能体预审中"); }
       catch (e) { toast(e.message, true); } finally { this.submitting = false; }
     },

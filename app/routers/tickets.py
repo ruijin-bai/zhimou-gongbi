@@ -104,6 +104,7 @@ class ConfirmIn(BaseModel):
     pour_id: int | None = None
     new_pour: dict | None = None
     force_dup: bool = False
+    decisions: list[dict] | None = None  # 逐字段决定（ReviewTable）：[{key, decision, final?}]；服务端据 AI 原值与最终值推导并保存
 
 
 class VoidIn(BaseModel):

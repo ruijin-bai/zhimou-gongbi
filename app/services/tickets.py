@@ -20,6 +20,7 @@ from ..ai.client import AIError
 from ..config import settings
 from ..db import all_, audit, connect, dumps, event, insert, loads, now_iso, one, tx
 from . import media as media_svc
+from . import review as review_svc
 from . import role_views
 
 log = logging.getLogger("zhimou.tickets")
@@ -30,6 +31,12 @@ RETEST = {"not_required": "无需复试", "pending": "待取样", "sampled": "�
 POUR_STATUS = {"planned": "计划", "pouring": "浇筑中", "done": "已完成"}
 CURING = ("标准养护", "同条件养护")
 MAX_PHOTOS = 4
+# 各类单据在核对界面里出现的字段（与前端 x_tickets.js 的字段表一致；混凝土小票的单位固定 m³，不逐项核对）
+KIND_FIELDS = {
+    "concrete_ticket": ("supplier", "ticket_no", "vehicle", "issued_at", "grade", "qty", "slump", "temp", "part", "receiver", "remark"),
+    "material_receipt": ("supplier", "ticket_no", "vehicle", "issued_at", "material", "spec", "qty", "unit", "batch_no", "receiver", "remark"),
+    "cert": ("supplier", "ticket_no", "issued_at", "material", "spec", "batch_no", "remark"),
+}
 
 NOTE_CONCRETE = "试块组数按通用常规要求测算，以项目试验计划和监理要求为准；强度评定以试验室/监理为准，本系统不做合格判定。"
 NOTE_MATERIAL = "复试规则可在项目内调整，以项目检验试验计划和监理要求为准。"
@@ -368,6 +375,25 @@ def confirm(conn, user: dict, tid: int, payload: dict) -> dict:
     ai = loads(t["ai_json"], None) or {}
     ai_f = ai.get("fields") or {}
     edited = [k for k in TA.FIELDS if ai_f and ai_f.get(k) != fields.get(k)]
+    # 逐字段核对记录（AI 原值｜人工最终值｜决定）：决定由 AI 原值与最终值推导，服务端为准。
+    # 客户端（ReviewTable）给了 decisions 时，AI 识别出值的每个字段都必须有决定，否则不予入账并提示剩余数
+    hints: dict[str, str] = {}
+    if payload.get("decisions") is not None:
+        decs = payload["decisions"]
+        if not isinstance(decs, list):
+            raise TicketError(400, "决定格式不正确")
+        hints = {str(d.get("key")): d.get("decision") for d in decs if isinstance(d, dict)}
+        need_keys = [k for k in KIND_FIELDS[kind] if ai_f.get(k) is not None]
+        try:
+            review_svc.check_decisions(need_keys, [d for d in decs if isinstance(d, dict) and str(d.get("key")) in need_keys], "adopt",
+                                       {k: TA.LABEL.get(k, k) for k in need_keys})
+        except review_svc.ReviewError as exc:
+            raise TicketError(400, str(exc)) from None
+    review_rows = []
+    for k in KIND_FIELDS[kind]:
+        dec = review_svc.derive_ticket_decision(ai_f.get(k), fields.get(k), hints.get(k))
+        if dec:
+            review_rows.append({"key": k, "label": TA.LABEL.get(k, k), "ai": ai_f.get(k), "final": fields.get(k), "decision": dec, "reason": ""})
     old_batch = t["batch_id"]
     with tx(conn):
         cur = one(conn, "SELECT * FROM tickets WHERE id=?", (tid,))
@@ -391,6 +417,7 @@ def confirm(conn, user: dict, tid: int, payload: dict) -> dict:
         elif kind == "cert":
             batch_id = _attach_cert(conn, t2)
         conn.execute("UPDATE tickets SET batch_id=? WHERE id=?", (batch_id, tid))
+        review_svc.save_rows(conn, t["project_id"], "ticket", "ticket", tid, review_rows, user["id"])
         for b in {old_batch, batch_id} - {None}:
             recalc_batch(conn, b)
         audit(conn, user["id"], "ticket.confirm", f"ticket:{tid}",
