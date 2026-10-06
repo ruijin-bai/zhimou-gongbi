@@ -7,13 +7,14 @@ from __future__ import annotations
 
 import re
 
-PROMPT_VERSION = "alert-v1-20261005"
+PROMPT_VERSION = "alert-v2-20261006"
 
 SYSTEM = """你是中国港湾海外项目的计划工程师。系统已按P6计划和现场日报判定出一条进度预警，请你：
 1. 根据给定的日报摘录找出最可能的滞后原因。每条原因必须在evidence中引用日报编号(如L12)或"P6"；没有证据支持的原因不要写，改写入data_gaps。
 2. 说明对后续作业/关键节点的影响，只使用给定的数字，不要自行计算新的工期数字。
 3. 给出2-4条可执行的赶工或纠偏措施，写明建议责任岗位和完成时限。
-4. 用简洁中文。只输出JSON：
+4. 文字里的天数、百分比必须与【事实底稿】一致，不得出现与底稿相反的结论（如“按计划推进”）；不要重复提醒“同步P6”。
+5. 用简洁中文。只输出JSON：
 {"judgement":"一句话结论","causes":[{"type":"材料|设备|人员|天气|图纸|外部|工序衔接|其他","cause":"原因","evidence":["L12"]}],
  "impact":"影响说明","measures":[{"action":"措施","owner":"责任岗位","due":"时限"}],"data_gaps":["缺少哪些信息"]}"""
 
@@ -69,9 +70,32 @@ def mock(alert: dict, logs: list[dict]) -> dict:
         for item in lg["items"] + lg["general"]:
             if item.startswith("问题"):
                 causes.append({"type": "其他", "cause": item, "evidence": [f"L{lg['log_id']}"]})
+    lag = f"滞后 {f['slip_days']:g} 天，" if alert["rule"] in ("behind", "late_start") and f.get("slip_days") is not None else ""
+    left = f"剩余浮时 {f['float_left_d']:g} 天" if f.get("float_left_d") is not None else alert["rule_name"]
     return {
-        "judgement": f"（离线模拟）{alert['activity_code']} 滞后 {f.get('slip_days')} 天，剩余浮时 {f.get('float_left_d')} 天。",
+        "judgement": f"（离线模拟）{alert['activity_code']} {lag}{left}。",
         "causes": causes[:3], "impact": "（离线模拟）若不纠偏，将影响后续作业。",
         "measures": [{"action": "核实现场资源投入并制定赶工计划", "owner": "工区负责人", "due": "3天内"}],
         "data_gaps": [] if causes else ["近期日报未记录与该作业相关的问题"],
     }
+
+
+def template(alert: dict, logs: list[dict], line: str) -> dict:
+    """AI 文字与事实底稿不一致时的确定性替代：判定数字取自预警事实，原因只列日报里记录过的“问题”，措施为通用核查项。"""
+    f = alert["detail"]
+    causes = [{"type": "其他", "cause": item, "evidence": [f"L{lg['log_id']}"]} for lg in logs for item in lg["items"] + lg["general"] if item.startswith("问题")]
+    return {
+        "judgement": f"{alert['activity_code']} {alert['rule_name']}：{line}。" if line else f"{alert['activity_code']} {alert['rule_name']}。",
+        "causes": causes[:3],
+        "impact": f"计划完成 {f.get('early_finish')}，按当前进度预测完成 {f.get('forecast_finish')}。" if f.get("forecast_finish") else "",
+        "measures": [{"action": "核实现场资源投入并制定赶工计划", "owner": "工区负责人", "due": "3天内"}],
+        "data_gaps": ([] if causes else ["近期日报未记录与该作业相关的问题"]) + ["AI 文字与事实底稿不一致，已改用系统模板文字"],
+    }
+
+
+def texts(d: dict) -> str:
+    """需要与事实底稿核对的全部文字。"""
+    parts = [d.get("judgement", ""), d.get("impact", "")]
+    parts += [c["cause"] for c in d.get("causes", [])]
+    parts += [f"{m['action']} {m['due']}" for m in d.get("measures", [])]
+    return "\n".join(str(x) for x in parts)

@@ -1,0 +1,297 @@
+"""事实底稿：各 Agent 说同一件事时共用的确定性事实，以及 AI 文字与底稿一致性的出口校验。
+
+原则：
+- 底稿只汇总已有计算结果（进度预警判定、P6 数据日期、日志累计完成率、里程碑模拟），不新造口径，不改统计；
+- 底稿以文字注入提示词，要求 AI 不得与之矛盾；
+- 输出后用 check_text 复核：天数、百分比必须出自底稿；有未关闭进度预警的作业不得出现“按计划/正常推进”等措辞；
+  “P6 没更新”类提醒只在底稿明确标注待同步时才允许；
+- 校验不过则带着原因重试一次，仍不过用确定性模板替代并标注（guarded）。
+"""
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass
+from datetime import date
+from typing import Any, Callable
+
+from ..ai.client import AIError
+from ..db import all_, loads
+from . import p6, schedule
+from .logs import progress_state
+from .progress import RULE_TITLES
+
+log = logging.getLogger(__name__)
+
+LEVEL_NAME = {"red": "红色", "orange": "橙色", "yellow": "黄色"}
+LAG_RULES = ("behind", "late_start")  # 这两类规则的 slip_days 是“滞后天数”
+
+
+def _n(v) -> str:
+    return f"{v:g}"
+
+
+# ============================================================================ 取底稿
+
+def context(conn, project_id: int) -> dict:
+    """一次取齐：当前 P6 批次、作业、日志累计进度、最近一次里程碑预测。循环取多个作业时复用。"""
+    imp = p6.current_import(conn, project_id)
+    fc = schedule.latest_forecast(conn, project_id)
+    return {"project_id": project_id, "imp": imp,
+            "acts": {a["code"]: a for a in p6.current_activities(conn, project_id)} if imp else {},
+            "state": progress_state(conn, project_id, imp) if imp else {},
+            "forecast": fc, "ms": {m["code"]: m for m in (fc or {}).get("milestones", [])}}
+
+
+def _alert_part(row: dict) -> dict:
+    """一条预警行 → 事实（只读行内已存的判定结果，与预警标题同源）。"""
+    d = loads(row["detail_json"], {}) or {}
+    slip = d.get("slip_days") if row["rule"] in LAG_RULES else None
+    left = d.get("float_left_d")
+    return {"id": row["id"], "level": row["level"], "rule": row["rule"], "rule_name": RULE_TITLES.get(row["rule"], row["rule"]),
+            "as_of": row["as_of"], "slip_days": slip, "float_total": d.get("total_float_d"), "float_left": left,
+            "over_float": round(-left, 1) if left is not None and left < 0 else None,
+            "planned_pct": d.get("planned_pct"), "actual_pct": d.get("actual_pct"), "actual_source": d.get("actual_source"),
+            "early_finish": d.get("early_finish"), "forecast_finish": d.get("forecast_finish"), "idle_days": d.get("idle_days"),
+            "milestones": d.get("milestones") or []}
+
+
+def activity_facts(conn, project_id: int, code: str, ctx: dict | None = None) -> dict:
+    """某个作业的确定性事实。has_open_alert 为真时，任何“按计划/正常推进”的说法都与底稿矛盾。"""
+    ctx = ctx or context(conn, project_id)
+    act = ctx["acts"].get(code) or {}
+    rows = all_(conn, "SELECT * FROM alerts WHERE project_id=? AND activity_code=? AND status='open' ORDER BY id", (project_id, code))
+    parts = [_alert_part(r) for r in rows]
+    primary = next((p for p in parts if p["rule"] in LAG_RULES), parts[0] if parts else None)
+    st = ctx["state"].get(code) or {}
+    imp = ctx["imp"]
+    ms = []
+    for m in (primary or {}).get("milestones", []):
+        fm = ctx["ms"].get(m["code"])
+        ms.append({"code": m["code"], "name": m.get("name"), "p6_date": (fm or {}).get("p6_date") or m.get("planned"),
+                   "forecast": (fm or {}).get("forecast"), "on_time_prob": (fm or {}).get("on_time_prob") if fm else None})
+    today = date.today().isoformat()
+    pct_log, pct_p6 = st.get("pct"), act.get("phys_pct")
+    return {
+        "kind": "activity", "code": code, "name": act.get("name") or (rows[0]["activity_name"] if rows else ""),
+        "has_open_alert": bool(parts), "alert_ids": [p["id"] for p in parts], "alert_id": primary["id"] if primary else None,
+        "level": primary["level"] if primary else None, "rule": primary["rule"] if primary else None,
+        "rule_name": primary["rule_name"] if primary else None, "as_of": primary["as_of"] if primary else None,
+        "slip_days": primary["slip_days"] if primary else None, "float_total": primary["float_total"] if primary else act.get("total_float_d"),
+        "float_left": primary["float_left"] if primary else None, "over_float": primary["over_float"] if primary else None,
+        "idle_days": primary["idle_days"] if primary else None,
+        "planned_pct": primary["planned_pct"] if primary else None,
+        "completion_pct": primary["actual_pct"] if primary and primary["actual_pct"] is not None else (pct_log if pct_log is not None else pct_p6),
+        "pct_log": pct_log, "pct_log_date": st.get("pct_date"), "pct_p6": pct_p6, "p6_data_date": imp["data_date"] if imp else None,
+        "early_finish": act.get("early_finish"), "forecast_finish": primary["forecast_finish"] if primary else None,
+        "past_finish": bool(act.get("early_finish") and act["early_finish"] < today and not act.get("act_finish")),
+        "milestones": ms, "iterations": (ctx["forecast"] or {}).get("iterations"), "p6_sync_due": False,
+    }
+
+
+def project_facts(conn, project_id: int, ctx: dict | None = None, limit: int = 5) -> dict:
+    """项目层事实：未关闭预警数量与头部作业、里程碑按期概率（缺值写未知，不当作 0）、P6 数据日期。"""
+    ctx = ctx or context(conn, project_id)
+    cnt = {r["level"]: r["n"] for r in all_(conn, "SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND status='open' GROUP BY level", (project_id,))}
+    lag = [activity_facts(conn, project_id, r["activity_code"], ctx) for r in all_(
+        conn, "SELECT activity_code FROM alerts WHERE project_id=? AND status='open' AND level IN ('red','orange') ORDER BY level DESC, id LIMIT ?", (project_id, limit))]
+    fc = ctx["forecast"] or {}
+    return {"kind": "project", "p6_data_date": ctx["imp"]["data_date"] if ctx["imp"] else None,
+            "alerts": {k: cnt.get(k, 0) for k in ("red", "orange", "yellow")}, "lag_alerts": lag,
+            "milestones": [{"code": m["code"], "name": m["name"], "p6_date": m["p6_date"], "forecast": m["forecast"], "p80": m.get("p80"),
+                            "on_time_prob": m["on_time_prob"]} for m in fc.get("milestones", [])[:6]],
+            "iterations": fc.get("iterations"), "project_finish": fc.get("project_finish"), "forecast_at": fc.get("created_at")}
+
+
+# ============================================================================ 渲染成提示词
+
+def _prob(m: dict, iterations) -> str:
+    p = m.get("on_time_prob")
+    if p is None:
+        return "按期概率未知（缺少 P6 计划日期）"
+    s = f"按期概率 {round(p * 100)}%"
+    return s + (f"（{iterations} 次模拟中无一次按期）" if p == 0 and iterations else f"（基于 {iterations} 次模拟的估计）" if iterations else "")
+
+
+def alert_line(f: dict) -> str:
+    """一条预警的确定性一句话（预警原因/依据在 AI 文字不可用或已过期时的替代）。"""
+    bits = []
+    if f.get("slip_days"):
+        bits.append(f"滞后 {_n(f['slip_days'])} 天")
+    if f.get("float_total") is not None:
+        bits.append(f"总浮时 {_n(f['float_total'])} 天")
+    if f.get("over_float"):
+        bits.append(f"超出总浮时 {_n(f['over_float'])} 天")
+    if f.get("idle_days"):
+        bits.append(f"{_n(f['idle_days'])} 天无日志进度")
+    return "，".join(bits) or (f.get("rule_name") or "")
+
+
+def render(f: dict) -> str:
+    """作业底稿 → 文字。"""
+    head = f"作业 {f['code']} {f['name']}"
+    if not f["has_open_alert"]:
+        lines = ["无未关闭的进度预警"]
+    else:
+        lines = [f"有 {len(f['alert_ids'])} 条未关闭进度预警（#{f['alert_id']}，{LEVEL_NAME.get(f['level'], f['level'])}，{f['rule_name']}，判定日 {f['as_of']}）"
+                 + ("：" + alert_line(f) if alert_line(f) else "")]
+    if f.get("completion_pct") is not None:
+        lines.append(f"累计完成 {_n(f['completion_pct'])}%" + (f"（判定日计划应完成 {_n(f['planned_pct'])}%）" if f.get("planned_pct") is not None else ""))
+    if f.get("pct_log") is not None:
+        lines.append(f"日志最新累计 {_n(f['pct_log'])}%（{f['pct_log_date']}）")
+    if f.get("pct_p6") is not None:
+        lines.append(f"P6 记录完成 {_n(f['pct_p6'])}%（P6 数据日期 {f['p6_data_date']}）")
+    if f.get("forecast_finish"):
+        lines.append(f"计划完成 {f['early_finish']}，预测完成 {f['forecast_finish']}")
+    for m in f.get("milestones", []):
+        lines.append(f"下游里程碑 {m['name']}：P6 {m['p6_date']}，{_prob(m, f.get('iterations'))}")
+    return head + "：" + "；".join(lines)
+
+
+def render_project(p: dict) -> str:
+    a = p["alerts"]
+    L = [f"P6 数据日期 {p['p6_data_date'] or '无'}；未关闭进度预警：红 {a['red']} 橙 {a['orange']} 黄 {a['yellow']}"]
+    for f in p["lag_alerts"]:
+        L.append(render(f))
+    if p["milestones"]:
+        for m in p["milestones"]:
+            L.append(f"里程碑 {m['name']}：P6 {m['p6_date']}，预测 {m['forecast']}，P80 {m['p80']}，{_prob(m, p['iterations'])}")
+    else:
+        L.append("里程碑：暂无预测")
+    return "\n".join(L)
+
+
+RULES_TEXT = ("【事实底稿硬约束】文字中的天数、百分比只能取自事实底稿，不得自行推算或四舍五入成别的数；"
+              "底稿写有未关闭进度预警的作业，不得写“按计划/正常推进/进度挺稳”等相反结论；"
+              "底稿没有标注【P6待同步】时，不得提醒“同步 P6/P6 没更新”；按期概率是模拟估计值，不得写成确定结论。")
+
+
+# ============================================================================ 出口校验
+
+CONTRA = re.compile(r"(?<![未没不])(?<!没有)(?<!并未)按计划|按期推进|正常推进|推进(?:很|挺|比较)?(?:稳|顺)|进度(?:很|挺|比较)?(?:稳|正常)|符合计划|如期(?:推进|完成)|"
+                    r"(?:没有|无|未见)滞后|(?:没有|无)偏差|进展顺利|一切正常|(?:项目|整体|总体)(?:运行)?正常|顺利推进|平稳推进")
+_NUM = r"(\d+(?:\.\d+)?)"
+LAG_RE = re.compile(r"(?:滞后|落后|拖后)(?:了|约|大约|近|达|已|累计|超过|超出)*\s*" + _NUM + r"\s*(?:个)?(?:天|日)")
+OVER_RE = re.compile(r"超出(?:总)?浮时\s*" + _NUM + r"\s*(?:个)?(?:天|日)")
+FLOAT_RE = re.compile(r"(?:总浮时|浮时)(?:仅|只有|为|约|是|还剩|剩|剩余)?\s*[-−]?" + _NUM + r"\s*(?:个)?(?:天|日)")
+PCT_RE = re.compile(_NUM + r"\s*%")
+SYNC_RE = re.compile(r"P6.{0,12}(?:没更新|未更新|还没更新|尚未更新|待同步|没同步|未同步)|记得同步|同步一下|同步(?:到)?\s*P6|更新(?:一下)?\s*P6")
+
+
+def _flat(facts: list[dict]) -> list[dict]:
+    out: list[dict] = []
+    for f in facts:
+        if f.get("kind") == "project":
+            out.append(f)
+            out += f["lag_alerts"]
+        else:
+            out.append(f)
+    return out
+
+
+def _close(v: float, pool: set[float]) -> bool:
+    return any(abs(v - x) < 0.051 for x in pool)
+
+
+def check_text(text: str, facts: list[dict], extra: str = "", strict_pct: bool = True) -> list[str]:
+    """校验 AI 文字与底稿一致，返回问题清单（空表示通过）。extra 为同时给了模型的其他依据文字，其中的百分比视为已核实。"""
+    problems: list[str] = []
+    fl = _flat(facts)
+    acts = [f for f in fl if f.get("kind") == "activity"]
+    lag = {abs(f["slip_days"]) for f in acts if f.get("slip_days") is not None}
+    flt = {abs(x) for f in acts for x in (f.get("float_total"), f.get("float_left"), f.get("over_float")) if x is not None}
+    over = {f["over_float"] for f in acts if f.get("over_float") is not None}
+    pcts = {f[k] for f in acts for k in ("planned_pct", "completion_pct", "pct_log", "pct_p6") if f.get(k) is not None}
+    for f in fl:
+        for m in (f.get("milestones") or []):
+            if m.get("on_time_prob") is not None:
+                pcts.add(round(m["on_time_prob"] * 100))
+    pcts |= {float(x) for x in PCT_RE.findall(extra)}
+    pcts |= {float(x) for f in fl for x in PCT_RE.findall(render_project(f) if f.get("kind") == "project" else render(f))}
+    # 1 有未关闭预警/滞后事实时，不得出现“按计划”类结论
+    if any(f.get("has_open_alert") for f in acts) or any(sum(f["alerts"].values()) for f in fl if f.get("kind") == "project"):
+        hit = CONTRA.search(text)
+        if hit:
+            problems.append(f"文字出现“{hit.group()}”，与底稿中未关闭的进度预警矛盾")
+    # 2 天数
+    for m in LAG_RE.finditer(text):
+        if not _close(float(m.group(1)), lag):
+            problems.append(f"滞后天数写作 {m.group(1)} 天，底稿为 " + ("、".join(_n(x) for x in sorted(lag)) + " 天" if lag else "无滞后事实"))
+    masked = OVER_RE.sub(lambda m: " " * len(m.group()), text)
+    for m in OVER_RE.finditer(text):
+        if not _close(float(m.group(1)), over | flt):
+            problems.append(f"超出总浮时写作 {m.group(1)} 天，与底稿不符")
+    for m in FLOAT_RE.finditer(masked):
+        if not _close(float(m.group(1)), flt):
+            problems.append(f"总浮时写作 {m.group(1)} 天，与底稿不符")
+    # 3 百分比
+    for m in (PCT_RE.finditer(text) if strict_pct else ()):
+        v = float(m.group(1))
+        if not _close(v, pcts) and not _close(round(v), pcts):
+            problems.append(f"百分比 {m.group(1)}% 不在底稿内")
+    # 4 P6 同步提醒必须有底稿标注
+    if SYNC_RE.search(text) and not any(f.get("p6_sync_due") for f in acts):
+        problems.append("出现“P6 未更新/同步”提醒，但底稿没有待同步标注（同一作业在一个 P6 数据日期内只提醒一次）")
+    return list(dict.fromkeys(problems))
+
+
+# ============================================================================ 预警文字的新旧判断
+
+def alert_judgement(conn, row: dict) -> str:
+    """预警“原因/依据”一句话：AI 分析与当前判定一致就用它，否则（判定后来更新了天数、或文字自相矛盾）用最新判定的确定性文字。"""
+    exp = loads(row["explanation_json"], {}) or {}
+    text = str(exp.get("judgement") or "").strip()
+    cur = _alert_part(row)
+    fact = {"kind": "activity", "code": row["activity_code"], "name": row["activity_name"], "has_open_alert": True, "alert_ids": [row["id"]],
+            "alert_id": row["id"], "level": cur["level"], "rule": cur["rule"], "rule_name": cur["rule_name"], "as_of": cur["as_of"],
+            "slip_days": cur["slip_days"], "float_total": cur["float_total"], "float_left": cur["float_left"], "over_float": cur["over_float"],
+            "idle_days": cur["idle_days"], "planned_pct": cur["planned_pct"], "completion_pct": cur["actual_pct"], "milestones": []}
+    sig = exp.get("facts_sig")
+    stale = bool(sig) and (sig.get("slip_days") != cur["slip_days"] or sig.get("float_left") != cur["float_left"])
+    if text and not stale and not check_text(text, [fact], strict_pct=False):
+        return text
+    return alert_line(fact)
+
+
+def facts_sig(f: dict) -> dict:
+    """解释生成时所依据的判定数字，用来识别“预警后来又更新了”。"""
+    return {"slip_days": f.get("slip_days"), "float_left": f.get("float_left")}
+
+
+# ============================================================================ 现场圈“无新信息不评”的签名
+
+def signature(f: dict) -> str:
+    """作业状况签名：预警编号/级别、是否超出浮时、滞后天数（3 天一档，避免每天+1 就重评）、里程碑按期概率（10% 一档）、是否已过计划完成日。"""
+    slip = f.get("slip_days") or 0
+    probs = ",".join(f"{m['code']}:{round(m['on_time_prob'] * 10) if m.get('on_time_prob') is not None else 'x'}" for m in f.get("milestones", []))
+    return f"{f.get('alert_id')}|{f.get('level')}|{int(bool(f.get('over_float')))}|{int(slip // 3)}|{probs}|{int(bool(f.get('past_finish')))}"
+
+
+# ============================================================================ 带校验的调用
+
+@dataclass
+class Guarded:
+    data: Any
+    run_id: int | None
+    source: str  # ai | template
+    problems: list[str]
+
+
+def guarded(call: Callable[[str], Any], texts: Callable[[Any], str], facts: list[dict], fallback: Callable[[], Any], extra: str = "") -> Guarded:
+    """call(feedback)->AIResult；texts(data)->要校验的全部文字。第一次与底稿矛盾则带着原因重试一次，仍不过用 fallback() 的确定性文字。
+    第一次调用失败（AIError）照常上抛，由调用方沿用原有的降级；重试时失败则直接用模板。"""
+    feedback, problems, run_id = "", [], None
+    for attempt in range(2):
+        try:
+            res = call(feedback)
+        except AIError:
+            if attempt == 0:
+                raise
+            break
+        run_id = res.run_id
+        problems = check_text(texts(res.data), facts, extra)
+        if not problems:
+            return Guarded(res.data, run_id, "ai", [])
+        log.info("AI 文字与事实底稿矛盾（第%d次）：%s", attempt + 1, "；".join(problems))
+        feedback = "\n\n【上次输出被拒绝】与事实底稿不一致：" + "；".join(problems) + "。请严格按事实底稿重写。"
+    return Guarded(fallback(), run_id, "template", problems)
