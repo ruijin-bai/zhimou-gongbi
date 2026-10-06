@@ -5,7 +5,7 @@
 .xg-days { flex-wrap: wrap; }
 
 /* 作业卡 */
-.xg-card { border-left: 5px solid var(--line); padding: 12px 14px; }
+.xg-card { border-left: 1px solid var(--line); padding: 12px 14px; }
 .xg-card + .xg-card { margin-top: 10px; }
 .xg-card.v-ready { border-left-color: var(--green); }
 .xg-card.v-near { border-left-color: var(--orange); }

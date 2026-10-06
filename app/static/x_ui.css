@@ -99,7 +99,7 @@ table.t tr.click:hover td { background: #f8fafc; }
 .ai-box { background: #f6f9fd; border: 1px solid #dbe6f3; border-radius: var(--radius); }
 .ai-box .hd { font-weight: 600; font-size: 13px; color: var(--brand); }
 .queue-item { padding: 12px 0; }
-.alert-card { border-left-width: 3px; }
+.alert-card { border-left-width: 1px; }
 .checks { background: #fbf6e8; border-color: #eadbb4; }
 .checks.ok { background: var(--green-soft); border-color: #c4e2d0; }
 .item.flag { background: #fdf8ee; border-color: #ecd5ab; }
@@ -132,11 +132,7 @@ table.t tr.click:hover td { background: #f8fafc; }
 .cockpit h2 { font-size: 14px; font-weight: 600; }
 .cockpit .card, .cockpit .cp-kpi, .cockpit .cp-signal { border-radius: var(--radius); box-shadow: none; }
 .cockpit .btn { border-radius: var(--r-sm); padding: 5px 14px; }
-.cp-kpi::before { height: 0; }
-.cp-kpi.red::before, .cp-kpi.orange::before, .cp-kpi.green::before { height: 0; }
-.cp-kpi { padding: 16px 18px; }
 .cp-k-v { font-size: 30px; font-weight: 600; letter-spacing: 0; }
-.cp-kpi.red .cp-k-v { color: var(--red); } .cp-kpi.orange .cp-k-v { color: var(--orange); }
 .cp-k-l { font-size: 12px; } .cp-k-name { font-size: 13px; }
 .cp-sec { font-size: 12px; font-weight: 600; letter-spacing: 1.2px; margin: 24px 0 10px; }
 .cp-sig-ic { width: 40px; height: 40px; border-radius: 8px; background: var(--brand-soft); color: var(--brand); font-size: 20px; }
@@ -221,7 +217,7 @@ textarea.ask-in { resize: none; font: inherit; font-size: 15px; line-height: 22p
 .nl-t { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.3; }
 .nl-t b { font-weight: 500; font-size: 14px; }
 .nl-t small { font-size: 11.5px; color: #7f95ae; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
-.side nav a.nl.on { box-shadow: inset 3px 0 0 var(--accent); }
+.side nav a.nl.on { background: rgba(255,255,255,.12); }
 .side nav a.nl.on .nl-t small { color: #aebfd3; }
 .side nav a.nl.bt { padding: 6px 12px; }
 .side nav a.nl.bt .nl-t b { font-weight: 400; font-size: 13px; }

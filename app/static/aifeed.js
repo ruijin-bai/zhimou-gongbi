@@ -107,6 +107,7 @@ const AskBar = {
   computed: {
     cmdr() { return !!AI_INPUT.commander(); },
     ph() {
+      if (window.innerWidth <= 760) return this.cmdr ? "问数、派单，或粘贴纪要" : "问工笔：上周滞后原因";   // 手机窄条里放不下长提示，单行显示
       if (!this.cmdr) return "问工笔：上周关键作业滞后原因";
       return { auto: "问数、派单催办，或粘贴会议纪要", ask: "问工笔：上周关键作业滞后原因", cmd: "指令：3#墩钢筋整改派给乙分包李工，明日下班前", minutes: "粘贴或口述例会内容，整理为纪要和行动项" }[this.mode];
     },

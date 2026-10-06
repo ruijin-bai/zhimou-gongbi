@@ -14,12 +14,10 @@ function ago(iso) {
 }
 
 const CircleFeed = {
-  template: `<div class="circle"><div class="row between wrap mb"><div><h1>现场圈</h1>
-      <div class="tiny muted" v-if="d">{{ d.scope }} · 现场发布自动汇集</div></div>
-    <div class="row wrap"><div class="seg"><button v-for="v in views" :key="v[0]" :class="{on: view === v[0]}" @click="setView(v[0])">{{ v[1] }}</button></div>
+  template: `<div class="circle"><page-head page="circle"><template #meta><template v-if="d">{{ d.scope }}</template></template><template #actions><div class="seg"><button v-for="v in views" :key="v[0]" :class="{on: view === v[0]}" @click="setView(v[0])">{{ v[1] }}</button></div>
       <button class="btn sm" v-if="social && canWrite" @click="openDm()"><ic n="message"></ic> 私信<span class="badge-dot" v-if="dmUnread">{{ dmUnread }}</span></button>
       <button class="btn sm" v-if="meta.can_publish" @click="compose = !compose"><ic n="megaphone"></ic> 发公告</button>
-      <button class="btn sm" :disabled="busy" @click="load()">刷新</button></div></div>
+      <button class="btn sm" :disabled="busy" @click="load()">刷新</button></template></page-head>
   <notice-composer v-if="compose && meta.can_publish" :companies="meta.companies" @done="onPublished" @cancel="compose = false"></notice-composer>
   <div class="place-chip chip blue" v-if="place"><ic n="map-pin"></ic> 同地点：{{ place.label }} <a @click="clearPlace">✕ 返回全部</a></div>
   <div class="seg mb" v-if="social && view === 'fav'"><button :class="{on: favTab === 'posts'}" @click="favTab = 'posts'">收藏的动态</button><button :class="{on: favTab === 'hl'}" @click="favTab = 'hl'">我的重点</button></div>

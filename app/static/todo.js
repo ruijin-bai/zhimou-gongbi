@@ -34,7 +34,7 @@ const TodoBody = {
 // 一条待办：电脑端是表格行（+展开行），手机端是卡片
 const TodoItem = {
   components: { TodoBody },
-  props: { it: { type: Object, required: true }, cards: Boolean, no: Number },
+  props: { it: { type: Object, required: true }, cards: Boolean },
   emits: ["changed"],
   template: `<template v-if="cards">
     <div :class="['todo-card', it.overdue ? 'over' : '']">
@@ -49,19 +49,15 @@ const TodoItem = {
       <todo-body v-if="open || traceOpen" :it="it" :open="open" :trace-open="traceOpen" :trace="trace" :terr="terr" @changed="$emit('changed')"></todo-body></div></template>
     <template v-else>
     <tr :class="['todo-row', it.overdue ? 'over' : '']">
-      <td class="tc-no">{{ no }}</td>
-      <td class="tc-title"><div class="row" style="align-items:flex-start;flex-wrap:nowrap"><img class="todo-thumb sm" v-if="it.thumb" :src="'/api/media/' + it.thumb + '/thumb'" alt="" @click="store.viewer = '/api/media/' + it.thumb + '/file'">
-        <b>{{ it.title }}</b></div></td>
-      <td class="tc-reason small muted">{{ it.reason }}</td>
-      <td><span class="chip">{{ it.module_name }}</span></td>
-      <td><span :class="['chip', tone]">{{ it.status }}</span></td>
+      <td class="tc-title"><div class="tt"><img class="todo-thumb sm" v-if="it.thumb" :src="'/api/media/' + it.thumb + '/thumb'" alt="" @click="store.viewer = '/api/media/' + it.thumb + '/file'">
+        <div class="tt-b"><div class="tt-t">{{ it.title }}</div><div class="tt-r"><span class="tt-mod">{{ it.module_name }}</span>{{ it.reason }}</div></div></div></td>
+      <td class="tc-st"><span :class="['chip', tone]">{{ it.status }}</span></td>
       <td :class="['tc-due', it.overdue ? 'tc-over' : '']"><template v-if="it.due">{{ it.overdue ? '已超期 ' : '' }}{{ fmtDue(it) }}</template><template v-else>—</template></td>
-      <td class="tc-act"><div class="row wrap" style="gap:6px">
+      <td class="tc-act"><div class="tc-btns">
         <button class="btn primary sm" v-if="primary" :disabled="busy" @click="main">{{ busy ? '处理中' : it.action_label }}<template v-if="expandable"> {{ open ? '▴' : '▾' }}</template></button>
-        <button v-for="(q, i) in it.quick" :key="i" :class="['btn', 'sm', q.primary && !primary ? 'primary' : '']" :disabled="busy" @click="runQuick(q)">{{ q.label }}</button>
-        <button class="btn ghost sm" v-if="it.trace" @click="toggleTrace">{{ traceOpen ? '收起来历' : '来历' }}</button>
-        <a class="small" v-if="it.action_route && !primary" @click="todoGo(it.action_route)">详情</a></div></td></tr>
-    <tr class="todo-xr" v-if="open || traceOpen"><td></td><td colspan="6"><todo-body :it="it" :open="open" :trace-open="traceOpen" :trace="trace" :terr="terr" @changed="$emit('changed')"></todo-body></td></tr></template>`,
+        <button v-for="(q, i) in it.quick" :key="i" :class="['btn', 'sm', q.primary && !primary ? 'primary' : '']" :disabled="busy" @click="runQuick(q)">{{ q.label }}</button></div>
+        <div class="tc-links" v-if="it.trace || (it.action_route && !primary)"><a v-if="it.trace" @click="toggleTrace">{{ traceOpen ? '收起来历' : '来历' }}</a><a v-if="it.action_route && !primary" @click="todoGo(it.action_route)">详情</a></div></td></tr>
+    <tr class="todo-xr" v-if="open || traceOpen"><td colspan="4"><todo-body :it="it" :open="open" :trace-open="traceOpen" :trace="trace" :terr="terr" @changed="$emit('changed')"></todo-body></td></tr></template>`,
   data() { return { open: false, traceOpen: false, busy: false, trace: null, terr: "", store }; },
   computed: {
     tone() { return TODO_TONE[this.it.tone] || ""; },
@@ -110,25 +106,58 @@ const TodoItem = {
   },
 };
 
+// 同一来源的重复事项（如 4 位技术员“上周进度未确认”）合成一行：可展开逐条看，也可一键全部提醒
+const GROUP_SOURCES = { week_missing: "人上周进度未确认", log_missing: "人今日无现场记录" };
+const TodoGroup = {
+  components: { TodoItem },
+  props: { g: { type: Object, required: true }, cards: Boolean },
+  emits: ["changed"],
+  template: `<template v-if="cards">
+      <div class="todo-card todo-group over"><div class="tt-t">{{ g.title }}</div><div class="tt-r">{{ g.reason }}</div>
+        <div class="row wrap mt todo-acts"><button class="btn primary sm" :disabled="busy" @click="remindAll">{{ busy ? '发送中' : '全部提醒' }}</button><button class="btn sm" @click="open = !open">{{ open ? '收起' : '逐个查看' }}</button></div></div>
+      <template v-if="open"><todo-item v-for="it in g.items" :key="it.id" :it="it" :cards="true" @changed="$emit('changed')"></todo-item></template></template>
+    <template v-else>
+      <tr :class="['todo-row', 'todo-group', g.overdue ? 'over' : '']"><td class="tc-title"><div class="tt"><div class="tt-b"><div class="tt-t">{{ g.title }}</div><div class="tt-r"><span class="tt-mod">{{ g.module_name }}</span>{{ g.reason }}</div></div></div></td>
+        <td class="tc-st"><span :class="['chip', g.tone]">{{ g.status }}</span></td>
+        <td :class="['tc-due', g.overdue ? 'tc-over' : '']">{{ g.due ? (g.overdue ? '已超期 ' : '') + g.due.slice(5) : '—' }}</td>
+        <td class="tc-act"><div class="tc-btns"><button class="btn primary sm" :disabled="busy" @click="remindAll">{{ busy ? '发送中' : '全部提醒' }}</button></div>
+          <div class="tc-links"><a @click="open = !open">{{ open ? '收起明细' : '逐个查看' }}</a></div></td></tr>
+      <template v-if="open"><todo-item v-for="it in g.items" :key="it.id" :it="it" @changed="$emit('changed')"></todo-item></template></template>`,
+  data: () => ({ open: false, busy: false }),
+  methods: {
+    async remindAll() {
+      const qs = this.g.items.map((i) => i.quick && i.quick[0]).filter((q) => q && q.api && !Array.isArray(q.api));
+      if (!qs.length || !confirm(`向 ${qs.length} 位技术员发送提醒？`)) return;
+      this.busy = true;
+      try { for (const q of qs) await api(q.api.method || "POST", q.api.url, q.api.body); toast(`已提醒 ${qs.length} 人`); this.$emit("changed"); }
+      catch (e) { toast(e.message, true); } finally { this.busy = false; }
+    },
+  },
+};
+
 // 待办表 / 卡片：页签（全部/现场/进度/安全/质量/报表）带计数，“今日到期”“已超期”筛选，搜索；期限优先排序与超期置顶由后端完成
 const TodoBoard = {
-  components: { TodoItem },
+  components: { TodoItem, TodoGroup },
   props: { d: { type: Object, required: true }, cards: Boolean },
   emits: ["changed"],
-  template: `<section :class="['todo-board', cards ? 'as-cards' : '']" id="todo-board">
-    <div class="todo-bar"><div class="todo-tabs" role="tablist"><button v-for="m in d.modules" :key="m.key" role="tab" :aria-selected="tab === m.key" :class="{on: tab === m.key, zero: !d.tabs[m.key]}" @click="tab = m.key">{{ m.name }}<b>{{ d.tabs[m.key] }}</b></button></div>
+  template: `<section :class="['todo-board', asCards ? 'as-cards' : '', d.items.length ? '' : 'is-empty']" id="todo-board">
+    <div class="todo-bar" v-if="d.items.length"><div class="todo-tabs" role="tablist"><button v-for="m in d.modules" :key="m.key" role="tab" :aria-selected="tab === m.key" :class="{on: tab === m.key, zero: !d.tabs[m.key]}" @click="tab = m.key">{{ m.name }}<b>{{ d.tabs[m.key] }}</b></button></div>
       <div class="todo-tools row wrap" v-if="d.items.length > 3">
         <button :class="['tfilter', {on: f === 'today'}]" @click="setFilter('today')">今日到期 {{ d.today_due }}</button>
         <button :class="['tfilter', {on: f === 'urgent'}]" @click="setFilter('urgent')">超期/高风险 {{ urgentN }}</button>
         <input class="in tsearch" v-model.trim="q" placeholder="搜索事项" aria-label="搜索待办"></div></div>
-    <empty-state class="todo-empty" v-if="!d.items.length" :title="emptyTitle" :reason="d.empty ? d.empty.hint : '当前没有需要你办理的事项。'" :actions="d.empty ? d.empty.actions : []"></empty-state>
+    <empty-state class="todo-empty" v-if="!d.items.length" :title="emptyTitle" :reason="d.empty && !cards ? d.empty.hint : '当前没有需要你办理的事项。'" :actions="d.empty && !cards ? d.empty.actions : []"></empty-state>
     <empty-state class="todo-empty" compact v-else-if="!rows.length" reason="没有符合条件的事项。" :action="{label: '清除筛选', fn: reset}"></empty-state>
-    <div class="scroll-x" v-else-if="!cards"><table class="t todo-t"><thead><tr><th class="tc-no">序号</th><th>事项</th><th>办理原因</th><th>所属模块</th><th>状态</th><th>期限</th><th>下一步</th></tr></thead>
-      <tbody><todo-item v-for="(it, n) in shown" :key="it.id" :it="it" :no="n + 1" @changed="$emit('changed')"></todo-item></tbody></table></div>
-    <div v-else class="todo-cards-list"><todo-item v-for="it in shown" :key="it.id" :it="it" :cards="true" @changed="$emit('changed')"></todo-item></div>
-    <div class="row mt" v-if="rows.length > LIMIT"><a class="small" @click="all = !all">{{ all ? '收起' : '显示全部 ' + rows.length + ' 项' }}</a></div></section>`,
-  data: () => ({ tab: "all", f: "", q: "", all: false, LIMIT: 12 }),
+    <div class="scroll-x" v-else-if="!asCards"><table class="t todo-t"><thead><tr><th>事项与办理原因</th><th>状态</th><th>期限</th><th>下一步</th></tr></thead>
+      <tbody><template v-for="e in shown" :key="e.id"><todo-group v-if="e.items" :g="e" @changed="$emit('changed')"></todo-group><todo-item v-else :it="e" @changed="$emit('changed')"></todo-item></template></tbody></table></div>
+    <div v-else class="todo-cards-list"><template v-for="e in shown" :key="e.id"><todo-group v-if="e.items" :g="e" :cards="true" @changed="$emit('changed')"></todo-group><todo-item v-else :it="e" :cards="true" @changed="$emit('changed')"></todo-item></template></div>
+    <div class="row mt" v-if="entries.length > (asCards ? 8 : LIMIT)"><a class="small" @click="all = !all">{{ all ? '收起' : '显示全部 ' + entries.length + ' 项' }}</a></div></section>`,
+  data: () => ({ tab: "all", f: "", q: "", all: false, LIMIT: 12, narrow: false }),
+  mounted() { this.mq = window.matchMedia("(max-width: 760px)"); this.narrow = this.mq.matches; this.onMq = (e) => { this.narrow = e.matches; }; this.mq.addEventListener("change", this.onMq); },
+  unmounted() { if (this.mq) this.mq.removeEventListener("change", this.onMq); },
   computed: {
+    // 手机宽度下表格放不下：岗位首页的待办表也换成卡片（同一份数据、同一套操作）
+    asCards() { return this.cards || this.narrow; },
     // 后端空状态标题以“暂无待办”开头：前端去掉这个说法，只留原因
     emptyTitle() { const t = this.d.empty ? this.d.empty.title : ""; return t.replace(/^暂无待办[：:]?/, "") || "现在没有待办"; },
     urgentN() { return this.d.items.filter((i) => i.overdue || i.tone === "red").length; },
@@ -137,7 +166,22 @@ const TodoBoard = {
       return this.d.items.filter((i) => (this.tab === "all" || i.module === this.tab) && (!this.f || (this.f === "today" ? i.due === this.d.day : (i.overdue || i.tone === "red")))
         && (!q || (i.title + " " + i.reason).toLowerCase().includes(q)));
     },
-    shown() { return this.all ? this.rows : this.rows.slice(0, this.cards ? 8 : this.LIMIT); },
+    // 同一来源 ≥3 条的重复事项合成一行（筛选/搜索后仍按当前可见的条目分组）
+    entries() {
+      const by = {};
+      for (const i of this.rows) if (GROUP_SOURCES[i.source]) (by[i.source] = by[i.source] || []).push(i);
+      const out = [], made = new Set();
+      for (const i of this.rows) {
+        const list = by[i.source];
+        if (!list || list.length < 3) { out.push(i); continue; }
+        if (made.has(i.source)) continue;
+        made.add(i.source);
+        out.push({ id: "grp:" + i.source, items: list, module_name: i.module_name, tone: TODO_TONE[i.tone] || "", status: i.status, overdue: list.some((x) => x.overdue), due: list.map((x) => x.due).filter(Boolean).sort()[0] || null,
+          title: `${list.length} ${GROUP_SOURCES[i.source]}`, reason: list.slice(0, 3).map((x) => x.title.split("（")[0]).join("、") + (list.length > 3 ? " 等" : "") + "；提醒后由技术员自行补交" });
+      }
+      return out;
+    },
+    shown() { return this.all ? this.entries : this.entries.slice(0, this.asCards ? 8 : this.LIMIT); },
   },
   methods: {
     setFilter(f) { this.f = this.f === f ? "" : f; this.tab = "all"; },
@@ -158,22 +202,31 @@ const TodoStrip = {
 const TodoAttention = {
   props: { d: Object, home: String },
   emits: ["changed"],
-  template: `<aside class="attn card"><div class="row between"><h2><ic n="compass"></ic>需要关注</h2>
+  template: `<aside class="attn"><div class="row between"><h2>需要关注</h2>
       <button class="btn ghost sm" :disabled="briefing" @click="makeBrief">{{ briefing ? '生成中' : (a.missing ? '生成今日简报' : '刷新') }}</button></div>
-    <template v-if="a.enabled && !a.missing"><div class="small" v-if="a.headline"><b>{{ a.headline }}</b></div>
-      <div class="attn-item" v-for="(it, i) in a.items" :key="i"><span :class="['lv-dot', it.level]"></span>
-        <div class="grow small"><b>[{{ it.area }}] {{ it.title }}</b> <span class="muted">{{ it.detail }}</span><div class="tiny">→ {{ it.action }}<a v-if="it.locate" class="attn-loc" @click="todoGo(it.locate)">定位</a></div></div></div>
-      <div class="tiny muted" v-if="!a.items.length">简报里没有需要关注的事项。</div>
+    <template v-if="a.enabled && !a.missing"><div class="attn-item" v-for="(it, i) in items" :key="i"><span :class="['lv-dot', it.level]"></span>
+        <div class="grow"><div class="attn-t"><span class="attn-area">{{ it.area }}</span>{{ it.title }}</div><div class="attn-d">{{ it.detail }}</div>
+          <div class="attn-a"><span>建议：{{ it.action }}</span><a v-if="it.locate" class="attn-loc" @click="todoGo(it.locate)">定位</a></div></div></div>
+      <div class="tiny muted attn-none" v-if="!items.length">{{ hidden ? '简报里的事项都已在左侧待办里。' : '简报里没有需要关注的事项。' }}</div>
       <div class="tiny muted mt" v-if="a.at">简报生成于 {{ fmtDT(a.at) }}</div></template>
     <div class="small muted" v-else-if="a.missing">今日简报还没有生成。简报只汇总进度、质量、安全，生成后取前 3 条显示在这里。</div>
     <details class="attn-more mt" v-if="extra.length"><summary class="small">催办与钉住的问数 <span class="muted">{{ extra.length }}</span></summary>
       <div class="attn-item" v-for="(it, n) in extra" :key="n + it.title"><span :class="['lv-dot', it.level]"></span>
         <div class="grow small"><span class="chip">{{ it.agent }}</span> <b>{{ it.title }}</b><div class="tiny muted" v-if="it.basis">{{ it.basis }}</div>
           <div class="row wrap mt" v-if="it.actions && it.actions.length"><button v-for="(x, m) in it.actions" :key="m" :class="['btn', 'sm', m ? 'ghost' : '']" :disabled="busy" @click="act(x)">{{ x.label }}</button></div></div></div></details>
-    <div class="attn-did tiny muted mt"><template v-if="d.did.length"><ic n="bot"></ic>智能体今日处理：<span v-for="(x, i) in d.did" :key="x.key" :title="x.did">{{ x.name }} {{ x.ok }} 次<template v-if="x.runs > x.ok">（失败 {{ x.runs - x.ok }}）</template><template v-if="i < d.did.length - 1">　</template></span>　</template>
+    <div class="attn-did tiny muted"><template v-if="d.did.length"><ic n="bot"></ic>智能体今日处理：<span v-for="(x, i) in d.did" :key="x.key" :title="x.did">{{ x.name }} {{ x.ok }} 次<template v-if="x.runs > x.ok">（失败 {{ x.runs - x.ok }}）</template><template v-if="i < d.did.length - 1">　</template></span>　</template>
       <a @click="go('agents')">智能体与成效 →</a></div></aside>`,
   data: () => ({ briefing: false, extra: [], busy: false }),
-  computed: { a() { return this.d.attention; } },
+  computed: {
+    a() { return this.d.attention; },
+    // 同一件事只有一个完整展示位：简报条目里的作业代码（如 RD220）已经是左侧某条待办时，不在这里再写一遍
+    items() {
+      const have = this.d.items.map((i) => i.title + " " + i.reason).join(" ");
+      const codes = (t) => t.match(/[A-Z]{1,3}\d{2,}/g) || [];
+      return (this.a.items || []).filter((it) => { const c = codes(it.title + " " + it.detail); return !(c.length && c.some((x) => have.includes(x))); });
+    },
+    hidden() { return (this.a.items || []).length > this.items.length; },
+  },
   mounted() { this.loadExtra(); this.stop = watch(() => NUDGE.ver.n, () => this.loadExtra()); },
   unmounted() { if (this.stop) this.stop(); },
   methods: {

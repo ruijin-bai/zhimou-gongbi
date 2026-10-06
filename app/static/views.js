@@ -80,8 +80,7 @@ const LogEditor = {
         </template>
         <template v-else>
           <div class="grow small">
-            <template v-for="c in sec.cols" :key="c.k"><span v-if="row[c.k] !== null && row[c.k] !== ''" :class="c.grow ? '' : 'muted'">
-              {{ c.type === 'act' ? actLabel(row[c.k]) : row[c.k] }}{{ c.k === 'pct' ? '%' : '' }}{{ c.grow ? '' : ' · ' }}</span></template>
+            <template v-for="(c, j) in visCols(sec, row)" :key="c.k"><span :class="c.grow ? '' : 'muted'">{{ c.type === 'act' ? actLabel(row[c.k]) : row[c.k] }}{{ c.k === 'pct' ? '%' : '' }}</span><span class="muted" v-if="j < visCols(sec, row).length - 1"> · </span></template>
           </div><src-chips :sources="row.sources" :photos="log.photos"></src-chips>
         </template>
       </div>
@@ -168,6 +167,7 @@ const LogEditor = {
       if (cur && !list.find((a) => a.code === cur)) list.unshift({ code: cur, name: "(不在今日窗口)" });
       return list;
     },
+    visCols(sec, row) { return sec.cols.filter((c) => row[c.k] !== null && row[c.k] !== "" && row[c.k] !== undefined); },   // 只读行：只列有值的栏，栏间用“ · ”隔开
     actLabel(code) { if (!code) return ""; const a = this.log.activities.find((x) => x.code === code); return a ? `${code} ${a.name}` : code; },
     setCell(row, c, v) {
       if (c.type === "num") { const n = v.trim() === "" ? null : Number(v); row[c.k] = Number.isNaN(n) ? row[c.k] : n; }
@@ -252,11 +252,11 @@ const LogList = {
   <page-head :page="isTech() ? 'logs_tech' : 'logs_eng'"><template #actions><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}</button></div>
       <button class="btn" v-if="isTech()" @click="go('manual')">手工对照计时</button></template></page-head>
   <div class="card scroll-x" style="padding:0">
-    <table class="t"><thead><tr><th>日期</th><th v-if="!isTech()">技术员</th><th>概述</th><th>照片</th><th>需确认</th><th>用时</th><th>修改率</th><th>状态</th></tr></thead>
+    <table class="t"><thead><tr><th>日期</th><th v-if="!isTech()">技术员</th><th>概述</th><th class="hide-m">照片</th><th class="hide-m">需确认</th><th class="hide-m">用时</th><th class="hide-m">修改率</th><th>状态</th></tr></thead>
     <tbody><tr v-for="l in items" :key="l.id" class="click" @click="go('log', {id: l.id})">
       <td class="nowrap">{{ l.period === 'week' ? '周 ' + l.log_date.slice(5) + '~' + l.period_end.slice(5) : l.log_date }}</td><td v-if="!isTech()" class="nowrap">{{ l.author }}</td><td>{{ l.summary || '（未生成）' }}</td>
-      <td>{{ l.photos }}</td><td><span :class="['chip', l.flags ? 'orange' : 'green']">{{ l.flags }}</span></td>
-      <td class="nowrap">{{ l.edit_seconds ? (l.edit_seconds / 60).toFixed(1) + '分' : '—' }}</td><td>{{ l.edit_ratio === null ? '—' : pct(l.edit_ratio) }}</td>
+      <td class="hide-m">{{ l.photos }}</td><td class="hide-m"><span :class="['chip', l.flags ? 'orange' : 'green']">{{ l.flags }}</span></td>
+      <td class="nowrap hide-m">{{ l.edit_seconds ? (l.edit_seconds / 60).toFixed(1) + '分' : '—' }}</td><td class="hide-m">{{ l.edit_ratio === null ? '—' : pct(l.edit_ratio) }}</td>
       <td><span :class="['chip', STATUS_CHIP[l.status]]">{{ STATUS[l.status] }}</span></td></tr>
       <tr v-if="loaded && !items.length"><td colspan="8"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr></tbody></table></div></div>`,
   data: () => ({ items: [], status: "", loaded: false, STATUS, STATUS_CHIP }),

@@ -22,7 +22,7 @@ const _HB = ["manager", "eng_sup", "safety_sup"];            // 港湾管理岗
 const _ALL = ["tech", "sub_safety", "manager", "eng_sup", "safety_sup", "leader", "admin"];
 const _CIRCLE = _ALL.filter((r) => r !== "admin");
 
-// k 唯一；route/params 是点击后去的页面；alias 是同属本页的其它路由（详情页等，用于高亮）；short 用于一级菜单的副标题；as 按岗位改页签名称；feat 对应一个增强能力开关
+// k 唯一；route/params 是点击后去的页面（同一路由的多个页签用 tab/dflt 区分）；alias 是同属本页的其它路由（详情页等，用于高亮）；short 用于一级菜单的副标题；as 按岗位改页签名称；feat 对应一个增强能力开关
 const NAV_PAGES = [
   // ---- 工作台
   { k: "home", route: "home", alias: ["snap"], label: "随手记与待办", short: "随手记 · 待办", icon: "mic", line: "desk", roles: ["tech"] },
@@ -37,7 +37,9 @@ const NAV_PAGES = [
   { k: "week", route: "week", alias: ["capture"], label: "周确认", short: "周确认", icon: "check-circle", line: "site", roles: ["tech"] },
   { k: "circle", route: "circle", label: "现场圈", short: "现场圈", icon: "megaphone", line: "site", roles: _CIRCLE },
   // ---- 进度与产值
-  { k: "progress", route: "progress", alias: ["alert"], label: "进度", short: "进度", icon: "trend", line: "prog", roles: ["manager", "eng_sup", "leader"] },
+  { k: "progress", route: "progress", params: { tab: "forecast" }, tab: "forecast", dflt: true, label: "预测与赶工", short: "进度", icon: "trend", line: "prog", roles: ["manager", "eng_sup", "leader"] },
+  { k: "alerts", route: "progress", params: { tab: "alerts" }, tab: "alerts", alias: ["alert"], label: "预警", short: "预警", icon: "octagon", line: "prog", roles: ["manager", "eng_sup", "leader"] },
+  { k: "plan", route: "progress", params: { tab: "plan" }, tab: "plan", label: "P6 计划", short: "", icon: "calendar", line: "prog", roles: ["manager", "eng_sup", "leader"] },
   { k: "output", route: "output", label: "产值", short: "产值", icon: "cash", line: "prog", roles: ["manager", "eng_sup", "leader"] },
   { k: "gate", route: "gate", label: "放行清单", short: "放行", icon: "check-circle", line: "prog", roles: ["tech", "eng_sup", "manager", "leader"], feat: "gate" },
   // ---- 安全质量
@@ -55,7 +57,8 @@ const NAV_PAGES = [
   // ---- 智能体与成效
   { k: "aimgr", route: "aimgr", label: "模型与额度", short: "额度", icon: "calculator", line: "ai", roles: ["admin"] },
   { k: "audit", route: "audit", label: "AI 与审计", short: "审计", icon: "file", line: "ai", roles: ["admin"] },
-  { k: "agents", route: "agents", notTab: "ask", label: "智能应用与成效", short: "智能体 · 成效", icon: "bot", line: "ai", roles: [..._HB, "admin"] },
+  { k: "agents", route: "agents", params: { tab: "agents" }, tab: "agents", dflt: true, label: "智能应用", short: "智能体", icon: "bot", line: "ai", roles: [..._HB, "admin"] },
+  { k: "metrics", route: "agents", params: { tab: "metrics" }, tab: "metrics", label: "应用成效", short: "成效", icon: "chart", line: "ai", roles: [..._HB, "admin"] },
   // ---- 底部：更多功能 / 系统管理 / 设置 / 消息
   { k: "chase", route: "chase", label: "催办台", short: "催办", icon: "clock", line: "more", roles: _HB, feat: "nudge" },
   { k: "meetings", route: "meetings", label: "指挥与例会", short: "例会", icon: "target", line: "more", roles: _HB, feat: "cmd" },
@@ -103,7 +106,8 @@ function buildNav(role, flags = {}, keep = "") {
 // 当前路由属于哪个页面（取该岗位的页面，不看开关）。详情页归属沿用原有规则：日志详情 → 日志/质量；隐患详情 → 台账/整改/安全/质量
 function navMatch(role, name, params = {}, ctx = {}) {
   const pages = navRolePages(role);
-  const by = (route) => pages.find((p) => (p.route === route || (p.alias || []).includes(route)) && (!p.tab || params.tab === p.tab) && (!p.notTab || params.tab !== p.notTab));
+  // 同一路由下的页签页（如进度的 预测/预警/P6 计划）按 params.tab 区分；没写 tab 的路由取标了 dflt 的那个；alias（详情页等）直接归属
+  const by = (route) => pages.find((p) => (p.alias || []).includes(route) || (p.route === route && (!p.tab || params.tab === p.tab || (p.dflt && !params.tab)) && (!p.notTab || params.tab !== p.notTab)));
   let want = [name, EXT.aliases[name]].filter(Boolean);
   if (name === "log") want = ["logs", "quality"];
   else if (name === "finding") want = role === "tech" ? ["tasks"] : role === "sub_safety" ? ["ledger"] : [ctx.findingAgent === "quality" ? "quality" : "safety"];

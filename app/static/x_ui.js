@@ -143,7 +143,7 @@ const ReviewTable = {
    - EmptyState：原因 + 一个可执行按钮（action / actions[0]），actions[1] 作为文字链接备选；按钮要么跳到真能操作的页面（route，可带 focus 直达输入处），要么就地执行（fn）。
      当前岗位没有权限做的事不放按钮，只写原因和该找谁（只读岗位）。
    - AiNote：含 AI 输出的页面底部一行灰色边界说明，措辞按页面实际能力写，不夸大。
-   - SimBadge：仿真项目统一角标“仿真项目 · 不计入应用成效”，由 PageHead 自动带上。 */
+   - SimBadge：仿真项目统一角标“仿真项目 · 不计入应用成效”，只在侧栏项目名下显示一次（页头不再逐页重复）。 */
 
 const PAGE_HEADS = {
   desk: ["", "先办理待办，再关注异常"],
@@ -178,6 +178,15 @@ const PAGE_HEADS = {
   notices: ["消息", "预警、派单、催办的通知都在这里"],
   settings_admin: ["项目与规则", "管理 AI 连接、增强能力、模板和阈值"],
   settings_user: ["设置", "查看 AI 连接状态，修改自己的密码"],
+  aimgr: ["模型与额度", "管理 Key 池、各用途模型与额度"],
+  meetings: ["例会行动项", "行动项逐条确认，下次例会前核对闭环"],
+  conceal: ["隐蔽验收", "照片归到必拍项，找缺拍，确认后报验"],
+  chase: ["催办台", "超期事项逐级提醒，处理后自动停止"],
+  qrcodes: ["现场扫码上报", "生成二维码，班组扫码免登录上报隐患"],
+  tickets: ["材料与砼", "拍小票自动识别，人核对后才入账"],
+  circle: ["现场圈", "现场发布自动汇集，可点赞评论"],
+  sites: ["部位档案", "按部位汇集照片、工程量、质控、隐患"],
+  claims: ["索赔证据包", "整理停工等事件的工期与费用证据"],
 };
 const STEP_FLOWS = {
   week: ["汇总", "核对", "提交", "港湾核定"],
@@ -269,7 +278,7 @@ const PageHead = {
   components: { SimBadge },
   props: { page: String, title: String, purpose: String, steps: String, current: { type: Number, default: -1 }, counts: Array },
   template: `<header class="ph">
-    <div class="ph-row"><div class="ph-main"><div class="ph-title"><h1>{{ ttl }}</h1><sim-badge v-if="sim"></sim-badge><slot name="badge"></slot></div>
+    <div class="ph-row"><div class="ph-main"><div class="ph-title"><h1>{{ ttl }}</h1><slot name="badge"></slot></div>
         <div class="ph-purpose" v-if="pur">{{ pur }}</div><div class="ph-meta"><slot name="meta"></slot></div></div>
       <div class="ph-act"><slot name="actions"></slot></div></div>
     <ol class="ph-steps" v-if="list.length" :aria-label="'流程：' + list.join('，')">
@@ -280,7 +289,6 @@ const PageHead = {
     ttl() { return this.title || this.ph[0]; },
     pur() { return this.purpose !== undefined ? this.purpose : this.ph[1]; },
     list() { return STEP_FLOWS[this.steps] || []; },
-    sim() { return isSim(); },
   },
 };
 

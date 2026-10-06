@@ -36,7 +36,7 @@
   const SitesPage = {
     components: { SiteTabs, XsPhotos },
     template: `<div class="xs">
-      <div class="row between wrap mb"><div class="row"><a v-if="part" @click="go('sites')" class="xs-back">←</a><h1>{{ part || '部位档案' }}</h1></div><site-tabs cur="sites"></site-tabs></div>
+      <page-head page="sites" :title="part || undefined" :purpose="part ? '' : undefined"><template #meta><a v-if="part" @click="go('sites')">← 全部部位</a></template><template #actions><site-tabs cur="sites"></site-tabs></template></page-head>
       <div v-if="err" class="banner warn">{{ err }}</div>
 
       <template v-if="!part && list">
@@ -181,7 +181,7 @@
   const ClaimsPage = {
     components: { SiteTabs, ClaimEvidence },
     template: `<div class="xs">
-      <div class="row between wrap mb"><div class="row"><a v-if="id" @click="go('claims')" class="xs-back">←</a><h1>{{ pack ? pack.title : '索赔证据包' }}</h1></div><site-tabs cur="claims"></site-tabs></div>
+      <page-head page="claims" :title="pack ? pack.title : undefined" :purpose="id ? '' : undefined"><template #meta><a v-if="id" @click="go('claims')">← 全部证据包</a></template><template #actions><site-tabs cur="claims"></site-tabs></template></page-head>
       <div v-if="err" class="banner warn">{{ err }}</div>
       <div class="banner warn">{{ notice }}。事件取自施工日志中的停工、缺料、设备故障、天气、变更/指令类问题；天气仅用日志记录。</div>
 

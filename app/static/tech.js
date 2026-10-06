@@ -3,11 +3,11 @@
 const TechHome = {
   components: { VoiceButton, TodoMobile },
   template: `<div v-if="d"><page-head page="tech"><template #meta>{{ store.me.user.name }} · {{ d.today }} · {{ store.me.user.company ? store.me.user.company + ' · ' : '' }}{{ store.me.user.wbs_scope || '全部工点' }}</template></page-head>
-  <div class="card"><h2>随手记</h2>
-    <voice-button :big="true" @text="saveVoice"></voice-button>
-    <div class="row mt"><input id="todo-focus-note" class="in grow" v-model="text" placeholder="文字记录，如 3号墩承台浇筑完成" @keyup.enter="saveText">
-      <button class="btn primary" :disabled="!text.trim() || busy" @click="saveText">记</button>
-      <button class="btn" :disabled="busy" @click="savePhoto"><ic n="camera"></ic></button></div>
+  <div class="card cap-card"><div class="row between"><h2>随手记</h2><span class="tiny muted" v-if="notes.length">今日 {{ notes.length }} 条</span></div>
+    <div class="cap-hero"><voice-button :big="true" @text="saveVoice"></voice-button>
+      <button type="button" class="cap-photo" :disabled="busy" @click="savePhoto"><ic n="camera"></ic><span>拍一张</span><small>自动加水印</small></button></div>
+    <div class="row cap-text"><input id="todo-focus-note" class="in grow" v-model="text" placeholder="或打字，如 3号墩承台浇筑完成" @keyup.enter="saveText">
+      <button class="btn primary" :disabled="!text.trim() || busy" @click="saveText">记</button></div>
     <div class="mt" v-if="notes.length"><div class="tnote" v-for="n in notes" :key="n.id"><div class="readrow row">
       <span class="tiny muted nowrap">{{ n.time }}</span><span class="grow small">{{ n.text || '（照片）' }}<span class="tiny muted" :title="geoText(n.geo)" v-if="n.geo"> <ic n="map-pin"></ic></span>
         <span class="tiny muted geo-none" v-else-if="!n.queued" @click.stop="wmGeoHelp()"> 未取得定位</span>
@@ -28,15 +28,15 @@ const TechHome = {
       <div class="tsug done" v-else-if="doneOf(n)"><ic n="check"></ic><span>{{ doneOf(n).label }}</span>
         <a v-if="doneOf(n).route" @click="go(doneOf(n).route.name, doneOf(n).route.params)">查看</a></div></div></div>
     <empty-state compact class="mt" v-else reason="今天还没有随手记。上面说一句、拍一张就行，不用填任何结构。"></empty-state></div>
-  <div class="card mt" v-if="d.daily_log"><div class="row between"><h2>今日施工日志 <span class="tiny muted">智能体自动整理</span></h2>
+  <div class="card mt rec-card"><div class="rec-row" v-if="d.daily_log"><div class="rec-main"><div class="rec-t">今日施工日志</div>
+      <div class="tiny muted" v-if="d.day_log">{{ d.day_log.drafted_at ? '智能体已整理，更新于 ' + fmtDT(d.day_log.drafted_at).slice(11) : '待整理' }}</div>
+      <div class="tiny muted" v-else>随手记自动生成，每晚 20:00 统一整理</div></div>
+      <a class="small" v-if="d.day_log" @click="go('log', {id: d.day_log.id})">查看</a>
       <button class="btn sm" v-if="d.notes.length" :disabled="org" @click="organize">{{ org ? '整理中' : '立即整理' }}</button></div>
-    <div class="small" v-if="d.day_log"><a @click="go('log', {id: d.day_log.id})">查看今日日志 →</a> <span class="tiny muted">{{ d.day_log.drafted_at ? '更新于 ' + fmtDT(d.day_log.drafted_at).slice(11) : '待整理' }}</span></div>
-    <div class="tiny muted" v-else>随手记自动生成，每晚 20:00 统一整理；随本周确认一并提交。</div></div>
-  <div class="card mt" style="cursor:pointer" @click="go('week')"><div class="row between"><h2>本周进度确认</h2><span :class="['chip', STATUS_CHIP[d.week.status]]">{{ STATUS[d.week.status] }}</span></div>
-    <div class="row mt" style="gap:4px"><div v-for="w in d.week.days" :key="w.date" class="grow" style="text-align:center">
-      <div :style="{height: '8px', borderRadius: '4px', background: w.notes || w.log_id ? 'var(--brand)' : '#e2e6ec'}"></div><div class="tiny muted">{{ '一二三四五六日'[new Date(w.date).getDay() === 0 ? 6 : new Date(w.date).getDay() - 1] }}</div></div></div>
-    <div class="tiny muted mt">{{ d.week.start }} ~ {{ d.week.end }} · 每周确认一次，确认后进度回填 P6</div></div>
-  <div class="mt"><todo-mobile :strip="true" title="我的待办" @loaded="load"></todo-mobile></div>
+    <div class="rec-row rec-week" @click="go('week')"><div class="rec-main"><div class="rec-t">本周进度确认 <span :class="['chip', STATUS_CHIP[d.week.status]]">{{ STATUS[d.week.status] }}</span></div>
+      <div class="rec-days"><div v-for="w in d.week.days" :key="w.date"><i :class="{on: w.notes || w.log_id}"></i><span>{{ '一二三四五六日'[new Date(w.date).getDay() === 0 ? 6 : new Date(w.date).getDay() - 1] }}</span></div></div>
+      <div class="tiny muted">{{ d.week.start }} ~ {{ d.week.end }} · 每周确认一次，确认后进度回填 P6</div></div><ic n="chevron"></ic></div></div>
+  <div class="mt"><todo-mobile title="我的待办" @loaded="load"></todo-mobile></div>
   <ai-note page="tech"></ai-note>
 </div><div v-else class="empty">加载中</div>`,
   data: () => ({ d: null, text: "", busy: false, org: false, t0: 0, sug: {}, sugBusy: false, fill: { part: "", tpl: "" }, store, STATUS, STATUS_CHIP, LEVEL_F }),
@@ -381,7 +381,7 @@ const TaskList = {
       return this.seg === "all" ? "没有待处理的整改单。" : "这个分类下没有整改单。";
     },
     emptyAction() {
-      if (isTech()) return { label: "记一条随手记", route: "home", focus: "note" };
+      if (isTech()) return null;       // 没有派给自己的事项就是没有，不放与原因无关的去往别页的按钮
       if (this.seg !== "all") return { label: "看全部", fn: () => { this.seg = "all"; } };
       return isSubOrg() ? { label: "随手拍隐患", route: "shome", focus: "snap" } : null;
     },

@@ -48,9 +48,8 @@ EXT.feed(["work", "eng", "sdash"], nudgeFeedItems);
 // ---------------------------------------------------------------------------- 催办台
 const ChaseDesk = {
   template: `<div v-if="rules">
-  <div class="row between wrap mb"><h1><ic n="clock"></ic>催办台</h1>
-    <div class="row"><button class="btn sm" :disabled="busy" @click="run(true)">预览</button><button class="btn primary sm" :disabled="busy" @click="run(false)">{{ busy ? '运行中' : '立即运行' }}</button></div></div>
-  <div class="tiny muted mb">每 30 分钟自动检查超期或临期的隐患与质控、缺报的日志与周确认、已分配的行动项；逐级提醒，处理后自动停止，不改变业务状态，不提醒公司领导与系统管理员。</div>
+  <page-head page="chase"><template #meta>每 30 分钟自动检查一次，不改变业务状态，不提醒公司领导与系统管理员。</template>
+    <template #actions><button class="btn" :disabled="busy" @click="run(true)">预览</button><button class="btn primary" :disabled="busy" @click="run(false)">{{ busy ? '运行中' : '立即运行' }}</button></template></page-head>
 
   <div class="card cd-chain">
     <div class="row wrap cd-flow">

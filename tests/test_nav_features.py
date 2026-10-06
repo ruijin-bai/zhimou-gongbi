@@ -229,7 +229,7 @@ def test_nav_detail_pages_highlight_their_line(nav):
     m = nav["match"]
     assert (m["techLog"], m["engLog"], m["pmLog"]) == ("logs", "logs", "quality")
     assert (m["techFinding"], m["subFinding"], m["pmFindingQ"], m["pmFindingS"]) == ("tasks", "ledger", "quality", "safety")
-    assert (m["alert"], m["report"], m["claims"], m["ask"], m["agents"], m["snap"], m["capture"]) == ("progress", "reports", "sites", "ask", "agents", "home", "week")
+    assert (m["alert"], m["report"], m["claims"], m["ask"], m["agents"], m["snap"], m["capture"]) == ("alerts", "reports", "sites", "ask", "agents", "home", "week")   # 预警详情高亮“预警”页签；进度的 预测/预警/P6 计划 现在是同一路由下的页签页
 
 
 def test_nav_pm_has_no_log_review_or_fill_entry(nav):

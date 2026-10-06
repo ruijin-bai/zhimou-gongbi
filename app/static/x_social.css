@@ -23,7 +23,7 @@
 .pf-person .av { flex: none; }
 
 /* 动态里的转发卡片 */
-.orig { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: #f6f8fa; border-left: 3px solid var(--line); word-break: break-word; }
+.orig { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: #f6f8fa; border-left: 1px solid var(--line); word-break: break-word; }
 .orig-pics { display: flex; gap: 6px; margin-top: 6px; }
 .orig-pics img { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; cursor: zoom-in; }
 .rp-box { margin-top: 8px; padding: 10px; border-radius: 8px; background: #f6f8fa; border: 1px solid var(--line); }
@@ -32,7 +32,7 @@
 
 /* 评论增强 */
 .at { color: var(--brand); font-weight: 600; }
-.cm .cm-quote { display: block; margin: 2px 0; padding: 1px 8px; border-left: 3px solid var(--brand-soft); color: var(--ink3); font-size: 12px; }
+.cm .cm-quote { display: block; margin: 2px 0; padding: 1px 8px; border-left: 1px solid var(--brand-soft); color: var(--ink3); font-size: 12px; }
 .cm .cm-re { color: var(--ink3); }
 .reply-chip { margin-top: 6px; padding: 2px 8px; background: var(--brand-soft); border-radius: 8px; display: inline-flex; gap: 8px; align-items: center; font-size: 12px; }
 .mn { position: relative; display: inline-block; }
@@ -80,7 +80,7 @@
 .hl { border-radius: 3px; padding: 0 1px; cursor: pointer; color: inherit; }
 .hl.mine { background: #ffe58a; }
 .hl.other { background: #d6e9fb; border-bottom: 2px solid var(--accent); }
-.rd-qc { margin: 4px 0 4px 10px; padding: 4px 10px; border-left: 3px solid var(--brand-soft); font-size: 14px; line-height: 1.6; background: #f6f8fa; border-radius: 0 6px 6px 0; }
+.rd-qc { margin: 4px 0 4px 10px; padding: 4px 10px; border-left: 1px solid var(--brand-soft); font-size: 14px; line-height: 1.6; background: #f6f8fa; border-radius: 0 6px 6px 0; }
 .rd-photos { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .rd-photos img { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; cursor: zoom-in; }
 .rd-cm { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.6; }

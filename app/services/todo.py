@@ -582,10 +582,10 @@ def _empty(c: Ctx) -> dict:
         return {"title": "暂无待办：还没有 P6 计划", "hint": "导入 P6 导出的 .xer 后，才会有进度预警、放行清单和数据缺口。"
                 + ("" if techs else "现场记录需要先有技术员账号，请系统管理员在“账号与权限”里新增。"), "actions": [{"label": "去导入 P6 计划", "route": "progress?tab=plan"}]}
     if not has_plan:
-        return {"title": "暂无待办：项目还没有 P6 计划", "hint": "等项目部导入 P6 计划后，进度与安全质量的待办会出现在这里。", "actions": [{"label": "看项目总览", "route": "cockpit"}]}
+        return {"title": "暂无待办：项目还没有 P6 计划", "hint": "等项目部导入 P6 计划后，进度与安全质量的待办会出现在这里。", "actions": []}
     if not techs:
-        return {"title": "暂无待办：还没有技术员账号", "hint": "现场记录来自分包技术员，请系统管理员在“账号与权限”里新增技术员账号。", "actions": [{"label": "看项目总览", "route": "cockpit"}]}
-    return {"title": "暂无待办", "hint": "当前没有需要你办理的事项。", "actions": [{"label": "看项目总览", "route": "cockpit"}]}
+        return {"title": "暂无待办：还没有技术员账号", "hint": "现场记录来自分包技术员，请系统管理员在“账号与权限”里新增技术员账号。", "actions": []}
+    return {"title": "暂无待办", "hint": "当前没有需要你办理的事项。", "actions": []}
 
 
 def build(conn, user: dict, today: date | None = None) -> dict:

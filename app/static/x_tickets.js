@@ -307,7 +307,7 @@
   const TicketsPage = {
     components: { XtDraft, XtPour, XtBatch, XtRules },
     template: `<div class="xt">
-      <div class="row between wrap mb"><h1><ic n="brick"></ic> 材料与砼</h1><span class="chip orange" v-if="mock">离线模拟识别</span></div>
+      <page-head page="tickets"><template #badge><span class="chip orange" v-if="mock">离线模拟识别</span></template></page-head>
       <div class="banner warn" v-if="mock">离线模拟模型，识别字段为演示数据。</div>
       <div class="card xt-snap" v-if="canWrite">
         <button class="btn big block cta" :disabled="busy" @click="snap"><ic n="camera"></ic> 拍小票<span class="tiny">{{ busy ? '上传中…' : '识别为草稿，核对后确认入账' }}</span></button>

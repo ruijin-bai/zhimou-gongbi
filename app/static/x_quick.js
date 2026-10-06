@@ -379,8 +379,7 @@ const SCAN_TEXT = { pending: "智能体识别中", hazard: "已识别出隐患",
 
 const QuickQr = {
   components: { CandidateBox },
-  template: `<div><div class="row between wrap mb"><div><h1>现场扫码上报</h1>
-      <div class="small muted">扫码免登录上报隐患，仅可提交，不可查看项目数据。提交后进入待认领，由安全员处理。</div></div></div>
+  template: `<div><page-head page="qrcodes"><template #meta>扫码人只能提交、不能查看项目数据；提交后进入待认领，由安全员处理。</template></page-head>
     <div class="card"><h2>生成部位二维码</h2>
       <div class="row wrap"><input class="in grow" v-model.trim="label" maxlength="40" placeholder="部位说明，如：3号墩承台" @keyup.enter="create">
         <select class="in" style="width:auto" v-model.number="days"><option :value="7">有效 7 天</option><option :value="30">有效 30 天</option><option :value="60">有效 60 天</option><option :value="90">有效 90 天</option></select>

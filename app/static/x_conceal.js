@@ -283,9 +283,8 @@
     template: `<div class="cc">
       <cc-record v-if="id" :id="id" :key="id"></cc-record>
       <template v-else>
-        <div class="row between wrap mb"><h1><ic n="file"></ic>隐蔽验收</h1>
-          <div class="seg"><button :class="{on: tab === 'list'}" @click="setTab('list')">验收记录</button><button :class="{on: tab === 'gaps'}" @click="setTab('gaps')">缺资料扫描</button>
-            <button :class="{on: tab === 'tpl'}" @click="setTab('tpl')">验收模板</button></div></div>
+        <page-head page="conceal"><template #actions><div class="seg"><button :class="{on: tab === 'list'}" @click="setTab('list')">验收记录</button><button :class="{on: tab === 'gaps'}" @click="setTab('gaps')">缺资料扫描</button>
+            <button :class="{on: tab === 'tpl'}" @click="setTab('tpl')">验收模板</button></div></template></page-head>
         <div v-if="err" class="banner warn">{{ err }}</div>
 
         <template v-if="tab === 'list' && list">
@@ -303,8 +302,8 @@
             <div class="tiny muted" v-if="opt.note">{{ opt.note }}</div>
             <div class="row mt"><button class="btn primary" :disabled="busy || !partName || !nf.template" @click="create">创建并拍照</button><button class="btn" @click="creating = false">取消</button></div></div>
           <div class="muted small mb" v-if="creating && !opt">加载中</div>
-          <div v-for="g in groups" :key="g.key" class="card mb"><div class="row between"><h2>{{ g.title }} <span class="tiny muted">{{ g.items.length }}</span></h2><span class="tiny muted">{{ g.hint }}</span></div>
-            <div v-if="!g.items.length" class="muted small">暂无</div>
+          <empty-state v-if="list && !list.records.length" reason="还没有隐蔽验收记录。随做随拍，资料Agent 会把照片归到模板的必拍项并找出缺拍。"></empty-state>
+          <div v-for="g in groups.filter((x) => x.items.length)" :key="g.key" class="card mb"><div class="row between"><h2>{{ g.title }} <span class="tiny muted">{{ g.items.length }}</span></h2><span class="tiny muted">{{ g.hint }}</span></div>
             <div class="cc-rec" v-for="r in g.items" :key="r.id" @click="go('conceal', {id: r.id})">
               <div class="grow"><b>{{ r.title }}</b><div class="tiny muted">{{ r.part }} · {{ r.template_name }} · {{ r.inspection_date }} · {{ r.created_by }} · 照片 {{ r.photos }}</div>
                 <div class="tiny" v-if="r.status === 'rejected' && r.result_note"><span class="chip red">退回</span> {{ r.result_note }}</div></div>

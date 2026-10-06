@@ -192,7 +192,7 @@
   // ---------------------------------------------------------------------- 例会行动项页（上次例会闭环核对；纪要录入只走顶部统一输入框）
   const MeetingsPage = {
     template: `<div>
-      <div class="row between mb"><h1>例会行动项</h1><span class="tiny muted">行动项逐条确认后记入，数字取自行动项记录</span></div>
+      <page-head page="meetings"></page-head>
       <div class="card">
         <div class="row between wrap"><h2>上次例会闭环核对</h2>
           <select class="in" style="max-width:300px" v-if="rv && rv.meetings.length > 1" :value="rv.meeting.id" @change="load($event.target.value)">

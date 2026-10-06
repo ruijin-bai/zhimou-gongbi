@@ -351,10 +351,10 @@ def test_empty_state_has_guidance_and_buttons(env):
     assert e_eng["items"] == [] and e_eng["empty"]["actions"][0]["route"] == "progress?tab=plan" and e_eng["p6"] is None
     # 管理员/领导：只读，不给引导
     assert _get(login("admin"))["empty"] is None
-    # 导入 P6 后空库仍有引导（项目经理：看项目总览），而不是空白
+    # 导入 P6 后空库仍有说明（项目经理只写原因，不放“看项目总览”这类只多点一次的按钮），而不是空白
     eng.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
     e2 = _get(pm)["empty"]
-    assert e2 is None or e2["actions"]
+    assert e2 is None or (e2["hint"] and not e2["actions"])
 
 
 def test_one_source_failure_does_not_break_todo(world, monkeypatch):

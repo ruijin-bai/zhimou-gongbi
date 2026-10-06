@@ -6,7 +6,7 @@ const Root = {
   template: `<div>
   <login v-if="!store.me && store.route.name === 'login'"></login>
   <div v-else-if="store.me" class="shell" :data-role="store.me.user.role">
-    <aside class="side"><div class="logo">智眸·工笔<small>{{ store.me.project ? store.me.project.name : '' }}</small></div>
+    <aside class="side"><div class="logo"><b>智眸·工笔</b><small>{{ store.me.project ? store.me.project.name : '' }}</small><sim-badge v-if="sim" class="side-sim"></sim-badge></div>
       <nav class="navlines"><a v-for="l in nav.top" :key="l.k" :class="['nl', {on: isOnLine(l)}]" :title="l.title" @click="enterLine(l)"><ic :n="l.icon"></ic>
           <span class="nl-t"><b>{{ l.name }}</b><small>{{ l.sub }}</small></span></a>
         <div class="sep" v-if="nav.top.length && nav.bottom.length"></div>
@@ -16,10 +16,10 @@ const Root = {
       <div class="foot"><div class="whoami"><span class="av">{{ store.me.user.name.slice(0, 1) }}</span><div><b>{{ store.me.user.name }}</b><div class="tiny">{{ roleName }}<span v-if="store.me.user.company"> · {{ store.me.user.company }}</span></div></div></div>
         <select v-if="store.me.projects.length > 1" class="in" style="margin:6px 0;background:#132f4c;color:#cfdbe8;border-color:#24476b" :value="store.me.project.id" @change="switchProject($event.target.value)">
           <option v-for="p in store.me.projects" :key="p.id" :value="p.id">{{ p.name }}</option></select>
-        <span v-if="store.me.ai.provider === 'mock'" style="color:#ffb74d">离线模拟模型</span><span v-else>交融大模型 {{ store.me.ai.ready ? '已连接' : '未就绪' }}</span><br>
-        <a style="color:#8fa6bf" @click="logout">退出登录</a></div></aside>
+        <div class="foot-row"><span v-if="store.me.ai.provider === 'mock'" class="ai-stat warn"><i class="dot"></i>离线模拟模型</span><span v-else :class="['ai-stat', store.me.ai.ready ? 'ok' : 'warn']"><i class="dot"></i>交融大模型 {{ store.me.ai.ready ? '已连接' : '未就绪' }}</span>
+        <a class="foot-out" @click="logout">退出登录</a></div></div></aside>
     <div class="grow" style="min-width:0">
-      <div class="topbar"><span class="t">智眸·工笔 <span class="tiny" style="opacity:.7">{{ roleName }}</span></span><a class="tb-ic" title="消息" @click="go('notices')"><ic n="bell"></ic><span class="badge-dot" v-if="store.me.unread">{{ store.me.unread }}</span></a>
+      <div class="topbar"><span class="t">智眸·工笔 <span class="tiny" style="opacity:.7">{{ roleName }}</span><span class="sim-mini" v-if="sim">仿真</span></span><a class="tb-ic" title="消息" @click="go('notices')"><ic n="bell"></ic><span class="badge-dot" v-if="store.me.unread">{{ store.me.unread }}</span></a>
         <a class="tb-ic" title="更多" v-if="sheetLines.length" @click="sheet = true"><ic n="menu"></ic></a><a style="color:#cfdbe8" class="small" @click="logout">退出</a></div>
       <div class="askrow" v-if="showAsk"><ask-bar></ask-bar><ext-slot name="askbar"></ext-slot></div>
       <div class="hubbar" v-if="hubPages.length > 1"><a v-for="p in hubPages" :key="p.k" :class="{on: curPage && curPage.k === p.k}" @click="goPage(p)"><ic :n="p.icon"></ic>{{ p.label }}</a></div>
@@ -84,6 +84,7 @@ const Root = {
     routeKey() { return store.route.name + JSON.stringify(store.route.params); },
     logView() { return isTech() ? "tech-log" : "log-editor"; },
     roleName() { return store.me.user.role_name || store.me.user.role; },
+    sim() { return isSim(); },
     // 问工笔对话页自带输入框，顶部不再重复放一个
     showAsk() { return !isSubOrg() && this.role !== "admin" && this.r.name !== "cockpit" && !(this.r.name === "agents" && this.r.params.tab === "ask"); },
   },

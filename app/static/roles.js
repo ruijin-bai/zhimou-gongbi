@@ -39,7 +39,7 @@ const SafeHome = {
   template: `<div v-if="d">
   <page-head page="shome"><template #meta>{{ store.me.user.name }} · {{ d.today }} · {{ d.company }}</template></page-head>
   <safety-snap :embedded="true"></safety-snap>
-  <todo-mobile :strip="true" title="我的待办"></todo-mobile>
+  <todo-mobile title="我的待办"></todo-mobile>
 
   <div class="sec-title mt2"><h2>今日重点作业巡查</h2><span class="tiny muted">按作业名称关键词提示</span></div>
   <div class="card" v-if="d.focus.length"><div class="readrow" v-for="a in d.focus" :key="a.code">

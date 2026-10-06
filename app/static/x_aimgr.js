@@ -6,9 +6,7 @@ const aimNum = (n) => (n >= 100000 ? (n / 10000).toFixed(1) + "万" : n >= 1000 
 const aimPct = (used, cap) => (cap ? Math.min(100, Math.round((used / cap) * 100)) : 0);
 
 const AiMgrPage = {
-  template: `<div v-if="o"><div class="row between wrap mb"><div><h1>模型与额度</h1>
-      <div class="small muted">管理 Key 池、各用途模型与额度。修改即时生效，密钥不显示。</div></div>
-      <div class="row wrap"><button class="btn" @click="rebalance">推荐分配</button><button class="btn primary" @click="openAdd">添加 Key</button></div></div>
+  template: `<div v-if="o"><page-head page="aimgr"><template #meta>修改即时生效，密钥不显示。</template><template #actions><button class="btn" @click="rebalance">推荐分配</button><button class="btn primary" @click="openAdd">添加 Key</button></template></page-head>
     <div class="card aim-warn" v-if="o.provider === 'mock'">离线模拟模式：暂无可用 Key，配置将在接入 Key 后生效。</div>
     <div class="card aim-warn" v-else-if="cfg.paused"><ic n="pause"></ic>已暂停全部 AI 调用。<a class="small" @click="togglePause">恢复</a></div>
     <div class="grid g4 stack">

@@ -6,7 +6,7 @@
 .cmdbar .mic { width: 32px; height: 32px; font-size: 15px; box-shadow: none; }
 .cmdbar .btn.primary { white-space: nowrap; }
 .cmd-panel { background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 20px 16px; }
-.cmd-card { border: 1px solid var(--brand-soft); background: #f8fbff; border-left: 4px solid var(--brand); border-radius: 10px; padding: 12px 14px; margin-top: 8px; }
+.cmd-card { border: 1px solid var(--brand-soft); background: #f8fbff; border-left: 1px solid var(--brand); border-radius: 10px; padding: 12px 14px; margin-top: 8px; }
 .cmd-card.cmd-item { background: #fff; border-color: var(--line); border-left-color: var(--accent); }
 .cmd-evid { margin: 8px 0; padding-left: 18px; color: var(--ink2); font-size: 13px; }
 .cmd-evid li { margin: 2px 0; }
@@ -17,7 +17,7 @@
 .cmd-pick.on { border-color: var(--brand); background: var(--brand-soft); cursor: default; }
 .cmd-q { margin-top: 8px; font-size: 13px; color: var(--orange); }
 .cmd-topics { display: grid; gap: 6px; }
-.cmd-topic { border-left: 3px solid var(--brand-soft); padding: 2px 10px; }
+.cmd-topic { border-left: 1px solid var(--brand-soft); padding: 2px 10px; }
 .cmd-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .cmd-kpi { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; background: #fafbfc; }
 .cmd-kpi b { font-size: 24px; line-height: 1.2; }

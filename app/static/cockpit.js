@@ -4,32 +4,28 @@ const Cockpit = {
   <page-head page="cockpit"><template #meta>{{ d.project.name }} · {{ d.kpis.day }}<template v-if="d.kpis.p6"> · P6 数据日期 {{ d.kpis.p6.data_date }}</template></template>
     <template #actions><button class="btn sm" @click="toggleFull">{{ full ? '退出全屏' : '全屏展示' }}</button></template></page-head>
 
-  <div class="cp-kpis">
-    <div :class="['cp-kpi', ms ? probClass(ms.on_time_prob) : '']"><div class="cp-k-l">下一关键节点 · 按期概率</div><template v-if="ms"><div class="cp-k-name">{{ ms.name }}</div>
-      <div class="cp-k-v">{{ probText(ms.on_time_prob) }}</div><div class="cp-k-s">P6 {{ ms.p6_date }} · 预测 {{ ms.forecast }}</div></template><div v-else class="cp-k-v">—</div></div>
-    <div class="cp-kpi" v-if="showOutput"><div class="cp-k-l">上周产值</div><div class="cp-k-v">{{ money(d.kpis.output.week, '') }}</div>
-      <div class="cp-k-s">计划 {{ money(d.kpis.output.week_planned, '') }} · 前一周 {{ money(d.kpis.output.prev_week, '') }} {{ d.currency }}</div>
+  <div class="cp-signals">
+    <div :class="['cp-signal', d.kpis.alerts.red ? 'red' : '']"><div class="cp-sig-n"><ic n="trend"></ic>进度</div><div class="cp-sig-v">{{ d.kpis.alerts.red }}</div>
+      <div class="cp-sig-l">关键路径红色预警<span v-if="d.kpis.alerts.orange"> · 橙色 {{ d.kpis.alerts.orange }}</span></div></div>
+    <div :class="['cp-signal', d.kpis.quality.overdue ? 'red' : '']"><div class="cp-sig-n"><ic n="search"></ic>质量</div><div class="cp-sig-v">{{ d.kpis.quality.open }}</div>
+      <div class="cp-sig-l">未闭环问题 · 超期 {{ d.kpis.quality.overdue }} · 待执行质控提醒 {{ d.kpis.quality.reminders }}</div></div>
+    <div :class="['cp-signal', d.kpis.safety.high ? 'red' : '']"><div class="cp-sig-n"><ic n="helmet"></ic>安全</div><div class="cp-sig-v">{{ d.kpis.safety.open }}</div>
+      <div class="cp-sig-l">未闭环隐患 · 高风险 {{ d.kpis.safety.high }} · 超期 {{ d.kpis.safety.overdue }} · 累计闭环 {{ d.kpis.safety.resolved }}</div></div></div>
+
+  <div :class="['cp-lower', showOutput ? 'two' : '']">
+    <div class="card scroll-x"><h2>关键节点 · 按期概率</h2><table class="t cp-ms"><thead><tr><th>节点</th><th>P6 计划</th><th>预测</th><th>P80</th><th class="right">按期概率</th></tr></thead>
+      <tbody><tr v-for="m in d.milestones" :key="m.code"><td><b>{{ m.name }}</b></td><td class="nowrap">{{ m.p6_date }}</td><td class="nowrap">{{ m.forecast }}</td><td class="nowrap">{{ m.p80 }}</td>
+        <td class="right"><span :class="['chip', probClass(m.on_time_prob)]">{{ probText(m.on_time_prob) }}</span></td></tr>
+        <tr v-if="!d.milestones.length"><td colspan="5"><empty-state compact reason="还没有预测。需要项目部先导入 P6 计划并运行预测。"></empty-state></td></tr></tbody></table></div>
+    <div class="card cp-out" v-if="showOutput"><h2>上周产值</h2><div class="cp-k-v">{{ money(d.kpis.output.week, '') }}<small>{{ d.currency }}</small></div>
+      <div class="cp-k-s">计划 {{ money(d.kpis.output.week_planned, '') }} · 前一周 {{ money(d.kpis.output.prev_week, '') }}</div>
       <div class="cp-k-s" v-if="d.kpis.output.week_source === 'system'"><trust-split :self="d.kpis.output.week_self" :approved="d.kpis.output.week_approved" :fmt="(v) => money(v, '')"></trust-split></div></div></div>
 
-  <div class="cp-sec">进度 · 质量 · 安全</div>
-  <div class="cp-signals">
-    <div :class="['cp-signal', d.kpis.alerts.red ? 'red' : '']"><div class="cp-sig-ic"><ic n="trend"></ic></div><div><div class="cp-sig-n">进度</div><div class="cp-sig-v">{{ d.kpis.alerts.red }}</div>
-      <div class="cp-sig-l">关键路径红色预警<span v-if="d.kpis.alerts.orange"> · 橙色 {{ d.kpis.alerts.orange }}</span></div></div></div>
-    <div :class="['cp-signal', d.kpis.quality.overdue ? 'red' : '']"><div class="cp-sig-ic"><ic n="search"></ic></div><div><div class="cp-sig-n">质量</div><div class="cp-sig-v">{{ d.kpis.quality.open }}</div>
-      <div class="cp-sig-l">未闭环问题 · 超期 {{ d.kpis.quality.overdue }} · 待执行质控提醒 {{ d.kpis.quality.reminders }}</div></div></div>
-    <div :class="['cp-signal', d.kpis.safety.high ? 'red' : '']"><div class="cp-sig-ic"><ic n="helmet"></ic></div><div><div class="cp-sig-n">安全</div><div class="cp-sig-v">{{ d.kpis.safety.open }}</div>
-      <div class="cp-sig-l">未闭环隐患 · 高风险 {{ d.kpis.safety.high }} · 超期 {{ d.kpis.safety.overdue }} · 累计闭环 {{ d.kpis.safety.resolved }}</div></div></div></div>
-
-  <div class="grid g2 stack mt2" v-if="showBrief">
-    <div class="card"><h2><ic n="compass"></ic>今日要点（简报）</h2>
-      <template v-if="d.brief"><div><b>{{ d.brief.headline }}</b></div>
-        <div class="brief-item" v-for="(it, i) in d.brief.items" :key="i"><span :class="['lv-dot', it.level]"></span>
-          <div class="grow small"><b>[{{ it.area }}] {{ it.title }}</b><div class="muted">{{ it.detail }} → {{ it.action }}</div></div></div></template>
-      <div class="muted small" v-else>今日简报暂未生成</div></div>
-    <div class="card scroll-x"><h2>关键节点</h2><table class="t"><thead><tr><th>节点</th><th>P6</th><th>预测</th><th>P80</th><th>按期概率</th></tr></thead>
-      <tbody><tr v-for="m in d.milestones" :key="m.code"><td>{{ m.name }}</td><td class="nowrap">{{ m.p6_date }}</td><td class="nowrap">{{ m.forecast }}</td><td class="nowrap">{{ m.p80 }}</td>
-        <td><span :class="['chip', probClass(m.on_time_prob)]">{{ probText(m.on_time_prob) }}</span></td></tr>
-        <tr v-if="!d.milestones.length"><td colspan="5"><empty-state compact reason="还没有预测。需要项目部先导入 P6 计划并运行预测。"></empty-state></td></tr></tbody></table></div></div>
+  <div class="card mt2" v-if="showBrief"><h2><ic n="compass"></ic>今日要点（简报）</h2>
+    <template v-if="d.brief"><div class="cp-brief-h">{{ d.brief.headline }}</div>
+      <div class="brief-item" v-for="(it, i) in d.brief.items" :key="i"><span :class="['lv-dot', it.level]"></span>
+        <div class="grow small"><b>[{{ it.area }}] {{ it.title }}</b><div class="muted">{{ it.detail }} → {{ it.action }}</div></div></div></template>
+    <div class="muted small" v-else>今日简报暂未生成</div></div>
 
   <div class="card scroll-x mt2" v-if="comps.length && showComps"><div class="row between"><h2>分包单位一览</h2></div>
     <table class="t"><thead><tr><th>单位</th><th class="right">安全未闭环</th><th class="right">超期</th><th class="right">受影响预警</th></tr></thead>
@@ -39,7 +35,6 @@ const Cockpit = {
 </div><div v-else class="cockpit empty">加载中…</div>`,
   data: () => ({ d: null, comps: [], full: false, t: null }),
   computed: {
-    ms() { return this.d.kpis.milestone; },
     // 项目经理、安全主管只关注进度/质量/安全，不看产值；领导与工程主管保留
     // 简报、关键节点表在各岗位的 AI 首页/进度页已有完整版；总览只给没有 AI 首页的领导（大屏展示用），避免同一内容出现两次
     showBrief() { return roleOf() === "leader"; },

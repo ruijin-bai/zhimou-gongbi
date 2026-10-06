@@ -323,7 +323,7 @@ const LogProgressTrust = {
   computed: { pr() { return this.log && this.log.progress_rows; }, counted() { return ["submitted", "approved"].includes(this.log.status); } },
   methods: { fmtN },
 };
-// 仿真项目角标统一样式见 x_ui.js 的 SimBadge；PageHead 自动带上，没有 PageHead 的页面可继续用 <sim-banner>
+// 仿真项目角标统一样式见 x_ui.js 的 SimBadge；只在侧栏项目名下显示一次（手机顶栏用“仿真”小标），页头不再重复
 const SimBanner = { template: `<div class="sim-strip" v-if="isSim()"><sim-badge></sim-badge></div>`, methods: { isSim } };
 
 // ---------------------------------------------------------------------------- 语音输入（交融 ASR，降级为输入法语音）
@@ -338,7 +338,7 @@ const VoiceButton = {
     <input ref="file" type="file" accept="audio/*" capture hidden @change="pick"></div>`,
   data: () => ({ rec: null, chunks: [], busy: false, sec: 0, t: null }),
   computed: {
-    label() { return this.busy ? "转写中" : this.rec ? `停止 ${this.sec}s` : "语音"; },
+    label() { return this.busy ? "转写中" : this.rec ? `停止 ${this.sec}s` : this.big ? "说一句" : "语音"; },
     can() { return window.isSecureContext && navigator.mediaDevices && window.MediaRecorder; },
     asr() { return store.me && store.me.ai && store.me.ai.asr; },
     hint() {

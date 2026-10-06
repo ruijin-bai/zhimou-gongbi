@@ -1,5 +1,5 @@
 /* x_aimgr：模型与额度 */
-.aim-warn { border-left: 4px solid var(--orange); background: var(--orange-soft); margin-bottom: 12px; font-size: 13px; }
+.aim-warn { border-left: 1px solid var(--orange); background: var(--orange-soft); margin-bottom: 12px; font-size: 13px; }
 .aim-bar { height: 8px; border-radius: 4px; background: var(--brand-soft); overflow: hidden; min-width: 120px; }
 .aim-bar i { display: block; height: 100%; background: var(--brand); border-radius: 4px; }
 .aim-bar i.hot { background: var(--orange); }

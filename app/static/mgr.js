@@ -117,14 +117,11 @@ const Forecast = {
 
 const ProgressHub = {
   components: { Forecast, Alerts, Plan },
-  template: `<div><page-head :page="tab"><template #actions><div class="seg">
-    <button v-for="t in tabs" :key="t[0]" :class="{on: tab === t[0]}" @click="setTab(t[0])"><ic :n="t[2]"></ic> {{ t[1] }}</button></div></template></page-head>
+  template: `<div><page-head :page="tab"></page-head>
     <forecast v-if="tab === 'forecast'"></forecast><alerts v-else-if="tab === 'alerts'"></alerts><plan v-else></plan>
     <ai-note v-if="tab !== 'plan'" :page="tab === 'alerts' ? 'alerts' : 'forecast'"></ai-note></div>`,
   data: () => ({ tab: "forecast" }),
-  computed: { tabs: () => [["forecast", "预测与赶工", "trend"], ["alerts", "预警", "octagon"], ["plan", "P6 计划", "calendar"]] },
-  created() { this.tab = store.route.params.tab || "forecast"; },
-  methods: { setTab(t) { this.tab = t; history.replaceState(null, "", `#/progress?tab=${t}`); } },
+  created() { this.tab = store.route.params.tab || "forecast"; },   // 页签在页面上方的导航条里（nav.js），切换即换路由
 };
 
 // 产值
@@ -272,21 +269,18 @@ const AdoptionTable = {
 
 const AgentsHub = {
   components: { AgentsCenter, Ask, Metrics, AdoptionTable },
-  template: `<div><page-head :page="tab" :title="tab === 'ask' && agent ? '问' + agent.name : undefined"><template #actions><div class="seg">
-    <button v-for="t in tabs" :key="t[0]" :class="{on: (tab === 'ask' ? 'agents' : tab) === t[0]}" @click="setTab(t[0])"><ic :n="t[2]"></ic> {{ t[1] }}</button></div></template></page-head>
+  template: `<div><page-head :page="tab" :title="tab === 'ask' && agent ? '问' + agent.name : undefined"></page-head>
     <agents-center v-if="tab === 'agents'" @ask="askAgent"></agents-center>
-    <div v-else-if="tab === 'ask'"><button class="btn ghost sm mb" @click="setTab('agents')">← 返回智能应用</button><ask :agent="agent" :key="agent ? agent.key : 'all'"></ask></div><div v-else><metrics></metrics><adoption-table></adoption-table></div>
+    <ask v-else-if="tab === 'ask'" :agent="agent" :key="agent ? agent.key : 'all'"></ask><div v-else><metrics></metrics><adoption-table></adoption-table></div>
     <ai-note :page="tab"></ai-note></div>`,
   data: () => ({ tab: "agents", agent: null }),
-  computed: { tabs: () => [["agents", "智能应用", "bot"], ["metrics", "应用成效", "chart"]] },
   created() {
     const p = store.route.params;
     this.tab = p.tab || "agents";
     if (p.agent) this.agent = { key: p.agent, name: p.name || p.agent };
   },
   methods: {
-    setTab(t) { this.tab = t; history.replaceState(null, "", `#/agents?tab=${t}`); },
-    askAgent(a) { this.agent = a.key === "analyst" ? null : a; this.setTab("ask"); },
+    askAgent(a) { go("agents", a.key === "analyst" ? { tab: "ask" } : { tab: "ask", agent: a.key, name: a.name }); },
   },
 };
 
