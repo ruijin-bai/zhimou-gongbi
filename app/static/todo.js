@@ -121,15 +121,16 @@ const TodoBoard = {
         <button :class="['tfilter', {on: f === 'today'}]" @click="setFilter('today')">今日到期 {{ d.today_due }}</button>
         <button :class="['tfilter', {on: f === 'urgent'}]" @click="setFilter('urgent')">超期/高风险 {{ urgentN }}</button>
         <input class="in tsearch" v-model.trim="q" placeholder="搜索事项" aria-label="搜索待办"></div></div>
-    <div class="todo-empty card" v-if="!d.items.length"><b>{{ d.empty ? d.empty.title : '暂无待办' }}</b><div class="small muted mt" v-if="d.empty">{{ d.empty.hint }}</div>
-      <div class="row wrap mt" v-if="d.empty"><button v-for="(a, i) in d.empty.actions" :key="i" :class="['btn', i ? '' : 'primary']" @click="emptyGo(a)">{{ a.label }}</button></div></div>
-    <div class="todo-empty card small muted" v-else-if="!rows.length">没有符合条件的事项。<a @click="reset">清除筛选</a></div>
+    <empty-state class="todo-empty" v-if="!d.items.length" :title="emptyTitle" :reason="d.empty ? d.empty.hint : '当前没有需要你办理的事项。'" :actions="d.empty ? d.empty.actions : []"></empty-state>
+    <empty-state class="todo-empty" compact v-else-if="!rows.length" reason="没有符合条件的事项。" :action="{label: '清除筛选', fn: reset}"></empty-state>
     <div class="scroll-x" v-else-if="!cards"><table class="t todo-t"><thead><tr><th class="tc-no">序号</th><th>事项</th><th>办理原因</th><th>所属模块</th><th>状态</th><th>期限</th><th>下一步</th></tr></thead>
       <tbody><todo-item v-for="(it, n) in shown" :key="it.id" :it="it" :no="n + 1" @changed="$emit('changed')"></todo-item></tbody></table></div>
     <div v-else class="todo-cards-list"><todo-item v-for="it in shown" :key="it.id" :it="it" :cards="true" @changed="$emit('changed')"></todo-item></div>
     <div class="row mt" v-if="rows.length > LIMIT"><a class="small" @click="all = !all">{{ all ? '收起' : '显示全部 ' + rows.length + ' 项' }}</a></div></section>`,
   data: () => ({ tab: "all", f: "", q: "", all: false, LIMIT: 12 }),
   computed: {
+    // 后端空状态标题以“暂无待办”开头：前端去掉这个说法，只留原因
+    emptyTitle() { const t = this.d.empty ? this.d.empty.title : ""; return t.replace(/^暂无待办[：:]?/, "") || "现在没有待办"; },
     urgentN() { return this.d.items.filter((i) => i.overdue || i.tone === "red").length; },
     rows() {
       const q = this.q.toLowerCase();
@@ -141,11 +142,6 @@ const TodoBoard = {
   methods: {
     setFilter(f) { this.f = this.f === f ? "" : f; this.tab = "all"; },
     reset() { this.tab = "all"; this.f = ""; this.q = ""; },
-    emptyGo(a) {
-      if (a.route) return todoGo(a.route);
-      const el = document.getElementById("todo-focus-" + a.focus);
-      if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); if (el.focus) setTimeout(() => el.focus(), 250); }
-    },
   },
 };
 
@@ -202,18 +198,17 @@ const todoLoad = {
   async load() { try { this.d = await GET("/api/todo"); this.err = ""; } catch (e) { if (!this.d) this.err = e.message; } },
 };
 
-// 电脑端岗位首页：页头 → 概览条 → 待办表 | 需要关注 → 边界说明；home 取 EXT.feed 的首页键（work / eng / sdash）
+// 电脑端岗位首页：页头（PageHead）→ 概览条 → 待办表 | 需要关注 → 边界说明；home 取 EXT.feed 的首页键（work / eng / sdash）
 const TodoHome = {
-  components: { SimBanner, TodoBoard, TodoStrip, TodoAttention },
+  components: { TodoBoard, TodoStrip, TodoAttention },
   props: { title: String, home: String },
-  template: `<div class="todo-home" v-if="d"><sim-banner></sim-banner>
-    <div class="row between wrap home-head"><div><h1>{{ title }}</h1>
-      <div class="small muted">先办理待办，再关注异常<template v-if="d.p6"> · P6 数据日期 {{ d.p6.data_date }}<span class="tc-over" v-if="d.p6.stale_days > 7">（距今 {{ d.p6.stale_days }} 天，请更新后重新导入）</span></template>
-        <template v-else-if="d.role !== 'safety_sup'"> · <a @click="go('progress', {tab: 'plan'})">未导入 P6 计划，去导入</a></template></div></div>
-      <div class="row wrap"><slot name="actions"></slot></div></div>
+  template: `<div class="todo-home" v-if="d">
+    <page-head :title="title" page="desk"><template #meta><template v-if="d.p6">P6 数据日期 {{ d.p6.data_date }}<span class="tc-over" v-if="d.p6.stale_days > 7">（距今 {{ d.p6.stale_days }} 天，请更新后重新导入）</span></template>
+        <a v-else-if="d.role !== 'safety_sup'" @click="go('progress', {tab: 'plan'})">未导入 P6 计划，去导入</a></template>
+      <template #actions><slot name="actions"></slot></template></page-head>
     <todo-strip :d="d" @filter="f => $refs.board.setFilter(f)"></todo-strip>
     <div class="todo-layout"><todo-board ref="board" :d="d" @changed="load"></todo-board><todo-attention :d="d" :home="home" @changed="load"></todo-attention></div>
-    <div class="tiny muted todo-boundary">{{ d.boundary }}</div></div><div v-else-if="err" class="empty">{{ err }}</div><div v-else class="empty">加载中</div>`,
+    <ai-note page="desk" :text="d.boundary"></ai-note></div><div v-else-if="err" class="empty">{{ err }}</div><div v-else class="empty">加载中</div>`,
   data: () => ({ d: null, err: "" }),
   mounted() { this.load(); this.onVis = () => { if (document.visibilityState === "visible") this.load(); }; document.addEventListener("visibilitychange", this.onVis); },
   unmounted() { document.removeEventListener("visibilitychange", this.onVis); },

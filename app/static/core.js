@@ -323,7 +323,8 @@ const LogProgressTrust = {
   computed: { pr() { return this.log && this.log.progress_rows; }, counted() { return ["submitted", "approved"].includes(this.log.status); } },
   methods: { fmtN },
 };
-const SimBanner = { template: `<div class="banner warn" v-if="isSim()">仿真数据，仅用于演示，不计入应用成效。</div>`, methods: { isSim } };
+// 仿真项目角标统一样式见 x_ui.js 的 SimBadge；PageHead 自动带上，没有 PageHead 的页面可继续用 <sim-banner>
+const SimBanner = { template: `<div class="sim-strip" v-if="isSim()"><sim-badge></sim-badge></div>`, methods: { isSim } };
 
 // ---------------------------------------------------------------------------- 语音输入（交融 ASR，降级为输入法语音）
 const VoiceButton = {

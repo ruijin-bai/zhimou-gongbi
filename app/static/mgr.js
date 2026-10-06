@@ -7,24 +7,46 @@ const Workbench = {
 
 // 质量 / 安全 看板
 const FindingBoard = {
-  props: ["agent"],
-  template: `<div><div class="row wrap mb"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="status = s[0]; load()">{{ s[1] }}</button></div>
+  props: ["agent", "page"],
+  template: `<div><page-head :page="page" :steps="agent === 'safety' ? 'hazard' : ''" :current="stepNow" :counts="stepCounts"></page-head>
+  <div class="row wrap mb"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="status = s[0]; load()">{{ s[1] }}</button></div>
     <button class="btn sm" v-if="agent === 'safety' && can('site_safety')" @click="rescan">重新识别</button>
-    <button class="btn sm" v-if="agent === 'quality' && can('site_quality')" @click="qc">生成质控提醒</button>
-    <span class="tiny muted">{{ desc }}</span></div>
+    <button class="btn sm" v-if="agent === 'quality' && can('site_quality')" @click="qc">生成质控提醒</button></div>
   <div class="grid g3"><div class="card" v-for="f in items" :key="f.id" style="cursor:pointer" @click="go('finding', {id: f.id})">
     <div class="task"><img v-if="f.ref_type === 'media'" :src="'/api/media/' + f.ref_id + '/thumb'"><div class="grow">
       <div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.status_name }}</span>
         <span class="tiny" :style="{color: f.overdue ? 'var(--red)' : ''}">{{ f.overdue ? '超期' : '' }} {{ f.due_date || '' }}</span></div>
       <div class="small mt"><b>{{ f.title }}</b></div><div class="tiny muted">{{ f.assignee || '未指派' }} · {{ f.kind === 'reported' ? '日志上报' : f.kind === 'qc_reminder' ? '质控提醒' : 'AI 发现' }}</div></div></div></div></div>
-  <div class="empty card" v-if="!items.length">暂无</div></div>`,
-  data: () => ({ items: [], status: "active", LEVEL_F }),
+  <empty-state v-if="loaded && !items.length" :reason="emptyReason" :action="emptyAction"></empty-state>
+  <ai-note :page="agent === 'safety' ? 'safety' : 'quality'"></ai-note></div>`,
+  data: () => ({ items: [], activeItems: [], candidateN: 0, loaded: false, status: "active", LEVEL_F }),
   computed: { tabs: () => [["active", "待处理"], ["resolved", "已闭环"], ["dismissed", "已忽略"], ["", "全部"]],
-    desc() { return this.agent === "safety" ? "安全：照片隐患识别 → 派单 → 整改复核闭环" : "质量：按工序生成质控点，开工前提醒；跟踪日志质量问题"; } },
+    // 隐患流程各阶段的真实数量（候选 / 确认派单 / 整改 / 复查闭环），当前步骤 = 第一个有数量的阶段
+    stepCounts() { return this.agent === "safety" ? hazardCounts(this.activeItems, this.candidateN) : []; },
+    stepNow() { return this.stepCounts.findIndex((n) => n > 0); },
+    emptyReason() {
+      if (this.status && this.status !== "active") return "这个分类下还没有记录。";
+      return this.agent === "safety" ? "没有待处理的隐患。照片识别出的新隐患会先作为候选，在工作台待办里等人确认。" : "没有待处理的质量问题或质控提醒。";
+    },
+    emptyAction() {
+      if (this.status && this.status !== "active") return { label: "看待处理的", fn: () => this.setStatus("active") };
+      if (this.agent === "safety") return can("site_safety") ? { label: "重新识别照片", fn: this.rescan } : isSubOrg() ? { label: "随手拍隐患", route: "shome", focus: "snap" } : null;
+      return can("site_quality") ? { label: "生成质控提醒", fn: this.qc } : null;
+    } },
   mounted() { this.load(); },
   methods: {
-    go, can,
-    async load() { this.items = await GET(`/api/findings?agent=${this.agent}&status=${this.status}`); },
+    go, can, isSubOrg,
+    setStatus(s) { this.status = s; this.load(); },
+    async load() {
+      this.items = await GET(`/api/findings?agent=${this.agent}&status=${this.status}`);
+      if (this.agent === "safety") {  // 流程各阶段的数量：待处理的已确认隐患 + 待确认候选
+        try {
+          this.activeItems = this.status === "active" ? this.items : await GET("/api/findings?agent=safety&status=active");
+          this.candidateN = (await GET("/api/findings?agent=safety&candidates=only", { quiet: true })).length;
+        } catch (_) { this.activeItems = []; this.candidateN = 0; }
+      }
+      this.loaded = true;
+    },
     async rescan() { const r = await POST("/api/safety/rescan"); toast(`识别 ${r.scanned} 张，新增隐患 ${r.created.length}`); this.load(); },
     async qc() { const r = await POST("/api/quality/reminders"); toast(`新增质控提醒 ${r.created} 条`); this.load(); },
   },
@@ -33,12 +55,12 @@ const FindingBoard = {
 // 质量、安全与进度同级，各自独立成页
 const QualityHub = {
   components: { FindingBoard },
-  template: `<div><div class="row between wrap mb"><h1>质量</h1></div><finding-board agent="quality"></finding-board></div>`,
+  template: `<finding-board agent="quality" page="quality"></finding-board>`,
 };
 
 const SafetyHub = {
   components: { FindingBoard },
-  template: `<div><div class="row between wrap mb"><h1>安全</h1></div><finding-board agent="safety"></finding-board></div>`,
+  template: `<finding-board agent="safety" page="safety"></finding-board>`,
 };
 
 // 进度：预测 / 预警 / P6
@@ -47,8 +69,8 @@ const Forecast = {
   <div class="row wrap mb" v-if="can('progress_ops')"><button class="btn primary" :disabled="busy" @click="run">{{ busy ? '计算中' : '重新预测' }}</button>
     <button class="btn ai" :disabled="rbusy || !f || f.none" @click="recover">{{ rbusy ? '生成中' : 'AI 赶工方案' }}</button>
     <span class="tiny muted" v-if="f && !f.none">{{ f.method }} · {{ f.iterations }} 次模拟 · {{ f.calendar_note }} · {{ fmtDT(f.created_at) }}</span></div>
-  <div class="empty card" v-if="!f || f.none">暂无预测，请先导入 P6 计划。</div>
-  <template v-else>
+  <empty-state v-if="loaded && (!f || f.none)" :reason="emptyReason" :action="emptyAction"></empty-state>
+  <template v-else-if="loaded">
     <div class="grid g3"><div class="kpi"><div class="v" style="font-size:20px">{{ f.project_finish.forecast }}</div><div class="l">预测完工（确定性）</div></div>
       <div class="kpi"><div class="v" style="font-size:20px">{{ f.project_finish.p50 }}</div><div class="l">完工 P50</div></div>
       <div class="kpi"><div class="v" style="font-size:20px">{{ f.project_finish.p80 }}</div><div class="l">完工 P80（80% 把握不晚于）</div></div></div>
@@ -68,10 +90,24 @@ const Forecast = {
           <td class="right">{{ c.slip_days > 0 ? '+' + fmtN(c.slip_days) : fmtN(c.slip_days) }}</td><td class="tiny muted">{{ c.basis }}</td></tr></tbody></table></div>
       <div class="card"><h2>工效偏低作业</h2>
         <div class="readrow" v-for="s in f.slow_activities" :key="s.code"><b>{{ s.code }}</b> {{ s.name }} <span class="chip orange">慢于计划 {{ fmtN((s.productivity_factor - 1) * 100) }}%</span> <span class="tiny muted">{{ s.basis }}</span></div>
-        <div class="empty small" v-if="!f.slow_activities.length">无</div></div></div>
+        <div class="tiny muted" v-if="!f.slow_activities.length">没有工效明显偏低的作业。</div></div></div>
   </template></div>`,
-  data: () => ({ f: null, rec: null, busy: false, rbusy: false }),
-  async mounted() { this.f = await GET("/api/schedule/forecast"); this.rec = await GET("/api/schedule/recovery"); },
+  data: () => ({ f: null, rec: null, busy: false, rbusy: false, loaded: false, hasPlan: false }),
+  computed: {
+    emptyReason() {
+      if (!can("progress_ops")) return "还没有预测。请项目部先导入 P6 计划并运行预测。";
+      return this.hasPlan ? "已导入 P6 计划，还没有运行过预测。" : "还没有预测：预测要先导入 P6 计划，并有日志里的实测进度。";
+    },
+    emptyAction() {
+      if (!can("progress_ops")) return null;
+      return this.hasPlan ? { label: "运行预测", fn: this.run } : { label: "去导入 P6 计划", route: "progress?tab=plan", id: "plan-file" };
+    },
+  },
+  async mounted() {
+    this.f = await GET("/api/schedule/forecast"); this.rec = await GET("/api/schedule/recovery");
+    try { this.hasPlan = (await GET("/api/p6/imports")).length > 0; } catch (_) { this.hasPlan = false; }
+    this.loaded = true;
+  },
   methods: {
     can, fmtN, fmtDT, probText, probClass,
     async run() { this.busy = true; try { await POST("/api/schedule/forecast", {}); this.f = await GET("/api/schedule/forecast"); } catch (e) { toast(e.message, true); } finally { this.busy = false; } },
@@ -81,9 +117,10 @@ const Forecast = {
 
 const ProgressHub = {
   components: { Forecast, Alerts, Plan },
-  template: `<div><div class="row between wrap mb"><h1>进度</h1><div class="seg">
-    <button v-for="t in tabs" :key="t[0]" :class="{on: tab === t[0]}" @click="setTab(t[0])"><ic :n="t[2]"></ic> {{ t[1] }}</button></div></div>
-    <forecast v-if="tab === 'forecast'"></forecast><alerts v-else-if="tab === 'alerts'"></alerts><plan v-else></plan></div>`,
+  template: `<div><page-head :page="tab"><template #actions><div class="seg">
+    <button v-for="t in tabs" :key="t[0]" :class="{on: tab === t[0]}" @click="setTab(t[0])"><ic :n="t[2]"></ic> {{ t[1] }}</button></div></template></page-head>
+    <forecast v-if="tab === 'forecast'"></forecast><alerts v-else-if="tab === 'alerts'"></alerts><plan v-else></plan>
+    <ai-note v-if="tab !== 'plan'" :page="tab === 'alerts' ? 'alerts' : 'forecast'"></ai-note></div>`,
   data: () => ({ tab: "forecast" }),
   computed: { tabs: () => [["forecast", "预测与赶工", "trend"], ["alerts", "预警", "octagon"], ["plan", "P6 计划", "calendar"]] },
   created() { this.tab = store.route.params.tab || "forecast"; },
@@ -92,9 +129,10 @@ const ProgressHub = {
 
 // 产值
 const OutputPage = {
-  components: { BarChart, SimBanner },
-  template: `<div v-if="o"><sim-banner></sim-banner><div class="row between wrap mb"><h1>产值</h1>
-    <button class="btn ai" v-if="can('output_ops')" :disabled="abusy" @click="analyze">{{ abusy ? '分析中' : 'AI 产值分析' }}</button></div>
+  components: { BarChart },
+  template: `<div v-if="o"><page-head page="output"><template #actions>
+    <button class="btn ai" v-if="can('output_ops')" :disabled="abusy" @click="analyze">{{ abusy ? '分析中' : 'AI 产值分析' }}</button></template></page-head>
+  <empty-state class="mb" v-if="!o.maps_confirmed" :reason="mapReason" :action="mapAction"></empty-state>
   <div class="grid g3">
     <div class="kpi"><div class="v">{{ money(last.value, o.currency) }}</div><div class="l">上周产值（{{ last.src }}）</div>
       <div class="tiny mt" v-if="last.src === '系统统计' && (last.self || last.approved)"><trust-split :self="last.self" :approved="last.approved" :self-ids="last.selfIds" :approved-ids="last.approvedIds" :fmt="(v) => money(v, '')"></trust-split></div></div>
@@ -106,8 +144,8 @@ const OutputPage = {
   <div class="ai-box mt" v-if="o.analysis"><div class="hd">产值分析 · {{ fmtDT(o.analysis.at) }}</div><b>{{ o.analysis.summary }}</b>
     <div class="small mt" v-if="o.analysis.drivers.length">主要作业：{{ o.analysis.drivers.join('；') }}</div>
     <div class="small" v-for="(a, i) in o.analysis.actions" :key="i">建议{{ i + 1 }}：{{ a }}</div></div>
-  <div class="card mt" v-if="can('output_ops')"><h2>数据接入</h2>
-    <div class="row wrap"><label class="btn">导入工程量清单<input type="file" accept=".xlsx" hidden @change="imp('boq', $event)"></label>
+  <div class="card mt" id="output-maps" tabindex="-1" v-if="can('output_ops')"><h2>数据接入</h2>
+    <div class="row wrap"><label class="btn" id="output-boq" tabindex="0">导入工程量清单<input type="file" accept=".xlsx" hidden @change="imp('boq', $event)"></label>
       <label class="btn">导入周产值记录<input type="file" accept=".xlsx" hidden @change="imp('records', $event)"></label>
       <button class="btn ai" :disabled="mbusy" @click="suggest">{{ mbusy ? '匹配中' : 'AI 匹配清单' }}</button>
       <button class="btn primary" v-if="suggested.length" @click="setMap(suggested.map(m => m.id), 'confirmed')">全部确认 {{ suggested.length }} 条</button></div>
@@ -117,10 +155,23 @@ const OutputPage = {
         <td class="right">{{ fmtN(m.unit_price, 2) }}</td><td class="tiny muted">{{ m.reason }}</td>
         <td><span :class="['chip', m.status === 'confirmed' ? 'green' : m.status === 'rejected' ? 'red' : 'orange']">{{ {confirmed: '已确认', suggested: '待确认', rejected: '已否决'}[m.status] }}</span></td>
         <td class="nowrap"><button class="btn ghost sm" v-if="m.status !== 'confirmed'" @click="setMap([m.id], 'confirmed')">确认</button>
-          <button class="btn ghost sm" v-if="m.status !== 'rejected'" @click="setMap([m.id], 'rejected')">否决</button></td></tr></tbody></table></div></div></div>
+          <button class="btn ghost sm" v-if="m.status !== 'rejected'" @click="setMap([m.id], 'rejected')">否决</button></td></tr></tbody></table></div></div>
+  <ai-note page="output"></ai-note></div>
   <div v-else class="empty">加载中</div>`,
   data: () => ({ o: null, maps: [], abusy: false, mbusy: false }),
   computed: {
+    // 没有已确认的清单映射时，产值算不出来：按真实进度给出下一步（导入清单 → AI 匹配 → 确认）
+    mapReason() {
+      const pend = this.suggested.length;
+      if (!can("output_ops")) return "还没有已确认的清单映射，产值暂时算不出来。请工程主管先导入清单并确认映射。";
+      if (pend) return `有 ${pend} 条 AI 建议的清单映射等你确认，确认后才能算产值。`;
+      return this.o.boq_items ? "还没有 P6 作业与清单子目的映射，产值暂时算不出来。" : "还没有导入工程量清单，产值暂时算不出来。";
+    },
+    mapAction() {
+      if (!can("output_ops")) return null;
+      if (this.suggested.length) return { label: "确认清单映射", id: "output-maps" };
+      return this.o.boq_items ? { label: "AI 匹配清单", fn: this.suggest } : { label: "导入工程量清单", id: "output-boq" };
+    },
     bars() { return this.o.series.map((w) => ({ label: w.week.slice(5), value: w.record_actual ?? w.system, target: w.planned, muted: w.record_actual === null && w.system !== null, name: w.record_actual !== null ? "记录实际" : "系统统计" })); },
     last() {
       const w = this.o.series[this.o.series.length - 2] || {};
@@ -153,7 +204,7 @@ const AGENT_GROUPS = [
 // 智能体中心
 const AgentsCenter = {
   props: ["compact"],
-  template: `<div v-if="d"><h1 class="mb" v-if="!compact">智能应用</h1>
+  template: `<div v-if="d">
   <div class="card" v-if="!compact"><h2>AI 渗透率</h2><div class="grid g3">
     <div v-for="(v, k) in d.penetration" :key="k" class="kpi"><div class="v">{{ v.rate === null ? '—' : pct(v.rate) }}</div><div class="l">{{ k }}（{{ v.ai }}/{{ v.n }}）</div></div></div>
     <div class="tiny muted mt">{{ d.definition }}</div></div>
@@ -190,10 +241,11 @@ const AgentsCenter = {
 
 const AgentsHub = {
   components: { AgentsCenter, Ask, Metrics },
-  template: `<div><div class="row between wrap mb"><span></span><div class="seg">
-    <button v-for="t in tabs" :key="t[0]" :class="{on: (tab === 'ask' ? 'agents' : tab) === t[0]}" @click="setTab(t[0])"><ic :n="t[2]"></ic> {{ t[1] }}</button></div></div>
+  template: `<div><page-head :page="tab" :title="tab === 'ask' && agent ? '问' + agent.name : undefined"><template #actions><div class="seg">
+    <button v-for="t in tabs" :key="t[0]" :class="{on: (tab === 'ask' ? 'agents' : tab) === t[0]}" @click="setTab(t[0])"><ic :n="t[2]"></ic> {{ t[1] }}</button></div></template></page-head>
     <agents-center v-if="tab === 'agents'" @ask="askAgent"></agents-center>
-    <div v-else-if="tab === 'ask'"><button class="btn ghost sm mb" @click="setTab('agents')">← 返回智能应用</button><ask :agent="agent" :key="agent ? agent.key : 'all'"></ask></div><metrics v-else></metrics></div>`,
+    <div v-else-if="tab === 'ask'"><button class="btn ghost sm mb" @click="setTab('agents')">← 返回智能应用</button><ask :agent="agent" :key="agent ? agent.key : 'all'"></ask></div><metrics v-else></metrics>
+    <ai-note :page="tab"></ai-note></div>`,
   data: () => ({ tab: "agents", agent: null }),
   computed: { tabs: () => [["agents", "智能应用", "bot"], ["metrics", "应用成效", "chart"]] },
   created() {

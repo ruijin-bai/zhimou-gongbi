@@ -1,9 +1,8 @@
 /* 领导项目总览 / 全屏展示：只看数据与现状，不操作。每分钟自动刷新。 */
 const Cockpit = {
   template: `<div :class="['cockpit', full ? 'full' : '']" v-if="d">
-  <div class="cp-head"><div><div class="cp-eyebrow">项目总览 · {{ d.kpis.day }}<span v-if="d.kpis.p6"> · P6 数据日期 {{ d.kpis.p6.data_date }}</span>
-      <span v-if="sim" class="chip yellow" style="margin-left:8px">仿真数据</span></div><h1>{{ d.project.name }}</h1></div>
-    <div class="row"><button class="btn sm" @click="toggleFull">{{ full ? '退出全屏' : '全屏展示' }}</button></div></div>
+  <page-head page="cockpit"><template #meta>{{ d.project.name }} · {{ d.kpis.day }}<template v-if="d.kpis.p6"> · P6 数据日期 {{ d.kpis.p6.data_date }}</template></template>
+    <template #actions><button class="btn sm" @click="toggleFull">{{ full ? '退出全屏' : '全屏展示' }}</button></template></page-head>
 
   <div class="cp-kpis">
     <div :class="['cp-kpi', ms ? probClass(ms.on_time_prob) : '']"><div class="cp-k-l">下一关键节点 · 按期概率</div><template v-if="ms"><div class="cp-k-name">{{ ms.name }}</div>
@@ -30,12 +29,13 @@ const Cockpit = {
     <div class="card scroll-x"><h2>关键节点</h2><table class="t"><thead><tr><th>节点</th><th>P6</th><th>预测</th><th>P80</th><th>按期概率</th></tr></thead>
       <tbody><tr v-for="m in d.milestones" :key="m.code"><td>{{ m.name }}</td><td class="nowrap">{{ m.p6_date }}</td><td class="nowrap">{{ m.forecast }}</td><td class="nowrap">{{ m.p80 }}</td>
         <td><span :class="['chip', probClass(m.on_time_prob)]">{{ probText(m.on_time_prob) }}</span></td></tr>
-        <tr v-if="!d.milestones.length"><td colspan="5" class="muted">暂无预测</td></tr></tbody></table></div></div>
+        <tr v-if="!d.milestones.length"><td colspan="5"><empty-state compact reason="还没有预测。需要项目部先导入 P6 计划并运行预测。"></empty-state></td></tr></tbody></table></div></div>
 
   <div class="card scroll-x mt2" v-if="comps.length && showComps"><div class="row between"><h2>分包单位一览</h2></div>
     <table class="t"><thead><tr><th>单位</th><th class="right">安全未闭环</th><th class="right">超期</th><th class="right">受影响预警</th></tr></thead>
       <tbody><tr v-for="c in comps" :key="c.company"><td><b>{{ c.company }}</b></td><td class="right">{{ c.safety_open }}</td>
         <td class="right"><span :class="['chip', c.safety_overdue ? 'red' : '']">{{ c.safety_overdue }}</span></td><td class="right">{{ c.alerts }}</td></tr></tbody></table></div>
+  <ai-note v-if="showBrief" page="cockpit"></ai-note>
 </div><div v-else class="cockpit empty">加载中…</div>`,
   data: () => ({ d: null, comps: [], full: false, t: null }),
   computed: {
@@ -46,7 +46,6 @@ const Cockpit = {
     // 工程主管首页已有同一张分包单位一览表，总览不再放第二份
     showComps() { return roleOf() !== "eng_sup"; },
     showOutput() { return ["leader", "eng_sup"].includes(roleOf()); },
-    sim() { return !!(this.d.project && JSON.parse(this.d.project.config_json || "{}").simulation); },
   },
   async mounted() { await this.load(); this.t = setInterval(() => this.load(), 60000); },
   unmounted() { clearInterval(this.t); if (document.fullscreenElement) document.exitFullscreen().catch(() => null); },

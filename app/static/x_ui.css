@@ -302,3 +302,49 @@ textarea.ask-in { resize: none; font: inherit; font-size: 15px; line-height: 22p
   .rt-in { min-height: 40px; font-size: 16px; }
   .rt-bar { flex: 1 1 60px; }
 }
+
+/* T08 页头 PageHead：标题 + 一句话目的 + 可选步骤条 + 右侧主操作（同一页面只有一个页头） */
+.ph { margin: 0 0 14px; }
+.ph-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+.ph-main { min-width: 0; flex: 1 1 260px; }
+.ph-title { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.ph-title h1 { margin: 0; }
+.ph-purpose { margin-top: 2px; font-size: 13px; color: var(--ink2); }
+.ph-meta { font-size: 12.5px; color: var(--ink3); }
+.ph-meta:empty { display: none; }
+.ph-act { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ph-act:empty { display: none; }
+.ph-steps { display: flex; flex-wrap: wrap; gap: 6px 4px; list-style: none; margin: 10px 0 0; padding: 0; counter-reset: ph; }
+.ph-steps li { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink3); padding-right: 4px; white-space: nowrap; }
+.ph-steps li + li::before { content: ""; width: 18px; height: 1px; background: var(--line); margin-right: 4px; }
+.ph-steps .n { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); font-size: 12px; font-weight: 500; color: var(--ink3); }
+.ph-steps .n .ic { width: 12px; height: 12px; margin: 0; stroke-width: 2.4; }
+.ph-steps li.done { color: var(--ink2); }
+.ph-steps li.done .n { background: var(--green-soft); border-color: #c4e2d0; color: var(--green); }
+.ph-steps li.cur { color: var(--brand); font-weight: 600; }
+.ph-steps li.cur .n { background: var(--brand); border-color: var(--brand); color: #fff; }
+.ph-cnt { margin-left: 2px; font-weight: 500; font-size: 12px; color: var(--ink2); background: #eef1f5; border-radius: 9px; padding: 0 7px; }
+.ph-steps li.cur .ph-cnt { background: var(--brand-soft); color: var(--brand); }
+@media (max-width: 600px) {
+  .ph-steps { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin-right: -4px; padding-bottom: 2px; }
+  .ph-steps::-webkit-scrollbar { display: none; }
+  .ph-steps li + li::before { width: 10px; }
+}
+.cockpit.full .ph-purpose, .cockpit.full .ph-meta { color: var(--cp-muted); }
+
+/* 仿真项目角标（全站唯一样式） */
+.sim-badge { display: inline-block; padding: 1px 8px; border-radius: 4px; background: var(--yellow-soft); border: 1px solid #eadbb4; color: #75570b; font-size: 12px; font-weight: 500; line-height: 20px; white-space: nowrap; }
+
+/* 空状态：原因 + 一个可执行按钮 */
+.es { background: var(--panel); border: 1px dashed #cdd6e2; border-radius: var(--radius); padding: 16px 18px; color: var(--ink2); }
+.es-t { font-weight: 600; color: var(--ink); margin-bottom: 2px; }
+.es-r { font-size: 13px; line-height: 1.6; }
+.es-a { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; }
+.es-c { background: none; border-style: solid; border-color: var(--line2); padding: 10px 12px; }
+td > .es, .card > .es.es-c, .card > .es { border: 0; background: none; padding: 8px 4px; }
+.card .es { margin: 0; }
+@media (max-width: 600px) { .es-a .btn { min-height: 40px; } }
+
+/* 含 AI 输出页面底部的边界说明 */
+.ai-note { margin: 18px 0 4px; text-align: center; line-height: 1.6; }
+.sim-strip { margin-bottom: 8px; }

@@ -1,9 +1,8 @@
 /* 技术员手机端：说一说 + 拍一拍 → AI 写好 → 点选回答 → 提交。尽量不打字、不选清单。 */
 
 const TechHome = {
-  components: { SimBanner, VoiceButton, TodoMobile },
-  template: `<div v-if="d"><sim-banner></sim-banner>
-  <div class="row between mb"><div><h1>{{ store.me.user.name }}</h1><div class="small muted">{{ d.today }} · {{ store.me.user.company ? store.me.user.company + ' · ' : '' }}{{ store.me.user.wbs_scope || '全部工点' }}</div></div></div>
+  components: { VoiceButton, TodoMobile },
+  template: `<div v-if="d"><page-head page="tech"><template #meta>{{ store.me.user.name }} · {{ d.today }} · {{ store.me.user.company ? store.me.user.company + ' · ' : '' }}{{ store.me.user.wbs_scope || '全部工点' }}</template></page-head>
   <div class="card"><h2>随手记</h2>
     <voice-button :big="true" @text="saveVoice"></voice-button>
     <div class="row mt"><input id="todo-focus-note" class="in grow" v-model="text" placeholder="文字记录，如 3号墩承台浇筑完成" @keyup.enter="saveText">
@@ -28,7 +27,7 @@ const TechHome = {
           <button class="btn sm" :disabled="sugBusy" @click="sugNo(n)">不是</button></div></div>
       <div class="tsug done" v-else-if="doneOf(n)"><ic n="check"></ic><span>{{ doneOf(n).label }}</span>
         <a v-if="doneOf(n).route" @click="go(doneOf(n).route.name, doneOf(n).route.params)">查看</a></div></div></div>
-    <div class="tiny muted mt" v-else>今日暂无记录</div></div>
+    <empty-state compact class="mt" v-else reason="今天还没有随手记。上面说一句、拍一张就行，不用填任何结构。"></empty-state></div>
   <div class="card mt" v-if="d.daily_log"><div class="row between"><h2>今日施工日志 <span class="tiny muted">智能体自动整理</span></h2>
       <button class="btn sm" v-if="d.notes.length" :disabled="org" @click="organize">{{ org ? '整理中' : '立即整理' }}</button></div>
     <div class="small" v-if="d.day_log"><a @click="go('log', {id: d.day_log.id})">查看今日日志 →</a> <span class="tiny muted">{{ d.day_log.drafted_at ? '更新于 ' + fmtDT(d.day_log.drafted_at).slice(11) : '待整理' }}</span></div>
@@ -38,6 +37,7 @@ const TechHome = {
       <div :style="{height: '8px', borderRadius: '4px', background: w.notes || w.log_id ? 'var(--brand)' : '#e2e6ec'}"></div><div class="tiny muted">{{ '一二三四五六日'[new Date(w.date).getDay() === 0 ? 6 : new Date(w.date).getDay() - 1] }}</div></div></div>
     <div class="tiny muted mt">{{ d.week.start }} ~ {{ d.week.end }} · 每周确认一次，确认后进度回填 P6</div></div>
   <div class="mt"><todo-mobile :strip="true" title="我的待办" @loaded="load"></todo-mobile></div>
+  <ai-note page="tech"></ai-note>
 </div><div v-else class="empty">加载中</div>`,
   data: () => ({ d: null, text: "", busy: false, org: false, t0: 0, sug: {}, sugBusy: false, fill: { part: "", tpl: "" }, store, STATUS, STATUS_CHIP, LEVEL_F }),
   computed: {
@@ -133,10 +133,10 @@ const TechHome = {
 
 // 日志采集：语音优先
 const TechLog = {
-  components: { VoiceButton, SrcChips, SimBanner, ReviewTable },
-  template: `<div v-if="log"><sim-banner></sim-banner>
-  <div class="row between mb"><h1>{{ isWeek ? '本周进度确认' : log.log_date + ' 施工日志' }}</h1><span :class="['chip', STATUS_CHIP[log.status]]">{{ STATUS[log.status] }}</span></div>
-  <div class="small muted mb" v-if="isWeek">{{ log.log_date }} ~ {{ log.period_end }} · 汇总本周日志与随手记，提交后回填 P6</div>
+  components: { VoiceButton, SrcChips, ReviewTable },
+  template: `<div v-if="log"><page-head :page="isWeek ? 'week' : 'daylog'" :title="isWeek ? undefined : log.log_date + ' 施工日志'" :steps="isWeek ? 'week' : ''" :current="step">
+    <template #badge><span :class="['chip', STATUS_CHIP[log.status]]">{{ STATUS[log.status] }}</span></template>
+    <template #meta><template v-if="isWeek">{{ log.log_date }} ~ {{ log.period_end }}</template></template></page-head>
   <div class="banner info" v-if="!isWeek && log.auto && weeklyMode">由随手记自动整理，随本周确认一并提交。<a v-if="log.week_log_id" @click="go('log', {id: log.week_log_id})">去本周确认 →</a></div>
   <div class="banner warn" v-if="log.status === 'returned'">审核退回：{{ log.review_note }}</div>
   <log-progress-trust :log="log"></log-progress-trust>
@@ -196,6 +196,7 @@ const TechLog = {
     <div class="card mt checks" v-if="warns.length"><b>规则提示 {{ warns.length }}</b>
       <div class="check" v-for="(w, i) in warns" :key="i"><span><ic :n="w.level === 'error' ? 'ban' : 'alert'"></ic></span><span>{{ w.message }}</span></div></div>
   </template>
+  <ai-note :page="isWeek ? 'week' : 'daylog'"></ai-note>
   <div class="bottom-bar" v-if="editable && log.has_ai_draft && (isWeek || !weeklyMode)">
     <span class="small muted grow">用时 {{ Math.floor(active / 60) }}分{{ active % 60 }}秒<b class="rt-left" v-if="wrLeft"> · 还有 {{ wrLeft }} 项作业未决定</b></span>
     <button class="btn primary big" :disabled="submitting || wrLeft > 0" @click="submit">{{ submitting ? '提交中' : '确认提交' }}</button></div>
@@ -216,6 +217,8 @@ const TechLog = {
         evidence: r.evidence }));
     },
     wrLeft() { return this.isWeek && this.log.week_review && this.editable ? reviewStatus(this.wrRows, this.decisions, "adopt").remaining : 0; },
+    // 周确认流程：汇总 → 核对 → 提交 → 港湾核定；当前步骤由日志真实状态与未决定的行数算出
+    step() { return this.isWeek ? weekStep(this.log, this.wrLeft) : -1; },
   },
   async mounted() {
     try {
@@ -363,20 +366,29 @@ const SafetySnap = {
 
 // 我的待办 / 发现详情（技术员、安全员整改，港湾各岗位复核共用）
 const TaskList = {
-  template: `<div><div class="row between wrap mb"><h1>{{ isTech() ? '我的待办' : '整改单' }}</h1>
-      <div class="seg" v-if="!isTech()"><button v-for="s in segs" :key="s[0]" :class="{on: seg === s[0]}" @click="seg = s[0]">{{ s[1] }} {{ count(s[0]) }}</button></div></div>
+  template: `<div><page-head page="tasks" :title="isTech() ? '我的待办' : '整改单'"><template #actions><div class="seg" v-if="!isTech()"><button v-for="s in segs" :key="s[0]" :class="{on: seg === s[0]}" @click="seg = s[0]">{{ s[1] }} {{ count(s[0]) }}</button></div></template></page-head>
     <div class="card task-card" v-for="t in shown" :key="t.id" @click="go('finding', {id: t.id})" style="cursor:pointer">
       <div class="task"><img v-if="t.ref_type === 'media'" :src="'/api/media/' + t.ref_id + '/thumb'"><div class="grow">
       <div class="row wrap"><span :class="['chip', LEVEL_F[t.level]]">{{ t.agent_name }}</span><span class="chip">{{ t.status_name }}</span><div class="grow"></div>
         <span class="tiny" :style="{color: t.overdue ? 'var(--red)' : ''}">{{ t.overdue ? '已超期 ' : '' }}{{ t.due_date }}</span></div>
       <div class="mt"><b>{{ t.title }}</b></div><div class="tiny muted" v-if="!isTech()">责任人：{{ t.assignee || '未指派' }}</div></div></div></div>
-    <div class="empty card" v-if="!shown.length">暂无待办</div></div>`,
-  data: () => ({ items: [], seg: "all", LEVEL_F }),
+    <empty-state v-if="loaded && !shown.length" :reason="emptyReason" :action="emptyAction"></empty-state>
+    <ai-note page="tasks"></ai-note></div>`,
+  data: () => ({ items: [], seg: "all", loaded: false, LEVEL_F }),
   computed: {
+    emptyReason() {
+      if (isTech()) return "目前没有派给你的整改或质控。";
+      return this.seg === "all" ? "没有待处理的整改单。" : "这个分类下没有整改单。";
+    },
+    emptyAction() {
+      if (isTech()) return { label: "记一条随手记", route: "home", focus: "note" };
+      if (this.seg !== "all") return { label: "看全部", fn: () => { this.seg = "all"; } };
+      return isSubOrg() ? { label: "随手拍隐患", route: "shome", focus: "snap" } : null;
+    },
     segs: () => [["all", "全部"], ["over", "超期"], ["todo", "待整改"], ["review", "待复核"]],
     shown() { return this.items.filter((t) => this.match(t, this.seg)); },
   },
-  async mounted() { this.items = await GET(isTech() ? "/api/findings?status=active&mine=1" : "/api/findings?status=active"); },
+  async mounted() { this.items = await GET(isTech() ? "/api/findings?status=active&mine=1" : "/api/findings?status=active"); this.loaded = true; },
   methods: {
     go, isTech,
     match(t, k) { return k === "all" || (k === "over" && t.overdue) || (k === "todo" && ["open", "rejected"].includes(t.status)) || (k === "review" && t.status === "rectifying"); },
@@ -399,7 +411,7 @@ const AssignBox = {
 const FindingDetail = {
   components: { AssignBox, CandidateBox },
   props: ["id"],
-  template: `<div v-if="f"><div class="row mb"><a @click="back">← 返回</a></div>
+  template: `<div v-if="f"><page-head page="finding" :steps="stepFlow" :current="stepNow"><template #meta><a @click="back">← 返回</a></template></page-head>
   <div class="card"><div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.agent_name }}</span>
       <span :class="['chip', f.candidate ? 'orange' : '']">{{ f.status_name }}</span><span class="tiny muted">S{{ f.id }} · {{ fmtDT(f.created_at) }}</span></div>
     <h2 class="mt">{{ f.title }}</h2>
@@ -426,9 +438,13 @@ const FindingDetail = {
     </div>
     <div class="mt" v-if="can('dispatch') && active"><div class="tiny muted mb">派单 / 改派</div><assign-box :finding="f" @changed="load"></assign-box></div>
     <div class="thinking" v-if="busy"><div class="spinner"></div>正在对比整改前后照片</div>
-    <div class="small muted mt" v-if="f.feedback_note">处理说明：{{ f.feedback_note }}</div></div></div>`,
+    <div class="small muted mt" v-if="f.feedback_note">处理说明：{{ f.feedback_note }}</div></div>
+  <ai-note :page="f.agent === 'safety' ? 'safety' : 'quality'"></ai-note></div>`,
   data: () => ({ f: null, busy: false, store, LEVEL_F }),
   computed: {
+    // 隐患流程：候选 → 确认派单 → 整改 → 复查闭环（质量事项与已不采纳的隐患不画流程）
+    stepFlow() { return this.f.agent === "safety" && this.f.status !== "dismissed" ? "hazard" : ""; },
+    stepNow() { return hazardStep(this.f); },
     active() { return ["open", "rectifying", "rejected"].includes(this.f.status) && !this.f.candidate; },
     // 安全事项由安全主管确认，质量/数据事项由工程主管确认；分包单位只提交整改
     canJudge() { return can(this.f.agent === "safety" ? "site_safety" : "site_quality"); },

@@ -13,13 +13,12 @@
   // ---------------------------------------------------------------------- 放行清单页
   const GatePage = {
     template: `<div class="xg">
-      <div class="row between wrap mb"><h1><ic n="signal"></ic>放行清单</h1>
-        <div class="row xg-days"><div class="seg"><button v-for="n in [7, 14, 21]" :key="n" :class="{on: days === n}" @click="setDays(n)">未来 {{ n }} 天</button></div>
-          <button v-if="data && data.perms.admin" class="btn sm" :disabled="busy" @click="notifyNow">发送预警</button></div></div>
+      <page-head page="gate"><template #actions><div class="row xg-days"><div class="seg"><button v-for="n in [7, 14, 21]" :key="n" :class="{on: days === n}" @click="setDays(n)">未来 {{ n }} 天</button></div>
+          <button v-if="data && data.perms.admin" class="btn sm" :disabled="busy" @click="notifyNow">发送预警</button></div></template></page-head>
       <div v-if="err" class="banner warn">{{ err }}</div>
       <template v-if="data">
-        <div class="banner info xg-note">{{ data.notice }} 放行智能体仅列示条件、核对数据并提醒，是否具备由有权者确认。</div>
-        <div v-if="!data.has_plan" class="empty">暂未导入 P6 计划。</div>
+        <div class="banner info xg-note">{{ data.notice }}</div>
+        <empty-state v-if="!data.has_plan" reason="放行清单要看未来几天将开工的作业，需要先导入 P6 计划。" :action="can('progress_ops') ? {label: '去导入 P6 计划', route: 'progress?tab=plan', id: 'plan-file'} : null"></empty-state>
         <template v-else>
           <div class="grid g4 xg-kpis mb">
             <div :class="['kpi', {on: f === ''}]" @click="f = ''"><div class="v">{{ data.kpi.total }}</div><div class="l">窗口内作业</div></div>
@@ -27,7 +26,7 @@
             <div :class="['kpi orange', {on: f === 'near'}]" @click="f = f === 'near' ? '' : 'near'"><div class="v">{{ data.kpi.near }}</div><div class="l">临近缺项（3 天内）</div></div>
             <div :class="['kpi red', {on: f === 'blocked'}]" @click="f = f === 'blocked' ? '' : 'blocked'"><div class="v">{{ data.kpi.blocked }}</div><div class="l">受阻</div></div></div>
           <div class="tiny muted mb">另有 {{ data.kpi.gap }} 项有缺项（开工较晚）。<a v-if="f" @click="f = ''">显示全部</a> 数据日期 {{ data.data_date || '未知' }} · 按紧迫度排序</div>
-          <div v-if="!shown.length" class="empty">{{ f ? '该类别暂无作业' : '未来 ' + days + ' 天暂无需放行作业' }}</div>
+          <empty-state v-if="!shown.length" :reason="f ? '该类别下没有作业。' : '未来 ' + days + ' 天没有排期开工的作业。'" :action="emptyAction"></empty-state>
           <div v-for="it in shown" :key="it.code" :id="'xg-' + it.code" :class="['card', 'xg-card', 'v-' + it.verdict]">
             <div class="xg-head" @click="toggle(it.code)">
               <div class="row wrap"><span :class="['chip', VERDICT[it.verdict][0]]">{{ it.verdict_name }}</span>
@@ -84,9 +83,16 @@
           </div>
         </template>
       </template>
-      <div v-else-if="!err" class="empty">加载中</div></div>`,
+      <div v-else-if="!err" class="empty">加载中</div>
+      <ai-note page="gate"></ai-note></div>`,
     data: () => ({ data: null, err: "", days: lsGet("xg_days", 14), f: "", open: "", det: {}, ed: null, newLabel: "", busy: false, VERDICT, EFF, MAN, NOTE_HINT }),
-    computed: { shown() { return this.data.items.filter((r) => !this.f || r.verdict === this.f); } },
+    computed: {
+      shown() { return this.data.items.filter((r) => !this.f || r.verdict === this.f); },
+      emptyAction() {
+        if (this.f) return { label: "显示全部", fn: () => { this.f = ""; } };
+        return this.days < 21 ? { label: "看未来 21 天", fn: () => this.setDays(21) } : null;
+      },
+    },
     async mounted() {
       await this.load();
       const o = store.route.params.open;
@@ -97,7 +103,7 @@
       }
     },
     methods: {
-      go, fmtDT, fmtN, when,
+      go, can, fmtDT, fmtN, when,
       async load() {
         this.err = "";
         try { this.data = await GET("/api/gate?days=" + this.days); } catch (e) { this.err = e.message; }

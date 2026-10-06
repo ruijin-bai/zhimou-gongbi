@@ -17,7 +17,7 @@ const HBars = {
   props: { items: Array, color: { type: String, default: "var(--brand)" } },
   template: `<div><div class="hbar-row" v-for="it in items" :key="it.name"><span class="hbar-name small">{{ it.name }}</span>
     <div class="hbar"><i :style="{width: (it.n / max * 100) + '%', background: color}"></i></div><b class="hbar-n small">{{ it.n }}</b></div>
-    <div class="empty small" v-if="!items.length">暂无</div></div>`,
+    <empty-state compact v-if="!items.length" reason="没有未闭环的隐患类别。"></empty-state></div>`,
   computed: { max() { return Math.max(1, ...this.items.map((i) => i.n)); } },
 };
 
@@ -28,7 +28,7 @@ const Stat = {
 
 const LedgerPage = {
   components: { FindingBoard },
-  template: `<div><h1 class="mb">隐患台账</h1><div class="tiny muted mb">本单位隐患：待整改、待港湾复核、已闭环。</div><finding-board agent="safety"></finding-board></div>`,
+  template: `<finding-board agent="safety" page="ledger"></finding-board>`,
 };
 
 const RISK = { high: ["red", "高风险"], medium: ["orange", "待核实"], low: ["green", "低风险"], none: ["", "未预审"] };
@@ -37,7 +37,7 @@ const RISK = { high: ["red", "高风险"], medium: ["orange", "待核实"], low:
 const SafeHome = {
   components: { SafetySnap, TodoMobile },
   template: `<div v-if="d">
-  <div class="role-hero"><div class="tiny">{{ d.today }} · {{ d.company }}</div><h1>{{ store.me.user.name }} · 今日安全</h1></div>
+  <page-head page="shome"><template #meta>{{ store.me.user.name }} · {{ d.today }} · {{ d.company }}</template></page-head>
   <safety-snap :embedded="true"></safety-snap>
   <todo-mobile :strip="true" title="我的待办"></todo-mobile>
 
@@ -46,11 +46,12 @@ const SafeHome = {
     <div class="row wrap"><span :class="['chip', a.critical ? 'red' : '']">{{ a.critical ? '关键' : '一般' }}</span><b class="small">{{ a.name }}</b>
       <span class="chip orange" v-for="t in a.tags" :key="t">{{ t }}</span></div>
     <div class="tiny muted">{{ a.code }} · {{ a.active ? '施工中' : '计划' }} {{ a.start }} ~ {{ a.finish }}</div></div></div>
-  <div class="card empty small" v-else>暂无本单位负责范围内的在施作业</div>
+  <empty-state v-else compact reason="本单位负责范围内今天没有在施作业，作业开工后这里会出现巡查提示。"></empty-state>
 
   <div class="sec-title mt2"><h2>本单位人员</h2></div>
   <div class="card"><div class="row wrap"><span class="chip blue" v-for="m in d.team" :key="m.id">{{ m.name }} · {{ m.role_name }}</span></div>
     <div class="tiny muted mt">仅可派单给本单位人员，闭环由港湾安全主管复核。</div></div>
+  <ai-note page="shome"></ai-note>
 </div><div v-else class="empty">加载中</div>`,
   data: () => ({ d: null, store }),
   mounted() { this.load(); },
@@ -70,9 +71,9 @@ const EngHome = {
         <tbody><tr v-for="c in p.companies" :key="c.company"><td><b>{{ c.company }}</b><div class="tiny muted">{{ c.members }} 人</div></td>
           <td class="right">{{ c.record_today }}/{{ c.techs }}</td><td class="right">{{ c.people_today || '—' }}</td><td class="right">{{ c.safety_open }}</td>
           <td class="right"><span :class="['chip', c.safety_overdue ? 'red' : '']">{{ c.safety_overdue }}</span></td><td class="right">{{ c.alerts }}</td></tr>
-          <tr v-if="!p.companies.length"><td colspan="6" class="muted">暂无分包单位账号</td></tr></tbody></table></div>
+          <tr v-if="!p.companies.length"><td colspan="6"><empty-state compact reason="还没有分包单位账号，需系统管理员在“账号与权限”里新增。"></empty-state></td></tr></tbody></table></div>
       <div class="card"><h2>近14天人、机投入</h2><div class="tiny muted mb">取自分包日志人数与台数合计，无日志日期留空。</div>
-        <pair-bars v-if="trend.length" :items="trend" a="labor" b="machinery" a-name="人" b-name="机械台" :height="120"></pair-bars><div class="empty small" v-else>暂无日志数据</div></div>
+        <pair-bars v-if="trend.length" :items="trend" a="labor" b="machinery" a-name="人" b-name="机械台" :height="120"></pair-bars><empty-state compact v-else reason="近 14 天还没有分包日志，没有人数和台数可汇总。"></empty-state></div>
     </div>
     <div class="col">
       <div class="card"><div class="row between"><h2>阻碍进度的问题（近7天）</h2></div>
@@ -103,7 +104,7 @@ const SafetyDash = {
         <td class="right"><span :class="['chip', c.overdue ? 'red' : '']">{{ c.overdue }}</span></td><td class="right">{{ c.high }}</td>
         <td class="right">{{ c.close_rate === null ? '—' : pct(c.close_rate) }}<div class="lvl-bar" v-if="c.close_rate !== null"><i :style="{width: Math.min(100, c.close_rate * 100) + '%', background: 'var(--green)'}"></i></div></td>
         <td class="right">{{ c.avg_days === null ? '—' : c.avg_days + ' 天' }}</td></tr>
-        <tr v-if="!d.by_company.length"><td colspan="6" class="muted">暂无隐患记录</td></tr></tbody></table>
+        <tr v-if="!d.by_company.length"><td colspan="6"><empty-state compact reason="还没有已确认的隐患记录。" :action="can('site_safety') ? {label: '重新识别照片', fn: rescan} : null"></empty-state></td></tr></tbody></table>
       <div class="tiny muted mt">闭环率 = 近30天发现且已闭环 ÷ 近30天发现，无样本不显示。“港湾”指派给港湾人员的事项。</div></div>
     <div class="col"><div class="card"><h2>近14天：新增 vs 闭环</h2><pair-bars :items="trend" a="new" b="resolved" a-name="新增" b-name="闭环" :height="120"></pair-bars></div>
       <div class="card"><h2>未闭环隐患类别</h2><h-bars :items="d.by_category" color="var(--orange)"></h-bars></div></div></div></div></div>`,
@@ -125,8 +126,7 @@ const ACTION_NAME = { login: "登录", dev_login: "开发态登录", "user.creat
 
 const SysHome = {
   components: { Stat },
-  template: `<div v-if="o"><div class="row between wrap mb"><div><h1>系统概况</h1><div class="small muted">AI 连通 · 运行状态 · 最近操作</div></div>
-</div>
+  template: `<div v-if="o"><page-head page="sysh"></page-head>
   <div class="grid g3">
     <stat :v="o.users.active + ' / ' + o.users.total" l="启用账号" :sub="o.users.never_logged.length ? o.users.never_logged.length + ' 人从未登录' : '均已登录'"></stat>
     <stat :v="o.ai.ready ? '就绪' : '未就绪'" :l="'AI：' + o.ai.label" :tone="o.ai.ready ? 'green' : 'red'" :sub="'近7天 ' + o.ai.runs_7d + ' 次，失败 ' + o.ai.failed_7d"></stat>
@@ -159,8 +159,8 @@ const CAP_NAME = { progress_ops: "P6与进度判定/赶工", site_safety: "安�
   report_gen: "生成/编辑周月报", report_publish: "审核发布报表", metrics_ops: "应用成效与AI调用", dispatch: "派单/改派", nudge: "催办" };
 
 const UsersPage = {
-  template: `<div v-if="info"><div class="row between wrap mb"><div><h1>账号与权限</h1><div class="small muted">分包单位设技术员、安全员；港湾设工程主管、安全主管、项目经理。</div></div>
-    <button class="btn primary" @click="edit({role: 'tech', active: true, wbs_scope: '', email: '', company: ''})">新增账号</button></div>
+  template: `<div v-if="info"><page-head page="users"><template #meta>分包单位设技术员、安全员；港湾设工程主管、安全主管、项目经理。</template><template #actions>
+    <button class="btn primary" @click="edit({role: 'tech', active: true, wbs_scope: '', email: '', company: ''})">新增账号</button></template></page-head>
   <div class="card mt scroll-x"><h2>账号 <span class="muted small">{{ shown.length }}</span></h2>
     <div class="rgroups">
       <div class="rchips"><button :class="['rchip', {on: !role}]" @click="role = ''">全部 <b>{{ users.length }}</b></button></div>
@@ -212,17 +212,17 @@ const UsersPage = {
 };
 
 const AuditPage = {
-  template: `<div><div class="row between wrap mb"><h1>AI 与审计</h1><div class="seg"><button v-for="t in tabs" :key="t[0]" :class="{on: tab === t[0]}" @click="tab = t[0]; load()">{{ t[1] }}</button></div></div>
+  template: `<div><page-head page="audit"><template #actions><div class="seg"><button v-for="t in tabs" :key="t[0]" :class="{on: tab === t[0]}" @click="tab = t[0]; load()">{{ t[1] }}</button></div></template></page-head>
   <div class="card scroll-x" v-if="tab === 'audit'"><div class="row wrap mb"><select class="in" style="width:auto" v-model="action" @change="load"><option value="">全部操作</option>
       <option v-for="a in actions" :key="a[0]" :value="a[0]">{{ a[1] }}</option></select><span class="tiny muted">最近 200 条</span></div>
     <table class="t nw"><thead><tr><th>时间</th><th>人员</th><th>操作</th><th>对象</th><th>说明</th></tr></thead>
       <tbody><tr v-for="a in rows.slice(0, n)" :key="a.id"><td class="nowrap small">{{ fmtDT(a.created_at) }}</td><td>{{ a.name || '系统' }}</td><td>{{ ACTION_NAME[a.action] || a.action }}</td><td class="small muted">{{ a.target }}</td><td class="small muted">{{ (a.detail || '').slice(0, 80) }}</td></tr>
-        <tr v-if="!rows.length"><td colspan="5" class="empty">暂无记录</td></tr></tbody></table><div class="row mt" v-if="rows.length > n"><button class="btn sm" @click="n += 30">显示更多（剩余 {{ rows.length - n }} 条）</button></div></div>
+        <tr v-if="!rows.length"><td colspan="5"><empty-state compact reason="还没有操作记录。登录、改设置、处置事项后会记在这里。"></empty-state></td></tr></tbody></table><div class="row mt" v-if="rows.length > n"><button class="btn sm" @click="n += 30">显示更多（剩余 {{ rows.length - n }} 条）</button></div></div>
   <div class="card scroll-x" v-else><div class="tiny muted mb">记录每次大模型调用：模型、提示词版本、耗时与结果；仅发往境内白名单主机。</div>
     <table class="t nw"><thead><tr><th>时间</th><th>用途</th><th>模型</th><th>提示词版本</th><th class="right">耗时</th><th>结果</th></tr></thead>
       <tbody><tr v-for="r in rows.slice(0, n)" :key="r.id"><td class="nowrap small">{{ fmtDT(r.created_at) }}</td><td>{{ r.kind }}</td><td class="small">{{ r.provider === 'mock' ? '离线模拟' : r.model }}</td><td class="small muted">{{ r.prompt_version }}</td>
         <td class="right">{{ r.latency_ms === null ? '—' : (r.latency_ms / 1000).toFixed(1) + 's' }}</td><td><span :class="['chip', r.ok ? 'green' : 'red']">{{ r.ok ? '成功' : '失败' }}</span><span class="tiny muted" v-if="r.error"> {{ r.error.slice(0, 50) }}</span></td></tr>
-        <tr v-if="!rows.length"><td colspan="6" class="empty">暂无调用</td></tr></tbody></table><div class="row mt" v-if="rows.length > n"><button class="btn sm" @click="n += 30">显示更多（剩余 {{ rows.length - n }} 条）</button></div></div></div>`,
+        <tr v-if="!rows.length"><td colspan="6"><empty-state compact reason="还没有 AI 调用记录。日志、预警、问答等用到大模型时会记在这里。"></empty-state></td></tr></tbody></table><div class="row mt" v-if="rows.length > n"><button class="btn sm" @click="n += 30">显示更多（剩余 {{ rows.length - n }} 条）</button></div></div></div>`,
   data: () => ({ n: 30, tab: "audit", rows: [], action: "", ACTION_NAME }),
   computed: { tabs: () => [["audit", "操作审计"], ["ai", "AI 调用"]],
     actions: () => [["login", "登录"], ["user.", "账号管理"], ["project.", "项目设置"], ["finding.", "隐患/事项处置"], ["log.", "日志"], ["report.", "报表"], ["ai.", "AI模型与额度"]] },

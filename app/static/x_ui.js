@@ -136,3 +136,168 @@ const ReviewTable = {
     },
   },
 };
+
+/* ===================================================================== T08：页头 PageHead / 空状态 EmptyState / 边界说明 AiNote / 仿真角标 SimBadge
+   - PageHead：标题 + 一句话目的（≤25 字大白话）+ 可选步骤条 + 右侧主操作；同一页面只用一个页头（TodoHome 的页头、各页 h1 都已换成它；hubbar 页签是导航，不是页头）。
+     文案集中在 PAGE_HEADS，页面只写 page="键"；steps 用 STEP_FLOWS 里的流程名，current 由下面三个函数按真实状态算出，不写死。
+   - EmptyState：原因 + 一个可执行按钮（action / actions[0]），actions[1] 作为文字链接备选；按钮要么跳到真能操作的页面（route，可带 focus 直达输入处），要么就地执行（fn）。
+     当前岗位没有权限做的事不放按钮，只写原因和该找谁（只读岗位）。
+   - AiNote：含 AI 输出的页面底部一行灰色边界说明，措辞按页面实际能力写，不夸大。
+   - SimBadge：仿真项目统一角标“仿真项目 · 不计入应用成效”，由 PageHead 自动带上。 */
+
+const PAGE_HEADS = {
+  desk: ["", "先办理待办，再关注异常"],
+  tech: ["随手记与待办", "说一句、拍一张，AI 帮你整理成日志"],
+  shome: ["今日安全", "随手拍隐患，先处理待整改的事"],
+  sysh: ["系统概况", "看 AI 是否连通、系统运行是否正常"],
+  cockpit: ["项目总览", "一屏看进度、质量、安全现状"],
+  week: ["本周进度确认", "核对本周完成量，提交后回填 P6"],
+  daylog: ["施工日志", "核对 AI 整理的日志，确认后提交"],
+  log_edit: ["施工日志", "核对日志内容，确认后提交"],
+  log_review: ["日志预审", "逐条核对检查结论，再通过或退回"],
+  logs_tech: ["我的日志", "查看 AI 整理的日志和审核状态"],
+  logs_eng: ["分包日志", "查看分包提交的日志和审核状态"],
+  alerts: ["进度预警", "看哪些作业可能拖期，确认是否属实"],
+  alert_detail: ["预警详情", "看依据和原因，确认是否属实"],
+  forecast: ["预测与赶工", "估算各节点能否按期，给出赶工建议"],
+  plan: ["P6 计划", "导入最新 P6 计划，对照日志进度"],
+  output: ["产值", "按完成量估算产值，非计量结算金额"],
+  safety: ["安全隐患", "先确认 AI 候选，再跟踪整改闭环"],
+  ledger: ["隐患台账", "本单位隐患：待整改、待复核、已闭环"],
+  quality: ["质量", "跟踪质控提醒和质量问题，按时闭环"],
+  finding: ["事项详情", "看依据和进展，按流程处理"],
+  tasks: ["我的待办", "处理派给你的整改和质控"],
+  gate: ["放行清单", "开工前逐项核对条件，缺项提醒到人"],
+  reports: ["周报 / 月报", "AI 按模板起草，人审核后发布"],
+  report: ["报表", "核对数字和文字，审核后发布"],
+  ask: ["问工笔", "用一句话查记录，回答附出处"],
+  agents: ["智能应用", "看各智能体做了什么，随时向它提问"],
+  metrics: ["应用成效", "看耗时和采纳情况，样本不足不下结论"],
+  users: ["账号与权限", "新增账号、分配岗位，查看权限矩阵"],
+  audit: ["AI 与审计", "查看谁做了什么，以及 AI 调用记录"],
+  notices: ["消息", "预警、派单、催办的通知都在这里"],
+  settings_admin: ["项目与规则", "管理 AI 连接、增强能力、模板和阈值"],
+  settings_user: ["设置", "查看 AI 连接状态，修改自己的密码"],
+};
+const STEP_FLOWS = {
+  week: ["汇总", "核对", "提交", "港湾核定"],
+  hazard: ["候选", "确认派单", "整改", "复查闭环"],
+  report: ["起草", "数字守卫检查", "审核", "发布"],
+};
+// 各页底部的边界说明：按页面实际能力写，只说“AI 做了什么、谁来定”，不夸大
+const AI_NOTES = {
+  desk: "AI 只整理线索与依据，办理结论由人员确认。",
+  tech: "AI 只整理你说的和拍的，日志与进度由你确认后才提交。",
+  shome: "AI 只识别照片并给出建议，隐患由安全人员确认后才派单。",
+  tasks: "事项里有 AI 识别的隐患和 AI 生成的质控点，整改是否到位由安全、质量人员确认。",
+  cockpit: "今日要点由简报智能体汇总，只写进度、质量、安全；数字取自系统统计。",
+  week: "AI 汇总来自每日日志，数量以你逐项核对为准；提交后由港湾核定。",
+  daylog: "日志由 AI 根据口述、照片和 P6 计划整理，提交前请自己核对。",
+  log_review: "检查结论由 AI 给出，属实还是误报由你决定。",
+  alerts: "预警由进度规则计算、AI 分析原因，是否属实由人员确认；没报数据不等于落后。",
+  forecast: "预测与赶工方案是按已报数据的推算和 AI 建议，不会改动 P6 计划，是否采用由人决定。",
+  output: "产值是内部统计（非计量认证）；清单映射由 AI 建议，确认后才计入。",
+  safety: "AI 识别的隐患先作候选，人确认后才派单；整改是否消除由安全人员确认。",
+  quality: "质控点由 AI 按工序生成，是否执行、验收是否合格由人员确认。",
+  gate: "放行智能体只列条件、核对数据并提醒，是否具备由有权者确认。",
+  reports: "报表由 AI 按模板起草，数字取自系统统计；发布前须人员审核。",
+  ask: "回答只依据系统里的记录并标出处，不替代人的判断。",
+  agents: "各智能体只起草、发现和提醒，处置由人员确认。",
+  metrics: "数字均来自系统记录，口径见页底；样本不足时不下结论，也不计算节省比例。",
+};
+
+// 页面里“哪一步在进行”：都由真实状态算出。返回当前步骤序号（0 起）；等于步骤总数表示全部完成；-1 表示不适用
+function weekStep(log, remaining) {
+  if (!log) return 0;
+  if (log.status === "approved") return 4;
+  if (log.status === "submitted") return 3;
+  if (!log.has_ai_draft) return 0;
+  const rows = (log.week_review && log.week_review.rows) || [];
+  return rows.length && remaining > 0 ? 1 : 2;
+}
+function hazardStep(f) {
+  if (!f || f.status === "dismissed") return -1;
+  if (f.candidate) return 1;
+  if (f.status === "resolved") return 4;
+  if (f.status === "rectifying") return 3;
+  return f.assignee_id ? 2 : 1;
+}
+// 隐患列表页：各阶段的真实数量，当前步骤 = 第一个有数量的阶段
+function hazardCounts(active, candidates) {
+  const c = [candidates || 0, 0, 0, 0];
+  for (const f of active || []) {
+    if (f.candidate) continue;
+    if (f.status === "rectifying") c[3]++;
+    else if (["open", "rejected"].includes(f.status)) c[f.assignee_id ? 2 : 1]++;
+  }
+  return c;
+}
+function reportStep(r, issues) {
+  if (!r) return 0;
+  if (r.status === "published") return 4;
+  return issues > 0 ? 1 : 2;
+}
+
+// 让某个输入/按钮就位：目标可能还没渲染（刚跳转过来），最多等约 3 秒
+function focusSoon(id, tries = 25) {
+  const el = document.getElementById(id);
+  if (el) {
+    if (el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (el.focus) setTimeout(() => el.focus({ preventScroll: true }), 220);
+    return;
+  }
+  if (tries > 0) setTimeout(() => focusSoon(id, tries - 1), 120);
+}
+// 空状态/待办按钮的统一执行：fn 就地执行；route（如 "progress?tab=plan"）跳转；focus（短名→todo-focus-xxx）或 id 直达输入处
+function runAction(a) {
+  if (!a) return;
+  if (typeof a.fn === "function") return a.fn();
+  const fid = a.id || (a.focus ? "todo-focus-" + a.focus : "");
+  if (a.route) {
+    const [name, qs] = String(a.route).split("?"), params = { ...(a.params || {}) };
+    (qs || "").split("&").filter(Boolean).forEach((p) => { const [k, v] = p.split("="); params[k] = decodeURIComponent(v || ""); });
+    go(name, params);
+    if (fid) focusSoon(fid);
+    return;
+  }
+  if (fid) focusSoon(fid);
+}
+
+const SimBadge = { template: `<span class="sim-badge" title="仿真数据，仅用于演示">仿真项目 · 不计入应用成效</span>` };
+
+const PageHead = {
+  components: { SimBadge },
+  props: { page: String, title: String, purpose: String, steps: String, current: { type: Number, default: -1 }, counts: Array },
+  template: `<header class="ph">
+    <div class="ph-row"><div class="ph-main"><div class="ph-title"><h1>{{ ttl }}</h1><sim-badge v-if="sim"></sim-badge><slot name="badge"></slot></div>
+        <div class="ph-purpose" v-if="pur">{{ pur }}</div><div class="ph-meta"><slot name="meta"></slot></div></div>
+      <div class="ph-act"><slot name="actions"></slot></div></div>
+    <ol class="ph-steps" v-if="list.length" :aria-label="'流程：' + list.join('，')">
+      <li v-for="(s, i) in list" :key="s" :class="{done: i < current, cur: i === current}" :aria-current="i === current ? 'step' : null">
+        <span class="n"><ic n="check" v-if="i < current"></ic><template v-else>{{ i + 1 }}</template></span>{{ s }}<b class="ph-cnt" v-if="counts && counts[i]">{{ counts[i] }}</b></li></ol></header>`,
+  computed: {
+    ph() { return PAGE_HEADS[this.page] || ["", ""]; },
+    ttl() { return this.title || this.ph[0]; },
+    pur() { return this.purpose !== undefined ? this.purpose : this.ph[1]; },
+    list() { return STEP_FLOWS[this.steps] || []; },
+    sim() { return isSim(); },
+  },
+};
+
+const EmptyState = {
+  props: { title: String, reason: String, action: Object, alt: Object, actions: Array, compact: Boolean },
+  template: `<div :class="['es', {'es-c': compact}]" role="status"><div class="es-t" v-if="title">{{ title }}</div><div class="es-r">{{ reason }}</div>
+    <div class="es-a" v-if="main || sub"><button type="button" :class="['btn', 'primary', {sm: compact}]" v-if="main" @click="run(main)">{{ main.label }}</button>
+      <a class="small" v-if="sub" @click="run(sub)">{{ sub.label }}</a></div></div>`,
+  computed: {
+    main() { return this.action || (this.actions && this.actions[0]) || null; },
+    sub() { return this.alt || (this.actions && this.actions[1]) || null; },
+  },
+  methods: { run: runAction },
+};
+
+const AiNote = {
+  props: { page: String, text: String },
+  template: `<div class="ai-note tiny muted">{{ text || notes[page] || '' }}</div>`,
+  data: () => ({ notes: AI_NOTES }),
+};

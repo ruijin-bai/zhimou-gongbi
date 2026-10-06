@@ -107,6 +107,10 @@ const Root = {
   const app = createApp(Root);
   app.component("template-editor", TemplateEditor);
   app.component("ic", Ic);
+  app.component("page-head", PageHead);
+  app.component("empty-state", EmptyState);
+  app.component("ai-note", AiNote);
+  app.component("sim-badge", SimBadge);
   app.component("trust-tag", TrustTag);
   app.component("trust-split", TrustSplit);
   app.component("log-progress-trust", LogProgressTrust);
