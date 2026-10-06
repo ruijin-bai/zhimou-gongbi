@@ -1,0 +1,12 @@
+﻿{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "zhimou-b-dev",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "cd /d zhimou_b && set ZB_DEV_LOGIN=1&& .venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port %PORT% --reload --reload-dir app"],
+      "port": 8600,
+      "autoPort": true
+    }
+  ]
+}
