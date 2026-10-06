@@ -10,12 +10,25 @@ const TechHome = {
     <div class="row mt"><input class="in grow" v-model="text" placeholder="文字记录，如 3号墩承台浇筑完成" @keyup.enter="saveText">
       <button class="btn primary" :disabled="!text.trim() || busy" @click="saveText">记</button>
       <button class="btn" :disabled="busy" @click="savePhoto"><ic n="camera"></ic></button></div>
-    <div class="mt" v-if="notes.length"><div class="readrow row" v-for="n in notes" :key="n.id">
-      <span class="tiny muted nowrap">{{ n.time }}</span><span class="grow small">{{ n.text || '（照片）' }}<span class="tiny muted" :title="geoText(n.geo)"> <ic v-if="n.geo" n="map-pin"></ic></span>
+    <div class="mt" v-if="notes.length"><div class="tnote" v-for="n in notes" :key="n.id"><div class="readrow row">
+      <span class="tiny muted nowrap">{{ n.time }}</span><span class="grow small">{{ n.text || '（照片）' }}<span class="tiny muted" :title="geoText(n.geo)" v-if="n.geo"> <ic n="map-pin"></ic></span>
+        <span class="tiny muted geo-none" v-else-if="!n.queued" @click.stop="wmGeoHelp()"> 未取得定位</span>
         <span class="chip orange" v-if="n.queued" title="信号恢复后自动上传">待上传</span></span>
       <img v-for="u in n.thumbs || []" :key="u" :src="u" style="width:34px;height:34px;object-fit:cover;border-radius:4px" @click="store.viewer = u">
       <img v-for="m in n.media" :key="m" :src="'/api/media/' + m + '/thumb'" style="width:34px;height:34px;object-fit:cover;border-radius:4px" @click="store.viewer = '/api/media/' + m + '/file'">
-      <button class="btn ghost sm" @click="del(n)"><ic n="x"></ic></button></div></div>
+      <button class="btn ghost sm" @click="del(n)"><ic n="x"></ic></button></div>
+      <div class="tsug" v-if="sugOf(n)">
+        <div class="tsug-q"><ic n="sparkles"></ic><span>{{ sugOf(n).suggestion.question }}</span></div>
+        <div class="tiny muted" v-if="sugOf(n).suggestion.reason">{{ sugOf(n).suggestion.reason }} · AI 只建议，点“是”才处理，原记录不变</div>
+        <div class="row mt" v-if="sugOf(n).need" style="gap:6px;flex-wrap:wrap">
+          <input class="in" style="width:120px" v-if="sugOf(n).need.part" v-model="fill.part" placeholder="部位，如 3#墩">
+          <select class="in" style="width:auto" v-if="sugOf(n).need.template" v-model="fill.tpl"><option value="" disabled>验收类型</option><option v-for="t in sugOf(n).templates" :key="t.key" :value="t.key">{{ t.name }}</option></select>
+          <button class="btn primary sm" :disabled="sugBusy" @click="sugYes(n)">确定</button><button class="btn sm" @click="sugCancel(n)">取消</button></div>
+        <div class="row mt" v-else style="gap:6px">
+          <button class="btn primary sm" :disabled="sugBusy" @click="sugYes(n)">{{ sugOf(n).suggestion.needs_photo ? '是，拍一张' : '是' }}</button>
+          <button class="btn sm" :disabled="sugBusy" @click="sugNo(n)">不是</button></div></div>
+      <div class="tsug done" v-else-if="doneOf(n)"><ic n="check"></ic><span>{{ doneOf(n).label }}</span>
+        <a v-if="doneOf(n).route" @click="go(doneOf(n).route.name, doneOf(n).route.params)">查看</a></div></div></div>
     <div class="tiny muted mt" v-else>今日暂无记录</div></div>
   <div class="card mt" v-if="d.daily_log"><div class="row between"><h2>今日施工日志 <span class="tiny muted">智能体自动整理</span></h2>
       <button class="btn sm" v-if="d.notes.length" :disabled="org" @click="organize">{{ org ? '整理中' : '立即整理' }}</button></div>
@@ -30,7 +43,7 @@ const TechHome = {
       <span :class="['chip', LEVEL_F[t.level]]">{{ t.agent_name.replace('Agent', '') }}</span><span class="grow">{{ t.title }}</span>
       <span class="tiny" :style="{color: t.overdue ? 'var(--red)' : ''}">{{ t.overdue ? '已超期' : t.due_date || '' }}</span></div></div>
 </div><div v-else class="empty">加载中</div>`,
-  data: () => ({ d: null, text: "", busy: false, org: false, t0: 0, store, STATUS, STATUS_CHIP, LEVEL_F }),
+  data: () => ({ d: null, text: "", busy: false, org: false, t0: 0, sug: {}, sugBusy: false, fill: { part: "", tpl: "" }, store, STATUS, STATUS_CHIP, LEVEL_F }),
   computed: {
     // 弱网暂存的随手记（待上传）排在前面，联网同步后自然并入服务器记录
     notes() { return [...(window.QUICK ? window.QUICK.pendingNotes() : []), ...this.d.notes]; },
@@ -40,9 +53,9 @@ const TechHome = {
     this.onSynced = () => this.load().catch(() => {});
     window.addEventListener("zb-quick-synced", this.onSynced);
   },
-  unmounted() { window.removeEventListener("zb-quick-synced", this.onSynced); },
+  unmounted() { window.removeEventListener("zb-quick-synced", this.onSynced); clearTimeout(this.sugTimer); this.gone = true; },
   methods: {
-    go, fmtDT, geoText,
+    go, fmtDT, geoText, wmGeoHelp,
     async load() {
       const ckey = "zb_home_cache_" + store.me.user.id;
       try { this.d = await GET("/api/tech/home"); lsSet(ckey, this.d); }
@@ -52,6 +65,49 @@ const TechHome = {
         this.d = c; toast("当前无信号，显示上次内容");
       }
       if (this.d.prev_week) this.d.prev_week_date = new Date(new Date(this.d.week.start).getTime() - 86400000).toISOString().slice(0, 10);
+      this.loadSug();
+    },
+    // 归类建议：AI 只建议。拿不准或普通进度记录不出建议；离线/失败时随手记照常
+    async loadSug(tries = 0) {
+      clearTimeout(this.sugTimer);
+      const ids = this.d.notes.map((n) => n.id).filter((i) => Number.isInteger(i));
+      if (!ids.length || this.gone) return;
+      try {
+        const r = await GET("/api/notes/classify?ids=" + ids.join(","), { quiet: true });
+        this.sug = Object.fromEntries(r.items.map((i) => [i.note_id, { ...(this.sug[i.note_id] && this.sug[i.note_id].need ? { need: this.sug[i.note_id].need, templates: this.sug[i.note_id].templates } : {}), ...i }]));
+        if (tries < 4 && r.items.some((i) => i.state === "pending")) this.sugTimer = setTimeout(() => this.loadSug(tries + 1), 4000);
+      } catch (_) { /* 建议拿不到不影响记录 */ }
+    },
+    sugOf(n) { const s = this.sug[n.id]; return s && s.state === "suggested" && s.suggestion ? s : null; },
+    doneOf(n) { const s = this.sug[n.id]; return s && s.state === "accepted" && s.result ? s.result : null; },
+    async sugYes(n) {
+      const s = this.sugOf(n); if (!s || this.sugBusy) return;
+      this.sugBusy = true;
+      try {
+        const body = {};
+        if (s.suggestion.needs_photo) {  // 纯文字的隐患：拍一张照，走既有“随手拍隐患”识别派单
+          const got = await takePhotosToUpload(); if (!got) return;
+          const fd = new FormData(); fd.append("purpose", "safety"); addPhotos(fd, got.files, got.scan);
+          const ms = await POST("/api/media", fd);
+          if (ms.some((m) => m.queued)) { toast("无信号，照片已暂存；联网后请再点“是”"); return; }
+          body.media_ids = ms.map((m) => m.id);
+        }
+        if (s.need) { body.part = this.fill.part.trim(); body.template_key = this.fill.tpl || s.need.template_key || ""; }
+        const r = await POST(`/api/notes/${n.id}/classify/accept`, body);
+        if (r.need) {
+          this.fill = { part: r.need.part_value || "", tpl: r.need.template_key || "" };
+          this.sug = { ...this.sug, [n.id]: { ...s, need: r.need, templates: r.templates } };
+          return;
+        }
+        this.sug = { ...this.sug, [n.id]: { note_id: n.id, state: "accepted", result: r.result } };
+        toast(r.result.label);
+      } catch (e) { toast(e.message, true); } finally { this.sugBusy = false; }
+    },
+    sugCancel(n) { const s = this.sug[n.id]; if (s) this.sug = { ...this.sug, [n.id]: { ...s, need: null } }; },
+    async sugNo(n) {
+      this.sugBusy = true;
+      try { await POST(`/api/notes/${n.id}/classify/dismiss`); this.sug = { ...this.sug, [n.id]: { note_id: n.id, state: "dismissed" } }; }
+      catch (e) { toast(e.message, true); } finally { this.sugBusy = false; }
     },
     async add(body) {
       this.busy = true;
@@ -59,7 +115,7 @@ const TechHome = {
         if (body.lat == null) { const g = await wmGeoOnce(6000); if (g) Object.assign(body, { lat: g.lat, lon: g.lon, acc: Math.round(g.acc) }); }
         const r = await POST("/api/notes", body);
         if (r && r.queued) { toast("无信号，已暂存，联网后自动上传"); return; }
-        toast("已记录"); await this.load(); setTimeout(() => this.load().catch(() => {}), 4000); }
+        toast("已记录"); await this.load(); setTimeout(() => this.load().catch(() => {}), 4000); setTimeout(() => this.loadSug().catch(() => {}), 9000); }
       catch (e) { toast(e.message, true); } finally { this.busy = false; this.t0 = Date.now(); }
     },
     saveVoice(t) { this.add({ text: t, source: "voice", seconds: 15 }); },

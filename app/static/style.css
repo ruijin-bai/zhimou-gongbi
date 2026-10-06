@@ -388,3 +388,12 @@ table.t.nw td { white-space: nowrap; }
 .ask-sug-i { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 10px; text-align: left; font: inherit; color: inherit; background: none; border: none; border-radius: 10px; cursor: pointer; }
 .ask-sug-i:hover, .ask-sug-i:focus-visible { background: var(--brand-soft); outline: none; }
 .reason { display: inline-block; margin: 2px 6px 0 0; padding: 1px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; }
+
+/* 随手记归类建议条（AI 只建议，统一中港蓝） */
+.tnote { border-bottom: 1px dashed #edf0f4; } .tnote:last-child { border-bottom: none; } .tnote .readrow { border-bottom: none; }
+.tsug { margin: 0 0 8px; padding: 8px 10px; background: var(--brand-soft); border-radius: 8px; font-size: 13px; color: #0b4a85; }
+.tsug-q { display: flex; gap: 6px; align-items: center; font-weight: 600; } .tsug-q svg { flex: none; width: 16px; height: 16px; }
+.tsug.done { display: flex; gap: 6px; align-items: center; background: #f2f4f7; color: var(--ink2); font-weight: 400; } .tsug.done svg { width: 14px; height: 14px; }
+.geo-none { cursor: pointer; color: #9aa3af; }
+.entry-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0 8px 10px 0; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--brand); font-size: 13px; cursor: pointer; }
+.entry-chip .chip { margin-left: 2px; }

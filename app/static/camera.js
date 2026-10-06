@@ -42,11 +42,11 @@ function addPhotos(fd, files, scan) {
 
 function wmSetGeo(p) { wmGeo.cur = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() }; return wmGeo.cur; }
 const wmGeoOk = () => !!navigator.geolocation && window.isSecureContext;
-// 手机浏览器只在 HTTPS（或本机）下开放定位；http://电脑IP 访问时提示一次，别让人以为已经定位
-function wmGeoHint() {
-  if (wmGeoOk() || wmGeoHint.done) return;
-  wmGeoHint.done = true;
-  toast("当前为 http 访问，无法获取手机定位。请改用 HTTPS 地址访问", true);
+// 手机浏览器只在 HTTPS（或本机）下开放定位。取不到定位只是弱提示：记录行上显示灰色“未取得定位”，不弹红色错误；
+// 只有用户主动点“未取得定位”时才告诉怎么开启（wmGeoHelp）。不补默认坐标。
+function wmGeoHint() { /* 不再主动弹提示 */ }
+function wmGeoHelp() {
+  toast(wmGeoOk() ? "未取得定位：请在浏览器的网站设置里允许“位置信息”，并确认手机已开启定位服务" : "当前为 http 访问，手机浏览器不开放定位：请改用 HTTPS 地址访问（python -m app serve --https）");
 }
 function wmGeoWatch(on) {
   if (!wmGeoOk()) return;
@@ -57,7 +57,7 @@ function wmGeoWatch(on) {
 const wmGeoNow = () => (wmGeo.cur && Date.now() - wmGeo.cur.t < 600000 ? wmGeo.cur : null);
 function wmGeoOnce(timeout = 2500) {
   if (wmGeoNow() || !wmGeoOk()) { wmGeoHint(); return Promise.resolve(wmGeoNow()); }
-  return new Promise((res) => navigator.geolocation.getCurrentPosition((p) => res(wmSetGeo(p)), () => { if (!wmGeoOnce.warned) { wmGeoOnce.warned = true; toast("未取得手机定位，请在浏览器允许位置信息", true); } res(null); }, { enableHighAccuracy: true, timeout, maximumAge: 60000 }));
+  return new Promise((res) => navigator.geolocation.getCurrentPosition((p) => res(wmSetGeo(p)), () => res(null), { enableHighAccuracy: true, timeout, maximumAge: 60000 }));
 }
 // 位置显示文字：地点 · 坐标 ±精度；没有定位如实写“未取得定位”
 function geoText(g) {

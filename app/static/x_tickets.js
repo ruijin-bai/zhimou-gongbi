@@ -461,19 +461,16 @@
       basis: clip(i.detail) || "系统记录疑点，须人工核实", actions: [{ label: "查看", route: "tickets", params: { tab: "alerts" } }] }));
     return out;
   }
-  // 技术员首页：拍小票入口（手机底栏放不下，从首页进）
+  // 技术员：材料与砼的完整页面入口放在“记录”页顶部的小标签里，不占首页（首页第一屏是随手记；拍到小票时由随手记归类建议转入草稿）
   const XtTechCard = {
-    template: `<div class="card xt-slot" @click="go('tickets')" style="cursor:pointer">
-      <div class="row between"><h3><ic n="brick"></ic> 材料与砼</h3><span class="chip orange" v-if="n">{{ n }} 张待确认</span></div>
-      <div class="small muted mt">小票识别、方量累计、试块与复试提醒。</div>
-      <button class="btn primary mt" @click.stop="go('tickets')"><ic n="camera"></ic> 拍小票</button></div>`,
-    computed: { n() { return riskState.r ? riskState.r.pending_tickets : 0; } },
-    mounted() { loadRisks(); },
+    template: `<a class="entry-chip" v-if="ok" @click="go('tickets')"><ic n="brick"></ic> 材料与砼<span class="chip orange" v-if="n">{{ n }} 张待确认</span></a>`,
+    computed: { ok() { return !!(store.me && store.me.user.role === "tech"); }, n() { return riskState.r ? riskState.r.pending_tickets : 0; } },
+    mounted() { if (this.ok) loadRisks(); },
     methods: { go },
   };
 
   EXT.route("tickets", TicketsPage);
   EXT.nav("tech", ["tickets", "🧱", "材料与砼"], { group: 0, after: "snap" });
   EXT.feed(["eng", "work"], riskFeedItems);
-  EXT.slot("top:home", XtTechCard);
+  EXT.slot("top:logs", XtTechCard);
 })();
