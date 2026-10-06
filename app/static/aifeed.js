@@ -1,5 +1,22 @@
 /* AI 产出流：各岗位首页顶部——AI 今天替你做了什么 + 要你确认的事（每条带依据与确认/驳回）。 */
 
+/* 来历：一条 AI 产出怎么来的——依据、哪次 AI 运行、谁在何时处理。全部取自已有记录，缺的环节写“无记录”。 */
+const AiTrace = {
+  props: ["t", "err"],
+  template: `<div class="ai-trace tiny" role="region" aria-label="AI 产出来历">
+    <div class="muted" v-if="err">{{ err }}</div><div class="muted" v-else-if="!t">加载中…</div>
+    <template v-else>
+      <div class="row wrap"><span class="chip">{{ t.detector }}</span><span class="chip" :class="{blue: t.run && !t.run.mock}" v-if="t.run">{{ t.run.mock ? '离线模拟（非真实模型）' : t.run.model }}</span><span class="muted" v-else>无 AI 运行记录</span></div>
+      <div class="muted" v-if="t.run">{{ t.run.agent || t.run.kind }} · 提示词 {{ t.run.prompt_version }} · {{ t.run.latency_ms != null ? t.run.latency_ms + ' ms · ' : '' }}{{ fmtDT(t.run.at) }}<template v-if="!t.run.ok"> · 本次调用失败</template></div>
+      <div class="mt"><b>依据</b></div>
+      <ul class="tr-basis"><li v-for="(b, n) in t.basis" :key="n">{{ b }}</li></ul>
+      <div class="mt"><b>处理过程</b><span class="muted">（当前：{{ t.status_name }}）</span></div>
+      <ol class="tr-steps"><li v-for="(s, n) in t.steps" :key="n"><span class="muted">{{ s.at ? fmtDT(s.at) : '—' }}</span> {{ s.who }}<template v-if="s.role_name && s.role_name !== s.who">（{{ s.role_name }}）</template>：{{ s.what }}<template v-if="s.note"> —— {{ s.note }}</template></li></ol>
+      <div class="muted" v-if="!t.human">尚无人工确认或驳回记录。</div>
+    </template></div>`,
+  methods: { fmtDT },
+};
+
 const AiFeed = {
   template: `<div v-if="d" class="ai-feed mb">
   <div class="ai-box">
@@ -17,13 +34,25 @@ const AiFeed = {
           <template v-if="i.type === 'alert' && can('progress_ops')"><button class="btn primary sm" :disabled="busy" @click="alertDo(i, 'confirmed')">采纳预警</button><button class="btn sm" :disabled="busy" @click="alertDo(i, 'false_alarm')">误报</button></template>
           <template v-else-if="i.type === 'finding' && i.status === 'rectifying' && canFinding(i)"><button class="btn primary sm" :disabled="busy" @click="findDo(i, 'resolved')">确认闭环</button><button class="btn sm" :disabled="busy" @click="findDo(i, 'open')">退回重改</button></template>
           <template v-else-if="i.type === 'finding' && canFinding(i)"><button class="btn sm" :disabled="busy" @click="findDo(i, 'dismissed')">驳回</button></template>
-          <button class="btn sm" @click="open(i.link)">查看处置</button></div></div></div>
+          <button class="btn sm" @click="open(i.link)">查看处置</button>
+          <button class="btn ghost sm" :aria-expanded="isOpen(i)" @click="toggle(i)">{{ isOpen(i) ? '收起来历' : '来历' }}</button></div>
+        <ai-trace v-if="isOpen(i)" :t="traces[key(i)]" :err="errs[key(i)]"></ai-trace></div></div>
     <div class="empty small" v-if="!d.todo.length">暂无待确认事项</div></div></div>`,
-  data: () => ({ d: null, busy: false }),
+  components: { AiTrace },
+  data: () => ({ d: null, busy: false, opened: {}, traces: {}, errs: {} }),
   mounted() { this.load(); },
   methods: {
     go, can,
-    async load() { this.d = await GET("/api/ai/feed"); },
+    key(i) { return i.type + ":" + i.id; },
+    isOpen(i) { return !!this.opened[this.key(i)]; },
+    async toggle(i) {
+      const k = this.key(i);
+      this.opened = { ...this.opened, [k]: !this.opened[k] };
+      if (!this.opened[k] || this.traces[k]) return;
+      try { this.traces = { ...this.traces, [k]: await GET(`/api/ai/trace?type=${i.type}&id=${i.id}`) }; }
+      catch (e) { this.errs = { ...this.errs, [k]: e.message }; }
+    },
+    async load() { this.d = await GET("/api/ai/feed"); this.traces = {}; this.errs = {}; },
     open(link) { const [n, qs] = link.split("?"); const [, id] = (qs || "").split("="); go(n, id ? { id } : {}); },
     canFinding(i) { return can(i.agent_key === "safety" ? "site_safety" : "site_quality"); },
     async run(fn, msg) {
@@ -44,10 +73,22 @@ const AiFeed = {
 };
 
 // 全站常驻“问工笔”：港湾侧岗位在任何页面顶部都能直接提问，进入问数页自动发送
+// 聚焦时下拉示例问题：按岗位和项目里真实存在的数据出题（/api/ask/suggest），没有数据就不出
 const AskBar = {
-  template: `<div class="askbar"><div class="ask-pill"><span class="ask-ic"><ic n="sparkles"></ic></span>
-    <input class="ask-in" v-model="q" @keyup.enter="send" placeholder="问工笔：上周关键作业滞后原因" aria-label="问工笔">
-    <button class="ask-go" :disabled="!q.trim()" @click="send" aria-label="提问"><ic n="arrow-up"></ic></button></div></div>`,
-  data: () => ({ q: "" }),
-  methods: { send() { const q = this.q.trim(); if (!q) return; this.q = ""; go("agents", { tab: "ask", q }); } },
+  template: `<div class="askbar"><div class="ask-wrap"><div class="ask-pill"><span class="ask-ic"><ic n="sparkles"></ic></span>
+    <input class="ask-in" v-model="q" @keyup.enter="send" @focus="show = true" @blur="hide" @keyup.esc="show = false" placeholder="问工笔：上周关键作业滞后原因" aria-label="问工笔">
+    <button class="ask-go" :disabled="!q.trim()" @click="send" aria-label="提问"><ic n="arrow-up"></ic></button></div>
+    <div class="ask-sug" v-if="show && !q.trim() && items.length" role="listbox" aria-label="示例问题">
+      <div class="tiny muted ask-sug-h">试试问</div>
+      <button class="ask-sug-i" v-for="s in items" :key="s.q" role="option" @mousedown.prevent="pick(s.q)"><span>{{ s.q }}</span><small class="muted">{{ s.why }}</small></button></div></div></div>`,
+  data: () => ({ q: "", show: false, items: [], loaded: false }),
+  async mounted() {
+    try { this.items = (await GET("/api/ask/suggest")).items || []; } catch (e) { this.items = []; }
+    this.loaded = true;
+  },
+  methods: {
+    hide() { setTimeout(() => { this.show = false; }, 120); },
+    pick(q) { this.q = q; this.show = false; this.send(); },
+    send() { const q = this.q.trim(); if (!q) return; this.q = ""; this.show = false; go("agents", { tab: "ask", q }); },
+  },
 };

@@ -289,6 +289,8 @@ def _scan_state(statuses: list[str], n_find: int) -> str:
         return "pending"
     if any(s == "failed" for s in statuses):
         return "failed"
+    if statuses and all(s == "skipped" for s in statuses):
+        return "skipped"
     return "hazard" if n_find else "clear"
 
 

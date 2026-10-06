@@ -16,18 +16,23 @@ function ago(iso) {
 const CircleFeed = {
   template: `<div class="circle"><div class="row between wrap mb"><div><h1>现场圈</h1>
       <div class="tiny muted" v-if="d">{{ d.scope }} · 现场发布自动汇集</div></div>
-    <div class="row wrap"><div class="seg"><button :class="{on: !mine}" @click="setMine(false)">全部</button><button :class="{on: mine}" @click="setMine(true)">我发的</button></div>
+    <div class="row wrap"><div class="seg"><button v-for="v in VIEWS" :key="v[0]" :class="{on: view === v[0]}" @click="setView(v[0])">{{ v[1] }}</button></div>
+      <button class="btn sm" v-if="canWrite" @click="openDm()"><ic n="message"></ic> 私信<span class="badge-dot" v-if="dmUnread">{{ dmUnread }}</span></button>
       <button class="btn sm" v-if="meta.can_publish" @click="compose = !compose"><ic n="megaphone"></ic> 发公告</button>
       <button class="btn sm" v-if="meta.can_honor" :disabled="busy" @click="honorNow"><ic n="award"></ic> 评选本周光荣榜</button>
       <button class="btn sm" :disabled="busy" @click="load()">刷新</button></div></div>
   <notice-composer v-if="compose && meta.can_publish" :companies="meta.companies" @done="onPublished" @cancel="compose = false"></notice-composer>
-  <div v-if="!d" class="empty card">加载中</div>
+  <div class="place-chip chip blue" v-if="place"><ic n="map-pin"></ic> 同地点：{{ place.label }} <a @click="clearPlace">✕ 返回全部</a></div>
+  <div class="seg mb" v-if="view === 'fav'"><button :class="{on: favTab === 'posts'}" @click="favTab = 'posts'">收藏的动态</button><button :class="{on: favTab === 'hl'}" @click="favTab = 'hl'">我的重点</button></div>
+  <my-highlights v-if="view === 'fav' && favTab === 'hl'" @open="openReader"></my-highlights>
+  <div v-else-if="!d" class="empty card">加载中</div>
   <template v-else>
   <article :class="['card', 'post', 'k-' + p.kind, p.pinned ? 'pinned' : '']" v-for="p in posts" :key="p.key">
-    <div class="row post-hd"><span :class="['av', p.author.agent ? 'ag' : '']"><ic v-if="p.author.agent" :n="p.author.icon"></ic><template v-else>{{ p.author.name.slice(0, 1) }}</template></span>
+    <div class="row post-hd"><span :class="['av', p.author.agent ? 'ag' : (p.author.id ? 'click' : '')]" @click="openProfile(p.author)"><ic v-if="p.author.agent" :n="p.author.icon"></ic><template v-else>{{ p.author.name.slice(0, 1) }}</template></span>
       <div class="grow"><div><b>{{ p.author.name }}</b> <span :class="['chip', p.author.agent ? 'ag-chip' : 'blue']">{{ p.tag }}</span></div>
         <div class="tiny muted">{{ p.author.role_name }}<template v-if="p.author.company"> · {{ p.author.company }}</template> · {{ ago(p.time) }}</div></div></div>
-    <div class="post-tx small pre" v-if="p.text">{{ p.text }}</div>
+    <div class="post-tx small pre" v-if="p.text"><template v-for="(sg, i) in atParts(p.text)" :key="i"><b v-if="sg.at" class="at">{{ sg.t }}</b><template v-else>{{ sg.t }}</template></template></div>
+    <orig-card v-if="p.kind === 'repost'" :orig="p.orig"></orig-card>
     <div class="notice" v-if="p.kind === 'notice'">
       <div class="nt-t"><b>{{ p.notice.title }}</b> <span class="chip">{{ p.notice.scope_label }}</span></div>
       <div class="post-tx small pre">{{ p.notice.body }}</div>
@@ -46,7 +51,7 @@ const CircleFeed = {
         <div class="hn-w" v-for="(w, i) in a.winners" :key="i"><b>{{ w.name }}</b><span class="tiny muted" v-if="w.company && w.company !== w.name"> · {{ w.company }}</span><div class="tiny">{{ w.detail }}</div></div>
         <div class="tiny muted">评选依据：{{ a.basis }}</div></div>
       <div class="tiny muted mt">{{ p.honor.week_start }} ~ {{ p.honor.week_end }} · {{ p.honor.basis }}</div></div>
-    <div :class="['post-geo', p.geo ? '' : 'none']" v-if="p.geo_slot"><ic n="map-pin"></ic> {{ geoText(p.geo) }}</div>
+    <div :class="['post-geo', p.geo ? '' : 'none']" v-if="p.geo_slot"><ic n="map-pin"></ic> <a v-if="p.geo" title="看同一地点的动态" @click="samePlace(p)">{{ geoText(p.geo) }}</a><template v-else>{{ geoText(p.geo) }}</template></div>
     <div :class="['pics', 'n' + Math.min(p.photos.length, 4)]" v-if="p.photos.length">
       <div class="pic" v-for="(ph, i) in p.photos" :key="ph.id" @click="store.viewer = ph.url">
         <img :src="ph.thumb" loading="lazy"><span class="pic-tag" v-if="p.compare">{{ i === 0 ? '整改前' : '整改后' }}</span></div></div>
@@ -56,8 +61,13 @@ const CircleFeed = {
       <div class="tiny muted" v-if="p.ai[0].reason">复核：{{ p.ai[0].reason }}</div></div>
     <div class="row post-ops"><button :class="['btn', 'ghost', 'sm', p.likes.me ? 'liked' : '']" :disabled="!canWrite" @click="like(p)"><ic n="heart"></ic> 赞<template v-if="p.likes.n"> {{ p.likes.n }}</template></button>
       <button class="btn ghost sm" :disabled="!canWrite" @click="openCmt(p)"><ic n="message"></ic> 评论<template v-if="p.comments.length"> {{ p.comments.length }}</template></button>
+      <button :class="['btn', 'ghost', 'sm', p.fav && p.fav.me ? 'faved' : '']" @click="fav(p)"><ic n="pin"></ic> {{ p.fav && p.fav.me ? '已收藏' : '收藏' }}</button>
+      <button class="btn ghost sm" v-if="canWrite && p.kind !== 'repost'" @click="repostOpen = repostOpen === p.key ? '' : p.key"><ic n="send"></ic> 转发<template v-if="p.reposts"> {{ p.reposts }}</template></button>
+      <button class="btn ghost sm" v-if="p.article" @click="openReader(p.key)"><ic n="book"></ic> 阅读</button>
+      <button class="btn ghost sm" v-if="canWrite && p.author.id && !p.author.mine && !p.author.agent" @click="openDm(p.author.id, p.key)"><ic n="message"></ic> 私信</button>
       <button class="btn ghost sm" v-if="RELAY_KINDS.includes(p.kind)" @click="toggleRelay(p)"><ic n="link"></ic> 智能体接力 {{ relayOpen[p.key] ? '▴' : '▾' }}</button>
       <div class="grow"></div><a class="small" v-if="p.link" @click="go(p.link.route, p.link.params)">查看详情 →</a></div>
+    <repost-box v-if="repostOpen === p.key" :post="p" @cancel="repostOpen = ''" @done="onReposted"></repost-box>
     <div class="relay" v-if="relayOpen[p.key]"><div v-if="!relay[p.key]" class="tiny muted">加载中</div>
       <div v-else-if="!relay[p.key].length" class="tiny muted">暂无智能体处理记录</div>
       <ol class="relay-steps" v-else><li v-for="(st, i) in relay[p.key]" :key="i"><span class="rl-ic"><ic :n="st.icon"></ic></span>
@@ -77,23 +87,37 @@ const CircleFeed = {
               <a class="tiny" v-if="c.agent.mine" @click="delAns(p, c)">删除</a></div>
             <ul class="ag-ev" v-if="evOpen[c.id]"><li v-for="(e, i) in c.agent.evidence" :key="i">{{ e.text }}
               <a v-if="e.link" @click="go(e.link.route, e.link.params)"> {{ e.label || '查看' }} →</a></li></ul></div></template>
-        <template v-else><b>{{ c.name }}</b><span class="tiny muted">（{{ c.role_name }}）</span>：{{ c.text }}
-          <span class="tiny muted">{{ ago(c.time) }}</span><a class="tiny" v-if="c.mine" @click="delCmt(p, c)"> 删除</a></template></div>
-      <div class="row mt" v-if="cmt === p.key"><input class="in grow" v-model="draft" maxlength="300" :placeholder="ASK_HINT" @keyup.enter="send(p)" ref="cin">
+        <template v-else><span class="chip orange" v-if="c.featured">精选</span> <b>{{ c.name }}</b><span class="tiny muted">（{{ c.role_name }}）</span><span class="cm-re" v-if="c.reply_to"> 回复 <b>{{ c.reply_to.name }}</b></span>：
+          <span class="cm-quote" v-if="c.quote">「{{ c.quote }}」</span><template v-for="(sg, i) in atParts(c.text)" :key="i"><b v-if="sg.at" class="at">{{ sg.t }}</b><template v-else>{{ sg.t }}</template></template>
+          <span class="tiny muted">{{ ago(c.time) }}</span><a class="tiny" v-if="canWrite" @click="reply(p, c)"> 回复</a>
+          <a class="tiny" v-if="meta.can_publish" @click="feature(p, c)"> {{ c.featured ? '取消精选' : '设为精选' }}</a><a class="tiny" v-if="c.mine" @click="delCmt(p, c)"> 删除</a></template></div>
+      <div class="reply-chip" v-if="cmt === p.key && replyTo && replyTo.key === p.key">回复 {{ replyTo.name }} <a @click="replyTo = null">✕</a></div>
+      <div class="row mt" v-if="cmt === p.key"><input class="in grow" v-model="draft" maxlength="300" :placeholder="replyTo && replyTo.key === p.key ? '回复 ' + replyTo.name : ASK_HINT" @keyup.enter="send(p)" ref="cin">
+        <mention-btn @pick="addAt"></mention-btn>
         <button class="btn sm" title="向工笔提问" @click="askMention">@工笔</button>
         <button class="btn primary sm" :disabled="!draft.trim() || busy" @click="send(p)">{{ isAsk ? '提问' : '发送' }}</button></div>
       <div class="tiny muted ag-tip" v-if="cmt === p.key && isAsk">{{ asking ? '工笔检索记录中' : askTip }}</div></div>
   </article>
-  <div class="empty card" v-if="!posts.length">{{ mine ? '暂无我发布的内容' : '暂无发布内容' }}</div>
+  <div class="empty card" v-if="!posts.length">{{ emptyText }}</div>
   <div class="row mt" style="justify-content:center" v-if="d.next"><button class="btn" :disabled="busy" @click="more">{{ busy ? '加载中' : '加载更早动态' }}</button></div>
-  </template></div>`,
-  data: () => ({ d: null, posts: [], mine: false, busy: false, cmt: "", draft: "", store, LEVEL_F, timer: null,
+  </template>
+  <profile-panel v-if="drawer && drawer.type === 'profile'" :uid="drawer.id" @close="drawer = null" @dm="(id) => openDm(id)" @place="applyPlace" @open="load(true)"></profile-panel>
+  <dm-panel v-if="drawer && drawer.type === 'dm'" :peer="drawer.id" :ref-key="drawer.ref" @close="closeDm" @unread="onUnread"></dm-panel>
+  <reader-panel v-if="drawer && drawer.type === 'reader'" :post-key="drawer.key" @close="drawer = null" @changed="load(true)"></reader-panel>
+  </div>`,
+  data: () => ({ d: null, posts: [], view: "", place: null, favTab: "posts", repostOpen: "", replyTo: null, drawer: null, dmUnread: 0,
+    VIEWS: [["", "全部"], ["follow", "关注"], ["mine", "我发的"], ["fav", "收藏"]], busy: false, cmt: "", draft: "", store, LEVEL_F, timer: null,
     meta: { can_publish: false, can_honor: false, companies: [] }, compose: false, asking: false,
     relayOpen: {}, relay: {}, evOpen: {}, readsOpen: {}, reads: {}, RELAY_KINDS: ["note", "snap", "rect", "log"],
     ASK_HINT: "输入评论，@工笔 可提问",
     FSTATUS: { open: "待整改", rectifying: "待复核", resolved: "已闭环", rejected: "复核未通过", dismissed: "已忽略" } }),
   computed: {
     canWrite() { return !["leader", "admin"].includes(roleOf()); },
+    mine() { return this.view === "mine"; },
+    emptyText() {
+      return this.place ? "这个地点暂时没有其他动态" : this.view === "mine" ? "暂无我发布的内容" : this.view === "follow" ? "还没有关注的人发布内容，点头像可以关注同事"
+        : this.view === "fav" ? "还没有收藏。点动态下方的“收藏”即可" : "暂无发布内容";
+    },
     canRead() { return roleOf() !== "admin"; },
     isAsk() { return this.draft.trim().startsWith("@工笔"); },
     askTip() { return isSubOrg() ? "工笔仅依据本动态可见内容回答，并标注依据。" : "工笔查询项目记录并标注出处；回答仅港湾岗位可见。"; },
@@ -102,15 +126,16 @@ const CircleFeed = {
   async mounted() {
     try { this.meta = await GET("/api/circle/meta"); } catch (_) { /* 取不到就不显示发布入口 */ }
     await this.load();
+    this.pollDm(); this.dmTimer = setInterval(() => { if (!document.hidden) this.pollDm(); }, 30000);
     // 安全Agent 识别、他人新发布与评论需要自动出现；正在评论或已翻页时不整页刷新，免得打断
     this.timer = setInterval(() => { if (!document.hidden && !this.cmt && this.posts.length <= 20) this.load(true); }, 30000);
   },
-  unmounted() { clearInterval(this.timer); },
+  unmounted() { clearInterval(this.timer); clearInterval(this.dmTimer); },
   methods: {
     go, ago, geoText,
     async load(quiet) {
       if (!quiet) this.busy = true;
-      try { this.d = await GET(`/api/feed?limit=20${this.mine ? "&mine=1" : ""}`); this.posts = this.d.posts; }
+      try { this.d = await GET(`/api/feed?limit=20${this.qs()}`); this.posts = this.d.posts; window.__circlePosts = this.posts; }
       catch (e) { if (!quiet) toast(e.message, true); } finally { this.busy = false; }
       this.afterLoad();
     },
@@ -173,13 +198,36 @@ const CircleFeed = {
     },
     async more() {
       this.busy = true;
-      try { const r = await GET(`/api/feed?limit=20&before=${encodeURIComponent(this.d.next)}${this.mine ? "&mine=1" : ""}`); this.posts = this.posts.concat(r.posts); this.d = { ...this.d, next: r.next }; }
+      try { const r = await GET(`/api/feed?limit=20&before=${encodeURIComponent(this.d.next)}${this.qs()}`); this.posts = this.posts.concat(r.posts); this.d = { ...this.d, next: r.next }; }
       catch (e) { toast(e.message, true); } finally { this.busy = false; }
       this.afterLoad();
     },
-    setMine(v) { if (this.mine !== v) { this.mine = v; this.cmt = ""; this.load(); } },
+    qs() {
+      const g = this.place;
+      if (g) return "&" + [g.place ? "place=" + encodeURIComponent(g.place) : "", g.lat != null ? "lat=" + g.lat + "&lon=" + g.lon : ""].filter(Boolean).join("&");
+      return this.view === "mine" ? "&mine=1" : this.view ? "&view=" + this.view : "";
+    },
+    setView(v) { if (this.view !== v || this.place) { this.view = v; this.place = null; this.cmt = ""; this.replyTo = null; this.load(); } },
+    samePlace(p) { const g = p.geo; this.applyPlace({ place: g.place || "", lat: g.lat, lon: g.lon, label: geoText(g) }); },
+    applyPlace(g) { this.drawer = null; this.place = { place: g.place || "", lat: g.lat ?? null, lon: g.lon ?? null, label: g.label || g.place }; this.view = ""; this.load(); },
+    clearPlace() { this.place = null; this.load(); },
+    openProfile(a) { if (a && a.id && !a.agent) this.drawer = { type: "profile", id: a.id }; },
+    openDm(id, ref) { this.drawer = { type: "dm", id: id || null, ref: ref || null }; },
+    closeDm() { this.drawer = null; this.pollDm(); },
+    onUnread(n) { if (n !== null) this.dmUnread = n; else this.pollDm(); },
+    async pollDm() { if (!this.canWrite) return; try { this.dmUnread = (await GET("/api/social/summary")).dm_unread; } catch (_) { /* 未读数拿不到不打扰 */ } },
+    openReader(key) { this.drawer = { type: "reader", key }; },
+    async fav(p) { try { p.fav = await POST("/api/social/fav", { key: p.key }); if (this.view === "fav" && !p.fav.me) this.posts = this.posts.filter((x) => x.key !== p.key); } catch (e) { toast(e.message, true); } },
+    onReposted() { this.repostOpen = ""; this.load(true); },
+    reply(p, c) { this.cmt = p.key; this.replyTo = { key: p.key, id: c.id, name: c.name }; this.$nextTick(() => { const i = this.$refs.cin; (Array.isArray(i) ? i[0] : i)?.focus(); }); },
+    addAt(name) { this.draft += (this.draft && !/\s$/.test(this.draft) ? " " : "") + "@" + name + " "; },
+    async feature(p, c) {
+      try { await POST(`/api/social/comments/${c.id}/feature`, { featured: !c.featured }); c.featured = !c.featured; p.comments = [...p.comments].sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0)); }
+      catch (e) { toast(e.message, true); }
+    },
+    atParts: (t) => window.atParts(t),
     async like(p) { try { p.likes = await POST("/api/feed/like", { key: p.key }); } catch (e) { toast(e.message, true); } },
-    openCmt(p) { this.cmt = this.cmt === p.key ? "" : p.key; this.draft = ""; if (this.cmt) this.$nextTick(() => { const i = this.$refs.cin; (Array.isArray(i) ? i[0] : i)?.focus(); }); },
+    openCmt(p) { this.cmt = this.cmt === p.key ? "" : p.key; this.draft = ""; this.replyTo = null; if (this.cmt) this.$nextTick(() => { const i = this.$refs.cin; (Array.isArray(i) ? i[0] : i)?.focus(); }); },
     async send(p) {
       if (!this.draft.trim()) return;
       this.busy = true;
@@ -188,7 +236,10 @@ const CircleFeed = {
           this.asking = true;
           const r = await POST("/api/circle/ask", { key: p.key, text: this.draft });
           p.comments.push(r.comment, r.answer); this.draft = "";
-        } else { p.comments.push(await POST("/api/feed/comments", { key: p.key, text: this.draft })); this.draft = ""; }
+        } else {
+          const re = this.replyTo && this.replyTo.key === p.key ? this.replyTo.id : null;
+          p.comments.push(await POST("/api/feed/comments", { key: p.key, text: this.draft, reply_to: re })); this.draft = ""; this.replyTo = null;
+        }
       } catch (e) { toast(e.message, true); } finally { this.busy = false; this.asking = false; }
     },
     async delCmt(p, c) { try { await DEL(`/api/feed/comments/${c.id}`); p.comments = p.comments.filter((x) => x.id !== c.id); } catch (e) { toast(e.message, true); } },

@@ -173,3 +173,8 @@ table.t tr.click:hover td { background: #f8fafc; }
 .bc-tip div { display: flex; justify-content: space-between; gap: 18px; }
 .bc-tip span { color: #a9b4c4; }
 .cockpit.full .bc-tip { background: #e8eefb; color: #0a1424; } .cockpit.full .bc-tip span { color: #4a5a78; }
+
+/* 版心：问工笔条、页签、正文共用同一条居中的内容列；宽屏下整体居中、两侧留白对称，驾驶舱（.wide）仍然铺满 */
+.grow > .askrow, .grow > .hubbar, .grow > .main:not(.wide) { box-sizing: border-box; width: 100%; max-width: 1280px; margin-left: auto; margin-right: auto; }
+.grow > .hubbar { width: calc(100% - 48px); max-width: 1232px; }
+@media (max-width: 860px) { .grow > .hubbar { width: calc(100% - 24px); } }

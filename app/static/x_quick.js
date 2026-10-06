@@ -194,14 +194,14 @@ async function qRefresh() {
 }
 
 async function qEnqueueMedia(fd) {
-  const files = fd.getAll("files"), purpose = fd.get("purpose") || "log";
+  const files = fd.getAll("files"), purpose = fd.get("purpose") || "log", scan = fd.get("scan") === "0" ? 0 : 1;
   if (!files.length || purpose === "rectify") return null;  // 整改照片需联网当场复核，不暂存
   const col = (k) => fd.getAll(k), out = [];
   try {
     for (let i = 0; i < files.length; i++) {
       const f = files[i], cid = newCid("m"), num = (k) => (col(k)[i] === "" || col(k)[i] === undefined ? null : +col(k)[i]);
       const rec = { cid, kind: "media", uid: qMyUid(), seq: Date.now() * 1000 + (qSeq++ % 1000), created: new Date().toISOString(), status: "pending", tries: 0, next: 0, err: "",
-        blob: f, name: f.name || "photo.jpg", purpose, log_id: fd.get("log_id") || null, taken_at: col("taken_at")[i] || "",
+        blob: f, name: f.name || "photo.jpg", purpose, scan, log_id: fd.get("log_id") || null, taken_at: col("taken_at")[i] || "",
         lat: num("geo_lat"), lon: num("geo_lon"), acc: num("geo_acc"), place: col("place")[i] || "" };
       await qPut(rec);
       qThumbs.set(cid, URL.createObjectURL(f));
@@ -254,7 +254,7 @@ async function qStep(r) {
   let out;
   if (r.kind === "media") {
     const fd = new FormData();
-    fd.append("client_id", r.cid); fd.append("purpose", r.purpose || "log"); if (r.log_id) fd.append("log_id", r.log_id);
+    fd.append("client_id", r.cid); fd.append("purpose", r.purpose || "log"); fd.append("scan", r.scan === 0 ? 0 : 1); if (r.log_id) fd.append("log_id", r.log_id);
     fd.append("taken_at", r.taken_at || ""); fd.append("geo_lat", r.lat ?? ""); fd.append("geo_lon", r.lon ?? ""); fd.append("geo_acc", r.acc ?? ""); fd.append("place", r.place || "");
     fd.append("file", r.blob, r.name || "photo.jpg");
     out = await qFetch("/api/quick/sync/media", fd);
@@ -375,7 +375,7 @@ EXT.slot("global", QuickBar);
 // ============================================================================ 现场扫码上报
 const QR_ROLES = ["sub_safety", "safety_sup", "manager"];
 const QR_BASE_KEY = "zb_qr_base";
-const SCAN_TEXT = { pending: "智能体识别中", hazard: "已识别出隐患", clear: "未发现明显隐患", failed: "识别暂不可用" };
+const SCAN_TEXT = { pending: "智能体识别中", hazard: "已识别出隐患", clear: "未发现明显隐患", failed: "识别暂不可用", skipped: "未做识别" };
 
 const QuickQr = {
   template: `<div><div class="row between wrap mb"><div><h1>现场扫码上报</h1>

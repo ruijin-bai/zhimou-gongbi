@@ -65,9 +65,10 @@ const TechHome = {
     saveVoice(t) { this.add({ text: t, source: "voice", seconds: 15 }); },
     saveText() { if (!this.text.trim()) return; const secs = Math.min(300, (Date.now() - this.t0) / 1000); this.add({ text: this.text, source: "text", seconds: secs }); this.text = ""; },
     async savePhoto() {
-      const files = await takePhotos(); if (!files.length) return;
-      const fb = photoFeedback.begin(files.length);  // 拍完即刻回应，再等安全Agent识别
-      const fd = new FormData(); addPhotos(fd, files);
+      const got = await takePhotosToUpload(); if (!got) return;
+      const { files, scan } = got;
+      const fb = photoFeedback.begin(files.length, scan);  // 拍完即刻回应；识别在后台，不挡着继续记
+      const fd = new FormData(); addPhotos(fd, files, scan);
       try { const ms = await POST("/api/media", fd); fb.sent(ms); await this.add({ text: this.text, media_ids: ms.map((m) => m.id), source: "photo", seconds: 8 }); this.text = ""; }
       catch (e) { fb.fail(e.message); toast(e.message, true); }
     },
@@ -171,7 +172,7 @@ const TechLog = {
     go,
     apply(l) { this.log = l; this.c = clone(l.content); this.voice = l.voice_text; this.dirty = false; },
     addVoice(t) { this.voice = (this.voice ? this.voice + "。" : "") + t; this.dirty = true; },
-    safetyText(p) { return { queued: "待上传", pending: "识别中", hazard: "发现隐患", clear: "未见隐患", failed: "识别失败" }[p.safety_status] || ""; },
+    safetyText(p) { return { queued: "待上传", pending: "识别中", hazard: "发现隐患", clear: "未见隐患", failed: "识别失败", skipped: "未识别" }[p.safety_status] || ""; },
     async refreshPhotos() {
       if (!this.log || !this.log.photos.some((p) => p.safety_status === "pending")) return;
       const l = await GET(`/api/logs/${this.log.id}`); this.log = { ...this.log, photos: l.photos, hazards: l.hazards };
@@ -203,11 +204,12 @@ const TechLog = {
       this.log = l; this.dirty = false;
     },
     async upload() {
-      const files = await takePhotos(); if (!files.length) return;
+      const got = await takePhotosToUpload(); if (!got) return;
+      const { files, scan } = got;
       this.uploading = true;
-      const fb = photoFeedback.begin(files.length), sent = [];
+      const fb = photoFeedback.begin(files.length, scan), sent = [];
       try {
-        for (let i = 0; i < files.length; i += 4) { const fd = new FormData(); fd.append("log_id", this.log.id); addPhotos(fd, files.slice(i, i + 4)); sent.push(...(await POST("/api/media", fd))); }
+        for (let i = 0; i < files.length; i += 4) { const fd = new FormData(); fd.append("log_id", this.log.id); addPhotos(fd, files.slice(i, i + 4), scan); sent.push(...(await POST("/api/media", fd))); }
         fb.sent(sent);
         if (sent.some((m) => m.queued)) {  // 没有信号：先在本页显示，联网后自动上传
           this.log = { ...this.log, photos: [...this.log.photos, ...sent.filter((m) => m.queued)] }; toast("无信号，照片已暂存，联网后自动上传"); return;
@@ -246,34 +248,42 @@ const TechLog = {
 const SafetySnap = {
   props: ["embedded"],
   template: `<div><template v-if="embedded">
-    <button class="btn big block cta" :disabled="busy" @click="upload"><ic n="camera"></ic> 随手拍隐患<span class="tiny">{{ busy ? '识别中' : '自动识别、定级、派单' }}</span></button></template>
+    <button class="btn big block cta" :disabled="busy" @click="upload"><ic n="camera"></ic> 随手拍隐患<span class="tiny">{{ busy ? '上传中' : '拍完后台识别、定级、派单' }}</span></button></template>
   <template v-else><h1 class="mb">随手拍隐患</h1>
   <div class="card"><div class="small muted">拍摄现场照片，自动识别隐患、定级并派发整改。</div>
     <button class="btn ai big block mt" :disabled="busy" @click="upload"><ic n="camera"></ic> 拍照上报</button>
-    <div class="thinking" v-if="busy"><div class="spinner"></div>识别中</div></div></template>
+    <div class="thinking" v-if="busy"><div class="spinner"></div>上传中</div></div></template>
   <div class="card mt" v-for="f in found" :key="f.id" @click="go('finding', {id: f.id})" style="cursor:pointer">
     <span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span> <b>{{ f.title }}</b><div class="small mt">整改：{{ f.body.measure }}</div></div>
-  <div class="card mt empty" v-if="done && !found.length">未发现明显隐患</div></div>`,
-  data: () => ({ busy: false, found: [], done: false, LEVEL_F }),
+  </div>`,
+  data: () => ({ busy: false, found: [], alive: true, LEVEL_F }),
+  unmounted() { this.alive = false; },
   methods: {
     go,
+    // 只等上传完成就放行（可接着拍下一批）；识别在后台，结果由气泡提示，下面的列表在后台轮询到后追加
     async upload() {
-      const files = await takePhotos(); if (!files.length) return;
-      this.busy = true; this.done = false;
-      const fb = photoFeedback.begin(files.length);
+      const got = await takePhotosToUpload(); if (!got) return;
+      const { files, scan } = got;
+      this.busy = true;
+      const fb = photoFeedback.begin(files.length, scan);
       try {
-        const fd = new FormData(); fd.append("purpose", "safety"); addPhotos(fd, files);
+        const fd = new FormData(); fd.append("purpose", "safety"); addPhotos(fd, files, scan);
         const ms = await POST("/api/media", fd); fb.sent(ms);
-        if (ms.some((m) => m.queued)) { toast("无信号，照片已暂存，联网后自动上传并识别"); return; }
-        const ids = new Set(ms.map((m) => m.id));
-        for (let k = 0; k < 30; k++) {
-          await new Promise((r) => setTimeout(r, 2000));
-          const all = await GET("/api/findings?agent=safety&status=active&mine=1");
-          this.found = all.filter((f) => ids.has(f.ref_id));
-          if (this.found.length || k > 20) break;
-        }
-        this.done = true;
+        if (ms.some((m) => m.queued)) { toast("无信号，照片已暂存，联网后自动" + (scan ? "上传并识别" : "上传")); return; }
+        if (scan) this.track(new Set(ms.map((m) => m.id)));
       } catch (e) { fb.fail(e.message); toast(e.message, true); } finally { this.busy = false; }
+    },
+    async track(ids) {
+      for (let k = 0; k < 30 && this.alive; k++) {
+        await new Promise((r) => setTimeout(r, 2000));
+        try {
+          const st = await GET("/api/quick/media-status?ids=" + [...ids].join(","), { quiet: true });
+          if (st.pending) continue;
+          const all = await GET("/api/findings?agent=safety&status=active&mine=1", { quiet: true });
+          this.found.push(...all.filter((f) => ids.has(f.ref_id) && !this.found.some((x) => x.id === f.id)));
+          return;
+        } catch (_) { /* 下一轮再试 */ }
+      }
     },
   },
 };

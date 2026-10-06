@@ -24,6 +24,7 @@ from .db import all_, audit, connect, dumps, event, init_db, insert, loads, now_
 from . import roles as roles_mod
 from .roles import ROLES
 from .security import hash_password, issue_token, read_token, verify_password
+from .services import ai_trace
 from .services import alerts as alert_svc
 from .services import brief as brief_svc
 from .services import feed as feed_svc
@@ -349,7 +350,8 @@ def _safety_bg(media_ids: list[int], user_id: int) -> None:
 @app.post("/api/media")
 def upload_media(bg: BackgroundTasks, files: list[UploadFile] = File(...), log_id: int | None = Form(None), purpose: str = Form("log"),
                  taken_at: list[str] = Form([]), geo_lat: list[str] = Form([]), geo_lon: list[str] = Form([]), geo_acc: list[str] = Form([]),
-                 place: list[str] = Form([]), user=Depends(current_user), conn=Depends(db)):
+                 place: list[str] = Form([]), scan: int = Form(1), user=Depends(current_user), conn=Depends(db)):
+    """scan=0：只上传不做隐患识别（拍摄者在上传界面选择）；识别在后台进行，上传本身不等识别。"""
     if len(files) > 20:
         raise HTTPException(400, "一次最多上传20张")
     lg = _log_or_404(conn, log_id, user) if log_id else None
@@ -359,7 +361,8 @@ def upload_media(bg: BackgroundTasks, files: list[UploadFile] = File(...), log_i
         try:
             m = media_svc.save_photo(conn, user["project_id"], user["id"], f.filename or "", raw, purpose,
                                      taken_hint=taken_at[i] if i < len(taken_at) else None,
-                                     geo=media_svc.parse_geo(*(v[i] if i < len(v) else None for v in (geo_lat, geo_lon, geo_acc, place))))
+                                     geo=media_svc.parse_geo(*(v[i] if i < len(v) else None for v in (geo_lat, geo_lon, geo_acc, place))),
+                                     scan=bool(scan))
         except media_svc.MediaError as exc:
             raise HTTPException(400, f"{f.filename}: {exc}") from None
         if lg:
@@ -1147,6 +1150,21 @@ def ai_feed(user=Depends(viewer), conn=Depends(db)):
     return brief_svc.ai_feed(conn, user["project_id"], user["role"])
 
 
+@app.get("/api/ai/trace")
+def ai_trace_view(type: str, id: int, user=Depends(viewer), conn=Depends(db)):
+    try:
+        return ai_trace.trace(conn, user, type, id)
+    except ai_trace.NotFound as e:
+        raise HTTPException(404, str(e)) from None
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+@app.get("/api/ask/suggest")
+def ask_suggest(user=Depends(viewer), conn=Depends(db)):
+    return {"items": ai_trace.suggest_questions(conn, user)}
+
+
 @app.get("/api/queue")
 def queue(user=Depends(viewer), conn=Depends(db)):
     pid = user["project_id"]
@@ -1244,13 +1262,15 @@ def agents(user=Depends(viewer), conn=Depends(db)):
         a["lat_sum"] += (r["lat"] or 0) * r["n"]
         a["last"] = max(a["last"] or "", r["last"] or "")
     fstats = find_svc.stats(conn, pid)
+    fb = ai_trace.feedback_summary(conn, pid)
     out = []
     for ag in AGENTS:
         s = by_agent.get(ag["key"], {"runs": 0, "ok": 0, "lat_sum": 0, "last": None})
         f = fstats.get(ag["key"], {})
         decided = (f.get("resolved", 0) + f.get("dismissed", 0))
         out.append({**ag, "runs": s["runs"], "ok": s["ok"], "avg_latency_s": round(s["lat_sum"] / s["runs"] / 1000, 1) if s["runs"] else None,
-                    "last": s["last"], "findings": f, "dismiss_rate": round(f.get("dismissed", 0) / decided, 3) if decided else None})
+                    "last": s["last"], "findings": f, "dismiss_rate": round(f.get("dismissed", 0) / decided, 3) if decided else None,
+                    "feedback": fb.get(ag["key"])})
     # AI 渗透率：业务记录中由 AI 起草/预审/发现/分析的比例（口径随数据返回）
     q1 = one(conn, "SELECT COUNT(*) n, SUM(ai_draft_json IS NOT NULL) ai, SUM(dq_json IS NOT NULL) dq FROM logs WHERE project_id=? AND mode='ai' AND status IN ('submitted','approved','returned')", (pid,))
     q2 = one(conn, "SELECT COUNT(*) n, SUM(kind='hazard') ai FROM findings WHERE project_id=? AND agent='safety'", (pid,))
@@ -1330,6 +1350,8 @@ class FeedLikeIn(BaseModel):
 class FeedCommentIn(BaseModel):
     key: str = Field(max_length=40)
     text: str = Field(max_length=400)
+    reply_to: int | None = None
+    quote: str = Field("", max_length=200)
 
 
 def _guard(fn, *a):
@@ -1372,10 +1394,12 @@ def _feed_writer(user: dict) -> None:
 
 
 @app.get("/api/feed")
-def get_feed(before: str | None = None, limit: int = 20, mine: int = 0, user=Depends(current_user), conn=Depends(db)):
+def get_feed(before: str | None = None, limit: int = 20, mine: int = 0, view: str = "", author: int | None = None, place: str = "",
+             lat: float | None = None, lon: float | None = None, user=Depends(current_user), conn=Depends(db)):
     if user["role"] == "admin":
         raise HTTPException(403, "系统管理员不参与现场动态")
-    return feed_svc.feed(conn, user, before, limit, bool(mine))
+    geo = {"place": place.strip()[:30], "lat": lat, "lon": lon} if (place.strip() or lat is not None) else None
+    return feed_svc.feed(conn, user, before, limit, bool(mine), view if view in ("follow", "fav") else "", author, geo)
 
 
 @app.post("/api/feed/like")
@@ -1387,7 +1411,7 @@ def feed_like(body: FeedLikeIn, user=Depends(current_user), conn=Depends(db)):
 @app.post("/api/feed/comments")
 def feed_comment(body: FeedCommentIn, user=Depends(current_user), conn=Depends(db)):
     _feed_writer(user)
-    return feed_svc.add_comment(conn, user, body.key, body.text)
+    return feed_svc.add_comment(conn, user, body.key, body.text, body.reply_to, body.quote)
 
 
 @app.delete("/api/feed/comments/{cid}")

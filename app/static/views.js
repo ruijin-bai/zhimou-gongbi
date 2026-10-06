@@ -174,13 +174,14 @@ const LogEditor = {
       finally { this.saving = false; }
     },
     async upload() {
-      const files = await takePhotos();
-      if (!files.length) return;
+      const got = await takePhotosToUpload();
+      if (!got) return;
+      const { files, scan } = got;
       this.uploading = true;
       try {
         for (let i = 0; i < files.length; i += 4) {
           const fd = new FormData(); fd.append("log_id", this.id);
-          addPhotos(fd, files.slice(i, i + 4));
+          addPhotos(fd, files.slice(i, i + 4), scan);
           await POST("/api/media", fd);
         }
         const l = await GET(`/api/logs/${this.id}`); this.log = { ...l, checks: this.log.checks };

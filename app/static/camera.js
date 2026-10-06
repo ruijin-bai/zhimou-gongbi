@@ -29,7 +29,9 @@ async function wmSync() {
 const wmNow = () => new Date(Date.now() + wmClock.off);
 
 // 每张照片都带拍摄时间、手机定位（无定位传空串，服务端不补默认值）与地点/部位，数组与 files 按序对应
-function addPhotos(fd, files) {
+// scan 为 false 表示拍摄者选了“不识别”（只在会进识别队列的上传里传）
+function addPhotos(fd, files, scan) {
+  if (scan !== undefined) fd.set("scan", scan ? 1 : 0);
   files.forEach((f) => {
     const g = f.geo || null;
     fd.append("files", f); fd.append("taken_at", f.takenAt || "");
@@ -184,6 +186,49 @@ function takePhotos(opts = {}) {
   return new Promise((resolve) => { store.cam = { multi, resolve, mode: cam ? "cam" : "sheet" }; });
 }
 
+// 拍完先到“上传确认”：看缩略图、选上传后要不要 AI 识别隐患（默认识别，选择按人记住）。
+// 识别始终在后台进行：上传一返回就放行，结果由 photoFeedback 气泡提示；选“不识别”则只存照片，不进安全Agent队列。
+// 返回 {files, scan} 或 null（取消，照片丢弃）。只用于会进识别队列的照片（随手拍/日志/随手记），整改、票据、隐蔽验收照片不走这里。
+const photoConfirm = Vue.reactive({ cur: null });
+const scanPrefKey = () => "zb_scan_pref_" + (store.me ? store.me.user.id : 0);
+async function takePhotosToUpload(opts = {}) {
+  const files = await takePhotos(opts);
+  if (!files.length) return null;
+  const scan = await new Promise((resolve) => { photoConfirm.cur = { files, resolve }; });
+  return scan === null ? null : { files, scan };
+}
+
+const PhotoConfirm = {
+  template: `<div class="modal-bg pc-bg" v-if="c" @click.self="cancel"><div class="modal pc">
+    <h2>上传 {{ c.files.length }} 张照片</h2>
+    <div class="pc-th"><img v-for="(u, i) in urls" :key="i" :src="u"></div>
+    <label class="pc-opt" :class="{on: scan}">
+      <input type="checkbox" v-model="scan">
+      <span class="pc-sw"><i></i></span>
+      <span class="grow"><b>上传后 AI 识别隐患</b>
+        <span class="tiny muted pc-d">{{ scan ? '后台识别，不用等，可以接着拍；发现隐患会提示并生成整改单' : '只保存照片，不做识别' }}</span></span></label>
+    <div class="row mt"><button class="btn" @click="cancel">放弃</button><div class="grow"></div><button class="btn primary" @click="ok">上传</button></div></div></div>`,
+  data: () => ({ scan: true, urls: [] }),
+  computed: { c() { return photoConfirm.cur; } },
+  watch: {
+    c: {
+      immediate: true,
+      handler(c) {
+        this.urls.forEach((u) => URL.revokeObjectURL(u));
+        this.urls = c ? c.files.map((f) => URL.createObjectURL(f)) : [];
+        if (c) this.scan = lsGet(scanPrefKey(), true) !== false;
+      },
+    },
+  },
+  beforeUnmount() { this.urls.forEach((u) => URL.revokeObjectURL(u)); },
+  methods: {
+    done(v) { const c = photoConfirm.cur; photoConfirm.cur = null; if (c) c.resolve(v); },
+    ok() { lsSet(scanPrefKey(), this.scan); this.done(this.scan); },
+    cancel() { if (confirm(`放弃这 ${this.c.files.length} 张照片？`)) this.done(null); },
+  },
+};
+EXT.slot("global", PhotoConfirm);
+
 // 无 HTTPS 时：先填水印信息，再调系统相机（点“开始拍照”本身就是调起相机所需的用户操作）
 const WatermarkSheet = {
   template: `<div class="modal-bg" @click.self="cancel"><div class="modal">
@@ -292,7 +337,7 @@ const WatermarkCamera = {
 };
 
 // ---------------------------------------------------------------------------- 拍完立刻有反馈（原位气泡）
-// photoFeedback.begin(n) 在拍完那一刻先显示"已收到 n 张，识别中…"；上传返回后 h.sent(媒体列表) 开始轮询安全Agent的识别进展，
+// photoFeedback.begin(n, scan) 在拍完那一刻先显示"已收到 n 张，识别中…"（scan=false 时只提示上传）；上传返回后 h.sent(媒体列表) 开始轮询安全Agent的识别进展，
 // 出结果后给一句话摘要。气泡只提示，不挡操作；出结果后约 7 秒自动收起，鼠标/手指按住时暂停，也可手动 ✕。
 // "不对？"只复用既有的 /api/findings/{id}/status（忽略为误报）及其权限：没有该权限（分包技术员/安全员）时不显示按钮，只提示找安全员复核。
 const fbState = Vue.reactive({ items: [] });
@@ -313,17 +358,18 @@ function fbSummary(st) {
 }
 
 const photoFeedback = {
-  begin(n) {
-    const b = Vue.reactive({ id: ++fbSeq, state: "wait", text: `已收到 ${n} 张，识别中`, n, findings: [], fixed: {}, hold: false, timer: 0, poll: 0 });
+  begin(n, scan = true) {
+    const b = Vue.reactive({ id: ++fbSeq, state: "wait", text: scan ? `已收到 ${n} 张，识别中` : `已收到 ${n} 张，上传中`, n, findings: [], fixed: {}, hold: false, timer: 0, poll: 0 });
     fbState.items.push(b);
     while (fbState.items.length > 3) photoFeedback.close(fbState.items[0]);
     return {
       // 上传成功：开始轮询；若照片只是暂存在本机（弱网），提示联网后自动上传
       sent: (media) => {
         const list = [].concat(media || []);
-        if (list.some((m) => m && m.queued)) { b.state = "queued"; b.text = `已暂存 ${list.length} 张，联网后自动上传并识别`; photoFeedback.autoClose(b); return; }
+        if (list.some((m) => m && m.queued)) { b.state = "queued"; b.text = `已暂存 ${list.length} 张，联网后自动上传${scan ? "并识别" : ""}`; photoFeedback.autoClose(b); return; }
         const ids = list.map((m) => m.id).filter((x) => Number.isInteger(x));
         if (!ids.length) { photoFeedback.close(b); return; }
+        if (!scan) { b.state = "clear"; b.text = `已上传 ${list.length} 张（未做隐患识别）`; photoFeedback.autoClose(b, 3500); return; }
         photoFeedback.watch(b, ids);
       },
       fail: (msg) => { b.state = "fail"; b.text = "照片上传失败：" + (msg || "请重试"); photoFeedback.autoClose(b, 9000); },

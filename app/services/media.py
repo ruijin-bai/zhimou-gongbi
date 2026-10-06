@@ -103,7 +103,8 @@ def _taken_hint(hint: str | None) -> str | None:
 
 
 def save_photo(conn, project_id: int, user_id: int, filename: str, raw: bytes, purpose: str = "log",
-               taken_hint: str | None = None, geo: dict | None = None) -> dict:
+               taken_hint: str | None = None, geo: dict | None = None, scan: bool = True) -> dict:
+    """scan=False：拍摄者选择只上传不识别，记为 skipped，不进安全Agent队列（不会被后台补扫/批量重识别捡走）。"""
     if not raw:
         raise MediaError("空文件")
     if len(raw) > MAX_UPLOAD:
@@ -121,6 +122,9 @@ def save_photo(conn, project_id: int, user_id: int, filename: str, raw: bytes, p
     sha = hashlib.sha256(raw).hexdigest()
     existing = one(conn, "SELECT * FROM media WHERE project_id=? AND sha256=? AND uploader_id=?", (project_id, sha, user_id))
     if existing:
+        if scan and existing["safety_status"] == "skipped" and purpose in ("log", "safety"):  # 同一张照片这次选了识别
+            conn.execute("UPDATE media SET safety_status='pending' WHERE id=?", (existing["id"],))
+            return one(conn, "SELECT * FROM media WHERE id=?", (existing["id"],))
         return existing
     day_dir = Path(str(project_id)) / datetime.now().strftime("%Y%m")
     abs_dir = settings.media_dir / day_dir
@@ -145,7 +149,7 @@ def save_photo(conn, project_id: int, user_id: int, filename: str, raw: bytes, p
         "geo_lat": geo["lat"] if geo else None, "geo_lon": geo["lon"] if geo else None, "geo_acc": geo["acc"] if geo else None,
         "geo_place": geo["place"] if geo else "", "dhash": dhash(upright), "purpose": purpose if purpose in PURPOSES else "log",
         # 票据/隐蔽验收照片不进安全Agent识别队列
-        "safety_status": "na" if purpose in NO_SAFETY_SCAN else "pending",
+        "safety_status": "na" if purpose in NO_SAFETY_SCAN else "pending" if scan else "skipped",
     })
     return one(conn, "SELECT * FROM media WHERE id=?", (media_id,))
 

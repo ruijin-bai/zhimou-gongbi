@@ -68,3 +68,18 @@
   body.qp-printing .qp-poster { height: 296mm; min-height: 0; overflow: hidden; page-break-inside: avoid; }
   .pfb-wrap, .qbar-wrap { display: none !important; }
 }
+
+/* 上传确认（拍完选是否 AI 识别）：手机上贴底的面板，开关够大、单手可点 */
+.pc { padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+.pc-th { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; margin: 10px 0 12px; max-height: 32vh; overflow: auto; }
+.pc-th img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: #e6edf5; }
+.pc-opt { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line, #d9dee5); border-radius: 10px; cursor: pointer; user-select: none; }
+.pc-opt.on { border-color: var(--brand); background: var(--brand-soft, #e6f0fa); }
+.pc-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.pc-sw { flex-shrink: 0; width: 46px; height: 26px; border-radius: 13px; background: #b8c2cf; position: relative; transition: background .15s; }
+.pc-sw i { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s; }
+.pc-opt.on .pc-sw { background: var(--brand); }
+.pc-opt.on .pc-sw i { transform: translateX(20px); }
+.pc-d { display: block; margin-top: 2px; }
+.pc .btn { min-height: 44px; padding: 0 22px; font-size: 16px; }
+@media (max-width: 860px) { .pc-bg { align-items: flex-end; padding: 0; } .pc { width: 100%; border-radius: 16px 16px 0 0; } }

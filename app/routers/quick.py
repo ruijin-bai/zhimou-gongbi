@@ -217,7 +217,7 @@ def register(app) -> None:
     @app.post("/api/quick/sync/media")
     def sync_media(bg: BackgroundTasks, file: UploadFile = File(...), client_id: str = Form(...), purpose: str = Form("log"),
                    log_id: int | None = Form(None), taken_at: str = Form(""), geo_lat: str = Form(""), geo_lon: str = Form(""),
-                   geo_acc: str = Form(""), place: str = Form(""), user=Depends(M.current_user), conn=Depends(M.db)):
+                   geo_acc: str = Form(""), place: str = Form(""), scan: int = Form(1), user=Depends(M.current_user), conn=Depends(M.db)):
         if purpose == "rectify":
             raise HTTPException(400, "整改照片请联网后直接上传")
         state, hit = guard(quick.idem_begin, conn, user["id"], client_id, "media")
@@ -227,7 +227,7 @@ def register(app) -> None:
             raise HTTPException(409, "同一张照片正在处理，请稍后重试")
         try:
             out = M.upload_media(bg, files=[file], log_id=log_id, purpose=purpose, taken_at=[taken_at], geo_lat=[geo_lat],
-                                 geo_lon=[geo_lon], geo_acc=[geo_acc], place=[place], user=user, conn=conn)
+                                 geo_lon=[geo_lon], geo_acc=[geo_acc], place=[place], scan=scan, user=user, conn=conn)
         except BaseException:
             quick.idem_abort(conn, user["id"], client_id)
             raise

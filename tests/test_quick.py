@@ -305,3 +305,28 @@ def test_qr_encoder_selfcheck():
         pytest.skip("没有 node")
     r = subprocess.run([node, str(Path(__file__).with_name("qr_check.js"))], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and "QR OK" in r.stdout, r.stdout + r.stderr
+
+
+def test_upload_without_scan_is_skipped(env):
+    """拍摄者在上传界面选“不识别”：照片入库但不进安全Agent队列，补扫/重新识别也不捡；同一张照片之后选识别则转入队列。"""
+    _team(env)
+    t1, ss = login("tech1"), login("ss")
+    raw = jpeg((200, 50, 50))
+    m = t1.post("/api/media", data={"purpose": "safety", "scan": "0"}, files=[("files", ("hz.jpg", raw, "image/jpeg"))]).json()[0]
+    assert m["safety_status"] == "skipped"
+    st = t1.get(f"/api/quick/media-status?ids={m['id']}").json()
+    assert st["pending"] == 0 and st["items"][0]["status"] == "skipped" and st["findings"] == []
+    assert ss.post("/api/safety/rescan").json()["scanned"] == 0
+    conn = dbmod.connect()
+    assert conn.execute("SELECT safety_status FROM media WHERE id=?", (m["id"],)).fetchone()["safety_status"] == "skipped"
+    assert conn.execute("SELECT COUNT(*) n FROM findings").fetchone()["n"] == 0
+    conn.close()
+    # 弱网补传接口同样尊重选择
+    s = t1.post("/api/quick/sync/media", data={"client_id": "media-cid-skip1", "purpose": "log", "scan": "0"},
+                files={"file": ("b.jpg", jpeg((10, 90, 10)), "image/jpeg")}).json()
+    assert s["safety_status"] == "skipped"
+    # 默认（不传 scan）仍然识别；同一张照片这次选识别则重新入队
+    d = t1.post("/api/media", data={"purpose": "safety"}, files=[("files", ("hz.jpg", raw, "image/jpeg"))]).json()[0]
+    assert d["id"] == m["id"] and d["safety_status"] == "pending"  # 响应不等识别，识别在后台完成
+    st = t1.get(f"/api/quick/media-status?ids={m['id']}").json()
+    assert st["pending"] == 0 and st["items"][0]["status"] in ("hazard", "clear")
