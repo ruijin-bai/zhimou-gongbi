@@ -7,3 +7,10 @@ __pycache__/
 .pytest_cache/
 *.log
 .runtime/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.db.bak
+uploads/
+backups/
