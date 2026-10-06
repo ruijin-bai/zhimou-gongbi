@@ -3,14 +3,14 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from statistics import median
 
 from .. import roles as R
 from ..ai import safety_agent
 from ..ai.client import AIError, call_json
 from ..config import settings
-from ..db import all_, dumps, loads, now_iso, one, tx
+from ..db import all_, dumps, event, loads, now_iso, one, tx
 from . import findings, p6
 from .media import hamming
 
@@ -19,32 +19,35 @@ log = logging.getLogger(__name__)
 
 # ============================================================================ 安全 Agent
 
-def safety_scan(conn, media_ids: list[int], user_id: int | None) -> dict:
-    """识别照片隐患并派发整改。每次最多 4 张一组调用交融，失败的照片标记 failed 可重试。"""
-    rows = [one(conn, "SELECT * FROM media WHERE id=?", (i,)) for i in media_ids]
-    rows = [r for r in rows if r and r["purpose"] != "rectify"]
-    created, failed = [], 0
-    for i in range(0, len(rows), 4):
-        batch = rows[i:i + 4]
-        refs = [f"P{j + 1}" for j in range(len(batch))]
-        photos = [{"ref": refs[j], "purpose": m["purpose"]} for j, m in enumerate(batch)]
-        try:
-            res = call_json(
-                "safety.scan", system=safety_agent.SCAN_SYSTEM, user="请检查以下照片：" + "、".join(refs),
-                prompt_version=safety_agent.PROMPT_VERSION, images=[str(settings.media_dir / m["ai_file"]) for m in batch],
-                mock=lambda: safety_agent.mock_scan(photos), validate=lambda d: safety_agent.normalize_scan(d, refs),
-                project_id=batch[0]["project_id"], user_id=user_id, max_tokens=1500, input_meta={"media": [m["id"] for m in batch]},
-            )
-        except AIError as exc:
-            failed += len(batch)
-            for m in batch:
-                conn.execute("UPDATE media SET safety_status='failed' WHERE id=?", (m["id"],))
-            log.warning("安全识别失败: %s", exc)
-            continue
-        by_ref = {p["photo"]: p for p in res.data}
+def _scan_group(conn, batch: list[dict], user_id: int | None, created: list[int]) -> int:
+    """识别一组（≤4张）照片，返回失败的张数。整组因“输出无法解析/请求被拒（多为图片过大或损坏）”失败时，拆成单张再试一次，
+    让一张坏图不拖累同组其他照片；网络、限流、额度、暂停类失败不拆（拆了只会更多次失败）。"""
+    refs = [f"P{j + 1}" for j in range(len(batch))]
+    photos = [{"ref": refs[j], "purpose": m["purpose"]} for j, m in enumerate(batch)]
+    try:
+        res = call_json(
+            "safety.scan", system=safety_agent.SCAN_SYSTEM, user="请检查以下照片：" + "、".join(refs),
+            prompt_version=safety_agent.PROMPT_VERSION, images=[str(settings.media_dir / m["ai_file"]) for m in batch],
+            mock=lambda: safety_agent.mock_scan(photos), validate=lambda d: safety_agent.normalize_scan(d, refs),
+            project_id=batch[0]["project_id"], user_id=user_id, max_tokens=2200, input_meta={"media": [m["id"] for m in batch]},
+        )
+    except AIError as exc:
+        log.warning("安全识别失败（%d张，%s）: %s", len(batch), exc.kind, exc)
+        if len(batch) > 1 and exc.kind in ("format", "bad_request"):
+            return sum(_scan_group(conn, [m], user_id, created) for m in batch)
+        for m in batch:
+            conn.execute("UPDATE media SET safety_status='failed' WHERE id=?", (m["id"],))
+        return len(batch)
+    by_ref = {p["photo"]: p for p in res.data}
+    failed = 0
+    try:
         with tx(conn):
             for j, m in enumerate(batch):
-                p = by_ref.get(refs[j], {"hazards": [], "scene": ""})
+                p = by_ref.get(refs[j])
+                if p is None:  # 模型没给这张照片的结果：不能当作“无隐患”，保留失败状态以便补跑
+                    conn.execute("UPDATE media SET safety_status='failed' WHERE id=?", (m["id"],))
+                    failed += 1
+                    continue
                 conn.execute("UPDATE media SET safety_status=? WHERE id=?", ("hazard" if p["hazards"] else "clear", m["id"]))
                 for k, h in enumerate(p["hazards"]):
                     fid = findings.create(
@@ -54,7 +57,105 @@ def safety_scan(conn, media_ids: list[int], user_id: int | None) -> dict:
                         assignee_id=m["uploader_id"], due_days=safety_agent.DUE[h["severity"]], ai_run_id=res.run_id)
                     if fid:
                         created.append(fid)
-    return {"created": created, "failed": failed}
+    except Exception:  # noqa: BLE001  入库异常：照片标记失败待补跑，不影响同次其他批次
+        log.exception("安全识别结果入库失败")
+        for m in batch:
+            conn.execute("UPDATE media SET safety_status='failed' WHERE id=?", (m["id"],))
+        return len(batch)
+    return failed
+
+
+def safety_scan(conn, media_ids: list[int], user_id: int | None) -> dict:
+    """识别照片隐患并派发整改。每次最多 4 张一组调用交融，失败的照片标记 failed：定时任务会自动补跑（见 retry_failed_scans），
+    补跑超过上限后保持 failed，由安全员点“重新识别”人工重试。重复识别同一张照片不会重复派单（按指纹去重）。"""
+    rows = [one(conn, "SELECT * FROM media WHERE id=?", (i,)) for i in media_ids]
+    rows = [r for r in rows if r and r["purpose"] != "rectify"]
+    created: list[int] = []
+    failed = 0
+    for i in range(0, len(rows), 4):
+        failed += _scan_group(conn, rows[i:i + 4], user_id, created)
+    return {"created": created, "failed": failed, "ok": len(rows) - failed}
+
+
+# 自动补跑：失败的识别最多补 AUTO_RETRY_MAX 次，第 n 次与上一次尝试至少相隔 AUTO_RETRY_GAP_MIN[n-1] 分钟；
+# 上传后超过 PENDING_STALE_MIN 分钟仍是 pending（后台任务丢失，如服务重启）按失败处理；只看最近 RETRY_WINDOW_DAYS 天的照片。
+AUTO_RETRY_MAX = 3
+AUTO_RETRY_GAP_MIN = (10, 45, 180)
+PENDING_STALE_MIN = 30
+RETRY_WINDOW_DAYS = 3
+
+
+def _ai_ready() -> bool:
+    from ..ai.client import provider_status
+    try:
+        return bool(provider_status().get("ready"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def retry_failed_scans(conn, project_id: int | None = None, limit: int = 12, now: datetime | None = None) -> dict:
+    """补跑识别失败（或长时间卡在 pending）的照片。幂等：每次尝试先记 safety.retry 事件，超过上限的不再自动尝试，
+    保持“识别失败”如实显示，安全员仍可手动“重新识别”。系统补跑不占用任何人的个人 AI 次数。"""
+    now = now or datetime.now().astimezone()
+    out = {"tried": 0, "fixed": 0, "exhausted": 0, "skipped": ""}
+    if not _ai_ready():
+        out["skipped"] = "AI 暂不可用（暂停、无可用 Key 或地址不在白名单）"
+        return out
+    since = (now - timedelta(days=RETRY_WINDOW_DAYS)).isoformat(timespec="seconds")
+    q = "SELECT id, project_id, safety_status, uploaded_at FROM media WHERE safety_status IN ('failed','pending') AND purpose<>'rectify' AND uploaded_at>=?"
+    params: list = [since]
+    if project_id is not None:
+        q += " AND project_id=?"
+        params.append(project_id)
+    todo = []
+    for m in all_(conn, q + " ORDER BY id", params):
+        ev = one(conn, "SELECT COUNT(*) n, MAX(created_at) last FROM events WHERE kind='safety.retry' AND ref_id=?", (m["id"],))
+        tries, last = ev["n"], ev["last"] or m["uploaded_at"]
+        if m["safety_status"] == "pending" and tries == 0 and not _older_than(m["uploaded_at"], PENDING_STALE_MIN, now):
+            continue  # 可能正在后台识别
+        if tries >= AUTO_RETRY_MAX:
+            out["exhausted"] += 1
+            continue
+        if not _older_than(last, AUTO_RETRY_GAP_MIN[tries], now):
+            continue
+        todo.append(m)
+    todo = todo[:limit]
+    for m in todo:
+        event(conn, "safety.retry", project_id=m["project_id"], ref_id=m["id"], value=1)
+    for pid in sorted({m["project_id"] for m in todo}):
+        ids = [m["id"] for m in todo if m["project_id"] == pid]
+        res = safety_scan(conn, ids, None)
+        out["tried"] += len(ids)
+        out["fixed"] += res["ok"]
+        _after_retry(conn, ids)
+    return out
+
+
+def _older_than(ts: str | None, minutes: int, now: datetime) -> bool:
+    try:
+        t = datetime.fromisoformat(ts)
+    except (TypeError, ValueError):
+        return True
+    if t.tzinfo is None:
+        t = t.astimezone()
+    return now - t >= timedelta(minutes=minutes)
+
+
+def _after_retry(conn, media_ids: list[int]) -> None:
+    """补跑成功后补齐首次识别流程里“识别完成后”才做的两件事：扫码照片的来源标注与归类。失败只记日志。"""
+    from . import quick
+    try:
+        mark = ",".join("?" for _ in media_ids)
+        done = {r["id"] for r in all_(conn, f"SELECT id FROM media WHERE id IN ({mark}) AND safety_status IN ('hazard','clear')", media_ids)}
+        if not done:
+            return
+        for sub in all_(conn, "SELECT id, media_json FROM quick_submissions WHERE media_json<>'[]'"):
+            if done & set(loads(sub["media_json"], [])):
+                quick.tag_findings(conn, sub["id"])
+        dmark = ",".join("?" for _ in done)
+        conn.execute(f"UPDATE media SET purpose='log' WHERE id IN ({dmark}) AND purpose='safety' AND substr(original_name,1,3)='扫码_'", list(done))
+    except Exception:  # noqa: BLE001
+        log.exception("补跑后处理失败")
 
 
 def safety_rectify(conn, finding_id: int, user: dict, media_id: int) -> dict:
@@ -94,8 +195,13 @@ def safety_rectify(conn, finding_id: int, user: dict, media_id: int) -> dict:
 
 # ============================================================================ 质量 Agent
 
+QC_VERSION = "qc-v2-20261006"
+QC_BATCH = 5  # 每次问几个作业：批太大时输出（每作业3-5条×3个字段）会撞上 max_tokens 被截断，整批报废
+QC_STAGES = ("开工前", "施工中", "完成后")
+
 QC_SYSTEM = """你是中国港湾海外道路/港口/桥梁工程的质量工程师。为下列施工作业分别列出关键质量控制点（每个作业3-5条），覆盖开工前、施工中、完成后。
 只写通用、可执行的检查项和需留存的记录（如“钢筋隐蔽验收记录”“混凝土试块留置”），不要编造规范条号和具体数值。
+每条 item 不超过20字，record 不超过15字；name 必须与给定的作业名称逐字一致。
 只输出JSON：{"items":[{"name":"作业名称","points":[{"stage":"开工前|施工中|完成后","item":"检查项","record":"需留存记录"}]}]}"""
 
 
@@ -105,38 +211,88 @@ def _qc_mock(names: list[str]) -> dict:
 
 
 def _qc_norm(data, names: list[str]) -> dict[str, list[dict]]:
-    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
-        raise ValueError("缺少items")
-    out = {}
-    for it in data["items"]:
+    """模型输出 → {作业名: 质控点}。容忍顶层数组、{作业名: [点…]} 写法、点写成字符串、阶段写法不规范；
+    作业名对不上的丢弃（不张冠李戴），一个都对不上则报错，由调用方重答/记为失败，而不是“成功但什么都没有”。"""
+    if isinstance(data, list):
+        data = {"items": data}
+    if not isinstance(data, dict):
+        raise ValueError("顶层不是对象")
+    items = data.get("items")
+    if not isinstance(items, list):
+        if data and all(isinstance(v, list) for v in data.values()):
+            items = [{"name": k, "points": v} for k, v in data.items()]
+        else:
+            raise ValueError("缺少items")
+    out: dict[str, list[dict]] = {}
+    for pos, it in enumerate(items):
+        if not isinstance(it, dict):
+            continue
         n = str(it.get("name") or "").strip()
-        pts = [{"stage": str(p.get("stage") or "施工中"), "item": str(p.get("item") or "").strip(), "record": str(p.get("record") or "").strip()}
-               for p in it.get("points") or [] if isinstance(p, dict) and str(p.get("item") or "").strip()]
-        match = n if n in names else next((x for x in names if x in n or n in x), None)
-        if match and pts:
+        raw = it.get("points")
+        pts = []
+        for p in raw if isinstance(raw, list) else []:
+            if isinstance(p, str) and p.strip():
+                p = {"item": p}
+            if not isinstance(p, dict) or not str(p.get("item") or "").strip():
+                continue
+            stage = str(p.get("stage") or "").strip()
+            stage = next((x for x in QC_STAGES if x[:2] in stage), "施工中")
+            pts.append({"stage": stage, "item": str(p["item"]).strip(), "record": str(p.get("record") or "").strip()})
+        match = n if n in names else next((x for x in names if n and (x in n or n in x)), None)
+        if not n and len(items) == len(names):
+            match = names[pos]  # 没写名称但条数一致：按顺序对应
+        if match and pts and match not in out:
             out[match] = pts[:6]
+    if not out:
+        raise ValueError("没有可对应到作业名称的质控点")
     return out
 
 
 def qc_points(conn, project_id: int, names: list[str], user_id: int | None) -> dict[str, list[dict]]:
-    """按作业名称取质控点（按项目缓存，同名作业只问一次模型）。"""
+    """按作业名称取质控点（按项目缓存，同名作业只问一次模型）。失败的批次记 qc.fail 事件，定时任务会限次补跑。"""
     names = list(dict.fromkeys(n for n in names if n))
     cached = {r["key"]: loads(r["value_json"]) for r in all_(conn, "SELECT key, value_json FROM knowledge WHERE project_id=? AND kind='qc'", (project_id,))}
     missing = [n for n in names if n not in cached]
-    for i in range(0, len(missing), 10):
-        batch = missing[i:i + 10]
+    for i in range(0, len(missing), QC_BATCH):
+        batch = missing[i:i + QC_BATCH]
         try:
-            res = call_json("quality.checklist", system=QC_SYSTEM, user="作业：\n" + "\n".join(batch), prompt_version="qc-v1-20261006",
+            res = call_json("quality.checklist", system=QC_SYSTEM, user="作业：\n" + "\n".join(batch), prompt_version=QC_VERSION,
                             mock=lambda: _qc_mock(batch), validate=lambda d: _qc_norm(d, batch), project_id=project_id,
-                            user_id=user_id, max_tokens=2500, input_meta={"names": len(batch)})
+                            user_id=user_id, max_tokens=500 + 650 * len(batch), input_meta={"names": len(batch)})
         except AIError as exc:
             log.warning("质控点生成失败: %s", exc)
+            event(conn, "qc.fail", project_id=project_id, value=len(batch), data={"error": str(exc)[:120]})
             continue
         for n, pts in res.data.items():
             conn.execute("INSERT OR REPLACE INTO knowledge (project_id, kind, key, value_json, ai_run_id, updated_at) VALUES (?,?,?,?,?,?)",
                          (project_id, "qc", n, dumps(pts), res.run_id, now_iso()))
             cached[n] = pts
+        if len(res.data) < len(batch):  # 部分作业模型没给出：不缓存、不造数，下次补跑时再问
+            event(conn, "qc.fail", project_id=project_id, value=len(batch) - len(res.data), data={"error": "部分作业未返回质控点"})
     return {n: cached[n] for n in names if n in cached}
+
+
+QC_RETRY_MAX_PER_DAY = 3
+QC_RETRY_GAP_MIN = 30
+
+
+def retry_quality(conn, project_id: int, now: datetime | None = None) -> dict:
+    """当天质控点生成失败（qc.fail）后补跑：每天最多 QC_RETRY_MAX_PER_DAY 次、间隔不少于 QC_RETRY_GAP_MIN 分钟；
+    已缓存的作业不会再问模型，提醒按指纹去重，所以重复执行无副作用。"""
+    now = now or datetime.now().astimezone()
+    today = now.date().isoformat()
+    fails = one(conn, "SELECT COUNT(*) n, MAX(created_at) last FROM events WHERE project_id=? AND kind='qc.fail' AND substr(created_at,1,10)=?", (project_id, today))
+    if not fails["n"]:
+        return {"tried": 0, "created": 0, "skipped": ""}
+    retries = one(conn, "SELECT COUNT(*) n, MAX(created_at) last FROM events WHERE project_id=? AND kind='qc.retry' AND substr(created_at,1,10)=?", (project_id, today))
+    if retries["n"] >= QC_RETRY_MAX_PER_DAY:
+        return {"tried": 0, "created": 0, "skipped": "已达当日补跑上限"}
+    if not _older_than(max(fails["last"], retries["last"] or ""), QC_RETRY_GAP_MIN, now):
+        return {"tried": 0, "created": 0, "skipped": "间隔未到"}
+    if not _ai_ready():
+        return {"tried": 0, "created": 0, "skipped": "AI 暂不可用"}
+    event(conn, "qc.retry", project_id=project_id, value=1)
+    return {"tried": 1, "created": quality_reminders(conn, project_id)}
 
 
 def quality_reminders(conn, project_id: int, day: str | None = None, user_id: int | None = None, horizon: int = 2) -> int:

@@ -79,12 +79,15 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
     acts = p6.current_activities(conn, pid)
     by_code = {a["code"]: a for a in acts}
     hint = [f"{a['code']} {a['name']}" for a in acts if not a.get("act_finish")]
-    plan = call_json(
+    plan_res = call_json(
         "qa.plan", system=qa_agent.PLAN_SYSTEM.replace("{today}", date.today().isoformat()),
         user=qa_agent.plan_prompt(question, hint), prompt_version=qa_agent.PROMPT_VERSION,
         mock=lambda: qa_agent.mock_plan(question, acts), validate=lambda d: qa_agent.normalize_plan(d, set(by_code)),
+        # 规划输出不合格时降级为按关键词/日期规则检索（检索范围更宽，但仍只依据真实记录作答）
+        fallback=lambda _t: qa_agent.normalize_plan(qa_agent.mock_plan(question, acts), set(by_code)),
         project_id=pid, user_id=user["id"], max_tokens=500, temperature=0.0, input_meta={"q_chars": len(question)},
-    ).data
+    )
+    plan = plan_res.data
     today = date.today()
     df = plan["date_from"] or (today - timedelta(days=30)).isoformat()
     dt = plan["date_to"] or today.isoformat()
@@ -133,9 +136,12 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
             facts.append(f"[{a['code']}] {a['name']}：P6计划 {a.get('early_start')}~{a.get('early_finish')}，总浮时{a.get('total_float_d')}天，"
                          f"P6完成{a.get('phys_pct')}%（数据日期{imp['data_date'] if imp else '无'}），日报最新累计{st.get('pct')}%（{st.get('pct_date')}）")
     facts_text = "\n".join(facts[:160]) or "（没有检索到记录）"
-    ans = call_json(
+    res = call_json(
         "qa.answer", system=qa_agent.ANSWER_SYSTEM, user=f"用户问题：{question}\n\n【检索结果】\n{facts_text}",
         prompt_version=qa_agent.PROMPT_VERSION, mock=lambda: qa_agent.mock_answer(question, facts_text),
-        validate=qa_agent.normalize_answer, project_id=pid, user_id=user["id"], max_tokens=1200, input_meta={"facts": len(facts)},
-    ).data
-    return {"question": question, "plan": plan, "answer": ans["answer"], "refs": ans["refs"], "facts_count": len(facts), "agent": agent if scope else None}
+        validate=qa_agent.normalize_answer, fallback=qa_agent.fallback_answer, project_id=pid, user_id=user["id"],
+        max_tokens=1200, input_meta={"facts": len(facts)},
+    )
+    ans = res.data
+    return {"question": question, "plan": plan, "answer": ans["answer"], "refs": ans["refs"], "facts_count": len(facts),
+            "agent": agent if scope else None, "degraded": bool(res.degraded or plan_res.degraded)}
