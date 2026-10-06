@@ -1,8 +1,0 @@
-{
-  "original_sha256": "ca2cb2930bcda63aa31b7814692c14e383d89b5a66b9cbd4a5d4c4934bed766c",
-  "public_copy_sha256": "b3e111bb69a2b8a1fcac4458e21e3c3479f3e521f6018d414669d05c96694641",
-  "original_in_owned_runtime_unchanged": true,
-  "raw_original_retained_in_zip": true,
-  "reason": "first local checkpoint whitespace check rejected raw Windows CRLF traceback; normalize only public XML line endings/trailing spaces, preserve raw original in zip and runtime",
-  "suite_attributes_equal": true
-}

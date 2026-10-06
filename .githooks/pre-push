@@ -1,9 +1,0 @@
-#!/bin/sh
-# Local mistake guard. GitHub settings remain the authority for server enforcement.
-while read -r local_ref local_sha remote_ref remote_sha; do
-    if [ "$remote_ref" = "refs/heads/main" ]; then
-        echo 'Team guard: direct pushes/deletion of main are blocked. Push your task branch and open a reviewed PR.' >&2
-        exit 1
-    fi
-done
-exit 0

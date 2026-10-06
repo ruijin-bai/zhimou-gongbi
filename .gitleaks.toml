@@ -6,7 +6,7 @@
 # 运行：gitleaks detect --config .gitleaks.toml --redact
 #      gitleaks protect --staged --config .gitleaks.toml   （pre-commit 用）
 
-title = "zhimou-gongbi"
+title = "zhimou-b"
 
 [extend]
 # 在默认规则集基础上补充项目特定规则

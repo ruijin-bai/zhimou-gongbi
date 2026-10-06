@@ -1,7 +1,0 @@
-{
-  "path": ".runtime/inspect_r34_jiaorong_conditions.py",
-  "sha256": "56e18bb94465d7b38c68bf225f91f125e0159b96188a69129368b7a46c30e730",
-  "scope": "current corrected diagnostic controller; changed between attempts, not claiming pre-call frozen bytes",
-  "production_provider_sha256": "3a9ddf435efc8cb2ec3a68c1abb6fef42d04a835f589d5cdd534140c8b8e702e",
-  "production_provider_commit": "8d924fbff917cfdd6552b916f9cca1d1104f2cf3"
-}
