@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from statistics import median
 
 from ..db import all_, loads, one
+from ..roles import hides_fill_rate
 from . import progress as progress_svc
 
 MIN_SAMPLES = 3
@@ -17,7 +18,7 @@ def _stats(values: list[float]) -> dict:
     return {"n": len(vals), "median": round(median(vals), 2), "mean": round(sum(vals) / len(vals), 2)}
 
 
-def summary(conn, project_id: int) -> dict:
+def summary(conn, project_id: int, role: str = "") -> dict:
     proj = one(conn, "SELECT config_json FROM projects WHERE id=?", (project_id,))
     cfg = loads(proj["config_json"], {}) if proj else {}
     wpw = float(cfg.get("workdays_per_week") or 6)
@@ -76,7 +77,7 @@ def summary(conn, project_id: int) -> dict:
     gap_hist = one(conn, "SELECT COUNT(*) n FROM alerts WHERE project_id=? AND rule=?", (project_id, progress_svc.GAP_RULE))["n"]
     gap_now = len(progress_svc.data_gaps(conn, project_id)) if one(conn, "SELECT 1 FROM p6_imports WHERE project_id=? AND is_current=1", (project_id,)) else None
     backtest = one(conn, "SELECT data_json, created_at FROM events WHERE project_id=? AND kind='backtest' ORDER BY id DESC LIMIT 1", (project_id,))
-    return {
+    out = {
         "daily_log": daily,
         "reports": {"count": len(reports), "gen_seconds": _stats([r["gen_seconds"] for r in reports])},
         "baselines": [{"kind": b["kind"], "minutes": b["value"], **loads(b["data_json"], {}), "at": b["created_at"]} for b in baselines[:30]],
@@ -97,3 +98,7 @@ def summary(conn, project_id: int) -> dict:
             "数据缺口": "已开工关键作业连续多日没有日报进度，说明“没报/证据不足”而非“实际落后”；" + progress_svc.GAP_NOTE + "，回测混淆矩阵也不含缺口，仅单列数量",
         },
     }
+    if hides_fill_rate(role):  # 项目经理口径：不出现按时确认率（统计口径不变，只是不返回）
+        out["daily_log"].pop("on_time_rate", None)
+        out["definitions"].pop("当日提交率", None)
+    return out

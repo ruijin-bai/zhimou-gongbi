@@ -24,6 +24,9 @@ ROLES: dict[str, dict] = {
 ORG_NAME = {"sub": "分包单位", "harbour": "港湾", "system": "系统"}
 ROLE_ORDER = ["admin", "manager", "eng_sup", "safety_sup", "leader", "sub_safety", "tech"]
 
+# 项目经理只看进度、质量、安全：日志/周确认的按时率、应报份数等填报率数字不给他们（后端剔除字段，前端无字段不显示）
+NO_FILL_RATE = frozenset({"manager"})
+
 SUB_ROLES = frozenset(k for k, v in ROLES.items() if v["org"] == "sub")
 # 能看项目级汇总数据的角色（分包单位只看自己单位范围，走专门接口）
 VIEW_ROLES = frozenset(ROLES) - SUB_ROLES
@@ -53,6 +56,10 @@ def can(role: str, cap: str) -> bool:
 
 def caps_of(role: str) -> list[str]:
     return sorted(c for c, rs in CAPS.items() if role in rs)
+
+
+def hides_fill_rate(role: str) -> bool:
+    return role in NO_FILL_RATE
 
 
 def is_sub(role: str) -> bool:

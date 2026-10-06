@@ -50,3 +50,66 @@ def test_log_nudge_chain_never_reaches_project_manager():
     for area in ("safety", "quality", "action"):
         r, _ = nudge_svc._recipients(4, {"area": area, "owner_id": 1}, users)
         assert [u["id"] for u in r] == [3]
+
+
+# ----------------------------------------------------------------------------- 应用成效 / 周报：填报率数字不给项目经理
+
+def _eng_sup(env) -> None:
+    from app.security import hash_password
+    from conftest import PW
+    with closing(dbmod.connect()) as conn:
+        dbmod.insert(conn, "users", {"username": "eng", "name": "郑工", "role": "eng_sup", "password_hash": hash_password(PW), "project_id": env["project_id"],
+                                     "wbs_scope": "", "email": "", "active": 1, "created_at": dbmod.now_iso()})
+
+
+def _submitted_report(env):
+    from conftest import backdate, login, TODAY
+    from test_flow import _draft_today, _import
+    pm = login("pm")
+    _import(pm)
+    tech = login("tech1")
+    log = _draft_today(tech)
+    backdate(log["id"])
+    tech.post(f"/api/logs/{log['id']}/submit", json={"version": log["version"], "active_seconds": 300})
+    rep = pm.post("/api/reports", json={"kind": "week", "ref_date": TODAY.isoformat()})
+    assert rep.status_code == 200, rep.text
+    return pm, rep.json()
+
+
+def test_metrics_hide_on_time_rate_from_project_manager(env):
+    from conftest import login
+    _eng_sup(env)
+    pm_m, eng_m, adm_m = (login(u).get("/api/metrics").json() for u in ("pm", "eng", "admin"))
+    assert "on_time_rate" not in pm_m["daily_log"] and "当日提交率" not in pm_m["definitions"]
+    assert "按时" not in str(pm_m) and "应报" not in str(pm_m)
+    for m in (eng_m, adm_m):  # 工程主管、系统管理员口径不变
+        assert "on_time_rate" in m["daily_log"] and "当日提交率" in m["definitions"]
+    # 其余成效数字不受影响
+    assert {k: v for k, v in eng_m["daily_log"].items() if k != "on_time_rate"} == pm_m["daily_log"]
+
+
+def test_report_hides_expected_counts_from_project_manager(env):
+    from conftest import login
+    _eng_sup(env)
+    pm, rep = _submitted_report(env)
+    hidden = ("expected", "on_time", "weeks_expected")
+    assert not any(k in rep["facts"]["logs"] for k in hidden)
+    assert rep["facts"]["logs"]["count"] == 1  # 依据日志份数仍在
+    assert not any(k in pm.get(f"/api/reports/{rep['id']}").json()["facts"]["logs"] for k in hidden)
+    edited = pm.put(f"/api/reports/{rep['id']}", json={"narrative": rep["narrative"], "status": "draft"}).json()
+    assert not any(k in edited["facts"]["logs"] for k in hidden)
+    eng = login("eng").get(f"/api/reports/{rep['id']}").json()
+    assert all(k in eng["facts"]["logs"] for k in hidden)  # 冻结的事实没改，工程主管仍可见
+    assert "应" not in report_agent_prompt(eng["facts"]).split("依据：")[1].split("\n")[0]  # 叙述起草依据里也不带应报/按时份数
+
+
+def report_agent_prompt(facts: dict) -> str:
+    from app.ai import report_agent
+    return report_agent.build_prompt(facts)
+
+
+def test_front_end_hides_when_fields_absent():
+    from pathlib import Path
+    js = (Path(__file__).resolve().parent.parent / "app" / "static" / "views.js").read_text(encoding="utf-8")
+    assert "v-if=\"'on_time_rate' in dl\"" in js
+    assert "v-if=\"f.logs.expected !== undefined\"" in js

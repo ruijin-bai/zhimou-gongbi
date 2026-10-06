@@ -484,7 +484,7 @@ const ReportView = {
   template: `<div v-if="r"><page-head page="report" :title="title" steps="report" :current="step"><template #meta><a @click="go('reports')">← 返回周报 / 月报列表</a></template>
     <template #actions><a class="btn" :href="'/api/reports/' + r.id + '/docx'">下载 Word</a>
       <template v-if="can('report_gen') && r.status !== 'published'"><button class="btn" @click="save('draft')">保存</button><button class="btn primary" v-if="can('report_publish')" @click="save('published')">审核发布</button></template></template></page-head>
-  <div class="muted small mb">{{ r.period_start }} ~ {{ r.period_end }} · 依据日志 {{ f.logs.count }} 份（应报 {{ f.logs.expected }}）· 照片 {{ f.photos }} 张 · 生成 {{ r.gen_seconds }}s · 按项目模板撰写</div>
+  <div class="muted small mb">{{ r.period_start }} ~ {{ r.period_end }} · 依据日志 {{ f.logs.count }} 份<template v-if="f.logs.expected !== undefined">（应报 {{ f.logs.expected }}）</template> · 照片 {{ f.photos }} 张 · 生成 {{ r.gen_seconds }}s · 按项目模板撰写</div>
   <div class="banner warn" v-if="nums.length">数字守卫：以下数字未出现在统计数据中，请核实或删除：<b v-for="n in nums" :key="n.field + n.number">{{ secTitle(n.field) }}「{{ n.number }}」 </b></div>
   <div class="banner warn" v-if="tplIssues.length">模板检查：<span v-for="n in tplIssues" :key="n.field">{{ secTitle(n.field) }} {{ n.issue }}；</span></div>
   <div class="card" v-for="sec in r.template.sections" :key="sec.key">
@@ -599,7 +599,7 @@ const Metrics = {
     <div class="kpi"><div class="v">{{ fmtN(dl.week_minutes.median) }}<small class="small">分</small></div><div class="l">{{ dl.cadence === 'week' ? '每人每周记录耗时' : '每份日志耗时' }}中位数（n={{ dl.week_minutes.n }}）<span v-if="dl.cadence === 'week'"> · 随手记均 {{ fmtN(dl.note_seconds.median) }} 秒/条</span></div></div>
     <div class="kpi"><div class="v">{{ fmtN(dl.baseline_week_minutes) }}<small class="small">分</small></div><div class="l">原方式{{ dl.cadence === 'week' ? '每周' : '每份' }}耗时（手写日志 {{ fmtN(dl.manual_minutes.median) }} 分 × {{ dl.cadence === 'week' ? dl.workdays_per_week + ' 天' : '1' }}{{ dl.baseline_report_minutes ? ' + 手工周报 ' + dl.baseline_report_minutes + ' 分' : '' }}，n={{ dl.manual_minutes.n }}）</div></div>
     <div class="kpi green"><div class="v">{{ dl.time_saving === null ? '—' : pct(dl.time_saving) }}</div><div class="l">{{ dl.time_saving === null ? dl.time_saving_note : '记录时间节省' }}</div></div>
-    <div class="kpi"><div class="v">{{ pct(dl.on_time_rate) }}</div><div class="l">按时确认率（{{ dl.submitted }} 份）· 随手记 {{ dl.notes }} 条</div></div>
+    <div class="kpi" v-if="'on_time_rate' in dl"><div class="v">{{ pct(dl.on_time_rate) }}</div><div class="l">按时确认率（{{ dl.submitted }} 份）· 随手记 {{ dl.notes }} 条</div></div>
     <div class="kpi"><div class="v">{{ dl.edit_ratio.median === null ? '—' : pct(dl.edit_ratio.median) }}</div><div class="l">AI 草稿修改率中位数</div></div>
     <div class="kpi"><div class="v">{{ pct(dl.adopted_rate) }}</div><div class="l">草稿采纳率（修改率≤30%）</div></div>
     <div class="kpi"><div class="v">{{ fmtN(m.reports.gen_seconds.median) }}<small class="small">秒</small></div><div class="l">周/月报生成用时（{{ m.reports.count }} 份）</div></div>

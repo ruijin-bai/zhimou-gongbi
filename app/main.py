@@ -839,9 +839,11 @@ class ReportIn(BaseModel):
     ref_date: str | None = None
 
 
-def report_view(r: dict) -> dict:
+def report_view(r: dict, role: str = "") -> dict:
     from .ai import report_agent
     facts = loads(r["facts_json"])
+    if roles_mod.hides_fill_rate(role):  # 项目经理口径：应报份数、按时份数是填报率的分子分母，不返回（冻结的事实本身不改）
+        facts["logs"] = {k: v for k, v in facts["logs"].items() if k not in ("expected", "on_time", "weeks_expected")}
     tpl = facts.get("template") or report_agent.default_template(r["kind"])
     tables = {}
     for sec in tpl["sections"]:
@@ -856,7 +858,7 @@ def report_view(r: dict) -> dict:
 def create_report(body: ReportIn, user=Depends(need("report_gen")), conn=Depends(db)):
     if body.kind not in ("week", "month"):
         raise HTTPException(400, "kind 只能是 week 或 month")
-    return report_view(report_svc.generate(conn, user["project_id"], user, body.kind, body.ref_date))
+    return report_view(report_svc.generate(conn, user["project_id"], user, body.kind, body.ref_date), user["role"])
 
 
 @app.get("/api/reports")
@@ -871,7 +873,7 @@ def get_report(rid: int, user=Depends(viewer), conn=Depends(db)):
     r = one(conn, "SELECT * FROM reports WHERE id=? AND project_id=?", (rid, user["project_id"]))
     if not r:
         raise HTTPException(404, "报表不存在")
-    return report_view(r)
+    return report_view(r, user["role"])
 
 
 class ReportEdit(BaseModel):
@@ -895,7 +897,7 @@ def edit_report(rid: int, body: ReportEdit, user=Depends(need("report_gen")), co
     status = "published" if body.status == "published" else "draft"
     conn.execute("UPDATE reports SET narrative_json=?, number_check_json=?, status=? WHERE id=?", (dumps(nar), dumps(guard), status, rid))
     audit(conn, user["id"], f"report.{status}", f"report:{rid}")
-    return report_view(one(conn, "SELECT * FROM reports WHERE id=?", (rid,)))
+    return report_view(one(conn, "SELECT * FROM reports WHERE id=?", (rid,)), user["role"])
 
 
 @app.get("/api/reports/{rid}/docx")
@@ -925,7 +927,7 @@ def ask(body: AskIn, user=Depends(viewer), conn=Depends(db)):
 
 @app.get("/api/metrics")
 def metrics(user=Depends(viewer), conn=Depends(db)):
-    return metrics_svc.summary(conn, user["project_id"])
+    return metrics_svc.summary(conn, user["project_id"], user["role"])
 
 
 class BaselineIn(BaseModel):
