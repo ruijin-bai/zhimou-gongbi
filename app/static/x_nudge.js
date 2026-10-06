@@ -58,7 +58,7 @@ const ChaseDesk = {
       <span class="chip blue">② 所属单位安全员</span><span class="cd-gap">+{{ form.gap_hours[1] }}小时</span>
       <span class="chip blue">③ 港湾主管<span class="tiny">（安全：安全主管；其他：工程主管）</span></span><span class="cd-gap">+{{ form.gap_hours[2] }}小时</span>
       <span class="chip orange">④ 项目经理待决策</span></div>
-    <div class="tiny muted mt">某一级无对应人员时，自动顺延至下一级。</div></div>
+    <div class="tiny muted mt">某一级无对应人员时，自动顺延至下一级。日志/周确认缺报只升级到工程主管，不进项目经理待决策（项目经理只关注进度、质量、安全）。</div></div>
 
   <div class="card mt" v-if="rep">
     <div class="row between"><h2>{{ rep.dry ? '预览结果（未发送）' : '本次运行' }}</h2><span class="tiny muted">{{ fmtDT(rep.at) }}</span></div>

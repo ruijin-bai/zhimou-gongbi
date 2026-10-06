@@ -2,6 +2,7 @@
 
 升级链：阶段1 提醒责任人本人 → 阶段2（再过 N 小时仍未处理）提醒其所属分包单位安全员 → 阶段3 提醒港湾对应主管
 （安全隐患→安全主管；质量/日志/行动项→工程主管）→ 阶段4 汇入项目经理“待决策”提示（只生成通知，不改 decision_queue）。
+日志/周确认缺报的升级链止于阶段3：项目经理只关注进度、质量、安全，不处理日志填报。
 
 原则：
 - 只催“人该做的事”：超期/临期未整改的隐患与质控、缺报的日志/周确认、分配给人的行动项；已处理的事项下一轮自动停止。
@@ -310,6 +311,8 @@ def _recipients(stage: int, t: dict, users: dict[int, dict]) -> tuple[list[dict]
         role = "safety_sup" if t["area"] == "safety" else "eng_sup"
         r = [u for u in users.values() if u["role"] == role and u["id"] != t["owner_id"]]
         return r, "" if r else f"项目里没有{R.role_name(role)}账号"
+    if t["area"] == "log":  # 项目经理只关注进度、质量、安全，不处理日志/周确认；这类事项升级链止于工程主管
+        return [], "日志/周确认只升级到工程主管，不进项目经理待决策"
     r = [u for u in users.values() if u["role"] == "manager" and u["id"] != t["owner_id"]]
     return r, "" if r else "项目里没有项目经理账号"
 

@@ -249,7 +249,7 @@ table.t tr.click { cursor: pointer; } table.t tr.click:hover td { background: #f
 .cockpit .btn { background: var(--cp-card); border-color: var(--cp-line); color: var(--cp-ink); border-radius: 999px; padding: 6px 16px; }
 .cp-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
 .cp-eyebrow { font-size: 13px; color: var(--cp-muted); margin-bottom: 2px; }
-.cp-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.cp-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
 .cp-kpi { position: relative; overflow: hidden; padding: 18px 20px 16px; }
 .cp-kpi::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: linear-gradient(90deg, var(--brand), var(--accent)); }
 .cp-kpi.red::before { background: linear-gradient(90deg, #e5484d, #ff8a80); } .cp-kpi.orange::before { background: linear-gradient(90deg, #f08c00, #ffc266); } .cp-kpi.green::before { background: linear-gradient(90deg, #2f9e6b, #7fd6a8); }

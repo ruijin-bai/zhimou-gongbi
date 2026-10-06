@@ -1,20 +1,29 @@
-"""简报Agent + 项目首页数据：把各 Agent 的结果压缩成领导/项目经理“一屏可读”的少量事项。"""
+"""简报Agent + 项目首页数据：把各 Agent 的结果压缩成领导/项目经理“一屏可读”的少量事项。
+
+口径（项目铁律）：项目经理只关注进度、质量、安全，不审核日志。因此简报只写这三个方面，
+不写日志/周确认填报率、谁没记录、数据审核，也不写产值；这类内容由技术员、工程主管和催办链处理。
+模型输出与确定性模板都经 `scope_ok` 过滤，违规条目直接丢弃，不靠提示词自觉。
+"""
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 
 from ..ai.client import AIError, call_json
 from ..db import all_, dumps, loads, now_iso, one
 from . import facts as F
 from . import findings, output, p6, schedule
-from .site_agents import missing_logs
+
+BRIEF_AREAS = ("进度", "质量", "安全")
+# 日志填报/记录率/数据审核、产值：不属于项目经理关注的范围
+_OUT_OF_SCOPE = re.compile(r"填报|记录率|提交率|确认率|缺报|未填|未提交|无记录|没有记录|日志审核|审核日志|数据审核|产值")
 
 SYSTEM = """你是项目经理的参谋。根据各智能体汇总的项目今日态势，写一份给项目领导的简报：
-1. headline：一句话总体判断（进度、质量、安全三个方面中最需要关注的）。项目经理不审核日志，不要把日志填报、审核当作事项。
-2. items：最多5条需要领导关注或决策的事项，按重要性排序；每条写清楚现状、影响和建议动作，必须来自给定事实，不要编造数字。
+1. headline：一句话总体判断（进度、质量、安全三个方面中最需要关注的）。项目经理只关注进度、质量、安全，不审核日志：不要写日志/周确认的填报率、谁没记录、数据审核，也不要写产值。
+2. items：最多5条需要领导关注或决策的事项，只能是进度、质量、安全三类，按重要性排序；每条写清楚现状、影响和建议动作，必须来自给定事实，不要编造数字。
 3. 如果一切正常，就如实说正常，不要为了凑数制造问题。
 4. 【事实底稿】是各 Agent 共用的口径：天数、百分比只能照抄，不得与之矛盾；有未关闭进度预警就不能写“进度正常/按计划”；里程碑按期概率是模拟估计值，须带“估计”字样，缺值写“未知”，不要写成确定结论。
-只输出JSON：{"headline":"","items":[{"level":"high|medium|info","area":"进度|质量|安全|产值","title":"不超过20字","detail":"不超过60字","action":"建议动作"}]}"""
+只输出JSON：{"headline":"","items":[{"level":"high|medium|info","area":"进度|质量|安全","title":"不超过20字","detail":"不超过60字","action":"建议动作"}]}"""
 
 
 def kpis(conn, project_id: int, day: date) -> dict:
@@ -60,11 +69,8 @@ def kpis(conn, project_id: int, day: date) -> dict:
 
 
 def facts_text(conn, project_id: int, k: dict) -> str:
-    L = [f"日期 {k['day']}；今日有现场记录的技术员 {k['logs']['done']}/{k['logs']['expected']}（随手记 {k['logs']['notes_today']} 条）；"
-         f"上周进度确认 {k['weeks']['last']}/{k['weeks']['expected']}；本周已确认 {k['weeks']['this']}"]
-    miss = missing_logs(conn, project_id, k["day"])
-    if miss:
-        L.append("今日无现场记录：" + "、".join(m["name"] for m in miss))
+    # 不放入日志填报/周确认/产值数据：项目经理只关注进度、质量、安全（见模块文档）
+    L = [f"日期 {k['day']}"]
     L.append(f"进度预警：红{k['alerts']['red']} 橙{k['alerts']['orange']} 黄{k['alerts']['yellow']}")
     for a in all_(conn, "SELECT * FROM alerts WHERE project_id=? AND status='open' AND level IN ('red','orange') ORDER BY level DESC, id LIMIT 5", (project_id,)):
         L.append(f"[W{a['id']}] {a['title']}；分析：{F.alert_judgement(conn, a)}")
@@ -73,8 +79,6 @@ def facts_text(conn, project_id: int, k: dict) -> str:
     L.append(f"安全隐患：未闭环 {s['open']}（高风险 {s['high']}，超期 {s['overdue']}），累计闭环 {s['resolved']}")
     for f in findings.list_for(conn, project_id, agent="safety", status="active", limit=4):
         L.append(f"[S{f['id']}] {f['level_name']} {f['title']}（{f['status_name']}，期限 {f['due_date']}）")
-    o = k["output"]
-    L.append(f"产值：本周 {o['week']}，计划 {o['week_planned']}，上周 {o['prev_week']}，月末预测 {o['month_forecast'].get('forecast')}（{o['currency']}）")
     qc = k["quality"]
     L.append(f"质量问题：未闭环 {qc['open']}（超期 {qc['overdue']}），待执行质控提醒 {qc['reminders']}")
     for f in findings.list_for(conn, project_id, agent="quality", status="active", limit=4):
@@ -83,11 +87,21 @@ def facts_text(conn, project_id: int, k: dict) -> str:
     return "\n".join(L)
 
 
-PROMPT_VERSION = "brief-v2-20261006"
+PROMPT_VERSION = "brief-v3-20261006"
 
 
 def _texts(d: dict) -> str:
     return "\n".join([d["headline"]] + [f"{i['title']} {i['detail']} {i['action']}" for i in d["items"]])
+
+
+def scope_ok(text: str) -> bool:
+    return not _OUT_OF_SCOPE.search(text or "")
+
+
+def clean(d: dict) -> dict:
+    """丢弃不在“进度/质量/安全”范围内的条目；headline 越界则留空，由调用方换成模板标题。"""
+    items = [i for i in d["items"] if i["area"] in BRIEF_AREAS and scope_ok(f"{i['title']} {i['detail']} {i['action']}")]
+    return {"headline": d["headline"] if scope_ok(d["headline"]) else "", "items": items}
 
 
 def template(k: dict, pf: dict) -> dict:
@@ -123,13 +137,18 @@ def generate(conn, project_id: int, user_id: int | None, day: str | None = None)
         if k["quality"]["open"]:
             items.append({"level": "medium", "area": "质量", "title": f"{k['quality']['open']}项质量问题未闭环", "detail": "（离线模拟）", "action": "督促整改"})
         return {"headline": "（离线模拟）" + ("存在需关注事项" if items else "项目运行正常"), "items": items}
+    def norm(x: dict) -> dict:
+        raw = {"headline": str(x.get("headline") or ""), "items": [
+            {"level": i.get("level") if i.get("level") in ("high", "medium", "info") else "info", "area": str(i.get("area") or ""),
+             "title": str(i.get("title") or "")[:40], "detail": str(i.get("detail") or "")[:120], "action": str(i.get("action") or "")[:80]}
+            for i in (x.get("items") or []) if isinstance(i, dict)][:5]}
+        out = clean(raw)  # 越界（日志填报/产值等）的条目直接丢弃
+        out["headline"] = out["headline"] or template(k, pf)["headline"]
+        return out
+
     def call(feedback: str):
         return call_json("brief.daily", system=SYSTEM, user=text + feedback, prompt_version=PROMPT_VERSION, mock=mock,
-                         validate=lambda x: {"headline": str(x.get("headline") or ""), "items": [
-                             {"level": i.get("level") if i.get("level") in ("high", "medium", "info") else "info", "area": str(i.get("area") or ""),
-                              "title": str(i.get("title") or "")[:40], "detail": str(i.get("detail") or "")[:120], "action": str(i.get("action") or "")[:80]}
-                             for i in (x.get("items") or []) if isinstance(i, dict)][:5]},
-                         project_id=project_id, user_id=user_id, max_tokens=900)
+                         validate=norm, project_id=project_id, user_id=user_id, max_tokens=900)
     try:
         # 与事实底稿矛盾（按计划/天数/百分比对不上）则重试一次，仍不过用确定性模板并标注
         g = F.guarded(call, _texts, [pf], lambda: template(k, pf), extra=text)

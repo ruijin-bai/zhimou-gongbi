@@ -1,6 +1,5 @@
 /* 领导项目总览 / 全屏展示：只看数据与现状，不操作。每分钟自动刷新。 */
 const Cockpit = {
-  components: { BarChart },
   template: `<div :class="['cockpit', full ? 'full' : '']" v-if="d">
   <div class="cp-head"><div><div class="cp-eyebrow">项目总览 · {{ d.kpis.day }}<span v-if="d.kpis.p6"> · P6 数据日期 {{ d.kpis.p6.data_date }}</span>
       <span v-if="sim" class="chip yellow" style="margin-left:8px">仿真数据</span></div><h1>{{ d.project.name }}</h1></div>
@@ -9,12 +8,8 @@ const Cockpit = {
   <div class="cp-kpis">
     <div :class="['cp-kpi', ms ? probClass(ms.on_time_prob) : '']"><div class="cp-k-l">下一关键节点 · 按期概率</div><template v-if="ms"><div class="cp-k-name">{{ ms.name }}</div>
       <div class="cp-k-v">{{ probText(ms.on_time_prob) }}</div><div class="cp-k-s">P6 {{ ms.p6_date }} · 预测 {{ ms.forecast }}</div></template><div v-else class="cp-k-v">—</div></div>
-    <div class="cp-kpi"><div class="cp-k-l">上周产值</div><div class="cp-k-v">{{ money(d.kpis.output.week, '') }}</div>
-      <div class="cp-k-s">计划 {{ money(d.kpis.output.week_planned, '') }} · 前一周 {{ money(d.kpis.output.prev_week, '') }} {{ d.currency }}</div></div>
-    <div class="cp-kpi"><div class="cp-k-l">今日现场记录（人）</div><div class="cp-k-v">{{ d.kpis.logs.done }}<small>/ {{ d.kpis.logs.expected }}</small></div>
-      <div class="cp-k-s">随手记 {{ d.kpis.logs.notes_today }} 条</div></div>
-    <div class="cp-kpi"><div class="cp-k-l">上周确认（人）</div><div class="cp-k-v">{{ d.kpis.weeks.last }}<small>/ {{ d.kpis.weeks.expected }}</small></div>
-      <div class="cp-k-s">技术员确认后自动回填进度</div></div></div>
+    <div class="cp-kpi" v-if="showOutput"><div class="cp-k-l">上周产值</div><div class="cp-k-v">{{ money(d.kpis.output.week, '') }}</div>
+      <div class="cp-k-s">计划 {{ money(d.kpis.output.week_planned, '') }} · 前一周 {{ money(d.kpis.output.prev_week, '') }} {{ d.currency }}</div></div></div>
 
   <div class="cp-sec">进度 · 质量 · 安全</div>
   <div class="cp-signals">
@@ -25,7 +20,7 @@ const Cockpit = {
     <div :class="['cp-signal', d.kpis.safety.high ? 'red' : '']"><div class="cp-sig-ic"><ic n="helmet"></ic></div><div><div class="cp-sig-n">安全</div><div class="cp-sig-v">{{ d.kpis.safety.open }}</div>
       <div class="cp-sig-l">未闭环隐患 · 高风险 {{ d.kpis.safety.high }} · 超期 {{ d.kpis.safety.overdue }} · 累计闭环 {{ d.kpis.safety.resolved }}</div></div></div></div>
 
-  <div class="grid g2 stack mt2">
+  <div class="grid g2 stack mt2" v-if="showBrief">
     <div class="card"><h2><ic n="compass"></ic>今日要点（简报）</h2>
       <template v-if="d.brief"><div><b>{{ d.brief.headline }}</b></div>
         <div class="brief-item" v-for="(it, i) in d.brief.items" :key="i"><span :class="['lv-dot', it.level]"></span>
@@ -36,19 +31,21 @@ const Cockpit = {
         <td><span :class="['chip', probClass(m.on_time_prob)]">{{ probText(m.on_time_prob) }}</span></td></tr>
         <tr v-if="!d.milestones.length"><td colspan="5" class="muted">暂无预测</td></tr></tbody></table></div></div>
 
-  <div class="card scroll-x mt2" v-if="comps.length"><div class="row between"><h2>分包单位一览</h2></div>
-    <table class="t"><thead><tr><th>单位</th><th class="right">今日记录</th><th class="right">安全未闭环</th><th class="right">超期</th><th class="right">受影响预警</th></tr></thead>
-      <tbody><tr v-for="c in comps" :key="c.company"><td><b>{{ c.company }}</b></td><td class="right">{{ c.record_today }}/{{ c.techs }}</td><td class="right">{{ c.safety_open }}</td>
+  <div class="card scroll-x mt2" v-if="comps.length && showComps"><div class="row between"><h2>分包单位一览</h2></div>
+    <table class="t"><thead><tr><th>单位</th><th class="right">安全未闭环</th><th class="right">超期</th><th class="right">受影响预警</th></tr></thead>
+      <tbody><tr v-for="c in comps" :key="c.company"><td><b>{{ c.company }}</b></td><td class="right">{{ c.safety_open }}</td>
         <td class="right"><span :class="['chip', c.safety_overdue ? 'red' : '']">{{ c.safety_overdue }}</span></td><td class="right">{{ c.alerts }}</td></tr></tbody></table></div>
-
-  <div class="card mt2"><div class="row between"><h2>周产值（近16周）</h2><span class="tiny muted">单位：{{ d.currency }}</span></div>
-    <bar-chart :items="bars" :height="full ? 220 : 170" :dark="full" :fmt="v => money(v, d.currency)"></bar-chart></div>
 </div><div v-else class="cockpit empty">加载中…</div>`,
   data: () => ({ d: null, comps: [], full: false, t: null }),
   computed: {
     ms() { return this.d.kpis.milestone; },
+    // 项目经理、安全主管只关注进度/质量/安全，不看产值；领导与工程主管保留
+    // 简报、关键节点表在各岗位的 AI 首页/进度页已有完整版；总览只给没有 AI 首页的领导（大屏展示用），避免同一内容出现两次
+    showBrief() { return roleOf() === "leader"; },
+    // 工程主管首页已有同一张分包单位一览表，总览不再放第二份
+    showComps() { return roleOf() !== "eng_sup"; },
+    showOutput() { return ["leader", "eng_sup"].includes(roleOf()); },
     sim() { return !!(this.d.project && JSON.parse(this.d.project.config_json || "{}").simulation); },
-    bars() { const n = this.d.output_series.length; return this.d.output_series.map((w, i) => ({ label: w.week.slice(5), value: w.record_actual ?? w.system, target: w.planned, muted: i === n - 1, name: i === n - 1 ? "本周至今" : "实际" })); },
   },
   async mounted() { await this.load(); this.t = setInterval(() => this.load(), 60000); },
   unmounted() { clearInterval(this.t); if (document.fullscreenElement) document.exitFullscreen().catch(() => null); },
