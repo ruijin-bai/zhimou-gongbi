@@ -48,7 +48,8 @@ const DEL = (u) => api("DELETE", u);
 
 // ---------------------------------------------------------------------------- 扩展点（x_*.js 各自注册，不改主文件）
 // EXT.route("name", 组件)            新页面，哈希路由 #/name
-// EXT.nav(角色, [键,图标,名称], {group:0, tab:true, after:"circle"})  侧栏入口（tab:true 同时进手机底栏）
+// EXT.nav(角色或角色数组, {k, route, label, short, icon, line, feat?, after?})  新增导航页面：挂到 nav.js 的某条业务线（site/prog/qs/rep/ai/more…）下，成为该业务线页面上方的一个页签，
+//   不会成为新的一级菜单；feat 填增强能力开关键（项目设置里可隐藏）。内置页面的业务线配置集中在 nav.js 的 NAV_LINES / NAV_PAGES。
 // EXT.slot("top:work", 组件, {order, id, after})
 //                                    在某页面顶部/底部插入组件：top:<路由名> / bottom:<路由名>；"askbar" 问工笔条旁；"global" 全局常驻；页面也可自带内部插槽（如 shome:due）
 //   第三个参数可选：order 数值越小越靠前（默认 0，同值按注册先后）；id 给本条起名；after 填同一插槽内另一条的 id，紧跟其后。不传则与以前完全一致。
@@ -57,7 +58,7 @@ const DEL = (u) => api("DELETE", u);
 //   provider() 返回（或 resolve 为）数组，条目：{agent, level: red|orange|yellow|info, title, basis, actions: [{label, route, params} | {label, api: {method, url, body}, confirm?}], at}
 //   TodoAttention 汇总后按 level、at 排序；无条目整块不显示。provider 抛错或返回空都不影响其它来源。
 const EXT = {
-  routes: {}, slots: {}, aliases: {}, navs: [], feeds: {},
+  routes: {}, slots: {}, aliases: {}, navPages: [], feeds: {},
   feed(homes, provider) { [].concat(homes).forEach((h) => (this.feeds[h] = this.feeds[h] || []).push(provider)); },
   async collect(home) {
     const rs = await Promise.allSettled((this.feeds[home] || []).map((p) => Promise.resolve().then(p)));
@@ -88,19 +89,7 @@ const EXT = {
     return out.map((e) => e.comp);
   },
   alias(name, to) { this.aliases[name] = to; },
-  nav(role, item, o = {}) { this.navs.push({ role, item, o }); },
-  applyNav(NAV, TABS) {
-    for (const { role, item, o } of this.navs) {
-      const roles = role === "*" ? Object.keys(NAV) : [].concat(role);
-      for (const r of roles) {
-        if (!NAV[r]) continue;
-        const g = NAV[r][o.group || 0] || NAV[r][0];
-        const i = o.after ? g.items.findIndex((n) => n[0] === o.after) : -1;
-        g.items.splice(i >= 0 ? i + 1 : g.items.length, 0, item);
-        if (o.tab && TABS[r]) { const j = o.after ? TABS[r].indexOf(o.after) : -1; TABS[r].splice(j >= 0 ? j + 1 : TABS[r].length, 0, item[0]); }
-      }
-    }
-  },
+  nav(role, page) { this.navPages.push({ short: "", icon: "layers", ...page, roles: role === "*" ? ["*"] : [].concat(role) }); },
 };
 const ExtSlot = {
   props: ["name"],

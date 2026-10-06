@@ -398,7 +398,7 @@
     template: `<a class="entry-chip" v-if="ok" @click="go('conceal')"><ic n="file"></ic> 隐蔽验收<span class="chip orange" v-if="n">{{ n }} 份待补</span></a>`,
     data: () => ({ ok: false, n: 0 }),
     async mounted() {
-      if (roleOf() !== "tech") return;
+      if (roleOf() !== "tech" || !featOn("conceal")) return;
       this.ok = true;
       try { const l = await GET("/api/conceal", { quiet: true }); this.n = l.counts.draft + l.counts.rejected; } catch (_) { /* 入口照常显示 */ }
     },
@@ -414,14 +414,13 @@
     data: () => ({ rows: [], chip: ST_CHIP }),
     computed: { part() { return store.route.params.part || ""; }, okCount() { return this.rows.filter((r) => ["ready", "submitted", "passed"].includes(r.status)).length; } },
     async mounted() {
-      if (!this.part || !canRead()) return;
+      if (!this.part || !canRead() || !featOn("conceal")) return;
       try { this.rows = (await GET("/api/conceal?part=" + enc(this.part), { quiet: true })).records; } catch (_) { this.rows = []; }
     },
     methods: { go, enc },
   };
 
   EXT.route("conceal", ConcealPage);
-  EXT.nav("tech", ["conceal", "📑", "隐蔽验收"], { group: 0, after: "home" });
   EXT.slot("top:logs", CcTechCard, { order: 20, id: "conceal" });
   EXT.slot("bottom:sites", CcPartSection);
 })();

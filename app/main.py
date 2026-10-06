@@ -28,6 +28,7 @@ from .services import ai_trace
 from .services import alerts as alert_svc
 from .services import brief as brief_svc
 from .services import feed as feed_svc
+from .services import features as feat_svc
 from .services import findings as find_svc
 from .services import output as output_svc
 from .services import progress_agent
@@ -217,7 +218,7 @@ def me(user=Depends(current_user), conn=Depends(db)):
     imp = p6_svc.current_import(conn, user["project_id"])
     projects = all_(conn, "SELECT id, name, code FROM projects ORDER BY id") if user["role"] in ("admin", "leader") else []
     return {"user": public_user(user), "can": roles_mod.caps_of(user["role"]), "home": ROLES[user["role"]]["home"],
-            "project": {**project, "config": loads(project["config_json"], {})} if project else None,
+            "project": {**project, "config": loads(project["config_json"], {}), "features": feat_svc.flags_from_cfg(loads(project["config_json"], {}))} if project else None,
             "projects": projects,
             "ai": provider_status(), "unread": unread, "version": VERSION, "today": date.today().isoformat(),
             "p6": {"file": imp["file_name"], "data_date": imp["data_date"], "activities": imp["activity_count"]} if imp else None}
@@ -306,6 +307,7 @@ class ProjectIn(BaseModel):
     cadence: str | None = None
     daily_log: bool | None = None
     social_enabled: bool | None = None
+    features: dict[str, bool] | None = None   # 增强能力的启用/隐藏；只认 services/features.py 里的键
 
 
 @app.put("/api/project")
@@ -321,9 +323,18 @@ def update_project(body: ProjectIn, user=Depends(admin), conn=Depends(db)):
         cfg["daily_log"] = body.daily_log
     if body.social_enabled is not None:
         cfg["social_enabled"] = body.social_enabled
+    if body.features is not None:
+        feat_svc.merge(cfg, body.features)
     conn.execute("UPDATE projects SET name=?, config_json=? WHERE id=?", (body.name.strip() or p["name"], dumps(cfg), p["id"]))
     audit(conn, user["id"], "project.update", f"project:{p['id']}", dumps(cfg))
-    return {"ok": True, "thresholds": prog_svc.thresholds(conn, p["id"])}
+    return {"ok": True, "thresholds": prog_svc.thresholds(conn, p["id"]), "features": feat_svc.flags_from_cfg(cfg)}
+
+
+@app.get("/api/project/features")
+def get_features(user=Depends(current_user), conn=Depends(db)):
+    """增强能力开关（默认全部启用）：项目设置页读取；隐藏只影响导航入口与首页待办/提醒来源，旧路由仍可直达。"""
+    fl = feat_svc.flags(conn, user["project_id"])
+    return [{"key": k, "name": n, "desc": d, "enabled": fl[k]} for k, n, d in feat_svc.FEATURES]
 
 
 @app.get("/api/project/thresholds")

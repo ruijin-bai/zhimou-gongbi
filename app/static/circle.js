@@ -59,7 +59,7 @@ const CircleFeed = {
       <button class="btn ghost sm" v-if="social && canWrite && p.kind !== 'repost'" @click="repostOpen = repostOpen === p.key ? '' : p.key"><ic n="send"></ic> 转发<template v-if="p.reposts"> {{ p.reposts }}</template></button>
       <button class="btn ghost sm" v-if="social && p.article" @click="openReader(p.key)"><ic n="book"></ic> 阅读</button>
       <button class="btn ghost sm" v-if="social && canWrite && p.author.id && !p.author.mine && !p.author.agent" @click="openDm(p.author.id, p.key)"><ic n="message"></ic> 私信</button>
-      <button class="btn ghost sm" v-if="RELAY_KINDS.includes(p.kind)" @click="toggleRelay(p)"><ic n="link"></ic> 智能体接力 {{ relayOpen[p.key] ? '▴' : '▾' }}</button>
+      <button class="btn ghost sm" v-if="agentOn && RELAY_KINDS.includes(p.kind)" @click="toggleRelay(p)"><ic n="link"></ic> 智能体接力 {{ relayOpen[p.key] ? '▴' : '▾' }}</button>
       <div class="grow"></div><a class="small" v-if="p.link" @click="go(p.link.route, p.link.params)">查看详情 →</a></div>
     <repost-box v-if="social && repostOpen === p.key" :post="p" @cancel="repostOpen = ''" @done="onReposted"></repost-box>
     <div class="relay" v-if="relayOpen[p.key]"><div v-if="!relay[p.key]" class="tiny muted">加载中</div>
@@ -86,9 +86,9 @@ const CircleFeed = {
           <span class="tiny muted">{{ ago(c.time) }}</span><a class="tiny" v-if="canWrite" @click="reply(p, c)"> 回复</a>
           <a class="tiny" v-if="social && meta.can_publish" @click="feature(p, c)"> {{ c.featured ? '取消精选' : '设为精选' }}</a><a class="tiny" v-if="c.mine" @click="delCmt(p, c)"> 删除</a></template></div>
       <div class="reply-chip" v-if="cmt === p.key && replyTo && replyTo.key === p.key">回复 {{ replyTo.name }} <a @click="replyTo = null">✕</a></div>
-      <div class="row mt" v-if="cmt === p.key"><input class="in grow" v-model="draft" maxlength="300" :placeholder="replyTo && replyTo.key === p.key ? '回复 ' + replyTo.name : ASK_HINT" @keyup.enter="send(p)" ref="cin">
+      <div class="row mt" v-if="cmt === p.key"><input class="in grow" v-model="draft" maxlength="300" :placeholder="replyTo && replyTo.key === p.key ? '回复 ' + replyTo.name : (agentOn ? ASK_HINT : '输入评论')" @keyup.enter="send(p)" ref="cin">
         <mention-btn @pick="addAt"></mention-btn>
-        <button class="btn sm" title="向工笔提问" @click="askMention">@工笔</button>
+        <button class="btn sm" v-if="agentOn" title="向工笔提问" @click="askMention">@工笔</button>
         <button class="btn primary sm" :disabled="!draft.trim() || busy" @click="send(p)">{{ isAsk ? '提问' : '发送' }}</button></div>
       <div class="tiny muted ag-tip" v-if="cmt === p.key && isAsk">{{ asking ? '工笔检索记录中' : askTip }}</div></div>
   </article>
@@ -109,7 +109,9 @@ const CircleFeed = {
     canWrite() { return !["leader", "admin"].includes(roleOf()); },
     // 社交层（关注/收藏/转发/私信/划重点）默认关闭，管理员在“项目与规则”开启；点赞、评论、Agent 点评、公告不受影响
     social() { const p = store.me && store.me.project; return !!(p && p.config && p.config.social_enabled); },
-    views() { return this.social ? this.VIEWS : this.VIEWS.filter((v) => v[0] === "" || v[0] === "ai"); },  // AI精选对所有人可见，不受社交层开关影响
+    // 项目设置里隐藏“现场圈 Agent”后：不显示 Agent 点评、接力时间线、AI精选与 @工笔（动态、点赞、评论、公告照旧）
+    agentOn() { return featOn("circle_agent"); },
+    views() { return (this.social ? this.VIEWS : this.VIEWS.filter((v) => v[0] === "" || v[0] === "ai")).filter((v) => v[0] !== "ai" || this.agentOn); },  // AI精选对所有人可见，不受社交层开关影响
     mine() { return this.view === "mine"; },
     emptyText() {
       return this.place ? "这个地点暂时没有其他动态" : this.view === "mine" ? "暂无我发布的内容" : this.view === "follow" ? "还没有关注的人发布内容，点头像可以关注同事"
@@ -117,10 +119,10 @@ const CircleFeed = {
         : this.view === "ai" ? "暂无精选：只有出现已闭环整改、已派单的高/中风险隐患或低风险周确认时才会挑选" : "暂无发布内容";
     },
     canRead() { return roleOf() !== "admin"; },
-    isAsk() { return this.draft.trim().startsWith("@工笔"); },
+    isAsk() { return this.agentOn && this.draft.trim().startsWith("@工笔"); },
     askTip() { return isSubOrg() ? "工笔仅依据本动态可见内容回答，并标注依据。" : "工笔查询项目记录并标注出处；回答仅港湾岗位可见。"; },
   },
-  created() { this.seen = new Set(); this.sentRead = new Set(); },
+  created() { this.seen = new Set(); this.sentRead = new Set(); if (!this.agentOn && this.view === "ai") this.view = ""; },
   async mounted() {
     try { this.meta = await GET("/api/circle/meta"); } catch (_) { /* 取不到就不显示发布入口 */ }
     await this.load();
@@ -133,13 +135,15 @@ const CircleFeed = {
     go, ago, geoText,
     async load(quiet) {
       if (!quiet) this.busy = true;
-      try { this.d = await GET(`/api/feed?limit=20${this.qs()}`); this.posts = this.d.posts; window.__circlePosts = this.posts; }
+      try { this.d = await GET(`/api/feed?limit=20${this.qs()}`); this.posts = this.hideAgent(this.d.posts); window.__circlePosts = this.posts; }
       catch (e) { if (!quiet) toast(e.message, true); } finally { this.busy = false; }
       this.afterLoad();
     },
     // 新动态：后台补 Agent 同事点评（不挡页面）、公告记已读
     afterLoad() { this.review(0); this.markNotices(); },
+    hideAgent(ps) { if (!this.agentOn) ps.forEach((p) => { p.comments = p.comments.filter((c) => !c.agent); p.ai_pick = null; }); return ps; },
     async review(round) {
+      if (!this.agentOn) return;
       const keys = this.posts.filter((p) => this.RELAY_KINDS.includes(p.kind) && !this.seen.has(p.key)).map((p) => p.key).slice(0, 30);
       if (!keys.length || round > 4) return;
       keys.forEach((k) => this.seen.add(k));
@@ -188,7 +192,7 @@ const CircleFeed = {
     },
     async more() {
       this.busy = true;
-      try { const r = await GET(`/api/feed?limit=20&before=${encodeURIComponent(this.d.next)}${this.qs()}`); this.posts = this.posts.concat(r.posts); this.d = { ...this.d, next: r.next }; }
+      try { const r = await GET(`/api/feed?limit=20&before=${encodeURIComponent(this.d.next)}${this.qs()}`); this.posts = this.posts.concat(this.hideAgent(r.posts)); this.d = { ...this.d, next: r.next }; }
       catch (e) { toast(e.message, true); } finally { this.busy = false; }
       this.afterLoad();
     },

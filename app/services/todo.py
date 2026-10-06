@@ -18,6 +18,7 @@ from datetime import date, timedelta
 from .. import roles as R
 from ..db import all_, loads, one
 from . import brief as brief_svc
+from . import features as feat_svc
 from . import findings as find_svc
 from . import p6, role_views
 
@@ -43,6 +44,10 @@ class Ctx:
         self.iso = self.today.isoformat()
         self._users: dict[int, dict] | None = None
         self._cand_ids: set[int] = set()
+        self.features = feat_svc.flags(conn, self.pid)      # 项目设置里隐藏的增强能力：其待办来源不出条目
+
+    def feat(self, key: str) -> bool:
+        return self.features.get(key, True)
 
     @property
     def users(self) -> dict[int, dict]:
@@ -376,22 +381,22 @@ def src_site_quality(c: Ctx) -> list[dict]:
         from . import conceal as conceal_svc
         from . import tickets as tickets_svc
         if c.role in ("eng_sup", "manager"):
-            r = tickets_svc.risks(c.conn, c.user)
+            r = tickets_svc.risks(c.conn, c.user) if c.feat("tickets") else {"items": []}
             pri = [i for i in r["items"] if i["level"] != "low"][:3] or [i for i in r["items"]][:1]
             for i in pri:
                 out.append(item("ticket_risk", f"{i['kind']}:{i.get('ref_id', '')}:{len(out)}", "quality", i["title"], (i["detail"] or "系统记录疑点，须人工核实")[:140],
                                 tickets_svc.KIND_NAME.get(i["kind"], "疑点"), tone="red" if i["level"] == "high" else "orange", label="查看", route="tickets?tab=alerts", ai=True))
-            g = conceal_svc.gaps(c.conn, c.user)
+            g = conceal_svc.gaps(c.conn, c.user) if c.feat("conceal") else {"gaps": []}
             if g["gaps"]:
                 out.append(item("conceal_gap", "all", "quality", f"{len(g['gaps'])} 项已开工作业疑似缺验收资料",
                                 "P6 状态与系统记录比对：" + "；".join(f"{x['part']} {x['template_name']}" for x in g["gaps"][:3]) + (" 等" if len(g["gaps"]) > 3 else ""),
                                 "疑似缺资料", tone="orange", label="查看缺项", route="conceal?tab=gaps", ai=True))
         elif c.role == "tech":
-            r = tickets_svc.risks(c.conn, c.user)
+            r = tickets_svc.risks(c.conn, c.user) if c.feat("tickets") else {"pending_tickets": 0}
             if r["pending_tickets"]:
                 out.append(item("ticket_pending", "all", "quality", f"{r['pending_tickets']} 张票据待确认", "拍下的混凝土小票/进场单识别成草稿，确认后才计入累计", "待确认", tone="blue", label="去确认",
                                 route="tickets", ai=True))
-            l = conceal_svc.list_records(c.conn, c.user)
+            l = conceal_svc.list_records(c.conn, c.user) if c.feat("conceal") else {"counts": {}}
             n = l["counts"].get("draft", 0) + l["counts"].get("rejected", 0)
             if n:
                 out.append(item("conceal_todo", "all", "quality", f"{n} 份隐蔽验收记录待补", "草稿或被监理退回的验收记录，补齐后报验", "待补", tone="orange", label="去补齐", route="conceal"))
@@ -464,6 +469,10 @@ SOURCES: dict[str, list] = {
     "safety_sup": [src_candidates, src_safety_board, src_quick, src_meetings],
     "manager": [src_candidates, src_decisions, src_gate, src_site_quality, src_reports, src_quick, src_meetings],
 }
+
+
+# 来源函数 → 所属的增强能力开关；关闭后该来源不出条目（src_site_quality 同时含材料与资料，在函数内分别判断）
+SOURCE_FEATURE = {"src_gate": "gate", "src_meetings": "cmd", "src_quick": "qr"}
 
 
 def _sort_key(c: Ctx, order: dict[str, int]):
@@ -568,7 +577,7 @@ def _empty(c: Ctx) -> dict:
     if c.role == "tech":
         return {"title": "暂无待办", "hint": "可以先说一句、拍一张，记下今天的现场情况；每周确认一次进度即可。", "actions": [{"label": "记一条随手记", "focus": "note"}]}
     if c.role == "sub_safety":
-        return {"title": "暂无待办", "hint": "现场巡查发现隐患，随手拍一张，AI 识别后在这里等你确认。", "actions": [{"label": "随手拍隐患", "focus": "snap"}, {"label": "生成部位二维码", "route": "qrcodes"}]}
+        return {"title": "暂无待办", "hint": "现场巡查发现隐患，随手拍一张，AI 识别后在这里等你确认。", "actions": [{"label": "随手拍隐患", "focus": "snap"}] + ([{"label": "生成部位二维码", "route": "qrcodes"}] if c.feat("qr") else [])}
     if not has_plan and R.can(c.role, "progress_ops"):
         return {"title": "暂无待办：还没有 P6 计划", "hint": "导入 P6 导出的 .xer 后，才会有进度预警、放行清单和数据缺口。"
                 + ("" if techs else "现场记录需要先有技术员账号，请系统管理员在“账号与权限”里新增。"), "actions": [{"label": "去导入 P6 计划", "route": "progress?tab=plan"}]}
@@ -589,6 +598,9 @@ def build(conn, user: dict, today: date | None = None) -> dict:
     items: list[dict] = []
     order: dict[str, int] = {}
     for n, fn in enumerate(SOURCES.get(c.role, [])):
+        feat = SOURCE_FEATURE.get(fn.__name__)
+        if feat and not c.feat(feat):
+            continue
         try:
             got = fn(c)
         except Exception:  # noqa: BLE001 — 一个来源出错只记录，不拖垮整张待办

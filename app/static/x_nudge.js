@@ -23,7 +23,7 @@ function nudgeOpenRef(ref) {
 // ---------------------------------------------------------------------------- 首页“需要关注”区条目（原“我的看板”卡）
 // 催办Agent 今日动态：有自动提醒才出条目（没有就不占位）；钉住/订阅的问数各成一条，刷新、取消就地完成。
 async function nudgeFeedItems() {
-  if (!nudgeOk()) return [];
+  if (!nudgeOk() || !featOn("nudge")) return [];
   const [t, pins] = await Promise.all([GET("/api/nudge/today", { quiet: true }).catch(() => null), GET("/api/nudge/pins", { quiet: true }).catch(() => [])]);
   const out = [];
   if (t && t.enabled && t.objects) {

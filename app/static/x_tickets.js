@@ -456,12 +456,11 @@
   // 技术员：材料与砼的完整页面入口放在“记录”页顶部的小标签里，不占首页（首页第一屏是随手记；拍到小票时由随手记归类建议转入草稿）
   const XtTechCard = {
     template: `<a class="entry-chip" v-if="ok" @click="go('tickets')"><ic n="brick"></ic> 材料与砼<span class="chip orange" v-if="n">{{ n }} 张待确认</span></a>`,
-    computed: { ok() { return !!(store.me && store.me.user.role === "tech"); }, n() { return riskState.r ? riskState.r.pending_tickets : 0; } },
+    computed: { ok() { return !!(store.me && store.me.user.role === "tech") && featOn("tickets"); }, n() { return riskState.r ? riskState.r.pending_tickets : 0; } },
     mounted() { if (this.ok) loadRisks(); },
     methods: { go },
   };
 
   EXT.route("tickets", TicketsPage);
-  EXT.nav("tech", ["tickets", "🧱", "材料与砼"], { group: 0, after: "home" });
   EXT.slot("top:logs", XtTechCard, { order: 10, id: "tickets" });
 })();

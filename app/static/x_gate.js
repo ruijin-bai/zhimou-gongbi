@@ -160,5 +160,4 @@
   };
 
   EXT.route("gate", GatePage);
-  EXT.nav("tech", ["gate", "🚦", "放行清单"], { after: "todo" });
 })();

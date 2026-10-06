@@ -468,6 +468,5 @@ const QuickQr = {
   },
 };
 EXT.route("qrcodes", QuickQr);
-EXT.nav("sub_safety", ["qrcodes", "📷", "现场扫码"], { after: "ledger", tab: true });
 
 // 扫码待认领是首页统一待办（/api/todo）的来源之一（有候选隐患的上报以候选条目为准，同一件事只一个入口），这里不再注册首页提示
