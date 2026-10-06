@@ -34,6 +34,15 @@ DM_EDGE, DM_THUMB = 1600, 400
 DM_MAX_UPLOAD = 15 * 1024 * 1024
 
 
+# ============================================================================ 开关
+
+def enabled(conn, project_id: int) -> bool:
+    """社交层（关注、收藏、转发、私信、划重点、精选评论）项目级开关，默认关闭，由系统管理员在“项目与规则”开启。
+    点赞、评论（含回复与 @）、Agent 点评、@工笔问答、公告不受此开关影响。"""
+    p = one(conn, "SELECT config_json FROM projects WHERE id=?", (project_id,))
+    return bool((loads(p["config_json"], {}) if p else {}).get("social_enabled", False))
+
+
 # ============================================================================ 人与可见范围
 
 def can_write(user: dict) -> bool:

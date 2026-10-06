@@ -140,6 +140,15 @@ const OutputPage = {
   },
 };
 
+// 智能体按“替谁做什么”分组展示（只分组，数字全部取自 /api/agents，不改统计口径）
+const AGENT_GROUPS = [
+  { name: "现场记录与资料", does: "把口述和照片整理成日志，审核数据质量，归集验收资料与材料票据，让人只确认有问题的部分。", keys: ["scribe", "dq", "records", "material"] },
+  { name: "安全与质量", does: "盯照片里的隐患、工序的质控点和开工放行条件，发现问题就提醒并跟踪整改。", keys: ["safety", "quality", "gate"] },
+  { name: "进度与产值", does: "判断进度风险、给出赶工方案，建立清单映射并核算产值，数字由系统统计复算。", keys: ["progress", "output"] },
+  { name: "简报与报表", does: "把各智能体的结果汇成每日简报、周报月报，并沉淀部位档案与索赔证据。", keys: ["brief", "report", "archivist"] },
+  { name: "协同与问答", does: "回答有出处的提问，把一句话指令转成派单，按链条催办，并在现场圈里点评和接力。", keys: ["analyst", "dispatch", "chaser", "circle"] },
+];
+
 // 智能体中心
 const AgentsCenter = {
   props: ["compact"],
@@ -147,8 +156,9 @@ const AgentsCenter = {
   <div class="card" v-if="!compact"><h2>AI 渗透率</h2><div class="grid g3">
     <div v-for="(v, k) in d.penetration" :key="k" class="kpi"><div class="v">{{ v.rate === null ? '—' : pct(v.rate) }}</div><div class="l">{{ k }}（{{ v.ai }}/{{ v.n }}）</div></div></div>
     <div class="tiny muted mt">{{ d.definition }}</div></div>
-  <div :class="compact ? 'grid agrid' : 'grid g3 mt'"><div :class="['agent-card', compact ? 'card flat' : 'card']" v-for="a in d.agents" :key="a.key">
-    <div class="row"><span class="ic"><ic :n="a.icon"></ic></span><div class="grow"><b>{{ a.name }}</b><div class="tiny muted">关联模块：{{ a.module }}</div></div></div>
+  <section class="agent-group mt" v-for="g in groups" :key="g.name"><div class="mb"><h2 style="margin-bottom:2px">{{ g.name }}</h2><div class="small muted">{{ g.does }}</div></div>
+  <div :class="compact ? 'grid agrid' : 'grid g3'"><div :class="['agent-card', compact ? 'card flat' : 'card']" v-for="a in g.active" :key="a.key">
+    <div class="row"><span class="ic"><ic :n="a.icon"></ic></span><div class="grow"><b>{{ a.name }}</b></div></div>
     <div :class="['small mt', compact ? 'clamp2' : '']" :title="a.duty">{{ a.duty }}</div>
     <div class="tiny muted mt" v-if="!compact">输入：{{ a.inputs }}<br>输出：{{ a.outputs }}</div>
     <div class="row wrap mt small"><span class="chip blue">调用 {{ a.runs }}</span><span class="chip green" v-if="a.runs">成功 {{ pct(a.ok / a.runs) }}</span>
@@ -159,8 +169,20 @@ const AgentsCenter = {
       <button class="btn primary sm" v-if="compact" @click="$emit('ask', a)"><ic n="message"></ic> 提问</button></div>
     <div class="tiny mt" v-if="!compact && a.feedback && a.feedback.reasons.length"><span class="muted">驳回原因（人填写，出现次数）：</span><span class="reason" v-for="r in a.feedback.reasons" :key="r.text">{{ r.text }} ×{{ r.n }}</span></div>
     <div class="tiny muted mt" v-if="a.last && !compact">最近运行 {{ fmtDT(a.last) }}</div>
-    <button class="btn primary sm mt" v-if="!compact" @click="$emit('ask', a)"><ic n="message"></ic> 提问</button></div></div></div><div v-else class="empty">加载中</div>`,
+    <button class="btn primary sm mt" v-if="!compact" @click="$emit('ask', a)"><ic n="message"></ic> 提问</button></div></div>
+  <details class="agent-idle mt" v-if="g.idle.length"><summary class="small muted">尚未运行（{{ g.idle.length }}）：{{ g.idle.map((a) => a.name).join('、') }}</summary>
+    <div class="grid g3 mt"><div class="card flat" v-for="a in g.idle" :key="a.key"><div class="row"><span class="ic"><ic :n="a.icon"></ic></span><div class="grow"><b>{{ a.name }}</b></div></div>
+      <div class="small mt">{{ a.duty }}</div><button class="btn sm mt" @click="$emit('ask', a)"><ic n="message"></ic> 提问</button></div></div></details></section></div><div v-else class="empty">加载中</div>`,
   data: () => ({ d: null }),
+  computed: {
+    groups() {
+      const by = Object.fromEntries(this.d.agents.map((a) => [a.key, a])), used = new Set();
+      const gs = AGENT_GROUPS.map((g) => ({ name: g.name, does: g.does, list: g.keys.map((k) => { used.add(k); return by[k]; }).filter(Boolean) }));
+      const rest = this.d.agents.filter((a) => !used.has(a.key));
+      if (rest.length) gs.push({ name: "其他", does: "尚未归入上述分组的智能体。", list: rest });
+      return gs.filter((g) => g.list.length).map((g) => ({ ...g, active: g.list.filter((a) => a.runs > 0), idle: g.list.filter((a) => !a.runs) }));
+    },
+  },
   async mounted() { this.d = await GET("/api/agents"); },
   methods: { pct, fmtDT },
 };

@@ -305,6 +305,7 @@ class ProjectIn(BaseModel):
     workdays_per_week: float | None = Field(None, ge=5, le=7)
     cadence: str | None = None
     daily_log: bool | None = None
+    social_enabled: bool | None = None
 
 
 @app.put("/api/project")
@@ -318,6 +319,8 @@ def update_project(body: ProjectIn, user=Depends(admin), conn=Depends(db)):
         cfg["cadence"] = body.cadence
     if body.daily_log is not None:
         cfg["daily_log"] = body.daily_log
+    if body.social_enabled is not None:
+        cfg["social_enabled"] = body.social_enabled
     conn.execute("UPDATE projects SET name=?, config_json=? WHERE id=?", (body.name.strip() or p["name"], dumps(cfg), p["id"]))
     audit(conn, user["id"], "project.update", f"project:{p['id']}", dumps(cfg))
     return {"ok": True, "thresholds": prog_svc.thresholds(conn, p["id"])}

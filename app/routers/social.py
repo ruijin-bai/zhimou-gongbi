@@ -125,6 +125,17 @@ def register(app) -> None:
             raise HTTPException(403, "当前角色只能查看现场动态")
         return user
 
+    def social_on(user: dict = Depends(viewer), conn=Depends(M.db)) -> dict:
+        """社交写操作的总开关：默认关闭，管理员在“项目与规则”开启后才放行。"""
+        if not svc.enabled(conn, user["project_id"]):
+            raise HTTPException(403, "功能未开启：现场圈社交层默认关闭，需系统管理员在“项目与规则”中开启")
+        return user
+
+    def social_write(user: dict = Depends(social_on)) -> dict:
+        if user["role"] == "leader":
+            raise HTTPException(403, "当前角色只能查看现场动态")
+        return user
+
     def guard(fn, *a, **kw):
         try:
             return fn(*a, **kw)
@@ -179,23 +190,25 @@ def register(app) -> None:
 
     @app.get("/api/social/users/{uid}/follows")
     def social_follows(uid: int, type: str = "following", user=Depends(viewer), conn=Depends(M.db)):
+        if not svc.enabled(conn, user["project_id"]):
+            return []
         return guard(svc.follow_list, conn, user, uid, "followers" if type == "followers" else "following")
 
     @app.post("/api/social/follow")
-    def social_follow(body: FollowIn, user=Depends(writer), conn=Depends(M.db)):
+    def social_follow(body: FollowIn, user=Depends(social_write), conn=Depends(M.db)):
         return guard(svc.set_follow, conn, user, body.user_id, body.on)
 
     # ------------------------------------------------------------------ 收藏、转发、精选
     @app.post("/api/social/fav")
-    def social_fav(body: KeyIn, user=Depends(viewer), conn=Depends(M.db)):
+    def social_fav(body: KeyIn, user=Depends(social_on), conn=Depends(M.db)):
         return guard(svc.toggle_fav, conn, user, body.key)
 
     @app.post("/api/social/repost")
-    def social_repost(body: RepostIn, user=Depends(writer), conn=Depends(M.db)):
+    def social_repost(body: RepostIn, user=Depends(social_write), conn=Depends(M.db)):
         return guard(svc.repost, conn, user, body.key, body.text)
 
     @app.post("/api/social/comments/{cid}/feature")
-    def social_feature(cid: int, body: FeatureIn, user=Depends(viewer), conn=Depends(M.db)):
+    def social_feature(cid: int, body: FeatureIn, user=Depends(social_on), conn=Depends(M.db)):
         return guard(svc.feature_comment, conn, user, cid, body.featured)
 
     # ------------------------------------------------------------------ 阅读、总结、划重点
@@ -204,7 +217,7 @@ def register(app) -> None:
         return guard(svc.article, conn, user, key)
 
     @app.post("/api/social/article/summary")
-    def social_summary(body: SummaryIn, bg: BackgroundTasks, user=Depends(viewer), conn=Depends(M.db)):
+    def social_summary(body: SummaryIn, bg: BackgroundTasks, user=Depends(social_on), conn=Depends(M.db)):
         return guard(svc.summarize, conn, user, body.key, body.force, bg)
 
     @app.get("/api/social/article/summary")
@@ -212,47 +225,53 @@ def register(app) -> None:
         return guard(svc.summary_state, conn, user, key)
 
     @app.post("/api/social/highlights")
-    def social_hl_add(body: HighlightIn, user=Depends(viewer), conn=Depends(M.db)):
+    def social_hl_add(body: HighlightIn, user=Depends(social_on), conn=Depends(M.db)):
         return guard(svc.add_highlight, conn, user, body.key, body.para, body.quote, body.note, body.public)
 
     @app.put("/api/social/highlights/{hid}")
-    def social_hl_put(hid: int, body: HighlightPut, user=Depends(viewer), conn=Depends(M.db)):
+    def social_hl_put(hid: int, body: HighlightPut, user=Depends(social_on), conn=Depends(M.db)):
         return guard(svc.set_highlight, conn, user, hid, body.public, body.note)
 
     @app.delete("/api/social/highlights/{hid}")
-    def social_hl_del(hid: int, user=Depends(viewer), conn=Depends(M.db)):
+    def social_hl_del(hid: int, user=Depends(social_on), conn=Depends(M.db)):
         guard(svc.delete_highlight, conn, user, hid)
         return {"ok": True}
 
     @app.get("/api/social/highlights/mine")
     def social_hl_mine(user=Depends(viewer), conn=Depends(M.db)):
+        if not svc.enabled(conn, user["project_id"]):
+            return {"items": []}
         return {"items": svc.my_highlights(conn, user)}
 
     # ------------------------------------------------------------------ 私信（仅会话双方可读；无删除、无撤回、无管理员入口）
     @app.get("/api/social/summary")
     def social_summary_counts(user=Depends(viewer), conn=Depends(M.db)):
+        if not svc.enabled(conn, user["project_id"]):
+            return {"dm_unread": 0}
         return {"dm_unread": svc.dm_unread(conn, user)}
 
     @app.get("/api/social/dm/threads")
     def dm_threads(user=Depends(writer), conn=Depends(M.db)):
+        if not svc.enabled(conn, user["project_id"]):
+            return {"threads": []}
         return {"threads": guard(svc.dm_threads, conn, user)}
 
     @app.get("/api/social/dm/with/{peer}")
-    def dm_with(peer: int, after: int = 0, mark: int = 1, user=Depends(writer), conn=Depends(M.db)):
+    def dm_with(peer: int, after: int = 0, mark: int = 1, user=Depends(social_write), conn=Depends(M.db)):
         return guard(svc.dm_messages, conn, user, peer, after, bool(mark))
 
     @app.post("/api/social/dm/send")
-    def dm_send(body: DmIn, user=Depends(writer), conn=Depends(M.db)):
+    def dm_send(body: DmIn, user=Depends(social_write), conn=Depends(M.db)):
         return guard(svc.dm_send, conn, user, body.to, body.text, body.file_ids, body.ref_key)
 
     @app.post("/api/social/dm/photo")
-    def dm_photo(files: list[UploadFile] = File(...), user=Depends(writer), conn=Depends(M.db)):
+    def dm_photo(files: list[UploadFile] = File(...), user=Depends(social_write), conn=Depends(M.db)):
         if len(files) > 9:
             raise HTTPException(400, "一次最多 9 张")
         return [guard(svc.dm_save_file, conn, user, f.filename or "", f.file.read(svc.DM_MAX_UPLOAD + 1)) for f in files]
 
     @app.get("/api/social/dm/files/{fid}/{which}")
-    def dm_file(fid: int, which: str, user=Depends(writer), conn=Depends(M.db)):
+    def dm_file(fid: int, which: str, user=Depends(social_write), conn=Depends(M.db)):
         path = svc.dm_file_path(conn, user, fid, "thumb" if which == "thumb" else "file")
         if not path:
             raise HTTPException(404, "照片不存在")

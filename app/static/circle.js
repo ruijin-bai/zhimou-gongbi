@@ -16,15 +16,15 @@ function ago(iso) {
 const CircleFeed = {
   template: `<div class="circle"><div class="row between wrap mb"><div><h1>现场圈</h1>
       <div class="tiny muted" v-if="d">{{ d.scope }} · 现场发布自动汇集</div></div>
-    <div class="row wrap"><div class="seg"><button v-for="v in VIEWS" :key="v[0]" :class="{on: view === v[0]}" @click="setView(v[0])">{{ v[1] }}</button></div>
-      <button class="btn sm" v-if="canWrite" @click="openDm()"><ic n="message"></ic> 私信<span class="badge-dot" v-if="dmUnread">{{ dmUnread }}</span></button>
+    <div class="row wrap"><div class="seg"><button v-for="v in views" :key="v[0]" :class="{on: view === v[0]}" @click="setView(v[0])">{{ v[1] }}</button></div>
+      <button class="btn sm" v-if="social && canWrite" @click="openDm()"><ic n="message"></ic> 私信<span class="badge-dot" v-if="dmUnread">{{ dmUnread }}</span></button>
       <button class="btn sm" v-if="meta.can_publish" @click="compose = !compose"><ic n="megaphone"></ic> 发公告</button>
       <button class="btn sm" v-if="meta.can_honor" :disabled="busy" @click="honorNow"><ic n="award"></ic> 评选本周光荣榜</button>
       <button class="btn sm" :disabled="busy" @click="load()">刷新</button></div></div>
   <notice-composer v-if="compose && meta.can_publish" :companies="meta.companies" @done="onPublished" @cancel="compose = false"></notice-composer>
   <div class="place-chip chip blue" v-if="place"><ic n="map-pin"></ic> 同地点：{{ place.label }} <a @click="clearPlace">✕ 返回全部</a></div>
-  <div class="seg mb" v-if="view === 'fav'"><button :class="{on: favTab === 'posts'}" @click="favTab = 'posts'">收藏的动态</button><button :class="{on: favTab === 'hl'}" @click="favTab = 'hl'">我的重点</button></div>
-  <my-highlights v-if="view === 'fav' && favTab === 'hl'" @open="openReader"></my-highlights>
+  <div class="seg mb" v-if="social && view === 'fav'"><button :class="{on: favTab === 'posts'}" @click="favTab = 'posts'">收藏的动态</button><button :class="{on: favTab === 'hl'}" @click="favTab = 'hl'">我的重点</button></div>
+  <my-highlights v-if="social && view === 'fav' && favTab === 'hl'" @open="openReader"></my-highlights>
   <div v-else-if="!d" class="empty card">加载中</div>
   <template v-else>
   <article :class="['card', 'post', 'k-' + p.kind, p.pinned ? 'pinned' : '']" v-for="p in posts" :key="p.key">
@@ -61,13 +61,13 @@ const CircleFeed = {
       <div class="tiny muted" v-if="p.ai[0].reason">复核：{{ p.ai[0].reason }}</div></div>
     <div class="row post-ops"><button :class="['btn', 'ghost', 'sm', p.likes.me ? 'liked' : '']" :disabled="!canWrite" @click="like(p)"><ic n="heart"></ic> 赞<template v-if="p.likes.n"> {{ p.likes.n }}</template></button>
       <button class="btn ghost sm" :disabled="!canWrite" @click="openCmt(p)"><ic n="message"></ic> 评论<template v-if="p.comments.length"> {{ p.comments.length }}</template></button>
-      <button :class="['btn', 'ghost', 'sm', p.fav && p.fav.me ? 'faved' : '']" @click="fav(p)"><ic n="pin"></ic> {{ p.fav && p.fav.me ? '已收藏' : '收藏' }}</button>
-      <button class="btn ghost sm" v-if="canWrite && p.kind !== 'repost'" @click="repostOpen = repostOpen === p.key ? '' : p.key"><ic n="send"></ic> 转发<template v-if="p.reposts"> {{ p.reposts }}</template></button>
-      <button class="btn ghost sm" v-if="p.article" @click="openReader(p.key)"><ic n="book"></ic> 阅读</button>
-      <button class="btn ghost sm" v-if="canWrite && p.author.id && !p.author.mine && !p.author.agent" @click="openDm(p.author.id, p.key)"><ic n="message"></ic> 私信</button>
+      <button v-if="social" :class="['btn', 'ghost', 'sm', p.fav && p.fav.me ? 'faved' : '']" @click="fav(p)"><ic n="pin"></ic> {{ p.fav && p.fav.me ? '已收藏' : '收藏' }}</button>
+      <button class="btn ghost sm" v-if="social && canWrite && p.kind !== 'repost'" @click="repostOpen = repostOpen === p.key ? '' : p.key"><ic n="send"></ic> 转发<template v-if="p.reposts"> {{ p.reposts }}</template></button>
+      <button class="btn ghost sm" v-if="social && p.article" @click="openReader(p.key)"><ic n="book"></ic> 阅读</button>
+      <button class="btn ghost sm" v-if="social && canWrite && p.author.id && !p.author.mine && !p.author.agent" @click="openDm(p.author.id, p.key)"><ic n="message"></ic> 私信</button>
       <button class="btn ghost sm" v-if="RELAY_KINDS.includes(p.kind)" @click="toggleRelay(p)"><ic n="link"></ic> 智能体接力 {{ relayOpen[p.key] ? '▴' : '▾' }}</button>
       <div class="grow"></div><a class="small" v-if="p.link" @click="go(p.link.route, p.link.params)">查看详情 →</a></div>
-    <repost-box v-if="repostOpen === p.key" :post="p" @cancel="repostOpen = ''" @done="onReposted"></repost-box>
+    <repost-box v-if="social && repostOpen === p.key" :post="p" @cancel="repostOpen = ''" @done="onReposted"></repost-box>
     <div class="relay" v-if="relayOpen[p.key]"><div v-if="!relay[p.key]" class="tiny muted">加载中</div>
       <div v-else-if="!relay[p.key].length" class="tiny muted">暂无智能体处理记录</div>
       <ol class="relay-steps" v-else><li v-for="(st, i) in relay[p.key]" :key="i"><span class="rl-ic"><ic :n="st.icon"></ic></span>
@@ -90,7 +90,7 @@ const CircleFeed = {
         <template v-else><span class="chip orange" v-if="c.featured">精选</span> <b>{{ c.name }}</b><span class="tiny muted">（{{ c.role_name }}）</span><span class="cm-re" v-if="c.reply_to"> 回复 <b>{{ c.reply_to.name }}</b></span>：
           <span class="cm-quote" v-if="c.quote">「{{ c.quote }}」</span><template v-for="(sg, i) in atParts(c.text)" :key="i"><b v-if="sg.at" class="at">{{ sg.t }}</b><template v-else>{{ sg.t }}</template></template>
           <span class="tiny muted">{{ ago(c.time) }}</span><a class="tiny" v-if="canWrite" @click="reply(p, c)"> 回复</a>
-          <a class="tiny" v-if="meta.can_publish" @click="feature(p, c)"> {{ c.featured ? '取消精选' : '设为精选' }}</a><a class="tiny" v-if="c.mine" @click="delCmt(p, c)"> 删除</a></template></div>
+          <a class="tiny" v-if="social && meta.can_publish" @click="feature(p, c)"> {{ c.featured ? '取消精选' : '设为精选' }}</a><a class="tiny" v-if="c.mine" @click="delCmt(p, c)"> 删除</a></template></div>
       <div class="reply-chip" v-if="cmt === p.key && replyTo && replyTo.key === p.key">回复 {{ replyTo.name }} <a @click="replyTo = null">✕</a></div>
       <div class="row mt" v-if="cmt === p.key"><input class="in grow" v-model="draft" maxlength="300" :placeholder="replyTo && replyTo.key === p.key ? '回复 ' + replyTo.name : ASK_HINT" @keyup.enter="send(p)" ref="cin">
         <mention-btn @pick="addAt"></mention-btn>
@@ -101,9 +101,9 @@ const CircleFeed = {
   <div class="empty card" v-if="!posts.length">{{ emptyText }}</div>
   <div class="row mt" style="justify-content:center" v-if="d.next"><button class="btn" :disabled="busy" @click="more">{{ busy ? '加载中' : '加载更早动态' }}</button></div>
   </template>
-  <profile-panel v-if="drawer && drawer.type === 'profile'" :uid="drawer.id" @close="drawer = null" @dm="(id) => openDm(id)" @place="applyPlace" @open="load(true)"></profile-panel>
-  <dm-panel v-if="drawer && drawer.type === 'dm'" :peer="drawer.id" :ref-key="drawer.ref" @close="closeDm" @unread="onUnread"></dm-panel>
-  <reader-panel v-if="drawer && drawer.type === 'reader'" :post-key="drawer.key" @close="drawer = null" @changed="load(true)"></reader-panel>
+  <profile-panel v-if="drawer && drawer.type === 'profile'" :uid="drawer.id" :social="social" @close="drawer = null" @dm="(id) => openDm(id)" @place="applyPlace" @open="load(true)"></profile-panel>
+  <dm-panel v-if="social && drawer && drawer.type === 'dm'" :peer="drawer.id" :ref-key="drawer.ref" @close="closeDm" @unread="onUnread"></dm-panel>
+  <reader-panel v-if="social && drawer && drawer.type === 'reader'" :post-key="drawer.key" @close="drawer = null" @changed="load(true)"></reader-panel>
   </div>`,
   data: () => ({ d: null, posts: [], view: "", place: null, favTab: "posts", repostOpen: "", replyTo: null, drawer: null, dmUnread: 0,
     VIEWS: [["", "全部"], ["follow", "关注"], ["mine", "我发的"], ["fav", "收藏"]], busy: false, cmt: "", draft: "", store, LEVEL_F, timer: null,
@@ -113,6 +113,9 @@ const CircleFeed = {
     FSTATUS: { open: "待整改", rectifying: "待复核", resolved: "已闭环", rejected: "复核未通过", dismissed: "已忽略" } }),
   computed: {
     canWrite() { return !["leader", "admin"].includes(roleOf()); },
+    // 社交层（关注/收藏/转发/私信/划重点）默认关闭，管理员在“项目与规则”开启；点赞、评论、Agent 点评、公告不受影响
+    social() { const p = store.me && store.me.project; return !!(p && p.config && p.config.social_enabled); },
+    views() { return this.social ? this.VIEWS : this.VIEWS.slice(0, 1); },
     mine() { return this.view === "mine"; },
     emptyText() {
       return this.place ? "这个地点暂时没有其他动态" : this.view === "mine" ? "暂无我发布的内容" : this.view === "follow" ? "还没有关注的人发布内容，点头像可以关注同事"
@@ -126,7 +129,7 @@ const CircleFeed = {
   async mounted() {
     try { this.meta = await GET("/api/circle/meta"); } catch (_) { /* 取不到就不显示发布入口 */ }
     await this.load();
-    this.pollDm(); this.dmTimer = setInterval(() => { if (!document.hidden) this.pollDm(); }, 30000);
+    if (this.social) { this.pollDm(); this.dmTimer = setInterval(() => { if (!document.hidden) this.pollDm(); }, 30000); }
     // 安全Agent 识别、他人新发布与评论需要自动出现；正在评论或已翻页时不整页刷新，免得打断
     this.timer = setInterval(() => { if (!document.hidden && !this.cmt && this.posts.length <= 20) this.load(true); }, 30000);
   },
@@ -215,7 +218,7 @@ const CircleFeed = {
     openDm(id, ref) { this.drawer = { type: "dm", id: id || null, ref: ref || null }; },
     closeDm() { this.drawer = null; this.pollDm(); },
     onUnread(n) { if (n !== null) this.dmUnread = n; else this.pollDm(); },
-    async pollDm() { if (!this.canWrite) return; try { this.dmUnread = (await GET("/api/social/summary")).dm_unread; } catch (_) { /* 未读数拿不到不打扰 */ } },
+    async pollDm() { if (!this.social || !this.canWrite) return; try { this.dmUnread = (await GET("/api/social/summary")).dm_unread; } catch (_) { /* 未读数拿不到不打扰 */ } },
     openReader(key) { this.drawer = { type: "reader", key }; },
     async fav(p) { try { p.fav = await POST("/api/social/fav", { key: p.key }); if (this.view === "fav" && !p.fav.me) this.posts = this.posts.filter((x) => x.key !== p.key); } catch (e) { toast(e.message, true); } },
     onReposted() { this.repostOpen = ""; this.load(true); },
