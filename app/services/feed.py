@@ -235,7 +235,8 @@ def _post(conn, user, raw: dict, people: dict[int, dict], hazards: dict[int, lis
         hz = [h for mid in raw["media"] for h in hazards.get(mid, [])]
         st = raw["safety"]
         if hz:
-            base["ai"] = [{"id": h["id"], "level": h["level"], "title": h["title"], "status": h["status"]} for h in hz]
+            base["ai"] = [{"id": h["id"], "level": h["level"], "title": h["title"], "status": h["status"],
+                           "candidate": h["confirmed_at"] is None and h["status"] == "open"} for h in hz]  # 候选：AI 识别、待安全员确认
             base["text"] = f"拍了 {len(raw['media'])} 张现场照片，安全Agent 识别出 {len(hz)} 处隐患。"
         elif any(s in ("pending",) for s in st):
             base["text"] = f"拍了 {len(raw['media'])} 张现场照片，安全Agent 识别中…"
@@ -286,7 +287,7 @@ def _hazard_map(conn, user, raws: list[dict]) -> dict[int, list[dict]]:
     snap_media = [m for r in raws if r["kind"] == "snap" for m in r["media"]]
     hazards: dict[int, list[dict]] = defaultdict(list)
     if snap_media:
-        for f in all_(conn, f"SELECT id, level, title, status, ref_id FROM findings WHERE project_id=? AND ref_type='media' AND agent='safety' "
+        for f in all_(conn, f"SELECT id, level, title, status, ref_id, confirmed_at FROM findings WHERE project_id=? AND ref_type='media' AND agent='safety' "
                             f"AND ref_id IN ({_in(snap_media)}) ORDER BY id", [user["project_id"], *snap_media]):
             hazards[f["ref_id"]].append(f)
     return hazards

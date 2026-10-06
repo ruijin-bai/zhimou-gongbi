@@ -173,7 +173,7 @@ const TechLog = {
 
   <template v-if="log.has_ai_draft || !editable">
     <div class="card mt" v-if="log.hazards && log.hazards.length"><h2><ic n="helmet"></ic> 照片识别隐患 {{ log.hazards.length }} 项</h2>
-      <div class="readrow" v-for="h in log.hazards" :key="h.id" @click="go('finding', {id: h.id})" style="cursor:pointer"><span :class="['chip', LEVEL_F[h.level]]">{{ h.level_name }}</span> {{ h.title }}</div></div>
+      <div class="readrow" v-for="h in log.hazards" :key="h.id" @click="go('finding', {id: h.id})" style="cursor:pointer"><span :class="['chip', LEVEL_F[h.level]]">{{ h.level_name }}</span><span class="chip orange" v-if="h.candidate">候选</span> {{ h.title }}</div></div>
     <div class="card mt"><div class="row between"><h2>日志预览</h2><button class="btn sm" v-if="editable" @click="toggleEdit">{{ editing ? '完成修改' : '修改' }}</button></div>
       <div class="small mt"><b>{{ c.summary }}</b></div>
       <div v-for="sec in SECTIONS" :key="sec.key" class="sec" v-show="(c[sec.key] || []).length || editing">
@@ -380,15 +380,16 @@ const AssignBox = {
 };
 
 const FindingDetail = {
-  components: { AssignBox },
+  components: { AssignBox, CandidateBox },
   props: ["id"],
   template: `<div v-if="f"><div class="row mb"><a @click="back">← 返回</a></div>
   <div class="card"><div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.agent_name }}</span>
-      <span class="chip">{{ f.status_name }}</span><span class="tiny muted">S{{ f.id }} · {{ fmtDT(f.created_at) }}</span></div>
+      <span :class="['chip', f.candidate ? 'orange' : '']">{{ f.status_name }}</span><span class="tiny muted">S{{ f.id }} · {{ fmtDT(f.created_at) }}</span></div>
     <h2 class="mt">{{ f.title }}</h2>
+    <candidate-box v-if="f.candidate" :f="f" :thumb="false" @changed="load"></candidate-box>
     <div class="small" v-if="f.body.source === '扫码'">来源：<ic n="camera"></ic> 扫码上报<span v-if="f.body.reporter">（{{ f.body.reporter }}）</span> · 回执 {{ f.body.receipt }}<span v-if="f.body.report_note"> · 说明：{{ f.body.report_note }}</span></div>
-    <div class="small" v-if="f.body.measure">整改措施：{{ f.body.measure }}</div><div class="small muted" v-if="f.body.basis">依据：{{ f.body.basis }}</div>
-    <div class="small" v-if="f.assignee">责任人：{{ f.assignee }} · 期限 {{ f.due_date }} <b v-if="f.overdue" style="color:var(--red)">已超期</b></div>
+    <div class="small" v-if="f.body.measure && !f.candidate">整改措施：{{ f.body.measure }}</div><div class="small muted" v-if="f.body.basis && !f.candidate">依据：{{ f.body.basis }}</div>
+    <div class="small" v-if="f.assignee && !f.candidate">责任人：{{ f.assignee }} · 期限 {{ f.due_date }} <b v-if="f.overdue" style="color:var(--red)">已超期</b></div>
     <div v-if="f.body.points"><div class="small mt" v-for="(p, i) in f.body.points" :key="i"><ic n="square"></ic> [{{ p.stage }}] {{ p.item }} <span class="muted">（{{ p.record }}）</span></div></div>
     <div v-if="f.body.checks"><div class="small mt" v-for="(c, i) in f.body.checks" :key="i">· {{ c.message }}</div></div>
     <a v-if="f.ref_type === 'log' && !isSubOrg()" class="small" @click="go('log', {id: f.ref_id})">查看日志 L{{ f.ref_id }} →</a>
@@ -398,7 +399,7 @@ const FindingDetail = {
     <div class="ai-box mt" v-if="f.verify"><div class="hd">安全智能体整改复核</div>
       <b><template v-if="f.verify.resolved === true"><ic n="check"></ic> 已消除</template><template v-else-if="f.verify.resolved === false"><ic n="x"></ic> 未消除</template><template v-else>待人工复核</template></b>
       <div class="small">{{ f.verify.reason }}</div><div class="small" v-if="f.verify.remaining">仍存在：{{ f.verify.remaining }}</div></div>
-    <div class="row wrap mt" v-if="!isLeader()">
+    <div class="row wrap mt" v-if="!isLeader() && !f.candidate">
       <button class="btn ai" v-if="canRectify" :disabled="busy" @click="rectify"><ic n="camera"></ic> 拍整改照片</button>
       <button class="btn primary" v-if="f.status !== 'resolved' && canClose" @click="setStatus('resolved')">{{ f.agent === 'safety' ? '人工确认闭环' : '已完成' }}</button>
       <button class="btn" v-if="f.status === 'rectifying' && canJudge" @click="setStatus('open', true)">退回重改</button>
@@ -411,11 +412,11 @@ const FindingDetail = {
     <div class="small muted mt" v-if="f.feedback_note">处理说明：{{ f.feedback_note }}</div></div></div>`,
   data: () => ({ f: null, busy: false, store, LEVEL_F }),
   computed: {
-    active() { return ["open", "rectifying", "rejected"].includes(this.f.status); },
+    active() { return ["open", "rectifying", "rejected"].includes(this.f.status) && !this.f.candidate; },
     // 安全事项由安全主管确认，质量/数据事项由工程主管确认；分包单位只提交整改
     canJudge() { return can(this.f.agent === "safety" ? "site_safety" : "site_quality"); },
     canClose() { return this.f.agent === "safety" ? can("site_safety") : (can("site_quality") || isSubOrg()); },
-    canRectify() { return this.f.agent === "safety" && ["open", "rejected"].includes(this.f.status) && (isSubOrg() || can("site_safety")); },
+    canRectify() { return this.f.agent === "safety" && !this.f.candidate && ["open", "rejected"].includes(this.f.status) && (isSubOrg() || can("site_safety")); },
   },
   mounted() { this.load(); },
   methods: {

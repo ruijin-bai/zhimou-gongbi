@@ -995,11 +995,13 @@ def batch_approve(body: BatchIn, user=Depends(need("log_review")), conn=Depends(
 # ----------------------------------------------------------------------------- Agent 发现（安全/质量/数据）
 
 @app.get("/api/findings")
-def list_findings(agent: str = "", status: str = "active", mine: int = 0, user=Depends(current_user), conn=Depends(db)):
+def list_findings(agent: str = "", status: str = "active", mine: int = 0, candidates: str = "", user=Depends(current_user), conn=Depends(db)):
+    """默认只含已确认事项（台账口径）；candidates=only 取待确认的 AI 候选隐患，candidates=all 两者都取。"""
     ids = role_views.scope_ids(conn, user)
     if mine or user["role"] == "tech":
         ids = [user["id"]]
-    return find_svc.list_for(conn, user["project_id"], agent=agent or None, status=status or None, assignee_ids=ids)
+    return find_svc.list_for(conn, user["project_id"], agent=agent or None, status=status or None, assignee_ids=ids,
+                             candidates=candidates if candidates in ("only", "all") else "exclude")
 
 
 @app.get("/api/findings/{fid}")
@@ -1028,6 +1030,42 @@ def finding_status(fid: int, body: FindingStatusIn, user=Depends(current_user), 
     if user["role"] == "leader":
         raise HTTPException(403, "领导账号只读")
     return find_svc.set_status(conn, fid, user, body.status, body.note)
+
+
+class ConfirmIn(BaseModel):
+    assignee_id: int | None = None
+    due_date: str | None = None
+    level: str | None = None
+    category: str | None = Field(None, max_length=40)
+    desc: str | None = Field(None, max_length=200)
+    measure: str | None = Field(None, max_length=200)
+
+
+@app.post("/api/findings/{fid}/confirm")
+def finding_confirm(fid: int, body: ConfirmIn, user=Depends(current_user), conn=Depends(db)):
+    """AI 候选隐患：确认并派单（带 level/category/desc/measure 任一即“修改后确认”）。本单位安全员、安全主管（及项目经理、管理员）可操作。"""
+    if user["role"] == "leader":
+        raise HTTPException(403, "领导账号只读")
+    try:
+        return find_svc.confirm_candidate(conn, fid, user, assignee_id=body.assignee_id, due_date=body.due_date,
+                                          edits={k: getattr(body, k) for k in find_svc.EDIT_FIELDS})
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from None
+
+
+class DismissIn(BaseModel):
+    reason: str = ""
+
+
+@app.post("/api/findings/{fid}/dismiss")
+def finding_dismiss(fid: int, body: DismissIn, user=Depends(current_user), conn=Depends(db)):
+    """AI 候选隐患：不采纳，必须写原因（记为 dismissed 并写入 feedback_note）。"""
+    if user["role"] == "leader":
+        raise HTTPException(403, "领导账号只读")
+    try:
+        return find_svc.dismiss_candidate(conn, fid, user, body.reason)
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from None
 
 
 class RectifyIn(BaseModel):
@@ -1288,7 +1326,7 @@ def agents(user=Depends(viewer), conn=Depends(db)):
                     "feedback": fb.get(ag["key"])})
     # AI 渗透率：业务记录中由 AI 起草/预审/发现/分析的比例（口径随数据返回）
     q1 = one(conn, "SELECT COUNT(*) n, SUM(ai_draft_json IS NOT NULL) ai, SUM(dq_json IS NOT NULL) dq FROM logs WHERE project_id=? AND mode='ai' AND status IN ('submitted','approved','returned')", (pid,))
-    q2 = one(conn, "SELECT COUNT(*) n, SUM(kind='hazard') ai FROM findings WHERE project_id=? AND agent='safety'", (pid,))
+    q2 = one(conn, "SELECT COUNT(*) n, SUM(kind='hazard') ai FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NOT NULL", (pid,))
     q3 = one(conn, "SELECT COUNT(*) n, SUM(explanation_json IS NOT NULL) ai FROM alerts WHERE project_id=? AND rule<>'stale' AND level IN ('red','orange')", (pid,))
     q4 = one(conn, "SELECT COUNT(*) n, SUM(ai_run_id IS NOT NULL) ai FROM reports WHERE project_id=?", (pid,))
     q5 = one(conn, "SELECT COUNT(*) n, SUM(ai_run_id IS NOT NULL) ai FROM boq_map WHERE project_id=?", (pid,))

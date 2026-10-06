@@ -183,14 +183,18 @@ def _safety_facts(conn, post: dict) -> list[dict]:
     today = date.today().isoformat()
     hz = _hazards(conn, post)
     if hz:
-        open_ = [f for f in hz if f["status"] in ACTIVE]
-        late = [f for f in hz if f["status"] in ("open", "rejected") and f["due_date"] and f["due_date"] < today]
+        cand = [f for f in hz if findings.is_candidate(f)]  # AI 候选：待安全员确认，不算“未闭环/超期”
+        open_ = [f for f in hz if f["status"] in ACTIVE and not findings.is_candidate(f)]
+        late = [f for f in hz if f["status"] in ("open", "rejected") and f["due_date"] and f["due_date"] < today and not findings.is_candidate(f)]
         top = min(findings.LEVEL_RANK[f["level"]] for f in hz)
         top_name = {v: k for k, v in findings.LEVEL_RANK.items()}[top]
         uniq = list(dict.fromkeys(f["title"] for f in hz))
         names = "；".join(uniq[:2]) + (" 等" if len(uniq) > 2 else "")
         text = f"这组照片里安全Agent 识别出 {len(hz)} 处隐患，最高等级{LEVEL_NAME[top_name]}：{names}"
-        text += f"；其中 {len(open_)} 处尚未闭环" if open_ else "；均已闭环"
+        if cand:
+            text += f"；{len(cand)} 处为候选，待安全员确认"
+        if len(cand) < len(hz):
+            text += f"；其中 {len(open_)} 处尚未闭环" if open_ else "；均已闭环"
         if late:
             text += f"，{len(late)} 处已超过整改期限"
         out.append(_f("safety", text, {"type": "finding", "id": hz[0]["id"], "label": f"隐患 #{hz[0]['id']}"}))
@@ -523,7 +527,7 @@ def relay(conn, user: dict, key: str) -> list[dict]:
     hz = _hazards(conn, post)
     if hz:
         note, t = _run_note(conn, hz[0]["ai_run_id"])
-        add("safety", f"识别出 {len(hz)} 处隐患：" + "；".join(f"{f['title']}（{LEVEL_NAME[f['level']]}，{findings.STATUS_NAME[f['status']]}）" for f in hz[:3]) + note,
+        add("safety", f"识别出 {len(hz)} 处隐患：" + "；".join(f"{f['title']}（{LEVEL_NAME[f['level']]}，{findings.status_label(f)}）" for f in hz[:3]) + note,
             t or hz[0]["created_at"], {"type": "finding", "id": hz[0]["id"], "label": f"隐患 #{hz[0]['id']}"})
     elif post["media"]:
         ms = all_(conn, f"SELECT safety_status FROM media WHERE id IN ({_in(post['media'])})", post["media"])

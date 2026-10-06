@@ -56,6 +56,13 @@ def login(username: str) -> TestClient:
     return c
 
 
+def confirm_hazards() -> None:
+    """测试辅助：把 AI 候选隐患直接置为已确认，用于不关心确认环节的既有用例（真实流程是安全员/安全主管点“确认并派单”）。"""
+    conn = dbmod.connect()
+    conn.execute("UPDATE findings SET confirmed_at=created_at WHERE confirmed_at IS NULL AND status='open'")
+    conn.close()
+
+
 def sample_xer(data_date: str = DATA_DATE, **kw) -> bytes:
     progress = kw.pop("progress", {"M0000": 100, "A1010": 80, "A2010": 60, "A3010": 50, "A4010": 10})
     return make_xer(data_date, start=START, progress=progress, **kw).encode("utf-8")

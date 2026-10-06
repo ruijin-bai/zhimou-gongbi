@@ -1,4 +1,4 @@
-from conftest import jpeg, login
+from conftest import confirm_hazards, jpeg, login
 from test_roles import _add, _team
 
 
@@ -57,6 +57,7 @@ def test_feed_rectify_log_roles_and_paging(env):
     _team(env)
     t1, eng = login("tech1"), login("eng")
     t1.post("/api/media", data={"purpose": "safety"}, files=[("files", ("hz.jpg", jpeg((200, 50, 50)), "image/jpeg"))])
+    confirm_hazards()
     fid = t1.get("/api/findings?agent=safety&status=active&mine=1").json()[0]["id"]
     rect = t1.post("/api/media", data={"purpose": "rectify"}, files=[("files", ("r.jpg", jpeg((20, 210, 20)), "image/jpeg"))]).json()[0]
     assert t1.post(f"/api/findings/{fid}/rectify", json={"media_id": rect["id"]}).status_code == 200

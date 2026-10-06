@@ -11,7 +11,7 @@ from typing import Any, Iterable, Iterator
 from .config import settings
 from .roles import ROLES
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 _ROLE_CHECK = ",".join(f"'{r}'" for r in ROLES)
 
 SCHEMA = """
@@ -253,7 +253,9 @@ CREATE TABLE IF NOT EXISTS findings (
     feedback_by INTEGER, feedback_note TEXT NOT NULL DEFAULT '', feedback_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
-    resolved_at TEXT
+    resolved_at TEXT,
+    confirmed_by INTEGER,  -- 人工确认人；confirmed_at 为空且仍为 open 即“AI 候选·待确认”（不计入台账/督办/闭环率）
+    confirmed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_find_proj ON findings(project_id, agent, status);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_find_fp ON findings(project_id, fingerprint) WHERE fingerprint IS NOT NULL;
@@ -477,6 +479,16 @@ def _migrate(conn: sqlite3.Connection) -> None:
             for name, ddl in (("voided_at", "TEXT"), ("void_reason", "TEXT NOT NULL DEFAULT ''")):
                 if name not in cols:
                     conn.execute(f"ALTER TABLE log_progress ADD COLUMN {name} {ddl}")
+    if ver < 7:
+        # AI 隐患先“候选”：findings 加人工确认字段。历史隐患一律视为已确认（confirmed_at 回填为 created_at），既有台账数字不变
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(findings)").fetchall()}
+        if cols:  # 表还不存在则随后由 SCHEMA 按新结构创建
+            fresh = "confirmed_at" not in cols
+            for name, ddl in (("confirmed_by", "INTEGER"), ("confirmed_at", "TEXT")):
+                if name not in cols:
+                    conn.execute(f"ALTER TABLE findings ADD COLUMN {name} {ddl}")
+            if fresh:  # 仅首次加列时回填，保证重复执行不会把之后新增的候选误当作已确认
+                conn.execute("UPDATE findings SET confirmed_at=created_at WHERE confirmed_at IS NULL")
 
 
 @contextmanager

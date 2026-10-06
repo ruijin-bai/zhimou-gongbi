@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from app import db as dbmod
 from app.main import app
 from app.services import quick
-from conftest import jpeg, login
+from conftest import confirm_hazards, jpeg, login
 from test_roles import _add, _team
 
 
@@ -93,6 +93,7 @@ def test_claim_by_colleague_reassigns_finding(env):
     sa, sa2, ss = login("sa_a"), login("sa_a2"), login("ss")
     qr = _qr(sa)
     _submit(anon(), qr)
+    confirm_hazards()  # 候选隐患认领时不改派（见 test_candidate.py），这里测已确认隐患的认领改派
     sub = sa.get("/api/quick/submissions").json()[0]
     fid = sub["findings"][0]["id"]
     assert sa.get(f"/api/findings/{fid}").json()["assignee_id"] == env["users"]["sa_a"]
@@ -101,6 +102,7 @@ def test_claim_by_colleague_reassigns_finding(env):
     assert sa2.get(f"/api/findings/{fid}").json()["assignee_id"] == env["users"]["sa_a2"]
     # 港湾认领只做标记，不改责任人
     _submit(anon(), qr, 1, cid="second-one-xx")
+    confirm_hazards()
     sub2 = next(s for s in ss.get("/api/quick/submissions").json() if s["status"] == "new")
     assert ss.post(f"/api/quick/submissions/{sub2['id']}/claim").status_code == 200
     assert sa.get(f"/api/findings/{sub2['findings'][0]['id']}").json()["assignee_id"] == env["users"]["sa_a"]

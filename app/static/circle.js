@@ -51,7 +51,7 @@ const CircleFeed = {
         <img :src="ph.thumb" loading="lazy"><span class="pic-tag" v-if="p.compare">{{ i === 0 ? '整改前' : '整改后' }}</span></div></div>
     <div class="post-ai" v-if="p.ai.length"><div class="row wrap" v-for="a in p.ai" :key="a.id"><span class="chip"><ic n="bot"></ic> 安全智能体</span>
       <span :class="['chip', LEVEL_F[a.level]]">{{ { high: '高', medium: '中', low: '低', info: '提示' }[a.level] }}</span>
-      <span class="small grow">{{ a.title }}</span><span class="chip">{{ FSTATUS[a.status] || a.status }}</span></div>
+      <span class="small grow">{{ a.title }}</span><span :class="['chip', a.candidate ? 'orange' : '']">{{ a.candidate ? '候选·待确认' : (FSTATUS[a.status] || a.status) }}</span></div>
       <div class="tiny muted" v-if="p.ai[0].reason">复核：{{ p.ai[0].reason }}</div></div>
     <div class="row post-ops"><button :class="['btn', 'ghost', 'sm', p.likes.me ? 'liked' : '']" :disabled="!canWrite" @click="like(p)"><ic n="heart"></ic> 赞<template v-if="p.likes.n"> {{ p.likes.n }}</template></button>
       <button class="btn ghost sm" :disabled="!canWrite" @click="openCmt(p)"><ic n="message"></ic> 评论<template v-if="p.comments.length"> {{ p.comments.length }}</template></button>

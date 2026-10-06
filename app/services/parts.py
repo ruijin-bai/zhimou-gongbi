@@ -168,7 +168,7 @@ def collect(conn, user: dict) -> dict:
 
     # ---- 质控点与隐患
     fmedia: set[int] = set()
-    for f in all_(conn, "SELECT * FROM findings WHERE project_id=? AND agent IN ('safety','quality') ORDER BY id", (pid,)):
+    for f in all_(conn, "SELECT * FROM findings WHERE project_id=? AND agent IN ('safety','quality') AND confirmed_at IS NOT NULL ORDER BY id", (pid,)):
         ref_m = mrows.get(f["ref_id"]) if f["ref_type"] == "media" else None
         rect_m = mrows.get(f["rectify_media_id"]) if f["rectify_media_id"] else None
         ref_lg = log_by_id.get(f["ref_id"]) if f["ref_type"] == "log" else None

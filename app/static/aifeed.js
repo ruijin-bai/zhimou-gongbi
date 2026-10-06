@@ -1,3 +1,65 @@
+/* AI 候选隐患的“确认/不采纳”区：安全智能体从照片识别出的隐患先是“候选·待确认”，由本单位安全员或安全主管（及项目经理）在原处决定。
+   【确认并派单】一次完成确认+指派+期限；【修改后确认】可改等级/类别/描述/措施；【不采纳】必须写原因。确认前不进台账、不通知整改人。
+   f：隐患（列表项或详情均可，字段 id/title/level/level_name/assignee_id/body{category,desc,measure,scene}/ref_type/ref_id）。 */
+const CandidateBox = {
+  props: { f: { type: Object, required: true }, thumb: { type: Boolean, default: true } },
+  emits: ["changed"],
+  template: `<div class="cand-box">
+    <div class="row wrap" style="align-items:flex-start;flex-wrap:nowrap" v-if="thumb && f.ref_type === 'media'">
+      <img class="cand-thumb" :src="'/api/media/' + f.ref_id + '/thumb'" alt="识别所依据的照片" @click="store.viewer = '/api/media/' + f.ref_id + '/file'">
+      <div class="grow">
+        <div class="tiny muted">AI 依据：<template v-if="b.category">{{ b.category }} · </template>{{ b.desc || f.title }}<template v-if="b.scene">（场景：{{ b.scene }}）</template></div>
+        <div class="tiny" v-if="b.measure">AI 建议措施：{{ b.measure }}</div></div></div>
+    <template v-else><div class="tiny muted">AI 依据：<template v-if="b.category">{{ b.category }} · </template>{{ b.desc || f.title }}<template v-if="b.scene">（场景：{{ b.scene }}）</template></div>
+      <div class="tiny" v-if="b.measure">AI 建议措施：{{ b.measure }}</div></template>
+    <div class="tiny muted">确认前不计入台账、不通知整改人。</div>
+    <div class="tiny muted mt" v-if="!canDecide">待本单位安全员或安全主管确认。</div>
+    <template v-else>
+      <div class="row wrap mt" v-if="!mode">
+        <button class="btn primary sm" :disabled="busy" @click="start('confirm')">确认并派单</button>
+        <button class="btn sm" :disabled="busy" @click="start('edit')">修改后确认</button>
+        <button class="btn sm" :disabled="busy" @click="dismiss">不采纳</button></div>
+      <div class="cand-form mt" v-else>
+        <div class="grid g2" v-if="mode === 'edit'">
+          <label class="tiny muted">风险等级<select class="in" v-model="e.level"><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></label>
+          <label class="tiny muted">类别<input class="in" v-model="e.category" maxlength="40"></label>
+          <label class="tiny muted" style="grid-column:1/-1">描述<input class="in" v-model="e.desc" maxlength="200"></label>
+          <label class="tiny muted" style="grid-column:1/-1">整改措施<input class="in" v-model="e.measure" maxlength="200"></label></div>
+        <div class="grid g2 mt">
+          <label class="tiny muted">责任人<select class="in" v-model="assignee"><option :value="0">{{ f.assignee_id ? '保持原责任人' : '暂不指派' }}</option>
+            <option v-for="a in people" :key="a.id" :value="a.id">{{ a.name }}（{{ a.company }} · {{ a.role_name }}）</option></select></label>
+          <label class="tiny muted">整改期限<input class="in" type="date" v-model="due" :min="today()"></label></div>
+        <div class="tiny muted">期限不填则按风险等级默认（高：当天，中：2 天，低：6 天，从确认当天算起）。</div>
+        <div class="row wrap mt"><button class="btn primary sm" :disabled="busy" @click="submit">{{ busy ? '提交中' : (mode === 'edit' ? '修改并确认' : '确认并派单') }}</button>
+          <button class="btn ghost sm" :disabled="busy" @click="mode = ''">取消</button></div></div></template></div>`,
+  data() { return { mode: "", busy: false, people: [], assignee: 0, due: "", e: {}, store }; },
+  computed: {
+    b() { return this.f.body || this.f; },
+    canDecide() { return can("site_safety") || roleOf() === "sub_safety"; },
+  },
+  methods: {
+    today,
+    async start(mode) {
+      this.mode = mode; this.e = { level: this.f.level, category: this.b.category || "", desc: this.b.desc || "", measure: this.b.measure || "" };
+      try { this.people = await (CandidateBox._p || (CandidateBox._p = GET("/api/assignees"))); } catch (e) { CandidateBox._p = null; toast(e.message, true); }
+    },
+    async submit() {
+      const body = { assignee_id: this.assignee || null, due_date: this.due || null };
+      if (this.mode === "edit") for (const k of ["level", "category", "desc", "measure"]) { const o = k === "level" ? this.f.level : (this.b[k] || ""); if ((this.e[k] || "") !== o) body[k] = this.e[k]; }
+      this.busy = true;
+      try { await POST(`/api/findings/${this.f.id}/confirm`, body); toast(this.assignee && this.assignee !== store.me.user.id ? "已确认并派单，已通知责任人" : "已确认并派单"); this.$emit("changed"); }
+      catch (e) { toast(e.message, true); } finally { this.busy = false; }
+    },
+    async dismiss() {
+      const reason = prompt("不采纳原因（必填，用于改进安全智能体）："); if (reason === null) return;
+      if (!reason.trim()) { toast("请填写不采纳原因", true); return; }
+      this.busy = true;
+      try { await POST(`/api/findings/${this.f.id}/dismiss`, { reason }); toast("已不采纳"); this.$emit("changed"); }
+      catch (e) { toast(e.message, true); } finally { this.busy = false; }
+    },
+  },
+};
+
 /* AI 产出流：各岗位首页顶部——AI 今天替你做了什么 + 要你确认的事（每条带依据与确认/驳回）。 */
 
 /* 来历：一条 AI 产出怎么来的——依据、哪次 AI 运行、谁在何时处理。全部取自已有记录，缺的环节写“无记录”。 */
@@ -35,9 +97,10 @@ const AiFeed = {
   <div class="card mt" v-if="d && d.todo.length"><div class="row between"><h2>待确认事项<span class="muted small">{{ d.todo.length }}</span></h2><span class="tiny muted">AI 起草并附依据，由责任人决定；驳回须填写原因。</span></div>
     <div class="queue-item feed-item" v-for="i in d.todo" :key="i.type + i.id">
       <span :class="['lv-dot', i.level]"></span>
-      <div class="grow"><div class="small"><span class="chip">{{ i.agent }}</span> <b>{{ i.title }}</b></div>
-        <div class="tiny muted" v-if="i.detail">依据：{{ i.detail }}</div>
-        <div class="tiny" v-if="i.suggest">AI 建议：{{ i.suggest }}</div>
+      <div class="grow"><div class="small"><span class="chip">{{ i.agent }}</span><span class="chip orange" v-if="i.type === 'candidate'">候选·待确认</span> <b>{{ i.title }}</b></div>
+        <div class="tiny muted" v-if="i.detail && i.type !== 'candidate'">依据：{{ i.detail }}</div>
+        <div class="tiny" v-if="i.suggest && i.type !== 'candidate'">AI 建议：{{ i.suggest }}</div>
+        <candidate-box v-if="i.type === 'candidate'" :f="i" @changed="load"></candidate-box>
         <div class="row wrap mt">
           <template v-if="i.type === 'alert' && can('progress_ops')"><button class="btn primary sm" :disabled="busy" @click="alertDo(i, 'confirmed')">采纳预警</button><button class="btn sm" :disabled="busy" @click="alertDo(i, 'false_alarm')">误报</button></template>
           <template v-else-if="i.type === 'finding' && i.status === 'rectifying' && canFinding(i)"><button class="btn primary sm" :disabled="busy" @click="findDo(i, 'resolved')">确认闭环</button><button class="btn sm" :disabled="busy" @click="findDo(i, 'open')">退回重改</button></template>
@@ -58,7 +121,7 @@ const AiFeed = {
     <span class="hd" v-if="d.did.length"><ic n="bot"></ic>智能体今日处理</span>
     <span class="did" v-for="a in d.did" :key="a.key" :title="a.did">{{ a.name.replace('Agent', '') }} · {{ a.did }} {{ a.ok }} 次<template v-if="a.runs > a.ok">（失败 {{ a.runs - a.ok }}）</template></span>
     <a class="small" @click="go('agents')">智能体与成效 →</a></div></div>`,
-  components: { AiTrace },
+  components: { AiTrace, CandidateBox },
   data: () => ({ d: null, brief: null, briefLoaded: false, briefing: false, items: [], all: false, busy: false, opened: {}, traces: {}, errs: {}, LIMIT: 5 }),
   computed: { shownItems() { return this.all ? this.items : this.items.slice(0, this.LIMIT); } },
   mounted() { this.load(); },
@@ -70,7 +133,7 @@ const AiFeed = {
       const k = this.key(i);
       this.opened = { ...this.opened, [k]: !this.opened[k] };
       if (!this.opened[k] || this.traces[k]) return;
-      try { this.traces = { ...this.traces, [k]: await GET(`/api/ai/trace?type=${i.type}&id=${i.id}`) }; }
+      try { this.traces = { ...this.traces, [k]: await GET(`/api/ai/trace?type=${i.type === "candidate" ? "finding" : i.type}&id=${i.id}`) }; }
       catch (e) { this.errs = { ...this.errs, [k]: e.message }; }
     },
     // 三块各自加载，互不等待：哪块先到先显示

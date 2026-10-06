@@ -35,13 +35,19 @@ const RISK = { high: ["red", "高风险"], medium: ["orange", "待核实"], low:
 
 // ---------------------------------------------------------------------------- 安全员（分包·手机）
 const SafeHome = {
-  components: { Stat, SafetySnap, ExtSlot },
+  components: { Stat, SafetySnap, ExtSlot, CandidateBox },
   template: `<div v-if="d">
   <div class="role-hero"><div class="tiny">{{ d.today }} · {{ d.company }}</div><h1>{{ store.me.user.name }} · 今日安全</h1></div>
   <safety-snap :embedded="true"></safety-snap>
   <div class="grid g4 mt"><stat :v="d.counts.pending" l="待整改"></stat><stat :v="d.counts.rectifying" l="待港湾复核"></stat>
     <stat :v="d.counts.overdue" l="已超期" :tone="d.counts.overdue ? 'red' : ''"></stat><stat :v="d.counts.resolved_week" l="本周已闭环" tone="green"></stat></div>
   <div class="tiny muted mt" v-if="d.snaps_today.photos">今日随手拍 {{ d.snaps_today.photos }} 张，识别隐患 {{ d.snaps_today.hazards }} 项<span v-if="d.snaps_today.pending">，识别中 {{ d.snaps_today.pending }} 张</span></div>
+
+  <div v-if="d.candidate_count"><div class="sec-title mt2"><h2>待确认隐患 <span class="chip orange">{{ d.candidate_count }}</span></h2><span class="tiny muted">AI 识别，确认后才派单、计入台账</span></div>
+    <div class="card due-card" v-for="f in d.candidates" :key="f.id">
+      <div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip orange">候选·待确认</span></div>
+      <div class="small mt" @click="go('finding', {id: f.id})"><b>{{ f.title }}</b></div>
+      <candidate-box :f="f" @changed="load"></candidate-box></div></div>
 
   <div class="sec-title mt2"><h2>待整改事项 <span class="muted small">{{ d.due.length }}</span></h2></div>
   <div :class="['card', 'due-card', f.overdue ? 'over' : '']" v-for="f in d.due" :key="f.id">

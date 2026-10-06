@@ -227,7 +227,7 @@ def find_findings(conn, project_id: int, hint: str, *, remove: list[str] | None 
                   min_score: float = 0.5, limit: int = 6) -> list[dict]:
     """把一句话里的事项线索模糊匹配到进行中的隐患/整改单（二元组重合 + 部位号校验）。"""
     users = _users_map(conn, project_id)
-    pool = all_(conn, "SELECT * FROM findings WHERE project_id=? AND status IN ('open','rectifying','rejected') ORDER BY id DESC LIMIT 400", (project_id,))
+    pool = all_(conn, "SELECT * FROM findings WHERE project_id=? AND status IN ('open','rectifying','rejected') AND confirmed_at IS NOT NULL ORDER BY id DESC LIMIT 400", (project_id,))
     h = _clean_hint(hint or "", remove or [])
     scored: list[tuple[float, dict]] = []
     if len(h) >= 2:
@@ -268,7 +268,7 @@ def search_findings(conn, project_id: int, q: str) -> list[dict]:
         return []
     users = _users_map(conn, project_id)
     if m := re.fullmatch(r"#?(\d{1,9})", q):
-        f = one(conn, "SELECT * FROM findings WHERE id=? AND project_id=? AND status IN ('open','rectifying','rejected')", (int(m[1]), project_id))
+        f = one(conn, "SELECT * FROM findings WHERE id=? AND project_id=? AND status IN ('open','rectifying','rejected') AND confirmed_at IS NOT NULL", (int(m[1]), project_id))
         return [_cand(f, users, 1.0)] if f else []
     return find_findings(conn, project_id, q, min_score=0.3, limit=8)
 

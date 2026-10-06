@@ -1,10 +1,17 @@
 """现场圈 AI精选：只从真实动态里挑，有数据才入选，理由带数字守卫，按读者可见范围过滤。"""
-from conftest import jpeg, login
-from test_circle_agents import _setup_site, _snap
+from conftest import confirm_hazards, jpeg, login
+from test_circle_agents import _setup_site
+from test_circle_agents import _snap as _snap_raw
 
 from app import db as dbmod
 from app.ai.client import AIError
 from app.services import circle_picks as picks
+
+
+def _snap(c, color=(200, 50, 50)):
+    """随手拍并视为已确认（AI 候选隐患未经人确认不进“已派单”候选，见 test_candidate.py）。"""
+    _snap_raw(c, color)
+    confirm_hazards()
 
 
 def _hazard_closed(tech, n=1):

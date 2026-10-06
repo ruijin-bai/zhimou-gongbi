@@ -66,7 +66,7 @@ def candidates(conn, project_id: int) -> list[dict]:
     for f in all_(conn, """SELECT f.id, f.level, f.title, m.uploader_id, m.uploaded_at, m.id mid FROM findings f
                            JOIN media m ON m.id=f.ref_id AND m.project_id=f.project_id
                            WHERE f.project_id=? AND f.agent='safety' AND f.kind='hazard' AND f.ref_type='media' AND f.level IN ('high','medium')
-                           AND f.assignee_id IS NOT NULL AND f.status<>'dismissed' AND m.purpose='safety' AND m.uploaded_at>=?
+                           AND f.assignee_id IS NOT NULL AND f.confirmed_at IS NOT NULL AND f.status<>'dismissed' AND m.purpose='safety' AND m.uploaded_at>=?
                            ORDER BY f.id""", (project_id, since)):
         if f["id"] in covered:
             continue

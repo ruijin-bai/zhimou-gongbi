@@ -107,11 +107,11 @@ def build_facts(conn, project_id: int, start: str, end: str) -> dict:
     out = output_svc.compute(conn, project_id, start, end)
     rec = one(conn, "SELECT SUM(actual) a, SUM(planned) p FROM output_records WHERE project_id=? AND period_start BETWEEN ? AND ?", (project_id, start, end))
     out_facts = {**out, "record_actual": rec["a"], "planned": rec["p"]} if (out["by_activity"] or rec["a"] is not None) else {"total": None}
-    fs = all_(conn, """SELECT * FROM findings WHERE project_id=? AND agent='safety' AND substr(created_at,1,10) BETWEEN ? AND ?""", (project_id, start, end))
+    fs = all_(conn, """SELECT * FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NOT NULL AND substr(created_at,1,10) BETWEEN ? AND ?""", (project_id, start, end))
     cats: dict[str, int] = defaultdict(int)
     for f in fs:
         cats[(loads(f["body_json"], {}) or {}).get("category") or "日志上报"] += 1
-    open_high = all_(conn, """SELECT id, title, due_date FROM findings WHERE project_id=? AND agent='safety' AND level='high'
+    open_high = all_(conn, """SELECT id, title, due_date FROM findings WHERE project_id=? AND agent='safety' AND level='high' AND confirmed_at IS NOT NULL
                               AND status IN ('open','rectifying','rejected') ORDER BY id""", (project_id,))
     safety = {"found": len(fs), "high": sum(1 for f in fs if f["level"] == "high"), "resolved": sum(1 for f in fs if f["status"] == "resolved"),
               "open": sum(1 for f in fs if f["status"] in ("open", "rectifying", "rejected")), "by_category": dict(cats), "open_high": open_high}

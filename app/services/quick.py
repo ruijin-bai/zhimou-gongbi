@@ -311,7 +311,9 @@ def submission_view(conn, s: dict, label: str, names: dict[int, str]) -> dict:
             "photos": [{"id": m["id"], "thumb": f"/api/media/{m['id']}/thumb", "url": f"/api/media/{m['id']}/file"} for m in ms],
             "scan": _scan_state([m["safety_status"] for m in ms], len(fs)),
             "findings": [{"id": f["id"], "title": f["title"], "level": f["level"], "level_name": find_svc.LEVEL_NAME[f["level"]],
-                          "status": f["status"], "status_name": find_svc.STATUS_NAME[f["status"]]} for f in fs]}
+                          "status": f["status"], "status_name": find_svc.status_label(f), "candidate": find_svc.is_candidate(f),
+                          "assignee_id": f["assignee_id"], "due_date": f["due_date"], "category": loads(f["body_json"], {}).get("category", ""),
+                          "desc": loads(f["body_json"], {}).get("desc", ""), "measure": loads(f["body_json"], {}).get("measure", "")} for f in fs]}
 
 
 def list_submissions(conn, user: dict, status: str = "new", limit: int = 60) -> list[dict]:
@@ -352,7 +354,7 @@ def claim(conn, user: dict, sid: int) -> dict:
     if R.is_sub(user["role"]):
         from . import role_views
         for f in _findings_of_media(conn, s["project_id"], loads(s["media_json"], [])):
-            if f["status"] in ("open", "rejected") and f["assignee_id"] != user["id"]:
+            if f["status"] in ("open", "rejected") and f["assignee_id"] != user["id"] and not find_svc.is_candidate(f):  # 候选须先确认，认领不改派
                 try:
                     role_views.assign_finding(conn, f["id"], user, user["id"])
                 except (ValueError, PermissionError):
@@ -400,7 +402,7 @@ def media_status(conn, user: dict, ids: list[int]) -> dict:
     return {"items": out, "pending": sum(1 for o in out if o["status"] == "pending"), "failed": sum(1 for o in out if o["status"] == "failed"),
             "scenes": scenes[:3],
             "findings": [{"id": f["id"], "title": f["title"], "level": f["level"], "level_name": find_svc.LEVEL_NAME[f["level"]], "status": f["status"],
-                          "category": loads(f["body_json"], {}).get("category", ""), "measure": loads(f["body_json"], {}).get("measure", "")} for f in fs]}
+                          "candidate": find_svc.is_candidate(f), "category": loads(f["body_json"], {}).get("category", ""), "measure": loads(f["body_json"], {}).get("measure", "")} for f in fs]}
 
 
 # ----------------------------------------------------------------------------- 弱网补传：幂等

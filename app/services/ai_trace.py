@@ -14,6 +14,7 @@ from datetime import date
 from .. import roles as R
 from ..agents import AGENT_BY_KEY, KIND_TO_AGENT
 from ..db import all_, loads, one
+from . import findings as findings_svc
 
 MIN_DECIDED = 3          # 已处置样本少于此数不给比例
 MAX_REASONS = 3
@@ -21,7 +22,7 @@ REASON_CHARS = 40
 TRACE_TYPES = ("finding", "alert")
 
 ACTION_NAME = {
-    "finding.assign": "派单", "finding.nudge": "催办", "finding.resolved": "确认闭环", "finding.open": "退回重改",
+    "finding.confirm": "确认并派单", "finding.confirm_edit": "修改后确认并派单", "finding.assign": "派单", "finding.nudge": "催办", "finding.resolved": "确认闭环", "finding.open": "退回重改",
     "finding.dismissed": "驳回/忽略", "finding.rejected": "复核未通过", "finding.rectifying": "提交整改",
     "cmd.assign": "指令派单", "cmd.nudge": "指令催办", "alert.feedback": "预警反馈",
 }
@@ -78,7 +79,7 @@ def _finding_trace(conn, user: dict, fid: int) -> dict:
     steps.sort(key=lambda s: s["at"] or "")
     decider = one(conn, "SELECT name FROM users WHERE id=?", (f["feedback_by"],)) if f["feedback_by"] else None
     return {"type": "finding", "id": fid, "title": f["title"], "agent": AGENT_BY_KEY.get(f["agent"], {}).get("name", f["agent"]),
-            "status": f["status"], "status_name": FINDING_STATUS_NAME.get(f["status"], f["status"]),
+            "status": f["status"], "status_name": findings_svc.status_label(f),
             "detector": "AI 识别" if f["ai_run_id"] else "规则/日志提取（未调用 AI）", "basis": basis,
             "run": _run_info(conn, f["ai_run_id"]),
             "human": {"by": decider["name"] if decider else None, "at": f["feedback_at"], "note": f["feedback_note"] or ""} if f["feedback_by"] else None,
@@ -174,7 +175,7 @@ def suggest_questions(conn, user: dict, today: date | None = None, limit: int = 
             out.append({"q": q, "why": why})
 
     sf = one(conn, """SELECT SUM(status IN ('open','rectifying','rejected') AND level='high') high,
-                      SUM(status IN ('open','rejected') AND due_date < ?) overdue FROM findings WHERE project_id=? AND agent='safety'""", (d, pid))
+                      SUM(status IN ('open','rejected') AND due_date < ?) overdue FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NOT NULL""", (d, pid))
     if (sf["high"] or 0) > 0:
         add("safety", "当前未闭环的高风险隐患有哪些？责任人和期限是什么？", f"有 {sf['high']} 项高风险隐患未闭环")
     if (sf["overdue"] or 0) > 0:

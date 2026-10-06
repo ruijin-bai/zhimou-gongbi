@@ -54,7 +54,8 @@ def _scan_group(conn, batch: list[dict], user_id: int | None, created: list[int]
                         conn, m["project_id"], "safety", "hazard", h["severity"], f"{h['category']}：{h['desc']}",
                         {**h, "scene": p.get("scene"), "media_id": m["id"], "log_id": m["log_id"]},
                         ref_type="media", ref_id=m["id"], fingerprint=f"hz:{m['id']}:{k}",
-                        assignee_id=m["uploader_id"], due_days=safety_agent.DUE[h["severity"]], ai_run_id=res.run_id)
+                        assignee_id=m["uploader_id"], due_days=safety_agent.DUE[h["severity"]], ai_run_id=res.run_id,
+                        candidate=True)  # AI 识别的隐患先作“候选”，由安全员/安全主管确认后才进台账、派单、通知
                     if fid:
                         created.append(fid)
     except Exception:  # noqa: BLE001  入库异常：照片标记失败待补跑，不影响同次其他批次
@@ -166,6 +167,8 @@ def safety_rectify(conn, finding_id: int, user: dict, media_id: int) -> dict:
         from .role_views import in_scope
         if not in_scope(conn, user, f["assignee_id"]):
             raise ValueError("该隐患未派给你或你的单位")
+    if findings.is_candidate(f):
+        raise ValueError("这是 AI 候选隐患，须先由安全员或安全主管确认后再整改")
     if f["status"] not in ("open", "rejected"):
         raise ValueError("该隐患当前不需要整改")
     after = one(conn, "SELECT * FROM media WHERE id=? AND project_id=?", (media_id, user["project_id"]))
@@ -432,6 +435,6 @@ def quality_from_log(conn, lg: dict) -> int:
         fid = findings.create(conn, lg["project_id"], agent, "reported", lvl, re.sub(r"\s+", " ", i.get("desc", ""))[:120],
                               {"measure": i.get("measure"), "log_id": lg["id"]}, ref_type="log", ref_id=lg["id"],
                               activity_code=i.get("activity_code") or None, fingerprint=f"rep:{lg['id']}:{k}",
-                              assignee_id=lg["author_id"], due_days=2)
+                              assignee_id=lg["author_id"], due_days=2, confirmed_by=lg["author_id"])  # 人写的日志上报：创建即视为已确认
         n += 1 if fid else 0
     return n

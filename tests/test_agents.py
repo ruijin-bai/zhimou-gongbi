@@ -1,7 +1,7 @@
 import io
 import time
 
-from conftest import TODAY, backdate, jpeg, login, sample_xer
+from conftest import TODAY, backdate, confirm_hazards, jpeg, login, sample_xer
 
 VOICE = "3#墩桩基施工今天完成2根桩，累计完成82%。钢筋工12人，汽车吊1台。旋挖钻故障停机半天。明天继续3#墩桩基施工"
 
@@ -28,6 +28,8 @@ def test_safety_scan_and_rectify_loop(env):
     pm, tech = _setup()
     up = tech.post("/api/media", data={"purpose": "safety"}, files=[("files", ("hz.jpg", jpeg((200, 50, 50)), "image/jpeg"))])
     assert up.status_code == 200
+    assert tech.get("/api/findings?agent=safety&status=active&mine=1").json() == []  # AI 识别的隐患先是候选，确认前不进台账（见 test_candidate.py）
+    confirm_hazards()
     hz = tech.get("/api/findings?agent=safety&status=active&mine=1").json()
     assert hz and hz[0]["kind"] == "hazard" and hz[0]["assignee"] == "张工" and hz[0]["due_date"]
     fid = hz[0]["id"]

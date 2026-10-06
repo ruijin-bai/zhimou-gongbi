@@ -351,7 +351,7 @@ function fbSummary(st) {
   if (fs.length) {
     const scene = (st.scenes || []).find((s) => !/离线模拟/.test(s));
     const parts = fs.slice(0, 2).map((f) => `${f.title.replace(/^[^：]{1,8}：/, "").slice(0, 16)}（${f.level_name}）`);
-    return `${scene ? "识别到" + scene + "；" : ""}发现 ${fs.length} 处：${parts.join("、")}${fs.length > 2 ? "等" : ""}，已生成整改单${tag}`;
+    return `${scene ? "识别到" + scene + "；" : ""}发现 ${fs.length} 处：${parts.join("、")}${fs.length > 2 ? "等" : ""}，为候选隐患，待安全员确认后再派单${tag}`;
   }
   if (st.failed && !st.items.some((i) => i.status === "clear")) return "识别暂不可用，照片已保存，可由安全员重新识别";
   return `未发现明显隐患${tag}`;
@@ -408,12 +408,12 @@ const PhotoBubble = {
         <template v-else>
           <a class="small" @click="open(f)">查看</a>
           <button class="btn sm" v-if="canFix" :disabled="busy === f.id" @click="wrong(b, f)">标为误报</button></template></div>
-      <div class="pfb-hint" v-if="b.findings.length && !canFix">识别有误请告知安全员，由其在隐患台账复核。</div>
+      <div class="pfb-hint" v-if="b.findings.length && !canFix">识别有误请告知安全员，由其在“待确认隐患”中处理（确认或不采纳）。</div>
     </div></div>`,
   data: () => ({ LEVEL_F, busy: 0 }),
   computed: {
     items() { return fbState.items; },
-    canFix() { return can("site_safety"); },
+    canFix() { return can("site_safety") || roleOf() === "sub_safety"; },
   },
   methods: {
     icon(b) { return { wait: "hourglass", hazard: "alert", clear: "check-circle", queued: "download", fail: "alert" }[b.state] || "camera"; },

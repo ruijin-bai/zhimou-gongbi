@@ -78,6 +78,8 @@ def assign_finding(conn, finding_id: int, user: dict, assignee_id: int) -> dict:
         raise ValueError("记录不存在")
     if not R.can(user["role"], "dispatch"):
         raise PermissionError("当前角色不能派单")
+    if findings.is_candidate(f):
+        raise ValueError("这是 AI 候选隐患，请用“确认并派单”，确认前不能派单或通知")
     if f["status"] in ("resolved", "dismissed"):
         raise ValueError("已闭环或已忽略的事项不能再派单")
     target = one(conn, "SELECT * FROM users WHERE id=? AND project_id=? AND active=1", (assignee_id, user["project_id"]))
@@ -102,6 +104,8 @@ def nudge_finding(conn, finding_id: int, user: dict, text: str = "") -> dict:
         raise ValueError("记录不存在")
     if not R.can(user["role"], "nudge"):
         raise PermissionError("当前角色不能催办")
+    if findings.is_candidate(f):
+        raise ValueError("这是 AI 候选隐患，确认前不催办")
     if not f["assignee_id"]:
         raise ValueError("这项还没有责任人，请先派单")
     if f["status"] not in ACTIVE:
@@ -159,7 +163,7 @@ def company_rollup(conn, project_id: int, day: date | None = None) -> list[dict]
     acts = {a["code"]: a for a in p6.current_activities(conn, project_id)}
     alerts = all_(conn, "SELECT activity_code, level FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' AND level IN ('red','orange')", (project_id,))
     finds = all_(conn, "SELECT f.agent, f.status, f.level, f.due_date, f.assignee_id FROM findings f WHERE f.project_id=? AND f.status IN ('open','rectifying','rejected') "
-                       "AND f.kind<>'qc_reminder'", (project_id,))
+                       "AND f.kind<>'qc_reminder' AND f.confirmed_at IS NOT NULL", (project_id,))
     out = []
     for name, ms in groups.items():
         ids = {m["id"] for m in ms}
@@ -210,7 +214,9 @@ def safety_home(conn, user: dict) -> dict:
     iso = today.isoformat()
     ids = scope_ids(conn, user) or [user["id"]]
     mark = ",".join("?" for _ in ids)
-    rows = all_(conn, f"SELECT * FROM findings WHERE project_id=? AND agent='safety' AND assignee_id IN ({mark})", (pid, *ids))
+    rows = all_(conn, f"SELECT * FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NOT NULL AND assignee_id IN ({mark})", (pid, *ids))
+    cands = all_(conn, f"SELECT * FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NULL AND status='open' AND assignee_id IN ({mark}) "
+                       "ORDER BY CASE level WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, id DESC", (pid, *ids))
     users = {u["id"]: u["name"] for u in all_(conn, "SELECT id, name FROM users WHERE project_id=?", (pid,))}
     active = [f for f in rows if f["status"] in ACTIVE]
     wk0 = (today - timedelta(days=today.weekday())).isoformat()
@@ -233,6 +239,8 @@ def safety_home(conn, user: dict) -> dict:
             "snaps_today": {"photos": len(snaps), "hazards": sum(1 for s in snaps if s["safety_status"] == "hazard"),
                             "pending": sum(1 for s in snaps if s["safety_status"] == "pending")},
             "due": due[:20], "focus": focus,
+            # AI 候选隐患：待本单位安全员确认，不计入上面的整改数、超期数
+            "candidates": [findings.view(f, users) for f in cands[:20]], "candidate_count": len(cands),
             "team": [{"id": m["id"], "name": m["name"], "role": m["role"], "role_name": R.role_name(m["role"])} for m in _members(conn, pid) if m["id"] in ids]}
 
 
@@ -242,7 +250,9 @@ def safety_overview(conn, project_id: int) -> dict:
     today = date.today()
     iso = today.isoformat()
     users = {u["id"]: u for u in all_(conn, "SELECT id, name, company, role FROM users WHERE project_id=?", (project_id,))}
-    rows = all_(conn, "SELECT * FROM findings WHERE project_id=? AND agent='safety'", (project_id,))
+    rows = all_(conn, "SELECT * FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NOT NULL", (project_id,))
+    cand_rows = all_(conn, "SELECT * FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NULL AND status='open' "
+                           "ORDER BY CASE level WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, id DESC", (project_id,))
     d30 = (today - timedelta(days=30)).isoformat()
     d6 = (today - timedelta(days=6)).isoformat()
 
@@ -304,6 +314,7 @@ def safety_overview(conn, project_id: int) -> dict:
             "trend": trend, "by_company": by_company,
             "by_category": [{"name": k, "n": v} for k, v in cats.most_common()],
             "review": review[:20], "overdue": od[:20],
+            "candidates": [fv(f) for f in cand_rows[:20]], "candidate_count": len(cand_rows),  # 待确认候选：不计入上面任何台账数字
             "assignees": [{"id": u["id"], "name": u["name"], "role_name": R.role_name(u["role"]), "company": company_label(u["company"]) if R.is_sub(u["role"]) else "港湾"}
                           for u in users.values() if u["role"] not in ("admin", "leader")]}
 

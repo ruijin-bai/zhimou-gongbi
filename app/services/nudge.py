@@ -190,7 +190,7 @@ def _target(ttype: str, key: str, area: str, subject: str, due: date, today: dat
 def _collect_findings(conn, pid: int, rules: dict, today: date) -> tuple[list[dict], list[dict]]:
     out, skipped = [], []
     rows = all_(conn, "SELECT * FROM findings WHERE project_id=? AND agent IN ('safety','quality','dispatch') AND status IN ('open','rejected') "
-                      "AND due_date IS NOT NULL", (pid,))
+                      "AND due_date IS NOT NULL AND confirmed_at IS NOT NULL", (pid,))  # AI 候选隐患确认前不催办
     for f in rows:
         try:
             due = date.fromisoformat(f["due_date"][:10])

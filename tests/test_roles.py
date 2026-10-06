@@ -2,7 +2,7 @@ import os
 import sqlite3
 import tempfile
 
-from conftest import PW, jpeg, login, sample_xer
+from conftest import PW, confirm_hazards, jpeg, login, sample_xer
 
 from app import db as dbmod
 from app.security import hash_password
@@ -32,6 +32,7 @@ def _team(env):
 def _hazard(env):
     tech = login("tech1")
     tech.post("/api/media", data={"purpose": "safety"}, files=[("files", ("hz.jpg", jpeg((200, 50, 50)), "image/jpeg"))])
+    confirm_hazards()  # 候选需人确认才进台账；本组用例关心的是确认之后的台账/权限行为
     hz = tech.get("/api/findings?agent=safety&status=active&mine=1").json()
     assert hz
     return tech, hz[0]["id"]

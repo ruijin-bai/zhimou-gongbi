@@ -378,6 +378,7 @@ const QR_BASE_KEY = "zb_qr_base";
 const SCAN_TEXT = { pending: "智能体识别中", hazard: "已识别出隐患", clear: "未发现明显隐患", failed: "识别暂不可用", skipped: "未做识别" };
 
 const QuickQr = {
+  components: { CandidateBox },
   template: `<div><div class="row between wrap mb"><div><h1>现场扫码上报</h1>
       <div class="small muted">扫码免登录上报隐患，仅可提交，不可查看项目数据。提交后进入待认领，由安全员处理。</div></div></div>
     <div class="card"><h2>生成部位二维码</h2>
@@ -396,9 +397,10 @@ const QuickQr = {
           <div class="small" v-if="s.note">“{{ s.note }}”</div>
           <div class="tiny muted" v-if="s.team || s.name">上报人：{{ [s.team, s.name].filter(Boolean).join(' · ') }}（自填）</div>
           <div class="row wrap mt"><span class="chip" :class="s.scan === 'hazard' ? 'red' : s.scan === 'clear' ? 'green' : ''">{{ SCAN_TEXT[s.scan] }}</span>
-            <a class="small" v-for="f in s.findings" :key="f.id" @click="go('finding', {id: f.id})"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span> {{ f.title }}</a></div>
+            <a class="small" v-for="f in s.findings" :key="f.id" @click="go('finding', {id: f.id})"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip orange" v-if="f.candidate">候选</span> {{ f.title }}</a></div>
+          <div class="mt" v-for="f in s.findings.filter((x) => x.candidate)" :key="'c' + f.id"><div class="tiny"><b>待确认：</b>{{ f.title }}</div><candidate-box :f="f" :thumb="false" @changed="loadSubs"></candidate-box></div>
           <div class="row wrap mt" v-if="s.status === 'new'"><button class="btn primary sm" :disabled="busy" @click="act(s, 'claim')">认领</button><button class="btn sm" :disabled="busy" @click="act(s, 'invalid')">标无效</button>
-            <span class="tiny muted">认领后{{ isSubOrg() ? '未处理隐患归入名下' : '仅作标记，责任人不变' }}，按隐患台账流程处理</span></div>
+            <span class="tiny muted">认领后{{ isSubOrg() ? '已确认的未处理隐患归入名下' : '仅作标记，责任人不变' }}；AI 候选隐患须先在上方确认</span></div>
           <div class="tiny muted mt" v-else>{{ s.status === 'claimed' ? '已由 ' + (s.claimed_by || '') + ' 认领' : '已标无效' }} {{ fmtDT(s.claimed_at) }}</div></div></div>
       <div class="empty" v-if="!subs.length">{{ seg === 'new' ? '暂无待认领上报' : '暂无记录' }}</div></div>
 

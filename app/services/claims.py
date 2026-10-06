@@ -171,7 +171,7 @@ def evidence(conn, user: dict, ev: dict) -> dict:
         for m in all_(conn, f"SELECT * FROM media WHERE id IN ({','.join('?' for _ in mids) or 'NULL'}) AND project_id=?", mids + [pid]):
             photos.setdefault(m["id"], _photo(m, f"随手记 {n['note_date']}"))
     # 相关指令/整改：挂在这些日志上的事项，或同作业在事件前后几天内产生的事项
-    fq = f"SELECT * FROM findings WHERE project_id=? AND kind<>'qc_reminder' AND ((ref_type='log' AND ref_id IN ({marks}))"
+    fq = f"SELECT * FROM findings WHERE project_id=? AND kind<>'qc_reminder' AND confirmed_at IS NOT NULL AND ((ref_type='log' AND ref_id IN ({marks}))"
     fp: list = [pid] + log_ids
     if ev["codes"]:
         fq += f" OR (activity_code IN ({','.join('?' for _ in ev['codes'])}) AND substr(created_at,1,10) BETWEEN ? AND ?)"

@@ -42,7 +42,7 @@ def kpis(conn, project_id: int, day: date) -> dict:
     alerts = {r["level"]: r["n"] for r in all_(conn, "SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' GROUP BY level", (project_id,))}
     safety = one(conn, """SELECT SUM(status IN ('open','rectifying','rejected')) open, SUM(status IN ('open','rectifying','rejected') AND level='high') high,
                           SUM(status IN ('open','rejected') AND due_date < ?) overdue, SUM(status='resolved') resolved, COUNT(*) total
-                          FROM findings WHERE project_id=? AND agent='safety'""", (d, project_id))
+                          FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NOT NULL""", (d, project_id))
     fc = schedule.latest_forecast(conn, project_id)
     ms = (fc or {}).get("milestones", [])
     next_ms = next((m for m in ms if m["p6_date"] and m["p6_date"] >= d), ms[0] if ms else None)
@@ -51,7 +51,7 @@ def kpis(conn, project_id: int, day: date) -> dict:
     wk = ov["series"][-2] if len(ov["series"]) > 1 else {}
     prev = ov["series"][-3] if len(ov["series"]) > 2 else {}
     quality = one(conn, """SELECT SUM(kind<>'qc_reminder') open, SUM(kind='qc_reminder') reminders, SUM(kind<>'qc_reminder' AND due_date < ?) overdue
-                           FROM findings WHERE project_id=? AND agent='quality' AND status IN ('open','rectifying','rejected')""", (d, project_id))
+                           FROM findings WHERE project_id=? AND agent='quality' AND confirmed_at IS NOT NULL AND status IN ('open','rectifying','rejected')""", (d, project_id))
     imp = p6.current_import(conn, project_id)
     return {
         "day": d, "logs": {"done": done, "expected": techs, "notes_today": notes_today},
@@ -171,8 +171,9 @@ def latest(conn, project_id: int, day: str | None = None) -> dict | None:
     return {**loads(row["content_json"]), "created_at": row["created_at"]} if row else None
 
 
-def decision_queue(conn, project_id: int, limit: int = 30) -> list[dict]:
-    """项目经理“待我决策”：各 Agent 需要人拍板的事项，统一排序。"""
+def decision_queue(conn, project_id: int, limit: int = 30, role: str | None = None) -> list[dict]:
+    """项目经理“待我决策”：各 Agent 需要人拍板的事项，统一排序。
+    AI 候选隐患也在这里（type=candidate，“确认并派单/不采纳”）：安全主管看全部，其他岗位（项目经理）只看高风险候选。"""
     q = []
     for a in all_(conn, "SELECT * FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' AND level IN ('red','orange') ORDER BY level DESC, id DESC LIMIT 15", (project_id,)):
         exp = loads(a["explanation_json"], {}) or {}
@@ -188,6 +189,14 @@ def decision_queue(conn, project_id: int, limit: int = 30) -> list[dict]:
         q.append({"type": "finding", "id": f["id"], "agent": f["agent_name"], "agent_key": f["agent"], "status": f["status"], "level": f["level"] if f["level"] != "info" else "low",
                   "title": f["title"], "detail": ("已超期 · " if f["overdue"] else "") + f["status_name"] + (f" · {f['assignee']}" if f["assignee"] else ""),
                   "suggest": (f["body"] or {}).get("measure", ""), "link": f"finding?id={f['id']}"})
+    for f in findings.list_for(conn, project_id, agent="safety", status="active", limit=40, candidates="only"):
+        if role != "safety_sup" and f["level"] != "high":
+            continue
+        q.append({"type": "candidate", "id": f["id"], "agent": f["agent_name"], "agent_key": "safety", "status": f["status"], "level": f["level"],
+                  "candidate": True, "level_name": f["level_name"], "ref_type": f["ref_type"], "ref_id": f["ref_id"],
+                  "body": {k: (f["body"] or {}).get(k) for k in ("category", "desc", "measure", "scene")}, "title": f["title"], "detail": findings.CANDIDATE_NAME + "：AI 在照片中识别，需人确认后才派单、计入台账",
+                  "suggest": (f["body"] or {}).get("measure", ""), "link": f"finding?id={f['id']}",
+                  "assignee_id": f["assignee_id"], "due_date": f["due_date"]})
     rk = {"high": 0, "medium": 1, "low": 2}
     q.sort(key=lambda x: rk.get(x["level"], 3))
     return q[:limit]
@@ -213,7 +222,7 @@ def ai_feed(conn, project_id: int, role: str, day: str | None = None) -> dict:
         a = did.setdefault(key, {"key": key, "name": AGENT_BY_KEY[key]["name"], "icon": AGENT_BY_KEY[key]["icon"], "did": _DID.get(key, ""), "runs": 0, "ok": 0})
         a["runs"] += r["n"]
         a["ok"] += r["ok"] or 0
-    todo = decision_queue(conn, project_id)
+    todo = decision_queue(conn, project_id, role=role)
     if mine:
         todo = [i for i in todo if i.get("agent_key") in mine]
     if role == "safety_sup":
@@ -229,7 +238,7 @@ def cockpit(conn, project_id: int, day: str | None = None) -> dict:
     trend = all_(conn, """SELECT note_date log_date, COUNT(*) n FROM notes WHERE project_id=? AND note_date>? AND note_date<=?
                           GROUP BY note_date ORDER BY note_date""", (project_id, (d - timedelta(days=14)).isoformat(), d.isoformat()))
     safety_trend = all_(conn, """SELECT substr(created_at,1,10) day, COUNT(*) n, SUM(status='resolved') resolved FROM findings WHERE project_id=? AND agent='safety'
-                                 AND substr(created_at,1,10)>? GROUP BY day ORDER BY day""", (project_id, (d - timedelta(days=14)).isoformat()))
+                                 AND confirmed_at IS NOT NULL AND substr(created_at,1,10)>? GROUP BY day ORDER BY day""", (project_id, (d - timedelta(days=14)).isoformat()))
     return {"kpis": k, "brief": latest(conn, project_id, d.isoformat()), "milestones": (fc or {}).get("milestones", [])[:8],
             "output_series": ov["series"], "currency": ov["currency"], "log_trend": trend, "safety_trend": safety_trend,
             "project": one(conn, "SELECT name, config_json FROM projects WHERE id=?", (project_id,))}

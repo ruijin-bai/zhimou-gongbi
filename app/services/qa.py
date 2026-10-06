@@ -27,7 +27,7 @@ SCOPES: dict[str, dict] = {
 
 
 def _findings_facts(conn, pid: int, agent: str, words: list[str]) -> list[str]:
-    rows = all_(conn, "SELECT * FROM findings WHERE project_id=? AND agent=? ORDER BY id DESC LIMIT 80", (pid, agent))
+    rows = all_(conn, "SELECT * FROM findings WHERE project_id=? AND agent=? AND confirmed_at IS NOT NULL ORDER BY id DESC LIMIT 80", (pid, agent))
     out = []
     for r in rows:
         body, ver = loads(r["body_json"], {}), loads(r["verify_json"]) or {}
