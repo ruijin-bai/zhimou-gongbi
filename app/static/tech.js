@@ -5,6 +5,7 @@ const TechHome = {
   template: `<div v-if="d"><sim-banner></sim-banner>
   <div class="row between mb"><div><h1>{{ store.me.user.name }}</h1><div class="small muted">{{ d.today }} · {{ store.me.user.company ? store.me.user.company + ' · ' : '' }}{{ store.me.user.wbs_scope || '全部工点' }}</div></div></div>
   <div class="banner warn" v-if="d.prev_week">上周进度待确认 →<a @click="go('week', {date: d.prev_week_date})">去确认</a></div>
+  <div class="banner warn" v-if="d.tasks.length">有 {{ d.tasks.length }} 项待办 →<a @click="go('tasks')">去处理</a></div>
   <div class="card"><h2>随手记</h2>
     <voice-button :big="true" @text="saveVoice"></voice-button>
     <div class="row mt"><input class="in grow" v-model="text" placeholder="文字记录，如 3号墩承台浇筑完成" @keyup.enter="saveText">
@@ -38,10 +39,6 @@ const TechHome = {
     <div class="row mt" style="gap:4px"><div v-for="w in d.week.days" :key="w.date" class="grow" style="text-align:center">
       <div :style="{height: '8px', borderRadius: '4px', background: w.notes || w.log_id ? 'var(--brand)' : '#e2e6ec'}"></div><div class="tiny muted">{{ '一二三四五六日'[new Date(w.date).getDay() === 0 ? 6 : new Date(w.date).getDay() - 1] }}</div></div></div>
     <div class="tiny muted mt">{{ d.week.start }} ~ {{ d.week.end }} · 每周确认一次，确认后进度回填 P6</div></div>
-  <div class="card mt" v-if="d.tasks.length"><h2>待办 {{ d.tasks.length }}</h2>
-    <div class="readrow row" v-for="t in d.tasks.slice(0, 5)" :key="t.id" @click="go('finding', {id: t.id})" style="cursor:pointer">
-      <span :class="['chip', LEVEL_F[t.level]]">{{ t.agent_name.replace('Agent', '') }}</span><span class="grow">{{ t.title }}</span>
-      <span class="tiny" :style="{color: t.overdue ? 'var(--red)' : ''}">{{ t.overdue ? '已超期' : t.due_date || '' }}</span></div></div>
 </div><div v-else class="empty">加载中</div>`,
   data: () => ({ d: null, text: "", busy: false, org: false, t0: 0, sug: {}, sugBusy: false, fill: { part: "", tpl: "" }, store, STATUS, STATUS_CHIP, LEVEL_F }),
   computed: {

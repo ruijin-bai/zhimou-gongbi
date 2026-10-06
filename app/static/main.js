@@ -14,7 +14,7 @@ const OPS = ["ops", "🚩", "督办", ["chase", "meetings"]];                   
 const DATA = (...tabs) => ["data", "🗄️", "数据沉淀", [...tabs, "sites", "conceal", "tickets"]];                          // 产出沉淀与部位归档
 const TAIL = { items: [["notices", "🔔", "消息"], ["settings", "⚙️", "设置"]] };
 const NAV = {
-  tech: [{ items: [["home", "🎙️", "随手记"], ["snap", "🦺", "随手拍"], ["todo", "✅", "确认与待办", ["week", "tasks"]], ["logs", "📋", "记录"], ["circle", "📣", "现场圈"]] }],
+  tech: [{ items: [["home", "🎙️", "随手记"], ["todo", "✅", "确认与待办", ["week", "tasks"]], ["logs", "📋", "记录"], ["circle", "📣", "现场圈"]] }],
   sub_safety: [{ items: [["shome", "🦺", "今日安全"], ["circle", "📣", "现场圈"], ["ledger", "📒", "隐患台账"], ["notices", "🔔", "消息"]] }],
   manager: [
     { items: [["work", "🧭", "AI 首页"], ["cockpit", "🖥️", "项目总览"], ["circle", "📣", "现场圈"]] },
@@ -41,14 +41,14 @@ const NAV = {
     { title: "", items: [["notices", "🔔", "消息"]] },
   ],
 };
-const MOBILE_TABS = { tech: ["home", "snap", "todo", "logs", "circle"], sub_safety: ["shome", "circle", "ledger", "notices"], leader: ["cockpit", "circle", "pm", "data"],
+const MOBILE_TABS = { tech: ["home", "todo", "logs", "circle"], sub_safety: ["shome", "circle", "ledger", "notices"], leader: ["cockpit", "circle", "pm", "data"],
   eng_sup: ["eng", "cockpit", "circle", "pm", "data", "notices"], safety_sup: ["sdash", "cockpit", "safemgr", "circle", "notices", "settings"], manager: ["work", "cockpit", "circle", "pm", "data", "notices"],
   admin: ["sysh", "sys", "ai", "notices"] };
 
 EXT.applyNav(NAV, MOBILE_TABS);
 
 const Root = {
-  components: { ExtSlot, WatermarkCamera, WatermarkSheet, CircleFeed, AskBar, Login, LogEditor, TechHome, TechLog, SafetySnap, TaskList, FindingDetail, LogList, Workbench, QualityHub, SafetyHub, ProgressHub,
+  components: { ExtSlot, WatermarkCamera, WatermarkSheet, CircleFeed, AskBar, Login, LogEditor, TechHome, TechLog, TaskList, FindingDetail, LogList, Workbench, QualityHub, SafetyHub, ProgressHub,
     AlertDetail, OutputPage, Reports, ReportView, AgentsHub, Settings, Notices, Cockpit, TodayLog, SafeHome, LedgerPage, EngHome, SafetyDash, SysHome, UsersPage, AuditPage },
   template: `<div>
   <login v-if="!store.me && store.route.name === 'login'"></login>
@@ -76,9 +76,8 @@ const Root = {
         <sys-home v-else-if="r.name === 'sysh'"></sys-home>
         <users-page v-else-if="r.name === 'users'"></users-page>
         <audit-page v-else-if="r.name === 'audit'"></audit-page>
-        <tech-home v-else-if="r.name === 'home'"></tech-home>
+        <tech-home v-else-if="r.name === 'home' || r.name === 'snap'"></tech-home>
         <tech-log v-else-if="r.name === 'capture' || r.name === 'week'"></tech-log>
-        <safety-snap v-else-if="r.name === 'snap'"></safety-snap>
         <task-list v-else-if="r.name === 'tasks'"></task-list>
         <today-log v-else-if="r.name === 'manual'" mode="manual"></today-log>
         <component :is="logView" v-else-if="r.name === 'log'" :id="r.params.id"></component>
@@ -109,18 +108,19 @@ const Root = {
   computed: {
     r() { return store.route; },
     extView() { return EXT.routes[store.route.name]; },
-    role() { return store.me.user.role; },
-    groups() { return NAV[this.role]; },
+    role() { return store.me ? store.me.user.role : ""; },  // 退出登录瞬间 store.me 为空，根组件仍会重算一次
+    groups() { return NAV[this.role] || []; },
     hub() { const h = this.groups.flatMap((g) => g.items).find((n) => n[3] && n[3].includes(this.active)); return h && h[3].length > 1 ? h : null; },
-    tabs() { const all = this.groups.flatMap((g) => g.items); return MOBILE_TABS[this.role].map((k) => all.find((n) => n[0] === k)).filter(Boolean); },
+    tabs() { const all = this.groups.flatMap((g) => g.items); return (MOBILE_TABS[this.role] || []).map((k) => all.find((n) => n[0] === k)).filter(Boolean); },
     routeKey() { return store.route.name + JSON.stringify(store.route.params); },
     logView() { return isTech() ? "tech-log" : "log-editor"; },
     active() {
       const n = store.route.name, sub = isSubOrg();
-      return { log: isTech() ? "logs" : can("log_review") ? "logs" : "quality", manual: "logs", alert: "progress", report: "reports", finding: sub ? "ledger" : store.findingAgent === "quality" ? "quality" : "safety", capture: "week" }[n] || EXT.aliases[n] || n;
+      return { log: isTech() ? "logs" : can("log_review") ? "logs" : "quality", manual: "logs", alert: "progress", report: "reports", finding: sub ? "ledger" : store.findingAgent === "quality" ? "quality" : "safety", capture: "week", snap: "home" }[n] || EXT.aliases[n] || n;
     },
     roleName() { return store.me.user.role_name || store.me.user.role; },
-    showAsk() { return !isSubOrg() && this.role !== "admin" && this.r.name !== "cockpit"; },
+    // 问工笔对话页自带输入框，顶部不再重复放一个
+    showAsk() { return !isSubOrg() && this.role !== "admin" && this.r.name !== "cockpit" && !(this.r.name === "agents" && this.r.params.tab === "ask"); },
   },
   watch: { active(a) { const h = this.groups.flatMap((g) => g.items).find((n) => n[3] && n[3].includes(a)); if (h) lsSet("zb_hub_" + h[0], a); } },
   methods: {

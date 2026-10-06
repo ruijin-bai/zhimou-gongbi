@@ -429,7 +429,7 @@
   };
 
   EXT.route("conceal", ConcealPage);
-  EXT.nav("tech", ["conceal", "📑", "隐蔽验收"], { group: 0, after: "snap" });
+  EXT.nav("tech", ["conceal", "📑", "隐蔽验收"], { group: 0, after: "home" });
   EXT.feed(["eng", "work"], gapFeedItems);
   EXT.slot("top:logs", CcTechCard);
   EXT.slot("bottom:sites", CcPartSection);

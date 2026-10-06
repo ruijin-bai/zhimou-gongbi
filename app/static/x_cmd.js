@@ -189,9 +189,8 @@
     },
   };
 
-  // ---------------------------------------------------------------------- 例会行动项页（上次例会闭环核对 + 记录本次例会）
+  // ---------------------------------------------------------------------- 例会行动项页（上次例会闭环核对；纪要录入只走顶部统一输入框）
   const MeetingsPage = {
-    components: { CmdMinutes },
     template: `<div>
       <div class="row between mb"><h1>例会行动项</h1><span class="tiny muted">行动项逐条确认后记入，数字取自行动项记录</span></div>
       <div class="card">
@@ -221,8 +220,7 @@
         </template>
         <div class="empty" v-else>加载中</div>
       </div>
-      <div class="card mt"><h2>记录本次例会</h2><div class="small muted mb">整理为纪要与行动项，逐条确认后记入。</div>
-        <cmd-minutes></cmd-minutes></div>
+      <div class="tiny muted mt">记录本次例会：在页面顶部输入框粘贴或口述纪要，AI 识别为纪要后整理成行动项，逐条确认记入（这里只做上次例会的闭环核对）。</div>
     </div>`,
     data: () => ({ rv: null }),
     watch: { "bus.tick"() { this.load(this.rv && this.rv.meeting ? this.rv.meeting.id : undefined); } },

@@ -1172,7 +1172,7 @@ def ask_suggest(user=Depends(viewer), conn=Depends(db)):
 def queue(user=Depends(viewer), conn=Depends(db)):
     pid = user["project_id"]
     return {"decisions": brief_svc.decision_queue(conn, pid),
-            "kpis": brief_svc.kpis(conn, pid, date.today()), "missing": site_agents.missing_logs(conn, pid, date.today().isoformat())}
+            "kpis": brief_svc.kpis(conn, pid, date.today())}
 
 
 @app.get("/api/tech/home")
@@ -1402,7 +1402,7 @@ def get_feed(before: str | None = None, limit: int = 20, mine: int = 0, view: st
     if user["role"] == "admin":
         raise HTTPException(403, "系统管理员不参与现场动态")
     geo = {"place": place.strip()[:30], "lat": lat, "lon": lon} if (place.strip() or lat is not None) else None
-    return feed_svc.feed(conn, user, before, limit, bool(mine), view if view in ("follow", "fav") else "", author, geo)
+    return feed_svc.feed(conn, user, before, limit, bool(mine), view if view in ("follow", "fav", "ai") else "", author, geo)
 
 
 @app.post("/api/feed/like")
@@ -1548,6 +1548,12 @@ app.mount("/static", _RevalidatedStatic(directory=STATIC), name="static")
 @app.get("/")
 def index():
     return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    """浏览器会固定请求 /favicon.ico；与页面里声明的图标是同一个 SVG，避免每次页面加载都出一条 404。"""
+    return FileResponse(STATIC / "favicon.svg", media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/healthz")

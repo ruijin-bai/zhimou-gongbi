@@ -470,7 +470,7 @@
   };
 
   EXT.route("tickets", TicketsPage);
-  EXT.nav("tech", ["tickets", "🧱", "材料与砼"], { group: 0, after: "snap" });
+  EXT.nav("tech", ["tickets", "🧱", "材料与砼"], { group: 0, after: "home" });
   EXT.feed(["eng", "work"], riskFeedItems);
   EXT.slot("top:logs", XtTechCard);
 })();
