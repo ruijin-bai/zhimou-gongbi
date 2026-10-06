@@ -401,20 +401,14 @@
       actions: [{ label: "查看缺项", route: "conceal", params: { tab: "gaps" } }] }];
   }
 
+  // 技术员：隐蔽验收的完整页面入口放在“记录”页顶部的小标签里，不占首页（拍到验收照片时由随手记归类建议转入草稿）
   const CcTechCard = {
-    template: `<div class="card cc-card" v-if="ok"><div class="row between wrap"><h2><ic n="file"></ic>隐蔽验收</h2><div class="row"><button class="btn primary" @click="go('conceal', {new: 1})"><ic n="plus"></ic>新建验收</button></div></div>
-      <div class="small muted" v-if="n.todo || n.gaps">待补资料 {{ n.todo }} 份<template v-if="n.gaps"> · 疑似缺验收资料 {{ n.gaps }} 项</template></div>
-      <div class="small muted" v-else>隐蔽工程随做随拍，资料智能体归类并查缺项。</div>
-      <div class="cc-gl" v-for="x in top" :key="x.activity_code + x.template_key">{{ x.part }} · {{ x.template_name }} <span class="tiny muted">{{ x.activity_code }} 疑似缺资料</span></div>
-      <div class="row mt"><a class="small" @click="go('conceal')">验收记录 →</a></div></div>`,
-    data: () => ({ ok: false, n: { todo: 0, gaps: 0 }, top: [] }),
+    template: `<a class="entry-chip" v-if="ok" @click="go('conceal')"><ic n="file"></ic> 隐蔽验收<span class="chip orange" v-if="n">{{ n }} 份待补</span></a>`,
+    data: () => ({ ok: false, n: 0 }),
     async mounted() {
       if (roleOf() !== "tech") return;
       this.ok = true;
-      try {
-        const [l, g] = await Promise.all([GET("/api/conceal", { quiet: true }), GET("/api/conceal/gaps", { quiet: true })]);
-        this.n = { todo: l.counts.draft + l.counts.rejected, gaps: g.gaps.length }; this.top = g.gaps.slice(0, 2);
-      } catch (_) { /* 入口照常显示 */ }
+      try { const l = await GET("/api/conceal", { quiet: true }); this.n = l.counts.draft + l.counts.rejected; } catch (_) { /* 入口照常显示 */ }
     },
     methods: { go },
   };
@@ -437,6 +431,6 @@
   EXT.route("conceal", ConcealPage);
   EXT.nav("tech", ["conceal", "📑", "隐蔽验收"], { group: 0, after: "snap" });
   EXT.feed(["eng", "work"], gapFeedItems);
-  EXT.slot("top:home", CcTechCard);
+  EXT.slot("top:logs", CcTechCard);
   EXT.slot("bottom:sites", CcPartSection);
 })();
