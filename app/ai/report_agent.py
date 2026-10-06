@@ -4,7 +4,7 @@ from __future__ import annotations
 import copy
 import re
 
-PROMPT_VERSION = "report-v2-20261006"
+PROMPT_VERSION = "report-v3-20261006"
 
 _SECTIONS = [
     {"key": "overview", "title": "一、{p}施工概况", "type": "narrative", "max_chars": 180,
@@ -68,6 +68,7 @@ def system_prompt(tpl: dict) -> str:
             "硬性规定：\n1. 只能使用【统计事实】中出现的数字，不得自行计算、推算或编造任何数字。\n"
             "2. 引用日志用[L编号]，引用预警用[W编号]，引用隐患用[S编号]。\n"
             "3. 每栏严格遵守字数与要求，语言正式简洁，可直接报送。\n"
+            "4. 产值只写在产值栏（键 output 或挂产值表的栏目），其他栏目一律不提产值、产值金额或产值对比。\n"
             "只输出JSON，键名固定如下：\n{" + ",\n".join(slots) + "}")
 
 

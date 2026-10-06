@@ -2,7 +2,8 @@
 
 - 开关存 projects.config_json 的 features 段，默认全部启用；只有系统管理员能改；全部启用时不留痕迹；
 - 关闭后：对应待办来源不出条目（放行、指挥/例会、二维码、材料、资料），重新启用恢复；
-- 导航配置（app/static/nav.js）：每个岗位一级菜单 ≤6 条且各带副标题，原有页面都还能到达，旧路由保留，导航里没有 emoji；
+- 导航配置（app/static/nav.js）：每个岗位一级菜单 ≤6 条且各带副标题，各岗位页面与体检报告 E 组收敛后的目标逐项一致，旧路由保留，导航里没有 emoji；
+- 同一件事一个入口：问工笔、指挥与例会、个人设置不进任何岗位导航（路由仍可直达），项目总览只给领导；
 - 项目经理的导航不新增日志审核/填报入口。
 """
 import json
@@ -133,7 +134,8 @@ const out = { icons: Object.keys(ctx.__i), pages: o.NAV_PAGES.map(p => ({ k: p.k
 for (const r of roles) {
   const n = o.buildNav(r, {});
   out.roles[r] = { top: n.top.map(l => ({ k: l.k, name: l.name, sub: l.sub, pages: l.pages.map(p => p.route + (p.params ? '?tab=' + p.params.tab : '')) })),
-                   bottom: n.bottom.map(l => ({ k: l.k, pages: l.pages.map(p => p.route) })) };
+                   bottom: n.bottom.map(l => ({ k: l.k, pages: l.pages.map(p => p.route + (p.params ? '?tab=' + p.params.tab : '')) })),
+                   ks: n.top.concat(n.bottom).flatMap(l => l.pages.map(p => p.k)) };
   const f = {}; ['circle_agent', 'cmd', 'nudge', 'archive', 'gate', 'tickets', 'conceal', 'qr'].forEach(k => f[k] = false);
   const m = o.buildNav(r, f); out.off[r] = m.top.concat(m.bottom).flatMap(l => l.pages.map(p => p.route));
 }
@@ -141,7 +143,7 @@ const probe = (r, name, params, c) => { const p = o.navMatch(r, name, params || 
 out.match = { techLog: probe('tech', 'log'), engLog: probe('eng_sup', 'log'), pmLog: probe('manager', 'log'), techFinding: probe('tech', 'finding'), subFinding: probe('sub_safety', 'finding'),
   pmFindingQ: probe('manager', 'finding', {}, { findingAgent: 'quality' }), pmFindingS: probe('manager', 'finding'), alert: probe('manager', 'alert'), report: probe('manager', 'report'),
   claims: probe('manager', 'claims'), ask: probe('manager', 'agents', { tab: 'ask' }), agents: probe('manager', 'agents', {}), snap: probe('tech', 'snap'), capture: probe('tech', 'capture'),
-  hiddenKept: o.buildNav('tech', { gate: false }, 'gate').top.flatMap(l => l.pages.map(p => p.k)).includes('gate') };
+  hiddenKept: o.buildNav('eng_sup', { gate: false }, 'gate').top.flatMap(l => l.pages.map(p => p.k)).includes('gate') };
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -160,15 +162,18 @@ def nav():
     return json.loads(r.stdout)
 
 
-# 改造前各岗位侧栏能到达的页面路由（来自旧 main.js 的 NAV）
-LEGACY = {
-    "tech": {"home", "conceal", "tickets", "week", "tasks", "gate", "logs", "circle"},
-    "sub_safety": {"shome", "circle", "ledger", "qrcodes", "notices"},
-    "manager": {"work", "cockpit", "circle", "progress", "quality", "safety", "gate", "qrcodes", "chase", "meetings", "output", "reports", "sites", "conceal", "tickets", "notices", "settings"},
-    "eng_sup": {"eng", "cockpit", "circle", "progress", "quality", "safety", "gate", "chase", "meetings", "logs", "output", "reports", "sites", "conceal", "tickets", "notices", "settings"},
-    "safety_sup": {"sdash", "cockpit", "circle", "safety", "qrcodes", "sites", "conceal", "chase", "meetings", "notices", "settings"},
-    "leader": {"cockpit", "circle", "progress", "gate", "output", "reports", "sites", "conceal", "tickets"},
-    "admin": {"sysh", "users", "settings", "aimgr", "audit", "agents", "notices"},
+# 各岗位导航（按业务线顺序的页面 k），体检报告 E 组收敛后的目标：
+# 技术员的整改与质控和首页“我的待办”重复、放行清单不给一线；问工笔/例会/个人设置不进任何岗位导航；项目总览只作领导首页
+EXPECT = {
+    "tech": ["home", "logs", "week", "circle", "conceal", "tickets", "notices"],
+    "sub_safety": ["shome", "circle", "ledger", "qrcodes", "notices"],
+    "eng_sup": ["eng", "logs", "circle", "progress", "alerts", "plan", "output", "gate", "safety", "quality", "conceal", "tickets",
+                "reports", "sites", "agents", "metrics", "chase", "notices"],
+    "safety_sup": ["sdash", "circle", "safety", "qrcodes", "notices"],
+    # 项目经理只看进度、质量、安全：产值、应用成效、P6 计划、放行、验收、材料、档案、催办都不给（见 test_pm_scope.py）
+    "manager": ["work", "circle", "progress", "alerts", "safety", "quality", "reports", "agents", "notices"],
+    "leader": ["cockpit", "progress", "alerts", "output", "reports", "notices"],
+    "admin": ["sysh", "aimgr", "audit", "agents", "metrics", "users", "settings", "notices"],
 }
 
 
@@ -179,16 +184,30 @@ def test_nav_at_most_six_lines_each_with_subtitle(nav):
             assert line["sub"].strip(), (role, line["k"])
             assert line["pages"], (role, line["k"])
     assert len([x for x in nav["lines"] if not x["bottom"]]) == 6
-    assert {x["k"] for x in nav["lines"] if x["bottom"]} == {"more", "sys", "set", "msg"}
+    assert {x["k"] for x in nav["lines"] if x["bottom"]} == {"more", "sys", "msg"}
 
 
-def test_nav_every_legacy_entry_still_reachable(nav):
-    for role, legacy in LEGACY.items():
-        n = nav["roles"][role]
-        reach = {p.split("?")[0] for x in n["top"] + n["bottom"] for p in x["pages"]}
-        assert legacy <= reach, (role, sorted(legacy - reach))
-    # 一线手机底栏（业务线数）：技术员 4、安全员 3，不超过 5
-    assert len(nav["roles"]["tech"]["top"]) == 4 and len(nav["roles"]["sub_safety"]["top"]) == 3
+def test_nav_each_role_matches_target(nav):
+    for role, want in EXPECT.items():
+        assert nav["roles"][role]["ks"] == want, role
+    # 一线手机底栏（业务线数）：技术员 3（随手记、现场记录、安全质量）、安全员 3，不超过 5
+    assert [x["k"] for x in nav["roles"]["tech"]["top"]] == ["desk", "site", "qs"]
+    assert len(nav["roles"]["sub_safety"]["top"]) == 3
+    # 现场记录线只剩现场圈的岗位，线名直接叫“现场圈”
+    for role in ("sub_safety", "manager", "safety_sup"):
+        site = next(x for x in nav["roles"][role]["top"] if x["k"] == "site")
+        assert site["name"] == "现场圈" and site["pages"] == ["circle"], role
+    assert next(x for x in nav["roles"]["eng_sup"]["top"] if x["k"] == "site")["name"] == "现场记录"
+
+
+def test_nav_single_entry_no_pass_through_pages(nav):
+    for role, n in nav["roles"].items():
+        pages = [p for x in n["top"] + n["bottom"] for p in x["pages"]]
+        if role != "admin":
+            assert not {"ask", "meetings", "settings_u"} & set(n["ks"]), role       # 问工笔/例会/个人设置不进导航
+            assert not {"agents?tab=ask", "meetings", "settings"} & set(pages), role   # 按路由再兜一次
+        assert ("cockpit" in n["ks"]) == (role == "leader"), role                   # 只有领导有项目总览
+    assert not {"ask", "meetings", "settings_u", "tasks", "qrcodes_more"} & {p["k"] for p in nav["pages"]}
 
 
 def test_nav_no_emoji_and_icons_exist(nav):
@@ -218,7 +237,7 @@ def test_nav_routes_exist_and_old_routes_kept(nav):
 
 def test_nav_feature_switches_hide_entries_only(nav):
     gated = {p["route"] for p in nav["pages"] if p["feat"]}
-    assert gated == {"gate", "chase", "meetings", "qrcodes", "conceal", "tickets", "sites"}
+    assert gated == {"gate", "chase", "qrcodes", "conceal", "tickets", "sites"}     # 例会已不进导航，cmd 开关只管待办来源
     for role, routes in nav["off"].items():
         assert not gated & set(routes), (role, gated & set(routes))      # 全部隐藏后，这些入口都不在导航里
         assert routes, role                                              # 但每个岗位仍有导航
@@ -228,14 +247,15 @@ def test_nav_feature_switches_hide_entries_only(nav):
 def test_nav_detail_pages_highlight_their_line(nav):
     m = nav["match"]
     assert (m["techLog"], m["engLog"], m["pmLog"]) == ("logs", "logs", "quality")
-    assert (m["techFinding"], m["subFinding"], m["pmFindingQ"], m["pmFindingS"]) == ("tasks", "ledger", "quality", "safety")
-    assert (m["alert"], m["report"], m["claims"], m["ask"], m["agents"], m["snap"], m["capture"]) == ("alerts", "reports", "sites", "ask", "agents", "home", "week")   # 预警详情高亮“预警”页签；进度的 预测/预警/P6 计划 现在是同一路由下的页签页
+    assert (m["techFinding"], m["subFinding"], m["pmFindingQ"], m["pmFindingS"]) == ("home", "ledger", "quality", "safety")   # 技术员的隐患详情归首页待办
+    assert (m["alert"], m["report"], m["agents"], m["snap"], m["capture"]) == ("alerts", "reports", "agents", "home", "week")   # 预警详情高亮“预警”页签；进度的 预测/预警/P6 计划 是同一路由下的页签页
+    assert m["claims"] is None and m["ask"] is None      # 项目经理导航里没有档案/问工笔：直达时页面照常打开，只是不高亮任何页签
 
 
 def test_nav_pm_has_no_log_review_or_fill_entry(nav):
     pm = nav["roles"]["manager"]
     routes = {p.split("?")[0] for x in pm["top"] + pm["bottom"] for p in x["pages"]}
-    assert not {"logs", "week", "capture", "manual", "tasks"} & routes          # 项目经理导航里没有日志审核/填报入口
+    assert not {"logs", "week", "capture", "manual", "tasks", "output"} & routes          # 项目经理导航里没有日志审核/填报入口，也没有产值
     assert all("日志" not in x["sub"] and "填报" not in x["sub"] for x in pm["top"])
     eng = nav["roles"]["eng_sup"]
     assert "logs" in {p for x in eng["top"] for p in x["pages"]}                # 日志在工程主管的现场记录线下

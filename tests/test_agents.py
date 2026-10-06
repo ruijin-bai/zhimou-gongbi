@@ -101,16 +101,18 @@ def test_output_agent_flow(env):
     ws.append(["B02", "路基土方开挖", "m3", 6.5, 10000])
     buf = io.BytesIO()
     wb.save(buf)
-    assert pm.post("/api/output/boq", files={"file": ("boq.xlsx", buf.getvalue())}).json()["items"] == 2
-    s = pm.post("/api/output/map/suggest").json()
+    assert pm.get("/api/output/overview").status_code == 403   # 项目经理不看产值；产值由工程主管/管理员操作
+    adm = login("admin")
+    assert adm.post("/api/output/boq", files={"file": ("boq.xlsx", buf.getvalue())}).json()["items"] == 2
+    s = adm.post("/api/output/map/suggest").json()
     assert s["suggested"] >= 1
-    maps = pm.get("/api/output/maps").json()
+    maps = adm.get("/api/output/maps").json()
     a = next(m for m in maps if m["activity_code"] == "A1010")
     assert a["boq_code"] == "B01" and a["status"] == "suggested"
-    pm.post("/api/output/maps", json={"ids": [a["id"]], "status": "confirmed"})
-    ov = pm.get("/api/output/overview").json()
+    adm.post("/api/output/maps", json={"ids": [a["id"]], "status": "confirmed"})
+    ov = adm.get("/api/output/overview").json()
     assert ov["maps_confirmed"] == 1 and ov["series"][-1]["system"] == 10000  # 2根×5000
-    an = pm.post("/api/output/analyze").json()
+    an = adm.post("/api/output/analyze").json()
     assert an["summary"]
 
 
@@ -134,7 +136,7 @@ def test_template_report_and_brief_and_agents(env):
     assert "headline" in b
     c = pm.get("/api/cockpit").json()
     assert c["brief"] and "kpis" in c
-    ag = pm.get("/api/agents").json()
+    ag = adm.get("/api/agents").json()   # 全量卡片；项目经理只见 PM_AGENTS（见 test_pm_scope.py）
     keys = {a["key"] for a in ag["agents"]}
     assert {"scribe", "safety", "quality", "dq", "progress", "output", "report", "analyst", "brief"} <= keys
     assert ag["penetration"]["日志由AI起草"]["rate"] == 1.0

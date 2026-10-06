@@ -344,3 +344,7 @@ td > .es, .card > .es.es-c, .card > .es { border: 0; background: none; padding: 
 /* 含 AI 输出页面底部的边界说明 */
 .ai-note { margin: 18px 0 4px; text-align: center; line-height: 1.6; }
 .sim-strip { margin-bottom: 8px; }
+
+/* 侧栏底部：修改密码 / 退出登录；修改密码就地弹窗 */
+.foot-acts { display: inline-flex; gap: 10px; white-space: nowrap; }
+.modal.pw-dlg { width: 360px; }

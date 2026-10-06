@@ -249,8 +249,7 @@ const TodayLog = {
 
 const LogList = {
   template: `<div>
-  <page-head :page="isTech() ? 'logs_tech' : 'logs_eng'"><template #actions><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}</button></div>
-      <button class="btn" v-if="isTech()" @click="go('manual')">手工对照计时</button></template></page-head>
+  <page-head :page="isTech() ? 'logs_tech' : 'logs_eng'"><template #actions><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}</button></div></template></page-head>
   <div class="card scroll-x" style="padding:0">
     <table class="t"><thead><tr><th>日期</th><th v-if="!isTech()">技术员</th><th>概述</th><th class="hide-m">照片</th><th class="hide-m">需确认</th><th class="hide-m">用时</th><th class="hide-m">修改率</th><th>状态</th></tr></thead>
     <tbody><tr v-for="l in items" :key="l.id" class="click" @click="go('log', {id: l.id})">
@@ -258,7 +257,8 @@ const LogList = {
       <td class="hide-m">{{ l.photos }}</td><td class="hide-m"><span :class="['chip', l.flags ? 'orange' : 'green']">{{ l.flags }}</span></td>
       <td class="nowrap hide-m">{{ l.edit_seconds ? (l.edit_seconds / 60).toFixed(1) + '分' : '—' }}</td><td class="hide-m">{{ l.edit_ratio === null ? '—' : pct(l.edit_ratio) }}</td>
       <td><span :class="['chip', STATUS_CHIP[l.status]]">{{ STATUS[l.status] }}</span></td></tr>
-      <tr v-if="loaded && !items.length"><td colspan="8"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr></tbody></table></div></div>`,
+      <tr v-if="loaded && !items.length"><td colspan="8"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr></tbody></table></div>
+  <div class="tiny mt" v-if="isTech()" style="text-align:right"><a class="muted" style="cursor:pointer" @click="go('manual')">手工对照计时（成效测量用）</a></div></div>`,
   data: () => ({ items: [], status: "", loaded: false, STATUS, STATUS_CHIP }),
   computed: {
     emptyReason() {
@@ -297,7 +297,9 @@ const AlertCard = {
   <div class="small mt" v-if="f.milestones && f.milestones.length">可能影响里程碑：<span v-for="m in f.milestones" :key="m.code" class="chip red" style="margin-right:4px">{{ m.name }} {{ m.planned }}</span></div>
   <div class="small mt" v-if="f.risk_signals">日报风险信号：<span v-for="r in f.risk_signals" :key="r.log_id + r.desc"><a @click="go('log', {id: r.log_id})">L{{ r.log_id }}</a> {{ r.type }}：{{ r.desc }}；</span></div>
   <div class="ai-box mt" v-if="a.explanation">
-    <div class="hd">原因分析</div><div><b>{{ a.explanation.judgement }}</b></div>
+    <div class="hd">原因分析<template v-if="a.explanation_as_of"> · 基于 {{ a.explanation_as_of }} 判定</template><span class="chip orange" v-if="a.explanation_stale" style="margin-left:6px">已过期</span></div>
+    <div class="tiny muted" v-if="a.explanation_stale">判定数字已更新（当前：{{ a.title }}），以下分析基于旧判定，请{{ can('progress_ops') ? '点“重新分析”' : '等待工程主管重新分析' }}。</div>
+    <div :class="a.explanation_stale ? 'muted' : ''"><b>{{ a.explanation.judgement }}</b></div>
     <div class="small mt" v-for="(c, i) in a.explanation.causes" :key="i">原因{{ i + 1 }}（{{ c.type }}）：{{ c.cause }}
       <a v-for="e in c.evidence" :key="e" class="src" @click="e.startsWith('L') && go('log', {id: e.slice(1)})">{{ e }}</a></div>
     <div class="small mt" v-if="a.explanation.impact">影响：{{ a.explanation.impact }}</div>
@@ -464,7 +466,7 @@ const Reports = {
   <ai-note page="reports"></ai-note></div>`,
   data: () => ({ items: [], kind: "week", ref: "", busy: false, sec: 0, loaded: false }),
   computed: {
-    emptyReason() { return can("report_gen") ? "还没有生成过周报或月报。表格数据取自已提交日志和 P6，一键即可起草。" : "还没有周报或月报，请工程主管或项目经理先生成。"; },
+    emptyReason() { return can("report_gen") ? "还没有生成过周报或月报。表格数据取自已提交日志和 P6，一键即可起草。" : roleOf() === "leader" ? "还没有已发布的报告。" : "还没有周报或月报，请工程主管或项目经理先生成。"; },
     emptyAction() { return can("report_gen") ? { label: "生成周报", fn: () => { this.kind = "week"; this.gen(); } } : null; },
   },
   mounted() { const d = new Date(today()); d.setDate(d.getDate() - 1); this.ref = d.toISOString().slice(0, 10); this.load(); },

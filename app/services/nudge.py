@@ -155,8 +155,45 @@ def load_rules(conn, project_id: int) -> dict:
     return rules
 
 
+# ----------------------------------------------------------------------------- 项目经理口径：日志/周确认缺报（含数据缺口补报）不出现在项目经理的催办台
+
+def hides_log_items(role: str) -> bool:
+    return role in R.PM_SCOPE
+
+
+def scope_rules(rules: dict, role: str) -> dict:
+    """给项目经理看的规则：不含“日志/周确认”催办范围（由工程主管设置）。"""
+    if not hides_log_items(role):
+        return rules
+    return {**rules, "sources": {k: v for k, v in rules["sources"].items() if k != "logs"}}
+
+
+def scope_report(rep: dict, role: str) -> dict:
+    """给项目经理看的运行结果：剔除日志/周确认、数据缺口类事项（谁没记录不给项目经理）。"""
+    if not hides_log_items(role):
+        return rep
+    keep = lambda it: it.get("area") not in LOG_LIKE_AREAS  # noqa: E731
+    out = dict(rep)
+    for k in ("sent", "deferred"):
+        out[k] = [{**e, "items": [i for i in e["items"] if keep(i)]} for e in rep.get(k, [])]
+        out[k] = [e for e in out[k] if e["items"]]
+    out["skipped"] = [x for x in rep.get("skipped", []) if keep(x)]
+    # 计数与摘要按剔除后的事项重算（否则项目经理看到的“检查到 N 件/暂不发送”仍含日志缺报）
+    if "areas" in rep:
+        out["areas"] = {a: n for a, n in rep["areas"].items() if a not in LOG_LIKE_AREAS}
+        out["targets"] = sum(out["areas"].values())
+    if "reasons_by_area" in rep:
+        out["reasons_by_area"] = {a: c for a, c in rep["reasons_by_area"].items() if a not in LOG_LIKE_AREAS}
+        out["reasons"] = dict(sum((Counter(c) for c in out["reasons_by_area"].values()), Counter()))
+    if "summary" in rep and "areas" in rep:
+        out["summary"] = _summary(rep.get("dry", False), out["targets"], out["sent"], out.get("reasons", {}))
+    return out
+
+
 def save_rules(conn, project_id: int, user: dict, data: dict) -> dict:
     cur = load_rules(conn, project_id)
+    if hides_log_items(user["role"]) and isinstance((data or {}).get("sources"), dict):
+        data = {**data, "sources": {k: v for k, v in data["sources"].items() if k != "logs"}}  # 项目经理改不了日志/周确认催办范围
     rules = normalize_rules(data, cur)
     conn.execute("INSERT OR REPLACE INTO knowledge (project_id, kind, key, value_json, ai_run_id, updated_at) VALUES (?,?,?,?,?,?)",
                  (project_id, "nudge_rules", "rules", dumps(rules), None, now_iso()))
@@ -457,10 +494,20 @@ def run_project(conn, project_id: int, *, now: datetime | None = None, dry: bool
         return rep
     users = {u["id"]: u for u in all_(conn, "SELECT * FROM users WHERE project_id=? AND active=1", (project_id,))}
     targets, skipped = collect_targets(conn, project_id, rules, today, users)
+    if actor and hides_log_items(actor["role"]):
+        # 项目经理“立即运行”：日志/周确认缺报、数据缺口不以其名义催办（这类事项由工程主管或后台调度跑）
+        targets = [t for t in targets if t["area"] not in LOG_LIKE_AREAS]
+        skipped = [s for s in skipped if s.get("area") not in LOG_LIKE_AREAS]
     rep["targets"] = len(targets)
+    rep["areas"] = dict(Counter(t["area"] for t in targets))
     reasons: Counter = Counter()
+    by_area: dict[str, Counter] = {}
+
+    def count(code: str, area: str, n: int = 1) -> None:
+        reasons[code] += n
+        by_area.setdefault(area, Counter())[code] += n
     for s in skipped:
-        reasons[s["code"]] += 1
+        count(s["code"], s.get("area", ""))
         rep["skipped"].append(s)
     state = _load_state(conn, project_id)
     steps: list[tuple[dict, int, list[dict]]] = []
@@ -469,7 +516,7 @@ def run_project(conn, project_id: int, *, now: datetime | None = None, dry: bool
         if step:
             steps.append((t, step[0], step[1]))
         else:
-            reasons[why["code"]] += 1
+            count(why["code"], t["area"])
             rep["skipped"].append({"subject": t["subject"], "area": t["area"], "code": why["code"], "reason": why["reason"]})
 
     # 按 (接收人, 阶段) 合并：同一人同一阶段的多件事一条通知
@@ -488,12 +535,14 @@ def run_project(conn, project_id: int, *, now: datetime | None = None, dry: bool
         if u["role"] in NO_NUDGE_ROLES:  # 双保险
             continue
         if rep["quiet"]:
-            reasons["quiet"] += len(items)
-            rep["deferred"].append({**entry, "why": "静默时段，延后到静默结束后"})
+            for i in items:
+                count("quiet", i["area"])
+            rep["deferred"].append({**entry, "code": "quiet", "why": "静默时段，延后到静默结束后"})
             continue
         if _sent_today(conn, project_id, u["id"], today.isoformat()) >= rules["daily_cap"]:
-            reasons["cap"] += len(items)
-            rep["deferred"].append({**entry, "why": f"{u['name']}今天已收到 {rules['daily_cap']} 条催办，明天再发"})
+            for i in items:
+                count("cap", i["area"])
+            rep["deferred"].append({**entry, "code": "cap", "why": f"{u['name']}今天已收到 {rules['daily_cap']} 条催办，明天再发"})
             continue
         if dry:
             rep["sent"].append({**entry, "title": "", "via": "preview"})
@@ -514,24 +563,33 @@ def run_project(conn, project_id: int, *, now: datetime | None = None, dry: bool
         rep["sent"].append({**entry, "title": msg["title"], "via": msg["via"]})
 
     rep["reasons"] = dict(reasons)
+    rep["reasons_by_area"] = {a: dict(c) for a, c in by_area.items()}
     rep["skipped"] = rep["skipped"][:40]
-    people = len({s["to"]["id"] for s in rep["sent"]})
-    notp = [f"{n}件{lab}" for code, lab in (("quiet", "在静默时段延后"), ("cap", "已达每日上限"), ("waiting", "未到升级时间"),
-                                          ("chain_done", "升级链已走完等待处理"), ("no_owner", "没有责任人"), ("no_recipient", "找不到可提醒的人")) if (n := reasons.get(code))]
-    rep["summary"] = (f"{'预览：' if dry else ''}检查到 {len(targets)} 件待跟进事项，{'将' if dry else '已'}发出 {len(rep['sent'])} 条提醒（{people} 人）"
-                      + (f"；暂不发送：{'、'.join(notp)}" if notp else "") + "。")
+    rep["summary"] = _summary(dry, len(targets), rep["sent"], reasons)
     if not dry:
         conn.execute("INSERT OR REPLACE INTO knowledge (project_id, kind, key, value_json, ai_run_id, updated_at) VALUES (?,?,?,?,?,?)",
                      (project_id, "nudge_state", "last_run", dumps({"at": rep["at"], "quiet": rep["quiet"], "reasons": rep["reasons"], "sent": len(rep["sent"]),
-                                                                    "summary": rep["summary"]}), None, now_iso()))
+                                                                    "reasons_by_area": rep["reasons_by_area"], "summary": rep["summary"]}), None, now_iso()))
     return rep
+
+
+def _summary(dry: bool, targets: int, sent: list[dict], reasons: dict) -> str:
+    people = len({s["to"]["id"] for s in sent if s.get("to")})
+    notp = [f"{n}件{lab}" for code, lab in (("quiet", "在静默时段延后"), ("cap", "已达每日上限"), ("waiting", "未到升级时间"),
+                                          ("chain_done", "升级链已走完等待处理"), ("no_owner", "没有责任人"), ("no_recipient", "找不到可提醒的人")) if (n := reasons.get(code))]
+    return (f"{'预览：' if dry else ''}检查到 {targets} 件待跟进事项，{'将' if dry else '已'}发出 {len(sent)} 条提醒（{people} 人）"
+            + (f"；暂不发送：{'、'.join(notp)}" if notp else "") + "。")
 
 
 # ----------------------------------------------------------------------------- 展示：日志与今日动态
 
-def recent_log(conn, project_id: int, limit: int = 60) -> list[dict]:
-    rows = all_(conn, """SELECT l.*, u.name to_name, u.role to_role, o.name owner_name FROM nudge_log l LEFT JOIN users u ON u.id=l.to_user_id
-                         LEFT JOIN users o ON o.id=l.owner_id WHERE l.project_id=? ORDER BY l.sent_at DESC, l.id DESC LIMIT ?""", (project_id, limit))
+def _area_filter(role: str) -> str:
+    return f" AND l.area NOT IN ({','.join(repr(a) for a in LOG_LIKE_AREAS)})" if hides_log_items(role) else ""
+
+
+def recent_log(conn, project_id: int, limit: int = 60, role: str = "") -> list[dict]:
+    rows = all_(conn, f"""SELECT l.*, u.name to_name, u.role to_role, o.name owner_name FROM nudge_log l LEFT JOIN users u ON u.id=l.to_user_id
+                         LEFT JOIN users o ON o.id=l.owner_id WHERE l.project_id=?{_area_filter(role)} ORDER BY l.sent_at DESC, l.id DESC LIMIT ?""", (project_id, limit))
     fstat = {r["id"]: r["status"] for r in all_(conn, "SELECT id, status FROM findings WHERE project_id=?", (project_id,))}
     out = []
     for r in rows:
@@ -545,12 +603,12 @@ def recent_log(conn, project_id: int, limit: int = 60) -> list[dict]:
     return out
 
 
-def today_summary(conn, project_id: int, now: datetime | None = None) -> dict:
-    """催办Agent 今日动态：今天自动提醒了谁/几件、哪些已升级到主管、哪些因静默延后。只数真实发送记录。"""
+def today_summary(conn, project_id: int, now: datetime | None = None, role: str = "") -> dict:
+    """催办Agent 今日动态：今天自动提醒了谁/几件、哪些已升级到主管、哪些因静默延后。只数真实发送记录（项目经理不含日志类缺报）。"""
     now = now or datetime.now()
     d = now.date().isoformat()
-    rows = all_(conn, """SELECT l.*, u.name to_name FROM nudge_log l LEFT JOIN users u ON u.id=l.to_user_id
-                         WHERE l.project_id=? AND l.status='sent' AND substr(l.sent_at,1,10)=? ORDER BY l.stage DESC, l.id DESC""", (project_id, d))
+    rows = all_(conn, f"""SELECT l.*, u.name to_name FROM nudge_log l LEFT JOIN users u ON u.id=l.to_user_id
+                         WHERE l.project_id=? AND l.status='sent' AND substr(l.sent_at,1,10)=?{_area_filter(role)} ORDER BY l.stage DESC, l.id DESC""", (project_id, d))
     objs = {(r["obj_type"], r["obj_key"]) for r in rows}
     persons = {r["to_user_id"] for r in rows}
     up = [{"subject": r["subject"], "to": r["to_name"], "stage": r["stage"], "stage_name": STAGE_NAME[r["stage"]], "status_text": r["status_text"]}
@@ -558,6 +616,8 @@ def today_summary(conn, project_id: int, now: datetime | None = None) -> dict:
     last = one(conn, "SELECT value_json FROM knowledge WHERE project_id=? AND kind='nudge_state' AND key='last_run'", (project_id,))
     st = loads(last["value_json"], {}) if last else {}
     today_run = bool(st.get("at") and st["at"][:10] == d)
+    if hides_log_items(role) and "reasons_by_area" in st:  # 项目经理：延后件数也不含日志类缺报
+        st["reasons"] = dict(sum((Counter(c) for a, c in st["reasons_by_area"].items() if a not in LOG_LIKE_AREAS), Counter()))
     rules = load_rules(conn, project_id)
     return {"day": d, "enabled": rules["enabled"], "objects": len(objs), "persons": len(persons),
             "by_stage": {str(s): sum(1 for r in rows if r["stage"] == s) for s in (1, 2, 3, 4)},

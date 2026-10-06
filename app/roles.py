@@ -15,7 +15,7 @@ ROLES: dict[str, dict] = {
     "safety_sup": {"name": "安全主管", "org": "harbour",  "device": "电脑", "home": "sdash",
                    "duty": "全场安全：隐患库、分包安全对比、超期督办、整改复核与闭环"},
     "manager":    {"name": "项目经理", "org": "harbour",  "device": "电脑", "home": "work",
-                   "duty": "只处理要自己拍板的事，一屏掌握进度、质量、安全、产值，审核发布报表"},
+                   "duty": "只处理要自己拍板的事，一屏掌握进度、质量、安全，审核发布报表"},
     "leader":     {"name": "公司领导", "org": "harbour",  "device": "大屏", "home": "cockpit",
                    "duty": "只读的项目总览（早期保留角色）"},
     "admin":      {"name": "系统管理员", "org": "system", "device": "电脑", "home": "sysh",
@@ -24,8 +24,14 @@ ROLES: dict[str, dict] = {
 ORG_NAME = {"sub": "分包单位", "harbour": "港湾", "system": "系统"}
 ROLE_ORDER = ["admin", "manager", "eng_sup", "safety_sup", "leader", "sub_safety", "tech"]
 
-# 项目经理只看进度、质量、安全：日志/周确认的按时率、应报份数等填报率数字不给他们（后端剔除字段，前端无字段不显示）
-NO_FILL_RATE = frozenset({"manager"})
+# 项目经理只看进度、质量、安全（AGENTS.md）。以下口径都按这一组岗位剔除，后端剔除字段/拒绝接口，前端无字段不显示：
+# - 日志/周确认的按时率、应报份数等填报率数字；
+# - 产值：产值页与产值接口、报表里的“产值完成情况”节和进度表的“分包自报/港湾核定”列；
+# - 应用成效（记录耗时、日志预审、手工对照、AI 调用）；智能应用页只列 PM_AGENTS 范围内的 Agent。
+PM_SCOPE = frozenset({"manager"})
+NO_FILL_RATE = PM_SCOPE
+# 项目经理关注范围内的 Agent：首页“智能体今日处理”、智能应用页共用
+PM_AGENTS = frozenset({"safety", "quality", "progress", "brief", "analyst", "report"})
 
 SUB_ROLES = frozenset(k for k, v in ROLES.items() if v["org"] == "sub")
 # 能看项目级汇总数据的角色（分包单位只看自己单位范围，走专门接口）
@@ -39,11 +45,13 @@ CAPS: dict[str, frozenset[str]] = {k: frozenset(v) for k, v in {
     "site_safety": _HARBOUR_OPS | {"safety_sup"},
     # 质量与数据：生成质控提醒、闭环/忽略质量与数据审核事项
     "site_quality": _HARBOUR_OPS | {"eng_sup"},
-    "output_ops": _HARBOUR_OPS | {"eng_sup"},
+    # 产值：清单/周产值导入、AI 匹配、确认/否决映射、产值分析。项目经理不看产值，不在此列
+    "output_ops": {"admin", "eng_sup"},
     "log_review": _HARBOUR_OPS | {"eng_sup"},
     "report_gen": _HARBOUR_OPS | {"eng_sup"},
     "report_publish": _HARBOUR_OPS,
-    "metrics_ops": _HARBOUR_OPS,
+    # 应用成效基线（手工对照）、AI 调用记录、AI 建议采纳统计：只给系统管理员
+    "metrics_ops": {"admin"},
     # 派单（改责任人）与催办
     "dispatch": _HARBOUR_OPS | {"safety_sup", "eng_sup", "sub_safety"},
     "nudge": _HARBOUR_OPS | {"safety_sup", "eng_sup"},
@@ -60,6 +68,16 @@ def caps_of(role: str) -> list[str]:
 
 def hides_fill_rate(role: str) -> bool:
     return role in NO_FILL_RATE
+
+
+def hides_output(role: str) -> bool:
+    """产值相关（产值页、报表产值节、自报/核定拆分）对该岗位不显示。"""
+    return role in PM_SCOPE
+
+
+def hides_metrics(role: str) -> bool:
+    """应用成效页（记录耗时、日志预审率、手工对照）对该岗位不开放。"""
+    return role in PM_SCOPE
 
 
 def is_sub(role: str) -> bool:

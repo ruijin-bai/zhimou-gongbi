@@ -15,6 +15,7 @@ VOICE = "3#墩桩基施工今天完成2根桩，累计完成82%。钢筋工12人
 
 def _boq_confirmed(pm):
     from openpyxl import Workbook
+    pm = login("admin")   # 产值由工程主管/管理员操作，项目经理不看产值
     wb = Workbook()
     ws = wb.active
     ws.append(["编码", "名称", "单位", "单价", "数量"])
@@ -49,7 +50,7 @@ def _submit(tech, log_id, version):
 
 
 def _week(pm):
-    return pm.get("/api/output/overview").json()["series"][-1]
+    return login("admin").get("/api/output/overview").json()["series"][-1]
 
 
 def _a1010(pm):
@@ -148,7 +149,8 @@ def test_report_and_output_split(env):
     pm, tech = _setup_daily()
     d = _draft_today(tech)
     _submit(tech, d["id"], d["version"])
-    rep = pm.post("/api/reports", json={"kind": "week"}).json()
+    adm = login("admin")   # 完整版（含产值节、自报/核定拆分）；项目经理看到的是剔除版（见 test_pm_scope.py）
+    rep = adm.get(f"/api/reports/{pm.post('/api/reports', json={'kind': 'week'}).json()['id']}").json()
     q = next(p for p in rep["facts"]["progress"] if p["code"] == "A1010")["qty"][0]
     assert q["qty"] == 2 and q["self"] == 2 and q["approved"] == 0  # 合计不变，拆分并存
     out = rep["facts"]["output"]
@@ -162,12 +164,12 @@ def test_report_and_output_split(env):
     assert "内部产值统计（非计量认证）" in ho and "分包自报 / 港湾核定" in ho
     # 核定后重新生成：拆分翻转，合计不变
     pm.post(f"/api/logs/{d['id']}/review", json={"action": "approve"})
-    rep2 = pm.post("/api/reports", json={"kind": "week"}).json()
+    rep2 = adm.get(f"/api/reports/{pm.post('/api/reports', json={'kind': 'week'}).json()['id']}").json()
     q = next(p for p in rep2["facts"]["progress"] if p["code"] == "A1010")["qty"][0]
     assert q["qty"] == 2 and q["self"] == 0 and q["approved"] == 2
     assert rep2["facts"]["output"]["total"] == 10000 and rep2["facts"]["output"]["approved_total"] == 10000
     # Word 导出可用，且说明了分层口径
-    docx = pm.get(f"/api/reports/{rep2['id']}/docx")
+    docx = adm.get(f"/api/reports/{rep2['id']}/docx")
     assert docx.status_code == 200 and docx.content[:2] == b"PK"
     from docx import Document
     text = "\n".join(p.text for p in Document(io.BytesIO(docx.content)).paragraphs)
@@ -191,7 +193,7 @@ def test_weekly_return_voids_and_resubmit_keeps_daily_flow(env):
     assert day_ids and all(d["status"] == "submitted" for d in s["days"] if d["log_id"])
     with closing(dbmod.connect()) as conn:
         assert conn.execute("SELECT COUNT(*) n FROM log_progress").fetchone()["n"] == 1  # 每日日志不重复计量
-    series = pm.get("/api/output/overview").json()["series"]
+    series = login("admin").get("/api/output/overview").json()["series"]
     wk_row = next(x for x in series if x["week"] == LAST_MON.isoformat())
     assert wk_row["system"] == 25000 and wk_row["system_self"] == 25000 and wk_row["system_approved"] == 0
     with closing(dbmod.connect()) as conn:
@@ -202,7 +204,7 @@ def test_weekly_return_voids_and_resubmit_keeps_daily_flow(env):
     assert r["status"] == "returned" and all(d["status"] == "draft" for d in r["days"] if d["log_id"])
     rows = _rows(wk["id"])
     assert len(rows) == 1 and rows[0]["voided_at"] and "第二天数量不对" in rows[0]["void_reason"]
-    series = pm.get("/api/output/overview").json()["series"]
+    series = login("admin").get("/api/output/overview").json()["series"]
     assert next(x for x in series if x["week"] == LAST_MON.isoformat())["system"] is None
     assert _a1010(pm)["log_qty"] is None
     # 重新提交 + 通过：只计一份，核定 = 合计
@@ -211,7 +213,7 @@ def test_weekly_return_voids_and_resubmit_keeps_daily_flow(env):
     _submit(tech, wk["id"], v["version"])
     ok = pm.post(f"/api/logs/{wk['id']}/review", json={"action": "approve"}).json()
     assert ok["status"] == "approved" and all(d["status"] == "approved" for d in ok["days"] if d["log_id"])
-    series = pm.get("/api/output/overview").json()["series"]
+    series = login("admin").get("/api/output/overview").json()["series"]
     wk_row = next(x for x in series if x["week"] == LAST_MON.isoformat())
     assert wk_row["system"] == 25000 and wk_row["system_approved"] == 25000 and wk_row["system_self"] == 0
     assert len(_rows(wk["id"])) == 2 and sum(1 for x in _rows(wk["id"]) if x["voided_at"] is None) == 1

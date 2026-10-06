@@ -6,6 +6,7 @@ from test_facts import _add_alert, _bad_call, _gen, _setup_site
 from app import db as dbmod
 from app.services import brief
 from app.services import nudge as nudge_svc
+from test_nav_features import nav  # noqa: F401,E402  （node 跑 nav.js 的夹具）
 
 GOOD_ITEM = {"level": "high", "area": "进度", "title": "A1020 滞后", "detail": "滞后 8 天，超出总浮时 8 天", "action": "赶工"}
 
@@ -78,13 +79,16 @@ def _submitted_report(env):
 
 def test_metrics_hide_on_time_rate_from_project_manager(env):
     from conftest import login
+
+    from app.services import metrics as metrics_svc
     _eng_sup(env)
-    pm_m, eng_m, adm_m = (login(u).get("/api/metrics").json() for u in ("pm", "eng", "admin"))
-    assert "on_time_rate" not in pm_m["daily_log"] and "当日提交率" not in pm_m["definitions"]
-    assert "按时" not in str(pm_m) and "应报" not in str(pm_m)
+    assert login("pm").get("/api/metrics").status_code == 403    # 应用成效整页不给项目经理
+    eng_m, adm_m = (login(u).get("/api/metrics").json() for u in ("eng", "admin"))
     for m in (eng_m, adm_m):  # 工程主管、系统管理员口径不变
         assert "on_time_rate" in m["daily_log"] and "当日提交率" in m["definitions"]
-    # 其余成效数字不受影响
+    with closing(dbmod.connect()) as conn:   # 服务层的剔除仍保留作双保险
+        pm_m = metrics_svc.summary(conn, env["project_id"], "manager")
+    assert "on_time_rate" not in pm_m["daily_log"] and "按时" not in str(pm_m) and "应报" not in str(pm_m)
     assert {k: v for k, v in eng_m["daily_log"].items() if k != "on_time_rate"} == pm_m["daily_log"]
 
 
@@ -113,3 +117,315 @@ def test_front_end_hides_when_fields_absent():
     js = (Path(__file__).resolve().parent.parent / "app" / "static" / "views.js").read_text(encoding="utf-8")
     assert "v-if=\"'on_time_rate' in dl\"" in js
     assert "v-if=\"f.logs.expected !== undefined\"" in js
+
+
+# ----------------------------------------------------------------------------- B1 周报：项目经理看的视图不含产值节与自报/核定列
+
+def _docx_text(content: bytes) -> str:
+    import io
+    from docx import Document
+    d = Document(io.BytesIO(content))
+    parts = [p.text for p in d.paragraphs]
+    for t in d.tables:
+        parts += [c.text for row in t.rows for c in row.cells]
+    return "\n".join(parts)
+
+
+def test_report_view_for_project_manager_drops_output_and_split_columns(env):
+    from conftest import login
+    _eng_sup(env)
+    pm, rep = _submitted_report(env)
+    for v in (rep, pm.get(f"/api/reports/{rep['id']}").json()):
+        assert "output" not in [s["key"] for s in v["template"]["sections"]]
+        assert "output" not in v["tables"] and "output" not in v["narrative"] and "output" not in v["facts"]
+        assert not any(x["field"] == "output" for x in v["number_check"])
+        assert not any(k in q for p in v["facts"]["progress"] for q in p["qty"] for k in ("self", "approved"))
+        assert not any(k in p for p in v["facts"]["progress"] for k in ("log_ids_self", "log_ids_approved"))
+        heads = v["tables"]["progress"]["headers"]
+        assert not any("自报" in h or "核定" in h for h in heads) and len(v["tables"]["progress"]["rows"][0]) == len(heads)
+        assert "产值" not in str(v["template"]) and "产值" not in str(v["tables"])
+    eng = login("eng").get(f"/api/reports/{rep['id']}").json()   # 工程主管、领导看完整版
+    assert "output" in [s["key"] for s in eng["template"]["sections"]] and "output" in eng["facts"]
+    assert {"其中分包自报", "其中港湾核定"} <= set(eng["tables"]["progress"]["headers"])
+    # Word 导出：项目经理导出的版本同样剔除，工程主管导出完整版
+    pm_doc, eng_doc = (_docx_text(c.get(f"/api/reports/{rep['id']}/docx").content) for c in (pm, login("eng")))
+    for w in ("产值", "自报", "核定"):
+        assert w not in pm_doc, w
+    assert "产值完成情况" in eng_doc and "其中分包自报" in eng_doc
+    # 项目经理仍可审核发布；看不到的产值节叙述原样保留，不被清空
+    original = eng["narrative"]["output"]
+    pub = pm.put(f"/api/reports/{rep['id']}", json={"narrative": rep["narrative"], "status": "published"})
+    assert pub.status_code == 200 and pub.json()["status"] == "published"
+    assert login("eng").get(f"/api/reports/{rep['id']}").json()["narrative"]["output"] == original
+
+
+def test_report_template_for_project_manager_has_no_output_section(env):
+    from conftest import login
+    _eng_sup(env)
+    assert "output" not in [s["key"] for s in login("pm").get("/api/reports/template/week").json()["sections"]]
+    assert "output" in [s["key"] for s in login("eng").get("/api/reports/template/week").json()["sections"]]
+
+
+# ----------------------------------------------------------------------------- B2 产值页：项目经理进不去、操作不了
+
+def test_output_api_denied_to_project_manager(env):
+    from conftest import login
+
+    from app import roles
+    _eng_sup(env)
+    assert not roles.can("manager", "output_ops")
+    assert roles.can("eng_sup", "output_ops") and roles.can("admin", "output_ops")
+    pm = login("pm")
+    for method, url in (("get", "/api/output/overview"), ("get", "/api/output/maps"), ("post", "/api/output/map/suggest"), ("post", "/api/output/analyze")):
+        assert getattr(pm, method)(url).status_code == 403, url
+    assert pm.post("/api/output/maps", json={"ids": [], "status": "confirmed"}).status_code == 403
+    for kind in ("boq", "records"):
+        assert pm.post(f"/api/output/{kind}", files={"file": ("x.xlsx", b"x")}).status_code == 403, kind
+    eng = login("eng")
+    assert eng.get("/api/output/overview").status_code == 200 and eng.get("/api/output/maps").status_code == 200
+
+
+# ----------------------------------------------------------------------------- B3 应用成效 / 智能应用
+
+def test_metrics_api_denied_to_project_manager(env):
+    from conftest import login
+
+    from app import roles
+    _eng_sup(env)
+    assert not roles.can("manager", "metrics_ops")
+    pm = login("pm")
+    assert pm.get("/api/metrics").status_code == 403
+    assert pm.post("/api/metrics/baseline", json={"kind": "report_week", "minutes": 60}).status_code == 403
+    assert pm.get("/api/ai/runs").status_code == 403 and pm.get("/api/review/stats").status_code == 403
+    assert login("eng").get("/api/metrics").status_code == 200 and login("admin").get("/api/metrics").status_code == 200
+
+
+def test_agents_page_for_project_manager_only_pm_agents(env):
+    from conftest import login
+
+    from app import roles
+    _eng_sup(env)
+    pm = login("pm").get("/api/agents").json()
+    assert pm["agents"] and {a["key"] for a in pm["agents"]} <= roles.PM_AGENTS
+    assert not any("日志" in k or "产值" in k for k in pm["penetration"])
+    assert "日志" not in pm["definition"] and "产值" not in pm["definition"]
+    assert "安全隐患由AI发现" in pm["penetration"]
+    eng = login("eng").get("/api/agents").json()
+    assert {"scribe", "dq", "output"} <= {a["key"] for a in eng["agents"]} and "日志经AI预审" in eng["penetration"]
+
+
+# ----------------------------------------------------------------------------- B4 催办台：日志/周确认规则与记录不给项目经理；不出现环境变量名
+
+def _nudge_rows(env):
+    from test_roles import _team
+    _team(env)
+    with closing(dbmod.connect()) as conn:
+        for i, (area, subject) in enumerate((("log", "张工10-05的现场日志缺报"), ("gap", "A1010 关键作业无进度上报"), ("safety", "临边防护缺失"))):
+            dbmod.insert(conn, "nudge_log", {"project_id": env["project_id"], "obj_type": area, "obj_key": str(i), "stage": 3, "to_user_id": env["users"]["eng"],
+                                             "status": "sent", "subject": subject, "status_text": "已超期1天", "area": area, "sent_at": dbmod.now_iso()})
+
+
+def test_nudge_rules_hide_log_source_from_project_manager(env):
+    from conftest import login
+    _nudge_rows(env)
+    pm, eng = login("pm"), login("eng")
+    got = pm.get("/api/nudge/rules").json()
+    assert "logs" not in got["rules"]["sources"] and "logs" not in got["defaults"]["sources"]
+    assert "ZB_SCHEDULER" not in str(got)
+    assert got["scheduler"] is False and "系统管理员" in got["scheduler_note"]     # 测试环境后台调度关闭：用人话提示
+    # 项目经理改不了日志/周确认规则，其余规则照常可改
+    r = pm.put("/api/nudge/rules", json={"daily_cap": 5, "sources": {"logs": False, "findings": True}})
+    assert r.status_code == 200 and "logs" not in r.json()["rules"]["sources"]
+    full = eng.get("/api/nudge/rules").json()["rules"]
+    assert full["sources"]["logs"] is True and full["daily_cap"] == 5
+    assert eng.put("/api/nudge/rules", json={"sources": {"logs": False}}).json()["rules"]["sources"]["logs"] is False
+    assert pm.put("/api/nudge/rules", json={"sources": {"logs": True}}).status_code == 200
+    assert eng.get("/api/nudge/rules").json()["rules"]["sources"]["logs"] is False   # 项目经理的保存不会把工程主管设的值改回去
+
+
+def test_nudge_log_and_today_hide_log_items_from_project_manager(env):
+    from conftest import login
+    _nudge_rows(env)
+    pm, eng = login("pm"), login("eng")
+    assert [r["subject"] for r in pm.get("/api/nudge/log").json()] == ["临边防护缺失"]
+    assert len(eng.get("/api/nudge/log").json()) == 3
+    t_pm, t_eng = pm.get("/api/nudge/today").json(), eng.get("/api/nudge/today").json()
+    assert t_pm["objects"] == 1 and [e["subject"] for e in t_pm["escalated"]] == ["临边防护缺失"]
+    assert t_eng["objects"] == 3
+    rep = {"sent": [{"stage": 3, "items": [{"subject": "日志缺报", "area": "log"}, {"subject": "隐患", "area": "safety"}]},
+                    {"stage": 3, "items": [{"subject": "缺口", "area": "gap"}]}],
+           "deferred": [{"items": [{"subject": "日志", "area": "log"}]}], "skipped": [{"subject": "日志", "area": "log"}, {"subject": "隐患2", "area": "safety"}]}
+    out = nudge_svc.scope_report(rep, "manager")
+    assert [[i["subject"] for i in s["items"]] for s in out["sent"]] == [["隐患"]] and out["deferred"] == []
+    assert [s["subject"] for s in out["skipped"]] == ["隐患2"]
+    assert nudge_svc.scope_report(rep, "eng_sup") == rep
+    assert pm.post("/api/nudge/run", json={"dry": True}).status_code == 200
+
+
+def test_nudge_front_end_has_no_env_var_and_guards_log_source():
+    from pathlib import Path
+    js = (Path(__file__).resolve().parent.parent / "app" / "static" / "x_nudge.js").read_text(encoding="utf-8")
+    assert "ZB_SCHEDULER" not in js
+    assert "v-if=\"'logs' in form.sources\"" in js
+
+
+def test_admin_overview_shows_scheduler_detail(env):
+    from conftest import login
+    sysinfo = login("admin").get("/api/admin/overview").json()["system"]
+    assert sysinfo["scheduler"]["on"] is False and "ZB_SCHEDULER" in sysinfo["scheduler"]["detail"]   # 技术细节只给系统管理员
+
+
+# ----------------------------------------------------------------------------- 导航：项目经理无产值页、无应用成效页，业务线叫“进度”
+
+def test_nav_project_manager_has_no_output_or_metrics(nav):  # noqa: F811
+    pm = nav["roles"]["manager"]
+    pages = [p for x in pm["top"] + pm["bottom"] for p in x["pages"]]
+    assert "output" not in pages and "agents?tab=metrics" not in pages
+    assert "agents?tab=agents" in pages
+    prog = next(x for x in pm["top"] if x["k"] == "prog")
+    assert prog["name"] == "进度" and "产值" not in prog["sub"]
+    for role in ("eng_sup", "leader"):
+        line = next(x for x in nav["roles"][role]["top"] if x["k"] == "prog")
+        assert line["name"] == "进度与产值" and "output" in line["pages"]
+    assert "agents?tab=metrics" in [p for x in nav["roles"]["eng_sup"]["top"] for p in x["pages"]]
+
+
+def test_cockpit_api_strips_output_and_log_filling_for_project_manager(env):
+    """项目总览接口：项目经理拿不到产值与日志/周确认填报数据（前端已不显示，接口也不给）；工程主管照常。"""
+    from conftest import login
+    _eng_sup(env)
+    pm = login("pm").get("/api/cockpit").json()
+    assert "output_series" not in pm and "log_trend" not in pm and "currency" not in pm
+    assert not {"output", "logs", "weeks"} & set(pm["kpis"])
+    assert {"alerts", "safety", "quality"} <= set(pm["kpis"])
+    eng = login("eng").get("/api/cockpit").json()
+    assert "output_series" in eng and "output" in eng["kpis"]
+
+
+# ----------------------------------------------------------------------------- 复核问题回归：问答/队列权限、报表其他节的产值句、催办计数
+
+def test_ask_agents_outside_pm_scope_denied_to_project_manager(env):
+    from conftest import login
+
+    from app.services import qa
+    _eng_sup(env)
+    pm, eng = login("pm"), login("eng")
+    for ag in ("output", "dq", "scribe", "nope"):
+        assert pm.post("/api/ask", json={"question": "本周产值多少", "agent": ag}).status_code == 403, ag
+    for ag in (None, "progress", "report", "analyst"):
+        assert pm.post("/api/ask", json={"question": "进度怎么样", "agent": ag}).status_code == 200, ag
+    assert eng.post("/api/ask", json={"question": "本周产值多少", "agent": "output"}).status_code == 200
+    assert not {"output", "dq"} & set(qa.DEFAULT_SOURCES)   # 问工笔默认来源不含产值、日志预审
+
+
+def test_report_facts_for_project_manager_strip_output(env):
+    from app.services import qa
+    _eng_sup(env)
+    _pm, rep = _submitted_report(env)
+    with closing(dbmod.connect()) as conn:
+        nar = dbmod.loads(conn.execute("SELECT narrative_json FROM reports WHERE id=?", (rep["id"],)).fetchone()["narrative_json"], {})
+        nar["output"] = "本周产值 40.3万 USD，高于计划"
+        nar["overview"] = "本周完成桩基2根。本周产值约40万；路基开挖继续。"
+        conn.execute("UPDATE reports SET narrative_json=? WHERE id=?", (dbmod.dumps(nar), rep["id"]))
+        pm_text = "\n".join(qa._report_facts(conn, env["project_id"], "manager"))
+        eng_text = "\n".join(qa._report_facts(conn, env["project_id"], "eng_sup"))
+    assert "产值" not in pm_text and "桩基" in pm_text and "路基" in pm_text
+    assert "产值" in eng_text
+
+
+def test_queue_strips_output_and_log_kpis_for_project_manager(env):
+    from conftest import login
+    _eng_sup(env)
+    q = login("pm").get("/api/queue").json()
+    assert not {"output", "logs", "weeks"} & set(q["kpis"]) and {"alerts", "safety", "quality"} <= set(q["kpis"])
+    assert "output" in login("eng").get("/api/queue").json()["kpis"]
+
+
+def test_report_other_sections_drop_output_sentences_for_project_manager(env):
+    from conftest import login
+
+    from app.ai import report_agent
+    from app.services import reports
+    tpl = report_agent.default_template("week")
+    assert "产值只写" in report_agent.system_prompt(tpl)
+    nar = {"overview": "本周完成桩基2根。本周产值约40万；路基开挖继续。", "output": "产值 40万",
+           "coordination": ["协调业主产值计量", "协调征地"]}
+    _f, _t, out, _c = reports.pm_scope({"progress": []}, tpl, nar, [])
+    assert out["overview"] == "本周完成桩基2根。路基开挖继续。" and out["coordination"] == ["协调征地"] and "output" not in out
+    # 接口与 Word：项目经理看不到其他节里的产值句；保存/发布时原句保留给工程主管
+    _eng_sup(env)
+    pm, rep = _submitted_report(env)
+    with closing(dbmod.connect()) as conn:
+        full = dbmod.loads(conn.execute("SELECT narrative_json FROM reports WHERE id=?", (rep["id"],)).fetchone()["narrative_json"], {})
+        full["overview"] = "本周完成桩基2根。本周产值约40万；路基开挖继续。"
+        conn.execute("UPDATE reports SET narrative_json=? WHERE id=?", (dbmod.dumps(full), rep["id"]))
+    v = pm.get(f"/api/reports/{rep['id']}").json()
+    assert "产值" not in str(v["narrative"]) and "路基开挖继续" in v["narrative"]["overview"]
+    assert "产值" not in _docx_text(pm.get(f"/api/reports/{rep['id']}/docx").content)
+    assert pm.put(f"/api/reports/{rep['id']}", json={"narrative": v["narrative"], "status": "draft"}).status_code == 200
+    assert "本周产值约40万" in login("eng").get(f"/api/reports/{rep['id']}").json()["narrative"]["overview"]
+
+
+def test_nudge_scope_report_recounts_summary_for_project_manager():
+    rep = {"dry": True, "targets": 3, "areas": {"log": 1, "gap": 1, "safety": 1},
+           "reasons": {"waiting": 2, "quiet": 1}, "reasons_by_area": {"log": {"waiting": 1}, "gap": {"quiet": 1}, "safety": {"waiting": 1}},
+           "sent": [], "deferred": [{"items": [{"subject": "缺口", "area": "gap"}], "why": "静默", "code": "quiet"}],
+           "skipped": [{"subject": "日志", "area": "log", "code": "waiting"}, {"subject": "隐患", "area": "safety", "code": "waiting"}],
+           "summary": "预览：检查到 3 件待跟进事项，将发出 0 条提醒（0 人）；暂不发送：1件在静默时段延后、2件未到升级时间。"}
+    out = nudge_svc.scope_report(rep, "manager")
+    assert out["targets"] == 1 and out["reasons"] == {"waiting": 1}
+    assert "检查到 1 件" in out["summary"] and "静默" not in out["summary"] and "1件未到升级时间" in out["summary"]
+    assert set(out["areas"]) == {"safety"} and set(out["reasons_by_area"]) == {"safety"}
+    assert nudge_svc.scope_report(rep, "eng_sup") == rep
+
+
+def test_nudge_run_by_project_manager_skips_log_targets(env, monkeypatch):
+    from datetime import date, datetime
+
+    from test_roles import _team
+    _team(env)
+    tech_id = env["users"]["tech1"]
+    today = date(2026, 10, 6)
+
+    def fake_collect(conn, pid, rules, day, users):
+        return [nudge_svc._target("dailylog", f"{tech_id}:2026-10-05", "log", "张工10-05的现场日志缺报", today, today, tech_id, "home"),
+                nudge_svc._target("datagap", "A1010:x", "gap", "A1010 关键作业无进度上报", today, today, tech_id, "home"),
+                nudge_svc._target("finding", "99", "safety", "临边防护缺失", today, today, tech_id, "finding?id=99", 99)], []
+    monkeypatch.setattr(nudge_svc, "collect_targets", fake_collect)
+    now = datetime(2026, 10, 6, 10, 0)
+    with closing(dbmod.connect()) as conn:
+        pm = dict(conn.execute("SELECT * FROM users WHERE username='pm'").fetchone())
+        rep = nudge_svc.run_project(conn, env["project_id"], now=now, actor=pm)
+        areas = [r["area"] for r in conn.execute("SELECT area FROM nudge_log WHERE project_id=?", (env["project_id"],)).fetchall()]
+    assert rep["targets"] == 1 and "检查到 1 件" in rep["summary"]
+    assert areas == ["safety"]   # 项目经理“立即运行”不以其名义发日志缺报/数据缺口催办
+    with closing(dbmod.connect()) as conn:
+        eng = dict(conn.execute("SELECT * FROM users WHERE username='eng'").fetchone())
+        rep = nudge_svc.run_project(conn, env["project_id"], now=now, actor=eng)
+        areas = sorted(r["area"] for r in conn.execute("SELECT area FROM nudge_log WHERE project_id=?", (env["project_id"],)).fetchall())
+    assert rep["targets"] == 3 and areas == ["gap", "log", "safety"]
+
+
+def test_leader_sees_published_reports_only(env):
+    """领导只读：周月报列表与详情只给已发布的，草稿不给（草稿还在审核修改中）。"""
+    from conftest import PW, login
+    from app.security import hash_password
+    pm, rep = _submitted_report(env)
+    with closing(dbmod.connect()) as conn:
+        dbmod.insert(conn, "users", {"username": "boss", "name": "领导", "role": "leader", "password_hash": hash_password(PW), "project_id": env["project_id"],
+                                     "wbs_scope": "", "email": "", "active": 1, "created_at": dbmod.now_iso()})
+    boss = login("boss")
+    assert rep["id"] not in [r["id"] for r in boss.get("/api/reports").json()]
+    assert boss.get(f"/api/reports/{rep['id']}").status_code == 404
+    assert rep["id"] in [r["id"] for r in pm.get("/api/reports").json()]           # 项目经理照常看到草稿去审核
+    pm.put(f"/api/reports/{rep['id']}", json={"narrative": pm.get(f"/api/reports/{rep['id']}").json()["narrative"], "status": "published"})
+    assert rep["id"] in [r["id"] for r in boss.get("/api/reports").json()]
+    assert boss.get(f"/api/reports/{rep['id']}").status_code == 200
+
+
+def test_agent_cards_for_project_manager_do_not_mention_output(env):
+    from conftest import login
+    _eng_sup(env)
+    cards = login("pm").get("/api/agents").json()
+    cards = cards.get("agents", cards) if isinstance(cards, dict) else cards
+    assert cards and not any("产值" in (a.get("inputs", "") + a.get("outputs", "") + a.get("duty", "")) for a in cards)

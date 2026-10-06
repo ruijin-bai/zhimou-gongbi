@@ -125,7 +125,11 @@ const TechHome = {
     },
     async del(n) {
       if (n.queued) { await window.QUICK.discard(n.id); return; }  // 还没上传的，直接从本机暂存里去掉
-      try { await DEL(`/api/notes/${n.id}`); this.d.notes = this.d.notes.filter((x) => x.id !== n.id); } catch (e) { toast(e.message, true); }
+      try {
+        const r = await DEL(`/api/notes/${n.id}`);
+        this.d.notes = this.d.notes.filter((x) => x.id !== n.id);
+        if (r && r.hint) toast(r.hint);  // 日志草稿有人工修改：没有自动清空，提示自己核对
+      } catch (e) { toast(e.message, true); }
     },
     async organize() { this.org = true; try { const l = await POST("/api/logs/organize", {}); go("log", { id: l.id }); } catch (e) { toast(e.message, true); } finally { this.org = false; } },
   },
@@ -139,6 +143,7 @@ const TechLog = {
     <template #meta><template v-if="isWeek">{{ log.log_date }} ~ {{ log.period_end }}</template></template></page-head>
   <div class="banner info" v-if="!isWeek && log.auto && weeklyMode">由随手记自动整理，随本周确认一并提交。<a v-if="log.week_log_id" @click="go('log', {id: log.week_log_id})">去本周确认 →</a></div>
   <div class="banner warn" v-if="log.status === 'returned'">审核退回：{{ log.review_note }}</div>
+  <div class="banner warn" v-if="!isWeek && log.pending_notes">你改过这份草稿，之后又记了 {{ log.pending_notes }} 条随手记，还没并入。<a @click="reorganize">重新整理（会覆盖你的修改）</a></div>
   <log-progress-trust :log="log"></log-progress-trust>
   <div class="banner warn" v-if="store.me.ai.provider === 'mock'">离线模拟模型：草稿不代表真实识别能力</div>
   <div class="card" v-if="isWeek"><h2>本周记录</h2>
@@ -239,6 +244,10 @@ const TechLog = {
     apply(l) {
       this.log = l; this.c = clone(l.content); this.voice = l.voice_text; this.dirty = false;
       this.decisions = l.week_review ? reviewFromSaved(l.week_review.rows) : {};  // 退回后重新提交：带出上次的决定，可改
+    },
+    async reorganize() {  // 新随手记未并入人工改过的草稿：技术员确认后才按全部随手记重新整理（覆盖手改）
+      if (!confirm("按今天全部随手记重新整理，会覆盖你在草稿上的修改。继续？")) return;
+      try { this.apply(await POST("/api/logs/organize", { day: this.log.log_date })); toast("已重新整理"); } catch (e) { toast(e.message, true); }
     },
     addVoice(t) { this.voice = (this.voice ? this.voice + "。" : "") + t; this.dirty = true; },
     safetyText(p) { return { queued: "待上传", pending: "识别中", hazard: "发现隐患", clear: "未见隐患", failed: "识别失败", skipped: "未识别" }[p.safety_status] || ""; },

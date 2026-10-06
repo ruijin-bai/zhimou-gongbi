@@ -140,7 +140,8 @@ const SysHome = {
         <div class="tiny muted mt" v-if="o.ai.recent_failures.length">最近失败</div>
         <div class="tiny" v-for="(f, i) in o.ai.recent_failures.slice(0, 3)" :key="i">{{ fmtDT(f.created_at) }} {{ f.kind }}：{{ (f.error || '').slice(0, 60) }}</div></div>
       <div class="card"><h2>运行状态</h2><div class="small">上次每日判定：{{ o.system.last_detect ? fmtDT(o.system.last_detect) : '未运行' }}</div>
-        <div class="small">上次晚间整理：{{ o.system.last_evening ? fmtDT(o.system.last_evening) : '未运行' }}</div></div>
+        <div class="small">上次晚间整理：{{ o.system.last_evening ? fmtDT(o.system.last_evening) : '未运行' }}</div>
+        <div class="small" v-if="o.system.scheduler" :style="o.system.scheduler.on ? '' : 'color:var(--orange)'">后台调度：{{ o.system.scheduler.detail }}</div></div>
     </div>
     <div class="col">
       <div class="card"><div class="row between"><h2>最近操作</h2><a class="small" @click="go('audit')">AI 与审计 →</a></div>

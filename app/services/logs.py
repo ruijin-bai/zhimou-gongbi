@@ -220,7 +220,7 @@ def draft(conn, log: dict, user: dict, voice_text: str | None = None, weather: s
         input_meta={"log_id": log["id"], "activities": len(ctx["activities"]), "voice_chars": len(ctx["voice_text"] or ""),
                     "has_yesterday": bool(ctx["yesterday"])},
     )
-    content = result.data
+    content = log_agent.scrub_inferred(result.data, ctx["voice_text"] or "")  # “没记录”不得写成“没施工”
     checks = run_checks(content, ctx)
     # 已回答的问题保留；新问题追加（技术员只需点选）
     qa = [q for q in ctx["qa"] if q.get("answer")]
@@ -536,7 +536,7 @@ def notes_of(conn, project_id: int, author_id: int, start: str, end: str | None 
                 (project_id, author_id, start, end or start))
 
 
-def delete_note(conn, user: dict, note_id: int) -> None:
+def delete_note(conn, user: dict, note_id: int) -> dict:
     n = one(conn, "SELECT * FROM notes WHERE id=? AND author_id=?", (note_id, user["id"]))
     if not n:
         raise LogError("记录不存在")
@@ -545,6 +545,63 @@ def delete_note(conn, user: dict, note_id: int) -> None:
     if day and day["status"] in ("submitted", "approved"):
         raise LogError("当日日志已确认，不能删除")
     conn.execute("DELETE FROM notes WHERE id=?", (note_id,))
+    return _reset_day_after_delete(conn, n)
+
+
+def _note_line(n: dict) -> str:
+    """随手记在整理依据（voice_text）里的那一行，与 organize_day 的拼法一致。"""
+    return f"[{n['created_at'][11:16]}] {n['text']}"
+
+
+def _has_note(voice_text: str, n: dict) -> bool:
+    """整行匹配：该条随手记是否是这份日志的整理依据之一（不用子串，避免“桩基”误中“3#墩桩基施工”）。"""
+    if not n["text"]:
+        return False
+    lines = (voice_text or "").split("\n")
+    entry = _note_line(n).split("\n")
+    return any(lines[i:i + len(entry)] == entry for i in range(len(lines) - len(entry) + 1))
+
+
+def pending_notes(conn, lg: dict) -> int:
+    """当日自动草稿被人工改过后，还没并入草稿（不在整理依据里）的随手记条数；其余情况为 0。"""
+    if lg["period"] != "day" or not lg["auto"] or lg["status"] not in ("draft", "returned") or not _human_edited(lg):
+        return 0
+    return sum(1 for n in notes_of(conn, lg["project_id"], lg["author_id"], lg["log_date"]) if n["text"] and not _has_note(lg["voice_text"], n))
+
+
+def _human_edited(lg: dict) -> bool:
+    """草稿有人工修改痕迹：当前内容与 AI 起草的原稿不同（AI 起草时两者写入同一份内容）。"""
+    if not lg["ai_draft_json"]:
+        return False
+    return loads(lg["content_json"], {}) != loads(lg["ai_draft_json"], {})
+
+
+def _reset_day_after_delete(conn, n: dict) -> dict:
+    """删掉随手记后，当日由随手记整理的日志草稿不能还留着已删内容（否则会写出“未进行实际作业”并带进周确认）：
+    先清空草稿并解除该条随手记的照片；当天还有其他随手记时返回 reorganize=True，由调用方（后台）按剩余记录重新整理。
+    技术员已在草稿上做过修改时不清空、不重整（否则抹掉人工修改），只去掉依据里的这条随手记并返回提示。"""
+    out = {"day": n["note_date"], "reorganize": False}
+    lg = one(conn, "SELECT * FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND period='day' AND mode='ai' AND status IN ('draft','returned')",
+             (n["project_id"], n["author_id"], n["note_date"]))
+    if not lg or not (lg["auto"] or _has_note(lg["voice_text"], n)):
+        return out  # 不是由随手记整理的日志（技术员自己口述起草的），不动
+    mids = [int(m) for m in loads(n["media_json"], [])]
+    with tx(conn):
+        if mids:
+            conn.execute(f"UPDATE media SET log_id=NULL WHERE log_id=? AND id IN ({','.join('?' for _ in mids)})", (lg["id"], *mids))
+        if _human_edited(lg):
+            lines, entry = (lg["voice_text"] or "").split("\n"), _note_line(n).split("\n")
+            for i in range(len(lines) - len(entry) + 1):
+                if lines[i:i + len(entry)] == entry:
+                    del lines[i:i + len(entry)]
+                    break
+            conn.execute("UPDATE logs SET voice_text=? WHERE id=?", ("\n".join(lines), lg["id"]))
+            out["hint"] = "当日日志草稿有你的修改，未自动清空；请在日志里核对并删去这条随手记对应的内容"
+            return out
+        conn.execute("""UPDATE logs SET content_json=?, ai_draft_json=NULL, checks_json='[]', qa_json='[]', voice_text='', drafted_at=NULL,
+                        ai_run_id=NULL, version=version+1 WHERE id=?""", (dumps(log_agent.empty_content()), lg["id"]))
+    out["reorganize"] = bool(notes_of(conn, n["project_id"], n["author_id"], n["note_date"]))
+    return out
 
 
 def organize_day(conn, author: dict, day: str, force: bool = False) -> dict | None:
@@ -555,8 +612,13 @@ def organize_day(conn, author: dict, day: str, force: bool = False) -> dict | No
     lg = ensure_log(conn, author, day, "ai", "day", auto=True)
     if lg["status"] not in ("draft", "returned"):
         return lg
-    last = max(n["created_at"] for n in notes)
-    if not force and lg["drafted_at"] and lg["drafted_at"] >= last:
+    # 已整理过且每条随手记都在整理依据里就不重复起草（逐条核对，不靠秒级时间戳：同一秒新记的随手记也不会漏）；
+    # 纯照片随手记没有文字，仍按时间判断
+    photo_last = max((n["created_at"] for n in notes if not n["text"]), default="")
+    if not force and lg["drafted_at"] and all(_has_note(lg["voice_text"], n) for n in notes if n["text"]) and lg["drafted_at"] >= photo_last:
+        return lg
+    if not force and _human_edited(lg):
+        # 技术员已在草稿上改过：后台不覆盖人工修改，新随手记先作“未并入”（日志页提示，点“重新整理”= force 才覆盖）
         return lg
     text = "\n".join(f"[{n['created_at'][11:16]}] {n['text']}" for n in notes if n["text"])
     for n in notes:
@@ -626,7 +688,7 @@ def draft_week(conn, log: dict, user: dict, voice_text: str | None = None) -> di
         "log.week", system=log_agent.WEEK_SYSTEM, user=log_agent.build_week_prompt(ctx), prompt_version=log_agent.WEEK_PROMPT_VERSION,
         mock=lambda: log_agent.mock_week(ctx), validate=lambda d: log_agent.normalize(d, refs), project_id=log["project_id"],
         user_id=user["id"], max_tokens=4000, input_meta={"log_id": log["id"], "days": len(ctx["days"]), "notes": len(ctx["notes"])})
-    content = result.data
+    content = log_agent.scrub_inferred(result.data, " ".join([ctx["voice_text"] or ""] + [n["text"] for n in ctx["notes"]] + [d["summary"] for d in ctx["days"]]))
     checks = run_checks(content, ctx)
     qa = [q for q in ctx["qa"] if q.get("answer")]
     asked = {q["question"] for q in qa}

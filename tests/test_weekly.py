@@ -76,7 +76,7 @@ def test_notes_daily_auto_and_weekly_confirm(env):
     rep = pm.post("/api/reports", json={"kind": "week", "ref_date": LAST_MON.isoformat()}).json()
     assert rep["facts"]["logs"]["count"] == 3 and rep["facts"]["logs"]["weeks"] == 1
     assert next(p for p in rep["facts"]["progress"] if p["code"] == "A1010")["qty"][0]["qty"] == 6
-    m = pm.get("/api/metrics").json()["daily_log"]
+    m = login("admin").get("/api/metrics").json()["daily_log"]
     assert m["cadence"] == "week" and m["submitted"] == 1 and m["week_minutes"]["median"] == round((36 + 180) / 60, 2)
     # 已确认的随手记不能删除
     conn = dbmod.connect()
@@ -104,4 +104,11 @@ def test_tech_home_and_risk_from_auto_log(env):
     alerts = pm.get("/api/alerts?status=").json()
     assert any(a["activity_code"] == "A1010" and a["detail"].get("risk_signals") for a in alerts)
     q = pm.get("/api/queue").json()
-    assert "weeks" in q["kpis"] and q["kpis"]["logs"]["notes_today"] == 1
+    assert not {"weeks", "logs", "output"} & set(q["kpis"])  # 项目经理口径：待办队列 KPI 不含日志/周确认填报与产值
+    from app.services import brief
+    conn = dbmod.connect()
+    try:
+        k = brief.kpis(conn, env["project_id"], TODAY)
+    finally:
+        conn.close()
+    assert "weeks" in k and k["logs"]["notes_today"] == 1   # 服务层口径不变（工程主管等仍可见）

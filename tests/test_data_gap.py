@@ -103,7 +103,7 @@ def test_backtest_api_and_metrics_report_gap_count(env):
     s2 = make_xer(d2, start=START, progress={"M0000": 100, "A1010": 70, "A2010": 40, "A3010": 50}, shift={"A1010": 6, "A3010": 2})
     r = pm.post("/api/p6/backtest", files=[("files", (f"u{i}.xer", s.encode(), "application/octet-stream")) for i, s in enumerate((s0, s1, s2))])
     assert r.status_code == 200, r.text
-    m = pm.get("/api/metrics").json()
+    m = login("admin").get("/api/metrics").json()
     assert m["backtest"]["data_gaps"] == r.json()["data_gaps"] >= 1
     assert "数据缺口" in m["definitions"] and "不计入预警准确率" in m["definitions"]["数据缺口"]
     assert m["alerts"]["gap_note"] == "数据缺口不计入预警准确率"
@@ -124,7 +124,7 @@ def test_feedback_stats_and_metrics_exclude_stale_history(env):
     assert st["confirmed"] == 1 and st["false_alarm"] == 0 and st["precision"] == 1.0  # 误报的旧 stale 不拉低命中率
     assert "stale" not in st["by_rule"] and st["data_gap_history"] == 2
     assert "数据缺口不计入预警准确率" in st["definition"]
-    m = pm.get("/api/metrics").json()["alerts"]
+    m = login("admin").get("/api/metrics").json()["alerts"]
     assert m["total"] == 1 and m["confirmed"] == 1 and m["false_alarm"] == 0 and m["data_gaps_history"] == 2
     assert pm.get("/api/alerts/stats").json()["data_gap_history"] == 2
 

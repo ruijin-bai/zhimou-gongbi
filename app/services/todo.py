@@ -32,8 +32,8 @@ PER_SOURCE = 8          # 同一来源最多逐条列出几项，其余折成“
 BOUNDARY = "AI 只整理线索与依据，办理结论由人员确认。"
 PM_FORBIDDEN = frozenset({"log_review", "log_low", "log_missing", "week_missing", "data_gap", "mapping"})  # 项目经理的待办里不得出现的来源
 READONLY_ROLES = frozenset({"leader", "admin"})
-# 项目经理“智能体今日处理”只列进度、质量、安全相关的 Agent
-PM_AGENTS = frozenset({"safety", "quality", "progress", "brief", "analyst", "report"})
+# 项目经理“智能体今日处理”只列进度、质量、安全相关的 Agent（与智能应用页同一份，定义在 roles.py）
+PM_AGENTS = R.PM_AGENTS
 
 
 class Ctx:

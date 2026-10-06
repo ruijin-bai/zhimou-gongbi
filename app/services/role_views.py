@@ -418,6 +418,12 @@ def _dir_size(path) -> int:
     return total
 
 
+def scheduler_status() -> dict:
+    """后台调度（每日判定、晚间整理、自动催办）是否开启。技术细节（环境变量）只在系统管理员的系统概况里出现。"""
+    on = os.environ.get("ZB_SCHEDULER", "1") != "0"
+    return {"on": on, "detail": "已开启" if on else "未开启：服务以环境变量 ZB_SCHEDULER=0 启动，每日判定、晚间整理与自动催办只能手动运行"}
+
+
 def admin_overview(conn, user: dict) -> dict:
     pid = user["project_id"]
     today = date.today()
@@ -444,6 +450,7 @@ def admin_overview(conn, user: dict) -> dict:
                    "recent_failures": fails},
             "system": {"db_mb": round(db_size / 1048576, 1), "media_count": one(conn, "SELECT COUNT(*) n FROM media")["n"], "media_mb": round(_dir_size(settings.media_dir) / 1048576, 1),
                        "last_detect": ev.get("detect.daily"), "last_evening": ev.get("evening"),
+                       "scheduler": scheduler_status(),
                        "p6": {"file": imp["file_name"], "data_date": imp["data_date"], "stale_days": (today - date.fromisoformat(imp["data_date"])).days} if imp else None,
                        "logs": logs, "unread_notifications": one(conn, "SELECT COUNT(*) n FROM notifications WHERE read_at IS NULL")["n"]},
             "projects": [{"id": p["id"], "name": p["name"], "code": p["code"], "users": p["users"], "simulation": bool(loads(p["config_json"], {}).get("simulation")), "current": p["id"] == pid} for p in projects],

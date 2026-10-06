@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-PROMPT_VERSION = "log-v2-20261006"
+PROMPT_VERSION = "log-v3-20261006"
 
 SECTIONS = ("works", "progress", "labor", "machinery", "materials", "issues", "tomorrow")
 ISSUE_TYPES = ("安全", "质量", "材料", "设备", "人员", "天气", "图纸", "外部", "其他")
@@ -25,7 +25,7 @@ SYSTEM = """你是中国港湾海外施工项目的资深技术员助理，负�
 5. pct为该作业累计完成百分比(0-100)，只有口述明确或可由“已完成量/总量”推出时才填，否则填null。
 6. 主动发现遗漏：关键作业今天没有进展、口述提到停工/缺料/设备故障、昨日问题今天未交代等，写入uncertain。
 7. uncertain 中每个问题都给出2-4个简短选项(options)，让技术员点选即可；最多4个问题，只问真正影响记录准确性的事。
-8. 看不清、未提及的内容不要猜；不要输出置信度数字。用简洁规范的中文工程语言。只输出一个JSON对象。"""
+8. 看不清、未提及的内容不要猜；不要输出置信度数字。没有记录的内容只能写“无记录”，不得据此推断“未施工/未进行作业/停工”，除非口述明确这样说。用简洁规范的中文工程语言。只输出一个JSON对象。"""
 
 SCHEMA_HINT = """输出JSON结构：
 {
@@ -221,7 +221,7 @@ def mock_draft(ctx: dict) -> dict:
 
 # ============================================================================ 周确认
 
-WEEK_PROMPT_VERSION = "week-v1-20261006"
+WEEK_PROMPT_VERSION = "week-v2-20261006"
 
 WEEK_SYSTEM = """你是中国港湾海外施工项目的技术员助理。技术员本周每天随手记了语音和照片，系统已整理成每日施工日志。请把本周汇总成《周进度确认单》，供技术员一次性核对提交，并回填P6进度。
 严格遵守：
@@ -231,7 +231,7 @@ WEEK_SYSTEM = """你是中国港湾海外施工项目的技术员助理。技术
 4. labor/machinery写本周日均投入（取每日记录平均，系统已给出），machinery状态有故障要写明。
 5. issues汇总本周问题，同一问题合并，写明是否已解决；tomorrow写下周计划（结合PLAN中下周作业和技术员口述）。
 6. 主动发现：PLAN中本周应进行的关键作业本周没有任何记录、累计%与工程量明显不匹配、问题未闭环等，写入uncertain并给2-4个选项。最多4个问题。
-7. 不要编造未记录的数量和事件。只输出一个JSON对象，结构与日志相同。"""
+7. 不要编造未记录的数量和事件。某天或某作业“（无记录）”只能写“无记录”，不得推断为“未施工/未进行作业/停工”，除非原文明确这样说。只输出一个JSON对象，结构与日志相同。"""
 
 
 def build_week_prompt(ctx: dict) -> str:
@@ -288,3 +288,28 @@ def mock_week(ctx: dict) -> dict:
             "materials": [], "issues": issues[:8],
             "tomorrow": [{"desc": f"推进{a['name']}", "activity_code": a["code"], "sources": ["PLAN"]} for a in acts if a.get("early_start", "") > ctx["week_end"]][:3],
             "photo_notes": [], "notes": "", "uncertain": unc}
+
+
+# ============================================================================ “没有记录”不等于“没施工”
+
+# 由“没有记录”推断“没施工/停工”的说法；只有口述/随手记原文明确这样说时才保留
+_NO_WORK = re.compile(r"未进行(?:实际|任何)?(?:施工|作业)|没有(?:进行)?(?:任何)?(?:施工|作业)|未(?:施工|开工|作业)|没(?:施工|开工|干活)|无施工(?!记录)|停工|未进场")
+_EXPLICIT = re.compile(r"停工|未施工|没施工|没有施工|未作业|没干|休息|放假|未开工|没开工|暂停|歇工|未进场|没进场|未进行")
+
+
+def _scrub(text: str) -> str:
+    parts = re.split(r"(?<=[，。；;,])", text or "")
+    kept = [p for p in parts if not _NO_WORK.search(p)]
+    return "".join(kept).rstrip("，；;, ")
+
+
+def scrub_inferred(content: dict, source_text: str) -> dict:
+    """出口校验：依据原文（口述/随手记）没有明确说停工、未施工时，删去“未进行实际作业”类推断；摘要删空则写“当日无记录”。"""
+    if _EXPLICIT.search(source_text or ""):
+        return content
+    out = dict(content)
+    if _NO_WORK.search(out.get("summary") or ""):
+        out["summary"] = _scrub(out["summary"]) or "当日无记录"
+    if _NO_WORK.search(out.get("notes") or ""):
+        out["notes"] = _scrub(out["notes"])
+    return out

@@ -394,7 +394,11 @@ def related_logs(conn, project_id: int, code: str, day: str, days: int = 14) -> 
 
 
 def serialize_alert(a: dict) -> dict:
+    from .facts import explanation_state  # facts 依赖本模块，延迟导入
+    st = explanation_state(a)
     return {**{k: a[k] for k in ("id", "activity_code", "activity_name", "level", "rule", "title", "status", "feedback_note",
                                  "first_detected", "last_detected", "as_of", "feedback_at")},
             "rule_name": RULE_TITLES.get(a["rule"], a["rule"]), "detail": loads(a["detail_json"], {}),
-            "explanation": loads(a["explanation_json"]), "ai_run_id": a["ai_run_id"]}
+            "explanation": loads(a["explanation_json"]), "ai_run_id": a["ai_run_id"],
+            # 分析所依据的判定日；判定数字（滞后/浮时/预测完成）后来变了即过期，界面提示重新分析
+            "explanation_as_of": st["as_of"], "explanation_stale": st["stale"]}

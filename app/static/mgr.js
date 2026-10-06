@@ -138,7 +138,8 @@ const OutputPage = {
   <div class="card mt"><div class="row between"><h2>近16周产值</h2><span class="tiny muted">优先取周记录，缺失时按日志工程量统计</span></div>
     <div class="tiny muted">按日志统计的产值分两层：<trust-tag kind="self"></trust-tag>分包提交、待港湾审核；<trust-tag kind="approved"></trust-tag>港湾已审核；合计为两者之和，被退回的不计入。</div>
     <bar-chart :items="bars" :height="180" :fmt="v => money(v, o.currency)"></bar-chart></div>
-  <div class="ai-box mt" v-if="o.analysis"><div class="hd">产值分析 · {{ fmtDT(o.analysis.at) }}</div><b>{{ o.analysis.summary }}</b>
+  <div class="ai-box mt" v-if="o.analysis"><div class="hd">产值分析<template v-if="o.analysis.period_label"> · {{ o.analysis.period_label }}</template> · {{ fmtDT(o.analysis.at) }}</div><b>{{ o.analysis.summary }}</b>
+    <div class="tiny muted" v-if="o.analysis.note">{{ o.analysis.note }}</div>
     <div class="small mt" v-if="o.analysis.drivers.length">主要作业：{{ o.analysis.drivers.join('；') }}</div>
     <div class="small" v-for="(a, i) in o.analysis.actions" :key="i">建议{{ i + 1 }}：{{ a }}</div></div>
   <div class="card mt" id="output-maps" tabindex="-1" v-if="can('output_ops')"><h2>数据接入</h2>
@@ -154,8 +155,9 @@ const OutputPage = {
         <td class="nowrap"><button class="btn ghost sm" v-if="m.status !== 'confirmed'" @click="setMap([m.id], 'confirmed')">确认</button>
           <button class="btn ghost sm" v-if="m.status !== 'rejected'" @click="setMap([m.id], 'rejected')">否决</button></td></tr></tbody></table></div></div>
   <ai-note page="output"></ai-note></div>
+  <empty-state v-else-if="err" :reason="err" :action="{ label: '返回进度', route: 'progress' }"></empty-state>
   <div v-else class="empty">加载中</div>`,
-  data: () => ({ o: null, maps: [], abusy: false, mbusy: false }),
+  data: () => ({ o: null, maps: [], abusy: false, mbusy: false, err: "" }),
   computed: {
     // 没有已确认的清单映射时，产值算不出来：按真实进度给出下一步（导入清单 → AI 匹配 → 确认）
     mapReason() {
@@ -180,7 +182,7 @@ const OutputPage = {
   mounted() { this.load(); },
   methods: {
     can, money, fmtN, fmtDT,
-    async load() { this.o = await GET("/api/output/overview"); this.maps = await GET("/api/output/maps"); },
+    async load() { try { this.o = await GET("/api/output/overview"); this.maps = await GET("/api/output/maps"); } catch (e) { this.err = e.message; } },
     async imp(kind, ev) { const f = ev.target.files[0]; ev.target.value = ""; if (!f) return; const fd = new FormData(); fd.append("file", f);
       try { const r = await POST(`/api/output/${kind}`, fd); toast(`已导入 ${r.items ?? r.rows} 条`); this.load(); } catch (e) { toast(e.message, true); } },
     async suggest() { this.mbusy = true; try { const r = await POST("/api/output/map/suggest"); toast(`AI 建议 ${r.suggested} 条映射`); this.load(); } catch (e) { toast(e.message, true); } finally { this.mbusy = false; } },
@@ -193,7 +195,8 @@ const OutputPage = {
 const AGENT_GROUPS = [
   { name: "现场记录与资料", does: "把口述和照片整理成日志，审核数据质量，归集验收资料与材料票据，让人只确认有问题的部分。", keys: ["scribe", "dq", "records", "material"] },
   { name: "安全与质量", does: "盯照片里的隐患、工序的质控点和开工放行条件，发现问题就提醒并跟踪整改。", keys: ["safety", "quality", "gate"] },
-  { name: "进度与产值", does: "判断进度风险、给出赶工方案，建立清单映射并核算产值，数字由系统统计复算。", keys: ["progress", "output"] },
+  { name: "进度与产值", does: "判断进度风险、给出赶工方案，建立清单映射并核算产值，数字由系统统计复算。", keys: ["progress", "output"],
+    without: { output: { name: "进度", does: "判断进度风险、给出赶工方案，数字由系统统计复算。" } } },
   { name: "简报与报表", does: "把各智能体的结果汇成每日简报、周报月报，并沉淀部位档案与索赔证据。", keys: ["brief", "report", "archivist"] },
   { name: "协同与问答", does: "回答有出处的提问，把一句话指令转成派单，按链条催办，并在现场圈里点评和接力。", keys: ["analyst", "dispatch", "chaser", "circle"] },
 ];
@@ -214,23 +217,27 @@ const AgentsCenter = {
       <span class="chip" v-if="a.avg_latency_s !== null">均 {{ a.avg_latency_s }}s</span>
       <span class="chip orange" v-if="a.findings.open">待处理 {{ a.findings.open }}</span><span class="chip" v-if="a.findings.resolved">闭环 {{ a.findings.resolved }}</span>
       <template v-if="a.feedback"><span class="chip" :title="'采纳=人确认并处置闭环（预警为确认属实）；驳回=人标记误报或忽略并写原因。只统计人已处置的事项，不是准确率。'">人已处置 {{ a.feedback.decided }}：采纳 {{ a.feedback.adopted }} · 驳回 {{ a.feedback.rejected }}</span>
-        <span class="chip green" v-if="a.feedback.rate !== null">采纳率 {{ pct(a.feedback.rate) }}</span><span class="chip" v-else>样本不足，暂不计采纳率</span></template>
-      <button class="btn primary sm" v-if="compact" @click="$emit('ask', a)"><ic n="message"></ic> 提问</button></div>
+        <span class="chip green" v-if="a.feedback.rate !== null">采纳率 {{ pct(a.feedback.rate) }}</span><span class="chip" v-else>样本不足，暂不计采纳率</span></template></div>
     <div class="tiny mt" v-if="!compact && a.feedback && a.feedback.reasons.length"><span class="muted">驳回原因（人填写，出现次数）：</span><span class="reason" v-for="r in a.feedback.reasons" :key="r.text">{{ r.text }} ×{{ r.n }}</span></div>
-    <div class="tiny muted mt" v-if="a.last && !compact">最近运行 {{ fmtDT(a.last) }}</div>
-    <button class="btn primary sm mt" v-if="!compact" @click="$emit('ask', a)"><ic n="message"></ic> 提问</button></div></div>
-  <details class="agent-idle mt" v-if="g.idle.length"><summary class="small muted">尚未运行（{{ g.idle.length }}）：{{ g.idle.map((a) => a.name).join('、') }}</summary>
-    <div class="grid g3 mt"><div class="card flat" v-for="a in g.idle" :key="a.key"><div class="row"><span class="ic"><ic :n="a.icon"></ic></span><div class="grow"><b>{{ a.name }}</b></div></div>
-      <div class="small mt">{{ a.duty }}</div><button class="btn sm mt" @click="$emit('ask', a)"><ic n="message"></ic> 提问</button></div></div></details></section></div><div v-else class="empty">加载中</div>`,
+    <div class="tiny muted mt" v-if="a.last && !compact">最近运行 {{ fmtDT(a.last) }}</div></div></div></section>
+  <details class="agent-idle mt" v-if="idle.length"><summary class="small muted">尚未运行的智能体（{{ idle.length }}）</summary>
+    <div class="grid g3 mt"><div class="card flat" v-for="a in idle" :key="a.key"><div class="row"><span class="ic"><ic :n="a.icon"></ic></span><div class="grow"><b>{{ a.name }}</b></div></div>
+      <div class="small mt">{{ a.duty }}</div><div class="tiny muted mt">所属：{{ a.group }}</div></div></div></details></div><div v-else class="empty">加载中</div>`,
   data: () => ({ d: null }),
   computed: {
-    groups() {
+    allGroups() {
       const by = Object.fromEntries(this.d.agents.map((a) => [a.key, a])), used = new Set();
-      const gs = AGENT_GROUPS.map((g) => ({ name: g.name, does: g.does, list: g.keys.map((k) => { used.add(k); return by[k]; }).filter(Boolean) }));
+      const gs = AGENT_GROUPS.map((g) => {
+        const alt = Object.entries(g.without || {}).find(([k]) => !by[k]);   // 接口按岗位剔除了某 Agent（如项目经理不看产值）时换用对应的分组名
+        return { name: alt ? alt[1].name : g.name, does: alt ? alt[1].does : g.does, list: g.keys.map((k) => { used.add(k); return by[k]; }).filter(Boolean) };
+      });
       const rest = this.d.agents.filter((a) => !used.has(a.key));
       if (rest.length) gs.push({ name: "其他", does: "尚未归入上述分组的智能体。", list: rest });
       return gs.filter((g) => g.list.length).map((g) => ({ ...g, active: g.list.filter((a) => a.runs > 0), idle: g.list.filter((a) => !a.runs) }));
     },
+    // 主区只平铺运行过的智能体；从未运行（调用次数 0）的统一收进页底折叠区
+    groups() { return this.allGroups.filter((g) => g.active.length); },
+    idle() { return this.allGroups.flatMap((g) => g.idle.map((a) => ({ ...a, group: g.name }))); },
   },
   async mounted() { this.d = await GET("/api/agents"); },
   methods: { pct, fmtDT },
@@ -270,17 +277,15 @@ const AdoptionTable = {
 const AgentsHub = {
   components: { AgentsCenter, Ask, Metrics, AdoptionTable },
   template: `<div><page-head :page="tab" :title="tab === 'ask' && agent ? '问' + agent.name : undefined"></page-head>
-    <agents-center v-if="tab === 'agents'" @ask="askAgent"></agents-center>
+    <agents-center v-if="tab === 'agents'"></agents-center>
     <ask v-else-if="tab === 'ask'" :agent="agent" :key="agent ? agent.key : 'all'"></ask><div v-else><metrics></metrics><adoption-table></adoption-table></div>
     <ai-note :page="tab"></ai-note></div>`,
   data: () => ({ tab: "agents", agent: null }),
   created() {
     const p = store.route.params;
     this.tab = p.tab || "agents";
+    if (this.tab === "metrics" && store.me && !navRolePages(store.me.user.role).some((x) => x.k === "metrics")) this.tab = "agents";
     if (p.agent) this.agent = { key: p.agent, name: p.name || p.agent };
-  },
-  methods: {
-    askAgent(a) { go("agents", a.key === "analyst" ? { tab: "ask" } : { tab: "ask", agent: a.key, name: a.name }); },
   },
 };
 

@@ -17,10 +17,10 @@ const Root = {
         <select v-if="store.me.projects.length > 1" class="in" style="margin:6px 0;background:#132f4c;color:#cfdbe8;border-color:#24476b" :value="store.me.project.id" @change="switchProject($event.target.value)">
           <option v-for="p in store.me.projects" :key="p.id" :value="p.id">{{ p.name }}</option></select>
         <div class="foot-row"><span v-if="store.me.ai.provider === 'mock'" class="ai-stat warn"><i class="dot"></i>离线模拟模型</span><span v-else :class="['ai-stat', store.me.ai.ready ? 'ok' : 'warn']"><i class="dot"></i>交融大模型 {{ store.me.ai.ready ? '已连接' : '未就绪' }}</span>
-        <a class="foot-out" @click="logout">退出登录</a></div></div></aside>
+        <span class="foot-acts"><a class="foot-out" @click="openPw">修改密码</a><a class="foot-out" @click="logout">退出登录</a></span></div></div></aside>
     <div class="grow" style="min-width:0">
       <div class="topbar"><span class="t">智眸·工笔 <span class="tiny" style="opacity:.7">{{ roleName }}</span><span class="sim-mini" v-if="sim">仿真</span></span><a class="tb-ic" title="消息" @click="go('notices')"><ic n="bell"></ic><span class="badge-dot" v-if="store.me.unread">{{ store.me.unread }}</span></a>
-        <a class="tb-ic" title="更多" v-if="sheetLines.length" @click="sheet = true"><ic n="menu"></ic></a><a style="color:#cfdbe8" class="small" @click="logout">退出</a></div>
+        <a class="tb-ic" title="更多" @click="sheet = true"><ic n="menu"></ic></a><a style="color:#cfdbe8" class="small" @click="logout">退出</a></div>
       <div class="askrow" v-if="showAsk"><ask-bar></ask-bar><ext-slot name="askbar"></ext-slot></div>
       <div class="hubbar" v-if="hubPages.length > 1"><a v-for="p in hubPages" :key="p.k" :class="{on: curPage && curPage.k === p.k}" @click="goPage(p)"><ic :n="p.icon"></ic>{{ p.label }}</a></div>
       <main :class="['main', r.name === 'cockpit' ? 'wide' : '']" :key="routeKey">
@@ -61,12 +61,16 @@ const Root = {
     <div class="sheet-bg" v-if="sheet" @click.self="sheet = false"><div class="sheet"><div class="row between"><b>全部功能</b><a class="small" @click="sheet = false">关闭</a></div>
       <div class="sh-line" v-for="l in sheetLines" :key="l.k"><div class="sh-t" v-if="l.pages.length > 1 || l.pages[0].label !== l.name"><ic :n="l.icon"></ic>{{ l.name }}</div>
         <div class="sh-pages"><a v-for="p in l.pages" :key="p.k" :class="{on: curPage && curPage.k === p.k}" @click="goPage(p)"><ic :n="p.icon"></ic>{{ p.label }}<span class="badge-dot" v-if="p.k === 'notices' && store.me.unread">{{ store.me.unread }}</span></a></div></div>
-      <div class="sh-line"><a class="small muted" @click="logout">退出登录</a></div></div></div>
+      <div class="sh-line row" style="gap:18px"><a class="small muted" @click="openPw">修改密码</a><a class="small muted" @click="logout">退出登录</a></div></div></div>
+    <div class="modal-bg" v-if="pw" @click.self="pw = null"><div class="modal pw-dlg"><h2>修改密码</h2>
+      <label class="f">原密码</label><input class="in" type="password" v-model="pw.old" autocomplete="current-password">
+      <label class="f mt">新密码</label><input class="in" type="password" v-model="pw.new" placeholder="至少 6 位" autocomplete="new-password" @keyup.enter="savePw">
+      <div class="row mt" style="justify-content:flex-end;gap:8px"><button class="btn" @click="pw = null">取消</button><button class="btn primary" :disabled="pw.busy" @click="savePw">确认修改</button></div></div></div>
   </div>
   <div v-if="store.toast" :class="['toast', store.toast.err ? 'err' : '']">{{ store.toast.msg }}</div>
   <div class="viewer" v-if="store.viewer" @click="store.viewer = null"><img :src="store.viewer"></div>
   <watermark-camera v-if="store.cam && store.cam.mode !== 'sheet'"></watermark-camera><watermark-sheet v-if="store.cam && store.cam.mode === 'sheet'"></watermark-sheet><ext-slot name="global"></ext-slot></div>`,
-  data: () => ({ store, sheet: false }),
+  data: () => ({ store, sheet: false, pw: null }),
   computed: {
     r() { return store.route; },
     extView() { return EXT.routes[store.route.name]; },
@@ -95,6 +99,16 @@ const Root = {
     goPage(p) { this.sheet = false; go(p.route, p.params || {}); },
     // 点一级菜单：进入该业务线上次停留的页面，没有则第一个页面
     enterLine(l) { const last = lsGet("zb_line_" + l.k, null); this.goPage(l.pages.find((p) => p.k === last) || l.pages[0]); },
+    // 修改密码就地弹窗（侧栏底部与手机顶栏菜单共用），不再进设置页
+    openPw() { this.sheet = false; this.pw = { old: "", new: "", busy: false }; },
+    async savePw() {
+      const f = this.pw; if (!f || f.busy) return;
+      if (!f.old) return toast("请输入原密码", true);
+      if ((f.new || "").length < 6) return toast("新密码至少 6 位", true);
+      f.busy = true;
+      try { await PUT("/api/me/password", { old: f.old, new: f.new }); this.pw = null; toast("密码已修改"); }
+      catch (e) { toast(e.message, true); f.busy = false; }
+    },
     async logout() { await POST("/api/logout"); store.me = null; try { sessionStorage.setItem("zb_no_auto", "1"); } catch (_) { /* 忽略 */ } go("login"); },
     async switchProject(id) { await PUT("/api/me/project", { project_id: +id }); await loadMe(); go(homeOf()); location.reload(); },
   },

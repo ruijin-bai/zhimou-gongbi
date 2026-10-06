@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from .. import roles as R
 from ..ai import qa_agent
 from ..ai.client import call_json
 from ..agents import AGENT_BY_KEY
@@ -10,6 +11,7 @@ from ..db import all_, loads
 from . import facts as facts_svc
 from . import output as output_svc
 from . import p6
+from . import reports as report_svc
 from .logs import progress_state
 
 # 各 Agent 的问答范围：只查本职相关的数据源，回答时只以本职身份作答。key 与 agents.py 一致；analyst/空 = 全部数据（问工笔）。
@@ -24,6 +26,8 @@ SCOPES: dict[str, dict] = {
     "report": {"sources": ["reports"], "scope": "已生成的周报、月报内容"},
     "brief": {"sources": ["brief", "alerts"], "scope": "今日简报与进度预警中需要关注或决策的事项"},
 }
+# 问工笔（不指定 Agent / analyst）只检索日志、进度预警与 P6 计划；产值、日志预审只经对应 Agent 问，且项目经理不开放（见 ask 的岗位检查）
+DEFAULT_SOURCES = ("logs", "alerts", "plan")
 
 
 def _findings_facts(conn, pid: int, agent: str, words: list[str]) -> list[str]:
@@ -57,10 +61,15 @@ def _output_facts(conn, pid: int) -> list[str]:
     return out
 
 
-def _report_facts(conn, pid: int) -> list[str]:
+def _report_facts(conn, pid: int, role: str = "") -> list[str]:
+    from ..ai import report_agent
     out = []
-    for r in all_(conn, "SELECT id, kind, period_start, period_end, narrative_json FROM reports WHERE project_id=? ORDER BY id DESC LIMIT 6", (pid,)):
-        out.append(f"[R{r['id']}] {'周报' if r['kind'] == 'week' else '月报'} {r['period_start']}~{r['period_end']}：{str(loads(r['narrative_json'], {}))[:500]}")
+    for r in all_(conn, "SELECT id, kind, period_start, period_end, facts_json, narrative_json FROM reports WHERE project_id=? ORDER BY id DESC LIMIT 6", (pid,)):
+        nar = loads(r["narrative_json"], {})
+        if R.hides_output(role):  # 项目经理口径：与报表详情同一裁剪（不含产值节，其他节里的产值句也去掉）
+            facts = loads(r["facts_json"], {}) or {}
+            _f, _t, nar, _c = report_svc.pm_scope(facts, facts.get("template") or report_agent.default_template(r["kind"]), nar, [])
+        out.append(f"[R{r['id']}] {'周报' if r['kind'] == 'week' else '月报'} {r['period_start']}~{r['period_end']}：{str(nar)[:500]}")
     return out
 
 
@@ -76,6 +85,9 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
     question = question.strip()
     if not question or len(question) > 300:
         raise ValueError("问题不能为空且不超过300字")
+    if agent and R.hides_output(user["role"]) and agent not in R.PM_AGENTS:
+        # 项目经理只关注进度、质量、安全：日志整理、日志预审、产值 Agent 的问答不开放（前端不列，接口同样拒绝）
+        raise PermissionError("该智能体不在项目经理的查看范围")
     pid = user["project_id"]
     acts = p6.current_activities(conn, pid)
     by_code = {a["code"]: a for a in acts}
@@ -94,15 +106,17 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
     dt = plan["date_to"] or today.isoformat()
     codes, words = set(plan["activity_codes"]), plan["keywords"]
     scope = SCOPES.get(agent or "")
-    srcs = scope["sources"] if scope else None  # None = 全部数据（问工笔）
-    if scope:
-        plan["need"] = [n for n in ("logs", "alerts", "plan") if n in srcs] + (["progress"] if "plan" in srcs and "logs" in srcs else [])
+    srcs = scope["sources"] if scope else None  # None = 问工笔：DEFAULT_SOURCES（日志、预警、P6），不含产值、日志预审
+    if not scope:
+        plan["need"] = [n for n in plan["need"] if n in DEFAULT_SOURCES or n == "progress"]
+    else:
+        plan["need"] =[n for n in ("logs", "alerts", "plan") if n in srcs] + (["progress"] if "plan" in srcs and "logs" in srcs else [])
     facts: list[str] = []
     for s_ in srcs or []:
         if s_.startswith("findings:"):
             facts += _findings_facts(conn, pid, s_.split(":")[1], words)
     if srcs:
-        facts += (_dq_facts(conn, pid) if "dq" in srcs else []) + (_output_facts(conn, pid) if "output" in srcs else [])             + (_report_facts(conn, pid) if "reports" in srcs else []) + (_brief_facts(conn, pid) if "brief" in srcs else [])
+        facts += (_dq_facts(conn, pid) if "dq" in srcs else []) + (_output_facts(conn, pid) if "output" in srcs else [])             + (_report_facts(conn, pid, user["role"]) if "reports" in srcs else []) + (_brief_facts(conn, pid) if "brief" in srcs else [])
     if "logs" in plan["need"] or "progress" in plan["need"]:
         rows = all_(conn, """SELECT l.id, l.log_date, l.content_json, u.name author FROM logs l JOIN users u ON u.id=l.author_id
                              WHERE l.project_id=? AND l.mode='ai' AND l.status IN ('submitted','approved') AND l.log_date BETWEEN ? AND ?

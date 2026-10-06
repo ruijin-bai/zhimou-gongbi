@@ -29,8 +29,9 @@ def explain(conn, alert_id: int, user_id: int | None) -> dict:
         "code": row["activity_code"], "name": row["activity_name"]}
     logs = related_logs(conn, row["project_id"], row["activity_code"], row["as_of"])
     valid = {f"L{lg['log_id']}" for lg in logs} | {f"L{r['log_id']}" for r in alert["detail"].get("risk_signals", [])}
-    fact = F.activity_facts(conn, row["project_id"], row["activity_code"])
-    prompt = alert_agent.build_prompt(alert, act, logs) + "\n\n【事实底稿】\n" + F.render(fact) + "\n" + F.RULES_TEXT
+    fact = F.alert_fact(conn, row)  # 本条预警自己的判定（同一作业多条预警时不取主预警的数字）
+    prompt = (alert_agent.build_prompt(alert, act, logs) + "\n\n【事实底稿】\n" + F.render(fact) + "\n" + F.RULES_TEXT
+              + f"\n【措施约束】判定日 {row['as_of']}：措施期限不得早于判定日；责任岗位只能从 {'、'.join(alert_agent.OWNER_ROLES)} 中选。")
 
     def call(feedback: str):
         return call_json(
@@ -40,7 +41,9 @@ def explain(conn, alert_id: int, user_id: int | None) -> dict:
             input_meta={"alert_id": alert_id, "logs": len(logs)},
         )
     # 判定数字（滞后/浮时）与预警标题同源；AI 文字与之矛盾时重试一次，仍不过则改用模板并标注
-    g = F.guarded(call, alert_agent.texts, [fact], lambda: alert_agent.template(alert, logs, F.alert_line(fact)), extra=prompt)
+    # 措施期限不得早于判定日、责任人只能是系统岗位，同样不过即重试/模板
+    g = F.guarded(call, alert_agent.texts, [fact], lambda: alert_agent.template(alert, logs, F.alert_line(fact)), extra=prompt,
+                  check=lambda d: alert_agent.measure_problems(d, row["as_of"]))
     data = {**g.data, "source": g.source, "facts_sig": F.facts_sig(fact)}
     if g.problems and g.source == "template":
         data["rejected"] = g.problems[:3]

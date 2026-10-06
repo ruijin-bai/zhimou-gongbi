@@ -73,7 +73,8 @@ const CircleFeed = {
           <div class="ag-body"><div><b>{{ c.name }}</b> <span class="chip ag-chip">{{ c.agent.qa ? '智能体 · 回答' : '智能体 · 点评' }}</span>
             <span class="chip" v-if="c.agent.audience === 'harbour'">仅港湾可见</span> <span class="tiny muted">{{ ago(c.time) }}</span></div>
             <div class="ag-q tiny muted" v-if="c.agent.qa && c.agent.question">问：{{ c.agent.question }}</div>
-            <div class="pre">{{ c.text }}</div>
+            <div class="ag-stale tiny" v-if="c.agent.stale">情况已变化，此点评已过时 <a @click="evOpen['s' + c.id] = !evOpen['s' + c.id]">{{ evOpen['s' + c.id] ? '收起原文 ▴' : '看原文 ▾' }}</a></div>
+            <div :class="['pre', c.agent.stale ? 'muted ag-stale-text' : '']" v-if="!c.agent.stale || evOpen['s' + c.id]">{{ c.text }}</div>
             <div class="tiny muted" v-if="c.agent.qa && c.agent.scope === 'post'">分包账号：仅依据本动态可见内容回答</div>
             <div class="row wrap"><a class="tiny" v-if="c.agent.evidence.length" @click="evOpen[c.id] = !evOpen[c.id]">{{ c.agent.qa ? '出处' : '依据' }}（{{ c.agent.evidence.length }}）{{ evOpen[c.id] ? '▴' : '▾' }}</a>
               <a class="tiny" v-if="c.agent.mine" @click="delAns(p, c)">删除</a></div>

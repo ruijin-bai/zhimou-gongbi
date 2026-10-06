@@ -5,6 +5,7 @@ import io
 import ipaddress
 import logging
 import os
+import re
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -441,6 +442,7 @@ def log_view(conn, row: dict, viewer: dict) -> dict:
         "activities": [{"code": a["code"], "name": a["name"], "wbs_path": a["wbs_path"], "is_critical": a["is_critical"],
                         "early_start": a["early_start"], "early_finish": a["early_finish"]} for a in window],
         "period": row["period"], "period_end": row["period_end"], "auto": bool(row["auto"]),
+        "pending_notes": log_svc.pending_notes(conn, row),  # 草稿被人工改过后未并入的新随手记条数（界面提示，不自动覆盖）
         "progress_rows": log_svc.progress_rows_of(conn, row["id"]),  # 已计入的工程量 + 已退回失效的原数量（留痕）
         "days": log_svc.week_days(conn, row) if row["period"] == "week" else None,
         "notes": [{"id": n["id"], "time": n["created_at"][11:16], "text": n["text"], "media": loads(n["media_json"], [])}
@@ -845,13 +847,17 @@ def report_view(r: dict, role: str = "") -> dict:
     if roles_mod.hides_fill_rate(role):  # 项目经理口径：应报份数、按时份数是填报率的分子分母，不返回（冻结的事实本身不改）
         facts["logs"] = {k: v for k, v in facts["logs"].items() if k not in ("expected", "on_time", "weeks_expected")}
     tpl = facts.get("template") or report_agent.default_template(r["kind"])
+    nar, checks = loads(r["narrative_json"], {}), loads(r["number_check_json"], [])
+    split = not roles_mod.hides_output(role)
+    if not split:  # 项目经理口径：不含产值节、产值事实与自报/核定拆分（仍可审核发布；工程主管、领导看完整版）
+        facts, tpl, nar, checks = report_svc.pm_scope(facts, tpl, nar, checks)
     tables = {}
     for sec in tpl["sections"]:
         if sec.get("table"):
-            h, rows = report_svc.table_rows(facts, sec["table"])
+            h, rows = report_svc.table_rows(facts, sec["table"], split=split)
             tables[sec["key"]] = {"headers": h, "rows": rows}
     return {**{k: r[k] for k in ("id", "kind", "period_start", "period_end", "status", "created_at", "gen_seconds", "ai_run_id")},
-            "facts": facts, "template": tpl, "tables": tables, "narrative": loads(r["narrative_json"], {}), "number_check": loads(r["number_check_json"], [])}
+            "facts": facts, "template": tpl, "tables": tables, "narrative": nar, "number_check": checks}
 
 
 @app.post("/api/reports")
@@ -864,14 +870,25 @@ def create_report(body: ReportIn, user=Depends(need("report_gen")), conn=Depends
 @app.get("/api/reports")
 def list_reports(user=Depends(viewer), conn=Depends(db)):
     rows = all_(conn, "SELECT * FROM reports WHERE project_id=? ORDER BY id DESC LIMIT 100", (user["project_id"],))
+    if user["role"] == "leader":  # 领导只读：只看已发布的报告，草稿还在审核修改中
+        rows = [r for r in rows if r["status"] == "published"]
+    hide = roles_mod.hides_output(user["role"])
+
+    def warnings(r) -> int:
+        checks = loads(r["number_check_json"], [])
+        if hide:  # 项目经理看不到产值节，也不数它的核验提示
+            from .ai import report_agent
+            keys = report_svc.output_keys(loads(r["facts_json"]).get("template") or report_agent.default_template(r["kind"]))
+            checks = [x for x in checks if x.get("field") not in keys]
+        return len(checks)
     return [{k: r[k] for k in ("id", "kind", "period_start", "period_end", "status", "created_at", "gen_seconds")} |
-            {"warnings": len(loads(r["number_check_json"], []))} for r in rows]
+            {"warnings": warnings(r)} for r in rows]
 
 
 @app.get("/api/reports/{rid}")
 def get_report(rid: int, user=Depends(viewer), conn=Depends(db)):
     r = one(conn, "SELECT * FROM reports WHERE id=? AND project_id=?", (rid, user["project_id"]))
-    if not r:
+    if not r or (user["role"] == "leader" and r["status"] != "published"):
         raise HTTPException(404, "报表不存在")
     return report_view(r, user["role"])
 
@@ -891,7 +908,13 @@ def edit_report(rid: int, body: ReportEdit, user=Depends(need("report_gen")), co
     from .ai import report_agent
     facts = loads(r["facts_json"])
     tpl = facts.get("template") or report_agent.default_template(r["kind"])
-    nar = report_agent.normalize({**{s["key"]: body.narrative.get(s["key"]) for s in tpl["sections"]}}, tpl) if body.narrative else {}
+    given = dict(body.narrative or {})
+    if given and roles_mod.hides_output(user["role"]):  # 项目经理看不到产值节：保存/发布时原样保留，不被清空
+        old = loads(r["narrative_json"], {})
+        given.update({k: old.get(k) for k in report_svc.output_keys(tpl)})
+        # 其他栏目里给项目经理裁掉的产值句：项目经理没改这一栏（提交的就是裁剪后的原文）时保留原文
+        given.update({k: v for k, v in old.items() if k in given and v != given[k] and report_svc.strip_output(v) == given[k]})
+    nar = report_agent.normalize({**{s["key"]: given.get(s["key"]) for s in tpl["sections"]}}, tpl) if given else {}
     guard = report_agent.number_guard(nar, report_agent.build_prompt(facts))
     guard += [{"field": x["field"], "number": "", "issue": x["issue"]} for x in report_agent.template_check(nar, tpl)]
     status = "published" if body.status == "published" else "draft"
@@ -905,7 +928,7 @@ def report_docx(rid: int, user=Depends(viewer), conn=Depends(db)):
     r = one(conn, "SELECT * FROM reports WHERE id=? AND project_id=?", (rid, user["project_id"]))
     if not r:
         raise HTTPException(404, "报表不存在")
-    path = report_svc.to_docx(r)
+    path = report_svc.to_docx(r, hide_output=roles_mod.hides_output(user["role"]))  # 项目经理导出的是不含产值的版本
     name = f"{'周报' if r['kind'] == 'week' else '月报'}_{r['period_start']}_{r['period_end']}.docx"
     return FileResponse(path, filename=name)
 
@@ -920,13 +943,23 @@ class AskIn(BaseModel):
 @app.post("/api/ask")
 def ask(body: AskIn, user=Depends(viewer), conn=Depends(db)):
     t0 = time.monotonic()
-    res = qa_svc.ask(conn, user, body.question, body.agent)
+    try:
+        res = qa_svc.ask(conn, user, body.question, body.agent)
+    except PermissionError as e:  # 项目经理指定了不在其范围内的 Agent（产值、日志预审、日志整理）
+        raise HTTPException(403, str(e)) from None
     event(conn, "qa.ask", project_id=user["project_id"], user_id=user["id"], value=round(time.monotonic() - t0, 1))
     return res
 
 
+def metrics_viewer(user=Depends(viewer)) -> dict:
+    """应用成效：项目经理不看（记录耗时、日志预审率、手工对照不属于进度、质量、安全）。"""
+    if roles_mod.hides_metrics(user["role"]):
+        raise HTTPException(403, "应用成效不在项目经理的查看范围")
+    return user
+
+
 @app.get("/api/metrics")
-def metrics(user=Depends(viewer), conn=Depends(db)):
+def metrics(user=Depends(metrics_viewer), conn=Depends(db)):
     return metrics_svc.summary(conn, user["project_id"], user["role"])
 
 
@@ -1148,6 +1181,13 @@ def whatif(body: WhatIfIn, user=Depends(need("progress_ops")), conn=Depends(db))
 
 # ----------------------------------------------------------------------------- 产值Agent
 
+def output_viewer(user=Depends(viewer)) -> dict:
+    """产值数据：项目经理不看（产值只在产值页，以及领导、工程主管的视图里出现）。"""
+    if roles_mod.hides_output(user["role"]):
+        raise HTTPException(403, "产值不在项目经理的查看范围")
+    return user
+
+
 @app.post("/api/output/boq")
 def output_boq(file: UploadFile = File(...), user=Depends(need("output_ops")), conn=Depends(db)):
     return output_svc.import_boq(conn, user["project_id"], user["id"], file.file.read(30 * 1024 * 1024))
@@ -1164,7 +1204,7 @@ def output_suggest(user=Depends(need("output_ops")), conn=Depends(db)):
 
 
 @app.get("/api/output/maps")
-def output_maps(user=Depends(viewer), conn=Depends(db)):
+def output_maps(user=Depends(output_viewer), conn=Depends(db)):
     return output_svc.mappings(conn, user["project_id"])
 
 
@@ -1179,7 +1219,7 @@ def output_map_status(body: MapStatusIn, user=Depends(need("output_ops")), conn=
 
 
 @app.get("/api/output/overview")
-def output_overview(user=Depends(viewer), conn=Depends(db)):
+def output_overview(user=Depends(output_viewer), conn=Depends(db)):
     return output_svc.overview(conn, user["project_id"])
 
 
@@ -1194,7 +1234,11 @@ def output_analyze(user=Depends(need("output_ops")), conn=Depends(db)):
 def get_tpl(kind: str, user=Depends(viewer), conn=Depends(db)):
     if kind not in ("week", "month"):
         raise HTTPException(404, "模板不存在")
-    return report_svc.get_template(conn, user["project_id"], kind)
+    tpl = report_svc.get_template(conn, user["project_id"], kind)
+    if roles_mod.hides_output(user["role"]):
+        hidden = report_svc.output_keys(tpl)
+        tpl = {**tpl, "sections": [x for x in tpl["sections"] if x["key"] not in hidden]}
+    return tpl
 
 
 @app.delete("/api/reports/template/{kind}")
@@ -1210,9 +1254,21 @@ def put_tpl(kind: str, body: dict, user=Depends(admin), conn=Depends(db)):
 
 # ----------------------------------------------------------------------------- 项目首页 / 项目总览 / 简报 / Agent 中心
 
+def _pm_kpis(kpis: dict, role: str) -> dict:
+    """项目经理口径：只看进度、质量、安全，KPI 里不给产值与日志/周确认填报数据（总览、待办队列共用）。"""
+    if not roles_mod.hides_output(role):
+        return kpis
+    return {k: v for k, v in kpis.items() if k not in ("output", "logs", "weeks")}
+
+
 @app.get("/api/cockpit")
 def cockpit(user=Depends(viewer), conn=Depends(db)):
-    return brief_svc.cockpit(conn, user["project_id"])
+    d = brief_svc.cockpit(conn, user["project_id"])
+    if roles_mod.hides_output(user["role"]):  # 项目经理口径：只看进度、质量、安全，不给产值与日志/周确认填报数据
+        for k in ("output_series", "currency", "log_trend"):
+            d.pop(k, None)
+    d["kpis"] = _pm_kpis(d["kpis"], user["role"])
+    return d
 
 
 @app.post("/api/brief")
@@ -1244,7 +1300,7 @@ def ask_suggest(user=Depends(viewer), conn=Depends(db)):
 def queue(user=Depends(viewer), conn=Depends(db)):
     pid = user["project_id"]
     return {"decisions": brief_svc.decision_queue(conn, pid),
-            "kpis": brief_svc.kpis(conn, pid, date.today())}
+            "kpis": _pm_kpis(brief_svc.kpis(conn, pid, date.today()), user["role"])}
 
 
 @app.get("/api/tech/home")
@@ -1307,9 +1363,11 @@ def add_note(body: NoteIn, bg: BackgroundTasks, user=Depends(current_user), conn
 
 
 @app.delete("/api/notes/{nid}")
-def del_note(nid: int, user=Depends(current_user), conn=Depends(db)):
-    log_svc.delete_note(conn, user, nid)
-    return {"ok": True}
+def del_note(nid: int, bg: BackgroundTasks, user=Depends(current_user), conn=Depends(db)):
+    r = log_svc.delete_note(conn, user, nid)  # 当日自动草稿先清空；还有其他随手记则后台按剩余记录重新整理
+    if r["reorganize"]:
+        bg.add_task(_organize_bg, user["id"], r["day"])
+    return {"ok": True, **({"hint": r["hint"]} if r.get("hint") else {})}  # 草稿有人工修改时不自动清空，提示技术员自己核对
 
 
 class OrganizeIn(BaseModel):
@@ -1338,11 +1396,16 @@ def agents(user=Depends(viewer), conn=Depends(db)):
         a["last"] = max(a["last"] or "", r["last"] or "")
     fstats = find_svc.stats(conn, pid)
     fb = ai_trace.feedback_summary(conn, pid)
+    pm = user["role"] in roles_mod.PM_SCOPE  # 项目经理：只列进度、质量、安全相关的 Agent，不出现日志、产值的渗透率
     out = []
     for ag in AGENTS:
+        if pm and ag["key"] not in roles_mod.PM_AGENTS:
+            continue
         s = by_agent.get(ag["key"], {"runs": 0, "ok": 0, "lat_sum": 0, "last": None})
         f = fstats.get(ag["key"], {})
         decided = (f.get("resolved", 0) + f.get("dismissed", 0))
+        if pm:  # 卡片说明里也不出现产值（问工笔对项目经理只查日志、预警、计划）
+            ag = {**ag, **{k: re.sub(r"[、，,]?产值(记录|统计|分析)?", "", ag.get(k) or "") for k in ("duty", "inputs", "outputs")}}
         out.append({**ag, "runs": s["runs"], "ok": s["ok"], "avg_latency_s": round(s["lat_sum"] / s["runs"] / 1000, 1) if s["runs"] else None,
                     "last": s["last"], "findings": f, "dismiss_rate": round(f.get("dismissed", 0) / decided, 3) if decided else None,
                     "feedback": fb.get(ag["key"])})
@@ -1355,6 +1418,8 @@ def agents(user=Depends(viewer), conn=Depends(db)):
     ratio = lambda r: {"n": r["n"] or 0, "ai": r["ai"] or 0, "rate": round((r["ai"] or 0) / r["n"], 3) if r["n"] else None}  # noqa: E731
     pen = {"日志由AI起草": ratio(q1), "日志经AI预审": {"n": q1["n"] or 0, "ai": q1["dq"] or 0, "rate": round((q1["dq"] or 0) / q1["n"], 3) if q1["n"] else None},
            "安全隐患由AI发现": ratio(q2), "红橙预警经AI分析": ratio(q3), "报表由AI起草": ratio(q4), "产值映射由AI建议": ratio(q5)}
+    if pm:
+        pen = {k: v for k, v in pen.items() if "日志" not in k and "产值" not in k}
     return {"agents": out, "penetration": pen,
             "definition": "AI渗透率=该类业务记录中由Agent起草、预审、发现或分析的数量÷该类记录总数；最终确认均由人完成"}
 

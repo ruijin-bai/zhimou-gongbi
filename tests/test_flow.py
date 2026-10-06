@@ -155,11 +155,11 @@ def test_report_and_qa_and_metrics(env):
     qa = pm.post("/api/ask", json={"question": "3#墩桩基施工最近有什么问题？"})
     assert qa.status_code == 200, qa.text
     assert qa.json()["facts_count"] > 0
-    m = pm.get("/api/metrics").json()
+    m = login("admin").get("/api/metrics").json()
     assert m["daily_log"]["submitted"] == 1 and m["daily_log"]["ai_minutes"]["median"] == 5.0
     assert m["daily_log"]["time_saving"] is None and m["daily_log"]["time_saving_note"]
-    assert pm.post("/api/metrics/baseline", json={"kind": "report_week", "minutes": 90, "note": "手工汇总"}).status_code == 200
-    assert pm.get("/api/metrics").json()["baselines"][0]["minutes"] == 90
+    assert login("admin").post("/api/metrics/baseline", json={"kind": "report_week", "minutes": 90, "note": "手工汇总"}).status_code == 200
+    assert login("admin").get("/api/metrics").json()["baselines"][0]["minutes"] == 90
 
 
 def test_manual_baseline_log(env):
@@ -174,7 +174,7 @@ def test_manual_baseline_log(env):
     backdate(log["id"])
     s = tech.post(f"/api/logs/{log['id']}/submit", json={"version": v, "active_seconds": 1800}).json()
     assert s["status"] == "submitted" and s["edit_ratio"] is None
-    m = pm.get("/api/metrics").json()["daily_log"]
+    m = login("admin").get("/api/metrics").json()["daily_log"]
     assert m["manual_submitted"] == 1 and m["manual_minutes"]["median"] == 30.0
 
 
@@ -197,7 +197,7 @@ def test_backtest_three_periods(env):
     assert row["predicted"] and row["actual"]
     row3 = next(x for x in res["rows"] if x["code"] == "A3010")
     assert not row3["actual"]
-    assert res["accuracy"] is not None and pm.get("/api/metrics").json()["backtest"]["samples"] == res["samples"]
+    assert res["accuracy"] is not None and login("admin").get("/api/metrics").json()["backtest"]["samples"] == res["samples"]
 
 
 def test_extract_json_and_number_guard():

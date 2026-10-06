@@ -252,9 +252,11 @@ def test_ticket_legacy_confirm_without_decisions_still_records(env):
     _team(env)
     tech = login("tech1")
     d = _draft(tech)
-    _confirm(tech, d["id"], fields={"qty": 7.0})
+    # 离线模拟的识别方量为 6~10 的整数（由图片哈希决定，随用例顺序变化）：改成 AI 值 +0.5，保证确实是“修改”
+    new_qty = d["ai_fields"]["qty"] + 0.5
+    _confirm(tech, d["id"], fields={"qty": new_qty})
     f = _fields("ticket", d["id"], "ticket")
-    assert f["qty"]["decision"] == "modify" and f["qty"]["final_value"] == 7.0 and f["grade"]["decision"] == "confirm"
+    assert f["qty"]["decision"] == "modify" and f["qty"]["final_value"] == new_qty and f["grade"]["decision"] == "confirm"
 
 
 # ----------------------------------------------------------------------------- 字段级采纳率
@@ -268,12 +270,12 @@ def _seed(project_id, kind, ref_id, decs):
 
 
 def test_field_adoption_rates_and_insufficient_sample(env):
-    pm = login("pm")
+    assert login("pm").get("/api/review/stats").status_code == 403  # 项目经理口径：应用成效类统计（含日志预审）不开放
+    pm = login("admin")
     pid = env["project_id"]
     out = pm.get("/api/review/stats").json()
     wp = out["kinds"]["week_progress"]
     assert wp["enough"] is False and wp["adopt_rate"] is None and wp["modify_rate"] is None and "样本不足，尚无结论" in wp["note"]
-    assert "dq_check" not in out["kinds"]  # 项目经理口径：不出现日志预审
     # 样本不足（9 个已判定字段）：只给数量，不给比例
     _seed(pid, "week_progress", 1, [("confirm", True)] * 6 + [("modify", True)] * 2 + [("reject", True)])
     wp = pm.get("/api/review/stats?kind=week_progress").json()["kinds"]["week_progress"]

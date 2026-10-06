@@ -269,29 +269,131 @@ def month_forecast(series: list[dict], today: date | None = None) -> dict:
             "note": "近4周平均周产值×本月剩余周数+本月已完成"}
 
 
-ANALYZE_SYSTEM = """你是项目商务经理。根据给定的产值统计写简短分析：本周产值与计划/上周对比、主要贡献作业、偏差原因（只能引用给定日志问题）、需要采取的措施。
-只能使用给定数字，不得自行计算新数字。只输出JSON：{"summary":"两句话结论","drivers":["主要贡献或拖累作业"],"actions":["建议措施"]}"""
+# ----------------------------------------------------------------------------- 产值分析：比较由系统算，模型只解释原因
+
+def fmt_money(v, cur: str = "") -> str:
+    """与前端 money() 同一格式：≥1亿 两位小数“亿”，≥1万 一位小数“万”，否则取整。"""
+    if v is None:
+        return "—"
+    a = abs(v)
+    s = f"{v / 1e8:.2f}亿" if a >= 1e8 else f"{v / 1e4:.1f}万" if a >= 1e4 else f"{v:.0f}"
+    return s + (f" {cur}" if cur else "")
+
+
+def compare(a, b) -> dict | None:
+    """a 相对 b：高于/低于/持平、差额（a-b）、百分比（相对 b）。任一缺值或 b 为 0 不比较（不补零）。"""
+    if a is None or b is None or not b:
+        return None
+    diff = round(a - b, 2)
+    return {"word": "高于" if diff > 0 else "低于" if diff < 0 else "持平", "diff": diff, "pct": round(diff / b * 100, 1)}
+
+
+_CMP_KW = {"计划": "计划", "前一周": "前一周|上上周|前周"}
+_NUM_RE = re.compile(r"\d+(?:\.\d+)?")
+_SIGN_RE = re.compile(r"([+\-−])\s*(\d+(?:\.\d+)?)\s*(万|亿)")
+
+
+def _cmp_sentence(label: str, c: dict | None, ref, cur: str) -> str:
+    if not c:
+        return f"无{label}值，不作比较"
+    if c["word"] == "持平":
+        return f"与{label} {fmt_money(ref, cur)} 持平"
+    sign = "+" if c["diff"] > 0 else "-"
+    return f"{c['word']}{label} {fmt_money(ref, cur)}，差额 {sign}{fmt_money(abs(c['diff']), cur)}（{sign}{abs(c['pct']):g}%）"
+
+
+def check_summary(text: str, comps: dict[str, dict | None], allowed: str, words: bool = True) -> list[str]:
+    """产值分析出口校验：与计划/前一周的比较词必须与系统计算一致；差额正负号一致；数字只能取自系统给出的（按万显示的）数字。
+    比较词只认明确的比较结构（“高于/低于/超过/未达 计划”“比计划多/少”），“未完成计划的作业”“钢筋不足”不算；
+    words=False（措施）不查比较词。"""
+    problems = []
+    ok_nums = set(_NUM_RE.findall(allowed))
+    ok_nums |= {str(int(float(x))) for x in ok_nums}
+    for n in _NUM_RE.findall(text):
+        if n not in ok_nums:
+            problems.append(f"数字 {n} 不在系统给出的数字里（金额须按“万”显示，不得自行计算）")
+    for label, c in (comps.items() if words else ()):
+        if not c:
+            continue
+        kw = _CMP_KW[label]
+        pos = re.compile(rf"(?:高于|超过|超出|多于|超额完成)\s*(?:{kw})|[比较]\s*(?:{kw})值?\s*(?:多|高|增|超)")
+        neg = re.compile(rf"(?:低于|少于|未达到|未达|不及|落后于)\s*(?:{kw})|[比较]\s*(?:{kw})值?\s*(?:少|低|减|下降|差)")
+        for clause in re.split(r"[，。；;,\n]", text):
+            bad = (neg if c["word"] != "低于" else pos).search(clause)
+            if c["word"] == "持平":
+                bad = pos.search(clause) or neg.search(clause)
+            if bad:
+                problems.append(f"与{label}的比较写成“{bad.group()}”，系统计算为{c['word']}（差额 {c['diff']:g}）")
+    for m in _SIGN_RE.finditer(text):
+        v = m.group(2) + m.group(3)
+        for label, c in comps.items():
+            if c and c["diff"] and fmt_money(abs(c["diff"])).startswith(v) and (m.group(1) == "+") != (c["diff"] > 0):
+                problems.append(f"与{label}的差额写成 {m.group(1)}{v}，正负号与系统计算相反")
+    return list(dict.fromkeys(problems))
+
+
+ANALYZE_SYSTEM = """你是项目商务经理。系统已算好上周产值与计划、前一周的比较（高于/低于、差额、百分比），写在【系统已算好的比较】里。
+你只负责解释原因：主要贡献或拖累作业、偏差原因（只能引用给定日志问题）、需要采取的措施。
+硬性要求：
+1. 高于/低于、差额、百分比只能照抄【系统已算好的比较】，不得改写大小关系，不得自行计算新数字；
+2. 金额一律照抄给定的“万”格式（如 40.3万 USD），不要写成原始长数字；
+3. 周期叫“上周”（与页面卡片一致），不要写“本周”。
+只输出JSON：{"summary":"两句话结论","drivers":["主要贡献或拖累作业"],"actions":["建议措施"]}"""
+
+
+def _currency(conn, project_id: int) -> str:
+    r = one(conn, "SELECT MAX(currency) c FROM boq_items WHERE project_id=?", (project_id,))
+    if r and r["c"]:
+        return r["c"]
+    r = one(conn, "SELECT MAX(currency) c FROM output_records WHERE project_id=? AND currency<>''", (project_id,))
+    return (r or {}).get("c") or ""
 
 
 def analyze(conn, project_id: int, user_id: int | None) -> dict:
+    from . import facts as F
     series = weekly_series(conn, project_id, 8)
-    cur = series[-1]
-    week = compute(conn, project_id, cur["week"], (date.fromisoformat(cur["week"]) + timedelta(days=6)).isoformat())
+    w, pw = series[-2], series[-3]  # 上一个完整周：与产值页卡片“上周产值”同一周期
+    start = w["week"]
+    end = (date.fromisoformat(start) + timedelta(days=6)).isoformat()
+    week = compute(conn, project_id, start, end)
+    cur = _currency(conn, project_id)
+    val = lambda x: x["record_actual"] if x["record_actual"] is not None else x["system"]  # noqa: E731
+    actual, prev = val(w), val(pw)
+    label = f"上周（{start[5:]}～{end[5:]}）"
+    comps = {"计划": compare(actual, w["planned"]), "前一周": compare(actual, prev)}
     fc = month_forecast(series)
+    M = lambda v: fmt_money(v, cur)  # noqa: E731
+    if actual is None:
+        cmp_text = f"{label}无产值数据，不作比较"
+    else:
+        cmp_text = (f"{label}产值 {M(actual)}（{'周记录' if w['record_actual'] is not None else '系统统计'}），"
+                    f"{_cmp_sentence('计划', comps['计划'], w['planned'], cur)}；{_cmp_sentence('前一周', comps['前一周'], prev, cur)}")
     issues = []
-    for r in all_(conn, "SELECT id, content_json FROM logs WHERE project_id=? AND log_date>=? AND status IN ('submitted','approved')", (project_id, cur["week"])):
+    for r in all_(conn, "SELECT id, content_json FROM logs WHERE project_id=? AND log_date BETWEEN ? AND ? AND status IN ('submitted','approved')", (project_id, start, end)):
         issues += [f"L{r['id']} {i.get('desc')}" for i in loads(r["content_json"], {}).get("issues", [])[:2]]
-    facts = ("近8周（周起 系统产值 记录实际 计划）：\n" + "\n".join(f"{w['week']} {w['system']} {w['record_actual']} {w['planned']}" for w in series) +
-             f"\n本周按作业：" + "；".join(f"{a['activity_code']} {a['name']} {a['value']:g}" for a in week["by_activity"][:8]) +
-             f"\n月末预测：{fc.get('forecast')}（{fc['note']}）\n本周日志问题：" + ("；".join(issues[:10]) or "无"))
-    res = call_json("output.analyze", system=ANALYZE_SYSTEM, user=facts, prompt_version="output-v1-20261006",
-                    mock=lambda: {"summary": f"（离线模拟）本周系统统计产值 {week['total']:g}。", "drivers": [a["name"] for a in week["by_activity"][:2]], "actions": []},
-                    validate=lambda d: {"summary": str(d.get("summary") or ""), "drivers": [str(x) for x in d.get("drivers") or []][:4],
-                                        "actions": [str(x) for x in d.get("actions") or []][:4]},
-                    project_id=project_id, user_id=user_id, max_tokens=800)
-    out = {**res.data, "week": week, "series": series, "month_forecast": fc, "at": now_iso()}
+    facts = ("【系统已算好的比较】" + cmp_text +
+             "\n近8周（周起 系统统计 记录实际 计划）：\n" + "\n".join(f"{x['week']} {M(x['system'])} {M(x['record_actual'])} {M(x['planned'])}" for x in series) +
+             f"\n上周按作业：" + ("；".join(f"{a['activity_code']} {a['name']} {M(a['value'])}" for a in week["by_activity"][:8]) or "无") +
+             f"\n月末预测：{M(fc.get('forecast'))}（{fc['note']}）\n上周日志问题：" + ("；".join(issues[:10]) or "无"))
+    template = lambda: {"summary": cmp_text + "。", "drivers": [a["name"] for a in week["by_activity"][:2]], "actions": []}  # noqa: E731
+
+    def call(feedback: str):
+        return call_json("output.analyze", system=ANALYZE_SYSTEM, user=facts + feedback, prompt_version="output-v2-20261006",
+                         mock=template,
+                         validate=lambda d: {"summary": str(d.get("summary") or ""), "drivers": [str(x) for x in d.get("drivers") or []][:4],
+                                             "actions": [str(x) for x in d.get("actions") or []][:4]},
+                         project_id=project_id, user_id=user_id, max_tokens=800)
+    # 比较词/正负号/数字与系统计算不一致：带原因重试一次，仍不过用系统模板
+    g = F.guarded(call, lambda d: "", None, template,
+                  check=lambda d: check_summary(" ".join([d["summary"], *d["drivers"]]), comps, facts)
+                  + check_summary(" ".join(d["actions"]), comps, facts + " " + " ".join(re.findall(r"\d+(?:\.\d+)?", " ".join(d["actions"]))), words=False))  # 措施只查数字与正负号，不查比较词
+    out = {**g.data, "source": g.source, "period_label": label, "comparisons": comps, "currency": cur,
+           "week": week, "series": series, "month_forecast": fc, "at": now_iso()}
+    if g.source == "template":
+        out["note"] = "AI 文字与系统计算不一致（比较方向/数字），已改用系统模板文字"
+        out["rejected"] = g.problems[:3]
     conn.execute("INSERT OR REPLACE INTO knowledge (project_id, kind, key, value_json, ai_run_id, updated_at) VALUES (?,?,?,?,?,?)",
-                 (project_id, "output_analysis", "latest", dumps(out), res.run_id, now_iso()))
+                 (project_id, "output_analysis", "latest", dumps(out), g.run_id, now_iso()))
     return out
 
 

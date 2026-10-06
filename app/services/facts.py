@@ -237,25 +237,64 @@ def check_text(text: str, facts: list[dict], extra: str = "", strict_pct: bool =
 
 # ============================================================================ 预警文字的新旧判断
 
+def _row_fact(row: dict, cur: dict, is_open: bool = True) -> dict:
+    """一条预警行的当前判定 → 作业底稿形状（只含该预警本身的事实）。"""
+    return {"kind": "activity", "code": row["activity_code"], "name": row["activity_name"], "has_open_alert": is_open, "alert_ids": [row["id"]],
+            "alert_id": row["id"], "level": cur["level"], "rule": cur["rule"], "rule_name": cur["rule_name"], "as_of": cur["as_of"],
+            "slip_days": cur["slip_days"], "float_total": cur["float_total"], "float_left": cur["float_left"], "over_float": cur["over_float"],
+            "idle_days": cur["idle_days"], "planned_pct": cur["planned_pct"], "completion_pct": cur["actual_pct"],
+            "early_finish": cur["early_finish"], "forecast_finish": cur["forecast_finish"], "milestones": []}
+
+
+def alert_fact(conn, row: dict) -> dict:
+    """某一条预警的事实底稿：作业层事实（日志/P6 进度、里程碑）＋该预警自己的判定数字。
+    同一作业有多条预警时，activity_facts 只取主预警；分析/复核次要预警必须用它自己的判定，否则刚生成就“已过期”。"""
+    own = _row_fact(row, _alert_part(row), row.get("status", "open") == "open")
+    base = activity_facts(conn, row["project_id"], row["activity_code"])
+    keep = ("alert_id", "level", "rule", "rule_name", "as_of", "slip_days", "float_total", "float_left", "over_float", "idle_days", "planned_pct", "forecast_finish")
+    out = {**base, **{k: own[k] for k in keep}}
+    if own["completion_pct"] is not None:
+        out["completion_pct"] = own["completion_pct"]
+    out["has_open_alert"] = base["has_open_alert"] or own["has_open_alert"]
+    return out
+
+
 def alert_judgement(conn, row: dict) -> str:
     """预警“原因/依据”一句话：AI 分析与当前判定一致就用它，否则（判定后来更新了天数、或文字自相矛盾）用最新判定的确定性文字。"""
     exp = loads(row["explanation_json"], {}) or {}
     text = str(exp.get("judgement") or "").strip()
     cur = _alert_part(row)
-    fact = {"kind": "activity", "code": row["activity_code"], "name": row["activity_name"], "has_open_alert": True, "alert_ids": [row["id"]],
-            "alert_id": row["id"], "level": cur["level"], "rule": cur["rule"], "rule_name": cur["rule_name"], "as_of": cur["as_of"],
-            "slip_days": cur["slip_days"], "float_total": cur["float_total"], "float_left": cur["float_left"], "over_float": cur["over_float"],
-            "idle_days": cur["idle_days"], "planned_pct": cur["planned_pct"], "completion_pct": cur["actual_pct"], "milestones": []}
-    sig = exp.get("facts_sig")
-    stale = bool(sig) and (sig.get("slip_days") != cur["slip_days"] or sig.get("float_left") != cur["float_left"])
-    if text and not stale and not check_text(text, [fact], strict_pct=False):
+    fact = _row_fact(row, cur)
+    if text and not _sig_changed(exp.get("facts_sig"), cur) and not check_text(text, [fact], strict_pct=False):
         return text
     return alert_line(fact)
 
 
+SIG_KEYS = ("slip_days", "float_left", "forecast_finish")  # 这几项一变，旧分析就过期（判定日每天滚动，不算变化）
+
+
 def facts_sig(f: dict) -> dict:
-    """解释生成时所依据的判定数字，用来识别“预警后来又更新了”。"""
-    return {"slip_days": f.get("slip_days"), "float_left": f.get("float_left")}
+    """解释生成时所依据的判定快照（判定日 + 滞后/剩余浮时/预测完成），用来识别“预警后来又更新了”。"""
+    return {"as_of": f.get("as_of"), **{k: f.get(k) for k in SIG_KEYS}}
+
+
+def _sig_changed(sig: dict | None, cur: dict) -> bool:
+    return bool(sig) and any(k in sig and sig[k] != cur.get(k) for k in SIG_KEYS)
+
+
+def explanation_state(row: dict) -> dict:
+    """预警原因分析相对当前判定是否过期：有快照则比对快照；旧分析没有快照时，用当前事实复核其结论句。
+    返回 {stale, as_of}（as_of 为分析所依据的判定日，旧分析未知为 None）。"""
+    exp = loads(row.get("explanation_json"), {}) or {}
+    if not exp:
+        return {"stale": False, "as_of": None}
+    cur = _alert_part(row)
+    sig = exp.get("facts_sig")
+    if sig:
+        return {"stale": _sig_changed(sig, cur), "as_of": sig.get("as_of")}
+    text = str(exp.get("judgement") or "").strip()
+    fact = _row_fact(row, cur, row.get("status") == "open")
+    return {"stale": bool(text and check_text(text, [fact], strict_pct=False)), "as_of": None}
 
 
 # ============================================================================ 现场圈“无新信息不评”的签名
@@ -277,8 +316,10 @@ class Guarded:
     problems: list[str]
 
 
-def guarded(call: Callable[[str], Any], texts: Callable[[Any], str], facts: list[dict], fallback: Callable[[], Any], extra: str = "") -> Guarded:
+def guarded(call: Callable[[str], Any], texts: Callable[[Any], str], facts: list[dict] | None, fallback: Callable[[], Any], extra: str = "",
+            check: Callable[[Any], list[str]] | None = None) -> Guarded:
     """call(feedback)->AIResult；texts(data)->要校验的全部文字。第一次与底稿矛盾则带着原因重试一次，仍不过用 fallback() 的确定性文字。
+    facts 为 None 时不做底稿核对；check(data) 为调用方的附加校验（如比较词、期限、金额），问题一并计入。
     第一次调用失败（AIError）照常上抛，由调用方沿用原有的降级；重试时失败则直接用模板。"""
     feedback, problems, run_id = "", [], None
     for attempt in range(2):
@@ -289,7 +330,7 @@ def guarded(call: Callable[[str], Any], texts: Callable[[Any], str], facts: list
                 raise
             break
         run_id = res.run_id
-        problems = check_text(texts(res.data), facts, extra)
+        problems = (check_text(texts(res.data), facts, extra) if facts is not None else []) + (check(res.data) if check else [])
         if not problems:
             return Guarded(res.data, run_id, "ai", [])
         log.info("AI 文字与事实底稿矛盾（第%d次）：%s", attempt + 1, "；".join(problems))

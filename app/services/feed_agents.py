@@ -25,7 +25,7 @@ from .logs import progress_state
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "feed-comment-v2-20261006"
+PROMPT_VERSION = "feed-comment-v3-20261006"
 VIEWS = {
     "safety": {"agent": "safety", "label": "安全"},
     "quality": {"agent": "quality", "label": "质量"},
@@ -313,8 +313,30 @@ COMMENT_SYSTEM = """你是施工项目“现场圈”里的 Agent 同事，要�
 2. 像同事一样口语化，80字以内；提醒而不下命令，不替人确认、不宣布进度或闭环。
 3. 只为【依据】里出现的视角写点评。
 4. 【依据】里写有“未关闭的进度预警”的作业，必须如实点明滞后，不得写“按计划推进/进度挺稳/正常”等相反结论；天数、百分比只能照抄依据。
-5. 不要提醒“同步P6/P6没更新”，除非依据里明确带有【P6待同步】标记。
+5. 现场圈的读者多是分包技术员、安全员，P6 由港湾计划工程师维护：不得叫任何人（尤其分包岗位）“同步/更新 P6”。
+   只有依据里明确带有【P6待同步】标记时，才可如实说“日志累计高于 P6 记录，待计划工程师更新”；没有该标记就不提 P6 是否更新。
 只输出JSON：{"comments":[{"view":"safety|quality|progress","text":"点评"}]}"""
+
+
+# 叫人去“同步/更新 P6（进度计划）”的命令式说法：分包岗位没有 P6 权限，一律不说。
+# 宾语必须是 P6/进度计划（“请及时更新整改情况”不算）；“待/由计划工程师更新P6”“P6 未更新”是描述句，不算（后者由事实底稿校验管）。
+_P6_OBJ = r"(?:P6|进度计划)"
+_CLAUSE_END = r"，。；！？,;!?\n"
+SYNC_ASK_RE = re.compile(
+    rf"(?:记得|请|麻烦|尽快|及时|赶紧|需要|要|帮忙)[^{_CLAUSE_END}]{{0,12}}?{_P6_OBJ}[^{_CLAUSE_END}未没已不]{{0,6}}?(?:同步|更新)"  # 记得把P6更新一下
+    rf"|(?:同步|更新)(?:一下|下)?\s*(?:到\s*)?{_P6_OBJ}")                                                                       # 更新P6 / 同步一下 P6
+_DESC_RE = re.compile(r"[待由]|[未没已不]$")  # 命中前同一分句里有“待/由”，或紧挨着“未/没/已/不”：描述句
+
+
+def sync_ask_problems(text: str) -> list[str]:
+    """只用于进度视角的点评。"""
+    text = text or ""
+    for hit in SYNC_ASK_RE.finditer(text):
+        head = re.split(f"[{_CLAUSE_END}]", text[:hit.start()])[-1]  # 同一分句里命中之前的部分
+        if _DESC_RE.search(head):
+            continue
+        return [f"出现“{hit.group()}”：不得叫现场人员同步/更新 P6（P6 由计划工程师维护）"]
+    return []
 
 
 def _write(post: dict, by_view: dict[str, list[dict]], user_id: int | None, afacts: list[dict]) -> tuple[dict[str, str], int | None, str]:
@@ -329,7 +351,8 @@ def _write(post: dict, by_view: dict[str, list[dict]], user_id: int | None, afac
                          max_tokens=800, temperature=0.4, input_meta={"post": post["key"], "views": list(by_view)})
     try:
         # 进度点评须与事实底稿一致（预警/天数/百分比/P6 同步提醒）；不一致重试一次，仍不过用依据模板
-        g = F.guarded(call, lambda d: d.get("progress", ""), afacts, lambda: templ, extra=lines)
+        g = F.guarded(call, lambda d: d.get("progress", ""), afacts, lambda: templ, extra=lines,
+                      check=lambda d: sync_ask_problems(d.get("progress", "")))  # 只校验进度视角
         return {**templ, **g.data}, g.run_id, "ai" if g.source == "ai" else "rule"
     except AIError as exc:
         log.warning("现场圈点评改写失败，使用模板：%s", exc)
@@ -454,21 +477,50 @@ def _evidence(user: dict, items: list[dict]) -> list[dict]:
     return [{"text": e["text"], "label": (e.get("ref") or {}).get("label") or "", "link": _link(user, e.get("ref"))} for e in items if "text" in e]
 
 
+def _stale_reasons(conn, pid: int, rows: list[dict]) -> dict[int, list[str]]:
+    """进度点评按当前事实复核（点评只生成一次，旧点评可能早于矛盾校验或情况已变）：
+    与未关闭预警矛盾、滞后天数/浮时对不上、无【P6待同步】依据却提 P6、叫人同步 P6 —— 判为失效，原文保留。"""
+    prog = [r for r in rows if r["perspective"] == "progress"]
+    if not prog:
+        return {}
+    ctx, cache, out = F.context(conn, pid), {}, {}
+    for r in prog:
+        ev = [e for e in loads(r["evidence_json"], []) if isinstance(e, dict) and "text" in e]
+        afacts = []
+        for code in dict.fromkeys((e.get("ref") or {}).get("code") for e in ev if (e.get("ref") or {}).get("type") == "act"):
+            if not code:
+                continue
+            if code not in cache:
+                cache[code] = F.activity_facts(conn, pid, code, ctx)
+            af = dict(cache[code])
+            dd = af.get("p6_data_date")
+            # 当时依据里标了【P6待同步】且 P6 数据日期仍是那一期，才允许提 P6 待更新
+            af["p6_sync_due"] = bool(dd) and any(e["text"].startswith("【P6待同步】") and f"P6 数据日期 {dd}" in e["text"]
+                                                 and (e.get("ref") or {}).get("code") == code for e in ev)
+            afacts.append(af)
+        probs = F.check_text(r["text"], afacts, extra=" ".join(e["text"] for e in ev), strict_pct=False) if afacts else []
+        out[r["id"]] = list(dict.fromkeys(probs + sync_ask_problems(r["text"])))
+    return out
+
+
 def attach(conn, user: dict, keys: list[str]) -> dict[str, list[dict]]:
-    """读出这些动态下的 Agent 评论（分包单位看不到仅港湾可见的问答）。"""
+    """读出这些动态下的 Agent 评论（分包单位看不到仅港湾可见的问答）。进度点评附当前事实复核结果（stale）。"""
     if not keys:
         return {}
     q = f"SELECT * FROM feed_agent_notes WHERE project_id=? AND post_key IN ({_in(keys)})"
     if R.is_sub(user["role"]):
         q += " AND audience='all'"
     out: dict[str, list[dict]] = defaultdict(list)
-    for r in all_(conn, q + " ORDER BY id", [user["project_id"], *keys]):
+    rows = all_(conn, q + " ORDER BY id", [user["project_id"], *keys])
+    stale = _stale_reasons(conn, user["project_id"], rows)
+    for r in rows:
         meta = agent_meta(r["perspective"])
         out[r["post_key"]].append({
             "id": f"a{r['id']}", "name": meta["name"], "role_name": "Agent", "text": r["text"], "time": r["created_at"], "mine": False,
             "agent": {**meta, "source": r["source"], "evidence": _evidence(user, loads(r["evidence_json"], [])),
                       "qa": r["perspective"] == "qa", "question": r["question"] or "", "scope": r["scope"] or "",
-                      "audience": r["audience"], "mine": bool(r["asked_by"] and r["asked_by"] == user["id"]), "raw_id": r["id"]}})
+                      "audience": r["audience"], "mine": bool(r["asked_by"] and r["asked_by"] == user["id"]), "raw_id": r["id"],
+                      "stale": bool(stale.get(r["id"])), "stale_reasons": stale.get(r["id"], [])}})
     return out
 
 

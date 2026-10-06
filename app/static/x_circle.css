@@ -10,6 +10,9 @@
 .ag-body { flex: 1; min-width: 0; }
 .ag-body .pre { white-space: pre-wrap; margin-top: 2px; }
 .ag-q { margin-top: 2px; }
+/* 按当前事实复核不通过的旧点评：折叠为一行，原文可展开但划掉 */
+.ag-stale { margin-top: 2px; color: var(--ink2); }
+.ag-stale-text { text-decoration: line-through; }
 .ag-ev { margin: 4px 0 0; padding: 6px 8px 6px 22px; background: #fff; border-radius: 6px; font-size: 12px; color: var(--ink2); }
 .ag-ev li { margin: 3px 0; }
 .ag-tip { margin-top: 4px; }

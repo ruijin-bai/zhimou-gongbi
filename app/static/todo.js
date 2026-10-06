@@ -215,10 +215,12 @@ const TodoAttention = {
         <div class="grow small"><span class="chip">{{ it.agent }}</span> <b>{{ it.title }}</b><div class="tiny muted" v-if="it.basis">{{ it.basis }}</div>
           <div class="row wrap mt" v-if="it.actions && it.actions.length"><button v-for="(x, m) in it.actions" :key="m" :class="['btn', 'sm', m ? 'ghost' : '']" :disabled="busy" @click="act(x)">{{ x.label }}</button></div></div></div></details>
     <div class="attn-did tiny muted"><template v-if="d.did.length"><ic n="bot"></ic>智能体今日处理：<span v-for="(x, i) in d.did" :key="x.key" :title="x.did">{{ x.name }} {{ x.ok }} 次<template v-if="x.runs > x.ok">（失败 {{ x.runs - x.ok }}）</template><template v-if="i < d.did.length - 1">　</template></span>　</template>
-      <a @click="go('agents')">智能体与成效 →</a></div></aside>`,
+      <a v-if="agentsLink" @click="go('agents')">{{ agentsLink }} →</a></div></aside>`,
   data: () => ({ briefing: false, extra: [], busy: false }),
   computed: {
     a() { return this.d.attention; },
+    // 只在本岗位导航里有“智能应用”时给链接（安全主管已不显示该页）；项目经理没有应用成效，只叫“智能应用”
+    agentsLink() { const ps = navRolePages(roleOf()).map((p) => p.k); return !ps.includes("agents") ? "" : ps.includes("metrics") ? "智能体与成效" : "智能应用"; },
     // 同一件事只有一个完整展示位：简报条目里的作业代码（如 RD220）已经是左侧某条待办时，不在这里再写一遍
     items() {
       const have = this.d.items.map((i) => i.title + " " + i.reason).join(" ");

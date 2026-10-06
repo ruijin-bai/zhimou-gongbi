@@ -21,6 +21,7 @@ log = logging.getLogger("zhimou.nudge")
 
 SCHEMA = svc.SCHEMA
 TICK_SECONDS = 30 * 60
+SCHEDULER_OFF_NOTE = "后台自动催办未开启，目前只能手动运行。如需自动催办，请联系系统管理员。"
 FIRST_DELAY = 90
 
 _started = False
@@ -103,27 +104,29 @@ def register(app) -> None:
 
     @app.get("/api/nudge/rules")
     def get_rules(user=Depends(mgr), conn=Depends(M.db)):
-        return {"rules": svc.load_rules(conn, user["project_id"]), "defaults": svc.DEFAULT_RULES,
-                "stages": svc.STAGE_NAME, "scheduler": os.environ.get("ZB_SCHEDULER", "1") != "0"}
+        on = os.environ.get("ZB_SCHEDULER", "1") != "0"   # 环境变量名等技术细节只在系统管理员的系统概况里出现
+        role = user["role"]
+        return {"rules": svc.scope_rules(svc.load_rules(conn, user["project_id"]), role), "defaults": svc.scope_rules(svc.DEFAULT_RULES, role),
+                "stages": svc.STAGE_NAME, "scheduler": on, "scheduler_note": "" if on else SCHEDULER_OFF_NOTE}
 
     @app.put("/api/nudge/rules")
     def put_rules(body: RulesIn, user=Depends(mgr), conn=Depends(M.db)):
-        return {"rules": svc.save_rules(conn, user["project_id"], user, body.model_dump(exclude_none=True))}
+        return {"rules": svc.scope_rules(svc.save_rules(conn, user["project_id"], user, body.model_dump(exclude_none=True)), user["role"])}
 
     @app.post("/api/nudge/run")
     def run_now(body: RunIn, user=Depends(mgr), conn=Depends(M.db)):
         rep = svc.run_project(conn, user["project_id"], dry=body.dry, actor=user)
         if not body.dry:
             M.audit(conn, user["id"], "nudge.run", f"project:{user['project_id']}", rep["summary"][:200])
-        return rep
+        return svc.scope_report(rep, user["role"])
 
     @app.get("/api/nudge/log")
     def get_log(limit: int = 60, user=Depends(mgr), conn=Depends(M.db)):
-        return svc.recent_log(conn, user["project_id"], max(1, min(limit, 200)))
+        return svc.recent_log(conn, user["project_id"], max(1, min(limit, 200)), user["role"])
 
     @app.get("/api/nudge/today")
     def get_today(user=Depends(mgr), conn=Depends(M.db)):
-        return svc.today_summary(conn, user["project_id"])
+        return svc.today_summary(conn, user["project_id"], role=user["role"])
 
     # ---- 钉到工作台 / 订阅式问数
     @app.get("/api/nudge/pins")

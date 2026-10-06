@@ -57,7 +57,7 @@ const ChaseDesk = {
       <span class="chip blue">② 所属单位安全员</span><span class="cd-gap">+{{ form.gap_hours[1] }}小时</span>
       <span class="chip blue">③ 港湾主管<span class="tiny">（安全：安全主管；其他：工程主管）</span></span><span class="cd-gap">+{{ form.gap_hours[2] }}小时</span>
       <span class="chip orange">④ 项目经理待决策</span></div>
-    <div class="tiny muted mt">某一级无对应人员时，自动顺延至下一级。日志/周确认缺报只升级到工程主管，不进项目经理待决策（项目经理只关注进度、质量、安全）。</div></div>
+    <div class="tiny muted mt">某一级无对应人员时，自动顺延至下一级。<template v-if="'logs' in form.sources">日志/周确认缺报只升级到工程主管，不进项目经理待决策（项目经理只关注进度、质量、安全）。</template></div></div>
 
   <div class="card mt" v-if="rep">
     <div class="row between"><h2>{{ rep.dry ? '预览结果（未发送）' : '本次运行' }}</h2><span class="tiny muted">{{ fmtDT(rep.at) }}</span></div>
@@ -81,10 +81,10 @@ const ChaseDesk = {
       <label class="cd-f">每人每日上限 <input class="in cd-n" type="number" min="1" max="20" v-model.number="form.daily_cap"> 条</label>
       <div class="cd-f">催办范围
         <label><input type="checkbox" v-model="form.sources.findings"> 隐患与质控</label>
-        <label><input type="checkbox" v-model="form.sources.logs"> 日志/周确认</label>
+        <label v-if="'logs' in form.sources"><input type="checkbox" v-model="form.sources.logs"> 日志/周确认</label>
         <label><input type="checkbox" v-model="form.sources.actions"> 行动项</label></div></div>
     <div class="row mt"><button class="btn primary sm" :disabled="busy" @click="save">保存规则</button><button class="btn sm" @click="reset">恢复默认</button>
-      <span class="tiny muted" v-if="!rules.scheduler">后台调度未开启（ZB_SCHEDULER=0），仅可手动运行</span></div></div>
+      <span class="tiny muted" v-if="sched && !sched.on">{{ sched.note }}</span></div></div>
 
   <div class="card mt"><div class="row between"><h2>最近升级记录</h2><a class="small" @click="load">刷新</a></div>
     <table class="t" v-if="log.length"><thead><tr><th>时间</th><th>阶段</th><th>提醒了谁</th><th>事项</th><th>当时状态</th><th></th></tr></thead><tbody>
@@ -98,14 +98,14 @@ const ChaseDesk = {
         <td class="tiny nowrap"><span class="chip green" v-if="r.handled">已处理</span><span class="muted" v-else-if="r.via">{{ r.via === 'ai' ? 'AI 话术' : '模板话术' }}</span></td></tr></tbody></table>
     <div class="empty small" v-else>暂无升级记录</div></div>
   </div><div class="empty" v-else-if="err">{{ err }}</div><div class="empty" v-else>加载中</div>`,
-  data: () => ({ rules: null, defaults: null, form: null, log: [], rep: null, busy: false, err: "" }),
+  data: () => ({ rules: null, defaults: null, form: null, sched: null, log: [], rep: null, busy: false, err: "" }),
   mounted() { this.load(); },
   methods: {
     fmtDT,
     async load() {
       try {
         const r = await GET("/api/nudge/rules");
-        this.rules = r.rules; this.defaults = r.defaults; this.form = clone(r.rules);
+        this.rules = r.rules; this.defaults = r.defaults; this.form = clone(r.rules); this.sched = { on: r.scheduler, note: r.scheduler_note };
         this.log = await GET("/api/nudge/log?limit=60");
       } catch (e) { this.err = e.message; }
     },

@@ -450,22 +450,6 @@
     },
   };
 
-  // ---------------------------------------------------------------------- 首页
-  const riskState = Vue.reactive({ at: 0, r: null });
-  async function loadRisks() {
-    if (Date.now() - riskState.at < 20000) return;
-    riskState.at = Date.now();
-    try { riskState.r = await GET("/api/tickets/risks", { quiet: true }); } catch (_) { riskState.r = null; }
-  }
-  // 材料与砼疑点是首页统一待办（/api/todo）的来源之一，这里不再向首页注册提醒流条目
-  // 技术员：材料与砼的完整页面入口放在“记录”页顶部的小标签里，不占首页（首页第一屏是随手记；拍到小票时由随手记归类建议转入草稿）
-  const XtTechCard = {
-    template: `<a class="entry-chip" v-if="ok" @click="go('tickets')"><ic n="brick"></ic> 材料与砼<span class="chip orange" v-if="n">{{ n }} 张待确认</span></a>`,
-    computed: { ok() { return !!(store.me && store.me.user.role === "tech") && featOn("tickets"); }, n() { return riskState.r ? riskState.r.pending_tickets : 0; } },
-    mounted() { if (this.ok) loadRisks(); },
-    methods: { go },
-  };
-
+  // 材料与砼疑点是首页统一待办（/api/todo）的来源之一；页面入口只在导航“材料与砼”页签，施工日志页不再放第二入口
   EXT.route("tickets", TicketsPage);
-  EXT.slot("top:logs", XtTechCard, { order: 10, id: "tickets" });
 })();

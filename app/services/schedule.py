@@ -16,6 +16,8 @@ from ..db import all_, dumps, loads, now_iso, one, insert
 from . import p6
 from .logs import progress_state
 
+SLOW_FACTOR = 1.15  # 工效系数（计划工效/实测工效）超过此值才算“工效偏低”：诊断表与赶工方案共用同一阈值
+
 
 def _d(s):
     return date.fromisoformat(s) if s else None
@@ -216,7 +218,7 @@ def forecast(conn, project_id: int, as_of: str | None = None, iterations: int = 
                            "p80": _date(day, pctl(finish_samples, 0.8)), "p50": _date(day, pctl(finish_samples, 0.5))},
         "milestones": ms, "critical_path": drivers,
         "slow_activities": sorted([{"code": c, "name": n["name"], "productivity_factor": n["productivity_factor"], "basis": n["basis"]}
-                                   for c, n in nodes.items() if n["started"] and not n["done"] and n["productivity_factor"] > 1.15],
+                                   for c, n in nodes.items() if n["started"] and not n["done"] and n["productivity_factor"] > SLOW_FACTOR],
                                   key=lambda x: -x["productivity_factor"])[:10],
         "method": "基于日志实测工效的CPM前推/后推重排 + 三角分布蒙特卡洛模拟",
     }

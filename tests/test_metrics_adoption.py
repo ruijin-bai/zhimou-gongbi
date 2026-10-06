@@ -138,6 +138,6 @@ def test_simulation_and_mock_flags_and_endpoint(env):
         conn.close()
     _runs(env, "report.week", 1, provider="mock")
     pm = login("pm")
-    a = pm.get("/api/metrics").json()["ai_adoption"]
+    a = login("admin").get("/api/metrics").json()["ai_adoption"]
     assert a["simulation"] is True and a["has_mock"] is True and a["agents"][0]["mock"] == 1
     assert login("tech1").get("/api/metrics").status_code == 403

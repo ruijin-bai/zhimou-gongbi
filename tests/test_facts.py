@@ -99,7 +99,7 @@ def _bad_call(monkeypatch, module, kind, payloads):
 
 
 def _explain_payload(judgement: str) -> dict:
-    return {"judgement": judgement, "causes": [], "impact": "", "measures": [{"action": "增加班组", "owner": "工区负责人", "due": "3天内"}], "data_gaps": []}
+    return {"judgement": judgement, "causes": [], "impact": "", "measures": [{"action": "增加班组", "owner": "工程主管", "due": "3天内"}], "data_gaps": []}
 
 
 def test_alert_explain_retries_once_then_uses_template(env, monkeypatch):
@@ -119,7 +119,7 @@ def test_alert_explain_retries_once_then_uses_template(env, monkeypatch):
     with closing(dbmod.connect()) as conn:
         exp = alert_svc.explain(conn, aid, None)["explanation"]
     assert len(calls) == 2 and exp["source"] == "ai" and "滞后 8 天" in exp["judgement"]
-    assert exp["facts_sig"] == {"slip_days": 8.0, "float_left": -8.0}
+    assert exp["facts_sig"] == {"as_of": "2026-10-05", "slip_days": 8.0, "float_left": -8.0, "forecast_finish": "2026-10-08"}
 
 
 def test_stale_explanation_is_replaced_in_decision_queue(env):
@@ -249,4 +249,4 @@ def test_p6_sync_reminder_at_most_once_per_data_date(env):
     with closing(dbmod.connect()) as conn:
         f = F.activity_facts(conn, env["project_id"], "A1010")
     assert any("P6" in p for p in F.check_text("P6记录还没更新，记得同步", [f]))
-    assert feed_agents.PROMPT_VERSION.startswith("feed-comment-v2")
+    assert feed_agents.PROMPT_VERSION.startswith("feed-comment-v3")

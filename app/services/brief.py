@@ -17,11 +17,18 @@ from . import findings, output, p6, schedule
 BRIEF_AREAS = ("进度", "质量", "安全")
 # 日志填报/记录率/数据审核、产值：不属于项目经理关注的范围
 _OUT_OF_SCOPE = re.compile(r"填报|记录率|提交率|确认率|缺报|未填|未提交|无记录|没有记录|日志审核|审核日志|数据审核|产值")
+# 零样本不下结论：近 SAMPLE_DAYS 天某方面一条记录都没有时，不得写“可控/正常/良好”（未知不等于没问题）
+SAMPLE_DAYS = 14
+_CONCL = re.compile(r"可控|受控|正常|良好|平稳|稳定|无虞|态势(?:好|佳)|情况(?:好|佳)")
+_AREA_KW = {"安全": re.compile(r"安全|隐患"), "质量": re.compile(r"质量|质控")}
+_GENERAL = re.compile(r"项目|整体|总体|一切|各方面|全面|全场")
+# 说的是进度（有进度预警/预测作样本），不是不点名方面的总体结论：“关键路径整体可控”“项目进度总体平稳”
+_PROGRESS_KW = re.compile(r"进度|工期|关键路径|里程碑")
 
 SYSTEM = """你是项目经理的参谋。根据各智能体汇总的项目今日态势，写一份给项目领导的简报：
 1. headline：一句话总体判断（进度、质量、安全三个方面中最需要关注的）。项目经理只关注进度、质量、安全，不审核日志：不要写日志/周确认的填报率、谁没记录、数据审核，也不要写产值。
 2. items：最多5条需要领导关注或决策的事项，只能是进度、质量、安全三类，按重要性排序；每条写清楚现状、影响和建议动作，必须来自给定事实，不要编造数字。
-3. 如果一切正常，就如实说正常，不要为了凑数制造问题。
+3. 如果一切正常，就如实说正常，不要为了凑数制造问题；但【事实底稿】标明“样本为零”的方面（近期一条记录都没有），不得写“可控/正常/良好”，要么写“近 N 天无隐患记录”，要么不写该方面。
 4. 【事实底稿】是各 Agent 共用的口径：天数、百分比只能照抄，不得与之矛盾；有未关闭进度预警就不能写“进度正常/按计划”；里程碑按期概率是模拟估计值，须带“估计”字样，缺值写“未知”，不要写成确定结论。
 只输出JSON：{"headline":"","items":[{"level":"high|medium|info","area":"进度|质量|安全","title":"不超过20字","detail":"不超过60字","action":"建议动作"}]}"""
 
@@ -53,6 +60,10 @@ def kpis(conn, project_id: int, day: date) -> dict:
     quality = one(conn, """SELECT SUM(kind<>'qc_reminder') open, SUM(kind='qc_reminder') reminders, SUM(kind<>'qc_reminder' AND due_date < ?) overdue
                            FROM findings WHERE project_id=? AND agent='quality' AND confirmed_at IS NOT NULL AND status IN ('open','rectifying','rejected')""", (d, project_id))
     imp = p6.current_import(conn, project_id)
+    since = (day - timedelta(days=SAMPLE_DAYS)).isoformat()
+    samples = {area: one(conn, f"""SELECT COUNT(*) n FROM findings WHERE project_id=? AND agent=? AND confirmed_at IS NOT NULL AND kind<>'qc_reminder'
+                                  AND (substr(created_at,1,10)>? OR status IN ('open','rectifying','rejected'))""", (project_id, agent, since))["n"]
+               for area, agent in (("安全", "safety"), ("质量", "quality"))}
     return {
         "day": d, "logs": {"done": done, "expected": techs, "notes_today": notes_today},
         "weeks": {"this": wk_done, "last": lwk_done, "expected": techs, "week_start": ws, "last_week_start": lws},
@@ -67,7 +78,33 @@ def kpis(conn, project_id: int, day: date) -> dict:
                    "week_planned": wk.get("planned"), "prev_week": prev.get("record_actual") if prev.get("record_actual") is not None else prev.get("system"),
                    "currency": ov["currency"], "month_forecast": ov["month_forecast"]},
         "p6": {"data_date": imp["data_date"], "file": imp["file_name"]} if imp else None,
+        "samples": samples,  # 近 SAMPLE_DAYS 天的安全/质量记录数（含仍未闭环的），0 表示样本为零
     }
+
+
+def zero_areas(k: dict) -> set[str]:
+    return {a for a, n in (k.get("samples") or {}).items() if not n}
+
+
+def _zero_note(k: dict, area: str) -> str:
+    what = "隐患" if area == "安全" else "问题"
+    return f"；近 {SAMPLE_DAYS} 天无{what}记录（样本为零，不得据此写“可控/正常/良好”）" if area in zero_areas(k) else ""
+
+
+def zero_sample_problems(text: str, zero: set[str]) -> list[str]:
+    """样本为零的方面出现“可控/正常/良好”类结论即不通过；不点名方面的总体结论（项目整体正常）同样不行。"""
+    out = []
+    if not zero:
+        return out
+    for clause in re.split(r"[，。；;,\n]", text or ""):
+        m = _CONCL.search(clause)
+        if not m:
+            continue
+        hit = [a for a in zero if _AREA_KW[a].search(clause)]
+        named = [a for a, kw in _AREA_KW.items() if kw.search(clause)]
+        if hit or (not named and _GENERAL.search(clause) and not _PROGRESS_KW.search(clause)):
+            out.append(f"“{clause.strip()}”：{'、'.join(hit or sorted(zero))}近 {SAMPLE_DAYS} 天没有记录，样本为零，不能下“{m.group()}”的结论")
+    return out
 
 
 def facts_text(conn, project_id: int, k: dict) -> str:
@@ -78,11 +115,11 @@ def facts_text(conn, project_id: int, k: dict) -> str:
         L.append(f"[W{a['id']}] {a['title']}；分析：{F.alert_judgement(conn, a)}")
     L.append("【事实底稿】\n" + F.render_project(F.project_facts(conn, project_id)))  # 里程碑按期概率缺值写“未知”，不当作 0%
     s = k["safety"]
-    L.append(f"安全隐患：未闭环 {s['open']}（高风险 {s['high']}，超期 {s['overdue']}），累计闭环 {s['resolved']}")
+    L.append(f"安全隐患：未闭环 {s['open']}（高风险 {s['high']}，超期 {s['overdue']}），累计闭环 {s['resolved']}" + _zero_note(k, "安全"))
     for f in findings.list_for(conn, project_id, agent="safety", status="active", limit=4):
         L.append(f"[S{f['id']}] {f['level_name']} {f['title']}（{f['status_name']}，期限 {f['due_date']}）")
     qc = k["quality"]
-    L.append(f"质量问题：未闭环 {qc['open']}（超期 {qc['overdue']}），待执行质控提醒 {qc['reminders']}")
+    L.append(f"质量问题：未闭环 {qc['open']}（超期 {qc['overdue']}），待执行质控提醒 {qc['reminders']}" + _zero_note(k, "质量"))
     for f in findings.list_for(conn, project_id, agent="quality", status="active", limit=4):
         if f["kind"] != "qc_reminder":
             L.append(f"[Q{f['id']}] {f['level_name']} {f['title']}（{f['status_name']}，期限 {f['due_date']}）")
@@ -117,7 +154,13 @@ def template(k: dict, pf: dict) -> dict:
     if k["quality"]["open"]:
         items.append({"level": "medium", "area": "质量", "title": f"{k['quality']['open']}项质量问题未闭环", "detail": f"其中超期 {k['quality']['overdue']} 项", "action": "督促整改"})
     a = pf["alerts"]
-    head = f"进度预警 红{a['red']} 橙{a['orange']} 黄{a['yellow']}；安全隐患未闭环 {k['safety']['open']} 项；质量问题未闭环 {k['quality']['open']} 项" if items or sum(a.values()) else "暂无未关闭的预警与未闭环问题"
+    zero = zero_areas(k)
+    sa = f"安全：近 {SAMPLE_DAYS} 天无隐患记录" if "安全" in zero else f"安全隐患未闭环 {k['safety']['open']} 项"
+    qa = f"质量：近 {SAMPLE_DAYS} 天无问题记录" if "质量" in zero else f"质量问题未闭环 {k['quality']['open']} 项"
+    if items or sum(a.values()):
+        head = f"进度预警 红{a['red']} 橙{a['orange']} 黄{a['yellow']}；{sa}；{qa}"
+    else:
+        head = f"暂无未关闭的进度预警；{sa}；{qa}" if zero else "暂无未关闭的预警与未闭环问题"
     return {"headline": head, "items": items[:5]}
 
 
@@ -138,7 +181,7 @@ def generate(conn, project_id: int, user_id: int | None, day: str | None = None)
             items.append({"level": "high", "area": "安全", "title": f"{k['safety']['high']}项高风险隐患未闭环", "detail": "（离线模拟）", "action": "督促当日整改"})
         if k["quality"]["open"]:
             items.append({"level": "medium", "area": "质量", "title": f"{k['quality']['open']}项质量问题未闭环", "detail": "（离线模拟）", "action": "督促整改"})
-        return {"headline": "（离线模拟）" + ("存在需关注事项" if items else "项目运行正常"), "items": items}
+        return {"headline": "（离线模拟）" + ("存在需关注事项" if items else template(k, pf)["headline"]), "items": items}
     def norm(x: dict) -> dict:
         raw = {"headline": str(x.get("headline") or ""), "items": [
             {"level": i.get("level") if i.get("level") in ("high", "medium", "info") else "info", "area": str(i.get("area") or ""),
@@ -153,7 +196,7 @@ def generate(conn, project_id: int, user_id: int | None, day: str | None = None)
                          validate=norm, project_id=project_id, user_id=user_id, max_tokens=900)
     try:
         # 与事实底稿矛盾（按计划/天数/百分比对不上）则重试一次，仍不过用确定性模板并标注
-        g = F.guarded(call, _texts, [pf], lambda: template(k, pf), extra=text)
+        g = F.guarded(call, _texts, [pf], lambda: template(k, pf), extra=text, check=lambda d: zero_sample_problems(_texts(d), zero_areas(k)))
         content, run_id = {**g.data, "source": g.source}, g.run_id
         if g.source == "template":
             content["note"] = "AI 简报与事实底稿不一致，已改用系统模板文字：" + "；".join(g.problems[:2])

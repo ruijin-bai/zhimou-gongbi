@@ -390,19 +390,7 @@
   };
 
   // ---------------------------------------------------------------------- 插槽小件
-  // 缺验收资料是首页统一待办（/api/todo）的来源之一，这里不再向首页注册提醒流条目
-
-  // 技术员：隐蔽验收的完整页面入口放在“记录”页顶部的小标签里，不占首页（拍到验收照片时由随手记归类建议转入草稿）
-  const CcTechCard = {
-    template: `<a class="entry-chip" v-if="ok" @click="go('conceal')"><ic n="file"></ic> 隐蔽验收<span class="chip orange" v-if="n">{{ n }} 份待补</span></a>`,
-    data: () => ({ ok: false, n: 0 }),
-    async mounted() {
-      if (roleOf() !== "tech" || !featOn("conceal")) return;
-      this.ok = true;
-      try { const l = await GET("/api/conceal", { quiet: true }); this.n = l.counts.draft + l.counts.rejected; } catch (_) { /* 入口照常显示 */ }
-    },
-    methods: { go },
-  };
+  // 缺验收资料是首页统一待办（/api/todo）的来源之一；页面入口只在导航“隐蔽验收”页签，施工日志页不再放第二入口
 
   // 部位档案页底部：该部位的隐蔽验收记录（只读）
   const CcPartSection = {
@@ -420,6 +408,5 @@
   };
 
   EXT.route("conceal", ConcealPage);
-  EXT.slot("top:logs", CcTechCard, { order: 20, id: "conceal" });
   EXT.slot("bottom:sites", CcPartSection);
 })();
