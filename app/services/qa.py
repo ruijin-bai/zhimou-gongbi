@@ -121,7 +121,7 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
             if len(facts) > 120:
                 break
     if "alerts" in plan["need"]:
-        q = "SELECT * FROM alerts WHERE project_id=? ORDER BY id DESC LIMIT 40"
+        q = "SELECT * FROM alerts WHERE project_id=? AND rule<>'stale' ORDER BY id DESC LIMIT 40"
         for a in all_(conn, q, (pid,)):
             if not codes or a["activity_code"] in codes or any(w in a["title"] for w in words):
                 d = loads(a["detail_json"], {})

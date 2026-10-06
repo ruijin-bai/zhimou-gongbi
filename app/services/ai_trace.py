@@ -140,7 +140,7 @@ def feedback_summary(conn, project_id: int) -> dict[str, dict]:
         else:
             s["rejected"] += 1
             s["notes"].append(r)
-    for r in all_(conn, "SELECT status, feedback_note note FROM alerts WHERE project_id=? AND status IN ('confirmed','false_alarm') AND feedback_by IS NOT NULL", (project_id,)):
+    for r in all_(conn, "SELECT status, feedback_note note FROM alerts WHERE project_id=? AND rule<>'stale' AND status IN ('confirmed','false_alarm') AND feedback_by IS NOT NULL", (project_id,)):
         s = slot("progress")
         if r["status"] == "confirmed":
             s["adopted"] += 1
@@ -182,7 +182,7 @@ def suggest_questions(conn, user: dict, today: date | None = None, limit: int = 
     ql = one(conn, "SELECT COUNT(*) n FROM findings WHERE project_id=? AND agent='quality' AND kind<>'qc_reminder' AND status IN ('open','rectifying','rejected')", (pid,))
     if ql["n"]:
         add("quality", "质量问题还有哪些没闭环？集中在哪些工序？", f"有 {ql['n']} 项质量问题未闭环")
-    al = one(conn, "SELECT COUNT(*) n FROM alerts WHERE project_id=? AND status='open' AND level IN ('red','orange')", (pid,))
+    al = one(conn, "SELECT COUNT(*) n FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' AND level IN ('red','orange')", (pid,))
     if al["n"]:
         add("progress", "红橙预警涉及哪些关键作业？滞后原因是什么？", f"有 {al['n']} 条红橙预警待确认")
     lg = one(conn, "SELECT COUNT(*) n FROM logs WHERE project_id=? AND mode='ai' AND status IN ('submitted','approved')", (pid,))

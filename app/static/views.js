@@ -299,7 +299,7 @@ const Alerts = {
     <div class="row wrap"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="status = s[0]; load()">{{ s[1] }}</button></div>
       <template v-if="can('progress_ops')"><input type="date" class="in" style="width:150px" v-model="asOf"><button class="btn primary" :disabled="busy" @click="detect">{{ busy ? '判定中…' : '运行判定' }}</button></template></div></div>
   <div class="banner info" v-if="stats && (stats.confirmed + stats.false_alarm)">反馈命中率 {{ pct(stats.precision) }}（确认 {{ stats.confirmed }} / 误报 {{ stats.false_alarm }}）· {{ stats.definition }}</div>
-  <div class="tiny muted mb">判定规则：挣值法计算滞后天数并与 P6 总浮时比较，滞后超过浮时为红色。阈值于「设置」调整。</div>
+  <div class="tiny muted mb">判定规则：挣值法计算滞后天数并与 P6 总浮时比较，滞后超过浮时为红色。阈值于「设置」调整。关键作业连续多日没有日报进度属于“数据缺口”（没报，不是落后），不在此列预警，也不计入预警准确率；旧库里留存的此类历史预警标为“数据缺口（历史）”。</div>
   <alert-card v-for="a in items" :key="a.id" :a="a" @changed="replace"></alert-card>
   <div class="empty card" v-if="!items.length">暂无预警</div></div>`,
   data: () => ({ items: [], status: "open", asOf: "", busy: false, stats: null }),
@@ -540,13 +540,16 @@ const Metrics = {
     <div class="kpi"><div class="v">{{ dl.edit_ratio.median === null ? '—' : pct(dl.edit_ratio.median) }}</div><div class="l">AI 草稿修改率中位数</div></div>
     <div class="kpi"><div class="v">{{ pct(dl.adopted_rate) }}</div><div class="l">草稿采纳率（修改率≤30%）</div></div>
     <div class="kpi"><div class="v">{{ fmtN(m.reports.gen_seconds.median) }}<small class="small">秒</small></div><div class="l">周/月报生成用时（{{ m.reports.count }} 份）</div></div>
-    <div class="kpi"><div class="v">{{ m.alerts.feedback_precision === null ? '—' : pct(m.alerts.feedback_precision) }}</div><div class="l">预警反馈命中率（确认{{ m.alerts.confirmed }}/误报{{ m.alerts.false_alarm }}）</div></div>
+    <div class="kpi"><div class="v">{{ m.alerts.feedback_precision === null ? '—' : pct(m.alerts.feedback_precision) }}</div><div class="l">预警反馈命中率（确认{{ m.alerts.confirmed }}/误报{{ m.alerts.false_alarm }}）· {{ m.alerts.gap_note }}</div></div>
+    <div class="kpi"><div class="v">{{ m.alerts.data_gaps_now === null ? '—' : m.alerts.data_gaps_now }}</div><div class="l">当前数据缺口作业数（没报，不是落后）· 历史旧预警 {{ m.alerts.data_gaps_history }} 条 · 不计入预警准确率</div></div>
   </div>
   <div class="grid g2 stack mt">
     <div class="card"><h2>P6 预警历史回测</h2>
       <div v-if="m.backtest" class="small"><div class="grid g3"><div class="kpi"><div class="v">{{ pct(m.backtest.accuracy) }}</div><div class="l">准确率</div></div>
         <div class="kpi"><div class="v">{{ pct(m.backtest.precision) }}</div><div class="l">预警命中率</div></div><div class="kpi"><div class="v">{{ pct(m.backtest.recall) }}</div><div class="l">召回率</div></div></div>
         <div class="mt">样本 {{ m.backtest.samples }}：TP {{ m.backtest.tp }} / FP {{ m.backtest.fp }} / FN {{ m.backtest.fn }} / TN {{ m.backtest.tn }} · {{ m.backtest.mode === 'three-period' ? '三期' : '两期' }}模式 · {{ fmtDT(m.backtest.at) }}</div>
+        <div class="tiny muted" v-if="m.backtest.data_gaps !== undefined">另有数据缺口 {{ m.backtest.data_gaps }} 个作业未进入上述样本（数据缺口不计入预警准确率）</div>
+        <div class="tiny muted" v-else>该次回测早于数据缺口口径调整，样本可能含缺口作业，建议重新上传回测。</div>
         <div class="tiny muted" v-for="f in m.backtest.files" :key="f.file">{{ f.file }}（数据日期 {{ f.data_date }}）</div>
         <div class="defs mt"><div v-for="(v, k) in m.backtest.definitions" :key="k">{{ k }}：{{ v }}</div><div v-if="m.backtest.note">{{ m.backtest.note }}</div></div></div>
       <div v-else class="empty small">暂无回测</div>

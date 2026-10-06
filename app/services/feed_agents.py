@@ -571,7 +571,7 @@ def relay(conn, user: dict, key: str) -> list[dict]:
     for f in _progress_facts(conn, post, acts):
         add("progress", f["text"], None, f["ref"])
     if acts and not R.is_sub(user["role"]):
-        for al in all_(conn, f"SELECT * FROM alerts WHERE project_id=? AND activity_code IN ({_in([a['code'] for a in acts])}) AND status='open' ORDER BY id DESC LIMIT 2",
+        for al in all_(conn, f"SELECT * FROM alerts WHERE project_id=? AND activity_code IN ({_in([a['code'] for a in acts])}) AND status='open' AND rule<>'stale' ORDER BY id DESC LIMIT 2",
                        [pid, *[a["code"] for a in acts]]):
             add("progress", f"该作业有进行中的进度预警：{al['title']}", al["last_detected"], {"type": "alert", "id": al["id"], "label": f"预警 #{al['id']}"})
     return steps

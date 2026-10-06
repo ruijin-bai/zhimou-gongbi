@@ -60,7 +60,7 @@ def activity_facts(conn, project_id: int, code: str, ctx: dict | None = None) ->
     """某个作业的确定性事实。has_open_alert 为真时，任何“按计划/正常推进”的说法都与底稿矛盾。"""
     ctx = ctx or context(conn, project_id)
     act = ctx["acts"].get(code) or {}
-    rows = all_(conn, "SELECT * FROM alerts WHERE project_id=? AND activity_code=? AND status='open' ORDER BY id", (project_id, code))
+    rows = all_(conn, "SELECT * FROM alerts WHERE project_id=? AND activity_code=? AND status='open' AND rule<>'stale' ORDER BY id", (project_id, code))
     parts = [_alert_part(r) for r in rows]
     primary = next((p for p in parts if p["rule"] in LAG_RULES), parts[0] if parts else None)
     st = ctx["state"].get(code) or {}
@@ -92,9 +92,9 @@ def activity_facts(conn, project_id: int, code: str, ctx: dict | None = None) ->
 def project_facts(conn, project_id: int, ctx: dict | None = None, limit: int = 5) -> dict:
     """项目层事实：未关闭预警数量与头部作业、里程碑按期概率（缺值写未知，不当作 0）、P6 数据日期。"""
     ctx = ctx or context(conn, project_id)
-    cnt = {r["level"]: r["n"] for r in all_(conn, "SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND status='open' GROUP BY level", (project_id,))}
+    cnt = {r["level"]: r["n"] for r in all_(conn, "SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' GROUP BY level", (project_id,))}
     lag = [activity_facts(conn, project_id, r["activity_code"], ctx) for r in all_(
-        conn, "SELECT activity_code FROM alerts WHERE project_id=? AND status='open' AND level IN ('red','orange') ORDER BY level DESC, id LIMIT ?", (project_id, limit))]
+        conn, "SELECT activity_code FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' AND level IN ('red','orange') ORDER BY level DESC, id LIMIT ?", (project_id, limit))]
     fc = ctx["forecast"] or {}
     return {"kind": "project", "p6_data_date": ctx["imp"]["data_date"] if ctx["imp"] else None,
             "alerts": {k: cnt.get(k, 0) for k in ("red", "orange", "yellow")}, "lag_alerts": lag,

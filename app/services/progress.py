@@ -7,6 +7,10 @@
 - 关键路径影响：滞后天数 − P6 总浮时 > 0 即会推迟后续关键节点/完工；
 - 下游节点：沿 P6 逻辑关系查找受影响的里程碑。
 AI（交融）只负责解释原因、关联日报证据、提出措施，不参与判定，保证判定可回测。
+
+“数据缺口”与“进度滞后”分开：已开工关键作业连续 stale_days 天没有日报进度，说明的是“没报/证据不足”，不是“实际落后”。
+它不产生红/橙/黄进度预警、不推送项目经理、不进入预警反馈命中率与回测的混淆矩阵，只单列为数据缺口，
+提醒对应技术员补报（见 nudge 的 datagap 来源），并在工程主管工作台单列。
 """
 from __future__ import annotations
 
@@ -24,11 +28,16 @@ DEFAULT_THRESHOLDS = {
     "orange_min_days": 2.0,
     "yellow_slip_days": 3.0,       # 非关键作业滞后≥此值 → 黄色
     "start_grace_days": 1.0,       # 应开未开宽限
-    "stale_days": 3,               # 进行中关键作业连续 N 天无进度 → 橙色
+    "stale_days": 3,               # 进行中关键作业连续 N 天无进度 → 数据缺口（请补报，不是进度预警）
     "risk_lookback_days": 7,       # 日报风险信号回看天数
 }
 
 LEVEL_RANK = {"yellow": 1, "orange": 2, "red": 3}
+
+GAP_RULE = "stale"                                   # 历史库里作为预警写入的旧规则名；现在只当“数据缺口（历史）”读
+REAL_RULES = ("behind", "late_start", "risk_signal")  # 真实滞后/风险类规则：反馈命中率与回测只统计这些
+GAP_NOTE = "数据缺口不计入预警准确率"
+GAP_VIEW_ROLES = ("eng_sup",)                          # 能看到“数据缺口（历史）”旧预警条目的岗位；项目经理等不看缺报类信息
 
 
 def thresholds(conn, project_id: int) -> dict:
@@ -97,15 +106,20 @@ def downstream_milestones(code: str, rels: list[dict], acts: dict[str, dict], li
 
 
 def assess(act: dict, st: dict | None, day: date, data_date: date, th: dict, risk: list[dict] | None = None) -> dict | None:
-    """单个作业的判定结果；未触发返回 None。"""
+    """单个作业的进度预警判定；未触发返回 None。数据缺口不在此返回，见 assess_full。"""
+    return assess_full(act, st, day, data_date, th, risk)[0]
+
+
+def assess_full(act: dict, st: dict | None, day: date, data_date: date, th: dict, risk: list[dict] | None = None) -> tuple[dict | None, dict | None]:
+    """返回 (进度预警, 数据缺口)。已判出滞后等级的作业不再另记缺口；风险信号预警与缺口可并存。"""
     if act.get("act_finish") or act.get("is_milestone"):
-        return None
+        return None, None
     tf = act.get("total_float_d")
     critical = bool(act.get("is_critical")) or (tf is not None and tf <= th["critical_float_days"])
     pct0 = act.get("phys_pct") or 0.0
     plan = planned_pct(act, day, data_date)
     if plan is None:
-        return None
+        return None, None
     es = _d(act.get("early_start"))
     reported = st is not None and st.get("pct") is not None
     actual = st["pct"] if reported else pct0
@@ -133,13 +147,15 @@ def assess(act: dict, st: dict | None, day: date, data_date: date, th: dict, ris
             level = "orange"
         elif slip >= th["yellow_slip_days"]:
             level = "yellow"
-    # 无进度数据：已开工的关键作业在计划推进期内连续 N 天没有日报进度（未知不当作零进度，只提示补报/核查）
+    # 数据缺口：已开工的关键作业在计划推进期内连续 N 天没有日报进度。
+    # 未知不当作零进度，也不当作落后：只提示补报，不产生进度预警、不推送项目经理、不计入预警准确率。
+    gap = None
     if not level and critical and started and plan > actual:
         last = _d(st.get("last_date")) if st else None
         idle = (day - (last or data_date)).days
         if idle >= th["stale_days"]:
-            level, rule = "orange", "stale"
-            facts["idle_days"] = idle
+            gap = {"idle_days": idle, "last_report": last.isoformat() if last else None, "since": (last or data_date).isoformat(),
+                   "planned_pct": round(plan, 1), "actual_pct": round(actual, 1), "total_float_d": tf}
     # 日报风险信号：关键/近浮时耗尽作业近期出现中高风险问题（缺料、设备、图纸、外部等）
     if risk:
         near = critical or (float_left is not None and float_left <= 5)
@@ -151,12 +167,12 @@ def assess(act: dict, st: dict | None, day: date, data_date: date, th: dict, ris
                 level = sig
             facts["risk_signals"] = risk[:5]
     if not level:
-        return None
-    return {"level": level, "rule": rule, "facts": facts}
+        return None, gap
+    return {"level": level, "rule": rule, "facts": facts}, gap
 
 
 RULE_TITLES = {
-    "behind": "进度滞后", "late_start": "应开未开", "stale": "关键作业停滞/无进度数据", "risk_signal": "日报风险信号",
+    "behind": "进度滞后", "late_start": "应开未开", "stale": "数据缺口（历史）", "risk_signal": "日报风险信号",
 }
 
 
@@ -189,7 +205,7 @@ def evaluate(conn, project_id: int, as_of: str | None = None) -> dict:
     """对当前 P6 批次全部未完成作业做判定，返回结果（不写库）。"""
     imp = p6.current_import(conn, project_id)
     if not imp:
-        return {"import": None, "results": [], "as_of": as_of}
+        return {"import": None, "results": [], "gaps": [], "as_of": as_of}
     day = date.fromisoformat(as_of) if as_of else date.today()
     dd = date.fromisoformat(imp["data_date"])
     th = thresholds(conn, project_id)
@@ -198,16 +214,38 @@ def evaluate(conn, project_id: int, as_of: str | None = None) -> dict:
     rels = all_(conn, "SELECT * FROM relations WHERE import_id=?", (imp["id"],))
     state = progress_state(conn, project_id, imp, before=(day + timedelta(days=1)).isoformat())
     risks = risk_signals(conn, project_id, day, int(th["risk_lookback_days"]))
-    results = []
+    results, gaps = [], []
     for a in acts:
-        res = assess(a, state.get(a["code"]), day, dd, th, risks.get(a["code"]))
+        res, gap = assess_full(a, state.get(a["code"]), day, dd, th, risks.get(a["code"]))
         if res:
             if res["level"] == "red":
                 res["facts"]["milestones"] = downstream_milestones(a["code"], rels, by_code)
             results.append({"activity": a, **res})
+        if gap:
+            gaps.append({"activity": a, **gap})
     results.sort(key=lambda r: (-LEVEL_RANK[r["level"]], -(r["facts"].get("slip_days") or 0)))
-    return {"import": imp, "results": results, "as_of": day.isoformat(), "thresholds": th,
+    gaps.sort(key=lambda g: (-g["idle_days"], g["activity"]["code"]))
+    return {"import": imp, "results": results, "gaps": gaps, "as_of": day.isoformat(), "thresholds": th,
             "monitored": sum(1 for a in acts if not a.get("act_finish") and not a.get("is_milestone"))}
+
+
+def data_gaps(conn, project_id: int, as_of: str | None = None, ev: dict | None = None) -> list[dict]:
+    """当前数据缺口清单（实时判定，不落库）：作业、最后上报日期、已空缺天数、责任人。
+
+    责任人 = 负责范围（WBS/作业前缀）覆盖该作业的技术员，与预警推送的匹配方式一致；匹配不到则 owners 为空，由工程主管人工指派。
+    """
+    ev = ev or evaluate(conn, project_id, as_of)
+    if not ev.get("gaps"):
+        return []
+    techs = all_(conn, "SELECT id, name, company, wbs_scope FROM users WHERE project_id=? AND role='tech' AND active=1 ORDER BY id", (project_id,))
+    out = []
+    for g in ev["gaps"]:
+        a = g["activity"]
+        owners = [{"id": u["id"], "name": u["name"], "company": u["company"] or ""} for u in techs if u["wbs_scope"] and p6.in_scope(a, u["wbs_scope"])]
+        out.append({"code": a["code"], "name": a["name"], "wbs_path": a.get("wbs_path") or "", "last_report": g["last_report"], "since": g["since"],
+                    "idle_days": g["idle_days"], "planned_pct": g["planned_pct"], "actual_pct": g["actual_pct"], "total_float_d": g["total_float_d"],
+                    "owners": owners, "companies": sorted({o["company"] or "未登记单位" for o in owners}), "as_of": ev["as_of"]})
+    return out
 
 
 def detect(conn, project_id: int, as_of: str | None = None) -> dict:
@@ -243,7 +281,7 @@ def detect(conn, project_id: int, as_of: str | None = None) -> dict:
         # 条件已解除：系统关闭（不计入人工反馈准确率）
         cleared = 0
         for row in all_(conn, "SELECT id, fingerprint FROM alerts WHERE project_id=? AND status='open'", (project_id,)):
-            if row["fingerprint"] not in seen:
+            if row["fingerprint"] not in seen and not row["fingerprint"].startswith(GAP_RULE + ":"):  # 历史“数据缺口”旧预警不动
                 conn.execute("UPDATE alerts SET status='closed', feedback_note='系统：触发条件已解除' WHERE id=?", (row["id"],))
                 cleared += 1
     return {**ev, "new": new, "escalated": escalated, "cleared": cleared}
@@ -263,7 +301,7 @@ def backtest(snapshots: list[tuple[dict, list[dict], list[dict]]], th: dict | No
     if len(snapshots) < 2:
         raise ValueError("回测至少需要两期 P6 更新（建议三期以上）")
     snaps = sorted(snapshots, key=lambda s: s[0]["data_date"])
-    rows, mode = [], "three-period" if len(snaps) >= 3 else "two-period"
+    rows, gap_rows, mode = [], [], "three-period" if len(snaps) >= 3 else "two-period"
     groups = [(snaps[i], snaps[i + 1], snaps[i + 2]) for i in range(len(snaps) - 2)] if mode == "three-period" else [(snaps[0], snaps[1], snaps[1])]
     for s0, s1, s2 in groups:
         d0, d1 = date.fromisoformat(s0[0]["data_date"]), date.fromisoformat(s1[0]["data_date"])
@@ -281,7 +319,11 @@ def backtest(snapshots: list[tuple[dict, list[dict], list[dict]]], th: dict | No
                   "last_date": d1.isoformat(), "reports": 1 if (later.get("act_start") or (later.get("phys_pct") or 0) > 0) else 0}
             if st["reports"] == 0:
                 st = None
-            res = assess(a, st, d1, d0, th)
+            res, gap = assess_full(a, st, d1, d0, th)
+            if gap:  # 没报/证据不足：既不是预测也不是事实，不进混淆矩阵，单列数量
+                gap_rows.append({"period": f"{s0[0]['data_date']}→{s1[0]['data_date']}→{s2[0]['data_date']}", "code": a["code"], "name": a["name"],
+                                 "idle_days": gap["idle_days"], "last_report": gap["last_report"]})
+                continue
             predicted = bool(res and res["level"] == "red")
             fin = outcome.get("act_finish") or outcome.get("early_finish")
             if not fin:
@@ -301,30 +343,37 @@ def backtest(snapshots: list[tuple[dict, list[dict], list[dict]]], th: dict | No
     def ratio(a, b):
         return round(a / b, 4) if b else None
     return {
-        "mode": mode, "samples": n, "tp": tp, "fp": fp, "fn": fn, "tn": tn,
+        "mode": mode, "samples": n, "data_gaps": len(gap_rows), "tp": tp, "fp": fp, "fn": fn, "tn": tn,
         "accuracy": ratio(tp + tn, n), "precision": ratio(tp, tp + fp), "recall": ratio(tp, tp + fn),
         "definitions": {
-            "样本": "判定时点前已计划开工、未完成的非里程碑作业",
+            "样本": "判定时点前已计划开工、未完成的非里程碑作业（不含数据缺口作业）",
+            "数据缺口": GAP_NOTE + "：已开工关键作业连续无日报进度的“没报/证据不足”作业不进入混淆矩阵，只单列数量",
             "预测为预警": "判定为红色（关键路径受影响）",
             "事实为延误": "后一期实际/预测完成日较原计划推迟超过原总浮时" + (f"+{tolerance_days}天容差" if tolerance_days else ""),
             "准确率": "(TP+TN)/样本数", "预警命中率(精确率)": "TP/(TP+FP)", "召回率": "TP/(TP+FN)",
         },
         "note": "两期模式以 P6 重算的预测完成日为事实，口径弱于三期模式" if mode == "two-period" else "",
-        "rows": rows,
+        "rows": rows, "gap_rows": gap_rows,
     }
 
 
 def feedback_stats(conn, project_id: int) -> dict:
+    """人工反馈命中率：只统计真实滞后/风险类规则；历史“数据缺口”旧预警（rule=stale）排除并单列数量。"""
     rows = all_(conn, """SELECT rule, level, status, COUNT(*) n FROM alerts WHERE project_id=? GROUP BY rule, level, status""", (project_id,))
     by_rule: dict[str, dict[str, int]] = {}
+    gap_hist = 0
     for r in rows:
+        if r["rule"] == GAP_RULE:
+            gap_hist += r["n"]
+            continue
         d = by_rule.setdefault(r["rule"], {"confirmed": 0, "false_alarm": 0, "open": 0, "closed": 0})
         d[r["status"]] = d.get(r["status"], 0) + r["n"]
     total_c = sum(d["confirmed"] for d in by_rule.values())
     total_f = sum(d["false_alarm"] for d in by_rule.values())
     return {"by_rule": by_rule, "confirmed": total_c, "false_alarm": total_f,
             "precision": round(total_c / (total_c + total_f), 4) if total_c + total_f else None,
-            "definition": "人工反馈口径：确认属实/(确认属实+误报)，未反馈与系统关闭的不计入"}
+            "data_gap_history": gap_hist,
+            "definition": "人工反馈口径：确认属实/(确认属实+误报)，未反馈与系统关闭的不计入；" + GAP_NOTE}
 
 
 def related_logs(conn, project_id: int, code: str, day: str, days: int = 14) -> list[dict]:

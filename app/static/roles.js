@@ -114,6 +114,14 @@ const EngHome = {
           <span class="chip red" v-if="s.critical">关键</span></div>
           <div class="tiny muted">{{ s.rule }} · 滞后 {{ fmtN(s.slip) }} 天 / 总浮时 {{ fmtN(s.float) }} 天 · 责任单位：{{ s.companies.length ? s.companies.join('、') : '未按负责范围匹配' }}</div></div>
         <div class="empty small" v-if="!e.slip.length">暂无预警</div></div>
+      <div class="card"><div class="row between"><h2>数据缺口 <span class="muted small">{{ e.gaps_total }}</span></h2></div>
+        <div class="tiny muted mb">已开工关键作业连续多日没有日报进度。这是“没报”，不是“落后”：不计入进度预警和预警准确率，也不推送项目经理。</div>
+        <div class="readrow" v-for="g in e.gaps" :key="g.code"><div class="row wrap"><b class="small grow">{{ g.code }} {{ g.name }}</b>
+            <span class="chip orange">已 {{ g.idle_days }} 天无进度</span>
+            <button class="btn sm" v-if="can('nudge') && g.owners.length" :disabled="sent['g' + g.code]" @click="nudgeGap(g)">{{ sent['g' + g.code] ? '已提醒' : '提醒补报' }}</button></div>
+          <div class="tiny muted">最后上报：{{ g.last_report || '数据日期后无上报' }} · 责任人：{{ g.owners.length ? g.owners.map(o => o.name + (o.company ? '（' + o.company + '）' : '')).join('、') : '未按负责范围匹配到技术员，请人工联系' }}</div></div>
+        <div class="empty small" v-if="!e.gaps.length">暂无数据缺口</div>
+        <div class="tiny muted" v-if="e.gaps_total > e.gaps.length">显示前 {{ e.gaps.length }} 项，共 {{ e.gaps_total }} 项</div></div>
       <div class="card"><div class="row between"><h2>质量待办</h2></div>
         <div class="readrow row" v-for="f in e.quality.items" :key="f.id" style="cursor:pointer" @click="go('finding', {id: f.id})">
           <span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="grow small">{{ f.title }}</span>
@@ -153,6 +161,13 @@ const EngHome = {
     async load() { [this.e, this.p] = await Promise.all([GET("/api/eng/overview"), GET("/api/production/overview")]); },
     async nudge(m, text, prefix) {
       try { await POST("/api/users/" + m.id + "/nudge", { text }); this.sent = { ...this.sent, [(prefix || "") + m.id]: true }; toast("已发提醒"); } catch (e) { toast(e.message, true); }
+    },
+    async nudgeGap(g) {
+      try {
+        const text = g.code + " " + g.name + " 已连续 " + g.idle_days + " 天没有日报进度，请补记随手记或在本周确认中补上进度";
+        for (const o of g.owners) await POST("/api/users/" + o.id + "/nudge", { text });
+        this.sent = { ...this.sent, ["g" + g.code]: true }; toast("已提醒 " + g.owners.length + " 人");
+      } catch (e) { toast(e.message, true); }
     },
     async approveLow() {
       if (!confirm("通过 " + this.e.review.low_ids.length + " 份低风险日志？")) return;

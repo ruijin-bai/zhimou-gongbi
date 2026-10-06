@@ -601,7 +601,7 @@ def dashboard(day: str | None = None, user=Depends(viewer), conn=Depends(db)):
     roster = [{"id": t["id"], "name": t["name"], "scope": t["wbs_scope"], "log_id": logs[t["id"]]["id"] if t["id"] in logs else None,
                "status": logs[t["id"]]["status"] if t["id"] in logs else "none",
                "submitted_at": logs[t["id"]]["submitted_at"] if t["id"] in logs else None} for t in techs]
-    alerts = all_(conn, "SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND status='open' GROUP BY level", (pid,))
+    alerts = all_(conn, "SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' GROUP BY level", (pid,))
     pending = one(conn, "SELECT COUNT(*) n FROM logs WHERE project_id=? AND status='submitted' AND mode='ai'", (pid,))["n"]
     imp = p6_svc.current_import(conn, pid)
     ev = prog_svc.evaluate(conn, pid, day) if imp else {"results": [], "monitored": 0}
@@ -720,7 +720,7 @@ def p6_backtest(files: list[UploadFile] = File(...), tolerance_days: float = For
         snaps.append((meta, acts, rels))
     res = prog_svc.backtest(snaps, prog_svc.thresholds(conn, user["project_id"]), tolerance_days)
     res["files"] = [{"file": s[0]["file"], "data_date": s[0]["data_date"], "activities": len(s[1])} for s in sorted(snaps, key=lambda s: s[0]["data_date"])]
-    summary = {k: res[k] for k in ("mode", "samples", "tp", "fp", "fn", "tn", "accuracy", "precision", "recall", "files", "definitions", "note")}
+    summary = {k: res[k] for k in ("mode", "samples", "data_gaps", "tp", "fp", "fn", "tn", "accuracy", "precision", "recall", "files", "definitions", "note")}
     event(conn, "backtest", project_id=user["project_id"], user_id=user["id"], data=summary)
     return res
 
@@ -751,6 +751,8 @@ def run_detect(body: DetectIn, bg: BackgroundTasks, user=Depends(need("progress_
 @app.get("/api/alerts")
 def list_alerts(status: str = "", user=Depends(viewer), conn=Depends(db)):
     q, params = "SELECT * FROM alerts WHERE project_id=?", [user["project_id"]]
+    if user["role"] not in prog_svc.GAP_VIEW_ROLES:  # 历史“数据缺口”旧预警只给工程主管看，不出现在项目经理等岗位的预警列表
+        q += " AND rule<>'stale'"
     if status:
         q += " AND status=?"
         params.append(status)
@@ -767,6 +769,8 @@ def alert_stats(user=Depends(viewer), conn=Depends(db)):
 def get_alert(aid: int, user=Depends(viewer), conn=Depends(db)):
     a = one(conn, "SELECT * FROM alerts WHERE id=? AND project_id=?", (aid, user["project_id"]))
     if not a:
+        raise HTTPException(404, "预警不存在")
+    if a["rule"] == prog_svc.GAP_RULE and user["role"] not in prog_svc.GAP_VIEW_ROLES:
         raise HTTPException(404, "预警不存在")
     out = prog_svc.serialize_alert(a)
     out["logs"] = prog_svc.related_logs(conn, a["project_id"], a["activity_code"], a["as_of"])
@@ -1285,7 +1289,7 @@ def agents(user=Depends(viewer), conn=Depends(db)):
     # AI 渗透率：业务记录中由 AI 起草/预审/发现/分析的比例（口径随数据返回）
     q1 = one(conn, "SELECT COUNT(*) n, SUM(ai_draft_json IS NOT NULL) ai, SUM(dq_json IS NOT NULL) dq FROM logs WHERE project_id=? AND mode='ai' AND status IN ('submitted','approved','returned')", (pid,))
     q2 = one(conn, "SELECT COUNT(*) n, SUM(kind='hazard') ai FROM findings WHERE project_id=? AND agent='safety'", (pid,))
-    q3 = one(conn, "SELECT COUNT(*) n, SUM(explanation_json IS NOT NULL) ai FROM alerts WHERE project_id=? AND level IN ('red','orange')", (pid,))
+    q3 = one(conn, "SELECT COUNT(*) n, SUM(explanation_json IS NOT NULL) ai FROM alerts WHERE project_id=? AND rule<>'stale' AND level IN ('red','orange')", (pid,))
     q4 = one(conn, "SELECT COUNT(*) n, SUM(ai_run_id IS NOT NULL) ai FROM reports WHERE project_id=?", (pid,))
     q5 = one(conn, "SELECT COUNT(*) n, SUM(ai_run_id IS NOT NULL) ai FROM boq_map WHERE project_id=?", (pid,))
     ratio = lambda r: {"n": r["n"] or 0, "ai": r["ai"] or 0, "rate": round((r["ai"] or 0) / r["n"], 3) if r["n"] else None}  # noqa: E731

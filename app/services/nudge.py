@@ -2,7 +2,7 @@
 
 升级链：阶段1 提醒责任人本人 → 阶段2（再过 N 小时仍未处理）提醒其所属分包单位安全员 → 阶段3 提醒港湾对应主管
 （安全隐患→安全主管；质量/日志/行动项→工程主管）→ 阶段4 汇入项目经理“待决策”提示（只生成通知，不改 decision_queue）。
-日志/周确认缺报的升级链止于阶段3：项目经理只关注进度、质量、安全，不处理日志填报。
+日志/周确认缺报、关键作业数据缺口（连续多日无进度上报）的升级链止于阶段3：项目经理只关注进度、质量、安全，不处理日志填报。
 
 原则：
 - 只催“人该做的事”：超期/临期未整改的隐患与质控、缺报的日志/周确认、分配给人的行动项；已处理的事项下一轮自动停止。
@@ -22,6 +22,7 @@ from ..ai.client import AIError, call_json
 from ..db import all_, audit, connect, dumps, event, insert, loads, now_iso, one, tx
 from . import brief as brief_svc
 from . import logs as log_svc
+from . import progress as progress_svc
 from . import qa as qa_svc
 from .site_agents import missing_logs
 
@@ -65,7 +66,8 @@ CREATE INDEX IF NOT EXISTS ix_ask_pins_user ON ask_pins(project_id, user_id);
 """
 
 STAGE_NAME = {1: "提醒本人", 2: "提醒单位安全员", 3: "升级到主管", 4: "汇入项目经理待决策"}
-AREA_NAME = {"safety": "安全隐患", "quality": "质量质控", "log": "日志/周确认", "action": "行动项"}
+AREA_NAME = {"safety": "安全隐患", "quality": "质量质控", "log": "日志/周确认", "gap": "数据缺口（补报）", "action": "行动项"}
+LOG_LIKE_AREAS = ("log", "gap")   # 日志类缺报：升级链止于工程主管，不进项目经理
 NO_NUDGE_ROLES = frozenset({"admin", "leader"})
 MGMT_ROLES = ("manager", "eng_sup", "safety_sup")   # 催办台与规则：港湾管理岗
 PIN_ROLES = ("manager", "eng_sup", "safety_sup")    # 钉到工作台/订阅：港湾管理岗（分包单位不开放）
@@ -238,6 +240,22 @@ def _collect_logs(conn, pid: int, rules: dict, today: date, users: dict[int, dic
     return out
 
 
+def _collect_gaps(conn, pid: int, today: date, users: dict[int, dict]) -> list[dict]:
+    """数据缺口：已开工关键作业连续多日没有日报进度。这是“没报/证据不足”，不是进度预警：
+    提醒负责该作业的技术员补报（技术员→分包安全员→工程主管，止于工程主管）；找不到责任技术员的缺口只在工程主管工作台单列。"""
+    out = []
+    stale_days = int(progress_svc.thresholds(conn, pid)["stale_days"])
+    for g in progress_svc.data_gaps(conn, pid, today.isoformat()):
+        for o in g["owners"]:
+            if o["id"] not in users:
+                continue
+            due = date.fromisoformat(g["since"]) + timedelta(days=stale_days)
+            t = _target("datagap", f"{g['code']}:{g['since']}:{o['id']}", "gap", f"{g['code']} {g['name']}：关键作业无进度上报"[:60], due, today, o["id"], "home")
+            t["status_text"] = f"已{g['idle_days']}天没有日报进度（最后上报{g['last_report'] or '无'}）"
+            out.append(t)
+    return out
+
+
 # 例会行动项（meeting_items，指令条/例会模块维护）：按表结构自动适配，表不存在则忽略；
 # 已关联到某条整改(finding_id)的行动项由该整改的升级链催办，这里不重复
 _ACTION_TABLES = ("meeting_items", "action_items")
@@ -282,6 +300,7 @@ def collect_targets(conn, pid: int, rules: dict, today: date, users: dict[int, d
         skipped += s
     if src.get("logs"):
         targets += _collect_logs(conn, pid, rules, today, users)
+        targets += _collect_gaps(conn, pid, today, users)
     if src.get("actions"):
         t, s = _collect_actions(conn, pid, today, rules["lead_days"])
         targets += t
@@ -311,7 +330,7 @@ def _recipients(stage: int, t: dict, users: dict[int, dict]) -> tuple[list[dict]
         role = "safety_sup" if t["area"] == "safety" else "eng_sup"
         r = [u for u in users.values() if u["role"] == role and u["id"] != t["owner_id"]]
         return r, "" if r else f"项目里没有{R.role_name(role)}账号"
-    if t["area"] == "log":  # 项目经理只关注进度、质量、安全，不处理日志/周确认；这类事项升级链止于工程主管
+    if t["area"] in LOG_LIKE_AREAS:  # 项目经理只关注进度、质量、安全，不处理日志/周确认/数据缺口；这类事项升级链止于工程主管
         return [], "日志/周确认只升级到工程主管，不进项目经理待决策"
     r = [u for u in users.values() if u["role"] == "manager" and u["id"] != t["owner_id"]]
     return r, "" if r else "项目里没有项目经理账号"
@@ -362,6 +381,8 @@ _BANNED = ("罚", "处分", "问责", "追究", "通报", "扣", "严重后果",
 
 
 def _intro_template(stage: int, items: list[dict], users: dict) -> str:
+    if stage == 1 and items and all(i["type"] == "datagap" for i in items):
+        return "您好，以下关键作业已有一段时间没收到进度记录，请补一条随手记或在本周确认里补上进度；如现场确实没有施工，也请记一句原因。"
     if stage == 1:
         return "您好，以下事项临近或已过期限，请抽空处理；如已处理或遇到困难，直接回复对应主管即可。"
     names = "、".join(dict.fromkeys((users.get(i["owner_id"]) or {}).get("name", "") for i in items if users.get(i["owner_id"])))

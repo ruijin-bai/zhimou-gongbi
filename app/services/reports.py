@@ -92,7 +92,7 @@ def build_facts(conn, project_id: int, start: str, end: str) -> dict:
                          "log_ids_self": prog_logs["self"].get(code, []), "log_ids_approved": prog_logs["approved"].get(code, []),
                          "end_pct": endp, "plan_pct": plan, "gap": round(endp - plan, 1) if endp is not None and plan is not None else None,
                          "critical": bool(a.get("is_critical"))})
-    alerts = all_(conn, """SELECT id, level, title, status FROM alerts WHERE project_id=? AND substr(last_detected,1,10)>=? AND substr(first_detected,1,10)<=?
+    alerts = all_(conn, """SELECT id, level, title, status FROM alerts WHERE project_id=? AND rule<>'stale' AND substr(last_detected,1,10)>=? AND substr(first_detected,1,10)<=?
                            ORDER BY CASE level WHEN 'red' THEN 0 WHEN 'orange' THEN 1 ELSE 2 END, id""", (project_id, start, end))
     nxt_start, nxt_end = end_day + timedelta(days=1), end_day + timedelta(days=7 if (end_day - date.fromisoformat(start)).days < 8 else 31)
     nxt = [{"code": a["code"], "name": a["name"], "start": a["early_start"], "finish": a["early_finish"], "critical": bool(a["is_critical"])}

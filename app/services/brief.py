@@ -39,7 +39,7 @@ def kpis(conn, project_id: int, day: date) -> dict:
     wk_done = one(conn, "SELECT COUNT(*) n FROM logs WHERE project_id=? AND period='week' AND log_date=? AND status IN ('submitted','approved')", (project_id, ws))["n"]
     lwk_done = one(conn, "SELECT COUNT(*) n FROM logs WHERE project_id=? AND period='week' AND log_date=? AND status IN ('submitted','approved')", (project_id, lws))["n"]
     notes_today = one(conn, "SELECT COUNT(*) n FROM notes WHERE project_id=? AND note_date=?", (project_id, d))["n"]
-    alerts = {r["level"]: r["n"] for r in all_(conn, "SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND status='open' GROUP BY level", (project_id,))}
+    alerts = {r["level"]: r["n"] for r in all_(conn, "SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' GROUP BY level", (project_id,))}
     safety = one(conn, """SELECT SUM(status IN ('open','rectifying','rejected')) open, SUM(status IN ('open','rectifying','rejected') AND level='high') high,
                           SUM(status IN ('open','rejected') AND due_date < ?) overdue, SUM(status='resolved') resolved, COUNT(*) total
                           FROM findings WHERE project_id=? AND agent='safety'""", (d, project_id))
@@ -74,7 +74,7 @@ def facts_text(conn, project_id: int, k: dict) -> str:
     # 不放入日志填报/周确认/产值数据：项目经理只关注进度、质量、安全（见模块文档）
     L = [f"日期 {k['day']}"]
     L.append(f"进度预警：红{k['alerts']['red']} 橙{k['alerts']['orange']} 黄{k['alerts']['yellow']}")
-    for a in all_(conn, "SELECT * FROM alerts WHERE project_id=? AND status='open' AND level IN ('red','orange') ORDER BY level DESC, id LIMIT 5", (project_id,)):
+    for a in all_(conn, "SELECT * FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' AND level IN ('red','orange') ORDER BY level DESC, id LIMIT 5", (project_id,)):
         L.append(f"[W{a['id']}] {a['title']}；分析：{F.alert_judgement(conn, a)}")
     L.append("【事实底稿】\n" + F.render_project(F.project_facts(conn, project_id)))  # 里程碑按期概率缺值写“未知”，不当作 0%
     s = k["safety"]
@@ -174,7 +174,7 @@ def latest(conn, project_id: int, day: str | None = None) -> dict | None:
 def decision_queue(conn, project_id: int, limit: int = 30) -> list[dict]:
     """项目经理“待我决策”：各 Agent 需要人拍板的事项，统一排序。"""
     q = []
-    for a in all_(conn, "SELECT * FROM alerts WHERE project_id=? AND status='open' AND level IN ('red','orange') ORDER BY level DESC, id DESC LIMIT 15", (project_id,)):
+    for a in all_(conn, "SELECT * FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' AND level IN ('red','orange') ORDER BY level DESC, id DESC LIMIT 15", (project_id,)):
         exp = loads(a["explanation_json"], {}) or {}
         q.append({"type": "alert", "id": a["id"], "agent": "进度Agent", "agent_key": "progress", "status": a["status"], "level": "high" if a["level"] == "red" else "medium", "title": a["title"],
                   "detail": F.alert_judgement(conn, a), "suggest": (exp.get("measures") or [{}])[0].get("action", ""), "link": f"alert?id={a['id']}"})

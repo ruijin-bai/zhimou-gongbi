@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from statistics import median
 
 from ..db import all_, loads, one
+from . import progress as progress_svc
 
 MIN_SAMPLES = 3
 
@@ -69,7 +70,11 @@ def summary(conn, project_id: int) -> dict:
     users = one(conn, """SELECT COUNT(DISTINCT user_id) n FROM events WHERE project_id=? AND kind IN ('log.submit','report.generate','qa.ask')""",
                 (project_id,))["n"]
     photos = one(conn, "SELECT COUNT(*) n FROM media WHERE project_id=?", (project_id,))["n"]
-    alerts = one(conn, "SELECT COUNT(*) n, SUM(status='confirmed') c, SUM(status='false_alarm') f FROM alerts WHERE project_id=?", (project_id,))
+    # 预警准确率只统计真实滞后/风险类规则；“数据缺口”（含历史 stale 旧预警）单列，不计入
+    alerts = one(conn, "SELECT COUNT(*) n, SUM(status='confirmed') c, SUM(status='false_alarm') f FROM alerts WHERE project_id=? AND rule<>?",
+                 (project_id, progress_svc.GAP_RULE))
+    gap_hist = one(conn, "SELECT COUNT(*) n FROM alerts WHERE project_id=? AND rule=?", (project_id, progress_svc.GAP_RULE))["n"]
+    gap_now = len(progress_svc.data_gaps(conn, project_id)) if one(conn, "SELECT 1 FROM p6_imports WHERE project_id=? AND is_current=1", (project_id,)) else None
     backtest = one(conn, "SELECT data_json, created_at FROM events WHERE project_id=? AND kind='backtest' ORDER BY id DESC LIMIT 1", (project_id,))
     return {
         "daily_log": daily,
@@ -78,7 +83,8 @@ def summary(conn, project_id: int) -> dict:
         "ai_runs": [{"kind": r["kind"], "provider": r["provider"], "n": r["n"], "ok": r["ok"], "avg_latency_s": round((r["lat"] or 0) / 1000, 1)} for r in runs],
         "usage": {"active_users": users, "photos": photos},
         "alerts": {"total": alerts["n"], "confirmed": alerts["c"] or 0, "false_alarm": alerts["f"] or 0,
-                   "feedback_precision": round(alerts["c"] / (alerts["c"] + alerts["f"]), 4) if (alerts["c"] or 0) + (alerts["f"] or 0) else None},
+                   "feedback_precision": round(alerts["c"] / (alerts["c"] + alerts["f"]), 4) if (alerts["c"] or 0) + (alerts["f"] or 0) else None,
+                   "data_gaps_now": gap_now, "data_gaps_history": gap_hist, "gap_note": progress_svc.GAP_NOTE},
         "backtest": {**loads(backtest["data_json"], {}), "at": backtest["created_at"]} if backtest else None,
         "definitions": {
             "日报编制耗时": "从开始编写到提交的页面活跃时长（页面在后台时不计），单位分钟，取中位数",
@@ -87,6 +93,7 @@ def summary(conn, project_id: int) -> dict:
             "当日提交率": "日志日期当天提交的比例",
             "修改率": "提交内容相对AI草稿的文本差异（0=原样采用，1=全部重写）",
             "草稿采纳率": "修改率≤0.3的日志占比",
-            "预警反馈命中率": "确认属实/(确认属实+误报)",
+            "预警反馈命中率": "确认属实/(确认属实+误报)，只统计进度滞后、应开未开、日报风险信号类预警",
+            "数据缺口": "已开工关键作业连续多日没有日报进度，说明“没报/证据不足”而非“实际落后”；" + progress_svc.GAP_NOTE + "，回测混淆矩阵也不含缺口，仅单列数量",
         },
     }

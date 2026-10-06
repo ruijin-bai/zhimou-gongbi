@@ -157,7 +157,7 @@ def company_rollup(conn, project_id: int, day: date | None = None) -> list[dict]
         groups.setdefault(company_label(m["company"]), []).append(m)
     ws = (day - timedelta(days=day.weekday())).isoformat()
     acts = {a["code"]: a for a in p6.current_activities(conn, project_id)}
-    alerts = all_(conn, "SELECT activity_code, level FROM alerts WHERE project_id=? AND status='open' AND level IN ('red','orange')", (project_id,))
+    alerts = all_(conn, "SELECT activity_code, level FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' AND level IN ('red','orange')", (project_id,))
     finds = all_(conn, "SELECT f.agent, f.status, f.level, f.due_date, f.assignee_id FROM findings f WHERE f.project_id=? AND f.status IN ('open','rectifying','rejected') "
                        "AND f.kind<>'qc_reminder'", (project_id,))
     out = []
@@ -334,9 +334,11 @@ def eng_overview(conn, project_id: int) -> dict:
                                 (SELECT 1 FROM logs l WHERE l.author_id=u.id AND l.period='week' AND l.log_date=? AND l.status IN ('submitted','approved'))""", (project_id, lws))
     members = _members(conn, project_id)
     acts = {a["code"]: a for a in p6.current_activities(conn, project_id)} if imp else {}
-    slip = []
+    slip, gaps = [], []
     if imp:
-        for r in prog_svc.evaluate(conn, project_id)["results"][:8]:
+        ev = prog_svc.evaluate(conn, project_id)
+        gaps = prog_svc.data_gaps(conn, project_id, ev=ev)
+        for r in ev["results"][:8]:
             a = r["activity"]
             slip.append({"code": a["code"], "name": a["name"], "level": r["level"], "rule": prog_svc.RULE_TITLES.get(r["rule"], r["rule"]), "critical": bool(a["is_critical"]),
                          "slip": r["facts"].get("slip_days"), "float": r["facts"].get("total_float_d"), "companies": _responsible(acts, members, a["code"])})
@@ -349,6 +351,8 @@ def eng_overview(conn, project_id: int) -> dict:
             "review": {"pending": len(subs), "risk": {"high": risk["high"], "medium": risk["medium"], "low": risk["low"], "none": risk["none"]}, "low_ids": low_ids, "items": review[:10]},
             "missing_today": miss, "week_unconfirmed": [{"id": u["id"], "name": u["name"], "company": cmap.get(u["id"], NO_COMPANY)} for u in unconfirmed],
             "slip": slip,
+            # 数据缺口：关键作业连续多日没有日报进度。是“没报”不是“落后”，不计入进度预警；只在工程主管工作台单列
+            "gaps": gaps[:30], "gaps_total": len(gaps),
             "quality": {"open": len(qissues), "overdue": sum(1 for f in qissues if f["overdue"]), "reminders": len(qrows) - len(qissues),
                         "items": [{"id": f["id"], "title": f["title"], "level": f["level"], "level_name": f["level_name"], "status_name": f["status_name"], "due_date": f["due_date"],
                                    "overdue": f["overdue"], "assignee": f["assignee"]} for f in qissues[:8]]},
@@ -379,7 +383,7 @@ def production_overview(conn, project_id: int) -> dict:
     members = _members(conn, project_id)
     acts = {a["code"]: a for a in p6.current_activities(conn, project_id)}
     critical = []
-    for a in all_(conn, "SELECT * FROM alerts WHERE project_id=? AND status='open' AND level IN ('red','orange') ORDER BY level DESC, id DESC LIMIT 8", (project_id,)):
+    for a in all_(conn, "SELECT * FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' AND level IN ('red','orange') ORDER BY level DESC, id DESC LIMIT 8", (project_id,)):
         d = loads(a["detail_json"], {})
         critical.append({"id": a["id"], "level": a["level"], "title": a["title"], "code": a["activity_code"], "slip": d.get("slip_days"), "float": d.get("total_float_d"),
                          "forecast": d.get("forecast_finish"), "companies": _responsible(acts, members, a["activity_code"])})
