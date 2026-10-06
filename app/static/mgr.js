@@ -239,12 +239,43 @@ const AgentsCenter = {
   methods: { pct, fmtDT },
 };
 
+// AI 产出被人采纳情况（应用成效页下半部分）：只用系统已有记录；样本不足 / 无记录如实标注
+const AdoptionTable = {
+  template: `<div class="card mt" v-if="a"><h2>AI 产出被人采纳情况（按智能体）</h2>
+    <div class="banner warn" v-if="a.simulation">仿真数据，不计入应用成效。</div>
+    <div class="banner warn" v-if="a.has_mock">含离线模拟模型的调用与产出，仅供开发测试，不能作为应用成效。</div>
+    <div class="tiny muted">只数系统里已有的记录：AI 调用取自调用留痕，采纳/驳回取自人的实际处置；样本不足 {{ a.min_samples }} 不显示百分比，没有记录显示“—”。采纳率不是准确率。</div>
+    <empty-state compact class="mt" v-if="!a.agents.length" reason="还没有 AI 调用或人工处置记录。AI 产出被人确认或驳回后，会在这里按智能体统计。"></empty-state>
+    <div style="overflow-x:auto" v-else><table class="t mt"><thead><tr><th>智能体</th><th class="right">调用</th><th class="right">成功率</th><th class="right">降级/修复/补跑</th>
+      <th class="right">采纳</th><th class="right">驳回</th><th class="right">修改率</th><th>驳回原因（人填写）</th></tr></thead>
+    <tbody><template v-for="r in a.agents" :key="r.key"><tr>
+      <td><b>{{ r.name }}</b><span class="chip yellow" v-if="r.mock" style="margin-left:6px">含模拟 {{ r.mock }}</span></td>
+      <td class="right">{{ r.calls || '—' }}</td>
+      <td class="right">{{ cell(r.success) }}</td>
+      <td class="right">{{ r.calls ? (r.degraded + ' / ' + r.repaired + ' / ' + r.regen) : '—' }}</td>
+      <td class="right">{{ cell(r.adoption) }}</td>
+      <td class="right">{{ cell(r.rejection) }}</td>
+      <td class="right">{{ !r.edit_ratio ? '—' : r.edit_ratio.median === null ? '样本不足（n=' + r.edit_ratio.n + '）' : pct(r.edit_ratio.median) + '（n=' + r.edit_ratio.n + '）' }}</td>
+      <td class="small"><span v-if="!r.reasons.length" class="muted">—</span><span class="reason" v-for="x in r.reasons" :key="x.text">{{ x.text }} ×{{ x.n }}</span></td></tr>
+      <tr v-if="r.sources.length || r.confirm_only.length"><td colspan="8" class="tiny muted" style="border-top:0;padding-top:0">
+        <span v-for="s in r.sources" :key="s.label" style="margin-right:14px">{{ s.label }}：{{ s.adopted }} / {{ s.rejected }}</span>
+        <span v-for="s in r.confirm_only" :key="s.label" style="margin-right:14px">{{ s.label }}：{{ s.done }} / {{ s.offered }}</span></td></tr></template></tbody></table></div>
+    <div class="tiny muted mt" v-if="a.idle.length">还没有记录的智能体：{{ a.idle.join('、') }}</div>
+    <div class="defs mt"><div v-for="(v, k) in a.definitions" :key="k">{{ k }}：{{ v }}</div></div></div>`,
+  data: () => ({ a: null }),
+  async mounted() { try { this.a = (await GET("/api/metrics")).ai_adoption; } catch (e) { /* 成效页主体已提示 */ } },
+  methods: {
+    pct,
+    cell(x) { return !x || !x.n ? "—" : x.rate === null ? `样本不足（n=${x.n}）` : `${pct(x.rate)}（${x.k}/${x.n}）`; },
+  },
+};
+
 const AgentsHub = {
-  components: { AgentsCenter, Ask, Metrics },
+  components: { AgentsCenter, Ask, Metrics, AdoptionTable },
   template: `<div><page-head :page="tab" :title="tab === 'ask' && agent ? '问' + agent.name : undefined"><template #actions><div class="seg">
     <button v-for="t in tabs" :key="t[0]" :class="{on: (tab === 'ask' ? 'agents' : tab) === t[0]}" @click="setTab(t[0])"><ic :n="t[2]"></ic> {{ t[1] }}</button></div></template></page-head>
     <agents-center v-if="tab === 'agents'" @ask="askAgent"></agents-center>
-    <div v-else-if="tab === 'ask'"><button class="btn ghost sm mb" @click="setTab('agents')">← 返回智能应用</button><ask :agent="agent" :key="agent ? agent.key : 'all'"></ask></div><metrics v-else></metrics>
+    <div v-else-if="tab === 'ask'"><button class="btn ghost sm mb" @click="setTab('agents')">← 返回智能应用</button><ask :agent="agent" :key="agent ? agent.key : 'all'"></ask></div><div v-else><metrics></metrics><adoption-table></adoption-table></div>
     <ai-note :page="tab"></ai-note></div>`,
   data: () => ({ tab: "agents", agent: null }),
   computed: { tabs: () => [["agents", "智能应用", "bot"], ["metrics", "应用成效", "chart"]] },

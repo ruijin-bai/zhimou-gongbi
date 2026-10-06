@@ -1,14 +1,21 @@
 """成效统计：全部取自系统自动记录，口径随数据一起返回；样本不足时不出结论。"""
 from __future__ import annotations
 
+import sqlite3
+from collections import Counter
 from datetime import date, timedelta
 from statistics import median
 
+from ..agents import AGENTS, KIND_TO_AGENT
 from ..db import all_, loads, one
 from ..roles import hides_fill_rate
 from . import progress as progress_svc
+from . import ai_trace
 
 MIN_SAMPLES = 3
+MIN_ADOPT = 5   # AI 产出被人处置/调用的样本少于此数，不显示比例（界面写“样本不足”）
+# agents.py 登记之外、但确实发生的调用类型：归到对应的智能体；ai.test / ai.check.* 是连通测试，不计入成效
+EXTRA_KIND_AGENT = {"cmd.intent": "dispatch", "note.classify": "scribe", "feed.summary": "circle"}
 
 
 def _stats(values: list[float]) -> dict:
@@ -87,6 +94,7 @@ def summary(conn, project_id: int, role: str = "") -> dict:
                    "feedback_precision": round(alerts["c"] / (alerts["c"] + alerts["f"]), 4) if (alerts["c"] or 0) + (alerts["f"] or 0) else None,
                    "data_gaps_now": gap_now, "data_gaps_history": gap_hist, "gap_note": progress_svc.GAP_NOTE},
         "backtest": {**loads(backtest["data_json"], {}), "at": backtest["created_at"]} if backtest else None,
+        "ai_adoption": ai_adoption(conn, project_id, cfg, ratios),
         "definitions": {
             "日报编制耗时": "从开始编写到提交的页面活跃时长（页面在后台时不计），单位分钟，取中位数",
             "手工对照": "同一技术员不使用AI、按同一模板手工填写的日志，用于同口径对比",
@@ -102,3 +110,147 @@ def summary(conn, project_id: int, role: str = "") -> dict:
         out["daily_log"].pop("on_time_rate", None)
         out["definitions"].pop("当日提交率", None)
     return out
+
+
+# ----------------------------------------------------------------------------- AI 产出被人采纳情况（按智能体）
+
+def _rate(k: int, n: int) -> dict:
+    """k/n；n 不足 MIN_ADOPT 时不给比例（n=0 界面显示“—”，0<n<5 显示“样本不足”），绝不补零、不估算。"""
+    return {"k": k, "n": n, "rate": round(k / n, 4) if n >= MIN_ADOPT else None}
+
+
+def _safe(fn):
+    """个别扩展表缺失（旧库）时，该来源如实视为无记录，不影响其他来源。"""
+    try:
+        return fn()
+    except sqlite3.OperationalError:
+        return None
+
+
+def _agent_of(kind: str) -> str | None:
+    if kind.startswith("ai."):
+        return None
+    return KIND_TO_AGENT.get(kind) or EXTRA_KIND_AGENT.get(kind)
+
+
+def _call_stats(conn, project_id: int) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for r in all_(conn, "SELECT kind, provider, ok, input_meta_json FROM ai_runs WHERE project_id=?", (project_id,)):
+        key = _agent_of(r["kind"])
+        if not key:
+            continue
+        a = out.setdefault(key, {"calls": 0, "ok": 0, "repaired": 0, "regen": 0, "degraded": 0, "mock": 0})
+        meta = loads(r["input_meta_json"], {}) or {}
+        a["calls"] += 1
+        a["ok"] += 1 if r["ok"] else 0
+        a["repaired"] += 1 if meta.get("repaired") else 0
+        a["regen"] += 1 if meta.get("regen") else 0
+        a["degraded"] += 1 if meta.get("degraded") else 0
+        a["mock"] += 1 if r["provider"] == "mock" else 0
+    return out
+
+
+def _decided_sources(conn, project_id: int) -> dict[str, list[dict]]:
+    """有“采纳/驳回”两种明确去向的来源：agent → [{label, adopted, rejected, reasons}]。"""
+    out: dict[str, list[dict]] = {}
+
+    def add(agent, label, adopted, rejected, reasons=()):
+        if adopted or rejected:
+            c = Counter(" ".join(str(x).split())[:ai_trace.REASON_CHARS] for x in reasons if str(x or "").strip())
+            out.setdefault(agent, []).append({"label": label, "adopted": adopted, "rejected": rejected, "reasons": dict(c)})
+
+    # 事项与预警：闭环/属实=采纳，忽略/误报=驳回；口径与 ai_trace.feedback_summary 一致（直接复用）
+    for key, f in ai_trace.feedback_summary(conn, project_id).items():
+        label = "预警反馈（属实/误报）" if key == "progress" else "事项处置（闭环/忽略）"
+        add(key, label, f["adopted"], f["rejected"], [x["text"] for x in f["reasons"] for _ in range(x["n"])])
+    # 随手记归类建议：人点“是”=采纳，点“不是”=忽略；含规则线索与视觉分类两种建议来源，没点的不计
+    r = _safe(lambda: all_(conn, "SELECT decision, COUNT(*) n FROM note_classify WHERE project_id=? AND decision IS NOT NULL GROUP BY decision", (project_id,)))
+    if r:
+        c = {x["decision"]: x["n"] for x in r}
+        add("scribe", "随手记归类建议（采纳/忽略）", c.get("accepted", 0), c.get("dismissed", 0))
+    # 票据识别草稿：确认入账=采纳；从未确认就作废=驳回（确认后又作废的两边都不计）
+    t = _safe(lambda: one(conn, "SELECT SUM(status='confirmed') a, SUM(status='void' AND confirmed_at IS NULL) r FROM tickets WHERE project_id=? AND ai_status='done'",
+                          (project_id,)))
+    if t:
+        why = _safe(lambda: [x["void_reason"] for x in all_(
+            conn, "SELECT void_reason FROM tickets WHERE project_id=? AND ai_status='done' AND status='void' AND confirmed_at IS NULL", (project_id,))]) or []
+        add("material", "票据草稿（确认入账/作废）", t["a"] or 0, t["r"] or 0, why)
+    # 产值映射建议：商务确认=采纳，驳回=驳回
+    m = one(conn, "SELECT SUM(status='confirmed') a, SUM(status='rejected') r FROM boq_map WHERE project_id=? AND ai_run_id IS NOT NULL", (project_id,))
+    add("output", "清单映射建议（确认/驳回）", m["a"] or 0, m["r"] or 0)
+    return out
+
+
+def _confirmed_only_sources(conn, project_id: int) -> dict[str, list[dict]]:
+    """只有“已确认”、没有明确驳回记录的来源：只给 确认数/产出数，不算采纳率（未处理不等于驳回）。"""
+    out: dict[str, list[dict]] = {}
+
+    def add(agent, label, done, offered):
+        if offered:
+            out.setdefault(agent, []).append({"label": label, "done": done, "offered": offered})
+
+    offered_cards = done_cards = offered_items = done_items = 0
+    for e in all_(conn, "SELECT kind, data_json FROM events WHERE project_id=? AND kind IN ('cmd.parse','cmd.minutes','cmd.exec','meeting.item')", (project_id,)):
+        d = loads(e["data_json"], {}) or {}
+        if e["kind"] == "cmd.parse" and d.get("ready"):
+            offered_cards += 1
+        elif e["kind"] == "cmd.exec":
+            done_cards += 1
+        elif e["kind"] == "cmd.minutes":
+            offered_items += int(d.get("actions") or 0)
+        elif e["kind"] == "meeting.item":
+            done_items += 1
+    add("dispatch", "指令动作卡（确认执行/提出）", done_cards, offered_cards)
+    add("dispatch", "纪要行动项（确认/提出）", done_items, offered_items)
+    c = _safe(lambda: one(conn, "SELECT COUNT(*) n, SUM(ready_at IS NOT NULL) d FROM conceal_records "
+                                "WHERE project_id=? AND ai_json IS NOT NULL AND ai_json NOT IN ('', '{}')", (project_id,)))
+    if c:
+        add("records", "隐蔽验收草稿（确认齐全/AI 预填）", c["d"] or 0, c["n"] or 0)
+    rp = one(conn, "SELECT COUNT(*) n, SUM(status='published') d FROM reports WHERE project_id=? AND ai_run_id IS NOT NULL", (project_id,))
+    add("report", "周/月报（审核发布/AI 起草）", rp["d"] or 0, rp["n"] or 0)
+    return out
+
+
+def ai_adoption(conn, project_id: int, cfg: dict | None = None, edit_ratio: dict | None = None) -> dict:
+    """按智能体：调用/成功/降级修复补跑、被人采纳与驳回、修改率、驳回原因。全部来自既有记录；
+    没有记录显示“—”，样本不足 MIN_ADOPT 不给比例；不估算、不补零。edit_ratio 为已有的日志修改率口径（挂在现场记录Agent 名下）。"""
+    calls = _call_stats(conn, project_id)
+    decided = _decided_sources(conn, project_id)
+    confirm_only = _confirmed_only_sources(conn, project_id)
+    rows, idle = [], []
+    for ag in AGENTS:
+        k = ag["key"]
+        cs, ds, co = calls.get(k), decided.get(k, []), confirm_only.get(k, [])
+        if not cs and not ds and not co:
+            idle.append(ag["name"])
+            continue
+        adopted = sum(s["adopted"] for s in ds)
+        rejected = sum(s["rejected"] for s in ds)
+        reasons: Counter = Counter()
+        for s in ds:
+            reasons.update(s["reasons"])
+        er = edit_ratio if (k == "scribe" and edit_ratio and edit_ratio.get("n")) else None
+        rows.append({
+            "key": k, "name": ag["name"], "icon": ag["icon"],
+            "calls": cs["calls"] if cs else 0,
+            "success": _rate(cs["ok"], cs["calls"]) if cs else _rate(0, 0),
+            "repaired": cs["repaired"] if cs else None, "regen": cs["regen"] if cs else None,
+            "degraded": cs["degraded"] if cs else None, "mock": cs["mock"] if cs else 0,
+            "adopted": adopted, "rejected": rejected,
+            "adoption": _rate(adopted, adopted + rejected), "rejection": _rate(rejected, adopted + rejected),
+            "sources": [{k2: v for k2, v in s.items() if k2 != "reasons"} for s in ds],
+            "confirm_only": co,
+            "edit_ratio": {"n": er["n"], "median": er["median"] if er["n"] >= MIN_ADOPT else None} if er else None,
+            "reasons": [{"text": t, "n": n} for t, n in reasons.most_common(ai_trace.MAX_REASONS)],
+        })
+    return {"agents": rows, "idle": idle, "min_samples": MIN_ADOPT,
+            "simulation": bool((cfg or {}).get("simulation")),
+            "has_mock": any(r["mock"] for r in rows),
+            "definitions": {
+                "调用": "ai_runs 中该智能体的调用次数与成功率；降级/修复/补跑取自 input_meta 的 degraded/repaired/regen",
+                "采纳率/驳回率": "只数人已明确处置的 AI 产出，分母为已处置数、待处理的不计。采纳＝事项闭环、预警属实、随手记归类点“是”、票据确认入账、清单映射确认；"
+                               "驳回＝事项忽略、预警误报、归类点“不是”、票据未确认即作废、清单映射驳回",
+                "确认/提出": "指令动作卡、纪要行动项、隐蔽验收草稿、周/月报没有“驳回”记录，只给确认数/提出数，不当作采纳率",
+                "修改率": "沿用日志口径：提交内容相对 AI 草稿的文本差异中位数，挂在现场记录Agent 名下",
+                "样本不足": f"样本少于 {MIN_ADOPT} 不显示百分比；没有任何记录显示“—”",
+            }}

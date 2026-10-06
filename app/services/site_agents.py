@@ -67,8 +67,8 @@ def _scan_group(conn, batch: list[dict], user_id: int | None, created: list[int]
 
 
 def safety_scan(conn, media_ids: list[int], user_id: int | None) -> dict:
-    """识别照片隐患并派发整改。每次最多 4 张一组调用交融，失败的照片标记 failed：定时任务会自动补跑（见 retry_failed_scans），
-    补跑超过上限后保持 failed，由安全员点“重新识别”人工重试。重复识别同一张照片不会重复派单（按指纹去重）。"""
+    """识别照片隐患并派发整改。每次最多 4 张一组调用交融，失败的照片标记 failed，
+    由安全员点“重新识别”人工重试（不自动补跑）。重复识别同一张照片不会重复派单（按指纹去重）。"""
     rows = [one(conn, "SELECT * FROM media WHERE id=?", (i,)) for i in media_ids]
     rows = [r for r in rows if r and r["purpose"] != "rectify"]
     created: list[int] = []
@@ -78,58 +78,12 @@ def safety_scan(conn, media_ids: list[int], user_id: int | None) -> dict:
     return {"created": created, "failed": failed, "ok": len(rows) - failed}
 
 
-# 自动补跑：失败的识别最多补 AUTO_RETRY_MAX 次，第 n 次与上一次尝试至少相隔 AUTO_RETRY_GAP_MIN[n-1] 分钟；
-# 上传后超过 PENDING_STALE_MIN 分钟仍是 pending（后台任务丢失，如服务重启）按失败处理；只看最近 RETRY_WINDOW_DAYS 天的照片。
-AUTO_RETRY_MAX = 3
-AUTO_RETRY_GAP_MIN = (10, 45, 180)
-PENDING_STALE_MIN = 30
-RETRY_WINDOW_DAYS = 3
-
-
 def _ai_ready() -> bool:
     from ..ai.client import provider_status
     try:
         return bool(provider_status().get("ready"))
     except Exception:  # noqa: BLE001
         return False
-
-
-def retry_failed_scans(conn, project_id: int | None = None, limit: int = 12, now: datetime | None = None) -> dict:
-    """补跑识别失败（或长时间卡在 pending）的照片。幂等：每次尝试先记 safety.retry 事件，超过上限的不再自动尝试，
-    保持“识别失败”如实显示，安全员仍可手动“重新识别”。系统补跑不占用任何人的个人 AI 次数。"""
-    now = now or datetime.now().astimezone()
-    out = {"tried": 0, "fixed": 0, "exhausted": 0, "skipped": ""}
-    if not _ai_ready():
-        out["skipped"] = "AI 暂不可用（暂停、无可用 Key 或地址不在白名单）"
-        return out
-    since = (now - timedelta(days=RETRY_WINDOW_DAYS)).isoformat(timespec="seconds")
-    q = "SELECT id, project_id, safety_status, uploaded_at FROM media WHERE safety_status IN ('failed','pending') AND purpose<>'rectify' AND uploaded_at>=?"
-    params: list = [since]
-    if project_id is not None:
-        q += " AND project_id=?"
-        params.append(project_id)
-    todo = []
-    for m in all_(conn, q + " ORDER BY id", params):
-        ev = one(conn, "SELECT COUNT(*) n, MAX(created_at) last FROM events WHERE kind='safety.retry' AND ref_id=?", (m["id"],))
-        tries, last = ev["n"], ev["last"] or m["uploaded_at"]
-        if m["safety_status"] == "pending" and tries == 0 and not _older_than(m["uploaded_at"], PENDING_STALE_MIN, now):
-            continue  # 可能正在后台识别
-        if tries >= AUTO_RETRY_MAX:
-            out["exhausted"] += 1
-            continue
-        if not _older_than(last, AUTO_RETRY_GAP_MIN[tries], now):
-            continue
-        todo.append(m)
-    todo = todo[:limit]
-    for m in todo:
-        event(conn, "safety.retry", project_id=m["project_id"], ref_id=m["id"], value=1)
-    for pid in sorted({m["project_id"] for m in todo}):
-        ids = [m["id"] for m in todo if m["project_id"] == pid]
-        res = safety_scan(conn, ids, None)
-        out["tried"] += len(ids)
-        out["fixed"] += res["ok"]
-        _after_retry(conn, ids)
-    return out
 
 
 def _older_than(ts: str | None, minutes: int, now: datetime) -> bool:
@@ -142,8 +96,8 @@ def _older_than(ts: str | None, minutes: int, now: datetime) -> bool:
     return now - t >= timedelta(minutes=minutes)
 
 
-def _after_retry(conn, media_ids: list[int]) -> None:
-    """补跑成功后补齐首次识别流程里“识别完成后”才做的两件事：扫码照片的来源标注与归类。失败只记日志。"""
+def after_rescan(conn, media_ids: list[int]) -> None:
+    """人工“重新识别”成功后补齐首次识别流程里“识别完成后”才做的两件事：扫码照片的来源标注与归类。失败只记日志。"""
     from . import quick
     try:
         mark = ",".join("?" for _ in media_ids)
@@ -156,7 +110,7 @@ def _after_retry(conn, media_ids: list[int]) -> None:
         dmark = ",".join("?" for _ in done)
         conn.execute(f"UPDATE media SET purpose='log' WHERE id IN ({dmark}) AND purpose='safety' AND substr(original_name,1,3)='扫码_'", list(done))
     except Exception:  # noqa: BLE001
-        log.exception("补跑后处理失败")
+        log.exception("重新识别后处理失败")
 
 
 def safety_rectify(conn, finding_id: int, user: dict, media_id: int) -> dict:

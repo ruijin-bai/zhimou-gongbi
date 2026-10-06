@@ -383,49 +383,18 @@ def clock(monkeypatch):
     return set_
 
 
-def test_auto_retry_fixes_failed_photo_idempotently(env, clock):
-    conn, mid, up = _failed_photo(env, (1, 2, 3))
-    assert site_agents.retry_failed_scans(conn, env["project_id"], now=clock(up + timedelta(minutes=2)))["tried"] == 0  # 还没到补跑时间
-    r = site_agents.retry_failed_scans(conn, env["project_id"], now=clock(up + timedelta(minutes=11)))
-    assert r["tried"] == 1 and r["fixed"] == 1 and _status(conn, mid) in ("hazard", "clear")
-    n_find = dbmod.one(conn, "SELECT COUNT(*) n FROM findings WHERE ref_type='media' AND ref_id=?", (mid,))["n"]
-    again = site_agents.retry_failed_scans(conn, env["project_id"], now=clock(up + timedelta(hours=5)))  # 已成功，不再补跑、不重复派单
-    assert again["tried"] == 0
-    assert dbmod.one(conn, "SELECT COUNT(*) n FROM findings WHERE ref_type='media' AND ref_id=?", (mid,))["n"] == n_find
-    conn.close()
-
-
-def test_auto_retry_is_capped_and_keeps_failed_status(env, monkeypatch, clock):
-    def boom(*a, **k):
-        raise client.AIError("模拟：交融不可用", "net")
-
-    monkeypatch.setattr(site_agents, "call_json", boom)
-    conn, mid, up = _failed_photo(env, (4, 5, 6))
-    t = up
-    for gap in site_agents.AUTO_RETRY_GAP_MIN:  # 三次补跑，间隔逐次拉长
-        assert site_agents.retry_failed_scans(conn, env["project_id"], now=clock(t + timedelta(minutes=gap - 1)))["tried"] == 0
-        t = t + timedelta(minutes=gap + 1)
-        assert site_agents.retry_failed_scans(conn, env["project_id"], now=clock(t))["tried"] == 1
-    last = site_agents.retry_failed_scans(conn, env["project_id"], now=clock(t + timedelta(days=1)))
-    assert last["tried"] == 0 and last["exhausted"] == 1
-    assert _status(conn, mid) == "failed"  # 如实保留“识别失败”，人工“重新识别”入口仍可用
-    assert dbmod.one(conn, "SELECT COUNT(*) n FROM events WHERE kind='safety.retry' AND ref_id=?", (mid,))["n"] == 3
-    monkeypatch.undo()
-    res = site_agents.safety_scan(conn, [mid], None)  # 人工重试（/api/safety/rescan 同一入口）仍然可用
+def test_failed_photo_is_not_auto_retried_and_manual_rescan_fixes_it(env):
+    from app import main as app_main
+    conn, mid, _ = _failed_photo(env, (1, 2, 3))
+    app_main._ai_retries()  # 定时任务不再补跑照片识别
+    assert _status(conn, mid) == "failed"
+    assert dbmod.one(conn, "SELECT COUNT(*) n FROM events WHERE kind='safety.retry'")["n"] == 0
+    res = site_agents.safety_scan(conn, [mid], None)  # 人工“重新识别”（/api/safety/rescan 同一入口）
+    site_agents.after_rescan(conn, [mid])
     assert res["ok"] == 1 and _status(conn, mid) in ("hazard", "clear")
-    conn.close()
-
-
-def test_auto_retry_skips_when_ai_paused_and_picks_up_stale_pending(env, monkeypatch, clock):
-    conn, mid, up = _failed_photo(env, (7, 8, 9))
-    monkeypatch.setattr(site_agents, "_ai_ready", lambda: False)
-    r = site_agents.retry_failed_scans(conn, env["project_id"], now=clock(up + timedelta(hours=1)))
-    assert r["tried"] == 0 and r["skipped"] and dbmod.one(conn, "SELECT COUNT(*) n FROM events WHERE kind='safety.retry'")["n"] == 0  # 暂停时不记次数
-    monkeypatch.undo()
-    conn.execute("UPDATE media SET safety_status='pending' WHERE id=?", (mid,))
-    assert site_agents.retry_failed_scans(conn, env["project_id"], now=clock(up + timedelta(minutes=5)))["tried"] == 0  # 可能正在后台识别
-    assert site_agents.retry_failed_scans(conn, env["project_id"], now=clock(up + timedelta(minutes=45)))["tried"] == 1  # 后台任务丢了（如重启）
-    assert _status(conn, mid) in ("hazard", "clear")
+    n_find = dbmod.one(conn, "SELECT COUNT(*) n FROM findings WHERE ref_type='media' AND ref_id=?", (mid,))["n"]
+    site_agents.safety_scan(conn, [mid], None)  # 再点一次不重复派单
+    assert dbmod.one(conn, "SELECT COUNT(*) n FROM findings WHERE ref_type='media' AND ref_id=?", (mid,))["n"] == n_find
     conn.close()
 
 
