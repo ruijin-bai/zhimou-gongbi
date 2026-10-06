@@ -2,7 +2,7 @@
 const { createApp, reactive, ref, computed, onMounted, onUnmounted, watch, nextTick } = Vue;
 
 // ---------------------------------------------------------------------------- 基础
-const store = reactive({ me: null, route: { name: "", params: {} }, toast: null, viewer: null });
+const store = reactive({ me: null, route: { name: "", params: {} }, toast: null, viewer: null, findingAgent: "", cam: null });
 
 function toast(msg, err = false) {
   store.toast = { msg, err };
@@ -11,10 +11,25 @@ function toast(msg, err = false) {
 }
 
 async function api(method, url, body, opts = {}) {
+  // 弱网暂存钩子 window.__zbOffline（x_quick.js 提供，可选）：在线时不改变行为，只做两件事——
+  // pre：随手记走带 client_id 的幂等接口（防重复），或引用了暂存照片时直接入队；err：网络层失败（fetch 抛 TypeError）时入队并返回伪响应。
+  const off = !opts.noQueue && typeof window.__zbOffline === "function" ? window.__zbOffline : null;
+  if (off) {
+    const pre = await off("pre", method, url, body);
+    if (pre && pre.data !== undefined) return pre.data;
+    if (pre && pre.url) { url = pre.url; body = pre.body; }
+  }
   const init = { method, headers: { "x-zb": "1" }, credentials: "same-origin" };
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined) { init.body = JSON.stringify(body); init.headers["Content-Type"] = "application/json"; }
-  const res = await fetch(url, init);
+  let res;
+  try { res = await fetch(url, init); }
+  catch (err) {
+    if (!(err instanceof TypeError)) throw err;
+    const q = off ? await off("err", method, url, body) : null;
+    if (q && q.data !== undefined) return q.data;
+    const e = new Error("网络不可用，请检查网络后重试"); e.offline = true; throw e;
+  }
   if (res.status === 401 && !opts.quiet) { store.me = null; go("login"); throw new Error("请先登录"); }
   if (opts.raw) return res;
   let data = null;
@@ -30,6 +45,36 @@ const GET = (u, o) => api("GET", u, undefined, o);
 const POST = (u, b, o) => api("POST", u, b === undefined ? {} : b, o);
 const PUT = (u, b) => api("PUT", u, b);
 const DEL = (u) => api("DELETE", u);
+
+// ---------------------------------------------------------------------------- 扩展点（x_*.js 各自注册，不改主文件）
+// EXT.route("name", 组件)            新页面，哈希路由 #/name
+// EXT.nav(角色, [键,图标,名称], {group:0, tab:true, after:"circle"})  侧栏入口（tab:true 同时进手机底栏）
+// EXT.slot("top:work", 组件)         在某页面顶部/底部插入组件：top:<路由名> / bottom:<路由名>；"askbar" 问工笔条旁；"global" 全局常驻
+// EXT.alias("name", "导航高亮的路由")  子页面归属哪个导航项
+const EXT = {
+  routes: {}, slots: {}, aliases: {}, navs: [],
+  route(name, comp) { this.routes[name] = comp; },
+  slot(name, comp) { (this.slots[name] = this.slots[name] || []).push(comp); },
+  alias(name, to) { this.aliases[name] = to; },
+  nav(role, item, o = {}) { this.navs.push({ role, item, o }); },
+  applyNav(NAV, TABS) {
+    for (const { role, item, o } of this.navs) {
+      const roles = role === "*" ? Object.keys(NAV) : [].concat(role);
+      for (const r of roles) {
+        if (!NAV[r]) continue;
+        const g = NAV[r][o.group || 0] || NAV[r][0];
+        const i = o.after ? g.items.findIndex((n) => n[0] === o.after) : -1;
+        g.items.splice(i >= 0 ? i + 1 : g.items.length, 0, item);
+        if (o.tab && TABS[r]) { const j = o.after ? TABS[r].indexOf(o.after) : -1; TABS[r].splice(j >= 0 ? j + 1 : TABS[r].length, 0, item[0]); }
+      }
+    }
+  },
+};
+const ExtSlot = {
+  props: ["name"],
+  template: `<component v-for="(c, i) in list" :is="c" :key="name + i"></component>`,
+  computed: { list() { return EXT.slots[this.name] || []; } },
+};
 
 function go(name, params = {}) {
   const q = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
@@ -101,12 +146,12 @@ const LevelChip = { props: ["level"], template: `<span :class="['chip', level]">
 // ---------------------------------------------------------------------------- 登录
 const Login = {
   template: `<div class="login-wrap"><form class="login" @submit.prevent="submit">
-    <h1>智眸·工笔</h1><div class="sub">分包现场记录 · 港湾协同管控 · 一线说一句拍一张</div>
+    <h1>智眸·工笔</h1><div class="sub">分包现场记录 · 港湾协同管控</div>
     <div class="field"><label class="f">账号</label><input class="in" v-model.trim="u" autocomplete="username" autofocus></div>
     <div class="field"><label class="f">密码</label><input class="in" type="password" v-model="p" autocomplete="current-password"></div>
-    <button class="btn primary big block mt2" :disabled="busy">{{ busy ? '登录中…' : '登录' }}</button>
+    <button class="btn primary big block mt2" :disabled="busy">{{ busy ? '登录中' : '登录' }}</button>
     <div v-if="dev.length" class="mt2 devbox">
-      <div class="tiny muted" style="margin-bottom:8px">开发态一键登录：点角色直接进入（服务端 ZB_DEV_LOGIN=1 时显示）</div>
+      <div class="tiny muted" style="margin-bottom:8px">开发态快捷登录（ZB_DEV_LOGIN=1）</div>
       <div v-for="g in devGroups" :key="g.org" class="devgrp"><div class="tiny muted">{{ ORG_NAME[g.org] }}</div>
         <div class="row wrap" style="gap:6px"><button type="button" :class="['btn', 'rolebtn', 'r-' + a.role]" v-for="a in g.items" :key="a.id" :disabled="busy" @click="quick(a)"
           :title="a.username + (a.company ? ' · ' + a.company : '')"><b>{{ a.role_name }}</b><span class="tiny muted">{{ a.name }}</span></button></div></div></div>
@@ -156,64 +201,98 @@ const probClass = (p) => (p === null || p === undefined ? "" : p >= 0.8 ? "green
 const probText = (p) => (p === null || p === undefined ? "—" : `${Math.round(p * 100)}%`);
 const LEVEL_F = { high: "red", medium: "orange", low: "yellow", info: "blue" };
 
-// ---------------------------------------------------------------------------- 图表（内联 SVG，带悬停提示）
+// ---------------------------------------------------------------------------- 图表（内联 SVG：按实际宽度绘制；柱=实际，虚线=计划；颜色由 CSS 变量 --bc-* 控制）
 const BarChart = {
-  props: { items: Array, height: { type: Number, default: 160 }, fmt: { type: Function, default: (v) => fmtN(v) }, dark: Boolean, target: String },
-  template: `<div class="chart" style="position:relative">
-    <svg :viewBox="'0 0 ' + W + ' ' + height" width="100%" :height="height" preserveAspectRatio="none" @mouseleave="hover = -1">
-      <line :x1="0" :x2="W" :y1="base" :y2="base" :stroke="dark ? '#3a4656' : '#d9dee5'" stroke-width="1"/>
-      <g v-for="(it, i) in items" :key="i">
-        <rect :x="x(i)" :y="0" :width="bw + gap" :height="height" fill="transparent" @mouseenter="hover = i"/>
-        <path v-if="it.value" :d="barPath(i, it.value)" :fill="it.muted ? (dark ? '#4b5a6c' : '#b8c7d9') : (dark ? '#3987e5' : '#2a78d6')" :opacity="hover === -1 || hover === i ? 1 : .55"/>
-        <line v-if="it.target" :x1="x(i) - 2" :x2="x(i) + bw + 2" :y1="y(it.target)" :y2="y(it.target)" :stroke="dark ? '#e6e9ee' : '#18212f'" stroke-width="2"/>
-      </g>
-    </svg>
-    <div class="row between tiny muted" style="margin-top:2px"><span>{{ items.length ? items[0].label : '' }}</span><span>{{ items.length ? items[items.length - 1].label : '' }}</span></div>
-    <div v-if="hover >= 0 && items[hover]" class="tip" :style="{left: Math.min(78, hover / Math.max(1, items.length) * 100) + '%'}">
-      <b>{{ items[hover].label }}</b><div>{{ items[hover].name || '实际' }}：{{ items[hover].value === null || items[hover].value === undefined ? '无数据' : fmt(items[hover].value) }}</div>
-      <div v-if="items[hover].target">{{ target || '计划' }}：{{ fmt(items[hover].target) }}</div></div>
+  props: { items: Array, height: { type: Number, default: 180 }, fmt: { type: Function, default: (v) => fmtN(v) }, dark: Boolean, target: String, actual: String },
+  template: `<div class="bc" ref="box">
+    <div class="bc-legend"><span><i class="k bar"></i>{{ actual || '实际' }}</span><span><i class="k line"></i>{{ target || '计划' }}</span></div>
+    <div class="bc-wrap" :style="{ height: height + 'px' }" @mouseleave="hover = -1">
+      <svg :width="w" :height="height" role="img">
+        <g class="bc-grid"><template v-for="t in ticks" :key="t.v">
+          <line :x1="padL" :x2="w - padR" :y1="t.y" :y2="t.y" :class="t.v ? 'g' : 'base'"/>
+          <text :x="padL - 8" :y="t.y + 4" text-anchor="end">{{ axis(t.v) }}</text></template></g>
+        <g v-for="(it, i) in items" :key="i">
+          <rect v-if="hover === i" :x="slotX(i)" :y="padT" :width="slot" :height="plotH" class="bc-hl"/>
+          <path v-if="it.value" :d="barPath(i, it.value)" :class="['bc-bar', it.muted ? 'muted' : '']"/>
+          <text v-if="showLabel(i)" :x="slotX(i) + slot / 2" :y="height - 6" text-anchor="middle" class="bc-x">{{ it.label }}</text>
+          <rect :x="slotX(i)" :y="0" :width="slot" :height="height" fill="transparent" @mouseenter="hover = i" @click="hover = i"/>
+        </g>
+        <polyline v-if="plan.length > 1" :points="plan.map((p) => p.join(',')).join(' ')" class="bc-plan"/>
+        <circle v-for="(p, i) in plan" :key="'p' + i" :cx="p[0]" :cy="p[1]" r="2.5" class="bc-pt"/>
+      </svg>
+      <div v-if="hover >= 0 && items[hover]" class="bc-tip" :style="tipStyle">
+        <b>{{ items[hover].label }}</b>
+        <div><span>{{ items[hover].name || actual || '实际' }}</span>{{ items[hover].value === null || items[hover].value === undefined ? '无数据' : fmt(items[hover].value) }}</div>
+        <div v-if="items[hover].target"><span>{{ target || '计划' }}</span>{{ fmt(items[hover].target) }}</div>
+        <div v-if="items[hover].target && items[hover].value" class="rate"><span>完成率</span>{{ Math.round(items[hover].value / items[hover].target * 100) }}%</div>
+      </div>
+    </div>
   </div>`,
-  data: () => ({ hover: -1, W: 600 }),
+  data: () => ({ hover: -1, w: 600, padL: 46, padR: 8, padT: 10 }),
   computed: {
-    max() { return Math.max(1, ...this.items.map((i) => Math.max(i.value || 0, i.target || 0))) * 1.08; },
-    base() { return this.height - 1; },
-    gap() { return 2; },
-    bw() { return Math.max(2, this.W / Math.max(1, this.items.length) - this.gap); },
+    padB() { return 22; },
+    plotW() { return Math.max(40, this.w - this.padL - this.padR); },
+    plotH() { return this.height - this.padT - this.padB; },
+    slot() { return this.plotW / Math.max(1, this.items.length); },
+    bw() { return Math.min(26, Math.max(3, this.slot * 0.56)); },
+    step() { return Math.max(1, Math.ceil(this.items.length / Math.max(1, Math.floor(this.plotW / 58)))); },
+    max() {
+      const m = Math.max(1, ...this.items.map((i) => Math.max(i.value || 0, i.target || 0)));
+      const raw = m / 3, p = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / p;
+      return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p * 3;
+    },
+    ticks() { return [0, 1, 2, 3].map((k) => ({ v: this.max / 3 * k, y: this.y(this.max / 3 * k) })); },
+    plan() { return this.items.map((it, i) => (it.target ? [this.slotX(i) + this.slot / 2, this.y(it.target)] : null)).filter(Boolean); },
+    tipStyle() {
+      const cx = this.slotX(this.hover) + this.slot / 2, flip = cx > this.w * 0.62;
+      return flip ? { right: Math.max(0, this.w - cx + 10) + "px", top: "4px" } : { left: cx + 10 + "px", top: "4px" };
+    },
   },
+  mounted() {
+    const el = this.$refs.box, set = () => { if (el && el.clientWidth) this.w = el.clientWidth; };
+    set();
+    if (window.ResizeObserver) { this._ro = new ResizeObserver(set); this._ro.observe(el); }
+  },
+  beforeUnmount() { if (this._ro) this._ro.disconnect(); },
   methods: {
-    x(i) { return i * (this.bw + this.gap); },
-    y(v) { return this.base - (v / this.max) * (this.height - 6); },
+    axis(v) { return v ? money(v, "").replace(/\.0+(?=[万亿]|$)/, "") : "0"; },
+    slotX(i) { return this.padL + i * this.slot; },
+    y(v) { return this.padT + this.plotH - (v / this.max) * this.plotH; },
+    showLabel(i) { return (this.items.length - 1 - i) % this.step === 0; },
     barPath(i, v) {
-      const x = this.x(i), w = this.bw, y = this.y(v), r = Math.min(4, w / 2, this.base - y);
-      return `M${x},${this.base} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${this.base} Z`;
+      const x = this.slotX(i) + (this.slot - this.bw) / 2, w = this.bw, base = this.padT + this.plotH, y = this.y(v), r = Math.min(3, w / 2, base - y);
+      return `M${x},${base} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${base} Z`;
     },
   },
 };
 
-const SimBanner = { template: `<div class="banner warn" v-if="isSim()">仿真项目：以下为按真实周产值记录生成的仿真数据，仅用于演示，不计入应用成效。</div>`, methods: { isSim } };
+const SimBanner = { template: `<div class="banner warn" v-if="isSim()">仿真数据，仅用于演示，不计入应用成效。</div>`, methods: { isSim } };
 
 // ---------------------------------------------------------------------------- 语音输入（交融 ASR，降级为输入法语音）
 const VoiceButton = {
   emits: ["text"],
-  template: `<div class="voice">
-    <button type="button" :class="['mic', rec ? 'on' : '', busy ? 'busy' : '']" @click="toggle" :disabled="busy">
-      <span class="mic-i">{{ busy ? '…' : rec ? '■' : '🎙' }}</span></button>
-    <div class="small">{{ hint }}</div>
+  props: ["big"],
+  template: `<div :class="['voice', big ? 'big' : '']">
+    <button type="button" :class="['mic', rec ? 'on' : '', busy ? 'busy' : '']" :title="hint" @click="toggle" :disabled="busy">
+      <svg v-if="!rec && !busy" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      <span class="mic-i" v-else>{{ busy ? '…' : '■' }}</span><span class="mic-t">{{ label }}</span></button>
+    <div class="small muted" v-if="big">{{ hint }}</div>
     <input ref="file" type="file" accept="audio/*" capture hidden @change="pick"></div>`,
   data: () => ({ rec: null, chunks: [], busy: false, sec: 0, t: null }),
   computed: {
+    label() { return this.busy ? "转写中" : this.rec ? `停止 ${this.sec}s` : "语音"; },
     can() { return window.isSecureContext && navigator.mediaDevices && window.MediaRecorder; },
     asr() { return store.me && store.me.ai && store.me.ai.asr; },
     hint() {
-      if (!this.asr) return "可点输入框，用手机输入法的话筒说话";
-      if (this.busy) return "交融正在转写…";
-      if (this.rec) return `正在录音 ${this.sec}s，再点一下结束`;
-      return this.can ? "点一下开始说，说完再点一下" : "点一下录音（系统录音机）";
+      if (!this.asr) return "可使用输入法语音输入";
+      if (this.busy) return "转写中";
+      if (this.rec) return `录音中 ${this.sec}s，点击结束`;
+      return this.can ? "点击开始录音" : "点击录音（系统录音机）";
     },
   },
   methods: {
     async toggle() {
-      if (!this.asr) { toast("未配置交融语音识别模型：请点输入框，用输入法语音"); return; }
+      if (!this.asr) { toast("未配置语音识别模型，请使用输入法语音"); return; }
       if (!this.can) { this.$refs.file.click(); return; }
       if (this.rec) { this.rec.stop(); return; }
       try {

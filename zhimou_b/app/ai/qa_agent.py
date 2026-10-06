@@ -17,7 +17,7 @@ PLAN_SYSTEM = """你是施工项目数据检索规划器。把用户问题转换
 今天是{today}。“上周”“本月”“最近”等请换算成具体日期。关键词取问题中的部位、工序、材料、设备、问题类型等名词。"""
 
 ANSWER_SYSTEM = """你是施工项目助理“工笔”。只依据【检索结果】回答用户问题：
-1. 每个事实后用方括号标注出处：日志[L编号]、预警[W编号]、P6作业[作业代码]。
+1. 每个事实后用方括号标注出处：日志[L编号]、预警[W编号]、P6作业[作业代码]、整改/问题台账[F编号]、周月报[R编号]；没有编号的事实按其行首标签标注，如[产值]、[简报]。
 2. 检索结果不足以回答时，明确说“现有记录中没有找到……”，并建议需要补充什么记录，不要猜测。
 3. 回答简洁，先给结论再列依据。只输出JSON：{"answer":"回答正文","refs":["L12","W3","A1010"]}"""
 
@@ -65,7 +65,7 @@ def mock_plan(question: str, acts: list[dict]) -> dict:
 
 
 def mock_answer(question: str, facts_text: str) -> dict:
-    refs = list(dict.fromkeys(re.findall(r"\[(L\d+|W\d+|[A-Z]+\d+)\]", facts_text)))[:6]
+    refs = list(dict.fromkeys(re.findall(r"\[(L\d+|W\d+|F\d+|R\d+|[A-Z]+\d+)\]", facts_text)))[:6]
     if not refs:
         return {"answer": "（离线模拟）现有记录中没有找到与该问题相关的内容。", "refs": []}
     return {"answer": "（离线模拟）检索到以下相关记录：" + "、".join(f"[{r}]" for r in refs), "refs": refs}

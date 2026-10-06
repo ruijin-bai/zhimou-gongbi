@@ -26,6 +26,7 @@ from .roles import ROLES
 from .security import hash_password, issue_token, read_token, verify_password
 from .services import alerts as alert_svc
 from .services import brief as brief_svc
+from .services import feed as feed_svc
 from .services import findings as find_svc
 from .services import output as output_svc
 from .services import progress_agent
@@ -347,15 +348,18 @@ def _safety_bg(media_ids: list[int], user_id: int) -> None:
 
 @app.post("/api/media")
 def upload_media(bg: BackgroundTasks, files: list[UploadFile] = File(...), log_id: int | None = Form(None), purpose: str = Form("log"),
-                 user=Depends(current_user), conn=Depends(db)):
+                 taken_at: list[str] = Form([]), geo_lat: list[str] = Form([]), geo_lon: list[str] = Form([]), geo_acc: list[str] = Form([]),
+                 place: list[str] = Form([]), user=Depends(current_user), conn=Depends(db)):
     if len(files) > 20:
         raise HTTPException(400, "一次最多上传20张")
     lg = _log_or_404(conn, log_id, user) if log_id else None
     out = []
-    for f in files:
+    for i, f in enumerate(files):
         raw = f.file.read(media_svc.MAX_UPLOAD + 1)
         try:
-            m = media_svc.save_photo(conn, user["project_id"], user["id"], f.filename or "", raw, purpose)
+            m = media_svc.save_photo(conn, user["project_id"], user["id"], f.filename or "", raw, purpose,
+                                     taken_hint=taken_at[i] if i < len(taken_at) else None,
+                                     geo=media_svc.parse_geo(*(v[i] if i < len(v) else None for v in (geo_lat, geo_lon, geo_acc, place))))
         except media_svc.MediaError as exc:
             raise HTTPException(400, f"{f.filename}: {exc}") from None
         if lg:
@@ -372,7 +376,8 @@ def _media_file(conn, mid: int, user: dict, field: str):
     m = one(conn, "SELECT * FROM media WHERE id=? AND project_id=?", (mid, user["project_id"]))
     if not m:
         raise HTTPException(404, "照片不存在")
-    if roles_mod.is_sub(user["role"]) and not role_views.in_scope(conn, user, m["uploader_id"]):
+    # 分包单位可看本人/本单位范围的照片，以及现场圈里同单位同事发布的照片
+    if roles_mod.is_sub(user["role"]) and not role_views.in_scope(conn, user, m["uploader_id"]) and not feed_svc.can_see_author(conn, user, m["uploader_id"]):
         raise HTTPException(403, "无权查看")
     path = (settings.media_dir / m[field]).resolve()
     if settings.media_dir.resolve() not in path.parents or not path.is_file():
@@ -872,12 +877,13 @@ def report_docx(rid: int, user=Depends(viewer), conn=Depends(db)):
 
 class AskIn(BaseModel):
     question: str
+    agent: str | None = None
 
 
 @app.post("/api/ask")
 def ask(body: AskIn, user=Depends(viewer), conn=Depends(db)):
     t0 = time.monotonic()
-    res = qa_svc.ask(conn, user, body.question)
+    res = qa_svc.ask(conn, user, body.question, body.agent)
     event(conn, "qa.ask", project_id=user["project_id"], user_id=user["id"], value=round(time.monotonic() - t0, 1))
     return res
 
@@ -1160,7 +1166,8 @@ def tech_home(user=Depends(current_user), conn=Depends(db)):
     prev_ws = (date.fromisoformat(ws) - timedelta(days=7)).isoformat()
     prev = one(conn, "SELECT id, status FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND mode='ai' AND period='week'",
                (user["project_id"], user["id"], prev_ws))
-    notes = [{"id": n["id"], "time": n["created_at"][11:16], "text": n["text"], "media": loads(n["media_json"], []), "source": n["source"]}
+    notes = [{"id": n["id"], "time": n["created_at"][11:16], "text": n["text"], "media": loads(n["media_json"], []), "source": n["source"],
+              "geo": media_svc.geo_of(n)}
              for n in log_svc.notes_of(conn, user["project_id"], user["id"], today)]
     tasks = find_svc.list_for(conn, user["project_id"], status="active", assignee_id=user["id"], limit=50)
     return {"today": today, "notes": notes, "day_log": day_log, "week": {"id": wk["id"], "status": wk["status"], "start": ws, "end": we,
@@ -1174,6 +1181,10 @@ class NoteIn(BaseModel):
     media_ids: list[int] = []
     seconds: float | None = None
     source: str = "text"
+    lat: float | None = None
+    lon: float | None = None
+    acc: float | None = None
+    place: str = Field("", max_length=60)
 
 
 def _organize_bg(user_id: int, day: str) -> None:
@@ -1194,10 +1205,12 @@ def _organize_bg(user_id: int, day: str) -> None:
 def add_note(body: NoteIn, bg: BackgroundTasks, user=Depends(current_user), conn=Depends(db)):
     if user["role"] != "tech":
         raise HTTPException(403, "仅技术员记录随手记")
-    n = log_svc.add_note(conn, user, body.text, body.media_ids, body.seconds, body.source)
+    n = log_svc.add_note(conn, user, body.text, body.media_ids, body.seconds, body.source,
+                         geo=media_svc.parse_geo(body.lat, body.lon, body.acc, body.place))
     # 每条随手记后后台更新当日日志（同一天多条时只按最新内容整理）
     bg.add_task(_organize_bg, user["id"], n["note_date"])
-    return {"id": n["id"], "time": n["created_at"][11:16], "text": n["text"], "media": loads(n["media_json"], []), "source": n["source"]}
+    return {"id": n["id"], "time": n["created_at"][11:16], "text": n["text"], "media": loads(n["media_json"], []), "source": n["source"],
+            "geo": media_svc.geo_of(n)}
 
 
 @app.delete("/api/notes/{nid}")
@@ -1310,6 +1323,15 @@ class NudgeIn(BaseModel):
     text: str = Field("", max_length=200)
 
 
+class FeedLikeIn(BaseModel):
+    key: str = Field(max_length=40)
+
+
+class FeedCommentIn(BaseModel):
+    key: str = Field(max_length=40)
+    text: str = Field(max_length=400)
+
+
 def _guard(fn, *a):
     try:
         return fn(*a)
@@ -1340,6 +1362,38 @@ def assignees(user=Depends(current_user), conn=Depends(db)):
     return [{"id": r["id"], "name": r["name"], "role_name": roles_mod.role_name(r["role"]),
              "company": role_views.company_label(r["company"]) if roles_mod.is_sub(r["role"]) else "港湾"}
             for r in rows if ids is None or r["id"] in ids]
+
+
+# ----------------------------------------------------------------------------- 现场圈
+
+def _feed_writer(user: dict) -> None:
+    if user["role"] in ("admin", "leader"):
+        raise HTTPException(403, "当前角色只能查看现场动态" if user["role"] == "leader" else "系统管理员不参与现场动态")
+
+
+@app.get("/api/feed")
+def get_feed(before: str | None = None, limit: int = 20, mine: int = 0, user=Depends(current_user), conn=Depends(db)):
+    if user["role"] == "admin":
+        raise HTTPException(403, "系统管理员不参与现场动态")
+    return feed_svc.feed(conn, user, before, limit, bool(mine))
+
+
+@app.post("/api/feed/like")
+def feed_like(body: FeedLikeIn, user=Depends(current_user), conn=Depends(db)):
+    _feed_writer(user)
+    return feed_svc.toggle_like(conn, user, body.key)
+
+
+@app.post("/api/feed/comments")
+def feed_comment(body: FeedCommentIn, user=Depends(current_user), conn=Depends(db)):
+    _feed_writer(user)
+    return feed_svc.add_comment(conn, user, body.key, body.text)
+
+
+@app.delete("/api/feed/comments/{cid}")
+def feed_comment_del(cid: int, user=Depends(current_user), conn=Depends(db)):
+    _guard(feed_svc.delete_comment, conn, user, cid)
+    return {"ok": True}
 
 
 # ----------------------------------------------------------------------------- 定时判定 + 静态页
@@ -1379,6 +1433,21 @@ def _daily_agents(project_id: int) -> None:
         conn.close()
 
 
+def _due_reminders(project_id: int) -> None:
+    """早 8 点后：放行清单（临近开工缺项）与材料/砼（试块到期、复试、方量疑点）的到期提醒；各自幂等。"""
+    from .services import gate as gate_svc
+    from .services import tickets as ticket_svc
+    conn = connect()
+    try:
+        for name, fn in (("放行清单", gate_svc.notify_due), ("材料与砼", ticket_svc.notify_due)):
+            try:
+                fn(conn, project_id)
+            except Exception:  # noqa: BLE001
+                log.exception("%s提醒失败", name)
+    finally:
+        conn.close()
+
+
 def _scheduler() -> None:
     """每天 7 点后对每个项目自动判定一次（服务常驻即生效）。"""
     while True:
@@ -1394,6 +1463,10 @@ def _scheduler() -> None:
                             event(conn, "detect.daily", project_id=p["id"])
                             _detect_bg(p["id"], None)
                             _daily_agents(p["id"])
+                        if now.hour >= 8 and not one(conn, "SELECT 1 FROM events WHERE project_id=? AND kind='due.remind' AND substr(created_at,1,10)=?",
+                                                     (p["id"], now.date().isoformat())):
+                            event(conn, "due.remind", project_id=p["id"])
+                            _due_reminders(p["id"])
                         if now.hour >= 20 and not one(conn, "SELECT 1 FROM events WHERE project_id=? AND kind='evening' AND substr(created_at,1,10)=?",
                                                       (p["id"], now.date().isoformat())):
                             event(conn, "evening", project_id=p["id"])
@@ -1405,7 +1478,19 @@ def _scheduler() -> None:
         time.sleep(600)
 
 
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
+from . import routers as _routers  # noqa: E402
+
+_routers.load(app)  # 自动挂接 app/routers/*.py
+class _RevalidatedStatic(StaticFiles):
+    """静态资源每次按 ETag 校验（未改动返回 304），避免浏览器启发式缓存导致更新后仍显示旧版本。"""
+
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
+app.mount("/static", _RevalidatedStatic(directory=STATIC), name="static")
 
 
 @app.get("/")

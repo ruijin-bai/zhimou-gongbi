@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 
 from .. import roles as R
 from ..ai import log_agent
+from ..ai import pool as ai_pool
 from ..ai.client import AIError, call_json
 from ..config import settings
 from ..db import all_, audit, dumps, event, insert, loads, now_iso, one, tx
@@ -135,7 +136,7 @@ def _context(conn, log: dict, author: dict) -> dict:
         "log_date": log["log_date"], "project_name": project["name"] if project else "", "author": author["name"],
         "scope": author.get("wbs_scope", ""), "weather": log["weather"], "voice_text": log["voice_text"],
         "photos": [{"ref": f"P{i + 1}", "id": m["id"], "taken_at": m["taken_at"], "ai_file": m["ai_file"]}
-                   for i, m in enumerate(photos[: settings.ai_max_images])],
+                   for i, m in enumerate(photos[: ai_pool.max_images()])],
         "activities": window, "all_codes": {a["code"]: a for a in acts},
         "yesterday": summarize(loads(prev["content_json"], {})) if prev else "",
         "yesterday_content": loads(prev["content_json"], {}) if prev else {},
@@ -441,20 +442,29 @@ def daily_log_required(conn, project_id: int) -> bool:
 
 # ----------------------------------------------------------------------------- 随手记
 
-def add_note(conn, user: dict, text: str, media_ids: list[int], seconds: float | None, source: str, note_date: str | None = None) -> dict:
+def add_note(conn, user: dict, text: str, media_ids: list[int], seconds: float | None, source: str, note_date: str | None = None,
+             geo: dict | None = None) -> dict:
     text = (text or "").strip()[:2000]
     media_ids = [int(m) for m in media_ids or []][:9]
     if not text and not media_ids:
         raise LogError("请说一句或拍一张")
+    photo_geo = None
     for mid in media_ids:
-        m = one(conn, "SELECT uploader_id FROM media WHERE id=? AND project_id=?", (mid, user["project_id"]))
+        m = one(conn, "SELECT uploader_id, geo_lat, geo_lon, geo_acc, geo_place FROM media WHERE id=? AND project_id=?", (mid, user["project_id"]))
         if not m or m["uploader_id"] != user["id"]:
             raise LogError("照片不存在或不属于你")
+        if photo_geo is None and m["geo_lat"] is not None:
+            photo_geo = {"lat": m["geo_lat"], "lon": m["geo_lon"], "acc": m["geo_acc"], "place": m["geo_place"]}
+    # 随手记自带定位优先；只有照片带定位时沿用照片的
+    if not geo or geo["lat"] is None:
+        geo = photo_geo or geo
     d = note_date or _today()
     date.fromisoformat(d)
     nid = insert(conn, "notes", {"project_id": user["project_id"], "author_id": user["id"], "note_date": d, "text": text,
                                  "media_json": dumps(media_ids), "source": source if source in ("voice", "text", "photo") else "text",
-                                 "seconds": round(float(seconds), 1) if seconds and 0 < float(seconds) < 1800 else None, "created_at": now_iso()})
+                                 "seconds": round(float(seconds), 1) if seconds and 0 < float(seconds) < 1800 else None, "created_at": now_iso(),
+                                 "geo_lat": geo["lat"] if geo else None, "geo_lon": geo["lon"] if geo else None,
+                                 "geo_acc": geo["acc"] if geo else None, "geo_place": geo["place"] if geo else ""})
     event(conn, "note.add", project_id=user["project_id"], user_id=user["id"], ref_id=nid, value=seconds, data={"source": source})
     return one(conn, "SELECT * FROM notes WHERE id=?", (nid,))
 

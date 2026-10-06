@@ -10,44 +10,43 @@ const LogEditor = {
       <span class="chip" v-if="!editable">{{ log.author.name }}</span></div>
     <div class="row small muted" v-if="editable"><span>用时 {{ mmss(active) }}</span><span v-if="saving">保存中…</span><span v-else-if="dirty">未保存</span><span v-else>已保存</span></div>
   </div>
-  <div class="banner warn" v-if="log.mode === 'manual'">手工对照模式：不使用AI，按同一模板手工填写，系统只计时，用于与AI日志做同口径耗时对比。</div>
+  <div class="banner warn" v-if="log.mode === 'manual'">手工对照模式：不使用 AI，按同一模板填写，仅计时，用于与 AI 日志对比耗时。</div>
   <div class="banner warn" v-if="log.status === 'returned'">审核退回：{{ log.review_note }}</div>
-  <div class="banner warn" v-if="store.me.ai.provider === 'mock' && log.mode === 'ai'">当前为离线模拟模型，仅供开发测试，草稿不代表真实识别能力。</div>
+  <div class="banner warn" v-if="store.me.ai.provider === 'mock' && log.mode === 'ai'">当前为离线模拟模型，仅供测试，草稿不代表真实识别能力。</div>
 
   <div class="grid g2 stack">
     <div class="card" v-if="log.period !== 'week'">
       <div class="row between"><h2>现场照片 <span class="muted small">{{ log.photos.length }} 张</span></h2>
-        <span class="tiny muted">AI 最多读取前 8 张</span></div>
+        <span class="tiny muted">AI 读取前 8 张</span></div>
       <div class="photos mt">
         <div class="photo" v-for="(p, i) in log.photos" :key="p.id"><img :src="p.thumb" loading="lazy" @click="store.viewer = p.url">
           <span class="tag">P{{ i + 1 }}</span><button class="x" v-if="editable" @click="removePhoto(p)" title="移除">×</button>
           <span class="cap" v-if="caption(i)">{{ caption(i) }}</span></div>
-        <label class="photo add" v-if="editable"><span class="plus">＋</span><span>{{ uploading ? '上传中…' : '拍照/选图' }}</span>
-          <input type="file" accept="image/*" multiple hidden @change="upload"></label>
+        <div class="photo add" v-if="editable" @click="!uploading && upload()"><span class="plus"><ic n="plus"></ic></span><span>{{ uploading ? '上传中…' : '拍照' }}</span></div>
       </div>
-      <div class="field mt" v-if="editable && log.mode === 'ai'"><label class="f">口述（可用手机输入法的语音输入）</label>
-        <textarea class="in" rows="4" v-model="voice" @input="dirty = true; scheduleSave()" placeholder="例：3号墩承台钢筋绑扎完成约60%，钢筋工12人，汽车吊1台；钢筋还差8吨未到场；明天继续绑扎并支模。"></textarea></div>
+      <div class="field mt" v-if="editable && log.mode === 'ai'"><label class="f">口述记录</label>
+        <textarea class="in" rows="4" v-model="voice" @input="dirty = true; scheduleSave()" placeholder="示例：3号墩承台钢筋绑扎完成约60%，钢筋工12人，汽车吊1台；钢筋缺8吨；明日继续绑扎并支模。"></textarea></div>
       <div class="small mt pre" v-else-if="log.voice_text"><b>口述：</b>{{ log.voice_text }}</div>
       <div class="row mt">
-        <input class="in" style="max-width:220px" v-if="editable" v-model="weather" @input="dirty = true; scheduleSave()" placeholder="天气，如：晴 32℃">
+        <input class="in" style="max-width:220px" v-if="editable" v-model="weather" @input="dirty = true; scheduleSave()" placeholder="天气，如晴 32℃">
         <span class="small" v-else-if="log.weather">天气：{{ log.weather }}</span>
         <div class="grow"></div>
-        <button class="btn ai big" v-if="editable && log.mode === 'ai'" :disabled="drafting" @click="draft">{{ drafting ? 'AI 生成中…' : (log.has_ai_draft ? '重新生成' : 'AI 生成日志') }}</button>
+        <button class="btn ai big" v-if="editable && log.mode === 'ai'" :disabled="drafting" @click="draft">{{ drafting ? '生成中…' : (log.has_ai_draft ? '重新生成' : 'AI 生成日志') }}</button>
       </div>
     </div>
     <div class="col">
-      <div class="card thinking" v-if="drafting"><div class="spinner"></div><div><b>交融大模型正在联合理解 {{ log.photos.length }} 张照片、口述与 P6 计划…</b>
-        <div class="small muted">已用 {{ draftSec }} 秒，通常 15~60 秒</div></div></div>
+      <div class="card thinking" v-if="drafting"><div class="spinner"></div><div><b>正在分析 {{ log.photos.length }} 张照片、口述与 P6 计划</b>
+        <div class="small muted">已用 {{ draftSec }} 秒，通常 15–60 秒</div></div></div>
       <div :class="['checks', flags.length ? '' : 'ok']" v-if="log.has_ai_draft || log.status !== 'draft'">
-        <div class="row between"><b>{{ flags.length ? '规则提示 ' + flags.length + ' 处（仅供参考）' : '规则校验通过' }}</b>
+        <div class="row between"><b>{{ flags.length ? '规则提示 ' + flags.length + ' 处' : '规则校验通过' }}</b>
           <span class="tiny muted" v-if="log.ai_run">{{ log.ai_run.provider === 'mock' ? '模拟' : log.ai_run.model }} · {{ (log.ai_run.latency_ms / 1000).toFixed(1) }}s</span></div>
-        <div class="check" v-for="(c, i) in log.checks" :key="i"><span class="lv">{{ c.level === 'error' ? '⛔' : c.level === 'warn' ? '⚠️' : 'ℹ️' }}</span>
+        <div class="check" v-for="(c, i) in log.checks" :key="i"><span class="lv"><ic :n="c.level === 'error' ? 'ban' : c.level === 'warn' ? 'alert' : 'help'"></ic></span>
           <span><span class="muted small" v-if="secTitle(c.section)">[{{ secTitle(c.section) }}{{ c.index !== null && typeof c.index === 'number' ? ' 第' + (c.index + 1) + '条' : '' }}]</span> {{ c.message }}</span></div>
       </div>
       <div class="card" v-if="!log.has_ai_draft && log.mode === 'ai' && log.status === 'draft' && !drafting">
-        <h2>三步完成今日日志</h2>
-        <div class="small mt">① 上传今天的现场照片（多张）<br>② 口述关键数量、人员机械、问题和明日计划<br>③ 点 <b>AI 生成日志</b>，只核对标黄的地方后提交</div>
-        <div class="tiny muted mt">AI 会把内容挂接到 P6 作业，提交后进度自动回填并参与关键路径预警。</div>
+        <h2>今日日志流程</h2>
+        <div class="small mt">1. 上传现场照片<br>2. 口述工程量、人机、问题与次日计划<br>3. 生成日志，核对标黄项后提交</div>
+        <div class="tiny muted mt">内容挂接 P6 作业，提交后自动回填进度并参与关键路径预警。</div>
       </div>
       <div class="card" v-if="log.activities.length && editable">
         <div class="row between"><h3>今日相关 P6 作业</h3><span class="tiny muted">{{ log.activities.length }} 项</span></div>
@@ -64,8 +63,8 @@ const LogEditor = {
       <input class="in" v-if="editable" v-model="content.summary" @input="touch"><div v-else>{{ content.summary }}</div></div>
     <div class="sec" v-for="sec in SECTIONS" :key="sec.key">
       <div class="sec-h"><h3>{{ log.period === 'week' ? ({tomorrow: '下周计划', progress: '本周完成工程量（回填P6）', labor: '人员投入（日均）', machinery: '机械投入（日均）'}[sec.key] || sec.title) : sec.title }}</h3><span class="muted small">{{ (content[sec.key] || []).length }}</span><div class="grow"></div>
-        <button class="btn ghost sm" v-if="editable" @click="addRow(sec)">＋ 添加</button></div>
-      <div class="empty small" style="padding:6px" v-if="!(content[sec.key] || []).length">无</div>
+        <button class="btn ghost sm" v-if="editable" @click="addRow(sec)"><ic n="plus"></ic>添加</button></div>
+      <div class="empty small" style="padding:8px" v-if="!(content[sec.key] || []).length">无</div>
       <div v-for="(row, i) in content[sec.key]" :key="i" :class="['item', rowFlag(sec.key, i), editable ? 'edit' : '']">
         <template v-if="editable">
           <template v-for="c in sec.cols" :key="c.k">
@@ -78,7 +77,7 @@ const LogEditor = {
               :value="row[c.k]" @input="setCell(row, c, $event.target.value)" :inputmode="c.type === 'num' ? 'decimal' : 'text'">
           </template>
           <src-chips :sources="row.sources" :photos="log.photos"></src-chips>
-          <button class="btn ghost sm del" @click="delRow(sec, i)" title="删除">✕</button>
+          <button class="btn ghost sm del" @click="delRow(sec, i)" title="删除"><ic n="x"></ic></button>
         </template>
         <template v-else>
           <div class="grow small">
@@ -96,12 +95,12 @@ const LogEditor = {
     <a v-for="d in log.days" :key="d.date" :class="['chip', d.log_id ? STATUS_CHIP[d.status] || 'blue' : '']" @click="d.log_id && go('log', {id: d.log_id})">{{ d.date.slice(5) }} {{ d.log_id ? (STATUS[d.status] || '') : '无' }}{{ d.notes ? ' · ' + d.notes + '条' : '' }}</a></div></div>
   <div class="card mt" v-if="log.notes && log.notes.length"><h3>当日随手记原文</h3><div class="small" v-for="n in log.notes" :key="n.id">{{ n.time }} {{ n.text }}</div></div>
   <div class="grid g2 stack mt" v-if="!editable">
-    <div class="ai-box" v-if="log.dq"><div class="hd">🧾 数据审核Agent 预审 · {{ log.dq.score }} 分</div>
+    <div class="ai-box" v-if="log.dq"><div class="hd"><ic n="file"></ic>数据审核预审 · {{ log.dq.score }} 分</div>
       <span :class="['chip', {low: 'green', medium: 'orange', high: 'red'}[log.dq.risk]]">{{ {low: '低风险，可直接通过', medium: '有待核实项', high: '高风险'}[log.dq.risk] }}</span>
       <div class="small mt">{{ log.dq.summary }}</div><div class="small" v-for="(f, i) in log.dq.focus" :key="i">· 重点核实：{{ f }}</div>
       <div class="tiny muted mt" v-for="(c, i) in log.dq.checks" :key="'c' + i">[{{ c.source }}] {{ c.message }}</div></div>
     <div class="card" v-if="(log.hazards && log.hazards.length) || (log.qa && log.qa.length)">
-      <div v-if="log.hazards.length"><h3>🦺 照片隐患 {{ log.hazards.length }}</h3>
+      <div v-if="log.hazards.length"><h3><ic n="helmet"></ic>照片隐患 {{ log.hazards.length }}</h3>
         <div class="small" v-for="h in log.hazards" :key="h.id" style="cursor:pointer" @click="go('finding', {id: h.id})">{{ h.level_name }} · {{ h.title }}（{{ h.status_name }}）</div></div>
       <div v-if="log.qa.length" class="mt"><h3>AI 问答</h3><div class="small" v-for="(q, i) in log.qa" :key="i">问：{{ q.question }} <b>答：{{ q.answer || '未回答' }}</b></div></div></div>
   </div>
@@ -112,7 +111,7 @@ const LogEditor = {
   </div>
 
   <div class="bottom-bar" v-if="editable">
-    <span class="small muted grow">{{ flags.length ? '还有 ' + flags.length + ' 处需确认' : '可以提交' }}</span>
+    <span class="small muted grow">{{ flags.length ? '待确认 ' + flags.length + ' 处' : '可提交' }}</span>
     <button class="btn" @click="saveNow">保存</button>
     <button class="btn primary" :disabled="submitting || (!log.has_ai_draft && log.mode === 'ai')" @click="submit">{{ submitting ? '提交中…' : '确认提交' }}</button>
   </div>
@@ -174,14 +173,14 @@ const LogEditor = {
       } catch (e) { toast(e.message, true); if (e.status === 409) await this.load(); }
       finally { this.saving = false; }
     },
-    async upload(ev) {
-      const files = [...ev.target.files]; ev.target.value = "";
+    async upload() {
+      const files = await takePhotos();
       if (!files.length) return;
       this.uploading = true;
       try {
         for (let i = 0; i < files.length; i += 4) {
           const fd = new FormData(); fd.append("log_id", this.id);
-          files.slice(i, i + 4).forEach((f) => fd.append("files", f));
+          addPhotos(fd, files.slice(i, i + 4));
           await POST("/api/media", fd);
         }
         const l = await GET(`/api/logs/${this.id}`); this.log = { ...l, checks: this.log.checks };
@@ -189,21 +188,21 @@ const LogEditor = {
     },
     async removePhoto(p) { const l = await DEL(`/api/logs/${this.id}/photos/${p.id}`); this.log = { ...l, checks: this.log.checks }; },
     async draft() {
-      if (this.log.has_ai_draft && !confirm("重新生成会覆盖当前内容，确定吗？")) return;
+      if (this.log.has_ai_draft && !confirm("重新生成将覆盖当前内容，是否继续？")) return;
       await this.saveNow();
       this.drafting = true; this.draftSec = 0;
       const t = setInterval(() => this.draftSec++, 1000);
-      try { const l = await POST(`/api/logs/${this.id}/draft`, { voice_text: this.voice, weather: this.weather }); this.apply(l, true); toast("草稿已生成，请核对标黄处"); }
+      try { const l = await POST(`/api/logs/${this.id}/draft`, { voice_text: this.voice, weather: this.weather }); this.apply(l, true); toast("草稿已生成，请核对标黄项"); }
       catch (e) { toast(e.message, true); } finally { clearInterval(t); this.drafting = false; }
     },
     async submit() {
       const errs = this.log.checks.filter((c) => c.level === "error");
-      if (errs.length && !confirm(`还有 ${errs.length} 处错误提示，仍要提交吗？`)) return;
+      if (errs.length && !confirm(`存在 ${errs.length} 处错误提示，是否继续提交？`)) return;
       this.submitting = true;
       try {
         this.dirty = true; await this.saveNow();
         const l = await POST(`/api/logs/${this.id}/submit`, { version: this.log.version, active_seconds: this.active });
-        lsDel(`zb_active_${this.id}`); this.apply(l, true); toast("已提交，进度已回填 P6 作业");
+        lsDel(`zb_active_${this.id}`); this.apply(l, true); toast("已提交，进度已回填");
       } catch (e) { toast(e.message, true); } finally { this.submitting = false; }
     },
     async review(action) {
@@ -216,7 +215,7 @@ const LogEditor = {
 const TodayLog = {
   components: { LogEditor },
   props: ["mode"],
-  template: `<log-editor v-if="id" :id="id" :key="id"></log-editor><div v-else class="empty">{{ err || '准备今日日志…' }}</div>`,
+  template: `<log-editor v-if="id" :id="id" :key="id"></log-editor><div v-else class="empty">{{ err || '加载中' }}</div>`,
   data: () => ({ id: null, err: "" }),
   async mounted() {
     try { const l = await POST("/api/logs", { log_date: store.route.params.date || today(), mode: this.mode || "ai" }); this.id = l.id; }
@@ -265,7 +264,7 @@ const AlertCard = {
   <div class="small mt" v-if="f.milestones && f.milestones.length">可能影响里程碑：<span v-for="m in f.milestones" :key="m.code" class="chip red" style="margin-right:4px">{{ m.name }} {{ m.planned }}</span></div>
   <div class="small mt" v-if="f.risk_signals">日报风险信号：<span v-for="r in f.risk_signals" :key="r.log_id + r.desc"><a @click="go('log', {id: r.log_id})">L{{ r.log_id }}</a> {{ r.type }}：{{ r.desc }}；</span></div>
   <div class="ai-box mt" v-if="a.explanation">
-    <div class="hd">交融大模型分析</div><div><b>{{ a.explanation.judgement }}</b></div>
+    <div class="hd">原因分析</div><div><b>{{ a.explanation.judgement }}</b></div>
     <div class="small mt" v-for="(c, i) in a.explanation.causes" :key="i">原因{{ i + 1 }}（{{ c.type }}）：{{ c.cause }}
       <a v-for="e in c.evidence" :key="e" class="src" @click="e.startsWith('L') && go('log', {id: e.slice(1)})">{{ e }}</a></div>
     <div class="small mt" v-if="a.explanation.impact">影响：{{ a.explanation.impact }}</div>
@@ -274,9 +273,9 @@ const AlertCard = {
   </div>
   <div class="small mt muted" v-if="a.feedback_note">反馈：{{ a.feedback_note }}</div>
   <div class="row wrap mt" v-if="can('progress_ops')">
-    <button class="btn sm" :disabled="busy" @click="explain">{{ busy ? '分析中…' : (a.explanation ? '重新分析' : 'AI 分析原因') }}</button>
-    <template v-if="a.status === 'open'"><button class="btn sm primary" @click="fb('confirmed')">确认属实</button>
-      <button class="btn sm" @click="fb('false_alarm')">误报</button><button class="btn sm" @click="fb('closed')">已处置关闭</button></template>
+    <button class="btn sm" :disabled="busy" @click="explain">{{ busy ? '分析中…' : (a.explanation ? '重新分析' : '分析原因') }}</button>
+    <template v-if="a.status === 'open'"><button class="btn sm primary" @click="fb('confirmed')">确认</button>
+      <button class="btn sm" @click="fb('false_alarm')">误报</button><button class="btn sm" @click="fb('closed')">处置关闭</button></template>
   </div></div>`,
   data: () => ({ busy: false, ALERT_STATUS }),
   computed: { f() { return this.a.detail || {}; } },
@@ -284,9 +283,9 @@ const AlertCard = {
     go, can, fmtN,
     async explain() { this.busy = true; try { this.$emit("changed", await POST(`/api/alerts/${this.a.id}/explain`)); } catch (e) { toast(e.message, true); } finally { this.busy = false; } },
     async fb(status) {
-      const note = status === "false_alarm" ? prompt("误报原因（用于优化阈值）：") : (prompt("处置说明（可空）：") ?? null);
+      const note = status === "false_alarm" ? prompt("误报原因：") : (prompt("处置说明（可空）：") ?? null);
       if (note === null) return;
-      try { this.$emit("changed", await POST(`/api/alerts/${this.a.id}/feedback`, { status, note })); toast("已记录反馈"); } catch (e) { toast(e.message, true); }
+      try { this.$emit("changed", await POST(`/api/alerts/${this.a.id}/feedback`, { status, note })); toast("已记录"); } catch (e) { toast(e.message, true); }
     },
   },
 };
@@ -297,8 +296,8 @@ const Alerts = {
   <div class="row between wrap mb"><h1>进度预警</h1>
     <div class="row wrap"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="status = s[0]; load()">{{ s[1] }}</button></div>
       <template v-if="can('progress_ops')"><input type="date" class="in" style="width:150px" v-model="asOf"><button class="btn primary" :disabled="busy" @click="detect">{{ busy ? '判定中…' : '运行判定' }}</button></template></div></div>
-  <div class="banner info" v-if="stats && (stats.confirmed + stats.false_alarm)">人工反馈命中率 {{ pct(stats.precision) }}（确认 {{ stats.confirmed }} / 误报 {{ stats.false_alarm }}）· {{ stats.definition }}</div>
-  <div class="tiny muted mb">判定规则：挣值进度法计算滞后天数，与 P6 总浮时比较；滞后超过浮时即影响关键路径（红色）。阈值可在「设置」调整。新预警自动推送并由交融大模型分析原因。</div>
+  <div class="banner info" v-if="stats && (stats.confirmed + stats.false_alarm)">反馈命中率 {{ pct(stats.precision) }}（确认 {{ stats.confirmed }} / 误报 {{ stats.false_alarm }}）· {{ stats.definition }}</div>
+  <div class="tiny muted mb">判定规则：挣值法计算滞后天数并与 P6 总浮时比较，滞后超过浮时为红色。阈值于「设置」调整。</div>
   <alert-card v-for="a in items" :key="a.id" :a="a" @changed="replace"></alert-card>
   <div class="empty card" v-if="!items.length">暂无预警</div></div>`,
   data: () => ({ items: [], status: "open", asOf: "", busy: false, stats: null }),
@@ -327,7 +326,7 @@ const AlertDetail = {
     <alert-card :a="a" @changed="load"></alert-card>
     <div class="card"><h2>相关日志证据</h2>
       <div v-for="l in a.logs" :key="l.log_id" class="small" style="padding:4px 0"><a @click="go('log', {id: l.log_id})">L{{ l.log_id }}</a> {{ l.date }} {{ l.author }}：{{ l.items.concat(l.general).join('；') }}</div>
-      <div class="empty small" v-if="!a.logs.length">近14天没有与该作业相关的日志记录</div></div>
+      <div class="empty small" v-if="!a.logs.length">近 14 天暂无相关日志</div></div>
     <div class="card"><div class="row between"><h2>推送记录</h2><button class="btn sm" v-if="can('progress_ops')" @click="renotify">重新推送</button></div>
       <table class="t"><tbody><tr v-for="(n, i) in a.notifications" :key="i"><td>{{ n.name }}</td><td class="small muted">{{ fmtDT(n.created_at) }}</td><td class="small">{{ channels(n.channels_json) }}</td></tr></tbody></table></div>
   </div>`,
@@ -339,7 +338,7 @@ const AlertDetail = {
     async load() { this.a = await GET(`/api/alerts/${this.id}`); },
     channels(j) { const c = JSON.parse(j); const n = { inapp: "站内", email: "邮件", webhook: "群机器人" }; const s = { sent: "已发", skipped: "未配置" };
       return Object.entries(c).map(([k, v]) => `${n[k] || k}:${s[v] || v}`).join("  "); },
-    async renotify() { await POST(`/api/alerts/${this.id}/notify`); toast("已重新推送"); this.load(); },
+    async renotify() { await POST(`/api/alerts/${this.id}/notify`); toast("已推送"); this.load(); },
   },
 };
 
@@ -348,12 +347,12 @@ const Plan = {
   components: { LevelChip },
   template: `<div>
   <div class="row between wrap mb"><h1>P6 计划与进度</h1>
-    <div class="row wrap" v-if="can('progress_ops')"><a class="btn" href="/api/p6/export-progress">导出进度更新表(回写P6)</a></div></div>
+    <div class="row wrap" v-if="can('progress_ops')"><a class="btn" href="/api/p6/export-progress">导出进度表</a></div></div>
   <div class="card" v-if="can('progress_ops')"><h2>导入 P6 计划</h2>
     <div class="row wrap"><input type="file" accept=".xer,.xlsx" @change="file = $event.target.files[0]">
       <label class="small">数据日期 <input type="date" class="in" style="width:160px;display:inline-block" v-model="dataDate"></label>
       <button class="btn primary" :disabled="!file || busy" @click="upload">{{ busy ? '导入中…' : '导入' }}</button></div>
-    <div class="tiny muted mt">支持 P6 导出的 .xer（推荐，含逻辑关系与浮时）或 Excel。XER 自带数据日期可不填。每次导入形成新批次，日志与预警以最新批次为准（一数一源）。</div>
+    <div class="tiny muted mt">支持 .xer（推荐）或 Excel；XER 含数据日期。每次导入形成新批次，以最新批次为准。</div>
     <div class="small mt" v-if="imports.length">当前：<b>{{ imports[0].file_name }}</b> · 数据日期 {{ imports[0].data_date }} · {{ imports[0].activity_count }} 项作业 / {{ imports[0].relation_count }} 条逻辑关系 · {{ fmtDT(imports[0].imported_at) }} {{ imports[0].imported_by }}</div>
   </div>
   <div class="card"><div class="row wrap mb"><input class="in" style="max-width:240px" v-model="q" placeholder="搜索代码/名称/WBS" @keyup.enter="load">
@@ -366,7 +365,7 @@ const Plan = {
         <td class="right">{{ a.log_pct === null ? '—' : fmtN(a.log_pct) + '%' }}<div class="tiny muted" v-if="a.log_qty">{{ fmtN(a.log_qty, 2) }}{{ a.log_unit }}</div></td>
         <td class="right">{{ a.plan_pct === null ? '—' : fmtN(a.plan_pct) + '%' }}</td>
         <td><level-chip v-if="a.level" :level="a.level"></level-chip><span class="small" v-if="a.slip"> 滞后{{ fmtN(a.slip) }}天</span><span v-if="a.act_finish" class="chip green">已完成</span></td></tr>
-      <tr v-if="!items.length"><td colspan="8" class="empty">{{ loaded ? '无数据' : '加载中…' }}</td></tr></tbody></table></div></div></div>`,
+      <tr v-if="!items.length"><td colspan="8" class="empty">{{ loaded ? '暂无数据' : '加载中' }}</td></tr></tbody></table></div></div></div>`,
   data: () => ({ items: [], imports: [], q: "", only: "", file: null, dataDate: "", busy: false, loaded: false }),
   computed: { tabs: () => [["", "全部"], ["critical", "关键作业"], ["alert", "触发预警"], ["active", "进行中"]] },
   mounted() { this.q = store.route.params.q || ""; this.load(); },
@@ -391,11 +390,11 @@ const Plan = {
 // ---------------------------------------------------------------------------- 报表
 const Reports = {
   template: `<div><div class="row between wrap mb"><h1>周报 / 月报</h1></div>
-  <div class="card" v-if="can('report_gen')"><h2>一键生成</h2>
+  <div class="card" v-if="can('report_gen')"><h2>生成报表</h2>
     <div class="row wrap"><div class="seg"><button :class="{on: kind === 'week'}" @click="kind = 'week'">周报</button><button :class="{on: kind === 'month'}" @click="kind = 'month'">月报</button></div>
       <label class="small">包含日期 <input type="date" class="in" style="width:160px;display:inline-block" v-model="ref"></label>
-      <button class="btn ai" :disabled="busy" @click="gen">{{ busy ? '生成中 ' + sec + 's…' : '生成' }}</button></div>
-    <div class="tiny muted mt">表格数字由系统从已提交日志与 P6 统计；交融大模型只写文字，叙述中出现统计里没有的数字会被“数字守卫”标出。</div></div>
+      <button class="btn ai" :disabled="busy" @click="gen">{{ busy ? '生成中 ' + sec + 's' : '生成' }}</button></div>
+    <div class="tiny muted mt">表格数据取自已提交日志与 P6；叙述中的非统计数字由“数字守卫”标注。</div></div>
   <div class="card scroll-x" style="padding:0"><table class="t"><thead><tr><th>类型</th><th>周期</th><th>状态</th><th>数字核验</th><th>生成用时</th><th>生成时间</th></tr></thead>
     <tbody><tr v-for="r in items" :key="r.id" class="click" @click="go('report', {id: r.id})"><td>{{ r.kind === 'week' ? '周报' : '月报' }}</td>
       <td>{{ r.period_start }} ~ {{ r.period_end }}</td><td><span :class="['chip', r.status === 'published' ? 'green' : '']">{{ r.status === 'published' ? '已发布' : '草稿' }}</span></td>
@@ -420,12 +419,12 @@ const ReportView = {
   template: `<div v-if="r"><div class="row between wrap mb"><div class="row"><a @click="go('reports')">←</a><h1>{{ title }}</h1></div>
     <div class="row"><a class="btn" :href="'/api/reports/' + r.id + '/docx'">下载 Word</a>
       <template v-if="can('report_gen') && r.status !== 'published'"><button class="btn" @click="save('draft')">保存</button><button class="btn primary" v-if="can('report_publish')" @click="save('published')">审核发布</button></template></div></div>
-  <div class="muted small mb">{{ r.period_start }} ~ {{ r.period_end }} · 依据日志 {{ f.logs.count }} 份（应报 {{ f.logs.expected }}）· 照片 {{ f.photos }} 张 · 生成 {{ r.gen_seconds }}s · 按项目模板逐栏撰写</div>
-  <div class="banner warn" v-if="nums.length">数字守卫：叙述中以下数字未在统计事实中出现，请核实或删除 —— <b v-for="n in nums" :key="n.field + n.number">{{ secTitle(n.field) }}「{{ n.number }}」 </b></div>
+  <div class="muted small mb">{{ r.period_start }} ~ {{ r.period_end }} · 依据日志 {{ f.logs.count }} 份（应报 {{ f.logs.expected }}）· 照片 {{ f.photos }} 张 · 生成 {{ r.gen_seconds }}s · 按项目模板撰写</div>
+  <div class="banner warn" v-if="nums.length">数字守卫：以下数字未出现在统计数据中，请核实或删除：<b v-for="n in nums" :key="n.field + n.number">{{ secTitle(n.field) }}「{{ n.number }}」 </b></div>
   <div class="banner warn" v-if="tplIssues.length">模板检查：<span v-for="n in tplIssues" :key="n.field">{{ secTitle(n.field) }} {{ n.issue }}；</span></div>
   <div class="card" v-for="sec in r.template.sections" :key="sec.key">
     <div class="row between"><h2>{{ sec.title }}</h2><span class="tiny muted" v-if="sec.type === 'narrative'">{{ (nar[sec.key] || '').length }}/{{ sec.max_chars }} 字</span></div>
-    <div class="tiny muted mb">报表Agent 写作要求：{{ sec.instruction }}</div>
+    <div class="tiny muted mb">写作要求：{{ sec.instruction }}</div>
     <textarea v-if="sec.type === 'narrative'" class="in" rows="3" v-model="nar[sec.key]" :readonly="r.status === 'published' || !can('report_gen')"></textarea>
     <textarea v-else class="in" rows="2" v-model="lists[sec.key]" :readonly="r.status === 'published' || !can('report_gen')" placeholder="每行一条"></textarea>
     <div class="scroll-x mt" v-if="r.tables[sec.key] && r.tables[sec.key].rows.length"><table class="t"><thead><tr><th v-for="h in r.tables[sec.key].headers" :key="h">{{ h }}</th></tr></thead>
@@ -454,25 +453,55 @@ const ReportView = {
 };
 
 // ---------------------------------------------------------------------------- 问工笔
+const ASK_SAMPLES = {
+  scribe: ["最近的施工日志记录了哪些作业？", "上周现场投入了多少人？"],
+  safety: ["最近记录了哪些安全隐患？", "有哪些安全问题还没整改？"],
+  quality: ["最近记录了哪些质量问题？", "近期有哪些工序需要验收或检测？"],
+  dq: ["哪些日志的数据不完整或有异常？"],
+  progress: ["本周有哪些关键作业滞后，原因是什么？", "哪些进度预警需要关注？"],
+  output: ["最近完成了哪些工程量？"],
+  report: ["上周的主要进展和问题是什么？"],
+  brief: ["今天最需要关注的事项有哪些？"],
+};
+// 各 Agent 问答实际查询的数据（与后端 services/qa.py 的 SCOPES 一致）
+const ASK_SCOPE = {
+  scribe: "施工日志的内容与整理情况",
+  safety: "安全隐患台账：隐患、等级、责任人、期限、整改与 AI 复核结论",
+  quality: "质量问题与质控提醒台账，以及日志中记录的质量类问题",
+  dq: "日志数据审核结果：预审评分和发现的问题",
+  progress: "P6 计划、进度预警、关键作业滞后及原因",
+  output: "周产值（实际与计划）、月末预测和产值分析",
+  report: "已生成的周报、月报内容",
+  brief: "今日简报与进度预警里需要关注的事项",
+};
+const ASK_DEFAULT_SAMPLES = ["本周有哪些关键作业滞后，原因是什么？", "最近记录了哪些设备故障？", "上周现场投入了多少人？"];
+
 const Ask = {
-  template: `<div><h1 class="mb">问工笔</h1>
-  <div class="tiny muted mb">用自然语言查询项目日志、P6 进度与预警。回答只依据系统记录，并标注出处；查不到会直说。</div>
+  props: ["agent"],
+  template: `<div><h1 class="mb">{{ agent ? '问' + agent.name : '问工笔' }}</h1>
+  <div class="tiny muted mb" v-if="agent && scopeText">{{ agent.name }}查询范围：{{ scopeText }}。回答仅依据系统记录并标注出处。</div>
+  <div class="tiny muted mb" v-else>查询项目日志、P6 进度与预警。回答仅依据系统记录并标注出处。</div>
   <div class="chat col">
     <template v-for="(m, i) in msgs" :key="i"><div class="q">{{ m.q }}</div>
       <div class="a" v-if="m.a"><span v-for="(seg, j) in split(m.a.answer)" :key="j"><span v-if="seg.ref" class="ref" @click="openRef(seg.ref)">{{ seg.ref }}</span><template v-else>{{ seg.t }}</template></span>
-        <div class="tiny muted mt">检索 {{ m.a.facts_count }} 条记录<span v-if="m.a.plan.date_from"> · {{ m.a.plan.date_from }}~{{ m.a.plan.date_to }}</span><span v-if="m.a.plan.keywords.length"> · 关键词 {{ m.a.plan.keywords.join('、') }}</span></div></div>
+        <div class="tiny muted mt">检索 {{ m.a.facts_count }} 条记录<span v-if="m.a.plan.date_from"> · {{ m.a.plan.date_from }}~{{ m.a.plan.date_to }}</span><span v-if="m.a.plan.keywords.length"> · 关键词 {{ m.a.plan.keywords.join('、') }}</span></div>
+        <div class="row wrap mt ask-pin" v-if="canPin()"><button class="btn sm" :disabled="!!m.pinned" @click="pin(m, '')"><ic n="pin"></ic>{{ m.pinned ? '已固定' : '固定' }}</button>
+          <select class="in" :value="m.sub || ''" @change="pin(m, $event.target.value)" title="订阅后按周期自动重跑并通知">
+            <option value="">{{ m.sub ? '取消订阅' : '订阅更新' }}</option><option value="daily">每天</option><option value="mon">每周一</option><option value="fri">每周五</option></select>
+          <span class="tiny muted" v-if="m.sub">已订阅，按周期自动更新并通知</span></div></div>
       <div class="a thinking" v-else-if="m.err" style="color:var(--red)">{{ m.err }}</div>
-      <div class="a thinking" v-else><div class="spinner"></div>检索并分析中…</div></template>
+      <div class="a thinking" v-else><div class="spinner"></div>检索中</div></template>
     <div class="row wrap" v-if="!msgs.length"><button class="btn sm" v-for="s in samples" :key="s" @click="q = s; send()">{{ s }}</button></div>
   </div>
-  <div class="bottom-bar"><input class="in grow" v-model="q" @keyup.enter="send" placeholder="例如：上周关键作业为什么滞后？"><button class="btn primary" @click="send" :disabled="!q.trim()">发送</button></div></div>`,
+  <div class="bottom-bar"><input class="in grow" v-model="q" @keyup.enter="send" placeholder="例：上周关键作业滞后原因"><button class="btn primary" @click="send" :disabled="!q.trim()">发送</button></div></div>`,
   mounted() { const q = store.route.params.q; if (q) { this.q = q; this.send(); } },
-  data: () => ({ q: "", msgs: [], samples: ["本周有哪些关键作业滞后，原因是什么？", "最近记录了哪些设备故障？", "上周现场投入了多少人？"] }),
+  data: () => ({ q: "", msgs: [] }),
+  computed: { scopeText() { return this.agent ? ASK_SCOPE[this.agent.key] : ""; }, samples() { return (this.agent && ASK_SAMPLES[this.agent.key]) || ASK_DEFAULT_SAMPLES; } },
   methods: {
     async send() {
       const q = this.q.trim(); if (!q) return; this.q = "";
       const m = reactive({ q, a: null, err: "" }); this.msgs.push(m);
-      try { m.a = await POST("/api/ask", { question: q }); } catch (e) { m.err = e.message; }
+      try { m.a = await POST("/api/ask", { question: q, agent: this.agent ? this.agent.key : null }); } catch (e) { m.err = e.message; }
     },
     split(text) {
       const out = []; let last = 0; const re = /\[([A-Za-z]+\d+)\]/g; let r;
@@ -480,20 +509,31 @@ const Ask = {
       if (last < text.length) out.push({ t: text.slice(last) });
       return out;
     },
-    openRef(ref) { if (/^L\d+$/.test(ref)) go("log", { id: ref.slice(1) }); else if (/^W\d+$/.test(ref)) go("alert", { id: ref.slice(1) }); else go("progress", { tab: "plan", q: ref }); },
+    canPin() { return ["manager", "eng_sup", "safety_sup"].includes(roleOf()); },
+    // 固定到首页 / 订阅（x_nudge 的“我的看板”显示）；分包单位与领导不开放
+    async pin(m, schedule) {
+      if (!m.a) return;
+      try {
+        const p = await POST("/api/nudge/pins", { question: m.q, schedule, answer: m.a });
+        m.pinned = true; m.sub = p.schedule;
+        toast(schedule ? `已订阅（${p.schedule_name}），结果将通知并显示于首页看板` : "已固定到首页看板");
+        if (typeof NUDGE !== "undefined") NUDGE.bump();
+      } catch (e) { toast(e.message, true); }
+    },
+    openRef(ref) { if (/^L\d+$/.test(ref)) go("log", { id: ref.slice(1) }); else if (/^W\d+$/.test(ref)) go("alert", { id: ref.slice(1) }); else if (/^F\d+$/.test(ref)) go("finding", { id: ref.slice(1) }); else if (/^R\d+$/.test(ref)) go("report", { id: ref.slice(1) }); else go("progress", { tab: "plan", q: ref }); },
   },
 };
 
 // ---------------------------------------------------------------------------- 成效
 const Metrics = {
-  template: `<div v-if="m"><h1 class="mb">应用成效（系统自动记录）</h1>
-  <div class="banner info">所有数字来自系统日志，口径见页底。样本不足时不计算节省比例。</div>
+  template: `<div v-if="m"><h1 class="mb">应用成效</h1>
+  <div class="banner info">数据均来自系统日志，口径见页底；样本不足时不计算节省比例。</div>
   <div class="grid g4">
     <div class="kpi"><div class="v">{{ fmtN(dl.week_minutes.median) }}<small class="small">分</small></div><div class="l">{{ dl.cadence === 'week' ? '每人每周记录耗时' : '每份日志耗时' }}中位数（n={{ dl.week_minutes.n }}）<span v-if="dl.cadence === 'week'"> · 随手记均 {{ fmtN(dl.note_seconds.median) }} 秒/条</span></div></div>
     <div class="kpi"><div class="v">{{ fmtN(dl.baseline_week_minutes) }}<small class="small">分</small></div><div class="l">原方式{{ dl.cadence === 'week' ? '每周' : '每份' }}耗时（手写日志 {{ fmtN(dl.manual_minutes.median) }} 分 × {{ dl.cadence === 'week' ? dl.workdays_per_week + ' 天' : '1' }}{{ dl.baseline_report_minutes ? ' + 手工周报 ' + dl.baseline_report_minutes + ' 分' : '' }}，n={{ dl.manual_minutes.n }}）</div></div>
     <div class="kpi green"><div class="v">{{ dl.time_saving === null ? '—' : pct(dl.time_saving) }}</div><div class="l">{{ dl.time_saving === null ? dl.time_saving_note : '记录时间节省' }}</div></div>
     <div class="kpi"><div class="v">{{ pct(dl.on_time_rate) }}</div><div class="l">按时确认率（{{ dl.submitted }} 份）· 随手记 {{ dl.notes }} 条</div></div>
-    <div class="kpi"><div class="v">{{ dl.edit_ratio.median === null ? '—' : pct(dl.edit_ratio.median) }}</div><div class="l">AI草稿修改率中位数</div></div>
+    <div class="kpi"><div class="v">{{ dl.edit_ratio.median === null ? '—' : pct(dl.edit_ratio.median) }}</div><div class="l">AI 草稿修改率中位数</div></div>
     <div class="kpi"><div class="v">{{ pct(dl.adopted_rate) }}</div><div class="l">草稿采纳率（修改率≤30%）</div></div>
     <div class="kpi"><div class="v">{{ fmtN(m.reports.gen_seconds.median) }}<small class="small">秒</small></div><div class="l">周/月报生成用时（{{ m.reports.count }} 份）</div></div>
     <div class="kpi"><div class="v">{{ m.alerts.feedback_precision === null ? '—' : pct(m.alerts.feedback_precision) }}</div><div class="l">预警反馈命中率（确认{{ m.alerts.confirmed }}/误报{{ m.alerts.false_alarm }}）</div></div>
@@ -505,17 +545,17 @@ const Metrics = {
         <div class="mt">样本 {{ m.backtest.samples }}：TP {{ m.backtest.tp }} / FP {{ m.backtest.fp }} / FN {{ m.backtest.fn }} / TN {{ m.backtest.tn }} · {{ m.backtest.mode === 'three-period' ? '三期' : '两期' }}模式 · {{ fmtDT(m.backtest.at) }}</div>
         <div class="tiny muted" v-for="f in m.backtest.files" :key="f.file">{{ f.file }}（数据日期 {{ f.data_date }}）</div>
         <div class="defs mt"><div v-for="(v, k) in m.backtest.definitions" :key="k">{{ k }}：{{ v }}</div><div v-if="m.backtest.note">{{ m.backtest.note }}</div></div></div>
-      <div v-else class="empty small">尚未回测</div>
-      <div class="row wrap mt"><input type="file" multiple accept=".xer" @change="bt = [...$event.target.files]"><button class="btn primary" :disabled="bt.length < 2 || busy" @click="backtest">{{ busy ? '回测中…' : '上传多期 XER 回测' }}</button></div>
-      <div class="tiny muted mt">上传同一项目连续 3 期以上的 P6 更新（.xer），以前两期判定、后一期验证，检验关键路径预警准确率（规定动作要求≥75%）。</div></div>
+      <div v-else class="empty small">暂无回测</div>
+      <div class="row wrap mt"><input type="file" multiple accept=".xer" @change="bt = [...$event.target.files]"><button class="btn primary" :disabled="bt.length < 2 || busy" @click="backtest">{{ busy ? '回测中…' : '上传回测' }}</button></div>
+      <div class="tiny muted mt">上传同一项目连续 3 期以上的 .xer，以前两期判定、后一期验证，检验关键路径预警准确率（要求≥75%）。</div></div>
     <div class="card"><h2>人工对照基线</h2>
-      <div class="tiny muted">记录同一岗位不用系统时的实际用时（如手工汇总周报、收集进度更新P6），与系统数据对比。</div>
+      <div class="tiny muted">记录同岗位不使用系统时的实际用时，与系统数据对比。</div>
       <div class="row wrap mt"><select class="in" style="width:150px" v-model="b.kind"><option value="report_week">手工编周报</option><option value="report_month">手工编月报</option><option value="log_collect">收集汇总日志</option><option value="p6_update">手工更新P6进度</option></select>
         <input class="in" style="width:90px" type="number" v-model.number="b.minutes" placeholder="分钟"><input class="in" style="width:100px" v-model="b.who" placeholder="填报人">
-        <input class="in grow" v-model="b.note" placeholder="说明（样本、日期）"><button class="btn" @click="addBase">记录</button></div>
+        <input class="in grow" v-model="b.note" placeholder="说明"><button class="btn" @click="addBase">记录</button></div>
       <table class="t mt"><tbody><tr v-for="(x, i) in m.baselines" :key="i"><td>{{ kinds[x.kind.replace('baseline.', '')] }}</td><td>{{ x.minutes }} 分</td><td class="small">{{ x.who }} {{ x.note }}</td><td class="tiny muted">{{ fmtDT(x.at) }}</td></tr></tbody></table></div>
   </div>
-  <div class="card mt"><h2>交融大模型调用</h2><table class="t"><thead><tr><th>用途</th><th>模型来源</th><th class="right">次数</th><th class="right">成功</th><th class="right">平均耗时</th></tr></thead>
+  <div class="card mt"><h2>大模型调用</h2><table class="t"><thead><tr><th>用途</th><th>模型来源</th><th class="right">次数</th><th class="right">成功</th><th class="right">平均耗时</th></tr></thead>
     <tbody><tr v-for="r in m.ai_runs" :key="r.kind + r.provider"><td>{{ kindName[r.kind] || r.kind }}</td><td>{{ r.provider === 'jiaorong' ? '交融' : '模拟' }}</td><td class="right">{{ r.n }}</td><td class="right">{{ r.ok }}</td><td class="right">{{ r.avg_latency_s }}s</td></tr></tbody></table>
     <div class="small mt">活跃用户 {{ m.usage.active_users }} 人 · 现场照片 {{ m.usage.photos }} 张</div></div>
   <div class="card mt defs"><b>数据口径</b><div v-for="(v, k) in m.definitions" :key="k">{{ k }}：{{ v }}</div></div></div>`,
@@ -540,27 +580,29 @@ const Metrics = {
 
 // ---------------------------------------------------------------------------- 设置
 const Settings = {
-  template: `<div><h1 class="mb">{{ isAdmin ? '项目与规则' : '设置' }}</h1>
-  <div class="card"><h2>交融大模型</h2>
+  template: `<div><div class="row between wrap mb"><h1>{{ isAdmin ? '项目与规则' : '设置' }}</h1>
+    <div class="seg"><button v-for="t in secs" :key="t[0]" :class="{on: sec === t[0]}" @click="sec = t[0]">{{ t[1] }}</button></div></div>
+  <div class="card" v-if="sec === 'ai'"><h2>交融大模型</h2>
     <div class="small">状态：<b :style="{color: ai.ready ? 'var(--green)' : 'var(--red)'}">{{ ai.ready ? '就绪' : '未就绪' }}</b> · {{ ai.label }}
       <span v-if="ai.reason" style="color:var(--red)"> · {{ ai.reason }}</span></div>
-    <div class="small muted">视觉模型 {{ ai.vision_model }} · 文本模型 {{ ai.text_model }}（在服务器 .env 中配置，密钥不在界面显示）</div>
+    <div class="small muted">视觉模型 {{ ai.vision_model }} · 文本模型 {{ ai.text_model }}（于服务器 .env 配置）</div>
     <button class="btn mt" v-if="isAdmin" :disabled="testing" @click="test">{{ testing ? '测试中…' : '连通测试' }}</button> <span class="small">{{ testResult }}</span></div>
-  <div class="card" v-if="isAdmin"><h2>项目</h2><div class="row wrap"><label class="small">项目名称 <input class="in" style="width:260px;display:inline-block" v-model="pname"></label>
+  <div class="card" v-if="isAdmin && sec === 'project'"><h2>项目</h2><div class="row wrap"><label class="small">项目名称 <input class="in" style="width:260px;display:inline-block" v-model="pname"></label>
     <label class="small">P6 日历每周工作天数 <input class="in" type="number" min="5" max="7" style="width:70px;display:inline-block" v-model.number="wpw"></label>
-    <label class="small">记录节奏 <select class="in" style="width:200px;display:inline-block" v-model="cadence"><option value="week">随手记 + 按周确认（推荐）</option><option value="day">每日提交日志</option></select></label>
+    <label class="small">记录节奏 <select class="in" style="width:200px;display:inline-block" v-model="cadence"><option value="week">随手记 + 按周确认</option><option value="day">每日提交日志</option></select></label>
     <label class="small"><input type="checkbox" v-model="dailyLog"> 自动整理每日施工日志</label>
     <button class="btn" @click="saveTh">保存</button></div></div>
-  <template-editor v-if="isAdmin"></template-editor>
-  <div class="card" v-if="isAdmin"><h2>预警阈值</h2>
+  <template-editor v-if="isAdmin && sec === 'tpl'"></template-editor>
+  <div class="card" v-if="isAdmin && sec === 'th'"><h2>预警阈值</h2>
     <div class="grid g3"><div v-for="(v, k) in th" :key="k"><label class="f">{{ thName[k] || k }}</label><input class="in" type="number" step="0.1" v-model.number="th[k]"></div></div>
     <button class="btn primary mt" @click="saveTh">保存阈值</button></div>
-  <div class="card"><h2>修改我的密码</h2><div class="row wrap"><input class="in" style="width:180px" type="password" v-model="pw.old" placeholder="原密码">
-    <input class="in" style="width:180px" type="password" v-model="pw.new" placeholder="新密码（≥6位）"><button class="btn" @click="changePw">修改</button></div></div></div>`,
-  data: () => ({ th: {}, testing: false, testResult: "", pw: { old: "", new: "" }, pname: "", wpw: 7, cadence: "week", dailyLog: true,
+  <div class="card" v-if="sec === 'pw'"><h2>修改密码</h2><div class="row wrap"><input class="in" style="width:180px" type="password" v-model="pw.old" placeholder="原密码">
+    <input class="in" style="width:180px" type="password" v-model="pw.new" placeholder="新密码，至少 6 位"><button class="btn" @click="changePw">修改</button></div></div></div>`,
+  data: () => ({ sec: "ai", th: {}, testing: false, testResult: "", pw: { old: "", new: "" }, pname: "", wpw: 7, cadence: "week", dailyLog: true,
     thName: { critical_float_days: "关键作业浮时上限(天)", red_slip_days: "红色：关键作业滞后≥(天)", orange_float_ratio: "橙色：浮时消耗比例≥", orange_min_days: "橙色：最少滞后(天)",
       yellow_slip_days: "黄色：滞后≥(天)", start_grace_days: "应开未开宽限(天)", stale_days: "关键作业无进度(天)", risk_lookback_days: "日志风险回看(天)" } }),
-  computed: { ai() { return store.me.ai; }, isAdmin() { return store.me.user.role === "admin"; } },
+  computed: { ai() { return store.me.ai; }, isAdmin() { return store.me.user.role === "admin"; },
+    secs() { return this.isAdmin ? [["ai", "交融大模型"], ["project", "项目"], ["tpl", "报表模板"], ["th", "预警阈值"], ["pw", "我的密码"]] : [["ai", "交融大模型"], ["pw", "我的密码"]]; } },
   mounted() { this.load(); },
   methods: {
     async load() { this.th = (await GET("/api/project/thresholds")).values;
@@ -569,8 +611,8 @@ const Settings = {
     async saveTh() { try { await PUT("/api/project", { name: this.pname, thresholds: this.th, workdays_per_week: this.wpw, cadence: this.cadence, daily_log: this.dailyLog }); await loadMe(); toast("已保存"); } catch (e) { toast(e.message, true); } },
     async test() {
       this.testing = true; this.testResult = "";
-      try { const r = await POST("/api/ai/test"); this.testResult = `✓ ${r.provider === 'mock' ? '模拟' : r.model} ${r.latency_ms}ms`; }
-      catch (e) { this.testResult = "✗ " + e.message; } finally { this.testing = false; }
+      try { const r = await POST("/api/ai/test"); this.testResult = `连通 ${r.provider === 'mock' ? '模拟' : r.model} ${r.latency_ms}ms`; }
+      catch (e) { this.testResult = "失败：" + e.message; } finally { this.testing = false; }
     },
     async changePw() { try { await PUT("/api/me/password", this.pw); this.pw = { old: "", new: "" }; toast("密码已修改"); } catch (e) { toast(e.message, true); } },
   },

@@ -1,0 +1,70 @@
+/* x_quick 样式：拍完即时反馈气泡、弱网待上传状态条、扫码上报管理页与 A4 海报。主色沿用中港蓝（--brand），不另设配色。 */
+
+/* ---- 拍完即时反馈气泡（camera.js 的 PhotoBubble） */
+.pfb-wrap { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 70; width: min(440px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.pfb { pointer-events: auto; background: #fff; border: 1px solid var(--line, #d9dee5); border-left: 4px solid var(--brand); border-radius: 12px; box-shadow: 0 6px 22px rgba(15, 42, 68, .22); padding: 10px 12px; animation: pfb-in .18s ease-out; }
+.pfb.hazard { border-left-color: var(--red, #d64545); }
+.pfb.clear { border-left-color: var(--green, #1e8e5a); }
+.pfb.fail { border-left-color: var(--orange, #e08a1e); }
+.pfb-h { display: flex; align-items: flex-start; gap: 8px; }
+.pfb-i { flex-shrink: 0; }
+.pfb-t { flex: 1; min-width: 0; font-size: 14px; line-height: 1.45; }
+.pfb-x { flex-shrink: 0; border: 0; background: transparent; color: var(--ink2, #5b6b7d); font-size: 16px; padding: 0 2px; cursor: pointer; }
+.pfb-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+.pfb-ft { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pfb-hint { margin-top: 6px; font-size: 12px; color: var(--ink2, #5b6b7d); }
+@keyframes pfb-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (min-width: 900px) { .pfb-wrap { left: auto; right: 24px; transform: none; bottom: 24px; } }
+
+/* ---- 弱网待上传状态条 */
+.qbar-wrap { position: fixed; right: 10px; top: 54px; z-index: 65; max-width: calc(100vw - 20px); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.qbar { display: inline-flex; align-items: center; gap: 8px; background: var(--brand); color: #fff; font-size: 13px; padding: 6px 12px; border-radius: 999px; box-shadow: 0 3px 12px rgba(15, 42, 68, .25); cursor: pointer; }
+.qbar a { color: #fff; text-decoration: underline; cursor: pointer; }
+.qbar.warn { background: var(--orange, #e08a1e); }
+.qbar.ok { background: var(--green, #1e8e5a); }
+.qbar-dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; opacity: .9; }
+.qbar.busy .qbar-dot { animation: qbar-pulse 1s infinite; }
+@keyframes qbar-pulse { 50% { opacity: .25; } }
+.qpanel { width: min(360px, calc(100vw - 20px)); max-height: 50vh; overflow: auto; background: #fff; border: 1px solid var(--line, #d9dee5); border-radius: 12px; box-shadow: 0 6px 22px rgba(15, 42, 68, .22); padding: 6px 10px; }
+.qrow { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line, #eef1f5); }
+.qrow:last-child { border-bottom: 0; }
+.qrow img, .qrow .qi { width: 36px; height: 36px; border-radius: 6px; object-fit: cover; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--brand-soft); }
+.qrow .bad { color: var(--red, #d64545); }
+@media (min-width: 900px) { .qbar-wrap { top: 12px; right: 18px; } }
+
+/* ---- 扫码上报管理页 */
+.qsub { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line, #eef1f5); }
+.qsub:last-of-type { border-bottom: 0; }
+.qs-ph { display: grid; grid-template-columns: repeat(2, 64px); gap: 4px; flex-shrink: 0; align-content: start; }
+.qs-ph img { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; cursor: zoom-in; }
+.qrow2 { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line, #eef1f5); align-items: flex-start; }
+.qrow2:last-of-type { border-bottom: 0; }
+.qthumb { width: 84px; height: 84px; flex-shrink: 0; cursor: pointer; border: 1px solid var(--line, #d9dee5); border-radius: 8px; overflow: hidden; background: #fff; }
+.qthumb svg { width: 100%; height: 100%; display: block; }
+.qthumb.off { background: repeating-linear-gradient(45deg, #f1f4f8, #f1f4f8 6px, #e6ebf1 6px, #e6ebf1 12px); cursor: default; }
+
+/* ---- A4 海报 */
+.qp-mask { position: fixed; inset: 0; z-index: 90; background: rgba(15, 42, 68, .72); overflow: auto; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.qp-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: #fff; }
+.qp-bar .btn:not(.primary) { color: var(--ink, #18212f); }
+.qp-sheet { background: #fff; width: 210mm; max-width: 100%; box-shadow: 0 8px 30px rgba(0, 0, 0, .35); }
+.qp-poster { box-sizing: border-box; min-height: 297mm; padding: 16mm 14mm; display: flex; flex-direction: column; align-items: center; text-align: center; color: #0f2a44; }
+.qp-brand { font-size: 5mm; color: var(--brand); letter-spacing: .5mm; }
+.qp-title { font-size: 13mm; font-weight: 600; margin-top: 8mm; line-height: 1.2; }
+.qp-sub { font-size: 5.2mm; margin-top: 4mm; color: #3b4a5c; }
+.qp-qr { width: 120mm; height: 120mm; margin-top: 10mm; border: .6mm solid #0f2a44; border-radius: 3mm; padding: 2mm; box-sizing: border-box; }
+.qp-qr svg { width: 100%; height: 100%; display: block; }
+.qp-label { font-size: 11mm; font-weight: 600; margin-top: 10mm; padding: 2mm 8mm; background: var(--brand); color: #fff; border-radius: 3mm; max-width: 100%; word-break: break-all; }
+.qp-foot { font-size: 4.2mm; margin-top: 8mm; color: #5b6b7d; }
+.qp-url { font: 3.4mm/1.4 ui-monospace, Menlo, Consolas, monospace; margin-top: 3mm; color: #7a8a9b; word-break: break-all; }
+
+@page { size: A4 portrait; margin: 0; }
+@media print {
+  body.qp-printing > #app { display: none !important; }
+  body.qp-printing > *:not(.qp-mask):not(script) { display: none !important; }
+  body.qp-printing .qp-mask { position: static; background: #fff; padding: 0; display: block; overflow: visible; }
+  body.qp-printing .qp-bar { display: none !important; }
+  body.qp-printing .qp-sheet { box-shadow: none; width: 210mm; }
+  body.qp-printing .qp-poster { height: 296mm; min-height: 0; overflow: hidden; page-break-inside: avoid; }
+  .pfb-wrap, .qbar-wrap { display: none !important; }
+}

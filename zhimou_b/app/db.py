@@ -11,7 +11,7 @@ from typing import Any, Iterable, Iterator
 from .config import settings
 from .roles import ROLES
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 _ROLE_CHECK = ",".join(f"'{r}'" for r in ROLES)
 
 SCHEMA = """
@@ -93,7 +93,8 @@ CREATE TABLE IF NOT EXISTS media (
     dhash TEXT,
     purpose TEXT NOT NULL DEFAULT 'log',
     safety_status TEXT NOT NULL DEFAULT 'pending',
-    uploaded_at TEXT NOT NULL
+    uploaded_at TEXT NOT NULL,
+    geo_lat REAL, geo_lon REAL, geo_acc REAL, geo_place TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS ix_media_log ON media(log_id);
 CREATE TABLE IF NOT EXISTS logs (
@@ -226,7 +227,8 @@ CREATE TABLE IF NOT EXISTS notes (
     media_json TEXT NOT NULL DEFAULT '[]',
     source TEXT NOT NULL DEFAULT 'text',
     seconds REAL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    geo_lat REAL, geo_lon REAL, geo_acc REAL, geo_place TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS ix_notes_day ON notes(project_id, author_id, note_date);
 CREATE TABLE IF NOT EXISTS findings (
@@ -313,7 +315,23 @@ CREATE TABLE IF NOT EXISTS forecasts (
     as_of TEXT NOT NULL,
     result_json TEXT NOT NULL,
     created_at TEXT NOT NULL
-);"""
+);
+CREATE TABLE IF NOT EXISTS feed_likes (
+    project_id INTEGER NOT NULL,
+    post_key TEXT NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (project_id, post_key, user_id)
+);
+CREATE TABLE IF NOT EXISTS feed_comments (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL,
+    post_key TEXT NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    text TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_feed_comments ON feed_comments(project_id, post_key);"""
 
 SCHEMA = SCHEMA.replace("__ROLES__", _ROLE_CHECK)
 
@@ -359,6 +377,8 @@ def init_db() -> None:
             conn.execute("PRAGMA journal_mode=WAL")
             _migrate(conn)
             conn.executescript(SCHEMA)
+            from . import routers  # 扩展模块自带的表（延迟导入，避免循环）
+            routers.apply_schema(conn)
             conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
         finally:
             conn.close()
@@ -439,6 +459,15 @@ def _migrate(conn: sqlite3.Connection) -> None:
             COMMIT;""")
         conn.execute("PRAGMA legacy_alter_table=OFF")
         conn.execute("PRAGMA foreign_keys=ON")
+    if ver < 5:
+        # 照片与随手记增加手机定位（经纬度、精度、地点/部位）
+        for table in ("media", "notes"):
+            cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+            if not cols:  # 表还不存在，随后由 SCHEMA 按新结构创建
+                continue
+            for name, ddl in (("geo_lat", "REAL"), ("geo_lon", "REAL"), ("geo_acc", "REAL"), ("geo_place", "TEXT NOT NULL DEFAULT ''")):
+                if name not in cols:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
 
 
 @contextmanager

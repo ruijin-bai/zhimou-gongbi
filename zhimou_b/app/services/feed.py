@@ -1,0 +1,323 @@
+"""现场圈：把现场的各类发布（随手记、随手拍隐患、整改照片、日志/周确认）按时间汇成一条动态流，可点赞、评论。
+
+动态本身不另存一份：直接从既有记录汇总，所以现场记录改了（如删除随手记）动态随之消失；
+只有点赞与评论是新增数据，用 `kind:id` 形式的动态键关联。只读汇总，不改变进度、审批、计量语义。
+分包单位只看到本单位（同公司）的动态；港湾岗位、管理员、领导看到全项目。
+
+现场圈 Agent 化新增两类“发布”：港湾公告（notice，含置顶与已读回执）与周五光荣榜（honor），见 circle_board.py；
+动态下的 Agent 同事点评与 @工笔 问答存于 feed_agent_notes，见 feed_agents.py，读取时按动态键附上。
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+
+from .. import roles as R
+from ..db import all_, audit, dumps, insert, loads, now_iso, one
+from . import circle_board as board
+from .media import geo_of
+from .role_views import NO_COMPANY
+
+KINDS = ("note", "snap", "rect", "log", "notice", "honor")
+MAX_COMMENT = 300
+
+
+# ----------------------------------------------------------------------------- 可见范围
+
+def scope_ids(conn, user: dict) -> list[int] | None:
+    """分包单位：同单位的技术员与安全员；其他角色返回 None（不限）。"""
+    if not R.is_sub(user["role"]):
+        return None
+    rows = all_(conn, "SELECT id FROM users WHERE project_id=? AND company=? AND role IN ('tech','sub_safety')",
+                (user["project_id"], user.get("company") or ""))
+    return [r["id"] for r in rows] or [user["id"]]
+
+
+def can_see_author(conn, user: dict, uid: int | None) -> bool:
+    ids = scope_ids(conn, user)
+    return ids is None or (uid is not None and uid in ids)
+
+
+def _in(ids: list[int]) -> str:
+    return ",".join("?" for _ in ids) or "NULL"
+
+
+# ----------------------------------------------------------------------------- 取各类动态
+
+def _first_geo(rows: list[dict]) -> dict | None:
+    """一组照片取第一张带坐标的；都没有坐标时取带地点文字的。"""
+    geos = [g for g in (geo_of(r) for r in rows) if g]
+    return next((g for g in geos if g["lat"] is not None), geos[0] if geos else None)
+
+
+def _note_geo(conn, n: dict) -> dict | None:
+    """随手记自带的定位；旧记录没有时，沿用其照片的定位。"""
+    g = geo_of(n)
+    if g and g["lat"] is not None:
+        return g
+    ids = [int(i) for i in loads(n["media_json"], [])]
+    if ids:
+        ms = all_(conn, f"SELECT geo_lat, geo_lon, geo_acc, geo_place FROM media WHERE id IN ({_in(ids)})", ids)
+        return _first_geo(ms) or g
+    return g
+
+
+def _notes(conn, user, ids, before, limit) -> list[dict]:
+    q, p = "SELECT * FROM notes WHERE project_id=?", [user["project_id"]]
+    if ids is not None:
+        q += f" AND author_id IN ({_in(ids)})"
+        p += ids
+    if before:
+        q += " AND created_at<?"
+        p.append(before)
+    rows = all_(conn, q + " ORDER BY created_at DESC LIMIT ?", p + [limit])
+    return [{"key": f"note:{n['id']}", "kind": "note", "author_id": n["author_id"], "time": n["created_at"], "text": n["text"],
+             "media": loads(n["media_json"], []), "voice": n["source"] == "voice", "geo": _note_geo(conn, n)} for n in rows]
+
+
+def _snaps(conn, user, ids, before, limit) -> list[dict]:
+    """随手拍：同一人同一分钟上传的归为一条，组内取最小照片 id 作键，后续补传不改变键。"""
+    q, p = "SELECT * FROM media WHERE project_id=? AND purpose='safety'", [user["project_id"]]
+    if ids is not None:
+        q += f" AND uploader_id IN ({_in(ids)})"
+        p += ids
+    if before:
+        q += " AND substr(uploaded_at,1,16)<=substr(?,1,16)"
+        p.append(before)
+    rows = all_(conn, q + " ORDER BY uploaded_at DESC, id DESC LIMIT ?", p + [limit * 8])
+    groups: dict[tuple, list[dict]] = {}
+    for m in rows:
+        groups.setdefault((m["uploader_id"], m["uploaded_at"][:16]), []).append(m)
+    out = []
+    for (uid, _), ms in groups.items():
+        t = max(m["uploaded_at"] for m in ms)
+        if before and t >= before:
+            continue
+        ms.sort(key=lambda m: m["id"])
+        out.append({"key": f"snap:{ms[0]['id']}", "kind": "snap", "author_id": uid, "time": t, "media": [m["id"] for m in ms],
+                    "safety": [m["safety_status"] for m in ms], "geo": _first_geo(ms)})
+    return sorted(out, key=lambda x: x["time"], reverse=True)[:limit]
+
+
+def _rects(conn, user, ids, before, limit) -> list[dict]:
+    q, p = "SELECT * FROM media WHERE project_id=? AND purpose='rectify'", [user["project_id"]]
+    if ids is not None:
+        q += f" AND uploader_id IN ({_in(ids)})"
+        p += ids
+    if before:
+        q += " AND uploaded_at<?"
+        p.append(before)
+    rows = all_(conn, q + " ORDER BY uploaded_at DESC LIMIT ?", p + [limit])
+    out = []
+    for m in rows:
+        f = one(conn, "SELECT * FROM findings WHERE rectify_media_id=? AND project_id=?", (m["id"], user["project_id"]))
+        out.append({"key": f"rect:{m['id']}", "kind": "rect", "author_id": m["uploader_id"], "time": m["uploaded_at"], "media": [m["id"]],
+                    "finding": f, "geo": geo_of(m)})
+    return out
+
+
+def _logs(conn, user, ids, before, limit) -> list[dict]:
+    """周确认，以及手动提交的日报；每日日志随周确认提交，不重复上墙。"""
+    q = ("SELECT * FROM logs WHERE project_id=? AND mode='ai' AND submitted_at IS NOT NULL AND status IN ('submitted','approved','returned') "
+         "AND (period='week' OR auto=0)")
+    p = [user["project_id"]]
+    if ids is not None:
+        q += f" AND author_id IN ({_in(ids)})"
+        p += ids
+    if before:
+        q += " AND submitted_at<?"
+        p.append(before)
+    rows = all_(conn, q + " ORDER BY submitted_at DESC LIMIT ?", p + [limit])
+    out = []
+    for lg in rows:
+        c = loads(lg["content_json"], {})
+        works = [str(w.get("desc") or w.get("process") or "").strip() for w in c.get("works", [])]
+        out.append({"key": f"log:{lg['id']}", "kind": "log", "author_id": lg["author_id"], "time": lg["submitted_at"],
+                    "log": lg, "works": [w for w in works if w][:3], "work_total": len(works),
+                    "issues": len(c.get("issues", []))})
+    return out
+
+
+# ----------------------------------------------------------------------------- 组装
+
+def _media_view(mid: int) -> dict:
+    return {"id": mid, "thumb": f"/api/media/{mid}/thumb", "url": f"/api/media/{mid}/file"}
+
+
+def _post(conn, user, raw: dict, people: dict[int, dict], hazards: dict[int, list[dict]]) -> dict:
+    a = people.get(raw["author_id"], {})
+    author = {"id": raw["author_id"], "name": a.get("name", "已离职"), "role_name": R.role_name(a.get("role", "")),
+              "company": a.get("company") or "", "mine": raw["author_id"] == user["id"]}
+    if raw["kind"] == "honor":  # 光荣榜由现场圈Agent 发布
+        author = {"id": 0, "name": "现场圈Agent", "role_name": "Agent", "company": "", "mine": False, "agent": True, "icon": "📣"}
+    base = {"key": raw["key"], "kind": raw["kind"], "time": raw["time"], "author": author,
+            "text": "", "photos": [_media_view(m) for m in raw.get("media", [])], "tag": None, "ai": [], "link": None,
+            "geo": raw.get("geo"), "geo_slot": raw["kind"] in ("note", "snap", "rect")}
+    k = raw["kind"]
+    if k == "note":
+        base["text"] = raw["text"]
+        base["tag"] = "口述记录" if raw["voice"] else "随手记"
+    elif k == "snap":
+        base["tag"] = "随手拍隐患"
+        hz = [h for mid in raw["media"] for h in hazards.get(mid, [])]
+        st = raw["safety"]
+        if hz:
+            base["ai"] = [{"id": h["id"], "level": h["level"], "title": h["title"], "status": h["status"]} for h in hz]
+            base["text"] = f"拍了 {len(raw['media'])} 张现场照片，安全Agent 识别出 {len(hz)} 处隐患。"
+        elif any(s in ("pending",) for s in st):
+            base["text"] = f"拍了 {len(raw['media'])} 张现场照片，安全Agent 识别中…"
+        elif any(s == "failed" for s in st):
+            base["text"] = f"拍了 {len(raw['media'])} 张现场照片，安全Agent 识别失败，待重试。"
+        else:
+            base["text"] = f"拍了 {len(raw['media'])} 张现场照片，安全Agent 未发现明显隐患。"
+    elif k == "rect":
+        base["tag"] = "整改"
+        f = raw["finding"]
+        if f:
+            before = f["ref_id"] if f["ref_type"] == "media" else None
+            if before:
+                base["photos"] = [_media_view(before)] + base["photos"]
+                base["compare"] = True
+            v = loads(f["verify_json"], {}) or {}
+            base["text"] = f"提交了整改照片：{f['title']}"
+            base["ai"] = [{"id": f["id"], "level": f["level"], "title": f["title"], "status": f["status"], "reason": v.get("reason") or ""}]
+        else:
+            base["text"] = "提交了一张整改照片。"
+    elif k == "log":
+        lg = raw["log"]
+        week = lg["period"] == "week"
+        base["tag"] = "周进度确认" if week else "施工日志"
+        span = f"{lg['log_date']} ~ {lg['period_end']}" if week and lg["period_end"] else lg["log_date"]
+        head = f"提交了{'本周进度确认' if week else '施工日志'}（{span}）"
+        body = "；".join(raw["works"])
+        base["text"] = head + (f"\n{body}" + (f" 等 {raw['work_total']} 项" if raw["work_total"] > len(raw["works"]) else "") if body else "")
+        if raw["issues"]:
+            base["text"] += f"\n记录了 {raw['issues']} 个问题。"
+        # 技术员只能打开自己的日志；安全员不看施工日志；港湾岗位可看
+        if user["role"] != "sub_safety" and (not R.is_sub(user["role"]) or lg["author_id"] == user["id"]):
+            base["link"] = {"route": "log", "params": {"id": lg["id"]}}
+    elif k == "notice":
+        base["tag"] = "置顶公告" if raw.get("pinned") else "公告"
+        base["notice"] = board.notice_view(conn, user, raw["notice"])
+        base["pinned"] = bool(raw.get("pinned"))
+    elif k == "honor":
+        base["tag"] = "光荣榜"
+        base["honor"] = board.honor_view(user, raw["honor"])
+    return base
+
+
+def _attach_social(conn, user, posts: list[dict]) -> None:
+    keys = [p["key"] for p in posts]
+    if not keys:
+        return
+    marks = ",".join("?" for _ in keys)
+    likes: dict[str, list[dict]] = defaultdict(list)
+    for r in all_(conn, f"SELECT l.post_key, l.user_id, u.name FROM feed_likes l JOIN users u ON u.id=l.user_id "
+                        f"WHERE l.project_id=? AND l.post_key IN ({marks}) ORDER BY l.created_at", [user["project_id"], *keys]):
+        likes[r["post_key"]].append(r)
+    comments: dict[str, list[dict]] = defaultdict(list)
+    for r in all_(conn, f"SELECT c.id, c.post_key, c.user_id, c.text, c.created_at, u.name, u.role, u.company FROM feed_comments c "
+                        f"JOIN users u ON u.id=c.user_id WHERE c.project_id=? AND c.post_key IN ({marks}) ORDER BY c.id", [user["project_id"], *keys]):
+        comments[r["post_key"]].append({"id": r["id"], "name": r["name"], "role_name": R.role_name(r["role"]), "text": r["text"],
+                                        "time": r["created_at"], "mine": r["user_id"] == user["id"]})
+    # Agent 同事的点评与 @工笔 回答并入同一评论区（带 agent 标记），同秒时人的评论在前
+    from . import feed_agents
+    for key, cs in feed_agents.attach(conn, user, keys).items():
+        comments[key] = sorted(comments.get(key, []) + cs, key=lambda c: (c["time"], 1 if c.get("agent") else 0))
+    for p in posts:
+        ls = likes.get(p["key"], [])
+        p["likes"] = {"n": len(ls), "me": any(x["user_id"] == user["id"] for x in ls), "names": [x["name"] for x in ls][:8]}
+        p["comments"] = comments.get(p["key"], [])
+
+
+def feed(conn, user: dict, before: str | None = None, limit: int = 20, mine: bool = False) -> dict:
+    limit = max(1, min(50, limit))
+    ids = scope_ids(conn, user)
+    if mine:
+        ids = [user["id"]]
+    lim = limit + 1  # 每类多取一条，才能判断后面是否还有更早的动态（只有一类动态时也能翻页）
+    raws = _notes(conn, user, ids, before, lim) + _snaps(conn, user, ids, before, lim) + _rects(conn, user, ids, before, lim) + _logs(conn, user, ids, before, lim)
+    notices, pinned = board.notice_raws(conn, user, before, lim, mine)
+    raws += notices + ([] if mine else board.honor_raws(conn, user, before, lim))
+    raws.sort(key=lambda x: x["time"], reverse=True)
+    more = len(raws) > limit
+    raws = raws[:limit]
+    next_cursor = raws[-1]["time"] if more and raws else None
+    raws = pinned + raws  # 置顶公告固定在第一页最上方
+    people = {u["id"]: u for u in all_(conn, "SELECT id, name, role, company FROM users WHERE project_id=?", (user["project_id"],))}
+    snap_media = [m for r in raws if r["kind"] == "snap" for m in r["media"]]
+    hazards: dict[int, list[dict]] = defaultdict(list)
+    if snap_media:
+        for f in all_(conn, f"SELECT id, level, title, status, ref_id FROM findings WHERE project_id=? AND ref_type='media' AND agent='safety' "
+                            f"AND ref_id IN ({_in(snap_media)}) ORDER BY id", [user["project_id"], *snap_media]):
+            hazards[f["ref_id"]].append(f)
+    posts = [_post(conn, user, r, people, hazards) for r in raws]
+    _attach_social(conn, user, posts)
+    return {"posts": posts, "next": next_cursor,
+            "scope": "全项目" if scope_ids(conn, user) is None else (user.get("company") or NO_COMPANY)}
+
+
+# ----------------------------------------------------------------------------- 点赞与评论
+
+def _author_of(conn, user: dict, key: str) -> int | None:
+    """校验动态存在且当前用户看得到，返回发布人 id。"""
+    kind, _, raw_id = key.partition(":")
+    if kind not in KINDS or not raw_id.isdigit():
+        raise ValueError("动态不存在")
+    rid, pid = int(raw_id), user["project_id"]
+    if kind == "notice":
+        return board.can_see_notice_id(conn, user, rid)
+    if kind == "honor":
+        if not board.can_see_honor(conn, user, rid):
+            raise ValueError("动态不存在")
+        return None  # 光荣榜由 Agent 发布，没有发布人需要通知
+    if kind == "note":
+        row = one(conn, "SELECT author_id a FROM notes WHERE id=? AND project_id=?", (rid, pid))
+    elif kind == "snap":
+        row = one(conn, "SELECT uploader_id a FROM media WHERE id=? AND project_id=? AND purpose='safety'", (rid, pid))
+    elif kind == "rect":
+        row = one(conn, "SELECT uploader_id a FROM media WHERE id=? AND project_id=? AND purpose='rectify'", (rid, pid))
+    else:
+        row = one(conn, "SELECT author_id a FROM logs WHERE id=? AND project_id=? AND submitted_at IS NOT NULL", (rid, pid))
+    if not row or not can_see_author(conn, user, row["a"]):
+        raise ValueError("动态不存在")
+    return row["a"]
+
+
+def toggle_like(conn, user: dict, key: str) -> dict:
+    _author_of(conn, user, key)
+    ex = one(conn, "SELECT 1 x FROM feed_likes WHERE project_id=? AND post_key=? AND user_id=?", (user["project_id"], key, user["id"]))
+    if ex:
+        conn.execute("DELETE FROM feed_likes WHERE project_id=? AND post_key=? AND user_id=?", (user["project_id"], key, user["id"]))
+    else:
+        insert(conn, "feed_likes", {"project_id": user["project_id"], "post_key": key, "user_id": user["id"], "created_at": now_iso()})
+    rows = all_(conn, "SELECT l.user_id, u.name FROM feed_likes l JOIN users u ON u.id=l.user_id WHERE l.project_id=? AND l.post_key=? ORDER BY l.created_at",
+                (user["project_id"], key))
+    return {"n": len(rows), "me": not ex, "names": [r["name"] for r in rows][:8]}
+
+
+def add_comment(conn, user: dict, key: str, text: str) -> dict:
+    text = (text or "").strip()
+    if not text:
+        raise ValueError("评论不能为空")
+    if len(text) > MAX_COMMENT:
+        raise ValueError(f"评论最多 {MAX_COMMENT} 字")
+    author = _author_of(conn, user, key)
+    cid = insert(conn, "feed_comments", {"project_id": user["project_id"], "post_key": key, "user_id": user["id"], "text": text, "created_at": now_iso()})
+    # 评论才通知发布人（点赞不打扰）
+    if author and author != user["id"]:
+        insert(conn, "notifications", {
+            "project_id": user["project_id"], "user_id": author, "alert_id": None, "title": f"{user['name']} 评论了你的现场动态",
+            "body": text[:80], "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso()})
+    return {"id": cid, "name": user["name"], "role_name": R.role_name(user["role"]), "text": text, "time": now_iso(), "mine": True}
+
+
+def delete_comment(conn, user: dict, cid: int) -> None:
+    c = one(conn, "SELECT * FROM feed_comments WHERE id=? AND project_id=?", (cid, user["project_id"]))
+    if not c:
+        raise ValueError("评论不存在")
+    # 自己的评论可删；管理员可删任何评论（治理）
+    if c["user_id"] != user["id"] and user["role"] != "admin":
+        raise PermissionError("只能删除自己的评论")
+    conn.execute("DELETE FROM feed_comments WHERE id=?", (cid,))
+    if c["user_id"] != user["id"]:
+        audit(conn, user["id"], "feed.comment.delete", f"comment:{cid}", c["text"][:100])

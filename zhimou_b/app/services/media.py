@@ -1,12 +1,13 @@
 """现场照片：原件不可改写（sha256 留证），另生成缩略图与发给模型的压缩件。
 
 压缩件去除 EXIF（含 GPS），只把像素发给交融，满足最小数据发送原则。
+手机定位（经纬度、精度、地点/部位）另存为结构化字段，随原件留在本地库，不发给模型。
 """
 from __future__ import annotations
 
 import hashlib
 import io
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from PIL import ExifTags, Image, ImageOps, UnidentifiedImageError
@@ -17,10 +18,45 @@ from ..db import insert, now_iso, one
 MAX_UPLOAD = 25 * 1024 * 1024
 AI_EDGE = 1280
 THUMB_EDGE = 420
+PURPOSES = ("log", "safety", "rectify", "ticket", "conceal")
+NO_SAFETY_SCAN = ("ticket", "conceal")
 
 
 class MediaError(ValueError):
     pass
+
+
+def parse_geo(lat, lon, acc=None, place: str | None = None) -> dict | None:
+    """手机定位入库前校验：经纬度须在有效范围，精度缺失不补零；只有地点文字时保留文字；都没有返回 None。"""
+    place = (place or "").strip()[:30]
+    try:
+        la, lo = float(lat), float(lon)
+        ok = -90 <= la <= 90 and -180 <= lo <= 180 and not (la == 0 and lo == 0)
+    except (TypeError, ValueError):
+        ok = False
+    if not ok:
+        return {"lat": None, "lon": None, "acc": None, "place": place} if place else None
+    try:
+        ac = float(acc) if acc not in (None, "") else None
+    except (TypeError, ValueError):
+        ac = None
+    if ac is not None and not (0 <= ac <= 100000):
+        ac = None
+    return {"lat": round(la, 6), "lon": round(lo, 6), "acc": round(ac) if ac is not None else None, "place": place}
+
+
+def _gps_from_exif(img: Image.Image) -> dict | None:
+    try:
+        gps = img.getexif().get_ifd(ExifTags.IFD.GPSInfo)
+        def deg(v):
+            d, m, sec = (float(x) for x in v)
+            return d + m / 60 + sec / 3600
+        la, lo = deg(gps[2]), deg(gps[4])
+        la = -la if str(gps.get(1, "N")).upper().startswith("S") else la
+        lo = -lo if str(gps.get(3, "E")).upper().startswith("W") else lo
+        return parse_geo(la, lo)
+    except Exception:  # noqa: BLE001 — 没有或损坏的 GPS 信息按“无定位”处理
+        return None
 
 
 def _exif(img: Image.Image) -> tuple[str | None, bool]:
@@ -57,7 +93,17 @@ def hamming(a: str | None, b: str | None) -> int:
     return bin(int(a, 16) ^ int(b, 16)).count("1")
 
 
-def save_photo(conn, project_id: int, user_id: int, filename: str, raw: bytes, purpose: str = "log") -> dict:
+def _taken_hint(hint: str | None) -> str | None:
+    """水印相机重绘的图没有 EXIF，用前端随文件带来的本地拍摄时间；非法或未来时间不采信。"""
+    try:
+        t = datetime.fromisoformat((hint or "").strip()[:16])
+    except ValueError:
+        return None
+    return t.isoformat(timespec="minutes") if t <= datetime.now() + timedelta(minutes=10) else None
+
+
+def save_photo(conn, project_id: int, user_id: int, filename: str, raw: bytes, purpose: str = "log",
+               taken_hint: str | None = None, geo: dict | None = None) -> dict:
     if not raw:
         raise MediaError("空文件")
     if len(raw) > MAX_UPLOAD:
@@ -70,6 +116,8 @@ def save_photo(conn, project_id: int, user_id: int, filename: str, raw: bytes, p
     if img.width * img.height > 60_000_000:
         raise MediaError("图片像素过大")
     taken_at, has_gps = _exif(img)
+    taken_at = taken_at or _taken_hint(taken_hint)
+    geo = geo or _gps_from_exif(img)
     sha = hashlib.sha256(raw).hexdigest()
     existing = one(conn, "SELECT * FROM media WHERE project_id=? AND sha256=? AND uploader_id=?", (project_id, sha, user_id))
     if existing:
@@ -94,12 +142,23 @@ def save_photo(conn, project_id: int, user_id: int, filename: str, raw: bytes, p
         "project_id": project_id, "uploader_id": user_id, "sha256": sha, "file": str(orig), "ai_file": str(ai_rel),
         "thumb": str(th_rel), "original_name": (filename or "")[:120], "width": upright.width, "height": upright.height,
         "taken_at": taken_at, "has_gps": 1 if has_gps else 0, "uploaded_at": now_iso(),
-        "dhash": dhash(upright), "purpose": purpose if purpose in ("log", "safety", "rectify") else "log",
+        "geo_lat": geo["lat"] if geo else None, "geo_lon": geo["lon"] if geo else None, "geo_acc": geo["acc"] if geo else None,
+        "geo_place": geo["place"] if geo else "", "dhash": dhash(upright), "purpose": purpose if purpose in PURPOSES else "log",
+        # 票据/隐蔽验收照片不进安全Agent识别队列
+        "safety_status": "na" if purpose in NO_SAFETY_SCAN else "pending",
     })
     return one(conn, "SELECT * FROM media WHERE id=?", (media_id,))
 
 
+def geo_of(row: dict) -> dict | None:
+    """照片/随手记行里的定位；坐标与地点都没有时返回 None（前端显示“未取得定位”，不补默认值）。"""
+    place = row.get("geo_place") or ""
+    if row.get("geo_lat") is None or row.get("geo_lon") is None:
+        return {"lat": None, "lon": None, "acc": None, "place": place} if place else None
+    return {"lat": row["geo_lat"], "lon": row["geo_lon"], "acc": row.get("geo_acc"), "place": place}
+
+
 def public(m: dict) -> dict:
-    return {"id": m["id"], "thumb": f"/api/media/{m['id']}/thumb", "url": f"/api/media/{m['id']}/file",
+    return {"geo": geo_of(m), "id": m["id"], "thumb": f"/api/media/{m['id']}/thumb", "url": f"/api/media/{m['id']}/file",
             "taken_at": m.get("taken_at"), "name": m.get("original_name"), "sha256": m["sha256"][:12],
             "log_id": m.get("log_id"), "purpose": m.get("purpose"), "safety_status": m.get("safety_status")}

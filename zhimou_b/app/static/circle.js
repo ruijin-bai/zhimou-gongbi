@@ -1,0 +1,196 @@
+/* 现场圈：现场所有发布（随手记、随手拍、整改、周确认）自动汇成动态流，可点赞、评论。
+   Agent 化增强：Agent 同事点评（带依据）、一张照片的 Agent 接力时间线、评论里 @工笔 就地问答、
+   港湾公告（置顶/已读回执）、周五光荣榜。公告发布框 notice-composer 在 x_circle.js 注册。 */
+
+const AGO_UNITS = [[86400, "天"], [3600, "小时"], [60, "分钟"]];
+function ago(iso) {
+  const t = new Date(iso).getTime();
+  if (!t) return "";
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 60) return "刚刚";
+  if (s >= 86400 * 7) return fmtDT(iso);
+  const u = AGO_UNITS.find((x) => s >= x[0]);
+  return `${Math.floor(s / u[0])}${u[1]}前`;
+}
+
+const CircleFeed = {
+  template: `<div class="circle"><div class="row between wrap mb"><div><h1>现场圈</h1>
+      <div class="tiny muted" v-if="d">{{ d.scope }} · 现场发布自动汇集</div></div>
+    <div class="row wrap"><div class="seg"><button :class="{on: !mine}" @click="setMine(false)">全部</button><button :class="{on: mine}" @click="setMine(true)">我发的</button></div>
+      <button class="btn sm" v-if="meta.can_publish" @click="compose = !compose"><ic n="megaphone"></ic> 发公告</button>
+      <button class="btn sm" v-if="meta.can_honor" :disabled="busy" @click="honorNow"><ic n="award"></ic> 评选本周光荣榜</button>
+      <button class="btn sm" :disabled="busy" @click="load()">刷新</button></div></div>
+  <notice-composer v-if="compose && meta.can_publish" :companies="meta.companies" @done="onPublished" @cancel="compose = false"></notice-composer>
+  <div v-if="!d" class="empty card">加载中</div>
+  <template v-else>
+  <article :class="['card', 'post', 'k-' + p.kind, p.pinned ? 'pinned' : '']" v-for="p in posts" :key="p.key">
+    <div class="row post-hd"><span :class="['av', p.author.agent ? 'ag' : '']"><ic v-if="p.author.agent" :n="p.author.icon"></ic><template v-else>{{ p.author.name.slice(0, 1) }}</template></span>
+      <div class="grow"><div><b>{{ p.author.name }}</b> <span :class="['chip', p.author.agent ? 'ag-chip' : 'blue']">{{ p.tag }}</span></div>
+        <div class="tiny muted">{{ p.author.role_name }}<template v-if="p.author.company"> · {{ p.author.company }}</template> · {{ ago(p.time) }}</div></div></div>
+    <div class="post-tx small pre" v-if="p.text">{{ p.text }}</div>
+    <div class="notice" v-if="p.kind === 'notice'">
+      <div class="nt-t"><b>{{ p.notice.title }}</b> <span class="chip">{{ p.notice.scope_label }}</span></div>
+      <div class="post-tx small pre">{{ p.notice.body }}</div>
+      <div class="row wrap nt-ft"><span :class="['chip', p.notice.read_me || p.author.mine ? 'green' : 'orange']"><template v-if="p.notice.read_me || p.author.mine"><ic n="check"></ic> 已阅</template><template v-else>未阅</template></span>
+        <button class="btn sm" v-if="!p.notice.read_me && !p.author.mine && canRead" @click="markRead(p)">已阅</button>
+        <template v-if="p.notice.can_manage"><a class="small" @click="toggleReads(p)">已读 {{ p.notice.stats.read }}/{{ p.notice.stats.total }} · 名单 {{ readsOpen[p.key] ? '▴' : '▾' }}</a>
+          <a class="small" @click="pin(p)">{{ p.pinned ? '取消置顶' : '置顶' }}</a><a class="small" @click="withdraw(p)">撤回</a></template></div>
+      <div class="nt-reads" v-if="readsOpen[p.key]"><div v-if="!reads[p.key]" class="tiny muted">加载中</div><template v-else>
+        <div class="small"><b>未读（{{ reads[p.key].unread.length }}）</b>：<span v-if="!reads[p.key].unread.length" class="muted">全部已读</span>
+          <span v-for="(u, i) in reads[p.key].unread" :key="u.id">{{ i ? '、' : '' }}{{ u.name }}<span class="tiny muted">（{{ u.company || u.role_name }}）</span></span></div>
+        <div class="small mt"><b>已读（{{ reads[p.key].read.length }}）</b>：<span v-if="!reads[p.key].read.length" class="muted">暂无</span>
+          <span v-for="(u, i) in reads[p.key].read" :key="u.id">{{ i ? '、' : '' }}{{ u.name }}<span class="tiny muted"> {{ ago(u.read_at) }}</span></span></div></template></div></div>
+    <div class="honor" v-if="p.kind === 'honor'">
+      <div class="post-tx small pre">{{ p.honor.lead }}</div>
+      <div class="hn-award" v-for="a in p.honor.awards" :key="a.key"><div class="hn-t"><ic :n="a.icon"></ic> <b>{{ a.title }}</b></div>
+        <div class="hn-w" v-for="(w, i) in a.winners" :key="i"><b>{{ w.name }}</b><span class="tiny muted" v-if="w.company && w.company !== w.name"> · {{ w.company }}</span><div class="tiny">{{ w.detail }}</div></div>
+        <div class="tiny muted">评选依据：{{ a.basis }}</div></div>
+      <div class="tiny muted mt">{{ p.honor.week_start }} ~ {{ p.honor.week_end }} · {{ p.honor.basis }}</div></div>
+    <div :class="['post-geo', p.geo ? '' : 'none']" v-if="p.geo_slot"><ic n="map-pin"></ic> {{ geoText(p.geo) }}</div>
+    <div :class="['pics', 'n' + Math.min(p.photos.length, 4)]" v-if="p.photos.length">
+      <div class="pic" v-for="(ph, i) in p.photos" :key="ph.id" @click="store.viewer = ph.url">
+        <img :src="ph.thumb" loading="lazy"><span class="pic-tag" v-if="p.compare">{{ i === 0 ? '整改前' : '整改后' }}</span></div></div>
+    <div class="post-ai" v-if="p.ai.length"><div class="row wrap" v-for="a in p.ai" :key="a.id"><span class="chip"><ic n="bot"></ic> 安全智能体</span>
+      <span :class="['chip', LEVEL_F[a.level]]">{{ { high: '高', medium: '中', low: '低', info: '提示' }[a.level] }}</span>
+      <span class="small grow">{{ a.title }}</span><span class="chip">{{ FSTATUS[a.status] || a.status }}</span></div>
+      <div class="tiny muted" v-if="p.ai[0].reason">复核：{{ p.ai[0].reason }}</div></div>
+    <div class="row post-ops"><button :class="['btn', 'ghost', 'sm', p.likes.me ? 'liked' : '']" :disabled="!canWrite" @click="like(p)"><ic n="heart"></ic> 赞<template v-if="p.likes.n"> {{ p.likes.n }}</template></button>
+      <button class="btn ghost sm" :disabled="!canWrite" @click="openCmt(p)"><ic n="message"></ic> 评论<template v-if="p.comments.length"> {{ p.comments.length }}</template></button>
+      <button class="btn ghost sm" v-if="RELAY_KINDS.includes(p.kind)" @click="toggleRelay(p)"><ic n="link"></ic> 智能体接力 {{ relayOpen[p.key] ? '▴' : '▾' }}</button>
+      <div class="grow"></div><a class="small" v-if="p.link" @click="go(p.link.route, p.link.params)">查看详情 →</a></div>
+    <div class="relay" v-if="relayOpen[p.key]"><div v-if="!relay[p.key]" class="tiny muted">加载中</div>
+      <div v-else-if="!relay[p.key].length" class="tiny muted">暂无智能体处理记录</div>
+      <ol class="relay-steps" v-else><li v-for="(st, i) in relay[p.key]" :key="i"><span class="rl-ic"><ic :n="st.icon"></ic></span>
+        <div class="rl-b"><div><b>{{ st.name }}</b> <span class="tiny muted" v-if="st.time">{{ ago(st.time) }}</span></div><div class="small">{{ st.text }}</div>
+          <a class="tiny" v-if="st.link" @click="go(st.link.route, st.link.params)">{{ st.label || '查看' }} →</a></div></li></ol>
+      <div class="tiny muted">各步骤均取自系统记录，无记录的环节不显示。</div></div>
+    <div class="post-social" v-if="p.likes.n || p.comments.length || cmt === p.key">
+      <div class="tiny post-likes" v-if="p.likes.n"><ic n="heart"></ic> {{ p.likes.names.join('、') }}<template v-if="p.likes.n > p.likes.names.length"> 等 {{ p.likes.n }} 人</template></div>
+      <div :class="['cm', 'small', c.agent ? 'ag-cm' : '']" v-for="c in p.comments" :key="c.id">
+        <template v-if="c.agent"><span class="ag-ic"><ic :n="c.agent.icon"></ic></span>
+          <div class="ag-body"><div><b>{{ c.name }}</b> <span class="chip ag-chip">{{ c.agent.qa ? '智能体 · 回答' : '智能体 · 点评' }}</span>
+            <span class="chip" v-if="c.agent.audience === 'harbour'">仅港湾可见</span> <span class="tiny muted">{{ ago(c.time) }}</span></div>
+            <div class="ag-q tiny muted" v-if="c.agent.qa && c.agent.question">问：{{ c.agent.question }}</div>
+            <div class="pre">{{ c.text }}</div>
+            <div class="tiny muted" v-if="c.agent.qa && c.agent.scope === 'post'">分包账号：仅依据本动态可见内容回答</div>
+            <div class="row wrap"><a class="tiny" v-if="c.agent.evidence.length" @click="evOpen[c.id] = !evOpen[c.id]">{{ c.agent.qa ? '出处' : '依据' }}（{{ c.agent.evidence.length }}）{{ evOpen[c.id] ? '▴' : '▾' }}</a>
+              <a class="tiny" v-if="c.agent.mine" @click="delAns(p, c)">删除</a></div>
+            <ul class="ag-ev" v-if="evOpen[c.id]"><li v-for="(e, i) in c.agent.evidence" :key="i">{{ e.text }}
+              <a v-if="e.link" @click="go(e.link.route, e.link.params)"> {{ e.label || '查看' }} →</a></li></ul></div></template>
+        <template v-else><b>{{ c.name }}</b><span class="tiny muted">（{{ c.role_name }}）</span>：{{ c.text }}
+          <span class="tiny muted">{{ ago(c.time) }}</span><a class="tiny" v-if="c.mine" @click="delCmt(p, c)"> 删除</a></template></div>
+      <div class="row mt" v-if="cmt === p.key"><input class="in grow" v-model="draft" maxlength="300" :placeholder="ASK_HINT" @keyup.enter="send(p)" ref="cin">
+        <button class="btn sm" title="向工笔提问" @click="askMention">@工笔</button>
+        <button class="btn primary sm" :disabled="!draft.trim() || busy" @click="send(p)">{{ isAsk ? '提问' : '发送' }}</button></div>
+      <div class="tiny muted ag-tip" v-if="cmt === p.key && isAsk">{{ asking ? '工笔检索记录中' : askTip }}</div></div>
+  </article>
+  <div class="empty card" v-if="!posts.length">{{ mine ? '暂无我发布的内容' : '暂无发布内容' }}</div>
+  <div class="row mt" style="justify-content:center" v-if="d.next"><button class="btn" :disabled="busy" @click="more">{{ busy ? '加载中' : '加载更早动态' }}</button></div>
+  </template></div>`,
+  data: () => ({ d: null, posts: [], mine: false, busy: false, cmt: "", draft: "", store, LEVEL_F, timer: null,
+    meta: { can_publish: false, can_honor: false, companies: [] }, compose: false, asking: false,
+    relayOpen: {}, relay: {}, evOpen: {}, readsOpen: {}, reads: {}, RELAY_KINDS: ["note", "snap", "rect", "log"],
+    ASK_HINT: "输入评论，@工笔 可提问",
+    FSTATUS: { open: "待整改", rectifying: "待复核", resolved: "已闭环", rejected: "复核未通过", dismissed: "已忽略" } }),
+  computed: {
+    canWrite() { return !["leader", "admin"].includes(roleOf()); },
+    canRead() { return roleOf() !== "admin"; },
+    isAsk() { return this.draft.trim().startsWith("@工笔"); },
+    askTip() { return isSubOrg() ? "工笔仅依据本动态可见内容回答，并标注依据。" : "工笔查询项目记录并标注出处；回答仅港湾岗位可见。"; },
+  },
+  created() { this.seen = new Set(); this.sentRead = new Set(); },
+  async mounted() {
+    try { this.meta = await GET("/api/circle/meta"); } catch (_) { /* 取不到就不显示发布入口 */ }
+    await this.load();
+    // 安全Agent 识别、他人新发布与评论需要自动出现；正在评论或已翻页时不整页刷新，免得打断
+    this.timer = setInterval(() => { if (!document.hidden && !this.cmt && this.posts.length <= 20) this.load(true); }, 30000);
+  },
+  unmounted() { clearInterval(this.timer); },
+  methods: {
+    go, ago, geoText,
+    async load(quiet) {
+      if (!quiet) this.busy = true;
+      try { this.d = await GET(`/api/feed?limit=20${this.mine ? "&mine=1" : ""}`); this.posts = this.d.posts; }
+      catch (e) { if (!quiet) toast(e.message, true); } finally { this.busy = false; }
+      this.afterLoad();
+    },
+    // 新动态：后台补 Agent 同事点评（不挡页面）、公告记已读
+    afterLoad() { this.review(0); this.markNotices(); },
+    async review(round) {
+      const keys = this.posts.filter((p) => this.RELAY_KINDS.includes(p.kind) && !this.seen.has(p.key)).map((p) => p.key).slice(0, 30);
+      if (!keys.length || round > 4) return;
+      keys.forEach((k) => this.seen.add(k));
+      try {
+        const r = await POST("/api/circle/review", { keys });
+        for (const [k, cs] of Object.entries(r.comments || {})) {
+          const p = this.posts.find((x) => x.key === k);
+          if (p) p.comments = p.comments.concat(cs.filter((c) => !p.comments.some((x) => x.id === c.id)))
+            .sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : (a.agent ? 1 : 0) - (b.agent ? 1 : 0)));
+        }
+        if (r.honor) this.load(true);
+        else if ((r.left || []).length) { r.left.forEach((k) => this.seen.delete(k)); this.review(round + 1); }
+      } catch (_) { /* 点评是附加信息，失败不打扰 */ }
+    },
+    markNotices() {
+      if (!this.canRead) return;
+      for (const p of this.posts) if (p.kind === "notice" && !p.notice.read_me && !p.author.mine) this.markRead(p, true);
+    },
+    async markRead(p, quiet) {
+      if (quiet && this.sentRead.has(p.key)) return;
+      this.sentRead.add(p.key);
+      try { await POST(`/api/circle/notices/${p.notice.id}/read`); p.notice.read_me = true; }
+      catch (e) { this.sentRead.delete(p.key); if (!quiet) toast(e.message, true); }
+    },
+    async toggleReads(p) {
+      this.readsOpen[p.key] = !this.readsOpen[p.key];
+      if (this.readsOpen[p.key]) { try { this.reads[p.key] = await GET(`/api/circle/notices/${p.notice.id}/reads`); } catch (e) { toast(e.message, true); } }
+    },
+    async pin(p) { try { await POST(`/api/circle/notices/${p.notice.id}/pin`, { pinned: !p.pinned }); await this.load(true); } catch (e) { toast(e.message, true); } },
+    async withdraw(p) {
+      if (!confirm("撤回后成员不可见，确认撤回该公告？")) return;
+      try { await DEL(`/api/circle/notices/${p.notice.id}`); await this.load(true); toast("已撤回"); } catch (e) { toast(e.message, true); }
+    },
+    async onPublished() { this.compose = false; toast("公告已发布"); await this.load(true); },
+    async honorNow() {
+      this.busy = true;
+      try {
+        const r = await POST("/api/circle/honor", {});
+        toast(r.created ? "本周光荣榜已生成" : r.reason);
+        if (r.created) await this.load(true);
+      } catch (e) { toast(e.message, true); } finally { this.busy = false; }
+    },
+    async toggleRelay(p) {
+      this.relayOpen[p.key] = !this.relayOpen[p.key];
+      if (this.relayOpen[p.key] && !this.relay[p.key]) {
+        try { this.relay[p.key] = (await GET(`/api/circle/relay?key=${encodeURIComponent(p.key)}`)).steps; }
+        catch (e) { this.relayOpen[p.key] = false; toast(e.message, true); }
+      }
+    },
+    async delAns(p, c) { try { await DEL(`/api/circle/agent-comments/${c.agent.raw_id}`); p.comments = p.comments.filter((x) => x.id !== c.id); } catch (e) { toast(e.message, true); } },
+    askMention() {
+      this.draft = "@工笔 " + this.draft.replace(/^@工笔\s*/, "");
+      this.$nextTick(() => { const i = this.$refs.cin; (Array.isArray(i) ? i[0] : i)?.focus(); });
+    },
+    async more() {
+      this.busy = true;
+      try { const r = await GET(`/api/feed?limit=20&before=${encodeURIComponent(this.d.next)}${this.mine ? "&mine=1" : ""}`); this.posts = this.posts.concat(r.posts); this.d = { ...this.d, next: r.next }; }
+      catch (e) { toast(e.message, true); } finally { this.busy = false; }
+      this.afterLoad();
+    },
+    setMine(v) { if (this.mine !== v) { this.mine = v; this.cmt = ""; this.load(); } },
+    async like(p) { try { p.likes = await POST("/api/feed/like", { key: p.key }); } catch (e) { toast(e.message, true); } },
+    openCmt(p) { this.cmt = this.cmt === p.key ? "" : p.key; this.draft = ""; if (this.cmt) this.$nextTick(() => { const i = this.$refs.cin; (Array.isArray(i) ? i[0] : i)?.focus(); }); },
+    async send(p) {
+      if (!this.draft.trim()) return;
+      this.busy = true;
+      try {
+        if (this.isAsk) {  // @工笔：就地问答，回答作为 Agent 评论出现在本帖下，不跳页
+          this.asking = true;
+          const r = await POST("/api/circle/ask", { key: p.key, text: this.draft });
+          p.comments.push(r.comment, r.answer); this.draft = "";
+        } else { p.comments.push(await POST("/api/feed/comments", { key: p.key, text: this.draft })); this.draft = ""; }
+      } catch (e) { toast(e.message, true); } finally { this.busy = false; this.asking = false; }
+    },
+    async delCmt(p, c) { try { await DEL(`/api/feed/comments/${c.id}`); p.comments = p.comments.filter((x) => x.id !== c.id); } catch (e) { toast(e.message, true); } },
+  },
+};

@@ -5,12 +5,73 @@ from datetime import date, timedelta
 
 from ..ai import qa_agent
 from ..ai.client import call_json
+from ..agents import AGENT_BY_KEY
 from ..db import all_, loads
+from . import output as output_svc
 from . import p6
 from .logs import progress_state
 
+# 各 Agent 的问答范围：只查本职相关的数据源，回答时只以本职身份作答。key 与 agents.py 一致；analyst/空 = 全部数据（问工笔）。
+# sources：logs 日志/进度，alerts 进度预警，plan P6计划，findings:<agent> 该Agent发现的事项台账，dq 日志预审结果，output 周产值，reports 周月报，brief 今日简报
+SCOPES: dict[str, dict] = {
+    "scribe": {"sources": ["logs"], "scope": "施工日志的内容与整理情况（做了什么、投入多少人和机械、遇到什么问题）"},
+    "safety": {"sources": ["findings:safety"], "scope": "安全隐患台账（隐患、等级、责任人、期限、整改与复核结论）"},
+    "quality": {"sources": ["findings:quality", "logs"], "scope": "质量问题与质控提醒台账，以及日志中记录的质量类问题"},
+    "dq": {"sources": ["dq"], "scope": "日志数据审核结果（预审评分与发现的完整性、一致性、重复照片等问题）"},
+    "progress": {"sources": ["alerts", "plan", "logs"], "scope": "P6 计划、进度预警、关键作业滞后及原因"},
+    "output": {"sources": ["output"], "scope": "周产值（实际与计划）、月末预测和产值分析"},
+    "report": {"sources": ["reports"], "scope": "已生成的周报、月报内容"},
+    "brief": {"sources": ["brief", "alerts"], "scope": "今日简报与进度预警中需要关注或决策的事项"},
+}
 
-def ask(conn, user: dict, question: str) -> dict:
+
+def _findings_facts(conn, pid: int, agent: str, words: list[str]) -> list[str]:
+    rows = all_(conn, "SELECT * FROM findings WHERE project_id=? AND agent=? ORDER BY id DESC LIMIT 80", (pid, agent))
+    out = []
+    for r in rows:
+        body, ver = loads(r["body_json"], {}), loads(r["verify_json"]) or {}
+        text = f"{r['title']} {body.get('desc', '')} {body.get('measure', '')}"
+        if words and not any(w in text for w in words) and len(rows) > 30:
+            continue
+        out.append(f"[F{r['id']}] {r['created_at'][:10]} {r['kind']} 等级{r['level']} 状态{r['status']}：{r['title']}"
+                   + (f" 措施：{body.get('measure')}" if body.get("measure") else "") + (f" 期限{r['due_date']}" if r["due_date"] else "")
+                   + (f" AI复核：{ver.get('reason')}" if ver.get("reason") else ""))
+    return out
+
+
+def _dq_facts(conn, pid: int) -> list[str]:
+    out = []
+    for r in all_(conn, "SELECT id, log_date, dq_json FROM logs WHERE project_id=? AND dq_json IS NOT NULL ORDER BY id DESC LIMIT 40", (pid,)):
+        dq = loads(r["dq_json"], {})
+        out.append(f"[L{r['id']}] {r['log_date']} 预审：{str(dq)[:260]}")
+    return out
+
+
+def _output_facts(conn, pid: int) -> list[str]:
+    ov = output_svc.overview(conn, pid)
+    out = [f"[产值] 周产值 {w['week']}：实际{w['record_actual'] if w['record_actual'] is not None else w['system']}，计划{w['planned']}（{ov['currency']}）" for w in ov["series"][-12:]]
+    if ov.get("analysis"):
+        out.append(f"[产值] 产值分析：{str(ov['analysis'].get('summary') or ov['analysis'])[:400]}")
+    out.append(f"[产值] 清单映射：已确认{ov['maps_confirmed']}条，待确认{ov['maps_suggested']}条")
+    return out
+
+
+def _report_facts(conn, pid: int) -> list[str]:
+    out = []
+    for r in all_(conn, "SELECT id, kind, period_start, period_end, narrative_json FROM reports WHERE project_id=? ORDER BY id DESC LIMIT 6", (pid,)):
+        out.append(f"[R{r['id']}] {'周报' if r['kind'] == 'week' else '月报'} {r['period_start']}~{r['period_end']}：{str(loads(r['narrative_json'], {}))[:500]}")
+    return out
+
+
+def _brief_facts(conn, pid: int) -> list[str]:
+    from .brief import latest
+    b = latest(conn, pid)
+    if not b:
+        return []
+    return [f"[简报] {b.get('headline')}"] + [f"[简报] [{i.get('area')}] {i.get('title')}：{i.get('detail')} → {i.get('action')}" for i in b.get("items", [])]
+
+
+def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
     question = question.strip()
     if not question or len(question) > 300:
         raise ValueError("问题不能为空且不超过300字")
@@ -28,7 +89,16 @@ def ask(conn, user: dict, question: str) -> dict:
     df = plan["date_from"] or (today - timedelta(days=30)).isoformat()
     dt = plan["date_to"] or today.isoformat()
     codes, words = set(plan["activity_codes"]), plan["keywords"]
+    scope = SCOPES.get(agent or "")
+    srcs = scope["sources"] if scope else None  # None = 全部数据（问工笔）
+    if scope:
+        plan["need"] = [n for n in ("logs", "alerts", "plan") if n in srcs] + (["progress"] if "plan" in srcs and "logs" in srcs else [])
     facts: list[str] = []
+    for s_ in srcs or []:
+        if s_.startswith("findings:"):
+            facts += _findings_facts(conn, pid, s_.split(":")[1], words)
+    if srcs:
+        facts += (_dq_facts(conn, pid) if "dq" in srcs else []) + (_output_facts(conn, pid) if "output" in srcs else [])             + (_report_facts(conn, pid) if "reports" in srcs else []) + (_brief_facts(conn, pid) if "brief" in srcs else [])
     if "logs" in plan["need"] or "progress" in plan["need"]:
         rows = all_(conn, """SELECT l.id, l.log_date, l.content_json, u.name author FROM logs l JOIN users u ON u.id=l.author_id
                              WHERE l.project_id=? AND l.mode='ai' AND l.status IN ('submitted','approved') AND l.log_date BETWEEN ? AND ?
@@ -68,4 +138,4 @@ def ask(conn, user: dict, question: str) -> dict:
         prompt_version=qa_agent.PROMPT_VERSION, mock=lambda: qa_agent.mock_answer(question, facts_text),
         validate=qa_agent.normalize_answer, project_id=pid, user_id=user["id"], max_tokens=1200, input_meta={"facts": len(facts)},
     ).data
-    return {"question": question, "plan": plan, "answer": ans["answer"], "refs": ans["refs"], "facts_count": len(facts)}
+    return {"question": question, "plan": plan, "answer": ans["answer"], "refs": ans["refs"], "facts_count": len(facts), "agent": agent if scope else None}
