@@ -2,28 +2,12 @@
 
 const Workbench = {
   components: { SimBanner, AiFeed },
-  template: `<div v-if="q"><sim-banner></sim-banner>
+  template: `<div v-if="q">
   <div class="row between wrap mb"><h1>项目首页</h1><span class="small muted">{{ q.kpis.day }}<span v-if="q.kpis.p6"> · P6 数据日期 {{ q.kpis.p6.data_date }}</span></span></div>
-  <ai-feed></ai-feed>
-  <div class="card mt">
-    <div class="row between wrap"><h2><ic n="bot"></ic> 智能应用</h2></div>
-    <div class="tiny muted mb">各智能体按专业分工，回答仅依据系统记录。</div>
-    <agents-center :compact="true" @ask="askAgent"></agents-center></div>
-  <div class="ai-box mt"><div class="row between"><span class="hd"><ic n="compass"></ic> 简报 · 今日要点</span>
-      <button class="btn ghost sm" :disabled="briefing" @click="makeBrief">{{ briefing ? '生成中' : (brief ? '刷新' : '生成简报') }}</button></div>
-    <template v-if="brief"><b>{{ brief.headline }}</b>
-      <div class="brief-item" v-for="(it, i) in brief.items" :key="i"><span :class="['lv-dot', it.level]"></span>
-        <div class="grow small"><b>[{{ it.area }}] {{ it.title }}</b> {{ it.detail }} <span class="muted">→ {{ it.action }}</span></div></div></template>
-    <div class="small muted" v-else>暂无今日简报</div></div></div><div v-else class="empty">加载中</div>`,
-  data: () => ({ q: null, brief: null, briefing: false }),
-  async mounted() { this.load(); },
-  methods: {
-    go, isLeader,
-    askAgent(a) { go("agents", a.key === "analyst" ? { tab: "ask" } : { tab: "ask", agent: a.key, name: a.name }); },
-    async load() { this.q = await GET("/api/queue"); const c = await GET("/api/cockpit"); this.brief = c.brief; },
-    open(link) { const [n, qs] = link.split("?"); const [, id] = (qs || "").split("="); go(n, id ? { id } : {}); },
-    async makeBrief() { this.briefing = true; try { this.brief = await POST("/api/brief"); } catch (e) { toast(e.message, true); } finally { this.briefing = false; } },
-  },
+  <sim-banner></sim-banner>
+  <ai-feed home="work"></ai-feed></div><div v-else class="empty">加载中</div>`,
+  data: () => ({ q: null }),
+  async mounted() { this.q = await GET("/api/queue"); },
 };
 
 // 质量 / 安全 看板
@@ -180,7 +164,6 @@ const AgentsCenter = {
   async mounted() { this.d = await GET("/api/agents"); },
   methods: { pct, fmtDT },
 };
-Workbench.components.AgentsCenter = AgentsCenter;
 
 const AgentsHub = {
   components: { AgentsCenter, Ask, Metrics },

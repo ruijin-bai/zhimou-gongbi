@@ -1,7 +1,7 @@
 /* x_gate：放行Agent（🚦 放行清单）。
    往前看未来 7/14/21 天将开工的 P6 作业，按工序列出开工/浇筑条件：系统核到的打勾，没核到的是“待落实”（不等于没做），缺项指到责任人。
    - 路由 gate：天数切换 + KPI + 按最紧迫排序的作业卡片，点开就地展开条件清单，就地标记/指派，不跳页；
-   - 插槽 top:eng / top:work / top:todo：首页“放行预警”小卡（无临近缺项/受阻时不显示），点击进入 gate 页并展开对应作业；
+   - EXT.feed eng / work：首页 AI 提醒流里的“放行预警”条目（无临近缺项/受阻时不出），动作直达 gate 页并展开对应作业；插槽 top:todo 仍用 GateDigest 小卡；
    - “系统已核到”与“某某确认”分开显示；人工优先于系统核验；条件为通用模板，以项目方案和监理要求为准。 */
 (function () {
   const VERDICT = { ready: ["green", "可开工"], near: ["orange", "临近缺项"], gap: ["yellow", "有缺项"], blocked: ["red", "受阻"] };
@@ -10,7 +10,18 @@
   const NOTE_HINT = { ready: "凭证或说明（选填）", na: "不适用原因（必填）", blocked: "受阻原因（必填）" };
   const when = (d) => (d == null ? "未排期" : d === 0 ? "今日开工" : d > 0 ? d + " 天后开工" : "应开未开 " + -d + " 天");
 
-  // ---------------------------------------------------------------------- 首页预警小卡
+  // ---------------------------------------------------------------------- 首页预警
+  // 工程主管/项目经理：每项开工条件未齐的作业一条 AI 提醒（受阻红、临近缺项橙）
+  async function gateFeedItems() {
+    const d = await GET("/api/gate/digest", { quiet: true });
+    return (d && d.count ? d.items : []).map((i) => ({
+      agent: "放行Agent", level: i.verdict === "blocked" ? "red" : "orange",
+      title: `${i.code} ${i.name} · ${when(i.days_to_start)}${i.is_critical ? " · 关键线路" : ""}`,
+      basis: `${i.verdict_name}${i.first_gap ? "；缺：" + i.first_gap + (i.gap_n > 1 ? " 等 " + i.gap_n + " 项" : "") : ""}`,
+      actions: [{ label: "看放行条件", route: "gate", params: { open: i.code } }] }));
+  }
+
+  // 技术员首页（top:todo）仍用小卡
   const GateDigest = {
     template: `<div class="card xg-dg mb" v-if="d && d.count">
       <div class="row between"><b><ic n="signal"></ic>放行预警</b><a class="small" @click="go('gate')">放行清单 →</a></div>
@@ -175,5 +186,6 @@
 
   EXT.route("gate", GatePage);
   EXT.nav("tech", ["gate", "🚦", "放行清单"], { after: "todo" });
-  ["top:eng", "top:work", "top:todo"].forEach((s) => EXT.slot(s, GateDigest));
+  EXT.slot("top:todo", GateDigest);
+  EXT.feed(["eng", "work"], gateFeedItems);
 })();

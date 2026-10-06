@@ -1,7 +1,7 @@
-/* x_nudge：催办Agent 升级链（催办台 + 今日动态小卡）与订阅式问数（我的看板）。
+/* x_nudge：催办Agent 升级链（催办台 + 今日动态）与订阅式问数（钉住的问数）。
    - 路由 chase：催办台（规则、立即运行/预览、升级记录），入口在安全主管/工程主管/项目经理侧栏；
-   - 插槽 top:work / top:eng / top:sdash：同一张紧凑的“我的看板”卡 = 催办Agent 今日动态 + 钉住/订阅的问数；
-   - 问工笔回答下的“钉到工作台/订阅”按钮在 views.js，通过 NUDGE.bump() 通知看板刷新。 */
+   - EXT.feed work / eng / sdash：向首页 AI 提醒流提供条目 = 催办Agent 今日动态 + 钉住/订阅的问数（无内容不出条目）；
+   - 问工笔回答下的“钉到工作台/订阅”按钮在 views.js，通过 NUDGE.bump() 通知（首页每次进入时重新取数）。 */
 
 const NUDGE_ROLES = ["safety_sup", "eng_sup", "manager"];
 const NUDGE_STAGES = ["提醒本人", "单位安全员", "港湾主管", "项目经理待决策"];
@@ -20,61 +20,30 @@ function nudgeOpenRef(ref) {
   else go("progress", { tab: "plan", q: ref });
 }
 
-// ---------------------------------------------------------------------------- 我的看板（首页小卡）
-const NudgeBoard = {
-  template: `<div class="card nb mb" v-if="ok">
-    <div class="row between"><span class="nb-hd"><ic n="clipboard"></ic>我的看板</span><a class="small" @click="go('chase')">催办台 →</a></div>
-    <div class="nb-chase small" @click="go('chase')" :title="'静默时段 ' + (t ? t.quiet : '')">
-      <span><ic n="clock"></ic>催办：今日</span>
-      <template v-if="t && !t.enabled"><span class="muted"> 规则已关闭</span></template>
-      <template v-else-if="t && t.objects">自动提醒 <b>{{ t.persons }}</b> 人 · <b>{{ t.objects }}</b> 件事项<template v-if="t.escalated_n">；已升级主管 <b class="nb-warn">{{ t.escalated_n }}</b> 件</template><template v-if="t.deferred_quiet || t.deferred_cap">；延后 {{ t.deferred_quiet + t.deferred_cap }} 件（{{ t.deferred_quiet ? '静默时段' : '每日上限' }}）</template></template>
-      <template v-else-if="t"><span class="muted">暂无待提醒事项（静默时段 {{ t.quiet }}）</span></template>
-      <span class="muted" v-else>加载中</span></div>
-    <div class="nb-pin" v-for="p in shown" :key="p.id">
-      <div class="row"><b class="small grow nb-q"><ic n="pin"></ic>{{ p.question }}</b><span class="chip blue" v-if="p.schedule_name"><ic n="bell"></ic>{{ p.schedule_name }}</span></div>
-      <div class="small nb-ans" v-if="p.answer" @click="open[p.id] = !open[p.id]" :class="{full: open[p.id]}">{{ open[p.id] ? stripRefs(p.answer.answer) : short(p.answer.answer) }}</div>
-      <div class="small muted" v-else>暂无答案，请刷新</div>
-      <div class="tiny muted row wrap nb-meta">
-        <template v-if="refsOf(p).length">出处：<span class="ref" v-for="r in refsOf(p)" :key="r" @click="openRef(r)">{{ r }}</span></template>
-        <span v-if="p.last_run_at">更新于 {{ fmtDT(p.last_run_at) }}</span>
-        <a @click="refresh(p)">{{ busy === p.id ? '刷新中' : '刷新' }}</a>
-        <a @click="sub(p)">{{ p.schedule ? '取消订阅' : '订阅每周一' }}</a>
-        <a @click="unpin(p)">取消</a></div>
-      <div class="tiny nb-err" v-if="p.last_error">刷新失败：{{ p.last_error }}，仍显示上次结果</div></div>
-    <a class="tiny" v-if="pins.length > 3" @click="all = !all">{{ all ? '收起' : '展开全部（' + pins.length + '）' }}</a>
-    <div class="tiny muted" v-if="!pins.length">可在问工笔回答中固定或订阅，结果显示于此。</div>
-  </div>`,
-  data: () => ({ t: null, pins: [], busy: 0, all: false, open: {}, ver: NUDGE.ver }),
-  computed: { ok: nudgeOk, shown() { return this.all ? this.pins : this.pins.slice(0, 3); } },
-  watch: { "ver.n"() { this.load(); } },
-  mounted() { this.load(); },
-  methods: {
-    go, fmtDT, stripRefs,
-    async load() {
-      if (!nudgeOk()) return;
-      try { this.t = await GET("/api/nudge/today"); } catch (_) { this.t = null; }
-      try { this.pins = await GET("/api/nudge/pins"); } catch (_) { this.pins = []; }
-    },
-    short(t) { const s = stripRefs(t); return s.length > 90 ? s.slice(0, 90) + "…" : s; },
-    refsOf(p) { return nudgeRefs(p.answer); },
-    openRef: nudgeOpenRef,
-    async refresh(p) {
-      this.busy = p.id;
-      try {
-        const r = await POST(`/api/nudge/pins/${p.id}/refresh`);
-        if (!r.ok) toast("刷新失败：" + (r.error || "") + "，仍显示上次结果", true); else toast("已更新");
-        await this.load();
-      } catch (e) { toast(e.message, true); } finally { this.busy = 0; }
-    },
-    async sub(p) {
-      try { await PUT(`/api/nudge/pins/${p.id}`, { schedule: p.schedule ? "" : "mon" }); toast(p.schedule ? "已取消订阅，保留在看板" : "已订阅每周一，更新后通知"); await this.load(); }
-      catch (e) { toast(e.message, true); }
-    },
-    async unpin(p) {
-      try { await DEL(`/api/nudge/pins/${p.id}`); await this.load(); } catch (e) { toast(e.message, true); }
-    },
-  },
-};
+// ---------------------------------------------------------------------------- 首页 AI 提醒流条目（原“我的看板”卡）
+// 催办Agent 今日动态：有自动提醒才出条目（没有就不占位）；钉住/订阅的问数各成一条，刷新、取消就地完成。
+async function nudgeFeedItems() {
+  if (!nudgeOk()) return [];
+  const [t, pins] = await Promise.all([GET("/api/nudge/today", { quiet: true }).catch(() => null), GET("/api/nudge/pins", { quiet: true }).catch(() => [])]);
+  const out = [];
+  if (t && t.enabled && t.objects) {
+    const defer = t.deferred_quiet + t.deferred_cap;
+    out.push({ agent: "催办Agent", level: t.escalated_n ? "orange" : "info",
+      title: `今日自动提醒 ${t.persons} 人 · ${t.objects} 件事项${t.escalated_n ? `，已升级主管 ${t.escalated_n} 件` : ""}`,
+      basis: `按升级链逐级提醒，处理后自动停止${defer ? `；延后 ${defer} 件（${t.deferred_quiet ? "静默时段" : "每日上限"}）` : ""}`,
+      actions: [{ label: "催办台", route: "chase" }] });
+  }
+  for (const p of pins || []) {
+    const s = p.answer ? stripRefs(p.answer.answer) : "";
+    out.push({ agent: "问工笔", level: "info", title: p.question, at: p.last_run_at || "",
+      basis: p.last_error ? `刷新失败：${p.last_error}，仍显示上次结果。${s.slice(0, 80)}` : (s ? (s.length > 120 ? s.slice(0, 120) + "…" : s) : "暂无答案，请刷新"),
+      actions: [{ label: "刷新", api: { method: "POST", url: `/api/nudge/pins/${p.id}/refresh` }, done: "已更新" },
+        ...(nudgeRefs(p.answer).slice(0, 2).map((r) => ({ label: "出处 " + r, route: /^L\d+$/.test(r) ? "log" : /^W\d+$/.test(r) ? "alert" : "progress", params: /^[LW]\d+$/.test(r) ? { id: r.slice(1) } : { tab: "plan", q: r } }))),
+        { label: "取消钉住", api: { method: "DELETE", url: `/api/nudge/pins/${p.id}` }, done: "已取消" }] });
+  }
+  return out;
+}
+EXT.feed(["work", "eng", "sdash"], nudgeFeedItems);
 
 // ---------------------------------------------------------------------------- 催办台
 const ChaseDesk = {
@@ -157,4 +126,3 @@ const ChaseDesk = {
 };
 
 EXT.route("chase", ChaseDesk);
-["top:work", "top:eng", "top:sdash"].forEach((s) => EXT.slot(s, NudgeBoard));

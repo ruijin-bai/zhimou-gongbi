@@ -17,14 +17,22 @@ const AiTrace = {
   methods: { fmtDT },
 };
 
+/* 岗位首页的一条 AI 流，自上而下：简报（头条）→ 待确认/待拍板 → AI 提醒流 → 智能体今日处理（底部一行）。
+   - 简报取今日简报（≤5 条）；
+   - 待确认：AI 起草 + 依据，由责任人采纳/驳回（来历可展开）；
+   - AI 提醒流：各扩展模块通过 EXT.feed(首页, provider) 提供统一格式条目 {agent, level, title, basis, actions, at}，在这里合并排序；
+   - 没有内容的块整块不显示（不占位）。 */
 const AiFeed = {
-  template: `<div v-if="d" class="ai-feed mb">
-  <div class="ai-box">
-    <div class="row between wrap"><span class="hd"><ic n="bot"></ic>智能体今日处理</span><a class="small" @click="go('agents')">智能体与成效 →</a></div>
-    <div class="row wrap mt" v-if="d.did.length"><span class="chip blue did" v-for="a in d.did" :key="a.key" :title="a.did"><ic :n="a.icon"></ic>{{ a.name.replace('Agent', '') }} · {{ a.did }} {{ a.ok }} 次<template v-if="a.runs > a.ok"> <span class="muted">（失败 {{ a.runs - a.ok }}）</span></template></span></div>
-    <div class="small muted mt" v-else>今日暂无产出</div></div>
+  props: { home: { type: String, default: "" } },
+  template: `<div class="ai-feed mb">
+  <div class="ai-box af-brief" v-if="brief || briefLoaded">
+    <div class="row between wrap"><span class="hd"><ic n="compass"></ic>简报 · 今日要点<span class="muted tiny" v-if="brief && brief.created_at"> {{ fmtDT(brief.created_at) }}</span></span>
+      <button class="btn ghost sm" :disabled="briefing" @click="makeBrief">{{ briefing ? '生成中' : (brief ? '刷新' : '生成今日简报') }}</button></div>
+    <template v-if="brief"><b>{{ brief.headline }}</b>
+      <div class="brief-item" v-for="(it, i) in (brief.items || []).slice(0, 5)" :key="i"><span :class="['lv-dot', it.level]"></span>
+        <div class="grow small"><b>[{{ it.area }}] {{ it.title }}</b> {{ it.detail }} <span class="muted">→ {{ it.action }}</span></div></div></template></div>
 
-  <div class="card mt"><div class="row between"><h2>待确认事项<span class="muted small">{{ d.todo.length }}</span></h2><span class="tiny muted">AI 起草并附依据，由责任人决定；驳回须填写原因。</span></div>
+  <div class="card mt" v-if="d && d.todo.length"><div class="row between"><h2>待确认事项<span class="muted small">{{ d.todo.length }}</span></h2><span class="tiny muted">AI 起草并附依据，由责任人决定；驳回须填写原因。</span></div>
     <div class="queue-item feed-item" v-for="i in d.todo" :key="i.type + i.id">
       <span :class="['lv-dot', i.level]"></span>
       <div class="grow"><div class="small"><span class="chip">{{ i.agent }}</span> <b>{{ i.title }}</b></div>
@@ -36,13 +44,26 @@ const AiFeed = {
           <template v-else-if="i.type === 'finding' && canFinding(i)"><button class="btn sm" :disabled="busy" @click="findDo(i, 'dismissed')">驳回</button></template>
           <button class="btn sm" @click="open(i.link)">查看处置</button>
           <button class="btn ghost sm" :aria-expanded="isOpen(i)" @click="toggle(i)">{{ isOpen(i) ? '收起来历' : '来历' }}</button></div>
-        <ai-trace v-if="isOpen(i)" :t="traces[key(i)]" :err="errs[key(i)]"></ai-trace></div></div>
-    <div class="empty small" v-if="!d.todo.length">暂无待确认事项</div></div></div>`,
+        <ai-trace v-if="isOpen(i)" :t="traces[key(i)]" :err="errs[key(i)]"></ai-trace></div></div></div>
+
+  <div class="card mt af-stream" v-if="items.length"><div class="row between"><h2><ic n="bell"></ic>AI 提醒<span class="muted small">{{ items.length }}</span></h2><span class="tiny muted">按紧急程度排序；依据来自系统记录。</span></div>
+    <div class="queue-item feed-item" v-for="(it, n) in shownItems" :key="n + it.title">
+      <span :class="['lv-dot', it.level]"></span>
+      <div class="grow"><div class="small"><span class="chip">{{ it.agent }}</span> <b>{{ it.title }}</b><span class="tiny muted" v-if="it.at"> · {{ fmtDT(it.at) }}</span></div>
+        <div class="tiny muted" v-if="it.basis">依据：{{ it.basis }}</div>
+        <div class="row wrap mt" v-if="it.actions && it.actions.length"><button v-for="(a, m) in it.actions" :key="m" :class="['btn', 'sm', m === 0 ? '' : 'ghost']" :disabled="busy" @click="act(a)">{{ a.label }}</button></div></div></div>
+    <div class="row mt" v-if="items.length > LIMIT"><a class="small" @click="all = !all">{{ all ? '收起' : '展开全部 ' + items.length + ' 条' }}</a></div></div>
+
+  <div class="af-did tiny muted row wrap" v-if="d">
+    <span class="hd" v-if="d.did.length"><ic n="bot"></ic>智能体今日处理</span>
+    <span class="did" v-for="a in d.did" :key="a.key" :title="a.did">{{ a.name.replace('Agent', '') }} · {{ a.did }} {{ a.ok }} 次<template v-if="a.runs > a.ok">（失败 {{ a.runs - a.ok }}）</template></span>
+    <a class="small" @click="go('agents')">智能体与成效 →</a></div></div>`,
   components: { AiTrace },
-  data: () => ({ d: null, busy: false, opened: {}, traces: {}, errs: {} }),
+  data: () => ({ d: null, brief: null, briefLoaded: false, briefing: false, items: [], all: false, busy: false, opened: {}, traces: {}, errs: {}, LIMIT: 5 }),
+  computed: { shownItems() { return this.all ? this.items : this.items.slice(0, this.LIMIT); } },
   mounted() { this.load(); },
   methods: {
-    go, can,
+    go, can, fmtDT,
     key(i) { return i.type + ":" + i.id; },
     isOpen(i) { return !!this.opened[this.key(i)]; },
     async toggle(i) {
@@ -52,9 +73,25 @@ const AiFeed = {
       try { this.traces = { ...this.traces, [k]: await GET(`/api/ai/trace?type=${i.type}&id=${i.id}`) }; }
       catch (e) { this.errs = { ...this.errs, [k]: e.message }; }
     },
-    async load() { this.d = await GET("/api/ai/feed"); this.traces = {}; this.errs = {}; },
+    // 三块各自加载，互不等待：哪块先到先显示
+    load() { this.loadFeed(); this.loadBrief(); this.loadItems(); },
+    async loadFeed() { try { this.d = await GET("/api/ai/feed"); } catch (_) { this.d = null; } this.traces = {}; this.errs = {}; },
+    async loadBrief() { try { this.brief = (await GET("/api/cockpit")).brief; } catch (_) { this.brief = null; } this.briefLoaded = true; },
+    async loadItems() { this.items = await EXT.collect(this.home); },
+    async makeBrief() { this.briefing = true; try { this.brief = await POST("/api/brief"); } catch (e) { toast(e.message, true); } finally { this.briefing = false; } },
     open(link) { const [n, qs] = link.split("?"); const [, id] = (qs || "").split("="); go(n, id ? { id } : {}); },
     canFinding(i) { return can(i.agent_key === "safety" ? "site_safety" : "site_quality"); },
+    // 提醒流条目的动作：直达目标页，或就地调用接口完成后刷新本流
+    async act(a) {
+      if (a.route) return go(a.route, a.params || {});
+      if (!a.api || (a.confirm && !confirm(a.confirm))) return;
+      this.busy = true;
+      try {
+        const r = await api(a.api.method || "POST", a.api.url, a.api.body);
+        if (r && r.ok === false) toast("未成功：" + (r.error || "请稍后重试"), true); else toast(a.done || "已完成");
+        await this.loadItems();
+      } catch (e) { toast(e.message, true); } finally { this.busy = false; }
+    },
     async run(fn, msg) {
       this.busy = true;
       try { await fn(); toast(msg); await this.load(); } catch (e) { toast(e.message, true); } finally { this.busy = false; }

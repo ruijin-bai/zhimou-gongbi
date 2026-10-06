@@ -445,30 +445,22 @@
     },
   };
 
-  // ---------------------------------------------------------------------- 首页小卡
+  // ---------------------------------------------------------------------- 首页
   const riskState = Vue.reactive({ at: 0, r: null });
   async function loadRisks() {
     if (Date.now() - riskState.at < 20000) return;
     riskState.at = Date.now();
     try { riskState.r = await GET("/api/tickets/risks", { quiet: true }); } catch (_) { riskState.r = null; }
   }
-  // 工程主管/项目经理首页：无预警不显示
-  const XtRiskCard = {
-    template: `<div class="card xt-slot" v-if="show">
-      <div class="row between wrap"><h3><ic n="brick"></ic> 材料与砼预警 <span class="chip red" v-if="hi">{{ hi }} 项重点</span></h3><a @click="go('tickets', {tab: 'alerts'})">查看全部 →</a></div>
-      <div class="xt-sl" v-for="i in top" :key="i.key + i.title"><span :class="['chip', LV[i.level]]">{{ i.level === 'high' ? '重点' : i.level === 'medium' ? '核实' : '提示' }}</span>
-        <span class="small">{{ i.title }}</span></div>
-      <div class="tiny muted mt" v-if="r.pending_tickets">另有 {{ r.pending_tickets }} 张票据待确认；疑点提示须人工核实。</div></div>`,
-    data: () => ({ LV: LV_CHIP }),
-    computed: {
-      r() { return riskState.r || { items: [], pending_tickets: 0 }; },
-      show() { return !!riskState.r && riskState.r.items.length > 0; },
-      top() { return this.r.items.filter((i) => i.level !== "low").slice(0, 3).concat(this.r.items.filter((i) => i.level === "low").slice(0, 1)).slice(0, 3); },
-      hi() { return this.r.items.filter((i) => i.level === "high").length; },
-    },
-    mounted() { loadRisks(); },
-    methods: { go },
-  };
+  // 工程主管/项目经理首页：材料与砼的疑点，进 AI 提醒流（无预警不出条目；疑点提示须人工核实）
+  async function riskFeedItems() {
+    const r = await GET("/api/tickets/risks", { quiet: true });
+    const clip = (t) => (t && t.length > 110 ? t.slice(0, 110) + "…" : t || "");
+    const top = r.items.filter((i) => i.level !== "low").slice(0, 3).concat(r.items.filter((i) => i.level === "low").slice(0, 1)).slice(0, 3);
+    const out = top.map((i) => ({ agent: "材料Agent", level: i.level === "high" ? "red" : i.level === "medium" ? "orange" : "info", title: i.title,
+      basis: clip(i.detail) || "系统记录疑点，须人工核实", actions: [{ label: "查看", route: "tickets", params: { tab: "alerts" } }] }));
+    return out;
+  }
   // 技术员首页：拍小票入口（手机底栏放不下，从首页进）
   const XtTechCard = {
     template: `<div class="card xt-slot" @click="go('tickets')" style="cursor:pointer">
@@ -482,7 +474,6 @@
 
   EXT.route("tickets", TicketsPage);
   EXT.nav("tech", ["tickets", "🧱", "材料与砼"], { group: 0, after: "snap" });
-  EXT.slot("top:eng", XtRiskCard);
-  EXT.slot("top:work", XtRiskCard);
+  EXT.feed(["eng", "work"], riskFeedItems);
   EXT.slot("top:home", XtTechCard);
 })();

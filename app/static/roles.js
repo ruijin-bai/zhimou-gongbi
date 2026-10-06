@@ -91,7 +91,7 @@ const EngHome = {
   <div class="banner warn" v-if="!e.p6">未导入 P6 计划，进度预警与作业挂接不可用 →<a @click="go('progress', {tab: 'plan'})">去导入</a></div>
   <div class="banner warn" v-else-if="e.p6.stale_days > 7">P6 数据日期距今 {{ e.p6.stale_days }} 天，请更新后重新导入。</div>
 
-  <ai-feed></ai-feed>
+  <ai-feed home="eng"></ai-feed>
   <div class="grid g4">
     <stat :v="e.review.pending" l="待预审分包日志" :sub="'高风险 ' + e.review.risk.high + ' · 待核实 ' + e.review.risk.medium + ' · 低风险 ' + e.review.risk.low" :tone="e.review.risk.high ? 'red' : ''"></stat>
     <stat :v="e.missing_today.length" l="今日无记录技术员" :tone="e.missing_today.length ? 'orange' : 'green'" :sub="'上周未确认 ' + e.week_unconfirmed.length + ' 人'"></stat>
@@ -166,7 +166,7 @@ const SafetyDash = {
   components: { Stat, PairBars, HBars, AssignBox, AiFeed },
   template: `<div v-if="d"><div class="row between wrap mb"><div><h1>安全驾驶舱</h1><div class="small muted">全场隐患 · 分包对比 · 超期督办 · 整改复核</div></div>
     <div class="row wrap"><button class="btn" v-if="can('site_safety')" :disabled="scanning" @click="rescan">{{ scanning ? '识别中' : '重新识别' }}</button></div></div>
-  <ai-feed></ai-feed>
+  <ai-feed home="sdash"></ai-feed>
   <div class="grid g4">
     <stat :v="k.open" l="未闭环隐患" :sub="'高风险 ' + k.high + ' · 未指派 ' + k.unassigned" :tone="k.high ? 'red' : ''"></stat>
     <stat :v="k.overdue" l="已超期未整改" :tone="k.overdue ? 'red' : 'green'"></stat>

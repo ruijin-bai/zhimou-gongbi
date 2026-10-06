@@ -51,8 +51,19 @@ const DEL = (u) => api("DELETE", u);
 // EXT.nav(角色, [键,图标,名称], {group:0, tab:true, after:"circle"})  侧栏入口（tab:true 同时进手机底栏）
 // EXT.slot("top:work", 组件)         在某页面顶部/底部插入组件：top:<路由名> / bottom:<路由名>；"askbar" 问工笔条旁；"global" 全局常驻
 // EXT.alias("name", "导航高亮的路由")  子页面归属哪个导航项
+// EXT.feed("work" 或 ["work","eng","sdash"], provider)  向岗位首页的“AI 提醒流”提供条目（不再往首页插独立卡片）。
+//   provider() 返回（或 resolve 为）数组，条目：{agent, level: red|orange|yellow|info, title, basis, actions: [{label, route, params} | {label, api: {method, url, body}, confirm?}], at}
+//   AiFeed 汇总后按 level、at 排序；无条目整块不显示。provider 抛错或返回空都不影响其它来源。
 const EXT = {
-  routes: {}, slots: {}, aliases: {}, navs: [],
+  routes: {}, slots: {}, aliases: {}, navs: [], feeds: {},
+  feed(homes, provider) { [].concat(homes).forEach((h) => (this.feeds[h] = this.feeds[h] || []).push(provider)); },
+  async collect(home) {
+    const rs = await Promise.allSettled((this.feeds[home] || []).map((p) => Promise.resolve().then(p)));
+    const rk = { red: 0, orange: 1, yellow: 2, info: 3 };
+    return rs.flatMap((r) => (r.status === "fulfilled" && Array.isArray(r.value) ? r.value : [])).filter((i) => i && i.title)
+      .map((i, n) => ({ ...i, level: rk[i.level] === undefined ? "info" : i.level, _n: n }))
+      .sort((a, b) => rk[a.level] - rk[b.level] || String(b.at || "").localeCompare(String(a.at || "")) || a._n - b._n);
+  },
   route(name, comp) { this.routes[name] = comp; },
   slot(name, comp) { (this.slots[name] = this.slots[name] || []).push(comp); },
   alias(name, to) { this.aliases[name] = to; },

@@ -391,17 +391,15 @@
   };
 
   // ---------------------------------------------------------------------- 插槽小件
-  // 工程主管/项目经理首页顶部：缺验收资料小卡（无缺项不显示）；技术员首页：入口小卡（只看自己范围）
-  const CcGapCard = {
-    template: `<div class="card cc-card" v-if="show"><div class="row between wrap"><h2><ic n="file"></ic>缺验收资料 <span class="chip red">{{ g.gaps.length }}</span></h2>
-        <a class="small" @click="go('conceal', {tab: 'gaps'})">查看全部 →</a></div>
-      <div class="small muted">{{ g.gaps.length }} 项已开工作业疑似缺验收资料（依据：P6 状态与系统记录）</div>
-      <div class="cc-gl" v-for="x in g.gaps.slice(0, 3)" :key="x.activity_code + x.template_key"><b>{{ x.part }}</b> · {{ x.template_name }} <span class="tiny muted">{{ x.activity_code }} {{ x.activity_name }}</span></div></div>`,
-    data: () => ({ g: null }),
-    computed: { show() { return this.g && this.g.gaps.length > 0; } },
-    async mounted() { if (canRead() && ["manager", "eng_sup"].includes(roleOf())) { try { this.g = await GET("/api/conceal/gaps", { quiet: true }); } catch (_) { this.g = null; } } },
-    methods: { go },
-  };
+  // 工程主管/项目经理首页：缺验收资料进 AI 提醒流（无缺项不出条目）；技术员首页：入口小卡（只看自己范围）
+  async function gapFeedItems() {
+    if (!canRead() || !["manager", "eng_sup"].includes(roleOf())) return [];
+    const g = await GET("/api/conceal/gaps", { quiet: true });
+    if (!g.gaps.length) return [];
+    return [{ agent: "资料Agent", level: "orange", title: `${g.gaps.length} 项已开工作业疑似缺验收资料`,
+      basis: "P6 状态与系统记录比对：" + g.gaps.slice(0, 3).map((x) => `${x.part} ${x.template_name}`).join("；") + (g.gaps.length > 3 ? " 等" : ""),
+      actions: [{ label: "查看缺项", route: "conceal", params: { tab: "gaps" } }] }];
+  }
 
   const CcTechCard = {
     template: `<div class="card cc-card" v-if="ok"><div class="row between wrap"><h2><ic n="file"></ic>隐蔽验收</h2><div class="row"><button class="btn primary" @click="go('conceal', {new: 1})"><ic n="plus"></ic>新建验收</button></div></div>
@@ -438,8 +436,7 @@
 
   EXT.route("conceal", ConcealPage);
   EXT.nav("tech", ["conceal", "📑", "隐蔽验收"], { group: 0, after: "snap" });
-  EXT.slot("top:eng", CcGapCard);
-  EXT.slot("top:work", CcGapCard);
+  EXT.feed(["eng", "work"], gapFeedItems);
   EXT.slot("top:home", CcTechCard);
   EXT.slot("bottom:sites", CcPartSection);
 })();

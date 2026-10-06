@@ -178,3 +178,13 @@ table.t tr.click:hover td { background: #f8fafc; }
 .grow > .askrow, .grow > .hubbar, .grow > .main:not(.wide) { box-sizing: border-box; width: 100%; max-width: 1280px; margin-left: auto; margin-right: auto; }
 .grow > .hubbar { width: calc(100% - 48px); max-width: 1232px; }
 @media (max-width: 860px) { .grow > .hubbar { width: calc(100% - 24px); } }
+
+/* 岗位首页 AI 流：简报 → 待确认 → AI 提醒 → 今日处理（底部一行）。提醒等级点沿用状态色，不用紫 */
+.lv-dot.red { background: var(--red); } .lv-dot.orange { background: var(--orange); } .lv-dot.yellow { background: #c9a300; } .lv-dot.info { background: var(--brand); }
+.ai-feed .af-brief .brief-item { padding: 6px 0; }
+.ai-feed .af-stream .queue-item { cursor: default; }
+.ai-feed .af-stream .queue-item:hover, .ai-feed .feed-item:hover { background: none; }
+.ai-feed .af-did { gap: 4px 14px; margin: 12px 2px 0; align-items: center; }
+.ai-feed .af-did .hd { font-weight: 600; color: var(--ink2); font-size: 12px; margin: 0; }
+.ai-feed .af-did .did { white-space: nowrap; }
+.ai-feed h2 .muted, .ai-feed .hd .muted { margin-left: 6px; font-weight: 400; }
