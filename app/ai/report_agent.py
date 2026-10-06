@@ -141,16 +141,33 @@ def number_guard(narrative: dict, facts_text: str) -> list[dict]:
     return issues
 
 
+def _as_text(v) -> str:
+    """叙述栏的值：字符串原样；模型把它写成数组（如编号条目）时按行拼接，写成对象时拼成“键：值”。"""
+    if isinstance(v, list):
+        return "\n".join(_as_text(x) for x in v if x not in (None, "")).strip()
+    if isinstance(v, dict):
+        return "；".join(f"{k}：{_as_text(x)}" for k, x in v.items() if x not in (None, "")).strip()
+    return "" if v is None else str(v).strip()
+
+
 def normalize(data, tpl: dict) -> dict:
+    """模型输出 → 按模板各栏的字符串/列表。缺栏留空（template_check 会如实标“栏目为空”），首个叙述栏都没有才算整体失败。
+    容忍整体被多包了一层（{"report": {...}}）、叙述栏写成数组或对象。"""
+    if isinstance(data, dict):
+        keys = {s["key"] for s in tpl["sections"]}
+        if not keys & data.keys():
+            data = next((v for v in data.values() if isinstance(v, dict) and keys & v.keys()), data)
     if not isinstance(data, dict):
         raise ValueError("顶层不是对象")
     out = {}
     for s in tpl["sections"]:
         v = data.get(s["key"])
         if s["type"] == "list":
+            if isinstance(v, str):
+                v = [x for x in re.split(r"\n+", v) if x.strip()]
             out[s["key"]] = [str(x).strip() for x in (v if isinstance(v, list) else ([v] if v else [])) if str(x).strip()][: s["max_items"]]
         else:
-            out[s["key"]] = str(v or "").strip()
+            out[s["key"]] = _as_text(v)
     first = next((s for s in tpl["sections"] if s["type"] == "narrative"), None)
     if first and not out.get(first["key"]):
         raise ValueError(f"缺少栏目 {first['key']}")

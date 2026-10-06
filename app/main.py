@@ -1448,11 +1448,32 @@ def _evening(project_id: int) -> None:
 def _daily_agents(project_id: int) -> None:
     conn = connect()
     try:
-        site_agents.quality_reminders(conn, project_id)
-        sched_svc.forecast(conn, project_id)
-        brief_svc.generate(conn, project_id, None)
-    except Exception:  # noqa: BLE001
-        log.exception("每日Agent任务失败")
+        # 各步骤互不牵连：质控点失败不应让进度预测与每日简报也不跑
+        for name, fn in (("质控提醒", lambda: site_agents.quality_reminders(conn, project_id)),
+                         ("进度预测", lambda: sched_svc.forecast(conn, project_id)),
+                         ("每日简报", lambda: brief_svc.generate(conn, project_id, None))):
+            try:
+                fn()
+            except Exception:  # noqa: BLE001
+                log.exception("每日Agent任务失败：%s", name)
+    finally:
+        conn.close()
+
+
+def _ai_retries() -> None:
+    """定时补跑 AI 失败项（每个调度周期一次）：安全识别失败/卡住的照片、当天生成失败的质控点。
+    各自有次数与间隔上限，超限后保留失败状态，由人工重试（安全员“重新识别”）。"""
+    conn = connect()
+    try:
+        for p in all_(conn, "SELECT id FROM projects"):
+            for name, fn in (("安全识别补跑", lambda: site_agents.retry_failed_scans(conn, p["id"])),
+                             ("质控点补跑", lambda: site_agents.retry_quality(conn, p["id"]))):
+                try:
+                    r = fn()
+                    if r.get("tried"):
+                        log.info("%s：%s", name, r)
+                except Exception:  # noqa: BLE001
+                    log.exception("%s失败", name)
     finally:
         conn.close()
 
@@ -1499,6 +1520,10 @@ def _scheduler() -> None:
                     conn.close()
         except Exception:  # noqa: BLE001
             log.exception("定时判定失败")
+        try:
+            _ai_retries()
+        except Exception:  # noqa: BLE001
+            log.exception("AI 补跑失败")
         time.sleep(600)
 
 

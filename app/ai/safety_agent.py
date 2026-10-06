@@ -1,6 +1,8 @@
 """安全Agent：照片隐患识别与整改复核。照片识别安全问题比识别工程量可靠，是照片的主要用途。"""
 from __future__ import annotations
 
+import re
+
 PROMPT_VERSION = "safety-v1-20261006"
 
 CATEGORIES = ("个人防护", "临边洞口", "高处作业", "起重吊装", "基坑边坡", "临时用电", "机械车辆", "脚手架模板", "消防动火", "文明施工", "其他")
@@ -22,18 +24,42 @@ SEV = {"高": "high", "中": "medium", "低": "low"}
 DUE = {"high": 0, "medium": 2, "low": 6}
 
 
+def _ref_of(v) -> str:
+    """P1 / p1 / 1 / 照片1 / Photo 1 → P1。"""
+    m = re.search(r"\d+", str(v or ""))
+    return f"P{int(m.group())}" if m else ""
+
+
 def normalize_scan(data, refs: list[str]) -> list[dict]:
-    if not isinstance(data, dict) or not isinstance(data.get("photos"), list):
+    """模型输出 → [{photo, scene, hazards}]。只返回模型实际给出结果的照片，缺失的照片由调用方按“识别失败”处理，不当作“无隐患”。
+    容忍：顶层直接是数组、单张照片时直接给 hazards、照片编号写成 1/照片1、hazards 是单个对象、缺少 photo 编号但条数与照片数一致。"""
+    if isinstance(data, list):
+        data = {"photos": data}
+    if not isinstance(data, dict):
+        raise ValueError("顶层不是对象")
+    photos = data.get("photos")
+    if photos is None:
+        photos = next((data[k] for k in ("results", "images", "items") if isinstance(data.get(k), list)), None)
+    if photos is None and "hazards" in data and len(refs) == 1:
+        photos = [{"photo": refs[0], "scene": data.get("scene"), "hazards": data.get("hazards")}]
+    if not isinstance(photos, list):
         raise ValueError("缺少photos数组")
-    out = []
-    for p in data["photos"]:
+    out, seen = [], set()
+    for idx, p in enumerate(photos):
         if not isinstance(p, dict):
             continue
-        ref = str(p.get("photo") or "").upper()
+        ref = _ref_of(p.get("photo") or p.get("id") or p.get("ref"))
         if ref not in refs:
+            if ref or len(photos) != len(refs):
+                continue
+            ref = refs[idx]  # 没写编号，但条数与照片数一致：按顺序对应
+        if ref in seen:
             continue
+        seen.add(ref)
+        raw = p.get("hazards")
+        raw = [raw] if isinstance(raw, dict) else raw if isinstance(raw, list) else []
         hz = []
-        for h in p.get("hazards") or []:
+        for h in raw:
             if not isinstance(h, dict) or not str(h.get("desc") or "").strip():
                 continue
             cat = str(h.get("category") or "其他")
@@ -41,6 +67,8 @@ def normalize_scan(data, refs: list[str]) -> list[dict]:
                        "severity": SEV.get(str(h.get("severity")), "medium"), "measure": str(h.get("measure") or "").strip()[:200],
                        "basis": str(h.get("basis") or "").strip()[:120]})
         out.append({"photo": ref, "scene": str(p.get("scene") or "")[:40], "hazards": hz})
+    if not out:
+        raise ValueError("没有可对应到照片的识别结果")
     return out
 
 

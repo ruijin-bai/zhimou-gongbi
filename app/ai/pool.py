@@ -179,8 +179,8 @@ def today() -> str:
 def tokens_of(usage: dict | None) -> int:
     if not isinstance(usage, dict):
         return 0
-    if "first" in usage or "repair" in usage:
-        return tokens_of(usage.get("first")) + tokens_of(usage.get("repair"))
+    if any(k in usage for k in ("first", "regen", "repair")):
+        return sum(tokens_of(usage.get(k)) for k in ("first", "regen", "repair"))
     total = usage.get("total_tokens")
     if isinstance(total, (int, float)):
         return int(total)
@@ -263,6 +263,26 @@ def acquire(lane: str, exclude: tuple[int, ...] = ()) -> PoolKey | None:
         return None
     cands.sort(key=lambda c: c[:3])
     return cands[0][3]
+
+
+def cooldown_wait(lane: str) -> float | None:
+    """可用 Key 全都只是在冷却（限流）时，返回最近一把恢复所需的秒数；已有不在冷却的可用 Key 返回 0；没有任何可用 Key 返回 None。
+    只用于“稍等再试”的判断，不改变选 Key 的规则。"""
+    conn = connect()
+    try:
+        rows = all_(conn, "SELECT * FROM ai_keys ORDER BY id")
+        usage = usage_map(conn)
+    finally:
+        conn.close()
+    now = time.monotonic()
+    if not rows:  # 只有环境变量里的单 Key
+        return max(0.0, _cool.get(-1, 0) - now) if settings.ai_api_key else None
+    waits = []
+    for r in rows:
+        if not r["enabled"] or r["status"] == "invalid" or not secret_of(r["fp"]) or exhausted_reason(r, usage.get(r["id"])):
+            continue
+        waits.append(max(0.0, _cool.get(r["id"], 0) - now))
+    return min(waits) if waits else None
 
 
 def cool(key: PoolKey, seconds: float) -> None:

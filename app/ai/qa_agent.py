@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import json
 import re
 from datetime import date, timedelta
 
@@ -45,8 +46,30 @@ def normalize_plan(data, valid_codes: set[str]) -> dict:
 def normalize_answer(data) -> dict:
     if not isinstance(data, dict) or not str(data.get("answer") or "").strip():
         raise ValueError("缺少answer")
-    refs = [str(r) for r in data.get("refs") or []]
+    refs = data.get("refs")
+    refs = [str(r).strip("[] ") for r in (refs if isinstance(refs, list) else [refs] if refs else [])]
     return {"answer": str(data["answer"]).strip(), "refs": refs}
+
+
+_REF = re.compile(r"\[([A-Z]+\d+|产值|简报)\]")
+
+
+def fallback_answer(text: str) -> dict:
+    """降级：模型直接用自然语言作答而没按 JSON 输出时，取其正文作为回答，出处从正文里的 [L12] 等标注提取。
+    看起来是被截断的 JSON 时不降级（避免把半截 JSON 展示给人）。"""
+    t = re.sub(r"<think>.*?(?:</think>|$)", "", text or "", flags=re.S).strip()
+    t = re.sub(r"^```(?:json)?\s*|\s*```$", "", t).strip()
+    if not t:
+        raise ValueError("空输出")
+    if t.startswith(("{", "[")):
+        m = re.search(r'"answer"\s*:\s*"((?:[^"\\]|\\.)*)"', t, flags=re.S)
+        if not m:
+            raise ValueError("看起来是不完整的JSON")
+        try:
+            t = json.loads('"' + m.group(1) + '"')
+        except ValueError:
+            raise ValueError("看起来是不完整的JSON") from None
+    return {"answer": t[:1500], "refs": list(dict.fromkeys(_REF.findall(t)))[:8]}
 
 
 def mock_plan(question: str, acts: list[dict]) -> dict:
