@@ -33,7 +33,7 @@ RETRY_SECONDS = 60   # 没拿到调度锁的进程每隔多久再试一次（持
 
 _mutex = threading.Lock()
 _held: int | None = None      # 本进程持有的锁文件描述符
-_busy_logged = False
+_miss_logged: str | None = None   # 上次没拿到锁的原因（只在原因变化时记日志）
 
 
 def _lock_path() -> Path:
@@ -59,20 +59,29 @@ def _try_lock(path: Path) -> int | None:
 
 
 def hold_scheduler() -> bool:
-    """本进程是否持有调度锁；还没持有就试着拿一次。同一进程内的各调度线程共用一把锁。"""
-    global _held, _busy_logged
+    """本进程是否持有调度锁；还没持有就试着拿一次。同一进程内的各调度线程共用一把锁。
+    锁文件打不开（被占用、无权限等）不抛异常：记日志后返回 False，调用方按 RETRY_SECONDS 下一轮再试（D-2）。"""
+    global _held, _miss_logged
     with _mutex:
         if _held is not None:
             return True
         path = _lock_path()
-        _held = _try_lock(path)
+        try:
+            _held = _try_lock(path)
+            miss = "busy"
+        except OSError as exc:
+            _held, miss = None, f"error:{exc}"
         if _held is not None:
             log.info("本进程（pid %s）持有后台调度：%s", os.getpid(), path)
-            _busy_logged = False
+            _miss_logged = None
             return True
-        if not _busy_logged:  # 只记一次，避免每轮重试刷日志
-            log.warning("调度由其他进程持有（%s）：本进程（pid %s）不运行定时判定与自动催办，%s 秒后再试", path, os.getpid(), RETRY_SECONDS)
-            _busy_logged = True
+        if _miss_logged != miss:  # 同一原因只记一次，避免每轮重试刷日志；原因变了再记
+            if miss == "busy":
+                log.warning("调度由其他进程持有（%s）：本进程（pid %s）不运行定时判定与自动催办，%s 秒后再试", path, os.getpid(), RETRY_SECONDS)
+            else:
+                log.warning("调度锁文件打不开（%s：%s）：本进程（pid %s）暂不运行定时判定与自动催办，%s 秒后再试",
+                            path, miss[6:], os.getpid(), RETRY_SECONDS)
+            _miss_logged = miss
         return False
 
 

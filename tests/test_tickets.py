@@ -1,4 +1,5 @@
 """材料Agent：票据识别草稿 → 人确认 → 浇筑方量 / 试块 / 材料批次复试 / 预警。数据直接写表构造，避免依赖其他 Agent。"""
+from contextlib import closing
 from datetime import timedelta
 
 import pytest
@@ -542,22 +543,85 @@ def test_notify_due_is_idempotent(env):
     _receipt(tech, qty=30, batch_no="N1", issued_at=D(5))
     _mklog(env, "tech1", D(1), [{"name": "钢筋", "qty": 2, "unit": "吨", "action": "消耗"}])
     stale = _draft(tech)
+    with closing(dbmod.connect()) as conn:
+        conn.execute("UPDATE tickets SET created_at=? WHERE id=?", (D(2) + "T09:00:00+08:00", stale["id"]))
+        r1 = svc.notify_due(conn, env["project_id"])
+        r2 = svc.notify_due(conn, env["project_id"])
+        assert r1["sent"] >= 5 and r2["sent"] == 0 and r2["skipped"] >= r1["sent"]
+        tech_notes = conn.execute("SELECT title, body FROM notifications WHERE user_id=?", (env["users"]["tech1"],)).fetchall()
+        eng_notes = conn.execute("SELECT title, body FROM notifications WHERE user_id=?", (env["users"]["eng"],)).fetchall()
+        titles = {n["title"] for n in eng_notes}
+        assert {"材料与砼提醒：方量差异疑点", "材料与砼提醒：试块结果超期未录", "材料与砼提醒：已用未复试请核对"} <= titles
+        assert any("票据待确认" in n["title"] for n in tech_notes) and any("方量差异" in n["title"] for n in tech_notes)
+        assert not conn.execute("SELECT 1 FROM notifications WHERE user_id=?", (env["users"]["admin"],)).fetchone()
+        assert all("合格" not in n["body"] or "不合格" in n["body"] for n in eng_notes)
+        # 疑点键与跳转写在 link_json（F-06）
+        for n in conn.execute("SELECT title, link_json FROM notifications WHERE title LIKE '材料与砼提醒：%'").fetchall():
+            lk = dbmod.loads(n["link_json"])
+            assert lk and lk["route"] == "tickets" and lk["params"].get("tab"), n
+            assert n["title"] == "材料与砼提醒：票据待确认" or lk["params"].get("doubt"), n
+        # AC-4.7：次日再调用，同一疑点不再推（只剩每天的“票据待确认”提醒）
+        conn.execute("UPDATE notifications SET created_at=?", (D(1) + "T09:00:00+08:00",))
+        r3 = svc.notify_due(conn, env["project_id"])
+        assert r3["sent"] == 1 and conn.execute("SELECT COUNT(*) n FROM notifications WHERE created_at>=? AND title<>'材料与砼提醒：票据待确认'",
+                                                (TODAY.isoformat(),)).fetchone()["n"] == 0
+        # 7 天后仍未核对：再推一次
+        conn.execute("UPDATE notifications SET created_at=?", (D(7) + "T09:00:00+08:00",))
+        assert svc.notify_due(conn, env["project_id"])["sent"] == r1["sent"]
+
+
+def test_notify_due_repushes_when_doubt_content_changes(env):
+    c = _world(env)
+    eng = c["eng"]
+    p = _pour(eng, design_qty=10)
+    _truck(eng, p["id"], 20)
     conn = dbmod.connect()
-    conn.execute("UPDATE tickets SET created_at=? WHERE id=?", (D(2) + "T09:00:00+08:00", stale["id"]))
-    r1 = svc.notify_due(conn, env["project_id"])
-    r2 = svc.notify_due(conn, env["project_id"])
-    assert r1["sent"] >= 5 and r2["sent"] == 0 and r2["skipped"] >= r1["sent"]
-    tech_notes = conn.execute("SELECT title, body FROM notifications WHERE user_id=?", (env["users"]["tech1"],)).fetchall()
-    eng_notes = conn.execute("SELECT title, body FROM notifications WHERE user_id=?", (env["users"]["eng"],)).fetchall()
-    titles = {n["title"] for n in eng_notes}
-    assert {"材料与砼提醒：方量差异疑点", "材料与砼提醒：试块结果超期未录", "材料与砼提醒：已用未复试请核对"} <= titles
-    assert any("票据待确认" in n["title"] for n in tech_notes) and any("方量差异" in n["title"] for n in tech_notes)
-    assert not conn.execute("SELECT 1 FROM notifications WHERE user_id=?", (env["users"]["admin"],)).fetchone()
-    assert all("合格" not in n["body"] or "不合格" in n["body"] for n in eng_notes)
-    # 次日再调用会再发（这里改写旧通知日期模拟）
-    conn.execute("UPDATE notifications SET created_at=?", (D(1) + "T09:00:00+08:00",))
-    assert svc.notify_due(conn, env["project_id"])["sent"] == r1["sent"]
+    try:
+        r1 = svc.notify_due(conn, env["project_id"])
+        dev = "SELECT COUNT(*) n FROM notifications WHERE user_id=? AND title='材料与砼提醒：方量差异疑点'"
+        assert r1["sent"] >= 1 and conn.execute(dev, (env["users"]["eng"],)).fetchone()["n"] == 1
+        assert svc.notify_due(conn, env["project_id"])["sent"] == 0
+        _truck(eng, p["id"], 10)    # 方量变了：同一疑点内容变化，可以再推一次
+        assert svc.notify_due(conn, env["project_id"])["sent"] >= 1
+        assert conn.execute(dev, (env["users"]["eng"],)).fetchone()["n"] == 2
+        assert svc.notify_due(conn, env["project_id"])["sent"] == 0
+    finally:
+        conn.close()
+
+
+def test_notify_due_legacy_same_text_counts_as_sent(env):
+    """升级前已按“同标题同内容”发过的疑点（没有疑点键），7 天内不因换了去重口径而再推一次。"""
+    c = _world(env)
+    eng = c["eng"]
+    p = _pour(eng, design_qty=10)
+    _truck(eng, p["id"], 20)
+    conn = dbmod.connect()
+    try:
+        assert svc.notify_due(conn, env["project_id"])["sent"] >= 1
+        conn.execute("UPDATE notifications SET link_json=NULL, created_at=?", (D(2) + "T09:00:00+08:00",))
+        assert svc.notify_due(conn, env["project_id"])["sent"] == 0
+    finally:
+        conn.close()
+
+
+def test_reocr_allowed_for_stale_pending(env):
+    """T-09b 遗留：pending 超过 10 分钟（后台识别被重启打断）也允许重新识别；刚上传的 pending 仍拒绝。"""
+    from datetime import datetime
+    now = datetime.now().astimezone()
+    base = {"status": "draft", "ai_status": "pending"}
+    assert svc.reocr_allowed({**base, "updated_at": (now - timedelta(minutes=11)).isoformat(timespec="seconds")}) is True
+    assert svc.reocr_allowed({**base, "updated_at": (now - timedelta(minutes=3)).isoformat(timespec="seconds")}) is False
+    assert svc.reocr_allowed({**base, "status": "confirmed", "updated_at": (now - timedelta(hours=1)).isoformat(timespec="seconds")}) is False
+    c = _world(env)
+    tech = c["tech1"]
+    d = _draft(tech)
+    conn = dbmod.connect()
+    conn.execute("UPDATE tickets SET ai_status='pending', updated_at=? WHERE id=?", (dbmod.now_iso(), d["id"]))
+    assert tech.post(f"/api/tickets/{d['id']}/reocr").status_code == 409
+    conn.execute("UPDATE tickets SET updated_at=? WHERE id=?", ((now - timedelta(minutes=15)).isoformat(timespec="seconds"), d["id"]))
     conn.close()
+    assert tech.post(f"/api/tickets/{d['id']}/reocr").status_code == 200
+    assert tech.get(f"/api/tickets/{d['id']}").json()["ai_status"] == "done"
 
 
 def test_risks_shape(env):

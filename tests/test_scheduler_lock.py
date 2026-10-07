@@ -3,9 +3,11 @@
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 from conftest import ROOT
@@ -93,6 +95,33 @@ def test_scheduler_loops_do_nothing_without_the_lock(monkeypatch):
             assert calls == []                                               # 调度由其他进程持有：定时判定、AI 补跑、自动催办都不跑
         else:
             assert calls == ["jobs", "retry", "nudge"]
+
+
+def test_unopenable_lock_file_logs_and_retries(monkeypatch, caplog):
+    """验收缺陷 D-2：锁文件打不开（被占用、无权限；这里用同名目录模拟）时不抛异常、记日志，下一轮重试；可打开后照常接手。"""
+    bad = Path(tempfile.mkdtemp(prefix="zb_lock_")) / jobs.LOCK_NAME
+    bad.mkdir()
+    monkeypatch.setattr(jobs, "_lock_path", lambda: bad)
+    with caplog.at_level("WARNING", logger="zhimou.jobs"):
+        assert jobs.hold_scheduler() is False
+        assert jobs.hold_scheduler() is False
+    assert any("打不开" in r.getMessage() for r in caplog.records)
+    # 调度线程不退出：第一轮拿不到锁按重试间隔等待，第二轮锁可用后照常运行
+    calls, sleeps = [], []
+    monkeypatch.setattr(M, "_scheduled_jobs", lambda now: calls.append("jobs"))
+    monkeypatch.setattr(M, "_ai_retries", lambda: calls.append("retry"))
+
+    def fake_sleep(sec):
+        sleeps.append(sec)
+        if len(sleeps) == 1:
+            bad.rmdir()                       # 占用解除
+        else:
+            raise _Stop()
+    monkeypatch.setattr(M.time, "sleep", fake_sleep)
+    with pytest.raises(_Stop):
+        M._scheduler()
+    assert sleeps[0] == jobs.RETRY_SECONDS and calls == ["jobs", "retry"]
+    jobs.release_scheduler()
 
 
 def _project(conn, code):
