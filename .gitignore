@@ -18,3 +18,6 @@ backups/
 
 # 仿真素材（AI 生成照片等，不提交）
 sim_assets/
+
+# 按岗位截图输出
+role_shots/

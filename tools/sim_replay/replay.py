@@ -90,7 +90,7 @@ class Actor:
 
 
 class Engine:
-    def __init__(self, data_dir: Path, mock: bool):
+    def __init__(self, data_dir: Path, mock: bool, organize_each_note: bool = False):
         self.data_dir, self.mock = data_dir, mock
         import time_machine
         self.tm = time_machine
@@ -98,6 +98,10 @@ class Engine:
         from app.db import init_db
         init_db()
         self.M, self.app = M, M.app
+        if not organize_each_note:
+            # 提速：白天每条随手记后的后台重整（每条一次 AI 起草）不跑，日志由每晚 8 点的统一整理生成（周日在周确认前先整理）。
+            # 最终日志内容一致，只是 AI 起草次数少；产品本身仍是随记随整理。
+            M._organize_bg = lambda *a, **k: None
         from . import scenario as S
         self.S = S
         self.truth = S.daily_truth()
@@ -110,7 +114,7 @@ class Engine:
         self.actors: dict[str, Actor] = {}
         self.coords = None
         self.traveller = None
-        self.photo_owner: dict[int, str] = {int(v): k for k, v in self.st["ids"].get("photo_owner", {}).items()}
+        self.photo_owner: dict[int, str] = {int(k): v for k, v in self.st["ids"].get("photo_owner", {}).items()}
 
     # ---------------------------------------------------------- 基础
     def save(self):
@@ -217,8 +221,14 @@ class Engine:
             if wav.exists():
                 with wave.open(str(wav)) as w:
                     secs = round(w.getnframes() / w.getframerate(), 1)
-                r = a.post("/api/asr", files={"file": ("note.wav", wav.read_bytes(), "audio/wav")})
-                text = (r.get("text") or "").strip() or n["text"]
+                try:
+                    r = a.post("/api/asr", files={"file": ("note.wav", wav.read_bytes(), "audio/wav")})
+                    text = (r.get("text") or "").strip() or n["text"]
+                except RuntimeError as exc:  # 语音识别失败：像真人一样改用打字记下这句话
+                    log("  语音识别失败，改为打字", str(exc)[:120])
+                    body.update(text=n["text"], source="text", seconds=round(len(n["text"]) / 3 + 10, 1))
+                    a.post("/api/notes", json=body)
+                    return
             else:
                 text, secs = n["text"], round(len(n["text"]) / 4, 1)
             body.update(text=text, source="voice", seconds=secs)
@@ -708,6 +718,17 @@ class Engine:
             M._due_reminders(self.pid)
         elif what == "evening":
             M._evening(self.pid)
+        elif what == "organize":  # 只整理当天日志（周日周确认之前）
+            from app.db import all_, connect
+            from app.services import logs as log_svc, site_agents
+            conn = connect()
+            try:
+                for u in all_(conn, "SELECT * FROM users WHERE project_id=? AND role='tech' AND active=1", (self.pid,)):
+                    lg = log_svc.organize_day(conn, u, date.today().isoformat())
+                    if lg:
+                        site_agents.quality_from_log(conn, log_svc.get_log(conn, lg["id"]))
+            finally:
+                conn.close()
         elif what == "nudge":
             from app.services import nudge
             nudge.tick(now=datetime.now(TZ).replace(tzinfo=None))
@@ -809,6 +830,7 @@ class Engine:
         # 周日：周确认 + P6 更新
         if d.weekday() == 6:
             monday = (d - timedelta(days=6)).isoformat()
+            add("18:40", "sched-organize", self.sched, "organize")
             for j, tech in enumerate(S.TECHS):
                 late = S.LATE_WEEK.get((k, tech))
                 if late:
@@ -866,6 +888,7 @@ def main() -> None:
     ap.add_argument("--mock", action="store_true")
     ap.add_argument("--to", default="2026-10-05")
     ap.add_argument("--reset", action="store_true", help="先删除新仿真项目（先自动备份数据库），再从头回放")
+    ap.add_argument("--organize-each-note", action="store_true", help="每条随手记后都让 AI 重整当日日志（与产品一致，但慢约 3 倍）")
     a = ap.parse_args()
     data_dir = Path(a.data_dir).resolve()
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -878,7 +901,7 @@ def main() -> None:
     sys.path.insert(0, str(ROOT))
     if a.reset:
         reset(data_dir)
-    eng = Engine(data_dir, a.mock)
+    eng = Engine(data_dir, a.mock, a.organize_each_note)
     eng.at(datetime(2026, 9, 6, 18, 0, tzinfo=TZ))
     eng.setup_project()
     log("项目", eng.pid, "账号", eng.uids)
