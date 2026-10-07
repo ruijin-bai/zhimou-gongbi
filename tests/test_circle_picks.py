@@ -15,12 +15,14 @@ def _snap(c, color=(200, 50, 50)):
 
 
 def _hazard_closed(tech, n=1):
-    """随手拍 n 处隐患并全部提交整改照片，经复核闭环。"""
+    """随手拍 n 处隐患并全部提交整改照片，AI 复核只给建议，由安全主管人工确认闭环。"""
     for i in range(n):
         _snap(tech, (200 - i * 20, 50, 50))
+    ss = login("ss")
     for f in tech.get("/api/findings?agent=safety&status=active&mine=1").json():
         rect = tech.post("/api/media", data={"purpose": "rectify"}, files=[("files", (f"r{f['id']}.jpg", jpeg((20 + f["id"], 210, 20)), "image/jpeg"))]).json()[0]
         assert tech.post(f"/api/findings/{f['id']}/rectify", json={"media_id": rect["id"]}).status_code == 200
+        assert ss.post(f"/api/findings/{f['id']}/status", json={"status": "resolved"}).status_code == 200
 
 
 def _ai_posts(c, **q):

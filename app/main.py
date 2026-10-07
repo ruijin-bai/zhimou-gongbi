@@ -1144,8 +1144,10 @@ class RectifyIn(BaseModel):
 
 
 @app.post("/api/findings/{fid}/rectify")
-def finding_rectify(fid: int, body: RectifyIn, user=Depends(current_user), conn=Depends(db)):
-    return site_agents.safety_rectify(conn, fid, user, body.media_id)
+def finding_rectify(fid: int, body: RectifyIn, bg: BackgroundTasks, user=Depends(current_user), conn=Depends(db)):
+    """提交整改照片：立即返回（状态“待复核”），AI 复核在响应发出后执行，结论只作建议，闭环 / 退回由安全主管确认。
+    拍摄时间早于派单超过 24 小时返回 422 code=photo_before_dispatch（处理见 routers/rectify.py）。"""
+    return site_agents.safety_rectify(conn, fid, user, body.media_id, bg)
 
 
 @app.post("/api/safety/rescan")

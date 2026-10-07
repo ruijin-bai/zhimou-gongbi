@@ -15,6 +15,7 @@ from .. import roles as R
 from ..agents import AGENT_BY_KEY, KIND_TO_AGENT
 from ..db import all_, loads, one
 from . import findings as findings_svc
+from . import site_agents
 
 MIN_DECIDED = 3          # 已处置样本少于此数不给比例
 MAX_REASONS = 3
@@ -24,6 +25,7 @@ TRACE_TYPES = ("finding", "alert")
 ACTION_NAME = {
     "finding.confirm": "确认并派单", "finding.confirm_edit": "修改后确认并派单", "finding.assign": "派单", "finding.nudge": "催办", "finding.resolved": "确认闭环", "finding.open": "退回重改",
     "finding.dismissed": "驳回/忽略", "finding.rejected": "复核未通过", "finding.rectifying": "提交整改",
+    "finding.reverify": "重新让 AI 复核",
     "cmd.assign": "指令派单", "cmd.nudge": "指令催办", "alert.feedback": "预警反馈",
 }
 ALERT_STATUS_NAME = {"open": "待确认", "confirmed": "已采纳", "false_alarm": "误报", "closed": "已关闭"}
@@ -133,8 +135,11 @@ def _finding_trace(conn, user: dict, fid: int) -> dict:
         basis.append(f"关联作业：{f['activity_code']}")
     steps = [{"at": f["created_at"], "who": AGENT_BY_KEY.get(f["agent"], {}).get("name", f["agent"]), "role_name": "智能体", "what": "发现并生成事项", "note": ""}]
     steps += _audit_steps(conn, f"finding:{fid}")
-    if verify.get("reason"):
-        steps.append({"at": verify.get("at") or "", "who": "智能体", "role_name": "智能体", "what": "整改照片复核", "note": str(verify["reason"])[:120]})
+    if verify.get("state") or verify.get("reason"):  # AI 复核只是建议：闭环前一律写“AI 建议：……”，不写成已确认
+        label = site_agents.verify_label(verify, f["status"])
+        reason = verify.get("reason") if label.startswith("AI 建议") else ""
+        steps.append({"at": verify.get("at") or verify.get("started_at") or f["updated_at"], "who": "智能体", "role_name": "智能体", "what": "整改照片复核",
+                      "note": (label + (f"；{reason}" if reason else ""))[:120]})
     steps.sort(key=lambda s: s["at"] or "")
     decider = one(conn, "SELECT name FROM users WHERE id=?", (f["feedback_by"],)) if f["feedback_by"] else None
     return {"type": "finding", "id": fid, "title": f["title"], "agent": AGENT_BY_KEY.get(f["agent"], {}).get("name", f["agent"]),

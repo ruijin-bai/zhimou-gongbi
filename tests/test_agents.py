@@ -40,7 +40,12 @@ def test_safety_scan_and_rectify_loop(env):
     mine = tech.post("/api/media", data={"purpose": "rectify"}, files=[("files", ("r2.jpg", jpeg((20, 210, 20)), "image/jpeg"))]).json()[0]
     r = tech.post(f"/api/findings/{fid}/rectify", json={"media_id": mine["id"]})
     assert r.status_code == 200, r.text
-    assert r.json()["status"] == "resolved" and r.json()["verify"]["resolved"] is True
+    # AI 复核只给建议，状态停在“待复核”，由人确认闭环（见 test_rectify_review.py）
+    assert r.json()["status"] == "rectifying"
+    v = pm.get(f"/api/findings/{fid}").json()
+    assert v["status"] == "rectifying" and v["verify"]["suggest"] == "resolved" and v["verify"]["resolved"] is True
+    assert tech.post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 400  # 整改人不能闭环
+    assert pm.post(f"/api/findings/{fid}/status", json={"status": "resolved"}).json()["status"] == "resolved"
     # 整改照片不再被当作隐患照片识别
     assert all(f["ref_id"] != mine["id"] for f in pm.get("/api/findings?agent=safety&status=").json())
     assert pm.post(f"/api/findings/{fid}/status", json={"status": "dismissed"}).status_code == 400  # 需原因
