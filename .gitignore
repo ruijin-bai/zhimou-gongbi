@@ -21,3 +21,6 @@ sim_assets/
 
 # 按岗位截图输出
 role_shots/
+
+# 演示副本（tools/demo_copy.py 生成）
+data_demo/
