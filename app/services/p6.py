@@ -84,9 +84,48 @@ def _hours_to_days(hours: float | None, hpd: float) -> float | None:
 
 _STATUS = {"TK_NotStart": "未开始", "TK_Active": "进行中", "TK_Complete": "已完成"}
 _REL = {"PR_FS": "FS", "PR_SS": "SS", "PR_FF": "FF", "PR_SF": "SF"}
+PCT_MODES = ("phys", "typed")
 
 
-def activities_from_xer(text: str) -> tuple[dict, list[dict], list[dict]]:
+def _sum_qty(*values: Any) -> float | None:
+    nums = [v for v in (_f(x) for x in values) if v is not None]
+    return sum(nums) if nums else None
+
+
+def typed_pct(row: dict) -> float | None:
+    """按 P6 作业自身的完成%类型（complete_pct_type）给出完成%；无法确定时返回 None（不补零）。
+
+    - CP_Drtn 工期%＝（原定工期 − 尚需工期）/ 原定工期，限制在 0～100；
+    - CP_Units 数量%＝实际数量 /（实际数量 + 尚需数量），人工与机械数量合计（只读数量，不读任何费用字段）；
+    - CP_Phys 与未标注：照读实物%（phys_complete_pct），与旧行为一致。
+    已完工按 100、未开始按 0（P6 自身口径）。
+    """
+    kind = (row.get("complete_pct_type") or "").strip()
+    if kind not in ("CP_Drtn", "CP_Units"):
+        return _f(row.get("phys_complete_pct"))
+    if row.get("status_code") == "TK_Complete" or _d(row.get("act_end_date")):
+        return 100.0
+    if row.get("status_code") == "TK_NotStart" and not _d(row.get("act_start_date")):
+        return 0.0
+    if kind == "CP_Drtn":
+        orig, remain = _f(row.get("target_drtn_hr_cnt")), _f(row.get("remain_drtn_hr_cnt"))
+        if orig and orig > 0 and remain is not None:
+            return round(min(100.0, max(0.0, (orig - remain) / orig * 100.0)), 2)
+        return None
+    done = _sum_qty(row.get("act_work_qty"), row.get("act_equip_qty"))
+    left = _sum_qty(row.get("remain_work_qty"), row.get("remain_equip_qty"))
+    if done is not None and left is not None and done + left > 0:
+        return round(min(100.0, max(0.0, done / (done + left) * 100.0)), 2)
+    return None
+
+
+def activities_from_xer(text: str, pct_mode: str = "phys") -> tuple[dict, list[dict], list[dict]]:
+    """解析 XER。pct_mode="phys"（默认）照旧读实物%；"typed" 按作业的完成%类型读取（见 typed_pct），并记录 pct_type。
+
+    两种模式对不带 complete_pct_type 的 XER 结果一致（typed 只多一个 pct_type=""）。
+    """
+    if pct_mode not in PCT_MODES:
+        raise ValueError(f"未知的完成%读取方式：{pct_mode}")
     t = parse_xer(text)
     tasks = t.get("TASK") or []
     if not tasks:
@@ -137,6 +176,9 @@ def activities_from_xer(text: str) -> tuple[dict, list[dict], list[dict]]:
             "is_critical": 1 if (row.get("driving_path_flag") == "Y" or (tf is not None and tf <= 0)) else 0,
             "is_milestone": 1 if ttype in ("TT_Mile", "TT_FinMile") else 0,
         }
+        if pct_mode == "typed":
+            act["phys_pct"] = typed_pct(row)
+            act["pct_type"] = (row.get("complete_pct_type") or "").strip()
         acts.append(act)
         by_id[act["task_id"]] = code
     rels = []
@@ -224,7 +266,8 @@ def import_schedule(conn, project_id: int, user_id: int, file_name: str, raw: by
         raise P6Error("文件超过 60MB")
     lower = file_name.lower()
     if lower.endswith(".xer"):
-        meta, acts, rels = activities_from_xer(decode(raw))
+        # D2（10-07 用户确认）：完成%按 P6 作业自身的类型读取，工期%类型按工期换算；不带类型的 XER（含仿真）结果不变
+        meta, acts, rels = activities_from_xer(decode(raw), pct_mode="typed")
     elif lower.endswith((".xlsx", ".xlsm")):
         meta, acts, rels = activities_from_xlsx(raw)
     else:
@@ -256,8 +299,14 @@ def import_schedule(conn, project_id: int, user_id: int, file_name: str, raw: by
         conn.executemany("INSERT INTO relations (import_id, pred_code, succ_code, kind, lag_d) VALUES (?,?,?,?,?)",
                          [(import_id, r["pred_code"], r["succ_code"], r["kind"], r["lag_d"]) for r in rels])
         audit(conn, user_id, "p6.import", f"import:{import_id}", f"{file_name} sha256={sha[:12]} acts={len(acts)}")
+    pct_types: dict[str, int] = {}
+    for a in acts:
+        if "pct_type" in a:
+            key = a["pct_type"] or "未标注"
+            pct_types[key] = pct_types.get(key, 0) + 1
     return {"import_id": import_id, "activities": len(acts), "relations": len(rels), **meta,
-            "critical": sum(a["is_critical"] for a in acts), "has_float": any(a["total_float_d"] is not None for a in acts)}
+            "critical": sum(a["is_critical"] for a in acts), "has_float": any(a["total_float_d"] is not None for a in acts),
+            "pct_types": pct_types}
 
 
 def current_import(conn, project_id: int) -> dict | None:
