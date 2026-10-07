@@ -10,7 +10,7 @@ from .. import roles as R
 from ..ai import safety_agent
 from ..ai.client import AIError, call_json
 from ..config import settings
-from ..db import all_, dumps, event, loads, now_iso, one, tx
+from ..db import all_, audit, dumps, event, insert, loads, now_iso, one, tx
 from . import findings, p6
 from .media import hamming
 
@@ -113,7 +113,100 @@ def after_rescan(conn, media_ids: list[int]) -> None:
         log.exception("重新识别后处理失败")
 
 
-def safety_rectify(conn, finding_id: int, user: dict, media_id: int) -> dict:
+# ---------------------------------------------------------------------------- 整改复核：AI 只给建议，闭环 / 退回由人确认
+# verify_json（契约见升级可行性评估 4.4）：
+#   state        pending 待复核 / running 复核中 / done 已给建议 / failed 调用失败
+#   suggest      resolved / not_resolved / None（AI 建议，不是确认）
+#   started_at   本次 AI 复核开始时间（认领时写入，也是写回结果时的核对凭据）
+#   photo_check  ok / unknown 拍摄时间未知 / early 早于派单（24 小时内）/ clock_skew 手机时间异常
+#   resolved、reason、remaining、at、by 旧键保留，含义同为 AI 建议；photo_taken_at 仅 clock_skew 时记手机原拍摄时间
+
+VERIFY_STALE_MIN = 10        # running 超过这么久视为未完成（进程重启或模型长时间无响应）
+PHOTO_EARLY_MAX = timedelta(hours=24)
+PHOTO_SKEW_MAX = timedelta(minutes=10)
+REVERIFY_ROLES = ("safety_sup", "manager")
+PHOTO_CHECK_NAME = {"unknown": "拍摄时间未知", "early": "拍摄时间早于派单，请核实", "clock_skew": "手机时间异常"}
+
+
+class RectifyPhotoError(ValueError):
+    """整改照片拍摄时间早于派单时间超过 24 小时：照片已保存，但不挂到这条整改。接口返回 422 code=photo_before_dispatch。"""
+    code = "photo_before_dispatch"
+
+    def __init__(self, msg: str, media_id: int | None):
+        super().__init__(msg)
+        self.media_id = media_id
+
+
+class VerifyConflict(ValueError):
+    """当前复核状态不允许“重新让 AI 复核”（接口返回 409）。"""
+
+
+def _ts(s) -> datetime | None:
+    """ISO 时间 → 带时区的 datetime；照片的拍摄时间不带时区，按服务器本地时间理解。无法解析返回 None。"""
+    try:
+        t = datetime.fromisoformat(str(s).strip())
+    except (TypeError, ValueError):
+        return None
+    return t if t.tzinfo else t.astimezone()
+
+
+def photo_check(f: dict, m: dict, now: datetime | None = None) -> tuple[str, str | None]:
+    """整改照片拍摄时间校验（N-8，给手机时钟留容差）。返回 (photo_check, 改记的拍摄时间或 None)。
+    派单时间取 confirmed_at，没有时取 created_at；早于派单超过 24 小时抛 RectifyPhotoError，其余只标记、不拒收。"""
+    now = now or datetime.now().astimezone()
+    taken = _ts(m.get("taken_at")) if m.get("taken_at") else None
+    if taken is None:
+        return "unknown", None
+    if taken - now > PHOTO_SKEW_MAX:  # 手机时钟快了：拍摄时间改记为服务器收到照片的时间
+        got = _ts(m.get("uploaded_at")) or now
+        return "clock_skew", got.astimezone().replace(tzinfo=None).isoformat(timespec="minutes")
+    dispatched = _ts(f["confirmed_at"] or f["created_at"])
+    if dispatched and dispatched - taken > PHOTO_EARLY_MAX:
+        raise RectifyPhotoError(f"整改照片拍摄于 {taken:%m-%d %H:%M}，早于派单时间 {dispatched.astimezone():%m-%d %H:%M} 超过 24 小时，"
+                                "不能作为本次整改照片，请现场重拍（这张照片已保存）", m.get("id"))
+    if dispatched and taken < dispatched:
+        return "early", None
+    return "ok", None
+
+
+def verify_stale(v: dict | None, now: datetime | None = None) -> bool:
+    """AI 复核卡在 running 超过 VERIFY_STALE_MIN 分钟：视为未完成，可人工复核或“重新让 AI 复核”。"""
+    v = v or {}
+    return v.get("state") == "running" and _older_than(v.get("started_at"), VERIFY_STALE_MIN, now or datetime.now().astimezone())
+
+
+def verify_label(v: dict | None, status: str | None = None, now: datetime | None = None) -> str:
+    """整改复核的统一文案（4.4 契约）：AI 结论只是建议，隐患闭环（status=resolved）之前不出现肯定说法。
+    兼容 T-13 之前的旧记录（没有 state，只有 resolved/reason）。"""
+    if not v:
+        return ""
+    state, suggest = v.get("state"), v.get("suggest")
+    if state is None:
+        suggest = "resolved" if v.get("resolved") is True else "not_resolved" if v.get("resolved") is False else None
+        state = "done" if suggest else "failed"
+    if state in ("pending", "running"):
+        return "AI 复核未完成，可人工复核" if verify_stale(v, now) else "AI 复核中"
+    if state == "failed" or not suggest:
+        return "AI 复核失败，待人工复核"
+    if suggest == "resolved":
+        return "AI 建议：已消除" + ("" if status == "resolved" else "，待安全主管确认")
+    return f"AI 建议：仍存在{v.get('remaining') or '原隐患'}"
+
+
+def _notify_reviewers(conn, f: dict, user: dict, check: str) -> None:
+    """整改待复核：通知本项目安全主管（提交人本人除外），消息带隐患跳转。直接写 notifications，不经过 role_views。"""
+    note = PHOTO_CHECK_NAME.get(check)
+    body = (f"{user['name']}（{R.role_name(user['role'])}）提交了整改照片。AI 复核结论仅供参考，请看前后照片确认闭环或退回。"
+            + (f"注意：{note}。" if note else ""))
+    for r in all_(conn, "SELECT id FROM users WHERE project_id=? AND role='safety_sup' AND active=1 AND id<>?", (f["project_id"], user["id"])):
+        insert(conn, "notifications", {"project_id": f["project_id"], "user_id": r["id"], "alert_id": None, "title": f"整改待复核：{f['title'][:40]}",
+                                       "body": body, "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(),
+                                       "link_json": dumps({"route": "finding", "params": {"id": str(f["id"])}})})
+
+
+def rectify_submit(conn, finding_id: int, user: dict, media_id: int) -> dict:
+    """提交整改照片（同步，不调用 AI）：校验拍摄时间 → 状态置“待复核”、verify_json 置 pending → 写审计、通知安全主管。
+    返回整改单视图。拍摄时间早于派单超过 24 小时抛 RectifyPhotoError，照片留在服务器上但不挂到这条整改。"""
     f = one(conn, "SELECT * FROM findings WHERE id=? AND project_id=? AND agent='safety'", (finding_id, user["project_id"]))
     if not f:
         raise ValueError("隐患不存在")
@@ -126,27 +219,107 @@ def safety_rectify(conn, finding_id: int, user: dict, media_id: int) -> dict:
     if f["status"] not in ("open", "rejected"):
         raise ValueError("该隐患当前不需要整改")
     after = one(conn, "SELECT * FROM media WHERE id=? AND project_id=?", (media_id, user["project_id"]))
-    before = one(conn, "SELECT * FROM media WHERE id=?", (f["ref_id"],)) if f["ref_type"] == "media" else None
     if not after:
         raise ValueError("整改照片不存在")
-    conn.execute("UPDATE media SET purpose='rectify' WHERE id=?", (media_id,))
-    conn.execute("UPDATE findings SET status='rectifying', rectify_media_id=?, updated_at=? WHERE id=?", (media_id, now_iso(), finding_id))
-    body = loads(f["body_json"], {})
+    check, taken_fix = photo_check(f, after)
+    body = loads(f["body_json"], {}) or {}
+    v = {"state": "pending", "suggest": None, "started_at": None, "photo_check": check,
+         "resolved": None, "reason": "", "remaining": "", "at": None, "by": "safety_agent", "body": body.get("desc")}
+    if taken_fix:
+        v["photo_taken_at"] = after["taken_at"]
+    now = now_iso()
+    with tx(conn):
+        cur = conn.execute("""UPDATE findings SET status='rectifying', rectify_media_id=?, verify_json=?, updated_at=?, resolved_at=NULL
+                              WHERE id=? AND status IN ('open','rejected')""", (media_id, dumps(v), now, finding_id))
+        if cur.rowcount != 1:  # 并发重复提交：只有第一次生效
+            raise ValueError("该隐患当前不需要整改")
+        conn.execute("UPDATE media SET purpose='rectify', taken_at=COALESCE(?, taken_at) WHERE id=?", (taken_fix, media_id))
+        audit(conn, user["id"], "finding.rectifying", f"finding:{finding_id}", f"media:{media_id} photo_check:{check}")
+        _notify_reviewers(conn, f, user, check)
+    return findings.view(one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)))
+
+
+def rectify_verify(conn, finding_id: int, user_id: int | None = None) -> dict | None:
+    """AI 复核：按 verify_json.state 原子认领 pending → running，调用一次 AI，结论只写进 verify_json 作建议，不改隐患状态。
+    认领不到（已认领、已完成、隐患已不在待复核）返回 None，不调用 AI；写回前核对 started_at，被重新提交或“重新让 AI 复核”接管的旧结果作废。"""
+    started = now_iso()
+    with tx(conn):
+        f = one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,))
+        v = (loads(f["verify_json"], {}) or {}) if f else {}
+        if not f or f["status"] != "rectifying" or v.get("state") != "pending" or not f["rectify_media_id"]:
+            return None
+        v.update(state="running", started_at=started)
+        conn.execute("UPDATE findings SET verify_json=? WHERE id=?", (dumps(v), finding_id))
+    after = one(conn, "SELECT * FROM media WHERE id=?", (f["rectify_media_id"],))
+    before = one(conn, "SELECT * FROM media WHERE id=?", (f["ref_id"],)) if f["ref_type"] == "media" else None
     images = [str(settings.media_dir / m["ai_file"]) for m in (before, after) if m]
     try:
         res = call_json(
             "safety.verify", system=safety_agent.VERIFY_SYSTEM.replace("{hazard}", f["title"]),
             user="第一张：整改前；第二张：整改后。" if before else "仅有整改后照片，请判断是否仍存在原隐患。",
             prompt_version=safety_agent.PROMPT_VERSION, images=images, mock=lambda: {"resolved": True, "same_scene": True, "reason": "（离线模拟）"},
-            validate=safety_agent.normalize_verify, project_id=f["project_id"], user_id=user["id"], max_tokens=400,
+            validate=safety_agent.normalize_verify, project_id=f["project_id"], user_id=user_id, max_tokens=400,
             input_meta={"finding": finding_id})
-        verdict = res.data
-    except AIError as exc:
-        verdict = {"resolved": None, "reason": f"AI复核失败，待安全员人工复核：{exc}"}
-    status = "resolved" if verdict.get("resolved") else ("rectifying" if verdict.get("resolved") is None else "rejected")
+        out = {**res.data, "state": "done", "suggest": "resolved" if res.data["resolved"] else "not_resolved"}
+    except Exception as exc:  # noqa: BLE001  任何失败都落到 failed，交人工复核，不让状态卡在 running
+        if not isinstance(exc, AIError):
+            log.exception("整改复核失败")
+        out = {"state": "failed", "suggest": None, "resolved": None, "reason": f"AI 复核失败：{exc}"[:300], "remaining": ""}
     now = now_iso()
-    conn.execute("UPDATE findings SET status=?, verify_json=?, updated_at=?, resolved_at=CASE WHEN ?='resolved' THEN ? ELSE NULL END WHERE id=?",
-                 (status, dumps({**verdict, "by": "safety_agent", "at": now, "body": body.get("desc")}), now, status, now, finding_id))
+    with tx(conn):
+        cur = one(conn, "SELECT verify_json FROM findings WHERE id=?", (finding_id,))
+        cv = (loads(cur["verify_json"], {}) or {}) if cur else {}
+        if cv.get("state") != "running" or cv.get("started_at") != started:
+            return None
+        cv.update(out, at=now, by="safety_agent")
+        conn.execute("UPDATE findings SET verify_json=?, updated_at=? WHERE id=?", (dumps(cv), now, finding_id))
+    return cv
+
+
+def _verify_bg(finding_id: int, user_id: int | None) -> None:
+    """BackgroundTasks 里执行：请求用的连接此时已关闭，另开连接。"""
+    from ..db import connect
+    conn = connect()
+    try:
+        rectify_verify(conn, finding_id, user_id)
+    except Exception:  # noqa: BLE001
+        log.exception("整改复核后台执行失败")
+    finally:
+        conn.close()
+
+
+def _queue_verify(conn, finding_id: int, user_id: int, bg) -> None:
+    if bg is not None:
+        bg.add_task(_verify_bg, finding_id, user_id)
+    else:  # 没有 bg 的调用方（脚本等）：同步复核
+        rectify_verify(conn, finding_id, user_id)
+
+
+def safety_rectify(conn, finding_id: int, user: dict, media_id: int, bg=None) -> dict:
+    """提交整改照片并安排 AI 复核。传入 FastAPI 的 BackgroundTasks 时，复核在响应发出之后执行，返回时状态为“待复核”、
+    verify.state=pending；不传时同步复核。无论 AI 结论如何，状态都停在“待复核”，由安全主管确认闭环或退回。"""
+    rectify_submit(conn, finding_id, user, media_id)
+    _queue_verify(conn, finding_id, user["id"], bg)
+    return findings.view(one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)))
+
+
+def rectify_reverify(conn, finding_id: int, user: dict, bg=None) -> dict:
+    """重新让 AI 复核（N-9）：只限安全主管、项目经理；只在 AI 复核失败或 running 超过 10 分钟时可用，写审计。
+    这是除首次复核外唯一允许再次调用 AI 的途径。"""
+    if user["role"] not in REVERIFY_ROLES:
+        raise PermissionError("只有安全主管或项目经理可以重新让 AI 复核")
+    with tx(conn):
+        f = one(conn, "SELECT * FROM findings WHERE id=? AND project_id=? AND agent='safety'", (finding_id, user["project_id"]))
+        if not f:
+            raise LookupError("隐患不存在")
+        v = loads(f["verify_json"], {}) or {}
+        if f["status"] != "rectifying" or not (v.get("state") == "failed" or verify_stale(v)):
+            raise VerifyConflict("只有待复核且 AI 复核失败、或复核超过 10 分钟未完成时，才能重新让 AI 复核")
+        prev = v.get("state")
+        v.update(state="pending", suggest=None, started_at=None, resolved=None, reason="", remaining="")
+        conn.execute("UPDATE findings SET verify_json=?, updated_at=? WHERE id=?", (dumps(v), now_iso(), finding_id))
+        audit(conn, user["id"], "finding.reverify", f"finding:{finding_id}", f"上次状态：{prev}")
+    _queue_verify(conn, finding_id, user["id"], bg)
     return findings.view(one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)))
 
 
