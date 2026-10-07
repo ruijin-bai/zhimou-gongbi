@@ -322,7 +322,8 @@ def submit(conn, t: dict, uploads: list[bytes], name: str, team: str, note: str,
         insert(conn, "notifications", {
             "project_id": t["project_id"], "user_id": t["created_by"], "alert_id": None, "title": f"扫码上报：{t['label']}",
             "body": f"现场人员通过二维码提交了 {len(media_ids)} 张照片（回执 {receipt}），安全Agent 正在识别，请到「现场扫码」认领。",
-            "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso()})
+            "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(),
+            "link_json": dumps({"route": "qrcodes", "params": {}})})  # 点消息直达「现场扫码」认领
         event(conn, "quick.submit", project_id=t["project_id"], user_id=t["created_by"], ref_id=sid, value=len(media_ids))
     return {"receipt": receipt, "media_ids": media_ids, "submission_id": sid, "dup": False}
 
@@ -485,14 +486,21 @@ def media_status(conn, user: dict, ids: list[int]) -> dict:
 
 # ----------------------------------------------------------------------------- 弱网补传：幂等
 
+def clean_cid(cid: str | None) -> str:
+    return _clean(cid, 64)
+
+
 def idem_begin(conn, user_id: int, cid: str, kind: str) -> tuple[str, dict | None]:
-    """返回 ("new", None) 可继续处理；("done", 结果) 已处理过；("busy", None) 同一条正在处理。"""
-    cid = _clean(cid, 64)
+    """返回 ("new", None) 可继续处理；("done", 结果) 已处理过；("busy", None) 同一条正在处理。
+    同一个 client_id 已用于另一类记录（如先传照片、又拿来提交整改）时拒绝，不把别的结果当成这次的结果返回。"""
+    cid = clean_cid(cid)
     if not cid:
         raise QuickError(400, "缺少 client_id")
     with tx(conn):
         ex = one(conn, "SELECT * FROM quick_idem WHERE user_id=? AND client_id=?", (user_id, cid))
         if ex:
+            if ex["kind"] != kind:
+                raise QuickError(400, "client_id 已用于另一条记录，请换一个编号重新提交")
             if ex["result_json"]:
                 return "done", loads(ex["result_json"])
             if (_parse(ex["created_at"]) or _now()) > _now() - timedelta(minutes=2):
@@ -503,15 +511,16 @@ def idem_begin(conn, user_id: int, cid: str, kind: str) -> tuple[str, dict | Non
 
 
 def idem_done(conn, user_id: int, cid: str, result: dict) -> None:
-    conn.execute("UPDATE quick_idem SET result_json=? WHERE user_id=? AND client_id=?", (dumps(result), user_id, _clean(cid, 64)))
+    conn.execute("UPDATE quick_idem SET result_json=? WHERE user_id=? AND client_id=?", (dumps(result), user_id, clean_cid(cid)))
 
 
 def idem_abort(conn, user_id: int, cid: str) -> None:
-    conn.execute("DELETE FROM quick_idem WHERE user_id=? AND client_id=? AND result_json=''", (user_id, _clean(cid, 64)))
+    conn.execute("DELETE FROM quick_idem WHERE user_id=? AND client_id=? AND result_json=''", (user_id, clean_cid(cid)))
 
 
 def note_stamp(client_time: str | None) -> tuple[str, str] | None:
-    """离线记录的真实时间：近 3 天内且不在未来才采信，返回(日期, 本地 ISO 时间)；否则按服务器收到的时间。"""
+    """离线记录（随手记、录音）的真实时间，返回(日期, 本地 ISO 时间)：补传一律按记录时间入账，不论晚到多少天（P0-1，已确认）；
+    只有晚于服务器时间 5 分钟以上的“未来时间”不可信，返回 None，由调用方按服务器收到的时间。"""
     if not client_time:
         return None
     try:
@@ -522,10 +531,82 @@ def note_stamp(client_time: str | None) -> tuple[str, str] | None:
         t = t.astimezone()
     t = t.astimezone()
     now = _now()
-    if t > now + timedelta(minutes=5) or t < now - timedelta(days=3):
+    if t > now + timedelta(minutes=5):
         return None
     t = min(t, now)
     return t.date().isoformat(), _iso(t)
+
+
+def _day(s: str | None) -> date | None:
+    try:
+        t = datetime.fromisoformat(s) if s else None
+    except ValueError:
+        return None
+    if t is None:
+        return None
+    return (t.astimezone() if t.tzinfo else t).date()
+
+
+def late_days(recorded: str | None, received: str | None) -> int:
+    """迟到天数＝服务器收到那天减记录那天（按日历日）；任一缺失按 0。≥1 时前端标“迟到补传 N 天”。"""
+    a, b = _day(recorded), _day(received)
+    return max(0, (b - a).days) if a and b else 0
+
+
+def reuse_rectify_photo(conn, media_id: int, purpose: str, scan: bool) -> bool:
+    """整改照片被拒（N-8：拍摄早于派单）后“改作随手拍”：同一张照片按内容去重会拿回那条整改照片记录，
+    它没挂到任何整改上时改成这次的用途（进识别队列）；已挂到整改上的是整改证据，不动。返回是否改了。"""
+    if one(conn, "SELECT 1 FROM findings WHERE rectify_media_id=?", (media_id,)):
+        return False
+    cur = conn.execute("UPDATE media SET purpose=?, safety_status=? WHERE id=? AND purpose='rectify'",
+                       (purpose, "pending" if scan else "skipped", media_id))
+    return cur.rowcount == 1
+
+
+def late_notes(conn, user: dict, days: int = 21) -> list[dict]:
+    """D5/AC-3.2：最近 days 天里到达的、需要技术员留意的随手记。两类：
+    ① 迟到补传：收到那天晚于记录那天（late_days≥1）；
+    ② 没赶上确认：所属周（按日确认的项目为当天）在它进入随手记之前就已确认（week_confirmed，含确认后补记，F-12）。
+    已确认的数量不动（每日日志已提交时整理直接跳过；正式工程量只来自确认那一刻）；②由技术员在下一次周确认的“迟到记录”区决定是否补入。
+    收到时间取 events(note.add)；语音取服务器收到录音的时间（voice_pending.received_at），不取转写完成的时间。
+    “确认之前/之后”按事件先后（events 自增编号：note.add 与最近一次 log.submit）判断，不受同一秒的影响；没有提交事件的旧数据按时间比。"""
+    from . import logs as log_svc
+    days = max(1, min(int(days or 21), 90))
+    rows = all_(conn, """SELECT n.id, n.note_date, n.text, n.created_at, MIN(e.id) seq, MIN(e.created_at) added_at, v.received_at
+                         FROM events e JOIN notes n ON n.id=e.ref_id
+                         LEFT JOIN voice_pending v ON v.note_id=n.id
+                         WHERE e.kind='note.add' AND e.user_id=? AND e.created_at>=? AND n.author_id=? AND n.project_id=?
+                         GROUP BY n.id""", (user["id"], _iso(_now() - timedelta(days=days)), user["id"], user["project_id"]))
+    weekly = log_svc.weekly_mode(conn, user["project_id"])
+    confirmed: dict[str, dict | None] = {}
+
+    def confirmation(day: str) -> dict | None:
+        """所属周（或当天）现在的确认：{seq: 最近一次提交事件编号, at: 提交时间}；未确认（草稿、退回）为 None。"""
+        key = log_svc.week_of(day)[0] if weekly else day
+        if key not in confirmed:
+            lg = one(conn, """SELECT id, submitted_at FROM logs WHERE project_id=? AND author_id=? AND period=? AND log_date=?
+                              AND status IN ('submitted','approved') ORDER BY submitted_at DESC LIMIT 1""",
+                     (user["project_id"], user["id"], "week" if weekly else "day", key))
+            ev = one(conn, "SELECT MAX(id) seq FROM events WHERE kind='log.submit' AND ref_id=?", (lg["id"],)) if lg else None
+            confirmed[key] = {"seq": ev["seq"] if ev else None, "at": lg["submitted_at"]} if lg else None
+        return confirmed[key]
+
+    out = []
+    for r in rows:
+        received = r["received_at"] or r["added_at"]
+        late = late_days(r["note_date"], received)
+        c = confirmation(r["note_date"])
+        if not c:
+            missed = False
+        elif c["seq"]:
+            missed = r["seq"] > c["seq"]
+        else:
+            missed = bool(_parse(c["at"]) and _parse(r["added_at"]) and _parse(c["at"]) < _parse(r["added_at"]))
+        if late < 1 and not missed:
+            continue
+        out.append({"note_id": r["id"], "note_date": r["note_date"], "received_date": _day(received).isoformat(), "late_days": late,
+                    "week_confirmed": missed, "text": r["text"], "time": r["created_at"][11:16]})
+    return sorted(out, key=lambda x: (x["note_date"], x["note_id"]))
 
 
 # ----------------------------------------------------------------------------- 公开页面

@@ -68,7 +68,8 @@ def test_scan_submit_flow_and_scope(env):
     f = sa.get(f"/api/findings/{fid}").json()
     assert f["body"]["source"] == "扫码" and f["body"]["reporter"] == "钢筋班 · 老王" and f["body"]["report_note"].startswith("脚手架")
     assert sa.get("/api/quick/summary").json() == {"new": 1}
-    assert any("扫码上报" in n["title"] for n in sa.get("/api/notifications").json())
+    note = next(n for n in sa.get("/api/notifications").json() if "扫码上报" in n["title"])
+    assert note["link"] == {"route": "qrcodes", "params": {}}  # F-06：点消息直达“现场扫码”认领
     # 匿名照片不以安全员的名义出现在现场圈
     assert not [p for p in sa.get("/api/feed").json()["posts"] if p["kind"] == "snap"]
 
@@ -248,7 +249,9 @@ def test_sync_media_and_note_idempotent(env):
     conn = dbmod.connect()
     assert conn.execute("SELECT COUNT(*) n FROM media").fetchone()["n"] == 1
     conn.close()
-    assert t1.post("/api/quick/sync/media", files=files, data={**data, "client_id": "media-cid-0002", "purpose": "rectify"}).status_code == 400
+    # 整改照片也可暂存补传（P0-1 AC-2），提交整改另走 /api/quick/sync/rectify（见 test_offline_sync.py）
+    r = t1.post("/api/quick/sync/media", files={"file": ("r.jpg", jpeg((10, 20, 200)), "image/jpeg")}, data={**data, "client_id": "media-cid-0002", "purpose": "rectify"})
+    assert r.status_code == 200 and r.json()["purpose"] == "rectify" and r.json()["uploaded_at"]
 
     # 先传图、再传引用该图的笔记；离线时记的时间补传后仍归当天
     when = (datetime.now().astimezone() - timedelta(hours=30)).isoformat()
@@ -262,12 +265,16 @@ def test_sync_media_and_note_idempotent(env):
     assert len(rows) == 1 and rows[0]["note_date"] == when[:10] or rows[0]["note_date"] == (datetime.fromisoformat(when).astimezone()).date().isoformat()
     assert rows[0]["created_at"][:10] == rows[0]["note_date"]
 
-    # 不可信的时间（未来 / 太久以前）按服务器收到的时间
+    # 未来时间不可信，按服务器收到的时间；早于 3 天的不再改记到收到当天，仍按记录时间入账（迟到补传，见 test_offline_sync.py）
     fut = (datetime.now().astimezone() + timedelta(days=2)).isoformat()
     n3 = t1.post("/api/quick/sync/note", json={"client_id": "note-cid-00002", "text": "未来时间", "client_time": fut})
-    assert n3.status_code == 200
+    assert n3.status_code == 200 and n3.json()["late_days"] == 0
+    old = (datetime.now().astimezone() - timedelta(days=6)).isoformat()
+    n6 = t1.post("/api/quick/sync/note", json={"client_id": "note-cid-00006", "text": "六天前记的", "client_time": old})
+    assert n6.status_code == 200 and n6.json()["late_days"] == 6
     conn = dbmod.connect()
     assert conn.execute("SELECT note_date FROM notes WHERE id=?", (n3.json()["id"],)).fetchone()["note_date"] == datetime.now().date().isoformat()
+    assert conn.execute("SELECT note_date FROM notes WHERE id=?", (n6.json()["id"],)).fetchone()["note_date"] == datetime.fromisoformat(old).date().isoformat()
     conn.close()
     # 引用别人的图、空内容、非技术员
     assert t2.post("/api/quick/sync/note", json={"client_id": "note-cid-00003", "text": "借图", "media_ids": [m1.json()["id"]]}).status_code == 400
