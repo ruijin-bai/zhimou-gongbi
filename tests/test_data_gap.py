@@ -205,7 +205,7 @@ def _bodies(env, username):
         return [r["body"] for r in conn.execute("SELECT body FROM notifications WHERE user_id=? AND title LIKE '%' ", (env["users"][username],)).fetchall()]
 
 
-def test_gap_nudge_chain_tech_then_safety_then_eng_never_pm(env):
+def test_gap_nudge_chain_tech_then_eng_never_safety_or_pm(env):
     _gap_env(env)
     t0 = datetime.combine(TODAY, datetime.min.time()).replace(hour=10)
     r1 = _run(env, t0)
@@ -213,15 +213,15 @@ def test_gap_nudge_chain_tech_then_safety_then_eng_never_pm(env):
     assert any("A1010" in b and "没有日报进度" in b for b in _bodies(env, "tech1"))
     # 幂等：同一时刻重跑不重复
     assert not any(any("A1010" in i["subject"] for i in s["items"]) for s in _run(env, t0)["sent"])
-    # 逐级：本人 → 单位安全员 → 工程主管；全程项目经理收不到
+    # 逐级（D9）：本人 → 工程主管；进度类催办不发给分包安全员，全程项目经理收不到
     _run(env, t0 + timedelta(hours=25))
-    assert any("A1010" in b for b in _bodies(env, "sa_a"))
-    _run(env, t0 + timedelta(hours=50))
     assert any("A1010" in b for b in _bodies(env, "eng"))
+    _run(env, t0 + timedelta(hours=50))
     _run(env, t0 + timedelta(hours=75))
     _run(env, t0 + timedelta(hours=100))
     assert not any("A1010" in b for b in _bodies(env, "pm"))
     assert _bodies(env, "pm") == []
+    assert not any("A1010" in b for b in _bodies(env, "sa_a"))  # 本单位安全员也不收进度类催办（D9）
     assert not any("A1010" in b for b in _bodies(env, "sa_b"))  # 乙单位无关
 
 
@@ -230,10 +230,107 @@ def test_gap_nudge_recipients_stop_at_eng_sup():
              3: {"id": 3, "role": "manager", "company": "", "name": "项目经理"}, 4: {"id": 4, "role": "sub_safety", "company": "甲", "name": "安全员"}}
     t = {"area": "gap", "owner_id": 1}
     assert [u["id"] for u in nudge_svc._recipients(1, t, users)[0]] == [1]
-    assert [u["id"] for u in nudge_svc._recipients(2, t, users)[0]] == [4]
+    r2, why2 = nudge_svc._recipients(2, t, users)
+    assert r2 == [] and "安全员" in why2                     # D9：进度类催办不发给分包安全员
     assert [u["id"] for u in nudge_svc._recipients(3, t, users)[0]] == [2]
     r, why = nudge_svc._recipients(4, t, users)
     assert r == [] and "项目经理" in why
+
+
+def test_gap_status_text_states_judgment_day_and_no_report_wording(env):
+    """U-26：同一口径写明判定日；从没上报过时不写“最后上报无”。"""
+    _gap_env(env)
+    t0 = datetime.combine(TODAY, datetime.min.time()).replace(hour=10)
+    _run(env, t0)
+    body = next(b for b in _bodies(env, "tech1") if "A1010" in b)
+    assert f"截至{TODAY.strftime('%m-%d')}" in body and "最后上报无" not in body
+    assert "之后没有上报过" in body
+
+
+# ----------------------------------------------------------------------------- C13 / AC-4.5：本周日志里报过该作业就不算缺口
+
+def _log(env, user, day, content, status="draft", period="day"):
+    with closing(dbmod.connect()) as conn:
+        return dbmod.insert(conn, "logs", {"project_id": env["project_id"], "author_id": env["users"][user], "log_date": day, "mode": "ai", "status": status,
+                                           "weather": "晴", "voice_text": "", "content_json": dbmod.dumps(content), "started_at": day + "T07:00:00",
+                                           "period": period, "auto": 1})
+
+
+def _gap_codes(env):
+    with closing(dbmod.connect()) as conn:
+        return {g["code"] for g in prog.data_gaps(conn, env["project_id"], TODAY.isoformat())}
+
+
+def test_gap_waived_when_this_week_log_has_progress_row(env):
+    _gap_env(env)
+    assert "A1010" in _gap_codes(env)
+    week_start = TODAY - timedelta(days=TODAY.weekday())
+    # 只在施工内容里顺带提到：不算
+    _log(env, "tech1", TODAY.isoformat(), {"works": [{"activity_code": "A1010", "desc": "桩基施工"}], "progress": []})
+    assert "A1010" in _gap_codes(env)
+    # 上周的日志草稿有完成量：不算本周
+    _log(env, "tech1", (week_start - timedelta(days=1)).isoformat(), {"progress": [{"activity_code": "A1010", "qty": 5, "unit": "m", "pct": None}]})
+    assert "A1010" in _gap_codes(env)
+    # 进度行既没有完成量也没有完成%：不算
+    _log(env, "tech2", TODAY.isoformat(), {"progress": [{"activity_code": "A1010", "qty": None, "pct": None}]})
+    assert "A1010" in _gap_codes(env)
+    # 本周任一天的日志草稿里有该作业的完成量行：算“已提到”，不是缺口
+    _log(env, "tech1", week_start.isoformat(), {"progress": [{"activity_code": "A1010", "qty": 12, "unit": "m", "pct": None}]}, period="week")
+    assert "A1010" not in _gap_codes(env)
+
+
+def test_gap_waived_by_pct_row_and_nudge_follows(env):
+    _gap_env(env)
+    t0 = datetime.combine(TODAY, datetime.min.time()).replace(hour=10)
+    _log(env, "tech1", TODAY.isoformat(), {"progress": [{"activity_code": "A1010", "qty": None, "pct": 85}]})
+    assert "A1010" not in _gap_codes(env)
+    r = _run(env, t0)
+    assert not any("A1010" in i["subject"] for s in r["sent"] for i in s["items"])  # 已报的作业不催补报
+    # 判定口径（evaluate，回测与预警共用）不受影响：豁免只在 data_gaps
+    with closing(dbmod.connect()) as conn:
+        assert any(g["activity"]["code"] == "A1010" for g in prog.evaluate(conn, env["project_id"], TODAY.isoformat())["gaps"])
+
+
+# ----------------------------------------------------------------------------- F-13 / AC-4.9：预警重开清掉系统关闭说明；AC-3.6：P6 数据日期
+
+def test_reopened_alert_clears_system_close_note(env, monkeypatch):
+    pm = login("pm")
+    pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
+    pid = env["project_id"]
+    with closing(dbmod.connect()) as conn:
+        imp = conn.execute("SELECT * FROM p6_imports WHERE project_id=? AND is_current=1", (pid,)).fetchone()
+    hit = {"activity": {"code": "A1020", "name": "墩身"}, "rule": "behind", "level": "red", "facts": {"slip_days": 3.0, "total_float_d": 0.0, "float_left_d": -3.0}}
+    state = {"results": [hit]}
+    monkeypatch.setattr(prog, "evaluate", lambda conn, project_id, as_of=None: {"import": imp, "results": state["results"], "gaps": [], "as_of": TODAY.isoformat()})
+    with closing(dbmod.connect()) as conn:
+        assert len(prog.detect(conn, pid)["new"]) == 1
+        aid = conn.execute("SELECT id FROM alerts WHERE project_id=? AND fingerprint='behind:A1020'", (pid,)).fetchone()["id"]
+        state["results"] = []                         # 条件解除：系统关闭并写说明
+        assert prog.detect(conn, pid)["cleared"] == 1
+        row = conn.execute("SELECT status, feedback_note FROM alerts WHERE id=?", (aid,)).fetchone()
+        assert row["status"] == "closed" and row["feedback_note"] == "系统：触发条件已解除"
+        state["results"] = [hit]                      # 条件再现：重开，说明清掉
+        assert prog.detect(conn, pid)["escalated"] == [aid]
+        row = conn.execute("SELECT status, feedback_note FROM alerts WHERE id=?", (aid,)).fetchone()
+    assert row["status"] == "open" and row["feedback_note"] == ""
+    assert pm.get(f"/api/alerts/{aid}").json()["feedback_note"] == ""
+
+
+def test_serialize_alert_p6_data_date(env):
+    pm = login("pm")
+    pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
+    pid = env["project_id"]
+    a_new = _add_alert(pid, code="A1020", explanation={"p6_data_date": "2026-09-21"})
+    a_old = _add_alert(pid, code="A1030")                               # 老预警：explanation 里没有，按 import_id 查
+    a_none = _add_alert(pid, code="A2010")
+    with closing(dbmod.connect()) as conn:
+        dd = conn.execute("SELECT data_date FROM p6_imports WHERE project_id=? AND is_current=1", (pid,)).fetchone()["data_date"]
+        conn.execute("UPDATE alerts SET import_id=99999 WHERE id=?", (a_none,))   # 批次已不存在
+    assert pm.get(f"/api/alerts/{a_new}").json()["p6_data_date"] == "2026-09-21"
+    assert pm.get(f"/api/alerts/{a_old}").json()["p6_data_date"] == dd
+    assert pm.get(f"/api/alerts/{a_none}").json()["p6_data_date"] is None   # 查不到不补默认值
+    rows = {a["id"]: a for a in pm.get("/api/alerts?status=").json()}
+    assert rows[a_new]["p6_data_date"] == "2026-09-21" and rows[a_old]["p6_data_date"] == dd
 
 
 def test_gap_not_in_pm_brief_decision_queue_or_facts(env):

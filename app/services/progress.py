@@ -229,18 +229,35 @@ def evaluate(conn, project_id: int, as_of: str | None = None) -> dict:
             "monitored": sum(1 for a in acts if not a.get("act_finish") and not a.get("is_milestone"))}
 
 
+def _mentioned_this_week(conn, project_id: int, as_of: str) -> set[str]:
+    """本周（周一至判定日）任意一天的日志里有完成量或完成%行的作业代码（C13 / AC-4.5“已提到”）。
+    含草稿、自动整理和周确认草稿，不看审核状态；只在施工内容（works）里顺带提到、或进度行既无完成量也无完成%的不算。"""
+    day = date.fromisoformat(as_of)
+    week_start = day - timedelta(days=day.weekday())
+    codes: set[str] = set()
+    for r in all_(conn, "SELECT content_json FROM logs WHERE project_id=? AND log_date>=? AND log_date<=?", (project_id, week_start.isoformat(), as_of)):
+        for p in loads(r["content_json"], {}).get("progress") or []:
+            if isinstance(p, dict) and p.get("activity_code") and (p.get("qty") is not None or p.get("pct") is not None):
+                codes.add(p["activity_code"])
+    return codes
+
+
 def data_gaps(conn, project_id: int, as_of: str | None = None, ev: dict | None = None) -> list[dict]:
     """当前数据缺口清单（实时判定，不落库）：作业、最后上报日期、已空缺天数、责任人。
 
     责任人 = 负责范围（WBS/作业前缀）覆盖该作业的技术员，与预警推送的匹配方式一致；匹配不到则 owners 为空，由工程主管人工指派。
+    本周日志（含草稿）里已有该作业完成量或完成%行的，算“已提到”，不列为缺口（C13）。豁免只在这里，判定（evaluate/回测）口径不变。
     """
     ev = ev or evaluate(conn, project_id, as_of)
     if not ev.get("gaps"):
         return []
+    mentioned = _mentioned_this_week(conn, project_id, ev["as_of"])
     techs = all_(conn, "SELECT id, name, company, wbs_scope FROM users WHERE project_id=? AND role='tech' AND active=1 ORDER BY id", (project_id,))
     out = []
     for g in ev["gaps"]:
         a = g["activity"]
+        if a["code"] in mentioned:
+            continue
         owners = [{"id": u["id"], "name": u["name"], "company": u["company"] or ""} for u in techs if u["wbs_scope"] and p6.in_scope(a, u["wbs_scope"])]
         out.append({"code": a["code"], "name": a["name"], "wbs_path": a.get("wbs_path") or "", "last_report": g["last_report"], "since": g["since"],
                     "idle_days": g["idle_days"], "planned_pct": g["planned_pct"], "actual_pct": g["actual_pct"], "total_float_d": g["total_float_d"],
@@ -274,8 +291,10 @@ def detect(conn, project_id: int, as_of: str | None = None) -> dict:
                 up = LEVEL_RANK[r["level"]] > LEVEL_RANK[existing["level"]]
                 reopen = existing["status"] == "closed" and not existing["feedback_by"]
                 status = "open" if (reopen or (up and existing["status"] != "false_alarm")) else existing["status"]
-                conn.execute("""UPDATE alerts SET level=?, title=?, detail_json=?, last_detected=?, as_of=?, status=?, import_id=?
-                                WHERE id=?""", (r["level"], title, detail, now, ev["as_of"], status, ev["import"]["id"], existing["id"]))
+                # 系统关闭后条件再现而重开：清掉“系统：触发条件已解除”（F-13）；人工反馈过的不会走到重开
+                note = "" if reopen else existing["feedback_note"]
+                conn.execute("""UPDATE alerts SET level=?, title=?, detail_json=?, last_detected=?, as_of=?, status=?, import_id=?, feedback_note=?
+                                WHERE id=?""", (r["level"], title, detail, now, ev["as_of"], status, ev["import"]["id"], note, existing["id"]))
                 if up or reopen:
                     escalated.append(existing["id"])
         # 条件已解除：系统关闭（不计入人工反馈准确率）
@@ -393,12 +412,32 @@ def related_logs(conn, project_id: int, code: str, day: str, days: int = 14) -> 
     return out[:10]
 
 
-def serialize_alert(a: dict) -> dict:
+def _p6_data_date(a: dict, explanation: dict | None, conn=None) -> str | None:
+    """预警所依据的 P6 数据日期（AC-3.6）：先取分析留存的 explanation.p6_data_date；老预警没有时按 import_id 查 p6_imports；
+    都查不到返回 None（界面写“P6 数据日期未知”，不补默认值）。"""
+    if isinstance(explanation, dict) and explanation.get("p6_data_date"):
+        return explanation["p6_data_date"]
+    if not a.get("import_id"):
+        return None
+    sql, args = "SELECT data_date FROM p6_imports WHERE id=?", (a["import_id"],)
+    if conn is not None:
+        row = one(conn, sql, args)
+    else:  # 调用方没给连接（接口层直接序列化）：临时开一个只读查询
+        from contextlib import closing
+        from ..db import connect
+        with closing(connect()) as c:
+            row = one(c, sql, args)
+    return (row or {}).get("data_date") or None
+
+
+def serialize_alert(a: dict, conn=None) -> dict:
     from .facts import explanation_state  # facts 依赖本模块，延迟导入
     st = explanation_state(a)
+    explanation = loads(a["explanation_json"])
     return {**{k: a[k] for k in ("id", "activity_code", "activity_name", "level", "rule", "title", "status", "feedback_note",
                                  "first_detected", "last_detected", "as_of", "feedback_at")},
             "rule_name": RULE_TITLES.get(a["rule"], a["rule"]), "detail": loads(a["detail_json"], {}),
-            "explanation": loads(a["explanation_json"]), "ai_run_id": a["ai_run_id"],
+            "explanation": explanation, "ai_run_id": a["ai_run_id"],
             # 分析所依据的判定日；判定数字（滞后/浮时/预测完成）后来变了即过期，界面提示重新分析
-            "explanation_as_of": st["as_of"], "explanation_stale": st["stale"]}
+            "explanation_as_of": st["as_of"], "explanation_stale": st["stale"],
+            "p6_data_date": _p6_data_date(a, explanation, conn)}

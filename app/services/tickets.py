@@ -228,9 +228,11 @@ def reocr_allowed(t: dict) -> bool:
         return False
     if t["ai_status"] in ("failed", "done"):
         return True
-    if t["ai_status"] == "running":  # 卡住（服务重启等）超过 2 分钟允许重试
+    # 卡住（服务重启打断了后台识别等）允许重试：running 超过 2 分钟；pending 超过 10 分钟（与页面“识别超时”同一时长，AC-1.11）
+    stuck = {"running": 2, "pending": 10}.get(t["ai_status"])
+    if stuck is not None:
         try:
-            return datetime.fromisoformat(t["updated_at"]) < datetime.now().astimezone() - timedelta(minutes=2)
+            return datetime.fromisoformat(t["updated_at"]) < datetime.now().astimezone() - timedelta(minutes=stuck)
         except ValueError:
             return True
     return False
@@ -1115,9 +1117,36 @@ KIND_NAME = {"ticket_pending": "票据待确认", "ticket_dup": "票据疑似重
              "used_before_retest": "已用未复试请核对", "retest_fail": "复试不合格"}
 
 
+DOUBT_REPUSH_DAYS = 7                                    # 同一疑点仍未核对，隔多少天可以再推一次（AC-4.7）
+_DAY_COUNTER = re.compile(r"(已过|还剩)\s*-?\d+\s*天")      # 逐日变化的天数不算“疑点内容变了”
+
+
+def _doubt_sig(it: dict) -> str:
+    """疑点内容指纹：标题 + 说明（去掉逐日变化的“已过/还剩 N 天”）。方量、组数、批次等实质内容变了指纹才变。"""
+    import hashlib
+    text = it["title"] + "|" + _DAY_COUNTER.sub(r"\1N天", it["detail"])
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:12]
+
+
+def _doubt_pushed(conn, uid: int, key: str, sig: str, title: str, body: str, cutoff: str) -> bool:
+    """同一疑点已推给此人、内容没变、且上次推送在 cutoff 之后（不满 7 天）：不再推。
+    疑点键存在通知的 link_json（params.doubt / params.sig）；升级前的旧消息没有疑点键，同标题同内容即视为同一疑点、内容未变。"""
+    last = one(conn, "SELECT link_json, created_at FROM notifications WHERE user_id=? AND title LIKE '材料与砼提醒：%' "
+                     "AND CASE WHEN json_valid(link_json) THEN json_extract(link_json, '$.params.doubt') END=? ORDER BY id DESC LIMIT 1", (uid, key))
+    if last:
+        same = ((loads(last["link_json"], {}) or {}).get("params") or {}).get("sig") == sig
+    else:
+        last = one(conn, "SELECT created_at FROM notifications WHERE user_id=? AND title=? AND body=? ORDER BY id DESC LIMIT 1", (uid, title, body))
+        same = True
+    return bool(last) and same and last["created_at"][:10] > cutoff
+
+
 def notify_due(conn, project_id: int) -> dict:
-    """向责任人发站内消息（票据上传人 + 工程主管；无工程主管时给项目经理）。同用户、同标题、同内容、同一天只发一次，可反复调用。"""
+    """向责任人发站内消息（票据上传人 + 工程主管；无工程主管时给项目经理）。可反复调用。
+    材料疑点（方量差异、少留试块、试块到期、复试等）同一疑点对同一人只推一次（C14 / AC-4.7）：疑点内容变了、或 7 天后仍未核对，才再推一次；
+    核对后疑点从清单消失即不再推。“票据待确认”是待办提醒，仍按同用户同内容每天一次。检查与插入在同一事务内，并发调用也不重复。"""
     day = _today()
+    cutoff = (date.fromisoformat(day) - timedelta(days=DOUBT_REPUSH_DAYS)).isoformat()
     sent = skipped = 0
     active = {u["id"] for u in all_(conn, "SELECT id FROM users WHERE project_id=? AND active=1 AND role NOT IN ('admin','leader')", (project_id,))}
     pend_by_user: dict[int, int] = {}
@@ -1130,23 +1159,33 @@ def notify_due(conn, project_id: int) -> dict:
             continue
         title = f"材料与砼提醒：{KIND_NAME.get(it['kind'], it['kind'])}"
         body = f"{it['title']}。{it['detail']}"
+        sig = _doubt_sig(it)
+        lk = it["link"]
+        params = {"tab": lk.get("tab") or "pending", "doubt": it["key"], "sig": sig}   # 点消息直达对应页签（F-06）
+        for k in ("pour_id", "category"):
+            if lk.get(k) is not None:
+                params[k] = str(lk[k])
+        link = dumps({"route": "tickets", "params": params})
         for uid in it["_to"]:
             if uid not in active:
                 continue
-            if one(conn, "SELECT 1 x FROM notifications WHERE user_id=? AND title=? AND body=? AND substr(created_at,1,10)=?", (uid, title, body, day)):
-                skipped += 1
-                continue
-            insert(conn, "notifications", {"project_id": project_id, "user_id": uid, "alert_id": None, "title": title, "body": body,
-                                           "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso()})
+            with tx(conn):
+                if _doubt_pushed(conn, uid, it["key"], sig, title, body, cutoff):
+                    skipped += 1
+                    continue
+                insert(conn, "notifications", {"project_id": project_id, "user_id": uid, "alert_id": None, "title": title, "body": body,
+                                               "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": link})
             sent += 1
     for uid, n in pend_by_user.items():
         if uid not in active:
             continue
         title, body = "材料与砼提醒：票据待确认", f"你有 {n} 张前几天拍的票据还没确认，确认后才会计入累计。"
-        if one(conn, "SELECT 1 x FROM notifications WHERE user_id=? AND title=? AND body=? AND substr(created_at,1,10)=?", (uid, title, body, day)):
-            skipped += 1
-            continue
-        insert(conn, "notifications", {"project_id": project_id, "user_id": uid, "alert_id": None, "title": title, "body": body,
-                                       "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso()})
+        with tx(conn):
+            if one(conn, "SELECT 1 x FROM notifications WHERE user_id=? AND title=? AND body=? AND substr(created_at,1,10)=?", (uid, title, body, day)):
+                skipped += 1
+                continue
+            insert(conn, "notifications", {"project_id": project_id, "user_id": uid, "alert_id": None, "title": title, "body": body,
+                                           "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(),
+                                           "link_json": dumps({"route": "tickets", "params": {"tab": "pending"}})})
         sent += 1
     return {"sent": sent, "skipped": skipped}

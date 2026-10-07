@@ -59,12 +59,13 @@ def test_escalation_chain_is_idempotent_and_never_hits_leader_or_admin(env):
     r2 = _run(env, T0 + timedelta(hours=25))
     assert _to(r2) == ["安全员甲"] and r2["sent"][0]["stage"] == 2
     assert _notes(env, "sa_b") == []
-    # 阶段3：安全隐患 → 安全主管（不是工程主管）；阶段4：项目经理待决策
+    # 阶段3：安全隐患 → 安全主管（不是工程主管）；阶段4：高风险隐患升级到项目经理，并进入其首页待办（T-06 “升级到项目经理的高风险问题”）
     r3 = _run(env, T0 + timedelta(hours=50))
     assert _to(r3) == ["安全主管"] and r3["sent"][0]["stage"] == 3
     r4 = _run(env, T0 + timedelta(hours=75))
-    assert _to(r4) == ["项目经理"] and r4["sent"][0]["title"].startswith("待决策")
-    assert "待我决策" in _notes(env, "pm", "待决策%")[0]["body"]
+    assert _to(r4) == ["项目经理"] and r4["sent"][0]["title"].startswith("升级到经理") and r4["sent"][0]["stage_name"] == "升级到项目经理"
+    body = _notes(env, "pm", "升级到经理%")[0]["body"]
+    assert "已列入您的首页待办" in body and "待我决策" not in body and "待决策" not in body
     assert _notes(env, "eng") == []
     # 走完升级链后不再发
     r5 = _run(env, T0 + timedelta(hours=100))
@@ -129,9 +130,83 @@ def test_missing_stages_collapse_and_no_owner_reported(env):
     assert any("先派单" in s["reason"] for s in r1["skipped"])
     r2 = _run(env, T0 + timedelta(hours=25))
     assert _to(r2) == ["项目经理"] and r2["sent"][0]["stage"] == 4
+    # 中风险质量问题不进项目经理首页待办（T-06 只列高风险），文案不能说“已列入”
+    body = _notes(env, "pm")[0]["body"]
+    assert "质量问题" in body and "首页待办" not in body and "待决策" not in body
     conn = dbmod.connect()
     assert conn.execute("SELECT COUNT(*) n FROM nudge_log WHERE status='skipped'").fetchone()["n"] == 2
     conn.close()
+
+
+# ---------------------------------------------------------------- D9：催办链调整（AC-4.6）
+
+def test_medium_and_low_hazards_stop_at_safety_sup(env):
+    _team(env)
+    _finding(env, "tech1", title="场地泥泞积水", level="medium")
+    _finding(env, "tech2", title="材料堆放不整齐", level="low")
+    _run(env, T0)
+    _run(env, T0 + timedelta(hours=25))
+    r3 = _run(env, T0 + timedelta(hours=50))
+    assert _to(r3) == ["安全主管"] and r3["sent"][0]["stage"] == 3 and len(r3["sent"][0]["items"]) == 2
+    r4 = _run(env, T0 + timedelta(hours=75))
+    assert r4["sent"] == [] and r4["reasons"].get("chain_done") == 2
+    assert _run(env, T0 + timedelta(hours=200))["sent"] == []
+    assert _notes(env, "pm") == []
+    conn = dbmod.connect()   # 不写“阶段4 跳过”记录：风险等级日后调高为高风险时仍可升级到项目经理
+    assert conn.execute("SELECT COUNT(*) n FROM nudge_log WHERE stage=4").fetchone()["n"] == 0
+    conn.execute("UPDATE findings SET level='high' WHERE title='场地泥泞积水'")
+    conn.close()
+    r5 = _run(env, T0 + timedelta(hours=201))
+    assert _to(r5) == ["项目经理"] and [i["subject"] for i in r5["sent"][0]["items"]] == ["场地泥泞积水"]
+
+
+def test_progress_nudges_skip_sub_safety():
+    users = {1: {"id": 1, "role": "tech", "company": "甲", "name": "张工"}, 4: {"id": 4, "role": "sub_safety", "company": "甲", "name": "安全员"},
+             5: {"id": 5, "role": "safety_sup", "company": "", "name": "安全主管"}, 3: {"id": 3, "role": "manager", "company": "", "name": "项目经理"}}
+    for area in ("log", "gap"):   # 日志/周确认缺报、数据缺口（补报进度）都是进度类
+        r, why = svc._recipients(2, {"area": area, "owner_id": 1}, users)
+        assert r == [] and "安全员" in why, area
+    # 安全隐患照旧经过单位安全员；中低风险到安全主管为止，高风险才到项目经理
+    assert [u["id"] for u in svc._recipients(2, {"area": "safety", "owner_id": 1, "level": "high"}, users)[0]] == [4]
+    for lv in ("medium", "low"):
+        r, why = svc._recipients(4, {"area": "safety", "owner_id": 1, "level": lv}, users)
+        assert r == [] and "安全主管" in why, lv
+    assert [u["id"] for u in svc._recipients(4, {"area": "safety", "owner_id": 1, "level": "high"}, users)[0]] == [3]
+
+
+def test_weekly_confirm_chain_skips_sub_safety(env):
+    _team(env)
+    conn = dbmod.connect()
+    conn.execute("UPDATE projects SET config_json='{\"cadence\":\"week\"}'")
+    conn.close()
+    wed = T0 + timedelta(days=(2 - T0.weekday()) % 7 + 7)  # 周三：上周的周确认已过周一期限
+    _run(env, wed)
+    _run(env, wed + timedelta(hours=25))
+    assert _notes(env, "sa_a") == [] and _notes(env, "sa_b") == []
+    assert {n["user_id"] for n in _notes(env, "eng")} == {env["users"]["eng"]}
+
+
+# ---------------------------------------------------------------- 文案：统一称呼（S-5⑧）
+
+def test_salutation_is_system_template(env, monkeypatch):
+    _team(env)
+    _finding(env, "tech1")
+    _finding(env, "tech2", title="乙的事项")
+    real = svc.call_json
+    intros = iter(["周明同志，您好！以下事项请抽空处理。", "您好，以下事项请抽空处理。"])
+    monkeypatch.setattr(svc, "call_json", lambda *a, **k: real(*a, **{**k, "mock": lambda: {"intro": next(intros)}}))
+    r = _run(env, T0)
+    assert all(s["via"] == "ai" for s in r["sent"])
+    for who, name in (("tech1", "张工"), ("tech2", "李工")):
+        body = _notes(env, who)[0]["body"]
+        assert body.startswith(f"{name}，您好：以下事项请抽空处理。"), body
+        assert "同志" not in body and body.count("您好") == 1
+    # 模板路径同一称呼
+    monkeypatch.setattr(svc, "call_json", lambda *a, **k: (_ for _ in ()).throw(AIError("超时")))
+    _finding(env, "tech1", title="又一件", days=-1)
+    r = _run(env, T0 + timedelta(days=1))
+    body = [n for n in _notes(env, "tech1") if "又一件" in n["body"]][0]["body"]
+    assert body.startswith("张工，您好：") and body.count("您好") == 1
 
 
 def test_leader_or_admin_owner_is_never_nudged(env):

@@ -1,8 +1,9 @@
 """催办Agent（升级链）+ 订阅式问数。
 
 升级链：阶段1 提醒责任人本人 → 阶段2（再过 N 小时仍未处理）提醒其所属分包单位安全员 → 阶段3 提醒港湾对应主管
-（安全隐患→安全主管；质量/日志/行动项→工程主管）→ 阶段4 汇入项目经理“待决策”提示（只生成通知，不改 decision_queue）。
+（安全隐患→安全主管；质量/日志/行动项→工程主管）→ 阶段4 升级到项目经理（只生成通知；其中高风险安全/质量问题同时进入项目经理首页待办，见 todo._escalation）。
 日志/周确认缺报、关键作业数据缺口（连续多日无进度上报）的升级链止于阶段3：项目经理只关注进度、质量、安全，不处理日志填报。
+催办链调整（D9）：进度类催办（日志/周确认缺报、数据缺口补报）不发给分包安全员，本人之后直接到工程主管；中低风险安全隐患最高只升级到安全主管。
 
 原则：
 - 只催“人该做的事”：超期/临期未整改的隐患与质控、缺报的日志/周确认、分配给人的行动项；已处理的事项下一轮自动停止。
@@ -21,7 +22,6 @@ from datetime import date, datetime, timedelta
 from .. import roles as R
 from ..ai.client import AIError, call_json
 from ..db import all_, audit, connect, dumps, event, insert, loads, now_iso, one, tx
-from . import brief as brief_svc
 from . import logs as log_svc
 from . import progress as progress_svc
 from . import qa as qa_svc
@@ -66,9 +66,11 @@ CREATE TABLE IF NOT EXISTS ask_pins (
 CREATE INDEX IF NOT EXISTS ix_ask_pins_user ON ask_pins(project_id, user_id);
 """
 
-STAGE_NAME = {1: "提醒本人", 2: "提醒单位安全员", 3: "升级到主管", 4: "汇入项目经理待决策"}
+STAGE_NAME = {1: "提醒本人", 2: "提醒单位安全员", 3: "升级到主管", 4: "升级到项目经理"}
 AREA_NAME = {"safety": "安全隐患", "quality": "质量质控", "log": "日志/周确认", "gap": "数据缺口（补报）", "action": "行动项"}
 LOG_LIKE_AREAS = ("log", "gap")   # 日志类缺报：升级链止于工程主管，不进项目经理
+PROGRESS_AREAS = LOG_LIKE_AREAS   # 进度类催办（日志/周确认、数据缺口补报）：不发给分包安全员（D9）
+PM_TODO_AGENTS = ("safety", "quality")   # 阶段4 中会进入项目经理首页待办的：高风险安全/质量问题（与 todo._escalation 同口径）
 NO_NUDGE_ROLES = frozenset({"admin", "leader"})
 MGMT_ROLES = ("manager", "eng_sup", "safety_sup")   # 催办台与规则：港湾管理岗
 PIN_ROLES = ("manager", "eng_sup", "safety_sup")    # 钉到工作台/订阅：港湾管理岗（分包单位不开放）
@@ -253,6 +255,7 @@ def _collect_findings(conn, pid: int, rules: dict, today: date) -> tuple[list[di
             continue
         area = {"safety": "safety", "quality": "quality"}.get(f["agent"], "action")
         t = _target("finding", str(f["id"]), area, f["title"][:60], due, today, f["assignee_id"], f"finding?id={f['id']}", f["id"])
+        t.update(level=f["level"], agent=f["agent"], kind=f["kind"])
         if not f["assignee_id"]:
             skipped.append({"subject": t["subject"], "area": area, "code": "no_owner", "reason": "还没有责任人，请先派单"})
             continue
@@ -304,7 +307,9 @@ def _collect_gaps(conn, pid: int, today: date, users: dict[int, dict]) -> list[d
                 continue
             due = date.fromisoformat(g["since"]) + timedelta(days=stale_days)
             t = _target("datagap", f"{g['code']}:{g['since']}:{o['id']}", "gap", f"{g['code']} {g['name']}：关键作业无进度上报"[:60], due, today, o["id"], "home")
-            t["status_text"] = f"已{g['idle_days']}天没有日报进度（最后上报{g['last_report'] or '无'}）"
+            # 同一口径（U-26）：写明判定日；天数按同一判定日从最后上报日（从没报过则从 P6 数据日期）算起
+            since = f"最后上报{g['last_report']}" if g["last_report"] else f"P6 数据日期{g['since']}之后没有上报过"
+            t["status_text"] = f"截至{today.strftime('%m-%d')}已{g['idle_days']}天没有日报进度（{since}）"
             out.append(t)
     return out
 
@@ -374,6 +379,8 @@ def _recipients(stage: int, t: dict, users: dict[int, dict]) -> tuple[list[dict]
             return [], f"责任人是{R.role_name(owner['role'])}，不催办"
         return [owner], ""
     if stage == 2:
+        if t["area"] in PROGRESS_AREAS:  # D9：进度类催办分包安全员没有可做的动作，本人之后直接升级到工程主管
+            return [], "进度类催办不发给分包安全员"
         co = (owner or {}).get("company") or ""
         if not owner or not R.is_sub(owner["role"]) or not co:
             return [], "责任人不属于分包单位，跳过单位安全员这一级"
@@ -384,9 +391,21 @@ def _recipients(stage: int, t: dict, users: dict[int, dict]) -> tuple[list[dict]
         r = [u for u in users.values() if u["role"] == role and u["id"] != t["owner_id"]]
         return r, "" if r else f"项目里没有{R.role_name(role)}账号"
     if t["area"] in LOG_LIKE_AREAS:  # 项目经理只关注进度、质量、安全，不处理日志/周确认/数据缺口；这类事项升级链止于工程主管
-        return [], "日志/周确认只升级到工程主管，不进项目经理待决策"
+        return [], "日志/周确认只升级到工程主管，不升级到项目经理"
+    if _stops_at_safety_sup(t):
+        return [], "中低风险隐患最高只升级到安全主管"
     r = [u for u in users.values() if u["role"] == "manager" and u["id"] != t["owner_id"]]
     return r, "" if r else "项目里没有项目经理账号"
+
+
+def _stops_at_safety_sup(t: dict) -> bool:
+    """D9：中低风险（含 info）安全隐患的升级链止于安全主管。隐患目标都带 level；未带等级的目标（非隐患来源）不受此限。"""
+    return t["area"] == "safety" and t.get("level") not in (None, "high")
+
+
+def _in_pm_todo(t: dict) -> bool:
+    """阶段4 发给项目经理后，此事项会出现在其首页待办“升级到项目经理的高风险问题”里（与 todo._escalation 同口径）。"""
+    return t["type"] == "finding" and t.get("agent") in PM_TODO_AGENTS and t.get("level") == "high" and t.get("kind") != "qc_reminder"
 
 
 def _load_state(conn, pid: int) -> dict[tuple[str, str], list[dict]]:
@@ -408,6 +427,8 @@ def _plan(conn, pid: int, t: dict, rows: list[dict], users: dict, rules: dict, n
         if done:
             prev = max(prev, datetime.fromisoformat(max(r["sent_at"] for r in done)))
             continue
+        if stage == 4 and _stops_at_safety_sup(t):
+            break  # 不写“跳过”记录：风险等级日后调为高风险时仍可升级到项目经理
         gap = float(rules["gap_hours"][stage - 2])
         due_at = prev + timedelta(hours=gap)
         if now < due_at:
@@ -427,45 +448,61 @@ def _plan(conn, pid: int, t: dict, rows: list[dict], users: dict, rules: dict, n
 
 _SYSTEM = """你是施工项目部的催办助理，负责把提醒写得得体、温和、不过度。
 只能使用给定事实（事项数量、状态、责任人），不得编造任何数字、日期、人名或后果；不要指责、威胁或提及处罚；
-只写提醒开头的一句到两句话（不超过80字），不要重复列出事项清单（清单由系统另附）。
+只写提醒开头的一句到两句话（不超过80字），不要重复列出事项清单（清单由系统另附）；
+不要写称呼和问候语（“某某，您好”由系统统一加上），直接写正文。
 只输出JSON：{"intro":"开头的话"}"""
 
 _BANNED = ("罚", "处分", "问责", "追究", "通报", "扣", "严重后果", "后果自负", "否则", "必须立即")
 
 
 def _intro_template(stage: int, items: list[dict], users: dict) -> str:
+    """开头正文（不含称呼；称呼由 _salutation 统一加）。"""
     if stage == 1 and items and all(i["type"] == "datagap" for i in items):
-        return "您好，以下关键作业已有一段时间没收到进度记录，请补一条随手记或在本周确认里补上进度；如现场确实没有施工，也请记一句原因。"
+        return "以下关键作业已有一段时间没收到进度记录，请补一条随手记或在本周确认里补上进度；如现场确实没有施工，也请记一句原因。"
     if stage == 1:
-        return "您好，以下事项临近或已过期限，请抽空处理；如已处理或遇到困难，直接回复对应主管即可。"
+        return "以下事项临近或已过期限，请抽空处理；如已处理或遇到困难，直接回复对应主管即可。"
     names = "、".join(dict.fromkeys((users.get(i["owner_id"]) or {}).get("name", "") for i in items if users.get(i["owner_id"])))
     if stage == 2:
-        return f"您好，{names or '同事'}负责的以下事项已提醒本人，目前仍未处理，麻烦协助跟进。"
-    if stage == 3:
-        return "您好，以下事项已提醒到责任人及其单位，目前仍未处理，请您关注并协调。"
-    return "您好，以下事项经逐级提醒仍未处理，已列入待决策，请给出处理意见。"
+        return f"{names or '同事'}负责的以下事项已提醒本人，目前仍未处理，麻烦协助跟进。"
+    if stage == 3:  # 进度类（D9）不经过单位安全员，只说“已提醒到责任人”
+        return "以下事项已提醒到责任人，目前仍未处理，请您关注并协调。"
+    return "以下事项经逐级提醒仍未处理，请您关注并给出处理意见。"
 
 
-def _fact_lines(items: list[dict], stage: int, users: dict, queue_ids: set[int]) -> list[str]:
+def _salutation(recipient: dict) -> str:
+    """统一称呼（S-5⑧）：姓名 + “，您好：”，不按岗位加头衔；AI 不写称呼。"""
+    return f"{recipient.get('name') or '您'}，您好："
+
+
+# AI 自己写的称呼问候（如“周明同志，您好！”“安全员周明，您好”“您好，”）：去掉，称呼统一由系统加
+_GREETING = re.compile(r"^\s*(?:[^，,。！!：:\n]{1,16}[，,\s]*)?(?:您好|你好)[，,。！!：:\s]*")
+
+
+def _strip_greeting(text: str) -> str:
+    return _GREETING.sub("", text or "", count=1).strip()
+
+
+def _fact_lines(items: list[dict], stage: int, users: dict) -> list[str]:
     lines = []
     for i, it in enumerate(items[:5], 1):
         who = (users.get(it["owner_id"]) or {}).get("name")
         extra = f"责任人{who}；" if stage >= 2 and who else ""
-        mark = "（已在“待我决策”中）" if stage == 4 and it["type"] == "finding" and it["ref_id"] in queue_ids else ""
+        # 只对确实会进入项目经理首页待办的事项这样写（T-06：高风险安全/质量问题），其余不作此表述
+        mark = "（已列入您的首页待办）" if stage == 4 and _in_pm_todo(it) else ""
         lines.append(f"{i}. {it['subject']}：{extra}{it['status_text']}{mark}")
     if len(items) > 5:
         lines.append(f"另有{len(items) - 5}件，详见催办台。")
     return lines
 
 
-def compose(project_id: int, stage: int, recipient: dict, items: list[dict], users: dict, queue_ids: set[int], use_ai: bool) -> dict:
-    """生成一条通知：标题 + 开头语（AI 或模板）+ 系统拼接的事实清单。"""
+def compose(project_id: int, stage: int, recipient: dict, items: list[dict], users: dict, use_ai: bool) -> dict:
+    """生成一条通知：标题 + 统一称呼 + 开头语（AI 或模板）+ 系统拼接的事实清单。"""
     tpl = _intro_template(stage, items, users)
     facts = f"共{len(items)}件；" + "；".join(f"{it['subject']}，{it['status_text']}" for it in items[:8])
     intro, via, run_id = tpl, "template", None
     if use_ai:
         def check(d):
-            text = str((d or {}).get("intro") or "").strip()
+            text = _strip_greeting(str((d or {}).get("intro") or ""))
             if not text or len(text) > 120:
                 raise ValueError("开头语为空或过长")
             if any(w in text for w in _BANNED):
@@ -476,7 +513,7 @@ def compose(project_id: int, stage: int, recipient: dict, items: list[dict], use
         try:
             res = call_json("nudge.plan", system=_SYSTEM,
                             user=f"提醒阶段：{STAGE_NAME[stage]}；接收人：{R.role_name(recipient['role'])}{recipient['name']}\n事实：{facts}",
-                            prompt_version="nudge-v1-20261006", mock=lambda: {"intro": tpl}, validate=check, project_id=project_id,
+                            prompt_version="nudge-v2-20261007", mock=lambda: {"intro": tpl}, validate=check, project_id=project_id,
                             max_tokens=300, temperature=0.3, input_meta={"stage": stage, "items": len(items)})
             intro, via, run_id = res.data["intro"], "ai", res.run_id
         except AIError as exc:
@@ -486,8 +523,8 @@ def compose(project_id: int, stage: int, recipient: dict, items: list[dict], use
     title = {1: f"催办提醒：{head}" if n == 1 else f"催办提醒：{n}件事项待处理",
              2: f"协助跟进：{head}" if n == 1 else f"协助跟进：{n}件事项待处理",
              3: f"升级提醒：{head}" if n == 1 else f"升级提醒：{n}件事项仍未处理",
-             4: f"待决策：{head}" if n == 1 else f"待决策：{n}件事项逐级提醒后仍未处理"}[stage]
-    body = (intro + "\n" + "\n".join(_fact_lines(items, stage, users, queue_ids)))[:600]
+             4: f"升级到经理：{head}" if n == 1 else f"升级到经理：{n}件事项逐级提醒后仍未处理"}[stage]
+    body = (_salutation(recipient) + intro + "\n" + "\n".join(_fact_lines(items, stage, users)))[:600]
     return {"title": title, "body": body, "via": via, "run_id": run_id}
 
 
@@ -512,7 +549,7 @@ def _split_items(conn, pid: int, uid: int, stage: int, items: list[dict], day: s
 
 
 def _claim_and_send(conn, pid: int, stage: int, u: dict, items: list[dict], msg: dict, cap: int, now: datetime,
-                    users: dict, queue_ids: set[int], actor: dict | None) -> dict:
+                    users: dict, actor: dict | None) -> dict:
     """原子认领并发送一条催办。同一个 IMMEDIATE 事务内：复核每日上限 → 逐件认领 nudge_log（先记 claimed）→ 插入通知并回填 notif_id。
     多个进程、或“立即运行”与后台调度同时跑时，同一（接收人, 阶段, 事项）只有一个能认领到；claimed 在提交前对其他连接不可见，出错整体回滚。"""
     day, at = now.date().isoformat(), now.isoformat(timespec="seconds")
@@ -535,7 +572,7 @@ def _claim_and_send(conn, pid: int, stage: int, u: dict, items: list[dict], msg:
         if not claimed:  # 全被别的运行认领：丢弃这条文案
             return out
         if len(out["sent"]) < len(items):  # 只认领到部分事项：按剩余事项用模板重拼（事务里不调 AI）
-            msg = out["msg"] = compose(pid, stage, u, out["sent"], users, queue_ids, use_ai=False)
+            msg = out["msg"] = compose(pid, stage, u, out["sent"], users, use_ai=False)
         link = _notif_link(out["sent"], u)
         nid = insert(conn, "notifications", {"project_id": pid, "user_id": u["id"], "alert_id": None, "title": msg["title"], "body": msg["body"],
                                              "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": dumps(link) if link else None})
@@ -593,9 +630,6 @@ def run_project(conn, project_id: int, *, now: datetime | None = None, dry: bool
     for t, stage, recips in steps:
         for u in recips:
             groups.setdefault((u["id"], stage), {"user": u, "stage": stage, "items": []})["items"].append(t)
-    queue_ids: set[int] = set()
-    if any(g["stage"] == 4 for g in groups.values()):
-        queue_ids = {q["id"] for q in brief_svc.decision_queue(conn, project_id, 100) if q["type"] == "finding"}
     ai_left = MAX_AI_PER_RUN
     day = today.isoformat()
 
@@ -629,10 +663,10 @@ def run_project(conn, project_id: int, *, now: datetime | None = None, dry: bool
         if dry:
             rep["sent"].append({**_entry(stage, u, items), "title": "", "via": "preview"})
             continue
-        msg = compose(project_id, stage, u, items, users, queue_ids, use_ai=ai_left > 0)
+        msg = compose(project_id, stage, u, items, users, use_ai=ai_left > 0)
         if msg["via"] == "ai":
             ai_left -= 1
-        res = _claim_and_send(conn, project_id, stage, u, items, msg, rules["daily_cap"], now, users, queue_ids, actor)
+        res = _claim_and_send(conn, project_id, stage, u, items, msg, rules["daily_cap"], now, users, actor)
         if res["capped"]:
             later(stage, u, items, "cap", cap_why)
             continue
