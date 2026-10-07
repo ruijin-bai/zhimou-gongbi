@@ -15,11 +15,12 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from ..services import jobs
 from ..services import nudge as svc
 
 log = logging.getLogger("zhimou.nudge")
 
-SCHEMA = svc.SCHEMA
+SCHEMA = svc.SCHEMA + jobs.SCHEMA   # 每日任务认领表随后台调度一起建
 TICK_SECONDS = 30 * 60
 SCHEDULER_OFF_NOTE = "后台自动催办未开启，目前只能手动运行。如需自动催办，请联系系统管理员。"
 FIRST_DELAY = 90
@@ -55,14 +56,18 @@ class PinPutIn(BaseModel):
 def _loop() -> None:
     time.sleep(FIRST_DELAY)
     while True:
+        wait = TICK_SECONDS
         if os.environ.get("ZB_SCHEDULER", "1") != "0":
-            try:
-                from ..db import init_db
-                init_db()
-                svc.tick()
-            except Exception:  # noqa: BLE001
-                log.exception("催办调度失败")
-        time.sleep(TICK_SECONDS)
+            if jobs.hold_scheduler():  # 多个进程连同一个库时，只有持有调度锁的进程自动催办
+                try:
+                    from ..db import init_db
+                    init_db()
+                    svc.tick()
+                except Exception:  # noqa: BLE001
+                    log.exception("催办调度失败")
+            else:
+                wait = jobs.RETRY_SECONDS
+        time.sleep(wait)
 
 
 def start_scheduler() -> bool:

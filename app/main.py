@@ -31,6 +31,7 @@ from .services import brief as brief_svc
 from .services import feed as feed_svc
 from .services import features as feat_svc
 from .services import findings as find_svc
+from .services import jobs
 from .services import output as output_svc
 from .services import progress_agent
 from .services import schedule as sched_svc
@@ -1628,17 +1629,28 @@ def _daily_agents(project_id: int) -> None:
 
 def _ai_retries() -> None:
     """定时补跑当天生成失败的质控点（每个调度周期一次，有次数与间隔上限）。
+    多个进程同时补跑会重复调用 AI：先原子认领“当天第 N 次补跑”，这次没补跑成（无失败、间隔未到、AI 不可用、出错）就退回认领。
     安全识别失败/卡住的照片不自动补跑，由安全员点“重新识别”人工重试。"""
     conn = connect()
     try:
+        day = date.today().isoformat()
+        retried = lambda pid: one(conn, "SELECT COUNT(*) n FROM events WHERE project_id=? AND kind='qc.retry' AND substr(created_at,1,10)=?",  # noqa: E731
+                                  (pid, day))["n"]
         for p in all_(conn, "SELECT id FROM projects"):
-            for name, fn in (("质控点补跑", lambda: site_agents.retry_quality(conn, p["id"])),):
-                try:
-                    r = fn()
-                    if r.get("tried"):
-                        log.info("%s：%s", name, r)
-                except Exception:  # noqa: BLE001
-                    log.exception("%s失败", name)
+            slot = None
+            try:
+                n = retried(p["id"])
+                if not jobs.claim(conn, p["id"], f"qc.retry#{n + 1}", day):
+                    continue
+                slot = f"qc.retry#{n + 1}"
+                r = site_agents.retry_quality(conn, p["id"])
+                if r.get("tried"):
+                    log.info("质控点补跑：%s", r)
+            except Exception:  # noqa: BLE001
+                log.exception("质控点补跑失败")
+            finally:
+                if slot and retried(p["id"]) == n:
+                    jobs.release(conn, p["id"], slot, day)
     finally:
         conn.close()
 
@@ -1658,38 +1670,39 @@ def _due_reminders(project_id: int) -> None:
         conn.close()
 
 
+def _scheduled_jobs(now: datetime) -> None:
+    """一轮定时任务：7 点后每日判定、8 点后到期提醒、20 点后晚间整理。每项每个项目每天只认领一次（原子认领，多进程同时醒来也只跑一次）。"""
+    if now.hour < 7:
+        return
+    day = now.date().isoformat()
+    conn = connect()
+    try:
+        for p in all_(conn, "SELECT id FROM projects"):
+            if p6_svc.current_import(conn, p["id"]) and jobs.claim_daily(conn, p["id"], "detect.daily", day):
+                _detect_bg(p["id"], None)
+                _daily_agents(p["id"])
+            if now.hour >= 8 and jobs.claim_daily(conn, p["id"], "due.remind", day):
+                _due_reminders(p["id"])
+            if now.hour >= 20 and jobs.claim_daily(conn, p["id"], "evening", day):
+                _evening(p["id"])
+    finally:
+        conn.close()
+
+
 def _scheduler() -> None:
-    """每天 7 点后对每个项目自动判定一次（服务常驻即生效）。"""
+    """每天 7 点后对每个项目自动判定一次（服务常驻即生效）。多个进程连同一个库时，只有持有调度锁的进程运行。"""
     while True:
-        try:
-            now = datetime.now()
-            if now.hour >= 7:
-                conn = connect()
-                try:
-                    for p in all_(conn, "SELECT id FROM projects"):
-                        done = one(conn, "SELECT 1 FROM events WHERE project_id=? AND kind='detect.daily' AND substr(created_at,1,10)=?",
-                                   (p["id"], now.date().isoformat()))
-                        if not done and p6_svc.current_import(conn, p["id"]):
-                            event(conn, "detect.daily", project_id=p["id"])
-                            _detect_bg(p["id"], None)
-                            _daily_agents(p["id"])
-                        if now.hour >= 8 and not one(conn, "SELECT 1 FROM events WHERE project_id=? AND kind='due.remind' AND substr(created_at,1,10)=?",
-                                                     (p["id"], now.date().isoformat())):
-                            event(conn, "due.remind", project_id=p["id"])
-                            _due_reminders(p["id"])
-                        if now.hour >= 20 and not one(conn, "SELECT 1 FROM events WHERE project_id=? AND kind='evening' AND substr(created_at,1,10)=?",
-                                                      (p["id"], now.date().isoformat())):
-                            event(conn, "evening", project_id=p["id"])
-                            _evening(p["id"])
-                finally:
-                    conn.close()
-        except Exception:  # noqa: BLE001
-            log.exception("定时判定失败")
-        try:
-            _ai_retries()
-        except Exception:  # noqa: BLE001
-            log.exception("AI 补跑失败")
-        time.sleep(600)
+        held = jobs.hold_scheduler()
+        if held:
+            try:
+                _scheduled_jobs(datetime.now())
+            except Exception:  # noqa: BLE001
+                log.exception("定时判定失败")
+            try:
+                _ai_retries()
+            except Exception:  # noqa: BLE001
+                log.exception("AI 补跑失败")
+        time.sleep(600 if held else jobs.RETRY_SECONDS)
 
 
 from . import routers as _routers  # noqa: E402

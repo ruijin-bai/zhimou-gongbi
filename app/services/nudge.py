@@ -6,7 +6,8 @@
 
 原则：
 - 只催“人该做的事”：超期/临期未整改的隐患与质控、缺报的日志/周确认、分配给人的行动项；已处理的事项下一轮自动停止。
-- 幂等：同一对象同一阶段对同一接收人只发一次（nudge_log 唯一索引）；静默时段与每人每日上限只延后，不丢。
+- 幂等：同一对象同一阶段对同一接收人只发一次（nudge_log 唯一索引，发送前在同一事务内原子认领，多个进程同时跑也不重复）；
+  同一对象对同一接收人每天最多提醒一次（不分阶段）；静默时段、每人每日上限与“今天已提醒过”只延后，不丢。
 - 催办Agent 只负责提醒开头一句得体的话；事实清单（哪件事、超期几天、期限）由系统按记录拼接，AI 编不了事实。没有 AI 用模板。
 - 绝不对 leader / admin 发催办。
 """
@@ -497,6 +498,59 @@ def _sent_today(conn, pid: int, uid: int, day: str) -> int:
                (pid, uid, day))["n"]
 
 
+def _split_items(conn, pid: int, uid: int, stage: int, items: list[dict], day: str) -> tuple[list[dict], list[dict], list[dict]]:
+    """把一条通知的事项分成：(仍可发的, 本阶段已有记录的（同时进行的另一轮已发出）, 今天已就同一事项提醒过此人的（不分阶段）)。"""
+    done = {(r["obj_type"], r["obj_key"]) for r in all_(conn, "SELECT obj_type, obj_key FROM nudge_log WHERE project_id=? AND stage=? AND to_user_id=?",
+                                                         (pid, stage, uid))}
+    seen = {(r["obj_type"], r["obj_key"]) for r in all_(conn, "SELECT obj_type, obj_key FROM nudge_log WHERE project_id=? AND to_user_id=? AND status='sent' "
+                                                              "AND substr(sent_at,1,10)=?", (pid, uid, day))}
+    ok, taken, same_day = [], [], []
+    for it in items:
+        k = (it["type"], it["key"])
+        (taken if k in done else same_day if k in seen else ok).append(it)
+    return ok, taken, same_day
+
+
+def _claim_and_send(conn, pid: int, stage: int, u: dict, items: list[dict], msg: dict, cap: int, now: datetime,
+                    users: dict, queue_ids: set[int], actor: dict | None) -> dict:
+    """原子认领并发送一条催办。同一个 IMMEDIATE 事务内：复核每日上限 → 逐件认领 nudge_log（先记 claimed）→ 插入通知并回填 notif_id。
+    多个进程、或“立即运行”与后台调度同时跑时，同一（接收人, 阶段, 事项）只有一个能认领到；claimed 在提交前对其他连接不可见，出错整体回滚。"""
+    day, at = now.date().isoformat(), now.isoformat(timespec="seconds")
+    out: dict = {"sent": [], "taken": [], "same_day": [], "capped": False, "msg": msg}
+    with tx(conn):
+        if _sent_today(conn, pid, u["id"], day) >= cap:
+            out["capped"] = True
+            return out
+        ok, out["taken"], out["same_day"] = _split_items(conn, pid, u["id"], stage, items, day)
+        claimed: list[int] = []
+        for it in ok:
+            cur = conn.execute("INSERT OR IGNORE INTO nudge_log (project_id, obj_type, obj_key, stage, to_user_id, status, subject, status_text, owner_id, area, link, sent_at) "
+                               "VALUES (?,?,?,?,?,'claimed',?,?,?,?,?,?)",
+                               (pid, it["type"], it["key"], stage, u["id"], it["subject"], it["status_text"], it["owner_id"], it["area"], it["link"], at))
+            if cur.rowcount == 1:
+                claimed.append(cur.lastrowid)
+                out["sent"].append(it)
+            else:
+                out["taken"].append(it)
+        if not claimed:  # 全被别的运行认领：丢弃这条文案
+            return out
+        if len(out["sent"]) < len(items):  # 只认领到部分事项：按剩余事项用模板重拼（事务里不调 AI）
+            msg = out["msg"] = compose(pid, stage, u, out["sent"], users, queue_ids, use_ai=False)
+        link = _notif_link(out["sent"], u)
+        nid = insert(conn, "notifications", {"project_id": pid, "user_id": u["id"], "alert_id": None, "title": msg["title"], "body": msg["body"],
+                                             "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": dumps(link) if link else None})
+        conn.execute(f"UPDATE nudge_log SET status='sent', via=?, ai_run_id=?, notif_id=? WHERE id IN ({','.join('?' * len(claimed))})",
+                     (msg["via"], msg["run_id"], nid, *claimed))
+        audit(conn, actor["id"] if actor else None, "nudge.auto", f"user:{u['id']}", f"阶段{stage} {len(out['sent'])}件 {msg['title']}"[:200])
+        event(conn, "nudge.sent", project_id=pid, user_id=u["id"], ref_id=nid, value=stage, data={"items": len(out["sent"]), "via": msg["via"]})
+    return out
+
+
+def _entry(stage: int, u: dict, items: list[dict]) -> dict:
+    return {"stage": stage, "stage_name": STAGE_NAME[stage], "to": {"id": u["id"], "name": u["name"], "role_name": R.role_name(u["role"])},
+            "items": [{"subject": i["subject"], "status_text": i["status_text"], "area": i["area"]} for i in items]}
+
+
 def run_project(conn, project_id: int, *, now: datetime | None = None, dry: bool = False, actor: dict | None = None) -> dict:
     """对一个项目跑一轮升级链。dry=True 只预览不写库。返回发送清单与“为什么不发”的原因摘要。"""
     now = (now or datetime.now()).replace(microsecond=0)
@@ -543,40 +597,49 @@ def run_project(conn, project_id: int, *, now: datetime | None = None, dry: bool
     if any(g["stage"] == 4 for g in groups.values()):
         queue_ids = {q["id"] for q in brief_svc.decision_queue(conn, project_id, 100) if q["type"] == "finding"}
     ai_left = MAX_AI_PER_RUN
+    day = today.isoformat()
+
+    def later(stage: int, u: dict, items: list[dict], code: str, why: str) -> None:
+        for i in items:
+            count(code, i["area"])
+        if items:
+            rep["deferred"].append({**_entry(stage, u, items), "code": code, "why": why})
+
+    def already_sent(items: list[dict]) -> None:
+        for i in items:
+            count("concurrent", i["area"])
+            rep["skipped"].append({"subject": i["subject"], "area": i["area"], "code": "concurrent", "reason": "同时进行的另一轮已发出"})
     for (uid, stage), g in sorted(groups.items(), key=lambda kv: (kv[0][1], kv[0][0])):
         u, items = g["user"], g["items"]
-        entry = {"stage": stage, "stage_name": STAGE_NAME[stage], "to": {"id": u["id"], "name": u["name"], "role_name": R.role_name(u["role"])},
-                 "items": [{"subject": i["subject"], "status_text": i["status_text"], "area": i["area"]} for i in items]}
         if u["role"] in NO_NUDGE_ROLES:  # 双保险
             continue
         if rep["quiet"]:
-            for i in items:
-                count("quiet", i["area"])
-            rep["deferred"].append({**entry, "code": "quiet", "why": "静默时段，延后到静默结束后"})
+            later(stage, u, items, "quiet", "静默时段，延后到静默结束后")
             continue
-        if _sent_today(conn, project_id, u["id"], today.isoformat()) >= rules["daily_cap"]:
-            for i in items:
-                count("cap", i["area"])
-            rep["deferred"].append({**entry, "code": "cap", "why": f"{u['name']}今天已收到 {rules['daily_cap']} 条催办，明天再发"})
+        cap_why, same_why = f"{u['name']}今天已收到 {rules['daily_cap']} 条催办，明天再发", f"今天已就同一事项提醒过{u['name']}，明天再发"
+        # 先只读筛一遍，省掉注定发不出去的 AI 调用；真正发不发以下面事务内的认领为准
+        items, lost, same_day = _split_items(conn, project_id, u["id"], stage, items, day)
+        already_sent(lost)
+        later(stage, u, same_day, "same_day", same_why)
+        if not items:
+            continue
+        if _sent_today(conn, project_id, u["id"], day) >= rules["daily_cap"]:
+            later(stage, u, items, "cap", cap_why)
             continue
         if dry:
-            rep["sent"].append({**entry, "title": "", "via": "preview"})
+            rep["sent"].append({**_entry(stage, u, items), "title": "", "via": "preview"})
             continue
         msg = compose(project_id, stage, u, items, users, queue_ids, use_ai=ai_left > 0)
         if msg["via"] == "ai":
             ai_left -= 1
-        with tx(conn):
-            link = _notif_link(items, u)
-            nid = insert(conn, "notifications", {"project_id": project_id, "user_id": u["id"], "alert_id": None, "title": msg["title"], "body": msg["body"],
-                                                 "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": dumps(link) if link else None})
-            for it in items:
-                conn.execute("INSERT OR IGNORE INTO nudge_log (project_id, obj_type, obj_key, stage, to_user_id, status, subject, status_text, owner_id, area, link, via, ai_run_id, notif_id, sent_at) "
-                             "VALUES (?,?,?,?,?,'sent',?,?,?,?,?,?,?,?,?)",
-                             (project_id, it["type"], it["key"], stage, u["id"], it["subject"], it["status_text"], it["owner_id"], it["area"], it["link"],
-                              msg["via"], msg["run_id"], nid, now.isoformat(timespec="seconds")))
-            audit(conn, actor["id"] if actor else None, "nudge.auto", f"user:{u['id']}", f"阶段{stage} {len(items)}件 {msg['title']}"[:200])
-            event(conn, "nudge.sent", project_id=project_id, user_id=u["id"], ref_id=nid, value=stage, data={"items": len(items), "via": msg["via"]})
-        rep["sent"].append({**entry, "title": msg["title"], "via": msg["via"]})
+        res = _claim_and_send(conn, project_id, stage, u, items, msg, rules["daily_cap"], now, users, queue_ids, actor)
+        if res["capped"]:
+            later(stage, u, items, "cap", cap_why)
+            continue
+        already_sent(res["taken"])
+        later(stage, u, res["same_day"], "same_day", same_why)
+        if res["sent"]:
+            rep["sent"].append({**_entry(stage, u, res["sent"]), "title": res["msg"]["title"], "via": res["msg"]["via"]})
 
     rep["reasons"] = dict(reasons)
     rep["reasons_by_area"] = {a: dict(c) for a, c in by_area.items()}
@@ -591,7 +654,8 @@ def run_project(conn, project_id: int, *, now: datetime | None = None, dry: bool
 
 def _summary(dry: bool, targets: int, sent: list[dict], reasons: dict) -> str:
     people = len({s["to"]["id"] for s in sent if s.get("to")})
-    notp = [f"{n}件{lab}" for code, lab in (("quiet", "在静默时段延后"), ("cap", "已达每日上限"), ("waiting", "未到升级时间"),
+    notp = [f"{n}件{lab}" for code, lab in (("quiet", "在静默时段延后"), ("cap", "已达每日上限"), ("same_day", "今天已提醒过同一人"),
+                                          ("concurrent", "已由同时进行的另一轮发出"), ("waiting", "未到升级时间"),
                                           ("chain_done", "升级链已走完等待处理"), ("no_owner", "没有责任人"), ("no_recipient", "找不到可提醒的人")) if (n := reasons.get(code))]
     return (f"{'预览：' if dry else ''}检查到 {targets} 件待跟进事项，{'将' if dry else '已'}发出 {len(sent)} 条提醒（{people} 人）"
             + (f"；暂不发送：{'、'.join(notp)}" if notp else "") + "。")

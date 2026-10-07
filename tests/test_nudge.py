@@ -1,3 +1,4 @@
+import threading
 from datetime import datetime, timedelta
 
 import pytest
@@ -257,6 +258,109 @@ def test_scheduler_respects_env_switch():
     assert rt.start_scheduler() is False  # 测试环境 ZB_SCHEDULER=0
     out = svc.tick(T0)
     assert out["projects"] >= 0
+
+
+# ---------------------------------------------------------------- 并发：多个进程同时跑同一项目（AC-4.1～4.3）
+
+def _concurrent(env, monkeypatch, now, n=4):
+    """n 个连接同时跑一轮。在写开头语（AI）处用屏障让各轮都停在“已决定要发、尚未写库”的时刻，重叠最大化。"""
+    barrier = threading.Barrier(n)
+    real = svc.call_json
+
+    def slow(*a, **k):
+        try:
+            barrier.wait(timeout=3)
+        except threading.BrokenBarrierError:
+            pass
+        return real(*a, **k)
+    monkeypatch.setattr(svc, "call_json", slow)
+    reps, errors = [None] * n, []
+
+    def one_run(i):
+        conn = dbmod.connect()
+        try:
+            reps[i] = svc.run_project(conn, env["project_id"], now=now)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+        finally:
+            conn.close()
+    threads = [threading.Thread(target=one_run, args=(i,), name=f"run-{i}") for i in range(n)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(60)
+    assert not errors, errors
+    return reps
+
+
+def _nudge_pairs():
+    """催办通知与 nudge_log 的对应关系：(催办通知 id 集合, 日志里 sent 行引用的 notif_id 集合, sent 行数)。"""
+    conn = dbmod.connect()
+    try:
+        notes = {r["id"] for r in conn.execute("SELECT n.id FROM events e JOIN notifications n ON n.id=e.ref_id WHERE e.kind='nudge.sent'").fetchall()}
+        assert len(notes) == conn.execute("SELECT COUNT(*) n FROM events WHERE kind='nudge.sent'").fetchone()["n"]
+        logged = {r["notif_id"] for r in conn.execute("SELECT notif_id FROM nudge_log WHERE status='sent'").fetchall()}
+        rows = conn.execute("SELECT COUNT(*) n FROM nudge_log WHERE status='sent'").fetchone()["n"]
+        return notes, logged, rows
+    finally:
+        conn.close()
+
+
+def test_concurrent_runs_send_each_item_once_and_log_matches_notifications(env, monkeypatch):
+    # 10-07 实况：4 个调度同时跑，同一人同一分钟收到 4 条相同催办，其中 3 条不在 nudge_log 里
+    _team(env)
+    _finding(env, "tech1")
+    _finding(env, "tech2", title="乙的事项")
+    reps = _concurrent(env, monkeypatch, T0)
+    assert sorted(n["user_id"] for n in _notes(env, like="催办提醒%")) == sorted([env["users"]["tech1"], env["users"]["tech2"]])
+    assert sum(len(r["sent"]) for r in reps) == 2
+    notes, logged, rows = _nudge_pairs()
+    assert len(notes) == 2 and notes == logged and rows == 2   # 每条催办通知都在 nudge_log 里，日志里的每条都对应真实通知
+    conn = dbmod.connect()
+    assert conn.execute("SELECT COUNT(*) n FROM audit WHERE action='nudge.auto'").fetchone()["n"] == 2
+    assert conn.execute("SELECT COUNT(*) n FROM nudge_log WHERE status<>'sent' AND status<>'skipped'").fetchone()["n"] == 0  # 认领中间态不落库
+    conn.close()
+    # 之后再跑：未到升级时间，不再发
+    assert _run(env, T0 + timedelta(hours=1))["sent"] == []
+
+
+def test_concurrent_runs_never_exceed_daily_cap(env, monkeypatch):
+    # 各轮看到的事项不同（如“立即运行”与后台调度同时跑），同一人当天的催办总数仍不超过每日上限
+    _team(env)
+    login("pm").put("/api/nudge/rules", json={"daily_cap": 2})
+    tech = env["users"]["tech1"]
+
+    def per_run_targets(conn, pid, rules, day, users):
+        i = int(threading.current_thread().name.rsplit("-", 1)[1])
+        return [svc._target("finding", str(900 + i), "safety", f"并发事项{i}", day - timedelta(days=1), day, tech, f"finding?id={900 + i}", 900 + i)], []
+    monkeypatch.setattr(svc, "collect_targets", per_run_targets)
+    reps = _concurrent(env, monkeypatch, T0)
+    assert len(_notes(env, "tech1", "催办提醒%")) == 2
+    assert sum(len(r["sent"]) for r in reps) == 2 and sum(r["reasons"].get("cap", 0) for r in reps) == 2
+    notes, logged, rows = _nudge_pairs()
+    assert notes == logged and rows == 2
+    conn = dbmod.connect()
+    assert svc._sent_today(conn, env["project_id"], tech, T0.date().isoformat()) == 2
+    conn.close()
+
+
+def test_same_item_same_person_at_most_once_a_day(env, monkeypatch):
+    # 升级链的几个阶段若落到同一人（如某级缺人顺延、规则调整），同一事项当天只提醒他一次，次日再发
+    _team(env)
+    _finding(env, "tech1")
+    eng = env["users"]["eng"]
+    login("eng").put("/api/nudge/rules", json={"gap_hours": [1, 1, 1]})
+    real = svc._recipients
+    monkeypatch.setattr(svc, "_recipients", lambda stage, t, users: real(stage, t, users) if stage == 1 else ([users[eng]], ""))
+    assert _to(_run(env, T0)) == ["张工"]
+    r2 = _run(env, T0 + timedelta(hours=2))
+    assert _to(r2) == ["工程主管"] and r2["sent"][0]["stage"] == 2
+    r3 = _run(env, T0 + timedelta(hours=4))   # 阶段3 又轮到工程主管：当天不再就此事提醒他
+    assert r3["sent"] == [] and r3["reasons"].get("same_day") == 1 and r3["deferred"][0]["code"] == "same_day"
+    assert "今天已提醒过同一人" in r3["summary"]
+    r4 = _run(env, T0 + timedelta(days=1))
+    assert _to(r4) == ["工程主管"] and r4["sent"][0]["stage"] == 3
+    assert len(_notes(env, "eng")) == 2
 
 
 # ---------------------------------------------------------------- 钉住 / 订阅式问数
