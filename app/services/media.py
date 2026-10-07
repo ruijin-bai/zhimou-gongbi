@@ -163,6 +163,7 @@ def geo_of(row: dict) -> dict | None:
 
 
 def public(m: dict) -> dict:
+    """uploaded_at 是服务器收到的时间：比拍摄时间（taken_at）晚 10 分钟以上的，前端标“补传”。"""
     return {"geo": geo_of(m), "id": m["id"], "thumb": f"/api/media/{m['id']}/thumb", "url": f"/api/media/{m['id']}/file",
-            "taken_at": m.get("taken_at"), "name": m.get("original_name"), "sha256": m["sha256"][:12],
+            "taken_at": m.get("taken_at"), "uploaded_at": m.get("uploaded_at"), "name": m.get("original_name"), "sha256": m["sha256"][:12],
             "log_id": m.get("log_id"), "purpose": m.get("purpose"), "safety_status": m.get("safety_status")}

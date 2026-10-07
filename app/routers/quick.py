@@ -2,7 +2,10 @@
 
 1. 扫码免账号随手拍：公开页 `/q/{token}` 与匿名提交 `/q/{token}/submit`（只写不读、按令牌与来源限流）；
    二维码管理与待认领 `/api/quick/qrs`、`/api/quick/submissions`（需登录，安全员/安全主管/项目经理）。
-2. 弱网补传：`/api/quick/sync/note`、`/api/quick/sync/media` 是带 client_id 幂等的包装，原有 /api/notes、/api/media 不变。
+2. 弱网/离线补传（P0-1）：`/api/quick/sync/note`、`/sync/media`、`/sync/voice`、`/sync/rectify` 是带 client_id 幂等的包装，
+   原有 /api/notes、/api/media、/api/findings/{id}/rectify 不变。补传一律按拍摄或录音时间入账，不拒收。
+   语音收下就返回，后台转写成随手记：`/api/quick/voice-pending` 本人未完成的转写，`/api/quick/voice/{id}/retry|discard`；
+   `/api/quick/late-notes` 迟到补传与“确认后才到”的随手记（D5，下一次周确认里由技术员决定是否补入）。
 3. 拍完立刻有反馈：`/api/quick/media-status` 只读，给拍照后的反馈气泡轮询识别进展。
 """
 from __future__ import annotations
@@ -53,6 +56,27 @@ CREATE TABLE IF NOT EXISTS quick_idem (
     PRIMARY KEY (user_id, client_id)
 );
 CREATE TABLE IF NOT EXISTS quick_settings (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+-- 离线语音：录音到了先放这里，后台转写成功才写成随手记（notes 不加列，读随手记的各处不受影响）；音频转写后即删，失败最多留 7 天
+CREATE TABLE IF NOT EXISTS voice_pending (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    client_id TEXT NOT NULL,
+    audio_file TEXT NOT NULL DEFAULT '',
+    mime TEXT NOT NULL DEFAULT '',
+    seconds REAL,
+    recorded_at TEXT NOT NULL,
+    received_at TEXT NOT NULL,
+    geo_lat REAL, geo_lon REAL, geo_acc REAL, geo_place TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','running','done','failed')),
+    tries INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT NOT NULL DEFAULT '',
+    note_id INTEGER,
+    updated_at TEXT NOT NULL,
+    UNIQUE (user_id, client_id)
+);
+CREATE INDEX IF NOT EXISTS ix_voice_pending_user ON voice_pending(user_id, status);
+CREATE INDEX IF NOT EXISTS ix_voice_pending_note ON voice_pending(note_id);
 """
 
 
@@ -78,6 +102,12 @@ class SyncNoteIn(BaseModel):
     client_time: str | None = Field(None, max_length=40)
 
 
+class SyncRectifyIn(BaseModel):
+    client_id: str = Field(min_length=8, max_length=64)
+    finding_id: int
+    media_id: int
+
+
 _NO_STORE = {"Cache-Control": "no-store", "X-Frame-Options": "DENY", "X-Robots-Tag": "noindex",
              "Content-Security-Policy": "default-src 'none'; img-src 'self' blob: data:; style-src 'unsafe-inline'; "
                                         "script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'"}
@@ -89,6 +119,8 @@ def register(app) -> None:
     from ..services import logs as log_svc
     from ..services import media as media_svc
     from ..services import quick
+    from ..services import site_agents
+    from ..services import voice
 
     def guard(fn, *a):
         try:
@@ -229,14 +261,13 @@ def register(app) -> None:
             raise HTTPException(400, "ids 格式错误") from None
         return quick.media_status(conn, user, id_list)
 
-    # ------------------------------------------------------------------ 弱网补传（client_id 幂等）
+    # ------------------------------------------------------------------ 弱网/离线补传（client_id 幂等）
 
     @app.post("/api/quick/sync/media")
     def sync_media(bg: BackgroundTasks, file: UploadFile = File(...), client_id: str = Form(...), purpose: str = Form("log"),
                    log_id: int | None = Form(None), taken_at: str = Form(""), geo_lat: str = Form(""), geo_lon: str = Form(""),
                    geo_acc: str = Form(""), place: str = Form(""), scan: int = Form(1), user=Depends(M.current_user), conn=Depends(M.db)):
-        if purpose == "rectify":
-            raise HTTPException(400, "整改照片请联网后直接上传")
+        """整改照片（purpose=rectify）也可暂存补传，只入库、不识别、不挂整改；挂整改另走 /api/quick/sync/rectify。"""
         state, hit = guard(quick.idem_begin, conn, user["id"], client_id, "media")
         if state == "done":
             return hit
@@ -245,12 +276,95 @@ def register(app) -> None:
         try:
             out = M.upload_media(bg, files=[file], log_id=log_id, purpose=purpose, taken_at=[taken_at], geo_lat=[geo_lat],
                                  geo_lon=[geo_lon], geo_acc=[geo_acc], place=[place], scan=scan, user=user, conn=conn)
+            m = out[0]
+            # “改作随手拍”（N-8）：同一张图按内容去重拿回了没挂上整改的整改照片 → 改成这次的用途并识别
+            if purpose in ("log", "safety") and m["purpose"] == "rectify" and quick.reuse_rectify_photo(conn, m["id"], purpose, bool(scan)):
+                m = media_svc.public(one(conn, "SELECT * FROM media WHERE id=?", (m["id"],)))
+                if m["safety_status"] == "pending":
+                    bg.add_task(M._safety_bg, [m["id"]], user["id"])
         except BaseException:
             quick.idem_abort(conn, user["id"], client_id)
             raise
-        res = {**out[0], "client_id": client_id}
+        res = {**m, "client_id": client_id}
         quick.idem_done(conn, user["id"], client_id, res)
         return res
+
+    @app.post("/api/quick/sync/rectify")
+    def sync_rectify(body: SyncRectifyIn, bg: BackgroundTasks, user=Depends(M.current_user), conn=Depends(M.db)):
+        """整改提交的幂等包装（离线暂存、超时重发）：同一 client_id 只提交一次，重发返回原来的整改单视图。
+        复核按 4.4 契约挂在 bg 上，接口在 AI 返回之前就交回（T-13）。拍摄时间早于派单超过 24 小时：422
+        {detail, code: photo_before_dispatch, media_id}（与 routers/rectify.py 同形），照片留在服务器上不挂整改，可“改作随手拍”；
+        这个结果也记进幂等位，同一 client_id 再交返回同样的 422（N-8）。其他拒绝（400 等）不占幂等位，改正后可再交。"""
+        state, hit = guard(quick.idem_begin, conn, user["id"], body.client_id, "rectify")
+        if state == "done":
+            if hit.get("_status") == 422:
+                return JSONResponse({k: hit[k] for k in ("detail", "code", "media_id")}, status_code=422)
+            return hit
+        if state == "busy":
+            raise HTTPException(409, "这条整改正在提交，请稍后重试")
+        try:
+            out = site_agents.safety_rectify(conn, body.finding_id, user, body.media_id, bg=bg)
+        except site_agents.RectifyPhotoError as exc:
+            res = {"_status": 422, "detail": str(exc), "code": exc.code, "media_id": exc.media_id}
+            quick.idem_done(conn, user["id"], body.client_id, res)
+            return JSONResponse({k: res[k] for k in ("detail", "code", "media_id")}, status_code=422)
+        except BaseException:
+            quick.idem_abort(conn, user["id"], body.client_id)
+            raise
+        quick.idem_done(conn, user["id"], body.client_id, out)
+        return out
+
+    @app.post("/api/quick/sync/voice")
+    def sync_voice(bg: BackgroundTasks, file: UploadFile = File(...), client_id: str = Form(..., min_length=8, max_length=64),
+                   recorded_at: str = Form(""), seconds: str = Form(""), geo_lat: str = Form(""), geo_lon: str = Form(""),
+                   geo_acc: str = Form(""), place: str = Form(""), user=Depends(M.current_user), conn=Depends(M.db)):
+        """离线语音补传：收下录音就返回 {pending_id, status:"pending", recorded_at, late_days, client_id}，转写在后台，
+        成功后写成随手记（时间＝录音时间）。同一条正在处理时 409，已收下的返回原结果。"""
+        if user["role"] != "tech":
+            raise HTTPException(403, "仅技术员记录随手记")
+        voice.cleanup(conn)
+        state, hit = guard(quick.idem_begin, conn, user["id"], client_id, "voice")
+        if state == "done":
+            return hit
+        if state == "busy":
+            raise HTTPException(409, "同一条录音正在处理，请稍后重试")
+        try:
+            raw = file.file.read(voice.MAX_AUDIO + 1)
+            res = guard(voice.receive, conn, user, raw, client_id, recorded_at, seconds, media_svc.parse_geo(geo_lat, geo_lon, geo_acc, place))
+        except BaseException:
+            quick.idem_abort(conn, user["id"], client_id)
+            raise
+        quick.idem_done(conn, user["id"], client_id, res)
+        bg.add_task(voice.process, res["pending_id"], M._organize_bg)
+        return res
+
+    @app.get("/api/quick/voice-pending")
+    def voice_pending(bg: BackgroundTasks, user=Depends(M.current_user), conn=Depends(M.db)):
+        """本人未完成的转写 [{pending_id, status, recorded_at, seconds, last_error}]。顺带：清理过期录音（D13），
+        把服务重启后搁置的转写重新排队。"""
+        if user["role"] != "tech":
+            return []
+        voice.cleanup(conn)
+        for pid in voice.requeue_ids(conn, user["id"]):
+            bg.add_task(voice.process, pid, M._organize_bg)
+        return voice.pending_of(conn, user)
+
+    @app.post("/api/quick/voice/{pid}/retry")
+    def voice_retry(pid: int, bg: BackgroundTasks, user=Depends(M.current_user), conn=Depends(M.db)):
+        voice.cleanup(conn)
+        res = guard(voice.retry, conn, user, pid)
+        bg.add_task(voice.process, pid, M._organize_bg)
+        return res
+
+    @app.post("/api/quick/voice/{pid}/discard")
+    def voice_discard(pid: int, user=Depends(M.current_user), conn=Depends(M.db)):
+        voice.cleanup(conn)
+        return guard(voice.discard, conn, user, pid)
+
+    @app.get("/api/quick/late-notes")
+    def late_notes(days: int = 21, user=Depends(M.current_user), conn=Depends(M.db)):
+        """迟到补传、所属周确认后才到的随手记 [{note_id, note_date, received_date, late_days, week_confirmed, text, time}]。"""
+        return quick.late_notes(conn, user, days) if user["role"] == "tech" else []
 
     @app.post("/api/quick/sync/note")
     def sync_note(body: SyncNoteIn, bg: BackgroundTasks, user=Depends(M.current_user), conn=Depends(M.db)):
@@ -262,7 +376,8 @@ def register(app) -> None:
         if state == "busy":
             raise HTTPException(409, "同一条记录正在处理，请稍后重试")
         try:
-            stamp = quick.note_stamp(body.client_time)  # 离线时记下的真实时间，补传后仍归到当时那天
+            # 离线时记下的真实时间，补传后仍归到当时那天，不论晚到几天；所属日/周已确认的不改数量（整理跳过已提交的日志）
+            stamp = quick.note_stamp(body.client_time)
             n = log_svc.add_note(conn, user, body.text, body.media_ids, body.seconds, body.source, note_date=stamp[0] if stamp else None,
                                  geo=media_svc.parse_geo(body.lat, body.lon, body.acc, body.place))
             if stamp:
@@ -273,6 +388,6 @@ def register(app) -> None:
             raise
         bg.add_task(M._organize_bg, user["id"], n["note_date"])
         res = {"id": n["id"], "time": n["created_at"][11:16], "text": n["text"], "media": M.loads(n["media_json"], []), "source": n["source"],
-               "geo": media_svc.geo_of(n), "client_id": body.client_id}
+               "geo": media_svc.geo_of(n), "client_id": body.client_id, "late_days": quick.late_days(n["note_date"], M.now_iso())}
         quick.idem_done(conn, user["id"], body.client_id, res)
         return res
