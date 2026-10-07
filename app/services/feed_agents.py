@@ -629,7 +629,7 @@ def relay(conn, user: dict, key: str) -> list[dict]:
     elif lg and lg["drafted_at"]:
         ratio = lg["edit_ratio"]
         add("scribe", f"把本期记录整理成{'周进度确认' if lg['period'] == 'week' else '施工日志'}草稿"
-            + (f"，草稿经人工修改约 {round(ratio * 100)}%" if ratio is not None else ""), lg["drafted_at"],
+            + (f"，草稿经人工修改约 {round(ratio * 100)}%" if ratio is not None and user["role"] not in R.PM_SCOPE else ""), lg["drafted_at"],  # 修改率属应用成效，不给项目经理
             {"type": "log", "id": lg["id"], "author_id": lg["author_id"], "label": f"日志 L{lg['id']}"})
 
     # 2 安全Agent

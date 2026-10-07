@@ -124,6 +124,8 @@ def test_relay_timeline_uses_real_records(env):
     pls = pm.get(f"/api/circle/relay?key={lkey}").json()["steps"]
     assert "dq" not in [s["agent"] for s in pls] and "progress" in [s["agent"] for s in pls]
     assert not any("数据审核" in s["text"] or "数据审核" in s["name"] for s in pls)
+    assert "修改约" in next(s for s in ls if s["agent"] == "scribe")["text"]                           # 草稿修改率属应用成效，只给工程主管等岗位
+    assert not any("修改约" in s["text"] or "%" in s["text"] for s in pls if s["agent"] == "scribe")
 
 
 # ----------------------------------------------------------------------------- 2 @工笔

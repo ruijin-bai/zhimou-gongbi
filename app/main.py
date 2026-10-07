@@ -423,7 +423,8 @@ class LogCreate(BaseModel):
 
 
 # 项目经理不审核日志（AGENTS.md）：日志详情去掉数据审核、规则校验、审核状态与审核人/意见，退回失效的原数量（附退回原因）与逐日填报情况也不给
-PM_LOG_HIDDEN = ("dq", "checks", "status", "reviewer", "reviewed_at", "review_note")
+# 编写用时、相对 AI 草稿修改率属应用成效（roles.hides_metrics），同样不给项目经理
+PM_LOG_HIDDEN = ("dq", "checks", "status", "reviewer", "reviewed_at", "review_note", "edit_seconds", "edit_ratio")
 
 
 def _pm_log_view(v: dict) -> dict:

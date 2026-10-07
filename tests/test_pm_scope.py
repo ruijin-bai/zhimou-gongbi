@@ -476,7 +476,7 @@ def test_agent_cards_for_project_manager_do_not_mention_output(env):
 
 # ----------------------------------------------------------------------------- F-14：项目经理不审核日志（后端权限与数据口径）
 
-LOG_REVIEW_KEYS = ("dq", "checks", "status", "reviewer", "reviewed_at", "review_note")
+LOG_REVIEW_KEYS = ("dq", "checks", "status", "reviewer", "reviewed_at", "review_note", "edit_seconds", "edit_ratio")  # 后两项属应用成效
 
 
 def _submitted_log(env):
@@ -526,7 +526,7 @@ def test_log_list_denied_and_detail_stripped_for_project_manager(env):
     assert "数据审核" not in json.dumps(v, ensure_ascii=False) and "预审" not in json.dumps(v, ensure_ascii=False)
     assert v["content"] and v["photos"]  # 施工内容（进度、质量、安全的原始记录）照常可看
     full = eng.get(f"/api/logs/{lg['id']}").json()
-    assert full["dq"] and "checks" in full and full["status"] == "submitted"   # 工程主管看完整版
+    assert full["dq"] and "checks" in full and full["status"] == "submitted" and full["edit_seconds"] == 300   # 工程主管看完整版
 
 
 def test_circle_pick_reason_with_data_review_hidden_from_project_manager(env):
@@ -588,3 +588,28 @@ def test_rectify_verify_shown_as_ai_suggestion_in_feed_and_qa(env):
         facts = qa._findings_facts(conn, env["project_id"], "safety", [])
     line = next(f for f in facts if f.startswith(f"[F{fid}]"))
     assert "AI 建议：已消除，待安全主管确认" in line
+
+
+# ----------------------------------------------------------------------------- F-14：项目经理日志详情页在缺字段时不报错、不显示空标签与“规则校验通过”
+
+def test_log_editor_tolerates_pm_view_without_review_fields():
+    import json as _json
+    import re
+
+    from test_frontline_f import read, run_node
+    js = read("views.js")
+    editor = js[js.index("const LogEditor"):js.index("const LogEditor") + 20000]
+    flags = re.search(r"\n    flags\(\) \{ (return .*?;) \},", editor).group(1)
+    row_flag = re.search(r"\n    rowFlag\(sec, i\) \{\n(.*?)\n    \},", editor, re.S).group(1)
+    pm_log = {"id": 1, "has_ai_draft": True, "mode": "ai", "content": {}}   # 项目经理拿到的日志详情：无 checks/status/edit_*
+    out = run_node(f"""
+const log = {_json.dumps(pm_log)};
+const flags = function () {{ {flags} }}.call({{ log }});
+const rowFlag = function (sec, i) {{ {row_flag} }}.call({{ log }}, "works", 0);
+console.log(JSON.stringify({{ flags, rowFlag }}));""")
+    assert out == {"flags": [], "rowFlag": ""}
+    tpl = editor[:editor.index("data: ()")]
+    assert "v-if=\"log.checks && (log.has_ai_draft || log.status !== 'draft')\"" in tpl   # 没有校验数据就不显示“规则校验通过”
+    assert re.search(r"<span v-if=\"log\.status\" :class=\"\['chip', STATUS_CHIP\[log\.status\]\]\"", tpl)   # 无状态不出空标签
+    assert "<span v-if=\"log.edit_ratio !== null && log.edit_ratio !== undefined\"> · 相对AI草稿修改率" in tpl
+    assert "<span v-if=\"'edit_seconds' in log\"> · 编写用时" in tpl
