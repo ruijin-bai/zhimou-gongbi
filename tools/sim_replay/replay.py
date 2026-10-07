@@ -169,7 +169,9 @@ class Engine:
                 if old:  # 旧仿真项目保留，改名并停用其演示账号（腾出 sim_* 账号名给新项目）
                     conn.execute("UPDATE projects SET name='莱基深水港疏港路（仿真·旧版）' WHERE id=?", (old["id"],))
                     for u in conn.execute("SELECT id, username FROM users WHERE project_id=? AND username LIKE 'sim\\_%' ESCAPE '\\'", (old["id"],)).fetchall():
-                        conn.execute("UPDATE users SET username=?, active=0 WHERE id=?", (u[1] + "_v1", u[0]))
+                        u = dict(u)  # 行工厂可能是字典或元组，统一按列名取
+                        if not u["username"].endswith("_v1"):
+                            conn.execute("UPDATE users SET username=?, active=0 WHERE id=?", (u["username"] + "_v1", u["id"]))
                 cfg = {"simulation": True, "workdays_per_week": 7, "cadence": "week", "daily_log": True}
                 pid = insert(conn, "projects", {"name": S.PROJECT["name"], "code": S.PROJECT["code"], "config_json": dumps(cfg), "created_at": now_iso()})
             for key, (uname, name, role, company, scope) in S.PEOPLE.items():
