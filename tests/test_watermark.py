@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timedelta
 
 from conftest import jpeg, login
@@ -52,3 +53,22 @@ def test_phone_location_on_photos_notes_and_feed(env):
     assert posts[f"note:{n2['id']}"]["geo"] is None and posts[f"note:{n2['id']}"]["geo_slot"]
     sp = next(p for p in posts.values() if p["kind"] == "snap")
     assert sp["geo"]["place"] == "基坑边" and sp["geo"]["lat"] == 30.58
+
+
+def test_watermark_labels_all_chinese():
+    """U-40、D4：水印标签统一中文（不再“Work Area / Work Content”与“拍摄时间”混排），横拍竖拍同一模板，三行取值左对齐。"""
+    from test_capture_front import STATIC, cam
+    out = cam("""
+      const draw = (w, h, info) => { const c = document.createElement('canvas'), g = c.getContext('2d'); wmDraw(g, w, h, info); return { t: g.texts, x: g.xs }; };
+      const info = { when: new Date(2026, 9, 7, 9, 5), place: 'CH10+950 3#墩', work: '承台钢筋绑扎', proj: '测试项目' };
+      out.land = draw(2000, 1125, info); out.port = draw(1080, 1920, info);
+    """)
+    for k in ("land", "port"):
+        texts, xs = out[k]["t"], out[k]["x"]
+        labels = [t for t in texts if t.endswith("：") or t.endswith(":")]
+        assert labels == ["工作地点：", "工作内容：", "拍摄时间："], texts
+        assert "2026.10.07 09:05" in texts
+        x = dict(zip(texts, xs))
+        assert x["CH10+950 3#墩"] == x["承台钢筋绑扎"] == x["2026.10.07 09:05"], (k, x)
+    src = (STATIC / "camera.js").read_text(encoding="utf-8")
+    assert not re.search(r"Work (Area|Content)", src)
