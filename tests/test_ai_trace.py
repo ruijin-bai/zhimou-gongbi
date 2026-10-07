@@ -107,3 +107,18 @@ def test_suggestions_follow_real_data(env):
     assert any("高风险隐患" in q for q in qs) and any("红橙预警" in q for q in qs)
     assert len(qs) <= 5 and all(i["why"] for i in pm.get("/api/ask/suggest").json()["items"])
     assert login("tech1").get("/api/ask/suggest").status_code == 403
+
+
+def test_trace_onspot_shows_human_close_without_rectify_photo(env):
+    """D6：“当场已纠正”在来历里写明由谁闭环、“当场纠正、无整改照片”，状态名带“当场纠正”。"""
+    fid = _finding(env, candidate=True)
+    pm = login("pm")
+    assert pm.post("/api/candidates/batch", json={"items": [{"id": fid, "action": "onspot"}]}).status_code == 200
+    t = pm.get(f"/api/ai/trace?type=finding&id={fid}").json()
+    assert t["status"] == "resolved" and "当场纠正" in t["status_name"]
+    assert t["human"]["by"] == "项目经理" and t["human"]["note"] == "当场纠正、无整改照片"
+    assert [s["what"] for s in t["steps"]][-1] == "确认闭环"
+    conn = _conn()
+    fb = ai_trace.feedback_summary(conn, env["project_id"])["safety"]
+    conn.close()
+    assert (fb["adopted"], fb["rejected"]) == (1, 0)

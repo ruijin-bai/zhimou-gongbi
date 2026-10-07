@@ -141,3 +141,20 @@ def test_simulation_and_mock_flags_and_endpoint(env):
     a = login("admin").get("/api/metrics").json()["ai_adoption"]
     assert a["simulation"] is True and a["has_mock"] is True and a["agents"][0]["mock"] == 1
     assert login("tech1").get("/api/metrics").status_code == 403
+
+
+def test_onspot_counts_as_adopted_and_dismiss_reason_labels_are_counted(env):
+    """D6 口径变化：候选“当场已纠正”直接闭环入台账，计为 AI 采纳；不采纳按选项原因计入驳回原因。确认后仍在整改中的不计。"""
+    conn = dbmod.connect()
+    try:
+        ss = conn.execute("SELECT * FROM users WHERE username='pm'").fetchone()
+        ids = [find_svc.create(conn, env["project_id"], "safety", "hazard", "medium", f"候选{i}", {"desc": "x"}, ref_type="media", ref_id=1,
+                               assignee_id=env["users"]["tech1"], candidate=True) for i in range(6)]
+        find_svc.decide_batch(conn, ss, [{"id": i, "action": "onspot"} for i in ids[:3]]
+                              + [{"id": ids[3], "action": "confirm"}]
+                              + [{"id": i, "action": "dismiss", "reason_code": "misread"} for i in ids[4:]])
+    finally:
+        conn.close()
+    _, r = _row(env, "safety")
+    assert (r["adopted"], r["rejected"]) == (3, 2)
+    assert r["reasons"] == [{"text": find_svc.DISMISS_REASONS["misread"], "n": 2}]

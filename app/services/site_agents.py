@@ -551,16 +551,27 @@ def missing_logs(conn, project_id: int, day: str) -> list[dict]:
 
 
 def quality_from_log(conn, lg: dict) -> int:
-    """日志中的质量/安全问题同步为对应 Agent 的待办（人报的问题与 AI 发现的并轨管理）。"""
+    """日志中的质量/安全问题同步为对应 Agent 的待办（人报的问题与 AI 发现的并轨管理）。
+    安全问题（D11）：14 天内已有同一问题未闭环的只并入该条（findings.merge_log_issue），不新建、不生成候选、不需要确认。"""
     c = loads(lg["content_json"], {})
     n = 0
+    rs = None
     for k, i in enumerate(c.get("issues", [])):
         agent = {"质量": "quality", "安全": "safety"}.get(i.get("type"))
         if not agent:
             continue
+        body = {"measure": i.get("measure"), "log_id": lg["id"]}
+        if agent == "safety":
+            if not one(conn, "SELECT 1 FROM findings WHERE project_id=? AND fingerprint=?", (lg["project_id"], f"rep:{lg['id']}:{k}")):
+                rs = rs or findings._resolver(conn, lg["project_id"])
+                if findings.merge_log_issue(conn, lg, k, i, rs):
+                    continue
+            cat = findings.category_of_text(i.get("desc"))
+            if cat:
+                body["category"] = cat
         lvl = {"高": "high", "中": "medium", "低": "low"}.get(i.get("severity"), "medium")
         fid = findings.create(conn, lg["project_id"], agent, "reported", lvl, re.sub(r"\s+", " ", i.get("desc", ""))[:120],
-                              {"measure": i.get("measure"), "log_id": lg["id"]}, ref_type="log", ref_id=lg["id"],
+                              body, ref_type="log", ref_id=lg["id"],
                               activity_code=i.get("activity_code") or None, fingerprint=f"rep:{lg['id']}:{k}",
                               assignee_id=lg["author_id"], due_days=2, confirmed_by=lg["author_id"])  # 人写的日志上报：创建即视为已确认
         n += 1 if fid else 0

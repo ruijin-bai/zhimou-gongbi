@@ -1,63 +1,145 @@
-/* AI 候选隐患的“确认/不采纳”区：安全智能体从照片识别出的隐患先是“候选·待确认”，由本单位安全员或安全主管（及项目经理）在原处决定。
-   【确认并派单】一次完成确认+指派+期限；【修改后确认】可改等级/类别/描述/措施；【不采纳】必须写原因。确认前不进台账、不通知整改人。
-   f：隐患（列表项或详情均可，字段 id/title/level/level_name/assignee_id/body{category,desc,measure,scene}/ref_type/ref_id）。 */
-const CandidateBox = {
-  props: { f: { type: Object, required: true }, thumb: { type: Boolean, default: true } },
-  emits: ["changed"],
+/* AI 候选隐患的处理（T-05 候选收敛，P0-5）：安全智能体从照片识别出的隐患先是“候选·待确认”，由本单位安全员或安全主管（及项目经理）决定。
+   CandidateGroup：同一张照片识别出的候选一次处理——默认全选，责任人、期限带默认值且可就地改；
+     【确认并派单】一次完成确认+指派+期限；【当场已纠正】一键闭环入台账（标“当场纠正、无整改照片”，D6）；
+     【不采纳】从选项里选原因，可补充说明（不弹输入框）；同部位同类别 14 天内未闭环的提示“可能是同一问题，并入 #N”。
+     全部经 POST /api/candidates/batch 提交，服务端逐条校验、整批生效或整批拒绝。确认前不进台账、不通知整改人。
+     props：groupKey（如 "media:123"）、items（待办 _fmin 结构，或隐患详情）、defaultAssigneeId、defaultDue；事件 done({decided})、changed()。
+   CandidateBox：待办以外的地方只读，给“去处理”回到首页待办（同一条候选只有一个决策入口）；隐患详情页（单条深链）里挂同一个 CandidateGroup。 */
+const CAND_DUE_HINT = "期限不填则按风险等级默认（高：当天，中：2 天，低：6 天，从确认当天算起）";
+const CAND_CACHE = { people: null, reasons: null };
+const candPeople = () => CAND_CACHE.people || (CAND_CACHE.people = GET("/api/assignees").catch((e) => { CAND_CACHE.people = null; throw e; }));
+const candReasons = () => CAND_CACHE.reasons || (CAND_CACHE.reasons = GET("/api/candidates/reasons").catch((e) => { CAND_CACHE.reasons = null; throw e; }));
+
+const CandidateGroup = {
+  props: { groupKey: { type: String, default: "" }, items: { type: Array, required: true }, defaultAssigneeId: { type: Number, default: null }, defaultDue: { type: String, default: null } },
+  emits: ["done", "changed"],
   template: `<div class="cand-box">
-    <div class="row wrap" style="align-items:flex-start;flex-wrap:nowrap" v-if="thumb && f.ref_type === 'media'">
-      <img class="cand-thumb" :src="'/api/media/' + f.ref_id + '/thumb'" alt="识别所依据的照片" @click="store.viewer = '/api/media/' + f.ref_id + '/file'">
-      <div class="grow">
-        <div class="tiny muted">AI 依据：<template v-if="b.category">{{ b.category }} · </template>{{ b.desc || f.title }}<template v-if="b.scene">（场景：{{ b.scene }}）</template></div>
-        <div class="tiny" v-if="b.measure">AI 建议措施：{{ b.measure }}</div></div></div>
-    <template v-else><div class="tiny muted">AI 依据：<template v-if="b.category">{{ b.category }} · </template>{{ b.desc || f.title }}<template v-if="b.scene">（场景：{{ b.scene }}）</template></div>
-      <div class="tiny" v-if="b.measure">AI 建议措施：{{ b.measure }}</div></template>
-    <div class="tiny muted">确认前不计入台账、不通知整改人。</div>
-    <div class="tiny muted mt" v-if="!canDecide">待本单位安全员或安全主管确认。</div>
-    <template v-else>
-      <div class="row wrap mt" v-if="!mode">
-        <button class="btn primary sm" :disabled="busy" @click="start('confirm')">确认并派单</button>
-        <button class="btn sm" :disabled="busy" @click="start('edit')">修改后确认</button>
-        <button class="btn sm" :disabled="busy" @click="dismiss">不采纳</button></div>
-      <div class="cand-form mt" v-else>
-        <div class="grid g2" v-if="mode === 'edit'">
-          <label class="tiny muted">风险等级<select class="in" v-model="e.level"><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></label>
-          <label class="tiny muted">类别<input class="in" v-model="e.category" maxlength="40"></label>
-          <label class="tiny muted" style="grid-column:1/-1">描述<input class="in" v-model="e.desc" maxlength="200"></label>
-          <label class="tiny muted" style="grid-column:1/-1">整改措施<input class="in" v-model="e.measure" maxlength="200"></label></div>
-        <div class="grid g2 mt">
-          <label class="tiny muted">责任人<select class="in" v-model="assignee"><option :value="0">{{ f.assignee_id ? '保持原责任人' : '暂不指派' }}</option>
-            <option v-for="a in people" :key="a.id" :value="a.id">{{ a.name }}（{{ a.company }} · {{ a.role_name }}）</option></select></label>
-          <label class="tiny muted">整改期限<input class="in" type="date" v-model="due" :min="today()"></label></div>
-        <div class="tiny muted">期限不填则按风险等级默认（高：当天，中：2 天，低：6 天，从确认当天算起）。</div>
-        <div class="row wrap mt"><button class="btn primary sm" :disabled="busy" @click="submit">{{ busy ? '提交中' : (mode === 'edit' ? '修改并确认' : '确认并派单') }}</button>
-          <button class="btn ghost sm" :disabled="busy" @click="mode = ''">取消</button></div></div></template></div>`,
-  data() { return { mode: "", busy: false, people: [], assignee: 0, due: "", e: {}, store }; },
+    <div class="tiny muted" v-if="items.length > 1">这张照片识别出 {{ items.length }} 项，默认全选；去掉勾选的不随本次处理。</div>
+    <div class="mt" v-for="f in items" :key="f.id">
+      <label class="small"><input type="checkbox" v-model="sel[f.id]" :disabled="!!busy || !canDecide" v-if="items.length > 1">
+        <span :class="['chip', tone(f)]">{{ levelName(f) }}</span> <template v-if="b(f).category">{{ b(f).category }} · </template>{{ b(f).desc || f.title }}</label>
+      <div class="tiny muted" v-if="b(f).scene || b(f).measure"><template v-if="b(f).scene">场景：{{ b(f).scene }}　</template><template v-if="b(f).measure">AI 建议措施：{{ b(f).measure }}</template></div>
+      <div class="tiny tc-over" v-if="sim(f)">可能是同一问题，并入 #{{ sim(f).id }}（{{ sim(f).title }}）
+        <a class="link" href="" v-if="canDecide" @click.prevent="merge(f)">并入 #{{ sim(f).id }}</a></div>
+      <div class="tiny" v-if="canDecide"><a class="link" href="" @click.prevent="toggleEdit(f)">{{ ed[f.id] ? '不修改' : '修改等级/描述' }}</a></div>
+      <div class="grid g2" v-if="ed[f.id]">
+        <label class="tiny muted">风险等级<select class="in" v-model="ed[f.id].level"><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></label>
+        <label class="tiny muted">类别<input class="in" v-model="ed[f.id].category" maxlength="40"></label>
+        <label class="tiny muted" style="grid-column:1/-1">描述<input class="in" v-model="ed[f.id].desc" maxlength="200"></label>
+        <label class="tiny muted" style="grid-column:1/-1">整改措施<input class="in" v-model="ed[f.id].measure" maxlength="200"></label></div></div>
+    <div class="tiny muted mt" v-if="!canDecide">待本单位安全员或安全主管确认。确认前不计入台账、不通知整改人。</div>
+    <div class="cand-form mt" v-else>
+      <div class="grid g2">
+        <label class="tiny muted">责任人<select class="in" v-model.number="assignee"><option :value="0">请选择责任人</option>
+          <option v-for="a in people" :key="a.id" :value="a.id">{{ a.name }}（{{ a.company }} · {{ a.role_name }}）{{ a.id === dflt ? '· 默认' : '' }}</option></select></label>
+        <label class="tiny muted">整改期限<input class="in" type="date" v-model="due" :min="today()"></label></div>
+      <div class="tiny muted">{{ dueHint }}。确认前不计入台账、不通知整改人；当场已纠正＝直接闭环入台账，标“当场纠正、无整改照片”。</div>
+      <div class="row wrap mt" v-if="!dismissing">
+        <button class="btn primary sm" :disabled="!!busy || !n || !assignee" @click="submit('confirm')">{{ busy === 'confirm' ? '提交中' : '确认并派单' + cnt }}</button>
+        <button class="btn sm" :disabled="!!busy || !n" @click="submit('onspot')">{{ busy === 'onspot' ? '提交中' : '当场已纠正' + cnt }}</button>
+        <button class="btn sm" :disabled="!!busy || !n" @click="openDismiss">不采纳</button></div>
+      <div class="tiny muted" v-if="!dismissing && n && !assignee">没有合适的默认责任人，请先选择；当场已纠正不需要责任人。</div>
+      <div class="mt" v-if="dismissing">
+        <div class="grid g2">
+          <label class="tiny muted">不采纳原因<select class="in" v-model="reason"><option value="">请选择</option><option v-for="r in reasons" :key="r.code" :value="r.code">{{ r.label }}</option></select></label>
+          <label class="tiny muted">补充说明<input class="in" v-model="note" maxlength="200" :placeholder="reason === 'other' ? '选“其他”时必填' : '选填'"></label></div>
+        <div class="row wrap mt"><button class="btn sm" :disabled="!!busy || !n || !reason || (reason === 'other' && !note.trim())" @click="submit('dismiss')">{{ busy === 'dismiss' ? '提交中' : '确认不采纳' + cnt }}</button>
+          <button class="btn ghost sm" :disabled="!!busy" @click="dismissing = false">取消</button></div></div></div></div>`,
+  data() {
+    return { sel: Object.fromEntries(this.items.map((f) => [f.id, true])), ed: {}, hints: {}, people: [], reasons: [], assignee: this.defaultAssigneeId || 0,
+      due: this.defaultDue || "", dismissing: false, reason: "", note: "", busy: "" };
+  },
   computed: {
-    b() { return this.f.body || this.f; },
     canDecide() { return can("site_safety") || roleOf() === "sub_safety"; },
+    chosen() { return this.items.length === 1 ? this.items : this.items.filter((f) => this.sel[f.id]); },   // 只剩一条时不显示勾选框，就是这一条
+    n() { return this.chosen.length; },
+    cnt() { return this.items.length > 1 ? `（${this.n} 项）` : ""; },
+    dflt() { return this.defaultAssigneeId || this.hintDefault || 0; },
+    hintDefault() {   // 同一张照片的候选默认责任人一致时才作为默认（F-16 规则由后端 findings.default_assignee 计算）
+      const ds = [...new Set(this.items.map((f) => (this.hints[f.id] || {}).default_assignee_id || 0))];
+      return ds.length === 1 ? ds[0] : 0;
+    },
+    dueHint() { return this.due ? "期限按所选日期" : CAND_DUE_HINT; },
+  },
+  watch: {
+    dflt(v) { if (!this.assignee && v) this.assignee = v; },
+    items(list) { for (const f of list) if (!(f.id in this.sel)) this.sel[f.id] = true; },   // 处理一部分后列表刷新：新出现的默认勾选，已有的保持
+  },
+  async mounted() {
+    if (!this.canDecide) return;
+    try { this.people = await candPeople(); } catch (e) { toast(e.message, true); }
+    try { this.hints = (await GET("/api/candidates/hints?ids=" + this.items.map((f) => f.id).join(","))).items || {}; } catch (e) { this.hints = {}; }
   },
   methods: {
     today,
-    async start(mode) {
-      this.mode = mode; this.e = { level: this.f.level, category: this.b.category || "", desc: this.b.desc || "", measure: this.b.measure || "" };
-      try { this.people = await (CandidateBox._p || (CandidateBox._p = GET("/api/assignees"))); } catch (e) { CandidateBox._p = null; toast(e.message, true); }
+    b(f) { return f.body || f; },
+    sim(f) { return (this.hints[f.id] || {}).similar || null; },
+    tone(f) { return LEVEL_F[(this.ed[f.id] && this.ed[f.id].level) || f.level] || ""; },
+    levelName(f) { const l = this.ed[f.id] && this.ed[f.id].level; return l ? { high: "高", medium: "中", low: "低" }[l] : f.level_name; },
+    toggleEdit(f) {
+      if (this.ed[f.id]) { const { [f.id]: _, ...rest } = this.ed; this.ed = rest; return; }
+      this.ed = { ...this.ed, [f.id]: { level: f.level, category: this.b(f).category || "", desc: this.b(f).desc || "", measure: this.b(f).measure || "" } };
     },
-    async submit() {
-      const body = { assignee_id: this.assignee || null, due_date: this.due || null };
-      if (this.mode === "edit") for (const k of ["level", "category", "desc", "measure"]) { const o = k === "level" ? this.f.level : (this.b[k] || ""); if ((this.e[k] || "") !== o) body[k] = this.e[k]; }
-      this.busy = true;
-      try { await POST(`/api/findings/${this.f.id}/confirm`, body); toast(this.assignee && this.assignee !== store.me.user.id ? "已确认并派单，已通知责任人" : "已确认并派单"); this.$emit("changed"); }
-      catch (e) { toast(e.message, true); } finally { this.busy = false; }
+    edits(f) {   // 只带改动过的字段（与 AI 原值相同的不算修改）
+      const e = this.ed[f.id], out = {};
+      if (!e) return out;
+      for (const k of ["level", "category", "desc", "measure"]) { const o = k === "level" ? f.level : (this.b(f)[k] || ""); if ((e[k] || "") !== o) out[k] = e[k]; }
+      return out;
     },
-    async dismiss() {
-      const reason = prompt("不采纳原因（必填，用于改进安全智能体）："); if (reason === null) return;
-      if (!reason.trim()) { toast("请填写不采纳原因", true); return; }
-      this.busy = true;
-      try { await POST(`/api/findings/${this.f.id}/dismiss`, { reason }); toast("已不采纳"); this.$emit("changed"); }
-      catch (e) { toast(e.message, true); } finally { this.busy = false; }
+    async openDismiss() {
+      this.dismissing = true;
+      if (!this.reasons.length) { try { this.reasons = await candReasons(); } catch (e) { toast(e.message, true); } }
+    },
+    submit(action) {
+      const items = this.chosen.map((f) => {
+        const it = { id: f.id, action };
+        if (action === "confirm") Object.assign(it, { assignee_id: this.assignee || null, due_date: this.due || null }, this.edits(f));
+        if (action === "onspot" && this.assignee) it.assignee_id = this.assignee;
+        if (action === "dismiss") Object.assign(it, { reason_code: this.reason, reason_note: this.note.trim() || null });
+        return it;
+      });
+      const n = items.length;
+      const msg = { confirm: this.assignee && this.assignee !== store.me.user.id ? `已确认并派单 ${n} 项，已通知责任人` : `已确认并派单 ${n} 项`,
+        onspot: `已记为当场纠正并闭环 ${n} 项`, dismiss: `已不采纳 ${n} 项` }[action];
+      return this.send(action, items, msg);
+    },
+    merge(f) {
+      const t = this.sim(f);
+      return this.send("dismiss", [{ id: f.id, action: "dismiss", reason_code: "duplicate", merge_into: t.id }], `已并入 #${t.id}`);
+    },
+    async send(action, items, msg) {
+      if (!items.length || this.busy) return;
+      this.busy = action;
+      try { const r = await POST("/api/candidates/batch", { items }); toast(msg); this.dismissing = false; this.$emit("done", { decided: r.decided }); this.$emit("changed"); }
+      catch (e) { toast(e.message, true); } finally { this.busy = ""; }
     },
   },
+};
+window.CandidateGroup = CandidateGroup;
+
+const CandidateBox = {
+  components: { CandidateGroup },
+  props: { f: { type: Object, required: true }, thumb: { type: Boolean, default: true } },
+  emits: ["changed"],
+  template: `<div class="cand-box">
+    <candidate-group v-if="here" :group-key="'finding:' + f.id" :items="[f]" :default-assignee-id="null" :default-due="null" @changed="$emit('changed')"></candidate-group>
+    <template v-else>
+      <div class="row wrap" style="align-items:flex-start;flex-wrap:nowrap" v-if="thumb && f.ref_type === 'media'">
+        <img class="cand-thumb" :src="'/api/media/' + f.ref_id + '/thumb'" alt="识别所依据的照片" @click="store.viewer = '/api/media/' + f.ref_id + '/file'">
+        <div class="grow"><div class="tiny muted">AI 依据：<template v-if="b.category">{{ b.category }} · </template>{{ b.desc || f.title }}<template v-if="b.scene">（场景：{{ b.scene }}）</template></div>
+          <div class="tiny" v-if="b.measure">AI 建议措施：{{ b.measure }}</div></div></div>
+      <template v-else><div class="tiny muted">AI 依据：<template v-if="b.category">{{ b.category }} · </template>{{ b.desc || f.title }}<template v-if="b.scene">（场景：{{ b.scene }}）</template></div>
+        <div class="tiny" v-if="b.measure">AI 建议措施：{{ b.measure }}</div></template>
+      <div class="tiny muted">确认前不计入台账、不通知整改人。</div>
+      <div class="row wrap mt" v-if="canDecide"><button class="btn primary sm" @click="go(homeOf())">去处理</button><span class="tiny muted">在首页待办里按照片一次处理</span></div>
+      <div class="tiny muted mt" v-else>待本单位安全员或安全主管确认。</div></template></div>`,
+  data: () => ({ store }),
+  computed: {
+    b() { return this.f.body || this.f; },
+    here() { return store.route.name === "finding"; },   // 隐患详情页是这条候选的单条深链：就地处理；其余页面只读
+    canDecide() { return can("site_safety") || roleOf() === "sub_safety"; },
+  },
+  methods: { go, homeOf },
 };
 
 /* 来历：一条 AI 产出怎么来的——依据、哪次 AI 运行、谁在何时处理。全部取自已有记录，缺的环节写“无记录”。 */
