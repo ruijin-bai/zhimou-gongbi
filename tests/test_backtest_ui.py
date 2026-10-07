@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 from conftest import login
 from test_backtest import _add_user, _files, _period
+from test_ui_fixes import run_js
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "app" / "static"
@@ -363,6 +364,69 @@ def test_page_head_and_boundary_note_copy():
     assert '<page-head page="backtest">' in js and '<ai-note page="backtest">' in js
     assert "BT_HEAD" not in js and "BT_NOTE" not in js and "PAGE_HEADS" not in js.split("*/", 1)[1]   # 不再有后备文案
     assert "演示日" in read("x_ui.js")                                                     # T-07 的演示日标识原样保留
+
+
+def test_alerts_note_role_scoped_no_gap_words_for_pm():
+    """预警页底部说明：“没报数据不等于落后”只给工程主管（数据缺口归他管）；项目经理等看到的说明不出现“没报”类字样（AGENTS.md）。"""
+    if not NODE:
+        pytest.skip("没有 node")
+    code = ("const vm=require('vm'),fs=require('fs');const ctx={console,isSim:()=>false,go:()=>{},store:{},document:{},setTimeout,role:''};"
+            "ctx.roleOf=()=>ctx.role;vm.createContext(ctx);"
+            "vm.runInContext(fs.readFileSync(process.argv[1],'utf8')+';this.__n=(r,p,t)=>{this.role=r;const c=AiNote.computed.note.call({page:p,text:t,notes:AI_NOTES});return c;};',ctx);"
+            "const out={};for(const r of ['manager','eng_sup','leader','admin'])out[r]=ctx.__n(r,'alerts');out.text=ctx.__n('manager','alerts','自定义');out.other=ctx.__n('manager','forecast');"
+            "process.stdout.write(JSON.stringify(out));")
+    r = subprocess.run([NODE, "-e", code, str(STATIC / "x_ui.js")], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert r.returncode == 0, r.stderr
+    o = json.loads(r.stdout)
+    assert "没报数据不等于落后" in o["eng_sup"]
+    for role in ("manager", "leader", "admin"):
+        assert o[role].startswith("预警由进度规则计算") and not any(w in o[role] for w in ("没报", "填报", "缺报", "没记录")), role
+    assert o["text"] == "自定义" and o["other"].startswith("预测与赶工方案")
+
+
+def test_metrics_page_keeps_one_backtest_line_only():
+    """应用成效页的回测只留一行数字加链接（完整内容在 #/backtest）；只引用真实数据，没有就只写一句并给去上传的链接。"""
+    js = read("views.js")
+    m = js[js.index("const Metrics = {"):js.index("\n};", js.index("const Metrics = {"))]
+    for gone in ("P6 预警历史回测", "bt-file", "/api/p6/backtest", "async backtest()", "bt: []", "busy", "<div class=\"l\">准确率</div>", "要求≥75%"):
+        assert gone not in m, gone
+    assert m.count("历史回测：") == 1 and ':href="bt.link"' in m and 'href="#/backtest"' in m and "还没有真实项目数据的回测" in m
+    if not NODE:
+        pytest.skip("没有 node")
+    o = run_js(r"""
+      store.me = { user: { role: 'eng_sup', name: 'x' }, can: ['progress_ops'], project: { features: {} } };
+      const c = Metrics.computed;
+      const real = { at: '2026-10-08T21:30:00', source_note: '真实数据，不在仿真时间线内', periods: 6, samples: 420, precision: 0.6, precision_k: 12, precision_n: 20,
+                     recall: 0.5, data_gaps: 7, weak: false, link: '#/backtest?id=3' };
+      const line = (b) => c.btLine.call({ bt: b });
+      return { real: line(real), few: line({ ...real, precision: null, precision_k: 2, precision_n: 3, recall: null }),
+               none: line({ ...real, precision: null, precision_k: 0, precision_n: 0, recall: null }), weak: line({ ...real, periods: 2, weak: true }),
+               eng: c.canBacktest.call({}),
+               multi: [c.multiProvider.call({ m: { ai_runs: [{ provider: 'jiaorong' }, { provider: 'jiaorong' }] } }), c.multiProvider.call({ m: { ai_runs: [{ provider: 'jiaorong' }, { provider: 'mock' }] } })] };
+    """)
+    assert o["real"] == "回测于 10-08（真实数据，不在仿真时间线内） · 6 期 · 样本 420 · 命中率 60.0%（12/20） · 召回率 50.0% · 数据缺口 7 个不计入"
+    assert "命中率 样本不足（2/3）" in o["few"] and "%" not in o["few"] and "召回率" not in o["few"]
+    assert "命中率 无预警样本" in o["none"] and o["weak"].endswith("只有 2 期，弱口径")
+    assert o["eng"] is True and o["multi"] == [False, True]             # U-23④ 只有一种来源时不列来源
+
+
+def test_plan_empty_state_opens_file_picker_and_load_error_kept():
+    if not NODE:
+        pytest.skip("没有 node")
+    js = read("views.js")
+    plan = js[js.index("const Plan = {"):js.index("\n};", js.index("const Plan = {"))]
+    assert "<load-state" in plan and 'class="empty">加载中' not in plan and "fmtDays" in plan     # S-1；T-12b 的 fmtDays 保留
+    o = run_js(r"""
+      store.me = { user: { role: 'eng_sup', name: 'x' }, can: ['progress_ops'], project: { features: {} } };
+      const clicks = [];
+      document.getElementById = (id) => ({ click: () => clicks.push(id), focus: () => {}, scrollIntoView: () => {} });
+      const a = Plan.computed.emptyAction.call({ imports: [] });
+      a.fn();
+      const ctx = { q: '', only: '', items: [], imports: [], loaded: false, err: null };
+      await Plan.methods.load.call(ctx);          // 桩里没有 /api/p6/activities：按出错处理，错误留给 <load-state>
+      return { label: a.label, clicks, err: ctx.err && ctx.err.message, loaded: ctx.loaded };
+    """)
+    assert o == {"label": "选择 .xer 文件", "clicks": ["plan-file"], "err": "请先登录", "loaded": False}   # U-05② 直接 click()，不只移焦点
 
 
 # ----------------------------------------------------------------------------- 明细、敏感性表、采用阈值、Word
