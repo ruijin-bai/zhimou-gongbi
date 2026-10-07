@@ -205,7 +205,7 @@ const AI_NOTES = {
   week: "AI 汇总来自每日日志，数量以你逐项核对为准；提交后由项目部核定。",
   daylog: "日志由 AI 根据口述、照片和 P6 计划整理，提交前请自己核对。",
   log_review: "检查结论由 AI 给出，属实还是误报由你决定。",
-  alerts: "预警由进度规则计算、AI 分析原因，是否属实由人员确认；没报数据不等于落后。",
+  alerts: "预警由进度规则计算、AI 分析原因，是否属实由人员确认。",
   forecast: "预测与赶工方案是按已报数据的推算和 AI 建议，不会改动 P6 计划，是否采用由人决定。",
   output: "产值是内部统计（非计量认证）；清单映射由 AI 建议，确认后才计入。",
   safety: "AI 识别的隐患先作候选，人确认后才派单；整改是否消除由安全人员确认。",
@@ -325,8 +325,20 @@ const EmptyState = {
   methods: { run: runAction },
 };
 
+// 只给某岗位的说明（覆盖 AI_NOTES 同名键）：数据缺口归工程主管管，“没报数据不等于落后”只对他说；
+// 项目经理等岗位的说明不出现“没报、填报”类字样（AGENTS.md），与预警页正文的 seesGaps 同一口径
+const AI_NOTES_BY_ROLE = {
+  eng_sup: { alerts: "预警由进度规则计算、AI 分析原因，是否属实由人员确认；没报数据不等于落后。" },
+};
+
 const AiNote = {
   props: { page: String, text: String },
-  template: `<div class="ai-note tiny muted">{{ text || notes[page] || '' }}</div>`,
+  template: `<div class="ai-note tiny muted">{{ note }}</div>`,
   data: () => ({ notes: AI_NOTES }),
+  computed: {
+    note() {
+      const role = typeof roleOf === "function" ? roleOf() : "";
+      return this.text || ((AI_NOTES_BY_ROLE[role] || {})[this.page]) || this.notes[this.page] || "";
+    },
+  },
 };

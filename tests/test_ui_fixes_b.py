@@ -481,7 +481,7 @@ def test_report_publish_requires_checking_numbers():
 
 def test_metrics_overview_minutes_and_small_samples():
     js = read("views.js")
-    m = js[js.index("const Metrics = {"):js.index("<h2>P6 预警历史回测</h2>")]
+    m = js[js.index("const Metrics = {"):js.index("历史回测：")]
     assert '<small class="small">分</small>' not in m and "分钟" in m
     assert "dl.edit_ratio.n >= 5" in m
 

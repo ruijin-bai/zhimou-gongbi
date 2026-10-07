@@ -537,8 +537,8 @@ const Plan = {
         <td class="right">{{ a.plan_pct === null ? '—' : fmtN(a.plan_pct) + '%' }}</td>
         <td><level-chip v-if="a.level" :level="a.level"></level-chip><span class="small" v-if="a.slip"> 滞后{{ fmtN(a.slip) }}天</span><span v-if="a.act_finish" class="chip green">已完成</span></td></tr>
       <tr v-if="loaded && !items.length"><td colspan="8"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr>
-      <tr v-if="!loaded"><td colspan="8" class="empty">加载中</td></tr></tbody></table></div></div></div>`,
-  data: () => ({ items: [], imports: [], q: "", only: "", file: null, dataDate: "", busy: false, loaded: false }),
+      <tr v-if="err || !loaded"><td colspan="8"><load-state compact :loading="!loaded" :error="err" @retry="load"></load-state></td></tr></tbody></table></div></div></div>`,
+  data: () => ({ items: [], imports: [], q: "", only: "", file: null, dataDate: "", busy: false, loaded: false, err: null }),
   computed: {
     tabs: () => [["", "全部"], ["critical", "关键作业"], ["alert", "触发预警"], ["active", "进行中"]],
     emptyReason() {
@@ -547,16 +547,19 @@ const Plan = {
     },
     emptyAction() {
       if (this.imports.length) return { label: "清除筛选", fn: () => { this.q = ""; this.only = ""; this.load(); } };
-      return can("progress_ops") ? { label: "选择 .xer 文件", id: "plan-file" } : null;
+      return can("progress_ops") ? { label: "选择 .xer 文件", fn: () => { const el = document.getElementById("plan-file"); if (el) el.click(); } } : null;
     },
   },
   mounted() { this.q = store.route.params.q || ""; this.load(); },
   methods: {
     can, fmtN, fmtDT, fmtDays,
     async load() {
-      const r = await GET(`/api/p6/activities?q=${encodeURIComponent(this.q)}&only=${this.only}`);
-      this.imports = await GET("/api/p6/imports");
-      this.items = r.items; this.loaded = true;
+      this.err = null;
+      try {
+        const r = await GET(`/api/p6/activities?q=${encodeURIComponent(this.q)}&only=${this.only}`);
+        this.imports = await GET("/api/p6/imports");
+        this.items = r.items; this.loaded = true;
+      } catch (e) { this.err = e; }
     },
     async upload() {
       this.busy = true;
@@ -724,53 +727,52 @@ const Ask = {
 // ---------------------------------------------------------------------------- 成效
 const Metrics = {
   template: `<div v-if="m">
-  <div class="grid g4">
+  <div :class="['grid', 'on_time_rate' in dl ? 'g3' : 'g4']">
     <div class="kpi"><div class="v">{{ fmtN(dl.week_minutes.median) }}<small class="small"> 分钟</small></div><div class="l">{{ dl.cadence === 'week' ? '每人每周记录耗时' : '每份日志耗时' }}中位数（n={{ dl.week_minutes.n }}）<span v-if="dl.cadence === 'week'"> · 随手记均 {{ fmtN(dl.note_seconds.median) }} 秒/条</span></div></div>
     <div class="kpi"><div class="v">{{ fmtN(dl.baseline_week_minutes) }}<small class="small"> 分钟</small></div><div class="l">原方式{{ dl.cadence === 'week' ? '每周' : '每份' }}耗时（手写日志 {{ fmtN(dl.manual_minutes.median) }} 分钟 × {{ dl.cadence === 'week' ? dl.workdays_per_week + ' 天' : '1' }}{{ dl.baseline_report_minutes ? ' + 手工周报 ' + dl.baseline_report_minutes + ' 分钟' : '' }}，n={{ dl.manual_minutes.n }}）</div></div>
     <div class="kpi green"><div class="v">{{ dl.time_saving === null ? '—' : pct(dl.time_saving) }}</div><div class="l">{{ dl.time_saving === null ? dl.time_saving_note : '记录时间节省' }}</div></div>
     <div class="kpi" v-if="'on_time_rate' in dl"><div class="v">{{ pct(dl.on_time_rate) }}</div><div class="l">按时确认率（{{ dl.submitted }} 份）· 随手记 {{ dl.notes }} 条</div></div>
     <div class="kpi"><div class="v">{{ dl.edit_ratio.n >= 5 && dl.edit_ratio.median !== null ? pct(dl.edit_ratio.median) : '—' }}</div><div class="l">AI 草稿修改率中位数<span v-if="dl.edit_ratio.n < 5">（样本不足，n={{ dl.edit_ratio.n }}）</span></div></div>
     <div class="kpi"><div class="v">{{ dl.edit_ratio.n >= 5 && dl.adopted_rate !== null ? pct(dl.adopted_rate) : '—' }}</div><div class="l">草稿采纳率（修改率≤30%）<span v-if="dl.edit_ratio.n < 5">（样本不足，n={{ dl.edit_ratio.n }}）</span></div></div>
-    <div class="kpi"><div class="v">{{ fmtN(m.reports.gen_seconds.median) }}<small class="small">秒</small></div><div class="l">周/月报生成用时（{{ m.reports.count }} 份）</div></div>
+    <div class="kpi"><div class="v">{{ fmtN(m.reports.gen_seconds.median) }}<small class="small"> 秒</small></div><div class="l">周/月报生成用时（{{ m.reports.count }} 份）</div></div>
     <div class="kpi"><div class="v">{{ m.alerts.feedback_precision === null ? '—' : pct(m.alerts.feedback_precision) }}</div><div class="l">预警反馈命中率（确认{{ m.alerts.confirmed }}/误报{{ m.alerts.false_alarm }}）· {{ m.alerts.gap_note }}</div></div>
     <div class="kpi"><div class="v">{{ m.alerts.data_gaps_now === null ? '—' : m.alerts.data_gaps_now }}</div><div class="l">当前数据缺口作业数（没报，不是落后）· 历史旧预警 {{ m.alerts.data_gaps_history }} 条 · 不计入预警准确率</div></div>
   </div>
-  <div class="grid g2 stack mt">
-    <div class="card"><h2>P6 预警历史回测</h2>
-      <div v-if="m.backtest" class="small"><div class="grid g3"><div class="kpi"><div class="v">{{ pct(m.backtest.accuracy) }}</div><div class="l">准确率</div></div>
-        <div class="kpi"><div class="v">{{ pct(m.backtest.precision) }}</div><div class="l">预警命中率</div></div><div class="kpi"><div class="v">{{ pct(m.backtest.recall) }}</div><div class="l">召回率</div></div></div>
-        <div class="mt">样本 {{ m.backtest.samples }}：TP {{ m.backtest.tp }} / FP {{ m.backtest.fp }} / FN {{ m.backtest.fn }} / TN {{ m.backtest.tn }} · {{ m.backtest.mode === 'three-period' ? '三期' : '两期' }}模式 · {{ fmtDT(m.backtest.at) }}</div>
-        <div class="tiny muted" v-if="m.backtest.data_gaps !== undefined">另有数据缺口 {{ m.backtest.data_gaps }} 个作业未进入上述样本（数据缺口不计入预警准确率）</div>
-        <div class="tiny muted" v-else>该次回测早于数据缺口口径调整，样本可能含缺口作业，建议重新上传回测。</div>
-        <div class="tiny muted" v-for="f in m.backtest.files" :key="f.file">{{ f.file }}（数据日期 {{ f.data_date }}）</div>
-        <div class="defs mt"><div v-for="(v, k) in m.backtest.definitions" :key="k">{{ k }}：{{ v }}</div><div v-if="m.backtest.note">{{ m.backtest.note }}</div></div></div>
-      <empty-state compact v-else reason="还没有做过历史回测。回测需要同一项目连续 3 期以上的 .xer 文件。" :action="{label: '选择 .xer 文件', id: 'bt-file'}"></empty-state>
-      <div class="row wrap mt"><input id="bt-file" type="file" multiple accept=".xer" @change="bt = [...$event.target.files]"><button class="btn primary" :disabled="bt.length < 2 || busy" @click="backtest">{{ busy ? '回测中…' : '上传回测' }}</button></div>
-      <div class="tiny muted mt">上传同一项目连续 3 期以上的 .xer，以前两期判定、后一期验证，检验关键路径预警准确率（要求≥75%）。</div></div>
-    <div class="card"><h2>人工对照基线</h2>
+  <div class="card mt small bt-oneline">历史回测：<template v-if="bt">{{ btLine }} <a :href="bt.link">查看</a></template>
+    <template v-else>还没有真实项目数据的回测，这里不显示回测数字。<a v-if="canBacktest" href="#/backtest">去上传多期 XER</a></template></div>
+  <div class="card mt"><h2>人工对照基线</h2>
       <div class="tiny muted">记录同岗位不使用系统时的实际用时，与系统数据对比。</div>
       <div class="row wrap mt"><select class="in" style="width:150px" v-model="b.kind"><option value="report_week">手工编周报</option><option value="report_month">手工编月报</option><option value="log_collect">收集汇总日志</option><option value="p6_update">手工更新P6进度</option></select>
         <input class="in" style="width:90px" type="number" v-model.number="b.minutes" placeholder="分钟"><input class="in" style="width:100px" v-model="b.who" placeholder="填报人">
         <input class="in grow" v-model="b.note" placeholder="说明"><button class="btn" @click="addBase">记录</button></div>
       <table class="t mt"><tbody><tr v-for="(x, i) in m.baselines" :key="i"><td>{{ kinds[x.kind.replace('baseline.', '')] }}</td><td>{{ x.minutes }} 分</td><td class="small">{{ x.who }} {{ x.note }}</td><td class="tiny muted">{{ fmtDT(x.at) }}</td></tr></tbody></table></div>
-  </div>
-  <div class="card mt"><h2>大模型调用</h2><table class="t"><thead><tr><th>用途</th><th>模型来源</th><th class="right">次数</th><th class="right">成功</th><th class="right">平均耗时</th></tr></thead>
-    <tbody><tr v-for="r in m.ai_runs" :key="r.kind + r.provider"><td><span :title="r.label ? null : '内部调用类型，尚无中文名'">{{ r.label || r.kind }}</span></td><td>{{ r.provider === 'jiaorong' ? '交融' : '模拟' }}</td><td class="right">{{ r.n }}</td><td class="right">{{ r.ok }}</td><td class="right">{{ r.avg_latency_s }}s</td></tr></tbody></table>
-    <div class="small mt">活跃用户 {{ m.usage.active_users }} 人 · 现场照片 {{ m.usage.photos }} 张</div></div>
+  <div class="card mt"><h2>大模型调用</h2><table class="t"><thead><tr><th>用途</th><th v-if="multiProvider">模型来源</th><th class="right">次数</th><th class="right">成功</th><th class="right">平均耗时</th></tr></thead>
+    <tbody><tr v-for="r in m.ai_runs" :key="r.kind + r.provider"><td><span :title="r.label ? null : '内部调用类型，尚无中文名'">{{ r.label || r.kind }}</span></td><td v-if="multiProvider">{{ r.provider === 'jiaorong' ? '交融' : '模拟' }}</td><td class="right">{{ r.n }}</td><td class="right">{{ r.ok }}</td><td class="right">{{ r.avg_latency_s }} 秒</td></tr></tbody></table>
+    <div class="small mt"><template v-if="!multiProvider && m.ai_runs.length">模型来源均为{{ m.ai_runs[0].provider === 'jiaorong' ? '交融' : '离线模拟模型' }} · </template>活跃用户 {{ m.usage.active_users }} 人 · 现场照片 {{ m.usage.photos }} 张</div></div>
   <details class="card mt defs"><summary><b>口径说明</b></summary><div v-for="(v, k) in m.definitions" :key="k">{{ k }}：{{ v }}</div></details></div>`,
-  data: () => ({ m: null, bt: [], busy: false, b: { kind: "report_week", minutes: null, who: "", note: "" },
+  data: () => ({ m: null, b: { kind: "report_week", minutes: null, who: "", note: "" },
     kinds: { report_week: "手工编周报", report_month: "手工编月报", log_collect: "收集汇总日志", p6_update: "手工更新P6进度" },
     kindName: { "log.draft": "日志生成", "alert.explain": "预警分析", "report.week": "周报", "report.month": "月报", "qa.plan": "问答规划", "qa.answer": "问答回答", "ai.test": "连通测试" } }),
-  computed: { dl() { return this.m.daily_log; } },
+  computed: {
+    dl() { return this.m.daily_log; },
+    multiProvider() { return new Set((this.m.ai_runs || []).map((r) => r.provider)).size > 1; },
+    // 历史回测只留一行：只引用“真实项目数据”的最新一次（后端 metrics_brief），完整内容在 #/backtest（同一信息只一个完整展示位）
+    bt() { return this.m.backtest || null; },
+    canBacktest: () => roleOf() === "eng_sup",
+    btLine() {
+      const b = this.bt, kn = b.precision_n ? `（${b.precision_k}/${b.precision_n}）` : "";
+      const prec = b.precision !== null && b.precision !== undefined ? `${(b.precision * 100).toFixed(1)}%${kn}` : (b.precision_n ? `样本不足${kn}` : "无预警样本");
+      const out = [`回测于 ${String(b.at || "").slice(5, 10)}（${b.source_note || "真实数据，不在仿真时间线内"}）`, `${b.periods} 期`, `样本 ${b.samples}`, `命中率 ${prec}`];
+      if (b.recall !== null && b.recall !== undefined) out.push(`召回率 ${(b.recall * 100).toFixed(1)}%`);
+      out.push(`数据缺口 ${b.data_gaps} 个不计入`);
+      if (b.weak) out.push("只有 2 期，弱口径");
+      return out.join(" · ");
+    },
+  },
   mounted() { this.load(); },
   methods: {
     fmtN, pct, fmtDT,
     async load() { this.m = await GET("/api/metrics"); },
-    async backtest() {
-      this.busy = true;
-      try { const fd = new FormData(); this.bt.forEach((f) => fd.append("files", f)); const r = await POST("/api/p6/backtest", fd);
-        toast(`回测 ${r.samples} 个样本，准确率 ${pct(r.accuracy)}`); this.load(); } catch (e) { toast(e.message, true); } finally { this.busy = false; }
-    },
     async addBase() {
       try { await POST("/api/metrics/baseline", this.b); this.b.minutes = null; this.b.note = ""; toast("已记录"); this.load(); } catch (e) { toast(e.message, true); }
     },
