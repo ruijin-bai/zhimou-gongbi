@@ -341,6 +341,13 @@ td > .es, .card > .es.es-c, .card > .es { border: 0; background: none; padding: 
 .card .es { margin: 0; }
 @media (max-width: 600px) { .es-a .btn { min-height: 40px; } }
 
+/* 加载与出错状态（main.js LoadState）：出错沿用空状态的版式，红色左边线表示状态；页面级兜底条在页面内容之上 */
+.es.ls-err, .card > .es.ls-err { border: 1px solid #ecd0d0; border-left: 3px solid var(--red); background: var(--red-soft); padding: 12px 14px; }
+.ls-err .es-t { color: var(--red); }
+.ls-err.es-c { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+.ls-err.es-c .es-a { margin-top: 0; }
+.page-err { margin-bottom: 12px; }
+
 /* 含 AI 输出页面底部的边界说明 */
 .ai-note { margin: 18px 0 4px; text-align: center; line-height: 1.6; }
 .sim-strip { margin-bottom: 8px; }

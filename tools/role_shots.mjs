@@ -1,5 +1,7 @@
 // 按岗位体检截图：用本机 Edge 无头浏览器，以各岗位身份遍历导航里的全部页面，保存截图 + 页面文字 + 控制台/接口错误。
-// 需开发态服务（ZB_DEV_LOGIN=1，start-dev.bat）。用法：node tools/role_shots.mjs [岗位,岗位] [--base http://localhost:8600] [--out 目录]
+// 用法：node tools/role_shots.mjs [岗位,岗位] --base http://localhost:8612 [--out 目录] [--cdp-port 9333]
+// --base 必填，只对一次性实例（ZB_DEV_LOGIN=1、mock AI、临时数据目录）运行：截图会登录各岗位并打开现场圈、周确认（打开即写库或调用 AI），
+// 所以拒绝 8600、8601（连业务库的服务）。CDP 端口默认 9333，同时跑多个截图任务时用 --cdp-port 错开。
 // 账号按用户名在 /api/dev/accounts 里查（默认仿真账号 sim_*）；输出目录下 <岗位>/NN_<页>.jpg/.txt 与 index.json。
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -7,10 +9,17 @@ import path from "node:path";
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
+const die = (msg) => { console.error(msg); process.exit(2); };
+const BASE = String(opt("--base", "") || "").replace(/\/+$/, "");
+if (!BASE || BASE.startsWith("--")) die("请用 --base 指定一次性实例的地址，例如 --base http://localhost:8612（不再默认 8600）");
+let target = null;
+try { target = new URL(BASE); } catch (_) { die(`--base 不是有效网址：${BASE}`); }
+if (!/^https?:$/.test(target.protocol)) die(`--base 只支持 http/https：${BASE}`);
+if (["8600", "8601"].includes(target.port) || /:860[01](?!\d)/.test(BASE)) die(`拒绝对 8600、8601 截图（连业务库的服务）：${BASE}，请改用一次性实例`);
+const PORT = Number(opt("--cdp-port", "9333"));
+if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535) die("--cdp-port 须为 1024–65535 的整数");
 const OUT = path.resolve(opt("--out", "role_shots"));
-const BASE = opt("--base", "http://localhost:8600");
 const EDGE = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
-const PORT = 9333;
 const USERS = [
   { user: "sim_zhao", role: "tech", mobile: true }, { user: "sim_safe_a", role: "sub_safety", mobile: true },
   { user: "sim_eng", role: "eng_sup" }, { user: "sim_safety", role: "safety_sup" }, { user: "sim_pm", role: "manager" },
