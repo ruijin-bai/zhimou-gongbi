@@ -8,6 +8,8 @@ import { useAuth } from '../../hooks/useAuth'
 import { useProject } from '../../store/ProjectContext'
 import WorkpointPicker from '../common/WorkpointPicker'
 import type { Workpoint } from '../../types'
+import ConfigurationChanges from './ConfigurationChanges'
+import { configChangesApi, type ConfigChange, type ConfigPayload } from '../../api/taskConfigChanges'
 
 interface Props {
   projectId: string
@@ -57,8 +59,38 @@ const TaskConfigDialog: React.FC<Props> = ({ projectId, task, edit = false, onCl
   const [notice, setNotice] = useState('')
   const [removeId, setRemoveId] = useState('')
   const [removeReason, setRemoveReason] = useState('')
+  const [change, setChange] = useState<ConfigChange | null>(null)
+  const [revision, setRevision] = useState(0)
+  const [workflowReady, setWorkflowReady] = useState(false)
   const validScope = canManage && currentProject?.id === projectId && scope === initialScope.current
   const isCurrent = () => alive.current && scopeRef.current === initialScope.current
+  const saveProposal = async (payload: ConfigPayload) => {
+    if (!savedTask || !workflowReady) throw new Error('配置审批服务尚未就绪')
+    if (change) await configChangesApi.action(change, 'edit', '', { ...change.payload, ...payload })
+    else await configChangesApi.create(savedTask.id, payload)
+    if (!isCurrent()) return
+    setChange(null); setRevision(v => v + 1)
+    setNotice('服务端草稿已保存，尚未生效；请在下方提交独立审批。')
+  }
+  const loadProposal = (row: ConfigChange) => {
+    setChange(row); setReason(row.payload.reason)
+    const values = row.payload.task
+    if (values) {
+      setProcessName(values.process_name ?? savedTask?.process_name ?? '')
+      const merged = { ...savedTask, ...values }
+      setUnit(merged.unit ?? '')
+      setTarget(merged.target_quantity == null ? '' : String(merged.target_quantity))
+      setPrice(merged.unit_price == null ? '' : String(merged.unit_price))
+      setCurrency(merged.currency ?? ''); setBasis(merged.price_basis ?? '')
+      setStatus(merged.status === 'closed' ? 'closed' : 'open')
+    }
+    if (row.payload.mapping) {
+      setP6TaskId(row.payload.mapping.p6_task_id)
+      setRatio(String(Number(row.payload.mapping.allocation_ratio) * 100))
+    }
+    if (row.payload.remove_mapping_id) { setRemoveId(row.payload.remove_mapping_id); setRemoveReason(row.payload.reason) }
+    setNotice('已载入修订；核对表单并保存后重新提交审批。')
+  }
 
   useEffect(() => {
     alive.current = true
@@ -134,14 +166,14 @@ const TaskConfigDialog: React.FC<Props> = ({ projectId, task, edit = false, onCl
     if (!values) return
     busyRef.current = true; setBusy(true)
     try {
-      const res = await factLedgerApi.updateTask(savedTask.id, {
+      await saveProposal({ reason: reason.trim(), task: {
         process_name: processName.trim() || null, unit: unit.trim() || null,
         target_quantity: values.targetValue ?? null, unit_price: values.priceValue ?? null,
         currency: currency.trim().toUpperCase() || null, price_basis: basis.trim() || null,
         status, reason: reason.trim(),
-      })
+      } })
       if (!isCurrent()) return
-      setSavedTask(res.data); setReason(''); setNotice('任务配置已保存；价格变更仅用于后续批准，既有入账保持原值。'); onChanged()
+      setReason('')
     } catch (e) { if (isCurrent()) setError(message(e)) }
     finally { busyRef.current = false; if (isCurrent()) setBusy(false) }
   }
@@ -155,9 +187,9 @@ const TaskConfigDialog: React.FC<Props> = ({ projectId, task, edit = false, onCl
     }
     busyRef.current = true; setBusy(true)
     try {
-      await factLedgerApi.createPlanMapping({ work_task_id: savedTask.id, p6_task_id: p6TaskId, allocation_ratio: value / 100 })
+      await saveProposal({ mapping: { p6_task_id: p6TaskId, allocation_ratio: value / 100 }, reason: reason.trim() || '明确任务与计划作业分配' })
       if (!isCurrent()) return
-      setNotice('P6 作业关联已保存'); setP6TaskId(''); setRatio(''); onChanged()
+      setP6TaskId(''); setRatio('')
       try {
         const res = await factLedgerApi.listTasks({ project_id: projectId, workpoint_id: savedTask.workpoint_id, include_closed: true })
         if (isCurrent()) setSavedTask(res.data.items.find(item => item.id === savedTask.id) || savedTask)
@@ -172,10 +204,9 @@ const TaskConfigDialog: React.FC<Props> = ({ projectId, task, edit = false, onCl
     if (!removeReason.trim()) { setError('请填写取消关联的原因'); return }
     busyRef.current = true; setBusy(true)
     try {
-      await factLedgerApi.removePlanMapping(removeId, removeReason.trim())
+      await saveProposal({ remove_mapping_id: removeId, reason: removeReason.trim() })
       if (!isCurrent()) return
-      setSavedTask({ ...savedTask, plans: savedTask.plans.filter(plan => plan.mapping_id !== removeId) })
-      setRemoveId(''); setRemoveReason(''); setNotice('关联已取消；原关联记录保留用于追溯。'); onChanged()
+      setRemoveId(''); setRemoveReason('')
     } catch (e) { if (isCurrent()) setError(message(e)) }
     finally { busyRef.current = false; if (isCurrent()) setBusy(false) }
   }
@@ -186,6 +217,7 @@ const TaskConfigDialog: React.FC<Props> = ({ projectId, task, edit = false, onCl
       {!validScope && <Alert severity="warning">项目或账号已变化，请关闭后在当前项目重新配置。</Alert>}
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {notice && <Alert severity="success" sx={{ mb: 2 }}>{notice}</Alert>}
+      {change && <Alert severity="info" action={<Button onClick={() => setChange(null)}>取消修订</Button>}>正在修订草稿版本 {change.version}</Alert>}
       {(!savedTask || edit) ? <Stack spacing={2} sx={{ mb: savedTask ? 2 : 0 }}>
         {edit ? <Typography variant="body2">施工位置：{workpoints.find(point => point.id === savedTask?.workpoint_id)?.name || '位置资料未取得'} · 工序 {savedTask?.process_code}</Typography> : <WorkpointPicker workpoints={workpoints} value={workpointId} onChange={setWorkpointId} label="施工位置" leafOnly disabled={busy || loading || !validScope} />}
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
@@ -201,7 +233,7 @@ const TaskConfigDialog: React.FC<Props> = ({ projectId, task, edit = false, onCl
         {edit && <TextField label="本次修改原因" value={reason} onChange={e => setReason(e.target.value)} disabled={busy || !validScope} required inputProps={{ maxLength: 500 }} />}
         <Typography variant="body2" color="text.secondary">未知目标量或单位可留空，数量完成率会显示未知。P6 工时或金额不用于推算实物工程量。</Typography>
         {edit && <Alert severity="info">已有入账的任务不能改换单位。计价变更仅影响后续批准，已批准记录保留当时价格与产值。</Alert>}
-        <Button variant="contained" disabled={busy || loading || !validScope} onClick={edit ? update : create}>{busy ? '保存中…' : edit ? '确认修改任务配置' : '创建施工任务'}</Button>
+        <Button variant="contained" disabled={busy || loading || !validScope || (edit && !workflowReady)} onClick={edit ? update : create}>{busy ? '保存中…' : edit ? '保存量价配置草稿' : '创建施工任务'}</Button>
       </Stack> : <Typography variant="body2" sx={{ mb: 2 }}>{savedTask.process_name || savedTask.process_code} · 工序 {savedTask.process_code} · 单位 {savedTask.unit || '未配置'}</Typography>}
       {savedTask && <Stack spacing={2}>
         {savedTask.plans.length > 0 && <Box>
@@ -211,7 +243,7 @@ const TaskConfigDialog: React.FC<Props> = ({ projectId, task, edit = false, onCl
         {removeId && <Box sx={{ border: '1px solid #E2E8F0', p: 1.5 }}>
           <Typography variant="body2" sx={{ mb: 1 }}>取消 {savedTask.plans.find(plan => plan.mapping_id === removeId)?.task_code} 的当前关联；原记录保留。</Typography>
           <TextField fullWidth label="取消关联原因" value={removeReason} onChange={e => setRemoveReason(e.target.value)} required disabled={busy || !validScope} inputProps={{ maxLength: 500 }} />
-          <Stack direction="row" spacing={1} sx={{ mt: 1 }}><Button disabled={busy || !validScope} onClick={remove}>确认取消关联</Button><Button disabled={busy} onClick={() => { setRemoveId(''); setRemoveReason('') }}>保留关联</Button></Stack>
+          <Stack direction="row" spacing={1} sx={{ mt: 1 }}><Button disabled={busy || !validScope} onClick={remove}>保存取消关联草稿</Button><Button disabled={busy} onClick={() => { setRemoveId(''); setRemoveReason('') }}>保留关联</Button></Stack>
         </Box>}
         <TextField select label="P6 计划批次" value={importId} onChange={e => setImportId(e.target.value)} disabled={busy || loading || !validScope}>
           <MenuItem value="">请选择批次</MenuItem>{imports.map(item => <MenuItem key={item.id} value={item.id}>{item.file_name} · {item.imported_at?.slice(0, 10)}</MenuItem>)}
@@ -221,8 +253,9 @@ const TaskConfigDialog: React.FC<Props> = ({ projectId, task, edit = false, onCl
         </TextField>
         {!loading && !imports.length && <Alert severity="info">当前项目暂无 P6 计划快照。施工任务仍可记录事实，计划偏差保持未配置。</Alert>}
         <TextField label="本任务实绩分配给该作业的比例（%）" type="number" value={ratio} onChange={e => setRatio(e.target.value)} disabled={busy || !validScope} inputProps={{ min: 0.01, max: 100, step: 0.01 }} helperText="明确填写大于0的比例；同批次总分配不能超过100%，由服务端核查。" />
-        <Button variant="contained" disabled={busy || plansLoading || !validScope || !p6TaskId || !ratio.trim()} onClick={associate}>{busy ? '保存中…' : '确认关联'}</Button>
+        <Button variant="contained" disabled={busy || plansLoading || !validScope || !workflowReady || !p6TaskId || !ratio.trim()} onClick={associate}>{busy ? '保存中…' : '保存计划关联草稿'}</Button>
       </Stack>}
+      {savedTask && <ConfigurationChanges key={`${scope}:${savedTask.id}`} taskId={savedTask.id} userId={user?.id || ''} revision={revision} disabled={!validScope || busy} onReady={setWorkflowReady} onEdit={loadProposal} onApplied={() => { onChanged(); onClose() }} />}
     </DialogContent>
     <DialogActions><Button disabled={busy} onClick={onClose}>关闭</Button></DialogActions>
   </Dialog>

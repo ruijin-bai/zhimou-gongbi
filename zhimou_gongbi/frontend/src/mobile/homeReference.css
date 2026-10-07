@@ -1,0 +1,74 @@
+/* Reference homepage: scoped to the existing workbench, without changing routes. */
+.mw-app:has(.mw-home){background:#f0f8ff;color:#0b193e;font-variant-numeric:tabular-nums}
+.mw-app:has(.mw-home) .mw-context p{font-size:13px;line-height:20px;margin-top:2px;color:#5b7298}
+.mw-app:has(.mw-home) .mw-context>div>.mw-generated-icon{width:25px;height:28px;color:#4d76ab}
+.mw-app:has(.mw-home) .mw-context select{background:transparent;font-size:17px;font-weight:650;min-height:36px;height:36px;appearance:none;background-image:url('/assets/mobile-message-icons-v2/down.svg');background-repeat:no-repeat;background-position:right 2px center;background-size:15px;padding-right:23px}
+.mw-home .mw-home-heading h1{font-size:29px;line-height:1.25;font-weight:750;letter-spacing:-.6px}
+.mw-home .mw-home-count{padding:6px 11px;border-radius:18px;background:#dceeff;color:#1477e7;white-space:nowrap;font-size:13px}
+.mw-home .mw-home-count b{font-size:17px;font-weight:700}
+.mw-home .mw-primary-actions .mw-camera-action{background:linear-gradient(120deg,#2495ff,#0878fa);box-shadow:0 6px 16px #087aff1a}
+.mw-home .mw-primary-actions b{font-size:18px;line-height:25px;font-weight:700}
+.mw-home .mw-primary-actions small{font-size:12px;line-height:18px}
+.mh-icon{display:inline-block;flex-shrink:0;width:24px;height:24px;background:currentColor;mask-size:contain;mask-repeat:no-repeat;mask-position:center}
+svg.mh-icon{background:none}
+.mw-home .mw-voice-entry .mv-mic-icon{width:24px;height:27px;color:white!important}
+.mw-home .mw-voice-entry b{font-size:16px;font-weight:650;line-height:24px}
+.mw-home .mw-voice-entry small{font-size:12px;line-height:19px;color:#5b7298}
+.mw-home .mw-voice-entry>.mh-icon{width:16px;height:16px;color:#5279ac}
+.mw-home .mw-queue-strip>.mh-icon{color:#087cff;width:25px;height:25px}
+.mw-home .mw-queue-strip>span:last-child .mh-icon{width:15px;height:15px}
+.mw-home .mw-tasks-heading h2{font-size:22px;line-height:30px;font-weight:700}
+.mw-home .mw-tasks-heading>span{font-size:12px;color:#5b7298}
+.mw-app .mw-home .mw-task-tabs button{flex:1;min-height:44px;padding:5px 3px;font-size:14px;font-weight:500;border-radius:10px;color:#5b7298}
+.mw-home .mw-task-tabs button.selected{background:white;color:#0876f7;font-weight:650;box-shadow:0 2px 6px #427eb210}
+.mw-home .mw-task-tabs button.selected::after{display:none}
+.mw-home .mw-badge{border-radius:7px;padding:2px 7px;font-size:12px;font-weight:550;line-height:20px}
+.mw-home .mw-task-card time{font-size:12px;font-weight:400;color:#5b7298}
+.mw-home .mw-task-card time.red{color:#d52c42}
+.mw-app .mw-home .mw-featured-detail{margin-top:0;gap:11px}
+.mw-home .mw-featured-detail .mw-photo-button img{transform:none;object-position:center}
+.mw-app .mw-home .mw-task-card footer>button{min-height:44px;border-radius:9px;padding:7px 8px;font-size:13px!important}
+.mw-home .mw-task-card footer>.mw-voice-inline{background:#e8f3ff;color:#3878b8}
+.mw-home .mw-task-card footer>.primary-button{background:#087cff;border:0;box-shadow:none}
+.mw-home .mw-task-card footer .mh-icon{width:20px;height:20px}
+.mw-home .mw-voice-inline .mv-mic-icon{width:17px;height:21px;color:#087cff}
+.mw-home .mw-task-body .mh-icon{width:28px;height:31px}
+.mw-home .mw-task-body h2{font-size:15px;font-weight:650;line-height:23px}
+.mw-app .mw-home .mw-task-body>.secondary-button{grid-column:3;grid-row:1;align-self:center;min-height:44px;padding:6px 9px;border-radius:9px;border-color:#99caff;font-size:12px;color:#0876f7}
+.mw-home .mw-task-body .mw-voice-inline{min-height:44px;font-size:12px!important;color:#3878b8}
+.mw-home .mw-view-all{font-size:13px;color:#5b7298;gap:5px}
+.mw-home .mw-view-all .mh-icon{width:14px;height:14px}
+.mw-home button{transition:filter .16s,transform .16s}
+.mw-home button:active{transform:translateY(1px);filter:brightness(.97)}
+@media(max-width:359px){.mw-app:has(.mw-home) .mw-context{margin-left:12px;margin-right:12px;margin-top:66px;padding-left:11px;padding-right:11px}.mw-app:has(.mw-home) .mw-context select{font-size:15px}.mw-app .mw-home{padding-left:12px;padding-right:12px}.mw-home .mw-home-heading h1{font-size:26px}.mw-home .mw-home-heading p{font-size:12px}.mw-app .mw-home .mw-primary-actions button{padding:10px 8px;gap:7px}.mw-home .mw-primary-actions b{font-size:16px}.mw-home .mw-primary-actions small{font-size:11px}.mw-home .mw-primary-actions .mh-icon{width:28px;height:30px}.mw-app .mw-home .mw-task-body{grid-template-columns:36px minmax(0,1fr);gap:5px 8px}.mw-app .mw-home .mw-task-body>.mw-icon-tile{width:36px;height:44px;grid-row:1 / 3}.mw-app .mw-home .mw-task-body>.secondary-button{grid-column:2;grid-row:2;justify-self:end}.mw-home .mw-tasks-heading>span{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.mw-home button{transition:none}}
+
+/* Compact field workflow: preserve readable text and 44px action targets. */
+.mw-app.mw-app:has(.mw-home)::before{height:200px;background:linear-gradient(180deg,transparent 0%,transparent 78%,#f0f8ff 100%),url('/assets/mobile-reference-v1/bridge-header.jpg') center 46%/cover no-repeat}
+.mw-app:has(.mw-home) .mw-context{margin:80px 14px 0;padding:10px 14px 12px;border-radius:17px;background:#ffffffed;box-shadow:0 7px 24px #3574b90d;min-height:64px;margin-top:60px;padding-top:6px;padding-bottom:8px}
+.mw-app .mw-home{padding:16px 14px 2px;padding-top:11px}
+.mw-app .mw-home .mw-home-heading{margin:0 0 12px;gap:8px;align-items:center;margin-bottom:8px}
+.mw-home .mw-home-heading p{font-size:13px;line-height:20px;color:#5b7298;margin-top:2px}
+.mw-app .mw-home .mw-primary-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mw-app .mw-home .mw-primary-actions button{justify-content:flex-start;border:0;border-radius:15px;min-height:62px;padding:8px 10px;gap:8px;box-shadow:0 5px 18px #3c79b708}
+.mw-home .mw-primary-actions span{gap:1px}
+.mw-home .mw-primary-actions .mh-icon{width:29px;height:31px}
+.mw-home .mw-primary-actions .mh-icon-camera{width:32px;height:32px}
+.mw-app .mw-home .mw-voice-entry{min-height:52px;margin:6px 0;padding:5px 10px;gap:10px;border-radius:14px;background:#e0f0ff;border:1px solid #ffffffb0;box-shadow:none}
+.mw-app .mw-home .mw-voice-entry .mw-icon-tile{width:36px;height:36px;border-radius:50%;background:#087cff!important;box-shadow:0 0 0 3px #cbe7ff}
+.mw-app .mw-home .mw-queue-strip{min-height:44px!important;border-radius:12px;background:#dceeff;padding:7px 12px;margin:0;font-size:14px;padding-top:4px;padding-bottom:4px}
+.mw-app .mw-home .mw-tasks-heading{margin:17px 0 8px;gap:8px;align-items:center;margin-top:11px;margin-bottom:5px}
+.mw-app .mw-home .mw-task-tabs{padding:0;margin-bottom:6px;background:#e0edf9;border-radius:9px;gap:3px;min-height:36px;height:36px}
+.mw-app .mw-home .mw-task-tabs button,.mw-app .mw-home .mw-task-tabs button.selected{min-height:36px;height:36px;padding:0 3px;line-height:20px;border-radius:8px}
+.mw-app .mw-home .mw-task-list{gap:6px}
+.mw-app .mw-home .mw-task-card{padding:8px 10px;border:0;border-radius:16px;background:#fff;box-shadow:0 5px 18px #3574b907}
+.mw-home .mw-task-card>header{margin-bottom:4px}
+.mw-home .mw-task-card.featured h2{font-size:17px;line-height:25px;margin-bottom:4px}
+.mw-app .mw-home .mw-featured-detail .mw-photo-button{width:82px;height:60px;border-radius:9px}
+.mw-home .mw-featured-detail p{font-size:13px;line-height:21px;color:#5b7298}
+.mw-app .mw-home .mw-task-card footer{margin-top:5px;padding-top:0;gap:6px}
+.mw-app .mw-home .mw-task-body{grid-template-columns:44px minmax(0,1fr) auto;gap:7px;align-items:center}
+.mw-app .mw-home .mw-task-body>.mw-icon-tile{width:40px;height:44px;border-radius:10px;background:#eaf4ff;grid-row:1;margin:0;color:#087cff}
+.mw-home .mw-task-body p{font-size:12px;line-height:20px;color:#5b7298;margin-top:1px}
+.mw-app .mw-home .mw-view-all{margin-top:0;padding-top:0;padding-bottom:0}
+@media(max-width:359px){.mw-app:has(.mw-home) .mw-context{margin-top:52px}.mw-app .mw-home .mw-task-body{grid-template-columns:36px minmax(0,1fr);gap:3px 7px}.mw-app .mw-home .mw-task-body>.mw-icon-tile{width:36px}.mw-app .mw-home .mw-primary-actions button{padding:7px;gap:6px}}

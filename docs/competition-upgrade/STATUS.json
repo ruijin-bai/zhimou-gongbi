@@ -1,5 +1,72 @@
 {
   "schema_version": 2,
+  "formal_acceptance_strengthening_20261007": {
+    "status": "partial_verified",
+    "auth": "real login/JWT with isolated synthetic accounts, no auth dependency override in two report periods and AI retry case",
+    "backend_fixed_passed": 129,
+    "mobile_real_http_checks_passed": 7,
+    "pg_config_concurrency_cases_added": 6,
+    "pg_config_concurrency_verified": false,
+    "pg_blocker": "Docker/PostgreSQL executables unavailable on current host",
+    "unverified": [
+      "physical device permissions",
+      "live model failure/retry",
+      "real authorized business pilot"
+    ],
+    "evidence": ".runtime/formal-acceptance-20261007/result.json",
+    "followup_entry": "tools/formal-acceptance/README.md",
+    "original_business_database_changed": false
+  },
+  "fixed_gate_expansion_20261007": {
+    "status": "verified_locally",
+    "backend_files": 15,
+    "backend_passed": 129,
+    "backend_skipped": 0,
+    "browser_groups_passed": 13,
+    "frontend_unit_passed": 155,
+    "gate_self_tests_passed": 9,
+    "completeness": "every mandatory backend file must execute; missing/skipped/failed/invalid JUnit rejects",
+    "receipt": ".runtime/regression-gate/20261006T220810Z-98caa650/result.json",
+    "limits": "isolated synthetic tests; remote CI/protection unchanged; real model/hardware/PG not accepted"
+  },
+  "local_preview_runtime_alignment_20261007": {
+    "status": "aligned_and_verified",
+    "scope": "owned local-preview SQLite backend8001 and frontend3000 only",
+    "schema": "3 empty configuration tables and nullable recognition_jobs.automation_reference added",
+    "preservation": "43 existing tables old-column row digests unchanged before/after restart; integrity ok",
+    "receipt": ".runtime/runtime-align-20261006T220022Z-2abc3124/result.json",
+    "restart_receipt": ".runtime/runtime-align-20261006T220022Z-2abc3124/after-restart.json",
+    "validation": "5 isolated backend cases; frontend155/build/8 browser groups; runtime new routes and proxy401/health200",
+    "gate": ".runtime/regression-gate/20261006T220152Z-70606a24/result.json",
+    "limits": "original business DB/PG unchanged; no real configuration approval, model call or production deployment"
+  },
+  "migration_transfer_guard_fix_20261007": {
+    "status": "code_and_isolated_sqlite_verified",
+    "migration_head": "049_ai_automation_policies",
+    "changes": "head/chain and UUID inventory synchronized; three configuration tables included; baseline parent-first ordering and target-head preflight",
+    "backend_full": {
+      "passed": 1886,
+      "failed": 0,
+      "skipped": 64,
+      "deselected": 9
+    },
+    "evidence": ".runtime/migration-guard-fix-20261007/full.xml",
+    "limits": "original DB and runtime unchanged; online PG upgrade, transfer and concurrency unverified"
+  },
+  "system_recheck_latest_20261007": {
+    "status": "partial_pass",
+    "fixed_gate_receipt": ".runtime/regression-gate/20261006T213757Z-e623d36a/result.json",
+    "backend_full": {
+      "passed": 1879,
+      "failed": 5,
+      "skipped": 64,
+      "deselected": 9
+    },
+    "backend_evidence": ".runtime/system-recheck-20261007/backend.log",
+    "runtime": "liveness/readiness 200; new configuration routes absent from running OpenAPI",
+    "mobile_full": "reused same-day 27 pass/3 fail report; not rerun in this check",
+    "business_source_or_database_changed": false
+  },
   "updated_at": "2026-10-03",
   "phase": "competition_product_deepening",
   "current_task": "Codex共享源码与精简文档已验收；最新defcd96真实交融provider合成多图受理已恢复。完整真实业务链、工程准确率、成效及交付待验证。",
@@ -7,7 +74,7 @@
   "next_action": "队友提供GitHub用户名后邀请；按明确授权另验正式App真实模型业务链。真实资料、工程准确率、实测成效和参赛材料继续后置。",
   "controller_role": "Codex直接实施；每个工作副本一个写入者",
   "worker_role": "none (direct implementation)",
-  "migration_head": "046_measure_decisions (owned isolated PG verified; original business DB unchanged at recorded 036)",
+  "migration_head": "054_scene_records",
   "local_runtime_frontend": "b8569600a1919d6733604dd8730342ee7d1f4ca4",
   "local_runtime_backend": "8d924fbff917cfdd6552b916f9cca1d1104f2cf3",
   "task_states": {
@@ -463,5 +530,1797 @@
     "validation": "149 tests, TypeScript, architecture, production build and 50 chunks passed. GET-only four-route computed styles at 1457/1152/390: matching titles, 264px desktop sidebars, no horizontal overflow. Screenshots reviewed.",
     "business_data_mutated": false,
     "published": false
+  },
+  "local_mobile_five_navigation": {
+    "date": "2026-10-06",
+    "status": "accepted_local",
+    "scope": "mobile navigation and uploaded project image feed only",
+    "navigation": [
+      "首页",
+      "现场圈",
+      "采集",
+      "问题",
+      "我的"
+    ],
+    "validation": "149 unit tests; architecture, TypeScript, production build and 50 chunk checks; capture 7, workbench/feed 11, issue 4, voice 2 browser groups; synthetic real feed pagination, owner query, missing workpoint and cross-project rejection; six widths and screenshots; diff range checked",
+    "evidence": "zhimou_gongbi/frontend/output/mobile-workbench/circle-390.png",
+    "limits": "Existing workflows preserved. No business database writes, social publishing, invented issue associations or deployment. Hardware acceptance pending."
+  },
+  "local_mobile_home_app_polish": {
+    "date": "2026-10-06",
+    "status": "accepted_local",
+    "scope": "MobileWorkbench home content, home-scoped CSS and existing browser expectations",
+    "validation": "149 units, architecture, TypeScript, production build and 50 chunks; six widths; workbench 11, capture 7, issues 4 and synthetic voice 2 groups; screenshot and diff verified",
+    "evidence": "zhimou_gongbi/frontend/output/mobile-workbench/visual-97-home.png",
+    "limits": "Preserves business workflows and desktop styles. No business writes or publishing. Real hardware acceptance pending."
+  },
+  "local_mobile_reference_assets": {
+    "date": "2026-10-06",
+    "status": "accepted_local",
+    "scope": "Mobile header/home/icon CSS and generated versioned assets only",
+    "assets": "zhimou_gongbi/frontend/public/assets/mobile-reference-v1",
+    "method": "Built-in imagegen; original logo visual reference, decorative bridge photo, two transparent icon sheets; production packaging and CSS alpha masks",
+    "validation": "149 unit tests, architecture, TypeScript, build and 50 chunks; six widths, workbench 12, capture 7, issues 4 and voice 2 browser groups; screenshot and diff checked",
+    "limits": "Generated decorations excluded from business evidence. Existing workflows and desktop preserved; no writes or deployment. Hardware acceptance pending."
+  },
+  "local_mobile_reference_97_polish": {
+    "date": "2026-10-06",
+    "status": "accepted_local",
+    "scope": "mobile CSS and existing visual expectations",
+    "validation": "149 units, architecture, types, build/50 chunks; six widths, workbench 12/capture 7/issues 4/voice 2; screenshot and diff",
+    "limits": "97 subjective target; existing imagegen assets/workflows preserved, no business writes or deployment"
+  },
+  "local_mobile_home_browser_spacing": {
+    "date": "2026-10-06",
+    "status": "accepted_local",
+    "scope": "home scoped CSS only",
+    "validation": "149 tests, full build/50 chunks; actual dev browser 12 groups and six widths; screenshot/diff",
+    "change": "Move compact project card below bridge subject; reduce surplus footer padding by 30px while preserving fixed nav clearance"
+  },
+  "local_safety_shared_frame": {
+    "date": "2026-10-06",
+    "scope": "SafetyWorkbench.tsx/css shared heading, tabs and five-step workflow; content and state guards preserved",
+    "validation": "Four widths and three tabs stable rectangles, no overflow; 149 tests and full build/50 chunks passed; screenshot and scoped diff reviewed.",
+    "published": false,
+    "placement": "Workflow moved inside shared heading at lower right, above tabs; responsive normal flow"
+  },
+  "local_compact_desktop_shell": {
+    "date": "2026-10-06",
+    "scope": "Shared desktop sidebar 240px, navigation typography/icons and 26px page headings",
+    "validation": "Four routes at three widths passed visual/computed-style checks; 149 tests passed. Full build blocked by out-of-scope mobile/MobileCircle.tsx missing MobileCircleMoments module.",
+    "published": false
+  },
+  "local_mobile_circle_moments": {
+    "date": "2026-10-06",
+    "status": "accepted_local_visual_and_demo",
+    "scope": "Mobile header/circle/demo, scoped CSS, generated assets and browser tests",
+    "reference": "exec-79191d5c-cd35-427c-893c-15e977118844.png",
+    "assets": "zhimou_gongbi/frontend/public/assets/mobile-circle-v1",
+    "validation": "149 unit tests; architecture, TypeScript, Vite build; final built preview home 12, capture 7, issues 4, voice 2; moments six widths, likes/comments/reply/delete/reload/photos/share/project isolation; authenticated feed scope regression; diff/screenshot",
+    "limits": "Interactions are explicit local demo only. Real entry reads authenticated images; real social API not implemented. No business database writes, automatic publishing or deployment. Existing unrelated desktop changes preserved."
+  },
+  "local_mobile_capture_latest_reference": {
+    "date": "2026-10-06",
+    "status": "accepted_local",
+    "scope": "Capture component/CSS and demo sample image selection only",
+    "validation": "149 tests, architecture, types, production build; final preview capture7/home12/issues4/voice2/moments; ordinary capture source/save/guidance and fixed dock geometry; screenshots and six widths",
+    "evidence": "zhimou_gongbi/frontend/output/mobile-capture/ordinary-reference-97.png",
+    "limits": "97 subjective visual goal; existing imagegen assets reused, original records and workflows preserved; no business writes/deployment; hardware acceptance pending"
+  },
+  "local_mobile_capture_spacing_correction": {
+    "date": "2026-10-06",
+    "status": "accepted_local",
+    "scope": "Capture CSS and upload icon only",
+    "change": "Remove 82px repeated footer reservation, fix icon flex specificity, align generated camera/mic/upload/nav icons and voice chevron",
+    "validation": "149 tests/full build; final Vite; seven capture groups including six widths; ordinary source/save/guidance and dock geometry; screenshot/diff",
+    "limits": "Business workflows preserved, no database writes or deployment"
+  },
+  "local_mobile_capture_icon_v2": {
+    "date": "2026-10-06",
+    "status": "accepted_local",
+    "scope": "capture CSS and five regenerated icon assets only",
+    "assets": "zhimou_gongbi/frontend/public/assets/mobile-capture-icons-v2",
+    "validation": "Vite build, capture7 including six widths, ordinary capture geometry, screenshot and diff",
+    "limits": "Other page icons and business workflows preserved; no writes/deployment"
+  },
+  "local_mobile_personal_issues_visual": {
+    "status": "accepted_local_visual",
+    "date": "2026-10-06",
+    "scope": "MobileIssueList/MobileIssueWorkbench/MobileDemoApp/MobileApp/workbench.css",
+    "validation": [
+      "149 unit tests",
+      "architecture/type/build/50 chunks",
+      "six viewport widths and filter/detail return",
+      "4 intercepted canonical issue transitions"
+    ],
+    "limitations": [
+      "demo uses existing sample issues only",
+      "no backend or closure rule changes",
+      "no production writes or deployment"
+    ]
+  },
+  "local_mobile_personal_issues_97_polish": {
+    "date": "2026-10-06",
+    "status": "accepted_local_visual",
+    "scope": "MobileIssueList, demo next-step text, issue-only CSS",
+    "verification": [
+      "149 unit tests",
+      "architecture/types/build",
+      "six-width screenshot and interaction check",
+      "4 intercepted issue workflow checks"
+    ],
+    "limitations": [
+      "97 is a subjective target, not measured",
+      "existing demo issues/counts preserved",
+      "no backend rule changes or business writes"
+    ]
+  },
+  "local_mobile_personal_issues_final_polish": {
+    "date": "2026-10-06",
+    "status": "accepted_local_visual_and_interaction",
+    "scope": "MobileIssueList, caller scope keys, issue CSS",
+    "validation": [
+      "149 unit tests and complete build / 50 chunks",
+      "six widths and original issue entry",
+      "four canonical mocked transitions",
+      "filter/detail return, empty recovery, reload tab, project isolation"
+    ],
+    "limits": [
+      "subjective visual assessment only",
+      "existing issues and backend semantics preserved",
+      "no deployment or business database writes"
+    ]
+  },
+  "local_template_promotion": {
+    "date": "2026-10-06",
+    "scope": "TemplatePromotion.tsx/css and ConfigurationCenter integration only",
+    "validation": "149 unit tests; architecture, TypeScript, Vite and 50 chunks; four-width GET-only browser verifies filters, gates, trial, application persistence, withdrawal, copy and dirty navigation; screenshot and scoped diff reviewed.",
+    "limits": "Fixed demo templates/mappings; local project-scoped persistence. Real source extraction, approvals, deployment and upgrade detection pending; no business writes or push.",
+    "published": false,
+    "visual_refinement": "Dedicated line SVG icons, 56px summary circles, 27% template list, table and workflow spacing, bright blue primary buttons; four-width interaction regression and 149 tests/full build passed.",
+    "final_visual_pass": "97 subjective target: search and summary affordances, compact library cards, status outlines, stronger typography, long workflow connectors and aligned footer. Four widths/interactions, 149 tests, full build/50 chunks and screenshot review passed; not a measured score."
+  },
+  "local_mobile_profile_reference": {
+    "date": "2026-10-06",
+    "status": "accepted_local_visual_and_interaction",
+    "scope": "MobileProfilePage/MobileApp/MobileDemoApp/Circle mine entry/profile CSS and tests",
+    "validation": [
+      "149 unit tests, architecture, types, full build, final Vite / 50 chunks",
+      "six widths and demo profile navigation/draft/role/exit without API",
+      "synthetic formal identity/own images/read-only role/logout zero server writes",
+      "workbench 12, issue transitions 4, circle moments regression",
+      "screenshot and scope diff review"
+    ],
+    "limits": [
+      "reuse generated sample avatar for demo only",
+      "full draft count, push settings and Wi-Fi toggle not connected; explicit UI explanation",
+      "no business writes or deployment; real device checks pending"
+    ]
+  },
+  "local_mobile_profile_icon_layout_polish": {
+    "date": "2026-10-06",
+    "status": "accepted_local_visual",
+    "scope": "ProfileIcon, MobileProfilePage, personal CSS, versioned avatar/icons and screenshot test",
+    "validation": [
+      "149 units / architecture / types / full build / 50 chunks",
+      "six widths and personal-center interactions",
+      "synthetic formal identity / own feed / read-only role / confirmed exit",
+      "screenshot and scoped diff"
+    ],
+    "assets": "public/assets/mobile-profile-v2",
+    "limits": [
+      "fictional avatar demo-only",
+      "shared navigation/other pages preserved except scoped profile selection",
+      "no business writes or deployment"
+    ]
+  },
+  "local_mobile_profile_97_finish": {
+    "date": "2026-10-06",
+    "status": "accepted_local_visual",
+    "scope": "personal-center CSS only",
+    "validation": [
+      "149 unit tests, architecture, types, full build / 50 chunks",
+      "demo/formal profile interaction suites",
+      "six-width touch areas, icon sizing, avatar load and footer/nav clearance",
+      "screenshot and scoped diff"
+    ],
+    "limits": [
+      "97 subjective target only",
+      "existing data/assets/authorization/workflows preserved",
+      "no writes or deployment"
+    ]
+  },
+  "local_mobile_profile_header_background": {
+    "date": "2026-10-06",
+    "status": "accepted_local_visual",
+    "scope": "profile CSS and versioned imagegen decorative header",
+    "validation": [
+      "six widths and profile interactions",
+      "footer clearance checks",
+      "Vite build and screenshot review"
+    ],
+    "limits": [
+      "decorative fictional image only; not business evidence",
+      "no business writes or deployment"
+    ]
+  },
+  "local_mobile_rectification_detail": {
+    "date": "2026-10-06",
+    "status": "accepted_local_visual_and_synthetic_flow",
+    "scope": "shared mobile detail, isolated CSS, demo/formal callers and browser tests",
+    "validation": [
+      "149 unit baseline and architecture/build",
+      "final TypeScript and Vite build",
+      "12 workbench, 7 capture, 4 canonical synthetic flow checks",
+      "six widths, overflow/dock geometry, screenshot review"
+    ],
+    "limits": [
+      "97 is subjective visual target",
+      "single primary evidence follows existing API",
+      "manual confirmation and independent review retained",
+      "no business writes or deployment"
+    ]
+  },
+  "local_mobile_rectification_detail_refinement": {
+    "date": "2026-10-06",
+    "status": "accepted_local_visual",
+    "scope": "detail-only vector icons, colors, image layout and original evidence visibility",
+    "validation": [
+      "TypeScript and Vite build",
+      "12 workbench and 4 synthetic issue checks",
+      "six widths, dock clearance and screenshot review"
+    ],
+    "limits": [
+      "subjective visual target",
+      "existing example images; authenticated real evidence unchanged",
+      "no business writes or deployment"
+    ]
+  },
+  "local_remove_more_navigation": {
+    "date": "2026-10-06",
+    "scope": "SideNav only: remove More features disclosure and unused rendering/imports; preserve routes and primary navigation",
+    "validation": "TypeScript and GET-only navigation browser verification passed; scoped diff check passed",
+    "published": false
+  },
+  "local_mobile_handling_records": {
+    "date": "2026-10-06",
+    "status": "accepted_local_visual_and_synthetic",
+    "scope": "records page, live read adapter, profile entry and isolated CSS",
+    "validation": [
+      "TypeScript/Vite build",
+      "12 workbench and 4 canonical issue checks",
+      "six widths/search/status/original detail",
+      "synthetic formal actor/project isolation; zero writes"
+    ],
+    "limits": [
+      "97 subjective target",
+      "unknown times explicit; sample-only extra cards readonly",
+      "history read per issue; large-project performance not measured",
+      "no business writes/deployment"
+    ]
+  },
+  "local_mobile_project_team": {
+    "date": "2026-10-06",
+    "status": "accepted_local_visual_and_synthetic",
+    "scope": "shared project/team page, profile entry and isolated CSS",
+    "validation": [
+      "TypeScript/Vite build and scoped diff",
+      "12 workbench regression checks",
+      "six widths/contact/visible workpoints/capture/draft project guard",
+      "formal synthetic permission projects and explicit missing assignment; zero writes"
+    ],
+    "limits": [
+      "97 subjective target",
+      "formal team/contacts/assigned range unavailable, honest empty states",
+      "existing issue entry without claiming workpoint filtering",
+      "no business writes or deployment"
+    ]
+  },
+  "local_mobile_device_permissions": {
+    "date": "2026-10-07",
+    "status": "accepted_local_visual_and_targeted_synthetic",
+    "scope": "device page, profile entry, isolated CSS",
+    "validation": [
+      "TypeScript/Vite build/scoped diff",
+      "six widths/voice preview/demo no permissions/help/queue",
+      "formal synthetic click-only geolocation and denied recovery; zero writes"
+    ],
+    "remaining": [
+      "whole workbench regression timeout at existing issue-list locator line24",
+      "no standalone permission or mic device probe; state remains unknown"
+    ],
+    "limits": [
+      "no automatic permissions on entry",
+      "test results do not change business data",
+      "no business writes/deployment"
+    ]
+  },
+  "local_mobile_device_layout_refinement": {
+    "date": "2026-10-07",
+    "status": "accepted_local_visual",
+    "scope": "device CSS and existing geometry test",
+    "validation": [
+      "six widths and end-of-page navigation clearance",
+      "device interactions and formal synthetic denied geolocation",
+      "Vite build and screenshot review"
+    ],
+    "limits": [
+      "90 subjective target",
+      "existing full workbench regression locator remains unresolved",
+      "no business writes or deployment"
+    ]
+  },
+  "local_mobile_device_spacing_font": {
+    "date": "2026-10-07",
+    "status": "accepted_local_visual",
+    "scope": "device CSS only",
+    "validation": [
+      "six widths/dock clearance and screenshot",
+      "device demo/formal synthetic checks",
+      "Vite build"
+    ],
+    "limits": [
+      "no business writes",
+      "existing full workbench regression limitation retained"
+    ]
+  },
+  "local_system_reinforcement": {
+    "date": "2026-10-07",
+    "status": "in_progress",
+    "objective": "按系统走查建议顺序补强真实闭环、功能边界、进度AI、配置生效、回归与统一体验",
+    "current_step": "报告中心真实入口及预警固定上下文回查已补强；全链路仍未完成",
+    "implemented": [
+      "三个真实报告周期并列；模拟入口保留所选周期",
+      "复用生成/保存/来源核验/提交/修订/导出服务；项目与岗位门禁",
+      "未保存及在途操作保护；分项日报过滤；来源回查保留报告中心上下文"
+    ],
+    "validation": [
+      "reportCenterLive synthetic transport passed: four widths, generation/save/submit, dirty guard, source rejection, readonly, retry, project and role isolation",
+      "existing report-center demo regression passed",
+      "56 isolated backend fact-ledger/report-source/revision tests passed",
+      "final build passed: 151 unit tests, TypeScript, Vite and 52 acyclic chunks"
+    ],
+    "remaining": [
+      "上传至批准实绩、进度预警及证据归档的跨模块闭环完整验收",
+      "统一模拟/业务服务/本机草稿/待接入边界",
+      "真实进度与AI接口、新格式适配",
+      "配置服务端版本、审批及跨用户生效",
+      "移动旧脚本同步及异常链路回归",
+      "公共样式、错误恢复及后端警告治理"
+    ],
+    "limits": [
+      "本轮浏览器接口全部拦截；后端测试独立内存/临时库",
+      "未调用真实模型、修改现有业务数据、推送或部署",
+      "不把局部验收标为完整目标完成"
+    ]
+  },
+  "local_mobile_device_help_icons": {
+    "date": "2026-10-07",
+    "status": "accepted_local",
+    "scope": "device help SVGs and disclosure CSS",
+    "validation": [
+      "six widths and device interactions",
+      "TypeScript"
+    ],
+    "limits": [
+      "no business writes"
+    ]
+  },
+  "local_mobile_notification_settings": {
+    "date": "2026-10-07",
+    "status": "accepted_local_visual_and_synthetic",
+    "scope": "shared settings page, profile entry and CSS",
+    "validation": [
+      "six widths/dock clearance/screenshot",
+      "demo persisted preference and quota rollback",
+      "formal read-only and no notification permissions/writes",
+      "TypeScript/Vite build and diff check"
+    ],
+    "limits": [
+      "preferences demo-only; formal interface unconnected",
+      "push and quiet hours not active",
+      "existing full workbench regression locator remains",
+      "no business writes/deployment"
+    ]
+  },
+  "local_warning_evidence_handoff": {
+    "date": "2026-10-07",
+    "status": "accepted_local_scoped",
+    "scope": "预警回查计划/任务实绩与返回原预警；跨项目拦截",
+    "implemented": [
+      "固定原计划批次、内部作业、项目及双截点；冲突或缺失禁止默认跳最新",
+      "证据回查仅原work_task_ids，不扩大至整个分项",
+      "从列表打开预警后回查/整改保留warning_id与项目",
+      "预警和P6入口拒绝跨项目替代读取"
+    ],
+    "validation": [
+      "153 frontend unit tests, TypeScript, Vite, 52 acyclic chunks passed",
+      "warningEvidenceFlow GET-only browser passed: exact microsecond cutoff/task query, roundtrip, incomplete and cross-project guards",
+      "21 isolated backend warning/issue-closure tests passed; 3 skipped",
+      "scoped diff check passed"
+    ],
+    "limits": [
+      "未完成全部真实跨模块闭环验收",
+      "未调用真实模型、业务写入或部署推送",
+      "来源缺失的旧预警需要补核原计划关联；不伪造当前依据"
+    ]
+  },
+  "local_mobile_notifications_visual_refinement": {
+    "date": "2026-10-07",
+    "status": "accepted_local_visual",
+    "scope": "notification SVG and CSS only",
+    "validation": [
+      "six widths/footer/screenshot",
+      "demo/formal targeted interactions",
+      "TypeScript/Vite"
+    ],
+    "limits": [
+      "97 subjective target",
+      "formal preferences/push remain unconnected",
+      "no business writes/deployment"
+    ]
+  },
+  "local_mobile_notifications_compact": {
+    "date": "2026-10-07",
+    "status": "accepted_local",
+    "scope": "notification CSS spacing only",
+    "validation": [
+      "six widths/footer and existing interactions"
+    ],
+    "limits": [
+      "no business changes"
+    ]
+  },
+  "local_evidence_package_scope": {
+    "date": "2026-10-07",
+    "status": "accepted_local",
+    "scope": "approved-record evidence export filter parity, manifest missing/hash checks and download guards",
+    "validation": [
+      "155 frontend unit tests; TypeScript; Vite; 52 chunks no cycles",
+      "33 isolated backend tests",
+      "GET-only intercepted browser: scope/cutoff, stale filter download discarded, JSON response blocked",
+      "scoped diff review/check"
+    ],
+    "limits": [
+      "current record copies are not frozen report snapshots",
+      "cutoff filters publication time; does not reconstruct historical body",
+      "full real business chain not yet accepted; no business DB writes/push/deployment"
+    ]
+  },
+  "local_approved_export_http_chain": {
+    "date": "2026-10-07",
+    "status": "accepted_local",
+    "scope": "actual HTTP routes with isolated SQLite/new session per request: upload, submit, approve, ledger, evidence export, approval correction",
+    "validation": [
+      "10 tests passed",
+      "draft and pending excluded; approval includes 10m3/25 priced amount; byte hashes match",
+      "publication cutoff parity; correction removes current approved records",
+      "cross-project 403; invalid scope/cutoff/date 422",
+      "scoped diff checked"
+    ],
+    "limits": [
+      "synthetic data only; not real business acceptance or PostgreSQL concurrency",
+      "tests and current-state docs only; no production code, business DB writes, push or deployment"
+    ]
+  },
+  "local_progress_demo_boundary": {
+    "date": "2026-10-07",
+    "status": "accepted_local",
+    "scope": "progress demo first-screen boundary, local-save action labels and formal entry",
+    "validation": [
+      "155 frontend unit tests; type/build; 52 chunks",
+      "intercepted browser three widths, local persistence after reload, formal entry and zero demo business writes",
+      "scoped diff check"
+    ],
+    "limits": [
+      "progress page only; system-wide boundary work remains",
+      "AI not connected; no business data changes or publication"
+    ]
+  },
+  "local_mobile_help_page": {
+    "date": "2026-10-07",
+    "status": "accepted_local_visual_and_synthetic",
+    "scope": "help page/CSS/profile entry",
+    "validation": [
+      "TypeScript/Vite",
+      "six widths/footer/synonym search/empty recovery/state restore/entry navigation",
+      "formal synthetic original device link/zero writes"
+    ],
+    "limits": [
+      "offline reading after page loaded only",
+      "fixed reviewed help; no AI service",
+      "no automatic business operations",
+      "existing full workbench regression locator remains"
+    ]
+  },
+  "local_evidence_demo_boundary": {
+    "date": "2026-10-07",
+    "status": "accepted_local",
+    "scope": "evidence library demo boundary and session-only draft labels; formal ledger entry",
+    "validation": [
+      "155 unit tests; TypeScript/Vite; 52 chunks",
+      "three browser widths; draft resets on reload; incomplete freeze disabled",
+      "demo zero writes/downloads; formal ledger entry",
+      "scoped diff checked"
+    ],
+    "limits": [
+      "page scope only; system boundary work remains",
+      "no business database changes or publication"
+    ]
+  },
+  "local_report_demo_boundary": {
+    "date": "2026-10-07",
+    "status": "accepted_local",
+    "scope": "daily/weekly/monthly demo local-save boundary and truthful validation label",
+    "validation": [
+      "155 unit tests; type/build; 52 chunks",
+      "three report kinds edit/save/reload; zero writes; three widths",
+      "scoped diff and React review"
+    ],
+    "limits": [
+      "demo reports only; formal business unchanged",
+      "no production data writes or publication"
+    ]
+  },
+  "local_mobile_account_sheet": {
+    "date": "2026-10-07",
+    "status": "accepted_local_visual_and_synthetic",
+    "scope": "profile identity and isolated sheet CSS; username caller",
+    "validation": [
+      "six widths/bottom alignment/close/Escape/role/team",
+      "formal synthetic role read-only and zero writes",
+      "TypeScript/Vite screenshot"
+    ],
+    "limits": [
+      "demo role selector only",
+      "unknown formal units/team explicit",
+      "no business writes/deployment"
+    ]
+  },
+  "local_field_safety_demo_boundary": {
+    "date": "2026-10-07",
+    "status": "accepted_local",
+    "scope": "perception and safety common demo boundary; local-save and simulated transition labels",
+    "validation": [
+      "155 unit tests; type/build; 52 chunks",
+      "two workspaces/six tabs; save actions; three widths; zero business writes",
+      "scoped diff review"
+    ],
+    "limits": [
+      "formal business flows unchanged",
+      "not full system acceptance; no deployment"
+    ]
+  },
+  "local_configuration_demo_boundary": {
+    "date": "2026-10-07",
+    "status": "accepted_local",
+    "scope": "configuration common activation boundary and session/local save labels",
+    "validation": [
+      "155 unit tests; type/build; 52 chunks",
+      "seven categories; save actions; three widths; zero server writes",
+      "scoped diff checked"
+    ],
+    "limits": [
+      "no server publication integration",
+      "no business data changes or deployment"
+    ]
+  },
+  "local_configuration_live_audit": {
+    "date": "2026-10-07",
+    "status": "verified_backend_frontend_build_blocked",
+    "scope": "existing task/dictionary/source governance and model configuration activation wording",
+    "validation": [
+      "46 isolated backend tests passed; one existing deprecation warning",
+      "155 frontend unit tests passed",
+      "scoped wording diff checked"
+    ],
+    "limits": [
+      "build blocked by concurrent MobileApp.tsx:126 TS6133 recognitionLabel; untouched",
+      "model live connectivity not tested; no secrets or business writes",
+      "unified configuration draft/approval/publication not integrated"
+    ]
+  },
+  "local_mobile_upload_records": {
+    "date": "2026-10-07",
+    "status": "accepted_local_visual_and_synthetic",
+    "scope": [
+      "MobileUploadRecords.tsx",
+      "uploadRecords.css",
+      "MobileApp.tsx recent integration",
+      "MobileDemoApp.tsx recent integration"
+    ],
+    "verified": [
+      "six viewport widths without overflow",
+      "demo search/category/photo/detail/diary/capture",
+      "synthetic formal own uploader/project and zero writes",
+      "155 unit tests, TypeScript, Vite, 52 chunk cycle check",
+      "390 screenshot review",
+      "date headings/counts/icons and updated interactions, TypeScript/Vite, screenshot"
+    ],
+    "limits": [
+      "formal only recent 20 records",
+      "formal category and usage unavailable explicitly unknown",
+      "no real business write or whole workbench regression claim",
+      "two fixed demo dates explicitly illustrative; formal dates unchanged"
+    ],
+    "date_groups": "today/yesterday/earlier by local calendar, unknown separated",
+    "icons": "scoped SVG filter/sort/calendar/clock/link"
+  },
+  "local_system_recheck_20261007": {
+    "date": "2026-10-07",
+    "status": "partial_verified_not_full_system_acceptance",
+    "validation": [
+      "155 frontend units/type/Vite/52 chunks passed",
+      "8 desktop intercepted browser suites passed",
+      "118 isolated backend passed; 3 skipped; 1 warning",
+      "localhost3000/liveness/readiness HTTP200"
+    ],
+    "failures": [
+      "mobileWorkbench: enter rectification locator timeout",
+      "mobileDailyLog: upload records locator timeout"
+    ],
+    "limits": [
+      "no real business chain acceptance or external model verification",
+      "not full backend suite or PostgreSQL concurrency rerun",
+      "no business code changes/data writes/deployment"
+    ],
+    "evidence_root": ".runtime/local-preview",
+    "priority": [
+      "resolve mobile navigation/tests",
+      "real multi-role isolated full chain",
+      "server configuration version/approval/publication",
+      "progress diagnosis and input-format adapters"
+    ]
+  },
+  "local_mobile_regression_blockers_fixed": {
+    "date": "2026-10-07",
+    "status": "accepted_local_synthetic",
+    "scope": "stable profile action names; current diary navigation tests; demo saved-capture project-switch guard",
+    "validation": [
+      "workbench 13 scenarios incl cross-project capture restore",
+      "daily logs 12 scenarios; capture 7; issues 4",
+      "155 unit tests; TypeScript/Vite; 52 chunks",
+      "scoped edits reviewed; concurrent work retained"
+    ],
+    "limits": [
+      "intercepted API/demo browser tests only",
+      "no production business writes or publication",
+      "transient concurrent MobileDrafts syntax failure gone at final build; file untouched"
+    ]
+  },
+  "local_mobile_drafts": {
+    "date": "2026-10-07",
+    "status": "accepted_local_visual_and_synthetic",
+    "scope": [
+      "MobileDrafts.tsx",
+      "drafts.css",
+      "MobileProfilePage.tsx drafts entry",
+      "MobileDemoApp.tsx drafts",
+      "MobileApp.tsx drafts",
+      "MobileDailyLog.tsx taskId resume"
+    ],
+    "verified": [
+      "six widths and screenshot",
+      "search/category/capture resume",
+      "delete cancel/confirm and reload",
+      "synthetic formal scoped diary resume and local deletion with zero business writes",
+      "155 unit tests, TypeScript, Vite, 52 chunk check"
+    ],
+    "limits": [
+      "no fake three demo rows",
+      "unknown saved date labelled",
+      "formal rectification remains original issue workflow",
+      "local diary status subject to server verification",
+      "existing whole workbench locator limitation remains"
+    ]
+  },
+  "local_fixed_regression_gate": {
+    "last_playwright_receipt": ".runtime/regression-gate/20261006T213155Z-24bfa153/result.json",
+    "last_playwright_result": "8 of 8 intercepted browser groups passed; frontend build and 155 unit tests passed; no backend regression rerun or business API writes",
+    "date": "2026-10-07",
+    "status": "implemented_local_verified_ci_not_pushed",
+    "scope": [
+      "fixed 12-file backend suite",
+      "8 intercepted browser regression groups",
+      "isolated SQLite/uploads and empty model keys",
+      "owned temporary preview server",
+      "fail-closed status and versioned receipts",
+      "existing frontend/SQLite CI integration and artifact logs"
+    ],
+    "verified": [
+      "full first run: 112 backend tests passed, two existing warnings",
+      "155 frontend unit tests, types, Vite and 52 chunk checks passed",
+      "8 browser groups passed and final frontend scope repeated after isolation fixes",
+      "5 gate self-tests: command failure, zero cases, skipped cases, failed JUnit, valid pass",
+      "CI workflow YAML parsed"
+    ],
+    "limits": [
+      "CI changes not pushed or executed remotely",
+      "remote required-check protection not changed",
+      "synthetic/intercepted regression is not production acceptance",
+      "PostgreSQL remains a separate CI job, not reverified this turn"
+    ],
+    "evidence": ".runtime/regression-gate/"
+  },
+  "local_ai_automation_policy": {
+    "date": "2026-10-07",
+    "status": "code_verified_runtime_upgrade_pending",
+    "scope": [
+      "project server drafts and independent approval",
+      "pause recognition/daily draft/report AI advice",
+      "image batch and total attempt limits",
+      "latest failed attempt retry with image lock",
+      "recognition/daily draft/report AI policy snapshots",
+      "formal drawer and real recognition job history"
+    ],
+    "verified": [
+      "80 backend tests passed, one existing deprecation warning",
+      "synthetic HTTP failure and successful retry with preserved policy history",
+      "intercepted browser draft/independent approval/pause/unavailable/unsaved-close checks",
+      "155 frontend unit tests, TypeScript, Vite and 52 chunk checks",
+      "PostgreSQL 049 offline migration SQL generated"
+    ],
+    "limits": [
+      "existing runtime and business database not upgraded",
+      "no real PostgreSQL concurrency verification",
+      "no external model calls or real credentials read",
+      "automatic scheduled/event-driven execution not enabled",
+      "model configuration status is not a connection test",
+      "existing provider-unavailable response remains HTTP500/business code503"
+    ],
+    "evidence": ".runtime/ai-automation/"
+  },
+  "local_collection_report_rules": {
+    "status": "code_verified_runtime_upgrade_pending",
+    "date": "2026-10-07",
+    "scope": [
+      "server draft and append-only revision events",
+      "independent approval/rejection/edit",
+      "version CAS and project baseline lock",
+      "upload capture-time enforcement",
+      "daily required fields at creation-time rule",
+      "frozen report rule reference",
+      "separate formal settings drawer with unavailable guard"
+    ],
+    "verified": [
+      "38 related backend tests passed",
+      "capture-time missing HTTP rejection passed",
+      "intercepted browser draft/submit/independent approval/difference/503 guard passed",
+      "155 frontend unit tests, TypeScript, Vite and 52 chunk checks passed",
+      "PostgreSQL 048 offline migration SQL generated"
+    ],
+    "limits": [
+      "running service and existing database not upgraded",
+      "real PostgreSQL concurrency not verified",
+      "cutoff/timezone retained as contract metadata, automatic scheduling not connected",
+      "no live configuration publication or business seed",
+      "no AI execution"
+    ],
+    "evidence": ".runtime/collection-rules/"
+  },
+  "local_task_configuration_workflow": {
+    "date": "2026-10-07",
+    "status": "implemented_and_isolated_verified_pending_runtime_upgrade",
+    "scope": "existing task quantity/pricing and plan mapping proposals, independent approval and atomic activation",
+    "verified": [
+      "77 backend regression checks passed",
+      "16 permission/route/migration checks passed; 1 existing skip",
+      "2 new isolated HTTP scenarios: review/reject/edit, stale version, scoped authorization, allocation rollback, frozen entry/report/history",
+      "browser intercepted save/submit/reject/edit/approve and unavailable-service guard",
+      "155 frontend units, TypeScript, Vite and 52 chunk check",
+      "047 PostgreSQL offline migration SQL generated"
+    ],
+    "limits": [
+      "8001 running backend does not yet expose new routes; UI blocks draft saving until ready",
+      "no existing database migration, publication or PostgreSQL concurrency execution",
+      "initial task creation and legacy tasks not enrolled retain compatibility",
+      "only enrolled task modifications guarded against legacy direct mutation",
+      "independent reviewer requires existing P6_MANAGE permission; no role expansion"
+    ],
+    "evidence": ".runtime/config-workflow/"
+  },
+  "local_multi_role_http_chain": {
+    "date": "2026-10-07",
+    "status": "accepted_isolated_asgi_http",
+    "scope": "same-project upload/approval/weekly-monthly report/export/XER mapping/variance/warning/rectification/independent review, new request sessions",
+    "validation": [
+      "2 complete weekly/monthly ASGI HTTP scenarios passed",
+      "combined regression 82 passed, 3 skipped, 34 warnings",
+      "duplicate report generation rejected; warning scan creates no duplicates",
+      "stale issue version 409; self-approval and self-review 403",
+      "frozen report snapshot; 10 quantity and 25 amount; diary and imported plan references",
+      "issue closure synchronizes warning and preserves history"
+    ],
+    "failures": [],
+    "resolved": "legacy P6 initialization required existing isolated synthetic fixture; rerun 4 passed without product seed",
+    "evidence": ".runtime/local-preview/multi-role-final.log",
+    "remaining": [
+      "PostgreSQL concurrency conditions (3 skipped)",
+      "actual model and browser-login full-chain acceptance"
+    ],
+    "limits": [
+      "synthetic identity dependency override; real role checks retained",
+      "test-only changes; no existing business database writes, product seed or publication"
+    ]
+  },
+  "local_mobile_queue_page": {
+    "date": "2026-10-07",
+    "status": "accepted_local_visual_and_synthetic",
+    "scope": [
+      "MobileQueuePage.tsx",
+      "queuePage.css",
+      "MobileApp.tsx queue integration",
+      "MobileDemoApp.tsx queue integration"
+    ],
+    "verified": [
+      "six viewport widths",
+      "search/status filters",
+      "remove cancel and confirm",
+      "demo retry and recent linkage, zero API",
+      "fixed action dock above bottom nav",
+      "7 capture synthetic checks including partial retry and offline persistence",
+      "155 unit tests, TypeScript, Vite, 52 chunk checks"
+    ],
+    "limits": [
+      "existing uploader/project queue authorization preserved",
+      "demo is fixed simulation",
+      "no real upload used for tests",
+      "no full whole workbench regression claim"
+    ]
+  },
+  "local_mobile_upload_settings": {
+    "date": "2026-10-07",
+    "status": "accepted_local_visual_and_synthetic",
+    "scope": [
+      "MobileUploadSettings.tsx",
+      "uploadSettings.css",
+      "MobileProfilePage.tsx",
+      "MobileApp.tsx automatic trigger guard",
+      "MobileDemoApp.tsx settings integration"
+    ],
+    "verified": [
+      "six widths and screenshot",
+      "switch persistence and save-failure rollback",
+      "FAQ and queue/records navigation zero API",
+      "formal synthetic off prevents auto upload and on triggers existing path",
+      "7 capture regression checks",
+      "155 unit tests, TypeScript, Vite,52chunk"
+    ],
+    "limits": [
+      "browser background upload not guaranteed",
+      "manual upload unchanged",
+      "demo setting never drains fixed queue automatically",
+      "no real business write"
+    ]
+  },
+  "local_mobile_home_compact": {
+    "date": "2026-10-07",
+    "status": "accepted_local_visual",
+    "scope": [
+      "workbench.css home scoped spacing",
+      "mobileHomeCompact.e2e.mjs"
+    ],
+    "verified": [
+      "same demo 390 width height 1050.875 to 895.984 px",
+      "six widths no horizontal overflow",
+      "44px task action targets",
+      "task navigation and overdue filter",
+      "screenshot review and scoped diff check"
+    ],
+    "limits": [
+      "CSS only, no business changes",
+      "build and whole workbench regression not rerun this turn"
+    ]
+  },
+  "local_mobile_voice_scene": {
+    "date": "2026-10-07",
+    "status": "accepted_local_visual_and_synthetic",
+    "scope": [
+      "VoiceInput.tsx optional scene",
+      "voiceScene.css",
+      "MobileWorkbench.tsx voice entry",
+      "MobileApp.tsx home voice",
+      "MobileDemoApp.tsx home voice"
+    ],
+    "verified": [
+      "six widths and bottom modal",
+      "synthetic recording stop/review/manual edit",
+      "append original text and preserve photos",
+      "Escape cancel and zero business API",
+      "existing voice permission denial/manual fallback",
+      "155 unit tests, TypeScript, Vite,52chunk checks",
+      "screenshot review"
+    ],
+    "limits": [
+      "real microphone not tested",
+      "browser speech service requires supported secure context and possibly network",
+      "no real recognition accuracy claims",
+      "no automatic upload or issue submission"
+    ],
+    "refinement": {
+      "date": "2026-10-07",
+      "target": "95 visual fidelity, not measured score",
+      "changes": [
+        "dedicated SVG microphone and blue circular home tile",
+        "white compact bottom sheet",
+        "text review then outlined recording control and full width confirm",
+        "demo transcription only loaded by explicit action"
+      ],
+      "verified": [
+        "six widths and bottom anchoring",
+        "existing synthetic voice and manual permission fallback",
+        "TypeScript/Vite, screenshot, scoped diff"
+      ]
+    }
+  },
+  "local_mobile_brand_header": {
+    "date": "2026-10-07",
+    "status": "accepted_local_visual",
+    "scope": [
+      "brandHeader.css",
+      "MobileWorkbench.tsx CSS import"
+    ],
+    "verified": [
+      "14 routes times six viewport widths matching home logo/text/bell coordinates and sizes",
+      "zero API and no horizontal overflow",
+      "Vite build, scoped diff"
+    ],
+    "limits": [
+      "unified top layout; no new sticky scrolling behavior",
+      "business routes unchanged"
+    ]
+  },
+  "system_test_2026_10_07": {
+    "status": "not_all_green",
+    "frontend_unit_passed": 155,
+    "mobile_scripts": {
+      "passed": 27,
+      "failed": 3
+    },
+    "backend_isolated_sqlite": {
+      "passed": 1878,
+      "failed": 5,
+      "skipped": 65,
+      "deselected": 9
+    },
+    "build_and_boot": "passed",
+    "health_db_proxy": "passed",
+    "limits": [
+      "live_api excluded",
+      "real business chain not accepted",
+      "PG and real hardware not tested"
+    ],
+    "evidence": "zhimou_gongbi/frontend/output/system-check-2026-10-07"
+  },
+  "mobile_test_2026_10_07": {
+    "status": "partial_pass",
+    "existing_scripts": {
+      "passed": 27,
+      "failed": 3
+    },
+    "supplemental_current_flow_checks": 6,
+    "business_source_changed": false,
+    "limits": [
+      "Demo and synthetic formal API",
+      "real device and live business chain unverified"
+    ],
+    "evidence": "zhimou_gongbi/frontend/output/system-check-2026-10-07/MOBILE-REPORT.md"
+  },
+  "mobile_p0_fix_2026_10_07": {
+    "status": "accepted_synthetic_browser",
+    "scripts_passed": 30,
+    "scripts_failed": 0,
+    "workbench_checks": 13,
+    "extra": [
+      "pending save blocks project switch",
+      "quota write failure blocks switch",
+      "write recovery restores cross-project draft",
+      "daily draft reload and delete cancellation/confirmation"
+    ],
+    "scope": [
+      "frontend/tests/mobileProfile.e2e.mjs",
+      "frontend/tests/mobileProjectTeam.e2e.mjs",
+      "frontend/tests/mobileWorkbench.e2e.mjs"
+    ],
+    "business_source_changed": false,
+    "limits": [
+      "not live API business chain",
+      "not real mobile hardware"
+    ],
+    "evidence": "zhimou_gongbi/frontend/output/system-check-2026-10-07/P0-REPORT.md"
+  },
+  "mobile_p1_fix_2026_10_07": {
+    "status": "accepted_code_and_isolated_real_http",
+    "fixes": [
+      "daily update calendar date type",
+      "supplemental capture UTC evidence date preservation",
+      "explicit original diary task context"
+    ],
+    "verification": {
+      "real_http_chains": 7,
+      "mobile_scripts_passed": 30,
+      "frontend_unit_passed": 158,
+      "backend_date_tests_passed": 5,
+      "build": "passed",
+      "scoped_diff_and_react_review": "passed"
+    },
+    "isolation": "fresh synthetic SQLite/uploads/accounts; lifespan off; no demo seed",
+    "existing_8001_backend": "not restarted; schema fix not loaded into existing process",
+    "limits": [
+      "real device and external model unverified",
+      "PG/migration guards outside scope",
+      "normal lifespan not tested by this harness"
+    ],
+    "evidence": ".runtime/mobile-p1-20261006T221356Z-4cf7905f",
+    "report": "zhimou_gongbi/frontend/output/system-check-2026-10-07/P1-REPORT.md"
+  },
+  "mobile_p2_20261007": {
+    "status": "local_fixes_verified_device_acceptance_pending",
+    "unit_passed": 159,
+    "report": "zhimou_gongbi/frontend/output/system-check-2026-10-07/P2-REPORT.md",
+    "limits": "Real device camera/gallery, native keyboard, PWA installation and field weak network remain unverified."
+  },
+  "mobile_four_high_priority_20261007": {
+    "status": "code_and_isolated_verified_runtime_pending",
+    "changes": [
+      "global_keyboard_docks",
+      "formal_image_social",
+      "paginated_upload_records_usage",
+      "backend_logout"
+    ],
+    "mobile_scripts_passed": 30,
+    "frontend_unit_passed": 159,
+    "backend_guards_passed": 24,
+    "real_http_groups_passed": 14,
+    "evidence": ".runtime/mobile-p1-20261007T082243Z-0bfa29c2",
+    "report": "zhimou_gongbi/frontend/output/mobile-high-2026-10-07/REPORT.md",
+    "original_database_changed": false,
+    "runtime_backend_updated": false,
+    "limits": [
+      "existing runtime needs new schema and restart",
+      "physical phone keyboard unverified",
+      "live PostgreSQL migration unverified"
+    ]
+  },
+  "mobile_two_medium_priority_20261007": {
+    "status": "code_and_scoped_verified_runtime_pending",
+    "changes": [
+      "personal_handling_records_pagination_lazy_thumbnails",
+      "authorized_video_preview_explicit_format_boundary"
+    ],
+    "backend_isolated_tests_passed": 1,
+    "browser_groups_passed": 3,
+    "frontend_unit_passed": 159,
+    "report": "zhimou_gongbi/frontend/output/mobile-medium-2026-10-07/REPORT.md",
+    "runtime_backend_updated": false,
+    "original_database_changed": false,
+    "limits": [
+      "full mobile regression not repeated",
+      "physical phone codecs and large video unverified"
+    ]
+  },
+  "automation_dispatch_20261007": {
+    "status": "code_and_local_runtime_verified_scheduler_disabled",
+    "migration_head": "051_automation_jobs",
+    "scope": [
+      "transactional arrival trigger",
+      "project timezone cutoff and bounded period recovery",
+      "durable deduplication and guarded claiming",
+      "three total attempts with backoff",
+      "interruption/manual-draft protection",
+      "project UI failure visibility"
+    ],
+    "backend_fixed_passed": 139,
+    "backend_full_passed": 1902,
+    "backend_full_skipped": 66,
+    "backend_live_api_deselected": 9,
+    "frontend_unit_passed": 159,
+    "browser_groups_passed": 13,
+    "pg_online_verified": false,
+    "live_model_verified": false,
+    "scheduler_enabled": false,
+    "preview_old_tables_preserved": 46,
+    "preview_queue_count": 0,
+    "original_business_database_changed": false,
+    "published": false,
+    "evidence": ".runtime/regression-gate/20261007T084133Z-6b03c4f7/result.json",
+    "full_evidence": ".runtime/automation-full-69212a35/result.json",
+    "runtime_evidence": ".runtime/runtime-align-20261007T083449Z-76178a47/after-restart.json",
+    "activation_guide": "tools/automation-dispatch/README.md"
+  },
+  "mobile_message_center_20261007": {
+    "status": "code_and_scoped_verified_runtime_pending",
+    "frontend_unit_passed": 159,
+    "backend_isolated_tests_passed": 1,
+    "browser": "six widths/core demo/formal read failure and notification settings regressions passed",
+    "design_qa": "design-qa.md",
+    "report": "zhimou_gongbi/frontend/output/mobile-messages-2026-10-07/REPORT.md",
+    "runtime_backend_updated": false,
+    "original_database_changed": false,
+    "limits": [
+      "physical device/push unverified",
+      "all mobile scripts not repeated",
+      "new bulk-read route requires backend reload"
+    ]
+  },
+  "mobile_message_polish_20261007": {
+    "status": "scoped_visual_and_interaction_verified",
+    "scope": [
+      "message_component",
+      "message_css",
+      "seven_phosphor_icons"
+    ],
+    "unit_passed": 159,
+    "six_widths_and_core_interactions": "passed",
+    "capture_height_390_before": 1155,
+    "capture_height_390_after": 1041,
+    "score": "95 is a visual target, no objective score claimed",
+    "report": "zhimou_gongbi/frontend/output/mobile-messages-polish-2026-10-07/REPORT.md",
+    "backend_changed": false,
+    "business_database_changed": false
+  },
+  "mobile_bottom_navigation_v3_20261007": {
+    "status": "scoped_visual_and_interaction_verified",
+    "scope": "shared bottom nav, CSS and six vector assets",
+    "unit_passed": 159,
+    "browser": "six widths/five routes, keyboard avoidance, formal profile and capture passed",
+    "report": "zhimou_gongbi/frontend/output/mobile-nav-v3-2026-10-07/REPORT.md",
+    "business_database_changed": false,
+    "limits": [
+      "full mobile regression not repeated",
+      "physical device safe area unverified"
+    ]
+  },
+  "system_recheck_20261007_latest": {
+    "status": "not_fully_passed",
+    "business_code_changed": false,
+    "business_database_changed": false,
+    "fixed_backend_passed": 139,
+    "frontend_unit_passed": 159,
+    "fixed_browser_groups_passed": 13,
+    "extra_browser_groups_passed": 6,
+    "full_backend_passed": 1902,
+    "full_backend_failed": 1,
+    "full_backend_skipped": 66,
+    "live_api_deselected": 9,
+    "failed_test": "tests/test_permission_matrix.py::test_write_endpoints_require_permission",
+    "source_route_not_loaded": "/api/v1/warnings/inbox/read-all",
+    "mobile_real_http_retry_checks_passed": 7,
+    "mobile_initial_upload_timeout_preserved": true,
+    "mobile_timeout_root_cause_confirmed": false,
+    "confirmed_automation_findings": [
+      "approved batch limit not enforced for one automatic multi-image job",
+      "active task older than 15 minutes blocked by another dispatcher",
+      "old unresolved job hidden after more than 100 newer jobs"
+    ],
+    "source_snapshot_gap": "arrival stores image IDs and policy; execution reads mutable capture time/workpoint from current source",
+    "configuration_pages_simulated": [
+      "progress and warning rules",
+      "configurable permission and approval rules",
+      "template promotion"
+    ],
+    "pg_online_verified": false,
+    "live_model_verified": false,
+    "physical_device_verified": false,
+    "evidence": {
+      "gate": ".runtime/regression-gate/20261007T090855Z-52c2f676/result.json",
+      "full_backend": ".runtime/system-recheck-3777f333/result.json",
+      "extra_browser": ".runtime/system-recheck-extra-20261007/result.json",
+      "mobile_initial_failure": ".runtime/mobile-p1-20261007T091223Z-ac9028eb/result.json",
+      "mobile_diagnostic_retry": ".runtime/mobile-p1-20261007T092558Z-21f1a468/result.json",
+      "automation": ".runtime/system-recheck-automation-findings-20261007.json",
+      "batch": ".runtime/system-recheck-batch-proof/result.json",
+      "runtime_routes": ".runtime/system-recheck-loaded-routes-20261007.json"
+    },
+    "modification_plan": [
+      "notification self-service contract, scope negative tests and owned runtime alignment",
+      "enforce approved batch limit in scheduled execution",
+      "task heartbeat and source snapshot checks, unresolved-alert totals and pagination",
+      "server-backed remaining configuration drafts, independent approval, history and consumers",
+      "fixed gate covers permission matrix, real HTTP and new personal-notification endpoints; investigate upload intermittent failures",
+      "owned PostgreSQL migration/concurrency/restore and authorized real-model/device/pilot acceptance"
+    ]
+  },
+  "mobile_home_reference_20261007": {
+    "status": "scoped_visual_and_interaction_verified",
+    "scope": "MobileWorkbench home icons/homeReference.css/current visual assertions",
+    "validation": "159 unit; TS/Vite/52 chunks; six widths; 14-route brand alignment; 13 workbench checks",
+    "report": "zhimou_gongbi/frontend/output/mobile-home-reference-2026-10-07/REPORT.md",
+    "business_db_changed": false,
+    "limitations": "physical mobile and full formal backend flows not rerun"
+  },
+  "system_recheck_items_1_2_20261007": {
+    "status": "implemented_scoped_validation_passed",
+    "notification_contract": "personal_project_scoped_bulk_read; HTTP401/403 and exclusion/idempotency tested",
+    "automation_batch_limit": "current_approved_limit_checked_before_calls; oversized_blocked_all_sources_preserved",
+    "backend_gate": ".runtime/regression-gate/20261007T094902Z-21f2ea96/result.json",
+    "browser_gate": ".runtime/regression-gate/20261007T093854Z-1118b086/result.json",
+    "remaining_browser_failures": [
+      "mobileWorkbench.e2e",
+      "mobileProjectTeam.e2e",
+      "mobileDraftsFormal.e2e"
+    ],
+    "runtime": ".runtime/items-1-2-runtime.json",
+    "automatic_dispatch_enabled": false
+  },
+  "mobile_home_background_20261007": {
+    "status": "scoped_verified",
+    "scope": "homeReference.css background overlay only",
+    "validation": "six-width home compact/navigation/filter; screenshot inspected",
+    "business_db_changed": false
+  },
+  "mobile_home_compact_20261007": {
+    "status": "scoped_verified",
+    "scope": "homeReference.css",
+    "home_section_height_390_before": 942.17,
+    "home_section_height_390_after": 854.17,
+    "validation": "six widths; navigation/filter; workbench 13 checks; screenshot inspected",
+    "business_db_changed": false
+  },
+  "mobile_home_filter_compact_20261007": {
+    "status": "scoped_verified",
+    "height_px": 36,
+    "scope": "homeReference.css filter bar only",
+    "validation": "502 actual height and today/overdue filters; six widths home",
+    "business_db_changed": false
+  },
+  "mobile_profile_reference_20261007": {
+    "status": "scoped_visual_and_interaction_verified",
+    "scope": "MobileProfilePage icon tile markup; profileReference.css",
+    "validation": "159 unit/TS/Vite/52chunks; six widths/demo profile; synthetic formal profile/logout; 14-route brand; final screenshot and profile rerun",
+    "business_db_changed": false,
+    "limitations": "physical mobile not rerun"
+  },
+  "mobile_profile_generated_assets_20261007": {
+    "status": "scoped_verified",
+    "scope": "mobile-profile-v3 assets; profile component/CSS",
+    "validation": "six widths/profile demo/formal regression; TypeScript; screenshot",
+    "asset_provenance": "built-in imagegen; prompts in assets/mobile-profile-v3/README.md",
+    "business_db_changed": false
+  },
+  "system_recheck_items_3_4_5_20261007": {
+    "status": "scoped_implementation_and_isolated_validation_passed",
+    "item3": [
+      "30-second heartbeat with attempt fencing",
+      "source metadata snapshots and SHA before recognition/draft",
+      "project-wide unresolved totals/filter/pagination"
+    ],
+    "item4": {
+      "migration": "052_project_configurations",
+      "workflow": "server draft, independent approval/rejection/edit, expected-version CAS and active-baseline checks",
+      "consumers": [
+        "approved progress gap threshold with warning reference",
+        "new-diary designated approvers constrained by platform permissions and historical creation cutoff",
+        "immutable approved template default and permission-scoped target draft copy"
+      ],
+      "retained_demo_only": [
+        "advanced baseline/weight editors",
+        "complex delegation workflow",
+        "combined configuration-package promotion"
+      ]
+    },
+    "item5": {
+      "backend_mandatory_files": 19,
+      "backend_passed": 158,
+      "frontend_unit_passed": 159,
+      "browser_groups_passed": 16,
+      "real_http_checks_passed": 8,
+      "gate_self_tests_passed": 9,
+      "ci_real_http_added": true,
+      "cloud_ci_verified": false,
+      "upload_timeout_reproduced": false,
+      "upload_timeout_root_cause_confirmed": false
+    },
+    "full_backend": {
+      "passed": 1912,
+      "skipped": 65,
+      "live_api_deselected": 9
+    },
+    "runtime": {
+      "old_rows_preserved": true,
+      "automatic_dispatch_enabled": false,
+      "configuration_rows": 0
+    },
+    "evidence": {
+      "all_gate": ".runtime/regression-gate/20261007T102434Z-ff1deef3/result.json",
+      "final_backend": ".runtime/regression-gate/20261007T103415Z-321366bd/result.json",
+      "full_backend": ".runtime/items-3-4-5-full-d5082322/result.json",
+      "real_http": ".runtime/mobile-p1-20261007T102719Z-dcd75de7/result.json",
+      "runtime": ".runtime/items-3-4-5-runtime.json",
+      "upgrade": ".runtime/runtime-align-20261007T103124Z-d67176ea/result.json"
+    },
+    "limits": [
+      "PostgreSQL live migration/concurrency unverified",
+      "physical device weak-network and real models unverified"
+    ]
+  },
+  "mobile_profile_background_align_20261007": {
+    "status": "scoped_verified",
+    "scope": "profileReference.css",
+    "validation": "six widths background coverage/centering; profile regression; 520 screenshot",
+    "business_db_changed": false
+  },
+  "item_6_formal_acceptance_20261007": {
+    "status": "prepared_environment_blocked",
+    "scope": [
+      "12 configuration PG race scenarios",
+      "strict JUnit completeness gate",
+      "CI owned PG migration and backup restore"
+    ],
+    "validation": {
+      "report_guard_tests_passed": 7,
+      "python_compile": true,
+      "ci_yaml_valid": true,
+      "scoped_diff_check": true
+    },
+    "pending": [
+      "actual PostgreSQL migration/concurrency/restore: Docker and local PG unavailable",
+      "real model current formal chain: preview credentials unavailable",
+      "physical device weak-network: user confirms no device environment",
+      "authorized real-role pilot cycle"
+    ],
+    "evidence": ".runtime/mainline-pg-20261007T112620Z-fe4bee7f5866/summary.json",
+    "business_db_changed": false,
+    "pushed": false
+  },
+  "mobile_complete_audit_20261007": {
+    "status": "audit_complete_plan_ready",
+    "product_changed": false,
+    "browser_scripts_passed": 32,
+    "browser_scripts_failed": 0,
+    "frontend_unit_passed": 159,
+    "backend_fixed_passed": 158,
+    "backend_skipped": 0,
+    "real_http_checks_passed": 8,
+    "p2_production_offline_passed": true,
+    "plan": "zhimou_gongbi/frontend/output/mobile-final-audit-2026-10-07/PLAN.md",
+    "backend_receipt": ".runtime/regression-gate/20261007T112251Z-fddf3724/result.json",
+    "http_receipt": ".runtime/mobile-p1-20261007T112240Z-2b6020db/result.json",
+    "confirmed_gaps": [
+      "browser history missing",
+      "only 9 of 32 mobile scripts in fixed gate",
+      "formal team data unavailable",
+      "formal notification preferences not integrated"
+    ],
+    "risks": [
+      "cached shell upgrade not exercised",
+      "large generated assets",
+      "layered CSS overrides"
+    ],
+    "unverified": [
+      "physical devices/HTTPS/weak network/background/video",
+      "PG/live model/real business pilot"
+    ],
+    "business_db_changed": false
+  },
+  "system_recheck_after_item6_20261007": {
+    "status": "software_regression_passed_formal_acceptance_pending",
+    "backend_passed": 158,
+    "frontend_unit_passed": 159,
+    "fixed_browser_groups_passed": 16,
+    "additional_boundary_groups_passed": 5,
+    "real_http_checks_passed": 8,
+    "local_frontend_http": 200,
+    "backend_liveness": 200,
+    "backend_readiness": 200,
+    "gate": ".runtime/regression-gate/20261007T113015Z-9336dfcc/result.json",
+    "real_http": ".runtime/mobile-p1-20261007T113242Z-6cd3eb0a/result.json",
+    "extra": ".runtime/recheck-extra-20261007/result.json",
+    "findings": [
+      {
+        "priority": "P1",
+        "item": "Refresh dispatch clock per claim",
+        "basis": "automation_dispatch.py:252 captures one timestamp outside the batch loop; later claims reuse it",
+        "status": "code_confirmed_risk_not_load_reproduced"
+      },
+      {
+        "priority": "P1",
+        "item": "Handle heartbeat failure without masking committed job state or silently ending remaining batch",
+        "basis": "automation_dispatch.py:293 awaits pulse while suppressing only CancelledError",
+        "status": "code_confirmed_risk_not_fault_injected"
+      },
+      {
+        "priority": "P2",
+        "item": "Separate immutable baseline diff from current effective configuration diff",
+        "basis": "project_configuration.py:54 computes every historical row against current active payload, instead of row.base_id",
+        "status": "code_confirmed_display_semantics"
+      },
+      {
+        "priority": "P2",
+        "item": "Clarify simulated configuration saves versus formally approved core settings",
+        "basis": "advanced settings and combination promotion remain browser-only examples",
+        "status": "known_capability_limit"
+      },
+      {
+        "priority": "P2",
+        "item": "Add boundary checks to fixed gate and remove hardcoded preview port",
+        "basis": "five passing boundary scripts use localhost3000 and are outside suite.json",
+        "status": "verified_extra_checks_not_fixed_gate"
+      }
+    ],
+    "product_code_changed": false,
+    "business_db_changed": false,
+    "limits": [
+      "intercepted browser checks and synthetic accounts are not real pilot acceptance",
+      "no full backend rerun this round",
+      "PG/real model/device and real roles remain pending"
+    ]
+  },
+  "dispatch_clock_heartbeat_fix_20261007": {
+    "status": "scoped_verified",
+    "scope": [
+      "automation_dispatch.py",
+      "test_automation_dispatch.py",
+      "ApprovedAutomation.tsx failure label"
+    ],
+    "changes": [
+      "fresh clock per claimed job",
+      "heartbeat execution failure rolls back pending writes and blocks ambiguous task without automatic replay",
+      "late heartbeat cleanup preserves terminal result and remaining batch; sanitized logs"
+    ],
+    "validation": {
+      "backend_mandatory_passed": 161,
+      "skipped": 0,
+      "frontend_unit_passed": 159,
+      "typecheck_build_chunk_check": true,
+      "new_tests": 3,
+      "local_preview_health": {
+        "liveness": 200,
+        "readiness": 200
+      }
+    },
+    "evidence": ".runtime/regression-gate/20261007T114557Z-59cfac08/result.json",
+    "limits": [
+      "synthetic clock and injected heartbeat failures; not live PG concurrency or long-running provider acceptance"
+    ],
+    "business_db_changed": false,
+    "automatic_dispatch_enabled_changed": false
+  },
+  "recheck_items_3_4_5_20261007": {
+    "status": "scoped_verified_global_gate_failed",
+    "scope": [
+      "project_configuration API baseline/current diffs",
+      "ApprovedProjectConfiguration history labels",
+      "ConfigurationCenter capability notes",
+      "five boundary scripts and regression manifest"
+    ],
+    "validation": {
+      "backend_mandatory_passed": 162,
+      "frontend_unit_passed": 159,
+      "build_passed": true,
+      "added_boundary_groups_passed": 5,
+      "formal_configuration_browser_passed": true,
+      "real_http_passed": 8,
+      "report_gate_self_tests_passed": 11,
+      "pg_report_guard_passed": 7,
+      "health": {
+        "liveness": 200,
+        "readiness": 200
+      }
+    },
+    "global_failure": {
+      "test": "mobileNavigation.e2e",
+      "location": "project switch does not reach .mw-home at line 44",
+      "scope": "separate mobile navigation implementation, unchanged this round"
+    },
+    "evidence": {
+      "all_gate": ".runtime/regression-gate/20261007T115638Z-d732bfed/result.json",
+      "final_backend": ".runtime/regression-gate/20261007T120009Z-09b132eb/result.json"
+    },
+    "business_db_changed": false,
+    "remaining_formal_limits": [
+      "PG online acceptance",
+      "real model formal chain",
+      "physical devices",
+      "authorized real role cycle"
+    ]
+  },
+  "mobile_closure_items_1_4_20261007": {
+    "status": "verified_locally",
+    "mobile_browser_groups": 34,
+    "desktop_browser_groups": 12,
+    "backend_passed": 162,
+    "backend_skipped": 0,
+    "frontend_unit_passed": 159,
+    "real_http_checks": 8,
+    "gate_selftests": 11,
+    "visual_widths": [
+      320,
+      360,
+      390,
+      430,
+      502,
+      520,
+      667
+    ],
+    "asset_bytes_before": 5355733,
+    "asset_bytes_after": 115422,
+    "evidence": ".runtime/regression-gate/20261007T120047Z-dfa0c88d/result.json",
+    "report": "zhimou_gongbi/frontend/output/mobile-final-audit-2026-10-07/REPORT.md",
+    "business_database_changed": false,
+    "physical_device_verified": false,
+    "items_5_6_in_scope": false
+  },
+  "mobile_project_switch_navigation_recheck_20261007": {
+    "status": "scoped_verified",
+    "scope": [
+      "mobileNavigation.e2e.mjs regression extension"
+    ],
+    "cause": "reload followed by project switch before IndexedDB restore/save completed; preservation guard correctly blocks unsafe switch",
+    "resolution": "existing saved-state wait retained; added independent destination draft and original-project draft restoration checks",
+    "validation": {
+      "frontend_unit_passed": 159,
+      "typecheck_build_passed": true,
+      "browser_groups_passed": 46,
+      "production_browser_passed": 1,
+      "navigation_and_project_isolation_passed": true
+    },
+    "evidence": ".runtime/regression-gate/20261007T124948Z-c32aa0c0/result.json",
+    "business_data_changed": false,
+    "product_guard_weakened": false,
+    "limits": [
+      "browser synthetic tests, physical devices not verified",
+      "no backend regression rerun this round"
+    ]
+  },
+  "mobile_closure_items_5_6_20261007": {
+    "status": "verified_locally",
+    "migration_head": "053_mobile_settings",
+    "membership": "self read + admin maintenance + authorized contact + scoped assignments",
+    "preferences": "self/project persistent CAS; optional result/comments/daily likes delivery; mandatory notifications preserved",
+    "backend_fixed_files": 20,
+    "backend_passed": 166,
+    "backend_skipped": 0,
+    "frontend_unit_passed": 159,
+    "browser_groups_passed": 46,
+    "real_http_checks": 10,
+    "gate_selftests": 11,
+    "evidence": ".runtime/regression-gate/20261007T130743Z-f1459b13/result.json",
+    "report": "zhimou_gongbi/frontend/output/mobile-items-5-6-2026-10-07/REPORT.md",
+    "preview_schema_upgraded": true,
+    "old_preview_rows_preserved": true,
+    "new_tables_empty": true,
+    "original_business_database_changed": false,
+    "production_deployed": false,
+    "unverified": [
+      "actual PostgreSQL execution",
+      "physical mobile devices",
+      "system push",
+      "quiet hours",
+      "real model"
+    ]
+  },
+  "mobile_home_b_hierarchy_20261007": {
+    "status": "verified_locally",
+    "layout": "full-width primary camera / three secondary inputs / compact queue and diary toolbar",
+    "entry_interactions": [
+      "camera capture",
+      "voice confirmation",
+      "local image/video selection",
+      "manual local draft save and reload"
+    ],
+    "supported_files": "demo images; formal images, MP4 and MOV; documents unsupported",
+    "frontend_unit_passed": 159,
+    "browser_groups_passed": 46,
+    "production_offline_passed": true,
+    "six_widths_verified": true,
+    "evidence": ".runtime/regression-gate/20261007T142733Z-50f21a22/result.json",
+    "report": "zhimou_gongbi/frontend/output/mobile-home-b-2026-10-07/REPORT.md",
+    "backend_changed": false,
+    "business_data_changed": false,
+    "deployed": false,
+    "physical_device_verified": false
+  },
+  "mobile_home_entry_icons_v2_20261007": {
+    "status": "verified_locally",
+    "generator": "built-in image_gen",
+    "assets": "zhimou_gongbi/frontend/public/assets/mobile-home-entry-v2",
+    "camera_content_center_offset_px": 0,
+    "camera_right_arrow_count": 0,
+    "decoded_transparent_instances": 6,
+    "six_widths_passed": true,
+    "home_flow_checks_passed": 13,
+    "type_check_passed": true,
+    "full_system_gate_rerun": false,
+    "business_data_changed": false
+  },
+  "mobile_home_entry_icons_v3_20261007": {
+    "status": "verified_locally",
+    "generator": "built-in image_gen",
+    "style": "filled blue pictograms with white negative space",
+    "assets": "zhimou_gongbi/frontend/public/assets/mobile-home-entry-v3",
+    "instances_verified": 5,
+    "six_widths_passed": true,
+    "home_flow_checks_passed": 13,
+    "full_system_gate_rerun": false,
+    "business_data_changed": false
+  },
+  "mobile_scene_records_ui_20261007": {
+    "status": "frontend_verified_local_only",
+    "frontend_unit_passed": 159,
+    "browser_groups_passed": 47,
+    "production_offline_passed": true,
+    "evidence": ".runtime/regression-gate/20261007T155303Z-7d5e3a28/result.json",
+    "pending": [
+      "server record synchronization",
+      "Word/PDF server upload",
+      "real issue attachment association",
+      "physical device acceptance"
+    ],
+    "business_database_changed": false
+  },
+  "mobile_scene_records_refinement_20261008": {
+    "status": "targeted_verified",
+    "typecheck_passed": true,
+    "scene_e2e_passed": true,
+    "server_sync": false,
+    "full_system_retested": false
+  },
+  "mobile_asset_detail_20261008": {
+    "status": "frontend_local_verified",
+    "types": [
+      "image",
+      "PDF",
+      "Word fallback",
+      "video"
+    ],
+    "unit_passed": 159,
+    "build_passed": true,
+    "browser_checks": [
+      "scene records and detail six widths",
+      "voice scene",
+      "navigation"
+    ],
+    "server_sync": false,
+    "full_system_retested": false,
+    "physical_device_verified": false
+  },
+  "mobile_asset_detail_refinement_20261008": {
+    "status": "targeted_verified",
+    "typecheck": true,
+    "scene_detail_e2e": true,
+    "navigation_e2e": true,
+    "image_zoom": "100%-300%, reset and double-click",
+    "pdf_reload": true,
+    "image_error_retry": true,
+    "server_sync": false,
+    "full_system_retested": false
+  },
+  "system_demo_readiness_20261008": {
+    "status": "core_software_passed_demo_readiness_partial",
+    "validation": {
+      "backend_mandatory": 166,
+      "skips": 0,
+      "frontend_unit": 159,
+      "browser_groups": 47,
+      "production_offline": true,
+      "real_http_checks": 10
+    },
+    "evidence": {
+      "gate": ".runtime/regression-gate/20261007T170150Z-a8af620b/result.json",
+      "http": ".runtime/mobile-p1-20261007T170638Z-e0d000cf/result.json"
+    },
+    "confirmed_core_chain": "synthetic uploaded image -> independent diary approval -> frozen weekly/monthly report and evidence export -> XER task mapping -> variance -> warning/review",
+    "demo_blockers": [
+      "new mobile scene records and Word/PDF attachments only local; no server sync or real attachment reference",
+      "current owned preview has no stored or environment model key",
+      "formal progress requires baseline XER, task mapping, units and approved quantities; photo alone insufficient",
+      "default progress/evidence screens and advanced settings still have explicit simulated sections",
+      "model diagnosis, Project MPP/XML/PDF plan reading and device/pilot/PG acceptance not verified"
+    ],
+    "required_rehearsal_inputs": [
+      "deidentified JPG/PNG photos and project/workpoint/date",
+      "XER baseline with target quantity/unit and task mapping",
+      "measured completion quantities/evidence",
+      "author, approver, responsible person, independent reviewer demonstration roles"
+    ],
+    "product_code_changed": false,
+    "business_db_changed": false
+  },
+  "generated_image_rehearsal_20261008": {
+    "status": "verified_with_limits",
+    "assets": 3,
+    "image_cases": 2,
+    "uploads": 8,
+    "gate_passed": true,
+    "backend_cases": 166,
+    "frontend_cases": 159,
+    "browser_groups": 47,
+    "production_groups": 1,
+    "real_http_checks": 10,
+    "evidence": ".runtime/demo-rehearsal-20261008/result.json",
+    "plan": ".runtime/demo-rehearsal-20261008/改进计划.md",
+    "gate": ".runtime/regression-gate/20261007T171725Z-5cae3db4/result.json",
+    "limits": [
+      "generated image flows use authenticated ASGI routes with isolated in-memory DB, not current preview database",
+      "real recognition not configured; HTTP500/body503 mismatch verified and remains unfixed",
+      "mobile scene records server sync and attachment association still absent",
+      "synthetic quantities and XER only; PG/device/pilot not accepted"
+    ],
+    "product_code_changed": false,
+    "business_db_changed": false
+  },
+  "mobile_scene_workspace_visual_20261008": {
+    "status": "targeted_verified",
+    "typecheck": true,
+    "browser_checks": [
+      "scene records/detail and workspace six widths",
+      "voice scene",
+      "home compact",
+      "navigation"
+    ],
+    "existing_server_logic_preserved": true,
+    "full_system_retested": false,
+    "business_data_changed": false,
+    "screenshot": "zhimou_gongbi/frontend/output/mobile-scene-records/workspace-empty.png"
+  },
+  "mobile_scene_association_ux_20261008": {
+    "status": "frontend_targeted_verified",
+    "typecheck": true,
+    "formal_mocked_e2e": true,
+    "demo_scene_e2e": true,
+    "navigation_e2e": true,
+    "new_gate_test": "tests/mobileSceneAssociation.e2e.mjs",
+    "backend_semantics_changed": false,
+    "real_http_retested": false,
+    "full_gate_retested": false
+  },
+  "demo_scene_association_20261008": {
+    "status": "targeted_verified",
+    "local_demo_link_persistence": true,
+    "real_server_write": false,
+    "issue_transition": false,
+    "typecheck": true,
+    "demo_e2e": true,
+    "formal_mocked_e2e": true,
+    "full_system_retested": false
+  },
+  "mobile_scene_server_sync_20261008": {
+    "status": "verified_with_limits",
+    "scope": "手机现场记录服务器同步及附件引用",
+    "migration": "054_scene_records",
+    "capabilities": [
+      "离线本机保存及联网续传",
+      "上传进度持久化及幂等重试",
+      "服务器记录新会话回查",
+      "受鉴权图片视频及Word/PDF原件引用",
+      "日报草稿及同项目同部位本人事项关联",
+      "同步原记录及引用影像保留保护"
+    ],
+    "verification": {
+      "backend_passed": 167,
+      "backend_skipped": 0,
+      "frontend_unit_passed": 159,
+      "browser_groups_passed": 48,
+      "production_offline_passed": true,
+      "real_http_checks_passed": 11,
+      "gate": ".runtime/regression-gate/20261007T184302Z-7d3e4ebf/result.json",
+      "real_http": ".runtime/mobile-p1-20261007T184918Z-b327cafb/result.json"
+    },
+    "local_preview": {
+      "receipt": ".runtime/runtime-align-20261007T183244Z-538ee9a7/result.json",
+      "existing_tables_preserved": 52,
+      "new_tables": 3,
+      "health_status": 200
+    },
+    "limits": [
+      "PG与真机未验收",
+      "真实AI未接通",
+      "HEIC/WebP需转换",
+      "引用不替代人工确认/独立审批/实绩批准/整改闭合"
+    ]
+  },
+  "github_branch_integration_20261008": {
+    "status": "verified_for_push",
+    "branch": "codex/system-ui-integration-20261006",
+    "full_gate_passed": true,
+    "backend_passed": 167,
+    "frontend_unit_passed": 159,
+    "browser_groups_passed": 48,
+    "isolated_real_http_checks": 11,
+    "secret_pattern_findings": 0,
+    "private_paths_tracked": false,
+    "original_business_database_changed": false,
+    "evidence": ".runtime/regression-gate/20261007T203641Z-a31de2b3/result.json"
   }
 }

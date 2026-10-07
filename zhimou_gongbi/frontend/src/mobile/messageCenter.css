@@ -1,0 +1,55 @@
+/* Message-center only: shared brand and bottom navigation stay on their existing tokens. */
+.mw-brand>button{position:relative}
+.mn-badge{position:absolute;top:1px;right:0;background:#ed4651;color:white;border-radius:12px;font-size:11px;min-width:16px;padding:1px 3px;line-height:16px;font-variant-numeric:tabular-nums}
+.mw-app.mn-app{position:relative;background:#eff7ff}
+.mn-app .mw-header-shell{background:transparent}
+.mn-app .mw-context{border-radius:14px;margin:50px 16px 6px;padding:8px 12px;background:#fff}
+.mn-app .mw-context p{display:none}
+.mn-app .mw-context select{font-weight:600;font-size:14px;padding-right:22px;appearance:none;background:transparent url('/assets/mobile-message-icons-v2/down.svg') no-repeat right 2px center;background-size:14px 14px}
+.mn-app .mw-context .mw-generated-icon{width:20px;height:20px}
+.mn-app .mw-page{padding-top:0;padding-bottom:12px}
+.mn-app .mn-page{color:#152453;background:#eff7ff;margin:0 -13px;padding:0 13px 12px}
+.mn-app .mn-heading{position:absolute;top:calc(64px + env(safe-area-inset-top,0px));left:16px;right:16px;height:50px;display:grid;grid-template-columns:76px 1fr 76px;align-items:center}
+.mn-app .mn-heading h1{margin:0;font-size:22px;font-weight:700;line-height:1.25;letter-spacing:-.3px;text-align:center}
+.mn-app .mn-heading button{border:0;background:transparent;color:#076bea;min-height:44px;font-size:13px;font-weight:500;padding:0;text-align:right}
+.mn-app .mn-heading button:first-child{color:#18345a;justify-self:start;width:44px;display:flex;align-items:center}
+.mn-app .mn-heading button:disabled{opacity:.45}
+.mn-app .mn-page nav{display:flex;gap:24px;border-bottom:1px solid #e2edfb;margin:0 -13px;padding:0 22px}
+.mn-app .mn-page nav button{border:0;background:transparent;color:#7182a7;font-size:16px;font-weight:500;min-height:44px;position:relative;padding:0 4px}
+.mn-app .mn-page nav button[aria-pressed=true]{color:#0873ee;font-weight:600;border-bottom:3px solid #0873ee}
+.mn-app .mn-page nav b{display:inline-grid;place-items:center;background:#ed4651;color:white;border-radius:14px;min-width:18px;height:18px;font-size:11px;font-weight:600;margin-left:6px;line-height:1;padding:0 3px;font-variant-numeric:tabular-nums}
+.mn-app .mn-note{font-size:12px;color:#7487a7;line-height:1.5;margin:4px 3px 0}
+.mn-app .mn-date{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:transparent;color:#19305a;font-size:15px;font-weight:600;line-height:1.4;padding:9px 3px 6px;min-height:44px}
+.mn-app .mn-date>span{display:flex;align-items:center;justify-content:center;width:24px;height:24px;color:#44678f;transition:transform .16s ease}
+.mn-app .mn-date>span.mn-up{transform:rotate(180deg)}
+.mn-app .mn-list{border-radius:14px;background:#fff;overflow:hidden;padding:0 12px}
+.mn-app .mn-row{width:100%;display:grid;grid-template-columns:36px minmax(0,1fr);column-gap:10px;row-gap:4px;text-align:left;border:0;border-bottom:1px solid #e6eef9;background:transparent;padding:10px 0;position:relative;color:inherit;min-height:44px;transition:background-color .16s ease}
+.mn-app .mn-row:last-child{border-bottom:0}
+.mn-app .mn-type{width:36px;height:40px;border-radius:10px;display:grid;place-items:center;background:#e9f3ff;color:#0877f4}
+.mn-app .mn-type.orange{background:#fff2e5;color:#ee8a16}
+.mn-app .mn-type.green{background:#e6f6ef;color:#0aa773}
+.mn-app .mn-content{display:flex;flex-direction:column;gap:3px;min-width:0}
+.mn-app .mn-content strong{font-size:15px;line-height:1.4;font-weight:600;letter-spacing:0;padding-right:0;color:#12274d}
+.mn-app .mn-content>span{font-size:12px;color:#6980a5;line-height:1.45}
+.mn-app .mn-content .mn-body{font-size:14px;color:#49668d;line-height:1.45;text-wrap:pretty}
+.mn-app .mn-end{grid-column:2;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#8093af;line-height:18px;font-variant-numeric:tabular-nums}
+.mn-app .mn-end>span{display:flex;gap:3px;align-items:center;color:#0870ed;font-size:12px;font-weight:500}
+.mn-app .mn-end time{display:flex;align-items:center;gap:6px}
+.mn-app .mn-end i{display:inline-block;width:6px;height:6px;background:#0877f4;border-radius:50%}
+.mn-app .mn-footer,.mn-app .mn-empty{text-align:center;color:#8093af;font-size:12px;line-height:1.6;padding:14px 0 4px;margin:0}
+.mn-app .mn-footer small{font-size:12px}
+.mn-app .mn-error{padding:10px;border-radius:10px;background:#fff2e5;color:#965123;font-size:14px}
+.mn-app .mn-error button{display:block;min-height:44px;border:0;background:transparent;color:#0870ed}
+.mn-app .mn-icon{display:inline-block;width:24px;height:24px;flex:0 0 auto;background-color:currentColor;mask:var(--mn-icon) center/contain no-repeat;-webkit-mask:var(--mn-icon) center/contain no-repeat}
+.mn-app .mn-icon-shield{--mn-icon:url('/assets/mobile-message-icons-v2/shield.svg')}
+.mn-app .mn-icon-note{--mn-icon:url('/assets/mobile-message-icons-v2/note.svg')}
+.mn-app .mn-icon-photo{--mn-icon:url('/assets/mobile-message-icons-v2/photo.svg')}
+.mn-app .mn-icon-bell{--mn-icon:url('/assets/mobile-message-icons-v2/bell.svg')}
+.mn-app .mn-icon-back{--mn-icon:url('/assets/mobile-message-icons-v2/back.svg');width:20px;height:20px}
+.mn-app .mn-icon-right{--mn-icon:url('/assets/mobile-message-icons-v2/right.svg');width:14px;height:14px}
+.mn-app .mn-icon-down{--mn-icon:url('/assets/mobile-message-icons-v2/down.svg');width:14px;height:14px}
+.mn-app .mn-page button:focus-visible{outline:2px solid #0873ee;outline-offset:-2px}
+.mn-app .mn-row:active{background:#f2f7fd}
+@media(hover:hover){.mn-app .mn-row:hover{background:#f6faff}.mn-app .mn-heading button:hover{color:#034cb7}}
+@media(prefers-reduced-motion:reduce){.mn-app .mn-row,.mn-app .mn-date>span{transition:none}}
+@media(max-width:359px){.mn-app .mn-heading{left:12px;right:12px;grid-template-columns:68px 1fr 68px}.mn-app .mn-heading h1{font-size:21px}.mn-app .mn-heading button{font-size:12px}.mn-app .mn-row{column-gap:8px}.mn-app .mn-content strong{font-size:15px}}

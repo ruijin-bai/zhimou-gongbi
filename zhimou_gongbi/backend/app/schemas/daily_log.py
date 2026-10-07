@@ -1,5 +1,5 @@
 """日报 Schema"""
-from datetime import date, datetime
+from datetime import date as CalendarDate, datetime
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field, ConfigDict
@@ -9,7 +9,7 @@ from app.models.daily_log import DailyLogStatus
 
 class DailyLogBase(BaseModel):
     """日报基础"""
-    date: date
+    date: CalendarDate
     workpoint_id: str
     work_task_id: Optional[str] = None
     weather: Optional[str] = None
@@ -39,7 +39,7 @@ class DailyLogCreate(DailyLogBase):
 
 class DailyLogUpdate(BaseModel):
     """更新日报"""
-    date: Optional[date] = None
+    date: Optional[CalendarDate] = None
     workpoint_id: Optional[str] = None
     work_task_id: Optional[str] = None
     weather: Optional[str] = None
@@ -108,7 +108,7 @@ class ConvertIssueRequest(BaseModel):
     category: Optional[str] = Field(default=None, max_length=50)
     risk_level: Optional[str] = Field(default=None, pattern="^(low|medium|high|critical)$")
     responsibility: Optional[str] = Field(default=None, max_length=100)
-    deadline: Optional[date] = None
+    deadline: Optional[CalendarDate] = None
 
 
 class BatchReviewRequest(BaseModel):

@@ -1,6 +1,6 @@
 ﻿"""阶段 2A 守卫测试：PG 迁移准备（027 / 搬运工具 / schema diff / compose 模板）
 
-- 当前迁移链 head=046_measure_decisions；027 历史保留 SQLite no-op 与非法值阻断语义；
+- 当前迁移链 head=054_scene_records；027 历史保留 SQLite no-op 与非法值阻断语义；
 - 搬运工具 TABLE_ORDER 必须与 ORM metadata 表集合完全一致（防漏表）；
 - UUID/JSON 转换函数单测（非法值阻断、不造新 UUID）；
 - zhimou_gongbi/.env.example（compose 变量模板）存在。
@@ -13,7 +13,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
 class TestMigration027:
-    def test_head_is_046(self):
+    def test_head_is_054(self):
         sys.path.insert(0, str(BACKEND_DIR))
         from alembic.config import Config
         from alembic.script import ScriptDirectory
@@ -21,7 +21,7 @@ class TestMigration027:
         cfg = Config(str(BACKEND_DIR / "alembic.ini"))
         cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
         script = ScriptDirectory.from_config(cfg)
-        assert script.get_heads() == ["046_measure_decisions"]
+        assert script.get_heads() == ["054_scene_records"]
 
     def test_027_has_sqlite_noop_and_blocking_semantics(self):
         src = (BACKEND_DIR / "alembic" / "versions" / "027_pg_native_uuid.py").read_text(encoding="utf-8")
@@ -69,6 +69,19 @@ class TestMigration027:
         assert mig_map is not None, "027 未找到 UUID_COLUMNS 定义"
 
         post_027 = {
+            # 047–049独立创建原生UUID列，禁止回写027历史迁移。
+            "task_config_changes": {"id", "task_id", "author_id"},
+            "collection_report_rules": {"id", "project_id", "author_id", "base_id"},
+            "ai_automation_policies": {"id", "project_id", "author_id", "base_id"},
+            "automation_jobs": {"id", "project_id", "actor_id"},
+            "project_configurations": {"id", "project_id", "author_id", "base_id"},
+            "mobile_memberships": {"user_id", "project_id", "leader_id"},
+            "mobile_preferences": {"user_id", "project_id"},
+            "scene_records": {"id", "project_id", "owner_id", "workpoint_id"},
+            "scene_record_images": {"record_id", "image_id"},
+            "scene_record_links": {"id", "record_id", "daily_log_id", "issue_id", "actor_id"},
+            "image_likes": {"image_id", "user_id"},
+            "image_comments": {"id", "image_id", "author_id", "parent_id"},
             "weekly_reports": {"revision_of_id"},
             "monthly_reports": {"revision_of_id"},
             # 032_fact_ledger：三张新账本表整体由 032 建表，027 清单里本就不该有
@@ -138,6 +151,13 @@ class TestMigration027:
 
 
 class TestMigrateTool:
+    def test_target_requires_current_head_before_transfer(self):
+        sys.path.insert(0, str(BACKEND_DIR / "tools"))
+        from migrate_sqlite_to_pg import _target_revision_is_current
+        assert _target_revision_is_current("054_scene_records")
+        for revision in (None, "049_ai_automation_policies", "046_measure_decisions", "048_collection_report_rules", "unknown"):
+            assert not _target_revision_is_current(revision)
+
     def test_table_order_covers_all_orm_tables(self):
         sys.path.insert(0, str(BACKEND_DIR))
         sys.path.insert(0, str(BACKEND_DIR / "tools"))
@@ -152,8 +172,28 @@ class TestMigrateTool:
         )
         assert "construction_parts" in SKIP_TABLES and "alembic_version" in SKIP_TABLES
         assert len(TABLE_ORDER) == len(set(TABLE_ORDER)), "搬运顺序不能重复表"
-        for dependency, child in (("projects", "p6_source_relations"), ("users", "project_source_mappings"), ("p6_imports", "p6_source_relations"), ("p6_tasks", "p6_source_relations"), ("p6_imports", "p6_source_calendars"), ("p6_tasks", "task_plan_mappings")):
-            assert TABLE_ORDER.index(dependency) < TABLE_ORDER.index(child), f"{child}必须在依赖{dependency}之后搬运"
+        for table in Base.metadata.tables.values():
+            for fk in table.foreign_keys:
+                parent = fk.column.table.name
+                if parent != table.name:
+                    assert TABLE_ORDER.index(parent) < TABLE_ORDER.index(table.name), f"{table.name}必须在依赖{parent}之后搬运"
+
+    def test_config_revision_history_parent_first_and_invalid_links_block(self):
+        sys.path.insert(0, str(BACKEND_DIR / "tools"))
+        import migrate_sqlite_to_pg as m
+        from uuid import uuid4
+        parent, child, missing = (uuid4() for _ in range(3))
+        for table in ("collection_report_rules", "ai_automation_policies", "project_configurations"):
+            rows = [(child, parent, {"events": ["批准"]}), (parent, None, {"events": ["提交"]})]
+            before = list(rows)
+            m._blockers.clear()
+            assert m._order_revision_rows(table, "base_id", ["id", "base_id", "payload"], rows) == [rows[1], rows[0]]
+            assert rows == before and not m._blockers
+            for bad, reason in (([(child, missing)], "缺父"), ([(child, parent), (parent, child)], "循环"), ([(child, child)], "循环"), ([(child, None), (child, None)], "重复主键")):
+                m._blockers.clear()
+                assert m._order_revision_rows(table, "base_id", ["id", "base_id"], bad) == bad
+                assert any(table in message and reason in message for message in m._blockers)
+        m._blockers.clear()
 
     def test_source_revision_self_reference_parent_first_without_changing_values(self):
         sys.path.insert(0, str(BACKEND_DIR / "tools"))

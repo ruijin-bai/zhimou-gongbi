@@ -5,8 +5,9 @@ import {
 } from './api'
 import type { MobileDailyLogRecord, MobileWorkTask, SiteImage, UserBrief, WorkpointLeaf } from './types'
 import { VoiceInput } from './VoiceInput'
+import {linkScene,readScenes,sceneDocumentUrl,type ServerSceneRecord} from './sceneRecordApi'
 
-export interface MobileDiaryEntry { workpointId: string; date: string; imageIds: string[]; logId?: string }
+export interface MobileDiaryEntry { workpointId: string; date: string; imageIds: string[]; sceneIds?:string[]; logId?: string; taskId?: string }
 type Values = Record<'process' | 'completion' | 'issues' | 'quantity_done' | 'quantity_unit' | 'personnel_count' | 'machinery_count', string>
 interface Draft extends MobileDiaryEntry {
   v: 1; ownerId: string; projectId: string; taskId: string; values: Values
@@ -44,18 +45,20 @@ const valuesFrom = (record: MobileDailyLogRecord): Values => Object.fromEntries(
 
 export default function MobileDailyLog({ token, user, projectId, online, workpoints, images, initial, onBusyChange, onCapture }: Props) {
   const canWrite = ['technician', 'project_manager', 'manager', 'admin'].includes(user.role)
-  const seed = (entry: MobileDiaryEntry, taskId = ''): Draft => ({ v: 1, ownerId: user.id, projectId, ...entry, taskId, values: emptyValues(), status: 'draft', savedAt: '' })
+  const seed = (entry: MobileDiaryEntry, taskId = entry.taskId || ''): Draft => ({ v: 1, ownerId: user.id, projectId, ...entry, taskId, values: emptyValues(), status: 'draft', savedAt: '' })
   const [draft, setDraft] = useState(() => {
     try {
       const last = JSON.parse(localStorage.getItem(lastKey(user.id, projectId)) || 'null') as { workpointId: string; date: string; taskId: string } | null
       const matching = last && (!initial || (same(last.workpointId, initial.workpointId) && last.date === initial.date))
-      const restored = restore(seed(initial || (matching ? { workpointId: last.workpointId, date: last.date, imageIds: [] } : { workpointId: '', date: today(), imageIds: [] }), matching ? last.taskId : ''))
-      return initial ? { ...restored, imageIds: [...new Set([...restored.imageIds, ...initial.imageIds])] } : restored
+      const restored = restore(seed(initial || (matching ? { workpointId: last.workpointId, date: last.date, imageIds: [] } : { workpointId: '', date: today(), imageIds: [] }), initial?.taskId ?? (matching ? last.taskId : '')))
+      return initial ? { ...restored, imageIds: [...new Set([...restored.imageIds, ...initial.imageIds])],sceneIds:[...new Set([...(restored.sceneIds||[]),...(initial.sceneIds||[])])] } : restored
     } catch { return seed(initial || { workpointId: '', date: today(), imageIds: [] }) }
   })
   const [tasks, setTasks] = useState<MobileWorkTask[]>([])
   const [records, setRecords] = useState<MobileDailyLogRecord[]>([])
   const [record, setRecord] = useState<MobileDailyLogRecord | null>(null)
+  const [sources,setSources]=useState<ServerSceneRecord[]>([])
+  useEffect(()=>{if(!record?.id||!online){setSources([]);return}let alive=true;void (async()=>{const rows:ServerSceneRecord[]=[];for(let page=1;;page++){const r=await readScenes(token,projectId,page,{daily_log_id:record.id});rows.push(...r.items);if(rows.length>=r.total)break;if(!r.items.length)throw new Error('现场引用列表不完整')}if(alive)setSources(rows)})().catch(e=>{if(alive)setError(e.message)});return()=>{alive=false}},[record?.id,token,projectId,online])
   const [taskError, setTaskError] = useState('')
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -131,7 +134,7 @@ export default function MobileDailyLog({ token, user, projectId, online, workpoi
     if (!start.workpointId || !start.date || !workpoints.some(point => same(point.id, start.workpointId))) throw new Error('请选择当前项目的施工部位和施工日期')
     const body = payload()
     if (body.quantity_done !== null && !start.taskId) throw new Error('填写工程量须明确选择施工任务')
-    if (!start.imageIds.length) throw new Error('请选择已上传的现场影像；待上传队列不能用于提交日报')
+    if (!start.imageIds.length&&!start.sceneIds?.length) throw new Error('请选择已上传的现场影像；待上传队列不能用于提交日报')
     const verified = await Promise.all(start.imageIds.map(id => getUploadedImage(token, id)))
     if (!current()) return null
     if (verified.some(image => !same(image.uploaded_by, user.id) || !same(image.project_id, projectId) || (image.workpoint_id && !same(image.workpoint_id, start.workpointId)) || imageDate(image) !== start.date)) throw new Error('所选影像的账号、项目、部位或日期不一致，未写入日报')
@@ -163,6 +166,7 @@ export default function MobileDailyLog({ token, user, projectId, online, workpoi
       if (missing.length) await bindMobileImages(token, saved.id, missing)
     }
     if (!current()) return null
+    for(const sceneId of start.sceneIds||[]){await linkScene(token,sceneId,'daily',saved.id);if(!current())return null}
     const result = await getMobileDailyLog(token, saved.id)
     if (!current()) return null
     setDraft({ ...stored, serverUpdatedAt: result.updated_at, status: result.status }); setRecord(result); setDirty(false); persist({ ...stored, serverUpdatedAt: result.updated_at, status: result.status })
@@ -235,7 +239,9 @@ export default function MobileDailyLog({ token, user, projectId, online, workpoi
       <label>工序内容<textarea aria-label="工序内容" rows={3} disabled={busy || locked} value={draft.values.process} onChange={event => updateValue('process', event.target.value)} /></label>
       <label>完成情况<textarea aria-label="完成情况" rows={3} disabled={busy || locked} value={draft.values.completion} onChange={event => updateValue('completion', event.target.value)} /></label>
       <label>现场问题<textarea aria-label="现场问题" rows={2} disabled={busy || locked} value={draft.values.issues} onChange={event => updateValue('issues', event.target.value)} /></label>
-      {canWrite && !locked && onCapture && <button className="secondary-button" disabled={busy || !draft.workpointId} onClick={() => onCapture({workpointId:draft.workpointId,date:draft.date,imageIds:draft.imageIds,logId:draft.logId})}>拍照补充本日报材料</button>}
+      {!!draft.sceneIds?.length&&<p className="meta-line">已选 {draft.sceneIds.length} 条服务器现场记录，保存时建立附件引用；不自动提交。</p>}
+      {!!sources.length&&<section className="capture-card"><h3>引用的现场记录与资料</h3>{sources.map(r=><div key={r.id}><b>{r.title}</b><p>{r.note}</p><small>原记录日期：{r.record_date} · 影像{r.images.length}份</small>{r.documents.map(d=><button type="button" key={d.id} onClick={()=>void sceneDocumentUrl(token,r.id,d.id).then(url=>{const a=document.createElement('a');a.href=url;a.download=d.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}).catch(e=>setError(e.message))}>{d.name} · 下载原资料</button>)}</div>)}</section>}
+      {canWrite && !locked && onCapture && <button className="secondary-button" disabled={busy || !draft.workpointId || !draft.date} onClick={() => onCapture({workpointId:draft.workpointId,date:draft.date,imageIds:draft.imageIds,logId:draft.logId,taskId:draft.taskId})}>拍照补充本日报材料</button>}
       <p className="meta-line">本页支持人工填报，不生成 AI 结论或自动认价。</p>
       <p className="diary-status">{online ? '当前服务器状态' : '上次已知状态（离线未核实）'}：{labels[record?.status || draft.status] || record?.status || draft.status}{draft.logId ? '' : ' · 尚未保存到服务器'}</p>
       {record?.last_return?.reason && <div className="message error">退回原因：{record.last_return.reason}</div>}

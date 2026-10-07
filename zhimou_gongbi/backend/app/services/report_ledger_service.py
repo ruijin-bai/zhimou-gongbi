@@ -150,11 +150,14 @@ class ReportLedgerService:
                 .order_by(WeeklyPlanTask.week_start, WeeklyPlanTask.name))).scalars())
         records = [frozen_record(record) for record in [*entries, *tasks, *plans, *mappings, *source_logs, *images, *issues, *next_plans, *([imp] if imp else [])]]
         records.sort(key=lambda item: (item["source_kind"], item["source_id"]))
+        from app.services.collection_report_rules import reference
+        rule_reference = await reference(db, str(project_id), cutoff)
         snapshot = json_value({"schema_version": 1, "metric_version": METRIC_VERSION, "basis": "actual_entries",
             "scope": {"project_id": str(project_id), "workpoint_id": str(workpoint_id) if workpoint_id else None,
                       "start_date": start_date, "as_of": as_of, "fact_cutoff": cutoff},
             "period": current, "cumulative": cumulative, "previous_period": previous,
             "p6": p6, "task_configuration": configs, "records": records,
+            "collection_report_rules": rule_reference,
             "next_month_plan_ids": [str(plan.id) for plan in next_plans],
             "resource_basis": "本期当前已批准日报；历史无批准时间者仅作来源待核记录，不纳入正式账本量值。",
             "missing_sources": [{"source_kind": "image", "source_id": i} for i in sorted(image_ids - {str(image.id) for image in images})],

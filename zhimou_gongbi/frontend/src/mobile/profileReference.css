@@ -1,0 +1,41 @@
+/* Personal workspace in the approved blue/white reference style. */
+.mw-app .mp-page{padding:4px 14px 8px;color:#0b193e;font-variant-numeric:tabular-nums}
+.mw-app .mp-page h1{font-size:29px;line-height:38px;font-weight:750;margin:0 0 58px;letter-spacing:-.5px}
+.mw-app .mp-page .mp-identity{padding:15px 13px;border-radius:18px;gap:12px;background:#ffffffec;box-shadow:0 7px 24px #3377b00d;min-height:116px}
+.mp-page .mp-avatar{width:68px;height:68px;border:2px solid white;box-shadow:0 3px 12px #3f79b017}
+.mp-page .mp-person{gap:3px;font-size:14px;line-height:21px}
+.mp-page .mp-name b{font-size:21px;line-height:28px;font-weight:700}
+.mp-page .mp-name small{background:#e4f2ff;color:#087cff;border:1px solid #a6d3ff;line-height:17px;padding:0 6px;border-radius:5px}
+.mp-page .mp-person>small{font-size:12px;line-height:18px;color:#5b7298}
+.mp-page .ma-entry{font-size:12px;color:#365878;gap:4px;white-space:nowrap}
+.mp-page .ma-entry .mp-icon{width:14px;height:14px}
+.mp-page .mp-project{margin-top:9px;padding:7px 12px;min-height:48px;gap:10px;border-radius:14px;background:white;box-shadow:0 4px 16px #3c79b707}
+.mp-page .mp-project>.mp-icon{width:25px;height:28px;color:#087cff}
+.mw-app .mp-page .mp-project select{appearance:none;background:transparent url('/assets/mobile-message-icons-v2/down.svg') no-repeat right center/15px;min-width:0;flex:1;font-size:16px;font-weight:650;min-height:36px;padding:3px 24px 3px 0}
+.mp-page .mp-group{background:#fff;border-radius:16px;padding:10px 12px 4px;margin-top:9px;box-shadow:0 5px 18px #3377b008}
+.mp-page .mp-group h2{font-size:18px;font-weight:700;line-height:27px;margin:0 0 5px}
+.mp-page .mp-material{padding-bottom:11px}
+.mp-page .mp-material>div{padding-top:4px}
+.mp-page .mp-material>div>button{min-height:90px;padding:4px;gap:4px}
+.mp-page .mp-material>div>button+button{border-left:1px solid #e1eefb}
+.mp-page .mp-material .mp-icon{color:#087cff;width:29px;height:31px}
+.mp-page .mp-material span{font-size:14px;line-height:21px}
+.mp-page .mp-material b{font-size:22px;font-weight:650;line-height:27px;color:#087cff}
+.mp-page .mp-row{gap:10px;min-height:48px;padding:6px 0;position:relative;border:0}
+.mp-page .mp-row+.mp-row::before{content:'';position:absolute;top:0;left:44px;right:0;height:1px;background:#e0edf9}
+.mp-page .mp-row .mpr-icon-tile{flex:0 0 34px;display:grid;place-items:center;width:34px;height:34px;background:#edf7ff;border-radius:10px}
+.mp-page .mpr-icon-tile .mp-icon{width:23px;height:25px;color:#087cff;stroke-width:1.8}
+.mp-page .mp-row>span:nth-child(2){font-size:15px;line-height:23px;color:#142a49}
+.mp-page .mp-row>small{font-size:12px;color:#5b7298;white-space:nowrap}
+.mp-page .mp-row>.mp-icon:last-child{width:14px;height:14px;stroke-width:1.8;color:#5279ac}
+.mp-page .mp-footer{padding:11px 1px 5px;gap:10px}
+.mp-page .mp-footer>span,.mp-page .mp-footer small{font-size:11px;color:#5b7298;line-height:18px}
+.mp-page .mp-footer button{min-height:38px;padding:6px 11px;background:#ffffff66;border:1px solid #aac3dd;color:#365878;border-radius:10px;font-size:13px}
+.mp-page .mp-alert,.mp-page .mp-resume{border-radius:14px}
+.mp-page button{transition:filter .16s}
+.mp-page button:active{filter:brightness(.97)}
+@media(max-width:359px){.mw-app .mp-page{padding-left:12px;padding-right:12px}.mw-app .mp-page h1{margin-bottom:45px;font-size:27px}.mw-app .mp-page .mp-identity{gap:9px;padding:12px 10px;flex-wrap:wrap}.mp-page .mp-avatar{width:58px;height:58px}.mp-page .mp-person{font-size:13px}.mp-page .mp-person>small{font-size:11px}.mp-page .mp-name b{font-size:19px}.mp-page .ma-entry{font-size:11px;margin-left:auto}.mp-page .mp-row{gap:8px}.mp-page .mp-row>small{font-size:11px}.mp-page .mp-project select{font-size:14px!important}}
+@media(prefers-reduced-motion:reduce){.mp-page button{transition:none}}
+
+.mp-page .mpr-icon-tile img{display:block;width:25px;height:25px;object-fit:contain}
+.mw-app.mw-app:has(.mp-page){background-color:#eef8ff;background-image:linear-gradient(180deg,transparent 0%,transparent 68%,#eef8ff 100%),url('/assets/mobile-profile-v3/bridge.webp');background-size:100% max(300px, calc(min(100vw, 520px) * .666667)),max(100%,450px) auto;background-position:top center,top center;background-repeat:no-repeat}

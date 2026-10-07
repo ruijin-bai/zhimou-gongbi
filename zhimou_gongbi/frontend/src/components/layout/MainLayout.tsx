@@ -9,7 +9,7 @@ import { useProject } from '../../store/ProjectContext'
 
 const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [mobileOpen, setMobileOpen] = React.useState(false)
-  const sidebarWidth = 264
+  const sidebarWidth = 240
   const { currentProject, projectKey } = useProject()
 
   return (

@@ -19,7 +19,7 @@ export class ApiError extends Error {
 
 const API_BASE = '/api/v1'
 
-async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+export async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
   const headers = new Headers(options.headers)
   if (token) headers.set('Authorization', `Bearer ${token}`)
   if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json')
@@ -56,13 +56,33 @@ export const getWorkpointTree = (token: string, projectId: string) =>
   request<WorkpointNode[]>(`/workpoints/tree?project_id=${encodeURIComponent(projectId)}`, {}, token)
 
 export const getRecentImages = (token: string, projectId: string, uploaderId: string) =>
-  request<{ items: SiteImage[] }>(
+  request<{ items: SiteImage[];total?:number }>(
     `/images?project_id=${encodeURIComponent(projectId)}&uploader_id=${encodeURIComponent(uploaderId)}&page_size=20`,
     {},
     token,
-  ).then((data) => data.items)
+  )
 
 export const getUploadedImage = (token: string, id: string) => request<SiteImage>(`/images/${encodeURIComponent(id)}`, {}, token)
+export const logoutMobile = (token: string) => request<unknown>('/auth/logout', {method:'POST', signal:AbortSignal.timeout(10000)}, token)
+export interface ImageComment {id:string;author_id:string;name:string;parent_id:string|null;body:string;deleted:boolean;created_at:string}
+export interface ImageSocial {liked:boolean;likes:number;total:number;comments:ImageComment[]}
+export const getImageSocial = (token:string,id:string,page=1) => request<ImageSocial>(`/images/${encodeURIComponent(id)}/social?page=${page}`,{},token).then(data=>{
+ if(!data||typeof data.liked!=='boolean'||!Number.isInteger(data.likes)||data.likes<0||!Number.isInteger(data.total)||data.total<0||!Array.isArray(data.comments)||data.comments.some(c=>!c||typeof c.id!=='string'||typeof c.author_id!=='string'||typeof c.body!=='string'||typeof c.name!=='string'||typeof c.deleted!=='boolean'))throw new ApiError('交流数据不完整，请重新读取')
+ return data
+})
+export const likeImage = (token:string,id:string,liked:boolean) => request<unknown>(`/images/${encodeURIComponent(id)}/like`,{method:'PUT',body:JSON.stringify({liked})},token)
+export const commentImage = (token:string,imageId:string,id:string,body:string,parent_id?:string) => request<unknown>(`/images/${encodeURIComponent(imageId)}/comments`,{method:'POST',body:JSON.stringify({id,body,parent_id})},token)
+export const deleteImageComment = (token:string,imageId:string,id:string) => request<unknown>(`/images/${encodeURIComponent(imageId)}/comments/${encodeURIComponent(id)}`,{method:'DELETE'},token)
+export interface ImageRecord extends SiteImage {kinds:string[];logs:{id:string;date:string;status:string;workpoint_id:string;task_id:string|null}[];issues:{id:string;title:string;status:string}[]}
+export interface RecordFilter {query:string;kind:string;days:string;ascending:boolean}
+export const getImageRecords = (token:string,projectId:string,page:number,filter:RecordFilter) => {
+ const params=new URLSearchParams({project_id:projectId,page:String(page),q:filter.query,kind:filter.kind,ascending:String(filter.ascending)})
+ if(filter.days!=='all')params.set('days',filter.days)
+ return request<{items:ImageRecord[];total:number;has_more:boolean}>(`/images/records/mobile?${params}`,{},token).then(data=>{
+  if(!data||!Array.isArray(data.items)||!Number.isInteger(data.total)||data.total<0||typeof data.has_more!=='boolean'||data.items.some(i=>!i||!Array.isArray(i.kinds)||!Array.isArray(i.logs)||!Array.isArray(i.issues)))throw new ApiError('上传记录数据不完整，请刷新')
+  return data
+ })
+}
 export async function getMobileIssueTodos(token: string, projectId: string) {
   const items: Issue[] = [], seen = new Set<string>()
   let scope = 'none', scopeNote = ''
@@ -194,3 +214,29 @@ export async function uploadQueued(
   }
   return uploaded
 }
+
+export async function getCircleImages(token: string, projectId: string, page: number, workpointId?: string, uploaderId?: string) {
+ const params = new URLSearchParams({project_id:projectId,page:String(page),page_size:'20'})
+ if(workpointId) params.set('workpoint_id',workpointId)
+ if(uploaderId) params.set('uploader_id',uploaderId)
+ const data = await request<{items:SiteImage[];total:number}>(`/images?${params}`,{},token)
+ if(!Array.isArray(data.items)||!Number.isInteger(data.total)||data.total<0||data.items.some(item=>item.project_id!==projectId || (workpointId && item.workpoint_id!==workpointId) || (uploaderId && item.uploaded_by!==uploaderId))) throw new ApiError('影像列表归属或分页异常，请重试')
+ return data
+}
+
+export const getMobileHandlingRecords = (token:string,projectId:string,page:number) => request<{items:{issue:Issue;latest:IssueHistory;return_reason?:string|null}[];total:number;has_more:boolean}>(`/issues/handling-records/mobile?project_id=${encodeURIComponent(projectId)}&page=${page}&page_size=20`,{},token)
+
+export interface MobileMessage {id:string;project_id:string;payload:Record<string,unknown>;created_at:string|null;read_at:string|null}
+export const getMobileMessages=(token:string,projectId:string,page=1,unread=false)=>request<{items:MobileMessage[];total:number;unread:number}>(`/warnings/inbox/messages?project_id=${encodeURIComponent(projectId)}&page=${page}&page_size=20&unread_only=${unread}`,{},token)
+export const readMobileMessage=(token:string,projectId:string,id:string)=>request<MobileMessage>(`/warnings/inbox/messages/${encodeURIComponent(id)}/read?project_id=${encodeURIComponent(projectId)}`,{method:'POST'},token)
+export const readAllMobileMessages=(token:string,projectId:string)=>request(`/warnings/inbox/read-all?project_id=${encodeURIComponent(projectId)}`,{method:'POST'},token)
+
+export interface MobileMembership {contact_authorized?:boolean;unit:string|null;team:string|null;leader:{id?:string;name:string;phone:string|null}|null;assignments:{id:string;name:string;duty:string}[];version:number}
+export interface MobilePreference {result:boolean;comments:boolean;likes:boolean;version:number}
+export const getMobileMembership=(token:string,projectId:string)=>request<MobileMembership>(`/mobile-settings/membership?project_id=${encodeURIComponent(projectId)}`,{},token)
+export const getMobilePreferences=(token:string,projectId:string)=>request<MobilePreference>(`/mobile-settings/preferences?project_id=${encodeURIComponent(projectId)}`,{},token)
+export const saveMobilePreferences=(token:string,projectId:string,data:MobilePreference)=>request<MobilePreference>(`/mobile-settings/preferences?project_id=${encodeURIComponent(projectId)}`,{method:'PUT',body:JSON.stringify(data)},token)
+
+export const getMemberMembership=(token:string,projectId:string,userId:string)=>request<MobileMembership>(`/mobile-settings/membership/${encodeURIComponent(userId)}?project_id=${encodeURIComponent(projectId)}`,{},token)
+export const maintainMobileMembership=(token:string,projectId:string,userId:string,data:unknown)=>request<MobileMembership>(`/mobile-settings/membership/${encodeURIComponent(userId)}?project_id=${encodeURIComponent(projectId)}`,{method:'PUT',body:JSON.stringify(data)},token)
+export const getProjectMembers=(token:string,projectId:string,page=1)=>request<{items:UserBrief[];total:number}>(`/users?project_id=${encodeURIComponent(projectId)}&page=${page}&page_size=100`,{},token)

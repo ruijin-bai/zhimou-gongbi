@@ -8,7 +8,7 @@ import { closureError, useClosureContext } from './closureContext'
 import { useUIContext } from '../../store/UIContext'
 import { withReturnContext } from '../../utils/returnContext'
 
-export default function WarningIssueLink({ warning, onChanged, disabled = false, onDraftState }: { warning: WarningItem; onChanged: () => void; disabled?: boolean; onDraftState: (state: { dirty: boolean; busy: boolean }) => void }) {
+export default function WarningIssueLink({ warning, onChanged, disabled = false, onDraftState, returnTo }: { warning: WarningItem; onChanged: () => void; disabled?: boolean; onDraftState: (state: { dirty: boolean; busy: boolean }) => void; returnTo?: string }) {
   const { key, projectId, user, isCurrent } = useClosureContext()
   const navigate = useNavigate()
   const location = useLocation()
@@ -44,7 +44,7 @@ export default function WarningIssueLink({ warning, onChanged, disabled = false,
   if (warning.linked_issue_id) return <Stack spacing={1}>
     <Alert severity="info">已关联整改事项，办理状态与证据由整改事项统一管理。</Alert>
     <Typography variant="body2">{warning.linked_issue?.title || '关联整改事项'} · 第 {warning.linked_issue?.round ?? '—'} 轮 · 版本 {warning.linked_issue?.version ?? '—'}</Typography>
-    <Button variant="contained" disabled={disabled || busy} onClick={() => requestNavigation(() => navigate(withReturnContext(`/issues?issue_id=${encodeURIComponent(warning.linked_issue_id!)}`, `${location.pathname}${location.search}`)))}>前往整改办理</Button>
+    <Button variant="contained" disabled={disabled || busy} onClick={() => requestNavigation(() => navigate(withReturnContext(`/issues?issue_id=${encodeURIComponent(warning.linked_issue_id!)}&project_id=${encodeURIComponent(projectId || '')}`, returnTo || `${location.pathname}${location.search}`)))}>前往整改办理</Button>
   </Stack>
   if (!canRegister) return <Typography variant="body2" color="text.secondary">当前角色可查看；登记或关联整改事项需要问题登记权限。</Typography>
   return <Stack spacing={1.5} sx={{ minWidth: 0 }}>

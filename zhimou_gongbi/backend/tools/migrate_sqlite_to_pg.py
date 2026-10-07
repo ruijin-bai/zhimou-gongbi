@@ -45,14 +45,26 @@ TABLE_ORDER = [
     "workpoints",
     "daily_log_templates",
     "site_images",
+    "image_likes",
+    "image_comments",
     "recognition_results",
     "recognition_jobs",
     "work_tasks",
+    "task_config_changes",
+    "collection_report_rules",
+    "ai_automation_policies",
+    "automation_jobs",
+    "project_configurations",
+    "mobile_memberships",
+    "mobile_preferences",
     "daily_logs",
     "daily_log_images",
     "daily_log_field_values",
     "daily_log_versions",
     "issues",
+    "scene_records",
+    "scene_record_images",
+    "scene_record_links",
     "weekly_reports",
     "weekly_plan_tasks",
     "monthly_reports",
@@ -94,20 +106,24 @@ _blockers: list[str] = []
 
 
 def _order_source_mapping_revisions(cols: list[str], rows: list):
-    """042 即时自引用FK：父修订先插入，保持原值和可用行的原始顺序。
+    return _order_revision_rows("project_source_mappings", "supersedes_id", cols, rows)
 
-    只处理来源治理历史；缺父或循环在Pass 1阻断，不猜父行、不取消历史行。
-    旧来源库没有supersedes_id时保持原读取顺序。
+
+def _order_revision_rows(table: str, parent_column: str, cols: list[str], rows: list):
+    """即时自引用FK：父修订先插入，保持原值和可用行的原始顺序。
+
+    来源治理与配置基线历史共用；缺父或循环在Pass 1阻断，不造父行。
+    旧来源库没有父引用列时保持原读取顺序。
     """
-    if not rows or "supersedes_id" not in cols:
+    if not rows or parent_column not in cols:
         return rows
     if "id" not in cols:
-        _blockers.append("来源修订表缺少id，无法核对自引用顺序")
+        _blockers.append(f"{table}缺少id，无法核对自引用顺序")
         return rows
-    id_index, parent_index = cols.index("id"), cols.index("supersedes_id")
+    id_index, parent_index = cols.index("id"), cols.index(parent_column)
     positions = {row[id_index]: index for index, row in enumerate(rows)}
     if len(positions) != len(rows):
-        _blockers.append("project_source_mappings存在重复主键，不能保持修订历史")
+        _blockers.append(f"{table}存在重复主键，不能保持修订历史")
         return rows
     children = {index: [] for index in range(len(rows))}
     dependencies = [0] * len(rows)
@@ -117,7 +133,7 @@ def _order_source_mapping_revisions(cols: list[str], rows: list):
         if parent is None:
             continue
         if parent not in positions:
-            _blockers.append(f"来源修订缺父: project_source_mappings.supersedes_id (pk={row[id_index]}) → {parent}")
+            _blockers.append(f"修订缺父: {table}.{parent_column} (pk={row[id_index]}) → {parent}")
             missing = True
             continue
         children[positions[parent]].append(index)
@@ -136,9 +152,20 @@ def _order_source_mapping_revisions(cols: list[str], rows: list):
                 heapq.heappush(ready, child)
     if len(ordered) != len(rows):
         remaining = [str(rows[index][id_index]) for index, degree in enumerate(dependencies) if degree]
-        _blockers.append(f"来源修订自引用循环: project_source_mappings.supersedes_id，涉及PK={remaining[:5]}")
+        _blockers.append(f"修订自引用循环: {table}.{parent_column}，涉及PK={remaining[:5]}")
         return rows
     return ordered
+
+
+def _target_revision_is_current(revision):
+    """只接受与本工具源码一致的唯一迁移head，不修改目标库。"""
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    heads = ScriptDirectory.from_config(cfg).get_heads()
+    return len(heads) == 1 and revision == heads[0]
 
 
 def _convert_uuid(table: str, col: str, pk: str, value):
@@ -325,6 +352,9 @@ async def run(args) -> int:
         if not ver:
             print("❌ 目标 PG 库缺少 alembic_version；请先执行 alembic upgrade head（阶段 2B 硬门）")
             return 3
+        if not _target_revision_is_current(ver):
+            print(f"❌ 目标 PG 版本 {ver} 与当前唯一迁移head不一致，拒绝搬运；请先验收升级")
+            return 3
         print(f"目标库 alembic_version = {ver}")
     finally:
         await pre.close()
@@ -408,6 +438,10 @@ async def run(args) -> int:
         converted = [convert(r) for r in rows]
         if table == "project_source_mappings":
             converted = _order_source_mapping_revisions(cols, converted)
+        elif table in {"collection_report_rules", "ai_automation_policies", "project_configurations"}:
+            converted = _order_revision_rows(table, "base_id", cols, converted)
+        elif table == "image_comments":
+            converted = _order_revision_rows(table, "parent_id", cols, converted)
         plan.append((table, cols, converted))
 
     for line in orphan_report:

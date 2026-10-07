@@ -1,0 +1,11 @@
+import {chromium} from 'playwright'
+import assert from 'node:assert/strict'
+import {mkdir} from 'node:fs/promises'
+const browser=await chromium.launch(),page=await browser.newPage({viewport:{width:390,height:900},serviceWorkers:'block'}),requests=[]
+await page.route('**/api/**',r=>{requests.push(r.request().url());return r.abort()})
+try{
+await page.goto(`${process.env.MOBILE_TEST_BASE || 'http://127.0.0.1:3000'}/mobile/?mode=demo`);await page.getByRole('button',{name:'我的',exact:true}).click();await page.getByRole('button',{name:'待上传',exact:true}).click();await page.getByRole('heading',{name:'待上传',exact:true}).waitFor();assert.equal(await page.locator('.mq-entry').count(),2)
+for(const width of [320,375,390,430,520,667]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`overflow ${width}`)}
+await page.setViewportSize({width:390,height:900});assert.ok(await page.evaluate(()=>document.querySelector('.mq-dock').getBoundingClientRect().bottom<=document.querySelector('.mw-bottom-nav').getBoundingClientRect().top+1));await mkdir('output/mobile-queue',{recursive:true});await page.screenshot({path:'output/mobile-queue/390.png',fullPage:true})
+await page.getByLabel('搜索待上传资料').fill('临边');assert.equal(await page.locator('.mq-entry').count(),1);await page.getByLabel('搜索待上传资料').fill('');await page.getByRole('button',{name:'失败',exact:true}).click();assert.equal(await page.locator('.mq-entry').count(),0);await page.getByRole('button',{name:'清除筛选'}).click();await page.getByRole('button',{name:'移除本机数据',exact:true}).first().click();await page.getByRole('button',{name:'取消',exact:true}).click();assert.equal(await page.locator('.mq-entry').count(),2);await page.getByRole('button',{name:'移除本机数据',exact:true}).first().click();await page.getByRole('button',{name:'确认移除本机数据'}).click();assert.equal(await page.locator('.mq-entry').count(),1);await page.getByRole('button',{name:'模拟全部续传',exact:true}).click();await page.getByRole('heading',{name:'没有待上传的示例资料'}).waitFor();await page.getByRole('button',{name:'查看上传记录',exact:false}).click();assert.equal(await page.locator('.ur-card').count(),3);assert.equal(requests.length,0);console.log('PASS: six widths, search/status/reset, removal cancel and confirm, simulated retry and record linkage, zero API')
+}finally{await browser.close()}

@@ -7,6 +7,7 @@ import { AutomationIcon, AutomationStatusIcon } from './AutomationIcon'
 import { automationTasks, initialConfigs, configErrors, simulateTask, canEnable, validConfigs, samples } from './automationDemo'
 import type { TaskId, TaskConfig, TrialRecord, Sample } from './automationDemo'
 import './AIAutomation.css'
+import ApprovedAutomation from './ApprovedAutomation'
 
 export type AutomationSummary = { ready: number; waiting: number; failed: number }
 export type AutomationActions = { save: () => void; validate: () => void; changes: () => void; services: () => void; filter: (value: string) => void }
@@ -21,6 +22,9 @@ export default function AIAutomation({ actionsRef, onSummary, onCategory }: {
   actionsRef: { current: AutomationActions | null }; onSummary: (value: AutomationSummary) => void; onCategory: (name: string) => void
 }) {
   const { currentProject } = useProject()
+  const [formal, setFormal] = useState(false)
+  const [formalDirty, setFormalDirty] = useState(false)
+  const closeFormal = () => { if (!formalDirty || window.confirm('正式策略编辑尚未保存，关闭后放弃这些输入？')) setFormal(false) }
   const { setUnsavedChanges } = useUIContext()
   const project = currentProject?.id || 'unselected'
   const [configs, setConfigs] = useState(initialConfigs)
@@ -71,9 +75,9 @@ export default function AIAutomation({ actionsRef, onSummary, onCategory }: {
     setSaved(configs); setNotice('全部任务草稿已保存本机；真实服务与配置未改变。'); return true
   }
   useEffect(() => {
-    setUnsavedChanges(dirty, async () => save(), { message: '自动化任务配置尚未保存，离开将丢失本次修改。' })
+    setUnsavedChanges(dirty || formalDirty, formalDirty ? async () => false : async () => save(), { message: formalDirty ? '正式AI策略编辑尚未保存，请先返回正式配置中保存，或放弃后离开；此处不代替服务端保存。' : '自动化任务配置尚未保存，离开将丢失本次修改。' })
     return () => setUnsavedChanges(false)
-  }, [dirty, configs, modes, records, activeVersions, project, setUnsavedChanges])
+  }, [dirty, formalDirty, configs, modes, records, activeVersions, project, setUnsavedChanges])
   const edit = (patch: Partial<TaskConfig>) => {
     setConfigs(v => ({ ...v, [selected]: { ...v[selected], ...patch } }))
     setChecked(v => ({ ...v, [selected]: undefined })); setImpact(false)
@@ -120,6 +124,8 @@ export default function AIAutomation({ actionsRef, onSummary, onCategory }: {
   const goRelated = () => onCategory(selected === 'matching' ? '项目与工程结构' : selected === 'analysis' ? '进度与预警规则' : '采集与报告规则')
 
   return <section className="aa-page">
+    <div className="cc-actions"><button disabled={!currentProject} onClick={() => setFormal(true)}>正式AI策略与运行记录 →</button></div>
+    <Drawer anchor="right" open={formal} onClose={closeFormal} PaperProps={{ sx: { width: 720, maxWidth: '100vw' } }}><button onClick={closeFormal}>关闭正式AI配置</button>{formal && currentProject && <ApprovedAutomation key={currentProject.id} projectId={currentProject.id} onDirty={setFormalDirty}/>}</Drawer>
     <div className="aa-scope"><b>AI与自动化 · 模拟预览</b><span><AutomationIcon name="folder"/>{currentProject?.name || '莱基疏港路 LOT2 · 示例'}</span><button onClick={() => setPanel('模板继承')}><AutomationIcon name="link"/>继承企业模板</button><span><AutomationIcon name="report"/>草稿 V3 / {activeVersions[selected] ? '本机已启用 V3' : '示例版本 V2'}</span></div>
     {notice && <div className="cc-notice" role="status">{notice}<button aria-label="关闭自动化提示" onClick={() => setNotice('')}>×</button></div>}
     <div className="aa-layout">

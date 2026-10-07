@@ -1,6 +1,6 @@
 /** Each management workspace has one purpose; legacy URLs remain supported. */
 import React from 'react'
-import { Box, Tab, Tabs } from '@mui/material'
+import { Alert, Box, Tab, Tabs } from '@mui/material'
 import { useSearchParams } from 'react-router-dom'
 import PageHeader from '../../components/common/PageHeader'
 import DataAssetsPage from '../DataAssetsPage'
@@ -16,6 +16,7 @@ import ReturnToContext from '../../components/common/ReturnToContext'
 import { useAuth } from '../../hooks/useAuth'
 import ProgressInsight from '../../components/progress/ProgressInsight'
 import EvidenceLibrary from '../../components/evidence/EvidenceLibrary'
+import { useProject } from '../../store/ProjectContext'
 
 const HEADERS: Record<string, [string, string]> = {
   '/project-control/progress-value': ['产值对账', '金额对账与已批准记录；产值占比不代表实体工程进度'],
@@ -32,7 +33,13 @@ export const ProjectControlPlan: React.FC = () => {
   if (params.get('mode') === 'real' || ['from','task_id','import_id'].some(key => params.has(key))) return <><Box sx={{mb:1}}><button onClick={() => setParams({mode:'demo'})}>返回模拟进度洞察</button></Box><ProductionCockpitPage /></>
   return <ProgressInsight onReal={() => setParams({mode:'real'})}/>
 }
-export const ProjectControlPlanP6: React.FC = () => <P6AlignmentPage />
+export const ProjectControlPlanP6: React.FC = () => {
+  const [params] = useSearchParams()
+  const { currentProject, projectKey } = useProject()
+  const requestedProject = params.get('project_id')
+  if (requestedProject && requestedProject !== currentProject?.id) return <Box><ReturnToContext/><Alert severity="warning">来源计划属于另一项目，请先切回对应项目；未读取当前项目的替代计划。</Alert></Box>
+  return <P6AlignmentPage key={projectKey}/>
+}
 export const ProjectControlLedger: React.FC = () => {
   const [params, setParams] = useSearchParams()
   const { user } = useAuth()

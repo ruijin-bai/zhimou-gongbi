@@ -1,0 +1,24 @@
+{
+  "generator": "built-in image_gen",
+  "transparent_background": true,
+  "entries": [
+    {
+      "name": "voice",
+      "hint": "Generated images are saved to D:\\个人文件\\Codex\\.codex\\generated_images\\01a10d7d-29be-7220-986c-6eec1338bd8c as D:\\个人文件\\Codex\\.codex\\generated_images\\01a10d7d-29be-7220-986c-6eec1338bd8c\\exec-9780e911-d1bc-4e91-a9dd-06db60950d33.png by default.\nIf you need to use a generated image at another path, copy it and leave the original in place unless the user explicitly asks you to delete it.\nThe generated image is already displayed to the user. There is no need to render it in the final response as a Markdown image or file link.",
+      "prompt": "Production mobile app icon. A solid blue microphone capsule, curved blue cradle and short solid base, a single tiny white vertical highlight inside the capsule. Premium clean filled pictogram, minimal geometric shapes, smooth precise edges, NOT thin outline. Electric blue #087cff with white negative space and at most a small #52b6ff accent. Strong readable silhouette at 28 pixels. Straight-on, centered in square canvas with consistent 15% clear margin on all sides. Truly transparent background. No background tile, no text, no extra objects, no shadow, no 3D, no texture, no perspective. One single isolated icon.",
+      "source": "D:\\个人文件\\Codex\\.codex\\generated_images\\01a10d7d-29be-7220-986c-6eec1338bd8c\\exec-9780e911-d1bc-4e91-a9dd-06db60950d33.png"
+    },
+    {
+      "name": "upload",
+      "hint": "Generated images are saved to D:\\个人文件\\Codex\\.codex\\generated_images\\01a10d7d-29be-7220-986c-6eec1338bd8c as D:\\个人文件\\Codex\\.codex\\generated_images\\01a10d7d-29be-7220-986c-6eec1338bd8c\\exec-89017db9-132c-474c-9a5a-b1538e043c0d.png by default.\nIf you need to use a generated image at another path, copy it and leave the original in place unless the user explicitly asks you to delete it.\nThe generated image is already displayed to the user. There is no need to render it in the final response as a Markdown image or file link.",
+      "prompt": "Production mobile app icon. A solid blue rounded cloud with a bold white upward arrow cutout at the center. Premium clean filled pictogram, minimal geometric shapes, smooth precise edges, NOT thin outline. Electric blue #087cff with white negative space and at most a small #52b6ff accent. Strong readable silhouette at 28 pixels. Straight-on, centered in square canvas with consistent 15% clear margin on all sides. Truly transparent background. No background tile, no text, no extra objects, no shadow, no 3D, no texture, no perspective. One single isolated icon.",
+      "source": "D:\\个人文件\\Codex\\.codex\\generated_images\\01a10d7d-29be-7220-986c-6eec1338bd8c\\exec-89017db9-132c-474c-9a5a-b1538e043c0d.png"
+    },
+    {
+      "name": "manual",
+      "hint": "Generated images are saved to D:\\个人文件\\Codex\\.codex\\generated_images\\01a10d7d-29be-7220-986c-6eec1338bd8c as D:\\个人文件\\Codex\\.codex\\generated_images\\01a10d7d-29be-7220-986c-6eec1338bd8c\\exec-23e700fd-c243-4d25-8ade-b24a1863431f.png by default.\nIf you need to use a generated image at another path, copy it and leave the original in place unless the user explicitly asks you to delete it.\nThe generated image is already displayed to the user. There is no need to render it in the final response as a Markdown image or file link.",
+      "prompt": "Production mobile app icon. A solid blue document with softly rounded corners, light blue folded corner, two short white horizontal lines, and a small blue pencil overlapping the lower-right corner with a white separating gap. Premium clean filled pictogram, minimal geometric shapes, smooth precise edges, NOT thin outline. Electric blue #087cff with white negative space and at most a small #52b6ff accent. Strong readable silhouette at 28 pixels. Straight-on, centered in square canvas with consistent 15% clear margin on all sides. Truly transparent background. No background tile, no text, no extra objects, no shadow, no 3D, no texture, no perspective. One single isolated icon.",
+      "source": "D:\\个人文件\\Codex\\.codex\\generated_images\\01a10d7d-29be-7220-986c-6eec1338bd8c\\exec-23e700fd-c243-4d25-8ade-b24a1863431f.png"
+    }
+  ]
+}

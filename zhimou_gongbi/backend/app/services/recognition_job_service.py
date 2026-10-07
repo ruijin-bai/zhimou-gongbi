@@ -22,6 +22,7 @@ def _job_to_dict(job: RecognitionJob) -> dict:
         "attempt": job.attempt,
         "input_bytes": job.input_bytes,
         "cost_cents": job.cost_cents,
+        "automation_reference": job.automation_reference,
         "cost_status": "reported" if job.cost_cents is not None else "unreported",
         "image_sha256": job.image_sha256,
         "provider": job.provider,

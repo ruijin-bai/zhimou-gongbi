@@ -17,6 +17,8 @@ import type { DataAssetOverview, Workpoint } from '../types'
 import { useToastError } from '../hooks/useToastError'
 import { exportApi } from '../api/export'
 import { ledgerAmountText, ledgerSourceLabel } from '../utils/ledgerLabels'
+import { getLiveToken } from '../api/client'
+import { validateArchiveDownload } from '../utils/downloadArtifact'
 
 const display = (value: any) => Array.isArray(value) ? value.join('、') : value === true ? '是' : value === false ? '否' : (value ?? '—')
 
@@ -37,6 +39,9 @@ const DataAssetsPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) 
   currentScope.current = scope
   const [loading, setLoading] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const exportBusy = useRef(false)
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const [page, setPage] = useState(0)
   const [showFields, setShowFields] = useState(false)
   const rowsPerPage = 25
@@ -82,17 +87,24 @@ const DataAssetsPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) 
   }, [currentProject?.id, projectKey])
 
   const downloadEvidence = async () => {
-    if (!currentProject) return
+    if (!currentProject || exportBusy.current) return
+    if (dateFrom && dateTo && dateFrom > dateTo) { toastError(new Error('开始日期不能晚于结束日期')); return }
+    const capturedScope = scope
+    const token = getLiveToken()
+    const fresh = () => mounted.current && currentScope.current === capturedScope && token === getLiveToken()
+    exportBusy.current = true
     setExporting(true)
     try {
-      const blob = await exportApi.evidencePackage({ project_id: currentProject.id, workpoint_id: workpointId || undefined, date_from: dateFrom || undefined, date_to: dateTo || undefined })
+      const blob = await exportApi.evidencePackage({ project_id: currentProject.id, workpoint_id: workpointId || undefined, date_from: dateFrom || undefined, date_to: dateTo || undefined, record_scope: 'approved_records', fact_cutoff: factCutoff || undefined })
+      await validateArchiveDownload(blob)
+      if (!fresh()) return
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `${currentProject.code || 'project'}_evidence_package.zip`
+      link.download = `${currentProject.code || 'project'}_approved_records.zip`
       link.click()
       URL.revokeObjectURL(url)
-    } catch (err) { toastError(err, '导出证据包失败') } finally { setExporting(false) }
+    } catch (err) { if (fresh()) toastError(err, '导出证据包失败') } finally { exportBusy.current = false; setExporting(false) }
   }
 
   const ledgerColumns = [
@@ -127,6 +139,7 @@ const DataAssetsPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) 
       <TextField size="small" label="已知事实截至（UTC）" type="date" value={factCutoff} onChange={(e) => setFactCutoff(e.target.value)} InputLabelProps={{ shrink: true }} />
       <Button variant="outlined" startIcon={<RefreshIcon />} onClick={load} disabled={loading}>{loading ? '刷新中…' : '刷新'}</Button>
       <Button variant="contained" onClick={downloadEvidence} disabled={!currentProject || exporting}>{exporting ? '打包中…' : '导出证据包'}</Button>
+      <Typography variant="caption" color="text.secondary">导出当前筛选的已审核记录及影像；缺失文件列入清单。此包不是冻结报告，版本交付请到智能报告下载。</Typography>
     </Paper>
 
     <Paper variant="outlined" sx={{ p: 1.5, mb: 1.5, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>

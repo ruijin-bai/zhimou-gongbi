@@ -5,7 +5,7 @@ from typing import List, Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import NotFoundException, ValidationException
+from app.core.exceptions import ConflictException, NotFoundException, ValidationException
 from app.models.daily_log_template import DailyLogTemplate
 from app.schemas.daily_log_template import (
     DailyLogTemplateCreate,
@@ -93,6 +93,10 @@ class TemplateService:
 
     @staticmethod
     async def update_template(template_id: str, data: DailyLogTemplateUpdate, db: AsyncSession) -> dict:
+        from app.models.project_configuration import ProjectConfiguration
+        approved = await db.get(ProjectConfiguration, template_id)
+        if approved and approved.kind == 'template' and approved.status == 'applied':
+            raise ConflictException('已批准模板不可原地修改，请创建配置修订并独立审批')
         result = await db.execute(select(DailyLogTemplate).where(DailyLogTemplate.id == template_id))
         tpl = result.scalar_one_or_none()
         if not tpl:
@@ -113,6 +117,10 @@ class TemplateService:
 
     @staticmethod
     async def delete_template(template_id: str, db: AsyncSession) -> None:
+        from app.models.project_configuration import ProjectConfiguration
+        approved = await db.get(ProjectConfiguration, template_id)
+        if approved and approved.kind == 'template' and approved.status == 'applied':
+            raise ConflictException('已批准模板须保留追溯，不能删除')
         result = await db.execute(select(DailyLogTemplate).where(DailyLogTemplate.id == template_id))
         tpl = result.scalar_one_or_none()
         if not tpl:
@@ -126,6 +134,13 @@ class TemplateService:
         优先项目专属模板，其次全局默认模板，都没有则回退内置默认栏目。
         """
         if project_id:
+            from app.services.project_configuration import active
+            configuration = await active(db, project_id, 'template')
+            if configuration:
+                template = await db.get(DailyLogTemplate, configuration.id)
+                if template is None:
+                    raise ConflictException('已批准模板实体缺失，请管理员核查')
+                return _template_to_dict(template)
             result = await db.execute(
                 select(DailyLogTemplate)
                 .where(DailyLogTemplate.project_id == project_id, DailyLogTemplate.is_active.is_(True))

@@ -196,6 +196,21 @@ class AcceptanceFailure(RuntimeError):
     pass
 
 
+def checked_junit(path: Path, targets: list[str]) -> dict:
+    """An owned PG gate must execute every selected module without skips."""
+    report = ET.parse(path).getroot()
+    cases = report.findall('.//testcase')
+    modules = [Path(target).stem for target in targets if target.endswith('.py')]
+    missing = [module for module in modules if not any(
+        module in case.get('classname', '').split('.') for case in cases)]
+    result = {'cases': len(cases), 'failures': len(report.findall('.//failure')),
+              'errors': len(report.findall('.//error')), 'skipped': len(report.findall('.//skipped')),
+              'missing_modules': missing}
+    if not cases or result['failures'] or result['errors'] or result['skipped'] or missing:
+        raise AcceptanceFailure('PG JUnit incomplete or unsuccessful: ' + json.dumps(result))
+    return result
+
+
 def _below_runtime(path: Path) -> Path:
     resolved = path.resolve()
     resolved.relative_to(RUNTIME.resolve())
@@ -361,13 +376,7 @@ class AcceptanceRun:
         self.child("legacy-upgrade-preservation", "upgrade-preservation", env=legacy_env)
         self.summary["upgrade_preservation"] = json.loads((self.root / "upgrade-preservation.json").read_text(encoding="utf-8"))
         self.child("pytest-non-live", "pytest", timeout=self.args.pytest_timeout)
-        report = ET.parse(self.root / "pytest-junit.xml").getroot()
-        cases = report.findall(".//testcase")
-        self.summary["pytest"] = {"cases": len(cases),
-            "failures": len(report.findall(".//failure")), "errors": len(report.findall(".//error")),
-            "skipped": len(report.findall(".//skipped"))}
-        if not cases or self.summary["pytest"]["failures"] or self.summary["pytest"]["errors"]:
-            raise AcceptanceFailure("JUnit contains no cases or contains failures/errors")
+        self.summary["pytest"] = checked_junit(self.root / "pytest-junit.xml", self.args.pytest_targets)
         if self.container_probe:
             self.container_probe.build()
             self.container_probe.check()

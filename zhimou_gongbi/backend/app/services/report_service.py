@@ -1447,7 +1447,10 @@ class ReportService:
         await _assert_submission_sources(db, kind, report_id)
         context = build_context(report, _narrative_period(report, kind))
         expected_version = report.version
+        from app.services.ai_automation_policy import require_enabled
+        automation = await require_enabled(db, str(report.project_id), 'report_ai_enabled')
         narrative = await AINarrativeService.generate(context, period="周" if is_weekly else "月")
+        narrative['automation_reference'] = automation
         # The model call is outside the row lock. Re-read and verify before attaching its result.
         current = (await db.execute(select(model).where(model.id == report_id)
             .execution_options(populate_existing=True).with_for_update())).scalar_one_or_none()

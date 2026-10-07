@@ -15,15 +15,16 @@ interface Props {
   onWorkpointChange: (id: string) => void
   workpoints: Workpoint[]
   disabled?: boolean
+  hidePeriodType?: boolean
 }
 
 const PeriodSelector: React.FC<Props> = ({
   periodType, onPeriodTypeChange, dateValue, onDateChange,
-  workpointId, onWorkpointChange, workpoints, disabled = false,
+  workpointId, onWorkpointChange, workpoints, disabled = false, hidePeriodType = false,
 }) => {
   return (
     <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
-      <ToggleButtonGroup
+      {!hidePeriodType && <ToggleButtonGroup
         disabled={disabled}
         value={periodType}
         exclusive
@@ -32,7 +33,7 @@ const PeriodSelector: React.FC<Props> = ({
       >
         <ToggleButton value="weekly" sx={{ color: '#5A6675', '&.Mui-selected': { color: '#1565A0', bgcolor: 'rgba(21,101,160,0.12)' } }}>周报</ToggleButton>
         <ToggleButton value="monthly" sx={{ color: '#5A6675', '&.Mui-selected': { color: '#1565A0', bgcolor: 'rgba(21,101,160,0.12)' } }}>月报</ToggleButton>
-      </ToggleButtonGroup>
+      </ToggleButtonGroup>}
 
       <TextField
         disabled={disabled}

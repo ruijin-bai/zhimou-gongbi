@@ -106,6 +106,7 @@ async def _record_change(db, issue, actor, action, before, reason=None, *, notif
     if notify:
         await enqueue(db, project_id=issue.project_id, event_key=f"issue:{issue.id}:{issue.version}:{action}",
             recipient_ref=issue.owner_id, deliver_in_app=True, payload={"issue_id": str(issue.id), "warning_ids": warning_ids,
+            "preference_category": "result" if action in {"close", "void"} else "mandatory",
             "title": issue.title, "action": action, "status": _status_value(issue.status), "round": issue.round,
             "version": issue.version, "reason": reason, "route": f"/issues?focus={issue.id}"})
     await db.flush()

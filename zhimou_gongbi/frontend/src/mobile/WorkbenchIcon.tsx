@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
-export type MobileIconName = 'gallery' | 'uploadFilled' | 'diary' | 'cameraFilled' | 'todoFilled' | 'eye' | 'bell' | 'building' | 'pin' | 'upload' | 'camera' | 'note' | 'mic' | 'photo' | 'todo' | 'shield' | 'user' | 'chevron' | 'back' | 'close' | 'check' | 'refresh'
+export type MobileIconName = 'home' | 'gallery' | 'uploadFilled' | 'diary' | 'cameraFilled' | 'todoFilled' | 'eye' | 'bell' | 'building' | 'pin' | 'upload' | 'camera' | 'note' | 'mic' | 'photo' | 'todo' | 'shield' | 'user' | 'chevron' | 'back' | 'close' | 'check' | 'refresh'
 const paths: Record<MobileIconName, ReactNode> = {
+ home: <><path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8"/></>,
  gallery: <><path d="M7 3h13a1 1 0 0 1 1 1v12M4 7h12a1 1 0 0 1 1 1v13H3V8a1 1 0 0 1 1-1Z"/><circle cx="7" cy="11" r="1.3"/><path d="m4 19 4-5 3 3 2-2 3 4"/></>,
  uploadFilled: <><path fill="currentColor" stroke="none" d="M6 20a5 5 0 0 1-1-9.9A7 7 0 0 1 18 8a6 6 0 0 1 0 12Z"/><path d="M12 18V9m-4 4 4-4 4 4" stroke="var(--mc-upload-arrow,#006bff)" strokeWidth="2.2"/></>,
  diary: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h5M14 2v6h5M14 2l5 5M8 12h5M8 16h2"/><path d="m14 21 2.7-.7 6-6a1.8 1.8 0 0 0-2.6-2.6l-6 6ZM19 14l2.6 2.6"/></>,
@@ -23,5 +24,7 @@ const paths: Record<MobileIconName, ReactNode> = {
  refresh: <><path d="M21 8V3l-3 3a9 9 0 1 0 3 11M16 8h5"/></>,
 }
 export function MobileIcon({name, className}: {name: MobileIconName; className?: string}) {
+ const generated: Partial<Record<MobileIconName,string>> = {home:'home',gallery:'gallery',camera:'camera',cameraFilled:'camera',shield:'shield',user:'user',bell:'bell',mic:'mic',upload:'upload',diary:'diary',note:'diary',building:'building',pin:'pin',chevron:'chevron',photo:'gallery'}
+ if (generated[name]) return <span aria-hidden="true" className={`mw-generated-icon ${className || ''}`} style={{maskImage:`url(/assets/mobile-reference-v1/${generated[name]}.png)`,WebkitMaskImage:`url(/assets/mobile-reference-v1/${generated[name]}.png)`}}/>
  return <svg className={className} viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
 }

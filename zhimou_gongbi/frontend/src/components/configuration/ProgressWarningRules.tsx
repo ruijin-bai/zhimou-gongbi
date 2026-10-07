@@ -1,3 +1,4 @@
+import ApprovedProjectConfiguration from './ApprovedProjectConfiguration'
 import { useEffect, useState } from 'react'
 import Drawer from '@mui/material/Drawer'
 import { useProject } from '../../store/ProjectContext'
@@ -11,7 +12,8 @@ export type ProgressActions={save:()=>void;validate:()=>void;changes:()=>void;ve
 export type ProgressSummary={errors:number;changes:number;version:number}
 const glyphs=['calendar','report','pie','trend','bell','check'] as const
 export default function ProgressWarningRules({actionsRef,onSummary,onCategory}:{actionsRef:{current:ProgressActions|null};onSummary:(v:ProgressSummary)=>void;onCategory:(v:string)=>void}){
- const {currentProject}=useProject(); const {setUnsavedChanges}=useUIContext()
+ const [formal,setFormal]=useState(false)
+ const {currentProject}=useProject(); const {setUnsavedChanges,requestNavigation}=useUIContext()
  const [c,setC]=useState(initialProgressRule),[saved,setSaved]=useState(initialProgressRule),[active,setActive]=useState(initialProgressRule)
  const [version,setVersion]=useState(2),[history,setHistory]=useState<{time:string;version:number;config:ProgressRule}[]>([])
  const [section,setSection]=useState(3),[tab,setTab]=useState('规则配置'),[panel,setPanel]=useState(''),[notice,setNotice]=useState('')
@@ -30,7 +32,7 @@ export default function ProgressWarningRules({actionsRef,onSummary,onCategory}:{
  useEffect(()=>{actionsRef.current={save,validate:trial,changes:()=>setPanel('查看影响'),versions:()=>{setTab('版本与记录')}};return()=>{actionsRef.current=null}})
  const input=(label:string,k:keyof ProgressRule,opts?:string[],type='text')=><label>{label}{opts?<select aria-label={label} value={String(c[k])} onChange={e=>edit(k,e.target.value as never)}>{opts.map(v=><option key={v}>{v}</option>)}</select>:<input aria-label={label} type={type} value={String(c[k])} onChange={e=>edit(k,e.target.value as never)}/>}</label>
  const toggle=(label:string,k:'merge'|'ai'|'mapping'|'weightsConfirmed'|'evidence')=><label className="pr-check"><input type="checkbox" checked={c[k]} onChange={e=>edit(k,e.target.checked)}/>{label}</label>
- return <div className="pr-page">
+ return <div className="pr-page"><button disabled={!currentProject} onClick={()=>setFormal(true)}>正式配置与独立审批</button><Drawer anchor="right" open={formal} onClose={()=>requestNavigation(()=>setFormal(false))} PaperProps={{sx:{width:680,maxWidth:'100vw'}}}><button onClick={()=>requestNavigation(()=>setFormal(false))}>关闭正式配置</button>{formal&&currentProject&&<ApprovedProjectConfiguration key={currentProject.id} projectId={currentProject.id} kind="progress"/>}</Drawer>
  <header className="pr-heading"><div><h2>进度与预警规则</h2><p>进度计算有口径，预警处理可追溯。</p></div><button onClick={()=>setSection(0)}>当前项目 · {c.baseline} · 截止 {c.cutoff} · 草稿 V{version+1}</button></header>
  {notice&&<div role="status" className="pr-notice">{notice}<button aria-label="关闭提示" onClick={()=>setNotice('')}>×</button></div>}
  <div className="pr-layout"><nav className="pr-list" aria-label="规则分类"><h3>规则分类</h3>{ruleNames.map((n,i)=><button key={n} aria-current={i===section?'page':undefined} onClick={()=>{setSection(i);setTab('规则配置')}}><RuleIcon name={glyphs[i]}/>{n}</button>)}<small>ⓘ 项目规则可继承，特殊任务可覆盖。</small></nav>

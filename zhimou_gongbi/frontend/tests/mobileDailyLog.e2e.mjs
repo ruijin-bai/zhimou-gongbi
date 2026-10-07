@@ -18,7 +18,8 @@ async function recordNav(page, name) {
  const button = page.getByRole('button', {name, exact:true});
  if (await button.isVisible()) return button.click();
  await page.getByRole('button', {name:'我的', exact:true}).click();
- await page.getByRole('button', {name: name === '已上传 查看记录' ? '上传记录' : '工程日报', exact:true}).click();
+ if (name === '已上传 查看记录') await page.getByRole('button', {name:'上传记录', exact:true}).click();
+ else { await page.getByRole('button', {name:'首页', exact:true}).click(); await page.getByRole('button', {name:/填写日报.*支持语音转文字/}).click(); }
 }
 function deferred() { let resolve; const promise = new Promise(r => { resolve = r }); return { promise, resolve } }
 async function session(options = {}) {
@@ -46,6 +47,8 @@ async function session(options = {}) {
     const reply = data => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ code: 200, message: 'synthetic', data }) })
     const pid = url.searchParams.get('project_id') || project.id
     if (path === '/auth/login') return reply({ access_token: `synthetic-${actorB.id}`, user: actorB })
+    if (path === '/auth/logout' && method === 'POST') return reply(null)
+    if (path === '/images/records/mobile') return reply({items:[{...state.image,kinds:['现场采集'],logs:[],issues:[]}],total:1,has_more:false})
     if (path === '/projects') return reply([project, projectB])
     if (path === '/workpoints/tree') return reply([pid === project.id ? wp : wpB])
     if (path === '/images') return reply({ items: pid === project.id ? [state.image].filter(item => item.uploaded_by === url.searchParams.get('uploader_id')) : [] })
@@ -93,7 +96,8 @@ async function session(options = {}) {
 async function openImageDiary(s) {
   await s.page.goto(`${base}/mobile/`)
   await recordNav(s.page, '已上传 查看记录')
-  await s.page.getByRole('button', { name: '填写日报', exact: true }).click()
+  await s.page.getByRole('button', { name: '查看上传详情：合成现场照片.png', exact: true }).click()
+  await s.page.getByRole('button', { name: '引用到日报', exact: true }).click()
   await s.page.getByLabel('施工任务', { exact: true }).selectOption(task.id)
 }
 async function fill(s, quantity = '6') {
@@ -195,7 +199,8 @@ try {
         if (change === 'project') await s.page.getByLabel('当前项目', { exact: true }).selectOption(projectB.id)
         else {
           await s.page.getByRole('button', {name:'我的', exact:true}).click()
-          await s.page.getByRole('button', { name: '退出手机账号', exact: true }).click()
+          await s.page.getByRole('button', { name: '退出登录', exact: true }).click()
+          await s.page.getByRole('button', { name: '确认退出登录', exact: true }).click()
           await s.page.getByLabel('账号', { exact: true }).fill('synthetic-b')
           await s.page.getByLabel('密码', { exact: true }).fill('synthetic-password')
           await s.page.getByRole('button', { name: '登录并进入采集', exact: true }).click()

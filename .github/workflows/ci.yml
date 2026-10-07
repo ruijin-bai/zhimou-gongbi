@@ -53,11 +53,31 @@ jobs:
           cache: npm
           cache-dependency-path: zhimou_gongbi/frontend/package-lock.json
       - run: npm ci
-      - run: npm run lint
       # T15：关键前端行为（复核队列绑定、草稿恢复、手机队列归属）必须进自动回归，
       # 不能只靠 tsc —— 类型通过不代表行为正确。
-      - run: npm run test:unit
-      - run: npm run build
+      # gate 的 build 已包含类型、单测、可达性和 chunk 检查，避免重复构建。
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install browser for fixed synthetic regression
+        run: npx playwright install --with-deps chromium
+      - name: Fixed browser regression gate (owned preview, no live API)
+        run: python ../../tools/regression/gate.py --scope frontend
+      - name: Install backend dependencies for isolated real HTTP gate
+        run: pip install -r ../backend/requirements.txt
+      - name: Fixed mobile real HTTP regression (fresh SQLite, synthetic accounts)
+        run: python ../../tools/mobile-p1/run.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fixed-frontend-regression
+          include-hidden-files: true
+          path: |
+            .runtime/regression-gate/**/result.json
+            .runtime/regression-gate/**/*.log
+            .runtime/regression-gate/**/*.xml
+            .runtime/mobile-p1-*/result.json
+            .runtime/mobile-p1-*/*.log
 
   # ── 后端 SQLite 组：默认门禁，用隔离 SQLite，不依赖外部服务 ──
   backend-sqlite:
@@ -82,6 +102,19 @@ jobs:
         run: |
           python -c "import os; from alembic.config import Config; from alembic.script import ScriptDirectory; cfg=Config('alembic.ini'); cfg.set_main_option('script_location','alembic'); print('DATABASE_URL =', os.environ.get('DATABASE_URL','(conftest 将设置为隔离 SQLite)')); print('迁移 head =', ScriptDirectory.from_config(cfg).get_heads()); print('ZHIMOU_TEST_PG_DSN =', repr(os.environ.get('ZHIMOU_TEST_PG_DSN')))"
       - run: python -m pytest -m "not live_api" -p no:cacheprovider -q -rs
+      - name: Fixed business/configuration regression (no skips allowed)
+        run: python ../../tools/regression/test_gate.py
+      - name: Fixed mandatory business suite
+        run: python ../../tools/regression/gate.py --scope backend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fixed-backend-regression
+          include-hidden-files: true
+          path: |
+            .runtime/regression-gate/**/result.json
+            .runtime/regression-gate/**/*.log
+            .runtime/regression-gate/**/*.xml
 
   # ── 后端 PostgreSQL 组：真实 PG 回归 ──
   # T15 缺口说明：原来的 CI 起了 PG 服务，但 conftest 会把 DATABASE_URL 覆盖成 SQLite，
@@ -125,3 +158,18 @@ jobs:
         run: python tools/check_pg_target.py
       - name: PG 一致性专项（dialect / 迁移 head / 新表新列 / native uuid / 部分唯一索引 / 既有记录可读）
         run: python -m pytest tests/test_t15_pg_consistency.py -p no:cacheprovider -q -rs
+      - name: Isolated PG migration, concurrent transactions and strict restore
+        run: |
+          python ../../tools/formal-acceptance/test_pg_gate.py
+          docker pull postgres:15-alpine
+          python tools/mainline_pg_acceptance.py --execute --restore-check --pytest-targets tests/test_mainline_pg_transactions.py tests/test_config_workflow_pg.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-pg-acceptance
+          include-hidden-files: true
+          # Never upload dumps, source fixtures or private credentials.
+          path: |
+            .runtime/mainline-pg-*/summary.json
+            .runtime/mainline-pg-*/pytest-junit.xml
+            .runtime/mainline-pg-*/logs/*.log

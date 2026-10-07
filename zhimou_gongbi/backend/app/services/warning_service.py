@@ -115,6 +115,9 @@ class WarningService:
             datetime.min.time(),
         )
         fact_cutoff = _naive_utc(fact_cutoff)
+        from app.services.project_configuration import reference as configuration_reference
+        project_rule = await configuration_reference(db, project_id, 'progress', fact_cutoff)
+        project_threshold = (project_rule['payload'] or {}).get('percent_gap_pp')
         created = 0
         updated = 0
         touched: List[str] = []
@@ -127,7 +130,7 @@ class WarningService:
             if not subject_id:
                 continue
             subject_label = item.get("task_name") or item.get("task_code") or subject_id
-            candidates = WarningService._rules_for_item(item, as_of=stamp.date())
+            candidates = WarningService._rules_for_item(item, as_of=stamp.date(), percent_gap_pp=project_threshold)
             for rule_code, severity, title, detail, sufficient in candidates:
                 context = item.get("risk_context") or {}
                 successors = context.get("successors") or []
@@ -138,12 +141,16 @@ class WarningService:
                 rule = get_rule(rule_code)
                 if rule is None:
                     continue
+                if rule_code == 'P6_PROGRESS_BEHIND' and project_rule['id']:
+                    from dataclasses import replace
+                    rule = replace(rule, version='cfg-' + hashlib.sha256(project_rule['id'].encode()).hexdigest()[:20], params={'percent_gap_pp': project_threshold})
                 dedup = WarningService.build_dedup_key(
                     rule.code, rule.version, subject_id, stamp, project_id=project_id,
                     plan_version=plan_version, fact_cutoff=None if live_scan else fact_cutoff,
                     cutoff_mode=cutoff_mode,
                 )
                 refs = {
+                    "project_rule_reference": project_rule if rule_code == 'P6_PROGRESS_BEHIND' else None,
                     "p6_task_id": internal_task_id or None,
                     "source_task_id": source_task_id or None,
                     "import_id": plan_version or (variance.get("import") or {}).get("id"),
@@ -155,7 +162,7 @@ class WarningService:
                     "entry_ids": item.get("entry_ids", []),
                     "risk_context": item.get("risk_context"), "scan_mode": "live" if live_scan else "fixed_cutoff",
                 }
-                serialized_refs = json.dumps(refs, ensure_ascii=False, sort_keys=True)
+                serialized_refs = json.dumps(refs, ensure_ascii=False, sort_keys=True, default=str)
                 existing = (
                     await db.execute(select(Warning).where(
                         Warning.project_id == project_id, Warning.dedup_key == dedup,
@@ -237,7 +244,7 @@ class WarningService:
         return {"created": created, "updated": updated, "warning_ids": sorted(set(touched))}
 
     @staticmethod
-    def _rules_for_item(item: dict, *, as_of: date) -> List[tuple]:
+    def _rules_for_item(item: dict, *, as_of: date, percent_gap_pp=None) -> List[tuple]:
         """对一条偏差项判定命中哪些规则。返回 (code, severity, title, detail, evidence)。"""
         hits: List[tuple] = []
         if item.get("risk_scan_blocked"):
@@ -281,7 +288,7 @@ class WarningService:
                     EVIDENCE_OK,
                 ))
             rule = get_rule("P6_PROGRESS_BEHIND")
-            threshold = rule.params["percent_gap_pp"]
+            threshold = rule.params["percent_gap_pp"] if percent_gap_pp is None else percent_gap_pp
             gap = -percent_gap if isinstance(percent_gap, (int, float)) else None
             if gap is not None and gap > threshold:
                 hits.append((

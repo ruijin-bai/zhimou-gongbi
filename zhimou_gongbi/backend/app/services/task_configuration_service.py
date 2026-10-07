@@ -14,6 +14,14 @@ from app.models.operation_log import OperationLog
 from app.models.p6 import P6Import, P6Task
 from app.services.fact_ledger_service import FactLedgerService
 from pydantic import ValidationError
+from app.models.task_config_change import TaskConfigChange
+
+
+async def require_config_workflow(db, task_id):
+    if not db.info.get('approved_config_workflow') and await db.scalar(
+        select(TaskConfigChange.id).where(TaskConfigChange.task_id == task_id).limit(1)
+    ):
+        raise ConflictException('该任务已启用配置审批，请通过配置草稿提交独立审批')
 
 
 def _decimal_text(value):
@@ -92,6 +100,7 @@ class TaskConfigurationService:
             raise NotFoundException("计划关联不存在")
         await db.execute(select(P6Import.id).where(P6Import.id == mapping.import_id).with_for_update())
         await db.refresh(mapping)
+        await require_config_workflow(db, mapping.work_task_id)
         if not reason.strip():
             raise ValidationException("取消关联必须填写原因")
         if not mapping.is_active:
@@ -110,6 +119,7 @@ class TaskConfigurationService:
         task = (await db.execute(select(WorkTask).where(WorkTask.id == task_id).with_for_update())).scalar_one_or_none()
         if task is None:
             raise NotFoundException("施工任务不存在")
+        await require_config_workflow(db, task.id)
         if not data.reason.strip():
             raise ValidationException("修改配置必须填写原因")
         patch = data.model_dump(exclude_unset=True, exclude={"reason"})
@@ -184,6 +194,7 @@ class TaskConfigurationService:
         task = (await db.execute(select(WorkTask).where(WorkTask.id == work_task_id).with_for_update())).scalar_one_or_none()
         if task is None:
             raise NotFoundException("施工任务不存在")
+        await require_config_workflow(db, task.id)
         if normalize_uuid(task.project_id) != normalize_uuid(activity.project_id):
             raise ForbiddenException("施工任务与P6作业不属于同一项目")
         if task.status != WorkTaskStatus.open:

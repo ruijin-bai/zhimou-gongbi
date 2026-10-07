@@ -35,6 +35,7 @@ class RecognitionJob(Base):
     attempt = Column(Integer, nullable=False, default=1, comment="同一影像的识别尝试次数")
     input_bytes = Column(Integer, nullable=True, comment="本次送入模型的原始文件字节数")
     cost_cents = Column(Integer, nullable=True, comment="供应商返回的实际费用；未返回则保持空值")
+    automation_reference = Column(JSON, nullable=True, comment="实际调用时批准的项目AI策略；历史未知保留空值")
     image_sha256 = Column(String(64), nullable=True, comment="识别时原始文件 SHA-256")
     provider = Column(String(100), nullable=True, comment="AI 服务供应商")
     model_name = Column(String(150), nullable=True, comment="实际调用模型")

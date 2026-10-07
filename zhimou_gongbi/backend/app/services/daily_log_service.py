@@ -285,6 +285,21 @@ async def _transition_savepoint(db):
         raise
 
 
+
+async def _notify_daily(db, log, action, reason=None):
+    from app.services.notification_service import project_user, enqueue
+    from app.core.exceptions import AppException
+    import uuid
+    if not log.created_by: return
+    try: await project_user(db, log.project_id, log.created_by)
+    except AppException: return
+    await enqueue(db, project_id=log.project_id, recipient_ref=log.created_by,
+        event_key=f"daily:{log.id}:{action}:{uuid.uuid4()}", deliver_in_app=True,
+        payload={"kind": "daily", "daily_log_id": str(log.id), "action": action,
+            "preference_category": "result" if action == "approve" else "mandatory",
+            "title": "工程日报已批准" if action == "approve" else "工程日报已退回",
+            "reason": reason or "查看日报与审批记录"})
+
 class DailyLogService:
     """日报服务"""
 
@@ -402,6 +417,12 @@ class DailyLogService:
                         "returned_at": created_at.isoformat() if created_at else None,
                     }
 
+        from app.models.collection_report_rule import CollectionReportRule
+        from app.services.collection_report_rules import daily_requirements, RulePayload
+        rule_history = (await db.scalars(select(CollectionReportRule).where(
+            CollectionReportRule.project_id.in_({log.project_id for log in logs}),
+            CollectionReportRule.status == 'applied').order_by(
+            CollectionReportRule.applied_at, CollectionReportRule.id))).all() if logs else []
         items = []
         for log in logs:
             item = _log_to_dict(log, img_counts.get(str(log.id), 0),
@@ -409,6 +430,14 @@ class DailyLogService:
             item["last_return"] = return_reasons.get(_norm_uuid(log.id))
             # 卡点清单随列表返回：复核人不用点进去才知道缺什么
             missing = _readiness_missing(log, item.get("image_count") or 0)
+            applicable = [r for r in rule_history if str(r.project_id) == str(log.project_id)
+                          and log.created_at and r.applied_at and r.applied_at <= log.created_at]
+            rule = applicable[-1] if applicable else None
+            ref = {'id': str(rule.id) if rule else None, 'version': rule.version if rule else None,
+                   'basis': 'approved_project_rules' if rule else 'existing_system_contract',
+                   'payload': rule.payload if rule else RulePayload().model_dump()}
+            item['rule_reference'], extra_missing = await daily_requirements(db, log, item.get('image_count') or 0, ref)
+            missing.extend(extra_missing)
             item["missing"] = missing
             item["ready"] = not missing
             items.append(item)
@@ -554,6 +583,7 @@ class DailyLogService:
             # 试点量化埋点：标记 AI 生成 + 写入原始草稿快照（提交时对比算修改比）
             ai_generated=True,
             ai_draft_snapshot={
+                "automation_refs": draft_data.get("automation_refs", []),
                 "construction_part": draft_data.get("construction_part"),
                 "process": draft_data.get("process"),
                 "personnel": draft_data.get("personnel"),
@@ -867,6 +897,12 @@ class DailyLogService:
                 "该日报在你复核期间已被修改（版本已变化），请刷新后按最新内容重新复核"
             )
 
+        from app.services.project_configuration import reference as configuration_reference
+        approval_rule = await configuration_reference(db, str(log.project_id), 'approval', log.created_at)
+        approved_people = (approval_rule['payload'] or {}).get('daily_approver_ids', [])
+        if approved_people and str(user_id) not in approved_people:
+            raise ForbiddenException('此日报创建时生效的项目规则未指定当前审批人')
+
         # 审批端再次执行门禁，避免历史待复核日报或绕过前端的请求进入数据资产。
         readiness = await DailyLogService.get_readiness(log_id, db)
         if not readiness["ready"]:
@@ -907,7 +943,8 @@ class DailyLogService:
         # 放在 flush 之后 —— 哈希要覆盖影像绑定清单，必须等关联写完。
         signature = await ArchiveService.sign(db, log, user_id, note="审核通过")
 
-        await DailyLogService._log_operation(db, str(log.id), "approve", user_id, "审核通过")
+        await DailyLogService._log_operation(db, str(log.id), "approve", user_id, "审核通过" + (f"；审批配置={approval_rule['id']}；版本={approval_rule['version']}" if approval_rule['id'] else "；审批配置=既有平台规则"))
+        await _notify_daily(db, log, "approve")
         result = _log_to_dict(log)
         result["signature"] = signature
         result["actual_entry_id"] = str(entry.id) if entry else None
@@ -1018,6 +1055,9 @@ class DailyLogService:
             select(func.count()).select_from(DailyLogImage).where(DailyLogImage.daily_log_id == log.id)
         )).scalar() or 0)
         missing = _readiness_missing(log, image_count)
+        from app.services.collection_report_rules import daily_requirements
+        rule_reference, rule_missing = await daily_requirements(db, log, image_count)
+        missing.extend(rule_missing)
         try:
             await DailyFactService.validate_task(db, log)
             await DailyFactService.validate_observations(db, log)
@@ -1038,6 +1078,7 @@ class DailyLogService:
             "statistics_ready": not any(item in missing for item in _STATS_CRITICAL_MISSING),
             "ledger_ready": not missing and not ledger_missing,
             "ledger_missing": ledger_missing,
+            "rule_reference": rule_reference,
         }
 
     @staticmethod
@@ -1161,6 +1202,7 @@ class DailyLogService:
         await db.flush()
 
         await DailyLogService._log_operation(db, str(log.id), "return", user_id, f"退回原因: {reason}")
+        await _notify_daily(db, log, "return", reason)
         return _log_to_dict(log)
 
     @staticmethod

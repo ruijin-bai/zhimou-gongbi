@@ -698,8 +698,20 @@ class ExportService:
     async def export_evidence_package(
         project_id: str, db: AsyncSession, workpoint_id: Optional[str] = None,
         date_from: Optional[date] = None, date_to: Optional[date] = None,
+        *, record_scope: str = 'project_records', fact_cutoff: Optional[datetime] = None,
     ) -> bytes:
-        """按项目/工点/时间导出日报、问题及其多媒体证据，供审计或交工归档。"""
+        """导出当前资料副本；已审核范围与台账过滤一致，不冒充冻结报告。"""
+        import hashlib
+        from app.models.daily_log import DailyLogStatus
+        from app.core.ids import normalize_uuid
+        from app.core.exceptions import ValidationException
+        from app.services.report_ledger_service import record_payload
+        if record_scope not in ('project_records', 'approved_records'):
+            raise ValidationException('未知资料范围')
+        if fact_cutoff and record_scope != 'approved_records':
+            raise ValidationException('已知事实截点仅适用于已审核记录范围')
+        if date_from and date_to and date_from > date_to:
+            raise ValidationException('开始日期不能晚于结束日期')
         log_query = select(DailyLog).options(selectinload(DailyLog.images).selectinload(DailyLogImage.image)).where(DailyLog.project_id == project_id)
         issue_query = select(Issue).where(Issue.project_id == project_id)
         if workpoint_id:
@@ -709,14 +721,23 @@ class ExportService:
             log_query = log_query.where(DailyLog.date >= date_from)
         if date_to:
             log_query = log_query.where(DailyLog.date <= date_to)
+        if record_scope == 'approved_records':
+            log_query = log_query.where(DailyLog.status == DailyLogStatus.submitted)
+            if fact_cutoff:
+                log_query = log_query.where(DailyLog.output_value_published_at <= fact_cutoff)
         logs = (await db.execute(log_query)).scalars().all()
-        issues = (await db.execute(issue_query)).scalars().all()
+        issues = (await db.execute(issue_query)).scalars().all() if record_scope == 'project_records' else []
         image_ids = {str(assoc.image_id) for log in logs for assoc in log.images}
         image_ids.update(str(i) for issue in issues for i in [issue.discovery_image_id, issue.rectification_image_id, issue.review_image_id] if i)
         images = []
         if image_ids:
             images = (await db.execute(select(SiteImage).where(SiteImage.id.in_(image_ids)))).scalars().all()
         manifest = {
+            "schema_version": 2, "record_scope": record_scope,
+            "fact_cutoff": fact_cutoff.isoformat() if fact_cutoff else None,
+            "frozen": False, "package_kind": "current_record_copies",
+            "limits": ["本包是当前记录副本，不是已提交报告冻结版本或工程真实性认证。", "已知事实截点筛选日报发布时间，不重建历史正文。", "project_records中的问题按项目/分项筛选，不使用日报日期范围；approved_records不混入问题与草稿。"],
+            "file_mapping": [], "missing": [],
             "project_id": project_id, "workpoint_id": workpoint_id, "date_from": date_from.isoformat() if date_from else None,
             "date_to": date_to.isoformat() if date_to else None,
             "daily_logs": [{"id": str(l.id), "date": l.date.isoformat(), "workpoint_id": str(l.workpoint_id), "status": l.status.value} for l in logs],
@@ -725,12 +746,36 @@ class ExportService:
         }
         output = io.BytesIO()
         with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as zf:
-            zf.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
+            for log in logs:
+                payload = json.dumps(record_payload(log), ensure_ascii=False, indent=2).encode('utf-8')
+                path = f'records/{log.id}.json'
+                zf.writestr(path, payload)
+                manifest['file_mapping'].append({'source_id': str(log.id), 'archive_path': path, 'packaged': True, 'sha256': hashlib.sha256(payload).hexdigest()})
+            found = {str(image.id) for image in images}
+            for missing_id in sorted(image_ids - found):
+                manifest['missing'].append({'source_id': missing_id, 'reason': '影像记录不存在'})
             for image in images:
-                located = upload_reference_path(image.file_path)
-                if located and os.path.isfile(located):
+                mapping = {'source_id': str(image.id), 'packaged': False, 'expected_sha256': image.content_sha256}
+                try:
+                    if normalize_uuid(image.project_id) != normalize_uuid(project_id):
+                        raise ValueError('影像不属于所选项目')
+                    located = upload_reference_path(image.file_path)
+                    if not located or not os.path.isfile(located):
+                        raise ValueError('影像原件不存在或路径不可用')
+                    with open(located, 'rb') as source:
+                        payload = source.read()
+                    digest = hashlib.sha256(payload).hexdigest()
+                    if image.content_sha256 and digest != image.content_sha256:
+                        raise ValueError('文件字节与保存摘要不一致，未打包替换文件')
                     safe_name = os.path.basename(image.original_filename or image.file_path).replace("..", "_")
-                    zf.write(located, f"images/{image.id}_{safe_name}")
+                    path = f"images/{image.id}_{safe_name}"
+                    zf.writestr(path, payload)
+                    mapping.update({'archive_path': path, 'packaged': True, 'sha256': digest, 'byte_length': len(payload), 'verification': 'matches_stored_hash' if image.content_sha256 else 'current_bytes_only'})
+                except (OSError, ValueError) as exc:
+                    mapping['reason'] = str(exc)
+                    manifest['missing'].append({'source_id': str(image.id), 'reason': str(exc)})
+                manifest['file_mapping'].append(mapping)
+            zf.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
         return output.getvalue()
 
 

@@ -30,10 +30,12 @@ PUBLIC_PATHS = {
 # 自助会话端点：只作用于「调用者自己的会话」，不触碰他人/项目数据，
 # 所以要求已登录（get_current_user）但不设动作级权限码。
 SELF_SERVICE_PATHS = {
+    "/api/v1/mobile-settings/preferences",  # server fixes target to caller and checks project membership
     "/api/v1/auth/refresh", "/api/v1/auth/logout",
     # 服务同时核对项目成员、recipient_ref=本人、in_app已投递状态。
     # 这是个人已读，不授予预警处置或读取别人的通知权限。
     "/api/v1/warnings/inbox/messages/{delivery_id}/read",
+    "/api/v1/warnings/inbox/read-all",
 }
 
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -141,11 +143,9 @@ def test_matrix_has_no_undefined_codes():
     assert not unknown, f"矩阵中存在未定义的权限码：{sorted(unknown)}"
 
 
-@pytest.mark.parametrize("role", list(ROLE_PERMISSIONS.keys()))
+@pytest.mark.parametrize("role", [role for role in ROLE_PERMISSIONS if role.value != "admin"])
 def test_non_admin_roles_cannot_manage_platform(role):
     """管理员域权限（用户授权/项目CRUD/AI密钥）不得下放给业务角色"""
-    if role.value == "admin":
-        pytest.skip("admin 通配")
     restricted = {
         Permissions.USERS_VIEW, Permissions.USERS_CREATE, Permissions.USERS_EDIT,
         Permissions.USERS_DELETE, Permissions.PROJECTS_MANAGE,

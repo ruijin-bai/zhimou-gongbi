@@ -412,6 +412,9 @@ class ImageService:
 
     async def update_image(self, image_id: str, data: ImageMetadataUpdate, db: AsyncSession) -> dict:
         """更新影像元数据"""
+        from app.models.scene_record import SceneRecordImage
+        if await db.scalar(select(SceneRecordImage.record_id).where(SceneRecordImage.image_id == image_id).limit(1)):
+            raise ForbiddenException("影像已被同步现场记录引用，不能修改原始元数据，请另存新记录")
         result = await db.execute(
             select(SiteImage)
             .where(SiteImage.id == image_id)
@@ -457,6 +460,9 @@ class ImageService:
 
     async def delete_image(self, image_id: str, db: AsyncSession) -> None:
         """删除影像（证据链保护：已提交/待复核日报引用的影像禁止物理删除）"""
+        from app.models.scene_record import SceneRecordImage
+        if await db.scalar(select(SceneRecordImage.record_id).where(SceneRecordImage.image_id == image_id).limit(1)):
+            raise ForbiddenException("影像已被同步现场记录引用，不能删除原始资料")
         result = await db.execute(select(SiteImage).where(SiteImage.id == image_id))
         image = result.scalar_one_or_none()
         if not image:

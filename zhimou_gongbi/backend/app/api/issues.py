@@ -40,6 +40,51 @@ async def list_issues(
     return ApiResponse.success(data=items)
 
 
+@router.get("/handling-records/mobile")
+async def mobile_handling_records(project_id: UUID, page: int = Query(1, ge=1),
+        page_size: int = Query(20, ge=1, le=50),
+        db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    """本人参与事项：数据库分页，一页固定两次查询，不逐项读取历史。"""
+    import json
+    from sqlalchemy import func
+    from app.models.issue import Issue
+    from app.models.operation_log import OperationLog
+    from app.services.issue_service import _issue_to_dict
+    await assert_project_access(user, str(project_id), db)
+    ranked = select(OperationLog.entity_id.label("issue_id"), OperationLog.action,
+        OperationLog.remark, OperationLog.created_at,
+        func.row_number().over(partition_by=OperationLog.entity_id,
+            order_by=(OperationLog.created_at.desc(), OperationLog.id.desc())).label("rank")).join(Issue, Issue.id == OperationLog.entity_id).where(
+        Issue.project_id == project_id, OperationLog.entity_type == "issue", OperationLog.operator_id == user.id).subquery()
+    conditions = [Issue.project_id == project_id, ranked.c.rank == 1]
+    joined = Issue.__table__.join(ranked, Issue.id == ranked.c.issue_id)
+    total = await db.scalar(select(func.count()).select_from(joined).where(*conditions))
+    returned = select(OperationLog.remark).where(OperationLog.entity_type == "issue",
+        OperationLog.entity_id == Issue.id, OperationLog.action == "status:resolved->rectifying").order_by(
+        OperationLog.created_at.desc(), OperationLog.id.desc()).limit(1).correlate(Issue).scalar_subquery()
+    rows = (await db.execute(select(Issue, ranked.c.action, ranked.c.remark, ranked.c.created_at, returned)
+        .join(ranked, Issue.id == ranked.c.issue_id).where(*conditions)
+        .order_by(ranked.c.created_at.desc(), Issue.id.desc())
+        .offset((page-1)*page_size).limit(page_size))).all()
+    items = []
+    for issue, action, remark, created_at, return_remark in rows:
+        try:
+            detail = json.loads(remark or "{}")
+        except (ValueError, TypeError):
+            detail = {}
+        if not isinstance(detail, dict):
+            detail = {}
+        try:
+            return_detail = json.loads(return_remark or "{}")
+        except (ValueError, TypeError):
+            return_detail = {}
+        items.append({"return_reason": return_detail.get("reason") if isinstance(return_detail, dict) else None, "issue": _issue_to_dict(issue), "latest": {
+            "actor_id": str(user.id), "action": detail.get("action", action),
+            "created_at": created_at.isoformat()+"Z", "detail": detail}})
+    return ApiResponse.success(data={"items": items, "total": total,
+        "has_more": page*page_size < total})
+
+
 @router.get("/stats")
 async def get_issue_stats(
     project_id: Optional[UUID] = None,

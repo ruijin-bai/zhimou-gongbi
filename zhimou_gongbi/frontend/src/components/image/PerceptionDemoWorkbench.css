@@ -14,7 +14,7 @@
 .perception-demo .pd-link{border:0;background:none;color:#0860aa;padding:0;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
 .pd-heading{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:6px 4px 18px}
 .pd-heading>div:first-child{display:flex;align-items:baseline;gap:18px;min-width:0}
-.pd-heading h1{font-size:28px;letter-spacing:-.025em;white-space:nowrap;line-height:1.35;font-weight:750}
+.pd-heading h1{font-size:26px;letter-spacing:-.025em;white-space:nowrap;line-height:1.35;font-weight:750}
 .pd-heading p{font-size:13px;color:#526a80;line-height:1.7}
 .pd-heading-actions{display:flex;gap:10px;flex-shrink:0}
 .pd-heading-actions button{height:38px;padding:7px 17px;font-weight:600}
@@ -112,7 +112,7 @@
 /* Match the report center header; shell dimensions come from MainLayout. */
 .perception-demo .pd-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 0; margin: 0 0 18px; min-height: 0; }
 .perception-demo .pd-heading>div:first-child { display: block; min-width: 0; white-space: normal; }
-.perception-demo .pd-heading h1 { margin: 0; font-family: "Gongbi Sans", "Microsoft YaHei", sans-serif; font-size: 30px; font-weight: 700; line-height: 1.4; letter-spacing: .5px; color: #071d58; }
+.perception-demo .pd-heading h1 { margin: 0; font-family: "Gongbi Sans", "Microsoft YaHei", sans-serif; font-size:26px; font-weight: 700; line-height: 1.4; letter-spacing: .5px; color: #071d58; }
 .perception-demo .pd-heading p { margin: 6px 0 0; font-size: 14px; color: #355997; line-height: 1.55; }
 @media (max-width: 700px) { .perception-demo .pd-heading h1 { font-size: 26px; } }
  .perception-demo .pd-mode-line { position: static; width: auto; padding: 8px 0; }

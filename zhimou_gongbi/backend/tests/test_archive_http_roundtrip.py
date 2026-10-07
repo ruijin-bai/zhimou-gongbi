@@ -16,7 +16,8 @@ from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 import app.models  # noqa: F401 -- 注册完整合成 schema
-from app.api import daily_logs, fact_ledger, images
+from app.api import daily_logs, fact_ledger, images, data_assets, export, reports, p6, warnings, issues
+from app.config import settings
 from app.core.exceptions import AppException, app_exception_handler
 from app.database import Base
 from app.dependencies import get_current_user, get_db
@@ -40,7 +41,7 @@ def _difference(before, after, prefix=""):
     return {} if before == after else {prefix: {"approval": before, "persisted": after}}
 
 
-async def _run_http(monkeypatch, tmp_path, scenario):
+async def _run_http(monkeypatch, tmp_path, scenario, *, authenticated=False):
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     try:
         async with engine.begin() as connection:
@@ -53,6 +54,13 @@ async def _run_http(monkeypatch, tmp_path, scenario):
                 "pm": User(username="synthetic-pm", password_hash="unused", full_name="合成复核", role=UserRole.project_manager),
                 "manager": User(username="synthetic-manager", password_hash="unused", full_name="合成管理", role=UserRole.manager),
             }
+            password = None
+            if authenticated:
+                import secrets
+                from app.core.security import hash_password
+                password = secrets.token_urlsafe(24)
+                for user in users.values():
+                    user.password_hash = hash_password(password)
             db.add_all([project, *users.values()])
             await db.flush()
             wp = Workpoint(project_id=project.id, name="合成上传部位", code="SYN-HTTP-WP", node_type="subdivision")
@@ -63,10 +71,28 @@ async def _run_http(monkeypatch, tmp_path, scenario):
             user_ids = {role: str(user.id) for role, user in users.items()}
 
         app = FastAPI()
+        from app.api.auth import router as auth_router
+        app.include_router(auth_router, prefix='/auth')
         app.add_exception_handler(AppException, app_exception_handler)
         app.include_router(daily_logs.router, prefix="/daily-logs")
         app.include_router(fact_ledger.router, prefix="/ledger")
         app.include_router(images.router, prefix="/images")
+        app.include_router(data_assets.router, prefix="/data-assets")
+        app.include_router(export.router, prefix="/export")
+        app.include_router(reports.router, prefix="/reports")
+        app.include_router(p6.router, prefix="/p6")
+        app.include_router(warnings.router, prefix="/warnings")
+        app.include_router(issues.router, prefix="/issues")
+        from app.api.collection_report_rules import router as collection_rules_router
+        app.include_router(collection_rules_router, prefix="/collection-report-rules")
+        from app.api.ai_automation import router as automation_router
+        from app.api.recognition import router as recognition_router
+        from app.api.project_configuration import router as configuration_router
+        app.include_router(configuration_router, prefix="/project-configuration")
+        app.include_router(automation_router, prefix="/ai-automation")
+        app.include_router(recognition_router, prefix="/recognition")
+        from app.api.scene_records import router as scene_router
+        app.include_router(scene_router, prefix="/scene-records")
         session_sequence = []
 
         async def isolated_db():
@@ -85,8 +111,10 @@ async def _run_http(monkeypatch, tmp_path, scenario):
             return await db.get(User, user_ids[x_synthetic_role])
 
         app.dependency_overrides[get_db] = isolated_db
-        app.dependency_overrides[get_current_user] = synthetic_user
+        if not authenticated:
+            app.dependency_overrides[get_current_user] = synthetic_user
         monkeypatch.setattr(images.image_service.storage, "upload_dir", str(tmp_path))
+        monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
         original_compute = ArchiveService.compute_signature
         observed = []
 
@@ -100,10 +128,24 @@ async def _run_http(monkeypatch, tmp_path, scenario):
         monkeypatch.setattr(ArchiveService, "compute_signature", staticmethod(capture_payload))
         transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
         async with httpx.AsyncClient(transport=transport, base_url="http://synthetic.invalid") as client:
-            async def request(role, method, path, *, expected=200, **kwargs):
-                response = await client.request(method, path, headers={"X-Synthetic-Role": role}, **kwargs)
+            tokens = {}
+            if authenticated:
+                assert (await client.get('/auth/me')).status_code == 401
+                assert (await client.get('/auth/me', headers={'Authorization': 'Bearer invalid-synthetic'})).status_code == 401
+                assert (await client.post('/auth/login', json={'username': users['tech'].username, 'password': 'incorrect-synthetic'})).status_code == 401
+                for role, user in users.items():
+                    login = await client.post('/auth/login', json={'username': user.username, 'password': password})
+                    assert login.status_code == 200, 'Isolated credential login failed'
+                    tokens[role] = login.json()['data']['access_token']
+                    identity = await client.get('/auth/me', headers={'Authorization': 'Bearer ' + tokens[role]})
+                    assert identity.status_code == 200
+                    assert identity.json()['data']['id'] == user_ids[role]
+
+            async def request(role, method, path, *, expected=200, raw=False, **kwargs):
+                headers = {'Authorization': 'Bearer ' + tokens[role]} if authenticated else {"X-Synthetic-Role": role}
+                response = await client.request(method, path, headers=headers, **kwargs)
                 assert response.status_code == expected, f"{role} {method} {path}: {response.status_code} {response.text}"
-                return response.json()["data"]
+                return response if raw else response.json()["data"]
 
             task = await request("manager", "POST", "/ledger/tasks", json={
                 "project_id": project_id, "workpoint_id": workpoint_id, "process_code": "SYN-FILL",
@@ -112,12 +154,12 @@ async def _run_http(monkeypatch, tmp_path, scenario):
             })
             photo_number = 0
 
-            async def photo():
+            async def photo(role="tech"):
                 nonlocal photo_number
                 photo_number += 1
                 content = io.BytesIO()
                 Image.new("RGB", (16, 16), (photo_number * 30, 40, 50)).save(content, format="PNG")
-                data = await request("tech", "POST", "/images/upload", data={
+                data = await request(role, "POST", "/images/upload", data={
                     "project_id": project_id, "workpoint_id": workpoint_id, "capture_method": "phone",
                     "capture_time": DAY.isoformat() + "T10:00:00Z", "remark": "SYNTHETIC ONLY",
                     "idempotency_key": f"synthetic-http-photo-{photo_number}",

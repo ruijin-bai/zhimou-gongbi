@@ -50,6 +50,14 @@ async def enqueue(db, *, project_id, event_key, recipient_ref, payload, warning_
     recipient = str(recipient_ref)
     if channel == "in_app":
         await project_user(db, project_id, recipient)
+    # Optional preferences affect only new in-app notifications, never mandatory tasks.
+    category = payload.get("preference_category")
+    if channel == "in_app" and category in {"result", "comments", "likes"}:
+        from app.models.mobile_membership import MobilePreference
+        preference = await db.get(MobilePreference, (recipient, str(project_id)))
+        enabled = getattr(preference, category) if preference else category != "likes"
+        if not enabled:
+            return None
     conditions = (
         OutboxDelivery.event_key == event_key, OutboxDelivery.channel == channel,
         OutboxDelivery.recipient_ref == recipient,

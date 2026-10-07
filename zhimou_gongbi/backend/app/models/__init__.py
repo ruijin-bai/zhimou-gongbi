@@ -1,5 +1,8 @@
 """ORM 模型层 — 统一导出所有模型"""
 from app.database import Base
+from app.models.collection_report_rule import CollectionReportRule
+from app.models.ai_automation_policy import AIAutomationPolicy
+from app.models.task_config_change import TaskConfigChange
 from app.models.project import Project, ProjectStatus
 from app.models.user import User, UserRole
 from app.models.workpoint import Workpoint, WorkpointStatus
@@ -33,12 +36,16 @@ from app.models.effect_attachment import EffectAttachment, EffectCostReview
 from app.models.task_spatial_binding import TaskSpatialBinding
 from app.models.measure_decision import MeasureDecision, MeasureDecisionReview
 
+from app.models.image_social import ImageLike, ImageComment
+
+from app.models.automation_job import AutomationJob
+
 __all__ = [
     "Base",
     "Project", "ProjectStatus",
     "User", "UserRole",
     "Workpoint", "WorkpointStatus",
-    "SiteImage", "CaptureMethod", "RecognitionStatus",
+    "SiteImage", "CaptureMethod", "RecognitionStatus", "ImageLike", "ImageComment",
     "RecognitionResult", "RecognitionSource",
     "RecognitionJob", "RecognitionJobStatus",
     "DailyLog", "DailyLogImage", "DailyLogStatus", "DailyLogVersion", "DailyLogFieldValue",
@@ -65,3 +72,8 @@ __all__ = [
     "TaskSpatialBinding",
     "MeasureDecision", "MeasureDecisionReview",
 ]
+
+from app.models.project_configuration import ProjectConfiguration
+
+from app.models.mobile_membership import MobileMembership, MobilePreference
+from app.models.scene_record import SceneRecord, SceneRecordImage, SceneRecordLink

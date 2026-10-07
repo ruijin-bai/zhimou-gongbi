@@ -1,6 +1,7 @@
 /** 报表 API — weekly/monthly generate/CRUD/submit */
 import client, { getLiveToken } from './client'
 import type { WeeklyReport, MonthlyReport, AINarrative } from '../types'
+import { validateArchiveDownload } from '../utils/downloadArtifact'
 
 /** 通过 fetch + Authorization 头下载文件（token 不进 URL），并触发浏览器保存。 */
 async function downloadWithAuth(url: string, filename: string, isCurrent: () => boolean = () => true) {
@@ -8,6 +9,7 @@ async function downloadWithAuth(url: string, filename: string, isCurrent: () => 
   const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
   if (!res.ok) throw new Error(`下载失败 (${res.status})`)
   const blob = await res.blob()
+  await validateArchiveDownload(blob)
   if (token !== getLiveToken() || !isCurrent()) throw new Error('账号或报告范围已切换，请重新下载')
   const objectUrl = URL.createObjectURL(blob)
   const a = document.createElement('a')

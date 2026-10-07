@@ -39,6 +39,8 @@ export interface LocationData {
 }
 
 export interface SiteImage {
+  uploader_name?: string | null
+  file_type?: string | null
   id: string
   project_id: string
   workpoint_id: string

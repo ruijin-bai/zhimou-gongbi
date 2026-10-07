@@ -228,3 +228,19 @@ async def read_personal_message(delivery_id: str, project_id: UUID = Query(...),
     pid = await _require_project(user, project_id, db)
     result = await mark_read(db, delivery_id=delivery_id, project_id=pid, user_id=str(user.id))
     return ApiResponse.success(data=result)
+
+
+@router.post("/inbox/read-all")
+async def read_all_personal_messages(project_id: UUID = Query(...), db: AsyncSession = Depends(get_db),
+                                    user: User = Depends(get_current_user)):
+    from sqlalchemy import update
+    from app.models.warning import OutboxDelivery, OutboxStatus
+    from app.services.notification_service import project_user, mutation_savepoint
+    pid = await _require_project(user, project_id, db)
+    await project_user(db, pid, str(user.id))
+    async with mutation_savepoint(db):
+        await db.execute(update(OutboxDelivery).where(OutboxDelivery.project_id == pid,
+            OutboxDelivery.channel == "in_app", OutboxDelivery.recipient_ref == str(user.id),
+            OutboxDelivery.status == OutboxStatus.delivered, OutboxDelivery.read_at.is_(None))
+            .values(read_at=utcnow_naive()))
+    return ApiResponse.success(data={"scope": "current_project_personal"})

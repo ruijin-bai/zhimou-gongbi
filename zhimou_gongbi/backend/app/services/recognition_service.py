@@ -6,7 +6,7 @@ from time import perf_counter
 from typing import Any, Dict, List, Optional
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -73,12 +73,21 @@ class RecognitionService:
             select(SiteImage)
             .options(selectinload(SiteImage.workpoint))
             .where(SiteImage.id == image_id)
+            .with_for_update(of=SiteImage)
         )
         image = result.scalar_one_or_none()
         if not image:
             raise NotFoundException("影像不存在")
         if user is not None:
             await assert_project_access(user, str(image.project_id) if image.project_id else None, db)
+
+        from app.services.ai_automation_policy import require_enabled
+        automation = await require_enabled(db, str(image.project_id), 'recognition_enabled')
+        if automation['id']:
+            from app.models.recognition_job import RecognitionJob
+            attempts = await db.scalar(select(func.count()).select_from(RecognitionJob).where(RecognitionJob.image_id == image.id))
+            if attempts >= automation['payload']['max_attempts']:
+                raise ValidationException('已达到项目策略规定的影像尝试次数上限，请人工核查或审批调整策略')
 
         # 构建元数据
         metadata: Dict[str, Any] = {
@@ -104,6 +113,7 @@ class RecognitionService:
             input_bytes=os.path.getsize(located) if located and os.path.isfile(located) else None,
         )
         started = perf_counter()
+        job.automation_reference = automation
 
         # 调用真实识别服务。先校验原始文件，避免向用户返回不明所以的“识别失败”。
         ext = os.path.splitext(located)[1].lower() if located else ""
@@ -262,6 +272,18 @@ class RecognitionService:
     @staticmethod
     async def recognize_batch(image_ids: List[str], db: AsyncSession, user: Optional[object] = None) -> List[dict]:
         """批量识别（逐张处理，避免并发复用同一数据库会话导致随机失败）。"""
+        from app.services.ai_automation_policy import require_enabled
+        unique_ids = _ordered_dedup(image_ids)
+        images = (await db.scalars(select(SiteImage).where(SiteImage.id.in_(unique_ids)))).all()
+        if len(images) != len(unique_ids):
+            raise NotFoundException('批量识别包含不存在的影像')
+        for project_id in {str(image.project_id) for image in images}:
+            if user is not None:
+                await assert_project_access(user, project_id, db)
+            ref = await require_enabled(db, project_id, 'recognition_enabled')
+            if ref['id'] and len(unique_ids) > ref['payload']['batch_limit']:
+                raise ValidationException('批次超过项目AI策略上限，请拆分后重试')
+        image_ids = unique_ids
         results = []
         for image_id in image_ids:
             try:
@@ -377,6 +399,9 @@ class RecognitionService:
     @staticmethod
     async def generate_daily_log_draft(image_ids: List[str], db: AsyncSession) -> dict:
         """根据识别结果生成日报草稿数据"""
+        from app.services.ai_automation_policy import require_enabled
+        projects = (await db.scalars(select(SiteImage.project_id).where(SiteImage.id.in_(image_ids)).distinct())).all()
+        automation_refs = [await require_enabled(db, str(project), 'daily_draft_enabled') for project in projects]
         # 获取所有识别结果
         results = []
         observation_refs = []
@@ -459,6 +484,7 @@ class RecognitionService:
             # 溯源与理由（渲染由前端决定；后端保证不编造、有则给）
             "field_citations": citations,
             "observation_refs": observation_refs,
+            "automation_refs": automation_refs,
             "rationales": [
                 {"image_id": str(r.image_id), "rationale": r.rationale}
                 for r in results if getattr(r, "rationale", None)

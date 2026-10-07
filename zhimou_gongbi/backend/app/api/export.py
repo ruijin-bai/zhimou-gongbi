@@ -1,6 +1,7 @@
 """报表导出路由 — /export PDF/Excel/ZIP（越权校验，F-03 IDOR 防护）"""
 from fastapi import APIRouter, Depends, Query
-from datetime import date
+from datetime import date, datetime, time
+from typing import Literal
 from uuid import UUID
 from fastapi.responses import StreamingResponse
 from urllib.parse import quote
@@ -9,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import get_db, get_current_user
-from app.core.exceptions import NotFoundException
+from app.core.exceptions import NotFoundException, ValidationException
 from app.core.permission_codes import Permissions
 from app.core.permissions import assert_project_access, require_permission
 from app.models.user import User
@@ -133,6 +134,8 @@ async def export_evidence_package(
     workpoint_id: str | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
+    record_scope: Literal['project_records', 'approved_records'] = 'project_records',
+    fact_cutoff: date | None = None,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -143,8 +146,13 @@ async def export_evidence_package(
         start = date.fromisoformat(date_from) if date_from else None
         end = date.fromisoformat(date_to) if date_to else None
     except ValueError:
-        raise NotFoundException("日期格式应为 YYYY-MM-DD")
-    content = await ExportService.export_evidence_package(project_id, db, workpoint_id, start, end)
+        raise ValidationException("日期格式应为 YYYY-MM-DD")
+    if start and end and start > end:
+        raise ValidationException("开始日期不能晚于结束日期")
+    if fact_cutoff and record_scope != 'approved_records':
+        raise ValidationException("已知事实截点仅适用于已审核记录范围")
+    content = await ExportService.export_evidence_package(project_id, db, workpoint_id, start, end,
+        record_scope=record_scope, fact_cutoff=datetime.combine(fact_cutoff, time.max) if fact_cutoff else None)
     return StreamingResponse(io.BytesIO(content), media_type="application/zip", headers={"Content-Disposition": "attachment; filename=evidence_package.zip"})
 
 

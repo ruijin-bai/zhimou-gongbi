@@ -167,3 +167,6 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .diary-record { display: block; width: 100%; text-align: left; border: 1px solid #cfd6dd; background: #fff; padding: 10px; margin-top: 6px; font-size: 12px; }
 .diary-record small { display: block; color: #66717d; margin-top: 4px; }
 .message.info { color: #154e7c; background: #edf5fb; border-color: #5485ad; }
+
+.mobile-keyboard-open .mw-bottom-nav,.mobile-keyboard-open .mc-upload-dock,.mobile-keyboard-open .mq-dock,.mobile-keyboard-open .submit-dock{display:none!important}
+.mobile-keyboard-open .mw-dialog{max-height:85dvh;overflow-y:auto}

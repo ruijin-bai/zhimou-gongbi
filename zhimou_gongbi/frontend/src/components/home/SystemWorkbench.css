@@ -19,7 +19,7 @@
 .sys-home svg { flex-shrink: 0; }
 .sh-heading { display: flex; align-items: center; gap: 10px; margin: 0 5px 15px; min-height: 40px; }
 .sh-heading > div { display: flex; align-items: baseline; gap: 18px; flex: 1; flex-wrap: wrap; }
-.sh-heading h1 { font-size: 32px; font-weight: 750; letter-spacing: -.6px; line-height: 1.4; }
+.sh-heading h1 { font-size:26px; font-weight: 750; letter-spacing: -.6px; line-height: 1.4; }
 .sh-heading p { font-size: 15px; color: #48648a; }
 .sh-heading > span { padding: 4px 10px; border-radius: 5px; background: #d8edff; color: #5178a0; font-size: 12px; }
 .sys-home .sh-heading > button { border: 0; background: transparent; color: #59799d; font-size: 12px; padding: 3px; }
@@ -197,6 +197,6 @@
 /* Match the report center header; shell dimensions come from MainLayout. */
 .sys-home .sh-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 0; margin: 0 0 18px; min-height: 0; }
 .sys-home .sh-heading>div:first-child { display: block; min-width: 0; white-space: normal; }
-.sys-home .sh-heading h1 { margin: 0; font-family: "Gongbi Sans", "Microsoft YaHei", sans-serif; font-size: 30px; font-weight: 700; line-height: 1.4; letter-spacing: .5px; color: #071d58; }
+.sys-home .sh-heading h1 { margin: 0; font-family: "Gongbi Sans", "Microsoft YaHei", sans-serif; font-size:26px; font-weight: 700; line-height: 1.4; letter-spacing: .5px; color: #071d58; }
 .sys-home .sh-heading p { margin: 6px 0 0; font-size: 14px; color: #355997; line-height: 1.55; }
 @media (max-width: 700px) { .sys-home .sh-heading h1 { font-size: 26px; } }

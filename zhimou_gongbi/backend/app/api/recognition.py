@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import get_db, get_current_user
-from app.core.exceptions import NotFoundException
+from app.core.exceptions import NotFoundException, ConflictException
 from app.core.permissions import assert_project_access, require_permission
 from app.models.user import User
 from app.models.recognition import RecognitionResult
@@ -135,5 +135,12 @@ async def retry_job(
     await assert_project_access(user, str(job.project_id), db)
     if job.status != RecognitionJobStatus.failed.value:
         raise NotFoundException("仅失败的识别任务允许重试")
+    # 锁定影像后重新核对最近尝试，重复点击旧失败任务不得产生额外模型调用。
+    await db.scalar(select(SiteImage).where(SiteImage.id == job.image_id).with_for_update())
+    from app.models.recognition_job import RecognitionJob
+    latest = await db.scalar(select(RecognitionJob).where(RecognitionJob.image_id == job.image_id)
+        .order_by(RecognitionJob.created_at.desc(), RecognitionJob.id.desc()).limit(1))
+    if latest is None or str(latest.id) != str(job.id):
+        raise ConflictException("该失败任务已有后续尝试，请查看最新记录，不重复重试历史任务")
     result = await RecognitionService.recognize_single(str(job.image_id), db, user)
     return ApiResponse.success(data=result, message="识别重试完成")

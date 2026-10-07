@@ -1,0 +1,6 @@
+import type {ReactNode} from 'react'
+// Lucide-inspired, detail-scoped geometry; 24px grid and consistent round strokes.
+export function IssueDetailIcon({name}:{name:string}){
+ const paths:Record<string,ReactNode>={back:<path d="m15 5-7 7 7 7"/>,chevron:<path d="m9 5 7 7-7 7"/>,gallery:<><path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11H3Z"/></>,camera:<><path fill="currentColor" stroke="none" d="M4 6h3l2-3h6l2 3h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4" stroke="#edf6ff"/><path d="M20 17v6m-3-3h6" stroke="#006bff" strokeWidth="2.5"/></>,shield:<><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/></>,check:<><circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="m7 12 3 3 7-7" stroke="white"/></>,clock:<><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></>,info:<><circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="M12 10v7m0-10h.01" stroke="white"/></>}
+ return <svg className={'md-icon md-icon-'+name} viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]||paths.info}</svg>
+}

@@ -15,6 +15,14 @@ import { canManageWarnings, sortWarnings, summarizeCounts } from '../utils/warni
 import { WARNING_SEVERITY_COLORS, WARNING_SEVERITY_LABELS } from '../utils/constants'
 
 export default function WarningDeskPage() {
+  const { key, projectId } = useClosureContext()
+  const location = useLocation()
+  const requestedProject = new URLSearchParams(location.search).get('project_id')
+  if (requestedProject && requestedProject !== projectId) return <Box><ReturnToContext/><Alert severity="warning">来源预警属于另一项目，请先切回对应项目；未读取或扫描当前项目的替代预警。</Alert></Box>
+  return <WarningDeskContent key={key}/>
+}
+
+function WarningDeskContent() {
   const { key, projectId, user, isCurrent } = useClosureContext()
   const { showSnackbar } = useUIContext()
   const location = useLocation()

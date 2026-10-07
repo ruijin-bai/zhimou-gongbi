@@ -8,7 +8,7 @@ import { actionMeta, actionRequiresNote, allowedWarningActions, blockedActions, 
 import { WARNING_STATUS_LABELS } from '../../utils/constants'
 import WarningIssueLink from './WarningIssueLink'
 import { closureError, useClosureContext } from './closureContext'
-import { warningRiskLink } from '../../utils/warningRiskLink'
+import { warningEvidenceLink, warningRiskLink } from '../../utils/warningRiskLink'
 import ReturnToContext from '../common/ReturnToContext'
 import { withReturnContext } from '../../utils/returnContext'
 import { useClosureNavigation } from './useClosureNavigation'
@@ -34,7 +34,11 @@ export default function WarningClosureDialog({ warningId, onClose, onChanged }: 
   const dirty = linkState.dirty || !!note || JSON.stringify({ ownerId, dueDate }) !== JSON.stringify(savedDraft)
   const requestNavigation = useClosureNavigation(dirty, operating)
   const close = () => requestNavigation(onClose)
-  const go = (target: string) => requestNavigation(() => navigate(withReturnContext(target, `${location.pathname}${location.search}`)))
+  const returnParams = new URLSearchParams(location.search)
+  returnParams.set('warning_id', warningId)
+  if (projectId) returnParams.set('project_id', projectId)
+  const returnTo = `${location.pathname}?${returnParams}`
+  const go = (target: string) => requestNavigation(() => navigate(withReturnContext(target, returnTo)))
   const load = useCallback(async () => {
     const seq = ++request.current
     if (!projectId || !isCurrent(key)) return
@@ -70,7 +74,8 @@ export default function WarningClosureDialog({ warningId, onClose, onChanged }: 
   }
   const blocked = warning ? blockedActions(warning, user?.id || null, user?.role) : []
   const linked = async () => { await load(); if (isCurrent(key)) onChanged() }
-  const riskLink = warning ? warningRiskLink(warning.evidence_refs, warning.plan_version) : null
+  const riskLink = warning ? warningRiskLink(warning.evidence_refs, warning.plan_version, warning) : null
+  const evidenceLink = warning ? warningEvidenceLink(warning.evidence_refs, warning.plan_version, warning) : null
   return <Dialog open fullWidth maxWidth="md" onClose={operating ? undefined : close} data-testid="warning-closure-dialog">
     <DialogTitle>预警详情</DialogTitle><DialogContent dividers sx={{ overflowWrap: 'anywhere' }}>
       {error && <Alert severity="error" sx={{ mb: 1.5 }}>{error}</Alert>}<Button size="small" onClick={load} disabled={loading || operating}>刷新最新版本</Button>
@@ -79,10 +84,12 @@ export default function WarningClosureDialog({ warningId, onClose, onChanged }: 
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 330px)' }, gap: 2 }}>
           <Stack spacing={1.5} sx={{ minWidth: 0 }}><Paper variant="outlined" sx={{ p: 1.5 }}><Typography variant="subtitle2">偏差与依据</Typography><Typography variant="body2" sx={{ my: 1, whiteSpace: 'pre-wrap' }}>{warning.detail || '暂无补充说明'}</Typography><Alert severity={warning.evidence_sufficient ? 'info' : 'warning'}>{warning.evidence_label}{!warning.evidence_sufficient ? '：先补齐资料，再判断是否实际落后。' : ''}</Alert>
             <Accordion disableGutters elevation={0} sx={{ '&:before': { display: 'none' } }}><AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="caption">规则版本与计算口径</Typography></AccordionSummary><AccordionDetails><Typography variant="caption" color="text.secondary" component="div">{warning.rule_code}@{warning.rule_version}<br />计划版本：{warning.plan_version || '未记录'}<br />计划内部任务：{typeof warning.evidence_refs?.p6_task_id === 'string' ? warning.evidence_refs.p6_task_id : '旧记录未注明'}<br />截至：{warning.as_of || '未记录'}<br />实绩截点：{warning.fact_cutoff || '未记录'}</Typography></AccordionDetails></Accordion>
-            <Button size="small" onClick={() => go(riskLink || '/project-control/plan/p6')}>{riskLink ? '查看关键节点研判与处置方案' : '查看 P6 计划依据'}</Button>{typeof warning.evidence_refs?.workpoint_id === 'string' && <Button size="small" onClick={() => go(`/project-control/ledger?workpoint_id=${encodeURIComponent(warning.evidence_refs!.workpoint_id as string)}`)}>查看实绩与证据</Button>}
+            <Button size="small" disabled={!riskLink} onClick={() => riskLink && go(riskLink)}>查看关键节点研判与处置方案</Button><Button size="small" disabled={!evidenceLink} onClick={() => evidenceLink && go(evidenceLink)}>查看实绩与证据</Button>
+            {!riskLink && <Typography variant="caption" component="p">原计划版本、任务或统计截点缺失/冲突，暂不能按原口径回查；未改用最新计划。</Typography>}
+            {riskLink && !evidenceLink && <Typography variant="caption" component="p">未保存明确的施工任务引用，请先核对计划关联；未扩大为整个分项的实绩。</Typography>}
           </Paper><Paper variant="outlined" sx={{ p: 1.5 }}><Typography variant="subtitle2">处置经过</Typography>{warning.events?.length ? warning.events.map((event, index) => <Box key={`${event.round}:${index}`} sx={{ mt: 1, pl: 1.25, borderLeft: '2px solid #DCE5EF' }}><Typography variant="body2">{actionMeta(event.action).label} · {event.actor_name || event.actor_id || '未记录办理人'}</Typography><Typography variant="caption" color="text.secondary">第 {event.round} 轮 · {event.created_at?.slice(0, 16).replace('T', ' ') || '未记录时间'}</Typography>{event.note && <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{event.note}</Typography>}</Box>) : <Typography variant="body2">暂无处置记录</Typography>}</Paper></Stack>
           <Stack spacing={1.5} sx={{ minWidth: 0 }}>
-            <WarningIssueLink key={warning.id} warning={warning} onChanged={linked} disabled={!!busy || loading} onDraftState={setLinkState} />
+            <WarningIssueLink key={warning.id} warning={warning} onChanged={linked} disabled={!!busy || loading} onDraftState={setLinkState} returnTo={returnTo}/>
             {!warning.linked_issue_id && <>
               <Typography variant="subtitle2">预警办理</Typography><Typography variant="body2">责任：{warning.owner_name || '未指派'} · 期限：{warning.due_date?.slice(0, 10) || '未设定'}</Typography>
               {!canManage && <Alert severity="info">当前角色可查看预警并登记整改；预警独立办理需要管理层权限。</Alert>}

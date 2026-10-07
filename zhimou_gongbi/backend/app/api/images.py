@@ -135,6 +135,10 @@ async def upload_images(
             await assert_project_access(user, eff_project_id, db)
 
     await _assert_workpoint_in_project(part_id, eff_project_id, db, field_name="施工部位")
+    from app.services.collection_report_rules import reference
+    rule = await reference(db, str(eff_project_id))
+    if rule['payload']['require_capture_time'] and capture_time is None:
+        raise ValidationException("项目采集规则要求填写拍摄时间")
 
     # 直接将 UploadFile 列表交给 service 流式处理（避免路由层全量读入内存）
     result = await image_service.upload_images(
@@ -148,6 +152,9 @@ async def upload_images(
         location_accuracy=location_accuracy,
         idempotency_key=idempotency_key,
     )
+    from app.services.automation_dispatch import arrival
+    for uploaded in result:
+        await arrival(db, uploaded["id"])
     return ApiResponse.success(data=result, message=f"成功上传 {len(result)} 张影像")
 
 

@@ -1,0 +1,2 @@
+.mobile-update-notice{position:fixed;bottom:calc(92px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);width:min(calc(100% - 24px),488px);box-sizing:border-box;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:#fff;color:#183652;box-shadow:0 3px 18px #17385925;font:13px/1.5 'Microsoft YaHei',sans-serif}
+.mobile-update-notice button{min-height:44px;padding:6px 12px;border:0;border-radius:8px;background:#087cff;color:#fff;font:inherit}

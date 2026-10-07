@@ -32,6 +32,39 @@ from app.core.ids import normalize_uuid
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
+from app.services import task_config_workflow as workflow
+from app.models.task_config_change import TaskConfigChange
+from sqlalchemy import select
+
+
+class ConfigAction(BaseModel):
+    expected_version: int = Field(ge=1)
+    action: str = Field(pattern='^(edit|submit|approve|reject)$')
+    payload: Optional[workflow.ChangePayload] = None
+    note: str = Field(default='', max_length=500)
+
+
+@router.get('/tasks/{task_id}/configuration-changes')
+async def configuration_changes(task_id: UUID, db: AsyncSession = Depends(get_db),
+        user: User = Depends(require_permission(Permissions.P6_VIEW))):
+    await workflow.context(db, str(task_id), user)
+    rows = (await db.scalars(select(TaskConfigChange).where(TaskConfigChange.task_id == str(task_id))
+        .order_by(TaskConfigChange.created_at.desc()).limit(100))).all()
+    return ApiResponse.success(data=[workflow.output(row) for row in rows])
+
+
+@router.post('/tasks/{task_id}/configuration-changes')
+async def create_configuration_change(task_id: UUID, data: workflow.ChangePayload,
+        db: AsyncSession = Depends(get_db), user: User = Depends(require_permission(Permissions.P6_MANAGE))):
+    return ApiResponse.success(data=await workflow.create(db, str(task_id), data, user))
+
+
+@router.post('/configuration-changes/{change_id}/transition')
+async def configuration_transition(change_id: UUID, data: ConfigAction,
+        db: AsyncSession = Depends(get_db), user: User = Depends(require_permission(Permissions.P6_MANAGE))):
+    return ApiResponse.success(data=await workflow.transition(db, str(change_id), data.expected_version,
+        data.action, user, data.payload, data.note))
+
 
 @router.get("/tasks/{task_id}/entries")
 async def task_entries(

@@ -113,7 +113,7 @@ const AiModelConfigPage: React.FC = () => {
       <Grid item xs={12} md={8}>
         <Paper variant="outlined" component="form" onSubmit={e => { e.preventDefault(); if (!aiSaving && !loading) handleSaveAi() }} sx={{ p: 2.5 }}>
           <Typography fontWeight={700} sx={{ mb: 0.5 }}>影像识别服务</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>选择供应商及视觉模型。保存后立即生效。</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>选择供应商及视觉模型。保存会直接更新服务端配置，后续识别请求使用新配置；此操作不经过配置草稿审批。</Typography>
           <Stack spacing={2.5}>
             <Grid container spacing={2}>
               <Grid item xs={12} sm={6}><FormControl fullWidth disabled={loading || aiSaving}><InputLabel>AI 供应商</InputLabel><Select label="AI 供应商" value={aiForm.provider} onChange={e => setAiForm(f => ({ ...f, provider: e.target.value, model: '' }))}>{PROVIDER_OPTIONS.map(o => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}</Select></FormControl></Grid>
@@ -123,7 +123,7 @@ const AiModelConfigPage: React.FC = () => {
               <TextField label="服务地址" value={aiForm.api_base_url} placeholder="https://c4ai.ccccltd.cn/api/compatible/v1" onChange={e => setAiForm(f => ({ ...f, api_base_url: e.target.value }))} disabled={loading || aiSaving} helperText="使用供应商提供的兼容接口地址。" />
               <TextField label="API Key" type="password" autoComplete="off" value={aiForm.api_key} placeholder={aiCfg?.api_key_set ? `已配置（${aiCfg.api_key_masked}），留空保留现有 Key` : '请输入 API Key'} helperText="仅在更换密钥时填写，留空保留现有密钥；不显示已保存密钥的明文。" onChange={e => setAiForm(f => ({ ...f, api_key: e.target.value }))} disabled={loading || aiSaving} />
             </Stack></Box>
-            <Stack direction="row" justifyContent="flex-end"><Button type="submit" variant="contained" disabled={loading || aiSaving || !aiForm.model}>{aiSaving ? '保存中…' : '保存配置'}</Button></Stack>
+            <Stack direction="row" justifyContent="flex-end"><Button type="submit" variant="contained" disabled={loading || aiSaving || !aiForm.model}>{aiSaving ? '保存中…' : '保存并应用配置'}</Button></Stack>
           </Stack>
         </Paper>
       </Grid>
@@ -136,7 +136,7 @@ const AiModelConfigPage: React.FC = () => {
             <Box><Typography variant="caption" color="text.secondary">已保存模型</Typography><Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{aiCfg?.model || '未配置'}</Typography></Box>
             <Box><Typography variant="caption" color="text.secondary">密钥</Typography><Typography variant="body2">{aiCfg?.api_key_set ? '已配置' : '未配置'}</Typography></Box>
           </Stack>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 2.5, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>配置状态来自服务端。实际识别结果与失败原因请在影像证据中查看，AI 结果仍需人工确认。</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 2.5, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>配置状态来自服务端，不代表已完成模型连接测试。保存不会重新识别历史资料；实际调用结果与失败原因请在影像证据中查看，AI 结果仍需人工确认。</Typography>
         </Paper>
       </Grid>
     </Grid>

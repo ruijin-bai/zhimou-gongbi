@@ -13,7 +13,7 @@
 .safety-workbench svg{width:19px;height:19px;flex-shrink:0}
 .sw-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 4px 20px}
 .sw-heading>div:first-child{display:flex;align-items:baseline;gap:18px}
-.sw-heading h1{font-size:29px;font-weight:750;white-space:nowrap}
+.sw-heading h1{font-size:26px;font-weight:750;white-space:nowrap}
 .sw-heading p{font-size:13px;color:#516b84}
 .sw-heading>div:last-child{display:flex;gap:12px;align-items:center}
 .sw-mode{background:#e6f3ff;color:#0866a7;padding:7px 13px;border-radius:4px;font-size:12px;white-space:nowrap}
@@ -176,7 +176,39 @@
 /* Match the report center header; shell dimensions come from MainLayout. */
 .safety-workbench .sw-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 0; margin: 0 0 18px; min-height: 0; }
 .safety-workbench .sw-heading>div:first-child { display: block; min-width: 0; white-space: normal; }
-.safety-workbench .sw-heading h1 { margin: 0; font-family: "Gongbi Sans", "Microsoft YaHei", sans-serif; font-size: 30px; font-weight: 700; line-height: 1.4; letter-spacing: .5px; color: #071d58; }
+.safety-workbench .sw-heading h1 { margin: 0; font-family: "Gongbi Sans", "Microsoft YaHei", sans-serif; font-size:26px; font-weight: 700; line-height: 1.4; letter-spacing: .5px; color: #071d58; }
 .safety-workbench .sw-heading p { margin: 6px 0 0; font-size: 14px; color: #355997; line-height: 1.55; }
 @media (max-width: 700px) { .safety-workbench .sw-heading h1 { font-size: 26px; } }
  .safety-workbench .sw-heading>div:last-child { position: static; min-width: 0; flex-wrap: wrap; }
+
+/* Stable shared frame across judgment, rectification and independent review. */
+.safety-workbench .sw-common-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px; margin:0 0 18px; }
+.sw-common-heading>div:first-child { min-width:0; }
+.sw-common-heading h1 { font-size:26px; font-weight:700; line-height:1.4; letter-spacing:.5px; color:#071d58; }
+.safety-workbench .sw-common-heading p { margin-top:6px; font-size:14px; color:#355997; line-height:1.55; }
+.sw-common-heading>div:nth-child(2) { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.sw-common-heading button { height:37px; white-space:nowrap; }
+.sw-common-tabs { display:flex; gap:12px; border-bottom:1px solid #d6e5f2; margin-bottom:12px; }
+.safety-workbench .sw-common-tabs button { min-width:0; padding:10px 15px; border:0; border-bottom:3px solid transparent; border-radius:3px 3px 0 0; background:transparent; font-size:13px; font-weight:600; }
+.safety-workbench .sw-common-tabs button.selected { background:#fff; color:#008894; border-bottom-color:#009dad; }
+.sw-common-flow { display:flex; flex-wrap:wrap; align-items:center; gap:12px; list-style:none; padding:12px; margin:0 0 14px; border:1px solid #dce7f2; border-radius:4px; background:#fff; font-size:12px; color:#6f8399; }
+.sw-common-flow li { display:flex; align-items:center; gap:7px; }
+.sw-common-flow .sw-common-step { display:grid; place-items:center; flex-shrink:0; width:26px; height:26px; border:1px solid #b4c6d7; border-radius:50%; color:#6f8399; background:#f6faff; }
+.sw-common-flow li.selected { color:#008d9b; }
+.sw-common-flow li.selected .sw-common-step { background:#008e9c; color:#fff; border-color:#008e9c; }
+.sw-common-flow li>svg { width:16px; height:16px; color:#91a6ba; flex-shrink:0; }
+@media(max-width:700px) {
+ .sw-common-heading h1 { font-size:26px; }
+ .sw-common-tabs { gap:4px; }
+ .safety-workbench .sw-common-tabs button { flex:1; padding:10px 8px; font-size:12px; }
+ .sw-common-flow { display:grid; grid-template-columns:1fr 1fr; gap:12px 8px; font-size:11px; }
+ .sw-common-flow li>svg { display:none; }
+}
+
+/* Shared workflow sits at the lower right of the heading, above the tabs. */
+.sw-common-heading .sw-common-flow { flex-basis:100%; width:100%; justify-content:flex-end; margin:0; padding:0; border:0; background:transparent; gap:10px; }
+@media(max-width:700px) {
+ .sw-common-heading .sw-common-flow { grid-template-columns:1fr 1fr; justify-content:stretch; gap:12px 8px; }
+}
+
+.sw-boundary{padding:9px 12px;margin:0 0 12px;border:1px solid #d7e9fb;border-radius:4px;background:#edf7ff;color:#39658e;font-size:12px;line-height:1.65;overflow-wrap:anywhere}

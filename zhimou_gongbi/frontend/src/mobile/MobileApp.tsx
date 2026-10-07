@@ -1,3 +1,18 @@
+import MobileSceneRecords from './MobileSceneRecords'
+import {useMobileMembership} from './useMobileMembership'
+import MobileMessageCenter from './MobileMessageCenter'
+import {useMobileHistory} from './useMobileHistory'
+import {getMobileMessages,getMobileDailyLog} from './api'
+import { diaryCaptureLocalTime } from './diaryCaptureTime'
+import MobileUploadSettings, {useUploadPolicy} from './MobileUploadSettings'
+import MobileQueuePage from './MobileQueuePage'
+import MobileDrafts, {type DraftCard} from './MobileDrafts'
+import MobileUploadRecordsLive from './MobileUploadRecordsLive'
+import MobileHelpPage from './MobileHelpPage'
+import MobileNotificationSettings from './MobileNotificationSettings'
+import MobileDevicePermissions from './MobileDevicePermissions'
+import MobileProjectTeam from './MobileProjectTeam'
+import MobileHandlingRecordsLive from './MobileHandlingRecordsLive'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import {
   ApiError,
@@ -6,10 +21,13 @@ import {
   getReportCandidates,
   getWorkpointTree,
   login,
+  logoutMobile,
   uploadQueued,
   type ReportCandidate,
 } from './api'
 import { MobileHeader, MobileBottomNav, MobilePageTitle, MobileSheet } from './MobileWorkbench'
+import MobileCircle from './MobileCircle'
+import MobileProfilePage from './MobileProfilePage'
 import MobileRealHome from './MobileRealHome'
 import MobileIssueWorkbench, { ProtectedMobileImage } from './MobileIssueWorkbench'
 import { VoiceInput } from './VoiceInput'
@@ -31,7 +49,7 @@ import type {
   WorkpointNode,
 } from './types'
 
-type Tab = 'home' | 'issues' | 'profile' | 'capture' | 'queue' | 'recent' | 'daily'
+type Tab = 'scene' | 'messages' | 'drafts' | 'circle' | 'home' | 'issues' | 'profile' | 'capture' | 'queue' | 'recent' | 'daily' | 'records' | 'team' | 'device' | 'notification-settings' | 'upload-settings' | 'help'
 
 interface SelectedFile {
   id: string
@@ -115,13 +133,7 @@ function formatTime(value?: string | null) {
   }).format(new Date(value))
 }
 
-function recognitionLabel(status: string) {
-  if (status === 'recognized') return '已识别'
-  if (status === 'failed') return '识别失败'
-  return '待识别'
-}
-
-function LoginScreen({ onLogin }: { onLogin: (token: string, user: UserBrief) => void }) {
+function LoginScreen({ onLogin, notice }: { onLogin: (token: string, user: UserBrief) => void;notice?:string }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -148,6 +160,7 @@ function LoginScreen({ onLogin }: { onLogin: (token: string, user: UserBrief) =>
         <div className="brand-mark">智眸·工笔</div>
         <h1>现场采集端</h1>
         <p>使用平台账号登录。采集数据与网页端影像库实时共用。</p>
+        {notice&&<p role="status">{notice}</p>}
         <form onSubmit={submit}>
           <label>
             账号
@@ -169,8 +182,10 @@ function LoginScreen({ onLogin }: { onLogin: (token: string, user: UserBrief) =>
 }
 
 function MobileApp() {
+  const [logoutBusy,setLogoutBusy]=useState(false),[logoutNotice,setLogoutNotice]=useState('')
   const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY) || '')
   const [user, setUser] = useState<UserBrief | null>(() => readJson<UserBrief | null>(USER_KEY, null))
+  const uploadPolicy=useUploadPolicy(user?.id||'signed-out')
   const canCapture = !!user && ['technician', 'project_manager', 'manager', 'admin'].includes(user.role)
   const [projects, setProjects] = useState<Project[]>(() => readJson<Project[]>(PROJECT_CACHE_KEY, []))
   const [projectId, setProjectId] = useState(() => localStorage.getItem(PROJECT_KEY) || '')
@@ -206,12 +221,18 @@ function MobileApp() {
   const [syncing, setSyncing] = useState(false)
   const [recent, setRecent] = useState<SiteImage[]>([])
   const [handoffs, setHandoffs] = useState<{ id: string; ownerId: string; projectId: string; workpointId: string; workpointPath: string; ids: string[]; date: string }[]>([])
+  const [sceneEntry,setSceneEntry]=useState<'photo'|'voice'|'upload'|'manual'|'list'>('manual'),[sceneBusy,setSceneBusy]=useState(false)
   const [tab, setTab] = useState<Tab>('home')
+  const membership = useMobileMembership(token, projectId, tab==='profile'||tab==='team')
   const [businessBusy, setBusinessBusy] = useState(false)
   const [issueId, setIssueId] = useState<string | null>(null)
   const [captureIssueId, setCaptureIssueId] = useState<string | null>(null)
   const [captureResult, setCaptureResult] = useState<{source?:CaptureSource;images:SiteImage[]} | null>(null)
   const [revision, setRevision] = useState(0)
+  const [circleMine,setCircleMine]=useState(false)
+  const [queueKnown,setQueueKnown]=useState(false)
+  const [recentKnown,setRecentKnown]=useState(false)
+  const [recentTotal,setRecentTotal]=useState<number|null>(null)
   const [sheet, setSheet] = useState<'reminders' | 'voice' | null>(null)
   const [previewId, setPreviewId] = useState<string | null>(null)
   const [diaryEntry, setDiaryEntry] = useState<(MobileDiaryEntry & { ownerId: string; projectId: string; key: string }) | null>(null)
@@ -219,6 +240,7 @@ function MobileApp() {
   const [message, setMessage] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null)
   const [loadingWorkspace, setLoadingWorkspace] = useState(false)
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
+  const [captureMode,setCaptureMode]=useState<'photo'|'upload'|'manual'>('photo')
   const cameraInput = useRef<HTMLInputElement>(null)
   const galleryInput = useRef<HTMLInputElement>(null)
   const latestDrafts = useRef(captureDrafts)
@@ -232,6 +254,9 @@ function MobileApp() {
 
   useEffect(() => { if (user && !canCapture && tab === 'capture') setTab('recent') }, [user, canCapture, tab])
   const hasUnsavedFiles = Object.values(captureDrafts).some(draft => draft.files.length > 0)
+  useMobileHistory(`formal:${user?.id||'signed-out'}:${projectId}`,{tab,issueId,diaryEntry},entry=>{
+    setTab(entry?.tab||'home');setIssueId(entry?.issueId||null);setDiaryEntry(entry?.diaryEntry||null)
+  },()=>sceneBusy||uploading||syncing||businessBusy||logoutBusy||((files.length>0||!!remark.trim())&&!persistence.saved))
   useEffect(() => {
     if (!hasUnsavedFiles && !uploading && !syncing) return
     const guard = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
@@ -272,11 +297,22 @@ function MobileApp() {
     setTab('home')
   }, [])
 
+  const userLogout = async () => {
+    if(logoutBusy)return
+    if(!online){setLogoutNotice('当前离线，仅退出本机；服务器会话未确认注销。本机草稿和待上传资料仍保留。');logout();return}
+    setLogoutBusy(true)
+    try {await logoutMobile(token);setLogoutNotice('服务器会话已注销，本机草稿和待上传资料仍保留。');logout()}
+    catch(err){if(err instanceof ApiError&&err.status===401){setLogoutNotice('登录已失效，本机资料仍保留。');logout()}else showMessage('error','服务器注销未确认，请重试；当前登录和本机资料仍保留。')}
+    finally{setLogoutBusy(false)}
+  }
+
   const refreshQueue = useCallback(async () => {
     try {
       const items = await offlineQueue.list()
+      setQueueKnown(true)
       setQueue(items.sort((a, b) => a.createdAt.localeCompare(b.createdAt)))
     } catch (err) {
+      setQueueKnown(false)
       showMessage('error', err instanceof Error ? err.message : '读取待传队列失败')
     }
   }, [])
@@ -286,13 +322,17 @@ function MobileApp() {
     const scope = JSON.stringify([token, user.id, projectId])
     const request = ++recentRequest.current
     try {
-      const items = await getRecentImages(token, projectId, user.id)
+      const page = await getRecentImages(token, projectId, user.id)
+      const items=page.items
       if (scope === currentSessionScope.current && request === recentRequest.current) {
+        setRecentKnown(true)
+        setRecentTotal(typeof page.total==='number'&&Number.isFinite(page.total)&&page.total>=0?page.total:null)
         setRecent(items)
         try { localStorage.setItem(`zhimou:mobile:uploaded:${user.id}:${projectId}`, JSON.stringify(items)) } catch { /* 联网列表仍可用；不影响影像入库事实。 */ }
       }
     } catch (err) {
       if (scope !== currentSessionScope.current || request !== recentRequest.current) return
+      setRecentKnown(false);setRecentTotal(null)
       if (err instanceof ApiError && err.status === 401) logout()
     }
   }, [logout, online, projectId, token, user])
@@ -396,10 +436,13 @@ function MobileApp() {
   }
 
   useEffect(() => {
+    setRecentKnown(false);setRecentTotal(null)
     setRecent(user ? readJson<SiteImage[]>(`zhimou:mobile:uploaded:${user.id}:${projectId}`, []) : [])
     refreshRecent()
   }, [refreshRecent, user?.id, projectId])
 
+  const [messageUnread,setMessageUnread]=useState<number|null>(null)
+  useEffect(()=>{let alive=true;setMessageUnread(null);if(token&&user&&projectId&&online)getMobileMessages(token,projectId).then(d=>{if(alive&&Number.isInteger(d.unread))setMessageUnread(d.unread)}).catch(()=>{});return()=>{alive=false}},[token,user?.id,projectId,online,tab])
   const openDiary = (entry: MobileDiaryEntry) => {
     if (!user || uploading || syncing) return
     setDiaryEntry({ ...entry, ownerId: user.id, projectId, key: makeId() }); setTab('daily')
@@ -463,8 +506,8 @@ function MobileApp() {
   }
 
   const locate = () => {
-    if (!navigator.geolocation) {
-      showMessage('error', '当前设备不支持定位')
+    if (!window.isSecureContext || !navigator.geolocation) {
+      showMessage('error', '当前环境不支持定位，请手动核对施工部位；定位需 HTTPS 或本机入口。')
       return
     }
     setLocating(true)
@@ -480,7 +523,7 @@ function MobileApp() {
       },
       (error) => {
         setLocating(false)
-        showMessage('error', error.code === 1 ? '定位权限未开启' : '暂时无法获取位置')
+        showMessage('error', error.code === 1 ? '定位权限未开启，可在浏览器设置恢复；也可手动核对施工部位继续采集。' : error.code === 3 ? '定位超时，请重试或手动核对施工部位。' : '暂时无法获取位置，请手动核对施工部位。')
       },
       { enableHighAccuracy: true, timeout: 12_000, maximumAge: 60_000 },
     )
@@ -650,8 +693,8 @@ function MobileApp() {
   }
 
   useEffect(() => {
-    if (canCapture && online && queue.length && token) syncQueue()
-  }, [canCapture, online, queue.length, token]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (uploadPolicy.ready && uploadPolicy.auto && canCapture && online && queue.length && token) syncQueue()
+  }, [uploadPolicy.ready,uploadPolicy.auto,canCapture, online, queue.length, token]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const deleteQueueItem = async (id: string) => {
     if (!user || !canCapture || syncing || uploading) return
@@ -671,11 +714,28 @@ function MobileApp() {
     setInstallPrompt(null)
   }
 
-  if (!token || !user) return <LoginScreen onLogin={handleLogin} />
+  if (!token || !user) return <LoginScreen notice={logoutNotice} onLogin={handleLogin} />
 
+let localDraftReadFailed=false
+  const getDraftCards = ():DraftCard[] => {
+    if(!user)return []
+    const rows:DraftCard[]=[]
+    if(files.length||remark.trim())rows.push({id:'capture',kind:'现场采集',title:captureSource?.title||'现场采集记录',part:selectedWorkpoint?.path||'施工部位未选择',status:`${files.length}张照片 · ${persistence.saved?'尚未上传':'保存待确认'}`,image:files[0]?<img src={files[0].previewUrl} alt="采集草稿缩略图"/>:undefined,onOpen:()=>setTab('capture'),onDelete:canCapture?async()=>{if(uploading||syncing)throw new Error('正在处理');const cleared={...(captureDrafts[draftScope]||emptyDraft),files:[],remark:''};await persistence.flush(cleared);setCaptureDrafts(current=>({...current,[draftScope]:cleared}))}:undefined})
+    try{for(let index=0;index<localStorage.length;index++){
+      const key=localStorage.key(index);if(!key?.startsWith('zhimou:mobile:daily:'))continue
+      const d=JSON.parse(localStorage.getItem(key)||'null')
+      if(d?.v!==1||d.ownerId!==user.id||d.projectId!==projectId||d.viewOnly||(d.authorId&&d.authorId!==user.id)||!['draft','returned'].includes(d.status)||typeof d.workpointId!=='string'||typeof d.date!=='string'||typeof d.taskId!=='string'||!d.values||!Array.isArray(d.imageIds))continue
+      if(key!==`zhimou:mobile:daily:${JSON.stringify([d.ownerId,d.projectId,d.workpointId,d.date,d.taskId])}`)continue
+      if(!d.imageIds.length&&!Object.values(d.values).some(v=>typeof v==='string'&&v.trim()))continue
+      rows.push({id:key,kind:'工程日报',title:`${d.date} 工程日报`,part:leaves.find(p=>p.id===d.workpointId)?.path||'施工部位未记录',time:d.savedAt,status:d.status==='returned'?'已退回，待修改':'本机输入，提交状态需核对',onOpen:()=>{localStorage.setItem(`zhimou:mobile:daily-last:${JSON.stringify([user.id,projectId])}`,JSON.stringify({workpointId:d.workpointId,date:d.date,taskId:d.taskId}));openDiary({workpointId:d.workpointId,date:d.date,imageIds:d.imageIds,logId:d.logId,taskId:d.taskId})},onDelete:canCapture?()=>{localStorage.removeItem(key);setRevision(v=>v+1)}:undefined})
+    }}catch{localDraftReadFailed=true}
+    return rows
+  }
+
+  const localDraftCards=getDraftCards()
   return (
-    <div className="mobile-app mw-app">
-      <MobileHeader projects={projects} projectId={projectId} onProject={id => {setIssueId(null); setCaptureIssueId(null); setProjectId(id)}} location={selectedWorkpoint?.path || ''} online={online} disabled={loadingWorkspace || uploading || syncing || (businessBusy && tab === 'issues')} onNotifications={() => setSheet('reminders')} />
+    <div className={`mobile-app mw-app ${tab==='messages'?'mn-app':''}`}>
+      <MobileHeader circle={tab==='circle'} projects={projects} projectId={projectId} onProject={id => {setIssueId(null); setCaptureIssueId(null); setProjectId(id)}} location={selectedWorkpoint?.path || ''} online={online} disabled={sceneBusy || loadingWorkspace || uploading || syncing || (businessBusy && tab === 'issues')} unreadCount={messageUnread} onNotifications={() => setTab('messages')} />
 
       {installPrompt && (
         <button className="install-bar" onClick={install}>安装到手机桌面，获得更稳定的采集体验</button>
@@ -684,12 +744,23 @@ function MobileApp() {
       {message && <div className={`toast ${message.type}`}>{message.text}</div>}
 
       <main className="app-content">
-        {tab !== 'home' && <MobilePageTitle title={({capture:'现场采集',queue:'待上传',recent:'上传记录',daily:'工程日报',issues:'问题办理',profile:'我的工作'})[tab]} onBack={() => {if (!businessBusy && !uploading && !syncing) setTab('home')}} />}
-        {tab === 'home' && <MobileRealHome token={token} user={user} projectId={projectId} online={online} queueCount={queue.filter(item => item.ownerId === user.id && item.projectId === projectId).length} canCapture={canCapture} revision={revision} onCapture={() => {if(!files.length){setCaptureSource(undefined);setCaptureIssueId(null)}setTab('capture')}} onDaily={entry => {if (entry) openDiary(entry); else setTab('daily')}} onIssue={id => {setIssueId(id); setTab('issues')}} onVoice={() => setSheet('voice')} onQueue={() => setTab('queue')} />}
+        {tab !== 'scene' && tab !== 'home' && tab !== 'circle' && tab !== 'profile' && tab !== 'records' && tab !== 'team' && tab !== 'device' && tab !== 'notification-settings' && tab !== 'help' && tab !== 'messages' && <MobilePageTitle title={({'upload-settings':'上传设置',drafts:'我的草稿',circle:'现场圈',capture:'现场采集',queue:'待上传',recent:'上传记录',daily:'工程日报',issues:'我的问题',profile:'我的工作'})[tab]} onBack={() => {if (!businessBusy && !uploading && !syncing) setTab('home')}} />}
+        {tab==='scene'&&<MobileSceneRecords key={`${user.id}:${projectId}`} scope={`scene:${user.id}:${projectId}`} token={token} projectId={projectId} online={online} project={currentProject?.name||'请选择项目'} parts={leaves.map(p=>({id:p.id,name:p.path}))} author={user.full_name||user.username} entry={sceneEntry} onSaving={setSceneBusy} onBack={()=>setTab('home')} onIssues={id=>{setIssueId(id||null);setTab('issues')}} onDiary={(text,part,server)=>{const date=server?.record_date||new Date().toLocaleDateString('sv-SE');if(!part){showMessage('info','请先在记录中选择施工部位');return}try{const key=`zhimou:mobile:daily:${JSON.stringify([user.id,projectId,part,date,''])}`;const old=JSON.parse(localStorage.getItem(key)||'null');if(old&&(!['draft','returned'].includes(old.status)||old.viewOnly)){showMessage('info','原日报不可编辑，请核对原记录');return}const values=old?.values||{process:'',completion:'',issues:'',quantity_done:'',quantity_unit:'',personnel_count:'',machinery_count:''};if(!server||!old?.sceneIds?.includes(server.id))values.process=[values.process,text].filter(Boolean).join('\n');if(values.process.length>2000){showMessage('info','追加后正文超过2000字，请先整理原日报');return}localStorage.setItem(key,JSON.stringify({...old,v:1,ownerId:user.id,projectId,workpointId:part,date,taskId:'',imageIds:[...new Set([...(old?.imageIds||[]),...(server?.images.map(i=>i.id)||[])])],sceneIds:[...new Set([...(old?.sceneIds||[]),...(server?[server.id]:[])])],status:old?.status||'draft',savedAt:new Date().toISOString(),values}));openDiary({workpointId:part,date,imageIds:[...new Set([...(old?.imageIds||[]),...(server?.images.map(i=>i.id)||[])])],sceneIds:[...new Set([...(old?.sceneIds||[]),...(server?[server.id]:[])])]})}catch{showMessage('error','日报草稿保存失败，现场记录保留在本机')}}}/>}
+        {tab === 'home' && <MobileRealHome token={token} user={user} projectId={projectId} online={online} queueCount={queue.filter(item => item.ownerId === user.id && item.projectId === projectId).length} canCapture={canCapture} revision={revision} onCapture={() => {setSceneEntry('photo');setTab('scene')}} onUploadFiles={() => {setSceneEntry('upload');setTab('scene')}} onManual={() => {setSceneEntry('manual');setTab('scene')}} onDaily={entry => {if (entry) openDiary(entry); else setTab('daily')}} onIssue={id => {setIssueId(id); setTab('issues')}} onVoice={() => {setSceneEntry('voice');setTab('scene')}} onQueue={() => setTab('queue')} />}
         {['queue','recent','daily'].includes(tab) && <div className="mw-task-tabs" aria-label="采集与记录入口"><button onClick={() => setTab('capture')} disabled={!canCapture || uploading || syncing || businessBusy}>拍照采集</button><button onClick={() => setTab('queue')} disabled={uploading || syncing || businessBusy}>待上传</button><button onClick={() => setTab('recent')} disabled={uploading || syncing || businessBusy}>已上传 查看记录</button><button onClick={() => setTab('daily')} disabled={uploading || syncing || businessBusy}>日报 填写与状态</button></div>}
         {captureIssueId && ['queue','recent'].includes(tab) && <div className="mw-notice">正在补充原事项证据。上传后仍需返回办理页人工提交。<button className="secondary-button" disabled={uploading || syncing} onClick={() => {setIssueId(captureIssueId); setTab('issues')}}>返回原事项</button></div>}
-        {tab === 'issues' && <MobileIssueWorkbench key={`${user.id}:${projectId}`} token={token} user={user} projectId={projectId} online={online} images={recent} workpoints={leaves} initialId={issueId} onBusyChange={setBusinessBusy} onDone={() => setRevision(value => value+1)} onCapture={issue => {if ((files.length || remark.trim()) && captureSource?.id !== issue.id) {showMessage('info','请先处理已有采集草稿，再补充其他事项。'); setTab('capture');return} setCaptureSource({kind:'issue',id:issue.id,title:issue.title,usageTitle:issue.status==='resolved'?'复查补证据':'整改补证据',requirement:issue.control_measures||'请拍清完整防护边缘，补充整改后全景照片。',imageId:issue.discovery_image_id});setCaptureIssueId(issue.id); setIssueId(issue.id); if (issue.workpoint_id) pickCandidate(issue.workpoint_id); setTab('capture')}} />}
-        {tab === 'profile' && <section className="mw-form-card"><h2>{user.full_name || user.username}</h2><p>同一系统手机工作入口 · 权限沿用当前账号</p><button className="mw-record-row" onClick={() => setTab('queue')}>本机待上传</button><button className="mw-record-row" onClick={() => setTab('recent')}>上传记录</button><button className="mw-record-row" onClick={() => setTab('daily')}>工程日报</button><a className="mw-record-row" href="/dashboard">电脑端工作台</a><button className="secondary-button" onClick={logout} disabled={uploading || syncing}>退出手机账号</button></section>}
+        {tab === 'issues' && <MobileIssueWorkbench key={`${user.id}:${projectId}`} token={token} user={user} projectId={projectId} online={online} images={recent} workpoints={leaves} initialId={issueId} onBusyChange={setBusinessBusy} onDone={() => setRevision(value => value+1)} onCapture={issue => {setCaptureMode('photo');if ((files.length || remark.trim()) && captureSource?.id !== issue.id) {showMessage('info','请先处理已有采集草稿，再补充其他事项。'); setTab('capture');return} setCaptureSource({kind:'issue',id:issue.id,title:issue.title,usageTitle:issue.status==='resolved'?'复查补证据':'整改补证据',requirement:issue.control_measures||'请拍清完整防护边缘，补充整改后全景照片。',imageId:issue.discovery_image_id});setCaptureIssueId(issue.id); setIssueId(issue.id); if (issue.workpoint_id) pickCandidate(issue.workpoint_id); setTab('capture')}} />}
+        {tab === 'circle' && <MobileCircle canWrite={canCapture} mine={circleMine} key={`${user.id}:${projectId}`} token={token} projectId={projectId} userId={user.id} workpointId={workpointId} workpoints={leaves}/> }
+        {tab==='help'&&<MobileHelpPage key={`${user.id}:${projectId}`} scope={`${user.id}:${projectId}`} onBack={()=>setTab('profile')} onGo={target=>{if(target==='issues')setIssueId(null);setTab(target)}}/>}
+        {tab==='messages'&&<MobileMessageCenter key={`${user.id}:${projectId}`} token={token} userId={user.id} projectId={projectId} online={online} onUnread={setMessageUnread} onBack={()=>setTab('profile')} onOpen={async m=>{const issue=m.payload.issue_id,log=m.payload.daily_log_id||m.payload.log_id,image=m.payload.image_id;if(typeof issue==='string'){setIssueId(issue);setTab('issues')}else if(typeof log==='string'){const record=await getMobileDailyLog(token,log);if(record.project_id!==projectId)throw Error('日报项目归属异常');openDiary({logId:log,workpointId:record.workpoint_id,date:record.date,imageIds:[],taskId:record.work_task_id||undefined})}else if(typeof image==='string'){setPreviewId(image)}else throw Error('此消息未提供可访问的手机事项入口，请在电脑端核对原记录。')}}/>}
+        {tab==='notification-settings'&&<MobileNotificationSettings token={token} projectId={projectId} key={`${user.id}:${projectId}`} scope={`${user.id}:${projectId}`} onBack={()=>setTab('profile')} onMessages={()=>setTab('messages')} onIssues={()=>{setIssueId(null);setTab('issues')}}/>}
+        {tab==='device'&&<MobileDevicePermissions saved={persistence.saved} hasDraft={!!(files.length||remark.trim())} error={persistence.error} onBack={()=>setTab('profile')} onCapture={()=>setTab('capture')} onQueue={()=>setTab('queue')}/>}
+        {tab==='team'&&<MobileProjectTeam token={token} admin={user.role==='admin'} membership={membership.data} error={membership.error} onRetry={membership.retry} projects={projects} projectId={projectId} role={user.role==='technician'?'施工员':user.role} onBack={()=>setTab('profile')} onProject={id=>{if((files.length||remark.trim())&&!persistence.saved){showMessage('info','请先保存当前采集草稿，再切换项目。');return}setIssueId(null);setCaptureIssueId(null);setProjectId(id)}} onCapture={id=>{if(files.length||remark.trim()){showMessage('info','请先处理原采集草稿。');setTab('capture');return}setCaptureSource(undefined);setCaptureIssueId(null);pickCandidate(id);setTab('capture')}} onIssues={()=>{setIssueId(null);setTab('issues')}} visible={leaves.map(i=>({id:i.id,name:i.path}))}/>}
+        {tab==='records'&&<MobileHandlingRecordsLive key={`${user.id}:${projectId}`} token={token} userId={user.id} projectId={projectId} project={projects.find(p=>p.id===projectId)?.name||''} onBack={()=>setTab('profile')} onOpen={id=>{setIssueId(id);setTab('issues')}}/>}
+        {tab==='upload-settings'&&<MobileUploadSettings online={online} auto={uploadPolicy.auto} ready={uploadPolicy.ready} saved={uploadPolicy.saved} error={uploadPolicy.error} busy={syncing||uploading} count={queueKnown?queue.filter(i=>i.ownerId===user.id&&i.projectId===projectId).length:null} failed={queueKnown?queue.filter(i=>i.ownerId===user.id&&i.projectId===projectId&&i.status==='failed').length:null} onAuto={uploadPolicy.setAuto} onBack={()=>setTab('profile')} onQueue={()=>setTab('queue')} onRecords={()=>setTab('recent')}/>}
+        {tab==='drafts'&&<MobileDrafts project={projects.find(p=>p.id===projectId)?.name||''} rows={localDraftCards} notice={localDraftReadFailed?'部分本机草稿读取失败，列表与数量待确认。':'采集与本机日报草稿；整改记录请在问题办理中核对。日报提交状态以服务端原记录为准。'} onBack={()=>setTab('profile')} onCapture={()=>setTab(canCapture?'capture':'recent')}/>}
+        {tab === 'profile' && <MobileProfilePage onSceneRecords={()=>{setSceneEntry('list');setTab('scene')}} onUploadSettings={()=>setTab('upload-settings')} uploadPolicyLabel={!uploadPolicy.ready||uploadPolicy.error?'设置待确认':uploadPolicy.auto?'自动续传':'手动续传'} unit={membership.data?.team||membership.data?.unit||undefined} username={user.username} name={user.full_name||user.username} role={({admin:'管理员',manager:'管理人员',project_manager:'项目经理',technician:'施工员',viewer:'查看人员'} as Record<string,string>)[user.role]||user.role} duties="按当前账号权限办理现场工作" projects={projects} projectId={projectId} onProject={id=>{setIssueId(null);setCaptureIssueId(null);setProjectId(id)}} queueCount={queueKnown?queue.filter(item=>item.ownerId===user.id&&item.projectId===projectId).length:null} failedCount={queueKnown?queue.filter(item=>item.ownerId===user.id&&item.projectId===projectId&&item.status==='failed').length:null} draftCount={!persistence.ready||persistence.error||localDraftReadFailed?null:localDraftCards.length} onDrafts={()=>setTab('drafts')} uploadedCount={recentKnown?recentTotal:null} hasCaptureDraft={!!(files.length||remark.trim())} saved={persistence.saved} busy={uploading||syncing||loadingWorkspace||logoutBusy} onQueue={()=>setTab('queue')} onRecent={()=>setTab('recent')} onCapture={()=>setTab('capture')} onDaily={()=>setTab('daily')} onCircle={()=>{setCircleMine(true);setTab('circle')}} onIssues={()=>{setIssueId(null);setTab('issues')}} onRecords={()=>setTab('records')} onTeam={()=>setTab('team')} onDevice={()=>setTab('device')} onNotificationSettings={()=>setTab('notification-settings')} onHelp={()=>setTab('help')} onLogout={()=>void userLogout()}/>}
+
 
         {['recent','daily'].includes(tab) && handoffs.some(batch => batch.ownerId === user.id && batch.projectId === projectId) && <section className="handoff-section" aria-label="已上传待填日报">
           <div className="page-title"><div><h2>已上传，待填写日报</h2><p>上传保存了影像；在手机填写并提交日报后，才会进入复核。</p></div></div>
@@ -701,18 +772,15 @@ function MobileApp() {
         </section>}
 
         {canCapture && tab === 'capture' && <>
-          <MobileCapturePage project={currentProject?.name || '请先选择项目'} part={selectedWorkpoint?.path || ''} source={captureSource} original={captureSource?.imageId ? <ProtectedMobileImage token={token} id={captureSource.imageId} onZoom={() => setPreviewId(captureSource.imageId!)} /> : undefined} files={files} note={remark} time={captureTime} position={locating?'定位中…':location?'已定位':'未定位'} online={online} busy={uploading || syncing || loadingWorkspace || !persistence.ready} saved={persistence.saved} error={persistence.error} onPart={() => setPickerOpen(true)} onSource={captureSource ? () => {if(captureSource.kind==='issue'){setIssueId(captureSource.id||null);setTab('issues')}else if(captureSource.entry)openDiary(captureSource.entry)} : undefined} onCamera={() => cameraInput.current?.click()} onGallery={() => galleryInput.current?.click()} onRemove={removeFile} onNote={setRemark} onTime={setCaptureTime} onLocate={locate} onUpload={submitCapture} />
+          <MobileCapturePage mode={captureSource&&captureSource.kind!=='ordinary'?'photo':captureMode} onManualDone={() => setTab('home')} project={currentProject?.name || '请先选择项目'} part={selectedWorkpoint?.path || ''} source={captureSource} original={captureSource?.imageId ? <ProtectedMobileImage token={token} id={captureSource.imageId} onZoom={() => setPreviewId(captureSource.imageId!)} /> : undefined} files={files} note={remark} time={captureTime} position={locating?'定位中…':location?'已定位':'未定位'} online={online} busy={uploading || syncing || loadingWorkspace || !persistence.ready} saved={persistence.saved} error={persistence.error} onPart={() => setPickerOpen(true)} onSource={captureSource ? () => {if(captureSource.kind==='issue'){setIssueId(captureSource.id||null);setTab('issues')}else if(captureSource.entry)openDiary(captureSource.entry)} : undefined} onCamera={() => cameraInput.current?.click()} onGallery={() => galleryInput.current?.click()} onRemove={removeFile} onNote={setRemark} onTime={setCaptureTime} onLocate={locate} onUpload={submitCapture} />
           <input ref={cameraInput} className="hidden-input" type="file" accept="image/*" capture="environment" onChange={event => {addFiles(event.target.files);event.target.value=''}} />
           <input ref={galleryInput} className="hidden-input" type="file" accept="image/*,video/mp4,video/quicktime" multiple onChange={event => {addFiles(event.target.files);event.target.value=''}} />
         </>}
 
-        {tab === 'queue' && (
-          <section className="list-page">
-            <div className="page-title"><div><h2>待上传</h2><p>影像文件保存在本机浏览器中</p></div>{canCapture && <button className="primary-button compact" onClick={syncQueue} disabled={!online || syncing || !queue.length}>{syncing ? '续传中…' : '全部续传'}</button>}</div>
-            {!queue.length ? <div className="empty-state">没有待上传的现场数据</div> : queue.map((item) => {
+        {tab==='queue'&&<MobileQueuePage project={projects.find(p=>p.id===projectId)?.name||''} online={online} busy={syncing||uploading} known={queueKnown} onBack={()=>setTab('profile')} onRecords={()=>setTab('recent')} onSync={canCapture?()=>void syncQueue():undefined} rows={queue.map(item=>{
               // 每条都按"当前账号 + 当前项目"判定一次：能不能用现在的身份上传
               const plan = planQueueItem(item, { userId: user?.id || null, projectId })
-              return (
+              return {id:item.id,label:`${item.workpointPath} ${item.files.map(f=>f.name).join(' ')}`,status:!plan.canSync?'blocked' as const:item.status==='failed'?'failed' as const:'waiting' as const,files:item.files.length,remaining:item.files.length-(item.confirmedFiles?.length||0),onRemove:canCapture&&item.ownerId===user.id&&item.projectId===projectId?()=>deleteQueueItem(item.id):undefined,content:(
                 <article className="queue-card" key={item.id}>
                   <div className="queue-card-head">
                     <b>{item.files.length} 个文件</b>
@@ -735,34 +803,20 @@ function MobileApp() {
                     {plan.reason === 'legacy-unassigned' && item.projectId === projectId && (
                       <button onClick={() => claimQueueItem(item.id)}>归属到当前账号</button>
                     )}
-                    <button onClick={() => deleteQueueItem(item.id)} disabled={item.ownerId !== user.id || item.projectId !== projectId || syncing || uploading}>移除本机数据</button>
                   </div>}
                 </article>
-              )
-            })}
-          </section>
-        )}
+              )}
+            })}/>}
 
-        {tab === 'recent' && (
-          <section className="list-page">
-            <div className="page-title"><div><h2>上传记录</h2><p>当前项目最近 20 条记录；识别结果仍需人工核对</p></div><button className="secondary-button compact" onClick={refreshRecent} disabled={!online}>刷新</button></div>
-            {!recent.length ? <div className="empty-state">暂无上传记录，或当前处于离线状态</div> : recent.map((image) => (
-              <article className="recent-row" key={image.id}>
-                <button className="file-type" aria-label="查看影像" onClick={() => setPreviewId(image.id)}>{(image.original_filename?.split('.').pop() || '文件').toUpperCase()}</button>
-                <div className="recent-main"><b>{image.original_filename || '现场影像'}</b><span>{image.capture_time ? `拍摄 ${formatTime(image.capture_time)}` : `拍摄时间未知 · 上传 ${formatTime(image.created_at)}`} · {image.file_size || '大小未知'}</span></div>
-                <span className={`recognition ${image.recognition_status}`}>{recognitionLabel(image.recognition_status)}</span>
-                <button className="text-button" disabled={uploading || syncing} onClick={() => openDiary({ workpointId: image.workpoint_id || '', date: (image.capture_time || image.created_at).slice(0, 10), imageIds: [image.id] })}>{canCapture ? '填写日报' : '查看日报'}</button>
-              </article>
-            ))}
-          </section>
-        )}
+        {tab==='recent'&&<MobileUploadRecordsLive key={`${user.id}:${projectId}`} token={token} userId={user.id} projectId={projectId} project={currentProject?.name||''} workpoints={leaves} online={online} canCapture={canCapture} onBack={()=>setTab('profile')} onCapture={()=>setTab('capture')} onDiary={openDiary} onIssue={id=>{setIssueId(id);setTab('issues')}}/>}
         {tab === 'daily' && <MobileDailyLog key={`${user.id}:${projectId}:${diaryEntry?.key || 'default'}`} token={token} user={user} projectId={projectId} online={online} workpoints={leaves} images={recent}
-          onBusyChange={setBusinessBusy} onCapture={entry => {if(files.length || remark.trim()){showMessage('info','请先处理已有采集草稿，再补充日报资料。');setTab('capture');return}setCaptureIssueId(null);setCaptureSource({kind:'daily',title:`${entry.date} 工程日报`,requirement:'拍清本日报对应施工部位和关键工序，上传后核对引用。',entry});pickCandidate(entry.workpointId);setCaptureTime(`${entry.date}T${localDateTimeValue().slice(11,16)}`);setTab('capture')}} initial={diaryEntry?.ownerId === user.id && diaryEntry.projectId === projectId ? diaryEntry : undefined} />}
+          onBusyChange={setBusinessBusy} onCapture={entry => {setCaptureMode('photo');if(files.length || remark.trim()){showMessage('info','请先处理已有采集草稿，再补充日报资料。');setTab('capture');return}let time: string;try{time=diaryCaptureLocalTime(entry.date)}catch{showMessage('error','请先核对有效的施工日期。');return}setCaptureIssueId(null);setCaptureSource({kind:'daily',title:`${entry.date} 工程日报`,requirement:'拍清本日报对应施工部位和关键工序，上传后核对引用。',entry});pickCandidate(entry.workpointId);setCaptureTime(time);setTab('capture')}} initial={diaryEntry?.ownerId === user.id && diaryEntry.projectId === projectId ? diaryEntry : undefined} />}
       </main>
 
-      <MobileBottomNav tab={tab === 'home' || tab === 'issues' || tab === 'profile' ? tab : 'capture'} onTab={next => {if(next==='capture'&&!files.length){setCaptureSource(undefined);setCaptureIssueId(null)}if (next === 'issues') setIssueId(null); setTab(next)}} canCapture={canCapture} disabled={(businessBusy && tab === 'issues') || uploading || syncing} />
+      {tab!=='scene'&&<MobileBottomNav tab={tab === 'circle' || tab === 'home' || tab === 'issues' || tab === 'profile' ? tab : (tab==='upload-settings'||tab==='queue'||tab==='drafts'||tab==='recent'||tab==='records'||tab==='team'||tab==='device'||tab==='notification-settings'||tab==='help'||tab==='messages')?'profile':'capture'} onTab={next => {if(next==='capture')setCaptureMode('photo');if(next==='circle')setCircleMine(false);if(next==='capture'&&!files.length){setCaptureSource(undefined);setCaptureIssueId(null)}if (next === 'issues') setIssueId(null); setTab(next)}} canCapture={canCapture} disabled={sceneBusy || logoutBusy || (businessBusy && tab === 'issues') || uploading || syncing} />}
       {sheet === 'reminders' && <MobileSheet title="办理提醒" onClose={() => setSheet(null)}><p>待办首页按当前项目与账号权限读取。上传影像与提交办理是两个步骤。</p><button className="mw-record-row" onClick={() => {setSheet(null); setTab('home'); setRevision(value => value+1)}}>查看当前待办</button><button className="mw-record-row" onClick={() => {setSheet(null); setTab('queue')}}>检查本机待上传</button></MobileSheet>}
-      {sheet === 'voice' && <MobileSheet title="语音记录现场情况" onClose={() => setSheet(null)}><p>转写内容经确认后带入采集备注。填写日报或整改时，可在对应表单中语音填写。</p><VoiceInput disabled={!canCapture} onConfirm={text => {setRemark(current => current ? `${current}\n${text}` : text); setSheet(null); setTab('capture')}} /></MobileSheet>}
+      {sheet==='voice'&&<VoiceInput scene label="语音记录现场" disabled={!canCapture} maxLength={Math.max(0,2000-remark.length-(remark?1:0))} onClose={()=>setSheet(null)} onConfirm={text=>{setRemark(current=>current?`${current}\n${text}`:text);setSheet(null);setTab('capture')}}/>}
+
       {previewId && <MobileSheet title="影像预览" onClose={() => setPreviewId(null)}><ProtectedMobileImage token={token} id={previewId} /></MobileSheet>}
 
       {captureResult && <MobileSheet title="影像上传结果" onClose={() => setCaptureResult(null)}><p>已上传 {captureResult.images.length} 个文件，原事项尚未提交。</p><button className="primary-button" onClick={() => {const result=captureResult;setCaptureResult(null);if(result.source?.kind==='issue'){setIssueId(result.source.id||null);setTab('issues')}else if(result.source?.kind==='daily'&&result.source.entry)openDiary({...result.source.entry,imageIds:[...new Set([...result.source.entry.imageIds,...result.images.map(image=>image.id)])]});else {setCaptureSource(undefined);setTab('capture')}}}>{captureResult.source?.kind==='issue'?'返回原事项核对':captureResult.source?.kind==='daily'?'返回原日报核对引用':'继续采集'}</button><button className="secondary-button" onClick={() => {const images=captureResult.images;setCaptureResult(null);openDiary({workpointId:images[0]?.workpoint_id||'',date:(images[0]?.capture_time||images[0]?.created_at||'').slice(0,10),imageIds:images.map(image=>image.id)})}}>引用到日报</button></MobileSheet>}
@@ -776,7 +830,7 @@ function MobileApp() {
               {selectionLevels.map((options, levelIndex) => {
                 const selectedId = selectedPath[levelIndex] || ''
                 const isLeafLevel = options.length > 0 && options.every((item) => !(item.children || []).length)
-                return (
+                  return (
                   <label key={`${levelIndex}-${selectedPath[levelIndex - 1] || 'root'}`}>
                     <span>{getLevelLabel(options, levelIndex)}</span>
                     <select value={selectedId} onChange={(event) => selectAtLevel(levelIndex, event.target.value)} autoFocus={levelIndex === 0}>

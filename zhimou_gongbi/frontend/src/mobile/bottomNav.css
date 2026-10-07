@@ -1,0 +1,19 @@
+/* Shared five-tab navigation, matched to the selected mobile reference. */
+.mw-app .mw-bottom-nav.mw-bottom-nav{grid-template-columns:repeat(5,minmax(0,1fr));height:calc(84px + env(safe-area-inset-bottom,0px));min-height:84px;padding:8px 6px calc(8px + env(safe-area-inset-bottom,0px));border:0;border-radius:20px 20px 0 0;background:#fff;box-shadow:0 -5px 20px #568acb0a;overflow:visible;box-sizing:border-box}
+.mw-app .mw-bottom-nav.mw-bottom-nav button{position:relative;min-width:0;min-height:60px;padding:2px 0;gap:5px;justify-content:flex-start;color:#7d8eca;font-size:13px;font-weight:500;line-height:18px;transition:color .16s ease}
+.mw-app .mw-bottom-nav.mw-bottom-nav button.selected{color:#0876fa;font-weight:600}
+.mw-app .mw-bottom-nav.mw-bottom-nav .mw-nav-icon{width:30px;height:30px;display:grid;place-items:center;margin:3px 0 0}
+.mw-nav-symbol{display:block;width:25px;height:25px;background:currentColor;mask:var(--nav-symbol) center/contain no-repeat;-webkit-mask:var(--nav-symbol) center/contain no-repeat}
+.mw-nav-symbol-home{--nav-symbol:url('/assets/mobile-nav-v3/home.svg')}
+.mw-nav-symbol-circle{--nav-symbol:url('/assets/mobile-nav-v3/circle.svg')}
+.mw-nav-symbol-capture{--nav-symbol:url('/assets/mobile-nav-v3/capture.svg')}
+.mw-nav-symbol-issues{--nav-symbol:url('/assets/mobile-nav-v3/issues.svg')}
+.mw-nav-symbol-profile{--nav-symbol:url('/assets/mobile-nav-v3/profile.svg')}
+.mw-bottom-nav .selected .mw-nav-symbol-profile{--nav-symbol:url('/assets/mobile-nav-v3/profileSelected.svg')}
+.mw-app .mw-bottom-nav.mw-bottom-nav .mw-nav-capture .mw-nav-icon{width:48px;height:48px;border-radius:50%;background:#087cff;color:#fff;margin-top:-12px;margin-bottom:0;border:0;box-shadow:0 5px 14px #087cff26,0 0 0 7px #f5faff}
+.mw-app .mw-bottom-nav.mw-bottom-nav .mw-nav-capture .mw-nav-symbol{width:26px;height:26px}
+.mw-app .mw-bottom-nav.mw-bottom-nav .mw-nav-capture.selected .mw-nav-icon{background:#087cff;box-shadow:0 5px 14px #087cff26,0 0 0 7px #f5faff}
+.mw-app .mw-bottom-nav.mw-bottom-nav button:disabled{opacity:.45}
+.mw-app .mw-bottom-nav.mw-bottom-nav button:focus-visible{outline:2px solid #0876fa;outline-offset:-2px;border-radius:10px}
+.mw-app .mw-bottom-nav.mw-bottom-nav button:active .mw-nav-symbol{transform:scale(.95)}
+@media(prefers-reduced-motion:reduce){.mw-app .mw-bottom-nav.mw-bottom-nav button{transition:none}}

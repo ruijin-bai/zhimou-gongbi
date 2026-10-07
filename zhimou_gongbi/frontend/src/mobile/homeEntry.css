@@ -1,0 +1,12 @@
+.mw-app .mw-home .mw-entry-hierarchy{display:grid;gap:8px;margin:10px 0 14px}
+.mw-app .mw-home .mw-entry-camera{display:flex;align-items:center;justify-content:center;gap:10px;min-height:76px;padding:12px 16px;border:0;border-radius:18px;background:linear-gradient(115deg,#087cff,#0065ef);color:white;text-align:center;box-shadow:0 6px 16px #0072ff18}
+.mw-entry-camera>span:nth-child(2){display:grid;gap:4px}.mw-entry-camera b{font-size:20px}.mw-entry-camera small{font-size:12px;opacity:.94}.mw-entry-camera .mw-entry-art{width:40px;height:40px;flex:0 0 40px;object-fit:contain}
+.mw-entry-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mw-app .mw-home .mw-entry-shortcuts button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:86px;padding:10px 4px;border:1px solid #e5effc;border-radius:15px;background:#fff;color:#0a2146}
+.mw-entry-shortcuts .mw-entry-art{width:34px;height:34px;object-fit:contain;display:block}.mw-entry-shortcuts b{font-size:15px;line-height:1.35}.mw-entry-shortcuts small{font-size:11px;color:#60799e;line-height:1.35}
+.mw-entry-tools{display:grid;grid-template-columns:1fr 1fr;align-items:center;border-radius:12px;background:#dfedfc;overflow:hidden}
+.mw-app .mw-home .mw-entry-tools button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:8px 6px;border:0;background:transparent;color:#26517f;font-size:13px}
+.mw-entry-tools button+button{border-left:1px solid #c8ddf6!important}.mw-entry-tools .mh-icon{width:18px;height:18px;color:#0075ff}.mw-entry-tools .mh-icon-chevron{width:12px;height:12px}.mw-entry-tools b{color:#0075ff}
+.mw-entry-hierarchy button:disabled{opacity:.5}.mw-entry-hierarchy button:focus-visible{outline:2px solid #003f99;outline-offset:2px}
+
+.mw-entry-tools .mw-entry-art{width:24px;height:24px;object-fit:contain}
