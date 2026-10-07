@@ -812,7 +812,7 @@ def list_alerts(status: str = "", user=Depends(viewer), conn=Depends(db)):
         q += " AND status=?"
         params.append(status)
     q += " ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, CASE level WHEN 'red' THEN 0 WHEN 'orange' THEN 1 ELSE 2 END, last_detected DESC LIMIT 300"
-    return [prog_svc.serialize_alert(a) for a in all_(conn, q, params)]
+    return [prog_svc.serialize_alert(a, conn) for a in all_(conn, q, params)]
 
 
 @app.get("/api/alerts/stats")
@@ -827,7 +827,7 @@ def get_alert(aid: int, user=Depends(viewer), conn=Depends(db)):
         raise HTTPException(404, "预警不存在")
     if a["rule"] == prog_svc.GAP_RULE and user["role"] not in prog_svc.GAP_VIEW_ROLES:
         raise HTTPException(404, "预警不存在")
-    out = prog_svc.serialize_alert(a)
+    out = prog_svc.serialize_alert(a, conn)
     out["logs"] = prog_svc.related_logs(conn, a["project_id"], a["activity_code"], a["as_of"])
     out["notifications"] = all_(conn, """SELECT n.created_at, n.channels_json, u.name FROM notifications n JOIN users u ON u.id=n.user_id
                                           WHERE n.alert_id=? ORDER BY n.id""", (aid,))
@@ -858,20 +858,136 @@ def alert_feedback(aid: int, body: FeedbackIn, user=Depends(need("progress_ops")
     return alert_svc.feedback(conn, aid, user, body.status, body.note)
 
 
+_FINDING_TITLE_PREFIXES = ("新派单：", "催办：", "整改待复核：")   # 这几类消息的标题是“前缀 + 隐患名（截断）”
+_NUDGE_TITLE_PREFIXES = ("催办提醒：", "协助跟进：", "升级提醒：", "升级到经理：", "待决策：")   # 催办Agent 单件事项的标题（含旧版“待决策：”）
+_FINDING_DONE = ("resolved", "dismissed")
+
+
+def _title_tail(title: str) -> str:
+    return title.split("：", 1)[1] if "：" in title else ""
+
+
+def _notice_enrich(conn, user: dict, rows: list[dict]) -> None:
+    """消息读取时补全（S-5③⑤、F-07、U-14）：
+    - 旧消息没存跳转目标的反查补上：催办按 nudge_log.notif_id 取所催事项；没记 notif_id 的旧催办和派单/催办/整改待复核按标题里的隐患名回查隐患；
+      旧的“请确认本周进度”提醒（技术员）补到周确认页；
+    - 标题在入库时被截断的补“…”（与催办事项名或隐患全名比对，确是前缀才补）；
+    - 所链事项已处理的标 state=done“已处理”，预警已关闭/误报的标 state=cleared“已解除”，未读的同时计为已读（settled=True）。"""
+    from .services import nudge as nudge_svc  # 只在消息区用，延迟导入
+    ids = [r["id"] for r in rows]
+    nudges: dict[int, list[dict]] = {}
+    if ids:
+        q = ",".join("?" * len(ids))
+        for n in all_(conn, f"SELECT notif_id, obj_type, obj_key, subject, link FROM nudge_log WHERE notif_id IN ({q})", ids):
+            nudges.setdefault(n["notif_id"], []).append(n)
+    fids: set[int] = set()
+    for r in rows:
+        if not r["link"] and not r["alert_id"]:
+            if nudges.get(r["id"]):
+                r["link"] = nudge_svc._notif_link([{"link": n["link"], "overdue": 0} for n in nudges[r["id"]]], user)
+            elif r["title"].startswith(_NUDGE_TITLE_PREFIXES) and _title_tail(r["title"]) and (g := one(
+                    conn, "SELECT notif_id, obj_type, obj_key, subject, link FROM nudge_log WHERE project_id=? AND to_user_id=? AND substr(subject, 1, ?)=? "
+                          "ORDER BY id DESC LIMIT 1", (user["project_id"], user["id"], len(_title_tail(r["title"])), _title_tail(r["title"])))):
+                # 没记 notif_id 的旧催办：按接收人 + 事项名找回催办记录，按它所催的事项给跳转（数据缺口等非隐患事项不会被错配到同名隐患）
+                nudges[r["id"]] = [g]
+                r["link"] = nudge_svc._notif_link([{"link": g["link"], "overdue": 0}], user)
+            elif r["title"] == "请确认本周进度" and user["role"] == "tech":
+                r["link"] = {"route": "week", "params": {}}
+            elif r["title"].startswith(_FINDING_TITLE_PREFIXES + _NUDGE_TITLE_PREFIXES) and _title_tail(r["title"]):
+                tail = _title_tail(r["title"])
+                f = one(conn, "SELECT id FROM findings WHERE project_id=? AND substr(title, 1, ?)=? ORDER BY (assignee_id=?) DESC, id DESC LIMIT 1",
+                        (user["project_id"], len(tail), tail, user["id"]))
+                if f:
+                    r["link"] = {"route": "finding", "params": {"id": str(f["id"])}}
+        link = r["link"] or {}
+        if link.get("route") == "finding" and str((link.get("params") or {}).get("id", "")).isdigit():
+            fids.add(int(link["params"]["id"]))
+        fids.update(int(n["obj_key"]) for n in nudges.get(r["id"], []) if n["obj_type"] == "finding" and str(n["obj_key"]).isdigit())
+    finds = {}
+    if fids:
+        q = ",".join("?" * len(fids))
+        finds = {f["id"]: f for f in all_(conn, f"SELECT id, title, status, assignee_id FROM findings WHERE project_id=? AND id IN ({q})",
+                                          (user["project_id"], *fids))}
+    aids = sorted({r["alert_id"] for r in rows if r["alert_id"]})
+    alerts = {}
+    if aids:
+        alerts = {a["id"]: a["status"] for a in all_(conn, f"SELECT id, status FROM alerts WHERE id IN ({','.join('?' * len(aids))})", aids)}
+
+    def finding_done(f: dict | None, title: str, nudged: bool) -> bool | None:
+        if not f:
+            return None
+        if title.startswith("整改待复核"):  # 安全主管的待复核：人工闭环或退回后即处理完
+            return f["status"] != "rectifying"
+        if nudged:  # 催办只催 open/rejected 的事项，离开这两态即不再需要催
+            return f["status"] not in ("open", "rejected")
+        return f["status"] in _FINDING_DONE or (f["status"] == "rectifying" and f["assignee_id"] == user["id"])
+
+    settle: list[int] = []
+    for r in rows:
+        link, ns = r["link"] or {}, nudges.get(r["id"], [])
+        state = None
+        if r["alert_id"]:
+            state = "cleared" if alerts.get(r["alert_id"]) in ("closed", "false_alarm") else None
+        elif ns and all(n["obj_type"] == "finding" for n in ns):
+            done = [finding_done(finds.get(int(n["obj_key"])) if str(n["obj_key"]).isdigit() else None, r["title"], True) for n in ns]
+            state = "done" if done and all(done) else None
+        elif link.get("route") == "finding":
+            fid = str((link.get("params") or {}).get("id", ""))
+            state = "done" if fid.isdigit() and finding_done(finds.get(int(fid)), r["title"], r["title"].startswith(_NUDGE_TITLE_PREFIXES)) else None
+        elif link.get("route") == "log" and "退回" in r["title"]:
+            lg = one(conn, "SELECT status FROM logs WHERE id=? AND author_id=?", ((link.get("params") or {}).get("id"), user["id"]))
+            state = "done" if lg and lg["status"] in ("submitted", "approved") else None
+        elif link.get("route") == "week":
+            day = (r["created_at"] or "")[:10]
+            wk = one(conn, "SELECT 1 FROM logs WHERE project_id=? AND author_id=? AND period='week' AND status IN ('submitted','approved') "
+                           "AND log_date<=? AND COALESCE(period_end, log_date)>=?", (user["project_id"], user["id"], day, day))
+            state = "done" if wk else None
+        r["state"] = state
+        r["state_text"] = {"done": "已处理", "cleared": "已解除"}.get(state)
+        # 截断的标题补“…”
+        tail = _title_tail(r["title"])
+        fulls = [n["subject"] for n in ns]
+        if link.get("route") == "finding" and str((link.get("params") or {}).get("id", "")).isdigit():
+            fulls.append((finds.get(int(link["params"]["id"])) or {}).get("title") or "")
+        if tail and any(x and len(x) > len(tail) and x.startswith(tail) for x in fulls):
+            r["title"] += "…"
+        if state and not r["read_at"]:
+            r["read_at"], r["settled"] = now_iso(), True
+            settle.append(r["id"])
+    if settle:
+        conn.execute(f"UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL AND id IN ({','.join('?' * len(settle))})",
+                     (now_iso(), user["id"], *settle))
+
+
 @app.get("/api/notifications")
-def notifications(user=Depends(current_user), conn=Depends(db)):
-    rows = all_(conn, "SELECT id, alert_id, title, body, created_at, read_at, link_json FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 100",
-                (user["id"],))
-    # link：跳转目标 {"route", "params"}（评论→现场圈、派单/催办→隐患、周确认提醒→周确认、退回→该日志）；旧记录为空
+def notifications(limit: int = 100, offset: int = 0, user=Depends(current_user), conn=Depends(db)):
+    # S-5②：按时间倒序（同一时刻按 id），分页取“更早的消息”
+    rows = all_(conn, "SELECT id, alert_id, title, body, created_at, read_at, link_json FROM notifications WHERE user_id=? "
+                      "ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", (user["id"], max(1, min(limit, 200)), max(0, offset)))
+    # link：跳转目标 {"route", "params"}（评论→现场圈、派单/催办→隐患、周确认提醒→周确认、退回→该日志）；旧记录读取时反查
     for r in rows:
         r["link"] = loads(r.pop("link_json"))
+    _notice_enrich(conn, user, rows)
     return rows
+
+
+def _unread_count(conn, uid: int) -> int:
+    return one(conn, "SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read_at IS NULL", (uid,))["n"]
 
 
 @app.post("/api/notifications/read")
 def read_all(user=Depends(current_user), conn=Depends(db)):
     conn.execute("UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL", (now_iso(), user["id"]))
     return {"ok": True}
+
+
+@app.post("/api/notifications/{nid}/read")
+def read_one(nid: int, user=Depends(current_user), conn=Depends(db)):
+    """F-07：点开即标为已读，返回最新未读数给红点。"""
+    if not one(conn, "SELECT 1 FROM notifications WHERE id=? AND user_id=?", (nid, user["id"])):
+        raise HTTPException(404, "消息不存在")
+    conn.execute("UPDATE notifications SET read_at=? WHERE id=? AND user_id=? AND read_at IS NULL", (now_iso(), nid, user["id"]))
+    return {"ok": True, "unread": _unread_count(conn, user["id"])}
 
 
 # ----------------------------------------------------------------------------- 报表

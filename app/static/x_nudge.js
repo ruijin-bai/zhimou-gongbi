@@ -5,7 +5,7 @@
    - 问工笔回答下的“钉到工作台/订阅”按钮在 views.js，通过 NUDGE.bump() 通知（首页每次进入时重新取数）。 */
 
 const NUDGE_ROLES = ["safety_sup", "eng_sup", "manager"];
-const NUDGE_STAGES = ["提醒本人", "单位安全员", "港湾主管", "项目经理待决策"];
+const NUDGE_STAGES = ["提醒本人", "单位安全员", "港湾主管", "项目经理"];
 const NUDGE_AREA = { safety: "安全隐患", quality: "质量质控", log: "日志/周确认", action: "行动项" };
 const NUDGE = { ver: reactive({ n: 0 }), bump() { this.ver.n++; } };
 const nudgeOk = () => !!store.me && NUDGE_ROLES.includes(store.me.user.role);
@@ -58,8 +58,8 @@ const ChaseDesk = {
       <span class="chip blue">① 责任人本人</span><span class="cd-gap">+{{ form.gap_hours[0] }}小时未处理</span>
       <span class="chip blue">② 所属单位安全员</span><span class="cd-gap">+{{ form.gap_hours[1] }}小时</span>
       <span class="chip blue">③ 港湾主管<span class="tiny">（安全：安全主管；其他：工程主管）</span></span><span class="cd-gap">+{{ form.gap_hours[2] }}小时</span>
-      <span class="chip orange">④ 项目经理待决策</span></div>
-    <div class="tiny muted mt">某一级无对应人员时，自动顺延至下一级。<template v-if="'logs' in form.sources">日志/周确认缺报只升级到工程主管，不进项目经理待决策（项目经理只关注进度、质量、安全）。</template></div></div>
+      <span class="chip orange">④ 项目经理<span class="tiny">（隐患只升级高风险的）</span></span></div>
+    <div class="tiny muted mt">进度类催办不发给分包安全员，本人之后直接升级到工程主管；中低风险隐患最多升级到安全主管，只有高风险隐患升级到项目经理。某一级无对应人员时，自动顺延至下一级。<template v-if="'logs' in form.sources">日志/周确认缺报只升级到工程主管，不升级到项目经理（项目经理只关注进度、质量、安全）。</template></div></div>
 
   <div class="card mt" v-if="rep">
     <div class="row between"><h2>{{ rep.dry ? '预览结果（未发送）' : '本次运行' }}</h2><span class="tiny muted">{{ fmtDT(rep.at) }}</span></div>
