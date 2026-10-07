@@ -1,4 +1,5 @@
-/* 领导项目总览 / 全屏展示：只看数据与现状，不操作。每分钟自动刷新。 */
+/* 领导项目总览 / 全屏展示：只看数据与现状，不操作。每分钟自动刷新。
+   简报结论已失效、改由系统按当前事实生成时（source === 'system'），结论行标“系统按当前事实生成”并写明原因（AC-3.5）。 */
 const Cockpit = {
   template: `<div :class="['cockpit', full ? 'full' : '']" v-if="d">
   <page-head page="cockpit"><template #meta>{{ d.project.name }} · {{ d.kpis.day }}<template v-if="d.kpis.p6"> · P6 数据日期 {{ d.kpis.p6.data_date }}</template></template>
@@ -23,7 +24,8 @@ const Cockpit = {
       <div class="cp-k-s" v-if="d.kpis.output.week_source === 'system'"><trust-split :self="d.kpis.output.week_self" :approved="d.kpis.output.week_approved" :fmt="(v) => money(v, '')"></trust-split></div></div></div>
 
   <div class="card mt2" v-if="showBrief"><h2><ic n="compass"></ic>今日要点（简报）</h2>
-    <template v-if="d.brief"><div class="cp-brief-h">{{ d.brief.headline }}</div>
+    <template v-if="d.brief"><div class="cp-brief-h"><span class="chip" v-if="d.brief.source === 'system'">系统按当前事实生成</span> {{ d.brief.headline }}</div>
+      <div class="tiny muted" v-if="d.brief.source === 'system' && d.brief.note">{{ d.brief.note }}</div>
       <div class="brief-item" v-for="(it, i) in d.brief.items" :key="i"><span :class="['lv-dot', it.level]"></span>
         <div class="grow small"><b>[{{ it.area }}] {{ it.title }}</b><div class="muted">{{ it.detail }} → {{ it.action }}</div></div></div></template>
     <div class="muted small" v-else>今日简报暂未生成</div></div>
