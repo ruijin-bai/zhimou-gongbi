@@ -1,14 +1,13 @@
 /* x_backtest.js：历史回测页面（P0-2，T-04b）。路由 #/backtest，可带 ?id=N 打开指定一次（应用成效页那一行的链接）。
    - 入口：挂在“进度与产值”线“预警”页签之后，只给工程主管；管理员不设入口，读接口仍可直达（G-13）；
    - 内容依次为：结论卡（主指标命中率，同时给召回率、实际延误占比、样本数、平均提前量、数据缺口，D1）→ 期次校验与混淆矩阵
-     → 误报/漏报清单（点开看各期原始值）→ 3×3 阈值敏感性表与“采用阈值”（只给工程主管）→ 口径说明；可导出 Word；
+     → 误报/漏报清单（点开看各期原始值）→ 3×3 阈值敏感性表与“采用阈值”（只给工程主管，且只能采用真实项目数据的回测；测试数据按钮置灰，接口返回 409）→ 口径说明；可导出 Word；
+   - 页头与底部说明的文案在 x_ui.js 的 PAGE_HEADS.backtest / AI_NOTES.backtest；
    - 比例一律用后端算好的值，前端不补算、不补零：分母为 0 写“无预警样本”，分母不足写“样本不足（k/n）”，不出百分比（AC-2.11）；
    - 来源徽标（真实项目数据 / 仿真/测试数据）与侧栏的仿真角标分开；本页只放回测数字，现场人工反馈命中率在“预警”页签，二者不合并（AC-2.12）；
    - 上传时必须选数据来源；空状态按钮直接打开文件选择（U-05①）；XER 原文件不保存，剔除期次重跑要用同一批文件；
    - 明细很大（700 作业 × 6 期约 2MB）：结果整体不做深层响应式，清单分页、各期原始值点开才渲染。 */
 
-const BT_HEAD = ["历史回测", "用多期 P6 实绩检验预警规则，由人选定阈值"];
-const BT_NOTE = "回测是确定性计算，不调用 AI，数据不出本机；检验的是判定规则在 P6 实绩上的表现，不检验随手记的提取；阈值由工程主管选定。";
 const BT_SOURCES = [["real", "真实项目数据"], ["test", "仿真/测试数据"]];
 const BT_TOLS = [0, 3, 7];
 const BT_MIN_FILES = 2;
@@ -219,7 +218,7 @@ const BtSens = {
   props: ["v", "canAdopt", "liveRed"],
   emits: ["adopted"],
   template: `<div class="card bt-sens-card"><div class="row between wrap"><h2>阈值敏感性</h2>
-      <span class="tiny muted" v-if="canAdopt">点一格查看这组阈值，确认后可采用</span></div>
+      <span class="tiny muted" v-if="canAdopt">{{ isReal ? '点一格查看这组阈值，确认后可采用' : '测试数据不能用于调整线上预警，只能查看' }}</span></div>
     <div class="tiny muted mb">红色阈值：关键作业、或滞后超过总浮时的作业，滞后达到这个天数判红；容差：判断“确实延误”时允许多推迟的天数。</div>
     <div class="scroll-x"><table class="t bt-sens"><thead><tr><th>红色阈值 \\ 容差</th><th v-for="t in tols" :key="t" class="right">容差 {{ t }} 天</th></tr></thead>
       <tbody><tr v-for="r in reds" :key="r"><th class="nowrap">{{ r }} 天</th>
@@ -231,14 +230,15 @@ const BtSens = {
     <div class="small mt" v-if="v.adopted">已采用：红色阈值 {{ btN(v.adopted.red_slip_days) }} 天、容差 {{ btN(v.adopted.tolerance_days) }} 天<template v-if="v.adopted.previous_red_slip_days !== undefined">（原红色阈值 {{ btN(v.adopted.previous_red_slip_days) }} 天）</template> · {{ v.adopted.by || '' }} {{ btMMDD(v.adopted.at) }}</div>
     <div class="bt-adopt mt" v-if="canAdopt && sel && cell(sel[0], sel[1])">
       <div><b>采用：红色阈值 {{ sel[0] }} 天、容差 {{ sel[1] }} 天</b>（命中 {{ btRateText(cell(sel[0], sel[1]).precision, '无预警样本') }}，召回 {{ btRateText(cell(sel[0], sel[1]).recall) }}）</div>
-      <div class="small mt">红色阈值写入项目设置<template v-if="liveRed !== null && liveRed !== undefined">（现行 {{ btN(liveRed) }} 天）</template>，之后的线上预警按新阈值判定；容差只记入本次回测，不写入项目设置。操作留审计。</div>
-      <div class="small mt bt-warn" v-if="v.source !== 'real'">这是仿真/测试数据的回测，采用后同样会改动本项目的预警阈值。</div>
-      <div class="row wrap mt"><button class="btn primary" :disabled="busy || same" @click="adopt">{{ busy ? '采用中…' : same ? '已是现行阈值' : '确认采用' }}</button><button class="btn" :disabled="busy" @click="sel = null">取消</button></div></div></div>`,
+      <div class="small mt" v-if="isReal">红色阈值写入项目设置<template v-if="liveRed !== null && liveRed !== undefined">（现行 {{ btN(liveRed) }} 天）</template>，之后的线上预警按新阈值判定；容差只记入本次回测，不写入项目设置。操作留审计。</div>
+      <div class="small mt bt-warn" v-if="!isReal">测试数据不能用于调整线上预警。要调整阈值，请用真实项目数据的回测。</div>
+      <div class="row wrap mt"><button class="btn primary" :disabled="busy || same || !isReal" @click="adopt">{{ busy ? '采用中…' : same ? '已是现行阈值' : '确认采用' }}</button><button class="btn" :disabled="busy" @click="sel = null">取消</button></div></div></div>`,
   data: () => ({ sel: null, busy: false }),
   computed: {
     cells() { return this.v.sensitivity || []; },
     reds() { return [...new Set(this.cells.map((c) => c.red_slip_days))].sort((a, b) => a - b); },
     tols() { return [...new Set(this.cells.map((c) => c.tolerance_days))].sort((a, b) => a - b); },
+    isReal() { return this.v.source === "real"; },   // leader 决定（10-08）：测试来源不能采用阈值，接口也返回 409
     same() { const a = this.v.adopted; return !!(this.sel && a && a.red_slip_days === this.sel[0] && a.tolerance_days === this.sel[1] && this.liveRed === this.sel[0]); },
   },
   methods: {
@@ -248,7 +248,7 @@ const BtSens = {
     cls(r, t) { return { "bt-cell": true, pick: this.canAdopt, sel: !!(this.sel && this.sel[0] === r && this.sel[1] === t) }; },
     pick(r, t) { if (this.canAdopt && this.cell(r, t)) this.sel = [r, t]; },
     async adopt() {
-      if (!this.sel) return;
+      if (!this.sel || !this.isReal) return;
       this.busy = true;
       try {
         const v = await POST(`/api/backtest/${this.v.id}/adopt`, { red_slip_days: this.sel[0], tolerance_days: this.sel[1] });
@@ -262,7 +262,7 @@ const BtSens = {
 const BacktestPage = {
   components: { BtSummary, BtPeriods, BtOdd, BtSens },
   template: `<div class="bt">
-    <page-head :title="head[0]" :purpose="head[1]">
+    <page-head page="backtest">
       <template #badge><template v-if="v"><span :class="['chip', v.source === 'real' ? 'blue' : 'orange']">{{ v.source_name }}</span><span class="chip orange" v-if="v.summary && v.summary.weak">弱口径</span></template></template>
       <template #meta><template v-if="v">{{ btMeta(v) }}<span v-if="v.created_by"> · {{ v.created_by }} 运行</span></template></template>
       <template #actions><div class="seg" v-if="!err"><button v-for="s in SOURCES" :key="s[0]" :class="{on: src === s[0]}" @click="switchSrc(s[0])">{{ s[1] }}</button></div>
@@ -294,15 +294,13 @@ const BacktestPage = {
       <bt-sens :v="v" :can-adopt="canAdopt" :live-red="liveRed" :key="'sens' + v.id" @adopted="onAdopted"></bt-sens>
       <details class="card defs"><summary class="small"><b>口径说明</b></summary><div v-for="(d, k) in v.summary.definitions" :key="k">{{ k }}：{{ d }}</div></details>
     </template>
-    <ai-note :text="note"></ai-note></div>`,
+    <ai-note page="backtest"></ai-note></div>`,
   data: () => ({ v: null, src: "real", known: {}, loading: true, err: "", panel: false, files: [], bad: [], busy: false, runErr: "",
     form: { source: "", label: "", tol: 0, exclude: [] }, excl: [], last: null, liveRed: null, SOURCES: BT_SOURCES }),
   computed: {
     role: () => roleOf(),
     canRun() { return this.role === "eng_sup"; },          // 管理员只读（G-13）；接口另有本地校验
     canAdopt() { return this.role === "eng_sup"; },
-    head: () => (typeof PAGE_HEADS !== "undefined" && PAGE_HEADS.backtest) || BT_HEAD,
-    note: () => (typeof AI_NOTES !== "undefined" && AI_NOTES.backtest) || BT_NOTE,
     can() { return btCanRun({ files: this.files, source: this.form.source }); },
     tolOpts() { return [...new Set([...BT_TOLS, +this.form.tol || 0])].sort((a, b) => a - b); },
     srcName() { return (BT_SOURCES.find((s) => s[0] === this.src) || [])[1] || ""; },
