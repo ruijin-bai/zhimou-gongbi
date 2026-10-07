@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const CACHE = 'zb-shell-v1';
+const CACHE = 'zb-shell-v2';
 const SHELL_EXTRA = ['/manifest.webmanifest', '/favicon.ico', '/offline-check'];
 
 function cacheable(url) {

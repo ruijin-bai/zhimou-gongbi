@@ -536,6 +536,18 @@ def test_d16_key_pool_file_removed_and_registry_reset(tmp):
     c.close()
 
 
+def test_https_takes_leaf_cert_paths_from_self_signed(tmp, capsys):
+    """--https：按 T-10b 的 _self_signed 返回字典取叶子证书路径（不起服务）；证书放在副本自己的 tls/ 下。"""
+    assert ds.parse([]).https is False and ds.parse(["--https"]).https is True
+    assert ds.ssl_options(tmp, https=False) == {}
+    ssl = ds.ssl_options(tmp, https=True, port=8650)
+    assert ssl == {"ssl_keyfile": str(tmp / "tls" / "key.pem"), "ssl_certfile": str(tmp / "tls" / "cert.pem")}
+    assert Path(ssl["ssl_keyfile"]).is_file() and Path(ssl["ssl_certfile"]).is_file()
+    assert b"PRIVATE KEY" in Path(ssl["ssl_keyfile"]).read_bytes() and b"CERTIFICATE" in Path(ssl["ssl_certfile"]).read_bytes()
+    assert (tmp / "tls" / "zhimou-ca.crt").is_file()                  # 手机安装用的根证书
+    assert "HTTPS 已启用" in capsys.readouterr().out
+
+
 # ---------------------------------------------------------------------------------------------- AC-7.4：进程入口
 def _run(mod: str, *args, env=None, timeout=60) -> subprocess.CompletedProcess:
     e = dict(os.environ, PYTHONIOENCODING="utf-8", **(env or {}))

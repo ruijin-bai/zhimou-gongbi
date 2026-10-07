@@ -101,6 +101,16 @@ def real_ai_banner(data_dir: Path) -> str:
                       bar])
 
 
+def ssl_options(data_dir: Path, *, https: bool, port: int = DEFAULT_PORT) -> dict:
+    """--https：证书放在副本自己的 tls/ 下；_self_signed（T-10b）返回字典，叶子证书路径在 key / cert。"""
+    if not https:
+        return {}
+    from app.__main__ import _print_https, _self_signed
+    tls = _self_signed(Path(data_dir) / "tls")
+    _print_https(tls, port)
+    return {"ssl_keyfile": str(tls["key"]), "ssl_certfile": str(tls["cert"])}
+
+
 def start_clock(day: date):
     import time_machine
     real = datetime.now().astimezone()
@@ -149,11 +159,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"演示实例：{scheme}://{'127.0.0.1' if args.host in ('0.0.0.0', '::') else args.host}:{args.port}", flush=True)
         print(f"演示日 {day.isoformat()}：服务器时钟定在 {datetime.now().strftime('%Y-%m-%d %H:%M')}，随真实时间走；调度已关闭；AI：{ai}")
         print(f"数据：{data_dir}。{dc.NOTE}", flush=True)
-        ssl = {}
-        if args.https:
-            from app.__main__ import _self_signed
-            key, cert = _self_signed(data_dir / "tls")
-            ssl = {"ssl_keyfile": str(key), "ssl_certfile": str(cert)}
+        ssl = ssl_options(data_dir, https=args.https, port=args.port)
         uvicorn.run(app, host=args.host, port=args.port, log_level="info", **ssl)
     finally:
         traveller.stop()
