@@ -78,7 +78,8 @@ function el() {
   });
   return o;
 }
-const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k),
+  get length() { return m.size; }, key: (i) => { const ks = [...m.keys()]; return i < ks.length ? ks[i] : null; } }; };
 const et = new EventTarget();
 const ctx = { console, setTimeout, clearTimeout, setInterval: () => 0, clearInterval: noop, navigator: { userAgent: '', onLine: true },
   localStorage: mem(), sessionStorage: mem(), location: { hash: '', origin: 'http://127.0.0.1:8619' },
@@ -625,6 +626,60 @@ return res;
     assert out["online"] is None
     assert out["offline"][1] is None and "联网" in out["offline"][0]   # 离线点退出：本机缓存照样清掉，并说明要联网才能退出
     assert out["r401"] == ["请先登录", None, False]
+
+
+BIZ_SEED = """
+const BIZ = ['zb_home_cache_7', 'zb_fcache_7', 'zb_tasks_7', 'zb_wm_place_7', 'zb_wm_work_7', 'zb_home_cache_8'];
+const KEEP = ['zb_clock_off', 'zb_line_site', 'zb_scan_pref_7', 'zb_dev_user', 'xg_days'];
+const seed = async () => {
+  fetch = async () => J(ME); await loadMe();
+  for (const k of [...BIZ, ...KEEP]) localStorage.setItem(k, JSON.stringify({ k }));
+  await qPut({ cid: 'n-keep', kind: 'note', uid: 7, seq: 1, created: '2026-10-07T08:00:00', status: 'pending', tries: 0, next: 0, err: '', body: { text: '没上传的', media_ids: [] } });
+};
+const left = async () => ({ biz: BIZ.filter((k) => localStorage.getItem(k) !== null), me: localStorage.getItem(ME_CACHE_KEY),
+  keep: KEEP.filter((k) => localStorage.getItem(k) !== null).length, queue: (await allQ()).map((r) => r.cid) });
+"""
+
+
+def test_logout_and_401_clear_business_caches_but_keep_unsent_queue():
+    out = run_app(ME_FULL + BIZ_SEED + """
+const res = {};
+await seed(); fetch = async () => J({ ok: true }); await api('POST', '/api/logout', {}); res.online = await left();
+await seed(); fetch = async () => { throw new TypeError('Failed to fetch'); };
+try { await api('POST', '/api/logout', {}); } catch (_) { /* 离线退出：提示要联网 */ } res.offline = await left();
+await seed(); fetch = async () => J({ detail: '请先登录' }, 401);
+try { await api('GET', '/api/todo'); } catch (_) { /* 转登录 */ } res.r401 = await left();
+store.me = { user: { id: 7 } }; await seed(); fetch = async () => J({ detail: '请先登录' }, 401);
+try { await loadMe(); } catch (_) { /* 登录过期 */ } res.me401 = await left();
+return res;
+""")
+    for k in ("online", "offline", "r401", "me401"):
+        r = out[k]
+        assert r["biz"] == [] and r["me"] is None, (k, r)          # 首页、整改单、列表、水印填写、上次身份都清掉（各用户的都清）
+        assert r["keep"] == 5, (k, r)                               # 时钟偏差、导航记忆、偏好等设置不动
+        assert r["queue"] == ["n-keep"], (k, r)                     # 没上传的暂存记录不删
+
+
+def test_queue_is_isolated_per_user_and_resumes_for_original_user():
+    out = run_app("""
+const rec = (cid, uid, text) => ({ cid, kind: 'note', uid, seq: uid * 10, created: '2026-10-07T08:00:00', status: 'pending', tries: 0, next: 0, err: '', body: { text, media_ids: [] } });
+await qPut(rec('n-a', 7, 'A 的记录')); await qPut(rec('n-b', 8, 'B 的记录'));
+const sent = [];
+fetch = async (u, init) => { if (String(u).includes('/api/quick/sync/note')) { const b = JSON.parse(init.body); sent.push(b.client_id); return J({ id: 1, late_days: 0 }); } return J([]); };
+store.me = { user: { id: 8, role: 'tech', name: 'B' }, today: '2026-10-07', ai: { asr: true }, can: [] };
+await qRefresh();
+const seenB = QQ.items.map((x) => x.cid), notesB = QUICK.pendingNotes().map((n) => n.text);
+await qSyncCore(true);
+const afterB = { sent: [...sent], queue: (await allQ()).map((r) => r.cid) };
+store.me = { user: { id: 7, role: 'tech', name: 'A' }, today: '2026-10-07', ai: { asr: true }, can: [] };
+await qRefresh();
+const seenA = QQ.items.map((x) => x.cid);
+await qSyncCore(true);
+return { seenB, notesB, afterB, seenA, sent, queue: (await allQ()).map((r) => r.cid) };
+""")
+    assert out["seenB"] == ["n-b"] and out["notesB"] == ["B 的记录"]        # 换人登录：看不到上一个人的暂存
+    assert out["afterB"] == {"sent": ["n-b"], "queue": ["n-a"]}            # 也不替上一个人补传
+    assert out["seenA"] == ["n-a"] and out["sent"] == ["n-b", "n-a"] and out["queue"] == []   # 原用户再登录时补传
 
 
 def test_offline_mode_recovers_when_server_is_back():

@@ -60,7 +60,7 @@ async function api(method, url, body, opts = {}) {
     queue = !!(pre && pre.queue);
   }
   const logout = String(method).toUpperCase() === "POST" && url === "/api/logout";
-  if (logout) meCacheClear();  // 退出登录：本机缓存的身份先清掉（离线时点也清）
+  if (logout) localCacheClear();  // 退出登录：本机缓存的身份与业务数据先清掉（离线时点也清）；暂存队列不动
   const init = { method, headers: { "x-zb": "1" }, credentials: "same-origin" };
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined) { init.body = JSON.stringify(body); init.headers["Content-Type"] = "application/json"; }
@@ -83,7 +83,7 @@ async function api(method, url, body, opts = {}) {
     throw netError(method, timedOut);
   } finally { clearTimeout(timer); }
   if (store.offline && !meProbing) setTimeout(() => meRecheck(), 0);  // 离线模式下服务器有了回应：马上确认是否已连回
-  if (res.status === 401 && !opts.quiet) { meCacheClear(); store.offline = false; store.me = null; go("login"); throw new Error("请先登录"); }
+  if (res.status === 401 && !opts.quiet) { localCacheClear(); store.offline = false; store.me = null; go("login"); throw new Error("请先登录"); }
   if (opts.raw) return res;
   if (!res.ok) {
     const i = errInfo(data, res.status);
@@ -265,7 +265,16 @@ const ME_CACHE_KEY = "zb_me_offline";
 const OFFLINE_T = { me: 8000, get: 8000, probe: 15000 };  // 有缓存时 /api/me 最多等 8 秒；离线模式下读接口超时；探测间隔
 const ME_CFG_KEYS = ["simulation", "social_enabled"];      // 项目配置里前端导航/角标要用的开关
 let meProbing = false, meProbeT = 0;
-function meCacheClear() { lsDel(ME_CACHE_KEY); }
+// 退出登录、登录过期（401）时清掉的本机缓存：上次的身份，以及前面各页留在本机的业务数据（首页、整改单、整改单列表、水印上填的部位与作业）。
+// 不清：暂存队列（IndexedDB zb_quick，没上传的记录按人隔离，原用户再登录时补传）、时钟偏差、导航记忆、拍照识别偏好这类不含业务内容的设置。
+const LOCAL_DATA_PREFIXES = [ME_CACHE_KEY, "zb_home_cache_", "zb_fcache_", "zb_tasks_", "zb_wm_place_", "zb_wm_work_"];
+function localCacheClear() {
+  try {
+    const ks = [];
+    for (let i = 0; i < localStorage.length; i++) ks.push(localStorage.key(i));
+    ks.filter((k) => k && LOCAL_DATA_PREFIXES.some((p) => k.startsWith(p))).forEach(lsDel);
+  } catch (_) { /* 无存储时没有可清的 */ }
+}
 function meSlim(me) {
   const u = me.user || {}, p = me.project, cfg = (p && p.config) || {};
   return {
@@ -285,7 +294,7 @@ async function loadMe() {
   let me;
   try { me = await GET("/api/me", { quiet: true, timeout: cached ? OFFLINE_T.me : 0 }); }
   catch (e) {
-    if (e.status === 401) meCacheClear();
+    if (e.status === 401) localCacheClear();
     if (!e.offline || !cached || !cached.user) throw e;
     if (!(store.offline && store.me)) store.me = meOffline(cached);  // 已在离线模式：不换对象，页面不重绘
     store.offline = true; offlineProbe();
