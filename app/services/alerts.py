@@ -44,7 +44,8 @@ def explain(conn, alert_id: int, user_id: int | None) -> dict:
     # 措施期限不得早于判定日、责任人只能是系统岗位，同样不过即重试/模板
     g = F.guarded(call, alert_agent.texts, [fact], lambda: alert_agent.template(alert, logs, F.alert_line(fact)), extra=prompt,
                   check=lambda d: alert_agent.measure_problems(d, row["as_of"]))
-    data = {**g.data, "source": g.source, "facts_sig": F.facts_sig(fact)}
+    # 分析所依据的 P6 批次数据日期一并留存（预警详情“基于 X 判定”可同时写明 P6 数据日期）
+    data = {**g.data, "source": g.source, "facts_sig": F.facts_sig(fact), "p6_data_date": fact.get("alert_p6_date")}
     if g.problems and g.source == "template":
         data["rejected"] = g.problems[:3]
     conn.execute("UPDATE alerts SET explanation_json=?, ai_run_id=? WHERE id=?", (dumps(data), g.run_id, alert_id))
@@ -113,7 +114,9 @@ def notify(conn, alert_id: int) -> dict:
     f = alert["detail"]
     lvl = {"red": "【红色预警】", "orange": "【橙色预警】", "yellow": "【黄色预警】"}[row["level"]]
     title = lvl + row["title"]
-    lines = [f"判定日 {row['as_of']}：计划应完成 {f.get('planned_pct')}%，实际 {f.get('actual_pct')}%（{f.get('actual_source')}）",
+    # 写明判定日与所用 P6 批次的数据日期：按真实日期判定、批次后来又变时，收件人能看出这条推送依据的是哪一期计划
+    imp = one(conn, "SELECT data_date FROM p6_imports WHERE id=?", (row["import_id"],)) if row.get("import_id") else None
+    lines = [f"{F.judged_on(row['as_of'], (imp or {}).get('data_date'))}：计划应完成 {f.get('planned_pct')}%，实际 {f.get('actual_pct')}%（{f.get('actual_source')}）",
              f"滞后 {f.get('slip_days')} 天，总浮时 {f.get('total_float_d')} 天，预测完成 {f.get('forecast_finish')}"]
     if f.get("milestones"):
         lines.append("可能影响里程碑：" + "、".join(m["name"] for m in f["milestones"]))
@@ -136,7 +139,8 @@ def notify(conn, alert_id: int) -> dict:
 
 
 def process_new(conn, alert_ids: list[int], user_id: int | None, explain_limit: int = 6) -> list[dict]:
-    """新增/升级预警：先 AI 分析（红/橙优先、数量受限），再推送。AI 失败不阻断推送。"""
+    """新增/升级预警：先 AI 分析（红/橙优先、数量受限），再推送。AI 失败不阻断推送。
+    分析要等 AI（每条可能数十秒），其间预警可能已被重新判定关闭或人工处理：推送前再读一次状态，已不是 open 的不推送。"""
     out = []
     rows = [one(conn, "SELECT * FROM alerts WHERE id=?", (i,)) for i in alert_ids]
     rows.sort(key=lambda r: {"red": 0, "orange": 1, "yellow": 2}[r["level"]])
@@ -147,6 +151,11 @@ def process_new(conn, alert_ids: list[int], user_id: int | None, explain_limit: 
                 explain(conn, r["id"], user_id)
             except AIError as exc:
                 err = str(exc)
+        cur = one(conn, "SELECT status FROM alerts WHERE id=?", (r["id"],))
+        if not cur or cur["status"] != "open":
+            state = F.ALERT_STATUS_NAME.get(cur["status"], "已关闭") if cur else "已不存在"
+            out.append({"alert_id": r["id"], "ai_error": err, "push": {"skipped": f"预警{state}，不再推送"}})
+            continue
         out.append({"alert_id": r["id"], "ai_error": err, "push": notify(conn, r["id"])})
     return out
 

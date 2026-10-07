@@ -4,7 +4,8 @@
 - 底稿只汇总已有计算结果（进度预警判定、P6 数据日期、日志累计完成率、里程碑模拟），不新造口径，不改统计；
 - 底稿以文字注入提示词，要求 AI 不得与之矛盾；
 - 输出后用 check_text 复核：天数、百分比必须出自底稿；有未关闭进度预警的作业不得出现“按计划/正常推进”等措辞；
-  “P6 没更新”类提醒只在底稿明确标注待同步时才允许；
+  “P6 没更新”类提醒只在底稿明确标注待同步时才允许；数量（N 项/条/处）用 count_problems 按含义核对；
+- 预警依据统一写“判定日 X · P6 数据日期 Y”（judged_on）；AI 文字引用的预警用 alert_ref 留存、alert_ref_problem 复核；
 - 校验不过则带着原因重试一次，仍不过用确定性模板替代并标注（guarded）。
 """
 from __future__ import annotations
@@ -49,11 +50,27 @@ def _alert_part(row: dict) -> dict:
     slip = d.get("slip_days") if row["rule"] in LAG_RULES else None
     left = d.get("float_left_d")
     return {"id": row["id"], "level": row["level"], "rule": row["rule"], "rule_name": RULE_TITLES.get(row["rule"], row["rule"]),
-            "as_of": row["as_of"], "slip_days": slip, "float_total": d.get("total_float_d"), "float_left": left,
+            "as_of": row["as_of"], "import_id": row.get("import_id"), "slip_days": slip, "float_total": d.get("total_float_d"), "float_left": left,
             "over_float": round(-left, 1) if left is not None and left < 0 else None,
             "planned_pct": d.get("planned_pct"), "actual_pct": d.get("actual_pct"), "actual_source": d.get("actual_source"),
             "early_finish": d.get("early_finish"), "forecast_finish": d.get("forecast_finish"), "idle_days": d.get("idle_days"),
             "milestones": d.get("milestones") or []}
+
+
+def import_date(conn, import_id, ctx: dict | None = None) -> str | None:
+    """预警判定所用 P6 批次的数据日期（预警行的 import_id 随每次判定更新；与当前批次相同时不再查库）。"""
+    if not import_id:
+        return None
+    imp = (ctx or {}).get("imp")
+    if imp and imp["id"] == import_id:
+        return imp["data_date"]
+    row = all_(conn, "SELECT data_date FROM p6_imports WHERE id=?", (import_id,))
+    return row[0]["data_date"] if row else None
+
+
+def judged_on(as_of: str | None, p6_date: str | None) -> str:
+    """预警依据的统一写法：判定日 X · P6 数据日期 Y（推送正文、事实底稿共用）。"""
+    return f"判定日 {as_of}" + (f" · P6 数据日期 {p6_date}" if p6_date else "")
 
 
 def activity_facts(conn, project_id: int, code: str, ctx: dict | None = None) -> dict:
@@ -77,6 +94,7 @@ def activity_facts(conn, project_id: int, code: str, ctx: dict | None = None) ->
         "has_open_alert": bool(parts), "alert_ids": [p["id"] for p in parts], "alert_id": primary["id"] if primary else None,
         "level": primary["level"] if primary else None, "rule": primary["rule"] if primary else None,
         "rule_name": primary["rule_name"] if primary else None, "as_of": primary["as_of"] if primary else None,
+        "alert_p6_date": import_date(conn, primary["import_id"], ctx) if primary else None,
         "slip_days": primary["slip_days"] if primary else None, "float_total": primary["float_total"] if primary else act.get("total_float_d"),
         "float_left": primary["float_left"] if primary else None, "over_float": primary["over_float"] if primary else None,
         "idle_days": primary["idle_days"] if primary else None,
@@ -134,7 +152,8 @@ def render(f: dict) -> str:
     if not f["has_open_alert"]:
         lines = ["无未关闭的进度预警"]
     else:
-        lines = [f"有 {len(f['alert_ids'])} 条未关闭进度预警（#{f['alert_id']}，{LEVEL_NAME.get(f['level'], f['level'])}，{f['rule_name']}，判定日 {f['as_of']}）"
+        lines = [f"有 {len(f['alert_ids'])} 条未关闭进度预警（#{f['alert_id']}，{LEVEL_NAME.get(f['level'], f['level'])}，{f['rule_name']}，"
+                 f"{judged_on(f['as_of'], f.get('alert_p6_date'))}）"
                  + ("：" + alert_line(f) if alert_line(f) else "")]
     if f.get("completion_pct") is not None:
         lines.append(f"累计完成 {_n(f['completion_pct'])}%" + (f"（判定日计划应完成 {_n(f['planned_pct'])}%）" if f.get("planned_pct") is not None else ""))
@@ -196,8 +215,9 @@ def _close(v: float, pool: set[float]) -> bool:
     return any(abs(v - x) < 0.051 for x in pool)
 
 
-def check_text(text: str, facts: list[dict], extra: str = "", strict_pct: bool = True) -> list[str]:
-    """校验 AI 文字与底稿一致，返回问题清单（空表示通过）。extra 为同时给了模型的其他依据文字，其中的百分比视为已核实。"""
+def check_text(text: str, facts: list[dict], extra: str = "", strict_pct: bool = True, counts: dict | None = None) -> list[str]:
+    """校验 AI 文字与底稿一致，返回问题清单（空表示通过）。extra 为同时给了模型的其他依据文字，其中的百分比视为已核实。
+    counts 为调用方开关：传入计数（见 count_problems）才核对“N 项/条/处”，目前只有简报传；预警分析、现场圈点评等不传，规则不变。"""
     problems: list[str] = []
     fl = _flat(facts)
     acts = [f for f in fl if f.get("kind") == "activity"]
@@ -240,6 +260,59 @@ def check_text(text: str, facts: list[dict], extra: str = "", strict_pct: bool =
     # 4 P6 同步提醒必须有底稿标注
     if SYNC_RE.search(text) and not any(f.get("p6_sync_due") for f in acts):
         problems.append("出现“P6 未更新/同步”提醒，但底稿没有待同步标注（同一作业在一个 P6 数据日期内只提醒一次）")
+    # 5 数量（仅调用方传入 counts 时）
+    if counts is not None:
+        problems += count_problems(text, counts, extra)
+    return list(dict.fromkeys(problems))
+
+
+# 计数（N 项/条/处）：数量由系统统计，AI 文字里出现时必须等于底稿同一含义的数（“9 项高风险”不能拿未闭环数 9 顶替高风险数 4）
+COUNT_RE = re.compile(r"(?<![A-Za-z\d.])(\d+)\s*(?:项|条|处)")
+# 含义关键词 → 计数字段：取同一分句里离数字最近（_COUNT_GAP 字以内）的一个；“预警”只在没有更具体的词时才用
+COUNT_KW = (("高风险", "high"), ("未闭环", "open"), ("未整改", "open"), ("超期", "overdue"), ("逾期", "overdue"),
+            ("累计闭环", "resolved"), ("已闭环", "resolved"), ("质控提醒", "reminders"),
+            ("红橙", "red_orange"), ("红色", "red"), ("橙色", "orange"), ("黄色", "yellow"))
+COUNT_KW_LOOSE = (("预警", "alerts"),)
+COUNT_AREA = (("安全", re.compile(r"安全|隐患")), ("质量", re.compile(r"质量|质控")))
+_COUNT_GAP = 8
+
+
+def _count_kw(clause: str, m: re.Match) -> tuple | None:
+    """数字 m 的含义关键词 (词, 字段, 起, 止)；距离相同时取数字后面的（“3 项高风险”）。"""
+    for table in (COUNT_KW, COUNT_KW_LOOSE):
+        best = None
+        for word, field in table:
+            for k in re.finditer(re.escape(word), clause):
+                after = k.start() >= m.end()
+                gap = k.start() - m.end() if after else m.start() - k.end()
+                if 0 <= gap <= _COUNT_GAP and (best is None or gap < best[0] or (gap == best[0] and after)):
+                    best = (gap, word, field, k.start(), k.end())
+        if best:
+            return best[1:]
+    return None
+
+
+def count_problems(text: str, counts: dict[str, dict], extra: str = "") -> list[str]:
+    """“N 项/条/处”与底稿计数核对。counts 按方面给出 {字段: 数或可取的数元组}，如 {"安全": {"open": 9, "high": 4, "overdue": 9}}。
+    方面看所在分句（安全/隐患、质量/质控），分句没点名看整行，都没有则各方面同一字段的数都算；
+    找不到含义关键词的数量不核对（如照抄隐患标题“3处临边防护缺失”）；与 extra（给模型的底稿原文）逐字相同的说法放行。"""
+    problems: list[str] = []
+    flat = re.sub(r"\s+", "", extra or "")
+    for line in (text or "").splitlines():
+        for clause in re.split(r"[，。；;,]", line):
+            for m in COUNT_RE.finditer(clause):
+                kw = _count_kw(clause, m)
+                if not kw:
+                    continue
+                word, field, ks, ke = kw
+                if flat and re.sub(r"\s+", "", clause[min(ks, m.start()):max(ke, m.end())]) in flat:
+                    continue
+                areas = [a for a, rx in COUNT_AREA if rx.search(clause)] or [a for a, rx in COUNT_AREA if rx.search(line)]
+                pool = [counts[a][field] for a in areas if field in counts.get(a, {})] or [v[field] for v in counts.values() if field in v]
+                allowed = {int(x) for v in pool for x in (v if isinstance(v, (list, tuple, set)) else (v,)) if x is not None}
+                if allowed and int(m.group(1)) not in allowed:
+                    problems.append(f"“{clause.strip()}”：{word}的数量写作 {m.group(1)}，底稿为 {'、'.join(str(x) for x in sorted(allowed))}"
+                                    "（数量照抄同一口径，高风险、未闭环、超期不得互相顶替）")
     return list(dict.fromkeys(problems))
 
 
@@ -261,6 +334,7 @@ def alert_fact(conn, row: dict) -> dict:
     base = activity_facts(conn, row["project_id"], row["activity_code"])
     keep = ("alert_id", "level", "rule", "rule_name", "as_of", "slip_days", "float_total", "float_left", "over_float", "idle_days", "planned_pct", "forecast_finish")
     out = {**base, **{k: own[k] for k in keep}}
+    out["alert_p6_date"] = import_date(conn, row.get("import_id"))
     if own["completion_pct"] is not None:
         out["completion_pct"] = own["completion_pct"]
     out["has_open_alert"] = base["has_open_alert"] or own["has_open_alert"]
@@ -305,6 +379,32 @@ def explanation_state(row: dict) -> dict:
     return {"stale": bool(text and check_text(text, [fact], strict_pct=False)), "as_of": None}
 
 
+# ============================================================================ AI 文字引用的预警：生成时留存，显示时复核
+
+ALERT_STATUS_NAME = {"confirmed": "已确认属实", "false_alarm": "已标为误报", "closed": "已关闭"}
+
+
+def alert_ref(row: dict) -> dict:
+    """简报等 AI 文字引用某条预警时留存的依据：编号、作业、状态、等级、判定日与判定数字快照。"""
+    return {"id": row["id"], "code": row["activity_code"], "status": row["status"], "level": row["level"], "as_of": row["as_of"],
+            "sig": facts_sig(_alert_part(row))}
+
+
+def alert_ref_problem(ref: dict, row: dict | None) -> str:
+    """引用的预警现在是否仍成立：不成立返回原因（如“预警 #11（PR100）已关闭”），仍成立返回空串。
+    已不是 open（关闭/确认/误报后不再计入未关闭预警）、等级变了、滞后/剩余浮时/预测完成变了，都算不成立；判定日每天滚动，不算。"""
+    name = f"预警 #{ref['id']}（{ref.get('code')}）"
+    if not row:
+        return name + "已不存在"
+    if row["status"] != "open":
+        return name + ALERT_STATUS_NAME.get(row["status"], "已关闭")
+    if row["level"] != ref.get("level"):
+        return name + f"由{LEVEL_NAME.get(ref.get('level'), ref.get('level'))}变为{LEVEL_NAME.get(row['level'], row['level'])}"
+    if _sig_changed(ref.get("sig"), _alert_part(row)):
+        return name + "判定数字已更新"
+    return ""
+
+
 # ============================================================================ 现场圈“无新信息不评”的签名
 
 def signature(f: dict) -> str:
@@ -325,9 +425,10 @@ class Guarded:
 
 
 def guarded(call: Callable[[str], Any], texts: Callable[[Any], str], facts: list[dict] | None, fallback: Callable[[], Any], extra: str = "",
-            check: Callable[[Any], list[str]] | None = None) -> Guarded:
+            check: Callable[[Any], list[str]] | None = None, counts: dict | None = None) -> Guarded:
     """call(feedback)->AIResult；texts(data)->要校验的全部文字。第一次与底稿矛盾则带着原因重试一次，仍不过用 fallback() 的确定性文字。
-    facts 为 None 时不做底稿核对；check(data) 为调用方的附加校验（如比较词、期限、金额），问题一并计入。
+    facts 为 None 时不做底稿核对；check(data) 为调用方的附加校验（如比较词、期限、金额），问题一并计入；
+    counts 传给 check_text，开启“N 项/条/处”核对（只有简报开启）。
     第一次调用失败（AIError）照常上抛，由调用方沿用原有的降级；重试时失败则直接用模板。"""
     feedback, problems, run_id = "", [], None
     for attempt in range(2):
@@ -338,7 +439,7 @@ def guarded(call: Callable[[str], Any], texts: Callable[[Any], str], facts: list
                 raise
             break
         run_id = res.run_id
-        problems = (check_text(texts(res.data), facts, extra) if facts is not None else []) + (check(res.data) if check else [])
+        problems = (check_text(texts(res.data), facts, extra, counts=counts) if facts is not None else []) + (check(res.data) if check else [])
         if not problems:
             return Guarded(res.data, run_id, "ai", [])
         log.info("AI 文字与事实底稿矛盾（第%d次）：%s", attempt + 1, "；".join(problems))
