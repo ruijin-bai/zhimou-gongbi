@@ -1,6 +1,7 @@
 """资料Agent：隐蔽工程验收自动成册。模板匹配、mock 识别 → 缺项规则、状态流转与权限、缺资料扫描、Word 成册、AI 与人工值分开。"""
 import io
 from datetime import timedelta
+from pathlib import Path
 
 from conftest import TODAY, jpeg, login, sample_xer
 from test_roles import _add, _team
@@ -73,7 +74,8 @@ def test_templates_match_and_edit(env):
     assert cs.match_templates(tpls, "路基土方开挖") == [] and cs.match_templates(tpls, "梁板预制") == []
     # 选项：按作业名与 WBS 给出部位和可选模板（技术员只看自己范围）
     opt = pm.get("/api/conceal/options").json()
-    assert opt["has_plan"] and {p["name"] for p in opt["parts"]} == {"3#墩", "4#墩"}
+    # 梁板工程：A4010“梁板预制”名称不命中模板，但放行清单按混凝土类核验钢筋/模板验收，可关联（F-11①）
+    assert opt["has_plan"] and {p["name"] for p in opt["parts"]} == {"3#墩", "4#墩", "梁板工程"}
     assert [p["name"] for p in t1.get("/api/conceal/options").json()["parts"]] == ["3#墩"]
     # 改模板仅 eng_sup / manager
     body = {"name": "自定义：沉井封底", "group": "沉井", "keywords": ["沉井", "封底"], "shots": [{"key": "bottom", "label": "封底前基底", "required": True}],
@@ -290,7 +292,8 @@ def test_permissions_and_scope(env):
         assert c.get(f"/api/conceal/{rid}/docx").status_code == 403
         assert c.get("/api/conceal").json()["records"] == []
     assert t2.post("/api/conceal", json={"part": "3#墩", "template_key": "pile", "activity_code": "A1010"}).status_code == 403   # 不在 tech2 的负责范围
-    assert t2.post("/api/conceal", json={"part": "3#墩", "template_key": "pile"}).status_code == 403
+    # D20：不关联作业时可填任意具体部位，只记作者（可见范围仍按作者过滤，见 test_custom_part_without_activity_d20）
+    assert t2.post("/api/conceal", json={"part": "3#墩", "template_key": "pile"}).status_code == 200
     assert t2.post("/api/conceal", json={"part": "路基工程", "template_key": "foundation_pit"}).status_code == 200
     assert t1.post("/api/conceal", json={"part": "3#墩", "template_key": "nope"}).status_code == 400
     assert t1.post("/api/conceal", json={"part": "", "template_key": "pile"}).status_code == 400
@@ -312,7 +315,7 @@ def test_permissions_and_scope(env):
         assert c.put("/api/conceal/templates/pile", json={"name": "x"}).status_code == 403
         assert c.delete(f"/api/conceal/{rid}").status_code == 403
     # 港湾看全项目；工程主管可代为编辑
-    assert eng.get(f"/api/conceal/{rid}").json()["can"]["edit"] and len(pm.get("/api/conceal").json()["records"]) == 2
+    assert eng.get(f"/api/conceal/{rid}").json()["can"]["edit"] and len(pm.get("/api/conceal").json()["records"]) == 3
     assert eng.put(f"/api/conceal/{rid}", json={"title": "3#墩12号桩验收"}).json()["title"] == "3#墩12号桩验收"
     # 删除草稿
     assert t1.delete(f"/api/conceal/{rid}").status_code == 200 and t1.get(f"/api/conceal/{rid}").status_code == 404
@@ -455,3 +458,110 @@ def test_template_snapshot_keeps_submitted_basis(env):
     assert v["check"]["complete"] and len(v["template"]["shots"]) == 5          # 已确认的记录按建档/确认时的模板
     rid2 = _new(t1)["id"]
     assert any(m["key"] == "extra" for m in t1.get(f"/api/conceal/{rid2}").json()["check"]["missing_shots"])
+
+
+# ----------------------------------------------------------------------------- T-14 隐蔽验收闭环（F-03 / F-04 / F-11①）
+
+def _notes(uid, like="%"):
+    conn = dbmod.connect()
+    try:
+        return [dict(r) for r in conn.execute("SELECT * FROM notifications WHERE user_id=? AND title LIKE ? ORDER BY id", (uid, like)).fetchall()]
+    finally:
+        conn.close()
+
+
+def test_custom_part_without_activity_d20(env):
+    """F-03 / AC-F3：不关联作业时可填任意具体部位，只记作者；关联作业时仍校验负责范围；可见范围不变。"""
+    _world(env)
+    t1, t2, pm = login("tech1"), login("tech2"), login("pm")
+    # 走查原样：部位选“其他”，按提示填“3#墩”“T梁预制场1#台座”，都能建成
+    for part in ("3#墩", "T梁预制场1#台座", "1#涵"):
+        r = t2.post("/api/conceal", json={"part": part, "template_key": "rebar"})
+        assert r.status_code == 200, (part, r.text)
+        assert r.json()["part"] == part and r.json()["created_by"] == "李工" and r.json()["activity_code"] is None
+    rid = _new(t1, "rebar", "T梁预制场1#台座", None)["id"]
+    # 关联作业时仍校验负责范围，提示说清是“作业”不在范围、不关联作业可填任意部位
+    r = t2.post("/api/conceal", json={"part": "3#墩", "template_key": "pile", "activity_code": "A1010"})
+    assert r.status_code == 403 and "作业" in r.json()["detail"] and "不关联作业" in r.json()["detail"]
+    assert t1.post("/api/conceal", json={"part": "3#墩", "template_key": "pile", "activity_code": "A1010"}).status_code == 200
+    # 草稿改部位：不关联作业时同样不限
+    assert t1.put(f"/api/conceal/{rid}", json={"part": "BR140 T梁"}).json()["part"] == "BR140 T梁"
+    # 可见范围仍按作者：技术员互相看不到，项目部看全部
+    assert t2.get(f"/api/conceal/{rid}").status_code == 403
+    assert {r["created_by"] for r in t1.get("/api/conceal").json()["records"]} == {"张工"}
+    assert {r["created_by"] for r in t2.get("/api/conceal").json()["records"]} == {"李工"}
+    assert len(pm.get("/api/conceal").json()["records"]) == 5
+    # 页面提示与规则一致：不再暗示“只能填自己范围内的部位”
+    js = (Path(__file__).resolve().parent.parent / "app" / "static" / "x_conceal.js").read_text(encoding="utf-8")
+    assert "不关联作业时可填写任意具体部位" in js and "关联作业须在您的负责范围内" in js
+
+
+def test_submit_and_result_notify_with_link(env):
+    """F-04 / AC-F4：报验 → 工程主管收到带跳转的消息（不发项目经理）；监理退回 → 技术员收到消息并写明原因；通过同样通知。"""
+    _world(env)
+    t1, eng, pm = login("tech1"), login("eng"), login("pm")
+    uid = env["users"]
+    rid = _new(t1)["id"]
+    _complete_pile(t1, rid)
+    assert t1.post(f"/api/conceal/{rid}/ready", json={}).status_code == 200
+    before_pm = len(_notes(uid["pm"]))
+    assert t1.post(f"/api/conceal/{rid}/submit", json={"supervisor_name": "王监理"}).status_code == 200
+    link = {"route": "conceal", "params": {"id": str(rid)}}
+    sent = eng.get("/api/notifications").json()
+    n = next(x for x in sent if "隐蔽验收" in x["title"])
+    assert n["link"] == link and "3#墩桩基验收" in n["title"] + n["body"] and "张工" in n["body"] and "王监理" in n["body"]
+    assert "录入监理结果" in n["title"] + n["body"]
+    assert len(_notes(uid["pm"])) == before_pm                       # 项目经理不收验收流程消息
+    assert not _notes(uid["tech1"], "%隐蔽验收%")                    # 报验人自己不收
+    # 监理退回：通知编制人，正文写明原因
+    reason = "保护层厚度读数需重测"
+    assert eng.post(f"/api/conceal/{rid}/result", json={"result": "rejected", "note": reason}).status_code == 200
+    back = [x for x in t1.get("/api/notifications").json() if "隐蔽验收" in x["title"]]
+    assert len(back) == 1 and "退回" in back[0]["title"] and reason in back[0]["body"] and back[0]["link"] == link
+    assert "工程主管" in back[0]["body"] and "退回补资料" in back[0]["body"]
+    assert len(_notes(uid["eng"], "%隐蔽验收%")) == 1                # 录入人自己不收
+    assert len(_notes(uid["pm"])) == before_pm
+    # 补正后再报验 → 工程主管再收一条；监理通过 → 技术员收到“通过”
+    t1.post(f"/api/conceal/{rid}/reopen")
+    t1.post(f"/api/conceal/{rid}/ready", json={})
+    t1.post(f"/api/conceal/{rid}/submit", json={})
+    assert len(_notes(uid["eng"], "%隐蔽验收%")) == 2
+    assert eng.post(f"/api/conceal/{rid}/result", json={"result": "passed", "note": "同意进入下道工序"}).status_code == 200
+    ok = [x for x in t1.get("/api/notifications").json() if "隐蔽验收" in x["title"] and "通过" in x["title"]]
+    assert len(ok) == 1 and ok[0]["link"] == link and "同意进入下道工序" in ok[0]["body"]
+    assert len(_notes(uid["pm"])) == before_pm
+    # 失败的流转不发消息
+    assert t1.post(f"/api/conceal/{rid}/submit", json={}).status_code == 409
+    assert len(_notes(uid["eng"], "%隐蔽验收%")) == 2
+
+
+def test_eng_self_flow_does_not_notify_self(env):
+    """工程主管自己建档、报验、录入结果：不给自己发消息，也不发给项目经理。"""
+    _world(env)
+    eng = login("eng")
+    uid = env["users"]
+    rid = _new(eng, "pile", "4#墩", None)["id"]
+    _complete_pile(eng, rid)
+    eng.post(f"/api/conceal/{rid}/ready", json={})
+    assert eng.post(f"/api/conceal/{rid}/submit", json={}).status_code == 200
+    assert eng.post(f"/api/conceal/{rid}/result", json={"result": "rejected", "note": "复测"}).status_code == 200
+    assert not _notes(uid["eng"], "%隐蔽验收%") and not _notes(uid["pm"], "%隐蔽验收%")
+
+
+def test_options_include_unstarted_gate_activities(env):
+    """F-11①：放行清单要核验隐蔽验收的作业（如承台混凝土浇筑），未开工、名称未命中模板关键词也能在新建时关联。"""
+    _world(env)
+    t1 = login("tech1")
+    opt = t1.get("/api/conceal/options").json()
+    acts = {a["code"]: a for p in opt["parts"] for a in p["activities"]}
+    assert "A1030" in acts and not acts["A1030"]["started"] and set(acts["A1030"]["templates"]) == {"rebar", "formwork"}
+    assert acts["A1010"]["templates"] == ["pile"]                    # 原有关键词匹配不变
+    assert "A3010" not in acts                                       # 范围外仍不列
+    # 关联后放行清单能核到
+    rid = _new(t1, "rebar", "3#墩", "A1030")["id"]
+    _up(t1, rid, 1, "overview")
+    assert t1.post(f"/api/conceal/{rid}/ready", json={"note": "其余照片待补"}).status_code == 200
+    t1.post(f"/api/conceal/{rid}/submit", json={})
+    login("eng").post(f"/api/conceal/{rid}/result", json={"result": "passed"})
+    g = login("eng").get("/api/gate/A1030").json()
+    assert next(x for x in g["conditions"] if x["key"] == "rebar_conceal")["auto_state"] == "ok"
