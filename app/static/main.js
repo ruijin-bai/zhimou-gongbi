@@ -52,7 +52,7 @@ const Root = {
   <div v-else-if="store.me" class="shell" :data-role="store.me.user.role">
     <aside class="side"><div class="logo"><b>智眸·工笔</b><small>{{ store.me.project ? store.me.project.name : '' }}</small><sim-badge v-if="sim" class="side-sim"></sim-badge></div>
       <nav class="navlines"><a v-for="l in nav.top" :key="l.k" :class="['nl', {on: isOnLine(l)}]" :title="l.title" @click="enterLine(l)"><ic :n="l.icon"></ic>
-          <span class="nl-t"><b>{{ l.name }}</b><small>{{ l.sub }}</small></span></a>
+          <span class="nl-t"><b>{{ l.name }}</b><small v-if="l.sub !== l.name">{{ l.sub }}</small></span></a>
         <div class="sep" v-if="nav.top.length && nav.bottom.length"></div>
         <a v-for="l in nav.bottom" :key="l.k" :class="['nl', 'bt', {on: isOnLine(l)}]" :title="l.title" @click="enterLine(l)"><ic :n="l.icon"></ic>
           <span class="nl-t"><b>{{ l.name }}</b><small v-if="l.pages.length > 1">{{ l.sub }}</small></span>
@@ -64,7 +64,7 @@ const Root = {
         <span class="foot-acts"><a class="foot-out" @click="openPw">修改密码</a><a class="foot-out" @click="logout">退出登录</a></span></div></div></aside>
     <div class="grow" style="min-width:0">
       <div class="topbar"><span class="t">智眸·工笔 <span class="tiny" style="opacity:.7">{{ roleName }}</span><span class="sim-mini" v-if="sim">仿真</span></span><a class="tb-ic" title="消息" @click="go('notices')"><ic n="bell"></ic><span class="badge-dot" v-if="store.me.unread">{{ store.me.unread }}</span></a>
-        <a class="tb-ic" title="更多" @click="sheet = true"><ic n="menu"></ic></a><a style="color:#cfdbe8" class="small" @click="logout">退出</a></div>
+        <a class="tb-ic" :title="sheetName" @click="sheet = true"><ic :n="sheetLines.length ? 'menu' : 'user'"></ic></a></div>
       <div class="askrow" v-if="showAsk"><ask-bar></ask-bar><ext-slot name="askbar"></ext-slot></div>
       <div class="hubbar" v-if="hubPages.length > 1"><a v-for="p in hubPages" :key="p.k" :class="{on: curPage && curPage.k === p.k}" @click="goPage(p)"><ic :n="p.icon"></ic>{{ p.label }}</a></div>
       <main :class="['main', r.name === 'cockpit' ? 'wide' : '']" :key="routeKey">
@@ -104,7 +104,8 @@ const Root = {
       </main></div>
     <nav class="tabbar"><a v-for="l in tabLines" :key="l.k" :class="{on: isOnLine(l)}" @click="enterLine(l)"><span class="i"><ic :n="l.icon"></ic></span>{{ l.name }}</a>
       <a v-if="overflow.length" :class="{on: overflow.some(isOnLine)}" @click="sheet = true"><span class="i"><ic n="menu"></ic></span>更多</a></nav>
-    <div class="sheet-bg" v-if="sheet" @click.self="sheet = false"><div class="sheet"><div class="row between"><b>全部功能</b><a class="small" @click="sheet = false">关闭</a></div>
+    <div class="sheet-bg" v-if="sheet" @click.self="sheet = false"><div class="sheet"><div class="row between"><b>{{ sheetName }}</b><a class="small" @click="sheet = false">关闭</a></div>
+      <div class="sh-line small muted" v-if="!sheetLines.length">{{ store.me.user.name }} · {{ roleName }}<span v-if="store.me.user.company"> · {{ store.me.user.company }}</span></div>
       <div class="sh-line" v-for="l in sheetLines" :key="l.k"><div class="sh-t" v-if="l.pages.length > 1 || l.pages[0].label !== l.name"><ic :n="l.icon"></ic>{{ l.name }}</div>
         <div class="sh-pages"><a v-for="p in l.pages" :key="p.k" :class="{on: curPage && curPage.k === p.k}" @click="goPage(p)"><ic :n="p.icon"></ic>{{ p.label }}<span class="badge-dot" v-if="p.k === 'notices' && store.me.unread">{{ store.me.unread }}</span></a></div></div>
       <div class="sh-line row" style="gap:18px"><a class="small muted" @click="openPw">修改密码</a><a class="small muted" @click="logout">退出登录</a></div></div></div>
@@ -131,6 +132,8 @@ const Root = {
     tabLines() { const t = this.nav.top; return t.length > 5 ? t.slice(0, 4) : t; },
     overflow() { const t = this.nav.top; return t.length > 5 ? t.slice(4) : []; },
     sheetLines() { return [...this.overflow, ...this.nav.bottom.filter((l) => l.k !== "msg" || this.overflow.length)]; },
+    // 一线岗位（技术员、安全员）的菜单里只有修改密码与退出登录：叫“我的”，不叫“全部功能”（U-09）
+    sheetName() { return this.sheetLines.length ? "全部功能" : "我的"; },
     routeKey() { return store.route.name + JSON.stringify(store.route.params) + (PAGE.n ? "#" + PAGE.n : ""); },   // PAGE.n：出错后“重试”重新打开本页
     outOfScope() { return pmOutOfScope(this.role, this.r.name); },
     homeRoute() { return homeOf(); },

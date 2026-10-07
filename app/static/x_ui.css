@@ -341,12 +341,22 @@ td > .es, .card > .es.es-c, .card > .es { border: 0; background: none; padding: 
 .card .es { margin: 0; }
 @media (max-width: 600px) { .es-a .btn { min-height: 40px; } }
 
-/* 加载与出错状态（main.js LoadState）：出错沿用空状态的版式，红色左边线表示状态；页面级兜底条在页面内容之上 */
-.es.ls-err, .card > .es.ls-err { border: 1px solid #ecd0d0; border-left: 3px solid var(--red); background: var(--red-soft); padding: 12px 14px; }
+/* 加载与出错状态（main.js LoadState）：出错沿用空状态的版式，整圈细边框 + 浅红底表示状态；页面级兜底条在页面内容之上 */
+.es.ls-err, .card > .es.ls-err { border: 1px solid #e3bcbc; background: var(--red-soft); padding: 12px 14px; }
 .ls-err .es-t { color: var(--red); }
 .ls-err.es-c { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
 .ls-err.es-c .es-a { margin-top: 0; }
 .page-err { margin-bottom: 12px; }
+
+/* 手机布局（S-6）：隐患卡片单列（缩略图在左）；步骤条只留当前一步，不再横向滚出屏外；小标题不被挤成竖排；一线岗位按钮加大点击区 */
+@media (max-width: 600px) {
+  .fb-grid { grid-template-columns: minmax(0, 1fr); }
+  .ph-steps li:not(.cur) { display: none; }
+  .ph-steps li.cur::before { content: "当前步骤"; width: auto; height: auto; background: none; margin-right: 2px; font-weight: 400; color: var(--ink3); }
+  .sec-title { flex-wrap: wrap; } .sec-title h2 { white-space: nowrap; }
+  .shell[data-role="tech"] .main .btn, .shell[data-role="sub_safety"] .main .btn { min-height: 44px; }
+  .shell[data-role="tech"] .main .btn.sm, .shell[data-role="sub_safety"] .main .btn.sm { min-height: 38px; }
+}
 
 /* 含 AI 输出页面底部的边界说明 */
 .ai-note { margin: 18px 0 4px; text-align: center; line-height: 1.6; }

@@ -25,7 +25,7 @@ from .logs import progress_state
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "feed-comment-v3-20261006"
+PROMPT_VERSION = "feed-comment-v3.1-20261007"
 VIEWS = {
     "safety": {"agent": "safety", "label": "安全"},
     "quality": {"agent": "quality", "label": "质量"},
@@ -205,6 +205,15 @@ def closure_problems(text: str) -> list[str]:
     return []
 
 
+# 点评只报事实（U-20）：不替人下“落实到位”一类评价，不用撒娇语气词
+TONE_RE = re.compile(r"(?:落实|管控|执行|整改)到位|[哦呢呀啦][~～]")
+
+
+def tone_problems(text: str) -> list[str]:
+    hit = TONE_RE.search(text or "")
+    return [f"出现“{hit.group()}”：点评只报告事实，不下评价、不用语气词"] if hit else []
+
+
 def _open_rect(post: dict | None) -> bool:
     return bool(post and post["kind"] == "rect" and post["finding"] and post["finding"]["status"] != "resolved")
 
@@ -221,7 +230,7 @@ def _safety_facts(conn, post: dict) -> list[dict]:
         top_name = {v: k for k, v in findings.LEVEL_RANK.items()}[top]
         uniq = list(dict.fromkeys(f["title"] for f in hz))
         names = "；".join(uniq[:2]) + (" 等" if len(uniq) > 2 else "")
-        text = f"这组照片里安全Agent 识别出 {len(hz)} 处隐患，最高等级{LEVEL_NAME[top_name]}：{names}"
+        text = f"这组照片 AI 识别出 {len(hz)} 处隐患，最高等级{LEVEL_NAME[top_name]}：{names}"
         if cand:
             text += f"；{len(cand)} 处为候选，待安全员确认"
         if len(cand) < len(hz):
@@ -251,7 +260,7 @@ def _quality_facts(conn, post: dict, acts: list[dict]) -> list[dict]:
             continue
         pts = [p.get("item") for p in (loads(r["body_json"], {}).get("points") or []) if p.get("item")][:2]
         state = {"open": "还没有处理，尚未见完成记录", "rejected": "还没有处理，尚未见完成记录", "rectifying": "已提交，待复核", "resolved": "已完成"}[r["status"]]
-        out.append(_f("quality", f"这是{a['name']}（{a['code']}），质量Agent 已派发质控提醒"
+        out.append(_f("quality", f"这是{a['name']}（{a['code']}），已按工序派发质控提醒"
                       + (f"（{'、'.join(pts)}）" if pts else "") + f"，{state}" + (f"，期限 {r['due_date']}" if r["due_date"] and r["status"] in ("open", "rejected") else ""),
                       {"type": "finding", "id": r["id"], "label": f"质控提醒 #{r['id']}"}))
     if post["kind"] == "log":
@@ -332,6 +341,8 @@ def _norm_comments(data, by_view: dict[str, list[dict]], open_rect: bool = False
             raise ValueError(f"点评出现依据之外的数字：{sorted(extra)[:3]}")
         if open_rect and c["view"] == "safety" and closure_problems(text):
             raise ValueError(closure_problems(text)[0])
+        if tone_problems(text):
+            raise ValueError(tone_problems(text)[0])
         out[c["view"]] = text
     return out
 
@@ -339,7 +350,8 @@ def _norm_comments(data, by_view: dict[str, list[dict]], open_rect: bool = False
 COMMENT_SYSTEM = """你是施工项目“现场圈”里的 Agent 同事，要在同事发的动态下留言。每个视角（safety安全/quality质量/progress进度）写一句点评。
 规则：
 1. 只能依据【依据】里的事实，不得出现依据以外的数字、人名、作业代码、规范条号；事实里没有的结论一律不写。
-2. 像同事一样口语化，80字以内；提醒而不下命令，不替人确认、不宣布进度或闭环。
+2. 像同事一样口语化，80字以内；提醒而不下命令，不替人确认、不宣布进度或闭环。只报告事实（提醒了什么、现在什么状态），
+   不下“落实到位/管控到位”这类评价，不用“哦~”“呢~”之类的语气词；整改复核照依据写成“AI 建议……”，依据没写“已闭环”就不说已消除、已闭环。
 3. 只为【依据】里出现的视角写点评。
 4. 【依据】里写有“未关闭的进度预警”的作业，必须如实点明滞后，不得写“按计划推进/进度挺稳/正常”等相反结论；天数、百分比只能照抄依据。
 5. 现场圈的读者多是分包技术员、安全员，P6 由港湾计划工程师维护：不得叫任何人（尤其分包岗位）“同步/更新 P6”。
@@ -607,7 +619,7 @@ def relay(conn, user: dict, key: str) -> list[dict]:
         day_log = one(conn, """SELECT * FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND mode='ai' AND period='day' AND ai_run_id IS NOT NULL""",
                       (pid, post["author_id"], post["day"]))
         if day_log:
-            add("scribe", f"当天的施工日志（L{day_log['id']}）由现场记录Agent 整理成草稿", day_log["drafted_at"],
+            add("scribe", f"当天的施工日志（L{day_log['id']}）由 AI 整理成草稿", day_log["drafted_at"],
                 {"type": "log", "id": day_log["id"], "author_id": day_log["author_id"], "label": f"日志 L{day_log['id']}"})
             lg = lg or day_log
     elif post["kind"] == "snap":

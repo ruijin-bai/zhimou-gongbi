@@ -52,22 +52,23 @@ const SafeHome = {
   <div class="card"><div class="row wrap"><span class="chip blue" v-for="m in d.team" :key="m.id">{{ m.name }} · {{ m.role_name }}</span></div>
     <div class="tiny muted mt">仅可派单给本单位人员，闭环由项目部安全主管复核。</div></div>
   <ai-note page="shome"></ai-note>
-</div><div v-else class="empty">加载中</div>`,
-  data: () => ({ d: null, store }),
+</div><load-state v-else loading :error="err" @retry="load"></load-state>`,
+  data: () => ({ d: null, err: null, store }),
   mounted() { this.load(); },
   methods: {
-    async load() { this.d = await GET("/api/safety/home"); },
+    async load() { this.err = null; try { this.d = await GET("/api/safety/home"); } catch (e) { this.err = e; } },
   },
 };
 
 // ---------------------------------------------------------------------------- 工程主管（港湾）
 const EngHome = {
   components: { PairBars, TodoHome },
-  template: `<div><todo-home home="eng" title="工程主管工作台"></todo-home>
+  template: `<div><todo-home home="eng" title="工程主管 · 首页"></todo-home>
+  <load-state class="mt2" compact v-if="err" :error="err" @retry="load"></load-state>
   <div v-if="e && p"><div class="sec-title mt2"><h2>更多信息</h2><span class="tiny muted">待办之外的概况：分包单位、人机投入、阻碍进度的问题、清单映射</span></div>
   <div class="grid g2 stack mt">
     <div class="col">
-      <div class="card scroll-x"><h2>分包单位一览</h2><table class="t"><thead><tr><th>单位</th><th class="right">今日记录</th><th class="right">今日人数</th><th class="right">安全未闭环</th><th class="right">超期</th><th class="right">预警</th></tr></thead>
+      <div class="card scroll-x"><h2>分包单位一览</h2><table class="t nw"><thead><tr><th>单位</th><th class="right">今日记录</th><th class="right">今日人数</th><th class="right">安全未闭环</th><th class="right">超期</th><th class="right">预警</th></tr></thead>
         <tbody><tr v-for="c in p.companies" :key="c.company"><td><b>{{ c.company }}</b><div class="tiny muted">{{ c.members }} 人</div></td>
           <td class="right">{{ c.record_today }}/{{ c.techs }}</td><td class="right">{{ c.people_today || '—' }}</td><td class="right">{{ c.safety_open }}</td>
           <td class="right"><span :class="['chip', c.safety_overdue ? 'red' : '']">{{ c.safety_overdue }}</span></td><td class="right">{{ c.alerts }}</td></tr>
@@ -84,18 +85,19 @@ const EngHome = {
         <span class="chip red" v-if="e.mapping.unmapped_progress">有进度但未映射 {{ e.mapping.unmapped_progress }}</span></div>
         <div class="tiny muted mt">未映射作业不计入内部产值统计（非计量认证）。</div></div>
     </div></div></div></div>`,
-  data: () => ({ e: null, p: null }),
+  data: () => ({ e: null, p: null, err: null }),
   computed: { trend() { return this.p.trend.map((d) => ({ ...d, label: d.date.slice(5) })); } },
   mounted() { this.load(); },
   methods: {
-    async load() { [this.e, this.p] = await Promise.all([GET("/api/eng/overview"), GET("/api/production/overview")]); },
+    async load() { this.err = null; try { [this.e, this.p] = await Promise.all([GET("/api/eng/overview"), GET("/api/production/overview")]); } catch (e) { this.err = e; } },
   },
 };
 
 // ---------------------------------------------------------------------------- 安全主管（港湾）
 const SafetyDash = {
   components: { PairBars, HBars, TodoHome },
-  template: `<div><todo-home home="sdash" title="安全驾驶舱"><template #actions><button class="btn" v-if="can('site_safety')" :disabled="scanning" @click="rescan">{{ scanning ? '识别中' : '重新识别' }}</button></template></todo-home>
+  template: `<div><todo-home home="sdash" title="安全主管 · 首页"><template #actions><button class="btn" v-if="can('site_safety')" :disabled="scanning" @click="rescan">{{ scanning ? '识别中' : '重新识别' }}</button></template></todo-home>
+  <load-state class="mt2" compact v-if="err" :error="err" @retry="load"></load-state>
   <div v-if="d">
   <div class="tiny muted mt2">近30天闭环率 {{ k.close_rate_30d === null ? '—' : pct(k.close_rate_30d) }} · 平均闭环 {{ k.avg_close_days === null ? '—' : k.avg_close_days + ' 天' }} · 近7天新增 {{ k.new_7d }} / 闭环 {{ k.resolved_7d }} · 未闭环 {{ k.open }}（高风险 {{ k.high }}）</div>
   <div class="grid g2 stack mt">
@@ -108,21 +110,18 @@ const SafetyDash = {
       <div class="tiny muted mt">闭环率 = 近30天发现且已闭环 ÷ 近30天发现，无样本不显示。“港湾”指派给港湾人员的事项。</div></div>
     <div class="col"><div class="card"><h2>近14天：新增 vs 闭环</h2><pair-bars :items="trend" a="new" b="resolved" a-name="新增" b-name="闭环" :height="120"></pair-bars></div>
       <div class="card"><h2>未闭环隐患类别</h2><h-bars :items="d.by_category" color="var(--orange)"></h-bars></div></div></div></div></div>`,
-  data: () => ({ d: null, scanning: false }),
+  data: () => ({ d: null, err: null, scanning: false }),
   computed: { k() { return this.d.kpis; }, trend() { return this.d.trend.map((x) => ({ ...x, label: x.date.slice(5) })); } },
   mounted() { this.load(); },
   methods: {
     can, pct,
-    async load() { this.d = await GET("/api/safety/overview"); },
+    async load() { this.err = null; try { this.d = await GET("/api/safety/overview"); } catch (e) { this.err = e; } },
     async rescan() { this.scanning = true; try { const r = await POST("/api/safety/rescan"); toast("识别 " + r.scanned + " 张，新增隐患 " + r.created.length); this.load(); } catch (e) { toast(e.message, true); } finally { this.scanning = false; } },
   },
 };
 
 // ---------------------------------------------------------------------------- 系统管理员
-const ACTION_NAME = { login: "登录", dev_login: "开发态登录", "user.create": "新增账号", "user.update": "修改账号", "user.nudge": "提醒人员", "project.update": "修改项目设置",
-  "finding.resolved": "闭环事项", "finding.dismissed": "忽略事项", "finding.open": "重新打开事项", "finding.assign": "派单", "finding.nudge": "催办", "log.submit": "提交日志",
-  "log.approve": "审核通过日志", "log.return": "退回日志", "report.draft": "保存报表", "report.published": "发布报表",
-  "ai.config": "调整AI模型与限额", "ai.key.add": "新增AI Key", "ai.key.update": "修改AI Key", "ai.key.delete": "删除AI Key", "ai.key.test": "测试AI Key", "ai.rebalance": "重新分配AI Key", "qr.base": "修改扫码网址" };
+// 审计的操作名、对象名由后端写成中文（role_views.audit_names：action_name / target_name），这里不再另存一份对照表
 
 const SysHome = {
   components: { Stat },
@@ -149,15 +148,16 @@ const SysHome = {
     </div>
     <div class="col">
       <div class="card"><div class="row between"><h2>最近操作</h2><a class="small" @click="go('audit')">AI 与审计 →</a></div>
-        <div class="readrow small" v-for="a in o.audit.slice(0, 8)" :key="a.id"><span class="tiny muted">{{ fmtDT(a.created_at).slice(5) }}</span> {{ a.name || '系统' }} {{ ACTION_NAME[a.action] || a.action }} <span class="muted">{{ a.target }}</span></div></div>
-    </div></div></div><div v-else class="empty">加载中</div>`,
-  data: () => ({ o: null, testing: false, testResult: "", qb: null, qbase: "", qbusy: false, ACTION_NAME }),
+        <div class="readrow small" v-for="a in o.audit.slice(0, 8)" :key="a.id"><span class="tiny muted">{{ fmtDT(a.created_at).slice(5) }}</span> {{ a.name || '系统' }} {{ a.action_name }} <span class="muted">{{ a.target_name }}</span></div></div>
+    </div></div></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
+  data: () => ({ o: null, err: null, testing: false, testResult: "", qb: null, qbase: "", qbusy: false }),
   computed: { qbLocal() { return /^https?:\/\/(localhost|127\.|\[::1\])/i.test(this.qbase || (this.qb && this.qb.lan) || location.origin); } },
   mounted() { this.load(); },
   methods: {
     go, fmtDT,
     async load() {
-      this.o = await GET("/api/admin/overview");
+      this.err = null;
+      try { this.o = await GET("/api/admin/overview"); } catch (e) { this.err = e; return; }
       try { this.qb = await GET("/api/quick/base"); this.qbase = this.qb.base; } catch (_) { this.qb = null; }
     },
     async saveQb() {
@@ -201,8 +201,8 @@ const UsersPage = {
     <div class="field"><label class="f">邮箱（接收预警）</label><input class="in" v-model.trim="form.email"></div>
     <div class="field"><label class="f">{{ form.id ? '重置密码（留空不改）' : '初始密码（至少6位）' }}</label><input class="in" type="password" v-model="form.password"></div>
     <label class="small" v-if="form.id"><input type="checkbox" v-model="form.active"> 启用</label>
-    <div class="row mt2"><div class="grow"></div><button class="btn" @click="form = null">取消</button><button class="btn primary" @click="saveUser">保存</button></div></div></div></div><div v-else class="empty">加载中</div>`,
-  data: () => ({ info: null, users: [], form: null, role: "", CAP_NAME }),
+    <div class="row mt2"><div class="grow"></div><button class="btn" @click="form = null">取消</button><button class="btn primary" @click="saveUser">保存</button></div></div></div></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
+  data: () => ({ info: null, users: [], form: null, role: "", err: null, CAP_NAME }),
   computed: {
     shown() { return this.users.filter((u) => !this.role || u.role === this.role); },
     curRole() { return this.role ? this.info.roles.find((r) => r.key === this.role) : null; },
@@ -216,7 +216,7 @@ const UsersPage = {
   methods: {
     fmtDT,
     count(k) { return this.users.filter((u) => u.role === k && u.active).length; },
-    async load() { [this.info, this.users] = await Promise.all([GET("/api/roles"), GET("/api/users")]); },
+    async load() { this.err = null; try { [this.info, this.users] = await Promise.all([GET("/api/roles"), GET("/api/users")]); } catch (e) { this.err = e; } },
     edit(u) { this.form = { ...u, password: "" }; },
     async saveUser() {
       try { if (this.form.id) await PUT("/api/users/" + this.form.id, this.form); else await POST("/api/users", this.form); this.form = null; toast("已保存"); this.load(); }
@@ -230,14 +230,14 @@ const AuditPage = {
   <div class="card scroll-x" v-if="tab === 'audit'"><div class="row wrap mb"><select class="in" style="width:auto" v-model="action" @change="load"><option value="">全部操作</option>
       <option v-for="a in actions" :key="a[0]" :value="a[0]">{{ a[1] }}</option></select><label class="tiny"><input type="checkbox" v-model="dev" @change="load"> 显示开发态登录</label><span class="tiny muted">最近 200 条</span></div>
     <table class="t nw"><thead><tr><th>时间</th><th>人员</th><th>操作</th><th>对象</th><th>说明</th></tr></thead>
-      <tbody><tr v-for="a in rows.slice(0, n)" :key="a.id"><td class="nowrap small">{{ fmtDT(a.created_at) }}</td><td>{{ a.name || '系统' }}</td><td>{{ ACTION_NAME[a.action] || a.action }}</td><td class="small muted">{{ a.target }}</td><td class="small muted">{{ (a.detail || '').slice(0, 80) }}</td></tr>
+      <tbody><tr v-for="a in rows.slice(0, n)" :key="a.id"><td class="nowrap small">{{ fmtDT(a.created_at) }}</td><td>{{ a.name || '系统' }}</td><td>{{ a.action_name }}</td><td class="small muted">{{ a.target_name }}</td><td class="small muted">{{ (a.detail || '').slice(0, 80) }}</td></tr>
         <tr v-if="!rows.length"><td colspan="5"><empty-state compact reason="还没有操作记录。登录、改设置、处置事项后会记在这里。"></empty-state></td></tr></tbody></table><div class="row mt" v-if="rows.length > n"><button class="btn sm" @click="n += 30">显示更多（剩余 {{ rows.length - n }} 条）</button></div></div>
   <div class="card scroll-x" v-else><div class="tiny muted mb">记录每次大模型调用：模型、提示词版本、耗时与结果；仅发往境内白名单主机。</div>
     <table class="t nw"><thead><tr><th>时间</th><th>用途</th><th>模型</th><th>提示词版本</th><th class="right">耗时</th><th>结果</th></tr></thead>
       <tbody><tr v-for="r in rows.slice(0, n)" :key="r.id"><td class="nowrap small">{{ fmtDT(r.created_at) }}</td><td>{{ r.kind }}</td><td class="small">{{ r.provider === 'mock' ? '离线模拟' : r.model }}</td><td class="small muted">{{ r.prompt_version }}</td>
         <td class="right">{{ r.latency_ms === null ? '—' : (r.latency_ms / 1000).toFixed(1) + 's' }}</td><td><span :class="['chip', r.ok ? 'green' : 'red']">{{ r.ok ? '成功' : '失败' }}</span><span class="tiny muted" v-if="r.error"> {{ r.error.slice(0, 50) }}</span></td></tr>
         <tr v-if="!rows.length"><td colspan="6"><empty-state compact reason="还没有 AI 调用记录。日志、预警、问答等用到大模型时会记在这里。"></empty-state></td></tr></tbody></table><div class="row mt" v-if="rows.length > n"><button class="btn sm" @click="n += 30">显示更多（剩余 {{ rows.length - n }} 条）</button></div></div></div>`,
-  data: () => ({ n: 30, tab: "audit", rows: [], action: "", dev: false, ACTION_NAME }),
+  data: () => ({ n: 30, tab: "audit", rows: [], action: "", dev: false }),
   computed: { tabs: () => [["audit", "操作审计"], ["ai", "AI 调用"]],
     actions: () => [["login", "登录"], ["user.", "账号管理"], ["project.", "项目设置"], ["finding.", "隐患/事项处置"], ["log.", "日志"], ["report.", "报表"], ["ai.", "AI模型与额度"]] },
   mounted() { this.load(); },

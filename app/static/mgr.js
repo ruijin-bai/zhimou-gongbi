@@ -2,7 +2,7 @@
 
 const Workbench = {
   components: { TodoHome },
-  template: `<todo-home home="work" title="项目首页"></todo-home>`,
+  template: `<todo-home home="work" title="项目经理 · 首页"></todo-home>`,
 };
 
 // 质量 / 安全 看板
@@ -10,23 +10,28 @@ const FindingBoard = {
   props: ["agent", "page"],
   template: `<div><page-head :page="page" :steps="agent === 'safety' ? 'hazard' : ''" :current="stepNow" :counts="stepCounts"></page-head>
   <div class="row wrap mb"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="status = s[0]; load()">{{ s[1] }}</button></div>
-    <button class="btn sm" v-if="agent === 'safety' && can('site_safety')" @click="rescan">重新识别</button>
-    <button class="btn sm" v-if="agent === 'quality' && can('site_quality')" @click="qc">生成质控提醒</button></div>
-  <div class="grid g3"><div class="card" v-for="f in items" :key="f.id" style="cursor:pointer" @click="go('finding', {id: f.id})">
+    <button class="btn sm" v-if="agent === 'safety' && can('site_safety')" :disabled="!!busy" @click="rescan">{{ busy === 'scan' ? 'AI 识别中…' : '重新识别' }}</button>
+    <button class="btn sm" v-if="agent === 'quality' && can('site_quality')" :disabled="!!busy" @click="qc">{{ busy === 'qc' ? 'AI 生成中…' : '生成质控提醒' }}</button>
+    <span class="tiny muted" v-if="busy">{{ busy === 'scan' ? 'AI 正在逐张识别照片，照片多时要几分钟，可以先做别的' : 'AI 正在按工序生成质控提醒，请稍候' }}</span></div>
+  <div class="small mb" v-if="agent === 'safety' && candidateN">{{ candidateN }} 条 AI 候选隐患待确认<template v-if="candHere">，<a @click="go(homeOf())">到首页待办里确认 →</a></template><template v-else>，由安全员、安全主管在待办里确认</template></div>
+  <load-state :loading="!loaded" :error="err" @retry="load"></load-state>
+  <div class="grid g3 fb-grid" v-if="loaded"><div class="card" v-for="f in items" :key="f.id" style="cursor:pointer" @click="go('finding', {id: f.id})">
     <div class="task"><img v-if="f.ref_type === 'media'" :src="'/api/media/' + f.ref_id + '/thumb'"><div class="grow">
       <div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.status_name }}</span>
         <span class="tiny" :style="{color: f.overdue ? 'var(--red)' : ''}">{{ f.overdue ? '超期' : '' }} {{ f.due_date || '' }}</span></div>
       <div class="small mt"><b>{{ f.title }}</b></div><div class="tiny muted">{{ f.assignee || '未指派' }} · {{ f.kind === 'reported' ? '日志上报' : f.kind === 'qc_reminder' ? '质控提醒' : 'AI 发现' }}</div></div></div></div></div>
   <empty-state v-if="loaded && !items.length" :reason="emptyReason" :action="emptyAction"></empty-state>
   <ai-note :page="agent === 'safety' ? 'safety' : 'quality'"></ai-note></div>`,
-  data: () => ({ items: [], activeItems: [], candidateN: 0, loaded: false, status: "active", LEVEL_F }),
+  data: () => ({ items: [], activeItems: [], candidateN: 0, loaded: false, err: null, busy: "", status: "active", LEVEL_F }),
   computed: { tabs: () => [["active", "待处理"], ["resolved", "已闭环"], ["dismissed", "已忽略"], ["", "全部"]],
+    // 候选只在待办里确认（同一条候选只有一个决策入口）：安全员、安全主管的首页待办里有候选，其余岗位只看数量
+    candHere: () => ["safety_sup", "sub_safety"].includes(roleOf()),
     // 隐患流程各阶段的真实数量（候选 / 确认派单 / 整改 / 复查闭环），当前步骤 = 第一个有数量的阶段
     stepCounts() { return this.agent === "safety" ? hazardCounts(this.activeItems, this.candidateN) : []; },
     stepNow() { return this.stepCounts.findIndex((n) => n > 0); },
     emptyReason() {
       if (this.status && this.status !== "active") return "这个分类下还没有记录。";
-      return this.agent === "safety" ? "没有待处理的隐患。照片识别出的新隐患会先作为候选，在工作台待办里等人确认。" : "没有待处理的质量问题或质控提醒。";
+      return this.agent === "safety" ? "没有待处理的隐患。照片识别出的新隐患会先作为候选，在首页待办里等人确认。" : "没有待处理的质量问题或质控提醒。";
     },
     emptyAction() {
       if (this.status && this.status !== "active") return { label: "看待处理的", fn: () => this.setStatus("active") };
@@ -35,10 +40,11 @@ const FindingBoard = {
     } },
   mounted() { this.load(); },
   methods: {
-    go, can, isSubOrg,
+    go, can, isSubOrg, homeOf,
     setStatus(s) { this.status = s; this.load(); },
     async load() {
-      this.items = await GET(`/api/findings?agent=${this.agent}&status=${this.status}`);
+      this.err = null;
+      try { this.items = await GET(`/api/findings?agent=${this.agent}&status=${this.status}`); } catch (e) { this.err = e; return; }
       if (this.agent === "safety") {  // 流程各阶段的数量：待处理的已确认隐患 + 待确认候选
         try {
           this.activeItems = this.status === "active" ? this.items : await GET("/api/findings?agent=safety&status=active");
@@ -47,8 +53,14 @@ const FindingBoard = {
       }
       this.loaded = true;
     },
-    async rescan() { const r = await POST("/api/safety/rescan"); toast(`识别 ${r.scanned} 张，新增隐患 ${r.created.length}`); this.load(); },
-    async qc() { const r = await POST("/api/quality/reminders"); toast(`新增质控提醒 ${r.created} 条`); this.load(); },
+    async rescan() { await this.ai("scan", async () => { const r = await POST("/api/safety/rescan"); toast(`识别 ${r.scanned} 张，新增候选隐患 ${r.created.length}`); }); },
+    async qc() { await this.ai("qc", async () => { const r = await POST("/api/quality/reminders"); toast(`新增质控提醒 ${r.created} 条`); }); },
+    // 调 AI 的按钮：进行中禁用并写明在做什么，防止重复点（S-7）
+    async ai(kind, fn) {
+      if (this.busy) return;
+      this.busy = kind;
+      try { await fn(); this.load(); } catch (e) { toast(e.message, true); } finally { this.busy = ""; }
+    },
   },
 };
 
@@ -155,8 +167,7 @@ const OutputPage = {
         <td class="nowrap"><button class="btn ghost sm" v-if="m.status !== 'confirmed'" @click="setMap([m.id], 'confirmed')">确认</button>
           <button class="btn ghost sm" v-if="m.status !== 'rejected'" @click="setMap([m.id], 'rejected')">否决</button></td></tr></tbody></table></div></div>
   <ai-note page="output"></ai-note></div>
-  <empty-state v-else-if="err" :reason="err" :action="{ label: '返回进度', route: 'progress' }"></empty-state>
-  <div v-else class="empty">加载中</div>`,
+  <load-state v-else loading :error="err" @retry="load"></load-state>`,
   data: () => ({ o: null, maps: [], abusy: false, mbusy: false, err: "" }),
   computed: {
     // 没有已确认的清单映射时，产值算不出来：按真实进度给出下一步（导入清单 → AI 匹配 → 确认）
@@ -182,7 +193,7 @@ const OutputPage = {
   mounted() { this.load(); },
   methods: {
     can, money, fmtN, fmtDT,
-    async load() { try { this.o = await GET("/api/output/overview"); this.maps = await GET("/api/output/maps"); } catch (e) { this.err = e.message; } },
+    async load() { this.err = ""; try { this.o = await GET("/api/output/overview"); this.maps = await GET("/api/output/maps"); } catch (e) { this.err = e.message; } },
     async imp(kind, ev) { const f = ev.target.files[0]; ev.target.value = ""; if (!f) return; const fd = new FormData(); fd.append("file", f);
       try { const r = await POST(`/api/output/${kind}`, fd); toast(`已导入 ${r.items ?? r.rows} 条`); this.load(); } catch (e) { toast(e.message, true); } },
     async suggest() { this.mbusy = true; try { const r = await POST("/api/output/map/suggest"); toast(`AI 建议 ${r.suggested} 条映射`); this.load(); } catch (e) { toast(e.message, true); } finally { this.mbusy = false; } },
@@ -205,7 +216,8 @@ const AGENT_GROUPS = [
 const AgentsCenter = {
   props: ["compact"],
   template: `<div v-if="d">
-  <div class="card" v-if="!compact"><h2>AI 渗透率</h2><div class="grid g3">
+  <div class="card small muted" v-if="!compact && penEmpty">AI 渗透率：{{ penNote }}</div>
+  <div class="card" v-else-if="!compact"><h2>AI 渗透率</h2><div class="grid g3">
     <div v-for="(v, k) in d.penetration" :key="k" class="kpi"><div class="v">{{ v.rate === null || v.rate === undefined ? '—' : pct(v.rate) }}</div>
       <div class="l">{{ k }}<template v-if="v.note">（{{ v.note }}）</template><template v-else>（{{ v.ai }}/{{ v.n }}）</template></div></div></div>
     <details class="tiny muted mt"><summary>口径说明</summary>{{ d.definition }}</details></div>
@@ -217,14 +229,17 @@ const AgentsCenter = {
     <div class="tiny muted mt" :title="a.last ? '最近运行 ' + fmtDT(a.last) : ''">近 7 天 {{ a.runs_7d }} 次</div>
     <div class="row wrap mt small"><span class="chip orange" v-if="a.findings.open">待处理 {{ a.findings.open }}</span><span class="chip" v-if="a.findings.resolved">闭环 {{ a.findings.resolved }}</span>
       <template v-if="a.feedback"><span class="chip" :title="'采纳=人确认并处置闭环（预警为确认属实）；驳回=人标记误报或忽略并写原因。只统计人已处置的事项，不是准确率。'">人已处置 {{ a.feedback.decided }}：采纳 {{ a.feedback.adopted }} · 驳回 {{ a.feedback.rejected }}</span>
-        <span class="chip green" v-if="a.feedback.rate !== null">采纳率 {{ pct(a.feedback.rate) }}</span><span class="chip" v-else>样本不足，暂不计采纳率</span></template></div>
+        <span class="chip" v-if="a.feedback.rate !== null">采纳率 {{ pct(a.feedback.rate) }}</span><span class="chip" v-else>样本不足，暂不计采纳率</span></template></div>
     <div class="tiny mt" v-if="!compact && a.feedback && a.feedback.reasons.length"><span class="muted">驳回原因（人填写，出现次数）：</span><span class="reason" v-for="r in a.feedback.reasons" :key="r.text">{{ r.text }} ×{{ r.n }}</span></div>
     </div></div></section>
   <details class="agent-idle mt" v-if="idle.length"><summary class="small muted">尚未运行的智能体（{{ idle.length }}）</summary>
     <div class="grid g3 mt"><div class="card flat" v-for="a in idle" :key="a.key"><div class="row"><span class="ic"><ic :n="a.icon"></ic></span><div class="grow"><b>{{ a.name }}</b></div></div>
-      <div class="small mt">{{ a.duty }}</div><div class="tiny muted mt">所属：{{ a.group }}</div></div></div></details></div><div v-else class="empty">加载中</div>`,
-  data: () => ({ d: null }),
+      <div class="small mt">{{ a.duty }}</div><div class="tiny muted mt">所属：{{ a.group }}</div></div></div></details></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
+  data: () => ({ d: null, err: null }),
   computed: {
+    // 渗透率各项都没有数（如仿真项目一律不计）时，整张卡收成一行，不铺满屏的“—”
+    penEmpty() { return Object.values(this.d.penetration || {}).every((v) => v.rate === null || v.rate === undefined); },
+    penNote() { const n = Object.values(this.d.penetration || {}).map((v) => v.note).find(Boolean); return n || "还没有可统计的记录"; },
     allGroups() {
       const by = Object.fromEntries(this.d.agents.map((a) => [a.key, a])), used = new Set();
       const gs = AGENT_GROUPS.map((g) => {
@@ -239,8 +254,8 @@ const AgentsCenter = {
     groups() { return this.allGroups.filter((g) => g.active.length); },
     idle() { return this.allGroups.flatMap((g) => g.idle.map((a) => ({ ...a, group: g.name }))); },
   },
-  async mounted() { this.d = await GET("/api/agents"); },
-  methods: { pct, fmtDT },
+  mounted() { this.load(); },
+  methods: { pct, fmtDT, async load() { this.err = null; try { this.d = await GET("/api/agents"); } catch (e) { this.err = e; } } },
 };
 
 // AI 产出被人采纳情况（应用成效页下半部分）：只用系统已有记录；样本不足 / 无记录如实标注

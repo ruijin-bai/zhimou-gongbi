@@ -3,7 +3,7 @@
 // --base 必填，只对一次性实例（ZB_DEV_LOGIN=1、mock AI、临时数据目录）运行：截图会登录各岗位并打开现场圈、周确认（打开即写库或调用 AI），
 // 所以拒绝 8600、8601（连业务库的服务）。CDP 端口默认 9333，同时跑多个截图任务时用 --cdp-port 错开。
 // 账号按用户名在 /api/dev/accounts 里查（默认仿真账号 sim_*）；输出目录下 <岗位>/NN_<页>.jpg/.txt 与 index.json。
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -81,5 +81,7 @@ for (const u of USERS) {
   }
 }
 fs.writeFileSync(path.join(OUT, "index.json"), JSON.stringify(index, null, 1));
-ws.close(); edge.kill();
+ws.close();
+// Windows 上 kill 只结束主进程，Edge 的子进程会占着用户数据目录：按进程树结束
+if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(edge.pid), "/T", "/F"], { stdio: "ignore" }); else edge.kill();
 process.exit(0);

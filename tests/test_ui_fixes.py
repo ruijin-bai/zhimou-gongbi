@@ -355,3 +355,239 @@ def test_role_shots_cdp_port_is_configurable():
     assert '"--cdp-port"' in src and 'opt("--base", "http' not in src     # 不再有默认目标
     r = _shots("--base", "http://localhost:8612", "--cdp-port", "abc")
     assert r.returncode != 0 and "--cdp-port" in r.stderr
+
+
+# ============================================================================ C 级：F-06 消息带跳转
+
+def _notes_of(uid, like):
+    conn = dbmod.connect()
+    try:
+        return conn.execute("SELECT title, link_json FROM notifications WHERE user_id=? AND title LIKE ? ORDER BY id", (uid, like)).fetchall()
+    finally:
+        conn.close()
+
+
+def test_gate_messages_link_to_the_gate_item(env):
+    from test_roles import _add
+    from conftest import sample_xer
+    from app.services import gate as gate_svc
+    _add(env, "eng", "eng_sup", "工程主管")
+    pm = login("pm")
+    assert pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
+    t1 = env["users"]["tech1"]
+    assert pm.put("/api/gate/A1020/items/drawing/owner", json={"owner_id": t1}).status_code == 200
+    rows = _notes_of(t1, "放行清单%")
+    assert rows and dbmod.loads(rows[-1]["link_json"]) == {"route": "gate", "params": {"open": "A1020"}}
+    conn = dbmod.connect()
+    try:
+        assert gate_svc.notify_due(conn, env["project_id"])["sent"] >= 1
+        warn = conn.execute("SELECT title, link_json FROM notifications WHERE title LIKE '放行预警%'").fetchall()
+    finally:
+        conn.close()
+    assert warn
+    for w in warn:
+        link = dbmod.loads(w["link_json"])
+        assert link["route"] == "gate" and link["params"]["open"] in w["title"]
+
+
+def test_meeting_action_messages_link_somewhere(env):
+    from test_cmd import _finding
+    from test_roles import _team
+    _team(env)
+    fid = _finding(env, "钢筋工程：3#墩钢筋保护层垫块缺失", assignee="tech1")
+    pm = login("pm")
+    text = "会议名称：第12次生产例会\n议题一：3#墩钢筋整改。结论：乙分包李工明天下班前完成3#墩钢筋整改。\n行动项：甲分包张工周五前提交雨季专项方案。"
+    out = pm.post("/api/cmd/minutes", json={"text": text}).json()
+    mid, cards = out["meeting"]["id"], out["cards"]
+    a0, a1 = cards[0], cards[1]
+    assert pm.post(f"/api/meetings/{mid}/items", json={"idx": 0, "text": a0["text"], "owner_id": a0["owner_id"], "due_date": a0["due_date"], "finding_id": fid}).status_code == 200
+    assert pm.post(f"/api/meetings/{mid}/items", json={"idx": 1, "text": a1["text"], "owner_id": a1["owner_id"], "due_date": a1["due_date"]}).status_code == 200
+    with_f = _notes_of(a0["owner_id"], "例会行动项%")
+    assert dbmod.loads(with_f[-1]["link_json"]) == {"route": "finding", "params": {"id": str(fid)}}
+    plain = _notes_of(a1["owner_id"], "例会行动项%")
+    assert dbmod.loads(plain[-1]["link_json"]) == {"route": "home", "params": {}}     # 技术员首页的待办里有这条，可就地标记完成
+
+
+# ============================================================================ C 级：U-35 放行预警标题不把条件名写成完成态
+
+def test_gate_gap_names_are_not_in_done_tone():
+    from app.services import gate as gate_svc
+    g = gate_svc.gap_name
+    assert g("开工前质控点已完成") == "开工前质控点"
+    assert g("前道工序已完成并验收") == "前道工序"
+    assert g("施工方案/专项方案已批") == "施工方案/专项方案"
+    assert g("基坑/土方开挖方案已批（含支护、边坡）") == "基坑/土方开挖方案（含支护、边坡）"
+    assert g("图纸为最新版并已会审") == "图纸为最新版并已会审"          # 不是“已完成/已批”结尾的不动
+    assert g("自定义条件") == "自定义条件"
+
+
+# ============================================================================ C 级：U-17 项目经理版周报剔除产值节后重新编号
+
+def test_pm_report_sections_renumbered():
+    from app.ai import report_agent
+    from app.services import reports as report_svc
+    tpl = report_agent.default_template("week")
+    _f, t, _n, _c = report_svc.pm_scope({"progress": []}, tpl, {}, [])
+    titles = [s["title"] for s in t["sections"]]
+    assert not any("产值" in x for x in titles)
+    nums = [x.split("、")[0] for x in titles if "、" in x]
+    assert nums == list("一二三四五六七八")[:len(nums)] and len(nums) == len(titles)
+    assert titles[3].startswith("四、安全管理")
+    # 完整版（工程主管、领导）不变
+    assert [s["title"] for s in tpl["sections"]][3].startswith("四、产值")
+
+
+# ============================================================================ C 级：U-27 审计按时间倒序、操作与对象写中文
+
+def test_audit_list_sorted_by_time_with_readable_names(env):
+    from app.services import role_views as rv
+    conn = dbmod.connect()
+    try:
+        u = env["users"]["tech1"]
+        for at, action, target in (("2026-10-07T10:44:00", "nudge.auto", "finding:1"), ("2026-09-22T09:00:00", "ticket.upload", "ticket:3"),
+                                   ("2026-10-07T10:28:00", "user.update", f"user:{u}"), ("2026-09-22T08:00:00", "finding.confirm", "finding:9")):
+            dbmod.insert(conn, "audit", {"user_id": u, "action": action, "target": target, "detail": "", "created_at": at})
+        rows = rv.audit_list(conn, 50)
+    finally:
+        conn.close()
+    mine = [r for r in rows if r["action"] in ("nudge.auto", "ticket.upload", "user.update", "finding.confirm")]
+    assert [r["created_at"][:16] for r in mine] == ["2026-10-07T10:44", "2026-10-07T10:28", "2026-09-22T09:00", "2026-09-22T08:00"]
+    names = {r["action"]: r["action_name"] for r in mine}
+    assert all(re.search("[一-龥]", v) and "." not in v for v in names.values()), names
+    tgt = {r["action"]: r["target_name"] for r in mine}
+    assert tgt["user.update"] == "账号 张工" and "#9" in tgt["finding.confirm"] and ":" not in tgt["ticket.upload"]
+
+
+# ============================================================================ C 级：前端各项
+
+def test_frontline_menu_is_mine_and_topbar_has_no_logout():
+    """U-09：一线岗位菜单里只有修改密码与退出登录，叫“我的”；顶栏不再常驻“退出”。S-8：侧栏副标题与标题相同不显示。"""
+    main = read("main.js")
+    top = main[main.index('<div class="topbar">'):main.index('<div class="askrow"')]
+    assert "logout" not in top and ">退出<" not in top
+    assert '<small v-if="l.sub !== l.name">' in main
+    out = run_js(r"""
+      return { tech: Root.computed.sheetName.call({ sheetLines: [] }), pm: Root.computed.sheetName.call({ sheetLines: [{ k: 'more' }] }) };
+    """)
+    assert out == {"tech": "我的", "pm": "全部功能"}
+
+
+def test_home_pages_are_named_home_with_role():
+    """D10 / P1-11 / U-11：管理岗首页统一叫“首页”，页头写岗位；不再出现“工作台”“驾驶舱”。"""
+    out = run_js(r"""
+      const lab = (role, k) => navRolePages(role).find((p) => p.k === k).label;
+      const line = (role) => buildNav(role, {}).top[0].name;
+      return { labels: [lab('manager', 'work'), lab('eng_sup', 'eng'), lab('safety_sup', 'sdash')], lines: ['manager', 'eng_sup', 'safety_sup'].map(line),
+               titles: [Workbench.template, EngHome.template, SafetyDash.template].map((t) => (t.match(/title="([^"]+)"/) || [])[1]) };
+    """)
+    assert out["labels"] == ["首页"] * 3 and out["lines"] == ["首页"] * 3
+    assert out["titles"] == ["项目经理 · 首页", "工程主管 · 首页", "安全主管 · 首页"]
+    for n in ("nav.js", "mgr.js", "roles.js"):
+        src = read(n)
+        assert "驾驶舱" not in src and "工作台" not in src, n
+
+
+def test_my_pages_use_load_state_instead_of_endless_loading():
+    """S-1：本车道各页加载失败给原因和重试，不再一直“加载中”。"""
+    for n in ("mgr.js", "roles.js", "circle.js", "x_aimgr.js"):
+        src = read(n)
+        assert 'class="empty">加载中</div>' not in src and 'class="empty card">加载中' not in src, n
+        assert "<load-state" in src, n
+    assert ':error="err" @retry="load"' in read("mgr.js")
+
+
+def test_finding_board_ai_buttons_busy_and_candidate_hint():
+    """S-7：重新识别、生成质控提醒进行中禁用并写明在做什么；U-12：安全页写明候选在哪里确认；S-6：隐患卡片手机单列。"""
+    mgr = read("mgr.js")
+    tpl = mgr[mgr.index("const FindingBoard"):mgr.index("const QualityHub")]
+    assert ':disabled="!!busy" @click="rescan"' in tpl and ':disabled="!!busy" @click="qc"' in tpl and "AI 识别中" in tpl
+    assert "条 AI 候选隐患待确认" in tpl and "到首页待办里确认" in tpl
+    assert "fb-grid" in tpl and ".fb-grid { grid-template-columns: minmax(0, 1fr); }" in read("x_ui.css")
+    out = run_js(r"""
+      let calls = 0, toasts = [];
+      const self = { busy: '', load() {}, };
+      const p = FindingBoard.methods.ai.call(self, 'scan', async () => { calls++; await new Promise((r) => setTimeout(r, 20)); });
+      const during = self.busy;
+      await FindingBoard.methods.ai.call(self, 'scan', async () => { calls++; });   // 进行中再点：不重复调用
+      await p;
+      return { during, calls, after: self.busy };
+    """)
+    assert out == {"during": "scan", "calls": 1, "after": ""}
+
+
+def test_agents_center_penetration_and_adoption_chip():
+    """U-22：渗透率全为空（仿真项目不计）时整张卡收成一行；U-36：采纳率不用绿色。"""
+    mgr = read("mgr.js")
+    assert 'class="chip green" v-if="a.feedback.rate' not in mgr
+    out = run_js(r"""
+      const c = AgentsCenter.computed;
+      const sim = { d: { penetration: { '日志': { rate: null, note: '仿真项目不计' }, '预警': { rate: null, note: '仿真项目不计' } } } };
+      const real = { d: { penetration: { '日志': { rate: 0.5, ai: 1, n: 2 }, '预警': { rate: null } } } };
+      return { simEmpty: c.penEmpty.call(sim), simNote: c.penNote.call(sim), realEmpty: c.penEmpty.call(real) };
+    """)
+    assert out == {"simEmpty": True, "simNote": "仿真项目不计", "realEmpty": False}
+
+
+def test_aimgr_units_and_model_list_state():
+    """U-37：数量单位统一用“万”；模型清单取完后不再一直写“加载中”。"""
+    out = run_js(r"""return [aimNum(999), aimNum(53400), aimNum(508000), aimNum(10000), aimNum(0)];""")
+    assert out == ["999", "5.3万", "50.8万", "1万", "0"]
+    src = read("x_aimgr.js")
+    assert 'v-else-if="!modelsDone">加载模型清单中' in src and "finally { this.modelsDone = true; }" in src
+
+
+def test_circle_relative_time_uses_server_clock_when_available():
+    out = run_js(r"""
+      const iso = new Date(Date.now() - 3 * 3600 * 1000).toISOString();
+      const before = ago(iso);
+      globalThis.serverNow = () => new Date(Date.now() + 2 * 3600 * 1000);   // 服务器比手机快 2 小时
+      const after = ago(iso);
+      globalThis.serverNow = () => { throw new Error('x'); };
+      const broken = ago(iso);
+      const late = CircleFeed.methods.agentAt({ time: '2026-09-22T08:00:00' }, { time: '2026-10-07T10:00:00' });
+      const fresh = CircleFeed.methods.agentAt({ time: iso }, { time: iso }) ;
+      return { before, after, broken, late, fresh };
+    """)
+    assert out["before"] == "3小时前" and out["after"] == "5小时前" and out["broken"] == "3小时前"
+    assert out["late"] == "补评于 10-07" and out["fresh"] == "3小时前"
+
+
+def test_gate_reason_required_inline_and_overdue_label():
+    """F-11③：受阻、不适用不写原因时就地提示并禁用确认；U-25：应开未开的作业不叫“临近缺项（3 天内）”。"""
+    src = read("x_gate.js")
+    assert ':disabled="busy || needNote" @click="saveState"' in src and 'v-if="needNote"' in src
+    assert "临近缺项（3 天内）<" not in src and "已超开工日" in src
+    out = run_js(r"""
+      const comp = EXT.routes.gate;
+      const f = (ed) => comp.computed.needNote.call({ ed });
+      return [f({ mode: 'state', state: 'blocked', note: '' }), f({ mode: 'state', state: 'blocked', note: '缺图纸' }), f({ mode: 'state', state: 'ready', note: '' }), f(null)];
+    """)
+    assert out == [True, False, False, False]
+
+
+def test_gate_ss_predecessor_started_is_not_ready():
+    """U-25：开始-开始关系的前置作业只是开了工，不能把“前道工序已完成并验收”判成已具备。"""
+    from types import SimpleNamespace
+    from app.services import gate as gate_svc
+    def ctx(pred, kind="SS"):
+        return SimpleNamespace(preds={"B": [{"pred_code": "A", "kind": kind}]}, by_code={"A": {"code": "A", "name": "RD110 清表", **pred}}, logmax={})
+    r = gate_svc.chk_prev(ctx({"phys_pct": 40.6, "act_start": "2026-09-01"}), {"code": "B"})
+    assert r["state"] == "unknown" and "开始-开始" in r["text"] and "40.6" in r["text"] and "已完成：" not in r["text"]
+    assert gate_svc.chk_prev(ctx({"phys_pct": 0}), {"code": "B"})["state"] == "missing"
+    assert gate_svc.chk_prev(ctx({"phys_pct": 100, "act_finish": "2026-09-30"}, "FS"), {"code": "B"})["state"] == "ok"
+
+
+def test_feed_comment_tone_guard():
+    """U-20：点评只报事实，不下“落实到位”评价、不用“哦~”语气词。"""
+    from app.services import feed_agents as fa
+    assert fa.tone_problems("质控点确认已完成，质量管控落实到位")
+    assert fa.tone_problems("要持续跟进哦~")
+    assert not fa.tone_problems("已派发质控提醒，还没有处理")
+    assert fa.PROMPT_VERSION.startswith("feed-comment-v3")
+
+
+def test_load_state_error_style_has_no_side_bar():
+    """出错状态用整圈细边框 + 浅红底，不用卡片单侧粗色条。"""
+    css = read("x_ui.css")
+    rules = [ln for ln in css.splitlines() if "ls-err" in ln and "{" in ln]
+    assert rules and not any("border-left" in ln for ln in rules)

@@ -494,8 +494,8 @@ def admin_overview(conn, user: dict) -> dict:
     imp = p6.current_import(conn, pid)
     logs = {r["status"]: r["n"] for r in all_(conn, "SELECT status, COUNT(*) n FROM logs WHERE project_id=? GROUP BY status", (pid,))}
     projects = all_(conn, "SELECT p.id, p.name, p.code, p.config_json, (SELECT COUNT(*) FROM users u WHERE u.project_id=p.id AND u.active=1) users FROM projects p ORDER BY p.id")
-    audits = all_(conn, "SELECT a.id, a.action, a.target, a.detail, a.created_at, u.name FROM audit a LEFT JOIN users u ON u.id=a.user_id "
-                        f"WHERE a.action NOT IN ({','.join('?' for _ in DEV_AUDIT)}) ORDER BY a.id DESC LIMIT 12", DEV_AUDIT)
+    audits = audit_names(conn, all_(conn, "SELECT a.id, a.action, a.target, a.detail, a.created_at, u.name FROM audit a LEFT JOIN users u ON u.id=a.user_id "
+                                          f"WHERE a.action NOT IN ({','.join('?' for _ in DEV_AUDIT)}) ORDER BY a.created_at DESC, a.id DESC LIMIT 12", DEV_AUDIT))
     return {"users": {"total": len(users), "active": sum(1 for u in users if u["active"]), "by_role": by_role, "never_logged": never,
                       "companies": sorted({company_label(u["company"]) for u in users if R.is_sub(u["role"])})},
             "ai": {**provider_status(), "runs_7d": runs["n"] or 0, "failed_7d": (runs["n"] or 0) - int(runs["ok"] or 0), "avg_latency_s": round((runs["lat"] or 0) / 1000, 1) if runs["n"] else None,
@@ -511,6 +511,64 @@ def admin_overview(conn, user: dict) -> dict:
 
 DEV_AUDIT = ("dev_login",)  # 开发态记录：审计列表与系统概况默认不显示（仍计入“最近登录”）
 
+# 审计里的操作与对象一律写中文（U-27）：操作按全名查，查不到按前缀归类；对象 user:16、finding:106 换成人名、事项标题
+AUDIT_NAME = {
+    "login": "登录", "dev_login": "开发态登录", "user.create": "新增账号", "user.update": "修改账号", "user.nudge": "提醒人员",
+    "project.update": "修改项目设置", "qr.base": "修改扫码网址",
+    "finding.confirm": "确认并派单", "finding.confirm_edit": "修改后确认并派单", "finding.assign": "派单", "finding.nudge": "催办",
+    "finding.resolved": "确认闭环", "finding.open": "退回重改", "finding.dismissed": "忽略/不采纳", "finding.rectifying": "提交整改",
+    "finding.rejected": "复核未通过", "finding.reverify": "重新让 AI 复核",
+    "log.submit": "提交日志", "log.approve": "审核通过日志", "log.return": "退回日志", "report.draft": "保存报表", "report.published": "发布报表",
+    "alert.feedback": "预警反馈", "ai.config": "调整 AI 模型与限额", "ai.key.add": "新增 AI Key", "ai.key.update": "修改 AI Key",
+    "ai.key.delete": "删除 AI Key", "ai.key.test": "测试 AI Key", "ai.rebalance": "重新分配 AI Key",
+    "nudge.auto": "自动催办", "nudge.run": "手动运行催办", "nudge.rules": "修改催办规则", "cmd.assign": "指令派单", "cmd.nudge": "指令催办",
+    "meeting.save": "保存例会纪要", "meeting.item": "确认例会行动项", "meeting.done": "完成例会行动项", "meeting.reopen": "重开例会行动项",
+    "gate.state": "更新放行条件", "gate.notify": "发放行预警", "gate.assign": "指定放行条件责任人", "gate.custom_add": "新增放行条件", "gate.custom_del": "删除放行条件",
+    "ticket.upload": "上传单据", "ticket.confirm": "确认单据入账", "ticket.void": "作废单据", "ticket.assign": "指派单据", "tickets.rules": "修改单据规则",
+    "specimen.add": "新增试块", "specimen.result": "录入试块结果", "specimen.delete": "删除试块", "batch.retest": "复检",
+    "pour.create": "新建浇筑记录", "pour.update": "修改浇筑记录", "pour.delete": "删除浇筑记录",
+    "conceal.create": "新建隐蔽验收", "conceal.edit": "修改隐蔽验收", "conceal.fields": "补填验收数据", "conceal.photo": "隐蔽验收拍照",
+    "conceal.analyze": "AI 核对验收资料", "conceal.ready": "验收资料齐备", "conceal.submit": "报验", "conceal.result": "录入监理结果",
+    "conceal.reopen": "重开隐蔽验收", "conceal.delete": "删除隐蔽验收", "conceal.export": "导出验收记录", "conceal.template": "修改验收模板",
+    "quick.qr.create": "生成扫码二维码", "quick.qr.revoke": "作废二维码", "quick.claim": "认领扫码上报", "quick.invalid": "扫码上报判为无效",
+    "note.classify": "随手记归类", "site.summary": "生成部位小结", "site.organize": "归并部位", "site.export": "导出部位档案",
+    "claim.generate": "生成索赔证据包", "claim.export": "导出索赔证据包", "circle.pick": "现场圈精选", "circle.notice.publish": "发布公告",
+    "circle.notice.withdraw": "撤回公告", "circle.notice.pin": "置顶公告", "feed.comment.delete": "删除评论",
+    "output.records": "录入产值", "boq.import": "导入工程量清单", "ask.pin": "钉住问数", "ask.unpin": "取消钉住",
+}
+AUDIT_GROUP = {"user": "账号", "project": "项目", "finding": "事项", "log": "日志", "report": "报表", "alert": "预警", "ai": "AI 设置", "nudge": "催办",
+               "cmd": "指令", "meeting": "例会", "gate": "放行", "ticket": "单据", "tickets": "单据", "specimen": "试块", "batch": "试块", "pour": "浇筑",
+               "conceal": "隐蔽验收", "quick": "现场扫码", "qr": "现场扫码", "note": "随手记", "site": "部位档案", "claim": "索赔", "circle": "现场圈",
+               "feed": "现场圈", "output": "产值", "boq": "工程量清单", "boq_map": "清单映射", "ask": "问数"}
+
+
+def audit_names(conn, rows: list[dict]) -> list[dict]:
+    """给审计记录补上 action_name、target_name（中文）。"""
+    users, finds = {}, {}
+    for r in rows:
+        a = r["action"] or ""
+        group = AUDIT_GROUP.get(a.split(".")[0])
+        r["action_name"] = AUDIT_NAME.get(a) or (f"{group}操作" if group else "其他操作")
+        kind, _, rest = (r["target"] or "").partition(":")
+        rid = rest.split(":")[0]
+        name = ""
+        if kind == "user" and rid.isdigit():
+            if rid not in users:
+                u = one(conn, "SELECT name FROM users WHERE id=?", (int(rid),))
+                users[rid] = u["name"] if u else ""
+            name = f"账号 {users[rid]}" if users[rid] else "账号（已删除）"
+        elif kind == "finding" and rid.isdigit():
+            if rid not in finds:
+                f = one(conn, "SELECT title FROM findings WHERE id=?", (int(rid),))
+                finds[rid] = f["title"][:20] if f else ""
+            name = f"事项 #{rid} {finds[rid]}".strip()
+        elif kind == "gate" and rid:
+            name = f"放行 {rid}"
+        elif kind and rid:
+            name = f"{AUDIT_GROUP.get(kind, '对象')} #{rid}" if rid.isdigit() else f"{AUDIT_GROUP.get(kind, '对象')} {rid}"
+        r["target_name"] = name or (r["target"] if r["target"] and ":" not in r["target"] else "")
+    return rows
+
 
 def audit_list(conn, limit: int = 100, action: str = "", dev: bool = False) -> list[dict]:
     q = "SELECT a.id, a.action, a.target, a.detail, a.created_at, u.name FROM audit a LEFT JOIN users u ON u.id=a.user_id"
@@ -524,6 +582,6 @@ def audit_list(conn, limit: int = 100, action: str = "", dev: bool = False) -> l
         p += DEV_AUDIT
     if where:
         q += " WHERE " + " AND ".join(where)
-    q += " ORDER BY a.id DESC LIMIT ?"
+    q += " ORDER BY a.created_at DESC, a.id DESC LIMIT ?"
     p.append(min(max(limit, 1), 500))
-    return all_(conn, q, p)
+    return audit_names(conn, all_(conn, q, p))
