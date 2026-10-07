@@ -65,7 +65,7 @@ ctx.GET = async (u) => { calls.push(['GET', u]); const r = replies[u]; if (r ins
 ctx.POST = async (u, b) => { calls.push(['POST', u, b && b.items ? b.items : b]); if (postReply instanceof Error) throw postReply; return postReply; };
 const src = fs.readFileSync(path.join(dir, 'x_backtest.js'), 'utf8');
 vm.runInContext(src + `
-;this.__m = { BT_HEAD, BT_NOTE, btRateText, btRateParts, btLead, btMeta, btHeadline, btSplitFiles, btCanRun, btFilesHint, btExcludeOk,
+;this.__m = { btRateText, btRateParts, btLead, btMeta, btHeadline, btSplitFiles, btCanRun, btFilesHint, btExcludeOk,
   comps: { BacktestPage, BtSummary, BtPeriods, BtOdd, BtSens } };`, ctx);
 vm.runInContext(fs.readFileSync(path.join(dir, 'nav.js'), 'utf8') + '\n;this.__nav = { buildNav, navMatch };', ctx);
 const M = ctx.__m, C = M.comps;
@@ -118,7 +118,6 @@ const lastOf = (kind) => calls.filter((c) => c[0] === kind).pop();
   const real = { ...clone(VIEW), source: 'real', source_name: '真实项目数据', source_note: '真实数据，不在仿真时间线内', label: 'LPR1', created_at: '2026-10-08T21:30:00' };
   out.meta = { test: M.btMeta(VIEW), real: M.btMeta(real) };
   out.headline = { test: M.btHeadline(VIEW), real: M.btHeadline(real) };
-  out.head = M.BT_HEAD; out.note = M.BT_NOTE;
 
   // 3. 结论卡：后端口径原样展示；分母为 0 / 不足时不出百分比
   const sum = inst(C.BtSummary, { v: VIEW });
@@ -143,8 +142,15 @@ const lastOf = (kind) => calls.filter((c) => c[0] === kind).pop();
   out.odd.fnOnly = odd.list.every((r) => r.outcome === 'FN');
 
   // 5. 敏感性表与采用阈值（工程主管）
-  const sens = inst(C.BtSens, { v: VIEW, canAdopt: true, liveRed: 1 });
-  out.sens = { reds: sens.reds, tols: sens.tols, cells: sens.cells.length, current: sens.cells.filter((c) => c.current).map((c) => [c.red_slip_days, c.tolerance_days]) };
+  // 测试来源：能看格子，但不能采用（按钮置灰，adopt 不发请求）
+  const tsens = inst(C.BtSens, { v: VIEW, canAdopt: true, liveRed: 1 });
+  tsens.pick(2, 3);
+  calls.length = 0;
+  await tsens.adopt();
+  out.sensTest = { isReal: tsens.isReal, sel: tsens.sel, posted: calls.some((c) => c[0] === 'POST') };
+  // 真实来源：可采用
+  const sens = inst(C.BtSens, { v: real, canAdopt: true, liveRed: 1 });
+  out.sens = { reds: sens.reds, tols: sens.tols, cells: sens.cells.length, current: sens.cells.filter((c) => c.current).map((c) => [c.red_slip_days, c.tolerance_days]), isReal: sens.isReal };
   sens.pick(2, 3);
   out.sens.sel = sens.sel;
   postReply = { ...clone(VIEW), adopted: { red_slip_days: 2, tolerance_days: 3, previous_red_slip_days: 1, at: '2026-10-08T21:40:00', by: '工程主管' } };
@@ -152,7 +158,7 @@ const lastOf = (kind) => calls.filter((c) => c[0] === kind).pop();
   out.sens.adoptPost = lastOf('POST');
   out.sens.emitted = lastOf('emit')[1];
   out.sens.selAfter = sens.sel;
-  const ro = inst(C.BtSens, { v: VIEW, canAdopt: false, liveRed: 1 });
+  const ro = inst(C.BtSens, { v: real, canAdopt: false, liveRed: 1 });
   ro.pick(2, 3);
   out.sens.readonlySel = ro.sel;
 
@@ -163,7 +169,7 @@ const lastOf = (kind) => calls.filter((c) => c[0] === kind).pop();
   replies = { '/api/backtest/latest?source=real': null, '/api/backtest/latest?source=test': VIEW, '/api/project/thresholds': { values: { red_slip_days: 1 } } };
   let pg = P('eng_sup');
   await pg.load();
-  out.page = { fallback: { src: pg.src, id: pg.v && pg.v.id, err: pg.err, liveRed: pg.liveRed, raw: !!(pg.v && pg.v.__v_skip) }, head: pg.head, note: pg.note };
+  out.page = { fallback: { src: pg.src, id: pg.v && pg.v.id, err: pg.err, liveRed: pg.liveRed, raw: !!(pg.v && pg.v.__v_skip) } };
   replies = { '/api/backtest/latest?source=real': null, '/api/backtest/latest?source=test': null };
   pg = P('eng_sup');
   await pg.load();
@@ -337,17 +343,26 @@ def test_headline_meta_and_source_marking(ui):
     assert "预警页签" in js or "预警</a>页签" in js
 
 
-def test_page_head_and_boundary_note_copy(ui):
-    out, _ = ui
-    title, purpose = out["head"]
+def test_page_head_and_boundary_note_copy():
+    """页头与底部说明的文案在 x_ui.js（PAGE_HEADS.backtest / AI_NOTES.backtest），本模块只写 page="backtest"，不再另存一份。"""
+    if not NODE:
+        pytest.skip("没有 node")
+    code = ("const vm=require('vm'),fs=require('fs');const ctx={console,isSim:()=>false,go:()=>{},store:{},document:{},setTimeout};vm.createContext(ctx);"
+            "vm.runInContext(fs.readFileSync(process.argv[1],'utf8')+';this.__o={h:PAGE_HEADS.backtest,n:AI_NOTES.backtest};',ctx);"
+            "process.stdout.write(JSON.stringify(ctx.__o));")
+    r = subprocess.run([NODE, "-e", code, str(STATIC / "x_ui.js")], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert r.returncode == 0, r.stderr
+    o = json.loads(r.stdout)
+    title, purpose = o["h"]
+    note = o["n"]
     assert title == "历史回测" and len(purpose) <= 25
-    assert out["page"]["head"] == out["head"] and out["page"]["note"] == out["note"]   # x_ui.js 还没有 backtest 条目时用本模块的文案
     for w in ("准确率", "保证", "自动审批", "100%", "填报", "缺报", "产值", "数据审核"):
-        assert w not in purpose + out["note"], w
-    assert "不调用 AI" in out["note"]
-    # page-head / ai-note 不写 page="backtest"：键还没进 x_ui.js 的文案表（T-07 之后再加），不能让 test_pagehead 的键检查失败
+        assert w not in purpose + note, w
+    assert "不调用 AI" in note
     js = read("x_backtest.js")
-    assert not re.search(r'<(?:page-head|ai-note)\b[^>]*\bpage=', js)
+    assert '<page-head page="backtest">' in js and '<ai-note page="backtest">' in js
+    assert "BT_HEAD" not in js and "BT_NOTE" not in js and "PAGE_HEADS" not in js.split("*/", 1)[1]   # 不再有后备文案
+    assert "演示日" in read("x_ui.js")                                                     # T-07 的演示日标识原样保留
 
 
 # ----------------------------------------------------------------------------- 明细、敏感性表、采用阈值、Word
@@ -372,6 +387,11 @@ def test_sensitivity_grid_and_adopt_only_for_eng_sup(ui):
     assert s["adoptPost"] == ["POST", f"/api/backtest/{v['id']}/adopt", {"red_slip_days": 2, "tolerance_days": 3}]
     assert s["emitted"] == "adopted" and s["selAfter"] is None
     assert s["readonlySel"] is None                               # 非工程主管点格子不会出现采用面板
+    assert s["isReal"] is True
+    t = out["sensTest"]                                           # leader 决定：测试数据不能用于调整线上预警
+    assert t == {"isReal": False, "sel": [2, 3], "posted": False}
+    js = read("x_backtest.js")
+    assert ':disabled="busy || same || !isReal"' in js and "测试数据不能用于调整线上预警" in js
     js = read("x_backtest.js")
     assert "/docx" in js and "导出 Word" in js                    # AC-2.4 下载入口
     assert "prompt(" not in js and "confirm(" not in js           # 采用阈值就地确认，不弹对话框
@@ -428,6 +448,26 @@ def test_page_load_prefers_real_then_test_and_role_handling(ui):
     adm = p["admin"]
     assert adm["canRun"] is False and adm["canAdopt"] is False and adm["action"] is None and adm["clicks"] == 0 and "工程主管" in adm["reason"]
     assert "工程主管" in p["pm"]["err"] and p["pm"]["v"] is None
+
+
+def test_adopt_rejected_for_test_source(env):
+    """leader 决定（10-08）：仿真/测试数据的回测不能用于调整线上预警，采用阈值返回 409，项目设置与审计都不动。"""
+    from contextlib import closing
+
+    from app import db as dbmod
+    from app.services import progress as prog
+    _add_user(env, "eng", "eng_sup")
+    eng = login("eng")
+    t = eng.post("/api/backtest/run", files=_files([_period(k) for k in range(4)]), data={"source": "test"}).json()
+    r = eng.post(f"/api/backtest/{t['id']}/adopt", json={"red_slip_days": 2, "tolerance_days": 3})
+    assert r.status_code == 409 and "测试数据不能用于调整线上预警" in r.json()["detail"]
+    with closing(dbmod.connect()) as conn:
+        assert prog.thresholds(conn, env["project_id"])["red_slip_days"] == prog.DEFAULT_THRESHOLDS["red_slip_days"]
+        assert conn.execute("SELECT adopted_at FROM backtests WHERE id=?", (t["id"],)).fetchone()["adopted_at"] is None
+        assert conn.execute("SELECT COUNT(*) n FROM audit WHERE action='backtest.adopt'").fetchone()["n"] == 0
+    assert login("pm").post(f"/api/backtest/{t['id']}/adopt", json={"red_slip_days": 2, "tolerance_days": 3}).status_code == 403   # 权限先于来源
+    real = eng.post("/api/backtest/run", files=_files([_period(k) for k in range(4)]), data={"source": "real"}).json()
+    assert eng.post(f"/api/backtest/{real['id']}/adopt", json={"red_slip_days": 2, "tolerance_days": 3}).status_code == 200
 
 
 def test_pm_and_leader_get_403_from_backtest_api(env):
