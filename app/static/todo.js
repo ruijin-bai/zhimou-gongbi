@@ -18,6 +18,13 @@ const fmtDue = (it) => (it.due ? it.due.slice(5) : "—");
 // 统一命名（只改显示文字，接口不变）：预警动作与预警页一致为“确认属实 / 误报”；待办里超期或红色的条数叫“紧急待办”（筛选与概览格同名），
 // 与简报、台账里的“超期隐患 / 高风险隐患”区分开——那是台账数，这里数的是待办条目（D-1）
 const URGENT_NAME = "紧急待办";
+// 整改提交被离线队列接管（T-09a 钩子返回 {queued:true}）时的就地提示
+const TODO_QUEUED = "已暂存，联网后自动提交复核";
+// 闭环后的一句（4.4 契约）：后端拼条目时拿得到闭环人才写“（某某确认）”，拿不到只写“已闭环”，不编造
+function todoClosedText(d) {
+  if (!d || d.status !== "resolved") return "";
+  return "已闭环" + (d.closed_by_name ? `（${d.closed_by_name}确认）` : "");
+}
 
 // 展开区：候选 → CandidateBox；整改待复核 → 前后照片与 AI 复核建议（文案由后端按 T-13 的 verify 口径给出，闭环前只写“AI 建议”）；来历 → AiTrace（表格行与卡片共用）
 const TodoBody = {
@@ -32,12 +39,15 @@ const TodoBody = {
       <div class="grow small" v-if="it.detail.verify_text"><b>{{ it.detail.verify_text }}</b>
         <span class="muted" v-if="it.detail.verify && it.detail.verify.reason && it.detail.verify_text.startsWith('AI 建议')">{{ it.detail.verify.reason }}</span>
         <div v-if="it.detail.photo_check" class="tiny tc-over">注意：{{ it.detail.photo_check }}</div>
+        <div v-if="todoClosedText(it.detail)" class="small"><b>{{ todoClosedText(it.detail) }}</b></div>
         <div v-if="it.detail.assignee" class="tiny muted">责任人 {{ it.detail.assignee }}</div>
         <button class="btn sm mt" type="button" v-if="it.detail.reverify" :disabled="busy" @click="reverify">{{ busy ? '提交中' : '重新让 AI 复核' }}</button></div></div>
     <ai-trace v-if="traceOpen" :t="trace" :err="terr"></ai-trace></div>`,
   data: () => ({ store, busy: false }),
   methods: {
-    // 只在 AI 复核失败、或卡在复核中超过 10 分钟时出现（后端按 reverify 接口同一条件给出）；人工随时可以直接闭环或退回
+    todoClosedText,
+    // 只在 AI 复核失败、或卡在复核中（running）超过 10 分钟时出现（后端按 reverify 接口同一条件给出）；人工随时可以直接闭环或退回。
+    // 停在 pending 超过 10 分钟的，后端文案改为“AI 复核未开始，可人工闭环或退回”，不给这个按钮（reverify 只对 running/failed 开放）
     async reverify() {
       this.busy = true;
       try { await POST(`/api/findings/${this.it.finding.id}/reverify`); toast("已重新提交 AI 复核"); this.$emit("changed"); }
@@ -62,6 +72,7 @@ const TodoItem = {
         <button class="btn ghost sm" v-if="it.trace" @click="toggleTrace">{{ traceOpen ? '收起来历' : '来历' }}</button>
         <button class="btn ghost sm" v-if="it.action_route && !primary" @click="todoGo(it.action_route)">详情</button>
         <button class="btn ghost sm" v-for="x in links" :key="x.route" @click="todoGo(x.route)">{{ x.label }}</button></div>
+      <div class="todo-note" v-if="note" role="status">{{ note }}<button class="btn sm" type="button" v-if="rej && canSafety" :disabled="busy" @click="asSafety">改作随手拍</button></div>
       <todo-body v-if="open || traceOpen" :it="it" :open="open" :trace-open="traceOpen" :trace="trace" :terr="terr" @changed="$emit('changed')"></todo-body></div></template>
     <template v-else>
     <tr :class="['todo-row', it.overdue ? 'over' : '']">
@@ -72,12 +83,15 @@ const TodoItem = {
       <td class="tc-act"><div class="tc-btns">
         <button class="btn primary sm" v-if="primary" :disabled="busy" @click="main">{{ busy ? '处理中' : it.action_label }}<template v-if="expandable"> {{ open ? '▴' : '▾' }}</template></button>
         <button v-for="(q, i) in it.quick" :key="i" :class="['btn', 'sm', q.primary && !primary ? 'primary' : '']" :disabled="busy" @click="runQuick(q)">{{ q.label }}</button></div>
+        <div class="todo-note" v-if="note" role="status">{{ note }}<button class="btn sm" type="button" v-if="rej && canSafety" :disabled="busy" @click="asSafety">改作随手拍</button></div>
         <div class="tc-links" v-if="it.trace || (it.action_route && !primary) || links.length"><a v-if="it.trace" @click="toggleTrace">{{ traceOpen ? '收起来历' : '来历' }}</a><a v-if="it.action_route && !primary" @click="todoGo(it.action_route)">详情</a><a v-for="x in links" :key="x.route" @click="todoGo(x.route)">{{ x.label }}</a></div></td></tr>
     <tr class="todo-xr" v-if="open || traceOpen"><td colspan="4"><todo-body :it="it" :open="open" :trace-open="traceOpen" :trace="trace" :terr="terr" @changed="$emit('changed')"></todo-body></td></tr></template>`,
-  data() { return { open: false, traceOpen: false, busy: false, trace: null, terr: "", store }; },
+  // note：就地提示（整改已暂存 / 照片被拒的原因）；rej：被拒的那张整改照片，可“改作随手拍”
+  data() { return { open: false, traceOpen: false, busy: false, trace: null, terr: "", store, note: "", rej: null }; },
   computed: {
     tone() { return TODO_TONE[this.it.tone] || ""; },
     links() { return this.it.links || []; },
+    canSafety() { return !!window.QUICK; },
     expandable() { return ["candidate", "review"].includes(this.it.inline); },
     // 有就地操作的条目：主按钮是“展开处理”或“拍整改照片”；没有就地操作的：主按钮直达处理页面
     primary() { return !!this.it.action_label && (["candidate", "rectify", "review"].includes(this.it.inline) || (!this.it.quick.length && !!this.it.action_route)); },
@@ -112,16 +126,28 @@ const TodoItem = {
         toast(q.done || "已完成"); this.$emit("changed");
       } catch (e) { toast(e.message, true); } finally { this.busy = false; }
     },
+    // 整改照片横拍竖拍都收（D4，显式传 allowPortrait）
     async rectify() {
-      const [file] = await takePhotos({ multi: false }); if (!file) return;
-      this.busy = true;
+      const [file] = await takePhotos({ multi: false, allowPortrait: true }); if (!file) return;
+      this.busy = true; this.note = ""; this.rej = null;
       try {
         const fd = new FormData(); fd.append("purpose", "rectify"); addPhotos(fd, [file]); const [m] = await POST("/api/media", fd);
         const r = await POST("/api/findings/" + this.it.finding.id + "/rectify", { media_id: m.id });
-        // 离线或信号差时（T-09a 的暂存钩子）先入队：提示已暂存，不刷新列表，联网后自动补交
-        if (r && r.queued) { toast("已暂存，联网后自动提交复核"); return; }
+        // 离线或信号差时（T-09a 的暂存钩子）先入队：就地提示已暂存，不刷新列表（断网刷新只会失败），补传成功后由 zb-quick-synced 刷新
+        if (r && r.queued) { this.note = TODO_QUEUED; toast(TODO_QUEUED); return; }
         toast("整改照片已提交，等待安全主管复核"); this.$emit("changed");
-      } catch (e) { toast(e.message, true); } finally { this.busy = false; }
+      } catch (e) {
+        // 拍摄时间早于派单超过 24 小时（422 photo_before_dispatch）：照片已存在服务器上但不挂这条整改；就地说明原因，可改作随手拍隐患上报
+        if (e.code === "photo_before_dispatch") { this.rej = { file }; this.note = e.message + (window.QUICK ? "。这张照片可以改作随手拍隐患上报" : ""); }
+        else toast(e.message, true);
+      } finally { this.busy = false; }
+    },
+    // 改作随手拍：交给 T-09a 的 window.QUICK.asSafety(file)，同一张照片按 purpose=safety 入队上传并识别
+    async asSafety() {
+      const f = this.rej && this.rej.file; if (!f || !window.QUICK) return;
+      this.busy = true;
+      try { if (await window.QUICK.asSafety(f)) { this.rej = null; this.note = "已改作随手拍，上传后 AI 识别隐患"; toast(this.note); } }
+      catch (e) { toast(e.message, true); } finally { this.busy = false; }
     },
   },
 };
@@ -307,7 +333,7 @@ const TodoConclusion = {
   },
 };
 
-// AI 今日要点：简报Agent 的前 3 条（只含进度、质量、安全）+ 催办/钉住的问数（扩展提供）+ 智能体今日处理一行
+// AI 今日要点：简报Agent 的前 3 条（只含进度、质量、安全）+ 催办/钉住的问数（扩展提供；项目经理只有钉住的问数）+ 智能体今日处理一行
 const TodoAttention = {
   props: { d: Object, home: String },
   emits: ["changed"],
@@ -319,7 +345,7 @@ const TodoAttention = {
       <div class="tiny muted attn-none" v-if="!items.length">{{ hidden ? '简报里的事项都已在左侧待办里。' : a.merged ? '简报要点已写在上方结论里。' : '简报里没有需要关注的事项。' }}</div>
       <div class="tiny muted mt" v-if="a.at">简报生成于 {{ fmtDT(a.at) }}</div></template>
     <div class="small muted" v-else-if="a.missing">今日简报还没有生成。简报只汇总进度、质量、安全，生成后取前 3 条显示在这里。</div>
-    <details class="attn-more mt" v-if="extra.length"><summary class="small">催办与钉住的问数 <span class="muted">{{ extra.length }}</span></summary>
+    <details class="attn-more mt" v-if="extra.length"><summary class="small">{{ moreTitle }} <span class="muted">{{ extra.length }}</span></summary>
       <div class="attn-item" v-for="(it, n) in extra" :key="n + it.title"><span :class="['lv-dot', it.level]"></span>
         <div class="grow small"><span class="chip">{{ it.agent }}</span> <b>{{ it.title }}</b><div class="tiny muted" v-if="it.basis">{{ it.basis }}</div>
           <div class="row wrap mt" v-if="it.actions && it.actions.length"><button v-for="(x, m) in it.actions" :key="m" :class="['btn', 'sm', m ? 'ghost' : '']" :disabled="busy" @click="act(x)">{{ x.label }}</button></div></div></div></details>
@@ -337,6 +363,8 @@ const TodoAttention = {
       return (this.a.items || []).filter((it) => { const c = codes(it.title + " " + it.detail); return !(c.length && c.some((x) => have.includes(x))); });
     },
     hidden() { return (this.a.items || []).length > this.items.length; },
+    // 项目经理不进催办台（D7、AC-6.7），这里只有钉住的问数；其他岗位照旧
+    moreTitle() { return this.d.role === "manager" ? "钉住的问数" : "催办与钉住的问数"; },
   },
   mounted() { this.loadExtra(); this.stop = watch(() => NUDGE.ver.n, () => this.loadExtra()); },
   unmounted() { if (this.stop) this.stop(); },
