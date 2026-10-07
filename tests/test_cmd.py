@@ -290,3 +290,22 @@ def test_project_isolation(env):
     other = login("eng")
     assert other.post(f"/api/meetings/{mid}/items", json={"idx": 0, "text": "越权"}).status_code == 400
     assert other.get(f"/api/meetings/review?meeting_id={mid}").status_code == 400
+
+
+def test_nudge_with_place_not_in_finding_text_still_matches(env):
+    """“1#墩泥浆池围挡”：隐患标题里没有部位号（部位在照片地点里）时，不因部位号缺失把明显匹配的事项判没。"""
+    _team(env)
+    a = _finding(env, "临边洞口：泥浆池周边未设置围挡及警示标识", assignee="tech2", due_days=-1)
+    _finding(env, "用电：配电箱无接地", assignee="tech1")
+    pm = login("pm")
+    c = pm.post("/api/cmd/parse", json={"text": "催一下李工，1#墩泥浆池围挡今天下班前必须整改完"}).json()["card"]
+    assert c["type"] == "nudge" and (c["finding_id"] == a or a in [x["id"] for x in c["finding_candidates"]])
+
+
+def test_nudge_person_with_unmatched_object_lists_their_items(env):
+    """点了人但事项描述没对上：列出这个人手上进行中的事项供点选，而不是“没找到对象”。"""
+    _team(env)
+    a = _finding(env, "临边防护：6#墩栏杆缺失", assignee="tech2", due_days=-1)
+    pm = login("pm")
+    c = pm.post("/api/cmd/parse", json={"text": "催一下李工，那个吊车的事抓紧"}).json()["card"]
+    assert c["type"] == "nudge" and a in [x["id"] for x in c["finding_candidates"]]

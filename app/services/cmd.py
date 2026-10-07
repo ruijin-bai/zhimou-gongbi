@@ -230,16 +230,20 @@ def find_findings(conn, project_id: int, hint: str, *, remove: list[str] | None 
     pool = all_(conn, "SELECT * FROM findings WHERE project_id=? AND status IN ('open','rectifying','rejected') AND confirmed_at IS NOT NULL ORDER BY id DESC LIMIT 400", (project_id,))
     h = _clean_hint(hint or "", remove or [])
     scored: list[tuple[float, dict]] = []
+    # 照片隐患的部位常在照片地点里（标题未必写部位号）：一并纳入匹配
+    mids = [f["ref_id"] for f in pool if f["ref_type"] == "media" and f["ref_id"]]
+    places = {r["id"]: r["geo_place"] or "" for r in all_(conn, f"SELECT id, geo_place FROM media WHERE id IN ({','.join('?' * len(mids))})", mids)} if mids else {}
     if len(h) >= 2:
         grams, locs = _bigrams(h), _LOC.findall(h)
         for f in pool:
-            hay = _haystack(f)
+            hay = _haystack(f) + " " + (places.get(f["ref_id"], "") if f["ref_type"] == "media" else "")
             s = sum(1 for g in grams if g in hay) / len(grams)
-            if locs and not all(x in hay for x in locs):
+            # 部位号不符才扣分；事项里根本没有部位信息时不扣（没写≠写错）
+            if locs and not all(x in hay for x in locs) and _LOC.findall(hay):
                 s *= 0.4
             if s >= min_score:
                 scored.append((s, f))
-    elif assignee_id:
+    if not scored and assignee_id:
         # 没说具体事项，只点了人（如“催一下李工”）：列出这个人手上进行中的事项
         mine = [f for f in pool if f["assignee_id"] == assignee_id]
         today = date.today().isoformat()
