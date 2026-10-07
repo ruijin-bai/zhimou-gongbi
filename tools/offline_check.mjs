@@ -13,10 +13,26 @@
 //   C6 迟到 5 天的记录在那一周的周确认页带“迟到补传 5 天”标签
 //   C7 页面已加载后断网，在应用内打开整改单（打开过的、没打开过的）和首页都不白屏，并提示“没有网络，显示本机暂存内容”
 // 只在一次性实例上写数据（C3 没有可整改的隐患时会造一条并派给该技术员；C6 打开周确认页会建本周草稿）。
+//
+// --sw：离线启动（T-10c，P0-1 AC-5 的自动化部分），只跑下面 S1～S7，不跑 C1～C7。要求安全上下文：http://localhost 或 https（serve --https）。
+//   https 时脚本取实例证书的公钥指纹，用 --ignore-certificate-errors-spki-list 让 Edge 信任它（不改系统证书）。
+//   断网 = 页面级 Network.emulateNetworkConditions（navigator.onLine、offline/online 事件）+ 浏览器级 Fetch 拦截本实例的全部请求并按断网失败
+//         （页面级仿真管不到 Service Worker 自己发的请求；这样 SW 取网络必失败，只能用缓存）。
+//   S1 在线打开：SW 接管页面；缓存里有首页外壳、没有 /api；本机身份缓存（zb_me_offline）不含账号名、邮箱、令牌
+//   S2 断网冷启动首页：页面来自 SW 缓存（不是浏览器断网页），进入离线模式，页头提示，随手记（说一句、拍一张、打字）都在
+//   S3 离线打字记一条、说一句、拍一张：都进本机暂存，随手记列表和暂存条里显示待上传
+//   S4 恢复网络：自动补传，服务器上各有 1 条（录音可以还在转写），退出离线模式、页头提示消失
+//   S5 退出登录后本机身份缓存清掉；再断网冷启动只到登录页
+//   S6 管理岗（项目经理）登录过后断网冷启动：不白屏，有页头提示
+//   S7 分包安全员登录过后断网冷启动：首页取不到数据，但随手拍照常可用，拍一张进本机暂存
+//   --shots 目录：S2、S3、S6、S7 各存一张手机尺寸截图（离线界面核对用）
 import { spawn, spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import tls from "node:tls";
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 && argv[i + 1] !== undefined && !argv[i + 1].startsWith("--") ? argv[i + 1] : d; };
@@ -34,9 +50,27 @@ const USER = opt("--user", "sim_zhao");
 const STUB = argv.includes("--stub");
 const ONLY = opt("--only", "") ? opt("--only", "").split(",").map((s) => s.trim().toUpperCase()) : null;
 const OUT = opt("--out", "");
+const SW = argv.includes("--sw");
+const SHOTS = opt("--shots", "");
 const EDGE = opt("--edge", process.env.EDGE_PATH || "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const OFFLINE_TIP = "没有网络，显示本机暂存内容";
+const OFFLINE_MODE_TIP = "离线模式：记录会先存在本机，联网后自动上传";
+if (SW && BASE_URL.protocol !== "https:" && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(BASE_URL.hostname)) die("--sw 需要安全上下文：用 https（serve --https）或 http://localhost");
+
+// https 一次性实例的证书由本机根证书签发，node 与 Edge 都不认：node 只对 --base 这一个地址关掉校验；Edge 按公钥指纹单独信任这张证书
+let SPKI = "";
+if (BASE_URL.protocol === "https:") {
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  const host = BASE_URL.hostname.replace(/^\[|\]$/g, "");
+  SPKI = await new Promise((res) => {
+    const s = tls.connect({ host, port: +PORT, servername: net.isIP(host) ? undefined : host, rejectUnauthorized: false }, () => {
+      const c = s.getPeerCertificate(); s.end();
+      try { res(crypto.createHash("sha256").update(new crypto.X509Certificate(c.raw).publicKey.export({ type: "spki", format: "der" })).digest("base64")); } catch (_) { res(""); }
+    });
+    s.on("error", () => res(""));
+  });
+}
 
 // ---------------------------------------------------------------------------- 页面里的接口桩（--stub）
 const STUB_SRC = `(() => {
@@ -76,6 +110,8 @@ try { accounts = await (await fetch(BASE + "/api/dev/accounts")).json(); } catch
 if (!Array.isArray(accounts) || !accounts.length) die("取不到开发态账号：一次性实例要设 ZB_DEV_LOGIN=1");
 const tech = accounts.find((a) => a.username === USER) || accounts.find((a) => a.role === "tech");
 const sup = accounts.find((a) => a.username === "sim_safety") || accounts.find((a) => a.role === "safety_sup");
+const mgr = accounts.find((a) => a.role === "manager") || accounts.find((a) => a.role === "leader");
+const subSafety = accounts.find((a) => a.role === "sub_safety");
 if (!tech) die(`找不到技术员账号 ${USER}`);
 // CDP 端口已有浏览器在听（多半是上次没关掉的）：不接管它，免得用上别人的页面和本机暂存
 const cdpBusy = async (host) => { try { await fetch(`http://${host}:${CDP}/json/version`, { signal: AbortSignal.timeout(1500) }); return true; } catch (_) { return false; } };
@@ -83,14 +119,15 @@ if (await cdpBusy("127.0.0.1") || await cdpBusy("[::1]")) die(`CDP 端口 ${CDP}
 const udd = fs.mkdtempSync(path.join(os.tmpdir(), "zb_offline_check_"));
 
 const edge = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${CDP}`, `--user-data-dir=${udd}`, "--no-first-run", "--no-default-browser-check", "--disable-gpu",
-  "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "about:blank"], { stdio: "ignore" });
+  "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", ...(SPKI ? [`--ignore-certificate-errors-spki-list=${SPKI}`] : []), "about:blank"], { stdio: "ignore" });
 edge.on("error", () => { /* 启动失败由下面等不到页面来报 */ });
 // 浏览器级连接：取真正的浏览器进程号（Windows 上 spawn 出来的 msedge.exe 只是启动器，会马上退出），收尾时用它关浏览器
 let bws = null, browserPid = 0, bseq = 100000, ws = null;
-const bcmd = (method, params = {}) => new Promise((res, rej) => {
+const blocked = [];
+const bcmd = (method, params = {}, sessionId = "") => new Promise((res, rej) => {  // sessionId：发给浏览器下挂着的某个目标（如 Service Worker）
   if (!bws) return rej(new Error("没有浏览器连接"));
   const id = ++bseq, h = (e) => { const m = JSON.parse(e.data); if (m.id !== id) return; bws.removeEventListener("message", h); if (m.error) rej(new Error(m.error.message)); else res(m.result); };
-  bws.addEventListener("message", h); bws.send(JSON.stringify({ id, method, params }));
+  bws.addEventListener("message", h); bws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
 });
 const cdpUp = async () => { try { await fetch(`http://127.0.0.1:${CDP}/json/version`, { signal: AbortSignal.timeout(800) }); return true; } catch (_) { return false; } };
 // 收尾：先让浏览器自己关（Browser.close），等 CDP 端口不再响应；关不掉再结束浏览器进程树；最后删临时用户目录
@@ -117,6 +154,13 @@ try {
   bws = new WebSocket((await (await fetch(`http://127.0.0.1:${CDP}/json/version`)).json()).webSocketDebuggerUrl);
   await new Promise((r, j) => { bws.addEventListener("open", r); bws.addEventListener("error", j); });
   browserPid = ((await bcmd("SystemInfo.getProcessInfo")).processInfo.find((x) => x.type === "browser") || {}).id || 0;
+  // --sw 的断网：浏览器级拦截到的本实例请求（含 Service Worker 发出的）一律按断网失败，记下拦了哪些
+  bws.addEventListener("message", (e) => {
+    const m = JSON.parse(e.data);
+    if (m.method !== "Fetch.requestPaused") return;
+    blocked.push(m.params.request.url.replace(BASE, ""));
+    bcmd("Fetch.failRequest", { requestId: m.params.requestId, errorReason: "InternetDisconnected" }).catch(() => {});
+  });
 } catch (_) { /* 收尾时退回按端口与启动进程号处理 */ }
 ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((r, j) => { ws.addEventListener("open", r); ws.addEventListener("error", j); });
@@ -354,19 +398,194 @@ const CASES = [
     } finally { await setOffline(false); }
   }],
 ];
-const ORDER = ["C1", "C2", "C4", "C5", "C3", "C7", "C6"];  // C2 接着 C1 的录音；C7 用 C3 打开过的整改单
+
+// ---------------------------------------------------------------------------- --sw：离线启动（T-10c）
+// 断网 / 恢复：页面级仿真 + 本实例 Service Worker 目标上的同样仿真（浏览器级 Fetch 拦截管不到 SW 自己发的请求）+ 浏览器级拦截兜底。
+// 找不到 SW 或没有浏览器级连接就直接报错，不假装断了网
+const swSessions = new Map();
+async function swAttach() {
+  const { targetInfos } = await bcmd("Target.getTargets");
+  for (const t of targetInfos.filter((x) => x.type === "service_worker" && x.url.startsWith(BASE))) {
+    if (swSessions.has(t.targetId)) continue;
+    const { sessionId } = await bcmd("Target.attachToTarget", { targetId: t.targetId, flatten: true });
+    await bcmd("Network.enable", {}, sessionId).catch(() => {});
+    swSessions.set(t.targetId, sessionId);
+  }
+  return [...swSessions.values()];
+}
+async function setNet(off) {
+  if (!bws) throw new Error("没有浏览器级 CDP 连接，无法让 Service Worker 断网");
+  const sws = await swAttach();
+  if (off && !sws.length) throw new Error("找不到本实例的 Service Worker（没注册上？）");
+  for (const sid of sws) await bcmd("Network.emulateNetworkConditions", { offline: off, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }, sid).catch(() => {});
+  if (off) { blocked.length = 0; await bcmd("Fetch.enable", { patterns: [{ urlPattern: BASE + "/*" }] }); }
+  else await bcmd("Fetch.disable");
+  await setOffline(off);
+}
+// 整页重新打开（冷启动）：记下文档响应来自哪里（fromServiceWorker、SW 的来源 cache-storage / network）
+async function coldOpen(hash, ready, ms = 25000) {
+  let doc = null;
+  const h = (m) => {
+    if (m.method !== "Network.responseReceived" || m.params.type !== "Document" || !m.params.response.url.startsWith(BASE)) return;
+    const r = m.params.response;
+    doc = { status: r.status, fromServiceWorker: !!r.fromServiceWorker, source: r.serviceWorkerResponseSource || "" };
+  };
+  listeners.add(h);
+  try {
+    const nav = await cmd("Page.navigate", { url: BASE + "/?oc=" + Date.now() + hash });
+    const ok = nav.errorText ? null : await waitFor(ready, ms);
+    await sleep(300);
+    return { ok: !!ok, doc, nav_error: nav.errorText || "" };
+  } finally { listeners.delete(h); }
+}
+// 以某个账号在页面里登录（开发态快捷登录），再整页打开首页
+async function loginAs(acc, ready) {
+  await ev(`fetch("/api/dev/login", { method: "POST", headers: { "x-zb": "1", "content-type": "application/json" }, body: JSON.stringify({ user_id: ${acc.id} }) }).then((r) => r.status)`);
+  await ev(`localStorage.setItem("zb_dev_user", "${acc.id}"); sessionStorage.removeItem("zb_no_auto"); 1`);
+  return coldOpen("", `typeof store !== "undefined" && store.me && store.me.user.id === ${acc.id} && !store.offline && ${ready}`);
+}
+const meCache = () => ev(`localStorage.getItem(${JSON.stringify("zb_me_offline")})`);
+const offlineState = () => ev(`(() => { const m = (document.querySelector("main") || document.body).innerText || ""; return { offline: typeof store !== "undefined" && !!store.offline,
+  banner: m.replace(/\\s+/g, "").includes(${JSON.stringify(OFFLINE_MODE_TIP)}), chars: m.trim().length, head: m.trim().slice(0, 160) }; })()`);
+async function shot(name) {
+  if (!SHOTS) return "";
+  fs.mkdirSync(SHOTS, { recursive: true });
+  const f = path.join(SHOTS, name + ".jpg");
+  fs.writeFileSync(f, Buffer.from((await cmd("Page.captureScreenshot", { format: "jpeg", quality: 80 })).data, "base64"));
+  return f;
+}
+const FAKE_PHOTO = `(async () => { const blob = await ${PHOTO_JS}; const f = new File([blob], "sw.jpg", { type: "image/jpeg", lastModified: Date.now() });
+  f.takenAt = wmIso(serverNow()); f.geo = null; f.place = ""; window.takePhotosToUpload = async () => ({ files: [f], scan: 0 }); return 1; })()`;
+
+const SW_CASES = [
+  ["S1", "在线打开：SW 接管页面，缓存有首页外壳、没有 /api，本机身份缓存只有显示字段", async () => {
+    const ctl = await waitFor(`!!(navigator.serviceWorker && navigator.serviceWorker.controller)`, 20000);
+    // 等安装时的预缓存写完（首页 + 页面引用的全部静态资源）
+    const keys = await waitFor(`(async () => { const out = []; for (const n of await caches.keys()) { const c = await caches.open(n); for (const r of await c.keys()) out.push(r.url.replace(location.origin, "")); }
+      return out.includes("/") && out.some((u) => u.startsWith("/static/core.js")) && out.some((u) => u.startsWith("/static/main.js")) ? out : null; })()`, 20000, 500) || [];
+    const raw = await meCache(), me = raw ? JSON.parse(raw) : null;
+    const leak = ["username", "email", "token", "password", tech.username].filter((s) => raw && raw.includes(s));
+    state.baseline = (await serverNotes()).map((n) => n.id);
+    return { ok: !!ctl && keys.length > 0 && !keys.some((u) => u.startsWith("/api")) && !!me && me.user.id === tech.id && !leak.length,
+      detail: { controlled: !!ctl, cached: keys.length, api_cached: keys.filter((u) => u.startsWith("/api")), me_keys: me ? Object.keys(me) : null, user_keys: me ? Object.keys(me.user) : null, leak } };
+  }],
+  ["S2", "断网冷启动首页：来自 SW 缓存，离线模式，页头提示，随手记可用", async () => {
+    await setNet(true);
+    const r = await coldOpen("#/home", `typeof store !== "undefined" && store.offline && !!document.querySelector(".cap-card")`);
+    const ui = await ev(`(() => { const c = document.querySelector(".cap-card"); return !c ? null : { voice: !!c.querySelector(".voice.big button.mic"), photo: !!c.querySelector(".cap-photo") && !c.querySelector(".cap-photo").disabled,
+      input: !!document.getElementById("todo-focus-note") }; })()`);
+    const st = await offlineState();
+    await shot("S2_tech_offline_home");
+    const fromCache = !!r.doc && r.doc.fromServiceWorker && r.doc.source === "cache-storage";  // SW 取网络失败，页面外壳来自 SW 缓存
+    return { ok: r.ok && fromCache && st.offline && st.banner && !!ui && ui.voice && ui.photo && ui.input,
+      detail: { ...r, from_cache: fromCache, page_blocked: blocked.slice(0, 8), ui, state: st } };
+  }],
+  ["S3", "离线打字、说一句、拍一张：都进本机暂存，列表显示待上传", async () => {
+    const text = "离线检查S3 " + Date.now();
+    state.s3text = text;
+    const before = await idb();
+    await ev(`(() => { const i = document.getElementById("todo-focus-note"); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event("input")); return 1; })()`);
+    await sleep(250);
+    await clickText(".cap-text button", "记");
+    const typed = await waitFor(`qrun("q", "readonly", (s) => s.getAll()).then((rs) => rs.some((r) => r.kind === "note" && r.body.text === ${JSON.stringify(text)}))`, 8000);
+    const voice = await ev(`(async () => {
+      const b = document.querySelector(".cap-hero .voice.big button.mic"); if (!b) return { err: "找不到“说一句”按钮" };
+      b.click(); await new Promise((x) => setTimeout(x, 1800));
+      if (!b.classList.contains("on")) return { err: "没有开始录音：" + (store.toast ? store.toast.msg : "麦克风不可用") };
+      const t0 = performance.now(); b.click();
+      while (performance.now() - t0 < 5000) { if (document.querySelector(".cap-card").innerText.includes("已记下，待上传")) return { ms: Math.round(performance.now() - t0) }; await new Promise((x) => setTimeout(x, 50)); }
+      return { err: "5 秒内没有出现“已记下，待上传”" };
+    })()`);
+    await ev(FAKE_PHOTO);
+    await ev(`document.querySelector(".cap-card .cap-photo").click(), 1`);
+    const photo = await waitFor(`qrun("q", "readonly", (s) => s.getAll()).then((rs) => rs.some((r) => r.kind === "media") && rs.some((r) => r.kind === "note" && (r.body.media_ids || []).length))`, 10000);
+    const after = await idb();
+    const ui = await ev(`(() => { const c = document.querySelector(".cap-card"), bar = document.querySelector(".qbar");
+      return { rows: [...c.querySelectorAll(".tnote")].filter((x) => x.innerText.includes("待上传")).length, typed_row: [...c.querySelectorAll(".tnote")].some((x) => x.innerText.includes(${JSON.stringify(text)})),
+               bar: bar ? bar.innerText.trim() : "" }; })()`);
+    await shot("S3_tech_offline_queued");
+    const kinds = (rs) => rs.reduce((o, r) => ((o[r.kind] = (o[r.kind] || 0) + 1), o), {});
+    return { ok: !!typed && !voice.err && !!photo && ui.typed_row && ui.rows >= 3 && ui.bar.includes("待上传"),
+      detail: { before: kinds(before), after: kinds(after), voice, ui, still_offline: (await offlineState()).offline } };
+  }],
+  ["S4", "恢复网络：自动补传，服务器上各有 1 条，退出离线模式", async () => {
+    await setNet(false);
+    const t0 = Date.now();
+    const gone = await waitFor(`qrun("q", "readonly", (s) => s.getAll()).then((rs) => rs.length === 0)`, 60000, 500);
+    const left = gone ? [] : await idb();
+    let notes = [], vp = [];
+    for (let k = 0; k < 20; k++) {  // 录音在服务器后台转写：转完是一条随手记，没转完在转写清单里
+      notes = (await serverNotes()).filter((n) => !(state.baseline || []).includes(n.id));
+      vp = await apiGet("/api/quick/voice-pending").catch(() => []);
+      if (notes.some((n) => n.source === "voice") || (Array.isArray(vp) && vp.length)) break;
+      await sleep(1000);
+    }
+    const typed = notes.filter((n) => n.text === state.s3text).length;
+    const photo = notes.filter((n) => n.source === "photo" && (n.media || []).length).length;
+    const voice = notes.filter((n) => n.source === "voice").length + (Array.isArray(vp) ? vp.length : 0);
+    const st = await waitFor(`!store.offline && !(document.querySelector("main") || document.body).innerText.replace(/\\s+/g, "").includes(${JSON.stringify(OFFLINE_MODE_TIP)})`, 20000);
+    return { ok: !!gone && typed === 1 && photo === 1 && voice === 1 && !!st,
+      detail: { synced_in_ms: gone ? Date.now() - t0 : null, queue_left: left, server: { typed, photo, voice, voice_pending: Array.isArray(vp) ? vp.map((v) => v.status) : vp }, left_offline_mode: !!st } };
+  }],
+  ["S5", "退出登录清掉本机身份；再断网冷启动只到登录页", async () => {
+    const had = !!(await meCache());
+    await clickText("a", "退出登录");
+    const cleared = await waitFor(`localStorage.getItem("zb_me_offline") === null && !store.me`, 10000);
+    await setNet(true);
+    try {
+      const r = await coldOpen("", `typeof store !== "undefined" && !store.me && !!document.querySelector("form.login")`);
+      const st = await offlineState();
+      return { ok: had && !!cleared && r.ok && !!r.doc && r.doc.source === "cache-storage" && !st.offline, detail: { had_cache: had, cleared: !!cleared, ...r, state: st } };
+    } finally { await setNet(false); }
+  }],
+  ["S6", "项目经理登录过后断网冷启动：不白屏，有页头提示", async () => {
+    if (!mgr) return { ok: false, detail: { err: "没有项目经理/领导账号" } };
+    const on = await loginAs(mgr, `(document.querySelector("main") || document.body).innerText.trim().length > 20`);
+    if (!on.ok) return { ok: false, detail: { err: "在线登录后首页没打开", ...on } };
+    await setNet(true);
+    try {
+      const r = await coldOpen("", `typeof store !== "undefined" && store.offline && !!document.querySelector("main")`);
+      await sleep(3000);  // 等各块接口失败、出错态落定
+      const st = await offlineState();
+      await shot("S6_manager_offline");
+      return { ok: r.ok && !!r.doc && r.doc.source === "cache-storage" && st.banner && st.chars > 20 && !st.head.includes("页面不存在"), detail: { role: mgr.role, ...r, state: st } };
+    } finally { await setNet(false); }
+  }],
+  ["S7", "分包安全员登录过后断网冷启动：随手拍照常可用，拍一张进本机暂存", async () => {
+    if (!subSafety) return { ok: false, detail: { err: "没有分包安全员账号" } };
+    const on = await loginAs(subSafety, `!!document.querySelector("#todo-focus-snap")`);
+    if (!on.ok) return { ok: false, detail: { err: "在线登录后首页没打开", ...on } };
+    await setNet(true);
+    try {
+      const r = await coldOpen("#/shome", `typeof store !== "undefined" && store.offline && !!document.querySelector("#todo-focus-snap")`);
+      const st = await offlineState();
+      const snaps = await ev(`document.querySelectorAll("#todo-focus-snap").length`);
+      await shot("S7_sub_safety_offline");
+      await ev(FAKE_PHOTO);
+      await ev(`document.querySelector("#todo-focus-snap").click(), 1`);
+      const queued = await waitFor(`qrun("q", "readonly", (s) => s.getAll()).then((rs) => rs.some((r) => r.kind === "media" && r.purpose === "safety"))`, 10000);
+      return { ok: r.ok && !!r.doc && r.doc.source === "cache-storage" && st.banner && snaps === 1 && !!queued, detail: { ...r, state: st, snap_buttons: snaps, queued: !!queued } };
+    } finally {
+      await setNet(false);
+      await waitFor(`qrun("q", "readonly", (s) => s.getAll()).then((rs) => rs.length === 0)`, 40000, 500);  // 补传掉，不留在一次性浏览器里
+    }
+  }],
+];
+
+const ALL = [...CASES, ...SW_CASES];
+const ORDER = SW ? ["S1", "S2", "S3", "S4", "S5", "S6", "S7"] : ["C1", "C2", "C4", "C5", "C3", "C7", "C6"];  // C2 接着 C1 的录音；C7 用 C3 打开过的整改单；S 按链路顺序
 const results = {};
 for (const id of ORDER) {
-  const [, name, fn] = CASES.find((c) => c[0] === id);
+  const [, name, fn] = ALL.find((c) => c[0] === id);
   if (ONLY && !ONLY.includes(id)) continue;
   const t0 = Date.now(), errs0 = pageErrors.length;
   let r;
-  try { r = await fn(); } catch (e) { r = { ok: false, detail: { err: e.message } }; await setOffline(false).catch(() => {}); }
+  try { r = await fn(); } catch (e) { r = { ok: false, detail: { err: e.message } }; await (SW ? setNet(false) : setOffline(false)).catch(() => {}); }
   results[id] = { id, name, ok: !!r.ok, ms: Date.now() - t0, detail: r.detail, page_errors: pageErrors.slice(errs0, errs0 + 5) };
   process.stderr.write(`${id} ${r.ok ? "通过" : "失败"}  ${name}\n`);
 }
-const cases = CASES.map((c) => results[c[0]]).filter(Boolean);
-const out = { base: BASE, user: tech.username, stub: STUB, at: new Date().toISOString(), ok: cases.length > 0 && cases.every((c) => c.ok), cases };
+const cases = ALL.map((c) => results[c[0]]).filter(Boolean);
+const out = { base: BASE, user: tech.username, stub: STUB, sw: SW, at: new Date().toISOString(), ok: cases.length > 0 && cases.every((c) => c.ok), cases };
 const json = JSON.stringify(out, null, 1);
 if (OUT) fs.writeFileSync(OUT, json);
 process.stdout.write(json + "\n");
