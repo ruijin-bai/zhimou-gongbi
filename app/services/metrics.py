@@ -11,6 +11,7 @@ from ..db import all_, loads, one
 from ..roles import hides_fill_rate
 from . import progress as progress_svc
 from . import ai_trace
+from . import backtest as backtest_svc
 
 MIN_SAMPLES = 3
 MIN_ADOPT = 5   # AI 产出被人处置/调用的样本少于此数，不显示比例（界面写“样本不足”）
@@ -83,7 +84,6 @@ def summary(conn, project_id: int, role: str = "") -> dict:
                  (project_id, progress_svc.GAP_RULE))
     gap_hist = one(conn, "SELECT COUNT(*) n FROM alerts WHERE project_id=? AND rule=?", (project_id, progress_svc.GAP_RULE))["n"]
     gap_now = len(progress_svc.data_gaps(conn, project_id)) if one(conn, "SELECT 1 FROM p6_imports WHERE project_id=? AND is_current=1", (project_id,)) else None
-    backtest = one(conn, "SELECT data_json, created_at FROM events WHERE project_id=? AND kind='backtest' ORDER BY id DESC LIMIT 1", (project_id,))
     out = {
         "daily_log": daily,
         "reports": {"count": len(reports), "gen_seconds": _stats([r["gen_seconds"] for r in reports])},
@@ -94,7 +94,8 @@ def summary(conn, project_id: int, role: str = "") -> dict:
         "alerts": {"total": alerts["n"], "confirmed": alerts["c"] or 0, "false_alarm": alerts["f"] or 0,
                    "feedback_precision": round(alerts["c"] / (alerts["c"] + alerts["f"]), 4) if (alerts["c"] or 0) + (alerts["f"] or 0) else None,
                    "data_gaps_now": gap_now, "data_gaps_history": gap_hist, "gap_note": progress_svc.GAP_NOTE},
-        "backtest": {**loads(backtest["data_json"], {}), "at": backtest["created_at"]} if backtest else None,
+        # 只引用来源为“真实项目数据”的最新一次回测；仿真/测试数据的回测不计入应用成效
+        "backtest": _safe(lambda: backtest_svc.metrics_brief(conn, project_id)) or _legacy_backtest(conn, project_id),
         "ai_adoption": ai_adoption(conn, project_id, cfg, ratios),
         "definitions": {
             "日报编制耗时": "从开始编写到提交的页面活跃时长（页面在后台时不计），单位分钟，取中位数",
@@ -105,12 +106,20 @@ def summary(conn, project_id: int, role: str = "") -> dict:
             "草稿采纳率": "修改率≤0.3的日志占比",
             "预警反馈命中率": "确认属实/(确认属实+误报)，只统计进度滞后、应开未开、日报风险信号类预警",
             "数据缺口": "已开工关键作业连续多日没有日报进度，说明“没报/证据不足”而非“实际落后”；" + progress_svc.GAP_NOTE + "，回测混淆矩阵也不含缺口，仅单列数量",
+            "历史回测": "只引用数据来源为“真实项目数据”的最新一次回测，主指标为命中率 TP/(TP+FP)；仿真/测试数据的回测不计入应用成效",
         },
     }
     if hides_fill_rate(role):  # 项目经理口径：不出现按时确认率（统计口径不变，只是不返回）
         out["daily_log"].pop("on_time_rate", None)
         out["definitions"].pop("当日提交率", None)
     return out
+
+
+def _legacy_backtest(conn, project_id: int) -> dict | None:
+    """过渡：旧接口 /api/p6/backtest 在收口前仍写 events(kind='backtest')，且没有来源标识。
+    T-04a 第二步（旧接口改写 backtests 表）合入时删除本函数，应用成效只认 backtests 表里的真实记录。"""
+    ev = one(conn, "SELECT data_json, created_at FROM events WHERE project_id=? AND kind='backtest' ORDER BY id DESC LIMIT 1", (project_id,))
+    return {**loads(ev["data_json"], {}), "at": ev["created_at"], "legacy": True} if ev else None
 
 
 # ----------------------------------------------------------------------------- AI 产出被人采纳情况（按智能体）

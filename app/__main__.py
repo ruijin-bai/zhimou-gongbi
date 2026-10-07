@@ -43,10 +43,11 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("check", help="检查交融大模型连通性（文本 + 多模态各一次，使用合成图片）")
 
-    p_bt = sub.add_parser("backtest", help="用多期 P6 .xer 更新文件回测关键路径预警")
+    p_bt = sub.add_parser("backtest", help="用多期 P6 .xer 更新文件离线回测进度预警（不写库、不调用 AI）")
     p_bt.add_argument("files", nargs="+")
-    p_bt.add_argument("--tolerance", type=float, default=0.0)
-    p_bt.add_argument("--rows", action="store_true", help="输出逐条样本")
+    p_bt.add_argument("--tolerance", type=float, default=0.0, help="判定“确实延误”的容差天数")
+    p_bt.add_argument("--exclude", default="", help="剔除的期次（数据日期，逗号分隔），如疑似大范围重排的期次")
+    p_bt.add_argument("--rows", action="store_true", help="输出逐条样本与误报/漏报作业的各期原始值")
 
     args = parser.parse_args(argv)
 
@@ -98,17 +99,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "backtest":
         from pathlib import Path
 
-        from .services import p6, progress
-        snaps = []
-        for f in args.files:
-            meta, acts, rels = p6.activities_from_xer(p6.decode(Path(f).read_bytes()))
-            if not meta.get("data_date"):
-                print(f"{f}: 未读取到数据日期", file=sys.stderr)
-                return 2
-            snaps.append((meta, acts, rels))
-        res = progress.backtest(snaps, tolerance_days=args.tolerance)
+        from .services import backtest as bt
+        try:
+            snaps = bt.parse_files([(Path(f).name, Path(f).read_bytes()) for f in args.files])
+            res = bt.run(snaps, tolerance_days=args.tolerance, exclude=bt.parse_exclude(args.exclude))
+        except bt.BacktestError as exc:
+            print(exc.msg, file=sys.stderr)
+            return 2
         if not args.rows:
-            res.pop("rows")
+            for k in ("rows", "gap_rows", "history"):
+                res.pop(k)
+            res["lead_time"].pop("items")
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0
 
