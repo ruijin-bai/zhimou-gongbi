@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from .. import roles as R
 from ..db import all_, audit, insert, loads, now_iso, one, tx
@@ -173,12 +173,41 @@ def _verify_text(f: dict) -> str:
     return v.get("reason") or ""
 
 
+PENDING_STALE_TEXT = "AI 复核未开始，可人工闭环或退回"
+
+
+def pending_stale(f: dict, now: datetime | None = None) -> bool:
+    """整改已提交、AI 复核还停在 pending（后台任务没跑起来，如进程重启）超过 10 分钟（T-16）。
+    pending 没有开始时间：按整改提交时写入的 updated_at 算（其后别的改动会把它推后，只会更晚判为“未开始”，不会提前）；时间读不出来时不判。"""
+    v = f.get("verify") or {}
+    if f.get("status") != "rectifying" or v.get("state") != "pending":
+        return False
+    try:
+        t = datetime.fromisoformat(str(f.get("updated_at") or ""))
+    except ValueError:
+        return False
+    t = t if t.tzinfo else t.astimezone()
+    return (now or datetime.now().astimezone()) - t >= timedelta(minutes=site_agents.VERIFY_STALE_MIN)
+
+
 def verify_text(f: dict) -> tuple[str, bool]:
     """整改复核文案（N-2）：沿用 T-13 的 site_agents.verify_label 口径——AI 判断只写成建议，隐患闭环前不出现“已消除”这类肯定说法。
-    返回（文案, 是否可“重新让 AI 复核”）：与 /api/findings/{id}/reverify 同一条件，只在 AI 复核失败或卡在复核中超过 10 分钟时。"""
+    返回（文案, 是否可“重新让 AI 复核”）：与 /api/findings/{id}/reverify 同一条件，只在 AI 复核失败或卡在复核中超过 10 分钟时。
+    pending 超过 10 分钟不再写“AI 复核中”，改写“AI 复核未开始，可人工闭环或退回”；后端“重新让 AI 复核”规则不变，仍不开放（T-16）。"""
     v = f.get("verify") or {}
-    text = site_agents.verify_label(v, f.get("status")) or "待人工复核"
+    text = PENDING_STALE_TEXT if pending_stale(f) else site_agents.verify_label(v, f.get("status")) or "待人工复核"
     return text, f.get("status") == "rectifying" and (v.get("state") == "failed" or site_agents.verify_stale(v))
+
+
+def closed_by_name(c: Ctx, f: dict) -> str | None:
+    """闭环人：隐患已闭环（resolved）时取确认闭环的人（findings.feedback_by，由 set_status 写入），拿不到就为空，前端只写“已闭环”。"""
+    if f.get("status") != "resolved":
+        return None
+    uid = f.get("feedback_by")
+    if uid is None:
+        row = one(c.conn, "SELECT feedback_by FROM findings WHERE id=?", (f["id"],))
+        uid = row["feedback_by"] if row else None
+    return c.name(uid) or None
 
 
 def _rectify_item(c: Ctx, f: dict) -> dict:
@@ -232,12 +261,13 @@ def _review_item(c: Ctx, f: dict) -> dict:
     text, stuck = verify_text(f)
     why = f"（{v['reason']}）" if text.startswith("AI 建议") and v.get("reason") else ""
     photo = site_agents.PHOTO_CHECK_NAME.get(v.get("photo_check") or "")
-    reason = f"整改照片已提交；{text}{why}" + ("" if "待安全主管确认" in text else "；需安全主管确认闭环") + (f"；注意：{photo}" if photo else "")
+    reason = f"整改照片已提交；{text}{why}" + ("" if "待安全主管确认" in text or text == PENDING_STALE_TEXT else "；需安全主管确认闭环") + (f"；注意：{photo}" if photo else "")
     return item("review", f["id"], "safety", f["title"], reason,
                 "整改待复核", tone="orange", label="看前后照片", route=f"finding?id={f['id']}", quick=_closing_quick(f["id"]) if R.can(c.role, "site_safety") else [],
                 inline="review", finding={"id": f["id"]}, thumb=_thumb(f), trace={"type": "finding", "id": f["id"]},
                 detail={"before": _thumb(f), "after": f.get("rectify_media_id"), "verify": v or None, "verify_text": text,
-                        "reverify": stuck and c.role in site_agents.REVERIFY_ROLES, "photo_check": photo, "assignee": f.get("assignee")}, ai=True)
+                        "reverify": stuck and c.role in site_agents.REVERIFY_ROLES, "photo_check": photo, "assignee": f.get("assignee"),
+                        "status": f.get("status"), "closed_by_name": closed_by_name(c, f)}, ai=True)
 
 
 def src_safety_board(c: Ctx) -> list[dict]:
@@ -622,7 +652,8 @@ def src_mapping(c: Ctx) -> list[dict]:
 
 def src_site_quality(c: Ctx) -> list[dict]:
     """材料与砼疑点、疑似缺验收资料、已报验待录入监理结果：工程主管（项目经理不再接收，D7）；
-    技术员只提示自己范围内待确认的票据、被监理退回的验收记录（逐条带退回原因，F-04）与待补的草稿。"""
+    技术员只提示自己范围内待确认的票据、被监理退回的验收记录（逐条带退回原因，F-04）与待补的草稿；
+    工程主管本人编制、被监理退回的记录同样逐条带退回原因（T-16）。"""
     out = []
     try:
         from . import conceal as conceal_svc
@@ -643,20 +674,32 @@ def src_site_quality(c: Ctx) -> list[dict]:
                         f"已报验（{(x['submitted_at'] or '')[:10] or '日期未记'}），待录入监理结果：监理验收后录入通过或退回（退回须写原因）；记录人 {x['created_by']}",
                         "待录入监理结果", tone="blue", due=x["inspection_date"], label="录入结果", route=f"conceal?id={x['id']}") for x in sub]
             out += _cap(res, "conceal_result", len(res), "份隐蔽验收待录入监理结果", "conceal", "quality")
+            if c.feat("conceal"):
+                # 工程主管本人编制、被监理退回的记录：同样逐条带退回原因（编制人负责补正；别人编制的由编制人自己的待办提醒）
+                mine = {r["id"] for r in all_(c.conn, "SELECT id FROM conceal_records WHERE project_id=? AND status='rejected' AND created_by=?", (c.pid, c.uid))}
+                out += _conceal_back([x for x in conceal_svc.list_records(c.conn, c.user, status="rejected")["records"] if x["id"] in mine])
         elif c.role == "tech":
             r = tickets_svc.risks(c.conn, c.user) if c.feat("tickets") else {"pending_tickets": 0}
             if r["pending_tickets"]:
                 out.append(item("ticket_pending", "all", "quality", f"{r['pending_tickets']} 张票据待确认", "拍下的混凝土小票/进场单识别成草稿，确认后才计入累计", "待确认", tone="blue", label="去确认",
                                 route="tickets", ai=True))
             l = conceal_svc.list_records(c.conn, c.user) if c.feat("conceal") else {"counts": {}, "records": []}
-            back = [x for x in l["records"] if x["status"] == "rejected"]
-            out += [item("conceal_todo", x["id"], "quality", f"{x['part']} {x['template_name']}", f"监理退回：{x['result_note'] or '未写明原因'}；按退回意见补正后重新报验",
-                         "监理退回", tone="red", label="去补正", route=f"conceal?id={x['id']}") for x in back[:PER_SOURCE]]
-            n = l["counts"].get("draft", 0) + max(0, len(back) - PER_SOURCE)
+            out += _conceal_back([x for x in l["records"] if x["status"] == "rejected"])
+            n = l["counts"].get("draft", 0)
             if n:
-                out.append(item("conceal_todo", "all", "quality", f"{n} 份隐蔽验收记录待补", "草稿或被监理退回的验收记录，补齐后报验", "待补", tone="orange", label="去补齐", route="conceal"))
+                out.append(item("conceal_todo", "all", "quality", f"{n} 份隐蔽验收记录待补", "验收记录草稿还缺照片或数据项，补齐后报验", "待补", tone="orange", label="去补齐", route="conceal"))
     except Exception:  # noqa: BLE001 — 材料/资料模块出问题不拖垮整张待办
         log.exception("待办来源失败：材料与资料")
+    return out
+
+
+def _conceal_back(back: list[dict]) -> list[dict]:
+    """被监理退回的隐蔽验收记录（F-04）：逐条带退回原因、直达记录；超过上限的另起一行“另有 N 份被监理退回”，不并进草稿的“N 份待补”（T-16）。"""
+    out = [item("conceal_todo", x["id"], "quality", f"{x['part']} {x['template_name']}", f"监理退回：{x['result_note'] or '未写明原因'}；按退回意见补正后重新报验",
+                "监理退回", tone="red", label="去补正", route=f"conceal?id={x['id']}") for x in back[:PER_SOURCE]]
+    if len(back) > PER_SOURCE:
+        out.append(item("conceal_todo", "back_more", "quality", f"另有 {len(back) - PER_SOURCE} 份被监理退回", "以上逐条列出前几份及退回原因，其余请到隐蔽验收页查看（状态为“监理退回”）",
+                        "监理退回", tone="red", label="查看全部", route="conceal"))
     return out
 
 
