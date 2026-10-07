@@ -762,22 +762,21 @@ def p6_export(user=Depends(need("progress_ops")), conn=Depends(db)):
 
 
 @app.post("/api/p6/backtest")
-def p6_backtest(files: list[UploadFile] = File(...), tolerance_days: float = Form(0.0), user=Depends(need("progress_ops")), conn=Depends(db)):
-    snaps = []
-    for f in files:
-        raw = f.file.read(60 * 1024 * 1024 + 1)
-        if not (f.filename or "").lower().endswith(".xer"):
-            raise HTTPException(400, "回测需要 P6 导出的 .xer 更新文件")
-        meta, acts, rels = p6_svc.activities_from_xer(p6_svc.decode(raw))
-        if not meta.get("data_date"):
-            raise HTTPException(400, f"{f.filename} 未读取到数据日期")
-        meta["file"] = f.filename
-        snaps.append((meta, acts, rels))
-    res = prog_svc.backtest(snaps, prog_svc.thresholds(conn, user["project_id"]), tolerance_days)
-    res["files"] = [{"file": s[0]["file"], "data_date": s[0]["data_date"], "activities": len(s[1])} for s in sorted(snaps, key=lambda s: s[0]["data_date"])]
-    summary = {k: res[k] for k in ("mode", "samples", "data_gaps", "tp", "fp", "fn", "tn", "accuracy", "precision", "recall", "files", "definitions", "note")}
-    event(conn, "backtest", project_id=user["project_id"], user_id=user["id"], data=summary)
-    return res
+def p6_backtest(files: list[UploadFile] = File(...), tolerance_days: float = Form(0.0), source: str = Form(""),
+                user=Depends(current_user), conn=Depends(db)):
+    """旧回测入口（保留路径）：改调 services/backtest，结果写 backtests 表；没传来源记为“仿真/测试数据”，不再写 events。
+    权限与新接口一致：只给工程主管、系统管理员（G-13、N-1）。"""
+    from .services import backtest as bt_svc
+    if user["role"] not in bt_svc.READ_ROLES:
+        raise HTTPException(403, "历史回测仅工程主管、系统管理员可用")
+    if len(files) > bt_svc.MAX_FILES:
+        raise HTTPException(400, f"一次最多上传 {bt_svc.MAX_FILES} 期")
+    items = [(f.filename or "", f.file.read(bt_svc.MAX_BYTES + 1)) for f in files]
+    try:
+        v = bt_svc.run_files(conn, user, items, source, "", tolerance_days, None, default_source="test")
+    except bt_svc.BacktestError as exc:
+        raise HTTPException(exc.status, exc.msg) from None
+    return bt_svc.legacy_response(v)
 
 
 # ----------------------------------------------------------------------------- 预警

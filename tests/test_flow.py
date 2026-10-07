@@ -181,7 +181,7 @@ def test_manual_baseline_log(env):
 
 
 def test_backtest_three_periods(env):
-    pm = login("pm")
+    adm = login("admin")
     d0 = (TODAY - timedelta(days=8)).isoformat()
     d1 = (TODAY - timedelta(days=4)).isoformat()
     d2 = TODAY.isoformat()
@@ -191,15 +191,18 @@ def test_backtest_three_periods(env):
     # S2：A1010 实际推迟 6 天（超出 0 浮时）→ 真实延误；A3010 推迟 2 天但在 20 天浮时内
     s2 = make_xer(d2, start=START, progress={"M0000": 100, "A1010": 70, "A2010": 40, "A3010": 50}, shift={"A1010": 6, "A3010": 2})
     files = [("files", (f"u{i}.xer", s.encode(), "application/octet-stream")) for i, s in enumerate((s2, s0, s1))]
-    r = pm.post("/api/p6/backtest", files=files)
+    assert login("pm").post("/api/p6/backtest", files=files).status_code == 403
+    r = adm.post("/api/p6/backtest", files=files, data={"source": "test"})
     assert r.status_code == 200, r.text
     res = r.json()
-    assert res["mode"] == "three-period" and res["samples"] >= 3
+    assert res["mode"] == "multi-period" and res["samples"] >= 3 and res["source"] == "test"
     row = next(x for x in res["rows"] if x["code"] == "A1010")
     assert row["predicted"] and row["actual"]
     row3 = next(x for x in res["rows"] if x["code"] == "A3010")
     assert not row3["actual"]
-    assert res["accuracy"] is not None and login("admin").get("/api/metrics").json()["backtest"]["samples"] == res["samples"]
+    assert res["accuracy"] is not None
+    assert adm.get("/api/backtest/latest?source=test").json()["summary"]["samples"] == res["samples"]
+    assert adm.get("/api/metrics").json()["backtest"] is None  # 测试来源不进应用成效
 
 
 def test_extract_json_and_number_guard():
