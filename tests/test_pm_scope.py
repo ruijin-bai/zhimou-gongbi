@@ -23,7 +23,7 @@ def test_brief_drops_log_filling_and_output_items(env, monkeypatch):
     out = _gen(env)
     assert [i["title"] for i in out["items"]] == ["A1020 滞后"]  # 越界条目直接丢弃，不靠提示词自觉
     assert "填报" not in out["headline"] and "产值" not in out["headline"]  # 越界标题换成系统模板标题
-    assert out["headline"].startswith("进度预警")
+    assert out["headline"].startswith("待确认进度预警")      # D-3：系统模板标题写明“待确认”
     assert all(i["area"] in brief.BRIEF_AREAS for i in out["items"])
 
 
@@ -228,28 +228,33 @@ def _nudge_rows(env):
 def test_nudge_rules_hide_log_source_from_project_manager(env):
     from conftest import login
     _nudge_rows(env)
-    pm, eng = login("pm"), login("eng")
-    got = pm.get("/api/nudge/rules").json()
-    assert "logs" not in got["rules"]["sources"] and "logs" not in got["defaults"]["sources"]
+    pm, eng, ss = login("pm"), login("eng"), login("ss")
+    # D-7：项目经理不进催办台，规则读写一律 403（不只是隐藏日志/周确认来源）
+    assert pm.get("/api/nudge/rules").status_code == 403
+    assert pm.put("/api/nudge/rules", json={"daily_cap": 5, "sources": {"logs": True}}).status_code == 403
+    # 服务层的岗位裁剪仍在：按项目经理口径取规则时不含日志/周确认来源
+    with closing(dbmod.connect()) as conn:
+        scoped = nudge_svc.scope_rules(nudge_svc.load_rules(conn, env["project_id"]), "manager")
+    assert "logs" not in scoped["sources"] and "logs" not in nudge_svc.scope_rules(nudge_svc.DEFAULT_RULES, "manager")["sources"]
+    got = ss.get("/api/nudge/rules").json()
     assert "ZB_SCHEDULER" not in str(got)
     assert got["scheduler"] is False and "系统管理员" in got["scheduler_note"]     # 测试环境后台调度关闭：用人话提示
-    # 项目经理改不了日志/周确认规则，其余规则照常可改
-    r = pm.put("/api/nudge/rules", json={"daily_cap": 5, "sources": {"logs": False, "findings": True}})
-    assert r.status_code == 200 and "logs" not in r.json()["rules"]["sources"]
+    assert eng.put("/api/nudge/rules", json={"daily_cap": 5, "sources": {"logs": False}}).json()["rules"]["sources"]["logs"] is False
     full = eng.get("/api/nudge/rules").json()["rules"]
-    assert full["sources"]["logs"] is True and full["daily_cap"] == 5
-    assert eng.put("/api/nudge/rules", json={"sources": {"logs": False}}).json()["rules"]["sources"]["logs"] is False
-    assert pm.put("/api/nudge/rules", json={"sources": {"logs": True}}).status_code == 200
-    assert eng.get("/api/nudge/rules").json()["rules"]["sources"]["logs"] is False   # 项目经理的保存不会把工程主管设的值改回去
+    assert full["sources"]["logs"] is False and full["daily_cap"] == 5               # 项目经理的保存被拒，工程主管设的值不变
 
 
 def test_nudge_log_and_today_hide_log_items_from_project_manager(env):
     from conftest import login
     _nudge_rows(env)
     pm, eng = login("pm"), login("eng")
-    assert [r["subject"] for r in pm.get("/api/nudge/log").json()] == ["临边防护缺失"]
+    # D-7：项目经理不进催办台，记录与今日动态接口 403；服务层按项目经理口径仍只剩安全事项
+    assert pm.get("/api/nudge/log").status_code == 403 and pm.get("/api/nudge/today").status_code == 403
+    with closing(dbmod.connect()) as conn:
+        assert [r["subject"] for r in nudge_svc.recent_log(conn, env["project_id"], 60, "manager")] == ["临边防护缺失"]
+        t_pm = nudge_svc.today_summary(conn, env["project_id"], role="manager")
     assert len(eng.get("/api/nudge/log").json()) == 3
-    t_pm, t_eng = pm.get("/api/nudge/today").json(), eng.get("/api/nudge/today").json()
+    t_eng = eng.get("/api/nudge/today").json()
     assert t_pm["objects"] == 1 and [e["subject"] for e in t_pm["escalated"]] == ["临边防护缺失"]
     assert t_eng["objects"] == 3
     rep = {"sent": [{"stage": 3, "items": [{"subject": "日志缺报", "area": "log"}, {"subject": "隐患", "area": "safety"}]},
@@ -259,7 +264,7 @@ def test_nudge_log_and_today_hide_log_items_from_project_manager(env):
     assert [[i["subject"] for i in s["items"]] for s in out["sent"]] == [["隐患"]] and out["deferred"] == []
     assert [s["subject"] for s in out["skipped"]] == ["隐患2"]
     assert nudge_svc.scope_report(rep, "eng_sup") == rep
-    assert pm.post("/api/nudge/run", json={"dry": True}).status_code == 200
+    assert pm.post("/api/nudge/run", json={"dry": True}).status_code == 403          # D-7
 
 
 def test_nudge_front_end_has_no_env_var_and_guards_log_source():

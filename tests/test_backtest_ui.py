@@ -576,7 +576,7 @@ def test_index_registers_assets_once():
     assert html.count("/static/x_backtest.css?v=2") == 1 and html.count("/static/x_backtest.js?v=2") == 1
     assert html.index("/static/x_backtest.js") < html.index("/static/nav.js") < html.index("/static/main.js")
     assert html.index("/static/core.js") < html.index("/static/x_backtest.js")
-    assert "x_ui.css?v=15" in html and "x_ui.js?v=7" in html and "views.js?v=54" in html      # 不动已有版本号（G-12）
+    assert "x_ui.css?v=15" in html and "x_ui.js?v=7" in html and "views.js?v=55" in html      # 不动已有版本号（G-12）；T-17 改了 views.js，跟随新版本号
     if NODE:
         r = subprocess.run([NODE, "--check", str(STATIC / "x_backtest.js")], capture_output=True, text=True, timeout=60)
         assert r.returncode == 0, r.stderr

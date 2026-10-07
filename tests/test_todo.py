@@ -218,7 +218,7 @@ def test_pm_overview_counts_only_decisions(world):
     """U-13③：概览“待我拍板”只数真正要项目经理办的件数；红橙预警数与“需要知道”里的预警数是同一个数。"""
     d = _get(login("pm"))
     labels = [o["label"] for o in d["overview"]]
-    assert labels == ["今日新增问题", "待我拍板", "超期隐患", "红橙进度预警"]
+    assert labels == ["今日新增问题", "待我拍板", "超期隐患", "待确认红橙预警"]
     assert d["overview"][1]["value"] == d["total"]
     alerts_part = next(p for p in d["know"]["parts"] if p["route"] == "progress?tab=alerts")
     assert d["overview"][3]["value"] == alerts_part["n"]
@@ -235,7 +235,7 @@ def test_overview_ledger_numbers_match_brief_signature(world):
         assert o["超期隐患"]["value"] == sig["超期隐患"] and o["超期隐患"]["sub"] == f"高风险隐患 {sig['高风险隐患']}", u
         assert "超期/高风险" not in o and "紧急待办" not in o
     pm = {x["label"]: x for x in _get(login("pm"))["overview"]}
-    assert pm["红橙进度预警"]["value"] == sig["红色预警"] + sig["橙色预警"]
+    assert pm["待确认红橙预警"]["value"] == sig["红色预警"] + sig["橙色预警"]
     e = {x["label"]: x for x in _get(login("eng"))["overview"]}
     assert e["超期质量问题"]["value"] == sig["超期质量问题"] and e["超期质量问题"]["sub"] == f"质量问题未闭环 {sig['质量问题未闭环']}"
     # 简报里写的数也是这一套：生成时记下的签名与概览条同源

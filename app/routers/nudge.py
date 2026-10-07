@@ -1,7 +1,7 @@
 """催办Agent 升级链 + 订阅式问数：接口与后台调度。
 
 接口（均在 /api/nudge 下）：
-- 规则/运行/日志/今日动态：港湾管理岗（项目经理、工程主管、安全主管）；
+- 规则/运行/日志/今日动态：工程主管、安全主管（项目经理只拍板，不进催办台，返回 403）；
 - pins：钉到工作台与订阅问数，仅港湾管理岗本人可见/可改，分包单位不开放。
 """
 from __future__ import annotations
@@ -98,7 +98,7 @@ def register(app) -> None:
 
     def mgr(user=Depends(M.current_user)) -> dict:
         if user["role"] not in svc.MGMT_ROLES:
-            raise HTTPException(403, "仅港湾管理岗（项目经理、工程主管、安全主管）可用")
+            raise HTTPException(403, "催办台仅工程主管、安全主管可用")
         return user
 
     def guard(fn, *a):

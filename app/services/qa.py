@@ -46,12 +46,12 @@ def _findings_facts(conn, pid: int, agent: str, words: list[str]) -> list[str]:
 
 def _verify_fact(ver: dict, status: str) -> str:
     """整改复核写成“AI 建议”（4.4 契约）：闭环前不写成已确认，模型给的理由跟在建议后面。"""
-    from .site_agents import verify_label
+    from .site_agents import paren, verify_label
     label = verify_label(ver, status)
     if not label:
         return ""
     reason = (ver.get("reason") or "").strip() if label.startswith("AI 建议") else ""
-    return f" 整改复核：{label}" + (f"（{reason}）" if reason else "")
+    return f" 整改复核：{label}" + paren(reason)
 
 
 # 项目经理问到范围外的事（填报、记录率、日志/数据审核、产值等，关键词表与简报守卫 brief.scope_ok 同一张）：确定性拒答，不调用 AI

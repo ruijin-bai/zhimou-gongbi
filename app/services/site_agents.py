@@ -184,6 +184,12 @@ def verify_label(v: dict | None, status: str | None = None, now: datetime | None
     if state is None:
         suggest = "resolved" if v.get("resolved") is True else "not_resolved" if v.get("resolved") is False else None
         state = "done" if suggest else "failed"
+    if status == "open":  # D-4：整改已被人退回重改（或闭环后重新打开）：这是上一次提交的 AI 建议，不再写“待安全主管确认”
+        if state == "done" and suggest == "resolved":
+            return "已退回重改；AI 原建议（隐患消除）已被人工否定"
+        if state == "done" and suggest == "not_resolved":
+            return f"已退回重改；AI 原建议：仍存在{v.get('remaining') or '原隐患'}"
+        return "已退回重改"
     if state in ("pending", "running"):
         return "AI 复核未完成，可人工复核" if verify_stale(v, now) else "AI 复核中"
     if state == "failed" or not suggest:
@@ -191,6 +197,14 @@ def verify_label(v: dict | None, status: str | None = None, now: datetime | None
     if suggest == "resolved":
         return "AI 建议：已消除" + ("" if status == "resolved" else "，待安全主管确认")
     return f"AI 建议：仍存在{v.get('remaining') or '原隐患'}"
+
+
+def paren(text) -> str:
+    """把一句说明放进全角括号；本身已带括号的（如离线模拟模型的理由“（离线模拟）”）不再套一层（D-5）。空的返回空串。"""
+    t = str(text or "").strip()
+    if not t:
+        return ""
+    return t if t.startswith("（") and t.endswith("）") else f"（{t}）"
 
 
 def _notify_reviewers(conn, f: dict, user: dict, check: str) -> None:

@@ -40,9 +40,12 @@ function installErrorHandling(app) {
 }
 watch(() => store.route, () => { PAGE.err = null; });
 
-// 项目经理只关注进度、质量、安全，不看日志与周确认（F-14）：这些页面即使直达也不打开，日志详情（周报引用、现场圈链接）仍可看，字段由后端裁剪
-const PM_OFF_ROUTES = ["logs", "week", "capture", "manual"];
+// 项目经理只关注进度、质量、安全，不看日志与周确认（F-14）：这些页面即使直达也不打开，日志详情（周报引用、现场圈链接）仍可看，字段由后端裁剪。
+// 催办台（chase）也不进：项目经理只拍板（D7、AC-6.7），地址栏直接输入 #/chase 同样拦下，后端催办台接口对项目经理返回 403（D-7）
+const PM_OFF_ROUTES = ["logs", "week", "capture", "manual", "chase"];
 const pmOutOfScope = (role, name) => role === "manager" && PM_OFF_ROUTES.includes(name);
+const pmOutReason = (name) => name === "chase" ? "超期事项的逐级催办由工程主管、安全主管跟进；升级到你的事项在首页待办里。"
+  : "施工日志与周确认由工程主管跟进；首页可以看进度、质量、安全。";
 
 const Root = {
   components: { ExtSlot, WatermarkCamera, WatermarkSheet, CircleFeed, AskBar, Login, LogEditor, TechHome, TechLog, TaskList, FindingDetail, LogList, Workbench, QualityHub, SafetyHub, ProgressHub,
@@ -70,7 +73,7 @@ const Root = {
       <main :class="['main', r.name === 'cockpit' ? 'wide' : '']" :key="routeKey">
         <div class="page-err" v-if="page.err"><load-state compact :error="page.err" @retry="retryPage"></load-state></div>
         <ext-slot :name="'top:' + r.name" v-if="!outOfScope"></ext-slot>
-        <empty-state v-if="outOfScope" title="不在项目经理的查看范围" reason="施工日志与周确认由工程主管跟进；首页可以看进度、质量、安全。" :action="{ label: '回首页', route: homeRoute }"></empty-state>
+        <empty-state v-if="outOfScope" title="不在项目经理的查看范围" :reason="outReason" :action="{ label: '回首页', route: homeRoute }"></empty-state>
         <circle-feed v-else-if="r.name === 'circle'"></circle-feed>
         <safe-home v-else-if="r.name === 'shome'"></safe-home>
         <ledger-page v-else-if="r.name === 'ledger'"></ledger-page>
@@ -136,6 +139,7 @@ const Root = {
     sheetName() { return this.sheetLines.length ? "全部功能" : "我的"; },
     routeKey() { return store.route.name + JSON.stringify(store.route.params) + (PAGE.n ? "#" + PAGE.n : ""); },   // PAGE.n：出错后“重试”重新打开本页
     outOfScope() { return pmOutOfScope(this.role, this.r.name); },
+    outReason() { return pmOutReason(this.r.name); },
     homeRoute() { return homeOf(); },
     logView() { return isTech() ? "tech-log" : "log-editor"; },
     roleName() { return store.me.user.role_name || store.me.user.role; },

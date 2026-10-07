@@ -357,7 +357,7 @@ def test_alert_detail_shows_p6_data_date():
     assert "P6 数据日期未知" in card and "'P6 数据日期 ' + p6Date" in card
     js = read("views.js")
     det = js[js.index("const AlertDetail = {"):]
-    assert '<alert-card :a="a" full' in det
+    assert '<alert-card :a="a" :full="true"' in det                # D-1：布尔值显式传入；页面真渲染见 test_acceptance_fixes
     out = run_js(r"""
       const f = AlertCard.computed.p6Date;
       return [f.call({ a: { p6_data_date: '2026-10-03', explanation: { p6_data_date: '2026-09-01' } } }),

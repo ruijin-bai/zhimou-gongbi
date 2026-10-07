@@ -72,7 +72,9 @@ LOG_LIKE_AREAS = ("log", "gap")   # 日志类缺报：升级链止于工程主�
 PROGRESS_AREAS = LOG_LIKE_AREAS   # 进度类催办（日志/周确认、数据缺口补报）：不发给分包安全员（D9）
 PM_TODO_AGENTS = ("safety", "quality")   # 阶段4 中会进入项目经理首页待办的：高风险安全/质量问题（与 todo._escalation 同口径）
 NO_NUDGE_ROLES = frozenset({"admin", "leader"})
-MGMT_ROLES = ("manager", "eng_sup", "safety_sup")   # 催办台与规则：港湾管理岗
+# 催办台与规则（规则、立即运行、升级记录、今日动态）：工程主管、安全主管。项目经理只拍板、不进催办台（D7、AC-6.7、D-7），
+# 钉住的问数（pins）另走本人校验，项目经理照常可用
+MGMT_ROLES = ("eng_sup", "safety_sup")
 PIN_ROLES = ("manager", "eng_sup", "safety_sup")    # 钉到工作台/订阅：港湾管理岗（分包单位不开放）
 MAX_AI_PER_RUN = 12
 MAX_PINS_PER_USER = 12
