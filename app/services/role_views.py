@@ -67,9 +67,14 @@ def _responsible(acts_by_code: dict, members: list[dict], code: str) -> list[str
 
 # ----------------------------------------------------------------------------- 派单与催办
 
-def _notify(conn, project_id: int, user_id: int, title: str, body: str) -> None:
+def finding_link(finding_id: int) -> dict:
+    """消息跳转目标：隐患/事项详情。"""
+    return {"route": "finding", "params": {"id": str(finding_id)}}
+
+
+def _notify(conn, project_id: int, user_id: int, title: str, body: str, link: dict | None = None) -> None:
     insert(conn, "notifications", {"project_id": project_id, "user_id": user_id, "alert_id": None, "title": title, "body": body,
-                                   "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso()})
+                                   "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": dumps(link) if link else None})
 
 
 def assign_finding(conn, finding_id: int, user: dict, assignee_id: int) -> dict:
@@ -93,7 +98,8 @@ def assign_finding(conn, finding_id: int, user: dict, assignee_id: int) -> dict:
     conn.execute("UPDATE findings SET assignee_id=?, updated_at=? WHERE id=?", (assignee_id, now_iso(), finding_id))
     audit(conn, user["id"], "finding.assign", f"finding:{finding_id}", f"-> user:{assignee_id}")
     if assignee_id != user["id"]:
-        _notify(conn, user["project_id"], assignee_id, f"新派单：{f['title'][:40]}", f"{user['name']}（{R.role_name(user['role'])}）把这项事项派给了你，期限 {f['due_date'] or '未设'}。")
+        _notify(conn, user["project_id"], assignee_id, f"新派单：{f['title'][:40]}", f"{user['name']}（{R.role_name(user['role'])}）把这项事项派给了你，期限 {f['due_date'] or '未设'}。",
+                finding_link(finding_id))
     return findings.view(one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)),
                          {u["id"]: u["name"] for u in all_(conn, "SELECT id, name FROM users WHERE project_id=?", (user["project_id"],))})
 
@@ -111,7 +117,7 @@ def nudge_finding(conn, finding_id: int, user: dict, text: str = "") -> dict:
     if f["status"] not in ACTIVE:
         raise ValueError("该事项已处理完毕")
     _notify(conn, user["project_id"], f["assignee_id"], f"催办：{f['title'][:40]}",
-            f"{user['name']}（{R.role_name(user['role'])}）催办：{text.strip() or '请尽快处理'}。期限 {f['due_date'] or '未设'}。")
+            f"{user['name']}（{R.role_name(user['role'])}）催办：{text.strip() or '请尽快处理'}。期限 {f['due_date'] or '未设'}。", finding_link(finding_id))
     audit(conn, user["id"], "finding.nudge", f"finding:{finding_id}", text[:100])
     return {"ok": True}
 
@@ -122,7 +128,8 @@ def nudge_user(conn, user: dict, target_id: int, text: str) -> dict:
     t = one(conn, "SELECT * FROM users WHERE id=? AND project_id=? AND active=1 AND role IN ('tech','sub_safety')", (target_id, user["project_id"]))
     if not t:
         raise ValueError("人员无效")
-    _notify(conn, user["project_id"], t["id"], "进度记录提醒", f"{user['name']}（{R.role_name(user['role'])}）提醒：{text.strip() or '请尽快补充今日现场记录/本周确认'}。")
+    _notify(conn, user["project_id"], t["id"], "进度记录提醒", f"{user['name']}（{R.role_name(user['role'])}）提醒：{text.strip() or '请尽快补充今日现场记录/本周确认'}。",
+            {"route": "home", "params": {}, "focus": "note"} if t["role"] == "tech" else None)  # 技术员直达首页随手记
     audit(conn, user["id"], "user.nudge", f"user:{t['id']}", text[:100])
     return {"ok": True}
 
@@ -487,7 +494,8 @@ def admin_overview(conn, user: dict) -> dict:
     imp = p6.current_import(conn, pid)
     logs = {r["status"]: r["n"] for r in all_(conn, "SELECT status, COUNT(*) n FROM logs WHERE project_id=? GROUP BY status", (pid,))}
     projects = all_(conn, "SELECT p.id, p.name, p.code, p.config_json, (SELECT COUNT(*) FROM users u WHERE u.project_id=p.id AND u.active=1) users FROM projects p ORDER BY p.id")
-    audits = all_(conn, "SELECT a.id, a.action, a.target, a.detail, a.created_at, u.name FROM audit a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.id DESC LIMIT 12")
+    audits = all_(conn, "SELECT a.id, a.action, a.target, a.detail, a.created_at, u.name FROM audit a LEFT JOIN users u ON u.id=a.user_id "
+                        f"WHERE a.action NOT IN ({','.join('?' for _ in DEV_AUDIT)}) ORDER BY a.id DESC LIMIT 12", DEV_AUDIT)
     return {"users": {"total": len(users), "active": sum(1 for u in users if u["active"]), "by_role": by_role, "never_logged": never,
                       "companies": sorted({company_label(u["company"]) for u in users if R.is_sub(u["role"])})},
             "ai": {**provider_status(), "runs_7d": runs["n"] or 0, "failed_7d": (runs["n"] or 0) - int(runs["ok"] or 0), "avg_latency_s": round((runs["lat"] or 0) / 1000, 1) if runs["n"] else None,
@@ -501,12 +509,21 @@ def admin_overview(conn, user: dict) -> dict:
             "audit": audits, "last_login": {str(k): v for k, v in last.items()}}
 
 
-def audit_list(conn, limit: int = 100, action: str = "") -> list[dict]:
+DEV_AUDIT = ("dev_login",)  # 开发态记录：审计列表与系统概况默认不显示（仍计入“最近登录”）
+
+
+def audit_list(conn, limit: int = 100, action: str = "", dev: bool = False) -> list[dict]:
     q = "SELECT a.id, a.action, a.target, a.detail, a.created_at, u.name FROM audit a LEFT JOIN users u ON u.id=a.user_id"
+    where: list[str] = []
     p: list = []
     if action:
-        q += " WHERE a.action LIKE ?"
+        where.append("a.action LIKE ?")
         p.append(action + "%")
+    if not dev:
+        where.append(f"a.action NOT IN ({','.join('?' for _ in DEV_AUDIT)})")
+        p += DEV_AUDIT
+    if where:
+        q += " WHERE " + " AND ".join(where)
     q += " ORDER BY a.id DESC LIMIT ?"
     p.append(min(max(limit, 1), 500))
     return all_(conn, q, p)

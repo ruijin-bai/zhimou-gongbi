@@ -247,20 +247,68 @@ const TodayLog = {
   },
 };
 
+// 技术员日志列表：已过去的空草稿（无摘要、无照片、无问题）不显示；今天/本周还没结束的周确认草稿保留（随手记可能还没整理）
+function logIsEmptyDraft(l, todayStr) {
+  const end = l.period === "week" ? (l.period_end || l.log_date) : l.log_date;
+  return !!l.empty && end < todayStr;   // 是否为空由后端按内容判定（摘要/施工/进度/口述/照片/随手记都没有）
+}
+// 按周（周一起）分组：本周、上周默认展开，更早的折叠。日期按 UTC 解析，避免时区把日子算偏
+function logWeekGroups(items, todayStr) {
+  const iso = (t) => t.toISOString().slice(0, 10);
+  const monday = (d) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() - (t.getUTCDay() + 6) % 7); return iso(t); };
+  const plus = (d, n) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return iso(t); };
+  const span = (m) => `${m.slice(5)}～${plus(m, 6).slice(5)}`;
+  const thisMon = monday(todayStr), lastMon = plus(thisMon, -7);
+  const byWeek = {};
+  let hidden = 0;
+  for (const l of items) {
+    if (logIsEmptyDraft(l, todayStr)) { hidden++; continue; }
+    const m = monday(l.log_date);
+    (byWeek[m] = byWeek[m] || []).push(l);
+  }
+  const weeks = Object.keys(byWeek).sort().reverse();
+  const label = (m) => (m === thisMon ? `本周（${span(m)}）` : m === lastMon ? `上周（${span(m)}）` : span(m));
+  const recent = weeks.filter((m) => m >= lastMon).map((m) => ({ label: label(m), items: byWeek[m] }));
+  const older = weeks.filter((m) => m < lastMon).map((m) => ({ label: label(m), items: byWeek[m] }));
+  return { recent, older, olderN: older.reduce((n, g) => n + g.items.length, 0), hidden };
+}
+
+const LogRow = {
+  props: ["l"],
+  template: `<tr class="click" @click="go('log', {id: l.id})">
+      <td class="nowrap">{{ l.period === 'week' ? '周 ' + l.log_date.slice(5) + '~' + l.period_end.slice(5) : l.log_date }}</td><td>{{ l.summary || '（未生成）' }}</td>
+      <td class="hide-m">{{ l.photos }}</td><td class="hide-m"><span :class="['chip', l.flags ? 'orange' : 'green']">{{ l.flags }}</span></td>
+      <td class="nowrap hide-m">{{ l.edit_seconds ? (l.edit_seconds / 60).toFixed(1) + '分' : '—' }}</td><td class="hide-m">{{ l.edit_ratio === null ? '—' : pct(l.edit_ratio) }}</td>
+      <td><span :class="['chip', STATUS_CHIP[l.status]]">{{ STATUS[l.status] }}</span></td></tr>`,
+  data: () => ({ STATUS, STATUS_CHIP }),
+  methods: { go, pct },
+};
+
 const LogList = {
+  components: { LogRow },
   template: `<div>
   <page-head :page="isTech() ? 'logs_tech' : 'logs_eng'"><template #actions><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}</button></div></template></page-head>
   <div class="card scroll-x" style="padding:0">
     <table class="t"><thead><tr><th>日期</th><th v-if="!isTech()">技术员</th><th>概述</th><th class="hide-m">照片</th><th class="hide-m">需确认</th><th class="hide-m">用时</th><th class="hide-m">修改率</th><th>状态</th></tr></thead>
-    <tbody><tr v-for="l in items" :key="l.id" class="click" @click="go('log', {id: l.id})">
+    <tbody v-if="isTech()">
+      <template v-for="g in grp.recent" :key="g.label"><tr><td colspan="8" class="small muted" style="padding-top:12px"><b>{{ g.label }}</b></td></tr>
+        <log-row v-for="l in g.items" :key="l.id" :l="l"></log-row></template>
+      <tr v-if="loaded && !grp.recent.length && grp.olderN"><td colspan="8" class="small muted">本周和上周还没有日志。</td></tr>
+      <tr v-if="grp.olderN"><td colspan="8"><a class="small" @click="showOlder = !showOlder">更早的日志（{{ grp.olderN }}）{{ showOlder ? '▴' : '▾' }}</a></td></tr>
+      <tr v-if="grp.hidden"><td colspan="8" class="tiny muted">已隐藏 {{ grp.hidden }} 份没有任何内容的空草稿</td></tr>
+      <template v-if="showOlder"><template v-for="g in grp.older" :key="g.label"><tr><td colspan="8" class="small muted" style="padding-top:12px"><b>{{ g.label }}</b></td></tr>
+        <log-row v-for="l in g.items" :key="l.id" :l="l"></log-row></template></template>
+      <tr v-if="loaded && !grp.recent.length && !grp.olderN"><td colspan="8"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr></tbody>
+    <tbody v-else><tr v-for="l in items" :key="l.id" class="click" @click="go('log', {id: l.id})">
       <td class="nowrap">{{ l.period === 'week' ? '周 ' + l.log_date.slice(5) + '~' + l.period_end.slice(5) : l.log_date }}</td><td v-if="!isTech()" class="nowrap">{{ l.author }}</td><td>{{ l.summary || '（未生成）' }}</td>
       <td class="hide-m">{{ l.photos }}</td><td class="hide-m"><span :class="['chip', l.flags ? 'orange' : 'green']">{{ l.flags }}</span></td>
       <td class="nowrap hide-m">{{ l.edit_seconds ? (l.edit_seconds / 60).toFixed(1) + '分' : '—' }}</td><td class="hide-m">{{ l.edit_ratio === null ? '—' : pct(l.edit_ratio) }}</td>
       <td><span :class="['chip', STATUS_CHIP[l.status]]">{{ STATUS[l.status] }}</span></td></tr>
       <tr v-if="loaded && !items.length"><td colspan="8"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr></tbody></table></div>
   <div class="tiny mt" v-if="isTech()" style="text-align:right"><a class="muted" style="cursor:pointer" @click="go('manual')">手工对照计时（成效测量用）</a></div></div>`,
-  data: () => ({ items: [], status: "", loaded: false, STATUS, STATUS_CHIP }),
+  data: () => ({ items: [], status: "", loaded: false, showOlder: false, STATUS, STATUS_CHIP }),
   computed: {
+    grp() { return logWeekGroups(this.items, today()); },
     emptyReason() {
       if (this.status && !(this.status === "submitted" && !isTech())) return "这个状态下没有日志。";
       if (isTech()) return "还没有日志。随手记会在每晚 20:00 自动整理成日志，不用另外填写。";
@@ -331,12 +379,13 @@ const Alerts = {
   <div class="row wrap mb"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}</button></div>
       <template v-if="can('progress_ops')"><input type="date" class="in" style="width:150px" v-model="asOf"><button class="btn primary" :disabled="busy" @click="detect">{{ busy ? '判定中…' : '运行判定' }}</button></template></div>
   <div class="banner info" v-if="stats && (stats.confirmed + stats.false_alarm)">反馈命中率 {{ pct(stats.precision) }}（确认 {{ stats.confirmed }} / 误报 {{ stats.false_alarm }}）· {{ stats.definition }}</div>
-  <div class="tiny muted mb">判定规则：挣值法计算滞后天数并与 P6 总浮时比较，滞后超过浮时为红色。阈值于「设置」调整。关键作业连续多日没有日报进度属于“数据缺口”（没报，不是落后），不在此列预警，也不计入预警准确率；旧库里留存的此类历史预警标为“数据缺口（历史）”。</div>
+  <div class="tiny muted mb">判定规则：挣值法计算滞后天数并与 P6 总浮时比较，滞后超过浮时为红色。<template v-if="isAdmin">阈值在 项目与规则 中调整。</template>关键作业连续多日没有日报进度属于“数据缺口”（没报，不是落后），不在此列预警，也不计入预警准确率；旧库里留存的此类历史预警标为“数据缺口（历史）”。</div>
   <alert-card v-for="a in items" :key="a.id" :a="a" @changed="replace"></alert-card>
   <empty-state v-if="loaded && !items.length" :reason="emptyReason" :action="emptyAction"></empty-state></div>`,
   data: () => ({ items: [], status: "open", asOf: "", busy: false, stats: null, loaded: false, hasPlan: true }),
   computed: {
     tabs: () => [["open", "待处理"], ["confirmed", "已确认"], ["false_alarm", "误报"], ["closed", "已关闭"], ["", "全部"]],
+    isAdmin: () => roleOf() === "admin",  // 阈值只有系统管理员能在“项目与规则”里改，其他岗位不提
     emptyReason() {
       if (this.status && this.status !== "open") return "这个分类下没有预警。";
       if (!this.hasPlan) return "还没有 P6 计划，没有可判定的作业。";
@@ -695,13 +744,28 @@ const Settings = {
   },
 };
 
+// 消息卡按钮：有跳转目标按类型给“去回复/去确认/去处理”；预警消息维持原逻辑（管理岗“查看预警”），技术员改为“去说明原因”直达首页随手记
+function noticeAction(n, role) {
+  const k = n && n.link;
+  if (k && k.route) {
+    const a = { label: { circle: "去回复", week: "去确认" }[k.route] || "去处理", route: k.route, params: k.params || {} };
+    if (k.focus) a.focus = k.focus;
+    return a;
+  }
+  if (n && n.alert_id) return role === "tech" ? { label: "去说明原因", route: "home", params: {}, focus: "note" } : { label: "查看预警", route: "alert", params: { id: n.alert_id } };
+  return null;
+}
+
 const Notices = {
   template: `<div><page-head page="notices"><template #actions><button class="btn sm" @click="readAll">全部已读</button></template></page-head>
     <div class="card" v-for="n in items" :key="n.id" :style="{opacity: n.read_at ? .7 : 1}"><div class="row between"><b>{{ n.title }}</b><span class="tiny muted">{{ fmtDT(n.created_at) }}</span></div>
-      <div class="small pre mt">{{ n.body }}</div><a class="small" v-if="n.alert_id" @click="go('alert', {id: n.alert_id})">查看预警 →</a></div>
+      <div class="small pre mt">{{ n.body }}</div>
+      <div class="mt" v-if="noticeAction(n, role)"><a class="small" v-if="noticeAction(n, role).route === 'alert'" @click="runAction(noticeAction(n, role))">{{ noticeAction(n, role).label }} →</a>
+        <button class="btn sm primary" v-else @click="runAction(noticeAction(n, role))">{{ noticeAction(n, role).label }}</button></div></div>
     <empty-state v-if="loaded && !items.length" reason="没有消息。预警、派单和催办的通知会出现在这里。" :action="{label: '回到工作台', fn: toHome}"></empty-state></div>`,
   data: () => ({ items: [], loaded: false }),
   async mounted() { this.items = await GET("/api/notifications"); this.loaded = true; },
-  methods: { go, fmtDT, toHome() { go(homeOf()); }, async readAll() { await POST("/api/notifications/read"); store.me.unread = 0; this.items = await GET("/api/notifications"); } },
+  computed: { role: () => roleOf() },
+  methods: { go, fmtDT, noticeAction, runAction, toHome() { go(homeOf()); }, async readAll() { await POST("/api/notifications/read"); store.me.unread = 0; this.items = await GET("/api/notifications"); } },
 };
 

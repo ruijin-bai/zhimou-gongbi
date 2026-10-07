@@ -463,7 +463,8 @@ def list_logs(status: str | None = None, date_from: str | None = None, date_to: 
     if user["role"] == "sub_safety":
         raise HTTPException(403, "安全员不处理施工日志")
     q = """SELECT l.id, l.log_date, l.mode, l.status, l.submitted_at, l.edit_seconds, l.edit_ratio, l.content_json, l.checks_json, l.dq_json,
-                  l.period, l.period_end, l.auto, u.name author, u.id author_id, (SELECT COUNT(*) FROM media m WHERE m.log_id=l.id) photos
+                  l.period, l.period_end, l.auto, l.voice_text, u.name author, u.id author_id, (SELECT COUNT(*) FROM media m WHERE m.log_id=l.id) photos,
+                  (SELECT COUNT(*) FROM notes n WHERE n.project_id=l.project_id AND n.author_id=l.author_id AND n.note_date=l.log_date) notes
            FROM logs l JOIN users u ON u.id=l.author_id WHERE l.project_id=?"""
     params: list[Any] = [user["project_id"]]
     if mode in ("ai", "manual"):
@@ -488,7 +489,11 @@ def list_logs(status: str | None = None, date_from: str | None = None, date_to: 
         c = loads(r.pop("content_json"), {})
         checks = loads(r.pop("checks_json"), [])
         dq = loads(r.pop("dq_json"))
-        out.append({**r, "summary": c.get("summary", ""), "issues": len(c.get("issues", [])),
+        voice = (r.pop("voice_text") or "").strip()
+        # 空草稿：草稿状态且没有任何内容（摘要/施工/进度/问题/口述/照片/当天随手记），由后端按内容判定，前端只认这个字段
+        empty = r["status"] == "draft" and not (c.get("summary") or c.get("works") or c.get("progress") or c.get("issues") or voice
+                                                or r["photos"] or (r["period"] == "day" and r["notes"]))
+        out.append({**r, "empty": bool(empty), "summary": c.get("summary", ""), "issues": len(c.get("issues", [])),
                     "flags": sum(1 for x in checks if x["level"] in ("error", "warn")),
                     "dq_risk": dq["risk"] if dq else None, "dq_score": dq["score"] if dq else None, "dq_summary": dq["summary"] if dq else ""})
     return out
@@ -608,7 +613,16 @@ class ReviewIn(BaseModel):
 @app.post("/api/logs/{log_id}/review")
 def review_log(log_id: int, body: ReviewIn, user=Depends(need("log_review")), conn=Depends(db)):
     row = _log_or_404(conn, log_id, user)
-    return log_view(conn, log_svc.review(conn, row, user, body.action, body.note, body.decisions), user)
+    out = log_svc.review(conn, row, user, body.action, body.note, body.decisions)
+    if body.action == "return" and row["author_id"] != user["id"]:
+        # 退回通知作者，点消息直达该日志（周确认单同样按 id 打开，不会落到别的周）
+        what = f"{row['log_date'][5:]} 起一周进度确认" if row.get("period") == "week" else f"{row['log_date']} 施工日志"
+        link = {"route": "log", "params": {"id": str(row["id"])}}
+        insert(conn, "notifications", {"project_id": row["project_id"], "user_id": row["author_id"], "alert_id": None,
+                                       "title": f"{what}被退回",
+                                       "body": f"{user['name']}（{roles_mod.role_name(user['role'])}）退回：{body.note.strip()}。改好后重新提交。",
+                                       "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": dumps(link)})
+    return log_view(conn, out, user)
 
 
 @app.get("/api/dashboard")
@@ -824,8 +838,12 @@ def alert_feedback(aid: int, body: FeedbackIn, user=Depends(need("progress_ops")
 
 @app.get("/api/notifications")
 def notifications(user=Depends(current_user), conn=Depends(db)):
-    return all_(conn, "SELECT id, alert_id, title, body, created_at, read_at FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 100",
+    rows = all_(conn, "SELECT id, alert_id, title, body, created_at, read_at, link_json FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 100",
                 (user["id"],))
+    # link：跳转目标 {"route", "params"}（评论→现场圈、派单/催办→隐患、周确认提醒→周确认、退回→该日志）；旧记录为空
+    for r in rows:
+        r["link"] = loads(r.pop("link_json"))
+    return rows
 
 
 @app.post("/api/notifications/read")
@@ -1477,8 +1495,9 @@ def admin_overview(user=Depends(admin), conn=Depends(db)):
 
 
 @app.get("/api/admin/audit")
-def admin_audit(limit: int = 100, action: str = "", user=Depends(admin), conn=Depends(db)):
-    return role_views.audit_list(conn, limit, action)
+def admin_audit(limit: int = 100, action: str = "", dev: bool = False, user=Depends(admin), conn=Depends(db)):
+    """dev=1 才列出开发态登录（默认排除，免得刷屏）。"""
+    return role_views.audit_list(conn, limit, action, dev)
 
 
 class AssignIn(BaseModel):
@@ -1584,7 +1603,8 @@ def _evening(project_id: int) -> None:
                 if not wk or wk["status"] in ("draft", "returned"):
                     insert(conn, "notifications", {"project_id": project_id, "user_id": u["id"], "alert_id": None, "title": "请确认本周进度",
                                                    "body": "现场记录Agent 已按本周随手记整理好周确认单，核对后提交即可（约3分钟）。",
-                                                   "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso()})
+                                                   "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(),
+                                                   "link_json": dumps({"route": "week", "params": {}})})
     except Exception:  # noqa: BLE001
         log.exception("晚间整理失败")
     finally:

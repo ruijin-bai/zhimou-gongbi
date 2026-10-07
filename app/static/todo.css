@@ -88,3 +88,5 @@ button.ov-stat.link:hover, button.ov-stat.link:focus-visible { border-color: var
 .askrow { padding-top: 8px; padding-bottom: 0; gap: 8px; }
 .ask-pill, .askrow .cmdbar { min-height: 36px; }
 .ask-in { line-height: 1.5; padding: 4px 0; }
+/* 事项列的“AI 起草 / AI 发现”小标签：沿用中港蓝 chip（.chip.blue），只缩小字号与间距 */
+.chip.ai-tag { margin-left: 6px; padding: 0 6px; font-size: 11px; line-height: 17px; vertical-align: 1px; font-weight: 500; }

@@ -229,7 +229,7 @@ def confirm_candidate(conn, finding_id: int, user: dict, *, assignee_id: int | N
               f"-> user:{target_id} due:{due}" + (f" 修改:{','.join(edits)}" if edits else ""))
         if target_id and target_id != user["id"]:
             role_views._notify(conn, user["project_id"], target_id, f"新派单：{title[:40]}",
-                               f"{user['name']}（{R.role_name(user['role'])}）确认并派给了你，期限 {due}。")
+                               f"{user['name']}（{R.role_name(user['role'])}）确认并派给了你，期限 {due}。", role_views.finding_link(finding_id))
     users = {u["id"]: u["name"] for u in all_(conn, "SELECT id, name FROM users WHERE project_id=?", (user["project_id"],))}
     return view(one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)), users)
 

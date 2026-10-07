@@ -218,6 +218,21 @@ def _status_text(overdue: int, due: date) -> str:
     return f"{-overdue}天后到期（期限{due.isoformat()}）"
 
 
+# 催办消息的跳转目标：只用接收人自己能打开的路由。“home/week”是技术员首页/周确认页，升级给其他岗位时不带
+_TECH_ONLY_ROUTES = {"home", "week"}
+
+
+def _notif_link(items: list[dict], user: dict) -> dict | None:
+    """一条催办合并多件事时，取超期最久那件的链接（如 finding?id=7 → {"route": "finding", "params": {"id": "7"}}）。"""
+    for it in sorted(items, key=lambda i: -(i.get("overdue") or 0)):
+        name, _, qs = (it.get("link") or "").partition("?")
+        if not name or (name in _TECH_ONLY_ROUTES and user.get("role") != "tech"):
+            continue
+        params = dict(p.split("=", 1) for p in qs.split("&") if "=" in p)
+        return {"route": name, "params": params}
+    return None
+
+
 def _target(ttype: str, key: str, area: str, subject: str, due: date, today: date, owner_id: int | None, link: str, ref_id: int | None = None) -> dict:
     overdue = (today - due).days
     return {"type": ttype, "key": key, "area": area, "subject": subject, "due": due, "overdue": overdue, "owner_id": owner_id,
@@ -261,7 +276,7 @@ def _collect_logs(conn, pid: int, rules: dict, today: date, users: dict[int, dic
                            (u["id"], ws.isoformat()))
                 if not done:
                     out.append(_target("weeklog", f"{u['id']}:{ws.isoformat()}", "log", f"{u['name']}的{ws.strftime('%m-%d')}起一周进度确认未提交",
-                                       due, today, u["id"], "week"))
+                                       due, today, u["id"], f"week?date={ws.isoformat()}"))
     else:
         # 每日提交模式：只看昨天、前天（周末不要求）
         for back in (1, 2):
@@ -551,8 +566,9 @@ def run_project(conn, project_id: int, *, now: datetime | None = None, dry: bool
         if msg["via"] == "ai":
             ai_left -= 1
         with tx(conn):
+            link = _notif_link(items, u)
             nid = insert(conn, "notifications", {"project_id": project_id, "user_id": u["id"], "alert_id": None, "title": msg["title"], "body": msg["body"],
-                                                 "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso()})
+                                                 "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": dumps(link) if link else None})
             for it in items:
                 conn.execute("INSERT OR IGNORE INTO nudge_log (project_id, obj_type, obj_key, stage, to_user_id, status, subject, status_text, owner_id, area, link, via, ai_run_id, notif_id, sent_at) "
                              "VALUES (?,?,?,?,?,'sent',?,?,?,?,?,?,?,?,?)",

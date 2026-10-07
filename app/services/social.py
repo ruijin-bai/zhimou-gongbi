@@ -77,9 +77,9 @@ def people(conn, user: dict) -> list[dict]:
     return out
 
 
-def _notify(conn, project_id: int, user_id: int, title: str, body: str = "") -> None:
+def _notify(conn, project_id: int, user_id: int, title: str, body: str = "", link: dict | None = None) -> None:
     insert(conn, "notifications", {"project_id": project_id, "user_id": user_id, "alert_id": None, "title": title, "body": body[:80],
-                                   "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso()})
+                                   "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": dumps(link) if link else None})
 
 
 def mentioned(conn, user: dict, text: str) -> list[dict]:
@@ -91,10 +91,10 @@ def mentioned(conn, user: dict, text: str) -> list[dict]:
     return hits
 
 
-def notify_mentions(conn, user: dict, text: str, where: str, skip: set[int] | None = None) -> None:
+def notify_mentions(conn, user: dict, text: str, where: str, skip: set[int] | None = None, link: dict | None = None) -> None:
     for p in mentioned(conn, user, text):
         if p["id"] != user["id"] and p["id"] not in (skip or set()):
-            _notify(conn, user["project_id"], p["id"], f"{user['name']} 在{where}提到了你", text)
+            _notify(conn, user["project_id"], p["id"], f"{user['name']} 在{where}提到了你", text, link)
 
 
 # ============================================================================ 收藏
@@ -207,10 +207,11 @@ def repost(conn, user: dict, key: str, text: str) -> dict:
     pid = user["project_id"]
     rid = insert(conn, "feed_reposts", {"project_id": pid, "user_id": user["id"], "orig_key": key, "text": text, "created_at": now_iso()})
     done = set()
+    link = feed_svc.circle_link(f"repost:{rid}")
     if author and author != user["id"]:
-        _notify(conn, pid, author, f"{user['name']} 转发了你的现场动态", text)
+        _notify(conn, pid, author, f"{user['name']} 转发了你的现场动态", text, link)
         done.add(author)
-    notify_mentions(conn, user, text, "转发", done)
+    notify_mentions(conn, user, text, "转发", done, link)
     return {"key": f"repost:{rid}"}
 
 

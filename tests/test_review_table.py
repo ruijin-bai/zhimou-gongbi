@@ -302,6 +302,6 @@ def test_review_fields_migration_is_idempotent(env):
         dbmod._initialized = False
         dbmod.init_db()
     conn = dbmod.connect()
-    assert conn.execute("PRAGMA user_version").fetchone()["user_version"] == dbmod.SCHEMA_VERSION == 8
+    assert conn.execute("PRAGMA user_version").fetchone()["user_version"] == dbmod.SCHEMA_VERSION >= 8
     assert conn.execute("SELECT COUNT(*) n FROM review_fields").fetchone()["n"] == 0
     conn.close()

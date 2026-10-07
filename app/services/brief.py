@@ -259,7 +259,7 @@ def decision_queue(conn, project_id: int, limit: int = 30, role: str | None = No
             continue
         if f["level"] in ("low", "info") and not f["overdue"]:
             continue
-        q.append({"type": "finding", "id": f["id"], "agent": f["agent_name"], "agent_key": f["agent"], "status": f["status"], "level": f["level"] if f["level"] != "info" else "low",
+        q.append({"type": "finding", "id": f["id"], "agent": f["agent_name"], "agent_key": f["agent"], "kind": f["kind"], "status": f["status"], "level": f["level"] if f["level"] != "info" else "low",
                   "title": f["title"], "detail": ("已超期 · " if f["overdue"] else "") + f["status_name"] + (f" · {f['assignee']}" if f["assignee"] else ""),
                   "suggest": (f["body"] or {}).get("measure", ""), "link": f"finding?id={f['id']}"})
     for f in findings.list_for(conn, project_id, agent="safety", status="active", limit=40, candidates="only"):

@@ -11,7 +11,7 @@ from typing import Any, Iterable, Iterator
 from .config import settings
 from .roles import ROLES
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 _ROLE_CHECK = ",".join(f"'{r}'" for r in ROLES)
 
 SCHEMA = """
@@ -202,7 +202,8 @@ CREATE TABLE IF NOT EXISTS notifications (
     body TEXT NOT NULL,
     channels_json TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL,
-    read_at TEXT
+    read_at TEXT,
+    link_json TEXT  -- 跳转目标 {"route", "params"}；为空则消息页不放按钮（预警看 alert_id）
 );
 CREATE TABLE IF NOT EXISTS reports (
     id INTEGER PRIMARY KEY,
@@ -507,6 +508,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
             if fresh:  # 仅首次加列时回填，保证重复执行不会把之后新增的候选误当作已确认
                 conn.execute("UPDATE findings SET confirmed_at=created_at WHERE confirmed_at IS NULL")
     # ver < 8：新增 review_fields（逐字段 AI 原值/人工最终值）。只是新表，由 SCHEMA 的 CREATE TABLE IF NOT EXISTS 幂等创建，无需改既有表
+    if ver < 9:
+        # 消息跳转目标：notifications 加可空列 link_json，旧记录为空（消息页不放按钮）
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(notifications)").fetchall()}
+        if cols and "link_json" not in cols:  # 表还不存在则随后由 SCHEMA 按新结构创建
+            conn.execute("ALTER TABLE notifications ADD COLUMN link_json TEXT")
 
 
 @contextmanager

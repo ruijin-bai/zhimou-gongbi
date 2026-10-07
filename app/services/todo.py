@@ -34,6 +34,19 @@ PM_FORBIDDEN = frozenset({"log_review", "log_low", "log_missing", "week_missing"
 READONLY_ROLES = frozenset({"leader", "admin"})
 # 项目经理“智能体今日处理”只列进度、质量、安全相关的 Agent（与智能应用页同一份，定义在 roles.py）
 PM_AGENTS = R.PM_AGENTS
+# “事项”列的小标签：按来源选词，只给 ai=True 的条目；人工来源（派单整改、扫码上报、例会、缺报提醒、放行清单、数据缺口）不加
+AI_TAG = {
+    "candidate": "AI 发现",      # 安全 Agent 照片识别的候选隐患
+    "alert": "AI 分析",          # 进度预警由规则判定，AI 只做原因分析
+    "finding": "AI 发现",        # 项目经理待决策里安全/质量 Agent 发现的事项
+    "log_review": "AI 发现",     # 数据审核 Agent 预审出的疑点
+    "log_low": "AI 发现",        # 数据审核 Agent 逐份预审的低风险日志
+    "ticket_risk": "AI 发现",    # 材料与砼疑点
+    "conceal_gap": "AI 发现",    # 疑似缺验收资料
+    "report": "AI 起草",         # 报表 Agent 起草的周/月报
+    "mapping": "AI 起草",        # AI 建议的清单映射
+    "ticket_pending": "AI 起草",  # 小票识别成的草稿
+}
 
 
 class Ctx:
@@ -64,7 +77,8 @@ def item(source: str, key, module: str, title: str, reason: str, status: str, *,
          finding: dict | None = None, thumb: int | None = None, trace: dict | None = None, detail: dict | None = None, ai: bool = False) -> dict:
     return {"id": f"{source}:{key}", "source": source, "module": module, "module_name": MODULE_NAME[module], "title": title[:160], "reason": reason[:240],
             "status": status, "tone": tone, "due": due, "overdue": bool(overdue), "action_label": label, "action_route": route,
-            "quick": quick or [], "inline": inline, "finding": finding, "thumb": thumb, "trace": trace, "detail": detail, "ai": ai}
+            "quick": quick or [], "inline": inline, "finding": finding, "thumb": thumb, "trace": trace, "detail": detail, "ai": ai,
+            "ai_tag": AI_TAG.get(source) if ai else None}
 
 
 def _cap(rows: list[dict], source: str, total: int | None, noun: str, route: str, module: str) -> list[dict]:
@@ -224,7 +238,7 @@ def src_decisions(c: Ctx) -> list[dict]:
             over = q["detail"].startswith("已超期")
             out.append(item("finding", fid, _module_of(agent), q["title"], q["detail"] + (f"；建议：{q['suggest']}" if q["suggest"] else ""), STATUS_BY.get(q["status"], q["status"]),
                             tone="red" if (q["level"] == "high" or over) else "orange", overdue=over, label="查看处置", route=q["link"], quick=quick,
-                            inline="review" if quick else None, finding={"id": fid}, trace={"type": "finding", "id": fid}, ai=agent in ("safety", "quality")))
+                            inline="review" if quick else None, finding={"id": fid}, trace={"type": "finding", "id": fid}, ai=agent in ("safety", "quality") and q.get("kind") != "reported"))
     return _cap(out, "decision", len(out), "待决策事项", "progress?tab=alerts", "progress")
 
 
@@ -308,12 +322,12 @@ def src_tech_week(c: Ctx) -> list[dict]:
     out = []
     prev = one(c.conn, "SELECT id, status FROM logs WHERE project_id=? AND author_id=? AND period='week' AND mode='ai' AND log_date=?", (c.pid, c.uid, pws))
     if prev and prev["status"] in ("draft", "returned"):
-        out.append(item("week", "prev", "site", "上周进度确认", "上周进度还没有提交确认；提交后才回填 P6、计算产值" if prev["status"] == "draft" else "被港湾退回，请按退回意见修改后重新提交",
+        out.append(item("week", "prev", "site", "上周进度确认", "上周进度还没有提交确认；提交后更新进度计划" if prev["status"] == "draft" else "被项目部退回，请按退回意见修改后重新提交",
                         "被退回" if prev["status"] == "returned" else "上周未确认", tone="red", due=(date.fromisoformat(pws) + timedelta(days=6)).isoformat(), overdue=True,
                         label="去确认", route=f"week?date={pws}"))
     cur = one(c.conn, "SELECT id, status, review_note FROM logs WHERE project_id=? AND author_id=? AND period='week' AND mode='ai' AND log_date=?", (c.pid, c.uid, ws))
     if cur and cur["status"] == "returned":
-        out.append(item("week", "cur", "site", "本周进度确认被退回", f"港湾退回意见：{cur['review_note'] or '未写明'}；修改后重新提交", "被退回", tone="red",
+        out.append(item("week", "cur", "site", "本周进度确认被退回", f"项目部退回意见：{cur['review_note'] or '未写明'}；修改后重新提交", "被退回", tone="red",
                         due=(date.fromisoformat(ws) + timedelta(days=6)).isoformat(), label="去修改", route="week"))
     return out
 

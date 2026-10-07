@@ -471,7 +471,7 @@ def review(conn, log: dict, user: dict, action: str, note: str = "", decisions: 
         if dq_rows is not None:
             review_svc.save_rows(conn, log["project_id"], "dq_check", "log", log["id"], dq_rows, user["id"])
         if action == "return":
-            void_progress(conn, log["id"], f"港湾退回：{note.strip()}")  # 留痕不删除；统计排除
+            void_progress(conn, log["id"], f"项目部退回：{note.strip()}")  # 留痕不删除；统计排除
         if log.get("period") == "week":
             conn.execute("""UPDATE logs SET status=?, reviewed_by=?, reviewed_at=?, version=version+1 WHERE project_id=? AND author_id=?
                             AND period='day' AND mode='ai' AND log_date BETWEEN ? AND ? AND status='submitted'""",

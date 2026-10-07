@@ -80,7 +80,7 @@ def test_page_head_copy_short_plain_and_pm_scoped(ui):
 
 
 def test_step_flows_match_spec(ui):
-    assert ui["flows"]["week"] == ["汇总", "核对", "提交", "港湾核定"]
+    assert ui["flows"]["week"] == ["汇总", "核对", "提交", "项目部核定"]
     assert ui["flows"]["hazard"] == ["候选", "确认派单", "整改", "复查闭环"]
     assert ui["flows"]["report"] == ["起草", "数字守卫检查", "审核", "发布"]
 
@@ -168,7 +168,7 @@ def test_single_page_head_per_page():
 
 def test_frontend_syntax_and_cache_bump():
     html = read("index.html")
-    assert "x_ui.css?v=14" in html and "x_ui.js?v=5" in html
+    assert "x_ui.css?v=14" in html and "x_ui.js?v=6" in html
     if NODE:
         for n in CONVERTED + ["x_ui.js", "main.js", "core.js"]:
             r = subprocess.run([NODE, "--check", str(STATIC / n)], capture_output=True, text=True, timeout=60)

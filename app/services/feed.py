@@ -485,6 +485,11 @@ def toggle_like(conn, user: dict, key: str) -> dict:
     return {"n": len(rows), "me": not ex, "names": [r["name"] for r in rows][:8]}
 
 
+def circle_link(key: str) -> dict:
+    """消息跳转目标：现场圈的某条动态（key 供现场圈定位；现场圈暂不按 key 定位时只到现场圈）。"""
+    return {"route": "circle", "params": {"key": key}}
+
+
 def add_comment(conn, user: dict, key: str, text: str, reply_to: int | None = None, quote: str = "") -> dict:
     text = (text or "").strip()
     if not text:
@@ -502,12 +507,13 @@ def add_comment(conn, user: dict, key: str, text: str, reply_to: int | None = No
     cid = insert(conn, "feed_comments", {"project_id": user["project_id"], "post_key": key, "user_id": user["id"], "text": text, "created_at": now_iso(),
                                          "reply_to": parent["id"] if parent else None, "quote": quote})
     notified: set[int] = {user["id"]}
+    link = dumps(circle_link(key))
 
     def tell(uid: int | None, title: str) -> None:
         if uid and uid not in notified:
             notified.add(uid)
             insert(conn, "notifications", {"project_id": user["project_id"], "user_id": uid, "alert_id": None, "title": title,
-                                           "body": text[:80], "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso()})
+                                           "body": text[:80], "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": link})
     # 被回复的人、被 @ 的人、动态发布人各收一条（点赞不打扰）
     tell(parent["user_id"] if parent else None, f"{user['name']} 回复了你的评论")
     from . import social

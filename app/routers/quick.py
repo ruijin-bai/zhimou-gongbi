@@ -52,12 +52,17 @@ CREATE TABLE IF NOT EXISTS quick_idem (
     created_at TEXT NOT NULL,
     PRIMARY KEY (user_id, client_id)
 );
+CREATE TABLE IF NOT EXISTS quick_settings (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 """
 
 
 class QrIn(BaseModel):
     label: str = Field(min_length=1, max_length=40)
     days: int = Field(30, ge=1, le=90)
+
+
+class BaseIn(BaseModel):
+    base: str = Field("", max_length=200)
 
 
 class SyncNoteIn(BaseModel):
@@ -177,6 +182,18 @@ def register(app) -> None:
     @app.post("/api/quick/qrs")
     def qr_create(body: QrIn, user=Depends(qr_user), conn=Depends(M.db)):
         return guard(quick.create_token, conn, user, body.label, body.days)
+
+    @app.get("/api/quick/base")
+    def qr_base(request: Request, user=Depends(M.current_user), conn=Depends(M.db)):
+        """二维码网址：管理员设置的部署地址（base），以及本机局域网地址建议（lan，取不到为空串）。只读。"""
+        if user["role"] not in quick.QR_ROLES and user["role"] != "admin":
+            raise HTTPException(403, "仅安全员、安全主管、项目经理可管理扫码上报")
+        return {"base": quick.get_base(conn), "lan": quick.lan_base(request.url.scheme, request.url.port), "admin": user["role"] == "admin"}
+
+    @app.put("/api/quick/base")
+    def qr_base_set(body: BaseIn, user=Depends(M.admin), conn=Depends(M.db)):
+        """部署配置：只有系统管理员能改；留空则按本机局域网地址自动生成。"""
+        return {"ok": True, "base": guard(quick.set_base, conn, user, body.base)}
 
     @app.get("/api/quick/qrs")
     def qr_list(user=Depends(qr_user), conn=Depends(M.db)):

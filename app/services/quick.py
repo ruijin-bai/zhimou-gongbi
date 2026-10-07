@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import hashlib
 import io
+import ipaddress
 import logging
 import re
 import secrets
+import socket
+import sqlite3
 import threading
 import time
 from collections import defaultdict, deque
@@ -173,6 +176,81 @@ def find_token(conn, token: str) -> dict | None:
         return None
     t = one(conn, "SELECT t.* FROM quick_tokens t JOIN users u ON u.id=t.created_by AND u.active=1 WHERE t.token=?", (token,))
     return t if t and token_status(t) == "active" else None
+
+
+# ----------------------------------------------------------------------------- 二维码网址：本机局域网地址建议 + 管理员设置的部署地址
+
+SETTINGS_SQL = "CREATE TABLE IF NOT EXISTS quick_settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)"
+BASE_RE = re.compile(r"^https?://[A-Za-z0-9.\-\[\]:]+$")   # 只要“协议://主机[:端口]”，不带路径
+_LAN_CACHE: dict[str, tuple[float, str | None]] = {}
+LAN_TTL = 60.0
+
+
+def _ip_candidates() -> list[str]:
+    """本机 IPv4 候选：先用 UDP connect 取默认出口网卡地址（不发包），再补主机名解析到的地址。"""
+    out: list[str] = []
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))
+        out.append(s.getsockname()[0])
+    except OSError:
+        pass
+    finally:
+        s.close()
+    try:
+        out += socket.gethostbyname_ex(socket.gethostname())[2]
+    except OSError:
+        pass
+    return out
+
+
+def lan_ip() -> str | None:
+    """本机非回环 IPv4（优先私网地址）；取不到返回 None（不猜）。结果缓存 60 秒。"""
+    hit = _LAN_CACHE.get("ip")
+    if hit and time.monotonic() - hit[0] < LAN_TTL:
+        return hit[1]
+    good: list[ipaddress.IPv4Address] = []
+    for raw in _ip_candidates():
+        try:
+            ip = ipaddress.ip_address(raw)
+        except ValueError:
+            continue
+        # 只认 RFC1918 局域网段：VPN/代理虚拟网卡（198.18/15）、CGNAT（100.64/10）、公网地址手机多半连不上，宁可不给
+        if ip.version == 4 and any(ip in ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
+            good.append(ip)
+    best = good[0] if good else None
+    val = str(best) if best else None
+    _LAN_CACHE["ip"] = (time.monotonic(), val)
+    return val
+
+
+def lan_base(scheme: str, port: int | None) -> str:
+    ip = lan_ip()
+    if not ip:
+        return ""
+    return f"{scheme}://{ip}" + (f":{port}" if port else "")
+
+
+def get_base(conn) -> str:
+    """系统管理员设置的二维码网址（部署域名或固定局域网地址）；未设置返回空串。"""
+    try:
+        row = one(conn, "SELECT v FROM quick_settings WHERE k='qr_base'")
+    except sqlite3.OperationalError:  # 表尚未建（旧库未重启迁移）
+        return ""
+    return row["v"] if row else ""
+
+
+def set_base(conn, user: dict, base: str) -> str:
+    base = (base or "").strip().rstrip("/")
+    if base and not BASE_RE.match(base):
+        raise QuickError(400, "请填写“http(s)://地址:端口”，不带路径")
+    conn.execute(SETTINGS_SQL)
+    if base:
+        conn.execute("INSERT INTO quick_settings(k, v) VALUES('qr_base', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (base,))
+    else:
+        conn.execute("DELETE FROM quick_settings WHERE k='qr_base'")
+    audit(conn, user["id"], "qr.base", "quick", base or "（清空，按本机局域网地址自动生成）")
+    return base
 
 
 # ----------------------------------------------------------------------------- 匿名提交

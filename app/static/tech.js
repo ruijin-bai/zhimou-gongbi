@@ -236,7 +236,7 @@ const TechLog = {
         evidence: r.evidence }));
     },
     wrLeft() { return this.isWeek && this.log.week_review && this.editable ? reviewStatus(this.wrRows, this.decisions, "adopt").remaining : 0; },
-    // 周确认流程：汇总 → 核对 → 提交 → 港湾核定；当前步骤由日志真实状态与未决定的行数算出
+    // 周确认流程：汇总 → 核对 → 提交 → 项目部核定；当前步骤由日志真实状态与未决定的行数算出
     step() { return this.isWeek ? weekStep(this.log, this.wrLeft) : -1; },
   },
   async mounted() {

@@ -50,7 +50,7 @@ const SafeHome = {
 
   <div class="sec-title mt2"><h2>本单位人员</h2></div>
   <div class="card"><div class="row wrap"><span class="chip blue" v-for="m in d.team" :key="m.id">{{ m.name }} · {{ m.role_name }}</span></div>
-    <div class="tiny muted mt">仅可派单给本单位人员，闭环由港湾安全主管复核。</div></div>
+    <div class="tiny muted mt">仅可派单给本单位人员，闭环由项目部安全主管复核。</div></div>
   <ai-note page="shome"></ai-note>
 </div><div v-else class="empty">加载中</div>`,
   data: () => ({ d: null, store }),
@@ -122,7 +122,7 @@ const SafetyDash = {
 const ACTION_NAME = { login: "登录", dev_login: "开发态登录", "user.create": "新增账号", "user.update": "修改账号", "user.nudge": "提醒人员", "project.update": "修改项目设置",
   "finding.resolved": "闭环事项", "finding.dismissed": "忽略事项", "finding.open": "重新打开事项", "finding.assign": "派单", "finding.nudge": "催办", "log.submit": "提交日志",
   "log.approve": "审核通过日志", "log.return": "退回日志", "report.draft": "保存报表", "report.published": "发布报表",
-  "ai.config": "调整AI模型与限额", "ai.key.add": "新增AI Key", "ai.key.update": "修改AI Key", "ai.key.delete": "删除AI Key", "ai.key.test": "测试AI Key", "ai.rebalance": "重新分配AI Key" };
+  "ai.config": "调整AI模型与限额", "ai.key.add": "新增AI Key", "ai.key.update": "修改AI Key", "ai.key.delete": "删除AI Key", "ai.key.test": "测试AI Key", "ai.rebalance": "重新分配AI Key", "qr.base": "修改扫码网址" };
 
 const SysHome = {
   components: { Stat },
@@ -142,16 +142,29 @@ const SysHome = {
       <div class="card"><h2>运行状态</h2><div class="small">上次每日判定：{{ o.system.last_detect ? fmtDT(o.system.last_detect) : '未运行' }}</div>
         <div class="small">上次晚间整理：{{ o.system.last_evening ? fmtDT(o.system.last_evening) : '未运行' }}</div>
         <div class="small" v-if="o.system.scheduler" :style="o.system.scheduler.on ? '' : 'color:var(--orange)'">后台调度：{{ o.system.scheduler.detail }}</div></div>
+      <div class="card" v-if="qb"><h2>现场扫码网址</h2>
+        <div class="row mt"><span class="tiny muted nowrap">二维码网址前缀</span><input class="in grow" v-model.trim="qbase" :placeholder="qb.lan || 'http://可访问地址:8600'"><button class="btn sm" :disabled="qbusy" @click="saveQb">保存</button></div>
+        <div class="tiny muted mt">留空时按本机局域网地址生成{{ qb.lan ? '（当前 ' + qb.lan + '）' : '，但本机未取到局域网地址' }}；正式部署请填写域名。安全员页面只提示“手机需与电脑在同一网络”。</div>
+        <div class="banner warn mt" v-if="qbLocal">当前为 localhost 地址，手机无法打开。请改为局域网地址或部署域名。</div></div>
     </div>
     <div class="col">
       <div class="card"><div class="row between"><h2>最近操作</h2><a class="small" @click="go('audit')">AI 与审计 →</a></div>
         <div class="readrow small" v-for="a in o.audit.slice(0, 8)" :key="a.id"><span class="tiny muted">{{ fmtDT(a.created_at).slice(5) }}</span> {{ a.name || '系统' }} {{ ACTION_NAME[a.action] || a.action }} <span class="muted">{{ a.target }}</span></div></div>
     </div></div></div><div v-else class="empty">加载中</div>`,
-  data: () => ({ o: null, testing: false, testResult: "", ACTION_NAME }),
+  data: () => ({ o: null, testing: false, testResult: "", qb: null, qbase: "", qbusy: false, ACTION_NAME }),
+  computed: { qbLocal() { return /^https?:\/\/(localhost|127\.|\[::1\])/i.test(this.qbase || (this.qb && this.qb.lan) || location.origin); } },
   mounted() { this.load(); },
   methods: {
     go, fmtDT,
-    async load() { this.o = await GET("/api/admin/overview"); },
+    async load() {
+      this.o = await GET("/api/admin/overview");
+      try { this.qb = await GET("/api/quick/base"); this.qbase = this.qb.base; } catch (_) { this.qb = null; }
+    },
+    async saveQb() {
+      this.qbusy = true;
+      try { const r = await PUT("/api/quick/base", { base: this.qbase }); this.qbase = r.base; this.qb = { ...this.qb, base: r.base }; toast("已保存"); }
+      catch (e) { toast(e.message, true); } finally { this.qbusy = false; }
+    },
     async test() { this.testing = true; this.testResult = ""; try { const r = await POST("/api/ai/test"); this.testResult = "连通：" + (r.provider === "mock" ? "模拟" : r.model) + " " + r.latency_ms + "ms"; } catch (e) { this.testResult = "失败：" + e.message; } finally { this.testing = false; } },
   },
 };
@@ -215,7 +228,7 @@ const UsersPage = {
 const AuditPage = {
   template: `<div><page-head page="audit"><template #actions><div class="seg"><button v-for="t in tabs" :key="t[0]" :class="{on: tab === t[0]}" @click="tab = t[0]; load()">{{ t[1] }}</button></div></template></page-head>
   <div class="card scroll-x" v-if="tab === 'audit'"><div class="row wrap mb"><select class="in" style="width:auto" v-model="action" @change="load"><option value="">全部操作</option>
-      <option v-for="a in actions" :key="a[0]" :value="a[0]">{{ a[1] }}</option></select><span class="tiny muted">最近 200 条</span></div>
+      <option v-for="a in actions" :key="a[0]" :value="a[0]">{{ a[1] }}</option></select><label class="tiny"><input type="checkbox" v-model="dev" @change="load"> 显示开发态登录</label><span class="tiny muted">最近 200 条</span></div>
     <table class="t nw"><thead><tr><th>时间</th><th>人员</th><th>操作</th><th>对象</th><th>说明</th></tr></thead>
       <tbody><tr v-for="a in rows.slice(0, n)" :key="a.id"><td class="nowrap small">{{ fmtDT(a.created_at) }}</td><td>{{ a.name || '系统' }}</td><td>{{ ACTION_NAME[a.action] || a.action }}</td><td class="small muted">{{ a.target }}</td><td class="small muted">{{ (a.detail || '').slice(0, 80) }}</td></tr>
         <tr v-if="!rows.length"><td colspan="5"><empty-state compact reason="还没有操作记录。登录、改设置、处置事项后会记在这里。"></empty-state></td></tr></tbody></table><div class="row mt" v-if="rows.length > n"><button class="btn sm" @click="n += 30">显示更多（剩余 {{ rows.length - n }} 条）</button></div></div>
@@ -224,9 +237,9 @@ const AuditPage = {
       <tbody><tr v-for="r in rows.slice(0, n)" :key="r.id"><td class="nowrap small">{{ fmtDT(r.created_at) }}</td><td>{{ r.kind }}</td><td class="small">{{ r.provider === 'mock' ? '离线模拟' : r.model }}</td><td class="small muted">{{ r.prompt_version }}</td>
         <td class="right">{{ r.latency_ms === null ? '—' : (r.latency_ms / 1000).toFixed(1) + 's' }}</td><td><span :class="['chip', r.ok ? 'green' : 'red']">{{ r.ok ? '成功' : '失败' }}</span><span class="tiny muted" v-if="r.error"> {{ r.error.slice(0, 50) }}</span></td></tr>
         <tr v-if="!rows.length"><td colspan="6"><empty-state compact reason="还没有 AI 调用记录。日志、预警、问答等用到大模型时会记在这里。"></empty-state></td></tr></tbody></table><div class="row mt" v-if="rows.length > n"><button class="btn sm" @click="n += 30">显示更多（剩余 {{ rows.length - n }} 条）</button></div></div></div>`,
-  data: () => ({ n: 30, tab: "audit", rows: [], action: "", ACTION_NAME }),
+  data: () => ({ n: 30, tab: "audit", rows: [], action: "", dev: false, ACTION_NAME }),
   computed: { tabs: () => [["audit", "操作审计"], ["ai", "AI 调用"]],
     actions: () => [["login", "登录"], ["user.", "账号管理"], ["project.", "项目设置"], ["finding.", "隐患/事项处置"], ["log.", "日志"], ["report.", "报表"], ["ai.", "AI模型与额度"]] },
   mounted() { this.load(); },
-  methods: { fmtDT, async load() { this.n = 30; this.rows = this.tab === "audit" ? await GET("/api/admin/audit?limit=200&action=" + encodeURIComponent(this.action)) : await GET("/api/ai/runs"); } },
+  methods: { fmtDT, async load() { this.n = 30; this.rows = this.tab === "audit" ? await GET("/api/admin/audit?limit=200&action=" + encodeURIComponent(this.action) + "&dev=" + (this.dev ? 1 : 0)) : await GET("/api/ai/runs"); } },
 };

@@ -374,7 +374,9 @@ EXT.slot("global", QuickBar);
 
 // ============================================================================ 现场扫码上报
 const QR_ROLES = ["sub_safety", "safety_sup", "manager"];
-const QR_BASE_KEY = "zb_qr_base";
+// 二维码网址：系统管理员设置的部署地址优先；未设置且本页是 localhost 打开时，用后端给的本机局域网地址（手机连同一网络即可扫开）
+const LOCAL_RE = /^https?:\/\/(localhost|127\.|\[::1\])/i;
+const LAN_RE = /^https?:\/\/(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
 const SCAN_TEXT = { pending: "智能体识别中", hazard: "已识别出隐患", clear: "未发现明显隐患", failed: "识别暂不可用", skipped: "未做识别" };
 
 const QuickQr = {
@@ -384,8 +386,7 @@ const QuickQr = {
       <div class="row wrap"><input class="in grow" v-model.trim="label" maxlength="40" placeholder="部位说明，如：3号墩承台" @keyup.enter="create">
         <select class="in" style="width:auto" v-model.number="days"><option :value="7">有效 7 天</option><option :value="30">有效 30 天</option><option :value="60">有效 60 天</option><option :value="90">有效 90 天</option></select>
         <button class="btn primary" :disabled="!label || busy" @click="create">生成</button></div>
-      <div class="row mt"><span class="tiny muted nowrap">二维码网址前缀</span><input class="in grow" v-model.trim="base" @change="saveBase" placeholder="http://可访问地址:8600"></div>
-      <div class="banner warn mt" v-if="localBase">当前为 localhost 地址，手机无法打开。请改为局域网地址或部署域名。</div>
+      <div class="tiny muted mt" v-if="base">{{ localBase ? '手机暂时打不开这里生成的二维码，请联系系统管理员设置访问地址。' : lanBase ? '手机需与电脑在同一网络（同一 Wi-Fi）才能打开。' : '' }}</div>
       <div class="tiny muted mt">到期自动失效，可随时作废；每码每小时限 12 次提交。</div></div>
 
     <div class="card mt"><div class="row between wrap"><h2>扫码上报 <span class="chip orange" v-if="pending">{{ pending }} 待认领</span></h2>
@@ -422,9 +423,10 @@ const QuickQr = {
         <div class="qp-foot">有效期至 {{ poster.expires_at.slice(0, 10) }} · 编号 Q{{ poster.id }}{{ poster.company ? ' · ' + poster.company : '' }}</div>
         <div class="qp-url">{{ url(poster) }}</div></div></div></div></teleport></div>`,
   data: () => ({ label: "", days: 30, busy: false, base: "", qrs: [], subs: [], seg: "new", pending: 0, poster: null, store, SCAN_TEXT, LEVEL_F }),
-  computed: { localBase() { return /^https?:\/\/(localhost|127\.|\[::1\])/i.test(this.base); } },
+  computed: { localBase() { return LOCAL_RE.test(this.base); }, lanBase() { return LAN_RE.test(this.base); } },
   async mounted() {
-    this.base = lsGet(QR_BASE_KEY, "") || location.origin;
+    this.base = location.origin;
+    try { const b = await GET("/api/quick/base"); this.base = b.base || (LOCAL_RE.test(location.origin) && b.lan ? b.lan : location.origin); } catch (_) { /* 用当前地址 */ }
     await Promise.all([this.loadQrs(), this.loadSubs()]);
     this.t = setInterval(() => { this.loadSubs(); this.loadQrs(); }, 15000);  // 新上报与识别结果自动刷新
     this.after = () => document.body.classList.remove("qp-printing");
@@ -435,7 +437,6 @@ const QuickQr = {
     go, fmtDT, isSubOrg,
     url(q) { return this.base.replace(/\/+$/, "") + q.path; },
     svg(q) { try { return QRGen.svg(this.url(q)); } catch (_) { return ""; } },
-    saveBase() { this.base = this.base.replace(/\/+$/, ""); lsSet(QR_BASE_KEY, this.base); },
     async loadQrs() { try { this.qrs = await GET("/api/quick/qrs"); } catch (e) { toast(e.message, true); } },
     async loadSubs() {
       try {
@@ -447,7 +448,7 @@ const QuickQr = {
     async create() {
       if (!this.label || this.busy) return;
       this.busy = true;
-      try { const q = await POST("/api/quick/qrs", { label: this.label, days: this.days }); this.label = ""; this.saveBase(); await this.loadQrs(); this.poster = q; toast("二维码已生成"); }
+      try { const q = await POST("/api/quick/qrs", { label: this.label, days: this.days }); this.label = ""; await this.loadQrs(); this.poster = q; toast("二维码已生成"); }
       catch (e) { toast(e.message, true); } finally { this.busy = false; }
     },
     async revoke(q) {
