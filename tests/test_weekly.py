@@ -69,7 +69,7 @@ def test_notes_daily_auto_and_weekly_confirm(env):
     conn.close()
     assert len(rows) == 1 and rows[0]["qty"] == 6 and rows[0]["log_date"] == (LAST_MON + timedelta(days=6)).isoformat()
     # 项目部审核周确认 → 每日日志一并通过
-    ok = pm.post(f"/api/logs/{wk['id']}/review", json={"action": "approve"}).json()
+    ok = login("admin").post(f"/api/logs/{wk['id']}/review", json={"action": "approve"}).json()  # 项目经理不审核日志
     assert ok["status"] == "approved" and all(d["status"] == "approved" for d in ok["days"] if d["log_id"])
     a = next(x for x in pm.get("/api/p6/activities").json()["items"] if x["code"] == "A1010")
     assert a["log_pct"] == 50

@@ -49,6 +49,10 @@ def _submit(tech, log_id, version):
     return s.json()
 
 
+def _reviewer():
+    """日志审核账号：项目经理不审核日志（log_review 只含工程主管与管理员）；默认测试项目没有工程主管，用管理员代审。"""
+    return login("admin")
+
 def _week(pm):
     return login("admin").get("/api/output/overview").json()["series"][-1]
 
@@ -75,7 +79,7 @@ def test_submitted_is_self_reported_then_approved_is_confirmed_total_unchanged(e
     assert a["log_qty"] == 2 and a["log_qty_self"] == 2 and a["log_qty_approved"] is None
     assert a["log_trust"] == "分包自报" and a["log_ids_self"] == [d["id"]]
     # 港湾审核通过：自报 = 0，核定 = 该数量；合计不变
-    assert pm.post(f"/api/logs/{d['id']}/review", json={"action": "approve"}).json()["status"] == "approved"
+    assert _reviewer().post(f"/api/logs/{d['id']}/review", json={"action": "approve"}).json()["status"] == "approved"
     w = _week(pm)
     assert w["system"] == 10000 and w["system_self"] == 0 and w["system_approved"] == 10000
     assert w["log_ids_self"] == [] and w["log_ids_approved"] == [d["id"]]
@@ -88,7 +92,7 @@ def test_return_voids_instead_of_deleting_and_resubmit_does_not_double_count(env
     d = _draft_today(tech)
     s = _submit(tech, d["id"], d["version"])
     assert len(_rows(d["id"])) == 1
-    r = pm.post(f"/api/logs/{d['id']}/review", json={"action": "return", "note": "桩数与现场不符"})
+    r = _reviewer().post(f"/api/logs/{d['id']}/review", json={"action": "return", "note": "桩数与现场不符"})
     assert r.status_code == 200 and r.json()["status"] == "returned"
     # 数据库仍可查到，且带失效时间与原因
     rows = _rows(d["id"])
@@ -112,10 +116,10 @@ def test_return_voids_instead_of_deleting_and_resubmit_does_not_double_count(env
     assert w["system"] == 10000 and w["system_self"] == 10000 and w["system_approved"] == 0
     assert _a1010(pm)["log_qty"] == 2
     # 再次退回 → 再次通过，仍只有一份有效数量，历史失效行都保留
-    pm.post(f"/api/logs/{d['id']}/review", json={"action": "return", "note": "再核对"})
+    _reviewer().post(f"/api/logs/{d['id']}/review", json={"action": "return", "note": "再核对"})
     v = tech.get(f"/api/logs/{d['id']}").json()
     _submit(tech, d["id"], v["version"])
-    pm.post(f"/api/logs/{d['id']}/review", json={"action": "approve"})
+    _reviewer().post(f"/api/logs/{d['id']}/review", json={"action": "approve"})
     rows = _rows(d["id"])
     assert len(rows) == 3 and sum(1 for x in rows if x["voided_at"] is None) == 1
     assert _week(pm)["system"] == 10000 and _week(pm)["system_approved"] == 10000
@@ -138,11 +142,11 @@ def test_p6_export_has_approval_status_column(env):
 
     t = export()["A1010"]
     assert t["qty_self"] == 2 and t["qty_approved"] is None and t["approval_status"] == "分包自报" and t["phys_complete_pct"] == 82
-    pm.post(f"/api/logs/{d['id']}/review", json={"action": "approve"})
+    _reviewer().post(f"/api/logs/{d['id']}/review", json={"action": "approve"})
     t = export()["A1010"]
     assert t["qty_self"] is None and t["qty_approved"] == 2 and t["approval_status"] == "港湾核定"
     # 已核定的日志不能再退回；另提交一份被退回的日志后，导出里不再有失效数量
-    assert pm.post(f"/api/logs/{d['id']}/review", json={"action": "return", "note": "重做"}).status_code == 400
+    assert _reviewer().post(f"/api/logs/{d['id']}/review", json={"action": "return", "note": "重做"}).status_code == 400
 
 
 def test_report_and_output_split(env):
@@ -163,7 +167,7 @@ def test_report_and_output_split(env):
     ho = rep["tables"]["output"]["headers"]
     assert "内部产值统计（非计量认证）" in ho and "分包自报 / 港湾核定" in ho
     # 核定后重新生成：拆分翻转，合计不变
-    pm.post(f"/api/logs/{d['id']}/review", json={"action": "approve"})
+    _reviewer().post(f"/api/logs/{d['id']}/review", json={"action": "approve"})
     rep2 = adm.get(f"/api/reports/{pm.post('/api/reports', json={'kind': 'week'}).json()['id']}").json()
     q = next(p for p in rep2["facts"]["progress"] if p["code"] == "A1010")["qty"][0]
     assert q["qty"] == 2 and q["self"] == 0 and q["approved"] == 2
@@ -200,7 +204,7 @@ def test_weekly_return_voids_and_resubmit_keeps_daily_flow(env):
         k = brief.kpis(conn, env["project_id"], TODAY)["output"]
     assert k["week_source"] == "system" and k["week"] == 25000 and k["week_self"] == 25000 and k["week_approved"] == 0
     # 周确认被退回：数量失效留痕，每日日志回到草稿（与原行为一致）
-    r = pm.post(f"/api/logs/{wk['id']}/review", json={"action": "return", "note": "第二天数量不对"}).json()
+    r = _reviewer().post(f"/api/logs/{wk['id']}/review", json={"action": "return", "note": "第二天数量不对"}).json()
     assert r["status"] == "returned" and all(d["status"] == "draft" for d in r["days"] if d["log_id"])
     rows = _rows(wk["id"])
     assert len(rows) == 1 and rows[0]["voided_at"] and "第二天数量不对" in rows[0]["void_reason"]
@@ -211,7 +215,7 @@ def test_weekly_return_voids_and_resubmit_keeps_daily_flow(env):
     v = tech.get(f"/api/logs/{wk['id']}").json()
     assert v["progress_rows"]["voided"] and not v["progress_rows"]["active"]
     _submit(tech, wk["id"], v["version"])
-    ok = pm.post(f"/api/logs/{wk['id']}/review", json={"action": "approve"}).json()
+    ok = _reviewer().post(f"/api/logs/{wk['id']}/review", json={"action": "approve"}).json()
     assert ok["status"] == "approved" and all(d["status"] == "approved" for d in ok["days"] if d["log_id"])
     series = login("admin").get("/api/output/overview").json()["series"]
     wk_row = next(x for x in series if x["week"] == LAST_MON.isoformat())
@@ -247,6 +251,6 @@ def test_no_other_reader_counts_voided_rows(env):
     with closing(dbmod.connect()) as conn:
         conn.execute("UPDATE boq_map SET status='rejected'")
         assert role_views.eng_overview(conn, env["project_id"])["mapping"]["unmapped_progress"] == 1
-    pm.post(f"/api/logs/{d['id']}/review", json={"action": "return", "note": "退"})
+    _reviewer().post(f"/api/logs/{d['id']}/review", json={"action": "return", "note": "退"})
     with closing(dbmod.connect()) as conn:
         assert role_views.eng_overview(conn, env["project_id"])["mapping"]["unmapped_progress"] == 0

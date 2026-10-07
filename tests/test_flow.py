@@ -91,9 +91,11 @@ def test_full_log_flow(env):
     # 技术员不能审核；其他技术员看不到
     assert tech.post(f"/api/logs/{log['id']}/review", json={"action": "approve"}).status_code == 403
     assert login("tech2").get(f"/api/logs/{log['id']}").status_code == 403
-    assert pm.post(f"/api/logs/{log['id']}/review", json={"action": "return"}).status_code == 400  # 退回需原因
-    ok = pm.post(f"/api/logs/{log['id']}/review", json={"action": "approve"}).json()
-    assert ok["status"] == "approved" and ok["reviewer"] == "项目经理"
+    assert pm.post(f"/api/logs/{log['id']}/review", json={"action": "approve"}).status_code == 403  # 项目经理不审核日志
+    rv = login("admin")   # 日志由工程主管审核；默认测试项目没有工程主管账号，用管理员代审
+    assert rv.post(f"/api/logs/{log['id']}/review", json={"action": "return"}).status_code == 400  # 退回需原因
+    ok = rv.post(f"/api/logs/{log['id']}/review", json={"action": "approve"}).json()
+    assert ok["status"] == "approved" and ok["reviewer"] == "管理员"
     # 进度回填到 P6 作业
     acts = pm.get("/api/p6/activities").json()["items"]
     a = next(x for x in acts if x["code"] == "A1010")

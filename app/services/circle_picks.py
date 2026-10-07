@@ -3,7 +3,7 @@
 只挑动态，不排名人、不评奖、不造数：候选必须来自库里的真实记录，规则优先级（有数据才入选）：
   ① 整改照片，且对应隐患已复核闭环（前后对比）
   ② 随手拍识别出高/中风险隐患，并已派单
-  ③ 周进度确认已提交，且数据审核为低风险（评分不低于 90）
+  ③ 周进度确认已提交，且数据审核为低风险（评分不低于 90）；理由文案不出现“数据审核”与评分（项目经理也看精选）
 每次最多新增 3 条；AI 在候选里挑选并写 ≤40 字理由（只说明价值、不点名批评、不比较名次），
 AI 失败或理由里出现候选事实之外的数字时，回退为规则模板理由（source='rule'）。没有候选就不生成。
 
@@ -86,7 +86,7 @@ def candidates(conn, project_id: int) -> list[dict]:
                     "facts": f"随手拍识别出隐患：{parts}，均已派单整改；首项“{hz[0]['title']}”",
                     "tpl": f"随手拍识别出{parts.replace(' ', '')}隐患，已派单跟进"})
 
-    # ③ 周进度确认已提交，数据审核低风险
+    # ③ 周进度确认已提交，数据审核低风险。精选对全项目可见（含项目经理）：事实与理由只写“AI 核对未见明显问题”，不写“数据审核”与评分
     for lg in all_(conn, """SELECT id, author_id, submitted_at, dq_json FROM logs WHERE project_id=? AND mode='ai' AND period='week'
                             AND status IN ('submitted','approved') AND submitted_at IS NOT NULL AND submitted_at>=? AND dq_json IS NOT NULL
                             ORDER BY submitted_at DESC""", (project_id, since)):
@@ -96,8 +96,8 @@ def candidates(conn, project_id: int) -> list[dict]:
         if key in done or dq.get("risk") != "low" or not isinstance(score, (int, float)) or score < MIN_DQ_SCORE:
             continue
         out.append({"key": key, "rule": 3, "time": lg["submitted_at"], "author_id": lg["author_id"],
-                    "facts": f"周进度确认已提交，数据审核为低风险（评分 {score:g}）",
-                    "tpl": f"周进度确认已提交，数据审核低风险（评分 {score:g}）"})
+                    "facts": "周进度确认已提交，AI 核对未见明显问题",
+                    "tpl": "周进度确认已提交，AI 核对未见明显问题"})
 
     out.sort(key=lambda c: c["time"], reverse=True)
     out.sort(key=lambda c: c["rule"])

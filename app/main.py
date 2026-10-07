@@ -422,7 +422,26 @@ class LogCreate(BaseModel):
     period: str = "day"
 
 
+# 项目经理不审核日志（AGENTS.md）：日志详情去掉数据审核、规则校验、审核状态与审核人/意见，退回失效的原数量（附退回原因）与逐日填报情况也不给
+# 编写用时、相对 AI 草稿修改率属应用成效（roles.hides_metrics），同样不给项目经理
+PM_LOG_HIDDEN = ("dq", "checks", "status", "reviewer", "reviewed_at", "review_note", "edit_seconds", "edit_ratio")
+
+
+def _pm_log_view(v: dict) -> dict:
+    for k in PM_LOG_HIDDEN:
+        v.pop(k, None)
+    v["dq_review"] = None  # 日志预审本来就只给工程主管（_log_view 里非工程主管为 None），保留空键与其他岗位一致
+    v["days"] = None
+    v["progress_rows"] = {"active": v["progress_rows"]["active"], "voided": []}
+    return v
+
+
 def log_view(conn, row: dict, viewer: dict) -> dict:
+    v = _log_view(conn, row, viewer)
+    return _pm_log_view(v) if viewer["role"] in roles_mod.PM_SCOPE else v
+
+
+def _log_view(conn, row: dict, viewer: dict) -> dict:
     author = one(conn, "SELECT * FROM users WHERE id=?", (row["author_id"],))
     reviewer = one(conn, "SELECT name FROM users WHERE id=?", (row["reviewed_by"],)) if row["reviewed_by"] else None
     run = one(conn, "SELECT provider, model, latency_ms, prompt_version FROM ai_runs WHERE id=?", (row["ai_run_id"],)) if row["ai_run_id"] else None
@@ -463,6 +482,8 @@ def list_logs(status: str | None = None, date_from: str | None = None, date_to: 
               author_id: int | None = None, period: str = "", user=Depends(current_user), conn=Depends(db)):
     if user["role"] == "sub_safety":
         raise HTTPException(403, "安全员不处理施工日志")
+    if user["role"] in roles_mod.PM_SCOPE:  # 分包日志列表（审核状态、数据审核风险）由工程主管跟进；项目经理只从进度/质量/安全的出处打开单份日志
+        raise HTTPException(403, "施工日志与周确认不在项目经理的查看范围")
     q = """SELECT l.id, l.log_date, l.mode, l.status, l.submitted_at, l.edit_seconds, l.edit_ratio, l.content_json, l.checks_json, l.dq_json,
                   l.period, l.period_end, l.auto, l.voice_text, u.name author, u.id author_id, (SELECT COUNT(*) FROM media m WHERE m.log_id=l.id) photos,
                   (SELECT COUNT(*) FROM notes n WHERE n.project_id=l.project_id AND n.author_id=l.author_id AND n.note_date=l.log_date) notes

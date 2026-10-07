@@ -54,12 +54,15 @@ def test_safety_scan_and_rectify_loop(env):
 def test_dq_review_and_batch_approve(env):
     pm, tech = _setup()
     s = _submit_today(tech)
-    lg = pm.get(f"/api/logs/{s['id']}").json()
+    adm = login("admin")   # 日志预审与审核归工程主管（默认测试项目没有工程主管账号，用管理员）；项目经理不审核日志
+    lg = adm.get(f"/api/logs/{s['id']}").json()
     assert lg["dq"] and lg["dq"]["risk"] in ("low", "medium", "high") and "score" in lg["dq"]
     q = pm.get("/api/queue").json()
     assert "review_logs" not in q and "low_risk_logs" not in q  # 项目经理不审核日志
     assert "reviewable" not in lg
-    r = pm.post("/api/logs/batch-approve", json={"ids": [s["id"]]}).json()
+    assert "dq" not in pm.get(f"/api/logs/{s['id']}").json()   # 项目经理看日志详情不含数据审核
+    assert pm.post("/api/logs/batch-approve", json={"ids": [s["id"]]}).status_code == 403
+    r = adm.post("/api/logs/batch-approve", json={"ids": [s["id"]]}).json()
     assert r["approved"] == (1 if lg["dq"]["risk"] == "low" else 0)
     # 复制照片到第二天的日志 → 重复照片
     tech2 = login("tech2")
@@ -68,7 +71,7 @@ def test_dq_review_and_batch_approve(env):
     d2 = tech2.post(f"/api/logs/{log2['id']}/draft", json={"voice_text": "路基土方开挖完成300方"}).json()
     backdate(log2["id"])
     tech2.post(f"/api/logs/{log2['id']}/submit", json={"version": d2["version"]})
-    dq2 = pm.get(f"/api/logs/{log2['id']}").json()["dq"]
+    dq2 = adm.get(f"/api/logs/{log2['id']}").json()["dq"]
     assert any("高度相似" in c["message"] for c in dq2["checks"]) and dq2["risk"] != "low"
 
 
@@ -204,7 +207,7 @@ def test_simulation_isolated(env):
     assert me["project"]["config"]["simulation"] is True
     # 真实项目看不到仿真数据
     pm = login("pm")
-    assert all(l["author"] != "钱工（仿真）" for l in pm.get("/api/logs?status=").json())
+    assert all(l["author"] != "钱工（仿真）" for l in login("admin").get("/api/logs?status=").json())  # 日志列表不给项目经理，用管理员核对
     assert sim.reset() is True
     t0 = time.time()
     assert time.time() - t0 < 5

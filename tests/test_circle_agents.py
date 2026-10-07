@@ -114,13 +114,18 @@ def test_relay_timeline_uses_real_records(env):
     pm, tech = _setup()
     _submit_today(tech)
     lkey = _key(pm, "log")
-    ls = pm.get(f"/api/circle/relay?key={lkey}").json()["steps"]
+    ls = eng.get(f"/api/circle/relay?key={lkey}").json()["steps"]
     order = [s["agent"] for s in ls]
     assert order[0] == "scribe" and "dq" in order and "progress" in order
     assert order.index("dq") < order.index("progress")
     assert any("A1010" in s["text"] for s in ls if s["agent"] == "progress")
-    # 数据审核细节只给港湾和作者本人
+    # 数据审核细节只给工程主管等港湾岗位和作者本人；项目经理不审核日志，接力里没有数据审核这一步（AGENTS.md）
     assert "dq" in [s["agent"] for s in tech.get(f"/api/circle/relay?key={lkey}").json()["steps"]]
+    pls = pm.get(f"/api/circle/relay?key={lkey}").json()["steps"]
+    assert "dq" not in [s["agent"] for s in pls] and "progress" in [s["agent"] for s in pls]
+    assert not any("数据审核" in s["text"] or "数据审核" in s["name"] for s in pls)
+    assert "修改约" in next(s for s in ls if s["agent"] == "scribe")["text"]                           # 草稿修改率属应用成效，只给工程主管等岗位
+    assert not any("修改约" in s["text"] or "%" in s["text"] for s in pls if s["agent"] == "scribe")
 
 
 # ----------------------------------------------------------------------------- 2 @工笔

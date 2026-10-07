@@ -629,7 +629,7 @@ def relay(conn, user: dict, key: str) -> list[dict]:
     elif lg and lg["drafted_at"]:
         ratio = lg["edit_ratio"]
         add("scribe", f"把本期记录整理成{'周进度确认' if lg['period'] == 'week' else '施工日志'}草稿"
-            + (f"，草稿经人工修改约 {round(ratio * 100)}%" if ratio is not None else ""), lg["drafted_at"],
+            + (f"，草稿经人工修改约 {round(ratio * 100)}%" if ratio is not None and user["role"] not in R.PM_SCOPE else ""), lg["drafted_at"],  # 修改率属应用成效，不给项目经理
             {"type": "log", "id": lg["id"], "author_id": lg["author_id"], "label": f"日志 L{lg['id']}"})
 
     # 2 安全Agent
@@ -658,13 +658,13 @@ def relay(conn, user: dict, key: str) -> list[dict]:
     for f in _quality_facts(conn, post, acts):
         add("quality", f["text"], None, f["ref"])
 
-    # 4 数据审核Agent：动态本身是日志，或照片/随手记已进入某份日志
+    # 4 数据审核Agent：动态本身是日志，或照片/随手记已进入某份日志。项目经理不审核日志，这一步对项目经理不出现（AGENTS.md）
     log_ids = []
     if lg:
         log_ids.append(lg["id"])
     if post["media"]:
         log_ids += [r["log_id"] for r in all_(conn, f"SELECT DISTINCT log_id FROM media WHERE id IN ({_in(post['media'])}) AND log_id IS NOT NULL", post["media"])]
-    for lid in dict.fromkeys(log_ids):
+    for lid in dict.fromkeys(log_ids if user["role"] not in R.PM_SCOPE else []):
         row = one(conn, "SELECT * FROM logs WHERE id=?", (lid,))
         dq = loads(row["dq_json"], None) if row else None
         # 预审细节只给港湾岗位和日志作者本人，分包单位其他同事看不到

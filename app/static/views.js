@@ -5,7 +5,7 @@ const LogEditor = {
   template: `<div v-if="log">
   <page-head :title="(log.mode === 'manual' ? '手工对照日志' : log.period === 'week' ? '周进度确认' : '施工日志') + ' · ' + log.log_date + (log.period === 'week' ? ' ~ ' + log.period_end : '')" :page="reviewable ? 'log_review' : 'log_edit'">
     <template #badge><span class="chip blue" v-if="log.auto">随手记自动整理</span>
-      <span :class="['chip', STATUS_CHIP[log.status]]">{{ STATUS[log.status] }}</span>
+      <span v-if="log.status" :class="['chip', STATUS_CHIP[log.status]]">{{ STATUS[log.status] }}</span>
       <span class="chip" v-if="!editable">{{ log.author.name }}</span></template>
     <template #actions><div class="row small muted" v-if="editable"><span>用时 {{ mmss(active) }}</span><span v-if="saving">保存中…</span><span v-else-if="dirty">未保存</span><span v-else>已保存</span></div></template></page-head>
   <div class="banner warn" v-if="log.mode === 'manual'">手工对照模式：不使用 AI，按同一模板填写，仅计时，用于与 AI 日志对比耗时。</div>
@@ -36,7 +36,7 @@ const LogEditor = {
     <div class="col">
       <div class="card thinking" v-if="drafting"><div class="spinner"></div><div><b>正在分析 {{ log.photos.length }} 张照片、口述与 P6 计划</b>
         <div class="small muted">已用 {{ draftSec }} 秒，通常 15–60 秒</div></div></div>
-      <div :class="['checks', flags.length ? '' : 'ok']" v-if="log.has_ai_draft || log.status !== 'draft'">
+      <div :class="['checks', flags.length ? '' : 'ok']" v-if="log.checks && (log.has_ai_draft || log.status !== 'draft')">
         <div class="row between"><b>{{ flags.length ? '规则提示 ' + flags.length + ' 处' : '规则校验通过' }}</b>
           <span class="tiny muted" v-if="log.ai_run">{{ log.ai_run.provider === 'mock' ? '模拟' : log.ai_run.model }} · {{ (log.ai_run.latency_ms / 1000).toFixed(1) }}s</span></div>
         <div class="check" v-for="(c, i) in log.checks" :key="i"><span class="lv"><ic :n="c.level === 'error' ? 'ban' : c.level === 'warn' ? 'alert' : 'help'"></ic></span>
@@ -107,8 +107,8 @@ const LogEditor = {
     <review-table title="日志预审：逐条核对数据审核Agent 的检查结论" mode="verify" :rows="dqRows" v-model="dqDec" :readonly="!reviewable" :cols="DQ_COLS"
       hint="每条结论判为“属实”或“误报”；判为误报须写明原因。全部决定后才能通过或退回。"></review-table></div>
   <div class="card mt" v-if="!editable">
-    <div class="small muted">提交：{{ fmtDT(log.submitted_at) || '—' }} · 编写用时 {{ log.edit_seconds ? mmss(log.edit_seconds) : '—' }}
-      <span v-if="log.edit_ratio !== null"> · 相对AI草稿修改率 {{ pct(log.edit_ratio) }}</span>
+    <div class="small muted">提交：{{ fmtDT(log.submitted_at) || '—' }}<span v-if="'edit_seconds' in log"> · 编写用时 {{ log.edit_seconds ? mmss(log.edit_seconds) : '—' }}</span>
+      <span v-if="log.edit_ratio !== null && log.edit_ratio !== undefined"> · 相对AI草稿修改率 {{ pct(log.edit_ratio) }}</span>
       <span v-if="log.reviewer"> · 审核：{{ log.reviewer }} {{ fmtDT(log.reviewed_at) }}</span></div>
   </div>
 
@@ -129,7 +129,8 @@ const LogEditor = {
     uploading: false, submitting: false, active: 0, note: "", timer: null, saveT: null, store, SECTIONS, STATUS, STATUS_CHIP }),
   computed: {
     editable() { return this.log && this.log.editable; },
-    flags() { return (this.log ? this.log.checks : []).filter((c) => c.level !== "info"); },
+    // 项目经理拿到的日志详情没有规则校验（checks）、审核状态与编写用时（后端剔除），缺字段时不报错、不显示
+    flags() { return ((this.log && this.log.checks) || []).filter((c) => c.level !== "info"); },
     // 日志预审（只给工程主管）：数据审核Agent 的每条检查结论一行；待办里的“去预审”跳到这里，待办表不再另放一份
     dqRows() { return this.log && this.log.dq_review ? this.log.dq_review.rows.map((r) => ({ key: r.key, label: r.label, ai_text: r.ai_value, ai_raw: r.ai_value, evidence: r.evidence, flag: r.flag ? "错误级，需认真核实" : "" })) : []; },
     reviewable() { return !!(this.log && this.log.dq_review && this.log.dq_review.reviewable && this.dqRows.length); },
@@ -158,7 +159,7 @@ const LogEditor = {
     caption(i) { const n = (this.content && this.content.photo_notes || []).find((x) => x.photo === `P${i + 1}`); return n ? n.caption : ""; },
     secTitle(k) { const s = SECTIONS.find((x) => x.key === k); return s ? s.title : k === "photos" ? "照片" : ""; },
     rowFlag(sec, i) {
-      const c = this.log.checks.filter((x) => x.section === sec && x.index === i);
+      const c = (this.log.checks || []).filter((x) => x.section === sec && x.index === i);
       return c.some((x) => x.level === "error") ? "err" : c.some((x) => x.level === "warn") ? "flag" : "";
     },
     colStyle(c) { return c.grow ? "flex:1;min-width:120px" : `width:${c.w || 80}px;flex-shrink:0`; },
