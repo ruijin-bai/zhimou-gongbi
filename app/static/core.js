@@ -2,7 +2,8 @@
 const { createApp, reactive, ref, computed, onMounted, onUnmounted, watch, nextTick } = Vue;
 
 // ---------------------------------------------------------------------------- 基础
-const store = reactive({ me: null, route: { name: "", params: {} }, toast: null, viewer: null, findingAgent: "", cam: null });
+// offline：离线模式（断网时凭本机缓存的上次身份进入，见下方“离线启动”），页头提示，记录先存本机
+const store = reactive({ me: null, route: { name: "", params: {} }, toast: null, viewer: null, findingAgent: "", cam: null, offline: false });
 
 function toast(msg, err = false) {
   store.toast = { msg, err };
@@ -58,10 +59,13 @@ async function api(method, url, body, opts = {}) {
     if (pre && pre.url) { url = pre.url; body = pre.body; }
     queue = !!(pre && pre.queue);
   }
+  const logout = String(method).toUpperCase() === "POST" && url === "/api/logout";
+  if (logout) localCacheClear();  // 退出登录：本机缓存的身份与业务数据先清掉（离线时点也清）；暂存队列不动
   const init = { method, headers: { "x-zb": "1" }, credentials: "same-origin" };
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined) { init.body = JSON.stringify(body); init.headers["Content-Type"] = "application/json"; }
-  const ms = opts.timeout || (queue ? apiTimeout(body) : 0);
+  // 离线模式下读接口也加超时：连着 Wi-Fi 但服务器不可达时，页面尽快给出“信号不好”，不一直“加载中”
+  const ms = opts.timeout || (queue ? apiTimeout(body) : store.offline && String(method).toUpperCase() === "GET" ? OFFLINE_T.get : 0);
   const ctl = ms && typeof AbortController === "function" ? new AbortController() : null;
   if (ctl) init.signal = ctl.signal;
   const timer = ctl ? setTimeout(() => ctl.abort(), ms) : 0, t0 = Date.now();
@@ -75,9 +79,11 @@ async function api(method, url, body, opts = {}) {
     if (!(err instanceof TypeError) && !timedOut) throw err;
     const q = off ? await off("err", method, url, body, { timeout: timedOut }) : null;
     if (q && q.data !== undefined) return q.data;
+    if (logout) throw new Error("没有网络，联网后才能退出登录");  // 登录凭据在服务器那边作废，离线做不到
     throw netError(method, timedOut);
   } finally { clearTimeout(timer); }
-  if (res.status === 401 && !opts.quiet) { store.me = null; go("login"); throw new Error("请先登录"); }
+  if (store.offline && !meProbing) setTimeout(() => meRecheck(), 0);  // 离线模式下服务器有了回应：马上确认是否已连回
+  if (res.status === 401 && !opts.quiet) { localCacheClear(); store.offline = false; store.me = null; go("login"); throw new Error("请先登录"); }
   if (opts.raw) return res;
   if (!res.ok) {
     const i = errInfo(data, res.status);
@@ -96,7 +102,7 @@ const DEL = (u) => api("DELETE", u);
 // EXT.nav(角色或角色数组, {k, route, label, short, icon, line, feat?, after?})  新增导航页面：挂到 nav.js 的某条业务线（site/prog/qs/rep/ai/more…）下，成为该业务线页面上方的一个页签，
 //   不会成为新的一级菜单；feat 填增强能力开关键（项目设置里可隐藏）。内置页面的业务线配置集中在 nav.js 的 NAV_LINES / NAV_PAGES。
 // EXT.slot("top:work", 组件, {order, id, after})
-//                                    在某页面顶部/底部插入组件：top:<路由名> / bottom:<路由名>；"askbar" 问工笔条旁；"global" 全局常驻；页面也可自带内部插槽（如 shome:due）
+//                                    在某页面顶部/底部插入组件：top:<路由名> / bottom:<路由名>；"top:*" 每个页面顶部；"askbar" 问工笔条旁；"global" 全局常驻；页面也可自带内部插槽（如 shome:due）
 //   第三个参数可选：order 数值越小越靠前（默认 0，同值按注册先后）；id 给本条起名；after 填同一插槽内另一条的 id，紧跟其后。不传则与以前完全一致。
 // EXT.alias("name", "导航高亮的路由")  子页面归属哪个导航项
 // EXT.feed("work" 或 ["work","eng","sdash"], provider)  向岗位首页“需要关注”区的“催办与钉住的问数”折叠块提供条目（不再往首页插独立卡片；要我办的事走后端 /api/todo 待办表，不走这里）。
@@ -115,8 +121,10 @@ const EXT = {
   route(name, comp) { this.routes[name] = comp; },
   slot(name, comp, o = {}) { (this.slots[name] = this.slots[name] || []).push({ comp, order: Number(o.order) || 0, id: o.id || "", after: o.after || "" }); },
   // 某插槽按 order → 注册先后排好的组件列表；after 指向本插槽内存在的 id 时，紧跟该条（锚点不存在或成环则退回按 order 的位置）
+  // "top:*" 是所有页面顶部共用的插槽（如离线模式提示），排在各页面自己的 top 插槽之前参与排序
   slotList(name) {
-    const es = (this.slots[name] || []).map((e, n) => ({ ...e, n })).sort((a, b) => a.order - b.order || a.n - b.n);
+    const all = [...(/^top:(?!\*$)/.test(name) ? this.slots["top:*"] || [] : []), ...(this.slots[name] || [])];
+    const es = all.map((e, n) => ({ ...e, n })).sort((a, b) => a.order - b.order || a.n - b.n);
     const anchored = (e) => e.after && es.some((x) => x !== e && x.id === e.after);
     const out = es.filter((e) => !anchored(e));
     let rest = es.filter(anchored);
@@ -248,7 +256,82 @@ const Login = {
   },
 };
 
-async function loadMe() { store.me = await GET("/api/me", { quiet: true }); }
+// ---------------------------------------------------------------------------- 离线启动（T-10c，P0-1 AC-5）
+// 每次在线取到 /api/me，在本机留一份“上次的身份”：只有显示身份与导航要用的字段，不含账号名、邮箱、令牌（令牌在 httponly cookie 里，脚本读不到）。
+// 断网（或服务器不可达）时打开系统：本机有这份缓存 = 这台手机登录过，凭它进入“离线模式”——页头提示，随手记照常记、先存本机暂存队列；
+// 没有缓存（没登录过、已退出、登录已过期）就回登录页。退出登录、接口返回 401 时清掉缓存。
+// 离线模式下每 15 秒（或来网、或任一接口有回应时）重新取 /api/me：取到就退出离线模式，并发出 online 事件让暂存队列补传、首页重新拉取。
+const ME_CACHE_KEY = "zb_me_offline";
+const OFFLINE_T = { me: 8000, get: 8000, probe: 15000 };  // 有缓存时 /api/me 最多等 8 秒；离线模式下读接口超时；探测间隔
+const ME_CFG_KEYS = ["simulation", "social_enabled"];      // 项目配置里前端导航/角标要用的开关
+let meProbing = false, meProbeT = 0;
+// 退出登录、登录过期（401）时清掉的本机缓存：上次的身份，以及前面各页留在本机的业务数据（首页、整改单、整改单列表、水印上填的部位与作业）。
+// 不清：暂存队列（IndexedDB zb_quick，没上传的记录按人隔离，原用户再登录时补传）、时钟偏差、导航记忆、拍照识别偏好这类不含业务内容的设置。
+const LOCAL_DATA_PREFIXES = [ME_CACHE_KEY, "zb_home_cache_", "zb_fcache_", "zb_tasks_", "zb_wm_place_", "zb_wm_work_"];
+function localCacheClear() {
+  try {
+    const ks = [];
+    for (let i = 0; i < localStorage.length; i++) ks.push(localStorage.key(i));
+    ks.filter((k) => k && LOCAL_DATA_PREFIXES.some((p) => k.startsWith(p))).forEach(lsDel);
+  } catch (_) { /* 无存储时没有可清的 */ }
+}
+function meSlim(me) {
+  const u = me.user || {}, p = me.project, cfg = (p && p.config) || {};
+  return {
+    user: { id: u.id, name: u.name, role: u.role, role_name: u.role_name, org: u.org, company: u.company, wbs_scope: u.wbs_scope },
+    can: me.can || [], home: me.home || "",
+    project: p ? { id: p.id, name: p.name, config: Object.fromEntries(ME_CFG_KEYS.filter((k) => k in cfg).map((k) => [k, cfg[k]])), features: p.features || {} } : null,
+    ai: me.ai ? { provider: me.ai.provider, ready: !!me.ai.ready, asr: !!me.ai.asr } : null,
+    version: me.version || "", at: Date.now(),
+  };
+}
+const localDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function meOffline(c) {
+  return { ...c, ai: c.ai || { provider: "", ready: false, asr: false }, projects: [], unread: 0, p6: null, today: localDay(serverNow()), offline: true };
+}
+async function loadMe() {
+  const cached = lsGet(ME_CACHE_KEY, null);
+  let me;
+  try { me = await GET("/api/me", { quiet: true, timeout: cached ? OFFLINE_T.me : 0 }); }
+  catch (e) {
+    if (e.status === 401) localCacheClear();
+    if (!e.offline || !cached || !cached.user) throw e;
+    if (!(store.offline && store.me)) store.me = meOffline(cached);  // 已在离线模式：不换对象，页面不重绘
+    store.offline = true; offlineProbe();
+    return;
+  }
+  clearTimeout(meProbeT);
+  store.me = me; store.offline = false;
+  lsSet(ME_CACHE_KEY, meSlim(me));
+}
+function offlineProbe() { clearTimeout(meProbeT); if (store.offline) meProbeT = setTimeout(() => meRecheck(), OFFLINE_T.probe); }
+async function meRecheck(fromEvent) {
+  if (!store.offline || meProbing) return;
+  meProbing = true;
+  try {
+    await loadMe();
+    if (!store.offline && !fromEvent) window.dispatchEvent(new Event("online"));  // 浏览器没报“来网”（连着 Wi-Fi、服务器刚恢复）：补发一次
+  } catch (e) {
+    if (e.status === 401) { store.offline = false; store.me = null; go("login"); }  // 登录已过期：暂存队列保留，重新登录后补传
+  } finally { meProbing = false; offlineProbe(); }
+}
+window.addEventListener("online", () => meRecheck(true));
+
+// 页头提示（所有页面顶部共用插槽）：只在离线模式下出现。
+// 手机上暂存条（x_quick 的 .qbar，浮在右上角）会压住第一行右半边：标题单独一行靠左，说明放第二行，不被挡住
+const OfflineBanner = {
+  name: "OfflineBanner",
+  template: `<div class="banner info zb-offline" role="status" v-if="store.offline"><b style="display:block">离线模式：</b>记录会先存在本机，联网后自动上传</div>`,
+  data: () => ({ store }),
+};
+EXT.slot("top:*", OfflineBanner, { order: -1000 });
+
+// Service Worker（T-10b 的 /sw.js）：只缓存应用外壳，不缓存 /api；只能在安全上下文（HTTPS 或本机）注册
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((e) => console.warn("SW 注册失败", e));
+  });
+}
 
 
 // ---------------------------------------------------------------------------- 角色与格式

@@ -90,7 +90,7 @@ function fcPut(f) {
 const TechHome = {
   components: { VoiceButton, TodoMobile },
   template: `<div v-if="d"><page-head page="tech"><template #meta>{{ store.me.user.name }} · {{ d.today }} · {{ store.me.user.company ? store.me.user.company + ' · ' : '' }}{{ store.me.user.wbs_scope || '全部工点' }}</template></page-head>
-  <div class="banner info" v-if="offline">没有网络，显示本机暂存内容</div>
+  <div class="banner info" v-if="offline && !store.offline">没有网络，显示本机暂存内容</div>
   <div class="card cap-card"><div class="row between"><h2>随手记</h2><span class="tiny muted" v-if="notes.length">今日 {{ notes.length }} 条</span></div>
     <div class="cap-hero"><voice-button :big="true" mode="note" @audio="saveAudio"></voice-button>
       <button type="button" class="cap-photo" :disabled="busy || upl" @click="savePhoto"><ic n="camera"></ic><span>{{ upl ? '上传中' : '拍一张' }}</span><small>{{ upl ? '传完再拍下一张' : '自动加水印' }}</small></button></div>
@@ -118,7 +118,7 @@ const TechHome = {
       <div class="tsug done" v-else-if="doneOf(n)"><ic n="check"></ic><span>{{ doneOf(n).label }}</span>
         <a v-if="doneOf(n).route" @click="go(doneOf(n).route.name, doneOf(n).route.params)">查看</a></div></div></div>
     <empty-state compact class="mt" v-else reason="今天还没有随手记。上面说一句、拍一张就行，不用填任何结构。"></empty-state></div>
-  <div class="card mt rec-card"><div class="rec-row" v-if="d.daily_log"><div class="rec-main"><div class="rec-t">今日施工日志</div>
+  <div class="card mt rec-card" v-if="d.week"><div class="rec-row" v-if="d.daily_log"><div class="rec-main"><div class="rec-t">今日施工日志</div>
       <div class="tiny muted" v-if="d.day_log">{{ d.day_log.drafted_at ? '智能体已整理，更新于 ' + fmtDT(d.day_log.drafted_at).slice(11) : '待整理' }}</div>
       <div class="tiny muted" v-else>随手记自动生成，每晚 20:00 统一整理</div></div>
       <a class="small" v-if="d.day_log" @click="go('log', {id: d.day_log.id})">查看</a>
@@ -150,8 +150,10 @@ const TechHome = {
       catch (e) {  // 信号差时用上次的首页数据撑着，随手记照常可用；本机也没有时给出原因和重试，不白屏（AC-1.12）
         if (!e.offline) { if (this.d) toast(e.message, true); else this.err = e.message; return; }
         const c = this.d || lsGet(ckey, null);
-        if (!c) { this.err = "没有网络，显示本机暂存内容：这台手机上还没有首页内容，联网后再打开"; return; }
-        this.d = c.today === today() ? c : { ...c, today: today(), notes: [], day_log: null };  // 隔天的暂存不把昨天的随手记当今天的
+        // 本机没有首页内容：离线模式（凭上次登录离线进入）下只给随手记，日志/周确认要联网；应用内断网时仍提示联网后再打开
+        if (!c && !store.offline) { this.err = "没有网络，显示本机暂存内容：这台手机上还没有首页内容，联网后再打开"; return; }
+        if (!c) this.d = { today: today(), notes: [], day_log: null, daily_log: false, week: null };
+        else this.d = c.today === today() ? c : { ...c, today: today(), notes: [], day_log: null };  // 隔天的暂存不把昨天的随手记当今天的
         this.offline = true;
       }
       this.loadSug();
@@ -530,6 +532,15 @@ const SafetySnap = {
     },
   },
 };
+// 离线模式下安全员首页取不到数据（只显示“没有加载出来”），随手拍照常可用：照片先存本机，联网后上传并识别。
+// 只在离线模式出现；连回服务器即隐藏，首页自己的随手拍按钮仍是唯一入口。
+const OfflineSnap = {
+  name: "OfflineSnap",
+  components: { SafetySnap },
+  template: `<div class="mb" v-if="store.offline"><safety-snap :embedded="true"></safety-snap></div>`,
+  data: () => ({ store }),
+};
+EXT.slot("top:shome", OfflineSnap, { order: -900 });
 
 // 我的待办 / 发现详情（技术员、安全员整改，港湾各岗位复核共用）
 const TaskList = {

@@ -8,6 +8,9 @@
   补传自身也有超时，挂住的请求不卡队列；超时重发沿用原 client_id；服务器上未转写完的录音并入随手记列表。
 - tech.js：整改复核按 4.4 契约显示“AI 建议”，闭环前不出现“已消除”这类肯定说法；规则提示合并（U-06）；迟到记录（D5）。
 - tools/offline_check.mjs：拒绝 8600/8601，--base 必填。浏览器端到端用例由该脚本在一次性实例上跑，不在 pytest 里启动浏览器。
+- T-10c 离线启动（AC-5）：core.js 缓存上次的 /api/me（只留显示身份与导航的字段），断网时已登录过的用户凭它进入离线模式，
+  页头提示“离线模式：……”；退出登录、登录过期清缓存；服务器连回来自动退出离线模式；core.js 注册 SW，index.html 带 manifest。
+  tech.js 首页没有本机首页缓存时也给出随手记；安全员首页离线时给出随手拍。offline_check.mjs 的 --sw 模式（S1～S6）跑真机链路。
 
 浏览器 API（IndexedDB、fetch）在 node 里用最小桩代替，只测本仓库代码的分支与数据流。
 """
@@ -75,7 +78,8 @@ function el() {
   });
   return o;
 }
-const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k),
+  get length() { return m.size; }, key: (i) => { const ks = [...m.keys()]; return i < ks.length ? ks[i] : null; } }; };
 const et = new EventTarget();
 const ctx = { console, setTimeout, clearTimeout, setInterval: () => 0, clearInterval: noop, navigator: { userAgent: '', onLine: true },
   localStorage: mem(), sessionStorage: mem(), location: { hash: '', origin: 'http://127.0.0.1:8619' },
@@ -544,3 +548,206 @@ def test_offline_check_refuses_business_ports_and_requires_base():
     assert "9344" in src and "--cdp-port" in src and "--use-fake-device-for-media-stream" in src and "Fetch.requestPaused" in src
     for c in ("C1", "C2", "C3", "C4", "C5", "C6", "C7"):
         assert f'"{c}"' in src, c
+
+
+# ============================================================================ T-10c 离线启动（P0-1 AC-5）：上次的 /api/me 缓存、离线模式、SW 注册
+
+ME_FULL = """
+const ME = { user: { id: 7, username: 'zhang', name: '张工', role: 'tech', role_name: '技术员', org: 'sub', company: '一分包', wbs_scope: '3号墩',
+                     email: 'z@x.cn', project_id: 1, active: 1 },
+  can: ['note'], home: 'home',
+  project: { id: 1, name: '仿真项目', code: 'SIM', config_json: '{"simulation":true,"k":"v"}', config: { simulation: true, social_enabled: true, k: 'v' }, features: { quick: true } },
+  projects: [{ id: 1, name: '仿真项目', code: 'SIM' }], ai: { provider: 'mock', ready: true, asr: true, label: '离线模拟模型', vision_model: 'mock' },
+  unread: 3, version: '9', today: '2026-10-06', p6: { file: 'a.xer', data_date: '2026-10-01', activities: 9 } };
+const localDay = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+store.me = null;
+"""
+
+
+def test_me_cache_keeps_only_identity_and_nav_fields_and_offline_boot_uses_it():
+    out = run_app(ME_FULL + """
+fetch = async () => J(ME);
+await loadMe();
+const online = { offline: store.offline, unread: store.me.unread };
+const cached = JSON.parse(localStorage.getItem(ME_CACHE_KEY));
+fetch = async () => { throw new TypeError('Failed to fetch'); };
+store.me = null;
+await loadMe();
+return { online, cached, me: store.me, offline: store.offline, day: localDay(serverNow()) };
+""")
+    assert out["online"] == {"offline": False, "unread": 3}
+    c = out["cached"]
+    assert set(c) <= {"user", "can", "home", "project", "ai", "version", "at"}, c
+    assert c["user"] == {"id": 7, "name": "张工", "role": "tech", "role_name": "技术员", "org": "sub", "company": "一分包", "wbs_scope": "3号墩"}
+    assert c["project"] == {"id": 1, "name": "仿真项目", "config": {"simulation": True, "social_enabled": True}, "features": {"quick": True}}
+    assert c["ai"] == {"provider": "mock", "ready": True, "asr": True} and c["can"] == ["note"] and c["home"] == "home"
+    raw = json.dumps(c, ensure_ascii=False)
+    for s in ("username", "zhang", "email", "z@x.cn", "config_json", "token", "unread", '"k"'):
+        assert s not in raw, s
+    me = out["me"]
+    assert out["offline"] is True and me["offline"] is True
+    assert me["user"]["id"] == 7 and me["home"] == "home" and me["unread"] == 0 and me["projects"] == []
+    assert me["today"] == out["day"]                       # 离线时“今天”按服务器校正时钟算，不用缓存那天
+
+
+def test_offline_boot_without_cache_or_with_expired_login_goes_to_login():
+    out = run_app(ME_FULL + """
+const res = {};
+fetch = async () => { throw new TypeError('Failed to fetch'); };
+try { await loadMe(); res.nocache = 'entered'; } catch (e) { res.nocache = [e.offline, store.me, store.offline]; }
+lsSet(ME_CACHE_KEY, { user: { id: 7, name: '张工', role: 'tech' }, home: 'home', can: [] });
+fetch = async () => J({ detail: '请先登录' }, 401);
+try { await loadMe(); res.expired = 'entered'; } catch (e) { res.expired = [e.status, localStorage.getItem(ME_CACHE_KEY)]; }
+fetch = async () => J({ detail: 'boom' }, 500);
+lsSet(ME_CACHE_KEY, { user: { id: 7, name: '张工', role: 'tech' }, home: 'home', can: [] });
+try { await loadMe(); res.err500 = 'entered'; } catch (e) { res.err500 = [e.status, store.offline]; }
+return res;
+""")
+    assert out["nocache"] == [True, None, False]          # 没登录过（本机没有缓存）：离线进不去，回登录页
+    assert out["expired"] == [401, None]                   # 登录已过期：清掉缓存
+    assert out["err500"] == [500, False]                   # 服务器报错不是离线，不进离线模式
+
+
+def test_logout_clears_me_cache_online_and_offline():
+    out = run_app(ME_FULL + """
+const res = {};
+fetch = async () => J(ME); await loadMe();
+fetch = async () => J({ ok: true });
+await api('POST', '/api/logout', {});
+res.online = localStorage.getItem(ME_CACHE_KEY);
+fetch = async () => J(ME); await loadMe();
+fetch = async () => { throw new TypeError('Failed to fetch'); };
+try { await api('POST', '/api/logout', {}); res.offline = 'ok'; } catch (e) { res.offline = [e.message, localStorage.getItem(ME_CACHE_KEY)]; }
+fetch = async () => J(ME); await loadMe();
+fetch = async () => J({ detail: '请先登录' }, 401);
+try { await api('GET', '/api/tech/home'); } catch (e) { res.r401 = [e.message, localStorage.getItem(ME_CACHE_KEY), store.offline]; }
+return res;
+""")
+    assert out["online"] is None
+    assert out["offline"][1] is None and "联网" in out["offline"][0]   # 离线点退出：本机缓存照样清掉，并说明要联网才能退出
+    assert out["r401"] == ["请先登录", None, False]
+
+
+BIZ_SEED = """
+const BIZ = ['zb_home_cache_7', 'zb_fcache_7', 'zb_tasks_7', 'zb_wm_place_7', 'zb_wm_work_7', 'zb_home_cache_8'];
+const KEEP = ['zb_clock_off', 'zb_line_site', 'zb_scan_pref_7', 'zb_dev_user', 'xg_days'];
+const seed = async () => {
+  fetch = async () => J(ME); await loadMe();
+  for (const k of [...BIZ, ...KEEP]) localStorage.setItem(k, JSON.stringify({ k }));
+  await qPut({ cid: 'n-keep', kind: 'note', uid: 7, seq: 1, created: '2026-10-07T08:00:00', status: 'pending', tries: 0, next: 0, err: '', body: { text: '没上传的', media_ids: [] } });
+};
+const left = async () => ({ biz: BIZ.filter((k) => localStorage.getItem(k) !== null), me: localStorage.getItem(ME_CACHE_KEY),
+  keep: KEEP.filter((k) => localStorage.getItem(k) !== null).length, queue: (await allQ()).map((r) => r.cid) });
+"""
+
+
+def test_logout_and_401_clear_business_caches_but_keep_unsent_queue():
+    out = run_app(ME_FULL + BIZ_SEED + """
+const res = {};
+await seed(); fetch = async () => J({ ok: true }); await api('POST', '/api/logout', {}); res.online = await left();
+await seed(); fetch = async () => { throw new TypeError('Failed to fetch'); };
+try { await api('POST', '/api/logout', {}); } catch (_) { /* 离线退出：提示要联网 */ } res.offline = await left();
+await seed(); fetch = async () => J({ detail: '请先登录' }, 401);
+try { await api('GET', '/api/todo'); } catch (_) { /* 转登录 */ } res.r401 = await left();
+store.me = { user: { id: 7 } }; await seed(); fetch = async () => J({ detail: '请先登录' }, 401);
+try { await loadMe(); } catch (_) { /* 登录过期 */ } res.me401 = await left();
+return res;
+""")
+    for k in ("online", "offline", "r401", "me401"):
+        r = out[k]
+        assert r["biz"] == [] and r["me"] is None, (k, r)          # 首页、整改单、列表、水印填写、上次身份都清掉（各用户的都清）
+        assert r["keep"] == 5, (k, r)                               # 时钟偏差、导航记忆、偏好等设置不动
+        assert r["queue"] == ["n-keep"], (k, r)                     # 没上传的暂存记录不删
+
+
+def test_queue_is_isolated_per_user_and_resumes_for_original_user():
+    out = run_app("""
+const rec = (cid, uid, text) => ({ cid, kind: 'note', uid, seq: uid * 10, created: '2026-10-07T08:00:00', status: 'pending', tries: 0, next: 0, err: '', body: { text, media_ids: [] } });
+await qPut(rec('n-a', 7, 'A 的记录')); await qPut(rec('n-b', 8, 'B 的记录'));
+const sent = [];
+fetch = async (u, init) => { if (String(u).includes('/api/quick/sync/note')) { const b = JSON.parse(init.body); sent.push(b.client_id); return J({ id: 1, late_days: 0 }); } return J([]); };
+store.me = { user: { id: 8, role: 'tech', name: 'B' }, today: '2026-10-07', ai: { asr: true }, can: [] };
+await qRefresh();
+const seenB = QQ.items.map((x) => x.cid), notesB = QUICK.pendingNotes().map((n) => n.text);
+await qSyncCore(true);
+const afterB = { sent: [...sent], queue: (await allQ()).map((r) => r.cid) };
+store.me = { user: { id: 7, role: 'tech', name: 'A' }, today: '2026-10-07', ai: { asr: true }, can: [] };
+await qRefresh();
+const seenA = QQ.items.map((x) => x.cid);
+await qSyncCore(true);
+return { seenB, notesB, afterB, seenA, sent, queue: (await allQ()).map((r) => r.cid) };
+""")
+    assert out["seenB"] == ["n-b"] and out["notesB"] == ["B 的记录"]        # 换人登录：看不到上一个人的暂存
+    assert out["afterB"] == {"sent": ["n-b"], "queue": ["n-a"]}            # 也不替上一个人补传
+    assert out["seenA"] == ["n-a"] and out["sent"] == ["n-b", "n-a"] and out["queue"] == []   # 原用户再登录时补传
+
+
+def test_offline_mode_recovers_when_server_is_back():
+    out = run_app(ME_FULL + """
+OFFLINE_T.get = 80;
+const res = { online: 0 };
+window.addEventListener('online', () => res.online++);
+fetch = async () => J(ME); await loadMe();
+fetch = async () => { throw new TypeError('Failed to fetch'); };
+store.me = null; await loadMe();
+res.mode = store.offline;
+fetch = hang;                                           // 连着 Wi-Fi 但服务器不可达：离线模式下 GET 不干等
+const t0 = Date.now();
+try { await api('GET', '/api/tech/home'); } catch (e) { res.get = [e.offline, Date.now() - t0 < 1500]; }
+fetch = async () => J(ME);
+await meRecheck();
+res.after = [store.offline, store.me.unread, store.me.offline || false];
+return res;
+""")
+    assert out["mode"] is True
+    assert out["get"] == [True, True]
+    assert out["after"] == [False, 3, False]
+    assert out["online"] == 1                               # 服务器重新连上：通知暂存队列补传、首页重新拉取
+
+
+def test_offline_banner_is_on_every_page_head_and_safety_snap_fallback():
+    out = run_app("""
+const names = (n) => EXT.slotList(n).map((c) => c.name || '');
+return { home: names('top:home'), work: names('top:work'), shome: names('top:shome'), login: names('login') };
+""")
+    assert out["home"][0] == "OfflineBanner" and out["work"][0] == "OfflineBanner"
+    assert out["shome"][:2] == ["OfflineBanner", "OfflineSnap"]
+    assert "OfflineBanner" not in out["login"]
+    core, tech = read("core.js"), read("tech.js")
+    banner = core[core.index("const OfflineBanner"):]
+    banner = banner[:banner.index("};")]
+    assert "离线模式：</b>记录会先存在本机，联网后自动上传" in banner and 'v-if="store.offline"' in banner
+    snap = tech[tech.index("const OfflineSnap"):]
+    assert 'v-if="store.offline"' in snap and "safety-snap" in snap
+
+
+def test_tech_home_offline_without_home_cache_still_shows_quick_note():
+    out = run_app(ME_FULL + """
+fetch = async () => J(ME); await loadMe();
+fetch = async () => { throw new TypeError('Failed to fetch'); };
+store.me = null; await loadMe();
+const vm = { d: null, err: '', offline: false, loadSug() {} };
+await TechHome.methods.load.call(vm);
+return { d: vm.d, err: vm.err, offline: vm.offline, today: today() };
+""")
+    assert out["err"] == "" and out["offline"] is True
+    assert out["d"]["notes"] == [] and out["d"]["today"] == out["today"] and out["d"]["week"] is None
+    home = read("tech.js")
+    home = home[home.index("const TechHome"):home.index("// 日志采集")]
+    assert 'class="card mt rec-card" v-if="d.week"' in home        # 没有首页缓存时只显示随手记，不显示依赖接口的日志/周确认行
+    assert 'v-if="offline && !store.offline"' in home               # 离线模式的页头已有提示，首页不再重复一条
+
+
+def test_service_worker_registration_and_manifest():
+    core, html = read("core.js"), read("index.html")
+    assert '<link rel="manifest" href="/manifest.webmanifest">' in html
+    i = core.index("serviceWorker")
+    seg = core[i - 200:i + 400]
+    assert "window.isSecureContext" in seg and 'register("/sw.js", { scope: "/" })' in seg
+
+
+def test_offline_check_has_sw_mode_cases():
+    src = TOOL.read_text(encoding="utf-8")
+    for s in ('"--sw"', '"S1"', '"S2"', '"S3"', '"S4"', '"S5"', '"S6"', "fromServiceWorker", "ignore-certificate-errors-spki-list",
+              "离线模式：记录会先存在本机，联网后自动上传", "zb_me_offline", "cache-storage", "--shots"):
+        assert s in src, s
