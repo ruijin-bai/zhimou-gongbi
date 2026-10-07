@@ -194,9 +194,9 @@ def template(k: dict, pf: dict) -> dict:
     sa = f"安全：近 {SAMPLE_DAYS} 天无隐患记录" if "安全" in zero else f"安全隐患未闭环 {k['safety']['open']} 项"
     qa = f"质量：近 {SAMPLE_DAYS} 天无问题记录" if "质量" in zero else f"质量问题未闭环 {k['quality']['open']} 项"
     if items or sum(a.values()):
-        head = f"进度预警 红{a['red']} 橙{a['orange']} 黄{a['yellow']}；{sa}；{qa}"
+        head = f"待确认进度预警 红{a['red']} 橙{a['orange']} 黄{a['yellow']}；{sa}；{qa}"   # 只数待工程主管确认的，与“已确认红色预警”区分（D-3）
     else:
-        head = f"暂无未关闭的进度预警；{sa}；{qa}" if zero else "暂无未关闭的预警与未闭环问题"
+        head = f"暂无待确认的进度预警；{sa}；{qa}" if zero else "暂无待确认的进度预警与未闭环问题"
     return {"headline": head, "items": items[:5]}
 
 

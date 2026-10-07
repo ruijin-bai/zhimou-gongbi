@@ -69,6 +69,12 @@ function verifyView(f, now) {
   const started = Date.parse(v.started_at || "") || 0;
   const stale = state === "running" && !!started && now - started > VERIFY_STALE_MS;
   const closed = f.status === "resolved";
+  // D-4：整改已被人退回重改（或闭环后重新打开）：这是上一次提交的 AI 建议，标“已被人工否定”，不再写“待安全主管确认”，AI 理由不再展示
+  if (f.status === "open") {
+    const text = state === "done" && suggest === "resolved" ? "已退回重改；AI 原建议（隐患消除）已被人工否定"
+      : state === "done" && suggest ? "已退回重改；AI 原建议：仍存在" + (v.remaining || "原隐患") : "已退回重改";
+    return { text, closed: "", reason: "", marks: [], reverify: false, busy: false, back: true };
+  }
   const text = state === "pending" || state === "running" ? (stale ? "AI 复核未完成，可人工复核" : "AI 复核中")
     : state === "failed" || !suggest ? "AI 复核失败，待人工复核"
     : suggest === "resolved" ? (closed ? "AI 建议：已消除" : "AI 建议：已消除，待安全主管确认")
@@ -621,7 +627,7 @@ const FindingDetail = {
     <div class="banner info mt" v-for="a in pend" :key="a.cid">
       <template v-if="a.status === 'failed'">整改照片没有提交：{{ a.err }}<template v-if="a.code === 'photo_before_dispatch' && a.canSafety"> <a @click="asSafety(a)">改作随手拍</a></template></template>
       <template v-else>整改照片已暂存，联网后自动提交复核</template></div>
-    <div class="ai-box mt" v-if="vv"><div class="hd">安全智能体整改复核</div>
+    <div :class="['ai-box', 'mt', {muted: vv.back}]" v-if="vv"><div class="hd">安全智能体整改复核<template v-if="vv.back">（上一次提交）</template></div>
       <div class="small" v-if="vv.closed"><b>{{ vv.closed }}</b></div>
       <b>{{ vv.text }}</b>
       <div class="small" v-if="vv.reason">{{ vv.reason }}</div>
@@ -637,7 +643,8 @@ const FindingDetail = {
     </div>
     <div class="mt" v-if="can('dispatch') && active"><div class="tiny muted mb">派单 / 改派</div><assign-box :finding="f" @changed="load"></assign-box></div>
     <div class="thinking" v-if="upl"><div class="spinner"></div>整改照片上传中，传完即提交复核</div>
-    <div class="small muted mt" v-if="f.feedback_note">处理说明：{{ f.feedback_note }}</div></div>
+    <div class="small mt" v-if="f.feedback_note && f.returned"><b>退回原因：</b>{{ f.feedback_note }}</div>
+    <div class="small muted mt" v-else-if="f.feedback_note">处理说明：{{ f.feedback_note }}</div></div>
   <ai-note :page="f.agent === 'safety' ? 'safety' : 'quality'"></ai-note></div>
   <empty-state v-else-if="err" :reason="err" :action="{ label: '重试', fn: load }"></empty-state><div v-else class="empty">加载中</div>`,
   data: () => ({ f: null, busy: false, upl: false, err: "", offline: false, now: Date.now(), polls: 0, store, LEVEL_F }),

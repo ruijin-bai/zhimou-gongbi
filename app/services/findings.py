@@ -64,7 +64,13 @@ def view(f: dict, users: dict[int, str] | None = None) -> dict:
             "agent_name": AGENT_BY_KEY.get(f["agent"], {}).get("name", f["agent"]), "body": body,
             "verify": loads(f["verify_json"]), "level_name": LEVEL_NAME[f["level"]], "status_name": status_label(f),
             "assignee": users.get(f["assignee_id"]), "overdue": overdue, "candidate": cand,
-            "onspot": _is_onspot(f, body), "confirmed_by_name": users.get(f["confirmed_by"])}
+            "onspot": _is_onspot(f, body), "confirmed_by_name": users.get(f["confirmed_by"]), "returned": is_returned(f)}
+
+
+def is_returned(f: dict) -> bool:
+    """整改被人退回重改（或闭环后重新打开）：提交整改照片会把状态置为待复核并写入 verify_json，
+    所以“待处理”又带着复核记录，只能是人把它打回来了。退回原因在 feedback_note（D-2、D-4）。"""
+    return f["status"] == "open" and bool(loads(f["verify_json"]))
 
 
 def _is_onspot(f: dict, body: dict | None = None) -> bool:
@@ -154,7 +160,35 @@ def set_status(conn, finding_id: int, user: dict, status: str, note: str = "") -
                         resolved_at=CASE WHEN ?='resolved' THEN ? ELSE resolved_at END WHERE id=?""",
                      (status, user["id"], note.strip()[:500], now, now, status, now, finding_id))
         audit(conn, user["id"], f"finding.{status}", f"finding:{finding_id}", note[:200])
+        _notify_rectifier(conn, f, user, status, note)
     return view(one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)))
+
+
+def _notify_rectifier(conn, f: dict, user: dict, status: str, note: str) -> None:
+    """D-2：安全隐患被人确认闭环、退回重改或重新打开后，告知整改责任人和提交整改照片的人（操作人自己除外），消息带隐患跳转；
+    退回写明原因。与派单、催办消息同一张 notifications 表。"""
+    if f["agent"] != "safety" or status == f["status"] or status not in ("resolved", "open") or f["status"] == "dismissed":
+        return
+    to = {f["assignee_id"]}
+    if f["rectify_media_id"]:
+        m = one(conn, "SELECT uploader_id FROM media WHERE id=?", (f["rectify_media_id"],))
+        to.add(m["uploader_id"] if m else None)
+    to -= {None, user["id"]}
+    if not to:
+        return
+    who = f"{user['name']}（{R.role_name(user['role'])}）"
+    why = note.strip()[:200] or "未写明"
+    if status == "resolved":
+        title, body = f"整改已闭环：{f['title'][:40]}", f"{who}已确认闭环。"
+    elif f["status"] == "resolved":
+        title, body = f"隐患重新打开：{f['title'][:40]}", f"{who}重新打开了这条已闭环的隐患，原因：{why}。请重新整改并拍整改照片。"
+    else:
+        title, body = f"整改被退回：{f['title'][:40]}", f"{who}退回重改，原因：{why}。请按要求重新整改并拍整改照片。"
+    marks = ",".join("?" for _ in to)
+    for r in all_(conn, f"SELECT id FROM users WHERE project_id=? AND active=1 AND id IN ({marks}) ORDER BY id", (f["project_id"], *sorted(to))):
+        insert(conn, "notifications", {"project_id": f["project_id"], "user_id": r["id"], "alert_id": None, "title": title, "body": body,
+                                       "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(),
+                                       "link_json": dumps({"route": "finding", "params": {"id": str(f["id"])}})})
 
 
 def stats(conn, project_id: int) -> dict:

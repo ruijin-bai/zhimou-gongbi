@@ -211,15 +211,20 @@ def closed_by_name(c: Ctx, f: dict) -> str | None:
 
 
 def _rectify_item(c: Ctx, f: dict) -> dict:
-    """派给本人/本单位的整改：待整改 → 就地拍整改照片；复核未通过 → 带上复核说明。分包安全员看的是本单位的整改，写明责任人（U-03）。"""
+    """派给本人/本单位的整改：待整改 → 就地拍整改照片；复核未通过 → 带上复核说明；被安全主管退回 → 写明“被退回”和退回原因（D-2）。
+    分包安全员看的是本单位的整改，写明责任人（U-03）。"""
     rejected = f["status"] == "rejected"
-    reason = (f"整改复核未通过：{_verify_text(f)}" if rejected and _verify_text(f) else f"{f['level_name']}风险隐患，请整改并拍整改照片")
+    returned = bool(f.get("returned"))
+    if returned:
+        reason = f"被退回重改，原因：{f.get('feedback_note') or '未写明'}；请重新整改并拍整改照片"
+    else:
+        reason = (f"整改复核未通过：{_verify_text(f)}" if rejected and _verify_text(f) else f"{f['level_name']}风险隐患，请整改并拍整改照片")
     meas = (f["body"] or {}).get("measure")
     if meas and not rejected:
         reason += f"；措施：{meas}"
     if c.role != "tech":
         reason = f"责任人 {f['assignee'] or '未指派'}；{reason}"
-    return item("rectify", f["id"], "safety", f["title"], reason, f["status_name"], tone="red" if (f["overdue"] or f["level"] == "high") else "orange",
+    return item("rectify", f["id"], "safety", f["title"], reason, "被退回" if returned else f["status_name"], tone="red" if (f["overdue"] or f["level"] == "high") else "orange",
                 due=f["due_date"], overdue=f["overdue"], label="拍整改照片", route=f"finding?id={f['id']}", inline="rectify", thumb=_thumb(f),
                 finding={"id": f["id"]}, trace={"type": "finding", "id": f["id"]})
 
@@ -259,7 +264,7 @@ def _review_item(c: Ctx, f: dict) -> dict:
     """整改待复核：AI 结论只作建议（N-2），闭环和退回始终由人点；复核失败或卡住时可重新让 AI 复核（只限安全主管、项目经理）。"""
     v = f.get("verify") or {}
     text, stuck = verify_text(f)
-    why = f"（{v['reason']}）" if text.startswith("AI 建议") and v.get("reason") else ""
+    why = site_agents.paren(v.get("reason")) if text.startswith("AI 建议") else ""           # mock 理由自带括号时不再套一层（D-5）
     photo = site_agents.PHOTO_CHECK_NAME.get(v.get("photo_check") or "")
     reason = f"整改照片已提交；{text}{why}" + ("" if "待安全主管确认" in text or text == PENDING_STALE_TEXT else "；需安全主管确认闭环") + (f"；注意：{photo}" if photo else "")
     return item("review", f["id"], "safety", f["title"], reason,
@@ -457,7 +462,7 @@ def _know(c: Ctx) -> dict | None:
     if c.role != "manager":
         return None
     _, rest = _escalation(c)
-    a = brief_svc.counts(c.conn, c.pid, c.today)["alerts"]       # 与简报“红 x 橙 y”、概览“红橙进度预警”同一来源（D-1）
+    a = brief_svc.counts(c.conn, c.pid, c.today)["alerts"]       # 与简报“红 x 橙 y”、概览“待确认红橙预警”同一来源（D-1）
     alerts = a["red"] + a["orange"]
     parts = [{"source": "know_alert", "label": "待工程主管确认的红橙预警", "n": alerts, "route": "progress?tab=alerts"},
              {"source": "know_safety", "label": "未升级的高风险隐患", "n": sum(1 for f in rest if f["agent"] == "safety"), "route": "safety"},
@@ -834,11 +839,12 @@ def _overview(c: Ctx, items: list[dict], urgent: int) -> list[dict]:
     if c.role == "safety_sup":
         res = _count(conn, "SELECT COUNT(*) n FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NOT NULL AND status='resolved' AND substr(resolved_at,1,10)>=?", (pid, ws))
         return [q("今日新增隐患", new_hz), pending, hazard, q("本周已闭环", res, tone="green")]
-    # 项目经理：只有进度、质量、安全。“待我拍板”只数待办里真正要他办的件数（U-13③）；红橙预警数与简报“红 x 橙 y”同源
+    # 项目经理：只有进度、质量、安全。“待我拍板”只数待办里真正要他办的件数（U-13③）；红橙预警数与简报“红 x 橙 y”同源。
+    # 只数待工程主管确认（status=open）的红橙预警，名称写明“待确认”，与待办里“已确认红色预警”（赶工决定）区分开（D-3）
     new_q = _count(conn, "SELECT COUNT(*) n FROM findings WHERE project_id=? AND agent='quality' AND kind<>'qc_reminder' AND confirmed_at IS NOT NULL AND substr(created_at,1,10)=?", (pid, iso))
     alerts = k["alerts"]["red"] + k["alerts"]["orange"]
     return [q("今日新增问题", new_hz + new_q, sub="隐患与质量问题"), {**pending, "label": "待我拍板"}, hazard,
-            q("红橙进度预警", alerts, route="progress?tab=alerts", tone="red" if alerts else "")]
+            q("待确认红橙预警", alerts, sub="待工程主管确认", route="progress?tab=alerts", tone="red" if alerts else "")]
 
 
 _ALERT_CODE = re.compile(r"\b[A-Z]{1,3}\d{3,5}\b")

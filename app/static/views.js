@@ -365,7 +365,8 @@ const FB_REASONS = {
 
 const AlertCard = {
   components: { LevelChip },
-  props: ["a", "full"],
+  // full：详情页用，页头多写 P6 数据日期（AC-3.6）。声明为布尔，<alert-card full> 的无值写法才是 true（Vue 3 未声明类型时传入的是空字符串）
+  props: { a: Object, full: Boolean },
   emits: ["changed"],
   template: `<div :class="['card', 'alert-card', a.level]">
   <div class="row between wrap"><div class="row wrap"><level-chip :level="a.level"></level-chip><span class="chip">{{ a.rule_name }}</span>
@@ -494,7 +495,7 @@ const AlertDetail = {
   components: { AlertCard },
   props: ["id"],
   template: `<div v-if="a"><page-head page="alert_detail"><template #meta><a @click="back">← 返回</a></template></page-head>
-    <alert-card :a="a" full @changed="load"></alert-card>
+    <alert-card :a="a" :full="true" @changed="load"></alert-card>
     <div class="card"><h2>相关日志证据</h2>
       <div v-for="l in a.logs" :key="l.log_id" class="small" style="padding:4px 0"><a @click="go('log', {id: l.log_id})">日志 {{ l.date }}</a> {{ l.author }}：{{ l.items.concat(l.general).join('；') }}</div>
       <empty-state compact v-if="!a.logs.length" reason="近 14 天没有提到这项作业的日志，原因分析缺少日志依据。"></empty-state></div>

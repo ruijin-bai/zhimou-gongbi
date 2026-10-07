@@ -152,10 +152,10 @@ def test_count_change_keeps_one_number_per_metric(env, monkeypatch):
     assert "高风险隐患 2 → 3" in att["basis"]["note"]
     # 仍成立的 AI 要点保留（A1020 预警没变）
     assert any(i["title"] == GOOD_ITEM["title"] for i in att["items"])
-    # 红橙预警数：结论里的“红 x 橙 y”与概览“红橙进度预警”是同一个数
+    # 红橙预警数：结论里的“红 x 橙 y”与概览“待确认红橙预警”是同一个数
     m = re.search(r"红(\d+) 橙(\d+)", att["headline"])
     ov = {o["label"]: o["value"] for o in d["overview"]}
-    assert m and int(m[1]) + int(m[2]) == ov["红橙进度预警"]
+    assert m and int(m[1]) + int(m[2]) == ov["待确认红橙预警"]
 
 
 # ----------------------------------------------------------------------------- 4 旧简报（没有 refs）的降级规则

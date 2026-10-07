@@ -193,7 +193,7 @@ def verify_fact(conn, fd: dict) -> str:
     v = loads(fd["verify_json"], {}) or {}
     label = site_agents.verify_label(v, fd["status"])
     reason = re.sub(r"[。；;！!？?\n]+", "，", str(v.get("reason") or "")).strip("，")  # 理由与建议留在同一句里
-    return label + (f"（{reason}）" if reason and label.startswith("AI 建议") else "")
+    return label + (site_agents.paren(reason) if label.startswith("AI 建议") else "")
 
 
 def closure_problems(text: str) -> list[str]:
