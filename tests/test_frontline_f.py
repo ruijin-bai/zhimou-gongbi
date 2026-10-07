@@ -152,3 +152,14 @@ process.stdout.write(JSON.stringify([
     assert "weekDayLabel(d.date)" in src
     assert 'v-if="d.log_id && dayHasContent(d)"' in src
     assert "{on: dayHasContent(w)}" in src
+
+
+# ----------------------------------------------------------------------------- U-10 扫码页
+def test_u10_qr_page_title_by_scope_and_phone_wording():
+    js = read("x_quick.js")
+    qr = js[js.index("const QuickQr"):]
+    # 列表按实际范围起名（分包只见本单位的码，港湾岗位见全项目），每个码写明生成人
+    assert "我的二维码" not in qr and "本单位二维码" in qr and "全部二维码" in qr and "q.created_by }} 生成" in qr
+    # 在手机上看的分包安全员不再看到“电脑”；占位不截断
+    assert "工友手机要连工地 Wi-Fi 才能扫开" in qr
+    assert 'placeholder="如 3号墩"' in qr and "部位说明，如" not in qr

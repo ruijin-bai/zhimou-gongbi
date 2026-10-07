@@ -10,35 +10,80 @@ function toast(msg, err = false) {
   toast._t = setTimeout(() => (store.toast = null), err ? 5000 : 2500);
 }
 
+// ---------------------------------------------------------------------------- 服务器校正时钟
+// 偏差 = 响应头 Date（秒级，取 +500ms 中值）− 本机往返的中点；每次接口返回都校一次，存 localStorage，离线启动也能用。
+// serverNow() 返回按服务器校正的当前时间（Date）：离线记录时间、水印时间、相对时间都用它，不信任手机本机时间。
+const ZB_CLOCK_KEY = "zb_clock_off";
+const zbClock = { off: Number(lsGet(ZB_CLOCK_KEY, 0)) || 0, saved: 0, n: 0 };
+zbClock.saved = zbClock.off;
+function clockSample(date, t0, t1) {
+  const sd = Date.parse(date || ""), rtt = t1 - t0;
+  if (!sd || !(rtt >= 0) || (rtt > 3000 && zbClock.n)) return;  // 往返慢的样本误差大，已有样本时不用
+  zbClock.off = Math.round(sd + 500 - (t0 + t1) / 2); zbClock.n++;
+  if (Math.abs(zbClock.off - zbClock.saved) >= 1000) { zbClock.saved = zbClock.off; lsSet(ZB_CLOCK_KEY, zbClock.off); }
+}
+function serverNow() { return new Date(Date.now() + zbClock.off); }
+
+// ---------------------------------------------------------------------------- 请求
+// 弱网暂存钩子 window.__zbOffline（x_quick.js 提供，可选），在线时不改变行为：
+//   pre：发请求前改写为带 client_id 的幂等接口、直接入队（引用了暂存照片），或标记 queue（这条可暂存）；
+//   err：网络层失败（fetch 抛 TypeError）或可暂存的请求超时后入队，返回伪响应；ok：成功后通知（整改照片留底，被拒时可“改作随手拍”）。
+// 超时只加在可暂存的写请求上，其余请求（含 AI 起草这类慢请求）不变：纯文字 15 秒；上传 20 秒 + 体积 ÷ 50KB/s，最长 90 秒。
+// 超时与网络失败同样处理：按原 client_id 入队，补传走幂等接口；服务器其实已处理完的，补传也只拿到同一结果。
+const API_T = { text: 15000, upload: 20000, rate: 50 * 1024, max: 90000 };
+function apiTimeout(body) {
+  if (!(body instanceof FormData)) return API_T.text;
+  let n = 0;
+  for (const [, v] of body.entries()) n += typeof v === "string" ? v.length : (v && v.size) || 0;
+  return Math.min(API_T.max, Math.round(API_T.upload + (n / API_T.rate) * 1000));
+}
+// 出错信息：detail 可能是文字、校验错误列表，或带 code 的对象（如 422 photo_before_dispatch）
+function errInfo(data, status) {
+  const d = data && data.detail, obj = d && typeof d === "object" && !Array.isArray(d);
+  let msg = obj ? d.msg || d.message || "" : d;
+  if (Array.isArray(msg)) msg = msg.map((m) => m.msg).join("；");
+  return { msg: msg || `请求失败（${status}）`, code: (data && data.code) || (obj && d.code) || "" };
+}
+function netError(method, timeout) {
+  const e = new Error(String(method).toUpperCase() === "GET" ? "信号不好，请稍后重试" : "信号不好，已保留你填的内容");
+  e.offline = true; e.timeout = !!timeout; return e;
+}
+
 async function api(method, url, body, opts = {}) {
-  // 弱网暂存钩子 window.__zbOffline（x_quick.js 提供，可选）：在线时不改变行为，只做两件事——
-  // pre：随手记走带 client_id 的幂等接口（防重复），或引用了暂存照片时直接入队；err：网络层失败（fetch 抛 TypeError）时入队并返回伪响应。
   const off = !opts.noQueue && typeof window.__zbOffline === "function" ? window.__zbOffline : null;
+  let queue = false;
   if (off) {
     const pre = await off("pre", method, url, body);
     if (pre && pre.data !== undefined) return pre.data;
     if (pre && pre.url) { url = pre.url; body = pre.body; }
+    queue = !!(pre && pre.queue);
   }
   const init = { method, headers: { "x-zb": "1" }, credentials: "same-origin" };
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined) { init.body = JSON.stringify(body); init.headers["Content-Type"] = "application/json"; }
-  let res;
-  try { res = await fetch(url, init); }
-  catch (err) {
-    if (!(err instanceof TypeError)) throw err;
-    const q = off ? await off("err", method, url, body) : null;
+  const ms = opts.timeout || (queue ? apiTimeout(body) : 0);
+  const ctl = ms && typeof AbortController === "function" ? new AbortController() : null;
+  if (ctl) init.signal = ctl.signal;
+  const timer = ctl ? setTimeout(() => ctl.abort(), ms) : 0, t0 = Date.now();
+  let res, data = null;
+  try {
+    res = await fetch(url, init);
+    clockSample(res.headers && res.headers.get("date"), t0, Date.now());
+    if (!opts.raw) { try { data = await res.json(); } catch (err) { if (ctl && ctl.signal.aborted) throw err; data = null; } }
+  } catch (err) {
+    const timedOut = !!(ctl && ctl.signal.aborted);
+    if (!(err instanceof TypeError) && !timedOut) throw err;
+    const q = off ? await off("err", method, url, body, { timeout: timedOut }) : null;
     if (q && q.data !== undefined) return q.data;
-    const e = new Error("网络不可用，请检查网络后重试"); e.offline = true; throw e;
-  }
+    throw netError(method, timedOut);
+  } finally { clearTimeout(timer); }
   if (res.status === 401 && !opts.quiet) { store.me = null; go("login"); throw new Error("请先登录"); }
   if (opts.raw) return res;
-  let data = null;
-  try { data = await res.json(); } catch (_) { data = null; }
   if (!res.ok) {
-    let msg = data && data.detail ? data.detail : `请求失败（${res.status}）`;
-    if (Array.isArray(msg)) msg = msg.map((m) => m.msg).join("；");
-    const e = new Error(msg); e.status = res.status; throw e;
+    const i = errInfo(data, res.status);
+    const e = new Error(i.msg); e.status = res.status; e.code = i.code; throw e;
   }
+  if (off) { try { off("ok", method, url, body, data); } catch (_) { /* 通知失败不影响结果 */ } }
   return data;
 }
 const GET = (u, o) => api("GET", u, undefined, o);
@@ -327,16 +372,18 @@ const LogProgressTrust = {
 const SimBanner = { template: `<div class="sim-strip" v-if="isSim()"><sim-badge></sim-badge></div>`, methods: { isSim } };
 
 // ---------------------------------------------------------------------------- 语音输入（交融 ASR，降级为输入法语音）
+// mode="note"（技术员随手记）：录完立即交出录音（@audio：blob、录音时间、时长），由暂存队列上传、服务器后台转写，人不用等；
+// 其余位置（提问、纪要、隐蔽验收口述、日志补充）仍同步转写，拿到文字再继续（@text）。
 const VoiceButton = {
-  emits: ["text"],
-  props: ["big"],
+  emits: ["text", "audio"],
+  props: ["big", "mode"],
   template: `<div :class="['voice', big ? 'big' : '']">
     <button type="button" :class="['mic', rec ? 'on' : '', busy ? 'busy' : '']" :title="hint" @click="toggle" :disabled="busy">
       <svg v-if="!rec && !busy" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
       <span class="mic-i" v-else>{{ busy ? '…' : '■' }}</span><span class="mic-t">{{ label }}</span></button>
     <div class="small muted" v-if="big">{{ hint }}</div>
     <input ref="file" type="file" accept="audio/*" capture hidden @change="pick"></div>`,
-  data: () => ({ rec: null, chunks: [], busy: false, sec: 0, t: null }),
+  data: () => ({ rec: null, chunks: [], busy: false, sec: 0, t: null, at: null }),
   computed: {
     label() { return this.busy ? "转写中" : this.rec ? `停止 ${this.sec}s` : this.big ? "说一句" : "语音"; },
     can() { return window.isSecureContext && navigator.mediaDevices && window.MediaRecorder; },
@@ -345,6 +392,7 @@ const VoiceButton = {
       if (!this.asr) return "可使用输入法语音输入";
       if (this.busy) return "转写中";
       if (this.rec) return `录音中 ${this.sec}s，点击结束`;
+      if (this.mode === "note") return this.can ? "点一下开始说，说完再点一下就记下了" : "点一下用系统录音机录，录完就记下了";
       return this.can ? "点击开始录音" : "点击录音（系统录音机）";
     },
   },
@@ -359,11 +407,20 @@ const VoiceButton = {
         const r = new MediaRecorder(stream);
         r.ondataavailable = (e) => e.data.size && this.chunks.push(e.data);
         r.onstop = () => { stream.getTracks().forEach((t) => t.stop()); clearInterval(this.t); this.rec = null; this.send(new Blob(this.chunks, { type: r.mimeType || "audio/webm" })); };
-        r.start(); this.rec = r; this.t = setInterval(() => { this.sec++; if (this.sec >= 180) r.stop(); }, 1000);
+        r.start(); this.rec = r; this.at = serverNow(); this.t = setInterval(() => { this.sec++; if (this.sec >= 180) r.stop(); }, 1000);
       } catch (e) { toast("无法使用麦克风：" + e.message, true); }
     },
-    pick(ev) { const f = ev.target.files[0]; ev.target.value = ""; if (f) this.send(f, f.name); },
+    pick(ev) {
+      const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
+      // 系统录音机交回的文件：文件时间是录完那一刻，按服务器时钟校正；不是刚录的就按现在算
+      this.sec = 0; this.at = f.lastModified && Math.abs(Date.now() - f.lastModified) < 1800000 ? new Date(f.lastModified + zbClock.off) : serverNow();
+      this.send(f, f.name);
+    },
     async send(blob, name) {
+      if (this.mode === "note") {
+        this.$emit("audio", { blob, name: name || (blob.type.includes("mp4") ? "voice.m4a" : "voice.webm"), mime: blob.type || "", seconds: this.sec || null, recordedAt: this.at || serverNow() });
+        this.at = null; return;
+      }
       this.busy = true;
       try {
         const fd = new FormData(); fd.append("file", blob, name || (blob.type.includes("mp4") ? "voice.m4a" : "voice.webm"));
