@@ -3,10 +3,15 @@
    港湾公告（置顶/已读回执）、AI精选（Agent 从真实动态里挑选并写理由）。公告发布框 notice-composer 在 x_circle.js 注册。 */
 
 const AGO_UNITS = [[86400, "天"], [3600, "小时"], [60, "分钟"]];
+// 相对时间按服务器校正后的时钟算（core.js 的 serverNow()），手机时钟不准时不会把旧动态写成“刚刚”；没有该函数或取不到时退回浏览器时钟
+function circleNow() {
+  try { if (typeof serverNow === "function") { const t = +serverNow(); if (t) return t; } } catch (_) { /* 退回浏览器时钟 */ }
+  return Date.now();
+}
 function ago(iso) {
   const t = new Date(iso).getTime();
   if (!t) return "";
-  const s = Math.max(0, (Date.now() - t) / 1000);
+  const s = Math.max(0, (circleNow() - t) / 1000);
   if (s < 60) return "刚刚";
   if (s >= 86400 * 7) return fmtDT(iso);
   const u = AGO_UNITS.find((x) => s >= x[0]);
@@ -44,7 +49,7 @@ const CircleFeed = {
   <div class="place-chip chip blue" v-if="place"><ic n="map-pin"></ic> 同地点：{{ place.label }} <a @click="clearPlace">✕ 返回全部</a></div>
   <div class="seg mb" v-if="social && view === 'fav'"><button :class="{on: favTab === 'posts'}" @click="favTab = 'posts'">收藏的动态</button><button :class="{on: favTab === 'hl'}" @click="favTab = 'hl'">我的重点</button></div>
   <my-highlights v-if="social && view === 'fav' && favTab === 'hl'" @open="openReader"></my-highlights>
-  <div v-else-if="!d" class="empty card">加载中</div>
+  <load-state v-else-if="!d" loading :error="err" @retry="load()"></load-state>
   <template v-else>
   <article :class="['card', 'post', 'k-' + p.kind, p.pinned ? 'pinned' : '']" v-for="p in posts" :key="p.key">
     <div class="row post-hd"><span :class="['av', p.author.agent ? 'ag' : (p.author.id ? 'click' : '')]" @click="openProfile(p.author)"><ic v-if="p.author.agent" :n="p.author.icon"></ic><template v-else>{{ p.author.name.slice(0, 1) }}</template></span>
@@ -93,7 +98,7 @@ const CircleFeed = {
       <div :class="['cm', 'small', c.agent ? 'ag-cm' : '']" v-for="c in p.comments" :key="c.id">
         <template v-if="c.agent"><span class="ag-ic"><ic :n="c.agent.icon"></ic></span>
           <div class="ag-body"><div><b>{{ c.name }}</b> <span class="chip ag-chip">{{ c.agent.qa ? '智能体 · 回答' : '智能体 · 点评' }}</span>
-            <span class="chip" v-if="c.agent.audience === 'harbour'">仅港湾可见</span> <span class="tiny muted">{{ ago(c.time) }}</span></div>
+            <span class="chip" v-if="c.agent.audience === 'harbour'">仅港湾可见</span> <span class="tiny muted">{{ agentAt(p, c) }}</span></div>
             <div class="ag-q tiny muted" v-if="c.agent.qa && c.agent.question">问：{{ c.agent.question }}</div>
             <div class="ag-stale tiny" v-if="c.agent.stale">情况已变化，此点评已过时 <a @click="evOpen['s' + c.id] = !evOpen['s' + c.id]">{{ evOpen['s' + c.id] ? '收起原文 ▴' : '看原文 ▾' }}</a></div>
             <div :class="['pre', c.agent.stale ? 'muted ag-stale-text' : '']" v-if="!c.agent.stale || evOpen['s' + c.id]">{{ tx(c.text) }}</div>
@@ -120,7 +125,7 @@ const CircleFeed = {
   <dm-panel v-if="social && drawer && drawer.type === 'dm'" :peer="drawer.id" :ref-key="drawer.ref" @close="closeDm" @unread="onUnread"></dm-panel>
   <reader-panel v-if="social && drawer && drawer.type === 'reader'" :post-key="drawer.key" @close="drawer = null" @changed="load(true)"></reader-panel>
   </div>`,
-  data: () => ({ d: null, posts: [], view: "", place: null, favTab: "posts", repostOpen: "", replyTo: null, drawer: null, dmUnread: 0,
+  data: () => ({ d: null, err: null, posts: [], view: "", place: null, favTab: "posts", repostOpen: "", replyTo: null, drawer: null, dmUnread: 0,
     VIEWS: [["", "全部"], ["ai", "AI精选"], ["follow", "关注"], ["mine", "我发的"], ["fav", "收藏"]], busy: false, cmt: "", draft: "", store, LEVEL_F, timer: null,
     meta: { can_publish: false, companies: [] }, compose: false, asking: false,
     relayOpen: {}, relay: {}, evOpen: {}, readsOpen: {}, reads: {}, RELAY_KINDS: ["note", "snap", "rect", "log"],
@@ -161,11 +166,13 @@ const CircleFeed = {
   unmounted() { clearInterval(this.timer); clearInterval(this.dmTimer); },
   methods: {
     go, ago, geoText,
+    // Agent 点评比动态晚一天以上（后来补评的）：写“补评于 MM-DD”，不在旧动态下写“1小时前”（U-20）
+    agentAt(p, c) { const late = new Date(c.time) - new Date(p.time) > 86400000; return late ? "补评于 " + fmtDT(c.time).slice(5, 10) : ago(c.time); },
     tx(s) { return isSubOrg() ? actName(s, this.actMap) : s; },  // 分包岗位：作业编码换成作业名
     async load(quiet) {
       if (!quiet) this.busy = true;
-      try { this.d = await GET(`/api/feed?limit=20${this.qs()}`); this.posts = this.hideAgent(this.d.posts); window.__circlePosts = this.posts; }
-      catch (e) { if (!quiet) toast(e.message, true); } finally { this.busy = false; }
+      try { this.d = await GET(`/api/feed?limit=20${this.qs()}`); this.err = null; this.posts = this.hideAgent(this.d.posts); window.__circlePosts = this.posts; }
+      catch (e) { if (!this.d) this.err = e; else if (!quiet) toast(e.message, true); } finally { this.busy = false; }
       this.afterLoad();
     },
     // 新动态：后台补 Agent 同事点评（不挡页面）、公告记已读
@@ -199,7 +206,7 @@ const CircleFeed = {
     },
     async toggleReads(p) {
       this.readsOpen[p.key] = !this.readsOpen[p.key];
-      if (this.readsOpen[p.key]) { try { this.reads[p.key] = await GET(`/api/circle/notices/${p.notice.id}/reads`); } catch (e) { toast(e.message, true); } }
+      if (this.readsOpen[p.key]) { try { this.reads[p.key] = await GET(`/api/circle/notices/${p.notice.id}/reads`); } catch (e) { this.readsOpen[p.key] = false; toast(e.message, true); } }
     },
     async pin(p) { try { await POST(`/api/circle/notices/${p.notice.id}/pin`, { pinned: !p.pinned }); await this.load(true); } catch (e) { toast(e.message, true); } },
     async withdraw(p) {

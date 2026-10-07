@@ -23,14 +23,14 @@
           <div class="grid g4 xg-kpis mb">
             <div :class="['kpi', {on: f === ''}]" @click="f = ''"><div class="v">{{ data.kpi.total }}</div><div class="l">窗口内作业</div></div>
             <div :class="['kpi green', {on: f === 'ready'}]" @click="f = f === 'ready' ? '' : 'ready'"><div class="v">{{ data.kpi.ready }}</div><div class="l">可开工</div></div>
-            <div :class="['kpi orange', {on: f === 'near'}]" @click="f = f === 'near' ? '' : 'near'"><div class="v">{{ data.kpi.near }}</div><div class="l">临近缺项（3 天内）</div></div>
+            <div :class="['kpi orange', {on: f === 'near'}]" @click="f = f === 'near' ? '' : 'near'"><div class="v">{{ data.kpi.near }}</div><div class="l">临近缺项（3 天内或已超开工日）</div></div>
             <div :class="['kpi red', {on: f === 'blocked'}]" @click="f = f === 'blocked' ? '' : 'blocked'"><div class="v">{{ data.kpi.blocked }}</div><div class="l">受阻</div></div></div>
           <div class="tiny muted mb">另有 {{ data.kpi.gap }} 项有缺项（开工较晚）。<a v-if="f" @click="f = ''">显示全部</a> 数据日期 {{ data.data_date || '未知' }} · 按紧迫度排序</div>
           <empty-state v-if="!shown.length" :reason="f ? '该类别下没有作业。' : '未来 ' + days + ' 天没有排期开工的作业。'" :action="emptyAction"></empty-state>
           <div v-for="it in shown" :key="it.code" :id="'xg-' + it.code" :class="['card', 'xg-card', 'v-' + it.verdict]">
             <div class="xg-head" @click="toggle(it.code)">
-              <div class="row wrap"><span :class="['chip', VERDICT[it.verdict][0]]">{{ it.verdict_name }}</span>
-                <span class="xg-title grow">{{ it.code }} {{ it.name }}</span>
+              <div class="row wrap"><span :class="['chip', VERDICT[it.verdict][0]]">{{ it.verdict === 'near' && it.days_to_start < 0 ? '已超开工日' : it.verdict_name }}</span>
+                <span class="xg-title grow" style="word-break: normal; overflow-wrap: break-word">{{ it.code }} {{ it.name }}</span>
                 <span :class="['chip', it.days_to_start <= 3 ? 'orange' : 'blue']">{{ when(it.days_to_start) }}</span>
                 <span class="chip red" v-if="it.is_critical">关键线路</span>
                 <span class="xg-arrow"><ic :n="open === it.code ? 'arrow-up' : 'chevron'"></ic></span></div>
@@ -67,7 +67,8 @@
                     <div class="xg-ed" v-if="ed && ed.code === it.code && ed.key === c.key">
                       <template v-if="ed.mode === 'state'"><div class="small mb"><b>{{ MAN[ed.state] }}</b>：{{ c.label }}</div>
                         <div class="row"><input class="in" v-model.trim="ed.note" maxlength="200" :placeholder="NOTE_HINT[ed.state]" @keyup.enter="saveState">
-                          <button class="btn primary sm" :disabled="busy" @click="saveState">确认</button><button class="btn sm" @click="ed = null">取消</button></div></template>
+                          <button class="btn primary sm" :disabled="busy || needNote" @click="saveState">确认</button><button class="btn sm" @click="ed = null">取消</button></div>
+                        <div class="tiny muted mt" v-if="needNote">{{ ed.state === 'blocked' ? '标为受阻要写明原因（至少 2 个字），责任人才知道卡在哪里' : '标为不适用要写明原因（至少 2 个字）' }}</div></template>
                       <template v-else><div class="small mb"><b>指派责任人和期限</b>：{{ c.label }}</div>
                         <div class="row"><select class="in" v-model.number="ed.owner_id"><option :value="0">不指定</option>
                             <option v-for="p in det[it.code].people" :key="p.id" :value="p.id">{{ p.name }} · {{ p.role_name }}<template v-if="p.company"> · {{ p.company }}</template></option></select>
@@ -88,6 +89,7 @@
     data: () => ({ data: null, err: "", days: lsGet("xg_days", 14), f: "", open: "", det: {}, ed: null, newLabel: "", busy: false, VERDICT, EFF, MAN, NOTE_HINT }),
     computed: {
       shown() { return this.data.items.filter((r) => !this.f || r.verdict === this.f); },
+      needNote() { return !!this.ed && this.ed.mode === "state" && ["na", "blocked"].includes(this.ed.state) && (this.ed.note || "").length < 2; },
       emptyAction() {
         if (this.f) return { label: "显示全部", fn: () => { this.f = ""; } };
         return this.days < 21 ? { label: "看未来 21 天", fn: () => this.setDays(21) } : null;

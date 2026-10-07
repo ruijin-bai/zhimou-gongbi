@@ -202,12 +202,31 @@ def strip_output(value):
     return "".join(s for s in _SENT_RE.findall(value) if s and "产值" not in s).strip()
 
 
+_SEC_NO = re.compile(r"^[一二三四五六七八九十]+、")
+
+
+def _cn_no(n: int) -> str:
+    d = "一二三四五六七八九"
+    return d[n - 1] if n < 10 else "十" + (d[n - 11] if n > 10 else "") if n < 20 else str(n)
+
+
+def renumber(sections: list[dict]) -> list[dict]:
+    """剔除栏目后按显示顺序重新编号（“三、关键节点预测”后面接“四、安全管理”，不跳号）；标题不带编号的不动。网页与 Word 导出同一口径。"""
+    out, n = [], 0
+    for s in sections:
+        if _SEC_NO.match(s.get("title") or ""):
+            n += 1
+            s = {**s, "title": _SEC_NO.sub(_cn_no(n) + "、", s["title"], count=1)}
+        out.append(s)
+    return out
+
+
 def pm_scope(facts: dict, tpl: dict, narrative: dict, checks: list[dict]) -> tuple[dict, dict, dict, list[dict]]:
     """给项目经理看的报表：剔除产值栏目（叙述、表格、数字核验）、产值事实，以及工程量的自报/核定拆分；
     其他栏目叙述里含“产值”的句子同样裁掉。
     只裁剪返回给项目经理的视图，冻结入库的事实与叙述不改；工程主管、领导看到的是完整版。"""
     hidden = output_keys(tpl)
-    tpl = {**tpl, "sections": [s for s in tpl["sections"] if s["key"] not in hidden]}
+    tpl = {**tpl, "sections": renumber([s for s in tpl["sections"] if s["key"] not in hidden])}
     facts = {k: v for k, v in facts.items() if k != "output"}
     facts["progress"] = [{**{k: v for k, v in p.items() if k not in ("log_ids_self", "log_ids_approved")},
                           "qty": [{k: v for k, v in q.items() if k not in ("self", "approved")} for q in p.get("qty", [])]} for p in facts.get("progress", [])]

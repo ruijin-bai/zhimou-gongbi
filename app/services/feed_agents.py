@@ -20,12 +20,12 @@ from ..ai.client import AIError, call_json
 from ..db import all_, dumps, insert, loads, now_iso, one
 from . import feed as feed_svc
 from . import facts as F
-from . import findings, p6
+from . import findings, p6, site_agents
 from .logs import progress_state
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "feed-comment-v3-20261006"
+PROMPT_VERSION = "feed-comment-v3.1-20261007"
 VIEWS = {
     "safety": {"agent": "safety", "label": "安全"},
     "quality": {"agent": "quality", "label": "质量"},
@@ -178,6 +178,46 @@ def _f(view: str, text: str, ref: dict | None = None) -> dict:
     return {"view": view, "text": text, "ref": ref}
 
 
+# ---------------------------------------------------------------------------- 整改复核（N-2，4.4 verify 契约）
+# 复核结论只是 AI 建议：隐患由人确认闭环之前，不出现“已消除/已闭环”这类肯定说法；带“建议/待”的描述句不算
+CLOSURE_RE = re.compile(r"已(?:确认)?消除|已闭环|整改到位|已整改完毕|已排除")
+
+
+def verify_fact(conn, fd: dict) -> str:
+    """整改复核的一句事实：人确认闭环后写“已闭环（谁确认）”；被退回写“谁已退回重改”；其余按 site_agents.verify_label 写 AI 建议或复核状态。"""
+    who = one(conn, "SELECT name FROM users WHERE id=?", (fd["feedback_by"],)) if fd["feedback_by"] else None
+    if fd["status"] == "resolved":
+        return f"已闭环（{who['name']}确认）" if who else "已闭环"
+    if fd["status"] in ("open", "rejected") and who:
+        return f"{who['name']}已退回重改"
+    v = loads(fd["verify_json"], {}) or {}
+    label = site_agents.verify_label(v, fd["status"])
+    reason = re.sub(r"[。；;！!？?\n]+", "，", str(v.get("reason") or "")).strip("，")  # 理由与建议留在同一句里
+    return label + (f"（{reason}）" if reason and label.startswith("AI 建议") else "")
+
+
+def closure_problems(text: str) -> list[str]:
+    """隐患还没由人确认闭环时用：点评里出现“已消除/已闭环”等肯定说法、且同一句没有“建议/待”，判为不合格。"""
+    for sent in re.split(r"[。！？!?\n；;]", text or ""):
+        hit = CLOSURE_RE.search(sent)
+        if hit and not re.search(r"建议|待", sent):
+            return [f"出现“{hit.group()}”：隐患还没有由安全主管确认闭环，整改复核只能写成 AI 建议"]
+    return []
+
+
+# 点评只报事实（U-20）：不替人下“落实到位”一类评价，不用撒娇语气词
+TONE_RE = re.compile(r"(?:落实|管控|执行|整改)到位|[哦呢呀啦][~～]")
+
+
+def tone_problems(text: str) -> list[str]:
+    hit = TONE_RE.search(text or "")
+    return [f"出现“{hit.group()}”：点评只报告事实，不下评价、不用语气词"] if hit else []
+
+
+def _open_rect(post: dict | None) -> bool:
+    return bool(post and post["kind"] == "rect" and post["finding"] and post["finding"]["status"] != "resolved")
+
+
 def _safety_facts(conn, post: dict) -> list[dict]:
     out: list[dict] = []
     today = date.today().isoformat()
@@ -190,7 +230,7 @@ def _safety_facts(conn, post: dict) -> list[dict]:
         top_name = {v: k for k, v in findings.LEVEL_RANK.items()}[top]
         uniq = list(dict.fromkeys(f["title"] for f in hz))
         names = "；".join(uniq[:2]) + (" 等" if len(uniq) > 2 else "")
-        text = f"这组照片里安全Agent 识别出 {len(hz)} 处隐患，最高等级{LEVEL_NAME[top_name]}：{names}"
+        text = f"这组照片 AI 识别出 {len(hz)} 处隐患，最高等级{LEVEL_NAME[top_name]}：{names}"
         if cand:
             text += f"；{len(cand)} 处为候选，待安全员确认"
         if len(cand) < len(hz):
@@ -199,12 +239,8 @@ def _safety_facts(conn, post: dict) -> list[dict]:
             text += f"，{len(late)} 处已超过整改期限"
         out.append(_f("safety", text, {"type": "finding", "id": hz[0]["id"], "label": f"隐患 #{hz[0]['id']}"}))
     fd = post["finding"]
-    if fd:
-        v = loads(fd["verify_json"], {}) or {}
-        if v:
-            res = "已确认消除" if v.get("resolved") else ("复核未通过" if v.get("resolved") is False else "待安全员人工复核")
-            out.append(_f("safety", f"这张整改照片经安全Agent 复核：{res}" + (f"（{v['reason']}）" if v.get("reason") else ""),
-                          {"type": "finding", "id": fd["id"], "label": f"隐患 #{fd['id']}"}))
+    if fd and (loads(fd["verify_json"], {}) or fd["status"] == "resolved"):
+        out.append(_f("safety", "整改照片已提交，" + verify_fact(conn, fd), {"type": "finding", "id": fd["id"], "label": f"隐患 #{fd['id']}"}))
     if post["kind"] == "log":
         rep = all_(conn, "SELECT * FROM findings WHERE project_id=? AND agent='safety' AND kind='reported' AND ref_type='log' AND ref_id=? ORDER BY id",
                    (post["project_id"], post["log"]["id"]))
@@ -224,7 +260,7 @@ def _quality_facts(conn, post: dict, acts: list[dict]) -> list[dict]:
             continue
         pts = [p.get("item") for p in (loads(r["body_json"], {}).get("points") or []) if p.get("item")][:2]
         state = {"open": "还没有处理，尚未见完成记录", "rejected": "还没有处理，尚未见完成记录", "rectifying": "已提交，待复核", "resolved": "已完成"}[r["status"]]
-        out.append(_f("quality", f"这是{a['name']}（{a['code']}），质量Agent 已派发质控提醒"
+        out.append(_f("quality", f"这是{a['name']}（{a['code']}），已按工序派发质控提醒"
                       + (f"（{'、'.join(pts)}）" if pts else "") + f"，{state}" + (f"，期限 {r['due_date']}" if r["due_date"] and r["status"] in ("open", "rejected") else ""),
                       {"type": "finding", "id": r["id"], "label": f"质控提醒 #{r['id']}"}))
     if post["kind"] == "log":
@@ -289,7 +325,7 @@ def _digits(text: str) -> set[str]:
     return set(re.findall(r"\d+(?:\.\d+)?", text))
 
 
-def _norm_comments(data, by_view: dict[str, list[dict]]) -> dict[str, str]:
+def _norm_comments(data, by_view: dict[str, list[dict]], open_rect: bool = False) -> dict[str, str]:
     if not isinstance(data, dict) or not isinstance(data.get("comments"), list):
         raise ValueError("缺少comments数组")
     out = {}
@@ -303,6 +339,10 @@ def _norm_comments(data, by_view: dict[str, list[dict]]) -> dict[str, str]:
         extra = _digits(text) - allowed
         if extra:
             raise ValueError(f"点评出现依据之外的数字：{sorted(extra)[:3]}")
+        if open_rect and c["view"] == "safety" and closure_problems(text):
+            raise ValueError(closure_problems(text)[0])
+        if tone_problems(text):
+            raise ValueError(tone_problems(text)[0])
         out[c["view"]] = text
     return out
 
@@ -310,7 +350,8 @@ def _norm_comments(data, by_view: dict[str, list[dict]]) -> dict[str, str]:
 COMMENT_SYSTEM = """你是施工项目“现场圈”里的 Agent 同事，要在同事发的动态下留言。每个视角（safety安全/quality质量/progress进度）写一句点评。
 规则：
 1. 只能依据【依据】里的事实，不得出现依据以外的数字、人名、作业代码、规范条号；事实里没有的结论一律不写。
-2. 像同事一样口语化，80字以内；提醒而不下命令，不替人确认、不宣布进度或闭环。
+2. 像同事一样口语化，80字以内；提醒而不下命令，不替人确认、不宣布进度或闭环。只报告事实（提醒了什么、现在什么状态），
+   不下“落实到位/管控到位”这类评价，不用“哦~”“呢~”之类的语气词；整改复核照依据写成“AI 建议……”，依据没写“已闭环”就不说已消除、已闭环。
 3. 只为【依据】里出现的视角写点评。
 4. 【依据】里写有“未关闭的进度预警”的作业，必须如实点明滞后，不得写“按计划推进/进度挺稳/正常”等相反结论；天数、百分比只能照抄依据。
 5. 现场圈的读者多是分包技术员、安全员，P6 由港湾计划工程师维护：不得叫任何人（尤其分包岗位）“同步/更新 P6”。
@@ -347,7 +388,7 @@ def _write(post: dict, by_view: dict[str, list[dict]], user_id: int | None, afac
     def call(feedback: str):
         return call_json("feed.comment", system=COMMENT_SYSTEM, user=f"{summary}\n【依据】\n{lines}{feedback}", prompt_version=PROMPT_VERSION,
                          mock=lambda: {"comments": [{"view": v, "text": t} for v, t in templ.items()]},
-                         validate=lambda d: _norm_comments(d, by_view), project_id=post["project_id"], user_id=user_id,
+                         validate=lambda d: _norm_comments(d, by_view, _open_rect(post)), project_id=post["project_id"], user_id=user_id,
                          max_tokens=800, temperature=0.4, input_meta={"post": post["key"], "views": list(by_view)})
     try:
         # 进度点评须与事实底稿一致（预警/天数/百分比/P6 同步提醒）；不一致重试一次，仍不过用依据模板
@@ -473,17 +514,31 @@ def _link(user: dict, ref: dict | None) -> dict | None:
     return None
 
 
-def _evidence(user: dict, items: list[dict]) -> list[dict]:
-    return [{"text": e["text"], "label": (e.get("ref") or {}).get("label") or "", "link": _link(user, e.get("ref"))} for e in items if "text" in e]
+def _evidence(user: dict, items: list[dict], fix: str = "") -> list[dict]:
+    """fix：整改尚未闭环时，旧依据里的肯定说法（“已确认消除”）换成当前的复核事实。"""
+    return [{"text": fix if fix and closure_problems(e["text"]) else e["text"], "label": (e.get("ref") or {}).get("label") or "",
+             "link": _link(user, e.get("ref"))} for e in items if "text" in e]
 
 
-def _stale_reasons(conn, pid: int, rows: list[dict]) -> dict[int, list[str]]:
+def _open_rect_facts(conn, rows: list[dict]) -> dict[str, str]:
+    """有安全点评的整改动态中，隐患还没由人确认闭环的：动态键 → 当前的复核事实。"""
+    out = {}
+    for key in dict.fromkeys(r["post_key"] for r in rows if r["perspective"] == "safety" and r["post_key"].startswith("rect:")):
+        post = load_post(conn, key)
+        if _open_rect(post):
+            out[key] = "整改照片已提交，" + verify_fact(conn, post["finding"])
+    return out
+
+
+def _stale_reasons(conn, pid: int, rows: list[dict], rect: dict[str, str]) -> dict[int, list[str]]:
     """进度点评按当前事实复核（点评只生成一次，旧点评可能早于矛盾校验或情况已变）：
-    与未关闭预警矛盾、滞后天数/浮时对不上、无【P6待同步】依据却提 P6、叫人同步 P6 —— 判为失效，原文保留。"""
+    与未关闭预警矛盾、滞后天数/浮时对不上、无【P6待同步】依据却提 P6、叫人同步 P6 —— 判为失效，原文保留。
+    安全点评：整改还没由人确认闭环，点评里却写着“已消除”这类肯定说法（T-13 之前生成的）—— 同样判为失效。"""
+    out = {r["id"]: p for r in rows if r["post_key"] in rect and r["perspective"] == "safety" and (p := closure_problems(r["text"]))}
     prog = [r for r in rows if r["perspective"] == "progress"]
     if not prog:
-        return {}
-    ctx, cache, out = F.context(conn, pid), {}, {}
+        return out
+    ctx, cache = F.context(conn, pid), {}
     for r in prog:
         ev = [e for e in loads(r["evidence_json"], []) if isinstance(e, dict) and "text" in e]
         afacts = []
@@ -512,12 +567,14 @@ def attach(conn, user: dict, keys: list[str]) -> dict[str, list[dict]]:
         q += " AND audience='all'"
     out: dict[str, list[dict]] = defaultdict(list)
     rows = all_(conn, q + " ORDER BY id", [user["project_id"], *keys])
-    stale = _stale_reasons(conn, user["project_id"], rows)
+    rect = _open_rect_facts(conn, rows)
+    stale = _stale_reasons(conn, user["project_id"], rows, rect)
     for r in rows:
         meta = agent_meta(r["perspective"])
+        fix = rect.get(r["post_key"], "") if r["perspective"] == "safety" else ""
         out[r["post_key"]].append({
             "id": f"a{r['id']}", "name": meta["name"], "role_name": "Agent", "text": r["text"], "time": r["created_at"], "mine": False,
-            "agent": {**meta, "source": r["source"], "evidence": _evidence(user, loads(r["evidence_json"], [])),
+            "agent": {**meta, "source": r["source"], "evidence": _evidence(user, loads(r["evidence_json"], []), fix),
                       "qa": r["perspective"] == "qa", "question": r["question"] or "", "scope": r["scope"] or "",
                       "audience": r["audience"], "mine": bool(r["asked_by"] and r["asked_by"] == user["id"]), "raw_id": r["id"],
                       "stale": bool(stale.get(r["id"])), "stale_reasons": stale.get(r["id"], [])}})
@@ -562,7 +619,7 @@ def relay(conn, user: dict, key: str) -> list[dict]:
         day_log = one(conn, """SELECT * FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND mode='ai' AND period='day' AND ai_run_id IS NOT NULL""",
                       (pid, post["author_id"], post["day"]))
         if day_log:
-            add("scribe", f"当天的施工日志（L{day_log['id']}）由现场记录Agent 整理成草稿", day_log["drafted_at"],
+            add("scribe", f"当天的施工日志（L{day_log['id']}）由 AI 整理成草稿", day_log["drafted_at"],
                 {"type": "log", "id": day_log["id"], "author_id": day_log["author_id"], "label": f"日志 L{day_log['id']}"})
             lg = lg or day_log
     elif post["kind"] == "snap":
@@ -581,7 +638,7 @@ def relay(conn, user: dict, key: str) -> list[dict]:
         note, t = _run_note(conn, hz[0]["ai_run_id"])
         add("safety", f"识别出 {len(hz)} 处隐患：" + "；".join(f"{f['title']}（{LEVEL_NAME[f['level']]}，{findings.status_label(f)}）" for f in hz[:3]) + note,
             t or hz[0]["created_at"], {"type": "finding", "id": hz[0]["id"], "label": f"隐患 #{hz[0]['id']}"})
-    elif post["media"]:
+    elif post["media"] and post["kind"] != "rect":  # 整改照片不做隐患识别（状态一直是 pending），这一步看下面的整改复核
         ms = all_(conn, f"SELECT safety_status FROM media WHERE id IN ({_in(post['media'])})", post["media"])
         st = {m["safety_status"] for m in ms}
         if st == {"clear"}:
@@ -591,10 +648,9 @@ def relay(conn, user: dict, key: str) -> list[dict]:
         elif "pending" in st:
             add("safety", "识别中")
     fd = post["finding"]
-    if fd and fd["verify_json"]:
+    if fd and (fd["verify_json"] or fd["status"] == "resolved"):
         v = loads(fd["verify_json"], {}) or {}
-        res = "已确认消除" if v.get("resolved") else ("复核未通过" if v.get("resolved") is False else "待人工复核")
-        add("safety", f"对照整改前后照片复核：{res}" + (f"。{v['reason']}" if v.get("reason") else ""), v.get("at"),
+        add("safety", "对照整改前后照片复核 · " + verify_fact(conn, fd), v.get("at") or (fd["feedback_at"] if fd["status"] == "resolved" else None),
             {"type": "finding", "id": fd["id"], "label": f"隐患 #{fd['id']}"})
 
     # 3 质量Agent

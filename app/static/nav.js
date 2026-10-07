@@ -6,7 +6,7 @@
    - 扩展模块要新增入口：EXT.nav(角色或角色数组, {k, route, label, short, icon, line, feat?, after?})（见 core.js），不再各自成为一级菜单；
    - 图标一律用 icons.js 的线条图标名。 */
 const NAV_LINES = [
-  { k: "desk", name: "工作台", icon: "dashboard", as: { tech: ["随手记", "mic"], sub_safety: ["今日安全", "helmet"], admin: ["系统概况", "dashboard"] } },
+  { k: "desk", name: "首页", icon: "dashboard", as: { tech: ["随手记", "mic"], sub_safety: ["今日安全", "helmet"], admin: ["系统概况", "dashboard"] } },
   // 这条线只剩现场圈的岗位，线名直接叫“现场圈”
   { k: "site", name: "现场记录", icon: "edit", as: { sub_safety: ["现场圈", "megaphone"], manager: ["现场圈", "megaphone"], safety_sup: ["现场圈", "megaphone"] } },
   { k: "prog", name: "进度与产值", icon: "trend", as: { manager: ["进度", "trend"] } },   // 项目经理只看进度，不看产值
@@ -26,14 +26,14 @@ const _CIRCLE = ["tech", "sub_safety", "manager", "eng_sup", "safety_sup"];
 
 // k 唯一；route/params 是点击后去的页面（同一路由的多个页签用 tab/dflt 区分）；alias 是同属本页的其它路由（详情页等，用于高亮）；short 用于一级菜单的副标题；as 按岗位改页签名称；feat 对应一个增强能力开关
 const NAV_PAGES = [
-  // ---- 工作台
+  // ---- 首页（D10：管理岗首页统一叫“首页”，页头写岗位，如“工程主管 · 首页”）
   { k: "home", route: "home", alias: ["snap"], label: "随手记与待办", short: "随手记 · 待办", icon: "mic", line: "desk", roles: ["tech"] },
   { k: "shome", route: "shome", label: "今日安全", short: "随手拍 · 待整改", icon: "helmet", line: "desk", roles: ["sub_safety"] },
-  { k: "work", route: "work", label: "工作台", short: "待办 · AI 要点", icon: "dashboard", line: "desk", roles: ["manager"] },
-  { k: "eng", route: "eng", label: "工作台", short: "待办 · AI 要点", icon: "dashboard", line: "desk", roles: ["eng_sup"] },
-  { k: "sdash", route: "sdash", label: "工作台", short: "待办 · AI 要点", icon: "dashboard", line: "desk", roles: ["safety_sup"] },
+  { k: "work", route: "work", label: "首页", short: "待办 · AI 要点", icon: "dashboard", line: "desk", roles: ["manager"] },
+  { k: "eng", route: "eng", label: "首页", short: "待办 · AI 要点", icon: "dashboard", line: "desk", roles: ["eng_sup"] },
+  { k: "sdash", route: "sdash", label: "首页", short: "待办 · AI 要点", icon: "dashboard", line: "desk", roles: ["safety_sup"] },
   { k: "sysh", route: "sysh", label: "系统概况", short: "概况", icon: "dashboard", line: "desk", roles: ["admin"] },
-  { k: "cockpit", route: "cockpit", label: "项目总览", short: "总览", icon: "monitor", line: "desk", roles: ["leader"] },   // 领导的首页；港湾岗位看各自工作台
+  { k: "cockpit", route: "cockpit", label: "项目总览", short: "总览", icon: "monitor", line: "desk", roles: ["leader"] },   // 领导的首页；港湾岗位看各自首页
   // ---- 现场记录
   { k: "logs", route: "logs", alias: ["log", "manual"], label: "施工日志", short: "日志", icon: "clipboard", line: "site", roles: ["tech", "eng_sup"], as: { eng_sup: "分包日志" } },
   { k: "week", route: "week", alias: ["capture"], label: "周确认", short: "周确认", icon: "check-circle", line: "site", roles: ["tech"] },

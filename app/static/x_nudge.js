@@ -1,6 +1,7 @@
 /* x_nudge：催办Agent 升级链（催办台 + 今日动态）与订阅式问数（钉住的问数）。
-   - 路由 chase：催办台（规则、立即运行/预览、升级记录），入口在安全主管/工程主管/项目经理侧栏；
+   - 路由 chase：催办台（规则、立即运行/预览、升级记录），导航入口只在工程主管的“更多功能”，安全主管从首页条目进入；
    - EXT.feed work / eng / sdash：向首页“需要关注”区的折叠块“催办与钉住的问数”提供条目 = 催办Agent 今日动态 + 钉住/订阅的问数（无内容不出条目；要我办的事走统一待办 /api/todo）；
+     项目经理只拍板，不进催办台（D7、AC-6.7）：他的首页只有钉住的问数，没有催办Agent 今日动态和任何指向 #/chase 的入口；
    - 问工笔回答下的“钉到工作台/订阅”按钮在 views.js，通过 NUDGE.bump() 通知（首页每次进入时重新取数）。 */
 
 const NUDGE_ROLES = ["safety_sup", "eng_sup", "manager"];
@@ -24,7 +25,8 @@ function nudgeOpenRef(ref) {
 // 催办Agent 今日动态：有自动提醒才出条目（没有就不占位）；钉住/订阅的问数各成一条，刷新、取消就地完成。
 async function nudgeFeedItems() {
   if (!nudgeOk() || !featOn("nudge")) return [];
-  const [t, pins] = await Promise.all([GET("/api/nudge/today", { quiet: true }).catch(() => null), GET("/api/nudge/pins", { quiet: true }).catch(() => [])]);
+  const desk = roleOf() !== "manager";
+  const [t, pins] = await Promise.all([desk ? GET("/api/nudge/today", { quiet: true }).catch(() => null) : null, GET("/api/nudge/pins", { quiet: true }).catch(() => [])]);
   const out = [];
   if (t && t.enabled && t.objects) {
     const defer = t.deferred_quiet + t.deferred_cap;

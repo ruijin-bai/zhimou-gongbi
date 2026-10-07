@@ -1,5 +1,49 @@
 /* 根组件。导航由 nav.js 的集中配置生成：一级菜单 = 业务线（≤6 条，各带一行副标题），子页面是页面上方的页签；岗位只做过滤，增强能力可在项目设置里隐藏。 */
 
+// ---------------------------------------------------------------------------- 加载与出错状态（S-1，各页面复用）
+// 用法：<load-state :loading="!d && !err" :error="err" @retry="load"></load-state>
+// - error：api() 抛出的 Error（带 status / offline）或一句话；有 error 时显示可读原因和“重试”，优先于 loading；
+//   不写 @retry 时“重试”重新载入整个应用；
+// - loading：显示“加载中”（text 可改写）；两者都没有时渲染默认插槽，可以包住页面内容，也可以只放在 v-else 分支里；
+// - compact：嵌在卡片、列表、展开区里的小号样式。
+function errText(e) {
+  if (!e) return "";
+  if (typeof e === "string") return e;
+  if (e.offline) return "信号不好，没连上服务器。网络恢复后点“重试”。";
+  if (e.status >= 500) return `服务器暂时出错（${e.status}），稍后点“重试”。`;
+  return e.message || "没有加载出来";
+}
+const LoadState = {
+  props: { loading: Boolean, error: null, text: String, title: String, compact: Boolean, onRetry: Function },
+  template: `<div v-if="error" :class="['es', 'ls-err', {'es-c': compact}]" role="alert"><div class="es-t" v-if="!compact">{{ title || '没有加载出来' }}</div>
+      <div class="es-r">{{ reason }}</div>
+      <div class="es-a"><button type="button" :class="['btn', 'primary', {sm: compact}]" @click="retry">重试</button></div></div>
+    <div v-else-if="loading" :class="['ls-load', compact ? 'tiny muted' : 'empty']" role="status">{{ text || '加载中' }}</div>
+    <slot v-else></slot>`,
+  computed: { reason() { return errText(this.error); } },
+  methods: { retry() { if (this.onRetry) this.onRetry(); else location.reload(); } },
+};
+
+// 全局兜底：页面里没接住的报错（加载失败、渲染出错）不再白屏或一直“加载中”，在页面顶部给出原因和“重试”（重新打开本页）；
+// 按钮点击里的报错只弹提示，不占页面；401 已由 api() 转到登录页，不再提示。换页即清掉。
+const PAGE = reactive({ err: null, n: 0 });
+function pageError(e, onClick = false) {
+  if (!e || e.status === 401 || !store.me) return;
+  console.error(e);
+  if (onClick) toast(errText(e), true);
+  else PAGE.err = errText(e) || "页面出错";
+}
+function installErrorHandling(app) {
+  // 生产版 Vue 的 info 是错误类型链接：#runtime-5 / #runtime-6 为原生 / 组件事件处理函数
+  app.config.errorHandler = (err, _vm, info) => pageError(err, /#runtime-[56]$/.test(String(info || "")));
+  window.addEventListener("unhandledrejection", (ev) => { if (ev.reason && ev.reason.status !== 401) { ev.preventDefault(); pageError(ev.reason); } });
+}
+watch(() => store.route, () => { PAGE.err = null; });
+
+// 项目经理只关注进度、质量、安全，不看日志与周确认（F-14）：这些页面即使直达也不打开，日志详情（周报引用、现场圈链接）仍可看，字段由后端裁剪
+const PM_OFF_ROUTES = ["logs", "week", "capture", "manual"];
+const pmOutOfScope = (role, name) => role === "manager" && PM_OFF_ROUTES.includes(name);
+
 const Root = {
   components: { ExtSlot, WatermarkCamera, WatermarkSheet, CircleFeed, AskBar, Login, LogEditor, TechHome, TechLog, TaskList, FindingDetail, LogList, Workbench, QualityHub, SafetyHub, ProgressHub,
     AlertDetail, OutputPage, Reports, ReportView, AgentsHub, Settings, Notices, Cockpit, TodayLog, SafeHome, LedgerPage, EngHome, SafetyDash, SysHome, UsersPage, AuditPage },
@@ -8,7 +52,7 @@ const Root = {
   <div v-else-if="store.me" class="shell" :data-role="store.me.user.role">
     <aside class="side"><div class="logo"><b>智眸·工笔</b><small>{{ store.me.project ? store.me.project.name : '' }}</small><sim-badge v-if="sim" class="side-sim"></sim-badge></div>
       <nav class="navlines"><a v-for="l in nav.top" :key="l.k" :class="['nl', {on: isOnLine(l)}]" :title="l.title" @click="enterLine(l)"><ic :n="l.icon"></ic>
-          <span class="nl-t"><b>{{ l.name }}</b><small>{{ l.sub }}</small></span></a>
+          <span class="nl-t"><b>{{ l.name }}</b><small v-if="l.sub !== l.name">{{ l.sub }}</small></span></a>
         <div class="sep" v-if="nav.top.length && nav.bottom.length"></div>
         <a v-for="l in nav.bottom" :key="l.k" :class="['nl', 'bt', {on: isOnLine(l)}]" :title="l.title" @click="enterLine(l)"><ic :n="l.icon"></ic>
           <span class="nl-t"><b>{{ l.name }}</b><small v-if="l.pages.length > 1">{{ l.sub }}</small></span>
@@ -20,12 +64,14 @@ const Root = {
         <span class="foot-acts"><a class="foot-out" @click="openPw">修改密码</a><a class="foot-out" @click="logout">退出登录</a></span></div></div></aside>
     <div class="grow" style="min-width:0">
       <div class="topbar"><span class="t">智眸·工笔 <span class="tiny" style="opacity:.7">{{ roleName }}</span><span class="sim-mini" v-if="sim">仿真</span></span><a class="tb-ic" title="消息" @click="go('notices')"><ic n="bell"></ic><span class="badge-dot" v-if="store.me.unread">{{ store.me.unread }}</span></a>
-        <a class="tb-ic" title="更多" @click="sheet = true"><ic n="menu"></ic></a><a style="color:#cfdbe8" class="small" @click="logout">退出</a></div>
+        <a class="tb-ic" :title="sheetName" @click="sheet = true"><ic :n="sheetLines.length ? 'menu' : 'user'"></ic></a></div>
       <div class="askrow" v-if="showAsk"><ask-bar></ask-bar><ext-slot name="askbar"></ext-slot></div>
       <div class="hubbar" v-if="hubPages.length > 1"><a v-for="p in hubPages" :key="p.k" :class="{on: curPage && curPage.k === p.k}" @click="goPage(p)"><ic :n="p.icon"></ic>{{ p.label }}</a></div>
       <main :class="['main', r.name === 'cockpit' ? 'wide' : '']" :key="routeKey">
-        <ext-slot :name="'top:' + r.name"></ext-slot>
-        <circle-feed v-if="r.name === 'circle'"></circle-feed>
+        <div class="page-err" v-if="page.err"><load-state compact :error="page.err" @retry="retryPage"></load-state></div>
+        <ext-slot :name="'top:' + r.name" v-if="!outOfScope"></ext-slot>
+        <empty-state v-if="outOfScope" title="不在项目经理的查看范围" reason="施工日志与周确认由工程主管跟进；首页可以看进度、质量、安全。" :action="{ label: '回首页', route: homeRoute }"></empty-state>
+        <circle-feed v-else-if="r.name === 'circle'"></circle-feed>
         <safe-home v-else-if="r.name === 'shome'"></safe-home>
         <ledger-page v-else-if="r.name === 'ledger'"></ledger-page>
         <eng-home v-else-if="r.name === 'eng'"></eng-home>
@@ -54,11 +100,12 @@ const Root = {
         <notices v-else-if="r.name === 'notices'"></notices>
         <component :is="extView" v-else-if="extView"></component>
         <div v-else class="empty">页面不存在</div>
-        <ext-slot :name="'bottom:' + r.name"></ext-slot>
+        <ext-slot :name="'bottom:' + r.name" v-if="!outOfScope"></ext-slot>
       </main></div>
     <nav class="tabbar"><a v-for="l in tabLines" :key="l.k" :class="{on: isOnLine(l)}" @click="enterLine(l)"><span class="i"><ic :n="l.icon"></ic></span>{{ l.name }}</a>
       <a v-if="overflow.length" :class="{on: overflow.some(isOnLine)}" @click="sheet = true"><span class="i"><ic n="menu"></ic></span>更多</a></nav>
-    <div class="sheet-bg" v-if="sheet" @click.self="sheet = false"><div class="sheet"><div class="row between"><b>全部功能</b><a class="small" @click="sheet = false">关闭</a></div>
+    <div class="sheet-bg" v-if="sheet" @click.self="sheet = false"><div class="sheet"><div class="row between"><b>{{ sheetName }}</b><a class="small" @click="sheet = false">关闭</a></div>
+      <div class="sh-line small muted" v-if="!sheetLines.length">{{ store.me.user.name }} · {{ roleName }}<span v-if="store.me.user.company"> · {{ store.me.user.company }}</span></div>
       <div class="sh-line" v-for="l in sheetLines" :key="l.k"><div class="sh-t" v-if="l.pages.length > 1 || l.pages[0].label !== l.name"><ic :n="l.icon"></ic>{{ l.name }}</div>
         <div class="sh-pages"><a v-for="p in l.pages" :key="p.k" :class="{on: curPage && curPage.k === p.k}" @click="goPage(p)"><ic :n="p.icon"></ic>{{ p.label }}<span class="badge-dot" v-if="p.k === 'notices' && store.me.unread">{{ store.me.unread }}</span></a></div></div>
       <div class="sh-line row" style="gap:18px"><a class="small muted" @click="openPw">修改密码</a><a class="small muted" @click="logout">退出登录</a></div></div></div>
@@ -70,7 +117,7 @@ const Root = {
   <div v-if="store.toast" :class="['toast', store.toast.err ? 'err' : '']">{{ store.toast.msg }}</div>
   <div class="viewer" v-if="store.viewer" @click="store.viewer = null"><img :src="store.viewer"></div>
   <watermark-camera v-if="store.cam && store.cam.mode !== 'sheet'"></watermark-camera><watermark-sheet v-if="store.cam && store.cam.mode === 'sheet'"></watermark-sheet><ext-slot name="global"></ext-slot></div>`,
-  data: () => ({ store, sheet: false, pw: null }),
+  data: () => ({ store, sheet: false, pw: null, page: PAGE }),
   computed: {
     r() { return store.route; },
     extView() { return EXT.routes[store.route.name]; },
@@ -85,7 +132,11 @@ const Root = {
     tabLines() { const t = this.nav.top; return t.length > 5 ? t.slice(0, 4) : t; },
     overflow() { const t = this.nav.top; return t.length > 5 ? t.slice(4) : []; },
     sheetLines() { return [...this.overflow, ...this.nav.bottom.filter((l) => l.k !== "msg" || this.overflow.length)]; },
-    routeKey() { return store.route.name + JSON.stringify(store.route.params); },
+    // 一线岗位（技术员、安全员）的菜单里只有修改密码与退出登录：叫“我的”，不叫“全部功能”（U-09）
+    sheetName() { return this.sheetLines.length ? "全部功能" : "我的"; },
+    routeKey() { return store.route.name + JSON.stringify(store.route.params) + (PAGE.n ? "#" + PAGE.n : ""); },   // PAGE.n：出错后“重试”重新打开本页
+    outOfScope() { return pmOutOfScope(this.role, this.r.name); },
+    homeRoute() { return homeOf(); },
     logView() { return isTech() ? "tech-log" : "log-editor"; },
     roleName() { return store.me.user.role_name || store.me.user.role; },
     sim() { return isSim(); },
@@ -95,6 +146,7 @@ const Root = {
   watch: { curPage(p) { if (p) lsSet("zb_line_" + p.line, p.k); }, "store.route.name"() { this.sheet = false; } },
   methods: {
     go,
+    retryPage() { PAGE.err = null; PAGE.n++; },
     isOnLine(l) { return !!this.curLine && this.curLine.k === l.k; },
     goPage(p) { this.sheet = false; go(p.route, p.params || {}); },
     // 点一级菜单：进入该业务线上次停留的页面，没有则第一个页面
@@ -120,6 +172,8 @@ const Root = {
   if (!store.me) go("login");
   else if (!store.route.name || store.route.name === "login") go(homeOf());
   const app = createApp(Root);
+  installErrorHandling(app);
+  app.component("load-state", LoadState);
   app.component("template-editor", TemplateEditor);
   app.component("ic", Ic);
   app.component("page-head", PageHead);

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import secrets
 import sqlite3
 import time
@@ -333,7 +334,7 @@ def chk_prev(ctx: Ctx, act: dict) -> dict:
     rels = [r for r in ctx.preds.get(act["code"], []) if r["kind"] in ("FS", "SS")]
     if not rels:
         return _unknown("P6 中没有约束本作业开工的前置关系，系统无法核验前道工序")
-    bad, unsure, good = [], [], []
+    bad, unsure, good, started = [], [], [], []
     for r in rels:
         p = ctx.by_code.get(r["pred_code"])
         if not p:
@@ -341,8 +342,11 @@ def chk_prev(ctx: Ctx, act: dict) -> dict:
             continue
         label = f"{p['code']} {p['name']}"
         if r["kind"] == "SS":
-            done = _started(ctx, p)
-            (good if done else bad).append(label + ("（已开始）" if done else "（尚未开始）"))
+            # 开始-开始关系：前置作业开了工只说明本作业可以跟进，不等于“前道工序已完成并验收”，算待落实（U-25）
+            if _started(ctx, p):
+                started.append(f"{label}（{_pct_text(ctx, p)}）")
+            else:
+                bad.append(label + "（尚未开始）")
             continue
         fin = _finished(ctx, p)
         if fin is True:
@@ -353,8 +357,10 @@ def chk_prev(ctx: Ctx, act: dict) -> dict:
             bad.append(f"{label}（{_pct_text(ctx, p)}）")
     if bad:
         return _missing("前置作业未完成：" + "；".join(bad))
-    if unsure:
-        return _unknown("前置作业的完成情况系统没有记录：" + "；".join(unsure))
+    if unsure or started:
+        bits = (["前置作业已开工（开始-开始关系），前道工序是否完成并验收需现场确认：" + "；".join(started)] if started else []) + \
+               (["前置作业的完成情况系统没有记录：" + "；".join(unsure)] if unsure else [])
+        return _unknown("；".join(bits))
     return _ok("P6 前置作业已完成：" + "；".join(good) + "（是否已验收仍需确认）")
 
 
@@ -537,6 +543,14 @@ def summary(conds: list[dict], days: int | None) -> dict:
             "short_n": n("missing", "blocked"), "short_labels": [c["label"] for c in gaps if c["effective"] in ("blocked", "missing")][:3],
             "top_gaps": [{"key": c["key"], "label": c["label"], "effective": c["effective"], "effective_name": c["effective_name"],
                           "owner": c["owner"]["name"] if c["owner"] else None} for c in gaps[:3]]}
+
+
+_DONE_TAIL = re.compile(r"已(?:完成并验收|完成|批|到位|落实)(?=$|[（(，,])")
+
+
+def gap_name(label: str) -> str:
+    """条件名是完成态（“开工前质控点已完成”）；列成“缺 N 项：……”时去掉完成态，免得读成“缺：已完成”（U-35）。"""
+    return _DONE_TAIL.sub("", label, count=1).strip() or label
 
 
 def gap_text(short_labels: list[str], short_n: int, unknown_n: int) -> str:
@@ -777,8 +791,13 @@ def assign(conn, user: dict, code: str, key: str, owner_id: int | None, due_date
             insert(conn, "notifications", {"project_id": pid, "user_id": target["id"], "alert_id": None,
                                            "title": f"放行清单：{code} {act['name']}",
                                            "body": f"{user['name']}（{R.role_name(user['role'])}）把“{d['label']}”交给你落实，期限 {due or '未设'}。",
-                                           "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso()})
+                                           "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": dumps(gate_link(code))})
     return detail(conn, user, code)
+
+
+def gate_link(code: str) -> dict:
+    """放行类消息的跳转：放行清单并展开这道作业（技术员导航里没有放行清单，路由仍可直达）。"""
+    return {"route": "gate", "params": {"open": code}}
 
 
 # ============================================================================ 每日提醒
@@ -817,13 +836,13 @@ def notify_due(conn, project_id: int, today: date | None = None, within: int = N
                 continue
             labels = "；".join(f"{c['label']}（{c['effective_name']}）" for c in cs[:5]) + (f" 等 {len(cs)} 项" if len(cs) > 5 else "")
             short = [c for c in cs if c["effective"] in ("blocked", "missing")]
-            gtxt = gap_text([c["label"] for c in short], len(short), len(cs) - len(short))
+            gtxt = gap_text([gap_name(c["label"]) for c in short], len(short), len(cs) - len(short))
             with tx(conn):
                 insert(conn, "notifications", {
                     "project_id": project_id, "user_id": uid, "alert_id": None,
                     "title": f"放行预警：{a['code']} {a['name']} {when}，{gtxt}",
                     "body": f"{labels}。请在“放行清单”里落实或说明。条件为通用模板，以项目方案和监理要求为准。",
-                    "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso()})
+                    "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": dumps(gate_link(a["code"]))})
                 event(conn, "gate.notify", project_id=project_id, user_id=uid, data={"k": key})
                 if actor_id:
                     audit(conn, actor_id, "gate.notify", f"gate:{a['code']}", f"to user:{uid} items={len(cs)}")

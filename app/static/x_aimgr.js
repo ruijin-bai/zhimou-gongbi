@@ -2,7 +2,7 @@
    路由 aimgr（AI 治理 → 模型与额度）。密钥只能新增/删除/测试，页面永不显示完整 Key。 */
 
 const AIM_STATE = { ok: ["green", "可用"], off: ["", "已停用"], bad: ["red", "失效"], spent: ["orange", "额度用尽"], cool: ["yellow", "限流中"] };
-const aimNum = (n) => (n >= 100000 ? (n / 10000).toFixed(1) + "万" : n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n || 0));
+const aimNum = (n) => (n >= 10000 ? (n / 10000).toFixed(1).replace(/\.0$/, "") + "万" : String(n || 0));   // 数量单位统一用“万”，不混用 k
 const aimPct = (used, cap) => (cap ? Math.min(100, Math.round((used / cap) * 100)) : 0);
 
 const AiMgrPage = {
@@ -37,7 +37,8 @@ const AiMgrPage = {
           <td class="nowrap"><button class="btn sm" v-if="l.key !== 'asr'" :disabled="busy === 'l' + l.key" @click="laneTest(l)">{{ busy === 'l' + l.key ? '测试中' : '测试' }}</button>
             <div class="tiny" :style="{color: laneRes[l.key] && laneRes[l.key].ok ? 'var(--green)' : 'var(--red)'}" v-if="laneRes[l.key]"><ic :n="laneRes[l.key].ok ? 'check' : 'x'"></ic>{{ laneRes[l.key].ok ? laneRes[l.key].key + ' ' + laneRes[l.key].latency_ms + 'ms' : laneRes[l.key].error }}</div></td></tr></tbody></table>
       <div class="tiny muted mt" v-if="modelErr">{{ modelErr }}</div>
-      <div class="tiny muted mt" v-else-if="!models.length">加载模型清单中</div>
+      <div class="tiny muted mt" v-else-if="!modelsDone">加载模型清单中</div>
+      <div class="tiny muted mt" v-else-if="!models.length">没有取到可选模型清单，可手动输入模型名。</div>
       <div class="tiny muted mt" v-else>共 {{ models.length }} 个可选模型；图像线路须选多模态（VL / V）模型。</div></div>
 
     <div class="card mt"><h2>全局限额</h2>
@@ -67,8 +68,8 @@ const AiMgrPage = {
       <div class="tiny muted">额度 0 为不限；额度按本系统记账的 token 控制，不等同平台侧余额。</div>
       <div class="field mt"><label class="f">备注</label><input class="in" v-model.trim="form.note" maxlength="100"></div>
       <div class="row mt2"><button class="btn danger" v-if="form.id" @click="remove">删除</button><label class="small" v-if="form.id"><input type="checkbox" v-model="form.enabled"> 启用</label><div class="grow"></div>
-        <button class="btn" @click="form = null">取消</button><button class="btn primary" @click="save">保存</button></div></div></div></div><div v-else class="empty">加载中</div>`,
-  data: () => ({ o: null, cfg: {}, models: [], modelErr: "", form: null, busy: "", laneRes: {}, STATE: AIM_STATE }),
+        <button class="btn" @click="form = null">取消</button><button class="btn primary" @click="save">保存</button></div></div></div></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
+  data: () => ({ o: null, err: null, cfg: {}, models: [], modelsDone: false, modelErr: "", form: null, busy: "", laneRes: {}, STATE: AIM_STATE }),
   computed: { usable() { return this.o.keys.filter((k) => k.state === "ok" || k.state === "cool").length; } },
   mounted() { this.load(); this.loadModels(); },
   methods: {
@@ -81,8 +82,11 @@ const AiMgrPage = {
       if (lane === "asr") return this.models.filter((m) => tag(m) === "asr");
       return this.models.filter((m) => tag(m) === "text" || tag(m) === "vision");
     },
-    async load() { this.o = await GET("/api/admin/ai"); this.cfg = { ...this.o.config, paused: !!this.o.config.paused }; },
-    async loadModels() { try { const r = await GET("/api/admin/ai/models"); this.models = r.models; this.modelErr = r.error; } catch (e) { this.modelErr = "模型清单加载失败，可手动输入模型名"; } },
+    async load() { this.err = null; try { this.o = await GET("/api/admin/ai"); this.cfg = { ...this.o.config, paused: !!this.o.config.paused }; } catch (e) { this.err = e; } },
+    async loadModels() {
+      try { const r = await GET("/api/admin/ai/models"); this.models = r.models || []; this.modelErr = r.error || ""; } catch (e) { this.modelErr = "模型清单加载失败，可手动输入模型名"; }
+      finally { this.modelsDone = true; }
+    },
     async saveCfg() {
       try { await PUT("/api/admin/ai/config", this.cfg); toast("已保存，即时生效"); await this.load(); }
       catch (e) { toast(e.message, true); }
