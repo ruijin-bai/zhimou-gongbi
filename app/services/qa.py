@@ -40,8 +40,28 @@ def _findings_facts(conn, pid: int, agent: str, words: list[str]) -> list[str]:
             continue
         out.append(f"[F{r['id']}] {r['created_at'][:10]} {r['kind']} 等级{r['level']} 状态{r['status']}：{r['title']}"
                    + (f" 措施：{body.get('measure')}" if body.get("measure") else "") + (f" 期限{r['due_date']}" if r["due_date"] else "")
-                   + (f" AI复核：{ver.get('reason')}" if ver.get("reason") else ""))
+                   + _verify_fact(ver, r["status"]))
     return out
+
+
+def _verify_fact(ver: dict, status: str) -> str:
+    """整改复核写成“AI 建议”（4.4 契约）：闭环前不写成已确认，模型给的理由跟在建议后面。"""
+    from .site_agents import verify_label
+    label = verify_label(ver, status)
+    if not label:
+        return ""
+    reason = (ver.get("reason") or "").strip() if label.startswith("AI 建议") else ""
+    return f" 整改复核：{label}" + (f"（{reason}）" if reason else "")
+
+
+# 项目经理问到范围外的事（填报、记录率、日志/数据审核、产值等，关键词表与简报守卫 brief.scope_ok 同一张）：确定性拒答，不调用 AI
+PM_REFUSAL = "不在项目经理的查看范围。可以问进度、质量、安全方面的问题，例如关键作业进度、预警、隐患整改。"
+
+
+def _refuse(question: str, agent: str | None) -> dict:
+    plan = {"need": [], "activity_codes": [], "keywords": [], "date_from": None, "date_to": None}
+    return {"question": question, "plan": plan, "answer": PM_REFUSAL, "refs": [], "facts_count": 0,
+            "agent": agent if agent in SCOPES else None, "degraded": False, "out_of_scope": True}
 
 
 def _dq_facts(conn, pid: int) -> list[str]:
@@ -88,6 +108,10 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
     if agent and R.hides_output(user["role"]) and agent not in R.PM_AGENTS:
         # 项目经理只关注进度、质量、安全：日志整理、日志预审、产值 Agent 的问答不开放（前端不列，接口同样拒绝）
         raise PermissionError("该智能体不在项目经理的查看范围")
+    if user["role"] in R.PM_SCOPE:
+        from .brief import scope_ok
+        if not scope_ok(question):
+            return _refuse(question, agent)
     pid = user["project_id"]
     acts = p6.current_activities(conn, pid)
     by_code = {a["code"]: a for a in acts}

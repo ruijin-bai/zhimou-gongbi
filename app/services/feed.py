@@ -254,9 +254,8 @@ def _post(conn, user, raw: dict, people: dict[int, dict], hazards: dict[int, lis
             if before:
                 base["photos"] = [_media_view(before)] + base["photos"]
                 base["compare"] = True
-            v = loads(f["verify_json"], {}) or {}
             base["text"] = f"提交了整改照片：{f['title']}"
-            base["ai"] = [{"id": f["id"], "level": f["level"], "title": f["title"], "status": f["status"], "reason": v.get("reason") or ""}]
+            base["ai"] = [{"id": f["id"], "level": f["level"], "title": f["title"], "status": f["status"], "reason": _verify_line(f)}]
         else:
             base["text"] = "提交了一张整改照片。"
     elif k == "log":
@@ -281,6 +280,23 @@ def _post(conn, user, raw: dict, people: dict[int, dict], hazards: dict[int, lis
         base["text"] = raw["text"]
         base["orig"] = _orig_card(conn, user, raw["orig_key"], people)
     return base
+
+
+def _verify_line(f: dict) -> str:
+    """整改复核一行（4.4 契约）：AI 结论只是建议，闭环前写“AI 建议：……，待安全主管确认”，模型给的理由附在后面。"""
+    from .site_agents import verify_label
+    v = loads(f["verify_json"], {}) or {}
+    label = verify_label(v, f["status"])
+    reason = (v.get("reason") or "").strip() if label.startswith("AI 建议") else ""
+    return label + (f"；{reason}" if reason else "")
+
+
+def pick_visible(user: dict, reason: str | None) -> bool:
+    """AI精选理由对项目经理先过简报的范围守卫：库里已有的旧理由（如“数据审核低风险”）也拦住，不展示这条精选。"""
+    if user["role"] not in R.PM_SCOPE:
+        return True
+    from .brief import scope_ok
+    return scope_ok(reason or "")
 
 
 def _hazard_map(conn, user, raws: list[dict]) -> dict[int, list[dict]]:
@@ -335,6 +351,7 @@ def _attach_social(conn, user, posts: list[dict]) -> None:
                                             [user["project_id"], *keys])}
     for p in posts:
         pk = picks.get(p["key"])
+        pk = pk if pk and pick_visible(user, pk["reason"]) else None
         p["ai_pick"] = {"reason": pk["reason"], "source": pk["source"], "time": pk["created_at"]} if pk else None
         p["fav"] = {"me": p["key"] in favs}
         p["reposts"] = reposts.get(p["key"], 0)
@@ -421,13 +438,15 @@ def pick_feed(conn, user: dict, before: str | None, limit: int) -> dict:
     last_id: dict[str, int] = {}
     more = False
     while True:
-        q, p = "SELECT id, post_key FROM circle_picks WHERE project_id=?", [user["project_id"]]
+        q, p = "SELECT id, post_key, reason FROM circle_picks WHERE project_id=?", [user["project_id"]]
         if cursor is not None:
             q += " AND id<?"
             p.append(cursor)
         rows = all_(conn, q + " ORDER BY id DESC LIMIT 100", p)
         for r in rows:
             cursor = r["id"]
+            if not pick_visible(user, r["reason"]):
+                continue
             try:
                 _author_of(conn, user, r["post_key"])
                 raw = raw_by_key(conn, user, r["post_key"])

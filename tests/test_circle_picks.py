@@ -128,9 +128,12 @@ def test_candidate_rules_snap_dispatched_and_low_risk_week_confirm(env):
         week_log("tech2", "low", 85, dbmod.now_iso())      # 评分不足 → 不入选
         cands = picks.candidates(conn, env["project_id"])
         assert [(c["rule"], c["key"].split(":")[0]) for c in cands] == [(2, "snap"), (3, "log")]
-        assert "评分 96" in cands[1]["facts"] and "已派单" in cands[0]["facts"]
+        assert "已派单" in cands[0]["facts"] and "周进度确认已提交" in cands[1]["facts"]
+        # 精选对项目经理也可见：规则③的事实与模板理由不写“数据审核”与评分（AGENTS.md）
+        assert not any(w in cands[1]["facts"] + cands[1]["tpl"] for w in ("数据审核", "评分", "96"))
         new = picks.generate_picks(conn, env["project_id"])
         assert len(new) == 2 and all(0 < len(n["reason"]) <= 40 for n in new)
+        assert not any("数据审核" in n["reason"] for n in new)
     finally:
         conn.close()
     assert {p["key"] for p in _ai_posts(login("eng"), limit=50)["posts"]} == {n["post_key"] for n in new}

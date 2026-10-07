@@ -136,7 +136,7 @@ def test_log_return_notifies_author_with_link(env):
     pm, tech = _setup_daily()
     d = _draft_today(tech)
     _submit(tech, d["id"], d["version"])
-    assert pm.post(f"/api/logs/{d['id']}/review", json={"action": "return", "note": "桩数与现场不符"}).status_code == 200
+    assert login("admin").post(f"/api/logs/{d['id']}/review", json={"action": "return", "note": "桩数与现场不符"}).status_code == 200  # 项目经理不审核日志
     rows = _rows(env["users"]["tech1"], "%退回%")
     assert len(rows) == 1 and "桩数与现场不符" in rows[0]["body"]
     assert _link(rows[0]) == {"route": "log", "params": {"id": str(d["id"])}}

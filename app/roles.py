@@ -47,7 +47,8 @@ CAPS: dict[str, frozenset[str]] = {k: frozenset(v) for k, v in {
     "site_quality": _HARBOUR_OPS | {"eng_sup"},
     # 产值：清单/周产值导入、AI 匹配、确认/否决映射、产值分析。项目经理不看产值，不在此列
     "output_ops": {"admin", "eng_sup"},
-    "log_review": _HARBOUR_OPS | {"eng_sup"},
+    # 分包日志/周确认审核（含批量通过）：项目经理不审核日志（AGENTS.md），周报的审核发布走 report_publish，不受影响
+    "log_review": {"admin", "eng_sup"},
     "report_gen": _HARBOUR_OPS | {"eng_sup"},
     "report_publish": _HARBOUR_OPS,
     # 应用成效基线（手工对照）、AI 调用记录、AI 建议采纳统计：只给系统管理员

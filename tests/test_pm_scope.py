@@ -472,3 +472,119 @@ def test_agent_cards_for_project_manager_do_not_mention_output(env):
     cards = login("pm").get("/api/agents").json()
     cards = cards.get("agents", cards) if isinstance(cards, dict) else cards
     assert cards and not any("产值" in (a.get("inputs", "") + a.get("outputs", "") + a.get("duty", "")) for a in cards)
+
+
+# ----------------------------------------------------------------------------- F-14：项目经理不审核日志（后端权限与数据口径）
+
+LOG_REVIEW_KEYS = ("dq", "checks", "status", "reviewer", "reviewed_at", "review_note")
+
+
+def _submitted_log(env):
+    from conftest import backdate, login
+    from test_flow import _draft_today, _import
+    _eng_sup(env)
+    _import(login("admin"))
+    tech = login("tech1")
+    log = _draft_today(tech)
+    backdate(log["id"])
+    s = tech.post(f"/api/logs/{log['id']}/submit", json={"version": log["version"], "active_seconds": 300})
+    assert s.status_code == 200, s.text
+    return s.json()
+
+
+def test_log_review_cap_excludes_project_manager():
+    from app import roles as R
+    assert not R.can("manager", "log_review") and R.CAPS["log_review"] == {"admin", "eng_sup"}
+    assert R.can("manager", "report_publish") and R.can("manager", "report_gen")  # 周报审核、发布不受影响
+    assert "log_review" not in R.caps_of("manager")
+
+
+def test_project_manager_cannot_review_logs(env):
+    from conftest import login
+    lg = _submitted_log(env)
+    pm = login("pm")
+    assert pm.post(f"/api/logs/{lg['id']}/review", json={"action": "approve"}).status_code == 403
+    assert pm.post(f"/api/logs/{lg['id']}/review", json={"action": "return", "note": "不符"}).status_code == 403
+    assert pm.post("/api/logs/batch-approve", json={"ids": [lg["id"]]}).status_code == 403
+    assert login("eng").post(f"/api/logs/{lg['id']}/review", json={"action": "approve"}).json()["status"] == "approved"
+
+
+def test_log_list_denied_and_detail_stripped_for_project_manager(env):
+    import json
+
+    from conftest import login
+    lg = _submitted_log(env)
+    pm, eng = login("pm"), login("eng")
+    assert pm.get("/api/logs").status_code == 403
+    assert pm.get("/api/logs?period=week").status_code == 403
+    assert eng.get("/api/logs").status_code == 200 and login("admin").get("/api/logs").status_code == 200
+    d = pm.get(f"/api/logs/{lg['id']}")
+    assert d.status_code == 200
+    v = d.json()
+    assert not set(LOG_REVIEW_KEYS) & set(v), set(LOG_REVIEW_KEYS) & set(v)
+    assert v["dq_review"] is None and v["days"] is None and v["progress_rows"]["voided"] == []
+    assert "数据审核" not in json.dumps(v, ensure_ascii=False) and "预审" not in json.dumps(v, ensure_ascii=False)
+    assert v["content"] and v["photos"]  # 施工内容（进度、质量、安全的原始记录）照常可看
+    full = eng.get(f"/api/logs/{lg['id']}").json()
+    assert full["dq"] and "checks" in full and full["status"] == "submitted"   # 工程主管看完整版
+
+
+def test_circle_pick_reason_with_data_review_hidden_from_project_manager(env):
+    from conftest import login
+    lg = _submitted_log(env)
+    key = f"log:{lg['id']}"
+    with closing(dbmod.connect()) as conn:  # 库里已有的旧理由（规则③改文案之前生成的）
+        dbmod.insert(conn, "circle_picks", {"project_id": env["project_id"], "post_key": key, "reason": "周进度确认已提交，数据审核低风险（评分 97）",
+                                            "source": "rule", "ai_run_id": None, "created_at": dbmod.now_iso()})
+    pm, eng = login("pm"), login("eng")
+    for c, seen in ((pm, False), (eng, True)):
+        feed = c.get("/api/feed?limit=50").json()["posts"]
+        post = next(p for p in feed if p["key"] == key)
+        assert bool(post["ai_pick"]) is seen
+        assert (key in [p["key"] for p in c.get("/api/feed?view=ai&limit=50").json()["posts"]]) is seen
+    assert "数据审核" not in str(pm.get("/api/feed?limit=50").json())
+
+
+
+def test_project_manager_out_of_scope_question_refused_without_ai(env, monkeypatch):
+    from conftest import login
+
+    from app.services import qa
+    _eng_sup(env)
+
+    def boom(*a, **k):
+        raise AssertionError("越界问题不得调用 AI")
+    monkeypatch.setattr(qa, "call_json", boom)
+    pm = login("pm")
+    for q in ("各分包本周日志填报率是多少，谁没有记录？", "本月产值完成多少", "哪些日志数据审核没通过", "周确认缺报的有谁"):
+        for ag in (None, "progress"):
+            r = pm.post("/api/ask", json={"question": q, "agent": ag})
+            assert r.status_code == 200, r.text
+            a = r.json()
+            assert a["answer"].startswith("不在项目经理的查看范围") and a["refs"] == [] and a["facts_count"] == 0
+            assert brief.scope_ok(a["answer"])  # 拒答本身也不复述越界词
+    monkeypatch.undo()
+    assert pm.post("/api/ask", json={"question": "A1010 进度怎么样"}).json()["answer"] != ""
+    assert not login("eng").post("/api/ask", json={"question": "本周日志填报率是多少"}).json()["answer"].startswith("不在项目经理")
+
+
+# ----------------------------------------------------------------------------- N-2：现场圈与问答里的整改复核只写成“AI 建议”
+
+def test_rectify_verify_shown_as_ai_suggestion_in_feed_and_qa(env):
+    from conftest import confirm_hazards, jpeg, login
+
+    from app.services import qa
+    _eng_sup(env)
+    tech, pm = login("tech1"), login("pm")
+    tech.post("/api/media", data={"purpose": "safety"}, files=[("files", ("hz.jpg", jpeg((200, 50, 50)), "image/jpeg"))])
+    confirm_hazards()
+    fid = tech.get("/api/findings?agent=safety&status=active&mine=1").json()[0]["id"]
+    mine = tech.post("/api/media", data={"purpose": "rectify"}, files=[("files", ("r.jpg", jpeg((20, 210, 20)), "image/jpeg"))]).json()[0]
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": mine["id"]}).json()["status"] == "rectifying"
+    for c in (pm, login("eng")):
+        rect = next(p for p in c.get("/api/feed?limit=50").json()["posts"] if p["kind"] == "rect")
+        assert rect["ai"][0]["reason"].startswith("AI 建议：已消除，待安全主管确认"), rect["ai"][0]["reason"]
+    with closing(dbmod.connect()) as conn:
+        facts = qa._findings_facts(conn, env["project_id"], "safety", [])
+    line = next(f for f in facts if f.startswith(f"[F{fid}]"))
+    assert "AI 建议：已消除，待安全主管确认" in line

@@ -444,7 +444,7 @@ def submit(conn, log: dict, user: dict, version: int, active_seconds: float | No
 
 def review(conn, log: dict, user: dict, action: str, note: str = "", decisions: list | None = None) -> dict:
     if not R.can(user["role"], "log_review"):
-        raise LogError("只有工程主管或项目经理可以审核")
+        raise LogError("日志由工程主管审核，当前岗位没有审核权限")
     if log["author_id"] == user["id"]:
         raise LogError("不能审核自己编写的日志")
     if log["status"] != "submitted":
