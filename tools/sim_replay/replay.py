@@ -110,9 +110,11 @@ class Engine:
         self.actors: dict[str, Actor] = {}
         self.coords = None
         self.traveller = None
+        self.photo_owner: dict[int, str] = {int(v): k for k, v in self.st["ids"].get("photo_owner", {}).items()}
 
     # ---------------------------------------------------------- 基础
     def save(self):
+        self.st["ids"]["photo_owner"] = {str(k): v for k, v in self.photo_owner.items()}
         self.state_file.write_text(json.dumps(self.st, ensure_ascii=False, indent=1), "utf-8")
 
     def ids(self, kind: str) -> dict:
@@ -225,6 +227,7 @@ class Engine:
                 return
             mids = self.upload(a, "log", [(f"{ph[2]}.jpg", b)], ph[3], when, scan=True)
             self.ids("media")[ph[2]] = mids[0]
+            self.photo_owner[mids[0]] = tech
             body.update(text=n["text"], source="photo", media_ids=mids, seconds=round(self.rng.uniform(6, 15), 1))
         else:
             body.update(text=n["text"], source="text", seconds=round(len(n["text"]) / 3 + self.rng.uniform(5, 20), 1))
@@ -281,23 +284,41 @@ class Engine:
                 code = media_to_code.get(int(f.get("ref_id") or 0)) if f.get("ref_type") == "media" else None
                 code = code or self.ids("qr_media").get(str(f.get("ref_id")))
                 hz = S.HAZARDS.get(code or "")
-                if hz:
-                    if str(code) in self.ids("hazard"):   # 同一张照片识别出多条：第一条派单，其余并入（不采纳并说明）
-                        a.post(f"/api/findings/{fid}/dismiss", json={"reason": "与同一照片已派单的隐患重复，已合并处理"})
-                    else:
-                        due = (date.fromisoformat(day) + timedelta(days=hz["fix_days"])).isoformat()
-                        body = {"assignee_id": self.uids[hz["owner"]], "due_date": due}
-                        if hz.get("level_fix"):
-                            body["level"] = {"高": "high", "中": "medium", "低": "low"}[hz["level_fix"]]
-                        a.post(f"/api/findings/{fid}/confirm", json=body)
-                        self.ids("hazard")[code] = fid
+                title = f.get("title") or ""
+                if hz and str(code) not in self.ids("hazard") and re.search(S.HAZARD_KW.get(code, "$^"), title):
+                    due = (date.fromisoformat(day) + timedelta(days=hz["fix_days"])).isoformat()
+                    body = {"assignee_id": self.uids[hz["owner"]], "due_date": due}
+                    if hz.get("level_fix"):
+                        body["level"] = {"高": "high", "中": "medium", "低": "low"}[hz["level_fix"]]
+                    a.post(f"/api/findings/{fid}/confirm", json=body)
+                    self.ids("hazard")[code] = fid
+                elif hz and re.search(S.HAZARD_KW.get(code, "$^"), title):
+                    a.post(f"/api/findings/{fid}/dismiss", json={"reason": "与同一照片已确认的隐患重复，已合并处理"})
+                elif f.get("level") == "high":
+                    # 剧本外、AI 在进度照片里发现的高风险隐患：安全员核实后确认派单（人没注意到的，AI 发现了）
+                    owner = (hz or {}).get("owner") or self.photo_owner.get(int(f.get("ref_id") or 0)) or ("zhao" if dec == "safe_a" else "sun")
+                    days = (hz["fix_days"] + hz.get("late", 0)) if hz else 1   # 剧本照片上的：与剧本整改同日；兜底闭环晚一天，让整改流程先走
+                    due = (date.fromisoformat(day) + timedelta(days=days)).isoformat()
+                    a.post(f"/api/findings/{fid}/confirm", json={"assignee_id": self.uids[owner], "due_date": due})
+                    self.ids("extra_hazard")[str(fid)] = (date.fromisoformat(due) + timedelta(days=1 if hz else 0)).isoformat()
+                    self.ids("extra_media")[str(fid)] = int(f.get("ref_id") or 0)
                 else:
-                    a.post(f"/api/findings/{fid}/dismiss", json={"reason": S.REJECT_REASON})
+                    a.post(f"/api/findings/{fid}/dismiss", json={"reason": "现场已当场纠正，不另派单"})
                 self.ids("finding_done")[str(fid)] = 1
+
+    def rescan_failed(self):
+        """照片安全识别失败不自动补跑：安全主管看到“识别失败”后点“重新识别”。"""
+        self.who("safety").post("/api/safety/rescan", json={})
 
     def rectify(self, code: str, day: str, hm: str, bad: bool = False):
         S = self.S
         fid = self.ids("hazard").get(code)
+        if not fid:  # 剧本隐患没按关键词认出：用同一张照片上已确认派单的那条走整改
+            mid = self.ids("media").get(code)
+            fid = next((int(k) for k, v in self.ids("extra_media").items() if mid and v == mid and self.ids("extra_hazard").get(k) != "done"), None)
+            if fid:
+                self.ids("hazard")[code] = fid
+                self.ids("extra_hazard")[str(fid)] = "done"   # 交给整改流程，不再由兜底闭环
         if not fid:
             raise RuntimeError(f"{code} 没有派单记录，无法整改")
         hz = S.HAZARDS[code]
@@ -307,16 +328,33 @@ class Engine:
         when = self.dt(day, hm)
         src = code if bad else "R" + code[1:]
         b = self.photo_bytes(src, when, place, "隐患整改完成" if not bad else "隐患整改")
-        if b is None:
-            raise RuntimeError(f"缺整改照片 {src}")
+        if b is None:  # 没有整改照片：安全主管现场复查后人工闭环（如实写明未上传照片）
+            self.who("safety").post(f"/api/findings/{fid}/status", json={"status": "resolved", "note": "现场复查已整改到位（整改照片未上传）"})
+            log("  缺整改照片，安全主管现场复查闭环", code)
+            return
         mids = self.upload(a, "rectify", [(f"{src}.jpg", b)], place, when, scan=False)
         a.post(f"/api/findings/{fid}/rectify", json={"media_id": mids[0]})
 
     def close_hazards(self, day: str):
         """安全主管复核：AI 复核通过、处于“整改中”的，人工确认闭环；AI 认为未整改的退回。"""
         a = self.who("safety")
+        for fid, due in list(self.ids("extra_hazard").items()):
+            if due <= day and due != "done":
+                try:
+                    a.post(f"/api/findings/{fid}/status", json={"status": "resolved", "note": "现场复查已整改到位（整改照片未上传）"})
+                except Exception as exc:
+                    log("  剧本外隐患闭环失败", fid, str(exc)[:150])
+                self.ids("extra_hazard")[fid] = "done"
         r = a.get("/api/findings?agent=safety&status=")
+        seen = self.ids("rejected_seen")
         for f in (r.get("items") if isinstance(r, dict) else r) or []:
+            fid = str(f["id"])
+            if f.get("status") == "rejected" or (f.get("status") == "open" and f.get("rectify_media_id")):
+                # AI 复核认为未整改到位：次日分包现场补整改，安全主管到场复查后闭环（人做最终决定）
+                first = seen.setdefault(fid, day)
+                if first < day and self.ids("hazard_rectify_code").get(fid) != "pending":
+                    a.post(f"/api/findings/{fid}/status", json={"status": "resolved", "note": "现场复查：上次未到位之处已补整改"})
+                continue
             if f.get("status") != "rectifying":
                 continue
             v = f.get("verify") or {}
@@ -536,17 +574,26 @@ class Engine:
         tid = r.get("id") or (r.get("ticket") or {}).get("id") or ((r.get("items") or [{}])[0]).get("id")
         t = a.get(f"/api/tickets/{tid}")
         tk = t.get("ticket") or t
-        ai = tk.get("fields") or tk.get("ai_fields") or {}
+        ai = tk.get("ai_fields") or {}
         truth = {k: v for k, v in it["doc"].items() if k in ("supplier", "ticket_no", "vehicle", "issued_at", "part", "material", "grade", "spec", "qty", "unit", "batch_no", "slump", "temp", "receiver", "remark")}
         if it["kind"] == "concrete_ticket":
             truth.setdefault("material", "商品混凝土")
             truth.setdefault("unit", "m³")
+        norm = lambda v: re.sub(r"\s|³|3$", "", str(v)).replace(".0", "").lower()  # noqa: E731
         fields, dec = {}, []
-        for k, v in truth.items():
-            got = ai.get(k)
-            same = (got is not None) and (str(got).replace(" ", "") == str(v).replace(" ", "") or (isinstance(v, float) and str(got).replace(".0", "") == f"{v:g}"))
-            fields[k] = v
-            dec.append({"key": k, "decision": "confirm" if same else "modify", **({} if same else {"final": v})})
+        for k in set(truth) | {k for k, v in ai.items() if v is not None}:
+            v, got = truth.get(k), ai.get(k)
+            has_truth = v is not None and str(v).strip() != ""
+            if has_truth:
+                fields[k] = v
+            if got is None:
+                continue  # AI 没读出来：人直接填，不需要决定
+            if not has_truth:  # 票面没有这一项（或人不确定）：不采纳 AI 值
+                dec.append({"key": k, "decision": "reject", "reason": "票面无此项"})
+            elif norm(got) == norm(v):
+                dec.append({"key": k, "decision": "confirm"})
+            else:
+                dec.append({"key": k, "decision": "modify", "final": v})
         body = {"doc_kind": it["kind"], "fields": fields, "decisions": dec, "category": "rebar" if "钢筋" in str(truth.get("material", "")) else None}
         if it["kind"] == "concrete_ticket":
             body["new_pour"] = {"part": truth["part"].replace("(水下)", "").strip(), "grade": "C30", "pour_date": day}
@@ -579,7 +626,7 @@ class Engine:
 
     def conceal_result(self, key: str, note: str):
         rid = self.ids("conceal").get(key)
-        if rid:
+        if rid and (self.who("eng").get(f"/api/conceal/{rid}").get("status") or (self.who("eng").get(f"/api/conceal/{rid}").get("record") or {}).get("status")) in ("submitted", "报验"):
             self.who("eng").post(f"/api/conceal/{rid}/result", json={"result": "passed", "note": note, "date": date.today().isoformat()})
 
     def gate(self, codes: list[str], blocked: dict[str, str] | None = None):
@@ -689,6 +736,7 @@ class Engine:
             if ph[0] == k and ph[5] != "conceal" and ph[1] in S.TECHS and not any(n.get("photo") == ph[2] for n in self.notes.get(f"{k}|{ph[1]}", [])):
                 hm = f"{self.rng.randint(10, 17):02d}:{self.rng.randint(0, 59):02d}"
                 add(hm, f"note-photo-{ph[2]}", self.do_note, ph[1], k, 90, {"time": hm, "mode": "photo", "text": ph[4], "photo": ph[2]})
+        add("16:20", "rescan-failed", self.rescan_failed)
         add("16:40", "candidates", self.decide_candidates, k)
         # 整改
         for code, hz in S.HAZARDS.items():
@@ -772,21 +820,62 @@ class Engine:
             self.run(key, self.dt(k, hm), fn, *a)
 
 
+def reset(data_dir: Path) -> None:
+    """删除新仿真项目（LEKKI-SIM2）的全部业务数据与 sim_* 账号，以便补齐素材后重新回放；不动其它项目。"""
+    from app.db import connect, init_db
+    from . import scenario as S
+    init_db()
+    conn = connect()
+    try:
+        p = conn.execute("SELECT id FROM projects WHERE code=?", (S.PROJECT["code"],)).fetchone()
+        if not p:
+            log("没有新仿真项目，无需重置")
+            return
+        pid = p[0]
+        conn.execute("PRAGMA foreign_keys=OFF")
+        imps = [r[0] for r in conn.execute("SELECT id FROM p6_imports WHERE project_id=?", (pid,)).fetchall()]
+        for t in ("activities", "relations"):
+            for i in imps:
+                conn.execute(f"DELETE FROM {t} WHERE import_id=?", (i,))
+        users = [r[0] for r in conn.execute("SELECT id FROM users WHERE project_id=?", (pid,)).fetchall()]
+        for (t,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
+            cols = [c[1] for c in conn.execute(f"PRAGMA table_info({t})").fetchall()]
+            if t not in ("projects", "users") and "project_id" in cols:
+                conn.execute(f"DELETE FROM {t} WHERE project_id=?", (pid,))
+        for uid in users:  # 无 project_id 的从表（会话、个人设置等）
+            for (t,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
+                cols = [c[1] for c in conn.execute(f"PRAGMA table_info({t})").fetchall()]
+                if t != "users" and "project_id" not in cols and "user_id" in cols:
+                    conn.execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM users WHERE project_id=?", (pid,))
+        conn.execute("DELETE FROM projects WHERE id=?", (pid,))
+        conn.execute("PRAGMA foreign_keys=ON")
+    finally:
+        conn.close()
+    st = data_dir / "sim_replay_state.json"
+    if st.exists():
+        st.rename(data_dir / f"sim_replay_state.{datetime.now():%Y%m%d-%H%M%S}.old.json")
+    log("已删除新仿真项目", pid)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-dir", default=str(ROOT / "data"))
     ap.add_argument("--mock", action="store_true")
     ap.add_argument("--to", default="2026-10-05")
+    ap.add_argument("--reset", action="store_true", help="先删除新仿真项目（先自动备份数据库），再从头回放")
     a = ap.parse_args()
     data_dir = Path(a.data_dir).resolve()
     data_dir.mkdir(parents=True, exist_ok=True)
     db = data_dir / "zhimou.db"
-    if db.exists() and not (data_dir / "sim_replay_state.json").exists():
+    if db.exists() and (a.reset or not (data_dir / "sim_replay_state.json").exists()):
         bak = data_dir / f"zhimou.before-sim2.{datetime.now():%Y%m%d-%H%M}.db.bak"
         shutil.copy2(db, bak)
         log("已备份数据库 →", bak.name)
     setup_env(data_dir, a.mock)
     sys.path.insert(0, str(ROOT))
+    if a.reset:
+        reset(data_dir)
     eng = Engine(data_dir, a.mock)
     eng.at(datetime(2026, 9, 6, 18, 0, tzinfo=TZ))
     eng.setup_project()
