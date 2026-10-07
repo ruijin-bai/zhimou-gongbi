@@ -15,6 +15,9 @@
 .ai-concl-why { flex: none; background: none; border: none; padding: 0; font: inherit; font-size: 12px; color: var(--brand); cursor: pointer; }
 .ai-concl-why:hover, .ai-concl-why:focus-visible { text-decoration: underline; outline: none; }
 .ai-concl-basis { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+/* 简报结论已失效、由系统按当前事实生成：标签用正文灰，不再像 AI 结论那样用品牌色；失效原因一行小字 */
+.ai-concl.is-sys .ai-concl-k { color: var(--ink2); }
+.ai-concl-note { margin-top: 4px; line-height: 1.5; }
 .ai-concl-lines { margin: 4px 0 0; padding-left: 18px; font-size: 12px; color: var(--ink2); line-height: 1.7; }
 
 /* 概览条 */
@@ -72,6 +75,12 @@ button.ov-stat.link:hover, button.ov-stat.link:focus-visible { border-color: var
 .todo-acts .btn { min-height: 38px; }
 .todo-cards-list .todo-body { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 8px; }
 .todo-board.as-cards .todo-empty { margin-top: 6px; }
+
+/* 项目经理“需要知道：N 项”：待办表下方一行，只给数字和链接（完整列表在预警页、安全页、质量页） */
+.todo-know { margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--line); font-size: 13px; color: var(--ink2); line-height: 1.7; }
+.todo-know b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.todo-know a { cursor: pointer; }
+.todo-board.as-cards .todo-know { padding-left: 2px; }
 
 /* AI 今日要点 */
 .attn { padding: 12px 14px; }

@@ -423,6 +423,49 @@ def test_leader_sees_published_reports_only(env):
     assert boss.get(f"/api/reports/{rep['id']}").status_code == 200
 
 
+# ----------------------------------------------------------------------------- T-06 待办收敛：项目经理待办的白名单与反向白名单（AC-6.1、6.3）
+
+PM_EXEC_SOURCES = {"candidate", "gate", "gate_more", "quick", "ticket_risk", "ticket_pending", "conceal_gap", "conceal_todo", "conceal_result", "alert",
+                   "log_review", "log_low", "log_missing", "week_missing", "data_gap", "mapping"}
+
+
+def test_pm_forbidden_and_allowed_sources():
+    from app.services import todo as todo_svc
+    assert PM_EXEC_SOURCES <= todo_svc.PM_FORBIDDEN                       # 反向白名单只增不减
+    assert todo_svc.PM_ALLOWED == {"crash", "escalated", "report", "meeting"}
+    assert not todo_svc.PM_ALLOWED & todo_svc.PM_FORBIDDEN
+    assert "alert" not in todo_svc.PM_ALLOWED and "crash" != "alert"         # 赶工决定用新来源名，不与预警反馈重名
+
+
+def test_pm_todo_guard_drops_forbidden_unknown_and_out_of_scope_text(env, monkeypatch):
+    """兜底守卫：即便来源挂错，项目经理待办也只留白名单来源（含“另有 N 项”行），文字再过一遍 scope_ok。"""
+    from conftest import login
+    from app.services import todo as todo_svc
+    _eng_sup(env)
+
+    def fake(c):
+        mk = lambda s, title: todo_svc.item(s, title, "progress", title, "原因", "状态")  # noqa: E731
+        return [mk("crash", "A1020 赶工决定"), mk("crash", "填报率不足的赶工"), mk("candidate_more", "另有 3 项候选"), mk("gate", "放行缺项"),
+                mk("brand_new", "未知来源"), mk("report_more", "另有 1 份报表"), mk("alert", "预警属实反馈")]
+    monkeypatch.setitem(todo_svc.SOURCES, "manager", [fake])
+    d = login("pm").get("/api/todo").json()
+    assert sorted(i["title"] for i in d["items"]) == ["A1020 赶工决定", "另有 1 份报表"]
+    # 工程主管不受这道守卫影响
+    monkeypatch.setitem(todo_svc.SOURCES, "eng_sup", [fake])
+    assert len(login("eng").get("/api/todo").json()["items"]) == 7
+
+
+def test_pm_need_to_know_line_in_scope(env):
+    from conftest import login
+    from test_facts import _add_alert, _setup_site
+    _setup_site(env)
+    _add_alert(env["project_id"])
+    d = login("pm").get("/api/todo").json()
+    k = d["know"]
+    assert k["n"] >= 1 and all(brief.scope_ok(p["label"]) for p in k["parts"])
+    assert not any(w in p["label"] for p in k["parts"] for w in ("填报", "日志", "缺报", "产值", "记录率"))
+
+
 def test_agent_cards_for_project_manager_do_not_mention_output(env):
     from conftest import login
     _eng_sup(env)

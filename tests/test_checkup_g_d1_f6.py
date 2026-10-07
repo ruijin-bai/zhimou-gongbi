@@ -126,8 +126,10 @@ def test_ai_tag_words_and_sources():
 
 def test_ai_tag_on_manager_items(world):
     pm, eng = _get(login("pm")), _get(login("eng"))
-    assert {i["ai_tag"] for i in _src(pm, "candidate")} == {"AI 发现"}
-    assert {i["ai_tag"] for i in _src(pm, "alert")} == {"AI 分析"}
+    # D7：项目经理不再做候选确认与预警反馈；赶工决定是“AI 分析”（预警由规则判定、经人确认），升级隐患是“AI 发现”
+    assert {i["ai_tag"] for i in _src(pm, "crash")} == {"AI 分析"}
+    assert {i["ai_tag"] for i in _src(pm, "escalated")} == {"AI 发现"}
+    assert {i["ai_tag"] for i in _src(eng, "alert")} == {"AI 分析"}
     assert {i["ai_tag"] for i in _src(pm, "report")} == {"AI 起草"}
     assert {i["ai_tag"] for i in _src(eng, "mapping")} == {"AI 起草"}
     assert {i["ai_tag"] for i in _src(eng, "log_review")} == {"AI 发现"}

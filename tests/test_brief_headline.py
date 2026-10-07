@@ -175,10 +175,10 @@ def test_todo_home_conclusion_line_and_p6_hint():
 def test_unified_names():
     js = read("todo.js")
     assert "<h2>需要关注</h2>" not in js and "AI 今日要点" in js
-    assert "超期/高风险" in js
+    assert "紧急待办" in js and "超期/高风险" not in js          # 待办条数叫“紧急待办”，与台账里的“超期隐患/高风险隐患”区分开（D-1）
     from pathlib import Path
     src = Path(__file__).resolve().parents[1].joinpath("app/services/todo.py").read_text("utf-8")
-    assert '"label": "确认属实"' in src and "采纳预警" not in src and '"超期/高风险"' in src and '"需关注"' not in src   # 名称从源头统一
+    assert '"label": "确认属实"' in src and "采纳预警" not in src and '"紧急待办"' in src and '"需关注"' not in src   # 名称从源头统一
     card = re.search(r"const AlertCard = \{.*?\n\};", read("views.js"), re.S).group(0)
     assert ">确认属实</button>" in card and ">误报</button>" in card and ">确认</button>" not in card
 
