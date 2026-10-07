@@ -910,6 +910,7 @@ def main() -> None:
     ap.add_argument("--to", default="2026-10-05")
     ap.add_argument("--reset", action="store_true", help="先删除新仿真项目（先自动备份数据库），再从头回放")
     ap.add_argument("--organize-each-note", action="store_true", help="每条随手记后都让 AI 重整当日日志（与产品一致，但慢约 3 倍）")
+    ap.add_argument("--ai-timeout", type=float, default=360, help="本回放进程内的单次 AI 调用超时秒数（不改系统设置；高峰期长请求常超过默认 180 秒）")
     a = ap.parse_args()
     data_dir = Path(a.data_dir).resolve()
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -923,6 +924,8 @@ def main() -> None:
     if a.reset:
         reset(data_dir)
     eng = Engine(data_dir, a.mock, a.organize_each_note)
+    from app.ai import pool
+    pool.timeout = lambda: float(a.ai_timeout)   # 只影响本进程
     eng.at(datetime(2026, 9, 6, 18, 0, tzinfo=TZ))
     eng.setup_project()
     log("项目", eng.pid, "账号", eng.uids)
