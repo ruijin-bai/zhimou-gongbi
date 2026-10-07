@@ -151,9 +151,10 @@ const PAGE_HEADS = {
   shome: ["今日安全", "随手拍隐患，先处理待整改的事"],
   sysh: ["系统概况", "看 AI 是否连通、系统运行是否正常"],
   cockpit: ["项目总览", "一屏看进度、质量、安全现状"],
-  week: ["本周进度确认", "核对本周完成量，提交后回填 P6"],
+  week: ["本周进度确认", "核对本周完成量，提交后更新进度计划"],
   daylog: ["施工日志", "核对 AI 整理的日志，确认后提交"],
   log_edit: ["施工日志", "核对日志内容，确认后提交"],
+  log_view: ["施工日志", "查看日志内容和审核状态"],  // log_edit 页由非作者（审核人等）打开时用，见 PageHead.ph
   log_review: ["日志预审", "逐条核对检查结论，再通过或退回"],
   logs_tech: ["我的日志", "查看 AI 整理的日志和审核状态"],
   logs_eng: ["分包日志", "查看分包提交的日志和审核状态"],
@@ -251,6 +252,7 @@ function reportStep(r, issues) {
 function focusSoon(id, tries = 25) {
   const el = document.getElementById(id);
   if (el) {
+    if (el.tagName === "INPUT" && el.type === "file") { el.click(); return; }  // 文件框只聚焦不会弹出选择（U-05③），直接打开
     if (el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" });
     if (el.focus) setTimeout(() => el.focus({ preventScroll: true }), 220);
     return;
@@ -274,21 +276,38 @@ function runAction(a) {
 
 const SimBadge = { template: `<span class="sim-badge" title="仿真数据，仅用于演示">仿真项目 · 不计入应用成效</span>` };
 
+// T-07 演示日标识：演示实例（tools/demo_serve.py）的服务器时钟定在演示日，页头标“演示日 MM-DD”；普通实例的演示时钟接口返回 demo=false，不显示。
+// 一页里可能不止一个页头组件，只由最先挂载、仍在页面上的那个显示，保证全页只出现一次。
+let DEMO_DAY = null, demoSeq = 0;
+function demoDay() {
+  if (!DEMO_DAY) {
+    DEMO_DAY = Vue.reactive({ day: "", heads: [] });
+    fetch("/api/demo/clock", { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d && d.demo) DEMO_DAY.day = d.today || d.day || ""; }).catch(() => {});
+  }
+  return DEMO_DAY;
+}
+
 const PageHead = {
   components: { SimBadge },
   props: { page: String, title: String, purpose: String, steps: String, current: { type: Number, default: -1 }, counts: Array },
   template: `<header class="ph">
-    <div class="ph-row"><div class="ph-main"><div class="ph-title"><h1>{{ ttl }}</h1><slot name="badge"></slot></div>
+    <div class="ph-row"><div class="ph-main"><div class="ph-title"><h1>{{ ttl }}</h1><slot name="badge"></slot><span class="chip blue" v-if="demoTag" title="演示实例：服务器时钟定在演示日，数据是演示副本">{{ demoTag }}</span></div>
         <div class="ph-purpose" v-if="pur">{{ pur }}</div><div class="ph-meta"><slot name="meta"></slot></div></div>
       <div class="ph-act"><slot name="actions"></slot></div></div>
     <ol class="ph-steps" v-if="list.length" :aria-label="'流程：' + list.join('，')">
       <li v-for="(s, i) in list" :key="s" :class="{done: i < current, cur: i === current}" :aria-current="i === current ? 'step' : null">
         <span class="n"><ic n="check" v-if="i < current"></ic><template v-else>{{ i + 1 }}</template></span>{{ s }}<b class="ph-cnt" v-if="counts && counts[i]">{{ counts[i] }}</b></li></ol></header>`,
+  created() { this.demo = demoDay(); this.demoId = ++demoSeq; },
+  mounted() { this.demo.heads.push(this.demoId); },
+  unmounted() { const i = this.demo.heads.indexOf(this.demoId); if (i >= 0) this.demo.heads.splice(i, 1); },
   computed: {
-    ph() { return PAGE_HEADS[this.page] || ["", ""]; },
+    // 日志页（log_edit）只有作者（技术员）是“确认后提交”，审核人等打开时换成查看视角（F-18②）
+    ph() { return PAGE_HEADS[this.page === "log_edit" && typeof isTech === "function" && !isTech() ? "log_view" : this.page] || ["", ""]; },
     ttl() { return this.title || this.ph[0]; },
     pur() { return this.purpose !== undefined ? this.purpose : this.ph[1]; },
     list() { return STEP_FLOWS[this.steps] || []; },
+    demoTag() { const s = this.demo; return s && s.day && s.heads[0] === this.demoId ? "演示日 " + s.day.slice(5) : ""; },
   },
 };
 
