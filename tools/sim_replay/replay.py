@@ -390,7 +390,14 @@ class Engine:
         a = self.who(tech)
         r = a.post("/api/logs", json={"log_date": monday, "period": "week", "mode": "ai"})
         lid = int((r or {}).get("id") or (r.get("log") or {}).get("id"))
-        a.post(f"/api/logs/{lid}/draft", json={})
+        for attempt in range(2):  # AI 汇总偶尔超时：像真人一样再点一次
+            try:
+                a.post(f"/api/logs/{lid}/draft", json={})
+                break
+            except RuntimeError as exc:
+                if attempt:
+                    raise
+                log("  周确认汇总失败，重试", tech, str(exc)[:100])
         lg = a.get(f"/api/logs/{lid}")
         rows = ((lg.get("week_review") or {}).get("rows")) or []
         wk = {}
@@ -416,6 +423,10 @@ class Engine:
         secs = self.rng.randint(240, 720)
         a.post(f"/api/logs/{lid}/submit", json={"version": lg.get("version") or (lg.get("log") or {}).get("version"), "active_seconds": secs, "decisions": decisions})
         self.ids("week_log")[f"{monday}|{tech}"] = lid
+
+    def week_confirm_if_missing(self, tech: str, monday: str):
+        if f"{monday}|{tech}" not in self.ids("week_log"):
+            self.week_confirm(tech, monday)
 
     def eng_review(self, monday: str):
         """工程主管看上周周确认的 AI 预审：底账里有的问题判“属实”并退回，其余“误报”；没有问题的低风险一键通过。"""
@@ -718,15 +729,20 @@ class Engine:
             M._due_reminders(self.pid)
         elif what == "evening":
             M._evening(self.pid)
-        elif what == "organize":  # 只整理当天日志（周日周确认之前）
+        elif what in ("organize", "organize-yesterday"):
+            # 逐人整理（一个人失败不影响其他人）：当天（周日周确认前、晚间失败后的补跑）或前一天（晚间整理失败的次日早上补整理）
             from app.db import all_, connect
             from app.services import logs as log_svc, site_agents
+            day = date.today() - timedelta(days=1 if what == "organize-yesterday" else 0)
             conn = connect()
             try:
                 for u in all_(conn, "SELECT * FROM users WHERE project_id=? AND role='tech' AND active=1", (self.pid,)):
-                    lg = log_svc.organize_day(conn, u, date.today().isoformat())
-                    if lg:
-                        site_agents.quality_from_log(conn, log_svc.get_log(conn, lg["id"]))
+                    try:
+                        lg = log_svc.organize_day(conn, u, day.isoformat())
+                        if lg:
+                            site_agents.quality_from_log(conn, log_svc.get_log(conn, lg["id"]))
+                    except Exception as exc:
+                        log("  整理失败", u["username"], day, str(exc)[:120])
             finally:
                 conn.close()
         elif what == "nudge":
@@ -800,6 +816,9 @@ class Engine:
             add("15:30", "gate-2", self.gate, ["RD210"], {"RD210": "K1+600~K2+300 段社区占道尚未协调完毕"})
         if d.weekday() == 0 and d > S.START:
             prev = (d - timedelta(days=7)).isoformat()
+            for tech in S.TECHS:  # 上周周确认没交上（模型超时等）：周一早上补交
+                if f"{prev}|{tech}" not in self.ids("week_log") and not any(k[0] == (d - timedelta(days=1)).isoformat() and k[1] == tech for k in S.LATE_WEEK):
+                    add("08:40", f"week-catchup-{tech}", self.week_confirm_if_missing, tech, prev)
             add("09:00", "eng-review", self.eng_review, prev)
             add("09:40", "report-week", self.report, "week", prev)
             add("10:20", "meeting-items-done", self.meeting_items_done)
@@ -827,6 +846,8 @@ class Engine:
         add("12:45", "circle-noon", self.circle, k)
         add("21:15", "circle-night", self.circle, k)
         add("20:00", "sched-evening", self.sched, "evening")
+        add("21:30", "sched-organize-retry", self.sched, "organize")   # 晚间整理若有人因模型超时没整理出来，逐人补跑（已整理的会跳过）
+        add("06:50", "sched-organize-yesterday", self.sched, "organize-yesterday")
         # 周日：周确认 + P6 更新
         if d.weekday() == 6:
             monday = (d - timedelta(days=6)).isoformat()
