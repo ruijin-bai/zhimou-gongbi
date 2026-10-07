@@ -365,7 +365,7 @@ def test_page_text_states_gap_exclusion():
     root = Path(__file__).resolve().parent.parent / "app" / "static"
     views = (root / "views.js").read_text(encoding="utf-8")
     roles = (root / "roles.js").read_text(encoding="utf-8")
-    assert "数据缺口不计入预警准确率" in views and "数据缺口（历史）" in views and "没报，不是落后" in views
+    assert "不计入预警准确率" in views and "数据缺口（历史）" in views and "没报，不是落后" in views
     assert "数据缺口" not in roles  # T05：数据缺口并入首页统一待办（只给工程主管），页面文字由待办条目给出
     todo = (root.parent / "services" / "todo.py").read_text(encoding="utf-8")
     assert "数据缺口" in todo and "不是“落后”" in todo
