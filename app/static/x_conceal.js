@@ -105,7 +105,7 @@
               <input type="date" class="in cc-date" v-model="res.date"><input class="in cc-sup" v-model.trim="res.sup" maxlength="30" placeholder="监理姓名（选填）"></div>
             <textarea class="in mt" rows="2" v-model="res.note" maxlength="300" :placeholder="res.result === 'rejected' ? '退回原因（必填）' : '监理意见（选填）'"></textarea>
             <div class="row mt"><button class="btn primary" :disabled="busy || (res.result === 'rejected' && !res.note.trim())" @click="record">记录监理结果</button></div></div>
-          <div class="muted small mt" v-else>等待工程主管或项目经理录入监理结果。</div></template>
+          <div class="muted small mt" v-else>报验时已发消息给工程主管，等待其录入监理结果。</div></template>
         <template v-else>
           <div class="small"><span :class="['chip', stChip[v.status]]">{{ v.status_name }}</span> {{ v.result_at }}<template v-if="v.supervisor_name"> · {{ v.supervisor_name }}</template></div>
           <div class="pre small mt" v-if="v.result_note">{{ v.result_note }}</div>
@@ -293,7 +293,8 @@
           <div class="card mb" v-if="creating && opt"><h2>新建验收</h2>
             <div class="field"><label class="f">部位</label><select class="in" v-model="nf.part" @change="nf.activity = ''"><option value="">请选择</option>
               <option v-for="p in opt.parts" :key="p.name" :value="p.name">{{ p.name }}</option><option value="__other">其他</option></select>
-              <input class="in mt" v-if="nf.part === '__other' || !opt.parts.length" v-model.trim="nf.custom" maxlength="40" placeholder="部位名称，如 3#墩 / 1#涵"></div>
+              <input class="in mt" v-if="nf.part === '__other' || !opt.parts.length" v-model.trim="nf.custom" maxlength="40" placeholder="部位名称，如 3#墩 / 1#涵">
+              <div class="tiny muted mt" v-if="isTech">不关联作业时可填写任意具体部位；关联作业须在您的负责范围内。</div></div>
             <div class="field" v-if="acts.length"><label class="f">对应 P6 作业（选填）</label><select class="in" v-model="nf.activity" @change="pickAct"><option value="">不指定</option>
               <option v-for="a in acts" :key="a.code" :value="a.code">{{ a.code }} {{ a.name }}（{{ a.status || '—' }}）</option></select></div>
             <div class="field"><label class="f">验收项目（模板）</label><select class="in" v-model="nf.template"><option value="">请选择</option>
@@ -351,6 +352,7 @@
       tab() { return store.route.params.tab || "list"; },
       canWrite() { return !!this.list ? this.list.can_write : ["manager", "eng_sup", "tech"].includes(roleOf()); },
       groups() { return GROUPS.map((g) => ({ ...g, items: this.list.records.filter((r) => g.sts.includes(r.status)) })); },
+      isTech() { return roleOf() === "tech"; },
       partName() { return this.nf.part === "__other" || !this.opt.parts.length ? this.nf.custom : this.nf.part; },
       acts() { const p = this.opt && this.opt.parts.find((x) => x.name === this.nf.part); return p ? p.activities : []; },
     },

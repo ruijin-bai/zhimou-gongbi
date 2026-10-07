@@ -11,6 +11,7 @@ status ∈ (ready, submitted, passed) 视为“该部位该工序已有验收资
 from __future__ import annotations
 
 import re
+import sqlite3
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
@@ -215,18 +216,15 @@ def _act(conn, pid: int, code: str | None) -> dict | None:
     return next((a for a in p6.current_activities(conn, pid) if a["code"] == code), None) if code else None
 
 
-def _scope_ok(conn, user: dict, part: str, act: dict | None) -> bool:
-    """技术员只能在自己负责范围（wbs_scope）内建记录；范围为空表示不限。"""
-    if user["role"] != "tech" or not (user.get("wbs_scope") or "").strip():
+SCOPE_MSG = "所选作业不在您的负责范围内；不关联作业时可填写任意具体部位"
+
+
+def _scope_ok(user: dict, act: dict | None) -> bool:
+    """D20：关联作业时，技术员只能关联自己负责范围（wbs_scope）内的作业；范围为空表示不限。
+    不关联作业时可填任意具体部位，只记录作者（可见范围仍按作者/单位过滤，见 get_row、list_records）。"""
+    if not act or user["role"] != "tech" or not (user.get("wbs_scope") or "").strip():
         return True
-    scope = user["wbs_scope"]
-    if act:
-        return p6.in_scope(act, scope)
-    acts = p6.current_activities(conn, user["project_id"])
-    if any(part_svc.activity_part(a) == part and p6.in_scope(a, scope) for a in acts):
-        return True
-    toks = [t.strip() for t in scope.replace("，", ",").split(",") if t.strip()]
-    return any(t in part or part in t for t in toks)
+    return p6.in_scope(act, user["wbs_scope"])
 
 
 def get_row(conn, user: dict, rid: int) -> dict:
@@ -426,8 +424,8 @@ def create(conn, user: dict, part: str, template_key: str, activity_code: str | 
     part = (part or "").strip() or ((part_svc.activity_part(act) or "") if act else "")
     if not part:
         raise ConcealError(400, "请选择或填写部位")
-    if not _scope_ok(conn, user, part, act):
-        raise ConcealError(403, "该部位不在您的负责范围内")
+    if not _scope_ok(user, act):
+        raise ConcealError(403, SCOPE_MSG)
     rid = insert(conn, "conceal_records", {
         "project_id": pid, "activity_code": activity_code or None, "part": part[:40], "template_key": template_key,
         "title": (title or "").strip()[:60] or f"{part}{tpl['name']}", "status": "draft", "inspection_date": _date(inspection_date),
@@ -455,9 +453,8 @@ def update_meta(conn, user: dict, row: dict, title=None, inspection_date=None, n
     if narration is not None:
         cols["narration"] = narration.strip()[:1500]
     if part is not None and part.strip():
-        act = _act(conn, row["project_id"], row["activity_code"])
-        if not _scope_ok(conn, user, part.strip(), act):
-            raise ConcealError(403, "该部位不在您的负责范围内")
+        if not _scope_ok(user, _act(conn, row["project_id"], row["activity_code"])):
+            raise ConcealError(403, SCOPE_MSG)
         cols["part"] = part.strip()[:40]
     row = _save(conn, row["id"], **cols) if cols else row
     _refresh(conn, row)
@@ -705,6 +702,53 @@ def analyze(conn, user: dict, row: dict, narration: str | None = None) -> dict:
     return view(conn, user, one(conn, "SELECT * FROM conceal_records WHERE id=?", (row["id"],)))
 
 
+# ----------------------------------------------------------------------------- 消息（F-04）
+
+def link(rid: int) -> dict:
+    """消息跳转目标：隐蔽验收记录页 #/conceal?id=。"""
+    return {"route": "conceal", "params": {"id": str(rid)}}
+
+
+def _notify(conn, row: dict, uids: list[int], title: str, body: str) -> None:
+    """站内消息，带记录跳转。收件人按岗位职责定，不发项目经理（AGENTS.md：项目经理只看进度、质量、安全）。"""
+    for uid in uids:
+        insert(conn, "notifications", {"project_id": row["project_id"], "user_id": uid, "alert_id": None, "title": title[:80], "body": body,
+                                       "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": dumps(link(row["id"]))})
+
+
+def _what(row: dict, tpl_name: str) -> str:
+    """消息里的“哪份验收”：标题已含部位/模板名就不重复。"""
+    t = row["title"] or ""
+    s = t if row["part"] in t else f"{row['part']} · {t}"
+    return s if tpl_name in t else f"{s}（{tpl_name}）"
+
+
+def _notify_submitted(conn, user: dict, row: dict) -> None:
+    """报验 → 本项目工程主管（操作人本人除外）：待录入监理结果。"""
+    to = [r["id"] for r in all_(conn, "SELECT id FROM users WHERE project_id=? AND role='eng_sup' AND active=1 AND id<>?", (row["project_id"], user["id"]))]
+    sup = f"，监理：{row['supervisor_name']}" if row.get("supervisor_name") else ""
+    forced = "（带缺项说明确认）" if row.get("ready_note") else ""
+    _notify(conn, row, to, f"隐蔽验收待录入监理结果：{row['title']}",
+            f"{user['name']}（{R.role_name(user['role'])}）已报验 {_what(row, _tpl_for(conn, row)['name'])}{forced}{sup}。"
+            "监理验收后请在记录里录入结果；退回须写明原因。")
+
+
+def _notify_result(conn, user: dict, row: dict, result: str, note: str) -> None:
+    """监理结果 → 编制人与报验人（操作人本人除外）：退回写明原因，通过附监理意见（如有）。"""
+    ids = [u for u in dict.fromkeys((row.get("created_by"), row.get("submitted_by"))) if u and u != user["id"]]
+    to = [r["id"] for r in all_(conn, f"SELECT id FROM users WHERE project_id=? AND active=1 AND id IN ({','.join('?' for _ in ids)})",
+                                (row["project_id"], *ids))] if ids else []
+    who = f"{user['name']}（{R.role_name(user['role'])}）"
+    sup = f"监理 {row['supervisor_name']}" if row.get("supervisor_name") else "监理"
+    what = _what(row, _tpl_for(conn, row)["name"])
+    if result == "rejected":
+        _notify(conn, row, to, f"隐蔽验收被监理退回：{row['title']}",
+                f"{who}录入{sup}退回 {what}。退回原因：{note}。请点“退回补资料”改好后重新报验。")
+    else:
+        _notify(conn, row, to, f"隐蔽验收监理通过：{row['title']}",
+                f"{who}录入{sup}通过 {what}" + (f"。监理意见：{note}" if note else "") + "。")
+
+
 # ----------------------------------------------------------------------------- 状态流转
 
 def set_ready(conn, user: dict, row: dict, note: str = "") -> dict:
@@ -735,6 +779,7 @@ def submit(conn, user: dict, row: dict, supervisor_name: str = "") -> dict:
     row = _save(conn, row["id"], status="submitted", submitted_at=now_iso(), submitted_by=user["id"], supervisor_name=(supervisor_name or "").strip()[:30],
                 result_note="", result_at=None, history_json=_hist(row, user, "报验", supervisor_name or ""))
     audit(conn, user["id"], "conceal.submit", f"conceal:{row['id']}", row["supervisor_name"])
+    _notify_submitted(conn, user, row)
     return view(conn, user, row)
 
 
@@ -751,6 +796,7 @@ def record_result(conn, user: dict, row: dict, result: str, note: str = "", day:
     row = _save(conn, row["id"], status=result, result_note=note[:300], result_at=_date(day), result_by=user["id"], supervisor_name=sup,
                 history_json=_hist(row, user, "监理通过" if result == "passed" else "监理退回", note))
     audit(conn, user["id"], "conceal.result", f"conceal:{row['id']}", result)
+    _notify_result(conn, user, row, result, note[:300])
     return view(conn, user, row)
 
 
@@ -775,15 +821,40 @@ def _started(a: dict) -> bool:
     return bool(a.get("act_start") or a.get("act_finish") or a.get("status") in ("进行中", "已完成") or (a.get("phys_pct") or 0) > 0)
 
 
+_GATE_TPL = {"rebar": "rebar", "form": "formwork", "hole": "pile", "cage": "pile"}   # 放行清单 conceal:<kind> → 验收模板
+
+
+def _gate_templates(conn, pid: int, acts: list[dict], tpls: list[dict]) -> dict[str, list[dict]]:
+    """F-11①：放行清单按作业类别要核验的隐蔽验收（如混凝土浇筑要钢筋、模板验收）对应的模板。
+    只读放行Agent 的规则与已缓存归类（不调用模型）；放行清单不可用时返回空，不影响按名称匹配的结果。"""
+    try:
+        from . import gate
+        cls = gate.classify_all(conn, pid, acts, allow_ai=False)
+    except (ImportError, sqlite3.Error):
+        return {}
+    by_key = {t["key"]: t for t in tpls}
+    out: dict[str, list[dict]] = {}
+    for a in acts:
+        cat = (cls.get(a["code"]) or {}).get("category")
+        kinds = [c["auto"].split(":", 1)[1] for c in gate.SPECIFIC.get(cat, []) if (c.get("auto") or "").startswith("conceal:")]
+        keys = [k for k in dict.fromkeys(_GATE_TPL[k] for k in kinds if k in _GATE_TPL) if k in by_key]
+        if keys:
+            out[a["code"]] = [by_key[k] for k in keys]
+    return out
+
+
 def options(conn, user: dict) -> dict:
+    """新建验收的部位/作业/模板选项：作业名命中模板关键词的，加上放行清单要核验隐蔽验收的作业（含未开工）；技术员只列自己范围。"""
     pid = user["project_id"]
     tpls = templates(conn, pid)
     acts = [a for a in p6.current_activities(conn, pid) if not a.get("is_milestone")]
     if user["role"] == "tech":
         acts = [a for a in acts if p6.in_scope(a, user.get("wbs_scope") or "")]
+    by_gate = _gate_templates(conn, pid, acts, tpls)
     by_part: dict[str, list[dict]] = defaultdict(list)
     for a in acts:
         ms = match_templates(tpls, f"{a['name']} {a['wbs_path']}")
+        ms += [t for t in by_gate.get(a["code"], []) if t["key"] not in {m["key"] for m in ms}]
         if not ms:
             continue
         by_part[part_svc.activity_part(a) or part_svc.UNASSIGNED].append(
