@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import ipaddress
 import json
 import sys
 
@@ -29,7 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     p_serve = sub.add_parser("serve", help="启动服务")
     p_serve.add_argument("--host", default=None)
     p_serve.add_argument("--port", type=int, default=None)
-    p_serve.add_argument("--https", action="store_true", help="自签名证书启用 HTTPS（手机浏览器录音需要）")
+    p_serve.add_argument("--https", action="store_true", help="用本机根证书签发的证书启用 HTTPS（手机录音、离线打开需要；根证书在数据目录 tls/ 下，手机装一次）")
 
     p_roles = sub.add_parser("demo-roles", help="给已有仿真项目补齐各岗位演示账号（只新增缺失账号，不改其他数据）")
     p_roles.add_argument("--password", default="sim12345")
@@ -57,9 +58,9 @@ def main(argv: list[str] | None = None) -> int:
         from .config import settings
         ssl = {}
         if args.https:
-            key, cert = _self_signed(settings.data_dir / "tls")
-            ssl = {"ssl_keyfile": str(key), "ssl_certfile": str(cert)}
-            print("HTTPS 已启用：手机首次访问需在浏览器中选择“继续访问”（自签名证书）")
+            tls = _self_signed(settings.data_dir / "tls")
+            ssl = {"ssl_keyfile": str(tls["key"]), "ssl_certfile": str(tls["cert"])}
+            _print_https(tls, args.port or settings.port)
         uvicorn.run("app.main:app", host=args.host or settings.host, port=args.port or settings.port, log_level="info", **ssl)
         return 0
 
@@ -171,39 +172,160 @@ def _read_records(path: str) -> list[dict]:
     return out
 
 
-def _self_signed(folder):
-    """生成局域网自签名证书（含本机 IP），仅用于项目内网访问。"""
-    import datetime as dt
-    import ipaddress
+# 本地根 CA 只用于内网：名称约束只放行 localhost 与内网 IP 段，即使根私钥外泄也签不出外网网站的可信证书
+_TLS_NETS = tuple(ipaddress.ip_network(n) for n in ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"))
+
+
+def _lan_ips() -> list[str]:
+    """本机 IPv4：首个是出网网卡（手机访问用它），其余来自主机名解析。"""
     import socket
 
-    from cryptography import x509
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import rsa
-    from cryptography.x509.oid import NameOID
-
-    folder.mkdir(parents=True, exist_ok=True)
-    key_p, cert_p = folder / "key.pem", folder / "cert.pem"
-    if key_p.exists() and cert_p.exists():
-        return key_p, cert_p
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    ips = {"127.0.0.1"}
+    ips: list[str] = []
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("10.255.255.255", 1))
-        ips.add(s.getsockname()[0])
+        ips.append(s.getsockname()[0])
         s.close()
     except OSError:
         pass
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "zhimou-local")])
-    san = x509.SubjectAlternativeName([x509.DNSName("localhost")] + [x509.IPAddress(ipaddress.ip_address(i)) for i in ips])
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            if info[4][0] not in ips:
+                ips.append(info[4][0])
+    except OSError:
+        pass
+    return ips
+
+
+def _self_signed(folder, ips=None) -> dict:
+    """本地根 CA + 由它签发的叶子证书（HTTPS 局域网访问；手机装一次根证书后浏览器不再报错，Service Worker 才能注册）。
+
+    folder 下的文件：ca.key.pem / ca.pem（根证书私钥与证书）、zhimou-ca.crt（同一张根证书的 DER 格式，给手机安装）、
+    key.pem / cert.pem（叶子，uvicorn 使用）。根证书已存在就沿用（手机不用重装）；叶子在缺失、不是这张根证书签发、
+    IP 不全或 30 天内到期时重签。旧版自签名证书替换前备份为 *.bak。
+    返回 key、cert、ca（DER）、ca_pem、ips（叶子含的 IP）、skipped（非内网未纳入的 IP）、ca_new、leaf_new。
+    """
+    import datetime as dt
+    import os
+    import socket
+
+    from cryptography import x509
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+    folder.mkdir(parents=True, exist_ok=True)
+    ca_key_p, ca_pem_p, ca_der_p = folder / "ca.key.pem", folder / "ca.pem", folder / "zhimou-ca.crt"
+    key_p, cert_p = folder / "key.pem", folder / "cert.pem"
     now = dt.datetime.now(dt.timezone.utc)
-    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key()).serial_number(x509.random_serial_number())
-            .not_valid_before(now - dt.timedelta(days=1)).not_valid_after(now + dt.timedelta(days=825)).add_extension(san, critical=False)
-            .sign(key, hashes.SHA256()))
-    key_p.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption()))
-    cert_p.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
-    return key_p, cert_p
+
+    want, skipped = ["127.0.0.1"], []
+    for ip in (_lan_ips() if ips is None else ips):
+        addr = ipaddress.ip_address(ip)
+        if str(addr) in want:
+            continue
+        if addr.version == 4 and any(addr in n for n in _TLS_NETS):
+            want.append(str(addr))
+        else:
+            skipped.append(str(addr))
+
+    def _write_key(path, key):
+        path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption()))
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+
+    def _load(cert_path, key_path):
+        try:
+            return (x509.load_pem_x509_certificate(cert_path.read_bytes()),
+                    serialization.load_pem_private_key(key_path.read_bytes(), None))
+        except (OSError, ValueError, TypeError):
+            return None, None
+
+    def _same_key(cert, key):
+        return cert.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo) == \
+            key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+
+    ca, ca_key = _load(ca_pem_p, ca_key_p)
+    try:
+        ok_ca = (ca is not None and ca.extensions.get_extension_for_class(x509.BasicConstraints).value.ca
+                 and ca.not_valid_after_utc > now + dt.timedelta(days=30) and _same_key(ca, ca_key))
+    except x509.ExtensionNotFound:
+        ok_ca = False
+    ca_new = not ok_ca
+    if ca_new:
+        ca_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        ca_name = x509.Name([x509.NameAttribute(NameOID.ORGANIZATION_NAME, "智眸工笔（本机）"),
+                             x509.NameAttribute(NameOID.COMMON_NAME, f"智眸工笔 本地根证书 {socket.gethostname()}"[:64])])
+        permitted = [x509.DNSName("localhost")] + [x509.IPAddress(n) for n in _TLS_NETS]
+        ca = (x509.CertificateBuilder().subject_name(ca_name).issuer_name(ca_name).public_key(ca_key.public_key())
+              .serial_number(x509.random_serial_number()).not_valid_before(now - dt.timedelta(days=1)).not_valid_after(now + dt.timedelta(days=3650))
+              .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+              .add_extension(x509.KeyUsage(digital_signature=False, content_commitment=False, key_encipherment=False, data_encipherment=False,
+                                           key_agreement=False, key_cert_sign=True, crl_sign=True, encipher_only=False, decipher_only=False), critical=True)
+              .add_extension(x509.NameConstraints(permitted_subtrees=permitted, excluded_subtrees=None), critical=False)
+              .add_extension(x509.SubjectKeyIdentifier.from_public_key(ca_key.public_key()), critical=False)
+              .sign(ca_key, hashes.SHA256()))
+        _write_key(ca_key_p, ca_key)
+        ca_pem_p.write_bytes(ca.public_bytes(serialization.Encoding.PEM))
+    ca_der = ca.public_bytes(serialization.Encoding.DER)
+    if not ca_der_p.exists() or ca_der_p.read_bytes() != ca_der:
+        ca_der_p.write_bytes(ca_der)
+
+    leaf, leaf_key = _load(cert_p, key_p)
+    fresh = False
+    if leaf is not None and not ca_new:
+        try:
+            leaf.verify_directly_issued_by(ca)
+            san = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+            fresh = (set(want) <= {str(i) for i in san.get_values_for_type(x509.IPAddress)}
+                     and "localhost" in san.get_values_for_type(x509.DNSName)
+                     and leaf.not_valid_after_utc > now + dt.timedelta(days=30) and _same_key(leaf, leaf_key))
+        except (ValueError, TypeError, InvalidSignature, x509.ExtensionNotFound):
+            fresh = False
+    if not fresh:
+        if leaf is not None and leaf.issuer != ca.subject:  # 旧版自签名证书：留一份备份，可回退
+            cert_p.replace(folder / "cert.pem.bak")
+            key_p.replace(folder / "key.pem.bak")
+        leaf_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        san = x509.SubjectAlternativeName([x509.DNSName("localhost")] + [x509.IPAddress(ipaddress.ip_address(i)) for i in want])
+        leaf = (x509.CertificateBuilder().subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")]))
+                .issuer_name(ca.subject).public_key(leaf_key.public_key()).serial_number(x509.random_serial_number())
+                .not_valid_before(now - dt.timedelta(days=1)).not_valid_after(now + dt.timedelta(days=397))
+                .add_extension(san, critical=False)
+                .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+                .add_extension(x509.KeyUsage(digital_signature=True, content_commitment=False, key_encipherment=True, data_encipherment=False,
+                                             key_agreement=False, key_cert_sign=False, crl_sign=False, encipher_only=False, decipher_only=False), critical=True)
+                .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+                .add_extension(x509.SubjectKeyIdentifier.from_public_key(leaf_key.public_key()), critical=False)
+                .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca.public_key()), critical=False)
+                .sign(ca_key, hashes.SHA256()))
+        _write_key(key_p, leaf_key)
+        cert_p.write_bytes(leaf.public_bytes(serialization.Encoding.PEM))
+    san = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    return {"key": key_p, "cert": cert_p, "ca": ca_der_p, "ca_pem": ca_pem_p, "ca_new": ca_new, "leaf_new": not fresh,
+            "ips": [str(i) for i in san.get_values_for_type(x509.IPAddress)], "skipped": skipped}
+
+
+def _print_https(info, port: int) -> None:
+    lan = [i for i in info["ips"] if i != "127.0.0.1"]
+    print("HTTPS 已启用：证书由本机根证书签发，覆盖 localhost、" + "、".join(info["ips"]))
+    if info["skipped"]:
+        print("  这些地址不是内网地址，证书未包含：" + "、".join(info["skipped"]))
+    if lan:
+        print(f"  手机访问：https://{lan[0]}:{port}/    离线实测自检页：https://{lan[0]}:{port}/offline-check")
+    else:
+        print("  没找到局域网 IP：手机连上同一 Wi-Fi 后重新启动")
+    print(f"  根证书（DER 格式，Android 可直接安装）：{info['ca']}")
+    print("  Android 安装一次：把该文件传到手机，或在手机浏览器打开 https://电脑IP:端口/tls/zhimou-ca.crt 下载，然后")
+    print("    设置 → 安全 → 加密与凭据 → 安装证书 → CA 证书 → 选这个文件（各品牌菜单名略有不同，可在设置里搜“CA 证书”）")
+    if info["ca_new"]:
+        print("  根证书是本次新生成的：手机上装过旧根证书的，需要改装这一张")
+    elif info["leaf_new"]:
+        print("  已按当前 IP 重签服务器证书；根证书没变，手机不用重装")
+    sys.stdout.flush()  # 输出重定向到日志时也立即可见（uvicorn 随后接管进程）
 
 
 def _check() -> int:
