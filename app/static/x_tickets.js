@@ -8,8 +8,9 @@
   const canRules = () => !!store.me && ["manager", "eng_sup"].includes(roleOf());
   const isMock = () => !!(store.me && store.me.ai && store.me.ai.provider === "mock");
 
-  const KIND = { concrete_ticket: "混凝土小票", material_receipt: "材料进场单", cert: "合格证/报告" };
-  const KIND_PICK = [["auto", "自动判断"], ["concrete_ticket", "混凝土小票"], ["material_receipt", "进场单/过磅单"], ["cert", "合格证/报告"]];
+  // 单据名称只有这一张表，与后端 ai/ticket_agent.py 的 DOC_KINDS 一字不差（U-33，tests/test_capture_front.py 核对）；选择处、草稿、列表同一叫法
+  const KIND = { concrete_ticket: "混凝土小票", material_receipt: "材料进场单", cert: "合格证/检测报告" };
+  const KIND_PICK = [["auto", "自动判断"], ...Object.entries(KIND)];
   const FIELDS = {
     concrete_ticket: [["supplier", "供应商/搅拌站"], ["ticket_no", "票号"], ["vehicle", "车牌/车号"], ["grade", "强度等级", "text", "如 C30、C35P8"], ["qty", "本车方量 m³", "num"],
       ["slump", "坍落度 mm", "num"], ["temp", "入模温度 ℃", "num"], ["part", "浇筑部位", "text", "按票面填写"], ["receiver", "签收人"], ["remark", "备注"]],
@@ -28,10 +29,27 @@
   const dayOf = (s) => (s ? String(s).slice(0, 10) : "");
   const timeOf = (s) => (s && String(s).length >= 16 ? String(s).slice(11, 16) : "");
 
-  // ---------------------------------------------------------------------- 一张票据草稿：识别中 / 字段核对 / 确认入账
+  // 识别超时（U-04、AC-1.11）：pending/running 超过 10 分钟（按服务器校正时钟，不信手机时间）就不再转圈，改为“识别超时 · 重新识别／手工填写”。
+  // 等待起点取上传时间与本机最近一次点“重新识别”的时间中较晚者（接口不回传开始识别的时间）
+  const XT_STUCK_MS = 10 * 60000, XT_RETRY_KEY = "zb_xt_retry";
+  const nowMs = () => +(typeof wmNow === "function" ? wmNow() : new Date());
+  const xtRecognizing = (t) => t.ai_status === "pending" || t.ai_status === "running";
+  function xtWaitMs(t, now) {
+    const r = (lsGet(XT_RETRY_KEY, {}) || {})[t.id], base = Math.max(Date.parse(t.created_at) || 0, +r || 0);
+    return base ? Math.max(0, (now || nowMs()) - base) : 0;
+  }
+  const xtStuck = (t, now) => xtRecognizing(t) && xtWaitMs(t, now) > XT_STUCK_MS;
+  function xtWaitText(ms) { const m = Math.floor(ms / 60000); return m < 60 ? `${m} 分钟` : m < 2880 ? `${Math.floor(m / 60)} 小时` : `${Math.floor(m / 1440)} 天`; }
+  function xtMarkRetry(id) {  // 只留一天内的记录
+    const now = nowMs(), m = lsGet(XT_RETRY_KEY, {}) || {};
+    for (const k of Object.keys(m)) if (!(now - m[k] < 86400000)) delete m[k];
+    m[id] = now; lsSet(XT_RETRY_KEY, m);
+  }
+
+  // ---------------------------------------------------------------------- 一张票据草稿：识别中 / 识别超时 / 字段核对 / 确认入账
   const XtDraft = {
     components: { ReviewTable },
-    props: ["t"],
+    props: ["t", "now"],
     emits: ["changed"],
     template: `<div class="card xt-card">
       <div class="xt-head">
@@ -44,10 +62,11 @@
           <div class="tiny muted mt" v-if="t.ai_status === 'done'">识别结果以原图为准，存疑项已标红，核对后确认。</div>
         </div>
       </div>
-      <div class="thinking" v-if="t.ai_status === 'pending' || t.ai_status === 'running'"><div class="spinner"></div>识别中…</div>
+      <div class="thinking" v-if="recognizing && !stuck"><div class="spinner"></div>识别中…<span v-if="waitMin >= 1">（已等待 {{ waitMin }} 分钟）</span></div>
+      <div class="banner warn mt" v-if="stuck">识别超时（已等待 {{ waitText }}）· <a @click="retry">重新识别</a>／<a v-if="!manual" @click="manual = true">手工填写</a><span v-else>在下方手工填写</span></div>
       <div class="banner warn mt" v-if="t.ai_status === 'failed'">识别失败：{{ t.ai_error || '请稍后重试' }}。可手工填写或
         <a @click="retry">重新识别</a>。</div>
-      <template v-if="t.ai_status === 'done' || t.ai_status === 'failed'">
+      <template v-if="t.ai_status === 'done' || t.ai_status === 'failed' || manual">
         <div class="banner warn mt" v-if="t.mock">离线模拟模型，字段为演示数据，须对照原图核对。</div>
         <div class="banner warn mt" v-if="t.dups.length"><b>疑似重复：</b><div v-for="d in t.dups" :key="d.text">{{ d.text }}</div>
           <label class="row mt"><input type="checkbox" v-model="force"> 已核对，非重复票据，仍入账</label></div>
@@ -80,9 +99,13 @@
       </template>
       <div class="row mt" v-else-if="t.can_void"><button class="btn danger sm" @click="voidIt">作废</button></div>
     </div>`,
-    data() { return { KIND, CAT, TK_COLS: { item: "字段", ai: "AI 识别", ev: "依据（原图 / 存疑）", dec: "人工决定" }, decisions: {}, kind: this.t.doc_kind, category: this.t.category || "other", force: false, busy: false, err: "", cands: [], pick: null,
+    data() { return { KIND, CAT, TK_COLS: { item: "字段", ai: "AI 识别", ev: "依据（原图 / 存疑）", dec: "人工决定" }, decisions: {}, kind: this.t.doc_kind, category: this.t.category || "other", force: false, busy: false, err: "", cands: [], pick: null, manual: false,
       np: { part: this.t.fields.part || "", grade: this.t.fields.grade || "", pour_date: dayOf(this.t.fields.issued_at) || today(), design_qty: "" } }; },
     computed: {
+      recognizing() { return xtRecognizing(this.t); },
+      stuck() { return xtStuck(this.t, this.now); },
+      waitMin() { return Math.floor(xtWaitMs(this.t, this.now) / 60000); },
+      waitText() { return xtWaitText(xtWaitMs(this.t, this.now)); },
       fieldDefs() { return FIELDS[this.kind]; },
       req() { return REQUIRED[this.kind]; },
       // 识别字段一行一个：AI 原值 | 依据（原图、存疑原因）| 人工决定。必填项只能确认/修改；AI 没识别出的选填项不强制决定
@@ -155,7 +178,14 @@
         try { await POST(`/api/tickets/${this.t.id}/void`, { reason: "拍错/重复" }); toast("已作废"); this.$emit("changed"); } catch (e) { toast(errMsg(e), true); } finally { this.busy = false; }
       },
       async retry() {
-        try { await POST(`/api/tickets/${this.t.id}/reocr`); this.$emit("changed"); } catch (e) { toast(errMsg(e), true); }
+        if (this.busy) return;
+        this.busy = true;
+        try { await POST(`/api/tickets/${this.t.id}/reocr`); xtMarkRetry(this.t.id); this.manual = false; this.$emit("changed"); }
+        catch (e) {
+          // 超时的票据服务器仍记为“排队中”时不让重试：就地展开手工填写，不让人卡在这里
+          if (e.status === 409 && xtStuck(this.t, this.now)) { this.manual = true; toast("暂时不能重新识别（服务器仍记为识别中），请在下方手工填写，或作废后重拍", true); }
+          else toast(errMsg(e), true);
+        } finally { this.busy = false; }
       },
     },
   };
@@ -312,7 +342,7 @@
       <div class="card xt-snap" v-if="canWrite">
         <button class="btn big block cta" :disabled="busy" @click="snap"><ic n="camera"></ic> 拍小票<span class="tiny">{{ busy ? '上传中…' : '识别为草稿，核对后确认入账' }}</span></button>
         <div class="row wrap mt"><span class="tiny muted">单据类型</span><div class="seg"><button v-for="k in KIND_PICK" :key="k[0]" :class="{on: kind === k[0]}" @click="setKind(k[0])">{{ k[1] }}</button></div></div>
-        <div class="tiny muted mt">单次 1 至 4 张视为同一票据；多张票据请分别拍摄。</div>
+        <div class="tiny muted mt">单次 1 至 4 张视为同一票据，多张票据请分别拍摄；横拍竖拍都可以，过磅单、送货单按材料进场单拍。</div>
       </div>
       <div class="banner info" v-else>当前岗位只读，可查看票据、浇筑累计和台账。</div>
       <div class="row between wrap mt">
@@ -321,7 +351,7 @@
       <div class="banner warn mt" v-if="err">{{ err }}</div>
 
       <div v-show="tab === 'pending'" class="mt">
-        <xt-draft v-for="t in drafts" :key="t.id" :t="t" @changed="reload"></xt-draft>
+        <xt-draft v-for="t in drafts" :key="t.id" :t="t" :now="now" @changed="reload"></xt-draft>
         <div class="empty" v-if="!drafts.length && !loading">暂无待确认票据</div>
         <div class="sec" v-if="recent.length"><div class="sec-h"><h3>最近已确认</h3><span class="tiny muted">仅已确认票据计入累计</span></div>
           <div class="card flat xt-recent" v-for="t in recent" :key="t.id"><div class="row wrap">
@@ -368,7 +398,8 @@
     data() {
       return { KIND_PICK, CAT, LV: LV_CHIP, kind: lsGet("zb_xt_kind", "auto"), tab: store.route.params.tab || "pending", busy: false, loading: false, err: "",
         drafts: [], recent: [], pours: [], batches: [], poursNote: "", batchNote: "", risks: { items: [], note: "", counts: {}, pending_tickets: 0 }, cat: store.route.params.category || "",
-        newPour: false, np: { part: "", grade: "", pour_date: today(), design_qty: "", activity_code: "" }, rulesOpen: false, focusPour: +store.route.params.pour || 0, timer: 0, polls: 0 };
+        newPour: false, np: { part: "", grade: "", pour_date: today(), design_qty: "", activity_code: "" }, rulesOpen: false, focusPour: +store.route.params.pour || 0, timer: 0, polls: 0,
+        now: nowMs(), clock: 0 };
     },
     computed: {
       canWrite, canRules, mock: isMock,
@@ -378,8 +409,8 @@
       },
       shownBatches() { return this.batches.filter((b) => !this.cat || b.category === this.cat); },
     },
-    mounted() { this.reload(); },
-    unmounted() { clearTimeout(this.timer); },
+    mounted() { this.reload(); this.clock = setInterval(() => (this.now = nowMs()), 30000); },  // 每 30 秒刷新“已等待”与超时判断
+    unmounted() { clearTimeout(this.timer); clearInterval(this.clock); },
     methods: {
       fmtDT,
       setKind(k) { this.kind = k; lsSet("zb_xt_kind", k); },
@@ -394,22 +425,25 @@
         try {
           const [d, c, p, b, r] = await Promise.all([GET("/api/tickets?status=draft&limit=50"), GET("/api/tickets?status=confirmed&limit=8"), GET("/api/pours"), GET("/api/batches"), GET("/api/tickets/risks")]);
           this.drafts = d.items.slice().reverse(); this.recent = c.items; this.pours = p.items; this.poursNote = p.note; this.batches = b.items; this.batchNote = b.note; this.risks = r;
-          if (!this.drafts.some((t) => t.ai_status === "pending" || t.ai_status === "running")) this.polls = 0;
+          this.now = nowMs();
+          if (!this.drafts.some((t) => xtRecognizing(t) && !xtStuck(t, this.now))) this.polls = 0;
         } catch (e) { this.err = errMsg(e); } finally { this.loading = false; }
         this.schedule();
       },
+      // 只为还在正常识别的票据轮询：前 2 分钟 2 秒一次，之后 15 秒一次；超过 10 分钟的按识别超时处理，不再轮询
       schedule() {
         clearTimeout(this.timer);
-        if (this.drafts.some((t) => t.ai_status === "pending" || t.ai_status === "running") && this.polls < 60) {
+        if (this.drafts.some((t) => xtRecognizing(t) && !xtStuck(t, this.now))) {
           this.polls++;
           this.timer = setTimeout(async () => {
             try { const d = await GET("/api/tickets?status=draft&limit=50", { quiet: true }); this.drafts = d.items.slice().reverse(); } catch (_) { /* 下一轮再试 */ }
+            this.now = nowMs();
             this.schedule();
-          }, 2000);
+          }, this.polls <= 60 ? 2000 : 15000);
         }
       },
       async snap() {
-        let files = await takePhotos(); if (!files.length) return;
+        let files = await takePhotos({ allowPortrait: true }); if (!files.length) return;  // 小票横拍竖拍都收（AC-7）
         if (files.length > 4) { toast("单张票据最多 4 张照片，已取前 4 张", true); files = files.slice(0, 4); }
         this.busy = true;
         try {

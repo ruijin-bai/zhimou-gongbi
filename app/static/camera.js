@@ -1,6 +1,7 @@
-/* 水印相机：按公司模板（今日水印相机）在照片左上角印 logo + 项目名 + 工作地点 + 工作内容 + 拍摄时间。
+/* 水印相机：按公司模板（今日水印相机）在照片左上角印 logo + 项目名 + 工作地点 + 工作内容 + 拍摄时间（标签统一中文）。
    - 拍摄时间取服务器时钟，自动生成，不可修改；工作地点、工作内容由拍摄人填写（必填，记住上次的）。
-   - 只允许横屏拍摄；系统相机路径下竖拍、非现场刚拍（>15 分钟）的照片一律拒收。
+   - 横竖屏（D4）：小票、隐患照片（会进识别队列的随手拍/日志/随手记）、整改照片横拍竖拍都收；其余照片（隐蔽验收、私信）只收横屏。
+     系统相机路径下非现场刚拍（>15 分钟）的照片一律拒收。
    takePhotos() 是全站唯一的拍照入口：有 HTTPS/本机时打开应用内相机（取景即所见），否则先填水印信息再调系统相机补印。
    水印直接烧进像素；拍摄时间随文件上传（taken_at），供数据审核判断“照片是否当天所拍”。 */
 
@@ -18,7 +19,8 @@ const wmFormLoad = () => { wmForm.area = lsGet(WM_PLACE_KEY(), "") || ""; wmForm
 const wmFormSave = () => { lsSet(WM_PLACE_KEY(), wmForm.area); lsSet(WM_WORK_KEY(), wmForm.work); };
 const wmFormOk = () => !!(wmForm.area.trim() && wmForm.work.trim());
 
-// 拍摄时间只认服务器时钟（取响应头 Date，秒级精度），手机时间改了也不影响水印
+// 拍摄时间只认服务器时钟（取响应头 Date，秒级精度），手机时间改了也不影响水印。
+// 优先用 core.js 的 serverNow()（偏移存在 localStorage，离线启动也能用）；没有该函数、或它抛错/给出非法值时，退回本文件的 wmClock（每次拍照取一次 /api/me 的响应头）
 const wmClock = { off: 0 };
 async function wmSync() {
   try {
@@ -26,7 +28,14 @@ async function wmSync() {
     if (sd) wmClock.off = sd + 500 - (t0 + t1) / 2;
   } catch (_) { /* 取不到就用本机时钟 */ }
 }
-const wmNow = () => new Date(Date.now() + wmClock.off);
+// 服务器时钟 − 本机时钟（毫秒）；serverNow() 返回 Date 或毫秒数都可以
+function wmOff() {
+  if (typeof serverNow === "function") {
+    try { const s = +serverNow(); if (Number.isFinite(s) && s > 0) return s - Date.now(); } catch (_) { /* 退回 wmClock */ }
+  }
+  return wmClock.off;
+}
+function wmNow() { return new Date(Date.now() + wmOff()); }
 
 // 每张照片都带拍摄时间、手机定位（无定位传空串，服务端不补默认值）与地点/部位，数组与 files 按序对应
 // scan 为 false 表示拍摄者选了“不识别”（只在会进识别队列的上传里传）
@@ -104,8 +113,9 @@ function wmDraw(ctx, w, h, info) {
   ctx.font = `600 ${52 * u}px ${fam}`;
   const title = wmWrap(ctx, info.proj || "", pw - hh - 48 * u).slice(0, 2);
   ctx.font = `400 ${fs}px ${fam}`;
-  const labW = ctx.measureText("Work Content:").width + 16 * u, valW = pw - pad * 2 - labW;
-  const rows = [["Work Area:", wmWrap(ctx, info.place || "", valW).slice(0, 2)], ["Work Content:", wmWrap(ctx, info.work || "", valW).slice(0, 5)]]
+  // 标签统一中文（U-40、D4），三行取值左对齐
+  const labW = ctx.measureText("工作内容：").width + 16 * u, valW = pw - pad * 2 - labW;
+  const rows = [["工作地点：", wmWrap(ctx, info.place || "", valW).slice(0, 2)], ["工作内容：", wmWrap(ctx, info.work || "", valW).slice(0, 5)]]
     .map(([k, ls]) => [k, ls.length ? ls : [""]]);
   const bodyH = rows.reduce((n, r) => n + r[1].length * lh + gap, 0) + lh + gap + 6 * u, ph = hh + bodyH;
   wmRoundRect(ctx, x0, y0, pw, ph, 22 * u); ctx.save(); ctx.clip();
@@ -124,8 +134,7 @@ function wmDraw(ctx, w, h, info) {
     ls.forEach((l, i) => ctx.fillText(l, x0 + pad + labW, y + i * lh));
     y += ls.length * lh + gap;
   });
-  const lab = "拍 摄 时 间:";
-  ctx.fillText(lab, x0 + pad, y); ctx.fillText(stamp, x0 + pad + ctx.measureText(lab).width + 14 * u, y);
+  ctx.fillText("拍摄时间：", x0 + pad, y); ctx.fillText(stamp, x0 + pad + labW, y);
   ctx.restore();
 }
 
@@ -147,22 +156,27 @@ function wmFile(blob, when, info) {
   return f;
 }
 
-// 系统相机路径：只收横屏、刚拍（15 分钟内）的照片；水印时间 = 拍摄时刻（文件时间）按服务器时钟校正，不接受相册旧图
-async function wmStampFile(file) {
+// 竖拍规则（D4）：调用方显式传 allowPortrait 为准；没传时，单张拍摄（multi:false，目前只有整改照片在用）允许竖拍，其余只收横屏。
+// 小票传 allowPortrait:true；takePhotosToUpload（隐患照片：随手拍/日志/随手记）默认允许。归类由 tests/test_capture_front.py 逐个调用方核对
+function wmPortraitOk(opts = {}) { return opts.allowPortrait !== undefined ? !!opts.allowPortrait : opts.multi === false; }
+const wmOrientOk = (w, h, portrait) => !!portrait || w >= h;
+
+// 系统相机路径：只收刚拍（15 分钟内）的照片，竖拍按 portrait 决定；水印时间 = 拍摄时刻（文件时间）按服务器时钟校正，不接受相册旧图
+async function wmStampFile(file, portrait) {
   let url = "";
   try {
     if (!file.lastModified || Math.abs(Date.now() - file.lastModified) > 15 * 60000) { toast("须现场拍照，不接受相册或旧照片", true); return null; }
     url = URL.createObjectURL(file);
     const img = new Image(); img.src = url; await img.decode();
-    if (img.naturalWidth < img.naturalHeight) { toast("请横屏拍摄：竖拍照片已丢弃", true); return null; }
-    const when = new Date(file.lastModified + wmClock.off), cv = document.createElement("canvas"), info = wmInfo(when);
+    if (!wmOrientOk(img.naturalWidth, img.naturalHeight, portrait)) { toast("请横屏拍摄：竖拍照片已丢弃", true); return null; }
+    const when = new Date(file.lastModified + wmOff()), cv = document.createElement("canvas"), info = wmInfo(when);
     wmRender(cv, img, img.naturalWidth, img.naturalHeight, info, 2560);
     return wmFile(await wmBlob(cv), when, info);
   } catch (_) { toast("照片无法处理，请重拍", true); return null; }
   finally { if (url) URL.revokeObjectURL(url); }
 }
 
-function wmPickFiles(multi) {
+function wmPickFiles(multi, portrait) {
   return new Promise((resolve) => {
     const inp = wmPickFiles.inp = document.createElement("input");  // 挂到函数上，避免 iOS 回收导致 change 不触发
     inp.type = "file"; inp.accept = "image/*"; inp.multiple = multi;
@@ -171,7 +185,7 @@ function wmPickFiles(multi) {
       const files = [...inp.files]; wmPickFiles.inp = null;
       if (!files.length) return resolve([]);
       await wmGeoOnce();
-      resolve((await Promise.all(files.map(wmStampFile))).filter(Boolean));
+      resolve((await Promise.all(files.map((f) => wmStampFile(f, portrait)))).filter(Boolean));
     });
     inp.addEventListener("cancel", () => { wmPickFiles.inp = null; resolve([]); });
     inp.click();
@@ -179,19 +193,20 @@ function wmPickFiles(multi) {
 }
 
 function takePhotos(opts = {}) {
-  const multi = opts.multi !== false;
+  const multi = opts.multi !== false, portrait = wmPortraitOk(opts);
   wmFormLoad(); wmSync();
   const cam = !wmCamBad && window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
-  return new Promise((resolve) => { store.cam = { multi, resolve, mode: cam ? "cam" : "sheet" }; });
+  return new Promise((resolve) => { store.cam = { multi, portrait, resolve, mode: cam ? "cam" : "sheet" }; });
 }
 
 // 拍完先到“上传确认”：看缩略图、选上传后要不要 AI 识别隐患（默认识别，选择按人记住）。
 // 识别始终在后台进行：上传一返回就放行，结果由 photoFeedback 气泡提示；选“不识别”则只存照片，不进安全Agent队列。
 // 返回 {files, scan} 或 null（取消，照片丢弃）。只用于会进识别队列的照片（随手拍/日志/随手记），整改、票据、隐蔽验收照片不走这里。
+// 这类照片即“隐患照片”，横拍竖拍都收（D4）。
 const photoConfirm = Vue.reactive({ cur: null });
 const scanPrefKey = () => "zb_scan_pref_" + (store.me ? store.me.user.id : 0);
 async function takePhotosToUpload(opts = {}) {
-  const files = await takePhotos(opts);
+  const files = await takePhotos({ allowPortrait: true, ...opts });
   if (!files.length) return null;
   const scan = await new Promise((resolve) => { photoConfirm.cur = { files, resolve }; });
   return scan === null ? null : { files, scan };
@@ -232,18 +247,18 @@ EXT.slot("global", PhotoConfirm);
 const WatermarkSheet = {
   template: `<div class="modal-bg" @click.self="cancel"><div class="modal">
     <h2>拍照水印信息</h2>
-    <div class="small muted">拍摄时间由系统生成，不可修改；须横屏拍摄。</div>
+    <div class="small muted">拍摄时间由系统生成，不可修改{{ portrait ? '。' : '；须横屏拍摄。' }}</div>
     <div class="field"><label class="f">工作地点（必填）</label><input class="in" v-model.trim="f.area" maxlength="30" placeholder="如 CH10+950 / 3#墩"></div>
     <div class="field"><label class="f">工作内容（必填）</label><textarea class="in" rows="3" v-model.trim="f.work" maxlength="120" placeholder="如 轨道梁基础开挖换填"></textarea></div>
     <div class="row mt" style="justify-content:flex-end"><button class="btn" @click="cancel">取消</button><button class="btn primary" :disabled="!ok" @click="go">开始拍照</button></div></div></div>`,
   data: () => ({ f: wmForm }),
-  computed: { ok() { return wmFormOk(); } },
+  computed: { ok() { return wmFormOk(); }, portrait() { return !!(store.cam && store.cam.portrait); } },
   watch: { f: { deep: true, handler: wmFormSave } },
   methods: {
     cancel() { const c = store.cam; store.cam = null; if (c) c.resolve([]); },
     async go() {
       const c = store.cam; wmFormSave();
-      const files = await wmPickFiles(c.multi);
+      const files = await wmPickFiles(c.multi, c.portrait);
       if (store.cam === c) store.cam = null;
       c.resolve(files);
     },
@@ -254,9 +269,9 @@ const WatermarkCamera = {
   template: `<div class="cam">
     <canvas ref="cv" class="cam-cv"></canvas>
     <video ref="v" class="cam-src" playsinline muted autoplay></video>
-    <div class="cam-rot" v-if="ready && !land"><span><ic n="refresh"></ic></span>请横屏拍摄</div>
+    <div class="cam-rot" v-if="ready && !land && !portrait"><span><ic n="refresh"></ic></span>请横屏拍摄</div>
     <div class="cam-tip" v-if="!ready">相机启动中</div>
-    <div class="cam-hint" v-else-if="land && !ok">请先填写工作地点和工作内容</div>
+    <div class="cam-hint" v-else-if="(land || portrait) && !ok">请先填写工作地点和工作内容</div>
     <div class="cam-geo" v-if="ready">{{ geoState }}</div>
     <div class="cam-fields">
       <input class="cam-in" v-model.trim="f.area" maxlength="30" placeholder="工作地点（必填）">
@@ -272,14 +287,15 @@ const WatermarkCamera = {
   data: () => ({ store, f: wmForm, shots: [], ready: false, land: true, flash: false, saving: false, facing: "environment", rt: Vue.markRaw({ stream: null, raf: 0, alive: true }) }),
   computed: {
     ok() { return wmFormOk(); },
-    canShoot() { return this.ready && this.land && this.ok && !this.saving; },
+    portrait() { return !!(store.cam && store.cam.portrait); },  // 本次拍摄允许竖拍（D4）
+    canShoot() { return this.ready && (this.land || this.portrait) && this.ok && !this.saving; },
     geoState() { const g = wmGeoNow(); return g ? `已定位 ±${Math.round(g.acc)}m` : wmGeoOk() ? "定位中" : "无法定位（需 HTTPS）"; },
   },
   watch: { f: { deep: true, handler: wmFormSave } },
   mounted() {
     wmGeoWatch(true); wmGeoHint(); this.open(); this.geoTick = setInterval(() => this.$forceUpdate(), 1500);
-    // 手机上尽量锁横屏（Android Chrome 需全屏；iOS 不支持，靠“请横屏”提示与拍照门槛兜底）
-    if (matchMedia("(pointer: coarse)").matches && document.documentElement.requestFullscreen) {
+    // 只收横屏的照片：手机上尽量锁横屏（Android Chrome 需全屏；iOS 不支持，靠“请横屏”提示与拍照门槛兜底）。允许竖拍时不锁，随手机方向
+    if (!this.portrait && matchMedia("(pointer: coarse)").matches && document.documentElement.requestFullscreen) {
       document.documentElement.requestFullscreen().then(() => screen.orientation && screen.orientation.lock("landscape")).catch(() => { /* 不支持就算了 */ });
     }
   },
@@ -316,7 +332,7 @@ const WatermarkCamera = {
     },
     flip() { this.facing = this.facing === "environment" ? "user" : "environment"; this.open(); },
     async shoot() {
-      const v = this.$refs.v; if (!this.canShoot || !v.videoWidth || v.videoWidth < v.videoHeight) return;
+      const v = this.$refs.v; if (!this.canShoot || !v.videoWidth || !wmOrientOk(v.videoWidth, v.videoHeight, this.portrait)) return;
       this.saving = true;
       try {
         const when = wmNow(), cv = document.createElement("canvas"), info = wmInfo(when);
@@ -336,12 +352,12 @@ const WatermarkCamera = {
 };
 
 // ---------------------------------------------------------------------------- 拍完立刻有反馈（原位气泡）
-// photoFeedback.begin(n, scan) 在拍完那一刻先显示"已收到 n 张，识别中…"（scan=false 时只提示上传）；上传返回后 h.sent(媒体列表) 开始轮询安全Agent的识别进展，
-// 出结果后给一句话摘要。气泡只提示，不挡操作；出结果后约 7 秒自动收起，鼠标/手指按住时暂停，也可手动 ✕。
+// photoFeedback.begin(n, scan) 在拍完那一刻先显示"正在上传 n 张…"，慢网时附上已用秒数（F-20）；上传返回后 h.sent(媒体列表) 才改为"已收到 n 张，识别中"
+// 并开始轮询安全Agent的识别进展（F-18④：上传完成之前不说"已收到"）；scan=false 时只提示上传结果。出结果后给一句话摘要。气泡只提示，不挡操作；出结果后约 7 秒自动收起，鼠标/手指按住时暂停，也可手动 ✕。
 // "不对？"只复用既有的 /api/findings/{id}/status（忽略为误报）及其权限：没有该权限（分包技术员/安全员）时不显示按钮，只提示找安全员复核。
 const fbState = Vue.reactive({ items: [] });
 let fbSeq = 0;
-const FB_POLL_MS = 2000, FB_POLL_MAX = 30, FB_SHOW_MS = 7000;
+const FB_POLL_MS = 2000, FB_POLL_MAX = 30, FB_SHOW_MS = 7000, FB_SLOW_S = 3;
 
 function fbSummary(st) {
   const mock = store.me && store.me.ai && store.me.ai.provider === "mock";
@@ -358,20 +374,25 @@ function fbSummary(st) {
 
 const photoFeedback = {
   begin(n, scan = true) {
-    const b = Vue.reactive({ id: ++fbSeq, state: "wait", text: scan ? `已收到 ${n} 张，识别中` : `已收到 ${n} 张，上传中`, n, findings: [], fixed: {}, hold: false, timer: 0, poll: 0 });
+    const up = `正在上传 ${n} 张…`;
+    const b = Vue.reactive({ id: ++fbSeq, state: "upload", text: up, n, sec: 0, findings: [], fixed: {}, hold: false, timer: 0, poll: 0, tick: 0 });
+    b.tick = setInterval(() => { b.sec++; if (b.sec >= FB_SLOW_S) b.text = `${up}已用 ${b.sec} 秒`; }, 1000);
     fbState.items.push(b);
     while (fbState.items.length > 3) photoFeedback.close(fbState.items[0]);
+    const landed = () => { clearInterval(b.tick); b.tick = 0; };
     return {
-      // 上传成功：开始轮询；若照片只是暂存在本机（弱网），提示联网后自动上传
+      // 上传成功：才说"已收到"并开始轮询；若照片只是暂存在本机（弱网），提示联网后自动上传
       sent: (media) => {
+        landed();
         const list = [].concat(media || []);
         if (list.some((m) => m && m.queued)) { b.state = "queued"; b.text = `已暂存 ${list.length} 张，联网后自动上传${scan ? "并识别" : ""}`; photoFeedback.autoClose(b); return; }
         const ids = list.map((m) => m.id).filter((x) => Number.isInteger(x));
         if (!ids.length) { photoFeedback.close(b); return; }
         if (!scan) { b.state = "clear"; b.text = `已上传 ${list.length} 张（未做隐患识别）`; photoFeedback.autoClose(b, 3500); return; }
+        b.state = "wait"; b.text = `已收到 ${list.length} 张，识别中`;
         photoFeedback.watch(b, ids);
       },
-      fail: (msg) => { b.state = "fail"; b.text = "照片上传失败：" + (msg || "请重试"); photoFeedback.autoClose(b, 9000); },
+      fail: (msg) => { landed(); b.state = "fail"; b.text = "照片上传失败：" + (msg || "请重试"); photoFeedback.autoClose(b, 9000); },
     };
   },
   watch(b, ids) {
@@ -393,7 +414,7 @@ const photoFeedback = {
     const fire = () => { if (b.hold) b.timer = setTimeout(fire, 1500); else photoFeedback.close(b); };
     b.timer = setTimeout(fire, ms);
   },
-  close(b) { clearTimeout(b.timer); clearTimeout(b.poll); const i = fbState.items.indexOf(b); if (i >= 0) fbState.items.splice(i, 1); },
+  close(b) { clearTimeout(b.timer); clearTimeout(b.poll); clearInterval(b.tick); const i = fbState.items.indexOf(b); if (i >= 0) fbState.items.splice(i, 1); },
 };
 
 const PhotoBubble = {
@@ -415,7 +436,7 @@ const PhotoBubble = {
     canFix() { return can("site_safety") || roleOf() === "sub_safety"; },
   },
   methods: {
-    icon(b) { return { wait: "hourglass", hazard: "alert", clear: "check-circle", queued: "download", fail: "alert" }[b.state] || "camera"; },
+    icon(b) { return { upload: "arrow-up", wait: "hourglass", hazard: "alert", clear: "check-circle", queued: "download", fail: "alert" }[b.state] || "camera"; },
     close: (b) => photoFeedback.close(b),
     open(f) { go("finding", { id: f.id }); },
     async wrong(b, f) {
