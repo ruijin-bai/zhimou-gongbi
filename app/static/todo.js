@@ -1,8 +1,8 @@
 /* 各岗位首页 = 一张统一待办队列（后端 GET /api/todo 汇总，前端只负责展示与就地处理）。
-   - TodoHome：电脑端岗位首页（工程主管/安全主管/项目经理）= 页头 + 概览条 + 待办表 + 右侧“需要关注”（≤3 条，来自简报Agent）+ 一行边界说明；
+   - TodoHome：电脑端岗位首页（工程主管/安全主管/项目经理）= 页头 + “AI 今日结论”一行（简报 headline，可展开依据）+ 概览条 + 待办表 + 右侧“AI 今日要点”（≤3 条，来自简报Agent）+ 一行边界说明；
    - TodoMobile：手机端岗位（技术员/分包安全员）= 同一接口的卡片样式（状态标签、期限、“还缺：xxx”、一个主按钮），嵌在各自首页的固定顺序里；
    - 候选隐患是待办来源之一（唯一展示位）：展开后沿用 CandidateBox 就地【确认并派单】【修改后确认】【不采纳】，不跳页；
-   - 预警采纳/误报、整改闭环/退回、催办、提醒补报、认领扫码等都就地调用既有接口，完成后条目自动消失。
+   - 预警确认属实/误报、整改闭环/退回、催办、提醒补报、认领扫码等都就地调用既有接口，完成后条目自动消失。
    领导（只读）和系统管理员（不参与业务决策）没有“要我办”的待办，保留各自的总览页。 */
 
 // hash 路由串（如 finding?id=3、gate?open=A1020）→ 跳转
@@ -14,6 +14,8 @@ function todoGo(route) {
 }
 const TODO_TONE = { red: "red", orange: "orange", blue: "blue", green: "green", gray: "" };
 const fmtDue = (it) => (it.due ? it.due.slice(5) : "—");
+// 统一命名（只改显示文字，接口不变）：预警动作与预警页一致为“确认属实 / 误报”；超期或高风险的筛选与概览格同名
+const URGENT_NAME = "超期/高风险";
 
 // 展开区：候选 → CandidateBox；整改待复核 → 前后照片与 AI 复核；来历 → AiTrace（表格行与卡片共用）
 const TodoBody = {
@@ -144,7 +146,7 @@ const TodoBoard = {
     <div class="todo-bar" v-if="d.items.length"><div class="todo-tabs" role="tablist"><button v-for="m in d.modules" :key="m.key" role="tab" :aria-selected="tab === m.key" :class="{on: tab === m.key, zero: !d.tabs[m.key]}" @click="tab = m.key">{{ m.name }}<b>{{ d.tabs[m.key] }}</b></button></div>
       <div class="todo-tools row wrap" v-if="d.items.length > 3">
         <button :class="['tfilter', {on: f === 'today'}]" @click="setFilter('today')">今日到期 {{ d.today_due }}</button>
-        <button :class="['tfilter', {on: f === 'urgent'}]" @click="setFilter('urgent')">超期/高风险 {{ urgentN }}</button>
+        <button :class="['tfilter', {on: f === 'urgent'}]" @click="setFilter('urgent')">{{ URGENT_NAME }} {{ urgentN }}</button>
         <input class="in tsearch" v-model.trim="q" placeholder="搜索事项" aria-label="搜索待办"></div></div>
     <empty-state class="todo-empty" v-if="!d.items.length" :title="emptyTitle" :reason="d.empty && !cards ? d.empty.hint : '当前没有需要你办理的事项。'" :actions="d.empty && !cards ? d.empty.actions : []"></empty-state>
     <empty-state class="todo-empty" compact v-else-if="!rows.length" reason="没有符合条件的事项。" :action="{label: '清除筛选', fn: reset}"></empty-state>
@@ -152,7 +154,7 @@ const TodoBoard = {
       <tbody><template v-for="e in shown" :key="e.id"><todo-group v-if="e.items" :g="e" @changed="$emit('changed')"></todo-group><todo-item v-else :it="e" @changed="$emit('changed')"></todo-item></template></tbody></table></div>
     <div v-else class="todo-cards-list"><template v-for="e in shown" :key="e.id"><todo-group v-if="e.items" :g="e" :cards="true" @changed="$emit('changed')"></todo-group><todo-item v-else :it="e" :cards="true" @changed="$emit('changed')"></todo-item></template></div>
     <div class="row mt" v-if="entries.length > (asCards ? 8 : LIMIT)"><a class="small" @click="all = !all">{{ all ? '收起' : '显示全部 ' + entries.length + ' 项' }}</a></div></section>`,
-  data: () => ({ tab: "all", f: "", q: "", all: false, LIMIT: 12, narrow: false }),
+  data: () => ({ tab: "all", f: "", q: "", all: false, LIMIT: 12, narrow: false, URGENT_NAME }),
   mounted() { this.mq = window.matchMedia("(max-width: 760px)"); this.narrow = this.mq.matches; this.onMq = (e) => { this.narrow = e.matches; }; this.mq.addEventListener("change", this.onMq); },
   unmounted() { if (this.mq) this.mq.removeEventListener("change", this.onMq); },
   computed: {
@@ -189,20 +191,49 @@ const TodoBoard = {
   },
 };
 
-// 概览条：4 个关键数，可点击（筛选待办 / 跳转）
+// 概览条：4 个关键数，可点击（筛选待办 / 跳转）；“超期/高风险”格与待办表的同名筛选是同一口径
 const TodoStrip = {
   props: { d: Object },
   emits: ["filter"],
   template: `<div class="ov-strip"><component :is="o.route || o.filter ? 'button' : 'div'" v-for="(o, i) in d.overview" :key="i" :class="['ov-stat', o.tone || '', {link: o.route || o.filter}]" @click="pick(o)">
-    <div class="v">{{ o.value }}</div><div class="l">{{ o.label }}</div><div class="tiny muted" v-if="o.sub">{{ o.sub }}</div></component></div>`,
+    <div class="v">{{ o.value }}</div><div class="l">{{ o.filter === 'urgent' ? URGENT_NAME : o.label }}</div><div class="tiny muted" v-if="o.sub && o.filter !== 'urgent'">{{ o.sub }}</div></component></div>`,
+  data: () => ({ URGENT_NAME }),
   methods: { pick(o) { if (o.route) todoGo(o.route); else if (o.filter) this.$emit("filter", o.filter); } },
 };
 
-// 需要关注：简报Agent 的前 3 条（只含进度、质量、安全）+ 催办/钉住的问数（扩展提供）+ 智能体今日处理一行
+// AI 今日结论：页头下方一行，取今日简报的 headline（后端已按 scope_ok 与零样本校验把关，项目经理只见进度、质量、安全）。
+// 没有简报、简报不可用时整行不显示；“依据”展开简报的生成方式与事实底稿（接口没带 basis 时按需从 /api/cockpit 取同一份简报）。
+const TodoConclusion = {
+  props: { a: Object },
+  template: `<div class="ai-concl" v-if="text"><div class="ai-concl-row"><span class="ai-concl-k"><ic n="bot"></ic>AI 今日结论</span><span class="ai-concl-t">{{ text }}</span>
+      <button class="ai-concl-why" type="button" :aria-expanded="open ? 'true' : 'false'" @click="toggle">依据 {{ open ? '▴' : '▾' }}</button></div>
+    <div class="ai-concl-basis" v-if="open"><div class="tiny muted" v-if="err">{{ err }}</div>
+      <template v-else-if="b"><div class="tiny">{{ b.source || '今日简报' }}<template v-if="a.at"> · 生成于 {{ fmtDT(a.at) }}</template></div>
+        <div class="tiny muted" v-if="b.note">{{ b.note }}</div>
+        <ul class="ai-concl-lines" v-if="b.lines && b.lines.length"><li v-for="(l, i) in b.lines" :key="i">{{ l }}</li></ul>
+        <div class="tiny muted" v-else>这份简报没有留存事实底稿。</div></template>
+      <div class="tiny muted" v-else>加载中</div></div></div>`,
+  data: () => ({ open: false, b: null, err: "" }),
+  computed: {
+    text() { const a = this.a || {}, h = (a.enabled && !a.missing && a.headline) || ""; return /^简报Agent暂不可用/.test(h) ? "" : h; },
+  },
+  watch: { "a.at"() { this.b = null; this.err = ""; this.open = false; } },
+  methods: {
+    fmtDT,
+    async toggle() {
+      this.open = !this.open;
+      if (!this.open || this.b) return;
+      if (this.a.basis) { this.b = this.a.basis; return; }
+      try { const d = await GET("/api/cockpit"); this.b = (d.brief && d.brief.basis) || { lines: [] }; } catch (e) { this.err = e.message; }
+    },
+  },
+};
+
+// AI 今日要点：简报Agent 的前 3 条（只含进度、质量、安全）+ 催办/钉住的问数（扩展提供）+ 智能体今日处理一行
 const TodoAttention = {
   props: { d: Object, home: String },
   emits: ["changed"],
-  template: `<aside class="attn"><div class="row between"><h2>需要关注</h2>
+  template: `<aside class="attn"><div class="row between"><h2>AI 今日要点</h2>
       <button class="btn ghost sm" :disabled="briefing" @click="makeBrief">{{ briefing ? '生成中' : (a.missing ? '生成今日简报' : '刷新') }}</button></div>
     <template v-if="a.enabled && !a.missing"><div class="attn-item" v-for="(it, i) in items" :key="i"><span :class="['lv-dot', it.level]"></span>
         <div class="grow"><div class="attn-t"><span class="attn-area">{{ it.area }}</span>{{ it.title }}</div><div class="attn-d">{{ it.detail }}</div>
@@ -253,14 +284,16 @@ const todoLoad = {
   async load() { try { this.d = await GET("/api/todo"); this.err = ""; } catch (e) { if (!this.d) this.err = e.message; } },
 };
 
-// 电脑端岗位首页：页头（PageHead）→ 概览条 → 待办表 | 需要关注 → 边界说明；home 取 EXT.feed 的首页键（work / eng / sdash）
+// 电脑端岗位首页：页头（PageHead）→ AI 今日结论 → 概览条 → 待办表 | AI 今日要点 → 边界说明；home 取 EXT.feed 的首页键（work / eng / sdash）
+// P6 数据日期只在页头 meta 里一行灰字，超过 14 天加一个小“需更新”标签，不占首屏红字
 const TodoHome = {
-  components: { TodoBoard, TodoStrip, TodoAttention },
+  components: { TodoBoard, TodoStrip, TodoAttention, TodoConclusion },
   props: { title: String, home: String },
   template: `<div class="todo-home" v-if="d">
-    <page-head :title="title" page="desk"><template #meta><template v-if="d.p6">P6 数据日期 {{ d.p6.data_date }}<span class="tc-over" v-if="d.p6.stale_days > 7">（距今 {{ d.p6.stale_days }} 天，请更新后重新导入）</span></template>
+    <page-head :title="title" page="desk"><template #meta><template v-if="d.p6">P6 数据日期 {{ d.p6.data_date }}<template v-if="d.p6.stale_days > 0"> · 距今 {{ d.p6.stale_days }} 天</template><span class="chip p6-stale" v-if="d.p6.stale_days > 14">需更新</span></template>
         <a v-else-if="d.role !== 'safety_sup'" @click="go('progress', {tab: 'plan'})">未导入 P6 计划，去导入</a></template>
       <template #actions><slot name="actions"></slot></template></page-head>
+    <todo-conclusion :a="d.attention"></todo-conclusion>
     <todo-strip :d="d" @filter="f => $refs.board.setFilter(f)"></todo-strip>
     <div class="todo-layout"><todo-board ref="board" :d="d" @changed="load"></todo-board><todo-attention :d="d" :home="home" @changed="load"></todo-attention></div>
     <ai-note page="desk" :text="d.boundary"></ai-note></div><div v-else-if="err" class="empty">{{ err }}</div><div v-else class="empty">加载中</div>`,

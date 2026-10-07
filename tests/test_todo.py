@@ -279,7 +279,7 @@ def test_tech_items_and_actions(world):
     # 本周进度确认就在首页卡片上，不在待办里重复
     assert not any(i["title"] == "本周进度确认" for i in d["items"])
     labels = [o["label"] for o in d["overview"]]
-    assert labels == ["今日随手记", "待处理", "需关注", "本周确认"]
+    assert labels == ["今日随手记", "待处理", "超期/高风险", "本周确认"]
 
 
 def test_eng_items_and_actions(world):
@@ -294,7 +294,7 @@ def test_eng_items_and_actions(world):
     assert gap["status"] == "数据缺口" and gap["quick"][0]["api"] and "没报" in gap["reason"]
     assert _src(d, "alert")[0]["quick"][0]["api"]["url"].endswith("/feedback")
     assert _src(d, "mapping")[0]["action_route"] == "output" and _src(d, "report")[0]["action_route"].startswith("report?id=")
-    assert [o["label"] for o in d["overview"]] == ["今日新增记录", "待处理", "需关注", "本周确认进度"]
+    assert [o["label"] for o in d["overview"]] == ["今日新增记录", "待处理", "超期/高风险", "本周确认进度"]
     # 一键提醒 / 通过低风险 复用既有接口：执行后条目消失
     eng = login("eng")
     r = eng.post("/api/logs/batch-approve", json={"ids": lo["quick"][0]["api"]["body"]["ids"]})
@@ -310,7 +310,7 @@ def test_safety_sup_items_and_review_detail(world):
     ov = _src(d, "overdue")[0]
     assert ov["overdue"] and ov["quick"][0]["label"] == "催办" and "已超期" in ov["reason"]
     assert _src(d, "unassigned")[0]["tone"] == "red"
-    assert [o["label"] for o in d["overview"]] == ["今日新增隐患", "待处理", "需关注", "本周已闭环"]
+    assert [o["label"] for o in d["overview"]] == ["今日新增隐患", "待处理", "超期/高风险", "本周已闭环"]
     assert d["overdue"] >= 1 and d["tabs"]["safety"] >= 4
 
 

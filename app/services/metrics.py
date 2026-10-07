@@ -6,7 +6,7 @@ from collections import Counter
 from datetime import date, timedelta
 from statistics import median
 
-from ..agents import AGENTS, KIND_TO_AGENT
+from ..agents import AGENTS
 from ..db import all_, loads, one
 from ..roles import hides_fill_rate
 from . import progress as progress_svc
@@ -14,8 +14,8 @@ from . import ai_trace
 
 MIN_SAMPLES = 3
 MIN_ADOPT = 5   # AI 产出被人处置/调用的样本少于此数，不显示比例（界面写“样本不足”）
-# agents.py 登记之外、但确实发生的调用类型：归到对应的智能体；ai.test / ai.check.* 是连通测试，不计入成效
-EXTRA_KIND_AGENT = {"cmd.intent": "dispatch", "note.classify": "scribe", "feed.summary": "circle"}
+# 调用类型 → 智能体的映射与调用统计只在 ai_trace 一处（“智能应用”页同用），这里不另立口径
+EXTRA_KIND_AGENT = ai_trace.EXTRA_KIND_AGENT
 
 
 def _stats(values: list[float]) -> dict:
@@ -88,7 +88,8 @@ def summary(conn, project_id: int, role: str = "") -> dict:
         "daily_log": daily,
         "reports": {"count": len(reports), "gen_seconds": _stats([r["gen_seconds"] for r in reports])},
         "baselines": [{"kind": b["kind"], "minutes": b["value"], **loads(b["data_json"], {}), "at": b["created_at"]} for b in baselines[:30]],
-        "ai_runs": [{"kind": r["kind"], "provider": r["provider"], "n": r["n"], "ok": r["ok"], "avg_latency_s": round((r["lat"] or 0) / 1000, 1)} for r in runs],
+        "ai_runs": [{"kind": r["kind"], "label": ai_trace.kind_name(r["kind"]), "provider": r["provider"], "n": r["n"], "ok": r["ok"],
+                     "avg_latency_s": round((r["lat"] or 0) / 1000, 1)} for r in runs],
         "usage": {"active_users": users, "photos": photos},
         "alerts": {"total": alerts["n"], "confirmed": alerts["c"] or 0, "false_alarm": alerts["f"] or 0,
                    "feedback_precision": round(alerts["c"] / (alerts["c"] + alerts["f"]), 4) if (alerts["c"] or 0) + (alerts["f"] or 0) else None,
@@ -127,27 +128,8 @@ def _safe(fn):
         return None
 
 
-def _agent_of(kind: str) -> str | None:
-    if kind.startswith("ai."):
-        return None
-    return KIND_TO_AGENT.get(kind) or EXTRA_KIND_AGENT.get(kind)
-
-
 def _call_stats(conn, project_id: int) -> dict[str, dict]:
-    out: dict[str, dict] = {}
-    for r in all_(conn, "SELECT kind, provider, ok, input_meta_json FROM ai_runs WHERE project_id=?", (project_id,)):
-        key = _agent_of(r["kind"])
-        if not key:
-            continue
-        a = out.setdefault(key, {"calls": 0, "ok": 0, "repaired": 0, "regen": 0, "degraded": 0, "mock": 0})
-        meta = loads(r["input_meta_json"], {}) or {}
-        a["calls"] += 1
-        a["ok"] += 1 if r["ok"] else 0
-        a["repaired"] += 1 if meta.get("repaired") else 0
-        a["regen"] += 1 if meta.get("regen") else 0
-        a["degraded"] += 1 if meta.get("degraded") else 0
-        a["mock"] += 1 if r["provider"] == "mock" else 0
-    return out
+    return ai_trace.call_stats(conn, project_id)
 
 
 def _decided_sources(conn, project_id: int) -> dict[str, list[dict]]:
@@ -247,7 +229,8 @@ def ai_adoption(conn, project_id: int, cfg: dict | None = None, edit_ratio: dict
             "simulation": bool((cfg or {}).get("simulation")),
             "has_mock": any(r["mock"] for r in rows),
             "definitions": {
-                "调用": "ai_runs 中该智能体的调用次数与成功率；降级/修复/补跑取自 input_meta 的 degraded/repaired/regen",
+                "调用": "系统自动留下的 AI 调用记录里，该智能体的调用次数（失败的也算一次）与成功率，连通测试不计；"
+                        "降级＝模型输出不合格、按备用规则给出结果，修复＝请模型改正一次格式，补跑＝重新生成一次，均取自每次调用的附加记录",
                 "采纳率/驳回率": "只数人已明确处置的 AI 产出，分母为已处置数、待处理的不计。采纳＝事项闭环、预警属实、随手记归类点“是”、票据确认入账、清单映射确认；"
                                "驳回＝事项忽略、预警误报、归类点“不是”、票据未确认即作废、清单映射驳回",
                 "确认/提出": "指令动作卡、纪要行动项、隐蔽验收草稿、周/月报没有“驳回”记录，只给确认数/提出数，不当作采纳率",

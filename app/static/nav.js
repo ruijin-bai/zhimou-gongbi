@@ -29,9 +29,9 @@ const NAV_PAGES = [
   // ---- 工作台
   { k: "home", route: "home", alias: ["snap"], label: "随手记与待办", short: "随手记 · 待办", icon: "mic", line: "desk", roles: ["tech"] },
   { k: "shome", route: "shome", label: "今日安全", short: "随手拍 · 待整改", icon: "helmet", line: "desk", roles: ["sub_safety"] },
-  { k: "work", route: "work", label: "工作台", short: "待办 · 需关注", icon: "dashboard", line: "desk", roles: ["manager"] },
-  { k: "eng", route: "eng", label: "工作台", short: "待办 · 需关注", icon: "dashboard", line: "desk", roles: ["eng_sup"] },
-  { k: "sdash", route: "sdash", label: "工作台", short: "待办 · 需关注", icon: "dashboard", line: "desk", roles: ["safety_sup"] },
+  { k: "work", route: "work", label: "工作台", short: "待办 · AI 要点", icon: "dashboard", line: "desk", roles: ["manager"] },
+  { k: "eng", route: "eng", label: "工作台", short: "待办 · AI 要点", icon: "dashboard", line: "desk", roles: ["eng_sup"] },
+  { k: "sdash", route: "sdash", label: "工作台", short: "待办 · AI 要点", icon: "dashboard", line: "desk", roles: ["safety_sup"] },
   { k: "sysh", route: "sysh", label: "系统概况", short: "概况", icon: "dashboard", line: "desk", roles: ["admin"] },
   { k: "cockpit", route: "cockpit", label: "项目总览", short: "总览", icon: "monitor", line: "desk", roles: ["leader"] },   // 领导的首页；港湾岗位看各自工作台
   // ---- 现场记录

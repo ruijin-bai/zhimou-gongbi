@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 
 from .. import roles as R
 from ..agents import AGENT_BY_KEY, KIND_TO_AGENT
@@ -34,6 +34,65 @@ class NotFound(LookupError):
     pass
 
 
+# ----------------------------------------------------------------------------- 调用类型 → 智能体 / 中文用途名；调用统计（全站唯一口径）
+
+# agents.py 登记之外、但确实发生的调用类型：归到对应的智能体；ai.* 是连通测试/自检，不计入任何智能体
+EXTRA_KIND_AGENT = {"cmd.intent": "dispatch", "note.classify": "scribe", "feed.summary": "circle", "log.week": "scribe"}
+
+KIND_NAME = {
+    "log.draft": "日志草稿生成", "log.week": "周确认草稿", "asr": "语音转写", "note.classify": "随手记归类",
+    "safety.scan": "照片安全识别", "safety.verify": "整改照片复核", "quality.checklist": "质控点清单", "dq.review": "日志数据预审",
+    "alert.explain": "预警原因分析", "progress.recovery": "赶工方案", "output.map": "清单映射建议", "output.analyze": "产值分析",
+    "report.week": "周报撰写", "report.month": "月报撰写", "qa.plan": "问答检索规划", "qa.answer": "问答作答",
+    "brief.daily": "每日简报", "cmd.parse": "指令转派单", "cmd.minutes": "例会纪要整理", "cmd.intent": "指令意图识别",
+    "nudge.plan": "催办安排", "site.archive": "部位档案整理", "claim.pack": "索赔证据包", "feed.comment": "现场圈点评",
+    "feed.pick": "现场圈精选", "feed.summary": "现场圈摘要", "gate.classify": "开工条件梳理", "ticket.ocr": "票据识别",
+    "conceal.pack": "隐蔽验收资料归集", "ai.test": "连通测试", "ai.check.text": "文本模型自检", "ai.check.vision": "视觉模型自检",
+}
+
+
+def agent_of_kind(kind: str | None) -> str | None:
+    """调用类型 → 智能体 key；连通测试与未登记类型返回 None（不计入任何智能体）。"""
+    if not kind or kind.startswith("ai."):
+        return None
+    return KIND_TO_AGENT.get(kind) or EXTRA_KIND_AGENT.get(kind)
+
+
+def kind_name(kind: str | None) -> str | None:
+    """调用类型的中文用途名；未登记的返回 None，界面原样显示 key 并提示。"""
+    return KIND_NAME.get(kind or "")
+
+
+def since_days(days: int, today: date | None = None) -> str:
+    """“近 N 天”的起点（含今天共 N 天）。ai_runs.created_at 为 ISO 字符串，可直接按字符串比较。"""
+    return ((today or date.today()) - timedelta(days=days - 1)).isoformat()
+
+
+def call_stats(conn, project_id: int, since: str | None = None) -> dict[str, dict]:
+    """按智能体汇总 ai_runs：调用次数（每条留痕记一次，失败也计）、成功数、修复/补跑/降级、模拟、最近运行。
+    “智能应用”页与“应用成效”页都只用这一个函数，口径一致。"""
+    sql = "SELECT kind, provider, ok, input_meta_json, created_at FROM ai_runs WHERE project_id=?"
+    args: tuple = (project_id,)
+    if since:
+        sql += " AND created_at >= ?"
+        args += (since,)
+    out: dict[str, dict] = {}
+    for r in all_(conn, sql, args):
+        key = agent_of_kind(r["kind"])
+        if not key:
+            continue
+        a = out.setdefault(key, {"calls": 0, "ok": 0, "repaired": 0, "regen": 0, "degraded": 0, "mock": 0, "last": None})
+        meta = loads(r["input_meta_json"], {}) or {}
+        a["calls"] += 1
+        a["ok"] += 1 if r["ok"] else 0
+        a["repaired"] += 1 if meta.get("repaired") else 0
+        a["regen"] += 1 if meta.get("regen") else 0
+        a["degraded"] += 1 if meta.get("degraded") else 0
+        a["mock"] += 1 if r["provider"] == "mock" else 0
+        a["last"] = max(a["last"] or "", r["created_at"] or "") or None
+    return out
+
+
 # ----------------------------------------------------------------------------- 来历
 
 def _run_info(conn, run_id: int | None) -> dict | None:
@@ -42,7 +101,7 @@ def _run_info(conn, run_id: int | None) -> dict | None:
     r = one(conn, "SELECT kind, provider, model, prompt_version, latency_ms, ok, created_at FROM ai_runs WHERE id=?", (run_id,))
     if not r:
         return None
-    ag = AGENT_BY_KEY.get(KIND_TO_AGENT.get(r["kind"], ""), {})
+    ag = AGENT_BY_KEY.get(agent_of_kind(r["kind"]) or "", {})
     return {"id": run_id, "kind": r["kind"], "agent": ag.get("name", ""), "provider": r["provider"], "model": r["model"],
             "prompt_version": r["prompt_version"], "latency_ms": r["latency_ms"], "ok": bool(r["ok"]), "at": r["created_at"],
             "mock": r["provider"] == "mock"}

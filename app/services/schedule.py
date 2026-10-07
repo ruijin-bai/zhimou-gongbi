@@ -224,12 +224,50 @@ def forecast(conn, project_id: int, as_of: str | None = None, iterations: int = 
     }
     insert(conn, "forecasts", {"project_id": project_id, "import_id": net["import"]["id"], "as_of": day.isoformat(),
                                "result_json": dumps(result), "created_at": now_iso()})
+    return with_prob_text(result)
+
+
+def _prob_parts(prob, runs=None, delay_days=None) -> tuple[str, str, str]:
+    """(标签, 模拟次数说明, P50 推迟说明)。四舍五入为 0/100 的不写成“0%”“100%”：模拟是估计，不是确定结论。"""
+    if prob is None:
+        return "未知", "", ""
+    r = round(prob * 100)
+    if r < 1:
+        return ("<1%", f"{runs} 次模拟无一次按期" if prob <= 0 and runs else "",
+                f"预计推迟 {delay_days:g} 天（P50）" if delay_days is not None and delay_days > 0 else "")
+    if r > 99:
+        return ">99%", f"{runs} 次模拟全部按期" if prob >= 1 and runs else "", ""
+    return f"{r}%", "", ""
+
+
+def prob_text(prob, runs=None, delay_days=None) -> str:
+    """里程碑按期概率的统一文字（简报事实底稿与各页面共用）：
+    0 次按期 →“<1%（400 次模拟无一次按期），预计推迟 N 天（P50）”；全部按期 →“>99%（400 次模拟全部按期）”；缺值 →“未知”。"""
+    label, runs_note, delay_note = _prob_parts(prob, runs, delay_days)
+    return label + (f"（{runs_note}）" if runs_note else "") + (f"，{delay_note}" if delay_note else "")
+
+
+def p50_delay(m: dict) -> int | None:
+    """P50 完成日比 P6 计划日晚多少天（不晚则为 0 或负数；缺日期为 None）。"""
+    if not m.get("p50") or not m.get("p6_date"):
+        return None
+    return (date.fromisoformat(m["p50"]) - date.fromisoformat(m["p6_date"])).days
+
+
+def with_prob_text(result: dict) -> dict:
+    """给预测结果的每个里程碑加上展示文字：prob_label（标签）、prob_detail（补充说明）、prob_text（完整一句）。只读展示，不改概率本身。"""
+    runs = result.get("iterations")
+    for m in result.get("milestones") or []:
+        delay = p50_delay(m)
+        label, runs_note, delay_note = _prob_parts(m.get("on_time_prob"), runs, delay)
+        m["prob_label"], m["prob_detail"] = label, "，".join(x for x in (runs_note, delay_note) if x)
+        m["prob_text"] = prob_text(m.get("on_time_prob"), runs, delay)
     return result
 
 
 def latest_forecast(conn, project_id: int) -> dict | None:
     row = one(conn, "SELECT result_json, created_at FROM forecasts WHERE project_id=? ORDER BY id DESC LIMIT 1", (project_id,))
-    return {**loads(row["result_json"]), "created_at": row["created_at"]} if row else None
+    return with_prob_text({**loads(row["result_json"]), "created_at": row["created_at"]}) if row else None
 
 
 def what_if(conn, project_id: int, measures: list[dict], as_of: str | None = None) -> dict:

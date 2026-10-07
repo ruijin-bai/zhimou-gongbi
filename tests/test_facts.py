@@ -78,7 +78,7 @@ def test_milestone_probability_unknown_is_not_zero(env):
     assert "按期概率未知" in text and "0%" not in text
     p["milestones"][0]["on_time_prob"] = 0.0
     p["iterations"] = 400
-    assert "按期概率 0%（400 次模拟中无一次按期）" in F.render_project(p)
+    assert "按期概率 <1%（400 次模拟无一次按期）" in F.render_project(p) and "0%" not in F.render_project(p)  # 统一口径见 schedule.prob_text
 
 
 # ----------------------------------------------------------------------------- 预警原因 / 简报

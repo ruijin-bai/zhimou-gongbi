@@ -208,10 +208,40 @@ def generate(conn, project_id: int, user_id: int | None, day: str | None = None)
     return {**content, "created_at": now_iso()}
 
 
+_ZERO_HINT = re.compile(r"（样本为零[^）]*）")
+_SOURCE_NAME = {"ai": "AI 生成，已按事实底稿核对", "template": "AI 文字与事实底稿不一致，改用系统模板"}
+
+
+def _zero_from_facts(facts: str) -> set[str]:
+    """从已存简报的事实底稿里读出当时样本为零的方面（_zero_note 写入的“样本为零”标注）。"""
+    out = set()
+    for line in (facts or "").splitlines():
+        if "样本为零" in line:
+            out |= {a for a in ("安全", "质量") if line.startswith(a)}
+    return out
+
+
+def basis(content: dict) -> dict:
+    """简报依据：生成方式 + 事实底稿各行（只留进度、质量、安全；去掉日期行、分节标题和写给模型的约束语）。"""
+    lines = []
+    for raw in (content.get("facts") or "").splitlines():
+        t = _ZERO_HINT.sub("", raw).strip()
+        if t and not t.startswith("日期 ") and t != "【事实底稿】" and scope_ok(t):
+            lines.append(t)
+    return {"source": _SOURCE_NAME.get(content.get("source"), ""), "note": content.get("note") or "", "lines": lines[:15]}
+
+
 def latest(conn, project_id: int, day: str | None = None) -> dict | None:
+    """今日最新简报。样本为零的方面若被写成“可控/正常”（旧简报或校验漏网），headline 置空，不在首页当结论展示。"""
     d = day or date.today().isoformat()
     row = one(conn, "SELECT content_json, created_at FROM briefs WHERE project_id=? AND day=? ORDER BY id DESC LIMIT 1", (project_id, d))
-    return {**loads(row["content_json"]), "created_at": row["created_at"]} if row else None
+    if not row:
+        return None
+    c = {**loads(row["content_json"]), "created_at": row["created_at"]}
+    if c.get("headline") and zero_sample_problems(c["headline"], _zero_from_facts(c.get("facts"))):
+        c["headline"] = ""
+    c["basis"] = basis(c)
+    return c
 
 
 def decision_queue(conn, project_id: int, limit: int = 30, role: str | None = None) -> list[dict]:

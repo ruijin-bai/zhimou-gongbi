@@ -59,11 +59,10 @@ function wmGeoOnce(timeout = 2500) {
   if (wmGeoNow() || !wmGeoOk()) { wmGeoHint(); return Promise.resolve(wmGeoNow()); }
   return new Promise((res) => navigator.geolocation.getCurrentPosition((p) => res(wmSetGeo(p)), () => res(null), { enableHighAccuracy: true, timeout, maximumAge: 60000 }));
 }
-// 位置显示文字：地点 · 坐标 ±精度；没有定位如实写“未取得定位”
+// 位置显示文字：只显示地点文字，有定位没地点写“现场”；经纬度只随记录入库（用于同地点查询），不显示。没有定位如实写“未取得定位”
 function geoText(g) {
   if (!g) return "未取得定位";
-  const c = g.lat != null ? `${Math.abs(g.lat).toFixed(5)}°${g.lat >= 0 ? "N" : "S"} ${Math.abs(g.lon).toFixed(5)}°${g.lon >= 0 ? "E" : "W"}${g.acc != null ? " ±" + g.acc + "m" : ""}` : "";
-  return [g.place, c].filter(Boolean).join(" · ") || "未取得定位";
+  return (g.place || "").trim() || (g.lat != null ? "现场" : "未取得定位");
 }
 
 // geo 只作元数据随照片入库，不印在水印上
@@ -206,7 +205,7 @@ const PhotoConfirm = {
       <input type="checkbox" v-model="scan">
       <span class="pc-sw"><i></i></span>
       <span class="grow"><b>上传后 AI 识别隐患</b>
-        <span class="tiny muted pc-d">{{ scan ? '后台识别，不用等，可以接着拍；发现隐患会提示并生成整改单' : '只保存照片，不做识别' }}</span></span></label>
+        <span class="tiny muted pc-d">{{ scan ? '拍完 AI 识别，不用等，可以接着拍；疑似隐患等安全员确认后再派单' : '只保存照片，不做识别' }}</span></span></label>
     <div class="row mt"><button class="btn" @click="cancel">放弃</button><div class="grow"></div><button class="btn primary" @click="ok">上传</button></div></div></div>`,
   data: () => ({ scan: true, urls: [] }),
   computed: { c() { return photoConfirm.cur; } },

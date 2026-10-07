@@ -77,7 +77,7 @@ const Forecast = {
     <div class="card mt scroll-x"><h2>关键节点按期概率</h2><table class="t"><thead><tr><th>节点</th><th>P6 日期</th><th>预测</th><th>P50</th><th>P80</th><th class="right">偏差</th><th>按期概率</th></tr></thead>
       <tbody><tr v-for="m in f.milestones" :key="m.code"><td><b>{{ m.code }}</b> {{ m.name }}</td><td>{{ m.p6_date }}</td><td>{{ m.forecast }}</td><td>{{ m.p50 }}</td><td>{{ m.p80 }}</td>
         <td class="right">{{ m.slip_days > 0 ? '+' + fmtN(m.slip_days) + '天' : fmtN(m.slip_days) }}</td>
-        <td><span :class="['chip', probClass(m.on_time_prob)]">{{ probText(m.on_time_prob) }}</span></td></tr></tbody></table></div>
+        <td><span :class="['chip', probClass(m.on_time_prob)]">{{ m.prob_label || probText(m.on_time_prob) }}</span><div class="tiny muted" v-if="m.prob_detail">{{ m.prob_detail }}</div></td></tr></tbody></table></div>
     <div class="ai-box mt" v-if="rec && !rec.none"><div class="hd">赶工方案 · 系统按 CPM 复算</div>
       <b>{{ rec.diagnosis }}</b>
       <div class="small mt" v-for="(m, i) in rec.verified.measures" :key="i">{{ i + 1 }}. <b>{{ m.activity_code }}</b> {{ m.action }}（工期×{{ m.duration_factor }}；代价：{{ m.cost }}；风险：{{ m.risk }}）
@@ -206,20 +206,20 @@ const AgentsCenter = {
   props: ["compact"],
   template: `<div v-if="d">
   <div class="card" v-if="!compact"><h2>AI 渗透率</h2><div class="grid g3">
-    <div v-for="(v, k) in d.penetration" :key="k" class="kpi"><div class="v">{{ v.rate === null ? '—' : pct(v.rate) }}</div><div class="l">{{ k }}（{{ v.ai }}/{{ v.n }}）</div></div></div>
-    <div class="tiny muted mt">{{ d.definition }}</div></div>
+    <div v-for="(v, k) in d.penetration" :key="k" class="kpi"><div class="v">{{ v.rate === null || v.rate === undefined ? '—' : pct(v.rate) }}</div>
+      <div class="l">{{ k }}<template v-if="v.note">（{{ v.note }}）</template><template v-else>（{{ v.ai }}/{{ v.n }}）</template></div></div></div>
+    <details class="tiny muted mt"><summary>口径说明</summary>{{ d.definition }}</details></div>
   <section class="agent-group mt" v-for="g in groups" :key="g.name"><div class="mb"><h2 style="margin-bottom:2px">{{ g.name }}</h2><div class="small muted">{{ g.does }}</div></div>
   <div :class="compact ? 'grid agrid' : 'grid g3'"><div :class="['agent-card', compact ? 'card flat' : 'card']" v-for="a in g.active" :key="a.key">
     <div class="row"><span class="ic"><ic :n="a.icon"></ic></span><div class="grow"><b>{{ a.name }}</b></div></div>
     <div :class="['small mt', compact ? 'clamp2' : '']" :title="a.duty">{{ a.duty }}</div>
     <div class="tiny muted mt" v-if="!compact">输入：{{ a.inputs }}<br>输出：{{ a.outputs }}</div>
-    <div class="row wrap mt small"><span class="chip blue">调用 {{ a.runs }}</span><span class="chip green" v-if="a.runs">成功 {{ pct(a.ok / a.runs) }}</span>
-      <span class="chip" v-if="a.avg_latency_s !== null">均 {{ a.avg_latency_s }}s</span>
-      <span class="chip orange" v-if="a.findings.open">待处理 {{ a.findings.open }}</span><span class="chip" v-if="a.findings.resolved">闭环 {{ a.findings.resolved }}</span>
+    <div class="tiny muted mt" :title="a.last ? '最近运行 ' + fmtDT(a.last) : ''">近 7 天 {{ a.runs_7d }} 次</div>
+    <div class="row wrap mt small"><span class="chip orange" v-if="a.findings.open">待处理 {{ a.findings.open }}</span><span class="chip" v-if="a.findings.resolved">闭环 {{ a.findings.resolved }}</span>
       <template v-if="a.feedback"><span class="chip" :title="'采纳=人确认并处置闭环（预警为确认属实）；驳回=人标记误报或忽略并写原因。只统计人已处置的事项，不是准确率。'">人已处置 {{ a.feedback.decided }}：采纳 {{ a.feedback.adopted }} · 驳回 {{ a.feedback.rejected }}</span>
         <span class="chip green" v-if="a.feedback.rate !== null">采纳率 {{ pct(a.feedback.rate) }}</span><span class="chip" v-else>样本不足，暂不计采纳率</span></template></div>
     <div class="tiny mt" v-if="!compact && a.feedback && a.feedback.reasons.length"><span class="muted">驳回原因（人填写，出现次数）：</span><span class="reason" v-for="r in a.feedback.reasons" :key="r.text">{{ r.text }} ×{{ r.n }}</span></div>
-    <div class="tiny muted mt" v-if="a.last && !compact">最近运行 {{ fmtDT(a.last) }}</div></div></div></section>
+    </div></div></section>
   <details class="agent-idle mt" v-if="idle.length"><summary class="small muted">尚未运行的智能体（{{ idle.length }}）</summary>
     <div class="grid g3 mt"><div class="card flat" v-for="a in idle" :key="a.key"><div class="row"><span class="ic"><ic :n="a.icon"></ic></span><div class="grow"><b>{{ a.name }}</b></div></div>
       <div class="small mt">{{ a.duty }}</div><div class="tiny muted mt">所属：{{ a.group }}</div></div></div></details></div><div v-else class="empty">加载中</div>`,
@@ -265,7 +265,7 @@ const AdoptionTable = {
         <span v-for="s in r.sources" :key="s.label" style="margin-right:14px">{{ s.label }}：{{ s.adopted }} / {{ s.rejected }}</span>
         <span v-for="s in r.confirm_only" :key="s.label" style="margin-right:14px">{{ s.label }}：{{ s.done }} / {{ s.offered }}</span></td></tr></template></tbody></table></div>
     <div class="tiny muted mt" v-if="a.idle.length">还没有记录的智能体：{{ a.idle.join('、') }}</div>
-    <div class="defs mt"><div v-for="(v, k) in a.definitions" :key="k">{{ k }}：{{ v }}</div></div></div>`,
+    <details class="defs mt"><summary class="small muted">口径说明</summary><div v-for="(v, k) in a.definitions" :key="k">{{ k }}：{{ v }}</div></details></div>`,
   data: () => ({ a: null }),
   async mounted() { try { this.a = (await GET("/api/metrics")).ai_adoption; } catch (e) { /* 成效页主体已提示 */ } },
   methods: {

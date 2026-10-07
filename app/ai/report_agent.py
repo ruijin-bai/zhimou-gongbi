@@ -84,7 +84,7 @@ def build_prompt(facts: dict) -> str:
     if facts.get("milestones"):
         L.append("关键节点预测（代码 名称 P6日期 预测日期 P80日期 按期概率%）：")
         for m in facts["milestones"]:
-            L.append(f"{m['code']} {m['name']} {m['p6_date']} {m['forecast']} {m['p80']} {g(m['prob_pct'])}")
+            L.append(f"{m['code']} {m['name']} {m['p6_date']} {m['forecast']} {m['p80']} {m.get('prob_text') or g(m['prob_pct'])}")
     o = facts.get("output") or {}
     if o.get("total") is not None:
         L.append(f"产值（{o.get('currency') or '本币'}）：系统统计{g(o.get('total'))}（内部产值统计，非计量认证；其中分包自报{g(o.get('self_total'))}、港湾核定{g(o.get('approved_total'))}）；记录实际{g(o.get('record_actual'))}；计划{g(o.get('planned'))}；"

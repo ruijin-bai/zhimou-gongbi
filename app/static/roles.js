@@ -42,10 +42,10 @@ const SafeHome = {
   <todo-mobile title="我的待办"></todo-mobile>
 
   <div class="sec-title mt2"><h2>今日重点作业巡查</h2><span class="tiny muted">按作业名称关键词提示</span></div>
-  <div class="card" v-if="d.focus.length"><div class="readrow" v-for="a in d.focus" :key="a.code">
+  <div class="card" v-if="d.focus.length"><div class="readrow" v-for="(a, i) in d.focus" :key="i + a.code">
     <div class="row wrap"><span :class="['chip', a.critical ? 'red' : '']">{{ a.critical ? '关键' : '一般' }}</span><b class="small">{{ a.name }}</b>
       <span class="chip orange" v-for="t in a.tags" :key="t">{{ t }}</span></div>
-    <div class="tiny muted">{{ a.code }} · {{ a.active ? '施工中' : '计划' }} {{ a.start }} ~ {{ a.finish }}</div></div></div>
+    <div class="tiny muted">{{ a.part }} · {{ a.active ? '施工中' : '计划' }} {{ a.start }} ~ {{ a.finish }}</div></div></div>
   <empty-state v-else compact reason="本单位负责范围内今天没有在施作业，作业开工后这里会出现巡查提示。"></empty-state>
 
   <div class="sec-title mt2"><h2>本单位人员</h2></div>

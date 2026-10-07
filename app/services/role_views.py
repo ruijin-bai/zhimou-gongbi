@@ -209,6 +209,51 @@ def risk_tags(name: str) -> list[str]:
     return seen[:3]
 
 
+PATROL_MAX = 5          # 今日重点作业巡查最多列几项
+PATROL_QUIET_DAYS = 14  # 计划完成日已过、P6 无实际完成：近这么多天没有任何日报进度，视为已停或已完，不列
+
+
+def _part(act: dict) -> str:
+    """部位：取 WBS 路径最末一级（如“路面工程 / K0-K2” → K0-K2）。"""
+    segs = [x.strip() for x in (act.get("wbs_path") or "").replace("／", "/").split("/") if x.strip()]
+    return segs[-1] if segs else ""
+
+
+def _log_stats(conn, project_id: int, since: str) -> tuple[dict[str, float], set[str]]:
+    """日志里的进度：各作业累计完成率最大值，及 since 之后有日报进度的作业（只计已提交/已审核、未作废的记录）。"""
+    rows = all_(conn, """SELECT lp.activity_code code, MAX(lp.pct) m, MAX(lp.log_date) last FROM log_progress lp JOIN logs l ON l.id=lp.log_id
+                         WHERE lp.project_id=? AND l.status IN ('submitted','approved') AND lp.voided_at IS NULL GROUP BY lp.activity_code""",
+                (project_id,))
+    return ({r["code"]: r["m"] for r in rows if r["m"] is not None}, {r["code"] for r in rows if (r["last"] or "") >= since})
+
+
+def patrol_focus(acts: list[dict], day: str, scope: str, logmax: dict[str, float], recent: set[str], limit: int = PATROL_MAX) -> list[dict]:
+    """安全员今日重点作业巡查：从 P6 当天窗口里挑真正在干的作业。
+    剔除：日志累计完成率已 ≥100%（P6 未更新实际完成）；计划完成日已过、P6 无实际完成且近 PATROL_QUIET_DAYS 天没有日报进度。
+    排序：近期有日报进度 → P6 已开工 → 计划覆盖今天 → 即将开工，同档关键线路优先。只给名称与部位，不显示作业编码。"""
+    target = date.fromisoformat(day)
+    rows = []
+    for a in p6.window_activities(acts, day, scope, limit=max(len(acts), 1)):
+        code = a["code"]
+        if a.get("is_milestone") or (logmax.get(code) or 0) >= 100:
+            continue
+        ef = date.fromisoformat(a["early_finish"][:10]) if a.get("early_finish") else None
+        es = date.fromisoformat(a["early_start"][:10]) if a.get("early_start") else None
+        stale = bool(ef and ef < target and code not in recent)
+        if stale and not a.get("act_start"):
+            continue   # 计划早该完成、P6 没开工记录、近期也无日报：不是在干的作业
+        # P6 已开工但久无日报（可能正延误、只是没做周确认）：不剔除，排在最后
+        rank = 4 if stale else 0 if code in recent else 1 if a.get("act_start") else 2 if es and es <= target else 3
+        rows.append((rank, 0 if a.get("is_critical") else 1, a.get("early_start") or "9999", a))
+    rows.sort(key=lambda r: r[:3])
+    out, seen = [], set()
+    for _, _, _, a in rows[:limit]:
+        part = _part(a)
+        out.append({"code": a["code"], "part": part or "—", "name": a["name"], "critical": bool(a.get("is_critical")), "tags": risk_tags(a["name"]),
+                    "start": a.get("early_start"), "finish": a.get("early_finish"), "active": bool(a.get("act_start")) or a["code"] in recent})
+    return out
+
+
 def safety_home(conn, user: dict) -> dict:
     pid, today = user["project_id"], date.today()
     iso = today.isoformat()
@@ -228,9 +273,8 @@ def safety_home(conn, user: dict) -> dict:
     if imp:
         members = [m for m in _members(conn, pid) if m["id"] in ids]
         scopes = ",".join(m["wbs_scope"] for m in members if m["wbs_scope"])
-        for a in p6.window_activities(p6.current_activities(conn, pid), iso, scopes, limit=10):
-            focus.append({"code": a["code"], "name": a["name"], "critical": bool(a["is_critical"]), "tags": risk_tags(a["name"]),
-                          "start": a["early_start"], "finish": a["early_finish"], "active": bool(a["act_start"])})
+        logmax, recent = _log_stats(conn, pid, (today - timedelta(days=PATROL_QUIET_DAYS)).isoformat())
+        focus = patrol_focus(p6.current_activities(conn, pid), iso, scopes, logmax, recent)
     return {"company": company_label(user.get("company")), "today": iso,
             "counts": {"pending": sum(1 for f in active if f["status"] in ("open", "rejected")), "rectifying": sum(1 for f in active if f["status"] == "rectifying"),
                        "overdue": sum(1 for f in due if f["overdue"]), "high": sum(1 for f in active if f["level"] == "high"),

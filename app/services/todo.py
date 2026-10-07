@@ -201,7 +201,7 @@ def src_safety_board(c: Ctx) -> list[dict]:
 def _alert_quick(c: Ctx, a_id: int) -> list[dict]:
     if not R.can(c.role, "progress_ops"):
         return []
-    return [{"label": "采纳预警", "primary": True, "api": {"method": "POST", "url": f"/api/alerts/{a_id}/feedback", "body": {"status": "confirmed", "note": ""}}, "done": "已采纳"},
+    return [{"label": "确认属实", "primary": True, "api": {"method": "POST", "url": f"/api/alerts/{a_id}/feedback", "body": {"status": "confirmed", "note": ""}}, "done": "已确认属实"},
             {"label": "误报", "api": {"method": "POST", "url": f"/api/alerts/{a_id}/feedback", "body": {"status": "false_alarm"}},
              "prompt": {"text": "误报原因：", "field": "note", "required": True}, "done": "已标记误报"}]
 
@@ -334,9 +334,15 @@ def src_gate(c: Ctx) -> list[dict]:
         dd = i["days_to_start"]
         when = "未排期" if dd is None else "今日开工" if dd == 0 else f"{dd} 天后开工" if dd > 0 else f"应开未开 {-dd} 天"
         due = (c.today + timedelta(days=dd)).isoformat() if dd is not None else None
-        gap = f"还缺：{i['first_gap']}" + (f" 等 {i['gap_n']} 项" if i["gap_n"] > 1 else "") if i["first_gap"] else "开工条件未齐"
-        out.append(item("gate", i["code"], "progress", f"{i['code']} {i['name']}" + ("（关键线路）" if i["is_critical"] else ""), f"{when}；{gap}", i["verdict_name"],
-                        tone="red" if i["verdict"] == "blocked" else "orange", due=due, overdue=bool(dd is not None and dd < 0), label="看放行条件", route=f"gate?open={i['code']}"))
+        # 与放行清单页同一口径：只有受阻/系统核到确实缺才算“缺”，待落实写“待现场确认”（待落实不等于未做）
+        gap = gate_svc.gap_text(i.get("short_labels") or [], i.get("short_n", 0), i.get("unknown_n", 0)) or "开工条件未齐"
+        # 非关键线路且总浮时充足的作业，晚开一两天不进“超期/高风险”
+        risky = gate_svc.late_is_risky(dd, bool(i["is_critical"]), i.get("total_float_d"))
+        blocked = i["verdict"] == "blocked"
+        status = "受阻" if blocked else "应开未开" if dd is not None and dd < 0 else "临近缺项" if i.get("short_n") else "待现场确认"
+        out.append(item("gate", i["code"], "progress", f"{i['code']} {i['name']}" + ("（关键线路）" if i["is_critical"] else ""), f"{when}；{gap}", status,
+                        tone="red" if blocked else "orange" if (risky or i.get("short_n")) else "blue", due=due, overdue=risky,
+                        label="看放行条件", route=f"gate?open={i['code']}"))
     if d["count"] > len(out):
         out.append(item("gate_more", "more", "progress", f"另有 {d['count'] - len(out)} 项作业开工条件未齐", "按紧迫度列出前几项", "更多", tone="gray", label="查看全部", route="gate"))
     return out
@@ -495,7 +501,7 @@ def _count(conn, sql: str, params=()) -> int:
 def _overview(c: Ctx, items: list[dict], urgent: int) -> list[dict]:
     q = lambda label, value, **kw: {"label": label, "value": value, **kw}  # noqa: E731
     pending = q("待处理", len(items), filter="all", tone="orange" if items else "")
-    attn = q("需关注", urgent, filter="urgent", tone="red" if urgent else "", sub="已超期或高风险")
+    attn = q("超期/高风险", urgent, filter="urgent", tone="red" if urgent else "")
     conn, pid, iso = c.conn, c.pid, c.iso
     ws = _week_start(c.today)
     if c.role == "tech":
@@ -549,7 +555,8 @@ def _attention(c: Ctx) -> dict:
             if a:
                 route = f"alert?id={a['id']}"
         out.append({"level": i.get("level"), "area": i["area"], "title": i.get("title"), "detail": i.get("detail"), "action": i.get("action"), "locate": route})
-    return {"enabled": True, "items": out, "missing": False, "headline": b.get("headline") if brief_svc.scope_ok(b.get("headline") or "") else None, "at": b.get("created_at")}
+    return {"enabled": True, "items": out, "missing": False, "headline": b.get("headline") if brief_svc.scope_ok(b.get("headline") or "") else None, "at": b.get("created_at"),
+            "basis": b.get("basis")}
 
 
 def _did(c: Ctx) -> list[dict]:

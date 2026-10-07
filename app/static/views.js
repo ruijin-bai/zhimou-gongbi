@@ -309,7 +309,7 @@ const AlertCard = {
   <div class="small mt muted" v-if="a.feedback_note">反馈：{{ a.feedback_note }}</div>
   <div class="row wrap mt" v-if="can('progress_ops')">
     <button class="btn sm" :disabled="busy" @click="explain">{{ busy ? '分析中…' : (a.explanation ? '重新分析' : '分析原因') }}</button>
-    <template v-if="a.status === 'open'"><button class="btn sm primary" @click="fb('confirmed')">确认</button>
+    <template v-if="a.status === 'open'"><button class="btn sm primary" @click="fb('confirmed')">确认属实</button>
       <button class="btn sm" @click="fb('false_alarm')">误报</button><button class="btn sm" @click="fb('closed')">处置关闭</button></template>
   </div></div>`,
   data: () => ({ busy: false, ALERT_STATUS }),
@@ -628,9 +628,9 @@ const Metrics = {
       <table class="t mt"><tbody><tr v-for="(x, i) in m.baselines" :key="i"><td>{{ kinds[x.kind.replace('baseline.', '')] }}</td><td>{{ x.minutes }} 分</td><td class="small">{{ x.who }} {{ x.note }}</td><td class="tiny muted">{{ fmtDT(x.at) }}</td></tr></tbody></table></div>
   </div>
   <div class="card mt"><h2>大模型调用</h2><table class="t"><thead><tr><th>用途</th><th>模型来源</th><th class="right">次数</th><th class="right">成功</th><th class="right">平均耗时</th></tr></thead>
-    <tbody><tr v-for="r in m.ai_runs" :key="r.kind + r.provider"><td>{{ kindName[r.kind] || r.kind }}</td><td>{{ r.provider === 'jiaorong' ? '交融' : '模拟' }}</td><td class="right">{{ r.n }}</td><td class="right">{{ r.ok }}</td><td class="right">{{ r.avg_latency_s }}s</td></tr></tbody></table>
+    <tbody><tr v-for="r in m.ai_runs" :key="r.kind + r.provider"><td><span :title="r.label ? null : '内部调用类型，尚无中文名'">{{ r.label || r.kind }}</span></td><td>{{ r.provider === 'jiaorong' ? '交融' : '模拟' }}</td><td class="right">{{ r.n }}</td><td class="right">{{ r.ok }}</td><td class="right">{{ r.avg_latency_s }}s</td></tr></tbody></table>
     <div class="small mt">活跃用户 {{ m.usage.active_users }} 人 · 现场照片 {{ m.usage.photos }} 张</div></div>
-  <div class="card mt defs"><b>数据口径</b><div v-for="(v, k) in m.definitions" :key="k">{{ k }}：{{ v }}</div></div></div>`,
+  <details class="card mt defs"><summary><b>口径说明</b></summary><div v-for="(v, k) in m.definitions" :key="k">{{ k }}：{{ v }}</div></details></div>`,
   data: () => ({ m: null, bt: [], busy: false, b: { kind: "report_week", minutes: null, who: "", note: "" },
     kinds: { report_week: "手工编周报", report_month: "手工编月报", log_collect: "收集汇总日志", p6_update: "手工更新P6进度" },
     kindName: { "log.draft": "日志生成", "alert.explain": "预警分析", "report.week": "周报", "report.month": "月报", "qa.plan": "问答规划", "qa.answer": "问答回答", "ai.test": "连通测试" } }),

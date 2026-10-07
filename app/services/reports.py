@@ -104,7 +104,7 @@ def build_facts(conn, project_id: int, start: str, end: str) -> dict:
                           AND l.status IN ('submitted','approved') AND l.log_date BETWEEN ? AND ?""", (project_id, start, end))["n"]
     from . import output as output_svc, schedule
     fc = schedule.latest_forecast(conn, project_id)
-    milestones = [{**m, "prob_pct": round(m["on_time_prob"] * 100) if m["on_time_prob"] is not None else None} for m in (fc or {}).get("milestones", [])][:12]
+    milestones = [{**m, "prob_pct": round(m["on_time_prob"] * 100) if m["on_time_prob"] is not None else None} for m in schedule.with_prob_text(dict(fc or {})).get("milestones", [])][:12]
     out = output_svc.compute(conn, project_id, start, end)
     rec = one(conn, "SELECT SUM(actual) a, SUM(planned) p FROM output_records WHERE project_id=? AND period_start BETWEEN ? AND ?", (project_id, start, end))
     out_facts = {**out, "record_actual": rec["a"], "planned": rec["p"]} if (out["by_activity"] or rec["a"] is not None) else {"total": None}
@@ -231,7 +231,7 @@ def table_rows(facts: dict, name: str, split: bool = True) -> tuple[list[str], l
                   g(x["end_pct"]), g(x["plan_pct"]), g(x["gap"])] for x in facts["progress"]])
     if name == "milestones":
         return (["节点", "P6日期", "预测", "P80", "按期概率"],
-                [[f"{m['code']} {m['name']}", m["p6_date"], m["forecast"], m["p80"], f"{m['prob_pct']}%" if m["prob_pct"] is not None else "—"] for m in facts.get("milestones", [])])
+                [[f"{m['code']} {m['name']}", m["p6_date"], m["forecast"], m["p80"], m.get("prob_label") or (f"{m['prob_pct']}%" if m["prob_pct"] is not None else "—")] for m in facts.get("milestones", [])])
     if name == "output":
         o = facts.get("output") or {}
         return (["作业", "清单", "工程量（合计）", "分包自报 / 港湾核定", "内部产值统计（非计量认证）", "其中自报 / 核定"],

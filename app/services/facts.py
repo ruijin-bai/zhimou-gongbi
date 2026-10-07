@@ -69,7 +69,7 @@ def activity_facts(conn, project_id: int, code: str, ctx: dict | None = None) ->
     for m in (primary or {}).get("milestones", []):
         fm = ctx["ms"].get(m["code"])
         ms.append({"code": m["code"], "name": m.get("name"), "p6_date": (fm or {}).get("p6_date") or m.get("planned"),
-                   "forecast": (fm or {}).get("forecast"), "on_time_prob": (fm or {}).get("on_time_prob") if fm else None})
+                   "forecast": (fm or {}).get("forecast"), "p50": (fm or {}).get("p50"), "on_time_prob": (fm or {}).get("on_time_prob") if fm else None})
     today = date.today().isoformat()
     pct_log, pct_p6 = st.get("pct"), act.get("phys_pct")
     return {
@@ -98,7 +98,7 @@ def project_facts(conn, project_id: int, ctx: dict | None = None, limit: int = 5
     fc = ctx["forecast"] or {}
     return {"kind": "project", "p6_data_date": ctx["imp"]["data_date"] if ctx["imp"] else None,
             "alerts": {k: cnt.get(k, 0) for k in ("red", "orange", "yellow")}, "lag_alerts": lag,
-            "milestones": [{"code": m["code"], "name": m["name"], "p6_date": m["p6_date"], "forecast": m["forecast"], "p80": m.get("p80"),
+            "milestones": [{"code": m["code"], "name": m["name"], "p6_date": m["p6_date"], "forecast": m["forecast"], "p50": m.get("p50"), "p80": m.get("p80"),
                             "on_time_prob": m["on_time_prob"]} for m in fc.get("milestones", [])[:6]],
             "iterations": fc.get("iterations"), "project_finish": fc.get("project_finish"), "forecast_at": fc.get("created_at")}
 
@@ -106,11 +106,12 @@ def project_facts(conn, project_id: int, ctx: dict | None = None, limit: int = 5
 # ============================================================================ 渲染成提示词
 
 def _prob(m: dict, iterations) -> str:
+    """按期概率用 schedule.prob_text 的统一文字：0 次按期写“<1%（N 次模拟无一次按期），预计推迟 N 天（P50）”，不写“0%”。"""
     p = m.get("on_time_prob")
     if p is None:
         return "按期概率未知（缺少 P6 计划日期）"
-    s = f"按期概率 {round(p * 100)}%"
-    return s + (f"（{iterations} 次模拟中无一次按期）" if p == 0 and iterations else f"（基于 {iterations} 次模拟的估计）" if iterations else "")
+    s = "按期概率 " + schedule.prob_text(p, iterations, schedule.p50_delay(m))
+    return s + (f"（基于 {iterations} 次模拟的估计）" if iterations and 1 <= round(p * 100) <= 99 else "")
 
 
 def alert_line(f: dict) -> str:
@@ -175,6 +176,8 @@ LAG_RE = re.compile(r"(?:滞后|落后|拖后)(?:了|约|大约|近|达|已|累�
 OVER_RE = re.compile(r"超出(?:总)?浮时\s*" + _NUM + r"\s*(?:个)?(?:天|日)")
 FLOAT_RE = re.compile(r"(?:总浮时|浮时)(?:仅|只有|为|约|是|还剩|剩|剩余)?\s*[-−]?" + _NUM + r"\s*(?:个)?(?:天|日)")
 PCT_RE = re.compile(_NUM + r"\s*%")
+# 按期概率写成“0%”“100%”：模拟估计不得写成确定结论，应写“<1%”“>99%”（见 schedule.prob_text）
+PROB_EXTREME_RE = re.compile(r"按期(?:概率|可能性|把握)?[^0-9<>＜＞，。；,;\n]{0,8}(?<![\d.])(0|100)(?:\.0+)?\s*%")
 SYNC_RE = re.compile(r"P6.{0,12}(?:没更新|未更新|还没更新|尚未更新|待同步|没同步|未同步)|记得同步|同步一下|同步(?:到)?\s*P6|更新(?:一下)?\s*P6")
 
 
@@ -204,8 +207,11 @@ def check_text(text: str, facts: list[dict], extra: str = "", strict_pct: bool =
     pcts = {f[k] for f in acts for k in ("planned_pct", "completion_pct", "pct_log", "pct_p6") if f.get(k) is not None}
     for f in fl:
         for m in (f.get("milestones") or []):
-            if m.get("on_time_prob") is not None:
+            if m.get("on_time_prob") is not None and 1 <= round(m["on_time_prob"] * 100) <= 99:
                 pcts.add(round(m["on_time_prob"] * 100))
+            d = schedule.p50_delay(m)   # 里程碑 P50 推迟天数：写成“滞后/落后 N 天”也认
+            if d is not None and d > 0:
+                lag.add(float(d))
     pcts |= {float(x) for x in PCT_RE.findall(extra)}
     pcts |= {float(x) for f in fl for x in PCT_RE.findall(render_project(f) if f.get("kind") == "project" else render(f))}
     # 1 有未关闭预警/滞后事实时，不得出现“按计划”类结论
@@ -229,6 +235,8 @@ def check_text(text: str, facts: list[dict], extra: str = "", strict_pct: bool =
         v = float(m.group(1))
         if not _close(v, pcts) and not _close(round(v), pcts):
             problems.append(f"百分比 {m.group(1)}% 不在底稿内")
+    for m in PROB_EXTREME_RE.finditer(text):
+        problems.append(f"按期概率写作 {m.group(1)}%，模拟估计应写“<1%”或“>99%”（照抄事实底稿）")
     # 4 P6 同步提醒必须有底稿标注
     if SYNC_RE.search(text) and not any(f.get("p6_sync_due") for f in acts):
         problems.append("出现“P6 未更新/同步”提醒，但底稿没有待同步标注（同一作业在一个 P6 数据日期内只提醒一次）")

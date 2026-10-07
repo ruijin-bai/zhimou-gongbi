@@ -59,6 +59,7 @@ NOTICE = "条件为通用模板，以项目方案和监理要求为准。“待�
 DAYS_OPTIONS = (7, 14, 21)
 LOOKBACK = 7          # 计划开始已过、但还没开工的作业也要看（应开未开）
 NEAR_DAYS = 3         # 距计划开始不超过这个天数仍有未具备项 = 临近缺项
+FLOAT_SLACK_D = 7     # 非关键作业总浮时不少于这个天数：晚开几天不算超期/高风险（晚开天数吃掉浮时的除外）
 AI_BATCH = 10
 MAX_CUSTOM = 12
 MAX_ROWS = 200
@@ -69,7 +70,7 @@ TECH_STATES = ("ready", "blocked", "pending")
 ALL_STATES = ("ready", "na", "blocked", "pending")
 
 CAT_NAME = {"general": "通用", "concrete": "混凝土浇筑", "rebar_form": "钢筋/模板", "pile": "桩基", "earth": "土方/基坑",
-            "lifting": "吊装/起重", "marine": "水上/沉箱/预制安装", "custom": "自定义"}
+            "pave": "路面结构层", "lifting": "吊装/起重", "marine": "水上/沉箱/预制安装", "custom": "自定义"}
 CLASSIFY_CATS = tuple(k for k in CAT_NAME if k != "custom")
 VERDICT_NAME = {"ready": "可开工", "gap": "有缺项", "near": "临近缺项", "blocked": "受阻"}
 EFF_NAME = {"ready": "已具备", "na": "不适用", "blocked": "受阻", "missing": "缺项", "unknown": "待落实"}
@@ -119,6 +120,15 @@ SPECIFIC = {
         _c("dewater", "降排水措施到位"),
         _c("underground", "地下管线、障碍物已核查"),
     ],
+    # 路面结构层（水稳/级配碎石底基层、基层，沥青面层等）。前道工序完成、材料复试、质控点由通用项自动核验，
+    # 以下各项系统核不到，一律“待落实”，由现场确认
+    "pave": [
+        _c("pave_base", "下承层已验收（压实度、弯沉、高程、平整度）"),
+        _c("pave_mix", "配合比已批，原材料检验合格（集料级配、水泥剂量或沥青指标）"),
+        _c("pave_trial", "试验段已完成并确定施工参数（松铺系数、碾压遍数）"),
+        _c("pave_equip", "摊铺、碾压设备已就位并调试"),
+        _c("pave_weather", "天气、气温满足摊铺碾压（雨天不施工，水稳控制延迟时间）"),
+    ],
     "lifting": [
         _c("lift_scheme", "吊装方案已批（吊点、站位、警戒）"),
         _c("crane_cert", "起重设备检定验收合格，司机司索持证"),
@@ -138,6 +148,8 @@ RULES: list[tuple[str, tuple[str, ...]]] = [
     ("marine", ("沉箱", "水上", "水下", "海上", "潮", "船", "出运", "预制安装", "抛石")),
     ("lifting", ("吊装", "起重", "架设", "吊运", "龙门吊", "塔吊", "履带吊", "汽车吊", "吊梁")),
     ("pile", ("桩", "成孔", "钻孔", "旋挖", "护筒", "钢筋笼")),
+    # 路面结构层排在混凝土、土方之前：“水泥稳定碎石基层”“沥青混凝土面层”不能落到混凝土浇筑或土方/基坑
+    ("pave", ("水稳", "水泥稳定", "稳定碎石", "稳定土", "级配碎石", "沥青", "底基层", "基层", "面层", "路面", "透层", "粘层", "封层")),
     ("concrete", ("混凝土", "砼", "浇筑", "浇注", "现浇")),
     ("rebar_form", ("钢筋", "模板", "支模", "拆模", "支架", "脚手", "绑扎")),
     ("earth", ("土方", "开挖", "基坑", "基槽", "挖方", "填方", "填筑", "回填", "路基", "降水", "边坡", "支护", "换填", "清表", "碾压", "地基处理")),
@@ -153,11 +165,21 @@ def defs_for(cat: str) -> list[dict]:
     return out
 
 
+PAVE_STRONG = ("水稳", "水泥稳定", "稳定碎石", "稳定土", "级配碎石", "沥青", "透层", "粘层", "封层")   # 明确的路面结构层材料/工序
+PAVE_WIDE = ("底基层", "基层", "面层", "路面")                                                       # 宽词：可能是混凝土面层/路面
+
+
 def rule_classify(name: str, wbs_path: str = "") -> str | None:
-    for text in (name or "", wbs_path or ""):
+    for i, text in enumerate((name or "", wbs_path or "")):
         for cat, kws in RULES:
-            if any(k in text for k in kws):
-                return cat
+            hit = [k for k in kws if k in text]
+            if not hit:
+                continue
+            if cat == "pave" and not any(k in text for k in PAVE_STRONG):
+                # 只有宽词：名称里是混凝土（码头/堆场面层、水泥混凝土路面）仍归混凝土；WBS 路径不靠宽词归路面
+                if i == 1 or any(k in text for k in ("混凝土", "砼", "浇筑", "浇注", "现浇")):
+                    continue
+            return cat
     return None
 
 
@@ -168,7 +190,7 @@ AI_COOLDOWN = 600
 
 CLASSIFY_SYSTEM = ("你是土建施工的工程师。请为每个施工作业在固定类别里选且只选一个，用于生成开工条件清单。\n"
                    "类别：general=通用/其它；concrete=混凝土浇筑与现浇结构；rebar_form=钢筋与模板；pile=桩基；"
-                   "earth=土方、基坑、路基；lifting=吊装、起重、架设；marine=水上、沉箱、预制安装。\n"
+                   "earth=土方、基坑、路基；pave=路面结构层（水稳、级配碎石底基层/基层、沥青面层）；lifting=吊装、起重、架设；marine=水上、沉箱、预制安装。\n"
                    "拿不准就选 general。只输出JSON：{\"items\":[{\"code\":\"作业代码\",\"category\":\"类别\"}]}")
 
 
@@ -387,7 +409,8 @@ def chk_conceal(ctx: Ctx, act: dict, kind: str) -> dict:
 
 _MAT_KW = {"concrete": ("水泥", "砂", "石", "骨料", "外加剂", "粉煤灰", "矿粉", "混凝土", "钢筋", "钢材"),
            "rebar_form": ("钢筋", "钢材", "焊", "套筒", "连接", "模板", "木"),
-           "pile": ("钢筋", "钢材", "混凝土", "水泥", "砂", "石", "外加剂", "泥浆", "护筒")}
+           "pile": ("钢筋", "钢材", "混凝土", "水泥", "砂", "石", "外加剂", "泥浆", "护筒"),
+           "pave": ("水泥", "碎石", "石", "砂", "沥青", "矿粉", "石灰", "粉煤灰")}
 
 
 # 材料Agent（tickets）的批次类别代码 → 中文，供与作业名称/材料关键词匹配
@@ -511,8 +534,29 @@ def summary(conds: list[dict], days: int | None) -> dict:
     v = verdict_of(conds, days)
     return {"verdict": v, "verdict_name": VERDICT_NAME[v], "total": len(conds), "na_n": n("na"), "need_n": len(conds) - n("na"),
             "done_n": n("ready"), "gap_n": len(gaps), "missing_n": n("missing"), "unknown_n": n("unknown"), "blocked_n": n("blocked"),
+            "short_n": n("missing", "blocked"), "short_labels": [c["label"] for c in gaps if c["effective"] in ("blocked", "missing")][:3],
             "top_gaps": [{"key": c["key"], "label": c["label"], "effective": c["effective"], "effective_name": c["effective_name"],
                           "owner": c["owner"]["name"] if c["owner"] else None} for c in gaps[:3]]}
+
+
+def gap_text(short_labels: list[str], short_n: int, unknown_n: int) -> str:
+    """待办与消息的统一口径：只把真缺项（受阻 + 系统核到确实缺）算作“缺”，待落实另写“待现场确认”（待落实不等于未做）。"""
+    parts = []
+    if short_n:
+        shown = list(short_labels[:2])
+        parts.append(f"缺 {short_n} 项：" + "、".join(shown) + ("等" if short_n > len(shown) else ""))
+    if unknown_n:
+        parts.append(f"另 {unknown_n} 项待现场确认" if parts else f"{unknown_n} 项待现场确认")
+    return "；".join(parts)
+
+
+def late_is_risky(days_to_start: int | None, is_critical: bool, total_float_d: float | None) -> bool:
+    """应开未开是否算超期/高风险：关键线路、浮时未知、浮时不足 FLOAT_SLACK_D 天、或晚开天数已吃掉浮时，才算。"""
+    if days_to_start is None or days_to_start >= 0:
+        return False
+    if is_critical or total_float_d is None:
+        return True
+    return total_float_d < FLOAT_SLACK_D or -days_to_start >= total_float_d
 
 
 def _act_block(ctx: Ctx, act: dict, cat: dict) -> tuple[dict, list[dict]]:
@@ -616,7 +660,8 @@ def digest(conn, user: dict, today: date | None = None) -> dict:
     hot = [r for r in data["items"] if r["verdict"] in ("near", "blocked")]
     return {"count": len(hot), "blocked": sum(1 for r in hot if r["verdict"] == "blocked"), "has_plan": data["has_plan"],
             "items": [{"code": r["code"], "name": r["name"], "days_to_start": r["days_to_start"], "verdict": r["verdict"],
-                       "verdict_name": r["verdict_name"], "gap_n": r["gap_n"], "is_critical": r["is_critical"],
+                       "verdict_name": r["verdict_name"], "gap_n": r["gap_n"], "is_critical": r["is_critical"], "total_float_d": r["total_float_d"],
+                       "short_n": r["short_n"], "unknown_n": r["unknown_n"], "blocked_n": r["blocked_n"], "short_labels": r["short_labels"],
                        "first_gap": r["top_gaps"][0]["label"] if r["top_gaps"] else None} for r in hot[:5]]}
 
 
@@ -753,6 +798,7 @@ def notify_due(conn, project_id: int, today: date | None = None, within: int = N
     for a in win:
         head, conds = _act_block(ctx, a, cats[a["code"]])
         gaps = [c for c in conds if c["effective"] not in ("ready", "na")]
+        gaps.sort(key=lambda c: {"blocked": 0, "missing": 1}.get(c["effective"], 2))       # 真缺项排前，待落实在后
         if not gaps:
             continue
         hit += 1
@@ -770,10 +816,12 @@ def notify_due(conn, project_id: int, today: date | None = None, within: int = N
                 dup += 1
                 continue
             labels = "；".join(f"{c['label']}（{c['effective_name']}）" for c in cs[:5]) + (f" 等 {len(cs)} 项" if len(cs) > 5 else "")
+            short = [c for c in cs if c["effective"] in ("blocked", "missing")]
+            gtxt = gap_text([c["label"] for c in short], len(short), len(cs) - len(short))
             with tx(conn):
                 insert(conn, "notifications", {
                     "project_id": project_id, "user_id": uid, "alert_id": None,
-                    "title": f"放行预警：{a['code']} {a['name']} {when}，还有 {len(cs)} 项未具备",
+                    "title": f"放行预警：{a['code']} {a['name']} {when}，{gtxt}",
                     "body": f"{labels}。请在“放行清单”里落实或说明。条件为通用模板，以项目方案和监理要求为准。",
                     "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso()})
                 event(conn, "gate.notify", project_id=project_id, user_id=uid, data={"k": key})

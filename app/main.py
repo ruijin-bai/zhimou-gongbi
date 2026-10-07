@@ -1386,14 +1386,11 @@ def organize_now(body: OrganizeIn, user=Depends(current_user), conn=Depends(db))
 @app.get("/api/agents")
 def agents(user=Depends(viewer), conn=Depends(db)):
     pid = user["project_id"]
-    runs = all_(conn, "SELECT kind, COUNT(*) n, SUM(ok) ok, AVG(latency_ms) lat, MAX(created_at) last FROM ai_runs WHERE project_id=? GROUP BY kind", (pid,))
-    by_agent: dict[str, dict] = {}
-    for r in runs:
-        a = by_agent.setdefault(KIND_TO_AGENT.get(r["kind"], "other"), {"runs": 0, "ok": 0, "lat_sum": 0.0, "last": None})
-        a["runs"] += r["n"]
-        a["ok"] += r["ok"] or 0
-        a["lat_sum"] += (r["lat"] or 0) * r["n"]
-        a["last"] = max(a["last"] or "", r["last"] or "")
+    # 调用统计与“应用成效”页同一函数同一口径（ai_trace.call_stats）；完整统计表只在应用成效页，卡片只给“近 7 天 N 次”
+    by_agent = ai_trace.call_stats(conn, pid)
+    week = ai_trace.call_stats(conn, pid, since=ai_trace.since_days(7))
+    proj = one(conn, "SELECT config_json FROM projects WHERE id=?", (pid,))
+    simulation = bool((loads(proj["config_json"], {}) or {}).get("simulation")) if proj else False
     fstats = find_svc.stats(conn, pid)
     fb = ai_trace.feedback_summary(conn, pid)
     pm = user["role"] in roles_mod.PM_SCOPE  # 项目经理：只列进度、质量、安全相关的 Agent，不出现日志、产值的渗透率
@@ -1401,12 +1398,12 @@ def agents(user=Depends(viewer), conn=Depends(db)):
     for ag in AGENTS:
         if pm and ag["key"] not in roles_mod.PM_AGENTS:
             continue
-        s = by_agent.get(ag["key"], {"runs": 0, "ok": 0, "lat_sum": 0, "last": None})
+        s = by_agent.get(ag["key"], {"calls": 0, "ok": 0, "last": None})
         f = fstats.get(ag["key"], {})
         decided = (f.get("resolved", 0) + f.get("dismissed", 0))
         if pm:  # 卡片说明里也不出现产值（问工笔对项目经理只查日志、预警、计划）
             ag = {**ag, **{k: re.sub(r"[、，,]?产值(记录|统计|分析)?", "", ag.get(k) or "") for k in ("duty", "inputs", "outputs")}}
-        out.append({**ag, "runs": s["runs"], "ok": s["ok"], "avg_latency_s": round(s["lat_sum"] / s["runs"] / 1000, 1) if s["runs"] else None,
+        out.append({**ag, "runs": s["calls"], "ok": s["ok"], "runs_7d": week.get(ag["key"], {}).get("calls", 0),
                     "last": s["last"], "findings": f, "dismiss_rate": round(f.get("dismissed", 0) / decided, 3) if decided else None,
                     "feedback": fb.get(ag["key"])})
     # AI 渗透率：业务记录中由 AI 起草/预审/发现/分析的比例（口径随数据返回）
@@ -1415,13 +1412,19 @@ def agents(user=Depends(viewer), conn=Depends(db)):
     q3 = one(conn, "SELECT COUNT(*) n, SUM(explanation_json IS NOT NULL) ai FROM alerts WHERE project_id=? AND rule<>'stale' AND level IN ('red','orange')", (pid,))
     q4 = one(conn, "SELECT COUNT(*) n, SUM(ai_run_id IS NOT NULL) ai FROM reports WHERE project_id=?", (pid,))
     q5 = one(conn, "SELECT COUNT(*) n, SUM(ai_run_id IS NOT NULL) ai FROM boq_map WHERE project_id=?", (pid,))
-    ratio = lambda r: {"n": r["n"] or 0, "ai": r["ai"] or 0, "rate": round((r["ai"] or 0) / r["n"], 3) if r["n"] else None}  # noqa: E731
-    pen = {"日志由AI起草": ratio(q1), "日志经AI预审": {"n": q1["n"] or 0, "ai": q1["dq"] or 0, "rate": round((q1["dq"] or 0) / q1["n"], 3) if q1["n"] else None},
-           "安全隐患由AI发现": ratio(q2), "红橙预警经AI分析": ratio(q3), "报表由AI起草": ratio(q4), "产值映射由AI建议": ratio(q5)}
+    def ratio(n, ai):  # 仿真项目不计、n=0 暂无样本：都不给比例（界面显示“—”并写明原因），不补零
+        n, ai = n or 0, ai or 0
+        note = "仿真项目不计" if simulation else ("暂无样本" if not n else None)
+        return {"n": n, "ai": ai, "rate": None if note else round(ai / n, 3), "note": note}
+
+    pen = {"日志由AI起草": ratio(q1["n"], q1["ai"]), "日志经AI预审": ratio(q1["n"], q1["dq"]),
+           "安全隐患由AI发现": ratio(q2["n"], q2["ai"]), "红橙预警经AI分析": ratio(q3["n"], q3["ai"]),
+           "报表由AI起草": ratio(q4["n"], q4["ai"]), "产值映射由AI建议": ratio(q5["n"], q5["ai"])}
     if pm:
         pen = {k: v for k, v in pen.items() if "日志" not in k and "产值" not in k}
-    return {"agents": out, "penetration": pen,
-            "definition": "AI渗透率=该类业务记录中由Agent起草、预审、发现或分析的数量÷该类记录总数；最终确认均由人完成"}
+    return {"agents": out, "penetration": pen, "simulation": simulation,
+            "definition": "AI渗透率=该类业务记录中由Agent起草、预审、发现或分析的数量÷该类记录总数；最终确认均由人完成。"
+                          "仿真项目不计渗透率，某类记录为 0 条时显示“—”（暂无样本）"}
 
 
 class ProjectSwitchIn(BaseModel):

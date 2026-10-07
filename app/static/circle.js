@@ -13,6 +13,28 @@ function ago(iso) {
   return `${Math.floor(s / u[0])}${u[1]}前`;
 }
 
+// 分包岗位看 Agent 点评、依据、接力时不显示作业编码（如 RD220），只显示作业名。
+// 编码→名称取自本页已加载的“作业”依据（依据文字以“编码 名称，…”开头、标签就是编码）；对不上名称的编码原样保留，不猜。
+function actLearn(map, label, text) {
+  const isCode = (x) => /^[A-Z]{1,4}\d{2,6}$/.test(x);
+  if (!label || !text || !isCode(label) || !text.startsWith(label + " ")) return map;
+  const name = text.slice(label.length + 1).split(/[，,。；;：:（(]/)[0].trim();
+  if (name && !isCode(name)) map[label] = name;
+  return map;
+}
+function actName(s, map) {
+  if (!s) return s;
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const [code, name] of Object.entries(map || {})) {
+    const c = esc(code), n = esc(name);
+    s = s.replace(new RegExp(`\\b${c}\\b\\s*(?=${n})`, "g"), "")
+      .replace(new RegExp(`(${n})\\s*[（(]${c}[）)]`, "g"), "$1")
+      .replace(new RegExp(`\\b${c}\\b`, "g"), name);
+  }
+  // 名称后括注的编码（“基槽开挖（A1020）”）去掉括注；日志/照片/问答引用（L12、D2、P1、F1）不动
+  return s.replace(/[（(](?![LDPF]\d)[A-Z]{1,4}\d{2,6}[）)]/g, "");
+}
+
 const CircleFeed = {
   template: `<div class="circle"><page-head page="circle"><template #meta><template v-if="d">{{ d.scope }}</template></template><template #actions><div class="seg"><button v-for="v in views" :key="v[0]" :class="{on: view === v[0]}" @click="setView(v[0])">{{ v[1] }}</button></div>
       <button class="btn sm" v-if="social && canWrite" @click="openDm()"><ic n="message"></ic> 私信<span class="badge-dot" v-if="dmUnread">{{ dmUnread }}</span></button>
@@ -29,7 +51,7 @@ const CircleFeed = {
       <div class="grow"><div><b>{{ p.author.name }}</b> <span :class="['chip', p.author.agent ? 'ag-chip' : 'blue']">{{ p.tag }}</span> <span class="chip blue pick-chip" v-if="p.ai_pick"><ic n="bot"></ic> AI精选</span></div>
         <div class="tiny muted">{{ p.author.role_name }}<template v-if="p.author.company"> · {{ p.author.company }}</template> · {{ ago(p.time) }}</div></div></div>
     <div class="post-tx small pre" v-if="p.text"><template v-for="(sg, i) in atParts(p.text)" :key="i"><b v-if="sg.at" class="at">{{ sg.t }}</b><template v-else>{{ sg.t }}</template></template></div>
-    <div class="post-pick tiny" v-if="p.ai_pick"><b>AI 精选理由：</b>{{ p.ai_pick.reason }} <span class="muted">（{{ p.ai_pick.source === 'ai' ? 'AI 生成' : '规则生成' }}）</span></div>
+    <div class="post-pick tiny" v-if="p.ai_pick"><b>AI 精选理由：</b>{{ tx(p.ai_pick.reason) }} <span class="muted">（{{ p.ai_pick.source === 'ai' ? 'AI 生成' : '规则生成' }}）</span></div>
     <orig-card v-if="p.kind === 'repost'" :orig="p.orig"></orig-card>
     <div class="notice" v-if="p.kind === 'notice'">
       <div class="nt-t"><b>{{ p.notice.title }}</b> <span class="chip">{{ p.notice.scope_label }}</span></div>
@@ -63,8 +85,8 @@ const CircleFeed = {
     <div class="relay" v-if="relayOpen[p.key]"><div v-if="!relay[p.key]" class="tiny muted">加载中</div>
       <div v-else-if="!relay[p.key].length" class="tiny muted">暂无智能体处理记录</div>
       <ol class="relay-steps" v-else><li v-for="(st, i) in relay[p.key]" :key="i"><span class="rl-ic"><ic :n="st.icon"></ic></span>
-        <div class="rl-b"><div><b>{{ st.name }}</b> <span class="tiny muted" v-if="st.time">{{ ago(st.time) }}</span></div><div class="small">{{ st.text }}</div>
-          <a class="tiny" v-if="st.link" @click="go(st.link.route, st.link.params)">{{ st.label || '查看' }} →</a></div></li></ol>
+        <div class="rl-b"><div><b>{{ st.name }}</b> <span class="tiny muted" v-if="st.time">{{ ago(st.time) }}</span></div><div class="small">{{ tx(st.text) }}</div>
+          <a class="tiny" v-if="st.link" @click="go(st.link.route, st.link.params)">{{ tx(st.label) || '查看' }} →</a></div></li></ol>
       <div class="tiny muted">各步骤均取自系统记录，无记录的环节不显示。</div></div>
     <div class="post-social" v-if="p.likes.n || p.comments.length || cmt === p.key">
       <div class="tiny post-likes" v-if="p.likes.n"><ic n="heart"></ic> {{ p.likes.names.join('、') }}<template v-if="p.likes.n > p.likes.names.length"> 等 {{ p.likes.n }} 人</template></div>
@@ -74,12 +96,12 @@ const CircleFeed = {
             <span class="chip" v-if="c.agent.audience === 'harbour'">仅港湾可见</span> <span class="tiny muted">{{ ago(c.time) }}</span></div>
             <div class="ag-q tiny muted" v-if="c.agent.qa && c.agent.question">问：{{ c.agent.question }}</div>
             <div class="ag-stale tiny" v-if="c.agent.stale">情况已变化，此点评已过时 <a @click="evOpen['s' + c.id] = !evOpen['s' + c.id]">{{ evOpen['s' + c.id] ? '收起原文 ▴' : '看原文 ▾' }}</a></div>
-            <div :class="['pre', c.agent.stale ? 'muted ag-stale-text' : '']" v-if="!c.agent.stale || evOpen['s' + c.id]">{{ c.text }}</div>
+            <div :class="['pre', c.agent.stale ? 'muted ag-stale-text' : '']" v-if="!c.agent.stale || evOpen['s' + c.id]">{{ tx(c.text) }}</div>
             <div class="tiny muted" v-if="c.agent.qa && c.agent.scope === 'post'">分包账号：仅依据本动态可见内容回答</div>
             <div class="row wrap"><a class="tiny" v-if="c.agent.evidence.length" @click="evOpen[c.id] = !evOpen[c.id]">{{ c.agent.qa ? '出处' : '依据' }}（{{ c.agent.evidence.length }}）{{ evOpen[c.id] ? '▴' : '▾' }}</a>
               <a class="tiny" v-if="c.agent.mine" @click="delAns(p, c)">删除</a></div>
-            <ul class="ag-ev" v-if="evOpen[c.id]"><li v-for="(e, i) in c.agent.evidence" :key="i">{{ e.text }}
-              <a v-if="e.link" @click="go(e.link.route, e.link.params)"> {{ e.label || '查看' }} →</a></li></ul></div></template>
+            <ul class="ag-ev" v-if="evOpen[c.id]"><li v-for="(e, i) in c.agent.evidence" :key="i">{{ tx(e.text) }}
+              <a v-if="e.link" @click="go(e.link.route, e.link.params)"> {{ tx(e.label) || '查看' }} →</a></li></ul></div></template>
         <template v-else><span class="chip orange" v-if="c.featured">精选</span> <b>{{ c.name }}</b><span class="tiny muted">（{{ c.role_name }}）</span><span class="cm-re" v-if="c.reply_to"> 回复 <b>{{ c.reply_to.name }}</b></span>：
           <span class="cm-quote" v-if="c.quote">「{{ c.quote }}」</span><template v-for="(sg, i) in atParts(c.text)" :key="i"><b v-if="sg.at" class="at">{{ sg.t }}</b><template v-else>{{ sg.t }}</template></template>
           <span class="tiny muted">{{ ago(c.time) }}</span><a class="tiny" v-if="canWrite" @click="reply(p, c)"> 回复</a>
@@ -120,6 +142,13 @@ const CircleFeed = {
     canRead() { return roleOf() !== "admin"; },
     isAsk() { return this.agentOn && this.draft.trim().startsWith("@工笔"); },
     askTip() { return isSubOrg() ? "工笔仅依据本动态可见内容回答，并标注依据。" : "工笔查询项目记录并标注出处；回答仅港湾岗位可见。"; },
+    // 本页已加载的作业编码→名称（来自 Agent 依据与接力记录），只给分包岗位做显示替换
+    actMap() {
+      const m = {};
+      for (const p of this.posts) for (const c of p.comments) if (c.agent) for (const e of c.agent.evidence || []) actLearn(m, e.label, e.text);
+      for (const steps of Object.values(this.relay)) for (const st of steps || []) actLearn(m, st.label, st.text);
+      return m;
+    },
   },
   created() { this.seen = new Set(); this.sentRead = new Set(); if (!this.agentOn && this.view === "ai") this.view = ""; },
   async mounted() {
@@ -132,6 +161,7 @@ const CircleFeed = {
   unmounted() { clearInterval(this.timer); clearInterval(this.dmTimer); },
   methods: {
     go, ago, geoText,
+    tx(s) { return isSubOrg() ? actName(s, this.actMap) : s; },  // 分包岗位：作业编码换成作业名
     async load(quiet) {
       if (!quiet) this.busy = true;
       try { this.d = await GET(`/api/feed?limit=20${this.qs()}`); this.posts = this.hideAgent(this.d.posts); window.__circlePosts = this.posts; }

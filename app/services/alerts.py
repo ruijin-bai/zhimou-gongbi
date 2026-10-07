@@ -96,6 +96,17 @@ def _send_webhook(title: str, body: str) -> str:
         return f"failed:{type(exc).__name__}"
 
 
+def tech_message(row: dict, f: dict) -> tuple[str, str]:
+    """给技术员的预警通知：大白话，只说哪项作业慢了几天、请说原因、去哪里说；不出现浮时、判定日、里程碑、作业编码。"""
+    name = f"《{row['activity_name'] or '这项作业'}》"
+    slip = f.get("slip_days") or 0
+    days = max(1, round(slip)) if slip > 0 else 0
+    head = f"{name}比计划慢约 {days} 天" if days else f"{name}近几天的记录里有可能拖慢进度的问题"
+    ask = "请说一下原因（缺料/天气/设备/人手…）" if days else "请说一下现在的情况（缺料/天气/设备/人手…）"
+    body = f"{head}，{ask}。\n回首页“随手记”说一句或打一行字就行，不用填表。"
+    return f"进度提醒：{head}", body
+
+
 def notify(conn, alert_id: int) -> dict:
     row = one(conn, "SELECT * FROM alerts WHERE id=?", (alert_id,))
     alert = serialize_alert(row)
@@ -114,10 +125,12 @@ def notify(conn, alert_id: int) -> dict:
     body = "\n".join(lines)
     channels = {"webhook": _send_webhook(title, body)} if row["level"] in ("red", "orange") else {"webhook": "skipped"}
     sent = []
+    tech_title, tech_body = tech_message(row, f)
     for u in recipients(conn, row["project_id"], row["activity_code"]):
-        ch = {"inapp": "sent", "email": _send_email(u["email"], title, body) if row["level"] != "yellow" else "skipped"}
-        insert(conn, "notifications", {"project_id": row["project_id"], "user_id": u["id"], "alert_id": alert_id, "title": title,
-                                       "body": body, "channels_json": dumps({**ch, **channels}), "created_at": now_iso()})
+        t, b = (tech_title, tech_body) if u["role"] == "tech" else (title, body)  # 技术员看大白话；管理岗原文不变
+        ch = {"inapp": "sent", "email": _send_email(u["email"], t, b) if row["level"] != "yellow" else "skipped"}
+        insert(conn, "notifications", {"project_id": row["project_id"], "user_id": u["id"], "alert_id": alert_id, "title": t,
+                                       "body": b, "channels_json": dumps({**ch, **channels}), "created_at": now_iso()})
         sent.append({"user": u["name"], **ch})
     return {"recipients": sent, **channels}
 

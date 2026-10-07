@@ -15,7 +15,8 @@ const Cockpit = {
   <div :class="['cp-lower', showOutput ? 'two' : '']">
     <div class="card scroll-x"><h2>关键节点 · 按期概率</h2><table class="t cp-ms"><thead><tr><th>节点</th><th>P6 计划</th><th>预测</th><th>P80</th><th class="right">按期概率</th></tr></thead>
       <tbody><tr v-for="m in d.milestones" :key="m.code"><td><b>{{ m.name }}</b></td><td class="nowrap">{{ m.p6_date }}</td><td class="nowrap">{{ m.forecast }}</td><td class="nowrap">{{ m.p80 }}</td>
-        <td class="right"><span :class="['chip', probClass(m.on_time_prob)]">{{ probText(m.on_time_prob) }}</span></td></tr>
+        <td class="right"><span :class="['chip', probClass(m.on_time_prob)]" :title="m.prob_text">{{ m.prob_label || probText(m.on_time_prob) }}</span>
+          <div class="tiny muted" v-if="m.prob_detail">{{ m.prob_detail }}</div></td></tr>
         <tr v-if="!d.milestones.length"><td colspan="5"><empty-state compact reason="还没有预测。需要项目部先导入 P6 计划并运行预测。"></empty-state></td></tr></tbody></table></div>
     <div class="card cp-out" v-if="showOutput"><h2>上周产值</h2><div class="cp-k-v">{{ money(d.kpis.output.week, '') }}<small>{{ d.currency }}</small></div>
       <div class="cp-k-s">计划 {{ money(d.kpis.output.week_planned, '') }} · 前一周 {{ money(d.kpis.output.prev_week, '') }}</div>
