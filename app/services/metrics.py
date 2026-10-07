@@ -95,7 +95,7 @@ def summary(conn, project_id: int, role: str = "") -> dict:
                    "feedback_precision": round(alerts["c"] / (alerts["c"] + alerts["f"]), 4) if (alerts["c"] or 0) + (alerts["f"] or 0) else None,
                    "data_gaps_now": gap_now, "data_gaps_history": gap_hist, "gap_note": progress_svc.GAP_NOTE},
         # 只引用来源为“真实项目数据”的最新一次回测；仿真/测试数据的回测不计入应用成效
-        "backtest": _safe(lambda: backtest_svc.metrics_brief(conn, project_id)) or _legacy_backtest(conn, project_id),
+        "backtest": _safe(lambda: backtest_svc.metrics_brief(conn, project_id)),
         "ai_adoption": ai_adoption(conn, project_id, cfg, ratios),
         "definitions": {
             "日报编制耗时": "从开始编写到提交的页面活跃时长（页面在后台时不计），单位分钟，取中位数",
@@ -113,13 +113,6 @@ def summary(conn, project_id: int, role: str = "") -> dict:
         out["daily_log"].pop("on_time_rate", None)
         out["definitions"].pop("当日提交率", None)
     return out
-
-
-def _legacy_backtest(conn, project_id: int) -> dict | None:
-    """过渡：旧接口 /api/p6/backtest 在收口前仍写 events(kind='backtest')，且没有来源标识。
-    T-04a 第二步（旧接口改写 backtests 表）合入时删除本函数，应用成效只认 backtests 表里的真实记录。"""
-    ev = one(conn, "SELECT data_json, created_at FROM events WHERE project_id=? AND kind='backtest' ORDER BY id DESC LIMIT 1", (project_id,))
-    return {**loads(ev["data_json"], {}), "at": ev["created_at"], "legacy": True} if ev else None
 
 
 # ----------------------------------------------------------------------------- AI 产出被人采纳情况（按智能体）
@@ -240,7 +233,7 @@ def ai_adoption(conn, project_id: int, cfg: dict | None = None, edit_ratio: dict
             "definitions": {
                 "调用": "系统自动留下的 AI 调用记录里，该智能体的调用次数（失败的也算一次）与成功率，连通测试不计；"
                         "降级＝模型输出不合格、按备用规则给出结果，修复＝请模型改正一次格式，补跑＝重新生成一次，均取自每次调用的附加记录",
-                "采纳率/驳回率": "只数人已明确处置的 AI 产出，分母为已处置数、待处理的不计。采纳＝事项闭环、预警属实、随手记归类点“是”、票据确认入账、清单映射确认；"
+                "采纳率/驳回率": "只数人已明确处置的 AI 产出，分母为已处置数、待处理的不计。采纳＝事项闭环（含当场纠正（D6）：候选“当场已纠正”一键闭环、无整改照片，计为采纳）、预警属实、随手记归类点“是”、票据确认入账、清单映射确认；"
                                "驳回＝事项忽略、预警误报、归类点“不是”、票据未确认即作废、清单映射驳回",
                 "确认/提出": "指令动作卡、纪要行动项、隐蔽验收草稿、周/月报没有“驳回”记录，只给确认数/提出数，不当作采纳率",
                 "修改率": "沿用日志口径：提交内容相对 AI 草稿的文本差异中位数，挂在现场记录Agent 名下",

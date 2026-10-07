@@ -96,15 +96,20 @@ def test_backtest_gap_excluded_from_confusion_matrix():
 
 
 def test_backtest_api_and_metrics_report_gap_count(env):
-    pm = login("pm")
+    adm = login("admin")
     d0, d1, d2 = (TODAY - timedelta(days=8)).isoformat(), (TODAY - timedelta(days=4)).isoformat(), TODAY.isoformat()
     s0 = make_xer(d0, start=START, progress={"M0000": 100, "A1010": 20, "A2010": 0, "A3010": 10})
     s1 = make_xer(d1, start=START, progress={"M0000": 100, "A1010": 0, "A2010": 15, "A3010": 30})
     s2 = make_xer(d2, start=START, progress={"M0000": 100, "A1010": 70, "A2010": 40, "A3010": 50}, shift={"A1010": 6, "A3010": 2})
-    r = pm.post("/api/p6/backtest", files=[("files", (f"u{i}.xer", s.encode(), "application/octet-stream")) for i, s in enumerate((s0, s1, s2))])
+    files = [("files", (f"u{i}.xer", s.encode(), "application/octet-stream")) for i, s in enumerate((s0, s1, s2))]
+    assert login("pm").post("/api/p6/backtest", files=files).status_code == 403  # 项目经理不看回测与数据缺口
+    r = adm.post("/api/p6/backtest", files=files, data={"source": "test"})
     assert r.status_code == 200, r.text
-    m = login("admin").get("/api/metrics").json()
-    assert m["backtest"]["data_gaps"] == r.json()["data_gaps"] >= 1
+    assert r.json()["data_gaps"] >= 1 and any(g["code"] == "A1010" for g in r.json()["gap_rows"])
+    latest = adm.get("/api/backtest/latest?source=test").json()
+    assert latest["id"] == r.json()["id"] and latest["summary"]["data_gaps"] == r.json()["data_gaps"]
+    m = adm.get("/api/metrics").json()
+    assert m["backtest"] is None  # 仿真/测试数据的回测不计入应用成效
     assert "数据缺口" in m["definitions"] and "不计入预警准确率" in m["definitions"]["数据缺口"]
     assert m["alerts"]["gap_note"] == "数据缺口不计入预警准确率"
 
