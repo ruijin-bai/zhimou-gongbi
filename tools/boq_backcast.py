@@ -21,7 +21,6 @@ import argparse
 import json
 import math
 import sys
-from bisect import bisect_left
 from collections import defaultdict, deque
 from datetime import date, datetime, timedelta
 from pathlib import Path
