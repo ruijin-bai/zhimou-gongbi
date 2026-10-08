@@ -10,6 +10,8 @@
   contract（默认）＝组内清单项总产值（至2025年底剩余＋2025年已完成，即合同量口径）；
   p6＝优先用 P6 作业自带的计划工程量（UDF 数量，单位与清单项一致且组内作业都填了才用，按清单单价折成产值），
       否则用该组作业的 P6 费用资源计划金额；分子都是清单累计产值；比例超过 100% 按 100% 计并在 summary 标出；
+  两种口径下，规则文件 eac.items 里填了“工程部预计总量”的清单项都优先用它（组内清单项全部填了才用）；
+- 规则里 mode=logic 的组不按量反推，其作业交给逻辑推定（如挖淤跟着同段换砂走）；
 - 等效计划日：在 P6 基线最早日期上找一个日期 τ，使组内作业按基线线性推进到 τ 时的加权完成比例（权重＝原定工期）等于组完成比例；
   各作业完成%＝其基线窗口在 τ 时的完成比例；实际开始/完成日＝τ 跨过作业基线开始/完成的时刻，在相邻两期之间线性插值；
 - 规则文件 plan_based 列出的、清单无法证明进度的作业（设计、采购、调遣、临时工程、施工准备）按基线计划日期推定；
@@ -271,13 +273,21 @@ def p6_denominator(plan: Plan, codes: list[str], its: list[str], items: dict) ->
     return sum(items[i]["total_value"] for i in its), "P6 无计划量与费用，退回合同量"
 
 
-def backcast(plan: Plan, periods: list[date], items: dict, groups: list[dict], plan_based: dict | None = None, denominator: str = "contract") -> dict:
+def backcast(plan: Plan, periods: list[date], items: dict, groups: list[dict], plan_based: dict | None = None, denominator: str = "contract",
+             eac: dict | None = None) -> dict:
     gres = []
+    eac = {k: float(v) for k, v in (eac or {}).items() if v}
     for g in groups:
         codes = select(plan, g)
         its = [i for i in g["items"] if i in items]
+        if g.get("mode") == "logic":
+            gres.append({**g, "codes": codes, "basis": "不按量反推（逻辑推定）", "over_100": None, "items_found": its, "missing_items": [],
+                         "frac": [0.0] * len(periods), "tau": [None] * len(periods), "logic": True})
+            continue
         total, basis = sum(items[i]["total_value"] for i in its), "合同量（清单总产值）"
-        if denominator == "p6":
+        if its and all(i in eac for i in its):
+            total, basis = sum(eac[i] * items[i]["rate"] for i in its), "工程部预计总量（" + "、".join(f"{i} {eac[i]:,.0f}" for i in its) + "）"
+        elif denominator == "p6":
             total, basis = p6_denominator(plan, codes, its, items)
         raw = [sum(items[i]["cum"][k] for i in its) / total if total else 0.0 for k in range(len(periods))]
         fr = [min(1.0, x) for x in raw]
@@ -285,7 +295,7 @@ def backcast(plan: Plan, periods: list[date], items: dict, groups: list[dict], p
         gres.append({**g, "codes": codes, "basis": basis, "over_100": round(max(raw or [0]) * 100, 1) if max(raw or [0]) > 1 else None, "items_found": its, "missing_items": [i for i in g["items"] if i not in items], "frac": fr, "tau": taus})
     mapped = {}
     for g in gres:
-        if not g["codes"]:
+        if not g["codes"] or g.get("logic"):
             continue
         # 第 0 点：假设首期之前按 1:1 速度推进（不早于开工令日）
         t1, tau1 = float(d2i(periods[0]) + 1), g["tau"][0]
@@ -311,6 +321,8 @@ def period_state(plan: Plan, bc: dict, k: int, dd: date) -> dict[str, dict]:
         g = next(x for x in bc["groups"] if x["key"] == m["group"])
         tau = max(t for t in g["tau"][: k + 1])
         pct = round(planned_frac(plan, c, tau) * 100, 1)
+        if pct >= 99.5:   # 等效计划日已到完成日附近：按完成计，避免后续已开工、本作业停在 99.9% 的逻辑倒置
+            pct = 100.0
         a_s = i2d(m["start_t"]) if m["start_t"] is not None and m["start_t"] <= ddx and pct > 0 else None
         a_f = i2d(m["finish_t"] - 1e-6) if pct >= 100 and m["finish_t"] is not None and m["finish_t"] <= ddx else None
         if pct >= 100 and a_f is None:
@@ -495,7 +507,7 @@ def main() -> None:
     rules = json.loads(a.rules.read_text(encoding="utf-8"))
     groups = rules["groups"]
     a.out.mkdir(parents=True, exist_ok=True)
-    bc = backcast(plan, periods, items, groups, rules.get("plan_based"), a.denominator)
+    bc = backcast(plan, periods, items, groups, rules.get("plan_based"), a.denominator, (rules.get("eac") or {}).get("items"))
     progressed = sorted(c for c, v in items.items() if v["cum"][-1] > 0)
     linked = {i for g in groups for i in g["items"]}
     summary = {"periods": [], "groups": [], "unlinked_progress_items": [c for c in progressed if c not in linked],
@@ -514,6 +526,7 @@ def main() -> None:
         counts = write_xer(plan, st, sched, dd, fn)
         fin = max(sched.values(), key=lambda v: v[1])[1]
         summary["periods"].append({"data_date": dd.isoformat(), "file": fn.name, "status": counts,
+                                   "logic_groups": {g["key"]: sum(1 for c in g["codes"] if st.get(c, {}).get("act_finish")) for g in bc["groups"] if g.get("logic")},
                                    "inferred": sum(1 for v in st.values() if v["basis"].startswith("逻辑")),
                                    "plan_based": sum(1 for v in st.values() if v["basis"] == PLAN_BASIS),
                                    "project_finish": i2d(fin - 1e-6).isoformat(),
