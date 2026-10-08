@@ -549,3 +549,7 @@ table.t td { border-bottom: 1px solid var(--ln2); }
   .circle > article.post:has(> .post-social) > .post-social { grid-column: 2; grid-row: 1 / span 40; margin-top: 0; border-left: 1px solid var(--ln2); padding-left: 24px; align-self: stretch; }
   .circle > article.post .pics { max-width: 560px; }
 }
+
+/* 顶栏的“仿真项目 · 不计入应用成效”：保留说明，但不再做成黄底标签，改成项目名后面的一行小灰字（前面一个小圆点） */
+.hdr .sim-badge { background: none; border: 0; padding: 0 0 0 12px; position: relative; color: var(--ink3); font-size: 12px; font-weight: 400; }
+.hdr .sim-badge::before { content: ""; position: absolute; left: 0; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: #e0a100; }
