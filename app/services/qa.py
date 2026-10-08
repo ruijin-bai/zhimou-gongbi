@@ -23,7 +23,7 @@ SCOPES: dict[str, dict] = {
     "dq": {"sources": ["dq"], "scope": "日志数据审核结果（预审评分与发现的完整性、一致性、重复照片等问题）"},
     "progress": {"sources": ["alerts", "plan", "logs"], "scope": "P6 计划、进度预警、关键作业滞后及原因"},
     "output": {"sources": ["output"], "scope": "周产值（实际与计划）、月末预测和产值分析"},
-    "report": {"sources": ["reports"], "scope": "已生成的周报、月报内容"},
+    "report": {"sources": ["reports"], "scope": "已生成的周报、月报内容，以及已确认的月度复盘经验条目"},
     "brief": {"sources": ["brief", "alerts"], "scope": "今日简报与进度预警中需要关注或决策的事项"},
     # 以下 7 个“办事型”智能体只查自己的产出；roles = 能问的岗位，与各自页面/接口的查看权限一致（指挥另按派单权限判定，见 can_ask）
     "chaser": {"sources": ["nudge"], "scope": "催办记录：提醒了谁、到第几级、因静默或上限延后的情况，以及事项是否已处理", "roles": ("eng_sup", "safety_sup")},
@@ -224,7 +224,8 @@ def _report_facts(conn, pid: int, role: str = "") -> list[str]:
             facts = loads(r["facts_json"], {}) or {}
             _f, _t, nar, _c = report_svc.pm_scope(facts, facts.get("template") or report_agent.default_template(r["kind"]), nar, [])
         out.append(f"[R{r['id']}] {'周报' if r['kind'] == 'week' else '月报'} {r['period_start']}~{r['period_end']}：{str(nar)[:500]}")
-    return out
+    from .gongbi_more import lessons   # 已确认的月度复盘经验条目，提问时可引用
+    return out + lessons(conn, pid)
 
 
 def _brief_facts(conn, pid: int) -> list[str]:
