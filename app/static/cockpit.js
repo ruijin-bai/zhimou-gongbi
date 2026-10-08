@@ -2,7 +2,7 @@
    简报结论已失效、改由系统按当前事实生成时（source === 'system'），结论行标“系统按当前事实生成”并写明原因（AC-3.5）。 */
 const Cockpit = {
   template: `<div :class="['cockpit', full ? 'full' : '']" v-if="d">
-  <section :class="full ? 'cp-head' : 'home-hero cp-hero'"><div :class="full ? '' : 'hero-img'"><span class="hero-demo" v-if="!full" title="装饰图，不是本项目现场照片">示意图</span>
+  <section :class="full ? 'cp-head' : 'home-hero cp-hero'"><div :class="full ? '' : 'hero-img'">
   <page-head page="cockpit"><template #meta>{{ d.project.name }} · {{ d.kpis.day }}<template v-if="d.kpis.p6"> · P6 数据日期 {{ d.kpis.p6.data_date }}</template></template>
     <template #actions><button class="btn sm" @click="toggleFull"><ic n="layers"></ic>{{ full ? '退出全屏' : '全屏展示' }}</button></template></page-head></div></section>
 

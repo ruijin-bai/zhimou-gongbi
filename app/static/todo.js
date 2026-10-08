@@ -59,9 +59,22 @@ const TodoBody = {
 // 一条待办：电脑端是表格行（+展开行），手机端是卡片
 const TodoItem = {
   components: { TodoBody },
-  props: { it: { type: Object, required: true }, cards: Boolean },
+  props: { it: { type: Object, required: true }, cards: Boolean, focus: Boolean, total: Number },
   emits: ["changed"],
-  template: `<template v-if="cards">
+  template: `<template v-if="focus">
+    <section :class="['focus-card', it.overdue ? 'over' : '', it.thumb ? '' : 'no-ph']">
+      <div class="fc-pcol" v-if="it.thumb"><button type="button" class="fc-ph" :style="{backgroundImage: 'url(/api/media/' + it.thumb + '/file)'}" title="看大图" @click="store.viewer = '/api/media/' + it.thumb + '/file'"><ic n="search"></ic></button>
+        <div class="fc-pcap"><ic n="camera"></ic>现场照片<a @click="store.viewer = '/api/media/' + it.thumb + '/file'">看大图</a></div></div>
+      <div class="fc-in"><div class="fc-lead"><i></i>先办这件<span>· 待办按紧急程度排第一<template v-if="total > 1">，共 {{ total }} 项</template></span></div>
+        <div class="fc-title">{{ it.title }}<span class="chip blue ai-tag" v-if="it.ai_tag">{{ it.ai_tag }}</span></div>
+        <div class="fc-facts"><div><small>状态</small><b :class="{'tc-over': it.overdue}">{{ it.status }}</b></div><div><small>期限</small><b :class="{'tc-over': it.overdue}">{{ it.due ? fmtDue(it) : '—' }}</b></div><div><small>类别</small><b>{{ it.module_name }}</b></div></div>
+        <div class="fc-reason">{{ it.reason }}</div>
+        <div class="fk-acts"><button class="btn primary" v-if="primary" :disabled="busy" @click="main">{{ busy ? '处理中' : it.action_label }}<template v-if="expandable"> {{ open ? '▴' : '▾' }}</template></button>
+          <button v-for="(q, i) in it.quick" :key="i" :class="['btn', q.primary && !primary ? 'primary' : '']" :disabled="busy" @click="runQuick(q)">{{ q.label }}</button>
+          <a v-if="it.trace" @click="toggleTrace">{{ traceOpen ? '收起来历' : '来历' }}</a><a v-if="it.action_route && !primary" @click="todoGo(it.action_route)">详情</a><a v-for="x in links" :key="x.route" @click="todoGo(x.route)">{{ x.label }}</a></div>
+        <div class="todo-note" v-if="note" role="status">{{ note }}<button class="btn sm" type="button" v-if="rej && canSafety" :disabled="busy" @click="asSafety">改作随手拍</button></div></div></section>
+    <div class="focus-body" v-if="open || traceOpen"><todo-body :it="it" :open="open" :trace-open="traceOpen" :trace="trace" :terr="terr" @changed="$emit('changed')"></todo-body></div></template>
+    <template v-else-if="cards">
     <div :class="['todo-card', it.overdue ? 'over' : '']">
       <div class="row wrap"><span :class="['chip', tone]">{{ it.status }}</span><span class="chip">{{ it.module_name }}</span><div class="grow"></div>
         <span :class="['tiny', it.overdue ? 'tc-over' : 'muted']" v-if="it.due">{{ it.overdue ? '已超期 ' : '期限 ' }}{{ it.due }}</span></div>
@@ -78,14 +91,13 @@ const TodoItem = {
     <tr :class="['todo-row', it.overdue ? 'over' : '']">
       <td class="tc-title"><div class="tt"><img class="todo-thumb sm" v-if="it.thumb" :src="'/api/media/' + it.thumb + '/thumb'" alt="" @click="store.viewer = '/api/media/' + it.thumb + '/file'">
         <div class="tt-b"><div class="tt-t">{{ it.title }}<span class="chip blue ai-tag" v-if="it.ai_tag">{{ it.ai_tag }}</span></div><div class="tt-r"><span class="tt-mod">{{ it.module_name }}</span>{{ it.reason }}</div></div></div></td>
-      <td class="tc-st"><span :class="['chip', tone]">{{ it.status }}</span></td>
-      <td :class="['tc-due', it.overdue ? 'tc-over' : '']"><template v-if="it.due">{{ it.overdue ? '已超期 ' : '' }}{{ fmtDue(it) }}</template><template v-else>—</template></td>
+      <td class="tc-when"><b v-if="it.overdue" class="tc-over">{{ it.status }}</b><span v-else :class="['chip', tone]">{{ it.status }}</span><small v-if="it.due">期限 {{ fmtDue(it) }}</small></td>
       <td class="tc-act"><div class="tc-btns">
         <button class="btn primary sm" v-if="primary" :disabled="busy" @click="main">{{ busy ? '处理中' : it.action_label }}<template v-if="expandable"> {{ open ? '▴' : '▾' }}</template></button>
         <button v-for="(q, i) in it.quick" :key="i" :class="['btn', 'sm', q.primary && !primary ? 'primary' : '']" :disabled="busy" @click="runQuick(q)">{{ q.label }}</button></div>
         <div class="todo-note" v-if="note" role="status">{{ note }}<button class="btn sm" type="button" v-if="rej && canSafety" :disabled="busy" @click="asSafety">改作随手拍</button></div>
         <div class="tc-links" v-if="it.trace || (it.action_route && !primary) || links.length"><a v-if="it.trace" @click="toggleTrace">{{ traceOpen ? '收起来历' : '来历' }}</a><a v-if="it.action_route && !primary" @click="todoGo(it.action_route)">详情</a><a v-for="x in links" :key="x.route" @click="todoGo(x.route)">{{ x.label }}</a></div></td></tr>
-    <tr class="todo-xr" v-if="open || traceOpen"><td colspan="4"><todo-body :it="it" :open="open" :trace-open="traceOpen" :trace="trace" :terr="terr" @changed="$emit('changed')"></todo-body></td></tr></template>`,
+    <tr class="todo-xr" v-if="open || traceOpen"><td colspan="3"><todo-body :it="it" :open="open" :trace-open="traceOpen" :trace="trace" :terr="terr" @changed="$emit('changed')"></todo-body></td></tr></template>`,
   // note：就地提示（整改已暂存 / 照片被拒的原因）；rej：被拒的那张整改照片，可“改作随手拍”
   data() { return { open: false, traceOpen: false, busy: false, trace: null, terr: "", store, note: "", rej: null }; },
   computed: {
@@ -164,8 +176,7 @@ const TodoGroup = {
       <template v-if="open"><todo-item v-for="it in g.items" :key="it.id" :it="it" :cards="true" @changed="$emit('changed')"></todo-item></template></template>
     <template v-else>
       <tr :class="['todo-row', 'todo-group', g.overdue ? 'over' : '']"><td class="tc-title"><div class="tt"><div class="tt-b"><div class="tt-t">{{ g.title }}</div><div class="tt-r"><span class="tt-mod">{{ g.module_name }}</span>{{ g.reason }}</div></div></div></td>
-        <td class="tc-st"><span :class="['chip', g.tone]">{{ g.status }}</span></td>
-        <td :class="['tc-due', g.overdue ? 'tc-over' : '']">{{ g.due ? (g.overdue ? '已超期 ' : '') + g.due.slice(5) : '—' }}</td>
+        <td class="tc-when"><span :class="['chip', g.tone]">{{ g.status }}</span><small v-if="g.due" :class="g.overdue ? 'tc-over' : ''">{{ g.overdue ? '已超期 ' : '期限 ' }}{{ g.due.slice(5) }}</small></td>
         <td class="tc-act"><div class="tc-btns"><button class="btn primary sm" :disabled="busy" @click="remindAll">{{ busy ? '发送中' : '全部提醒' }}</button></div>
           <div class="tc-links"><a @click="open = !open">{{ open ? '收起明细' : '逐个查看' }}</a></div></td></tr>
       <template v-if="open"><todo-item v-for="it in g.items" :key="it.id" :it="it" @changed="$emit('changed')"></todo-item></template></template>`,
@@ -196,9 +207,9 @@ const TodoCandGroup = {
     <template v-else>
       <tr :class="['todo-row', g.overdue ? 'over' : '']"><td class="tc-title"><div class="tt"><img class="todo-thumb sm" v-if="g.thumb" :src="'/api/media/' + g.thumb + '/thumb'" alt="" @click="store.viewer = '/api/media/' + g.thumb + '/file'">
           <div class="tt-b"><div class="tt-t">{{ g.title }}<span class="chip blue ai-tag">AI 发现</span></div><div class="tt-r"><span class="tt-mod">{{ g.module_name }}</span>{{ g.reason }}</div></div></div></td>
-        <td class="tc-st"><span :class="['chip', g.tone]">{{ g.status }}</span></td><td class="tc-due">—</td>
+        <td class="tc-when"><span :class="['chip', g.tone]">{{ g.status }}</span></td>
         <td class="tc-act"><div class="tc-btns"><button class="btn primary sm" @click="open = !open">确认处理 {{ open ? '▴' : '▾' }}</button></div></td></tr>
-      <tr class="todo-xr" v-if="open"><td colspan="4"><div class="todo-body"><component :is="comp" :group-key="g.group_key" :items="findings" :default-assignee-id="g.default_assignee_id" :default-due="null"
+      <tr class="todo-xr" v-if="open"><td colspan="3"><div class="todo-body"><component :is="comp" :group-key="g.group_key" :items="findings" :default-assignee-id="g.default_assignee_id" :default-due="null"
         @done="$emit('changed')" @changed="$emit('changed')"></component></div></td></tr></template>`,
   data: () => ({ open: false, store }),
   computed: {
@@ -241,9 +252,10 @@ const todoUrgent = (i) => i.overdue || i.tone === "red";
 // 页签与筛选的计数按表里实际的行数算（合并行算一行，U-31），点进去看到几行就写几
 const TodoBoard = {
   components: { TodoItem, TodoGroup, TodoCandGroup },
-  props: { d: { type: Object, required: true }, cards: Boolean },
+  props: { d: { type: Object, required: true }, cards: Boolean, skip: String },
   emits: ["changed"],
-  template: `<section :class="['todo-board', asCards ? 'as-cards' : '', d.items.length ? '' : 'is-empty']" id="todo-board">
+  template: `<section :class="['todo-board', asCards ? 'as-cards' : '', d.items.length ? '' : 'is-empty', skip ? 'with-focus' : '']" id="todo-board">
+    <div class="todo-cap" v-if="skip && !asCards"><b>其余待办</b></div>
     <div class="todo-bar" v-if="d.items.length"><div class="todo-tabs" role="tablist"><button v-for="m in d.modules" :key="m.key" role="tab" :aria-selected="tab === m.key" :class="{on: tab === m.key, zero: !tabN[m.key]}" @click="tab = m.key">{{ m.name }}<b>{{ tabN[m.key] }}</b></button></div>
       <div class="todo-tools row wrap" v-if="d.items.length > 3">
         <button :class="['tfilter', {on: f === 'today'}]" @click="setFilter('today')">今日到期 {{ todayN }}</button>
@@ -251,8 +263,8 @@ const TodoBoard = {
         <input class="in tsearch" v-model.trim="q" placeholder="搜索事项" aria-label="搜索待办"></div></div>
     <empty-state class="todo-empty" v-if="!d.items.length" :title="emptyTitle" :reason="d.empty && !cards ? d.empty.hint : '当前没有需要你办理的事项。'" :actions="d.empty && !cards ? d.empty.actions : []"></empty-state>
     <empty-state class="todo-empty" compact v-else-if="!rows.length" reason="没有符合条件的事项。" :action="{label: '清除筛选', fn: reset}"></empty-state>
-    <div class="scroll-x" v-else-if="!asCards"><table class="t todo-t"><thead><tr><th>事项与办理原因</th><th>状态</th><th>期限</th><th>下一步</th></tr></thead>
-      <tbody><template v-for="e in shown" :key="e.id"><todo-cand-group v-if="e.cgroup" :g="e" @changed="$emit('changed')"></todo-cand-group><todo-group v-else-if="e.items" :g="e" @changed="$emit('changed')"></todo-group><todo-item v-else :it="e" @changed="$emit('changed')"></todo-item></template></tbody></table></div>
+    <div class="scroll-x" v-else-if="!asCards"><table class="t todo-t"><thead><tr><th>事项与办理原因</th><th>状态与期限</th><th>下一步</th></tr></thead>
+      <tbody><template v-for="e in shown" :key="e.id"><tr class="todo-grp" v-if="grpHead[e.id]"><td colspan="3"><span :class="grpHead[e.id].cls">{{ grpHead[e.id].label }}</span><i>{{ grpHead[e.id].n }}</i></td></tr><todo-cand-group v-if="e.cgroup" :g="e" @changed="$emit('changed')"></todo-cand-group><todo-group v-else-if="e.items" :g="e" @changed="$emit('changed')"></todo-group><todo-item v-else :it="e" @changed="$emit('changed')"></todo-item></template></tbody></table></div>
     <div v-else class="todo-cards-list"><template v-for="e in shown" :key="e.id"><todo-cand-group v-if="e.cgroup" :g="e" :cards="true" @changed="$emit('changed')"></todo-cand-group><todo-group v-else-if="e.items" :g="e" :cards="true" @changed="$emit('changed')"></todo-group><todo-item v-else :it="e" :cards="true" @changed="$emit('changed')"></todo-item></template></div>
     <div class="row mt" v-if="entries.length > (asCards ? 8 : LIMIT)"><a class="small" @click="all = !all">{{ all ? '收起' : '显示全部 ' + entries.length + ' 项' }}</a></div>
     <div class="todo-know" v-if="d.know && d.know.n"><span class="todo-know-k">需要知道：</span><b>{{ d.know.n }}</b> 项<span class="todo-know-p" v-for="p in d.know.parts" :key="p.source"> · <a @click="todoGo(p.route)">{{ p.label }} {{ p.n }}</a></span></div></section>`,
@@ -264,17 +276,27 @@ const TodoBoard = {
     asCards() { return this.cards || this.narrow; },
     // 后端空状态标题以“暂无待办”开头：前端去掉这个说法，只留原因
     emptyTitle() { const t = this.d.empty ? this.d.empty.title : ""; return t.replace(/^暂无待办[：:]?/, "") || "现在没有待办"; },
-    allEntries() { return todoEntries(this.d.items); },
+    // skip：智能工作台把排第一的那条单独放在“先办这件”主卡里，这里不再重复列出（同一事项只有一个展示位）
+    allEntries() { return todoEntries(this.d.items.filter((i) => i.id !== this.skip)); },
     tabN() { const n = { all: this.allEntries.length }; for (const m of this.d.modules) if (m.key !== "all") n[m.key] = this.allEntries.filter((e) => e.module === m.key).length; return n; },
     todayN() { return this.allEntries.filter((e) => (e.cgroup || !e.items ? e.due === this.d.day : e.items.some((x) => x.due === this.d.day))).length; },
     urgentN() { return this.allEntries.filter((e) => (e.items ? e.items.some(todoUrgent) : todoUrgent(e))).length; },
     rows() {
       const q = this.q.toLowerCase();
-      return this.d.items.filter((i) => (this.tab === "all" || i.module === this.tab) && (!this.f || (this.f === "today" ? i.due === this.d.day : todoUrgent(i)))
+      return this.d.items.filter((i) => i.id !== this.skip).filter((i) => (this.tab === "all" || i.module === this.tab) && (!this.f || (this.f === "today" ? i.due === this.d.day : todoUrgent(i)))
         && (!q || (i.title + " " + i.reason).toLowerCase().includes(q)));
     },
     entries() { return todoEntries(this.rows); },
     shown() { return this.all ? this.entries : this.entries.slice(0, this.asCards ? 8 : this.LIMIT); },
+    // 分组标题只是按已有字段归类显示（超期 / 今日到期 / 其余），不改排序：后端已按期限优先、超期置顶排好
+    grpHead() {
+      const kind = (e) => (e.overdue ? "late" : e.due === this.d.day ? "today" : "rest");
+      const names = { late: ["已超期", "tc-over"], today: ["今日到期", ""], rest: ["其余事项", ""] };
+      const n = {}; this.entries.forEach((e) => { const k = kind(e); n[k] = (n[k] || 0) + 1; });
+      const out = {}; let prev = "";
+      for (const e of this.shown) { const k = kind(e); if (k !== prev) out[e.id] = { label: names[k][0], cls: names[k][1], n: n[k] }; prev = k; }
+      return Object.keys(n).length > 1 || this.skip ? out : {};
+    },
   },
   methods: {
     todoGo,
@@ -390,6 +412,26 @@ const TodoAttention = {
   },
 };
 
+const SiteShots = {
+  template: `<section class="site-shots"><div class="card-h"><b>最近现场</b><span>随手记、随手拍</span></div>
+    <div class="ss-grid" v-if="shots.length"><figure v-for="p in shots" :key="p.key" class="ss-it"><button type="button" class="ss-im" :style="{backgroundImage: 'url(' + p.photo.thumb + ')'}" @click="store.viewer = p.photo.url" :title="p.text">
+        <em v-if="p.hz">AI 识别 {{ p.hz }} 处</em></button><figcaption><b>{{ p.place || p.text || p.tag }}</b><small>{{ p.author }} · {{ p.when }}</small></figcaption></figure></div>
+    <div class="ss-empty tiny muted" v-else-if="loaded">还没有带照片的现场记录。</div>
+    <a class="ss-more" @click="go('circle')">在现场圈看全部 →</a></section>`,
+  data: () => ({ shots: [], loaded: false, store }),
+  async mounted() {
+    try {
+      const d = await GET("/api/feed", { quiet: true });
+      this.shots = (d.posts || []).filter((p) => p.photos && p.photos.length).slice(0, 4).map((p) => {
+        const m = (p.text || "").match(/识别出 (\d+) 处隐患/) || (p.comments || []).map((c) => (c.text || "").match(/识别出 (\d+) 处隐患/)).find(Boolean);
+        return { key: p.key, photo: p.photos[0], text: p.text, tag: p.tag, place: p.geo && p.geo.place, author: p.author ? p.author.name : "", when: (p.time || "").slice(5, 10), hz: m ? m[1] : "" };
+      });
+    } catch (_) { this.shots = []; }
+    this.loaded = true;
+  },
+  methods: { go },
+};
+
 const todoLoad = {
   async load() { try { this.d = await GET("/api/todo"); this.err = ""; } catch (e) { if (!this.d) this.err = e.message; } },
 };
@@ -397,19 +439,26 @@ const todoLoad = {
 // 电脑端岗位首页：页头（PageHead）→ AI 今日结论 → 概览条 → 待办表 | AI 今日要点 → 边界说明；home 取 EXT.feed 的首页键（work / eng / sdash）
 // P6 数据日期只在页头 meta 里一行灰字，超过 14 天加一个小“需更新”标签，不占首屏红字
 const TodoHome = {
-  components: { TodoBoard, TodoStrip, TodoAttention, TodoConclusion },
+  components: { TodoBoard, TodoStrip, TodoAttention, TodoConclusion, TodoItem, SiteShots },
   props: { title: String, home: String },
   template: `<div class="todo-home" v-if="d">
-    <section class="home-hero"><div class="hero-img"><span class="hero-demo" title="装饰图，不是本项目现场照片">示意图</span><div class="hero-proj">{{ projName }}</div>
+    <section class="home-head"><div class="hh-main"><div class="hero-proj">{{ projName }}</div>
     <page-head :title="title" page="desk"><template #meta><template v-if="d.p6">P6 数据日期 {{ d.p6.data_date }}<template v-if="d.p6.stale_days > 0"> · 距今 {{ d.p6.stale_days }} 天</template><span class="chip p6-stale" v-if="d.p6.stale_days > 14">需更新</span></template>
         <a v-else-if="d.role !== 'safety_sup'" @click="go('progress', {tab: 'plan'})">未导入 P6 计划，去导入</a></template>
       <template #actions><slot name="actions"></slot></template></page-head></div>
     <todo-strip :d="d" @filter="f => $refs.board.setFilter(f)"></todo-strip></section>
-    <div class="todo-layout"><todo-board ref="board" :d="d" @changed="load"></todo-board>
-      <aside class="home-rail"><todo-conclusion :a="d.attention"></todo-conclusion><todo-attention :d="d" :home="home" @changed="load"></todo-attention></aside></div>
+    <div :class="['home-grid', focus ? '' : 'no-focus']">
+      <todo-item v-if="focus" class="hg-focus" :it="focus" :focus="true" :total="d.items.length" @changed="load"></todo-item>
+      <aside class="home-rail hg-rail"><todo-conclusion :a="d.attention"></todo-conclusion><todo-attention :d="d" :home="home" @changed="load"></todo-attention></aside>
+      <todo-board class="hg-board" ref="board" :d="d" :skip="focus ? focus.id : ''" @changed="load"></todo-board>
+      <site-shots class="hg-site"></site-shots></div>
     <ai-note page="desk" :text="d.boundary"></ai-note></div><div v-else-if="err" class="empty">{{ err }}</div><div v-else class="empty">加载中</div>`,
   data: () => ({ d: null, err: "" }),
-  computed: { projName() { return store.me && store.me.project ? store.me.project.name : ""; } },
+  computed: {
+    projName() { return store.me && store.me.project ? store.me.project.name : ""; },
+    // “先办这件”：后端排好序的第一条普通待办（合并行、候选成组不单拎出来）
+    focus() { const it = this.d && this.d.items[0]; return it && !(GROUP_SOURCES[it.source]) && !(it.source === "candidate" && it.group_key && window.CandidateGroup) ? it : null; },
+  },
   mounted() { this.load(); this.onVis = () => { if (document.visibilityState === "visible") this.load(); }; document.addEventListener("visibilitychange", this.onVis); },
   unmounted() { document.removeEventListener("visibilitychange", this.onVis); },
   methods: { go, load: todoLoad.load },

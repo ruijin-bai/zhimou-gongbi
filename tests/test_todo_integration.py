@@ -208,9 +208,9 @@ def test_rectify_other_errors_still_toast():
 
 
 def test_todo_item_template_has_inline_note_and_as_safety_button():
-    """模板语法由 test_pagehead 的 _compile_harness 统一编译检查；这里只核对就地提示与按钮在卡片和表格行各有一处。"""
+    """模板语法由 test_pagehead 的 _compile_harness 统一编译检查；这里只核对就地提示与按钮在“先办这件”主卡、卡片和表格行各有一处（第二轮加了主卡形态）。"""
     out = run_js("return { item: TodoItem.template, body: TodoBody.template };")
-    assert out["item"].count("改作随手拍") == 2 and out["item"].count("todo-note") == 2
+    assert out["item"].count("改作随手拍") == 3 and out["item"].count("todo-note") == 3
     assert "todoClosedText(it.detail)" in out["body"]
 
 

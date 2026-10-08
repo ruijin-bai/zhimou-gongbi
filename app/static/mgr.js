@@ -17,8 +17,8 @@ const FindingBoard = {
   <div class="small mb" v-if="agent === 'safety' && candidateN">{{ candidateN }} 条 AI 候选隐患待确认<template v-if="candHere">，<a @click="go(homeOf())">到首页待办里确认 →</a></template><template v-else>，由安全员、安全主管在待办里确认</template></div>
   <load-state :loading="!loaded" :error="err" @retry="load"></load-state>
   <div class="fb-split" v-if="loaded && split && items.length"><div class="card fb-list"><div v-for="f in items" :key="f.id" :class="['fb-li', {on: f.id === sel}]" role="button" tabindex="0" @click="sel = f.id" @keyup.enter="sel = f.id">
-      <span :class="['fb-lv', LEVEL_F[f.level]]">{{ (f.level_name || '').slice(0, 1) }}</span><div class="grow"><b>{{ f.title }}</b>
-        <div class="tiny muted">{{ f.assignee || '未指派' }} · {{ f.kind === 'reported' ? '日志上报' : f.kind === 'qc_reminder' ? '质控提醒' : 'AI 发现' }}<span :class="f.overdue ? 'tc-over' : ''"> · {{ f.overdue ? '超期 ' : '' }}{{ (f.due_date || '').slice(5) }}</span></div></div></div></div>
+      <span class="fb-th" :style="f.ref_type === 'media' ? {backgroundImage: 'url(/api/media/' + f.ref_id + '/thumb)'} : null"><em :class="['fb-lv', LEVEL_F[f.level]]">{{ (f.level_name || '').slice(0, 1) }}</em><small v-if="f.ref_type !== 'media'">{{ f.kind === 'reported' ? '日志上报' : '无照片' }}</small></span><div class="grow"><b>{{ f.title }}</b>
+        <div class="tiny muted fb-meta"><span>{{ f.assignee || '未指派' }} · {{ f.kind === 'reported' ? '日志上报' : f.kind === 'qc_reminder' ? '质控提醒' : 'AI 发现' }}</span><b :class="f.overdue ? 'tc-over' : ''">{{ f.overdue ? '超期 ' : '期限 ' }}{{ (f.due_date || '').slice(5) }}</b></div></div></div></div>
     <div class="fb-detail"><finding-detail :id="sel" :key="sel" :embed="true"></finding-detail></div></div>
   <div class="grid g3 fb-grid" v-else-if="loaded"><div class="card" v-for="f in items" :key="f.id" style="cursor:pointer" @click="go('finding', {id: f.id})">
     <div class="task"><img v-if="f.ref_type === 'media'" :src="'/api/media/' + f.ref_id + '/thumb'"><div class="grow">
