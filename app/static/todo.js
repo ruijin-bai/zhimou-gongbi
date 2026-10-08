@@ -285,14 +285,18 @@ const TodoBoard = {
 
 // 概览条：4 个关键数，可点击（筛选待办 / 跳转）。“待处理”“紧急待办”格与待办表的页签、同名筛选按同一张表的行数算（合并行算一行）；
 // 台账类数字（超期隐患、高风险隐患、超期质量问题）后端取自简报同一套计数，与简报写的数一致（D-1）
+const OV_ICONS = { 今日新增问题: "plus", 待我拍板: "flag", 待处理: "clipboard", 待整改与确认: "clipboard", [URGENT_NAME]: "alert", 超期隐患: "clock", 待确认红橙预警: "alert",
+  今日随手记: "mic", 今日随手拍: "camera", 超期质量问题: "award", 本周确认进度: "check-circle", 本周确认: "check-circle", 今日新增隐患: "helmet", 本周已闭环: "check-circle" };
 const TodoStrip = {
   props: { d: Object },
   emits: ["filter"],
   template: `<div class="ov-strip"><component :is="o.route || o.filter ? 'button' : 'div'" v-for="(o, i) in d.overview" :key="i" :class="['ov-stat', o.tone || '', {link: o.route || o.filter}]" @click="pick(o)">
-    <div class="v">{{ shown(o) }}</div><div class="l">{{ o.filter === 'urgent' ? URGENT_NAME : o.label }}</div><div class="tiny muted" v-if="o.sub && o.filter !== 'urgent'">{{ o.sub }}</div></component></div>`,
+    <span class="ov-ic"><ic :n="icon(o)"></ic></span><div class="v">{{ shown(o) }}</div><div class="l">{{ o.filter === 'urgent' ? URGENT_NAME : o.label }}</div><div class="tiny muted" v-if="o.sub && o.filter !== 'urgent'">{{ o.sub }}</div></component></div>`,
   data: () => ({ URGENT_NAME }),
   computed: { entries() { return todoEntries(this.d.items); } },
   methods: {
+    // 概览格的图标只按名称挑，不影响数字与口径
+    icon(o) { return OV_ICONS[o.filter === "urgent" ? URGENT_NAME : o.label] || "chart"; },
     shown(o) {
       if (o.filter === "all") return this.entries.length;
       if (o.filter === "urgent") return this.entries.filter((e) => (e.items ? e.items.some(todoUrgent) : todoUrgent(e))).length;
@@ -396,14 +400,16 @@ const TodoHome = {
   components: { TodoBoard, TodoStrip, TodoAttention, TodoConclusion },
   props: { title: String, home: String },
   template: `<div class="todo-home" v-if="d">
+    <section class="home-hero"><div class="hero-img"><span class="hero-demo" title="装饰图，不是本项目现场照片">示意图</span><div class="hero-proj">{{ projName }}</div>
     <page-head :title="title" page="desk"><template #meta><template v-if="d.p6">P6 数据日期 {{ d.p6.data_date }}<template v-if="d.p6.stale_days > 0"> · 距今 {{ d.p6.stale_days }} 天</template><span class="chip p6-stale" v-if="d.p6.stale_days > 14">需更新</span></template>
         <a v-else-if="d.role !== 'safety_sup'" @click="go('progress', {tab: 'plan'})">未导入 P6 计划，去导入</a></template>
-      <template #actions><slot name="actions"></slot></template></page-head>
-    <todo-conclusion :a="d.attention"></todo-conclusion>
-    <todo-strip :d="d" @filter="f => $refs.board.setFilter(f)"></todo-strip>
-    <div class="todo-layout"><todo-board ref="board" :d="d" @changed="load"></todo-board><todo-attention :d="d" :home="home" @changed="load"></todo-attention></div>
+      <template #actions><slot name="actions"></slot></template></page-head></div>
+    <todo-strip :d="d" @filter="f => $refs.board.setFilter(f)"></todo-strip></section>
+    <div class="todo-layout"><todo-board ref="board" :d="d" @changed="load"></todo-board>
+      <aside class="home-rail"><todo-conclusion :a="d.attention"></todo-conclusion><todo-attention :d="d" :home="home" @changed="load"></todo-attention></aside></div>
     <ai-note page="desk" :text="d.boundary"></ai-note></div><div v-else-if="err" class="empty">{{ err }}</div><div v-else class="empty">加载中</div>`,
   data: () => ({ d: null, err: "" }),
+  computed: { projName() { return store.me && store.me.project ? store.me.project.name : ""; } },
   mounted() { this.load(); this.onVis = () => { if (document.visibilityState === "visible") this.load(); }; document.addEventListener("visibilitychange", this.onVis); },
   unmounted() { document.removeEventListener("visibilitychange", this.onVis); },
   methods: { go, load: todoLoad.load },

@@ -169,7 +169,8 @@ def test_todo_home_conclusion_line_and_p6_hint():
     assert "请更新后重新导入" not in js and "需更新" in js and "stale_days > 14" in js
     head = re.search(r"<page-head :title=\"title\" page=\"desk\">.*?</page-head>", js, re.S).group(0)
     assert "tc-over" not in head and "距今" in head
-    assert "<todo-conclusion" in js.split("<page-head :title")[1].split("<todo-strip")[0]  # 页头下方、概览条上方
+    # D 版（2026-10-08 用户定稿）：结论不再压在头卡里，放进右栏“AI 今日简报”，在 AI 今日要点上方
+    assert "<todo-conclusion" in js.split('<aside class="home-rail">')[1].split("<todo-attention")[0]
 
 
 def test_unified_names():

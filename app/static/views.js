@@ -303,17 +303,17 @@ const LogList = {
   template: `<div>
   <page-head :page="isTech() ? 'logs_tech' : 'logs_eng'"><template #actions><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}</button></div></template></page-head>
   <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
-  <div class="card scroll-x" style="padding:0">
-    <table class="t"><thead><tr><th>日期</th><th v-if="!isTech()">技术员</th><th>概述</th><th class="hide-m">照片</th><th class="hide-m">需确认</th><th class="hide-m">用时</th><th class="hide-m">修改率</th><th>状态</th></tr></thead>
+  <div class="card scroll-x log-wrap" style="padding:0">
+    <table class="t log-t"><thead><tr><th>日期</th><th v-if="!isTech()">技术员</th><th>概述</th><th class="hide-m">照片</th><th class="hide-m">需确认</th><th class="hide-m">用时</th><th class="hide-m">修改率</th><th>状态</th></tr></thead>
     <tbody v-if="isTech()">
-      <template v-for="g in grp.recent" :key="g.label"><tr><td colspan="8" class="small muted" style="padding-top:12px"><b>{{ g.label }}</b></td></tr>
+      <template v-for="g in grp.recent" :key="g.label"><tr class="lg-h"><td colspan="8" class="small muted" style="padding-top:12px"><b>{{ g.label }}</b></td></tr>
         <log-row v-for="l in g.items" :key="l.id" :l="l"></log-row></template>
-      <tr v-if="loaded && !grp.recent.length && grp.olderN"><td colspan="8" class="small muted">本周和上周还没有日志。</td></tr>
-      <tr v-if="grp.olderN"><td colspan="8"><a class="small" @click="showOlder = !showOlder">更早的日志（{{ grp.olderN }}）{{ showOlder ? '▴' : '▾' }}</a></td></tr>
-      <tr v-if="grp.hidden"><td colspan="8" class="tiny muted">已隐藏 {{ grp.hidden }} 份没有任何内容的空草稿</td></tr>
-      <template v-if="showOlder"><template v-for="g in grp.older" :key="g.label"><tr><td colspan="8" class="small muted" style="padding-top:12px"><b>{{ g.label }}</b></td></tr>
+      <tr class="lg-h" v-if="loaded && !grp.recent.length && grp.olderN"><td colspan="8" class="small muted">本周和上周还没有日志。</td></tr>
+      <tr class="lg-h" v-if="grp.olderN"><td colspan="8"><a class="small" @click="showOlder = !showOlder">更早的日志（{{ grp.olderN }}）{{ showOlder ? '▴' : '▾' }}</a></td></tr>
+      <tr class="lg-h" v-if="grp.hidden"><td colspan="8" class="tiny muted">已隐藏 {{ grp.hidden }} 份没有任何内容的空草稿</td></tr>
+      <template v-if="showOlder"><template v-for="g in grp.older" :key="g.label"><tr class="lg-h"><td colspan="8" class="small muted" style="padding-top:12px"><b>{{ g.label }}</b></td></tr>
         <log-row v-for="l in g.items" :key="l.id" :l="l"></log-row></template></template>
-      <tr v-if="loaded && !grp.recent.length && !grp.olderN"><td colspan="8"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr></tbody>
+      <tr class="lg-h" v-if="loaded && !grp.recent.length && !grp.olderN"><td colspan="8"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr></tbody>
     <tbody v-else><tr v-for="l in items" :key="l.id" class="click" @click="go('log', {id: l.id})">
       <td class="nowrap">{{ logDateText(l) }}</td><td v-if="!isTech()" class="nowrap">{{ l.author }}</td><td>{{ logSummaryText(l) }}</td>
       <td class="hide-m">{{ l.photos }}</td><td class="hide-m"><span :class="['chip', l.flags ? 'orange' : 'green']">{{ l.flags }}</span></td>
@@ -575,29 +575,43 @@ const Plan = {
 
 // ---------------------------------------------------------------------------- 报表
 const Reports = {
-  template: `<div><page-head page="reports"></page-head>
-  <div class="card" v-if="can('report_gen')"><h2>生成报表</h2>
-    <div class="row wrap"><div class="seg"><button :class="{on: kind === 'week'}" @click="kind = 'week'">周报</button><button :class="{on: kind === 'month'}" @click="kind = 'month'">月报</button></div>
-      <label class="small">包含日期 <input type="date" class="in" style="width:160px;display:inline-block" v-model="ref"></label>
-      <button class="btn ai" :disabled="busy" @click="gen">{{ busy ? '生成中 ' + sec + 's' : '生成' }}</button></div>
-    <div class="tiny muted mt">表格数据取自已提交日志与 P6；叙述中的非统计数字由“数字守卫”标注。</div></div>
+  template: `<div><page-head page="reports"><template #actions><template v-if="can('report_gen')"><div class="seg"><button :class="{on: kind === 'week'}" @click="kind = 'week'">周报</button><button :class="{on: kind === 'month'}" @click="kind = 'month'">月报</button></div>
+      <label class="small rp-date">包含日期 <input type="date" class="in" v-model="ref"></label>
+      <button class="btn primary ai" :disabled="busy" @click="gen"><ic n="sparkles"></ic>{{ busy ? '生成中 ' + sec + 's' : '生成' }}</button></template></template></page-head>
+  <div class="tiny muted rp-note" v-if="can('report_gen')">表格数据取自已提交日志与 P6；叙述中的非统计数字由“数字守卫”标注。</div>
   <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
-  <div class="card scroll-x" style="padding:0"><table class="t"><thead><tr><th>类型</th><th>周期</th><th>状态</th><th>数字核验</th><th>生成用时</th><th>生成时间</th></tr></thead>
+  <div class="rp-split" v-if="wide && items.length"><div class="card rp-list"><div v-for="r in items" :key="r.id" :class="['rp-li', {on: r.id === sel}]" role="button" tabindex="0" @click="sel = r.id" @keyup.enter="sel = r.id">
+      <b>{{ r.kind === 'week' ? '周报' : '月报' }} · {{ r.period_start.slice(5) }} ～ {{ r.period_end.slice(5) }}</b>
+      <div class="row wrap rp-chips"><span :class="['chip', r.status === 'published' ? 'green' : '']">{{ r.status === 'published' ? '已发布' : '草稿' }}</span>
+        <span :class="['chip', !r.warnings ? 'green' : 'orange']">数字核验 · {{ !r.warnings ? '通过' : r.status === 'published' ? '发布时保留 ' + r.warnings + ' 处' : r.warnings + ' 处待核' }}</span></div>
+      <div class="tiny muted">AI 生成用时 {{ r.gen_seconds }} 秒 · {{ fmtDT(r.created_at) }}</div></div></div>
+    <div class="rp-detail"><component :is="rv" :id="sel" :key="sel" :embed="true" @changed="load"></component></div></div>
+  <div class="card scroll-x" style="padding:0" v-else><table class="t"><thead><tr><th>类型</th><th>周期</th><th>状态</th><th>数字核验</th><th>生成用时</th><th>生成时间</th></tr></thead>
     <tbody><tr v-for="r in items" :key="r.id" class="click" @click="go('report', {id: r.id})"><td>{{ r.kind === 'week' ? '周报' : '月报' }}</td>
       <td class="nowrap">{{ r.period_start }} ～ {{ r.period_end }}</td><td><span :class="['chip', r.status === 'published' ? 'green' : '']">{{ r.status === 'published' ? '已发布' : '草稿' }}</span></td>
       <td><span :class="['chip', !r.warnings ? 'green' : r.status === 'published' ? '' : 'orange']">{{ !r.warnings ? '通过' : r.status === 'published' ? '发布时保留 ' + r.warnings + ' 处' : r.warnings + ' 处待核' }}</span></td>
       <td class="nowrap">{{ r.gen_seconds }} 秒</td><td class="small muted">{{ fmtDT(r.created_at) }}</td></tr>
       <tr v-if="loaded && !items.length"><td colspan="6"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr></tbody></table></div>
   <ai-note page="reports"></ai-note></div>`,
-  data: () => ({ items: [], kind: "week", ref: "", busy: false, sec: 0, loaded: false, err: null }),
+  data: () => ({ items: [], kind: "week", ref: "", busy: false, sec: 0, loaded: false, err: null, wide: false, sel: null }),
   computed: {
+    rv() { return ReportView; },
     emptyReason() { return can("report_gen") ? "还没有生成过周报或月报。表格数据取自已提交日志和 P6，一键即可起草。" : roleOf() === "leader" ? "还没有已发布的报告。" : "还没有周报或月报，请工程主管或项目经理先生成。"; },
     emptyAction() { return can("report_gen") ? { label: "生成周报", fn: () => { this.kind = "week"; this.gen(); } } : null; },
   },
-  mounted() { const d = new Date(today()); d.setDate(d.getDate() - 1); this.ref = d.toISOString().slice(0, 10); this.load(); },
+  // 宽屏（≥1100px）左边报告列表、右边直接看正文（右侧就是报告页本身，同一套保存、核实、发布）；窄屏仍是表格，点开进报告页
+  mounted() {
+    const d = new Date(today()); d.setDate(d.getDate() - 1); this.ref = d.toISOString().slice(0, 10);
+    this.mq = window.matchMedia("(min-width: 1100px)"); this.wide = this.mq.matches; this.onMq = (e) => { this.wide = e.matches; }; this.mq.addEventListener("change", this.onMq);
+    this.load();
+  },
+  unmounted() { if (this.mq) this.mq.removeEventListener("change", this.onMq); },
   methods: {
     go, can, fmtDT,
-    async load() { this.err = null; try { this.items = await GET("/api/reports"); this.loaded = true; } catch (e) { this.err = e; } },
+    async load() {
+      this.err = null;
+      try { this.items = await GET("/api/reports"); this.loaded = true; if (!this.items.some((r) => r.id === this.sel)) this.sel = this.items.length ? this.items[0].id : null; } catch (e) { this.err = e; }
+    },
     async gen() {
       this.busy = true; this.sec = 0; const t = setInterval(() => this.sec++, 1000);
       try { const r = await POST("/api/reports", { kind: this.kind, ref_date: this.ref }); go("report", { id: r.id }); }
@@ -607,8 +621,9 @@ const Reports = {
 };
 
 const ReportView = {
-  props: ["id"],
-  template: `<div v-if="r"><page-head page="report" :title="title" steps="report" :current="step"><template #meta><a @click="go('reports')">← 返回周报 / 月报列表</a></template>
+  props: ["id", "embed"],   // embed：嵌在周报/月报页右侧，不出“返回”和边界说明
+  emits: ["changed"],
+  template: `<div v-if="r" :class="['rv', {'rv-embed': embed}]"><page-head page="report" :title="title" steps="report" :current="step"><template #meta><a v-if="!embed" @click="go('reports')">← 返回周报 / 月报列表</a></template>
     <template #actions><a class="btn" :href="'/api/reports/' + r.id + '/docx'">下载 Word</a>
       <template v-if="can('report_gen') && r.status !== 'published'"><button class="btn" @click="save('draft')">保存</button><button class="btn primary" v-if="can('report_publish')" :disabled="numsLeft > 0" :title="numsLeft > 0 ? '还有 ' + numsLeft + ' 处数字没核实' : null" @click="save('published')">审核发布</button></template></template></page-head>
   <div class="muted small mb">{{ r.period_start }} ～ {{ r.period_end }} · 依据日志 {{ f.logs.count }} 份<template v-if="f.logs.expected !== undefined">（应报 {{ f.logs.expected }}）</template> · 照片 {{ f.photos }} 张 · 生成 {{ r.gen_seconds }} 秒 · 按项目模板撰写</div>
@@ -619,15 +634,19 @@ const ReportView = {
   <div class="banner warn" v-if="tplIssues.length">模板检查：<span v-for="n in tplIssues" :key="n.field">{{ secTitle(n.field) }} {{ n.issue }}；</span></div>
   <div class="card" v-for="sec in r.template.sections" :key="sec.key">
     <div class="row between"><h2>{{ sec.title }}</h2><span class="tiny muted" v-if="sec.type === 'narrative'">{{ (nar[sec.key] || '').length }}/{{ sec.max_chars }} 字</span></div>
-    <div class="tiny muted mb">写作要求：{{ sec.instruction }}</div>
+    <template v-if="editable"><div class="tiny muted mb">写作要求：{{ sec.instruction }}</div>
     <textarea v-if="sec.type === 'narrative'" class="in" rows="3" v-model="nar[sec.key]" :readonly="r.status === 'published' || !can('report_gen')"></textarea>
-    <textarea v-else class="in" rows="2" v-model="lists[sec.key]" :readonly="r.status === 'published' || !can('report_gen')" placeholder="每行一条"></textarea>
+    <textarea v-else class="in" rows="2" v-model="lists[sec.key]" :readonly="r.status === 'published' || !can('report_gen')" placeholder="每行一条"></textarea></template>
+    <template v-else><p class="rv-p" v-if="sec.type === 'narrative'" v-html="prose(sec.key, nar[sec.key])"></p>
+      <ol class="rv-ol" v-else><li v-for="(x, i) in listItems(sec.key)" :key="i">{{ x }}</li></ol></template>
     <div class="scroll-x mt" v-if="r.tables[sec.key] && r.tables[sec.key].rows.length"><table class="t"><thead><tr><th v-for="h in r.tables[sec.key].headers" :key="h">{{ h }}</th></tr></thead>
       <tbody><tr v-for="(row, i) in r.tables[sec.key].rows" :key="i"><td v-for="(c, j) in row" :key="j">{{ c }}</td></tr></tbody></table></div>
     <div class="tiny muted trust-note" v-if="r.tables[sec.key] && r.tables[sec.key].headers.some((h) => /自报|核定/.test(h))"><trust-tag kind="self"></trust-tag>分包提交、待港湾审核的数量；<trust-tag kind="approved"></trust-tag>港湾已审核通过的数量；合计为两者之和，被退回的不计入。<span v-if="sec.table === 'output'">产值为内部产值统计（非计量认证）。</span></div></div>
-  <ai-note page="reports"></ai-note></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
+  <ai-note page="reports" v-if="!embed"></ai-note></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
   data: () => ({ r: null, err: null, nar: {}, lists: {}, checked: {} }),
   computed: {
+    // 能改稿（草稿 + 有起草权限）时是编辑框；已发布或只读时按公文排版直接阅读
+    editable() { return this.r.status !== "published" && can("report_gen"); },
     f() { return this.r.facts; },
     title() { return (this.r.template.title || "{project} 施工报告").replace("{project}", this.f.project); },
     nums() { return this.r.number_check.filter((x) => x.number); },
@@ -641,6 +660,17 @@ const ReportView = {
     go, can,
     async load() { this.err = null; try { this.apply(await GET(`/api/reports/${this.id}`)); } catch (e) { this.err = e; } },
     secTitle(k) { const s = this.r.template.sections.find((x) => x.key === k); return s ? s.title : k; },
+    listItems(k) { return (this.lists[k] || "").split("\n").filter((x) => x.trim()); },
+    // 阅读排版：先整体转义，再把引用编号（[L333][S14]…）做成小标签、把数字守卫留下的数字标黄（只处理转义后的纯文本，不放行任何 HTML）
+    prose(key, text) {
+      let h = String(text || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      h = h.replace(/\[([A-Z]{1,2}\d+)\]/g, '<span class="rv-cite">$1</span>');
+      for (const n of this.nums.filter((x) => x.field === key)) {
+        const num = String(n.number).replace(/[^0-9.]/g, "").replace(/\./g, "\\.");
+        if (num) h = h.replace(new RegExp("(^|[^\\d.])(" + num + ")(?![\\d.])"), '$1<mark class="rv-guard" title="数字守卫：统计数据里没有这个数字">$2</mark>');
+      }
+      return h;
+    },
     apply(r) {
       this.r = r; this.nar = {}; this.lists = {};
       r.template.sections.forEach((s) => { if (s.type === "list") this.lists[s.key] = (r.narrative[s.key] || []).join("\n"); else this.nar[s.key] = r.narrative[s.key] || ""; });
@@ -648,7 +678,7 @@ const ReportView = {
     async save(status) {
       const narrative = { ...this.nar };
       Object.entries(this.lists).forEach(([k, v]) => (narrative[k] = v.split("\n").filter((x) => x.trim())));
-      try { this.apply(await PUT(`/api/reports/${this.id}`, { narrative, status })); toast(status === "published" ? "已发布" : "已保存"); } catch (e) { toast(e.message, true); }
+      try { this.apply(await PUT(`/api/reports/${this.id}`, { narrative, status })); toast(status === "published" ? "已发布" : "已保存"); this.$emit("changed"); } catch (e) { toast(e.message, true); }
     },
   },
 };

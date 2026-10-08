@@ -7,6 +7,7 @@ const Workbench = {
 
 // 质量 / 安全 看板
 const FindingBoard = {
+  components: { FindingDetail },
   props: ["agent", "page"],
   template: `<div><page-head :page="page" :steps="agent === 'safety' ? 'hazard' : ''" :current="stepNow" :counts="stepCounts"></page-head>
   <div class="row wrap mb"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="status = s[0]; load()">{{ s[1] }}</button></div>
@@ -15,15 +16,22 @@ const FindingBoard = {
     <span class="tiny muted" v-if="busy">{{ busy === 'scan' ? 'AI 正在逐张识别照片，照片多时要几分钟，可以先做别的' : 'AI 正在按工序生成质控提醒，请稍候' }}</span></div>
   <div class="small mb" v-if="agent === 'safety' && candidateN">{{ candidateN }} 条 AI 候选隐患待确认<template v-if="candHere">，<a @click="go(homeOf())">到首页待办里确认 →</a></template><template v-else>，由安全员、安全主管在待办里确认</template></div>
   <load-state :loading="!loaded" :error="err" @retry="load"></load-state>
-  <div class="grid g3 fb-grid" v-if="loaded"><div class="card" v-for="f in items" :key="f.id" style="cursor:pointer" @click="go('finding', {id: f.id})">
+  <div class="fb-split" v-if="loaded && split && items.length"><div class="card fb-list"><div v-for="f in items" :key="f.id" :class="['fb-li', {on: f.id === sel}]" role="button" tabindex="0" @click="sel = f.id" @keyup.enter="sel = f.id">
+      <span :class="['fb-lv', LEVEL_F[f.level]]">{{ (f.level_name || '').slice(0, 1) }}</span><div class="grow"><b>{{ f.title }}</b>
+        <div class="tiny muted">{{ f.assignee || '未指派' }} · {{ f.kind === 'reported' ? '日志上报' : f.kind === 'qc_reminder' ? '质控提醒' : 'AI 发现' }}<span :class="f.overdue ? 'tc-over' : ''"> · {{ f.overdue ? '超期 ' : '' }}{{ (f.due_date || '').slice(5) }}</span></div></div></div></div>
+    <div class="fb-detail"><finding-detail :id="sel" :key="sel" :embed="true"></finding-detail></div></div>
+  <div class="grid g3 fb-grid" v-else-if="loaded"><div class="card" v-for="f in items" :key="f.id" style="cursor:pointer" @click="go('finding', {id: f.id})">
     <div class="task"><img v-if="f.ref_type === 'media'" :src="'/api/media/' + f.ref_id + '/thumb'"><div class="grow">
       <div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.status_name }}</span>
         <span class="tiny" :style="{color: f.overdue ? 'var(--red)' : ''}">{{ f.overdue ? '超期' : '' }} {{ f.due_date || '' }}</span></div>
       <div class="small mt"><b>{{ f.title }}</b></div><div class="tiny muted">{{ f.assignee || '未指派' }} · {{ f.kind === 'reported' ? '日志上报' : f.kind === 'qc_reminder' ? '质控提醒' : 'AI 发现' }}</div></div></div></div></div>
   <empty-state v-if="loaded && !items.length" :reason="emptyReason" :action="emptyAction"></empty-state>
   <ai-note :page="agent === 'safety' ? 'safety' : 'quality'"></ai-note></div>`,
-  data: () => ({ items: [], activeItems: [], candidateN: 0, loaded: false, err: null, busy: "", status: "active", LEVEL_F }),
-  computed: { tabs: () => [["active", "待处理"], ["resolved", "已闭环"], ["dismissed", "已忽略"], ["", "全部"]],
+  data: () => ({ items: [], activeItems: [], candidateN: 0, loaded: false, err: null, busy: "", status: "active", LEVEL_F, wide: false, sel: null }),
+  computed: {
+    // 宽屏（≥1100px）左列表右详情：右侧就是隐患详情本身（同一组件、同一套操作），窄屏仍是卡片，点开进详情页
+    split() { return this.wide; },
+    tabs: () => [["active", "待处理"], ["resolved", "已闭环"], ["dismissed", "已忽略"], ["", "全部"]],
     // 候选只在待办里确认（同一条候选只有一个决策入口）：安全员、安全主管的首页待办里有候选，其余岗位只看数量
     candHere: () => ["safety_sup", "sub_safety"].includes(roleOf()),
     // 隐患流程各阶段的真实数量（候选 / 确认派单 / 整改 / 复查闭环），当前步骤 = 第一个有数量的阶段
@@ -38,7 +46,9 @@ const FindingBoard = {
       if (this.agent === "safety") return can("site_safety") ? { label: "重新识别照片", fn: this.rescan } : isSubOrg() ? { label: "随手拍隐患", route: "shome", focus: "snap" } : null;
       return can("site_quality") ? { label: "生成质控提醒", fn: this.qc } : null;
     } },
-  mounted() { this.load(); },
+  mounted() { this.mq = window.matchMedia("(min-width: 1100px)"); this.wide = this.mq.matches; this.onMq = (e) => { this.wide = e.matches; }; this.mq.addEventListener("change", this.onMq); this.load(); },
+  unmounted() { if (this.mq) this.mq.removeEventListener("change", this.onMq); },
+  watch: { items(v) { if (!v.some((f) => f.id === this.sel)) this.sel = v.length ? v[0].id : null; } },
   methods: {
     go, can, isSubOrg, homeOf,
     setStatus(s) { this.status = s; this.load(); },
@@ -78,34 +88,38 @@ const SafetyHub = {
 // 进度：预测 / 预警 / P6
 const Forecast = {
   template: `<div>
-  <div class="row wrap mb" v-if="can('progress_ops')"><button class="btn primary" :disabled="busy" @click="run">{{ busy ? '计算中' : '重新预测' }}</button>
-    <button class="btn ai" :disabled="rbusy || !f || f.none" @click="recover">{{ rbusy ? '生成中' : 'AI 赶工方案' }}</button>
-    <span class="tiny muted" v-if="f && !f.none">{{ f.method }} · {{ f.iterations }} 次模拟 · {{ f.calendar_note }} · {{ fmtDT(f.created_at) }}</span></div>
+  <div class="fc-acts" v-if="can('progress_ops')"><button class="btn" :disabled="busy" @click="run"><ic n="refresh"></ic>{{ busy ? '计算中' : '重新预测' }}</button>
+    <button class="btn primary ai" :disabled="rbusy || !f || f.none" @click="recover"><ic n="sparkles"></ic>{{ rbusy ? '生成中' : 'AI 赶工方案' }}</button></div>
   <empty-state v-if="loaded && (!f || f.none)" :reason="emptyReason" :action="emptyAction"></empty-state>
   <template v-else-if="loaded">
-    <div class="grid g3"><div class="kpi"><div class="v" style="font-size:20px">{{ f.project_finish.forecast }}</div><div class="l">预测完工（确定性）</div></div>
-      <div class="kpi"><div class="v" style="font-size:20px">{{ f.project_finish.p50 }}</div><div class="l">完工 P50</div></div>
-      <div class="kpi"><div class="v" style="font-size:20px">{{ f.project_finish.p80 }}</div><div class="l">完工 P80（80% 把握不晚于）</div></div></div>
-    <div class="card mt scroll-x"><h2>关键节点按期概率</h2><table class="t"><thead><tr><th>节点</th><th>P6 日期</th><th>预测</th><th>P50</th><th>P80</th><th class="right">偏差</th><th>按期概率</th></tr></thead>
-      <tbody><tr v-for="m in f.milestones" :key="m.code"><td><b>{{ m.code }}</b> {{ m.name }}</td><td>{{ m.p6_date }}</td><td>{{ m.forecast }}</td><td>{{ m.p50 }}</td><td>{{ m.p80 }}</td>
-        <td class="right">{{ m.slip_days > 0 ? '+' + fmtN(m.slip_days) + '天' : fmtN(m.slip_days) }}</td>
-        <td><span :class="['chip', probClass(m.on_time_prob)]">{{ m.prob_label || probText(m.on_time_prob) }}</span><div class="tiny muted" v-if="m.prob_detail">{{ m.prob_detail }}</div></td></tr></tbody></table></div>
+    <div class="card fc-stats"><div><div class="l">预测完工（确定性）</div><div class="v">{{ f.project_finish.forecast }}</div></div>
+      <div><div class="l">完工 P50</div><div class="v">{{ f.project_finish.p50 }}</div></div>
+      <div><div class="l">完工 P80（80% 把握不晚于）</div><div class="v">{{ f.project_finish.p80 }}</div><div class="tiny muted">{{ f.iterations }} 次模拟 · {{ fmtDT(f.created_at) }}</div></div></div>
+    <div class="tiny muted fc-method">{{ f.method }} · {{ f.calendar_note }}</div>
+    <div class="fc-ms"><div class="card fc-m" v-for="m in f.milestones" :key="m.code">
+      <div class="fc-mh"><div><b>{{ m.code }} {{ m.name }}</b><div class="tiny muted">预测 {{ m.forecast }} · 偏差 {{ m.slip_days > 0 ? '+' + fmtN(m.slip_days) + ' 天' : fmtN(m.slip_days) + ' 天' }}</div></div>
+        <div :class="['fc-prob', probClass(m.on_time_prob)]"><b>{{ m.prob_label || probText(m.on_time_prob) }}</b><span>{{ m.prob_detail || '按期概率' }}</span></div></div>
+      <div class="fc-axis" :aria-label="'P6 计划 ' + m.p6_date + '，预测 ' + m.forecast + '，P50 ' + m.p50 + '，P80 ' + m.p80">
+        <div class="fc-bar"></div><div class="fc-band" :style="band(m)"></div><div class="fc-p6" :style="{left: at(m, m.p6_date)}"></div><div class="fc-dot" :style="{left: at(m, m.forecast)}"></div>
+        <span class="fc-lb t" :style="{left: at(m, m.p6_date)}"><b>P6 计划</b> {{ m.p6_date.slice(5) }}</span>
+        <span class="fc-lb b" :style="{left: at(m, m.p50)}">P50 {{ m.p50.slice(5) }}</span><span class="fc-lb b" :style="{left: at(m, m.p80)}">P80 {{ m.p80.slice(5) }}</span></div></div></div>
     <div class="ai-box mt" v-if="rec && !rec.none"><div class="hd">赶工方案 · 系统按 CPM 复算</div>
       <b>{{ rec.diagnosis }}</b>
       <div class="small mt" v-for="(m, i) in rec.verified.measures" :key="i">{{ i + 1 }}. <b>{{ m.activity_code }}</b> {{ m.action }}（工期×{{ m.duration_factor }}；代价：{{ m.cost }}；风险：{{ m.risk }}）
         <span class="chip green" v-for="(g, c) in m.gain" :key="c" v-show="g > 0">{{ c }} 提前 {{ fmtN(g) }} 天</span></div>
       <div class="small mt">组合效果：<span v-for="t in rec.verified.targets" :key="t.code" class="chip blue" style="margin-right:4px">{{ t.name }} {{ t.base }} → {{ t.after }}（{{ t.gain_days > 0 ? '提前' + fmtN(t.gain_days) + '天' : '无改善' }}）</span></div>
       <div class="tiny muted mt">{{ rec.note }}</div></div>
-    <div class="grid g2 stack mt">
-      <div class="card scroll-x"><h2>预测关键路径</h2><table class="t"><thead><tr><th>作业</th><th>预测完成</th><th class="right">偏差</th><th>工期依据</th></tr></thead>
-        <tbody><tr v-for="c in f.critical_path.slice(0, 15)" :key="c.code"><td><b>{{ c.code }}</b> {{ c.name }}</td><td class="nowrap">{{ c.forecast_finish }}</td>
-          <td class="right">{{ c.slip_days > 0 ? '+' + fmtN(c.slip_days) : fmtN(c.slip_days) }}</td><td class="tiny muted">{{ c.basis }}</td></tr></tbody></table></div>
+    <div class="fc-low mt">
+      <div class="card"><h2>预测关键路径<span class="tiny muted fc-sub">按预测完成日排列</span></h2><ol class="fc-tl">
+        <li v-for="c in f.critical_path.slice(0, 15)" :key="c.code" :class="{node: msCodes.includes(c.code)}"><span class="fc-d">{{ c.forecast_finish }}</span><span class="fc-pt"></span>
+          <span class="fc-t"><b>{{ c.code }}</b> {{ c.name }}</span><span class="fc-x"><span class="chip blue" v-if="msCodes.includes(c.code)">节点</span><span class="chip" v-else>{{ c.basis }}</span><span>{{ c.slip_days > 0 ? '+' + fmtN(c.slip_days) : fmtN(c.slip_days) }}</span></span></li></ol></div>
       <div class="card"><h2>工效偏低作业</h2>
         <div class="readrow" v-for="s in f.slow_activities" :key="s.code"><b>{{ s.code }}</b> {{ s.name }} <span class="chip orange">慢于计划 {{ fmtN((s.productivity_factor - 1) * 100) }}%</span> <span class="tiny muted">{{ s.basis }}</span></div>
-        <div class="tiny muted" v-if="!f.slow_activities.length">没有工效明显偏低的作业。</div></div></div>
+        <div class="fc-ok" v-if="!f.slow_activities.length"><ic n="check-circle"></ic>没有工效明显偏低的作业。</div></div></div>
   </template></div>`,
   data: () => ({ f: null, rec: null, busy: false, rbusy: false, loaded: false, hasPlan: false }),
   computed: {
+    msCodes() { return this.f && this.f.milestones ? this.f.milestones.map((m) => m.code) : []; },
     emptyReason() {
       if (!can("progress_ops")) return "还没有预测。请项目部先导入 P6 计划并运行预测。";
       return this.hasPlan ? "已导入 P6 计划，还没有运行过预测。" : "还没有预测：预测要先导入 P6 计划，并有日志里的实测进度。";
@@ -122,6 +136,10 @@ const Forecast = {
   },
   methods: {
     can, fmtN, fmtDT, probText, probClass,
+    // 节点时间刻度：每个节点各自取 P6/预测/P50/P80 的最早到最晚，两头各留一周，位置按日期等比例
+    span(m) { const ds = [m.p6_date, m.forecast, m.p50, m.p80].filter(Boolean).map((s) => Date.parse(s)); return [Math.min(...ds) - 7 * 864e5, Math.max(...ds) + 7 * 864e5]; },
+    at(m, s) { const [lo, hi] = this.span(m); return ((Date.parse(s) - lo) / (hi - lo) * 100).toFixed(2) + "%"; },
+    band(m) { const a = parseFloat(this.at(m, m.p50)), b = parseFloat(this.at(m, m.p80)); return { left: a + "%", width: Math.max(b - a, 1) + "%" }; },
     async run() { this.busy = true; try { await POST("/api/schedule/forecast", {}); this.f = await GET("/api/schedule/forecast"); } catch (e) { toast(e.message, true); } finally { this.busy = false; } },
     async recover() { this.rbusy = true; try { this.rec = await POST("/api/schedule/recovery"); } catch (e) { toast(e.message, true); } finally { this.rbusy = false; } },
   },

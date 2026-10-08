@@ -95,7 +95,7 @@ function fcPut(f) {
 
 const TechHome = {
   components: { VoiceButton, TodoMobile },
-  template: `<div v-if="d"><page-head page="tech"><template #meta>{{ store.me.user.name }} · {{ d.today }} · {{ store.me.user.company ? store.me.user.company + ' · ' : '' }}{{ store.me.user.wbs_scope || '全部工点' }}</template></page-head>
+  template: `<div v-if="d"><section class="m-hero"><span class="hero-demo" title="装饰图，不是本项目现场照片">示意图</span><page-head page="tech"><template #meta>{{ store.me.user.name }} · {{ d.today }} · {{ store.me.user.company ? store.me.user.company + ' · ' : '' }}{{ store.me.user.wbs_scope || '全部工点' }}</template></page-head></section>
   <div class="banner info" v-if="offline && !store.offline">没有网络，显示本机暂存内容</div>
   <div class="card cap-card"><div class="row between"><h2>随手记</h2><span class="tiny muted" v-if="notes.length">今日 {{ notes.length }} 条</span></div>
     <div class="cap-hero"><voice-button :big="true" mode="note" @audio="saveAudio"></voice-button>
@@ -279,7 +279,10 @@ const TechLog = {
   <log-progress-trust :log="log"></log-progress-trust>
   <div class="banner warn" v-if="store.me.ai.provider === 'mock'">离线模拟模型：草稿不代表真实识别能力</div>
   <div class="card" v-if="isWeek"><h2>本周记录</h2>
-    <div class="readrow row" v-for="d in log.days" :key="d.date"><span class="chip nowrap" :class="dayHasContent(d) ? 'blue' : ''">{{ weekDayLabel(d.date) }}</span>
+    <div class="wk-days"><div v-for="d in log.days" :key="'t' + d.date" :class="['wk-day', {on: dayHasContent(d), today: d.date === today()}]"><b>{{ weekDayLabel(d.date).slice(0, 2) }}</b><span>{{ d.date.slice(8) }}</span><i>{{ dayHasContent(d) ? '有记录' : '无记录' }}</i></div></div>
+    <div class="wk-empty" v-if="editable && weekEmpty"><span class="wk-empty-i"><ic n="mic"></ic></span><b>本周还没有记录</b><div class="tiny muted">本周还没有记录，先去随手记说一句，AI 会把每天的记录整理进周确认</div>
+      <button class="btn primary" type="button" @click="go('home')"><ic n="mic"></ic> 去随手记</button></div>
+    <div class="readrow row" v-for="d in log.days.filter(dayHasContent)" :key="d.date"><span class="chip nowrap" :class="dayHasContent(d) ? 'blue' : ''">{{ weekDayLabel(d.date) }}</span>
       <span class="tiny muted nowrap" v-if="d.log_id" title="周日志里的来源标签 D 编号对应这一天">D{{ dayRef(d) }}</span>
       <span class="grow small">{{ d.summary || (d.notes ? d.notes + ' 条随手记' : '无记录') }}</span>
       <a class="small" v-if="d.log_id && dayHasContent(d)" @click="go('log', {id: d.log_id})">查看</a></div>
@@ -305,7 +308,6 @@ const TechLog = {
   </template>
   <button v-if="editable" class="btn ai big block mt" :disabled="drafting || weekEmpty || (!isWeek && !voice.trim() && !log.photos.length)" @click="draft">
     {{ drafting ? (isWeek ? 'AI 汇总中 ' : 'AI 生成中 ') + sec + 's' : isWeek ? (log.has_ai_draft ? '重新汇总' : 'AI 汇总本周') : (log.has_ai_draft ? '③ 重新生成' : '③ 生成日志') }}</button>
-  <div class="tiny muted mt" v-if="editable && weekEmpty">本周还没有记录，先去<a @click="go('home')">随手记</a>说一句</div>
 
   <details class="card mt" v-if="openQs.length && editable"><summary><b>待确认疑问 {{ openQs.length }} 项</b> <span class="tiny muted">可选答，不影响提交</span></summary>
     <div class="qcard" v-for="q in openQs" :key="q.i"><div>{{ q.question }}</div>
@@ -390,7 +392,7 @@ const TechLog = {
   },
   unmounted() { clearInterval(this.timer); clearInterval(this.poll); window.removeEventListener("zb-quick-synced", this.onSynced); },
   methods: {
-    go, dayHasContent, weekDayLabel, lateText,
+    go, today, dayHasContent, weekDayLabel, lateText,
     // 迟到记录（D5）：服务器还没有这个接口或离线时不显示
     async loadLate() {
       if (!this.isWeek) return;
@@ -606,8 +608,8 @@ const AssignBox = {
 
 const FindingDetail = {
   components: { AssignBox, CandidateBox },
-  props: ["id"],
-  template: `<div v-if="f"><page-head page="finding" :steps="stepFlow" :current="stepNow"><template #meta><a @click="back">← 返回</a></template></page-head>
+  props: ["id", "embed"],   // embed：嵌在安全/质量页右侧详情栏里，不再出页头和边界说明（页面本身已有）
+  template: `<div v-if="f" :class="{'fd-embed': embed}"><page-head page="finding" :steps="stepFlow" :current="stepNow" v-if="!embed"><template #meta><a @click="back">← 返回</a></template></page-head>
   <div class="banner info" v-if="offline">没有网络，显示本机暂存内容</div>
   <div class="card"><div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.agent_name }}</span>
       <span :class="['chip', f.candidate ? 'orange' : '']">{{ f.status_name }}</span><span class="tiny muted">S{{ f.id }} · {{ fmtDT(f.created_at) }}</span></div>
@@ -645,7 +647,7 @@ const FindingDetail = {
     <div class="thinking" v-if="upl"><div class="spinner"></div>整改照片上传中，传完即提交复核</div>
     <div class="small mt" v-if="f.feedback_note && f.returned"><b>退回原因：</b>{{ f.feedback_note }}</div>
     <div class="small muted mt" v-else-if="f.feedback_note">处理说明：{{ f.feedback_note }}</div></div>
-  <ai-note :page="f.agent === 'safety' ? 'safety' : 'quality'"></ai-note></div>
+  <ai-note :page="f.agent === 'safety' ? 'safety' : 'quality'" v-if="!embed"></ai-note></div>
   <empty-state v-else-if="err" :reason="err" :action="{ label: '重试', fn: load }"></empty-state><div v-else class="empty">加载中</div>`,
   data: () => ({ f: null, busy: false, upl: false, err: "", offline: false, now: Date.now(), polls: 0, store, LEVEL_F }),
   computed: {
