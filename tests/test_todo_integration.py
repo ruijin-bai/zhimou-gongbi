@@ -7,7 +7,7 @@
    退回条目超出上限时单独一行，不并进“N 份待补”；项目经理待办不出现隐蔽验收，PM_FORBIDDEN 只增不减；
 4. 复核停在 pending 超过 10 分钟：写“AI 复核未开始，可人工闭环或退回”，人工闭环/退回照常可用；“重新让 AI 复核”仍只对 running/failed 开放（不改后端规则）；
 5. 闭环人：拼条目时能拿到（findings.feedback_by）就带 closed_by_name，前端写“已闭环（某某确认）”，拿不到只写“已闭环”；
-6. “催办与钉住的问数”折叠标题：项目经理只写“钉住的问数”，其他岗位不变。
+6. “催办与固定的提问”折叠标题：项目经理只写“固定的提问”，其他岗位不变。
 """
 from contextlib import closing
 from datetime import datetime, timedelta
@@ -232,5 +232,5 @@ def test_pinned_title_by_role():
       const t = (role) => TodoAttention.computed.moreTitle.call({ d: { role } });
       return { pm: t('manager'), eng: t('eng_sup'), ss: t('safety_sup') };
     """)
-    assert out == {"pm": "钉住的问数", "eng": "催办与钉住的问数", "ss": "催办与钉住的问数"}
+    assert out == {"pm": "固定的提问", "eng": "催办与固定的提问", "ss": "催办与固定的提问"}
     assert "{{ moreTitle }}" in read("todo.js")

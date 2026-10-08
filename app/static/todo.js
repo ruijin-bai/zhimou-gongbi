@@ -359,7 +359,7 @@ const TodoConclusion = {
   },
 };
 
-// AI 今日要点：简报Agent 的前 3 条（只含进度、质量、安全）+ 催办/钉住的问数（扩展提供；项目经理只有钉住的问数）+ 智能体今日处理一行
+// AI 今日要点：简报Agent 的前 3 条（只含进度、质量、安全）+ 催办/固定的提问（扩展提供；项目经理只有固定的提问）+ 智能体今日处理一行
 const TodoAttention = {
   props: { d: Object, home: String },
   emits: ["changed"],
@@ -389,8 +389,8 @@ const TodoAttention = {
       return (this.a.items || []).filter((it) => { const c = codes(it.title + " " + it.detail); return !(c.length && c.some((x) => have.includes(x))); });
     },
     hidden() { return (this.a.items || []).length > this.items.length; },
-    // 项目经理不进催办台（D7、AC-6.7），这里只有钉住的问数；其他岗位照旧
-    moreTitle() { return this.d.role === "manager" ? "钉住的问数" : "催办与钉住的问数"; },
+    // 项目经理不进催办台（D7、AC-6.7），这里只有固定的提问；其他岗位照旧
+    moreTitle() { return this.d.role === "manager" ? "固定的提问" : "催办与固定的提问"; },
   },
   mounted() { this.loadExtra(); this.stop = watch(() => NUDGE.ver.n, () => this.loadExtra()); },
   unmounted() { if (this.stop) this.stop(); },

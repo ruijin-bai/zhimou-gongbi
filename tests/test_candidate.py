@@ -70,7 +70,7 @@ def test_ai_hazard_is_candidate_and_stays_out_of_ledger(env):
     assert h["counts"]["pending"] == 0 and h["counts"]["new_week"] == 0 and h["due"] == []
     assert h["candidate_count"] == 1 and h["candidates"][0]["id"] == fid
     assert sa_b.get("/api/safety/home").json()["candidate_count"] == 0
-    # 简报 KPI、项目总览、周报事实、问数事实、分包一览都不含候选
+    # 简报 KPI、项目总览、周报事实、提问事实、分包一览都不含候选
     conn = dbmod.connect()
     try:
         pid = env["project_id"]

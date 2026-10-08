@@ -421,7 +421,7 @@ def decision_queue(conn, project_id: int, limit: int = 30, role: str | None = No
 
 # 各 Agent 今日产出的口径：同一 Agent 当天成功调用次数 + 一句话说明它做了什么
 _DID = {"scribe": "整理日志、转写语音", "safety": "识别现场照片、复核整改", "quality": "生成质控点", "dq": "预审提交的日志",
-        "progress": "分析进度预警、给出赶工方案", "output": "建立产值映射、分析偏差", "report": "起草周月报", "analyst": "回答问数",
+        "progress": "分析进度预警、给出赶工方案", "output": "建立产值映射、分析偏差", "report": "起草周月报", "analyst": "回答提问",
         "brief": "汇总今日简报"}
 _ROLE_AGENTS = {"safety_sup": {"safety"}, "eng_sup": {"scribe", "quality", "dq", "progress", "output", "report"}}
 

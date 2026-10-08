@@ -382,8 +382,9 @@ const AgentsCenter = {
       <div class="l">{{ k }}<template v-if="v.note">（{{ v.note }}）</template><template v-else>（{{ v.ai }}/{{ v.n }}）</template></div></div></div>
     <details class="tiny muted mt"><summary>口径说明</summary>{{ d.definition }}</details></div>
   <section class="agent-group mt" v-for="g in groups" :key="g.name"><div class="mb"><h2 style="margin-bottom:2px">{{ g.name }}</h2><div class="small muted">{{ g.does }}</div></div>
-  <div :class="compact ? 'grid agrid' : 'grid g3'"><div :class="['agent-card', compact ? 'card flat' : 'card']" v-for="a in g.active" :key="a.key">
-    <div class="row"><span class="ic"><ic :n="a.icon"></ic></span><div class="grow"><b>{{ a.name }}</b></div></div>
+  <div :class="compact ? 'grid agrid' : 'grid g3'"><div :class="['agent-card', compact ? 'card flat' : 'card', {askable: askable(a)}]" v-for="a in g.active" :key="a.key"
+      @click="ask(a)" :title="askable(a) ? '点开向' + a.name + '提问' : null">
+    <div class="row"><span class="ic"><ic :n="a.icon"></ic></span><div class="grow"><b>{{ a.name }}</b></div><button class="btn ghost sm" v-if="askable(a)" @click.stop="ask(a)">提问</button></div>
     <div :class="['small mt', compact ? 'clamp2' : '']" :title="a.duty">{{ a.duty }}</div>
     <div class="tiny muted mt" v-if="!compact">输入：{{ a.inputs }}<br>输出：{{ a.outputs }}</div>
     <div class="tiny muted mt" :title="a.last ? '最近运行 ' + fmtDT(a.last) : ''">近 7 天 {{ a.runs_7d }} 次</div>
@@ -393,7 +394,7 @@ const AgentsCenter = {
     <div class="tiny mt" v-if="!compact && a.feedback && a.feedback.reasons.length"><span class="muted">驳回原因（人填写，出现次数）：</span><span class="reason" v-for="r in a.feedback.reasons" :key="r.text">{{ r.text }} ×{{ r.n }}</span></div>
     </div></div></section>
   <details class="agent-idle mt" v-if="idle.length"><summary class="small muted">尚未运行的智能体（{{ idle.length }}）</summary>
-    <div class="grid g3 mt"><div class="card flat" v-for="a in idle" :key="a.key"><div class="row"><span class="ic"><ic :n="a.icon"></ic></span><div class="grow"><b>{{ a.name }}</b></div></div>
+    <div class="grid g3 mt"><div :class="['card flat', {askable: askable(a)}]" v-for="a in idle" :key="a.key" @click="ask(a)"><div class="row"><span class="ic"><ic :n="a.icon"></ic></span><div class="grow"><b>{{ a.name }}</b></div><button class="btn ghost sm" v-if="askable(a)" @click.stop="ask(a)">提问</button></div>
       <div class="small mt">{{ a.duty }}</div><div class="tiny muted mt">所属：{{ a.group }}</div></div></div></details></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
   data: () => ({ d: null, err: null }),
   computed: {
@@ -415,7 +416,13 @@ const AgentsCenter = {
     idle() { return this.allGroups.flatMap((g) => g.idle.map((a) => ({ ...a, group: g.name }))); },
   },
   mounted() { this.load(); },
-  methods: { pct, fmtDT, async load() { this.err = null; try { this.d = await GET("/api/agents"); } catch (e) { this.err = e; } } },
+  methods: {
+    pct, fmtDT,
+    async load() { this.err = null; try { this.d = await GET("/api/agents"); } catch (e) { this.err = e; } },
+    // 能不能问由后端按岗位给出（qa.can_ask：有问答范围、且本岗位看得到它的数据）；点卡片进入问工笔页，只查这个智能体的数据
+    askable(a) { return !!a.askable; },
+    ask(a) { if (this.askable(a)) go("agents", { tab: "ask", agent: a.key, name: a.name }); },
+  },
 };
 
 // AI 产出被人采纳情况（应用成效页下半部分）：只用系统已有记录；样本不足 / 无记录如实标注
@@ -451,11 +458,14 @@ const AdoptionTable = {
 
 const AgentsHub = {
   components: { AgentsCenter, Ask, Metrics, AdoptionTable },
-  template: `<div><page-head :page="tab" :title="tab === 'ask' && agent ? '问' + agent.name : undefined"></page-head>
+  template: `<div><page-head :page="tab" :title="tab === 'ask' && agent ? '问' + agent.name : undefined">
+      <template #actions v-if="tab === 'ask' && agent && hasAgents"><button class="btn ghost sm" @click="go('agents')">换个智能体</button></template></page-head>
     <agents-center v-if="tab === 'agents'"></agents-center>
     <ask v-else-if="tab === 'ask'" :agent="agent" :key="agent ? agent.key : 'all'"></ask><div v-else><metrics></metrics><adoption-table></adoption-table></div>
     <ai-note :page="tab"></ai-note></div>`,
   data: () => ({ tab: "agents", agent: null }),
+  computed: { hasAgents: () => !!store.me && navRolePages(store.me.user.role).some((x) => x.k === "agents") },
+  methods: { go },
   created() {
     const p = store.route.params;
     this.tab = p.tab || "agents";

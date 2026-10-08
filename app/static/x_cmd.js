@@ -2,7 +2,7 @@
    动作卡：Agent 解析 → 带依据的卡片就地展示 → 人改字段/点选候选 → 点“确认执行”才真正落库。 */
 (function () {
   const COMMANDERS = ["manager", "eng_sup", "safety_sup"];
-  const isCommander = () => !!store.me && featOn("cmd") && COMMANDERS.includes(roleOf()) && can("dispatch");   // 项目设置里隐藏“指挥”后，输入框只剩问数
+  const isCommander = () => !!store.me && featOn("cmd") && COMMANDERS.includes(roleOf()) && can("dispatch");   // 项目设置里隐藏“指挥”后，输入框只剩提问
   const bus = reactive({ tick: 0 });          // 行动项变化时通知“例会行动项”页刷新
   let assigneeCache = null;
   async function loadAssignees() { if (!assigneeCache) assigneeCache = await GET("/api/assignees"); return assigneeCache; }

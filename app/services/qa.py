@@ -25,6 +25,15 @@ SCOPES: dict[str, dict] = {
     "output": {"sources": ["output"], "scope": "周产值（实际与计划）、月末预测和产值分析"},
     "report": {"sources": ["reports"], "scope": "已生成的周报、月报内容"},
     "brief": {"sources": ["brief", "alerts"], "scope": "今日简报与进度预警中需要关注或决策的事项"},
+    # 以下 7 个“办事型”智能体只查自己的产出；roles = 能问的岗位，与各自页面/接口的查看权限一致（指挥另按派单权限判定，见 can_ask）
+    "chaser": {"sources": ["nudge"], "scope": "催办记录：提醒了谁、到第几级、因静默或上限延后的情况，以及事项是否已处理", "roles": ("eng_sup", "safety_sup")},
+    "dispatch": {"sources": ["cmd"], "scope": "已确认的例会纪要与行动项（责任人、期限、是否完成）和一句话指令派单的记录"},
+    "archivist": {"sources": ["claims"], "scope": "从日志归并出的停工、缺料、故障等索赔事件和已生成的部位档案概况",
+                  "roles": ("manager", "eng_sup", "safety_sup", "leader")},
+    "circle": {"sources": ["circle"], "scope": "现场圈里智能体的点评、对 @工笔 的回答和 AI 精选理由", "roles": ("tech", "sub_safety", "manager", "eng_sup", "safety_sup")},
+    "gate": {"sources": ["gate"], "scope": "未来 14 天要开工作业的放行清单：开工结论、缺项和受阻条件", "roles": ("manager", "eng_sup", "safety_sup", "leader", "tech")},
+    "material": {"sources": ["tickets"], "scope": "材料票据与复试台账：待确认票据、疑点、试块到期和复试状态", "roles": ("tech", "eng_sup", "manager", "safety_sup", "leader")},
+    "records": {"sources": ["conceal"], "scope": "隐蔽验收记录（状态、缺拍、待填项）和疑似缺验收资料的作业", "roles": ("manager", "eng_sup", "tech", "safety_sup", "leader")},
 }
 # 问工笔（不指定 Agent / analyst）只检索日志、进度预警与 P6 计划；产值、日志预审只经对应 Agent 问，且项目经理不开放（见 ask 的岗位检查）
 DEFAULT_SOURCES = ("logs", "alerts", "plan")
@@ -52,6 +61,131 @@ def _verify_fact(ver: dict, status: str) -> str:
         return ""
     reason = (ver.get("reason") or "").strip() if label.startswith("AI 建议") else ""
     return f" 整改复核：{label}" + paren(reason)
+
+
+def can_ask(user: dict, agent: str | None) -> bool:
+    """这个岗位能不能向该智能体提问（智能应用页据此显示“提问”，接口同样把关）。问工笔/不指定 = 都能问。"""
+    if not agent or agent == "analyst":
+        return True
+    sc = SCOPES.get(agent)
+    if not sc:
+        return False
+    if R.hides_output(user["role"]) and agent not in R.PM_AGENTS:
+        return False
+    if agent == "dispatch":
+        from . import cmd as cmd_svc
+        return cmd_svc.is_commander(user)
+    return "roles" not in sc or user["role"] in sc["roles"]
+
+
+def _nudge_facts(conn, user: dict, words: list[str]) -> list[str]:
+    from . import nudge as nudge_svc
+    s = nudge_svc.today_summary(conn, user["project_id"], role=user["role"])
+    out = [f"[催办] 今天（{s['day']}）自动提醒 {s['persons']} 人、{s['objects']} 件，升级到主管及以上 {s['escalated_n']} 件，"
+           f"因静默时段延后 {s['deferred_quiet']} 件、因每日上限延后 {s['deferred_cap']} 件；催办{'已开启' if s['enabled'] else '已关闭'}"]
+    for r in nudge_svc.recent_log(conn, user["project_id"], 60, user["role"]):
+        text = f"{r['subject']} {r['status_text']} {r['to']} {r['owner']}"
+        if words and not any(w in text for w in words) and len(out) > 30:
+            continue
+        sent = "提醒" if r["status"] == "sent" else "未发（" + (r["reason"] or r["status"]) + "）"
+        out.append(f"[催办] {r['at'][:16]} 第{r['stage']}级（{r['stage_name']}）{sent}{r['to']}" + (f"（{r['to_role']}）" if r["to_role"] else "")
+                   + f"：{r['subject']} {r['status_text']}" + (f" 责任人{r['owner']}" if r["owner"] else "")
+                   + ("，事项已处理" if r["handled"] else "，事项未处理" if r["handled"] is False else ""))
+    return out
+
+
+def _cmd_facts(conn, user: dict, words: list[str]) -> list[str]:
+    from . import cmd as cmd_svc
+    pid, out = user["project_id"], []
+    for m in cmd_svc.meeting_list(conn, pid, 8):
+        out.append(f"[例会] {m['date']} {m['title']}")
+        for i in all_(conn, "SELECT * FROM meeting_items WHERE meeting_id=? ORDER BY id", (m["id"],)):
+            it = cmd_svc.item_view(conn, i)
+            state = {"done": "已完成", "overdue": f"超期{it['days_over']}天"}.get(it["status"], "进行中")
+            out.append(f"[例会] {m['date']} 行动项：{it['text']}（责任人{it['owner'] or '未定'}，期限{it['due_date'] or '未定'}，{state}）"
+                       + (f" 关联[F{it['finding']['id']}]{it['finding']['status_name']}" if it["finding"] else ""))
+    names = {u["id"]: u["name"] for u in all_(conn, "SELECT id, name FROM users WHERE project_id=?", (pid,))}
+    rows = all_(conn, "SELECT * FROM audit WHERE action IN ('cmd.assign','cmd.nudge') AND user_id IN (SELECT id FROM users WHERE project_id=?) ORDER BY id DESC LIMIT 40", (pid,))
+    for a in rows:
+        d = loads(a["detail"], {}) or {}
+        fid = str(a["target"] or "").replace("finding:", "")
+        if a["action"] == "cmd.assign":
+            who = names.get(int(d["assignee_id"]), "某人") if d.get("assignee_id") else "某人"
+            what = f"派给{who}" + (f"，期限{d['due']}" if d.get("due") else "")
+        else:
+            what = f"催办：{d.get('note') or ''}"
+        out.append(f"[指令] {a['created_at'][:16]} {names.get(a['user_id'], '')} 用一句话指令对[F{fid}]{what}")
+    return out
+
+
+def _claims_facts(conn, user: dict, words: list[str]) -> list[str]:
+    from . import claims as claim_svc
+    out = []
+    for e in claim_svc.list_events(conn, user):
+        acts = "、".join(f"{a['code']} {a['name']}" for a in e["activities"][:3])
+        out.append(f"[索赔事件] {e['date_from']}~{e['date_to']} {e['cat_name']}（{e['company']}）：涉及{e['log_days']}天日志、{e['n_issues']}条问题"
+                   + ("，有停工" if e["halt"] else "") + ("，含未审核日志" if e["unconfirmed"] else "") + (f"；作业 {acts}" if acts else "")
+                   + (f"；例：{'；'.join(e['descs'])}" if e["descs"] else ""))
+    for r in all_(conn, "SELECT part, summary, created_at FROM site_summaries WHERE project_id=? ORDER BY created_at DESC LIMIT 20", (user["project_id"],)):
+        out.append(f"[部位档案] {r['part']}（{r['created_at'][:10]}）：{r['summary'][:200]}")
+    return out
+
+
+def _circle_facts(conn, user: dict, words: list[str]) -> list[str]:
+    pid, out = user["project_id"], []
+    q = "SELECT * FROM feed_agent_notes WHERE project_id=?" + (" AND audience='all'" if R.is_sub(user["role"]) else "") + " ORDER BY id DESC LIMIT 60"
+    for r in all_(conn, q, (pid,)):
+        if words and not any(w in r["text"] + (r["question"] or "") for w in words) and len(out) > 30:
+            continue
+        out.append(f"[现场圈] {r['created_at'][:16]} {r['perspective']}视角" + (f"回答提问“{r['question']}”" if r["question"] else "点评") + f"：{r['text'][:200]}")
+    for r in all_(conn, "SELECT * FROM circle_picks WHERE project_id=? ORDER BY id DESC LIMIT 20", (pid,)):
+        out.append(f"[AI精选] {r['created_at'][:10]}：{r['reason']}")
+    return out
+
+
+def _gate_facts(conn, user: dict, words: list[str]) -> list[str]:
+    from . import gate as gate_svc
+    d = gate_svc.build_list(conn, user, 14, allow_ai=False)
+    if not d["has_plan"]:
+        return ["[放行] 还没有导入 P6 计划，没有放行清单"]
+    k = d["kpi"]
+    out = [f"[放行] 未来 14 天要开工 {k['total']} 项：可开工{k['ready']}、临近有缺项{k['near']}、有缺项{k['gap']}、受阻{k['blocked']}（P6 数据日期 {d['data_date']}）"]
+    for r in d["items"]:
+        gaps = "、".join(g["label"] for g in r.get("top_gaps") or [])
+        when = f"还有{r['days_to_start']}天开工" if r["days_to_start"] is not None else "开工日期不明"
+        out.append(f"[{r['code']}] {r['name']}：{when}，结论{r['verdict_name']}" + (f"，缺项：{gaps}" if gaps else "") + ("，关键线路" if r.get("is_critical") else ""))
+    return out
+
+
+def _tickets_facts(conn, user: dict, words: list[str]) -> list[str]:
+    from . import tickets as tk
+    rk = tk.risks(conn, user)
+    out = [f"[材料] 待确认票据 {rk['pending_tickets']} 张，核对出的疑点 {rk['total']} 条（{rk['note']}）"]
+    out += [f"[材料疑点] {tk.KIND_NAME.get(i['kind'], i['kind'])}：{i['title']} {i['detail']}" for i in rk["items"][:40]]
+    for i in tk.due_list(conn, user, 14)["items"][:30]:
+        left = f"已过{-i['days_left']}天" if i["days_left"] < 0 else f"还剩{i['days_left']}天"
+        out.append(f"[试块] {i['part']} {i['grade']} 第{i['group_no']}组 {i['age']}天试块 {i['due']} 到期（{left}）")
+    for b in tk.list_batches(conn, user)["items"][:40]:
+        out.append(f"[材料批次] {b['arrived_at'] or ''} {b['category_name']} {b['name']} {b['spec'] or ''} {b['qty']:g}{b['unit']}"
+                   f"（{b['supplier'] or '供应商未填'}），复试{b['retest_name']}" + (f"，报告{b['report_no']}" if b["report_no"] else ""))
+    return out
+
+
+def _conceal_facts(conn, user: dict, words: list[str]) -> list[str]:
+    from . import conceal as cc
+    out = [f"[验收#{r['id']}] {r['part']} {r['template_name']}（{r['status_name']}）验收日{r['inspection_date'] or '未定'}，照片{r['photos']}张"
+           + (f"，缺拍{r['missing_shots']}项" if r["missing_shots"] else "") + (f"，待填{r['pending_items']}项" if r["pending_items"] else "")
+           + (f"，监理意见：{r['result_note']}" if r["result_note"] else "") for r in cc.list_records(conn, user)["records"][:60]]
+    g = cc.gaps(conn, user)
+    if g["has_plan"]:
+        s = g["summary"]
+        out.append(f"[验收缺口] 已开工作业应有验收 {s['total']} 项：已齐{s['done']}、未齐{s['pending']}、疑似缺记录{s['missing']}（{g['note']}）")
+        out += [f"[{x['activity_code']}] {x['activity_name']}（{x['part']}）{x['template_name']}：{x['state_name']}" for x in g["gaps"][:30]]
+    return out
+
+
+EXTRA_FACTS = {"nudge": _nudge_facts, "cmd": _cmd_facts, "claims": _claims_facts, "circle": _circle_facts,
+               "gate": _gate_facts, "tickets": _tickets_facts, "conceal": _conceal_facts}
 
 
 # 项目经理问到范围外的事（填报、记录率、日志/数据审核、产值等，关键词表与简报守卫 brief.scope_ok 同一张）：确定性拒答，不调用 AI
@@ -108,6 +242,8 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
     if agent and R.hides_output(user["role"]) and agent not in R.PM_AGENTS:
         # 项目经理只关注进度、质量、安全：日志整理、日志预审、产值 Agent 的问答不开放（前端不列，接口同样拒绝）
         raise PermissionError("该智能体不在项目经理的查看范围")
+    if agent in SCOPES and not can_ask(user, agent):
+        raise PermissionError("你的岗位看不到这个智能体的数据，不能向它提问")
     if user["role"] in R.PM_SCOPE:
         from .brief import scope_ok
         if not scope_ok(question):
@@ -141,6 +277,9 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
             facts += _findings_facts(conn, pid, s_.split(":")[1], words)
     if srcs:
         facts += (_dq_facts(conn, pid) if "dq" in srcs else []) + (_output_facts(conn, pid) if "output" in srcs else [])             + (_report_facts(conn, pid, user["role"]) if "reports" in srcs else []) + (_brief_facts(conn, pid) if "brief" in srcs else [])
+        for s_ in srcs:
+            if s_ in EXTRA_FACTS:
+                facts += EXTRA_FACTS[s_](conn, user, words)
     if "logs" in plan["need"] or "progress" in plan["need"]:
         rows = all_(conn, """SELECT l.id, l.log_date, l.content_json, u.name author FROM logs l JOIN users u ON u.id=l.author_id
                              WHERE l.project_id=? AND l.mode='ai' AND l.status IN ('submitted','approved') AND l.log_date BETWEEN ? AND ?

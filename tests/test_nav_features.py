@@ -249,7 +249,8 @@ def test_nav_detail_pages_highlight_their_line(nav):
     assert (m["techLog"], m["engLog"], m["pmLog"]) == ("logs", "logs", "quality")
     assert (m["techFinding"], m["subFinding"], m["pmFindingQ"], m["pmFindingS"]) == ("home", "ledger", "quality", "safety")   # 技术员的隐患详情归首页待办
     assert (m["alert"], m["report"], m["agents"], m["snap"], m["capture"]) == ("alerts", "reports", "agents", "home", "week")   # 预警详情高亮“预警”页签；进度的 预测/预警/P6 计划 是同一路由下的页签页
-    assert m["claims"] is None and m["ask"] is None      # 项目经理导航里没有档案/问工笔：直达时页面照常打开，只是不高亮任何页签
+    assert m["claims"] is None       # 项目经理导航里没有档案：直达时页面照常打开，只是不高亮任何页签
+    assert m["ask"] == "agents"      # 问工笔不单独进导航；从智能体卡片点进的提问页归属“智能应用”，高亮它
 
 
 def test_nav_pm_has_no_log_review_or_fill_entry(nav):

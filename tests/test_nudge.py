@@ -438,7 +438,7 @@ def test_same_item_same_person_at_most_once_a_day(env, monkeypatch):
     assert len(_notes(env, "eng")) == 2
 
 
-# ---------------------------------------------------------------- 钉住 / 订阅式问数
+# ---------------------------------------------------------------- 固定 / 订阅式提问
 
 def _ask(c, q="本周有哪些关键作业滞后？"):
     return c.post("/api/ask", json={"question": q}).json()
@@ -451,7 +451,7 @@ def test_pin_subscribe_refresh_and_failure_keeps_last_answer(env, monkeypatch):
     pin = pm.post("/api/nudge/pins", json={"question": a["question"], "schedule": "fri", "answer": a}).json()
     assert pin["schedule"] == "fri" and pin["schedule_name"] == "每周五" and pin["answer"]["answer"] == a["answer"]
     assert pin["answer"]["refs"] == a["refs"] and pin["answer"]["at"]
-    # 同一问题再钉只更新订阅周期
+    # 同一问题再固定只更新订阅周期
     again = pm.post("/api/nudge/pins", json={"question": a["question"], "schedule": "daily", "answer": a}).json()
     assert again["id"] == pin["id"] and again["schedule"] == "daily" and len(pm.get("/api/nudge/pins").json()) == 1
     assert pm.put(f"/api/nudge/pins/{pin['id']}", json={"schedule": "mon"}).json()["schedule_name"] == "每周一"
@@ -504,8 +504,8 @@ def test_due_pins_rerun_on_schedule_and_notify(env, monkeypatch):
     assert svc.run_due_pins(conn, next_mon + timedelta(days=1)) == 1 # 周二：周一的订阅补跑一次
     conn.execute("UPDATE ask_pins SET last_run_at=?", ((next_mon - timedelta(days=7)).isoformat(),))
     assert svc.run_due_pins(conn, next_mon) == 1                     # 周一 9 点按时跑
-    assert conn.execute("SELECT COUNT(*) n FROM notifications WHERE title='你订阅的问数有新结果' AND user_id=?", (env["users"]["pm"],)).fetchone()["n"] == 2
-    # 周三不跑；每周五订阅在周五才跑；只钉住不订阅的从不自动跑
+    assert conn.execute("SELECT COUNT(*) n FROM notifications WHERE title='你订阅的提问有新回答' AND user_id=?", (env["users"]["pm"],)).fetchone()["n"] == 2
+    # 周三不跑；每周五订阅在周五才跑；只固定不订阅的从不自动跑
     conn.execute("UPDATE ask_pins SET last_run_at=?", ((next_mon + timedelta(hours=1)).isoformat(),))
     assert svc.run_due_pins(conn, next_mon + timedelta(days=2)) == 0
     conn.execute("UPDATE ask_pins SET schedule='fri'")

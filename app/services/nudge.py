@@ -1,4 +1,4 @@
-"""催办Agent（升级链）+ 订阅式问数。
+"""催办Agent（升级链）+ 订阅式提问。
 
 升级链：阶段1 提醒责任人本人 → 阶段2（再过 N 小时仍未处理）提醒其所属分包单位安全员 → 阶段3 提醒港湾对应主管
 （安全隐患→安全主管；质量/日志/行动项→工程主管）→ 阶段4 升级到项目经理（只生成通知；其中高风险安全/质量问题同时进入项目经理首页待办，见 todo._escalation）。
@@ -743,7 +743,7 @@ def today_summary(conn, project_id: int, now: datetime | None = None, role: str 
             "last_run_at": st.get("at"), "quiet": f"{rules['quiet_start']}–{rules['quiet_end']}"}
 
 
-# ----------------------------------------------------------------------------- 钉住与订阅式问数
+# ----------------------------------------------------------------------------- 固定与订阅式提问
 
 def _pin_view(p: dict) -> dict:
     return {"id": p["id"], "question": p["question"], "schedule": p["schedule"], "schedule_name": SCHEDULES.get(p["schedule"], ""),
@@ -764,7 +764,7 @@ def _clean_answer(a: dict | None) -> dict | None:
 
 def _pin_user_ok(user: dict) -> None:
     if user["role"] not in PIN_ROLES:
-        raise PermissionError("钉到工作台/订阅只对港湾管理岗开放（分包单位不开放）")
+        raise PermissionError("固定到首页/订阅只对港湾管理岗开放（分包单位不开放）")
 
 
 def list_pins(conn, user: dict) -> list[dict]:
@@ -787,11 +787,11 @@ def create_pin(conn, user: dict, question: str, schedule: str = "", answer: dict
         pid = ex["id"]
     else:
         if one(conn, "SELECT COUNT(*) n FROM ask_pins WHERE project_id=? AND user_id=?", (user["project_id"], user["id"]))["n"] >= MAX_PINS_PER_USER:
-            raise ValueError(f"最多钉住 {MAX_PINS_PER_USER} 个问题，请先取消不用的")
+            raise ValueError(f"最多固定 {MAX_PINS_PER_USER} 个问题，请先取消不用的")
         pid = insert(conn, "ask_pins", {"project_id": user["project_id"], "user_id": user["id"], "question": question, "schedule": schedule,
                                         "created_at": now_iso(), "last_run_at": now_iso() if ans else None,
                                         "last_answer_json": dumps(ans) if ans else None})
-    audit(conn, user["id"], "ask.pin", f"pin:{pid}", f"{schedule or '仅钉住'} {question[:60]}")
+    audit(conn, user["id"], "ask.pin", f"pin:{pid}", f"{schedule or '仅固定'} {question[:60]}")
     pin = one(conn, "SELECT * FROM ask_pins WHERE id=?", (pid,))
     if not pin["last_answer_json"]:  # 没带回答（接口直调）就现问一次，保证看板上有内容
         run_pin(conn, pin, user)
@@ -803,7 +803,7 @@ def _own_pin(conn, user: dict, pin_id: int) -> dict:
     _pin_user_ok(user)
     p = one(conn, "SELECT * FROM ask_pins WHERE id=? AND project_id=? AND user_id=?", (pin_id, user["project_id"], user["id"]))
     if not p:
-        raise ValueError("钉住的问题不存在")
+        raise ValueError("固定的问题不存在")
     return p
 
 
@@ -835,7 +835,7 @@ def run_pin(conn, pin: dict, user: dict, *, notify: bool = False) -> dict:
     conn.execute("UPDATE ask_pins SET last_answer_json=?, last_run_at=?, last_error=NULL, last_error_at=NULL WHERE id=?", (dumps(ans), now_iso(), pin["id"]))
     event(conn, "qa.pin_run", project_id=pin["project_id"], user_id=user["id"], ref_id=pin["id"])
     if notify:
-        insert(conn, "notifications", {"project_id": pin["project_id"], "user_id": user["id"], "alert_id": None, "title": "你订阅的问数有新结果",
+        insert(conn, "notifications", {"project_id": pin["project_id"], "user_id": user["id"], "alert_id": None, "title": "你订阅的提问有新回答",
                                        "body": f"{pin['question'][:40]}：{res['answer'][:80]}", "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso()})
     return {"ok": True}
 
@@ -885,7 +885,7 @@ def run_due_pins(conn, now: datetime | None = None, limit: int = 20) -> int:
 # ----------------------------------------------------------------------------- 后台 tick
 
 def tick(now: datetime | None = None) -> dict:
-    """调度线程每 30 分钟调用一次：各项目跑升级链 + 到期的订阅问数。单项失败不影响其它。"""
+    """调度线程每 30 分钟调用一次：各项目跑升级链 + 到期的订阅提问。单项失败不影响其它。"""
     out = {"projects": 0, "sent": 0, "pins": 0}
     conn = connect()
     try:
@@ -899,7 +899,7 @@ def tick(now: datetime | None = None) -> dict:
         try:
             out["pins"] = run_due_pins(conn, now)
         except Exception:  # noqa: BLE001
-            log.exception("订阅问数运行失败")
+            log.exception("订阅提问运行失败")
     finally:
         conn.close()
     return out

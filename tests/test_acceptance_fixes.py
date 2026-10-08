@@ -215,7 +215,7 @@ def test_d7_nudge_desk_api_forbidden_for_pm(env):
         assert r.status_code == 403, r.text
     for c in (eng, ss):
         assert c.get("/api/nudge/rules").status_code == 200 and c.get("/api/nudge/today").status_code == 200
-    assert pm.get("/api/nudge/pins").status_code == 200              # 钉住的问数照常可用
+    assert pm.get("/api/nudge/pins").status_code == 200              # 固定的提问照常可用
 
 
 def test_d7_pm_typing_chase_url_is_blocked(env):

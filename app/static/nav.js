@@ -57,7 +57,7 @@ const NAV_PAGES = [
   // ---- 智能体与成效
   { k: "aimgr", route: "aimgr", label: "模型与额度", short: "额度", icon: "calculator", line: "ai", roles: ["admin"] },
   { k: "audit", route: "audit", label: "AI 与审计", short: "审计", icon: "file", line: "ai", roles: ["admin"] },
-  { k: "agents", route: "agents", params: { tab: "agents" }, tab: "agents", dflt: true, label: "智能应用", short: "智能体", icon: "bot", line: "ai", roles: ["manager", "eng_sup", "admin"] },
+  { k: "agents", route: "agents", params: { tab: "agents" }, tab: "agents", dflt: true, tabs: ["ask"], label: "智能应用", short: "智能体", icon: "bot", line: "ai", roles: ["manager", "eng_sup", "admin"] },
   { k: "metrics", route: "agents", params: { tab: "metrics" }, tab: "metrics", label: "应用成效", short: "成效", icon: "chart", line: "ai", roles: ["eng_sup", "admin"] },   // 项目经理只看进度、质量、安全：应用成效不给
   // ---- 底部：更多功能 / 系统管理 / 消息
   // 问工笔（agents?tab=ask）、指挥与例会（meetings）、个人设置（settings）路由保留可直达，但不进任何岗位导航：
@@ -105,8 +105,8 @@ function buildNav(role, flags = {}, keep = "") {
 // 当前路由属于哪个页面（取该岗位的页面，不看开关）。详情页归属沿用原有规则：日志详情 → 日志/质量；隐患详情 → 台账/首页待办/安全/质量
 function navMatch(role, name, params = {}, ctx = {}) {
   const pages = navRolePages(role);
-  // 同一路由下的页签页（如进度的 预测/预警/P6 计划）按 params.tab 区分；没写 tab 的路由取标了 dflt 的那个；alias（详情页等）直接归属
-  const by = (route) => pages.find((p) => (p.alias || []).includes(route) || (p.route === route && (!p.tab || params.tab === p.tab || (p.dflt && !params.tab)) && (!p.notTab || params.tab !== p.notTab)));
+  // 同一路由下的页签页（如进度的 预测/预警/P6 计划）按 params.tab 区分；没写 tab 的路由取标了 dflt 的那个；tabs 是归属本页的其它页签（如从智能体卡片点进的提问）；alias（详情页等）直接归属
+  const by = (route) => pages.find((p) => (p.alias || []).includes(route) || (p.route === route && (!p.tab || params.tab === p.tab || (p.dflt && !params.tab) || (p.tabs || []).includes(params.tab)) && (!p.notTab || params.tab !== p.notTab)));
   let want = [name, EXT.aliases[name]].filter(Boolean);
   if (name === "log") want = ["logs", "quality"];
   else if (name === "finding") want = role === "tech" ? ["home"] : role === "sub_safety" ? ["ledger"] : [ctx.findingAgent === "quality" ? "quality" : "safety"];

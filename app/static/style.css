@@ -190,6 +190,8 @@ table.t tr.click { cursor: pointer; } table.t tr.click:hover td { background: #f
 .lv-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; flex-shrink: 0; }
 .lv-dot.high { background: var(--red); } .lv-dot.medium { background: var(--orange); } .lv-dot.low { background: #d6b300; } .lv-dot.info { background: var(--brand); }
 .agent-card .ic { font-size: 26px; }
+.askable { cursor: pointer; transition: box-shadow .15s; }
+.askable:hover { box-shadow: 0 0 0 1px var(--brand); }
 .brief-item { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(127,140,160,.18); }
 .brief-item:last-child { border-bottom: none; }
 

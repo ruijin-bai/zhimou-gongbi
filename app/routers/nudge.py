@@ -1,8 +1,8 @@
-"""催办Agent 升级链 + 订阅式问数：接口与后台调度。
+"""催办Agent 升级链 + 订阅式提问：接口与后台调度。
 
 接口（均在 /api/nudge 下）：
 - 规则/运行/日志/今日动态：工程主管、安全主管（项目经理只拍板，不进催办台，返回 403）；
-- pins：钉到工作台与订阅问数，仅港湾管理岗本人可见/可改，分包单位不开放。
+- pins：固定到首页与订阅提问，仅港湾管理岗本人可见/可改，分包单位不开放。
 """
 from __future__ import annotations
 
@@ -133,7 +133,7 @@ def register(app) -> None:
     def get_today(user=Depends(mgr), conn=Depends(M.db)):
         return svc.today_summary(conn, user["project_id"], role=user["role"])
 
-    # ---- 钉到工作台 / 订阅式问数
+    # ---- 固定到首页 / 订阅式提问
     @app.get("/api/nudge/pins")
     def get_pins(user=Depends(M.current_user), conn=Depends(M.db)):
         return guard(svc.list_pins, conn, user)

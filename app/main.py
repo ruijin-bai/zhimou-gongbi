@@ -1566,7 +1566,7 @@ def agents(user=Depends(viewer), conn=Depends(db)):
             ag = {**ag, **{k: re.sub(r"[、，,]?产值(记录|统计|分析)?", "", ag.get(k) or "") for k in ("duty", "inputs", "outputs")}}
         out.append({**ag, "runs": s["calls"], "ok": s["ok"], "runs_7d": week.get(ag["key"], {}).get("calls", 0),
                     "last": s["last"], "findings": f, "dismiss_rate": round(f.get("dismissed", 0) / decided, 3) if decided else None,
-                    "feedback": fb.get(ag["key"])})
+                    "feedback": fb.get(ag["key"]), "askable": qa_svc.can_ask(user, ag["key"])})   # 卡片上的“提问”按本岗位能否看到该智能体的数据
     # AI 渗透率：业务记录中由 AI 起草/预审/发现/分析的比例（口径随数据返回）
     q1 = one(conn, "SELECT COUNT(*) n, SUM(ai_draft_json IS NOT NULL) ai, SUM(dq_json IS NOT NULL) dq FROM logs WHERE project_id=? AND mode='ai' AND status IN ('submitted','approved','returned')", (pid,))
     q2 = one(conn, "SELECT COUNT(*) n, SUM(kind='hazard') ai FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NOT NULL", (pid,))

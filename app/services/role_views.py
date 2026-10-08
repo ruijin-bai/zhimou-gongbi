@@ -534,12 +534,12 @@ AUDIT_NAME = {
     "note.classify": "随手记归类", "site.summary": "生成部位小结", "site.organize": "归并部位", "site.export": "导出部位档案",
     "claim.generate": "生成索赔证据包", "claim.export": "导出索赔证据包", "circle.pick": "现场圈精选", "circle.notice.publish": "发布公告",
     "circle.notice.withdraw": "撤回公告", "circle.notice.pin": "置顶公告", "feed.comment.delete": "删除评论",
-    "output.records": "录入产值", "boq.import": "导入工程量清单", "ask.pin": "钉住问数", "ask.unpin": "取消钉住",
+    "output.records": "录入产值", "boq.import": "导入工程量清单", "ask.pin": "固定提问", "ask.unpin": "取消固定",
 }
 AUDIT_GROUP = {"user": "账号", "project": "项目", "finding": "事项", "log": "日志", "report": "报表", "alert": "预警", "ai": "AI 设置", "nudge": "催办",
                "cmd": "指令", "meeting": "例会", "gate": "放行", "ticket": "单据", "tickets": "单据", "specimen": "试块", "batch": "试块", "pour": "浇筑",
                "conceal": "隐蔽验收", "quick": "现场扫码", "qr": "现场扫码", "note": "随手记", "site": "部位档案", "claim": "索赔", "circle": "现场圈",
-               "feed": "现场圈", "output": "产值", "boq": "工程量清单", "boq_map": "清单映射", "ask": "问数"}
+               "feed": "现场圈", "output": "产值", "boq": "工程量清单", "boq_map": "清单映射", "ask": "提问"}
 
 
 def audit_names(conn, rows: list[dict]) -> list[dict]:
