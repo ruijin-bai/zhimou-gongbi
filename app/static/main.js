@@ -53,7 +53,7 @@ const Root = {
   template: `<div>
   <login v-if="!store.me && store.route.name === 'login'"></login>
   <div v-else-if="store.me" class="shell" :data-role="store.me.user.role">
-    <aside class="side"><div class="logo"><b>智眸·工笔</b><small>{{ store.me.project ? store.me.project.name : '' }}</small><sim-badge v-if="sim" class="side-sim"></sim-badge></div>
+    <aside class="side"><div class="logo"><img class="logo-mk" src="/static/brand/logo-eye.png" alt=""><div class="logo-tx"><b>智眸·工笔</b><small>施工现场 AI 助手</small></div></div>
       <nav class="navlines"><a v-for="l in nav.top" :key="l.k" :class="['nl', {on: isOnLine(l)}]" :title="l.title" @click="enterLine(l)"><ic :n="l.icon"></ic>
           <span class="nl-t"><b>{{ l.name }}</b><small v-if="l.sub !== l.name">{{ l.sub }}</small></span></a>
         <div class="sep" v-if="nav.top.length && nav.bottom.length"></div>
@@ -66,7 +66,13 @@ const Root = {
         <div class="foot-row"><span v-if="store.me.ai.provider === 'mock'" class="ai-stat warn"><i class="dot"></i>离线模拟模型</span><span v-else :class="['ai-stat', store.me.ai.ready ? 'ok' : 'warn']"><i class="dot"></i>交融大模型 {{ store.me.ai.ready ? '已连接' : '未就绪' }}</span>
         <span class="foot-acts"><a class="foot-out" @click="openPw">修改密码</a><a class="foot-out" @click="logout">退出登录</a></span></div></div></aside>
     <div class="grow" style="min-width:0">
-      <div class="topbar"><span class="t">智眸·工笔 <span class="tiny" style="opacity:.7">{{ roleName }}</span><span class="sim-mini" v-if="sim">仿真</span></span><a class="tb-ic" title="消息" @click="go('notices')"><ic n="bell"></ic><span class="badge-dot" v-if="store.me.unread">{{ store.me.unread }}</span></a>
+      <div class="hdr"><div class="hdr-proj"><ic n="building"></ic><select v-if="store.me.projects.length > 1" :value="store.me.project.id" @change="switchProject($event.target.value)"><option v-for="p in store.me.projects" :key="p.id" :value="p.id">{{ p.name }}</option></select><span v-else>{{ store.me.project ? store.me.project.name : '' }}</span></div>
+        <sim-badge v-if="sim"></sim-badge><span class="hdr-date"><ic n="calendar"></ic>{{ today }}</span><span class="grow"></span>
+        <span v-if="store.me.ai.provider === 'mock'" class="ai-stat warn"><i class="dot"></i>离线模拟模型</span><span v-else :class="['ai-stat', store.me.ai.ready ? 'ok' : 'warn']"><i class="dot"></i>交融大模型 {{ store.me.ai.ready ? '已连接' : '未就绪' }}</span>
+        <a class="hdr-bell" title="消息" @click="go('notices')"><ic n="bell"></ic><span class="badge-dot" v-if="store.me.unread">{{ store.me.unread }}</span></a>
+        <div class="hdr-me" @click="meMenu = !meMenu" @mouseleave="meMenu = false"><span class="av">{{ store.me.user.name.slice(0, 1) }}</span><div><b>{{ store.me.user.name }}</b><small>{{ roleName }}<template v-if="store.me.user.company"> · {{ store.me.user.company }}</template></small></div><ic n="chevron-down"></ic>
+          <div class="hdr-menu" v-if="meMenu" @click.stop="meMenu = false"><a @click="openPw">修改密码</a><a @click="logout">退出登录</a></div></div></div>
+      <div class="topbar"><span class="t"><img class="logo-mk" src="/static/brand/logo-eye.png" alt="">智眸·工笔 <span class="tiny" style="opacity:.7">{{ roleName }}</span><span class="sim-mini" v-if="sim">仿真</span></span><a class="tb-ic" title="消息" @click="go('notices')"><ic n="bell"></ic><span class="badge-dot" v-if="store.me.unread">{{ store.me.unread }}</span></a>
         <a class="tb-ic" :title="sheetName" @click="sheet = true"><ic :n="sheetLines.length ? 'menu' : 'user'"></ic></a></div>
       <div class="askrow" v-if="showAsk"><ask-bar></ask-bar><ext-slot name="askbar"></ext-slot></div>
       <div class="hubbar" v-if="hubPages.length > 1"><a v-for="p in hubPages" :key="p.k" :class="{on: curPage && curPage.k === p.k}" @click="goPage(p)"><ic :n="p.icon"></ic>{{ p.label }}</a></div>
@@ -120,7 +126,7 @@ const Root = {
   <div v-if="store.toast" :class="['toast', store.toast.err ? 'err' : '']">{{ store.toast.msg }}</div>
   <div class="viewer" v-if="store.viewer" @click="store.viewer = null"><img :src="store.viewer"></div>
   <watermark-camera v-if="store.cam && store.cam.mode !== 'sheet'"></watermark-camera><watermark-sheet v-if="store.cam && store.cam.mode === 'sheet'"></watermark-sheet><ext-slot name="global"></ext-slot></div>`,
-  data: () => ({ store, sheet: false, pw: null, page: PAGE }),
+  data: () => ({ store, sheet: false, pw: null, page: PAGE, meMenu: false }),
   computed: {
     r() { return store.route; },
     extView() { return EXT.routes[store.route.name]; },
@@ -144,6 +150,7 @@ const Root = {
     logView() { return isTech() ? "tech-log" : "log-editor"; },
     roleName() { return store.me.user.role_name || store.me.user.role; },
     sim() { return isSim(); },
+    today() { const t = store.me && store.me.today; const d = t ? new Date(t + "T00:00:00") : new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} 周${"日一二三四五六"[d.getDay()]}`; },
     // 问工笔对话页自带输入框，顶部不再重复放一个
     showAsk() { return !isSubOrg() && this.role !== "admin" && this.r.name !== "cockpit" && !(this.r.name === "agents" && this.r.params.tab === "ask"); },
   },
