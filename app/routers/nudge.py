@@ -98,7 +98,18 @@ def register(app) -> None:
 
     def mgr(user=Depends(M.current_user)) -> dict:
         if user["role"] not in svc.MGMT_ROLES:
-            raise HTTPException(403, "催办台仅工程主管、安全主管可用")
+            raise HTTPException(403, "催办记录仅工程主管、安全主管可用")
+        return user
+
+    # 催办规则归系统管理员（导航编排 10-08，用户同意）：管理员在“项目与规则”里查看和修改；工程主管、安全主管只读，用来显示升级链
+    def rules_reader(user=Depends(M.current_user)) -> dict:
+        if user["role"] not in (*svc.MGMT_ROLES, "admin"):
+            raise HTTPException(403, "催办记录仅工程主管、安全主管可用")
+        return user
+
+    def rules_writer(user=Depends(M.current_user)) -> dict:
+        if user["role"] != "admin":
+            raise HTTPException(403, "催办规则由系统管理员在“项目与规则”里设置")
         return user
 
     def guard(fn, *a):
@@ -108,14 +119,14 @@ def register(app) -> None:
             raise HTTPException(403, str(exc))
 
     @app.get("/api/nudge/rules")
-    def get_rules(user=Depends(mgr), conn=Depends(M.db)):
+    def get_rules(user=Depends(rules_reader), conn=Depends(M.db)):
         on = os.environ.get("ZB_SCHEDULER", "1") != "0"   # 环境变量名等技术细节只在系统管理员的系统概况里出现
         role = user["role"]
         return {"rules": svc.scope_rules(svc.load_rules(conn, user["project_id"]), role), "defaults": svc.scope_rules(svc.DEFAULT_RULES, role),
                 "stages": svc.STAGE_NAME, "scheduler": on, "scheduler_note": "" if on else SCHEDULER_OFF_NOTE}
 
     @app.put("/api/nudge/rules")
-    def put_rules(body: RulesIn, user=Depends(mgr), conn=Depends(M.db)):
+    def put_rules(body: RulesIn, user=Depends(rules_writer), conn=Depends(M.db)):
         return {"rules": svc.scope_rules(svc.save_rules(conn, user["project_id"], user, body.model_dump(exclude_none=True)), user["role"])}
 
     @app.post("/api/nudge/run")

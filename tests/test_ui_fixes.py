@@ -228,7 +228,7 @@ def test_pm_home_has_no_chase_entry_but_keeps_pins():
 def test_supervisors_still_reach_chase_desk():
     out = _feed_for("eng_sup")
     chase = [i for i in out["items"] if i["agent"] == "催办Agent"]
-    assert chase and chase[0]["actions"] == [{"label": "催办台", "route": "chase"}]
+    assert chase and chase[0]["actions"] == [{"label": "催办记录", "route": "chase"}]
 
 
 # ============================================================================ N-2 现场圈点评与接力的整改复核口径
@@ -376,7 +376,7 @@ def test_gate_messages_link_to_the_gate_item(env):
     assert pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
     t1 = env["users"]["tech1"]
     assert pm.put("/api/gate/A1020/items/drawing/owner", json={"owner_id": t1}).status_code == 200
-    rows = _notes_of(t1, "放行清单%")
+    rows = _notes_of(t1, "开工条件%")
     assert rows and dbmod.loads(rows[-1]["link_json"]) == {"route": "gate", "params": {"open": "A1020"}}
     conn = dbmod.connect()
     try:

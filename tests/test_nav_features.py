@@ -162,16 +162,17 @@ def nav():
     return json.loads(r.stdout)
 
 
-# 各岗位导航（按业务线顺序的页面 k），体检报告 E 组收敛后的目标：
-# 技术员的整改与质控和首页“我的待办”重复、放行清单不给一线；问工笔/例会/个人设置不进任何岗位导航；项目总览只作领导首页
+# 各岗位导航（按业务线顺序的页面 k）。导航编排 10-08（用户同意，docs/导航编排方案_2026-10-08.md）：
+# 工作台 → 现场 → 进度 → 工笔文书 → 资料台账 → 智能体 六组，同一组各岗位同名；“更多功能”取消，催办记录归智能体；
+# 技术员的整改与质控和首页“我的待办”重复、开工条件不给一线；问工笔/个人设置不进导航；项目总览只作领导首页
 EXPECT = {
-    "tech": ["home", "logs", "week", "circle", "conceal", "tickets", "notices"],
-    "sub_safety": ["shome", "circle", "ledger", "qrcodes", "notices"],
-    "eng_sup": ["eng", "logs", "circle", "progress", "alerts", "plan", "output", "gate", "safety", "quality", "conceal", "tickets",
-                "reports", "sites", "agents", "metrics", "chase", "notices"],
-    "safety_sup": ["sdash", "circle", "safety", "qrcodes", "reports", "notices"],   # reports＝工笔文书（安全类工作联系单、致分包函，10-08）
-    # 项目经理只看进度、质量、安全：产值、应用成效、P6 计划、放行、验收、材料、档案、催办都不给（见 test_pm_scope.py）
-    "manager": ["work", "circle", "progress", "alerts", "safety", "quality", "reports", "agents", "notices"],
+    "tech": ["home", "logs", "week", "circle", "letters", "conceal", "tickets", "notices"],
+    "sub_safety": ["shome", "ledger", "qrcodes", "circle", "letters", "notices"],
+    "eng_sup": ["eng", "logs", "safety", "quality", "circle", "progress", "alerts", "plan", "gate", "output", "reports", "letters", "meetings",
+                "conceal", "tickets", "sites", "agents", "metrics", "chase", "notices"],
+    "safety_sup": ["sdash", "safety", "qrcodes", "circle", "reports", "letters", "notices"],   # reports＝工笔文书（安全类工作联系单、致分包函，10-08）
+    # 项目经理只看进度、质量、安全：产值、应用成效、P6 计划、开工条件、验收、材料、档案、催办、致分包文书列表都不给（见 test_pm_scope.py）
+    "manager": ["work", "safety", "quality", "circle", "progress", "alerts", "reports", "meetings", "agents", "notices"],
     "leader": ["cockpit", "progress", "alerts", "output", "reports", "notices"],
     "admin": ["sysh", "aimgr", "audit", "agents", "metrics", "users", "settings", "notices"],
 }
@@ -184,30 +185,34 @@ def test_nav_at_most_six_lines_each_with_subtitle(nav):
             assert line["sub"].strip(), (role, line["k"])
             assert line["pages"], (role, line["k"])
     assert len([x for x in nav["lines"] if not x["bottom"]]) == 6
-    assert {x["k"] for x in nav["lines"] if x["bottom"]} == {"more", "sys", "msg"}
+    assert {x["k"] for x in nav["lines"] if x["bottom"]} == {"sys", "msg"}          # “更多功能”已取消
 
 
 def test_nav_each_role_matches_target(nav):
     for role, want in EXPECT.items():
         assert nav["roles"][role]["ks"] == want, role
-    # 一线手机底栏（业务线数）：技术员 3（随手记、现场记录、安全质量）、安全员 3，不超过 5
-    assert [x["k"] for x in nav["roles"]["tech"]["top"]] == ["desk", "site", "qs"]
-    assert len(nav["roles"]["sub_safety"]["top"]) == 3
-    # 现场记录线只剩现场圈的岗位，线名直接叫“现场圈”
-    for role in ("sub_safety", "manager", "safety_sup"):
-        site = next(x for x in nav["roles"][role]["top"] if x["k"] == "site")
-        assert site["name"] == "现场圈" and site["pages"] == ["circle"], role
-    assert next(x for x in nav["roles"]["eng_sup"]["top"] if x["k"] == "site")["name"] == "现场记录"
+    # 一线手机底栏（业务线数）：技术员 4（随手记、现场、工笔文书、资料台账）、分包安全员 3（今日安全、现场、工笔文书），不超过 5
+    assert [x["k"] for x in nav["roles"]["tech"]["top"]] == ["desk", "site", "rep", "arch"]
+    assert [x["k"] for x in nav["roles"]["sub_safety"]["top"]] == ["desk", "site", "rep"]
+    # 同一组在所有岗位同名（首页那组、管理员的 AI 治理除外）
+    names = {"site": "现场", "prog": "进度", "rep": "工笔文书", "arch": "资料台账"}
+    for role, n in nav["roles"].items():
+        for line in n["top"]:
+            if line["k"] in names:
+                assert line["name"] == names[line["k"]], (role, line["k"], line["name"])
+            if line["k"] == "ai":
+                assert line["name"] == ("AI 治理" if role == "admin" else "智能体"), role
+    assert next(x for x in nav["roles"]["leader"]["top"] if x["k"] == "desk")["name"] == "项目总览"
 
 
 def test_nav_single_entry_no_pass_through_pages(nav):
     for role, n in nav["roles"].items():
         pages = [p for x in n["top"] + n["bottom"] for p in x["pages"]]
         if role != "admin":
-            assert not {"ask", "meetings", "settings_u"} & set(n["ks"]), role       # 问工笔/例会/个人设置不进导航
-            assert not {"agents?tab=ask", "meetings", "settings"} & set(pages), role   # 按路由再兜一次
+            assert not {"ask", "settings_u"} & set(n["ks"]), role       # 问工笔/个人设置不进导航（例会 10-08 起进“工笔文书”）
+            assert not {"agents?tab=ask", "settings"} & set(pages), role   # 按路由再兜一次
         assert ("cockpit" in n["ks"]) == (role == "leader"), role                   # 只有领导有项目总览
-    assert not {"ask", "meetings", "settings_u", "tasks", "qrcodes_more"} & {p["k"] for p in nav["pages"]}
+    assert not {"ask", "settings_u", "tasks", "qrcodes_more"} & {p["k"] for p in nav["pages"]}
 
 
 def test_nav_no_emoji_and_icons_exist(nav):
@@ -237,7 +242,7 @@ def test_nav_routes_exist_and_old_routes_kept(nav):
 
 def test_nav_feature_switches_hide_entries_only(nav):
     gated = {p["route"] for p in nav["pages"] if p["feat"]}
-    assert gated == {"gate", "chase", "qrcodes", "conceal", "tickets", "sites"}     # 例会已不进导航，cmd 开关只管待办来源
+    assert gated == {"gate", "chase", "qrcodes", "conceal", "tickets", "sites", "meetings"}     # 例会随“指挥”开关显隐
     for role, routes in nav["off"].items():
         assert not gated & set(routes), (role, gated & set(routes))      # 全部隐藏后，这些入口都不在导航里
         assert routes, role                                              # 但每个岗位仍有导航
@@ -250,7 +255,7 @@ def test_nav_detail_pages_highlight_their_line(nav):
     assert (m["techFinding"], m["subFinding"], m["pmFindingQ"], m["pmFindingS"]) == ("home", "ledger", "quality", "safety")   # 技术员的隐患详情归首页待办
     assert (m["alert"], m["report"], m["agents"], m["snap"], m["capture"]) == ("alerts", "reports", "agents", "home", "week")   # 预警详情高亮“预警”页签；进度的 预测/预警/P6 计划 是同一路由下的页签页
     assert m["claims"] is None       # 项目经理导航里没有档案：直达时页面照常打开，只是不高亮任何页签
-    assert m["ask"] == "agents"      # 问工笔不单独进导航；从智能体卡片点进的提问页归属“智能应用”，高亮它
+    assert m["ask"] == "agents"      # 问工笔不单独进导航；从智能体卡片点进的提问页归属“智能体”，高亮它
 
 
 def test_nav_pm_has_no_log_review_or_fill_entry(nav):

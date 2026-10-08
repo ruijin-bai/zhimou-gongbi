@@ -789,14 +789,14 @@ def assign(conn, user: dict, code: str, key: str, owner_id: int | None, due_date
         audit(conn, user["id"], "gate.assign", f"gate:{code}:{key}", f"-> user:{owner_id or '-'} due={due or '-'}")
         if target and target["id"] != user["id"] and (not prev or prev["owner_id"] != target["id"]):
             insert(conn, "notifications", {"project_id": pid, "user_id": target["id"], "alert_id": None,
-                                           "title": f"放行清单：{code} {act['name']}",
+                                           "title": f"开工条件：{code} {act['name']}",
                                            "body": f"{user['name']}（{R.role_name(user['role'])}）把“{d['label']}”交给你落实，期限 {due or '未设'}。",
                                            "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": dumps(gate_link(code))})
     return detail(conn, user, code)
 
 
 def gate_link(code: str) -> dict:
-    """放行类消息的跳转：放行清单并展开这道作业（技术员导航里没有放行清单，路由仍可直达）。"""
+    """放行类消息的跳转：开工条件页并展开这道作业（技术员导航里没有这一页，路由仍可直达）。"""
     return {"route": "gate", "params": {"open": code}}
 
 
@@ -841,7 +841,7 @@ def notify_due(conn, project_id: int, today: date | None = None, within: int = N
                 insert(conn, "notifications", {
                     "project_id": project_id, "user_id": uid, "alert_id": None,
                     "title": f"放行预警：{a['code']} {a['name']} {when}，{gtxt}",
-                    "body": f"{labels}。请在“放行清单”里落实或说明。条件为通用模板，以项目方案和监理要求为准。",
+                    "body": f"{labels}。请在“开工条件”里落实或说明。条件为通用模板，以项目方案和监理要求为准。",
                     "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": dumps(gate_link(a["code"]))})
                 event(conn, "gate.notify", project_id=project_id, user_id=uid, data={"k": key})
                 if actor_id:

@@ -111,7 +111,7 @@ def test_quiet_hours_and_daily_cap_defer_not_drop(env):
     assert _to(_run(env, T0.replace(hour=8) + timedelta(days=1))) == ["张工"]
 
     # 每日上限：上限 1 条时，当天第二条（新事项）延后
-    login("eng").put("/api/nudge/rules", json={"daily_cap": 1})
+    login("admin").put("/api/nudge/rules", json={"daily_cap": 1})
     _finding(env, "tech2", title="乙的事项")
     _finding(env, "tech2", title="乙的第二件", agent="quality", kind="reported", level="medium")
     r = _run(env, T0.replace(hour=11) + timedelta(days=1))
@@ -294,16 +294,22 @@ def test_rules_api_permissions_validation_and_effect(env):
     _team(env)
     _add(env, "boss", "leader", "领导")
     eng, ss = login("eng"), login("ss")
-    for who in ("tech1", "sa_a", "boss", "admin", "pm"):     # 项目经理只拍板，不进催办台（D7、AC-6.7、D-7）
-        assert login(who).get("/api/nudge/rules").status_code == 403, who
+    adm = login("admin")
+    for who in ("tech1", "sa_a", "boss", "admin", "pm"):     # 项目经理只拍板，不进催办记录（D7、AC-6.7、D-7）；管理员只管规则
+        if who != "admin":
+            assert login(who).get("/api/nudge/rules").status_code == 403, who
         assert login(who).post("/api/nudge/run", json={}).status_code == 403, who
         assert login(who).get("/api/nudge/log").status_code == 403, who
     got = ss.get("/api/nudge/rules").json()
     assert got["rules"]["quiet_start"] == "21:00" and got["rules"]["gap_hours"] == [24, 24, 24] and got["rules"]["daily_cap"] == 3
-    assert ss.put("/api/nudge/rules", json={"quiet_start": "25:99"}).status_code == 400
-    assert ss.put("/api/nudge/rules", json={"gap_hours": [1, 2]}).status_code == 400
-    assert ss.put("/api/nudge/rules", json={"daily_cap": 0}).status_code == 400
-    ok = eng.put("/api/nudge/rules", json={"gap_hours": [2, 3, 4], "quiet_start": "20:30", "sources": {"logs": False}}).json()["rules"]
+    # 导航编排 10-08：规则归系统管理员，工程主管、安全主管只读
+    for c in (eng, ss):
+        assert c.put("/api/nudge/rules", json={"daily_cap": 5}).status_code == 403
+    assert adm.get("/api/nudge/rules").status_code == 200
+    assert adm.put("/api/nudge/rules", json={"quiet_start": "25:99"}).status_code == 400
+    assert adm.put("/api/nudge/rules", json={"gap_hours": [1, 2]}).status_code == 400
+    assert adm.put("/api/nudge/rules", json={"daily_cap": 0}).status_code == 400
+    ok = adm.put("/api/nudge/rules", json={"gap_hours": [2, 3, 4], "quiet_start": "20:30", "sources": {"logs": False}}).json()["rules"]
     assert ok["gap_hours"] == [2, 3, 4] and ok["quiet_start"] == "20:30" and ok["sources"] == {"findings": True, "logs": False, "actions": True}
     # 规则生效：间隔 2 小时即可升级；项目 config 的默认值被保存的规则覆盖
     _finding(env, "tech1")
@@ -324,7 +330,7 @@ def test_rules_api_permissions_validation_and_effect(env):
     today = eng.get("/api/nudge/today").json()
     assert today["objects"] >= 1 and today["persons"] >= 1
     # 关闭后不再发送
-    ss.put("/api/nudge/rules", json={"enabled": False})
+    adm.put("/api/nudge/rules", json={"enabled": False})
     assert ss.post("/api/nudge/run", json={}).json()["sent"] == []
 
 
@@ -402,7 +408,7 @@ def test_concurrent_runs_send_each_item_once_and_log_matches_notifications(env, 
 def test_concurrent_runs_never_exceed_daily_cap(env, monkeypatch):
     # 各轮看到的事项不同（如“立即运行”与后台调度同时跑），同一人当天的催办总数仍不超过每日上限
     _team(env)
-    login("eng").put("/api/nudge/rules", json={"daily_cap": 2})
+    login("admin").put("/api/nudge/rules", json={"daily_cap": 2})
     tech = env["users"]["tech1"]
 
     def per_run_targets(conn, pid, rules, day, users):
@@ -424,7 +430,7 @@ def test_same_item_same_person_at_most_once_a_day(env, monkeypatch):
     _team(env)
     _finding(env, "tech1")
     eng = env["users"]["eng"]
-    login("eng").put("/api/nudge/rules", json={"gap_hours": [1, 1, 1]})
+    login("admin").put("/api/nudge/rules", json={"gap_hours": [1, 1, 1]})
     real = svc._recipients
     monkeypatch.setattr(svc, "_recipients", lambda stage, t, users: real(stage, t, users) if stage == 1 else ([users[eng]], ""))
     assert _to(_run(env, T0)) == ["张工"]

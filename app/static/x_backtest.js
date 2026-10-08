@@ -391,4 +391,4 @@ const BacktestPage = {
 };
 
 EXT.route("backtest", BacktestPage);
-EXT.nav(["eng_sup"], { k: "backtest", route: "backtest", label: "历史回测", short: "", icon: "target", line: "prog", after: "alerts" });
+EXT.nav(["eng_sup"], { k: "backtest", route: "backtest", label: "历史回测", short: "", icon: "target", line: "ai", after: "metrics" });   // 回测是应用成效的证据，紧挨成效页（导航编排 10-08）

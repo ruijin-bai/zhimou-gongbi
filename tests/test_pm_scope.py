@@ -239,9 +239,9 @@ def test_nudge_rules_hide_log_source_from_project_manager(env):
     got = ss.get("/api/nudge/rules").json()
     assert "ZB_SCHEDULER" not in str(got)
     assert got["scheduler"] is False and "系统管理员" in got["scheduler_note"]     # 测试环境后台调度关闭：用人话提示
-    assert eng.put("/api/nudge/rules", json={"daily_cap": 5, "sources": {"logs": False}}).json()["rules"]["sources"]["logs"] is False
+    assert login("admin").put("/api/nudge/rules", json={"daily_cap": 5, "sources": {"logs": False}}).json()["rules"]["sources"]["logs"] is False
     full = eng.get("/api/nudge/rules").json()["rules"]
-    assert full["sources"]["logs"] is False and full["daily_cap"] == 5               # 项目经理的保存被拒，工程主管设的值不变
+    assert full["sources"]["logs"] is False and full["daily_cap"] == 5               # 项目经理的保存被拒，系统管理员设的值不变（规则 10-08 起归管理员）
 
 
 def test_nudge_log_and_today_hide_log_items_from_project_manager(env):
@@ -291,7 +291,7 @@ def test_nav_project_manager_has_no_output_or_metrics(nav):  # noqa: F811
     assert prog["name"] == "进度" and "产值" not in prog["sub"]
     for role in ("eng_sup", "leader"):
         line = next(x for x in nav["roles"][role]["top"] if x["k"] == "prog")
-        assert line["name"] == "进度与产值" and "output" in line["pages"]
+        assert line["name"] == "进度" and "output" in line["pages"]          # 导航编排 10-08：各岗位同组同名，产值是“进度”组里的一页
     assert "agents?tab=metrics" in [p for x in nav["roles"]["eng_sup"]["top"] for p in x["pages"]]
 
 

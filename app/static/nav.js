@@ -5,17 +5,17 @@
    - 路由不变：旧链接（书签、通知里的链接）照常直达；某增强能力被隐藏时只是不出现在导航里，页面本身仍可打开；
    - 扩展模块要新增入口：EXT.nav(角色或角色数组, {k, route, label, short, icon, line, feat?, after?})（见 core.js），不再各自成为一级菜单；
    - 图标一律用 icons.js 的线条图标名。 */
+// 2026-10-08 用户同意的编排（docs/导航编排方案_2026-10-08.md）：按“今天要办 → 现场闭环 → 计划预测 → 文书函件 → 资料台账 → 智能体”分 6 组，
+// 同一组在所有岗位同一个名字（首页那组除外，各岗位首页本来不同）；“更多功能”取消，催办记录归智能体，催办规则归系统管理员的“项目与规则”
 const NAV_LINES = [
-  { k: "desk", name: "智能工作台", icon: "dashboard", as: { tech: ["随手记", "mic"], sub_safety: ["今日安全", "helmet"], admin: ["系统概况", "dashboard"] } },
-  // 这条线只剩现场圈的岗位，线名直接叫“现场圈”
-  { k: "site", name: "现场记录", icon: "edit", as: { sub_safety: ["现场圈", "megaphone"], manager: ["现场圈", "megaphone"], safety_sup: ["现场圈", "megaphone"] } },
-  { k: "prog", name: "进度与产值", icon: "trend", as: { manager: ["进度", "trend"] } },   // 项目经理只看进度，不看产值
-  { k: "qs", name: "安全质量", icon: "shield" },
-  // 提问的唯一入口是港湾岗位页面顶部的统一输入框，这条线不再放“问工笔”
-  { k: "rep", name: "报表与档案", icon: "file", as: { manager: ["工笔文书", "file"], leader: ["工笔文书", "file"] } },
-  { k: "ai", name: "智能体与成效", icon: "bot", as: { admin: ["AI 治理", "bot"], manager: ["智能应用", "bot"] } },
+  { k: "desk", name: "智能工作台", icon: "dashboard", as: { tech: ["随手记", "mic"], sub_safety: ["今日安全", "helmet"], admin: ["系统概况", "dashboard"], leader: ["项目总览", "monitor"] } },
+  { k: "site", name: "现场", icon: "helmet" },
+  { k: "prog", name: "进度", icon: "trend" },
+  // 提问的唯一入口是港湾岗位页面顶部的统一输入框，不放“问工笔”
+  { k: "rep", name: "工笔文书", icon: "file" },
+  { k: "arch", name: "资料台账", icon: "folder" },
+  { k: "ai", name: "智能体", icon: "bot", as: { admin: ["AI 治理", "bot"] } },
   // 以下在侧栏底部，不计入 6 个一级菜单
-  { k: "more", name: "更多功能", icon: "layers", bottom: true },
   { k: "sys", name: "系统管理", icon: "wrench", bottom: true },
   { k: "msg", name: "消息", icon: "bell", bottom: true },
 ];
@@ -26,7 +26,7 @@ const _CIRCLE = ["tech", "sub_safety", "manager", "eng_sup", "safety_sup"];
 
 // k 唯一；route/params 是点击后去的页面（同一路由的多个页签用 tab/dflt 区分）；alias 是同属本页的其它路由（详情页等，用于高亮）；short 用于一级菜单的副标题；as 按岗位改页签名称；feat 对应一个增强能力开关
 const NAV_PAGES = [
-  // ---- 智能工作台（D10 起管理岗首页统一一个名字；2026-10-08 用户定为“智能工作台”，页头写岗位，如“工程主管 · 智能工作台”）
+  // ---- 首页一组（D10 起管理岗首页统一一个名字；2026-10-08 用户定为“智能工作台”，页头写岗位，如“工程主管 · 智能工作台”）
   { k: "home", route: "home", alias: ["snap"], label: "随手记与待办", short: "随手记 · 待办", icon: "mic", line: "desk", roles: ["tech"] },
   { k: "shome", route: "shome", label: "今日安全", short: "随手拍 · 待整改", icon: "helmet", line: "desk", roles: ["sub_safety"] },
   { k: "work", route: "work", label: "智能工作台", short: "待办 · AI 要点", icon: "dashboard", line: "desk", roles: ["manager"] },
@@ -34,35 +34,36 @@ const NAV_PAGES = [
   { k: "sdash", route: "sdash", label: "智能工作台", short: "待办 · AI 要点", icon: "dashboard", line: "desk", roles: ["safety_sup"] },
   { k: "sysh", route: "sysh", label: "系统概况", short: "概况", icon: "dashboard", line: "desk", roles: ["admin"] },
   { k: "cockpit", route: "cockpit", label: "项目总览", short: "总览", icon: "monitor", line: "desk", roles: ["leader"] },   // 领导的首页；港湾岗位看各自首页
-  // ---- 现场记录
+  // ---- 现场：日志、问题闭环、现场圈（技术员的整改与质控在首页“我的待办”里，不再单列）
   { k: "logs", route: "logs", alias: ["log", "manual"], label: "施工日志", short: "日志", icon: "clipboard", line: "site", roles: ["tech", "eng_sup"], as: { eng_sup: "分包日志" } },
   { k: "week", route: "week", alias: ["capture"], label: "周确认", short: "周确认", icon: "check-circle", line: "site", roles: ["tech"] },
+  { k: "ledger", route: "ledger", label: "隐患台账", short: "隐患", icon: "book", line: "site", roles: ["sub_safety"] },
+  { k: "safety", route: "safety", label: "安全", short: "安全", icon: "helmet", line: "site", roles: _HB },
+  { k: "quality", route: "quality", label: "质量", short: "质量", icon: "search", line: "site", roles: ["manager", "eng_sup"] },
+  { k: "qrcodes", route: "qrcodes", label: "扫码上报", short: "扫码", icon: "camera", line: "site", roles: ["sub_safety", "safety_sup"], feat: "qr" },
   { k: "circle", route: "circle", label: "现场圈", short: "现场圈", icon: "megaphone", line: "site", roles: _CIRCLE },
-  // ---- 进度与产值
-  { k: "progress", route: "progress", params: { tab: "forecast" }, tab: "forecast", dflt: true, label: "预测与赶工", short: "进度", icon: "trend", line: "prog", roles: ["manager", "eng_sup", "leader"] },
+  // ---- 进度：预测、预警、计划、开工条件、产值（项目经理只看进度，不看产值）
+  { k: "progress", route: "progress", params: { tab: "forecast" }, tab: "forecast", dflt: true, label: "预测与赶工", short: "预测", icon: "trend", line: "prog", roles: ["manager", "eng_sup", "leader"] },
   { k: "alerts", route: "progress", params: { tab: "alerts" }, tab: "alerts", alias: ["alert"], label: "预警", short: "预警", icon: "octagon", line: "prog", roles: ["manager", "eng_sup", "leader"] },
-  { k: "plan", route: "progress", params: { tab: "plan" }, tab: "plan", label: "P6 计划", short: "", icon: "calendar", line: "prog", roles: ["eng_sup"] },
+  { k: "plan", route: "progress", params: { tab: "plan" }, tab: "plan", label: "P6 计划", short: "计划", icon: "calendar", line: "prog", roles: ["eng_sup"] },
+  { k: "gate", route: "gate", label: "开工条件", short: "开工条件", icon: "check-circle", line: "prog", roles: ["eng_sup"], feat: "gate" },
   { k: "output", route: "output", label: "产值", short: "产值", icon: "cash", line: "prog", roles: ["eng_sup", "leader"] },
-  { k: "gate", route: "gate", label: "放行清单", short: "放行", icon: "check-circle", line: "prog", roles: ["eng_sup"], feat: "gate" },
-  // ---- 安全质量（技术员的整改与质控在首页“我的待办”里，不再单列）
-  { k: "ledger", route: "ledger", label: "隐患台账", short: "台账", icon: "book", line: "qs", roles: ["sub_safety"] },
-  { k: "safety", route: "safety", label: "安全", short: "安全", icon: "helmet", line: "qs", roles: _HB },
-  { k: "quality", route: "quality", label: "质量", short: "质量", icon: "search", line: "qs", roles: ["manager", "eng_sup"] },
-  { k: "qrcodes", route: "qrcodes", label: "现场扫码", short: "扫码", icon: "camera", line: "qs", roles: ["sub_safety", "safety_sup"], feat: "qr" },
-  { k: "conceal", route: "conceal", label: "隐蔽验收", short: "验收", icon: "clipboard", line: "qs", roles: ["tech", "eng_sup"], feat: "conceal" },
-  { k: "tickets", route: "tickets", label: "材料与砼", short: "材料", icon: "brick", line: "qs", roles: ["tech", "eng_sup"], feat: "tickets" },
-  // ---- 报表与档案
-  { k: "reports", route: "reports", alias: ["report"], label: "工笔文书", short: "工笔文书", icon: "file", line: "rep", roles: ["manager", "eng_sup", "safety_sup", "leader"] },
-  { k: "sites", route: "sites", alias: ["claims"], label: "部位档案与索赔", short: "档案 · 索赔", icon: "database", line: "rep", roles: ["eng_sup"], feat: "archive" },
-  // ---- 智能体与成效
+  // ---- 工笔文书：起草、核对、下发的文字产出（周月报、英文报告、索赔通知函、致分包文书）与例会
+  { k: "reports", route: "reports", alias: ["report"], label: "文书", short: "文书", icon: "file", line: "rep", roles: ["manager", "eng_sup", "safety_sup", "leader"] },
+  { k: "letters", route: "letters", label: "致分包文书", short: "致分包", icon: "send", line: "rep", roles: ["eng_sup", "safety_sup", "tech", "sub_safety"], as: { tech: "项目部来函", sub_safety: "项目部来函" } },
+  { k: "meetings", route: "meetings", label: "例会", short: "例会", icon: "users", line: "rep", roles: ["manager", "eng_sup"], feat: "cmd" },
+  // ---- 资料台账：验收、材料、档案与索赔证据
+  { k: "conceal", route: "conceal", label: "隐蔽验收", short: "验收", icon: "clipboard", line: "arch", roles: ["tech", "eng_sup"], feat: "conceal" },
+  { k: "tickets", route: "tickets", label: "材料与砼", short: "材料", icon: "brick", line: "arch", roles: ["tech", "eng_sup"], feat: "tickets" },
+  { k: "sites", route: "sites", alias: ["claims"], label: "部位档案与索赔证据", short: "档案", icon: "database", line: "arch", roles: ["eng_sup"], feat: "archive" },
+  // ---- 智能体（系统管理员这一组叫“AI 治理”）；历史回测由 x_backtest.js 挂在应用成效之后
   { k: "aimgr", route: "aimgr", label: "模型与额度", short: "额度", icon: "calculator", line: "ai", roles: ["admin"] },
   { k: "audit", route: "audit", label: "AI 与审计", short: "审计", icon: "file", line: "ai", roles: ["admin"] },
-  { k: "agents", route: "agents", params: { tab: "agents" }, tab: "agents", dflt: true, tabs: ["ask"], label: "智能应用", short: "智能体", icon: "bot", line: "ai", roles: ["manager", "eng_sup", "admin"] },
+  { k: "agents", route: "agents", params: { tab: "agents" }, tab: "agents", dflt: true, tabs: ["ask"], label: "智能体", short: "智能体", icon: "bot", line: "ai", roles: ["manager", "eng_sup", "admin"] },
   { k: "metrics", route: "agents", params: { tab: "metrics" }, tab: "metrics", label: "应用成效", short: "成效", icon: "chart", line: "ai", roles: ["eng_sup", "admin"] },   // 项目经理只看进度、质量、安全：应用成效不给
-  // ---- 底部：更多功能 / 系统管理 / 消息
-  // 问工笔（agents?tab=ask）、指挥与例会（meetings）、个人设置（settings）路由保留可直达，但不进任何岗位导航：
-  // 提问只走港湾岗位页面顶部的统一输入框；例会行动项已在待办里体现
-  { k: "chase", route: "chase", label: "催办台", short: "催办", icon: "clock", line: "more", roles: ["eng_sup"], feat: "nudge" },
+  { k: "chase", route: "chase", label: "催办记录", short: "催办", icon: "clock", line: "ai", roles: ["eng_sup"], feat: "nudge" },   // 规则由系统管理员在“项目与规则”里设置
+  // ---- 底部：系统管理 / 消息
+  // 问工笔（agents?tab=ask）、个人设置（settings）路由保留可直达，但不单独进导航：提问走页面顶部的统一输入框和智能体卡片
   { k: "users", route: "users", label: "账号与权限", short: "账号", icon: "users", line: "sys", roles: ["admin"] },
   { k: "settings", route: "settings", label: "项目与规则", short: "规则", icon: "sliders", line: "sys", roles: ["admin"] },
   { k: "notices", route: "notices", label: "消息", short: "", icon: "bell", line: "msg", roles: _ALL },

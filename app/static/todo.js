@@ -380,8 +380,8 @@ const TodoAttention = {
   data: () => ({ briefing: false, extra: [], busy: false }),
   computed: {
     a() { return this.d.attention; },
-    // 只在本岗位导航里有“智能应用”时给链接（安全主管已不显示该页）；项目经理没有应用成效，只叫“智能应用”
-    agentsLink() { const ps = navRolePages(roleOf()).map((p) => p.k); return !ps.includes("agents") ? "" : ps.includes("metrics") ? "智能体与成效" : "智能应用"; },
+    // 只在本岗位导航里有“智能体”页时给链接（安全主管没有这一页）；导航编排 10-08 起各岗位统一叫“智能体”
+    agentsLink() { return navRolePages(roleOf()).some((p) => p.k === "agents") ? "智能体" : ""; },
     // 同一件事只有一个完整展示位：简报条目里的作业代码（如 RD220）已经是左侧某条待办时，不在这里再写一遍
     items() {
       const have = this.d.items.map((i) => i.title + " " + i.reason).join(" ");
