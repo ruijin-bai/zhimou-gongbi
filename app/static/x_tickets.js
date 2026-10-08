@@ -335,7 +335,7 @@
 
   // ---------------------------------------------------------------------- 页面
   const TicketsPage = {
-    components: { XtDraft, XtPour, XtBatch, XtRules, ListDigest },
+    components: { XtDraft, XtPour, XtBatch, XtRules, ...(typeof ListDigest !== "undefined" ? { ListDigest } : {}) },   // 小结组件在 x_digest.js；单独加载本文件（如测试）时没有它就不挂
     template: `<div class="xt">
       <page-head page="tickets"><template #badge><span class="chip orange" v-if="mock">离线模拟识别</span></template></page-head>
       <div class="banner warn" v-if="mock">离线模拟模型，识别字段为演示数据。</div>
