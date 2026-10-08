@@ -73,3 +73,10 @@ def test_notice_rejects_unknown_activity(env):
     _world(env)
     r = login("ss").post("/api/gongbi/docs", json={"kind": "precontrol_notice", "ref": "A1040|甲"})
     assert r.status_code in (400, 404)
+
+
+def test_refs_for_docs_page(env):
+    _world(env)
+    refs = login("ss").get("/api/gongbi/refs?kind=precontrol_notice").json()
+    assert any(r["key"] == "A1030|甲" and "近 30 天同类隐患 1 次" in r["notice"] for r in refs)
+    assert login("eng").get("/api/gongbi/refs?kind=precontrol_notice").json() == []

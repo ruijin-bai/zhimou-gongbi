@@ -141,6 +141,13 @@ def notice_rule(kind: str, f: dict) -> dict:
             "requirement": f["requirement"] + "。", "deadline": f"请于 {f['due_date']} 前补齐并签收回复。", "basis": f["basis"] + "。"}
 
 
+def notice_refs(conn, user: dict) -> list[dict]:
+    """工笔文书页的可选对象：有资料欠账的完工作业 × 负责单位（只给工程主管）。"""
+    if user["role"] not in ROLES:
+        return []
+    return [{"key": f"{i['code']}|{u}", "label": f"{i['code']} {i['name']}（{u}）", "notice": f"欠账 {len(i['debts'])} 项"} for i in build(conn, user)["items"] for u in i["units"]]
+
+
 def register_type() -> None:
     from ..ai import docs_registry as reg
     _s = reg._sec
@@ -155,7 +162,7 @@ def register_type() -> None:
             _s("deadline", "三、期限", "写明补齐期限。", max_chars=60),
             _s("basis", "四、依据", "写事实里给出的依据，不编条款号。", max_chars=80),
         ],
-        "facts": notice_facts, "text": notice_text, "rule": notice_rule, "tables": lambda f: {},
+        "facts": notice_facts, "text": notice_text, "rule": notice_rule, "tables": lambda f: {}, "refs": notice_refs,
     }
     if "docdebt_notice" not in reg.SUB_KINDS:
         reg.SUB_KINDS = reg.SUB_KINDS + ("docdebt_notice",)

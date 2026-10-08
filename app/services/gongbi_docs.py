@@ -401,6 +401,8 @@ def to_docx(conn, user: dict, did: int) -> tuple[Path, str]:
 def ref_suggest(conn, user: dict, kind: str) -> list[dict]:
     """可选对象。事件类：按通知时效排序（待处理、剩余天数少的在前）；工作联系单：本人能签发的已确认问题与属实预警；致分包函：单位 × 类别。"""
     rt = reg.TYPES.get(kind, {}).get("ref")
+    if reg.TYPES.get(kind, {}).get("refs"):   # 增补类型（预控提醒、资料补齐通知）自带可选对象
+        return reg.TYPES[kind]["refs"](conn, user)
     if rt == "source":
         return _source_refs(conn, user)
     if rt == "company":

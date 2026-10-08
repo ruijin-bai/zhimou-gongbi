@@ -54,3 +54,10 @@ def test_notice_issue_and_ack(env):
     assert t1.get("/api/gongbi/letters").json()[0]["status"] == "closed"
     it = next(i for i in eng.get("/api/doc-debt").json()["items"] if i["code"] == "A1010")
     assert it["notice"]["letter_status"] == "已销项"
+
+
+def test_refs_for_docs_page(env):
+    _world(env)
+    _finish_a1010(env)
+    refs = login("eng").get("/api/gongbi/refs?kind=docdebt_notice").json()
+    assert [r["key"] for r in refs] == ["A1010|甲"]

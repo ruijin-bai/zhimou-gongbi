@@ -225,6 +225,14 @@ def notice_rule(kind: str, f: dict) -> dict:
             "deadline": f"请于 {f['due_date']} 前落实并签收回复。", "basis": f["basis"] + "。"}
 
 
+def notice_refs(conn, user: dict) -> list[dict]:
+    """工笔文书页的可选对象：未来两周高风险作业 × 负责单位（只给安全主管）。"""
+    if user["role"] not in ROLES:
+        return []
+    return [{"key": f"{r['code']}|{r['company']}", "label": f"{(r['start'] or '')[5:10]} {r['code']} {r['name']}（{r['company']}）",
+             "notice": f"{r['kind_name']} · 近 30 天同类隐患 {r['hist']['n']} 次"} for r in rows(conn, user) if r["company"]]
+
+
 def register_type() -> None:
     from ..ai import docs_registry as reg
     _s = reg._sec
@@ -239,7 +247,7 @@ def register_type() -> None:
             _s("deadline", "三、期限", "写明落实与回复期限。", max_chars=60),
             _s("basis", "四、依据", "写事实里给出的依据，不编条款号。", max_chars=80),
         ],
-        "facts": notice_facts, "text": notice_text, "rule": notice_rule,
+        "facts": notice_facts, "text": notice_text, "rule": notice_rule, "refs": notice_refs,
         "tables": lambda f: {},
     }
     if "precontrol_notice" not in reg.SUB_KINDS:

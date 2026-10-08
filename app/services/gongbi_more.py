@@ -192,6 +192,8 @@ def plan_facts(conn, user: dict, kind: str, ref: str | None) -> dict:
     rows = []
     for a in acts:
         n = (net or {}).get("nodes", {}).get(a["code"]) or {}
+        if n.get("done"):
+            continue   # 周确认已到 100% 的作业不再列入滚动计划
         fs = schedule._date(d, fw[a["code"]][0]) if a["code"] in fw else None
         ff = schedule._date(d, fw[a["code"]][1]) if a["code"] in fw else None
         slip = (date.fromisoformat(ff) - date.fromisoformat(a["early_finish"][:10])).days if ff and a.get("early_finish") else None
