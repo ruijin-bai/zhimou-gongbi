@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from ..ai.client import call_json
 from ..db import all_, dumps, loads, now_iso
 from . import facts as F
-from . import schedule
+from . import schedule, slow_diag
 
 PROMPT_VERSION = "recovery-v2-20261006"
 
@@ -122,7 +122,7 @@ def recovery(conn, project_id: int, user_id: int | None) -> dict:
     prompt = ("可能延误的里程碑：\n" + ("\n".join(f"{m['code']} {m['name']} P6 {m['p6_date']} 预测 {m['forecast']} P80 {m['p80']} 按期概率 {schedule.prob_text(m['on_time_prob'], None, schedule.p50_delay(m))}" for m in late) or "无") +
               "\n\n预测关键路径作业（代码 名称 剩余工期天 工效依据 工效系数>1表示慢于计划）：\n" +
               "\n".join(f"{c['code']} {c['name']} {c['remaining_d']} {c['basis']} {c['productivity_factor']}" for c in crit) +
-              "\n\n" + build_prompt_rules(slow) +
+              "\n\n" + build_prompt_rules(slow) + "\n\n" + slow_diag.prompt_lines(conn, project_id, slow) +
               "\n\n近7天日志资源与问题：\n" + ("\n".join(res_lines) or "无"))
     tpl = lambda: template(crit, slow)  # noqa: E731
 
