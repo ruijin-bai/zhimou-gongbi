@@ -2,35 +2,62 @@
 
 - 工期：已完成=0；进行中=按日志观测工效推算剩余工期（观测不足时用 P6 尚需工期）；未开始=P6 原定工期；
 - 逻辑：FS/SS/FF/SF + 滞后，且不早于 P6 当前最早开始（保留 P6 中的约束与资源平衡结果）；
-- 时间单位：P6 工期为工作日，按项目每周工作天数换算为日历天（近似，见 calendar_note）；
+- 时间单位：P6 工期为工作日。导入时存了 P6 日历（p6ext）的，按每项作业自己的日历逐日排程（周休、节假日、雨季等例外日不计工）；
+  没有日历数据的（旧导入、Excel）按项目每周工作天数换算为日历天（近似，见 calendar_note）；
 - 不确定性：每项未完工作的工期乘以三角分布系数，进行中作业以观测工效为众数；
 - 赶工方案：由 AI 提出“哪个作业、工期缩短多少、靠什么措施”，再由本模块复算里程碑，展示真实效果。
 """
 from __future__ import annotations
 
+import math
 import random
 from collections import defaultdict, deque
 from datetime import date, timedelta
 
 from ..db import all_, dumps, loads, now_iso, one, insert
-from . import p6
+from . import p6, p6cal, p6ext
 from .logs import progress_state
 
 SLOW_FACTOR = 1.15  # 工效系数（计划工效/实测工效）超过此值才算“工效偏低”：诊断表与赶工方案共用同一阈值
+CAL_SHIFT = 2000    # 日历第 0 天＝as_of 前 2000 天；排程时间都是距 as_of 的日历天
 
 
 def _d(s):
     return date.fromisoformat(s) if s else None
 
 
-def build_network(conn, project_id: int, as_of: date) -> dict | None:
+def _calendars(conn, imp: dict, acts: dict, as_of: date) -> tuple[dict, list[str]]:
+    """{作业代码: Calendar}；没有扩展数据或日历都解析不了时返回 ({}, [])，调用方退回旧口径。"""
+    rows = p6ext.calendars(conn, imp["id"])
+    cals = p6cal.build_calendars(rows, as_of - timedelta(days=CAL_SHIFT))
+    if not cals:
+        return {}, []
+    ext = p6ext.ext_map(conn, imp["id"])
+    default = next((cals[str(r["clndr_id"])] for r in rows if r["is_default"] and str(r["clndr_id"]) in cals), None) or next(iter(cals.values()))
+    by_code = {c: cals.get(str((ext.get(c) or {}).get("clndr_id") or ""), default) for c in acts}
+    names = sorted({c.name for c in by_code.values()})
+    return by_code, names
+
+
+def _add(net: dict, code: str, t: float, d: float) -> float:
+    c = net["cals"].get(code)
+    return t + d if c is None else c.add(t + CAL_SHIFT, d) - CAL_SHIFT
+
+
+def _sub(net: dict, code: str, t: float, d: float) -> float:
+    c = net["cals"].get(code)
+    return t - d if c is None else c.sub(t + CAL_SHIFT, d) - CAL_SHIFT
+
+
+def build_network(conn, project_id: int, as_of: date, use_calendar: bool = True) -> dict | None:
     imp = p6.current_import(conn, project_id)
     if not imp:
         return None
     proj = one(conn, "SELECT config_json FROM projects WHERE id=?", (project_id,))
     wpw = float((loads(proj["config_json"], {}) or {}).get("workdays_per_week") or 7)
-    cal = 7.0 / max(1.0, min(7.0, wpw))
     acts = {a["code"]: a for a in p6.current_activities(conn, project_id)}
+    cals, cal_names = _calendars(conn, imp, acts, as_of) if use_calendar else ({}, [])
+    cal = 1.0 if cals else 7.0 / max(1.0, min(7.0, wpw))   # 有 P6 日历时工期保持工作日，由日历换算日期
     rels = all_(conn, "SELECT pred_code, succ_code, kind, lag_d FROM relations WHERE import_id=?", (imp["id"],))
     state = progress_state(conn, project_id, imp, before=(as_of + timedelta(days=1)).isoformat())
     dd = _d(imp["data_date"])
@@ -51,6 +78,9 @@ def build_network(conn, project_id: int, as_of: date) -> dict | None:
                 remain = max(1.0, orig * (1 - pct / 100)) if orig else remain  # 以日志最新累计%重算尚需工期
             if st.get("pct") is not None and last and first and pct > p0 and st.get("reports", 0) >= 3:
                 elapsed = max(1, (last - max(dd, first)).days + 1)
+                if cals.get(code) and elapsed >= 3:   # 有日历时实测工效按“经过的工作日”算
+                    a0 = (max(dd, first) - as_of).days + CAL_SHIFT
+                    elapsed = max(1.0, cals[code].work_between(a0, a0 + elapsed))
                 if elapsed >= 3:
                     rate = (pct - p0) / elapsed                    # 实测 %/天（自实际开工起）
                     planned_rate = 100.0 / max(1.0, orig) if orig else None
@@ -63,12 +93,13 @@ def build_network(conn, project_id: int, as_of: date) -> dict | None:
                 remain = max(1.0, orig * (1 - pct / 100))
         nodes[code] = {
             "code": code, "name": a["name"], "milestone": bool(a["is_milestone"]), "critical_p6": bool(a["is_critical"]),
+            "fin_mile": a["task_type"] == "TT_FinMile",
             "done": done, "started": started, "act_start": _d(a["act_start"]), "act_finish": _d(a["act_finish"]),
             "p6_es": _d(a["early_start"]), "p6_ef": _d(a["early_finish"]), "dur": 0.0 if done else (remain if started else orig),
             "orig": orig, "pct": pct, "basis": basis if started and not done else ("已完成" if done else "P6原定工期"),
             "productivity_factor": factor,
         }
-    return {"import": imp, "nodes": nodes, "rels": rels, "as_of": as_of, "cal_factor": cal, "wpw": wpw}
+    return {"import": imp, "nodes": nodes, "rels": rels, "as_of": as_of, "cal_factor": cal, "wpw": wpw, "cals": cals, "cal_names": cal_names}
 
 
 def _topo(nodes: dict, rels: list[dict]) -> tuple[list[str], dict, dict]:
@@ -93,8 +124,12 @@ def _topo(nodes: dict, rels: list[dict]) -> tuple[list[str], dict, dict]:
 
 
 def forward(net: dict, durations: dict[str, float] | None = None) -> dict[str, tuple[float, float]]:
-    """返回 {code: (ES, EF)}，单位为距 as_of 的日历天（可为负，表示已在过去）。"""
+    """返回 {code: (ES, EF)}，单位为距 as_of 的日历天（可为负，表示已在过去）。
+
+    按 P6 日历排程时内部用“完成＝收工时刻”（第 k 天收工＝k+1），与 P6 一致：后续作业从次日开工；
+    返回前把完成换回“完成当天”（第 k 天），与旧口径同一含义。"""
     nodes, as_of = net["nodes"], net["as_of"]
+    cal = bool(net.get("cals"))
     if "_topo" not in net:
         net["_topo"] = _topo(nodes, net["rels"])
     order, preds, _ = net["_topo"]
@@ -105,11 +140,11 @@ def forward(net: dict, durations: dict[str, float] | None = None) -> dict[str, t
         if n["done"]:
             f = n["act_finish"] or n["p6_ef"] or as_of
             s = n["act_start"] or f
-            res[c] = ((s - as_of).days, (f - as_of).days)
+            res[c] = ((s - as_of).days, (f - as_of).days + (1 if cal else 0))
             continue
         if n["started"]:
             s = ((n["act_start"] or as_of) - as_of).days
-            res[c] = (s, max(0.0, dur))
+            res[c] = (s, _add(net, c, 0.0, max(0.0, dur)))
             continue
         es = 0.0
         if n["p6_es"]:
@@ -119,14 +154,16 @@ def forward(net: dict, durations: dict[str, float] | None = None) -> dict[str, t
             lag = r["lag_d"] or 0.0
             k = r["kind"]
             if k == "SS":
-                es = max(es, ps + lag)
+                es = max(es, _add(net, c, ps, lag))
             elif k == "FF":
-                es = max(es, pf + lag - dur)
+                es = max(es, _sub(net, c, _add(net, c, pf, lag), dur))
             elif k == "SF":
-                es = max(es, ps + lag - dur)
+                es = max(es, _sub(net, c, _add(net, c, ps, lag), dur))
             else:
-                es = max(es, pf + lag)
-        res[c] = (es, es + dur)
+                es = max(es, _add(net, c, pf, lag))
+        res[c] = (es, _add(net, c, es, dur))
+    if cal:
+        return {c: (s, f if f <= s and not nodes[c].get("fin_mile") else math.floor(f - 1e-6)) for c, (s, f) in res.items()}
     return res
 
 
@@ -211,9 +248,16 @@ def forecast(conn, project_id: int, as_of: str | None = None, iterations: int = 
                 "p6_finish": nodes[c]["p6_ef"].isoformat() if nodes[c]["p6_ef"] else None,
                 "slip_days": round(fw[c][1] - (nodes[c]["p6_ef"] - day).days, 1) if nodes[c]["p6_ef"] else None}
                for c in crit][:40]
+    legacy = None
+    if net["cals"]:  # 旧口径（每周工作天数近似）并排留一行，便于对比口径变化
+        old = build_network(conn, project_id, day, use_calendar=False)
+        ofw = forward(old)
+        legacy = {"project_finish": _date(day, max(v[1] for v in ofw.values())), "note": f"旧口径：P6工作日按每周{old['wpw']:g}个工作日换算"}
     result = {
         "as_of": day.isoformat(), "data_date": net["import"]["data_date"], "iterations": iterations,
-        "calendar_note": f"P6工作日按每周{net['wpw']:g}个工作日换算为日历天" + ("" if net["wpw"] == 7 else "（近似）"),
+        "calendar_mode": "p6" if net["cals"] else "approx", "legacy": legacy,
+        "calendar_note": (f"按 P6 作业日历逐日排程（{len(net['cal_names'])} 套：{'、'.join(net['cal_names'])}；节假日与雨季等例外日不计工）" if net["cals"]
+                          else f"P6工作日按每周{net['wpw']:g}个工作日换算为日历天" + ("" if net["wpw"] == 7 else "（近似）")),
         "project_finish": {"forecast": _date(day, max(v[1] for v in fw.values())),
                            "p80": _date(day, pctl(finish_samples, 0.8)), "p50": _date(day, pctl(finish_samples, 0.5))},
         "milestones": ms, "critical_path": drivers,

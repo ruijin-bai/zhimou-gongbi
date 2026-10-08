@@ -1,0 +1,111 @@
+/* x_plan.js：计划体检页（#/planck）。挂在“进度与产值”线“预警”页签之后，项目经理、工程主管可见。
+   - 体检：DCMA 14 点检查的结果（系统算）+ 计划体检智能体的诊断与建议（AI 写，数字以检查结果为准）；
+   - 两期对比：当前与上一期 P6 更新的计划/实际日期变化；
+   - 计划工效对实测工效：两期之间完成%增量 × 作业数量 ÷ 工作日，对比 P6 工效 UDF；
+   - 控制节点倒计时与雨季提示在“预测与赶工”页（mgr.js Forecast），这里不重复；不涉及产值。 */
+
+const PK_LEVEL = { bad: ["未通过", "red"], warn: ["需关注", "orange"], ok: ["通过", "green"] };
+const pkSign = (d) => (d === null || d === undefined ? "—" : d > 0 ? `+${d}` : `${d}`);
+
+const PlanCheckPage = {
+  template: `<div class="pk"><page-head page="planck"><template #actions>
+      <button class="btn primary ai" v-if="can('progress_ops') && h && !h.none" :disabled="abusy" @click="runAgent"><ic n="sparkles"></ic>{{ abusy ? '诊断中' : (h.agent ? '重新诊断' : 'AI 体检诊断') }}</button></template></page-head>
+  <load-state class="mb" v-if="err || !h" :loading="!h" :error="err" @retry="load"></load-state>
+  <empty-state v-else-if="h.none" reason="还没有导入 P6 计划。导入 XER 后，这里会体检计划逻辑、约束、浮时和工效。" :action="can('progress_ops') ? {label: '去导入 P6 计划', route: 'progress?tab=plan'} : null"></empty-state>
+  <template v-else>
+    <div class="card"><div class="pk-hd"><h2>计划体检</h2>
+        <span class="chip red" v-if="h.summary.bad">未通过 {{ h.summary.bad }}</span><span class="chip orange" v-if="h.summary.warn">需关注 {{ h.summary.warn }}</span><span class="chip green">通过 {{ h.summary.ok }}</span>
+        <span class="grow"></span><span class="tiny muted">{{ h.file }} · 数据日期 {{ h.data_date }} · {{ h.activities }} 项作业 / {{ h.relations }} 条关系</span></div>
+      <div class="banner info mt" v-if="!h.has_ext">这一期是旧版导入，没有日历、约束和工效数据；用 XER 重新导入后，约束、工效类检查才完整。</div>
+      <div class="ai-box mt" v-if="h.agent"><div class="hd">计划体检智能体 · {{ fmtDT(h.agent.created_at) }}</div><b>{{ h.agent.diagnosis }}</b>
+        <ol class="pk-adv"><li v-for="(a, i) in h.agent.advice" :key="i"><span class="chip blue">{{ a.title }}</span> {{ a.text }}</li></ol>
+        <div class="tiny muted">{{ h.agent.note }}</div></div>
+      <div class="pk-checks mt">
+        <div v-for="c in h.checks" :key="c.key" :class="['pk-c', 'lv-' + c.level, {open: open[c.key]}]">
+          <div class="pk-row" role="button" tabindex="0" @click="toggle(c)" @keyup.enter="toggle(c)">
+            <span :class="['chip', lv(c)[1]]">{{ lv(c)[0] }}</span><b>{{ c.title }}</b>
+            <span class="pk-n">{{ c.count }}<small v-if="c.total"> / {{ c.total }}（{{ fmtN(c.share) }}%）</small></span>
+            <span class="grow"></span><span class="tiny muted pk-rule">{{ c.rule }}</span><ic n="chevron-down" :class="['pk-chev', {rot: open[c.key]}]" v-if="c.count"></ic></div>
+          <div class="pk-body" v-if="open[c.key] && c.count"><div class="small muted">{{ c.why }}</div>
+            <div class="readrow" v-for="s in c.sample" :key="s.code + (s.note || '')"><b>{{ s.code }}</b> {{ s.name }} <span class="tiny muted" v-if="s.note">{{ s.note }}</span></div>
+            <div class="tiny muted" v-if="c.count > c.sample.length">另有 {{ c.count - c.sample.length }} 项，可在“P6 计划”页按代码搜索。</div></div></div></div>
+      <div class="tiny muted mt">{{ h.method }}</div></div>
+
+    <div class="card mt"><h2>两期对比<span class="tiny muted pk-sub" v-if="cmp && cmp.previous">{{ cmp.previous.data_date }} → {{ cmp.current.data_date }}</span></h2>
+      <load-state compact v-if="!cmp" :loading="true"></load-state>
+      <div class="muted small" v-else-if="cmp.none">{{ cmp.reason || '没有可对比的上一期。' }}</div>
+      <template v-else>
+        <div class="pk-kpis"><div><div class="l">P6 完工</div><div class="v">{{ cmp.project_finish.after || '—' }}</div><div :class="['tiny', cmp.project_finish.days > 0 ? 'pk-late' : 'muted']">较上期 {{ pkSign(cmp.project_finish.days) }} 天</div></div>
+          <div><div class="l">本期开工 / 完工</div><div class="v">{{ cmp.counts.started }} / {{ cmp.counts.finished }}</div><div class="tiny muted">项作业</div></div>
+          <div><div class="l">完成日推迟</div><div class="v">{{ cmp.counts.slipped }}</div><div class="tiny muted">提前 {{ cmp.counts.gained }} 项</div></div>
+          <div><div class="l">关键作业</div><div class="v">{{ cmp.counts.critical_after }}</div><div class="tiny muted">新进入 {{ cmp.counts.critical_new }} 项</div></div>
+          <div><div class="l">作业增减</div><div class="v">+{{ cmp.counts.added }} / −{{ cmp.counts.removed }}</div><div class="tiny muted">关系 {{ cmp.counts.relations_before }} → {{ cmp.counts.relations_after }}</div></div></div>
+        <div class="grid g2 stack mt">
+          <div><h3 class="pk-h3">节点变化</h3>
+            <div class="readrow" v-for="m in movedMs" :key="m.code"><b>{{ m.code }}</b> {{ m.name }} <span class="tiny muted">{{ m.before }} → {{ m.after }}</span>
+              <span :class="['chip', m.days > 0 ? 'red' : 'green']">{{ pkSign(m.days) }} 天</span></div>
+            <div class="muted small" v-if="!movedMs.length">各节点日期与上期一致。</div></div>
+          <div><h3 class="pk-h3">完成日推迟最多的作业</h3>
+            <div class="readrow" v-for="r in cmp.slipped.slice(0, 8)" :key="r.code"><span v-if="r.critical" class="chip red">关键</span> <b>{{ r.code }}</b> {{ r.name }}
+              <span class="tiny muted">{{ r.before }} → {{ r.after }}</span> <span class="chip orange">+{{ r.days }} 天</span></div>
+            <div class="muted small" v-if="!cmp.slipped.length">没有完成日推迟的作业。</div></div></div>
+        <div class="small mt" v-if="cmp.started.length || cmp.finished.length">
+          <span class="muted">本期开工：</span><span v-for="s in cmp.started.slice(0, 6)" :key="'s' + s.code" class="pk-tag">{{ s.code }} {{ s.name }}</span>
+          <span class="muted" v-if="cmp.finished.length">　本期完工：</span><span v-for="s in cmp.finished.slice(0, 6)" :key="'f' + s.code" class="pk-tag">{{ s.code }} {{ s.name }}</span></div>
+        <div class="tiny muted mt">{{ cmp.note }}</div></template></div>
+
+    <div class="card mt"><h2>计划工效对实测工效<span class="tiny muted pk-sub" v-if="pr && pr.previous">{{ pr.previous.data_date }} → {{ pr.current.data_date }}</span></h2>
+      <load-state compact v-if="!pr" :loading="true"></load-state>
+      <div class="muted small" v-else-if="pr.none">{{ pr.reason }}</div>
+      <template v-else>
+        <div class="scroll-x"><table class="t"><thead><tr><th>作业</th><th class="right">计划工效</th><th class="right">实测工效</th><th class="right">系数</th><th class="right">期间完成</th><th class="right">工作日</th></tr></thead>
+          <tbody><tr v-for="r in pr.rows" :key="r.code"><td><span v-if="r.critical" class="chip red">关键</span> <b>{{ r.code }}</b> {{ r.name }}<div class="tiny muted">数量 {{ r.qty_text }} · 完成 {{ fmtN(r.pct_before) }}% → {{ fmtN(r.pct_after) }}%</div></td>
+            <td class="right nowrap">{{ fmtN(r.plan_rate) }} {{ r.unit }}/天</td><td class="right nowrap">{{ fmtN(r.actual_rate) }} {{ r.unit }}/天</td>
+            <td class="right"><span :class="['chip', r.level === 'slow' ? 'orange' : r.level === 'fast' ? 'green' : '']">{{ r.factor === null ? '—' : '×' + fmtN(r.factor, 2) }}</span></td>
+            <td class="right nowrap">{{ fmtN(r.qty_done) }} {{ r.unit }}</td><td class="right">{{ fmtN(r.workdays) }}</td></tr>
+          <tr v-if="!pr.rows.length"><td colspan="6" class="muted small">两期之间没有可比的作业（需要完成%有增量、且有数量与计划工效）。</td></tr></tbody></table></div>
+        <div class="tiny muted mt">{{ pr.method }}。未比较：无工效或数量 {{ pr.skipped.no_prod }} 项，单位对不上 {{ pr.skipped.unit }} 项。</div></template></div>
+  </template>
+  <ai-note page="planck"></ai-note></div>`,
+  data: () => ({ h: null, cmp: null, pr: null, err: null, abusy: false, open: {} }),
+  computed: {
+    movedMs() { return this.cmp && this.cmp.milestones ? this.cmp.milestones.filter((m) => m.days).slice(0, 8) : []; },
+  },
+  mounted() { this.load(); },
+  methods: {
+    can, fmtN, fmtDT, pkSign,
+    lv(c) { return PK_LEVEL[c.level] || ["", ""]; },
+    toggle(c) { if (c.count) this.open = { ...this.open, [c.key]: !this.open[c.key] }; },
+    async load() {
+      this.err = null;
+      try {
+        this.h = await GET("/api/plan/health");
+        if (this.h.none) return;
+        const first = this.h.checks.find((c) => c.level !== "ok" && c.count);
+        if (first && !Object.keys(this.open).length) this.open = { [first.key]: true };
+        [this.cmp, this.pr] = await Promise.all([GET("/api/plan/compare"), GET("/api/plan/productivity")]);
+      } catch (e) { this.err = e; }
+    },
+    async runAgent() {
+      this.abusy = true;
+      try { const a = await POST("/api/plan/health/agent"); this.h = { ...this.h, agent: a }; } catch (e) { toast(e.message, true); } finally { this.abusy = false; }
+    },
+  },
+};
+
+// 雨季月份压成区间：["2026-10","2027-05","2027-06"] → "2026-10、2027-05～06"
+function pkMonths(ms) {
+  const out = [];
+  let a = null, b = null;
+  const next = (m) => { const [y, mo] = m.split("-").map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`; };
+  for (const m of ms) {
+    if (b && next(b) === m) { b = m; continue; }
+    if (a) out.push(a === b ? a : `${a}～${b.slice(0, 4) === a.slice(0, 4) ? b.slice(5) : b}`);
+    a = b = m;
+  }
+  if (a) out.push(a === b ? a : `${a}～${b.slice(0, 4) === a.slice(0, 4) ? b.slice(5) : b}`);
+  return out.join("、");
+}
+
+EXT.route("planck", PlanCheckPage);
+EXT.nav(["manager", "eng_sup"], { k: "planck", route: "planck", label: "计划体检", short: "体检", icon: "clipboard", line: "prog", after: "alerts" });
