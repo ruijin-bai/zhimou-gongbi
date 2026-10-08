@@ -553,3 +553,6 @@ table.t td { border-bottom: 1px solid var(--ln2); }
 /* 顶栏的“仿真项目 · 不计入应用成效”：保留说明，但不再做成黄底标签，改成项目名后面的一行小灰字（前面一个小圆点） */
 .hdr .sim-badge { background: none; border: 0; padding: 0 0 0 12px; position: relative; color: var(--ink3); font-size: 12px; font-weight: 400; }
 .hdr .sim-badge::before { content: ""; position: absolute; left: 0; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: #e0a100; }
+
+/* 头像下拉：按钮和菜单之间有 6px 空隙，鼠标经过空隙会触发 mouseleave 把菜单收起；用一块透明“桥”把空隙补上 */
+.hdr-menu::before { content: ""; position: absolute; left: 0; right: 0; top: -10px; height: 10px; }
