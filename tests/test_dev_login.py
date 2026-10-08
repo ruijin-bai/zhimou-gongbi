@@ -26,3 +26,13 @@ def test_dev_login_when_enabled(env, monkeypatch):
     r = c.post("/api/dev/login", json={"user_id": env["users"]["pm"]})
     assert r.status_code == 200 and r.json()["role"] == "manager"
     assert c.get("/api/me").json()["user"]["username"] == "pm"
+
+
+def test_dev_login_project_filter(env, monkeypatch):
+    """ZB_DEV_PROJECT 只列该项目编码下的账号；库里没有该项目的账号时照常列全部。"""
+    monkeypatch.setenv("ZB_DEV_LOGIN", "1")
+    monkeypatch.setenv("ZB_DEV_PROJECT", "T1")
+    c = _client()
+    assert {a["project_code"] for a in c.get("/api/dev/accounts").json()} == {"T1"}
+    monkeypatch.setenv("ZB_DEV_PROJECT", "NOPE")
+    assert {a["username"] for a in c.get("/api/dev/accounts").json()} == {"admin", "pm", "tech1", "tech2"}

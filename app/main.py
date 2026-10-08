@@ -41,6 +41,7 @@ from .services import media as media_svc
 from .services import metrics as metrics_svc
 from .services import p6 as p6_svc
 from .services import progress as prog_svc
+from .services import demo as demo_svc
 from .services import qa as qa_svc
 from .services import reports as report_svc
 from .services import role_views
@@ -104,7 +105,7 @@ def current_user(request: Request, conn=Depends(db)) -> dict:
     user = one(conn, "SELECT * FROM users WHERE id=? AND active=1", (payload["u"],))
     if not user or user["password_hash"][-12:] != payload.get("p"):
         raise HTTPException(401, "登录已失效")
-    return user
+    return demo_svc.act_as(user, request.cookies)   # 竞赛演示账号按所选岗位处理（services/demo.py）；其他账号原样返回
 
 
 def need(cap: str):
@@ -185,8 +186,11 @@ def _dev_login_allowed(request: Request) -> bool:
 def dev_accounts(request: Request, conn=Depends(db)):
     if not _dev_login_allowed(request):
         return []
-    rows = all_(conn, "SELECT u.id, u.username, u.name, u.role, u.company, p.name AS project FROM users u LEFT JOIN projects p ON p.id=u.project_id "
-                      "WHERE u.active=1 ORDER BY u.id")
+    rows = all_(conn, "SELECT u.id, u.username, u.name, u.role, u.company, p.name AS project, p.code AS project_code FROM users u "
+                      "LEFT JOIN projects p ON p.id=u.project_id WHERE u.active=1 ORDER BY u.id")
+    # ZB_DEV_PROJECT=项目编码：快捷登录只列这个项目的账号（如 LEKKI-LOT1）；库里没有该项目的账号时照常列全部
+    code = os.environ.get("ZB_DEV_PROJECT", "").strip()
+    rows = [r for r in rows if r["project_code"] == code] or rows if code else rows
     order = {r: i for i, r in enumerate(roles_mod.ROLE_ORDER)}
     return [{**r, "role_name": roles_mod.role_name(r["role"]), "org": ROLES.get(r["role"], {}).get("org", "")} for r in sorted(rows, key=lambda r: (order.get(r["role"], 99), r["id"]))]
 
@@ -221,7 +225,7 @@ def me(user=Depends(current_user), conn=Depends(db)):
     projects = all_(conn, "SELECT id, name, code FROM projects ORDER BY id") if user["role"] in ("admin", "leader") else []
     return {"user": public_user(user), "can": roles_mod.caps_of(user["role"]), "home": ROLES[user["role"]]["home"],
             "project": {**project, "config": loads(project["config_json"], {}), "features": feat_svc.flags_from_cfg(loads(project["config_json"], {}))} if project else None,
-            "projects": projects,
+            "projects": projects, "demo": demo_svc.info(user),
             "ai": provider_status(), "unread": unread, "version": VERSION, "today": date.today().isoformat(),
             "p6": {"file": imp["file_name"], "data_date": imp["data_date"], "activities": imp["activity_count"]} if imp else None}
 

@@ -156,6 +156,7 @@ table.t tr.click { cursor: pointer; } table.t tr.click:hover td { background: #f
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
 .seg button { border: none; background: transparent; padding: 6px 12px; cursor: pointer; font-size: 13px; }
 .seg button.on { background: var(--brand); color: #fff; }
+.demo-bar { display: flex; align-items: center; gap: 10px; justify-content: flex-end; margin-bottom: 10px; }
 .empty { text-align: center; color: var(--ink3); padding: 30px 10px; }
 .defs { font-size: 12px; color: var(--ink3); }
 .defs div { padding: 2px 0; }
