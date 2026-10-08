@@ -435,18 +435,97 @@ const AlertCard = {
   },
 };
 
+// 预警小结（2026-10-08 用户确认做样板）：列表顶部先给结论再给明细。
+// - 只按已有字段归并（判定规则、颜色、滞后天数、总浮时、是否影响里程碑），数字全部取自本页预警，不调用 AI、不另算口径；
+// - “需要拍板”= 红色、影响里程碑、或滞后已超过总浮时（与判定规则“滞后超过浮时为红色”同一口径），逐条列出；其余同规则同颜色的合成一句话；
+// - 批量操作就是对每一条调用原来的 /api/alerts/{id}/feedback（确认属实 / 误报须选原因），不新增接口、不改状态语义。
+const alertNum = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
+function alertIsKey(a) {
+  const f = a.detail || {}, s = alertNum(f.slip_days), fl = alertNum(f.total_float_d);
+  return a.level === "red" || (f.milestones && f.milestones.length > 0) || (s !== null && fl !== null && s > fl);
+}
+const AlertDigest = {
+  props: { items: Array, status: String },
+  components: { LevelChip },
+  emits: ["changed", "only"],
+  template: `<section class="ad" v-if="items.length">
+    <div class="ad-h"><span class="ad-ic"><ic n="sparkles"></ic></span><div class="grow"><b>预警小结</b><small>按判定规则自动归并，数字取自下方预警，未调用 AI</small></div>
+      <button v-if="key.length && rest.length" :class="['btn', 'sm', only ? 'primary' : '']" @click="only = !only; $emit('only', only)">{{ only ? '显示全部' : '只看需拍板的 ' + key.length + ' 项' }}</button></div>
+    <p class="ad-lead">{{ lead }}</p>
+    <div class="ad-key" v-if="key.length"><div class="ad-sub"><i class="dot red"></i>需要拍板 · {{ key.length }} 项<small>红色、影响里程碑或滞后已超过总浮时</small></div>
+      <a v-for="a in key" :key="a.id" class="ad-k" @click="go('alert', {id: a.id})"><level-chip :level="a.level"></level-chip><span class="grow">{{ a.title }}</span><small>{{ why(a) }}</small><ic n="chevron"></ic></a></div>
+    <div class="ad-grp" v-for="g in groups" :key="g.k"><div class="ad-gt"><level-chip :level="g.level"></level-chip><b>{{ g.items.length }} 项“{{ g.rule }}”</b><span>{{ g.text }}</span></div>
+      <div class="ad-acts" v-if="canAct && g.open.length"><button class="btn sm primary" :disabled="!!busy" @click="batch(g, 'confirmed')">{{ busy === g.k + 'confirmed' ? '提交中…' : '这 ' + g.open.length + ' 项确认属实' }}</button>
+        <button :class="['btn', 'sm', ask === g.k ? 'primary' : '']" :disabled="!!busy" @click="ask = ask === g.k ? '' : g.k; note = ''">标为误报</button>
+        <span class="tiny muted">逐条提交，和在单条预警上操作一样留痕</span></div>
+      <div class="ad-ask" v-if="ask === g.k"><span class="tiny"><b>误报原因（必选）</b></span><span v-for="r in reasons" :key="r" :class="['chip', note === r ? 'blue' : '']" @click="note = r">{{ r }}</span>
+        <button class="btn sm primary" :disabled="!note || !!busy" @click="batch(g, 'false_alarm')">{{ busy ? '提交中…' : '提交 ' + g.open.length + ' 项' }}</button></div></div></section>`,
+  data: () => ({ only: false, busy: "", ask: "", note: "" }),
+  computed: {
+    canAct() { return can("progress_ops"); },
+    reasons() { return FB_REASONS.false_alarm; },
+    key() { return this.items.filter(alertIsKey); },
+    rest() { return this.items.filter((a) => !alertIsKey(a)); },
+    groups() {
+      const by = {};
+      for (const a of this.rest) { const k = a.rule + "|" + a.level; (by[k] = by[k] || { k, rule: a.rule_name, level: a.level, items: [] }).items.push(a); }
+      const order = { red: 0, orange: 1, yellow: 2 };
+      return Object.values(by).sort((x, y) => (order[x.level] ?? 3) - (order[y.level] ?? 3) || y.items.length - x.items.length).map((g) => {
+        const codes = g.items.map((a) => a.activity_code), slips = g.items.map((a) => alertNum((a.detail || {}).slip_days)).filter((v) => v !== null),
+          floats = g.items.map((a) => alertNum((a.detail || {}).total_float_d)).filter((v) => v !== null);
+        const parts = [codes.slice(0, 3).join("、") + (codes.length > 3 ? " 等" : "")];
+        if (slips.length) { const lo = Math.round(Math.min(...slips)), hi = Math.round(Math.max(...slips)); if (hi > 0) parts.push(lo === hi ? `滞后 ${hi} 天` : `滞后 ${lo}–${hi} 天`); }
+        if (floats.length === g.items.length && floats.length) parts.push(`总浮时最少还有 ${Math.round(Math.min(...floats))} 天`);
+        return { ...g, text: parts.join("，"), open: g.items.filter((a) => a.status === "open") };
+      });
+    },
+    lead() {
+      const n = (lv) => this.items.filter((a) => a.level === lv).length, st = { open: "待处理", confirmed: "已确认", false_alarm: "误报", closed: "已关闭" }[this.status] || "";
+      const bits = [["red", "红"], ["orange", "橙"], ["yellow", "黄"]].filter(([lv]) => n(lv)).map(([lv, t]) => `${t} ${n(lv)}`);
+      const head = `共 ${this.items.length} 项${st}预警（${bits.join(" · ")}）`;
+      if (!this.key.length) return head + "，都没有影响里程碑，滞后也都在总浮时以内，可以按下面的分组一次处理。";
+      return head + `，其中 ${this.key.length} 项需要拍板，其余 ${this.rest.length} 项归成 ${this.groups.length} 组。`;
+    },
+  },
+  methods: {
+    go,
+    why(a) {
+      const f = a.detail || {}, s = alertNum(f.slip_days), fl = alertNum(f.total_float_d), out = [];
+      if (f.milestones && f.milestones.length) out.push("影响 " + f.milestones.map((m) => m.name).join("、"));
+      if (s !== null && fl !== null && s > fl) out.push(`滞后 ${Math.round(s)} 天，超过浮时 ${Math.round(fl)} 天`);
+      else if (a.level === "red") out.push("红色预警");
+      return out.join("；");
+    },
+    async batch(g, status) {
+      const note = status === "false_alarm" ? this.note : "";
+      if (status === "false_alarm" && !note) return;
+      this.busy = g.k + status; let ok = 0;
+      try { for (const a of g.open) { this.$emit("changed", await POST(`/api/alerts/${a.id}/feedback`, { status, note })); ok++; } toast(`已提交 ${ok} 项`); this.ask = ""; this.note = ""; }
+      catch (e) { toast((ok ? `已提交 ${ok} 项，` : "") + e.message, true); } finally { this.busy = ""; }
+    },
+  },
+};
+
 const Alerts = {
-  components: { AlertCard },
+  components: { AlertCard, AlertDigest },
   template: `<div>
   <div class="row wrap mb"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}</button></div>
       <template v-if="can('progress_ops')"><input type="date" class="in" style="width:150px" v-model="asOf"><button class="btn primary" :disabled="busy" @click="detect">{{ busy ? '判定中…' : '运行判定' }}</button></template></div>
   <div class="banner info" v-if="stats && (stats.confirmed + stats.false_alarm)">反馈命中率 {{ pct(stats.precision) }}（确认 {{ stats.confirmed }} / 误报 {{ stats.false_alarm }}）· {{ statsDef }}</div>
   <div class="tiny muted mb">判定规则：挣值法计算滞后天数并与 P6 总浮时比较，滞后超过浮时为红色。<template v-if="isAdmin">阈值在 项目与规则 中调整。</template><template v-if="seesGaps">关键作业连续多日没有日报进度属于“数据缺口”（没报，不是落后），不在此列预警，也不计入预警准确率；旧库里留存的此类历史预警标为“数据缺口（历史）”。</template></div>
   <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
-  <alert-card v-for="a in items" :key="a.id" :a="a" @changed="replace"></alert-card>
+  <alert-digest v-if="loaded && items.length > 1" :items="items" :status="status" @changed="replace" @only="(v) => (onlyKey = v)"></alert-digest>
+  <div class="ad-fold" v-if="loaded && items.length > 1 && !onlyKey"><a @click="showAll = !showAll">{{ showAll ? '收起明细' : '展开全部 ' + items.length + ' 条明细' }}</a></div>
+  <alert-card v-for="a in shownItems" :key="a.id" :a="a" @changed="replace"></alert-card>
   <empty-state v-if="loaded && !items.length" :reason="emptyReason" :action="emptyAction"></empty-state></div>`,
-  data: () => ({ items: [], status: "open", asOf: "", busy: false, stats: null, loaded: false, err: null, hasPlan: true }),
+  data: () => ({ items: [], status: "open", asOf: "", busy: false, stats: null, loaded: false, err: null, hasPlan: true, showAll: false, onlyKey: false }),
   computed: {
+    // 明细默认折叠：只有一条时直接显示；“只看需拍板”时只列需拍板的那几条
+    shownItems() {
+      if (this.items.length <= 1) return this.items;
+      if (this.onlyKey) return this.items.filter(alertIsKey);
+      return this.showAll ? this.items : [];
+    },
     tabs: () => [["open", "待处理"], ["confirmed", "已确认"], ["false_alarm", "误报"], ["closed", "已关闭"], ["", "全部"]],
     isAdmin: () => roleOf() === "admin",  // 阈值只有系统管理员能在“项目与规则”里改，其他岗位不提
     // “数据缺口”只给工程主管看（同后端 GAP_VIEW_ROLES）；项目经理只关注进度、质量、安全，不出现缺报概念（F-14③）
@@ -469,7 +548,7 @@ const Alerts = {
   mounted() { this.asOf = today(); this.load(); },
   methods: {
     can, pct,
-    setStatus(s) { this.status = s; this.load(); },
+    setStatus(s) { this.status = s; this.showAll = false; this.onlyKey = false; this.load(); },
     async load() {
       this.err = null;
       try {
