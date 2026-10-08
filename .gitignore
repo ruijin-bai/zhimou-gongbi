@@ -24,3 +24,6 @@ role_shots/
 
 # 演示副本（tools/demo_copy.py 生成）
 data_demo/
+
+# 设计插件（impeccable）的本地配置与缓存
+.impeccable/

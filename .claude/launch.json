@@ -1,4 +1,4 @@
-﻿{
+{
   "version": "0.0.1",
   "configurations": [
     {
@@ -6,6 +6,13 @@
       "runtimeExecutable": "cmd",
       "runtimeArgs": ["/c", "set ZB_DEV_LOGIN=1&& set ZB_SCHEDULER=0&& .venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port %PORT% --reload --reload-dir app"],
       "port": 8600,
+      "autoPort": true
+    },
+    {
+      "name": "zhimou-b-dev-conda",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "set ZB_DEV_LOGIN=1&& set ZB_SCHEDULER=0&& D:\\anaconda\\python.exe -X utf8 -m uvicorn app.main:app --host 127.0.0.1 --port %PORT% --reload --reload-dir app"],
+      "port": 8630,
       "autoPort": true
     },
     {
