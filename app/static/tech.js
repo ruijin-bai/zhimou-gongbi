@@ -122,7 +122,19 @@ const TechHome = {
           <button class="btn primary sm" :disabled="sugBusy" @click="sugYes(n)">{{ sugOf(n).suggestion.needs_photo ? '是，拍一张' : '是' }}</button>
           <button class="btn sm" :disabled="sugBusy" @click="sugNo(n)">不是</button></div></div>
       <div class="tsug done" v-else-if="doneOf(n)"><ic n="check"></ic><span>{{ doneOf(n).label }}</span>
-        <a v-if="doneOf(n).route" @click="go(doneOf(n).route.name, doneOf(n).route.params)">查看</a></div></div></div>
+        <a v-if="doneOf(n).route" @click="go(doneOf(n).route.name, doneOf(n).route.params)">查看</a></div>
+      <div class="tsug fq" v-else-if="fqOf(n)">
+        <div class="tsug-q"><ic n="sparkles"></ic><span>{{ fqOf(n).ask.question }}</span></div>
+        <div class="row mt" style="gap:6px;flex-wrap:wrap" v-if="fqOf(n).ask.need_activity">
+          <button type="button" v-for="a in fqOf(n).ask.candidates" :key="a.code" :class="['opt', {on: fqForm[n.id].code === a.code}]" @click="fqPick(n, a.code)">{{ a.name }}</button></div>
+        <div class="row mt fq-row">
+          <input class="in" v-if="fqOf(n).ask.need_qty" type="number" inputmode="decimal" min="0" style="width:84px" v-model="fqForm[n.id].qty" placeholder="多少">
+          <select class="in" v-if="fqOf(n).ask.need_qty" style="width:auto" v-model="fqForm[n.id].unit"><option v-for="u in fqOf(n).ask.units" :key="u" :value="u">{{ u }}</option></select>
+          <input class="in grow" v-else v-model="fqForm[n.id].text" maxlength="200" placeholder="或说一句">
+          <button class="btn primary sm" :disabled="fqBusy" @click="fqYes(n)">补上</button>
+          <button class="btn ghost sm" :disabled="fqBusy" @click="fqNo(n)">先不管</button></div>
+        <div class="tiny muted mt">可以不答，周确认时再处理；补上的写回这条随手记</div></div>
+      <div class="tsug done" v-else-if="fqDone(n)"><ic n="check"></ic><span>已补充{{ fqDone(n).supplement.replace(/^（补充/, '').replace(/）$/, '') }}</span></div></div></div>
     <empty-state compact class="mt" v-else reason="今天还没有随手记。上面说一句、拍一张就行，不用填任何结构。"></empty-state></div>
   <div class="card mt rec-card" v-if="d.week"><div class="rec-row" v-if="d.daily_log"><div class="rec-main"><div class="rec-t">今日施工日志</div>
       <div class="tiny muted" v-if="d.day_log">{{ d.day_log.drafted_at ? '智能体已整理，更新于 ' + fmtDT(d.day_log.drafted_at).slice(11) : '待整理' }}</div>
@@ -135,7 +147,7 @@ const TechHome = {
   <div class="mt"><todo-mobile title="我的待办" @loaded="load"></todo-mobile></div>
   <ai-note page="tech"></ai-note>
 </div><empty-state v-else-if="err" :reason="err" :action="{ label: '重试', fn: retry }"></empty-state><div v-else class="empty">加载中</div>`,
-  data: () => ({ d: null, text: "", busy: false, upl: false, org: false, t0: 0, sug: {}, sugBusy: false, fill: { part: "", tpl: "" }, offline: false, err: "", replaceVp: 0,
+  data: () => ({ d: null, text: "", busy: false, upl: false, org: false, t0: 0, sug: {}, sugBusy: false, fq: {}, fqForm: {}, fqBusy: false, fill: { part: "", tpl: "" }, offline: false, err: "", replaceVp: 0,
     store, STATUS, STATUS_CHIP, LEVEL_F }),
   computed: {
     // 弱网暂存的随手记、录音（待上传）与服务器上转写中的录音排在前面，联网同步、转写完成后自然并入服务器记录
@@ -147,7 +159,7 @@ const TechHome = {
     for (const ev of ["zb-quick-synced", "zb-voice-done", "online"]) window.addEventListener(ev, this.onSynced);  // 补传完、转写完、来网了：重新拉取
     if (window.QUICK) window.QUICK.loadVoice();
   },
-  unmounted() { for (const ev of ["zb-quick-synced", "zb-voice-done", "online"]) window.removeEventListener(ev, this.onSynced); clearTimeout(this.sugTimer); this.gone = true; },
+  unmounted() { for (const ev of ["zb-quick-synced", "zb-voice-done", "online"]) window.removeEventListener(ev, this.onSynced); clearTimeout(this.sugTimer); clearTimeout(this.fqTimer); this.gone = true; },
   methods: {
     go, fmtDT, geoText, wmGeoHelp, dayHasContent, weekDayName,
     async load() {
@@ -175,6 +187,42 @@ const TechHome = {
         this.sug = Object.fromEntries(r.items.map((i) => [i.note_id, { ...(this.sug[i.note_id] && this.sug[i.note_id].need ? { need: this.sug[i.note_id].need, templates: this.sug[i.note_id].templates } : {}), ...i }]));
         if (tries < 4 && r.items.some((i) => i.state === "pending")) this.sugTimer = setTimeout(() => this.loadSug(tries + 1), 4000);
       } catch (_) { /* 建议拿不到不影响记录 */ }
+      this.loadFq();
+    },
+    // 追问一句：缺作业或数量时就地问一句；模型润色在后台，回来前不显示（超过 15 秒服务端改给规则问句）
+    async loadFq(tries = 0) {
+      clearTimeout(this.fqTimer);
+      const ids = this.d.notes.map((n) => n.id).filter((i) => Number.isInteger(i));
+      if (!ids.length || this.gone) return;
+      try {
+        const r = await GET("/api/notes/followup?ids=" + ids.join(","), { quiet: true });
+        const form = { ...this.fqForm };
+        for (const i of r.items) if (i.ask && !form[i.note_id]) form[i.note_id] = { code: "", qty: "", unit: i.ask.units[0] || "", text: "" };
+        this.fqForm = form;
+        this.fq = Object.fromEntries(r.items.map((i) => [i.note_id, i]));
+        if (tries < 5 && r.items.some((i) => i.state === "pending")) this.fqTimer = setTimeout(() => this.loadFq(tries + 1), 4000);
+      } catch (_) { /* 追问拿不到不影响记录 */ }
+    },
+    fqOf(n) { const s = this.fq[n.id]; return s && s.state === "asked" && s.ask && this.fqForm[n.id] ? s : null; },
+    fqDone(n) { const s = this.fq[n.id]; return s && s.state === "answered" && s.answer ? s.answer : null; },
+    fqPick(n, code) { const f = this.fqForm[n.id]; f.code = f.code === code ? "" : code; },
+    async fqYes(n) {
+      const f = this.fqForm[n.id]; if (!f || this.fqBusy) return;
+      const body = { code: f.code, unit: f.unit, text: f.text.trim() };
+      if (String(f.qty).trim() !== "") body.qty = Number(f.qty);
+      if (!body.code && body.qty == null && !body.text) { toast("点一个作业、填个数量，或说一句", true); return; }
+      this.fqBusy = true;
+      try {
+        const r = await POST(`/api/notes/${n.id}/followup/answer`, body);
+        this.fq = { ...this.fq, [n.id]: { note_id: n.id, state: "answered", answer: r.answer } };
+        const it = this.d.notes.find((x) => x.id === n.id); if (it) it.text = r.text;
+        toast("已补上");
+      } catch (e) { toast(e.message, true); } finally { this.fqBusy = false; }
+    },
+    async fqNo(n) {
+      this.fqBusy = true;
+      try { await POST(`/api/notes/${n.id}/followup/dismiss`); this.fq = { ...this.fq, [n.id]: { note_id: n.id, state: "dismissed" } }; }
+      catch (e) { toast(e.message, true); } finally { this.fqBusy = false; }
     },
     sugOf(n) { const s = this.sug[n.id]; return s && s.state === "suggested" && s.suggestion ? s : null; },
     doneOf(n) { const s = this.sug[n.id]; return s && s.state === "accepted" && s.result ? s.result : null; },

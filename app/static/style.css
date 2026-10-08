@@ -391,6 +391,7 @@ table.t.nw td { white-space: nowrap; }
 .tnote { border-bottom: 1px dashed #edf0f4; } .tnote:last-child { border-bottom: none; } .tnote .readrow { border-bottom: none; }
 .tsug { margin: 0 0 8px; padding: 8px 10px; background: var(--brand-soft); border-radius: 8px; font-size: 13px; color: #0b4a85; }
 .tsug-q { display: flex; gap: 6px; align-items: center; font-weight: 600; } .tsug-q svg { flex: none; width: 16px; height: 16px; }
+.fq-row { gap: 6px; flex-wrap: nowrap; align-items: center; } .fq-row .in { min-width: 0; }
 .tsug.done { display: flex; gap: 6px; align-items: center; background: #f2f4f7; color: var(--ink2); font-weight: 400; } .tsug.done svg { width: 14px; height: 14px; }
 .geo-none { cursor: pointer; color: #9aa3af; }
 .entry-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0 8px 10px 0; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--brand); font-size: 13px; cursor: pointer; }
