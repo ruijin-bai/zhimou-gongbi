@@ -95,10 +95,12 @@ const Forecast = {
     <div class="card fc-stats"><div><div class="l">预测完工（确定性）</div><div class="v">{{ f.project_finish.forecast }}</div></div>
       <div><div class="l">完工 P50</div><div class="v">{{ f.project_finish.p50 }}</div></div>
       <div><div class="l">完工 P80（80% 把握不晚于）</div><div class="v">{{ f.project_finish.p80 }}</div><div class="tiny muted">{{ f.iterations }} 次模拟 · {{ fmtDT(f.created_at) }}</div></div></div>
-    <div class="tiny muted fc-method">{{ f.method }} · {{ f.calendar_note }}</div>
+    <div class="tiny muted fc-method">{{ f.method }} · {{ f.calendar_note }}<span class="fc-legacy" v-if="f.legacy">· {{ f.legacy.note }}，完工 {{ f.legacy.project_finish }}</span></div>
     <div class="fc-ms"><div class="card fc-m" v-for="m in f.milestones" :key="m.code">
       <div class="fc-mh"><div><b>{{ m.code }} {{ m.name }}</b><div class="tiny muted">预测 {{ m.forecast }} · 偏差 {{ m.slip_days > 0 ? '+' + fmtN(m.slip_days) + ' 天' : fmtN(m.slip_days) + ' 天' }}</div></div>
         <div :class="['fc-prob', probClass(m.on_time_prob)]"><b>{{ m.prob_label || probText(m.on_time_prob) }}</b><span>{{ m.prob_detail || '按期概率' }}</span></div></div>
+      <div class="tiny fc-cd" v-if="cdMap[m.code]">控制日期 {{ cdMap[m.code].deadline }}（{{ cdMap[m.code].type }}）· {{ cdMap[m.code].days_left >= 0 ? '还剩 ' + cdMap[m.code].days_left + ' 天' : '已过 ' + (-cdMap[m.code].days_left) + ' 天' }}
+        <template v-if="cdMap[m.code].margin_days !== null"> · 预测余量 <b :class="cdMap[m.code].margin_days < 0 ? 'neg' : 'pos'">{{ cdMap[m.code].margin_days > 0 ? '+' : '' }}{{ cdMap[m.code].margin_days }} 天</b></template></div>
       <div class="fc-axis" :aria-label="'P6 计划 ' + m.p6_date + '，预测 ' + m.forecast + '，P50 ' + m.p50 + '，P80 ' + m.p80">
         <div class="fc-bar"></div><div class="fc-band" :style="band(m)"></div><div class="fc-p6" :style="{left: at(m, m.p6_date)}"></div><div class="fc-dot" :style="{left: at(m, m.forecast)}"></div>
         <span class="fc-lb t" :style="{left: at(m, m.p6_date)}"><b>P6 计划</b> {{ m.p6_date.slice(5) }}</span>
@@ -116,10 +118,18 @@ const Forecast = {
       <div class="card"><h2>工效偏低作业</h2>
         <div class="readrow" v-for="s in f.slow_activities" :key="s.code"><b>{{ s.code }}</b> {{ s.name }} <span class="chip orange">慢于计划 {{ fmtN((s.productivity_factor - 1) * 100) }}%</span> <span class="tiny muted">{{ s.basis }}</span></div>
         <div class="fc-ok" v-if="!f.slow_activities.length"><ic n="check-circle"></ic>没有工效明显偏低的作业。</div></div></div>
+    <div class="card mt" v-if="rain && !rain.none && rain.calendars.length"><h2>雨季与节假日<span class="tiny muted fc-sub">P6 日历的例外日 · 未来 {{ rain.window_days }} 天</span></h2>
+      <div class="rn-cal" v-for="c in rain.calendars" :key="c.clndr_id"><b>{{ c.name }}</b><span class="tiny muted">{{ c.activities }} 项作业</span>
+        <span class="chip blue" v-if="c.rainy_months.length">雨季 {{ pkMonths(c.rainy_months) }}</span><span class="tiny muted" v-else>无雨季月</span></div>
+      <div class="small mt" v-if="rain.activity_count">未来 {{ rain.window_days }} 天有 {{ rain.activity_count }} 项作业因例外日少工作日：</div>
+      <div class="readrow" v-for="a in rain.activities.slice(0, 10)" :key="a.code"><span v-if="a.critical" class="chip red">关键</span> <b>{{ a.code }}</b> {{ a.name }}
+        <span class="tiny muted">{{ a.start }} ~ {{ a.finish }}</span> <span class="chip orange">少 {{ fmtN(a.lost_days) }} 个工作日</span></div>
+      <div class="tiny muted mt">{{ rain.note }}</div></div>
   </template></div>`,
-  data: () => ({ f: null, rec: null, busy: false, rbusy: false, loaded: false, hasPlan: false }),
+  data: () => ({ f: null, rec: null, busy: false, rbusy: false, loaded: false, hasPlan: false, cd: null, rain: null }),
   computed: {
     msCodes() { return this.f && this.f.milestones ? this.f.milestones.map((m) => m.code) : []; },
+    cdMap() { return Object.fromEntries(((this.cd && this.cd.rows) || []).map((r) => [r.code, r])); },
     emptyReason() {
       if (!can("progress_ops")) return "还没有预测。请项目部先导入 P6 计划并运行预测。";
       return this.hasPlan ? "已导入 P6 计划，还没有运行过预测。" : "还没有预测：预测要先导入 P6 计划，并有日志里的实测进度。";
@@ -133,14 +143,19 @@ const Forecast = {
     this.f = await GET("/api/schedule/forecast"); this.rec = await GET("/api/schedule/recovery");
     try { this.hasPlan = (await GET("/api/p6/imports")).length > 0; } catch (_) { this.hasPlan = false; }
     this.loaded = true;
+    this.extras();
   },
   methods: {
-    can, fmtN, fmtDT, probText, probClass,
+    can, fmtN, fmtDT, probText, probClass, pkMonths: (ms) => (typeof pkMonths === "function" ? pkMonths(ms) : ms.join("、")),
+    // 控制节点倒计时、雨季提示（x_plan / routers/plan.py）；拿不到时不显示，不影响预测
+    async extras() {
+      try { [this.cd, this.rain] = await Promise.all([GET("/api/plan/countdown"), GET("/api/plan/rain")]); } catch (_) { this.cd = this.rain = null; }
+    },
     // 节点时间刻度：每个节点各自取 P6/预测/P50/P80 的最早到最晚，两头各留一周，位置按日期等比例
     span(m) { const ds = [m.p6_date, m.forecast, m.p50, m.p80].filter(Boolean).map((s) => Date.parse(s)); return [Math.min(...ds) - 7 * 864e5, Math.max(...ds) + 7 * 864e5]; },
     at(m, s) { const [lo, hi] = this.span(m); return ((Date.parse(s) - lo) / (hi - lo) * 100).toFixed(2) + "%"; },
     band(m) { const a = parseFloat(this.at(m, m.p50)), b = parseFloat(this.at(m, m.p80)); return { left: a + "%", width: Math.max(b - a, 1) + "%" }; },
-    async run() { this.busy = true; try { await POST("/api/schedule/forecast", {}); this.f = await GET("/api/schedule/forecast"); } catch (e) { toast(e.message, true); } finally { this.busy = false; } },
+    async run() { this.busy = true; try { await POST("/api/schedule/forecast", {}); this.f = await GET("/api/schedule/forecast"); this.extras(); } catch (e) { toast(e.message, true); } finally { this.busy = false; } },
     async recover() { this.rbusy = true; try { this.rec = await POST("/api/schedule/recovery"); } catch (e) { toast(e.message, true); } finally { this.rbusy = false; } },
   },
 };

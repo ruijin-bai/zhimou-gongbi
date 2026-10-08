@@ -265,9 +265,12 @@ def import_schedule(conn, project_id: int, user_id: int, file_name: str, raw: by
     if len(raw) > 60 * 1024 * 1024:
         raise P6Error("文件超过 60MB")
     lower = file_name.lower()
+    tables = None
     if lower.endswith(".xer"):
         # D2（10-07 用户确认）：完成%按 P6 作业自身的类型读取，工期%类型按工期换算；不带类型的 XER（含仿真）结果不变
-        meta, acts, rels = activities_from_xer(decode(raw), pct_mode="typed")
+        text = decode(raw)
+        meta, acts, rels = activities_from_xer(text, pct_mode="typed")
+        tables = parse_xer(text)
     elif lower.endswith((".xlsx", ".xlsm")):
         meta, acts, rels = activities_from_xlsx(raw)
     else:
@@ -298,6 +301,10 @@ def import_schedule(conn, project_id: int, user_id: int, file_name: str, raw: by
         )
         conn.executemany("INSERT INTO relations (import_id, pred_code, succ_code, kind, lag_d) VALUES (?,?,?,?,?)",
                          [(import_id, r["pred_code"], r["succ_code"], r["kind"], r["lag_d"]) for r in rels])
+        ext = None
+        if tables is not None:  # 日历、约束、UDF（数量/计划工效）另存扩展表，见 p6ext
+            from . import p6ext
+            ext = p6ext.save(conn, import_id, tables, codes)
         audit(conn, user_id, "p6.import", f"import:{import_id}", f"{file_name} sha256={sha[:12]} acts={len(acts)}")
     pct_types: dict[str, int] = {}
     for a in acts:
@@ -306,7 +313,7 @@ def import_schedule(conn, project_id: int, user_id: int, file_name: str, raw: by
             pct_types[key] = pct_types.get(key, 0) + 1
     return {"import_id": import_id, "activities": len(acts), "relations": len(rels), **meta,
             "critical": sum(a["is_critical"] for a in acts), "has_float": any(a["total_float_d"] is not None for a in acts),
-            "pct_types": pct_types}
+            "pct_types": pct_types, "ext": ext}
 
 
 def current_import(conn, project_id: int) -> dict | None:
