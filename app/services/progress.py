@@ -377,8 +377,9 @@ def backtest(snapshots: list[tuple[dict, list[dict], list[dict]]], th: dict | No
 
 
 def feedback_stats(conn, project_id: int) -> dict:
-    """人工反馈命中率：只统计真实滞后/风险类规则；历史“数据缺口”旧预警（rule=stale）排除并单列数量。"""
-    rows = all_(conn, """SELECT rule, level, status, COUNT(*) n FROM alerts WHERE project_id=? GROUP BY rule, level, status""", (project_id,))
+    """人工反馈命中率：只统计真实滞后/风险类规则；历史“数据缺口”旧预警（rule=stale）排除并单列数量；回放产生的预警（alert_tags）排除并单列。"""
+    from . import alert_tags
+    rows = all_(conn, "SELECT rule, level, status, COUNT(*) n FROM alerts WHERE project_id=?" + alert_tags.NOT_REPLAY + " GROUP BY rule, level, status", (project_id,))
     by_rule: dict[str, dict[str, int]] = {}
     gap_hist = 0
     for r in rows:
@@ -391,8 +392,8 @@ def feedback_stats(conn, project_id: int) -> dict:
     total_f = sum(d["false_alarm"] for d in by_rule.values())
     return {"by_rule": by_rule, "confirmed": total_c, "false_alarm": total_f,
             "precision": round(total_c / (total_c + total_f), 4) if total_c + total_f else None,
-            "data_gap_history": gap_hist,
-            "definition": "人工反馈口径：确认属实/(确认属实+误报)，未反馈与系统关闭的不计入；" + GAP_NOTE}
+            "data_gap_history": gap_hist, "replay_excluded": alert_tags.replay_count(conn, project_id),
+            "definition": "人工反馈口径：确认属实/(确认属实+误报)，未反馈与系统关闭的不计入；" + GAP_NOTE + "；回放产生的预警不计入"}
 
 
 def related_logs(conn, project_id: int, code: str, day: str, days: int = 14) -> list[dict]:
@@ -430,6 +431,11 @@ def _p6_data_date(a: dict, explanation: dict | None, conn=None) -> str | None:
     return (row or {}).get("data_date") or None
 
 
+def _is_replay(conn, alert_id: int) -> bool:
+    from . import alert_tags
+    return alert_id in alert_tags.replay_ids(conn, [alert_id])
+
+
 def serialize_alert(a: dict, conn=None) -> dict:
     from .facts import explanation_state  # facts 依赖本模块，延迟导入
     st = explanation_state(a)
@@ -440,4 +446,5 @@ def serialize_alert(a: dict, conn=None) -> dict:
             "explanation": explanation, "ai_run_id": a["ai_run_id"],
             # 分析所依据的判定日；判定数字（滞后/浮时/预测完成）后来变了即过期，界面提示重新分析
             "explanation_as_of": st["as_of"], "explanation_stale": st["stale"],
+            "replay": bool(conn is not None and _is_replay(conn, a["id"])),
             "p6_data_date": _p6_data_date(a, explanation, conn)}

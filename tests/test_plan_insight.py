@@ -198,3 +198,25 @@ def test_gantt_baseline(env):
     resp = login("pm").get("/api/plan/gantt")
     r = resp.json()
     assert r["data_date"] == DD2 and r["baseline"]["A100"][0] == "2026-05-25"
+
+
+def test_replay_alerts_excluded_from_stats(env):
+    """回放产生的预警：页面可见并带标识，但不计入人工反馈命中率、应用成效与采纳统计。"""
+    from app.services import alert_tags, metrics, progress
+    conn = dbmod.connect()
+    _OPEN.append(conn)
+    pid = env["project_id"]
+    ids = []
+    for i, st in enumerate(("confirmed", "false_alarm", "confirmed")):
+        ids.append(dbmod.insert(conn, "alerts", {
+            "project_id": pid, "import_id": 0, "fingerprint": f"t{i}", "activity_code": f"A{i}", "activity_name": "作业", "level": "red", "rule": "late_start", "title": "应开未开",
+            "status": st, "feedback_by": env["users"]["admin"], "first_detected": "2026-10-01", "last_detected": "2026-10-01", "as_of": "2026-10-01",
+            "detail_json": "{}"}))
+    assert progress.feedback_stats(conn, pid)["precision"] == round(2 / 3, 4)
+    assert alert_tags.tag(conn, ids[1:], alert_tags.REPLAY, "测试回放") == 2
+    s = progress.feedback_stats(conn, pid)
+    assert s["confirmed"] == 1 and s["false_alarm"] == 0 and s["precision"] == 1.0 and s["replay_excluded"] == 2
+    m = metrics.summary(conn, pid)
+    assert m["alerts"]["total"] == 1 and m["alerts"]["replay_excluded"] == 2 and m["alerts"]["feedback_precision"] == 1.0
+    rows = {a["id"]: a for a in login("pm").get("/api/alerts").json()}
+    assert rows[ids[1]]["replay"] is True and rows[ids[0]]["replay"] is False

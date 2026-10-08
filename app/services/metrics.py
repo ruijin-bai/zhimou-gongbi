@@ -80,8 +80,9 @@ def summary(conn, project_id: int, role: str = "") -> dict:
                 (project_id,))["n"]
     photos = one(conn, "SELECT COUNT(*) n FROM media WHERE project_id=?", (project_id,))["n"]
     # 预警准确率只统计真实滞后/风险类规则；“数据缺口”（含历史 stale 旧预警）单列，不计入
-    alerts = one(conn, "SELECT COUNT(*) n, SUM(status='confirmed') c, SUM(status='false_alarm') f FROM alerts WHERE project_id=? AND rule<>?",
-                 (project_id, progress_svc.GAP_RULE))
+    from . import alert_tags
+    alerts = one(conn, "SELECT COUNT(*) n, SUM(status='confirmed') c, SUM(status='false_alarm') f FROM alerts WHERE project_id=? AND rule<>?"
+                 + alert_tags.NOT_REPLAY, (project_id, progress_svc.GAP_RULE))   # 回放产生的预警不计入应用成效
     gap_hist = one(conn, "SELECT COUNT(*) n FROM alerts WHERE project_id=? AND rule=?", (project_id, progress_svc.GAP_RULE))["n"]
     gap_now = len(progress_svc.data_gaps(conn, project_id)) if one(conn, "SELECT 1 FROM p6_imports WHERE project_id=? AND is_current=1", (project_id,)) else None
     out = {
@@ -93,7 +94,8 @@ def summary(conn, project_id: int, role: str = "") -> dict:
         "usage": {"active_users": users, "photos": photos},
         "alerts": {"total": alerts["n"], "confirmed": alerts["c"] or 0, "false_alarm": alerts["f"] or 0,
                    "feedback_precision": round(alerts["c"] / (alerts["c"] + alerts["f"]), 4) if (alerts["c"] or 0) + (alerts["f"] or 0) else None,
-                   "data_gaps_now": gap_now, "data_gaps_history": gap_hist, "gap_note": progress_svc.GAP_NOTE},
+                   "data_gaps_now": gap_now, "data_gaps_history": gap_hist, "gap_note": progress_svc.GAP_NOTE,
+                   "replay_excluded": alert_tags.replay_count(conn, project_id)},
         # 只引用来源为“真实项目数据”的最新一次回测；仿真/测试数据的回测不计入应用成效
         "backtest": _safe(lambda: backtest_svc.metrics_brief(conn, project_id)),
         "ai_adoption": ai_adoption(conn, project_id, cfg, ratios),

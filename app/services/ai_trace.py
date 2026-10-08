@@ -205,7 +205,9 @@ def feedback_summary(conn, project_id: int) -> dict[str, dict]:
         else:
             s["rejected"] += 1
             s["notes"].append(r)
-    for r in all_(conn, "SELECT status, feedback_note note FROM alerts WHERE project_id=? AND rule<>'stale' AND status IN ('confirmed','false_alarm') AND feedback_by IS NOT NULL", (project_id,)):
+    from .alert_tags import NOT_REPLAY   # 回放产生的预警不计入采纳统计
+    for r in all_(conn, "SELECT status, feedback_note note FROM alerts WHERE project_id=? AND rule<>'stale' AND status IN ('confirmed','false_alarm') AND feedback_by IS NOT NULL"
+                  + NOT_REPLAY, (project_id,)):
         s = slot("progress")
         if r["status"] == "confirmed":
             s["adopted"] += 1

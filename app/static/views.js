@@ -388,7 +388,8 @@ const AlertCard = {
   emits: ["changed"],
   template: `<div :class="['card', 'alert-card', a.level]">
   <div class="row between wrap"><div class="row wrap"><level-chip :level="a.level"></level-chip><span class="chip">{{ a.rule_name }}</span>
-    <span :class="['chip', a.status === 'open' ? 'orange' : a.status === 'confirmed' ? 'blue' : '']">{{ ALERT_STATUS[a.status] }}</span></div>
+    <span :class="['chip', a.status === 'open' ? 'orange' : a.status === 'confirmed' ? 'blue' : '']">{{ ALERT_STATUS[a.status] }}</span>
+    <span class="chip" v-if="a.replay" title="由历史/反推 P6 计划回放产生，不计入预警命中率与应用成效">回放</span></div>
     <span class="tiny muted">判定日 {{ a.as_of }}<template v-if="full"> · {{ p6Date ? 'P6 数据日期 ' + p6Date : 'P6 数据日期未知' }}</template></span></div>
   <h3 class="mt" style="cursor:pointer" @click="go('alert', {id: a.id})">{{ a.title }}</h3>
   <div class="grid g4 mt small">
@@ -470,7 +471,7 @@ const AlertDigest = {
     <digest-head kind="alerts" title="预警小结" :facts="facts" :fallback="lead"><template #tools>
       <button v-if="key.length && rest.length" :class="['btn', 'sm', only ? 'primary' : '']" @click="only = !only; $emit('only', only)">{{ only ? '显示全部' : '只看需拍板的 ' + key.length + ' 项' }}</button></template></digest-head>
     <div class="ad-key" v-if="key.length"><div class="ad-sub"><i class="dot red"></i>需要拍板 · {{ key.length }} 项<small>红色、影响里程碑或滞后已超过总浮时</small></div>
-      <a v-for="a in key" :key="a.id" class="ad-k" @click="go('alert', {id: a.id})"><level-chip :level="a.level"></level-chip><span class="grow">{{ a.title }}</span><small>{{ why(a) }}</small><ic n="chevron"></ic></a></div>
+      <a v-for="a in key" :key="a.id" class="ad-k" @click="go('alert', {id: a.id})"><level-chip :level="a.level"></level-chip><span class="grow">{{ a.title }} <span class="chip" v-if="a.replay">回放</span></span><small>{{ why(a) }}</small><ic n="chevron"></ic></a></div>
     <div class="ad-grp" v-for="g in groups" :key="g.k"><div class="ad-gt"><level-chip :level="g.level"></level-chip><b>{{ g.items.length }} 项“{{ g.rule }}”</b><span>{{ g.text }}</span></div>
       <div class="ad-acts" v-if="canAct && g.open.length"><button class="btn sm primary" :disabled="!!busy" @click="batch(g, 'confirmed')">{{ busy === g.k + 'confirmed' ? '提交中…' : '这 ' + g.open.length + ' 项确认属实' }}</button>
         <button :class="['btn', 'sm', ask === g.k ? 'primary' : '']" :disabled="!!busy" @click="ask = ask === g.k ? '' : g.k; note = ''">标为误报</button>
