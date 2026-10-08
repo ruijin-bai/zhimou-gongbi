@@ -2,7 +2,7 @@
 
 const Workbench = {
   components: { TodoHome },
-  template: `<todo-home home="work" title="项目经理 · 首页"></todo-home>`,
+  template: `<todo-home home="work" title="项目经理 · 智能工作台"></todo-home>`,
 };
 
 // 质量 / 安全 看板

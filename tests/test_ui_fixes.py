@@ -473,18 +473,18 @@ def test_frontline_menu_is_mine_and_topbar_has_no_logout():
 
 
 def test_home_pages_are_named_home_with_role():
-    """D10 / P1-11 / U-11：管理岗首页统一叫“首页”，页头写岗位；不再出现“工作台”“驾驶舱”。"""
+    """D10 / P1-11 / U-11：管理岗首页统一一个名字，页头写岗位；2026-10-08 用户定名“智能工作台”（取代“首页”）。不出现“驾驶舱”，“工作台”只以“智能工作台”出现。"""
     out = run_js(r"""
       const lab = (role, k) => navRolePages(role).find((p) => p.k === k).label;
       const line = (role) => buildNav(role, {}).top[0].name;
       return { labels: [lab('manager', 'work'), lab('eng_sup', 'eng'), lab('safety_sup', 'sdash')], lines: ['manager', 'eng_sup', 'safety_sup'].map(line),
                titles: [Workbench.template, EngHome.template, SafetyDash.template].map((t) => (t.match(/title="([^"]+)"/) || [])[1]) };
     """)
-    assert out["labels"] == ["首页"] * 3 and out["lines"] == ["首页"] * 3
-    assert out["titles"] == ["项目经理 · 首页", "工程主管 · 首页", "安全主管 · 首页"]
+    assert out["labels"] == ["智能工作台"] * 3 and out["lines"] == ["智能工作台"] * 3
+    assert out["titles"] == ["项目经理 · 智能工作台", "工程主管 · 智能工作台", "安全主管 · 智能工作台"]
     for n in ("nav.js", "mgr.js", "roles.js"):
         src = read(n)
-        assert "驾驶舱" not in src and "工作台" not in src, n
+        assert "驾驶舱" not in src and "工作台" not in src.replace("智能工作台", ""), n
 
 
 def test_my_pages_use_load_state_instead_of_endless_loading():

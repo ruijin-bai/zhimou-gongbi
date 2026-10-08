@@ -44,8 +44,8 @@ watch(() => store.route, () => { PAGE.err = null; });
 // 催办台（chase）也不进：项目经理只拍板（D7、AC-6.7），地址栏直接输入 #/chase 同样拦下，后端催办台接口对项目经理返回 403（D-7）
 const PM_OFF_ROUTES = ["logs", "week", "capture", "manual", "chase"];
 const pmOutOfScope = (role, name) => role === "manager" && PM_OFF_ROUTES.includes(name);
-const pmOutReason = (name) => name === "chase" ? "超期事项的逐级催办由工程主管、安全主管跟进；升级到你的事项在首页待办里。"
-  : "施工日志与周确认由工程主管跟进；首页可以看进度、质量、安全。";
+const pmOutReason = (name) => name === "chase" ? "超期事项的逐级催办由工程主管、安全主管跟进；升级到你的事项在智能工作台的待办里。"
+  : "施工日志与周确认由工程主管跟进；智能工作台可以看进度、质量、安全。";
 
 const Root = {
   components: { ExtSlot, WatermarkCamera, WatermarkSheet, CircleFeed, AskBar, Login, LogEditor, TechHome, TechLog, TaskList, FindingDetail, LogList, Workbench, QualityHub, SafetyHub, ProgressHub,
