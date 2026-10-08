@@ -381,3 +381,9 @@ def lessons(conn, pid: int, limit: int = 3) -> list[str]:
             out.append(f"[月度复盘 {r['period_start'][:7]}] {x}")
     return out
 
+
+from . import precontrol as _precontrol  # noqa: E402  高风险作业预控提醒（致分包文书的一种）
+_precontrol.register_type()
+
+from . import doc_debt as _doc_debt  # noqa: E402  资料补齐通知（致分包文书的一种）
+_doc_debt.register_type()

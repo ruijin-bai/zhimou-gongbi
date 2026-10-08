@@ -270,6 +270,8 @@ def state(conn, row: dict) -> dict:
             st = "closed"
         elif fin and fin["status"] == "rectifying" and st in ("issued", "acked"):
             st = "replied"
+    if row["src_type"] in ("precontrol", "docdebt") and row["acked_at"] and st != "closed":
+        st = "closed"   # 预控提醒、资料补齐通知：签收即销项（落实情况由放行清单、资料欠账清单本身跟进）
     overdue = bool(row["due_date"] and row["due_date"] < date.today().isoformat() and st in ("issued", "acked", "returned"))
     ack_late = not row["acked_at"] and row["issued_at"] and datetime.fromisoformat(row["issued_at"][:19]) < datetime.now() - timedelta(hours=ACK_HOURS)
     return {"status": st, "status_name": STATUS_NAME[st], "overdue": overdue, "ack_late": bool(ack_late), "finding": fin}
