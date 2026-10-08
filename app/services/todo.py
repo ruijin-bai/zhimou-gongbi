@@ -37,9 +37,10 @@ BOUNDARY = "AI 只整理线索与依据，办理结论由人员确认。"
 # 项目经理的待办里不得出现的来源（反向白名单，只增不减）：日志/周确认/数据缺口/产值类，以及 D7 退出的执行层事项——
 # AI 候选确认、放行清单、扫码认领、材料疑点与票据、隐蔽验收资料、预警“属实/误报”反馈（alert）
 PM_FORBIDDEN = frozenset({"log_review", "log_low", "log_missing", "week_missing", "data_gap", "mapping",
-                          "candidate", "gate", "gate_more", "quick", "ticket_risk", "ticket_pending", "conceal_gap", "conceal_todo", "conceal_result", "alert"})
-# 项目经理待办的白名单（D7、D19）：赶工决定（crash，不与预警反馈 alert 重名）、升级到经理的高风险隐患、周报发布、本人的例会行动项
-PM_ALLOWED = frozenset({"crash", "escalated", "report", "meeting"})
+                          "candidate", "gate", "gate_more", "quick", "ticket_risk", "ticket_pending", "conceal_gap", "conceal_todo", "conceal_result", "alert",
+                          "letter"})   # letter：致分包文书的签收/回复/接受，是执行层事项
+# 项目经理待办的白名单（D7、D19；claim_notice 为索赔通知时效剩 3 天升级，用户 10-08 已定）：赶工决定（crash，不与预警反馈 alert 重名）、升级到经理的高风险隐患、周报发布、本人的例会行动项
+PM_ALLOWED = frozenset({"crash", "escalated", "report", "meeting", "claim_notice"})
 READONLY_ROLES = frozenset({"leader", "admin"})
 # 项目经理“智能体今日处理”只列进度、质量、安全相关的 Agent（与智能应用页同一份，定义在 roles.py）
 PM_AGENTS = R.PM_AGENTS
@@ -720,6 +721,47 @@ def src_reports(c: Ctx) -> list[dict]:
                  label="去审核" if c.role == "manager" else "去审阅", route=f"report?id={r['id']}", ai=True) for r in rows]
 
 
+def src_claim_notice(c: Ctx) -> list[dict]:
+    """索赔通知时效（工笔文书方案 2026-10-08）：待处理事件剩 7 天进工程主管待办，剩 3 天升级到项目经理；已过期的照常列出（标红），不自动关闭。
+    只写事件、日期、受影响作业与剩余天数，不写金额；分包与其他岗位没有这条来源。"""
+    from . import claim_notice as cn
+    out = []
+    for n in cn.due_items(c.conn, c.pid, c.role, c.today):
+        ev = n["event"]
+        acts = "、".join(ev["codes"][:4]) or "受影响作业待补"
+        over = n["remain"] < 0
+        when = f"已过期 {-n['remain']} 天" if over else f"剩 {n['remain']} 天"
+        out.append(item("claim_notice", ev["key"], "progress", f"索赔通知时效{when}：{ev['cat_name']}（{ev['date_from']} 起）",
+                        f"受影响作业：{acts}；通知期限 {n['deadline']}（{cn.CLAUSE}）。请决定发出通知函或登记不发原因；是否构成索赔以商务和合同部门判断为准",
+                        "已过期" if over else "待决定", tone="red" if over or n["remain"] <= cn.PM_DAYS else "orange", due=n["deadline"], overdue=over,
+                        label="去处理", route="claims"))
+    return _cap(out, "claim_notice", len(out), "个事件待决定是否发通知函", "claims", "progress")
+
+
+def src_letters(c: Ctx) -> list[dict]:
+    """致分包文书（工笔文书方案 2026-10-08）：分包看“待签收 / 待回复”，工程主管看“进度类回复待接受”，签发人看“超 24 小时未签收”。"""
+    from . import sub_letters as sl
+    out = []
+    for r in sl.pending_for(c.conn, c.user):
+        d = one(c.conn, "SELECT title FROM gongbi_docs WHERE id=?", (r["doc_id"],)) or {}
+        mod = {"safety": "safety", "quality": "quality"}.get(r["area"], "progress")
+        name = "工作联系单" if r["kind"] == "work_contact" else "项目部函件"
+        route = f"letters?id={r['id']}"
+        if r["todo"] == "ack":
+            out.append(item("letter", r["id"], mod, f"{name}待签收：{d.get('title', '')}", "项目部已下发，请打开查看并签收" + (f"；期限 {r['due_date']}" if r["due_date"] else ""),
+                            "待签收", tone="red" if r["ack_late"] else "orange", due=r["due_date"], overdue=r["overdue"], label="去签收", route=route,
+                            quick=[{"label": "签收", "primary": True, "api": {"method": "POST", "url": f"/api/gongbi/letters/{r['id']}/ack"}, "done": "已签收"}]))
+        elif r["todo"] == "reply":
+            out.append(item("letter", r["id"], mod, f"{name}待回复：{d.get('title', '')}", "请书面回复赶工措施及预计完成日期" + ("（上次回复被退回）" if r["status"] == "returned" else ""),
+                            "待回复", tone="red" if r["overdue"] else "orange", due=r["due_date"], overdue=r["overdue"], label="去回复", route=route))
+        elif r["todo"] == "review":
+            out.append(item("letter", r["id"], mod, f"分包已回复进度联系单：{d.get('title', '')}", f"{r['company']}已回复措施，请接受或退回（接受不改任何进度数据）",
+                            "待接受", tone="blue", label="去查看", route=route))
+        else:
+            out.append(item("letter", r["id"], mod, f"{name}超过 24 小时未签收：{d.get('title', '')}", f"{r['company']}尚未签收，已进入催办", "未签收", tone="orange", label="去查看", route=route))
+    return _cap(out, "letter", len(out), "份致分包文书", "letters", "site")
+
+
 def src_meetings(c: Ctx) -> list[dict]:
     """例会行动项：派给我、尚未完成的（就地标记完成）。"""
     if c.role in READONLY_ROLES:
@@ -766,12 +808,12 @@ def src_quick(c: Ctx) -> list[dict]:
 # ============================================================================ 汇总
 
 SOURCES: dict[str, list] = {
-    "tech": [src_my_findings, src_tech_week, src_gate, src_site_quality, src_meetings],
-    "sub_safety": [src_candidates, src_my_findings, src_quick, src_meetings],
-    "eng_sup": [src_decisions, src_quality, src_log_review, src_week_missing, src_data_gap, src_gate, src_mapping, src_site_quality, src_reports, src_meetings],
-    "safety_sup": [src_candidates, src_safety_board, src_quick, src_meetings],
+    "tech": [src_my_findings, src_letters, src_tech_week, src_gate, src_site_quality, src_meetings],
+    "sub_safety": [src_candidates, src_my_findings, src_letters, src_quick, src_meetings],
+    "eng_sup": [src_decisions, src_quality, src_log_review, src_week_missing, src_data_gap, src_gate, src_mapping, src_site_quality, src_reports, src_claim_notice, src_letters, src_meetings],
+    "safety_sup": [src_candidates, src_safety_board, src_letters, src_quick, src_meetings],
     # 项目经理只留拍板项（D7）与本人的例会行动项（D19）
-    "manager": [src_crash, src_escalated, src_reports, src_meetings],
+    "manager": [src_crash, src_escalated, src_claim_notice, src_reports, src_meetings],
 }
 
 

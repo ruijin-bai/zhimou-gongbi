@@ -67,15 +67,15 @@ CREATE INDEX IF NOT EXISTS ix_ask_pins_user ON ask_pins(project_id, user_id);
 """
 
 STAGE_NAME = {1: "提醒本人", 2: "提醒单位安全员", 3: "升级到主管", 4: "升级到项目经理"}
-AREA_NAME = {"safety": "安全隐患", "quality": "质量质控", "log": "日志/周确认", "gap": "数据缺口（补报）", "action": "行动项"}
+AREA_NAME = {"safety": "安全隐患", "quality": "质量质控", "log": "日志/周确认", "gap": "数据缺口（补报）", "action": "行动项", "letter_progress": "进度联系单"}
 LOG_LIKE_AREAS = ("log", "gap")   # 日志类缺报：升级链止于工程主管，不进项目经理
-PROGRESS_AREAS = LOG_LIKE_AREAS   # 进度类催办（日志/周确认、数据缺口补报）：不发给分包安全员（D9）
+PROGRESS_AREAS = LOG_LIKE_AREAS + ("letter_progress",)   # 进度类催办（日志/周确认、数据缺口补报、进度联系单）：不发给分包安全员（D9）
 PM_TODO_AGENTS = ("safety", "quality")   # 阶段4 中会进入项目经理首页待办的：高风险安全/质量问题（与 todo._escalation 同口径）
 NO_NUDGE_ROLES = frozenset({"admin", "leader"})
 # 催办台与规则（规则、立即运行、升级记录、今日动态）：工程主管、安全主管。项目经理只拍板、不进催办台（D7、AC-6.7、D-7），
-# 钉住的问数（pins）另走本人校验，项目经理照常可用
+# 固定的提问（pins）另走本人校验，项目经理照常可用
 MGMT_ROLES = ("eng_sup", "safety_sup")
-PIN_ROLES = ("manager", "eng_sup", "safety_sup")    # 钉到工作台/订阅：港湾管理岗（分包单位不开放）
+PIN_ROLES = ("manager", "eng_sup", "safety_sup")    # 固定到首页/订阅：港湾管理岗（分包单位不开放）
 MAX_AI_PER_RUN = 12
 MAX_PINS_PER_USER = 12
 SUBSCRIBE_HOUR = 8
@@ -365,6 +365,10 @@ def collect_targets(conn, pid: int, rules: dict, today: date, users: dict[int, d
         t, s = _collect_actions(conn, pid, today, rules["lead_days"])
         targets += t
         skipped += s
+    if src.get("findings"):   # 致分包文书：未签收超 24 小时、进度类过了回复期限（工笔文书方案 2026-10-08；安全质量类签收后由整改单本身催办）
+        from . import sub_letters
+        targets += [_target("letter", x["key"], x["area"], x["subject"], x["due"], today, x["owner_id"], x["link"], x["ref_id"]) | {"level": x["level"]}
+                    for x in sub_letters.nudge_targets(conn, pid, today)]
     targets.sort(key=lambda x: -x["overdue"])
     return targets, skipped
 
@@ -394,6 +398,8 @@ def _recipients(stage: int, t: dict, users: dict[int, dict]) -> tuple[list[dict]
         return r, "" if r else f"项目里没有{R.role_name(role)}账号"
     if t["area"] in LOG_LIKE_AREAS:  # 项目经理只关注进度、质量、安全，不处理日志/周确认/数据缺口；这类事项升级链止于工程主管
         return [], "日志/周确认只升级到工程主管，不升级到项目经理"
+    if t["area"] == "letter_progress":  # 对分包的生产催办，与项目经理的赶工拍板是两回事，止于工程主管
+        return [], "进度联系单只升级到工程主管，不升级到项目经理"
     if _stops_at_safety_sup(t):
         return [], "中低风险隐患最高只升级到安全主管"
     r = [u for u in users.values() if u["role"] == "manager" and u["id"] != t["owner_id"]]
