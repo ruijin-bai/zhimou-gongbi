@@ -533,3 +533,9 @@ table.t td { border-bottom: 1px solid var(--ln2); }
 /* 2026-10-08 用户要求恢复示意头图：智能工作台与领导总览用回实景示意头卡（标“示意图”），关键数接在头卡下沿 */
 .home-hero .ov-strip { border: 0; border-top: 1px solid var(--ln); border-radius: 0; background: #fff; }
 .home-hero .ov-stat + .ov-stat { border-left: 1px solid var(--ln); }
+
+/* 2026-10-08 用户要求：页面铺满宽度（与队友版一致），左右只留 24px 边距；超宽屏右栏略加宽 */
+.grow > .askrow, .grow > .hubbar, .grow > .main, .grow > .main:not(.wide) { max-width: none; margin-left: 0; margin-right: 0; }
+.grow > .askrow { padding-left: 24px; padding-right: 24px; }
+.grow > .hubbar { width: auto; margin-left: 24px; margin-right: 24px; }
+@media (min-width: 1600px) { .home-grid, .todo-layout { grid-template-columns: minmax(0, 1fr) 380px; } .fb-split { grid-template-columns: 480px minmax(0, 1fr); } .rp-split { grid-template-columns: 340px minmax(0, 1fr); } }
