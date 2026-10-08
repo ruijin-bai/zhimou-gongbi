@@ -169,9 +169,104 @@ const ProgressHub = {
   created() { this.tab = store.route.params.tab || "forecast"; },   // 页签在页面上方的导航条里（nav.js），切换即换路由
 };
 
+// 产值周图（2026-10-08 换皮第二轮）：每周两根柱——周记录（导入的周产值记录）与系统统计（按日志工程量算，分“核定 / 自报”两层叠放）；
+// 计划为虚线；柱顶直接标数；没有数据的周只在底线画一个灰点（如实留空，不补零）。只换画法，数值与口径同 /api/output/overview。
+// 横轴从第一周有数据的前一周开始（至少显示 8 周），全空的前段不再占地方。
+const OutputChart = {
+  props: { series: { type: Array, required: true }, currency: String },
+  template: `<div class="oc" ref="box">
+    <div class="oc-sum" v-if="sums.rec !== null || sums.sys !== null">
+      <div v-if="sums.rec !== null"><small>周记录合计（{{ shown.length }} 周）</small><b>{{ m(sums.rec) }}</b><span>{{ currency }}</span></div>
+      <div v-if="sums.sys !== null"><small>系统统计合计 · 核定 {{ m(sums.appr) }} / 自报 {{ m(sums.self) }}</small><b class="sys">{{ m(sums.sys) }}</b><span>{{ currency }}</span></div>
+      <div v-if="trend"><small>最近一周（{{ trend.week }}）比上一周</small><b :class="trend.d >= 0 ? 'up' : 'down'">{{ trend.d >= 0 ? '▲' : '▼' }} {{ Math.abs(trend.pct) }}%</b><span>{{ trend.src }}</span></div></div>
+    <div class="oc-legend"><span><i class="k rec"></i>周记录</span><span><i class="k appr"></i>系统统计 · 核定</span><span><i class="k self"></i>系统统计 · 自报</span><span v-if="hasPlan"><i class="k plan"></i>计划</span></div>
+    <div class="oc-wrap" :style="{height: H + 'px'}" @mouseleave="hv = -1">
+      <svg :width="w" :height="H" role="img" :aria-label="'近 ' + shown.length + ' 周产值'">
+        <defs><linearGradient id="ocRec" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a86d8"/><stop offset="1" stop-color="#0d5ea8"/></linearGradient>
+          <linearGradient id="ocAppr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22b3a7"/><stop offset="1" stop-color="#0f9e94"/></linearGradient></defs>
+        <g class="oc-grid"><template v-for="t in ticks" :key="t.v"><line :x1="L" :x2="w - R" :y1="t.y" :y2="t.y" :class="t.v ? 'g' : 'base'"/><text :x="L - 8" :y="t.y + 4" text-anchor="end">{{ t.v ? m(t.v) : '0' }}</text></template></g>
+        <g v-for="(it, i) in shown" :key="it.week">
+          <rect v-if="hv === i" :x="sx(i) + 2" :y="T - 6" :width="slot - 4" :height="plotH + 6" rx="6" class="oc-hl"/>
+          <template v-if="it.has">
+            <path v-if="it.rec" :d="bar(gx(i, 0), y(it.rec), bw)" fill="url(#ocRec)"/>
+            <path v-if="it.appr" :d="bar(gx(i, 1), y(it.appr), bw, !it.self)" fill="url(#ocAppr)"/>
+            <path v-if="it.self" :d="bar(gx(i, 1), y((it.appr || 0) + it.self), bw, true, y(it.appr || 0) - 2)" class="oc-self"/>
+            <text v-if="it.rec && lab(i)" :x="gx(i, 0) + bw / 2" :y="y(it.rec) - 7" text-anchor="middle" class="oc-v">{{ m(it.rec) }}</text>
+            <text v-if="it.sys && lab(i)" :x="gx(i, 1) + bw / 2" :y="y(it.sys) - 7" text-anchor="middle" class="oc-v sys">{{ m(it.sys) }}</text></template>
+          <circle v-else :cx="sx(i) + slot / 2" :cy="T + plotH" r="3" class="oc-none"><title>{{ it.week }} 无数据</title></circle>
+          <text :x="sx(i) + slot / 2" :y="H - 8" text-anchor="middle" :class="['oc-x', i === shown.length - 1 ? 'now' : '']">{{ i === shown.length - 1 ? '本周' : it.week.slice(5) }}</text>
+          <rect :x="sx(i)" :y="0" :width="slot" :height="H" fill="transparent" @mouseenter="hv = i" @click="hv = i"/></g>
+        <polyline v-if="plan.length > 1" :points="plan.map((p) => p.join(',')).join(' ')" class="oc-plan"/>
+        <circle v-for="(p, i) in plan" :key="'p' + i" :cx="p[0]" :cy="p[1]" r="3.5" class="oc-pt"/></svg>
+      <div v-if="hv >= 0 && shown[hv]" class="bc-tip" :style="tip"><b>{{ shown[hv].week }} 这一周</b>
+        <template v-if="shown[hv].has"><div v-if="shown[hv].rec !== null"><span>周记录</span>{{ m(shown[hv].rec) }} {{ currency }}</div>
+          <div v-if="shown[hv].sys !== null"><span>系统统计</span>{{ m(shown[hv].sys) }} {{ currency }}</div>
+          <div v-if="shown[hv].sys !== null"><span>　其中核定 / 自报</span>{{ m(shown[hv].appr || 0) }} / {{ m(shown[hv].self || 0) }}</div>
+          <div v-if="shown[hv].plan"><span>计划</span>{{ m(shown[hv].plan) }} {{ currency }}</div></template>
+        <div v-else><span>无数据</span>—</div></div></div></div>`,
+  data: () => ({ hv: -1, w: 700, H: 300, L: 56, R: 12, T: 26 }),
+  computed: {
+    rows() {
+      return this.series.map((s) => {
+        const rec = s.record_actual ?? null, sys = s.system ?? null, plan = s.planned ?? null;
+        return { week: s.week, rec, sys, appr: s.system_approved ?? (sys !== null && s.system_self === undefined ? sys : null), self: s.system_self || 0, plan, has: rec !== null || sys !== null };
+      });
+    },
+    shown() {
+      const r = this.rows, first = r.findIndex((x) => x.has || x.plan);
+      if (first < 0) return r.slice(-8);
+      return r.slice(Math.max(0, Math.min(first - 1, r.length - 8)));
+    },
+    plotH() { return this.H - this.T - 28; },
+    slot() { return Math.max(24, (this.w - this.L - this.R) / Math.max(1, this.shown.length)); },
+    bw() { return Math.max(6, Math.min(34, this.slot * 0.3)); },
+    max() {
+      const m = Math.max(1, ...this.shown.map((x) => Math.max(x.rec || 0, x.sys || 0, x.plan || 0)));
+      const raw = m * 1.12 / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / p;
+      return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p * 4;
+    },
+    ticks() { return [0, 1, 2, 3, 4].map((k) => ({ v: this.max / 4 * k, y: this.y(this.max / 4 * k) })); },
+    hasPlan() { return this.shown.some((x) => x.plan); },
+    plan() { return this.shown.map((x, i) => (x.plan ? [this.sx(i) + this.slot / 2, this.y(x.plan)] : null)).filter(Boolean); },
+    sums() {
+      const s = (k) => { const v = this.shown.filter((x) => x[k] !== null && x.has); return v.length ? v.reduce((a, x) => a + (x[k] || 0), 0) : null; };
+      const sys = s("sys");
+      return { rec: s("rec"), sys, appr: sys === null ? null : this.shown.reduce((a, x) => a + (x.sys !== null ? x.appr || 0 : 0), 0), self: sys === null ? null : this.shown.reduce((a, x) => a + (x.sys !== null ? x.self || 0 : 0), 0) };
+    },
+    // 环比只在最近两个“有数据的周”之间、同一来源（优先周记录）比较；不足两周不显示
+    trend() {
+      const pick = (k) => this.shown.filter((x) => x[k] !== null && x[k] > 0);
+      for (const [k, src] of [["rec", "周记录"], ["sys", "系统统计"]]) {
+        const v = pick(k); if (v.length < 2) continue;
+        const a = v[v.length - 2][k], b = v[v.length - 1][k];
+        return { week: v[v.length - 1].week.slice(5), d: b - a, pct: Math.round((b - a) / a * 100), src };
+      }
+      return null;
+    },
+    tip() { const cx = this.sx(this.hv) + this.slot / 2, flip = cx > this.w * 0.6; return flip ? { right: Math.max(0, this.w - cx + 12) + "px", top: "8px" } : { left: cx + 12 + "px", top: "8px" }; },
+  },
+  mounted() {
+    const el = this.$refs.box, set = () => { if (el && el.clientWidth) this.w = el.clientWidth; };
+    set(); if (window.ResizeObserver) { this._ro = new ResizeObserver(set); this._ro.observe(el); }
+  },
+  beforeUnmount() { if (this._ro) this._ro.disconnect(); },
+  methods: {
+    m(v) { return v === null || v === undefined ? "—" : money(v, "").replace(/\.0(?=[万亿])/, ""); },
+    sx(i) { return this.L + i * this.slot; },
+    gx(i, k) { const gap = 3, total = this.bw * 2 + gap; return this.sx(i) + (this.slot - total) / 2 + k * (this.bw + gap); },
+    y(v) { return this.T + this.plotH - (v / this.max) * this.plotH; },
+    // 柱顶多时只标最高的和最近的，避免满屏数字
+    lab(i) { const has = this.shown.map((x, j) => (x.has ? j : -1)).filter((j) => j >= 0); if (has.length <= 8) return true; const top = this.shown.reduce((b, x, j) => (Math.max(x.rec || 0, x.sys || 0) > Math.max(this.shown[b].rec || 0, this.shown[b].sys || 0) ? j : b), has[0]); return i === top || i === has[has.length - 1]; },
+    bar(x, y, w, round = true, base) {
+      const b = base === undefined ? this.T + this.plotH : base, r = round ? Math.min(5, w / 2, Math.max(0, b - y)) : 0;
+      return `M${x},${b} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${b} Z`;
+    },
+  },
+};
+
 // 产值
 const OutputPage = {
-  components: { BarChart },
+  components: { BarChart, OutputChart },
   template: `<div v-if="o"><page-head page="output"><template #actions>
     <button class="btn ai" v-if="can('output_ops')" :disabled="abusy" @click="analyze">{{ abusy ? '分析中' : 'AI 产值分析' }}</button></template></page-head>
   <empty-state class="mb" v-if="!o.maps_confirmed" :reason="mapReason" :action="mapAction"></empty-state>
@@ -180,9 +275,9 @@ const OutputPage = {
       <div class="tiny mt" v-if="last.src === '系统统计' && (last.self || last.approved)"><trust-split :self="last.self" :approved="last.approved" :self-ids="last.selfIds" :approved-ids="last.approvedIds" :fmt="(v) => money(v, '')"></trust-split></div></div>
     <div class="kpi"><div class="v">{{ money(o.month_forecast.forecast, o.currency) }}</div><div class="l">月末预测 · {{ o.month_forecast.note }}</div></div>
     <div class="kpi"><div class="v">{{ o.maps_confirmed }}</div><div class="l">已确认映射 · 待确认 {{ o.maps_suggested }}</div></div></div>
-  <div class="card mt"><div class="row between"><h2>近16周产值</h2><span class="tiny muted">优先取周记录，缺失时按日志工程量统计</span></div>
+  <div class="card mt oc-card"><div class="row between"><h2>每周产值（近 16 周内有数据的周）</h2><span class="tiny muted">优先取周记录，缺失时按日志工程量统计</span></div>
     <div class="tiny muted">按日志统计的产值分两层：<trust-tag kind="self"></trust-tag>分包提交、待港湾审核；<trust-tag kind="approved"></trust-tag>港湾已审核；合计为两者之和，被退回的不计入。</div>
-    <bar-chart :items="bars" :height="180" :fmt="v => money(v, o.currency)"></bar-chart></div>
+    <output-chart :series="o.series" :currency="o.currency"></output-chart></div>
   <div class="ai-box mt" v-if="o.analysis"><div class="hd">产值分析<template v-if="o.analysis.period_label"> · {{ o.analysis.period_label }}</template> · {{ fmtDT(o.analysis.at) }}</div><b>{{ o.analysis.summary }}</b>
     <div class="tiny muted" v-if="o.analysis.note">{{ o.analysis.note }}</div>
     <div class="small mt" v-if="o.analysis.drivers.length">主要作业：{{ o.analysis.drivers.join('；') }}</div>
