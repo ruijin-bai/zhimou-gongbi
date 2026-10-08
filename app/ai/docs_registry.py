@@ -241,7 +241,7 @@ def _period_text(f: dict) -> str:
 def _event_text(f: dict) -> str:
     e = f["event"]
     L = [f"[FACTS] Project: {f['project']}",
-         f"Event category: {e['cat_en']}（{e['cat_name']}）; first recorded {e['date_from']}; last recorded {e['date_to']}; recorded on {e['log_days']} days"
+         f"Event category: {e['cat_en']}（{e['cat_name']}）; first recorded {e['date_from']}; last recorded {e['date_to']}; recorded on {e['log_days']} day{'s' if e['log_days'] != 1 else ''}"
          + (f"; stoppage recorded on {', '.join(e['halt_dates'])}" if e.get("halt_dates") else ""),
          f"Notice: aware date {f['notice']['aware_date']}; notice period {f['notice']['days']} days under {f['notice']['clause_en']}（{f['notice']['clause']}）; deadline {f['notice']['deadline']}; status {f['notice']['status_name']}"]
     L.append("Daily log records (Chinese original):")
@@ -330,7 +330,7 @@ def _rule_notice(kind: str, f: dict) -> dict:
     return {
         "subject": f"Notice of Claim under {n['clause_en']} — {e['cat_en']}, {e['date_from']} to {e['date_to']}",
         "event": f"The Contractor gives notice of the following event or circumstance. {e['cat_en']} was recorded in the site daily logs from {e['date_from']} to {e['date_to']} "
-                 f"on {e['log_days']} days {refs}." + (f" Stoppage of work was recorded on {', '.join(e['halt_dates'])}." if e.get("halt_dates") else ""),
+                 f"on {e['log_days']} day{'s' if e['log_days'] != 1 else ''} {refs}." + (f" Stoppage of work was recorded on {', '.join(e['halt_dates'])}." if e.get("halt_dates") else ""),
         "affected": ("The following programme activities are affected: " + acts + ".") if acts else "The affected programme activities are being identified and will be stated in the detailed claim.",
         "basis": f"This notice is given under {n['clause_en']}. The Contractor considers itself entitled to an extension of the Time for Completion and/or additional payment, "
                  "and reserves the right to submit a fully detailed claim with supporting particulars in accordance with the Contract.",

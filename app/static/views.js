@@ -675,10 +675,14 @@ const Plan = {
 };
 
 // ---------------------------------------------------------------------------- 报表
+// 工笔文书（用户 10-08 定名）：顶部选文书类型；周报 / 月报仍是原来的生成、核验、发布流程，其余类型见 x_docs.js
 const Reports = {
-  template: `<div><page-head page="reports"><template #actions><template v-if="can('report_gen')"><div class="seg"><button :class="{on: kind === 'week'}" @click="kind = 'week'">周报</button><button :class="{on: kind === 'month'}" @click="kind = 'month'">月报</button></div>
+  components: typeof GongbiPanel !== "undefined" ? { DocTypes, GongbiPanel } : {},
+  template: `<div><page-head page="reports"><template #actions><template v-if="legacy && can('report_gen')">
       <label class="small rp-date">包含日期 <input type="date" class="in" v-model="ref"></label>
-      <button class="btn primary ai" :disabled="busy" @click="gen"><ic n="sparkles"></ic>{{ busy ? '生成中 ' + sec + 's' : '生成' }}</button></template></template></page-head>
+      <button class="btn primary ai" :disabled="busy" @click="gen"><ic n="sparkles"></ic>{{ busy ? '生成中 ' + sec + 's' : '生成' + (kind === 'week' ? '周报' : '月报') }}</button></template></template></page-head>
+  <doc-types v-if="types.length" v-model="kind" :types="types"></doc-types>
+  <gongbi-panel v-if="!legacy && curType" :kind="kind" :type="curType" :preset="preset"></gongbi-panel><template v-else>
   <div class="tiny muted rp-note" v-if="can('report_gen')">表格数据取自已提交日志与 P6；叙述中的非统计数字由“数字守卫”标注。</div>
   <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
   <div class="rp-split" v-if="wide && items.length"><div class="card rp-list"><div v-for="r in items" :key="r.id" :class="['rp-li', {on: r.id === sel}]" role="button" tabindex="0" @click="sel = r.id" @keyup.enter="sel = r.id">
@@ -692,10 +696,12 @@ const Reports = {
       <td class="nowrap">{{ r.period_start }} ～ {{ r.period_end }}</td><td><span :class="['chip', r.status === 'published' ? 'green' : '']">{{ r.status === 'published' ? '已发布' : '草稿' }}</span></td>
       <td><span :class="['chip', !r.warnings ? 'green' : r.status === 'published' ? '' : 'orange']">{{ !r.warnings ? '通过' : r.status === 'published' ? '发布时保留 ' + r.warnings + ' 处' : r.warnings + ' 处待核' }}</span></td>
       <td class="nowrap">{{ r.gen_seconds }} 秒</td><td class="small muted">{{ fmtDT(r.created_at) }}</td></tr>
-      <tr v-if="loaded && !items.length"><td colspan="6"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr></tbody></table></div>
+      <tr v-if="loaded && !items.length"><td colspan="6"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr></tbody></table></div></template>
   <ai-note page="reports"></ai-note></div>`,
-  data: () => ({ items: [], kind: "week", ref: "", busy: false, sec: 0, loaded: false, err: null, wide: false, sel: null }),
+  data: () => ({ items: [], kind: "week", ref: "", busy: false, sec: 0, loaded: false, err: null, wide: false, sel: null, types: [], preset: null }),
   computed: {
+    legacy() { return this.kind === "week" || this.kind === "month"; },
+    curType() { return this.types.find((t) => t.kind === this.kind) || null; },
     rv() { return ReportView; },
     emptyReason() { return can("report_gen") ? "还没有生成过周报或月报。表格数据取自已提交日志和 P6，一键即可起草。" : roleOf() === "leader" ? "还没有已发布的报告。" : "还没有周报或月报，请工程主管或项目经理先生成。"; },
     emptyAction() { return can("report_gen") ? { label: "生成周报", fn: () => { this.kind = "week"; this.gen(); } } : null; },
@@ -704,7 +710,10 @@ const Reports = {
   mounted() {
     const d = new Date(today()); d.setDate(d.getDate() - 1); this.ref = d.toISOString().slice(0, 10);
     this.mq = window.matchMedia("(min-width: 1100px)"); this.wide = this.mq.matches; this.onMq = (e) => { this.wide = e.matches; }; this.mq.addEventListener("change", this.onMq);
+    const p = store.route.params || {};
+    if (p.kind) { this.kind = p.kind; this.preset = { ref: p.ref || "", doc: p.doc || "" }; }
     this.load();
+    if (typeof GongbiPanel !== "undefined") GET("/api/gongbi/types").then((r) => { this.types = r.types; if (!this.curType) this.kind = "week"; }).catch(() => { this.types = []; });
   },
   unmounted() { if (this.mq) this.mq.removeEventListener("change", this.onMq); },
   methods: {

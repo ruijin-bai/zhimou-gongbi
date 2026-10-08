@@ -169,7 +169,7 @@ EXPECT = {
     "sub_safety": ["shome", "circle", "ledger", "qrcodes", "notices"],
     "eng_sup": ["eng", "logs", "circle", "progress", "alerts", "plan", "output", "gate", "safety", "quality", "conceal", "tickets",
                 "reports", "sites", "agents", "metrics", "chase", "notices"],
-    "safety_sup": ["sdash", "circle", "safety", "qrcodes", "notices"],
+    "safety_sup": ["sdash", "circle", "safety", "qrcodes", "reports", "notices"],   # reports＝工笔文书（安全类工作联系单、致分包函，10-08）
     # 项目经理只看进度、质量、安全：产值、应用成效、P6 计划、放行、验收、材料、档案、催办都不给（见 test_pm_scope.py）
     "manager": ["work", "circle", "progress", "alerts", "safety", "quality", "reports", "agents", "notices"],
     "leader": ["cockpit", "progress", "alerts", "output", "reports", "notices"],

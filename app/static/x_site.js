@@ -184,6 +184,7 @@
       <page-head page="claims" :title="pack ? pack.title : undefined" :purpose="id ? '' : undefined"><template #meta><a v-if="id" @click="go('claims')">← 全部证据包</a></template><template #actions><site-tabs cur="claims"></site-tabs></template></page-head>
       <div v-if="err" class="banner warn">{{ err }}</div>
       <div class="banner warn">{{ notice }}。事件取自施工日志中的停工、缺料、设备故障、天气、变更/指令类问题；天气仅用日志记录。</div>
+      <div class="banner info" v-if="!id && nt.note">通知时效：知悉日起 {{ nt.days }} 天内向监理发出索赔意向通知（{{ nt.clause }}，项目规则可由系统管理员调整）。剩 7 天提醒工程主管，剩 3 天升级到项目经理；{{ nt.note }}</div>
 
       <template v-if="pack">
         <div class="row wrap mb"><a v-if="writer" class="btn primary" :href="'/api/claims/packs/' + pack.id + '/docx'"><ic n="download"></ic>导出 Word</a>
@@ -199,16 +200,23 @@
           <div class="row wrap"><label class="small">从 <input type="date" class="in xs-date" v-model="from" @change="load"></label>
             <label class="small">到 <input type="date" class="in xs-date" v-model="to" @change="load"></label>
             <select class="in xs-sel" v-model="cat"><option value="">全部类别</option><option v-for="(n, k) in cats" :key="k" :value="k">{{ n }}</option></select></div></div>
-          <div class="scroll-x"><table class="t"><thead><tr><th v-if="writer"></th><th>类别</th><th>单位</th><th>时间</th><th>问题记录</th><th>受影响作业</th><th></th></tr></thead><tbody>
+          <div class="scroll-x"><table class="t"><thead><tr><th v-if="writer"></th><th>类别</th><th>单位</th><th>时间</th><th>问题记录</th><th>受影响作业</th><th>通知时效</th><th></th></tr></thead><tbody>
             <template v-for="e in shown" :key="e.key">
               <tr class="click" @click="toggle(e)"><td v-if="writer" @click.stop><input type="checkbox" :checked="sel.includes(e.key)" @change="pick(e.key)"></td>
                 <td><span class="chip blue">{{ e.cat_name }}</span><span class="chip red" v-if="e.halt">含停工</span></td><td class="small">{{ e.company }}</td>
                 <td class="nowrap small">{{ e.date_from }}<template v-if="e.date_to !== e.date_from"> ~ {{ e.date_to.slice(5) }}</template><div class="tiny muted">记录 {{ e.log_days }} 天</div></td>
                 <td class="small">{{ e.descs[0] }}<div class="tiny muted" v-if="e.n_issues > 1">等 {{ e.n_issues }} 条</div></td>
                 <td class="small">{{ e.activities.length ? e.activities.map(a => a.code).join('、') : '待补' }}</td>
-                <td class="tiny"><span class="chip orange" v-if="e.unconfirmed">含未周确认日志</span> {{ open === e.key ? '收起' : '查看证据' }}</td></tr>
-              <tr v-if="open === e.key"><td :colspan="writer ? 7 : 6" class="xs-expand"><div v-if="!ev[e.key]" class="muted small">加载中</div><claim-evidence v-else :e="ev[e.key]"></claim-evidence></td></tr></template>
-            <tr v-if="!shown.length"><td :colspan="writer ? 7 : 6" class="empty">所选时段暂无索赔相关事件</td></tr></tbody></table></div>
+                <td class="nowrap"><template v-if="ns(e)"><span :class="['chip', ns(e).tone]">{{ ns(e).label }}</span><div class="tiny muted">期限 {{ ns(e).deadline }}</div></template></td>
+                <td class="tiny"><span class="chip orange" v-if="e.unconfirmed">含未周确认日志</span> {{ open === e.key ? '收起' : '查看证据' }}
+                  <div v-if="writer && ns(e) && ns(e).status === 'pending'"><a class="nc-draft" @click.stop="draft(e)">{{ ns(e).letter ? '查看通知函' : '起草通知函' }}</a></div></td></tr>
+              <tr v-if="open === e.key"><td :colspan="writer ? 8 : 7" class="xs-expand">
+                <div class="nc-box" v-if="ns(e)"><b>通知时效</b><span>知悉日 {{ ns(e).aware_date }}<template v-if="!ns(e).aware_default">（已人工修改）</template> · 期限 {{ ns(e).deadline }} · {{ ns(e).status_name }}<template v-if="ns(e).reason">：{{ ns(e).reason }}</template></span>
+                  <template v-if="writer"><a v-if="ns(e).status === 'pending'" @click="decide(e, 'sent')">登记已发出</a><a v-if="ns(e).status === 'pending'" @click="decide(e, 'waived')">不发（填原因）</a>
+                    <a v-if="ns(e).status !== 'pending'" @click="decide(e, 'pending')">撤回决定</a><a @click="aware(e)">改知悉日</a></template>
+                  <small>系统不对外发送通知函，发出由人完成，这里只登记。</small></div>
+                <div v-if="!ev[e.key]" class="muted small">加载中</div><claim-evidence v-else :e="ev[e.key]"></claim-evidence></td></tr></template>
+            <tr v-if="!shown.length"><td :colspan="writer ? 8 : 7" class="empty">所选时段暂无索赔相关事件</td></tr></tbody></table></div>
           <div class="row wrap mt" v-if="writer"><input class="in" style="max-width:280px" v-model.trim="title" maxlength="60" placeholder="证据包名称（选填）">
             <button class="btn ai" :disabled="!sel.length || busy" @click="make">{{ busy ? '整理中' : '生成证据包（' + sel.length + '）' }}</button>
             <span class="tiny muted">每份最多 8 个事件；生成与导出均记入审计。</span></div>
@@ -218,10 +226,14 @@
           <tr v-if="!packs.length"><td colspan="5" class="empty">暂无证据包</td></tr></tbody></table></div></div>
       </template>
       <div v-else-if="!err" class="empty">加载中</div></div>`,
-    data: () => ({ events: [], cats: {}, packs: [], pack: null, notice: "AI整理，待商务/项目经理核实后使用", err: "", from: "", to: "", cat: "", sel: [], open: "", ev: {}, title: "", busy: false, writer: false }),
+    data: () => ({ nt: { notices: {} }, events: [], cats: {}, packs: [], pack: null, notice: "AI整理，待商务/项目经理核实后使用", err: "", from: "", to: "", cat: "", sel: [], open: "", ev: {}, title: "", busy: false, writer: false }),
     computed: {
       id() { return store.route.params.id || ""; },
-      shown() { return this.events.filter((e) => !this.cat || e.cat === this.cat); },
+      // 按通知时效排序：待处理在前、剩余天数少的（含已过期）最前；已发出 / 不发排后（工笔文书方案 2026-10-08）
+      shown() {
+        const rank = (e) => { const n = this.ns(e); return !n ? [2, 0] : n.status === "pending" ? [0, n.remain] : [1, 0]; };
+        return this.events.filter((e) => !this.cat || e.cat === this.cat).slice().sort((a, b) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1]; });
+      },
     },
     mounted() { this.writer = canWrite(); this.load(); },
     methods: {
@@ -235,7 +247,31 @@
           this.events = r.events; this.cats = r.cats; this.notice = r.notice; this.writer = r.can_write;
           this.sel = this.sel.filter((k) => r.events.some((e) => e.key === k));
           this.packs = await GET("/api/claims/packs");
+          try { this.nt = await GET("/api/claims/notices"); } catch (_) { this.nt = { notices: {} }; }
         } catch (e) { this.err = e.message; }
+      },
+      ns(e) { return (this.nt.notices || {})[e.key] || null; },
+      async draft(e) {
+        const n = this.ns(e);
+        if (n && n.letter) { go("reports", { kind: "notice_of_claim", doc: n.letter.id }); return; }
+        try { toast("通知函起草中…"); const d = await POST("/api/gongbi/docs", { kind: "notice_of_claim", ref: e.key }); go("reports", { kind: "notice_of_claim", doc: d.id }); }
+        catch (x) { toast(x.message, true); }
+      },
+      async decide(e, status) {
+        let reason = "";
+        if (status === "waived") { reason = (window.prompt("不发通知函的原因（必填，例如：商务判断属承包商自身原因）") || "").trim(); if (!reason) return; }
+        if (status === "sent" && !window.confirm("登记为“已发出”？请确认通知函已由人发给监理（系统不对外发送）。")) return;
+        const n = this.ns(e);
+        try { await PUT("/api/claims/notices", { key: e.key, status, reason, letter_id: status === "sent" && n && n.letter && n.letter.status === "confirmed" ? n.letter.id : null }); toast("已登记"); this.nt = await GET("/api/claims/notices"); }
+        catch (x) { toast(x.message, true); }
+      },
+      async aware(e) {
+        const n = this.ns(e);
+        const d = (window.prompt("知悉日（YYYY-MM-DD，不早于事件起始日；修改留痕）", n ? n.aware_date : e.date_from) || "").trim();
+        if (!d) return;
+        const note = (window.prompt("修改依据（选填，例如：监理书面确认日）") || "").trim();
+        try { await PUT("/api/claims/notices", { key: e.key, aware_date: d, note }); toast("已修改，期限已重算"); this.nt = await GET("/api/claims/notices"); }
+        catch (x) { toast(x.message, true); }
       },
       pick(k) { const i = this.sel.indexOf(k); if (i >= 0) this.sel.splice(i, 1); else if (this.sel.length < 8) this.sel.push(k); else toast("每份最多 8 个事件", true); },
       async toggle(e) {

@@ -12,7 +12,7 @@ const NAV_LINES = [
   { k: "prog", name: "进度与产值", icon: "trend", as: { manager: ["进度", "trend"] } },   // 项目经理只看进度，不看产值
   { k: "qs", name: "安全质量", icon: "shield" },
   // 提问的唯一入口是港湾岗位页面顶部的统一输入框，这条线不再放“问工笔”
-  { k: "rep", name: "报表与档案", icon: "file", as: { manager: ["周月报", "file"], leader: ["周月报", "file"] } },
+  { k: "rep", name: "报表与档案", icon: "file", as: { manager: ["工笔文书", "file"], leader: ["工笔文书", "file"] } },
   { k: "ai", name: "智能体与成效", icon: "bot", as: { admin: ["AI 治理", "bot"], manager: ["智能应用", "bot"] } },
   // 以下在侧栏底部，不计入 6 个一级菜单
   { k: "more", name: "更多功能", icon: "layers", bottom: true },
@@ -52,7 +52,7 @@ const NAV_PAGES = [
   { k: "conceal", route: "conceal", label: "隐蔽验收", short: "验收", icon: "clipboard", line: "qs", roles: ["tech", "eng_sup"], feat: "conceal" },
   { k: "tickets", route: "tickets", label: "材料与砼", short: "材料", icon: "brick", line: "qs", roles: ["tech", "eng_sup"], feat: "tickets" },
   // ---- 报表与档案
-  { k: "reports", route: "reports", alias: ["report"], label: "周月报", short: "周月报", icon: "file", line: "rep", roles: ["manager", "eng_sup", "leader"] },
+  { k: "reports", route: "reports", alias: ["report"], label: "工笔文书", short: "工笔文书", icon: "file", line: "rep", roles: ["manager", "eng_sup", "safety_sup", "leader"] },
   { k: "sites", route: "sites", alias: ["claims"], label: "部位档案与索赔", short: "档案 · 索赔", icon: "database", line: "rep", roles: ["eng_sup"], feat: "archive" },
   // ---- 智能体与成效
   { k: "aimgr", route: "aimgr", label: "模型与额度", short: "额度", icon: "calculator", line: "ai", roles: ["admin"] },
