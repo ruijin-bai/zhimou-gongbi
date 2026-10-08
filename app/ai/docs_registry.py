@@ -163,6 +163,8 @@ def _g(v) -> str:
 
 def facts_text(kind: str, f: dict) -> str:
     """交给模型、也作为数字守卫白名单的事实文本。数字全部出自事实底稿。"""
+    if TYPES[kind].get("text"):   # 增补类型自带事实文本（services/gongbi_more.py）
+        return TYPES[kind]["text"](f)
     if TYPES[kind]["ref"] in ("week", "month"):
         return _period_text(f)
     if TYPES[kind]["ref"] in ("source", "company"):
@@ -267,6 +269,8 @@ def _event_text(f: dict) -> str:
 # ----------------------------------------------------------------------------- 规则版文字（AI 不可用、或某栏数字守卫不通过时用；只拼接事实）
 
 def rule(kind: str, f: dict) -> dict:
+    if TYPES[kind].get("rule"):
+        return TYPES[kind]["rule"](kind, f)
     return {"weekly_en": _rule_period, "monthly_en": _rule_period, "notice_of_claim": _rule_notice, "delay_brief": _rule_brief,
             "work_contact": _rule_sub, "letter_to_sub": _rule_sub}[kind](kind, f)
 

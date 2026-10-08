@@ -12,6 +12,7 @@ from . import facts as facts_svc
 from . import output as output_svc
 from . import p6
 from . import reports as report_svc
+from . import contract_kb
 from .logs import progress_state
 
 # 各 Agent 的问答范围：只查本职相关的数据源，回答时只以本职身份作答。key 与 agents.py 一致；analyst/空 = 全部数据（问工笔）。
@@ -23,7 +24,7 @@ SCOPES: dict[str, dict] = {
     "dq": {"sources": ["dq"], "scope": "日志数据审核结果（预审评分与发现的完整性、一致性、重复照片等问题）"},
     "progress": {"sources": ["alerts", "plan", "logs"], "scope": "P6 计划、进度预警、关键作业滞后及原因"},
     "output": {"sources": ["output"], "scope": "周产值（实际与计划）、月末预测和产值分析"},
-    "report": {"sources": ["reports"], "scope": "已生成的周报、月报内容"},
+    "report": {"sources": ["reports"], "scope": "已生成的周报、月报内容，以及已确认的月度复盘经验条目"},
     "brief": {"sources": ["brief", "alerts"], "scope": "今日简报与进度预警中需要关注或决策的事项"},
     # 以下 7 个“办事型”智能体只查自己的产出；roles = 能问的岗位，与各自页面/接口的查看权限一致（指挥另按派单权限判定，见 can_ask）
     "chaser": {"sources": ["nudge"], "scope": "催办记录：提醒了谁、到第几级、因静默或上限延后的情况，以及事项是否已处理", "roles": ("eng_sup", "safety_sup")},
@@ -224,7 +225,8 @@ def _report_facts(conn, pid: int, role: str = "") -> list[str]:
             facts = loads(r["facts_json"], {}) or {}
             _f, _t, nar, _c = report_svc.pm_scope(facts, facts.get("template") or report_agent.default_template(r["kind"]), nar, [])
         out.append(f"[R{r['id']}] {'周报' if r['kind'] == 'week' else '月报'} {r['period_start']}~{r['period_end']}：{str(nar)[:500]}")
-    return out
+    from .gongbi_more import lessons   # 已确认的月度复盘经验条目，提问时可引用
+    return out + lessons(conn, pid)
 
 
 def _brief_facts(conn, pid: int) -> list[str]:
@@ -313,6 +315,8 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
             st = state.get(a["code"]) or {}
             facts.append(f"[{a['code']}] {a['name']}：P6计划 {a.get('early_start')}~{a.get('early_finish')}，总浮时{a.get('total_float_d')}天，"
                          f"P6完成{a.get('phys_pct')}%（数据日期{imp['data_date'] if imp else '无'}），日报最新累计{st.get('pct')}%（{st.get('pct_date')}）")
+    if not scope and contract_kb.CONTRACT_RE.search(question) and contract_kb.has_library(conn, pid):
+        facts = contract_kb.qa_facts(conn, user, words, question) + facts   # 问到合同/条款/规范：条款库原文排在前面，回答标 [C编号]
     facts_text = "\n".join(facts[:160]) or "（没有检索到记录）"
     res = call_json(
         "qa.answer", system=qa_agent.ANSWER_SYSTEM, user=f"用户问题：{question}\n\n【检索结果】\n{facts_text}",

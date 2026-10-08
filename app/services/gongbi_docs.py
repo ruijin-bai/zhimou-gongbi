@@ -130,6 +130,8 @@ def event_facts(conn, user: dict, kind: str, key: str) -> dict:
 
 def build_facts(conn, user: dict, kind: str, ref: str | None) -> dict:
     rt = reg.TYPES[kind]["ref"]
+    if reg.TYPES[kind].get("facts"):   # 增补类型（例会底稿、三周滚动计划、月度复盘）自带事实底稿
+        return reg.TYPES[kind]["facts"](conn, user, kind, ref)
     if rt in ("week", "month"):
         return period_facts(conn, user["project_id"], kind, ref)
     if rt == "source":
@@ -214,6 +216,8 @@ def tables(kind: str, f: dict) -> dict:
     """表格由程序从事实底稿直接填（数字不经模型）。"""
     g = reg._g
     en = reg.TYPES[kind]["lang"] == "en"
+    if reg.TYPES[kind].get("tables"):
+        return reg.TYPES[kind]["tables"](f)
     out = {}
     if f.get("progress") is not None:
         out["progress"] = {"headers": ["Code", "Activity", "Qty this period", "Cumulative %", "Planned %", "Variance"],
@@ -397,6 +401,8 @@ def to_docx(conn, user: dict, did: int) -> tuple[Path, str]:
 def ref_suggest(conn, user: dict, kind: str) -> list[dict]:
     """可选对象。事件类：按通知时效排序（待处理、剩余天数少的在前）；工作联系单：本人能签发的已确认问题与属实预警；致分包函：单位 × 类别。"""
     rt = reg.TYPES.get(kind, {}).get("ref")
+    if reg.TYPES.get(kind, {}).get("refs"):   # 增补类型（预控提醒、资料补齐通知）自带可选对象
+        return reg.TYPES[kind]["refs"](conn, user)
     if rt == "source":
         return _source_refs(conn, user)
     if rt == "company":
@@ -434,3 +440,6 @@ def _company_refs(conn, user: dict) -> list[dict]:
                          AND substr(f.created_at,1,10)>=? GROUP BY u.company, f.agent ORDER BY n DESC""", (pid, since))
     return [{"key": f"{r['company']}|{r['agent']}", "label": f"{r['company']} · {sub_letters.AREA_NAME[r['agent']]}类问题", "notice": f"近 {sub_letters.REPEAT_DAYS} 天 {r['n']} 项，未闭环 {r['o'] or 0} 项",
              "tone": "red" if (r["o"] or 0) >= 2 else "orange"} for r in rows]
+
+
+from . import gongbi_more  # noqa: E402,F401  注册增补文书类型
