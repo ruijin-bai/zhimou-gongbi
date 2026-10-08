@@ -1,4 +1,4 @@
-/* x_contract：合同 / 规范条款库（2026-10-08 增补能力 10）。报表与档案线的一个页签。
+/* x_contract：合同 / 规范条款库（2026-10-08 增补能力 10）。“资料台账”线的一个页签。
    - 工程主管、项目经理导入合同条件、特殊条款、技术规范（粘贴或上传 .txt/.docx），按条款号自动切分；原文只存本机业务库，导入前请确认保密要求；
    - 这里只做导入和按条款号/关键词查原文；提问仍走顶部统一输入框：问到合同、条款、规范时自动检索条款库，回答标 [C编号]，点开回到这里看原文。 */
 const ContractPage = {
@@ -41,4 +41,4 @@ const ContractPage = {
   },
 };
 EXT.route("contract", ContractPage);
-EXT.nav(["manager", "eng_sup", "safety_sup"], { k: "contract", route: "contract", label: "合同条款", short: "条款", icon: "book", line: "rep" });
+EXT.nav(["manager", "eng_sup", "safety_sup"], { k: "contract", route: "contract", label: "合同条款", short: "条款", icon: "book", line: "arch" });

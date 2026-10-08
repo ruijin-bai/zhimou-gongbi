@@ -1,4 +1,4 @@
-/* x_subprofile：分包综合履约画像（2026-10-08 增补能力 9）。安全质量线的一个页签，给工程主管、安全主管、项目经理。
+/* x_subprofile：分包综合履约画像（2026-10-08 增补能力 9）。“现场”线安全、质量之后的一个页签，给工程主管、安全主管、项目经理。
    每家分包一张卡：近 30 天安全、质量、进度预警、联系单（工程主管另有周确认按时率；项目经理不看日志填报）；
    数字由系统统计，AI 只写一段评价并经数字核对。不排名、不打分、不写罚款。 */
 const SubProfilePage = {
@@ -25,4 +25,4 @@ const SubProfilePage = {
   },
 };
 EXT.route("subs", SubProfilePage);
-EXT.nav(["eng_sup", "safety_sup", "manager"], { k: "subs", route: "subs", label: "分包履约", short: "履约", icon: "users", line: "qs", after: "quality" });
+EXT.nav(["eng_sup", "safety_sup", "manager"], { k: "subs", route: "subs", label: "分包履约", short: "履约", icon: "users", line: "site", after: "quality" });
