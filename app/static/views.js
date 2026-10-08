@@ -876,7 +876,7 @@ const Ask = {
         if (typeof NUDGE !== "undefined") NUDGE.bump();
       } catch (e) { toast(e.message, true); }
     },
-    openRef(ref) { if (/^L\d+$/.test(ref)) go("log", { id: ref.slice(1) }); else if (/^W\d+$/.test(ref)) go("alert", { id: ref.slice(1) }); else if (/^F\d+$/.test(ref)) go("finding", { id: ref.slice(1) }); else if (/^R\d+$/.test(ref)) go("report", { id: ref.slice(1) }); else go("progress", { tab: "plan", q: ref }); },
+    openRef(ref) { if (/^L\d+$/.test(ref)) go("log", { id: ref.slice(1) }); else if (/^W\d+$/.test(ref)) go("alert", { id: ref.slice(1) }); else if (/^F\d+$/.test(ref)) go("finding", { id: ref.slice(1) }); else if (/^R\d+$/.test(ref)) go("report", { id: ref.slice(1) }); else if (/^C\d+$/.test(ref)) go("contract", { id: ref.slice(1) }); else go("progress", { tab: "plan", q: ref }); },
   },
 };
 

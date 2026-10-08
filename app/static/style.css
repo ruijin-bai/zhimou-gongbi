@@ -402,3 +402,17 @@ table.t.nw td { white-space: nowrap; }
 .cand-box .cand-thumb { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; flex-shrink: 0; margin-right: 10px; cursor: pointer; }
 .cand-box .cand-form { border-top: 1px dashed var(--line, #dbe8f5); padding-top: 8px; }
 .cand-box label { display: block; }
+/* 两周高风险作业预控（x_precontrol.js） */
+.pc-row { padding: 10px 0; border-top: 1px dashed var(--line, #e3e8ef); } .pc-row:first-of-type { border-top: 0; }
+.pc-h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .pc-m { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.pc-f { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; color: #0b4a85; } .pc-f svg { flex: none; width: 14px; height: 14px; margin-top: 3px; }
+.pc-a { margin-top: 6px; } .pc-draft { margin-top: 8px; padding: 8px 10px; background: var(--brand-soft); border-radius: 8px; } .pc-draft p { margin: 4px 0; }
+/* 预警详情“慢在哪”（x_slowdiag.js） */
+.sd-lead { margin-top: 6px; font-size: 14px; } .sd-ref { margin-right: 6px; cursor: pointer; }
+.dd-list { margin: 6px 0 0; padding-left: 0; list-style: none; } .dd-list li { margin: 3px 0; }
+/* 分包履约画像（x_subprofile.js） */
+.sp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; } @media (max-width: 600px) { .sp-grid { grid-template-columns: 1fr; } }
+.sp-grid > .card { margin: 0; } .sp-eval { margin-top: 6px; font-size: 14px; } .sp-card td.red { color: var(--red, #c62828); font-weight: 600; }
+/* 合同条款库（x_contract.js） */
+.ct-hit { padding: 10px 0; border-top: 1px dashed var(--line, #e3e8ef); } .ct-hit.on { background: var(--brand-soft); padding: 10px; border-radius: 8px; }
+.ct-text { white-space: pre-wrap; margin-top: 4px; max-height: 240px; overflow: auto; }
