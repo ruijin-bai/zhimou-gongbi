@@ -335,7 +335,7 @@
 
   // ---------------------------------------------------------------------- 页面
   const TicketsPage = {
-    components: { XtDraft, XtPour, XtBatch, XtRules },
+    components: { XtDraft, XtPour, XtBatch, XtRules, ListDigest },
     template: `<div class="xt">
       <page-head page="tickets"><template #badge><span class="chip orange" v-if="mock">离线模拟识别</span></template></page-head>
       <div class="banner warn" v-if="mock">离线模拟模型，识别字段为演示数据。</div>
@@ -351,6 +351,7 @@
       <div class="banner warn mt" v-if="err">{{ err }}</div>
 
       <div v-show="tab === 'pending'" class="mt">
+        <list-digest v-if="drafts.length > 1" kind="tickets" title="票据小结" :lead="dg.lead" key-title="建议先核对" key-hint="识别存疑、疑似重复或识别失败" :keys="dg.keys" :groups="dg.groups"></list-digest>
         <xt-draft v-for="t in drafts" :key="t.id" :t="t" :now="now" @changed="reload"></xt-draft>
         <div class="empty" v-if="!drafts.length && !loading">暂无待确认票据</div>
         <div class="sec" v-if="recent.length"><div class="sec-h"><h3>最近已确认</h3><span class="tiny muted">仅已确认票据计入累计</span></div>
@@ -402,6 +403,16 @@
         now: nowMs(), clock: 0 };
     },
     computed: {
+      // 票据小结（2026-10-08）：只用待确认票据已有字段——单据类型、存疑字段、疑似重复、识别失败；不另算口径
+      dg() {
+        const ds = this.drafts, bad = (t) => Object.keys(t.doubts || {}).length || (t.dups || []).length || t.ai_status === "failed";
+        const keys = ds.filter(bad).map((t) => ({ id: t.id, title: t.kind_name + (t.uploader ? " · " + t.uploader : ""), tag: t.ai_status === "failed" ? "识别失败" : (t.dups || []).length ? "疑似重复" : "存疑", tone: "orange",
+          why: t.ai_status === "failed" ? "可重新识别或手填" : (t.dups || []).length ? "与已有票据相似" : Object.keys(t.doubts || {}).length + " 个字段存疑" }));
+        const by = {};
+        for (const t of ds.filter((x) => !bad(x))) (by[t.kind_name] = by[t.kind_name] || []).push(t);
+        const groups = Object.entries(by).map(([k, ts]) => ({ k, title: `${ts.length} 张${k}`, tag: "无疑点", tone: "green", text: ts.some((t) => t.ai_status === "running") ? "部分还在识别中" : "识别完成，没有存疑字段，可以逐张快速确认" }));
+        return { lead: `共 ${ds.length} 张待确认票据` + (keys.length ? `，其中 ${keys.length} 张需要先核对` : "，都没有存疑字段") + (groups.length ? `；其余 ${ds.length - keys.length} 张按单据类型归成 ${groups.length} 组。` : "。"), keys, groups };
+      },
       canWrite, canRules, mock: isMock,
       tabs() {
         const ra = this.risks.items.filter((i) => i.level !== "low").length;

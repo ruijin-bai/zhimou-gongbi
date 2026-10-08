@@ -7,7 +7,7 @@ const Workbench = {
 
 // 质量 / 安全 看板
 const FindingBoard = {
-  components: { FindingDetail },
+  components: { FindingDetail, ListDigest },
   props: ["agent", "page"],
   template: `<div><page-head :page="page" :steps="agent === 'safety' ? 'hazard' : ''" :current="stepNow" :counts="stepCounts"></page-head>
   <div class="row wrap mb"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="status = s[0]; load()">{{ s[1] }}</button></div>
@@ -16,6 +16,10 @@ const FindingBoard = {
     <span class="tiny muted" v-if="busy">{{ busy === 'scan' ? 'AI 正在逐张识别照片，照片多时要几分钟，可以先做别的' : 'AI 正在按工序生成质控提醒，请稍候' }}</span></div>
   <div class="small mb" v-if="agent === 'safety' && candidateN">{{ candidateN }} 条 AI 候选隐患待确认<template v-if="candHere">，<a @click="go(homeOf())">到首页待办里确认 →</a></template><template v-else>，由安全员、安全主管在待办里确认</template></div>
   <load-state :loading="!loaded" :error="err" @retry="load"></load-state>
+  <list-digest v-if="loaded && items.length > 1" :kind="agent === 'safety' ? 'safety' : 'quality'" :title="agent === 'safety' ? '隐患小结' : '质量小结'" :lead="dg.lead"
+    key-title="需要先处理" :key-hint="agent === 'safety' ? '高风险且已超期' : '已超期'" :keys="dg.keys" :groups="dg.groups">
+    <template #acts="{ g }"><div class="ad-acts" v-if="can('nudge') && g.nudge.length"><button class="btn sm" :disabled="!!nbusy" @click="nudgeAll(g)">{{ nbusy === g.k ? '催办中…' : '催办这 ' + g.nudge.length + ' 项的责任人' }}</button>
+      <span class="tiny muted">逐条发催办，和在单条事项上点“催办”一样</span></div></template></list-digest>
   <div class="fb-split" v-if="loaded && split && items.length"><div class="card fb-list"><div v-for="f in items" :key="f.id" :class="['fb-li', {on: f.id === sel}]" role="button" tabindex="0" @click="sel = f.id" @keyup.enter="sel = f.id">
       <span class="fb-th" :style="f.ref_type === 'media' ? {backgroundImage: 'url(/api/media/' + f.ref_id + '/thumb)'} : null"><em :class="['fb-lv', LEVEL_F[f.level]]">{{ (f.level_name || '').slice(0, 1) }}</em><small v-if="f.ref_type !== 'media'">{{ f.kind === 'reported' ? '日志上报' : '无照片' }}</small></span><div class="grow"><b>{{ f.title }}</b>
         <div class="tiny muted fb-meta"><span>{{ f.assignee || '未指派' }} · {{ f.kind === 'reported' ? '日志上报' : f.kind === 'qc_reminder' ? '质控提醒' : 'AI 发现' }}</span><b :class="f.overdue ? 'tc-over' : ''">{{ f.overdue ? '超期 ' : '期限 ' }}{{ (f.due_date || '').slice(5) }}</b></div></div></div></div>
@@ -27,8 +31,30 @@ const FindingBoard = {
       <div class="small mt"><b>{{ f.title }}</b></div><div class="tiny muted">{{ f.assignee || '未指派' }} · {{ f.kind === 'reported' ? '日志上报' : f.kind === 'qc_reminder' ? '质控提醒' : 'AI 发现' }}</div></div></div></div></div>
   <empty-state v-if="loaded && !items.length" :reason="emptyReason" :action="emptyAction"></empty-state>
   <ai-note :page="agent === 'safety' ? 'safety' : 'quality'"></ai-note></div>`,
-  data: () => ({ items: [], activeItems: [], candidateN: 0, loaded: false, err: null, busy: "", status: "active", LEVEL_F, wide: false, sel: null }),
+  data: () => ({ items: [], activeItems: [], candidateN: 0, loaded: false, err: null, busy: "", status: "active", LEVEL_F, wide: false, sel: null, nbusy: "" }),
   computed: {
+    // 小结（2026-10-08）：只用本页列表已有字段归类——等级、是否超期、类别（标题冒号前）、责任人、来源；数字都是条数，不另算口径
+    dg() {
+      const its = this.items, word = this.agent === "safety" ? "隐患" : "问题", cat = (f) => (String(f.title).split(/[：:]/)[1] ? String(f.title).split(/[：:]/)[0] : f.kind === "reported" ? "日志上报" : "其他");
+      const st = { active: "待处理", resolved: "已闭环", dismissed: "已忽略" }[this.status] || "";
+      const lv = (k) => its.filter((f) => f.level === k).length, over = its.filter((f) => f.overdue).length;
+      const bits = [["high", "高"], ["medium", "中"], ["low", "低"]].filter(([k]) => lv(k)).map(([k, t]) => `${t} ${lv(k)}`);
+      const isKey = (f) => (this.agent === "safety" ? f.level === "high" && f.overdue : f.overdue);
+      const keys = its.filter(isKey).map((f) => ({ id: f.id, title: f.title, tag: f.level_name, tone: LEVEL_F[f.level],
+        why: [f.assignee || "未指派", f.due_date ? "期限 " + f.due_date.slice(5) : ""].filter(Boolean).join(" · "), route: "finding", params: { id: f.id } }));
+      const by = {};
+      for (const f of its.filter((x) => !isKey(x))) (by[cat(f)] = by[cat(f)] || []).push(f);
+      const groups = Object.entries(by).sort((a, b) => b[1].length - a[1].length).map(([c, fs]) => {
+        const people = [...new Set(fs.map((f) => f.assignee || "未指派"))], o = fs.filter((f) => f.overdue).length;
+        const src = fs.every((f) => f.kind === "reported") ? "都来自日志上报" : fs.every((f) => f.kind !== "reported" && f.kind !== "qc_reminder") ? "都是 AI 发现、已确认" : "";
+        return { k: c, title: `${fs.length} 项“${c}”`, tag: fs.some((f) => f.level === "high") ? "含高风险" : "中低", tone: fs.some((f) => f.level === "high") ? "red" : "orange",
+          text: [`责任人 ${people.slice(0, 3).join("、")}${people.length > 3 ? " 等" : ""}`, o ? `其中 ${o} 项已超期` : "都在期限内", src].filter(Boolean).join("，"),
+          nudge: fs.filter((f) => f.overdue && f.assignee_id && ["open", "rejected"].includes(f.status)) };
+      });
+      const lead = `共 ${its.length} 项${st}${word}（${bits.join(" · ")}）` + (over ? `，其中 ${over} 项已超期` : "") +
+        (keys.length ? `；${keys.length} 项${this.agent === "safety" ? "高风险且已超期" : "已超期"}，需要先处理` : "") + (groups.length ? `；其余按类别归成 ${groups.length} 组` : "") + "。";
+      return { lead, keys, groups };
+    },
     // 宽屏（≥1100px）左列表右详情：右侧就是隐患详情本身（同一组件、同一套操作），窄屏仍是卡片，点开进详情页
     split() { return this.wide; },
     tabs: () => [["active", "待处理"], ["resolved", "已闭环"], ["dismissed", "已忽略"], ["", "全部"]],
@@ -62,6 +88,12 @@ const FindingBoard = {
         } catch (_) { this.activeItems = []; this.candidateN = 0; }
       }
       this.loaded = true;
+    },
+    // 批量催办：对组内每条超期且已指派的事项调用原来的催办接口（与单条“催办”相同，后端照常留痕、通知责任人）
+    async nudgeAll(g) {
+      this.nbusy = g.k; let ok = 0;
+      try { for (const f of g.nudge) { await POST(`/api/findings/${f.id}/nudge`, { text: "" }); ok++; } toast(`已催办 ${ok} 项`); }
+      catch (e) { toast((ok ? `已催办 ${ok} 项，` : "") + e.message, true); } finally { this.nbusy = ""; }
     },
     async rescan() { await this.ai("scan", async () => { const r = await POST("/api/safety/rescan"); toast(`识别 ${r.scanned} 张，新增候选隐患 ${r.created.length}`); }); },
     async qc() { await this.ai("qc", async () => { const r = await POST("/api/quality/reminders"); toast(`新增质控提醒 ${r.created} 条`); }); },

@@ -299,10 +299,11 @@ const LogRow = {
 };
 
 const LogList = {
-  components: { LogRow },
+  components: { LogRow, ListDigest },
   template: `<div>
   <page-head :page="isTech() ? 'logs_tech' : 'logs_eng'"><template #actions><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}</button></div></template></page-head>
   <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
+  <list-digest v-if="loaded && !isTech() && items.length > 1" kind="logs" title="日志小结" :lead="dg.lead" key-title="建议逐份细看" key-hint="数据审核判为高风险" :keys="dg.keys" :groups="dg.groups"></list-digest>
   <div class="card scroll-x log-wrap" style="padding:0">
     <table class="t log-t"><thead><tr><th>日期</th><th v-if="!isTech()">技术员</th><th>概述</th><th class="hide-m">照片</th><th class="hide-m">需确认</th><th class="hide-m">用时</th><th class="hide-m">修改率</th><th>状态</th></tr></thead>
     <tbody v-if="isTech()">
@@ -328,6 +329,23 @@ const LogList = {
     items() { return isTech() ? this.rows : this.rows.filter((l) => !l.empty); },
     engHidden() { return isTech() ? 0 : this.rows.filter((l) => l.empty).length; },
     grp() { return logWeekGroups(this.items, today()); },
+    // 日志小结（审核岗，2026-10-08）：只用列表已有字段——周确认/每日、数据审核风险、需确认处数、作者；不另算口径
+    dg() {
+      const its = this.items, st = { submitted: "待审核", approved: "已审核", returned: "已退回" }[this.status] || "";
+      const wk = its.filter((l) => l.period === "week").length, risk = (k) => its.filter((l) => l.dq_risk === k).length, flagged = its.filter((l) => l.flags > 0).length;
+      const keys = its.filter((l) => l.dq_risk === "high").map((l) => ({ id: l.id, title: logDateText(l) + " · " + l.author, tag: "高风险", tone: "red",
+        why: l.flags ? `${l.flags} 处需确认` : "数据审核高风险", route: "log", params: { id: l.id } }));
+      const by = {};
+      for (const l of its.filter((x) => x.dq_risk !== "high")) (by[l.author || "未署名"] = by[l.author || "未署名"] || []).push(l);
+      const groups = Object.entries(by).sort((a, b) => b[1].length - a[1].length).map(([a, ls]) => {
+        const f = ls.filter((l) => l.flags > 0).length, w = ls.filter((l) => l.period === "week").length;
+        return { k: a, title: `${a} ${ls.length} 份`, tag: f ? "有需确认" : "无疑点", tone: f ? "orange" : "green",
+          text: [w ? `其中周确认 ${w} 份` : "都是每日日志", f ? `${f} 份有需确认的地方` : "都没有需确认的地方"].join("，") };
+      });
+      const lead = `共 ${its.length} 份${st}日志（周确认 ${wk} · 每日 ${its.length - wk}）` + (risk("high") || risk("medium") ? `，数据审核高风险 ${risk("high")} 份、中风险 ${risk("medium")} 份` : "") +
+        (flagged ? `，${flagged} 份有需确认的地方` : "，都没有需确认的地方") + `；按作者归成 ${groups.length} 组。`;
+      return { lead, keys, groups };
+    },
     emptyReason() {
       if (this.status && !(this.status === "submitted" && !isTech())) return "这个状态下没有日志。";
       if (isTech()) return "还没有日志。随手记会在每晚 20:00 自动整理成日志，不用另外填写。";
@@ -446,12 +464,11 @@ function alertIsKey(a) {
 }
 const AlertDigest = {
   props: { items: Array, status: String },
-  components: { LevelChip },
+  components: { LevelChip, DigestHead },
   emits: ["changed", "only"],
   template: `<section class="ad" v-if="items.length">
-    <div class="ad-h"><span class="ad-ic"><ic n="sparkles"></ic></span><div class="grow"><b>预警小结</b><small>按判定规则自动归并，数字取自下方预警，未调用 AI</small></div>
-      <button v-if="key.length && rest.length" :class="['btn', 'sm', only ? 'primary' : '']" @click="only = !only; $emit('only', only)">{{ only ? '显示全部' : '只看需拍板的 ' + key.length + ' 项' }}</button></div>
-    <p class="ad-lead">{{ lead }}</p>
+    <digest-head kind="alerts" title="预警小结" :facts="facts" :fallback="lead"><template #tools>
+      <button v-if="key.length && rest.length" :class="['btn', 'sm', only ? 'primary' : '']" @click="only = !only; $emit('only', only)">{{ only ? '显示全部' : '只看需拍板的 ' + key.length + ' 项' }}</button></template></digest-head>
     <div class="ad-key" v-if="key.length"><div class="ad-sub"><i class="dot red"></i>需要拍板 · {{ key.length }} 项<small>红色、影响里程碑或滞后已超过总浮时</small></div>
       <a v-for="a in key" :key="a.id" class="ad-k" @click="go('alert', {id: a.id})"><level-chip :level="a.level"></level-chip><span class="grow">{{ a.title }}</span><small>{{ why(a) }}</small><ic n="chevron"></ic></a></div>
     <div class="ad-grp" v-for="g in groups" :key="g.k"><div class="ad-gt"><level-chip :level="g.level"></level-chip><b>{{ g.items.length }} 项“{{ g.rule }}”</b><span>{{ g.text }}</span></div>
@@ -479,6 +496,8 @@ const AlertDigest = {
         return { ...g, text: parts.join("，"), open: g.items.filter((a) => a.status === "open") };
       });
     },
+    // 交给进度智能体写判断的只有这些系统已算好的内容（AI 小结的数字白名单也取自这里）
+    facts() { return { lead: this.lead, key: this.key.map((a) => a.title + "：" + this.why(a)), groups: this.groups.map((g) => `${g.items.length} 项“${g.rule}”（${({ red: "红色", orange: "橙色", yellow: "黄色" })[g.level] || ""}）：${g.text}`) }; },
     lead() {
       const n = (lv) => this.items.filter((a) => a.level === lv).length, st = { open: "待处理", confirmed: "已确认", false_alarm: "误报", closed: "已关闭" }[this.status] || "";
       const bits = [["red", "红"], ["orange", "橙"], ["yellow", "黄"]].filter(([lv]) => n(lv)).map(([lv, t]) => `${t} ${n(lv)}`);
