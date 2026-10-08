@@ -183,7 +183,7 @@ table.t tr.click:hover td { background: #f3f8fe; }
 
 /* ---------- 首页头卡（TodoHome）：左侧中港蓝渐变放页头，右侧露出实景图；关键数在下沿白底一条 ---------- */
 .home-hero { position: relative; overflow: hidden; border-radius: 12px; background: #fff; border: 1px solid var(--line); margin-bottom: 16px; }
-.home-hero .hero-img { position: relative; overflow: hidden; background: var(--brand); padding: 24px 28px 26px; }
+.home-hero .hero-img { position: relative; overflow: hidden; background: var(--brand) url(/static/brand/hero-road.jpg) center 62% / cover no-repeat; padding: 24px 28px 26px; }
 .home-hero .hero-img::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--brand) 0%, rgba(var(--brand-rgb), .9) 30%, rgba(var(--brand-rgb), 0) 60%); }
 .home-hero .hero-img > * { position: relative; }
 .home-hero .hero-demo { position: absolute; right: 12px; top: 12px; font-size: 11px; color: #fff; background: rgba(11, 45, 70, .55); padding: 2px 8px; border-radius: 4px; letter-spacing: .05em; }
@@ -530,10 +530,6 @@ table.t td { border-bottom: 1px solid var(--ln2); }
 .fd-embed > .card > .grid.g2 img { max-height: none; }
 .fd-embed > .card > .grid.g2 { background: var(--band); }
 .fd-embed > .card > .grid.g2 .tiny { color: var(--ink3); padding: 6px 12px; }
-/* 领导总览也去掉装饰头图：和智能工作台一样的白底页头条 */
-.cp-hero { border-color: var(--ln); }
-.cp-hero .hero-img { background: #fff; padding: 18px 22px; }
-.cp-hero .hero-img::before { display: none; }
-.cockpit:not(.full) .cp-hero .ph-title h1 { color: var(--ink); font-size: 24px; }
-.cockpit:not(.full) .cp-hero .ph-purpose, .cockpit:not(.full) .cp-hero .ph-meta { color: var(--ink3); }
-.cockpit:not(.full) .cp-hero .btn { background: #fff; border-color: var(--brand-line); }
+/* 2026-10-08 用户要求恢复示意头图：智能工作台与领导总览用回实景示意头卡（标“示意图”），关键数接在头卡下沿 */
+.home-hero .ov-strip { border: 0; border-top: 1px solid var(--ln); border-radius: 0; background: #fff; }
+.home-hero .ov-stat + .ov-stat { border-left: 1px solid var(--ln); }

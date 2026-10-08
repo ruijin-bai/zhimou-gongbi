@@ -442,7 +442,7 @@ const TodoHome = {
   components: { TodoBoard, TodoStrip, TodoAttention, TodoConclusion, TodoItem, SiteShots },
   props: { title: String, home: String },
   template: `<div class="todo-home" v-if="d">
-    <section class="home-head"><div class="hh-main"><div class="hero-proj">{{ projName }}</div>
+    <section class="home-hero"><div class="hero-img"><span class="hero-demo" title="装饰图，不是本项目现场照片">示意图</span><div class="hero-proj">{{ projName }}</div>
     <page-head :title="title" page="desk"><template #meta><template v-if="d.p6">P6 数据日期 {{ d.p6.data_date }}<template v-if="d.p6.stale_days > 0"> · 距今 {{ d.p6.stale_days }} 天</template><span class="chip p6-stale" v-if="d.p6.stale_days > 14">需更新</span></template>
         <a v-else-if="d.role !== 'safety_sup'" @click="go('progress', {tab: 'plan'})">未导入 P6 计划，去导入</a></template>
       <template #actions><slot name="actions"></slot></template></page-head></div>
