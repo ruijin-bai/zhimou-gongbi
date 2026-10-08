@@ -6,7 +6,10 @@
 
 口径（输出的 summary.json 里也写明）：
 - 关联：按规则文件把清单项分组关联到作业（一组清单项 ↔ 一组作业）；
-- 组完成比例＝组内清单项累计产值 ÷ 组内清单项总产值（总产值＝至2025年底剩余＋2025年已完成），只读数量和产值，不改清单；
+- 组完成比例的分母两种口径（--denominator）：
+  contract（默认）＝组内清单项总产值（至2025年底剩余＋2025年已完成，即合同量口径）；
+  p6＝优先用 P6 作业自带的计划工程量（UDF 数量，单位与清单项一致且组内作业都填了才用，按清单单价折成产值），
+      否则用该组作业的 P6 费用资源计划金额；分子都是清单累计产值；比例超过 100% 按 100% 计并在 summary 标出；
 - 等效计划日：在 P6 基线最早日期上找一个日期 τ，使组内作业按基线线性推进到 τ 时的加权完成比例（权重＝原定工期）等于组完成比例；
   各作业完成%＝其基线窗口在 τ 时的完成比例；实际开始/完成日＝τ 跨过作业基线开始/完成的时刻，在相邻两期之间线性插值；
 - 规则文件 plan_based 列出的、清单无法证明进度的作业（设计、采购、调遣、临时工程、施工准备）按基线计划日期推定；
@@ -82,7 +85,7 @@ def read_boq(path: Path) -> tuple[list[date], dict[str, dict]]:
         if not code or code.upper().startswith("TOTAL") or code == "汇总":
             continue
         total = num(r[remain_col + 1]) + num(r[done25_col + 1])
-        if total <= 0:
+        if total <= 0 and not any(isinstance(c, (int, float)) and c for c in r[remain_col + 2:]):
             continue
         cum, acc = [], num(r[done25_col + 1])
         cum.append(acc)
@@ -93,7 +96,16 @@ def read_boq(path: Path) -> tuple[list[date], dict[str, dict]]:
             v = r[j + 3]
             cum.append(num(v) if isinstance(v, (int, float)) else acc)
             acc = cum[-1]
-        items[code] = {"name": str(r[1] or "").strip(), "unit": str(r[2] or "").strip(), "total_value": total, "cum": cum}
+        cq, accq = [num(r[done25_col])], num(r[done25_col])
+        for _, j in cols_month:
+            accq += num(r[j])
+            cq.append(accq)
+        for _, j in cols_week:
+            v = r[j + 2]
+            cq.append(num(v) if isinstance(v, (int, float)) else accq)
+            accq = cq[-1]
+        rate = num(r[4]) or (cum[-1] / cq[-1] if cq[-1] else 0.0)
+        items[code] = {"name": str(r[1] or "").strip(), "unit": str(r[2] or "").strip(), "total_value": total, "cum": cum, "cum_qty": cq, "rate": rate}
     return periods, items
 
 
@@ -123,6 +135,13 @@ class Plan:
             self.preds[s].append((p, k, lag))
             self.succs[p].append((s, k, lag))
         self.order = self._topo()
+        from app.services import p6ext
+        self.ext = {e["code"]: e for e in p6ext.extract(self.t, set(self.tasks))[1]}
+        cost_ids = {r["rsrc_id"] for r in self.t.get("RSRC", []) if r.get("rsrc_type") == "RT_Mat" and not (r.get("unit_id") or "").strip()}
+        self.cost = defaultdict(float)
+        for r in self.t.get("TASKRSRC", []):
+            if r["rsrc_id"] in cost_ids and r["task_id"] in self.by_id:
+                self.cost[self.by_id[r["task_id"]]] += p6._f(r.get("target_qty")) or 0.0
 
     def name(self, code: str) -> str:
         r = self.tasks[code]
@@ -230,15 +249,40 @@ def cross_time(points: list[tuple[float, float]], x: float) -> float | None:
     return None
 
 
-def backcast(plan: Plan, periods: list[date], items: dict, groups: list[dict], plan_based: dict | None = None) -> dict:
+_UNIT = {"m³": "m3", "㎡": "m2", "m²": "m2", "no": "no", "no.": "no", "nr.": "no", "piece": "no"}
+
+
+def p6_denominator(plan: Plan, codes: list[str], its: list[str], items: dict) -> tuple[float, str]:
+    """→ (分母产值, 口径说明)。依次：P6 计划工程量（组内只有一个清单项，且单位一致的作业按工期权重覆盖组的 80% 以上，按覆盖率放大），
+    P6 费用资源计划金额，最后退回合同量。"""
+    from app.services import p6ext
+    if len(its) == 1 and codes:
+        i = its[0]
+        u = _UNIT.get(items[i]["unit"].lower(), items[i]["unit"].lower())
+        w = {c: max(plan.dur(c), 1.0) for c in codes}
+        hit = {c: v for c in codes for v, uu in [p6ext.quantity_of(plan.ext.get(c, {}))] if v and uu == u}
+        cover = sum(w[c] for c in hit) / sum(w.values())
+        if hit and cover >= 0.8:
+            q = sum(hit.values()) / cover
+            return q * items[i]["rate"], f"P6 计划工程量 {q:,.0f} {u}（{i}，{len(hit)}/{len(codes)} 项作业有数量）"
+    cost = sum(plan.cost.get(c, 0.0) for c in codes)
+    if cost > 0:
+        return cost, f"P6 费用资源计划金额 {cost:,.0f}"
+    return sum(items[i]["total_value"] for i in its), "P6 无计划量与费用，退回合同量"
+
+
+def backcast(plan: Plan, periods: list[date], items: dict, groups: list[dict], plan_based: dict | None = None, denominator: str = "contract") -> dict:
     gres = []
     for g in groups:
         codes = select(plan, g)
         its = [i for i in g["items"] if i in items]
-        total = sum(items[i]["total_value"] for i in its)
-        fr = [min(1.0, sum(items[i]["cum"][k] for i in its) / total) if total else 0.0 for k in range(len(periods))]
+        total, basis = sum(items[i]["total_value"] for i in its), "合同量（清单总产值）"
+        if denominator == "p6":
+            total, basis = p6_denominator(plan, codes, its, items)
+        raw = [sum(items[i]["cum"][k] for i in its) / total if total else 0.0 for k in range(len(periods))]
+        fr = [min(1.0, x) for x in raw]
         taus = [solve_tau(plan, codes, f) if codes else None for f in fr]
-        gres.append({**g, "codes": codes, "items_found": its, "missing_items": [i for i in g["items"] if i not in items], "frac": fr, "tau": taus})
+        gres.append({**g, "codes": codes, "basis": basis, "over_100": round(max(raw or [0]) * 100, 1) if max(raw or [0]) > 1 else None, "items_found": its, "missing_items": [i for i in g["items"] if i not in items], "frac": fr, "tau": taus})
     mapped = {}
     for g in gres:
         if not g["codes"]:
@@ -443,6 +487,7 @@ def main() -> None:
     ap.add_argument("--rules", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--prefix", default="LOT1_产值反推")
+    ap.add_argument("--denominator", choices=("contract", "p6"), default="contract", help="组完成比例的分母口径")
     ap.add_argument("--link", default="", help="项目编码：把关联写成系统“建议”映射（不改已确认/已驳回的）")
     a = ap.parse_args()
     plan = Plan(a.xer, a.names)
@@ -450,13 +495,13 @@ def main() -> None:
     rules = json.loads(a.rules.read_text(encoding="utf-8"))
     groups = rules["groups"]
     a.out.mkdir(parents=True, exist_ok=True)
-    bc = backcast(plan, periods, items, groups, rules.get("plan_based"))
+    bc = backcast(plan, periods, items, groups, rules.get("plan_based"), a.denominator)
     progressed = sorted(c for c, v in items.items() if v["cum"][-1] > 0)
     linked = {i for g in groups for i in g["items"]}
     summary = {"periods": [], "groups": [], "unlinked_progress_items": [c for c in progressed if c not in linked],
                "method": __doc__.split("口径", 1)[1].strip()}
     for g in bc["groups"]:
-        summary["groups"].append({"key": g["key"], "label": g["label"], "items": g["items_found"], "missing_items": g["missing_items"],
+        summary["groups"].append({"key": g["key"], "label": g["label"], "basis": g["basis"], "over_100": g["over_100"], "items": g["items_found"], "missing_items": g["missing_items"],
                                   "activities": g["codes"], "frac_last": round(g["frac"][-1] * 100, 1)})
     link_rows = []
     for g in bc["groups"]:
