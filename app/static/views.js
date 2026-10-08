@@ -518,9 +518,9 @@ const Alerts = {
   <div class="ad-fold" v-if="loaded && items.length > 1 && !onlyKey"><a @click="showAll = !showAll">{{ showAll ? '收起明细' : '展开全部 ' + items.length + ' 条明细' }}</a></div>
   <alert-card v-for="a in shownItems" :key="a.id" :a="a" @changed="replace"></alert-card>
   <empty-state v-if="loaded && !items.length" :reason="emptyReason" :action="emptyAction"></empty-state></div>`,
-  data: () => ({ items: [], status: "open", asOf: "", busy: false, stats: null, loaded: false, err: null, hasPlan: true, showAll: false, onlyKey: false }),
+  data: () => ({ items: [], status: "open", asOf: "", busy: false, stats: null, loaded: false, err: null, hasPlan: true, showAll: true, onlyKey: false }),
   computed: {
-    // 明细默认折叠：只有一条时直接显示；“只看需拍板”时只列需拍板的那几条
+    // 明细默认展开（用户 2026-10-08：小结放上面，下面照常列出，避免大片空白），可收起；“只看需拍板”时只列需拍板的那几条
     shownItems() {
       if (this.items.length <= 1) return this.items;
       if (this.onlyKey) return this.items.filter(alertIsKey);
@@ -548,7 +548,7 @@ const Alerts = {
   mounted() { this.asOf = today(); this.load(); },
   methods: {
     can, pct,
-    setStatus(s) { this.status = s; this.showAll = false; this.onlyKey = false; this.load(); },
+    setStatus(s) { this.status = s; this.showAll = true; this.onlyKey = false; this.load(); },
     async load() {
       this.err = null;
       try {
