@@ -48,6 +48,18 @@ def register(app) -> None:
     def countdown(user=Depends(reader), conn=Depends(M.db)):
         return plan_insight.countdown(conn, user["project_id"], forecast=schedule.latest_forecast(conn, user["project_id"]))
 
+    @app.get("/api/plan/gantt")
+    def gantt(user=Depends(M.viewer), conn=Depends(M.db)):
+        """横道图补充数据：当前批次的数据日期与各作业的目标计划日期（P6 target）；作业清单与筛选仍走 /api/p6/activities。"""
+        from ..db import all_
+        from ..services import p6
+        imp = p6.current_import(conn, user["project_id"])
+        if not imp:
+            return {"none": True}
+        rows = all_(conn, "SELECT code, target_start, target_finish FROM activities WHERE import_id=?", (imp["id"],))
+        return {"data_date": imp["data_date"], "file": imp["file_name"],
+                "baseline": {r["code"]: [r["target_start"], r["target_finish"]] for r in rows if r["target_start"] or r["target_finish"]}}
+
     @app.get("/api/plan/rain")
     def rain(user=Depends(reader), conn=Depends(M.db)):
         return plan_insight.rain(conn, user["project_id"])

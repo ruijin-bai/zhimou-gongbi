@@ -528,8 +528,10 @@ const Plan = {
   </div>
   <div class="card"><div class="row wrap mb"><input class="in" style="max-width:240px" v-model="q" placeholder="搜索代码/名称/WBS" @keyup.enter="load">
     <div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: only === s[0]}" @click="only = s[0]; load()">{{ s[1] }}</button></div>
-    <span class="muted small">{{ items.length }} 项</span></div>
-    <div class="scroll-x"><table class="t"><thead><tr><th>作业</th><th>WBS</th><th>计划</th><th class="right">总浮时</th><th class="right">P6完成</th><th class="right">日志累计</th><th class="right">今日应完成</th><th>判定</th></tr></thead>
+    <span class="muted small">{{ items.length }} 项</span><span class="grow"></span>
+    <div class="seg" v-if="gantt"><button :class="{on: view === 'table'}" @click="view = 'table'">表格</button><button :class="{on: view === 'gantt'}" @click="view = 'gantt'">横道图</button></div></div>
+    <component :is="gantt" v-if="gantt && view === 'gantt' && loaded && items.length" :items="items"></component>
+    <div class="scroll-x" v-show="view === 'table' || !gantt || !items.length"><table class="t"><thead><tr><th>作业</th><th>WBS</th><th>计划</th><th class="right">总浮时</th><th class="right">P6完成</th><th class="right">日志累计</th><th class="right">今日应完成</th><th>判定</th></tr></thead>
       <tbody><tr v-for="a in items" :key="a.code"><td><span v-if="a.is_critical" class="chip red">关键</span> <b>{{ a.code }}</b> {{ a.name }}</td>
         <td class="small muted">{{ a.wbs_path }}</td><td class="small nowrap">{{ a.early_start }} ~ {{ a.early_finish }}</td>
         <td class="right nowrap">{{ fmtDays(a.total_float_d) }}</td><td class="right">{{ fmtN(a.phys_pct) }}%</td>
@@ -539,9 +541,10 @@ const Plan = {
         <td><level-chip v-if="a.level" :level="a.level"></level-chip><span class="small" v-if="a.slip"> 滞后{{ fmtN(a.slip) }}天</span><span v-if="a.act_finish" class="chip green">已完成</span></td></tr>
       <tr v-if="loaded && !items.length"><td colspan="8"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr>
       <tr v-if="err || !loaded"><td colspan="8"><load-state compact :loading="!loaded" :error="err" @retry="load"></load-state></td></tr></tbody></table></div></div></div>`,
-  data: () => ({ items: [], imports: [], q: "", only: "", file: null, dataDate: "", busy: false, loaded: false, err: null }),
+  data: () => ({ items: [], imports: [], q: "", only: "", file: null, dataDate: "", busy: false, loaded: false, err: null, view: "table" }),
   computed: {
     tabs: () => [["", "全部"], ["critical", "关键作业"], ["alert", "触发预警"], ["active", "进行中"]],
+    gantt: () => (typeof PlanGantt !== "undefined" ? PlanGantt : null),   // 横道图在 x_gantt.js
     emptyReason() {
       if (this.imports.length) return "没有符合条件的作业。";
       return can("progress_ops") ? "还没有导入 P6 计划。导入后这里会列出作业、浮时和日志进度。" : "项目还没有导入 P6 计划，请工程主管或项目经理先导入。";

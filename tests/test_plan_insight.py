@@ -191,3 +191,10 @@ def test_old_imports_without_ext(env):
     assert plan_insight.countdown(conn, pid)["rows"] == []
     assert plan_insight.rain(conn, pid)["calendars"] == []
     assert schedule.forecast(conn, pid)["calendar_mode"] == "approx"
+
+
+def test_gantt_baseline(env):
+    _setup(env)
+    resp = login("pm").get("/api/plan/gantt")
+    r = resp.json()
+    assert r["data_date"] == DD2 and r["baseline"]["A100"][0] == "2026-05-25"
