@@ -224,3 +224,16 @@ def test_cannot_import_into_submitted_day_or_future(env):
     r = t1.post(f"/api/logs/xlsx/{d['import_id']}/confirm", json={"log_date": DAY, "decisions": dec})
     assert r.status_code == 400 and "已提交" in r.json()["detail"]
     assert login("tech2").get(f"/api/logs/xlsx/{d['import_id']}").status_code == 404  # 别人的导入看不到
+
+
+def test_parse_same_content_rows_inherit_missing_unit():
+    """现行模板（四航局 2026-10-08）里同一施工内容分几行按桩号写，后面的行有时不填单位：沿用上一行的单位，不留空。"""
+    wb = openpyxl.load_workbook(io.BytesIO(book()))
+    ws = wb.active
+    ws.insert_rows(17)
+    for col, v in zip("ABCDEFGHI", [4, None, "清表", None, "\\", "CH2+000-CH2+050", 100, 4100, "\\"]):
+        ws[f"{col}17"] = v
+    buf = io.BytesIO()
+    wb.save(buf)
+    rows = x.parse(buf.getvalue(), "a.xlsx")["rows"]
+    assert [(r["content"], r["unit"], r["daily"]) for r in rows[-2:]] == [("清表", "㎡", None), ("清表", "㎡", 100.0)]

@@ -267,6 +267,8 @@ def parse(raw: bytes, filename: str = "") -> dict:
             if not content:
                 content = prev["content"]
                 unit = unit or prev["unit"]
+            elif not unit and content == prev["content"]:  # 同一内容分几行写、后面几行没填单位（四航局模板“软基清淤”）
+                unit = prev["unit"]
             prev = {"area": area, "content": content, "unit": unit}
             daily, cum = num(vals["daily"]), num(vals["cum"])
             item = {"i": len(rows), "excel_row": r_i + 1, "area": area, "content": content, "unit": unit,
