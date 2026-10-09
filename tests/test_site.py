@@ -224,7 +224,7 @@ def test_claim_events_and_pack(env):
     evw = pm.get("/api/claims/events/detail", params={"key": wt["key"]}).json()
     assert evw["weather"][0]["weather"] == "暴雨" and evw["impact"]["est_loss_days"] is None
     gw = " ".join(g["item"] for g in evw["gaps"])
-    assert "气象" in gw and "受影响工期天数" in gw and "A3010 的工期影响天数" in gw and "天气记录" not in gw
+    assert "气象" in gw and "受影响工期天数" in gw and "路基土方开挖 的工期影响天数" in gw and "天气记录" not in gw
     evm = pm.get("/api/claims/events/detail", params={"key": mt["key"]}).json()
     assert "日志确认" in " ".join(g["item"] for g in evm["gaps"]) and "事件日人机投入" in " ".join(g["item"] for g in evm["gaps"])
 

@@ -120,7 +120,7 @@ def meeting_text(f: dict) -> str:
         L.append("上次例会：系统里没有已确认的例会纪要")
     L.append(f"近 7 天新的红橙预警 {len(f['alerts'])} 条")
     for w in f["alerts"]:
-        L.append(f"[W{w['id']}] {w['level']}色 {w['code']} {w['name']}：{w['title']}（{w['status']}）")
+        L.append(f"[W{w['id']}] {w['level']}色 {_an.fmt(w['code'], w['name'])}：{w['title']}（{w['status']}）")
     L.append(f"未闭环的高风险问题 {len(f['hazards'])} 项，其中超期 {sum(h['overdue'] for h in f['hazards'])} 项")
     for h in f["hazards"]:
         L.append(f"[S{h['id']}] {h['agent']}·{h['cat']}：{h['title']}（期限 {h['due'] or '未定'}{'，已超期' if h['overdue'] else ''}）")
@@ -129,7 +129,7 @@ def meeting_text(f: dict) -> str:
         L.append(f"联系单#{x['id']} 致{x['company']}（{x['area']}）{x['title']}：{x['what']}，期限 {x['due'] or '未定'}")
     L.append(f"未来 14 天开工作业中放行有缺项的 {len(f['lookahead'])} 项")
     for g in f["lookahead"]:
-        L.append(f"{g['code']} {g['name']}：计划 {g['start'] or '未知'} 开工，{g['verdict']}" + ("，关键作业" if g["critical"] else "")
+        L.append(f"{_an.fmt(g['code'], g['name'])}：计划 {g['start'] or '未知'} 开工，{g['verdict']}" + ("，关键作业" if g["critical"] else "")
                  + (f"，缺：{'、'.join(g['short'][:3])}" if g["short"] else "") + (f"，另 {g['unknown_n']} 项待现场确认" if g["unknown_n"] else ""))
     return "\n".join(L)
 
@@ -222,11 +222,11 @@ def plan_text(f: dict) -> str:
          (f"P6 日历显示窗口内另有 {f['nonwork']} 个工作日不计工（节假日、雨季等例外日）" if f["calendar"] else "P6 未提供可用日历，按工作日近似")]
     L.append("作业（代码 名称；P6 开始~完成；预计开始~完成（参考推演）；较 P6 晚天数；当前完成%；依据）：")
     for r in f["rows"]:
-        L.append(f"{r['code']} {r['name']}；{r['p6_start'] or '未知'}~{r['p6_finish'] or '未知'}；{r['fc_start'] or '未知'}~{r['fc_finish'] or '未知'}；"
+        L.append(f"{_an.fmt(r['code'], r['name'])}；{r['p6_start'] or '未知'}~{r['p6_finish'] or '未知'}；{r['fc_start'] or '未知'}~{r['fc_finish'] or '未知'}；"
                  f"{_g(r['slip'])}；{_g(r['pct'])}%；{r['basis']}" + ("；关键" if r["critical"] else ""))
     L.append("放行缺项：")
     for g in f["gaps"]:
-        L.append(f"{g['code']} {g['name']}：{g['verdict']}" + (f"，缺：{'、'.join(g['short'][:3])}" if g["short"] else "") + (f"，另 {g['unknown_n']} 项待现场确认" if g["unknown_n"] else ""))
+        L.append(f"{_an.fmt(g['code'], g['name'])}：{g['verdict']}" + (f"，缺：{'、'.join(g['short'][:3])}" if g["short"] else "") + (f"，另 {g['unknown_n']} 项待现场确认" if g["unknown_n"] else ""))
     return "\n".join(L)
 
 
@@ -388,4 +388,5 @@ from . import precontrol as _precontrol  # noqa: E402  高风险作业预控提�
 _precontrol.register_type()
 
 from . import doc_debt as _doc_debt  # noqa: E402  资料补齐通知（致分包文书的一种）
+from . import act_names as _an
 _doc_debt.register_type()

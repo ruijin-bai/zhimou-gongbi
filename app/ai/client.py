@@ -415,6 +415,12 @@ def _call(model: str, messages: list[dict], max_tokens: int, temperature: float,
     return text, usage
 
 
+# 作业称呼：人看代码是懵的。事实文字里作业写成“简称（代码）”，叙述只写简称；结构化字段（activity_code 等）仍填代码供系统核对
+_ACT_REF = re.compile(r"（[A-Z]{1,5}-?\d{2,6}）")
+ACT_NAME_RULE = ("【作业称呼】给人看的文字里提到 P6 作业时，只写事实中“简称（代码）”的中文简称，不写作业代码；"
+                 "要求输出代码的结构化字段（如 activity_code、refs）照常填代码。")
+
+
 def call_json(
     kind: str,
     *,
@@ -438,6 +444,8 @@ def call_json(
     否则报错。降级结果会在 AIResult.degraded 与 ai_runs.input_meta 中标明，调用方应据此向人如实说明。
     """
     images = images or []
+    if _ACT_REF.search(user):   # 事实里作业写成“简称（代码）”（services/act_names.fmt）时，统一要求叙述用简称
+        system = system.rstrip() + "\n" + ACT_NAME_RULE
     provider = settings.ai_provider
     lane = pool.lane_of(kind, bool(images))
     model = "mock" if provider == "mock" else pool.model_for(lane)

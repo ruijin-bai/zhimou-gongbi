@@ -24,6 +24,8 @@ from app.services import findings
 
 GOOD_ITEM = {"level": "high", "area": "进度", "title": "A1020 严重滞后", "detail": "滞后 8 天，超出总浮时 8 天", "action": "组织赶工评审"}
 GOOD = {"headline": "A1020 3#墩承台钢筋绑扎严重滞后 8 天，需组织赶工", "items": [GOOD_ITEM]}
+# 页面上看到的：作业代码在接口出口换成中文简称（app/services/act_names.py）
+SHOWN = {"headline": "3#墩承台钢筋绑扎严重滞后 8 天，需组织赶工", "title": "3#墩承台钢筋绑扎 严重滞后"}
 
 
 def _stored() -> dict:
@@ -72,9 +74,9 @@ def test_refs_recorded_and_fresh_brief_kept(env, monkeypatch):
     assert refs["counts"]["红色预警"] >= 1 and "高风险隐患" in refs["counts"] and "质量问题未闭环" in refs["counts"]
     # 刚生成、事实未变：照常显示 AI 结论，不误判过期
     att = login("pm").get("/api/todo").json()["attention"]
-    assert att["headline"] == GOOD["headline"]
+    assert att["headline"] == SHOWN["headline"]
     assert att["basis"]["source"].startswith("AI 生成")
-    assert login("pm").get("/api/cockpit").json()["brief"]["headline"] == GOOD["headline"]
+    assert login("pm").get("/api/cockpit").json()["brief"]["headline"] == SHOWN["headline"]
 
 
 # ----------------------------------------------------------------------------- 2 AC-1 引用的预警关闭后，结论更新，不再写“严重滞后”
@@ -151,7 +153,7 @@ def test_count_change_keeps_one_number_per_metric(env, monkeypatch):
     assert "3项高风险隐患未闭环" in text and "未闭环隐患共 4 项" in text
     assert "高风险隐患 2 → 3" in att["basis"]["note"]
     # 仍成立的 AI 要点保留（A1020 预警没变）
-    assert any(i["title"] == GOOD_ITEM["title"] for i in att["items"])
+    assert any(i["title"] == SHOWN["title"] for i in att["items"])
     # 红橙预警数：结论里的“红 x 橙 y”与概览“待确认红橙预警”是同一个数
     m = re.search(r"红(\d+) 橙(\d+)", att["headline"])
     ov = {o["label"]: o["value"] for o in d["overview"]}
@@ -165,11 +167,11 @@ def test_legacy_brief_without_refs(env):
     aid = _add_alert(env["project_id"])
     head = "A1020 3#墩承台钢筋绑扎严重滞后，影响通车"
     _put_brief(env["project_id"], head, FACTS, items=[GOOD_ITEM])
-    assert login("pm").get("/api/todo").json()["attention"]["headline"] == head  # 提到的作业仍有未关闭预警：照常显示
+    assert login("pm").get("/api/todo").json()["attention"]["headline"] == head.replace("A1020 ", "")  # 提到的作业仍有未关闭预警：照常显示
     _set_alert(aid, status="closed")
     att = login("pm").get("/api/todo").json()["attention"]
-    assert att["headline"] and "严重滞后" not in _texts(att) and "A1020" not in _texts(att)
-    assert "A1020" in att["basis"]["note"]
+    assert att["headline"] and "严重滞后" not in _texts(att) and "3#墩承台钢筋绑扎严重" not in _texts(att)
+    assert "3#墩承台钢筋绑扎" in att["basis"]["note"]
     # 文中数量与当前统计不一致（把未闭环数写成高风险数）同样不再显示
     _set_alert(aid, status="open")
     _put_brief(env["project_id"], "A1020 滞后 8 天需赶工", FACTS, items=[
@@ -225,7 +227,7 @@ def test_forecast_rerun_same_result_kept_changed_result_stale(env, monkeypatch):
     with closing(dbmod.connect()) as conn:
         schedule.forecast(conn, env["project_id"])
         assert conn.execute("SELECT MAX(id) n FROM forecasts").fetchone()["n"] != fc["id"]
-    assert login("pm").get("/api/todo").json()["attention"]["headline"] == GOOD["headline"]
+    assert login("pm").get("/api/todo").json()["attention"]["headline"] == SHOWN["headline"]
     # 预测结果变了（U-01：依据里“推迟 39 天”与预测页“18 天”来自两次预测）：AI 结论过期
     with closing(dbmod.connect()) as conn:
         row = conn.execute("SELECT * FROM forecasts ORDER BY id DESC LIMIT 1").fetchone()

@@ -15,6 +15,7 @@ from datetime import date, timedelta
 
 from ..ai.client import AIError, call_json
 from ..db import all_, dumps, loads, now_iso, one
+from . import act_names as _an
 from . import facts as F
 from . import findings, output, p6, schedule
 
@@ -249,8 +250,13 @@ def generate(conn, project_id: int, user_id: int | None, day: str | None = None)
 # ============================================================================ 结论随事实失效
 
 def _mentions(text: str, code: str) -> bool:
-    """文字里是否提到某作业代码（前后不接字母数字，避免 A10 命中 A1020；中文紧挨着也认）。"""
-    return bool(code) and re.search(r"(?<![A-Za-z0-9])" + re.escape(code) + r"(?!\d)", text or "") is not None
+    """文字里是否提到某作业：代码（前后不接字母数字，避免 A10 命中 A1020；中文紧挨着也认），或它的中文简称（AI 叙述按简称写）。"""
+    if not code:
+        return False
+    if re.search(r"(?<![A-Za-z0-9])" + re.escape(code) + r"(?!\d)", text or "") is not None:
+        return True
+    lb = _an.label(code)
+    return bool(lb) and lb != code and not lb.endswith(_an.MISSING_TAG) and lb in (text or "")
 
 
 def _forecast_ref(conn, project_id: int) -> dict | None:
@@ -267,6 +273,7 @@ def _forecast_ref(conn, project_id: int) -> dict | None:
 
 def _snapshot(conn, project_id: int, k: dict, pf: dict) -> dict:
     """生成简报时的依据快照：当前 P6 批次、最新里程碑预测、未关闭预警、事实底稿列出的预警、计数签名。"""
+    _an.names(conn, project_id)   # 载入作业简称表，_mentions 按简称也能认出提到的作业
     return {"imp": p6.current_import(conn, project_id), "forecast": _forecast_ref(conn, project_id),
             "rows": all_(conn, "SELECT * FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' ORDER BY id", (project_id,)),
             "listed": {i for f in pf["lag_alerts"] for i in f["alert_ids"]}, "counts": count_sig(k)}
@@ -287,6 +294,7 @@ def stale_reasons(conn, project_id: int, c: dict, k: dict) -> tuple[list[str], s
     有 refs：P6 批次、最新里程碑预测、引用的预警（状态/等级/判定数字）、提到的作业是否仍有未关闭预警、计数签名（含质控提醒数）；
     旧简报没有 refs：看文字提到的作业（预警表里有过的）是否仍有未关闭预警。新旧简报都按当前计数核对文中“N 项/条/处”。"""
     reasons, bad = [], set()
+    _an.names(conn, project_id)
     refs = c.get("refs")
     texts = _texts(c)
     open_codes = {r["activity_code"] for r in all_(conn, "SELECT DISTINCT activity_code FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale'", (project_id,))}

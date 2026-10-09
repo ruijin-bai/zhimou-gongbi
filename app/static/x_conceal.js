@@ -26,7 +26,7 @@
       <div class="row between wrap mb"><div class="row"><a class="cc-back" @click="back">←</a><h1>{{ v.title }}</h1></div>
         <div class="row wrap"><span :class="['chip', stChip[v.status]]">{{ v.status_name }}</span><span class="chip orange" v-if="v.forced">带缺项确认</span></div></div>
       <div class="banner warn" v-if="v.ai.analyzed && v.ai.mock">离线模拟识别，仅用于开发测试。</div>
-      <div class="tiny muted mb">{{ v.part }}<template v-if="v.activity_code"> · {{ v.activity_code }} {{ v.activity_name }}</template> · {{ v.template.name }} · 编制 {{ v.created_by }}
+      <div class="tiny muted mb">{{ v.part }}<template v-if="v.activity_code"> · <act-name :c="v.activity_code" :n="v.activity_name" :s="v.activity_short"></act-name></template> · {{ v.template.name }} · 编制 {{ v.created_by }}
         <template v-if="!v.can.edit"> · 验收日期 {{ v.inspection_date }}</template></div>
       <div class="row wrap mb" v-if="v.can.edit"><label class="small">验收日期 <input type="date" class="in cc-date" v-model="date" @change="saveDate"></label>
         <span class="tiny muted">引用既有照片限验收日期前后 1 天</span></div>
@@ -296,7 +296,7 @@
               <input class="in mt" v-if="nf.part === '__other' || !opt.parts.length" v-model.trim="nf.custom" maxlength="40" placeholder="部位名称，如 3#墩 / 1#涵">
               <div class="tiny muted mt" v-if="isTech">不关联作业时可填写任意具体部位；关联作业须在您的负责范围内。</div></div>
             <div class="field" v-if="acts.length"><label class="f">对应 P6 作业（选填）</label><select class="in" v-model="nf.activity" @change="pickAct"><option value="">不指定</option>
-              <option v-for="a in acts" :key="a.code" :value="a.code">{{ a.code }} {{ a.name }}（{{ a.status || '—' }}）</option></select></div>
+              <option v-for="a in acts" :key="a.code" :value="a.code">{{ a.short_name || a.name }}（{{ a.status || '—' }}）</option></select></div>
             <div class="field"><label class="f">验收项目（模板）</label><select class="in" v-model="nf.template"><option value="">请选择</option>
               <option v-for="t in opt.templates" :key="t.key" :value="t.key">{{ t.name }}</option></select></div>
             <div class="field"><label class="f">验收日期</label><input type="date" class="in cc-date" v-model="nf.date"></div>
@@ -327,7 +327,7 @@
           <div class="card"><h2>疑似缺验收资料 <span class="tiny muted">{{ gaps.gaps.length }}</span></h2>
             <div v-if="!gaps.gaps.length" class="empty">{{ gaps.has_plan ? '已开始的作业均有验收记录' : '暂无可扫描数据' }}</div>
             <div class="scroll-x" v-else><table class="t"><thead><tr><th>作业</th><th>部位</th><th>验收项目</th><th>依据</th><th></th></tr></thead><tbody>
-              <tr v-for="g in gaps.gaps" :key="g.activity_code + g.template_key"><td>{{ g.activity_code }} {{ g.activity_name }}</td><td>{{ g.part }}</td><td>{{ g.template_name }}</td>
+              <tr v-for="g in gaps.gaps" :key="g.activity_code + g.template_key"><td><act-name :c="g.activity_code" :n="g.activity_name" :s="g.activity_short"></act-name></td><td>{{ g.part }}</td><td>{{ g.template_name }}</td>
                 <td class="small"><span :class="['chip', g.state === 'pending' ? 'orange' : 'red']">{{ g.state_name }}</span><div class="tiny muted">{{ g.basis }}</div></td>
                 <td class="nowrap"><button class="btn" v-if="g.draft_id" @click="go('conceal', {id: g.draft_id})">补资料</button>
                   <button class="btn primary" v-else-if="canWrite" :disabled="busy" @click="fromGap(g)">拍照建档</button></td></tr></tbody></table></div></div>

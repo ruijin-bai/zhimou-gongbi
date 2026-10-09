@@ -73,7 +73,7 @@
           <div class="tiny muted mt">概况数字须出自统计，未通过校验时改用规则文字。</div></div>
 
         <div class="card mb" v-if="s.activities.length"><h2>作业与工程量</h2><div class="scroll-x"><table class="t"><thead><tr><th>P6 作业</th><th>计划</th><th>日志工程量合计</th><th>日志累计%</th></tr></thead>
-          <tbody><tr v-for="a in s.activities" :key="a.code"><td>{{ a.code }} {{ a.name }} <span class="chip red" v-if="a.critical">关键</span></td>
+          <tbody><tr v-for="a in s.activities" :key="a.code"><td><act-name :c="a.code" :n="a.name" :s="a.short_name"></act-name> <span class="chip red" v-if="a.critical">关键</span></td>
             <td class="nowrap small">{{ a.plan_start || '—' }} ~ {{ a.plan_finish || '—' }}</td><td>{{ qty(a.qty) }}</td>
             <td>{{ a.log_pct == null ? '—' : fmtN(a.log_pct) + '%（' + a.log_pct_date.slice(5) + '）' }}</td></tr></tbody></table></div></div>
 
@@ -93,7 +93,7 @@
                   <span class="tiny muted">{{ it.time }} {{ it.author }}<template v-if="it.weather"> · {{ it.weather }}</template></span></div>
                 <template v-if="it.type === 'progress'">
                   <div class="small" v-for="(w, j) in it.works" :key="'w' + j">{{ w.desc || w.process }}</div>
-                  <div class="small xs-prog" v-for="(p, j) in it.progress" :key="'p' + j">{{ p.code }} {{ p.name }}：完成 {{ p.qty == null ? '未记录' : fmtN(p.qty, 2) + (p.unit || '') }}<template v-if="p.pct != null">，累计 {{ fmtN(p.pct) }}%</template></div>
+                  <div class="small xs-prog" v-for="(p, j) in it.progress" :key="'p' + j"><act-name :c="p.code" :n="p.name" :s="p.short_name"></act-name>：完成 {{ p.qty == null ? '未记录' : fmtN(p.qty, 2) + (p.unit || '') }}<template v-if="p.pct != null">，累计 {{ fmtN(p.pct) }}%</template></div>
                   <a class="tiny" v-if="harbour" @click="go('log', {id: it.log_id})">查看日志</a></template>
                 <template v-else-if="it.type === 'issue'"><div class="small">{{ it.text }}</div><div class="tiny muted" v-if="it.measure">措施：{{ it.measure }}</div>
                   <a class="tiny" v-if="harbour" @click="go('log', {id: it.log_id})">查看日志</a></template>
@@ -152,7 +152,7 @@
       <div class="xs-sec"><b>受影响作业与工期</b>
         <div class="small" v-if="!e.impact.activities.length">受影响作业：<span class="chip orange">待补</span> 日志问题未关联 P6 作业</div>
         <div class="scroll-x" v-else><table class="t"><thead><tr><th>作业</th><th>P6 计划</th><th>总浮时</th><th>关键</th><th>事件日工程量</th><th>估算损失</th></tr></thead><tbody>
-          <tr v-for="a in e.impact.activities" :key="a.code"><td>{{ a.code }} {{ a.name }}</td><td class="nowrap small">{{ a.plan_start || '—' }}~{{ a.plan_finish || '—' }}</td>
+          <tr v-for="a in e.impact.activities" :key="a.code"><td><act-name :c="a.code" :n="a.name" :s="a.short_name"></act-name></td><td class="nowrap small">{{ a.plan_start || '—' }}~{{ a.plan_finish || '—' }}</td>
             <td>{{ a.float_d == null ? '未知' : fmtN(a.float_d) + ' 天' }}</td><td>{{ a.critical ? '是' : (a.critical === false ? '否' : '未知') }}</td>
             <td class="small">{{ a.event_qty.length ? a.event_qty.map(q => q.date.slice(5) + ' ' + fmtN(q.qty, 2) + a.unit).join('、') : '无记录' }}</td>
             <td><b v-if="a.loss_days != null">{{ fmtN(a.loss_days) }} 天</b><span v-else class="chip orange">待补</span></td></tr></tbody></table></div>
@@ -206,7 +206,7 @@
                 <td><span class="chip blue">{{ e.cat_name }}</span><span class="chip red" v-if="e.halt">含停工</span></td><td class="small">{{ e.company }}</td>
                 <td class="nowrap small">{{ e.date_from }}<template v-if="e.date_to !== e.date_from"> ~ {{ e.date_to.slice(5) }}</template><div class="tiny muted">记录 {{ e.log_days }} 天</div></td>
                 <td class="small">{{ e.descs[0] }}<div class="tiny muted" v-if="e.n_issues > 1">等 {{ e.n_issues }} 条</div></td>
-                <td class="small">{{ e.activities.length ? e.activities.map(a => a.code).join('、') : '待补' }}</td>
+                <td class="small">{{ e.activities.length ? e.activities.map(a => a.short_name || a.code).join('、') : '待补' }}</td>
                 <td class="nowrap"><template v-if="ns(e)"><span :class="['chip', ns(e).tone]">{{ ns(e).label }}</span><div class="tiny muted">期限 {{ ns(e).deadline }}</div></template></td>
                 <td class="tiny"><span class="chip orange" v-if="e.unconfirmed">含未周确认日志</span> {{ open === e.key ? '收起' : '查看证据' }}
                   <div v-if="writer && ns(e) && ns(e).status === 'pending'"><a class="nc-draft" @click.stop="draft(e)">{{ ns(e).letter ? '查看通知函' : '起草通知函' }}</a></div></td></tr>

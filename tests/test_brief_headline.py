@@ -127,12 +127,12 @@ def test_desk_returns_today_headline_for_manager_roles(env):
     _put_brief(env["project_id"], "A1020 滞后 8 天需赶工；安全：近 14 天无隐患记录", FACTS)
     for u in ("pm", "eng", "ss"):
         att = login(u).get("/api/todo").json()["attention"]
-        assert att["headline"] == "A1020 滞后 8 天需赶工；安全：近 14 天无隐患记录", u
+        assert att["headline"] == "3#墩承台钢筋绑扎 滞后 8 天需赶工；安全：近 14 天无隐患记录", u  # 作业代码在接口出口换成中文简称（app/services/act_names.py）
     # 依据：事实底稿各行，只含进度、质量、安全；提示模型的话不外露
     b = login("pm").get("/api/cockpit").json()["brief"]["basis"]
     assert b["source"] and b["lines"]
     joined = "\n".join(b["lines"])
-    assert "A1020" in joined and "质量问题" in joined and "近 14 天无隐患记录" in joined
+    assert "3#墩承台钢筋绑扎" in joined and "质量问题" in joined and "近 14 天无隐患记录" in joined
     assert "不得据此" not in joined and "【事实底稿】" not in joined and not joined.startswith("日期")
     assert brief.scope_ok(joined)
 

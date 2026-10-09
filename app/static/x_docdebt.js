@@ -6,7 +6,7 @@ const DocDebtCard = {
       <span class="tiny muted">完工作业 {{ d.summary.acts }} 项 · 缺验收 {{ d.summary.conceal }} · 未复试 {{ d.summary.material }}</span></div>
     <div class="tiny muted">{{ d.note }}</div>
     <div class="pc-row" v-for="r in d.items" :key="r.code">
-      <div class="pc-h"><b>{{ r.code }} {{ r.name }}</b><span class="chip">{{ r.part }}</span><span class="tiny muted grow">{{ r.basis }}</span></div>
+      <div class="pc-h"><b><act-name :c="r.code" :n="r.name" :s="r.short_name"></act-name></b><span class="chip">{{ r.part }}</span><span class="tiny muted grow">{{ r.basis }}</span></div>
       <ul class="dd-list"><li v-for="(x, i) in r.debts" :key="i" class="small"><span :class="['chip', x.type === 'conceal' ? 'orange' : 'red']">{{ x.type === 'conceal' ? '验收' : '复试' }}</span> {{ x.text }}</li></ul>
       <div class="pc-a"><span class="chip green" v-if="r.notice && r.notice.letter_status">补齐通知已下发 · {{ r.notice.letter_status }}</span>
         <template v-else-if="!dr[r.code]"><button v-for="u in r.units" :key="u" class="btn sm" :disabled="busy" @click="make(r, u)">起草补齐通知 · {{ u }}</button>

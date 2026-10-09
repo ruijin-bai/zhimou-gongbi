@@ -22,6 +22,7 @@ from . import feed as feed_svc
 from . import facts as F
 from . import findings, p6, site_agents
 from .logs import progress_state
+from . import act_names as _an
 
 log = logging.getLogger(__name__)
 
@@ -284,7 +285,7 @@ def _progress_facts(conn, post: dict, acts: list[dict]) -> list[dict]:
     today = date.today().isoformat()
     out = []
     for a in acts[:3]:
-        t = f"{a['code']} {a['name']}"
+        t = f"{_an.fmt(a['code'], a['name'])}"
         r = reported.get(a["code"])
         if r and (r.get("pct") is not None or r.get("qty") is not None):
             bits = []
@@ -773,7 +774,7 @@ def ask(conn, user: dict, key: str, text: str) -> dict:
         from . import qa
         author = one(conn, "SELECT * FROM users WHERE id=?", (post["author_id"],))
         acts = _post_activities(conn, post, author)
-        ctx = f"（涉及作业：{'、'.join(a['code'] + a['name'] for a in acts[:2])}）" if acts else (f"（针对动态：{post['text'][:30]}）" if post["text"] else "")
+        ctx = f"（涉及作业：{'、'.join(_an.fmt(a['code'], a['name']) for a in acts[:2])}）" if acts else (f"（针对动态：{post['text'][:30]}）" if post["text"] else "")
         r = qa.ask(conn, user, (q + ctx)[:300])
         answer, run_id, scope, audience = r["answer"], None, "project", "harbour"
         evidence = [{"text": e["text"], "ref": e["ref"]} for e in _qa_evidence(conn, user, r["refs"])]

@@ -27,7 +27,7 @@ const PlanCheckPage = {
             <span class="pk-n">{{ c.count }}<small v-if="c.total"> / {{ c.total }}（{{ fmtN(c.share) }}%）</small></span>
             <span class="grow"></span><span class="tiny muted pk-rule">{{ c.rule }}</span><ic n="chevron-down" :class="['pk-chev', {rot: open[c.key]}]" v-if="c.count"></ic></div>
           <div class="pk-body" v-if="open[c.key] && c.count"><div class="small muted">{{ c.why }}</div>
-            <div class="readrow" v-for="s in c.sample" :key="s.code + (s.note || '')"><b>{{ s.code }}</b> {{ s.name }} <span class="tiny muted" v-if="s.note">{{ s.note }}</span></div>
+            <div class="readrow" v-for="s in c.sample" :key="s.code + (s.note || '')"><b><act-name :c="s.code" :n="s.name" :s="s.short_name"></act-name></b> <span class="tiny muted" v-if="s.note">{{ s.note }}</span></div>
             <div class="tiny muted" v-if="c.count > c.sample.length">另有 {{ c.count - c.sample.length }} 项，可在“P6 计划”页按代码搜索。</div></div></div></div>
       <div class="tiny muted mt">{{ h.method }}</div></div>
 
@@ -42,16 +42,16 @@ const PlanCheckPage = {
           <div><div class="l">作业增减</div><div class="v">+{{ cmp.counts.added }} / −{{ cmp.counts.removed }}</div><div class="tiny muted">关系 {{ cmp.counts.relations_before }} → {{ cmp.counts.relations_after }}</div></div></div>
         <div class="grid g2 stack mt">
           <div><h3 class="pk-h3">节点变化</h3>
-            <div class="readrow" v-for="m in movedMs" :key="m.code"><b>{{ m.code }}</b> {{ m.name }} <span class="tiny muted">{{ m.before }} → {{ m.after }}</span>
+            <div class="readrow" v-for="m in movedMs" :key="m.code"><b><act-name :c="m.code" :n="m.name" :s="m.short_name"></act-name></b> <span class="tiny muted">{{ m.before }} → {{ m.after }}</span>
               <span :class="['chip', m.days > 0 ? 'red' : 'green']">{{ pkSign(m.days) }} 天</span></div>
             <div class="muted small" v-if="!movedMs.length">各节点日期与上期一致。</div></div>
           <div><h3 class="pk-h3">完成日推迟最多的作业</h3>
-            <div class="readrow" v-for="r in cmp.slipped.slice(0, 8)" :key="r.code"><span v-if="r.critical" class="chip red">关键</span> <b>{{ r.code }}</b> {{ r.name }}
+            <div class="readrow" v-for="r in cmp.slipped.slice(0, 8)" :key="r.code"><span v-if="r.critical" class="chip red">关键</span> <b><act-name :c="r.code" :n="r.name" :s="r.short_name"></act-name></b>
               <span class="tiny muted">{{ r.before }} → {{ r.after }}</span> <span class="chip orange">+{{ r.days }} 天</span></div>
             <div class="muted small" v-if="!cmp.slipped.length">没有完成日推迟的作业。</div></div></div>
         <div class="small mt" v-if="cmp.started.length || cmp.finished.length">
-          <span class="muted">本期开工：</span><span v-for="s in cmp.started.slice(0, 6)" :key="'s' + s.code" class="pk-tag">{{ s.code }} {{ s.name }}</span>
-          <span class="muted" v-if="cmp.finished.length">　本期完工：</span><span v-for="s in cmp.finished.slice(0, 6)" :key="'f' + s.code" class="pk-tag">{{ s.code }} {{ s.name }}</span></div>
+          <span class="muted">本期开工：</span><span v-for="s in cmp.started.slice(0, 6)" :key="'s' + s.code" class="pk-tag"><act-name :c="s.code" :n="s.name" :s="s.short_name"></act-name></span>
+          <span class="muted" v-if="cmp.finished.length">　本期完工：</span><span v-for="s in cmp.finished.slice(0, 6)" :key="'f' + s.code" class="pk-tag"><act-name :c="s.code" :n="s.name" :s="s.short_name"></act-name></span></div>
         <div class="tiny muted mt">{{ cmp.note }}</div></template></div>
 
     <div class="card mt"><h2>计划工效对实测工效<span class="tiny muted pk-sub" v-if="pr && pr.previous">{{ pr.previous.data_date }} → {{ pr.current.data_date }}</span></h2>
@@ -59,7 +59,7 @@ const PlanCheckPage = {
       <div class="muted small" v-else-if="pr.none">{{ pr.reason }}</div>
       <template v-else>
         <div class="scroll-x"><table class="t"><thead><tr><th>作业</th><th class="right">计划工效</th><th class="right">实测工效</th><th class="right">系数</th><th class="right">期间完成</th><th class="right">工作日</th></tr></thead>
-          <tbody><tr v-for="r in pr.rows" :key="r.code"><td><span v-if="r.critical" class="chip red">关键</span> <b>{{ r.code }}</b> {{ r.name }}<div class="tiny muted">数量 {{ r.qty_text }} · 完成 {{ fmtN(r.pct_before) }}% → {{ fmtN(r.pct_after) }}%</div></td>
+          <tbody><tr v-for="r in pr.rows" :key="r.code"><td><span v-if="r.critical" class="chip red">关键</span> <b><act-name :c="r.code" :n="r.name" :s="r.short_name"></act-name></b><div class="tiny muted">数量 {{ r.qty_text }} · 完成 {{ fmtN(r.pct_before) }}% → {{ fmtN(r.pct_after) }}%</div></td>
             <td class="right nowrap">{{ fmtN(r.plan_rate) }} {{ r.unit }}/天</td><td class="right nowrap">{{ fmtN(r.actual_rate) }} {{ r.unit }}/天</td>
             <td class="right"><span :class="['chip', r.level === 'slow' ? 'orange' : r.level === 'fast' ? 'green' : '']">{{ r.factor === null ? '—' : '×' + fmtN(r.factor, 2) }}</span></td>
             <td class="right nowrap">{{ fmtN(r.qty_done) }} {{ r.unit }}</td><td class="right">{{ fmtN(r.workdays) }}</td></tr>

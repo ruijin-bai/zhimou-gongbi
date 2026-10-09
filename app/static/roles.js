@@ -43,7 +43,7 @@ const SafeHome = {
 
   <div class="sec-title mt2"><h2>今日重点作业巡查</h2><span class="tiny muted">按作业名称关键词提示</span></div>
   <div class="card" v-if="d.focus.length"><div class="readrow" v-for="(a, i) in d.focus" :key="i + a.code">
-    <div class="row wrap"><span :class="['chip', a.critical ? 'red' : '']">{{ a.critical ? '关键' : '一般' }}</span><b class="small">{{ a.name }}</b>
+    <div class="row wrap"><span :class="['chip', a.critical ? 'red' : '']">{{ a.critical ? '关键' : '一般' }}</span><b class="small">{{ a.short_name || a.name }}</b>
       <span class="chip orange" v-for="t in a.tags" :key="t">{{ t }}</span></div>
     <div class="tiny muted">{{ a.part }} · {{ a.active ? '施工中' : '计划' }} {{ a.start }} ~ {{ a.finish }}</div></div></div>
   <empty-state v-else compact reason="本单位负责范围内今天没有在施作业，作业开工后这里会出现巡查提示。"></empty-state>
@@ -80,7 +80,7 @@ const EngHome = {
       <div class="card"><div class="row between"><h2>阻碍进度的问题（近7天）</h2></div>
         <div class="row wrap mb"><span class="chip orange" v-for="c in p.blockers.counts" :key="c.type">{{ c.type }} {{ c.n }}</span><span class="tiny muted" v-if="!p.blockers.counts.length">无材料/设备/图纸/外部类问题</span></div>
         <div class="readrow" v-for="(b, i) in p.blockers.items.slice(0, 6)" :key="i"><div class="small"><span class="chip">{{ b.type }}</span> <b>{{ b.desc }}</b></div>
-          <div class="tiny muted">{{ b.date.slice(5) }} · {{ b.author }} · {{ b.company }}<span v-if="b.measure"> · 措施：{{ b.measure }}</span><span v-if="b.activity_code"> · 影响 {{ b.activity_code }}</span></div></div></div>
+          <div class="tiny muted">{{ b.date.slice(5) }} · {{ b.author }} · {{ b.company }}<span v-if="b.measure"> · 措施：{{ b.measure }}</span><span v-if="b.activity_code"> · 影响 {{ b.activity_short || b.activity_code }}</span></div></div></div>
       <div class="card"><h2>清单映射与产值</h2><div class="row wrap"><span class="chip green">已确认 {{ e.mapping.confirmed }}</span><span class="chip orange" v-if="e.mapping.suggested">待确认 {{ e.mapping.suggested }}</span>
         <span class="chip red" v-if="e.mapping.unmapped_progress">有进度但未映射 {{ e.mapping.unmapped_progress }}</span></div>
         <div class="tiny muted mt">未映射作业不计入内部产值统计（非计量认证）。</div></div>

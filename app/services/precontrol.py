@@ -19,6 +19,7 @@ from datetime import date, timedelta
 from ..ai.client import AIError, call_json
 from ..db import all_, now_iso, one
 from . import gate, p6
+from . import act_names as _an
 
 PROMPT_VERSION = "precontrol-v1-20261008"
 ROLES = frozenset({"safety_sup"})
@@ -210,7 +211,7 @@ def notice_facts(conn, user: dict, kind: str, ref: str | None) -> dict:
 def notice_text(f: dict) -> str:
     h = f["hist"]
     L = [f"【统计事实】项目：{f['project']}；致：{f['company']}；类别：安全（高风险作业预控）",
-         f"作业：{f['activity_code']} {f['activity_name']}；作业类型：{f['kind_name']}；计划开工：{f['start'] or '未知'}",
+         f"作业：{_an.fmt(f['activity_code'], f['activity_name'])}；作业类型：{f['kind_name']}；计划开工：{f['start'] or '未知'}",
          f"该单位近 30 天同类安全隐患 {h['n']} 次，未闭环 {h['open']} 次" + ("；类别：" + "、".join(f"{k} {v} 次" for k, v in h["cats"].items()) if h["cats"] else "")
          + ("；编号：" + "、".join(f"[S{i}]" for i in h["ids"]) if h["ids"] else ""),
          "开工前核对：" + "；".join(f["checks"]),

@@ -22,6 +22,7 @@ from .. import roles as R
 from . import p6
 from .feed import scope_ids
 from .media import geo_of
+from . import act_names as _an
 
 UNASSIGNED = "未归部位"
 PROMPT_VERSION = "site-v1-20261006"
@@ -321,7 +322,7 @@ def facts_text(stats: dict) -> str:
     for a in stats["activities"][:12]:
         q = "、".join(f"{x['qty']:g}{x['unit']}" for x in a["qty"]) or "日志暂无工程量"
         pct = f"日志累计 {a['log_pct']:g}%（{a['log_pct_date']}）" if a["log_pct"] is not None else "日志暂无累计百分比"
-        L.append(f"作业 {a['code']} {a['name']}：计划 {a['plan_start'] or '未知'}~{a['plan_finish'] or '未知'}；日志合计 {q}；{pct}")
+        L.append(f"作业 {_an.fmt(a['code'], a['name'])}：计划 {a['plan_start'] or '未知'}~{a['plan_finish'] or '未知'}；日志合计 {q}；{pct}")
     return "\n".join(L)
 
 
@@ -522,6 +523,7 @@ def to_docx(conn, user: dict, part: str):
                       "部位按P6作业的WBS层级及名称识别，识别不出的归“未归部位”。工程量、进度、整改闭环均以原记录为准，AI 不改变其结论。")
     safe = hashlib.sha1(part.encode("utf-8")).hexdigest()[:8]
     out = settings.export_dir / f"site_{user['project_id']}_{safe}.docx"
+    _an.humanize_doc(doc)   # 作业代码 → 中文简称（services/act_names.py）
     doc.save(out)
     audit(conn, user["id"], "site.export", f"site:{part}", f"items={len(d['items'])}")
     return out

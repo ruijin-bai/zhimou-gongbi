@@ -30,7 +30,7 @@
           <div v-for="it in shown" :key="it.code" :id="'xg-' + it.code" :class="['card', 'xg-card', 'v-' + it.verdict]">
             <div class="xg-head" @click="toggle(it.code)">
               <div class="row wrap"><span :class="['chip', VERDICT[it.verdict][0]]">{{ it.verdict === 'near' && it.days_to_start < 0 ? '已超开工日' : it.verdict_name }}</span>
-                <span class="xg-title grow" style="word-break: normal; overflow-wrap: break-word">{{ it.code }} {{ it.name }}</span>
+                <span class="xg-title grow" style="word-break: normal; overflow-wrap: break-word"><act-name :c="it.code" :n="it.name" :s="it.short_name"></act-name></span>
                 <span :class="['chip', it.days_to_start <= 3 ? 'orange' : 'blue']">{{ when(it.days_to_start) }}</span>
                 <span class="chip red" v-if="it.is_critical">关键线路</span>
                 <span class="xg-arrow"><ic :n="open === it.code ? 'arrow-up' : 'chevron'"></ic></span></div>

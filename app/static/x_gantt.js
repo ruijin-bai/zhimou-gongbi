@@ -27,7 +27,7 @@ const PlanGantt = {
           <div class="gt-row gt-grp" @click="toggle(g.key)"><div class="gt-l"><ic n="chevron-down" :class="['pk-chev', {rot: !closed[g.key]}]"></ic><b>{{ g.name || '（无 WBS）' }}</b><span class="tiny muted">{{ g.items.length }}</span></div>
             <div class="gt-r" :style="{width: width + 'px'}"><div class="gt-sum" :style="span(g.s, g.f)"></div></div></div>
           <template v-if="!closed[g.key]"><div class="gt-row" v-for="a in g.items" :key="a.code" :title="tip(a)">
-            <div class="gt-l"><span class="gt-code">{{ a.code }}</span> {{ a.name }}</div>
+            <div class="gt-l"><act-name :c="a.code" :n="a.name" :s="a.short_name"></act-name></div>
             <div class="gt-r" :style="{width: width + 'px'}">
               <div class="gt-base" v-if="a.bs && a.bf && !a.is_milestone" :style="span(a.bs, a.bf)"></div>
               <div v-if="a.is_milestone" :class="['gt-dm', cls(a)]" :style="{left: (x(a.f || a.s) - 5) + 'px'}"></div>

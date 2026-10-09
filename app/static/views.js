@@ -52,7 +52,7 @@ const LogEditor = {
         <div class="row between"><h3>今日相关 P6 作业</h3><span class="tiny muted">{{ log.activities.length }} 项</span></div>
         <div class="small mt" style="max-height:180px;overflow:auto">
           <div v-for="a in log.activities" :key="a.code" class="row"><span :class="['chip', a.is_critical ? 'red' : '']">{{ a.is_critical ? '关键' : '非关键' }}</span>
-            <b>{{ a.code }}</b><span class="grow">{{ a.name }}</span><span class="tiny muted nowrap">{{ a.early_start }}~{{ a.early_finish }}</span></div>
+            <b class="grow"><act-name :c="a.code" :n="a.name" :s="a.short_name"></act-name></b><span class="tiny muted nowrap">{{ a.early_start }}~{{ a.early_finish }}</span></div>
         </div>
       </div>
     </div>
@@ -70,7 +70,7 @@ const LogEditor = {
           <template v-for="c in sec.cols" :key="c.k">
             <select v-if="c.type === 'act'" :class="['in', c.grow ? 'wide' : '']" :style="colStyle(c)" v-model="row[c.k]" @change="touch">
               <option value="">（未挂接）</option>
-              <option v-for="a in actOptions(row[c.k])" :key="a.code" :value="a.code">{{ a.code }} {{ a.name }}</option></select>
+              <option v-for="a in actOptions(row[c.k])" :key="a.code" :value="a.code">{{ a.short_name || a.name }}</option></select>
             <select v-else-if="c.type === 'sel'" class="in" :style="colStyle(c)" v-model="row[c.k]" @change="touch">
               <option v-for="o in c.opts" :key="o">{{ o }}</option></select>
             <input v-else :class="['cell', c.type === 'num' ? 'num' : '', c.grow ? 'wide' : '']" :style="colStyle(c)" :placeholder="c.label"
@@ -173,7 +173,7 @@ const LogEditor = {
       return list;
     },
     visCols(sec, row) { return sec.cols.filter((c) => row[c.k] !== null && row[c.k] !== "" && row[c.k] !== undefined); },   // 只读行：只列有值的栏，栏间用“ · ”隔开
-    actLabel(code) { if (!code) return ""; const a = this.log.activities.find((x) => x.code === code); return a ? `${code} ${a.name}` : code; },
+    actLabel(code) { if (!code) return ""; const a = this.log.activities.find((x) => x.code === code); return a ? a.short_name || a.name : code; },
     setCell(row, c, v) {
       if (c.type === "num") { const n = v.trim() === "" ? null : Number(v); row[c.k] = Number.isNaN(n) ? row[c.k] : n; }
       else row[c.k] = v;
@@ -489,7 +489,7 @@ const AlertDigest = {
       for (const a of this.rest) { const k = a.rule + "|" + a.level; (by[k] = by[k] || { k, rule: a.rule_name, level: a.level, items: [] }).items.push(a); }
       const order = { red: 0, orange: 1, yellow: 2 };
       return Object.values(by).sort((x, y) => (order[x.level] ?? 3) - (order[y.level] ?? 3) || y.items.length - x.items.length).map((g) => {
-        const codes = g.items.map((a) => a.activity_code), slips = g.items.map((a) => alertNum((a.detail || {}).slip_days)).filter((v) => v !== null),
+        const codes = g.items.map((a) => a.activity_short || a.activity_code), slips = g.items.map((a) => alertNum((a.detail || {}).slip_days)).filter((v) => v !== null),
           floats = g.items.map((a) => alertNum((a.detail || {}).total_float_d)).filter((v) => v !== null);
         const parts = [codes.slice(0, 3).join("、") + (codes.length > 3 ? " 等" : "")];
         if (slips.length) { const lo = Math.round(Math.min(...slips)), hi = Math.round(Math.max(...slips)); if (hi > 0) parts.push(lo === hi ? `滞后 ${hi} 天` : `滞后 ${lo}–${hi} 天`); }
@@ -631,7 +631,7 @@ const Plan = {
     <div class="seg" v-if="gantt"><button :class="{on: view === 'table'}" @click="view = 'table'">表格</button><button :class="{on: view === 'gantt'}" @click="view = 'gantt'">横道图</button></div></div>
     <component :is="gantt" v-if="gantt && view === 'gantt' && loaded && items.length" :items="items"></component>
     <div class="scroll-x" v-show="view === 'table' || !gantt || !items.length"><table class="t"><thead><tr><th>作业</th><th>WBS</th><th>计划</th><th class="right">总浮时</th><th class="right">P6完成</th><th class="right">日志累计</th><th class="right">今日应完成</th><th>判定</th></tr></thead>
-      <tbody><tr v-for="a in items" :key="a.code"><td><span v-if="a.is_critical" class="chip red">关键</span> <b>{{ a.code }}</b> {{ a.name }}</td>
+      <tbody><tr v-for="a in items" :key="a.code"><td><span v-if="a.is_critical" class="chip red">关键</span> <b><act-name :c="a.code" :n="a.name" :s="a.short_name"></act-name></b></td>
         <td class="small muted">{{ a.wbs_path }}</td><td class="small nowrap">{{ a.early_start }} ~ {{ a.early_finish }}</td>
         <td class="right nowrap">{{ fmtDays(a.total_float_d) }}</td><td class="right">{{ fmtN(a.phys_pct) }}%</td>
         <td class="right">{{ a.log_pct === null ? '—' : fmtN(a.log_pct) + '%' }}<div class="tiny muted" v-if="a.log_qty">{{ fmtN(a.log_qty, 2) }}{{ a.log_unit }}</div>

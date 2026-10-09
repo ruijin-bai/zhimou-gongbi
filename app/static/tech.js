@@ -393,7 +393,7 @@ const TechLog = {
           <template v-if="editing">
             <template v-for="col in sec.cols" :key="col.k">
               <select v-if="col.type === 'act'" :class="['in', col.grow ? 'wide' : '']" v-model="row[col.k]" @change="dirty = true"><option value="">（未挂接）</option>
-                <option v-for="a in actOptions(row[col.k])" :key="a.code" :value="a.code">{{ a.code }} {{ a.name }}</option></select>
+                <option v-for="a in actOptions(row[col.k])" :key="a.code" :value="a.code">{{ a.short_name || a.name }}</option></select>
               <select v-else-if="col.type === 'sel'" class="in" v-model="row[col.k]" @change="dirty = true"><option v-for="o in col.opts" :key="o">{{ o }}</option></select>
               <input v-else :class="['cell', col.type === 'num' ? 'num' : '', col.grow ? 'wide' : '']" :placeholder="col.label" :value="row[col.k]"
                 @input="setCell(row, col, $event.target.value)" :inputmode="col.type === 'num' ? 'decimal' : 'text'">
@@ -492,7 +492,8 @@ const TechLog = {
     },
     secTitle(sec) { return this.isWeek ? ({ tomorrow: "下周计划", progress: "本周完成工程量（提交后更新进度计划）", labor: "人员投入（日均）", machinery: "机械投入（日均）" }[sec.key] || sec.title) : sec.title; },
     readable(key, r) {
-      const a = (code) => { if (!code) return ""; const x = this.log.activities.find((v) => v.code === code); return `［${code}${x ? " " + x.name : ""}］`; };
+      const a = (code) => { if (!code) return ""; const nm = (c) => { const x = this.log.activities.find((v) => v.code === c); return x ? x.short_name || x.name : c; };
+        return `［${String(code).split(/[,，、]/).map((c) => nm(c.trim())).join("、")}］`; };
       if (key === "works") return `${r.part || ""}${r.process ? " " + r.process : ""}：${r.desc} ${a(r.activity_code)}`;
       if (key === "progress") return `${a(r.activity_code)} ${r.qty !== null && r.qty !== undefined ? (this.isWeek ? "本周完成 " : "完成 ") + r.qty + (r.unit || "") : ""}${r.pct !== null && r.pct !== undefined ? "，累计 " + r.pct + "%" : ""} ${r.note || ""}`;
       if (key === "labor") return `${r.trade} ${r.count ?? "?"} 人`;

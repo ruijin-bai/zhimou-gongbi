@@ -13,6 +13,7 @@ from ..ai.client import call_json
 from ..db import dumps, loads, now_iso, one
 from . import facts as F
 from . import plan_insight
+from . import act_names as _an
 
 PROMPT_VERSION = "plan-health-v1-20261008"
 
@@ -33,7 +34,7 @@ def _prompt(h: dict) -> str:
     lines = [f"数据日期 {h['data_date']}，作业 {h['activities']} 项，逻辑关系 {h['relations']} 条。"]
     for c in h["checks"]:
         state = {"bad": "未通过", "warn": "需关注", "ok": "通过"}[c["level"]]
-        eg = "；".join(f"{s['code']} {s['name']}" + (f"（{s['note']}）" if s.get("note") else "") for s in c["sample"][:5])
+        eg = "；".join(f"{_an.fmt(s['code'], s['name'])}" + (f"（{s['note']}）" if s.get("note") else "") for s in c["sample"][:5])
         lines.append(f"[{c['key']}] {c['title']}：{state}，{c['count']} 项（占 {c['share']:g}%）；规则：{c['rule']}；影响：{c['why']}" + (f"；例：{eg}" if eg else ""))
     return "\n".join(lines)
 

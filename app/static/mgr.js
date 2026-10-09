@@ -129,7 +129,7 @@ const Forecast = {
       <div><div class="l">完工 P80（80% 把握不晚于）</div><div class="v">{{ f.project_finish.p80 }}</div><div class="tiny muted">{{ f.iterations }} 次模拟 · {{ fmtDT(f.created_at) }}</div></div></div>
     <div class="tiny muted fc-method">{{ f.method }} · {{ f.calendar_note }}<span class="fc-legacy" v-if="f.legacy">· {{ f.legacy.note }}，完工 {{ f.legacy.project_finish }}</span></div>
     <div class="fc-ms"><div class="card fc-m" v-for="m in f.milestones" :key="m.code">
-      <div class="fc-mh"><div><b>{{ m.code }} {{ m.name }}</b><div class="tiny muted">预测 {{ m.forecast }} · 偏差 {{ m.slip_days > 0 ? '+' + fmtN(m.slip_days) + ' 天' : fmtN(m.slip_days) + ' 天' }}</div></div>
+      <div class="fc-mh"><div><b><act-name :c="m.code" :n="m.name" :s="m.short_name"></act-name></b><div class="tiny muted">预测 {{ m.forecast }} · 偏差 {{ m.slip_days > 0 ? '+' + fmtN(m.slip_days) + ' 天' : fmtN(m.slip_days) + ' 天' }}</div></div>
         <div :class="['fc-prob', probClass(m.on_time_prob)]"><b>{{ m.prob_label || probText(m.on_time_prob) }}</b><span>{{ m.prob_detail || '按期概率' }}</span></div></div>
       <div class="tiny fc-cd" v-if="cdMap[m.code]">控制日期 {{ cdMap[m.code].deadline }}（{{ cdMap[m.code].type }}）· {{ cdMap[m.code].days_left >= 0 ? '还剩 ' + cdMap[m.code].days_left + ' 天' : '已过 ' + (-cdMap[m.code].days_left) + ' 天' }}
         <template v-if="cdMap[m.code].margin_days !== null"> · 预测余量 <b :class="cdMap[m.code].margin_days < 0 ? 'neg' : 'pos'">{{ cdMap[m.code].margin_days > 0 ? '+' : '' }}{{ cdMap[m.code].margin_days }} 天</b></template></div>
@@ -139,22 +139,22 @@ const Forecast = {
         <span class="fc-lb b" :style="{left: at(m, m.p50)}">P50 {{ m.p50.slice(5) }}</span><span class="fc-lb b" :style="{left: at(m, m.p80)}">P80 {{ m.p80.slice(5) }}</span></div></div></div>
     <div class="ai-box mt" v-if="rec && !rec.none"><div class="hd">赶工方案 · 系统按 CPM 复算</div>
       <b>{{ rec.diagnosis }}</b>
-      <div class="small mt" v-for="(m, i) in rec.verified.measures" :key="i">{{ i + 1 }}. <b>{{ m.activity_code }}</b> {{ m.action }}（工期×{{ m.duration_factor }}；代价：{{ m.cost }}；风险：{{ m.risk }}）
-        <span class="chip green" v-for="(g, c) in m.gain" :key="c" v-show="g > 0">{{ c }} 提前 {{ fmtN(g) }} 天</span></div>
-      <div class="small mt">组合效果：<span v-for="t in rec.verified.targets" :key="t.code" class="chip blue" style="margin-right:4px">{{ t.name }} {{ t.base }} → {{ t.after }}（{{ t.gain_days > 0 ? '提前' + fmtN(t.gain_days) + '天' : '无改善' }}）</span></div>
+      <div class="small mt" v-for="(m, i) in rec.verified.measures" :key="i">{{ i + 1 }}. <b><act-name :c="m.activity_code" :s="m.activity_short"></act-name></b> {{ m.action }}（工期×{{ m.duration_factor }}；代价：{{ m.cost }}；风险：{{ m.risk }}）
+        <span class="chip green" v-for="(g, c) in m.gain" :key="c" v-show="g > 0">{{ tName(c) }} 提前 {{ fmtN(g) }} 天</span></div>
+      <div class="small mt">组合效果：<span v-for="t in rec.verified.targets" :key="t.code" class="chip blue" style="margin-right:4px">{{ t.short_name || t.name }} {{ t.base }} → {{ t.after }}（{{ t.gain_days > 0 ? '提前' + fmtN(t.gain_days) + '天' : '无改善' }}）</span></div>
       <div class="tiny muted mt">{{ rec.note }}</div></div>
     <div class="fc-low mt">
       <div class="card"><h2>预测关键路径<span class="tiny muted fc-sub">按预测完成日排列</span></h2><ol class="fc-tl">
         <li v-for="c in f.critical_path.slice(0, 15)" :key="c.code" :class="{node: msCodes.includes(c.code)}"><span class="fc-d">{{ c.forecast_finish }}</span><span class="fc-pt"></span>
-          <span class="fc-t"><b>{{ c.code }}</b> {{ c.name }}</span><span class="fc-x"><span class="chip blue" v-if="msCodes.includes(c.code)">节点</span><span class="chip" v-else>{{ c.basis }}</span><span>{{ c.slip_days > 0 ? '+' + fmtN(c.slip_days) : fmtN(c.slip_days) }}</span></span></li></ol></div>
+          <span class="fc-t"><b><act-name :c="c.code" :n="c.name" :s="c.short_name"></act-name></b></span><span class="fc-x"><span class="chip blue" v-if="msCodes.includes(c.code)">节点</span><span class="chip" v-else>{{ c.basis }}</span><span>{{ c.slip_days > 0 ? '+' + fmtN(c.slip_days) : fmtN(c.slip_days) }}</span></span></li></ol></div>
       <div class="card"><h2>工效偏低作业</h2>
-        <div class="readrow" v-for="s in f.slow_activities" :key="s.code"><b>{{ s.code }}</b> {{ s.name }} <span class="chip orange">慢于计划 {{ fmtN((s.productivity_factor - 1) * 100) }}%</span> <span class="tiny muted">{{ s.basis }}</span></div>
+        <div class="readrow" v-for="s in f.slow_activities" :key="s.code"><b><act-name :c="s.code" :n="s.name" :s="s.short_name"></act-name></b> <span class="chip orange">慢于计划 {{ fmtN((s.productivity_factor - 1) * 100) }}%</span> <span class="tiny muted">{{ s.basis }}</span></div>
         <div class="fc-ok" v-if="!f.slow_activities.length"><ic n="check-circle"></ic>没有工效明显偏低的作业。</div></div></div>
     <div class="card mt" v-if="rain && !rain.none && rain.calendars.length"><h2>雨季与节假日<span class="tiny muted fc-sub">P6 日历的例外日 · 未来 {{ rain.window_days }} 天</span></h2>
       <div class="rn-cal" v-for="c in rain.calendars" :key="c.clndr_id"><b>{{ c.name }}</b><span class="tiny muted">{{ c.activities }} 项作业</span>
         <span class="chip blue" v-if="c.rainy_months.length">雨季 {{ pkMonths(c.rainy_months) }}</span><span class="tiny muted" v-else>无雨季月</span></div>
       <div class="small mt" v-if="rain.activity_count">未来 {{ rain.window_days }} 天有 {{ rain.activity_count }} 项作业因例外日少工作日：</div>
-      <div class="readrow" v-for="a in rain.activities.slice(0, 10)" :key="a.code"><span v-if="a.critical" class="chip red">关键</span> <b>{{ a.code }}</b> {{ a.name }}
+      <div class="readrow" v-for="a in rain.activities.slice(0, 10)" :key="a.code"><span v-if="a.critical" class="chip red">关键</span> <b><act-name :c="a.code" :n="a.name" :s="a.short_name"></act-name></b>
         <span class="tiny muted">{{ a.start }} ~ {{ a.finish }}</span> <span class="chip orange">少 {{ fmtN(a.lost_days) }} 个工作日</span></div>
       <div class="tiny muted mt">{{ rain.note }}</div></div>
   </template></div>`,
@@ -178,6 +178,8 @@ const Forecast = {
     this.extras();
   },
   methods: {
+    // 赶工组合里按代码给的里程碑增益：显示中文简称（取自同一方案的目标里程碑）
+    tName(c) { const t = ((this.rec && this.rec.verified && this.rec.verified.targets) || []).find((x) => x.code === c); return t ? t.short_name || t.name : c; },
     can, fmtN, fmtDT, probText, probClass, pkMonths: (ms) => (typeof pkMonths === "function" ? pkMonths(ms) : ms.join("、")),
     // 控制节点倒计时、雨季提示（x_plan / routers/plan.py）；拿不到时不显示，不影响预测
     async extras() {
@@ -321,7 +323,7 @@ const OutputPage = {
       <button class="btn primary" v-if="suggested.length" @click="setMap(suggested.map(m => m.id), 'confirmed')">全部确认 {{ suggested.length }} 条</button></div>
     <div class="tiny muted mt">内部产值统计（非计量认证）：产值 = 工程量 × 映射系数 × 单价，不是业主计量或结算金额。清单 {{ o.boq_items }} 项。</div>
     <div class="scroll-x mt" v-if="maps.length"><table class="t"><thead><tr><th>P6 作业</th><th>清单子目</th><th>单位</th><th class="right">单价</th><th>AI 理由</th><th>状态</th><th></th></tr></thead>
-      <tbody><tr v-for="m in maps" :key="m.id"><td><b>{{ m.activity_code }}</b> {{ m.activity_name }}</td><td>{{ m.boq_code }} {{ m.boq_name }}</td><td>{{ m.unit }}</td>
+      <tbody><tr v-for="m in maps" :key="m.id"><td><b><act-name :c="m.activity_code" :n="m.activity_name" :s="m.activity_short"></act-name></b></td><td>{{ m.boq_code }} {{ m.boq_name }}</td><td>{{ m.unit }}</td>
         <td class="right">{{ fmtN(m.unit_price, 2) }}</td><td class="tiny muted">{{ m.reason }}</td>
         <td><span :class="['chip', m.status === 'confirmed' ? 'green' : m.status === 'rejected' ? 'red' : 'orange']">{{ {confirmed: '已确认', suggested: '待确认', rejected: '已否决'}[m.status] }}</span></td>
         <td class="nowrap"><button class="btn ghost sm" v-if="m.status !== 'confirmed'" @click="setMap([m.id], 'confirmed')">确认</button>

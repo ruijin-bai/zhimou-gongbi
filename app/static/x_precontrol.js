@@ -7,7 +7,7 @@ const PrecontrolCard = {
       <span class="tiny muted">{{ d.items.length }} 项 · 取自放行清单</span></div>
     <div class="tiny muted">{{ d.source === 'ai' ? '预控重点由安全智能体按下列统计写，数字已与统计核对' : d.source === 'mock' ? '预控重点为离线模拟模型输出（仅供开发测试）' : '预控重点按系统统计生成' }}<template v-if="d.note">；{{ d.note }}</template></div>
     <div class="pc-row" v-for="r in d.items" :key="k(r)">
-      <div class="pc-h"><b class="nowrap">{{ dayText(r) }}</b><span class="grow">{{ r.code }} {{ r.name }}</span>
+      <div class="pc-h"><b class="nowrap">{{ dayText(r) }}</b><span class="grow"><act-name :c="r.code" :n="r.name" :s="r.short_name"></act-name></span>
         <span class="chip orange">{{ r.kind_name }}</span><span class="chip" v-if="r.critical">关键</span></div>
       <div class="pc-m tiny"><span>{{ r.company || '未标注负责单位' }}</span>
         <span :class="['chip', r.hist.n ? 'red' : 'green']">近 30 天同类隐患 {{ r.hist.n }} 次</span>

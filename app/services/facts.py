@@ -21,6 +21,7 @@ from ..db import all_, loads
 from . import p6, schedule
 from .logs import progress_state
 from .progress import RULE_TITLES
+from . import act_names as _an
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ def _n(v) -> str:
 
 def context(conn, project_id: int) -> dict:
     """一次取齐：当前 P6 批次、作业、日志累计进度、最近一次里程碑预测。循环取多个作业时复用。"""
+    _an.bind(conn, project_id)   # 底稿里作业写“简称（代码）”
     imp = p6.current_import(conn, project_id)
     fc = schedule.latest_forecast(conn, project_id)
     return {"project_id": project_id, "imp": imp,
@@ -148,7 +150,7 @@ def alert_line(f: dict) -> str:
 
 def render(f: dict) -> str:
     """作业底稿 → 文字。"""
-    head = f"作业 {f['code']} {f['name']}"
+    head = f"作业 {_an.fmt(f['code'], f['name'])}"
     if not f["has_open_alert"]:
         lines = ["无未关闭的进度预警"]
     else:

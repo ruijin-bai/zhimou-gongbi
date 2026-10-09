@@ -57,7 +57,7 @@ def test_week_review_rows_have_evidence_and_flags(env):
     rows = {r["key"]: r for r in w["week_review"]["rows"]}
     assert list(rows) == ["A1010", "A1020"]
     a = rows["A1010"]
-    assert a["ai_value"] == 6 and a["daily_sum"] == 6 and a["label"].startswith("A1010 ") and a["flag"] == ""
+    assert a["ai_value"] == 6 and a["daily_sum"] == 6 and a["label"] == "3#墩桩基施工" and a["flag"] == ""
     assert [e["ref"] for e in a["evidence"]] == ["D1", "D2", "D3"] and all(e["log_id"] for e in a["evidence"])
     assert "完成 2" in a["evidence"][0]["text"] and "完成 3" in a["evidence"][1]["text"] and "完成 1" in a["evidence"][2]["text"]
     # AI 草稿数量与每日合计不一致 → 提示保留；每日记录里没有数量的作业 → 不补零，daily_sum 为 None

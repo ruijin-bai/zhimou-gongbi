@@ -430,6 +430,12 @@ const TrustTag = {
   },
   methods: { open() { if (this.ids.length) go("log", { id: this.ids[0] }); } },
 };
+// P6 作业：显示简短中文名（接口出口补的 short_name / activity_short，见 app/services/act_names.py），代码与 P6 原名放悬停
+const ActName = {
+  props: { c: String, n: String, s: String },
+  template: `<span class="act-name" :title="tip">{{ s || n || c }}</span>`,
+  computed: { tip() { return [this.c, this.n && this.n !== this.s ? this.n : ""].filter(Boolean).join(" · "); } },
+};
 // 一个数字的自报/核定拆分：两层都没有数量时不显示（不补零）
 const TrustSplit = {
   components: { TrustTag },
@@ -445,9 +451,9 @@ const LogProgressTrust = {
   template: `<div v-if="pr && (pr.active.length || pr.voided.length)" class="trust-box">
     <div v-if="pr.active.length && counted"><b>已计入统计的工程量</b>
       <div class="small" v-for="(r, i) in pr.active" :key="'a' + i"><trust-tag :kind="log.status === 'approved' ? 'approved' : 'self'" :ids="[log.id]"></trust-tag>
-        {{ r.activity_code }} <template v-if="r.qty !== null">{{ fmtN(r.qty, 2) }}{{ r.unit }}</template><template v-else>仅填累计%</template></div></div>
+        <act-name :c="r.activity_code" :s="r.activity_short"></act-name> <template v-if="r.qty !== null">{{ fmtN(r.qty, 2) }}{{ r.unit }}</template><template v-else>仅填累计%</template></div></div>
     <div v-if="pr.voided.length" :class="{ mt: pr.active.length && counted }"><b>已退回，原数量（不计入）</b>
-      <div class="small" v-for="(r, i) in pr.voided" :key="'v' + i">{{ r.activity_code }} <template v-if="r.qty !== null">{{ fmtN(r.qty, 2) }}{{ r.unit }}</template><template v-else>仅填累计%</template>
+      <div class="small" v-for="(r, i) in pr.voided" :key="'v' + i"><act-name :c="r.activity_code" :s="r.activity_short"></act-name> <template v-if="r.qty !== null">{{ fmtN(r.qty, 2) }}{{ r.unit }}</template><template v-else>仅填累计%</template>
         <span class="muted">· {{ r.void_reason }}</span></div></div></div>`,
   computed: { pr() { return this.log && this.log.progress_rows; }, counted() { return ["submitted", "approved"].includes(this.log.status); } },
   methods: { fmtN },

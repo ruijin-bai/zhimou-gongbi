@@ -13,6 +13,7 @@ from ..ai import alert_agent
 from ..ai.client import AIError, call_json
 from ..config import settings
 from ..db import all_, audit, dumps, insert, loads, now_iso, one, tx
+from . import act_names as _an
 from . import facts as F
 from . import p6
 from .progress import related_logs, serialize_alert
@@ -126,9 +127,11 @@ def notify(conn, alert_id: int) -> dict:
     for m in exp.get("measures", [])[:3]:
         lines.append(f"建议：{m['action']}（{m['owner']}，{m['due']}）")
     body = "\n".join(lines)
+    mp = _an.names(conn, row["project_id"])   # 推送、邮件里的作业代码换成中文简称
+    title, body = _an.humanize(title, mp), _an.humanize(body, mp)
     channels = {"webhook": _send_webhook(title, body)} if row["level"] in ("red", "orange") else {"webhook": "skipped"}
     sent = []
-    tech_title, tech_body = tech_message(row, f)
+    tech_title, tech_body = (_an.humanize(x, mp) for x in tech_message(row, f))
     for u in recipients(conn, row["project_id"], row["activity_code"]):
         t, b = (tech_title, tech_body) if u["role"] == "tech" else (title, body)  # 技术员看大白话；管理岗原文不变
         ch = {"inapp": "sent", "email": _send_email(u["email"], t, b) if row["level"] != "yellow" else "skipped"}

@@ -16,12 +16,12 @@ const Cockpit = {
 
   <div :class="['cp-lower', showOutput ? 'two' : '']">
     <div class="card cp-axes" v-if="d.milestones.length && !full"><h2>关键节点 · 按期概率</h2>
-      <div class="cp-axis" v-for="m in d.milestones" :key="m.code"><div class="fc-mh"><div><b>{{ m.name }}</b><div class="tiny muted">P6 {{ m.p6_date }} · 预测 {{ m.forecast }}</div></div>
+      <div class="cp-axis" v-for="m in d.milestones" :key="m.code"><div class="fc-mh"><div><b>{{ m.short_name || m.name }}</b><div class="tiny muted">P6 {{ m.p6_date }} · 预测 {{ m.forecast }}</div></div>
           <div :class="['fc-prob', probClass(m.on_time_prob)]" :title="m.prob_text"><b>{{ m.prob_label || probText(m.on_time_prob) }}</b><span>{{ m.prob_detail || '按期概率' }}</span></div></div>
         <div class="fc-axis" v-if="m.p50 && m.p80"><div class="fc-bar"></div><div class="fc-band" :style="band(m)"></div><div class="fc-p6" :style="{left: at(m, m.p6_date)}"></div><div class="fc-dot" :style="{left: at(m, m.forecast)}"></div>
           <span class="fc-lb t" :style="{left: at(m, m.p6_date)}"><b>P6 计划</b> {{ m.p6_date.slice(5) }}</span><span class="fc-lb b" :style="{left: at(m, m.p50)}">P50 {{ m.p50.slice(5) }}</span><span class="fc-lb b" :style="{left: at(m, m.p80)}">P80 {{ m.p80.slice(5) }}</span></div></div></div>
     <div class="card scroll-x" v-else><h2>关键节点 · 按期概率</h2><table class="t cp-ms"><thead><tr><th>节点</th><th>P6 计划</th><th>预测</th><th>P80</th><th class="right">按期概率</th></tr></thead>
-      <tbody><tr v-for="m in d.milestones" :key="m.code"><td><b>{{ m.name }}</b></td><td class="nowrap">{{ m.p6_date }}</td><td class="nowrap">{{ m.forecast }}</td><td class="nowrap">{{ m.p80 }}</td>
+      <tbody><tr v-for="m in d.milestones" :key="m.code"><td><b>{{ m.short_name || m.name }}</b></td><td class="nowrap">{{ m.p6_date }}</td><td class="nowrap">{{ m.forecast }}</td><td class="nowrap">{{ m.p80 }}</td>
         <td class="right"><span :class="['chip', probClass(m.on_time_prob)]" :title="m.prob_text">{{ m.prob_label || probText(m.on_time_prob) }}</span>
           <div class="tiny muted" v-if="m.prob_detail">{{ m.prob_detail }}</div></td></tr>
         <tr v-if="!d.milestones.length"><td colspan="5"><empty-state compact reason="还没有预测。需要项目部先导入 P6 计划并运行预测。"></empty-state></td></tr></tbody></table></div>

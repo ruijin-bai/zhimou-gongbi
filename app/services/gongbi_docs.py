@@ -392,6 +392,7 @@ def to_docx(conn, user: dict, did: int) -> tuple[Path, str]:
     if nums and draft:
         doc.add_paragraph("核对提示：以下内容请审核人核实：" + "、".join(dict.fromkeys(nums)))
     out = settings.export_dir / f"gongbi_{did}_v{v['version']}.docx"
+    _an.humanize_doc(doc)   # 作业代码 → 中文简称（services/act_names.py）
     doc.save(out)
     audit(conn, user["id"], "gongbi.docx", f"gongbi:{did}", v["kind"])
     safe = "".join(c for c in v["title"] if c not in '\\/:*?"<>|').strip()[:60]
@@ -443,3 +444,4 @@ def _company_refs(conn, user: dict) -> list[dict]:
 
 
 from . import gongbi_more  # noqa: E402,F401  注册增补文书类型
+from . import act_names as _an

@@ -58,7 +58,7 @@ def test_agent_comments_come_only_from_real_data(env):
     assert "质控" in qual["text"] and "尚未见完成记录" in qual["text"] and qual["role_name"] == "Agent"
     assert qual["agent"]["evidence"] and qual["agent"]["evidence"][0]["link"]["route"] == "finding"
     prog = next(c for c in got[work_key] if c["agent"]["view"] == "progress")
-    assert "A1020" in prog["text"] and "P6 计划" in prog["text"]
+    assert "3#墩承台钢筋绑扎" in prog["text"] and "P6 计划" in prog["text"]
     # 安全视角：来自安全Agent 对随手拍的识别结果
     assert [c["agent"]["view"] for c in got[snap_key]] == ["safety"]
     assert "识别出 1 处隐患" in got[snap_key][0]["text"] and got[snap_key][0]["agent"]["evidence"]
@@ -118,7 +118,7 @@ def test_relay_timeline_uses_real_records(env):
     order = [s["agent"] for s in ls]
     assert order[0] == "scribe" and "dq" in order and "progress" in order
     assert order.index("dq") < order.index("progress")
-    assert any("A1010" in s["text"] for s in ls if s["agent"] == "progress")
+    assert any("3#墩桩基施工" in s["text"] for s in ls if s["agent"] == "progress")
     # 数据审核细节只给工程主管等港湾岗位和作者本人；项目经理不审核日志，接力里没有数据审核这一步（AGENTS.md）
     assert "dq" in [s["agent"] for s in tech.get(f"/api/circle/relay?key={lkey}").json()["steps"]]
     pls = pm.get(f"/api/circle/relay?key={lkey}").json()["steps"]

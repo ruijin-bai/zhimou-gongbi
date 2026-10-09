@@ -13,6 +13,7 @@ from ..ai.client import call_json
 from ..db import all_, dumps, loads, now_iso
 from . import facts as F
 from . import schedule, slow_diag
+from . import act_names as _an
 
 PROMPT_VERSION = "recovery-v2-20261006"
 
@@ -55,7 +56,14 @@ def slow_problems(text: str, slow: list[dict], acts: list[dict] | None = None) -
             out.append(f"写了“{m.group()}”，但按系统阈值（工效系数>{schedule.SLOW_FACTOR:g}）没有工效偏低的作业")
             continue
         named = {c for c in _CODE_RE.findall(clause) if known is None or c in known}
-        named |= {a["code"] for a in (acts or []) if a.get("name") and a["name"] in clause}
+        # 先按中文简称认（“43号墩位 墩柱施工”只指一个作业），认过的字去掉，再按 P6 原名认
+        rest = clause
+        for a in sorted(acts or [], key=lambda x: -len(_an.label(x["code"], x.get("name")))):
+            lb = _an.label(a["code"], a.get("name"))
+            if lb and lb != a.get("name") and lb in rest:
+                named.add(a["code"])
+                rest = rest.replace(lb, " ")
+        named |= {a["code"] for a in (acts or []) if a.get("name") and a["name"] in rest}
         bad = sorted(c for c in named if c not in codes)
         if bad:
             out.append(f"说 {'、'.join(bad)} 工效偏低，但它不在诊断表（工效系数>{schedule.SLOW_FACTOR:g}）里")
@@ -63,7 +71,7 @@ def slow_problems(text: str, slow: list[dict], acts: list[dict] | None = None) -
 
 
 def build_prompt_rules(slow: list[dict] | None = None) -> str:
-    lst = "；".join(f"{s['code']} {s['name']}（工效系数 {s['productivity_factor']:g}）" for s in slow or []) or "无"
+    lst = "；".join(f"{_an.fmt(s['code'], s['name'])}（工效系数 {s['productivity_factor']:g}）" for s in slow or []) or "无"
     return (f"【工效判定口径】工效系数（计划工效/实测工效）>{schedule.SLOW_FACTOR:g} 才算工效偏低，与预测页“工效偏低作业”表同一阈值。"
             f"系统判定的工效偏低作业：{lst}")
 
@@ -119,9 +127,9 @@ def recovery(conn, project_id: int, user_id: int | None) -> dict:
         mac = "、".join(f"{x['name']}{x.get('count') or ''}" for x in c.get("machinery", [])[:4])
         iss = "；".join(i.get("desc", "") for i in c.get("issues", [])[:3])
         res_lines.append(f"L{r['id']} {r['log_date']} 人员:{lab or '未记'} 机械:{mac or '未记'} 问题:{iss or '无'}")
-    prompt = ("可能延误的里程碑：\n" + ("\n".join(f"{m['code']} {m['name']} P6 {m['p6_date']} 预测 {m['forecast']} P80 {m['p80']} 按期概率 {schedule.prob_text(m['on_time_prob'], None, schedule.p50_delay(m))}" for m in late) or "无") +
+    prompt = ("可能延误的里程碑：\n" + ("\n".join(f"{_an.fmt(m['code'], m['name'])} P6 {m['p6_date']} 预测 {m['forecast']} P80 {m['p80']} 按期概率 {schedule.prob_text(m['on_time_prob'], None, schedule.p50_delay(m))}" for m in late) or "无") +
               "\n\n预测关键路径作业（代码 名称 剩余工期天 工效依据 工效系数>1表示慢于计划）：\n" +
-              "\n".join(f"{c['code']} {c['name']} {c['remaining_d']} {c['basis']} {c['productivity_factor']}" for c in crit) +
+              "\n".join(f"{_an.fmt(c['code'], c['name'])} {c['remaining_d']} {c['basis']} {c['productivity_factor']}" for c in crit) +
               "\n\n" + build_prompt_rules(slow) + "\n\n" + slow_diag.prompt_lines(conn, project_id, slow) +
               "\n\n近7天日志资源与问题：\n" + ("\n".join(res_lines) or "无"))
     tpl = lambda: template(crit, slow)  # noqa: E731
