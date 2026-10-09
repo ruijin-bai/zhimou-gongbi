@@ -5,7 +5,7 @@
 const PrecontrolCard = {
   template: `<section class="card mt pc-card" v-if="d && d.items.length"><div class="row between"><h2><ic n="helmet"></ic> 未来两周高风险作业</h2>
       <span class="tiny muted">{{ d.items.length }} 项 · 取自放行清单</span></div>
-    <div class="tiny muted">{{ d.source === 'ai' ? '预控重点由安全智能体按下列统计写，数字已与统计核对' : '预控重点按系统统计生成' }}<template v-if="d.note">；{{ d.note }}</template></div>
+    <div class="tiny muted">{{ d.source === 'ai' ? '预控重点由安全智能体按下列统计写，数字已与统计核对' : d.source === 'mock' ? '预控重点为离线模拟模型输出（仅供开发测试）' : '预控重点按系统统计生成' }}<template v-if="d.note">；{{ d.note }}</template></div>
     <div class="pc-row" v-for="r in d.items" :key="k(r)">
       <div class="pc-h"><b class="nowrap">{{ dayText(r) }}</b><span class="grow">{{ r.code }} {{ r.name }}</span>
         <span class="chip orange">{{ r.kind_name }}</span><span class="chip" v-if="r.critical">关键</span></div>

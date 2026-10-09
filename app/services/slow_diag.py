@@ -141,14 +141,17 @@ def diagnose(conn, pid: int, code: str, name: str = "", user_id: int | None = No
                         prompt_version=PROMPT_VERSION, mock=lambda: {"text": out["text"]},
                         validate=_norm,
                         project_id=pid, user_id=user_id, max_tokens=300, temperature=0.2, input_meta={"code": code})
-        if res.provider != "mock":
-            bad = guard(res.data["text"], s)
-            if bad:
-                out["note"] = "AI 归因未通过核对（" + "、".join(bad[:2]) + "），用系统统计句"
-            else:
-                out.update(text=res.data["text"], source="ai")
+        bad = guard(res.data["text"], s)
+        if bad:
+            out["note"] = "AI 归因未通过核对（" + "、".join(bad[:2]) + "），用系统统计句"
+        elif res.provider == "mock":   # 离线模拟：标 source=mock，界面写“离线模拟模型”，不当作 AI 归因
+            out.update(text=res.data["text"], source="mock", note="离线模拟模型输出，仅供开发测试")
+        else:
+            out.update(text=res.data["text"], source="ai")
     except AIError as exc:
         out["note"] = "AI 暂不可用，用系统统计句（" + str(exc)[:30] + "）"
+    if out["source"] != "ai":   # 只缓存真实模型成功的归因，失败不缓存（RJ 2026-10-09）
+        return out
     conn.execute("INSERT OR REPLACE INTO slowdiag_cache(key, project_id, code, text, source, note, created_at) VALUES (?,?,?,?,?,?,?)",
                  (key, pid, code, out["text"], out["source"], out["note"], now_iso()))
     return out

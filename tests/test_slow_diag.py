@@ -48,7 +48,7 @@ def test_api_and_roles(env):
     ids = _world(env)
     aid = _alert(env)
     d = login("pm").get(f"/api/alerts/{aid}/slow-diag").json()
-    assert d["main"] == "equipment" and d["source"] == "rule" and f"[L{ids['e1']}]" in d["text"]
+    assert d["main"] == "equipment" and d["source"] == "mock" and f"[L{ids['e1']}]" in d["text"]
     assert login("tech1").get(f"/api/alerts/{aid}/slow-diag").status_code == 403
 
 

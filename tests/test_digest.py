@@ -27,9 +27,9 @@ def test_endpoint_returns_and_caches(env):
     c = login("pm")
     body = {"kind": "alerts", "facts": FACTS, "fallback": FACTS["lead"]}
     r1 = c.post("/api/digest", json=body).json()
-    assert r1["source"] in ("ai", "rule") and r1["text"]
+    assert r1["source"] == "mock" and r1["text"]           # 离线模拟：照样核对数字，标 mock
     r2 = c.post("/api/digest", json=body).json()
-    assert r2.get("cached") and r2["text"] == r1["text"]
+    assert not r2.get("cached")                              # 只缓存真实模型成功的小结（mock、失败都不缓存）
     assert c.post("/api/digest", json={**body, "kind": "nope"}).status_code == 400
 
 

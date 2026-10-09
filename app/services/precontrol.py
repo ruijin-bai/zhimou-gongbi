@@ -140,7 +140,7 @@ def card(conn, user: dict, today: date | None = None) -> dict:
     payload = [{k: r[k] for k in ("code", "name", "start", "kind_name", "company", "hist", "checks")} for r in rs]
     key = hashlib.sha256(json.dumps({"p": user["project_id"], "d": today.isoformat(), "x": payload, "v": PROMPT_VERSION}, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:32]
     hit = one(conn, "SELECT * FROM precontrol_cache WHERE key=?", (key,))
-    note, source, got = "", "rule", {}
+    note, source, got, run_id = "", "rule", {}, None
     if hit:
         got, source, note = json.loads(hit["data_json"]), hit["source"], hit["note"] or ""
     else:
@@ -150,17 +150,20 @@ def card(conn, user: dict, today: date | None = None) -> dict:
                             validate=lambda d: {"items": [x for x in (d or {}).get("items", []) if isinstance(x, dict) and x.get("code") and isinstance(x.get("focus"), str)]},
                             project_id=user["project_id"], user_id=user["id"], max_tokens=1500, temperature=0.2, input_meta={"rows": len(rs)})
             got = {f"{x['code']}|{x.get('company') or ''}": x["focus"].strip()[:80] for x in res.data["items"]}
-            source = "mock" if res.provider == "mock" else "ai"
+            source, run_id = ("mock" if res.provider == "mock" else "ai"), res.run_id
+            if source == "mock":
+                note = "离线模拟模型输出，仅供开发测试"
         except AIError as exc:
             note = "AI 暂不可用，显示系统规则句（" + str(exc)[:30] + "）"
-        conn.execute("INSERT OR REPLACE INTO precontrol_cache(key, project_id, day, data_json, source, note, run_id, created_at) VALUES (?,?,?,?,?,?,?,?)",
-                     (key, user["project_id"], today.isoformat(), json.dumps(got, ensure_ascii=False), source, note, None, now_iso()))
+        if source == "ai":   # 只缓存真实模型成功的结果，失败、离线模拟不缓存（RJ 2026-10-09）；记下 run_id 便于追溯
+            conn.execute("INSERT OR REPLACE INTO precontrol_cache(key, project_id, day, data_json, source, note, run_id, created_at) VALUES (?,?,?,?,?,?,?,?)",
+                         (key, user["project_id"], today.isoformat(), json.dumps(got, ensure_ascii=False), source, note, run_id, now_iso()))
     bad = 0
-    if source == "ai":
+    if source in ("ai", "mock"):   # 离线模拟同样走数字核对，标 focus_source=mock
         for r in rs:
             t = got.get(f"{r['code']}|{r['company']}")
             if t and _guard(t, r):
-                r["focus"], r["focus_source"] = t, "ai"
+                r["focus"], r["focus_source"] = t, source
             elif t:
                 bad += 1
         if bad:

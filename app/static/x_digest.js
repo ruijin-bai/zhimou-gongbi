@@ -6,7 +6,7 @@
 const DigestHead = {
   props: { kind: String, facts: Object, fallback: String, title: { type: String, default: "小结" } },
   template: `<div class="dg-head"><div class="ad-h"><span class="ad-ic"><ic n="sparkles"></ic></span>
-      <div class="grow"><b>{{ ai ? 'AI ' + title : title }}<span class="chip blue dg-tag" v-if="ai">依据系统统计</span></b>
+      <div class="grow"><b>{{ r && r.source === 'ai' ? 'AI ' + title : title }}<span class="chip blue dg-tag" v-if="ai">依据系统统计</span></b>
         <small v-if="loading">{{ agentName }}正在看这些数据…</small>
         <small v-else-if="ai">{{ agentName }}根据下方统计写的判断，数字已与系统统计逐一核对<template v-if="r.provider === 'mock'">（离线模拟模型）</template></small>
         <small v-else>按规则自动归并，数字取自下方列表<template v-if="r && r.note">；{{ r.note }}</template></small></div><slot name="tools"></slot></div>
@@ -14,7 +14,7 @@ const DigestHead = {
     <div class="dg-basis" v-if="ai && r.text !== fallback"><span>系统统计：</span>{{ fallback }}</div></div>`,
   data: () => ({ r: null, loading: false, seq: 0 }),
   computed: {
-    ai() { return !!(this.r && this.r.source === "ai"); },
+    ai() { return !!(this.r && (this.r.source === "ai" || this.r.source === "mock")); },   // mock：照样显示，下方小字标“离线模拟模型”
     agentName() { return { alerts: "进度智能体", safety: "安全智能体", quality: "质量智能体", logs: "数据审核智能体", tickets: "材料智能体" }[this.kind] || "智能体"; },
     sig() { return JSON.stringify([this.kind, this.facts]); },
   },

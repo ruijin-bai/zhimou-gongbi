@@ -13,7 +13,7 @@ def test_profiles_by_company(env):
     a = by["甲"]
     assert a["safety"]["n"] == 1 and a["safety"]["high"] == 1 and a["safety"]["open"] == 1     # world：3#墩临边防护缺失，派给甲的技术员
     assert "logs" in a and "周确认" in a["facts"]
-    assert a["eval"]["source"] == "rule" and "罚" not in a["eval"]["text"]
+    assert a["eval"]["source"] == "mock" and "罚" not in a["eval"]["text"]
 
 
 def test_pm_has_no_log_rate(env):

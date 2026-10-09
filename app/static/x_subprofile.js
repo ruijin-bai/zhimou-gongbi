@@ -6,7 +6,7 @@ const SubProfilePage = {
     <load-state class="mb" v-if="!d || err" :loading="!d && !err" :error="err" @retry="load"></load-state>
     <template v-if="d"><div class="sp-grid" v-if="d.items.length"><div class="card sp-card" v-for="p in d.items" :key="p.company">
         <div class="row between"><h2>{{ p.company }}</h2><span class="tiny muted">技术员 {{ p.techs }} 人 · {{ p.since.slice(5) }} ~ {{ p.until.slice(5) }}</span></div>
-        <div class="sp-eval"><span class="chip blue" v-if="p.eval.source === 'ai'">AI 评价 · 数字已核对</span><span class="chip" v-else>系统统计</span> {{ p.eval.text }}</div>
+        <div class="sp-eval"><span class="chip blue" v-if="p.eval.source === 'ai'">AI 评价 · 数字已核对</span><span class="chip" v-else-if="p.eval.source === 'mock'">离线模拟模型</span><span class="chip" v-else>系统统计</span> {{ p.eval.text }}</div>
         <div class="tiny muted" v-if="p.eval.note">{{ p.eval.note }}</div>
         <table class="t mt"><tbody>
           <tr><td>安全隐患</td><td>{{ p.safety.n }} 项<span class="muted">（高风险 {{ p.safety.high }}）</span></td><td>闭环 {{ p.safety.closed }} · 平均 {{ dd(p.safety.avg_days) }}</td><td :class="{red: p.safety.overdue}">超期 {{ p.safety.overdue }}</td></tr>

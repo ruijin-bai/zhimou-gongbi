@@ -3,7 +3,7 @@
    进度智能体只写一句归因，日志编号与数字逐一核对，不过或模型不可用显示系统统计句。 */
 const SlowDiag = {
   template: `<div class="card" v-if="d"><div class="row between"><h2><ic n="search"></ic> 慢在哪</h2><span class="tiny muted">近 14 天 {{ d.logs }} 份相关日志</span></div>
-    <div class="sd-lead"><span class="chip blue" v-if="d.source === 'ai'">AI 归因 · 已核对</span><span class="chip" v-else>系统统计</span> <span v-html="cite(d.text)"></span></div>
+    <div class="sd-lead"><span class="chip blue" v-if="d.source === 'ai'">AI 归因 · 已核对</span><span class="chip" v-else-if="d.source === 'mock'">离线模拟模型</span><span class="chip" v-else>系统统计</span> <span v-html="cite(d.text)"></span></div>
     <div class="tiny muted" v-if="d.note">{{ d.note }}</div>
     <table class="t mt" v-if="d.signals.length"><thead><tr><th>原因类别</th><th class="right">出现天数</th><th>日志</th><th>摘录</th></tr></thead>
       <tbody><tr v-for="s in d.signals" :key="s.type"><td>{{ s.name }}</td><td class="right">{{ s.days }}</td>

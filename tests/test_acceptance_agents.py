@@ -369,12 +369,13 @@ def test_digest_mock_happy_path(env):
     assert d["provider"] == "mock" and d["run_id"] and "规则归并文字" != d["text"]
     run = _one("SELECT * FROM ai_runs WHERE id=?", (d["run_id"],))
     assert run["kind"] == "digest.safety" and run["provider"] == "mock"
-    assert _one("SELECT source FROM digest_cache WHERE run_id=?", (d["run_id"],))["source"] == "ai"
+    assert d["source"] == "mock" and _one("SELECT COUNT(*) n FROM digest_cache")["n"] == 0   # mock 标注统一；只缓存真实模型成功
 
 
 def test_digest_model_failure_returns_rule_text(model):
     d = _digest()
     assert d["source"] == "rule" and d["text"] == "规则归并文字" and "AI 暂不可用" in d["note"]
+    assert _one("SELECT COUNT(*) n FROM digest_cache")["n"] == 0          # 失败不缓存，下次重新试
 
 
 def test_digest_invented_number_falls_back(model):
@@ -387,6 +388,7 @@ def test_digest_numbers_from_facts_pass(model):
     model["reply"] = lambda system, payload: json.dumps({"text": "先处理 F12（超期 2 天）；临边 2 项可合并一次处理。"}, ensure_ascii=False)
     d = _digest()
     assert d["source"] == "ai" and "F12" in d["text"]
+    assert _digest().get("cached")                                        # 真实模型成功的才缓存
 
 
 # ============================================================================ 工效诊断（/api/alerts/{id}/slow-diag，progress.slowdiag）
@@ -402,14 +404,15 @@ def _slow(env, user="pm"):
 
 def test_slowdiag_mock_traced_but_rule_text(env):
     d = _slow(env)
-    assert d["source"] == "rule"             # 模拟模型的输出不当作 AI 归因
+    assert d["source"] == "mock" and "离线模拟" in d["note"]   # 模拟模型的输出标 mock，不当作 AI 归因
     assert _runs("progress.slowdiag")[-1]["provider"] == "mock"
-    assert _one("SELECT COUNT(*) n FROM slowdiag_cache")["n"] == 1
+    assert _one("SELECT COUNT(*) n FROM slowdiag_cache")["n"] == 0
 
 
 def test_slowdiag_model_failure_rule(model):
     d = _slow(model["env"])
     assert d["source"] == "rule" and "AI 暂不可用" in d["note"] and d["text"].startswith("主因")
+    assert _one("SELECT COUNT(*) n FROM slowdiag_cache")["n"] == 0        # 失败不缓存
 
 
 def test_slowdiag_invented_number_or_ref_rejected(model):
@@ -437,6 +440,7 @@ def _profiles(env):
 def test_subprofile_model_failure_rule(model):
     for p in _profiles(model["env"]).values():
         assert p["eval"]["source"] == "rule" and "AI 暂不可用" in p["eval"]["note"]
+    assert _one("SELECT COUNT(*) n FROM subprofile_cache")["n"] == 0      # 失败不缓存
 
 
 def test_subprofile_invented_number_rejected(model):
@@ -466,6 +470,7 @@ def test_precontrol_model_failure_rule(model):
     d = _precontrol(model["env"])
     assert d["items"] and d["source"] == "rule" and "AI 暂不可用" in d["note"]
     assert all(x["focus_source"] == "rule" for x in d["items"])
+    assert _one("SELECT COUNT(*) n FROM precontrol_cache")["n"] == 0      # 失败不缓存
 
 
 def test_precontrol_invented_number_rejected(model):
@@ -475,6 +480,7 @@ def test_precontrol_invented_number_rejected(model):
     model["reply"] = reply
     d = _precontrol(model["env"])
     assert d["source"] == "ai" and "统计中没有的数字" in d["note"]
+    assert _one("SELECT run_id FROM precontrol_cache")["run_id"]          # 缓存记下对应的 AI 调用，可追溯
     assert all(x["focus_source"] == "rule" and MARK not in x["focus"] for x in d["items"])
 
 

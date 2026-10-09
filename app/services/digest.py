@@ -116,13 +116,15 @@ def summarize(conn, project_id: int, user_id: int | None, kind: str, facts: dict
             out["note"] = "AI 小结里有统计中没有的数字（" + "、".join(bad[:3]) + "），已改用系统归并文字"
         elif res.degraded:
             out["note"] = "AI 输出不合格式，已改用系统归并文字"
-        else:
-            out.update(text=res.data["text"], source="ai")
+        else:   # 离线模拟模型：照样走数字核对，标 source=mock（界面写“离线模拟模型”），不当作 AI 判断
+            out.update(text=res.data["text"], source="mock" if res.provider == "mock" else "ai")
     except AIError as exc:
         out["note"] = "AI 暂不可用，显示系统归并文字（" + str(exc)[:40] + "）"
     except Exception as exc:  # noqa: BLE001  小结失败不影响列表本身
         out["note"] = "AI 小结生成失败，显示系统归并文字"
         out["error"] = str(exc)[:80]
+    if out["source"] != "ai":   # 只缓存真实模型成功的小结；失败、核对不过、离线模拟都不缓存，下次重新试（RJ 2026-10-09）
+        return out
     conn.execute("INSERT OR REPLACE INTO digest_cache(key, project_id, kind, text, source, note, run_id, provider, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
                  (key, project_id, kind, out["text"], out["source"], out["note"], out["run_id"], out["provider"], datetime.now().isoformat(timespec="seconds")))
     conn.commit()
