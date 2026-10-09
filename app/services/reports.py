@@ -106,8 +106,8 @@ def build_facts(conn, project_id: int, start: str, end: str) -> dict:
     fc = schedule.latest_forecast(conn, project_id)
     milestones = [{**m, "prob_pct": round(m["on_time_prob"] * 100) if m["on_time_prob"] is not None else None} for m in schedule.with_prob_text(dict(fc or {})).get("milestones", [])][:12]
     out = output_svc.compute(conn, project_id, start, end)
-    rec = one(conn, "SELECT SUM(actual) a, SUM(planned) p FROM output_records WHERE project_id=? AND period_start BETWEEN ? AND ?", (project_id, start, end))
-    out_facts = {**out, "record_actual": rec["a"], "planned": rec["p"]} if (out["by_activity"] or rec["a"] is not None) else {"total": None}
+    rec = one(conn, "SELECT SUM(actual) a, SUM(planned) p, SUM(baseline) b FROM output_records WHERE project_id=? AND period_start BETWEEN ? AND ?", (project_id, start, end))
+    out_facts = {**out, "record_actual": rec["a"], "planned": rec["p"], "baseline": rec["b"]} if (out["by_activity"] or rec["a"] is not None) else {"total": None}
     fs = all_(conn, """SELECT * FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NOT NULL AND substr(created_at,1,10) BETWEEN ? AND ?""", (project_id, start, end))
     cats: dict[str, int] = defaultdict(int)
     for f in fs:

@@ -1332,6 +1332,20 @@ def output_overview(user=Depends(output_viewer), conn=Depends(db)):
     return output_svc.overview(conn, user["project_id"])
 
 
+class OutputPlanIn(BaseModel):
+    contract_amount: float | None = None
+    year: str | None = None
+    year_plan: float | None = None
+
+
+@app.put("/api/output/plan")
+def output_plan(body: OutputPlanIn, user=Depends(need("output_ops")), conn=Depends(db)):
+    try:
+        return output_svc.save_plan_config(conn, user["project_id"], user["id"], body.contract_amount, body.year, body.year_plan)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
 @app.post("/api/output/analyze")
 def output_analyze(user=Depends(need("output_ops")), conn=Depends(db)):
     return output_svc.analyze(conn, user["project_id"], user["id"])
