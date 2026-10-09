@@ -555,10 +555,16 @@ table.t td { border-bottom: 1px solid var(--ln2); }
 .circle .cf-board .pics { max-width: 480px; }
 .circle .cf-board > article.post.pinned { background: linear-gradient(180deg, var(--brand-soft), transparent 70%); margin: 0 -24px; padding-left: 24px; padding-right: 24px; }
 .circle .cf-board > article.post.k-notice { border-left: 0; }
+/* 10-09 RJ：内容居中，对照微信朋友圈——底板仍铺满页面宽度，动态（及讨论组）收成居中的一栏，分隔线只在这一栏内 */
+.circle { --cf-col: 680px; }
+.circle .cf-board > article.post, .circle .cf-board > .talk { max-width: var(--cf-col); margin-left: auto; margin-right: auto; }
+.circle .cf-board > article.post.pinned { margin: 0 auto; padding-left: 16px; padding-right: 16px; border-radius: 8px; max-width: calc(var(--cf-col) + 32px); }
+.circle > .notice-composer, .circle > .place-chip, .circle > .empty.card { max-width: var(--cf-col); margin-left: auto; margin-right: auto; }
+.circle > .place-chip { display: flex; width: fit-content; }
 @media (max-width: 760px) {
   .circle .cf-board { padding: 2px 14px; }
   .circle .cf-board > article.post > :not(.post-hd) { margin-left: 0; }
-  .circle .cf-board > article.post.pinned { margin: 0 -14px; padding-left: 14px; padding-right: 14px; }
+  .circle .cf-board > article.post.pinned { margin: 0 -14px; padding-left: 14px; padding-right: 14px; border-radius: 0; max-width: none; }
 }
 
 /* 顶栏的“仿真项目 · 不计入应用成效”：保留说明，但不再做成黄底标签，改成项目名后面的一行小灰字（前面一个小圆点） */
