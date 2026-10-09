@@ -151,7 +151,10 @@ def test_report_and_qa_and_metrics(env):
     assert doc.status_code == 200 and doc.content[:2] == b"PK"
     edited = pm.put(f"/api/reports/{rj['id']}", json={"narrative": {**rj["narrative"], "overview": "本周完成桩基 9999 根"}, "status": "draft"}).json()
     assert {"field": "overview", "number": "9999"} in edited["number_check"]
-    pub = pm.put(f"/api/reports/{rj['id']}", json={"narrative": rj["narrative"], "status": "published"}).json()
+    bad = {**rj["narrative"], "overview": "本周完成桩基 9999 根"}
+    r = pm.put(f"/api/reports/{rj['id']}", json={"narrative": bad, "status": "published"})   # 数字守卫后端强制：未核实不能发布
+    assert r.status_code == 400 and "9999" in r.json()["detail"]
+    pub = pm.put(f"/api/reports/{rj['id']}", json={"narrative": bad, "status": "published", "verified": [{"field": "overview", "number": "9999"}]}).json()
     assert pub["status"] == "published"
     assert pm.put(f"/api/reports/{rj['id']}", json={"narrative": rj["narrative"]}).status_code == 400
     qa = pm.post("/api/ask", json={"question": "3#墩桩基施工最近有什么问题？"})

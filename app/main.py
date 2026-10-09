@@ -1055,6 +1055,7 @@ def get_report(rid: int, user=Depends(viewer), conn=Depends(db)):
 class ReportEdit(BaseModel):
     narrative: dict
     status: str = "draft"
+    verified: list[dict] = []  # 发布时逐条核实过的数字守卫项 [{field, number}]
 
 
 @app.put("/api/reports/{rid}")
@@ -1079,6 +1080,12 @@ def edit_report(rid: int, body: ReportEdit, user=Depends(need("report_gen")), co
     guard = report_agent.number_guard(nar, report_agent.build_prompt(facts))
     guard += [{"field": x["field"], "number": "", "issue": x["issue"]} for x in report_agent.template_check(nar, tpl)]
     status = "published" if body.status == "published" else "draft"
+    if status == "published":  # 数字守卫后端强制：发布者能看到的每个未出自统计的数字都须逐条核实（项目经理看不到的产值节由工程主管核）
+        seen = guard if not roles_mod.hides_output(user["role"]) else report_svc.pm_scope(facts, tpl, nar, guard)[3]
+        ok = {(str(v.get("field")), str(v.get("number"))) for v in body.verified if isinstance(v, dict)}
+        left = [x for x in seen if x["number"] and (x["field"], x["number"]) not in ok]
+        if left:
+            raise HTTPException(400, f"还有 {len(left)} 处数字没核实，不能发布（先保存，再逐条勾选“已核实”）：" + "、".join(x["number"] for x in left[:5]))
     conn.execute("UPDATE reports SET narrative_json=?, number_check_json=?, status=? WHERE id=?", (dumps(nar), dumps(guard), status, rid))
     audit(conn, user["id"], f"report.{status}", f"report:{rid}")
     return report_view(one(conn, "SELECT * FROM reports WHERE id=?", (rid,)), user["role"])

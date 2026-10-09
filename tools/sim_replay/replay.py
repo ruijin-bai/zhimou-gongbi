@@ -494,7 +494,9 @@ class Engine:
         a = self.who("pm")
         rep = a.get(f"/api/reports/{rid}")
         narr = rep.get("narrative") or (rep.get("report") or {}).get("narrative") or ""
-        a.put(f"/api/reports/{rid}", json={"narrative": narr, "status": "published"})
+        checks = rep.get("number_check") or (rep.get("report") or {}).get("number_check") or []   # 剧本里项目经理逐条核实后发布
+        a.put(f"/api/reports/{rid}", json={"narrative": narr, "status": "published",
+                                           "verified": [{"field": x["field"], "number": x["number"]} for x in checks if x.get("number")]})
 
     def meeting(self, day: str, text: str):
         S = self.S

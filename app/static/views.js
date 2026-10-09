@@ -789,7 +789,8 @@ const ReportView = {
     async save(status) {
       const narrative = { ...this.nar };
       Object.entries(this.lists).forEach(([k, v]) => (narrative[k] = v.split("\n").filter((x) => x.trim())));
-      try { this.apply(await PUT(`/api/reports/${this.id}`, { narrative, status })); toast(status === "published" ? "已发布" : "已保存"); this.$emit("changed"); } catch (e) { toast(e.message, true); }
+      const verified = status === "published" ? this.nums.filter((n) => this.checked[n.field + n.number]).map((n) => ({ field: n.field, number: n.number })) : [];
+      try { this.apply(await PUT(`/api/reports/${this.id}`, { narrative, status, verified })); toast(status === "published" ? "已发布" : "已保存"); this.$emit("changed"); } catch (e) { toast(e.message, true); }
     },
   },
 };
