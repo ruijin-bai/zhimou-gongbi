@@ -58,3 +58,14 @@ def test_ask_cites_clause(env):
     assert any(x.startswith("C") for x in a["refs"]), a
     b = pm.post("/api/ask", json={"question": "3#墩桩基进度怎么样"}).json()     # 不问合同时不引用条款库
     assert not any(x.startswith("C") for x in b["refs"])
+
+
+def test_ask_no_clause_for_non_readers(env):
+    """领导、技术员等不在条款库读者范围：问合同也不引用 [C编号]（否则回答里的链接点开 403）。"""
+    from test_roles import _add
+    _team(env)
+    _add(env, "boss", "leader", "领导")
+    login("pm").post("/api/contract/docs", data={"title": "合同条件（合成样例）", "kind": "contract", "text": TEXT})
+    for who in ("boss", "tech1"):
+        a = login(who).post("/api/ask", json={"question": "合同里索赔通知要在多少天内发出？"}).json()
+        assert not any(x.startswith("C") for x in a.get("refs", [])), (who, a)

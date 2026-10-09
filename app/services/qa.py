@@ -315,7 +315,7 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
             st = state.get(a["code"]) or {}
             facts.append(f"[{a['code']}] {a['name']}：P6计划 {a.get('early_start')}~{a.get('early_finish')}，总浮时{a.get('total_float_d')}天，"
                          f"P6完成{a.get('phys_pct')}%（数据日期{imp['data_date'] if imp else '无'}），日报最新累计{st.get('pct')}%（{st.get('pct_date')}）")
-    if not scope and contract_kb.CONTRACT_RE.search(question) and contract_kb.has_library(conn, pid):
+    if not scope and user["role"] in contract_kb.READERS and contract_kb.CONTRACT_RE.search(question) and contract_kb.has_library(conn, pid):
         facts = contract_kb.qa_facts(conn, user, words, question) + facts   # 问到合同/条款/规范：条款库原文排在前面，回答标 [C编号]
     facts_text = "\n".join(facts[:160]) or "（没有检索到记录）"
     res = call_json(
