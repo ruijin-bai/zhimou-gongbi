@@ -15,22 +15,24 @@ def test_feed_collects_posts_and_social(env):
     n2 = t2.post("/api/notes", json={"text": "乙分包路基碾压"}).json()
     t1.post("/api/media", data={"purpose": "safety"}, files=[("files", ("hz.jpg", jpeg((200, 50, 50)), "image/jpeg"))])
 
-    # 同单位（甲）：技术员、安全员互相可见；乙单位看不到甲的；港湾看全部
+    # 现场圈全项目可见（RJ 10-09）：甲、乙分包与港湾都看到全部动态
     mine = t1.get("/api/feed").json()
     kinds = [p["kind"] for p in mine["posts"]]
-    assert "snap" in kinds and "note" in kinds and mine["scope"] == "甲"
-    assert f"note:{n2['id']}" not in _post_keys(t1) and f"note:{n1['id']}" not in _post_keys(t2)
-    assert f"note:{n1['id']}" in _post_keys(sa) and f"note:{n2['id']}" not in _post_keys(sa)
+    assert "snap" in kinds and "note" in kinds and mine["scope"] == "全项目"
+    both = {f"note:{n1['id']}", f"note:{n2['id']}"}
+    assert both <= set(_post_keys(t1)) and both <= set(_post_keys(t2)) and both <= set(_post_keys(sa)) and both <= set(_post_keys(sb))
     assert {f"note:{n1['id']}", f"note:{n2['id']}"} <= set(_post_keys(eng))
     snap = next(p for p in mine["posts"] if p["kind"] == "snap")
     assert snap["ai"] and snap["ai"][0]["title"] and "隐患" in snap["text"]
     note = next(p for p in mine["posts"] if p["key"] == f"note:{n1['id']}")
     assert note["tag"] == "口述记录" and len(note["photos"]) == 1 and note["author"]["mine"]
-    assert _post_keys(t1, mine=1) == _post_keys(t1)
+    assert _post_keys(t1, mine=1) == [k for k in _post_keys(t1) if k != f"note:{n2['id']}"]
 
-    # 同单位安全员能看同事照片，乙单位仍然不行
+    # 现场圈里的照片全项目可看；不在现场圈里的照片（如日志附图）其他单位仍不能看
     assert sa.get(note["photos"][0]["thumb"]).status_code == 200
-    assert sb.get(note["photos"][0]["thumb"]).status_code == 403
+    assert sb.get(note["photos"][0]["thumb"]).status_code == 200
+    other = t1.post("/api/media", files=[("files", ("b.jpg", jpeg((10, 120, 10)), "image/jpeg"))]).json()[0]
+    assert sb.get(f"/api/media/{other['id']}/thumb").status_code == 403
 
     # 点赞切换、评论、通知发布人
     key = f"note:{n1['id']}"
@@ -44,8 +46,8 @@ def test_feed_collects_posts_and_social(env):
     assert any("评论了你的现场动态" in n["title"] for n in t1.get("/api/notifications").json())
 
     # 看不到的动态不能点赞评论；空评论、超长评论被拒；只能删自己的评论
-    assert sb.post("/api/feed/like", json={"key": key}).status_code == 400
-    assert sb.post("/api/feed/comments", json={"key": key, "text": "偷看"}).status_code == 400
+    assert sb.post("/api/feed/like", json={"key": key}).status_code == 200            # 现场圈全项目可见，其他单位也能点赞评论
+    assert sb.post("/api/feed/like", json={"key": "note:9999"}).status_code == 400
     assert eng.post("/api/feed/comments", json={"key": key, "text": "  "}).status_code == 400
     assert eng.post("/api/feed/comments", json={"key": key, "text": "长" * 301}).status_code == 400
     assert eng.post("/api/feed/like", json={"key": "note:99999"}).status_code == 400

@@ -400,8 +400,8 @@ def _media_file(conn, mid: int, user: dict, field: str):
     m = one(conn, "SELECT * FROM media WHERE id=? AND project_id=?", (mid, user["project_id"]))
     if not m:
         raise HTTPException(404, "照片不存在")
-    # 分包单位可看本人/本单位范围的照片，以及现场圈里同单位同事发布的照片
-    if roles_mod.is_sub(user["role"]) and not role_views.in_scope(conn, user, m["uploader_id"]) and not feed_svc.can_see_author(conn, user, m["uploader_id"]):
+    # 分包单位可看本人/本单位范围的照片，以及现场圈里的照片（现场圈全项目可见）
+    if roles_mod.is_sub(user["role"]) and not role_views.in_scope(conn, user, m["uploader_id"]) and not feed_svc.media_in_circle(conn, user, m):
         raise HTTPException(403, "无权查看")
     path = (settings.media_dir / m[field]).resolve()
     if settings.media_dir.resolve() not in path.parents or not path.is_file():

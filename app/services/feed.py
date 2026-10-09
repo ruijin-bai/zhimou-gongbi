@@ -2,7 +2,8 @@
 
 动态本身不另存一份：直接从既有记录汇总，所以现场记录改了（如删除随手记）动态随之消失；
 只有点赞与评论是新增数据，用 `kind:id` 形式的动态键关联。只读汇总，不改变进度、审批、计量语义。
-分包单位只看到本单位（同公司）的动态；港湾岗位、管理员、领导看到全项目。
+现场圈全项目可见（RJ 10-09：“现场圈大家都能看”）：分包单位也看到其他单位与港湾的动态；只有按单位发布的公告、仅港湾可见的 Agent 回答仍按原范围。
+scope_ids（本单位范围）仍给部位档案等非现场圈功能使用。
 
 现场圈 Agent 化新增港湾公告（notice，含置顶与已读回执），见 circle_board.py；Agent 从真实动态里挑的“AI精选”存于 circle_picks，见 circle_picks.py，读取时按动态键附上；
 动态下的 Agent 同事点评与 @工笔 问答存于 feed_agent_notes，见 feed_agents.py，读取时按动态键附上。
@@ -15,7 +16,7 @@ from .. import roles as R
 from ..db import all_, audit, dumps, insert, loads, now_iso, one
 from . import circle_board as board
 from .media import geo_of
-from .role_views import NO_COMPANY
+
 
 KINDS = ("note", "snap", "rect", "log", "notice", "repost")
 MAX_COMMENT = 300
@@ -33,8 +34,18 @@ def scope_ids(conn, user: dict) -> list[int] | None:
 
 
 def can_see_author(conn, user: dict, uid: int | None) -> bool:
-    ids = scope_ids(conn, user)
-    return ids is None or (uid is not None and uid in ids)
+    """现场圈里能否看到这个人发布的动态：全项目可见（调用方已按 project_id 取记录）。"""
+    return uid is not None
+
+
+def media_in_circle(conn, user: dict, m: dict) -> bool:
+    """这张照片是否出现在现场圈里（随手拍、整改照片、随手记附图）：分包单位可看现场圈里的照片，其他照片仍按本单位范围。"""
+    if m["purpose"] in ("safety", "rectify"):
+        return True
+    for n in all_(conn, "SELECT media_json FROM notes WHERE project_id=? AND media_json LIKE ?", (user["project_id"], f"%{m['id']}%")):
+        if m["id"] in loads(n["media_json"], []):
+            return True
+    return False
 
 
 def _in(ids: list[int]) -> str:
@@ -370,7 +381,7 @@ def feed(conn, user: dict, before: str | None = None, limit: int = 20, mine: boo
         return fav_feed(conn, user, before, limit)
     if view == "ai":
         return pick_feed(conn, user, before, limit)
-    ids = scope_ids(conn, user)
+    ids = None   # 现场圈全项目可见
     if mine:
         ids = [user["id"]]
     elif author:
@@ -404,7 +415,7 @@ def _assemble(conn, user, raws: list[dict], next_cursor: str | None) -> dict:
     posts = [_post(conn, user, r, people, hazards) for r in raws]
     _attach_social(conn, user, posts)
     return {"posts": posts, "next": next_cursor,
-            "scope": "全项目" if scope_ids(conn, user) is None else (user.get("company") or NO_COMPANY)}
+            "scope": "全项目"}
 
 
 def fav_feed(conn, user: dict, before: str | None, limit: int) -> dict:
@@ -432,7 +443,7 @@ def fav_feed(conn, user: dict, before: str | None, limit: int) -> dict:
 
 
 def pick_feed(conn, user: dict, before: str | None, limit: int) -> dict:
-    """AI精选：项目级精选记录，读取时按当前用户可见范围过滤（分包单位只见本单位动态）；按精选先后倒序，游标为精选记录 id。"""
+    """AI精选：项目级精选记录，全项目可见（项目经理另过简报范围守卫）；按精选先后倒序，游标为精选记录 id。"""
     cursor = int(before) if before and before.isdigit() else None
     raws: list[dict] = []
     last_id: dict[str, int] = {}

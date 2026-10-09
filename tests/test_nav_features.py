@@ -166,7 +166,7 @@ def nav():
 # 工作台 → 现场 → 进度 → 工笔文书 → 资料台账 → 智能体 六组，同一组各岗位同名；“更多功能”取消，催办记录归智能体；
 # 技术员的整改与质控和首页“我的待办”重复、开工条件不给一线；问工笔/个人设置不进导航；项目总览只作领导首页
 EXPECT = {
-    "tech": ["home", "logs", "week", "circle", "conceal", "tickets", "notices"],   # 技术员是分包岗位，不进“工笔文书”线（RJ 10-09），项目部来函在首页待办里签收
+    "tech": ["home", "logs", "week", "circle", "letters", "conceal", "tickets", "notices"],
     "sub_safety": ["shome", "ledger", "qrcodes", "circle", "letters", "notices"],
     "eng_sup": ["eng", "logs", "safety", "quality", "circle", "progress", "alerts", "plan", "gate", "output", "reports", "letters", "meetings",
                 "conceal", "tickets", "sites", "agents", "metrics", "chase", "notices"],
@@ -191,14 +191,18 @@ def test_nav_at_most_six_lines_each_with_subtitle(nav):
 def test_nav_each_role_matches_target(nav):
     for role, want in EXPECT.items():
         assert nav["roles"][role]["ks"] == want, role
-    # 一线手机底栏（业务线数）：技术员 3（随手记、现场、资料台账）、分包安全员 3（今日安全、现场、工笔文书），不超过 5
-    assert [x["k"] for x in nav["roles"]["tech"]["top"]] == ["desk", "site", "arch"]
+    # 一线手机底栏（业务线数）：技术员 4（随手记、现场、收发文、资料台账）、分包安全员 3（今日安全、现场、收发文），不超过 5
+    assert [x["k"] for x in nav["roles"]["tech"]["top"]] == ["desk", "site", "rep", "arch"]
+    # 分包岗位没有工笔文书：这一组叫“收发文”，只有项目部来函（RJ 10-09）
+    for r in ("tech", "sub_safety"):
+        rep = next(x for x in nav["roles"][r]["top"] if x["k"] == "rep")
+        assert rep["name"] == "收发文" and rep["pages"] == ["letters"]   # 页签名按岗位改为“项目部来函”（nav.js 的 as）
     assert [x["k"] for x in nav["roles"]["sub_safety"]["top"]] == ["desk", "site", "rep"]
-    # 同一组在所有岗位同名（首页那组、管理员的 AI 治理除外）
+    # 同一组在所有岗位同名（首页那组、管理员的 AI 治理、分包岗位的“收发文”除外）
     names = {"site": "现场", "prog": "进度", "rep": "工笔文书", "arch": "资料台账"}
     for role, n in nav["roles"].items():
         for line in n["top"]:
-            if line["k"] in names:
+            if line["k"] in names and not (line["k"] == "rep" and role in ("tech", "sub_safety")):
                 assert line["name"] == names[line["k"]], (role, line["k"], line["name"])
             if line["k"] == "ai":
                 assert line["name"] == ("AI 治理" if role == "admin" else "智能体"), role

@@ -2,7 +2,7 @@
 
 边界（与产品定位一致）：
 - 只是阅读与沟通层，不改变进度、审批、计量语义；AI 总结只复述该简报自身内容，数字被守卫校验，出现原文之外的数字即改用规则摘要；
-- 可见范围沿用现场圈：分包单位只能看到/关注/私信本单位同事与港湾岗位；转发不扩大范围，看不到原文的人只见占位卡；
+- 可见范围沿用现场圈（10-09 起全项目可见）：主页、关注、收藏、转发全项目；私信与 @ 可选的人仍只到本单位同事与港湾岗位；
 - 不做点赞或粉丝排名，没有任何按互动量排序的榜单；
 - 私信只有会话双方能读：没有管理员查阅入口、不提供删除，也不提供撤回（现场沟通可能成为工期费用的证据）；
   私信照片单独存放（dm_files），不进入照片库，不被部位档案、证据包或安全识别读取。
@@ -49,14 +49,14 @@ def can_write(user: dict) -> bool:
     return user["role"] not in ("admin", "leader")
 
 
-def visible_peer(conn, user: dict, uid: int | None) -> dict | None:
-    """当前用户能看到的同事（用于主页、关注、私信）。分包单位只能看到本单位同事与港湾岗位。"""
+def visible_peer(conn, user: dict, uid: int | None, dm: bool = False) -> dict | None:
+    """当前用户能看到的同事（用于主页、关注、私信）。现场圈全项目可见；私信（dm=True）分包单位仍只到本单位同事与港湾岗位。"""
     if not uid:
         return None
     u = one(conn, "SELECT id, name, role, company, project_id, active FROM users WHERE id=? AND project_id=?", (uid, user["project_id"]))
     if not u or not u["active"] or u["role"] == "admin":
         return None
-    if R.is_sub(user["role"]) and R.is_sub(u["role"]) and (u.get("company") or "") != (user.get("company") or ""):
+    if dm and R.is_sub(user["role"]) and R.is_sub(u["role"]) and (u.get("company") or "") != (user.get("company") or ""):
         return None
     return u
 
@@ -176,7 +176,7 @@ def profile(conn, user: dict, uid: int) -> dict:
         raise ValueError("找不到这位同事")
     pid = user["project_id"]
     out = {**_person(u), "mine": uid == user["id"], **follow_counts(conn, user, uid), "can_follow": uid != user["id"] and can_write(user) and u["role"] != "leader",
-           "can_dm": uid != user["id"] and can_write(user) and u["role"] != "leader", "places": [], "week": None, "posts_visible": feed_svc.can_see_author(conn, user, uid)}
+           "can_dm": uid != user["id"] and can_write(user) and u["role"] != "leader" and bool(visible_peer(conn, user, uid, dm=True)), "places": [], "week": None, "posts_visible": feed_svc.can_see_author(conn, user, uid)}
     if out["posts_visible"]:
         since = (datetime.now() - timedelta(days=30)).isoformat(timespec="seconds")
         rows = all_(conn, "SELECT geo_place p, COUNT(*) n FROM (SELECT geo_place FROM media WHERE project_id=? AND uploader_id=? AND purpose IN ('safety','rectify','log') AND geo_place<>'' AND uploaded_at>=? "
@@ -485,7 +485,7 @@ def _pair(a: int, b: int) -> tuple[int, int]:
 def _dm_peer(conn, user: dict, peer_id: int) -> dict:
     if not can_write(user):
         raise PermissionError("当前角色不能使用私信")
-    peer = visible_peer(conn, user, peer_id)
+    peer = visible_peer(conn, user, peer_id, dm=True)
     if not peer or peer["role"] in ("leader", "admin") or peer["id"] == user["id"]:
         raise ValueError("找不到这位同事")
     return peer
@@ -565,7 +565,7 @@ def dm_threads(conn, user: dict) -> list[dict]:
     out = []
     for t in all_(conn, "SELECT * FROM dm_threads WHERE project_id=? AND (user_lo=? OR user_hi=?) ORDER BY last_at DESC LIMIT 100", (user["project_id"], user["id"], user["id"])):
         pid_ = t["user_hi"] if t["user_lo"] == user["id"] else t["user_lo"]
-        peer = visible_peer(conn, user, pid_)
+        peer = visible_peer(conn, user, pid_, dm=True)
         if not peer:
             continue
         last = one(conn, "SELECT * FROM dm_messages WHERE thread_id=? ORDER BY id DESC LIMIT 1", (t["id"],))
