@@ -53,6 +53,28 @@ class AIError(RuntimeError):
         self.events = list(events or [])
 
 
+# 失败原因 → 说给人听的原因与下一步（模型故障时不用模板兜底，原因要说到位）
+_CAUSE = {
+    "net": ("连不上交融大模型（网络不通）", "检查网络后点重试"),
+    "timeout": ("交融大模型响应超时，自动重试后仍未返回", "稍后点重试"),
+    "rate": ("交融大模型限流，可用的 Key 都在冷却", "稍等几分钟再试"),
+    "server": ("交融大模型服务端出错", "稍后点重试，持续出现请联系系统管理员"),
+    "quota": ("AI 额度已用完或没有可用的 Key", "请系统管理员在“模型与额度”里处理"),
+    "paused": ("系统管理员已暂停 AI 调用", "请联系系统管理员恢复"),
+    "bad_request": ("请求被交融拒绝，常见于内容或图片过大", "缩小范围或减少图片后再试"),
+    "format": ("模型返回的内容不合格，已让模型修正一次仍不合格", "点重试，反复出现请联系系统管理员"),
+    "config": ("AI 接口配置不对", "请系统管理员检查配置"),
+}
+
+
+def explain(exc: "AIError") -> str:
+    """AIError → 给用户看的完整说明：模型有问题、这次没生成内容（不用模板代替）、原因、下一步、原始错误。"""
+    cause, advice = _CAUSE.get(getattr(exc, "kind", "other"), ("模型调用出错", "稍后点重试"))
+    detail = str(exc).strip()
+    extra = f"（{detail}）" if detail and detail not in cause and cause not in detail else ""
+    return f"AI 调用失败：模型有问题，这次没有生成内容，也不会用模板代替。原因：{cause}{extra}。{advice}。"
+
+
 @dataclass
 class AIResult:
     data: Any

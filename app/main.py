@@ -89,7 +89,8 @@ async def _conflict(_, exc):
 
 @app.exception_handler(AIError)
 async def _ai(_, exc):
-    return JSONResponse({"detail": f"AI 调用失败：{exc}"}, status_code=502)
+    from .ai.client import explain
+    return JSONResponse({"detail": explain(exc), "ai_error": getattr(exc, "kind", "other")}, status_code=502)
 
 
 @app.exception_handler(ValueError)

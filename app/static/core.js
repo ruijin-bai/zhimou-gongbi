@@ -8,7 +8,7 @@ const store = reactive({ me: null, route: { name: "", params: {} }, toast: null,
 function toast(msg, err = false) {
   store.toast = { msg, err };
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => (store.toast = null), err ? 5000 : 2500);
+  toast._t = setTimeout(() => (store.toast = null), err ? Math.min(15000, 5000 + 80 * String(msg || "").length) : 2500);  // 长的出错原因（如 AI 调用失败）多留一会儿，读得完
 }
 
 // ---------------------------------------------------------------------------- 服务器校正时钟

@@ -527,6 +527,8 @@ def test_alert_explain_model_failure_is_explicit_and_keeps_alert_clean(model):
     aid = _alert(env)
     r = login("pm").post(f"/api/alerts/{aid}/explain")
     assert r.status_code == 502
+    d = r.json()   # 不用模板兜底，原因说到位：模型有问题、没生成内容、具体原因与下一步
+    assert "模型有问题" in d["detail"] and "不会用模板代替" in d["detail"] and "原因：" in d["detail"] and d["ai_error"]
     assert _one("SELECT explanation_json FROM alerts WHERE id=?", (aid,))["explanation_json"] is None
     assert _runs("alert.explain")[-1]["ok"] == 0
 
