@@ -276,7 +276,7 @@ const TodoBoard = {
     asCards() { return this.cards || this.narrow; },
     // 后端空状态标题以“暂无待办”开头：前端去掉这个说法，只留原因
     emptyTitle() { const t = this.d.empty ? this.d.empty.title : ""; return t.replace(/^暂无待办[：:]?/, "") || "现在没有待办"; },
-    // skip：智能工作台把排第一的那条单独放在“先办这件”主卡里，这里不再重复列出（同一事项只有一个展示位）
+    // skip：智能管理台把排第一的那条单独放在“先办这件”主卡里，这里不再重复列出（同一事项只有一个展示位）
     allEntries() { return todoEntries(this.d.items.filter((i) => i.id !== this.skip)); },
     tabN() { const n = { all: this.allEntries.length }; for (const m of this.d.modules) if (m.key !== "all") n[m.key] = this.allEntries.filter((e) => e.module === m.key).length; return n; },
     todayN() { return this.allEntries.filter((e) => (e.cgroup || !e.items ? e.due === this.d.day : e.items.some((x) => x.due === this.d.day))).length; },

@@ -170,7 +170,8 @@ const PAGE_HEADS = {
   finding: ["事项详情", "看依据和进展，按流程处理"],
   tasks: ["我的待办", "处理派给你的整改和质控"],
   gate: ["开工条件", "开工前逐项核对条件，缺项提醒到人"],
-  reports: ["工笔文书", "数字取自系统，AI 起草各类文书，人核对确认"],
+  reports: ["文书", "对外报告、通知函、联系单：AI 起草，人确认"],
+  rpt: ["报表", "日报、周报、月报：数字取自系统，人核对后发布"],
   letters: ["致分包文书", "项目部下发的工作联系单和函件：签收、回复、销项"],
   report: ["报表", "核对数字和文字，审核后发布"],
   ask: ["问工笔", "用一句话查记录，回答附出处"],
@@ -293,12 +294,34 @@ function demoDay() {
   return DEMO_DAY;
 }
 
+// 统一的阅读提示（RJ 10-09：操作提示不常驻页面）：一个小问号，鼠标停留或键盘聚焦时显示，手机上点一下显示、再点或点别处收起。
+// 用法：<help-tip text="一句话说明"></help-tip>，或用插槽写多行；label 是读屏用的名称；caption 在问号旁显示一个短词（如“说明”）。提示框靠近右边缘时自动向左展开，不出屏。
+let HELP_OPEN = null;
+const HelpTip = {
+  props: { text: String, label: { type: String, default: "说明" }, caption: String },   // caption：问号旁的一个短词（整行说明收起后留的入口）
+  template: `<span :class="['htip', {open: open, r: right}]" @mouseenter="place" @focusin="place" @keydown.esc="open = false">
+    <button type="button" class="htip-b" :aria-label="label" :aria-expanded="open ? 'true' : 'false'" @click.stop="toggle">?</button><span class="htip-c" v-if="caption" @click.stop="toggle">{{ caption }}</span>
+    <span class="htip-pop" role="tooltip" @click.stop><template v-if="text">{{ text }}</template><slot></slot></span></span>`,
+  data: () => ({ open: false, right: false }),
+  unmounted() { if (HELP_OPEN === this) HELP_OPEN = null; document.removeEventListener("click", this.shut); },
+  methods: {
+    place() { const r = this.$el.getBoundingClientRect(); this.right = r.left + 300 > window.innerWidth - 8; },
+    toggle() {
+      this.place(); this.open = !this.open;
+      if (this.open) { if (HELP_OPEN && HELP_OPEN !== this) HELP_OPEN.shut(); HELP_OPEN = this; document.addEventListener("click", this.shut); }
+      else document.removeEventListener("click", this.shut);
+    },
+    shut() { this.open = false; document.removeEventListener("click", this.shut); },
+  },
+};
+
 const PageHead = {
-  components: { SimBadge },
+  components: { SimBadge, HelpTip },
   props: { page: String, title: String, purpose: String, steps: String, current: { type: Number, default: -1 }, counts: Array },
+  // 页面用途不再常驻一行，收进标题旁的小问号（RJ 10-09）
   template: `<header class="ph">
-    <div class="ph-row"><div class="ph-main"><div class="ph-title"><h1>{{ ttl }}</h1><slot name="badge"></slot><span class="chip blue" v-if="demoTag" title="演示实例：服务器时钟定在演示日，数据是演示副本">{{ demoTag }}</span></div>
-        <div class="ph-purpose" v-if="pur">{{ pur }}</div><div class="ph-meta"><slot name="meta"></slot></div></div>
+    <div class="ph-row"><div class="ph-main"><div class="ph-title"><h1>{{ ttl }}</h1><help-tip v-if="pur" :text="pur" label="这一页做什么"></help-tip><slot name="badge"></slot><span class="chip blue" v-if="demoTag" title="演示实例：服务器时钟定在演示日，数据是演示副本">{{ demoTag }}</span></div>
+        <div class="ph-meta"><slot name="meta"></slot></div></div>
       <div class="ph-act"><slot name="actions"></slot></div></div>
     <ol class="ph-steps" v-if="list.length" :aria-label="'流程：' + list.join('，')">
       <li v-for="(s, i) in list" :key="s" :class="{done: i < current, cur: i === current}" :aria-current="i === current ? 'step' : null">

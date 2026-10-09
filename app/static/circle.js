@@ -51,7 +51,8 @@ const CircleFeed = {
   <my-highlights v-if="social && view === 'fav' && favTab === 'hl'" @open="openReader"></my-highlights>
   <load-state v-else-if="!d" loading :error="err" @retry="load()"></load-state>
   <template v-else>
-  <article :class="['card', 'post', 'k-' + p.kind, p.pinned ? 'pinned' : '']" v-for="p in posts" :key="p.key">
+  <div class="card cf-board" v-if="posts.length">
+  <article :class="['post', 'k-' + p.kind, p.pinned ? 'pinned' : '']" v-for="p in posts" :key="p.key">
     <div class="row post-hd"><span :class="['av', p.author.agent ? 'ag' : (p.author.id ? 'click' : '')]" @click="openProfile(p.author)"><ic v-if="p.author.agent" :n="p.author.icon"></ic><template v-else>{{ p.author.name.slice(0, 1) }}</template></span>
       <div class="grow"><div><b>{{ p.author.name }}</b> <span :class="['chip', p.author.agent ? 'ag-chip' : 'blue']">{{ p.tag }}</span> <span class="chip blue pick-chip" v-if="p.ai_pick"><ic n="bot"></ic> AI精选</span></div>
         <div class="tiny muted">{{ p.author.role_name }}<template v-if="p.author.company"> · {{ p.author.company }}</template> · {{ ago(p.time) }}</div></div></div>
@@ -117,7 +118,7 @@ const CircleFeed = {
         <button class="btn sm" v-if="agentOn" title="向工笔提问" @click="askMention">@工笔</button>
         <button class="btn primary sm" :disabled="!draft.trim() || busy" @click="send(p)">{{ isAsk ? '提问' : '发送' }}</button></div>
       <div class="tiny muted ag-tip" v-if="cmt === p.key && isAsk">{{ asking ? '工笔检索记录中' : askTip }}</div></div>
-  </article>
+  </article></div>
   <div class="empty card" v-if="!posts.length">{{ emptyText }}</div>
   <div class="row mt" style="justify-content:center" v-if="d.next"><button class="btn" :disabled="busy" @click="more">{{ busy ? '加载中' : '加载更早动态' }}</button></div>
   </template>

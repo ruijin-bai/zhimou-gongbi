@@ -44,12 +44,42 @@ watch(() => store.route, () => { PAGE.err = null; });
 // 催办台（chase）也不进：项目经理只拍板（D7、AC-6.7），地址栏直接输入 #/chase 同样拦下，后端催办台接口对项目经理返回 403（D-7）
 const PM_OFF_ROUTES = ["logs", "week", "capture", "manual", "chase"];
 const pmOutOfScope = (role, name) => role === "manager" && PM_OFF_ROUTES.includes(name);
-const pmOutReason = (name) => name === "chase" ? "超期事项的逐级催办由工程主管、安全主管跟进；升级到你的事项在智能工作台的待办里。"
-  : "施工日志与周确认由工程主管跟进；智能工作台可以看进度、质量、安全。";
+const pmOutReason = (name) => name === "chase" ? "超期事项的逐级催办由工程主管、安全主管跟进；升级到你的事项在智能管理台的待办里。"
+  : "施工日志与周确认由工程主管跟进；智能管理台可以看进度、质量、安全。";
+
+// 报表（RJ 10-09）：日报（施工日志）、周报、月报合在“工笔文书 · 报表”一页，上方切换。各分页沿用原地址，书签与通知里的链接照常打开：
+// 日报 #/logs；技术员的周报就是周进度确认 #/week（#/capture）；其他岗位的周报 / 月报 #/rpt?seg=week|month，旧的 #/reports?kind=week|month 也打开这里。
+// 项目经理不看日志（AGENTS.md），领导、安全主管不审日志：这三个岗位只有周报、月报。
+function rptSegs(role) {
+  const out = [];
+  if (role === "tech" || role === "eng_sup") out.push({ k: "day", label: "日报", route: "logs", params: {} });
+  out.push(role === "tech" ? { k: "week", label: "周报", route: "week", params: {} } : { k: "week", label: "周报", route: "rpt", params: { seg: "week" } });
+  if (role !== "tech") out.push({ k: "month", label: "月报", route: "rpt", params: { seg: "month" } });
+  return out;
+}
+function isRptRoute(role, r) {
+  return r.name === "rpt" || r.name === "logs" || (role === "tech" && (r.name === "week" || r.name === "capture")) || (r.name === "reports" && RPT_KINDS.includes(r.params.kind));
+}
+const ReportHub = {
+  components: { LogList, TechLog, Reports },
+  template: `<div class="rpt-hub"><div class="seg rpt-seg" role="tablist" aria-label="报表类型" v-if="segs.length > 1">
+      <button v-for="s in segs" :key="s.k" role="tab" :aria-selected="s.k === seg ? 'true' : 'false'" :class="{on: s.k === seg}" @click="go(s.route, s.params)">{{ s.label }}</button></div>
+    <log-list v-if="seg === 'day'"></log-list><tech-log v-else-if="seg === 'week' && tech"></tech-log><reports v-else :fixed="seg" :key="seg"></reports></div>`,
+  computed: {
+    tech() { return roleOf() === "tech"; },
+    segs() { return rptSegs(roleOf()); },
+    seg() {
+      const r = store.route, ks = this.segs.map((s) => s.k);
+      const want = r.name === "logs" ? "day" : r.name === "week" || r.name === "capture" ? "week" : r.name === "reports" ? r.params.kind : r.params.seg;
+      return ks.includes(want) ? want : ks[0];
+    },
+  },
+  methods: { go },
+};
 
 const Root = {
   components: { ExtSlot, WatermarkCamera, WatermarkSheet, CircleFeed, AskBar, Login, LogEditor, TechHome, TechLog, TaskList, FindingDetail, LogList, Workbench, QualityHub, SafetyHub, ProgressHub,
-    AlertDetail, OutputPage, Reports, ReportView, AgentsHub, Settings, Notices, Cockpit, TodayLog, SafeHome, LedgerPage, EngHome, SafetyDash, SysHome, UsersPage, AuditPage },
+    AlertDetail, OutputPage, Reports, ReportView, AgentsHub, Settings, Notices, Cockpit, TodayLog, ReportHub, SafeHome, LedgerPage, EngHome, SafetyDash, SysHome, UsersPage, AuditPage },
   template: `<div>
   <login v-if="!store.me && store.route.name === 'login'"></login>
   <div v-else-if="store.me" class="shell" :data-role="store.me.user.role">
@@ -89,6 +119,7 @@ const Root = {
         <users-page v-else-if="r.name === 'users'"></users-page>
         <audit-page v-else-if="r.name === 'audit'"></audit-page>
         <tech-home v-else-if="r.name === 'home' || r.name === 'snap'"></tech-home>
+        <report-hub v-else-if="r.name === 'rpt' || isRpt"></report-hub>
         <tech-log v-else-if="r.name === 'capture' || r.name === 'week'"></tech-log>
         <task-list v-else-if="r.name === 'tasks'"></task-list>
         <today-log v-else-if="r.name === 'manual'" mode="manual"></today-log>
@@ -145,6 +176,7 @@ const Root = {
     sheetName() { return this.sheetLines.length ? "全部功能" : "我的"; },
     routeKey() { return store.route.name + JSON.stringify(store.route.params) + (PAGE.n ? "#" + PAGE.n : ""); },   // PAGE.n：出错后“重试”重新打开本页
     outOfScope() { return pmOutOfScope(this.role, this.r.name); },
+    isRpt() { return isRptRoute(this.role, this.r); },
     outReason() { return pmOutReason(this.r.name); },
     homeRoute() { return homeOf(); },
     logView() { return isTech() ? "tech-log" : "log-editor"; },
@@ -188,6 +220,7 @@ const Root = {
   app.component("template-editor", TemplateEditor);
   app.component("ic", Ic);
   app.component("page-head", PageHead);
+  app.component("help-tip", HelpTip);
   app.component("empty-state", EmptyState);
   app.component("ai-note", AiNote);
   app.component("sim-badge", SimBadge);

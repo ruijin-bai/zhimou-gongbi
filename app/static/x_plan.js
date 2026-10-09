@@ -13,7 +13,7 @@ const PlanCheckPage = {
   <load-state class="mb" v-if="err || !h" :loading="!h" :error="err" @retry="load"></load-state>
   <empty-state v-else-if="h.none" reason="还没有导入 P6 计划。导入 XER 后，这里会体检计划逻辑、约束、浮时和工效。" :action="can('progress_ops') ? {label: '去导入 P6 计划', route: 'progress?tab=plan'} : null"></empty-state>
   <template v-else>
-    <div class="card"><div class="pk-hd"><h2>计划体检</h2>
+    <div class="card"><div class="pk-hd"><h2>计划体检<help-tip text="逐项检查 P6 计划本身是否合理：逻辑关系是否完整、约束和浮时是否异常、工效是否可信。每行的“数量 / 总数（百分比）”是有问题的作业占全部作业的比例，比例越高越该先整理计划。"></help-tip></h2>
         <span class="chip red" v-if="h.summary.bad">未通过 {{ h.summary.bad }}</span><span class="chip orange" v-if="h.summary.warn">需关注 {{ h.summary.warn }}</span><span class="chip green">通过 {{ h.summary.ok }}</span>
         <span class="grow"></span><span class="tiny muted">{{ h.file }} · 数据日期 {{ h.data_date }} · {{ h.activities }} 项作业 / {{ h.relations }} 条关系</span></div>
       <div class="banner info mt" v-if="!h.has_ext">这一期是旧版导入，没有日历、约束和工效数据；用 XER 重新导入后，约束、工效类检查才完整。</div>
@@ -24,14 +24,14 @@ const PlanCheckPage = {
         <div v-for="c in h.checks" :key="c.key" :class="['pk-c', 'lv-' + c.level, {open: open[c.key]}]">
           <div class="pk-row" role="button" tabindex="0" @click="toggle(c)" @keyup.enter="toggle(c)">
             <span :class="['chip', lv(c)[1]]">{{ lv(c)[0] }}</span><b>{{ c.title }}</b>
-            <span class="pk-n">{{ c.count }}<small v-if="c.total"> / {{ c.total }}（{{ fmtN(c.share) }}%）</small></span>
+            <span class="pk-n" :title="c.total ? '有问题的作业 ' + c.count + ' 项，占全部 ' + c.total + ' 项的 ' + fmtN(c.share) + '%' : null">{{ c.count }}<small v-if="c.total"> / {{ c.total }}（{{ fmtN(c.share) }}%）</small></span>
             <span class="grow"></span><span class="tiny muted pk-rule">{{ c.rule }}</span><ic n="chevron-down" :class="['pk-chev', {rot: open[c.key]}]" v-if="c.count"></ic></div>
           <div class="pk-body" v-if="open[c.key] && c.count"><div class="small muted">{{ c.why }}</div>
             <div class="readrow" v-for="s in c.sample" :key="s.code + (s.note || '')"><b>{{ s.code }}</b> {{ s.name }} <span class="tiny muted" v-if="s.note">{{ s.note }}</span></div>
             <div class="tiny muted" v-if="c.count > c.sample.length">另有 {{ c.count - c.sample.length }} 项，可在“P6 计划”页按代码搜索。</div></div></div></div>
       <div class="tiny muted mt">{{ h.method }}</div></div>
 
-    <div class="card mt"><h2>两期对比<span class="tiny muted pk-sub" v-if="cmp && cmp.previous">{{ cmp.previous.data_date }} → {{ cmp.current.data_date }}</span></h2>
+    <div class="card mt"><h2>两期对比<help-tip text="把这一期 P6 更新和上一期逐项对比：完工日、节点日期、开工完工数量、关键作业和作业增减各变了多少。“+N 天”表示比上一期推迟，“−N 天”表示提前。"></help-tip><span class="tiny muted pk-sub" v-if="cmp && cmp.previous">{{ cmp.previous.data_date }} → {{ cmp.current.data_date }}</span></h2>
       <load-state compact v-if="!cmp" :loading="true"></load-state>
       <div class="muted small" v-else-if="cmp.none">{{ cmp.reason || '没有可对比的上一期。' }}</div>
       <template v-else>
@@ -54,7 +54,7 @@ const PlanCheckPage = {
           <span class="muted" v-if="cmp.finished.length">　本期完工：</span><span v-for="s in cmp.finished.slice(0, 6)" :key="'f' + s.code" class="pk-tag">{{ s.code }} {{ s.name }}</span></div>
         <div class="tiny muted mt">{{ cmp.note }}</div></template></div>
 
-    <div class="card mt"><h2>计划工效对实测工效<span class="tiny muted pk-sub" v-if="pr && pr.previous">{{ pr.previous.data_date }} → {{ pr.current.data_date }}</span></h2>
+    <div class="card mt"><h2>计划工效对实测工效<help-tip text="系数＝计划工效 ÷ 实测工效。×1.00 表示和计划一样快；×1.25 表示实际比计划慢，同样的量要多用约 25% 的时间（橙色）；小于 1 表示比计划快（绿色）。"></help-tip><span class="tiny muted pk-sub" v-if="pr && pr.previous">{{ pr.previous.data_date }} → {{ pr.current.data_date }}</span></h2>
       <load-state compact v-if="!pr" :loading="true"></load-state>
       <div class="muted small" v-else-if="pr.none">{{ pr.reason }}</div>
       <template v-else>
@@ -108,4 +108,4 @@ function pkMonths(ms) {
 }
 
 EXT.route("planck", PlanCheckPage);
-EXT.nav(["manager", "eng_sup"], { k: "planck", route: "planck", label: "计划体检", short: "体检", icon: "clipboard", line: "prog", after: "alerts" });
+EXT.nav(["manager", "eng_sup"], { k: "planck", route: "planck", label: "计划体检", short: "体检", icon: "clipboard", line: "prog", after: "plan" });   // 进度第二个：计划 → 体检 → 预警（RJ 10-09）

@@ -29,7 +29,7 @@
       <div class="tiny muted mb">{{ v.part }}<template v-if="v.activity_code"> · {{ v.activity_code }} {{ v.activity_name }}</template> · {{ v.template.name }} · 编制 {{ v.created_by }}
         <template v-if="!v.can.edit"> · 验收日期 {{ v.inspection_date }}</template></div>
       <div class="row wrap mb" v-if="v.can.edit"><label class="small">验收日期 <input type="date" class="in cc-date" v-model="date" @change="saveDate"></label>
-        <span class="tiny muted">引用既有照片限验收日期前后 1 天</span></div>
+        <help-tip text="引用既有照片限验收日期前后 1 天"></help-tip></div>
       <div class="banner info">{{ v.notice }}</div>
 
       <div :class="['cc-check', v.check.complete ? 'ok' : 'bad']">
@@ -63,8 +63,7 @@
             <div class="row wrap" v-if="v.can.edit"><button class="btn" :disabled="busy" @click="shoot('')"><ic n="camera"></ic>拍照</button><button class="btn" :disabled="busy" @click="pick('')"><ic n="image"></ic>选已有</button>
               <button class="btn" v-if="hasSuggest" :disabled="busy" @click="acceptAi">采用全部 AI 归类建议</button></div></div></div></div>
 
-      <div class="card mb" v-if="v.can.analyze || v.narration || v.ai.analyzed"><div class="row between wrap"><h2>② 口述与智能体整理</h2><span class="chip blue" v-if="v.ai.analyzed">已整理 {{ fmtDT(v.ai.analyzed_at) }}<template v-if="v.ai.mock"> · 离线模拟识别</template></span></div>
-        <div class="small muted mb">口述数值列为候选，点“采用”后写入；仅记录画面可见内容，不推测尺寸。</div>
+      <div class="card mb" v-if="v.can.analyze || v.narration || v.ai.analyzed"><div class="row between wrap"><h2>② 口述与智能体整理<help-tip text="口述数值列为候选，点“采用”后写入；仅记录画面可见内容，不推测尺寸。"></help-tip></h2><span class="chip blue" v-if="v.ai.analyzed">已整理 {{ fmtDT(v.ai.analyzed_at) }}<template v-if="v.ai.mock"> · 离线模拟识别</template></span></div>
         <div v-if="v.can.edit"><textarea class="in" rows="3" v-model="narr" maxlength="1500" @input="narrDirty = true" placeholder="口述部位与实测数值（可语音）"></textarea>
           <div class="row wrap mt"><voice-button @text="t => { narr = (narr ? narr + '，' : '') + t; narrDirty = true; }"></voice-button>
             <button class="btn ai" :disabled="busy || (!v.photos.length && !narr.trim())" @click="analyze"><template v-if="busy === 'ai'">整理中</template><template v-else><ic n="file"></ic>智能体整理</template></button></div></div>

@@ -143,6 +143,8 @@ const probe = (r, name, params, c) => { const p = o.navMatch(r, name, params || 
 out.match = { techLog: probe('tech', 'log'), engLog: probe('eng_sup', 'log'), pmLog: probe('manager', 'log'), techFinding: probe('tech', 'finding'), subFinding: probe('sub_safety', 'finding'),
   pmFindingQ: probe('manager', 'finding', {}, { findingAgent: 'quality' }), pmFindingS: probe('manager', 'finding'), alert: probe('manager', 'alert'), report: probe('manager', 'report'),
   claims: probe('manager', 'claims'), ask: probe('manager', 'agents', { tab: 'ask' }), agents: probe('manager', 'agents', {}), snap: probe('tech', 'snap'), capture: probe('tech', 'capture'),
+  techLogs: probe('tech', 'logs'), techWeek: probe('tech', 'week'), oldWeekly: probe('manager', 'reports', { kind: 'week' }), oldMonthly: probe('eng_sup', 'reports', { kind: 'month' }),
+  docs: probe('eng_sup', 'reports', { kind: 'notice_of_claim' }), rptSeg: probe('leader', 'rpt', { seg: 'month' }), progressNoTab: probe('manager', 'progress', {}),
   hiddenKept: o.buildNav('eng_sup', { gate: false }, 'gate').top.flatMap(l => l.pages.map(p => p.k)).includes('gate') };
 process.stdout.write(JSON.stringify(out));
 """
@@ -165,15 +167,16 @@ def nav():
 # 各岗位导航（按业务线顺序的页面 k）。导航编排 10-08（用户同意，docs/导航编排方案_2026-10-08.md）：
 # 工作台 → 现场 → 进度 → 工笔文书 → 资料台账 → 智能体 六组，同一组各岗位同名；“更多功能”取消，催办记录归智能体；
 # 技术员的整改与质控和首页“我的待办”重复、开工条件不给一线；问工笔/个人设置不进导航；项目总览只作领导首页
+# 10-09 RJ：现场圈排现场第一个；日志移出现场，与周报、月报合成“工笔文书 · 报表”（rpt）；进度按 计划 → 体检 → 预警 → 开工条件 → 预测 → 产值
 EXPECT = {
-    "tech": ["home", "logs", "week", "circle", "conceal", "tickets", "notices"],   # 技术员是分包岗位，不进“工笔文书”线（RJ 10-09），项目部来函在首页待办里签收
-    "sub_safety": ["shome", "ledger", "qrcodes", "circle", "letters", "notices"],
-    "eng_sup": ["eng", "logs", "safety", "quality", "circle", "progress", "alerts", "plan", "gate", "output", "reports", "letters", "meetings",
+    "tech": ["home", "rpt", "circle", "conceal", "tickets", "notices"],   # 技术员的报表在“随手记”组，不进工笔文书；项目部来函在首页待办里签收（RJ 10-09）
+    "sub_safety": ["shome", "circle", "ledger", "qrcodes", "letters", "notices"],
+    "eng_sup": ["eng", "circle", "safety", "quality", "plan", "alerts", "gate", "progress", "output", "rpt", "reports", "letters", "meetings",
                 "conceal", "tickets", "sites", "agents", "metrics", "chase", "notices"],
-    "safety_sup": ["sdash", "safety", "qrcodes", "circle", "reports", "letters", "notices"],   # reports＝工笔文书（安全类工作联系单、致分包函，10-08）
+    "safety_sup": ["sdash", "circle", "safety", "qrcodes", "rpt", "reports", "letters", "notices"],   # reports＝文书（安全类工作联系单、致分包函，10-08）
     # 项目经理只看进度、质量、安全：产值、应用成效、P6 计划、开工条件、验收、材料、档案、催办、致分包文书列表都不给（见 test_pm_scope.py）
-    "manager": ["work", "safety", "quality", "circle", "progress", "alerts", "reports", "meetings", "agents", "notices"],
-    "leader": ["cockpit", "progress", "alerts", "output", "reports", "notices"],
+    "manager": ["work", "circle", "safety", "quality", "alerts", "progress", "rpt", "reports", "meetings", "agents", "notices"],
+    "leader": ["cockpit", "alerts", "progress", "output", "rpt", "reports", "notices"],
     "admin": ["sysh", "aimgr", "audit", "agents", "metrics", "users", "settings", "notices"],
 }
 
@@ -251,11 +254,29 @@ def test_nav_feature_switches_hide_entries_only(nav):
 
 def test_nav_detail_pages_highlight_their_line(nav):
     m = nav["match"]
-    assert (m["techLog"], m["engLog"], m["pmLog"]) == ("logs", "logs", "quality")
+    assert (m["techLog"], m["engLog"], m["pmLog"]) == ("rpt", "rpt", "quality")          # 日志详情归“报表”；项目经理不看日志，归质量
     assert (m["techFinding"], m["subFinding"], m["pmFindingQ"], m["pmFindingS"]) == ("home", "ledger", "quality", "safety")   # 技术员的隐患详情归首页待办
-    assert (m["alert"], m["report"], m["agents"], m["snap"], m["capture"]) == ("alerts", "reports", "agents", "home", "week")   # 预警详情高亮“预警”页签；进度的 预测/预警/P6 计划 是同一路由下的页签页
+    assert (m["alert"], m["report"], m["agents"], m["snap"], m["capture"]) == ("alerts", "rpt", "agents", "home", "rpt")   # 预警详情高亮“预警”页签；进度的 预测/预警/P6 计划 是同一路由下的页签页
+    # 报表的各分页沿用原地址：#/logs、#/week 与旧的 #/reports?kind=week|month 都高亮“报表”；其余文书仍是“文书”；进度页不带 tab 仍是预测与赶工
+    assert (m["techLogs"], m["techWeek"], m["oldWeekly"], m["oldMonthly"], m["rptSeg"]) == ("rpt",) * 5
+    assert m["docs"] == "reports" and m["progressNoTab"] == "progress"
     assert m["claims"] is None       # 项目经理导航里没有档案：直达时页面照常打开，只是不高亮任何页签
     assert m["ask"] == "agents"      # 问工笔不单独进导航；从智能体卡片点进的提问页归属“智能体”，高亮它
+
+
+def test_nav_order_after_rj_1009(nav):
+    """10-09 RJ：首页组叫“智能管理台”；现场圈是现场第一个；进度按 计划 → 预警 → 开工条件 → 预测 → 产值（计划体检由 x_plan.js 挂在计划之后）。"""
+    for role in ("tech", "sub_safety", "manager", "eng_sup", "safety_sup"):
+        site = next(x for x in nav["roles"][role]["top"] if x["k"] == "site")
+        assert site["pages"][0] == "circle", role
+    prog = next(x for x in nav["roles"]["eng_sup"]["top"] if x["k"] == "prog")
+    assert prog["pages"] == ["progress?tab=plan", "progress?tab=alerts", "gate", "progress?tab=forecast", "output"]
+    assert next(x for x in nav["lines"] if x["k"] == "desk")["name"] == "智能管理台"
+    tech = {x["k"]: x["pages"] for x in nav["roles"]["tech"]["top"]}
+    assert tech["desk"] == ["home", "rpt"] and "rpt" not in tech.get("rep", [])     # 技术员不用工笔文书：报表在“随手记”组
+    plan = (STATIC / "x_plan.js").read_text(encoding="utf-8")
+    assert 'k: "planck"' in plan and 'after: "plan"' in plan
+    assert 'label: "分包履约画像"' in (STATIC / "x_subprofile.js").read_text(encoding="utf-8")
 
 
 def test_nav_pm_has_no_log_review_or_fill_entry(nav):
@@ -264,4 +285,5 @@ def test_nav_pm_has_no_log_review_or_fill_entry(nav):
     assert not {"logs", "week", "capture", "manual", "tasks", "output"} & routes          # 项目经理导航里没有日志审核/填报入口，也没有产值
     assert all("日志" not in x["sub"] and "填报" not in x["sub"] for x in pm["top"])
     eng = nav["roles"]["eng_sup"]
-    assert "logs" in {p for x in eng["top"] for p in x["pages"]}                # 日志在工程主管的现场记录线下
+    assert "rpt" in {p for x in eng["top"] for p in x["pages"]}                 # 日志（日报）在工程主管的“工笔文书 · 报表”里
+    assert not {"logs", "week"} & {p for x in eng["top"] if x["k"] == "site" for p in x["pages"]}   # 现场线下不再有日志（RJ 10-09）

@@ -63,7 +63,7 @@ const SafeHome = {
 // ---------------------------------------------------------------------------- 工程主管（港湾）
 const EngHome = {
   components: { PairBars, TodoHome },
-  template: `<div><todo-home home="eng" title="工程主管 · 智能工作台"></todo-home>
+  template: `<div><todo-home home="eng" title="工程主管 · 智能管理台"></todo-home>
   <load-state class="mt2" compact v-if="err" :error="err" @retry="load"></load-state>
   <div v-if="e && p"><div class="sec-title mt2"><h2>更多信息</h2><span class="tiny muted">待办之外的概况：分包单位、人机投入、阻碍进度的问题、清单映射</span></div>
   <div class="grid g2 stack mt">
@@ -96,7 +96,7 @@ const EngHome = {
 // ---------------------------------------------------------------------------- 安全主管（港湾）
 const SafetyDash = {
   components: { PairBars, HBars, TodoHome },
-  template: `<div><todo-home home="sdash" title="安全主管 · 智能工作台"><template #actions><button class="btn" v-if="can('site_safety')" :disabled="scanning" @click="rescan">{{ scanning ? '识别中' : '重新识别' }}</button></template></todo-home>
+  template: `<div><todo-home home="sdash" title="安全主管 · 智能管理台"><template #actions><button class="btn" v-if="can('site_safety')" :disabled="scanning" @click="rescan">{{ scanning ? '识别中' : '重新识别' }}</button></template></todo-home>
   <load-state class="mt2" compact v-if="err" :error="err" @retry="load"></load-state>
   <div v-if="d">
   <div class="tiny muted mt2">近30天闭环率 {{ k.close_rate_30d === null ? '—' : pct(k.close_rate_30d) }} · 平均闭环 {{ k.avg_close_days === null ? '—' : k.avg_close_days + ' 天' }} · 近7天新增 {{ k.new_7d }} / 闭环 {{ k.resolved_7d }} · 未闭环 {{ k.open }}（高风险 {{ k.high }}）</div>
