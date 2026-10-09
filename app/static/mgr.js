@@ -211,7 +211,7 @@ const OutputChart = {
       <div v-if="sums.rec !== null"><small>周记录合计（{{ shown.length }} 周）</small><b>{{ m(sums.rec) }}</b><span>{{ currency }}</span></div>
       <div v-if="sums.sys !== null"><small>系统统计合计 · 核定 {{ m(sums.appr) }} / 自报 {{ m(sums.self) }}</small><b class="sys">{{ m(sums.sys) }}</b><span>{{ currency }}</span></div>
       <div v-if="trend"><small>最近一周（{{ trend.week }}）比上一周</small><b :class="trend.d >= 0 ? 'up' : 'down'">{{ trend.d >= 0 ? '▲' : '▼' }} {{ Math.abs(trend.pct) }}%</b><span>{{ trend.src }}</span></div></div>
-    <div class="oc-legend"><span><i class="k rec"></i>周记录</span><span><i class="k appr"></i>系统统计 · 核定</span><span><i class="k self"></i>系统统计 · 自报</span><span v-if="hasPlan"><i class="k plan"></i>计划</span></div>
+    <div class="oc-legend"><span><i class="k rec"></i>周记录</span><span><i class="k appr"></i>系统统计 · 核定</span><span><i class="k self"></i>系统统计 · 自报</span><span v-if="hasPlan"><i class="k plan"></i>更新计划</span><span v-if="base.length"><i class="k base"></i>基准计划</span></div>
     <div class="oc-wrap" :style="{height: H + 'px'}" @mouseleave="hv = -1">
       <svg :width="w" :height="H" role="img" :aria-label="'近 ' + shown.length + ' 周产值'">
         <defs><linearGradient id="ocRec" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a86d8"/><stop offset="1" stop-color="#0d5ea8"/></linearGradient>
@@ -228,24 +228,27 @@ const OutputChart = {
           <circle v-else :cx="sx(i) + slot / 2" :cy="T + plotH" r="3" class="oc-none"><title>{{ it.week }} 无数据</title></circle>
           <text :x="sx(i) + slot / 2" :y="H - 8" text-anchor="middle" :class="['oc-x', i === shown.length - 1 ? 'now' : '']">{{ i === shown.length - 1 ? '本周' : it.week.slice(5) }}</text>
           <rect :x="sx(i)" :y="0" :width="slot" :height="H" fill="transparent" @mouseenter="hv = i" @click="hv = i"/></g>
+        <polyline v-if="base.length > 1" :points="base.map((p) => p.join(',')).join(' ')" class="oc-plan oc-base"/>
+        <circle v-for="(p, i) in base" :key="'b' + i" :cx="p[0]" :cy="p[1]" r="3" class="oc-pt oc-base"/>
         <polyline v-if="plan.length > 1" :points="plan.map((p) => p.join(',')).join(' ')" class="oc-plan"/>
         <circle v-for="(p, i) in plan" :key="'p' + i" :cx="p[0]" :cy="p[1]" r="3.5" class="oc-pt"/></svg>
       <div v-if="hv >= 0 && shown[hv]" class="bc-tip" :style="tip"><b>{{ shown[hv].week }} 这一周</b>
         <template v-if="shown[hv].has"><div v-if="shown[hv].rec !== null"><span>周记录</span>{{ m(shown[hv].rec) }} {{ currency }}</div>
           <div v-if="shown[hv].sys !== null"><span>系统统计</span>{{ m(shown[hv].sys) }} {{ currency }}</div>
           <div v-if="shown[hv].sys !== null"><span>　其中核定 / 自报</span>{{ m(shown[hv].appr || 0) }} / {{ m(shown[hv].self || 0) }}</div>
-          <div v-if="shown[hv].plan"><span>计划</span>{{ m(shown[hv].plan) }} {{ currency }}</div></template>
+          <div v-if="shown[hv].plan"><span>更新计划</span>{{ m(shown[hv].plan) }} {{ currency }}</div>
+          <div v-if="shown[hv].base"><span>基准计划</span>{{ m(shown[hv].base) }} {{ currency }}</div></template>
         <div v-else><span>无数据</span>—</div></div></div></div>`,
   data: () => ({ hv: -1, w: 700, H: 300, L: 56, R: 12, T: 26 }),
   computed: {
     rows() {
       return this.series.map((s) => {
         const rec = s.record_actual ?? null, sys = s.system ?? null, plan = s.planned ?? null;
-        return { week: s.week, rec, sys, appr: s.system_approved ?? (sys !== null && s.system_self === undefined ? sys : null), self: s.system_self || 0, plan, has: rec !== null || sys !== null };
+        return { week: s.week, rec, sys, base: s.baseline ?? null, appr: s.system_approved ?? (sys !== null && s.system_self === undefined ? sys : null), self: s.system_self || 0, plan, has: rec !== null || sys !== null };
       });
     },
     shown() {
-      const r = this.rows, first = r.findIndex((x) => x.has || x.plan);
+      const r = this.rows, first = r.findIndex((x) => x.has || x.plan || x.base);
       if (first < 0) return r.slice(-8);
       return r.slice(Math.max(0, Math.min(first - 1, r.length - 8)));
     },
@@ -253,13 +256,14 @@ const OutputChart = {
     slot() { return Math.max(24, (this.w - this.L - this.R) / Math.max(1, this.shown.length)); },
     bw() { return Math.max(6, Math.min(34, this.slot * 0.3)); },
     max() {
-      const m = Math.max(1, ...this.shown.map((x) => Math.max(x.rec || 0, x.sys || 0, x.plan || 0)));
+      const m = Math.max(1, ...this.shown.map((x) => Math.max(x.rec || 0, x.sys || 0, x.plan || 0, x.base || 0)));
       const raw = m * 1.12 / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / p;
       return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p * 4;
     },
     ticks() { return [0, 1, 2, 3, 4].map((k) => ({ v: this.max / 4 * k, y: this.y(this.max / 4 * k) })); },
     hasPlan() { return this.shown.some((x) => x.plan); },
     plan() { return this.shown.map((x, i) => (x.plan ? [this.sx(i) + this.slot / 2, this.y(x.plan)] : null)).filter(Boolean); },
+    base() { return this.shown.map((x, i) => (x.base ? [this.sx(i) + this.slot / 2, this.y(x.base)] : null)).filter(Boolean); },
     sums() {
       const s = (k) => { const v = this.shown.filter((x) => x[k] !== null && x.has); return v.length ? v.reduce((a, x) => a + (x[k] || 0), 0) : null; };
       const sys = s("sys");
@@ -296,17 +300,79 @@ const OutputChart = {
   },
 };
 
+// 产值完成情况（周报口径，2026-10-09）：指标与项目周报“产值完成情况”一致——上周基准/更新计划、完成、实际与计划差值，
+// 开累产值与完成百分比（产值口径：开累 ÷ 合同额；计划 = 累计基准计划 ÷ 合同额），本年度计划与完成，本周计划。
+// 数值全部来自 /api/output/overview 的 report 段；缺的显示“未录入”，不补零。
+const OutputReport = {
+  props: { r: { type: Object, required: true }, canEdit: Boolean },
+  emits: ["saved"],
+  template: `<div class="card orp">
+    <div class="row between"><h2>产值完成情况 <span class="tiny muted">周报口径</span></h2>
+      <button v-if="canEdit" class="btn ghost sm" @click="edit = !edit">{{ edit ? '收起' : '录入合同额 / 年度计划' }}</button></div>
+    <div class="orp-form" v-if="edit">
+      <label>合同额（{{ cur || '原币' }}）<input class="in" type="number" min="0" step="any" v-model="f.contract" placeholder="未录入"></label>
+      <label>{{ r.year.year }} 年度计划产值<input class="in" type="number" min="0" step="any" v-model="f.year" placeholder="未录入"></label>
+      <button class="btn primary sm" :disabled="busy" @click="save">保存</button>
+      <span class="tiny muted">每周基准 / 更新产值计划随周产值记录一起导入（列名：基准产值计划、更新产值计划）。</span></div>
+    <div class="orp-hd">上周 <b>{{ span(r.last_week) }}</b></div>
+    <div class="orp-tiles">
+      <div class="orp-t"><small>基准产值计划</small><b :class="{ na: lw.baseline == null }">{{ m(lw.baseline) }}</b></div>
+      <div class="orp-t"><small>更新产值计划</small><b :class="{ na: lw.planned == null }">{{ m(lw.planned) }}</b></div>
+      <div class="orp-t main"><small>完成产值<template v-if="lw.actual_src"> · {{ lw.actual_src }}</template></small><b :class="{ na: lw.actual == null }">{{ m(lw.actual) }}</b><slot name="split"></slot></div>
+      <div class="orp-t"><small>实际与计划差值</small><b :class="lw.diff == null ? 'na' : lw.diff < 0 ? 'down' : 'up'">{{ lw.diff == null ? '未录入' : signed(lw.diff) }}</b>
+        <em v-if="lw.diff != null && lw.planned">{{ lw.diff >= 0 ? '超出' : '低于' }}更新计划 {{ Math.abs(Math.round(lw.diff / lw.planned * 1000) / 10) }}%</em></div></div>
+    <div class="orp-bars" v-if="bars.length > 1">
+      <div v-for="b in bars" :key="b.k" class="orp-bar"><span>{{ b.label }}</span><div class="trk"><i :class="b.k" :style="{ width: b.w + '%' }"></i></div><b>{{ m(b.v) }}</b></div></div>
+    <div class="orp-grid">
+      <div class="orp-blk"><small>项目开累产值</small><div class="big"><b :class="{ na: cum.actual == null }">{{ m(cum.actual) }}</b><span v-if="cum.actual != null">{{ cur }}</span></div>
+        <div class="orp-prog" :title="'整体完成 ' + pc(cum.pct) + '，计划完成 ' + pc(cum.plan_pct)"><i class="fill" :style="{ width: clamp(cum.pct) + '%' }"></i><i class="mark" v-if="cum.plan_pct != null" :style="{ left: clamp(cum.plan_pct) + '%' }"></i></div>
+        <div class="orp-kv"><span>项目整体完成 <b :class="{ na: cum.pct == null }">{{ pc(cum.pct) }}</b></span><span>总体计划完成 <b :class="{ na: cum.plan_pct == null }">{{ pc(cum.plan_pct) }}</b></span>
+          <span>实际与计划进度差 <b :class="cum.gap == null ? 'na' : cum.gap < 0 ? 'down' : 'up'">{{ cum.gap == null ? '未录入' : (cum.gap > 0 ? '+' : '') + cum.gap + '%' }}</b></span></div>
+        <div class="tiny muted">合同额 {{ cum.contract == null ? '未录入' : m(cum.contract) + ' ' + cur }}<template v-if="cum.src"> · {{ cum.src }}</template></div></div>
+      <div class="orp-blk"><small>{{ r.year.year }} 年度已完成产值</small><div class="big"><b :class="{ na: r.year.actual == null }">{{ m(r.year.actual) }}</b><span v-if="r.year.actual != null">{{ cur }}</span></div>
+        <div class="orp-prog"><i class="fill yr" :style="{ width: clamp(r.year.pct) + '%' }"></i></div>
+        <div class="orp-kv"><span>本年度计划产值 <b :class="{ na: r.year.plan == null }">{{ m(r.year.plan) }}</b></span><span>年度完成率 <b :class="{ na: r.year.pct == null }">{{ pc(r.year.pct) }}</b></span></div></div>
+      <div class="orp-blk"><small>本周产值计划 · {{ span(r.this_week) }}</small>
+        <div class="orp-kv col"><span>本周基准产值计划 <b :class="{ na: r.this_week.baseline == null }">{{ m(r.this_week.baseline) }}</b></span>
+          <span>本周更新产值计划 <b :class="{ na: r.this_week.planned == null }">{{ m(r.this_week.planned) }}</b></span></div></div></div>
+    <div class="tiny muted mt">{{ r.note }}<template v-if="cur"> 金额单位：{{ cur }}。</template></div>
+    <div class="tiny orp-miss" v-if="r.missing.length">未录入（不补零）：{{ r.missing.join('、') }}</div>
+    <div class="tiny muted" v-if="r.source">计划来源：{{ r.source }}</div></div>`,
+  data: () => ({ edit: false, busy: false, f: { contract: "", year: "" } }),
+  computed: {
+    lw() { return this.r.last_week; },
+    cum() { return this.r.cumulative; },
+    cur() { return this.r.currency || ""; },
+    bars() {
+      const rows = [["base", "基准计划", this.lw.baseline], ["plan", "更新计划", this.lw.planned], ["act", "完成", this.lw.actual]].filter((x) => x[2] != null);
+      const max = Math.max(1, ...rows.map((x) => x[2]));
+      return rows.map(([k, label, v]) => ({ k, label, v, w: Math.max(1.5, v / max * 100) }));
+    },
+  },
+  watch: { edit(v) { if (v) this.f = { contract: this.cum.contract ?? "", year: this.r.year.plan ?? "" }; } },
+  methods: {
+    m(v) { return v === null || v === undefined ? "未录入" : money(v, "").replace(/\.0(?=[万亿])/, ""); },
+    signed(v) { return (v > 0 ? "+" : v < 0 ? "−" : "") + this.m(Math.abs(v)); },
+    pc(v) { return v === null || v === undefined ? "未录入" : v + "%"; },
+    clamp(v) { return v == null ? 0 : Math.max(0, Math.min(100, v)); },
+    span(w) { if (!w || !w.week) return "—"; const e = new Date(w.week + "T00:00:00Z"); e.setUTCDate(e.getUTCDate() + 6); return w.week.slice(5) + "～" + e.toISOString().slice(5, 10); },
+    async save() {
+      this.busy = true;
+      const n = (v) => (v === "" || v === null ? null : Number(v));
+      try { await PUT("/api/output/plan", { contract_amount: n(this.f.contract), year: this.r.year.year, year_plan: n(this.f.year) }); toast("已保存"); this.edit = false; this.$emit("saved"); }
+      catch (e) { toast(e.message, true); } finally { this.busy = false; }
+    },
+  },
+};
+
 // 产值
 const OutputPage = {
-  components: { BarChart, OutputChart },
+  components: { BarChart, OutputChart, OutputReport },
   template: `<div v-if="o"><page-head page="output"><template #actions>
     <button class="btn ai" v-if="can('output_ops')" :disabled="abusy" @click="analyze">{{ abusy ? '分析中' : 'AI 产值分析' }}</button></template></page-head>
   <empty-state class="mb" v-if="!o.maps_confirmed" :reason="mapReason" :action="mapAction"></empty-state>
-  <div class="grid g3">
-    <div class="kpi"><div class="v">{{ money(last.value, o.currency) }}</div><div class="l">上周产值（{{ last.src }}）</div>
-      <div class="tiny mt" v-if="last.src === '系统统计' && (last.self || last.approved)"><trust-split :self="last.self" :approved="last.approved" :self-ids="last.selfIds" :approved-ids="last.approvedIds" :fmt="(v) => money(v, '')"></trust-split></div></div>
-    <div class="kpi"><div class="v">{{ money(o.month_forecast.forecast, o.currency) }}</div><div class="l">月末预测 · {{ o.month_forecast.note }}</div></div>
-    <div class="kpi"><div class="v">{{ o.maps_confirmed }}</div><div class="l">已确认映射 · 待确认 {{ o.maps_suggested }}</div></div></div>
+  <output-report :r="o.report" :can-edit="can('output_ops')" @saved="load"><template #split>
+    <div class="tiny mt" v-if="last.src === '系统统计' && (last.self || last.approved)"><trust-split :self="last.self" :approved="last.approved" :self-ids="last.selfIds" :approved-ids="last.approvedIds" :fmt="(v) => money(v, '')"></trust-split></div></template></output-report>
   <div class="card mt oc-card"><div class="row between"><h2>每周产值（近 16 周内有数据的周）</h2><span class="tiny muted">优先取周记录，缺失时按日志工程量统计</span></div>
     <div class="tiny muted">按日志统计的产值分两层：<trust-tag kind="self"></trust-tag>分包提交、待港湾审核；<trust-tag kind="approved"></trust-tag>港湾已审核；合计为两者之和，被退回的不计入。</div>
     <output-chart :series="o.series" :currency="o.currency"></output-chart></div>
@@ -319,7 +385,7 @@ const OutputPage = {
       <label class="btn">导入周产值记录<input type="file" accept=".xlsx" hidden @change="imp('records', $event)"></label>
       <button class="btn ai" :disabled="mbusy" @click="suggest">{{ mbusy ? '匹配中' : 'AI 匹配清单' }}</button>
       <button class="btn primary" v-if="suggested.length" @click="setMap(suggested.map(m => m.id), 'confirmed')">全部确认 {{ suggested.length }} 条</button></div>
-    <div class="tiny muted mt">内部产值统计（非计量认证）：产值 = 工程量 × 映射系数 × 单价，不是业主计量或结算金额。清单 {{ o.boq_items }} 项。</div>
+    <div class="tiny muted mt">内部产值统计（非计量认证）：产值 = 工程量 × 映射系数 × 单价，不是业主计量或结算金额。清单 {{ o.boq_items }} 项，已确认映射 {{ o.maps_confirmed }} 条、待确认 {{ o.maps_suggested }} 条。</div>
     <div class="scroll-x mt" v-if="maps.length"><table class="t"><thead><tr><th>P6 作业</th><th>清单子目</th><th>单位</th><th class="right">单价</th><th>AI 理由</th><th>状态</th><th></th></tr></thead>
       <tbody><tr v-for="m in maps" :key="m.id"><td><b>{{ m.activity_code }}</b> {{ m.activity_name }}</td><td>{{ m.boq_code }} {{ m.boq_name }}</td><td>{{ m.unit }}</td>
         <td class="right">{{ fmtN(m.unit_price, 2) }}</td><td class="tiny muted">{{ m.reason }}</td>

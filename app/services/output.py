@@ -25,7 +25,8 @@ _BOQ_ALIASES = {
 _REC_ALIASES = {
     "start": ("开始", "周起", "起始日期", "开始日期", "start", "week start", "from"),
     "end": ("结束", "周止", "截止日期", "结束日期", "end", "week end", "to"),
-    "planned": ("计划", "计划产值", "planned", "plan"),
+    "planned": ("计划", "计划产值", "更新计划", "更新产值计划", "planned", "plan"),
+    "baseline": ("基准计划", "基准产值计划", "baseline"),
     "actual": ("实际", "实际产值", "完成产值", "产值", "actual", "value"),
     "currency": ("币种", "currency"),
 }
@@ -80,10 +81,11 @@ def import_boq(conn, project_id: int, user_id: int, raw: bytes) -> dict:
 
 
 def import_records(conn, project_id: int, user_id: int, raw: bytes, source: str = "record") -> dict:
-    """导入周/月产值记录（计划与实际）。真实记录 source=record；仿真生成 source=sim。"""
+    """导入周/月产值记录（计划与实际）。真实记录 source=record；仿真生成 source=sim。
+    计划分两列（与项目周报一致）：“基准产值计划”→ baseline，“更新产值计划/计划产值”→ planned；缺列即为空，不补零。"""
     from .p6 import _d
     rows, m = _sheet_rows(raw, _REC_ALIASES)
-    if "start" not in m or ("actual" not in m and "planned" not in m):
+    if "start" not in m or not {"actual", "planned", "baseline"} & set(m):
         raise ValueError("产值记录需包含开始日期及实际/计划产值列")
     n = 0
     with tx(conn):
@@ -93,10 +95,14 @@ def import_records(conn, project_id: int, user_id: int, raw: bytes, source: str 
             if not s:
                 continue
             e = _d(g("end")) or (date.fromisoformat(s) + timedelta(days=6)).isoformat()
-            conn.execute("""INSERT INTO output_records (project_id, period_start, period_end, planned, actual, currency, source) VALUES (?,?,?,?,?,?,?)
-                            ON CONFLICT(project_id, period_start, source) DO UPDATE SET period_end=excluded.period_end, planned=excluded.planned,
-                            actual=excluded.actual, currency=excluded.currency""",
-                         (project_id, s, e, _num(g("planned")), _num(g("actual")), str(g("currency") or ""), source))
+            # 只更新本次文件里有的列：单独导入一份计划表不会把已有实际值清空
+            vals = {k: _num(g(k)) for k in ("planned", "actual", "baseline") if k in m}
+            sets = ", ".join(f"{k}=excluded.{k}" for k in vals)
+            conn.execute(f"""INSERT INTO output_records (project_id, period_start, period_end, {", ".join(vals)}, currency, source)
+                             VALUES (?,?,?,{",".join("?" for _ in vals)},?,?)
+                             ON CONFLICT(project_id, period_start, source) DO UPDATE SET period_end=excluded.period_end, {sets},
+                             currency=CASE WHEN excluded.currency<>'' THEN excluded.currency ELSE output_records.currency END""",
+                         (project_id, s, e, *vals.values(), str(g("currency") or ""), source))
             n += 1
         audit(conn, user_id, "output.records", f"project:{project_id}", f"{n} rows {source}")
     return {"rows": n}
@@ -246,7 +252,7 @@ def weekly_series(conn, project_id: int, weeks: int = 16, end: date | None = Non
         c = compute(conn, project_id, s.isoformat(), e.isoformat())
         rec = recs.get(s.isoformat())
         out.append({"week": s.isoformat(), "system": c["total"] or None, "record_actual": rec["actual"] if rec else None,
-                    "planned": rec["planned"] if rec else None, "source": rec["source"] if rec else None,
+                    "planned": rec["planned"] if rec else None, "baseline": rec["baseline"] if rec else None, "source": rec["source"] if rec else None,
                     # 系统统计的自报/核定拆分（自报+核定=system）与来源日志；无统计时为 None（不补零）
                     "system_self": c["self_total"] if c["total"] else None, "system_approved": c["approved_total"] if c["total"] else None,
                     "log_ids_self": c["log_ids_self"], "log_ids_approved": c["log_ids_approved"]})
@@ -405,4 +411,101 @@ def overview(conn, project_id: int) -> dict:
     cur_rec = [w for w in series if w["record_actual"] is not None]
     return {"series": series, "month_forecast": month_forecast(series), "boq_items": boq["n"], "currency": boq["cur"] or "",
             "maps_confirmed": mp["c"] or 0, "maps_suggested": mp["s"] or 0,
-            "analysis": loads(latest["value_json"]) if latest else None, "has_records": bool(cur_rec)}
+            "analysis": loads(latest["value_json"]) if latest else None, "has_records": bool(cur_rec),
+            "report": report_kpis(conn, project_id, series)}
+
+
+# ----------------------------------------------------------------------------- 周报指标（与项目周报“产值完成情况”同一套口径）
+
+def plan_config(conn, project_id: int) -> dict:
+    """项目级产值计划参数：合同额、年度计划产值（存 projects.config_json 的 output_plan 段，缺即为空，不补零）。"""
+    p = one(conn, "SELECT config_json FROM projects WHERE id=?", (project_id,))
+    raw = (loads(p["config_json"], {}) if p else {}).get("output_plan") or {}
+    years = {str(k): _num(v) for k, v in (raw.get("year_plan") or {}).items() if _num(v) is not None}
+    return {"contract_amount": _num(raw.get("contract_amount")), "year_plan": years, "source": str(raw.get("source") or "")}
+
+
+def save_plan_config(conn, project_id: int, user_id: int, contract_amount=None, year: str | None = None, year_plan=None, source: str = "") -> dict:
+    """工程主管录入合同额/年度计划产值；传空值即清空该项（显示“未录入”）。"""
+    p = one(conn, "SELECT config_json FROM projects WHERE id=?", (project_id,))
+    cfg = loads(p["config_json"], {}) if p else {}
+    plan = dict(cfg.get("output_plan") or {})
+    ca = _num(contract_amount)
+    if ca is not None and ca <= 0:
+        raise ValueError("合同额须大于 0")
+    plan["contract_amount"] = ca
+    if year:
+        if not re.fullmatch(r"20\d\d", str(year)):
+            raise ValueError("年份格式不对")
+        yp = _num(year_plan)
+        if yp is not None and yp < 0:
+            raise ValueError("年度计划产值不能为负")
+        years = dict(plan.get("year_plan") or {})
+        years[str(year)] = yp
+        plan["year_plan"] = {k: v for k, v in years.items() if v is not None}
+    if source:
+        plan["source"] = source[:200]
+    cfg["output_plan"] = plan
+    with tx(conn):
+        conn.execute("UPDATE projects SET config_json=? WHERE id=?", (dumps(cfg), project_id))
+        audit(conn, user_id, "output.plan", f"project:{project_id}", dumps(plan))
+    return plan_config(conn, project_id)
+
+
+def _pct(a, b):
+    return round(a / b * 100, 2) if a is not None and b else None
+
+
+def report_kpis(conn, project_id: int, series: list[dict] | None = None, today: date | None = None) -> dict:
+    """按项目周报“产值完成情况”的指标给出一组数：上周（基准计划/更新计划/完成/实际与计划差值）、本周计划、
+    开累产值与完成百分比、本年度计划与完成。完成值优先取周产值记录，缺失时取系统统计（与周图同一取法）。
+    百分比按产值口径：开累产值 ÷ 合同额；计划完成百分比 = 累计基准计划 ÷ 合同额，只有每周都有基准计划时才算。
+    任何一项缺数据就为 None 并列进 missing（前端显示“未录入”），不补零、不估算。"""
+    today = today or date.today()
+    series = series if series is not None else weekly_series(conn, project_id, 16, today)
+    cur = _currency(conn, project_id)
+    plan = plan_config(conn, project_id)
+    val = lambda w: w["record_actual"] if w["record_actual"] is not None else w["system"]  # noqa: E731
+    lw, tw = (series[-2] if len(series) >= 2 else {}), (series[-1] if series else {})
+    last_end = (date.fromisoformat(lw["week"]) + timedelta(days=6)).isoformat() if lw else today.isoformat()
+    actual = val(lw) if lw else None
+    last = {"week": lw.get("week"), "end": last_end if lw else None, "baseline": lw.get("baseline"), "planned": lw.get("planned"), "actual": actual,
+            "actual_src": ("周记录" if lw.get("record_actual") is not None else "系统统计") if actual is not None else None,
+            "diff": round(actual - lw["planned"], 2) if actual is not None and lw.get("planned") is not None else None}
+    this = {"week": tw.get("week"), "baseline": tw.get("baseline"), "planned": tw.get("planned")}
+    # 开累与本年：周产值记录逐周累计；没有任何记录时按日志统计（两者不混加）
+    by_week: dict[str, dict] = {}
+    for r in all_(conn, """SELECT period_start, period_end, actual, baseline, source FROM output_records WHERE project_id=? AND period_end<=?
+                           ORDER BY period_start, source<>'record'""", (project_id, last_end)):
+        by_week.setdefault(r["period_start"], r)   # 同一周有多个来源时取真实记录（record）
+    with_actual = [r for r in by_week.values() if r["actual"] is not None]
+    year = str(date.fromisoformat(last_end).year)
+    if with_actual:
+        cum = round(sum(r["actual"] for r in with_actual), 2)
+        ytd = round(sum(r["actual"] for r in with_actual if r["period_end"][:4] == year), 2)
+        cum_src = "周产值记录累计"
+    else:
+        c_all = compute(conn, project_id, "1900-01-01", last_end)["total"]
+        c_ytd = compute(conn, project_id, f"{year}-01-01", last_end)["total"]
+        cum, ytd = (c_all or None), (c_ytd or None)
+        cum_src = "按日志统计累计" if cum else None
+    contract = plan["contract_amount"]
+    base_cum = None
+    if with_actual and all(r["baseline"] is not None for r in with_actual):
+        base_cum = round(sum(r["baseline"] for r in with_actual), 2)
+    pct, plan_pct = _pct(cum, contract), _pct(base_cum, contract)
+    year_plan = plan["year_plan"].get(year)
+    out = {
+        "currency": cur, "last_week": last, "this_week": this,
+        "cumulative": {"actual": cum, "src": cum_src, "contract": contract, "pct": pct, "baseline_cum": base_cum, "plan_pct": plan_pct,
+                       "gap": round(pct - plan_pct, 2) if pct is not None and plan_pct is not None else None},
+        "year": {"year": year, "plan": year_plan, "actual": ytd, "pct": _pct(ytd, year_plan)},
+        "source": plan["source"],
+        "note": "完成百分比按产值口径：开累产值 ÷ 合同额；计划完成百分比 = 累计基准产值计划 ÷ 合同额。内部产值统计，不是业主计量或结算金额。",
+    }
+    labels = [("上周基准产值计划", last["baseline"]), ("上周更新产值计划", last["planned"]), ("本周基准产值计划", this["baseline"]),
+              ("本周更新产值计划", this["planned"]), ("合同额", contract), (f"{year} 年度计划产值", year_plan)]
+    out["missing"] = [k for k, v in labels if v is None]
+    if with_actual and base_cum is None:
+        out["missing"].append(f"基准产值计划（{sum(r['baseline'] is None for r in with_actual)} 周未录入）")
+    return out

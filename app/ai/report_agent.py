@@ -87,7 +87,7 @@ def build_prompt(facts: dict) -> str:
             L.append(f"{m['code']} {m['name']} {m['p6_date']} {m['forecast']} {m['p80']} {m.get('prob_text') or g(m['prob_pct'])}")
     o = facts.get("output") or {}
     if o.get("total") is not None:
-        L.append(f"产值（{o.get('currency') or '本币'}）：系统统计{g(o.get('total'))}（内部产值统计，非计量认证；其中分包自报{g(o.get('self_total'))}、港湾核定{g(o.get('approved_total'))}）；记录实际{g(o.get('record_actual'))}；计划{g(o.get('planned'))}；"
+        L.append(f"产值（{o.get('currency') or '本币'}）：系统统计{g(o.get('total'))}（内部产值统计，非计量认证；其中分包自报{g(o.get('self_total'))}、港湾核定{g(o.get('approved_total'))}）；记录实际{g(o.get('record_actual'))}；更新产值计划{g(o.get('planned'))}；基准产值计划{g(o.get('baseline'))}；"
                  + "主要作业：" + "；".join(f"{a['activity_code']} {a['name']} {a['value']:g}" for a in o.get("by_activity", [])[:6]))
     s = facts.get("safety") or {}
     L.append(f"安全：发现隐患{s.get('found', 0)}项（高{s.get('high', 0)}），已闭环{s.get('resolved', 0)}项，未闭环{s.get('open', 0)}项。类别："

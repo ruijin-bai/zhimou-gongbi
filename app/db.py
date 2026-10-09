@@ -11,7 +11,7 @@ from typing import Any, Iterable, Iterator
 from .config import settings
 from .roles import ROLES
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 _ROLE_CHECK = ",".join(f"'{r}'" for r in ROLES)
 
 SCHEMA = """
@@ -308,6 +308,7 @@ CREATE TABLE IF NOT EXISTS output_records (
     period_end TEXT NOT NULL,
     planned REAL,
     actual REAL,
+    baseline REAL,
     currency TEXT NOT NULL DEFAULT '',
     source TEXT NOT NULL DEFAULT 'record',
     note TEXT NOT NULL DEFAULT '',
@@ -513,6 +514,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(notifications)").fetchall()}
         if cols and "link_json" not in cols:  # 表还不存在则随后由 SCHEMA 按新结构创建
             conn.execute("ALTER TABLE notifications ADD COLUMN link_json TEXT")
+    if ver < 10:
+        # 产值按周报口径：planned 为“更新产值计划”，新增可空列 baseline 为“基准产值计划”，旧记录为空（显示“未录入”，不补零）
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(output_records)").fetchall()}
+        if cols and "baseline" not in cols:  # 表还不存在则随后由 SCHEMA 按新结构创建
+            conn.execute("ALTER TABLE output_records ADD COLUMN baseline REAL")
 
 
 @contextmanager
