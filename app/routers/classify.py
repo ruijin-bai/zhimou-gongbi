@@ -30,6 +30,10 @@ CREATE TABLE IF NOT EXISTS note_classify (
 """
 
 
+class ManualIn(BaseModel):
+    kind: str = Field(..., max_length=20)
+
+
 class AcceptIn(BaseModel):
     kind: str | None = Field(None, max_length=20)
     part: str = Field("", max_length=40)
@@ -74,11 +78,9 @@ def register(app) -> None:
         return {"items": _public(svc.batch(conn, user, want), bg)}
 
     @app.post("/api/notes/{nid}/classify")
-    def classify_one(nid: int, bg: BackgroundTasks, user=Depends(tech), conn=Depends(M.db)):
-        got = svc.batch(conn, user, [nid])
-        if not got:
-            raise HTTPException(404, "记录不存在")
-        return _public(got, bg)[0]
+    def classify_manual(nid: int, body: ManualIn, user=Depends(tech), conn=Depends(M.db)):
+        """人工重新归类：技术员选类别后返回建议，仍要点“是”才转入（随手记页“归类”）。"""
+        return guard(svc.manual, conn, user, nid, body.kind)
 
     @app.post("/api/notes/{nid}/classify/accept")
     def classify_accept(nid: int, body: AcceptIn, bg: BackgroundTasks, user=Depends(tech), conn=Depends(M.db)):

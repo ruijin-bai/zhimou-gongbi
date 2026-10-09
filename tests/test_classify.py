@@ -25,9 +25,9 @@ def _note(c, text="", photos=0, purpose="log"):
 
 
 def _sug(c, nid):
-    r = c.post(f"/api/notes/{nid}/classify")
+    r = c.get(f"/api/notes/classify?ids={nid}")
     assert r.status_code == 200, r.text
-    return r.json()
+    return r.json()["items"][0]
 
 
 def _count(table):
@@ -163,7 +163,7 @@ def test_other_users_cannot_touch_note_and_roles(env):
     nid = _note(c1, "混凝土小票 进场", photos=1)
     assert c2.post(f"/api/notes/{nid}/classify/accept", json={}).status_code == 404
     assert c2.post(f"/api/notes/{nid}/classify/dismiss").status_code == 404
-    assert c2.post(f"/api/notes/{nid}/classify").status_code == 404
+    assert c2.post(f"/api/notes/{nid}/classify", json={"kind": "ticket"}).status_code == 404
     assert login("pm").get("/api/notes/classify").status_code == 403
 
 
@@ -198,3 +198,22 @@ def test_hazard_pending_result_has_no_passthrough_link():
     from app.services import classify as cls
     r = cls.result_of(None, {"target_type": "hazard_pending", "target_id": None, "decided_kind": "hazard"})
     assert r["route"] is None and "待办" in r["label"]
+
+
+def test_manual_reclassify_after_dismiss(env):
+    """人工重新归类：点过“不是”的随手记也能自己选类别，仍要走“是”才生成草稿；没照片的小票/验收不能选。"""
+    _team(env)
+    c = login("tech1")
+    nid = _note(c, "今天拍了一张单据", photos=1)
+    c.post(f"/api/notes/{nid}/classify/dismiss")
+    r = c.post(f"/api/notes/{nid}/classify", json={"kind": "ticket"}).json()
+    assert r["state"] == "suggested" and r["suggestion"]["kind"] == "ticket" and r["suggestion"]["source"] == "manual"
+    assert _sug(c, nid)["state"] != "dismissed"                       # 不再是“不是”
+    before = _count("tickets")
+    a = c.post(f"/api/notes/{nid}/classify/accept", json={"kind": "ticket"}).json()
+    assert a["state"] == "accepted" and _count("tickets") == before + 1
+    plain = _note(c, "K1+200 路基填筑")
+    assert c.post(f"/api/notes/{plain}/classify", json={"kind": "conceal"}).status_code == 400
+    assert c.post(f"/api/notes/{plain}/classify", json={"kind": "nope"}).status_code == 400
+    h = c.post(f"/api/notes/{plain}/classify", json={"kind": "hazard"}).json()
+    assert h["suggestion"]["needs_photo"] is True                     # 纯文字隐患：要拍一张照片

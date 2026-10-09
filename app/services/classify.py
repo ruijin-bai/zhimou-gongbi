@@ -251,6 +251,27 @@ class ClassifyError(Exception):
         self.status, self.msg = status, msg
 
 
+def manual(conn, user: dict, nid: int, kind: str) -> dict:
+    """人工重新归类：技术员自己选类别（含之前点过“不是”的记录），返回一条建议，仍由人点“是”才转入既有流程（只生成草稿）。"""
+    note = _note(conn, user, nid)
+    if not note:
+        raise ClassifyError(404, "记录不存在")
+    st = _state(conn, nid)
+    if st and st["decision"] == "accepted":
+        return {"note_id": nid, "state": "accepted", "result": result_of(conn, st)}
+    if kind not in KIND_NAME:
+        raise ClassifyError(400, "类别只能是安全隐患、材料小票或隐蔽验收")
+    media = _media(conn, note)
+    if kind in ("ticket", "conceal") and not media:
+        raise ClassifyError(400, f"{KIND_NAME[kind]}需要照片：这条随手记没有照片")
+    if st and st["decision"] == "dismissed":
+        _upsert(conn, note, decision=None, decided_at=None)
+    audit(conn, user["id"], "note.classify", f"note:{nid}", f"manual:{kind}")
+    # 原照片已被安全Agent判为“未见隐患”的，再交给它同一张照片没有意义：请拍一张能看清隐患的照片
+    clear = bool(media) and all(m["safety_status"] == "clear" for m in media)
+    return {"note_id": nid, "state": "suggested", "suggestion": _sug(kind, "manual", "你选的类别", needs_photo=(kind == "hazard" and (not media or clear)))}
+
+
 def dismiss(conn, user: dict, nid: int) -> dict:
     note = _note(conn, user, nid)
     if not note:
@@ -317,8 +338,8 @@ def accept(conn, user: dict, nid: int, body: dict) -> dict:
                 conceal_svc.delete(conn, user, conceal_svc.get_row(conn, user, rec["id"]))
             raise ClassifyError(exc.status, exc.msg) from None
         target = ("conceal", rec["id"])
-    else:  # hazard
-        if media:
+    else:  # hazard（人工归类时新拍的隐患照片放在 media_ids，优先用新照片）
+        if media and not body.get("media_ids"):
             found = _hazard_findings(conn, media)
             todo = [m["id"] for m in media if m["safety_status"] in ("skipped", "failed")]
             if todo:

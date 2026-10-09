@@ -110,7 +110,11 @@ const TechHome = {
           <template v-if="n.asr === 'failed'"> <a class="small" @click="voiceRetry(n)">重试</a> · <a class="small" @click="voiceType(n)">改打字</a></template></template></span>
       <img v-for="u in n.thumbs || []" :key="u" :src="u" style="width:34px;height:34px;object-fit:cover;border-radius:4px" @click="store.viewer = u">
       <img v-for="m in n.media" :key="m" :src="'/api/media/' + m + '/thumb'" style="width:34px;height:34px;object-fit:cover;border-radius:4px" @click="store.viewer = '/api/media/' + m + '/file'">
+      <a class="tiny muted nowrap" v-if="canPick(n)" @click="pickOpen = pickOpen === n.id ? null : n.id">归类</a>
       <button class="btn ghost sm" v-if="n.asr !== 'pending' && n.asr !== 'running'" @click="del(n)"><ic n="x"></ic></button></div>
+      <div class="tsug" v-if="pickOpen === n.id && canPick(n)"><div class="tiny muted">这条记录其实是：</div>
+        <div class="row mt" style="gap:6px;flex-wrap:wrap"><button class="btn sm" v-for="k in PICK_KINDS" :key="k[0]" :disabled="sugBusy" @click="sugPick(n, k[0])">{{ k[1] }}</button>
+          <button class="btn ghost sm" @click="pickOpen = null">取消</button></div></div>
       <div class="tsug" v-if="sugOf(n)">
         <div class="tsug-q"><ic n="sparkles"></ic><span>{{ sugOf(n).suggestion.question }}</span></div>
         <div class="tiny muted" v-if="sugOf(n).suggestion.reason">{{ sugOf(n).suggestion.reason }} · AI 只建议，点“是”才处理，原记录不变</div>
@@ -147,7 +151,7 @@ const TechHome = {
   <div class="mt"><todo-mobile title="我的待办" @loaded="load"></todo-mobile></div>
   <ai-note page="tech"></ai-note>
 </div><empty-state v-else-if="err" :reason="err" :action="{ label: '重试', fn: retry }"></empty-state><div v-else class="empty">加载中</div>`,
-  data: () => ({ d: null, text: "", busy: false, upl: false, org: false, t0: 0, sug: {}, sugBusy: false, fq: {}, fqForm: {}, fqBusy: false, fill: { part: "", tpl: "" }, offline: false, err: "", replaceVp: 0,
+  data: () => ({ d: null, text: "", busy: false, upl: false, org: false, t0: 0, sug: {}, sugBusy: false, pickOpen: null, PICK_KINDS: [["hazard", "安全隐患"], ["ticket", "材料/混凝土小票"], ["conceal", "隐蔽验收照片"]], fq: {}, fqForm: {}, fqBusy: false, fill: { part: "", tpl: "" }, offline: false, err: "", replaceVp: 0,
     store, STATUS, STATUS_CHIP, LEVEL_F }),
   computed: {
     // 弱网暂存的随手记、录音（待上传）与服务器上转写中的录音排在前面，联网同步、转写完成后自然并入服务器记录
@@ -238,6 +242,7 @@ const TechHome = {
           if (ms.some((m) => m.queued)) { toast("无信号，照片已暂存；联网后请再点“是”"); return; }
           body.media_ids = ms.map((m) => m.id);
         }
+        body.kind = s.suggestion.kind;
         if (s.need) { body.part = this.fill.part.trim(); body.template_key = this.fill.tpl || s.need.template_key || ""; }
         const r = await POST(`/api/notes/${n.id}/classify/accept`, body);
         if (r.need) {
@@ -248,6 +253,15 @@ const TechHome = {
         this.sug = { ...this.sug, [n.id]: { note_id: n.id, state: "accepted", result: r.result } };
         toast(r.result.label);
       } catch (e) { toast(e.message, true); } finally { this.sugBusy = false; }
+    },
+    // 人工重新归类（含点过“不是”的）：选类别后走同一条“是”的流程，只生成草稿
+    canPick(n) { const s = this.sug[n.id]; return Number.isInteger(n.id) && !n.queued && !n.asr && !this.sugOf(n) && !(s && s.state === "accepted") && !(s && s.state === "pending"); },
+    async sugPick(n, kind) {
+      try {
+        const r = await POST(`/api/notes/${n.id}/classify`, { kind });
+        this.pickOpen = null; this.sug = { ...this.sug, [n.id]: r };
+        if (r.state === "suggested") await this.sugYes(n);
+      } catch (e) { toast(e.message, true); }
     },
     sugCancel(n) { const s = this.sug[n.id]; if (s) this.sug = { ...this.sug, [n.id]: { ...s, need: null } }; },
     async sugNo(n) {
