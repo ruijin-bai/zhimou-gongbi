@@ -24,7 +24,7 @@ def test_mock_text_only_reuses_facts():
 
 
 def test_endpoint_returns_and_caches(env):
-    c = login("admin")
+    c = login("pm")
     body = {"kind": "alerts", "facts": FACTS, "fallback": FACTS["lead"]}
     r1 = c.post("/api/digest", json=body).json()
     assert r1["source"] in ("ai", "rule") and r1["text"]
@@ -35,3 +35,14 @@ def test_endpoint_returns_and_caches(env):
 
 def test_pm_cannot_digest_logs(env):
     assert login("pm").post("/api/digest", json={"kind": "logs", "facts": {}, "fallback": "x"}).status_code == 403
+
+
+def test_digest_only_for_harbour_roles(env):
+    """AI 小结只给港湾岗位：技术员、分包安全员、系统管理员 403，不发出模型调用。"""
+    from conftest import login
+    from test_roles import _team
+    _team(env)
+    body = {"kind": "safety", "facts": {"lead": "未闭环安全隐患共 1 项"}, "fallback": "规则归并文字"}
+    for who in ("tech1", "sa_a", "admin"):
+        assert login(who).post("/api/digest", json=body).status_code == 403, who
+    assert login("ss").post("/api/digest", json=body).status_code == 200

@@ -22,6 +22,7 @@ const DigestHead = {
   methods: {
     async load() {
       if (!this.facts || !this.fallback) return;
+      if (!["eng_sup", "safety_sup", "manager", "leader"].includes(store.me.user.role)) { this.r = { source: "rule" }; return; }  // AI 小结只给港湾岗位，分包岗位直接用规则归并文字
       const n = ++this.seq; this.loading = true;
       try { const r = await POST("/api/digest", { kind: this.kind, facts: this.facts, fallback: this.fallback }); if (n === this.seq) this.r = r; }
       catch (_) { if (n === this.seq) this.r = { source: "rule", note: "AI 小结暂不可用" }; }

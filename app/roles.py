@@ -34,6 +34,7 @@ NO_FILL_RATE = PM_SCOPE
 PM_AGENTS = frozenset({"safety", "quality", "progress", "brief", "analyst", "report"})
 
 SUB_ROLES = frozenset(k for k, v in ROLES.items() if v["org"] == "sub")
+HARBOUR_ROLES = frozenset(k for k, v in ROLES.items() if v["org"] == "harbour")  # 港湾岗位（含只读的公司领导）
 # 能看项目级汇总数据的角色（分包单位只看自己单位范围，走专门接口）
 VIEW_ROLES = frozenset(ROLES) - SUB_ROLES
 
