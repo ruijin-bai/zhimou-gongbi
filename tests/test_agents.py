@@ -211,3 +211,11 @@ def test_simulation_isolated(env):
     assert sim.reset() is True
     t0 = time.time()
     assert time.time() - t0 < 5
+
+
+def test_leader_is_read_only_for_brief(env):
+    """公司领导只读：不能 POST /api/brief 触发生成（不写 briefs）。"""
+    from conftest import login
+    from test_roles import _add
+    _add(env, "boss", "leader", "领导")
+    assert login("boss").post("/api/brief").status_code == 403

@@ -1444,6 +1444,8 @@ def cockpit(user=Depends(viewer), conn=Depends(db)):
 
 @app.post("/api/brief")
 def make_brief(user=Depends(viewer), conn=Depends(db)):
+    if user["role"] == "leader":  # 公司领导只读：看已生成的简报，不触发生成、不写库
+        raise HTTPException(403, "公司领导为只读岗位，不能生成简报")
     return brief_svc.generate(conn, user["project_id"], user["id"])
 
 
