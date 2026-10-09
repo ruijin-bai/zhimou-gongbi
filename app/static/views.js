@@ -948,7 +948,10 @@ const Settings = {
     <label class="small">记录节奏 <select class="in" style="width:200px;display:inline-block" v-model="cadence"><option value="week">随手记 + 按周确认</option><option value="day">每日提交日志</option></select></label>
     <label class="small"><input type="checkbox" v-model="dailyLog"> 自动整理每日施工日志</label>
     <label class="small" title="关注/粉丝、收藏、转发、私信、划重点；点赞、评论、Agent 点评与公告不受影响"><input type="checkbox" v-model="socialEnabled"> 开启现场圈社交层（默认关闭）</label>
-    <button class="btn" @click="saveTh">保存</button></div></div>
+    <button class="btn" @click="saveTh">保存</button></div>
+    <div class="row wrap mt" v-if="claimRule"><label class="small">索赔通知天数 <input class="in" type="number" min="1" max="365" style="width:70px;display:inline-block" v-model.number="claimRule.days"></label>
+      <label class="small">依据 <input class="in" style="width:260px;display:inline-block" v-model="claimRule.basis" :placeholder="'默认 ' + claimRule.default + ' 天，' + claimRule.clause"></label>
+      <button class="btn" @click="saveClaimRule">保存</button><span class="tiny muted">索赔通知期限 = 知悉日 + 通知天数，按合同条款填写</span></div></div>
   <div class="card" v-if="isAdmin && sec === 'feat'"><h2>增强能力</h2>
     <div class="tiny muted mb">默认全部启用。隐藏后：对应入口不再出现在导航里，首页待办里也不再出现它的条目；已有数据不删除，旧链接（如通知里的链接）仍可直接打开，随时可重新启用。</div>
     <label class="feat-row" v-for="f in feats" :key="f.key"><input type="checkbox" v-model="f.enabled"> <b>{{ f.name }}</b> <span class="small muted">{{ f.desc }}</span></label>
@@ -959,18 +962,19 @@ const Settings = {
     <button class="btn primary mt" @click="saveTh">保存阈值</button></div>
   <div class="card" v-if="sec === 'pw'"><h2>修改密码</h2><div class="row wrap"><input class="in" style="width:180px" type="password" v-model="pw.old" placeholder="原密码">
     <input class="in" style="width:180px" type="password" v-model="pw.new" placeholder="新密码，至少 6 位"><button class="btn" @click="changePw">修改</button></div></div></div>`,
-  data: () => ({ sec: "ai", th: {}, feats: [], testing: false, testResult: "", pw: { old: "", new: "" }, pname: "", wpw: 7, cadence: "week", dailyLog: true, socialEnabled: false,
+  data: () => ({ sec: "ai", th: {}, feats: [], testing: false, testResult: "", pw: { old: "", new: "" }, pname: "", wpw: 7, cadence: "week", dailyLog: true, socialEnabled: false, claimRule: null,
     thName: { critical_float_days: "关键作业浮时上限(天)", red_slip_days: "红色：关键作业滞后≥(天)", orange_float_ratio: "橙色：浮时消耗比例≥", orange_min_days: "橙色：最少滞后(天)",
       yellow_slip_days: "黄色：滞后≥(天)", start_grace_days: "应开未开宽限(天)", stale_days: "关键作业无进度(天)", risk_lookback_days: "日志风险回看(天)" } }),
   computed: { ai() { return store.me.ai; }, isAdmin() { return store.me.user.role === "admin"; },
     secs() { return this.isAdmin ? [["ai", "交融大模型"], ["project", "项目"], ["feat", "增强能力"], ["tpl", "报表模板"], ["th", "预警阈值"], ["pw", "我的密码"]] : [["ai", "交融大模型"], ["pw", "我的密码"]]; } },
   mounted() { this.load(); },
   methods: {
-    async load() { this.th = (await GET("/api/project/thresholds")).values; if (this.isAdmin) this.feats = await GET("/api/project/features");
+    async load() { this.th = (await GET("/api/project/thresholds")).values; if (this.isAdmin) { this.feats = await GET("/api/project/features"); this.claimRule = { ...(await GET("/api/claims/notice-rule").catch(() => null) || {}), basis: "" }; if (!this.claimRule.days) this.claimRule = null; }
       const cfg = store.me.project.config || {};
       this.pname = store.me.project.name; this.wpw = cfg.workdays_per_week || 7; this.cadence = cfg.cadence || "week"; this.dailyLog = cfg.daily_log !== false; this.socialEnabled = !!cfg.social_enabled; },
     async saveTh() { try { await PUT("/api/project", { name: this.pname, thresholds: this.th, workdays_per_week: this.wpw, cadence: this.cadence, daily_log: this.dailyLog, social_enabled: this.socialEnabled,
         features: this.feats.length ? Object.fromEntries(this.feats.map((f) => [f.key, f.enabled])) : undefined }); await loadMe(); if (this.isAdmin) this.feats = await GET("/api/project/features"); toast("已保存"); } catch (e) { toast(e.message, true); } },
+    async saveClaimRule() { try { const r = await PUT("/api/claims/notice-rule", { days: this.claimRule.days, basis: this.claimRule.basis }); this.claimRule.days = r.days; toast("已保存"); } catch (e) { toast(e.message, true); } },
     async test() {
       this.testing = true; this.testResult = "";
       try { const r = await POST("/api/ai/test"); this.testResult = `连通 ${r.provider === 'mock' ? '模拟' : r.model} ${r.latency_ms}ms`; }

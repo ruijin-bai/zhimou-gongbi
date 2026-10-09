@@ -202,3 +202,10 @@ def test_leader_sees_confirmed_only_and_subs_blocked(env):
     assert login("tech1").get("/api/gongbi/docs").status_code == 403
     with pytest.raises(ValueError):
         gd._type("week")
+
+
+def test_notice_rule_has_admin_ui():
+    """索赔通知天数在“项目与规则”里有输入项（原先只有接口、界面改不了）。"""
+    from pathlib import Path
+    js = (Path(__file__).resolve().parent.parent / "app" / "static" / "views.js").read_text(encoding="utf-8")
+    assert '"/api/claims/notice-rule"' in js and "saveClaimRule" in js
