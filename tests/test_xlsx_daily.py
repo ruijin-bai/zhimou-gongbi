@@ -135,7 +135,8 @@ def test_only_tech_can_import(env):
 def test_preview_then_confirm_creates_draft_log(env):
     _p6()
     t1 = login("tech1")
-    pv = _upload(t1)
+    raw = book()  # openpyxl 每次保存都写当前时间，重传“同一文件”要用同一份字节
+    pv = _upload(t1, raw)
     assert pv.status_code == 200, pv.text
     d = pv.json()
     assert d["parsed"]["date"] == DAY and d["day_log"] is None and d["imported_before"] is None
@@ -175,7 +176,7 @@ def test_preview_then_confirm_creates_draft_log(env):
     assert _q("SELECT COUNT(*) n FROM logs WHERE status IN ('submitted','approved')")[0]["n"] == 0
     # 同一份导入只能确认一次；再传同一文件会提示导入过
     assert t1.post(f"/api/logs/xlsx/{iid}/confirm", json={"log_date": DAY, "decisions": dec}).status_code == 409
-    again = _upload(t1).json()
+    again = _upload(t1, raw).json()
     assert again["imported_before"]["log_id"] == res["log_id"] and again["day_log"]["id"] == res["log_id"]
 
 
