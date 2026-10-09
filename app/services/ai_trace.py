@@ -39,7 +39,11 @@ class NotFound(LookupError):
 # ----------------------------------------------------------------------------- 调用类型 → 智能体 / 中文用途名；调用统计（全站唯一口径）
 
 # agents.py 登记之外、但确实发生的调用类型：归到对应的智能体；ai.* 是连通测试/自检，不计入任何智能体
-EXTRA_KIND_AGENT = {"cmd.intent": "dispatch", "note.classify": "scribe", "feed.summary": "circle", "log.week": "scribe"}
+EXTRA_KIND_AGENT = {"cmd.intent": "dispatch", "note.classify": "scribe", "feed.summary": "circle", "log.week": "scribe",
+                    # 增补能力：随手记追问、工效诊断、预控提醒卡、分包履约画像
+                    "note.followup": "scribe", "progress.slowdiag": "progress", "safety.precontrol": "safety", "sub.profile": "archivist"}
+# AI 小结 digest.<列表> 按列表归属智能体；工笔文书 report.<类型> 都归报表Agent
+DIGEST_AGENT = {"alerts": "progress", "safety": "safety", "quality": "quality", "logs": "dq", "tickets": "material"}
 
 KIND_NAME = {
     "log.draft": "日志草稿生成", "log.week": "周确认草稿", "asr": "语音转写", "note.classify": "随手记归类",
@@ -49,7 +53,8 @@ KIND_NAME = {
     "brief.daily": "每日简报", "cmd.parse": "指令转派单", "cmd.minutes": "例会纪要整理", "cmd.intent": "指令意图识别",
     "nudge.plan": "催办安排", "site.archive": "部位档案整理", "claim.pack": "索赔证据包", "feed.comment": "现场圈点评",
     "feed.pick": "现场圈精选", "feed.summary": "现场圈摘要", "gate.classify": "开工条件梳理", "ticket.ocr": "票据识别",
-    "conceal.pack": "隐蔽验收资料归集", "ai.test": "连通测试", "ai.check.text": "文本模型自检", "ai.check.vision": "视觉模型自检",
+    "conceal.pack": "隐蔽验收资料归集", "note.followup": "随手记追问", "progress.slowdiag": "工效诊断", "safety.precontrol": "高风险作业预控提醒",
+    "sub.profile": "分包履约画像", "ai.test": "连通测试", "ai.check.text": "文本模型自检", "ai.check.vision": "视觉模型自检",
 }
 
 
@@ -57,12 +62,23 @@ def agent_of_kind(kind: str | None) -> str | None:
     """调用类型 → 智能体 key；连通测试与未登记类型返回 None（不计入任何智能体）。"""
     if not kind or kind.startswith("ai."):
         return None
-    return KIND_TO_AGENT.get(kind) or EXTRA_KIND_AGENT.get(kind)
+    found = KIND_TO_AGENT.get(kind) or EXTRA_KIND_AGENT.get(kind)
+    if found:
+        return found
+    head, _, tail = kind.partition(".")
+    if head == "digest":
+        return DIGEST_AGENT.get(tail)
+    return "report" if head == "report" and tail else None
 
 
 def kind_name(kind: str | None) -> str | None:
     """调用类型的中文用途名；未登记的返回 None，界面原样显示 key 并提示。"""
-    return KIND_NAME.get(kind or "")
+    k = kind or ""
+    if k in KIND_NAME:
+        return KIND_NAME[k]
+    if k.startswith("digest.") and k[7:] in DIGEST_AGENT:
+        return "AI 小结"
+    return "工笔文书起草" if k.startswith("report.") and k[7:] else None
 
 
 def since_days(days: int, today: date | None = None) -> str:
