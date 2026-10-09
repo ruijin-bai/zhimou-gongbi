@@ -339,8 +339,6 @@ def test_ask_garbage_output_is_marked_degraded(model):
     assert d["degraded"] is True and d["refs"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: qa.answer 的出处与数字不做核对——qa_agent.normalize_answer 原样接受模型给的 refs，"
-                                       "也没有数字守卫；模型引用检索结果里不存在的 [L99999]、写出记录里没有的数字，都会作为“有出处”的回答返回给用户")
 def test_ask_answer_refs_must_come_from_retrieved_records(model):
     _full_world(model["env"])
 

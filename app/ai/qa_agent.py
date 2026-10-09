@@ -72,6 +72,34 @@ def fallback_answer(text: str) -> dict:
     return {"answer": t[:1500], "refs": list(dict.fromkeys(_REF.findall(t)))[:8]}
 
 
+_TAG = re.compile(r"\[([^\[\]\s]{1,16})\]")
+
+
+def verify_answer(ans: dict, facts_text: str, question: str, n_facts: int) -> tuple[dict, list[str]]:
+    """出口校验：出处只能是检索结果里出现过的编号（不存在的编号从出处和正文里删去）；
+    正文数字必须出自检索结果或问题本身（计数类小整数 ≤ 检索条数也认）。数字对不上返回问题清单，由调用方改用规则回答。"""
+    from .report_agent import number_guard   # 与报表同一套数字守卫
+    known = set(_TAG.findall(facts_text))
+    bad = [r for r in dict.fromkeys(ans["refs"] + _REF.findall(ans["answer"])) if r not in known]
+    text = ans["answer"]
+    for r in bad:
+        text = text.replace(f"[{r}]", "")
+    refs = [r for r in dict.fromkeys(ans["refs"]) if r in known]
+    allowed = "\n".join([facts_text, question, " ".join(str(i) for i in range(n_facts + 1))])
+    problems = [f"出处 {r} 不在检索结果里" for r in bad]
+    nums = [i["number"] for i in number_guard({"answer": text}, allowed)]
+    problems += [f"数字 {n} 在记录里查不到" for n in dict.fromkeys(nums)]
+    return {"answer": text.strip(), "refs": refs}, ([] if not nums else problems)
+
+
+def rule_answer(facts_text: str, reason: str) -> dict:
+    """数字核对不过时的规则回答：不复述模型的话，只列出检索到的相关记录，点出处看原文。"""
+    refs = [r for r in dict.fromkeys(re.findall(r"^\[([^\]\s]+)\]", facts_text, flags=re.M))][:6]
+    if not refs:
+        return {"answer": f"AI 回答未通过核对（{reason}），现有记录中也没有找到相关内容。", "refs": []}
+    return {"answer": f"AI 回答未通过核对（{reason}），以下是检索到的相关记录，请点出处查看原文：" + "、".join(f"[{r}]" for r in refs), "refs": refs}
+
+
 def mock_plan(question: str, acts: list[dict]) -> dict:
     today = date.today()
     df = None

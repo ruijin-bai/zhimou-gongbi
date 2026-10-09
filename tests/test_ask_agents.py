@@ -46,3 +46,11 @@ def test_project_manager_cards_unchanged_and_all_askable(env):
     assert set(cards) <= R.PM_AGENTS and all(cards.values())
     for ag in DOERS:
         assert pm.post("/api/ask", json={"question": "进度怎么样", "agent": ag}).status_code == 403, ag
+
+
+def test_verify_answer_keeps_grounded_numbers_and_counts():
+    """有出处的数字、按检索条数计数都保留；不存在的出处只删编号，不整段降级。"""
+    from app.ai import qa_agent
+    facts = "[W1] 2026-09-20 A1010 桩基滞后（状态open，滞后3天，浮时-2天）\n[W2] 2026-09-21 A1020 承台未开工（滞后1天）"
+    ans, problems = qa_agent.verify_answer({"answer": "共 2 条预警：A1010 滞后 3 天 [W1]，另见 [W2][L9]", "refs": ["W1", "W2", "L9"]}, facts, "有哪些预警？", 2)
+    assert problems == [] and ans["refs"] == ["W1", "W2"] and "[L9]" not in ans["answer"] and "3 天" in ans["answer"]

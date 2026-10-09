@@ -324,6 +324,8 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
         validate=qa_agent.normalize_answer, fallback=qa_agent.fallback_answer, project_id=pid, user_id=user["id"],
         max_tokens=1200, input_meta={"facts": len(facts)},
     )
-    ans = res.data
+    ans, problems = qa_agent.verify_answer(res.data, facts_text, question, len(facts))   # 出处只认检索结果里的编号，数字必须有出处
+    if problems:
+        ans = qa_agent.rule_answer(facts_text, "回答里有记录中查不到的数字")
     return {"question": question, "plan": plan, "answer": ans["answer"], "refs": ans["refs"], "facts_count": len(facts),
-            "agent": agent if scope else None, "degraded": bool(res.degraded or plan_res.degraded)}
+            "agent": agent if scope else None, "degraded": bool(res.degraded or plan_res.degraded or problems)}
