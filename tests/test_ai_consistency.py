@@ -48,7 +48,7 @@ def test_old_feed_comment_contradicting_current_facts_is_marked_stale(env):
     _old_progress_comment(pid, k3, "A1020 滞后 8 天，预警还没关")
     c1, c2, c3 = _prog(t1, k1)[0], _prog(t1, k2)[0], _prog(t1, k3)[0]
     # 与当前事实矛盾：标记失效，但原文保留（前端折叠为“情况已变化，此点评已过时”）
-    assert c1["agent"]["stale"] is True and c1["text"] == "A1020 3#墩承台钢筋绑扎按计划推进，完成77.8%"
+    assert c1["agent"]["stale"] is True and c1["text"] == "3#墩承台钢筋绑扎按计划推进，完成77.8%"  # 作业代码在接口出口换成中文简称（app/services/act_names.py）
     assert any("矛盾" in r for r in c1["agent"]["stale_reasons"])
     assert c2["agent"]["stale"] is True and any("P6" in r for r in c2["agent"]["stale_reasons"])
     # 与当前事实一致的点评照常显示

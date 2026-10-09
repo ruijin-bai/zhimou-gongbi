@@ -173,7 +173,7 @@ const BtOdd = {
       <tbody><template v-for="r in shown" :key="key(r)">
         <tr class="click" @click="flip(r)" :aria-expanded="!!open[key(r)]">
           <td><span :class="['chip', OUT[r.outcome][1]]">{{ OUT[r.outcome][0] }}</span></td>
-          <td><span class="chip red" v-if="r.critical">关键</span> <b>{{ r.code }}</b> <span class="small">{{ r.name }}</span></td>
+          <td><span class="chip red" v-if="r.critical">关键</span> <b><act-name :c="r.code" :n="r.name" :s="r.short_name"></act-name></b></td>
           <td class="nowrap small">{{ r.judge_date }}</td>
           <td class="small nowrap">{{ r.predicted ? '判红' : (r.level ? LEVEL[r.level] || r.level : '未预警') }}<template v-if="r.slip !== null && r.slip !== undefined"> · 滞后 {{ btN(r.slip) }} 天</template></td>
           <td class="right">{{ btN(r.float) }}</td><td class="nowrap small">{{ r.plan_finish }}</td>
@@ -191,7 +191,7 @@ const BtOdd = {
     <div class="row mt" v-if="list.length > shown.length"><a class="small" @click="limit += STEP">再显示 {{ Math.min(STEP, list.length - shown.length) }} 条（共 {{ list.length }} 条）</a></div>
     <details class="mt bt-gaps" v-if="gaps.length"><summary class="small">数据缺口 {{ gaps.length }} 个（完成%未知或没有进度记录，不进入混淆矩阵）</summary>
       <div class="scroll-x"><table class="t mt"><thead><tr><th>作业</th><th>判定期</th><th>原因</th></tr></thead>
-        <tbody><tr v-for="g in gaps.slice(0, glimit)" :key="g.code + g.judge_date"><td><b>{{ g.code }}</b> <span class="small">{{ g.name }}</span></td><td class="nowrap small">{{ g.judge_date }}</td>
+        <tbody><tr v-for="g in gaps.slice(0, glimit)" :key="g.code + g.judge_date"><td><b><act-name :c="g.code" :n="g.name" :s="g.short_name"></act-name></b></td><td class="nowrap small">{{ g.judge_date }}</td>
           <td class="small">{{ g.reason }}<template v-if="g.idle_days !== null && g.idle_days !== undefined">（{{ g.idle_days }} 天无记录）</template></td></tr></tbody></table></div>
       <a class="small" v-if="gaps.length > glimit" @click="glimit += STEP">再显示 {{ Math.min(STEP, gaps.length - glimit) }} 个</a></details></div>`,
   data: () => ({ kind: "", limit: BT_STEP, glimit: BT_STEP, open: {}, STEP: BT_STEP, OUT: BT_OUTCOME, RULE: BT_RULE, PT: BT_PCT_TYPE, LEVEL }),

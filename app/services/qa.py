@@ -14,6 +14,7 @@ from . import p6
 from . import reports as report_svc
 from . import contract_kb
 from .logs import progress_state
+from . import act_names as _an
 
 # 各 Agent 的问答范围：只查本职相关的数据源，回答时只以本职身份作答。key 与 agents.py 一致；analyst/空 = 全部数据（问工笔）。
 # sources：logs 日志/进度，alerts 进度预警，plan P6计划，findings:<agent> 该Agent发现的事项台账，dq 日志预审结果，output 周产值，reports 周月报，brief 今日简报
@@ -123,7 +124,7 @@ def _claims_facts(conn, user: dict, words: list[str]) -> list[str]:
     from . import claims as claim_svc
     out = []
     for e in claim_svc.list_events(conn, user):
-        acts = "、".join(f"{a['code']} {a['name']}" for a in e["activities"][:3])
+        acts = "、".join(f"{_an.fmt(a['code'], a['name'])}" for a in e["activities"][:3])
         out.append(f"[索赔事件] {e['date_from']}~{e['date_to']} {e['cat_name']}（{e['company']}）：涉及{e['log_days']}天日志、{e['n_issues']}条问题"
                    + ("，有停工" if e["halt"] else "") + ("，含未审核日志" if e["unconfirmed"] else "") + (f"；作业 {acts}" if acts else "")
                    + (f"；例：{'；'.join(e['descs'])}" if e["descs"] else ""))
@@ -154,7 +155,7 @@ def _gate_facts(conn, user: dict, words: list[str]) -> list[str]:
     for r in d["items"]:
         gaps = "、".join(g["label"] for g in r.get("top_gaps") or [])
         when = f"还有{r['days_to_start']}天开工" if r["days_to_start"] is not None else "开工日期不明"
-        out.append(f"[{r['code']}] {r['name']}：{when}，结论{r['verdict_name']}" + (f"，缺项：{gaps}" if gaps else "") + ("，关键线路" if r.get("is_critical") else ""))
+        out.append(f"[{r['code']}] {_an.label(r['code'], r['name'])}：{when}，结论{r['verdict_name']}" + (f"，缺项：{gaps}" if gaps else "") + ("，关键线路" if r.get("is_critical") else ""))
     return out
 
 
@@ -181,7 +182,7 @@ def _conceal_facts(conn, user: dict, words: list[str]) -> list[str]:
     if g["has_plan"]:
         s = g["summary"]
         out.append(f"[验收缺口] 已开工作业应有验收 {s['total']} 项：已齐{s['done']}、未齐{s['pending']}、疑似缺记录{s['missing']}（{g['note']}）")
-        out += [f"[{x['activity_code']}] {x['activity_name']}（{x['part']}）{x['template_name']}：{x['state_name']}" for x in g["gaps"][:30]]
+        out += [f"[{x['activity_code']}] {_an.label(x['activity_code'], x['activity_name'])}（{x['part']}）{x['template_name']}：{x['state_name']}" for x in g["gaps"][:30]]
     return out
 
 
@@ -253,7 +254,7 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
     pid = user["project_id"]
     acts = p6.current_activities(conn, pid)
     by_code = {a["code"]: a for a in acts}
-    hint = [f"{a['code']} {a['name']}" for a in acts if not a.get("act_finish")]
+    hint = [f"{_an.fmt(a['code'], a['name'])}" for a in acts if not a.get("act_finish")]
     plan_res = call_json(
         "qa.plan", system=qa_agent.PLAN_SYSTEM.replace("{today}", date.today().isoformat()),
         user=qa_agent.plan_prompt(question, hint), prompt_version=qa_agent.PROMPT_VERSION,
@@ -296,7 +297,7 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
             for kind, code, text in items:
                 hit = (not codes and not words) or (code and code in codes) or any(w in text for w in words)
                 if hit:
-                    facts.append(f"[L{r['id']}] {r['log_date']} {r['author']} {kind}{'(' + code + ')' if code else ''}：{text}")
+                    facts.append(f"[L{r['id']}] {r['log_date']} {r['author']} {kind}{'(' + _an.fmt(code) + ')' if code else ''}：{text}")
             if len(facts) > 120:
                 break
     if "alerts" in plan["need"]:
@@ -313,7 +314,7 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
         targets = [by_code[c] for c in codes] if codes else [a for a in acts if any(w in a["name"] for w in words)][:15]
         for a in targets:
             st = state.get(a["code"]) or {}
-            facts.append(f"[{a['code']}] {a['name']}：P6计划 {a.get('early_start')}~{a.get('early_finish')}，总浮时{a.get('total_float_d')}天，"
+            facts.append(f"[{a['code']}] {_an.label(a['code'], a['name'])}：P6计划 {a.get('early_start')}~{a.get('early_finish')}，总浮时{a.get('total_float_d')}天，"
                          f"P6完成{a.get('phys_pct')}%（数据日期{imp['data_date'] if imp else '无'}），日报最新累计{st.get('pct')}%（{st.get('pct_date')}）")
     if not scope and user["role"] in contract_kb.READERS and contract_kb.CONTRACT_RE.search(question) and contract_kb.has_library(conn, pid):
         facts = contract_kb.qa_facts(conn, user, words, question) + facts   # 问到合同/条款/规范：条款库原文排在前面，回答标 [C编号]

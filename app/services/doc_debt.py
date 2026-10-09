@@ -17,6 +17,7 @@ from ..db import all_, one
 from . import conceal, p6
 from .logs import progress_state
 from .parts import activity_part
+from . import act_names as _an
 
 ROLES = frozenset({"eng_sup"})
 MAT_BY_CAT = {"concrete": ("cement", "sand", "stone", "admixture", "rebar"), "rebar_form": ("rebar",), "pile": ("rebar", "cement", "sand", "stone"),
@@ -131,7 +132,7 @@ def notice_facts(conn, user: dict, kind: str, ref: str | None) -> dict:
 
 def notice_text(f: dict) -> str:
     return "\n".join([f"【统计事实】项目：{f['project']}；致：{f['company']}；类别：质量（资料补齐）",
-                      f"作业：{f['activity_code']} {f['activity_name']}（部位：{f['part']}）；完工依据：{f['basis_done']}",
+                      f"作业：{_an.fmt(f['activity_code'], f['activity_name'])}（部位：{f['part']}）；完工依据：{f['basis_done']}",
                       "资料欠账：" + "；".join(f["debts"]), f"要求：{f['requirement']}", f"期限：{f['due_date']}", f["basis"]])
 
 

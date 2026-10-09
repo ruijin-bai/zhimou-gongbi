@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 
 from . import report_agent
+from ..services import act_names as _an
 
 PROMPT_VERSION = "gongbi-docs-v1-20261008"
 
@@ -176,14 +177,14 @@ def _sub_text(f: dict) -> str:
     L = [f"【统计事实】项目：{f['project']}；致：{f['company']}；问题类别：{f['area_name']}"]
     if f["src_type"] == "finding":
         L.append(f"[{'S' if f['area'] == 'safety' else 'Q'}{f['src_id']}] {f['date']} 发现：{f['title']}；类别：{f['category'] or '未分类'}；等级：{f['level']}"
-                 + (f"；部位/场景：{f['scene']}" if f.get("scene") else "") + (f"；作业：{f['activity_code']}" if f.get("activity_code") else ""))
+                 + (f"；部位/场景：{f['scene']}" if f.get("scene") else "") + (f"；作业：{_an.fmt(f['activity_code'])}" if f.get("activity_code") else ""))
         L.append(f"问题描述：{f['desc']}")
         if f.get("log_id"):
             L.append(f"来源日志：[L{f['log_id']}]")
         if f["photos"]:
             L.append("照片编号：" + "、".join(f"M{i}" for i in f["photos"]))
     elif f["src_type"] == "alert":
-        L.append(f"[W{f['src_id']}] {f['date']} 进度预警（已确认属实）：{f['title']}；作业：{f['activity_code']} {f['activity_name']}")
+        L.append(f"[W{f['src_id']}] {f['date']} 进度预警（已确认属实）：{f['title']}；作业：{_an.fmt(f['activity_code'], f['activity_name'])}")
         L.append(f"计划完成 {_g(f.get('planned_pct'))}%，实际完成 {_g(f.get('actual_pct'))}%，滞后 {_g(f.get('slip_days'))} 天；计划完工 {f.get('early_finish') or '未知'}，预测完工 {f.get('forecast_finish') or '未知'}")
     else:
         L.append(f"统计期：{f['since']} 起近 {f['days']} 天；该单位{f['area_name']}类问题 {f['n_problems']} 项，其中未闭环 {f['n_open']} 项")
@@ -205,11 +206,11 @@ def _period_text(f: dict) -> str:
     L.append("Activity progress (code name: quantity this period; cumulative %; planned %; variance in percentage points):")
     for p in f["progress"]:
         qty = ", ".join(f"{q['qty']:g} {q['unit']}" for q in p["qty"]) or "no quantity"
-        L.append(f"{p['code']} {p['name']}: {qty}; cumulative {_g(p['end_pct'])}%; planned {_g(p['plan_pct'])}%; variance {_g(p['gap'])}" + ("; critical" if p.get("critical") else ""))
+        L.append(f"{_an.fmt(p['code'], p['name'])}: {qty}; cumulative {_g(p['end_pct'])}%; planned {_g(p['plan_pct'])}%; variance {_g(p['gap'])}" + ("; critical" if p.get("critical") else ""))
     if f.get("milestones"):
         L.append("Milestone forecast (code name; programme date; forecast; P80; on-time probability %):")
         for m in f["milestones"]:
-            L.append(f"{m['code']} {m['name']}; {m['p6_date']}; {m['forecast']}; {m['p80']}; {_g(m.get('prob_pct'))}")
+            L.append(f"{_an.fmt(m['code'], m['name'])}; {m['p6_date']}; {m['forecast']}; {m['p80']}; {_g(m.get('prob_pct'))}")
     s = f.get("safety") or {}
     L.append(f"Safety: {s.get('found', 0)} hazards found ({s.get('high', 0)} high risk); {s.get('resolved', 0)} closed; {s.get('open', 0)} open. Categories: "
              + "; ".join(f"{k} {v}" for k, v in (s.get("by_category") or {}).items()))
@@ -236,7 +237,7 @@ def _period_text(f: dict) -> str:
         L.append(f"[L{w['log_id']}] {w['date']} {w['text']}")
     L.append("Activities planned for next period:")
     for n in f["next"][:20]:
-        L.append(f"{n['code']} {n['name']} ({n['start']} to {n['finish']}{', critical' if n['critical'] else ''})")
+        L.append(f"{_an.fmt(n['code'], n['name'])} ({n['start']} to {n['finish']}{', critical' if n['critical'] else ''})")
     return "\n".join(L)
 
 
@@ -254,13 +255,13 @@ def _event_text(f: dict) -> str:
             L.append(f"[L{w['log_id']}] {w['date']} weather recorded: {w['weather']}")
     L.append("Affected programme activities (code name; planned start; planned finish; total float days; critical):")
     for a in f["affected"]:
-        L.append(f"{a['code']} {a['name']}; {a['plan_start'] or 'unknown'}; {a['plan_finish'] or 'unknown'}; {_g(a['float_d'])}; {'yes' if a['critical'] else 'no'}")
+        L.append(f"{_an.fmt(a['code'], a['name'])}; {a['plan_start'] or 'unknown'}; {a['plan_finish'] or 'unknown'}; {_g(a['float_d'])}; {'yes' if a['critical'] else 'no'}")
     if not f["affected"]:
         L.append("No programme activity code was recorded against this event (to be supplemented).")
     if f.get("milestones") is not None:
         L.append("Downstream milestones by programme logic (code name; programme date; current forecast; P80):")
         for m in f["milestones"]:
-            L.append(f"{m['code']} {m['name']}; {m['p6_date']}; {m['forecast']}; {m['p80']}")
+            L.append(f"{_an.fmt(m['code'], m['name'])}; {m['p6_date']}; {m['forecast']}; {m['p80']}")
     if f.get("gaps"):
         L.append("Evidence to be supplemented: " + "; ".join(f["gaps"]))
     return "\n".join(L)

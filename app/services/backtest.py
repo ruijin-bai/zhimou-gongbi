@@ -26,6 +26,7 @@ from ..config import settings
 from ..db import audit, dumps, insert, loads, now_iso, one, tx
 from . import p6
 from . import progress as prog
+from . import act_names as _an
 
 SOURCES = {"real": "真实项目数据", "test": "仿真/测试数据"}
 SOURCE_NOTES = {"real": "真实数据，不在仿真时间线内", "test": "仿真/测试数据，不计入应用成效"}
@@ -627,5 +628,6 @@ def to_docx(v: dict, project_id: int) -> Path:
 
     out = settings.export_dir / f"backtest_{project_id}_{v['id']}.docx"
     out.parent.mkdir(parents=True, exist_ok=True)
+    _an.humanize_doc(doc)   # 作业代码 → 中文简称（services/act_names.py）
     doc.save(str(out))
     return out

@@ -17,6 +17,7 @@ from ..db import all_, audit, dumps, insert, loads, now_iso, one
 from . import p6
 from .parts import PROMPT_VERSION, _doc_base, _table, add_photos
 from .role_views import company_label
+from . import act_names as _an
 
 NOTICE = "AI整理，待商务/项目经理核实后使用"
 CONFIRMED = ("submitted", "approved")
@@ -251,7 +252,7 @@ def facts_text(evs: list[dict]) -> str:
         for i in e["issues"]:
             L.append(f"  问题 L{i['log_id']} {i['date']} {i['type']}/{i['severity']}：{i['desc']}（措施：{i['measure'] or '未写'}）")
         for a in imp["activities"]:
-            L.append(f"  受影响作业 {a['code']} {a['name']}：计划 {a['plan_start'] or '未知'}~{a['plan_finish'] or '未知'}；总浮时 "
+            L.append(f"  受影响作业 {_an.fmt(a['code'], a['name'])}：计划 {a['plan_start'] or '未知'}~{a['plan_finish'] or '未知'}；总浮时 "
                      f"{('%g天' % a['float_d']) if a['float_d'] is not None else '未知'}；{'关键作业' if a['critical'] else '非关键' if a['critical'] is False else '关键性未知'}；"
                      + (f"估算损失 {a['loss_days']:g} 天（基线日均 {a['baseline']:g}{a['unit']}，样本 {a['baseline_days']} 天）" if a["loss_days"] is not None else "工期影响天数待补"))
         L.append("  工期影响：" + (f"估算合计 {imp['est_loss_days']:g} 天（估算，待核实）" if imp["est_loss_days"] is not None else "待补"))
@@ -422,6 +423,7 @@ def to_docx(conn, user: dict, row: dict):
     doc.add_paragraph(f"{NOTICE}。事件、日期、照片、人机投入均取自系统内已记录的施工日志、随手记与整改记录；天气只取日志已记录内容，未联网查询；"
                       "受影响工期为按日志工程量对比的估算，缺数据处标“待补”，不代表索赔结论。")
     out = settings.export_dir / f"claim_{row['id']}.docx"
+    _an.humanize_doc(doc)   # 作业代码 → 中文简称（services/act_names.py）
     doc.save(out)
     conn.execute("UPDATE claim_packs SET exported_at=? WHERE id=?", (now_iso(), row["id"]))
     audit(conn, user["id"], "claim.export", f"claim:{row['id']}", f"events={len(evs)}")

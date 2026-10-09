@@ -15,6 +15,7 @@ from datetime import date, timedelta
 
 from ..ai.client import AIError, call_json
 from ..db import all_, loads, now_iso, one
+from . import act_names as _an
 
 PROMPT_VERSION = "slowdiag-v1-20261008"
 DAYS = 14
@@ -137,7 +138,7 @@ def diagnose(conn, pid: int, code: str, name: str = "", user_id: int | None = No
     if hit:
         return {**out, "text": hit["text"], "source": hit["source"], "note": hit["note"] or ""}
     try:
-        res = call_json("progress.slowdiag", system=SYSTEM, user=json.dumps({"作业": f"{code} {name}", **s}, ensure_ascii=False, default=str),
+        res = call_json("progress.slowdiag", system=SYSTEM, user=json.dumps({"作业": _an.fmt(code, name), **s}, ensure_ascii=False, default=str),
                         prompt_version=PROMPT_VERSION, mock=lambda: {"text": out["text"]},
                         validate=_norm,
                         project_id=pid, user_id=user_id, max_tokens=300, temperature=0.2, input_meta={"code": code})
@@ -159,5 +160,5 @@ def diagnose(conn, pid: int, code: str, name: str = "", user_id: int | None = No
 
 def prompt_lines(conn, pid: int, slow: list[dict]) -> str:
     """赶工方案提示词用：工效偏低作业的原因统计（规则句，不额外调用模型）。"""
-    lines = [f"{x['code']} {x.get('name') or ''}：{rule_text(signals(conn, pid, x['code']))}" for x in slow[:6]]
+    lines = [f"{_an.fmt(x['code'], x.get('name'))}：{rule_text(signals(conn, pid, x['code']))}" for x in slow[:6]]
     return "【工效偏低原因（系统按日志统计）】\n" + ("\n".join(lines) if lines else "无")

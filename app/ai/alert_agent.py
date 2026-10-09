@@ -9,6 +9,7 @@ import re
 from datetime import date
 
 from .. import roles as R
+from ..services import act_names as _an
 
 PROMPT_VERSION = "alert-v3-20261006"
 # 措施责任人只能用系统里已有的业务岗位（不含系统管理员与只读领导）
@@ -28,12 +29,12 @@ def build_prompt(alert: dict, act: dict, logs: list[dict]) -> str:
     f = alert["detail"]
     lines = [
         f"预警：{alert['title']}（等级：{ {'red': '红色', 'orange': '橙色', 'yellow': '黄色'}[alert['level']] }，规则：{alert['rule_name']}）",
-        f"P6作业：{act['code']} {act['name']}；WBS：{act.get('wbs_path') or ''}",
+        f"P6作业：{_an.fmt(act['code'], act['name'])}；WBS：{act.get('wbs_path') or ''}",
         f"计划：{f.get('early_start')} ~ {f.get('early_finish')}；总浮时 {f.get('total_float_d')} 天；关键作业：{'是' if f.get('critical') else '否'}",
         f"判定日应完成 {f.get('planned_pct')}%，实际 {f.get('actual_pct')}%（来源：{f.get('actual_source')}），滞后 {f.get('slip_days')} 天，剩余浮时 {f.get('float_left_d')} 天，预测完成 {f.get('forecast_finish')}",
     ]
     if f.get("milestones"):
-        lines.append("下游里程碑：" + "；".join(f"{m['code']} {m['name']}(计划{m.get('planned')})" for m in f["milestones"]))
+        lines.append("下游里程碑：" + "；".join(f"{_an.fmt(m['code'], m['name'])}(计划{m.get('planned')})" for m in f["milestones"]))
     if f.get("risk_signals"):
         lines.append("日报风险信号：" + "；".join(f"L{r['log_id']} {r['date']} {r['type']}：{r['desc']}" for r in f["risk_signals"]))
     lines.append("\n近期相关日报摘录：")

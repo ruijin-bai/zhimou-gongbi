@@ -131,7 +131,7 @@ def test_prev_done_missing_then_ok(world):
     eng = login("eng")
     d = eng.get("/api/gate/A1020").json()
     c = _cond(d, "prev_done")
-    assert c["auto_state"] == "missing" and c["effective"] == "missing" and "A1010" in c["auto_text"] and "80%" in c["auto_text"]
+    assert c["auto_state"] == "missing" and c["effective"] == "missing" and "3#墩桩基施工" in c["auto_text"] and "80%" in c["auto_text"]
     # 前道工序完成 100% → 自动具备
     assert login("pm").post("/api/p6/import", files={"file": ("plan2.xer", sample_xer(progress={"M0000": 100, "A1010": 100, "A2010": 60, "A3010": 50, "A4010": 10}), "application/octet-stream")}).status_code == 200
     c = _cond(eng.get("/api/gate/A1020").json(), "prev_done")

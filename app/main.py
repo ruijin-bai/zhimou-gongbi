@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import ipaddress
+import json
 import logging
 import os
 import re
@@ -25,6 +26,7 @@ from .db import all_, audit, connect, dumps, event, init_db, insert, loads, now_
 from . import roles as roles_mod
 from .roles import ROLES
 from .security import hash_password, issue_token, read_token, verify_password
+from .services import act_names
 from .services import ai_trace
 from .services import alerts as alert_svc
 from .services import brief as brief_svc
@@ -72,12 +74,51 @@ def db():
         conn.close()
 
 
+def _req_names(request: Request):
+    """本次请求用户所在项目的作业简称表（services/act_names.py）；未登录或没有计划时为空。"""
+    token = request.cookies.get("zb_token") or ""
+    payload = read_token(token) if token else None
+    if not payload:
+        return None
+    conn = connect()
+    try:
+        u = one(conn, "SELECT project_id FROM users WHERE id=?", (payload.get("u"),))
+        return act_names.names(conn, u["project_id"]) if u and u["project_id"] else None
+    finally:
+        conn.close()
+
+
+async def act_names_out(request: Request, call_next):
+    """接口出口：展示文字里的 P6 作业代码换成简短中文名，带代码的对象补 short_name/activity_short（代码字段原样保留）。"""
+    if not request.url.path.startswith("/api/"):
+        return await call_next(request)
+    try:
+        mp = _req_names(request)
+    except Exception:  # noqa: BLE001  取不到简称表不影响业务
+        log.exception("作业简称表读取失败")
+        mp = None
+    if not mp:
+        return await call_next(request)
+    act_names.CURRENT.set(mp)
+    resp = await call_next(request)
+    if not (resp.headers.get("content-type") or "").startswith("application/json"):
+        return resp
+    body = b"".join([c async for c in resp.body_iterator])
+    try:
+        body = json.dumps(act_names.enrich(json.loads(body), mp), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    except (ValueError, TypeError):
+        pass
+    out = Response(body, status_code=resp.status_code, media_type="application/json")
+    out.raw_headers = [(k, v) for k, v in resp.raw_headers if k.lower() not in (b"content-length", b"content-type")] +         [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]
+    return out
+
+
 @app.middleware("http")
 async def guard(request: Request, call_next):
     # 防 CSRF：所有写操作必须带自定义请求头（浏览器跨站表单无法附加）
     if request.url.path.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("x-zb") != "1":
         return JSONResponse({"detail": "缺少请求头"}, status_code=403)
-    resp = await call_next(request)
+    resp = await act_names_out(request, call_next)
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "same-origin"
     return resp
@@ -1778,6 +1819,7 @@ def _scheduled_jobs(now: datetime) -> None:
     conn = connect()
     try:
         for p in all_(conn, "SELECT id FROM projects"):
+            act_names.names(conn, p["id"])   # 预先载入作业简称表：后台线程里写给 AI 的事实也用中文简称
             if p6_svc.current_import(conn, p["id"]) and jobs.claim_daily(conn, p["id"], "detect.daily", day):
                 _detect_bg(p["id"], None)
                 _daily_agents(p["id"])

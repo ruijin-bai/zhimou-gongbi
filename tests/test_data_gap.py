@@ -198,7 +198,7 @@ def test_gap_listed_on_eng_workbench_with_owner_and_remind(env):
     r = eng.post(f"/api/users/{g['owners'][0]['id']}/nudge", json={"text": "A1010 已连续多天没有日报进度，请补报"})
     assert r.status_code == 200
     n = login("tech1").get("/api/notifications").json()
-    assert any("A1010" in x["body"] for x in n)
+    assert any("3#墩桩基施工" in x["body"] for x in n)   # 作业代码显示为中文简称
     assert login("pm").get("/api/notifications").json() == []
 
 

@@ -610,7 +610,7 @@ def test_brief_system_source_label_reaches_todo(env):
         conn.execute("UPDATE alerts SET status='closed' WHERE id=?", (aid,))
     for u in ("pm",):
         att = _get(login(u))["attention"]
-        assert att["source"] == "system" and att["note"] and "A1020" in att["note"]
+        assert att["source"] == "system" and att["note"] and "3#墩承台钢筋绑扎" in att["note"]
     _put_brief(env["project_id"], "质量问题已在整改", FACTS)
     att = _get(login("pm"))["attention"]
     assert att["source"] == "ai" and not att["note"]
@@ -629,9 +629,9 @@ def test_safety_sup_conclusion_is_safety_and_points_not_repeated(env):
     assert ss["headline"].startswith("高处作业防护待加强") and "临边防护松动" in ss["headline"]
     assert "高处作业防护待加强" not in [i["title"] for i in ss["items"]] and ss["merged"] is True   # 前端据此写“简报要点已写在上方结论里”
     eng = _get(login("eng"))["attention"]
-    assert eng["headline"] == "A1020 滞后 8 天需赶工"
+    assert eng["headline"] == "3#墩承台钢筋绑扎 滞后 8 天需赶工"
     pm = _get(login("pm"))["attention"]
-    assert pm["headline"] == "A1020 滞后 8 天需赶工" and [i["area"] for i in pm["items"]] == ["进度", "质量", "安全"]
+    assert pm["headline"] == "3#墩承台钢筋绑扎 滞后 8 天需赶工" and [i["area"] for i in pm["items"]] == ["进度", "质量", "安全"]
     # 要点第一条与结论同一句：剔除
     items2 = [{"level": "high", "area": "进度", "title": "A1020 滞后 8 天需赶工", "detail": "滞后 8 天", "action": "赶工"}] + items[1:]
     _put_brief(env["project_id"], "A1020 滞后 8 天需赶工", FACTS, items=items2)

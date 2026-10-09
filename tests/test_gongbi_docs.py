@@ -154,7 +154,7 @@ def test_notice_of_claim_no_amounts_and_frozen_versions(env):
     key = _eq_key(pm)
     d = eng.post("/api/gongbi/docs", json={"kind": "notice_of_claim", "ref": key}).json()
     text = str(d["narrative"])
-    assert "20.2.1" in text and "A1010" in text and not reg._MONEY.search(text)
+    assert "20.2.1" in text and "3#墩桩基施工" in text and not reg._MONEY.search(text)
     assert d["notice"]["deadline"] and d["outward"] and d["can_confirm"] is False     # 工程主管起草，项目经理确认
     # 人工改写里写了金额 → 核对提示；工程主管不能确认
     e = eng.put(f"/api/gongbi/docs/{d['id']}", json={"narrative": {"basis": "We claim USD 20,000."}}).json()

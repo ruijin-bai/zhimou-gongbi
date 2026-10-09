@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from ..ai.client import AIError, call_json
 from ..db import all_, audit, dumps, loads, now_iso, one, tx
 from . import p6
+from . import act_names as _an
 
 _BOQ_ALIASES = {
     "code": ("编码", "清单编号", "清单编码", "项目编码", "item", "item no", "item no.", "code", "编号"),
@@ -379,7 +380,7 @@ def analyze(conn, project_id: int, user_id: int | None) -> dict:
         issues += [f"L{r['id']} {i.get('desc')}" for i in loads(r["content_json"], {}).get("issues", [])[:2]]
     facts = ("【系统已算好的比较】" + cmp_text +
              "\n近8周（周起 系统统计 记录实际 计划）：\n" + "\n".join(f"{x['week']} {M(x['system'])} {M(x['record_actual'])} {M(x['planned'])}" for x in series) +
-             f"\n上周按作业：" + ("；".join(f"{a['activity_code']} {a['name']} {M(a['value'])}" for a in week["by_activity"][:8]) or "无") +
+             f"\n上周按作业：" + ("；".join(f"{_an.fmt(a['activity_code'], a['name'])} {M(a['value'])}" for a in week["by_activity"][:8]) or "无") +
              f"\n月末预测：{M(fc.get('forecast'))}（{fc['note']}）\n上周日志问题：" + ("；".join(issues[:10]) or "无"))
     template = lambda: {"summary": cmp_text + "。", "drivers": [a["name"] for a in week["by_activity"][:2]], "actions": []}  # noqa: E731
 

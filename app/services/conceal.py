@@ -24,6 +24,7 @@ from . import p6
 from . import parts as part_svc
 from .media import MediaError, geo_of, save_photo
 from .role_views import in_scope
+from . import act_names as _an
 
 STATUS_NAME = {"draft": "待补资料", "ready": "已齐待报验", "submitted": "已报验", "passed": "监理通过", "rejected": "监理退回"}
 OK_STATUS = ("ready", "submitted", "passed")
@@ -982,6 +983,7 @@ def to_docx(conn, user: dict, row: dict):
     _title(doc, "隐蔽工程验收记录", f"导出日期：{_today()}    导出人：{user['name']}" + ("    （照片归类含离线模拟识别）" if v["ai"]["mock"] else ""))
     _record_doc_section(doc, conn, v, level=1)
     out = settings.export_dir / f"conceal_{user['project_id']}_{row['id']}.docx"
+    _an.humanize_doc(doc)   # 作业代码 → 中文简称（services/act_names.py）
     doc.save(out)
     audit(conn, user["id"], "conceal.export", f"conceal:{row['id']}", "single")
     return out
@@ -1006,6 +1008,7 @@ def part_docx(conn, user: dict, part: str, include_draft: bool = False):
         _record_doc_section(doc, conn, v, level=1)
     safe = re.sub(r"[^0-9A-Za-z一-鿿]+", "_", part)[:20]
     out = settings.export_dir / f"conceal_{user['project_id']}_part_{safe}.docx"
+    _an.humanize_doc(doc)   # 作业代码 → 中文简称（services/act_names.py）
     doc.save(out)
     audit(conn, user["id"], "conceal.export", f"conceal-part:{part}", f"records={len(views)}")
     return out

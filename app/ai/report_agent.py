@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import re
+from ..services import act_names as _an
 
 PROMPT_VERSION = "report-v3-20261006"
 
@@ -80,15 +81,15 @@ def build_prompt(facts: dict) -> str:
     for p in facts["progress"]:
         qty = "、".join(f"{q['qty']:g}{q['unit']}" for q in p["qty"]) or "未填量"
         split = "".join(f"（其中分包自报{q['self']:g}、港湾核定{q['approved']:g}{q['unit']}）" for q in p["qty"] if "self" in q)
-        L.append(f"{p['code']} {p['name']}：{qty}{split}；累计{g(p['end_pct'])}%；计划{g(p['plan_pct'])}%；偏差{g(p['gap'])}")
+        L.append(f"{_an.fmt(p['code'], p['name'])}：{qty}{split}；累计{g(p['end_pct'])}%；计划{g(p['plan_pct'])}%；偏差{g(p['gap'])}")
     if facts.get("milestones"):
         L.append("关键节点预测（代码 名称 P6日期 预测日期 P80日期 按期概率%）：")
         for m in facts["milestones"]:
-            L.append(f"{m['code']} {m['name']} {m['p6_date']} {m['forecast']} {m['p80']} {m.get('prob_text') or g(m['prob_pct'])}")
+            L.append(f"{_an.fmt(m['code'], m['name'])} {m['p6_date']} {m['forecast']} {m['p80']} {m.get('prob_text') or g(m['prob_pct'])}")
     o = facts.get("output") or {}
     if o.get("total") is not None:
         L.append(f"产值（{o.get('currency') or '本币'}）：系统统计{g(o.get('total'))}（内部产值统计，非计量认证；其中分包自报{g(o.get('self_total'))}、港湾核定{g(o.get('approved_total'))}）；记录实际{g(o.get('record_actual'))}；更新产值计划{g(o.get('planned'))}；基准产值计划{g(o.get('baseline'))}；"
-                 + "主要作业：" + "；".join(f"{a['activity_code']} {a['name']} {a['value']:g}" for a in o.get("by_activity", [])[:6]))
+                 + "主要作业：" + "；".join(f"{_an.fmt(a['activity_code'], a['name'])} {a['value']:g}" for a in o.get("by_activity", [])[:6]))
     s = facts.get("safety") or {}
     L.append(f"安全：发现隐患{s.get('found', 0)}项（高{s.get('high', 0)}），已闭环{s.get('resolved', 0)}项，未闭环{s.get('open', 0)}项。类别："
              + "；".join(f"{k}{v}项" for k, v in (s.get("by_category") or {}).items()))
@@ -111,7 +112,7 @@ def build_prompt(facts: dict) -> str:
         L.append(f"[L{w['log_id']}] {w['date']} {w['text']}")
     L.append("\n下期P6计划作业：")
     for n in facts["next"][:20]:
-        L.append(f"{n['code']} {n['name']}（{n['start']}~{n['finish']}{'，关键' if n['critical'] else ''}）")
+        L.append(f"{_an.fmt(n['code'], n['name'])}（{n['start']}~{n['finish']}{'，关键' if n['critical'] else ''}）")
     return "\n".join(L)
 
 

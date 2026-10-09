@@ -13,6 +13,7 @@ from ..config import settings
 from ..db import all_, dumps, event, insert, loads, now_iso, one, tx
 from . import p6
 from .progress import planned_pct
+from . import act_names as _an
 
 LEVEL_NAMES = {"red": "红色", "orange": "橙色", "yellow": "黄色"}
 STATUS_NAMES = {"open": "待处理", "confirmed": "已确认", "false_alarm": "误报", "closed": "已关闭"}
@@ -330,5 +331,6 @@ def to_docx(report: dict, hide_output: bool = False) -> Path:
         if nums:
             doc.add_paragraph("数字核验提示：叙述中以下数字未在统计事实中找到，请审核人核实：" + "、".join(nums))
     out = settings.export_dir / f"report_{report['id']}{'_pm' if hide_output else ''}.docx"
+    _an.humanize_doc(doc)   # 作业代码 → 中文简称（services/act_names.py）
     doc.save(out)
     return out

@@ -60,8 +60,8 @@ def test_three_week_plan(env):
     d = _draft(login("pm"), "three_week_plan")
     start = TODAY - timedelta(days=TODAY.weekday())
     assert d["period_start"] == start.isoformat() and d["period_end"] == (start + timedelta(days=20)).isoformat()
-    codes = [r[0].split()[0] for r in d["tables"]["summary"]["rows"]]
-    assert "A1020" in codes and "M0000" not in codes          # 里程碑不列
+    names = [r[0] for r in d["tables"]["summary"]["rows"]]   # 作业栏显示中文简称（app/services/act_names.py）
+    assert "3#墩承台钢筋绑扎" in names and "开工" not in names          # 里程碑不列
     assert "参考推演" in d["narrative"]["summary"] and d["narrative"]["en_summary"].startswith("Three-week look-ahead")
     assert d["check"] == []
 
