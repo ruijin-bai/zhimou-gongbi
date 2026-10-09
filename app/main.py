@@ -1064,6 +1064,8 @@ def edit_report(rid: int, body: ReportEdit, user=Depends(need("report_gen")), co
         raise HTTPException(404, "报表不存在")
     if r["status"] == "published":
         raise HTTPException(400, "已发布的报表不能修改，请重新生成")
+    if body.status == "published" and not roles_mod.can(user["role"], "report_publish"):  # 起草权限不含发布（工程主管可编辑，不能直接调接口发布）
+        raise HTTPException(403, "无权发布报表")
     from .ai import report_agent
     facts = loads(r["facts_json"])
     tpl = facts.get("template") or report_agent.default_template(r["kind"])

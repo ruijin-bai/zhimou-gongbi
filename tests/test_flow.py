@@ -232,3 +232,21 @@ def test_date_window():
             {"code": "Y", "name": "n", "wbs_path": "路基", "early_start": DATA_DATE, "early_finish": TODAY.isoformat(), "act_finish": None, "is_critical": 0}]
     assert [a["code"] for a in window_activities(acts, TODAY.isoformat(), "3#墩")] == ["X"]
     assert date.fromisoformat(DATA_DATE) < TODAY
+
+
+def test_eng_sup_can_draft_but_not_publish_report(env):
+    """report_gen 不含发布：工程主管可起草、保存，直接调接口发布返回 403（发布只归 report_publish）。"""
+    from test_roles import _team
+    _team(env)
+    _import(login("pm"))
+    tech = login("tech1")
+    log = _draft_today(tech)
+    backdate(log["id"])
+    tech.post(f"/api/logs/{log['id']}/submit", json={"version": log["version"], "active_seconds": 300})
+    eng = login("eng")
+    rep = eng.post("/api/reports", json={"kind": "week", "ref_date": TODAY.isoformat()})
+    assert rep.status_code == 200, rep.text
+    rj = rep.json()
+    assert eng.put(f"/api/reports/{rj['id']}", json={"narrative": rj["narrative"], "status": "draft"}).status_code == 200
+    assert eng.put(f"/api/reports/{rj['id']}", json={"narrative": rj["narrative"], "status": "published"}).status_code == 403
+    assert login("pm").put(f"/api/reports/{rj['id']}", json={"narrative": rj["narrative"], "status": "published"}).json()["status"] == "published"
