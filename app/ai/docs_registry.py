@@ -18,8 +18,8 @@ from . import report_agent
 PROMPT_VERSION = "gongbi-docs-v1-20261008"
 
 ENG = frozenset({"eng_sup"})
-REPORT_GEN = frozenset({"manager", "admin", "eng_sup"})      # 与周月报 report_gen 一致
-REPORT_PUB = frozenset({"manager", "admin"})                 # 与周月报 report_publish 一致
+REPORT_GEN = frozenset({"manager", "eng_sup"})      # 与周月报 report_gen 一致（系统管理员不生成报表，RJ 10-09）
+REPORT_PUB = frozenset({"manager"})                 # 与周月报 report_publish 一致
 EVENT_ROLES = frozenset({"manager", "eng_sup"})
 
 CAT_EN = {"stop": "Suspension / stoppage of work", "material": "Shortage or late delivery of materials", "equipment": "Equipment breakdown",
@@ -60,7 +60,7 @@ TYPES: dict[str, dict] = {
     },
     "monthly_en": {
         "name": "Monthly Progress Report", "zh": "英文月报（FIDIC 4.20 栏目）", "lang": "en", "ref": "month", "group": "对外文书", "outward": True,
-        "roles": frozenset({"manager", "eng_sup", "admin"}), "confirm": REPORT_PUB, "intro": "按 FIDIC 2017 第 4.20 款月报栏目，同月报事实底稿，不含产值。",
+        "roles": REPORT_GEN, "confirm": REPORT_PUB, "intro": "按 FIDIC 2017 第 4.20 款月报栏目，同月报事实底稿，不含产值。",
         "title": "{project} — Monthly Progress Report",
         "sections": [
             _sec("summary", "1. Executive Summary", "Summarise progress of the month, key achievements and main concerns, citing the number of daily logs relied on.", max_chars=700),
