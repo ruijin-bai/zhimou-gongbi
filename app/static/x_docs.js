@@ -158,7 +158,7 @@ GongbiPanel.components = { GongbiDoc };
 // ---------------------------------------------------------------------------- 致分包文书：接收与销项
 const LettersPage = {
   components: { GongbiDoc },
-  template: `<div class="xs"><page-head page="letters"></page-head>
+  template: `<div class="xs"><page-head page="letters" :title="isSub ? '项目部来函' : ''"></page-head>
     <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
     <div class="gb-letters" v-if="items.length"><div class="card rp-list"><div v-for="x in items" :key="x.id" :class="['rp-li', {on: x.id === sel}]" role="button" tabindex="0" @click="pick(x.id)" @keyup.enter="pick(x.id)">
         <b>{{ x.title }}</b><div class="row wrap rp-chips"><span :class="['chip', tone(x)]">{{ x.status_name }}</span><span class="chip">{{ x.area_name }}</span><span class="chip red" v-if="x.overdue">已超期</span></div>
@@ -181,7 +181,7 @@ const LettersPage = {
           <p v-if="sec.type === 'narrative'">{{ v.doc.narrative[sec.key] }}</p><ol v-else><li v-for="(x, i) in v.doc.narrative[sec.key] || []" :key="i">{{ x }}</li></ol>
           <div class="scroll-x" v-if="v.doc.tables[sec.key] && v.doc.tables[sec.key].rows.length"><table class="t"><thead><tr><th v-for="h in v.doc.tables[sec.key].headers" :key="h">{{ h }}</th></tr></thead>
             <tbody><tr v-for="(row, i) in v.doc.tables[sec.key].rows" :key="i"><td v-for="(c, j) in row" :key="j">{{ c }}</td></tr></tbody></table></div></div></div></div></div>
-    <div class="card" v-else-if="loaded"><empty-state compact reason="暂无致分包文书。项目部下发工作联系单或函件后，会出现在这里和你的待办里。"></empty-state></div></div>`,
+    <div class="card" v-else-if="loaded"><empty-state compact :reason="(isSub ? '暂无项目部来函' : '暂无致分包文书') + '。项目部下发工作联系单或函件后，会出现在这里和你的待办里。'"></empty-state></div></div>`,
   data: () => ({ items: [], sel: null, v: null, loaded: false, err: null, reply: "", finish: "", reason: "" }),
   computed: { isSub() { return ["tech", "sub_safety"].includes(roleOf()); } },
   mounted() { this.load(); },

@@ -142,7 +142,9 @@ const CircleFeed = {
     emptyText() {
       return this.place ? "这个地点暂时没有其他动态" : this.view === "mine" ? "暂无我发布的内容" : this.view === "follow" ? "还没有关注的人发布内容，点头像可以关注同事"
         : this.view === "fav" ? "还没有收藏。点动态下方的“收藏”即可"
-        : this.view === "ai" ? "暂无精选：只有出现已闭环整改、已派单的高/中风险隐患或低风险周确认时才会挑选" : "暂无发布内容";
+        : this.view === "ai" ? "暂无精选：只有出现已闭环整改、已派单的高/中风险隐患或低风险周确认时才会挑选"
+        // 分包岗位只看本单位同事的发布和项目部公告：本单位还没人发布时说清楚范围，不显示成一页空白（RJ 10-09：技术员“看不见现场圈”）
+        : isSubOrg() && this.d ? `现场圈只显示本单位（${this.d.scope}）同事的发布和项目部公告，本单位还没有发布。说一句、拍一张，就会出现在这里。` : "暂无发布内容";
     },
     canRead() { return roleOf() !== "admin"; },
     isAsk() { return this.agentOn && this.draft.trim().startsWith("@工笔"); },

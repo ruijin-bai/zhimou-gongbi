@@ -591,3 +591,11 @@ def test_load_state_error_style_has_no_side_bar():
     css = read("x_ui.css")
     rules = [ln for ln in css.splitlines() if "ls-err" in ln and "{" in ln]
     assert rules and not any("border-left" in ln for ln in rules)
+
+
+def test_no_demo_label_on_hero():
+    """RJ 10-09：去掉首页头图右上角的“示意图”字样（技术员首页、管理岗工作台、领导总览）。"""
+    root = Path(__file__).resolve().parent.parent / "app" / "static"
+    for f in ("tech.js", "todo.js", "cockpit.js", "x_skin.css"):
+        s = (root / f).read_text(encoding="utf-8")
+        assert "hero-demo" not in s and ">示意图<" not in s, f

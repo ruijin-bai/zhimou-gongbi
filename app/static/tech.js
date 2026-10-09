@@ -95,7 +95,7 @@ function fcPut(f) {
 
 const TechHome = {
   components: { VoiceButton, TodoMobile },
-  template: `<div v-if="d"><section class="m-hero"><span class="hero-demo" title="装饰图，不是本项目现场照片">示意图</span><page-head page="tech"><template #meta>{{ store.me.user.name }} · {{ d.today }} · {{ store.me.user.company ? store.me.user.company + ' · ' : '' }}{{ store.me.user.wbs_scope || '全部工点' }}</template></page-head></section>
+  template: `<div v-if="d"><section class="m-hero"><page-head page="tech"><template #meta>{{ store.me.user.name }} · {{ d.today }} · {{ store.me.user.company ? store.me.user.company + ' · ' : '' }}{{ store.me.user.wbs_scope || '全部工点' }}</template></page-head></section>
   <div class="banner info" v-if="offline && !store.offline">没有网络，显示本机暂存内容</div>
   <div class="card cap-card"><div class="row between"><h2>随手记</h2><span class="tiny muted" v-if="notes.length">今日 {{ notes.length }} 条</span></div>
     <div class="cap-hero"><voice-button :big="true" mode="note" @audio="saveAudio"></voice-button>
