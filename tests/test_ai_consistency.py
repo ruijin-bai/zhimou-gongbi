@@ -294,6 +294,13 @@ def test_log_draft_never_infers_no_work_from_missing_records():
     c2 = {**log_agent.empty_content(), "summary": "下雨停工，未进行实际作业"}
     assert log_agent.scrub_inferred(c2, "今天下雨停工")["summary"] == "下雨停工，未进行实际作业"
     assert "无记录" in log_agent.SYSTEM and "未施工" in log_agent.SYSTEM and "无记录" in log_agent.WEEK_SYSTEM
+    # 中间夹作业编码/名称的推断写法也要删（验收副本里周汇总出现过“未进行RD110等计划作业”）
+    c4 = {**log_agent.empty_content(), "summary": "本周无有效施工记录，现场状态正常，未进行RD110等计划作业。"}
+    assert log_agent.scrub_inferred(c4, "现场一切正常，无具体施工进展记录。")["summary"] == "本周无有效施工记录，现场状态正常"
+    c5 = {**log_agent.empty_content(), "summary": "K1+300未开展路基填筑作业"}
+    assert log_agent.scrub_inferred(c5, "")["summary"] == "当日无记录"
+    c6 = {**log_agent.empty_content(), "summary": "完成桩基施工，未进行隐蔽验收"}  # 不是“没施工”，不删
+    assert log_agent.scrub_inferred(c6, "")["summary"] == "完成桩基施工，未进行隐蔽验收"
 
 
 # ============================================================================ 复核问题回归（2/3/4/5/6/7/8）
