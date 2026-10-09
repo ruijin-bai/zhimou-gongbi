@@ -129,14 +129,16 @@ def test_user_admin_roles_and_company(env):
     assert login("pm").put(f"/api/users/{r.json()['id']}", json={"username": "e9", "name": "x", "role": "tech"}).status_code == 403
 
 
-def test_ai_feed_by_role(env):
+def test_ai_did_by_role(env):
+    """原 /api/ai/feed（已下线）的“智能体今日处理”口径，现由 /api/todo 的 did 承担；项目级汇总对分包单位仍 403（/api/cockpit）。"""
     _team(env)
     login("pm").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
     _hazard(env)
-    pm = login("pm").get("/api/ai/feed").json()
-    assert set(pm) == {"day", "did", "todo"}
+    assert login("pm").get("/api/ai/feed").status_code == 404
+    pm = login("pm").get("/api/todo").json()
     assert all(a["runs"] >= a["ok"] > -1 for a in pm["did"])  # 只数真实调用，不补数
     assert any(a["key"] == "safety" for a in pm["did"])
-    ss = login("ss").get("/api/ai/feed").json()
-    assert all(a["key"] == "safety" for a in ss["did"]) and all(i["agent_key"] == "safety" for i in ss["todo"])
-    assert login("sa_a").get("/api/ai/feed").status_code == 403  # 分包单位不看项目级汇总
+    ss = login("ss").get("/api/todo").json()
+    assert ss["did"] and all(a["key"] == "safety" for a in ss["did"])
+    assert all(i["module"] == "safety" for i in ss["items"] if i["ai"])  # 安全主管的 AI 待办只有安全
+    assert login("sa_a").get("/api/cockpit").status_code == 403  # 分包单位不看项目级汇总

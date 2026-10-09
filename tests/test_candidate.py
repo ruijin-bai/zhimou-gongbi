@@ -8,6 +8,7 @@
 import os
 import sqlite3
 import tempfile
+from contextlib import closing
 from datetime import date, timedelta
 
 from conftest import jpeg, login, sample_xer
@@ -273,24 +274,39 @@ def test_non_rectifier_safety_sup_can_close_normal_rectification(env):
 
 # ----------------------------------------------------------------------------- 6 首页“待确认事项”计入候选
 
+def _cands(client):
+    return [i for i in client.get("/api/todo").json()["items"] if i["source"] == "candidate"]
+
+
+def _queue_cands(env, role):
+    with closing(dbmod.connect()) as conn:
+        return [i for i in brief.decision_queue(conn, env["project_id"], role=role) if i["type"] == "candidate"]
+
+
 def test_home_todo_counts_candidates(env):
+    """原 /api/ai/feed 的 todo（已下线）：安全主管在 /api/todo 看到候选；服务层 decision_queue 的候选口径不变。"""
     tech, fid = _cand(env)
     login("pm").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
     ss, pm, eng = login("ss"), login("pm"), login("eng")
-    todo = ss.get("/api/ai/feed").json()["todo"]
-    c = next(i for i in todo if i["type"] == "candidate")
-    assert c["id"] == fid and c["candidate"] is True and c["body"]["category"] == "个人防护" and c["ref_type"] == "media"
-    # 项目经理只看高风险候选；工程主管不看安全
-    assert not [i for i in pm.get("/api/ai/feed").json()["todo"] if i["type"] == "candidate"]
-    assert not [i for i in eng.get("/api/ai/feed").json()["todo"] if i["type"] == "candidate"]
+    assert ss.get("/api/ai/feed").status_code == 404
+    c = next(i for i in _cands(ss) if i["finding"]["id"] == fid)
+    assert c["id"] == f"candidate:{fid}" and c["finding"]["body"]["category"] == "个人防护" and c["finding"]["ref_type"] == "media"
+    q = next(i for i in _queue_cands(env, "safety_sup") if i["id"] == fid)
+    assert q["candidate"] is True and q["body"]["category"] == "个人防护" and q["ref_type"] == "media"
+    # 工程主管不看安全候选；项目经理退出候选确认（D7），待办里不出候选
+    assert not _cands(pm) and not _cands(eng)
+    # 服务层口径：除安全主管外只列高风险候选
+    assert not _queue_cands(env, "manager") and not _queue_cands(env, "eng_sup")
     conn = dbmod.connect()
     hid = F.create(conn, env["project_id"], "safety", "hazard", "high", "高处作业：临边无防护", {"category": "高处作业", "desc": "临边无防护", "measure": "加护栏"},
                    fingerprint="t:high", assignee_id=env["users"]["tech1"], due_days=0, candidate=True)
     conn.close()
-    assert any(i["id"] == hid for i in pm.get("/api/ai/feed").json()["todo"] if i["type"] == "candidate")
+    assert any(i["id"] == hid for i in _queue_cands(env, "manager"))
+    assert not _cands(pm)
     # 确认后从“待确认事项”里消失
     assert ss.post(f"/api/findings/{fid}/confirm", json={}).status_code == 200
-    assert not [i for i in ss.get("/api/ai/feed").json()["todo"] if i["type"] == "candidate" and i["id"] == fid]
+    assert not [i for i in _cands(ss) if i["finding"]["id"] == fid]
+    assert not [i for i in _queue_cands(env, "safety_sup") if i["id"] == fid]
 
 
 # ----------------------------------------------------------------------------- 7 创建点：人写的不是候选

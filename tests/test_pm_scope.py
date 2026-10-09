@@ -338,12 +338,14 @@ def test_report_facts_for_project_manager_strip_output(env):
     assert "产值" in eng_text
 
 
-def test_queue_strips_output_and_log_kpis_for_project_manager(env):
+def test_cockpit_kpis_strip_output_and_log_for_project_manager(env):
+    """原 /api/queue 的 KPI 口径（已下线，前端不再调用）：同一口径现由 /api/cockpit 承担。"""
     from conftest import login
     _eng_sup(env)
-    q = login("pm").get("/api/queue").json()
-    assert not {"output", "logs", "weeks"} & set(q["kpis"]) and {"alerts", "safety", "quality"} <= set(q["kpis"])
-    assert "output" in login("eng").get("/api/queue").json()["kpis"]
+    assert login("pm").get("/api/queue").status_code == 404
+    k = login("pm").get("/api/cockpit").json()["kpis"]
+    assert not {"output", "logs", "weeks"} & set(k) and {"alerts", "safety", "quality"} <= set(k)
+    assert "output" in login("eng").get("/api/cockpit").json()["kpis"]
 
 
 def test_report_other_sections_drop_output_sentences_for_project_manager(env):

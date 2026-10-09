@@ -56,11 +56,9 @@ class BacktestError(ValueError):
 
 # ----------------------------------------------------------------------------- 输入
 
-def normalize_source(value: str | None, default: str | None = None) -> str:
+def normalize_source(value: str | None) -> str:
     text = (value or "").strip()
     if not text:
-        if default:
-            return default
         raise BacktestError("请选择数据来源：真实项目数据，或仿真/测试数据")
     src = _SOURCE_ALIASES.get(text.lower()) or _SOURCE_ALIASES.get(text)
     if not src:
@@ -422,12 +420,12 @@ def run(snaps: list[dict], th: dict | None = None, tolerance_days: float = 0.0, 
 # ----------------------------------------------------------------------------- 存取
 
 def run_files(conn, user: dict, files: list[tuple[str, bytes]], source: str | None, label: str | None = "",
-              tolerance_days: float = 0.0, exclude=None, default_source: str | None = None) -> dict:
-    """上传的多期 XER → 回测 → 存 backtests 表 → 返回 view。旧接口收口时传 default_source="test"。"""
+              tolerance_days: float = 0.0, exclude=None) -> dict:
+    """上传的多期 XER → 回测 → 存 backtests 表 → 返回 view。"""
     pid = user.get("project_id")
     if not pid:
         raise BacktestError("账号未关联项目")
-    src = normalize_source(source, default_source)
+    src = normalize_source(source)
     excl = parse_exclude(exclude)
     snaps = parse_files(files)
     res = run(snaps, prog.thresholds(conn, pid), tolerance_days, excl)
@@ -515,21 +513,6 @@ def metrics_brief(conn, project_id: int) -> dict | None:
             "recall": (s.get("recall") or {}).get("rate"), "delay_share": (s.get("delay_share") or {}).get("rate"),
             "data_gaps": s.get("data_gaps"), "lead_mean_days": s.get("lead_mean_days"), "weak": s.get("weak"),
             "link": f"#/backtest?id={row['id']}"}
-
-
-def legacy_response(v: dict) -> dict:
-    """旧接口 POST /api/p6/backtest 收口后的返回：保留旧字段名（mode/samples/tp…/accuracy/precision/recall/rows/files），
-    数值来自新口径（事实取最晚一期）。"""
-    s = v["summary"]
-    return {
-        "id": v.get("id"), "source": v.get("source"),
-        "mode": "two-period" if s.get("weak") else "multi-period",
-        "samples": s["samples"], "data_gaps": s["data_gaps"], "tp": s["tp"], "fp": s["fp"], "fn": s["fn"], "tn": s["tn"],
-        "accuracy": s["accuracy_ref"]["rate"], "precision": s["precision"]["rate"], "recall": s["recall"]["rate"],
-        "rows": v["rows"], "gap_rows": v.get("gap_rows", []),
-        "files": [{"file": p["file"], "data_date": p["data_date"], "activities": p["activities"]} for p in v["periods_report"] if p.get("used")],
-        "definitions": s["definitions"], "note": "；".join(s.get("notes") or []),
-    }
 
 
 # ----------------------------------------------------------------------------- Word 导出

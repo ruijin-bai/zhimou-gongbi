@@ -3,6 +3,7 @@
 合成计划相对今天：A1020 3#墩承台钢筋绑扎（今天开始，前置 A1010 完成 80%）、A3020 路基填筑（+2 天，前置 A3010 50%）、
 A1030 3#墩承台混凝土浇筑（+4 天）、A2020 4#墩承台施工（+4 天）、A1040 3#墩墩身施工（+6 天）；A1010/A2010/A3010/A4010 已开工。
 """
+from contextlib import closing
 from datetime import date, timedelta
 
 import pytest
@@ -27,6 +28,13 @@ def world(env):
     conn.close()
     assert login("pm").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
     return env
+
+
+def _digest(username):
+    """首页摘要已并入待办 src_gate（GET /api/gate/digest 已下线），直接调服务层同一函数。"""
+    with closing(dbmod.connect()) as conn:
+        user = conn.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
+        return gate_svc.digest(conn, user)
 
 
 def _cond(d, key):
@@ -178,7 +186,7 @@ def test_missing_optional_tables_degrade_to_unknown(world):
         c = _cond(d, k)
         assert c["auto_state"] == "unknown" and c["effective"] == "unknown", k
     assert eng.get("/api/gate?days=14").status_code == 200
-    assert eng.get("/api/gate/digest").status_code == 200
+    assert _digest("eng")["has_plan"]
 
 
 def test_optional_tables_with_wrong_columns_degrade(world):
@@ -344,13 +352,15 @@ def test_permission_matrix(world):
     eng, tech1, tech2 = login("eng"), login("tech1"), login("tech2")
     for u in ("admin", "sa"):
         c = login(u)
-        for r in (c.get("/api/gate"), c.get("/api/gate/A1020"), c.get("/api/gate/digest"),
+        with pytest.raises(PermissionError):
+            _digest(u)
+        for r in (c.get("/api/gate"), c.get("/api/gate/A1020"),
                   c.put("/api/gate/A1020/items/drawing", json={"state": "ready"}), c.post("/api/gate/notify")):
             assert r.status_code == 403, (u, r.url)
     # 只读岗位：能看不能改
     for u in ("lead", "ss"):
         c = login(u)
-        assert c.get("/api/gate").status_code == 200 and c.get("/api/gate/A1020").status_code == 200 and c.get("/api/gate/digest").status_code == 200
+        assert c.get("/api/gate").status_code == 200 and c.get("/api/gate/A1020").status_code == 200 and "items" in _digest(u)
         assert c.get("/api/gate/A1020").json()["perms"]["edit"] is False
         assert c.put("/api/gate/A1020/items/drawing", json={"state": "ready"}).status_code == 403
         assert c.post("/api/gate/A1020/items", json={"label": "自定义条件一"}).status_code == 403
@@ -384,16 +394,17 @@ def test_permission_matrix(world):
 
 def test_digest(world):
     eng = login("eng")
-    d = eng.get("/api/gate/digest").json()
+    assert eng.get("/api/gate/digest").status_code == 404   # 旧接口已下线，摘要并入待办 src_gate
+    d = _digest("eng")
     assert d["has_plan"] and d["count"] >= 2 and len(d["items"]) <= 5
     assert {i["code"] for i in d["items"]} >= {"A1020", "A3020"}
     assert d["items"][0]["days_to_start"] <= d["items"][-1]["days_to_start"] and d["items"][0]["first_gap"]
-    assert {i["code"] for i in login("tech1").get("/api/gate/digest").json()["items"]} == {"A1020"}
+    assert {i["code"] for i in _digest("tech1")["items"]} == {"A1020"}
     # 全部落实后不再出现
     for code in ("A1020", "A3020"):
         for c in eng.get(f"/api/gate/{code}").json()["conditions"]:
             eng.put(f"/api/gate/{code}/items/{c['key']}", json={"state": "ready"})
-    assert {i["code"] for i in eng.get("/api/gate/digest").json()["items"]}.isdisjoint({"A1020", "A3020"})
+    assert {i["code"] for i in _digest("eng")["items"]}.isdisjoint({"A1020", "A3020"})
 
 
 def _notifs(uid):

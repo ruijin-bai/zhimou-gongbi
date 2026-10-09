@@ -48,10 +48,6 @@ def register(app) -> None:
         return call(svc.build_list, conn, user, days)
 
     # 固定路径必须写在 {activity_code} 之前
-    @app.get("/api/gate/digest")
-    def gate_digest(user=Depends(M.current_user), conn=Depends(M.db)):
-        return call(svc.digest, conn, user)
-
     @app.post("/api/gate/notify")
     def gate_notify(user=Depends(M.current_user), conn=Depends(M.db)):
         if user["role"] not in svc.ADMINS:

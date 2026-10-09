@@ -102,12 +102,13 @@ def test_backtest_api_and_metrics_report_gap_count(env):
     s1 = make_xer(d1, start=START, progress={"M0000": 100, "A1010": 0, "A2010": 15, "A3010": 30})
     s2 = make_xer(d2, start=START, progress={"M0000": 100, "A1010": 70, "A2010": 40, "A3010": 50}, shift={"A1010": 6, "A3010": 2})
     files = [("files", (f"u{i}.xer", s.encode(), "application/octet-stream")) for i, s in enumerate((s0, s1, s2))]
-    assert login("pm").post("/api/p6/backtest", files=files).status_code == 403  # 项目经理不看回测与数据缺口
-    r = adm.post("/api/p6/backtest", files=files, data={"source": "test"})
+    assert adm.post("/api/p6/backtest", files=files, data={"source": "test"}).status_code in (404, 405)  # 旧接口已下线
+    assert login("pm").post("/api/backtest/run", files=files, data={"source": "test"}).status_code == 403  # 项目经理不看回测与数据缺口
+    r = adm.post("/api/backtest/run", files=files, data={"source": "test"})
     assert r.status_code == 200, r.text
-    assert r.json()["data_gaps"] >= 1 and any(g["code"] == "A1010" for g in r.json()["gap_rows"])
+    assert r.json()["summary"]["data_gaps"] >= 1 and any(g["code"] == "A1010" for g in r.json()["gap_rows"])
     latest = adm.get("/api/backtest/latest?source=test").json()
-    assert latest["id"] == r.json()["id"] and latest["summary"]["data_gaps"] == r.json()["data_gaps"]
+    assert latest["id"] == r.json()["id"] and latest["summary"]["data_gaps"] == r.json()["summary"]["data_gaps"]
     m = adm.get("/api/metrics").json()
     assert m["backtest"] is None  # 仿真/测试数据的回测不计入应用成效
     assert "数据缺口" in m["definitions"] and "不计入预警准确率" in m["definitions"]["数据缺口"]
@@ -147,7 +148,8 @@ def test_historical_stale_alerts_hidden_from_pm_and_brief_shown_as_history_to_en
     with closing(dbmod.connect()) as conn:
         k = brief.kpis(conn, pid, brief.date.today())
     assert k["alerts"] == {"red": 1, "orange": 0, "yellow": 0}
-    assert pm.get("/api/dashboard").json()["alerts"] == {"red": 1}
+    assert pm.get("/api/dashboard").status_code == 404   # 旧首页接口已下线；项目经理总览走 /api/cockpit
+    assert pm.get("/api/cockpit").json()["kpis"]["alerts"] == {"red": 1, "orange": 0, "yellow": 0}
     # 工程主管：列表里显示为“数据缺口（历史）”
     rows = {a["rule"]: a for a in eng.get("/api/alerts?status=").json()}
     assert rows["stale"]["rule_name"] == "数据缺口（历史）" and rows["behind"]["rule_name"] == "进度滞后"

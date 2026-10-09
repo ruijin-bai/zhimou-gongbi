@@ -57,9 +57,10 @@ def test_dq_review_and_batch_approve(env):
     adm = login("admin")   # 日志预审与审核归工程主管（默认测试项目没有工程主管账号，用管理员）；项目经理不审核日志
     lg = adm.get(f"/api/logs/{s['id']}").json()
     assert lg["dq"] and lg["dq"]["risk"] in ("low", "medium", "high") and "score" in lg["dq"]
-    q = pm.get("/api/queue").json()
-    assert "review_logs" not in q and "low_risk_logs" not in q  # 项目经理不审核日志
+    assert pm.get("/api/queue").status_code == 404   # 旧待办队列接口已下线，项目经理待办走 /api/todo
+    assert not [i for i in pm.get("/api/todo").json()["items"] if i["source"] in ("log_review", "log_low")]  # 项目经理不审核日志
     assert "reviewable" not in lg
+    assert tech.post(f"/api/logs/{s['id']}/photos", json={"media_ids": []}).status_code in (404, 405)  # 旧挂照片接口已下线
     assert "dq" not in pm.get(f"/api/logs/{s['id']}").json()   # 项目经理看日志详情不含数据审核
     assert pm.post("/api/logs/batch-approve", json={"ids": [s["id"]]}).status_code == 403
     r = adm.post("/api/logs/batch-approve", json={"ids": [s["id"]]}).json()

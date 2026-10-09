@@ -419,32 +419,10 @@ def decision_queue(conn, project_id: int, limit: int = 30, role: str | None = No
     return q[:limit]
 
 
-# 各 Agent 今日产出的口径：同一 Agent 当天成功调用次数 + 一句话说明它做了什么
+# 各 Agent 今日处理的一句话说明（待办页“智能体今日处理”用，见 services/todo.py 的 _did）
 _DID = {"scribe": "整理日志、转写语音", "safety": "识别现场照片、复核整改", "quality": "生成质控点", "dq": "预审提交的日志",
         "progress": "分析进度预警、给出赶工方案", "output": "建立产值映射、分析偏差", "report": "起草周月报", "analyst": "回答提问",
         "brief": "汇总今日简报"}
-_ROLE_AGENTS = {"safety_sup": {"safety"}, "eng_sup": {"scribe", "quality", "dq", "progress", "output", "report"}}
-
-
-def ai_feed(conn, project_id: int, role: str, day: str | None = None) -> dict:
-    """AI 产出流：今天各 Agent 做了什么（只数真实调用）+ 需要人确认/拍板的事项。不补数。"""
-    from ..agents import AGENT_BY_KEY, KIND_TO_AGENT
-    d = day or date.today().isoformat()
-    mine = _ROLE_AGENTS.get(role)
-    did: dict[str, dict] = {}
-    for r in all_(conn, "SELECT kind, COUNT(*) n, SUM(ok) ok FROM ai_runs WHERE project_id=? AND substr(created_at,1,10)=? GROUP BY kind", (project_id, d)):
-        key = KIND_TO_AGENT.get(r["kind"])
-        if not key or (mine and key not in mine):
-            continue
-        a = did.setdefault(key, {"key": key, "name": AGENT_BY_KEY[key]["name"], "icon": AGENT_BY_KEY[key]["icon"], "did": _DID.get(key, ""), "runs": 0, "ok": 0})
-        a["runs"] += r["n"]
-        a["ok"] += r["ok"] or 0
-    todo = decision_queue(conn, project_id, role=role)
-    if mine:
-        todo = [i for i in todo if i.get("agent_key") in mine]
-    if role == "safety_sup":
-        todo = [i for i in todo if i.get("status") != "rectifying"]  # 整改复核在驾驶舱里带前后照片处理
-    return {"day": d, "did": sorted(did.values(), key=lambda x: -x["ok"]), "todo": todo}
 
 
 def cockpit(conn, project_id: int, day: str | None = None) -> dict:

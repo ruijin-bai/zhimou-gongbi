@@ -557,31 +557,34 @@ def test_metrics_shows_only_latest_real_backtest(env):
     assert m["source_note"] == "真实数据，不在仿真时间线内"
 
 
-def test_old_endpoint_routes_to_new_service(env):
-    """AC-2.14：旧接口保留路径，结果写 backtests；没传来源记为仿真/测试；不再写 events；项目经理、领导 403；
-    库里残留的旧 events(kind='backtest') 不再进入应用成效。"""
+def test_old_endpoint_removed_and_run_does_not_write_events(env):
+    """旧接口 POST /api/p6/backtest 已下线（前端不再调用）；原 AC-2.14 的口径由 /api/backtest/run 承担：
+    结果写 backtests、必须标来源；不再写 events；项目经理、领导 403；库里残留的旧 events(kind='backtest') 不进入应用成效。"""
     _team(env)
     files = _files([_period(k) for k in range(4)])
+    assert login("eng").post("/api/p6/backtest", files=files, data={"source": "test"}).status_code in (404, 405)
     for who in ("pm", "lead"):
-        assert login(who).post("/api/p6/backtest", files=files).status_code == 403, who
+        assert login(who).post("/api/backtest/run", files=files, data={"source": "test"}).status_code == 403, who
     conn = dbmod.connect()
     dbmod.event(conn, "backtest", project_id=env["project_id"], data={"samples": 99, "accuracy": 0.9})  # 旧版遗留记录
     conn.close()
     eng = login("eng")
-    r = eng.post("/api/p6/backtest", files=files)
+    assert eng.post("/api/backtest/run", files=files).status_code == 400  # 不再默认记为测试来源，必须选来源
+    r = eng.post("/api/backtest/run", files=files, data={"source": "test"})
     assert r.status_code == 200, r.text
-    old = r.json()
-    assert old["source"] == "test" and old["samples"] == 60 and old["precision"] == 0.75 and old["mode"] == "multi-period"
+    v = r.json()
+    s = v["summary"]
+    assert v["source"] == "test" and s["samples"] == 60 and s["precision"]["rate"] == 0.75 and not s["weak"]
     with closing(dbmod.connect()) as c:
-        row = c.execute("SELECT source FROM backtests WHERE id=?", (old["id"],)).fetchone()
+        row = c.execute("SELECT source FROM backtests WHERE id=?", (v["id"],)).fetchone()
         assert row["source"] == "test"
         assert c.execute("SELECT COUNT(*) n FROM events WHERE kind='backtest'").fetchone()["n"] == 1  # 只有上面那条遗留
     assert login("admin").get("/api/metrics").json()["backtest"] is None
-    r2 = eng.post("/api/p6/backtest", files=files, data={"source": "real"})
+    r2 = eng.post("/api/backtest/run", files=files, data={"source": "real"})
     assert r2.status_code == 200 and r2.json()["source"] == "real"
     m = login("admin").get("/api/metrics").json()["backtest"]
     assert m["id"] == r2.json()["id"] and m["link"] == f"#/backtest?id={m['id']}"
-    assert login("admin").post("/api/p6/backtest", files=[files[0]]).status_code == 400
+    assert login("admin").post("/api/backtest/run", files=[files[0]], data={"source": "test"}).status_code == 400
 
 
 def test_adoption_definition_includes_onspot(env):
@@ -590,17 +593,6 @@ def test_adoption_definition_includes_onspot(env):
     assert "含当场纠正（D6）" in d
     mgr = (Path(__file__).resolve().parent.parent / "app" / "static" / "mgr.js").read_text(encoding="utf-8")
     assert 'v-for="(v, k) in a.definitions"' in mgr and "<adoption-table></adoption-table>" in mgr
-
-
-def test_legacy_response_shape_for_old_endpoint():
-    """第二步收口用：旧接口 /api/p6/backtest 改调新服务后，返回里保留旧字段（mode/samples/rows/accuracy 等）。"""
-    from app.services import backtest as bt
-    res = _run([_period(k) for k in range(4)])
-    old = bt.legacy_response({"id": 1, "source": "test", **res})
-    assert old["samples"] == 60 and old["tp"] == 15 and old["data_gaps"] == 0 and old["mode"] == "multi-period"
-    assert old["precision"] == 0.75 and old["accuracy"] == 0.75 and old["recall"] == 0.6
-    assert all({"code", "predicted", "actual"} <= set(r) for r in old["rows"])
-    assert [f["data_date"] for f in old["files"]] == DD
 
 
 # ----------------------------------------------------------------------------- 命令行（离线，不写库）

@@ -97,7 +97,8 @@ def world(env):
 
 
 def test_digest_carries_counts_for_wording(world):
-    d = login("eng").get("/api/gate/digest").json()
+    with closing(dbmod.connect()) as conn:
+        d = gate_svc.digest(conn, conn.execute("SELECT * FROM users WHERE username='eng'").fetchone())
     assert d["items"]
     for i in d["items"]:
         assert {"short_n", "unknown_n", "blocked_n", "short_labels", "total_float_d", "is_critical"} <= set(i)

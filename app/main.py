@@ -537,18 +537,6 @@ def get_log(log_id: int, user=Depends(current_user), conn=Depends(db)):
     return log_view(conn, _log_or_404(conn, log_id, user), user)
 
 
-class PhotoIds(BaseModel):
-    media_ids: list[int]
-
-
-@app.post("/api/logs/{log_id}/photos")
-def attach(log_id: int, body: PhotoIds, user=Depends(current_user), conn=Depends(db)):
-    row = _log_or_404(conn, log_id, user)
-    for mid in body.media_ids:
-        log_svc.attach_photo(conn, row, mid, user)
-    return log_view(conn, log_svc.get_log(conn, log_id), user)
-
-
 @app.delete("/api/logs/{log_id}/photos/{mid}")
 def detach(log_id: int, mid: int, user=Depends(current_user), conn=Depends(db)):
     row = _log_or_404(conn, log_id, user)
@@ -652,28 +640,6 @@ def review_log(log_id: int, body: ReviewIn, user=Depends(need("log_review")), co
     return log_view(conn, out, user)
 
 
-@app.get("/api/dashboard")
-def dashboard(day: str | None = None, user=Depends(viewer), conn=Depends(db)):
-    day = day or date.today().isoformat()
-    pid = user["project_id"]
-    techs = all_(conn, "SELECT id, name, wbs_scope FROM users WHERE project_id=? AND role='tech' AND active=1 ORDER BY id", (pid,))
-    logs = {r["author_id"]: r for r in all_(conn, "SELECT * FROM logs WHERE project_id=? AND log_date=? AND mode='ai'", (pid, day))}
-    roster = [{"id": t["id"], "name": t["name"], "scope": t["wbs_scope"], "log_id": logs[t["id"]]["id"] if t["id"] in logs else None,
-               "status": logs[t["id"]]["status"] if t["id"] in logs else "none",
-               "submitted_at": logs[t["id"]]["submitted_at"] if t["id"] in logs else None} for t in techs]
-    alerts = all_(conn, "SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' GROUP BY level", (pid,))
-    pending = one(conn, "SELECT COUNT(*) n FROM logs WHERE project_id=? AND status='submitted' AND mode='ai'", (pid,))["n"]
-    imp = p6_svc.current_import(conn, pid)
-    ev = prog_svc.evaluate(conn, pid, day) if imp else {"results": [], "monitored": 0}
-    top = [{"code": r["activity"]["code"], "name": r["activity"]["name"], "level": r["level"], "rule": prog_svc.RULE_TITLES.get(r["rule"], r["rule"]),
-            "slip": r["facts"].get("slip_days"), "float": r["facts"].get("total_float_d")} for r in ev["results"][:8]]
-    week = all_(conn, """SELECT log_date, COUNT(*) n, SUM(status IN ('submitted','approved')) done FROM logs WHERE project_id=? AND mode='ai'
-                         AND log_date>=date(?, '-13 day') AND log_date<=? GROUP BY log_date ORDER BY log_date""", (pid, day, day))
-    return {"day": day, "roster": roster, "alerts": {a["level"]: a["n"] for a in alerts}, "pending_review": pending,
-            "p6": {"data_date": imp["data_date"], "file": imp["file_name"], "monitored": ev["monitored"]} if imp else None,
-            "watch": top, "trend": week, "tech_count": len(techs)}
-
-
 # ----------------------------------------------------------------------------- P6
 
 @app.post("/api/p6/import")
@@ -764,24 +730,6 @@ def p6_export(user=Depends(need("progress_ops")), conn=Depends(db)):
     audit(conn, user["id"], "p6.export", f"import:{imp['id']}")
     return StreamingResponse(buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f"attachment; filename=p6_progress_{date.today().isoformat()}.xlsx"})
-
-
-@app.post("/api/p6/backtest")
-def p6_backtest(files: list[UploadFile] = File(...), tolerance_days: float = Form(0.0), source: str = Form(""),
-                user=Depends(current_user), conn=Depends(db)):
-    """旧回测入口（保留路径）：改调 services/backtest，结果写 backtests 表；没传来源记为“仿真/测试数据”，不再写 events。
-    权限与新接口一致：只给工程主管、系统管理员（G-13、N-1）。"""
-    from .services import backtest as bt_svc
-    if user["role"] not in bt_svc.READ_ROLES:
-        raise HTTPException(403, "历史回测仅工程主管、系统管理员可用")
-    if len(files) > bt_svc.MAX_FILES:
-        raise HTTPException(400, f"一次最多上传 {bt_svc.MAX_FILES} 期")
-    items = [(f.filename or "", f.file.read(bt_svc.MAX_BYTES + 1)) for f in files]
-    try:
-        v = bt_svc.run_files(conn, user, items, source, "", tolerance_days, None, default_source="test")
-    except bt_svc.BacktestError as exc:
-        raise HTTPException(exc.status, exc.msg) from None
-    return bt_svc.legacy_response(v)
 
 
 # ----------------------------------------------------------------------------- 预警
@@ -1416,7 +1364,7 @@ def put_tpl(kind: str, body: dict, user=Depends(admin), conn=Depends(db)):
 # ----------------------------------------------------------------------------- 项目首页 / 项目总览 / 简报 / Agent 中心
 
 def _pm_kpis(kpis: dict, role: str) -> dict:
-    """项目经理口径：只看进度、质量、安全，KPI 里不给产值与日志/周确认填报数据（总览、待办队列共用）。"""
+    """项目经理口径：只看进度、质量、安全，KPI 里不给产值与日志/周确认填报数据（总览用）。"""
     if not roles_mod.hides_output(role):
         return kpis
     return {k: v for k, v in kpis.items() if k not in ("output", "logs", "weeks")}
@@ -1439,11 +1387,6 @@ def make_brief(user=Depends(viewer), conn=Depends(db)):
     return brief_svc.generate(conn, user["project_id"], user["id"])
 
 
-@app.get("/api/ai/feed")
-def ai_feed(user=Depends(viewer), conn=Depends(db)):
-    return brief_svc.ai_feed(conn, user["project_id"], user["role"])
-
-
 @app.get("/api/ai/trace")
 def ai_trace_view(type: str, id: int, user=Depends(viewer), conn=Depends(db)):
     try:
@@ -1457,13 +1400,6 @@ def ai_trace_view(type: str, id: int, user=Depends(viewer), conn=Depends(db)):
 @app.get("/api/ask/suggest")
 def ask_suggest(user=Depends(viewer), conn=Depends(db)):
     return {"items": ai_trace.suggest_questions(conn, user)}
-
-
-@app.get("/api/queue")
-def queue(user=Depends(viewer), conn=Depends(db)):
-    pid = user["project_id"]
-    return {"decisions": brief_svc.decision_queue(conn, pid),
-            "kpis": _pm_kpis(brief_svc.kpis(conn, pid, date.today()), user["role"])}
 
 
 @app.get("/api/tech/home")
