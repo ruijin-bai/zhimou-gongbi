@@ -423,7 +423,7 @@ table.t td { border-bottom: 1px solid var(--ln2); }
 .card-h { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; border-bottom: 1px solid var(--ln); background: linear-gradient(180deg, #fbfdff, #fff); }
 .card-h b { font-size: 15px; } .card-h span { font-size: 12.5px; color: var(--ink3); } .card-h a { margin-left: auto; font-size: 12.5px; }
 
-/* ---------- 智能工作台：页头条 + 两行等高网格 ---------- */
+/* ---------- 智能管理台：页头条 + 两行等高网格 ---------- */
 .home-head { display: flex; align-items: flex-end; gap: 20px; background: #fff; border: 1px solid var(--ln); border-radius: 12px; padding: 16px 20px; margin-bottom: 16px; }
 .home-head .hh-main { min-width: 0; flex: 1; }
 .home-head .hero-proj { font-size: 12.5px; color: var(--ink3); letter-spacing: .04em; font-weight: 500; }
@@ -530,7 +530,7 @@ table.t td { border-bottom: 1px solid var(--ln2); }
 .fd-embed > .card > .grid.g2 img { max-height: none; }
 .fd-embed > .card > .grid.g2 { background: var(--band); }
 .fd-embed > .card > .grid.g2 .tiny { color: var(--ink3); padding: 6px 12px; }
-/* 2026-10-08 用户要求恢复示意头图：智能工作台与领导总览用回实景示意头卡（标“示意图”），关键数接在头卡下沿 */
+/* 2026-10-08 用户要求恢复示意头图：智能管理台与领导总览用回实景示意头卡（标“示意图”），关键数接在头卡下沿 */
 .home-hero .ov-strip { border: 0; border-top: 1px solid var(--ln); border-radius: 0; background: #fff; }
 .home-hero .ov-stat + .ov-stat { border-left: 1px solid var(--ln); }
 
@@ -540,14 +540,27 @@ table.t td { border-bottom: 1px solid var(--ln2); }
 .grow > .hubbar { width: auto; margin-left: 24px; margin-right: 24px; }
 @media (min-width: 1600px) { .home-grid, .todo-layout { grid-template-columns: minmax(0, 1fr) 380px; } .fb-split { grid-template-columns: 480px minmax(0, 1fr); } .rp-split { grid-template-columns: 340px minmax(0, 1fr); } }
 
-/* 现场圈：电脑宽屏铺满。每条动态一整行：左边是人、文字、地点、照片、操作；右边是评论与智能体点评，左右顶边对齐 */
-@media (min-width: 1100px) {
-  .circle { max-width: none; margin: 0; }
-  .circle > article.post { margin: 0 0 16px; }
-  .circle > article.post:has(> .post-social) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; align-items: start; }
-  .circle > article.post:has(> .post-social) > * { grid-column: 1; }
-  .circle > article.post:has(> .post-social) > .post-social { grid-column: 2; grid-row: 1 / span 40; margin-top: 0; border-left: 1px solid var(--ln2); padding-left: 24px; align-self: stretch; }
-  .circle > article.post .pics { max-width: 560px; }
+/* 现场圈（RJ 10-09）：仍按朋友圈排版——头像在左，名字、正文、照片、操作、赞与评论（浅灰底）依次在右；
+   最底层是一整块铺满页面宽度的卡片底板（与其他页面的卡片同宽），动态之间用细线分隔，不再一条一张卡片、也不再左右两栏 */
+.circle { max-width: none; margin: 0; }
+.circle .cf-board { padding: 4px 24px; }
+.circle .cf-board > article.post { padding: 18px 0; margin: 0; border-bottom: 1px solid var(--ln2, #eef1f5); }
+.circle .cf-board > article.post:last-child { border-bottom: 0; }
+.circle .cf-board > article.post + .post { margin-top: 0; }
+.circle .cf-board > article.post > :not(.post-hd) { margin-left: 50px; }
+.circle .cf-board .post-hd .av { width: 40px; height: 40px; border-radius: 6px; }
+.circle .cf-board .post-hd b { color: #2f5d8a; }
+.circle .cf-board .post-tx { margin-top: 4px; }
+.circle .cf-board .post-ops { border-top: 0; padding-top: 2px; }
+.circle .cf-board .post-social { position: relative; border-radius: 4px; background: #f3f5f8; }
+.circle .cf-board .post-social::before { content: ""; position: absolute; left: 14px; top: -6px; border: 6px solid transparent; border-top: 0; border-bottom-color: #f3f5f8; }
+.circle .cf-board .pics { max-width: 480px; }
+.circle .cf-board > article.post.pinned { background: linear-gradient(180deg, var(--brand-soft), transparent 70%); margin: 0 -24px; padding-left: 24px; padding-right: 24px; }
+.circle .cf-board > article.post.k-notice { border-left: 0; }
+@media (max-width: 760px) {
+  .circle .cf-board { padding: 2px 14px; }
+  .circle .cf-board > article.post > :not(.post-hd) { margin-left: 0; }
+  .circle .cf-board > article.post.pinned { margin: 0 -14px; padding-left: 14px; padding-right: 14px; }
 }
 
 /* 顶栏的“仿真项目 · 不计入应用成效”：保留说明，但不再做成黄底标签，改成项目名后面的一行小灰字（前面一个小圆点） */

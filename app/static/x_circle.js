@@ -6,7 +6,7 @@
     props: ["companies"],
     emits: ["done", "cancel"],
     template: `<div class="card notice-composer">
-      <div class="row between wrap"><b><ic n="megaphone"></ic> 发布公告</b><span class="tiny muted">成员打开现场圈即记已读，可查看已读名单</span></div>
+      <div class="row between wrap"><b><ic n="megaphone"></ic> 发布公告</b><help-tip text="成员打开现场圈即记已读，可查看已读名单"></help-tip></div>
       <div class="mt"><label class="f">标题</label><input class="in" v-model="title" maxlength="40" placeholder="如：明日全场停电检修"></div>
       <div class="mt"><label class="f">内容</label><textarea class="in" v-model="body" rows="4" maxlength="500" placeholder="时间、范围、要求"></textarea></div>
       <div class="row wrap mt">

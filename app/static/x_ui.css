@@ -365,3 +365,21 @@ td > .es, .card > .es.es-c, .card > .es { border: 0; background: none; padding: 
 /* 侧栏底部：修改密码 / 退出登录；修改密码就地弹窗 */
 .foot-acts { display: inline-flex; gap: 10px; white-space: nowrap; }
 .modal.pw-dlg { width: 360px; }
+
+/* 阅读提示小问号（x_ui.js HelpTip）：常驻页面的操作说明收进这里，鼠标停留 / 聚焦 / 点按时显示 */
+.htip { position: relative; display: inline-flex; align-items: center; vertical-align: middle; margin: 0 4px; font-weight: 400; }
+.htip-b { width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1px solid currentColor; background: transparent; color: var(--ink3, #7b8794);
+  font-size: 12px; line-height: 16px; font-weight: 700; text-align: center; cursor: help; opacity: .75; }
+.htip-b:hover, .htip-b:focus-visible, .htip.open .htip-b { opacity: 1; color: var(--brand); outline: none; }
+.htip-pop { display: none; position: absolute; z-index: 60; top: calc(100% + 6px); left: -8px; width: max-content; max-width: min(300px, 80vw);
+  padding: 8px 10px; border-radius: 8px; background: #17324d; color: #f2f6fa; font-size: 12.5px; line-height: 1.6; font-weight: 400;
+  letter-spacing: 0; text-align: left; white-space: normal; box-shadow: 0 6px 18px rgba(15, 42, 68, .22); }
+.htip.r .htip-pop { left: auto; right: -8px; }
+.htip:hover .htip-pop, .htip:focus-within .htip-pop, .htip.open .htip-pop { display: block; }
+.ph-title .htip { margin-left: 6px; }
+.home-hero .htip-b, .cp-hero .htip-b { color: #d6e8f8; }
+.htip-c { margin-left: 5px; font-size: 12px; color: var(--ink3, #7b8794); cursor: help; }
+.htip-c:hover { color: var(--brand); }
+
+/* 报表（main.js ReportHub）：日报 / 周报 / 月报切换在页头上方，留出间距 */
+.rpt-seg { margin-bottom: 14px; }

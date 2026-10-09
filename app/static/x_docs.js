@@ -114,7 +114,7 @@ const GongbiDoc = {
         <ol class="rv-ol" v-else-if="listItems(sec.key).length"><li v-for="(x, i) in listItems(sec.key)" :key="i">{{ x }}</li></ol><p class="muted small" v-else>无</p></template>
       <div class="scroll-x mt" v-if="d.tables[sec.key] && d.tables[sec.key].rows.length"><table class="t"><thead><tr><th v-for="h in d.tables[sec.key].headers" :key="h">{{ h }}</th></tr></thead>
         <tbody><tr v-for="(row, i) in d.tables[sec.key].rows" :key="i"><td v-for="(c, j) in row" :key="j">{{ c }}</td></tr></tbody></table></div></div>
-    <div class="tiny muted gb-foot">表格数字由系统直接填写；文字由交融大模型起草，数字逐个与系统事实核对，核对不过的栏目退回规则版文字。确认后冻结，再次起草即为新版本。</div></div>
+    <div class="tiny muted gb-foot"><help-tip caption="数字与文字从哪来" text="表格数字由系统直接填写；文字由交融大模型起草，数字逐个与系统事实核对，核对不过的栏目退回规则版文字。确认后冻结，再次起草即为新版本。"></help-tip></div></div>
     <load-state v-else loading :error="err" @retry="load"></load-state>`,
   data: () => ({ d: null, err: null, nar: {}, lists: {}, ok: {} }),
   computed: {

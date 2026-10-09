@@ -561,10 +561,10 @@ const QuickQr = {
         <select class="in" style="width:auto" v-model.number="days"><option :value="7">有效 7 天</option><option :value="30">有效 30 天</option><option :value="60">有效 60 天</option><option :value="90">有效 90 天</option></select>
         <button class="btn primary" :disabled="!label || busy" @click="create">生成</button></div>
       <div class="tiny muted mt" v-if="base">{{ localBase ? '手机暂时打不开这里生成的二维码，请联系系统管理员设置访问地址。' : lanBase ? (isSubOrg() ? '工友手机要连工地 Wi-Fi 才能扫开。' : '手机需与电脑在同一网络（同一 Wi-Fi）才能打开。') : '' }}</div>
-      <div class="tiny muted mt">到期自动失效，可随时作废；每码每小时限 12 次提交。</div></div>
+      <div class="tiny muted mt"><help-tip caption="有效期与限次" text="到期自动失效，可随时作废；每码每小时限 12 次提交。"></help-tip></div></div>
 
     <div class="card mt"><div class="row between wrap"><h2>扫码上报 <span class="chip orange" v-if="pending">{{ pending }} 待认领</span></h2>
-        <div class="seg"><button :class="{on: seg === 'new'}" @click="setSeg('new')">待认领</button><button :class="{on: seg === 'claimed'}" @click="setSeg('claimed')">已认领</button><button :class="{on: seg === 'invalid'}" @click="setSeg('invalid')">无效</button></div></div>
+        <div class="seg"><button :class="{on: seg === 'all'}" @click="setSeg('all')">全部</button><button :class="{on: seg === 'new'}" @click="setSeg('new')">待认领</button><button :class="{on: seg === 'claimed'}" @click="setSeg('claimed')">已认领</button><button :class="{on: seg === 'invalid'}" @click="setSeg('invalid')">无效</button></div></div>
       <div class="qsub" v-for="s in subs" :key="s.id">
         <div class="qs-ph"><img v-for="p in s.photos" :key="p.id" :src="p.thumb" @click="store.viewer = p.url"></div>
         <div class="grow"><div class="row wrap"><b>{{ s.label }}</b><span class="tiny muted">{{ fmtDT(s.created_at) }}</span><span class="tiny muted">回执 {{ s.receipt }}</span></div>

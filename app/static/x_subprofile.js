@@ -25,4 +25,4 @@ const SubProfilePage = {
   },
 };
 EXT.route("subs", SubProfilePage);
-EXT.nav(["eng_sup", "safety_sup", "manager"], { k: "subs", route: "subs", label: "分包履约", short: "履约", icon: "users", line: "site", after: "quality" });
+EXT.nav(["eng_sup", "safety_sup", "manager"], { k: "subs", route: "subs", label: "分包履约画像", short: "履约画像", icon: "users", line: "site", after: "quality" });

@@ -59,7 +59,7 @@ const ChaseDesk = {
       <span class="chip blue">② 所属单位安全员</span><span class="cd-gap">+{{ form.gap_hours[1] }}小时</span>
       <span class="chip blue">③ 港湾主管<span class="tiny">（安全：安全主管；其他：工程主管）</span></span><span class="cd-gap">+{{ form.gap_hours[2] }}小时</span>
       <span class="chip orange">④ 项目经理<span class="tiny">（隐患只升级高风险的）</span></span></div>
-    <div class="tiny muted mt">进度类催办不发给分包安全员，本人之后直接升级到工程主管；中低风险隐患最多升级到安全主管，只有高风险隐患升级到项目经理。某一级无对应人员时，自动顺延至下一级。<template v-if="'logs' in form.sources">日志/周确认缺报只升级到工程主管，不升级到项目经理（项目经理只关注进度、质量、安全）。</template></div></div>
+    <div class="tiny muted mt"><help-tip caption="升级规则">进度类催办不发给分包安全员，本人之后直接升级到工程主管；中低风险隐患最多升级到安全主管，只有高风险隐患升级到项目经理。某一级无对应人员时，自动顺延至下一级。<template v-if="'logs' in form.sources">日志/周确认缺报只升级到工程主管，不升级到项目经理（项目经理只关注进度、质量、安全）。</template></help-tip></div></div>
 
   <div class="card mt" v-if="rep">
     <div class="row between"><h2>{{ rep.dry ? '预览结果（未发送）' : '本次运行' }}</h2><span class="tiny muted">{{ fmtDT(rep.at) }}</span></div>

@@ -34,3 +34,9 @@
 .gt-dm.crit { background: var(--red); } .gt-dm.done { background: var(--green); }
 .gt-lg .gt-dm { position: static; display: inline-block; width: 8px; height: 8px; }
 @media (max-width: 860px) { .gt-l { width: 160px; } }
+
+/* 全屏查看（RJ 10-09）：铺满浏览器窗口，图表区随窗口高度伸展；页面其余部分不滚动 */
+.gt.gt-full { position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; padding: 12px 16px; background: var(--panel, #fff); }
+.gt.gt-full .gt-wrap { flex: 1; max-height: none; min-height: 0; }
+body.gt-lock { overflow: hidden; }
+.gt-bar .btn.sm .ic { margin-right: 4px; }

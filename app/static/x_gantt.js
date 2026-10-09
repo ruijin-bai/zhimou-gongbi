@@ -1,7 +1,8 @@
 /* x_gantt.js：P6 计划横道图（views.js Plan 页“横道图”视图）。
    - 作业清单与筛选沿用 Plan 页（/api/p6/activities）；目标计划日期与数据日期取 /api/plan/gantt；
    - 条形：当前计划/实际（已开工从实际开始画，完成取实际完成或最早完成），内填完成%；细灰线为目标计划（P6 target）；菱形为里程碑；
-   - 颜色：主色＝普通作业，红＝关键作业，绿＝已完成（只表示状态）；按 WBS 分组，可收起。只展示，不改动 P6 计划。 */
+   - 颜色：主色＝普通作业，红＝关键作业，绿＝已完成（只表示状态）；按 WBS 分组，可收起。只展示，不改动 P6 计划。
+   - 全屏（RJ 10-09）：铺满浏览器窗口查看，Esc 或“退出全屏”返回；不依赖浏览器全屏接口，手机与嵌入页面同样可用。 */
 
 const GT_SCALES = [["week", "周", 8], ["month", "月", 2.4], ["quarter", "季", 0.8]];
 const GT_LEFT = 300;
@@ -9,12 +10,14 @@ const gtDay = (s) => (s ? Date.parse(s + "T00:00:00") : null);
 
 const PlanGantt = {
   props: { items: Array },
-  template: `<div class="gt">
+  template: `<div :class="['gt', {'gt-full': full}]">
   <div class="row wrap gt-bar"><div class="seg"><button v-for="s in scales" :key="s[0]" :class="{on: scale === s[0]}" @click="scale = s[0]">{{ s[1] }}</button></div>
     <span class="gt-lg"><i class="gt-sw"></i>计划/实际</span><span class="gt-lg"><i class="gt-sw crit"></i>关键</span><span class="gt-lg"><i class="gt-sw done"></i>已完成</span>
     <span class="gt-lg"><i class="gt-sw base"></i>目标计划</span><span class="gt-lg"><i class="gt-dm"></i>里程碑</span>
     <span class="gt-lg"><i class="gt-ln"></i>数据日期 {{ dd || '—' }}</span><span class="gt-lg"><i class="gt-ln td"></i>今天</span>
-    <span class="grow"></span><a class="small" @click="toggleAll">{{ allClosed ? '全部展开' : '全部收起' }}</a></div>
+    <help-tip text="条形为 P6 当前计划/实际日期（已开工从实际开始画，内填完成%），细灰线为目标计划；鼠标停在作业上看日期与浮时。只展示 P6 导入数据，不改动计划。"></help-tip>
+    <span class="grow"></span><a class="small" @click="toggleAll">{{ allClosed ? '全部展开' : '全部收起' }}</a>
+    <button type="button" class="btn sm" @click="setFull(!full)"><ic :n="full ? 'x' : 'maximize'"></ic>{{ full ? '退出全屏' : '全屏' }}</button></div>
   <div class="gt-wrap" ref="wrap" v-if="rows.length">
     <div class="gt-in" :style="{width: (left + width) + 'px'}">
       <div class="gt-row gt-head"><div class="gt-l">作业（{{ count }}）</div>
@@ -34,9 +37,8 @@ const PlanGantt = {
               <div v-else-if="a.s && a.f" :class="['gt-b', cls(a)]" :style="span(a.s, a.f)"><div class="gt-p" :style="{width: Math.min(100, Math.max(0, a.pct || 0)) + '%'}"></div></div>
             </div></div></template>
         </template></div></div></div>
-  <div class="muted small" v-else>没有可画的作业（缺计划日期）。</div>
-  <div class="tiny muted mt">条形为 P6 当前计划/实际日期（已开工从实际开始画，内填完成%），细灰线为目标计划；鼠标停在作业上看日期与浮时。只展示 P6 导入数据，不改动计划。</div></div>`,
-  data: () => ({ scale: "month", base: {}, dd: null, closed: {}, narrow: typeof window !== "undefined" && window.innerWidth <= 860 }),
+  <div class="muted small" v-else>没有可画的作业（缺计划日期）。</div></div>`,
+  data: () => ({ scale: "month", base: {}, dd: null, closed: {}, full: false, narrow: typeof window !== "undefined" && window.innerWidth <= 860 }),
   computed: {
     scales: () => GT_SCALES,
     left() { return this.narrow ? 160 : GT_LEFT; },   // 与 x_gantt.css 的左栏宽度一致（手机 160）
@@ -98,8 +100,15 @@ const PlanGantt = {
     // 打开时把数据日期滚到可见处
     this.$nextTick(() => { const w = this.$refs.wrap; if (w && this.xdd !== null) w.scrollLeft = Math.max(0, this.xdd - 200); });
   },
+  unmounted() { this.setFull(false); },
   methods: {
     fmtN,
+    setFull(on) {
+      this.full = on;
+      document.body.classList.toggle("gt-lock", on);
+      if (on) { this._esc = (e) => { if (e.key === "Escape") this.setFull(false); }; document.addEventListener("keydown", this._esc); }
+      else if (this._esc) { document.removeEventListener("keydown", this._esc); this._esc = null; }
+    },
     x(d) { return (gtDay(d) - this.range[0]) / 864e5 * this.ppd; },
     span(s, f) { const a = this.x(s), b = this.x(f) + this.ppd; return { left: a + "px", width: Math.max(3, b - a) + "px" }; },
     cls(a) { return a.act_finish ? "done" : a.is_critical ? "crit" : ""; },

@@ -315,7 +315,7 @@
       </div>
       <div class="row wrap mt"><span class="small">需复试类别：</span>
         <label v-for="k in ['rebar','cement','sand','stone','admixture']" :key="k" class="row small"><input type="checkbox" v-model="r.material_rules[k].required" :disabled="!r.can_edit"> {{ CAT[k] }}</label></div>
-      <div class="tiny muted mt">规则调整仅适用于后续进场批次。</div>
+      <div class="tiny muted mt"><help-tip caption="生效范围" text="规则调整仅适用于后续进场批次。"></help-tip></div>
       <div class="row mt" v-if="r.can_edit"><button class="btn primary" :disabled="busy" @click="save">保存规则</button></div>
       <div class="banner warn mt" v-if="err">{{ err }}</div></div>`,
     data: () => ({ r: null, CAT, busy: false, err: "" }),
@@ -342,7 +342,7 @@
       <div class="card xt-snap" v-if="canWrite">
         <button class="btn big block cta" :disabled="busy" @click="snap"><ic n="camera"></ic> 拍小票<span class="tiny">{{ busy ? '上传中…' : '识别为草稿，核对后确认入账' }}</span></button>
         <div class="row wrap mt"><span class="tiny muted">单据类型</span><div class="seg"><button v-for="k in KIND_PICK" :key="k[0]" :class="{on: kind === k[0]}" @click="setKind(k[0])">{{ k[1] }}</button></div></div>
-        <div class="tiny muted mt">单次 1 至 4 张视为同一票据，多张票据请分别拍摄；横拍竖拍都可以，过磅单、送货单按材料进场单拍。</div>
+        <div class="tiny muted mt"><help-tip caption="怎么拍" text="单次 1 至 4 张视为同一票据，多张票据请分别拍摄；横拍竖拍都可以，过磅单、送货单按材料进场单拍。"></help-tip></div>
       </div>
       <div class="banner info" v-else>当前岗位只读，可查看票据、浇筑累计和台账。</div>
       <div class="row between wrap mt">

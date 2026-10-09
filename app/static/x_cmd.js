@@ -37,7 +37,7 @@
         <div class="banner warn" v-if="!res && block">{{ block }}</div>
         <div class="banner info" v-if="res"><ic n="check-circle"></ic>{{ res.message }}</div>
         <div class="row mt" v-if="!res"><button class="btn primary" :disabled="!ready || busy" @click="run">{{ busy ? '执行中' : '确认执行' }}</button>
-          <button class="btn" @click="$emit('cancel')">取消</button><span class="tiny muted">确认后派单或催办，并通知责任人；记录留存于审计</span></div>
+          <button class="btn" @click="$emit('cancel')">取消</button><help-tip text="确认后派单或催办，并通知责任人；记录留存于审计"></help-tip></div>
         <div class="row mt" v-else><button class="btn" @click="$emit('done')">继续下指令</button></div>
       </template>
       <div class="row mt" v-if="card.type === 'unsupported'"><button class="btn" @click="$emit('cancel')">关闭</button></div>
@@ -99,7 +99,7 @@
           <option v-for="c in card.finding_candidates" :key="c.id" :value="c.id">#{{ c.id }} {{ c.title.slice(0, 36) }}（{{ c.status_name }}）</option></select></div></div>
       <div class="cmd-q" v-if="!saved && card.questions.length"><div v-for="(h, i) in card.questions" :key="i"><ic n="help"></ic>{{ h }}</div></div>
       <div class="row mt" v-if="!saved"><button class="btn primary sm" :disabled="busy || !text.trim()" @click="confirm">{{ busy ? '记录中' : '确认记入' }}</button>
-        <span class="tiny muted">确认后通知责任人；关联整改单不改变其状态</span></div>
+        <help-tip text="确认后通知责任人；关联整改单不改变其状态"></help-tip></div>
       <div class="banner info mt" v-else><ic n="check-circle"></ic>已记入行动项<span v-if="saved.owner_id">，已通知 {{ saved.owner }}</span></div>
     </div>`,
     data() {
@@ -131,7 +131,7 @@
           <input class="in" type="date" v-model="date" style="max-width:170px"><div class="grow"></div><voice-button @text="onVoice"></voice-button></div>
         <textarea class="in mt" rows="7" v-model="text" placeholder="粘贴或口述例会内容，可用“议题”“结论”“行动项”标注"></textarea>
         <div class="row mt"><button class="btn primary" :disabled="busy || text.trim().length < 6" @click="parse">{{ busy ? '整理中' : '整理纪要' }}</button>
-          <span class="tiny muted">仅整理，行动项须逐条确认后记入</span></div>
+          <help-tip text="仅整理，行动项须逐条确认后记入"></help-tip></div>
       </div>
       <div v-else>
         <div class="row between wrap"><b><ic n="edit"></ic>{{ out.meeting.title }}</b><span class="tiny muted">{{ out.meeting.date }} · 行动项 {{ out.cards.length }} 条，已确认 {{ n }} 条</span></div>
@@ -220,7 +220,7 @@
         </template>
         <div class="empty" v-else>加载中</div>
       </div>
-      <div class="tiny muted mt">记录本次例会：在页面顶部输入框粘贴或口述纪要，AI 识别为纪要后整理成行动项，逐条确认记入（这里只做上次例会的闭环核对）。</div>
+      <div class="tiny muted mt"><help-tip caption="怎样记录本次例会" text="记录本次例会：在页面顶部输入框粘贴或口述纪要，AI 识别为纪要后整理成行动项，逐条确认记入（这里只做上次例会的闭环核对）。"></help-tip></div>
     </div>`,
     data: () => ({ rv: null }),
     watch: { "bus.tick"() { this.load(this.rv && this.rv.meeting ? this.rv.meeting.id : undefined); } },

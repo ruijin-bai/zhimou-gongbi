@@ -355,7 +355,7 @@ const LogList = {
       if (this.status) return { label: "看全部日志", fn: () => this.setStatus("") };
       return isTech() ? { label: "记一条随手记", route: "home", focus: "note" } : null;
     },
-    tabs() { return !isTech() ? [["submitted", "待审核"], ["approved", "已审核"], ["returned", "已退回"], ["", "全部"]] : [["", "全部"], ["draft", "草稿"], ["submitted", "待审核"], ["returned", "退回"]]; } },
+    tabs() { return !isTech() ? [["", "全部"], ["submitted", "待审核"], ["approved", "已审核"], ["returned", "已退回"]] : [["", "全部"], ["draft", "草稿"], ["submitted", "待审核"], ["returned", "退回"]]; } },
   created() { this.status = !isTech() ? "submitted" : ""; },
   mounted() { this.load(); },
   methods: { go, isTech, pct, logDateText, logSummaryText, logMinutesText, setStatus(s) { this.status = s; this.load(); },
@@ -393,10 +393,10 @@ const AlertCard = {
     <span class="tiny muted">判定日 {{ a.as_of }}<template v-if="full"> · {{ p6Date ? 'P6 数据日期 ' + p6Date : 'P6 数据日期未知' }}</template></span></div>
   <h3 class="mt" style="cursor:pointer" @click="go('alert', {id: a.id})">{{ a.title }}</h3>
   <div class="grid g4 mt small">
-    <div><div class="muted tiny">计划应完成</div><b>{{ fmtN(f.planned_pct) }}%</b></div>
-    <div><div class="muted tiny">实际（{{ f.actual_source }}）</div><b>{{ fmtN(f.actual_pct) }}%</b></div>
-    <div><div class="muted tiny">滞后 / 总浮时</div><b>{{ fmtN(f.slip_days) }} 天 / {{ fmtDays(f.total_float_d) }}</b></div>
-    <div><div class="muted tiny">预测完成</div><b>{{ f.forecast_finish || '—' }}</b> <span class="tiny muted">计划 {{ f.early_finish }}</span></div>
+    <div><div class="muted tiny">计划应完成<help-tip text="按 P6 计划，到判定日这项作业应完成的百分比。"></help-tip></div><b>{{ fmtN(f.planned_pct) }}%</b></div>
+    <div><div class="muted tiny">实际（{{ f.actual_source }}）<help-tip text="括号里是实际进度的来源：日报确认的完成量，或 P6 数据日期时的完成%。与“计划应完成”之差就是落后的进度。"></help-tip></div><b>{{ fmtN(f.actual_pct) }}%</b></div>
+    <div><div class="muted tiny">滞后 / 总浮时<help-tip text="滞后：按实际进度折算，比计划晚了多少天（挣值法）。总浮时：这项作业可以推迟而不影响完工的天数。滞后超过总浮时就会拖总工期，判为红色。"></help-tip></div><b>{{ fmtN(f.slip_days) }} 天 / {{ fmtDays(f.total_float_d) }}</b></div>
+    <div><div class="muted tiny">预测完成<help-tip text="按目前推进速度推算的完成日期；后面的“计划”是 P6 计划完成日期。"></help-tip></div><b>{{ f.forecast_finish || '—' }}</b> <span class="tiny muted">计划 {{ f.early_finish }}</span></div>
   </div>
   <div class="lvl-bar mt"><i :style="{width: Math.min(100, f.planned_pct || 0) + '%', background: '#cdd9e6'}"></i>
     <i :style="{width: Math.min(100, f.actual_pct || 0) + '%', background: a.level === 'red' ? 'var(--red)' : a.level === 'orange' ? 'var(--orange)' : '#d6b300'}"></i></div>
@@ -530,9 +530,9 @@ const Alerts = {
   components: { AlertCard, AlertDigest },
   template: `<div>
   <div class="row wrap mb"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}</button></div>
-      <template v-if="can('progress_ops')"><input type="date" class="in" style="width:150px" v-model="asOf"><button class="btn primary" :disabled="busy" @click="detect">{{ busy ? '判定中…' : '运行判定' }}</button></template></div>
-  <div class="banner info" v-if="stats && (stats.confirmed + stats.false_alarm)">反馈命中率 {{ pct(stats.precision) }}（确认 {{ stats.confirmed }} / 误报 {{ stats.false_alarm }}）· {{ statsDef }}</div>
-  <div class="tiny muted mb">判定规则：挣值法计算滞后天数并与 P6 总浮时比较，滞后超过浮时为红色。<template v-if="isAdmin">阈值在 项目与规则 中调整。</template><template v-if="seesGaps">关键作业连续多日没有日报进度属于“数据缺口”（没报，不是落后），不在此列预警，也不计入预警准确率；旧库里留存的此类历史预警标为“数据缺口（历史）”。</template></div>
+      <template v-if="can('progress_ops')"><input type="date" class="in" style="width:150px" v-model="asOf"><button class="btn primary" :disabled="busy" @click="detect">{{ busy ? '判定中…' : '运行判定' }}</button></template>
+      <help-tip label="判定规则">判定规则：挣值法计算滞后天数并与 P6 总浮时比较，滞后超过浮时为红色。<template v-if="isAdmin">阈值在 项目与规则 中调整。</template><template v-if="seesGaps">关键作业连续多日没有日报进度属于“数据缺口”（没报，不是落后），不在此列预警，也不计入预警准确率；旧库里留存的此类历史预警标为“数据缺口（历史）”。</template></help-tip></div>
+  <div class="banner info" v-if="stats && (stats.confirmed + stats.false_alarm)">反馈命中率 {{ pct(stats.precision) }}（确认 {{ stats.confirmed }} / 误报 {{ stats.false_alarm }}）<help-tip :text="statsDef + '。例如 80% 表示人工反馈过的预警里，有八成被确认属实。'" label="命中率怎么算"></help-tip></div>
   <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
   <alert-digest v-if="loaded && items.length > 1" :items="items" :status="status" @changed="replace" @only="(v) => (onlyKey = v)"></alert-digest>
   <div class="ad-fold" v-if="loaded && items.length > 1 && !onlyKey"><a @click="showAll = !showAll">{{ showAll ? '收起明细' : '展开全部 ' + items.length + ' 条明细' }}</a></div>
@@ -546,7 +546,7 @@ const Alerts = {
       if (this.onlyKey) return this.items.filter(alertIsKey);
       return this.showAll ? this.items : [];
     },
-    tabs: () => [["open", "待处理"], ["confirmed", "已确认"], ["false_alarm", "误报"], ["closed", "已关闭"], ["", "全部"]],
+    tabs: () => [["", "全部"], ["open", "待处理"], ["confirmed", "已确认"], ["false_alarm", "误报"], ["closed", "已关闭"]],   // “全部”排第一（RJ 10-09），默认仍看待处理
     isAdmin: () => roleOf() === "admin",  // 阈值只有系统管理员能在“项目与规则”里改，其他岗位不提
     // “数据缺口”只给工程主管看（同后端 GAP_VIEW_ROLES）；项目经理只关注进度、质量、安全，不出现缺报概念（F-14③）
     seesGaps: () => roleOf() === "eng_sup",
@@ -617,18 +617,10 @@ const AlertDetail = {
 const Plan = {
   components: { LevelChip },
   template: `<div>
-  <div class="row wrap mb" v-if="can('progress_ops')"><a class="btn" href="/api/p6/export-progress">导出进度表</a></div>
-  <div class="card" v-if="can('progress_ops')"><h2>导入 P6 计划</h2>
-    <div class="row wrap"><input id="plan-file" type="file" accept=".xer,.xlsx" @change="file = $event.target.files[0]">
-      <label class="small">数据日期 <input type="date" class="in" style="width:160px;display:inline-block" v-model="dataDate"></label>
-      <button class="btn primary" :disabled="!file || busy" @click="upload">{{ busy ? '导入中…' : '导入' }}</button></div>
-    <div class="tiny muted mt">支持 .xer（推荐）或 Excel；XER 含数据日期。每次导入形成新批次，以最新批次为准。</div>
-    <div class="small mt" v-if="imports.length">当前：<b>{{ imports[0].file_name }}</b> · 数据日期 {{ imports[0].data_date }} · {{ imports[0].activity_count }} 项作业 / {{ imports[0].relation_count }} 条逻辑关系 · {{ fmtDT(imports[0].imported_at) }} {{ imports[0].imported_by }}</div>
-  </div>
   <div class="card"><div class="row wrap mb"><input class="in" style="max-width:240px" v-model="q" placeholder="搜索代码/名称/WBS" @keyup.enter="load">
     <div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: only === s[0]}" @click="only = s[0]; load()">{{ s[1] }}</button></div>
     <span class="muted small">{{ items.length }} 项</span><span class="grow"></span>
-    <div class="seg" v-if="gantt"><button :class="{on: view === 'table'}" @click="view = 'table'">表格</button><button :class="{on: view === 'gantt'}" @click="view = 'gantt'">横道图</button></div></div>
+    <div class="seg" v-if="gantt"><button :class="{on: view === 'gantt'}" @click="view = 'gantt'">横道图</button><button :class="{on: view === 'table'}" @click="view = 'table'">表格</button></div></div>
     <component :is="gantt" v-if="gantt && view === 'gantt' && loaded && items.length" :items="items"></component>
     <div class="scroll-x" v-show="view === 'table' || !gantt || !items.length"><table class="t"><thead><tr><th>作业</th><th>WBS</th><th>计划</th><th class="right">总浮时</th><th class="right">P6完成</th><th class="right">日志累计</th><th class="right">今日应完成</th><th>判定</th></tr></thead>
       <tbody><tr v-for="a in items" :key="a.code"><td><span v-if="a.is_critical" class="chip red">关键</span> <b>{{ a.code }}</b> {{ a.name }}</td>
@@ -639,8 +631,16 @@ const Plan = {
         <td class="right">{{ a.plan_pct === null ? '—' : fmtN(a.plan_pct) + '%' }}</td>
         <td><level-chip v-if="a.level" :level="a.level"></level-chip><span class="small" v-if="a.slip"> 滞后{{ fmtN(a.slip) }}天</span><span v-if="a.act_finish" class="chip green">已完成</span></td></tr>
       <tr v-if="loaded && !items.length"><td colspan="8"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr>
-      <tr v-if="err || !loaded"><td colspan="8"><load-state compact :loading="!loaded" :error="err" @retry="load"></load-state></td></tr></tbody></table></div></div></div>`,
-  data: () => ({ items: [], imports: [], q: "", only: "", file: null, dataDate: "", busy: false, loaded: false, err: null, view: "table" }),
+      <tr v-if="err || !loaded"><td colspan="8"><load-state compact :loading="!loaded" :error="err" @retry="load"></load-state></td></tr></tbody></table></div></div>
+  <div class="card" v-if="can('progress_ops')"><div class="row between wrap"><h2>导入 P6 计划<help-tip text="支持 .xer（推荐）或 Excel；XER 含数据日期。每次导入形成新批次，以最新批次为准。"></help-tip></h2>
+      <a class="btn sm" href="/api/p6/export-progress">导出进度表</a></div>
+    <div class="row wrap"><input id="plan-file" type="file" accept=".xer,.xlsx" @change="file = $event.target.files[0]">
+      <label class="small">数据日期 <input type="date" class="in" style="width:160px;display:inline-block" v-model="dataDate"></label>
+      <button class="btn primary" :disabled="!file || busy" @click="upload">{{ busy ? '导入中…' : '导入' }}</button></div>
+    <div class="small mt" v-if="imports.length">当前：<b>{{ imports[0].file_name }}</b> · 数据日期 {{ imports[0].data_date }} · {{ imports[0].activity_count }} 项作业 / {{ imports[0].relation_count }} 条逻辑关系 · {{ fmtDT(imports[0].imported_at) }} {{ imports[0].imported_by }}</div>
+  </div></div>`,
+  // RJ 10-09：P6 计划默认看横道图（可全屏），表格是可选视图；导入卡片放在图表之后
+  data: () => ({ items: [], imports: [], q: "", only: "", file: null, dataDate: "", busy: false, loaded: false, err: null, view: "gantt" }),
   computed: {
     tabs: () => [["", "全部"], ["critical", "关键作业"], ["alert", "触发预警"], ["active", "进行中"]],
     gantt: () => (typeof PlanGantt !== "undefined" ? PlanGantt : null),   // 横道图在 x_gantt.js
@@ -676,15 +676,17 @@ const Plan = {
 };
 
 // ---------------------------------------------------------------------------- 报表
-// 工笔文书（用户 10-08 定名）：顶部选文书类型；周报 / 月报仍是原来的生成、核验、发布流程，其余类型见 x_docs.js
+// 工笔文书（用户 10-08 定名）：顶部选文书类型，类型见 x_docs.js。
+// 周报 / 月报（原来的生成、核验、发布流程）10-09 起与日报合成“报表”（main.js ReportHub），这里以 fixed="week|month" 嵌入；不带 fixed 时只列其余文书。
 const Reports = {
   components: typeof GongbiPanel !== "undefined" ? { DocTypes, GongbiPanel } : {},
-  template: `<div><page-head page="reports"><template #actions><template v-if="legacy && can('report_gen')">
+  props: { fixed: String },
+  template: `<div><page-head :page="fixed ? 'rpt' : 'reports'" :title="fixed ? (fixed === 'week' ? '周报' : '月报') : undefined"><template #actions><template v-if="legacy && can('report_gen')">
       <label class="small rp-date">包含日期 <input type="date" class="in" v-model="ref"></label>
-      <button class="btn primary ai" :disabled="busy" @click="gen"><ic n="sparkles"></ic>{{ busy ? '生成中 ' + sec + 's' : '生成' + (kind === 'week' ? '周报' : '月报') }}</button></template></template></page-head>
-  <doc-types v-if="types.length" v-model="kind" :types="types"></doc-types>
-  <gongbi-panel v-if="!legacy && curType" :kind="kind" :type="curType" :preset="preset"></gongbi-panel><template v-else>
-  <div class="tiny muted rp-note" v-if="can('report_gen')">表格数据取自已提交日志与 P6；叙述中的非统计数字由“数字守卫”标注。</div>
+      <button class="btn primary ai" :disabled="busy" @click="gen"><ic n="sparkles"></ic>{{ busy ? '生成中 ' + sec + 's' : '生成' + (kind === 'week' ? '周报' : '月报') }}</button>
+      <help-tip text="表格数据取自已提交日志与 P6；叙述中的非统计数字由“数字守卫”标注。"></help-tip></template></template></page-head>
+  <doc-types v-if="!fixed && docTypes.length" v-model="kind" :types="docTypes"></doc-types>
+  <gongbi-panel v-if="!legacy && curType" :kind="kind" :type="curType" :preset="preset"></gongbi-panel><template v-else-if="legacy">
   <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
   <div class="rp-split" v-if="wide && items.length"><div class="card rp-list"><div v-for="r in items" :key="r.id" :class="['rp-li', {on: r.id === sel}]" role="button" tabindex="0" @click="sel = r.id" @keyup.enter="sel = r.id">
       <b>{{ r.kind === 'week' ? '周报' : '月报' }} · {{ r.period_start.slice(5) }} ～ {{ r.period_end.slice(5) }}</b>
@@ -702,26 +704,29 @@ const Reports = {
   data: () => ({ items: [], kind: "week", ref: "", busy: false, sec: 0, loaded: false, err: null, wide: false, sel: null, types: [], preset: null }),
   computed: {
     legacy() { return this.kind === "week" || this.kind === "month"; },
+    docTypes() { return this.types.filter((t) => !t.legacy); },   // 周报 / 月报在“报表”里，这里不重复列
     curType() { return this.types.find((t) => t.kind === this.kind) || null; },
     rv() { return ReportView; },
-    emptyReason() { return can("report_gen") ? "还没有生成过周报或月报。表格数据取自已提交日志和 P6，一键即可起草。" : roleOf() === "leader" ? "还没有已发布的报告。" : "还没有周报或月报，请工程主管或项目经理先生成。"; },
-    emptyAction() { return can("report_gen") ? { label: "生成周报", fn: () => { this.kind = "week"; this.gen(); } } : null; },
+    kname() { return this.kind === "month" ? "月报" : "周报"; },
+    emptyReason() { return can("report_gen") ? `还没有生成过${this.kname}。表格数据取自已提交日志和 P6，一键即可起草。` : roleOf() === "leader" ? `还没有已发布的${this.kname}。` : `还没有${this.kname}，请工程主管或项目经理先生成。`; },
+    emptyAction() { return can("report_gen") ? { label: "生成" + this.kname, fn: () => this.gen() } : null; },
   },
   // 宽屏（≥1100px）左边报告列表、右边直接看正文（右侧就是报告页本身，同一套保存、核实、发布）；窄屏仍是表格，点开进报告页
   mounted() {
     const d = new Date(today()); d.setDate(d.getDate() - 1); this.ref = d.toISOString().slice(0, 10);
     this.mq = window.matchMedia("(min-width: 1100px)"); this.wide = this.mq.matches; this.onMq = (e) => { this.wide = e.matches; }; this.mq.addEventListener("change", this.onMq);
     const p = store.route.params || {};
+    if (this.fixed) { this.kind = this.fixed; this.load(); return; }
+    this.kind = "";
     if (p.kind) { this.kind = p.kind; this.preset = { ref: p.ref || "", doc: p.doc || "" }; }
-    this.load();
-    if (typeof GongbiPanel !== "undefined") GET("/api/gongbi/types").then((r) => { this.types = r.types; if (!this.curType) this.kind = "week"; }).catch(() => { this.types = []; });
+    if (typeof GongbiPanel !== "undefined") GET("/api/gongbi/types").then((r) => { this.types = r.types; if (!this.curType || this.legacy) this.kind = this.docTypes.length ? this.docTypes[0].kind : ""; }).catch(() => { this.types = []; });
   },
   unmounted() { if (this.mq) this.mq.removeEventListener("change", this.onMq); },
   methods: {
     go, can, fmtDT,
     async load() {
       this.err = null;
-      try { this.items = await GET("/api/reports"); this.loaded = true; if (!this.items.some((r) => r.id === this.sel)) this.sel = this.items.length ? this.items[0].id : null; } catch (e) { this.err = e; }
+      try { this.items = (await GET("/api/reports")).filter((r) => !this.fixed || r.kind === this.fixed); this.loaded = true; if (!this.items.some((r) => r.id === this.sel)) this.sel = this.items.length ? this.items[0].id : null; } catch (e) { this.err = e; }
     },
     async gen() {
       this.busy = true; this.sec = 0; const t = setInterval(() => this.sec++, 1000);
@@ -734,7 +739,7 @@ const Reports = {
 const ReportView = {
   props: ["id", "embed"],   // embed：嵌在周报/月报页右侧，不出“返回”和边界说明
   emits: ["changed"],
-  template: `<div v-if="r" :class="['rv', {'rv-embed': embed}]"><page-head page="report" :title="title" steps="report" :current="step"><template #meta><a v-if="!embed" @click="go('reports')">← 返回周报 / 月报列表</a></template>
+  template: `<div v-if="r" :class="['rv', {'rv-embed': embed}]"><page-head page="report" :title="title" steps="report" :current="step"><template #meta><a v-if="!embed" @click="go('rpt', {seg: r.kind})">← 返回{{ r.kind === 'week' ? '周报' : '月报' }}列表</a></template>
     <template #actions><a class="btn" :href="'/api/reports/' + r.id + '/docx'">下载 Word</a>
       <template v-if="can('report_gen') && r.status !== 'published'"><button class="btn" @click="save('draft')">保存</button><button class="btn primary" v-if="can('report_publish')" :disabled="numsLeft > 0" :title="numsLeft > 0 ? '还有 ' + numsLeft + ' 处数字没核实' : null" @click="save('published')">审核发布</button></template></template></page-head>
   <div class="muted small mb">{{ r.period_start }} ～ {{ r.period_end }} · 依据日志 {{ f.logs.count }} 份<template v-if="f.logs.expected !== undefined">（应报 {{ f.logs.expected }}）</template> · 照片 {{ f.photos }} 张 · 生成 {{ r.gen_seconds }} 秒 · 按项目模板撰写</div>

@@ -2,7 +2,7 @@
 
 const Workbench = {
   components: { TodoHome },
-  template: `<todo-home home="work" title="项目经理 · 智能工作台"></todo-home>`,
+  template: `<todo-home home="work" title="项目经理 · 智能管理台"></todo-home>`,
 };
 
 // 质量 / 安全 看板
@@ -19,7 +19,7 @@ const FindingBoard = {
   <list-digest v-if="loaded && items.length > 1" :kind="agent === 'safety' ? 'safety' : 'quality'" :title="agent === 'safety' ? '隐患小结' : '质量小结'" :lead="dg.lead"
     key-title="需要先处理" :key-hint="agent === 'safety' ? '高风险且已超期' : '已超期'" :keys="dg.keys" :groups="dg.groups">
     <template #acts="{ g }"><div class="ad-acts" v-if="can('nudge') && g.nudge.length"><button class="btn sm" :disabled="!!nbusy" @click="nudgeAll(g)">{{ nbusy === g.k ? '催办中…' : '催办这 ' + g.nudge.length + ' 项的责任人' }}</button>
-      <span class="tiny muted">逐条发催办，和在单条事项上点“催办”一样</span></div></template></list-digest>
+      <help-tip text="逐条发催办，和在单条事项上点“催办”一样"></help-tip></div></template></list-digest>
   <div class="fb-split" v-if="loaded && split && items.length"><div class="card fb-list"><div v-for="f in items" :key="f.id" :class="['fb-li', {on: f.id === sel}]" role="button" tabindex="0" @click="sel = f.id" @keyup.enter="sel = f.id">
       <span class="fb-th" :style="f.ref_type === 'media' ? {backgroundImage: 'url(/api/media/' + f.ref_id + '/thumb)'} : null"><em :class="['fb-lv', LEVEL_F[f.level]]">{{ (f.level_name || '').slice(0, 1) }}</em><small v-if="f.ref_type !== 'media'">{{ f.kind === 'reported' ? '日志上报' : '无照片' }}</small></span><div class="grow"><b>{{ f.title }}</b>
         <div class="tiny muted fb-meta"><span>{{ f.assignee || '未指派' }} · {{ f.kind === 'reported' ? '日志上报' : f.kind === 'qc_reminder' ? '质控提醒' : 'AI 发现' }}</span><b :class="f.overdue ? 'tc-over' : ''">{{ f.overdue ? '超期 ' : '期限 ' }}{{ (f.due_date || '').slice(5) }}</b></div></div></div></div>
@@ -57,7 +57,7 @@ const FindingBoard = {
     },
     // 宽屏（≥1100px）左列表右详情：右侧就是隐患详情本身（同一组件、同一套操作），窄屏仍是卡片，点开进详情页
     split() { return this.wide; },
-    tabs: () => [["active", "待处理"], ["resolved", "已闭环"], ["dismissed", "已忽略"], ["", "全部"]],
+    tabs: () => [["", "全部"], ["active", "待处理"], ["resolved", "已闭环"], ["dismissed", "已忽略"]],   // “全部”排第一（RJ 10-09），默认仍看待处理
     // 候选只在待办里确认（同一条候选只有一个决策入口）：安全员、安全主管的首页待办里有候选，其余岗位只看数量
     candHere: () => ["safety_sup", "sub_safety"].includes(roleOf()),
     // 隐患流程各阶段的真实数量（候选 / 确认派单 / 整改 / 复查闭环），当前步骤 = 第一个有数量的阶段
@@ -124,30 +124,30 @@ const Forecast = {
     <button class="btn primary ai" :disabled="rbusy || !f || f.none" @click="recover"><ic n="sparkles"></ic>{{ rbusy ? '生成中' : 'AI 赶工方案' }}</button></div>
   <empty-state v-if="loaded && (!f || f.none)" :reason="emptyReason" :action="emptyAction"></empty-state>
   <template v-else-if="loaded">
-    <div class="card fc-stats"><div><div class="l">预测完工（确定性）</div><div class="v">{{ f.project_finish.forecast }}</div></div>
-      <div><div class="l">完工 P50</div><div class="v">{{ f.project_finish.p50 }}</div></div>
-      <div><div class="l">完工 P80（80% 把握不晚于）</div><div class="v">{{ f.project_finish.p80 }}</div><div class="tiny muted">{{ f.iterations }} 次模拟 · {{ fmtDT(f.created_at) }}</div></div></div>
+    <div class="card fc-stats"><div><div class="l">预测完工（确定性）<help-tip text="按日志实测进度和工效，沿 P6 逻辑关系推算出的单一完工日期，没有考虑工效波动。"></help-tip></div><div class="v">{{ f.project_finish.forecast }}</div></div>
+      <div><div class="l">完工 P50<help-tip text="按工效波动做多次模拟：一半的模拟结果早于这个日期，一半晚于，可理解为“五五开”的完工日。"></help-tip></div><div class="v">{{ f.project_finish.p50 }}</div></div>
+      <div><div class="l">完工 P80（80% 把握不晚于）<help-tip text="100 次模拟里约 80 次不晚于这个日期，比 P50 稳妥，可作对外承诺的参考。"></help-tip></div><div class="v">{{ f.project_finish.p80 }}</div><div class="tiny muted">{{ f.iterations }} 次模拟 · {{ fmtDT(f.created_at) }}</div></div></div>
     <div class="tiny muted fc-method">{{ f.method }} · {{ f.calendar_note }}<span class="fc-legacy" v-if="f.legacy">· {{ f.legacy.note }}，完工 {{ f.legacy.project_finish }}</span></div>
     <div class="fc-ms"><div class="card fc-m" v-for="m in f.milestones" :key="m.code">
-      <div class="fc-mh"><div><b>{{ m.code }} {{ m.name }}</b><div class="tiny muted">预测 {{ m.forecast }} · 偏差 {{ m.slip_days > 0 ? '+' + fmtN(m.slip_days) + ' 天' : fmtN(m.slip_days) + ' 天' }}</div></div>
-        <div :class="['fc-prob', probClass(m.on_time_prob)]"><b>{{ m.prob_label || probText(m.on_time_prob) }}</b><span>{{ m.prob_detail || '按期概率' }}</span></div></div>
+      <div class="fc-mh"><div><b>{{ m.code }} {{ m.name }}</b><div class="tiny muted">预测 {{ m.forecast }} · 偏差 {{ m.slip_days > 0 ? '+' + fmtN(m.slip_days) + ' 天' : fmtN(m.slip_days) + ' 天' }}<help-tip text="偏差＝预测日期减 P6 计划日期：正数表示预计晚于计划，负数表示早于计划。"></help-tip></div></div>
+        <div :class="['fc-prob', probClass(m.on_time_prob)]"><b>{{ m.prob_label || probText(m.on_time_prob) }}</b><span>{{ m.prob_detail || '按期概率' }}<help-tip text="按期概率＝模拟中这个节点不晚于 P6 计划日期的次数占比。例如 70% 表示 100 次模拟里约 70 次能按期。"></help-tip></span></div></div>
       <div class="tiny fc-cd" v-if="cdMap[m.code]">控制日期 {{ cdMap[m.code].deadline }}（{{ cdMap[m.code].type }}）· {{ cdMap[m.code].days_left >= 0 ? '还剩 ' + cdMap[m.code].days_left + ' 天' : '已过 ' + (-cdMap[m.code].days_left) + ' 天' }}
-        <template v-if="cdMap[m.code].margin_days !== null"> · 预测余量 <b :class="cdMap[m.code].margin_days < 0 ? 'neg' : 'pos'">{{ cdMap[m.code].margin_days > 0 ? '+' : '' }}{{ cdMap[m.code].margin_days }} 天</b></template></div>
+        <template v-if="cdMap[m.code].margin_days !== null"> · 预测余量 <b :class="cdMap[m.code].margin_days < 0 ? 'neg' : 'pos'">{{ cdMap[m.code].margin_days > 0 ? '+' : '' }}{{ cdMap[m.code].margin_days }} 天</b><help-tip text="预测余量＝控制日期减预测日期：正数是还剩的缓冲天数，负数表示按预测已超出控制日期。"></help-tip></template></div>
       <div class="fc-axis" :aria-label="'P6 计划 ' + m.p6_date + '，预测 ' + m.forecast + '，P50 ' + m.p50 + '，P80 ' + m.p80">
         <div class="fc-bar"></div><div class="fc-band" :style="band(m)"></div><div class="fc-p6" :style="{left: at(m, m.p6_date)}"></div><div class="fc-dot" :style="{left: at(m, m.forecast)}"></div>
         <span class="fc-lb t" :style="{left: at(m, m.p6_date)}"><b>P6 计划</b> {{ m.p6_date.slice(5) }}</span>
         <span class="fc-lb b" :style="{left: at(m, m.p50)}">P50 {{ m.p50.slice(5) }}</span><span class="fc-lb b" :style="{left: at(m, m.p80)}">P80 {{ m.p80.slice(5) }}</span></div></div></div>
-    <div class="ai-box mt" v-if="rec && !rec.none"><div class="hd">赶工方案 · 系统按 CPM 复算</div>
+    <div class="ai-box mt" v-if="rec && !rec.none"><div class="hd">赶工方案 · 系统按 CPM 复算<help-tip text="措施由 AI 提出；“工期×0.8”表示该作业工期压缩到原来的 80%；提前天数由系统按 P6 逻辑关系（CPM，关键路径法）重新计算，不是 AI 估计。是否采用由人决定。"></help-tip></div>
       <b>{{ rec.diagnosis }}</b>
       <div class="small mt" v-for="(m, i) in rec.verified.measures" :key="i">{{ i + 1 }}. <b>{{ m.activity_code }}</b> {{ m.action }}（工期×{{ m.duration_factor }}；代价：{{ m.cost }}；风险：{{ m.risk }}）
         <span class="chip green" v-for="(g, c) in m.gain" :key="c" v-show="g > 0">{{ c }} 提前 {{ fmtN(g) }} 天</span></div>
       <div class="small mt">组合效果：<span v-for="t in rec.verified.targets" :key="t.code" class="chip blue" style="margin-right:4px">{{ t.name }} {{ t.base }} → {{ t.after }}（{{ t.gain_days > 0 ? '提前' + fmtN(t.gain_days) + '天' : '无改善' }}）</span></div>
       <div class="tiny muted mt">{{ rec.note }}</div></div>
     <div class="fc-low mt">
-      <div class="card"><h2>预测关键路径<span class="tiny muted fc-sub">按预测完成日排列</span></h2><ol class="fc-tl">
+      <div class="card"><h2>预测关键路径<help-tip text="按预测会决定完工日的作业链，按预测完成日排列。右侧数字是预测比 P6 计划晚（+）或早（−）的天数；标签是预测依据（实测工效或 P6 原定工期）。"></help-tip><span class="tiny muted fc-sub">按预测完成日排列</span></h2><ol class="fc-tl">
         <li v-for="c in f.critical_path.slice(0, 15)" :key="c.code" :class="{node: msCodes.includes(c.code)}"><span class="fc-d">{{ c.forecast_finish }}</span><span class="fc-pt"></span>
           <span class="fc-t"><b>{{ c.code }}</b> {{ c.name }}</span><span class="fc-x"><span class="chip blue" v-if="msCodes.includes(c.code)">节点</span><span class="chip" v-else>{{ c.basis }}</span><span>{{ c.slip_days > 0 ? '+' + fmtN(c.slip_days) : fmtN(c.slip_days) }}</span></span></li></ol></div>
-      <div class="card"><h2>工效偏低作业</h2>
+      <div class="card"><h2>工效偏低作业<help-tip text="“慢于计划 25%”表示按日志实测的推进速度，剩余工作要比 P6 计划多用约 25% 的时间（工期系数 1.25）。"></help-tip></h2>
         <div class="readrow" v-for="s in f.slow_activities" :key="s.code"><b>{{ s.code }}</b> {{ s.name }} <span class="chip orange">慢于计划 {{ fmtN((s.productivity_factor - 1) * 100) }}%</span> <span class="tiny muted">{{ s.basis }}</span></div>
         <div class="fc-ok" v-if="!f.slow_activities.length"><ic n="check-circle"></ic>没有工效明显偏低的作业。</div></div></div>
     <div class="card mt" v-if="rain && !rain.none && rain.calendars.length"><h2>雨季与节假日<span class="tiny muted fc-sub">P6 日历的例外日 · 未来 {{ rain.window_days }} 天</span></h2>
@@ -307,7 +307,7 @@ const OutputPage = {
       <div class="tiny mt" v-if="last.src === '系统统计' && (last.self || last.approved)"><trust-split :self="last.self" :approved="last.approved" :self-ids="last.selfIds" :approved-ids="last.approvedIds" :fmt="(v) => money(v, '')"></trust-split></div></div>
     <div class="kpi"><div class="v">{{ money(o.month_forecast.forecast, o.currency) }}</div><div class="l">月末预测 · {{ o.month_forecast.note }}</div></div>
     <div class="kpi"><div class="v">{{ o.maps_confirmed }}</div><div class="l">已确认映射 · 待确认 {{ o.maps_suggested }}</div></div></div>
-  <div class="card mt oc-card"><div class="row between"><h2>每周产值（近 16 周内有数据的周）</h2><span class="tiny muted">优先取周记录，缺失时按日志工程量统计</span></div>
+  <div class="card mt oc-card"><div class="row between"><h2>每周产值（近 16 周内有数据的周）<help-tip text="优先取周记录，缺失时按日志工程量统计"></help-tip></h2></div>
     <div class="tiny muted">按日志统计的产值分两层：<trust-tag kind="self"></trust-tag>分包提交、待港湾审核；<trust-tag kind="approved"></trust-tag>港湾已审核；合计为两者之和，被退回的不计入。</div>
     <output-chart :series="o.series" :currency="o.currency"></output-chart></div>
   <div class="ai-box mt" v-if="o.analysis"><div class="hd">产值分析<template v-if="o.analysis.period_label"> · {{ o.analysis.period_label }}</template> · {{ fmtDT(o.analysis.at) }}</div><b>{{ o.analysis.summary }}</b>

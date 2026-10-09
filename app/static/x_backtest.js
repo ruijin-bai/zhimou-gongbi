@@ -168,7 +168,7 @@ const BtOdd = {
   props: ["v"],
   template: `<div class="card bt-odd"><div class="row between wrap"><h2>误报与漏报</h2>
       <div class="seg"><button v-for="t in tabs" :key="t[0]" :class="{on: kind === t[0]}" @click="setKind(t[0])">{{ t[1] }}（{{ count(t[0]) }}）</button></div></div>
-    <div class="tiny muted mb">误报：判红但后来没延误；漏报：没判红但后来延误。点一行看这个作业在各期的原始数据。</div>
+    <div class="tiny muted mb"><help-tip caption="误报 / 漏报怎么算" text="误报：判红但后来没延误；漏报：没判红但后来延误。点一行看这个作业在各期的原始数据。"></help-tip></div>
     <div class="scroll-x" v-if="list.length"><table class="t bt-odd-t"><thead><tr><th>类别</th><th>作业</th><th>判定期</th><th>判定</th><th class="right">总浮时</th><th>计划完成</th><th>事实完成</th><th class="right">推迟</th><th></th></tr></thead>
       <tbody><template v-for="r in shown" :key="key(r)">
         <tr class="click" @click="flip(r)" :aria-expanded="!!open[key(r)]">
@@ -219,7 +219,7 @@ const BtSens = {
   emits: ["adopted"],
   template: `<div class="card bt-sens-card"><div class="row between wrap"><h2>阈值敏感性</h2>
       <span class="tiny muted" v-if="canAdopt">{{ isReal ? '点一格查看这组阈值，确认后可采用' : '测试数据不能用于调整线上预警，只能查看' }}</span></div>
-    <div class="tiny muted mb">红色阈值：关键作业、或滞后超过总浮时的作业，滞后达到这个天数判红；容差：判断“确实延误”时允许多推迟的天数。</div>
+    <div class="tiny muted mb"><help-tip caption="阈值与容差的含义" text="红色阈值：关键作业、或滞后超过总浮时的作业，滞后达到这个天数判红；容差：判断“确实延误”时允许多推迟的天数。"></help-tip></div>
     <div class="scroll-x"><table class="t bt-sens"><thead><tr><th>红色阈值 \\ 容差</th><th v-for="t in tols" :key="t" class="right">容差 {{ t }} 天</th></tr></thead>
       <tbody><tr v-for="r in reds" :key="r"><th class="nowrap">{{ r }} 天</th>
         <td v-for="t in tols" :key="t" :class="cls(r, t)" :tabindex="canAdopt ? 0 : null" :role="canAdopt ? 'button' : null" @click="pick(r, t)" @keydown.enter="pick(r, t)">
