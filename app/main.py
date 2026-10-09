@@ -189,7 +189,7 @@ def dev_accounts(request: Request, conn=Depends(db)):
         return []
     rows = all_(conn, "SELECT u.id, u.username, u.name, u.role, u.company, p.name AS project, p.code AS project_code FROM users u "
                       "LEFT JOIN projects p ON p.id=u.project_id WHERE u.active=1 ORDER BY u.id")
-    # ZB_DEV_PROJECT=项目编码：快捷登录只列这个项目的账号（如 LEKKI-LOT1）；库里没有该项目的账号时照常列全部
+    # ZB_DEV_PROJECT=项目编码：快捷登录只列这个项目的账号（如 CHEC/NG/2025/006）；库里没有该项目的账号时照常列全部
     code = os.environ.get("ZB_DEV_PROJECT", "").strip()
     rows = [r for r in rows if r["project_code"] == code] or rows if code else rows
     order = {r: i for i, r in enumerate(roles_mod.ROLE_ORDER)}
