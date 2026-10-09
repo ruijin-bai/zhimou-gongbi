@@ -50,8 +50,9 @@ CAPS: dict[str, frozenset[str]] = {k: frozenset(v) for k, v in {
     "output_ops": {"admin", "eng_sup"},
     # 分包日志/周确认审核（含批量通过）：项目经理不审核日志（AGENTS.md），周报的审核发布走 report_publish，不受影响
     "log_review": {"admin", "eng_sup"},
-    "report_gen": _HARBOUR_OPS | {"eng_sup"},
-    "report_publish": _HARBOUR_OPS,
+    # 报表生成、编辑与审核发布是业务产出：系统管理员不参与（RJ 10-09），只留项目经理、工程主管
+    "report_gen": {"manager", "eng_sup"},
+    "report_publish": {"manager"},
     # 应用成效基线（手工对照）、AI 调用记录、AI 建议采纳统计：只给系统管理员
     "metrics_ops": {"admin"},
     # 派单（改责任人）与催办

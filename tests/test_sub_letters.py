@@ -175,3 +175,15 @@ def test_tech_has_no_gongbi_docs(env):
         assert t1.post("/api/gongbi/docs", json={"kind": kind, "ref": ref}).status_code == 403, kind
     assert t1.post("/api/reports", json={"kind": "week"}).status_code == 403
     assert t1.get("/api/gongbi/letters").status_code == 200          # 接收发给自己的联系单照旧
+
+
+def test_admin_cannot_generate_reports(env):
+    """RJ 10-09：系统管理员不生成报表（周月报、英文周月报等工笔文书），也不审核发布；查看不受影响。"""
+    from app import roles as R
+    assert not R.can("admin", "report_gen") and not R.can("admin", "report_publish")
+    adm = login("admin")
+    assert adm.post("/api/reports", json={"kind": "week"}).status_code == 403
+    for kind in ("weekly_en", "monthly_en"):
+        assert adm.post("/api/gongbi/docs", json={"kind": kind, "ref": date.today().isoformat()}).status_code == 403, kind
+    assert adm.get("/api/reports").status_code == 200
+    assert not any(t["can_draft"] or t["can_confirm"] for t in adm.get("/api/gongbi/types").json()["types"])
