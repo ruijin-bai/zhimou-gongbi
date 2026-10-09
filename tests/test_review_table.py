@@ -201,10 +201,8 @@ def test_dq_review_false_alarm_needs_reason_and_all_decided(env):
     f = _fields("log", lid, "dq_check")
     assert f["c2"]["decision"] == "false" and f["c2"]["reason"] == "该行来自口述" and f["c2"]["final_value"] is None
     assert f["c0"]["decision"] == "true" and f["c0"]["ai_value"] == f["c0"]["final_value"]
-    # 逐字段接口：工程主管可取，项目经理不能看到日志预审字段
-    got = eng.get(f"/api/review/fields?ref_type=log&ref_id={lid}").json()["fields"]
-    assert {x["key"] for x in got} == {"c0", "c1", "c2"}
-    assert login("pm").get(f"/api/review/fields?ref_type=log&ref_id={lid}").status_code == 403
+    # 逐字段查询接口已下线（RJ 2026-10-09），字段记录仍落 review_fields；项目经理看不到日志预审
+    assert eng.get(f"/api/review/fields?ref_type=log&ref_id={lid}").status_code == 404
     assert login("pm").get(f"/api/logs/{lid}").json()["dq_review"] is None
 
 
@@ -242,10 +240,6 @@ def test_ticket_fields_saved_with_ai_original_and_final(env):
     ok2 = tech.put(f"/api/tickets/{d2['id']}", json={"fields": {"qty": 8.0}, "decisions": [{"key": k, "decision": "confirm"} for k in d2["ai_fields"] if d2["ai_fields"][k] is not None and k in keys]})
     assert ok2.status_code == 200, ok2.text
     assert _fields("ticket", d2["id"], "ticket")["qty"]["decision"] == "modify"
-    # 逐字段接口
-    api = tech.get(f"/api/review/fields?ref_type=ticket&ref_id={d['id']}").json()["fields"]
-    assert next(x for x in api if x["key"] == "qty")["ai_value"] == ai["qty"]
-    assert login("tech2").get(f"/api/review/fields?ref_type=ticket&ref_id={d['id']}").status_code == 404  # 乙单位看不到甲的小票
 
 
 def test_ticket_legacy_confirm_without_decisions_still_records(env):
@@ -269,29 +263,33 @@ def _seed(project_id, kind, ref_id, decs):
     conn.close()
 
 
+def _stats(pid, kind=None):
+    conn = dbmod.connect()
+    try:
+        return review_svc.stats(conn, pid, kind)["kinds"]
+    finally:
+        conn.close()
+
+
 def test_field_adoption_rates_and_insufficient_sample(env):
-    assert login("pm").get("/api/review/stats").status_code == 403  # 项目经理口径：应用成效类统计（含日志预审）不开放
-    pm = login("admin")
+    """字段级采纳率接口已下线（RJ 2026-10-09），统计函数保留，这里直接测口径。"""
+    assert login("admin").get("/api/review/stats").status_code == 404
     pid = env["project_id"]
-    out = pm.get("/api/review/stats").json()
-    wp = out["kinds"]["week_progress"]
+    wp = _stats(pid)["week_progress"]
     assert wp["enough"] is False and wp["adopt_rate"] is None and wp["modify_rate"] is None and "样本不足，尚无结论" in wp["note"]
     # 样本不足（9 个已判定字段）：只给数量，不给比例
     _seed(pid, "week_progress", 1, [("confirm", True)] * 6 + [("modify", True)] * 2 + [("reject", True)])
-    wp = pm.get("/api/review/stats?kind=week_progress").json()["kinds"]["week_progress"]
+    wp = _stats(pid, "week_progress")["week_progress"]
     assert wp["judged"] == 9 and wp["adopt_rate"] is None and "样本不足" in wp["note"]
     # 13 个已判定：8 确认 + 3 修改 + 2 不采纳；1 个无法判断、1 个人工补填（AI 没识别）单列不进分母
     _seed(pid, "week_progress", 2, [("confirm", True)] * 2 + [("modify", True)] * 1 + [("reject", True)] + [("unknown", True), ("modify", False)])
-    wp = pm.get("/api/review/stats?kind=week_progress").json()["kinds"]["week_progress"]
+    wp = _stats(pid, "week_progress")["week_progress"]
     assert wp["judged"] == 13 and wp["confirm"] == 8 and wp["modify"] == 3 and wp["reject"] == 2 and wp["unknown"] == 1 and wp["manual_fill"] == 1
     assert wp["enough"] is True and wp["adopt_rate"] == round(8 / 13, 4) and wp["modify_rate"] == round(3 / 13, 4) and wp["reject_rate"] == round(2 / 13, 4)
-    assert pm.get("/api/review/stats?kind=nope").status_code == 400
-    assert login("tech1").get("/api/review/stats").status_code == 403
-    # 日志预审：属实率/误报率（管理员可见）
+    # 日志预审：属实率/误报率
     _seed(pid, "dq_check", 3, [("true", True)] * 7 + [("false", True)] * 3)
-    dq = login("admin").get("/api/review/stats?kind=dq_check").json()["kinds"]["dq_check"]
+    dq = _stats(pid, "dq_check")["dq_check"]
     assert dq["judged"] == 10 and dq["true_rate"] == 0.7 and dq["false_rate"] == 0.3
-
 
 def test_review_fields_migration_is_idempotent(env):
     conn = dbmod.connect()

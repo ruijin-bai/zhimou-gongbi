@@ -1340,16 +1340,6 @@ def get_recovery(user=Depends(viewer), conn=Depends(db)):
     return loads(row["value_json"]) if row else {"none": True}
 
 
-class WhatIfIn(BaseModel):
-    measures: list[dict]
-
-
-@app.post("/api/schedule/whatif")
-def whatif(body: WhatIfIn, user=Depends(need("progress_ops")), conn=Depends(db)):
-    ms = [{"activity_code": str(m.get("activity_code")), "duration_factor": min(1.5, max(0.3, float(m.get("duration_factor") or 1)))} for m in body.measures[:10]]
-    return sched_svc.what_if(conn, user["project_id"], ms)
-
-
 # ----------------------------------------------------------------------------- 产值Agent
 
 def output_viewer(user=Depends(viewer)) -> dict:

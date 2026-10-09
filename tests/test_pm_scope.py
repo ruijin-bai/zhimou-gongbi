@@ -196,7 +196,7 @@ def test_metrics_api_denied_to_project_manager(env):
     pm = login("pm")
     assert pm.get("/api/metrics").status_code == 403
     assert pm.post("/api/metrics/baseline", json={"kind": "report_week", "minutes": 60}).status_code == 403
-    assert pm.get("/api/ai/runs").status_code == 403 and pm.get("/api/review/stats").status_code == 403
+    assert pm.get("/api/ai/runs").status_code == 403
     assert login("eng").get("/api/metrics").status_code == 200 and login("admin").get("/api/metrics").status_code == 200
 
 

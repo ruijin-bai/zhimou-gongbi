@@ -91,8 +91,7 @@ def test_forecast_whatif_recovery(env):
     assert f["milestones"] and f["critical_path"] and f["project_finish"]["p80"] >= f["project_finish"]["p50"]
     m = f["milestones"][0]
     assert 0 <= m["on_time_prob"] <= 1
-    w = pm.post("/api/schedule/whatif", json={"measures": [{"activity_code": f["critical_path"][0]["code"], "duration_factor": 0.5}]}).json()
-    assert w["targets"] and w["targets"][0]["gain_days"] >= 0
+    assert pm.post("/api/schedule/whatif", json={"measures": []}).status_code in (404, 405)   # 假设分析接口已下线（RJ 2026-10-09），CPM 复算只在赶工方案里用
     rec = pm.post("/api/schedule/recovery").json()
     assert rec["verified"]["measures"] and "复算" in rec["note"]
     assert login("tech1").post("/api/schedule/recovery").status_code == 403
