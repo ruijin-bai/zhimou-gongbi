@@ -25,7 +25,7 @@ const _HB = ["manager", "eng_sup", "safety_sup"];            // 港湾管理岗
 const _ALL = ["tech", "sub_safety", "manager", "eng_sup", "safety_sup", "leader", "admin"];
 const _CIRCLE = ["tech", "sub_safety", "manager", "eng_sup", "safety_sup"];
 
-// k 唯一；route/params 是点击后去的页面（同一路由的多个页签用 tab/dflt 区分）；alias 是同属本页的其它路由（详情页等，用于高亮）；short 用于一级菜单的副标题；as 按岗位改页签名称；feat 对应一个增强能力开关
+// lineAs 按岗位改所属业务线；k 唯一；route/params 是点击后去的页面（同一路由的多个页签用 tab/dflt 区分）；alias 是同属本页的其它路由（详情页等，用于高亮）；short 用于一级菜单的副标题；as 按岗位改页签名称；feat 对应一个增强能力开关
 const NAV_PAGES = [
   // ---- 首页一组（D10 起管理岗首页统一一个名字；10-09 RJ 定为“智能管理台”，页头写岗位，如“工程主管 · 智能管理台”）
   { k: "home", route: "home", alias: ["snap"], label: "随手记与待办", short: "随手记 · 待办", icon: "mic", line: "desk", roles: ["tech"] },
@@ -51,7 +51,7 @@ const NAV_PAGES = [
   // ---- 工笔文书：报表（日报＝施工日志、周报、月报合在一页，按岗位给 日/周/月）、其余文书（英文报告、索赔通知函、致分包文书等）与例会
   // 报表的各分页仍是原地址：日报 #/logs、技术员周报 #/week、周报/月报 #/rpt?seg=week|month（旧的 #/reports?kind=week|month 也打开这里）
   { k: "rpt", route: "rpt", alias: ["logs", "log", "manual", "week", "capture", "report"], label: "报表", short: "报表", icon: "clipboard", line: "rep",
-    roles: ["tech", "manager", "eng_sup", "safety_sup", "leader"] },
+    roles: ["tech", "manager", "eng_sup", "safety_sup", "leader"], lineAs: { tech: "desk" } },   // 技术员不用工笔文书（RJ 10-09 功能 10）：他的日报、周报放在“随手记”组
   { k: "reports", route: "reports", label: "文书", short: "文书", icon: "file", line: "rep", roles: ["manager", "eng_sup", "safety_sup", "leader"] },
   { k: "letters", route: "letters", label: "致分包文书", short: "致分包", icon: "send", line: "rep", roles: ["eng_sup", "safety_sup", "tech", "sub_safety"], as: { tech: "项目部来函", sub_safety: "项目部来函" } },
   { k: "meetings", route: "meetings", label: "例会", short: "例会", icon: "users", line: "rep", roles: ["manager", "eng_sup"], feat: "cmd" },
@@ -91,7 +91,7 @@ function _navPages() {
 
 // 某岗位能看到的全部页面（不看开关），标签按岗位取 as
 function navRolePages(role) {
-  return _navPages().filter((p) => p.roles.includes(role) || p.roles.includes("*")).map((p) => ({ ...p, label: (p.as && p.as[role]) || p.label }));
+  return _navPages().filter((p) => p.roles.includes(role) || p.roles.includes("*")).map((p) => ({ ...p, label: (p.as && p.as[role]) || p.label, line: (p.lineAs && p.lineAs[role]) || p.line }));
 }
 
 // 构建某岗位的导航：{ top: [业务线…], bottom: [业务线…] }；keep 为当前页的 k：即使它所属能力被隐藏，也留在页签里不让界面跳走

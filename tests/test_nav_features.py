@@ -169,7 +169,7 @@ def nav():
 # 技术员的整改与质控和首页“我的待办”重复、开工条件不给一线；问工笔/个人设置不进导航；项目总览只作领导首页
 # 10-09 RJ：现场圈排现场第一个；日志移出现场，与周报、月报合成“工笔文书 · 报表”（rpt）；进度按 计划 → 体检 → 预警 → 开工条件 → 预测 → 产值
 EXPECT = {
-    "tech": ["home", "circle", "rpt", "letters", "conceal", "tickets", "notices"],
+    "tech": ["home", "rpt", "circle", "letters", "conceal", "tickets", "notices"],   # 技术员的报表在“随手记”组，不进工笔文书
     "sub_safety": ["shome", "circle", "ledger", "qrcodes", "letters", "notices"],
     "eng_sup": ["eng", "circle", "safety", "quality", "plan", "alerts", "gate", "progress", "output", "rpt", "reports", "letters", "meetings",
                 "conceal", "tickets", "sites", "agents", "metrics", "chase", "notices"],
@@ -272,6 +272,8 @@ def test_nav_order_after_rj_1009(nav):
     prog = next(x for x in nav["roles"]["eng_sup"]["top"] if x["k"] == "prog")
     assert prog["pages"] == ["progress?tab=plan", "progress?tab=alerts", "gate", "progress?tab=forecast", "output"]
     assert next(x for x in nav["lines"] if x["k"] == "desk")["name"] == "智能管理台"
+    tech = {x["k"]: x["pages"] for x in nav["roles"]["tech"]["top"]}
+    assert tech["desk"] == ["home", "rpt"] and "rpt" not in tech.get("rep", [])     # 技术员不用工笔文书：报表在“随手记”组
     plan = (STATIC / "x_plan.js").read_text(encoding="utf-8")
     assert 'k: "planck"' in plan and 'after: "plan"' in plan
     assert 'label: "分包履约画像"' in (STATIC / "x_subprofile.js").read_text(encoding="utf-8")
