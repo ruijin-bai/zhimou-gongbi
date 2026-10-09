@@ -237,3 +237,15 @@ def test_parse_same_content_rows_inherit_missing_unit():
     wb.save(buf)
     rows = x.parse(buf.getvalue(), "a.xlsx")["rows"]
     assert [(r["content"], r["unit"], r["daily"]) for r in rows[-2:]] == [("清表", "㎡", None), ("清表", "㎡", 100.0)]
+
+
+def test_parse_rejects_other_reports_in_the_same_package():
+    """周报包里同时有设备监控等其他 Excel：没有简述、进度表、明日计划的不当成日报。"""
+    wb = openpyxl.Workbook()
+    wb.active.append(["设备监控表 Equipment Monitoring"])
+    wb.active.append(["序号", "设备名称", "台数", "状态"])
+    wb.active.append([1, "挖掘机", 3, "正常"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    with pytest.raises(x.XlsxError, match="没识别出生产日报"):
+        x.parse(buf.getvalue(), "Equipment_Monitoring.xlsx")

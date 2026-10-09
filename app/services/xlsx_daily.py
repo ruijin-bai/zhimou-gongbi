@@ -290,6 +290,8 @@ def parse(raw: bytes, filename: str = "") -> dict:
         stop = min([x for x in (i_photo, len(grid)) if x is not None and x > i_tom])
         tomorrow = _line_items(grid[i_tom + 1:stop])
 
+    if not rows and not overview and not tomorrow:  # 如同包里的设备监控表等其他报表：不是生产日报，直接说明，不给空预览
+        raise XlsxError("没识别出生产日报的内容（施工内容简述、现场进度表、明日计划都没有），请确认上传的是“生产日报/Daily Report”")
     day = parse_day(head.get("date"), filename)
     if not day:
         warnings.append("施工日期没识别出来，请在下面选择")
