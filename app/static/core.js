@@ -250,7 +250,8 @@ const Login = {
     },
     async submit() {
       this.busy = true;
-      try { await POST("/api/login", { username: this.u, password: this.p }); await loadMe(); go(homeOf()); }
+      // quiet：密码错误显示“用户名或密码错误”，不当成登录过期
+      try { await POST("/api/login", { username: this.u, password: this.p }, { quiet: true }); await loadMe(); go(homeOf()); }
       catch (e) { toast(e.message, true); } finally { this.busy = false; }
     },
   },
