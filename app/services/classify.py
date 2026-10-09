@@ -180,7 +180,7 @@ def result_of(conn, st: dict) -> dict:
     if t == "finding":
         return {"kind": "hazard", "label": "安全Agent 已生成隐患单", "route": {"name": "finding", "params": {"id": i}}, "target_id": i}
     if t == "hazard_pending":
-        return {"kind": "hazard", "label": "已交给安全Agent 识别，结果会出现在待办里", "route": {"name": "tasks", "params": {}}, "target_id": None}
+        return {"kind": "hazard", "label": "已交给安全Agent 识别，结果会出现在下方待办里", "route": None, "target_id": None}  # 首页待办就在本页，不跳重复的“我的待办”页
     return {"kind": st["decided_kind"] or "", "label": "已转入", "route": None, "target_id": i}
 
 

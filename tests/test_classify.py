@@ -191,3 +191,10 @@ def test_vision_only_with_real_provider_and_photo_only(env, monkeypatch):
     monkeypatch.setattr(svc, "call_json", lambda *a, **k: L())
     c.get("/api/notes/classify")
     assert _sug(c, n2)["state"] == "none"
+
+
+def test_hazard_pending_result_has_no_passthrough_link():
+    """交给安全Agent 识别中：结果就在首页待办里，不再给跳到“我的待办”重复页的“查看”链接。"""
+    from app.services import classify as cls
+    r = cls.result_of(None, {"target_type": "hazard_pending", "target_id": None, "decided_kind": "hazard"})
+    assert r["route"] is None and "待办" in r["label"]
