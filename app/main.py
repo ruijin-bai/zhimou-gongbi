@@ -43,6 +43,7 @@ from .services import p6 as p6_svc
 from .services import progress as prog_svc
 from .services import demo as demo_svc
 from .services import qa as qa_svc
+from .services import voice as voice_svc
 from .services import reports as report_svc
 from .services import role_views
 
@@ -1417,6 +1418,9 @@ def tech_home(user=Depends(current_user), conn=Depends(db)):
     notes = [{"id": n["id"], "time": n["created_at"][11:16], "text": n["text"], "media": loads(n["media_json"], []), "source": n["source"],
               "geo": media_svc.geo_of(n)}
              for n in log_svc.notes_of(conn, user["project_id"], user["id"], today)]
+    audio = voice_svc.audio_ids(conn, [n["id"] for n in notes])  # 保留的录音，随手记旁可回放
+    for n in notes:
+        n["audio"] = audio.get(n["id"], [])
     tasks = find_svc.list_for(conn, user["project_id"], status="active", assignee_id=user["id"], limit=50)
     return {"today": today, "notes": notes, "day_log": day_log, "week": {"id": wk["id"], "status": wk["status"], "start": ws, "end": we,
             "open_questions": sum(1 for q in loads(wk["qa_json"], []) if not q.get("answer")), "days": log_svc.week_days(conn, wk)},
@@ -1464,6 +1468,7 @@ def add_note(body: NoteIn, bg: BackgroundTasks, user=Depends(current_user), conn
 @app.delete("/api/notes/{nid}")
 def del_note(nid: int, bg: BackgroundTasks, user=Depends(current_user), conn=Depends(db)):
     r = log_svc.delete_note(conn, user, nid)  # 当日自动草稿先清空；还有其他随手记则后台按剩余记录重新整理
+    voice_svc.drop_for_note(conn, nid)  # 这条随手记保留的录音一并删掉
     if r["reorganize"]:
         bg.add_task(_organize_bg, user["id"], r["day"])
     return {"ok": True, **({"hint": r["hint"]} if r.get("hint") else {})}  # 草稿有人工修改时不自动清空，提示技术员自己核对

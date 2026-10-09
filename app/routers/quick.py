@@ -4,7 +4,8 @@
    二维码管理与待认领 `/api/quick/qrs`、`/api/quick/submissions`（需登录，安全员/安全主管/项目经理）。
 2. 弱网/离线补传（P0-1）：`/api/quick/sync/note`、`/sync/media`、`/sync/voice`、`/sync/rectify` 是带 client_id 幂等的包装，
    原有 /api/notes、/api/media、/api/findings/{id}/rectify 不变。补传一律按拍摄或录音时间入账，不拒收。
-   语音收下就返回，后台转写成随手记：`/api/quick/voice-pending` 本人未完成的转写，`/api/quick/voice/{id}/retry|discard`；
+   语音收下就返回，后台转写成随手记：`/api/quick/voice-pending` 本人未完成的转写，`/api/quick/voice/{id}/retry|discard`，
+   `/api/quick/voice/{id}/audio` 回放保留的录音（本人、工程主管）；
    `/api/quick/late-notes` 迟到补传与“确认后才到”的随手记（D5，下一次周确认里由技术员决定是否补入）。
 3. 拍完立刻有反馈：`/api/quick/media-status` 只读，给拍照后的反馈气泡轮询识别进展。
 """
@@ -12,7 +13,7 @@ from __future__ import annotations
 
 from fastapi import BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 SCHEMA = """
@@ -56,7 +57,8 @@ CREATE TABLE IF NOT EXISTS quick_idem (
     PRIMARY KEY (user_id, client_id)
 );
 CREATE TABLE IF NOT EXISTS quick_settings (k TEXT PRIMARY KEY, v TEXT NOT NULL);
--- 离线语音：录音到了先放这里，后台转写成功才写成随手记（notes 不加列，读随手记的各处不受影响）；音频转写后即删，失败最多留 7 天
+-- 离线语音：录音到了先放这里，后台转写成功才写成随手记（notes 不加列，读随手记的各处不受影响）；音频一律保留供回放，
+-- note_cid 指向拍照时同时录音的那条照片随手记（client_id），转写后文字补进那条
 CREATE TABLE IF NOT EXISTS voice_pending (
     id INTEGER PRIMARY KEY,
     project_id INTEGER NOT NULL,
@@ -72,12 +74,19 @@ CREATE TABLE IF NOT EXISTS voice_pending (
     tries INTEGER NOT NULL DEFAULT 0,
     last_error TEXT NOT NULL DEFAULT '',
     note_id INTEGER,
+    note_cid TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL,
     UNIQUE (user_id, client_id)
 );
 CREATE INDEX IF NOT EXISTS ix_voice_pending_user ON voice_pending(user_id, status);
 CREATE INDEX IF NOT EXISTS ix_voice_pending_note ON voice_pending(note_id);
 """
+
+
+def migrate(conn) -> None:
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(voice_pending)").fetchall()}
+    if "note_cid" not in cols:
+        conn.execute("ALTER TABLE voice_pending ADD COLUMN note_cid TEXT NOT NULL DEFAULT ''")
 
 
 class QrIn(BaseModel):
@@ -317,9 +326,10 @@ def register(app) -> None:
     @app.post("/api/quick/sync/voice")
     def sync_voice(bg: BackgroundTasks, file: UploadFile = File(...), client_id: str = Form(..., min_length=8, max_length=64),
                    recorded_at: str = Form(""), seconds: str = Form(""), geo_lat: str = Form(""), geo_lon: str = Form(""),
-                   geo_acc: str = Form(""), place: str = Form(""), user=Depends(M.current_user), conn=Depends(M.db)):
+                   geo_acc: str = Form(""), place: str = Form(""), note_cid: str = Form("", max_length=64),
+                   user=Depends(M.current_user), conn=Depends(M.db)):
         """离线语音补传：收下录音就返回 {pending_id, status:"pending", recorded_at, late_days, client_id}，转写在后台，
-        成功后写成随手记（时间＝录音时间）。同一条正在处理时 409，已收下的返回原结果。"""
+        成功后写成随手记（时间＝录音时间）；带 note_cid（拍照时同时录的）则补进那条照片随手记。同一条正在处理时 409，已收下的返回原结果。"""
         if user["role"] != "tech":
             raise HTTPException(403, "仅技术员记录随手记")
         voice.cleanup(conn)
@@ -330,7 +340,7 @@ def register(app) -> None:
             raise HTTPException(409, "同一条录音正在处理，请稍后重试")
         try:
             raw = file.file.read(voice.MAX_AUDIO + 1)
-            res = guard(voice.receive, conn, user, raw, client_id, recorded_at, seconds, media_svc.parse_geo(geo_lat, geo_lon, geo_acc, place))
+            res = guard(voice.receive, conn, user, raw, client_id, recorded_at, seconds, media_svc.parse_geo(geo_lat, geo_lon, geo_acc, place), note_cid)
         except BaseException:
             quick.idem_abort(conn, user["id"], client_id)
             raise
@@ -360,6 +370,11 @@ def register(app) -> None:
     def voice_discard(pid: int, user=Depends(M.current_user), conn=Depends(M.db)):
         voice.cleanup(conn)
         return guard(voice.discard, conn, user, pid)
+
+    @app.get("/api/quick/voice/{pid}/audio")
+    def voice_audio(pid: int, user=Depends(M.current_user), conn=Depends(M.db)):
+        path, mime = guard(voice.audio_of, conn, user, pid)
+        return FileResponse(path, media_type=mime, headers={"Cache-Control": "private, max-age=3600"})
 
     @app.get("/api/quick/late-notes")
     def late_notes(days: int = 21, user=Depends(M.current_user), conn=Depends(M.db)):

@@ -473,7 +473,7 @@ const VoiceButton = {
     can() { return window.isSecureContext && navigator.mediaDevices && window.MediaRecorder; },
     asr() { return store.me && store.me.ai && store.me.ai.asr; },
     hint() {
-      if (!this.asr) return "可使用输入法语音输入";
+      if (!this.asr) return this.mode === "note" ? "点一下开始说：录音先保存，配置语音识别后再转成文字" : "可使用输入法语音输入";
       if (this.busy) return "转写中";
       if (this.rec) return `录音中 ${this.sec}s，点击结束`;
       if (this.mode === "note") return this.can ? "点一下开始说，说完再点一下就记下了" : "点一下用系统录音机录，录完就记下了";
@@ -482,7 +482,7 @@ const VoiceButton = {
   },
   methods: {
     async toggle() {
-      if (!this.asr) { toast("未配置语音识别模型，请使用输入法语音"); return; }
+      if (!this.asr && this.mode !== "note") { toast("未配置语音识别模型，请使用输入法语音"); return; }  // 随手记的录音照样保存，事后再转写
       if (!this.can) { this.$refs.file.click(); return; }
       if (this.rec) { this.rec.stop(); return; }
       try {

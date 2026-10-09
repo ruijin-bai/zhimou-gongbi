@@ -319,6 +319,11 @@ table.t tr.click { cursor: pointer; } table.t tr.click:hover td { background: #f
 .cam-done { height: 40px; padding: 0 16px; border-radius: 20px; border: none; background: var(--brand, #0d5ea8); color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
 .cam-done:disabled { background: rgba(255,255,255,.2); color: rgba(255,255,255,.6); }
 .cam-flash { position: absolute; inset: 0; background: #fff; opacity: .7; pointer-events: none; }
+.cam-mic.on { background: var(--red); }
+.cam-rec { position: absolute; left: 14px; top: calc(12px + env(safe-area-inset-top)); color: #fff; font-size: 13px; background: rgba(198,40,40,.85); padding: 3px 12px; border-radius: 12px; display: flex; align-items: center; gap: 6px; }
+.cam-rec i { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: camRec 1s infinite; }
+.cam-rec.ok { background: rgba(0,0,0,.5); }
+@keyframes camRec { 50% { opacity: .2; } }
 
 /* 水印相机：横屏布局——取景占满，右侧一列控制键，底部填写工作地点/内容 */
 .cam-ctl { position: absolute; top: 0; right: 0; bottom: 0; width: calc(92px + env(safe-area-inset-right)); display: flex; flex-direction: column; align-items: center; gap: 12px; padding: calc(10px + env(safe-area-inset-top)) env(safe-area-inset-right) calc(10px + env(safe-area-inset-bottom)) 0; background: rgba(0,0,0,.38); }
