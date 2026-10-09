@@ -328,7 +328,7 @@ const OutputReport = {
         <div class="orp-prog" :title="'整体完成 ' + pc(cum.pct) + '，计划完成 ' + pc(cum.plan_pct)"><i class="fill" :style="{ width: clamp(cum.pct) + '%' }"></i><i class="mark" v-if="cum.plan_pct != null" :style="{ left: clamp(cum.plan_pct) + '%' }"></i></div>
         <div class="orp-kv"><span>项目整体完成 <b :class="{ na: cum.pct == null }">{{ pc(cum.pct) }}</b></span><span>总体计划完成 <b :class="{ na: cum.plan_pct == null }">{{ pc(cum.plan_pct) }}</b></span>
           <span>实际与计划进度差 <b :class="cum.gap == null ? 'na' : cum.gap < 0 ? 'down' : 'up'">{{ cum.gap == null ? '未录入' : (cum.gap > 0 ? '+' : '') + cum.gap + '%' }}</b></span></div>
-        <div class="tiny muted">合同额 {{ cum.contract == null ? '未录入' : m(cum.contract) + ' ' + cur }}<template v-if="cum.src"> · {{ cum.src }}</template></div></div>
+        <div class="tiny muted">合同额 {{ cum.contract == null ? '未录入' : m(cum.contract) + ' ' + cur }}<template v-if="cum.boq_total != null"> · 清单总产值 {{ m(cum.boq_total) }}</template><template v-if="cum.src"> · {{ cum.src }}</template></div></div>
       <div class="orp-blk"><small>{{ r.year.year }} 年度已完成产值</small><div class="big"><b :class="{ na: r.year.actual == null }">{{ m(r.year.actual) }}</b><span v-if="r.year.actual != null">{{ cur }}</span></div>
         <div class="orp-prog"><i class="fill yr" :style="{ width: clamp(r.year.pct) + '%' }"></i></div>
         <div class="orp-kv"><span>本年度计划产值 <b :class="{ na: r.year.plan == null }">{{ m(r.year.plan) }}</b></span><span>年度完成率 <b :class="{ na: r.year.pct == null }">{{ pc(r.year.pct) }}</b></span></div></div>

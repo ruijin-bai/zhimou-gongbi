@@ -418,14 +418,18 @@ def overview(conn, project_id: int) -> dict:
 # ----------------------------------------------------------------------------- 周报指标（与项目周报“产值完成情况”同一套口径）
 
 def plan_config(conn, project_id: int) -> dict:
-    """项目级产值计划参数：合同额、年度计划产值（存 projects.config_json 的 output_plan 段，缺即为空，不补零）。"""
+    """项目级产值计划参数（存 projects.config_json 的 output_plan 段，缺即为空，不补零）：
+    合同额、清单总产值（完成百分比的分母，与项目产值台账一致；缺省时用合同额）、年度计划产值、
+    report_lag_days（周产值按“上报日 = 周末 + N 天”归年度，与台账“记录日期”一致；缺省 0 即按周末日期）。"""
     p = one(conn, "SELECT config_json FROM projects WHERE id=?", (project_id,))
     raw = (loads(p["config_json"], {}) if p else {}).get("output_plan") or {}
     years = {str(k): _num(v) for k, v in (raw.get("year_plan") or {}).items() if _num(v) is not None}
-    return {"contract_amount": _num(raw.get("contract_amount")), "year_plan": years, "source": str(raw.get("source") or "")}
+    return {"contract_amount": _num(raw.get("contract_amount")), "boq_total": _num(raw.get("boq_total")), "year_plan": years,
+            "report_lag_days": int(_num(raw.get("report_lag_days")) or 0), "source": str(raw.get("source") or "")}
 
 
-def save_plan_config(conn, project_id: int, user_id: int, contract_amount=None, year: str | None = None, year_plan=None, source: str = "") -> dict:
+def save_plan_config(conn, project_id: int, user_id: int, contract_amount=None, year: str | None = None, year_plan=None, source: str = "",
+                     boq_total=None, report_lag_days: int | None = None) -> dict:
     """工程主管录入合同额/年度计划产值；传空值即清空该项（显示“未录入”）。"""
     p = one(conn, "SELECT config_json FROM projects WHERE id=?", (project_id,))
     cfg = loads(p["config_json"], {}) if p else {}
@@ -434,6 +438,13 @@ def save_plan_config(conn, project_id: int, user_id: int, contract_amount=None, 
     if ca is not None and ca <= 0:
         raise ValueError("合同额须大于 0")
     plan["contract_amount"] = ca
+    if boq_total is not None:
+        bt = _num(boq_total)
+        if bt is None or bt <= 0:
+            raise ValueError("清单总产值须大于 0")
+        plan["boq_total"] = bt
+    if report_lag_days is not None:
+        plan["report_lag_days"] = max(0, min(6, int(report_lag_days)))
     if year:
         if not re.fullmatch(r"20\d\d", str(year)):
             raise ValueError("年份格式不对")
@@ -479,10 +490,12 @@ def report_kpis(conn, project_id: int, series: list[dict] | None = None, today: 
                            ORDER BY period_start, source<>'record'""", (project_id, last_end)):
         by_week.setdefault(r["period_start"], r)   # 同一周有多个来源时取真实记录（record）
     with_actual = [r for r in by_week.values() if r["actual"] is not None]
-    year = str(date.fromisoformat(last_end).year)
+    lag = timedelta(days=plan["report_lag_days"])
+    year_of = lambda end: str((date.fromisoformat(end) + lag).year)  # noqa: E731
+    year = year_of(last_end)
     if with_actual:
         cum = round(sum(r["actual"] for r in with_actual), 2)
-        ytd = round(sum(r["actual"] for r in with_actual if r["period_end"][:4] == year), 2)
+        ytd = round(sum(r["actual"] for r in with_actual if year_of(r["period_end"]) == year), 2)
         cum_src = "周产值记录累计"
     else:
         c_all = compute(conn, project_id, "1900-01-01", last_end)["total"]
@@ -490,18 +503,20 @@ def report_kpis(conn, project_id: int, series: list[dict] | None = None, today: 
         cum, ytd = (c_all or None), (c_ytd or None)
         cum_src = "按日志统计累计" if cum else None
     contract = plan["contract_amount"]
+    denom, denom_name = (plan["boq_total"], "清单总产值") if plan["boq_total"] else (contract, "合同额")
     base_cum = None
     if with_actual and all(r["baseline"] is not None for r in with_actual):
         base_cum = round(sum(r["baseline"] for r in with_actual), 2)
-    pct, plan_pct = _pct(cum, contract), _pct(base_cum, contract)
+    pct, plan_pct = _pct(cum, denom), _pct(base_cum, denom)
     year_plan = plan["year_plan"].get(year)
     out = {
         "currency": cur, "last_week": last, "this_week": this,
-        "cumulative": {"actual": cum, "src": cum_src, "contract": contract, "pct": pct, "baseline_cum": base_cum, "plan_pct": plan_pct,
+        "cumulative": {"actual": cum, "src": cum_src, "contract": contract, "boq_total": plan["boq_total"], "denom_name": denom_name,
+                       "pct": pct, "baseline_cum": base_cum, "plan_pct": plan_pct,
                        "gap": round(pct - plan_pct, 2) if pct is not None and plan_pct is not None else None},
         "year": {"year": year, "plan": year_plan, "actual": ytd, "pct": _pct(ytd, year_plan)},
         "source": plan["source"],
-        "note": "完成百分比按产值口径：开累产值 ÷ 合同额；计划完成百分比 = 累计基准产值计划 ÷ 合同额。内部产值统计，不是业主计量或结算金额。",
+        "note": f"完成百分比按产值口径：开累产值 ÷ {denom_name}；计划完成百分比 = 累计基准产值计划 ÷ {denom_name}。内部产值统计，不是业主计量或结算金额。",
     }
     labels = [("上周基准产值计划", last["baseline"]), ("上周更新产值计划", last["planned"]), ("本周基准产值计划", this["baseline"]),
               ("本周更新产值计划", this["planned"]), ("合同额", contract), (f"{year} 年度计划产值", year_plan)]
