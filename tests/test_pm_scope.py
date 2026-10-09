@@ -616,7 +616,7 @@ const rowFlag = function (sec, i) {{ {row_flag} }}.call({{ log }}, "works", 0);
 console.log(JSON.stringify({{ flags, rowFlag }}));""")
     assert out == {"flags": [], "rowFlag": ""}
     tpl = editor[:editor.index("data: ()")]
-    assert "v-if=\"log.checks && (log.has_ai_draft || log.status !== 'draft')\"" in tpl   # 没有校验数据就不显示“规则校验通过”
+    assert "v-if=\"log.checks && ((log.has_ai_draft || log.imported) || log.status !== 'draft')\"" in tpl   # 没有校验数据就不显示“规则校验通过”
     assert re.search(r"<span v-if=\"log\.status\" :class=\"\['chip', STATUS_CHIP\[log\.status\]\]\"", tpl)   # 无状态不出空标签
     assert "<span v-if=\"log.edit_ratio !== null && log.edit_ratio !== undefined\"> · 相对AI草稿修改率" in tpl
     assert "<span v-if=\"'edit_seconds' in log\"> · 编写用时" in tpl

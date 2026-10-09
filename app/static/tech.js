@@ -146,6 +146,9 @@ const TechHome = {
       <div class="tiny muted" v-else>随手记自动生成，每晚 20:00 统一整理</div></div>
       <a class="small" v-if="d.day_log" @click="go('log', {id: d.day_log.id})">查看</a>
       <button class="btn sm" v-if="d.notes.length" :disabled="org" @click="organize">{{ org ? '整理中' : '立即整理' }}</button></div>
+    <div class="rec-row"><div class="rec-main"><div class="rec-t">已用 Excel 写了日报</div>
+      <div class="tiny muted">导入生产日报 .xlsx，逐行核对后生成当天日志草稿</div></div>
+      <button class="btn sm" @click="go('xlsx')"><ic n="file"></ic>导入</button></div>
     <div class="rec-row rec-week" @click="go('week')"><div class="rec-main"><div class="rec-t">本周进度确认 <span :class="['chip', STATUS_CHIP[d.week.status]]">{{ STATUS[d.week.status] }}</span></div>
       <div class="rec-days"><div v-for="w in d.week.days" :key="w.date"><i :class="{on: dayHasContent(w)}"></i><span>{{ weekDayName(w.date).slice(1) }}</span></div></div>
       <div class="tiny muted">{{ d.week.start }} ~ {{ d.week.end }} · 每周确认一次，提交后更新进度计划</div></div><ic n="chevron"></ic></div></div>
@@ -388,7 +391,7 @@ const TechLog = {
         <div class="photo add" @click="!uploading && upload()"><span class="plus"><ic n="camera"></ic></span><span>{{ uploading ? '上传中' : '拍照' }}</span></div></div></div>
   </template>
   <button v-if="editable" class="btn ai big block mt" :disabled="drafting || weekEmpty || (!isWeek && !voice.trim() && !log.photos.length)" @click="draft">
-    {{ drafting ? (isWeek ? 'AI 汇总中 ' : 'AI 生成中 ') + sec + 's' : isWeek ? (log.has_ai_draft ? '重新汇总' : 'AI 汇总本周') : (log.has_ai_draft ? '③ 重新生成' : '③ 生成日志') }}</button>
+    {{ drafting ? (isWeek ? 'AI 汇总中 ' : 'AI 生成中 ') + sec + 's' : isWeek ? ((log.has_ai_draft || log.imported) ? '重新汇总' : 'AI 汇总本周') : ((log.has_ai_draft || log.imported) ? '③ 重新生成' : '③ 生成日志') }}</button>
 
   <details class="card mt" v-if="openQs.length && editable"><summary><b>待确认疑问 {{ openQs.length }} 项</b> <span class="tiny muted">可选答，不影响提交</span></summary>
     <div class="qcard" v-for="q in openQs" :key="q.i"><div>{{ q.question }}</div>
@@ -396,7 +399,7 @@ const TechLog = {
         <button class="opt" @click="other(q.i)">其他</button></div></div>
     <div class="tiny muted mt">全部回答后，将据此自动修正日志。</div></details>
 
-  <template v-if="log.has_ai_draft || !editable">
+  <template v-if="(log.has_ai_draft || log.imported) || !editable">
     <div class="card mt" v-if="isWeek && log.week_review && log.week_review.rows.length">
       <review-table title="本周完成工程量：逐个作业核对（提交后更新进度计划）" :rows="wrRows" v-model="decisions" :readonly="!editable" :bulk="true" :cols="WR_COLS"
         hint="AI 汇总来自每日日志，点开“依据”可看是哪几天哪条记录。选“无法判断”或“不采纳”的作业不提交数量，不会补零。"></review-table></div>
@@ -427,7 +430,7 @@ const TechLog = {
         <span><a class="muted small" v-if="w.where" @click="jump(w)">[{{ w.where }}]</a> {{ w.text }}</span></div></div>
   </template>
   <ai-note :page="isWeek ? 'week' : 'daylog'"></ai-note>
-  <div class="bottom-bar" v-if="editable && log.has_ai_draft && (isWeek || !weeklyMode)">
+  <div class="bottom-bar" v-if="editable && (log.has_ai_draft || log.imported) && (isWeek || !weeklyMode)">
     <span class="small muted grow">用时 {{ Math.floor(active / 60) }}分{{ active % 60 }}秒<b class="rt-left" v-if="wrLeft"> · 还有 {{ wrLeft }} 项作业未决定</b></span>
     <button class="btn primary big" :disabled="submitting || wrLeft > 0" @click="submit">{{ submitting ? '提交中' : '确认提交' }}</button></div>
 </div><div v-else class="empty">{{ err || '加载中' }}</div>`,

@@ -451,7 +451,7 @@ def test_log_list_hides_empty_drafts_for_reviewers():
 def test_log_editor_flow_card_only_for_author():
     js = read("views.js")
     ed = js[js.index("const LogEditor = {"):js.index("data: ()", js.index("const LogEditor = {"))]
-    assert re.search(r'v-if="editable && !log\.has_ai_draft[^"]*">\s*<h2>今日日志流程', ed)
+    assert re.search(r'v-if="editable && !\(log\.has_ai_draft \|\| log\.imported\)[^"]*">\s*<h2>今日日志流程', ed)
     assert "作者还未提交" in ed
 
 

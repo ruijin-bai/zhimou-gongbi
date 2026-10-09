@@ -175,7 +175,7 @@ const STATUS = { draft: "草稿", submitted: "待审核", approved: "已审核",
 const STATUS_CHIP = { draft: "", submitted: "blue", approved: "green", returned: "red", none: "orange" };
 const ALERT_STATUS = { open: "待处理", confirmed: "已确认", false_alarm: "误报", closed: "已关闭" };
 const ISSUE_TYPES = ["安全", "质量", "材料", "设备", "人员", "天气", "图纸", "外部", "其他"];
-const SRC_NAME = { V: "口述", PLAN: "P6计划", Y: "昨日日志" };
+const SRC_NAME = { V: "口述", PLAN: "P6计划", Y: "昨日日志", X: "Excel 日报" };
 const clone = (o) => JSON.parse(JSON.stringify(o));
 function lsGet(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } }
 function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* 隐私模式忽略 */ } }
@@ -208,7 +208,7 @@ function blankRow(sec) {
 const SrcChips = {
   props: ["sources", "photos"],
   template: `<span><span v-for="s in sources || []" :key="s" :class="['src', s.startsWith('P') && s !== 'PLAN' ? '' : s]"
-      :title="title(s)" @click.stop="open(s)">{{ s === 'PLAN' ? '计划' : s === 'V' ? '口述' : s === 'Y' ? '昨日' : s === 'N' ? '随手记' : s }}</span></span>`,
+      :title="title(s)" @click.stop="open(s)">{{ s === 'PLAN' ? '计划' : s === 'V' ? '口述' : s === 'Y' ? '昨日' : s === 'N' ? '随手记' : s === 'X' ? 'Excel' : s }}</span></span>`,
   methods: {
     title(s) { return SRC_NAME[s] || (/^D\d/.test(s) ? `本周第${s.slice(1)}份每日日志` : s === "N" ? "随手记原文" : `照片 ${s}`); },
     open(s) { const i = /^P(\d+)$/.exec(s); if (i && this.photos && this.photos[+i[1] - 1]) store.viewer = this.photos[+i[1] - 1].url; },

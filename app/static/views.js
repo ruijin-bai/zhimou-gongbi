@@ -31,19 +31,19 @@ const LogEditor = {
         <input class="in" style="max-width:220px" v-if="editable" v-model="weather" @input="dirty = true; scheduleSave()" placeholder="天气，如晴 32℃">
         <span class="small" v-else-if="log.weather">天气：{{ log.weather }}</span>
         <div class="grow"></div>
-        <button class="btn ai big" v-if="editable && log.mode === 'ai'" :disabled="drafting" @click="draft">{{ drafting ? '生成中…' : (log.has_ai_draft ? '重新生成' : 'AI 生成日志') }}</button>
+        <button class="btn ai big" v-if="editable && log.mode === 'ai'" :disabled="drafting" @click="draft">{{ drafting ? '生成中…' : ((log.has_ai_draft || log.imported) ? '重新生成' : 'AI 生成日志') }}</button>
       </div>
     </div>
     <div class="col">
       <div class="card thinking" v-if="drafting"><div class="spinner"></div><div><b>正在分析 {{ log.photos.length }} 张照片、口述与 P6 计划</b>
         <div class="small muted">已用 {{ draftSec }} 秒，通常 15–60 秒</div></div></div>
-      <div :class="['checks', flags.length ? '' : 'ok']" v-if="log.checks && (log.has_ai_draft || log.status !== 'draft')">
+      <div :class="['checks', flags.length ? '' : 'ok']" v-if="log.checks && ((log.has_ai_draft || log.imported) || log.status !== 'draft')">
         <div class="row between"><b>{{ flags.length ? '规则提示 ' + flags.length + ' 处' : '规则校验通过' }}</b>
           <span class="tiny muted" v-if="log.ai_run">{{ log.ai_run.provider === 'mock' ? '模拟' : log.ai_run.model }} · {{ (log.ai_run.latency_ms / 1000).toFixed(1) }}s</span></div>
         <div class="check" v-for="(c, i) in log.checks" :key="i"><span class="lv"><ic :n="c.level === 'error' ? 'ban' : c.level === 'warn' ? 'alert' : 'help'"></ic></span>
           <span><span class="muted small" v-if="secTitle(c.section)">[{{ secTitle(c.section) }}{{ c.index !== null && typeof c.index === 'number' ? ' 第' + (c.index + 1) + '条' : '' }}]</span> {{ c.message }}</span></div>
       </div>
-      <div class="card" v-if="editable && !log.has_ai_draft && log.mode === 'ai' && log.status === 'draft' && !drafting">
+      <div class="card" v-if="editable && !(log.has_ai_draft || log.imported) && log.mode === 'ai' && log.status === 'draft' && !drafting">
         <h2>今日日志流程</h2>
         <div class="small mt">1. 上传现场照片<br>2. 口述工程量、人机、问题与次日计划<br>3. 生成日志，核对标黄项后提交</div>
         <div class="tiny muted mt">内容挂接 P6 作业，提交后自动回填进度并参与关键路径预警。</div>
@@ -58,7 +58,7 @@ const LogEditor = {
     </div>
   </div>
 
-  <div class="card mt" v-if="content && (log.has_ai_draft || log.mode === 'manual' || log.status !== 'draft')">
+  <div class="card mt" v-if="content && ((log.has_ai_draft || log.imported) || log.mode === 'manual' || log.status !== 'draft')">
     <div class="field"><label class="f">{{ log.period === 'week' ? '本周概述' : '当日概述' }}</label>
       <input class="in" v-if="editable" v-model="content.summary" @input="touch"><div v-else>{{ content.summary }}</div></div>
     <div class="sec" v-for="sec in SECTIONS" :key="sec.key">
@@ -121,7 +121,7 @@ const LogEditor = {
   <div class="bottom-bar" v-if="editable">
     <span class="small muted grow">{{ flags.length ? '待确认 ' + flags.length + ' 处' : '可提交' }}</span>
     <button class="btn" @click="saveNow">保存</button>
-    <button class="btn primary" :disabled="submitting || (!log.has_ai_draft && log.mode === 'ai')" @click="submit">{{ submitting ? '提交中…' : '确认提交' }}</button>
+    <button class="btn primary" :disabled="submitting || (!(log.has_ai_draft || log.imported) && log.mode === 'ai')" @click="submit">{{ submitting ? '提交中…' : '确认提交' }}</button>
   </div>
   <ai-note :page="reviewable ? 'log_review' : 'daylog'"></ai-note>
 </div>
@@ -208,7 +208,7 @@ const LogEditor = {
     },
     async removePhoto(p) { const l = await DEL(`/api/logs/${this.id}/photos/${p.id}`); this.log = { ...l, checks: this.log.checks }; },
     async draft() {
-      if (this.log.has_ai_draft && !confirm("重新生成将覆盖当前内容，是否继续？")) return;
+      if ((this.log.has_ai_draft || this.log.imported) && !confirm("重新生成将覆盖当前内容，是否继续？")) return;
       await this.saveNow();
       this.drafting = true; this.draftSec = 0;
       const t = setInterval(() => this.draftSec++, 1000);

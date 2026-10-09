@@ -276,7 +276,7 @@ def run_checks(content: dict, ctx: dict) -> list[dict]:
                 add("warn", "progress", i, f"本周工程量 {row['qty']:g} 与每日记录合计 {sm['qty']:g}{sm['unit']} 不一致")
             if row.get("qty") is not None and not sm and "V" not in row.get("sources", []):
                 add("warn", "progress", i, "每日记录中没有该作业的数量，请核实")
-        elif row.get("qty") is not None and "V" not in row.get("sources", []):
+        elif row.get("qty") is not None and not ({"V", "X"} & set(row.get("sources", []))):  # X：技术员确认过的 Excel 日报数量
             add("warn", "progress", i, "工程量不是来自口述，可能是照片估计，请核实数量")
         if row.get("qty") is None and pct is None:
             add("warn", "progress", i, "没有填写完成量或累计百分比")
@@ -564,7 +564,7 @@ def _has_note(voice_text: str, n: dict) -> bool:
 
 def pending_notes(conn, lg: dict) -> int:
     """当日自动草稿被人工改过后，还没并入草稿（不在整理依据里）的随手记条数；其余情况为 0。"""
-    if lg["period"] != "day" or not lg["auto"] or lg["status"] not in ("draft", "returned") or not _human_edited(lg):
+    if lg["period"] != "day" or not lg["auto"] or lg["status"] not in ("draft", "returned") or not (_human_edited(lg) or _imported(conn, lg)):
         return 0
     return sum(1 for n in notes_of(conn, lg["project_id"], lg["author_id"], lg["log_date"]) if n["text"] and not _has_note(lg["voice_text"], n))
 
@@ -574,6 +574,11 @@ def _human_edited(lg: dict) -> bool:
     if not lg["ai_draft_json"]:
         return False
     return loads(lg["content_json"], {}) != loads(lg["ai_draft_json"], {})
+
+
+def _imported(conn, lg: dict) -> bool:
+    """当天日志的内容已由 Excel 日报导入（技术员逐行确认过）：后台整理不覆盖，与人工修改同样对待。"""
+    return bool(one(conn, "SELECT 1 FROM xlsx_imports WHERE log_id=? AND confirmed_at IS NOT NULL LIMIT 1", (lg["id"],)))
 
 
 def _reset_day_after_delete(conn, n: dict) -> dict:
@@ -589,7 +594,7 @@ def _reset_day_after_delete(conn, n: dict) -> dict:
     with tx(conn):
         if mids:
             conn.execute(f"UPDATE media SET log_id=NULL WHERE log_id=? AND id IN ({','.join('?' for _ in mids)})", (lg["id"], *mids))
-        if _human_edited(lg):
+        if _human_edited(lg) or _imported(conn, lg):
             lines, entry = (lg["voice_text"] or "").split("\n"), _note_line(n).split("\n")
             for i in range(len(lines) - len(entry) + 1):
                 if lines[i:i + len(entry)] == entry:
@@ -617,8 +622,8 @@ def organize_day(conn, author: dict, day: str, force: bool = False) -> dict | No
     photo_last = max((n["created_at"] for n in notes if not n["text"]), default="")
     if not force and lg["drafted_at"] and all(_has_note(lg["voice_text"], n) for n in notes if n["text"]) and lg["drafted_at"] >= photo_last:
         return lg
-    if not force and _human_edited(lg):
-        # 技术员已在草稿上改过：后台不覆盖人工修改，新随手记先作“未并入”（日志页提示，点“重新整理”= force 才覆盖）
+    if not force and (_human_edited(lg) or _imported(conn, lg)):
+        # 技术员已在草稿上改过（或已从 Excel 日报导入）：后台不覆盖人工修改，新随手记先作“未并入”（日志页提示，点“重新整理”= force 才覆盖）
         return lg
     text = "\n".join(f"[{n['created_at'][11:16]}] {n['text']}" for n in notes if n["text"])
     for n in notes:

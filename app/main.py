@@ -462,6 +462,7 @@ def _log_view(conn, row: dict, viewer: dict) -> dict:
                                "edit_seconds", "edit_ratio", "reviewed_at", "review_note", "version")},
         "author": {"id": author["id"], "name": author["name"]}, "reviewer": reviewer["name"] if reviewer else None,
         "content": loads(row["content_json"], {}), "has_ai_draft": bool(row["ai_draft_json"]),
+        "imported": bool(one(conn, "SELECT 1 FROM xlsx_imports WHERE log_id=? AND confirmed_at IS NOT NULL LIMIT 1", (row["id"],))),  # 内容来自 Excel 日报导入
         "checks": loads(row["checks_json"], []), "ai_run": run, "photos": photos, "qa": loads(row["qa_json"], []),
         "dq": loads(row["dq_json"]), "hazards": [find_svc.view(f) for f in all_(conn, """SELECT f.* FROM findings f JOIN media m ON f.ref_type='media'
                     AND f.ref_id=m.id WHERE m.log_id=? AND f.agent='safety' ORDER BY f.id""", (row["id"],))],
