@@ -27,8 +27,9 @@ def test_fav_and_my_view(env):
     assert sa.post("/api/social/fav", json={"key": k1}).json() == {"key": k1, "me": True}
     assert next(p for p in sa.get("/api/feed").json()["posts"] if p["key"] == k1)["fav"]["me"] is True
     assert _keys(sa, view="fav") == [k1]
-    # 看不到的动态不能收藏；再点一次取消
-    assert sa.post("/api/social/fav", json={"key": k2}).status_code == 400
+    # 现场圈全项目可见：其他分包的动态也能收藏；不存在的动态不能收藏；再点一次取消
+    assert sa.post("/api/social/fav", json={"key": k2}).status_code == 200 and sa.post("/api/social/fav", json={"key": k2}).json()["me"] is False
+    assert sa.post("/api/social/fav", json={"key": "note:9999"}).status_code == 400
     assert sa.post("/api/social/fav", json={"key": k1}).json()["me"] is False and _keys(sa, view="fav") == []
     # 领导只读也能收藏；管理员不参与
     _add(env, "boss", "leader", "领导")
@@ -39,11 +40,11 @@ def test_fav_and_my_view(env):
 def test_follow_profile_and_follow_view(env):
     t1, t2, sa, eng, k1, k2 = _setup(env)
     u = env["users"]
-    # 同单位可关注，跨分包不可见、不可关注；不能关注自己
+    # 现场圈全项目可见：跨分包也能看主页、关注（私信仍只到本单位）；不能关注自己
     assert sa.post("/api/social/follow", json={"user_id": u["tech1"]}).json()["i_follow"] is True
-    assert sa.post("/api/social/follow", json={"user_id": u["tech2"]}).status_code == 400
     assert sa.post("/api/social/follow", json={"user_id": u["sa_a"]}).status_code == 400
-    assert sa.get(f"/api/social/users/{u['tech2']}").status_code == 400
+    p2 = sa.get(f"/api/social/users/{u['tech2']}").json()
+    assert p2["posts_visible"] is True and p2["can_dm"] is False
     assert any("关注了你" in n["title"] for n in t1.get("/api/notifications").json())
     prof = eng.get(f"/api/social/users/{u['tech1']}").json()
     assert prof["followers"] == 1 and prof["places"] == [{"place": "3号墩承台", "n": 1}] and prof["can_follow"] and prof["week"]["start"]
@@ -52,7 +53,7 @@ def test_follow_profile_and_follow_view(env):
     assert _keys(eng, view="follow") == []
     eng.post("/api/social/follow", json={"user_id": u["tech2"]})
     assert _keys(eng, view="follow") == [k2]
-    assert _keys(eng, author=u["tech1"]) == [k1] and _keys(sa, author=u["tech2"]) == []
+    assert _keys(eng, author=u["tech1"]) == [k1] and _keys(sa, author=u["tech2"]) == [k2]
     # 关注/粉丝名单只含可见同事
     assert [p["name"] for p in sa.get(f"/api/social/users/{u['tech1']}/follows?type=followers").json()] == ["安全员甲"]
     # 取消关注
@@ -71,14 +72,13 @@ def test_repost_keeps_scope(env):
     assert next(p for p in sa.get("/api/feed").json()["posts"] if p["key"] == k1)["reposts"] == 1
     titles = [n["title"] for n in t1.get("/api/notifications").json()]
     assert any("转发了你的现场动态" in t for t in titles) and True
-    # 转发不扩大范围：乙分包看不到甲的转发；不能转发看不到的动态，也不能转发转发
-    assert r["key"] not in _keys(t2)
-    assert t2.post("/api/social/repost", json={"key": k1}).status_code == 400
+    # 现场圈全项目可见：乙分包也看到甲的转发、也能转发甲的动态；不能转发转发、不能转发不存在的动态
+    assert r["key"] in _keys(t2)
+    assert t2.post("/api/social/repost", json={"key": k1}).status_code == 200
     assert sa.post("/api/social/repost", json={"key": r["key"]}).status_code == 400
-    # 港湾转发乙分包的动态，港湾能看到原文；甲分包看不到这条转发（作者在范围外）
+    assert sa.post("/api/social/repost", json={"key": "note:9999"}).status_code == 400
     r2 = eng.post("/api/social/repost", json={"key": k2, "text": "路基碾压关注"}).json()
-    assert next(p for p in eng.get("/api/feed").json()["posts"] if p["key"] == r2["key"])["orig"]["hidden"] is False
-    assert r2["key"] not in _keys(sa)
+    assert next(p for p in sa.get("/api/feed").json()["posts"] if p["key"] == r2["key"])["orig"]["hidden"] is False
     # 转发的动态可点赞评论
     assert sa.post("/api/feed/comments", json={"key": r["key"], "text": "收到"}).status_code == 200
 
@@ -130,8 +130,8 @@ def test_article_summary_and_highlights(env):
     boss = login("boss")
     hb = boss.post("/api/social/highlights", json={"key": key, "para": "P2", "quote": "全场", "public": True}).json()
     assert hb["public"] is False
-    # 不属于阅读类的动态、看不到的动态
-    assert sa.get(f"/api/social/article?key={k2}").status_code == 400
+    # 不存在的动态
+    assert sa.get("/api/social/article?key=note:9999").status_code == 400
     assert login("admin").get(f"/api/social/article?key={key}").status_code == 403
 
 
@@ -175,7 +175,7 @@ def test_dm_private_and_unreadable_by_admin(env):
     # 空消息、超长消息被拒；引用看不到的动态被拒
     assert t1.post("/api/social/dm/send", json={"to": u["sa_a"], "text": " "}).status_code == 400
     assert t1.post("/api/social/dm/send", json={"to": u["sa_a"], "text": "好" * 1201}).status_code == 422
-    assert t1.post("/api/social/dm/send", json={"to": u["sa_a"], "text": "看", "ref_key": k2}).status_code == 400
+    assert t1.post("/api/social/dm/send", json={"to": u["sa_a"], "text": "看", "ref_key": "note:9999"}).status_code == 400
     # 不提供删除与撤回
     assert t1.delete(f"/api/social/dm/with/{u['sa_a']}").status_code in (404, 405)
     assert t1.delete(f"/api/social/dm/messages/{r['id']}").status_code in (404, 405)
@@ -207,5 +207,5 @@ def test_same_place_view(env):
     # 按坐标（约 200 米内）：随手记与随手拍都在，很远的那条不在
     near = set(_keys(eng, lat=30.6, lon=114.3))
     assert k1 in near and f"snap:{snap['id']}" in near and f"note:{far['id']}" not in near
-    # 同地点视图不混入日志、公告等；分包仍只见本单位
-    assert _keys(t2, place="3号墩承台") == []
+    # 同地点视图不混入日志、公告等；现场圈全项目可见，乙分包也看得到
+    assert _keys(t2, place="3号墩承台") == [k1]

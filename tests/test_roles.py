@@ -88,7 +88,7 @@ def test_company_scope_and_dispatch(env):
     assert sa_b.get(f"/api/findings/{fid}").status_code == 404
     media = sa_a.get(f"/api/findings/{fid}").json()["ref_id"]
     assert sa_a.get(f"/api/media/{media}/thumb").status_code == 200
-    assert sa_b.get(f"/api/media/{media}/thumb").status_code == 403
+    assert sa_b.get(f"/api/media/{media}/thumb").status_code == 200   # 随手拍照片在现场圈里，全项目可见（10-09）；隐患单本身仍只到本单位（上面 404）
     # 安全员只能在本单位内派单
     assert sa_a.put(f"/api/findings/{fid}/assignee", json={"assignee_id": env["users"]["tech2"]}).status_code == 400
     assert sa_b.put(f"/api/findings/{fid}/assignee", json={"assignee_id": env["users"]["tech2"]}).status_code == 403

@@ -13,7 +13,8 @@ const NAV_LINES = [
   { k: "site", name: "现场", icon: "helmet" },
   { k: "prog", name: "进度", icon: "trend" },
   // 提问的唯一入口是港湾岗位页面顶部的统一输入框，不放“问工笔”
-  { k: "rep", name: "工笔文书", icon: "file" },
+  // 分包岗位（技术员、安全员）没有工笔文书：这一组对他们只是“收发文”（收项目部来函、签收、书面回复），RJ 10-09
+  { k: "rep", name: "工笔文书", icon: "file", as: { tech: ["收发文", "send"], sub_safety: ["收发文", "send"] } },
   { k: "arch", name: "资料台账", icon: "folder" },
   { k: "ai", name: "智能体", icon: "bot", as: { admin: ["AI 治理", "bot"] } },
   // 以下在侧栏底部，不计入 6 个一级菜单
@@ -53,8 +54,7 @@ const NAV_PAGES = [
   { k: "rpt", route: "rpt", alias: ["logs", "log", "manual", "week", "capture", "report"], label: "报表", short: "报表", icon: "clipboard", line: "rep",
     roles: ["tech", "manager", "eng_sup", "safety_sup", "leader"], lineAs: { tech: "desk" } },   // 技术员不用工笔文书（RJ 10-09 功能 10）：他的日报、周报放在“随手记”组
   { k: "reports", route: "reports", label: "文书", short: "文书", icon: "file", line: "rep", roles: ["manager", "eng_sup", "safety_sup", "leader"] },
-  { k: "letters", route: "letters", label: "致分包文书", short: "致分包", icon: "send", line: "rep", roles: ["eng_sup", "safety_sup", "sub_safety"], as: { sub_safety: "项目部来函" } },
-  // 技术员不进“工笔文书”线（RJ 10-09）：发给技术员的联系单在首页“我的待办”里签收、回复，点开仍是本页（路由保留）
+  { k: "letters", route: "letters", label: "致分包文书", short: "致分包", icon: "send", line: "rep", roles: ["eng_sup", "safety_sup", "tech", "sub_safety"], as: { tech: "项目部来函", sub_safety: "项目部来函" } },
   { k: "meetings", route: "meetings", label: "例会", short: "例会", icon: "users", line: "rep", roles: ["manager", "eng_sup"], feat: "cmd" },
   // ---- 资料台账：验收、材料、档案与索赔证据
   { k: "conceal", route: "conceal", label: "隐蔽验收", short: "验收", icon: "clipboard", line: "arch", roles: ["tech", "eng_sup"], feat: "conceal" },

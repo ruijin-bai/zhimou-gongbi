@@ -137,12 +137,12 @@ def test_candidate_rules_snap_dispatched_and_low_risk_week_confirm(env):
     finally:
         conn.close()
     assert {p["key"] for p in _ai_posts(login("eng"), limit=50)["posts"]} == {n["post_key"] for n in new}
-    assert _ai_posts(t2)["posts"] == []
+    assert {p["key"] for p in _ai_posts(t2, limit=50)["posts"]} == {n["post_key"] for n in new}   # 现场圈全项目可见
 
 
-# ----------------------------------------------------------------------------- 3 分包单位只见本单位
+# ----------------------------------------------------------------------------- 3 精选全项目可见（RJ 10-09：现场圈大家都能看）
 
-def test_subcontractor_sees_only_own_company_picks(env):
+def test_subcontractor_sees_all_picks(env):
     eng = _setup_site(env)
     t1, t2, sa, sb = login("tech1"), login("tech2"), login("sa_a"), login("sa_b")
     _hazard_closed(t1)
@@ -152,8 +152,8 @@ def test_subcontractor_sees_only_own_company_picks(env):
     assert [p["key"] for p in _ai_posts(eng)["posts"]] == [key]
     assert [p["key"] for p in _ai_posts(t1)["posts"]] == [key]
     assert [p["key"] for p in _ai_posts(sa)["posts"]] == [key]  # 同单位安全员
-    assert _ai_posts(t2)["posts"] == [] and _ai_posts(sb)["posts"] == []  # 乙单位看不到甲单位精选
-    assert key not in [p["key"] for p in t2.get("/api/feed?limit=50").json()["posts"]]
+    assert [p["key"] for p in _ai_posts(t2)["posts"]] == [key] and [p["key"] for p in _ai_posts(sb)["posts"]] == [key]
+    assert key in [p["key"] for p in t2.get("/api/feed?limit=50").json()["posts"]]
     # 领导只读可见全项目
     from test_roles import _add
     _add(env, "boss", "leader", "领导")
@@ -242,9 +242,7 @@ def test_ai_view_paging_and_visibility(env):
     expect_all = [f"note:{mine[2]}", f"note:{other[1]}", f"note:{mine[1]}", f"note:{other[0]}", f"note:{mine[0]}"]  # 精选时间倒序，失效/旧键被跳过
     assert walk(eng, 2) == expect_all
     assert walk(eng, 50) == expect_all
-    only_mine = [k for k in expect_all if int(k.split(":")[1]) in mine]
-    assert walk(t1, 1) == only_mine and walk(t1, 2) == only_mine  # 甲单位翻页不泄露乙单位，也不因被过滤而提前结束
-    assert walk(t2, 1) == [k for k in expect_all if int(k.split(":")[1]) in other]
+    assert walk(t1, 1) == expect_all and walk(t2, 2) == expect_all  # 全项目可见，翻页不漏不重
     # 旧的 honor 点赞/收藏键不报错：点赞报“动态不存在”
     assert t1.post("/api/feed/like", json={"key": "honor:1"}).status_code == 400
     assert all(p["ai_pick"]["reason"] == "测试理由" for p in _ai_posts(eng, limit=50)["posts"])

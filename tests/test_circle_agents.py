@@ -72,8 +72,8 @@ def test_agent_comments_come_only_from_real_data(env):
     assert len(post["comments"]) == 3 and sum(1 for c in post["comments"] if c.get("agent")) == 2
 
     # 记录改变（隐患被整改闭环）后，已生成的点评不会被改写，也不会重复评
-    assert t2.post("/api/circle/review", json={"keys": [work_key]}).json()["comments"] == {}  # 乙单位看不到甲的动态
-    assert not _agent_comments(t2, work_key)
+    assert t2.post("/api/circle/review", json={"keys": [work_key]}).json()["comments"] == {}
+    assert len(_agent_comments(t2, work_key)) == 2                     # 现场圈全项目可见：乙单位也看到同样的点评
     assert _kinds() >= {"feed.comment"}  # 点评经 call_json(kind=feed.comment) 并留痕
 
 
@@ -108,7 +108,8 @@ def test_relay_timeline_uses_real_records(env):
     assert "质量" not in "".join(s["text"] for s in steps)  # 没有关联作业，就没有质量/进度环节
     assert "quality" not in agents and "progress" not in agents and "dq" not in agents
     assert next(s for s in steps if s["agent"] == "safety")["link"]["route"] == "finding"
-    assert sb.get(f"/api/circle/relay?key={key}").status_code == 400  # 乙单位看不到
+    assert sb.get(f"/api/circle/relay?key={key}").status_code == 200  # 现场圈全项目可见
+    assert sb.get("/api/circle/relay?key=snap:9999").status_code == 400
 
     # 日志：现场记录 → 安全 → 质量(无) → 数据审核 → 进度
     pm, tech = _setup()
@@ -161,7 +162,7 @@ def test_ask_gongbi_in_comments_with_scope(env):
     # 校验：必须 @工笔 开头、问题非空、看不到的动态不能问、领导/管理员不参与
     assert eng.post("/api/circle/ask", json={"key": key, "text": "进度怎么样"}).status_code == 400
     assert eng.post("/api/circle/ask", json={"key": key, "text": "@工笔  "}).status_code == 400
-    assert sb.post("/api/circle/ask", json={"key": key, "text": "@工笔 偷看"}).status_code == 400
+    assert sb.post("/api/circle/ask", json={"key": "note:9999", "text": "@工笔 不存在"}).status_code == 400
     _add(env, "boss", "leader", "领导")
     assert login("boss").post("/api/circle/ask", json={"key": key, "text": "@工笔 进度"}).status_code == 403
     assert login("admin").post("/api/circle/ask", json={"key": key, "text": "@工笔 进度"}).status_code == 403
