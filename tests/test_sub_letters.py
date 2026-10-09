@@ -162,3 +162,16 @@ def test_letter_to_sub_needs_pm_confirm(env):
     assert v["cc"] >= 1 and v["company"] == "甲"                            # 抄送该单位其他账号
     assert login("tech1").get(f"/api/gongbi/letters/{c['letter']['id']}").status_code == 200
     assert ss.post("/api/gongbi/docs", json={"kind": "letter_to_sub", "ref": "丙|safety"}).status_code == 400
+
+
+def test_tech_has_no_gongbi_docs(env):
+    """RJ 10-09：技术员是分包岗位，没有工笔文书、不能给分包发文；只能签收、回复发给自己的联系单。"""
+    ids = _world(env)
+    hz = _hazard_to_sub(env, ids)
+    t1 = login("tech1")
+    for path in ("/api/gongbi/types", "/api/gongbi/docs", "/api/gongbi/refs?kind=work_contact", "/api/reports"):
+        assert t1.get(path).status_code == 403, path
+    for kind, ref in (("work_contact", f"finding:{hz}"), ("letter_to_sub", "甲|safety"), ("week", date.today().isoformat())):
+        assert t1.post("/api/gongbi/docs", json={"kind": kind, "ref": ref}).status_code == 403, kind
+    assert t1.post("/api/reports", json={"kind": "week"}).status_code == 403
+    assert t1.get("/api/gongbi/letters").status_code == 200          # 接收发给自己的联系单照旧

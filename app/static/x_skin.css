@@ -113,7 +113,7 @@ input.in, select.in, textarea.in { border-color: #c4d3eb; border-radius: 6px; }
 }
 
 /* ======================================================================
-   D 湖蓝（2026-10-08 用户定稿）：中蓝侧栏 + 白顶栏 + 浅灰底白卡；首页头卡是中港蓝渐变压实景图（标“示意图”）。
+   D 湖蓝（2026-10-08 用户定稿）：中蓝侧栏 + 白顶栏 + 浅灰底白卡；首页头卡是中港蓝渐变压实景图。
    只改样子，不改结构语义与文案；主色仍是中港蓝，红/橙/绿只表状态。
    ====================================================================== */
 :root {
@@ -186,7 +186,6 @@ table.t tr.click:hover td { background: #f3f8fe; }
 .home-hero .hero-img { position: relative; overflow: hidden; background: var(--brand) url(/static/brand/hero-road.jpg) center 62% / cover no-repeat; padding: 24px 28px 26px; }
 .home-hero .hero-img::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--brand) 0%, rgba(var(--brand-rgb), .9) 30%, rgba(var(--brand-rgb), 0) 60%); }
 .home-hero .hero-img > * { position: relative; }
-.home-hero .hero-demo { position: absolute; right: 12px; top: 12px; font-size: 11px; color: #fff; background: rgba(11, 45, 70, .55); padding: 2px 8px; border-radius: 4px; letter-spacing: .05em; }
 .home-hero .hero-proj { font-size: 13px; color: #cfe6fb; font-weight: 700; letter-spacing: .06em; }
 .home-hero .ph { margin: 4px 0 0; }
 .home-hero .ph-main { max-width: 60%; }
@@ -366,7 +365,6 @@ table.t tr.click:hover td { background: #f3f8fe; }
 .m-hero { position: relative; margin: -12px -12px 0; padding: 22px 16px 46px; background: var(--brand) url(/static/brand/hero-bridge.jpg) center 35% / cover no-repeat; overflow: hidden; }
 .m-hero::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(var(--brand-rgb), .55) 0%, rgba(var(--brand-rgb), .2) 45%, rgba(var(--brand-rgb), .9) 100%); }
 .m-hero > * { position: relative; }
-.m-hero .hero-demo { position: absolute; right: 10px; top: 10px; z-index: 1; font-size: 11px; color: #fff; background: rgba(11, 45, 70, .55); padding: 2px 8px; border-radius: 4px; }
 .m-hero .ph { margin: 40px 0 0; }
 .m-hero .ph-title h1 { color: #fff; font-size: 24px; text-shadow: 0 1px 6px rgba(0, 0, 0, .25); }
 .m-hero .ph-purpose, .m-hero .ph-meta { color: #e3f0fb; }
@@ -530,7 +528,7 @@ table.t td { border-bottom: 1px solid var(--ln2); }
 .fd-embed > .card > .grid.g2 img { max-height: none; }
 .fd-embed > .card > .grid.g2 { background: var(--band); }
 .fd-embed > .card > .grid.g2 .tiny { color: var(--ink3); padding: 6px 12px; }
-/* 2026-10-08 用户要求恢复示意头图：智能工作台与领导总览用回实景示意头卡（标“示意图”），关键数接在头卡下沿 */
+/* 2026-10-08 用户要求恢复示意头图：智能工作台与领导总览用回实景示意头卡（10-09 起不标“示意图”字样），关键数接在头卡下沿 */
 .home-hero .ov-strip { border: 0; border-top: 1px solid var(--ln); border-radius: 0; background: #fff; }
 .home-hero .ov-stat + .ov-stat { border-left: 1px solid var(--ln); }
 
