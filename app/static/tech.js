@@ -110,6 +110,7 @@ const TechHome = {
           <template v-if="n.asr === 'failed'"> <a class="small" @click="voiceRetry(n)">重试</a> · <a class="small" @click="voiceType(n)">改打字</a></template></template></span>
       <img v-for="u in n.thumbs || []" :key="u" :src="u" style="width:34px;height:34px;object-fit:cover;border-radius:4px" @click="store.viewer = u">
       <img v-for="m in n.media" :key="m" :src="'/api/media/' + m + '/thumb'" style="width:34px;height:34px;object-fit:cover;border-radius:4px" @click="store.viewer = '/api/media/' + m + '/file'">
+      <button type="button" class="btn ghost sm nowrap" v-for="a in n.audio || []" :key="'a' + a" :title="'回放原声'" @click="playAudio(a)"><ic n="mic"></ic>{{ playing === a ? '停' : '原声' }}</button>
       <a class="tiny muted nowrap" v-if="canPick(n)" @click="pickOpen = pickOpen === n.id ? null : n.id">归类</a>
       <button class="btn ghost sm" v-if="n.asr !== 'pending' && n.asr !== 'running'" @click="del(n)"><ic n="x"></ic></button></div>
       <div class="tsug" v-if="pickOpen === n.id && canPick(n)"><div class="tiny muted">这条记录其实是：</div>
@@ -145,13 +146,16 @@ const TechHome = {
       <div class="tiny muted" v-else>随手记自动生成，每晚 20:00 统一整理</div></div>
       <a class="small" v-if="d.day_log" @click="go('log', {id: d.day_log.id})">查看</a>
       <button class="btn sm" v-if="d.notes.length" :disabled="org" @click="organize">{{ org ? '整理中' : '立即整理' }}</button></div>
+    <div class="rec-row"><div class="rec-main"><div class="rec-t">已用 Excel 写了日报</div>
+      <div class="tiny muted">导入生产日报 .xlsx，逐行核对后生成当天日志草稿</div></div>
+      <button class="btn sm" @click="go('xlsx')"><ic n="file"></ic>导入</button></div>
     <div class="rec-row rec-week" @click="go('week')"><div class="rec-main"><div class="rec-t">本周进度确认 <span :class="['chip', STATUS_CHIP[d.week.status]]">{{ STATUS[d.week.status] }}</span></div>
       <div class="rec-days"><div v-for="w in d.week.days" :key="w.date"><i :class="{on: dayHasContent(w)}"></i><span>{{ weekDayName(w.date).slice(1) }}</span></div></div>
       <div class="tiny muted">{{ d.week.start }} ~ {{ d.week.end }} · 每周确认一次，提交后更新进度计划</div></div><ic n="chevron"></ic></div></div>
   <div class="mt"><todo-mobile title="我的待办" @loaded="load"></todo-mobile></div>
   <ai-note page="tech"></ai-note>
 </div><empty-state v-else-if="err" :reason="err" :action="{ label: '重试', fn: retry }"></empty-state><div v-else class="empty">加载中</div>`,
-  data: () => ({ d: null, text: "", busy: false, upl: false, org: false, t0: 0, sug: {}, sugBusy: false, pickOpen: null, PICK_KINDS: [["hazard", "安全隐患"], ["ticket", "材料/混凝土小票"], ["conceal", "隐蔽验收照片"]], fq: {}, fqForm: {}, fqBusy: false, fill: { part: "", tpl: "" }, offline: false, err: "", replaceVp: 0,
+  data: () => ({ d: null, text: "", busy: false, upl: false, org: false, t0: 0, sug: {}, sugBusy: false, pickOpen: null, PICK_KINDS: [["hazard", "安全隐患"], ["ticket", "材料/混凝土小票"], ["conceal", "隐蔽验收照片"]], fq: {}, fqForm: {}, fqBusy: false, fill: { part: "", tpl: "" }, offline: false, err: "", replaceVp: 0, playing: 0,
     store, STATUS, STATUS_CHIP, LEVEL_F }),
   computed: {
     // 弱网暂存的随手记、录音（待上传）与服务器上转写中的录音排在前面，联网同步、转写完成后自然并入服务器记录
@@ -163,7 +167,7 @@ const TechHome = {
     for (const ev of ["zb-quick-synced", "zb-voice-done", "online"]) window.addEventListener(ev, this.onSynced);  // 补传完、转写完、来网了：重新拉取
     if (window.QUICK) window.QUICK.loadVoice();
   },
-  unmounted() { for (const ev of ["zb-quick-synced", "zb-voice-done", "online"]) window.removeEventListener(ev, this.onSynced); clearTimeout(this.sugTimer); clearTimeout(this.fqTimer); this.gone = true; },
+  unmounted() { for (const ev of ["zb-quick-synced", "zb-voice-done", "online"]) window.removeEventListener(ev, this.onSynced); clearTimeout(this.sugTimer); clearTimeout(this.fqTimer); this.gone = true; if (this.au) this.au.pause(); },
   methods: {
     go, fmtDT, geoText, wmGeoHelp, dayHasContent, weekDayName,
     async load() {
@@ -288,6 +292,13 @@ const TechHome = {
       catch (e) { toast(e.message, true); }
     },
     voiceLabel(n) { return "（语音" + (n.seconds ? " " + Math.round(n.seconds) + " 秒" : "") + "）"; },
+    // 录音一律保留：随手记旁可回放原声（转写不准时以原声为准）
+    playAudio(pid) {
+      if (this.au) { this.au.pause(); this.au = null; }
+      if (this.playing === pid) { this.playing = 0; return; }
+      this.au = new Audio(`/api/quick/voice/${pid}/audio`); this.au.onended = () => { this.playing = 0; };
+      this.au.play().then(() => { this.playing = pid; }).catch(() => toast("播放不了这段录音，请联网后再试", true));
+    },
     async voiceRetry(n) { try { await window.QUICK.voiceRetry(n.pid); toast("已重新转写"); } catch (e) { toast(e.message, true); } },
     // 改打字：先打字记下，记上之后这条转写失败的录音自动删掉（不先删，免得什么都没留下）
     voiceType(n) { this.replaceVp = n.pid; const el = document.getElementById("todo-focus-note"); if (el) el.focus(); toast("打字记下后，这条录音会自动删掉"); },
@@ -300,15 +311,26 @@ const TechHome = {
         if (this.replaceVp) { const id = this.replaceVp; this.replaceVp = 0; window.QUICK.voiceDiscard(id).catch(() => {}); }
       });
     },
+    // 拍一张：可边拍边说（或在上传确认里补录）。语音只存本机、跟在这条照片记录后面补传，服务器后台转成文字补进这条记录
     async savePhoto() {
       if (this.upl) return;
-      const got = await takePhotosToUpload(); if (!got) return;
-      const { files, scan } = got;
+      const got = await takePhotosToUpload({ voice: true }); if (!got) return;
+      const { files, scan, voice } = got;
+      const cid = window.QUICK ? window.QUICK.newCid("n") : "";
+      let noteCid = "";
       const fb = photoFeedback.begin(files.length, scan);  // 拍完即刻回应；识别在后台，不挡着继续记
       const fd = new FormData(); addPhotos(fd, files, scan);
       this.upl = true;  // 上传完成前拍照按钮不可再点，按钮上写“上传中”；慢网超时自动转本机暂存
-      try { const ms = await POST("/api/media", fd); fb.sent(ms); this.upl = false; await this.add({ text: this.text, media_ids: ms.map((m) => m.id), source: "photo", seconds: 8 }); this.text = ""; }
-      catch (e) { fb.fail(e.message); toast(e.message, true); } finally { this.upl = false; }
+      try {
+        const ms = await POST("/api/media", fd); fb.sent(ms); this.upl = false;
+        if (await this.add({ text: this.text, media_ids: ms.map((m) => m.id), source: "photo", seconds: 8, ...(cid ? { client_id: cid } : {}) })) noteCid = cid;
+        this.text = "";
+      }
+      catch (e) { fb.fail(e.message); toast(e.message, true); }
+      finally {
+        this.upl = false;
+        if (voice) this.saveAudio({ ...voice, noteCid });  // 照片没记上也不丢录音：单独成一条语音随手记
+      }
     },
     async del(n) {
       if (!confirm(n.queued ? "删除这条还没上传的记录？删除后不能恢复。" : n.asr ? "删除这条录音？删除后不能恢复。" : "删除这条随手记？删除后不能恢复，当天日志草稿会按剩下的记录重新整理。")) return;
@@ -369,7 +391,7 @@ const TechLog = {
         <div class="photo add" @click="!uploading && upload()"><span class="plus"><ic n="camera"></ic></span><span>{{ uploading ? '上传中' : '拍照' }}</span></div></div></div>
   </template>
   <button v-if="editable" class="btn ai big block mt" :disabled="drafting || weekEmpty || (!isWeek && !voice.trim() && !log.photos.length)" @click="draft">
-    {{ drafting ? (isWeek ? 'AI 汇总中 ' : 'AI 生成中 ') + sec + 's' : isWeek ? (log.has_ai_draft ? '重新汇总' : 'AI 汇总本周') : (log.has_ai_draft ? '③ 重新生成' : '③ 生成日志') }}</button>
+    {{ drafting ? (isWeek ? 'AI 汇总中 ' : 'AI 生成中 ') + sec + 's' : isWeek ? ((log.has_ai_draft || log.imported) ? '重新汇总' : 'AI 汇总本周') : ((log.has_ai_draft || log.imported) ? '③ 重新生成' : '③ 生成日志') }}</button>
 
   <details class="card mt" v-if="openQs.length && editable"><summary><b>待确认疑问 {{ openQs.length }} 项</b> <span class="tiny muted">可选答，不影响提交</span></summary>
     <div class="qcard" v-for="q in openQs" :key="q.i"><div>{{ q.question }}</div>
@@ -377,7 +399,7 @@ const TechLog = {
         <button class="opt" @click="other(q.i)">其他</button></div></div>
     <div class="tiny muted mt">全部回答后，将据此自动修正日志。</div></details>
 
-  <template v-if="log.has_ai_draft || !editable">
+  <template v-if="(log.has_ai_draft || log.imported) || !editable">
     <div class="card mt" v-if="isWeek && log.week_review && log.week_review.rows.length">
       <review-table title="本周完成工程量：逐个作业核对（提交后更新进度计划）" :rows="wrRows" v-model="decisions" :readonly="!editable" :bulk="true" :cols="WR_COLS"
         hint="AI 汇总来自每日日志，点开“依据”可看是哪几天哪条记录。选“无法判断”或“不采纳”的作业不提交数量，不会补零。"></review-table></div>
@@ -408,7 +430,7 @@ const TechLog = {
         <span><a class="muted small" v-if="w.where" @click="jump(w)">[{{ w.where }}]</a> {{ w.text }}</span></div></div>
   </template>
   <ai-note :page="isWeek ? 'week' : 'daylog'"></ai-note>
-  <div class="bottom-bar" v-if="editable && log.has_ai_draft && (isWeek || !weeklyMode)">
+  <div class="bottom-bar" v-if="editable && (log.has_ai_draft || log.imported) && (isWeek || !weeklyMode)">
     <span class="small muted grow">用时 {{ Math.floor(active / 60) }}分{{ active % 60 }}秒<b class="rt-left" v-if="wrLeft"> · 还有 {{ wrLeft }} 项作业未决定</b></span>
     <button class="btn primary big" :disabled="submitting || wrLeft > 0" @click="submit">{{ submitting ? '提交中' : '确认提交' }}</button></div>
 </div><div v-else class="empty">{{ err || '加载中' }}</div>`,

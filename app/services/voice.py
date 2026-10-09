@@ -4,7 +4,10 @@
 - 随手记的时间取录音时间（note_date＝录音那天，created_at＝录音时刻），不是上传或转写的时间；
 - 后台转写先原子认领（pending→running）；停在 running 超过 10 分钟视为中断，可重新认领。认领次数 tries 兼作令牌：
   被接管的旧任务回来时写不进结果，同一段录音只会成一条随手记；
-- 转写成功立即删除音频；失败保留音频供重新转写，最多 7 天（D13，从服务器收到算起），在调用语音接口时顺带清理。
+- 录音一律保留（RJ 2026-10-09：防止没网、识别不准时还能回听；取代 D13 的“转写成功即删、失败留 7 天”）：
+  转写成功后音频仍在，随手记旁可回放；失败的可重新转写或放弃。只有本人放弃、或删掉对应随手记时才删音频；
+- 拍照时同时录的语音（note_cid＝那条照片随手记的 client_id）：转写后把文字补进那条随手记，不另起一条；
+  那条随手记不存在（照片被放弃、未上传成功、已删除）时，照常单独成一条语音随手记。
 """
 from __future__ import annotations
 
@@ -15,19 +18,19 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from .. import roles as R
 from ..ai.client import AIError, transcribe
 from ..config import settings
-from ..db import all_, audit, connect, insert, one, tx
+from ..db import all_, audit, connect, insert, loads, one, tx
 from . import logs as log_svc
 from .quick import QuickError, clean_cid, late_days, note_stamp
 
 log = logging.getLogger(__name__)
 
 MAX_AUDIO = 25 * 1024 * 1024
-KEEP_DAYS = 7             # D13：没转写成的录音最多留几天
+KEEP_DAYS = 7             # 录音目录里没有记录引用的孤儿文件，多少天后清理（有记录的录音一律保留）
 STALE_MINUTES = 10        # running 超过这么久视为中断，可重新认领
 REQUEUE_SECONDS = 60      # pending 搁置超过这么久（多为服务重启丢了后台任务），打开列表时重新排队
-EXPIRED_MSG = f"录音超过 {KEEP_DAYS} 天未能转写，已按规定删除，请改打字补记"
 FORMATS = "webm、ogg、m4a、mp3、wav、aac、flac"
 _NOT_AUDIO_BRANDS = (b"3g", b"hei", b"hev", b"mif1", b"msf1", b"avif", b"avis")  # 同为 ftyp 容器的 3GP 录音、HEIC/AVIF 照片
 
@@ -102,8 +105,9 @@ def view(row: dict) -> dict:
     return {"pending_id": row["id"], "status": row["status"], "recorded_at": row["recorded_at"], "seconds": row["seconds"], "last_error": row["last_error"]}
 
 
-def receive(conn, user: dict, raw: bytes, client_id: str, recorded_at: str | None, seconds, geo: dict | None) -> dict:
-    """校验并存下录音，登记一条待转写（不等转写）。录音时间不可信（缺失、未来）时按服务器收到的时间。"""
+def receive(conn, user: dict, raw: bytes, client_id: str, recorded_at: str | None, seconds, geo: dict | None, note_cid: str = "") -> dict:
+    """校验并存下录音，登记一条待转写（不等转写）。录音时间不可信（缺失、未来）时按服务器收到的时间。
+    note_cid：拍照时同时录的，指向那条照片随手记的 client_id，转写后文字补进那条随手记。"""
     if not raw:
         raise QuickError(400, "录音是空的，请重录")
     if len(raw) > MAX_AUDIO:
@@ -122,7 +126,7 @@ def receive(conn, user: dict, raw: bytes, client_id: str, recorded_at: str | Non
             "project_id": user["project_id"], "user_id": user["id"], "client_id": cid, "audio_file": rel, "mime": kind[1],
             "seconds": _seconds(seconds), "recorded_at": stamp[1] if stamp else now, "received_at": now,
             "geo_lat": geo["lat"] if geo else None, "geo_lon": geo["lon"] if geo else None, "geo_acc": geo["acc"] if geo else None,
-            "geo_place": geo["place"] if geo else "", "status": "pending", "tries": 0, "last_error": "", "updated_at": now})
+            "geo_place": geo["place"] if geo else "", "note_cid": clean_cid(note_cid) if note_cid else "", "status": "pending", "tries": 0, "last_error": "", "updated_at": now})
     except sqlite3.IntegrityError:  # 同一条已登记过（幂等记录被接管重做时）：不重复存，按原来那条回
         _unlink(rel)
         return receipt(one(conn, "SELECT * FROM voice_pending WHERE user_id=? AND client_id=?", (user["id"], cid)))
@@ -166,7 +170,7 @@ def retry(conn, user: dict, pid: int) -> dict:
     if row["status"] == "done":
         raise QuickError(409, "这段录音已转写成随手记")
     if not row["audio_file"]:
-        raise QuickError(409, f"录音已超过 {KEEP_DAYS} 天被删除，请改打字补记")
+        raise QuickError(409, "录音文件已不存在，请改打字补记")
     if row["status"] == "running" and not _stale(row):
         raise QuickError(409, "正在转写，请稍候")
     conn.execute("UPDATE voice_pending SET status='pending', last_error='', updated_at=? WHERE id=? AND status=?", (_iso(_now()), pid, row["status"]))
@@ -203,9 +207,19 @@ def _fail(conn, row: dict, msg: str) -> None:
                  ((msg or "转写失败")[:200], _iso(_now()), row["id"], row["tries"]))
 
 
+def _photo_note(conn, row: dict) -> dict | None:
+    """拍照时同时录的语音所属的那条照片随手记（按随手记补传时的 client_id 找，必须是本人的、还在的）。"""
+    if not row.get("note_cid"):
+        return None
+    idem = one(conn, "SELECT result_json FROM quick_idem WHERE user_id=? AND client_id=? AND kind='note'", (row["user_id"], row["note_cid"]))
+    nid = (loads(idem["result_json"], {}) or {}).get("id") if idem and idem["result_json"] else None
+    return one(conn, "SELECT * FROM notes WHERE id=? AND author_id=?", (nid, row["user_id"])) if nid else None
+
+
 def transcribe_claimed(conn, row: dict, after=None) -> int | None:
-    """转写一条已认领的录音。成功：写成随手记（时间＝录音时间）、标 done、删音频，再调 after(user_id, 录音日期) 整理当天日志；
-    失败：标 failed 并保留音频。认领已被接管（tries 变了）或记录已放弃时什么也不写。返回新随手记的 id。"""
+    """转写一条已认领的录音。成功：写成随手记（时间＝录音时间；拍照时录的补进那条照片随手记）、标 done，音频保留供回放，
+    再调 after(user_id, 日期) 整理当天日志；失败：标 failed 并保留音频。认领已被接管（tries 变了）或记录已放弃时什么也不写。
+    返回随手记的 id。"""
     path = _abs(row["audio_file"])
     if not path or not path.is_file():
         _fail(conn, row, "录音文件已不存在，请改打字补记")
@@ -225,19 +239,24 @@ def transcribe_claimed(conn, row: dict, after=None) -> int | None:
     nid = None
     try:
         with tx(conn):
-            cur = conn.execute("UPDATE voice_pending SET status='done', audio_file='', last_error='', updated_at=? WHERE id=? AND status='running' AND tries=?",
+            cur = conn.execute("UPDATE voice_pending SET status='done', last_error='', updated_at=? WHERE id=? AND status='running' AND tries=?",
                                (_iso(_now()), row["id"], row["tries"]))
             if cur.rowcount == 1:
-                n = log_svc.add_note(conn, user, text, [], row["seconds"], "voice", note_date=day, geo=geo)
-                conn.execute("UPDATE notes SET created_at=? WHERE id=?", (row["recorded_at"], n["id"]))
-                conn.execute("UPDATE voice_pending SET note_id=? WHERE id=?", (n["id"], row["id"]))
-                nid = n["id"]
+                host = _photo_note(conn, row)
+                if host:  # 拍照时录的：文字补进那条照片随手记，日期跟那条走
+                    merged = f"{host['text']}；{text}" if host["text"].strip() else text
+                    conn.execute("UPDATE notes SET text=? WHERE id=?", (merged[:2000], host["id"]))
+                    nid, day = host["id"], host["note_date"]
+                else:
+                    n = log_svc.add_note(conn, user, text, [], row["seconds"], "voice", note_date=day, geo=geo)
+                    conn.execute("UPDATE notes SET created_at=? WHERE id=?", (row["recorded_at"], n["id"]))
+                    nid = n["id"]
+                conn.execute("UPDATE voice_pending SET note_id=? WHERE id=?", (nid, row["id"]))
     except log_svc.LogError as exc:
         _fail(conn, row, str(exc))
         return None
     if nid is None:
         return None
-    _unlink(row["audio_file"])  # 转写成功即删（D13）
     if after:
         after(row["user_id"], day)
     return nid
@@ -256,18 +275,43 @@ def process(pending_id: int, after=None) -> None:
         conn.close()
 
 
-# ----------------------------------------------------------------------------- D13 过期清理
+# ----------------------------------------------------------------------------- 回放与清理
+
+def audio_of(conn, user: dict, pid: int) -> tuple[Path, str]:
+    """回放录音：本人，或同项目有日志审核权的人（工程主管）。返回 (文件, mime)。"""
+    row = one(conn, "SELECT * FROM voice_pending WHERE id=?", (pid,))
+    if not row or (row["user_id"] != user["id"] and not (R.can(user["role"], "log_review") and row["project_id"] == user["project_id"])):
+        raise QuickError(404, "录音不存在")
+    path = _abs(row["audio_file"])
+    if not path or not path.is_file():
+        raise QuickError(404, "录音文件已不存在")
+    return path, row["mime"] or "application/octet-stream"
+
+
+def audio_ids(conn, note_ids: list[int]) -> dict[int, list[int]]:
+    """随手记 → 它保留着的录音编号（可回放）。"""
+    if not note_ids:
+        return {}
+    out: dict[int, list[int]] = {}
+    for r in all_(conn, f"SELECT id, note_id FROM voice_pending WHERE audio_file<>'' AND note_id IN ({','.join('?' * len(note_ids))}) ORDER BY recorded_at, id",
+                  tuple(note_ids)):
+        out.setdefault(r["note_id"], []).append(r["id"])
+    return out
+
+
+def drop_for_note(conn, note_id: int) -> int:
+    """随手记被删：它转写自/补进它的录音一并删掉（人已决定不要这条记录）。返回删除的条数。"""
+    rows = all_(conn, "SELECT id, audio_file FROM voice_pending WHERE note_id=?", (note_id,))
+    conn.execute("DELETE FROM voice_pending WHERE note_id=?", (note_id,))
+    for r in rows:
+        _unlink(r["audio_file"])
+    return len(rows)
+
 
 def cleanup(conn) -> int:
-    """没转写成的录音最多留 7 天（从服务器收到算起）：期满删音频，记录改为失败并写明原因，技术员可改打字或放弃。
-    另删录音目录里 7 天前、已没有记录引用的文件（放弃或转写后没删成的）。没有调度也能清：在调用语音接口时顺带执行。返回删除的文件数。"""
-    cutoff = _now() - timedelta(days=KEEP_DAYS)
+    """录音一律保留；只删录音目录里 7 天前、已没有记录引用的孤儿文件（放弃或删除后没删成的）。
+    没有调度也能清：在调用语音接口时顺带执行。返回删除的文件数。"""
     gone = 0
-    for r in all_(conn, "SELECT id, audio_file FROM voice_pending WHERE status<>'done' AND audio_file<>'' AND received_at<?", (_iso(cutoff),)):
-        _unlink(r["audio_file"])
-        conn.execute("UPDATE voice_pending SET status='failed', audio_file='', last_error=?, updated_at=? WHERE id=? AND audio_file=?",
-                     (EXPIRED_MSG, _iso(_now()), r["id"], r["audio_file"]))
-        gone += 1
     d = voice_dir()
     if d.is_dir():
         used = {Path(r["audio_file"]).name for r in all_(conn, "SELECT audio_file FROM voice_pending WHERE audio_file<>''")}

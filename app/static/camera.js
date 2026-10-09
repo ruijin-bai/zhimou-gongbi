@@ -192,11 +192,52 @@ function wmPickFiles(multi, portrait) {
   });
 }
 
+// opts.voice：允许边拍边录一段语音说明（随手记拍照用）。录到的语音挂在返回数组的 .voice 上
 function takePhotos(opts = {}) {
   const multi = opts.multi !== false, portrait = wmPortraitOk(opts);
   wmFormLoad(); wmSync();
   const cam = !wmCamBad && window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
-  return new Promise((resolve) => { store.cam = { multi, portrait, resolve, mode: cam ? "cam" : "sheet" }; });
+  return new Promise((resolve) => { store.cam = { multi, portrait, resolve, mode: cam ? "cam" : "sheet", voice: !!opts.voice }; });
+}
+
+// ---------------------------------------------------------------------------- 拍照时的语音说明
+// 只录音、存本机，不当场调用语音模型识别（RJ 10-09：没网也不丢）：随记录进暂存队列，联网后补传，服务器后台转文字补进这条照片记录，录音保留可回放。
+// 应用内录音需 HTTPS（MediaRecorder）；http 访问时改用系统录音机（文件选择，capture）。最长 3 分钟。
+const camVoiceOk = () => !!(window.isSecureContext && navigator.mediaDevices && window.MediaRecorder);
+const CAM_VOICE_MAX = 180;
+function camRecorder() {
+  const st = Vue.reactive({ on: false, sec: 0 });
+  let r = null, stream = null, chunks = [], at = null, t0 = 0, timer = 0, done = null;
+  const fin = (keep) => new Promise((res) => {
+    if (!r) return res(null);
+    done = (blob) => res(keep && blob && blob.size ? { blob, name: blob.type.includes("mp4") ? "voice.m4a" : "voice.webm", mime: blob.type || "", seconds: Math.max(1, Math.round((Date.now() - t0) / 1000)), recordedAt: at } : null);
+    try { r.stop(); } catch (_) { const d = done; done = null; d(null); }
+  });
+  const rec = {
+    st,
+    async start() {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      chunks = []; r = new MediaRecorder(stream); at = wmNow(); t0 = Date.now();
+      r.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      r.onstop = () => {
+        clearInterval(timer); st.on = false; if (stream) stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunks, { type: (r && r.mimeType) || "audio/webm" }); r = null; stream = null;
+        if (done) { const d = done; done = null; d(blob); }
+      };
+      r.start(); st.on = true; st.sec = 0;
+      timer = setInterval(() => { st.sec = Math.round((Date.now() - t0) / 1000); if (st.sec >= CAM_VOICE_MAX && rec.onMax) rec.onMax(); }, 500);
+    },
+    stop: () => fin(true),    // 停止并交出录音 {blob, name, mime, seconds, recordedAt}
+    abort: () => fin(false),  // 放弃
+    onMax: null,
+  };
+  return Vue.markRaw(rec);
+}
+// 系统录音机交回的文件：文件时间是录完那一刻；不是刚录的就按现在算
+function camVoiceFromFile(f) {
+  if (!f || !f.size) return null;
+  const fresh = f.lastModified && Math.abs(Date.now() - f.lastModified) < 1800000;
+  return { blob: f, name: f.name || "voice.m4a", mime: f.type || "", seconds: null, recordedAt: fresh ? new Date(f.lastModified + wmOff()) : wmNow() };
 }
 
 // 拍完先到“上传确认”：看缩略图、选上传后要不要 AI 识别隐患（默认识别，选择按人记住）。
@@ -205,24 +246,32 @@ function takePhotos(opts = {}) {
 // 这类照片即“隐患照片”，横拍竖拍都收（D4）。
 const photoConfirm = Vue.reactive({ cur: null });
 const scanPrefKey = () => "zb_scan_pref_" + (store.me ? store.me.user.id : 0);
+// opts.voice：随手记拍照可附一段语音说明（拍照时录，或在这里补录），返回 {files, scan, voice}
 async function takePhotosToUpload(opts = {}) {
   const files = await takePhotos({ allowPortrait: true, ...opts });
   if (!files.length) return null;
-  const scan = await new Promise((resolve) => { photoConfirm.cur = { files, resolve }; });
-  return scan === null ? null : { files, scan };
+  const got = await new Promise((resolve) => { photoConfirm.cur = { files, voice: files.voice || null, allowVoice: !!opts.voice, resolve }; });
+  return got === null ? null : { files, scan: got.scan, voice: got.voice };
 }
 
 const PhotoConfirm = {
   template: `<div class="modal-bg pc-bg" v-if="c" @click.self="cancel"><div class="modal pc">
     <h2>上传 {{ c.files.length }} 张照片</h2>
     <div class="pc-th"><img v-for="(u, i) in urls" :key="i" :src="u"></div>
+    <div class="pc-voice" v-if="c.allowVoice">
+      <template v-if="voice"><span class="pc-vi"><ic n="mic"></ic></span><span class="grow"><b class="small">语音说明{{ voice.seconds ? ' ' + voice.seconds + ' 秒' : '' }}</b>
+          <span class="tiny muted pc-d">随照片保存，联网后转成文字补进这条记录，原声保留</span></span>
+        <button class="btn ghost sm" type="button" @click="play">{{ playing ? '停' : '听' }}</button><button class="btn ghost sm" type="button" @click="dropVoice">删</button></template>
+      <template v-else><button type="button" :class="['btn', 'sm', rec.st.on ? 'danger' : '']" @click="toggleRec"><ic n="mic"></ic> {{ rec.st.on ? '停止 ' + rec.st.sec + 's' : '补一段语音说明' }}</button>
+        <span class="tiny muted grow">可选；只录音，不当场识别</span></template>
+      <input ref="vf" type="file" accept="audio/*" capture hidden @change="pickVoice"></div>
     <label class="pc-opt" :class="{on: scan}">
       <input type="checkbox" v-model="scan">
       <span class="pc-sw"><i></i></span>
       <span class="grow"><b>上传后 AI 识别隐患</b>
         <span class="tiny muted pc-d">{{ scan ? '拍完 AI 识别，不用等，可以接着拍；疑似隐患等安全员确认后再派单' : '只保存照片，不做识别' }}</span></span></label>
     <div class="row mt"><button class="btn" @click="cancel">放弃</button><div class="grow"></div><button class="btn primary" @click="ok">上传</button></div></div></div>`,
-  data: () => ({ scan: true, urls: [] }),
+  data: () => ({ scan: true, urls: [], voice: null, playing: false, rec: camRecorder() }),
   computed: { c() { return photoConfirm.cur; } },
   watch: {
     c: {
@@ -230,15 +279,33 @@ const PhotoConfirm = {
       handler(c) {
         this.urls.forEach((u) => URL.revokeObjectURL(u));
         this.urls = c ? c.files.map((f) => URL.createObjectURL(f)) : [];
+        this.stopPlay(); this.voice = c ? c.voice : null;
         if (c) this.scan = lsGet(scanPrefKey(), true) !== false;
       },
     },
   },
-  beforeUnmount() { this.urls.forEach((u) => URL.revokeObjectURL(u)); },
+  created() { this.rec.onMax = () => this.toggleRec(); },
+  beforeUnmount() { this.urls.forEach((u) => URL.revokeObjectURL(u)); this.stopPlay(); this.rec.abort(); },
   methods: {
-    done(v) { const c = photoConfirm.cur; photoConfirm.cur = null; if (c) c.resolve(v); },
-    ok() { lsSet(scanPrefKey(), this.scan); this.done(this.scan); },
-    cancel() { if (confirm(`放弃这 ${this.c.files.length} 张照片？`)) this.done(null); },
+    done(v) { const c = photoConfirm.cur; photoConfirm.cur = null; this.stopPlay(); if (c) c.resolve(v); },
+    async ok() {
+      if (this.rec.st.on) this.voice = await this.rec.stop();  // 还在录：录到哪算哪
+      lsSet(scanPrefKey(), this.scan); this.done({ scan: this.scan, voice: this.c.allowVoice ? this.voice : null });
+    },
+    cancel() { if (confirm(`放弃这 ${this.c.files.length} 张照片${this.voice ? "和语音说明" : ""}？`)) { this.rec.abort(); this.done(null); } },
+    async toggleRec() {
+      if (!camVoiceOk()) { this.$refs.vf.click(); return; }
+      if (this.rec.st.on) { this.voice = await this.rec.stop(); return; }
+      try { await this.rec.start(); } catch (e) { toast("无法使用麦克风：" + e.message, true); }
+    },
+    pickVoice(ev) { const f = ev.target.files[0]; ev.target.value = ""; this.voice = camVoiceFromFile(f); },
+    dropVoice() { this.stopPlay(); this.voice = null; },
+    play() {
+      if (this.playing) { this.stopPlay(); return; }
+      this.au = new Audio(URL.createObjectURL(this.voice.blob)); this.au.onended = () => this.stopPlay();
+      this.au.play().then(() => { this.playing = true; }).catch(() => toast("这台手机播放不了这段录音，录音已保存，上传后可再听", true));
+    },
+    stopPlay() { if (this.au) { this.au.pause(); URL.revokeObjectURL(this.au.src); this.au = null; } this.playing = false; },
   },
 };
 EXT.slot("global", PhotoConfirm);
@@ -273,19 +340,24 @@ const WatermarkCamera = {
     <div class="cam-tip" v-if="!ready">相机启动中</div>
     <div class="cam-hint" v-else-if="(land || portrait) && !ok">请先填写工作地点和工作内容</div>
     <div class="cam-geo" v-if="ready">{{ geoState }}</div>
+    <div class="cam-rec" v-if="rec.st.on"><i></i>录音中 {{ rec.st.sec }}s，再点麦克风停止</div>
+    <div class="cam-rec ok" v-else-if="voice">已录语音 {{ voice.seconds }} 秒</div>
     <div class="cam-fields">
       <input class="cam-in" v-model.trim="f.area" maxlength="30" placeholder="工作地点（必填）">
       <input class="cam-in wide" v-model.trim="f.work" maxlength="120" placeholder="工作内容（必填）"></div>
     <div class="cam-ctl">
       <button class="cam-btn" @click="cancel"><ic n="x"></ic></button>
       <button class="cam-btn" @click="flip"><ic n="refresh"></ic></button>
+      <button :class="['cam-btn', 'cam-mic', {on: rec.st.on}]" v-if="voiceOk" :aria-label="rec.st.on ? '停止录音' : '边拍边说'" @click="toggleRec"><ic n="mic"></ic></button>
       <div class="grow"></div>
       <img class="cam-last" v-if="shots.length" :src="shots[shots.length - 1].url">
       <button class="cam-shutter" :disabled="!canShoot" @click="shoot"><i></i></button>
       <button class="cam-done" v-if="store.cam.multi" :disabled="!shots.length" @click="finish">完成{{ shots.length ? ' ' + shots.length : '' }}</button></div>
     <div class="cam-flash" v-if="flash"></div></div>`,
-  data: () => ({ store, f: wmForm, shots: [], ready: false, land: true, flash: false, saving: false, facing: "environment", rt: Vue.markRaw({ stream: null, raf: 0, alive: true }) }),
+  data: () => ({ store, f: wmForm, shots: [], ready: false, land: true, flash: false, saving: false, facing: "environment", rt: Vue.markRaw({ stream: null, raf: 0, alive: true }),
+    rec: camRecorder(), voice: null }),
   computed: {
+    voiceOk() { return !!(store.cam && store.cam.voice) && camVoiceOk(); },  // 边拍边说：只在随手记拍照、且能应用内录音时出现
     ok() { return wmFormOk(); },
     portrait() { return !!(store.cam && store.cam.portrait); },  // 本次拍摄允许竖拍（D4）
     canShoot() { return this.ready && (this.land || this.portrait) && this.ok && !this.saving; },
@@ -294,13 +366,14 @@ const WatermarkCamera = {
   watch: { f: { deep: true, handler: wmFormSave } },
   mounted() {
     wmGeoWatch(true); wmGeoHint(); this.open(); this.geoTick = setInterval(() => this.$forceUpdate(), 1500);
+    if (this.rec) this.rec.onMax = () => this.toggleRec();  // 录满 3 分钟自动停
     // 只收横屏的照片：手机上尽量锁横屏（Android Chrome 需全屏；iOS 不支持，靠“请横屏”提示与拍照门槛兜底）。允许竖拍时不锁，随手机方向
     if (!this.portrait && matchMedia("(pointer: coarse)").matches && document.documentElement.requestFullscreen) {
       document.documentElement.requestFullscreen().then(() => screen.orientation && screen.orientation.lock("landscape")).catch(() => { /* 不支持就算了 */ });
     }
   },
   beforeUnmount() {
-    clearInterval(this.geoTick); this.rt.alive = false; this.stop(); wmGeoWatch(false); this.shots.forEach((s) => URL.revokeObjectURL(s.url));
+    clearInterval(this.geoTick); this.rt.alive = false; this.stop(); wmGeoWatch(false); this.shots.forEach((s) => URL.revokeObjectURL(s.url)); this.rec.abort();
     try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); if (document.fullscreenElement) document.exitFullscreen(); } catch (_) { /* 忽略 */ }
   },
   methods: {
@@ -343,10 +416,21 @@ const WatermarkCamera = {
       } finally { this.saving = false; }
       if (!store.cam.multi) this.finish();
     },
-    finish() { const c = store.cam, files = this.shots.map((s) => s.file); store.cam = null; c.resolve(files); },
+    async toggleRec() {
+      if (this.rec.st.on) { this.voice = await this.rec.stop(); return; }
+      if (this.voice && !confirm("重录会替换刚才那段语音，继续？")) return;
+      try { await this.rec.start(); } catch (e) { toast("无法使用麦克风：" + e.message, true); }
+    },
+    async finish() {
+      const c = store.cam, files = this.shots.map((s) => s.file);
+      if (this.rec.st.on) this.voice = await this.rec.stop();  // 拍完还在录：录到哪算哪
+      if (this.voice) files.voice = this.voice;
+      store.cam = null; c.resolve(files);
+    },
     cancel() {
-      if (this.shots.length && !confirm(`放弃已拍的 ${this.shots.length} 张照片？`)) return;
-      const c = store.cam; store.cam = null; c.resolve([]);
+      const v = this.voice || this.rec.st.on;
+      if ((this.shots.length || v) && !confirm(`放弃已拍的 ${this.shots.length} 张照片${v ? "和语音" : ""}？`)) return;
+      this.rec.abort(); const c = store.cam; store.cam = null; c.resolve([]);
     },
   },
 };

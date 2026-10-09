@@ -383,3 +383,15 @@ td > .es, .card > .es.es-c, .card > .es { border: 0; background: none; padding: 
 
 /* 报表（main.js ReportHub）：日报 / 周报 / 月报切换在页头上方，留出间距 */
 .rpt-seg { margin-bottom: 14px; }
+
+/* Excel 日报导入（x_xlsxlog.js） */
+.xl-kv { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: 13px; color: var(--ink2); }
+.xl-kv label, .xl-kv span { display: flex; align-items: center; gap: 6px; }
+.xl-kv b { color: var(--ink); font-weight: 500; }
+.xl-kv .in { width: auto; }
+.xl-sec { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.xl-lines { margin: 6px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.6; }
+.xl-row { padding: 10px 0; border-top: 1px solid var(--line); }
+.xl-row.done { opacity: .92; }
+.xl-row .rt-seg button:disabled { opacity: .45; cursor: not-allowed; }
+.xl-go { position: sticky; bottom: 0; z-index: 2; }

@@ -1,7 +1,7 @@
 """P0-1 离线暂存补传·服务端（T-08）。
 
-- 语音：/api/quick/sync/voice 收下录音就返回，不等转写；录音先放 voice_pending，后台转写成功才写成随手记（时间＝录音时间）并删音频；
-  失败保留音频，可重新转写或放弃，最多保留 7 天（D13）；只能操作本人的记录，录音 25MB 以内、格式在白名单内（AC-1.8）。
+- 语音：/api/quick/sync/voice 收下录音就返回，不等转写；录音先放 voice_pending，后台转写成功才写成随手记（时间＝录音时间）；
+  录音一律保留供回放（RJ 2026-10-09，取代 D13 的删除规则），失败可重新转写或放弃；拍照时同时录的补进那条照片随手记；只能操作本人的记录，录音 25MB 以内、格式在白名单内（AC-1.8）。
 - 随手记补传按记录时间入账，不再有“早于 3 天改记到收到当天”的下界（AC-3）；所属周（按日确认的项目为当天）已确认的数量不动，
   这类记录由 /api/quick/late-notes 列出，交技术员在下一次周确认里决定是否补入（D5、AC-3.2、F-12）。
 - 同一条补传 2 次服务器上只有 1 条：随手记、照片、语音、整改提交各一组，含并发时的“处理中 409”（AC-6）。
@@ -116,14 +116,14 @@ def test_voice_sync_returns_at_once_and_note_takes_record_time(env):
     assert set(body) == {"pending_id", "status", "recorded_at", "late_days", "client_id"}
     assert body["status"] == "pending" and body["client_id"] == "voice-cid-0001" and body["late_days"] == 2
     assert body["recorded_at"] == rec
-    # 后台转写已完成（TestClient 等后台任务跑完）：写成随手记，时间取录音时间，音频已删
+    # 后台转写已完成（TestClient 等后台任务跑完）：写成随手记，时间取录音时间，音频保留供回放
     row = _row(body["pending_id"])
-    assert row["status"] == "done" and row["note_id"] and row["audio_file"] == "" and row["tries"] == 1
+    assert row["status"] == "done" and row["note_id"] and row["audio_file"] and _audio(body["pending_id"]).is_file() and row["tries"] == 1
     n = _q("SELECT * FROM notes WHERE id=?", (row["note_id"],))[0]
     assert n["source"] == "voice" and n["text"].startswith("（离线模拟转写）") and n["seconds"] == 6.5
     assert n["note_date"] == (TODAY - timedelta(days=2)).isoformat() and n["created_at"] == rec
     assert (n["geo_lat"], n["geo_lon"], n["geo_place"]) == (22.5, 113.9, "3号墩")
-    assert set((settings.data_dir / "voice").glob("*")) == files_before  # 存过的录音转写后已删
+    assert len(set((settings.data_dir / "voice").glob("*")) - files_before) == 1  # 录音转写后仍保留
     # 录音那天的日志由随手记整理（与随手记同一条后台流程）
     lg = _q("SELECT * FROM logs WHERE log_date=? AND period='day' AND auto=1", ((TODAY - timedelta(days=2)).isoformat(),))
     assert lg and n["text"] in lg[0]["voice_text"]
@@ -190,7 +190,7 @@ def test_voice_validation_role_size_format(env, monkeypatch):
 
 
 def test_voice_failure_keeps_audio_then_retry_or_discard(env, monkeypatch):
-    """D13：转写失败保留音频等重试；重新转写成功后写成随手记并删音频；放弃则连记录带音频一起删。"""
+    """转写失败保留音频等重试；重新转写成功后写成随手记，音频仍保留；放弃则连记录带音频一起删。"""
     _fail_asr(monkeypatch)
     t1 = login("tech1")
     rec = _at(TODAY - timedelta(days=1), 10, 0)
@@ -202,7 +202,7 @@ def test_voice_failure_keeps_audio_then_retry_or_discard(env, monkeypatch):
     r = t1.post(f"/api/quick/voice/{p1}/retry")
     assert r.status_code == 200 and r.json()["pending_id"] == p1 and r.json()["status"] == "pending"
     row = _row(p1)
-    assert row["status"] == "done" and row["audio_file"] == "" and row["tries"] == 2 and row["last_error"] == ""
+    assert row["status"] == "done" and _audio(p1).is_file() and row["tries"] == 2 and row["last_error"] == ""
     n = _q("SELECT * FROM notes WHERE id=?", (row["note_id"],))[0]
     assert n["created_at"] == rec and n["note_date"] == (TODAY - timedelta(days=1)).isoformat()
     assert t1.post(f"/api/quick/voice/{p1}/retry").status_code == 409  # 已完成
@@ -275,7 +275,7 @@ def test_voice_claim_is_atomic_and_stale_running_reclaimed(env, monkeypatch):
         voice.transcribe_claimed(conn, old)  # 中断后又回来的旧任务
         assert _row(p2)["status"] == "running" and not _row(p2)["note_id"] and _audio(p2).is_file()
         voice.transcribe_claimed(conn, new)
-        assert _row(p2)["status"] == "done" and _row(p2)["note_id"] and _row(p2)["audio_file"] == ""
+        assert _row(p2)["status"] == "done" and _row(p2)["note_id"] and _audio(p2).is_file()
     finally:
         conn.close()
     assert _q("SELECT COUNT(*) n FROM notes WHERE text='并发只转写一次'")[0]["n"] == 2
@@ -297,26 +297,54 @@ def test_voice_pending_requeued_after_restart(env, monkeypatch):
     assert _row(pid)["status"] == "done" and t1.get("/api/quick/voice-pending").json() == []
 
 
-def test_failed_audio_deleted_after_7_days(env, monkeypatch):
-    """AC-1.10（D13）：失败的录音最多保留 7 天（从服务器收到算起），在调用语音接口时顺带清理；记录留着写明原因，可放弃。"""
+def test_failed_audio_kept_beyond_7_days(env, monkeypatch):
+    """录音一律保留（RJ 2026-10-09）：失败的录音过了 7 天也不删，仍可重新转写；只清录音目录里没有记录引用的孤儿文件。"""
     time_machine = pytest.importorskip("time_machine")
     _fail_asr(monkeypatch)
     t1 = login("tech1")
     pid = _voice(t1, "voice-cid-0801").json()["pending_id"]
     path = _audio(pid)
-    assert path.is_file()
+    orphan = settings.data_dir / "voice" / "orphan-old.webm"
+    orphan.write_bytes(_webm())
     base = datetime.now().astimezone()
-    with time_machine.travel(base + timedelta(days=6, hours=23), tick=True):
-        assert t1.get("/api/quick/voice-pending").json()[0]["status"] == "failed"
-        assert path.is_file()
-    with time_machine.travel(base + timedelta(days=7, minutes=5), tick=True):
+    import os
+    os.utime(orphan, (base.timestamp() - 8 * 86400,) * 2)
+    with time_machine.travel(base + timedelta(days=30), tick=True):
+        t1 = login("tech1")  # 登录会过期，重新登录
         items = t1.get("/api/quick/voice-pending").json()
-        assert not path.exists() and _row(pid)["audio_file"] == ""
-        assert items[0]["status"] == "failed" and "7 天" in items[0]["last_error"]
-        r = t1.post(f"/api/quick/voice/{pid}/retry")
-        assert r.status_code == 409 and "改打字" in r.json()["detail"]
-        assert t1.post(f"/api/quick/voice/{pid}/discard").status_code == 200
-        assert t1.get("/api/quick/voice-pending").json() == []
+        assert path.is_file() and _row(pid)["audio_file"] and items[0]["status"] == "failed"
+        assert not orphan.exists()
+        monkeypatch.undo()
+        assert t1.post(f"/api/quick/voice/{pid}/retry").status_code == 200
+    assert _row(pid)["status"] == "done" and path.is_file()
+
+
+def test_photo_voice_goes_into_photo_note_and_audio_replays(env):
+    """拍照时同时录的语音（note_cid）：转写后补进那条照片随手记，不另起一条；本人与工程主管可回放，别人不行；删随手记连录音一起删。"""
+    t1 = login("tech1")
+    m = t1.post("/api/media", files={"files": ("a.jpg", jpeg(), "image/jpeg")}, data={"purpose": "log", "scan": "0"}).json()[0]
+    r = t1.post("/api/quick/sync/note", json={"client_id": "note-cid-photo01", "text": "", "media_ids": [m["id"]], "source": "photo"})
+    assert r.status_code == 200, r.text
+    nid = r.json()["id"]
+    v = _voice(t1, "voice-cid-0901", note_cid="note-cid-photo01").json()
+    row = _row(v["pending_id"])
+    assert row["status"] == "done" and row["note_id"] == nid and row["note_cid"] == "note-cid-photo01"
+    n = _q("SELECT * FROM notes WHERE id=?", (nid,))[0]
+    assert n["source"] == "photo" and n["text"].startswith("（离线模拟转写）")
+    assert _q("SELECT COUNT(*) n FROM notes")[0]["n"] == 1
+    home = t1.get("/api/tech/home").json()
+    assert [x["audio"] for x in home["notes"] if x["id"] == nid] == [[v["pending_id"]]]
+    a = t1.get(f"/api/quick/voice/{v['pending_id']}/audio")
+    assert a.status_code == 200 and a.content[:4] == _webm()[:4]
+    assert login("tech2").get(f"/api/quick/voice/{v['pending_id']}/audio").status_code == 404
+    # 照片随手记不存在（照片被放弃）：照常单独成一条语音随手记
+    v2 = _voice(t1, "voice-cid-0902", note_cid="note-cid-missing").json()
+    n2 = _q("SELECT * FROM notes WHERE id=?", (_row(v2["pending_id"])["note_id"],))[0]
+    assert n2["source"] == "voice" and n2["id"] != nid
+    # 删照片随手记：它的录音一并删掉
+    path = _audio(v["pending_id"])
+    assert t1.delete(f"/api/notes/{nid}").status_code == 200
+    assert not path.exists() and not _q("SELECT 1 FROM voice_pending WHERE id=?", (v["pending_id"],))
 
 
 # ============================================================================ 迟到补传与已确认周（AC-3、D5、AC-3.2）

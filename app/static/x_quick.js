@@ -241,16 +241,19 @@ async function qEnqueueNote(body) {
   return { data: { id: "local:" + cid, time: qHHMM(rec.created), text: rec.body.text, media: [], thumbs: v ? v.thumbs : [], source: rec.body.source, geo: null, queued: true, client_id: cid } };
 }
 
-// 录音：录音时间（服务器校正时钟）、时长、定位随录音一起存；补传表单见 qVoiceForm
+// 录音：录音时间（服务器校正时钟）、时长、定位随录音一起存；补传表单见 qVoiceForm。
+// note_cid：拍照时同时录的语音，指向那条照片随手记的 client_id，服务器转写后把文字补进那条记录（那条不在了就单独成一条）
 function qVoiceRec(v) {
   const g = v.geo || null;
   return { cid: newCid("v"), kind: "voice", uid: qMyUid(), seq: qNextSeq(), created: (v.recordedAt ? new Date(v.recordedAt) : serverNow()).toISOString(), status: "pending", tries: 0, next: 0, err: "",
-    blob: v.blob, name: v.name || "voice.webm", seconds: v.seconds || null, lat: g ? g.lat : null, lon: g ? g.lon : null, acc: g && g.acc != null ? g.acc : null, place: (g && g.place) || "" };
+    blob: v.blob, name: v.name || "voice.webm", seconds: v.seconds || null, lat: g ? g.lat : null, lon: g ? g.lon : null, acc: g && g.acc != null ? g.acc : null, place: (g && g.place) || "",
+    note_cid: v.noteCid || "" };
 }
 function qVoiceForm(r) {
   const fd = new FormData();
   fd.append("client_id", r.cid); fd.append("recorded_at", r.created); fd.append("seconds", r.seconds ?? "");
   fd.append("geo_lat", r.lat ?? ""); fd.append("geo_lon", r.lon ?? ""); fd.append("geo_acc", r.acc ?? ""); fd.append("place", r.place || "");
+  if (r.note_cid) fd.append("note_cid", r.note_cid);
   fd.append("file", r.blob, r.name || "voice.webm");
   return fd;
 }
@@ -388,6 +391,8 @@ async function qStep(r) {
     fd.append("file", r.blob, r.name || "photo.jpg");
     out = await qFetch("/api/quick/sync/media", fd);
   } else if (r.kind === "voice") {
+    // 拍照时录的语音：等那条照片随手记先传上去（还在本机排队就等一等），这样转写的文字能补进那条记录
+    if (r.note_cid) { const n = await qrun("q", "readonly", (s) => s.get(r.note_cid)).catch(() => null); if (n && n.status !== "failed") return "wait"; }
     out = await qFetch("/api/quick/sync/voice", qVoiceForm(r));
   } else {
     // 把"本地照片编号"换成服务器编号：照片还没传完则等一等（undefined），照片已被放弃则不再引用（null）
@@ -486,7 +491,7 @@ async function qVoiceLoad(force) {
 async function qVoiceAct(id, act) { await POST(`/api/quick/voice/${id}/${act}`); qvRounds = 0; await qVoiceLoad(true); }
 
 window.QUICK = {
-  retry: qRetry, discard: qDiscard, addVoice: qAddVoice, asSafety: qAsSafety,
+  retry: qRetry, discard: qDiscard, addVoice: qAddVoice, asSafety: qAsSafety, newCid,
   loadVoice: (force) => qVoiceLoad(force), voiceRetry: (id) => qVoiceAct(id, "retry"), voiceDiscard: (id) => qVoiceAct(id, "discard"),
   thumb: (id) => qThumbs.get(String(id).replace(/^local:/, "")) || "",
   // 随手记页面把待上传的记录与转写中的录音排在列表前面
