@@ -33,13 +33,13 @@ const FindingBoard = {
     key-title="需要先处理" :key-hint="agent === 'safety' ? '高风险且已超期' : '已超期'" :keys="dg.keys" :groups="dg.groups">
     <template #acts="{ g }"><div class="ad-acts" v-if="can('nudge') && g.nudge.length"><button class="btn sm" :disabled="!!nbusy" @click="nudgeAll(g)">{{ nbusy === g.k ? '催办中…' : '催办这 ' + g.nudge.length + ' 项的责任人' }}</button>
       <help-tip text="逐条发催办，和在单条事项上点“催办”一样"></help-tip></div></template></list-digest></zb-drawer>
+  <div class="rs-only-m" v-if="loaded && !split && onlyName"><button type="button" class="zb-chip rs-only" @click="clearOnly">只看{{ onlyName }} ×</button></div>
   <div class="fb-split rs-split" v-if="loaded && split && items.length"><div class="zb-card rs-list"><div class="zb-ch"><ic :n="agent === 'safety' ? 'shield' : 'search'"></ic><h2>{{ listTitle }}</h2><span class="zb-n">{{ items.length }}</span><button type="button" class="zb-chip rs-only" v-if="onlyName" @click="clearOnly" title="取消筛选">只看{{ onlyName }} ×</button></div>
       <zb-paged :items="items" :size="8" :fit="200" unit="项" cls="rs-list-b"><template #default="{ item: f }"><div :class="['rs-li', {on: f.id === sel}]" role="button" tabindex="0" :aria-current="f.id === sel ? 'true' : null" @click="sel = f.id" @keyup.enter="sel = f.id">
         <ev-photo size="s" :src="thumbOf(f)" :full="fullOf(f)" :label="f.ref_type === 'media' ? '' : srcName(f)"></ev-photo>
         <div class="rs-li-b"><b><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span>{{ f.title }}</b>
           <div class="tiny muted rs-li-m"><span>{{ f.assignee || '未指派' }} · {{ srcName(f) }}</span><b :class="{'tc-over': f.overdue}">{{ f.overdue ? '超期 ' : '期限 ' }}{{ (f.due_date || '—').slice(5) || '—' }}</b></div></div></div></template></zb-paged></div>
     <div class="fb-detail rs-fd-pane" v-fit="240"><finding-detail :id="sel" :embed="true"></finding-detail></div></div>
-  <div class="rs-only-m" v-if="loaded && !split && onlyName"><button type="button" class="zb-chip rs-only" @click="clearOnly">只看{{ onlyName }} ×</button></div>
   <zb-paged v-else-if="loaded && items.length" :items="items" :size="8" :m-size="4" unit="项" cls="fb-grid rs-cards"><template #default="{ item: f }"><div class="zb-card rs-card" role="button" tabindex="0" @click="go('finding', {id: f.id})" @keyup.enter="go('finding', {id: f.id})">
     <ev-photo size="s" :src="thumbOf(f)" :full="fullOf(f)" :label="f.ref_type === 'media' ? '' : srcName(f)"></ev-photo>
     <div class="rs-li-b"><div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.status_name }}</span>
