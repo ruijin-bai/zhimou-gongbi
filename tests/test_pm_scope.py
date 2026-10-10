@@ -338,10 +338,15 @@ def test_ask_agents_outside_pm_scope_denied_to_project_manager(env):
     from app.services import qa
     _eng_sup(env)
     pm, eng = login("pm"), login("eng")
-    for ag in ("output", "dq", "scribe", "nope"):
+    for ag in ("dq", "scribe", "nope"):
         assert pm.post("/api/ask", json={"question": "本周产值多少", "agent": ag}).status_code == 403, ag
     for ag in (None, "progress", "report", "analyst"):
         assert pm.post("/api/ask", json={"question": "进度怎么样", "agent": ag}).status_code == 200, ag
+    # RJ 10-10：经理主动问产值可以答（产值 Agent 或问工笔里明确问产值都带产值事实）
+    for ag in ("output", None):
+        r = pm.post("/api/ask", json={"question": "本周产值多少", "agent": ag})
+        assert r.status_code == 200 and not r.json().get("out_of_scope"), ag
+    assert qa.can_ask({"role": "manager"}, "output") and not qa.can_ask({"role": "manager"}, "dq")
     assert eng.post("/api/ask", json={"question": "本周产值多少", "agent": "output"}).status_code == 200
     assert not {"output", "dq"} & set(qa.DEFAULT_SOURCES)   # 问工笔默认来源不含产值、日志预审
 
@@ -355,9 +360,11 @@ def test_report_facts_for_project_manager_strip_output(env):
         nar["output"] = "本周产值 40.3万 USD，高于计划"
         nar["overview"] = "本周完成桩基2根。本周产值约40万；路基开挖继续。"
         conn.execute("UPDATE reports SET narrative_json=? WHERE id=?", (dbmod.dumps(nar), rep["id"]))
-        pm_text = "\n".join(qa._report_facts(conn, env["project_id"], "manager"))
+        pm_text = "\n".join(qa._report_facts(conn, env["project_id"], "manager", "进度怎么样"))
+        pm_ask = "\n".join(qa._report_facts(conn, env["project_id"], "manager", "上周产值多少"))
         eng_text = "\n".join(qa._report_facts(conn, env["project_id"], "eng_sup"))
-    assert "产值" not in pm_text and "桩基" in pm_text and "路基" in pm_text
+    assert "产值" not in pm_text and "桩基" in pm_text and "路基" in pm_text   # 没问产值时不主动带
+    assert "40.3万" in pm_ask                                                 # 经理主动问产值照常引用
     assert "产值" in eng_text
 
 
@@ -587,7 +594,7 @@ def test_project_manager_out_of_scope_question_refused_without_ai(env, monkeypat
         raise AssertionError("越界问题不得调用 AI")
     monkeypatch.setattr(qa, "call_json", boom)
     pm = login("pm")
-    for q in ("各分包本周日志填报率是多少，谁没有记录？", "本月产值完成多少", "哪些日志数据审核没通过", "周确认缺报的有谁"):
+    for q in ("各分包本周日志填报率是多少，谁没有记录？", "哪些日志数据审核没通过", "周确认缺报的有谁"):
         for ag in (None, "progress"):
             r = pm.post("/api/ask", json={"question": q, "agent": ag})
             assert r.status_code == 200, r.text
@@ -596,6 +603,8 @@ def test_project_manager_out_of_scope_question_refused_without_ai(env, monkeypat
             assert brief.scope_ok(a["answer"])  # 拒答本身也不复述越界词
     monkeypatch.undo()
     assert pm.post("/api/ask", json={"question": "A1010 进度怎么样"}).json()["answer"] != ""
+    assert not pm.post("/api/ask", json={"question": "本月产值完成多少"}).json()["answer"].startswith("不在项目经理")   # 主动问产值可以答（RJ 10-10）
+    assert brief.ask_scope_ok("本月产值完成多少") and not brief.scope_ok("本月产值完成多少")   # 简报/待办仍不推产值
     assert not login("eng").post("/api/ask", json={"question": "本周日志填报率是多少"}).json()["answer"].startswith("不在项目经理")
 
 

@@ -28,11 +28,13 @@ ROLE_ORDER = ["admin", "manager", "eng_sup", "safety_sup", "leader", "sub_safety
 # - 日志/周确认的按时率、应报份数等填报率数字；工程量“分包自报/港湾核定”拆分（属日志审核数据）；
 # - 应用成效（记录耗时、日志预审、手工对照、AI 调用）；智能应用页只列 PM_AGENTS 范围内的 Agent。
 # 产值（RJ 10-10）：项目经理只读——可看产值页、报表产值节与周报十项指标；不导入、不确认映射、不维护计划（不在 output_ops），
-# 报表产值节原文不改；简报、待办、催办、问答仍不向项目经理推产值（brief/todo/nudge/qa 各自的守卫不变）。
+# 报表产值节原文不改；经理主动问产值可以答（qa 用 PM_ASK_AGENTS 与 brief.ask_scope_ok）；简报、待办、催办仍不向项目经理推产值。
 PM_SCOPE = frozenset({"manager"})
 NO_FILL_RATE = PM_SCOPE
 # 项目经理关注范围内的 Agent：首页“智能体今日处理”、智能应用页共用
 PM_AGENTS = frozenset({"safety", "quality", "progress", "brief", "analyst", "report"})
+# 项目经理可以主动提问的 Agent（RJ 10-10：经理主动询问产值应允许）；首页、智能应用页、简报、待办、催办仍按 PM_AGENTS，不主动推产值
+PM_ASK_AGENTS = PM_AGENTS | {"output"}
 
 SUB_ROLES = frozenset(k for k, v in ROLES.items() if v["org"] == "sub")
 HARBOUR_ROLES = frozenset(k for k, v in ROLES.items() if v["org"] == "harbour")  # 港湾岗位（含只读的公司领导）

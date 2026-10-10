@@ -174,6 +174,14 @@ def scope_ok(text: str) -> bool:
     return not _OUT_OF_SCOPE.search(text or "")
 
 
+# 项目经理主动提问的范围（RJ 10-10）：产值可以问；日志填报、记录率、数据审核仍不答。简报/待办/催办仍用 scope_ok，不主动推产值
+_ASK_OUT_OF_SCOPE = re.compile(_OUT_OF_SCOPE.pattern.replace("|产值", ""))
+
+
+def ask_scope_ok(text: str) -> bool:
+    return not _ASK_OUT_OF_SCOPE.search(text or "")
+
+
 def clean(d: dict) -> dict:
     """丢弃不在“进度/质量/安全”范围内的条目；headline 越界则留空，由调用方换成模板标题。"""
     items = [i for i in d["items"] if i["area"] in BRIEF_AREAS and scope_ok(f"{i['title']} {i['detail']} {i['action']}")]
