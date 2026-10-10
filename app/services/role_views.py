@@ -513,7 +513,7 @@ DEV_AUDIT = ("dev_login",)  # 开发态记录：审计列表与系统概况默�
 
 # 审计里的操作与对象一律写中文（U-27）：操作按全名查，查不到按前缀归类；对象 user:16、finding:106 换成人名、事项标题
 AUDIT_NAME = {
-    "login": "登录", "dev_login": "开发态登录", "user.create": "新增账号", "user.update": "修改账号", "user.nudge": "提醒人员",
+    "login": "登录", "login.fail": "登录失败", "dev_login": "开发态登录", "user.create": "新增账号", "user.update": "修改账号", "user.nudge": "提醒人员",
     "project.update": "修改项目设置", "qr.base": "修改扫码网址",
     "finding.confirm": "确认并派单", "finding.confirm_edit": "修改后确认并派单", "finding.assign": "派单", "finding.nudge": "催办",
     "finding.resolved": "确认闭环", "finding.open": "退回重改", "finding.dismissed": "忽略/不采纳", "finding.rectifying": "提交整改",

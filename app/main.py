@@ -203,14 +203,22 @@ class LoginIn(BaseModel):
 
 
 @app.post("/api/login")
-def login(body: LoginIn, response: Response, conn=Depends(db)):
-    u = one(conn, "SELECT * FROM users WHERE username=? AND active=1", (body.username.strip(),))
+def login(body: LoginIn, request: Request, response: Response, conn=Depends(db)):
+    name = body.username.strip()
+    u = one(conn, "SELECT * FROM users WHERE username=? AND active=1", (name,))
     if not u or not verify_password(body.password, u["password_hash"]):
+        audit(conn, u["id"] if u else None, "login.fail", detail=f"ip={client_ip(request)}" + ("" if u else f" 账号={name[:40]}"))
         time.sleep(0.5)
         raise HTTPException(401, "用户名或密码错误")
     response.set_cookie("zb_token", issue_token(u["id"], u["password_hash"]), httponly=True, samesite="lax", max_age=14 * 86400)
-    audit(conn, u["id"], "login")
+    audit(conn, u["id"], "login", detail=f"ip={client_ip(request)}")
     return public_user(u)
+
+
+def client_ip(request: Request) -> str:
+    """访客地址：经 cloudflared 隧道时取 CF-Connecting-IP，其次 X-Forwarded-For 第一个，都没有取直连地址。只用于审计记录，不做权限判断。"""
+    ip = request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]
+    return (ip.strip() or (request.client.host if request.client else ""))[:64]
 
 
 # 开发态一键登录：默认关闭；仅在 .env 设置 ZB_DEV_LOGIN=1 且请求来自本机/局域网时可用。正式部署不设置该变量即可。
@@ -250,7 +258,7 @@ def dev_login(body: DevLoginIn, request: Request, response: Response, conn=Depen
     if not u:
         raise HTTPException(404, "账号不存在")
     response.set_cookie("zb_token", issue_token(u["id"], u["password_hash"]), httponly=True, samesite="lax", max_age=14 * 86400)
-    audit(conn, u["id"], "dev_login")
+    audit(conn, u["id"], "dev_login", detail=f"ip={client_ip(request)}")
     return public_user(u)
 
 
