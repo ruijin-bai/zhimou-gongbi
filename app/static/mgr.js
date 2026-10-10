@@ -140,21 +140,22 @@ const SafetyHub = {
 // 进度：预测 / 预警 / P6
 // 预测与赶工（10-10 改版）：态势（三个模拟完工日期，标明是模拟预测、不是实际日期）→ 节点 → 赶工方案（“查看赶工方案”：有真实方案就地展开查阅，
 // 没有写“尚未生成”并在原处给生成动作，不假装已有结果）→ 预测关键路径、工效偏低 → 雨季与节假日。写按钮只给 progress_ops（领导只读，后端同样 403）。
+// 一屏化（10-10）：电脑一屏——方法说明收进“预测方法”小问号；节点至多 3 个（其余“查看全部”抽屉）；关键路径面板内滚动；赶工方案全文、雨季与节假日明细进抽屉。
 const Forecast = {
   template: `<div class="rp-fc">
-  <div class="rp-bar"><span class="rp-meta" v-if="f && !f.none"><span class="chip">模拟预测</span>计算于 {{ fmtDT(f.created_at) }} · {{ f.iterations }} 次模拟 · P6 数据日期 {{ f.data_date || '—' }}</span><span class="grow"></span>
+  <div class="rp-bar"><span class="rp-meta" v-if="f && !f.none"><span class="chip">模拟预测</span>计算于 {{ fmtDT(f.created_at) }} · {{ f.iterations }} 次模拟 · P6 数据日期 {{ f.data_date || '—' }}
+      <help-tip v-if="loaded" label="预测方法" :text="methodNote"></help-tip></span><span class="grow"></span>
     <button class="btn sm" v-if="can('progress_ops')" :disabled="busy" @click="run"><ic n="refresh"></ic>{{ busy ? '计算中' : '重新预测' }}</button></div>
   <empty-state v-if="loaded && (!f || f.none)" :reason="emptyReason" :action="emptyAction"></empty-state>
   <template v-else-if="loaded">
     <div class="zb-kpis n3 rp-kpis">
-      <div class="zb-kpi rp-static"><span class="zb-kpi-ic"><ic n="calendar"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">预测完工（确定性）<help-tip text="按日志实测进度和工效，沿 P6 逻辑关系推算出的单一完工日期，没有考虑工效波动。"></help-tip></span>
+      <div class="zb-kpi rp-static"><span class="zb-kpi-ic"><ic n="calendar"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">预测完工<span class="rp-dt">（确定性）</span><help-tip text="按日志实测进度和工效，沿 P6 逻辑关系推算出的单一完工日期，没有考虑工效波动。"></help-tip></span>
         <b class="zb-kpi-v">{{ f.project_finish.forecast || '—' }}</b><span class="zb-kpi-s">模拟预测，非实际日期</span></span></div>
       <div class="zb-kpi rp-static"><span class="zb-kpi-ic"><ic n="target"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">完工 P50<help-tip text="按工效波动做多次模拟：一半的模拟结果早于这个日期，一半晚于，可理解为“五五开”的完工日。"></help-tip></span>
         <b class="zb-kpi-v">{{ f.project_finish.p50 || '—' }}</b><span class="zb-kpi-s">{{ f.iterations }} 次模拟的中位</span></span></div>
       <div class="zb-kpi rp-static"><span class="zb-kpi-ic"><ic n="flag"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">完工 P80<help-tip text="100 次模拟里约 80 次不晚于这个日期，比 P50 稳妥，可作对外承诺的参考。"></help-tip></span>
         <b class="zb-kpi-v">{{ f.project_finish.p80 || '—' }}</b><span class="zb-kpi-s">80% 把握不晚于此日</span></span></div></div>
-    <div class="tiny muted rp-method">{{ f.method }} · {{ f.calendar_note }}<span class="fc-legacy" v-if="f.legacy">· {{ f.legacy.note }}，完工 {{ f.legacy.project_finish }}</span></div>
-    <div class="fc-ms"><section class="zb-card rp-ms" v-for="m in f.milestones" :key="m.code">
+    <zb-more :items="f.milestones" :limit="3" :m-limit="2" title="节点" unit="个" cls="fc-ms"><template #default="{ item: m }"><section class="zb-card rp-ms" :key="m.code">
       <div class="zb-ch"><ic n="flag"></ic><h2><act-name :c="m.code" :n="m.name" :s="m.short_name"></act-name></h2><span class="grow"></span>
         <div :class="['fc-prob', probClass(m.on_time_prob)]"><b>{{ m.prob_label || probText(m.on_time_prob) }}</b><span>{{ m.prob_detail || '按期概率' }}<help-tip text="按期概率＝模拟中这个节点不晚于 P6 计划日期的次数占比。例如 70% 表示 100 次模拟里约 70 次能按期。"></help-tip></span></div></div>
       <div class="rp-ms-d"><span>P6 计划 <b>{{ m.p6_date || '—' }}</b></span><span>模拟预测 <b>{{ m.forecast || '—' }}</b></span>
@@ -164,45 +165,54 @@ const Forecast = {
       <div class="fc-axis" :aria-label="'P6 计划 ' + m.p6_date + '，预测 ' + m.forecast + '，P50 ' + m.p50 + '，P80 ' + m.p80">
         <div class="fc-bar"></div><div class="fc-band" :style="band(m)"></div><div class="fc-p6" :style="{left: at(m, m.p6_date)}"></div><div class="fc-dot" :style="{left: at(m, m.forecast)}"></div>
         <span class="fc-lb t" :style="{left: at(m, m.p6_date)}"><b>P6 计划</b> {{ m.p6_date.slice(5) }}</span>
-        <span class="fc-lb b" :style="{left: at(m, m.p50)}">P50 {{ m.p50.slice(5) }}</span><span class="fc-lb b" :style="{left: at(m, m.p80)}">P80 {{ m.p80.slice(5) }}</span></div></section></div>
-    <section class="zb-card rp-rec mt" id="fc-recovery"><div class="zb-ch"><ic n="sparkles"></ic><h2>赶工方案</h2>
-        <help-tip text="措施由 AI 提出；“工期×0.8”表示该作业工期压缩到原来的 80%；提前天数由系统按 P6 逻辑关系（CPM，关键路径法）重新计算，不是 AI 估计。是否采用由人决定。"></help-tip>
-        <span :class="['zb-src', {ai: recSrc.startsWith('AI')}]" v-if="hasRec">{{ recSrc }}</span><span class="chip orange" v-if="hasRec && recStale" title="方案生成后预测已重新计算">基于旧预测</span>
-        <span class="grow"></span>
-        <button class="btn sm primary" v-if="hasRec" :aria-expanded="showRec" @click="showRec = !showRec">{{ showRec ? '收起赶工方案' : '查看赶工方案' }}</button></div>
-      <div class="zb-body">
-        <template v-if="!hasRec"><div class="zb-empty rp-none"><b>尚未生成</b>：当前没有赶工方案。<template v-if="!can('progress_ops')">由项目经理或工程主管生成后，在这里查阅。</template></div>
-          <div class="zb-btns" v-if="can('progress_ops')"><button class="btn sm" :disabled="rbusy" @click="recover"><ic n="sparkles"></ic>{{ rbusy ? '生成中' : '生成赶工方案' }}</button>
-            <span class="tiny muted">按当前预测提出措施，系统按 CPM 复算提前天数</span></div></template>
-        <template v-else>
-          <div class="rp-rec-l"><b>{{ rec.diagnosis }}</b><span class="tiny muted">{{ (rec.verified.measures || []).length }} 条措施<template v-if="rec.forecast_at"> · 基于 {{ fmtDT(rec.forecast_at) }} 的预测</template></span></div>
-          <div v-if="showRec" class="rp-rec-b">
-            <div class="small mt" v-for="(m, i) in rec.verified.measures" :key="i">{{ i + 1 }}. <b><act-name :c="m.activity_code" :s="m.activity_short"></act-name></b> {{ m.action }}（工期×{{ m.duration_factor }}；代价：{{ m.cost }}；风险：{{ m.risk }}）
-              <span class="chip green" v-for="(g, c) in m.gain" :key="c" v-show="g > 0">{{ tName(c) }} 提前 {{ fmtN(g) }} 天</span></div>
-            <div class="small mt">组合效果（系统复算）：<span v-for="t in rec.verified.targets" :key="t.code" class="chip blue" style="margin-right:4px">{{ t.short_name || t.name }} {{ t.base }} → {{ t.after }}（{{ t.gain_days > 0 ? '提前' + fmtN(t.gain_days) + '天' : '无改善' }}）</span></div>
-            <div class="tiny muted mt">{{ rec.note }}</div>
-            <div class="zb-btns mt" v-if="can('progress_ops')"><button class="btn sm" :disabled="rbusy" @click="recover"><ic n="refresh"></ic>{{ rbusy ? '生成中' : '按当前预测重新生成' }}</button></div></div>
-        </template></div></section>
-    <div class="fc-low mt">
-      <section class="zb-card"><div class="zb-ch"><ic n="trend"></ic><h2>预测关键路径</h2><help-tip text="按预测会决定完工日的作业链，按预测完成日排列。右侧数字是预测比 P6 计划晚（+）或早（−）的天数；标签是预测依据（实测工效或 P6 原定工期）。"></help-tip>
-          <span class="zb-n">{{ Math.min(15, f.critical_path.length) }}</span><span class="grow"></span><span class="tiny muted">日期为模拟预测完成日</span></div>
-        <ol class="fc-tl">
-        <li v-for="c in f.critical_path.slice(0, 15)" :key="c.code" :class="{node: msCodes.includes(c.code)}"><span class="fc-d">{{ c.forecast_finish }}</span><span class="fc-pt"></span>
-          <span class="fc-t"><b><act-name :c="c.code" :n="c.name" :s="c.short_name"></act-name></b></span><span class="fc-x"><span class="chip blue" v-if="msCodes.includes(c.code)">节点</span><span class="chip" v-else>{{ c.basis }}</span><span>{{ c.slip_days > 0 ? '+' + fmtN(c.slip_days) : fmtN(c.slip_days) }}</span></span></li></ol></section>
-      <section class="zb-card"><div class="zb-ch"><ic n="hourglass"></ic><h2>工效偏低作业</h2><help-tip text="“慢于计划 25%”表示按日志实测的推进速度，剩余工作要比 P6 计划多用约 25% 的时间（工期系数 1.25）。"></help-tip><span class="zb-n">{{ f.slow_activities.length }}</span></div>
-        <div class="readrow" v-for="s in f.slow_activities" :key="s.code"><b><act-name :c="s.code" :n="s.name" :s="s.short_name"></act-name></b> <span class="chip orange">慢于计划 {{ fmtN((s.productivity_factor - 1) * 100) }}%</span> <span class="tiny muted">{{ s.basis }}</span></div>
-        <div class="fc-ok" v-if="!f.slow_activities.length"><ic n="check-circle"></ic>没有工效明显偏低的作业。</div></section></div>
-    <section class="zb-card mt" v-if="rain && !rain.none && rain.calendars.length"><div class="zb-ch"><ic n="calendar"></ic><h2>雨季与节假日</h2><span class="tiny muted">P6 日历的例外日 · 未来 {{ rain.window_days }} 天</span></div>
+        <span class="fc-lb b" :style="{left: at(m, m.p50)}">P50 {{ m.p50.slice(5) }}</span><span class="fc-lb b" :style="{left: at(m, m.p80)}">P80 {{ m.p80.slice(5) }}</span></div></section></template></zb-more>
+    <div class="fc-low">
+      <section class="zb-card fc-cp"><div class="zb-ch"><ic n="trend"></ic><h2>预测关键路径</h2><help-tip text="按预测会决定完工日的作业链，按预测完成日排列。右侧数字是预测比 P6 计划晚（+）或早（−）的天数；标签是预测依据（实测工效或 P6 原定工期）。日期为模拟预测完成日。"></help-tip>
+          <span class="zb-n">{{ f.critical_path.length }}</span></div>
+        <div v-fit="150" class="fc-cp-b"><zb-more :items="f.critical_path" :limit="15" :m-limit="3" title="预测关键路径" unit="项" tag="ol" cls="fc-tl"><template #default="{ item: c }">
+          <li :key="c.code" :class="{node: msCodes.includes(c.code)}"><span class="fc-d">{{ c.forecast_finish }}</span><span class="fc-pt"></span>
+            <span class="fc-t"><b><act-name :c="c.code" :n="c.name" :s="c.short_name"></act-name></b></span><span class="fc-x"><span class="chip blue" v-if="msCodes.includes(c.code)">节点</span><span class="chip" v-else>{{ c.basis }}</span><span>{{ c.slip_days > 0 ? '+' + fmtN(c.slip_days) : fmtN(c.slip_days) }}</span></span></li></template></zb-more></div></section>
+      <section class="zb-card rp-rec" id="fc-recovery"><div class="zb-ch"><ic n="sparkles"></ic><h2>赶工方案</h2>
+          <help-tip text="措施由 AI 提出；“工期×0.8”表示该作业工期压缩到原来的 80%；提前天数由系统按 P6 逻辑关系（CPM，关键路径法）重新计算，不是 AI 估计。是否采用由人决定。"></help-tip>
+          <span class="chip orange" v-if="hasRec && recStale" title="方案生成后预测已重新计算">基于旧预测</span></div>
+        <div class="zb-body">
+          <template v-if="!hasRec"><div class="zb-empty rp-none"><b>尚未生成</b>：当前没有赶工方案。<template v-if="!can('progress_ops')">由项目经理或工程主管生成后，在这里查阅。</template></div>
+            <div class="zb-btns" v-if="can('progress_ops')"><button class="btn sm" :disabled="rbusy" @click="recover"><ic n="sparkles"></ic>{{ rbusy ? '生成中' : '生成赶工方案' }}</button></div>
+            <div class="tiny muted" v-if="can('progress_ops')">按当前预测提出措施，系统按 CPM 复算提前天数</div></template>
+          <template v-else>
+            <div class="rp-rec-l"><span :class="['zb-src', {ai: recSrc.startsWith('AI')}]">{{ recSrc }}</span><zb-clamp :text="rec.diagnosis" :lines="2" title="赶工方案 · 诊断"></zb-clamp>
+              <span class="tiny muted">{{ (rec.verified.measures || []).length }} 条措施<template v-if="rec.forecast_at"> · 基于 {{ fmtDT(rec.forecast_at) }} 的预测</template></span></div>
+            <div class="zb-btns"><button class="btn sm primary" @click="showRec = true">查看赶工方案</button></div></template></div></section>
+      <div class="fc-side">
+        <section class="zb-card fc-slow"><div class="zb-ch"><ic n="hourglass"></ic><h2>工效偏低作业</h2><help-tip text="“慢于计划 25%”表示按日志实测的推进速度，剩余工作要比 P6 计划多用约 25% 的时间（工期系数 1.25）。"></help-tip><span class="zb-n">{{ f.slow_activities.length }}</span></div>
+          <zb-more :items="f.slow_activities" :limit="3" :m-limit="3" title="工效偏低作业" unit="项"><template #default="{ item: s }">
+            <div class="readrow" :key="s.code"><b><act-name :c="s.code" :n="s.name" :s="s.short_name"></act-name></b> <span class="chip orange">慢于计划 {{ fmtN((s.productivity_factor - 1) * 100) }}%</span> <span class="tiny muted">{{ s.basis }}</span></div></template></zb-more>
+          <div class="fc-ok" v-if="!f.slow_activities.length"><ic n="check-circle"></ic>没有工效明显偏低的作业。</div></section>
+        <section class="zb-card fc-rain" v-if="rain && !rain.none && rain.calendars.length"><div class="zb-ch"><ic n="calendar"></ic><h2>雨季与节假日</h2><span class="grow"></span>
+            <button type="button" class="zb-link" @click="showRain = true">详情<ic n="chevron"></ic></button></div>
+          <div class="small">{{ rain.activity_count ? '未来 ' + rain.window_days + ' 天有 ' + rain.activity_count + ' 项作业因例外日少工作日' : '未来 ' + rain.window_days + ' 天没有作业因例外日少工作日' }}</div></section></div></div>
+    <zb-drawer v-if="showRec && hasRec" title="赶工方案" :wide="true" @close="showRec = false">
+      <div class="rp-rec-b"><div class="tiny muted"><span :class="['zb-src', {ai: recSrc.startsWith('AI')}]">{{ recSrc }}</span><template v-if="rec.forecast_at"> · 基于 {{ fmtDT(rec.forecast_at) }} 的预测</template><span class="chip orange" v-if="recStale"> 基于旧预测</span></div>
+        <div class="zb-read mt"><b>{{ rec.diagnosis }}</b></div>
+        <div class="small mt" v-for="(m, i) in rec.verified.measures" :key="i">{{ i + 1 }}. <b><act-name :c="m.activity_code" :s="m.activity_short"></act-name></b> {{ m.action }}（工期×{{ m.duration_factor }}；代价：{{ m.cost }}；风险：{{ m.risk }}）
+          <span class="chip green" v-for="(g, c) in m.gain" :key="c" v-show="g > 0">{{ tName(c) }} 提前 {{ fmtN(g) }} 天</span></div>
+        <div class="small mt">组合效果（系统复算）：<span v-for="t in rec.verified.targets" :key="t.code" class="chip blue" style="margin-right:4px">{{ t.short_name || t.name }} {{ t.base }} → {{ t.after }}（{{ t.gain_days > 0 ? '提前' + fmtN(t.gain_days) + '天' : '无改善' }}）</span></div>
+        <div class="tiny muted mt">{{ rec.note }}</div></div>
+      <template #foot v-if="can('progress_ops')"><button class="btn sm" :disabled="rbusy" @click="recover"><ic n="refresh"></ic>{{ rbusy ? '生成中' : '按当前预测重新生成' }}</button></template></zb-drawer>
+    <zb-drawer v-if="showRain && rain && !rain.none" title="雨季与节假日" @close="showRain = false">
+      <div class="tiny muted">P6 日历的例外日 · 未来 {{ rain.window_days }} 天</div>
       <div class="rn-cal" v-for="c in rain.calendars" :key="c.clndr_id"><b>{{ c.name }}</b><span class="tiny muted">{{ c.activities }} 项作业</span>
         <span class="chip blue" v-if="c.rainy_months.length">雨季 {{ pkMonths(c.rainy_months) }}</span><span class="tiny muted" v-else>无雨季月</span></div>
       <div class="small mt" v-if="rain.activity_count">未来 {{ rain.window_days }} 天有 {{ rain.activity_count }} 项作业因例外日少工作日：</div>
-      <div class="readrow" v-for="a in rain.activities.slice(0, 10)" :key="a.code"><span v-if="a.critical" class="chip red">关键</span> <b><act-name :c="a.code" :n="a.name" :s="a.short_name"></act-name></b>
+      <div class="readrow" v-for="a in rain.activities" :key="a.code"><span v-if="a.critical" class="chip red">关键</span> <b><act-name :c="a.code" :n="a.name" :s="a.short_name"></act-name></b>
         <span class="tiny muted">{{ a.start }} ~ {{ a.finish }}</span> <span class="chip orange">少 {{ fmtN(a.lost_days) }} 个工作日</span></div>
-      <div class="tiny muted mt">{{ rain.note }}</div></section>
+      <div class="tiny muted mt">{{ rain.note }}</div></zb-drawer>
   </template>
   <load-state v-else loading></load-state></div>`,
-  data: () => ({ f: null, rec: null, busy: false, rbusy: false, loaded: false, hasPlan: false, cd: null, rain: null, showRec: false }),
+  data: () => ({ f: null, rec: null, busy: false, rbusy: false, loaded: false, hasPlan: false, cd: null, rain: null, showRec: false, showRain: false }),
   computed: {
+    // 预测方法与日历口径收进“预测方法”小问号（一屏化：不常驻一行说明）
+    methodNote() { const f = this.f || {}; return [f.method, f.calendar_note, f.legacy ? f.legacy.note + "，完工 " + f.legacy.project_finish : ""].filter(Boolean).join(" · "); },
     msCodes() { return this.f && this.f.milestones ? this.f.milestones.map((m) => m.code) : []; },
     cdMap() { return Object.fromEntries(((this.cd && this.cd.rows) || []).map((r) => [r.code, r])); },
     hasRec() { return !!(this.rec && !this.rec.none && this.rec.verified); },

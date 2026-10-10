@@ -16,23 +16,50 @@
 .rp-cur { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zb-card .zb-ch .seg { margin-left: auto; }
 
-/* ---------- 预测与赶工 ---------- */
+/* ---------- 预测与赶工（一档：电脑一屏）：工具行 → 三个完工日期 → 节点（至多 3 个，其余进抽屉）→ 关键路径（面板内滚动）| 赶工方案 | 工效偏低 + 雨季 ---------- */
+.rp-fc .rp-bar { margin-bottom: 8px; }
+.rp-fc .rp-kpis { margin-bottom: 10px; }
+.rp-fc .rp-kpis .zb-kpi { height: 66px; }
+.rp-fc .rp-kpis .zb-kpi-ic { width: 40px; height: 40px; }
+.rp-fc .rp-kpis .zb-kpi-ic .ic { width: 21px; height: 21px; }
 .rp-fc .zb-kpi-v { font-size: 24px; }
-.rp-method { margin: -4px 2px 12px; }
-.rp-fc .fc-ms { gap: 12px; margin-bottom: 12px; }
-.rp-ms { padding-bottom: 6px; overflow: hidden; }
-.rp-ms .zb-ch h2 { white-space: normal; }
-.rp-ms .fc-prob b { font-size: 26px; }
-.rp-ms-d { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13.5px; color: var(--ink2); }
+.rp-fc .zb-kpi-s { font-size: 12.5px; }
+.rp-fc .fc-ms { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin: 0; }
+.rp-fc .fc-ms + .zb-more-all { margin: 2px 0 0; }
+.rp-ms { padding-bottom: 4px; overflow: hidden; }
+.rp-ms .zb-ch { margin-bottom: 4px; }
+.rp-ms .zb-ch h2 { white-space: normal; min-width: 0; }
+.rp-ms .fc-prob b { font-size: 24px; }
+.rp-ms .fc-prob { min-width: 0; overflow-wrap: anywhere; }
+.rp-ms-d { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 13.5px; color: var(--ink2); }
 .rp-ms-d b { color: var(--ink); font-variant-numeric: tabular-nums; }
-.rp-ms .fc-axis { margin-top: 8px; height: 70px; }
-.rp-none b { color: var(--ink); }
-.rp-rec-l { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
-.rp-rec-b { margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--line2); }
-.rp-fc .fc-low { gap: 12px; margin-bottom: 12px; }
+.rp-ms .fc-cd { margin-top: 2px; }
+.rp-ms .fc-axis { margin-top: 2px; height: 66px; }
+.rp-fc .fc-low { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, .9fr); gap: 12px; align-items: stretch; margin-top: 12px; }
 .rp-fc .fc-low .zb-card { margin: 0; }
-.rp-fc .fc-tl li { min-height: 36px; }
-.rp-fc .fc-tl li:not(:last-child)::after { top: 24px; height: 26px; }
+.rp-fc .fc-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.rp-fc .fc-slow { flex: 1; }
+.rp-fc .fc-tl li { min-height: 34px; }
+.rp-fc .fc-tl li:not(:last-child)::after { top: 23px; height: 24px; }
+.rp-fc .fc-cp-b { min-height: 0; }
+.rp-fc .fc-slow .readrow { padding: 4px 0; }
+.rp-fc .fc-ok { padding: 10px 12px; }
+.rp-none b { color: var(--ink); }
+.rp-rec .zb-body { gap: 8px; }
+.rp-rec .rp-none { padding: 4px 0; }
+.rp-rec-l { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--ink); }
+.rp-rec-l .zb-src { border: 0; padding: 0; }
+.rp-rec-b .zb-src { border: 0; padding: 0; }
+.rp-fc .fc-rain .zb-ch { margin-bottom: 4px; }
+.rp-fc .fc-rain .small { color: var(--ink2); }
+/* 长作业名、长编码（真实项目 LOT1）：任何一块都不撑宽页面 */
+.rp-fc .zb-kpi-b > *, .rp-fc .fc-t, .rp-fc .rp-ms-d, .rp-fc .readrow, .rp-fc .rp-meta, .rp-fc .zb-ch h2, .rp-fc .rp-rec-l, .rp-fc .fc-rain .small { min-width: 0; overflow-wrap: anywhere; }
+.rp-fc .chip, .rp-fc .zb-ch h2 { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 860px) { .rp-fc .fc-low { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1180px) and (min-width: 861px) {
+  .rp-fc .fc-low { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .rp-fc .fc-side { grid-column: 1 / -1; flex-direction: row; } .rp-fc .fc-side > * { flex: 1; }
+}
 
 /* ---------- 预警列表与详情 ---------- */
 .rp-fb { font-size: 22px; }
@@ -88,15 +115,30 @@
 }
 @media (max-width: 640px) {
   .rp-kpis.zb-kpis, .rp-kpis.zb-kpis.n3, .rp-kpis.zb-kpis.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .rp-fc .rp-kpis.n3 .zb-kpi:first-child { grid-column: 1 / -1; }
-  .rp-fc .zb-kpi-v, .rp-fb { font-size: 20px; }
+  .rp-fb { font-size: 20px; }
+  .rp-fc .rp-kpis.zb-kpis.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .rp-fc .rp-kpis.n3 .zb-kpi:first-child { grid-column: auto; }
+  .rp-fc .rp-kpis .zb-kpi { height: auto; min-height: 58px; padding: 6px 8px; }
+  .rp-fc .rp-kpis .zb-kpi-ic, .rp-fc .rp-kpis .zb-kpi-s { display: none; }
+  .rp-fc .rp-kpis .zb-kpi-l { font-size: 12.5px; font-weight: 600; }
+  .rp-fc .rp-kpis .zb-kpi { overflow: hidden; }
+  .rp-fc .rp-dt { display: none; }
+  .rp-ms .zb-ch { flex-wrap: nowrap; align-items: flex-start; }
+  .rp-ms .fc-prob b { font-size: 21px; }
+  .rp-fc .zb-kpi-v { font-size: 15.5px; }
+  .rp-fc .rp-bar { flex-wrap: nowrap; align-items: flex-start; }
+  .rp-fc .rp-bar > .grow { display: none; }
+  .rp-fc .rp-meta { flex: 1; font-size: 12.5px; gap: 2px 6px; }
+  .rp-fc .rp-bar .btn { flex: none; }
+  .rp-fc .fc-low { grid-template-columns: minmax(0, 1fr); }
+  .rp-fc .fc-ms { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .rp-ms .fc-axis { height: 62px; }
   .rp-bar .seg { max-width: 100%; overflow-x: auto; }
   .rp-bar .seg button, .rp-bar .btn, .zb-card .zb-ch .seg button, .zb-btns .btn, .rp-ac-act .btn { min-height: 44px; }
   .rp-asof { flex: 1 1 100%; }
   .rp-asof .in { flex: 1; width: auto; min-height: 44px; }
   .rp-q { max-width: none; flex: 1 1 100%; min-height: 44px; }
   .rp-cur { flex: 1 1 100%; order: 9; white-space: normal; }
-  .rp-fc .fc-ms { grid-template-columns: minmax(0, 1fr); }
   .rp-fc .fc-tl li { grid-template-columns: 78px 14px minmax(0, 1fr); }
   .rp-fc .fc-tl li .fc-x { grid-column: 3; }
   .rp-fc .fc-tl li:not(:last-child)::after { left: 91px; }
