@@ -386,7 +386,7 @@ const AI_NOTES_BY_ROLE = {
 
 // 页面底部的边界/口径说明不再占正文行高（RJ 10-10）：<ai-note> 本身不渲染文字，只把说明登记给本页的“?”——
 // 有页头（PageHead）时并进页头标题旁的同一个问号；没有页头的页面（各岗位首页等）由顶栏的“本页说明”问号显示。每页至多一个入口。
-const PAGE_NOTE = Vue.reactive({ list: [] });
+const PAGE_NOTE = typeof Vue !== "undefined" ? Vue.reactive({ list: [] }) : { list: [] };   // 测试桩里没有 Vue
 const AiNote = {
   props: { page: String, text: String },
   template: `<span class="ai-note" hidden></span>`,
