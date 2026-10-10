@@ -6,10 +6,10 @@
   const ST = { draft: "待补资料", ready: "已齐待报验", submitted: "已报验", passed: "监理通过", rejected: "监理退回" };
   const ST_CHIP = { draft: "orange", ready: "blue", submitted: "blue", passed: "green", rejected: "red" };
   const GROUPS = [
-    { key: "todo", title: "待补资料", sts: ["draft", "rejected"], hint: "还在拍、还在补，或被监理退回" },
-    { key: "ready", title: "已齐待报验", sts: ["ready"], hint: "人已确认，等报验" },
-    { key: "sub", title: "已报验", sts: ["submitted"], hint: "等监理结果" },
-    { key: "ok", title: "已通过", sts: ["passed"], hint: "监理已通过" },
+    { key: "todo", title: "待补资料", sts: ["draft", "rejected"], hint: "还在拍、还在补，或被监理退回", icon: "camera" },
+    { key: "ready", title: "已齐待报验", sts: ["ready"], hint: "人已确认，等报验", icon: "check-circle" },
+    { key: "sub", title: "已报验", sts: ["submitted"], hint: "等监理结果", icon: "send" },
+    { key: "ok", title: "已通过", sts: ["passed"], hint: "监理已通过", icon: "check-circle" },
   ];
   const READERS = ["manager", "eng_sup", "tech", "leader", "safety_sup"];
   const canRead = () => !!store.me && READERS.includes(roleOf());
@@ -22,15 +22,13 @@
   const CcRecord = {
     props: ["id"],
     components: { VoiceButton },
-    template: `<div class="cc" v-if="v">
-      <div class="row between wrap mb"><div class="row"><a class="cc-back" @click="back">←</a><h1>{{ v.title }}</h1></div>
-        <div class="row wrap"><span :class="['chip', stChip[v.status]]">{{ v.status_name }}</span><span class="chip orange" v-if="v.forced">带缺项确认</span></div></div>
-      <div class="banner warn" v-if="v.ai.analyzed && v.ai.mock">离线模拟识别，仅用于开发测试。</div>
-      <div class="tiny muted mb">{{ v.part }}<template v-if="v.activity_code"> · <act-name :c="v.activity_code" :n="v.activity_name" :s="v.activity_short"></act-name></template> · {{ v.template.name }} · 编制 {{ v.created_by }}
-        <template v-if="!v.can.edit"> · 验收日期 {{ v.inspection_date }}</template></div>
-      <div class="row wrap mb" v-if="v.can.edit"><label class="small">验收日期 <input type="date" class="in cc-date" v-model="date" @change="saveDate"></label>
-        <help-tip text="引用既有照片限验收日期前后 1 天"></help-tip></div>
-      <div class="banner info">{{ v.notice }}</div>
+    template: `<div class="cc ra" v-if="v">
+      <header class="ph ph-plain cc-head"><div class="ph-row"><div class="ph-main"><div class="ph-title"><a class="cc-back" title="返回隐蔽验收" @click="back">←</a><h1>{{ v.title }}</h1>
+          <span :class="['chip', stChip[v.status]]">{{ v.status_name }}</span><span class="chip orange" v-if="v.forced">带缺项确认</span></div>
+        <div class="ph-meta tiny muted">{{ v.part }}<template v-if="v.activity_code"> · <act-name :c="v.activity_code" :n="v.activity_name" :s="v.activity_short"></act-name></template> · {{ v.template.name }} · 编制 {{ v.created_by }}
+          <template v-if="!v.can.edit"> · 验收日期 {{ v.inspection_date }}</template><template v-if="v.ai.analyzed && v.ai.mock"> · <i class="zb-sys">离线模拟识别</i>仅用于开发测试</template></div></div>
+        <div class="ph-act" v-if="v.can.edit"><label class="small">验收日期 <input type="date" class="in cc-date" v-model="date" @change="saveDate"></label>
+          <help-tip text="引用既有照片限验收日期前后 1 天"></help-tip></div></div></header>
 
       <div :class="['cc-check', v.check.complete ? 'ok' : 'bad']">
         <div class="cc-conc"><ic :n="v.check.complete ? 'check-circle' : 'alert'"></ic>{{ v.check.conclusion }}</div>
@@ -41,35 +39,36 @@
         <div class="tiny cc-warn" v-for="(w, i) in v.check.warnings" :key="i">• {{ w.text }}</div>
         <div class="tiny muted mt" v-if="v.forced">缺项说明：{{ v.ready_note }}</div></div>
 
-      <div class="card mb"><div class="row between wrap"><h2>① 必拍照片</h2><span class="tiny muted">拍照或选取该部位已有照片</span></div>
+      <section class="zb-card mb"><div class="zb-ch"><ic n="camera"></ic><h2>① 必拍照片</h2><span class="grow"></span><span class="tiny muted">拍照或选取该部位已有照片</span></div>
         <div class="cc-shots">
           <div v-for="s in v.template.shots" :key="s.key" :class="['cc-shot', isMiss(s) ? 'miss' : '']">
             <div class="cc-shot-h"><b>{{ s.label }}</b><span class="chip" v-if="!s.required">可选</span><span class="chip red" v-if="isMiss(s)">缺拍</span></div>
             <div class="tiny muted" v-if="s.hint">{{ s.hint }}</div>
             <div class="cc-photos"><div class="cc-ph" v-for="p in photosOf(s.key)" :key="p.media_id">
-              <img :src="p.thumb" loading="lazy" @click="store.viewer = p.url"><button class="cc-x" v-if="v.can.edit" title="从记录取下" @click="unlink(p)">×</button>
-              <div class="tiny">{{ cap(p) }}</div><div class="tiny muted">{{ geo(p.geo) }}</div>
+              <ev-photo :src="p.thumb" :full="p.url" size="f" :time="cap(p)"></ev-photo><button class="cc-x" v-if="v.can.edit" title="从记录取下" @click="unlink(p)">×</button>
+              <div class="tiny muted">{{ geo(p.geo) }}</div>
               <div class="tiny cc-ai" v-if="p.ai"><span class="chip blue">AI</span> {{ p.ai.scene }}<span class="chip orange" v-if="p.ai.clear === false">不够清晰</span>
                 <div v-for="(r, j) in p.ai.readings" :key="j" class="muted">读数：{{ r.label }} {{ r.value != null ? r.value + (r.unit || '') : (r.text || '') }}<span class="cc-doubt" v-if="r.doubt">（存疑：{{ r.doubt }}）</span></div></div></div></div>
             <div class="row wrap" v-if="v.can.edit"><button class="btn" :disabled="busy" @click="shoot(s.key)"><ic n="camera"></ic>拍照</button><button class="btn" :disabled="busy" @click="pick(s.key)"><ic n="image"></ic>选已有</button></div></div>
           <div class="cc-shot loose" v-if="loose.length || v.can.edit">
             <div class="cc-shot-h"><b>未归类照片</b><span class="tiny muted">由资料智能体归类</span></div>
             <div class="cc-photos"><div class="cc-ph" v-for="p in loose" :key="p.media_id">
-              <img :src="p.thumb" loading="lazy" @click="store.viewer = p.url"><button class="cc-x" v-if="v.can.edit" @click="unlink(p)">×</button>
-              <div class="tiny">{{ cap(p) }}</div><div class="tiny muted">{{ geo(p.geo) }}</div>
+              <ev-photo :src="p.thumb" :full="p.url" size="f" :time="cap(p)"></ev-photo><button class="cc-x" v-if="v.can.edit" title="从记录取下" @click="unlink(p)">×</button>
+              <div class="tiny muted">{{ geo(p.geo) }}</div>
               <div class="tiny cc-ai" v-if="p.ai"><span class="chip blue">AI</span> {{ p.ai.scene }}<span class="chip orange" v-if="p.ai.clear === false">不够清晰</span></div>
               <div class="tiny" v-if="p.ai && p.ai.shot && v.can.edit">AI 建议：{{ shotName(p.ai.shot) }} <a @click="setShot(p, p.ai.shot)">采用</a></div>
               <select class="in cc-sel" v-if="v.can.edit" @change="setShot(p, $event.target.value)"><option value="">归入</option><option v-for="s in v.template.shots" :key="s.key" :value="s.key">{{ s.label }}</option></select></div></div>
             <div class="row wrap" v-if="v.can.edit"><button class="btn" :disabled="busy" @click="shoot('')"><ic n="camera"></ic>拍照</button><button class="btn" :disabled="busy" @click="pick('')"><ic n="image"></ic>选已有</button>
-              <button class="btn" v-if="hasSuggest" :disabled="busy" @click="acceptAi">采用全部 AI 归类建议</button></div></div></div></div>
+              <button class="btn" v-if="hasSuggest" :disabled="busy" @click="acceptAi">采用全部 AI 归类建议</button></div></div></div></section>
 
-      <div class="card mb" v-if="v.can.analyze || v.narration || v.ai.analyzed"><div class="row between wrap"><h2>② 口述与智能体整理<help-tip text="口述数值列为候选，点“采用”后写入；仅记录画面可见内容，不推测尺寸。"></help-tip></h2><span class="chip blue" v-if="v.ai.analyzed">已整理 {{ fmtDT(v.ai.analyzed_at) }}<template v-if="v.ai.mock"> · 离线模拟识别</template></span></div>
+      <section class="zb-card mb" v-if="v.can.analyze || v.narration || v.ai.analyzed"><div class="zb-ch"><ic n="mic"></ic><h2>② 口述与智能体整理</h2><help-tip text="口述数值列为候选，点“采用”后写入；仅记录画面可见内容，不推测尺寸。"></help-tip><span class="grow"></span>
+          <span class="zb-src ai" v-if="v.ai.analyzed && !v.ai.mock">AI 已整理 {{ fmtDT(v.ai.analyzed_at) }}</span><span class="zb-src" v-else-if="v.ai.analyzed"><i class="zb-sys">离线模拟识别</i>{{ fmtDT(v.ai.analyzed_at) }}</span></div>
         <div v-if="v.can.edit"><textarea class="in" rows="3" v-model="narr" maxlength="1500" @input="narrDirty = true" placeholder="口述部位与实测数值（可语音）"></textarea>
           <div class="row wrap mt"><voice-button @text="t => { narr = (narr ? narr + '，' : '') + t; narrDirty = true; }"></voice-button>
             <button class="btn ai" :disabled="busy || (!v.photos.length && !narr.trim())" @click="analyze"><template v-if="busy === 'ai'">整理中</template><template v-else><ic n="file"></ic>智能体整理</template></button></div></div>
-        <div class="small pre" v-else-if="v.narration">{{ v.narration }}</div></div>
+        <div class="small pre" v-else-if="v.narration">{{ v.narration }}</div></section>
 
-      <div class="card mb"><div class="row between wrap"><h2>③ 验收数据（由人录入）</h2><span class="tiny muted">设计值与允许偏差以设计文件、规范及监理要求为准，人工填写</span></div>
+      <section class="zb-card mb"><div class="zb-ch"><ic n="edit"></ic><h2>③ 验收数据（由人录入）</h2><span class="grow"></span><span class="tiny muted">设计值与允许偏差以设计文件、规范及监理要求为准，人工填写</span></div>
         <div v-for="it in v.template.items" :key="it.key" :class="['cc-item', isPend(it) ? 'pend' : '']">
           <div class="row wrap"><b>{{ it.label }}</b><span class="chip red" v-if="isPend(it)">待补</span><span class="chip" v-if="!it.required">选填</span>
             <span class="tiny muted" v-if="it.measure">须现场实测录入</span></div>
@@ -82,9 +81,9 @@
             <span v-else class="cc-doubt">口述候选存疑，未采用：{{ c.doubt }}</span></div>
           <div class="tiny" v-for="(r, i) in readsOf(it.key)" :key="'r' + i"><span class="chip blue">AI·照片读数</span> {{ r.label }} {{ r.value }}{{ r.unit }} <a v-if="v.can.edit" @click="adoptRead(it, r)">采用</a></div></div>
         <div v-if="!v.template.items.length" class="muted small">该模板没有数据项。</div>
-        <div class="row mt" v-if="v.can.edit && v.template.items.length"><button class="btn primary" :disabled="busy" @click="saveFields">保存数据</button></div></div>
+        <div class="row mt" v-if="v.can.edit && v.template.items.length"><button class="btn primary" :disabled="busy" @click="saveFields">保存数据</button></div></section>
 
-      <div class="card mb"><h2>④ 确认、报验与监理结果</h2>
+      <section class="zb-card mb"><div class="zb-ch"><ic n="check-circle"></ic><h2>④ 确认、报验与监理结果</h2></div>
         <template v-if="v.status === 'draft'">
           <div v-if="v.can.ready">
             <div class="small" v-if="v.check.complete">资料齐全。确认后进入“已齐待报验”，不可再改，可退回补资料。</div>
@@ -110,21 +109,24 @@
           <div class="pre small mt" v-if="v.result_note">{{ v.result_note }}</div>
           <div class="row mt" v-if="v.can.reopen"><button class="btn" :disabled="busy" @click="reopen">退回补资料</button></div></template>
         <div class="row wrap mt"><a class="btn" :href="'/api/conceal/' + v.id + '/docx'"><ic n="download"></ic>导出本条 Word</a>
-          <a class="btn" :href="'/api/conceal/docx?part=' + enc(v.part)"><ic n="download"></ic>导出本部位成册</a><span class="tiny muted">成册仅含已确认记录，签认以纸质或监理系统为准</span></div></div>
+          <a class="btn" :href="'/api/conceal/docx?part=' + enc(v.part)"><ic n="download"></ic>导出本部位成册</a><span class="tiny muted">成册仅含已确认记录，签认以纸质或监理系统为准</span></div></section>
 
-      <div class="card" v-if="v.history.length"><h2>记录</h2><div class="small cc-hist" v-for="(h, i) in v.history" :key="i">{{ fmtDT(h.at) }} · {{ h.name }} · {{ h.action }}<span class="muted" v-if="h.note"> · {{ h.note }}</span></div></div>
+      <section class="zb-card" v-if="v.history.length"><div class="zb-ch"><ic n="clock"></ic><h2>处理记录</h2><span class="zb-n">{{ v.history.length }}</span></div><div class="small cc-hist" v-for="(h, i) in v.history" :key="i">{{ fmtDT(h.at) }} · {{ h.name }} · {{ h.action }}<span class="muted" v-if="h.note"> · {{ h.note }}</span></div></section>
+      <div class="tiny muted ra-note" v-if="v.notice">{{ v.notice }}</div>
 
       <div class="modal-bg" v-if="picker" @click.self="picker = null"><div class="modal cc-modal"><h2>选部位已有照片</h2>
         <div class="tiny muted mb">{{ picker.note }}</div>
         <div v-if="picker.loading" class="empty">加载中</div>
         <template v-else>
           <div class="small"><b>{{ v.part }}</b> 的照片（{{ picker.photos.length }}）</div>
-          <div class="cc-pick"><div v-for="p in picker.photos" :key="p.media_id" :class="['cc-pk', picker.sel.includes(p.media_id) ? 'on' : '', p.in_record ? 'used' : '']" @click="toggle(p)">
-            <img :src="p.thumb"><div class="tiny">{{ p.taken_at ? fmtDT(p.taken_at).slice(5) : '无拍摄时间' }}</div><div class="tiny muted">{{ p.purpose_name }}<template v-if="p.in_record"> · 已在记录中</template></div></div></div>
+          <div class="cc-pick"><div v-for="p in picker.photos" :key="p.media_id" :class="['cc-pk', picker.sel.includes(p.media_id) ? 'on' : '', p.in_record ? 'used' : '']">
+            <ev-photo :src="p.thumb" :full="p.url" size="f"></ev-photo><div class="tiny">{{ p.taken_at ? fmtDT(p.taken_at).slice(5) : '无拍摄时间' }}</div><div class="tiny muted">{{ p.purpose_name }}</div>
+            <button type="button" class="btn sm cc-pk-b" :disabled="p.in_record" @click="toggle(p)">{{ p.in_record ? '已在记录中' : picker.sel.includes(p.media_id) ? '已选 · 取消' : '选取' }}</button></div></div>
           <div v-if="!picker.photos.length" class="muted small">前后 1 天暂无该部位照片。</div>
           <template v-if="picker.unassigned.length"><div class="small mt"><b>未归部位</b>（同期无地点照片，请核对后选取）</div>
-            <div class="cc-pick"><div v-for="p in picker.unassigned" :key="p.media_id" :class="['cc-pk', picker.sel.includes(p.media_id) ? 'on' : '', p.in_record ? 'used' : '']" @click="toggle(p)">
-              <img :src="p.thumb"><div class="tiny">{{ p.taken_at ? fmtDT(p.taken_at).slice(5) : '无拍摄时间' }}</div></div></div></template>
+            <div class="cc-pick"><div v-for="p in picker.unassigned" :key="p.media_id" :class="['cc-pk', picker.sel.includes(p.media_id) ? 'on' : '', p.in_record ? 'used' : '']">
+              <ev-photo :src="p.thumb" :full="p.url" size="f"></ev-photo><div class="tiny">{{ p.taken_at ? fmtDT(p.taken_at).slice(5) : '无拍摄时间' }}</div>
+              <button type="button" class="btn sm cc-pk-b" :disabled="p.in_record" @click="toggle(p)">{{ p.in_record ? '已在记录中' : picker.sel.includes(p.media_id) ? '已选 · 取消' : '选取' }}</button></div></div></template>
         </template>
         <div class="row mt" style="justify-content:flex-end"><button class="btn" @click="picker = null">取消</button>
           <button class="btn primary" :disabled="!picker.sel.length || busy" @click="attach">引用 {{ picker.sel.length }} 张</button></div></div></div>
@@ -279,17 +281,19 @@
   // ---------------------------------------------------------------------- 列表页 / 缺资料扫描 / 模板
   const ConcealPage = {
     components: { CcRecord, CcTplEditor },
-    template: `<div class="cc">
+    template: `<div class="cc ra">
       <cc-record v-if="id" :id="id" :key="id"></cc-record>
       <template v-else>
-        <page-head page="conceal"><template #actions><div class="seg"><button :class="{on: tab === 'list'}" @click="setTab('list')">验收记录</button><button :class="{on: tab === 'gaps'}" @click="setTab('gaps')">缺资料扫描</button>
-            <button :class="{on: tab === 'tpl'}" @click="setTab('tpl')">验收模板</button></div></template></page-head>
+        <page-head page="conceal"><template #meta>资料智能体归类照片、查缺项、预填记录，人确认后报验；只核对拍了没有、记了没有，不判定合格</template>
+          <template #actions><div class="seg"><button :class="{on: tab === 'list'}" @click="setTab('list')">验收记录</button><button :class="{on: tab === 'gaps'}" @click="setTab('gaps')">缺资料扫描</button>
+            <button :class="{on: tab === 'tpl'}" @click="setTab('tpl')">验收模板</button></div>
+            <button class="btn primary" v-if="tab === 'list' && list && list.can_write && !creating" @click="startNew"><ic n="plus"></ic>新建验收</button>
+            <button class="btn primary" v-if="tab === 'tpl' && tpls && tpls.can_edit" @click="editor = {isNew: true}"><ic n="plus"></ic>新增模板</button></template></page-head>
         <div v-if="err" class="banner warn">{{ err }}</div>
 
         <template v-if="tab === 'list' && list">
-          <div class="banner info">资料智能体负责归类、查缺项、预填记录，确认后报验。{{ list.notice }}</div>
-          <div class="row wrap mb" v-if="list.can_write"><button class="btn primary" @click="startNew"><ic n="plus"></ic>新建验收</button></div>
-          <div class="card mb" v-if="creating && opt"><h2>新建验收</h2>
+          <section class="zb-card mb" v-if="creating && opt"><div class="zb-ch"><ic n="plus"></ic><h2>新建验收</h2></div>
+            <div class="ra-form">
             <div class="field"><label class="f">部位</label><select class="in" v-model="nf.part" @change="nf.activity = ''"><option value="">请选择</option>
               <option v-for="p in opt.parts" :key="p.name" :value="p.name">{{ p.name }}</option><option value="__other">其他</option></select>
               <input class="in mt" v-if="nf.part === '__other' || !opt.parts.length" v-model.trim="nf.custom" maxlength="40" placeholder="部位名称，如 3#墩 / 1#涵">
@@ -298,48 +302,52 @@
               <option v-for="a in acts" :key="a.code" :value="a.code">{{ a.short_name || a.name }}（{{ a.status || '—' }}）</option></select></div>
             <div class="field"><label class="f">验收项目（模板）</label><select class="in" v-model="nf.template"><option value="">请选择</option>
               <option v-for="t in opt.templates" :key="t.key" :value="t.key">{{ t.name }}</option></select></div>
-            <div class="field"><label class="f">验收日期</label><input type="date" class="in cc-date" v-model="nf.date"></div>
+            <div class="field"><label class="f">验收日期</label><input type="date" class="in cc-date" v-model="nf.date"></div></div>
             <div class="tiny muted" v-if="opt.note">{{ opt.note }}</div>
-            <div class="row mt"><button class="btn primary" :disabled="busy || !partName || !nf.template" @click="create">创建并拍照</button><button class="btn" @click="creating = false">取消</button></div></div>
+            <div class="row mt"><button class="btn primary" :disabled="busy || !partName || !nf.template" @click="create">创建并拍照</button><button class="btn" @click="creating = false">取消</button></div></section>
           <div class="muted small mb" v-if="creating && !opt">加载中</div>
-          <empty-state v-if="list && !list.records.length" reason="还没有隐蔽验收记录。随做随拍，资料Agent 会把照片归到模板的必拍项并找出缺拍。"></empty-state>
-          <div v-for="g in groups.filter((x) => x.items.length)" :key="g.key" class="card mb"><div class="row between"><h2>{{ g.title }} <span class="tiny muted">{{ g.items.length }}</span></h2><span class="tiny muted">{{ g.hint }}</span></div>
+          <section class="zb-card" v-if="!list.records.length"><empty-state compact reason="还没有隐蔽验收记录。随做随拍，资料智能体会把照片归到模板的必拍项并找出缺拍。"></empty-state></section>
+          <section v-for="g in groups.filter((x) => x.items.length)" :key="g.key" class="zb-card mb"><div class="zb-ch"><ic :n="g.icon"></ic><h2>{{ g.title }}</h2><span class="zb-n">{{ g.items.length }}</span><span class="grow"></span><span class="tiny muted">{{ g.hint }}</span></div>
             <div class="cc-rec" v-for="r in g.items" :key="r.id" @click="go('conceal', {id: r.id})">
               <div class="grow"><b>{{ r.title }}</b><div class="tiny muted">{{ r.part }} · {{ r.template_name }} · {{ r.inspection_date }} · {{ r.created_by }} · 照片 {{ r.photos }}</div>
                 <div class="tiny" v-if="r.status === 'rejected' && r.result_note"><span class="chip red">退回</span> {{ r.result_note }}</div></div>
               <div class="cc-rec-r"><span :class="['chip', chip[r.status]]">{{ r.status_name }}</span>
                 <span class="chip red" v-if="r.missing_shots">缺拍 {{ r.missing_shots }}</span><span class="chip orange" v-if="r.pending_items">待补 {{ r.pending_items }}</span>
-                <span class="chip orange" v-if="r.forced">带缺项</span></div></div></div>
+                <span class="chip orange" v-if="r.forced">带缺项</span></div></div></section>
+          <div class="tiny muted ra-note" v-if="list.notice">{{ list.notice }}</div>
         </template>
 
         <template v-if="tab === 'gaps' && gaps">
-          <div class="banner warn">{{ gaps.note }}</div>
-          <div class="grid g4 mb" v-if="gaps.has_plan"><div class="kpi green"><div class="v">{{ gaps.summary.done }}</div><div class="l">已齐</div></div>
-            <div class="kpi orange"><div class="v">{{ gaps.summary.pending }}</div><div class="l">待补（草稿或退回）</div></div>
-            <div class="kpi red"><div class="v">{{ gaps.summary.missing }}</div><div class="l">缺失（无记录）</div></div>
-            <div class="kpi"><div class="v">{{ gaps.summary.total }}</div><div class="l">应验收工序合计</div></div></div>
-          <div class="card mb" v-if="gaps.parts.length"><h2>按部位完成度</h2><div class="scroll-x"><table class="t"><thead><tr><th>部位</th><th>已齐</th><th>待补</th><th>缺失</th><th></th></tr></thead><tbody>
-            <tr v-for="p in gaps.parts" :key="p.part"><td><b>{{ p.part }}</b></td><td>{{ p.done }}</td><td><span :class="p.pending ? 'chip orange' : ''">{{ p.pending }}</span></td>
-              <td><span :class="p.missing ? 'chip red' : ''">{{ p.missing }}</span></td>
-              <td class="nowrap"><a class="small" :href="'/api/conceal/docx?part=' + enc(p.part)" v-if="p.done"><ic n="download"></ic>导出成册</a></td></tr></tbody></table></div>
-            <div class="row wrap mt" v-if="gaps.groups.length"><span class="tiny muted">按分部：</span><span class="chip" v-for="g in gaps.groups" :key="g.group">{{ g.group }} 已齐 {{ g.done }} / 待补 {{ g.pending }} / 缺失 {{ g.missing }}</span></div></div>
-          <div class="card"><h2>疑似缺验收资料 <span class="tiny muted">{{ gaps.gaps.length }}</span></h2>
-            <div v-if="!gaps.gaps.length" class="empty">{{ gaps.has_plan ? '已开始的作业均有验收记录' : '暂无可扫描数据' }}</div>
-            <div class="scroll-x" v-else><table class="t"><thead><tr><th>作业</th><th>部位</th><th>验收项目</th><th>依据</th><th></th></tr></thead><tbody>
-              <tr v-for="g in gaps.gaps" :key="g.activity_code + g.template_key"><td><act-name :c="g.activity_code" :n="g.activity_name" :s="g.activity_short"></act-name></td><td>{{ g.part }}</td><td>{{ g.template_name }}</td>
-                <td class="small"><span :class="['chip', g.state === 'pending' ? 'orange' : 'red']">{{ g.state_name }}</span><div class="tiny muted">{{ g.basis }}</div></td>
-                <td class="nowrap"><button class="btn" v-if="g.draft_id" @click="go('conceal', {id: g.draft_id})">补资料</button>
-                  <button class="btn primary" v-else-if="canWrite" :disabled="busy" @click="fromGap(g)">拍照建档</button></td></tr></tbody></table></div></div>
+          <div class="zb-kpis ra-kpis mb" v-if="gaps.has_plan">
+            <div class="zb-kpi green"><span class="zb-kpi-ic"><ic n="check-circle"></ic></span><div class="zb-kpi-b"><span class="zb-kpi-l">已齐</span><span class="zb-kpi-v">{{ gaps.summary.done }}</span></div></div>
+            <div class="zb-kpi orange"><span class="zb-kpi-ic"><ic n="file"></ic></span><div class="zb-kpi-b"><span class="zb-kpi-l">待补</span><span class="zb-kpi-v">{{ gaps.summary.pending }}</span><span class="zb-kpi-s">草稿或被退回</span></div></div>
+            <div class="zb-kpi red"><span class="zb-kpi-ic"><ic n="alert"></ic></span><div class="zb-kpi-b"><span class="zb-kpi-l">缺失</span><span class="zb-kpi-v">{{ gaps.summary.missing }}</span><span class="zb-kpi-s">无验收记录</span></div></div>
+            <div class="zb-kpi"><span class="zb-kpi-ic"><ic n="database"></ic></span><div class="zb-kpi-b"><span class="zb-kpi-l">应验收工序合计</span><span class="zb-kpi-v">{{ gaps.summary.total }}</span></div></div></div>
+          <section class="zb-card mb"><div class="zb-ch"><ic n="alert"></ic><h2>疑似缺验收资料</h2><span class="zb-n">{{ gaps.gaps.length }}</span></div>
+            <div v-if="!gaps.gaps.length" class="zb-empty">{{ gaps.has_plan ? '已开始的作业均有验收记录' : '暂无可扫描数据' }}</div>
+            <div class="scroll-x" v-else><table class="t ra-tbl"><thead><tr><th>作业</th><th>部位</th><th>验收项目</th><th>依据</th><th></th></tr></thead><tbody>
+              <tr v-for="g in gaps.gaps" :key="g.activity_code + g.template_key"><td data-l="作业"><act-name :c="g.activity_code" :n="g.activity_name" :s="g.activity_short"></act-name></td><td data-l="部位">{{ g.part }}</td><td data-l="验收项目">{{ g.template_name }}</td>
+                <td data-l="依据" class="small"><span :class="['chip', g.state === 'pending' ? 'orange' : 'red']">{{ g.state_name }}</span><div class="tiny muted">{{ g.basis }}</div></td>
+                <td class="nowrap ra-act"><button class="btn" v-if="g.draft_id" @click="go('conceal', {id: g.draft_id})">补资料</button>
+                  <button class="btn primary" v-else-if="canWrite" :disabled="busy" @click="fromGap(g)">拍照建档</button></td></tr></tbody></table></div>
+            <div class="zb-foot tiny muted" v-if="gaps.note">{{ gaps.note }}</div></section>
+          <section class="zb-card" v-if="gaps.parts.length"><div class="zb-ch"><ic n="database"></ic><h2>按部位完成度</h2><span class="zb-n">{{ gaps.parts.length }}</span></div>
+            <div class="scroll-x"><table class="t ra-tbl"><thead><tr><th>部位</th><th>已齐</th><th>待补</th><th>缺失</th><th></th></tr></thead><tbody>
+              <tr v-for="p in gaps.parts" :key="p.part"><td data-l="部位"><b>{{ p.part }}</b></td><td data-l="已齐">{{ p.done }}</td><td data-l="待补"><span :class="p.pending ? 'chip orange' : ''">{{ p.pending }}</span></td>
+                <td data-l="缺失"><span :class="p.missing ? 'chip red' : ''">{{ p.missing }}</span></td>
+                <td class="nowrap ra-act"><a class="small" :href="'/api/conceal/docx?part=' + enc(p.part)" v-if="p.done"><ic n="download"></ic>导出成册</a></td></tr></tbody></table></div>
+            <div class="zb-foot" v-if="gaps.groups.length"><span class="tiny muted">按分部：</span><span class="chip" v-for="g in gaps.groups" :key="g.group">{{ g.group }} 已齐 {{ g.done }} / 待补 {{ g.pending }} / 缺失 {{ g.missing }}</span></div></section>
         </template>
 
         <template v-if="tab === 'tpl' && tpls">
-          <div class="banner info">{{ tpls.notice }}<template v-if="tpls.can_edit"> 可增删验收项目与必拍清单。</template></div>
-          <div class="row wrap mb" v-if="tpls.can_edit"><button class="btn primary" @click="editor = {isNew: true}"><ic n="plus"></ic>新增模板</button></div>
-          <div class="card mb" v-for="t in tpls.templates" :key="t.key"><div class="row between wrap"><h2>{{ t.name }} <span class="chip" v-if="t.group">{{ t.group }}</span><span class="chip blue" v-if="t.customized">本项目已调整</span><span class="chip" v-if="t.hidden">已隐藏</span></h2>
-            <button class="btn" v-if="tpls.can_edit" @click="editor = {tpl: t}">编辑</button></div>
+          <div class="ra-tpls">
+          <section class="zb-card" v-for="t in tpls.templates" :key="t.key"><div class="zb-ch"><ic n="file"></ic><h2>{{ t.name }}</h2><span class="chip" v-if="t.group">{{ t.group }}</span><span class="chip blue" v-if="t.customized">本项目已调整</span><span class="chip" v-if="t.hidden">已隐藏</span>
+              <span class="grow"></span><button class="btn sm" v-if="tpls.can_edit" @click="editor = {tpl: t}">编辑</button></div>
             <div class="tiny muted">匹配：{{ t.keywords.join('、') || '—' }}</div>
             <div class="small mt"><b>必拍</b>：<span v-for="s in t.shots" :key="s.key" class="cc-tag">{{ s.label }}<template v-if="!s.required">（可选）</template></span></div>
-            <div class="small mt"><b>数据项</b>（{{ tpls.measure_note }}）：<span v-for="i in t.items" :key="i.key" class="cc-tag">{{ i.label }}<template v-if="i.unit">（{{ i.unit }}）</template><template v-if="!i.required">·选填</template></span></div></div>
+            <div class="small mt"><b>数据项</b>：<span v-for="i in t.items" :key="i.key" class="cc-tag">{{ i.label }}<template v-if="i.unit">（{{ i.unit }}）</template><template v-if="!i.required">·选填</template></span></div></section>
+          <section class="zb-card" v-if="!tpls.templates.length"><div class="zb-empty">暂无验收模板</div></section></div>
+          <div class="tiny muted ra-note">{{ tpls.notice }} 数据项：{{ tpls.measure_note }}<template v-if="tpls.can_edit"> 可增删验收项目与必拍清单。</template></div>
           <cc-tpl-editor v-if="editor" :tpl="editor.tpl" :is-new="!!editor.isNew" :key="editor.tpl ? editor.tpl.key : 'new'" @close="editor = null" @saved="editor = null; load()"></cc-tpl-editor>
         </template>
         <div v-if="!err && ((tab === 'list' && !list) || (tab === 'gaps' && !gaps) || (tab === 'tpl' && !tpls))" class="empty">加载中</div>
@@ -395,10 +403,10 @@
 
   // 部位档案页底部：该部位的隐蔽验收记录（只读）
   const CcPartSection = {
-    template: `<div class="card cc-card mt" v-if="rows.length"><div class="row between wrap"><h2><ic n="file"></ic>隐蔽验收记录 <span class="tiny muted">{{ rows.length }}</span></h2>
-        <a class="small" v-if="okCount" :href="'/api/conceal/docx?part=' + enc(part)"><ic n="download"></ic>导出本部位成册</a></div>
+    template: `<section class="zb-card cc-card mt" v-if="rows.length"><div class="zb-ch"><ic n="file"></ic><h2>隐蔽验收记录</h2><span class="zb-n">{{ rows.length }}</span><span class="grow"></span>
+        <a class="zb-link" v-if="okCount" :href="'/api/conceal/docx?part=' + enc(part)"><ic n="download"></ic>导出本部位成册</a></div>
       <div class="cc-rec" v-for="r in rows" :key="r.id" @click="go('conceal', {id: r.id})"><div class="grow"><b>{{ r.template_name }}</b><div class="tiny muted">{{ r.inspection_date }} · {{ r.created_by }} · 照片 {{ r.photos }}</div></div>
-        <div class="cc-rec-r"><span :class="['chip', chip[r.status]]">{{ r.status_name }}</span><span class="chip red" v-if="r.missing_shots">缺拍 {{ r.missing_shots }}</span><span class="chip orange" v-if="r.pending_items">待补 {{ r.pending_items }}</span></div></div></div>`,
+        <div class="cc-rec-r"><span :class="['chip', chip[r.status]]">{{ r.status_name }}</span><span class="chip red" v-if="r.missing_shots">缺拍 {{ r.missing_shots }}</span><span class="chip orange" v-if="r.pending_items">待补 {{ r.pending_items }}</span></div></div></section>`,
     data: () => ({ rows: [], chip: ST_CHIP }),
     computed: { part() { return store.route.params.part || ""; }, okCount() { return this.rows.filter((r) => ["ready", "submitted", "passed"].includes(r.status)).length; } },
     async mounted() {

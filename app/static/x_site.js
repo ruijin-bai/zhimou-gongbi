@@ -24,63 +24,64 @@
   // 照片缩略图：点开大图；每张标注水印拍摄时间与定位，没有就如实写“未知/未取得”
   const XsPhotos = {
     props: ["photos", "limit"],
-    template: `<div class="xs-photos" v-if="photos && photos.length">
-      <div v-for="p in shown" :key="p.id" class="xs-ph"><img :src="p.thumb" loading="lazy" @click.stop="view(p)">
-        <div class="tiny">{{ cap(p) }}</div><div class="tiny muted">{{ geo(p.geo) }}</div></div>
-      <div class="tiny muted" v-if="photos.length > shown.length">另有 {{ photos.length - shown.length }} 张</div></div>`,
+    template: `<div class="ev-grid xs-photos" v-if="photos && photos.length">
+      <ev-photo v-for="p in shown" :key="p.id" :src="p.thumb" :full="p.url" size="f" :time="cap(p)"><br>{{ geo(p.geo) }}</ev-photo>
+      <div class="tiny muted" v-if="photos.length > shown.length">另有 {{ photos.length - shown.length }} 张，见导出文件</div></div>`,
     computed: { shown() { return this.photos.slice(0, this.limit || 12); } },
-    methods: { view(p) { store.viewer = p.url; }, cap: photoCap, geo: geoText },
+    methods: { cap: photoCap, geo: geoText },
   };
 
   // ---------------------------------------------------------------------- 部位档案
   const SitesPage = {
     components: { SiteTabs, XsPhotos },
-    template: `<div class="xs">
-      <page-head page="sites" :title="part || undefined" :purpose="part ? '' : undefined"><template #meta><a v-if="part" @click="go('sites')">← 全部部位</a></template><template #actions><site-tabs cur="sites"></site-tabs></template></page-head>
+    template: `<div class="xs ra">
+      <page-head page="sites" :title="part || undefined" :purpose="part ? '' : undefined">
+        <template #meta><template v-if="part"><a @click="go('sites')">← 全部部位</a><template v-if="d"> · 范围：{{ d.scope }} · 日志与工程量只计已确认日志</template></template>
+          <template v-else-if="list">范围：{{ list.scope }} · {{ list.note }}</template></template>
+        <template #actions><template v-if="part && d"><a v-if="canExport" class="btn" :href="'/api/sites/docx?part=' + enc(part)"><ic n="download"></ic>导出 Word</a>
+            <button v-if="d.can_write" class="btn primary" :disabled="busy" @click="summarize">{{ busy ? '生成中' : (d.summary ? '重写概况' : '生成概况') }}</button></template>
+          <site-tabs v-else cur="sites"></site-tabs></template></page-head>
       <div v-if="err" class="banner warn">{{ err }}</div>
 
       <template v-if="!part && list">
-        <div class="banner info">{{ list.note }} 当前范围：{{ list.scope }}。部位依据 P6 作业 WBS 与墩台编号识别。</div>
-        <div class="row wrap mb"><input class="in" style="max-width:260px" v-model.trim="q" placeholder="搜索部位，如 3#墩">
+        <div class="xs-bar"><input class="in xs-q" v-model.trim="q" placeholder="搜索部位，如 3#墩">
           <button v-if="list.unresolved && list.can_write" class="btn" :disabled="busy" @click="organize">{{ busy ? '归并中' : '归并未识别部位（' + list.unresolved + '）' }}</button>
-          <span v-else-if="list.unresolved" class="tiny muted">{{ list.unresolved }} 处部位未识别，已归入“未归部位”</span></div>
-        <div class="grid g3 xs-grid">
-          <div v-for="p in shownParts" :key="p.name" class="card xs-card click" @click="go('sites', {part: p.name})">
-            <div class="row between"><h3>{{ p.name }}</h3><span class="tiny muted">{{ p.last_update ? '更新 ' + p.last_update.slice(5) : '暂无记录' }}</span></div>
-            <div class="row wrap mt"><span class="chip blue"><ic n="camera"></ic>{{ p.photos }}</span>
+          <span v-else-if="list.unresolved" class="tiny muted">{{ list.unresolved }} 处部位未识别，已归入“未归部位”</span>
+          <span class="grow"></span><span class="tiny muted">共 {{ list.parts.length }} 个部位 · 部位按 P6 作业 WBS 与墩台编号识别</span></div>
+        <div class="xs-grid">
+          <section v-for="p in shownParts" :key="p.name" class="zb-card xs-card" tabindex="0" @click="go('sites', {part: p.name})" @keyup.enter="go('sites', {part: p.name})">
+            <div class="zb-ch"><ic n="pin"></ic><h2>{{ p.name }}</h2><span class="grow"></span><span class="tiny muted">{{ p.last_update ? '更新 ' + p.last_update.slice(5) : '暂无记录' }}</span></div>
+            <div class="row wrap"><span class="chip blue"><ic n="camera"></ic>照片 {{ p.photos }}</span>
               <span :class="['chip', p.hazards_open ? 'red' : (p.hazards ? 'green' : '')]"><ic n="helmet"></ic>隐患 {{ p.hazards }}<template v-if="p.hazards_open"> · 未闭环 {{ p.hazards_open }}</template></span>
               <span class="chip" v-if="p.qc_total"><ic n="search"></ic>质控 {{ p.qc_done }}/{{ p.qc_total }}</span>
               <span class="chip" v-if="p.issues"><ic n="alert"></ic>问题 {{ p.issues }}</span></div>
-            <div class="tiny muted mt">日志 {{ p.log_days }} 天<template v-if="p.activity_count"> · P6 作业 {{ p.activity_count }} 项</template></div></div>
-          <div v-if="!shownParts.length" class="empty" style="grid-column:1/-1">暂无匹配部位</div></div>
+            <div class="zb-foot tiny muted">日志 {{ p.log_days }} 天<template v-if="p.activity_count"> · P6 作业 {{ p.activity_count }} 项</template></div></section>
+          <section v-if="!shownParts.length" class="zb-card xs-none"><div class="zb-empty">{{ q ? '没有匹配“' + q + '”的部位' : '暂无部位档案。日志、照片、隐患挂接到部位后自动成档。' }}</div></section></div>
       </template>
 
       <template v-if="part && d">
-        <div class="row wrap mb">
-          <a v-if="canExport" class="btn" :href="'/api/sites/docx?part=' + enc(part)"><ic n="download"></ic>导出 Word</a>
-          <button v-if="d.can_write" class="btn ai" :disabled="busy" @click="summarize">{{ busy ? '生成中' : (d.summary ? '重写概况' : '生成概况') }}</button>
-          <span class="tiny muted">范围：{{ d.scope }}；日志与工程量仅计已确认日志</span></div>
-        <div class="grid g4 xs-kpis mb">
-          <div class="kpi"><div class="v">{{ s.photos }}</div><div class="l">照片</div></div>
-          <div :class="['kpi', s.hazards_open ? 'red' : '']"><div class="v">{{ s.hazards_open }}<span class="tiny muted"> / {{ s.hazards }}</span></div><div class="l">隐患 未闭环 / 共</div></div>
-          <div class="kpi"><div class="v">{{ s.qc_done }}<span class="tiny muted"> / {{ s.qc_total }}</span></div><div class="l">质控提醒 已完成 / 共</div></div>
-          <div class="kpi"><div class="v">{{ s.log_days }}</div><div class="l">日志天数</div></div></div>
+        <div class="zb-kpis ra-kpis mb">
+          <div class="zb-kpi"><span class="zb-kpi-ic"><ic n="camera"></ic></span><div class="zb-kpi-b"><span class="zb-kpi-l">照片</span><span class="zb-kpi-v">{{ s.photos }}</span></div></div>
+          <div :class="['zb-kpi', s.hazards_open ? 'red' : '']"><span class="zb-kpi-ic"><ic n="helmet"></ic></span><div class="zb-kpi-b"><span class="zb-kpi-l">隐患 未闭环 / 共</span><span class="zb-kpi-v">{{ s.hazards_open }}<small> / {{ s.hazards }}</small></span></div></div>
+          <div class="zb-kpi"><span class="zb-kpi-ic"><ic n="search"></ic></span><div class="zb-kpi-b"><span class="zb-kpi-l">质控提醒 已完成 / 共</span><span class="zb-kpi-v">{{ s.qc_done }}<small> / {{ s.qc_total }}</small></span></div></div>
+          <div class="zb-kpi"><span class="zb-kpi-ic"><ic n="calendar"></ic></span><div class="zb-kpi-b"><span class="zb-kpi-l">日志天数</span><span class="zb-kpi-v">{{ s.log_days }}</span><span class="zb-kpi-s">只计已确认日志</span></div></div></div>
 
-        <div class="card mb" v-if="d.can_write || d.summary"><div class="row between"><h2><ic n="database"></ic>部位概况</h2>
-          <span class="chip blue" v-if="d.summary">{{ d.summary.source === 'ai' ? '智能体起草' : '规则生成' }} · {{ fmtDT(d.summary.at) }}</span></div>
-          <div v-if="d.summary" class="pre">{{ d.summary.text }}</div><div v-else class="muted small">暂无概况，数字仅取自下方统计。</div>
-          <div class="tiny muted mt" v-if="d.summary && d.summary.stale">档案已更新，概况可能过期。</div>
-          <div class="tiny muted mt">概况数字须出自统计，未通过校验时改用规则文字。</div></div>
+        <section class="zb-card mb" v-if="d.can_write || d.summary"><div class="zb-ch"><ic n="database"></ic><h2>部位概况</h2><span class="grow"></span>
+          <span :class="['zb-src', d.summary.source === 'ai' ? 'ai' : '']" v-if="d.summary">{{ d.summary.source === 'ai' ? 'AI 按统计起草' : '系统按统计生成' }} · {{ fmtDT(d.summary.at) }}</span></div>
+          <div v-if="d.summary" class="pre">{{ d.summary.text }}</div><div v-else class="zb-empty">暂无概况，可点页头“生成概况”；数字仅取自下方统计。</div>
+          <div class="tiny muted mt" v-if="d.summary && d.summary.stale"><span class="chip orange">可能过期</span> 档案已更新，概况未重写。</div>
+          <div class="zb-foot tiny muted">概况数字须出自统计，未通过校验时改用规则文字。</div></section>
 
-        <div class="card mb" v-if="s.activities.length"><h2>作业与工程量</h2><div class="scroll-x"><table class="t"><thead><tr><th>P6 作业</th><th>计划</th><th>日志工程量合计</th><th>日志累计%</th></tr></thead>
-          <tbody><tr v-for="a in s.activities" :key="a.code"><td><act-name :c="a.code" :n="a.name" :s="a.short_name"></act-name> <span class="chip red" v-if="a.critical">关键</span></td>
-            <td class="nowrap small">{{ a.plan_start || '—' }} ~ {{ a.plan_finish || '—' }}</td><td>{{ qty(a.qty) }}</td>
-            <td>{{ a.log_pct == null ? '—' : fmtN(a.log_pct) + '%（' + a.log_pct_date.slice(5) + '）' }}</td></tr></tbody></table></div></div>
+        <section class="zb-card mb" v-if="s.activities.length"><div class="zb-ch"><ic n="layers"></ic><h2>作业与工程量</h2><span class="zb-n">{{ s.activities.length }}</span><span class="grow"></span><span class="zb-src">日志工程量 · 已确认日志</span></div>
+          <div class="scroll-x"><table class="t ra-tbl"><thead><tr><th>P6 作业</th><th>计划</th><th>日志工程量合计</th><th>日志累计%</th></tr></thead>
+          <tbody><tr v-for="a in s.activities" :key="a.code"><td data-l="P6 作业"><act-name :c="a.code" :n="a.name" :s="a.short_name"></act-name> <span class="chip red" v-if="a.critical">关键</span></td>
+            <td data-l="计划" class="nowrap small">{{ a.plan_start || '—' }} ~ {{ a.plan_finish || '—' }}</td><td data-l="日志工程量">{{ qty(a.qty) }}</td>
+            <td data-l="日志累计%">{{ a.log_pct == null ? '—' : fmtN(a.log_pct) + '%（' + a.log_pct_date.slice(5) + '）' }}</td></tr></tbody></table></div></section>
 
-        <div class="card"><div class="row between wrap mb"><h2>时间线</h2>
+        <section class="zb-card"><div class="zb-ch"><ic n="clock"></ic><h2>时间线</h2><span class="grow"></span>
           <div class="seg xs-seg"><button :class="{on: !type}" @click="setType('')">全部</button>
             <template v-for="(n, k) in d.types" :key="k"><button v-if="d.type_counts[k]" :class="{on: type === k}" @click="setType(k)"><ic :n="icon[k]"></ic>{{ n }} {{ d.type_counts[k] }}</button></template></div></div>
-          <div v-if="!d.items.length" class="empty">暂无记录</div>
+          <div v-if="!d.items.length" class="zb-empty">{{ type ? '该类型暂无记录' : '该部位暂无记录' }}</div>
           <template v-for="g in groups" :key="g.date"><div class="xs-day">{{ g.date }}</div>
             <div v-for="(it, i) in g.items" :key="g.date + i" :class="['xs-item', 't-' + it.type]">
               <div class="xs-ico"><ic :n="icon[it.type]"></ic></div>
@@ -103,7 +104,7 @@
                 <template v-else-if="it.type === 'note'"><div class="small pre">{{ it.text }}</div><xs-photos :photos="it.photos"></xs-photos></template>
                 <template v-else><xs-photos :photos="it.photos"></xs-photos><div class="tiny muted" v-if="it.time_src === 'uploaded'">无拍摄时间，按上传时间排序</div></template>
               </div></div></template>
-          <div class="tiny muted" v-if="d.truncated">仅显示最近 400 条，完整记录见导出文件。</div></div>
+          <div class="tiny muted" v-if="d.truncated">仅显示最近 400 条，完整记录见导出文件。</div></section>
       </template>
       <div v-if="!list && !d && !err" class="empty">加载中</div></div>`,
     data: () => ({ list: null, d: null, err: "", q: "", type: "", busy: false, icon: TYPE_ICON, lv: LV, lvChip: LV_CHIP, fstatus: FSTATUS }),
@@ -151,11 +152,11 @@
       <div v-if="nar && nar.statement" class="xs-state"><b>事件说明</b><div class="pre">{{ nar.statement }}</div></div>
       <div class="xs-sec"><b>受影响作业与工期</b>
         <div class="small" v-if="!e.impact.activities.length">受影响作业：<span class="chip orange">待补</span> 日志问题未关联 P6 作业</div>
-        <div class="scroll-x" v-else><table class="t"><thead><tr><th>作业</th><th>P6 计划</th><th>总浮时</th><th>关键</th><th>事件日工程量</th><th>估算损失</th></tr></thead><tbody>
-          <tr v-for="a in e.impact.activities" :key="a.code"><td><act-name :c="a.code" :n="a.name" :s="a.short_name"></act-name></td><td class="nowrap small">{{ a.plan_start || '—' }}~{{ a.plan_finish || '—' }}</td>
-            <td>{{ a.float_d == null ? '未知' : fmtN(a.float_d) + ' 天' }}</td><td>{{ a.critical ? '是' : (a.critical === false ? '否' : '未知') }}</td>
-            <td class="small">{{ a.event_qty.length ? a.event_qty.map(q => q.date.slice(5) + ' ' + fmtN(q.qty, 2) + a.unit).join('、') : '无记录' }}</td>
-            <td><b v-if="a.loss_days != null">{{ fmtN(a.loss_days) }} 天</b><span v-else class="chip orange">待补</span></td></tr></tbody></table></div>
+        <div class="scroll-x" v-else><table class="t ra-tbl"><thead><tr><th>作业</th><th>P6 计划</th><th>总浮时</th><th>关键</th><th>事件日工程量</th><th>估算损失</th></tr></thead><tbody>
+          <tr v-for="a in e.impact.activities" :key="a.code"><td data-l="作业"><act-name :c="a.code" :n="a.name" :s="a.short_name"></act-name></td><td data-l="P6 计划" class="nowrap small">{{ a.plan_start || '—' }}~{{ a.plan_finish || '—' }}</td>
+            <td data-l="总浮时">{{ a.float_d == null ? '未知' : fmtN(a.float_d) + ' 天' }}</td><td data-l="关键">{{ a.critical ? '是' : (a.critical === false ? '否' : '未知') }}</td>
+            <td data-l="事件日工程量" class="small">{{ a.event_qty.length ? a.event_qty.map(q => q.date.slice(5) + ' ' + fmtN(q.qty, 2) + a.unit).join('、') : '无记录' }}</td>
+            <td data-l="估算损失"><b v-if="a.loss_days != null">{{ fmtN(a.loss_days) }} 天</b><span v-else class="chip orange">待补</span></td></tr></tbody></table></div>
         <div class="small mt">受影响工期合计：<b v-if="e.impact.est_loss_days != null">{{ fmtN(e.impact.est_loss_days) }} 天（估算，待核实）</b><span v-else class="chip orange">待补</span>
           <span v-if="e.impact.halt_dates.length"> · 日志含停工字样：{{ e.impact.halt_dates.join('、') }}</span></div>
         <div class="tiny muted">{{ e.impact.basis }}。</div></div>
@@ -164,10 +165,10 @@
         <div v-for="l in e.logs" :key="l.id" class="xs-log"><div class="tiny muted">L{{ l.id }} · {{ l.date }} · {{ l.author }} · 天气：{{ l.weather || '日志未记录' }}<span v-if="!l.confirmed" class="chip orange">未周确认</span></div>
           <div class="small pre">{{ l.voice_text || l.summary || '（无口述原文）' }}</div>
           <div class="small" v-for="(i, j) in l.issues" :key="j">• {{ i.type }}/{{ i.severity }}：{{ i.desc }}<span class="muted"> · 措施：{{ i.measure || '未填' }}</span></div></div></div>
-      <div class="xs-sec"><b>当日人机投入（费用依据）</b><div class="scroll-x"><table class="t"><thead><tr><th>日期</th><th>人员</th><th>机械</th></tr></thead><tbody>
-        <tr v-for="x in e.labor_machinery" :key="x.log_id"><td class="nowrap">{{ x.date }}</td>
-          <td class="small">{{ x.labor.length ? x.labor.map(p => p.trade + (p.count != null ? ' ' + fmtN(p.count) + '人' : '')).join('、') : '未记录' }}</td>
-          <td class="small">{{ x.machinery.length ? x.machinery.map(p => p.name + (p.count != null ? ' ' + fmtN(p.count) + '台' : '') + '（' + p.status + '）').join('、') : '未记录' }}</td></tr></tbody></table></div></div>
+      <div class="xs-sec"><b>当日人机投入（费用依据）</b><div class="scroll-x"><table class="t ra-tbl"><thead><tr><th>日期</th><th>人员</th><th>机械</th></tr></thead><tbody>
+        <tr v-for="x in e.labor_machinery" :key="x.log_id"><td data-l="日期" class="nowrap">{{ x.date }}</td>
+          <td data-l="人员" class="small">{{ x.labor.length ? x.labor.map(p => p.trade + (p.count != null ? ' ' + fmtN(p.count) + '人' : '')).join('、') : '未记录' }}</td>
+          <td data-l="机械" class="small">{{ x.machinery.length ? x.machinery.map(p => p.name + (p.count != null ? ' ' + fmtN(p.count) + '台' : '') + '（' + p.status + '）').join('、') : '未记录' }}</td></tr></tbody></table></div></div>
       <div class="xs-sec"><b>相关照片</b> <span class="tiny muted">水印拍摄时间与定位取自照片入库记录</span>
         <xs-photos v-if="e.photos.length" :photos="e.photos"></xs-photos><div v-else class="small"><span class="chip orange">待补</span> 事件日无挂接照片</div></div>
       <div class="xs-sec" v-if="e.findings.length"><b>相关指令 / 整改</b><div class="small" v-for="f in e.findings" :key="f.id">• F{{ f.id }} {{ f.title }}（{{ fstatus[f.status] }}，{{ f.created }}）</div></div>
@@ -180,50 +181,53 @@
   // ---------------------------------------------------------------------- 索赔证据包
   const ClaimsPage = {
     components: { SiteTabs, ClaimEvidence },
-    template: `<div class="xs">
-      <page-head page="claims" :title="pack ? pack.title : undefined" :purpose="id ? '' : undefined"><template #meta><a v-if="id" @click="go('claims')">← 全部证据包</a></template><template #actions><site-tabs cur="claims"></site-tabs></template></page-head>
+    template: `<div class="xs ra">
+      <page-head page="claims" :title="pack ? pack.title : undefined" :purpose="id ? '' : undefined">
+        <template #meta><template v-if="id"><a @click="go('claims')">← 全部证据包</a> · </template>{{ notice }}</template>
+        <template #actions><a v-if="pack && writer" class="btn primary" :href="'/api/claims/packs/' + pack.id + '/docx'"><ic n="download"></ic>导出 Word</a><site-tabs v-if="!id" cur="claims"></site-tabs></template></page-head>
       <div v-if="err" class="banner warn">{{ err }}</div>
-      <div class="banner warn">{{ notice }}。事件取自施工日志中的停工、缺料、设备故障、天气、变更/指令类问题；天气仅用日志记录。</div>
-      <div class="banner info" v-if="!id && nt.note">通知时效：知悉日起 {{ nt.days }} 天内向监理发出索赔意向通知（{{ nt.clause }}，项目规则可由系统管理员调整）。剩 7 天提醒工程主管，剩 3 天升级到项目经理；{{ nt.note }}</div>
 
       <template v-if="pack">
-        <div class="row wrap mb"><a v-if="writer" class="btn primary" :href="'/api/claims/packs/' + pack.id + '/docx'"><ic n="download"></ic>导出 Word</a>
-          <span class="tiny muted">{{ pack.created_by }} 生成于 {{ fmtDT(pack.created_at) }} · 说明：{{ pack.narrative.source === 'ai' ? '智能体整理' : '规则整理' }}</span></div>
+        <div class="tiny muted mb">{{ pack.created_by }} 生成于 {{ fmtDT(pack.created_at) }} · <span :class="['zb-src', pack.narrative.source === 'ai' ? 'ai' : '']">说明：{{ pack.narrative.source === 'ai' ? 'AI 整理' : '系统按规则整理' }}</span></div>
         <div class="banner info" v-if="pack.narrative.note">{{ pack.narrative.note }}</div>
-        <div class="card mb"><h2>总说明</h2><div class="pre">{{ pack.narrative.overview }}</div></div>
-        <div class="card mb" v-for="(e, i) in pack.events" :key="e.key"><h2>事件{{ i + 1 }}：{{ e.cat_name }} <span class="tiny muted">{{ e.company }} · {{ e.date_from }} ~ {{ e.date_to }}</span></h2>
-          <claim-evidence :e="e" :nar="pack.narrative.events[i]"></claim-evidence></div>
+        <section class="zb-card mb"><div class="zb-ch"><ic n="file"></ic><h2>总说明</h2></div><div class="pre">{{ pack.narrative.overview }}</div></section>
+        <section class="zb-card mb" v-for="(e, i) in pack.events" :key="e.key"><div class="zb-ch"><ic n="flag"></ic><h2>事件{{ i + 1 }}：{{ e.cat_name }}</h2><span class="tiny muted">{{ e.company }} · {{ e.date_from }} ~ {{ e.date_to }}</span></div>
+          <claim-evidence :e="e" :nar="pack.narrative.events[i]"></claim-evidence></section>
       </template>
 
       <template v-else-if="!id">
-        <div class="card mb"><div class="row between wrap"><h2>可汇集的事件</h2>
-          <div class="row wrap"><label class="small">从 <input type="date" class="in xs-date" v-model="from" @change="load"></label>
+        <section class="zb-card mb"><div class="zb-ch"><ic n="flag"></ic><h2>可汇集的事件</h2><span class="zb-n">{{ shown.length }}</span><span class="grow"></span>
+          <div class="row wrap xs-filter"><label class="small">从 <input type="date" class="in xs-date" v-model="from" @change="load"></label>
             <label class="small">到 <input type="date" class="in xs-date" v-model="to" @change="load"></label>
             <select class="in xs-sel" v-model="cat"><option value="">全部类别</option><option v-for="(n, k) in cats" :key="k" :value="k">{{ n }}</option></select></div></div>
-          <div class="scroll-x"><table class="t"><thead><tr><th v-if="writer"></th><th>类别</th><th>单位</th><th>时间</th><th>问题记录</th><th>受影响作业</th><th>通知时效</th><th></th></tr></thead><tbody>
+          <div class="tiny muted mb">事件取自施工日志中的停工、缺料、设备故障、天气、变更/指令类问题；天气仅用日志记录。
+            <template v-if="nt.note">通知时效：知悉日起 {{ nt.days }} 天内向监理发出索赔意向通知（{{ nt.clause }}，项目规则可由系统管理员调整），剩 7 天提醒工程主管，剩 3 天升级到项目经理；{{ nt.note }}</template></div>
+          <div class="scroll-x"><table class="t ra-tbl xs-ev-tbl"><thead><tr><th v-if="writer"></th><th>类别</th><th>单位</th><th>时间</th><th>问题记录</th><th>受影响作业</th><th>通知时效</th><th></th></tr></thead><tbody>
             <template v-for="e in shown" :key="e.key">
-              <tr class="click" @click="toggle(e)"><td v-if="writer" @click.stop><input type="checkbox" :checked="sel.includes(e.key)" @change="pick(e.key)"></td>
-                <td><span class="chip blue">{{ e.cat_name }}</span><span class="chip red" v-if="e.halt">含停工</span></td><td class="small">{{ e.company }}</td>
-                <td class="nowrap small">{{ e.date_from }}<template v-if="e.date_to !== e.date_from"> ~ {{ e.date_to.slice(5) }}</template><div class="tiny muted">记录 {{ e.log_days }} 天</div></td>
-                <td class="small">{{ e.descs[0] }}<div class="tiny muted" v-if="e.n_issues > 1">等 {{ e.n_issues }} 条</div></td>
-                <td class="small">{{ e.activities.length ? e.activities.map(a => a.short_name || a.code).join('、') : '待补' }}</td>
-                <td class="nowrap"><template v-if="ns(e)"><span :class="['chip', ns(e).tone]">{{ ns(e).label }}</span><div class="tiny muted">期限 {{ ns(e).deadline }}</div></template></td>
-                <td class="tiny"><span class="chip orange" v-if="e.unconfirmed">含未周确认日志</span> {{ open === e.key ? '收起' : '查看证据' }}
+              <tr class="click" @click="toggle(e)"><td v-if="writer" data-l="选入" @click.stop><input type="checkbox" class="xs-ck" :checked="sel.includes(e.key)" @change="pick(e.key)"></td>
+                <td data-l="类别"><span class="chip blue">{{ e.cat_name }}</span><span class="chip red" v-if="e.halt">含停工</span></td><td data-l="单位" class="small">{{ e.company }}</td>
+                <td data-l="时间" class="nowrap small">{{ e.date_from }}<template v-if="e.date_to !== e.date_from"> ~ {{ e.date_to.slice(5) }}</template><div class="tiny muted">记录 {{ e.log_days }} 天</div></td>
+                <td data-l="问题记录" class="small">{{ e.descs[0] }}<div class="tiny muted" v-if="e.n_issues > 1">等 {{ e.n_issues }} 条</div></td>
+                <td data-l="受影响作业" class="small">{{ e.activities.length ? e.activities.map(a => a.short_name || a.code).join('、') : '待补' }}</td>
+                <td data-l="通知时效" class="nowrap"><template v-if="ns(e)"><span :class="['chip', ns(e).tone]">{{ ns(e).label }}</span><div class="tiny muted">期限 {{ ns(e).deadline }}</div></template></td>
+                <td class="tiny ra-act"><span class="chip orange" v-if="e.unconfirmed">含未周确认日志</span> {{ open === e.key ? '收起' : '查看证据' }}
                   <div v-if="writer && ns(e) && ns(e).status === 'pending'"><a class="nc-draft" @click.stop="draft(e)">{{ ns(e).letter ? '查看通知函' : '起草通知函' }}</a></div></td></tr>
-              <tr v-if="open === e.key"><td :colspan="writer ? 8 : 7" class="xs-expand">
+              <tr v-if="open === e.key" class="xs-exrow"><td :colspan="writer ? 8 : 7" class="xs-expand">
                 <div class="nc-box" v-if="ns(e)"><b>通知时效</b><span>知悉日 {{ ns(e).aware_date }}<template v-if="!ns(e).aware_default">（已人工修改）</template> · 期限 {{ ns(e).deadline }} · {{ ns(e).status_name }}<template v-if="ns(e).reason">：{{ ns(e).reason }}</template></span>
                   <template v-if="writer"><a v-if="ns(e).status === 'pending'" @click="decide(e, 'sent')">登记已发出</a><a v-if="ns(e).status === 'pending'" @click="decide(e, 'waived')">不发（填原因）</a>
                     <a v-if="ns(e).status !== 'pending'" @click="decide(e, 'pending')">撤回决定</a><a @click="aware(e)">改知悉日</a></template>
                   <small>系统不对外发送通知函，发出由人完成，这里只登记。</small></div>
                 <div v-if="!ev[e.key]" class="muted small">加载中</div><claim-evidence v-else :e="ev[e.key]"></claim-evidence></td></tr></template>
-            <tr v-if="!shown.length"><td :colspan="writer ? 8 : 7" class="empty">所选时段暂无索赔相关事件</td></tr></tbody></table></div>
-          <div class="row wrap mt" v-if="writer"><input class="in" style="max-width:280px" v-model.trim="title" maxlength="60" placeholder="证据包名称（选填）">
-            <button class="btn ai" :disabled="!sel.length || busy" @click="make">{{ busy ? '整理中' : '生成证据包（' + sel.length + '）' }}</button>
+            <tr v-if="!shown.length" class="xs-exrow"><td :colspan="writer ? 8 : 7" class="zb-empty">所选时段暂无索赔相关事件</td></tr></tbody></table></div>
+          <div class="zb-foot xs-make" v-if="writer"><input class="in xs-title" v-model.trim="title" maxlength="60" placeholder="证据包名称（选填）">
+            <button class="btn primary" :disabled="!sel.length || busy" @click="make">{{ busy ? '整理中' : '生成证据包（' + sel.length + '）' }}</button>
             <span class="tiny muted">每份最多 8 个事件；生成与导出均记入审计。</span></div>
-          <div class="tiny muted mt" v-else>当前角色只读；生成与导出需项目经理、工程主管或安全主管权限。</div></div>
-        <div class="card"><h2>已生成的证据包</h2><div class="scroll-x"><table class="t"><thead><tr><th>名称</th><th>事件数</th><th>生成人</th><th>生成时间</th><th>已导出</th></tr></thead><tbody>
-          <tr v-for="p in packs" :key="p.id" class="click" @click="go('claims', {id: p.id})"><td>{{ p.title }}</td><td>{{ p.n_events }}</td><td>{{ p.created_by }}</td><td class="small muted">{{ fmtDT(p.created_at) }}</td><td class="small">{{ p.exported_at ? fmtDT(p.exported_at) : '—' }}</td></tr>
-          <tr v-if="!packs.length"><td colspan="5" class="empty">暂无证据包</td></tr></tbody></table></div></div>
+          <div class="zb-foot tiny muted" v-else>当前角色只读；生成与导出需项目经理、工程主管或安全主管权限。</div></section>
+        <section class="zb-card"><div class="zb-ch"><ic n="file"></ic><h2>已生成的证据包</h2><span class="zb-n">{{ packs.length }}</span></div>
+          <div v-if="!packs.length" class="zb-empty">暂无证据包。在上方勾选事件后生成。</div>
+          <div class="scroll-x" v-else><table class="t ra-tbl"><thead><tr><th>名称</th><th>事件数</th><th>生成人</th><th>生成时间</th><th>已导出</th></tr></thead><tbody>
+          <tr v-for="p in packs" :key="p.id" class="click" @click="go('claims', {id: p.id})"><td data-l="名称"><b>{{ p.title }}</b></td><td data-l="事件数">{{ p.n_events }}</td><td data-l="生成人">{{ p.created_by }}</td><td data-l="生成时间" class="small muted">{{ fmtDT(p.created_at) }}</td><td data-l="已导出" class="small">{{ p.exported_at ? fmtDT(p.exported_at) : '—' }}</td></tr>
+          </tbody></table></div></section>
       </template>
       <div v-else-if="!err" class="empty">加载中</div></div>`,
     data: () => ({ nt: { notices: {} }, events: [], cats: {}, packs: [], pack: null, notice: "AI整理，待商务/项目经理核实后使用", err: "", from: "", to: "", cat: "", sel: [], open: "", ev: {}, title: "", busy: false, writer: false }),
