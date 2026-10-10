@@ -72,7 +72,7 @@ def can_ask(user: dict, agent: str | None) -> bool:
     sc = SCOPES.get(agent)
     if not sc:
         return False
-    if R.hides_output(user["role"]) and agent not in R.PM_AGENTS:
+    if user["role"] in R.PM_SCOPE and agent not in R.PM_AGENTS:
         return False
     if agent == "dispatch":
         from . import cmd as cmd_svc
@@ -222,9 +222,9 @@ def _report_facts(conn, pid: int, role: str = "") -> list[str]:
     out = []
     for r in all_(conn, "SELECT id, kind, period_start, period_end, facts_json, narrative_json FROM reports WHERE project_id=? ORDER BY id DESC LIMIT 6", (pid,)):
         nar = loads(r["narrative_json"], {})
-        if R.hides_output(role):  # 项目经理口径：与报表详情同一裁剪（不含产值节，其他节里的产值句也去掉）
+        if role in R.PM_SCOPE:  # 项目经理口径：问答不推产值（报表产值节对项目经理只读可看，问答引用时仍剔除产值节与其他节里的产值句）
             facts = loads(r["facts_json"], {}) or {}
-            _f, _t, nar, _c = report_svc.pm_scope(facts, facts.get("template") or report_agent.default_template(r["kind"]), nar, [])
+            _f, _t, nar, _c = report_svc.pm_scope(facts, facts.get("template") or report_agent.default_template(r["kind"]), nar, [], drop_output=True)
         out.append(f"[R{r['id']}] {'周报' if r['kind'] == 'week' else '月报'} {r['period_start']}~{r['period_end']}：{str(nar)[:500]}")
     from .gongbi_more import lessons   # 已确认的月度复盘经验条目，提问时可引用
     return out + lessons(conn, pid)
@@ -242,7 +242,7 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
     question = question.strip()
     if not question or len(question) > 300:
         raise ValueError("问题不能为空且不超过300字")
-    if agent and R.hides_output(user["role"]) and agent not in R.PM_AGENTS:
+    if agent and user["role"] in R.PM_SCOPE and agent not in R.PM_AGENTS:
         # 项目经理只关注进度、质量、安全：日志整理、日志预审、产值 Agent 的问答不开放（前端不列，接口同样拒绝）
         raise PermissionError("该智能体不在项目经理的查看范围")
     if agent in SCOPES and not can_ask(user, agent):

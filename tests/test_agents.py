@@ -109,7 +109,8 @@ def test_output_agent_flow(env):
     ws.append(["B02", "路基土方开挖", "m3", 6.5, 10000])
     buf = io.BytesIO()
     wb.save(buf)
-    assert pm.get("/api/output/overview").status_code == 403   # 项目经理不看产值；产值由工程主管/管理员操作
+    assert pm.get("/api/output/overview").status_code == 200   # 项目经理只读产值（RJ 10-10）；导入等操作由工程主管/管理员
+    assert pm.post("/api/output/boq", files={"file": ("boq.xlsx", buf.getvalue())}).status_code == 403
     adm = login("admin")
     assert adm.post("/api/output/boq", files={"file": ("boq.xlsx", buf.getvalue())}).json()["items"] == 2
     s = adm.post("/api/output/map/suggest").json()

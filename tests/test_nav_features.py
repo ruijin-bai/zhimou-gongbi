@@ -176,7 +176,7 @@ EXPECT = {
                 "conceal", "tickets", "sites", "agents", "metrics", "chase", "notices"],
     "safety_sup": ["sdash", "circle", "safety", "qrcodes", "rpt", "reports", "letters", "notices"],   # reports＝文书（安全类工作联系单、致分包函，10-08）
     # 项目经理只看进度、质量、安全：产值、应用成效、P6 计划、开工条件、验收、材料、档案、催办、致分包文书列表都不给（见 test_pm_scope.py）
-    "manager": ["work", "alerts", "progress", "circle", "safety", "quality", "rpt", "reports", "meetings", "agents", "notices"],
+    "manager": ["work", "alerts", "progress", "output", "circle", "safety", "quality", "rpt", "reports", "meetings", "agents", "notices"],
     "leader": ["cockpit", "alerts", "progress", "output", "rpt", "reports", "notices"],
     "admin": ["sysh", "aimgr", "audit", "agents", "metrics", "users", "settings", "notices"],
 }
@@ -287,7 +287,8 @@ def test_nav_order_after_rj_1009(nav):
 def test_nav_pm_has_no_log_review_or_fill_entry(nav):
     pm = nav["roles"]["manager"]
     routes = {p.split("?")[0] for x in pm["top"] + pm["bottom"] for p in x["pages"]}
-    assert not {"logs", "week", "capture", "manual", "tasks", "output"} & routes          # 项目经理导航里没有日志审核/填报入口，也没有产值
+    assert not {"logs", "week", "capture", "manual", "tasks"} & routes          # 项目经理导航里没有日志审核/填报入口
+    assert "output" in routes                                                     # 产值只读（RJ 10-10）
     assert all("日志" not in x["sub"] and "填报" not in x["sub"] for x in pm["top"])
     eng = nav["roles"]["eng_sup"]
     assert "rpt" in {p for x in eng["top"] for p in x["pages"]}                 # 日志（日报）在工程主管的“工笔文书 · 报表”里

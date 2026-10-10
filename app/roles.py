@@ -25,9 +25,10 @@ ORG_NAME = {"sub": "分包单位", "harbour": "港湾", "system": "系统"}
 ROLE_ORDER = ["admin", "manager", "eng_sup", "safety_sup", "leader", "sub_safety", "tech"]
 
 # 项目经理只看进度、质量、安全（AGENTS.md）。以下口径都按这一组岗位剔除，后端剔除字段/拒绝接口，前端无字段不显示：
-# - 日志/周确认的按时率、应报份数等填报率数字；
-# - 产值：产值页与产值接口、报表里的“产值完成情况”节和进度表的“分包自报/港湾核定”列；
+# - 日志/周确认的按时率、应报份数等填报率数字；工程量“分包自报/港湾核定”拆分（属日志审核数据）；
 # - 应用成效（记录耗时、日志预审、手工对照、AI 调用）；智能应用页只列 PM_AGENTS 范围内的 Agent。
+# 产值（RJ 10-10）：项目经理只读——可看产值页、报表产值节与周报十项指标；不导入、不确认映射、不维护计划（不在 output_ops），
+# 报表产值节原文不改；简报、待办、催办、问答仍不向项目经理推产值（brief/todo/nudge/qa 各自的守卫不变）。
 PM_SCOPE = frozenset({"manager"})
 NO_FILL_RATE = PM_SCOPE
 # 项目经理关注范围内的 Agent：首页“智能体今日处理”、智能应用页共用
@@ -46,7 +47,7 @@ CAPS: dict[str, frozenset[str]] = {k: frozenset(v) for k, v in {
     "site_safety": _HARBOUR_OPS | {"safety_sup"},
     # 质量与数据：生成质控提醒、闭环/忽略质量与数据审核事项
     "site_quality": _HARBOUR_OPS | {"eng_sup"},
-    # 产值：清单/周产值导入、AI 匹配、确认/否决映射、产值分析。项目经理不看产值，不在此列
+    # 产值：清单/周产值导入、AI 匹配、确认/否决映射、计划参数、产值分析。项目经理只读产值，不在此列
     "output_ops": {"admin", "eng_sup"},
     # 分包日志/周确认审核（含批量通过）：项目经理不审核日志（AGENTS.md），周报的审核发布走 report_publish，不受影响
     "log_review": {"admin", "eng_sup"},
@@ -73,8 +74,13 @@ def hides_fill_rate(role: str) -> bool:
     return role in NO_FILL_RATE
 
 
-def hides_output(role: str) -> bool:
-    """产值相关（产值页、报表产值节、自报/核定拆分）对该岗位不显示。"""
+def output_readonly(role: str) -> bool:
+    """产值只读：能看产值页与报表产值节，不能改报表产值节原文（写接口另由 output_ops 拒绝）。"""
+    return role in PM_SCOPE and not can(role, "output_ops")
+
+
+def hides_review_split(role: str) -> bool:
+    """工程量的“分包自报/港湾核定”拆分（日志审核状态）对该岗位不显示。"""
     return role in PM_SCOPE
 
 

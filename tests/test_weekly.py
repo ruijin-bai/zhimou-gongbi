@@ -104,7 +104,7 @@ def test_tech_home_and_risk_from_auto_log(env):
     alerts = pm.get("/api/alerts?status=").json()
     assert any(a["activity_code"] == "A1010" and a["detail"].get("risk_signals") for a in alerts)
     assert pm.get("/api/queue").status_code == 404   # 旧待办队列接口已下线
-    assert not {"weeks", "logs", "output"} & set(pm.get("/api/cockpit").json()["kpis"])  # 项目经理口径：KPI 不含日志/周确认填报与产值
+    assert not {"weeks", "logs"} & set(pm.get("/api/cockpit").json()["kpis"])  # 项目经理口径：KPI 不含日志/周确认填报（产值只读可看）
     from app.services import brief
     conn = dbmod.connect()
     try:

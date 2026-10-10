@@ -24,7 +24,7 @@ def test_demo_account_switches_roles(env, monkeypatch):
     pm = login("pm")
     me = _me(pm)
     assert me["demo"]["as"] == "manager" and [r["key"] for r in me["demo"]["roles"]] == ["manager", "eng_sup", "safety_sup"]
-    assert pm.get("/api/output/overview").status_code == 403   # 项目经理视角：产值照常拒绝
+    assert pm.put("/api/output/plan", json={"contract_amount": 1}).status_code == 403   # 项目经理视角：产值只读，写操作照常拒绝
     assert pm.post("/api/demo/as", json={"role": "eng_sup"}).json() == {"as": "eng_sup"}
     me = _me(pm)
     assert me["user"]["role"] == "eng_sup" and me["home"] == "eng" and me["demo"]["as"] == "eng_sup"

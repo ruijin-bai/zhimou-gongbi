@@ -1,4 +1,4 @@
-"""项目经理口径：只关注进度、质量、安全，不审核日志。简报、催办链不得把日志填报、产值带给项目经理（离线 mock 模型）。"""
+"""项目经理口径：只关注进度、质量、安全，不审核日志。简报、催办链不得把日志填报、产值带给项目经理；产值页与报表产值节只读（RJ 10-10，离线 mock 模型）。"""
 from contextlib import closing
 
 from test_facts import _add_alert, _bad_call, _gen, _setup_site
@@ -119,7 +119,7 @@ def test_front_end_hides_when_fields_absent():
     assert "v-if=\"f.logs.expected !== undefined\"" in js
 
 
-# ----------------------------------------------------------------------------- B1 周报：项目经理看的视图不含产值节与自报/核定列
+# ----------------------------------------------------------------------------- B1 周报：项目经理只读产值节，不含自报/核定拆分
 
 def _docx_text(content: bytes) -> str:
     import io
@@ -131,58 +131,82 @@ def _docx_text(content: bytes) -> str:
     return "\n".join(parts)
 
 
-def test_report_view_for_project_manager_drops_output_and_split_columns(env):
+def test_report_view_for_project_manager_reads_output_without_split_columns(env):
+    """RJ 10-10：项目经理只读产值——报表产值节照常显示；工程量的自报/核定拆分（日志审核数据）仍不给；产值节原文不能改。"""
     from conftest import login
     _eng_sup(env)
     pm, rep = _submitted_report(env)
     for v in (rep, pm.get(f"/api/reports/{rep['id']}").json()):
-        assert "output" not in [s["key"] for s in v["template"]["sections"]]
-        assert "output" not in v["tables"] and "output" not in v["narrative"] and "output" not in v["facts"]
-        assert not any(x["field"] == "output" for x in v["number_check"])
+        assert "output" in [s["key"] for s in v["template"]["sections"]] and "output" in v["facts"]
         assert not any(k in q for p in v["facts"]["progress"] for q in p["qty"] for k in ("self", "approved"))
         assert not any(k in p for p in v["facts"]["progress"] for k in ("log_ids_self", "log_ids_approved"))
-        heads = v["tables"]["progress"]["headers"]
-        assert not any("自报" in h or "核定" in h for h in heads) and len(v["tables"]["progress"]["rows"][0]) == len(heads)
-        assert "产值" not in str(v["template"]) and "产值" not in str(v["tables"])
+        assert not {"self_total", "approved_total", "log_ids_self", "log_ids_approved"} & set(v["facts"]["output"])
+        for name in ("progress", "output"):
+            heads = v["tables"][name]["headers"] if name in v["tables"] else []
+            assert not any("自报" in h or "核定" in h for h in heads)
     eng = login("eng").get(f"/api/reports/{rep['id']}").json()   # 工程主管、领导看完整版
     assert "output" in [s["key"] for s in eng["template"]["sections"]] and "output" in eng["facts"]
     assert {"其中分包自报", "其中港湾核定"} <= set(eng["tables"]["progress"]["headers"])
-    # Word 导出：项目经理导出的版本同样剔除，工程主管导出完整版
+    # Word 导出：项目经理导出的版本含产值节、不含自报/核定；工程主管导出完整版
     pm_doc, eng_doc = (_docx_text(c.get(f"/api/reports/{rep['id']}/docx").content) for c in (pm, login("eng")))
-    for w in ("产值", "自报", "核定"):
+    assert "产值完成情况" in pm_doc
+    for w in ("自报", "核定"):
         assert w not in pm_doc, w
     assert "产值完成情况" in eng_doc and "其中分包自报" in eng_doc
-    # 项目经理仍可审核发布；看不到的产值节叙述原样保留，不被清空
+    # 项目经理仍可审核发布；提交时改写或清空产值节一律无效，原文保留
     original = eng["narrative"]["output"]
-    pub = pm.put(f"/api/reports/{rep['id']}", json={"narrative": rep["narrative"], "status": "published"})
+    nar = {**pm.get(f"/api/reports/{rep['id']}").json()["narrative"], "output": "项目经理改写的产值节"}
+    pub = pm.put(f"/api/reports/{rep['id']}", json={"narrative": nar, "status": "published",
+                                                     "verified": [{"field": x["field"], "number": x["number"]} for x in rep["number_check"]]})
     assert pub.status_code == 200 and pub.json()["status"] == "published"
     assert login("eng").get(f"/api/reports/{rep['id']}").json()["narrative"]["output"] == original
 
 
-def test_report_template_for_project_manager_has_no_output_section(env):
+def test_report_template_for_project_manager_has_output_section(env):
     from conftest import login
     _eng_sup(env)
-    assert "output" not in [s["key"] for s in login("pm").get("/api/reports/template/week").json()["sections"]]
-    assert "output" in [s["key"] for s in login("eng").get("/api/reports/template/week").json()["sections"]]
+    for who in ("pm", "eng"):
+        assert "output" in [s["key"] for s in login(who).get("/api/reports/template/week").json()["sections"]], who
 
 
-# ----------------------------------------------------------------------------- B2 产值页：项目经理进不去、操作不了
+# ----------------------------------------------------------------------------- B2 产值页：项目经理只读，写接口一律拒绝
 
-def test_output_api_denied_to_project_manager(env):
+def test_output_read_only_for_project_manager(env):
+    """项目经理能读产值查询接口；导入、AI 匹配、确认/否决映射、计划参数、产值分析直接调用一律 403（不只靠隐藏按钮）。"""
     from conftest import login
 
     from app import roles
     _eng_sup(env)
-    assert not roles.can("manager", "output_ops")
-    assert roles.can("eng_sup", "output_ops") and roles.can("admin", "output_ops")
+    assert not roles.can("manager", "output_ops") and roles.output_readonly("manager")
+    assert roles.CAPS["output_ops"] == frozenset({"admin", "eng_sup"})
     pm = login("pm")
-    for method, url in (("get", "/api/output/overview"), ("get", "/api/output/maps"), ("post", "/api/output/map/suggest"), ("post", "/api/output/analyze")):
-        assert getattr(pm, method)(url).status_code == 403, url
+    for url in ("/api/output/overview", "/api/output/maps"):
+        assert pm.get(url).status_code == 200, url
+    ov = pm.get("/api/output/overview").json()
+    assert "cumulative" in ov["report"] and len(ov["kpi10"]["items"]) == 10
+    assert not any(k in w for w in ov["series"] for k in ("system_self", "system_approved", "log_ids_self", "log_ids_approved"))
+    assert all("system_self" in w for w in login("eng").get("/api/output/overview").json()["series"])
+    cp = pm.get("/api/cockpit").json()
+    assert not any(k in w for w in cp["output_series"] for k in ("system_self", "log_ids_self")) and "week_self" not in cp["kpis"]["output"]
+    for url in ("/api/output/map/suggest", "/api/output/analyze"):
+        assert pm.post(url).status_code == 403, url
     assert pm.post("/api/output/maps", json={"ids": [], "status": "confirmed"}).status_code == 403
+    assert pm.put("/api/output/plan", json={"contract_amount": 1, "boq_total": 1}).status_code == 403
     for kind in ("boq", "records"):
         assert pm.post(f"/api/output/{kind}", files={"file": ("x.xlsx", b"x")}).status_code == 403, kind
     eng = login("eng")
     assert eng.get("/api/output/overview").status_code == 200 and eng.get("/api/output/maps").status_code == 200
+
+
+def test_output_page_write_controls_gated_by_output_ops():
+    """前端：产值页的导入、匹配、确认、录入计划、分析按钮都挂在 can('output_ops') 上；项目经理没有这个能力。"""
+    import re
+    from pathlib import Path
+    js = (Path(__file__).resolve().parent.parent / "app" / "static" / "mgr.js").read_text(encoding="utf-8")
+    page = js[js.index("const OutputPage"):js.index("const AGENT_GROUPS")]
+    for call in ('POST("/api/output/analyze")', "POST(`/api/output/${kind}`", 'POST("/api/output/map/suggest")', 'POST("/api/output/maps"'):
+        assert call in page, call
+    assert page.count("can('output_ops')") >= 3
 
 
 # ----------------------------------------------------------------------------- B3 应用成效 / 智能应用
@@ -280,31 +304,30 @@ def test_admin_overview_shows_scheduler_detail(env):
     assert sysinfo["scheduler"]["on"] is False and "ZB_SCHEDULER" in sysinfo["scheduler"]["detail"]   # 技术细节只给系统管理员
 
 
-# ----------------------------------------------------------------------------- 导航：项目经理无产值页、无应用成效页，业务线叫“进度”
+# ----------------------------------------------------------------------------- 导航：项目经理有产值页（只读）、无应用成效页
 
-def test_nav_project_manager_has_no_output_or_metrics(nav):  # noqa: F811
+def test_nav_project_manager_has_output_but_no_metrics(nav):  # noqa: F811
     pm = nav["roles"]["manager"]
     pages = [p for x in pm["top"] + pm["bottom"] for p in x["pages"]]
-    assert "output" not in pages and "agents?tab=metrics" not in pages
+    assert "agents?tab=metrics" not in pages
     assert "agents?tab=agents" in pages
     prog = next(x for x in pm["top"] if x["k"] == "prog")
-    assert prog["name"] == "进度与产值" and "产值" not in prog["sub"]   # 10-10 RJ 采用 09_V8：一级菜单统一叫“进度与产值”，页面仍按岗位过滤
+    assert prog["name"] == "进度与产值" and "output" in prog["pages"]   # RJ 10-10：项目经理只读产值
     for role in ("eng_sup", "leader"):
         line = next(x for x in nav["roles"][role]["top"] if x["k"] == "prog")
         assert line["name"] == "进度与产值" and "output" in line["pages"]          # 导航编排 10-08：各岗位同组同名，产值是“进度”组里的一页
     assert "agents?tab=metrics" in [p for x in nav["roles"]["eng_sup"]["top"] for p in x["pages"]]
 
 
-def test_cockpit_api_strips_output_and_log_filling_for_project_manager(env):
-    """项目总览接口：项目经理拿不到产值与日志/周确认填报数据（前端已不显示，接口也不给）；工程主管照常。"""
+def test_cockpit_api_strips_log_filling_for_project_manager(env):
+    """项目总览接口：项目经理拿不到日志/周确认填报数据；产值只读照常给（RJ 10-10）；工程主管照常。"""
     from conftest import login
     _eng_sup(env)
     pm = login("pm").get("/api/cockpit").json()
-    assert "output_series" not in pm and "log_trend" not in pm and "currency" not in pm
-    assert not {"output", "logs", "weeks"} & set(pm["kpis"])
-    assert {"alerts", "safety", "quality"} <= set(pm["kpis"])
+    assert "log_trend" not in pm and not {"logs", "weeks"} & set(pm["kpis"])
+    assert {"alerts", "safety", "quality", "output"} <= set(pm["kpis"]) and "output_series" in pm
     eng = login("eng").get("/api/cockpit").json()
-    assert "output_series" in eng and "output" in eng["kpis"]
+    assert "output_series" in eng and "output" in eng["kpis"] and "log_trend" in eng
 
 
 # ----------------------------------------------------------------------------- 复核问题回归：问答/队列权限、报表其他节的产值句、催办计数
@@ -338,17 +361,18 @@ def test_report_facts_for_project_manager_strip_output(env):
     assert "产值" in eng_text
 
 
-def test_cockpit_kpis_strip_output_and_log_for_project_manager(env):
+def test_cockpit_kpis_strip_log_for_project_manager(env):
     """原 /api/queue 的 KPI 口径（已下线，前端不再调用）：同一口径现由 /api/cockpit 承担。"""
     from conftest import login
     _eng_sup(env)
     assert login("pm").get("/api/queue").status_code == 404
     k = login("pm").get("/api/cockpit").json()["kpis"]
-    assert not {"output", "logs", "weeks"} & set(k) and {"alerts", "safety", "quality"} <= set(k)
+    assert not {"logs", "weeks"} & set(k) and {"alerts", "safety", "quality"} <= set(k)
     assert "output" in login("eng").get("/api/cockpit").json()["kpis"]
 
 
-def test_report_other_sections_drop_output_sentences_for_project_manager(env):
+def test_report_output_sentences_dropped_only_for_qa(env):
+    """问答引用报表时，项目经理口径仍剔除产值节与其他节的产值句；报表本身对项目经理只读显示全文。"""
     from conftest import login
 
     from app.ai import report_agent
@@ -357,9 +381,10 @@ def test_report_other_sections_drop_output_sentences_for_project_manager(env):
     assert "产值只写" in report_agent.system_prompt(tpl)
     nar = {"overview": "本周完成桩基2根。本周产值约40万；路基开挖继续。", "output": "产值 40万",
            "coordination": ["协调业主产值计量", "协调征地"]}
-    _f, _t, out, _c = reports.pm_scope({"progress": []}, tpl, nar, [])
+    _f, _t, out, _c = reports.pm_scope({"progress": []}, tpl, nar, [], drop_output=True)
     assert out["overview"] == "本周完成桩基2根。路基开挖继续。" and out["coordination"] == ["协调征地"] and "output" not in out
-    # 接口与 Word：项目经理看不到其他节里的产值句；保存/发布时原句保留给工程主管
+    _f, _t, out, _c = reports.pm_scope({"progress": []}, tpl, nar, [])
+    assert out == nar
     _eng_sup(env)
     pm, rep = _submitted_report(env)
     with closing(dbmod.connect()) as conn:
@@ -367,8 +392,7 @@ def test_report_other_sections_drop_output_sentences_for_project_manager(env):
         full["overview"] = "本周完成桩基2根。本周产值约40万；路基开挖继续。"
         conn.execute("UPDATE reports SET narrative_json=? WHERE id=?", (dbmod.dumps(full), rep["id"]))
     v = pm.get(f"/api/reports/{rep['id']}").json()
-    assert "产值" not in str(v["narrative"]) and "路基开挖继续" in v["narrative"]["overview"]
-    assert "产值" not in _docx_text(pm.get(f"/api/reports/{rep['id']}/docx").content)
+    assert "本周产值约40万" in v["narrative"]["overview"]
     assert pm.put(f"/api/reports/{rep['id']}", json={"narrative": v["narrative"], "status": "draft"}).status_code == 200
     assert "本周产值约40万" in login("eng").get(f"/api/reports/{rep['id']}").json()["narrative"]["overview"]
 
