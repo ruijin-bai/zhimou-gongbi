@@ -47,52 +47,58 @@ async function nudgeFeedItems() {
 }
 EXT.feed(["work", "eng", "sdash"], nudgeFeedItems);
 
-// ---------------------------------------------------------------------------- 催办记录
+/// ---------------------------------------------------------------------------- 催办记录
+// 10-10 改版：升级链一张卡（手机竖排）→ 最近记录小结（只数下面这批记录）→ 本次运行结果 → 升级记录（手机按卡片行显示）
 const ChaseDesk = {
-  template: `<div v-if="rules">
-  <page-head page="chase"><template #meta>每 30 分钟自动检查一次，不改变业务状态，不提醒公司领导与系统管理员。规则（间隔、静默时段、每日上限、范围）由系统管理员在“项目与规则”里设置。<span v-if="sched && !sched.on">{{ sched.note }}</span></template>
+  template: `<div v-if="rules" class="ra-chase">
+  <page-head page="chase"><template #meta>每 30 分钟自动检查一次，不改变业务状态，不提醒公司领导与系统管理员；规则由系统管理员在“项目与规则”里设置。<span v-if="sched && !sched.on">{{ sched.note }}</span></template>
     <template #actions><button class="btn" :disabled="busy" @click="run(true)">预览</button><button class="btn primary" :disabled="busy" @click="run(false)">{{ busy ? '运行中' : '立即运行' }}</button></template></page-head>
 
-  <div class="card cd-chain">
-    <div class="row wrap cd-flow">
-      <span class="chip blue">① 责任人本人</span><span class="cd-gap">+{{ form.gap_hours[0] }}小时未处理</span>
-      <span class="chip blue">② 所属单位安全员</span><span class="cd-gap">+{{ form.gap_hours[1] }}小时</span>
-      <span class="chip blue">③ 港湾主管<span class="tiny">（安全：安全主管；其他：工程主管）</span></span><span class="cd-gap">+{{ form.gap_hours[2] }}小时</span>
-      <span class="chip orange">④ 项目经理<span class="tiny">（隐患只升级高风险的）</span></span></div>
-    <div class="tiny muted mt"><help-tip caption="升级规则">进度类催办不发给分包安全员，本人之后直接升级到工程主管；中低风险隐患最多升级到安全主管，只有高风险隐患升级到项目经理。某一级无对应人员时，自动顺延至下一级。<template v-if="'logs' in form.sources">日志/周确认缺报只升级到工程主管，不升级到项目经理（项目经理只关注进度、质量、安全）。</template></help-tip></div></div>
+  <section class="zb-card cd-chain"><div class="zb-ch"><ic n="layers"></ic><h2>升级链</h2><span class="grow"></span><span class="zb-src">{{ form.enabled === false ? '自动催办未启用' : '按规则逐级提醒，处理后自动停止' }}</span></div>
+    <div class="zb-body"><ol class="cd-flow">
+      <li><b>① 责任人本人</b></li><li class="cd-gap">+{{ form.gap_hours[0] }}小时未处理</li>
+      <li><b>② 所属单位安全员</b></li><li class="cd-gap">+{{ form.gap_hours[1] }}小时</li>
+      <li><b>③ 港湾主管</b><small>安全：安全主管；其他：工程主管</small></li><li class="cd-gap">+{{ form.gap_hours[2] }}小时</li>
+      <li class="cd-top"><b>④ 项目经理</b><small>隐患只升级高风险的</small></li></ol>
+    <div class="tiny muted mt"><help-tip caption="升级规则">进度类催办不发给分包安全员，本人之后直接升级到工程主管；中低风险隐患最多升级到安全主管，只有高风险隐患升级到项目经理。某一级无对应人员时，自动顺延至下一级。<template v-if="'logs' in form.sources">日志/周确认缺报只升级到工程主管，不升级到项目经理（项目经理只关注进度、质量、安全）。</template></help-tip></div></div></section>
 
-  <div class="card mt" v-if="rep">
-    <div class="row between"><h2>{{ rep.dry ? '预览结果（未发送）' : '本次运行' }}</h2><span class="tiny muted">{{ fmtDT(rep.at) }}</span></div>
-    <div class="small">{{ rep.summary }}</div>
+  <section class="zb-card" v-if="rep"><div class="zb-ch"><ic n="send"></ic><h2>{{ rep.dry ? '预览结果（未发送）' : '本次运行' }}</h2><span class="grow"></span><span class="tiny muted">{{ fmtDT(rep.at) }}</span></div>
+    <div class="zb-body"><div class="small">{{ rep.summary }}</div>
     <div class="cd-sent" v-for="(s, i) in rep.sent" :key="i"><span class="chip blue">{{ s.stage_name }}</span> <b>{{ s.to.name }}</b><span class="muted tiny">（{{ s.to.role_name }}）</span>
       <span class="tiny"> · {{ s.items.map((x) => x.subject).slice(0, 3).join('；') }}<template v-if="s.items.length > 3"> 等 {{ s.items.length }} 件</template></span></div>
-    <div class="cd-sent" v-for="(s, i) in rep.deferred" :key="'d' + i"><span class="chip yellow">延后</span> <b>{{ s.to.name }}</b> <span class="tiny muted">{{ s.why }} · {{ s.items.length }} 件</span></div>
+    <div class="cd-sent" v-for="(s, i) in rep.deferred" :key="'d' + i"><span class="chip orange">延后</span> <b>{{ s.to.name }}</b> <span class="tiny muted">{{ s.why }} · {{ s.items.length }} 件</span></div>
     <details class="mt" v-if="rep.skipped.length"><summary class="small">未发送原因（{{ rep.skipped.length }} 件）</summary>
-      <div class="tiny cd-why" v-for="(s, i) in rep.skipped" :key="'s' + i"><b>{{ s.subject }}</b> <span class="muted">— {{ s.reason }}</span></div></details>
-  </div>
+      <div class="tiny cd-why" v-for="(s, i) in rep.skipped" :key="'s' + i"><b>{{ s.subject }}</b> <span class="muted">— {{ s.reason }}</span></div></details></div>
+  </section>
 
-  <div class="card mt"><div class="row between"><h2>最近升级记录</h2><a class="small" @click="load">刷新</a></div>
-    <table class="t" v-if="log.length"><thead><tr><th>时间</th><th>阶段</th><th>提醒了谁</th><th>事项</th><th>当时状态</th><th></th></tr></thead><tbody>
+  <section class="zb-card"><div class="zb-ch"><ic n="clock"></ic><h2>最近升级记录</h2><span class="zb-n">{{ log.length }}</span><span class="grow"></span><button class="zb-link" @click="load"><ic n="refresh"></ic>刷新</button></div>
+    <div class="zb-body"><div class="cd-sum" v-if="log.length"><span>以下 {{ log.length }} 条中：</span><span>已处理 <b>{{ tally.handled }}</b></span><span>升级到港湾主管及以上 <b>{{ tally.up }}</b></span><span>无可提醒人员已顺延 <b>{{ tally.skipped }}</b></span></div>
+    <table class="t ra-rt cd-log" v-if="log.length"><thead><tr><th>时间</th><th>阶段</th><th>提醒了谁</th><th>事项</th><th>当时状态</th><th></th></tr></thead><tbody>
       <tr v-for="r in log" :key="r.id" :class="{muted: r.status === 'skipped'}">
-        <td class="nowrap tiny">{{ fmtDT(r.at) }}</td>
-        <td class="nowrap"><span :class="['chip', r.stage >= 3 ? 'orange' : 'blue']">{{ r.stage_name }}</span></td>
-        <td class="small">{{ r.status === 'skipped' ? '无可提醒人员，已顺延' : r.to }}<span class="tiny muted" v-if="r.to_role"> {{ r.to_role }}</span></td>
-        <td class="small"><a v-if="r.link && r.link.startsWith('finding')" @click="open(r.link)">{{ r.subject }}</a><template v-else>{{ r.subject }}</template>
+        <td class="nowrap tiny ra-rt-t">{{ fmtDT(r.at) }}</td>
+        <td class="nowrap ra-rt-tag"><span :class="['chip', r.stage >= 3 ? 'orange' : 'blue']">{{ r.stage_name }}</span></td>
+        <td class="small" data-l="提醒">{{ r.status === 'skipped' ? '无可提醒人员，已顺延' : r.to }}<span class="tiny muted" v-if="r.to_role"> {{ r.to_role }}</span></td>
+        <td class="small ra-rt-h"><a v-if="r.link && r.link.startsWith('finding')" @click="open(r.link)">{{ r.subject }}</a><template v-else>{{ r.subject }}</template>
           <span class="tiny muted"> {{ r.area_name }}<template v-if="r.owner"> · 责任人 {{ r.owner }}</template></span></td>
-        <td class="tiny">{{ r.status_text }}</td>
-        <td class="tiny nowrap"><span class="chip green" v-if="r.handled">已处理</span><span class="muted" v-else-if="r.via">{{ r.via === 'ai' ? 'AI 话术' : '模板话术' }}</span></td></tr></tbody></table>
-    <div class="empty small" v-else>暂无升级记录</div></div>
-  </div><div class="empty" v-else-if="err">{{ err }}</div><div class="empty" v-else>加载中</div>`,
-  data: () => ({ rules: null, form: null, sched: null, log: [], rep: null, busy: false, err: "" }),
+        <td class="tiny" data-l="当时状态">{{ r.status_text }}</td>
+        <td class="tiny nowrap ra-rt-tag"><span class="chip green" v-if="r.handled">已处理</span><span class="muted" v-else-if="r.via">{{ r.via === 'ai' ? 'AI 话术' : '模板话术' }}</span></td></tr></tbody></table>
+    <div class="zb-empty" v-else>暂无升级记录</div></div></section>
+  </div><load-state v-else :loading="!err" :error="err" @retry="load"></load-state>`,
+  data: () => ({ rules: null, form: null, sched: null, log: [], rep: null, busy: false, err: null }),
+  computed: {
+    // 只数本页列出的这批记录，不代表全部历史
+    tally() { const l = this.log; return { handled: l.filter((r) => r.handled).length, up: l.filter((r) => r.stage >= 3 && r.status !== "skipped").length, skipped: l.filter((r) => r.status === "skipped").length }; },
+  },
   mounted() { this.load(); },
   methods: {
     fmtDT,
     async load() {
+      this.err = null;
       try {
         const r = await GET("/api/nudge/rules");
         this.rules = r.rules; this.form = clone(r.rules); this.sched = { on: r.scheduler, note: r.scheduler_note };
         this.log = await GET("/api/nudge/log?limit=60");
-      } catch (e) { this.err = e.message; }
+      } catch (e) { this.err = e; }
     },
     async run(dry) {
       this.busy = true;
@@ -107,10 +113,11 @@ EXT.route("chase", ChaseDesk);
 
 // ---------------------------------------------------------------------------- 催办规则（系统管理员“项目与规则”页底部；导航编排 10-08 起规则归管理员）
 const NudgeRules = {
-  template: `<div v-if="form">
-  <div class="card mt"><div class="row between"><h2>催办规则</h2><span class="tiny muted">工程主管、安全主管在“催办记录”里只读查看</span></div>
-    <div class="cd-form">
-      <label class="cd-f"><input type="checkbox" v-model="form.enabled"> 启用自动催办</label>
+  // 只在“项目与规则”的“催办规则”分区显示（views.js 的 SETTINGS_UI 记录当前分区）
+  template: `<div v-if="form && shown">
+  <section class="zb-card ra-sec"><div class="zb-ch"><ic n="clock"></ic><h2>催办规则</h2><span class="grow"></span><span class="zb-src">工程主管、安全主管在“催办记录”里只读查看</span></div>
+    <div class="zb-body"><div class="cd-form">
+      <label class="cd-f ra-ck"><input type="checkbox" v-model="form.enabled"> 启用自动催办</label>
       <label class="cd-f">临期提前 <input class="in cd-n" type="number" min="0" max="7" v-model.number="form.lead_days"> 天提醒本人</label>
       <div class="cd-f">升级间隔（小时）
         <input class="in cd-n" type="number" min="1" v-model.number="form.gap_hours[0]"> →
@@ -119,13 +126,14 @@ const NudgeRules = {
       <div class="cd-f">静默时段 <input class="in cd-t" type="time" v-model="form.quiet_start"> 至 <input class="in cd-t" type="time" v-model="form.quiet_end"> <span class="tiny muted">期间不发送，次日顺延；起止相同则不设</span></div>
       <label class="cd-f">每人每日上限 <input class="in cd-n" type="number" min="1" max="20" v-model.number="form.daily_cap"> 条</label>
       <div class="cd-f">催办范围
-        <label><input type="checkbox" v-model="form.sources.findings"> 隐患与质控</label>
-        <label v-if="'logs' in form.sources"><input type="checkbox" v-model="form.sources.logs"> 日志/周确认</label>
-        <label><input type="checkbox" v-model="form.sources.actions"> 行动项</label></div></div>
-    <div class="row mt"><button class="btn primary sm" :disabled="busy" @click="save">保存规则</button><button class="btn sm" @click="reset">恢复默认</button>
-      <span class="tiny muted" v-if="sched && !sched.on">{{ sched.note }}</span></div></div>
+        <label class="ra-ck"><input type="checkbox" v-model="form.sources.findings"> 隐患与质控</label>
+        <label class="ra-ck" v-if="'logs' in form.sources"><input type="checkbox" v-model="form.sources.logs"> 日志/周确认</label>
+        <label class="ra-ck"><input type="checkbox" v-model="form.sources.actions"> 行动项</label></div></div>
+    <div class="zb-btns mt"><button class="btn primary" :disabled="busy" @click="save">保存规则</button><button class="btn" @click="reset">恢复默认</button>
+      <span class="tiny muted" v-if="sched && !sched.on">{{ sched.note }}</span></div></div></section>
   </div>`,
   data: () => ({ form: null, defaults: null, sched: null, busy: false }),
+  computed: { shown: () => typeof SETTINGS_UI === "undefined" || SETTINGS_UI.sec === "nudge" },
   async mounted() {
     if (roleOf() !== "admin") return;
     try { const r = await GET("/api/nudge/rules"); this.defaults = r.defaults; this.form = clone(r.rules); this.sched = { on: r.scheduler, note: r.scheduler_note }; } catch (_) { /* 催办未启用等：不显示 */ }

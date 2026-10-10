@@ -219,8 +219,11 @@ const LevelChip = { props: ["level"], template: `<span :class="['chip', level]">
 
 // ---------------------------------------------------------------------------- 登录
 const Login = {
-  template: `<div class="login-wrap"><form class="login" @submit.prevent="submit">
-    <h1>智眸·工笔</h1><div class="sub">分包现场记录 · 港湾协同管控</div>
+  // V8 品牌（10-10）：中港蓝底 + 装饰性港口背景（非现场证据）；产品标志沿用 brand/logo-eye.png，不用生成图里的企业标志；文化“包容 诚信 创新 奉献”
+  template: `<div class="login-wrap ra-login"><div class="ra-lg-brand" aria-hidden="true"><div class="ra-lg-mark"><img src="/static/brand/logo-eye.png" alt=""><div><b>智眸·工笔</b><small>施工现场 AI 助手</small></div></div>
+      <div class="ra-lg-org">中国港湾 CHEC</div><div class="ra-lg-cul">包容 诚信 创新 奉献</div></div>
+    <form class="login" @submit.prevent="submit">
+    <div class="ra-lg-h"><img class="ra-lg-logo" src="/static/brand/logo-eye.png" alt=""><div><h1>智眸·工笔</h1><div class="sub">分包现场记录 · 港湾协同管控</div></div></div>
     <div class="field"><label class="f">账号</label><input class="in" v-model.trim="u" autocomplete="username" autofocus></div>
     <div class="field"><label class="f">密码</label><input class="in" type="password" v-model="p" autocomplete="current-password"></div>
     <button class="btn primary big block mt2" :disabled="busy">{{ busy ? '登录中' : '登录' }}</button>
@@ -229,7 +232,7 @@ const Login = {
       <div v-for="g in devGroups" :key="g.org" class="devgrp"><div class="tiny muted">{{ ORG_NAME[g.org] }}</div>
         <div class="row wrap" style="gap:6px"><button type="button" :class="['btn', 'rolebtn', 'r-' + a.role]" v-for="a in g.items" :key="a.id" :disabled="busy" @click="quick(a)"
           :title="a.username + (a.company ? ' · ' + a.company : '')"><b>{{ a.role_name }}</b><span class="tiny muted">{{ a.name }}</span></button></div></div></div>
-    <div class="tiny muted mt" style="text-align:center">内部数据仅经中国交建交融大模型处理</div></form></div>`,
+    <div class="tiny muted mt" style="text-align:center">内部数据仅经中国交建交融大模型处理</div><div class="ra-lg-cul2">包容 诚信 创新 奉献</div></form></div>`,
   data: () => ({ u: "", p: "", busy: false, dev: [], ORG_NAME }),
   computed: { devGroups() { return ["sub", "harbour", "system"].map((org) => ({ org, items: this.dev.filter((a) => a.org === org) })).filter((g) => g.items.length); } },
   async created() {
