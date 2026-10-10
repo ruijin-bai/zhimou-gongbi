@@ -281,6 +281,9 @@ def test_pm_escalated_hazards(world):
     it = esc[world["fid_over"]]
     assert it["due"] and it["overdue"] and it["action_route"] == f"finding?id={world['fid_over']}"
     assert "建议：建议" not in it["reason"]                                    # U-13②
+    with closing(dbmod.connect()) as conn:                                   # 责任人所属单位：经理首页按单位归成协调事项（只归类，不派单）
+        unit = conn.execute("SELECT u.company FROM findings f JOIN users u ON u.id=f.assignee_id WHERE f.id=?", (world["fid_over"],)).fetchone()
+    assert it["company"] == ((unit["company"] if unit else "") or "").strip()
     safety_part = next(p for p in d["know"]["parts"] if p["route"] == "safety")
     assert safety_part["n"] >= 1
     # 催办链阶段 4 已发给项目经理：未超期的高风险也算“已升级”
@@ -857,7 +860,7 @@ def test_frontend_wiring_single_place_for_candidates_and_gate():
     assert "todo-home" in roles and "todo-mobile" in roles and "todo-mobile" in tech
     # 项目经理首页（RJ 10-10 采用 09_V8）是 x_pmhome.js 的 PmHome，待办行仍是 todo.js 的同一个 TodoItem
     pm = read("x_pmhome.js")
-    assert "pm-home" in mgr and "todo-item" in pm and "components: { TodoItem }" in pm
+    assert "pm-home" in mgr and "extends: TodoItem" in pm
     assert html.index("/static/todo.js") < html.index("/static/x_pmhome.js") < html.index("/static/mgr.js")
     assert "ai-feed" not in roles + mgr and "AiFeed" not in read("aifeed.js")
     # 放行清单缺项并入待办；无效的 top:todo 注册已清理；扩展不再各自往首页顶部塞卡片
