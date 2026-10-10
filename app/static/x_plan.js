@@ -31,8 +31,8 @@ const PlanCheckPage = {
         <zb-clamp :text="h.agent.diagnosis" :lines="2" title="计划体检智能体 · 诊断与建议" more="诊断与建议"><template #full><b>{{ h.agent.diagnosis }}</b>
           <ol class="pk-adv"><li v-for="(a, i) in h.agent.advice" :key="i"><span class="chip blue">{{ a.title }}</span> {{ a.text }}</li></ol>
           <div class="tiny muted">{{ h.agent.note }}</div></template></zb-clamp></div>
-      <div class="pk-checks" v-fit="200">
-        <div v-for="c in shownChecks" :key="c.key" :class="['pk-c', 'lv-' + c.level, {open: open[c.key]}]">
+      <div class="pk-checks"><zb-paged :items="shownChecks" :size="8" :m-size="5" unit="项检查" :fit="200"><template #default="{ item: c }">
+        <div :key="c.key" :class="['pk-c', 'lv-' + c.level, {open: open[c.key]}]">
           <div class="pk-row" role="button" tabindex="0" @click="toggle(c)" @keyup.enter="toggle(c)">
             <span :class="['chip', lv(c)[1]]">{{ lv(c)[0] }}</span><b>{{ c.title }}</b>
             <span class="pk-n" :title="c.total ? '有问题的作业 ' + c.count + ' 项，占全部 ' + c.total + ' 项的 ' + fmtN(c.share) + '%' : null">{{ c.count }}<small v-if="c.total"> / {{ c.total }}（{{ fmtN(c.share) }}%）</small></span>
@@ -40,7 +40,7 @@ const PlanCheckPage = {
           <div class="pk-body" v-if="open[c.key] && c.count"><div class="small muted">{{ c.why }}</div>
             <zb-more :items="c.sample" :limit="3" :m-limit="3" :title="c.title" unit="项"><template #default="{ item: s, full }"><div class="readrow" :key="s.code + (s.note || '')"><b><act-name :c="s.code" :n="s.name" :s="s.short_name"></act-name></b> <span class="tiny muted" v-if="s.note">{{ s.note }}</span></div>
               <div class="tiny muted" v-if="full && s === c.sample[c.sample.length - 1] && c.count > c.sample.length">另有 {{ c.count - c.sample.length }} 项，可在“P6 计划”页按代码搜索。</div></template></zb-more>
-            <div class="tiny muted" v-if="c.sample.length <= 3 && c.count > c.sample.length">另有 {{ c.count - c.sample.length }} 项，可在“P6 计划”页按代码搜索。</div></div></div>
+            <div class="tiny muted" v-if="c.sample.length <= 3 && c.count > c.sample.length">另有 {{ c.count - c.sample.length }} 项，可在“P6 计划”页按代码搜索。</div></div></div></template></zb-paged>
         <button type="button" class="rp-okfold" v-if="okChecks.length" :aria-expanded="showOk" @click="showOk = !showOk"><ic n="check-circle"></ic>通过的 {{ okChecks.length }} 项<span class="grow"></span>{{ showOk ? '收起' : '展开' }}<ic n="chevron-down" :class="['pk-chev', {rot: showOk}]"></ic></button></div></section>
 
     <section class="zb-card rp-sec pk-sec" v-else-if="view === 'cmp'"><div class="zb-ch"><ic n="layers"></ic><h2>两期对比</h2><help-tip text="把这一期 P6 更新和上一期逐项对比：完工日、节点日期、开工完工数量、关键作业和作业增减各变了多少。“+N 天”表示比上一期推迟，“−N 天”表示提前。"></help-tip><span class="tiny muted" v-if="cmp && cmp.previous">{{ cmp.previous.data_date }} → {{ cmp.current.data_date }}</span>
@@ -71,12 +71,12 @@ const PlanCheckPage = {
       <load-state compact v-if="!pr" :loading="true"></load-state>
       <div class="zb-empty" v-else-if="pr.none">{{ pr.reason }}</div>
       <template v-else>
-        <div class="scroll-x" v-fit><table class="t pk-pr"><thead><tr><th>作业</th><th class="right">计划工效</th><th class="right">实测工效</th><th class="right">系数</th><th class="right">期间完成</th><th class="right">工作日</th></tr></thead>
-          <tbody><tr v-for="r in pr.rows" :key="r.code"><td><span v-if="r.critical" class="chip red">关键</span> <b><act-name :c="r.code" :n="r.name" :s="r.short_name"></act-name></b><div class="tiny muted">数量 {{ r.qty_text }} · 完成 {{ fmtN(r.pct_before) }}% → {{ fmtN(r.pct_after) }}%</div></td>
+        <div class="scroll-x"><zb-paged v-if="pr.rows.length" :items="pr.rows" :size="10" :m-size="5" unit="项作业" tag="table" cls="t pk-pr" :fit="160"><template #head><thead><tr><th>作业</th><th class="right">计划工效</th><th class="right">实测工效</th><th class="right">系数</th><th class="right">期间完成</th><th class="right">工作日</th></tr></thead></template>
+          <template #default="{ item: r }"><tr :key="r.code"><td><span v-if="r.critical" class="chip red">关键</span> <b><act-name :c="r.code" :n="r.name" :s="r.short_name"></act-name></b><div class="tiny muted">数量 {{ r.qty_text }} · 完成 {{ fmtN(r.pct_before) }}% → {{ fmtN(r.pct_after) }}%</div></td>
             <td class="right nowrap">{{ fmtN(r.plan_rate) }} {{ r.unit }}/天</td><td class="right nowrap">{{ fmtN(r.actual_rate) }} {{ r.unit }}/天</td>
             <td class="right"><span :class="['chip', r.level === 'slow' ? 'orange' : r.level === 'fast' ? 'green' : '']">{{ r.factor === null ? '—' : '×' + fmtN(r.factor, 2) }}</span></td>
-            <td class="right nowrap">{{ fmtN(r.qty_done) }} {{ r.unit }}</td><td class="right">{{ fmtN(r.workdays) }}</td></tr>
-          <tr v-if="!pr.rows.length"><td colspan="6" class="muted small">两期之间没有可比的作业（需要完成%有增量、且有数量与计划工效）。</td></tr></tbody></table></div></template></section>
+            <td class="right nowrap">{{ fmtN(r.qty_done) }} {{ r.unit }}</td><td class="right">{{ fmtN(r.workdays) }}</td></tr></template></zb-paged>
+          <div class="zb-empty" v-else>两期之间没有可比的作业（需要完成%有增量、且有数量与计划工效）。</div></div></template></section>
   </template>
   <ai-note page="planck"></ai-note></div>`,
   // 一屏化（10-10）：体检 / 两期对比 / 工效对比改为页内页签（不再三张卡上下堆叠）；长列表在面板内滚动；方法与口径说明收进小问号；智能体诊断截两行、全文进抽屉

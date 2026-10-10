@@ -138,6 +138,17 @@
 .rp-ac { padding: 12px 16px; margin-bottom: 12px; }
 .rp-ac-t { margin: 8px 0 6px; font-size: 16px; cursor: pointer; color: var(--ink); }
 .rp-ac-t:hover { color: var(--link); }
+/* 预警列表（一屏化）：小结与明细并排，明细分页 */
+.rp-al-g { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 12px; align-items: start; }
+.rp-al-gl { min-width: 0; }
+.rp-al-g .ad-fold { margin: 6px 0 0; }
+.rp-al-list .rp-ac:last-child { margin-bottom: 0; }
+.rp-al-dg { border-radius: 12px; }
+.rp-al-dg > .ad { margin: 0; }
+.rp-al-g .ad-k { flex-wrap: wrap; row-gap: 2px; }
+.rp-al-g .ad-k .grow { min-width: 60%; }
+.rp-al-g .ad-k small { white-space: normal; }
+@media (max-width: 1100px) { .rp-al-g { grid-template-columns: minmax(0, 1fr); } .rp-al-g .ad-fold { margin: -4px 0 12px; } }
 .rp-ac-m { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; }
 .rp-ac-m > div { min-width: 0; }
 .rp-log { padding: 6px 0; font-size: 13.5px; border-bottom: 1px dashed var(--line2); line-height: 1.55; }
@@ -172,7 +183,7 @@
 .rp-ad .rp-ac .chip, .rp-ad .zb-ch h2 { white-space: normal; max-width: 100%; }
 .rp-ad .btn, .rp-ad .ph-title .chip { white-space: normal; overflow-wrap: anywhere; max-width: 100%; min-width: 0; }
 .rp-ad .ph-title { flex-wrap: wrap; min-width: 0; }
-@media (max-width: 640px) { .rp-ad-r { gap: 8px; } .rp-ad .rp-ac .mt { margin-top: 4px; } .rp-ad .rp-ac { margin-bottom: 0; } .rp-ad-g { gap: 8px; } }
+@media (max-width: 640px) { .rp-ad .zb-pg { margin-top: 2px; padding-top: 2px; } .rp-ad .rp-ac-m { row-gap: 4px; } .rp-ad-r { gap: 8px; } .rp-ad .rp-ac .mt { margin-top: 4px; } .rp-ad .rp-ac { margin-bottom: 0; } .rp-ad-g { gap: 8px; } }
 @media (max-width: 1100px) { .rp-ad-g { grid-template-columns: minmax(0, 1fr); } .rp-ad-rw { min-height: 0; } .rp-ad-rw > .rp-ad-r { position: static; overflow: visible; padding-right: 0; } }
 
 /* ---------- P6 计划：横道图为主，导入收在下方折叠区 ---------- */
@@ -240,7 +251,7 @@
 .xg-prog > .tiny { flex: none; max-width: 60%; }
 .xg .xg-title, .xg .xg-lbl, .xg .chip, .xg .tiny, .xg-prog > .tiny { min-width: 0; overflow-wrap: anywhere; }
 .xg .chip { max-width: 100%; white-space: normal; }
-@media (max-width: 640px) { .xg-all { min-height: 44px; } .xg-prog { flex-wrap: wrap; gap: 4px; } .xg-prog .xg-bar { flex-basis: 100%; } .xg-prog > .tiny { max-width: 100%; } }
+@media (max-width: 640px) { .xg-prog { flex-wrap: wrap; gap: 4px; } .xg-prog .xg-bar { flex-basis: 100%; } .xg-prog > .tiny { max-width: 100%; } }
 
 /* ---------- 窄屏与手机：单列、触控 ≥44px、表格改卡片行、甘特图只在卡片内横向滚动 ---------- */
 @media (max-width: 1100px) {

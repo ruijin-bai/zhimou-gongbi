@@ -169,9 +169,9 @@ const Forecast = {
     <div class="fc-low">
       <section class="zb-card fc-cp"><div class="zb-ch"><ic n="trend"></ic><h2>预测关键路径</h2><help-tip text="按预测会决定完工日的作业链，按预测完成日排列。右侧数字是预测比 P6 计划晚（+）或早（−）的天数；标签是预测依据（实测工效或 P6 原定工期）。日期为模拟预测完成日。"></help-tip>
           <span class="zb-n">{{ f.critical_path.length }}</span></div>
-        <div v-fit="150" class="fc-cp-b"><zb-more :items="f.critical_path" :limit="15" :m-limit="3" title="预测关键路径" unit="项" tag="ol" cls="fc-tl"><template #default="{ item: c }">
+        <div class="fc-cp-b"><zb-paged :items="f.critical_path" :size="10" :m-size="3" unit="项" tag="ol" cls="fc-tl" :fit="150"><template #default="{ item: c }">
           <li :key="c.code" :class="{node: msCodes.includes(c.code)}"><span class="fc-d">{{ c.forecast_finish }}</span><span class="fc-pt"></span>
-            <span class="fc-t"><b><act-name :c="c.code" :n="c.name" :s="c.short_name"></act-name></b></span><span class="fc-x"><span class="chip blue" v-if="msCodes.includes(c.code)">节点</span><span class="chip" v-else>{{ c.basis }}</span><span>{{ c.slip_days > 0 ? '+' + fmtN(c.slip_days) : fmtN(c.slip_days) }}</span></span></li></template></zb-more></div></section>
+            <span class="fc-t"><b><act-name :c="c.code" :n="c.name" :s="c.short_name"></act-name></b></span><span class="fc-x"><span class="chip blue" v-if="msCodes.includes(c.code)">节点</span><span class="chip" v-else>{{ c.basis }}</span><span>{{ c.slip_days > 0 ? '+' + fmtN(c.slip_days) : fmtN(c.slip_days) }}</span></span></li></template></zb-paged></div></section>
       <section class="zb-card rp-rec" id="fc-recovery"><div class="zb-ch"><ic n="sparkles"></ic><h2>赶工方案</h2>
           <help-tip text="措施由 AI 提出；“工期×0.8”表示该作业工期压缩到原来的 80%；提前天数由系统按 P6 逻辑关系（CPM，关键路径法）重新计算，不是 AI 估计。是否采用由人决定。"></help-tip>
           <span class="chip orange" v-if="hasRec && recStale" title="方案生成后预测已重新计算">基于旧预测</span></div>
@@ -204,8 +204,8 @@ const Forecast = {
       <div class="rn-cal" v-for="c in rain.calendars" :key="c.clndr_id"><b>{{ c.name }}</b><span class="tiny muted">{{ c.activities }} 项作业</span>
         <span class="chip blue" v-if="c.rainy_months.length">雨季 {{ pkMonths(c.rainy_months) }}</span><span class="tiny muted" v-else>无雨季月</span></div>
       <div class="small mt" v-if="rain.activity_count">未来 {{ rain.window_days }} 天有 {{ rain.activity_count }} 项作业因例外日少工作日：</div>
-      <div class="readrow" v-for="a in rain.activities" :key="a.code"><span v-if="a.critical" class="chip red">关键</span> <b><act-name :c="a.code" :n="a.name" :s="a.short_name"></act-name></b>
-        <span class="tiny muted">{{ a.start }} ~ {{ a.finish }}</span> <span class="chip orange">少 {{ fmtN(a.lost_days) }} 个工作日</span></div>
+      <zb-paged :items="rain.activities" :size="10" :m-size="6" unit="项" :fit="false"><template #default="{ item: a }"><div class="readrow" :key="a.code"><span v-if="a.critical" class="chip red">关键</span> <b><act-name :c="a.code" :n="a.name" :s="a.short_name"></act-name></b>
+        <span class="tiny muted">{{ a.start }} ~ {{ a.finish }}</span> <span class="chip orange">少 {{ fmtN(a.lost_days) }} 个工作日</span></div></template></zb-paged>
       <div class="tiny muted mt">{{ rain.note }}</div></zb-drawer>
   </template>
   <load-state v-else loading></load-state></div>`,
@@ -483,7 +483,7 @@ const OutputPage = {
         <div class="op-src-r"><b>系统内部测算</b><span>非计量认证<help-tip text="日志工程量 × 清单单价测算的内部统计，非计量认证，不与报送值混加。"></help-tip></span></div>
         <div class="tiny muted op-src-l">来源版本 {{ o.kpi10.source.version }} · 周产值记录 {{ o.kpi10.source.records }} 条 · 数据截至 {{ o.kpi10.source.data_date || '—' }}<template v-if="o.report.source"> · 计划来源：{{ o.report.source }}</template></div>
         <zb-clamp class="tiny orp-miss" v-if="o.report.missing.length" :lines="2" title="未报送（不补零）" :text="'未报送（不补零）：' + o.report.missing.join('、')"></zb-clamp>
-        <div class="tiny muted op-ro" v-if="!can('output_ops')">只读查阅：清单导入、映射确认与计划参数由工程主管维护。清单 {{ o.boq_items }} 项，已确认映射 {{ o.maps_confirmed }} 条。</div></section>
+        <div class="tiny muted op-ro" v-if="!can('output_ops')">只读查阅<help-tip :text="'清单导入、映射确认与计划参数由工程主管维护。清单 ' + o.boq_items + ' 项，已确认映射 ' + o.maps_confirmed + ' 条。'"></help-tip></div></section>
       <section class="zb-card op-ana" v-if="o.analysis"><div class="zb-ch"><ic n="sparkles"></ic><h2>产值分析</h2><span class="zb-src">{{ o.analysis.period_label ? o.analysis.period_label + ' · ' : '' }}{{ fmtDT(o.analysis.at) }}</span></div>
         <zb-clamp :text="o.analysis.summary" :lines="2" title="产值分析"><template #full><b>{{ o.analysis.summary }}</b>
           <div class="tiny muted" v-if="o.analysis.note">{{ o.analysis.note }}</div>
@@ -497,12 +497,12 @@ const OutputPage = {
       <button class="btn ai" :disabled="mbusy" @click="suggest">{{ mbusy ? '匹配中' : 'AI 匹配清单' }}</button>
       <button class="btn primary" v-if="suggested.length" @click="setMap(suggested.map(m => m.id), 'confirmed')">全部确认 {{ suggested.length }} 条</button></div>
     <div class="tiny muted mt">内部产值统计（非计量认证）：产值 = 工程量 × 映射系数 × 单价，不是业主计量或结算金额。清单 {{ o.boq_items }} 项，已确认映射 {{ o.maps_confirmed }} 条、待确认 {{ o.maps_suggested }} 条。</div>
-    <div class="scroll-x mt" v-if="maps.length"><table class="t op-maps"><thead><tr><th>P6 作业</th><th>清单子目</th><th>单位</th><th class="right">单价</th><th>AI 理由</th><th>状态</th><th></th></tr></thead>
-      <tbody><tr v-for="m in maps" :key="m.id"><td><b><act-name :c="m.activity_code" :n="m.activity_name" :s="m.activity_short"></act-name></b></td><td>{{ m.boq_code }} {{ m.boq_name }}</td><td>{{ m.unit }}</td>
+    <div class="scroll-x mt" v-if="maps.length"><zb-paged :items="maps" :size="10" :m-size="5" unit="条映射" tag="table" cls="t op-maps" :fit="false"><template #head><thead><tr><th>P6 作业</th><th>清单子目</th><th>单位</th><th class="right">单价</th><th>AI 理由</th><th>状态</th><th></th></tr></thead></template>
+      <template #default="{ item: m }"><tr :key="m.id"><td><b><act-name :c="m.activity_code" :n="m.activity_name" :s="m.activity_short"></act-name></b></td><td>{{ m.boq_code }} {{ m.boq_name }}</td><td>{{ m.unit }}</td>
         <td class="right">{{ fmtN(m.unit_price, 2) }}</td><td class="tiny muted">{{ m.reason }}</td>
         <td><span :class="['chip', m.status === 'confirmed' ? 'green' : m.status === 'rejected' ? 'red' : 'orange']">{{ {confirmed: '已确认', suggested: '待确认', rejected: '已否决'}[m.status] }}</span></td>
         <td class="nowrap"><button class="btn ghost sm" v-if="m.status !== 'confirmed'" @click="setMap([m.id], 'confirmed')">确认</button>
-          <button class="btn ghost sm" v-if="m.status !== 'rejected'" @click="setMap([m.id], 'rejected')">否决</button></td></tr></tbody></table></div></div></zb-drawer>
+          <button class="btn ghost sm" v-if="m.status !== 'rejected'" @click="setMap([m.id], 'rejected')">否决</button></td></tr></template></zb-paged></div></div></zb-drawer>
   <ai-note page="output"></ai-note></div>
   <load-state v-else loading :error="err" @retry="load"></load-state>`,
   data: () => ({ o: null, maps: [], abusy: false, mbusy: false, err: "", edit: false, showMaps: false }),
