@@ -98,7 +98,7 @@ def register(app) -> None:
     @app.get("/api/gongbi/types")
     def gongbi_types(user=Depends(reader)):
         return {"types": reg.catalogue(user["role"]), "rules": ["数字只来自系统事实，数字核对不过的栏目退回规则版文字", "每句话带日志、预警或隐患编号",
-                                                               "AI 只起草，人确认后冻结；对外发送由人完成", "对外文书不写人名、金额，任何文书不出现产值给项目经理"]}
+                                                               "AI 只起草，人确认后冻结；对外发送由人完成", "对外文书不写人名、金额，任何文书不写产值"]}
 
     @app.get("/api/gongbi/docs")
     def gongbi_docs(kind: str | None = None, ref: str | None = None, user=Depends(reader), conn=Depends(M.db)):
