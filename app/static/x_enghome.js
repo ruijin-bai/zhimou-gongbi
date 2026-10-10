@@ -142,7 +142,7 @@ const EngBoard = {
     <load-state compact v-if="err && !d" :error="err" @retry="load"></load-state>
     <load-state compact v-else-if="!d" :loading="true"></load-state>
     <template v-if="d">
-    <eh-kpis :list="kpis"></eh-kpis>
+    <eh-kpis :list="kpis"></eh-kpis><component :is="subToday" v-if="weekOpen && subToday" bare @close="weekOpen = false"></component>
     <eh-brief :a="d.attention" @changed="load"></eh-brief>
 
     <div class="zb-row eh-r4">
@@ -192,7 +192,7 @@ const EngBoard = {
           <div class="zb-foot"><eh-extra home="eng"></eh-extra></div></div></section>
     </div>
     </template></div>`,
-  data: () => ({ d: null, e: null, p: null, err: null, side: "trend", bkAll: false }),
+  data: () => ({ d: null, e: null, p: null, err: null, side: "trend", bkAll: false, weekOpen: false }),
   computed: {
     projName() { return store.me && store.me.project ? store.me.project.name : ""; },
     ov() { const o = {}; for (const x of (this.d && this.d.overview) || []) o[x.label] = x; return o; },
@@ -207,6 +207,7 @@ const EngBoard = {
     tips() { return ((this.d.attention && this.d.attention.items) || []).filter((i) => i.area === "安全").slice(0, 1); },
     // 辅助分析三页签：分包单位、人机投入、阻碍问题（后两项依赖分包日志汇总，拿不到就不出）
     // 各分包今日记录、本周确认不是每天必看（RJ 10-10），移到“智眸现场 › 分包履约画像”页顶部
+    subToday() { return typeof SubToday !== "undefined" ? SubToday : null; },   // x_subprofile.js 在本文件之后加载，用时再取
     sideTabs() { return this.p ? [{ k: "trend", name: "人机投入" }, { k: "block", name: "阻碍问题", n: this.p.blockers.items.length }] : []; },
     sideTip() {
       if (this.side === "trend") return "近 14 天分包日志里的人数与机械台数合计。";
@@ -216,9 +217,9 @@ const EngBoard = {
     kpis() {
       const a = this.ov["今日随手记"], w = this.ov["本周确认进度"], ent = todoEntries(this.d.items), late = ent.filter((x) => x.overdue).length;
       return [
-        { k: "note", label: "今日随手记", icon: "mic", value: a ? a.value : "—", sub: a ? a.sub || "" : "", route: "logs" },
+        { k: "note", label: "今日随手记", icon: "mic", value: a ? a.value : "—", sub: a ? a.sub || "" : "", route: "circle" },   // 随手记就是现场圈里的动态，今天的排在最上面
         { k: "todo", label: "待我处理", icon: "clipboard", value: ent.length, sub: late ? `其中已超期 ${late}` : "按期限排序", tone: late ? "orange" : "", fn: () => this.toTodo() },
-        { k: "week", label: "本周确认", icon: "calendar", value: w ? w.value : "—", sub: w ? w.sub || "" : "", route: "logs" },
+        { k: "week", label: "本周确认", icon: "calendar", value: w ? w.value : "—", sub: w ? w.sub || "" : "", fn: () => { this.weekOpen = true; } },   // 就地抽屉：各分包本周确认明细（与分包履约画像同一张表）
         { k: "qual", label: "质量未闭环", icon: "shield", value: this.q.open || 0, sub: "当前台账" + (this.q.overdue ? ` · 超期 ${this.q.overdue}` : ""), tone: this.q.overdue ? "red" : "green", route: "quality" },
       ];
     },

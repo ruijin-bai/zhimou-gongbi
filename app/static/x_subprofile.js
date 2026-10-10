@@ -4,19 +4,23 @@
 // 各分包今日 · 本周（RJ 10-10 从工程主管首页移来：不是每天必看，放在分包页查阅）。只给工程主管：
 // 今日记录、本周确认是日志/周确认填报情况，项目经理不看（PM_SCOPE）；接口不给 record_today 时“今日记录”整列不出现。
 const SubToday = {
-  template: `<section class="zb-card sp-today" v-if="isEng && p && p.companies.length"><div class="zb-ch"><ic n="users"></ic><h2>各分包今日 · 本周</h2>
+  template: `<div class="sp-today-w"><section class="zb-card sp-today" v-if="!bare && isEng && p && p.companies.length"><div class="zb-ch"><ic n="users"></ic><h2>各分包今日 · 本周</h2>
       <span class="sp-today-m">今日记录、本周确认、今日人数 · {{ p.companies.length }} 家</span><span class="grow"></span>
-      <button type="button" class="zb-link" @click="open = true">查看 <ic n="chevron"></ic></button></div>
-    <zb-drawer v-if="open" title="各分包今日 · 本周" @close="open = false">
+      <button type="button" class="zb-link" @click="open = true">查看 <ic n="chevron"></ic></button></div></section>
+    <zb-drawer v-if="(open || bare) && isEng && p" title="各分包今日 · 本周" @close="shut">
     <table class="eh-t"><thead><tr><th>单位</th><th v-if="fill">今日记录</th><th>本周确认</th><th>今日人数</th></tr></thead>
       <tbody><tr v-for="c in p.companies" :key="c.company"><td :title="c.company"><b>{{ c.company }}</b></td><td v-if="fill">{{ c.record_today }}/{{ c.techs }}</td>
         <td :class="{'tc-over': c.techs && c.week_confirmed < c.techs}">{{ c.week_confirmed }}/{{ c.techs }}</td><td>{{ c.people_today || '—' }}</td></tr></tbody></table>
-    <div class="tiny muted mt">本周确认＝技术员本周进度确认已提交；今日人数取分包日志，无日志为“—”。</div></zb-drawer></section>`,
+    <div class="tiny muted mt">本周确认＝技术员本周进度确认已提交；今日人数取分包日志，无日志为“—”。</div></zb-drawer></div>`,
+  // bare：不出卡片，直接打开抽屉（工程主管首页“本周确认”指标卡就地查看明细用），关闭时通知外面
+  props: { bare: Boolean },
+  emits: ["close"],
   data: () => ({ p: null, open: false }),
   computed: {
     isEng() { return roleOf() === "eng_sup"; },
     fill() { return this.p.companies.some((c) => c.record_today !== undefined); },
   },
+  methods: { shut() { this.open = false; if (this.bare) this.$emit("close"); } },
   mounted() { if (this.isEng) GET("/api/production/overview", { quiet: true }).then((p) => { this.p = p; }).catch(() => { this.p = null; }); },
 };
 const SubProfilePage = {
