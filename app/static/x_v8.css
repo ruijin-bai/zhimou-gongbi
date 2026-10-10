@@ -461,3 +461,9 @@ html.zb-dw-on, html.zb-dw-on body { overflow: hidden; }
   .main { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   .main:has(.bottom-bar) { padding-bottom: 150px; }
 }
+/* 页脚说明行撤销后（RJ 10-10）：仿真标记是顶栏项目名旁一枚小标签；AI 与口径说明在页头或顶栏的“?”里 */
+.sim-tag { flex: none; margin-left: 8px; padding: 0 6px; border: 1px solid #e5cf7f; border-radius: 4px; background: #fff8e1; color: #8a6a00; font-size: 11.5px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+.htip-note { display: block; }
+.htip-pop > .htip-note:not(:first-child) { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .25); }
+.hdr-note { flex: none; }
+.topbar .hdr-note { margin-right: 4px; }

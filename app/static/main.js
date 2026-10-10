@@ -97,14 +97,15 @@ const Root = {
         <span class="foot-acts"><a class="foot-out" @click="openPw">修改密码</a><a class="foot-out" @click="logout">退出登录</a></span></div></div>
       <div class="side-culture">包容 诚信 创新 奉献</div></aside>
     <div class="grow" style="min-width:0">
-      <div class="hdr"><div class="hdr-proj"><ic n="building"></ic><select v-if="store.me.projects.length > 1" :value="store.me.project.id" @change="switchProject($event.target.value)"><option v-for="p in store.me.projects" :key="p.id" :value="p.id">{{ p.name }}</option></select><span v-else>{{ store.me.project ? store.me.project.name : '' }}</span></div>
+      <div class="hdr"><div class="hdr-proj"><ic n="building"></ic><select v-if="store.me.projects.length > 1" :value="store.me.project.id" @change="switchProject($event.target.value)"><option v-for="p in store.me.projects" :key="p.id" :value="p.id">{{ p.name }}</option></select><span v-else>{{ store.me.project ? store.me.project.name : '' }}</span><span class="sim-tag" v-if="sim" title="仿真演示数据，不计入应用成效">仿真演示</span></div>
         <div class="hdr-ask" v-if="showAsk && desk"><ask-bar></ask-bar></div><span class="grow" v-else></span>
         <template v-if="role === 'admin'"><span class="hdr-date"><ic n="calendar"></ic>{{ today }}</span>
         <span v-if="store.me.ai.provider === 'mock'" class="ai-stat warn"><i class="dot"></i>离线模拟模型</span><span v-else :class="['ai-stat', store.me.ai.ready ? 'ok' : 'warn']"><i class="dot"></i>交融大模型 {{ store.me.ai.ready ? '已连接' : '未就绪' }}</span></template>
+        <help-tip v-if="orphanNote" class="hdr-note" :text="orphanNote" label="本页说明"></help-tip>
         <a class="hdr-bell" title="消息" @click="go('notices')"><ic n="bell"></ic><span class="badge-dot" v-if="store.me.unread">{{ store.me.unread }}</span></a>
         <div class="hdr-me" @click="meMenu = !meMenu" @mouseleave="meMenu = false"><span class="av">{{ store.me.user.name.slice(0, 1) }}</span><div><b>{{ store.me.user.name }}</b><small>{{ roleName }}<template v-if="store.me.user.company"> · {{ store.me.user.company }}</template></small></div><ic n="chevron-down"></ic>
           <div class="hdr-menu" v-if="meMenu" @click.stop="meMenu = false"><a @click="openPw">修改密码</a><a @click="logout">退出登录</a></div></div></div>
-      <div class="topbar"><span class="t"><img class="logo-mk" src="/static/brand/logo-eye.png" alt="">智眸·工笔 <span class="tiny" style="opacity:.7">{{ roleName }}</span><span class="sim-mini" v-if="sim">仿真</span></span><a class="tb-ic" title="消息" @click="go('notices')"><ic n="bell"></ic><span class="badge-dot" v-if="store.me.unread">{{ store.me.unread }}</span></a>
+      <div class="topbar"><span class="t"><img class="logo-mk" src="/static/brand/logo-eye.png" alt="">智眸·工笔 <span class="tiny" style="opacity:.7">{{ roleName }}</span><span class="sim-mini" v-if="sim">仿真</span></span><help-tip v-if="orphanNote" class="hdr-note" :text="orphanNote" label="本页说明"></help-tip><a class="tb-ic" title="消息" @click="go('notices')"><ic n="bell"></ic><span class="badge-dot" v-if="store.me.unread">{{ store.me.unread }}</span></a>
         <a class="tb-ic" :title="sheetName" @click="sheet = true"><ic :n="sheetLines.length ? 'menu' : 'user'"></ic></a></div>
       <div class="askrow" v-if="showAsk"><ask-bar v-if="!desk"></ask-bar><ext-slot name="askbar"></ext-slot></div>
       <div class="hubbar" v-if="hubPages.length > 1"><a v-for="p in hubPages" :key="p.k" :class="{on: curPage && curPage.k === p.k}" @click="goPage(p)"><ic :n="p.icon"></ic>{{ p.label }}</a></div>
@@ -143,7 +144,7 @@ const Root = {
         <component :is="extView" v-else-if="extView"></component>
         <div v-else class="empty">页面不存在</div>
         <ext-slot :name="'bottom:' + r.name" v-if="!outOfScope"></ext-slot>
-        <div class="run-note" v-if="role !== 'admin'"><template v-if="sim">仿真项目，不计入应用成效 · </template>{{ store.me.ai.provider === 'mock' ? '离线模拟模型' : '交融大模型' + (store.me.ai.ready ? '' : '未就绪') }} · {{ today }}</div>
+        <!-- 页脚说明行已撤（RJ 10-10）：仿真标记在顶栏项目名旁，AI 与口径说明并进页头或顶栏的“?”，模型状态只给系统管理员看（顶栏） -->
       </main></div>
     <nav class="tabbar"><a v-for="l in tabLines" :key="l.k" :class="{on: isOnLine(l)}" @click="enterLine(l)"><span class="i"><ic :n="l.icon"></ic></span>{{ l.name }}</a>
       <a v-if="overflow.length" :class="{on: overflow.some(isOnLine)}" @click="sheet = true"><span class="i"><ic n="menu"></ic></span>更多</a></nav>
@@ -188,6 +189,8 @@ const Root = {
     logView() { return isTech() ? "tech-log" : "log-editor"; },
     roleName() { return store.me.user.role_name || store.me.user.role; },
     sim() { return isSim(); },
+    // 没有页头的页面（各岗位首页等）的 <ai-note> 说明：放在顶栏一个“?”里，不占正文行高
+    orphanNote() { const d = typeof demoDay === "function" ? demoDay() : null; return d && d.heads.length ? "" : PAGE_NOTE.list.map((x) => x.text).filter(Boolean).join(" "); },
     today() { const t = store.me && store.me.today; const d = t ? new Date(t + "T00:00:00") : new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} 周${"日一二三四五六"[d.getDay()]}`; },
     // 问工笔对话页自带输入框，顶部不再重复放一个
     showAsk() { return !isSubOrg() && this.role !== "admin" && !(this.r.name === "agents" && this.r.params.tab === "ask"); },

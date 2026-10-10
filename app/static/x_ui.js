@@ -326,7 +326,7 @@ const PageHead = {
   props: { page: String, title: String, purpose: String, steps: String, current: { type: Number, default: -1 }, counts: Array },
   // 页面用途不再常驻一行，收进标题旁的小问号（RJ 10-09）
   template: `<header :class="['ph', {'ph-band': kind === 'band', 'ph-plain': kind === 'plain'}]">
-    <div class="ph-row"><div class="ph-main"><div class="ph-title"><h1>{{ ttl }}</h1><help-tip v-if="pur" :text="pur" label="这一页做什么"></help-tip><slot name="badge"></slot><span class="chip blue" v-if="demoTag" title="演示实例：服务器时钟定在演示日，数据是演示副本">{{ demoTag }}</span></div>
+    <div class="ph-row"><div class="ph-main"><div class="ph-title"><h1>{{ ttl }}</h1><help-tip v-if="pur || note" label="这一页做什么"><template v-if="pur">{{ pur }}</template><span class="htip-note" v-if="note">{{ note }}</span></help-tip><slot name="badge"></slot><span class="chip blue" v-if="demoTag" title="演示实例：服务器时钟定在演示日，数据是演示副本">{{ demoTag }}</span></div>
         <div class="ph-meta"><slot name="meta"></slot></div></div>
       <div class="ph-act"><slot name="actions"></slot></div></div>
     <ol class="ph-steps" v-if="list.length" :aria-label="'流程：' + list.join('，')">
@@ -342,6 +342,8 @@ const PageHead = {
     ttl() { return this.title || this.ph[0]; },
     pur() { return this.purpose !== undefined ? this.purpose : this.ph[1]; },
     list() { return STEP_FLOWS[this.steps] || []; },
+    // 本页 <ai-note> 登记的说明：只由最先挂载的那个页头显示（与演示日标识同一规则）
+    note() { const s = this.demo; return s && s.heads[0] === this.demoId ? PAGE_NOTE.list.map((x) => x.text).filter(Boolean).join(" ") : ""; },
     demoTag() { const s = this.demo; return s && s.day && s.heads[0] === this.demoId ? "演示日 " + s.day.slice(5) : ""; },
     kind() {
       if (this.nested) return "";
@@ -382,10 +384,17 @@ const AI_NOTES_BY_ROLE = {
   eng_sup: { alerts: "预警由进度规则计算、AI 分析原因，是否属实由人员确认；没报数据不等于落后。" },
 };
 
+// 页面底部的边界/口径说明不再占正文行高（RJ 10-10）：<ai-note> 本身不渲染文字，只把说明登记给本页的“?”——
+// 有页头（PageHead）时并进页头标题旁的同一个问号；没有页头的页面（各岗位首页等）由顶栏的“本页说明”问号显示。每页至多一个入口。
+const PAGE_NOTE = Vue.reactive({ list: [] });
 const AiNote = {
   props: { page: String, text: String },
-  template: `<div class="ai-note tiny muted">{{ note }}</div>`,
+  template: `<span class="ai-note" hidden></span>`,
   data: () => ({ notes: AI_NOTES }),
+  mounted() { PAGE_NOTE.list.push({ text: "" }); this.reg = PAGE_NOTE.list[PAGE_NOTE.list.length - 1]; this.reg.text = this.note; },
+  updated() { if (this.reg) this.reg.text = this.note; },
+  watch: { note(v) { if (this.reg) this.reg.text = v; } },
+  unmounted() { const i = PAGE_NOTE.list.indexOf(this.reg); if (i >= 0) PAGE_NOTE.list.splice(i, 1); },
   computed: {
     note() {
       const role = typeof roleOf === "function" ? roleOf() : "";
