@@ -294,8 +294,9 @@ def test_pm_escalated_hazards(world):
         dbmod.insert(conn, "nudge_log", {"project_id": pid, "obj_type": "finding", "obj_key": str(world["fid_unas"]), "stage": 4, "to_user_id": u["pm"],
                                          "status": "claimed", "subject": "未指派", "status_text": "", "area": "safety", "sent_at": dbmod.now_iso()})
     d2 = _get(login("pm"))
-    esc2 = {i["finding"]["id"] for i in _src(d2, "escalated")}
+    esc2 = {i["finding"]["id"]: i for i in _src(d2, "escalated")}
     assert world["fid_rect"] in esc2 and world["fid_unas"] not in esc2
+    assert esc2[world["fid_rect"]]["requested"] and not esc2[world["fid_over"]]["requested"]   # 催办链确有提请 → 经理首页“待协调”；只是超期 → “需关注”
     assert next(p for p in d2["know"]["parts"] if p["route"] == "safety")["n"] == safety_part["n"] - 1
     # 闭环后不再出现
     with closing(dbmod.connect()) as conn:
