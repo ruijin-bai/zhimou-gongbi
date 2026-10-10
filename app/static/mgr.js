@@ -268,7 +268,7 @@ const ProgressHub = {
 // 计划为虚线；柱顶直接标数；没有数据的周只在底线画一个灰点（如实留空，不补零）。只换画法，数值与口径同 /api/output/overview。
 // 横轴从第一周有数据的前一周开始（至少显示 8 周），全空的前段不再占地方。
 const OutputChart = {
-  props: { series: { type: Array, required: true }, currency: String },
+  props: { series: { type: Array, required: true }, currency: String, fit: Boolean },
   template: `<div class="oc" ref="box">
     <div class="oc-sum" v-if="sums.rec !== null || sums.sys !== null">
       <div v-if="sums.rec !== null"><small>周记录合计（{{ shown.length }} 周）</small><b>{{ m(sums.rec) }}</b><span>{{ currency }}</span></div>
@@ -289,7 +289,7 @@ const OutputChart = {
             <text v-if="it.rec && lab(i)" :x="gx(i, 0) + bw / 2" :y="y(it.rec) - 7" text-anchor="middle" class="oc-v">{{ m(it.rec) }}</text>
             <text v-if="it.sys && lab(i)" :x="gx(i, 1) + bw / 2" :y="y(it.sys) - 7" text-anchor="middle" class="oc-v sys">{{ m(it.sys) }}</text></template>
           <circle v-else :cx="sx(i) + slot / 2" :cy="T + plotH" r="3" class="oc-none"><title>{{ it.week }} 无数据</title></circle>
-          <text :x="sx(i) + slot / 2" :y="H - 8" text-anchor="middle" :class="['oc-x', i === shown.length - 1 ? 'now' : '']">{{ i === shown.length - 1 ? '本周' : it.week.slice(5) }}</text>
+          <text v-if="slot >= 40 || (shown.length - 1 - i) % 2 === 0" :x="sx(i) + slot / 2" :y="H - 8" text-anchor="middle" :class="['oc-x', i === shown.length - 1 ? 'now' : '']">{{ i === shown.length - 1 ? '本周' : it.week.slice(5) }}</text>
           <rect :x="sx(i)" :y="0" :width="slot" :height="H" fill="transparent" @mouseenter="hv = i" @click="hv = i"/></g>
         <polyline v-if="base.length > 1" :points="base.map((p) => p.join(',')).join(' ')" class="oc-plan oc-base"/>
         <circle v-for="(p, i) in base" :key="'b' + i" :cx="p[0]" :cy="p[1]" r="3" class="oc-pt oc-base"/>
@@ -345,11 +345,23 @@ const OutputChart = {
     tip() { const cx = this.sx(this.hv) + this.slot / 2, flip = cx > this.w * 0.6; return flip ? { right: Math.max(0, this.w - cx + 12) + "px", top: "8px" } : { left: cx + 12 + "px", top: "8px" }; },
   },
   mounted() {
-    const el = this.$refs.box, set = () => { if (el && el.clientWidth) this.w = el.clientWidth; };
+    const el = this.$refs.box, set = () => { if (el && el.clientWidth) this.w = el.clientWidth; this.fitH(); };
     set(); if (window.ResizeObserver) { this._ro = new ResizeObserver(set); this._ro.observe(el); }
+    if (this.fit) { this._rs = () => { this._n = 0; this.fitH(); }; window.addEventListener("resize", this._rs); }
   },
-  beforeUnmount() { if (this._ro) this._ro.disconnect(); },
+  beforeUnmount() { if (this._ro) this._ro.disconnect(); if (this._rs) window.removeEventListener("resize", this._rs); },
   methods: {
+    // fit（产值页一屏化）：电脑端图高随页面余量伸缩（140～340），让整页恰好一屏；手机固定 170。只改图高，不改数值。
+    fitH() {
+      if (!this.fit) return;
+      if (window.innerWidth < 861) { this.H = 170; return; }
+      if (typeof fitContentBottom !== "function" || (this._n = (this._n || 0) + 1) > 6) return;
+      requestAnimationFrame(() => {
+        const slack = Math.floor(window.innerHeight - (fitContentBottom() - window.scrollY) - 2);
+        const h = Math.max(140, Math.min(340, this.H + slack));
+        if (Math.abs(h - this.H) > 1) { this.H = h; this.$nextTick(() => this.fitH()); }
+      });
+    },
     m(v) { return v === null || v === undefined ? "—" : money(v, "").replace(/\.0(?=[万亿])/, ""); },
     sx(i) { return this.L + i * this.slot; },
     gx(i, k) { const gap = 3, total = this.bw * 2 + gap; return this.sx(i) + (this.slot - total) / 2 + k * (this.bw + gap); },
@@ -379,36 +391,31 @@ const Kpi10 = {
         <div class="k10r-b"><small>{{ x.label }}</small><div class="k10-v" :class="tone(x)">{{ val(x) }}<em v-if="x.value != null">{{ x.unit }}</em></div>
           <i v-if="x.value == null">{{ x.why }}</i><i v-else-if="x.key === 'last_diff'">完成产值 − 更新计划</i></div></div></div></template>
     <div class="k10r-foot">{{ d.basis }} 来源版本 {{ d.source.version }} · 数据截至 {{ d.source.data_date || '—' }}<template v-if="d.kind === 'snapshot'"> · 冻结于 {{ fmtDT(d.at) }}</template></div></div>
-  <div v-else class="k10">
+  <div v-else class="k10 k10c">
     <section class="zb-card k10-last"><div class="zb-ch"><ic n="database"></ic><h2>上周产值</h2><span class="zb-src">{{ span }}</span><span class="grow"></span><span class="tiny muted" v-if="d.actual_src">完成值取自{{ d.actual_src }}</span></div>
-      <div class="k10-last-b"><div class="k10-bars"><div v-for="b in bars" :key="b.key" class="k10-bar"><span>{{ b.name }}</span><div class="trk"><i :class="b.key" :style="{ width: b.w + '%' }"></i></div>
-          <b :class="{ na: b.v == null }">{{ b.v == null ? '—' : fmt(b.v) + ' ' + d.unit }}</b></div></div>
-        <div class="k10-tiles"><div v-for="x in g('上周产值')" :key="x.key" class="k10-t"><span class="k10-ic"><ic :n="ic(x.key)"></ic></span><small>{{ x.label }}</small>
-          <div class="k10-v" :class="tone(x)">{{ val(x) }}<em v-if="x.value != null">{{ x.unit }}</em></div>
-          <i>{{ x.value == null ? x.why : x.key === 'last_diff' ? '完成产值 − 更新计划' : '' }}</i></div></div></div></section>
-    <div class="zb-row k10-r2">
-      <section class="zb-card"><div class="zb-ch"><ic n="target"></ic><h2>项目整体进度</h2><span class="grow"></span><span class="tiny muted">按产值口径</span></div>
-        <div class="k10-pb" v-for="x in g('整体进度').slice(0, 2)" :key="x.key"><span>{{ x.label }}</span>
-          <div class="trk" v-if="x.value != null"><i :style="{ width: clamp(x.value) + '%' }"></i></div><i class="why" v-else>{{ x.why }}</i>
-          <b :class="{ na: x.value == null }">{{ x.value == null ? '—' : x.value + '%' }}</b></div>
-        <div class="k10-gap" v-for="x in g('整体进度').slice(2)" :key="x.key"><ic n="sliders"></ic><span>{{ x.label }}<i class="why" v-if="x.value == null">{{ x.why }}</i></span>
-          <b :class="tone(x)">{{ val(x) }}<em v-if="x.value != null">{{ x.unit }}</em></b></div></section>
-      <section class="zb-card"><div class="zb-ch"><ic n="calendar"></ic><h2>年度产值</h2><span class="zb-src">{{ d.year }} 年</span></div>
-        <div class="k10-tiles n2"><div v-for="x in g('年度与开累').slice(0, 2)" :key="x.key" class="k10-t"><small>{{ x.label }}</small>
-          <div class="k10-v">{{ val(x) }}<em v-if="x.value != null">{{ x.unit }}</em></div><i>{{ x.value == null ? x.why : '' }}</i></div></div>
-        <div class="k10-gap"><ic n="chart"></ic><span>年度完成率<i class="why" v-if="d.year_pct == null">本年度计划产值未报送或为零，不计算</i></span>
-          <b :class="{ na: d.year_pct == null }">{{ d.year_pct == null ? '—' : d.year_pct + '%' }}</b></div></section></div>
-    <div class="zb-row k10-r2">
-      <section class="zb-card k10-cum" v-for="x in g('年度与开累').slice(2)" :key="x.key"><div class="zb-ch"><ic n="trend"></ic><h2>{{ x.label }}</h2></div>
-        <div class="k10-big"><b :class="{ na: x.value == null }">{{ val(x) }}</b><span v-if="x.value != null">{{ x.unit }}</span></div>
-        <div class="tiny muted">{{ x.value == null ? x.why : (d.cum_src || '') + ' · 截至 ' + (d.source.data_date || '—') }}</div></section>
-      <slot name="source"></slot></div></div>`,
+      <div class="k10-li" v-for="b in bars" :key="b.key"><span class="k10-li-l">{{ by[b.k] ? by[b.k].label : b.name }}<i class="why" v-if="b.v == null && by[b.k]" :title="by[b.k].why">{{ by[b.k].why }}</i></span>
+        <div class="trk" v-if="b.v != null"><i :class="b.key" :style="{ width: b.w + '%' }"></i></div><b :class="{ na: b.v == null }">{{ b.v == null ? '—' : fmt(b.v) }}</b></div>
+      <div class="k10-li k10-li-d" v-for="x in g('上周产值').filter((y) => y.key === 'last_diff')" :key="x.key"><span class="k10-li-l">{{ x.label }}<help-tip v-if="x.note" :text="x.note"></help-tip><i class="why" v-if="x.value == null" :title="x.why">{{ x.why }}</i></span>
+        <b :class="tone(x)">{{ val(x) }}<em v-if="x.value != null && x.unit !== d.unit">{{ x.unit }}</em></b></div></section>
+    <section class="zb-card k10-prog"><div class="zb-ch"><ic n="target"></ic><h2>项目整体进度</h2><span class="grow"></span><span class="tiny muted">按产值口径</span></div>
+      <div class="k10-li" v-for="x in g('整体进度').slice(0, 2)" :key="x.key"><span class="k10-li-l">{{ x.label }}<help-tip v-if="x.note" :text="x.note"></help-tip><i class="why" v-if="x.value == null" :title="x.why">{{ x.why }}</i></span>
+        <div class="trk" v-if="x.value != null"><i :style="{ width: clamp(x.value) + '%' }"></i></div><b :class="{ na: x.value == null }">{{ x.value == null ? '—' : x.value + '%' }}</b></div>
+      <div class="k10-li k10-li-d" v-for="x in g('整体进度').slice(2)" :key="x.key"><span class="k10-li-l">{{ x.label }}<help-tip v-if="x.note" :text="x.note"></help-tip><i class="why" v-if="x.value == null" :title="x.why">{{ x.why }}</i></span>
+        <b :class="tone(x)">{{ val(x) }}<em v-if="x.value != null">{{ x.unit }}</em></b></div></section>
+    <section class="zb-card k10-year"><div class="zb-ch"><ic n="calendar"></ic><h2>年度与开累</h2><span class="zb-src">{{ d.year }} 年</span></div>
+      <div class="k10-li" v-for="x in g('年度与开累').slice(0, 2)" :key="x.key"><span class="k10-li-l">{{ x.label }}<i class="why" v-if="x.value == null" :title="x.why">{{ x.why }}</i></span>
+        <b :class="{ na: x.value == null }">{{ val(x) }}<em v-if="x.value != null && x.unit !== d.unit">{{ x.unit }}</em></b></div>
+      <div class="k10-li"><span class="k10-li-l">年度完成率<i class="why" v-if="d.year_pct == null" title="本年度计划产值未报送或为零，不计算">年度计划未报送或为零，不计算</i></span>
+        <b :class="{ na: d.year_pct == null }">{{ d.year_pct == null ? '—' : d.year_pct + '%' }}</b></div>
+      <div class="k10-li k10-li-d k10-cum" v-for="x in g('年度与开累').slice(2)" :key="x.key"><span class="k10-li-l">{{ x.label }}<i class="why" :title="x.value == null ? x.why : ''">{{ x.value == null ? x.why : (d.cum_src || '') + ' · 截至 ' + (d.source.data_date || '—') }}</i></span>
+        <b :class="{ na: x.value == null }">{{ val(x) }}<em v-if="x.value != null && x.unit !== d.unit">{{ x.unit }}</em></b></div></section>
+    <slot name="source"></slot></div>`,
   computed: {
     span() { const p = this.d.period || {}; return p.start ? p.start.slice(5) + "～" + (p.end || "").slice(5) : "—"; },
     by() { return Object.fromEntries((this.d.items || []).map((x) => [x.key, x])); },
     groups() { const out = []; for (const x of this.d.items || []) { let gr = out.find((y) => y.name === x.group); if (!gr) out.push(gr = { name: x.group, items: [] }); gr.items.push(x); } return out; },
     bars() {
-      const rows = [["base", "基准计划", "last_baseline"], ["plan", "更新计划", "last_planned"], ["act", "实际完成", "last_actual"]].map(([key, name, k]) => ({ key, name, v: this.by[k] ? this.by[k].value : null }));
+      const rows = [["base", "基准计划", "last_baseline"], ["plan", "更新计划", "last_planned"], ["act", "实际完成", "last_actual"]].map(([key, name, k]) => ({ key, name, k, v: this.by[k] ? this.by[k].value : null }));
       const max = Math.max(0, ...rows.map((r) => r.v || 0));
       return rows.map((r) => ({ ...r, w: r.v == null || !max ? 0 : Math.max(1.5, r.v / max * 100) }));
     },
@@ -452,50 +459,53 @@ const OutputPlanForm = {
   },
 };
 
-// 进度与产值 · 产值页（设计包 21）：十项指标为主体，下方是真实多期趋势与来源详情。项目经理只读（RJ 10-10）：导入、匹配、确认、录入计划、分析按钮
+// 进度与产值 · 产值页（设计包 21）：十项指标为主体，下方是真实多期趋势与来源详情。一屏化（10-10）：十项指标收成三张卡一行，周图高度随余量伸缩，
+// 数据接入（导入、映射表）与录入计划参数进抽屉，AI 分析截两行、全文在抽屉；只改排布，口径与数值不变。项目经理只读（RJ 10-10）：导入、匹配、确认、录入计划、分析按钮
 // 只给 output_ops（工程主管、管理员），后端同样拒绝。
 const OutputPage = {
   components: { BarChart, OutputChart, Kpi10, OutputPlanForm },
   template: `<div v-if="o" class="op-page">
   <section class="zb-hero"><div class="zb-hero-tx"><page-head page="output" title="进度与产值"><template #meta>{{ projName }}</template></page-head></div></section>
   <div class="op-bar"><b>公司周报报送口径</b><span class="op-per">上周 {{ per }}</span><span class="chip blue" v-if="sim" title="仿真项目数据，只用于演示，不作成效或试点数据">仿真演示</span>
-    <span class="grow"></span><span class="tiny muted">金额单位：{{ o.kpi10.unit }}</span>
-    <div class="zb-btns" v-if="can('output_ops')"><button class="btn ghost sm" @click="edit = !edit">{{ edit ? '收起' : '录入计划参数' }}</button>
+    <span class="tiny muted">金额单位：{{ o.kpi10.unit }}</span><span class="grow"></span>
+    <div class="zb-btns" v-if="can('output_ops')"><button class="btn ghost sm" @click="showMaps = true">数据接入</button><button class="btn ghost sm" @click="edit = true">录入计划参数</button>
       <button class="btn ai sm" :disabled="abusy" @click="analyze">{{ abusy ? '分析中' : 'AI 产值分析' }}</button></div></div>
-  <output-plan-form v-if="edit" :r="o.report" @saved="edit = false; load()" @close="edit = false"></output-plan-form>
-  <empty-state class="mb" v-if="!o.maps_confirmed && can('output_ops')" :reason="mapReason" :action="mapAction"></empty-state>
-  <kpi10 :d="o.kpi10" mode="page"><template #source>
-    <section class="zb-card op-src"><div class="zb-ch"><ic n="file"></ic><h2>数据来源与口径</h2></div>
-      <div class="op-src-2"><div><b>报送值</b><small>公司周报报送口径：导入的周产值记录（基准 / 更新计划、完成）</small></div>
-        <div><b>系统内部测算</b><small>日志工程量 × 清单单价，非计量认证，不与报送值混加</small></div></div>
-      <div class="tiny muted op-src-l">来源版本 {{ o.kpi10.source.version }} · 周产值记录 {{ o.kpi10.source.records }} 条 · 数据截至 {{ o.kpi10.source.data_date || '—' }}<template v-if="o.report.source"> · 计划来源：{{ o.report.source }}</template></div>
-      <div class="tiny orp-miss" v-if="o.report.missing.length">未报送（不补零）：{{ o.report.missing.join('、') }}</div>
-      <div class="zb-foot c"><button class="btn ghost sm op-go" @click="toTrend">查看报送来源与多期趋势</button></div></section></template></kpi10>
-  <div class="card mt oc-card" id="output-trend" tabindex="-1"><div class="row between"><h2>每周产值（近 16 周内有数据的周）<help-tip text="优先取周记录，缺失时按日志工程量统计"></help-tip></h2></div>
-    <div class="tiny muted" v-if="split">按日志统计的产值分两层：<trust-tag kind="self"></trust-tag>分包提交、待港湾审核；<trust-tag kind="approved"></trust-tag>港湾已审核；合计为两者之和，被退回的不计入。</div>
-    <div class="tiny muted" v-else>周记录为报送值；系统统计按日志工程量 × 清单单价测算（内部统计，非计量认证）。</div>
-    <output-chart :series="o.series" :currency="o.currency"></output-chart>
-    <div class="tiny mt" v-if="split && last.src === '系统统计' && (last.self || last.approved)">上周系统统计：<trust-split :self="last.self" :approved="last.approved" :self-ids="last.selfIds" :approved-ids="last.approvedIds" :fmt="(v) => money(v, '')"></trust-split></div></div>
-  <div class="ai-box mt" v-if="o.analysis"><div class="hd">产值分析<template v-if="o.analysis.period_label"> · {{ o.analysis.period_label }}</template> · {{ fmtDT(o.analysis.at) }}</div><b>{{ o.analysis.summary }}</b>
-    <div class="tiny muted" v-if="o.analysis.note">{{ o.analysis.note }}</div>
-    <div class="small mt" v-if="o.analysis.drivers.length">主要作业：{{ o.analysis.drivers.join('；') }}</div>
-    <div class="small" v-for="(a, i) in o.analysis.actions" :key="i">建议{{ i + 1 }}：{{ a }}</div></div>
-  <div class="card mt" id="output-maps" tabindex="-1" v-if="can('output_ops')"><h2>数据接入</h2>
-    <div class="row wrap"><label class="btn" id="output-boq" tabindex="0">导入工程量清单<input type="file" accept=".xlsx" hidden @change="imp('boq', $event)"></label>
+  <empty-state v-if="!o.maps_confirmed && can('output_ops')" :reason="mapReason" :action="mapAction"></empty-state>
+  <kpi10 :d="o.kpi10" mode="page"></kpi10>
+  <div class="op-low">
+    <section class="zb-card oc-card" id="output-trend"><div class="zb-ch"><ic n="chart"></ic><h2>每周产值</h2><span class="zb-src">近 16 周内有数据的周</span>
+        <help-tip :text="split ? '优先取周记录，缺失时按日志工程量统计。按日志统计的产值分两层：自报＝分包提交、待港湾审核；核定＝港湾已审核；合计为两者之和，被退回的不计入。' : '优先取周记录，缺失时按日志工程量统计。周记录为报送值；系统统计按日志工程量 × 清单单价测算（内部统计，非计量认证）。'"></help-tip></div>
+      <output-chart :series="o.series" :currency="o.currency" :fit="true"></output-chart>
+      <div class="tiny op-split" v-if="split && last.src === '系统统计' && (last.self || last.approved)">上周系统统计：<trust-split :self="last.self" :approved="last.approved" :self-ids="last.selfIds" :approved-ids="last.approvedIds" :fmt="(v) => money(v, '')"></trust-split></div></section>
+    <div class="op-side">
+      <section class="zb-card op-src"><div class="zb-ch"><ic n="file"></ic><h2>数据来源与口径</h2><help-tip :text="o.kpi10.basis"></help-tip></div>
+        <div class="op-src-r"><b>报送值</b><span>导入的周产值记录<help-tip text="公司周报报送口径：导入的周产值记录（基准 / 更新计划、完成）。"></help-tip></span></div>
+        <div class="op-src-r"><b>系统内部测算</b><span>非计量认证<help-tip text="日志工程量 × 清单单价测算的内部统计，非计量认证，不与报送值混加。"></help-tip></span></div>
+        <div class="tiny muted op-src-l">来源版本 {{ o.kpi10.source.version }} · 周产值记录 {{ o.kpi10.source.records }} 条 · 数据截至 {{ o.kpi10.source.data_date || '—' }}<template v-if="o.report.source"> · 计划来源：{{ o.report.source }}</template></div>
+        <zb-clamp class="tiny orp-miss" v-if="o.report.missing.length" :lines="2" title="未报送（不补零）" :text="'未报送（不补零）：' + o.report.missing.join('、')"></zb-clamp>
+        <div class="tiny muted op-ro" v-if="!can('output_ops')">只读查阅：清单导入、映射确认与计划参数由工程主管维护。清单 {{ o.boq_items }} 项，已确认映射 {{ o.maps_confirmed }} 条。</div></section>
+      <section class="zb-card op-ana" v-if="o.analysis"><div class="zb-ch"><ic n="sparkles"></ic><h2>产值分析</h2><span class="zb-src">{{ o.analysis.period_label ? o.analysis.period_label + ' · ' : '' }}{{ fmtDT(o.analysis.at) }}</span></div>
+        <zb-clamp :text="o.analysis.summary" :lines="2" title="产值分析"><template #full><b>{{ o.analysis.summary }}</b>
+          <div class="tiny muted" v-if="o.analysis.note">{{ o.analysis.note }}</div>
+          <div class="small mt" v-if="o.analysis.drivers.length">主要作业：{{ o.analysis.drivers.join('；') }}</div>
+          <div class="small" v-for="(a, i) in o.analysis.actions" :key="i">建议{{ i + 1 }}：{{ a }}</div></template></zb-clamp></section></div></div>
+  <zb-drawer v-if="edit && can('output_ops')" title="录入计划参数" @close="edit = false">
+    <output-plan-form :r="o.report" @saved="edit = false; load()" @close="edit = false"></output-plan-form></zb-drawer>
+  <zb-drawer v-if="showMaps && can('output_ops')" title="数据接入" :wide="true" @close="showMaps = false">
+    <div id="output-maps"><div class="row wrap"><label class="btn" id="output-boq" tabindex="0">导入工程量清单<input type="file" accept=".xlsx" hidden @change="imp('boq', $event)"></label>
       <label class="btn">导入周产值记录<input type="file" accept=".xlsx" hidden @change="imp('records', $event)"></label>
       <button class="btn ai" :disabled="mbusy" @click="suggest">{{ mbusy ? '匹配中' : 'AI 匹配清单' }}</button>
       <button class="btn primary" v-if="suggested.length" @click="setMap(suggested.map(m => m.id), 'confirmed')">全部确认 {{ suggested.length }} 条</button></div>
     <div class="tiny muted mt">内部产值统计（非计量认证）：产值 = 工程量 × 映射系数 × 单价，不是业主计量或结算金额。清单 {{ o.boq_items }} 项，已确认映射 {{ o.maps_confirmed }} 条、待确认 {{ o.maps_suggested }} 条。</div>
-    <div class="scroll-x mt" v-if="maps.length"><table class="t"><thead><tr><th>P6 作业</th><th>清单子目</th><th>单位</th><th class="right">单价</th><th>AI 理由</th><th>状态</th><th></th></tr></thead>
+    <div class="scroll-x mt" v-if="maps.length"><table class="t op-maps"><thead><tr><th>P6 作业</th><th>清单子目</th><th>单位</th><th class="right">单价</th><th>AI 理由</th><th>状态</th><th></th></tr></thead>
       <tbody><tr v-for="m in maps" :key="m.id"><td><b><act-name :c="m.activity_code" :n="m.activity_name" :s="m.activity_short"></act-name></b></td><td>{{ m.boq_code }} {{ m.boq_name }}</td><td>{{ m.unit }}</td>
         <td class="right">{{ fmtN(m.unit_price, 2) }}</td><td class="tiny muted">{{ m.reason }}</td>
         <td><span :class="['chip', m.status === 'confirmed' ? 'green' : m.status === 'rejected' ? 'red' : 'orange']">{{ {confirmed: '已确认', suggested: '待确认', rejected: '已否决'}[m.status] }}</span></td>
         <td class="nowrap"><button class="btn ghost sm" v-if="m.status !== 'confirmed'" @click="setMap([m.id], 'confirmed')">确认</button>
-          <button class="btn ghost sm" v-if="m.status !== 'rejected'" @click="setMap([m.id], 'rejected')">否决</button></td></tr></tbody></table></div></div>
-  <div class="card mt op-ro" v-else><div class="tiny muted">产值为只读查阅：清单导入、映射确认与计划参数由工程主管维护。清单 {{ o.boq_items }} 项，已确认映射 {{ o.maps_confirmed }} 条。</div></div>
+          <button class="btn ghost sm" v-if="m.status !== 'rejected'" @click="setMap([m.id], 'rejected')">否决</button></td></tr></tbody></table></div></div></zb-drawer>
   <ai-note page="output"></ai-note></div>
   <load-state v-else loading :error="err" @retry="load"></load-state>`,
-  data: () => ({ o: null, maps: [], abusy: false, mbusy: false, err: "", edit: false }),
+  data: () => ({ o: null, maps: [], abusy: false, mbusy: false, err: "", edit: false, showMaps: false }),
   computed: {
     projName() { return store.me && store.me.project ? store.me.project.name : ""; },
     sim() { return typeof isSim === "function" && isSim(); },
@@ -508,8 +518,8 @@ const OutputPage = {
       return this.o.boq_items ? "还没有 P6 作业与清单子目的映射，产值暂时算不出来。" : "还没有导入工程量清单，产值暂时算不出来。";
     },
     mapAction() {
-      if (this.suggested.length) return { label: "确认清单映射", id: "output-maps" };
-      return this.o.boq_items ? { label: "AI 匹配清单", fn: this.suggest } : { label: "导入工程量清单", id: "output-boq" };
+      if (this.suggested.length) return { label: "确认清单映射", fn: () => { this.showMaps = true; } };
+      return this.o.boq_items ? { label: "AI 匹配清单", fn: this.suggest } : { label: "导入工程量清单", fn: () => { this.showMaps = true; } };
     },
     last() {
       const w = this.o.series[this.o.series.length - 2] || {};
@@ -521,7 +531,6 @@ const OutputPage = {
   mounted() { this.load(); },
   methods: {
     can, money, fmtN, fmtDT,
-    toTrend() { const el = document.getElementById("output-trend"); if (el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); el.focus({ preventScroll: true }); } },
     async load() { this.err = ""; try { this.o = await GET("/api/output/overview"); this.maps = await GET("/api/output/maps"); } catch (e) { this.err = e.message; } },
     async imp(kind, ev) { const f = ev.target.files[0]; ev.target.value = ""; if (!f) return; const fd = new FormData(); fd.append("file", f);
       try { const r = await POST(`/api/output/${kind}`, fd); toast(`已导入 ${r.items ?? r.rows} 条`); this.load(); } catch (e) { toast(e.message, true); } },

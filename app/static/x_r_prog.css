@@ -61,6 +61,71 @@
   .rp-fc .fc-side { grid-column: 1 / -1; flex-direction: row; } .rp-fc .fc-side > * { flex: 1; }
 }
 
+/* ---------- 产值（一档：电脑一屏）：工具行 → 十项指标三张卡（上周 | 整体进度 | 年度与开累）→ 每周产值图（高度随余量伸缩）| 来源与口径、AI 分析
+   数据接入（导入、映射表）与录入计划参数进抽屉；名称照用户原名完整显示，缺数写“—”并写明原因 ---------- */
+.op-page { gap: 10px; }
+.op-page > .ai-note { margin-top: 0; }
+.op-page .zb-hero { height: 66px; }
+.op-page .zb-hero .ph-title h1 { font-size: 23px; }
+.op-page .zb-hero .ph-meta { font-size: 13.5px; margin-top: 0; }
+.op-page .op-bar { min-height: 30px; }
+.k10c { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr) minmax(0, 1.05fr); gap: 12px; align-items: stretch; }
+.k10c .zb-card { padding-bottom: 8px; }
+.k10c .zb-ch { margin-bottom: 2px; }
+.k10-li { display: flex; align-items: center; gap: 4px 10px; min-height: 28px; padding: 2px 0; font-size: 13.5px; color: var(--ink); }
+.k10-li-l { flex: 1; }
+.k10-li .trk { flex: none; width: 72px; }
+.k10-li + .k10-li { border-top: 1px dashed var(--line2); }
+.k10-li-l { min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.k10-li-l .why { font-style: normal; font-size: 12px; color: var(--ink3); margin-left: 6px; }
+.k10-li-l .htip + .why { margin-left: 2px; }
+.k10-cum .k10-li-l .why { display: block; margin-left: 0; }
+.k10-li .trk { height: 8px; background: #edf2f9; border-radius: 4px; overflow: hidden; }
+.k10-li .trk i { display: block; height: 100%; border-radius: 4px; background: var(--brand-2); }
+.k10-li .trk i.base { background: #9fb4d6; } .k10-li .trk i.plan { background: #5d8ee6; } .k10-li .trk i.act { background: var(--brand); }
+.k10-li > b { flex: none; min-width: 40px; text-align: right; font-size: 16px; font-weight: 800; color: var(--brand); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.k10-li > b.na { color: var(--ink3); font-weight: 600; }
+.k10-li > b em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--ink2); margin-left: 2px; }
+.k10-li.k10-cum > b { font-size: 22px; }
+.op-low { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; align-items: stretch; }
+.op-low .oc-card { margin: 0; }
+.op-low .oc { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+.op-low .oc-sum { flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; border: 0; border-radius: 0; overflow: visible; }
+.op-low .oc-sum > div { padding: 0; display: inline-flex; align-items: baseline; gap: 4px; }
+.op-low .oc-sum > div + div { border-left: 0; }
+.op-low .oc-sum small { display: inline; font-size: 12px; }
+.op-low .oc-sum b { font-size: 16px; }
+.op-low .oc-sum span { margin-left: 0; font-size: 12px; }
+.op-low .oc-legend { flex: none; margin: 0 0 0 auto; gap: 4px 12px; font-size: 12px; }
+.op-low .oc-wrap { flex: 1 1 100%; }
+.op-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.op-side .op-src { flex: 1; }
+.op-src-r { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; padding: 2px 0; font-size: 13px; color: var(--ink2); line-height: 1.45; }
+.op-src-r b { color: var(--ink); font-size: 13.5px; }
+.op-src .op-src-l, .op-src .orp-miss, .op-src .op-ro { margin-top: 6px; line-height: 1.5; }
+.op-ana .zb-clamp { font-size: 13.5px; line-height: 1.55; }
+.op-split { margin-top: 4px; }
+.op-maps td { vertical-align: top; }
+.op-page .k10-li-l, .op-page .op-src-r span, .op-page .op-bar > *, .op-page .oc-sum small, .op-page .zb-ch h2 { min-width: 0; overflow-wrap: anywhere; }
+.op-page .zb-ch h2 { white-space: normal; }
+.op-page .k10-li > b { flex: 0 1 auto; max-width: 55%; white-space: normal; overflow-wrap: anywhere; }
+.op-page .op-bar .btn, .op-page .op-per { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+@media (max-width: 1180px) and (min-width: 861px) { .k10c { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .k10c .k10-year { grid-column: 1 / -1; } }
+@media (max-width: 860px) {
+  .k10c, .op-low { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .op-low .oc-legend { margin-left: 0; justify-content: flex-start; }
+  .op-src .op-src-r, .op-src .op-src-l { display: none; }
+  .k10c .zb-card { padding: 8px 12px 6px; }
+  .op-page .zb-hero { height: 60px; }
+  .op-page { gap: 8px; }
+  .op-page .op-bar { row-gap: 2px; }
+  .op-page .op-bar > .chip { display: none; }
+  .op-low .oc-sum > div { line-height: 1.35; }
+  .k10c .zb-ch { min-height: 28px; }
+  .op-low .oc-sum { gap: 0 12px; }
+  .k10-li > b { font-size: 15px; }
+}
+
 /* ---------- 预警列表与详情 ---------- */
 .rp-fb { font-size: 22px; }
 .rp-al-page .rp-kpis .zb-kpi { height: auto; min-height: 80px; padding-top: 8px; padding-bottom: 8px; }
