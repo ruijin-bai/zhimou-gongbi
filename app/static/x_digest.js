@@ -6,7 +6,7 @@
 const DigestHead = {
   props: { kind: String, facts: Object, fallback: String, title: { type: String, default: "小结" } },
   template: `<div class="dg-head"><div class="ad-h"><span class="ad-ic"><ic n="sparkles"></ic></span>
-      <div class="grow"><b>{{ r && r.source === 'ai' ? 'AI ' + title : title }}<span class="chip blue dg-tag" v-if="ai">依据系统统计</span></b>
+      <div class="grow"><b>{{ r && r.source === 'ai' && r.provider !== 'mock' ? 'AI ' + title : title }}<span class="chip blue dg-tag" v-if="r && r.source === 'ai' && r.provider !== 'mock'">AI按当前事实整理</span><i class="zb-sys dg-tag" v-else-if="ai">离线模拟模型输出 · 不作结论</i><i class="zb-sys dg-tag" v-else-if="r && !loading">系统按当前事实生成</i></b>
         <small v-if="loading">{{ agentName }}正在看这些数据…</small>
         <small v-else-if="ai">{{ agentName }}根据下方统计写的判断，数字已与系统统计逐一核对<template v-if="r.provider === 'mock'">（离线模拟模型）</template></small>
         <small v-else>按规则自动归并，数字取自下方列表<template v-if="r && r.note">；{{ r.note }}</template></small></div><slot name="tools"></slot></div>

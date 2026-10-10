@@ -349,3 +349,7 @@ table.t td { border-bottom: 1px solid var(--line2); }
 .ph-band .ph-act .seg button.on { color: #fff; }
 .grow > .hubbar { overflow-y: hidden; scrollbar-width: none; }   /* 页签栏只横向滚动，不再常驻竖向滚动条（L-C3） */
 .grow > .hubbar::-webkit-scrollbar { display: none; }
+/* 手机流程条只留当前步：“当前步骤”前缀不能沿用连接线的绿色长条样式（x_skin 的 done + cur 连接线） */
+@media (max-width: 640px) {
+  .ph-steps li.cur::before, .ph-steps li.done + li.cur::before { flex: none; min-width: 0; width: auto; height: auto; margin: 0 4px 0 0; background: none; }
+}
