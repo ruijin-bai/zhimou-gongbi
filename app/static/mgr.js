@@ -7,6 +7,15 @@ const Workbench = {
 };
 
 // 质量 / 安全 看板
+// 首页指标卡的筛选口径，与 services/todo.py 的首页数字同源：今日新增＝今天发现（按发现日）的已确认事项；超期、高风险＝待处理中的；本周闭环＝本周一起闭环的
+const fbToday = () => (store.me && store.me.today) || new Date().toISOString().slice(0, 10);
+const fbMonday = () => { const d = new Date(fbToday() + "T00:00:00"); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const FB_ONLY = {
+  new: { name: "今日新增", status: "", test: (f) => (f.created_at || "").slice(0, 10) === fbToday() },
+  overdue: { name: "超期", status: "active", test: (f) => !!f.overdue },
+  high: { name: "高风险", status: "active", test: (f) => f.level === "high" },
+  week: { name: "本周闭环", status: "resolved", test: (f) => (f.resolved_at || "").slice(0, 10) >= fbMonday() },
+};
 const FindingBoard = {
   components: { FindingDetail, ListDigest },
   props: ["agent", "page"],
@@ -24,12 +33,13 @@ const FindingBoard = {
     key-title="需要先处理" :key-hint="agent === 'safety' ? '高风险且已超期' : '已超期'" :keys="dg.keys" :groups="dg.groups">
     <template #acts="{ g }"><div class="ad-acts" v-if="can('nudge') && g.nudge.length"><button class="btn sm" :disabled="!!nbusy" @click="nudgeAll(g)">{{ nbusy === g.k ? '催办中…' : '催办这 ' + g.nudge.length + ' 项的责任人' }}</button>
       <help-tip text="逐条发催办，和在单条事项上点“催办”一样"></help-tip></div></template></list-digest></zb-drawer>
-  <div class="fb-split rs-split" v-if="loaded && split && items.length"><div class="zb-card rs-list"><div class="zb-ch"><ic :n="agent === 'safety' ? 'shield' : 'search'"></ic><h2>{{ listTitle }}</h2><span class="zb-n">{{ items.length }}</span></div>
+  <div class="fb-split rs-split" v-if="loaded && split && items.length"><div class="zb-card rs-list"><div class="zb-ch"><ic :n="agent === 'safety' ? 'shield' : 'search'"></ic><h2>{{ listTitle }}</h2><span class="zb-n">{{ items.length }}</span><button type="button" class="zb-chip rs-only" v-if="onlyName" @click="clearOnly" title="取消筛选">只看{{ onlyName }} ×</button></div>
       <zb-paged :items="items" :size="8" :fit="200" unit="项" cls="rs-list-b"><template #default="{ item: f }"><div :class="['rs-li', {on: f.id === sel}]" role="button" tabindex="0" :aria-current="f.id === sel ? 'true' : null" @click="sel = f.id" @keyup.enter="sel = f.id">
         <ev-photo size="s" :src="thumbOf(f)" :full="fullOf(f)" :label="f.ref_type === 'media' ? '' : srcName(f)"></ev-photo>
         <div class="rs-li-b"><b><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span>{{ f.title }}</b>
           <div class="tiny muted rs-li-m"><span>{{ f.assignee || '未指派' }} · {{ srcName(f) }}</span><b :class="{'tc-over': f.overdue}">{{ f.overdue ? '超期 ' : '期限 ' }}{{ (f.due_date || '—').slice(5) || '—' }}</b></div></div></div></template></zb-paged></div>
     <div class="fb-detail rs-fd-pane" v-fit="240"><finding-detail :id="sel" :embed="true"></finding-detail></div></div>
+  <div class="rs-only-m" v-if="loaded && !split && onlyName"><button type="button" class="zb-chip rs-only" @click="clearOnly">只看{{ onlyName }} ×</button></div>
   <zb-paged v-else-if="loaded && items.length" :items="items" :size="8" :m-size="4" unit="项" cls="fb-grid rs-cards"><template #default="{ item: f }"><div class="zb-card rs-card" role="button" tabindex="0" @click="go('finding', {id: f.id})" @keyup.enter="go('finding', {id: f.id})">
     <ev-photo size="s" :src="thumbOf(f)" :full="fullOf(f)" :label="f.ref_type === 'media' ? '' : srcName(f)"></ev-photo>
     <div class="rs-li-b"><div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.status_name }}</span>
@@ -39,7 +49,8 @@ const FindingBoard = {
     <div class="zb-empty"><b>{{ emptyTitle }}</b><p>{{ emptyReason }}</p><a class="zb-link" v-if="status !== 'active'" @click="setStatus('active')">看待处理的 →</a>
       <a class="zb-link" v-else-if="agent === 'safety' && isSubOrg()" @click="go('shome')">去随手拍 →</a></div></div>
   <ai-note :page="agent === 'safety' ? 'safety' : 'quality'"></ai-note></div>`,
-  data: () => ({ items: [], activeItems: [], candidateN: 0, loaded: false, err: null, busy: "", status: "active", LEVEL_F, wide: false, sel: null, nbusy: "", dgOpen: false }),
+  // 首页指标卡带 ?only= 进来（今日新增 / 超期 / 高风险 / 本周闭环）：先按对应状态取数，再按与首页同一口径就地筛选（RJ 10-10：指标卡各自指向明细）
+  data: () => { const o = FB_ONLY[store.route.params.only] ? store.route.params.only : ""; return { only: o, items: [], activeItems: [], candidateN: 0, loaded: false, err: null, busy: "", status: o ? FB_ONLY[o].status : "active", LEVEL_F, wide: false, sel: null, nbusy: "", dgOpen: false }; },
   computed: {
     // 小结（2026-10-08）：只用本页列表已有字段归类——等级、是否超期、类别（标题冒号前）、责任人、来源；数字都是条数，不另算口径
     dg() {
@@ -82,6 +93,7 @@ const FindingBoard = {
     },
     // 页头一行：本页范围（分包岗位只看本单位，接口按单位过滤）
     scopeText() { const u = store.me && store.me.user; return isSubOrg() ? `本单位：${(u && u.company) || "—"}` : "全项目"; },
+    onlyName() { return this.only ? FB_ONLY[this.only].name : ""; },
     listTitle() { return (this.agent === "safety" ? "隐患" : "质量事项") + ({ "": "（全部）", active: "（待处理）", resolved: "（已闭环）", dismissed: "（已忽略）" }[this.status] || ""); },
   },
   mounted() { this.mq = window.matchMedia("(min-width: 1100px)"); this.wide = this.mq.matches; this.onMq = (e) => { this.wide = e.matches; }; this.mq.addEventListener("change", this.onMq); this.load(); },
@@ -89,7 +101,8 @@ const FindingBoard = {
   watch: { items(v) { if (!v.some((f) => f.id === this.sel)) this.sel = v.length ? v[0].id : null; } },
   methods: {
     go, can, isSubOrg, homeOf,
-    setStatus(s) { this.status = s; this.load(); },
+    setStatus(s) { this.status = s; this.only = ""; this.load(); },
+    clearOnly() { this.only = ""; this.load(); },
     // 快速切换分类时只认最后一次请求的结果（先发后到的旧结果不覆盖当前列表）
     async load() {
       const n = (this.seq = (this.seq || 0) + 1);
@@ -97,7 +110,7 @@ const FindingBoard = {
       let items;
       try { items = await GET(`/api/findings?agent=${this.agent}&status=${this.status}`); } catch (e) { if (n === this.seq) this.err = e; return; }
       if (n !== this.seq) return;
-      this.items = items;
+      this.items = this.only ? items.filter(FB_ONLY[this.only].test) : items;
       if (this.agent === "safety") {  // 流程各阶段的数量：待处理的已确认隐患 + 待确认候选
         try {
           const act = this.status === "active" ? items : await GET("/api/findings?agent=safety&status=active");
