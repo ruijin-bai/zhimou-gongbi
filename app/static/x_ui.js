@@ -315,19 +315,26 @@ const HelpTip = {
   },
 };
 
+// V8 页头分级（10-10 其余页面改版）：各业务线的列表、台账、配置页用中港蓝短横幅（ph-band，比首页 zb-hero 矮），
+// 详情页（事项、预警、日志、报告）只用紧凑标题（ph-plain）。首页、产值页、文书页自带 zb-hero，页头嵌在横幅里时不再加横幅。
+const PH_BAND_ROUTES = ["circle", "safety", "quality", "subs", "qrcodes", "ledger", "progress", "planck", "gate", "backtest", "rpt", "logs", "week", "letters",
+  "meetings", "conceal", "tickets", "sites", "claims", "contract", "xlsx", "agents", "chase", "aimgr", "audit", "users", "settings", "notices", "tasks"];
+const PH_PLAIN_ROUTES = ["finding", "alert", "log", "report", "manual", "capture"];
+const PH_NEST = ".zb-hero, .home-hero, .cp-hero, .m-hero, .home-head, .rv-embed, .gb-detail, .modal, .ph-band";
 const PageHead = {
   components: { SimBadge, HelpTip },
   props: { page: String, title: String, purpose: String, steps: String, current: { type: Number, default: -1 }, counts: Array },
   // 页面用途不再常驻一行，收进标题旁的小问号（RJ 10-09）
-  template: `<header class="ph">
+  template: `<header :class="['ph', {'ph-band': kind === 'band', 'ph-plain': kind === 'plain'}]">
     <div class="ph-row"><div class="ph-main"><div class="ph-title"><h1>{{ ttl }}</h1><help-tip v-if="pur" :text="pur" label="这一页做什么"></help-tip><slot name="badge"></slot><span class="chip blue" v-if="demoTag" title="演示实例：服务器时钟定在演示日，数据是演示副本">{{ demoTag }}</span></div>
         <div class="ph-meta"><slot name="meta"></slot></div></div>
       <div class="ph-act"><slot name="actions"></slot></div></div>
     <ol class="ph-steps" v-if="list.length" :aria-label="'流程：' + list.join('，')">
       <li v-for="(s, i) in list" :key="s" :class="{done: i < current, cur: i === current}" :aria-current="i === current ? 'step' : null">
         <span class="n"><ic n="check" v-if="i < current"></ic><template v-else>{{ i + 1 }}</template></span>{{ s }}<b class="ph-cnt" v-if="counts && counts[i]">{{ counts[i] }}</b></li></ol></header>`,
+  data: () => ({ nested: true }),
   created() { this.demo = demoDay(); this.demoId = ++demoSeq; },
-  mounted() { this.demo.heads.push(this.demoId); },
+  mounted() { this.demo.heads.push(this.demoId); const p = this.$el && this.$el.parentElement; this.nested = !!(p && p.closest && p.closest(PH_NEST)); },
   unmounted() { const i = this.demo.heads.indexOf(this.demoId); if (i >= 0) this.demo.heads.splice(i, 1); },
   computed: {
     // 日志页（log_edit）只有作者（技术员）是“确认后提交”，审核人等打开时换成查看视角（F-18②）
@@ -336,7 +343,25 @@ const PageHead = {
     pur() { return this.purpose !== undefined ? this.purpose : this.ph[1]; },
     list() { return STEP_FLOWS[this.steps] || []; },
     demoTag() { const s = this.demo; return s && s.day && s.heads[0] === this.demoId ? "演示日 " + s.day.slice(5) : ""; },
+    kind() {
+      if (this.nested) return "";
+      const n = (typeof store !== "undefined" && store.route && store.route.name) || "";
+      return PH_BAND_ROUTES.includes(n) ? "band" : PH_PLAIN_ROUTES.includes(n) ? "plain" : "";
+    },
   },
+};
+
+// 现场证据照片（10-10 统一）：横向 4:3 完整显示（contain，不拉伸不裁），点开看原图；文件缺失显示“缺文件”，不出破图。
+// 用法：<ev-photo :src="缩略图" :full="原图" label="整改前" time="上传时间" size="s|m|l|f"></ev-photo>；size 只定宽度（f 为占满容器），比例恒为 4:3。
+const EvPhoto = {
+  props: { src: String, full: String, label: String, time: String, size: { type: String, default: "m" }, alt: { type: String, default: "现场照片" } },
+  template: `<figure :class="['ev-ph', 'ev-' + size]"><button type="button" class="ev-ph-b" :title="bad || !src ? '' : '点开看原图'" :disabled="bad || !src" @click.stop="open">
+      <img v-if="src && !bad" :src="src" :alt="alt" loading="lazy" @error="bad = true"><span v-else class="ev-ph-miss">{{ src ? '缺文件' : '无照片' }}</span>
+      <span class="ev-ph-tag" v-if="label">{{ label }}</span></button>
+    <figcaption v-if="time || $slots.default"><template v-if="time">{{ time }}</template><slot></slot></figcaption></figure>`,
+  data: () => ({ bad: false }),
+  watch: { src() { this.bad = false; } },
+  methods: { open() { if (this.src && !this.bad) store.viewer = this.full || this.src; } },
 };
 
 const EmptyState = {

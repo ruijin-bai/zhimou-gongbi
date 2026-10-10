@@ -227,6 +227,7 @@ const Root = {
   app.component("ic", Ic);
   app.component("kpi10", Kpi10);   // 周报十项指标（mgr.js），产值页与周报视图共用
   app.component("page-head", PageHead);
+  app.component("ev-photo", EvPhoto);   // 现场证据照片：4:3 完整显示、缺文件占位、点开原图（x_ui.js）
   app.component("help-tip", HelpTip);
   app.component("empty-state", EmptyState);
   app.component("ai-note", AiNote);
