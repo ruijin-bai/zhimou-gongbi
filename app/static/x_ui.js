@@ -422,11 +422,20 @@ const AiNote = {
    ====================================================================== */
 const FIT = { els: new Set(), raf: 0, ro: null, mains: new WeakSet() };
 function fitSchedule() { if (!FIT.raf) FIT.raf = requestAnimationFrame(() => { FIT.raf = 0; fitRun(); }); }
+// 块的下外边距：父块没有下内边距/边框时，最后一个子块的下外边距会穿透出来（外边距折叠），取整条链上的最大值
+function fitTailMargin(el, cs) {
+  let m = parseFloat(cs.marginBottom) || 0;
+  for (let x = el, xs = cs; x.lastElementChild && !(parseFloat(xs.paddingBottom) || parseFloat(xs.borderBottomWidth)) && xs.display === "block" && xs.overflow === "visible";) {
+    x = x.lastElementChild; xs = getComputedStyle(x); if (xs.display === "none" || xs.position === "absolute" || xs.position === "fixed") break;
+    m = Math.max(m, parseFloat(xs.marginBottom) || 0);
+  }
+  return m;
+}
 // 页面内容的自然底边：main 里最后一块的底边 + main 的下内边距（main 在纵向弹性布局里会被撑高，不能直接用它的高度）
 function fitContentBottom() {
   const main = document.querySelector("main.main"); if (!main) return document.documentElement.scrollHeight;
   let b = main.getBoundingClientRect().top;
-  for (const c of main.children) { const cs = getComputedStyle(c); if (cs.display === "none") continue; b = Math.max(b, c.getBoundingClientRect().bottom + (parseFloat(cs.marginBottom) || 0)); }   // 零高的插槽块也算（它们的外边距同样占位）
+  for (const c of main.children) { const cs = getComputedStyle(c); if (cs.display === "none") continue; b = Math.max(b, c.getBoundingClientRect().bottom + fitTailMargin(c, cs)); }   // 零高的插槽块也算（它们的外边距同样占位）
   return b + scrollY + (parseFloat(getComputedStyle(main).paddingBottom) || 0);
 }
 function fitRun() {
@@ -446,9 +455,7 @@ function fitRun() {
     g.need = Math.max(...g.items.map((it) => it.top - g.top + it.need));
     g.min = Math.max(...g.items.map((it) => it.top - g.top + it.min));
   }
-  // 页面已超出视口时，文档高度就是内容的真实高度（含子元素外边距穿透等）；没超出时 main 会被撑满视口，改用内容底边估算余量
-  const docH = document.documentElement.scrollHeight;
-  const other = (docH > window.innerHeight + 1 ? docH : fitContentBottom()) - groups.reduce((s, g) => s + g.h, 0);
+  const other = fitContentBottom() - groups.reduce((s, g) => s + g.h, 0);
   const avail = window.innerHeight - other - 2;
   const need = groups.reduce((s, g) => s + g.need, 0);
   // 按“注水”分配：需要少于份额的组拿足所需，最小高度高于份额的组拿最小高度，余下的再按需要量分给其他组
