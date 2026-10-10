@@ -425,9 +425,11 @@ function fitSchedule() { if (!FIT.raf) FIT.raf = requestAnimationFrame(() => { F
 // 块的下外边距：父块没有下内边距/边框时，最后一个子块的下外边距会穿透出来（外边距折叠），取整条链上的最大值
 function fitTailMargin(el, cs) {
   let m = parseFloat(cs.marginBottom) || 0;
-  for (let x = el, xs = cs; x.lastElementChild && !(parseFloat(xs.paddingBottom) || parseFloat(xs.borderBottomWidth)) && xs.display === "block" && xs.overflow === "visible";) {
-    x = x.lastElementChild; xs = getComputedStyle(x); if (xs.display === "none" || xs.position === "absolute" || xs.position === "fixed") break;
-    m = Math.max(m, parseFloat(xs.marginBottom) || 0);
+  for (let x = el, xs = cs; !(parseFloat(xs.paddingBottom) || parseFloat(xs.borderBottomWidth)) && xs.display === "block" && xs.overflow === "visible";) {
+    let k = x.lastElementChild, ks = null;   // 最后一个参与排版的子块（跳过隐藏的、绝对定位的）
+    for (; k; k = k.previousElementSibling) { ks = getComputedStyle(k); if (ks.display !== "none" && ks.position !== "absolute" && ks.position !== "fixed") break; }
+    if (!k) break;
+    m = Math.max(m, parseFloat(ks.marginBottom) || 0); x = k; xs = ks;
   }
   return m;
 }
