@@ -216,7 +216,7 @@ const GongbiDoc = {
     <div class="banner info" v-if="d.note">{{ d.note }}</div>
     <div class="banner warn" v-if="d.notice">通知期限 <b>{{ d.notice.deadline }}</b>（知悉日 {{ d.notice.aware_date }}，{{ d.notice.days }} 天，{{ d.notice.clause }}），当前：{{ d.notice.status_name }}。
       系统不对外发送；发出后请到 <a @click="go('claims')">索赔证据</a> 登记“已发出”。是否构成索赔事件以商务和合同部门判断为准。</div>
-    <div class="banner info" v-if="sub && d.letter">已下发 · {{ d.letter.status_name }}<template v-if="d.letter.acked_at"> · 签收于 {{ fmtDT(d.letter.acked_at) }}</template> · <a @click="go('letters', {id: d.letter.id})">查看签收与回复</a></div>
+    <div class="banner info" v-if="sub && d.letter">已下发 · {{ d.letter.status_name }}<template v-if="d.letter.acked_at"> · 签收于 {{ fmtDT(d.letter.acked_at) }}</template><template v-if="!onLetters"> · <a @click="go('letters', {id: d.letter.id})">查看签收与回复</a></template></div>
     <div class="banner info" v-else-if="sub && d.status !== 'confirmed'">致：{{ d.company }}。{{ kind === 'letter_to_sub' ? '项目经理确认后才算正式下发，抄送该单位全部账号' : '签发人确认后下发到分包账号的待办和消息' }}；系统不对外发送，需要纸质版请导出 Word 盖章。</div>
     <div class="banner warn" v-if="checks.length && d.status !== 'confirmed'">人工核对：以下内容未在系统事实中找到或不符合口径，请核实或改掉<template v-if="d.can_confirm">；逐条勾选“已核实”后才能确认</template>：
       <span v-for="n in checks" :key="n.field + n.number + n.issue" class="nowrap gb-ck"><b>{{ secTitle(n.field) }}「{{ n.number }}」</b><small>{{ n.issue }}</small>
@@ -236,6 +236,7 @@ const GongbiDoc = {
   computed: {
     kind() { return this.d.kind; },
     sub() { return this.kind === "work_contact" || this.kind === "letter_to_sub"; },
+    onLetters() { return store.route.name === "letters"; },   // 在致分包文书页里不再放指回本页的链接
     checks() { return this.d.check || []; },
     left() { return this.d.status === "confirmed" ? 0 : this.checks.filter((n) => !this.ok[n.field + n.number + n.issue]).length; },
     step() { return this.d.status === "confirmed" ? 3 : this.checks.length ? 1 : 2; },
