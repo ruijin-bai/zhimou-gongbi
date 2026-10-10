@@ -1,6 +1,6 @@
 """合同 / 规范条款库与问答引用（2026-10-08 增补能力 10）。
 
-- 导入：工程主管、项目经理把合同条件、特殊条款、技术规范的文字（粘贴或上传 .txt/.docx）导入本项目的条款库，按条款号自动切分
+- 导入：工程主管把合同条件、特殊条款、技术规范的文字（粘贴或上传 .txt/.docx）导入本项目的条款库，按条款号自动切分
   （Sub-Clause 20.2 / Clause 4.20 / 20.2.1 / 第 12 条），切不出条款号的按段落切；原文只存在本机业务库，导入前请确认保密要求；
 - 检索：按条款号、中英文关键词打分（不调用模型），返回条款原文；
 - 问答：统一输入框“提问”里问到合同、条款、规范时，问工笔把命中的条款原文作为检索结果交给交融，回答只能依据这些原文并标 [C编号]
@@ -14,7 +14,7 @@ import re
 
 from ..db import all_, audit, insert, now_iso, one
 
-IMPORTERS = frozenset({"manager", "eng_sup"})
+IMPORTERS = frozenset({"eng_sup"})  # 项目经理只关注进度、质量、安全，条款库只读
 READERS = frozenset({"manager", "eng_sup", "safety_sup"})
 KINDS = {"contract": "合同通用条件", "particular": "合同专用/特殊条款", "spec": "技术规范", "other": "其他"}
 MAX_CHARS = 400_000
@@ -97,7 +97,7 @@ def split_clauses(text: str) -> list[dict]:
 
 def import_doc(conn, user: dict, title: str, kind: str, text: str) -> dict:
     if user["role"] not in IMPORTERS:
-        raise KbError(403, "条款库只由工程主管、项目经理导入")
+        raise KbError(403, "条款库只由工程主管导入")
     title, text = (title or "").strip()[:80], (text or "").strip()
     if not title or not text:
         raise KbError(400, "请填写文件名称并粘贴或上传条款文字")
@@ -114,7 +114,7 @@ def import_doc(conn, user: dict, title: str, kind: str, text: str) -> dict:
 
 def delete_doc(conn, user: dict, did: int) -> dict:
     if user["role"] not in IMPORTERS:
-        raise KbError(403, "条款库只由工程主管、项目经理维护")
+        raise KbError(403, "条款库只由工程主管维护")
     d = one(conn, "SELECT * FROM contract_docs WHERE id=? AND project_id=?", (did, user["project_id"]))
     if not d:
         raise KbError(404, "文件不存在")

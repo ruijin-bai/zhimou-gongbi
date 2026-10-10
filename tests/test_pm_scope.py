@@ -620,3 +620,28 @@ console.log(JSON.stringify({{ flags, rowFlag }}));""")
     assert re.search(r"<span v-if=\"log\.status\" :class=\"\['chip', STATUS_CHIP\[log\.status\]\]\"", tpl)   # 无状态不出空标签
     assert "<span v-if=\"log.edit_ratio !== null && log.edit_ratio !== undefined\"> · 相对AI草稿修改率" in tpl
     assert "<span v-if=\"'edit_seconds' in log\"> · 编写用时" in tpl
+
+
+def test_pm_overview_apis_drop_log_review_and_fill_rate(env):
+    """#/eng 与分包一览的接口：项目经理拿不到日志预审队列、今日谁没记录、谁没周确认、填报数；进度、质量、产值照常返回。"""
+    from conftest import login
+    from test_roles import _team
+    _team(env)
+    eng, pm = login("eng"), login("pm")
+    e_eng, e_pm = eng.get("/api/eng/overview").json(), pm.get("/api/eng/overview").json()
+    assert e_eng["review"] is not None and "missing_today" in e_eng
+    assert e_pm["review"] is None and e_pm["missing_today"] == [] and e_pm["week_unconfirmed"] == [] and e_pm["gaps"] == []
+    assert e_pm["quality"] == e_eng["quality"] and e_pm["mapping"] == e_eng["mapping"]
+    p_eng, p_pm = eng.get("/api/production/overview").json(), pm.get("/api/production/overview").json()
+    assert "logs" in p_eng["kpis"] and "weeks" in p_eng["kpis"]
+    assert "logs" not in p_pm["kpis"] and "weeks" not in p_pm["kpis"] and "output" in p_pm["kpis"]
+    for rows in (p_pm["companies"], pm.get("/api/companies").json()):
+        assert rows and all("record_today" not in c and "week_confirmed" not in c for c in rows)
+        assert all("safety_open" in c for c in rows)
+    assert all("record_today" in c for c in eng.get("/api/companies").json())
+
+
+def test_pm_eng_page_hides_record_column():
+    from pathlib import Path
+    js = (Path(__file__).resolve().parent.parent / "app" / "static" / "roles.js").read_text(encoding="utf-8")
+    assert '<th class="right" v-if="fill">今日记录</th>' in js

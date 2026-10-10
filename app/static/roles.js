@@ -68,11 +68,11 @@ const EngHome = {
   <div v-if="e && p"><div class="sec-title mt2"><h2>更多信息</h2><span class="tiny muted">待办之外的概况：分包单位、人机投入、阻碍进度的问题、清单映射</span></div>
   <div class="grid g2 stack mt">
     <div class="col">
-      <div class="card scroll-x"><h2>分包单位一览</h2><table class="t nw"><thead><tr><th>单位</th><th class="right">今日记录</th><th class="right">今日人数</th><th class="right">安全未闭环</th><th class="right">超期</th><th class="right">预警</th></tr></thead>
+      <div class="card scroll-x"><h2>分包单位一览</h2><table class="t nw"><thead><tr><th>单位</th><th class="right" v-if="fill">今日记录</th><th class="right">今日人数</th><th class="right">安全未闭环</th><th class="right">超期</th><th class="right">预警</th></tr></thead>
         <tbody><tr v-for="c in p.companies" :key="c.company"><td><b>{{ c.company }}</b><div class="tiny muted">{{ c.members }} 人</div></td>
-          <td class="right">{{ c.record_today }}/{{ c.techs }}</td><td class="right">{{ c.people_today || '—' }}</td><td class="right">{{ c.safety_open }}</td>
+          <td class="right" v-if="fill">{{ c.record_today }}/{{ c.techs }}</td><td class="right">{{ c.people_today || '—' }}</td><td class="right">{{ c.safety_open }}</td>
           <td class="right"><span :class="['chip', c.safety_overdue ? 'red' : '']">{{ c.safety_overdue }}</span></td><td class="right">{{ c.alerts }}</td></tr>
-          <tr v-if="!p.companies.length"><td colspan="6"><empty-state compact reason="还没有分包单位账号，需系统管理员在“账号与权限”里新增。"></empty-state></td></tr></tbody></table></div>
+          <tr v-if="!p.companies.length"><td :colspan="fill ? 6 : 5"><empty-state compact reason="还没有分包单位账号，需系统管理员在“账号与权限”里新增。"></empty-state></td></tr></tbody></table></div>
       <div class="card"><h2>近14天人、机投入</h2><div class="tiny muted mb">取自分包日志人数与台数合计，无日志日期留空。</div>
         <pair-bars v-if="trend.length" :items="trend" a="labor" b="machinery" a-name="人" b-name="机械台" :height="120"></pair-bars><empty-state compact v-else reason="近 14 天还没有分包日志，没有人数和台数可汇总。"></empty-state></div>
     </div>
@@ -86,7 +86,11 @@ const EngHome = {
         <div class="tiny muted mt">未映射作业不计入内部产值统计（非计量认证）。</div></div>
     </div></div></div></div>`,
   data: () => ({ e: null, p: null, err: null }),
-  computed: { trend() { return this.p.trend.map((d) => ({ ...d, label: d.date.slice(5) })); } },
+  computed: {
+    trend() { return this.p.trend.map((d) => ({ ...d, label: d.date.slice(5) })); },
+    // 项目经理不看填报情况：接口不返回今日记录，这一列整列不出
+    fill() { return this.p.companies.some((c) => c.record_today !== undefined); },
+  },
   mounted() { this.load(); },
   methods: {
     async load() { this.err = null; try { [this.e, this.p] = await Promise.all([GET("/api/eng/overview"), GET("/api/production/overview")]); } catch (e) { this.err = e; } },

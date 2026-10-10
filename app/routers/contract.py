@@ -1,7 +1,7 @@
 """合同 / 规范条款库（报表与档案线的一个页签）。提问不在这里：统一输入框问到合同、条款、规范时，问工笔自动检索条款库并标 [C编号]。
 
 - GET    /api/contract/docs              条款库文件清单
-- POST   /api/contract/docs              导入（表单：title, kind, text 或 file=.txt/.docx）；工程主管、项目经理
+- POST   /api/contract/docs              导入（表单：title, kind, text 或 file=.txt/.docx）；仅工程主管
 - DELETE /api/contract/docs/{id}         删除
 - GET    /api/contract/search?q=         按条款号、关键词检索条款原文（不调用模型）
 - GET    /api/contract/clause/{id}       单条条款原文（问答里 [C编号] 点开）

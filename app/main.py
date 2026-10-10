@@ -1624,19 +1624,30 @@ def safety_overview(user=Depends(viewer), conn=Depends(db)):
 @app.get("/api/eng/overview")
 def eng_overview(user=Depends(viewer), conn=Depends(db)):
     out = role_views.eng_overview(conn, user["project_id"])
-    if user["role"] == "manager":  # 数据缺口止于工程主管，不进项目经理视图
-        out = {**out, "gaps": [], "gaps_total": 0}
+    if user["role"] in roles_mod.PM_SCOPE:  # 日志预审队列、今日谁没记录、谁没周确认、数据缺口止于工程主管，不进项目经理视图
+        out = {**out, "review": None, "missing_today": [], "week_unconfirmed": [], "gaps": [], "gaps_total": 0}
     return out
+
+
+def _pm_companies(rows: list[dict], role: str) -> list[dict]:
+    """项目经理口径：分包单位一览不给今日记录、本周确认（填报情况由工程主管跟进）。"""
+    if not roles_mod.hides_fill_rate(role):
+        return rows
+    return [{k: v for k, v in r.items() if k not in ("record_today", "week_confirmed")} for r in rows]
 
 
 @app.get("/api/production/overview")
 def production_overview(user=Depends(viewer), conn=Depends(db)):
-    return role_views.production_overview(conn, user["project_id"])
+    out = role_views.production_overview(conn, user["project_id"])
+    if roles_mod.hides_fill_rate(user["role"]):  # 项目经理口径：KPI 不给日志/周确认填报数
+        out = {**out, "kpis": {k: v for k, v in out["kpis"].items() if k not in ("logs", "weeks")},
+               "companies": _pm_companies(out["companies"], user["role"])}
+    return out
 
 
 @app.get("/api/companies")
 def companies(user=Depends(viewer), conn=Depends(db)):
-    return role_views.company_rollup(conn, user["project_id"])
+    return _pm_companies(role_views.company_rollup(conn, user["project_id"]), user["role"])
 
 
 @app.get("/api/admin/overview")

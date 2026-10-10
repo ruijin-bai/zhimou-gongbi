@@ -1,5 +1,5 @@
 /* x_contract：合同 / 规范条款库（2026-10-08 增补能力 10）。“资料台账”线的一个页签。
-   - 工程主管、项目经理导入合同条件、特殊条款、技术规范（粘贴或上传 .txt/.docx），按条款号自动切分；原文只存本机业务库，导入前请确认保密要求；
+   - 工程主管导入（项目经理、安全主管只读）合同条件、特殊条款、技术规范（粘贴或上传 .txt/.docx），按条款号自动切分；原文只存本机业务库，导入前请确认保密要求；
    - 这里只做导入和按条款号/关键词查原文；提问仍走顶部统一输入框：问到合同、条款、规范时自动检索条款库，回答标 [C编号]，点开回到这里看原文。 */
 const ContractPage = {
   template: `<div><page-head title="合同条款库" purpose="合同条件、特殊条款、技术规范的原文；提问时自动引用，回答标出条款出处"></page-head>
@@ -13,7 +13,7 @@ const ContractPage = {
     <div class="card" v-if="d"><div class="row between"><h2>已导入 {{ d.docs.length }} 份</h2></div>
       <div class="readrow row" v-for="x in d.docs" :key="x.id"><span class="chip">{{ d.kinds[x.kind] || '其他' }}</span><span class="grow">{{ x.title }}</span>
         <span class="tiny muted">{{ x.clauses }} 条 · {{ x.created_at.slice(0, 10) }}</span><button class="btn ghost sm" v-if="d.can_import" @click="del(x)"><ic n="x"></ic></button></div>
-      <empty-state compact v-if="!d.docs.length" :reason="d.can_import ? '还没有导入合同或规范。导入后，提问时会自动引用条款原文。' : '还没有导入合同或规范，请工程主管或项目经理导入。'"></empty-state></div>
+      <empty-state compact v-if="!d.docs.length" :reason="d.can_import ? '还没有导入合同或规范。导入后，提问时会自动引用条款原文。' : '还没有导入合同或规范，请工程主管导入。'"></empty-state></div>
     <div class="card" v-if="d && d.docs.length"><h2>查条款</h2>
       <div class="row" style="gap:8px"><input class="in grow" v-model="q" placeholder="条款号或关键词，如 20.2、notice、雨季" @keyup.enter="search"><button class="btn" @click="search">查找</button></div>
       <div class="ct-hit" v-for="h in hits" :key="h.id" :id="'c' + h.id" :class="{on: String(h.id) === String(focus)}">

@@ -33,6 +33,10 @@ def test_import_search_and_roles(env):
     assert hits and hits[0]["clause_no"] == "8.5"
     assert eng.get(f"/api/contract/clause/{hits[0]['id']}").json()["clause_no"] == "8.5"
     assert login("ss").post("/api/contract/docs", data={"title": "x", "text": TEXT}).status_code == 403    # 安全主管只读
+    pm = login("pm")   # 项目经理只关注进度、质量、安全：条款库只读，不导入、不删除
+    assert pm.post("/api/contract/docs", data={"title": "x", "text": TEXT}).status_code == 403
+    assert pm.delete(f"/api/contract/docs/{r.json()['id']}").status_code == 403
+    assert pm.get("/api/contract/docs").json()["can_import"] is False and pm.get("/api/contract/search?q=20.2").json()["items"]
     assert login("ss").get("/api/contract/docs").status_code == 200
     assert login("tech1").get("/api/contract/docs").status_code == 403
 
@@ -46,14 +50,14 @@ def test_upload_docx(env):
         d.add_paragraph(line)
     buf = io.BytesIO()
     d.save(buf)
-    r = login("pm").post("/api/contract/docs", data={"kind": "particular"}, files={"file": ("特殊条款.docx", buf.getvalue(), "application/octet-stream")})
+    r = login("eng").post("/api/contract/docs", data={"kind": "particular"}, files={"file": ("特殊条款.docx", buf.getvalue(), "application/octet-stream")})
     assert r.status_code == 200 and r.json()["title"] == "特殊条款" and r.json()["clauses"] == 3
 
 
 def test_ask_cites_clause(env):
     _team(env)
     pm = login("pm")
-    pm.post("/api/contract/docs", data={"title": "合同条件（合成样例）", "kind": "contract", "text": TEXT})
+    login("eng").post("/api/contract/docs", data={"title": "合同条件（合成样例）", "kind": "contract", "text": TEXT})
     a = pm.post("/api/ask", json={"question": "合同里索赔通知要在多少天内发出？"}).json()
     assert any(x.startswith("C") for x in a["refs"]), a
     b = pm.post("/api/ask", json={"question": "3#墩桩基进度怎么样"}).json()     # 不问合同时不引用条款库
@@ -65,7 +69,7 @@ def test_ask_no_clause_for_non_readers(env):
     from test_roles import _add
     _team(env)
     _add(env, "boss", "leader", "领导")
-    login("pm").post("/api/contract/docs", data={"title": "合同条件（合成样例）", "kind": "contract", "text": TEXT})
+    login("eng").post("/api/contract/docs", data={"title": "合同条件（合成样例）", "kind": "contract", "text": TEXT})
     for who in ("boss", "tech1"):
         a = login(who).post("/api/ask", json={"question": "合同里索赔通知要在多少天内发出？"}).json()
         assert not any(x.startswith("C") for x in a.get("refs", [])), (who, a)
