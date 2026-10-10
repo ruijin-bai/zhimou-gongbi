@@ -30,12 +30,12 @@
           <button class="btn primary" :disabled="busy || !nf.title.trim()" @click="create">{{ busy ? '创建中' : '建组' }}</button></div></div>
       <load-state v-if="!list" loading :error="err" @retry="load()"></load-state>
       <template v-else>
-        <div class="talk-g" v-for="x in list" :key="x.id" @click="$emit('open', x.id)">
+        <zb-paged :items="list" :size="10" :m-size="5" :fit="false" unit="个讨论组"><template #default="{ item: x }"><div class="talk-g" @click="$emit('open', x.id)">
           <span :class="['talk-ic', 'k-' + x.kind]"><ic :n="KIND_IC[x.kind]"></ic></span>
           <div class="grow"><div class="talk-t"><b>{{ x.title }}</b> <span class="chip blue">{{ x.kind_name }}</span>
               <span class="chip orange" v-if="x.pinned">置顶</span><span class="chip green" v-if="x.status !== 'open'">{{ x.kind === 'issue' ? '已解决' : '已关闭' }}</span></div>
             <div class="tiny muted"><template v-if="x.part"><ic n="map-pin"></ic> {{ x.part }} · </template><template v-if="x.activity">{{ x.activity.label }} · </template>
-              {{ x.author.name }}发起 · {{ x.posts }} 帖<template v-if="x.people"> · {{ x.people }} 人参与</template> · {{ ago(x.last_at) }}</div></div></div>
+              {{ x.author.name }}发起 · {{ x.posts }} 帖<template v-if="x.people"> · {{ x.people }} 人参与</template> · {{ ago(x.last_at) }}</div></div></div></template></zb-paged>
         <div class="empty" v-if="!list.length">{{ emptyText }}</div>
       </template>
     </template>
@@ -108,7 +108,7 @@
       },
       async more() {
         this.busy = true;
-        try { const r = await GET(`/api/talk/groups/${this.gid}?before=${this.d.next}`); this.d = { ...this.d, posts: this.d.posts.concat(r.posts), next: r.next }; }
+        try { const r = await GET(`/api/talk/groups/${this.gid}?before=${this.d.next}`); this.d.posts.push(...r.posts); this.d.next = r.next; }
         catch (e) { toast(e.message, true); } finally { this.busy = false; }
       },
       async openNew() {

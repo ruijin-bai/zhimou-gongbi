@@ -41,6 +41,25 @@ function actName(s, map) {
   return s.replace(/[（(](?![LDPF]\d)[A-Z]{1,4}\d{2,6}[）)]/g, "");
 }
 
+// 一条评论（人或智能体）：动态下就地显示与“全部评论”抽屉共用；抽屉里不放“回复”（回复在动态下的输入框）
+const CM_TPL = (inDw) => `<div :class="['cm', 'small', c.agent ? 'ag-cm' : '']">
+        <template v-if="c.agent"><span class="ag-ic"><ic :n="c.agent.icon"></ic></span>
+          <div class="ag-body"><div><b>{{ c.name }}</b> <span class="chip ag-chip">{{ c.agent.qa ? '智能体 · 回答' : '智能体 · 点评' }}</span>
+            <span class="chip" v-if="c.agent.audience === 'harbour'">仅港湾可见</span> <span class="tiny muted">{{ agentAt(p, c) }}</span></div>
+            <div class="ag-q tiny muted" v-if="c.agent.qa && c.agent.question">问：{{ c.agent.question }}</div>
+            <div class="ag-stale tiny" v-if="c.agent.stale">情况已变化，此点评已过时 <a @click="evOpen['s' + c.id] = !evOpen['s' + c.id]">{{ evOpen['s' + c.id] ? '收起原文 ▴' : '看原文 ▾' }}</a></div>
+            <div :class="['pre', 'ag-txt', c.agent.stale ? 'muted ag-stale-text' : '', {open: evOpen['t' + c.id]}]" v-if="!c.agent.stale || evOpen['s' + c.id]"
+              :title="evOpen['t' + c.id] ? '' : '点击看全文'" @click="evOpen['t' + c.id] = !evOpen['t' + c.id]">{{ tx(c.text) }}</div>
+            <div class="tiny muted" v-if="c.agent.qa && c.agent.scope === 'post'">分包账号：仅依据本动态可见内容回答</div>
+            <div class="row wrap"><a class="tiny" v-if="c.agent.evidence.length" @click="evOpen[c.id] = !evOpen[c.id]">{{ c.agent.qa ? '出处' : '依据' }}（{{ c.agent.evidence.length }}）{{ evOpen[c.id] ? '▴' : '▾' }}</a>
+              <a class="tiny" v-if="c.agent.mine" @click="delAns(p, c)">删除</a></div>
+            <ul class="ag-ev" v-if="evOpen[c.id]"><li v-for="(e, i) in c.agent.evidence" :key="i">{{ tx(e.text) }}
+              <a v-if="e.link" @click="go(e.link.route, e.link.params)"> {{ tx(e.label) || '查看' }} →</a></li></ul></div></template>
+        <template v-else><span class="chip orange" v-if="c.featured">精选</span> <b>{{ c.name }}</b><span class="tiny muted">（{{ c.role_name }}）</span><span class="cm-re" v-if="c.reply_to"> 回复 <b>{{ c.reply_to.name }}</b></span>：
+          <span class="cm-quote" v-if="c.quote">「{{ c.quote }}」</span><template v-for="(sg, i) in atParts(c.text)" :key="i"><b v-if="sg.at" class="at">{{ sg.t }}</b><template v-else>{{ sg.t }}</template></template>
+          <span class="tiny muted">{{ ago(c.time) }}</span>${inDw ? "" : '<a class="tiny" v-if="canWrite" @click="reply(p, c)"> 回复</a>'}
+          <a class="tiny" v-if="social && meta.can_publish" @click="feature(p, c)"> {{ c.featured ? '取消精选' : '设为精选' }}</a><a class="tiny" v-if="c.mine" @click="delCmt(p, c)"> 删除</a></template></div>`;
+
 const CircleFeed = {
   template: `<div class="circle"><page-head page="circle"><template #meta><template v-if="d">{{ d.scope }}</template></template><template #actions><div class="seg"><button v-for="v in views" :key="v[0]" :class="{on: view === v[0]}" @click="setView(v[0])">{{ v[1] }}</button></div>
       <button class="btn sm" v-if="social && canWrite" @click="openDm()"><ic n="message"></ic> 私信<span class="badge-dot" v-if="dmUnread">{{ dmUnread }}</span></button>
@@ -54,8 +73,9 @@ const CircleFeed = {
   <my-highlights v-if="social && view === 'fav' && favTab === 'hl'" @open="openReader"></my-highlights>
   <load-state v-else-if="!d" loading :error="err" @retry="load()"></load-state>
   <template v-else>
-  <div class="card cf-board" v-if="posts.length" v-fit="300">
-  <article :class="['post', 'k-' + p.kind, p.pinned ? 'pinned' : '']" v-for="p in shown" :key="p.key">
+  <div class="card cf-board" v-if="posts.length" v-fit="300"><template v-for="(p, i) in posts" :key="p.key">
+  <div class="cf-day" v-if="dayHead(i)">{{ dayText(p) }}</div>
+  <article :class="['post', 'k-' + p.kind, p.pinned ? 'pinned' : '']">
     <div class="row post-hd"><span :class="['av', p.author.agent ? 'ag' : (p.author.id ? 'click' : '')]" @click="openProfile(p.author)"><ic v-if="p.author.agent" :n="p.author.icon"></ic><template v-else>{{ p.author.name.slice(0, 1) }}</template></span>
       <div class="grow"><div><b>{{ p.author.name }}</b> <span :class="['chip', p.author.agent ? 'ag-chip' : 'blue']">{{ p.tag }}</span> <span class="chip blue pick-chip" v-if="p.ai_pick"><ic n="bot"></ic> AI精选</span></div>
         <div class="tiny muted">{{ p.author.role_name }}<template v-if="p.author.company"> · {{ p.author.company }}</template> · {{ ago(p.time) }}</div></div></div>
@@ -99,34 +119,21 @@ const CircleFeed = {
       <div class="tiny muted">各步骤均取自系统记录，无记录的环节不显示。</div></div>
     <div class="post-social" v-if="p.likes.n || p.comments.length || cmt === p.key">
       <div class="tiny post-likes" v-if="p.likes.n"><ic n="heart"></ic> {{ p.likes.names.join('、') }}<template v-if="p.likes.n > p.likes.names.length"> 等 {{ p.likes.n }} 人</template></div>
-      <zb-more :items="p.comments" :limit="cmt === p.key ? 999 : 2" :m-limit="cmt === p.key ? 999 : 1" title="全部评论" unit="条" cls="cm-list"><template #default="{ item: c, full }">
-      <div :class="['cm', 'small', c.agent ? 'ag-cm' : '']">
-        <template v-if="c.agent"><span class="ag-ic"><ic :n="c.agent.icon"></ic></span>
-          <div class="ag-body"><div><b>{{ c.name }}</b> <span class="chip ag-chip">{{ c.agent.qa ? '智能体 · 回答' : '智能体 · 点评' }}</span>
-            <span class="chip" v-if="c.agent.audience === 'harbour'">仅港湾可见</span> <span class="tiny muted">{{ agentAt(p, c) }}</span></div>
-            <div class="ag-q tiny muted" v-if="c.agent.qa && c.agent.question">问：{{ c.agent.question }}</div>
-            <div class="ag-stale tiny" v-if="c.agent.stale">情况已变化，此点评已过时 <a @click="evOpen['s' + c.id] = !evOpen['s' + c.id]">{{ evOpen['s' + c.id] ? '收起原文 ▴' : '看原文 ▾' }}</a></div>
-            <div :class="['pre', 'ag-txt', c.agent.stale ? 'muted ag-stale-text' : '', {open: evOpen['t' + c.id]}]" v-if="!c.agent.stale || evOpen['s' + c.id]"
-              :title="evOpen['t' + c.id] ? '' : '点击看全文'" @click="evOpen['t' + c.id] = !evOpen['t' + c.id]">{{ tx(c.text) }}</div>
-            <div class="tiny muted" v-if="c.agent.qa && c.agent.scope === 'post'">分包账号：仅依据本动态可见内容回答</div>
-            <div class="row wrap"><a class="tiny" v-if="c.agent.evidence.length" @click="evOpen[c.id] = !evOpen[c.id]">{{ c.agent.qa ? '出处' : '依据' }}（{{ c.agent.evidence.length }}）{{ evOpen[c.id] ? '▴' : '▾' }}</a>
-              <a class="tiny" v-if="c.agent.mine" @click="delAns(p, c)">删除</a></div>
-            <ul class="ag-ev" v-if="evOpen[c.id]"><li v-for="(e, i) in c.agent.evidence" :key="i">{{ tx(e.text) }}
-              <a v-if="e.link" @click="go(e.link.route, e.link.params)"> {{ tx(e.label) || '查看' }} →</a></li></ul></div></template>
-        <template v-else><span class="chip orange" v-if="c.featured">精选</span> <b>{{ c.name }}</b><span class="tiny muted">（{{ c.role_name }}）</span><span class="cm-re" v-if="c.reply_to"> 回复 <b>{{ c.reply_to.name }}</b></span>：
-          <span class="cm-quote" v-if="c.quote">「{{ c.quote }}」</span><template v-for="(sg, i) in atParts(c.text)" :key="i"><b v-if="sg.at" class="at">{{ sg.t }}</b><template v-else>{{ sg.t }}</template></template>
-          <span class="tiny muted">{{ ago(c.time) }}</span><a class="tiny" v-if="canWrite && !full" @click="reply(p, c)"> 回复</a>
-          <a class="tiny" v-if="social && meta.can_publish" @click="feature(p, c)"> {{ c.featured ? '取消精选' : '设为精选' }}</a><a class="tiny" v-if="c.mine" @click="delCmt(p, c)"> 删除</a></template></div></template></zb-more>
+      <template v-for="c in cmtInline(p)" :key="c.id">${CM_TPL(false)}</template>
+      <button type="button" class="zb-link cf-cm-all" v-if="cmt !== p.key && p.comments.length > cmtInline(p).length" @click="cmtAll = p.key">查看全部 {{ p.comments.length }} 条评论<ic n="chevron"></ic></button>
+      <zb-drawer v-if="cmtAll === p.key" :title="'全部评论 · ' + p.comments.length + ' 条'" @close="cmtAll = ''">
+        <zb-paged :items="p.comments" :size="12" :fit="false" unit="条" cls="cm-list">
+          <template #default="{ item: c }">${CM_TPL(true)}</template></zb-paged></zb-drawer>
       <div class="reply-chip" v-if="cmt === p.key && replyTo && replyTo.key === p.key">回复 {{ replyTo.name }} <a @click="replyTo = null">✕</a></div>
       <div class="row mt" v-if="cmt === p.key"><input class="in grow" v-model="draft" maxlength="300" :placeholder="replyTo && replyTo.key === p.key ? '回复 ' + replyTo.name : (agentOn ? ASK_HINT : '输入评论')" @keyup.enter="send(p)" ref="cin">
         <mention-btn @pick="addAt"></mention-btn>
         <button class="btn sm" v-if="agentOn" title="向工笔提问" @click="askMention">@工笔</button>
         <button class="btn primary sm" :disabled="!draft.trim() || busy" @click="send(p)">{{ isAsk ? '提问' : '发送' }}</button></div>
       <div class="tiny muted ag-tip" v-if="cmt === p.key && isAsk">{{ asking ? '工笔检索记录中' : askTip }}</div></div>
-  </article></div>
+  </article></template>
+  <div class="row cf-more" ref="tail" v-if="d.next"><button class="btn" :disabled="busy" @click="more">{{ busy ? '加载中' : '加载更早动态' }}</button></div>
+  <div class="tiny muted cf-end" v-else-if="posts.length > 5">没有更早的动态了</div></div>
   <div class="empty card" v-if="!posts.length">{{ emptyText }}</div>
-  <div class="row mt cf-more" v-if="narrow && mShow < posts.length"><button class="btn" @click="mShow += 5">查看更多（已显示 {{ mShow }} / {{ posts.length }} 条）</button></div>
-  <div class="row mt cf-more" v-else-if="d.next"><button class="btn" :disabled="busy" @click="more">{{ busy ? '加载中' : '加载更早动态' }}</button></div>
   </template></template>
   <profile-panel v-if="drawer && drawer.type === 'profile'" :uid="drawer.id" :social="social" @close="drawer = null" @dm="(id) => openDm(id)" @place="applyPlace" @open="load(true)"></profile-panel>
   <dm-panel v-if="social && drawer && drawer.type === 'dm'" :peer="drawer.id" :ref-key="drawer.ref" @close="closeDm" @unread="onUnread"></dm-panel>
@@ -136,7 +143,7 @@ const CircleFeed = {
     VIEWS: [["", "全部"], ["ai", "AI精选"], ["talk", "讨论组"], ["follow", "关注"], ["mine", "我发的"], ["fav", "收藏"]], talkG: 0, talkTick: 0, busy: false, cmt: "", draft: "", store, LEVEL_F, timer: null,
     meta: { can_publish: false, companies: [] }, compose: false, asking: false,
     // 手机：首屏只放前几条动态，“查看更多”每次多放 5 条（电脑端整条动态流在固定高度面板内滚动，见 v-fit）
-    narrow: window.innerWidth < 861, mShow: 3,
+    narrow: window.innerWidth < 861, cmtAll: "",
     relayOpen: {}, relay: {}, evOpen: {}, readsOpen: {}, reads: {}, RELAY_KINDS: ["note", "snap", "rect", "log"],
     ASK_HINT: "输入评论，@工笔 可提问",
     FSTATUS: { open: "待整改", rectifying: "待复核", resolved: "已闭环", rejected: "复核未通过", dismissed: "已忽略" } }),
@@ -149,7 +156,6 @@ const CircleFeed = {
     // AI精选、讨论组对所有人可见，不受社交层开关影响
     views() { return (this.social ? this.VIEWS : this.VIEWS.filter((v) => ["", "ai", "talk"].includes(v[0]))).filter((v) => v[0] !== "ai" || this.agentOn); },
     mine() { return this.view === "mine"; },
-    shown() { return this.narrow ? this.posts.slice(0, this.mShow) : this.posts; },
     emptyText() {
       return this.place ? "这个地点暂时没有其他动态" : this.view === "mine" ? "暂无我发布的内容" : this.view === "follow" ? "还没有关注的人发布内容，点头像可以关注同事"
         : this.view === "fav" ? "还没有收藏。点动态下方的“收藏”即可"
@@ -166,7 +172,10 @@ const CircleFeed = {
       return m;
     },
   },
-  created() { this.seen = new Set(); this.sentRead = new Set(); this.fromRoute(); if (!this.agentOn && this.view === "ai") this.view = ""; },
+  created() {
+    // 朋友圈式连续下滑（RJ 10-10 例外：现场圈不分页）：电脑端在面板内、手机端在页面上滚到底部附近自动取更早的动态
+    this.io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && this.d && this.d.next && !this.busy && this.view !== "talk") this.more(); }, { rootMargin: "0px 0px 240px 0px" });
+    this.seen = new Set(); this.sentRead = new Set(); this.fromRoute(); if (!this.agentOn && this.view === "ai") this.view = ""; },
   // 消息里的讨论组链接 #/circle?view=talk&g=ID：在现场圈页上点也要切过去
   watch: { "store.route.params"() { this.fromRoute(true); } },
   async mounted() {
@@ -177,9 +186,15 @@ const CircleFeed = {
     // 安全Agent 识别、他人新发布与评论需要自动出现；正在评论或已翻页时不整页刷新，免得打断
     this.timer = setInterval(() => { if (!document.hidden && !this.cmt && this.view !== "talk" && this.posts.length <= 20) this.load(true); }, 30000);
   },
-  unmounted() { clearInterval(this.timer); clearInterval(this.dmTimer); window.removeEventListener("resize", this.onR); },
+  updated() { const t = this.$refs.tail; if (t !== this.ioEl) { if (this.ioEl) this.io.unobserve(this.ioEl); this.ioEl = t; if (t) this.io.observe(t); } },
+  unmounted() { clearInterval(this.timer); clearInterval(this.dmTimer); window.removeEventListener("resize", this.onR); if (this.io) this.io.disconnect(); },
   methods: {
     go, ago, geoText, fmtDT,
+    // 评论就地只露前 2 条（手机 1 条）；正在评论时露最近 3 条（含刚发的）；全部评论在抽屉里按 12 条分页
+    cmtInline(p) { const c = p.comments; return this.cmt === p.key ? c.slice(-3) : c.slice(0, this.narrow ? 1 : 2); },
+    // 动态流按日期分组：第一条或与上一条不是同一天时出日期标题（置顶公告不出标题）
+    dayHead(i) { const p = this.posts[i]; if (p.pinned) return false; return i === 0 || this.posts[i - 1].pinned || this.dayText(this.posts[i - 1]) !== this.dayText(p); },
+    dayText(p) { if (!p || !p.time) return ""; const d = fmtDT(p.time).slice(0, 10), t = fmtDT(new Date(circleNow()).toISOString()).slice(0, 10); return d === t ? "今天" : d; },
     // Agent 点评比动态晚一天以上（后来补评的）：写“补评于 MM-DD”，不在旧动态下写“1小时前”（U-20）
     agentAt(p, c) { const late = new Date(c.time) - new Date(p.time) > 86400000; return late ? "补评于 " + fmtDT(c.time).slice(5, 10) : ago(c.time); },
     tx(s) { return isSubOrg() ? actName(s, this.actMap) : s; },  // 分包岗位：作业编码换成作业名
@@ -250,7 +265,7 @@ const CircleFeed = {
     },
     async more() {
       this.busy = true;
-      try { const r = await GET(`/api/feed?limit=20&before=${encodeURIComponent(this.d.next)}${this.qs()}`); this.posts = this.posts.concat(this.hideAgent(r.posts)); this.d = { ...this.d, next: r.next }; this.mShow += 5; }
+      try { const r = await GET(`/api/feed?limit=20&before=${encodeURIComponent(this.d.next)}${this.qs()}`); this.posts.push(...this.hideAgent(r.posts)); this.d = { ...this.d, next: r.next }; }
       catch (e) { toast(e.message, true); } finally { this.busy = false; }
       this.afterLoad();
     },
@@ -259,7 +274,7 @@ const CircleFeed = {
       if (g) return "&" + [g.place ? "place=" + encodeURIComponent(g.place) : "", g.lat != null ? "lat=" + g.lat + "&lon=" + g.lon : ""].filter(Boolean).join("&");
       return this.view === "mine" ? "&mine=1" : this.view ? "&view=" + this.view : "";
     },
-    setView(v) { if (this.view !== v || this.place || (v === "talk" && this.talkG)) { this.view = v; this.mShow = 3; this.place = null; this.cmt = ""; this.replyTo = null; this.talkG = 0; if (v !== "talk") this.load(); } },
+    setView(v) { if (this.view !== v || this.place || (v === "talk" && this.talkG)) { this.view = v; this.place = null; this.cmt = ""; this.replyTo = null; this.talkG = 0; if (v !== "talk") this.load(); } },
     samePlace(p) { const g = p.geo; this.applyPlace({ place: g.place || "", lat: g.lat, lon: g.lon, label: geoText(g) }); },
     applyPlace(g) { this.drawer = null; this.place = { place: g.place || "", lat: g.lat ?? null, lon: g.lon ?? null, label: g.label || g.place }; this.view = ""; this.load(); },
     clearPlace() { this.place = null; this.load(); },
