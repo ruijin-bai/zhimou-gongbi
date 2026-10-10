@@ -112,7 +112,7 @@
           <a class="btn" :href="'/api/conceal/docx?part=' + enc(v.part)"><ic n="download"></ic>导出本部位成册</a><span class="tiny muted">成册仅含已确认记录，签认以纸质或监理系统为准</span></div></section>
 
       <section class="zb-card" v-if="v.history.length"><div class="zb-ch"><ic n="clock"></ic><h2>处理记录</h2><span class="zb-n">{{ v.history.length }}</span></div><div class="small cc-hist" v-for="(h, i) in v.history" :key="i">{{ fmtDT(h.at) }} · {{ h.name }} · {{ h.action }}<span class="muted" v-if="h.note"> · {{ h.note }}</span></div></section>
-      <div class="tiny muted ra-note" v-if="v.notice">{{ v.notice }}</div>
+      <ai-note v-if="v.notice" :text="v.notice"></ai-note>
 
       <div class="modal-bg" v-if="picker" @click.self="picker = null"><div class="modal cc-modal"><h2>选部位已有照片</h2>
         <div class="tiny muted mb">{{ picker.note }}</div>
@@ -314,7 +314,7 @@
               <div class="cc-rec-r"><span :class="['chip', chip[r.status]]">{{ r.status_name }}</span>
                 <span class="chip red" v-if="r.missing_shots">缺拍 {{ r.missing_shots }}</span><span class="chip orange" v-if="r.pending_items">待补 {{ r.pending_items }}</span>
                 <span class="chip orange" v-if="r.forced">带缺项</span></div></div></section>
-          <div class="tiny muted ra-note" v-if="list.notice">{{ list.notice }}</div>
+          <ai-note v-if="list.notice" :text="list.notice"></ai-note>
         </template>
 
         <template v-if="tab === 'gaps' && gaps">
@@ -347,7 +347,7 @@
             <div class="small mt"><b>必拍</b>：<span v-for="s in t.shots" :key="s.key" class="cc-tag">{{ s.label }}<template v-if="!s.required">（可选）</template></span></div>
             <div class="small mt"><b>数据项</b>：<span v-for="i in t.items" :key="i.key" class="cc-tag">{{ i.label }}<template v-if="i.unit">（{{ i.unit }}）</template><template v-if="!i.required">·选填</template></span></div></section>
           <section class="zb-card" v-if="!tpls.templates.length"><div class="zb-empty">暂无验收模板</div></section></div>
-          <div class="tiny muted ra-note">{{ tpls.notice }} 数据项：{{ tpls.measure_note }}<template v-if="tpls.can_edit"> 可增删验收项目与必拍清单。</template></div>
+          <ai-note :text="tpls.notice + ' 数据项：' + tpls.measure_note + (tpls.can_edit ? ' 可增删验收项目与必拍清单。' : '')"></ai-note>
           <cc-tpl-editor v-if="editor" :tpl="editor.tpl" :is-new="!!editor.isNew" :key="editor.tpl ? editor.tpl.key : 'new'" @close="editor = null" @saved="editor = null; load()"></cc-tpl-editor>
         </template>
         <div v-if="!err && ((tab === 'list' && !list) || (tab === 'gaps' && !gaps) || (tab === 'tpl' && !tpls))" class="empty">加载中</div>
