@@ -19,6 +19,16 @@
 .rd-note { padding: 3px 0; line-height: 1.6; }
 .rd-meta { padding: 10px 16px; }
 
+/* ---------- 周确认（技术员的周报 / 日志详情）：电脑端七天格压成一行，语音按钮与补充说明并排 ---------- */
+@media (min-width: 861px) {
+  .wk-days { margin: 2px 0 8px; }
+  .wk-day { display: flex; align-items: baseline; justify-content: center; gap: 5px; padding: 6px 0; }
+  .wk-day b, .wk-day span, .wk-day i { display: inline; }
+  .wk-day span { font-size: 15px; }
+  .rd-wsup { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; }
+  .rd-wsup > textarea { width: 100%; min-width: 0; }
+}
+
 /* ---------- 报表·日报（分包日志 / 我的日志） ---------- */
 .rd-logs { padding: 10px 0 4px; }
 .rd-logs > .zb-ch { margin: 0 16px; }
@@ -31,16 +41,26 @@
 .rd-rpl-h { padding: 8px 16px 4px; margin: 0; }
 .rd-rpl-h .zb-src, .rd-rpt .zb-ch .zb-src, .rd-logs .zb-ch .zb-src { border-right: 0; }
 .rd-rpt { padding-bottom: 6px; }
+/* 宽屏左列报告列表：自身限高滚动（右侧正文面板另由 v-fit 限高，两者不在同一行起点，不共用 v-fit 分配） */
+@media (min-width: 1100px) { .rd-rpl-b { max-height: calc(100vh - 320px); min-height: 120px; overflow-y: auto; scrollbar-width: thin; } }
 .rd-rt { margin: 0; }
 .rd-rt td.rd-p b { margin-right: 4px; }
 .ph-band .rp-date { color: #fff; }
 .ph-band .rp-date .in { color: var(--ink); background: #fff; }
 
 /* ---------- 周报 / 月报详情：正文 + 报表目录 ---------- */
-.rv-wrap { display: flex; flex-direction: column; gap: 12px; }
-.rv-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.rv-main > .banner { margin: 0; }
-.rv-meta { margin: 0; }
+/* 页头固定（标题、流程、操作），数字守卫一行横幅，正文在阅读面板里滚动（v-fit）；阅读面板里是文书正文，不截断 */
+.rv:not(.gb-doc) .ph-steps { padding: 7px 14px; margin-top: 10px; }
+.rv:not(.gb-doc) .ph-steps .n { width: 24px; height: 24px; }
+.rv .ph-meta .rv-meta { color: var(--ink3); }
+.rv .ph-meta a + .rv-meta { margin-left: 12px; }
+.rv > .rv-bn { margin: 10px 0 0; padding: 8px 12px; line-height: 1.6; }
+.rv-wrap { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; min-width: 0; }
+.rv-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.rv-read { position: relative; display: block; min-width: 0; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 24px 18px; }
+.rv-read > .zb-card { border: 0; border-radius: 0; padding: 14px 0 0; background: none; box-shadow: none; }
+.rv-read > .zb-card + .zb-card { border-top: 1px solid var(--line2); margin-top: 14px; }
+.rv-read > .zb-card > .zb-ch { margin-bottom: 6px; }
 .rv-sec, .rv-k10, .rv-media { scroll-margin-top: 72px; }
 .rv-sec > .zb-ch h2 { white-space: normal; }
 .rv-ev { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
@@ -48,26 +68,56 @@
 .rv-k10 .zb-ch .zb-src { border-right: 0; }
 .rv-k10 .k10r-c .k10-v { white-space: normal; }   /* 本页列宽有限：单位“万（币种未注明）”整体换到下一行，不溢出格子 */
 .rv-k10 .k10r-c .k10-v em { display: inline-block; white-space: nowrap; margin-left: 2px; }
-.rv-toc details { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 12px 8px; }
-.rv-toc summary { display: flex; align-items: center; gap: 6px; min-height: 32px; font-size: 15px; font-weight: 800; color: var(--ink); cursor: pointer; list-style: none; }
-.rv-toc summary::-webkit-details-marker { display: none; }
-.rv-toc summary .ic { width: 18px; height: 18px; margin: 0; color: var(--brand-2); }
-.rv-toc-l { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.rv-toc-l a { padding: 4px 10px; border-radius: 6px; background: var(--brand-soft); color: var(--brand); font-size: 13px; cursor: pointer; text-decoration: none; }
-.rv-toc-l a:hover, .rv-toc-l a.on { background: #dce8fb; }
+/* 目录：默认是面板上方一行（可横滑）；独立报告页电脑宽屏在右侧竖排 */
+.rv-toc { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rv-toc-h { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; color: var(--ink); }
+.rv-toc-h .ic { width: 17px; height: 17px; margin: 0; color: var(--brand-2); }
+.rv-toc-l { flex: 1; min-width: 0; display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.rv-toc-l::-webkit-scrollbar { display: none; }
+.rv-toc-l a { flex: none; white-space: nowrap; padding: 4px 10px; border-radius: 6px; background: var(--brand-soft); color: var(--brand); font-size: 13px; cursor: pointer; text-decoration: none; }
+.rv-toc-l a:hover { background: #dce8fb; }
+.rv-toc-l a.on { background: var(--brand); color: #fff; font-weight: 700; }
 @media (min-width: 1280px) {
   .rv-side { display: grid; grid-template-columns: minmax(0, 1fr) 184px; gap: 16px; align-items: start; }
   .rv-side > .rv-main { grid-column: 1; grid-row: 1; }
-  .rv-side > .rv-toc { grid-column: 2; grid-row: 1; position: sticky; top: 72px; }
-  .rv-side .rv-toc summary { pointer-events: none; padding-bottom: 4px; border-bottom: 1px solid var(--line2); }
-  .rv-side .rv-toc-l { flex-direction: column; flex-wrap: nowrap; gap: 2px; margin-top: 6px; }
-  .rv-side .rv-toc-l a { background: none; border-radius: 0; border-left: 3px solid var(--line2); padding: 6px 10px; color: var(--ink2); font-size: 13.5px; }
+  .rv-side > .rv-toc { grid-column: 2; grid-row: 1; flex-direction: column; align-items: stretch; gap: 0; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px 10px;
+    align-self: stretch; contain: size; overflow-y: auto; scrollbar-width: thin; }   /* 目录不撑高这一行：高度跟正文面板，目录长了自己滚 */
+  .rv-side .rv-toc-h { padding: 2px 0 6px; border-bottom: 1px solid var(--line2); }
+  .rv-side .rv-toc-l { flex-direction: column; gap: 2px; margin-top: 6px; overflow: visible; }
+  .rv-side .rv-toc-l a { background: none; border-radius: 0; border-left: 3px solid var(--line2); padding: 6px 10px; color: var(--ink2); font-size: 13.5px; font-weight: 400; white-space: normal; }
   .rv-side .rv-toc-l a:hover, .rv-side .rv-toc-l a.on { border-left-color: var(--brand); background: var(--brand-soft); color: var(--brand); font-weight: 700; }
 }
-/* 嵌在周报/月报列表右侧时：正文是一页公文，节与节之间不再套卡片边框 */
-.rv-embed .rv-main > .zb-card { border: 0; border-radius: 0; padding: 0; background: none; }
-.rv-embed .rv-main > .zb-card + .zb-card { margin-top: 6px; }
-.rv-embed .rv-toc details { border: 0; padding: 0; background: none; }
+/* 嵌在周报/月报列表右侧时：右侧卡片本身就是一页公文，阅读面板不再套边框 */
+.rv-embed .ph-meta .rv-meta { font-size: 12.5px; }
+.rp-detail:has(> .rv-embed) { padding: 14px 20px 12px; }
+.rv-embed:not(.gb-doc) .ph { border-bottom: 0; padding-bottom: 0; }
+.rv-embed:not(.gb-doc) .ph-steps { padding: 5px 12px; margin-top: 8px; }
+.rv-embed:not(.gb-doc) .ph-steps .n { width: 22px; height: 22px; }
+.rv-embed > .rv-bn { margin-top: 8px; padding: 6px 12px; }
+.rv-embed .rv-wrap { margin-top: 8px; }
+.rv-embed .rv-read { border: 0; border-top: 1px solid var(--line2); border-radius: 0; padding: 0 6px 6px 0; }
+.rv-embed .rv-toc-h { display: none; }
+.rv-pgn { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rv-pgn .btn { min-height: 44px; min-width: 96px; justify-content: center; }
+
+/* ---------- 文书页（GongbiHome）：横幅收矮；左栏类型列表 v-fit 面板内滚动；起草规则收进“可引用事实”下的小问号 ---------- */
+.gb-home .gb-hero { height: 64px; }
+.gb-home .gb-hero h1 { font-size: 22px; }
+.gb-home .gb-hero .zb-hero-sub { font-size: 13.5px; margin-top: 1px; }
+.gb-navl { min-width: 0; }
+.gb-side > * { flex-shrink: 0; }
+.gb-fn .htip { margin-left: 4px; vertical-align: -2px; }
+.gb-fn .htip-pop .gb-rules { color: inherit; }
+.gb-mtl { display: flex; flex-direction: row; align-items: center; gap: 8px; text-align: left; }
+.gb-mtl .gb-mt { flex: 1; min-width: 0; }
+.gb-mtgo { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.gb-mtgo .ic { width: 13px; height: 13px; margin: 0; }
+.gb-lns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
+.gb-lns .gb-ln { border-bottom: 1px solid var(--line2); }
+.gb-lns .gb-ln > .ic:last-child { display: none; }
+.gb-lns .gb-ln span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; }
+.gb-lns .gb-ln { gap: 6px; }
+@media (max-width: 640px) { .gb-lns { grid-template-columns: minmax(0, 1fr); } .gb-lns .gb-ln > .ic:last-child { display: inline-block; } .gb-mtgo { min-height: 44px; } }
 
 /* ---------- 致分包文书 / 项目部来函 ---------- */
 .gb-act .row.between > div:first-child { min-width: 0; overflow-wrap: anywhere; }
@@ -92,6 +142,11 @@
   .rd-logs .log-t tr.rd-r > td.rd-s { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5; }
   .rd-logs .log-t tr.rd-r > td.hide-m { display: none; }
   .rd-logs .log-t tr.rd-r > td.rd-mm { font-size: 12.5px; color: var(--ink3); }
+  /* 一屏化：照片数/需确认并到日期那一行，卡片少一行 */
+  .rd-logs .log-t tr.rd-r { grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 10px; margin-bottom: 6px; }
+  .rd-logs .log-t tr.rd-r > td.rd-mm { grid-column: 2; grid-row: 1; align-self: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rd-logs .log-t tr.rd-r > td.rd-st { grid-column: 3; }
+  .rd-logs .log-t tr.rd-r > td.rd-a { grid-column: 1 / -1; }
   .rd-logs .log-t tr.lg-h > td { display: block; }
   .rd-logs .log-t tr.lg-h .es { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
 
@@ -113,8 +168,13 @@
   .rv-t td::before { content: attr(data-l); color: var(--ink3); font-size: 12.5px; }
   .rv-wrap .scroll-x, .gb-read .scroll-x { overflow: visible; }
   .rv-ev { grid-template-columns: minmax(0, 1fr); }
-  .rv-toc summary { min-height: 44px; }
-  .rv-toc-l a { min-height: 36px; display: inline-flex; align-items: center; }
+  .rv-read { padding: 2px 14px 12px; }
+  .rv-toc-h { display: none; }
+  .rv-toc-l a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px; }
+  .rv-toc { scroll-margin-top: 64px; }
+  /* 手机页头流程只显示当前步；已发布（全部完成）时没有当前步，改显示最后一步“✓ 发布”，不留空框 */
+  .rv .ph-steps:not(:has(li.cur)) li:last-child { display: flex; }
+  .rv .ph-steps:not(:has(li.cur)) li:last-child::before { display: none; }
 
   /* 日志照片：两列缩略，点开看原图；移除、拍照按钮够大 */
   .rd-ph { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -129,6 +189,13 @@
   .rd-mt .cmd-row .btn { min-height: 44px; }
   .rd-mt .zb-ch .zb-src { white-space: normal; }
 }
-.rv-toc summary::after { content: "▾"; margin-left: auto; font-size: 13px; color: var(--ink3); }
-.rv-toc details[open] summary::after { content: "▴"; }
-@media (min-width: 1280px) { .rv-side .rv-toc details summary::after { content: none; } }
+
+/* ---------- 手机：真实项目里的长英文作业名、编码不撑破页面（本批页面根 .rd-fx / .rpt-hub 内） ---------- */
+@media (max-width: 760px) {
+  :is(.rd-fx, .rpt-hub) .zb-ch > *, :is(.rd-fx, .rpt-hub) .zb-ch h2 { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  :is(.rd-fx, .rpt-hub) :is(.chip, .nowrap, .btn, .zb-kpi-v, .zb-kpi-l, .mic) { white-space: normal; overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+  :is(.rd-fx, .rpt-hub) :is(a, b, span, small, label, td, th, li, p, h1, h2, h3, button, i) { overflow-wrap: anywhere; }
+  :is(.rd-fx, .rpt-hub) :is(.readrow, .zb-kpi, .zb-kpi-b, .ph-main, .ph-title, .ph-act, .row, .wrap) > * { min-width: 0; }
+  :is(.rd-fx, .rpt-hub) :is(.zb-kpi, .zb-kpi-b, .ph-main, .ph-act) { min-width: 0; max-width: 100%; }
+  :is(.rd-fx, .rpt-hub) .ph-title { flex-wrap: wrap; min-width: 0; }
+}
