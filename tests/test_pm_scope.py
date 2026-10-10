@@ -288,10 +288,10 @@ def test_nav_project_manager_has_no_output_or_metrics(nav):  # noqa: F811
     assert "output" not in pages and "agents?tab=metrics" not in pages
     assert "agents?tab=agents" in pages
     prog = next(x for x in pm["top"] if x["k"] == "prog")
-    assert prog["name"] == "进度" and "产值" not in prog["sub"]
+    assert prog["name"] == "进度与产值" and "产值" not in prog["sub"]   # 10-10 RJ 采用 09_V8：一级菜单统一叫“进度与产值”，页面仍按岗位过滤
     for role in ("eng_sup", "leader"):
         line = next(x for x in nav["roles"][role]["top"] if x["k"] == "prog")
-        assert line["name"] == "进度" and "output" in line["pages"]          # 导航编排 10-08：各岗位同组同名，产值是“进度”组里的一页
+        assert line["name"] == "进度与产值" and "output" in line["pages"]          # 导航编排 10-08：各岗位同组同名，产值是“进度”组里的一页
     assert "agents?tab=metrics" in [p for x in nav["roles"]["eng_sup"]["top"] for p in x["pages"]]
 
 

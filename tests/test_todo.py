@@ -854,7 +854,11 @@ def test_frontend_wiring_single_place_for_candidates_and_gate():
     # 候选隐患只在待办表里有完整展示位：安全员首页不再另放“待确认隐患”区块，各首页都用同一待办组件
     roles, mgr, tech = read("roles.js"), read("mgr.js"), read("tech.js")
     assert "待确认隐患" not in roles and "candidate-box" not in roles and "shome:due" not in roles
-    assert "todo-home" in roles and "todo-home" in mgr and "todo-mobile" in roles and "todo-mobile" in tech
+    assert "todo-home" in roles and "todo-mobile" in roles and "todo-mobile" in tech
+    # 项目经理首页（RJ 10-10 采用 09_V8）是 x_pmhome.js 的 PmHome，待办行仍是 todo.js 的同一个 TodoItem
+    pm = read("x_pmhome.js")
+    assert "pm-home" in mgr and "todo-item" in pm and "components: { TodoItem }" in pm
+    assert html.index("/static/todo.js") < html.index("/static/x_pmhome.js") < html.index("/static/mgr.js")
     assert "ai-feed" not in roles + mgr and "AiFeed" not in read("aifeed.js")
     # 放行清单缺项并入待办；无效的 top:todo 注册已清理；扩展不再各自往首页顶部塞卡片
     assert 'EXT.slot("top:todo"' not in read("x_gate.js") and "GateDigest" not in read("x_gate.js")
@@ -863,7 +867,7 @@ def test_frontend_wiring_single_place_for_candidates_and_gate():
     assert "CandidateBox" in read("todo.js") and "candidate-box" in read("todo.js")
     node = shutil.which("node")
     if node:
-        for n in ("todo.js", "roles.js", "mgr.js", "tech.js", "aifeed.js", "core.js"):
+        for n in ("todo.js", "roles.js", "mgr.js", "tech.js", "aifeed.js", "core.js", "x_pmhome.js"):
             r = subprocess.run([node, "--check", str(root / n)], capture_output=True, text=True, timeout=60)
             assert r.returncode == 0, f"{n}: {r.stderr}"
 

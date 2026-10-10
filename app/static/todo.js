@@ -78,7 +78,7 @@ const TodoItem = {
     <div :class="['todo-card', it.overdue ? 'over' : '']">
       <div class="row wrap"><span :class="['chip', tone]">{{ it.status }}</span><span class="chip">{{ it.module_name }}</span><div class="grow"></div>
         <span :class="['tiny', it.overdue ? 'tc-over' : 'muted']" v-if="it.due">{{ it.overdue ? '已超期 ' : '期限 ' }}{{ it.due }}</span></div>
-      <div class="row mt" style="align-items:flex-start;flex-wrap:nowrap"><img class="todo-thumb" v-if="it.thumb" :src="'/api/media/' + it.thumb + '/thumb'" alt="" @click="store.viewer = '/api/media/' + it.thumb + '/file'">
+      <div class="row mt" style="align-items:flex-start;flex-wrap:nowrap"><img class="todo-thumb" v-if="it.thumb" @error="$event.target.style.display = 'none'" :src="'/api/media/' + it.thumb + '/thumb'" alt="" @click="store.viewer = '/api/media/' + it.thumb + '/file'">
         <div class="grow"><div class="small"><b>{{ it.title }}</b><span class="chip blue ai-tag" v-if="it.ai_tag">{{ it.ai_tag }}</span></div><div class="tiny muted">{{ it.reason }}</div></div></div>
       <div class="row wrap mt todo-acts"><button class="btn primary sm" v-if="primary" :disabled="busy" @click="main">{{ busy ? '处理中' : it.action_label }}<template v-if="expandable"> {{ open ? '▴' : '▾' }}</template></button>
         <button v-for="(q, i) in it.quick" :key="i" :class="['btn', 'sm', q.primary && !primary ? 'primary' : '']" :disabled="busy" @click="runQuick(q)">{{ q.label }}</button>
@@ -89,7 +89,7 @@ const TodoItem = {
       <todo-body v-if="open || traceOpen" :it="it" :open="open" :trace-open="traceOpen" :trace="trace" :terr="terr" @changed="$emit('changed')"></todo-body></div></template>
     <template v-else>
     <tr :class="['todo-row', it.overdue ? 'over' : '']">
-      <td class="tc-title"><div class="tt"><img class="todo-thumb sm" v-if="it.thumb" :src="'/api/media/' + it.thumb + '/thumb'" alt="" @click="store.viewer = '/api/media/' + it.thumb + '/file'">
+      <td class="tc-title"><div class="tt"><img class="todo-thumb sm" v-if="it.thumb" @error="$event.target.style.display = 'none'" :src="'/api/media/' + it.thumb + '/thumb'" alt="" @click="store.viewer = '/api/media/' + it.thumb + '/file'">
         <div class="tt-b"><div class="tt-t">{{ it.title }}<span class="chip blue ai-tag" v-if="it.ai_tag">{{ it.ai_tag }}</span></div><div class="tt-r"><span class="tt-mod">{{ it.module_name }}</span>{{ it.reason }}</div></div></div></td>
       <td class="tc-when"><b v-if="it.overdue" class="tc-over">{{ it.status }}</b><span v-else :class="['chip', tone]">{{ it.status }}</span><small v-if="it.due">期限 {{ fmtDue(it) }}</small></td>
       <td class="tc-act"><div class="tc-btns">

@@ -397,7 +397,7 @@ def src_crash(c: Ctx) -> list[dict]:
         reason = facts_svc.alert_judgement(c.conn, a) + (f"；重新提请：{why}" if why else "") + f"；{plan_text}"
         status = f"上次{'暂不处理' if dec['decision'] == 'defer' else '已采纳赶工方案'}（{dec['decided_at'][5:10]}）" if dec else "已确认红色预警"
         out.append(item("crash", a["id"], "progress", a["title"], reason, status, tone="red", label="看预警", route=f"alert?id={a['id']}", quick=quick,
-                        trace={"type": "alert", "id": a["id"]}, ai=True, links=[{"label": "看赶工方案", "route": "progress?tab=forecast"}] if plan else None))
+                        trace={"type": "alert", "id": a["id"]}, ai=True, links=[{"label": "查看赶工方案", "route": "progress?tab=forecast"}] if plan else None))
     return _cap(out, "crash", len(out), "条已确认红色预警", "progress?tab=alerts", "progress")
 
 

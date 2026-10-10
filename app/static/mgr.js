@@ -1,8 +1,9 @@
 /* 项目部（电脑端）：项目经理只关注 进度 / 质量 / 安全，不审核日志。项目首页 = 统一待办（todo.js：页头、概览条、待办表、需要关注），只放“要我决定的事”，其余按 进度 / 质量 / 安全 / 产值 / 报表 / 智能应用 归集；Agent 卡片墙在“智能体与成效”页。 */
 
+// 项目经理首页（RJ 10-10 采用 09_V8）：x_pmhome.js 的 PmHome；工程主管、安全主管仍用 TodoHome
 const Workbench = {
-  components: { TodoHome },
-  template: `<todo-home home="work" title="项目经理 · 智能管理台"></todo-home>`,
+  components: { PmHome },
+  template: `<pm-home></pm-home>`,
 };
 
 // 质量 / 安全 看板

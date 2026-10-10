@@ -83,7 +83,7 @@ const Root = {
   template: `<div>
   <login v-if="!store.me && store.route.name === 'login'"></login>
   <div v-else-if="store.me" class="shell" :data-role="store.me.user.role">
-    <aside class="side"><div class="logo"><img class="logo-mk" src="/static/brand/logo-eye.png" alt=""><div class="logo-tx"><b>智眸·工笔</b><small>施工现场 AI 助手</small></div></div>
+    <aside class="side"><div class="logo"><img class="logo-mk" src="/static/brand/logo-eye.png" alt=""><div class="logo-tx"><b>智眸·工笔</b><small>施工现场 AI 助手</small><small class="logo-org">中国港湾 CHEC</small></div></div>
       <nav class="navlines"><a v-for="l in nav.top" :key="l.k" :class="['nl', {on: isOnLine(l)}]" :title="l.title" @click="enterLine(l)"><ic :n="l.icon"></ic>
           <span class="nl-t"><b>{{ l.name }}</b><small v-if="l.sub !== l.name">{{ l.sub }}</small></span></a>
         <div class="sep" v-if="nav.top.length && nav.bottom.length"></div>
@@ -94,17 +94,19 @@ const Root = {
         <select v-if="store.me.projects.length > 1" class="in" style="margin:6px 0;background:#132f4c;color:#cfdbe8;border-color:#24476b" :value="store.me.project.id" @change="switchProject($event.target.value)">
           <option v-for="p in store.me.projects" :key="p.id" :value="p.id">{{ p.name }}</option></select>
         <div class="foot-row"><span v-if="store.me.ai.provider === 'mock'" class="ai-stat warn"><i class="dot"></i>离线模拟模型</span><span v-else :class="['ai-stat', store.me.ai.ready ? 'ok' : 'warn']"><i class="dot"></i>交融大模型 {{ store.me.ai.ready ? '已连接' : '未就绪' }}</span>
-        <span class="foot-acts"><a class="foot-out" @click="openPw">修改密码</a><a class="foot-out" @click="logout">退出登录</a></span></div></div></aside>
+        <span class="foot-acts"><a class="foot-out" @click="openPw">修改密码</a><a class="foot-out" @click="logout">退出登录</a></span></div></div>
+      <div class="side-culture">包容 诚信 创新 奉献</div></aside>
     <div class="grow" style="min-width:0">
       <div class="hdr"><div class="hdr-proj"><ic n="building"></ic><select v-if="store.me.projects.length > 1" :value="store.me.project.id" @change="switchProject($event.target.value)"><option v-for="p in store.me.projects" :key="p.id" :value="p.id">{{ p.name }}</option></select><span v-else>{{ store.me.project ? store.me.project.name : '' }}</span></div>
-        <sim-badge v-if="sim"></sim-badge><span class="hdr-date"><ic n="calendar"></ic>{{ today }}</span><span class="grow"></span>
-        <span v-if="store.me.ai.provider === 'mock'" class="ai-stat warn"><i class="dot"></i>离线模拟模型</span><span v-else :class="['ai-stat', store.me.ai.ready ? 'ok' : 'warn']"><i class="dot"></i>交融大模型 {{ store.me.ai.ready ? '已连接' : '未就绪' }}</span>
+        <div class="hdr-ask" v-if="showAsk && desk"><ask-bar></ask-bar></div><span class="grow" v-else></span>
+        <template v-if="role === 'admin'"><span class="hdr-date"><ic n="calendar"></ic>{{ today }}</span>
+        <span v-if="store.me.ai.provider === 'mock'" class="ai-stat warn"><i class="dot"></i>离线模拟模型</span><span v-else :class="['ai-stat', store.me.ai.ready ? 'ok' : 'warn']"><i class="dot"></i>交融大模型 {{ store.me.ai.ready ? '已连接' : '未就绪' }}</span></template>
         <a class="hdr-bell" title="消息" @click="go('notices')"><ic n="bell"></ic><span class="badge-dot" v-if="store.me.unread">{{ store.me.unread }}</span></a>
         <div class="hdr-me" @click="meMenu = !meMenu" @mouseleave="meMenu = false"><span class="av">{{ store.me.user.name.slice(0, 1) }}</span><div><b>{{ store.me.user.name }}</b><small>{{ roleName }}<template v-if="store.me.user.company"> · {{ store.me.user.company }}</template></small></div><ic n="chevron-down"></ic>
           <div class="hdr-menu" v-if="meMenu" @click.stop="meMenu = false"><a @click="openPw">修改密码</a><a @click="logout">退出登录</a></div></div></div>
       <div class="topbar"><span class="t"><img class="logo-mk" src="/static/brand/logo-eye.png" alt="">智眸·工笔 <span class="tiny" style="opacity:.7">{{ roleName }}</span><span class="sim-mini" v-if="sim">仿真</span></span><a class="tb-ic" title="消息" @click="go('notices')"><ic n="bell"></ic><span class="badge-dot" v-if="store.me.unread">{{ store.me.unread }}</span></a>
         <a class="tb-ic" :title="sheetName" @click="sheet = true"><ic :n="sheetLines.length ? 'menu' : 'user'"></ic></a></div>
-      <div class="askrow" v-if="showAsk"><ask-bar></ask-bar><ext-slot name="askbar"></ext-slot></div>
+      <div class="askrow" v-if="showAsk"><ask-bar v-if="!desk"></ask-bar><ext-slot name="askbar"></ext-slot></div>
       <div class="hubbar" v-if="hubPages.length > 1"><a v-for="p in hubPages" :key="p.k" :class="{on: curPage && curPage.k === p.k}" @click="goPage(p)"><ic :n="p.icon"></ic>{{ p.label }}</a></div>
       <main :class="['main', r.name === 'cockpit' ? 'wide' : '']" :key="routeKey">
         <div class="page-err" v-if="page.err"><load-state compact :error="page.err" @retry="retryPage"></load-state></div>
@@ -141,6 +143,7 @@ const Root = {
         <component :is="extView" v-else-if="extView"></component>
         <div v-else class="empty">页面不存在</div>
         <ext-slot :name="'bottom:' + r.name" v-if="!outOfScope"></ext-slot>
+        <div class="run-note" v-if="role !== 'admin'"><template v-if="sim">仿真项目，不计入应用成效 · </template>{{ store.me.ai.provider === 'mock' ? '离线模拟模型' : '交融大模型' + (store.me.ai.ready ? '' : '未就绪') }} · {{ today }}</div>
       </main></div>
     <nav class="tabbar"><a v-for="l in tabLines" :key="l.k" :class="{on: isOnLine(l)}" @click="enterLine(l)"><span class="i"><ic :n="l.icon"></ic></span>{{ l.name }}</a>
       <a v-if="overflow.length" :class="{on: overflow.some(isOnLine)}" @click="sheet = true"><span class="i"><ic n="menu"></ic></span>更多</a></nav>
@@ -157,7 +160,10 @@ const Root = {
   <div v-if="store.toast" :class="['toast', store.toast.err ? 'err' : '']">{{ store.toast.msg }}</div>
   <div class="viewer" v-if="store.viewer" @click="store.viewer = null"><img :src="store.viewer"></div>
   <watermark-camera v-if="store.cam && store.cam.mode !== 'sheet'"></watermark-camera><watermark-sheet v-if="store.cam && store.cam.mode === 'sheet'"></watermark-sheet><ext-slot name="global"></ext-slot></div>`,
-  data: () => ({ store, sheet: false, pw: null, page: PAGE, meMenu: false }),
+  data: () => ({ store, sheet: false, pw: null, page: PAGE, meMenu: false, desk: window.matchMedia("(min-width: 861px)").matches }),
+  // 电脑端统一输入框放在顶栏中间（09_V8），手机端仍在顶栏下面一行；同一时刻只渲染一个，输入状态不分叉
+  mounted() { this.mqDesk = window.matchMedia("(min-width: 861px)"); this.onDesk = (e) => { this.desk = e.matches; }; this.mqDesk.addEventListener("change", this.onDesk); },
+  unmounted() { this.mqDesk.removeEventListener("change", this.onDesk); },
   computed: {
     r() { return store.route; },
     extView() { return EXT.routes[store.route.name]; },

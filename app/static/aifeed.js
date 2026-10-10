@@ -188,10 +188,10 @@ const AskBar = {
   data: () => ({ q: "", show: false, items: [], loaded: false, mode: "auto", busy: false, choice: null }),
   computed: {
     cmdr() { return !!AI_INPUT.commander(); },
+    // 10-10 RJ（09_V8）：管理岗唯一提示“提问、下指令”，只读岗位只写“提问”；纪要识别能力不变（自动判断，或右侧切到“纪要”）
     ph() {
-      if (window.innerWidth <= 760) return this.cmdr ? "提问、派单，或粘贴纪要" : "问工笔：上周滞后原因";   // 手机窄条里放不下长提示，单行显示
-      if (!this.cmdr) return "问工笔：上周关键作业滞后原因";
-      return { auto: "提问、派单催办，或粘贴会议纪要", ask: "问工笔：上周关键作业滞后原因", cmd: "指令：3#墩钢筋整改派给乙分包李工，明日下班前", minutes: "粘贴或口述例会内容，整理为纪要和行动项" }[this.mode];
+      if (!this.cmdr) return "提问";
+      return { auto: "提问、下指令", ask: "提问", cmd: "下指令：如 3#墩钢筋整改派给乙分包，明日下班前", minutes: "粘贴或口述例会内容，整理为纪要和行动项" }[this.mode];
     },
   },
   watch: { q() { this.choice = null; } },
