@@ -4,7 +4,7 @@
 //      二档＝列表、台账、详情、文书、配置类，页头与筛选固定、内容在固定高度面板内滚动或分页，整页同样不超过视口（面板内滚动不算超）。
 //      电脑容差 2px；手机页面不超过约 2 屏（≤ 2.1 倍）；任何宽度都不得横向溢出；正文块可见超过 3 行且多于 80 字算“大段文字”（两档都要截断）。
 // 用法：node tools/fit_check.mjs --base http://127.0.0.1:8690 [--roles manager,eng_sup] [--vp 1366x768,1440x900,360x780,390x844,430x932]
-//        [--out 目录] [--cdp-port 9333] [--pages work,eng] [--no-detail] [--shots]
+//        [--out 目录] [--cdp-port 9333] [--pages work,eng] [--no-detail] [--shots] [--stress（追加长英文串，查真实数据下的横向溢出）]
 //        node tools/fit_check.mjs --report a/fit.json,b/fit.json --out 目录   （只把几次度量合并成一份清单，不开浏览器）
 // 只对一次性演示实例（tools.demo_copy + tools.demo_serve，mock AI、调度关闭）运行：会登录各岗位、打开现场圈等页面（可能写库），
 // 所以拒绝 8600、8601（连业务库的服务）。输出：<out>/fit.json、<out>/fit.md；--shots 另存视口截图 <out>/<岗位>/<视口>_<页>.jpg。
@@ -23,6 +23,7 @@ if (/:860[01](?!\d)/.test(BASE)) die(`拒绝对 8600、8601 度量（连业务�
 const PORT = Number(opt("--cdp-port", "9333"));
 const OUT = path.resolve(opt("--out", "fit_check"));
 const SHOTS = flag("--shots");
+const STRESS = flag("--stress");
 const EDGE = process.env.EDGE_PATH || "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
 const VPS = String(opt("--vp", "1366x768,1440x900,360x780,390x844,430x932")).split(",").map((s) => { const [w, h] = s.split("x").map(Number); return { w, h, name: s, mobile: w < 861 }; });
 const ROLES = [
@@ -184,6 +185,8 @@ for (const u of ROLES) {
       await ev(`location.hash = ${JSON.stringify(p.hash)}; window.scrollTo(0,0); 1`);
       await settle();
       await ev(`window.scrollTo(0,0); 1`);
+      // --stress：模拟真实项目（LOT1）里的长英文作业名、长编码：给 main 里每个叶子文字块追加一段不带空格的长串，主要看横向溢出
+      if (STRESS) { await ev(`(() => { for (const el of (document.querySelector("main")||document.body).querySelectorAll("*")) { if (el.children.length || !el.textContent.trim() || /^(SCRIPT|STYLE|OPTION|TEXTAREA)$/.test(el.tagName)) continue; el.textContent += " LOT1-K12+350_PILE-CAP-CONCRETE-POURING-SECTION-B-ABUTMENT-A3"; } return 1; })()`); await sleep(300); }
       const m = await ev(MEASURE);
       if (!m) { console.log("measure failed", u.role, p.k, vp.name); continue; }
       const limit = vp.mobile ? MOBILE_MAX : 1;
