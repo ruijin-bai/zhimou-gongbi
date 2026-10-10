@@ -106,7 +106,7 @@ def test_filters_put_all_first():
 
 def test_circle_feed_is_one_full_width_board_in_moments_layout():
     tpl = read("circle.js")
-    assert '<div class="card cf-board" v-if="posts.length">' in tpl
+    assert '<div class="card cf-board" v-if="posts.length" v-fit="300">' in tpl   # 动态流整板一个卡片，面板内连续滚动（朋友圈式，不分页）
     assert "<article :class=\"['post', 'k-' + p.kind" in tpl and "['card', 'post'" not in tpl   # 动态不再一条一张卡片
     css = read("x_skin.css")
     assert ".circle .cf-board > article.post > :not(.post-hd) { margin-left: 50px; }" in css

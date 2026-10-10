@@ -564,7 +564,7 @@ const QuickQr = {
     <div class="rs-qr-grid">
     <section class="zb-card rs-qr-subs"><div class="zb-ch"><ic n="camera"></ic><h2>扫码上报</h2><span :class="['zb-n', {'rs-n-warn': pending}]" :title="'待认领 ' + pending + ' 条'">待认领 {{ pending }}</span><span class="grow"></span>
         <div class="seg"><button :class="{on: seg === 'all'}" @click="setSeg('all')">全部</button><button :class="{on: seg === 'new'}" @click="setSeg('new')">待认领</button><button :class="{on: seg === 'claimed'}" @click="setSeg('claimed')">已认领</button><button :class="{on: seg === 'invalid'}" @click="setSeg('invalid')">无效</button></div></div>
-      <div class="qsub rs-qsub" v-for="s in subs" :key="s.id">
+      <zb-paged :items="subs" :size="5" :m-size="3" :fit="220" unit="条" cls="rs-qs-list"><template #default="{ item: s }"><div class="qsub rs-qsub">
         <div class="ev-grid rs-qs-ph"><ev-photo v-for="p in s.photos" :key="p.id" size="f" :src="p.thumb" :full="p.url" alt="扫码上报照片"></ev-photo><ev-photo v-if="!s.photos.length" size="f"></ev-photo></div>
         <div class="grow rs-qs-b"><div class="row wrap"><b>{{ s.label }}</b><span class="tiny muted">{{ fmtDT(s.created_at) }}</span><span class="tiny muted">回执 {{ s.receipt }}</span></div>
           <div class="small" v-if="s.note">“{{ s.note }}”</div>
@@ -574,7 +574,7 @@ const QuickQr = {
           <div class="mt" v-for="f in s.findings.filter((x) => x.candidate)" :key="'c' + f.id"><div class="tiny"><b>待确认：</b>{{ f.title }}</div><candidate-box :f="f" :thumb="false" @changed="loadSubs"></candidate-box></div>
           <div class="row wrap mt" v-if="s.status === 'new'"><button class="btn primary sm" :disabled="busy" @click="act(s, 'claim')">认领</button><button class="btn sm" :disabled="busy" @click="act(s, 'invalid')">标无效</button>
             <span class="tiny muted">认领后{{ isSubOrg() ? '已确认的未处理隐患归入名下' : '仅作标记，责任人不变' }}；AI 候选隐患须先在待我处理里确认</span></div>
-          <div class="tiny muted mt" v-else>{{ s.status === 'claimed' ? '已由 ' + (s.claimed_by || '') + ' 认领' : '已标无效' }} {{ fmtDT(s.claimed_at) }}</div></div></div>
+          <div class="tiny muted mt" v-else>{{ s.status === 'claimed' ? '已由 ' + (s.claimed_by || '') + ' 认领' : '已标无效' }} {{ fmtDT(s.claimed_at) }}</div></div></div></template></zb-paged>
       <div class="zb-empty" v-if="!subs.length">{{ seg === 'new' ? '暂无待认领上报。工友扫码提交后会出现在这里。' : '这个分类下暂无记录。' }}</div></section>
 
     <div class="rs-qr-side">
@@ -586,11 +586,11 @@ const QuickQr = {
       <div class="tiny muted mt"><help-tip caption="有效期与限次" text="到期自动失效，可随时作废；每码每小时限 12 次提交。"></help-tip></div></section>
 
     <section class="zb-card"><div class="zb-ch"><ic n="layers"></ic><h2>{{ isSubOrg() ? '本单位二维码' : '全部二维码' }}</h2><span class="zb-n">{{ qrs.length }}</span></div>
-      <div class="qrow2" v-for="q in qrs" :key="q.id">
+      <zb-paged :items="qrs" :size="5" :m-size="3" :fit="160" unit="个" cls="rs-qr-list"><template #default="{ item: q }"><div class="qrow2">
         <button type="button" class="qthumb" v-html="svg(q)" v-if="q.status === 'active'" :aria-label="'打开 ' + q.label + ' 的二维码海报'" @click="poster = q"></button><div class="qthumb off" v-else></div>
         <div class="grow"><div class="row wrap"><b>{{ q.label }}</b><span :class="['chip', q.status === 'active' ? 'green' : '']">{{ {active: '有效', expired: '已过期', revoked: '已作废'}[q.status] }}</span></div>
           <div class="tiny muted">有效期至 {{ q.expires_at.slice(0, 10) }} · 共 {{ q.submissions }} 次上报{{ q.new ? ' · ' + q.new + ' 条待认领' : '' }} · {{ q.created_by }} 生成</div>
-          <div class="row wrap mt" v-if="q.status === 'active'"><button class="btn sm primary" @click="poster = q">海报打印</button><button class="btn sm" @click="copy(q)">复制链接</button><button class="btn sm" @click="revoke(q)">作废</button></div></div></div>
+          <div class="row wrap mt" v-if="q.status === 'active'"><button class="btn sm primary" @click="poster = q">海报打印</button><button class="btn sm" @click="copy(q)">复制链接</button><button class="btn sm" @click="revoke(q)">作废</button></div></div></div></template></zb-paged>
       <div class="zb-empty" v-if="!qrs.length">暂无二维码。在上方输入部位生成。</div></section></div></div>
 
     <teleport to="body"><div class="qp-mask" v-if="poster" @click.self="poster = null">

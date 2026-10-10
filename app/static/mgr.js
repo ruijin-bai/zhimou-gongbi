@@ -17,23 +17,24 @@ const FindingBoard = {
       <button class="btn sm" v-if="agent === 'quality' && can('site_quality')" :disabled="!!busy" @click="qc">{{ busy === 'qc' ? 'AI 生成中…' : '生成质控提醒' }}</button></template></page-head>
   <div class="tiny muted mb" v-if="busy" role="status">{{ busy === 'scan' ? 'AI 正在逐张识别照片，照片多时要几分钟，可以先做别的' : 'AI 正在按工序生成质控提醒，请稍候' }}</div>
   <load-state :loading="!loaded" :error="err" @retry="load"></load-state>
-  <div class="zb-card rs-dg-m" v-if="loaded && items.length > 1 && !wide && !dgOpen"><div class="rs-dg-l"><span class="zb-sys">系统统计</span>{{ dg.lead }}</div>
-    <button type="button" class="zb-link" @click="dgOpen = true">展开{{ agent === 'safety' ? '隐患' : '质量' }}小结 <ic n="chevron-down"></ic></button></div>
-  <list-digest v-if="loaded && items.length > 1 && (wide || dgOpen)" :kind="agent === 'safety' ? 'safety' : 'quality'" :title="agent === 'safety' ? '隐患小结' : '质量小结'" :lead="dg.lead"
+  <div class="zb-card rs-dg-m" v-if="loaded && items.length > 1"><div class="rs-dg-l"><span class="zb-sys">系统统计</span>{{ dg.lead }}</div>
+    <button type="button" class="zb-link" @click="dgOpen = true">看{{ agent === 'safety' ? '隐患' : '质量' }}小结 <ic n="chevron"></ic></button></div>
+  <zb-drawer v-if="dgOpen && loaded && items.length > 1" :wide="true" :title="agent === 'safety' ? '隐患小结' : '质量小结'" @close="dgOpen = false">
+  <list-digest :kind="agent === 'safety' ? 'safety' : 'quality'" :title="agent === 'safety' ? '隐患小结' : '质量小结'" :lead="dg.lead"
     key-title="需要先处理" :key-hint="agent === 'safety' ? '高风险且已超期' : '已超期'" :keys="dg.keys" :groups="dg.groups">
     <template #acts="{ g }"><div class="ad-acts" v-if="can('nudge') && g.nudge.length"><button class="btn sm" :disabled="!!nbusy" @click="nudgeAll(g)">{{ nbusy === g.k ? '催办中…' : '催办这 ' + g.nudge.length + ' 项的责任人' }}</button>
-      <help-tip text="逐条发催办，和在单条事项上点“催办”一样"></help-tip></div></template></list-digest>
+      <help-tip text="逐条发催办，和在单条事项上点“催办”一样"></help-tip></div></template></list-digest></zb-drawer>
   <div class="fb-split rs-split" v-if="loaded && split && items.length"><div class="zb-card rs-list"><div class="zb-ch"><ic :n="agent === 'safety' ? 'shield' : 'search'"></ic><h2>{{ listTitle }}</h2><span class="zb-n">{{ items.length }}</span></div>
-      <div class="rs-list-b"><div v-for="f in items" :key="f.id" :class="['rs-li', {on: f.id === sel}]" role="button" tabindex="0" :aria-current="f.id === sel ? 'true' : null" @click="sel = f.id" @keyup.enter="sel = f.id">
+      <zb-paged :items="items" :size="8" :fit="200" unit="项" cls="rs-list-b"><template #default="{ item: f }"><div :class="['rs-li', {on: f.id === sel}]" role="button" tabindex="0" :aria-current="f.id === sel ? 'true' : null" @click="sel = f.id" @keyup.enter="sel = f.id">
         <ev-photo size="s" :src="thumbOf(f)" :full="fullOf(f)" :label="f.ref_type === 'media' ? '' : srcName(f)"></ev-photo>
         <div class="rs-li-b"><b><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span>{{ f.title }}</b>
-          <div class="tiny muted rs-li-m"><span>{{ f.assignee || '未指派' }} · {{ srcName(f) }}</span><b :class="{'tc-over': f.overdue}">{{ f.overdue ? '超期 ' : '期限 ' }}{{ (f.due_date || '—').slice(5) || '—' }}</b></div></div></div></div></div>
-    <div class="fb-detail"><finding-detail :id="sel" :embed="true"></finding-detail></div></div>
-  <div class="fb-grid rs-cards" v-else-if="loaded && items.length"><div class="zb-card rs-card" v-for="f in items" :key="f.id" role="button" tabindex="0" @click="go('finding', {id: f.id})" @keyup.enter="go('finding', {id: f.id})">
+          <div class="tiny muted rs-li-m"><span>{{ f.assignee || '未指派' }} · {{ srcName(f) }}</span><b :class="{'tc-over': f.overdue}">{{ f.overdue ? '超期 ' : '期限 ' }}{{ (f.due_date || '—').slice(5) || '—' }}</b></div></div></div></template></zb-paged></div>
+    <div class="fb-detail rs-fd-pane" v-fit="240"><finding-detail :id="sel" :embed="true"></finding-detail></div></div>
+  <zb-paged v-else-if="loaded && items.length" :items="items" :size="8" :m-size="4" unit="项" cls="fb-grid rs-cards"><template #default="{ item: f }"><div class="zb-card rs-card" role="button" tabindex="0" @click="go('finding', {id: f.id})" @keyup.enter="go('finding', {id: f.id})">
     <ev-photo size="s" :src="thumbOf(f)" :full="fullOf(f)" :label="f.ref_type === 'media' ? '' : srcName(f)"></ev-photo>
     <div class="rs-li-b"><div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.status_name }}</span>
         <span :class="['tiny', {'tc-over': f.overdue}]">{{ f.overdue ? '超期' : '期限' }} {{ (f.due_date || '—').slice(5) || '—' }}</span></div>
-      <b class="rs-card-t">{{ f.title }}</b><div class="tiny muted">{{ f.assignee || '未指派' }} · {{ srcName(f) }}</div></div></div></div>
+      <b class="rs-card-t">{{ f.title }}</b><div class="tiny muted">{{ f.assignee || '未指派' }} · {{ srcName(f) }}</div></div></div></template></zb-paged>
   <div class="zb-card rs-empty" v-if="loaded && !items.length"><div class="zb-ch"><ic :n="agent === 'safety' ? 'shield' : 'search'"></ic><h2>{{ listTitle }}</h2><span class="zb-n">0</span></div>
     <div class="zb-empty"><b>{{ emptyTitle }}</b><p>{{ emptyReason }}</p><a class="zb-link" v-if="status !== 'active'" @click="setStatus('active')">看待处理的 →</a>
       <a class="zb-link" v-else-if="agent === 'safety' && isSubOrg()" @click="go('shome')">去随手拍 →</a></div></div>
