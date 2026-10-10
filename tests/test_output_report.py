@@ -84,3 +84,20 @@ def test_report_kpis_no_data(env):
     rep = output.report_kpis(conn, env["project_id"])
     conn.close()
     assert rep["last_week"]["actual"] is None and rep["cumulative"]["actual"] is None and rep["year"]["actual"] is None
+
+
+def test_boq_total_denominator_and_report_lag_year(env):
+    """与产值台账一致：百分比分母用清单总产值；周产值按“上报日 = 周末 + N 天”归年度（跨年那一周算新年）。"""
+    uid = _eng(env)
+    conn = dbmod.connect()
+    pid = env["project_id"]
+    for s, e, a, b in (("2025-12-15", "2025-12-21", 100, 100), ("2025-12-22", "2025-12-28", 50, 60), ("2025-12-29", "2026-01-04", 30, 40)):
+        dbmod.insert(conn, "output_records", {"project_id": pid, "period_start": s, "period_end": e, "actual": a, "baseline": b, "planned": b,
+                                              "currency": "USD", "source": "record"})
+    output.save_plan_config(conn, pid, uid, 5000, "2026", 1000, boq_total=1000, report_lag_days=4)
+    series = output.weekly_series(conn, pid, 4, date(2026, 1, 7))
+    rep = output.report_kpis(conn, pid, series, date(2026, 1, 7))
+    conn.close()
+    cum = rep["cumulative"]
+    assert cum["denom_name"] == "清单总产值" and cum["pct"] == 18.0 and cum["plan_pct"] == 20.0 and cum["gap"] == -2.0
+    assert rep["year"]["year"] == "2026" and rep["year"]["actual"] == 80   # 12-22 那周上报日 12-28+4=01-01，算 2026
