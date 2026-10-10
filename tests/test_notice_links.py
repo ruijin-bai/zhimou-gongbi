@@ -208,9 +208,10 @@ process.stdout.write(JSON.stringify({
     assert out["olderN"] == 2 and out["hidden"] == 2
     assert out["empty"] == [True, False, False]
     tpl = src[src.index("const LogList"):src.index("// ---------------------------------------------------------------------------- 预警")]
-    assert "更早的日志（{{ grp.olderN }}）" in tpl
-    # 只对技术员分组；工程主管“分包日志”仍是原来的平铺表
-    assert 'v-if="isTech()"' in tpl and 'v-for="l in items"' in tpl
+    # 10-10 一屏化：更早的周不再“展开追加”，按周归组后接在后面几页（zb-paged 内部分页）
+    assert "grp.older" in tpl and '<zb-paged v-if="isTech()"' in tpl and ":items=\"techRows\"" in tpl
+    # 只对技术员分组；工程主管“分包日志”仍是原来的平铺表（同样分页）
+    assert ':items="items"' in tpl
 
 
 # ----------------------------------------------------------------------------- 前端：预警页阈值文案（G）

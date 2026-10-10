@@ -191,7 +191,7 @@
 
   // ---------------------------------------------------------------------- 例会行动项页（上次例会闭环核对；纪要录入只走顶部统一输入框）
   const MeetingsPage = {
-    template: `<div>
+    template: `<div class="rd-fx">
       <page-head page="meetings"></page-head>
       <load-state class="mb" compact v-if="err || !rv" :loading="!rv && !err" :error="err" @retry="load()"></load-state>
       <section class="zb-card rd-mt" v-if="rv">
@@ -207,17 +207,17 @@
             <div :class="['zb-kpi', openN ? 'orange' : '']"><span class="zb-kpi-ic"><ic n="hourglass"></ic></span><div class="zb-kpi-b"><span class="zb-kpi-l">未完成</span><span class="zb-kpi-v">{{ openN }}</span><span class="zb-kpi-s">含超期</span></div></div></div>
           <div class="muted small mt" v-if="rv.message">{{ rv.message }}</div>
           <template v-if="rv.open_items.length"><h3 class="rd-mt-h">未完成清单 <span class="zb-n">{{ rv.open_items.length }}</span></h3>
-            <div class="cmd-rows"><div class="cmd-row" v-for="i in rv.open_items" :key="i.id">
+            <zb-paged :items="rv.open_items" :size="6" :m-size="4" unit="项" cls="cmd-rows"><template #default="{ item: i }"><div class="cmd-row">
               <div class="grow"><div>{{ i.text }}</div>
                 <div class="tiny muted">责任人 {{ i.owner || '未指定' }}<span v-if="i.owner_company"> · {{ i.owner_company }}</span> · 期限 {{ i.due_date || '未设' }}
                   <a v-if="i.finding" @click="go('finding', {id: i.finding.id})"> · 整改单#{{ i.finding.id }}（{{ i.finding.status_name }}）</a></div></div>
               <span class="chip red" v-if="i.status === 'overdue'">超期 {{ i.days_over }} 天</span><span class="chip" v-else>进行中</span>
-              <button class="btn sm" @click="done(i, true)">标记完成</button></div></div></template>
+              <button class="btn sm" @click="done(i, true)">标记完成</button></div></template></zb-paged></template>
           <div class="zb-empty" v-else-if="rv.stats.total">行动项已全部闭环。</div>
           <details class="mt" v-if="rv.done_items.length"><summary class="small">已闭环 {{ rv.done_items.length }} 项</summary>
-            <div class="cmd-rows"><div class="cmd-row" v-for="i in rv.done_items" :key="i.id"><div class="grow"><div>{{ i.text }}</div>
+            <zb-paged :items="rv.done_items" :size="6" :m-size="4" unit="项" cls="cmd-rows" :fit="false"><template #default="{ item: i }"><div class="cmd-row"><div class="grow"><div>{{ i.text }}</div>
               <div class="tiny muted">责任人 {{ i.owner || '未指定' }} · 完成于 {{ fmtDT(i.done_at) }}</div></div>
-              <span class="chip green">已完成</span><button class="btn ghost sm" @click="done(i, false)">撤销</button></div></div></details>
+              <span class="chip green">已完成</span><button class="btn ghost sm" @click="done(i, false)">撤销</button></div></template></zb-paged></details>
         </template>
       </section>
       <div class="tiny muted mt"><help-tip caption="怎样记录本次例会" text="记录本次例会：在页面顶部输入框粘贴或口述纪要，AI 识别为纪要后整理成行动项，逐条确认记入（这里只做上次例会的闭环核对）。"></help-tip></div>

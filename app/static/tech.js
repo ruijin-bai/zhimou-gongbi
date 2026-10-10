@@ -367,7 +367,7 @@ const TechHome = {
 // 日志采集：语音优先
 const TechLog = {
   components: { VoiceButton, SrcChips, ReviewTable },
-  template: `<div v-if="log"><page-head :page="isWeek ? 'week' : 'daylog'" :title="isWeek ? undefined : log.log_date + ' 施工日志'" :steps="isWeek ? 'week' : ''" :current="step">
+  template: `<div v-if="log" class="rd-fx"><page-head :page="isWeek ? 'week' : 'daylog'" :title="isWeek ? undefined : log.log_date + ' 施工日志'" :steps="isWeek ? 'week' : ''" :current="step">
     <template #badge><span :class="['chip', STATUS_CHIP[log.status]]">{{ STATUS[log.status] }}</span></template>
     <template #meta><template v-if="isWeek">{{ log.log_date }} ~ {{ log.period_end }}</template></template></page-head>
   <div class="banner info" v-if="!isWeek && log.auto && weeklyMode">由随手记自动整理，随本周确认一并提交。<a v-if="log.week_log_id" @click="go('log', {id: log.week_log_id})">去本周确认 →</a></div>
@@ -383,8 +383,8 @@ const TechLog = {
       <span class="tiny muted nowrap" v-if="d.log_id" title="周日志里的来源标签 D 编号对应这一天">D{{ dayRef(d) }}</span>
       <span class="grow small">{{ d.summary || (d.notes ? d.notes + ' 条随手记' : '无记录') }}</span>
       <a class="small" v-if="d.log_id && dayHasContent(d)" @click="go('log', {id: d.log_id})">查看</a></div>
-    <template v-if="editable"><div class="mt"><voice-button @text="addVoice"></voice-button></div>
-      <textarea class="in mt" rows="2" v-model="voice" @input="dirty = true" placeholder="补充说明（可选）：漏记或需更正内容"></textarea></template></div>
+    <div class="rd-wsup" v-if="editable"><div class="mt"><voice-button @text="addVoice"></voice-button></div>
+      <textarea class="in mt" rows="2" v-model="voice" @input="dirty = true" placeholder="补充说明（可选）：漏记或需更正内容"></textarea></div></div>
   <div class="card mt" v-if="isWeek && (late.inWeek.length || (editable && late.carry.length))"><h2>迟到记录</h2>
     <div class="tiny muted">按记录时间归入当天。所属周已确认的，不改动已确认的数量；要不要补进本周，由你决定。</div>
     <div class="readrow row" v-for="n in late.inWeek" :key="'i' + n.note_id"><span class="chip orange nowrap">{{ lateText(n) }}</span>

@@ -2,7 +2,7 @@
 const LogEditor = {
   components: { SrcChips, ReviewTable },
   props: ["id"],
-  template: `<div v-if="log">
+  template: `<div v-if="log" class="rd-fx">
   <page-head :title="(log.mode === 'manual' ? '手工对照日志' : log.period === 'week' ? '周进度确认' : '施工日志') + ' · ' + log.log_date + (log.period === 'week' ? ' ～ ' + log.period_end : '')" :page="reviewable ? 'log_review' : 'log_edit'">
     <template #badge><span class="chip blue" v-if="log.auto">随手记自动整理</span>
       <span v-if="log.status" :class="['chip', STATUS_CHIP[log.status]]">{{ STATUS[log.status] }}</span>
@@ -311,27 +311,27 @@ const LogList = {
     <div class="zb-ch"><ic n="file"></ic><h2>{{ listTitle }}</h2><span class="zb-n" v-if="loaded">{{ items.length }}</span>
       <span class="zb-src">{{ isTech() ? '本人日志与周确认，按周归组' : '分包技术员提交，点一行查看与审核' }}</span></div>
     <div class="scroll-x log-wrap">
-    <table class="t log-t"><thead><tr><th>日期</th><th v-if="!isTech()">技术员</th><th>概述</th><th class="hide-m">照片</th><th class="hide-m">需确认</th><th class="hide-m">用时</th><th class="hide-m">修改率</th><th>状态</th></tr></thead>
-    <tbody v-if="isTech()">
-      <template v-for="g in grp.recent" :key="g.label"><tr class="lg-h"><td colspan="8" class="small muted" style="padding-top:12px"><b>{{ g.label }}</b></td></tr>
-        <log-row v-for="l in g.items" :key="l.id" :l="l"></log-row></template>
-      <tr class="lg-h" v-if="loaded && !grp.recent.length && grp.olderN"><td colspan="8" class="small muted">本周和上周还没有日志。</td></tr>
-      <tr class="lg-h" v-if="grp.olderN"><td colspan="8"><a class="small" @click="showOlder = !showOlder">更早的日志（{{ grp.olderN }}）{{ showOlder ? '▴' : '▾' }}</a></td></tr>
-      <tr class="lg-h" v-if="grp.hidden"><td colspan="8" class="tiny muted">已隐藏 {{ grp.hidden }} 份没有任何内容的空草稿</td></tr>
-      <template v-if="showOlder"><template v-for="g in grp.older" :key="g.label"><tr class="lg-h"><td colspan="8" class="small muted" style="padding-top:12px"><b>{{ g.label }}</b></td></tr>
-        <log-row v-for="l in g.items" :key="l.id" :l="l"></log-row></template></template>
-      <tr class="lg-h" v-if="loaded && !grp.recent.length && !grp.olderN"><td colspan="8"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr></tbody>
-    <tbody v-else><tr v-for="l in items" :key="l.id" class="click rd-r" @click="go('log', {id: l.id})">
-      <td class="nowrap rd-d">{{ logDateText(l) }}</td><td v-if="!isTech()" class="nowrap rd-a">{{ l.author }}</td><td class="rd-s">{{ logSummaryText(l) }}</td>
+    <zb-paged v-if="isTech()" tag="table" cls="t log-t" :items="techRows" :size="LOG_PAGE" unit="份">
+      <template #head><thead><tr><th>日期</th><th>概述</th><th class="hide-m">照片</th><th class="hide-m">需确认</th><th class="hide-m">用时</th><th class="hide-m">修改率</th><th>状态</th></tr></thead></template>
+      <template #default="{ item, i }"><tr class="lg-h" v-if="i % LOG_PAGE === 0 || techRows[i - 1]._g !== item._g"><td colspan="8" class="small muted" style="padding-top:12px"><b>{{ item._g }}</b></td></tr>
+        <log-row :l="item"></log-row></template>
+      <template #empty><div class="zb-empty" v-if="loaded"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></div></template></zb-paged>
+    <zb-paged v-else tag="table" cls="t log-t" :items="items" :size="LOG_PAGE" unit="份">
+      <template #head><thead><tr><th>日期</th><th>技术员</th><th>概述</th><th class="hide-m">照片</th><th class="hide-m">需确认</th><th class="hide-m">用时</th><th class="hide-m">修改率</th><th>状态</th></tr></thead></template>
+      <template #default="{ item: l }"><tr class="click rd-r" @click="go('log', {id: l.id})">
+      <td class="nowrap rd-d">{{ logDateText(l) }}</td><td class="nowrap rd-a">{{ l.author }}</td><td class="rd-s">{{ logSummaryText(l) }}</td>
       <td class="hide-m">{{ l.photos }}</td><td class="hide-m"><span :class="['chip', l.flags ? 'orange' : 'green']">{{ l.flags }}</span></td>
       <td class="nowrap hide-m">{{ logMinutesText(l) }}</td><td class="hide-m">{{ l.edit_ratio === null ? '—' : pct(l.edit_ratio) }}</td>
       <td class="rd-st"><span :class="['chip', STATUS_CHIP[l.status]]">{{ STATUS[l.status] }}</span></td>
-      <td class="rd-mm">照片 {{ l.photos }}<template v-if="l.flags"> · <b class="rd-flag">需确认 {{ l.flags }}</b></template></td></tr>
-      <tr class="lg-h" v-if="engHidden && !status"><td colspan="8" class="tiny muted">已隐藏 {{ engHidden }} 份作者还没整理的空草稿</td></tr>
-      <tr class="lg-h" v-if="loaded && !items.length"><td colspan="8"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr></tbody></table></div></section>
+      <td class="rd-mm">照片 {{ l.photos }}<template v-if="l.flags"> · <b class="rd-flag">需确认 {{ l.flags }}</b></template></td></tr></template>
+      <template #empty><div class="zb-empty" v-if="loaded"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></div></template></zb-paged></div>
+    <div class="tiny muted rd-hid" v-if="isTech() ? grp.hidden : engHidden && !status">已隐藏 {{ isTech() ? grp.hidden + ' 份没有任何内容的空草稿' : engHidden + ' 份作者还没整理的空草稿' }}</div></section>
   <div class="tiny mt" v-if="isTech()" style="text-align:right"><a class="muted" style="cursor:pointer" @click="go('manual')">手工对照计时（成效测量用）</a></div></div>`,
-  data: () => ({ rows: [], status: "", loaded: false, err: null, showOlder: false, STATUS, STATUS_CHIP }),
+  data: () => ({ rows: [], status: "", loaded: false, err: null, LOG_PAGE: window.innerWidth < 861 ? 7 : 10, STATUS, STATUS_CHIP }),
   computed: {
+    // 技术员的日志按周归组后逐页显示（电脑每页 10 份、手机 7 份，内部分页，不再“更早的日志”展开追加）：本周、上周在前，更早的（grp.older）接在后面几页；
+    // 每页第一行和换周处带周标题
+    techRows() { return [...this.grp.recent, ...this.grp.older].flatMap((g) => g.items.map((l) => ({ ...l, _g: g.label }))); },
     // 技术员看自己的全部（空草稿由 logWeekGroups 计数隐藏）；审核人看分包日志时不列作者还没整理的空草稿（U-21）
     items() { return isTech() ? this.rows : this.rows.filter((l) => !l.empty); },
     listTitle() { const t = (this.tabs.find((x) => x[0] === this.status) || ["", "全部"])[1]; return t === "全部" ? "全部日志" : t; },
@@ -733,18 +733,18 @@ const Reports = {
       <help-tip text="表格数据取自已提交日志与 P6；叙述中的非统计数字由“数字守卫”标注。"></help-tip></template></template></page-head>
   <template v-if="legacy">
   <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
-  <div class="rp-split" v-if="wide && items.length"><div class="zb-card rp-list rd-rpl"><div class="zb-ch rd-rpl-h"><ic n="file"></ic><h2>{{ kname }}</h2><span class="zb-n">{{ items.length }}</span><span class="grow"></span><span class="zb-src">{{ listSrc }}</span></div><div v-for="r in items" :key="r.id" :class="['rp-li', {on: r.id === sel}]" role="button" tabindex="0" @click="sel = r.id" @keyup.enter="sel = r.id">
+  <div class="rp-split" v-if="wide && items.length"><div class="zb-card rp-list rd-rpl"><div class="zb-ch rd-rpl-h"><ic n="file"></ic><h2>{{ kname }}</h2><span class="zb-n">{{ items.length }}</span><span class="grow"></span><span class="zb-src">{{ listSrc }}</span></div><zb-paged :items="items" :size="8" :m-size="5" unit="份" cls="rd-rpl-b"><template #default="{ item: r }"><div :class="['rp-li', {on: r.id === sel}]" role="button" tabindex="0" @click="sel = r.id" @keyup.enter="sel = r.id">
       <b>{{ r.kind === 'week' ? '周报' : '月报' }} · {{ r.period_start.slice(5) }} ～ {{ r.period_end.slice(5) }}</b>
       <div class="row wrap rp-chips"><span :class="['chip', r.status === 'published' ? 'green' : '']">{{ r.status === 'published' ? '已发布' : '草稿' }}</span>
         <span :class="['chip', !r.warnings ? 'green' : 'orange']">数字核验 · {{ !r.warnings ? '通过' : r.status === 'published' ? '发布时保留 ' + r.warnings + ' 处' : r.warnings + ' 处待核' }}</span></div>
-      <div class="tiny muted">AI 生成用时 {{ r.gen_seconds }} 秒 · {{ fmtDT(r.created_at) }}</div></div></div>
+      <div class="tiny muted">AI 生成用时 {{ r.gen_seconds }} 秒 · {{ fmtDT(r.created_at) }}</div></div></template></zb-paged></div>
     <div class="rp-detail"><component :is="rv" :id="sel" :key="sel" :embed="true" @changed="load"></component></div></div>
   <section class="zb-card rd-rpt" v-else><div class="zb-ch"><ic n="file"></ic><h2>{{ kname }}</h2><span class="zb-n" v-if="loaded">{{ items.length }}</span><span class="grow"></span><span class="zb-src">{{ listSrc }}</span></div>
-    <div class="scroll-x" v-if="items.length"><table class="t rd-rt"><thead><tr><th>周期</th><th>状态</th><th>数字核验</th><th class="hide-m">生成用时</th><th class="hide-m">生成时间</th></tr></thead>
-    <tbody><tr v-for="r in items" :key="r.id" class="click" @click="go('report', {id: r.id})">
+    <div class="scroll-x" v-if="items.length"><zb-paged tag="table" cls="t rd-rt" :items="items" :size="12" :m-size="6" unit="份"><template #head><thead><tr><th>周期</th><th>状态</th><th>数字核验</th><th class="hide-m">生成用时</th><th class="hide-m">生成时间</th></tr></thead></template>
+    <template #default="{ item: r }"><tr class="click" @click="go('report', {id: r.id})">
       <td class="nowrap rd-p"><b>{{ r.kind === 'week' ? '周报' : '月报' }}</b> {{ r.period_start }} ～ {{ r.period_end }}</td><td class="rd-st"><span :class="['chip', r.status === 'published' ? 'green' : '']">{{ r.status === 'published' ? '已发布' : '草稿' }}</span></td>
       <td class="rd-ck"><span :class="['chip', !r.warnings ? 'green' : r.status === 'published' ? '' : 'orange']">数字核验 · {{ !r.warnings ? '通过' : r.status === 'published' ? '发布时保留 ' + r.warnings + ' 处' : r.warnings + ' 处待核' }}</span></td>
-      <td class="nowrap hide-m">{{ r.gen_seconds }} 秒</td><td class="small muted hide-m">{{ fmtDT(r.created_at) }}</td></tr></tbody></table></div>
+      <td class="nowrap hide-m">{{ r.gen_seconds }} 秒</td><td class="small muted hide-m">{{ fmtDT(r.created_at) }}</td></tr></template></zb-paged></div>
     <div class="zb-empty" v-else-if="loaded"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></div></section></template>
   <ai-note page="reports"></ai-note></div>`,
   data: () => ({ items: [], kind: "week", ref: "", busy: false, sec: 0, loaded: false, err: null, wide: false, sel: null, gb: typeof GongbiHome !== "undefined" }),
@@ -777,24 +777,26 @@ const Reports = {
   },
 };
 
+// 周报 / 月报详情（全站一屏化 10-10）：页头（标题、流程、下载/保存/审核发布）和数字守卫固定，正文放在固定高度阅读面板里滚动；
+// 电脑端目录在右侧（嵌在列表右侧时为面板上方一行），点目录在面板内定位；手机按节切换（目录一行可横滑 + 上一节/下一节），整页不超过约 2 屏。
+// 阅读面板里的是文书正文：不截断，按公文排版。
 const ReportView = {
   props: ["id", "embed"],   // embed：嵌在周报/月报页右侧，不出“返回”和边界说明
   emits: ["changed"],
-  template: `<div v-if="r" :class="['rv', {'rv-embed': embed}]"><page-head page="report" :title="title" steps="report" :current="step"><template #meta><a v-if="!embed" @click="go('rpt', {seg: r.kind})">← 返回{{ r.kind === 'week' ? '周报' : '月报' }}列表</a></template>
+  template: `<div v-if="r" :class="['rv', 'rd-fx', {'rv-embed': embed, 'rv-pg': pager}]"><page-head page="report" :title="title" steps="report" :current="step"><template #meta><a v-if="!embed" @click="go('rpt', {seg: r.kind})">← 返回{{ r.kind === 'week' ? '周报' : '月报' }}列表</a><span class="rv-meta">{{ r.period_start }} ～ {{ r.period_end }} · 依据日志 {{ f.logs.count }} 份<template v-if="f.logs.expected !== undefined">（应报 {{ f.logs.expected }}）</template> · 照片 {{ f.photos }} 张 · 生成 {{ r.gen_seconds }} 秒 · 按项目模板撰写</span></template>
     <template #actions><a class="btn" :href="'/api/reports/' + r.id + '/docx'">下载 Word</a>
       <template v-if="can('report_gen') && r.status !== 'published'"><button class="btn" @click="save('draft')">保存</button><button class="btn primary" v-if="can('report_publish')" :disabled="numsLeft > 0" :title="numsLeft > 0 ? '还有 ' + numsLeft + ' 处数字没核实' : null" @click="save('published')">审核发布</button></template></template></page-head>
-  <div :class="['rv-wrap', {'rv-side': !embed}]">
-  <nav class="rv-toc" v-if="toc.length > 1" aria-label="报表目录"><details :open="tocOpen"><summary><ic n="file"></ic>报表目录</summary>
-    <div class="rv-toc-l"><a v-for="t in toc" :key="t.k" :class="{on: t.k === cur}" role="button" tabindex="0" @click="jump(t.k)" @keyup.enter="jump(t.k)">{{ t.t }}</a></div></details></nav>
-  <div class="rv-main">
-  <div class="muted small rv-meta">{{ r.period_start }} ～ {{ r.period_end }} · 依据日志 {{ f.logs.count }} 份<template v-if="f.logs.expected !== undefined">（应报 {{ f.logs.expected }}）</template> · 照片 {{ f.photos }} 张 · 生成 {{ r.gen_seconds }} 秒 · 按项目模板撰写</div>
-  <div class="banner warn" v-if="nums.length && r.status !== 'published'">数字守卫：以下数字未出现在统计数据中，请核实或删除<template v-if="can('report_publish')">；逐条核实勾选后才能发布</template>：
+  <div class="banner warn rv-bn" v-if="nums.length && r.status !== 'published'">数字守卫：以下数字未出现在统计数据中，请核实或删除<template v-if="can('report_publish')">；逐条核实勾选后才能发布</template>：
     <span v-for="n in nums" :key="n.field + n.number" class="nowrap" style="margin-right:10px"><b>{{ secTitle(n.field) }}「{{ n.number }}」</b>
       <label class="tiny" v-if="can('report_publish')"> <input type="checkbox" v-model="checked[n.field + n.number]">已核实</label></span></div>
-  <div class="banner info" v-else-if="nums.length">数字守卫：发布时保留了 {{ nums.length }} 处统计数据里没有的数字：<b v-for="n in nums" :key="n.field + n.number">{{ secTitle(n.field) }}「{{ n.number }}」 </b></div>
-  <div class="banner warn" v-if="tplIssues.length">模板检查：<span v-for="n in tplIssues" :key="n.field">{{ secTitle(n.field) }} {{ n.issue }}；</span></div>
+  <div class="banner info rv-bn" v-else-if="nums.length">数字守卫：发布时保留了 {{ nums.length }} 处统计数据里没有的数字：<b v-for="n in nums" :key="n.field + n.number">{{ secTitle(n.field) }}「{{ n.number }}」 </b></div>
+  <div class="banner warn rv-bn" v-if="tplIssues.length">模板检查：<span v-for="n in tplIssues" :key="n.field">{{ secTitle(n.field) }} {{ n.issue }}；</span></div>
+  <div :class="['rv-wrap', {'rv-side': !embed}]">
+  <nav class="rv-toc" v-if="toc.length > 1" aria-label="报表目录"><div class="rv-toc-h"><ic n="file"></ic>报表目录</div>
+    <div class="rv-toc-l"><a v-for="t in toc" :key="t.k" :class="{on: t.k === curK}" role="button" tabindex="0" :aria-current="t.k === curK ? 'true' : null" @click="jump(t.k)" @keyup.enter="jump(t.k)">{{ t.t }}</a></div></nav>
+  <div class="rv-main"><div class="rv-read" v-fit="220" ref="read" @scroll.passive="spy">
   <template v-for="sec in r.template.sections" :key="sec.key">
-  <div class="zb-card rv-sec" :id="aid(sec.key)">
+  <div class="zb-card rv-sec" :id="aid(sec.key)" v-show="!pager || curK === sec.key">
     <div class="zb-ch"><h2>{{ sec.title }}</h2><span class="grow"></span><span class="tiny muted" v-if="sec.type === 'narrative'">{{ (nar[sec.key] || '').length }}/{{ sec.max_chars }} 字</span></div>
     <template v-if="editable"><div class="tiny muted mb">写作要求：{{ sec.instruction }}</div>
     <textarea v-if="sec.type === 'narrative'" class="in" rows="3" v-model="nar[sec.key]" :readonly="r.status === 'published' || !can('report_gen')"></textarea>
@@ -804,14 +806,16 @@ const ReportView = {
     <div class="scroll-x mt" v-if="r.tables[sec.key] && r.tables[sec.key].rows.length"><table class="t rv-t"><thead><tr><th v-for="h in r.tables[sec.key].headers" :key="h">{{ h }}</th></tr></thead>
       <tbody><tr v-for="(row, i) in r.tables[sec.key].rows" :key="i"><td v-for="(c, j) in row" :key="j" :data-l="r.tables[sec.key].headers[j]" :class="{nw: String(c).length <= 12}">{{ c }}</td></tr></tbody></table></div>
     <div class="tiny muted trust-note" v-if="r.tables[sec.key] && r.tables[sec.key].headers.some((h) => /自报|核定/.test(h))"><trust-tag kind="self"></trust-tag>分包提交、待港湾审核的数量；<trust-tag kind="approved"></trust-tag>港湾已审核通过的数量；合计为两者之和，被退回的不计入。<span v-if="sec.table === 'output'">产值为内部产值统计（非计量认证）。</span></div></div>
-  <section class="zb-card rv-k10" :id="aid('k10')" v-if="r.kpi10 && k10After === sec.key"><div class="zb-ch"><ic n="chart"></ic><h2>产值与进度</h2><span class="zb-src">公司周报十项指标</span></div><kpi10 :d="r.kpi10" mode="report"></kpi10></section>
+  <section class="zb-card rv-k10" :id="aid('k10')" v-if="r.kpi10 && k10After === sec.key" v-show="!pager || curK === 'k10'"><div class="zb-ch"><ic n="chart"></ic><h2>产值与进度</h2><span class="zb-src">公司周报十项指标</span></div><kpi10 :d="r.kpi10" mode="report"></kpi10></section>
   </template>
-  <section class="zb-card rv-media" :id="aid('media')"><div class="zb-ch"><ic n="camera"></ic><h2>现场影像</h2><span class="zb-n">{{ photos.length || f.photos || 0 }}</span><span class="zb-src">本期已提交日志所附照片</span></div>
+  <section class="zb-card rv-media" :id="aid('media')" v-show="!pager || curK === 'media'"><div class="zb-ch"><ic n="camera"></ic><h2>现场影像</h2><span class="zb-n">{{ photos.length || f.photos || 0 }}</span><span class="zb-src">本期已提交日志所附照片</span></div>
     <div class="ev-grid rv-ev" v-if="photos.length"><ev-photo v-for="p in photos" :key="p.id" :src="p.thumb" :full="p.url" size="f" :time="p.time">{{ p.caption ? (p.time ? ' · ' : '') + p.caption : '' }}</ev-photo></div>
     <div class="zb-empty" v-else>{{ f.photos ? '本期已提交日志附照片 ' + f.photos + ' 张；报表暂未附带照片清单，接入后在这里展示。' : '本期已提交日志没有附照片。' }}</div></section>
+  </div>
+  <div class="rv-pgn" v-if="pager && toc.length > 1"><button type="button" class="btn" :disabled="idx <= 0" @click="move(-1)">上一节</button><span class="tiny muted">{{ idx + 1 }} / {{ toc.length }}</span><button type="button" class="btn" :disabled="idx >= toc.length - 1" @click="move(1)">下一节</button></div>
   </div></div>
   <ai-note page="reports" v-if="!embed"></ai-note></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
-  data: () => ({ r: null, err: null, nar: {}, lists: {}, checked: {}, cur: "", tocOpen: true }),
+  data: () => ({ r: null, err: null, nar: {}, lists: {}, checked: {}, cur: "", pager: false }),
   computed: {
     // 能改稿（草稿 + 有起草权限）时是编辑框；已发布或只读时按公文排版直接阅读
     editable() { return this.r.status !== "published" && can("report_gen"); },
@@ -838,16 +842,43 @@ const ReportView = {
       out.push({ k: "media", t: "现场影像" });
       return out;
     },
+    curK() { return this.toc.some((t) => t.k === this.cur) ? this.cur : (this.toc[0] || {}).k; },
+    idx() { return Math.max(0, this.toc.findIndex((t) => t.k === this.curK)); },
   },
   mounted() {
-    // 目录：独立报告页电脑上展开（≥1280px 在右侧）；嵌在列表右侧或手机上默认收起，点“报表目录”展开
-    this.tocOpen = !this.embed && !(window.matchMedia && window.matchMedia("(max-width: 760px)").matches);
+    // 手机（≤760px）按节切换；电脑端整篇在阅读面板里滚动
+    this.mq = window.matchMedia("(max-width: 760px)"); this.pager = this.mq.matches; this.onMq = (e) => { this.pager = e.matches; }; this.mq.addEventListener("change", this.onMq);
     this.load();
   },
+  unmounted() { if (this.mq) this.mq.removeEventListener("change", this.onMq); },
   methods: {
     go, can,
     aid(k) { return "rv" + this.r.id + "-" + k; },
-    jump(k) { this.cur = k; const el = document.getElementById(this.aid(k)); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); },
+    // 目录定位：手机切到该节，目录行滚回视口；电脑端在阅读面板内滚到该节（面板没限高时滚动页面）
+    jump(k) {
+      this.cur = k; this.lock = Date.now();
+      this.$nextTick(() => {
+        const toc = this.$el.querySelector ? this.$el.querySelector(".rv-toc") : null, on = toc && toc.querySelector(".rv-toc-l a.on");
+        if (this.pager) {
+          if (on) on.scrollIntoView({ block: "nearest", inline: "center" });
+          if (toc && toc.getBoundingClientRect().top < 0) toc.scrollIntoView({ block: "start" });
+          return;
+        }
+        const p = this.$refs.read, el = document.getElementById(this.aid(k)); if (!p || !el) return;
+        if (p.scrollHeight > p.clientHeight + 2) p.scrollTo({ top: Math.max(0, el.offsetTop - 2), behavior: "smooth" });
+        else el.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    },
+    move(d) { const t = this.toc[this.idx + d]; if (t) this.jump(t.k); },
+    // 阅读面板滚动时目录跟着高亮当前节（点目录后的平滑滚动期间不抢）
+    spy() {
+      if (this.pager || Date.now() - (this.lock || 0) < 900) return;
+      const p = this.$refs.read; if (!p) return;
+      let k = "";
+      for (const t of this.toc) { const el = document.getElementById(this.aid(t.k)); if (el && el.offsetTop - 24 <= p.scrollTop) k = t.k; }
+      if (p.scrollTop + p.clientHeight >= p.scrollHeight - 4 && this.toc.length) k = this.toc[this.toc.length - 1].k;
+      this.cur = k || (this.toc[0] || {}).k || "";
+    },
     async load() { this.err = null; try { this.apply(await GET(`/api/reports/${this.id}`)); } catch (e) { this.err = e; } },
     secTitle(k) { const s = this.r.template.sections.find((x) => x.key === k); return s ? s.title : k; },
     listItems(k) { return (this.lists[k] || "").split("\n").filter((x) => x.trim()); },
