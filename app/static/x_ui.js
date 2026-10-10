@@ -502,7 +502,7 @@ const ZbMore = {
 
 /* <zb-paged>：纯罗列的列表（预警、隐患、待办、催办记录、台账、消息、记录流……）统一内部分页（RJ 10-10：只能罗列的文字列表必须分页，不靠拉长页面）。
    每页固定条数（size，手机 m-size），底部一行“共 N 条 · 上一页 1 2 … 下一页”，手机简化为“上一页 2/5 下一页”；
-   items 变了（筛选、搜索、刷新）自动回第 1 页。电脑端当前页列表自带 v-fit（页码条始终在屏内；一页放不下时页内滚动），:fit="false" 关闭。作用域插槽 #default="{ item, i }"（i 为全表序号）；
+   items 变了：当前页第一条（按 id）还在就停在它所在的页（刷新、就地处理），否则（筛选、搜索）回第 1 页。电脑端当前页列表自带 v-fit（页码条始终在屏内；一页放不下时页内滚动），:fit="false" 关闭。作用域插槽 #default="{ item, i }"（i 为全表序号）；
    表格用 tag="table"（cls="t" 等），#head 插槽放 <thead>，默认插槽渲染 <tr>；#empty 插槽放空态。 */
 const ZbPaged = {
   props: { items: { type: Array, default: () => [] }, size: { type: Number, default: 10 }, mSize: Number, tag: { type: String, default: "div" }, cls: String, unit: { type: String, default: "条" }, fit: { type: [Number, Boolean], default: 120 } },
@@ -518,7 +518,15 @@ const ZbPaged = {
   data: () => ({ p: 1, narrow: window.innerWidth < 861 }),
   mounted() { this.onR = () => { this.narrow = window.innerWidth < 861; }; window.addEventListener("resize", this.onR); },
   unmounted() { window.removeEventListener("resize", this.onR); },
-  watch: { items() { this.p = 1; }, pages(n) { if (this.p > n) this.p = Math.max(1, n); } },
+  // 换了一批数据：当前页第一条还在就翻到它所在的页（刷新、就地处理后不跳回第 1 页），否则（筛选、搜索）回第 1 页
+  watch: {
+    items(now, before) {
+      const first = (before || [])[this.start]; const k = first == null ? null : this.key(first, -1);
+      const at = k == null || k === -1 ? -1 : now.findIndex((x, i) => this.key(x, i) === k);
+      this.p = at >= 0 ? Math.floor(at / this.n) + 1 : 1;
+    },
+    pages(n) { if (this.p > n) this.p = Math.max(1, n); },
+  },
   computed: {
     n() { return this.narrow && this.mSize ? this.mSize : this.size; },
     pages() { return Math.max(1, Math.ceil(this.items.length / this.n)); },
