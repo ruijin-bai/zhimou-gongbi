@@ -165,6 +165,28 @@
 .rp-okfold .grow { flex: 1; }
 .rp-okfold .ic { width: 16px; height: 16px; margin: 0; }
 .rp-okfold:hover { background: var(--green-soft); }
+/* 一屏化：三块改页内页签；体检列表、两期对比的两列、工效表在面板内滚动 */
+.pk-tabs { margin-bottom: 10px; }
+.pk-tabs .seg button { min-height: 34px; padding: 6px 14px; font-size: 13.5px; }
+.pk .pk-sec { margin-bottom: 0; }
+.pk .pk-agent { margin: 4px 0 8px; }
+.pk .pk-agent .zb-clamp { font-size: 14px; font-weight: 600; color: var(--ink); }
+.pk .pk-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; margin-top: 10px; }
+.pk .pk-col { min-width: 0; }
+.pk .pk-se { margin-top: 8px; }
+.pk .readrow b + .tiny { margin-left: 6px; }
+.pk .pk-body .zb-more-all { margin: 2px 0 4px; }
+.pk .pk-row b, .pk .pk-n { min-width: 0; }
+.pk .pk-row b, .pk .readrow, .pk .pk-tag, .pk .pk-kpis .v, .pk .zb-ch h2, .pk .rp-cur { overflow-wrap: anywhere; }
+.pk .chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 860px) {
+  .pk .pk-two { grid-template-columns: minmax(0, 1fr); }
+  .pk-tabs .seg { display: flex; width: 100%; }
+  .pk-tabs .seg button { flex: 1; min-height: 44px; padding: 4px 6px; }
+  .pk .pk-row b, .pk .pk-n, .pk .zb-ch h2 { white-space: normal; }
+  .pk .pk-row { flex-wrap: wrap; row-gap: 2px; }
+  .pk .pk-chev { margin-left: auto; }
+}
 
 /* ---------- 开工条件 ---------- */
 .xg-sub { margin: -2px 2px 12px; line-height: 1.6; }
@@ -179,6 +201,8 @@
   .rp-ac-m { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
+  .rp-kpis .zb-kpi { overflow: hidden; }
+  .rp-kpis .zb-kpi-b > *, .rp-kpis .zb-kpi-v { min-width: 0; overflow-wrap: anywhere; }
   .rp-kpis.zb-kpis, .rp-kpis.zb-kpis.n3, .rp-kpis.zb-kpis.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rp-fb { font-size: 20px; }
   .rp-fc .rp-kpis.zb-kpis.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
