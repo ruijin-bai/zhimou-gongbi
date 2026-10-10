@@ -17,17 +17,20 @@
           <button v-if="data && data.perms.admin" class="btn sm" :disabled="busy" @click="notifyNow">发送预警</button></div></template></page-head>
       <div v-if="err" class="banner warn">{{ err }}</div>
       <template v-if="data">
-        <div class="banner info xg-note">{{ data.notice }}</div>
         <empty-state v-if="!data.has_plan" reason="放行清单要看未来几天将开工的作业，需要先导入 P6 计划。" :action="can('progress_ops') ? {label: '去导入 P6 计划', route: 'progress?tab=plan', id: 'plan-file'} : null"></empty-state>
         <template v-else>
-          <div class="grid g4 xg-kpis mb">
-            <div :class="['kpi', {on: f === ''}]" @click="f = ''"><div class="v">{{ data.kpi.total }}</div><div class="l">窗口内作业</div></div>
-            <div :class="['kpi green', {on: f === 'ready'}]" @click="f = f === 'ready' ? '' : 'ready'"><div class="v">{{ data.kpi.ready }}</div><div class="l">可开工</div></div>
-            <div :class="['kpi orange', {on: f === 'near'}]" @click="f = f === 'near' ? '' : 'near'"><div class="v">{{ data.kpi.near }}</div><div class="l">临近缺项（3 天内或已超开工日）</div></div>
-            <div :class="['kpi red', {on: f === 'blocked'}]" @click="f = f === 'blocked' ? '' : 'blocked'"><div class="v">{{ data.kpi.blocked }}</div><div class="l">受阻</div></div></div>
-          <div class="tiny muted mb">另有 {{ data.kpi.gap }} 项有缺项（开工较晚）。<a v-if="f" @click="f = ''">显示全部</a> 数据日期 {{ data.data_date || '未知' }} · 按紧迫度排序</div>
+          <div class="zb-kpis n4 rp-kpis xg-kpis">
+            <button type="button" :class="['zb-kpi', {on: f === ''}]" @click="f = ''"><span class="zb-kpi-ic"><ic n="calendar"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">窗口内作业</span>
+              <b class="zb-kpi-v">{{ data.kpi.total }}<small> 项</small></b><span class="zb-kpi-s">未来 {{ days }} 天排期开工</span></span></button>
+            <button type="button" :class="['zb-kpi', data.kpi.ready ? 'green' : '', {on: f === 'ready'}]" @click="f = f === 'ready' ? '' : 'ready'"><span class="zb-kpi-ic"><ic n="check-circle"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">可开工</span>
+              <b class="zb-kpi-v">{{ data.kpi.ready }}<small> 项</small></b><span class="zb-kpi-s">条件已具备</span></span></button>
+            <button type="button" :class="['zb-kpi', data.kpi.near ? 'orange' : '', {on: f === 'near'}]" @click="f = f === 'near' ? '' : 'near'"><span class="zb-kpi-ic"><ic n="clock"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">临近缺项</span>
+              <b class="zb-kpi-v">{{ data.kpi.near }}<small> 项</small></b><span class="zb-kpi-s">3 天内或已超开工日</span></span></button>
+            <button type="button" :class="['zb-kpi', data.kpi.blocked ? 'red' : '', {on: f === 'blocked'}]" @click="f = f === 'blocked' ? '' : 'blocked'"><span class="zb-kpi-ic"><ic n="ban"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">受阻</span>
+              <b class="zb-kpi-v">{{ data.kpi.blocked }}<small> 项</small></b><span class="zb-kpi-s">有条件被标为受阻</span></span></button></div>
+          <div class="tiny muted xg-sub">另有 {{ data.kpi.gap }} 项有缺项（开工较晚）。<a v-if="f" @click="f = ''">显示全部</a> 数据日期 {{ data.data_date || '未知' }} · 按紧迫度排序 · {{ data.notice }}</div>
           <empty-state v-if="!shown.length" :reason="f ? '该类别下没有作业。' : '未来 ' + days + ' 天没有排期开工的作业。'" :action="emptyAction"></empty-state>
-          <div v-for="it in shown" :key="it.code" :id="'xg-' + it.code" :class="['card', 'xg-card', 'v-' + it.verdict]">
+          <div v-for="it in shown" :key="it.code" :id="'xg-' + it.code" :class="['zb-card', 'xg-card', 'v-' + it.verdict]">
             <div class="xg-head" @click="toggle(it.code)">
               <div class="row wrap"><span :class="['chip', VERDICT[it.verdict][0]]">{{ it.verdict === 'near' && it.days_to_start < 0 ? '已超开工日' : it.verdict_name }}</span>
                 <span class="xg-title grow" style="word-break: normal; overflow-wrap: break-word"><act-name :c="it.code" :n="it.name" :s="it.short_name"></act-name></span>
@@ -44,7 +47,7 @@
                 <span class="tiny muted" v-if="it.gap_n > it.top_gaps.length">等 {{ it.gap_n }} 项</span></div></div>
 
             <div class="xg-body" v-if="open === it.code">
-              <div v-if="!det[it.code]" class="empty small">加载中</div>
+              <div v-if="!det[it.code]" class="zb-empty">加载中</div>
               <template v-else>
                 <template v-for="g in groups(det[it.code])" :key="g.name">
                   <div class="xg-grp">{{ g.name }}</div>
@@ -84,7 +87,7 @@
           </div>
         </template>
       </template>
-      <div v-else-if="!err" class="empty">加载中</div>
+      <load-state v-else-if="!err" loading></load-state>
       <ai-note page="gate"></ai-note></div>`,
     data: () => ({ data: null, err: "", days: lsGet("xg_days", 14), f: "", open: "", det: {}, ed: null, newLabel: "", busy: false, VERDICT, EFF, MAN, NOTE_HINT }),
     computed: {

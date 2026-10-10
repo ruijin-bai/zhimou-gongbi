@@ -37,7 +37,7 @@ const PlanGantt = {
               <div v-else-if="a.s && a.f" :class="['gt-b', cls(a)]" :style="span(a.s, a.f)"><div class="gt-p" :style="{width: Math.min(100, Math.max(0, a.pct || 0)) + '%'}"></div></div>
             </div></div></template>
         </template></div></div></div>
-  <div class="muted small" v-else>没有可画的作业（缺计划日期）。</div></div>`,
+  <div class="zb-empty" v-else>没有可画的作业（缺计划日期）。</div></div>`,
   data: () => ({ scale: "month", base: {}, dd: null, closed: {}, full: false, narrow: typeof window !== "undefined" && window.innerWidth <= 860 }),
   computed: {
     scales: () => GT_SCALES,

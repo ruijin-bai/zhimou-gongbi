@@ -1,8 +1,8 @@
 /* x_backtest：历史回测页面。只用颜色令牌（var(--brand) 等，定义在 style.css / x_polish.css 的 :root），不写色值（N-10⑪，tests/test_backtest_ui.py 静态检查）。
    全站主色中港蓝；红橙绿只表示状态（漏报/误报/测试数据提示），不给指标好坏上色。 */
 
-.bt .card + .card, .bt .card + details.card { margin-top: 12px; }
-.bt .bt-up + .card, .bt .banner + .card { margin-top: 0; }
+.bt .zb-card + .zb-card, .bt .zb-card + details.zb-card { margin-top: 12px; }
+.bt .bt-up + .zb-card, .bt .banner + .zb-card { margin-top: 0; }
 
 /* 上传 */
 .bt-up { margin-bottom: 12px; border: 1px solid var(--brand-soft); }
