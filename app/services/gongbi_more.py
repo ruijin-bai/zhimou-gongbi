@@ -329,7 +329,7 @@ def review_tables(f: dict) -> dict:
 _s = reg._sec
 TYPES = {
     "meeting_pack": {
-        "name": "周生产例会底稿", "zh": "例会底稿", "lang": "zh", "ref": "week", "group": "例会与计划",
+        "name": "周生产例会底稿", "zh": "例会底稿", "lang": "zh", "ref": "week", "group": "例会",
         "roles": PACK_ROLES, "confirm": PACK_ROLES, "intro": "会前一键汇总：上次行动项完成情况、新红橙预警、未闭环高风险问题、超期联系单、未来两周放行缺项。会上用顶部输入框录纪要，行动项进待办。",
         "title": "{project} 周生产例会底稿",
         "sections": [
@@ -344,7 +344,7 @@ TYPES = {
         "facts": meeting_facts, "text": meeting_text, "rule": meeting_rule, "tables": meeting_tables,
     },
     "three_week_plan": {
-        "name": "三周滚动计划", "zh": "三周滚动计划", "lang": "zh", "ref": "week", "group": "例会与计划",
+        "name": "三周滚动计划", "zh": "三周滚动计划", "lang": "zh", "ref": "week", "group": "例会",
         "roles": PLAN_ROLES, "confirm": PLAN_ROLES, "intro": "从当前 P6 计划取未来 3 周的作业，附按实测工效重排的预计日期（参考推演）、放行缺项与日历不计工天数；中文说明 + 英文摘要。",
         "title": "{project} 三周滚动计划",
         "sections": [
@@ -357,7 +357,7 @@ TYPES = {
         "facts": plan_facts, "text": plan_text, "rule": plan_rule, "tables": plan_tables,
     },
     "monthly_review": {
-        "name": "月度智能复盘", "zh": "月度复盘", "lang": "zh", "ref": "month", "group": "例会与计划",
+        "name": "月度智能复盘", "zh": "月度复盘", "lang": "zh", "ref": "month", "group": "分析",
         "roles": REVIEW_ROLES, "confirm": frozenset({"manager", "eng_sup"}), "intro": "统计当月闭环的隐患、质量问题、预警和联系单：哪类最多、平均几天闭环、哪些反复出现；AI 写经验条目，确认后可在提问时引用。",
         "title": "{project} 月度复盘",
         "sections": [

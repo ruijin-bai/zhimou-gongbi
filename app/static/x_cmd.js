@@ -191,8 +191,9 @@
 
   // ---------------------------------------------------------------------- 例会行动项页（上次例会闭环核对；纪要录入只走顶部统一输入框）
   const MeetingsPage = {
+    props: { embed: Boolean },   // embed：例会分区（x_docs.js MeetHub）里的“行动项核对”页签，不再出页头
     template: `<div class="rd-fx">
-      <page-head page="meetings"></page-head>
+      <page-head page="meetings" v-if="!embed"></page-head>
       <load-state class="mb" compact v-if="err || !rv" :loading="!rv && !err" :error="err" @retry="load()"></load-state>
       <section class="zb-card rd-mt" v-if="rv">
         <div class="zb-ch"><ic n="users"></ic><h2>上次例会闭环核对</h2><span class="zb-src" v-if="rv.meeting">{{ rv.is_last ? '上次例会' : '历史例会' }}：{{ rv.meeting.title }} · {{ rv.meeting.date }}</span><span class="grow"></span>
@@ -240,6 +241,8 @@
     },
   };
 
-  EXT.route("meetings", MeetingsPage);
+  // RJ 10-10 工笔文书分四区：#/meetings 是“例会”分区（例会底稿、三周滚动计划、行动项核对），行动项核对就是本页
+  window.MeetingsPage = MeetingsPage;
+  EXT.route("meetings", typeof MeetHub !== "undefined" ? MeetHub : MeetingsPage);
   EXT.slot("askbar", CmdHost);
 })();

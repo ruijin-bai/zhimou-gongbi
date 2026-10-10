@@ -42,10 +42,10 @@ ZH_RULES = ("你是中国港湾海外项目的资料工程师。硬性规定：\
             "4. 结论性语句须注明“参考推演”，不得给出工期索赔（EOT）天数结论。\n")
 
 TYPES: dict[str, dict] = {
-    "week": {"name": "施工周报", "lang": "zh", "ref": "week", "group": "周月报", "legacy": True},
-    "month": {"name": "施工月报", "lang": "zh", "ref": "month", "group": "周月报", "legacy": True},
+    "week": {"name": "施工周报", "lang": "zh", "ref": "week", "group": "报表", "legacy": True},
+    "month": {"name": "施工月报", "lang": "zh", "ref": "month", "group": "报表", "legacy": True},
     "weekly_en": {
-        "name": "Weekly Progress Report", "zh": "英文周报（致监理）", "lang": "en", "ref": "week", "group": "对外文书", "outward": True,
+        "name": "Weekly Progress Report", "zh": "英文周报（致监理）", "lang": "en", "ref": "week", "group": "报表", "outward": True,
         "roles": REPORT_GEN, "confirm": REPORT_PUB, "intro": "同周报事实底稿，不含产值，报给 Engineer。",
         "title": "{project} — Weekly Progress Report",
         "sections": [
@@ -60,7 +60,7 @@ TYPES: dict[str, dict] = {
         ],
     },
     "monthly_en": {
-        "name": "Monthly Progress Report", "zh": "英文月报（FIDIC 4.20 栏目）", "lang": "en", "ref": "month", "group": "对外文书", "outward": True,
+        "name": "Monthly Progress Report", "zh": "英文月报（FIDIC 4.20 栏目）", "lang": "en", "ref": "month", "group": "报表", "outward": True,
         "roles": REPORT_GEN, "confirm": REPORT_PUB, "intro": "按 FIDIC 2017 第 4.20 款月报栏目，同月报事实底稿，不含产值。",
         "title": "{project} — Monthly Progress Report",
         "sections": [
@@ -75,7 +75,7 @@ TYPES: dict[str, dict] = {
         ],
     },
     "notice_of_claim": {
-        "name": "Notice of Claim", "zh": "索赔意向通知函（中英对照）", "lang": "en", "ref": "event", "group": "对外文书", "outward": True,
+        "name": "Notice of Claim", "zh": "索赔意向通知函（中英对照）", "lang": "en", "ref": "event", "group": "函件", "outward": True,
         "roles": EVENT_ROLES, "confirm": frozenset({"manager"}), "intro": "单个事件，按合同通知条款在期限内发给 Engineer。只写事件、日期、受影响作业与条款号，不写金额与天数结论。",
         "title": "Notice of Claim — {event}",
         "sections": [
@@ -87,7 +87,7 @@ TYPES: dict[str, dict] = {
         ],
     },
     "delay_brief": {
-        "name": "延误事件分析简报", "zh": "延误事件分析简报", "lang": "zh", "ref": "event", "group": "对内分析",
+        "name": "延误事件分析简报", "zh": "延误事件分析简报", "lang": "zh", "ref": "event", "group": "分析",
         "roles": EVENT_ROLES, "confirm": EVENT_ROLES, "intro": "这个事件可能影响哪些作业和关键节点。结论标“参考推演”，不出工期索赔天数。",
         "title": "延误事件分析简报 — {event}",
         "sections": [
@@ -99,7 +99,7 @@ TYPES: dict[str, dict] = {
         ],
     },
     "work_contact": {
-        "name": "工作联系单（致分包）", "zh": "工作联系单（致分包）", "lang": "zh", "ref": "source", "group": "致分包文书", "outward": True,
+        "name": "工作联系单（致分包）", "zh": "工作联系单（致分包）", "lang": "zh", "ref": "source", "group": "函件", "outward": True,
         "roles": frozenset({"eng_sup", "safety_sup"}), "confirm": frozenset({"eng_sup", "safety_sup"}),
         "intro": "挂在已确认的隐患、质量问题或属实的进度预警上，是派单的书面形式。主管确认即下发到分包账号，分包签收、回复后销项。不写罚款。",
         "title": "{company} 工作联系单 — {title}",
@@ -112,7 +112,7 @@ TYPES: dict[str, dict] = {
         ],
     },
     "letter_to_sub": {
-        "name": "致分包函（项目部名义）", "zh": "致分包函（项目部名义）", "lang": "zh", "ref": "company", "group": "致分包文书", "outward": True,
+        "name": "致分包函（项目部名义）", "zh": "致分包函（项目部名义）", "lang": "zh", "ref": "company", "group": "函件", "outward": True,
         "roles": frozenset({"eng_sup", "safety_sup"}), "confirm": frozenset({"manager"}),
         "intro": "同一单位同类问题重复出现、或联系单超期未回复时用。主管起草，项目经理确认后才算正式，抄送该单位全部账号。不写罚款。",
         "title": "致{company}函 — {area}问题",
