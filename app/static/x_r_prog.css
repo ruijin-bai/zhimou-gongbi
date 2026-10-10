@@ -187,6 +187,11 @@
 .rp-imp[open] .rp-imp-o { display: none; }
 .rp-imp-b .row { align-items: center; gap: 8px 12px; }
 .rp-imp-b input[type=file] { max-width: 100%; }
+/* 一屏化：横道图高度交给 v-fit（电脑端），不再固定 72vh；全屏查看时不受 v-fit 限制 */
+@media (min-width: 861px) { .rp-plan .gt-wrap { max-height: none; } }
+.gt.gt-full .gt-wrap { max-height: none !important; }
+.rp-plan .rp-gantt { margin-bottom: 10px; }
+.rp-plan .rp-cur, .rp-plan .zb-ch h2 { min-width: 0; overflow-wrap: anywhere; }
 
 /* ---------- 计划体检 ---------- */
 .pk .zb-card .banner { margin-bottom: 4px; }

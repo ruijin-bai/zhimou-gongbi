@@ -2,7 +2,8 @@
    - 作业清单与筛选沿用 Plan 页（/api/p6/activities）；目标计划日期与数据日期取 /api/plan/gantt；
    - 条形：当前计划/实际（已开工从实际开始画，完成取实际完成或最早完成），内填完成%；细灰线为目标计划（P6 target）；菱形为里程碑；
    - 颜色：主色＝普通作业，红＝关键作业，绿＝已完成（只表示状态）；按 WBS 分组，可收起。只展示，不改动 P6 计划。
-   - 全屏（RJ 10-09）：铺满浏览器窗口查看，Esc 或“退出全屏”返回；不依赖浏览器全屏接口，手机与嵌入页面同样可用。 */
+   - 全屏（RJ 10-09）：铺满浏览器窗口查看，Esc 或“退出全屏”返回；不依赖浏览器全屏接口，手机与嵌入页面同样可用。
+   - 一屏化（10-10）：图表区高度按页面余量（v-fit），整页不出现纵向滚动；全屏时不受此限。 */
 
 const GT_SCALES = [["week", "周", 8], ["month", "月", 2.4], ["quarter", "季", 0.8]];
 const GT_LEFT = 300;
@@ -18,7 +19,7 @@ const PlanGantt = {
     <help-tip text="条形为 P6 当前计划/实际日期（已开工从实际开始画，内填完成%），细灰线为目标计划；鼠标停在作业上看日期与浮时。只展示 P6 导入数据，不改动计划。"></help-tip>
     <span class="grow"></span><a class="small" @click="toggleAll">{{ allClosed ? '全部展开' : '全部收起' }}</a>
     <button type="button" class="btn sm" @click="setFull(!full)"><ic :n="full ? 'x' : 'maximize'"></ic>{{ full ? '退出全屏' : '全屏' }}</button></div>
-  <div class="gt-wrap" ref="wrap" v-if="rows.length">
+  <div class="gt-wrap" ref="wrap" v-if="rows.length" v-fit="220">
     <div class="gt-in" :style="{width: (left + width) + 'px'}">
       <div class="gt-row gt-head"><div class="gt-l">作业（{{ count }}）</div>
         <div class="gt-r" :style="{width: width + 'px'}"><span v-for="t in ticks" :key="t.k" :class="['gt-tick', {yr: t.yr}]" :style="{left: t.x + 'px'}">{{ t.label }}</span></div></div>
