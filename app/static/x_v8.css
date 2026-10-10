@@ -434,3 +434,25 @@ html.zb-dw-on, html.zb-dw-on body { overflow: hidden; }
 .zb-read.pre { white-space: pre-wrap; }
 .zb-more-all { margin-top: 4px; }
 @media (max-width: 640px) { .zb-clamp-more, .zb-more-all { min-height: 40px; } }
+/* 内部分页 zb-paged：列表下方一行，左“共 N 条”、右页码；按钮 32px（手机 44px，简化为上一页/页次/下一页） */
+.zb-pg { display: flex; align-items: center; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line2); font-size: 13px; color: var(--ink3); }
+.zb-pg .grow { flex: 1; }
+.zb-pg-b { min-width: 32px; height: 32px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 2px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink2); font: inherit; font-size: 13px; cursor: pointer; }
+.zb-pg-b:hover:not(:disabled) { border-color: var(--brand-line); color: var(--brand); }
+.zb-pg-b.on { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 700; }
+.zb-pg-b:disabled { opacity: .45; cursor: default; }
+.zb-pg-b .ic { width: 15px; height: 15px; margin: 0; }
+.zb-pg-b.prev .ic { transform: rotate(180deg); }
+.zb-pg-gap { padding: 0 2px; }
+.zb-pg-c { min-width: 52px; text-align: center; color: var(--ink2); font-weight: 600; }
+@media (max-width: 860px) { .zb-pg-b { min-height: 44px; padding: 0 12px; } }
+/* 手机：真实项目的长英文作业名、编码不能把页面撑宽（各批共同发现，统一在这里兜底） */
+@media (max-width: 760px) {
+  .main { min-width: 0; }
+  .main .zb-ch h2, .main .chip, .main .btn, .main th, .main td, .main .nowrap, .main b, .main h1, .main h2, .main h3 { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+  .main table { max-width: 100%; }
+}
+/* 手机流程条：流程已全部完成（没有当前步）时显示最后一步，不留空框 */
+@media (max-width: 640px) {
+  .ph-steps:not(:has(li.cur)) li:last-child { display: flex; }
+}

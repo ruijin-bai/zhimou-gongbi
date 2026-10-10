@@ -239,6 +239,7 @@ const Root = {
   app.component("zb-drawer", ZbDrawer);   // 全站一屏化共享件（x_ui.js）：抽屉、正文截断、前 N 条 + 查看全部、面板内滚动
   app.component("zb-clamp", ZbClamp);
   app.component("zb-more", ZbMore);
+  app.component("zb-paged", ZbPaged);
   app.directive("fit", FitDirective);
   app.mount("#app");
 })();
