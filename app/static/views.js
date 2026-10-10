@@ -963,9 +963,11 @@ const Ask = {
 
 // ---------------------------------------------------------------------------- 成效
 const Metrics = {
+  // 10-10 一屏化：指标一张卡（5 列、说明 2 行；仿真提示收进卡头一行）；卡底一行放历史回测、大模型调用、人工对照基线（后两项点开在抽屉里看/录入）与口径说明；
+  // 下面接 AgentsHub 里的“AI 产出被人采纳情况”（表格在面板内滚动）。
   template: `<div v-if="m" class="ra-met">
-  <div class="ra-sim ra-sim-top" v-if="sim"><ic n="info"></ic><span><b>仿真项目</b>：本页数字是仿真演示数据，不计入应用成效，不能作为试点或成效数据对外表述；不计算节省比例。</span></div>
-  <section class="zb-card"><div class="zb-ch"><ic n="clock"></ic><h2>记录、草稿与预警</h2><span class="grow"></span><span class="zb-src">{{ sim ? '仿真演示数据' : '系统记录' }} · 样本不足不下结论</span></div>
+  <section class="zb-card ra-mk-card"><div class="zb-ch"><ic n="clock"></ic><h2>记录、草稿与预警</h2><span class="grow"></span>
+    <span class="ra-sim ra-sim-top" v-if="sim"><ic n="info"></ic><span><b>仿真项目</b>：本页数字不计入应用成效，不能作为试点或成效数据对外表述；不计算节省比例</span></span><span class="zb-src" v-else>系统记录 · 样本不足不下结论</span></div>
   <div class="zb-body"><div class="ra-mk">
     <div class="ra-mk-i"><b>{{ fmtN(dl.week_minutes.median) }}<small> 分钟</small></b><span>{{ dl.cadence === 'week' ? '每人每周记录耗时' : '每份日志耗时' }}中位数（n={{ dl.week_minutes.n }}）<template v-if="dl.cadence === 'week'"> · 随手记均 {{ fmtN(dl.note_seconds.median) }} 秒/条</template></span></div>
     <div class="ra-mk-i"><b>{{ fmtN(dl.baseline_week_minutes) }}<small> 分钟</small></b><span>原方式{{ dl.cadence === 'week' ? '每周' : '每份' }}耗时（手写日志 {{ fmtN(dl.manual_minutes.median) }} 分钟 × {{ dl.cadence === 'week' ? dl.workdays_per_week + ' 天' : '1' }}{{ dl.baseline_report_minutes ? ' + 手工周报 ' + dl.baseline_report_minutes + ' 分钟' : '' }}，n={{ dl.manual_minutes.n }}）</span></div>
@@ -974,26 +976,27 @@ const Metrics = {
     <div class="ra-mk-i"><b>{{ dl.edit_ratio.n >= 5 && dl.edit_ratio.median !== null ? pct(dl.edit_ratio.median) : '—' }}</b><span>AI 草稿修改率中位数（<template v-if="dl.edit_ratio.n < 5">样本不足，</template>n={{ dl.edit_ratio.n }}）</span></div>
     <div class="ra-mk-i"><b>{{ dl.edit_ratio.n >= 5 && dl.adopted_rate !== null ? pct(dl.adopted_rate) : '—' }}</b><span>草稿采纳率（修改率≤30% 的份数占比，<template v-if="dl.edit_ratio.n < 5">样本不足，</template>n={{ dl.edit_ratio.n }}）</span></div>
     <div class="ra-mk-i"><b>{{ fmtN(m.reports.gen_seconds.median) }}<small> 秒</small></b><span>周/月报生成用时中位数（n={{ m.reports.count }} 份）</span></div>
-    <div class="ra-mk-i"><b>{{ fbN >= 5 && m.alerts.feedback_precision !== null ? pct(m.alerts.feedback_precision) : '—' }}</b><span>预警反馈命中率：人员反馈计数，确认属实 {{ m.alerts.confirmed }} / 误报 {{ m.alerts.false_alarm }}（<template v-if="fbN < 5">样本不足，</template>n={{ fbN }}），不是准确率 · {{ m.alerts.gap_note }}</span></div>
+    <div class="ra-mk-i"><b>{{ fbN >= 5 && m.alerts.feedback_precision !== null ? pct(m.alerts.feedback_precision) : '—' }}</b><span>预警反馈命中率，不是准确率：确认属实 {{ m.alerts.confirmed }} / 误报 {{ m.alerts.false_alarm }}（<template v-if="fbN < 5">样本不足，</template>n={{ fbN }}）· {{ m.alerts.gap_note }}</span></div>
     <div class="ra-mk-i"><b>{{ m.alerts.data_gaps_now === null ? '—' : m.alerts.data_gaps_now }}</b><span>当前数据缺口作业数（没报，不是落后）· 历史旧预警 {{ m.alerts.data_gaps_history }} 条 · 不计入预警命中率</span></div>
-  </div></div></section>
-  <div class="zb-card ra-bt">历史回测：<template v-if="bt">{{ btLine }} <a :href="bt.link">查看</a></template>
+  </div>
+  <div class="ra-mk-f"><div class="ra-bt">历史回测：<template v-if="bt">{{ btLine }} <a :href="bt.link">查看</a></template>
     <template v-else>还没有真实项目数据的回测，这里不显示回测数字。<a v-if="canBacktest" href="#/backtest">去上传多期 XER</a></template></div>
-  <section class="zb-card"><div class="zb-ch"><ic n="user"></ic><h2>人工对照基线</h2><span class="zb-n">{{ m.baselines.length }}</span><span class="grow"></span><span class="zb-src">人工填报</span></div>
-    <div class="zb-body"><div class="tiny muted">记录同岗位不使用系统时的实际用时，与系统数据对比。<template v-if="!canBase">由系统管理员录入。</template></div>
+    <button class="zb-link" @click="side = 'ai'">大模型调用 {{ m.ai_runs.length }} 类<ic n="chevron"></ic></button><button class="zb-link" @click="side = 'base'">人工对照基线 {{ m.baselines.length }} 条<ic n="chevron"></ic></button>
+    <details class="defs"><summary class="small zb-link">口径说明</summary><div class="ra-defs-pop"><div v-for="(v, k) in m.definitions" :key="k">{{ k }}：{{ v }}</div></div></details></div></div></section>
+  <zb-drawer v-if="side === 'ai'" :title="'大模型调用 · ' + m.ai_runs.length + ' 类'" wide @close="side = ''"><template #head><span class="zb-src">调用留痕</span></template>
+    <table class="t ra-rt"><thead><tr><th>用途</th><th v-if="multiProvider">模型来源</th><th class="right">次数</th><th class="right">成功</th><th class="right">平均耗时</th></tr></thead>
+    <tbody><tr v-for="r in m.ai_runs" :key="r.kind + r.provider"><td class="ra-rt-h"><span :title="r.label ? null : '内部调用类型，尚无中文名'">{{ r.label || r.kind }}</span></td><td v-if="multiProvider" data-l="来源">{{ r.provider === 'jiaorong' ? '交融' : '模拟' }}</td><td class="right" data-l="次数">{{ r.n }}</td><td class="right" data-l="成功">{{ r.ok }}</td><td class="right" data-l="平均耗时">{{ r.avg_latency_s }} 秒</td></tr>
+      <tr v-if="!m.ai_runs.length"><td colspan="5"><div class="zb-empty">还没有大模型调用记录。</div></td></tr></tbody></table>
+    <div class="small mt"><template v-if="!multiProvider && m.ai_runs.length">模型来源均为{{ m.ai_runs[0].provider === 'jiaorong' ? '交融' : '离线模拟模型' }} · </template>活跃用户 {{ m.usage.active_users }} 人 · 现场照片 {{ m.usage.photos }} 张</div></zb-drawer>
+  <zb-drawer v-if="side === 'base'" :title="'人工对照基线 · ' + m.baselines.length + ' 条'" wide @close="side = ''"><template #head><span class="zb-src">人工填报</span></template>
+    <div class="tiny muted">记录同岗位不使用系统时的实际用时，与系统数据对比。<template v-if="!canBase">由系统管理员录入。</template></div>
       <div class="ra-form mt" v-if="canBase"><select class="in" v-model="b.kind"><option value="report_week">手工编周报</option><option value="report_month">手工编月报</option><option value="log_collect">收集汇总日志</option><option value="p6_update">手工更新P6进度</option></select>
         <input class="in ra-num" type="number" v-model.number="b.minutes" placeholder="分钟"><input class="in ra-who" v-model="b.who" placeholder="填报人">
         <input class="in grow" v-model="b.note" placeholder="说明"><button class="btn" @click="addBase">记录</button></div>
       <table class="t ra-rt mt" v-if="m.baselines.length"><tbody><tr v-for="(x, i) in m.baselines" :key="i"><td class="ra-rt-h">{{ kinds[x.kind.replace('baseline.', '')] }}</td><td data-l="用时">{{ x.minutes }} 分钟</td><td class="small" data-l="填报">{{ x.who }} {{ x.note }}</td><td class="tiny muted" data-l="时间">{{ fmtDT(x.at) }}</td></tr></tbody></table>
-      <div class="zb-empty" v-else>还没有人工对照记录，节省比例不计算。</div></div></section>
-  <section class="zb-card"><div class="zb-ch"><ic n="bot"></ic><h2>大模型调用</h2><span class="zb-n">{{ m.ai_runs.length }}</span><span class="grow"></span><span class="zb-src">调用留痕</span></div>
-    <div class="zb-body"><table class="t ra-rt"><thead><tr><th>用途</th><th v-if="multiProvider">模型来源</th><th class="right">次数</th><th class="right">成功</th><th class="right">平均耗时</th></tr></thead>
-    <tbody><tr v-for="r in m.ai_runs" :key="r.kind + r.provider"><td class="ra-rt-h"><span :title="r.label ? null : '内部调用类型，尚无中文名'">{{ r.label || r.kind }}</span></td><td v-if="multiProvider" data-l="来源">{{ r.provider === 'jiaorong' ? '交融' : '模拟' }}</td><td class="right" data-l="次数">{{ r.n }}</td><td class="right" data-l="成功">{{ r.ok }}</td><td class="right" data-l="平均耗时">{{ r.avg_latency_s }} 秒</td></tr>
-      <tr v-if="!m.ai_runs.length"><td colspan="5"><div class="zb-empty">还没有大模型调用记录。</div></td></tr></tbody></table>
-    <div class="small mt"><template v-if="!multiProvider && m.ai_runs.length">模型来源均为{{ m.ai_runs[0].provider === 'jiaorong' ? '交融' : '离线模拟模型' }} · </template>活跃用户 {{ m.usage.active_users }} 人 · 现场照片 {{ m.usage.photos }} 张</div></div></section>
-  <details class="zb-card defs"><summary><b>口径说明</b></summary><div v-for="(v, k) in m.definitions" :key="k">{{ k }}：{{ v }}</div></details></div>
+      <div class="zb-empty" v-else>还没有人工对照记录，节省比例不计算。</div></zb-drawer></div>
   <load-state v-else :loading="!err" :error="err" @retry="load"></load-state>`,
-  data: () => ({ m: null, err: null, b: { kind: "report_week", minutes: null, who: "", note: "" },
+  data: () => ({ m: null, err: null, side: "", b: { kind: "report_week", minutes: null, who: "", note: "" },
     kinds: { report_week: "手工编周报", report_month: "手工编月报", log_collect: "收集汇总日志", p6_update: "手工更新P6进度" },
     kindName: { "log.draft": "日志生成", "alert.explain": "预警分析", "report.week": "周报", "report.month": "月报", "qa.plan": "问答规划", "qa.answer": "问答回答", "ai.test": "连通测试" } }),
   computed: {
@@ -1044,8 +1047,8 @@ const Settings = {
     <div class="ra-sub" v-if="claimRule"><h3>索赔通知期限</h3><div class="ra-fg"><label class="field"><span class="f">索赔通知天数</span><input class="in ra-num" type="number" min="1" max="365" v-model.number="claimRule.days"></label>
       <label class="field"><span class="f">依据</span><input class="in" v-model="claimRule.basis" :placeholder="'默认 ' + claimRule.default + ' 天，' + claimRule.clause"></label></div>
       <div class="zb-btns"><button class="btn" @click="saveClaimRule">保存</button><span class="tiny muted">索赔通知期限 = 知悉日 + 通知天数，按合同条款填写</span></div></div></div></section>
-  <section class="zb-card ra-sec" v-if="isAdmin && sec === 'feat'"><div class="zb-ch"><ic n="layers"></ic><h2>增强能力</h2><span class="zb-n">{{ feats.filter((f) => f.enabled).length }}/{{ feats.length }}</span></div>
-    <div class="zb-body"><div class="tiny muted mb">默认全部启用。隐藏后：对应入口不再出现在导航里，首页待办里也不再出现它的条目；已有数据不删除，旧链接（如通知里的链接）仍可直接打开，随时可重新启用。</div>
+  <section class="zb-card ra-sec" v-if="isAdmin && sec === 'feat'"><div class="zb-ch"><ic n="layers"></ic><h2>增强能力</h2><span class="zb-n">{{ feats.filter((f) => f.enabled).length }}/{{ feats.length }}</span><help-tip>默认全部启用。隐藏后：对应入口不再出现在导航里，首页待办里也不再出现它的条目；已有数据不删除，旧链接（如通知里的链接）仍可直接打开，随时可重新启用。</help-tip></div>
+    <div class="zb-body">
     <label class="feat-row ra-feat" v-for="f in feats" :key="f.key"><input type="checkbox" v-model="f.enabled"> <b>{{ f.name }}</b> <span class="small muted">{{ f.desc }}</span></label>
     <div class="zb-btns mt"><button class="btn primary" @click="saveTh">保存</button></div></div></section>
   <template-editor v-if="isAdmin && sec === 'tpl'"></template-editor>
