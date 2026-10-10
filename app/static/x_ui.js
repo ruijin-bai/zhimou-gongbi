@@ -446,7 +446,9 @@ function fitRun() {
     g.need = Math.max(...g.items.map((it) => it.top - g.top + it.need));
     g.min = Math.max(...g.items.map((it) => it.top - g.top + it.min));
   }
-  const other = fitContentBottom() - groups.reduce((s, g) => s + g.h, 0);
+  // 页面已超出视口时，文档高度就是内容的真实高度（含子元素外边距穿透等）；没超出时 main 会被撑满视口，改用内容底边估算余量
+  const docH = document.documentElement.scrollHeight;
+  const other = (docH > window.innerHeight + 1 ? docH : fitContentBottom()) - groups.reduce((s, g) => s + g.h, 0);
   const avail = window.innerHeight - other - 2;
   const need = groups.reduce((s, g) => s + g.need, 0);
   // 按“注水”分配：需要少于份额的组拿足所需，最小高度高于份额的组拿最小高度，余下的再按需要量分给其他组
