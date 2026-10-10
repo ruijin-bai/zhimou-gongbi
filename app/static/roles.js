@@ -60,69 +60,10 @@ const SafeHome = {
   },
 };
 
-// ---------------------------------------------------------------------------- 工程主管（港湾）
-const EngHome = {
-  components: { PairBars, TodoHome },
-  template: `<div><todo-home home="eng" title="工程主管 · 智能管理台"></todo-home>
-  <load-state class="mt2" compact v-if="err" :error="err" @retry="load"></load-state>
-  <div v-if="e && p"><div class="sec-title mt2"><h2>更多信息</h2><span class="tiny muted">待办之外的概况：分包单位、人机投入、阻碍进度的问题、清单映射</span></div>
-  <div class="grid g2 stack mt">
-    <div class="col">
-      <div class="card scroll-x"><h2>分包单位一览</h2><table class="t nw"><thead><tr><th>单位</th><th class="right" v-if="fill">今日记录</th><th class="right">今日人数</th><th class="right">安全未闭环</th><th class="right">超期</th><th class="right">预警</th></tr></thead>
-        <tbody><tr v-for="c in p.companies" :key="c.company"><td><b>{{ c.company }}</b><div class="tiny muted">{{ c.members }} 人</div></td>
-          <td class="right" v-if="fill">{{ c.record_today }}/{{ c.techs }}</td><td class="right">{{ c.people_today || '—' }}</td><td class="right">{{ c.safety_open }}</td>
-          <td class="right"><span :class="['chip', c.safety_overdue ? 'red' : '']">{{ c.safety_overdue }}</span></td><td class="right">{{ c.alerts }}</td></tr>
-          <tr v-if="!p.companies.length"><td :colspan="fill ? 6 : 5"><empty-state compact reason="还没有分包单位账号，需系统管理员在“账号与权限”里新增。"></empty-state></td></tr></tbody></table></div>
-      <div class="card"><h2>近14天人、机投入</h2><div class="tiny muted mb">取自分包日志人数与台数合计，无日志日期留空。</div>
-        <pair-bars v-if="trend.length" :items="trend" a="labor" b="machinery" a-name="人" b-name="机械台" :height="120"></pair-bars><empty-state compact v-else reason="近 14 天还没有分包日志，没有人数和台数可汇总。"></empty-state></div>
-    </div>
-    <div class="col">
-      <div class="card"><div class="row between"><h2>阻碍进度的问题（近7天）</h2></div>
-        <div class="row wrap mb"><span class="chip orange" v-for="c in p.blockers.counts" :key="c.type">{{ c.type }} {{ c.n }}</span><span class="tiny muted" v-if="!p.blockers.counts.length">无材料/设备/图纸/外部类问题</span></div>
-        <div class="readrow" v-for="(b, i) in p.blockers.items.slice(0, 6)" :key="i"><div class="small"><span class="chip">{{ b.type }}</span> <b>{{ b.desc }}</b></div>
-          <div class="tiny muted">{{ b.date.slice(5) }} · {{ b.author }} · {{ b.company }}<span v-if="b.measure"> · 措施：{{ b.measure }}</span><span v-if="b.activity_code"> · 影响 {{ b.activity_short || b.activity_code }}</span></div></div></div>
-      <div class="card"><h2>清单映射与产值</h2><div class="row wrap"><span class="chip green">已确认 {{ e.mapping.confirmed }}</span><span class="chip orange" v-if="e.mapping.suggested">待确认 {{ e.mapping.suggested }}</span>
-        <span class="chip red" v-if="e.mapping.unmapped_progress">有进度但未映射 {{ e.mapping.unmapped_progress }}</span></div>
-        <div class="tiny muted mt">未映射作业不计入内部产值统计（非计量认证）。</div></div>
-    </div></div></div></div>`,
-  data: () => ({ e: null, p: null, err: null }),
-  computed: {
-    trend() { return this.p.trend.map((d) => ({ ...d, label: d.date.slice(5) })); },
-    // 项目经理不看填报情况：接口不返回今日记录，这一列整列不出
-    fill() { return this.p.companies.some((c) => c.record_today !== undefined); },
-  },
-  mounted() { this.load(); },
-  methods: {
-    async load() { this.err = null; try { [this.e, this.p] = await Promise.all([GET("/api/eng/overview"), GET("/api/production/overview")]); } catch (e) { this.err = e; } },
-  },
-};
-
-// ---------------------------------------------------------------------------- 安全主管（港湾）
-const SafetyDash = {
-  components: { PairBars, HBars, TodoHome },
-  template: `<div><todo-home home="sdash" title="安全主管 · 智能管理台"><template #actions><button class="btn" v-if="can('site_safety')" :disabled="scanning" @click="rescan">{{ scanning ? '识别中' : '重新识别' }}</button></template></todo-home>
-  <load-state class="mt2" compact v-if="err" :error="err" @retry="load"></load-state>
-  <div v-if="d">
-  <div class="tiny muted mt2">近30天闭环率 {{ k.close_rate_30d === null ? '—' : pct(k.close_rate_30d) }} · 平均闭环 {{ k.avg_close_days === null ? '—' : k.avg_close_days + ' 天' }} · 近7天新增 {{ k.new_7d }} / 闭环 {{ k.resolved_7d }} · 未闭环 {{ k.open }}（高风险 {{ k.high }}）</div>
-  <div class="grid g2 stack mt">
-    <div class="card scroll-x"><h2>分包安全对比</h2><table class="t"><thead><tr><th>单位</th><th class="right">未闭环</th><th class="right">超期</th><th class="right">高风险</th><th class="right">30天闭环率</th><th class="right">平均闭环</th></tr></thead>
-      <tbody><tr v-for="c in d.by_company" :key="c.company"><td><b>{{ c.company }}</b></td><td class="right">{{ c.open }}</td>
-        <td class="right"><span :class="['chip', c.overdue ? 'red' : '']">{{ c.overdue }}</span></td><td class="right">{{ c.high }}</td>
-        <td class="right">{{ c.close_rate === null ? '—' : pct(c.close_rate) }}<div class="lvl-bar" v-if="c.close_rate !== null"><i :style="{width: Math.min(100, c.close_rate * 100) + '%', background: 'var(--green)'}"></i></div></td>
-        <td class="right">{{ c.avg_days === null ? '—' : c.avg_days + ' 天' }}</td></tr>
-        <tr v-if="!d.by_company.length"><td colspan="6"><empty-state compact reason="还没有已确认的隐患记录。" :action="can('site_safety') ? {label: '重新识别照片', fn: rescan} : null"></empty-state></td></tr></tbody></table>
-      <div class="tiny muted mt">闭环率 = 近30天发现且已闭环 ÷ 近30天发现，无样本不显示。“港湾”指派给港湾人员的事项。</div></div>
-    <div class="col"><div class="card"><h2>近14天：新增 vs 闭环</h2><pair-bars :items="trend" a="new" b="resolved" a-name="新增" b-name="闭环" :height="120"></pair-bars></div>
-      <div class="card"><h2>未闭环隐患类别</h2><h-bars :items="d.by_category" color="var(--orange)"></h-bars></div></div></div></div></div>`,
-  data: () => ({ d: null, err: null, scanning: false }),
-  computed: { k() { return this.d.kpis; }, trend() { return this.d.trend.map((x) => ({ ...x, label: x.date.slice(5) })); } },
-  mounted() { this.load(); },
-  methods: {
-    can, pct,
-    async load() { this.err = null; try { this.d = await GET("/api/safety/overview"); } catch (e) { this.err = e; } },
-    async rescan() { this.scanning = true; try { const r = await POST("/api/safety/rescan"); toast("识别 " + r.scanned + " 张，新增隐患 " + r.created.length); this.load(); } catch (e) { toast(e.message, true); } finally { this.scanning = false; } },
-  },
-};
+// ---------------------------------------------------------------------------- 工程主管、安全主管（港湾）
+// RJ 10-10 设计包 13、14：页面在 x_enghome.js（EngBoard / SafetyBoard，D 线程维护），这里只保留路由用的组件名
+const EngHome = { components: { EngBoard }, template: `<eng-board></eng-board>` };
+const SafetyDash = { components: { SafetyBoard }, template: `<safety-board></safety-board>` };
 
 // ---------------------------------------------------------------------------- 系统管理员
 // 审计的操作名、对象名由后端写成中文（role_views.audit_names：action_name / target_name），这里不再另存一份对照表

@@ -478,12 +478,12 @@ def test_home_pages_are_named_home_with_role():
       const lab = (role, k) => navRolePages(role).find((p) => p.k === k).label;
       const line = (role) => buildNav(role, {}).top[0].name;
       return { labels: [lab('manager', 'work'), lab('eng_sup', 'eng'), lab('safety_sup', 'sdash')], lines: ['manager', 'eng_sup', 'safety_sup'].map(line),
-               titles: [EngHome.template, SafetyDash.template].map((t) => (t.match(/title="([^"]+)"/) || [])[1]), pm: PmHome.template };
+               titles: [EngBoard.template, SafetyBoard.template].map((t) => (t.match(/<div class="zb-hero-sub">([^<]+)</) || [])[1]), pm: PmHome.template };
     """)
     assert out["labels"] == ["智能管理台"] * 3 and out["lines"] == ["智能管理台"] * 3
     assert out["titles"] == ["工程主管 · 智能管理台", "安全主管 · 智能管理台"]
     assert "项目经理 · 智能管理台" in out["pm"]          # 项目经理首页 10-10 起是 x_pmhome.js 的 PmHome（09_V8 页头：项目名 + 岗位 · 智能管理台）
-    for n in ("nav.js", "mgr.js", "roles.js"):
+    for n in ("nav.js", "mgr.js", "roles.js", "x_enghome.js"):
         src = read(n)
         assert "驾驶舱" not in src and "工作台" not in src.replace("智能管理台", ""), n
 
