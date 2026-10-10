@@ -858,7 +858,13 @@ def test_frontend_wiring_single_place_for_candidates_and_gate():
     # 候选隐患只在待办表里有完整展示位：安全员首页不再另放“待确认隐患”区块，各首页都用同一待办组件
     roles, mgr, tech = read("roles.js"), read("mgr.js"), read("tech.js")
     assert "待确认隐患" not in roles and "candidate-box" not in roles and "shome:due" not in roles
-    assert "todo-home" in roles and "todo-mobile" in roles and "todo-mobile" in tech
+    assert "todo-mobile" in roles and "todo-mobile" in tech
+    # 工程主管、安全主管首页（RJ 10-10 设计包 13、14）是 x_enghome.js 的 EngBoard / SafetyBoard：待办仍是 todo.js 的同一个 TodoBoard；
+    # 安全主管的 AI 候选只在“AI 候选确认”一处办理，待我处理表里剔除候选，不重复展示
+    eh = read("x_enghome.js")
+    assert "<eng-board>" in roles and "<safety-board>" in roles and "todo-board" in eh
+    assert 'i.source !== "candidate"' in eh and eh.count("<candidate-box") == 1
+    assert html.index("/static/todo.js") < html.index("/static/x_enghome.js") < html.index("/static/roles.js")
     # 项目经理首页（RJ 10-10 采用 09_V8）是 x_pmhome.js 的 PmHome，待办行仍是 todo.js 的同一个 TodoItem
     pm = read("x_pmhome.js")
     assert "pm-home" in mgr and "extends: TodoItem" in pm
@@ -871,7 +877,7 @@ def test_frontend_wiring_single_place_for_candidates_and_gate():
     assert "CandidateBox" in read("todo.js") and "candidate-box" in read("todo.js")
     node = shutil.which("node")
     if node:
-        for n in ("todo.js", "roles.js", "mgr.js", "tech.js", "aifeed.js", "core.js", "x_pmhome.js"):
+        for n in ("todo.js", "roles.js", "mgr.js", "tech.js", "aifeed.js", "core.js", "x_pmhome.js", "x_enghome.js"):
             r = subprocess.run([node, "--check", str(root / n)], capture_output=True, text=True, timeout=60)
             assert r.returncode == 0, f"{n}: {r.stderr}"
 

@@ -65,6 +65,11 @@ button.ov-stat.link:hover, button.ov-stat.link:focus-visible { border-color: var
 .todo-body { padding: 4px 0 6px; }
 .todo-thumb { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; flex-shrink: 0; margin-right: 10px; cursor: zoom-in; background: #eef1f5; }
 .todo-thumb.sm { width: 40px; height: 40px; margin-right: 8px; border-radius: 6px; }
+/* 现场照片缩略图：横向 4:3 完整显示，缺文件显示空态（TodoThumb） */
+.todo-ph { flex: none; width: 84px; aspect-ratio: 4 / 3; margin-right: 10px; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: #eef2f8; cursor: zoom-in; }
+.todo-ph.sm { width: 72px; margin-right: 10px; }
+.todo-ph img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.todo-ph span { display: flex; height: 100%; align-items: center; justify-content: center; font-size: 11.5px; color: var(--ink3); cursor: default; }
 .todo-pair { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
 .todo-pair img, .todo-pair .ph { width: 130px; height: 92px; object-fit: cover; border-radius: 8px; background: #eef1f5; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--ink3); cursor: zoom-in; }
 
