@@ -193,44 +193,45 @@
   const MeetingsPage = {
     template: `<div>
       <page-head page="meetings"></page-head>
-      <div class="card">
-        <div class="row between wrap"><h2>上次例会闭环核对</h2>
-          <select class="in" style="max-width:300px" v-if="rv && rv.meetings.length > 1" :value="rv.meeting.id" @change="load($event.target.value)">
+      <load-state class="mb" compact v-if="err || !rv" :loading="!rv && !err" :error="err" @retry="load()"></load-state>
+      <section class="zb-card rd-mt" v-if="rv">
+        <div class="zb-ch"><ic n="users"></ic><h2>上次例会闭环核对</h2><span class="zb-src" v-if="rv.meeting">{{ rv.is_last ? '上次例会' : '历史例会' }}：{{ rv.meeting.title }} · {{ rv.meeting.date }}</span><span class="grow"></span>
+          <select class="in rd-mt-sel" v-if="rv.meetings.length > 1" :value="rv.meeting && rv.meeting.id" @change="load($event.target.value)" aria-label="选择例会">
             <option v-for="m in rv.meetings" :key="m.id" :value="m.id">{{ m.date }} {{ m.title }}（{{ m.items }}项）</option></select></div>
-        <div class="empty" v-if="rv && !rv.meeting">暂无上次例会</div>
-        <template v-else-if="rv">
-          <div class="small muted mt">{{ rv.is_last ? '上次例会' : '历史例会' }}：{{ rv.meeting.title }} · {{ rv.meeting.date }}</div>
-          <div class="cmd-kpis mt">
-            <div class="cmd-kpi"><b>{{ rv.stats.total }}</b><span>行动项</span></div>
-            <div class="cmd-kpi ok"><b>{{ rv.stats.done }}</b><span>已闭环</span></div>
-            <div :class="['cmd-kpi', rv.stats.overdue ? 'bad' : '']"><b>{{ rv.stats.overdue }}</b><span>超期</span></div>
-            <div class="cmd-kpi"><b>{{ rv.stats.total - rv.stats.done }}</b><span>未完成</span></div></div>
+        <div class="zb-empty" v-if="!rv.meeting">还没有已保存的例会纪要。</div>
+        <template v-else>
+          <div class="zb-kpis rd-kpis">
+            <div class="zb-kpi"><span class="zb-kpi-ic"><ic n="clipboard"></ic></span><div class="zb-kpi-b"><span class="zb-kpi-l">行动项</span><span class="zb-kpi-v">{{ rv.stats.total }}</span><span class="zb-kpi-s">已确认记入</span></div></div>
+            <div :class="['zb-kpi', rv.stats.done ? 'green' : '']"><span class="zb-kpi-ic"><ic n="check-circle"></ic></span><div class="zb-kpi-b"><span class="zb-kpi-l">已闭环</span><span class="zb-kpi-v">{{ rv.stats.done }}</span><span class="zb-kpi-s">{{ rv.stats.total ? '共 ' + rv.stats.total + ' 项' : '—' }}</span></div></div>
+            <div :class="['zb-kpi', rv.stats.overdue ? 'red' : '']"><span class="zb-kpi-ic"><ic n="clock"></ic></span><div class="zb-kpi-b"><span class="zb-kpi-l">超期</span><span class="zb-kpi-v">{{ rv.stats.overdue }}</span><span class="zb-kpi-s">已过期限未完成</span></div></div>
+            <div :class="['zb-kpi', openN ? 'orange' : '']"><span class="zb-kpi-ic"><ic n="hourglass"></ic></span><div class="zb-kpi-b"><span class="zb-kpi-l">未完成</span><span class="zb-kpi-v">{{ openN }}</span><span class="zb-kpi-s">含超期</span></div></div></div>
           <div class="muted small mt" v-if="rv.message">{{ rv.message }}</div>
-          <template v-if="rv.open_items.length"><h3 class="mt">未完成清单</h3>
+          <template v-if="rv.open_items.length"><h3 class="rd-mt-h">未完成清单 <span class="zb-n">{{ rv.open_items.length }}</span></h3>
             <div class="cmd-rows"><div class="cmd-row" v-for="i in rv.open_items" :key="i.id">
               <div class="grow"><div>{{ i.text }}</div>
                 <div class="tiny muted">责任人 {{ i.owner || '未指定' }}<span v-if="i.owner_company"> · {{ i.owner_company }}</span> · 期限 {{ i.due_date || '未设' }}
                   <a v-if="i.finding" @click="go('finding', {id: i.finding.id})"> · 整改单#{{ i.finding.id }}（{{ i.finding.status_name }}）</a></div></div>
               <span class="chip red" v-if="i.status === 'overdue'">超期 {{ i.days_over }} 天</span><span class="chip" v-else>进行中</span>
               <button class="btn sm" @click="done(i, true)">标记完成</button></div></div></template>
+          <div class="zb-empty" v-else-if="rv.stats.total">行动项已全部闭环。</div>
           <details class="mt" v-if="rv.done_items.length"><summary class="small">已闭环 {{ rv.done_items.length }} 项</summary>
             <div class="cmd-rows"><div class="cmd-row" v-for="i in rv.done_items" :key="i.id"><div class="grow"><div>{{ i.text }}</div>
               <div class="tiny muted">责任人 {{ i.owner || '未指定' }} · 完成于 {{ fmtDT(i.done_at) }}</div></div>
               <span class="chip green">已完成</span><button class="btn ghost sm" @click="done(i, false)">撤销</button></div></div></details>
         </template>
-        <div class="empty" v-else>加载中</div>
-      </div>
+      </section>
       <div class="tiny muted mt"><help-tip caption="怎样记录本次例会" text="记录本次例会：在页面顶部输入框粘贴或口述纪要，AI 识别为纪要后整理成行动项，逐条确认记入（这里只做上次例会的闭环核对）。"></help-tip></div>
     </div>`,
-    data: () => ({ rv: null }),
+    data: () => ({ rv: null, err: null }),
     watch: { "bus.tick"() { this.load(this.rv && this.rv.meeting ? this.rv.meeting.id : undefined); } },
-    computed: { bus: () => bus },
+    computed: { bus: () => bus, openN() { return this.rv && this.rv.stats ? Math.max(0, this.rv.stats.total - this.rv.stats.done) : 0; } },
     mounted() { this.load(); },
     methods: {
       go, fmtDT,
       async load(id) {
+        this.err = null;
         try { this.rv = await GET("/api/meetings/review" + (id ? "?meeting_id=" + id : "")); }
-        catch (e) { toast(e.message, true); }
+        catch (e) { if (this.rv) toast(e.message, true); else this.err = e; }
       },
       async done(i, v) {
         try { await POST(`/api/meetings/items/${i.id}/done`, { done: v }); toast(v ? "已标记完成" : "已撤销完成"); await this.load(this.rv.meeting.id); }
