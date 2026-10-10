@@ -18,7 +18,7 @@
 .eh-brief .zb-link { flex: none; }
 
 /* 领域摘要：进度 | 质量 | 安全提示 | 数据与依据 */
-.eh-r4 { grid-template-columns: minmax(0, 1.25fr) minmax(0, .9fr) minmax(0, 1.1fr) minmax(0, .95fr); }
+.eh-r4 { grid-template-columns: minmax(0, 1.25fr) minmax(0, .9fr) minmax(0, 1.1fr); }   /* 进度 | 质量 | 安全提示（数据与依据已移出首页） */
 .eh-li { display: flex; gap: 8px; padding: 3px 0; font-size: 13.5px; line-height: 1.5; }
 .eh-k { flex: none; color: var(--ink3); font-size: 12.5px; line-height: 20px; }
 .eh-v { flex: 1; min-width: 0; color: var(--ink2); }
@@ -213,17 +213,6 @@
   .eh-todo .todo-card .tiny.muted { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 }
 
-/* ===== 系统管理员 · 系统概况（roles.js SysHome）一屏化：扫码网址一行入口，设置在抽屉 ===== */
-.sy-home .sy-qrl { padding-top: 6px; padding-bottom: 6px; }
-.sy-home .sy-qrl .zb-ch { border-bottom: 0; margin: 0; padding: 0; flex-wrap: nowrap; }
-.sy-qrl-v { min-width: 0; font-size: 13px; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sy-qrl .zb-link { flex: none; }
-@media (max-width: 640px) {
-  .sy-home .sy-qrl .zb-ch { flex-wrap: wrap; }
-  .sy-qrl-v { order: 5; flex-basis: 100%; padding-bottom: 6px; }
-  .sy-qrl .zb-link { min-height: 44px; }
-}
-
 /* ===== 领导 · 项目总览（cockpit.js）一屏化：“其他项目尚未接入”收成一行空态，口径说明进小问号 ===== */
 .ld-home .ld-port .ld-none { flex: none; justify-content: flex-start; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; padding: 8px 12px; }
 .ld-home .ld-port .ld-none .ic { width: 18px; height: 18px; }
@@ -236,7 +225,7 @@
    首屏 = 随手记/随手拍 + 最要紧的 2 项待办；其余待办“查看全部”就地展开；随手记只摊开最近 2 条，AI 追问给条数、点开回答。
    电脑端分栏一屏：技术员三栏（记录｜今天的记录｜待办），安全员两栏（随手拍与指标｜待办），待办在 v-fit 面板内滚动。 */
 .zb-m-todo:not(.all) .todo-cards-list > :nth-child(n+3) { display: none; }
-.zb-m-todo .todo-board .row.mt:has(> a.small) { display: none; }   /* 待办组件自带的“显示全部”与本页“查看全部”重复 */
+.zb-m-todo:not(.all) .todo-board .row.mt:has(> a.small) { display: none; }   /* 待办组件自带的“显示全部”与本页“查看全部”重复 */
 .tech-home #m-notes:not(.all) .tsug { display: none; }
 .th-ask { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--brand); font-weight: 600; }
 .th-ask .ic { width: 16px; height: 16px; margin: 0; }
@@ -269,6 +258,7 @@
   .sh-home > .zb-card:nth-of-type(n) { min-width: 0; }
   .sh-home > .ai-note { grid-area: note; }
   .sh-home > .zb-card:not(.zb-m-snap):not(.zb-m-hero) { grid-column: 1; }
+  .sh-home { grid-template-areas: "hero hero" "snap todo" "kpis todo" "focus todo" "note note"; grid-template-rows: auto auto auto 1fr auto; }
   .zb-m-todo, .zb-m-todo-b { min-width: 0; }
   .zb-m-todo { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 14px 4px; }
 }
@@ -297,3 +287,16 @@
 :is(.pm-home, .eh-home, .sy-home, .ld-home, .tech-home, .sh-home) :is(.zb-card, .zb-kpi, .zb-hero, .zb-m-todo) { overflow-x: clip; }
 :is(.pm-home, .eh-home, .sy-home, .ld-home, .tech-home, .sh-home) .zb-kpi-v { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .cap-hero > * { min-width: 0; }
+/* 系统概况页头的二级入口：扫码网址设置（部署配置，不是每天看） */
+.sy-home .zb-hero .sy-qr-a { color: #dbe7ff; font-size: 13px; }
+.sy-home .zb-hero .sy-qr-a:hover { color: #fff; text-decoration: underline; }
+.sy-home .zb-hero .sy-qr-a .sy-dot { margin-right: 4px; }
+@media (max-width: 640px) { .sy-home .zb-hero .sy-qr-a { min-height: 44px; } }
+.sh-team-a { color: #fff; text-decoration: underline; cursor: pointer; }
+@media (max-width: 640px) { .sh-team-a { display: inline-flex; align-items: center; min-height: 44px; } }
+/* 分包履约画像页顶部：各分包今日 · 本周（从工程主管首页移来） */
+.sp-today { margin-bottom: 12px; padding-top: 6px; padding-bottom: 6px; }
+.sp-today .zb-ch { border-bottom: 0; margin: 0; padding: 0; flex-wrap: nowrap; }
+.sp-today-m { min-width: 0; font-size: 13px; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-today .zb-link { flex: none; min-height: 32px; }
+@media (max-width: 640px) { .sp-today .zb-link { min-height: 44px; } .sp-today-m { display: none; } }

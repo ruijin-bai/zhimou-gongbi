@@ -109,7 +109,7 @@ const TechHome = {
     <button type="button" :class="['zb-kpi', todo && todo.total ? 'orange' : '']" @click="jump('m-todo')"><div class="zb-kpi-b"><span class="zb-kpi-l">待我处理</span><span class="zb-kpi-v">{{ todo ? todo.total : '—' }}</span></div></button>
     <button type="button" :class="['zb-kpi', todo && todo.overdue ? 'red' : '']" @click="jump('m-todo')"><div class="zb-kpi-b"><span class="zb-kpi-l">已超期</span><span class="zb-kpi-v">{{ todo ? todo.overdue || 0 : '—' }}</span></div></button></div>
   <div :class="['zb-card', {all: allNotes}]" id="m-notes"><div class="zb-ch"><ic n="clock"></ic><h2>我今天的记录</h2><span class="grow"></span><span class="zb-n" v-if="notes.length">{{ notes.length }}</span></div>
-    <div v-if="notes.length"><div class="tnote" v-for="n in shownNotes" :key="n.id"><div class="readrow row">
+    <div v-if="notes.length"><zb-paged :items="shownNotes" :size="8" :m-size="6" unit="条" :fit="false"><template #default="{ item: n }"><div class="tnote"><div class="readrow row">
       <span class="tiny muted nowrap">{{ n.time }}</span><span class="grow small">{{ n.voice ? voiceLabel(n) : n.text || '（照片）' }}<span class="tiny muted" :title="geoText(n.geo)" v-if="n.geo"> <ic n="map-pin"></ic></span>
         <span class="tiny muted geo-none" v-else-if="!n.queued && !n.asr" @click.stop="wmGeoHelp()"> 未取得定位</span>
         <span class="chip orange" v-if="n.queued" title="信号恢复后自动上传">{{ n.voice ? '已记下，待上传' : '待上传' }}</span>
@@ -146,7 +146,7 @@ const TechHome = {
           <button class="btn primary sm" :disabled="fqBusy" @click="fqYes(n)">补上</button>
           <button class="btn ghost sm" :disabled="fqBusy" @click="fqNo(n)">先不管</button></div>
         <div class="tiny muted mt">可以不答，周确认时再处理；补上的写回这条随手记</div></div>
-      <div class="tsug done" v-else-if="fqDone(n)"><ic n="check"></ic><span>已补充{{ fqDone(n).supplement.replace(/^（补充/, '').replace(/）$/, '') }}</span></div></div><div class="th-more"><button type="button" class="zb-m-more th-ask" v-if="!allNotes && asks" @click="allNotes = true"><ic n="sparkles"></ic>AI 有 {{ asks }} 个问题等你确认</button><button type="button" class="zb-m-more" v-if="notes.length > shownNotes.length" @click="allNotes = true">其余 {{ notes.length - shownNotes.length }} 条</button><button type="button" class="zb-m-more" v-else-if="allNotes && (notes.length > 2 || asks)" @click="allNotes = false">收起</button></div></div>
+      <div class="tsug done" v-else-if="fqDone(n)"><ic n="check"></ic><span>已补充{{ fqDone(n).supplement.replace(/^（补充/, '').replace(/）$/, '') }}</span></div></div></template></zb-paged><div class="th-more"><button type="button" class="zb-m-more th-ask" v-if="!allNotes && asks" @click="allNotes = true"><ic n="sparkles"></ic>AI 有 {{ asks }} 个问题等你确认</button><button type="button" class="zb-m-more" v-if="notes.length > shownNotes.length" @click="allNotes = true">其余 {{ notes.length - shownNotes.length }} 条</button><button type="button" class="zb-m-more" v-else-if="allNotes && (notes.length > 2 || asks)" @click="allNotes = false">收起</button></div></div>
     <div class="zb-empty" v-else>今天还没有随手记。上面说一句、拍一张就行，不用填任何结构。</div></div>
   <div id="m-todo" :class="['zb-m-todo', {all: allTodo}]"><div v-fit="200" class="zb-m-todo-b"><todo-mobile ref="todo" title="待我处理" @loaded="load" @vue:mounted="hookTodo"></todo-mobile></div>
     <button type="button" class="zb-m-more" v-if="todo && todo.n > 2" @click="allTodo = !allTodo">{{ allTodo ? '收起' : '查看全部 ' + todo.n + ' 项' }}</button></div>

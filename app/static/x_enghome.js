@@ -7,8 +7,9 @@
    - 简报标签按真实来源：只有 source=ai 才写“AI按当前事实整理”，系统模板、系统重拼、未生成如实标出；
    - 现场照片横向 4:3 完整显示（contain），点开原图；文件缺失如实显示；
    - 手机：标题、指标网格、简报、待我处理在前；领域摘要与辅助分析默认收起，标题行即 44px 触控区。
+   - “数据与依据”（清单映射、P6 依据）不是每天看的东西（RJ 10-10），不放首页：清单映射在“进度与产值 › 产值”，P6 依据在“进度与产值 › P6 计划”；
    - 一屏化（RJ 10-10 两档口径的一档）：电脑 1366×768、1440×900 页面本身不滚动。待我处理表放进 v-fit 面板内滚动；
-     辅助分析合成一张分页签卡片（工程主管：分包单位 / 人机投入 / 阻碍问题；安全主管：分包对比 / 隐患分布 / 近 14 天）；
+     辅助分析合成一张分页签卡片（工程主管：人机投入 / 阻碍问题，各分包今日记录与本周确认移到“分包履约画像”页；安全主管：分包对比 / 隐患分布 / 近 14 天）；
      AI 候选只摊开第一张照片，其余与“确认处理”在抽屉里就地办理；催办与固定的提问收成一行入口，点开抽屉；口径说明收进小问号；
      手机待我处理只摊开前 2 项，其余“查看全部”。 */
 const EH_NARROW = "(max-width: 640px)";
@@ -169,11 +170,6 @@ const EngBoard = {
           <div class="eh-li eh-tall" v-for="t in tips" :key="t.title"><span class="eh-v" :title="t.detail"><span :class="['lv-dot', t.level]"></span>{{ t.title }}</span></div>
           <div class="zb-foot"><span class="tiny muted">派单、闭环归安全主管</span><a @click="todoGo('safety')">安全台账 <ic n="chevron"></ic></a></div></div></section>
 
-      <section :class="['zb-card', 'eh-dom', {shut: shut('data')}]"><div class="zb-ch" @click="tog('data')"><ic n="database"></ic><h2>数据与依据</h2><span class="grow"></span></div>
-        <div class="zb-body">
-          <a class="eh-ln" v-if="has('output')" @click="todoGo('output')"><ic n="check-circle"></ic><span><b>清单映射</b><small>已确认 {{ e.mapping.confirmed }} 条<template v-if="e.mapping.suggested"> · 待确认 {{ e.mapping.suggested }}</template><template v-if="e.mapping.unmapped_progress"> · 有进度未映射 {{ e.mapping.unmapped_progress }}</template></small></span><ic n="chevron"></ic></a>
-          <a class="eh-ln" @click="todoGo('progress?tab=plan')"><ic n="calendar"></ic><span><b>P6 进度依据</b><small :title="p6 && p6.file">{{ p6 ? p6.file : '未导入' }}</small></span><ic n="chevron"></ic></a>
-          <a class="eh-ln" v-if="has('contract')" @click="todoGo('contract')"><ic n="book"></ic><span><b>合同条款</b><small>条款检索与引用</small></span><ic n="chevron"></ic></a></div></section>
     </div>
 
     <div class="zb-row eh-r2">
@@ -182,21 +178,21 @@ const EngBoard = {
           <button v-for="t in sideTabs" :key="t.k" type="button" role="tab" :aria-selected="side === t.k" :class="{on: side === t.k}" @click="pickSide(t.k)">{{ t.name }}<b v-if="t.n">{{ t.n }}</b></button></div>
           <span class="grow"></span><help-tip v-if="sideTip" :text="sideTip"></help-tip><button type="button" class="zb-link eh-fold-t" v-if="narrow" @click="tog('side')">{{ shut('side') ? '展开' : '收起' }}</button></div>
         <div class="zb-body">
-          <template v-if="side === 'co'"><table class="eh-t" v-if="p && p.companies.length"><thead><tr><th>单位</th><th v-if="fill">今日记录</th><th>本周确认</th><th>今日人数</th></tr></thead>
-            <tbody><tr v-for="c in p.companies" :key="c.company"><td :title="c.company"><b>{{ ehShort(c.company) }}</b></td><td v-if="fill">{{ c.record_today }}/{{ c.techs }}</td>
-              <td :class="{'tc-over': c.techs && c.week_confirmed < c.techs}">{{ c.week_confirmed }}/{{ c.techs }}</td><td>{{ c.people_today || '—' }}</td></tr></tbody></table>
-            <div class="zb-empty" v-else-if="p">还没有分包单位账号，需系统管理员在“账号与权限”里新增。</div>
-            <div class="zb-empty" v-else>分包单位数据加载中或暂不可用。</div></template>
+          <div class="zb-empty" v-if="!p">分包日志汇总加载中或暂不可用。</div>
           <template v-else-if="side === 'trend'"><eh-pair-bars v-if="trendOk" :days="p.trend" a="labor" b="machinery" a-name="人" b-name="机械台" label="近 14 天分包日志人数与机械台数"><span class="tiny muted">分包日志合计 · 无日志的日期不画柱</span></eh-pair-bars>
             <div class="zb-empty" v-else>近 14 天还没有分包日志，没有人数和台数可汇总。</div></template>
           <template v-else-if="side === 'block'"><div class="zb-btns eh-bk-n" v-if="p.blockers.counts.length"><span class="chip orange" v-for="c in p.blockers.counts" :key="c.type">{{ c.type }} {{ c.n }}</span></div>
-            <zb-more :items="p.blockers.items" :limit="2" :m-limit="2" title="阻碍进度的问题 · 近 7 天" unit="条"><template #default="{ item: b }"><div class="eh-bk"><div class="small eh-bk-t" :title="b.desc"><span class="chip">{{ b.type }}</span> {{ b.desc }}</div>
-              <div class="tiny muted eh-bk-s" :title="b.measure">{{ b.date.slice(5) }} · {{ b.author }} · {{ ehShort(b.company) }}<span v-if="b.measure"> · 措施：{{ b.measure }}</span><span v-if="b.activity_code"> · 影响 {{ b.activity_short || b.activity_code }}</span></div></div></template></zb-more>
+            <template v-for="(b, i) in p.blockers.items.slice(0, 2)" :key="i"><div class="eh-bk"><div class="small eh-bk-t" :title="b.desc"><span class="chip">{{ b.type }}</span> {{ b.desc }}</div>
+              <div class="tiny muted eh-bk-s" :title="b.measure">{{ b.date.slice(5) }} · {{ b.author }} · {{ ehShort(b.company) }}<span v-if="b.measure"> · 措施：{{ b.measure }}</span><span v-if="b.activity_code"> · 影响 {{ b.activity_short || b.activity_code }}</span></div></div></template>
+            <button type="button" class="zb-link zb-more-all" v-if="p.blockers.items.length > 2" @click="bkAll = true">查看全部 {{ p.blockers.items.length }} 条<ic n="chevron"></ic></button>
+            <zb-drawer v-if="bkAll" :title="'阻碍进度的问题 · 近 7 天 · ' + p.blockers.items.length + ' 条'" @close="bkAll = false">
+              <zb-paged :items="p.blockers.items" :size="10" :m-size="5" unit="条" :fit="false"><template #default="{ item: b }"><div class="eh-bk"><div class="small eh-bk-t" :title="b.desc"><span class="chip">{{ b.type }}</span> {{ b.desc }}</div>
+              <div class="tiny muted eh-bk-s" :title="b.measure">{{ b.date.slice(5) }} · {{ b.author }} · {{ ehShort(b.company) }}<span v-if="b.measure"> · 措施：{{ b.measure }}</span><span v-if="b.activity_code"> · 影响 {{ b.activity_short || b.activity_code }}</span></div></div></template></zb-paged></zb-drawer>
             <div class="zb-empty" v-if="!p.blockers.items.length">近 7 天日志里没有材料、设备、图纸、外部类阻碍。</div></template>
           <div class="zb-foot"><eh-extra home="eng"></eh-extra></div></div></section>
     </div>
     </template></div>`,
-  data: () => ({ d: null, e: null, p: null, err: null, side: "co" }),
+  data: () => ({ d: null, e: null, p: null, err: null, side: "trend", bkAll: false }),
   computed: {
     projName() { return store.me && store.me.project ? store.me.project.name : ""; },
     ov() { const o = {}; for (const x of (this.d && this.d.overview) || []) o[x.label] = x; return o; },
@@ -209,15 +205,10 @@ const EngBoard = {
     units() { return ((this.p && this.p.companies) || []).filter((c) => c.safety_open).map((c) => ({ name: ehShort(c.company), open: c.safety_open, overdue: c.safety_overdue })); },
     // 本岗相关提醒：简报里排第一的安全条目（只取标题，原文在悬停提示）；整改办理仍在安全台账
     tips() { return ((this.d.attention && this.d.attention.items) || []).filter((i) => i.area === "安全").slice(0, 1); },
-    fill() { return this.p.companies.some((c) => c.record_today !== undefined); },
     // 辅助分析三页签：分包单位、人机投入、阻碍问题（后两项依赖分包日志汇总，拿不到就不出）
-    sideTabs() {
-      const out = [{ k: "co", name: "分包单位", n: this.p ? this.p.companies.length : 0 }];
-      if (this.p) out.push({ k: "trend", name: "人机投入" }, { k: "block", name: "阻碍问题", n: this.p.blockers.items.length });
-      return out;
-    },
+    // 各分包今日记录、本周确认不是每天必看（RJ 10-10），移到“智眸现场 › 分包履约画像”页顶部
+    sideTabs() { return this.p ? [{ k: "trend", name: "人机投入" }, { k: "block", name: "阻碍问题", n: this.p.blockers.items.length }] : []; },
     sideTip() {
-      if (this.side === "co") return this.p && this.p.companies.length ? "今日 · 本周。本周确认＝技术员本周进度确认已提交；今日人数取分包日志，无日志为“—”。" : "";
       if (this.side === "trend") return "近 14 天分包日志里的人数与机械台数合计。";
       return "近 7 天日志里材料、设备、图纸、外部类阻碍。";
     },
@@ -259,7 +250,7 @@ const EhCands = {
     <div class="eh-cg" v-for="g in groups.slice(0, 1)" :key="g.key"><eh-cand-row :g="g" @open="cur = g"></eh-cand-row></div>
     <div class="pm-more" v-if="groups.length > 1"><button class="zb-link" type="button" @click="all = true">另有 {{ groups.length - 1 }} 张照片的候选，查看全部 <ic n="chevron"></ic></button></div>
     <zb-drawer v-if="all" :title="'AI 候选确认 · ' + groups.length + ' 张照片'" :wide="true" @close="all = false">
-      <div class="eh-cg" v-for="g in groups" :key="g.key"><eh-cand-row :g="g" @open="cur = g"></eh-cand-row></div></zb-drawer>
+      <zb-paged :items="groups" :size="6" :m-size="4" unit="张照片" :fit="false"><template #default="{ item: g }"><div class="eh-cg"><eh-cand-row :g="g" @open="cur = g"></eh-cand-row></div></template></zb-paged></zb-drawer>
     <zb-drawer v-if="cur" :title="'确认处理 · ' + cur.items.length + ' 项'" :wide="true" @close="cur = null">
       <eh-cand-row :g="cur" :bare="true"></eh-cand-row>
       <div class="eh-cg-x"><component :is="comp" v-if="comp" :group-key="cur.group_key || ''" :items="cur.items.map((i) => i.finding)" :default-assignee-id="cur.default_assignee_id" :default-due="null" @done="done" @changed="done"></component>

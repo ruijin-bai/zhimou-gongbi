@@ -42,7 +42,10 @@ const Cockpit = {
       <div class="ld-fi" v-for="(it, i) in shownFocus" :key="i"><span :class="['lv-dot', it.level]"></span>
         <div class="ld-ft"><b><em v-if="it.sys" class="zb-sys">{{ it.sys }}</em>[{{ it.area }}] {{ it.title }}</b><small :title="it.detail + (it.action ? ' → ' + it.action : '')">{{ it.detail }}<template v-if="it.action"> → {{ it.action }}</template></small></div>
         <a class="zb-link" v-if="it.area === '进度'" @click="go('progress', {tab: 'alerts'})">查看</a></div>
-      <div class="pm-more" v-if="focus.length > LD_SHOW"><button class="zb-link" @click="all = !all">{{ all ? '收起' : '另有 ' + (focus.length - LD_SHOW) + ' 项，展开' }}</button></div>
+      <div class="pm-more" v-if="focus.length > LD_SHOW"><button class="zb-link" @click="all = true">查看全部 {{ focus.length }} 项 <ic n="chevron"></ic></button></div>
+      <zb-drawer v-if="all" :title="'需关注事项 · ' + focus.length + ' 项'" @close="all = false"><zb-paged :items="focus" :size="10" :m-size="6" unit="项" :fit="false"><template #default="{ item: it }"><div class="ld-fi"><span :class="['lv-dot', it.level]"></span>
+        <div class="ld-ft"><b><em v-if="it.sys" class="zb-sys">{{ it.sys }}</em>[{{ it.area }}] {{ it.title }}</b><small :title="it.detail + (it.action ? ' → ' + it.action : '')">{{ it.detail }}<template v-if="it.action"> → {{ it.action }}</template></small></div>
+        <a class="zb-link" v-if="it.area === '进度'" @click="go('progress', {tab: 'alerts'})">查看</a></div></template></zb-paged></zb-drawer>
       <div class="zb-empty" v-if="!focus.length">当前没有需关注的进度、质量、安全事项。</div></section>
   </div>
 
@@ -121,7 +124,7 @@ const Cockpit = {
         out.push({ level: "medium", area: "安全", title: `${this.unit(c.company)}超期整改 ${c.safety_overdue} 项`, detail: `该单位安全未闭环 ${c.safety_open} 项，其中高风险 ${c.safety_high} 项`, sys: "按台账" });
       return out;
     },
-    shownFocus() { return this.all ? this.focus : this.focus.slice(0, LD_SHOW); },
+    shownFocus() { return this.focus.slice(0, LD_SHOW); },   // 其余在“查看全部”抽屉里分页看，首页不拉长
     ms() { return ((this.d && this.d.milestones) || []).slice(0, 3); },
   },
   async mounted() {

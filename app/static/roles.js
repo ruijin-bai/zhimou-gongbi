@@ -36,9 +36,10 @@ const RISK = { high: ["red", "高风险"], medium: ["orange", "待核实"], low:
 // ---------------------------------------------------------------------------- 安全员（分包·手机）
 const SafeHome = {
   components: { SafetySnap, TodoMobile },
+  // 一屏化（RJ 10-10）：本单位的人员名单不是每天看的，收成页头“本单位 N 人”入口，点开抽屉看；待我处理只摊开前 2 项，其余“查看全部”。
   // 设计 18（RJ 10-10，线程 E）：短横幅写明本人与本单位范围 → 随手拍（唯一拍照入口）→ 三格指标 → 待我处理（候选确认、整改都在这一处）→ 巡查提示与人员名单点开看
   template: `<div v-if="d" class="zb-m sh-home">
-  <section class="zb-hero zb-m-hero"><page-head page="shome" title="随手拍"><template #meta>{{ store.me.user.name }} · {{ d.company || '本单位' }} · 只看本单位</template></page-head></section>
+  <section class="zb-hero zb-m-hero"><page-head page="shome" title="随手拍"><template #meta>{{ store.me.user.name }} · {{ d.company || '本单位' }} · 只看本单位 · <a class="sh-team-a" @click="open.team = true">本单位 {{ d.team.length }} 人</a></template></page-head></section>
   <div class="zb-card zb-m-snap"><safety-snap :embedded="true"></safety-snap></div>
   <div class="zb-kpis n3 zb-m-kpis">
     <button type="button" :class="['zb-kpi', todo && todo.total ? 'orange' : '']" @click="jump"><div class="zb-kpi-b"><span class="zb-kpi-l">待我处理</span><span class="zb-kpi-v">{{ todo ? todo.total : '—' }}</span></div></button>
@@ -53,9 +54,8 @@ const SafeHome = {
       <div class="tiny muted">{{ a.part }} · {{ a.active ? '施工中' : '计划' }} {{ a.start }} ~ {{ a.finish }}</div></div>
       <div class="zb-empty" v-if="!d.focus.length">本单位负责范围内今天没有在施作业，作业开工后这里会出现巡查提示。</div>
       <div class="tiny muted" v-else>按作业名称关键词提示</div></div></div>
-  <div :class="['zb-card', {shut: !open.team}]"><div class="zb-ch zb-m-fold" @click="open.team = !open.team"><ic n="users"></ic><h2>本单位人员</h2><span class="zb-n">{{ d.team.length }}</span><span class="grow"></span><span class="zb-m-tg">{{ open.team ? '收起' : '展开' }}</span></div>
-    <div class="zb-body"><div class="row wrap"><span class="chip blue" v-for="m in d.team" :key="m.id">{{ m.name }} · {{ m.role_name }}</span></div>
-      <div class="tiny muted mt">仅可派单给本单位人员，闭环由项目部安全主管复核。</div></div></div>
+  <zb-drawer v-if="open.team" :title="'本单位人员 · ' + d.team.length + ' 人'" @close="open.team = false"><div class="row wrap"><span class="chip blue" v-for="m in d.team" :key="m.id">{{ m.name }} · {{ m.role_name }}</span></div>
+    <div class="tiny muted mt">仅可派单给本单位人员，闭环由项目部安全主管复核。</div></zb-drawer>
   <ai-note page="shome"></ai-note>
 </div><load-state v-else loading :error="err" @retry="load"></load-state>`,
   data: () => ({ d: null, err: null, store, todo: null, allTodo: false, open: { focus: false, team: false } }),
@@ -81,12 +81,13 @@ const SafetyDash = { components: { SafetyBoard }, template: `<safety-board></saf
 // - 失败数是近 7 天历史记录，不等于当前待处理数；调度器关闭是隔离环境的启动设置，不标成故障；
 // - 扫码网址用于免登录现场上报（不是扫码登录）；审计只列已记录的操作；
 // - 手机：标题、指标、运行状态、AI 连通在前，其余块点标题展开。
-// - 一屏化（RJ 10-10）：扫码网址收成一行状态 + “设置”，表单在抽屉里就地保存；最近审计电脑端摊开 4 条，全部在“AI 与审计”。
+// - 一屏化（RJ 10-10）：免登录现场上报扫码网址是部署配置、不是每天看的，收成页头一个低调入口“扫码网址设置”，表单在抽屉里就地保存；最近审计电脑端摊开 4 条，全部在“AI 与审计”。
 const SYS_ORG = { harbour: "港湾", sub: "分包", system: "系统" };
 const SysHome = {
   template: `<div class="sy-home">
   <section class="zb-hero"><div class="zb-hero-tx"><page-head page="sysh"><template #meta>系统管理员 · 账号、AI 与运行审计；不参与业务审批与报表</template>
-    <template #actions><button class="zb-chip" :disabled="testing" @click="test"><ic n="refresh"></ic>{{ testing ? '测试中' : 'AI 连通测试' }}</button></template></page-head></div></section>
+    <template #actions><button class="zb-link sy-qr-a" v-if="qb" type="button" @click="qrOpen = true" :title="qb.base ? '扫码网址：' + qb.base : '扫码网址未填写，按本机局域网地址生成'"><i :class="['sy-dot', qbLocal ? 'warn' : 'ok']"></i>扫码网址设置</button>
+      <button class="zb-chip" :disabled="testing" @click="test"><ic n="refresh"></ic>{{ testing ? '测试中' : 'AI 连通测试' }}</button></template></page-head></div></section>
   <load-state compact v-if="!o" :loading="!err" :error="err" @retry="load"></load-state>
   <template v-if="o">
   <div class="zb-kpis n4">
@@ -136,9 +137,6 @@ const SysHome = {
         <div class="zb-empty" v-if="!o.audit.length">还没有操作记录。</div></div></section>
   </div>
 
-  <section class="zb-card sy-qrl" v-if="qb"><div class="zb-ch"><ic n="camera"></ic><h2>免登录现场上报扫码网址</h2>
-      <span class="sy-qrl-v" :title="qbase || qb.lan || ''"><i :class="['sy-dot', qbLocal ? 'warn' : 'ok']"></i>{{ qb.base ? '已填写 ' + qb.base : '未填写，按本机局域网地址生成' }}</span>
-      <span class="grow"></span><button type="button" class="zb-link" @click="qrOpen = true">设置 <ic n="chevron"></ic></button></div></section>
   <zb-drawer v-if="qrOpen && qb" title="免登录现场上报扫码网址" @close="qrOpen = false">
     <div class="sy-qr"><span class="tiny muted nowrap">二维码网址前缀</span><input class="in" v-model.trim="qbase" :placeholder="qb.lan || 'http://可访问地址:8600'"><button class="btn sm" :disabled="qbusy" @click="saveQb">保存</button></div>
     <div class="tiny muted mt">留空时按本机局域网地址生成{{ qb.lan ? '（当前 ' + qb.lan + '）' : '，但本机未取到局域网地址' }}；正式部署请填写域名。安全员页面只提示“手机需与电脑在同一网络”。</div>
