@@ -58,7 +58,7 @@ if (ws) { await cmd("Runtime.enable"); await cmd("Page.enable"); }
 
 // 页面内度量（返回纯数据）
 const MEASURE = `(() => {
-  const W = innerWidth, H = innerHeight, de = document.documentElement;
+  const W = Math.min(innerWidth, window.__fitW || innerWidth), H = innerHeight, de = document.documentElement;
   const docH = Math.max(de.scrollHeight, document.body.scrollHeight);
   const overX = Math.max(0, de.scrollWidth - W);
   const main = document.querySelector("main") || document.body;
@@ -69,7 +69,7 @@ const MEASURE = `(() => {
   const wide = [];
   if (overX > 1) {
     for (const el of document.querySelectorAll("body *")) {
-      const r = el.getBoundingClientRect(); if (r.right <= W + 1 || !r.width) continue;
+      const r = el.getBoundingClientRect(); if (r.right <= W + 1 || !r.width) continue; if (el.closest(".tabbar, .topbar, .sheet-bg, .zb-dw")) continue;
       let clipped = false; for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (o !== "visible") { const pr = p.getBoundingClientRect(); if (pr.right <= W + 1) { clipped = true; break; } } }
       if (!clipped) wide.push({ el: pathOf(el), right: Math.round(r.right) });
     }
@@ -187,10 +187,12 @@ for (const u of ROLES) {
       await ev(`window.scrollTo(0,0); 1`);
       // --stress：模拟真实项目（LOT1）里的长英文作业名、长编码：给 main 里每个叶子文字块追加一段不带空格的长串，主要看横向溢出
       if (STRESS) { await ev(`(() => { for (const el of (document.querySelector("main")||document.body).querySelectorAll("*")) { if (el.children.length || !el.textContent.trim() || /^(SCRIPT|STYLE|OPTION|TEXTAREA)$/.test(el.tagName)) continue; el.textContent += " LOT1-K12+350_PILE-CAP-CONCRETE-POURING-SECTION-B-ABUTMENT-A3"; } return 1; })()`); await sleep(300); }
+      await ev(`window.__fitW = ${vp.w}; 1`);
       const m = await ev(MEASURE);
       if (!m) { console.log("measure failed", u.role, p.k, vp.name); continue; }
       // 手机模拟下内容过宽时浏览器会把布局视口撑宽（整页缩小显示），innerWidth 超出设定宽度的部分同样记为横向溢出
-      if (m.W > vp.w) { m.overX = Math.max(m.overX, m.W - vp.w); m.ratio = +(m.docH * vp.w / m.W / vp.h).toFixed(2); }
+      const iw = await ev("innerWidth");
+      if (iw > vp.w) { m.overX = Math.max(m.overX, iw - vp.w); m.ratio = +(m.docH * vp.w / iw / vp.h).toFixed(2); }
       const limit = vp.mobile ? MOBILE_MAX : 1;
       const overY = vp.mobile ? m.ratio > MOBILE_MAX : m.docH > m.H + 2;
       const row = { role: u.role, roleName: u.name, k: p.k, label: p.label, line: p.line, hash: p.hash, vp: vp.name, mobile: vp.mobile, ...m, limit, overY, overXFail: m.overX > 1, pass: !overY && !(m.overX > 1), errors: errs.slice(0, 3) };
