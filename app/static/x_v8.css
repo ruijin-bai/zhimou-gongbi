@@ -417,3 +417,8 @@ html.zb-dw-on, html.zb-dw-on body { overflow: hidden; }
 @media (max-width: 640px) {
   .ph-steps:not(:has(li.cur)) li:last-child { display: flex; }
 }
+/* 手机：页面底部只给底栏（约 57px + 安全区）留够余量；有吸底操作栏（.bottom-bar）的页面仍留 150px，不遮末尾操作 */
+@media (max-width: 860px) {
+  .main { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .main:has(.bottom-bar) { padding-bottom: 150px; }
+}
