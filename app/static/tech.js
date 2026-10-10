@@ -398,10 +398,10 @@ const TechLog = {
       <textarea class="in mt" rows="4" v-model="voice" @input="dirty = true" placeholder="例：3号墩承台钢筋绑扎完成六成，钢筋工12人；钢筋缺口8吨；明日继续绑扎、支模。"></textarea>
       <div class="tiny muted mt">说明施工内容、完成量、问题与次日计划；人员机械与昨日相同可省略。</div></div>
     <div class="card"><div class="row between"><h2>② 现场拍照 <span class="muted small">可选</span></h2><span class="tiny muted">照片用于形象进度与安全识别</span></div>
-      <div class="photos mt">
-        <div class="photo" v-for="(p, i) in log.photos" :key="p.id"><img :src="p.thumb" @click="store.viewer = p.url"><span class="tag">P{{ i + 1 }}</span>
-          <button class="x" @click="removePhoto(p)"><ic n="x"></ic></button><span class="cap">{{ safetyText(p) }}</span></div>
-        <div class="photo add" @click="!uploading && upload()"><span class="plus"><ic n="camera"></ic></span><span>{{ uploading ? '上传中' : '拍照' }}</span></div></div></div>
+      <div class="ev-grid rd-ph mt">
+        <div class="rd-phw" v-for="(p, i) in log.photos" :key="p.id"><ev-photo :src="p.thumb" :full="p.url" :label="'P' + (i + 1)" size="f" :time="phTime(p)">{{ safetyText(p) ? (phTime(p) ? ' · ' : '') + safetyText(p) : '' }}</ev-photo>
+          <button class="rd-phx" @click="removePhoto(p)" title="移除这张照片" aria-label="移除这张照片"><ic n="x"></ic></button></div>
+        <button type="button" class="rd-phadd" :disabled="uploading" @click="upload()"><ic n="camera"></ic><span>{{ uploading ? '上传中' : '拍照' }}</span></button></div></div>
   </template>
   <button v-if="editable" class="btn ai big block mt" :disabled="drafting || weekEmpty || (!isWeek && !voice.trim() && !log.photos.length)" @click="draft">
     {{ drafting ? (isWeek ? 'AI 汇总中 ' : 'AI 生成中 ') + sec + 's' : isWeek ? ((log.has_ai_draft || log.imported) ? '重新汇总' : 'AI 汇总本周') : ((log.has_ai_draft || log.imported) ? '③ 重新生成' : '③ 生成日志') }}</button>
@@ -516,6 +516,7 @@ const TechLog = {
       try { this.apply(await POST("/api/logs/organize", { day: this.log.log_date })); toast("已重新整理"); } catch (e) { toast(e.message, true); }
     },
     addVoice(t) { this.voice = (this.voice ? this.voice + "。" : "") + t; this.dirty = true; },
+    phTime(p) { return String(p.taken_at || p.uploaded_at || "").slice(5, 16).replace("T", " "); },   // 照片时间：拍摄时间优先，没有则写上传时间（MM-DD HH:mm）
     safetyText(p) { return { queued: "待上传", pending: "识别中", hazard: "发现隐患", clear: "未见隐患", failed: "识别失败", skipped: "未识别" }[p.safety_status] || ""; },
     async refreshPhotos() {
       if (!this.log || !this.log.photos.some((p) => p.safety_status === "pending")) return;

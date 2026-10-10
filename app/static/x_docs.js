@@ -277,11 +277,11 @@ const LettersPage = {
   components: { GongbiDoc },
   template: `<div class="xs"><page-head page="letters" :title="isSub ? '项目部来函' : ''"></page-head>
     <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
-    <div class="gb-letters" v-if="items.length"><div class="card rp-list"><div v-for="x in items" :key="x.id" :class="['rp-li', {on: x.id === sel}]" role="button" tabindex="0" @click="pick(x.id)" @keyup.enter="pick(x.id)">
+    <div class="gb-letters" v-if="items.length"><div class="zb-card rp-list rd-rpl"><div class="zb-ch rd-rpl-h"><ic n="send"></ic><h2>{{ isSub ? '来函' : '已下发' }}</h2><span class="zb-n">{{ items.length }}</span><span class="grow"></span><span class="zb-src" v-if="openN">未销项 {{ openN }}</span></div><div v-for="x in items" :key="x.id" :class="['rp-li', {on: x.id === sel}]" role="button" tabindex="0" @click="pick(x.id)" @keyup.enter="pick(x.id)">
         <b>{{ x.title }}</b><div class="row wrap rp-chips"><span :class="['chip', tone(x)]">{{ x.status_name }}</span><span class="chip">{{ x.area_name }}</span><span class="chip red" v-if="x.overdue">已超期</span></div>
         <div class="tiny muted">{{ x.company }} · 下发 {{ fmtDT(x.issued_at) }}<template v-if="x.due_date"> · 期限 {{ x.due_date }}</template></div></div></div>
       <div v-if="v" class="gb-lv">
-        <div class="card gb-act"><div class="row between wrap"><div><b>{{ v.area_name }}类 · {{ v.status_name }}</b><div class="small muted">致 {{ v.company }}：{{ v.to.join('、') }}<template v-if="v.cc"> · 抄送 {{ v.cc }} 个账号</template>
+        <div class="zb-card gb-act"><div class="row between wrap"><div><b>{{ v.area_name }}类 · {{ v.status_name }}</b><div class="small muted">致 {{ v.company }}：{{ v.to.join('、') }}<template v-if="v.cc"> · 抄送 {{ v.cc }} 个账号</template>
               <template v-if="v.due_date"> · 期限 {{ v.due_date }}</template></div></div>
             <div class="row wrap"><button class="btn primary" v-if="v.can_ack" @click="ack">签收</button>
               <a class="btn" v-if="v.src_type === 'finding' && v.area !== 'progress'" @click="go('finding', {id: v.src_id})">去整改单上传整改照片</a></div></div>
@@ -293,14 +293,15 @@ const LettersPage = {
           <div class="gb-form" v-if="v.can_review"><div class="small mb">接受回复只代表收到措施，<b>不改任何进度数据</b>；预警是否解除仍由 P6 和日志计算决定。</div>
             <div class="row wrap"><button class="btn primary" @click="review(true)">接受回复（销项）</button><input class="in" style="max-width:260px" v-model.trim="reason" placeholder="退回原因（退回时必填）"><button class="btn" :disabled="!reason" @click="review(false)">退回</button></div></div>
           <div class="tiny muted mt" v-if="v.area !== 'progress' && v.status !== 'closed'">安全、质量类按整改单的整改复核闭环，整改单闭环后本联系单自动销项。</div></div>
-        <gongbi-doc :id="v.doc.id" :key="v.doc.id" v-if="!isSub"></gongbi-doc>
-        <div v-else class="card gb-read"><h2>{{ v.doc.title }}</h2><div v-for="sec in v.doc.template.sections" :key="sec.key" class="gb-rs"><b>{{ sec.title }}</b>
+        <div class="rp-detail gb-detail" v-if="!isSub"><gongbi-doc :id="v.doc.id" :key="v.doc.id"></gongbi-doc></div>
+        <div v-else class="zb-card gb-read"><div class="zb-ch"><ic n="file"></ic><h2 class="rd-wrap">{{ v.doc.title }}</h2></div><div v-for="sec in v.doc.template.sections" :key="sec.key" class="gb-rs"><b>{{ sec.title }}</b>
           <p v-if="sec.type === 'narrative'">{{ v.doc.narrative[sec.key] }}</p><ol v-else><li v-for="(x, i) in v.doc.narrative[sec.key] || []" :key="i">{{ x }}</li></ol>
-          <div class="scroll-x" v-if="v.doc.tables[sec.key] && v.doc.tables[sec.key].rows.length"><table class="t"><thead><tr><th v-for="h in v.doc.tables[sec.key].headers" :key="h">{{ h }}</th></tr></thead>
-            <tbody><tr v-for="(row, i) in v.doc.tables[sec.key].rows" :key="i"><td v-for="(c, j) in row" :key="j">{{ c }}</td></tr></tbody></table></div></div></div></div></div>
-    <div class="card" v-else-if="loaded"><empty-state compact :reason="(isSub ? '暂无项目部来函' : '暂无致分包文书') + '。项目部下发工作联系单或函件后，会出现在这里和你的待办里。'"></empty-state></div></div>`,
+          <div class="scroll-x" v-if="v.doc.tables[sec.key] && v.doc.tables[sec.key].rows.length"><table class="t rv-t"><thead><tr><th v-for="h in v.doc.tables[sec.key].headers" :key="h">{{ h }}</th></tr></thead>
+            <tbody><tr v-for="(row, i) in v.doc.tables[sec.key].rows" :key="i"><td v-for="(c, j) in row" :key="j" :data-l="v.doc.tables[sec.key].headers[j]" :class="{nw: String(c).length <= 12}">{{ c }}</td></tr></tbody></table></div></div></div></div></div>
+    <section class="zb-card" v-else-if="loaded"><div class="zb-ch"><ic n="send"></ic><h2>{{ isSub ? '来函' : '已下发' }}</h2><span class="zb-n">0</span></div>
+      <div class="zb-empty"><empty-state compact :reason="(isSub ? '暂无项目部来函' : '暂无致分包文书') + '。项目部下发工作联系单或函件后，会出现在这里和你的待办里。'"></empty-state></div></section></div>`,
   data: () => ({ items: [], sel: null, v: null, loaded: false, err: null, reply: "", finish: "", reason: "" }),
-  computed: { isSub() { return ["tech", "sub_safety"].includes(roleOf()); } },
+  computed: { isSub() { return ["tech", "sub_safety"].includes(roleOf()); }, openN() { return this.items.filter((x) => x.status !== "closed").length; } },
   mounted() { this.load(); },
   methods: {
     go, fmtDT,
