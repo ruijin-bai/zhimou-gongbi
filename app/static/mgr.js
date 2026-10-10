@@ -481,31 +481,32 @@ const AGENT_GROUPS = [
   { name: "协同与问答", does: "回答有出处的提问，把一句话指令转成派单，按链条催办，并在现场圈里点评和接力。", keys: ["analyst", "dispatch", "chaser", "circle"] },
 ];
 
-// 智能体中心
+/// 智能体中心（10-10 改版：每组一张 zb-card，组内是智能体小卡；徽标统一中港蓝；采纳数写明是人员处置计数与样本数，样本不足显示“—（样本不足）”）
 const AgentsCenter = {
   props: ["compact"],
-  template: `<div v-if="d">
-  <div class="card small muted" v-if="!compact && penEmpty">AI 渗透率：{{ penNote }}</div>
-  <div class="card" v-else-if="!compact"><h2>AI 渗透率</h2><div class="grid g3">
-    <div v-for="(v, k) in d.penetration" :key="k" class="kpi"><div class="v">{{ v.rate === null || v.rate === undefined ? '—' : pct(v.rate) }}</div>
-      <div class="l">{{ k }}<template v-if="v.note">（{{ v.note }}）</template><template v-else>（{{ v.ai }}/{{ v.n }}）</template></div></div></div>
-    <details class="tiny muted mt"><summary>口径说明</summary>{{ d.definition }}</details></div>
-  <section class="agent-group mt" v-for="g in groups" :key="g.name"><div class="mb"><h2 style="margin-bottom:2px">{{ g.name }}</h2><div class="small muted">{{ g.does }}</div></div>
-  <div :class="compact ? 'grid agrid' : 'grid g3'"><div :class="['agent-card', compact ? 'card flat' : 'card', {askable: askable(a)}]" v-for="a in g.active" :key="a.key"
+  template: `<div v-if="d" class="ra-agents">
+  <div class="zb-card ra-pen" v-if="penEmpty"><div class="ra-pen-one"><ic n="chart"></ic><b>AI 渗透率</b><span>{{ penNote }}</span></div></div>
+  <section class="zb-card" v-else><div class="zb-ch"><ic n="chart"></ic><h2>AI 渗透率</h2><span class="grow"></span><span class="zb-src">按系统记录统计</span></div>
+    <div class="zb-body"><div class="ra-pen-g"><div v-for="(v, k) in d.penetration" :key="k" class="ra-pen-i"><b>{{ v.rate === null || v.rate === undefined ? '—' : pct(v.rate) }}</b>
+      <span>{{ k }}<template v-if="v.note">（{{ v.note }}）</template><template v-else>（{{ v.ai }}/{{ v.n }}）</template></span></div></div>
+    <details class="tiny muted mt"><summary>口径说明</summary>{{ d.definition }}</details></div></section>
+  <section class="zb-card" v-for="g in groups" :key="g.name"><div class="zb-ch"><ic :n="GROUP_IC[g.name] || 'bot'"></ic><h2>{{ g.name }}</h2><span class="zb-n">{{ g.active.length }}</span><span class="ra-does">{{ g.does }}</span></div>
+  <div class="zb-body"><div class="ra-ag-grid"><div :class="['ra-ag', {askable: askable(a)}]" v-for="a in g.active" :key="a.key"
       @click="ask(a)" :title="askable(a) ? '点开向' + a.name + '提问' : null">
-    <div class="row"><span class="ic"><ic :n="a.icon"></ic></span><div class="grow"><b>{{ a.name }}</b></div><button class="btn ghost sm" v-if="askable(a)" @click.stop="ask(a)">提问</button></div>
-    <div :class="['small mt', compact ? 'clamp2' : '']" :title="a.duty">{{ a.duty }}</div>
-    <div class="tiny muted mt" v-if="!compact">输入：{{ a.inputs }}<br>输出：{{ a.outputs }}</div>
-    <div class="tiny muted mt" :title="a.last ? '最近运行 ' + fmtDT(a.last) : ''">近 7 天 {{ a.runs_7d }} 次</div>
-    <div class="row wrap mt small"><span class="chip orange" v-if="a.findings.open">待处理 {{ a.findings.open }}</span><span class="chip" v-if="a.findings.resolved">闭环 {{ a.findings.resolved }}</span>
-      <template v-if="a.feedback"><span class="chip" :title="'采纳=人确认并处置闭环（预警为确认属实）；驳回=人标记误报或忽略并写原因。只统计人已处置的事项，不是准确率。'">人已处置 {{ a.feedback.decided }}：采纳 {{ a.feedback.adopted }} · 驳回 {{ a.feedback.rejected }}</span>
-        <span class="chip" v-if="a.feedback.rate !== null">采纳率 {{ pct(a.feedback.rate) }}</span><span class="chip" v-else>样本不足，暂不计采纳率</span></template></div>
-    <div class="tiny mt" v-if="!compact && a.feedback && a.feedback.reasons.length"><span class="muted">驳回原因（人填写，出现次数）：</span><span class="reason" v-for="r in a.feedback.reasons" :key="r.text">{{ r.text }} ×{{ r.n }}</span></div>
-    </div></div></section>
-  <details class="agent-idle mt" v-if="idle.length"><summary class="small muted">尚未运行的智能体（{{ idle.length }}）</summary>
-    <div class="grid g3 mt"><div :class="['card flat', {askable: askable(a)}]" v-for="a in idle" :key="a.key" @click="ask(a)"><div class="row"><span class="ic"><ic :n="a.icon"></ic></span><div class="grow"><b>{{ a.name }}</b></div><button class="btn ghost sm" v-if="askable(a)" @click.stop="ask(a)">提问</button></div>
-      <div class="small mt">{{ a.duty }}</div><div class="tiny muted mt">所属：{{ a.group }}</div></div></div></details></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
-  data: () => ({ d: null, err: null }),
+    <div class="ra-ag-h"><span class="ra-ag-ic"><ic :n="a.icon"></ic></span><b>{{ a.name }}</b><span class="grow"></span><button class="zb-chip ra-ask" v-if="askable(a)" @click.stop="ask(a)"><ic n="message"></ic>提问</button></div>
+    <div class="ra-ag-d" :title="a.duty">{{ a.duty }}</div>
+    <div class="ra-ag-io" :title="'输入：' + a.inputs + '；输出：' + a.outputs">输入：{{ a.inputs }}<br>输出：{{ a.outputs }}</div>
+    <div class="ra-ag-f"><span :title="a.last ? '最近运行 ' + fmtDT(a.last) : ''">近 7 天 {{ a.runs_7d }} 次</span>
+      <span class="chip orange" v-if="a.findings.open">待处理 {{ a.findings.open }}</span><span class="chip" v-if="a.findings.resolved">闭环 {{ a.findings.resolved }}</span></div>
+    <div class="ra-ag-fb" v-if="a.feedback" title="采纳=人确认并处置闭环（预警为确认属实）；驳回=人标记误报或忽略并写原因。只统计人已处置的事项，是人员反馈计数，不是准确率。">
+      <span>人员反馈 {{ a.feedback.decided }} 件：采纳 {{ a.feedback.adopted }} · 驳回 {{ a.feedback.rejected }}</span>
+      <span class="ra-rate" v-if="a.feedback.rate !== null">采纳率 {{ pct(a.feedback.rate) }}（{{ a.feedback.adopted }}/{{ a.feedback.decided }}）</span><span class="ra-rate muted" v-else>采纳率 —（样本不足）</span></div>
+    <div class="ra-ag-rs" v-if="a.feedback && a.feedback.reasons.length"><span class="muted">驳回原因（人填写）：</span><span class="reason" v-for="r in a.feedback.reasons" :key="r.text">{{ r.text }} ×{{ r.n }}</span></div>
+    </div></div></div></section>
+  <details class="zb-card ra-idle" v-if="idle.length"><summary class="zb-ch"><ic n="clock"></ic><h2>尚未运行的智能体</h2><span class="zb-n">{{ idle.length }}</span><span class="grow"></span><span class="zb-link">展开</span></summary>
+    <div class="ra-ag-grid"><div :class="['ra-ag', 'idle', {askable: askable(a)}]" v-for="a in idle" :key="a.key" @click="ask(a)"><div class="ra-ag-h"><span class="ra-ag-ic"><ic :n="a.icon"></ic></span><b>{{ a.name }}</b><span class="grow"></span><button class="zb-chip ra-ask" v-if="askable(a)" @click.stop="ask(a)"><ic n="message"></ic>提问</button></div>
+      <div class="ra-ag-d">{{ a.duty }}</div><div class="ra-ag-f"><span>所属：{{ a.group }}</span></div></div></div></details></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
+  data: () => ({ d: null, err: null, GROUP_IC: { "现场记录与资料": "edit", "安全与质量": "shield", "进度与产值": "trend", "进度": "trend", "简报与报表": "file", "协同与问答": "message", "其他": "bot" } }),
   computed: {
     // 渗透率各项都没有数（如仿真项目一律不计）时，整张卡收成一行，不铺满屏的“—”
     penEmpty() { return Object.values(this.d.penetration || {}).every((v) => v.rate === null || v.rate === undefined); },
@@ -534,46 +535,57 @@ const AgentsCenter = {
   },
 };
 
-// AI 产出被人采纳情况（应用成效页下半部分）：只用系统已有记录；样本不足 / 无记录如实标注
+/// AI 产出被人采纳情况（应用成效页下半部分）：只用系统已有记录；样本不足 / 无记录如实标注。采纳、驳回是人员处置计数，不是准确率
 const AdoptionTable = {
-  template: `<div class="card mt" v-if="a"><h2>AI 产出被人采纳情况（按智能体）</h2>
-    <div class="banner warn" v-if="a.simulation">仿真数据，不计入应用成效。</div>
-    <div class="banner warn" v-if="a.has_mock">含离线模拟模型的调用与产出，仅供开发测试，不能作为应用成效。</div>
-    <div class="tiny muted">只数系统里已有的记录：AI 调用取自调用留痕，采纳/驳回取自人的实际处置；样本不足 {{ a.min_samples }} 不显示百分比，没有记录显示“—”。采纳率不是准确率。</div>
+  template: `<section class="zb-card ra-sec" v-if="a"><div class="zb-ch"><ic n="check-circle"></ic><h2>AI 产出被人采纳情况</h2><span class="zb-n">{{ a.agents.length }}</span><span class="grow"></span><span class="zb-src">按智能体 · 人员处置计数</span></div>
+    <div class="zb-body">
+    <div class="ra-sim" v-if="a.simulation"><ic n="info"></ic>仿真数据，不计入应用成效，不能作为试点或成效数据对外表述。</div>
+    <div class="ra-sim" v-if="a.has_mock"><ic n="info"></ic>含离线模拟模型的调用与产出，仅供开发测试，不能作为应用成效。</div>
+    <div class="tiny muted">只数系统里已有的记录：AI 调用取自调用留痕，采纳/驳回取自人的实际处置（人员反馈计数，括号内为 采纳数/已处置数）；样本不足 {{ a.min_samples }} 显示“—（样本不足）”，没有记录显示“—”。采纳率不是准确率。</div>
     <empty-state compact class="mt" v-if="!a.agents.length" reason="还没有 AI 调用或人工处置记录。AI 产出被人确认或驳回后，会在这里按智能体统计。"></empty-state>
-    <div style="overflow-x:auto" v-else><table class="t mt"><thead><tr><th>智能体</th><th class="right">调用</th><th class="right">成功率</th><th class="right">降级/修复/补跑</th>
+    <div class="ra-tw" v-else><table class="t ra-rt mt"><thead><tr><th>智能体</th><th class="right">调用</th><th class="right">成功率</th><th class="right">降级/修复/补跑</th>
       <th class="right">采纳</th><th class="right">驳回</th><th class="right">修改率</th><th>驳回原因（人填写）</th></tr></thead>
     <tbody><template v-for="r in a.agents" :key="r.key"><tr>
-      <td><b>{{ r.name }}</b><span class="chip yellow" v-if="r.mock" style="margin-left:6px">含模拟 {{ r.mock }}</span></td>
-      <td class="right">{{ r.calls || '—' }}</td>
-      <td class="right">{{ cell(r.success) }}</td>
-      <td class="right">{{ r.calls ? (r.degraded + ' / ' + r.repaired + ' / ' + r.regen) : '—' }}</td>
-      <td class="right">{{ cell(r.adoption) }}</td>
-      <td class="right">{{ cell(r.rejection) }}</td>
-      <td class="right">{{ !r.edit_ratio ? '—' : r.edit_ratio.median === null ? '样本不足（n=' + r.edit_ratio.n + '）' : pct(r.edit_ratio.median) + '（n=' + r.edit_ratio.n + '）' }}</td>
-      <td class="small"><span v-if="!r.reasons.length" class="muted">—</span><span class="reason" v-for="x in r.reasons" :key="x.text">{{ x.text }} ×{{ x.n }}</span></td></tr>
-      <tr v-if="r.sources.length || r.confirm_only.length"><td colspan="8" class="tiny muted" style="border-top:0;padding-top:0">
+      <td class="ra-rt-h"><b>{{ r.name }}</b><span class="chip orange" v-if="r.mock" style="margin-left:6px">含模拟 {{ r.mock }}</span></td>
+      <td class="right" data-l="调用">{{ r.calls || '—' }}</td>
+      <td class="right" data-l="成功率">{{ cell(r.success) }}</td>
+      <td class="right" data-l="降级/修复/补跑">{{ r.calls ? (r.degraded + ' / ' + r.repaired + ' / ' + r.regen) : '—' }}</td>
+      <td class="right" data-l="采纳">{{ cell(r.adoption) }}</td>
+      <td class="right" data-l="驳回">{{ cell(r.rejection) }}</td>
+      <td class="right" data-l="修改率">{{ !r.edit_ratio ? '—' : r.edit_ratio.median === null ? '—（样本不足，n=' + r.edit_ratio.n + '）' : pct(r.edit_ratio.median) + '（n=' + r.edit_ratio.n + '）' }}</td>
+      <td class="small" data-l="驳回原因"><span v-if="!r.reasons.length" class="muted">—</span><span class="reason" v-for="x in r.reasons" :key="x.text">{{ x.text }} ×{{ x.n }}</span></td></tr>
+      <tr class="ra-rt-sub" v-if="r.sources.length || r.confirm_only.length"><td colspan="8" class="tiny muted">
         <span v-for="s in r.sources" :key="s.label" style="margin-right:14px">{{ s.label }}：{{ s.adopted }} / {{ s.rejected }}</span>
         <span v-for="s in r.confirm_only" :key="s.label" style="margin-right:14px">{{ s.label }}：{{ s.done }} / {{ s.offered }}</span></td></tr></template></tbody></table></div>
     <div class="tiny muted mt" v-if="a.idle.length">还没有记录的智能体：{{ a.idle.join('、') }}</div>
-    <details class="defs mt"><summary class="small muted">口径说明</summary><div v-for="(v, k) in a.definitions" :key="k">{{ k }}：{{ v }}</div></details></div>`,
+    <details class="defs mt"><summary class="small muted">口径说明</summary><div v-for="(v, k) in a.definitions" :key="k">{{ k }}：{{ v }}</div></details></div></section>`,
   data: () => ({ a: null }),
   async mounted() { try { this.a = (await GET("/api/metrics")).ai_adoption; } catch (e) { /* 成效页主体已提示 */ } },
   methods: {
     pct,
-    cell(x) { return !x || !x.n ? "—" : x.rate === null ? `样本不足（n=${x.n}）` : `${pct(x.rate)}（${x.k}/${x.n}）`; },
+    cell(x) { return !x || !x.n ? "—" : x.rate === null ? `—（样本不足，n=${x.n}）` : `${pct(x.rate)}（${x.k}/${x.n}）`; },
   },
 };
 
 const AgentsHub = {
   components: { AgentsCenter, Ask, Metrics, AdoptionTable },
-  template: `<div><page-head :page="tab" :title="tab === 'ask' && agent ? '问' + agent.name : undefined">
+  template: `<div :class="'ra-hub ra-' + tab"><page-head :page="tab" :title="tab === 'ask' && agent ? '问' + agent.name : undefined">
+      <template #meta>{{ meta }}<span class="chip" v-if="sim && tab !== 'ask'">仿真演示数据</span></template>
       <template #actions v-if="tab === 'ask' && agent && hasAgents"><button class="btn ghost sm" @click="go('agents')">换个智能体</button></template></page-head>
     <agents-center v-if="tab === 'agents'"></agents-center>
-    <ask v-else-if="tab === 'ask'" :agent="agent" :key="agent ? agent.key : 'all'"></ask><div v-else><metrics></metrics><adoption-table></adoption-table></div>
+    <ask v-else-if="tab === 'ask'" :agent="agent" :key="agent ? agent.key : 'all'"></ask><div class="ra-metrics" v-else><metrics></metrics><adoption-table></adoption-table></div>
     <ai-note :page="tab"></ai-note></div>`,
   data: () => ({ tab: "agents", agent: null }),
-  computed: { hasAgents: () => !!store.me && navRolePages(store.me.user.role).some((x) => x.k === "agents") },
+  computed: {
+    hasAgents: () => !!store.me && navRolePages(store.me.user.role).some((x) => x.k === "agents"),
+    sim: () => isSim(),
+    // 页头一行：范围与来源；仿真项目另加标记（应用成效的数字不能读成成效或试点数据）
+    meta() {
+      if (this.tab === "ask") return "回答只依据系统记录并标出处";
+      if (this.tab === "metrics") return "数字取自系统记录；样本不足不下结论，不计算准确率";
+      return "按替谁做什么分组；运行次数、处置数取自系统记录";
+    },
+  },
   methods: { go },
   created() {
     const p = store.route.params;
@@ -585,15 +597,17 @@ const AgentsHub = {
 
 // 报表模板编辑（设置页内）
 const TemplateEditor = {
-  template: `<div class="card"><div class="row between"><h2>周报/月报模板</h2><div class="seg"><button :class="{on: kind === 'week'}" @click="kind = 'week'; load()">周报</button><button :class="{on: kind === 'month'}" @click="kind = 'month'; load()">月报</button></div></div>
-    <div class="tiny muted">报表按模板逐栏撰写；栏目标题、写作要求、字数上限在此定义。</div>
+  template: `<section class="zb-card ra-sec"><div class="zb-ch"><ic n="file"></ic><h2>周报/月报模板</h2><span class="zb-n" v-if="t">{{ t.sections.length }} 栏</span><span class="grow"></span>
+      <div class="seg"><button :class="{on: kind === 'week'}" @click="kind = 'week'; load()">周报</button><button :class="{on: kind === 'month'}" @click="kind = 'month'; load()">月报</button></div></div>
+    <div class="zb-body"><div class="tiny muted">报表按模板逐栏撰写；栏目标题、写作要求、字数上限在此定义。这里只改模板，不生成、不编辑、不发布报表。</div>
     <div v-if="t"><div class="field mt"><label class="f">报告标题（{project} 为项目名）</label><input class="in" v-model="t.title"></div>
-      <div class="card flat mt" v-for="(s, i) in t.sections" :key="s.key"><div class="row"><input class="in" style="max-width:260px" v-model="s.title">
-        <span class="chip">{{ s.type === 'list' ? '列表' : '叙述' }}</span><span class="chip blue" v-if="s.table">附表：{{ tables[s.table] }}</span><div class="grow"></div>
-        <label class="small" v-if="s.type === 'narrative'">字数≤ <input class="in" type="number" style="width:80px;display:inline-block" v-model.number="s.max_chars"></label>
+      <div class="ra-tpl" v-for="(s, i) in t.sections" :key="s.key"><div class="ra-tpl-h"><span class="ra-tpl-n">{{ i + 1 }}</span><input class="in" v-model="s.title">
+        <span class="chip">{{ s.type === 'list' ? '列表' : '叙述' }}</span><span class="chip blue" v-if="s.table">附表：{{ tables[s.table] }}</span><span class="grow"></span>
+        <label class="small nowrap" v-if="s.type === 'narrative'">字数≤ <input class="in ra-num" type="number" v-model.number="s.max_chars"></label>
         <button class="btn ghost sm" @click="t.sections.splice(i, 1)">删除</button></div>
-        <textarea class="in mt" rows="2" v-model="s.instruction" placeholder="写作要求"></textarea></div>
-      <div class="row mt"><button class="btn primary" @click="save">保存模板</button><button class="btn" @click="reset">恢复默认</button></div></div></div>`,
+        <textarea class="in" rows="2" v-model="s.instruction" placeholder="写作要求"></textarea></div>
+      <div class="zb-btns mt"><button class="btn primary" @click="save">保存模板</button><button class="btn" @click="reset">恢复默认</button></div></div>
+    <load-state compact v-else loading></load-state></div></section>`,
   data: () => ({ kind: "week", t: null, tables: { progress: "形象进度", milestones: "节点预测", output: "产值", safety: "安全隐患", issues: "问题清单", next: "下期计划" } }),
   mounted() { this.load(); },
   methods: {

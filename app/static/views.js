@@ -834,10 +834,10 @@ const ASK_DEFAULT_SAMPLES = ["本周有哪些关键作业滞后，原因是什�
 
 const Ask = {
   props: ["agent"],
-  template: `<div>
-  <div class="tiny muted mb" v-if="agent && scopeText">{{ agent.name }}查询范围：{{ scopeText }}。</div>
-  <div class="tiny muted mb" v-else>查询范围：项目日志、P6 进度与预警。</div>
-  <div class="chat col">
+  template: `<div class="ra-askp">
+  <section class="zb-card ra-chatc"><div class="zb-ch"><ic n="message"></ic><h2>对话</h2><span class="zb-n" v-if="msgs.length">{{ msgs.length }}</span><span class="grow"></span>
+      <span class="zb-src" :title="scopeLine">查询范围</span><span class="ra-scope" :title="scopeLine">{{ scopeLine }}</span></div>
+  <div class="zb-body"><div class="chat col">
     <template v-for="(m, i) in msgs" :key="i"><div class="q">{{ m.q }}</div>
       <div class="a" v-if="m.a"><span v-for="(seg, j) in split(m.a.answer)" :key="j"><span v-if="seg.ref" class="ref" @click="openRef(seg.ref)">{{ seg.ref }}</span><template v-else>{{ seg.t }}</template></span>
         <div class="tiny muted mt">检索 {{ m.a.facts_count }} 条记录<span v-if="m.a.plan.date_from"> · {{ m.a.plan.date_from }}~{{ m.a.plan.date_to }}</span><span v-if="m.a.plan.keywords.length"> · 关键词 {{ m.a.plan.keywords.join('、') }}</span></div>
@@ -847,12 +847,13 @@ const Ask = {
           <span class="tiny muted" v-if="m.sub">已订阅，按周期自动更新并通知</span></div></div>
       <div class="a thinking" v-else-if="m.err" style="color:var(--red)">{{ m.err }}</div>
       <div class="a thinking" v-else><div class="spinner"></div>检索中</div></template>
-    <div class="row wrap" v-if="!msgs.length"><button class="btn sm" v-for="s in samples" :key="s" @click="q = s; send()">{{ s }}</button></div>
-  </div>
-  <div class="bottom-bar"><input class="in grow" v-model="q" @keyup.enter="send" placeholder="例：上周关键作业滞后原因"><button class="btn primary" @click="send" :disabled="!q.trim()">发送</button></div></div>`,
+    <div class="ra-samples" v-if="!msgs.length"><div class="tiny muted">可以这样问：</div><button class="zb-chip" v-for="s in samples" :key="s" @click="q = s; send()"><ic n="search"></ic>{{ s }}</button></div>
+  </div></div></section>
+  <div class="bottom-bar ra-askbar"><input class="in grow" v-model="q" @keyup.enter="send" placeholder="例：上周关键作业滞后原因"><button class="btn primary" @click="send" :disabled="!q.trim()">发送</button></div></div>`,
   mounted() { const q = store.route.params.q; if (q) { this.q = q; this.send(); } },
   data: () => ({ q: "", msgs: [] }),
-  computed: { scopeText() { return this.agent ? ASK_SCOPE[this.agent.key] : ""; }, samples() { return (this.agent && ASK_SAMPLES[this.agent.key]) || ASK_DEFAULT_SAMPLES; } },
+  computed: { scopeText() { return this.agent ? ASK_SCOPE[this.agent.key] : ""; }, samples() { return (this.agent && ASK_SAMPLES[this.agent.key]) || ASK_DEFAULT_SAMPLES; },
+    scopeLine() { return this.agent && this.scopeText ? this.scopeText : "项目日志、P6 进度与预警"; } },
   methods: {
     async send() {
       const q = this.q.trim(); if (!q) return; this.q = "";
@@ -882,35 +883,44 @@ const Ask = {
 
 // ---------------------------------------------------------------------------- 成效
 const Metrics = {
-  template: `<div v-if="m">
-  <div :class="['grid', 'on_time_rate' in dl ? 'g3' : 'g4']">
-    <div class="kpi"><div class="v">{{ fmtN(dl.week_minutes.median) }}<small class="small"> 分钟</small></div><div class="l">{{ dl.cadence === 'week' ? '每人每周记录耗时' : '每份日志耗时' }}中位数（n={{ dl.week_minutes.n }}）<span v-if="dl.cadence === 'week'"> · 随手记均 {{ fmtN(dl.note_seconds.median) }} 秒/条</span></div></div>
-    <div class="kpi"><div class="v">{{ fmtN(dl.baseline_week_minutes) }}<small class="small"> 分钟</small></div><div class="l">原方式{{ dl.cadence === 'week' ? '每周' : '每份' }}耗时（手写日志 {{ fmtN(dl.manual_minutes.median) }} 分钟 × {{ dl.cadence === 'week' ? dl.workdays_per_week + ' 天' : '1' }}{{ dl.baseline_report_minutes ? ' + 手工周报 ' + dl.baseline_report_minutes + ' 分钟' : '' }}，n={{ dl.manual_minutes.n }}）</div></div>
-    <div class="kpi green"><div class="v">{{ dl.time_saving === null ? '—' : pct(dl.time_saving) }}</div><div class="l">{{ dl.time_saving === null ? dl.time_saving_note : '记录时间节省' }}</div></div>
-    <div class="kpi" v-if="'on_time_rate' in dl"><div class="v">{{ pct(dl.on_time_rate) }}</div><div class="l">按时确认率（{{ dl.submitted }} 份）· 随手记 {{ dl.notes }} 条</div></div>
-    <div class="kpi"><div class="v">{{ dl.edit_ratio.n >= 5 && dl.edit_ratio.median !== null ? pct(dl.edit_ratio.median) : '—' }}</div><div class="l">AI 草稿修改率中位数<span v-if="dl.edit_ratio.n < 5">（样本不足，n={{ dl.edit_ratio.n }}）</span></div></div>
-    <div class="kpi"><div class="v">{{ dl.edit_ratio.n >= 5 && dl.adopted_rate !== null ? pct(dl.adopted_rate) : '—' }}</div><div class="l">草稿采纳率（修改率≤30%）<span v-if="dl.edit_ratio.n < 5">（样本不足，n={{ dl.edit_ratio.n }}）</span></div></div>
-    <div class="kpi"><div class="v">{{ fmtN(m.reports.gen_seconds.median) }}<small class="small"> 秒</small></div><div class="l">周/月报生成用时（{{ m.reports.count }} 份）</div></div>
-    <div class="kpi"><div class="v">{{ m.alerts.feedback_precision === null ? '—' : pct(m.alerts.feedback_precision) }}</div><div class="l">预警反馈命中率（确认{{ m.alerts.confirmed }}/误报{{ m.alerts.false_alarm }}）· {{ m.alerts.gap_note }}</div></div>
-    <div class="kpi"><div class="v">{{ m.alerts.data_gaps_now === null ? '—' : m.alerts.data_gaps_now }}</div><div class="l">当前数据缺口作业数（没报，不是落后）· 历史旧预警 {{ m.alerts.data_gaps_history }} 条 · 不计入预警准确率</div></div>
-  </div>
-  <div class="card mt small bt-oneline">历史回测：<template v-if="bt">{{ btLine }} <a :href="bt.link">查看</a></template>
+  template: `<div v-if="m" class="ra-met">
+  <div class="ra-sim ra-sim-top" v-if="sim"><ic n="info"></ic><span><b>仿真项目</b>：本页数字是仿真演示数据，不计入应用成效，不能作为试点或成效数据对外表述；不计算节省比例。</span></div>
+  <section class="zb-card"><div class="zb-ch"><ic n="clock"></ic><h2>记录、草稿与预警</h2><span class="grow"></span><span class="zb-src">{{ sim ? '仿真演示数据' : '系统记录' }} · 样本不足不下结论</span></div>
+  <div class="zb-body"><div class="ra-mk">
+    <div class="ra-mk-i"><b>{{ fmtN(dl.week_minutes.median) }}<small> 分钟</small></b><span>{{ dl.cadence === 'week' ? '每人每周记录耗时' : '每份日志耗时' }}中位数（n={{ dl.week_minutes.n }}）<template v-if="dl.cadence === 'week'"> · 随手记均 {{ fmtN(dl.note_seconds.median) }} 秒/条</template></span></div>
+    <div class="ra-mk-i"><b>{{ fmtN(dl.baseline_week_minutes) }}<small> 分钟</small></b><span>原方式{{ dl.cadence === 'week' ? '每周' : '每份' }}耗时（手写日志 {{ fmtN(dl.manual_minutes.median) }} 分钟 × {{ dl.cadence === 'week' ? dl.workdays_per_week + ' 天' : '1' }}{{ dl.baseline_report_minutes ? ' + 手工周报 ' + dl.baseline_report_minutes + ' 分钟' : '' }}，n={{ dl.manual_minutes.n }}）</span></div>
+    <div class="ra-mk-i"><b>{{ sim || dl.time_saving === null ? '—' : pct(dl.time_saving) }}</b><span>{{ sim ? '记录时间节省：仿真项目不计算' : dl.time_saving === null ? dl.time_saving_note : '记录时间节省（与手工对照同口径）' }}</span></div>
+    <div class="ra-mk-i" v-if="'on_time_rate' in dl"><b>{{ dl.submitted >= 5 ? pct(dl.on_time_rate) : '—' }}</b><span>按时确认率（<template v-if="dl.submitted < 5">样本不足，</template>n={{ dl.submitted }} 份）· 随手记 {{ dl.notes }} 条</span></div>
+    <div class="ra-mk-i"><b>{{ dl.edit_ratio.n >= 5 && dl.edit_ratio.median !== null ? pct(dl.edit_ratio.median) : '—' }}</b><span>AI 草稿修改率中位数（<template v-if="dl.edit_ratio.n < 5">样本不足，</template>n={{ dl.edit_ratio.n }}）</span></div>
+    <div class="ra-mk-i"><b>{{ dl.edit_ratio.n >= 5 && dl.adopted_rate !== null ? pct(dl.adopted_rate) : '—' }}</b><span>草稿采纳率（修改率≤30% 的份数占比，<template v-if="dl.edit_ratio.n < 5">样本不足，</template>n={{ dl.edit_ratio.n }}）</span></div>
+    <div class="ra-mk-i"><b>{{ fmtN(m.reports.gen_seconds.median) }}<small> 秒</small></b><span>周/月报生成用时中位数（n={{ m.reports.count }} 份）</span></div>
+    <div class="ra-mk-i"><b>{{ fbN >= 5 && m.alerts.feedback_precision !== null ? pct(m.alerts.feedback_precision) : '—' }}</b><span>预警反馈命中率：人员反馈计数，确认属实 {{ m.alerts.confirmed }} / 误报 {{ m.alerts.false_alarm }}（<template v-if="fbN < 5">样本不足，</template>n={{ fbN }}），不是准确率 · {{ m.alerts.gap_note }}</span></div>
+    <div class="ra-mk-i"><b>{{ m.alerts.data_gaps_now === null ? '—' : m.alerts.data_gaps_now }}</b><span>当前数据缺口作业数（没报，不是落后）· 历史旧预警 {{ m.alerts.data_gaps_history }} 条 · 不计入预警命中率</span></div>
+  </div></div></section>
+  <div class="zb-card ra-bt">历史回测：<template v-if="bt">{{ btLine }} <a :href="bt.link">查看</a></template>
     <template v-else>还没有真实项目数据的回测，这里不显示回测数字。<a v-if="canBacktest" href="#/backtest">去上传多期 XER</a></template></div>
-  <div class="card mt"><h2>人工对照基线</h2>
-      <div class="tiny muted">记录同岗位不使用系统时的实际用时，与系统数据对比。</div>
-      <div class="row wrap mt"><select class="in" style="width:150px" v-model="b.kind"><option value="report_week">手工编周报</option><option value="report_month">手工编月报</option><option value="log_collect">收集汇总日志</option><option value="p6_update">手工更新P6进度</option></select>
-        <input class="in" style="width:90px" type="number" v-model.number="b.minutes" placeholder="分钟"><input class="in" style="width:100px" v-model="b.who" placeholder="填报人">
+  <section class="zb-card"><div class="zb-ch"><ic n="user"></ic><h2>人工对照基线</h2><span class="zb-n">{{ m.baselines.length }}</span><span class="grow"></span><span class="zb-src">人工填报</span></div>
+    <div class="zb-body"><div class="tiny muted">记录同岗位不使用系统时的实际用时，与系统数据对比。<template v-if="!canBase">由系统管理员录入。</template></div>
+      <div class="ra-form mt" v-if="canBase"><select class="in" v-model="b.kind"><option value="report_week">手工编周报</option><option value="report_month">手工编月报</option><option value="log_collect">收集汇总日志</option><option value="p6_update">手工更新P6进度</option></select>
+        <input class="in ra-num" type="number" v-model.number="b.minutes" placeholder="分钟"><input class="in ra-who" v-model="b.who" placeholder="填报人">
         <input class="in grow" v-model="b.note" placeholder="说明"><button class="btn" @click="addBase">记录</button></div>
-      <table class="t mt"><tbody><tr v-for="(x, i) in m.baselines" :key="i"><td>{{ kinds[x.kind.replace('baseline.', '')] }}</td><td>{{ x.minutes }} 分</td><td class="small">{{ x.who }} {{ x.note }}</td><td class="tiny muted">{{ fmtDT(x.at) }}</td></tr></tbody></table></div>
-  <div class="card mt"><h2>大模型调用</h2><table class="t"><thead><tr><th>用途</th><th v-if="multiProvider">模型来源</th><th class="right">次数</th><th class="right">成功</th><th class="right">平均耗时</th></tr></thead>
-    <tbody><tr v-for="r in m.ai_runs" :key="r.kind + r.provider"><td><span :title="r.label ? null : '内部调用类型，尚无中文名'">{{ r.label || r.kind }}</span></td><td v-if="multiProvider">{{ r.provider === 'jiaorong' ? '交融' : '模拟' }}</td><td class="right">{{ r.n }}</td><td class="right">{{ r.ok }}</td><td class="right">{{ r.avg_latency_s }} 秒</td></tr></tbody></table>
-    <div class="small mt"><template v-if="!multiProvider && m.ai_runs.length">模型来源均为{{ m.ai_runs[0].provider === 'jiaorong' ? '交融' : '离线模拟模型' }} · </template>活跃用户 {{ m.usage.active_users }} 人 · 现场照片 {{ m.usage.photos }} 张</div></div>
-  <details class="card mt defs"><summary><b>口径说明</b></summary><div v-for="(v, k) in m.definitions" :key="k">{{ k }}：{{ v }}</div></details></div>`,
-  data: () => ({ m: null, b: { kind: "report_week", minutes: null, who: "", note: "" },
+      <table class="t ra-rt mt" v-if="m.baselines.length"><tbody><tr v-for="(x, i) in m.baselines" :key="i"><td class="ra-rt-h">{{ kinds[x.kind.replace('baseline.', '')] }}</td><td data-l="用时">{{ x.minutes }} 分钟</td><td class="small" data-l="填报">{{ x.who }} {{ x.note }}</td><td class="tiny muted" data-l="时间">{{ fmtDT(x.at) }}</td></tr></tbody></table>
+      <div class="zb-empty" v-else>还没有人工对照记录，节省比例不计算。</div></div></section>
+  <section class="zb-card"><div class="zb-ch"><ic n="bot"></ic><h2>大模型调用</h2><span class="zb-n">{{ m.ai_runs.length }}</span><span class="grow"></span><span class="zb-src">调用留痕</span></div>
+    <div class="zb-body"><table class="t ra-rt"><thead><tr><th>用途</th><th v-if="multiProvider">模型来源</th><th class="right">次数</th><th class="right">成功</th><th class="right">平均耗时</th></tr></thead>
+    <tbody><tr v-for="r in m.ai_runs" :key="r.kind + r.provider"><td class="ra-rt-h"><span :title="r.label ? null : '内部调用类型，尚无中文名'">{{ r.label || r.kind }}</span></td><td v-if="multiProvider" data-l="来源">{{ r.provider === 'jiaorong' ? '交融' : '模拟' }}</td><td class="right" data-l="次数">{{ r.n }}</td><td class="right" data-l="成功">{{ r.ok }}</td><td class="right" data-l="平均耗时">{{ r.avg_latency_s }} 秒</td></tr>
+      <tr v-if="!m.ai_runs.length"><td colspan="5"><div class="zb-empty">还没有大模型调用记录。</div></td></tr></tbody></table>
+    <div class="small mt"><template v-if="!multiProvider && m.ai_runs.length">模型来源均为{{ m.ai_runs[0].provider === 'jiaorong' ? '交融' : '离线模拟模型' }} · </template>活跃用户 {{ m.usage.active_users }} 人 · 现场照片 {{ m.usage.photos }} 张</div></div></section>
+  <details class="zb-card defs"><summary><b>口径说明</b></summary><div v-for="(v, k) in m.definitions" :key="k">{{ k }}：{{ v }}</div></details></div>
+  <load-state v-else :loading="!err" :error="err" @retry="load"></load-state>`,
+  data: () => ({ m: null, err: null, b: { kind: "report_week", minutes: null, who: "", note: "" },
     kinds: { report_week: "手工编周报", report_month: "手工编月报", log_collect: "收集汇总日志", p6_update: "手工更新P6进度" },
     kindName: { "log.draft": "日志生成", "alert.explain": "预警分析", "report.week": "周报", "report.month": "月报", "qa.plan": "问答规划", "qa.answer": "问答回答", "ai.test": "连通测试" } }),
   computed: {
     dl() { return this.m.daily_log; },
+    sim: () => isSim(),
+    fbN() { return (this.m.alerts.confirmed || 0) + (this.m.alerts.false_alarm || 0); },   // 预警人员反馈样本数（确认属实 + 误报）
+    canBase: () => roleOf() === "admin",   // 人工对照基线只有系统管理员能录（后端 metrics_ops），其他岗位不放假按钮
     multiProvider() { return new Set((this.m.ai_runs || []).map((r) => r.provider)).size > 1; },
     // 历史回测只留一行：只引用“真实项目数据”的最新一次（后端 metrics_brief），完整内容在 #/backtest（同一信息只一个完整展示位）
     bt() { return this.m.backtest || null; },
@@ -928,48 +938,55 @@ const Metrics = {
   mounted() { this.load(); },
   methods: {
     fmtN, pct, fmtDT,
-    async load() { this.m = await GET("/api/metrics"); },
+    async load() { this.err = null; try { this.m = await GET("/api/metrics"); } catch (e) { this.err = e; } },
     async addBase() {
       try { await POST("/api/metrics/baseline", this.b); this.b.minutes = null; this.b.note = ""; toast("已记录"); this.load(); } catch (e) { toast(e.message, true); }
     },
   },
 };
 
-// ---------------------------------------------------------------------------- 设置
+/// 设置页当前分区：催办规则（x_nudge.js 的 NudgeRules，挂在本页底部插槽）按它决定显示，只在“催办规则”分区出现
+const SETTINGS_UI = reactive({ sec: "" });
 const Settings = {
-  template: `<div><page-head :page="isAdmin ? 'settings_admin' : 'settings_user'"><template #actions><div class="seg"><button v-for="t in secs" :key="t[0]" :class="{on: sec === t[0]}" @click="sec = t[0]">{{ t[1] }}</button></div></template></page-head>
-  <div class="card" v-if="sec === 'ai'"><h2>交融大模型</h2>
-    <div class="small">状态：<b :style="{color: ai.ready ? 'var(--green)' : 'var(--red)'}">{{ ai.ready ? '就绪' : '未就绪' }}</b> · {{ ai.label }}
-      <span v-if="ai.reason" style="color:var(--red)"> · {{ ai.reason }}</span></div>
-    <div class="small muted">视觉模型 {{ ai.vision_model }} · 文本模型 {{ ai.text_model }}（于服务器 .env 配置）</div>
-    <button class="btn mt" v-if="isAdmin" :disabled="testing" @click="test">{{ testing ? '测试中…' : '连通测试' }}</button> <span class="small">{{ testResult }}</span></div>
-  <div class="card" v-if="isAdmin && sec === 'project'"><h2>项目</h2><div class="row wrap"><label class="small">项目名称 <input class="in" style="width:260px;display:inline-block" v-model="pname"></label>
-    <label class="small">P6 日历每周工作天数 <input class="in" type="number" min="5" max="7" style="width:70px;display:inline-block" v-model.number="wpw"></label>
-    <label class="small">记录节奏 <select class="in" style="width:200px;display:inline-block" v-model="cadence"><option value="week">随手记 + 按周确认</option><option value="day">每日提交日志</option></select></label>
-    <label class="small"><input type="checkbox" v-model="dailyLog"> 自动整理每日施工日志</label>
-    <label class="small" title="关注/粉丝、收藏、转发、私信、划重点；点赞、评论、Agent 点评与公告不受影响"><input type="checkbox" v-model="socialEnabled"> 开启现场圈社交层（默认关闭）</label>
-    <button class="btn" @click="saveTh">保存</button></div>
-    <div class="row wrap mt" v-if="claimRule"><label class="small">索赔通知天数 <input class="in" type="number" min="1" max="365" style="width:70px;display:inline-block" v-model.number="claimRule.days"></label>
-      <label class="small">依据 <input class="in" style="width:260px;display:inline-block" v-model="claimRule.basis" :placeholder="'默认 ' + claimRule.default + ' 天，' + claimRule.clause"></label>
-      <button class="btn" @click="saveClaimRule">保存</button><span class="tiny muted">索赔通知期限 = 知悉日 + 通知天数，按合同条款填写</span></div></div>
-  <div class="card" v-if="isAdmin && sec === 'feat'"><h2>增强能力</h2>
-    <div class="tiny muted mb">默认全部启用。隐藏后：对应入口不再出现在导航里，首页待办里也不再出现它的条目；已有数据不删除，旧链接（如通知里的链接）仍可直接打开，随时可重新启用。</div>
-    <label class="feat-row" v-for="f in feats" :key="f.key"><input type="checkbox" v-model="f.enabled"> <b>{{ f.name }}</b> <span class="small muted">{{ f.desc }}</span></label>
-    <button class="btn primary mt" @click="saveTh">保存</button></div>
+  template: `<div class="ra-set"><page-head :page="isAdmin ? 'settings_admin' : 'settings_user'"><template #meta>{{ isAdmin ? '系统配置：改的是规则与模板，不涉及业务审批、报表生成与发布' : '本人账号设置' }}</template>
+    <template #actions><div class="seg"><button v-for="t in secs" :key="t[0]" :class="{on: sec === t[0]}" @click="sec = t[0]">{{ t[1] }}</button></div></template></page-head>
+  <section class="zb-card ra-sec" v-if="sec === 'ai'"><div class="zb-ch"><ic n="bot"></ic><h2>交融大模型</h2><span class="grow"></span><a class="zb-link" v-if="isAdmin" @click="go('aimgr')">模型与额度 <ic n="chevron"></ic></a></div>
+    <div class="zb-body"><div class="ra-kv"><span>状态</span><b :style="{color: ai.ready ? 'var(--green)' : 'var(--red)'}">{{ ai.ready ? '就绪' : '未就绪' }}</b><span class="small">{{ ai.label }}<span v-if="ai.reason" style="color:var(--red)"> · {{ ai.reason }}</span></span></div>
+    <div class="ra-kv"><span>模型</span><span class="small">视觉模型 {{ ai.vision_model || '—' }} · 文本模型 {{ ai.text_model || '—' }}（于服务器 .env 配置）</span></div>
+    <div class="zb-btns mt" v-if="isAdmin"><button class="btn" :disabled="testing" @click="test">{{ testing ? '测试中…' : '连通测试' }}</button><span class="small">{{ testResult }}</span></div></div></section>
+  <section class="zb-card ra-sec" v-if="isAdmin && sec === 'project'"><div class="zb-ch"><ic n="building"></ic><h2>项目</h2></div>
+    <div class="zb-body"><div class="ra-fg"><label class="field"><span class="f">项目名称</span><input class="in" v-model="pname"></label>
+      <label class="field"><span class="f">P6 日历每周工作天数</span><input class="in ra-num" type="number" min="5" max="7" v-model.number="wpw"></label>
+      <label class="field"><span class="f">记录节奏</span><select class="in" v-model="cadence"><option value="week">随手记 + 按周确认</option><option value="day">每日提交日志</option></select></label></div>
+    <label class="ra-ck"><input type="checkbox" v-model="dailyLog"> 自动整理每日施工日志</label>
+    <label class="ra-ck" title="关注/粉丝、收藏、转发、私信、划重点；点赞、评论、Agent 点评与公告不受影响"><input type="checkbox" v-model="socialEnabled"> 开启现场圈社交层（默认关闭）</label>
+    <div class="zb-btns mt"><button class="btn primary" @click="saveTh">保存</button></div>
+    <div class="ra-sub" v-if="claimRule"><h3>索赔通知期限</h3><div class="ra-fg"><label class="field"><span class="f">索赔通知天数</span><input class="in ra-num" type="number" min="1" max="365" v-model.number="claimRule.days"></label>
+      <label class="field"><span class="f">依据</span><input class="in" v-model="claimRule.basis" :placeholder="'默认 ' + claimRule.default + ' 天，' + claimRule.clause"></label></div>
+      <div class="zb-btns"><button class="btn" @click="saveClaimRule">保存</button><span class="tiny muted">索赔通知期限 = 知悉日 + 通知天数，按合同条款填写</span></div></div></div></section>
+  <section class="zb-card ra-sec" v-if="isAdmin && sec === 'feat'"><div class="zb-ch"><ic n="layers"></ic><h2>增强能力</h2><span class="zb-n">{{ feats.filter((f) => f.enabled).length }}/{{ feats.length }}</span></div>
+    <div class="zb-body"><div class="tiny muted mb">默认全部启用。隐藏后：对应入口不再出现在导航里，首页待办里也不再出现它的条目；已有数据不删除，旧链接（如通知里的链接）仍可直接打开，随时可重新启用。</div>
+    <label class="feat-row ra-feat" v-for="f in feats" :key="f.key"><input type="checkbox" v-model="f.enabled"> <b>{{ f.name }}</b> <span class="small muted">{{ f.desc }}</span></label>
+    <div class="zb-btns mt"><button class="btn primary" @click="saveTh">保存</button></div></div></section>
   <template-editor v-if="isAdmin && sec === 'tpl'"></template-editor>
-  <div class="card" v-if="isAdmin && sec === 'th'"><h2>预警阈值</h2>
-    <div class="grid g3"><div v-for="(v, k) in th" :key="k"><label class="f">{{ thName[k] || k }}</label><input class="in" type="number" step="0.1" v-model.number="th[k]"></div></div>
-    <button class="btn primary mt" @click="saveTh">保存阈值</button></div>
-  <div class="card" v-if="sec === 'pw'"><h2>修改密码</h2><div class="row wrap"><input class="in" style="width:180px" type="password" v-model="pw.old" placeholder="原密码">
-    <input class="in" style="width:180px" type="password" v-model="pw.new" placeholder="新密码，至少 6 位"><button class="btn" @click="changePw">修改</button></div></div></div>`,
+  <section class="zb-card ra-sec" v-if="isAdmin && sec === 'th'"><div class="zb-ch"><ic n="alert"></ic><h2>预警阈值</h2></div>
+    <div class="zb-body"><div class="ra-fg"><label class="field" v-for="(v, k) in th" :key="k"><span class="f">{{ thName[k] || k }}</span><input class="in" type="number" step="0.1" v-model.number="th[k]"></label></div>
+    <div class="zb-btns mt"><button class="btn primary" @click="saveTh">保存阈值</button></div></div></section>
+  <section class="zb-card ra-sec" v-if="sec === 'pw'"><div class="zb-ch"><ic n="user"></ic><h2>修改密码</h2></div><div class="zb-body"><div class="ra-fg">
+    <label class="field"><span class="f">原密码</span><input class="in" type="password" v-model="pw.old" autocomplete="current-password"></label>
+    <label class="field"><span class="f">新密码（至少 6 位）</span><input class="in" type="password" v-model="pw.new" autocomplete="new-password"></label></div>
+    <div class="zb-btns"><button class="btn primary" @click="changePw">修改</button></div></div></section></div>`,
   data: () => ({ sec: "ai", th: {}, feats: [], testing: false, testResult: "", pw: { old: "", new: "" }, pname: "", wpw: 7, cadence: "week", dailyLog: true, socialEnabled: false, claimRule: null,
     thName: { critical_float_days: "关键作业浮时上限(天)", red_slip_days: "红色：关键作业滞后≥(天)", orange_float_ratio: "橙色：浮时消耗比例≥", orange_min_days: "橙色：最少滞后(天)",
       yellow_slip_days: "黄色：滞后≥(天)", start_grace_days: "应开未开宽限(天)", stale_days: "关键作业无进度(天)", risk_lookback_days: "日志风险回看(天)" } }),
   computed: { ai() { return store.me.ai; }, isAdmin() { return store.me.user.role === "admin"; },
-    secs() { return this.isAdmin ? [["ai", "交融大模型"], ["project", "项目"], ["feat", "增强能力"], ["tpl", "报表模板"], ["th", "预警阈值"], ["pw", "我的密码"]] : [["ai", "交融大模型"], ["pw", "我的密码"]]; } },
+    secs() { return this.isAdmin ? [["ai", "交融大模型"], ["project", "项目"], ["feat", "增强能力"], ["tpl", "报表模板"], ["th", "预警阈值"], ...(featOn("nudge") ? [["nudge", "催办规则"]] : []), ["pw", "我的密码"]] : [["ai", "交融大模型"], ["pw", "我的密码"]]; } },
+  watch: { sec: { handler(v) { SETTINGS_UI.sec = v; }, immediate: true } },
   mounted() { this.load(); },
+  unmounted() { SETTINGS_UI.sec = ""; },
   methods: {
-    async load() { this.th = (await GET("/api/project/thresholds")).values; if (this.isAdmin) { this.feats = await GET("/api/project/features"); this.claimRule = { ...(await GET("/api/claims/notice-rule").catch(() => null) || {}), basis: "" }; if (!this.claimRule.days) this.claimRule = null; }
+    go,
+    async load() { if (this.isAdmin) { this.th = (await GET("/api/project/thresholds")).values; this.feats = await GET("/api/project/features"); this.claimRule = { ...(await GET("/api/claims/notice-rule").catch(() => null) || {}), basis: "" }; if (!this.claimRule.days) this.claimRule = null; }
       const cfg = store.me.project.config || {};
       this.pname = store.me.project.name; this.wpw = cfg.workdays_per_week || 7; this.cadence = cfg.cadence || "week"; this.dailyLog = cfg.daily_log !== false; this.socialEnabled = !!cfg.social_enabled; },
     async saveTh() { try { await PUT("/api/project", { name: this.pname, thresholds: this.th, workdays_per_week: this.wpw, cadence: this.cadence, daily_log: this.dailyLog, social_enabled: this.socialEnabled,
@@ -999,20 +1016,37 @@ function noticeAction(n, role) {
 
 // 消息页（S-5、F-07）：按时间倒序、可翻更早的；整张卡可点，点开即已读；所链事项已处理的标“已处理”、预警已解除的标“已解除”（灰标，后端已计为已读）
 const NOTICE_PAGE = 100;
+const NOTICE_WD = "日一二三四五六";
+const noticeDayShift = (d, k) => { const t = new Date(d + "T00:00:00Z"); if (isNaN(t)) return ""; t.setUTCDate(t.getUTCDate() + k); return t.toISOString().slice(0, 10); };
+const noticeDayLabel = (d) => { const t = new Date(d + "T00:00:00Z"); return isNaN(t) ? (d || "日期不明") : d.slice(5) + " 周" + NOTICE_WD[t.getUTCDay()]; };
 const Notices = {
-  template: `<div><page-head page="notices"><template #actions><button class="btn sm" @click="readAll">全部已读</button></template></page-head>
+  template: `<div class="ra-nts"><page-head page="notices"><template #meta>{{ loaded ? (unreadN ? '未读 ' + unreadN + ' 条 · ' : '') + '按日期分组，新消息在前' : '' }}</template><template #actions><button class="btn sm" @click="readAll">全部已读</button></template></page-head>
     <load-state :loading="!loaded && !err" :error="err" @retry="load">
-    <div class="card" v-for="n in items" :key="n.id" :style="{opacity: n.read_at ? .7 : 1, cursor: noticeAction(n, role) || !n.read_at ? 'pointer' : 'default'}" @click="open(n)">
-      <div class="row between" style="align-items:flex-start"><div><span class="chip" v-if="n.state_text" style="margin-right:6px">{{ n.state_text }}</span><span class="chip blue" v-else-if="!n.read_at" style="margin-right:6px">未读</span><b>{{ n.title }}</b></div>
-        <span class="tiny muted nowrap">{{ fmtDT(n.created_at) }}</span></div>
-      <div class="small pre mt">{{ n.body }}</div>
-      <div class="mt" v-if="noticeAction(n, role)"><a class="small" v-if="noticeAction(n, role).route === 'alert'" @click.stop="open(n)">{{ noticeAction(n, role).label }} →</a>
-        <button :class="['btn', 'sm', n.state ? '' : 'primary']" v-else @click.stop="open(n)">{{ noticeAction(n, role).label }}</button></div></div>
-    <div class="row mt" v-if="more"><button class="btn" :disabled="busy" @click="loadMore">{{ busy ? '加载中' : '更早的消息' }}</button></div>
+    <section class="ra-nt-day" v-for="g in groups" :key="g.day"><h3 class="ra-nt-dh"><span>{{ g.label }}</span><small>{{ g.items.length }} 条</small></h3>
+    <div :class="['ra-nt', {read: !!n.read_at, act: !!(noticeAction(n, role) || !n.read_at)}]" v-for="n in g.items" :key="n.id" @click="open(n)">
+      <div class="ra-nt-h"><span class="chip" v-if="n.state_text">{{ n.state_text }}</span><span class="chip blue" v-else-if="!n.read_at">未读</span>
+        <b class="ra-nt-t">{{ n.title }}</b><span class="tiny muted nowrap">{{ fmtDT(n.created_at) }}</span></div>
+      <div class="small pre ra-nt-b">{{ n.body }}</div>
+      <div class="ra-nt-a" v-if="noticeAction(n, role)"><a class="small zb-link" v-if="noticeAction(n, role).route === 'alert'" @click.stop="open(n)">{{ noticeAction(n, role).label }} <ic n="chevron"></ic></a>
+        <button :class="['btn', 'sm', n.state ? '' : 'primary']" v-else @click.stop="open(n)">{{ noticeAction(n, role).label }}</button></div></div></section>
+    <div class="row mt" v-if="more"><button class="btn ra-more" :disabled="busy" @click="loadMore">{{ busy ? '加载中' : '更早的消息' }}</button></div>
     <empty-state v-if="loaded && !items.length" reason="没有消息。预警、派单和催办的通知会出现在这里。" :action="{label: '回到首页', fn: toHome}"></empty-state></load-state></div>`,
   data: () => ({ items: [], loaded: false, err: null, more: false, busy: false }),
   mounted() { this.load(); },
-  computed: { role: () => roleOf() },
+  computed: {
+    role: () => roleOf(),
+    unreadN() { return this.items.filter((n) => !n.read_at).length; },
+    // 按日期分组（服务器日期为准：今天 / 昨天 / 月-日 周几），组内保持接口顺序（新的在前）
+    groups() {
+      const td = today(), yd = noticeDayShift(td, -1), out = [], by = {};
+      for (const n of this.items) {
+        const d = String(n.created_at || "").slice(0, 10);
+        if (!by[d]) { by[d] = { day: d, label: d === td ? "今天" : d === yd ? "昨天" : noticeDayLabel(d), items: [] }; out.push(by[d]); }
+        by[d].items.push(n);
+      }
+      return out;
+    },
+  },
   methods: {
     go, fmtDT, noticeAction, runAction, toHome() { go(homeOf()); },
     async load() {
