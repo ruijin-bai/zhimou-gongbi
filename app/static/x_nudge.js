@@ -49,47 +49,59 @@ EXT.feed(["work", "eng", "sdash"], nudgeFeedItems);
 
 /// ---------------------------------------------------------------------------- 催办记录
 // 10-10 改版：升级链一张卡（手机竖排）→ 最近记录小结（只数下面这批记录）→ 本次运行结果 → 升级记录（手机按卡片行显示）
+// 10-10 一屏化：说明收进页头问号；升级链压成一行（手机两列网格）；升级记录电脑端面板内滚动，手机只列前 5 条、其余“查看全部”进抽屉。
+const ChaseLog = {
+  props: { rows: Array },
+  emits: ["open"],
+  methods: { fmtDT },
+  template: `<table class="t ra-rt cd-log"><thead><tr><th>时间</th><th>阶段</th><th>提醒了谁</th><th>事项</th><th>当时状态</th><th></th></tr></thead><tbody>
+      <tr v-for="r in rows" :key="r.id" :class="{muted: r.status === 'skipped'}">
+        <td class="nowrap tiny ra-rt-t">{{ fmtDT(r.at) }}</td>
+        <td class="nowrap ra-rt-tag"><span :class="['chip', r.stage >= 3 ? 'orange' : 'blue']">{{ r.stage_name }}</span></td>
+        <td class="small" data-l="提醒">{{ r.status === 'skipped' ? '无可提醒人员，已顺延' : r.to }}<span class="tiny muted" v-if="r.to_role"> {{ r.to_role }}</span></td>
+        <td class="small ra-rt-h"><a v-if="r.link && r.link.startsWith('finding')" @click="$emit('open', r.link)">{{ r.subject }}</a><template v-else>{{ r.subject }}</template>
+          <span class="tiny muted"> {{ r.area_name }}<template v-if="r.owner"> · 责任人 {{ r.owner }}</template></span></td>
+        <td class="tiny" data-l="当时状态">{{ r.status_text }}</td>
+        <td class="tiny nowrap ra-rt-tag"><span class="chip green" v-if="r.handled">已处理</span><span class="muted" v-else-if="r.via">{{ r.via === 'ai' ? 'AI 话术' : '模板话术' }}</span></td></tr></tbody></table>`,
+};
+const CHASE_MLIMIT = 5;   // 手机首屏只列的升级记录条数
 const ChaseDesk = {
+  components: { ChaseLog },
   template: `<div v-if="rules" class="ra-chase">
-  <page-head page="chase"><template #meta>每 30 分钟自动检查一次，不改变业务状态，不提醒公司领导与系统管理员；规则由系统管理员在“项目与规则”里设置。<span v-if="sched && !sched.on">{{ sched.note }}</span></template>
+  <page-head page="chase"><template #meta>每 30 分钟自动检查 · 规则由系统管理员设置<span class="chip orange cd-off" v-if="sched && !sched.on">后台未开启</span><help-tip caption="说明">每 30 分钟自动检查一次，不改变业务状态，不提醒公司领导与系统管理员；规则由系统管理员在“项目与规则”里设置。<template v-if="sched && !sched.on">{{ sched.note }}</template></help-tip></template>
     <template #actions><button class="btn" :disabled="busy" @click="run(true)">预览</button><button class="btn primary" :disabled="busy" @click="run(false)">{{ busy ? '运行中' : '立即运行' }}</button></template></page-head>
 
-  <section class="zb-card cd-chain"><div class="zb-ch"><ic n="layers"></ic><h2>升级链</h2><span class="grow"></span><span class="zb-src">{{ form.enabled === false ? '自动催办未启用' : '按规则逐级提醒，处理后自动停止' }}</span></div>
-    <div class="zb-body"><ol class="cd-flow">
-      <li><b>① 责任人本人</b></li><li class="cd-gap">+{{ form.gap_hours[0] }}小时未处理</li>
+  <section class="zb-card cd-chain"><div class="zb-ch"><ic n="layers"></ic><h2>升级链</h2><help-tip caption="升级规则">进度类催办不发给分包安全员，本人之后直接升级到工程主管；中低风险隐患最多升级到安全主管，只有高风险隐患升级到项目经理。某一级无对应人员时，自动顺延至下一级。港湾主管：安全类为安全主管，其他为工程主管。<template v-if="'logs' in form.sources">日志/周确认缺报只升级到工程主管，不升级到项目经理（项目经理只关注进度、质量、安全）。</template></help-tip><span class="grow"></span><span class="zb-src">{{ form.enabled === false ? '自动催办未启用' : '处理后自动停止' }}</span></div>
+    <ol class="cd-flow">
+      <li><b>① 责任人本人</b></li><li class="cd-gap">+{{ form.gap_hours[0] }}小时</li>
       <li><b>② 所属单位安全员</b></li><li class="cd-gap">+{{ form.gap_hours[1] }}小时</li>
-      <li><b>③ 港湾主管</b><small>安全：安全主管；其他：工程主管</small></li><li class="cd-gap">+{{ form.gap_hours[2] }}小时</li>
-      <li class="cd-top"><b>④ 项目经理</b><small>隐患只升级高风险的</small></li></ol>
-    <div class="tiny muted mt"><help-tip caption="升级规则">进度类催办不发给分包安全员，本人之后直接升级到工程主管；中低风险隐患最多升级到安全主管，只有高风险隐患升级到项目经理。某一级无对应人员时，自动顺延至下一级。<template v-if="'logs' in form.sources">日志/周确认缺报只升级到工程主管，不升级到项目经理（项目经理只关注进度、质量、安全）。</template></help-tip></div></div></section>
+      <li><b>③ 港湾主管</b></li><li class="cd-gap">+{{ form.gap_hours[2] }}小时</li>
+      <li class="cd-top"><b>④ 项目经理</b><small>只升级高风险隐患</small></li></ol></section>
 
-  <section class="zb-card" v-if="rep"><div class="zb-ch"><ic n="send"></ic><h2>{{ rep.dry ? '预览结果（未发送）' : '本次运行' }}</h2><span class="grow"></span><span class="tiny muted">{{ fmtDT(rep.at) }}</span></div>
+  <section class="zb-card" v-if="rep"><div class="zb-ch"><ic n="send"></ic><h2>{{ rep.dry ? '预览结果（未发送）' : '本次运行' }}</h2><span class="grow"></span><span class="tiny muted">{{ fmtDT(rep.at) }}</span><button class="zb-link" @click="rep = null">收起</button></div>
     <div class="zb-body"><div class="small">{{ rep.summary }}</div>
+    <div class="cd-rep" v-fit="120">
     <div class="cd-sent" v-for="(s, i) in rep.sent" :key="i"><span class="chip blue">{{ s.stage_name }}</span> <b>{{ s.to.name }}</b><span class="muted tiny">（{{ s.to.role_name }}）</span>
       <span class="tiny"> · {{ s.items.map((x) => x.subject).slice(0, 3).join('；') }}<template v-if="s.items.length > 3"> 等 {{ s.items.length }} 件</template></span></div>
     <div class="cd-sent" v-for="(s, i) in rep.deferred" :key="'d' + i"><span class="chip orange">延后</span> <b>{{ s.to.name }}</b> <span class="tiny muted">{{ s.why }} · {{ s.items.length }} 件</span></div>
     <details class="mt" v-if="rep.skipped.length"><summary class="small">未发送原因（{{ rep.skipped.length }} 件）</summary>
-      <div class="tiny cd-why" v-for="(s, i) in rep.skipped" :key="'s' + i"><b>{{ s.subject }}</b> <span class="muted">— {{ s.reason }}</span></div></details></div>
+      <div class="tiny cd-why" v-for="(s, i) in rep.skipped" :key="'s' + i"><b>{{ s.subject }}</b> <span class="muted">— {{ s.reason }}</span></div></details></div></div>
   </section>
 
   <section class="zb-card"><div class="zb-ch"><ic n="clock"></ic><h2>最近升级记录</h2><span class="zb-n">{{ log.length }}</span><span class="grow"></span><button class="zb-link" @click="load"><ic n="refresh"></ic>刷新</button></div>
     <div class="zb-body"><div class="cd-sum" v-if="log.length"><span>以下 {{ log.length }} 条中：</span><span>已处理 <b>{{ tally.handled }}</b></span><span>升级到港湾主管及以上 <b>{{ tally.up }}</b></span><span>无可提醒人员已顺延 <b>{{ tally.skipped }}</b></span></div>
-    <table class="t ra-rt cd-log" v-if="log.length"><thead><tr><th>时间</th><th>阶段</th><th>提醒了谁</th><th>事项</th><th>当时状态</th><th></th></tr></thead><tbody>
-      <tr v-for="r in log" :key="r.id" :class="{muted: r.status === 'skipped'}">
-        <td class="nowrap tiny ra-rt-t">{{ fmtDT(r.at) }}</td>
-        <td class="nowrap ra-rt-tag"><span :class="['chip', r.stage >= 3 ? 'orange' : 'blue']">{{ r.stage_name }}</span></td>
-        <td class="small" data-l="提醒">{{ r.status === 'skipped' ? '无可提醒人员，已顺延' : r.to }}<span class="tiny muted" v-if="r.to_role"> {{ r.to_role }}</span></td>
-        <td class="small ra-rt-h"><a v-if="r.link && r.link.startsWith('finding')" @click="open(r.link)">{{ r.subject }}</a><template v-else>{{ r.subject }}</template>
-          <span class="tiny muted"> {{ r.area_name }}<template v-if="r.owner"> · 责任人 {{ r.owner }}</template></span></td>
-        <td class="tiny" data-l="当时状态">{{ r.status_text }}</td>
-        <td class="tiny nowrap ra-rt-tag"><span class="chip green" v-if="r.handled">已处理</span><span class="muted" v-else-if="r.via">{{ r.via === 'ai' ? 'AI 话术' : '模板话术' }}</span></td></tr></tbody></table>
-    <div class="zb-empty" v-else>暂无升级记录</div></div></section>
+    <div class="cd-tw" v-if="log.length" v-fit="200"><chase-log :rows="narrow ? log.slice(0, CHASE_MLIMIT) : log" @open="open"></chase-log></div>
+    <button class="zb-link zb-more-all" v-if="narrow && log.length > CHASE_MLIMIT" @click="all = true">查看全部 {{ log.length }} 条<ic n="chevron"></ic></button>
+    <zb-drawer v-if="all" :title="'最近升级记录 · ' + log.length + ' 条'" wide @close="all = false"><chase-log :rows="log" @open="all = false; open($event)"></chase-log></zb-drawer>
+    <div class="zb-empty" v-if="!log.length">暂无升级记录</div></div></section>
   </div><load-state v-else :loading="!err" :error="err" @retry="load"></load-state>`,
-  data: () => ({ rules: null, form: null, sched: null, log: [], rep: null, busy: false, err: null }),
+  data: () => ({ rules: null, form: null, sched: null, log: [], rep: null, busy: false, err: null, all: false, narrow: window.innerWidth < 861, CHASE_MLIMIT }),
   computed: {
     // 只数本页列出的这批记录，不代表全部历史
     tally() { const l = this.log; return { handled: l.filter((r) => r.handled).length, up: l.filter((r) => r.stage >= 3 && r.status !== "skipped").length, skipped: l.filter((r) => r.status === "skipped").length }; },
   },
-  mounted() { this.load(); },
+  mounted() { this.load(); this.onR = () => { this.narrow = window.innerWidth < 861; }; window.addEventListener("resize", this.onR); },
+  unmounted() { window.removeEventListener("resize", this.onR); },
   methods: {
     fmtDT,
     async load() {
