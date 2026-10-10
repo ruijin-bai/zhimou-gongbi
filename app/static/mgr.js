@@ -602,14 +602,14 @@ const AgentsCenter = {
 
 /// AI 产出被人采纳情况（应用成效页下半部分）：只用系统已有记录；样本不足 / 无记录如实标注。采纳、驳回是人员处置计数，不是准确率
 const AdoptionTable = {
-  template: `<section class="zb-card ra-sec" v-if="a"><div class="zb-ch"><ic n="check-circle"></ic><h2>AI 产出被人采纳情况</h2><span class="zb-n">{{ a.agents.length }}</span><help-tip>只数系统里已有的记录：AI 调用取自调用留痕，采纳/驳回取自人的实际处置（人员反馈计数，括号内为 采纳数/已处置数）；样本不足 {{ a.min_samples }} 显示“—（样本不足）”，没有记录显示“—”。采纳率不是准确率。</help-tip><span class="grow"></span><span class="tiny muted ra-idle-l" v-if="a.idle.length" :title="'还没有记录的智能体：' + a.idle.join('、')">另 {{ a.idle.length }} 个智能体还没有记录</span><span class="zb-src">人员处置计数</span>
+  template: `<section class="zb-card ra-sec" v-if="a"><div class="zb-ch"><ic n="check-circle"></ic><h2>AI 产出被人采纳情况</h2><span class="zb-n">{{ a.agents.length }}</span><help-tip>只数系统里已有的记录：AI 调用取自调用留痕，采纳/驳回取自人的实际处置（人员反馈计数，括号内为 采纳数/已处置数）；样本不足 {{ a.min_samples }} 显示“—（样本不足）”，没有记录显示“—”。采纳率不是准确率。</help-tip><span class="grow"></span><span class="tiny muted ra-idle-l" v-if="a.idle.length" :title="'还没有记录的智能体：' + a.idle.join('、')">另 {{ a.idle.length }} 个智能体还没有记录</span><span class="chip orange ra-mock" v-if="a.has_mock" title="含离线模拟模型的产出，仅供开发测试，不计入应用成效">含离线模拟 · 不计入成效</span><span class="zb-src">人员处置计数</span>
     <details class="defs ra-defs"><summary class="small zb-link">口径说明</summary><div class="ra-defs-pop"><div v-for="(v, k) in a.definitions" :key="k">{{ k }}：{{ v }}</div></div></details></div>
     <div class="zb-body">
-    <div class="ra-sim" v-if="(a.simulation && !sim) || a.has_mock"><ic n="info"></ic><span><template v-if="a.simulation && !sim">仿真数据，不计入应用成效，不能作为试点或成效数据对外表述。</template><template v-if="a.has_mock">含离线模拟模型的产出，仅供开发测试，不计入应用成效。</template></span></div>
+    <div class="ra-sim" v-if="a.simulation && !sim"><ic n="info"></ic><span>仿真数据，不计入应用成效，不能作为试点或成效数据对外表述。</span></div>
     <empty-state compact class="mt" v-if="!a.agents.length" reason="还没有 AI 调用或人工处置记录。AI 产出被人确认或驳回后，会在这里按智能体统计。"></empty-state>
-    <div class="ra-tw" v-else v-fit="120"><table class="t ra-rt ra-adp"><thead><tr><th>智能体</th><th class="right">调用</th><th class="right">成功率</th><th class="right">降级/修复/补跑</th>
-      <th class="right">采纳</th><th class="right">驳回</th><th class="right">修改率</th><th>驳回原因（人填写）</th></tr></thead>
-    <tbody><template v-for="r in rows" :key="r.key"><tr>
+    <zb-paged v-else :items="a.agents" :size="10" :m-size="2" :fit="100" tag="table" cls="t ra-rt ra-adp" unit="个智能体"><template #head><thead><tr><th>智能体</th><th class="right">调用</th><th class="right">成功率</th><th class="right">降级/修复/补跑</th>
+      <th class="right">采纳</th><th class="right">驳回</th><th class="right">修改率</th><th>驳回原因（人填写）</th></tr></thead></template>
+    <template #default="{ item: r }"><tr>
       <td class="ra-rt-h"><b>{{ r.name }}</b><span class="chip orange" v-if="r.mock" style="margin-left:6px">含模拟 {{ r.mock }}</span></td>
       <td class="right" data-l="调用">{{ r.calls || '—' }}</td>
       <td class="right" data-l="成功率">{{ cell(r.success) }}</td>
@@ -620,18 +620,10 @@ const AdoptionTable = {
       <td class="small" data-l="驳回原因"><span v-if="!r.reasons.length" class="muted">—</span><span class="reason" v-for="x in r.reasons" :key="x.text">{{ x.text }} ×{{ x.n }}</span></td></tr>
       <tr class="ra-rt-sub" v-if="r.sources.length || r.confirm_only.length"><td colspan="8" class="tiny muted">
         <span v-for="s in r.sources" :key="s.label" style="margin-right:14px">{{ s.label }}：{{ s.adopted }} / {{ s.rejected }}</span>
-        <span v-for="s in r.confirm_only" :key="s.label" style="margin-right:14px">{{ s.label }}：{{ s.done }} / {{ s.offered }}</span></td></tr></template></tbody></table></div>
-    <button class="zb-link zb-more-all" v-if="rows.length < a.agents.length" @click="all = true">查看全部 {{ a.agents.length }} 个智能体<ic n="chevron"></ic></button>
-    <zb-drawer v-if="all" :title="'AI 产出被人采纳情况 · ' + a.agents.length" @close="all = false"><table class="t ra-rt"><tbody><template v-for="r in a.agents" :key="r.key"><tr>
-      <td class="ra-rt-h"><b>{{ r.name }}</b><span class="chip orange" v-if="r.mock" style="margin-left:6px">含模拟 {{ r.mock }}</span></td>
-      <td data-l="调用">{{ r.calls || '—' }}</td><td data-l="成功率">{{ cell(r.success) }}</td><td data-l="降级/修复/补跑">{{ r.calls ? (r.degraded + ' / ' + r.repaired + ' / ' + r.regen) : '—' }}</td>
-      <td data-l="采纳">{{ cell(r.adoption) }}</td><td data-l="驳回">{{ cell(r.rejection) }}</td>
-      <td data-l="修改率">{{ !r.edit_ratio ? '—' : r.edit_ratio.median === null ? '—（样本不足，n=' + r.edit_ratio.n + '）' : pct(r.edit_ratio.median) + '（n=' + r.edit_ratio.n + '）' }}</td>
-      <td class="small" data-l="驳回原因"><span v-if="!r.reasons.length" class="muted">—</span><span class="reason" v-for="x in r.reasons" :key="x.text">{{ x.text }} ×{{ x.n }}</span></td></tr>
-      <tr class="ra-rt-sub" v-if="r.sources.length || r.confirm_only.length"><td colspan="8" class="tiny muted"><span v-for="s in r.sources" :key="s.label" style="margin-right:14px">{{ s.label }}：{{ s.adopted }} / {{ s.rejected }}</span><span v-for="s in r.confirm_only" :key="s.label" style="margin-right:14px">{{ s.label }}：{{ s.done }} / {{ s.offered }}</span></td></tr></template></tbody></table></zb-drawer>
+        <span v-for="s in r.confirm_only" :key="s.label" style="margin-right:14px">{{ s.label }}：{{ s.done }} / {{ s.offered }}</span></td></tr></template></zb-paged>
     </div></section>`,
-  data: () => ({ a: null, all: false, narrow: window.innerWidth < 861 }),
-  computed: { rows() { return this.narrow ? this.a.agents.slice(0, 2) : this.a.agents; }, sim: () => isSim() },   // sim：页面上方已有仿真提示时不再重复   // 手机只列前 2 个智能体，其余进抽屉
+  data: () => ({ a: null }),
+  computed: { sim: () => isSim() },   // sim：页面上方已有仿真提示时不再重复   // 手机只列前 2 个智能体，其余进抽屉
   async mounted() { try { this.a = (await GET("/api/metrics")).ai_adoption; } catch (e) { /* 成效页主体已提示 */ } },
   methods: {
     pct,

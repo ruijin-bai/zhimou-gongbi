@@ -984,16 +984,16 @@ const Metrics = {
     <button class="zb-link" @click="side = 'ai'">大模型调用 {{ m.ai_runs.length }} 类<ic n="chevron"></ic></button><button class="zb-link" @click="side = 'base'">人工对照基线 {{ m.baselines.length }} 条<ic n="chevron"></ic></button>
     <details class="defs"><summary class="small zb-link">口径说明</summary><div class="ra-defs-pop"><div v-for="(v, k) in m.definitions" :key="k">{{ k }}：{{ v }}</div></div></details></div></div></section>
   <zb-drawer v-if="side === 'ai'" :title="'大模型调用 · ' + m.ai_runs.length + ' 类'" wide @close="side = ''"><template #head><span class="zb-src">调用留痕</span></template>
-    <table class="t ra-rt"><thead><tr><th>用途</th><th v-if="multiProvider">模型来源</th><th class="right">次数</th><th class="right">成功</th><th class="right">平均耗时</th></tr></thead>
-    <tbody><tr v-for="r in m.ai_runs" :key="r.kind + r.provider"><td class="ra-rt-h"><span :title="r.label ? null : '内部调用类型，尚无中文名'">{{ r.label || r.kind }}</span></td><td v-if="multiProvider" data-l="来源">{{ r.provider === 'jiaorong' ? '交融' : '模拟' }}</td><td class="right" data-l="次数">{{ r.n }}</td><td class="right" data-l="成功">{{ r.ok }}</td><td class="right" data-l="平均耗时">{{ r.avg_latency_s }} 秒</td></tr>
-      <tr v-if="!m.ai_runs.length"><td colspan="5"><div class="zb-empty">还没有大模型调用记录。</div></td></tr></tbody></table>
+    <zb-paged :items="m.ai_runs" :size="12" :m-size="6" :fit="false" tag="table" cls="t ra-rt" unit="类"><template #head><thead><tr><th>用途</th><th v-if="multiProvider">模型来源</th><th class="right">次数</th><th class="right">成功</th><th class="right">平均耗时</th></tr></thead></template>
+    <template #default="{ item: r }"><tr><td class="ra-rt-h"><span :title="r.label ? null : '内部调用类型，尚无中文名'">{{ r.label || r.kind }}</span></td><td v-if="multiProvider" data-l="来源">{{ r.provider === 'jiaorong' ? '交融' : '模拟' }}</td><td class="right" data-l="次数">{{ r.n }}</td><td class="right" data-l="成功">{{ r.ok }}</td><td class="right" data-l="平均耗时">{{ r.avg_latency_s }} 秒</td></tr></template>
+      <template #empty><div class="zb-empty">还没有大模型调用记录。</div></template></zb-paged>
     <div class="small mt"><template v-if="!multiProvider && m.ai_runs.length">模型来源均为{{ m.ai_runs[0].provider === 'jiaorong' ? '交融' : '离线模拟模型' }} · </template>活跃用户 {{ m.usage.active_users }} 人 · 现场照片 {{ m.usage.photos }} 张</div></zb-drawer>
   <zb-drawer v-if="side === 'base'" :title="'人工对照基线 · ' + m.baselines.length + ' 条'" wide @close="side = ''"><template #head><span class="zb-src">人工填报</span></template>
     <div class="tiny muted">记录同岗位不使用系统时的实际用时，与系统数据对比。<template v-if="!canBase">由系统管理员录入。</template></div>
       <div class="ra-form mt" v-if="canBase"><select class="in" v-model="b.kind"><option value="report_week">手工编周报</option><option value="report_month">手工编月报</option><option value="log_collect">收集汇总日志</option><option value="p6_update">手工更新P6进度</option></select>
         <input class="in ra-num" type="number" v-model.number="b.minutes" placeholder="分钟"><input class="in ra-who" v-model="b.who" placeholder="填报人">
         <input class="in grow" v-model="b.note" placeholder="说明"><button class="btn" @click="addBase">记录</button></div>
-      <table class="t ra-rt mt" v-if="m.baselines.length"><tbody><tr v-for="(x, i) in m.baselines" :key="i"><td class="ra-rt-h">{{ kinds[x.kind.replace('baseline.', '')] }}</td><td data-l="用时">{{ x.minutes }} 分钟</td><td class="small" data-l="填报">{{ x.who }} {{ x.note }}</td><td class="tiny muted" data-l="时间">{{ fmtDT(x.at) }}</td></tr></tbody></table>
+      <zb-paged class="mt" v-if="m.baselines.length" :items="m.baselines" :size="12" :m-size="6" :fit="false" tag="table" cls="t ra-rt"><template #default="{ item: x }"><tr><td class="ra-rt-h">{{ kinds[x.kind.replace('baseline.', '')] }}</td><td data-l="用时">{{ x.minutes }} 分钟</td><td class="small" data-l="填报">{{ x.who }} {{ x.note }}</td><td class="tiny muted" data-l="时间">{{ fmtDT(x.at) }}</td></tr></template></zb-paged>
       <div class="zb-empty" v-else>还没有人工对照记录，节省比例不计算。</div></zb-drawer></div>
   <load-state v-else :loading="!err" :error="err" @retry="load"></load-state>`,
   data: () => ({ m: null, err: null, side: "", b: { kind: "report_week", minutes: null, who: "", note: "" },
@@ -1099,52 +1099,46 @@ function noticeAction(n, role) {
 
 // 消息页（S-5、F-07）：按时间倒序、可翻更早的；整张卡可点，点开即已读；所链事项已处理的标“已处理”、预警已解除的标“已解除”（灰标，后端已计为已读）
 const NOTICE_PAGE = 100;
+const NOTICE_PS = 10;   // 电脑每页条数
 const NOTICE_MPS = 5;   // 手机每页条数
 const NOTICE_WD = "日一二三四五六";
 const noticeDayShift = (d, k) => { const t = new Date(d + "T00:00:00Z"); if (isNaN(t)) return ""; t.setUTCDate(t.getUTCDate() + k); return t.toISOString().slice(0, 10); };
 const noticeDayLabel = (d) => { const t = new Date(d + "T00:00:00Z"); return isNaN(t) ? (d || "日期不明") : d.slice(5) + " 周" + NOTICE_WD[t.getUTCDay()]; };
 const Notices = {
-  // 10-10 一屏化：消息列表放进一个面板，电脑端面板内滚动（v-fit，日期标题吸顶），手机按页翻（每页 NOTICE_MPS 条）；
-  // 正文最多 2 行，超出点“全文”在抽屉里看，整张卡点开即已读并跳到消息链接。
+  // 10-10 一屏化：消息是按日分组的记录流，放进一个面板用 zb-paged 内部分页（电脑每页 NOTICE_PS 条、手机 NOTICE_MPS 条），
+  // 每页开头和换日处出日期标题（标题跟随当前页内容）；“更早的消息”向服务器取数后并入同一分页器，页面高度不变。
+  // 正文最多 2 行，超出点“全文”在抽屉里看；整张卡点开即已读并跳到消息链接。
   template: `<div class="ra-nts"><page-head page="notices"><template #meta>{{ loaded ? (unreadN ? '未读 ' + unreadN + ' 条 · ' : '') + '按日期分组，新消息在前' : '' }}</template><template #actions><button class="btn sm" @click="readAll">全部已读</button></template></page-head>
     <load-state :loading="!loaded && !err" :error="err" @retry="load">
-    <section class="zb-card ra-nt-box" v-if="items.length"><div class="ra-nt-list" v-fit="240">
-    <section class="ra-nt-day" v-for="g in groups" :key="g.day"><h3 class="ra-nt-dh"><span>{{ g.label }}</span><small>{{ g.items.length }} 条</small></h3>
-    <div :class="['ra-nt', {read: !!n.read_at, act: !!(noticeAction(n, role) || !n.read_at)}]" v-for="n in g.items" :key="n.id" @click="open(n)">
+    <section class="zb-card ra-nt-box" v-if="items.length"><zb-paged :items="items" :size="NOTICE_PS" :m-size="NOTICE_MPS" :fit="240" cls="ra-nt-list"><template #default="{ item: n, i }">
+    <h3 class="ra-nt-dh" v-if="dayHead(i)"><span>{{ dayLabel(n) }}</span><small>{{ dayN[dayOf(n)] }} 条</small></h3>
+    <div :class="['ra-nt', {read: !!n.read_at, act: !!(noticeAction(n, role) || !n.read_at)}]" @click="open(n)">
       <div class="ra-nt-h"><span class="chip" v-if="n.state_text">{{ n.state_text }}</span><span class="chip blue" v-else-if="!n.read_at">未读</span>
         <b class="ra-nt-t">{{ n.title }}</b><span class="tiny muted nowrap">{{ fmtDT(n.created_at) }}</span></div>
       <zb-clamp class="small ra-nt-b" :text="n.body" :lines="2" pre :title="n.title"></zb-clamp>
       <div class="ra-nt-a" v-if="noticeAction(n, role)"><a class="small zb-link" v-if="noticeAction(n, role).route === 'alert'" @click.stop="open(n)">{{ noticeAction(n, role).label }} <ic n="chevron"></ic></a>
-        <button :class="['btn', 'sm', n.state ? '' : 'primary']" v-else @click.stop="open(n)">{{ noticeAction(n, role).label }}</button></div></div></section>
-    <div class="ra-nt-more" v-if="more && (!narrow || page === pages - 1)"><button class="btn ra-more" :disabled="busy" @click="loadMore">{{ busy ? '加载中' : '更早的消息' }}</button></div></div>
-    <div class="ra-nt-pg" v-if="narrow && pages > 1"><button class="btn" :disabled="page === 0" @click="turn(-1)">上一页</button><span class="small muted">第 {{ page + 1 }} / {{ pages }} 页 · 共 {{ items.length }} 条</span><button class="btn" :disabled="page >= pages - 1" @click="turn(1)">下一页</button></div></section>
+        <button :class="['btn', 'sm', n.state ? '' : 'primary']" v-else @click.stop="open(n)">{{ noticeAction(n, role).label }}</button></div></div></template></zb-paged>
+    <div class="ra-nt-more" v-if="more"><span class="tiny muted">已取最近 {{ items.length }} 条</span><button class="zb-link ra-more" :disabled="busy" @click="loadMore">{{ busy ? '加载中' : '更早的消息' }}<ic n="chevron"></ic></button></div></section>
     <empty-state v-if="loaded && !items.length" reason="没有消息。预警、派单和催办的通知会出现在这里。" :action="{label: '回到首页', fn: toHome}"></empty-state></load-state></div>`,
-  data: () => ({ items: [], loaded: false, err: null, more: false, busy: false, page: 0, narrow: window.innerWidth < 861 }),
+  data: () => ({ items: [], loaded: false, err: null, more: false, busy: false, narrow: window.innerWidth < 861, NOTICE_PS, NOTICE_MPS }),
   mounted() { this.load(); this.onR = () => { this.narrow = window.innerWidth < 861; }; window.addEventListener("resize", this.onR); },
   unmounted() { window.removeEventListener("resize", this.onR); },
   computed: {
     role: () => roleOf(),
-    pages() { return Math.max(1, Math.ceil(this.items.length / NOTICE_MPS)); },
-    // 手机只排当前页；电脑排已取到的全部（面板内滚动）
-    shown() { return this.narrow ? this.items.slice(this.page * NOTICE_MPS, (this.page + 1) * NOTICE_MPS) : this.items; },
     unreadN() { return this.items.filter((n) => !n.read_at).length; },
-    // 按日期分组（服务器日期为准：今天 / 昨天 / 月-日 周几），组内保持接口顺序（新的在前）
-    groups() {
-      const td = today(), yd = noticeDayShift(td, -1), out = [], by = {};
-      for (const n of this.shown) {
-        const d = String(n.created_at || "").slice(0, 10);
-        if (!by[d]) { by[d] = { day: d, label: d === td ? "今天" : d === yd ? "昨天" : noticeDayLabel(d), items: [] }; out.push(by[d]); }
-        by[d].items.push(n);
-      }
-      return out;
-    },
+    // 每天的条数（按已取到的消息算）
+    dayN() { const m = {}; for (const n of this.items) { const d = this.dayOf(n); m[d] = (m[d] || 0) + 1; } return m; },
   },
   methods: {
     go, fmtDT, noticeAction, runAction, toHome() { go(homeOf()); },
-    turn(k) { this.page = Math.min(this.pages - 1, Math.max(0, this.page + k)); window.scrollTo(0, 0); },
+    dayOf(n) { return String((n && n.created_at) || "").slice(0, 10); },
+    // 日期标题：服务器日期为准（今天 / 昨天 / 月-日 周几）
+    dayLabel(n) { const d = this.dayOf(n), td = today(); return d === td ? "今天" : d === noticeDayShift(td, -1) ? "昨天" : noticeDayLabel(d); },
+    // 每页第一条和换日处出标题
+    dayHead(i) { const k = this.narrow ? NOTICE_MPS : NOTICE_PS; return i % k === 0 || this.dayOf(this.items[i - 1]) !== this.dayOf(this.items[i]); },
     async load() {
       this.err = null;
-      try { const r = await GET(`/api/notifications?limit=${NOTICE_PAGE}`); this.items = r; this.page = 0; this.more = r.length >= NOTICE_PAGE; this.settle(r); }
+      try { const r = await GET(`/api/notifications?limit=${NOTICE_PAGE}`); this.items = r; this.more = r.length >= NOTICE_PAGE; this.settle(r); }
       catch (e) { this.err = e; } finally { this.loaded = true; }
     },
     async loadMore() {
@@ -1152,9 +1146,8 @@ const Notices = {
       try {
         const r = await GET(`/api/notifications?limit=${NOTICE_PAGE}&offset=${this.items.length}`);
         const have = new Set(this.items.map((x) => x.id));
-        const add = r.filter((x) => !have.has(x.id));
-        this.items = this.items.concat(add); this.more = r.length >= NOTICE_PAGE; this.settle(r);
-        if (this.narrow && add.length) this.page = Math.min(this.pages - 1, this.page + 1);   // 手机：翻到新取到的第一页
+        this.items.push(...r.filter((x) => !have.has(x.id)));   // 原地追加：分页器停在当前页，新取的排在后面几页
+        this.more = r.length >= NOTICE_PAGE; this.settle(r);
       } catch (e) { toast(errText(e), true); } finally { this.busy = false; }
     },
     // 读取时被计为已读（所链事项已处理/预警已解除）的条数，从红点里减掉

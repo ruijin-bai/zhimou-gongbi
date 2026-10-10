@@ -76,9 +76,7 @@
   .xt-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .xt-rep, .xt-num, .xt-date, .xt-age { width: calc(50% - 4px); }
 }
-/* 一屏化（10-10）：各页签列表在面板内滚动（电脑端），手机“最近已确认”先列 2 张 */
-.xt-list { margin-bottom: 12px; }
-.xt-list > .xt-card:last-child { margin-bottom: 0; }
-.xt-list.zb-fitted { padding-right: 4px; }
-.xt-rlist { min-width: 0; }
-@media (max-width: 640px) { .xt .zb-more-all { min-height: 44px; } }
+/* 一屏化（10-10）：各页签列表用 zb-paged 内部分页（电脑端当前页在面板内滚动） */
+.xt-list > .xt-card:last-child, .xt-list > :last-child .xt-card { margin-bottom: 0; }
+.xt .zb-paged { margin-bottom: 12px; }
+.xt-card .zb-paged { margin-bottom: 0; }

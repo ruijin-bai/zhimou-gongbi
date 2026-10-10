@@ -363,17 +363,16 @@
 
       <div v-show="tab === 'pending'" class="mt">
         <list-digest v-if="drafts.length > 1" kind="tickets" title="票据小结" :lead="dg.lead" key-title="建议先核对" key-hint="识别存疑、疑似重复或识别失败" :keys="dg.keys" :groups="dg.groups"></list-digest>
-        <div class="xt-list" v-fit="240" v-if="drafts.length > 2"><xt-draft v-for="t in drafts" :key="t.id" :t="t" :now="now" @changed="reload"></xt-draft></div>
-        <xt-draft v-else v-for="t in drafts" :key="t.id" :t="t" :now="now" @changed="reload"></xt-draft>
+        <zb-paged v-if="drafts.length" :items="drafts" :size="3" :m-size="1" :fit="false" unit="张" cls="xt-list"><template #default="{ item: t }"><xt-draft :t="t" :now="now" @changed="reload"></xt-draft></template></zb-paged>
         <section class="zb-card xt-card" v-if="!drafts.length && !loading"><div class="zb-empty">暂无待确认票据{{ canWrite ? '，拍小票后在这里核对' : '' }}</div></section>
         <section class="zb-card xt-card" v-if="recent.length"><div class="zb-ch"><ic n="check-circle"></ic><h2>最近已确认</h2><span class="zb-n">{{ recent.length }}</span><span class="grow"></span><span class="zb-src">仅已确认票据计入累计</span></div>
-          <div class="xt-rlist" v-fit="140"><zb-more :items="recent" :limit="1000" :m-limit="2" title="最近已确认" unit="张"><template #default="{ item: t }"><div class="xt-recent">
+          <zb-paged :items="recent" :size="8" :m-size="2" :fit="140" unit="张" cls="xt-rlist"><template #default="{ item: t }"><div class="xt-recent">
             <ev-photo :src="t.media.length ? t.media[0].thumb : ''" :full="t.media.length ? t.media[0].url : ''" size="s"></ev-photo>
             <div class="grow xt-rb"><div class="row wrap"><span class="chip green">已确认</span><b>{{ t.kind_name }}</b><span class="small">{{ summary(t) }}</span></div>
               <div class="tiny muted">{{ t.uploader }} · {{ fmtDT(t.confirmed_at) }}<template v-if="t.pour"> · 归入 {{ t.pour.label }}</template></div>
               <span class="chip orange" v-if="!t.pour && t.doc_kind === 'concrete_ticket'">未归浇筑单元</span></div>
             <div class="xt-ra"><button class="btn sm" v-if="t.doc_kind === 'concrete_ticket' && !t.pour && canWrite" @click="assign(t)">归入单元</button>
-              <button class="btn ghost sm" v-if="t.can_void" @click="voidConfirmed(t)">作废</button></div></div></template></zb-more></div></section>
+              <button class="btn ghost sm" v-if="t.can_void" @click="voidConfirmed(t)">作废</button></div></div></template></zb-paged></section>
       </div>
 
       <div v-show="tab === 'pours'" class="mt">
@@ -385,24 +384,24 @@
           <label class="xt-f"><span class="xt-fl">理论方量 m³（选填）</span><input class="in" type="number" step="any" v-model="np.design_qty" placeholder="留空显示“理论方量待补”"></label>
           <label class="xt-f"><span class="xt-fl">P6 作业（选填）</span><input class="in" v-model.trim="np.activity_code"></label></div>
           <div class="row mt"><button class="btn primary" @click="createPour">创建</button><button class="btn" @click="newPour = false">取消</button></div></section>
-        <div class="xt-list" v-fit="240" v-if="pours.length"><xt-pour v-for="p in pours" :key="p.id" :p="p" :open="focusPour === p.id" @changed="reload"></xt-pour></div>
+        <zb-paged v-if="pours.length" :items="pours" :size="6" :m-size="3" :fit="240" unit="个单元" cls="xt-list"><template #default="{ item: p }"><xt-pour :p="p" :open="focusPour === p.id" @changed="reload"></xt-pour></template></zb-paged>
         <section class="zb-card xt-card" v-if="!pours.length && !loading"><div class="zb-empty">暂无浇筑单元。确认混凝土小票时可归入或新建单元，方量按已确认小票累计。</div></section>
       </div>
 
       <div v-show="tab === 'batches'" class="mt">
         <div class="row wrap mb"><div class="seg"><button :class="{on: !cat}" @click="cat = ''">全部</button><button v-for="(n, k) in CAT" :key="k" :class="{on: cat === k}" @click="cat = k">{{ n }}</button></div>
           <span class="tiny muted">{{ batchNote }}</span></div>
-        <div class="xt-list" v-fit="240" v-if="shownBatches.length"><xt-batch v-for="b in shownBatches" :key="b.id" :b="b" @changed="reload"></xt-batch></div>
+        <zb-paged v-if="shownBatches.length" :items="shownBatches" :size="6" :m-size="3" :fit="240" unit="批" cls="xt-list"><template #default="{ item: b }"><xt-batch :b="b" @changed="reload"></xt-batch></template></zb-paged>
         <section class="zb-card xt-card" v-if="!shownBatches.length && !loading"><div class="zb-empty">{{ cat ? '该类别暂无材料批次' : '暂无材料批次。材料进场单确认入账后自动生成批次与复试台账。' }}</div></section>
       </div>
 
       <div v-show="tab === 'alerts'" class="mt">
         <div class="tiny muted mb">{{ risks.note }}</div>
-        <div class="xt-list" v-fit="240" v-if="risks.items.length"><section class="zb-card xt-card xt-risk" v-for="i in risks.items" :key="i.key + i.title">
+        <zb-paged v-if="risks.items.length" :items="risks.items" :size="6" :m-size="3" :fit="240" cls="xt-list"><template #default="{ item: i }"><section class="zb-card xt-card xt-risk">
           <div class="row wrap"><span :class="['chip', LV[i.level]]">{{ i.level === 'high' ? '重点核对' : i.level === 'medium' ? '请核实' : '提示' }}</span><b>{{ i.title }}</b></div>
           <div class="small mt">{{ i.detail }}</div>
           <div class="tiny muted mt" v-for="b in i.basis.slice(0, 8)" :key="b">· {{ b }}</div>
-          <div class="row mt"><button class="btn sm" @click="jump(i)">去处理</button></div></section></div>
+          <div class="row mt"><button class="btn sm" @click="jump(i)">去处理</button></div></section></template></zb-paged>
         <section class="zb-card xt-card" v-if="!risks.items.length && !loading"><div class="zb-empty">暂无待核对疑点</div></section>
         <div class="sec" v-if="rulesOpen || canRules"><div class="sec-h"><h3>规则</h3><button class="btn ghost sm" @click="rulesOpen = !rulesOpen">{{ rulesOpen ? '收起' : '查看/调整' }}</button></div>
           <xt-rules v-if="rulesOpen" @saved="reload"></xt-rules></div>

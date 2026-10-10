@@ -192,12 +192,12 @@ const UsersPage = {
       <div class="rchips" v-for="g in chipGroups" :key="g.org"><span class="tiny muted">{{ g.label }}</span>
         <button v-for="r in g.roles" :key="r.key" :class="['rchip', {on: role === r.key}]" @click="role = r.key">{{ r.name }} <b>{{ count(r.key) }}</b></button></div></div>
     <div class="small muted rduty" v-if="curRole"><b>{{ curRole.name }}</b> · {{ info.orgs[curRole.org] }} · {{ curRole.device }}：{{ curRole.duty }}</div>
-    <div class="ra-tw" v-fit="200"><table class="t ra-rt"><thead><tr><th>账号</th><th>姓名</th><th>角色</th><th>所属单位</th><th>负责范围</th><th>最近登录</th><th>状态</th><th></th></tr></thead>
-      <tbody><tr v-for="u in listed" :key="u.id" :class="{'ra-off': !u.active}"><td class="ra-rt-h"><b class="ra-dm">{{ u.name }} </b><span class="ra-un">{{ u.username }}</span></td><td class="ra-dk">{{ u.name }}</td><td data-l="角色"><span :class="['chip', 'r-chip-' + u.role]">{{ u.role_name }}</span></td>
+    <zb-paged :items="shown" :size="15" :m-size="6" :fit="200" tag="table" cls="t ra-rt" unit="个">
+      <template #head><thead><tr><th>账号</th><th>姓名</th><th>角色</th><th>所属单位</th><th>负责范围</th><th>最近登录</th><th>状态</th><th></th></tr></thead></template>
+      <template #default="{ item: u }"><tr :class="{'ra-off': !u.active}"><td class="ra-rt-h"><b class="ra-dm">{{ u.name }} </b><span class="ra-un">{{ u.username }}</span></td><td class="ra-dk">{{ u.name }}</td><td data-l="角色"><span :class="['chip', 'r-chip-' + u.role]">{{ u.role_name }}</span></td>
         <td class="small" data-l="单位">{{ u.org === 'sub' ? (u.company || '未标注') : u.org === 'harbour' ? '港湾' : '系统' }}</td><td class="small" data-l="范围">{{ u.wbs_scope || (u.org === 'sub' ? '全部' : '—') }}</td>
-        <td class="tiny muted" data-l="最近登录">{{ u.last_login ? fmtDT(u.last_login) : '从未登录' }}</td><td data-l="状态"><i :class="['sy-dot', u.active ? 'ok' : '']"></i>{{ u.active ? '启用' : '停用' }}</td><td class="ra-rt-a"><button class="btn sm" @click="edit(u)">编辑</button></td></tr>
-        <tr v-if="!shown.length"><td colspan="8"><div class="zb-empty">这个岗位还没有账号。</div></td></tr></tbody></table></div>
-    <button class="zb-link zb-more-all" v-if="listed.length < shown.length" @click="all = true">查看全部 {{ shown.length }} 个账号<ic n="chevron"></ic></button></div></section>
+        <td class="tiny muted" data-l="最近登录">{{ u.last_login ? fmtDT(u.last_login) : '从未登录' }}</td><td data-l="状态"><i :class="['sy-dot', u.active ? 'ok' : '']"></i>{{ u.active ? '启用' : '停用' }}</td><td class="ra-rt-a"><button class="btn sm" @click="edit(u)">编辑</button></td></tr></template>
+      <template #empty><div class="zb-empty">这个岗位还没有账号。</div></template></zb-paged></div></section>
   <section class="zb-card ra-mx"><div class="zb-ch"><ic n="shield"></ic><h2>权限矩阵</h2><span class="grow"></span><span class="zb-src">系统固定定义</span><button class="zb-link" @click="mx = true">查看<ic n="chevron"></ic></button></div></section>
   <zb-drawer v-if="mx" title="权限矩阵" wide @close="mx = false">
     <div class="ra-tw"><table class="t ra-mxt"><thead><tr><th>能力</th><th v-for="r in matrixRoles" :key="r.key" class="right">{{ r.name }}</th></tr></thead>
@@ -216,10 +216,9 @@ const UsersPage = {
     <div class="field"><label class="f">{{ form.id ? '重置密码（留空不改）' : '初始密码（至少6位）' }}</label><input class="in" type="password" v-model="form.password"></div>
     <label class="small" v-if="form.id"><input type="checkbox" v-model="form.active"> 启用</label>
     <div class="row mt2"><div class="grow"></div><button class="btn" @click="form = null">取消</button><button class="btn primary" @click="saveUser">保存</button></div></div></div></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
-  data: () => ({ info: null, users: [], form: null, role: "", err: null, CAP_NAME, all: false, mx: false, narrow: window.innerWidth < 861 }),
+  data: () => ({ info: null, users: [], form: null, role: "", err: null, CAP_NAME, mx: false }),
   computed: {
     shown() { return this.users.filter((u) => !this.role || u.role === this.role); },
-    listed() { return this.narrow && !this.all ? this.shown.slice(0, 6) : this.shown; },   // 10-10 一屏化：手机先列 6 个，其余点“查看全部”展开
     curRole() { return this.role ? this.info.roles.find((r) => r.key === this.role) : null; },
     roleGroups() { return ["sub", "harbour", "system"].map((org) => ({ org, label: this.info.orgs[org], roles: this.info.roles.filter((r) => r.org === org && r.key !== "leader") })); },
     // 筛选按钮列全部岗位（含公司领导），账号数都取自账号表；新增/编辑的岗位下拉沿用 roleGroups
@@ -249,22 +248,22 @@ const AuditPage = {
       <select class="in ra-sel" v-model="action" @change="load"><option value="">全部操作</option><option v-for="a in actions" :key="a[0]" :value="a[0]">{{ a[1] }}</option></select>
       <label class="tiny ra-ck"><input type="checkbox" v-model="dev" @change="load"> 显示开发态登录</label></div>
     <div class="zb-body"><load-state compact v-if="err" :error="err" @retry="load"></load-state>
-    <div class="ra-tw" v-else v-fit="200"><table class="t ra-rt"><thead><tr><th>时间</th><th>人员</th><th>操作</th><th>对象</th><th>说明</th></tr></thead>
-      <tbody><tr v-for="a in rows.slice(0, n)" :key="a.id"><td class="nowrap small ra-rt-t">{{ fmtDT(a.created_at) }}</td><td class="ra-rt-h"><b>{{ a.name || '系统' }}</b> <span class="ra-dm">{{ a.action_name }}</span></td><td class="ra-dk">{{ a.action_name }}</td><td class="small muted" data-l="对象">{{ a.target_name || '—' }}</td><td class="small muted ra-au-d" data-l="说明" :title="a.detail || null">{{ (a.detail || '').slice(0, 80) || '—' }}</td></tr>
-        <tr v-if="!rows.length"><td colspan="5"><empty-state compact reason="还没有操作记录。登录、改设置、处置事项后会记在这里。"></empty-state></td></tr></tbody></table>
-    <div class="row mt ra-au-more" v-if="rows.length > n"><button class="btn sm ra-more" @click="n += 30">显示更多（剩余 {{ rows.length - n }} 条）</button></div></div></div></section>
+    <zb-paged v-else :items="rows" :size="20" :m-size="8" :fit="200" tag="table" cls="t ra-rt">
+      <template #head><thead><tr><th>时间</th><th>人员</th><th>操作</th><th>对象</th><th>说明</th></tr></thead></template>
+      <template #default="{ item: a }"><tr><td class="nowrap small ra-rt-t">{{ fmtDT(a.created_at) }}</td><td class="ra-rt-h"><b>{{ a.name || '系统' }}</b> <span class="ra-dm">{{ a.action_name }}</span></td><td class="ra-dk">{{ a.action_name }}</td><td class="small muted" data-l="对象">{{ a.target_name || '—' }}</td><td class="small muted ra-au-d" data-l="说明" :title="a.detail || null">{{ (a.detail || '').slice(0, 80) || '—' }}</td></tr></template>
+      <template #empty><empty-state compact reason="还没有操作记录。登录、改设置、处置事项后会记在这里。"></empty-state></template></zb-paged></div></section>
   <section class="zb-card" v-else><div class="zb-ch"><ic n="bot"></ic><h2>AI 调用</h2><span class="zb-n">{{ rows.length }}</span><help-tip>记录每次大模型调用：模型、提示词版本、耗时与结果；仅发往境内白名单主机。</help-tip><span class="grow"></span><span class="zb-src" v-if="rows.length">失败 {{ rows.filter((r) => !r.ok).length }} 条（历史记录，不等于当前待处理）</span></div>
     <div class="zb-body"><load-state compact v-if="err" :error="err" @retry="load"></load-state>
-    <div class="ra-tw" v-else v-fit="200"><table class="t ra-rt"><thead><tr><th>时间</th><th>用途</th><th>模型</th><th>提示词版本</th><th class="right">耗时</th><th>结果</th></tr></thead>
-      <tbody><tr v-for="r in rows.slice(0, n)" :key="r.id"><td class="nowrap small ra-rt-t">{{ fmtDT(r.created_at) }}</td><td class="ra-rt-h"><b>{{ r.kind }}</b></td><td class="small" data-l="模型">{{ r.provider === 'mock' ? '离线模拟' : r.model }}</td><td class="small muted" data-l="提示词">{{ r.prompt_version || '—' }}</td>
-        <td class="right" data-l="耗时">{{ r.latency_ms === null ? '—' : (r.latency_ms / 1000).toFixed(1) + 's' }}</td><td data-l="结果"><span :class="['chip', r.ok ? 'green' : 'red']">{{ r.ok ? '成功' : '失败' }}</span><span class="tiny muted" v-if="r.error"> {{ r.error.slice(0, 50) }}</span></td></tr>
-        <tr v-if="!rows.length"><td colspan="6"><empty-state compact reason="还没有 AI 调用记录。日志、预警、问答等用到大模型时会记在这里。"></empty-state></td></tr></tbody></table>
-    <div class="row mt ra-au-more" v-if="rows.length > n"><button class="btn sm ra-more" @click="n += 30">显示更多（剩余 {{ rows.length - n }} 条）</button></div></div></div></section></div>`,
-  data: () => ({ n: 30, tab: "audit", rows: [], action: "", dev: false, err: null }),
+    <zb-paged v-else :items="rows" :size="20" :m-size="8" :fit="200" tag="table" cls="t ra-rt">
+      <template #head><thead><tr><th>时间</th><th>用途</th><th>模型</th><th>提示词版本</th><th class="right">耗时</th><th>结果</th></tr></thead></template>
+      <template #default="{ item: r }"><tr><td class="nowrap small ra-rt-t">{{ fmtDT(r.created_at) }}</td><td class="ra-rt-h"><b>{{ r.kind }}</b></td><td class="small" data-l="模型">{{ r.provider === 'mock' ? '离线模拟' : r.model }}</td><td class="small muted" data-l="提示词">{{ r.prompt_version || '—' }}</td>
+        <td class="right" data-l="耗时">{{ r.latency_ms === null ? '—' : (r.latency_ms / 1000).toFixed(1) + 's' }}</td><td data-l="结果"><span :class="['chip', r.ok ? 'green' : 'red']">{{ r.ok ? '成功' : '失败' }}</span><span class="tiny muted" v-if="r.error"> {{ r.error.slice(0, 50) }}</span></td></tr></template>
+      <template #empty><empty-state compact reason="还没有 AI 调用记录。日志、预警、问答等用到大模型时会记在这里。"></empty-state></template></zb-paged></div></section></div>`,
+  data: () => ({ tab: "audit", rows: [], action: "", dev: false, err: null }),
   computed: { tabs: () => [["audit", "操作审计"], ["ai", "AI 调用"]],
     actions: () => [["login", "登录"], ["user.", "账号管理"], ["project.", "项目设置"], ["finding.", "隐患/事项处置"], ["log.", "日志"], ["report.", "报表"], ["ai.", "AI模型与额度"]] },
   mounted() { this.load(); },
-  methods: { fmtDT, async load() { this.n = window.innerWidth < 861 ? 8 : 30; this.err = null;   // 10-10 一屏化：手机先列 8 条
+  methods: { fmtDT, async load() { this.err = null;   // 10-10 一屏化：列表用 zb-paged 内部分页（电脑 20 条、手机 8 条）
     try { this.rows = this.tab === "audit" ? await GET("/api/admin/audit?limit=200&action=" + encodeURIComponent(this.action) + "&dev=" + (this.dev ? 1 : 0)) : await GET("/api/ai/runs"); }
     catch (e) { this.rows = []; this.err = e; } } },
 };

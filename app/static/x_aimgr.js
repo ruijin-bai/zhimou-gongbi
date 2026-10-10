@@ -17,8 +17,8 @@ const AiMgrPage = {
     <div class="seg ra-aim-seg"><button v-for="t in SECS" :key="t[0]" :class="{on: sec === t[0]}" @click="sec = t[0]">{{ t[1] }}</button></div>
 
     <section class="zb-card" v-if="sec === 'keys'"><div class="zb-ch"><ic n="link"></ic><h2>Key 池与额度</h2><span class="zb-n">{{ o.keys.length }}</span><span class="grow"></span><span class="zb-src">额度 0 为不限</span></div>
-      <div class="zb-body"><div class="ra-tw" v-fit="160"><table class="t ra-rt"><thead><tr><th>Key</th><th>状态</th><th>主责线路</th><th style="min-width:170px">今日 token</th><th class="right">今日调用</th><th class="right">累计 token</th><th></th></tr></thead>
-        <tbody><tr v-for="k in o.keys" :key="k.id" :style="{opacity: k.enabled ? 1 : .55}">
+      <div class="zb-body"><zb-paged :items="o.keys" :size="10" :m-size="4" :fit="160" tag="table" cls="t ra-rt" unit="把"><template #head><thead><tr><th>Key</th><th>状态</th><th>主责线路</th><th style="min-width:170px">今日 token</th><th class="right">今日调用</th><th class="right">累计 token</th><th></th></tr></thead></template>
+        <template #default="{ item: k }"><tr :style="{opacity: k.enabled ? 1 : .55}">
           <td class="ra-rt-h"><b>{{ k.label }}</b><div class="tiny muted">{{ k.mask }}<span v-if="k.note"> · {{ k.note }}</span></div></td>
           <td data-l="状态"><span :class="['chip', STATE[k.state][0]]">{{ STATE[k.state][1] }}</span><div class="tiny muted">{{ k.state === 'ok' ? '' : k.state_note }}<template v-if="k.state === 'ok' && k.checked_at">{{ k.state_note }}</template></div></td>
           <td data-l="主责线路"><span class="chip blue" v-for="l in k.lanes" :key="l" style="margin:1px">{{ laneName(l) }}</span><span class="tiny muted" v-if="!k.lanes.length">仅作备用</span></td>
@@ -27,8 +27,8 @@ const AiMgrPage = {
           <td class="right" data-l="今日调用">{{ k.usage.today.calls }}<span class="tiny muted" v-if="k.daily_calls"> / {{ k.daily_calls }}</span><span class="tiny" style="color:var(--red)" v-if="k.usage.today.fails"> · 失败{{ k.usage.today.fails }}</span></td>
           <td class="right" data-l="累计 token">{{ num(k.usage.total.tokens) }}<span class="tiny muted" v-if="k.total_tokens"> / {{ num(k.total_tokens) }}</span></td>
           <td class="nowrap ra-rt-a"><button class="btn sm" :disabled="busy === 't' + k.id" @click="test(k)">{{ busy === 't' + k.id ? '测试中' : '测试' }}</button>
-            <button class="btn sm" @click="openEdit(k)">编辑</button></td></tr>
-          <tr v-if="!o.keys.length"><td colspan="7"><div class="zb-empty">暂无 Key。点页头“添加 Key”登记后，按主责线路分担调用。</div></td></tr></tbody></table></div></div></section>
+            <button class="btn sm" @click="openEdit(k)">编辑</button></td></tr></template>
+          <template #empty><div class="zb-empty">暂无 Key。点页头“添加 Key”登记后，按主责线路分担调用。</div></template></zb-paged></div></section>
 
     <section class="zb-card" v-if="sec === 'lanes'"><div class="zb-ch"><ic n="sliders"></ic><h2>线路与模型</h2><span class="zb-n">{{ o.lanes.length }}</span><span class="grow"></span><span class="zb-src">各线路可单独指定模型，由主责 Key 优先承担</span></div>
       <div class="zb-body"><div class="ra-tw" v-fit="160"><table class="t ra-rt"><thead><tr><th>线路</th><th style="min-width:250px">模型</th><th>主责 Key</th><th></th></tr></thead>
@@ -54,9 +54,9 @@ const AiMgrPage = {
     <div class="zb-row ra-aim-r" v-if="sec === 'use'">
       <section class="zb-card"><div class="zb-ch"><ic n="chart"></ic><h2>近 14 天 token</h2><span class="grow"></span><span class="zb-src">本系统记账</span></div><div class="zb-empty" v-if="!o.by_day.some((d) => d.tokens || d.calls)">近 14 天没有按日记账的调用。</div><div class="bars aim-days" v-else><div v-for="d in o.by_day" :key="d.day" :title="d.day + '：' + d.tokens + ' tokens / ' + d.calls + ' 次'"><i :style="{height: dayPct(d) + '%'}"></i></div></div>
         <div class="row between tiny muted mt"><span>{{ o.by_day[0].day.slice(5) }}</span><span>{{ o.by_day[o.by_day.length - 1].day.slice(5) }}</span></div></section>
-      <section class="zb-card"><div class="zb-ch"><ic n="layers"></ic><h2>近 7 天用量分布</h2><span class="zb-n">{{ o.by_kind.length }}</span></div><div class="ra-tw" v-fit="160"><table class="t ra-rt"><thead><tr><th>用途</th><th>线路</th><th class="right">次数</th><th class="right">token</th></tr></thead>
-        <tbody><tr v-for="k in o.by_kind" :key="k.kind"><td class="small ra-rt-h">{{ k.kind }}</td><td class="small muted" data-l="线路">{{ laneName(k.lane) }}</td><td class="right" data-l="次数">{{ k.calls }}<span class="tiny" style="color:var(--red)" v-if="k.fails"> · 失败 {{ k.fails }}</span></td><td class="right" data-l="token">{{ num(k.tokens) }}</td></tr>
-          <tr v-if="!o.by_kind.length"><td colspan="4"><div class="zb-empty">近 7 天没有调用。</div></td></tr></tbody></table></div></section></div>
+      <section class="zb-card"><div class="zb-ch"><ic n="layers"></ic><h2>近 7 天用量分布</h2><span class="zb-n">{{ o.by_kind.length }}</span></div><zb-paged :items="o.by_kind" :size="10" :m-size="5" :fit="160" tag="table" cls="t ra-rt" unit="类"><template #head><thead><tr><th>用途</th><th>线路</th><th class="right">次数</th><th class="right">token</th></tr></thead></template>
+        <template #default="{ item: k }"><tr><td class="small ra-rt-h">{{ k.kind }}</td><td class="small muted" data-l="线路">{{ laneName(k.lane) }}</td><td class="right" data-l="次数">{{ k.calls }}<span class="tiny" style="color:var(--red)" v-if="k.fails"> · 失败 {{ k.fails }}</span></td><td class="right" data-l="token">{{ num(k.tokens) }}</td></tr></template>
+          <template #empty><div class="zb-empty">近 7 天没有调用。</div></template></zb-paged></section></div>
 
     <div class="modal-bg" v-if="form" @click.self="form = null"><div class="modal"><h2>{{ form.id ? '编辑 Key' : '添加 Key' }}</h2>
       <div class="field mt" v-if="!form.id"><label class="f">API Key（保存后不再显示）</label><input class="in" type="password" autocomplete="off" v-model.trim="form.key" placeholder="sk-…"></div>
