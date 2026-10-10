@@ -611,23 +611,59 @@ def late_notes(conn, user: dict, days: int = 21) -> list[dict]:
 
 # ----------------------------------------------------------------------------- 公开页面
 
+# 工人扫码页（设计 19，RJ 10-10）：中港蓝顶栏 + 短装饰横幅（项目名取真实配置，横幅图只是装饰、不是现场证据）+ 一张上报卡。
+# 免登录、不算岗位、只写不读：不放登录、语言切换或任何内部列表；没有照片时提交按钮禁用；触控目标不小于 44px，360–430 宽单列无横向溢出。
+_PUB_CSS = """
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#eef3fa;color:#13254d;font:16px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.top{background:linear-gradient(180deg,#183a86,#14316f);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px}
+.top-in{max-width:480px;margin:0 auto;display:flex;align-items:center;gap:10px}
+.top img{width:36px;height:36px;flex:none}.top b{display:block;font-size:18px;letter-spacing:.08em;line-height:1.2}
+.top small{display:block;font-size:12px;color:#c3d4f3;letter-spacing:.04em}
+.w{max-width:480px;margin:0 auto;padding:12px 16px calc(28px + env(safe-area-inset-bottom))}
+.hero{position:relative;height:84px;border-radius:12px;overflow:hidden;color:#fff;
+ background:linear-gradient(90deg,rgba(14,36,92,.94) 0%,rgba(24,58,134,.78) 52%,rgba(24,58,134,.15) 100%),url(/static/brand/hero-bridge.jpg) center/cover no-repeat}
+.hero-tx{position:absolute;left:16px;right:16px;top:50%;transform:translateY(-50%)}
+.hero h1{margin:0;font-size:19px;line-height:1.3;color:#fff;overflow-wrap:anywhere}
+.hero div{font-size:13px;color:#dbe7ff;margin-top:2px}
+.card{background:#fff;border:1px solid #dce5f2;border-radius:12px;padding:14px;margin-top:12px}
+.ch{display:flex;align-items:center;gap:10px}.ch i{flex:none;width:40px;height:40px;border-radius:10px;background:#eaf1fc;display:flex;align-items:center;justify-content:center}
+.ch i svg{width:24px;height:24px;stroke:#2f6fe0}.ch h2{margin:0;font-size:18px;color:#1a398c}.sub{color:#64789b;font-size:14px}
+.lab{display:inline-block;background:#eaf1fc;color:#1a398c;border-radius:6px;padding:2px 8px;font-size:14px;overflow-wrap:anywhere}
+.where{margin-top:10px;font-size:14px;color:#3b5179}
+.add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;min-height:128px;margin-top:12px;
+ border:1.5px dashed #9fbbe6;border-radius:12px;background:#f5f9ff;color:#1a398c;font:inherit;cursor:pointer}
+.add svg{width:40px;height:40px;stroke:#2f6fe0}.add b{font-size:17px}.add span{font-size:13px;color:#64789b}
+.th{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.th:empty{display:none}
+.th div{position:relative;aspect-ratio:4/3;border-radius:8px;overflow:hidden;background:#dfe7f3}.th img{width:100%;height:100%;object-fit:contain;display:block}
+.th b{position:absolute;right:0;top:0;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.th b::before{content:"×";width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;text-align:center;line-height:26px;font-size:16px}
+.add.more{min-height:48px;flex-direction:row;gap:8px}.add.more svg{width:22px;height:22px}.add.more span{display:none}
+label.f{display:block;margin-top:12px;font-size:15px;font-weight:600;color:#13254d}label.f small{font-weight:400;color:#64789b}
+input,textarea{width:100%;border:1px solid #d3dbe5;border-radius:10px;padding:11px 12px;font-size:16px;font-family:inherit;color:#13254d;margin-top:6px;background:#fff}
+input{min-height:48px}textarea{min-height:88px;resize:vertical}input:focus,textarea:focus{outline:2px solid #9fbbe6;border-color:#2f6fe0}
+.cnt{text-align:right;font-size:12px;color:#64789b;margin-top:2px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tip{display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding:10px 12px;border-radius:10px;background:#eaf1fc;font-size:14px;color:#3b5179}
+.tip b{color:#1a398c}.tip i{flex:none;font-style:normal;width:22px;height:22px;border-radius:50%;background:#2f6fe0;color:#fff;text-align:center;line-height:22px;font-size:14px;font-weight:700}
+.btn{display:block;width:100%;min-height:52px;border:0;border-radius:10px;padding:12px;font:inherit;font-size:17px;font-weight:700;background:#1a398c;color:#fff;margin-top:14px;cursor:pointer}
+.btn[disabled]{background:#b8c6dd;cursor:default}.btn.alt{background:#eaf1fc;color:#1a398c}
+.err{color:#c8352b;font-size:14px;margin-top:8px}.err:empty{display:none}
+.ok{text-align:center;padding:24px 12px}.ok i{display:block;font-style:normal;font-size:48px;line-height:1.2;color:#23855a}.ok h1{margin:4px 0;font-size:20px}
+.rc{font:600 22px/1.4 ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;color:#1a398c;overflow-wrap:anywhere}
+.tiny{font-size:12.5px;color:#64789b;margin-top:12px;text-align:center}
+.foot{margin-top:18px;text-align:center;font-size:12.5px;color:#64789b;letter-spacing:.3em}
+"""
+_CAM_SVG = ('<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+            '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>')
+
+
 def _page(title: str, body: str, script: str = "") -> str:
     return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow">
-<title>{escape(title)}</title><style>
-*{{box-sizing:border-box}}body{{margin:0;background:#f3f6fa;color:#18212f;font:16px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}}
-.w{{max-width:480px;margin:0 auto;padding:16px 16px 40px}}h1{{font-size:20px;margin:8px 0 2px}}.sub{{color:#5b6b7d;font-size:14px}}
-.card{{background:#fff;border-radius:12px;padding:14px;margin-top:12px;box-shadow:0 1px 3px rgba(15,42,68,.08)}}
-.lab{{display:inline-block;background:#e6f0fa;color:#0d5ea8;border-radius:6px;padding:2px 8px;font-size:14px;margin-top:6px}}
-.btn{{display:block;width:100%;border:0;border-radius:10px;padding:14px;font-size:17px;background:#0d5ea8;color:#fff;margin-top:12px}}
-.btn[disabled]{{opacity:.5}}.btn.alt{{background:#e6f0fa;color:#0d5ea8}}
-input,textarea{{width:100%;border:1px solid #d3dbe5;border-radius:8px;padding:10px;font-size:16px;font-family:inherit;margin-top:6px}}
-.row{{display:flex;gap:8px}}.row>*{{flex:1;min-width:0}}.th{{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}}
-.th div{{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#e6edf5}}.th img{{width:100%;height:100%;object-fit:cover}}
-.th b{{position:absolute;right:2px;top:2px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;text-align:center;line-height:22px;font-size:14px}}
-.err{{color:#c0392b;font-size:14px;margin-top:8px}}.ok{{text-align:center;padding:24px 8px}}.ok i{{font-style:normal;font-size:48px;color:#1e8e5a}}
-.rc{{font:600 22px/1.4 ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;color:#0d5ea8}}.tiny{{font-size:12px;color:#7a8a9b;margin-top:14px;text-align:center}}
-</style></head><body><div class="w">{body}</div>{script}</body></html>"""
+<meta name="theme-color" content="#183a86"><title>{escape(title)}</title><style>{_PUB_CSS}</style></head><body>
+<header class="top"><div class="top-in"><img src="/static/brand/logo-eye.png" alt=""><div><b>智眸·工笔</b><small>施工现场 AI 助手 · 中国港湾 CHEC</small></div></div></header>
+<div class="w">{body}<div class="foot">包容 诚信 创新 奉献</div></div>{script}</body></html>"""
 
 
 def bad_page() -> str:
@@ -636,32 +672,36 @@ def bad_page() -> str:
 
 
 def public_page(t: dict) -> str:
-    body = f"""<h1>现场随手拍 · 报隐患</h1><div class="sub">无需登录，拍 1~4 张照片即可，安全员会收到</div>
-<div class="card"><div class="sub">上报部位 / 说明</div><span class="lab">{escape(t['label'])}</span></div>
-<div id="form"><div class="card"><b>① 拍照</b> <span class="sub">（最多 4 张）</span>
+    # 不显示项目名称（tests/test_quick.py 守卫：二维码外传也不暴露项目信息），横幅只写用途
+    hero = """<div class="hero"><div class="hero-tx"><h1>随手拍 · 报隐患</h1><div>无需账号，只上报不查看</div></div></div>"""
+    body = f"""{hero}<div id="form"><div class="card"><div class="ch"><i>{_CAM_SVG}</i><div><h2>现场问题上报</h2><div class="sub">拍照即可，安全员会收到</div></div></div>
+<div class="where">上报部位：<span class="lab">{escape(t['label'])}</span></div>
 <div class="th" id="th"></div>
-<button class="btn alt" id="add" type="button">📷 拍照 / 选照片</button>
-<input id="file" type="file" accept="image/*" capture="environment" multiple hidden></div>
-<div class="card"><b>② 说一句 </b><span class="sub">（可不填）</span>
-<textarea id="note" rows="2" maxlength="200" placeholder="例：脚手架外侧没有挡脚板"></textarea>
-<div class="row"><input id="team" maxlength="20" placeholder="班组（可不填）"><input id="name" maxlength="20" placeholder="姓名（可不填）"></div></div>
+<button class="add" id="add" type="button">{_CAM_SVG}<b>添加现场照片</b><span>支持 1–4 张</span></button>
+<input id="file" type="file" accept="image/*" capture="environment" multiple hidden>
+<label class="f" for="note">发生了什么？<small>（可选）</small></label>
+<textarea id="note" rows="3" maxlength="200" placeholder="例：脚手架外侧没有挡脚板"></textarea><div class="cnt"><span id="nc">0</span>/200</div>
+<div class="row"><div><label class="f" for="name">姓名<small>（可选）</small></label><input id="name" maxlength="20" placeholder="姓名" autocomplete="off"></div>
+<div><label class="f" for="team">班组<small>（可选）</small></label><input id="team" maxlength="20" placeholder="班组" autocomplete="off"></div></div>
+<div class="tip"><i>!</i><div><b>先确保自身安全，再拍照上报。</b></div></div>
 <div class="err" id="err"></div>
-<button class="btn" id="go" type="button" disabled>提交</button></div>
-<div id="done" class="card ok" hidden><i>✓</i><h1>已收到</h1><div class="sub">谢谢！安全员会处理。回执号</div><div class="rc" id="rc"></div>
-<button class="btn alt" id="again" type="button">再报一处</button></div>
-<div class="tiny">仅用于现场安全隐患上报，不会显示项目内部信息</div>"""
+<button class="btn" id="go" type="button" disabled>提交上报</button>
+<div class="tiny">提交后由项目安全员核实处理；本页不显示项目内部信息。</div></div></div>
+<div id="done" class="card ok" hidden><i>✓</i><h1>已收到</h1><div class="sub">谢谢！安全员会核实处理。回执号</div><div class="rc" id="rc"></div>
+<button class="btn alt" id="again" type="button">再报一处</button></div>"""
     script = """<script>
 (function(){
 var MAXN=4,files=[],busy=false,cid=gid(),$=function(i){return document.getElementById(i)};
 function gid(){var a=new Uint8Array(12);(window.crypto||window.msCrypto).getRandomValues(a);return Array.prototype.map.call(a,function(x){return('0'+x.toString(16)).slice(-2)}).join('')}
 function draw(){var th=$('th');th.innerHTML='';files.forEach(function(f,i){var d=document.createElement('div'),im=new Image(),b=document.createElement('b');
 im.src=f.url;b.textContent='×';b.onclick=function(){URL.revokeObjectURL(f.url);files.splice(i,1);draw()};d.appendChild(im);d.appendChild(b);th.appendChild(d)});
-$('go').disabled=!files.length||busy;$('add').style.display=files.length>=MAXN?'none':'block'}
+$('go').disabled=!files.length||busy;$('add').style.display=files.length>=MAXN?'none':'';$('add').className=files.length?'add more':'add'}
 function shrink(f){return new Promise(function(res){
 try{var im=new Image(),u=URL.createObjectURL(f);im.onload=function(){var k=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');
 c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
 c.toBlob(function(b){res(b&&b.size<f.size?b:f)},'image/jpeg',.82)};im.onerror=function(){URL.revokeObjectURL(u);res(f)};im.src=u}catch(e){res(f)}})}
 $('add').onclick=function(){$('file').click()};
+$('note').oninput=function(){$('nc').textContent=this.value.length};
 $('file').onchange=function(){var l=[].slice.call(this.files);this.value='';$('err').textContent='';
 l.slice(0,MAXN-files.length).forEach(function(f){files.push({blob:f,url:URL.createObjectURL(f)})});draw()};
 $('go').onclick=function(){if(busy||!files.length)return;busy=true;$('go').disabled=true;$('go').textContent='提交中…';$('err').textContent='';
@@ -672,8 +712,8 @@ return fetch(location.pathname.replace(/\\/$/,'')+'/submit',{method:'POST',body:
 .then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok)throw new Error(j.detail||'提交失败（'+r.status+'）');return j})})
 .then(function(j){$('form').hidden=true;$('done').hidden=false;$('rc').textContent=j.receipt||''})
 .catch(function(e){$('err').textContent=(e&&e.message&&e.message!=='Failed to fetch'?e.message:'网络不好，请稍后再点一次提交（照片不会重复）')})
-.then(function(){busy=false;$('go').textContent='提交';draw()})};
-$('again').onclick=function(){files.forEach(function(f){URL.revokeObjectURL(f.url)});files=[];cid=gid();$('note').value='';$('done').hidden=true;$('form').hidden=false;draw()};
+.then(function(){busy=false;$('go').textContent='提交上报';draw()})};
+$('again').onclick=function(){files.forEach(function(f){URL.revokeObjectURL(f.url)});files=[];cid=gid();$('note').value='';$('nc').textContent='0';$('done').hidden=true;$('form').hidden=false;draw()};
 draw()})();
 </script>"""
-    return _page("现场随手拍", body, script)
+    return _page("现场问题上报", body, script)

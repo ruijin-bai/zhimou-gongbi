@@ -734,7 +734,7 @@ return { d: vm.d, err: vm.err, offline: vm.offline, today: today() };
     assert out["d"]["notes"] == [] and out["d"]["today"] == out["today"] and out["d"]["week"] is None
     home = read("tech.js")
     home = home[home.index("const TechHome"):home.index("// 日志采集")]
-    assert 'class="card mt rec-card" v-if="d.week"' in home        # 没有首页缓存时只显示随手记，不显示依赖接口的日志/周确认行
+    assert 'class="zb-card zb-m-rec" v-if="d.week"' in home        # 没有首页缓存时只显示随手记，不显示依赖接口的日志/周确认行
     assert 'v-if="offline && !store.offline"' in home               # 离线模式的页头已有提示，首页不再重复一条
 
 

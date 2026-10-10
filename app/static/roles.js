@@ -36,27 +36,34 @@ const RISK = { high: ["red", "高风险"], medium: ["orange", "待核实"], low:
 // ---------------------------------------------------------------------------- 安全员（分包·手机）
 const SafeHome = {
   components: { SafetySnap, TodoMobile },
-  template: `<div v-if="d">
-  <page-head page="shome"><template #meta>{{ store.me.user.name }} · {{ d.today }} · {{ d.company }}</template></page-head>
-  <safety-snap :embedded="true"></safety-snap>
-  <todo-mobile title="我的待办"></todo-mobile>
-
-  <div class="sec-title mt2"><h2>今日重点作业巡查</h2><span class="tiny muted">按作业名称关键词提示</span></div>
-  <div class="card" v-if="d.focus.length"><div class="readrow" v-for="(a, i) in d.focus" :key="i + a.code">
-    <div class="row wrap"><span :class="['chip', a.critical ? 'red' : '']">{{ a.critical ? '关键' : '一般' }}</span><b class="small">{{ a.short_name || a.name }}</b>
-      <span class="chip orange" v-for="t in a.tags" :key="t">{{ t }}</span></div>
-    <div class="tiny muted">{{ a.part }} · {{ a.active ? '施工中' : '计划' }} {{ a.start }} ~ {{ a.finish }}</div></div></div>
-  <empty-state v-else compact reason="本单位负责范围内今天没有在施作业，作业开工后这里会出现巡查提示。"></empty-state>
-
-  <div class="sec-title mt2"><h2>本单位人员</h2></div>
-  <div class="card"><div class="row wrap"><span class="chip blue" v-for="m in d.team" :key="m.id">{{ m.name }} · {{ m.role_name }}</span></div>
-    <div class="tiny muted mt">仅可派单给本单位人员，闭环由项目部安全主管复核。</div></div>
+  // 设计 18（RJ 10-10，线程 E）：短横幅写明本人与本单位范围 → 随手拍（唯一拍照入口）→ 三格指标 → 待我处理（候选确认、整改都在这一处）→ 巡查提示与人员名单点开看
+  template: `<div v-if="d" class="zb-m">
+  <section class="zb-hero zb-m-hero"><page-head page="shome" title="随手拍"><template #meta>{{ store.me.user.name }} · {{ d.company || '本单位' }} · 只看本单位</template></page-head></section>
+  <div class="zb-card zb-m-snap"><safety-snap :embedded="true"></safety-snap></div>
+  <div class="zb-kpis n3 zb-m-kpis">
+    <button type="button" :class="['zb-kpi', todo && todo.total ? 'orange' : '']" @click="jump"><div class="zb-kpi-b"><span class="zb-kpi-l">待我处理</span><span class="zb-kpi-v">{{ todo ? todo.total : '—' }}</span></div></button>
+    <button type="button" :class="['zb-kpi', todo && todo.overdue ? 'red' : '']" @click="jump"><div class="zb-kpi-b"><span class="zb-kpi-l">其中超期</span><span class="zb-kpi-v">{{ todo ? todo.overdue : '—' }}</span></div></button>
+    <button type="button" class="zb-kpi" @click="jump"><div class="zb-kpi-b"><span class="zb-kpi-l">其中 AI 候选</span><span class="zb-kpi-v">{{ todo ? todo.cand : '—' }}</span></div></button></div>
+  <div id="m-todo"><todo-mobile ref="todo" title="待我处理" @vue:mounted="hookTodo"></todo-mobile></div>
+  <div :class="['zb-card', {shut: !open.focus}]"><div class="zb-ch zb-m-fold" @click="open.focus = !open.focus"><ic n="eye"></ic><h2>今日重点作业巡查</h2><span class="zb-n">{{ d.focus.length }}</span><span class="grow"></span><span class="zb-m-tg">{{ open.focus ? '收起' : '展开' }}</span></div>
+    <div class="zb-body"><div class="readrow" v-for="(a, i) in d.focus" :key="i + a.code">
+      <div class="row wrap"><span :class="['chip', a.critical ? 'red' : '']">{{ a.critical ? '关键' : '一般' }}</span><b class="small">{{ a.short_name || a.name }}</b>
+        <span class="chip orange" v-for="t in a.tags" :key="t">{{ t }}</span></div>
+      <div class="tiny muted">{{ a.part }} · {{ a.active ? '施工中' : '计划' }} {{ a.start }} ~ {{ a.finish }}</div></div>
+      <div class="zb-empty" v-if="!d.focus.length">本单位负责范围内今天没有在施作业，作业开工后这里会出现巡查提示。</div>
+      <div class="tiny muted" v-else>按作业名称关键词提示</div></div></div>
+  <div :class="['zb-card', {shut: !open.team}]"><div class="zb-ch zb-m-fold" @click="open.team = !open.team"><ic n="users"></ic><h2>本单位人员</h2><span class="zb-n">{{ d.team.length }}</span><span class="grow"></span><span class="zb-m-tg">{{ open.team ? '收起' : '展开' }}</span></div>
+    <div class="zb-body"><div class="row wrap"><span class="chip blue" v-for="m in d.team" :key="m.id">{{ m.name }} · {{ m.role_name }}</span></div>
+      <div class="tiny muted mt">仅可派单给本单位人员，闭环由项目部安全主管复核。</div></div></div>
   <ai-note page="shome"></ai-note>
 </div><load-state v-else loading :error="err" @retry="load"></load-state>`,
-  data: () => ({ d: null, err: null, store }),
+  data: () => ({ d: null, err: null, store, todo: null, open: { focus: false, team: false } }),
   mounted() { this.load(); },
   methods: {
     async load() { this.err = null; try { this.d = await GET("/api/safety/home"); } catch (e) { this.err = e; } },
+    // 指标读下面待办组件已取到的同一份数据（候选数 = 待办里来源为 AI 候选的条数），不另发请求
+    hookTodo() { if (this.unTodo) this.unTodo(); this.unTodo = this.$watch(() => this.$refs.todo && this.$refs.todo.d, (t) => { this.todo = t ? { total: t.total || 0, overdue: t.overdue || 0, cand: (t.items || []).filter((i) => i.source === "candidate").length } : null; }, { immediate: true }); },
+    jump() { const el = document.getElementById("m-todo"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); },
   },
 };
 
