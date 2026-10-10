@@ -798,6 +798,12 @@ table.t td { border-bottom: 1px solid var(--ln2); }
    1366×768 紧凑：页头 78 · 口径条 34 · 上周 ≈150 · 进度/年度 ≈150 · 开累/来源 ≈150；长页允许继续往下看趋势与来源详情。 */
 .op-page { --gap: 12px; display: flex; flex-direction: column; gap: var(--gap); }
 .op-page > .mt { margin-top: 0; }
+/* 页头横幅里用统一页头组件（page-head），文字按 zb-hero 的白字排 */
+.op-page .zb-hero .ph { margin: 0; } .op-page .zb-hero .ph-row { display: flex; align-items: center; gap: 16px; }
+.op-page .zb-hero .ph-title h1 { margin: 0; color: #fff; font-size: 26px; font-weight: 800; letter-spacing: .04em; line-height: 1.25; }
+.op-page .zb-hero .ph-title .chip { background: rgba(255, 255, 255, .16); color: #fff; }
+.op-page .zb-hero .ph-title button { color: #dbe7ff; border-color: rgba(255, 255, 255, .5); }
+.op-page .zb-hero .ph-meta { margin-top: 3px; font-size: 15px; color: #dbe7ff; letter-spacing: .06em; }
 .op-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-height: 34px; font-size: 14px; color: var(--ink2); }
 .op-bar > b { color: var(--ink); }
 .op-per { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font-variant-numeric: tabular-nums; }
@@ -876,6 +882,7 @@ table.t td { border-bottom: 1px solid var(--ln2); }
 /* 手机：指标网格在前（上周四格两列），进度与年度单列；按钮 44px 触控 */
 @media (max-width: 640px) {
   .op-page { --gap: 10px; }
+  .op-page .zb-hero .ph-title h1 { font-size: 19px; } .op-page .zb-hero .ph-meta { font-size: 13px; margin-top: 2px; }
   .op-bar { font-size: 13px; }
   .op-bar .zb-btns { width: 100%; } .op-bar .zb-btns .btn { flex: 1; min-height: 44px; }
   .k10-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

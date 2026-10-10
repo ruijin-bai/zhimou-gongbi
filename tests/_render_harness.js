@@ -31,6 +31,7 @@ const ctx = { console: { log: noop, warn: noop, error: noop, info: noop, debug: 
   navigator: { userAgent: '' }, localStorage: { getItem: () => null, setItem: noop, removeItem: noop },
   sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
   location: { hash: spec.hash || '', reload: noop }, history: { back: noop }, addEventListener: noop, removeEventListener: noop, fetch: fakeFetch,
+  matchMedia: () => ({ matches: true, addEventListener: noop, removeEventListener: noop }),   // 根组件按 matchMedia 区分电脑/手机顶栏（A 外壳）；按电脑端渲染
   document: { addEventListener: noop, createElement: el, querySelector: () => null, documentElement: { style: {} }, title: '' } };
 ctx.window = ctx; ctx.self = ctx;
 for (const n of ['Image', 'FormData', 'Blob', 'File', 'XMLHttpRequest', 'MediaRecorder', 'ResizeObserver', 'IntersectionObserver', 'HTMLElement', 'Element', 'Event', 'CustomEvent']) ctx[n] = function () {};
