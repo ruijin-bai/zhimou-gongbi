@@ -190,7 +190,7 @@ const Root = {
     sim() { return isSim(); },
     today() { const t = store.me && store.me.today; const d = t ? new Date(t + "T00:00:00") : new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} 周${"日一二三四五六"[d.getDay()]}`; },
     // 问工笔对话页自带输入框，顶部不再重复放一个
-    showAsk() { return !isSubOrg() && this.role !== "admin" && this.r.name !== "cockpit" && !(this.r.name === "agents" && this.r.params.tab === "ask"); },
+    showAsk() { return !isSubOrg() && this.role !== "admin" && !(this.r.name === "agents" && this.r.params.tab === "ask"); },
   },
   watch: { curPage(p) { if (p) lsSet("zb_line_" + p.line, p.k); }, "store.route.name"() { this.sheet = false; } },
   methods: {
@@ -225,6 +225,7 @@ const Root = {
   app.component("load-state", LoadState);
   app.component("template-editor", TemplateEditor);
   app.component("ic", Ic);
+  app.component("kpi10", Kpi10);   // 周报十项指标（mgr.js），产值页与周报视图共用
   app.component("page-head", PageHead);
   app.component("help-tip", HelpTip);
   app.component("empty-state", EmptyState);

@@ -1484,7 +1484,8 @@ def tech_home(user=Depends(current_user), conn=Depends(db)):
     return {"today": today, "notes": notes, "day_log": day_log, "week": {"id": wk["id"], "status": wk["status"], "start": ws, "end": we,
             "open_questions": sum(1 for q in loads(wk["qa_json"], []) if not q.get("answer")), "days": log_svc.week_days(conn, wk)},
             "prev_week": prev if prev and prev["status"] in ("draft", "returned") else None,
-            "tasks": tasks, "daily_log": log_svc.daily_log_required(conn, user["project_id"])}
+            "tasks": tasks, "daily_log": log_svc.daily_log_required(conn, user["project_id"]),
+            "auto_organize": os.environ.get("ZB_SCHEDULER", "1") != "0"}   # 每晚自动整理是否开启（调度器关闭时页面如实写“未开启”）
 
 
 class NoteIn(BaseModel):

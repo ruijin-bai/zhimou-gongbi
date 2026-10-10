@@ -4,7 +4,7 @@
    - 简报标签按真实来源：AI 生成并通过核对才写“AI按当前事实整理”，系统模板、事实变化后系统重拼、没有简报都如实标出；
    - 待我处理按部门长、分包领导层面的协调事项组织：升级到经理的高风险问题按责任单位归成一行“待协调”（只是归类展示，不生成任务、不派单），
      展开才见逐条依据；赶工决定等仍是原待办行（TodoItem 的同一套就地操作）。“建议对接”按岗位分工给出，不是已任命的责任人；
-   - 累计内部产值卡只在产值接口对本岗位开放时出现，拿不到就不显示，不补零；
+   - 累计产值卡只在产值接口对本岗位开放时出现，拿不到就不显示，不补零；
    - 现场照片 4:3 完整显示（contain），点开看原图；文件缺失如实显示；
    - 手机：标题、指标网格、简报、经理事项在前；进度/质量/安全/文书/现场默认收起，点标题展开。 */
 const PM_BRIEF_LABEL = { ai: "AI按当前事实整理", template: "AI 文字未通过核对，改用系统模板", system: "系统按当前事实生成" };
@@ -71,7 +71,7 @@ const PmHome = {
     <template v-if="d">
     <div :class="['zb-kpis', 'n' + kpis.length]">
       <button v-for="k in kpis" :key="k.k" :class="['zb-kpi', k.tone]" @click="todoGo(k.route)"><span class="zb-kpi-ic"><ic :n="k.icon"></ic></span>
-        <span class="zb-kpi-b"><span class="zb-kpi-l">{{ k.label }}</span><b class="zb-kpi-v">{{ k.value }}<small v-if="k.unit">{{ k.unit }}</small></b><span class="zb-kpi-s" :title="k.sub">{{ k.sub }}</span></span><ic n="chevron" class="zb-kpi-go"></ic></button></div>
+        <span class="zb-kpi-b"><span class="zb-kpi-l">{{ k.label }}</span><b class="zb-kpi-v">{{ k.value }}<small v-if="k.unit">{{ k.unit }}</small></b><span class="zb-kpi-s" :title="k.title || k.sub">{{ k.sub }}</span></span><ic n="chevron" class="zb-kpi-go"></ic></button></div>
 
     <div class="zb-row pm-r2">
       <section class="zb-card pm-brief"><div class="zb-ch"><ic n="file"></ic><h2>管理简报</h2><span class="grow"></span>
@@ -148,8 +148,10 @@ const PmHome = {
       const r = this.out && this.out.report;
       if (r && r.cumulative && r.cumulative.actual != null) {
         const cur = r.currency || this.out.currency || "";
-        out.push({ k: "out", label: "累计内部产值", icon: "chart", value: pmWan(r.cumulative.actual), unit: " 万" + (cur ? " " + cur : ""), tone: "", route: "output",
-          sub: (r.last_week && r.last_week.actual != null ? `上周 ${pmWan(r.last_week.actual)} 万 · ` : "") + (r.cumulative.src || "内部统计") });
+        // 卡片只放一行副标题（上周完成值，没有时写来源），完整来源放悬停提示；币种未登记只写“万”，不加货币符号
+        const lw = r.last_week && r.last_week.actual != null ? `上周 ${pmWan(r.last_week.actual)} 万${cur ? " " + cur : ""}` : "";
+        out.push({ k: "out", label: "累计产值", icon: "chart", value: pmWan(r.cumulative.actual), unit: " 万" + (cur ? " " + cur : ""), tone: "", route: "output",
+          sub: lw || r.cumulative.src || "周产值记录", title: [lw, r.cumulative.src].filter(Boolean).join(" · ") });
       }
       return out;
     },
