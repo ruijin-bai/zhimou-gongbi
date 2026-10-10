@@ -722,12 +722,12 @@ const Plan = {
 };
 
 // ---------------------------------------------------------------------------- 报表
-// 工笔文书（用户 10-08 定名）：不带 fixed 时是“文书”页，整页交给 x_docs.js 的 GongbiHome（类型 | 起草与版本 | 可引用事实，RJ 10-10 采用 12 号设计）。
+// 工笔文书（用户 10-08 定名）：不带 fixed 时是函件 / 分析分区（#/reports?tab=letter|ana）或报表里的英文周报 / 月报（cat="en" only=类型），整页交给 x_docs.js 的 GongbiHome。
 // 周报 / 月报（原来的生成、核验、发布流程）10-09 起与日报合成“报表”（main.js ReportHub），这里以 fixed="week|month" 嵌入。
 const Reports = {
   components: typeof GongbiHome !== "undefined" ? { GongbiHome } : {},
-  props: { fixed: String },
-  template: `<gongbi-home v-if="!fixed && gb"></gongbi-home><div v-else><page-head :page="fixed ? 'rpt' : 'reports'" :title="fixed ? (fixed === 'week' ? '周报' : '月报') : undefined"><template #actions><template v-if="legacy && can('report_gen')">
+  props: { fixed: String, cat: String, only: String },
+  template: `<gongbi-home v-if="!fixed && gb" :cat="gbCat" :only="only" :key="gbCat"></gongbi-home><div v-else><page-head :page="fixed ? 'rpt' : 'reports'" :title="fixed ? (fixed === 'week' ? '周报' : '月报') : undefined"><template #actions><template v-if="legacy && can('report_gen')">
       <label class="small rp-date">包含日期 <input type="date" class="in" v-model="ref"></label>
       <button class="btn primary ai" :disabled="busy" @click="gen"><ic n="sparkles"></ic>{{ busy ? '生成中 ' + sec + 's' : '生成' + (kind === 'week' ? '周报' : '月报') }}</button>
       <help-tip text="表格数据取自已提交日志与 P6；叙述中的非统计数字由“数字守卫”标注。"></help-tip></template></template></page-head>
@@ -750,6 +750,8 @@ const Reports = {
   data: () => ({ items: [], kind: "week", ref: "", busy: false, sec: 0, loaded: false, err: null, wide: false, sel: null, gb: typeof GongbiHome !== "undefined" }),
   computed: {
     legacy() { return this.kind === "week" || this.kind === "month"; },
+    // 分区：显式给的 cat，否则看地址 ?tab=，再否则按 ?kind= 的文书类型归区（旧链接 #/reports?kind=… 仍打开该类型所在分区）
+    gbCat() { const p = store.route.params || {}; return this.cat || (["letter", "ana"].includes(p.tab) ? p.tab : (typeof gbTabOf !== "undefined" && gbTabOf(p.kind)) || "letter"); },
     rv() { return ReportView; },
     kname() { return this.kind === "month" ? "月报" : "周报"; },
     listSrc() { return roleOf() === "leader" ? "只列已发布" : "数字取自系统统计，AI 起草"; },

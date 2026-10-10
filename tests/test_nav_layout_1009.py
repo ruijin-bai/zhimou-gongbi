@@ -38,20 +38,24 @@ def test_report_hub_segments_by_role_and_old_addresses():
       return {
         tech: segs('tech'), eng: segs('eng_sup'), pm: segs('manager'), leader: segs('leader'),
         is: [is('tech', 'logs'), is('tech', 'week'), is('eng_sup', 'rpt'), is('manager', 'reports', { kind: 'week' }), is('manager', 'reports', { kind: 'month' }),
-             is('manager', 'reports', {}), is('eng_sup', 'reports', { kind: 'notice_of_claim' }), is('eng_sup', 'week')],
+             is('manager', 'reports', {}), is('eng_sup', 'reports', { kind: 'notice_of_claim' }), is('eng_sup', 'week'), is('manager', 'reports', { kind: 'weekly_en' })],
         seg: [seg('tech', 'logs'), seg('tech', 'week'), seg('eng_sup', 'rpt', {}), seg('eng_sup', 'rpt', { seg: 'month' }), seg('manager', 'reports', { kind: 'week' }),
               seg('leader', 'logs'), seg('manager', 'rpt', { seg: 'day' })],
-        docTypes: GongbiHome.computed.list.call({ types: [{ kind: 'week', legacy: true }, { kind: 'month', legacy: true }, { kind: 'notice_of_claim', legacy: false }] }).map((t) => t.kind),
+        docTypes: GongbiHome.computed.list.call({ catName: '函件', only: '', types: [{ kind: 'week', legacy: true, group: '报表' }, { kind: 'month', legacy: true, group: '报表' },
+          { kind: 'weekly_en', legacy: false, group: '报表' }, { kind: 'notice_of_claim', legacy: false, group: '函件' }] }).map((t) => t.kind),
+        tabs: ['weekly_en', 'monthly_en', 'notice_of_claim', 'work_contact', 'letter_to_sub', 'precontrol_notice', 'docdebt_notice', 'meeting_pack', 'three_week_plan', 'delay_brief', 'monthly_review'].map(gbTabOf),
         reportsTpl: Reports.template,
       };
     """)
     assert out["tech"] == ["day:logs", "week:week"]                                   # 技术员的周报就是周进度确认
-    assert out["eng"] == ["day:logs", "week:rpt?seg=week", "month:rpt?seg=month"]
-    assert out["pm"] == out["leader"] == ["week:rpt?seg=week", "month:rpt?seg=month"]   # 项目经理不看日志：没有日报
-    assert out["is"] == [True, True, True, True, True, False, False, False]           # 其余文书仍走“文书”页；非技术员的 #/week 不进报表
+    en = ["weekly_en:rpt?seg=weekly_en", "monthly_en:rpt?seg=monthly_en"]          # RJ 10-10：英文周报 / 月报也是定期汇报，与周报、月报同级在“报表”
+    assert out["eng"] == ["day:logs", "week:rpt?seg=week", "month:rpt?seg=month"] + en
+    assert out["pm"] == out["leader"] == ["week:rpt?seg=week", "month:rpt?seg=month"] + en   # 项目经理不看日志：没有日报
+    assert out["is"] == [True, True, True, True, True, False, False, False, True]     # 其余文书归函件 / 例会 / 分析分区；非技术员的 #/week 不进报表；旧的英文周报链接进报表
     assert out["seg"] == ["day", "week", "day", "month", "week", "week", "week"]      # 拿不到的分页落到第一个可用分页
-    assert out["docTypes"] == ["notice_of_claim"]                                     # 文书页不再重复列周报、月报
-    assert '<gongbi-home v-if="!fixed && gb">' in out["reportsTpl"]                  # 不带 fixed 是“文书”页（GongbiHome）
+    assert out["docTypes"] == ["notice_of_claim"]                                     # 分区页只列本区的类型
+    assert out["tabs"] == ["en"] * 2 + ["letter"] * 5 + ["meet"] * 2 + ["ana"] * 2    # 每种文书只属于一个分区
+    assert '<gongbi-home v-if="!fixed && gb" :cat="gbCat"' in out["reportsTpl"]      # 不带 fixed 是函件 / 分析分区或英文报告（GongbiHome）
 
 
 def test_report_hub_is_rendered_for_old_routes_and_pm_still_blocked_from_logs():

@@ -153,7 +153,7 @@ def register_type() -> None:
     from ..ai import docs_registry as reg
     _s = reg._sec
     reg.TYPES["docdebt_notice"] = {
-        "name": "资料补齐通知（致分包）", "zh": "资料补齐通知", "lang": "zh", "ref": "docdebt", "group": "致分包文书", "outward": True,
+        "name": "资料补齐通知（致分包）", "zh": "资料补齐通知", "lang": "zh", "ref": "docdebt", "group": "函件", "outward": True,
         "roles": ROLES, "confirm": ROLES, "intro": "完工作业缺隐蔽验收记录或材料复试结果时，通知负责单位补齐。工程主管确认后下发到该单位技术员，签收即销项；资料补齐后欠账自动消失。不写罚款。",
         "title": "{company} 资料补齐通知 — {title}",
         "sections": [

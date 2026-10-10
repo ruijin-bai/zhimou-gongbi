@@ -29,8 +29,10 @@ def _draft(c, kind, ref=None):
 def test_types_listed_with_roles(env):
     _world(env)
     kinds = {t["kind"]: t for t in login("pm").get("/api/gongbi/types").json()["types"]}
-    for k in ("meeting_pack", "three_week_plan", "monthly_review"):
-        assert k in kinds and kinds[k]["group"] == "例会与计划" and kinds[k]["can_draft"]
+    for k, g in (("meeting_pack", "例会"), ("three_week_plan", "例会"), ("monthly_review", "分析")):
+        assert k in kinds and kinds[k]["group"] == g and kinds[k]["can_draft"]
+    # RJ 10-10：工笔文书按用途分四个同级分区，每种文书只属于其中一个
+    assert {t["group"] for t in kinds.values()} == {"报表", "函件", "例会", "分析"}
 
 
 def test_meeting_pack_first_section_is_last_actions(env):

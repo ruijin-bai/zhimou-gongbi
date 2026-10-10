@@ -172,12 +172,13 @@ def nav():
 EXPECT = {
     "tech": ["home", "rpt", "circle", "letters", "conceal", "tickets", "notices"],   # 技术员的报表在“随手记”组；文书组对他是“收发文”，只有项目部来函（RJ 10-09）
     "sub_safety": ["shome", "circle", "ledger", "qrcodes", "letters", "notices"],
-    "eng_sup": ["eng", "plan", "alerts", "gate", "progress", "output", "circle", "safety", "quality", "rpt", "reports", "letters", "meetings",
+    "eng_sup": ["eng", "plan", "alerts", "gate", "progress", "output", "circle", "safety", "quality", "rpt", "letter", "meetings", "ana",
                 "conceal", "tickets", "sites", "agents", "metrics", "chase", "notices"],
-    "safety_sup": ["sdash", "circle", "safety", "qrcodes", "rpt", "reports", "letters", "notices"],   # reports＝文书（安全类工作联系单、致分包函，10-08）
+    # RJ 10-10：工笔文书按用途分四个同级分区 报表 | 函件（含致分包文书的签收与回复）| 例会 | 分析；原“文书”“致分包文书”页签取消
+    "safety_sup": ["sdash", "circle", "safety", "qrcodes", "rpt", "letter", "meetings", "ana", "notices"],
     # 项目经理只看进度、质量、安全：产值、应用成效、P6 计划、开工条件、验收、材料、档案、催办、致分包文书列表都不给（见 test_pm_scope.py）
-    "manager": ["work", "alerts", "progress", "output", "circle", "safety", "quality", "rpt", "reports", "meetings", "agents", "notices"],
-    "leader": ["cockpit", "alerts", "progress", "output", "rpt", "reports", "notices"],
+    "manager": ["work", "alerts", "progress", "output", "circle", "safety", "quality", "rpt", "letter", "meetings", "ana", "agents", "notices"],
+    "leader": ["cockpit", "alerts", "progress", "output", "rpt", "letter", "meetings", "ana", "notices"],
     "admin": ["sysh", "aimgr", "audit", "agents", "metrics", "users", "settings", "notices"],
 }
 
@@ -250,7 +251,7 @@ def test_nav_routes_exist_and_old_routes_kept(nav):
 
 def test_nav_feature_switches_hide_entries_only(nav):
     gated = {p["route"] for p in nav["pages"] if p["feat"]}
-    assert gated == {"gate", "chase", "qrcodes", "conceal", "tickets", "sites", "meetings"}     # 例会随“指挥”开关显隐
+    assert gated == {"gate", "chase", "qrcodes", "conceal", "tickets", "sites"}     # 例会分区有例会底稿、三周滚动计划，常显；只有其中“行动项核对”随“指挥”开关（x_docs.js）
     for role, routes in nav["off"].items():
         assert not gated & set(routes), (role, gated & set(routes))      # 全部隐藏后，这些入口都不在导航里
         assert routes, role                                              # 但每个岗位仍有导航
@@ -262,9 +263,9 @@ def test_nav_detail_pages_highlight_their_line(nav):
     assert (m["techLog"], m["engLog"], m["pmLog"]) == ("rpt", "rpt", "quality")          # 日志详情归“报表”；项目经理不看日志，归质量
     assert (m["techFinding"], m["subFinding"], m["pmFindingQ"], m["pmFindingS"]) == ("home", "ledger", "quality", "safety")   # 技术员的隐患详情归首页待办
     assert (m["alert"], m["report"], m["agents"], m["snap"], m["capture"]) == ("alerts", "rpt", "agents", "home", "rpt")   # 预警详情高亮“预警”页签；进度的 预测/预警/P6 计划 是同一路由下的页签页
-    # 报表的各分页沿用原地址：#/logs、#/week 与旧的 #/reports?kind=week|month 都高亮“报表”；其余文书仍是“文书”；进度页不带 tab 仍是预测与赶工
+    # 报表的各分页沿用原地址：#/logs、#/week 与旧的 #/reports?kind=week|month 都高亮“报表”；其余文书按类型归分区（通知函 → 函件）；进度页不带 tab 仍是预测与赶工
     assert (m["techLogs"], m["techWeek"], m["oldWeekly"], m["oldMonthly"], m["rptSeg"]) == ("rpt",) * 5
-    assert m["docs"] == "reports" and m["progressNoTab"] == "progress"
+    assert m["docs"] == "letter" and m["progressNoTab"] == "progress"
     assert m["claims"] is None       # 项目经理导航里没有档案：直达时页面照常打开，只是不高亮任何页签
     assert m["ask"] == "agents"      # 问工笔不单独进导航；从智能体卡片点进的提问页归属“智能体”，高亮它
 

@@ -55,9 +55,12 @@ const NAV_PAGES = [
   // 报表的各分页仍是原地址：日报 #/logs、技术员周报 #/week、周报/月报 #/rpt?seg=week|month（旧的 #/reports?kind=week|month 也打开这里）
   { k: "rpt", route: "rpt", alias: ["logs", "log", "manual", "week", "capture", "report"], label: "报表", short: "报表", icon: "clipboard", line: "rep",
     roles: ["tech", "manager", "eng_sup", "safety_sup", "leader"], lineAs: { tech: "desk" } },   // 技术员不用工笔文书（RJ 10-09 功能 10）：他的日报、周报放在“随手记”组
-  { k: "reports", route: "reports", label: "文书", short: "文书", icon: "file", line: "rep", roles: ["manager", "eng_sup", "safety_sup", "leader"] },
-  { k: "letters", route: "letters", label: "致分包文书", short: "致分包", icon: "send", line: "rep", roles: ["eng_sup", "safety_sup", "tech", "sub_safety"], as: { tech: "项目部来函", sub_safety: "项目部来函" } },
-  { k: "meetings", route: "meetings", label: "例会", short: "例会", icon: "users", line: "rep", roles: ["manager", "eng_sup"], feat: "cmd" },
+  // RJ 10-10：工笔文书只是总入口，按用途分四个同级分区：报表（定期汇报，含英文周报 / 月报）| 函件（发给具体单位，含致分包文书的签收与回复）| 例会 | 分析；
+  // 原“文书”“致分包文书”页签取消。旧地址照常打开：#/reports?kind=… 按类型归区，#/letters 对工程主管、安全主管落到函件分区的“签收与回复”
+  { k: "letter", route: "reports", params: { tab: "letter" }, tab: "letter", dflt: true, alias: ["letters"], label: "函件", short: "函件", icon: "send", line: "rep", roles: ["manager", "eng_sup", "safety_sup", "leader"] },
+  { k: "letters", route: "letters", label: "项目部来函", short: "来函", icon: "send", line: "rep", roles: ["tech", "sub_safety"] },
+  { k: "meetings", route: "meetings", label: "例会", short: "例会", icon: "users", line: "rep", roles: ["manager", "eng_sup", "safety_sup", "leader"] },
+  { k: "ana", route: "reports", params: { tab: "ana" }, tab: "ana", label: "分析", short: "分析", icon: "chart", line: "rep", roles: ["manager", "eng_sup", "safety_sup", "leader"] },
   // ---- 资料台账：验收、材料、档案与索赔证据
   { k: "conceal", route: "conceal", label: "隐蔽验收", short: "验收", icon: "clipboard", line: "arch", roles: ["tech", "eng_sup"], feat: "conceal" },
   { k: "tickets", route: "tickets", label: "材料与砼", short: "材料", icon: "brick", line: "arch", roles: ["tech", "eng_sup"], feat: "tickets" },
@@ -76,6 +79,8 @@ const NAV_PAGES = [
 ];
 
 const RPT_KINDS = ["week", "month"];
+// 文书类型 → 工笔文书分区（en 报表 / letter 函件 / meet 例会 / ana 分析），映射在 x_docs.js；没加载时一律当函件
+const gbTab = (kind) => (typeof gbTabOf === "function" ? gbTabOf(kind) : "");
 
 // 增强能力是否启用：没写的一律视为启用（与后端 services/features.py 同一口径）
 function featOn(k) {
@@ -119,6 +124,10 @@ function navMatch(role, name, params = {}, ctx = {}) {
   let want = [name, EXT.aliases[name]].filter(Boolean);
   if (name === "log") want = role === "manager" ? ["quality"] : ["rpt", "quality"];   // 项目经理不看日志：从周报引用点开的日志详情归“质量”
   else if (name === "reports" && RPT_KINDS.includes(params.kind)) want = ["rpt"];      // 旧地址 #/reports?kind=week|month 现在是“报表”里的周报/月报
+  else if (name === "reports" && !params.tab && params.kind) {                         // 旧地址 #/reports?kind=…：按文书类型归到所在分区
+    const t = gbTab(params.kind);
+    if (t === "en") want = ["rpt"]; else if (t === "meet") want = ["meetings"]; else params = { ...params, tab: t || "letter" };
+  }
   else if (name === "finding") want = role === "tech" ? ["home"] : role === "sub_safety" ? ["ledger"] : [ctx.findingAgent === "quality" ? "quality" : "safety"];
   for (const w of want) { const p = by(w); if (p) return p; }
   return null;

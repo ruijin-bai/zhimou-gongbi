@@ -101,11 +101,7 @@
 .rv-pgn { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .rv-pgn .btn { min-height: 44px; min-width: 96px; justify-content: center; }
 
-/* ---------- 文书页（GongbiHome）：横幅收矮；左栏类型列表 v-fit 面板内滚动；起草规则收进“可引用事实”下的小问号 ---------- */
-.gb-home .gb-hero { height: 64px; }
-.gb-home .gb-hero h1 { font-size: 22px; }
-.gb-home .gb-hero .zb-hero-sub { font-size: 13.5px; margin-top: 1px; }
-.gb-navl { min-width: 0; }
+/* ---------- 文书分区页（GongbiHome）：起草规则收进“可引用事实”下的小问号 ---------- */
 .gb-side > * { flex-shrink: 0; }
 .gb-fn .htip { margin-left: 4px; vertical-align: -2px; }
 .gb-fn .htip-pop .gb-rules { color: inherit; }

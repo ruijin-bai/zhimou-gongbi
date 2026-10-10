@@ -173,6 +173,10 @@ const PAGE_HEADS = {
   reports: ["文书", "对外报告、通知函、联系单：AI 起草，人确认"],
   rpt: ["报表", "日报、周报、月报：数字取自系统，人核对后发布"],
   letters: ["致分包文书", "项目部下发的工作联系单和函件：签收、回复、销项"],
+  // RJ 10-10 工笔文书分四区：报表（rpt）| 函件 | 例会 | 分析
+  gb_letter: ["函件", "发给监理或分包单位：AI 起草，人确认后发出"],
+  gb_meet: ["例会", "例会底稿、三周计划与行动项核对"],
+  gb_ana: ["分析", "延误事件与月度复盘：AI 起草，人确认"],
   report: ["报表", "核对数字和文字，审核后发布"],
   ask: ["问工笔", "用一句话查记录，回答附出处"],
   agents: ["智能体", "看各智能体做了什么，点开任一个向它提问"],
@@ -317,7 +321,7 @@ const HelpTip = {
 
 // V8 页头分级（10-10 其余页面改版）：各业务线的列表、台账、配置页用中港蓝短横幅（ph-band，比首页 zb-hero 矮），
 // 详情页（事项、预警、日志、报告）只用紧凑标题（ph-plain）。首页、产值页、文书页自带 zb-hero，页头嵌在横幅里时不再加横幅。
-const PH_BAND_ROUTES = ["circle", "safety", "quality", "subs", "qrcodes", "ledger", "progress", "planck", "gate", "backtest", "rpt", "logs", "week", "letters",
+const PH_BAND_ROUTES = ["circle", "safety", "quality", "subs", "qrcodes", "ledger", "progress", "planck", "gate", "backtest", "rpt", "logs", "week", "reports", "letters",
   "meetings", "conceal", "tickets", "sites", "claims", "contract", "xlsx", "agents", "chase", "aimgr", "audit", "users", "settings", "notices", "tasks"];
 const PH_PLAIN_ROUTES = ["finding", "alert", "log", "report", "manual", "capture"];
 const PH_NEST = ".zb-hero, .home-hero, .cp-hero, .m-hero, .home-head, .rv-embed, .gb-detail, .modal, .ph-band";

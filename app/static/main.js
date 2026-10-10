@@ -55,18 +55,21 @@ function rptSegs(role) {
   if (role === "tech" || role === "eng_sup") out.push({ k: "day", label: "日报", route: "logs", params: {} });
   out.push(role === "tech" ? { k: "week", label: "周报", route: "week", params: {} } : { k: "week", label: "周报", route: "rpt", params: { seg: "week" } });
   if (role !== "tech") out.push({ k: "month", label: "月报", route: "rpt", params: { seg: "month" } });
+  // 英文周报 / 月报也是定期汇报，与周报、月报同级归“报表”（RJ 10-10 工笔文书分四区）；技术员、系统管理员没有
+  if (["manager", "eng_sup", "safety_sup", "leader"].includes(role)) out.push({ k: "weekly_en", label: "英文周报", route: "rpt", params: { seg: "weekly_en" } }, { k: "monthly_en", label: "英文月报", route: "rpt", params: { seg: "monthly_en" } });
   return out;
 }
 function isRptRoute(role, r) {
-  return r.name === "rpt" || r.name === "logs" || (role === "tech" && (r.name === "week" || r.name === "capture")) || (r.name === "reports" && RPT_KINDS.includes(r.params.kind));
+  return r.name === "rpt" || r.name === "logs" || (role === "tech" && (r.name === "week" || r.name === "capture")) || (r.name === "reports" && (RPT_KINDS.includes(r.params.kind) || gbTab(r.params.kind) === "en"));
 }
 const ReportHub = {
   components: { LogList, TechLog, Reports },
   template: `<div class="rpt-hub"><div class="seg rpt-seg" role="tablist" aria-label="报表类型" v-if="segs.length > 1">
       <button v-for="s in segs" :key="s.k" role="tab" :aria-selected="s.k === seg ? 'true' : 'false'" :class="{on: s.k === seg}" @click="go(s.route, s.params)">{{ s.label }}</button></div>
-    <log-list v-if="seg === 'day'"></log-list><tech-log v-else-if="seg === 'week' && tech"></tech-log><reports v-else :fixed="seg" :key="seg"></reports></div>`,
+    <log-list v-if="seg === 'day'"></log-list><tech-log v-else-if="seg === 'week' && tech"></tech-log><reports v-else-if="en" cat="en" :only="seg" :key="seg"></reports><reports v-else :fixed="seg" :key="seg"></reports></div>`,
   computed: {
     tech() { return roleOf() === "tech"; },
+    en() { return gbTab(this.seg) === "en"; },
     segs() { return rptSegs(roleOf()); },
     seg() {
       const r = store.route, ks = this.segs.map((s) => s.k);

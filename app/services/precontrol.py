@@ -241,7 +241,7 @@ def register_type() -> None:
     from ..ai import docs_registry as reg
     _s = reg._sec
     reg.TYPES["precontrol_notice"] = {
-        "name": "高风险作业预控提醒（致分包）", "zh": "预控提醒", "lang": "zh", "ref": "precontrol", "group": "致分包文书", "outward": True,
+        "name": "高风险作业预控提醒（致分包）", "zh": "预控提醒", "lang": "zh", "ref": "precontrol", "group": "函件", "outward": True,
         "roles": ROLES, "confirm": ROLES, "intro": "未来两周的吊装、水上、深基坑、交通导改等作业，开工前提醒负责单位落实预控措施。安全主管确认后下发到该单位分包安全员，签收即销项。不写罚款。",
         "title": "{company} 高风险作业预控提醒 — {title}",
         "sections": [
