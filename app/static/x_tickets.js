@@ -38,7 +38,15 @@
     const r = (lsGet(XT_RETRY_KEY, {}) || {})[t.id], base = Math.max(Date.parse(t.created_at) || 0, +r || 0);
     return base ? Math.max(0, (now || nowMs()) - base) : 0;
   }
-  const xtStuck = (t, now) => xtRecognizing(t) && xtWaitMs(t, now) > XT_STUCK_MS;
+  // 上传时间比服务器当前时间还晚 5 分钟以上（仿真副本的演示时钟、服务器时钟回拨等）：等待时长算出来是 0，按时长永远判不出超时，
+  // 页面会一直转圈。这类记录如实显示“识别未完成”，不再轮询；本机刚点过“重新识别”的 10 分钟内仍按正常识别显示
+  const XT_AHEAD_MS = 5 * 60000;
+  function xtAhead(t, now) {
+    const c = Date.parse(t.created_at) || 0, n = now || nowMs(), r = +((lsGet(XT_RETRY_KEY, {}) || {})[t.id]) || 0;
+    if (r && n - r >= 0 && n - r < XT_STUCK_MS) return false;
+    return !!c && c - n > XT_AHEAD_MS;
+  }
+  const xtStuck = (t, now) => xtRecognizing(t) && (xtWaitMs(t, now) > XT_STUCK_MS || xtAhead(t, now));
   function xtWaitText(ms) { const m = Math.floor(ms / 60000); return m < 60 ? `${m} 分钟` : m < 2880 ? `${Math.floor(m / 60)} 小时` : `${Math.floor(m / 1440)} 天`; }
   function xtMarkRetry(id) {  // 只留一天内的记录
     const now = nowMs(), m = lsGet(XT_RETRY_KEY, {}) || {};
@@ -51,23 +59,27 @@
     components: { ReviewTable },
     props: ["t", "now"],
     emits: ["changed"],
-    template: `<div class="card xt-card">
+    template: `<section class="zb-card xt-card">
       <div class="xt-head">
-        <div class="xt-thumbs"><img v-for="m in t.media" :key="m.id" :src="m.thumb" @click="store.viewer = m.url"></div>
+        <div class="xt-thumbs"><ev-photo v-for="(m, i) in t.media" :key="m.id" :src="m.thumb" :full="m.url" size="s" :label="t.media.length > 1 ? '原图 ' + (i + 1) : ''"></ev-photo>
+          <ev-photo v-if="!t.media.length" size="s"></ev-photo></div>
         <div class="grow">
           <div class="row wrap"><select class="in xt-kind" v-model="kind" :disabled="busy"><option v-for="(n, k) in KIND" :key="k" :value="k">{{ n }}</option></select>
-            <span class="chip orange" v-if="t.mock">离线模拟识别</span>
+            <i class="zb-sys" v-if="t.mock">离线模拟识别</i>
             <span class="chip blue" v-else-if="t.ai_status === 'done'">AI 已识别</span>
-            <span class="tiny muted nowrap">{{ t.uploader }} · {{ fmtDT(t.created_at) }}</span></div>
+            <span class="chip orange" v-else-if="stuck">识别未完成</span>
+            <span class="chip red" v-else-if="t.ai_status === 'failed'">识别失败</span>
+            <span class="tiny muted nowrap">{{ t.uploader }} · 上传 {{ fmtDT(t.created_at) }}</span></div>
           <div class="tiny muted mt" v-if="t.ai_status === 'done'">识别结果以原图为准，存疑项已标红，核对后确认。</div>
         </div>
       </div>
       <div class="thinking" v-if="recognizing && !stuck"><div class="spinner"></div>识别中…<span v-if="waitMin >= 1">（已等待 {{ waitMin }} 分钟）</span></div>
-      <div class="banner warn mt" v-if="stuck">识别超时（已等待 {{ waitText }}）· <a @click="retry">重新识别</a>／<a v-if="!manual" @click="manual = true">手工填写</a><span v-else>在下方手工填写</span></div>
+      <div class="banner warn mt" v-if="stuck"><template v-if="ahead">识别未完成：记录停在“{{ t.ai_status === 'running' ? '识别中' : '排队中' }}”，上传时间晚于服务器当前时间，无法判断是否仍在识别</template><template v-else>识别超时（已等待 {{ waitText }}）</template>
+        · <a @click="retry">重新识别</a>／<a v-if="!manual" @click="manual = true">手工填写</a><span v-else>在下方手工填写</span></div>
       <div class="banner warn mt" v-if="t.ai_status === 'failed'">识别失败：{{ t.ai_error || '请稍后重试' }}。可手工填写或
         <a @click="retry">重新识别</a>。</div>
       <template v-if="t.ai_status === 'done' || t.ai_status === 'failed' || manual">
-        <div class="banner warn mt" v-if="t.mock">离线模拟模型，字段为演示数据，须对照原图核对。</div>
+        <div class="tiny muted mt" v-if="t.mock"><i class="zb-sys">离线模拟模型</i>字段为演示数据，须对照原图核对</div>
         <div class="banner warn mt" v-if="t.dups.length"><b>疑似重复：</b><div v-for="d in t.dups" :key="d.text">{{ d.text }}</div>
           <label class="row mt"><input type="checkbox" v-model="force"> 已核对，非重复票据，仍入账</label></div>
         <div class="mt"><review-table title="识别字段核对：确认后才入账" :rows="rowsT" v-model="decisions" :bulk="true" :cols="TK_COLS"
@@ -98,12 +110,13 @@
           <span class="tiny muted" v-if="!t.can_confirm">仅上传人或工程主管可确认</span></div>
       </template>
       <div class="row mt" v-else-if="t.can_void"><button class="btn danger sm" @click="voidIt">作废</button></div>
-    </div>`,
+    </section>`,
     data() { return { KIND, CAT, TK_COLS: { item: "字段", ai: "AI 识别", ev: "依据（原图 / 存疑）", dec: "人工决定" }, decisions: {}, kind: this.t.doc_kind, category: this.t.category || "other", force: false, busy: false, err: "", cands: [], pick: null, manual: false,
       np: { part: this.t.fields.part || "", grade: this.t.fields.grade || "", pour_date: dayOf(this.t.fields.issued_at) || today(), design_qty: "" } }; },
     computed: {
       recognizing() { return xtRecognizing(this.t); },
       stuck() { return xtStuck(this.t, this.now); },
+      ahead() { return xtAhead(this.t, this.now); },
       waitMin() { return Math.floor(xtWaitMs(this.t, this.now) / 60000); },
       waitText() { return xtWaitText(xtWaitMs(this.t, this.now)); },
       fieldDefs() { return FIELDS[this.kind]; },
@@ -194,7 +207,7 @@
   const XtPour = {
     props: ["p", "open"],
     emits: ["changed"],
-    template: `<div :class="['card xt-card', {hl: open}]" :id="'xt-pour-' + p.id">
+    template: `<section :class="['zb-card xt-card', {hl: open}]" :id="'xt-pour-' + p.id">
       <div class="row between wrap"><div class="row wrap"><h3>{{ p.part }}</h3><span class="chip blue" v-if="p.grade">{{ p.grade }}</span><span class="chip">{{ p.status_name }}</span>
           <span class="tiny muted" v-if="p.pour_date">{{ p.pour_date }}</span></div>
         <select class="in xt-st" v-if="canWrite" :value="p.status" @change="setStatus($event.target.value)"><option v-for="(n, k) in POUR_ST" :key="k" :value="k">{{ n }}</option></select></div>
@@ -214,9 +227,9 @@
 
       <div class="sec"><div class="sec-h"><h3>车次记录</h3><span class="tiny muted">票面缺失项显示“未记录”</span>
         <button class="btn ghost sm" @click="showRec = !showRec">{{ showRec ? '收起' : '展开 ' + p.trucks + ' 车' }}</button></div>
-        <div class="scroll-x" v-if="showRec && p.records && p.records.length"><table class="t nw"><thead><tr><th>时间</th><th>车号</th><th>方量</th><th>坍落度</th><th>入模温度</th><th>票号</th></tr></thead>
-          <tbody><tr v-for="r in p.records" :key="r.ticket_id"><td>{{ r.time.slice(5) }}</td><td>{{ r.vehicle || '未记录' }}</td><td>{{ q2(r.qty) }}</td>
-            <td :class="{muted: r.slump === null}">{{ r.slump === null ? '未记录' : r.slump + ' mm' }}</td><td :class="{muted: r.temp === null}">{{ r.temp === null ? '未记录' : r.temp + ' ℃' }}</td><td>{{ r.ticket_no || '—' }}</td></tr></tbody></table></div>
+        <div class="scroll-x" v-if="showRec && p.records && p.records.length"><table class="t nw ra-tbl"><thead><tr><th>时间</th><th>车号</th><th>方量</th><th>坍落度</th><th>入模温度</th><th>票号</th></tr></thead>
+          <tbody><tr v-for="r in p.records" :key="r.ticket_id"><td data-l="时间">{{ r.time.slice(5) }}</td><td data-l="车号">{{ r.vehicle || '未记录' }}</td><td data-l="方量">{{ q2(r.qty) }}</td>
+            <td data-l="坍落度" :class="{muted: r.slump === null}">{{ r.slump === null ? '未记录' : r.slump + ' mm' }}</td><td data-l="入模温度" :class="{muted: r.temp === null}">{{ r.temp === null ? '未记录' : r.temp + ' ℃' }}</td><td data-l="票号">{{ r.ticket_no || '—' }}</td></tr></tbody></table></div>
         <div class="tiny muted" v-if="showRec && !(p.records && p.records.length)">暂无已确认小票</div></div>
 
       <div class="sec"><div class="sec-h"><h3>试块（留置 {{ p.specimens.registered }} 组）</h3>
@@ -238,7 +251,7 @@
           <div class="tiny muted" v-else-if="!quality && !s.r28">试验结果由工程主管/项目经理录入，强度评定以试验室/监理为准。</div></div>
         <div class="tiny muted" v-if="!p.specimen_list.length">暂无试块登记</div></div>
       <div class="banner warn mt" v-if="err">{{ err }}</div>
-    </div>`,
+    </section>`,
     data: () => ({ POUR_ST, showRec: false, adding: false, busy: false, err: "", sp: { group_no: "", molded_date: "", curing: "标准养护" }, forms: {} }),
     computed: { canWrite, quality() { return canQuality(); } },
     watch: { "p.specimen_list": { immediate: true, handler(list) { for (const s of list || []) if (!this.forms[s.id]) this.forms[s.id] = { age: s.r28 ? 7 : 28, mpa: "", report_no: "", tested_at: "" }; } } },
@@ -266,7 +279,7 @@
   const XtBatch = {
     props: ["b"],
     emits: ["changed"],
-    template: `<div class="card xt-card">
+    template: `<section class="zb-card xt-card">
       <div class="row between wrap"><div class="row wrap"><span class="chip blue">{{ b.category_name }}</span><b>{{ b.name }}</b><span class="muted">{{ b.spec }}</span>
           <span class="tiny muted">批号 {{ b.batch_no || '未记录' }}</span></div>
         <span :class="['chip', RC[b.retest_status]]">{{ b.retest_name }}</span></div>
@@ -283,7 +296,7 @@
         <button class="btn ghost sm" v-if="quality && b.retest_status === 'not_required'" :disabled="busy" @click="mark('pending')">改为需复试</button>
         <button class="btn ghost sm" v-else-if="quality && b.retest_status === 'pending'" :disabled="busy" @click="mark('not_required')">无需复试</button></div>
       <div class="banner warn mt" v-if="err">{{ err }}</div>
-    </div>`,
+    </section>`,
     data() { return { RC: RETEST_CHIP, busy: false, err: "", rep: this.b.report_no || "", rdate: "" }; },
     computed: { canWrite, quality() { return canQuality(); } },
     methods: {
@@ -301,7 +314,7 @@
   // ---------------------------------------------------------------------- 规则设置（项目经理/工程主管）
   const XtRules = {
     emits: ["saved"],
-    template: `<div class="card xt-card" v-if="r">
+    template: `<section class="zb-card xt-card" v-if="r">
       <div class="row between"><h3>规则设置</h3><span class="tiny muted">{{ r.can_edit ? '' : '只读' }}</span></div>
       <div class="tiny muted mt">{{ r.note_concrete }}</div><div class="tiny muted">{{ r.note_material }}</div>
       <div class="xt-grid mt">
@@ -317,7 +330,7 @@
         <label v-for="k in ['rebar','cement','sand','stone','admixture']" :key="k" class="row small"><input type="checkbox" v-model="r.material_rules[k].required" :disabled="!r.can_edit"> {{ CAT[k] }}</label></div>
       <div class="tiny muted mt"><help-tip caption="生效范围" text="规则调整仅适用于后续进场批次。"></help-tip></div>
       <div class="row mt" v-if="r.can_edit"><button class="btn primary" :disabled="busy" @click="save">保存规则</button></div>
-      <div class="banner warn mt" v-if="err">{{ err }}</div></div>`,
+      <div class="banner warn mt" v-if="err">{{ err }}</div></section>`,
     data: () => ({ r: null, CAT, busy: false, err: "" }),
     async mounted() { try { this.r = await GET("/api/tickets/rules"); } catch (e) { this.err = errMsg(e); } },
     methods: {
@@ -336,16 +349,14 @@
   // ---------------------------------------------------------------------- 页面
   const TicketsPage = {
     components: { XtDraft, XtPour, XtBatch, XtRules, ...(typeof ListDigest !== "undefined" ? { ListDigest } : {}) },   // 小结组件在 x_digest.js；单独加载本文件（如测试）时没有它就不挂
-    template: `<div class="xt">
-      <page-head page="tickets"><template #badge><span class="chip orange" v-if="mock">离线模拟识别</span></template></page-head>
-      <div class="banner warn" v-if="mock">离线模拟模型，识别字段为演示数据。</div>
-      <div class="card xt-snap" v-if="canWrite">
-        <button class="btn big block cta" :disabled="busy" @click="snap"><ic n="camera"></ic> 拍小票<span class="tiny">{{ busy ? '上传中…' : '识别为草稿，核对后确认入账' }}</span></button>
-        <div class="row wrap mt"><span class="tiny muted">单据类型</span><div class="seg"><button v-for="k in KIND_PICK" :key="k[0]" :class="{on: kind === k[0]}" @click="setKind(k[0])">{{ k[1] }}</button></div></div>
-        <div class="tiny muted mt"><help-tip caption="怎么拍" text="单次 1 至 4 张视为同一票据，多张票据请分别拍摄；横拍竖拍都可以，过磅单、送货单按材料进场单拍。"></help-tip></div>
+    template: `<div class="xt ra">
+      <page-head page="tickets"><template #meta><template v-if="mock"><i class="zb-sys">离线模拟模型</i>识别字段为演示数据，须对照原图核对</template><template v-else>拍小票识别为草稿，人核对后确认入账；草稿不计入累计</template><template v-if="!canWrite"> · 当前岗位只读</template></template></page-head>
+      <div class="xt-snap" v-if="canWrite">
+        <button class="btn primary xt-shoot" :disabled="busy" @click="snap"><ic n="camera"></ic>{{ busy ? '上传中…' : '拍小票' }}</button>
+        <div class="xt-kindrow"><span class="tiny muted">单据类型</span><div class="seg"><button v-for="k in KIND_PICK" :key="k[0]" :class="{on: kind === k[0]}" @click="setKind(k[0])">{{ k[1] }}</button></div>
+          <help-tip caption="怎么拍" text="单次 1 至 4 张视为同一票据，多张票据请分别拍摄；横拍竖拍都可以，过磅单、送货单按材料进场单拍。"></help-tip></div>
       </div>
-      <div class="banner info" v-else>当前岗位只读，可查看票据、浇筑累计和台账。</div>
-      <div class="row between wrap mt">
+      <div class="row between wrap xt-tabrow">
         <div class="seg xt-tabs"><button v-for="t in tabs" :key="t[0]" :class="{on: tab === t[0]}" @click="tab = t[0]">{{ t[1] }}<span class="xt-n" v-if="t[2]">{{ t[2] }}</span></button></div>
         <span class="tiny muted" v-if="loading">加载中…</span></div>
       <div class="banner warn mt" v-if="err">{{ err }}</div>
@@ -353,45 +364,45 @@
       <div v-show="tab === 'pending'" class="mt">
         <list-digest v-if="drafts.length > 1" kind="tickets" title="票据小结" :lead="dg.lead" key-title="建议先核对" key-hint="识别存疑、疑似重复或识别失败" :keys="dg.keys" :groups="dg.groups"></list-digest>
         <xt-draft v-for="t in drafts" :key="t.id" :t="t" :now="now" @changed="reload"></xt-draft>
-        <div class="empty" v-if="!drafts.length && !loading">暂无待确认票据</div>
-        <div class="sec" v-if="recent.length"><div class="sec-h"><h3>最近已确认</h3><span class="tiny muted">仅已确认票据计入累计</span></div>
-          <div class="card flat xt-recent" v-for="t in recent" :key="t.id"><div class="row wrap">
-            <span class="chip green">已确认</span><b>{{ t.kind_name }}</b>
-            <span class="small">{{ summary(t) }}</span><span class="tiny muted">{{ t.uploader }} · {{ fmtDT(t.confirmed_at) }}</span>
-            <span class="tiny muted" v-if="t.pour">→ {{ t.pour.label }}</span><span class="chip orange" v-else-if="t.doc_kind === 'concrete_ticket'">未归浇筑单元</span>
-            <div class="grow"></div><img v-for="m in t.media.slice(0, 1)" :key="m.id" :src="m.thumb" class="xt-mini" @click="store.viewer = m.url">
-            <button class="btn ghost sm" v-if="t.doc_kind === 'concrete_ticket' && !t.pour && canWrite" @click="assign(t)">归入单元</button>
-            <button class="btn ghost sm" v-if="t.can_void" @click="voidConfirmed(t)">作废</button></div></div></div>
+        <section class="zb-card xt-card" v-if="!drafts.length && !loading"><div class="zb-empty">暂无待确认票据{{ canWrite ? '，拍小票后在这里核对' : '' }}</div></section>
+        <section class="zb-card xt-card" v-if="recent.length"><div class="zb-ch"><ic n="check-circle"></ic><h2>最近已确认</h2><span class="zb-n">{{ recent.length }}</span><span class="grow"></span><span class="zb-src">仅已确认票据计入累计</span></div>
+          <div class="xt-recent" v-for="t in recent" :key="t.id">
+            <ev-photo :src="t.media.length ? t.media[0].thumb : ''" :full="t.media.length ? t.media[0].url : ''" size="s"></ev-photo>
+            <div class="grow xt-rb"><div class="row wrap"><span class="chip green">已确认</span><b>{{ t.kind_name }}</b><span class="small">{{ summary(t) }}</span></div>
+              <div class="tiny muted">{{ t.uploader }} · {{ fmtDT(t.confirmed_at) }}<template v-if="t.pour"> · 归入 {{ t.pour.label }}</template></div>
+              <span class="chip orange" v-if="!t.pour && t.doc_kind === 'concrete_ticket'">未归浇筑单元</span></div>
+            <div class="xt-ra"><button class="btn sm" v-if="t.doc_kind === 'concrete_ticket' && !t.pour && canWrite" @click="assign(t)">归入单元</button>
+              <button class="btn ghost sm" v-if="t.can_void" @click="voidConfirmed(t)">作废</button></div></div></section>
       </div>
 
       <div v-show="tab === 'pours'" class="mt">
         <div class="row between wrap mb"><div class="small muted">{{ poursNote }}</div><button class="btn" v-if="canWrite" @click="newPour = !newPour"><ic n="plus"></ic>新建浇筑单元</button></div>
-        <div class="card xt-card" v-if="newPour"><div class="xt-grid">
+        <section class="zb-card xt-card" v-if="newPour"><div class="xt-grid">
           <label class="xt-f"><span class="xt-fl">部位<b class="xt-req">*</b></span><input class="in" v-model.trim="np.part" placeholder="如 3#墩承台"></label>
           <label class="xt-f"><span class="xt-fl">强度等级</span><input class="in" v-model.trim="np.grade" placeholder="C30"></label>
           <label class="xt-f"><span class="xt-fl">浇筑日期</span><input class="in" type="date" v-model="np.pour_date"></label>
           <label class="xt-f"><span class="xt-fl">理论方量 m³（选填）</span><input class="in" type="number" step="any" v-model="np.design_qty" placeholder="留空显示“理论方量待补”"></label>
           <label class="xt-f"><span class="xt-fl">P6 作业（选填）</span><input class="in" v-model.trim="np.activity_code"></label></div>
-          <div class="row mt"><button class="btn primary" @click="createPour">创建</button><button class="btn" @click="newPour = false">取消</button></div></div>
+          <div class="row mt"><button class="btn primary" @click="createPour">创建</button><button class="btn" @click="newPour = false">取消</button></div></section>
         <xt-pour v-for="p in pours" :key="p.id" :p="p" :open="focusPour === p.id" @changed="reload"></xt-pour>
-        <div class="empty" v-if="!pours.length && !loading">暂无浇筑单元</div>
+        <section class="zb-card xt-card" v-if="!pours.length && !loading"><div class="zb-empty">暂无浇筑单元。确认混凝土小票时可归入或新建单元，方量按已确认小票累计。</div></section>
       </div>
 
       <div v-show="tab === 'batches'" class="mt">
         <div class="row wrap mb"><div class="seg"><button :class="{on: !cat}" @click="cat = ''">全部</button><button v-for="(n, k) in CAT" :key="k" :class="{on: cat === k}" @click="cat = k">{{ n }}</button></div>
           <span class="tiny muted">{{ batchNote }}</span></div>
         <xt-batch v-for="b in shownBatches" :key="b.id" :b="b" @changed="reload"></xt-batch>
-        <div class="empty" v-if="!shownBatches.length && !loading">暂无材料批次</div>
+        <section class="zb-card xt-card" v-if="!shownBatches.length && !loading"><div class="zb-empty">{{ cat ? '该类别暂无材料批次' : '暂无材料批次。材料进场单确认入账后自动生成批次与复试台账。' }}</div></section>
       </div>
 
       <div v-show="tab === 'alerts'" class="mt">
         <div class="tiny muted mb">{{ risks.note }}</div>
-        <div class="card xt-risk" v-for="i in risks.items" :key="i.key + i.title">
+        <section class="zb-card xt-card xt-risk" v-for="i in risks.items" :key="i.key + i.title">
           <div class="row wrap"><span :class="['chip', LV[i.level]]">{{ i.level === 'high' ? '重点核对' : i.level === 'medium' ? '请核实' : '提示' }}</span><b>{{ i.title }}</b></div>
           <div class="small mt">{{ i.detail }}</div>
           <div class="tiny muted mt" v-for="b in i.basis.slice(0, 8)" :key="b">· {{ b }}</div>
-          <div class="row mt"><button class="btn sm" @click="jump(i)">去处理</button></div></div>
-        <div class="empty" v-if="!risks.items.length && !loading">暂无待核对疑点</div>
+          <div class="row mt"><button class="btn sm" @click="jump(i)">去处理</button></div></section>
+        <section class="zb-card xt-card" v-if="!risks.items.length && !loading"><div class="zb-empty">暂无待核对疑点</div></section>
         <div class="sec" v-if="rulesOpen || canRules"><div class="sec-h"><h3>规则</h3><button class="btn ghost sm" @click="rulesOpen = !rulesOpen">{{ rulesOpen ? '收起' : '查看/调整' }}</button></div>
           <xt-rules v-if="rulesOpen" @saved="reload"></xt-rules></div>
       </div>

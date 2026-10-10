@@ -2,7 +2,12 @@
 .xt h1 { font-size: 20px; }
 .xt-card { margin-bottom: 12px; }
 .xt-card.hl { box-shadow: 0 0 0 2px var(--brand), var(--shadow); }
-.xt-snap .btn.cta { font-size: 18px; }
+/* 拍小票：本岗主要动作，做成一枚主按钮 + 单据类型一行（不再用整块大蓝卡）；手机上占满一行、48px 高 */
+.xt-snap { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.xt-shoot { min-height: 40px; padding: 8px 22px; font-size: 15px; font-weight: 600; }
+.xt-shoot .ic { width: 18px; height: 18px; }
+.xt-kindrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.xt-tabrow { margin-top: 2px; }
 
 /* 分页签 */
 .xt-tabs { flex-wrap: wrap; }
@@ -11,8 +16,7 @@
 
 /* 票据草稿卡 */
 .xt-head { display: flex; gap: 10px; align-items: flex-start; }
-.xt-thumbs { display: grid; grid-template-columns: repeat(2, 56px); gap: 4px; flex-shrink: 0; }
-.xt-thumbs img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; cursor: zoom-in; background: #dfe4ea; }
+.xt-thumbs { display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; max-width: 198px; }
 .xt-kind { width: auto; min-width: 130px; font-weight: 600; }
 .xt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
 .xt-f { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -33,9 +37,12 @@
 .xt-opt input { margin: 0; }
 
 /* 最近确认 / 微缩图 */
-.xt-recent { padding: 10px 12px; }
-.xt-recent + .xt-recent { margin-top: 8px; }
-.xt-mini { width: 36px; height: 36px; border-radius: 5px; object-fit: cover; cursor: zoom-in; }
+.xt-recent { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px dashed var(--line2); }
+.xt-recent:last-child { border-bottom: 0; }
+.xt-recent .ev-ph.ev-s { width: 72px; flex: none; }
+.xt-rb { min-width: 0; }
+.xt-rb .row { gap: 6px; }
+.xt-ra { display: flex; gap: 6px; flex: none; }
 
 /* 浇筑单元 */
 .xt-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
@@ -57,6 +64,14 @@
 .xt-sl { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 
 @media (max-width: 640px) {
+  .xt-snap { gap: 8px; }
+  .xt-shoot { width: 100%; min-height: 48px; font-size: 16px; }
+  .xt-kindrow .seg { flex-wrap: wrap; }
+  .xt-head { flex-direction: column; }
+  .xt-thumbs { max-width: none; }
+  .xt-recent { flex-wrap: wrap; align-items: flex-start; }
+  .xt-rb { flex: 1 1 0; }
+  .xt-ra { width: 100%; justify-content: flex-end; }
   .xt-kpis { grid-template-columns: repeat(2, 1fr); }
   .xt-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .xt-rep, .xt-num, .xt-date, .xt-age { width: calc(50% - 4px); }
