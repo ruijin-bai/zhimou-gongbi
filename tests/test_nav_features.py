@@ -194,7 +194,7 @@ def test_nav_at_most_six_lines_each_with_subtitle(nav):
 def test_nav_each_role_matches_target(nav):
     for role, want in EXPECT.items():
         assert nav["roles"][role]["ks"] == want, role
-    # 一线手机底栏（业务线数）：技术员 4（随手记、现场、收发文、资料台账）、分包安全员 3（今日安全、现场、收发文），不超过 5
+    # 一线手机底栏（业务线数）：技术员 4（随手记、智眸现场、收发文、资料台账）、分包安全员 3（今日安全、智眸现场、收发文），不超过 5
     assert [x["k"] for x in nav["roles"]["tech"]["top"]] == ["desk", "site", "rep", "arch"]
     # 分包岗位没有工笔文书：这一组叫“收发文”，只有项目部来函（RJ 10-09）
     for r in ("tech", "sub_safety"):
@@ -202,7 +202,7 @@ def test_nav_each_role_matches_target(nav):
         assert rep["name"] == "收发文" and rep["pages"] == ["letters"]   # 页签名按岗位改为“项目部来函”（nav.js 的 as）
     assert [x["k"] for x in nav["roles"]["sub_safety"]["top"]] == ["desk", "site", "rep"]
     # 同一组在所有岗位同名（首页那组、管理员的 AI 治理、分包岗位的“收发文”除外）
-    names = {"site": "现场", "prog": "进度", "rep": "工笔文书", "arch": "资料台账"}
+    names = {"site": "智眸现场", "prog": "进度", "rep": "工笔文书", "arch": "资料台账"}
     for role, n in nav["roles"].items():
         for line in n["top"]:
             if line["k"] in names and not (line["k"] == "rep" and role in ("tech", "sub_safety")):

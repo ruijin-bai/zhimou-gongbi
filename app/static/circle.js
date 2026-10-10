@@ -1,6 +1,7 @@
 /* 现场圈：现场所有发布（随手记、随手拍、整改、周确认）自动汇成动态流，可点赞、评论。
    Agent 化增强：Agent 同事点评（带依据）、一张照片的 Agent 接力时间线、评论里 @工笔 就地问答、
-   港湾公告（置顶/已读回执）、AI精选（Agent 从真实动态里挑选并写理由）。公告发布框 notice-composer 在 x_circle.js 注册。 */
+   港湾公告（置顶/已读回执）、AI精选（Agent 从真实动态里挑选并写理由）。公告发布框 notice-composer 在 x_circle.js 注册；
+   顶部分段“讨论组”（话题/问题/专题小组）的 talk-board 在 x_talk.js 注册。 */
 
 const AGO_UNITS = [[86400, "天"], [3600, "小时"], [60, "分钟"]];
 // 相对时间按服务器校正后的时钟算（core.js 的 serverNow()），手机时钟不准时不会把旧动态写成“刚刚”；没有该函数或取不到时退回浏览器时钟
@@ -46,6 +47,8 @@ const CircleFeed = {
       <button class="btn sm" v-if="meta.can_publish" @click="compose = !compose"><ic n="megaphone"></ic> 发公告</button>
       <button class="btn sm" :disabled="busy" @click="load()">刷新</button></template></page-head>
   <notice-composer v-if="compose && meta.can_publish" :companies="meta.companies" @done="onPublished" @cancel="compose = false"></notice-composer>
+  <div class="card cf-board talk-board" v-if="view === 'talk'"><talk-board :gid="talkG" :tick="talkTick" @open="openTalk"></talk-board></div>
+  <template v-else>
   <div class="place-chip chip blue" v-if="place"><ic n="map-pin"></ic> 同地点：{{ place.label }} <a @click="clearPlace">✕ 返回全部</a></div>
   <div class="seg mb" v-if="social && view === 'fav'"><button :class="{on: favTab === 'posts'}" @click="favTab = 'posts'">收藏的动态</button><button :class="{on: favTab === 'hl'}" @click="favTab = 'hl'">我的重点</button></div>
   <my-highlights v-if="social && view === 'fav' && favTab === 'hl'" @open="openReader"></my-highlights>
@@ -121,13 +124,13 @@ const CircleFeed = {
   </article></div>
   <div class="empty card" v-if="!posts.length">{{ emptyText }}</div>
   <div class="row mt" style="justify-content:center" v-if="d.next"><button class="btn" :disabled="busy" @click="more">{{ busy ? '加载中' : '加载更早动态' }}</button></div>
-  </template>
+  </template></template>
   <profile-panel v-if="drawer && drawer.type === 'profile'" :uid="drawer.id" :social="social" @close="drawer = null" @dm="(id) => openDm(id)" @place="applyPlace" @open="load(true)"></profile-panel>
   <dm-panel v-if="social && drawer && drawer.type === 'dm'" :peer="drawer.id" :ref-key="drawer.ref" @close="closeDm" @unread="onUnread"></dm-panel>
   <reader-panel v-if="social && drawer && drawer.type === 'reader'" :post-key="drawer.key" @close="drawer = null" @changed="load(true)"></reader-panel>
   </div>`,
   data: () => ({ d: null, err: null, posts: [], view: "", place: null, favTab: "posts", repostOpen: "", replyTo: null, drawer: null, dmUnread: 0,
-    VIEWS: [["", "全部"], ["ai", "AI精选"], ["follow", "关注"], ["mine", "我发的"], ["fav", "收藏"]], busy: false, cmt: "", draft: "", store, LEVEL_F, timer: null,
+    VIEWS: [["", "全部"], ["ai", "AI精选"], ["talk", "讨论组"], ["follow", "关注"], ["mine", "我发的"], ["fav", "收藏"]], talkG: 0, talkTick: 0, busy: false, cmt: "", draft: "", store, LEVEL_F, timer: null,
     meta: { can_publish: false, companies: [] }, compose: false, asking: false,
     relayOpen: {}, relay: {}, evOpen: {}, readsOpen: {}, reads: {}, RELAY_KINDS: ["note", "snap", "rect", "log"],
     ASK_HINT: "输入评论，@工笔 可提问",
@@ -138,7 +141,8 @@ const CircleFeed = {
     social() { const p = store.me && store.me.project; return !!(p && p.config && p.config.social_enabled); },
     // 项目设置里隐藏“现场圈 Agent”后：不显示 Agent 点评、接力时间线、AI精选与 @工笔（动态、点赞、评论、公告照旧）
     agentOn() { return featOn("circle_agent"); },
-    views() { return (this.social ? this.VIEWS : this.VIEWS.filter((v) => v[0] === "" || v[0] === "ai")).filter((v) => v[0] !== "ai" || this.agentOn); },  // AI精选对所有人可见，不受社交层开关影响
+    // AI精选、讨论组对所有人可见，不受社交层开关影响
+    views() { return (this.social ? this.VIEWS : this.VIEWS.filter((v) => ["", "ai", "talk"].includes(v[0]))).filter((v) => v[0] !== "ai" || this.agentOn); },
     mine() { return this.view === "mine"; },
     emptyText() {
       return this.place ? "这个地点暂时没有其他动态" : this.view === "mine" ? "暂无我发布的内容" : this.view === "follow" ? "还没有关注的人发布内容，点头像可以关注同事"
@@ -156,13 +160,15 @@ const CircleFeed = {
       return m;
     },
   },
-  created() { this.seen = new Set(); this.sentRead = new Set(); if (!this.agentOn && this.view === "ai") this.view = ""; },
+  created() { this.seen = new Set(); this.sentRead = new Set(); this.fromRoute(); if (!this.agentOn && this.view === "ai") this.view = ""; },
+  // 消息里的讨论组链接 #/circle?view=talk&g=ID：在现场圈页上点也要切过去
+  watch: { "store.route.params"() { this.fromRoute(true); } },
   async mounted() {
     try { this.meta = await GET("/api/circle/meta"); } catch (_) { /* 取不到就不显示发布入口 */ }
     await this.load();
     if (this.social) { this.pollDm(); this.dmTimer = setInterval(() => { if (!document.hidden) this.pollDm(); }, 30000); }
     // 安全Agent 识别、他人新发布与评论需要自动出现；正在评论或已翻页时不整页刷新，免得打断
-    this.timer = setInterval(() => { if (!document.hidden && !this.cmt && this.posts.length <= 20) this.load(true); }, 30000);
+    this.timer = setInterval(() => { if (!document.hidden && !this.cmt && this.view !== "talk" && this.posts.length <= 20) this.load(true); }, 30000);
   },
   unmounted() { clearInterval(this.timer); clearInterval(this.dmTimer); },
   methods: {
@@ -170,7 +176,15 @@ const CircleFeed = {
     // Agent 点评比动态晚一天以上（后来补评的）：写“补评于 MM-DD”，不在旧动态下写“1小时前”（U-20）
     agentAt(p, c) { const late = new Date(c.time) - new Date(p.time) > 86400000; return late ? "补评于 " + fmtDT(c.time).slice(5, 10) : ago(c.time); },
     tx(s) { return isSubOrg() ? actName(s, this.actMap) : s; },  // 分包岗位：作业编码换成作业名
+    fromRoute(reload) {
+      const q = (store.route && store.route.params) || {};
+      if (q.view !== "talk") return;
+      this.view = "talk"; this.talkG = +q.g || 0; this.place = null;
+      if (reload) this.talkTick++;
+    },
+    openTalk(id) { this.talkG = id || 0; window.scrollTo(0, 0); },
     async load(quiet) {
+      if (this.view === "talk") { this.talkTick++; return; }   // 讨论组自己取数
       if (!quiet) this.busy = true;
       try { this.d = await GET(`/api/feed?limit=20${this.qs()}`); this.err = null; this.posts = this.hideAgent(this.d.posts); window.__circlePosts = this.posts; }
       catch (e) { if (!this.d) this.err = e; else if (!quiet) toast(e.message, true); } finally { this.busy = false; }
@@ -238,7 +252,7 @@ const CircleFeed = {
       if (g) return "&" + [g.place ? "place=" + encodeURIComponent(g.place) : "", g.lat != null ? "lat=" + g.lat + "&lon=" + g.lon : ""].filter(Boolean).join("&");
       return this.view === "mine" ? "&mine=1" : this.view ? "&view=" + this.view : "";
     },
-    setView(v) { if (this.view !== v || this.place) { this.view = v; this.place = null; this.cmt = ""; this.replyTo = null; this.load(); } },
+    setView(v) { if (this.view !== v || this.place || (v === "talk" && this.talkG)) { this.view = v; this.place = null; this.cmt = ""; this.replyTo = null; this.talkG = 0; if (v !== "talk") this.load(); } },
     samePlace(p) { const g = p.geo; this.applyPlace({ place: g.place || "", lat: g.lat, lon: g.lon, label: geoText(g) }); },
     applyPlace(g) { this.drawer = null; this.place = { place: g.place || "", lat: g.lat ?? null, lon: g.lon ?? null, label: g.label || g.place }; this.view = ""; this.load(); },
     clearPlace() { this.place = null; this.load(); },

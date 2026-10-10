@@ -18,8 +18,8 @@ from ..db import insert, now_iso, one
 MAX_UPLOAD = 25 * 1024 * 1024
 AI_EDGE = 1280
 THUMB_EDGE = 420
-PURPOSES = ("log", "safety", "rectify", "ticket", "conceal")
-NO_SAFETY_SCAN = ("ticket", "conceal")
+PURPOSES = ("log", "safety", "rectify", "ticket", "conceal", "talk")
+NO_SAFETY_SCAN = ("ticket", "conceal", "talk")   # talk：现场圈讨论组的照片，只是交流，不做隐患识别
 
 
 class MediaError(ValueError):

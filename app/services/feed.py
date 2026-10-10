@@ -39,13 +39,14 @@ def can_see_author(conn, user: dict, uid: int | None) -> bool:
 
 
 def media_in_circle(conn, user: dict, m: dict) -> bool:
-    """这张照片是否出现在现场圈里（随手拍、整改照片、随手记附图）：分包单位可看现场圈里的照片，其他照片仍按本单位范围。"""
+    """这张照片是否出现在现场圈里（随手拍、整改照片、随手记附图、讨论组帖子）：分包单位可看现场圈里的照片，其他照片仍按本单位范围。"""
     if m["purpose"] in ("safety", "rectify"):
         return True
     for n in all_(conn, "SELECT media_json FROM notes WHERE project_id=? AND media_json LIKE ?", (user["project_id"], f"%{m['id']}%")):
         if m["id"] in loads(n["media_json"], []):
             return True
-    return False
+    from . import talk   # 现场圈讨论组帖子里的照片（10-09）
+    return talk.media_in_talk(conn, user["project_id"], m["id"])
 
 
 def _in(ids: list[int]) -> str:
