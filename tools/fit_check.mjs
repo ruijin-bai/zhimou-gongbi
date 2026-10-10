@@ -110,7 +110,7 @@ const MEASURE = `(() => {
       const inCard = blk.closest(".zb-card, .card, .zb-dw, table, .zb-paged, nav, .ph, .zb-hero");
       const hasAct = blk.querySelector && blk.querySelector("a, button, input, select, textarea");
       const fs = parseFloat(getComputedStyle(best).fontSize) || 14;
-      if (!inCard && !hasAct && (fs <= 13.5 || /note|muted|tiny|tip|hint/.test(blk.className + " " + best.className))) foot = (blk.innerText || "").trim().slice(0, 40).replace(/\s+/g, " "); } }
+      if (!inCard && !hasAct && (fs <= 13.5 || /note|muted|tiny|tip|hint/.test(blk.className + " " + best.className))) foot = (blk.innerText || "").trim().slice(0, 40).replace(/\\s+/g, " "); } }
   // 卡片：不嵌套在另一张卡片里的 .card / .zb-card / .zb-kpi
   const cards = [...main.querySelectorAll(".card, .zb-card, .zb-kpi, .tl-card, .feed-item, .fi")].filter((el) => vis(el) && !el.parentElement.closest(".card, .zb-card"));
   // 最高的几个区块（主要原因）：main 下第一层到第二层元素按高度排
