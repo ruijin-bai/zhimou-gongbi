@@ -189,6 +189,8 @@ for (const u of ROLES) {
       if (STRESS) { await ev(`(() => { for (const el of (document.querySelector("main")||document.body).querySelectorAll("*")) { if (el.children.length || !el.textContent.trim() || /^(SCRIPT|STYLE|OPTION|TEXTAREA)$/.test(el.tagName)) continue; el.textContent += " LOT1-K12+350_PILE-CAP-CONCRETE-POURING-SECTION-B-ABUTMENT-A3"; } return 1; })()`); await sleep(300); }
       const m = await ev(MEASURE);
       if (!m) { console.log("measure failed", u.role, p.k, vp.name); continue; }
+      // 手机模拟下内容过宽时浏览器会把布局视口撑宽（整页缩小显示），innerWidth 超出设定宽度的部分同样记为横向溢出
+      if (m.W > vp.w) { m.overX = Math.max(m.overX, m.W - vp.w); m.ratio = +(m.docH * vp.w / m.W / vp.h).toFixed(2); }
       const limit = vp.mobile ? MOBILE_MAX : 1;
       const overY = vp.mobile ? m.ratio > MOBILE_MAX : m.docH > m.H + 2;
       const row = { role: u.role, roleName: u.name, k: p.k, label: p.label, line: p.line, hash: p.hash, vp: vp.name, mobile: vp.mobile, ...m, limit, overY, overXFail: m.overX > 1, pass: !overY && !(m.overX > 1), errors: errs.slice(0, 3) };
