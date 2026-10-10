@@ -625,7 +625,9 @@ def test_demo_serve_end_to_end_mock(copied, tmp):
         assert d, f"演示实例没有起来：rc={p.poll()}"
         assert d["demo"] is True and d["today"] == DAY and d["day"] == DAY
         assert d["scheduler"] is False and d["ai"] == "mock"
-        assert "22 Sep 2026" in r.headers["date"]
+        # 响应头 Date 是 GMT：演示时钟按本机当地钟点走，当地刚过午夜时 GMT 还在前一天，所以换回本机时区再比日期（不依赖跑测试的钟点）
+        from email.utils import parsedate_to_datetime
+        assert parsedate_to_datetime(r.headers["date"]).astimezone().date().isoformat() == DAY
         assert not (data / "ai_keys.json").exists()
     finally:
         p.terminate()
