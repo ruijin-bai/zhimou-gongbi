@@ -677,8 +677,10 @@ def test_pm_overview_apis_drop_log_review_and_fill_rate(env):
 def test_pm_eng_page_hides_record_column():
     from pathlib import Path
     st = Path(__file__).resolve().parent.parent / "app" / "static"
-    enghome = st / "x_enghome.js"   # D 线程把工程主管首页的分包单位表搬到 x_enghome.js；合并前仍在 roles.js
-    if enghome.exists():
-        assert '<th v-if="fill">今日记录</th>' in enghome.read_text(encoding="utf-8")
-    else:
-        assert '<th class="right" v-if="fill">今日记录</th>' in (st / "roles.js").read_text(encoding="utf-8")
+    # RJ 10-10：各分包今日记录 / 本周确认表从工程主管首页移到“分包履约画像”页（x_subprofile.js 的 SubToday），只给工程主管；
+    # 口径不变：接口不给 record_today（项目经理）时“今日记录”整列不出现
+    sub = (st / "x_subprofile.js").read_text(encoding="utf-8")
+    seg = sub[sub.index("const SubToday"):sub.index("const SubProfilePage")]
+    assert '<th v-if="fill">今日记录</th>' in seg and 'c.record_today !== undefined' in seg and 'roleOf() === "eng_sup"' in seg
+    assert "<sub-today></sub-today>" in sub
+    assert "<th v-if=\"fill\">今日记录</th>" not in (st / "x_enghome.js").read_text(encoding="utf-8")

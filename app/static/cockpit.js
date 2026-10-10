@@ -27,7 +27,7 @@ const Cockpit = {
 
   <div class="zb-row ld-r2">
     <section class="zb-card ld-port"><div class="zb-ch"><ic n="building"></ic><h2>项目组合</h2><span class="zb-n">{{ projects.length }}</span><span class="grow"></span>
-        <span class="tiny muted">产值为上周内部统计 · {{ cur || '币种未登记' }}</span></div>
+        <span class="tiny muted">产值为上周内部统计 · {{ cur || '币种未登记' }}</span><help-tip text="系统核定不等于业主计量认证，产值口径与计量口径不同。"></help-tip></div>
       <table class="ld-pt"><thead><tr><th>项目</th><th>进度</th><th class="r">质量未闭环</th><th class="r">安全未闭环</th><th class="r">周记录产值</th><th class="r">系统核定产值</th><th></th></tr></thead>
         <tbody><tr v-for="p in rows" :key="p.id" :class="{on: p.current}"><td class="ld-pn"><b :title="p.name">{{ p.name }}</b><small v-if="p.sim">仿真项目</small></td>
           <template v-if="p.current"><td><span :class="['chip', prog.tone]">{{ prog.text }}</span></td><td class="r">{{ q.open || 0 }}</td>
@@ -35,15 +35,17 @@ const Cockpit = {
             <td class="r"><a class="zb-link" @click="go('progress', {tab: 'alerts'})">进度预警 <ic n="chevron"></ic></a></td></template>
           <template v-else><td colspan="5" class="tiny muted">数据按项目分开查看，此处不做跨项目估算</td>
             <td class="r"><button class="zb-link" :disabled="busy" @click="switchTo(p)">切换查看 <ic n="chevron"></ic></button></td></template></tr></tbody></table>
-      <div class="ld-none" v-if="projects.length < 2"><ic n="file"></ic><div><b>其他项目尚未接入</b><small>接入后在此逐项目列出，不做估算或虚构对比</small></div></div></section>
+      <div class="ld-none" v-if="projects.length < 2"><ic n="file"></ic><b>其他项目尚未接入</b><small>接入后在此逐项目列出，不做估算或虚构对比</small></div></section>
 
     <section class="zb-card ld-focus"><div class="zb-ch"><ic n="clipboard"></ic><h2>需关注事项</h2><span class="zb-n" v-if="focus.length">{{ focus.length }}</span><span class="grow"></span>
-        <span :class="['zb-src', brief && brief.source === 'ai' ? 'ai' : '']">{{ briefLabel }}<help-tip v-if="briefNote" :text="briefNote"></help-tip></span></div>
-      <div class="tiny muted ld-note" v-if="brief && brief.source === 'system' && brief.note">{{ staleNote }}</div>
+        <span :class="['zb-src', brief && brief.source === 'ai' ? 'ai' : '']">{{ briefLabel }}<help-tip v-if="briefNote || stale" :text="[stale ? staleNote : '', briefNote].filter(Boolean).join('。')"></help-tip></span></div>
       <div class="ld-fi" v-for="(it, i) in shownFocus" :key="i"><span :class="['lv-dot', it.level]"></span>
         <div class="ld-ft"><b><em v-if="it.sys" class="zb-sys">{{ it.sys }}</em>[{{ it.area }}] {{ it.title }}</b><small :title="it.detail + (it.action ? ' → ' + it.action : '')">{{ it.detail }}<template v-if="it.action"> → {{ it.action }}</template></small></div>
         <a class="zb-link" v-if="it.area === '进度'" @click="go('progress', {tab: 'alerts'})">查看</a></div>
-      <div class="pm-more" v-if="focus.length > LD_SHOW"><button class="zb-link" @click="all = !all">{{ all ? '收起' : '另有 ' + (focus.length - LD_SHOW) + ' 项，展开' }}</button></div>
+      <div class="pm-more" v-if="focus.length > LD_SHOW"><button class="zb-link" @click="all = true">查看全部 {{ focus.length }} 项 <ic n="chevron"></ic></button></div>
+      <zb-drawer v-if="all" :title="'需关注事项 · ' + focus.length + ' 项'" @close="all = false"><zb-paged :items="focus" :size="10" :m-size="6" unit="项" :fit="false"><template #default="{ item: it }"><div class="ld-fi"><span :class="['lv-dot', it.level]"></span>
+        <div class="ld-ft"><b><em v-if="it.sys" class="zb-sys">{{ it.sys }}</em>[{{ it.area }}] {{ it.title }}</b><small :title="it.detail + (it.action ? ' → ' + it.action : '')">{{ it.detail }}<template v-if="it.action"> → {{ it.action }}</template></small></div>
+        <a class="zb-link" v-if="it.area === '进度'" @click="go('progress', {tab: 'alerts'})">查看</a></div></template></zb-paged></zb-drawer>
       <div class="zb-empty" v-if="!focus.length">当前没有需关注的进度、质量、安全事项。</div></section>
   </div>
 
@@ -64,7 +66,6 @@ const Cockpit = {
         <div class="zb-empty" v-else>还没有分包单位的安全记录。</div>
         <div class="tiny muted ld-st-n" v-if="comps.length">三列有交叠（一条隐患可同时超期、高风险），不能相加</div></div></section>
   </div>
-  <div class="zb-note tiny muted">系统核定不等于业主计量认证，产值口径与计量口径不同</div>
   </template></div>`,
   data: () => ({ d: null, comps: [], alerts: [], err: null, full: false, t: null, all: false, busy: false, opened: {}, LD_SHOW,
     narrow: window.matchMedia("(max-width: 640px)").matches }),
@@ -111,6 +112,7 @@ const Cockpit = {
       return this.brief.created_at ? "生成于 " + fmtDT(this.brief.created_at) : "";
     },
     // 简报失效原因照写；“点刷新重新生成”是给项目部的提示，领导只读，不显示
+    stale() { return !!(this.brief && this.brief.source === "system" && this.brief.note); },
     staleNote() { return (this.brief.note || "").replace(/[，,]?\s*点[“"]?刷新[”"]?[^。]*。?/, "。").replace(/。。$/, "。"); },
     // 简报事项按进度 → 质量 → 安全排；没有简报时按台账列红色预警和超期整改的单位
     focus() {
@@ -122,7 +124,7 @@ const Cockpit = {
         out.push({ level: "medium", area: "安全", title: `${this.unit(c.company)}超期整改 ${c.safety_overdue} 项`, detail: `该单位安全未闭环 ${c.safety_open} 项，其中高风险 ${c.safety_high} 项`, sys: "按台账" });
       return out;
     },
-    shownFocus() { return this.all ? this.focus : this.focus.slice(0, LD_SHOW); },
+    shownFocus() { return this.focus.slice(0, LD_SHOW); },   // 其余在“查看全部”抽屉里分页看，首页不拉长
     ms() { return ((this.d && this.d.milestones) || []).slice(0, 3); },
   },
   async mounted() {
