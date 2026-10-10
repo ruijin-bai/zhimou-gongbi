@@ -70,3 +70,10 @@
   .ct-q { flex-wrap: wrap; } .ct-q .btn { width: 100%; }
   .xl-pick .btn { width: 100%; }
 }
+
+/* ---------- 一屏化（10-10） ---------- */
+/* 部位档案：卡片网格在面板内滚动（电脑端）；手机先列 5 个部位，其余“查看全部”进抽屉 */
+.xs-gw { min-width: 0; }
+.xs-gw.zb-fitted { padding: 2px 4px 2px 2px; }
+.zb-more.xs-grid.full { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 640px) { .xs .zb-more-all { min-height: 44px; } }

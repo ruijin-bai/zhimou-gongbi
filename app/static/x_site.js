@@ -48,15 +48,15 @@
           <button v-if="list.unresolved && list.can_write" class="btn" :disabled="busy" @click="organize">{{ busy ? '归并中' : '归并未识别部位（' + list.unresolved + '）' }}</button>
           <span v-else-if="list.unresolved" class="tiny muted">{{ list.unresolved }} 处部位未识别，已归入“未归部位”</span>
           <span class="grow"></span><span class="tiny muted">共 {{ list.parts.length }} 个部位 · 部位按 P6 作业 WBS 与墩台编号识别</span></div>
-        <div class="xs-grid">
-          <section v-for="p in shownParts" :key="p.name" class="zb-card xs-card" tabindex="0" @click="go('sites', {part: p.name})" @keyup.enter="go('sites', {part: p.name})">
+        <div class="xs-gw" v-fit="200" v-if="shownParts.length"><zb-more :items="shownParts" :limit="1000" :m-limit="5" title="部位档案" unit="个部位" cls="xs-grid"><template #default="{ item: p }">
+          <section class="zb-card xs-card" tabindex="0" @click="go('sites', {part: p.name})" @keyup.enter="go('sites', {part: p.name})">
             <div class="zb-ch"><ic n="pin"></ic><h2>{{ p.name }}</h2><span class="grow"></span><span class="tiny muted">{{ p.last_update ? '更新 ' + p.last_update.slice(5) : '暂无记录' }}</span></div>
             <div class="row wrap"><span class="chip blue"><ic n="camera"></ic>照片 {{ p.photos }}</span>
               <span :class="['chip', p.hazards_open ? 'red' : (p.hazards ? 'green' : '')]"><ic n="helmet"></ic>隐患 {{ p.hazards }}<template v-if="p.hazards_open"> · 未闭环 {{ p.hazards_open }}</template></span>
               <span class="chip" v-if="p.qc_total"><ic n="search"></ic>质控 {{ p.qc_done }}/{{ p.qc_total }}</span>
               <span class="chip" v-if="p.issues"><ic n="alert"></ic>问题 {{ p.issues }}</span></div>
-            <div class="zb-foot tiny muted">日志 {{ p.log_days }} 天<template v-if="p.activity_count"> · P6 作业 {{ p.activity_count }} 项</template></div></section>
-          <section v-if="!shownParts.length" class="zb-card xs-none"><div class="zb-empty">{{ q ? '没有匹配“' + q + '”的部位' : '暂无部位档案。日志、照片、隐患挂接到部位后自动成档。' }}</div></section></div>
+            <div class="zb-foot tiny muted">日志 {{ p.log_days }} 天<template v-if="p.activity_count"> · P6 作业 {{ p.activity_count }} 项</template></div></section></template></zb-more></div>
+        <section v-else class="zb-card xs-none"><div class="zb-empty">{{ q ? '没有匹配“' + q + '”的部位' : '暂无部位档案。日志、照片、隐患挂接到部位后自动成档。' }}</div></section>
       </template>
 
       <template v-if="part && d">
@@ -68,7 +68,7 @@
 
         <section class="zb-card mb" v-if="d.can_write || d.summary"><div class="zb-ch"><ic n="database"></ic><h2>部位概况</h2><span class="grow"></span>
           <span :class="['zb-src', d.summary.source === 'ai' ? 'ai' : '']" v-if="d.summary">{{ d.summary.source === 'ai' ? 'AI 按统计起草' : '系统按统计生成' }} · {{ fmtDT(d.summary.at) }}</span></div>
-          <div v-if="d.summary" class="pre">{{ d.summary.text }}</div><div v-else class="zb-empty">暂无概况，可点页头“生成概况”；数字仅取自下方统计。</div>
+          <zb-clamp v-if="d.summary" :text="d.summary.text" :lines="3" pre title="部位概况"></zb-clamp><div v-else class="zb-empty">暂无概况，可点页头“生成概况”；数字仅取自下方统计。</div>
           <div class="tiny muted mt" v-if="d.summary && d.summary.stale"><span class="chip orange">可能过期</span> 档案已更新，概况未重写。</div>
           <div class="zb-foot tiny muted">概况数字须出自统计，未通过校验时改用规则文字。</div></section>
 
@@ -190,7 +190,7 @@
       <template v-if="pack">
         <div class="tiny muted mb">{{ pack.created_by }} 生成于 {{ fmtDT(pack.created_at) }} · <span :class="['zb-src', pack.narrative.source === 'ai' ? 'ai' : '']">说明：{{ pack.narrative.source === 'ai' ? 'AI 整理' : '系统按规则整理' }}</span></div>
         <div class="banner info" v-if="pack.narrative.note">{{ pack.narrative.note }}</div>
-        <section class="zb-card mb"><div class="zb-ch"><ic n="file"></ic><h2>总说明</h2></div><div class="pre">{{ pack.narrative.overview }}</div></section>
+        <section class="zb-card mb"><div class="zb-ch"><ic n="file"></ic><h2>总说明</h2></div><zb-clamp :text="pack.narrative.overview" :lines="3" pre title="总说明"></zb-clamp></section>
         <section class="zb-card mb" v-for="(e, i) in pack.events" :key="e.key"><div class="zb-ch"><ic n="flag"></ic><h2>事件{{ i + 1 }}：{{ e.cat_name }}</h2><span class="tiny muted">{{ e.company }} · {{ e.date_from }} ~ {{ e.date_to }}</span></div>
           <claim-evidence :e="e" :nar="pack.narrative.events[i]"></claim-evidence></section>
       </template>
