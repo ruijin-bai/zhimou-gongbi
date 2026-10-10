@@ -397,7 +397,7 @@ def src_crash(c: Ctx) -> list[dict]:
         reason = facts_svc.alert_judgement(c.conn, a) + (f"；重新提请：{why}" if why else "") + f"；{plan_text}"
         status = f"上次{'暂不处理' if dec['decision'] == 'defer' else '已采纳赶工方案'}（{dec['decided_at'][5:10]}）" if dec else "已确认红色预警"
         out.append(item("crash", a["id"], "progress", a["title"], reason, status, tone="red", label="看预警", route=f"alert?id={a['id']}", quick=quick,
-                        trace={"type": "alert", "id": a["id"]}, ai=True, links=[{"label": "看赶工方案", "route": "progress?tab=forecast"}] if plan else None))
+                        trace={"type": "alert", "id": a["id"]}, ai=True, links=[{"label": "查看赶工方案", "route": "progress?tab=forecast"}] if plan else None))
     return _cap(out, "crash", len(out), "条已确认红色预警", "progress?tab=alerts", "progress")
 
 
@@ -446,6 +446,10 @@ def src_escalated(c: Ctx) -> list[dict]:
         return []
     up, _ = _escalation(c)
     out = []
+    # 责任人所属分包单位：项目经理首页按单位归成“分包领导层面的协调事项”（只是归类展示，不生成新任务、不派单）
+    units = {r["id"]: (r["company"] or "").strip() for r in all_(c.conn, "SELECT id, company FROM users WHERE project_id=?", (c.pid,))}
+    # 催办链阶段 4 已实际发给项目经理的（确有提请）；只是超期、没走到提请的，经理首页列为“需关注”
+    asked = {str(r["obj_key"]) for r in all_(c.conn, "SELECT DISTINCT obj_key FROM nudge_log WHERE project_id=? AND obj_type='finding' AND stage=4 AND status='sent'", (c.pid,))}
     for q in sorted(up, key=lambda f: (0 if f["overdue"] else 1, f["due_date"] or "9999")):
         days = (c.today - date.fromisoformat(q["due_date"][:10])).days if q["overdue"] and q["due_date"] else 0
         why = f"高风险且已超期 {days} 天" if q["overdue"] else "逐级催办后仍未处理，已升级到项目经理"
@@ -454,6 +458,8 @@ def src_escalated(c: Ctx) -> list[dict]:
                         f"超期 {days} 天" if q["overdue"] else "已升级", tone="red", due=q["due_date"], overdue=q["overdue"], label="查看处置",
                         route=f"finding?id={q['id']}", finding={"id": q["id"]}, thumb=_thumb(q), trace={"type": "finding", "id": q["id"]},
                         ai=q["agent"] in ("safety", "quality") and q.get("kind") != "reported"))
+        out[-1]["company"] = units.get(q.get("assignee_id"), "")
+        out[-1]["requested"] = str(q["id"]) in asked
     return _cap(out, "escalated", len(out), "项升级到项目经理的高风险问题", "safety", "safety")
 
 

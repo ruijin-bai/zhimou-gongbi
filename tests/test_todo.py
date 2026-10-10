@@ -281,6 +281,9 @@ def test_pm_escalated_hazards(world):
     it = esc[world["fid_over"]]
     assert it["due"] and it["overdue"] and it["action_route"] == f"finding?id={world['fid_over']}"
     assert "建议：建议" not in it["reason"]                                    # U-13②
+    with closing(dbmod.connect()) as conn:                                   # 责任人所属单位：经理首页按单位归成协调事项（只归类，不派单）
+        unit = conn.execute("SELECT u.company FROM findings f JOIN users u ON u.id=f.assignee_id WHERE f.id=?", (world["fid_over"],)).fetchone()
+    assert it["company"] == ((unit["company"] if unit else "") or "").strip()
     safety_part = next(p for p in d["know"]["parts"] if p["route"] == "safety")
     assert safety_part["n"] >= 1
     # 催办链阶段 4 已发给项目经理：未超期的高风险也算“已升级”
@@ -291,8 +294,9 @@ def test_pm_escalated_hazards(world):
         dbmod.insert(conn, "nudge_log", {"project_id": pid, "obj_type": "finding", "obj_key": str(world["fid_unas"]), "stage": 4, "to_user_id": u["pm"],
                                          "status": "claimed", "subject": "未指派", "status_text": "", "area": "safety", "sent_at": dbmod.now_iso()})
     d2 = _get(login("pm"))
-    esc2 = {i["finding"]["id"] for i in _src(d2, "escalated")}
+    esc2 = {i["finding"]["id"]: i for i in _src(d2, "escalated")}
     assert world["fid_rect"] in esc2 and world["fid_unas"] not in esc2
+    assert esc2[world["fid_rect"]]["requested"] and not esc2[world["fid_over"]]["requested"]   # 催办链确有提请 → 经理首页“待协调”；只是超期 → “需关注”
     assert next(p for p in d2["know"]["parts"] if p["route"] == "safety")["n"] == safety_part["n"] - 1
     # 闭环后不再出现
     with closing(dbmod.connect()) as conn:
@@ -854,7 +858,11 @@ def test_frontend_wiring_single_place_for_candidates_and_gate():
     # 候选隐患只在待办表里有完整展示位：安全员首页不再另放“待确认隐患”区块，各首页都用同一待办组件
     roles, mgr, tech = read("roles.js"), read("mgr.js"), read("tech.js")
     assert "待确认隐患" not in roles and "candidate-box" not in roles and "shome:due" not in roles
-    assert "todo-home" in roles and "todo-home" in mgr and "todo-mobile" in roles and "todo-mobile" in tech
+    assert "todo-home" in roles and "todo-mobile" in roles and "todo-mobile" in tech
+    # 项目经理首页（RJ 10-10 采用 09_V8）是 x_pmhome.js 的 PmHome，待办行仍是 todo.js 的同一个 TodoItem
+    pm = read("x_pmhome.js")
+    assert "pm-home" in mgr and "extends: TodoItem" in pm
+    assert html.index("/static/todo.js") < html.index("/static/x_pmhome.js") < html.index("/static/mgr.js")
     assert "ai-feed" not in roles + mgr and "AiFeed" not in read("aifeed.js")
     # 放行清单缺项并入待办；无效的 top:todo 注册已清理；扩展不再各自往首页顶部塞卡片
     assert 'EXT.slot("top:todo"' not in read("x_gate.js") and "GateDigest" not in read("x_gate.js")
@@ -863,7 +871,7 @@ def test_frontend_wiring_single_place_for_candidates_and_gate():
     assert "CandidateBox" in read("todo.js") and "candidate-box" in read("todo.js")
     node = shutil.which("node")
     if node:
-        for n in ("todo.js", "roles.js", "mgr.js", "tech.js", "aifeed.js", "core.js"):
+        for n in ("todo.js", "roles.js", "mgr.js", "tech.js", "aifeed.js", "core.js", "x_pmhome.js"):
             r = subprocess.run([node, "--check", str(root / n)], capture_output=True, text=True, timeout=60)
             assert r.returncode == 0, f"{n}: {r.stderr}"
 

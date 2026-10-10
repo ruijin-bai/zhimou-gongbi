@@ -168,14 +168,15 @@ def nav():
 # 工作台 → 现场 → 进度 → 工笔文书 → 资料台账 → 智能体 六组，同一组各岗位同名；“更多功能”取消，催办记录归智能体；
 # 技术员的整改与质控和首页“我的待办”重复、开工条件不给一线；问工笔/个人设置不进导航；项目总览只作领导首页
 # 10-09 RJ：现场圈排现场第一个；日志移出现场，与周报、月报合成“工笔文书 · 报表”（rpt）；进度按 计划 → 体检 → 预警 → 开工条件 → 预测 → 产值
+# 10-10 RJ 采用 09_V8：一级顺序 智能管理台 → 进度与产值 → 智眸现场 → 工笔文书 → 资料台账 → 智能体
 EXPECT = {
     "tech": ["home", "rpt", "circle", "letters", "conceal", "tickets", "notices"],   # 技术员的报表在“随手记”组；文书组对他是“收发文”，只有项目部来函（RJ 10-09）
     "sub_safety": ["shome", "circle", "ledger", "qrcodes", "letters", "notices"],
-    "eng_sup": ["eng", "circle", "safety", "quality", "plan", "alerts", "gate", "progress", "output", "rpt", "reports", "letters", "meetings",
+    "eng_sup": ["eng", "plan", "alerts", "gate", "progress", "output", "circle", "safety", "quality", "rpt", "reports", "letters", "meetings",
                 "conceal", "tickets", "sites", "agents", "metrics", "chase", "notices"],
     "safety_sup": ["sdash", "circle", "safety", "qrcodes", "rpt", "reports", "letters", "notices"],   # reports＝文书（安全类工作联系单、致分包函，10-08）
     # 项目经理只看进度、质量、安全：产值、应用成效、P6 计划、开工条件、验收、材料、档案、催办、致分包文书列表都不给（见 test_pm_scope.py）
-    "manager": ["work", "circle", "safety", "quality", "alerts", "progress", "rpt", "reports", "meetings", "agents", "notices"],
+    "manager": ["work", "alerts", "progress", "circle", "safety", "quality", "rpt", "reports", "meetings", "agents", "notices"],
     "leader": ["cockpit", "alerts", "progress", "output", "rpt", "reports", "notices"],
     "admin": ["sysh", "aimgr", "audit", "agents", "metrics", "users", "settings", "notices"],
 }
@@ -202,7 +203,7 @@ def test_nav_each_role_matches_target(nav):
         assert rep["name"] == "收发文" and rep["pages"] == ["letters"]   # 页签名按岗位改为“项目部来函”（nav.js 的 as）
     assert [x["k"] for x in nav["roles"]["sub_safety"]["top"]] == ["desk", "site", "rep"]
     # 同一组在所有岗位同名（首页那组、管理员的 AI 治理、分包岗位的“收发文”除外）
-    names = {"site": "智眸现场", "prog": "进度", "rep": "工笔文书", "arch": "资料台账"}
+    names = {"site": "智眸现场", "prog": "进度与产值", "rep": "工笔文书", "arch": "资料台账"}
     for role, n in nav["roles"].items():
         for line in n["top"]:
             if line["k"] in names and not (line["k"] == "rep" and role in ("tech", "sub_safety")):
