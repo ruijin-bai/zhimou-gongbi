@@ -224,6 +224,18 @@
 .xg .xg-card + .xg-card { margin-top: 0; }
 .xg .xg-card.v-ready { border-left-color: var(--green); } .xg .xg-card.v-near { border-left-color: var(--orange); }
 .xg .xg-card.v-gap { border-left-color: var(--orange); } .xg .xg-card.v-blocked { border-left-color: var(--red); }
+/* 一屏化：作业卡列表在面板内滚动；进度条与“已具备 n / m”同一行 */
+.xg .xg-sub { margin: -2px 2px 8px; }
+.xg .xg-list { padding-right: 2px; }
+.xg .xg-list .xg-card { margin-bottom: 10px; }
+.xg .xg-list .xg-card:last-child { margin-bottom: 0; }
+.xg .xg-head .tiny.muted.mt { margin-top: 4px; }
+.xg-prog { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+.xg-prog .xg-bar { flex: 1; margin-top: 0; }
+.xg-prog > .tiny { flex: none; max-width: 60%; }
+.xg .xg-title, .xg .xg-lbl, .xg .chip, .xg .tiny, .xg-prog > .tiny { min-width: 0; overflow-wrap: anywhere; }
+.xg .chip { max-width: 100%; white-space: normal; }
+@media (max-width: 640px) { .xg-all { min-height: 44px; } .xg-prog { flex-wrap: wrap; gap: 4px; } .xg-prog .xg-bar { flex-basis: 100%; } .xg-prog > .tiny { max-width: 100%; } }
 
 /* ---------- 窄屏与手机：单列、触控 ≥44px、表格改卡片行、甘特图只在卡片内横向滚动 ---------- */
 @media (max-width: 1100px) {

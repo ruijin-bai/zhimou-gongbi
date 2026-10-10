@@ -1,6 +1,6 @@
 /* x_gate：放行Agent（🚦 放行清单）。
    往前看未来 7/14/21 天将开工的 P6 作业，按工序列出开工/浇筑条件：系统核到的打勾，没核到的是“待落实”（不等于没做），缺项指到责任人。
-   - 路由 gate：天数切换 + KPI + 按最紧迫排序的作业卡片，点开就地展开条件清单，就地标记/指派，不跳页；
+   - 路由 gate：天数切换 + KPI + 按最紧迫排序的作业卡片，点开就地展开条件清单，就地标记/指派，不跳页；一屏化（10-10）：卡片列表在面板内滚动，说明收进问号；
    - 放行清单缺项是首页统一待办（/api/todo）的来源之一（技术员只看自己负责范围），“看放行条件”直达 gate 页并展开对应作业；原 top:todo 小卡（todo 只是导航分区键、不是路由，从未渲染）已清理；
    - “系统已核到”与“某某确认”分开显示；人工优先于系统核验；条件为通用模板，以项目方案和监理要求为准。 */
 (function () {
@@ -28,9 +28,9 @@
               <b class="zb-kpi-v">{{ data.kpi.near }}<small> 项</small></b><span class="zb-kpi-s">3 天内或已超开工日</span></span></button>
             <button type="button" :class="['zb-kpi', data.kpi.blocked ? 'red' : '', {on: f === 'blocked'}]" @click="f = f === 'blocked' ? '' : 'blocked'"><span class="zb-kpi-ic"><ic n="ban"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">受阻</span>
               <b class="zb-kpi-v">{{ data.kpi.blocked }}<small> 项</small></b><span class="zb-kpi-s">有条件被标为受阻</span></span></button></div>
-          <div class="tiny muted xg-sub">另有 {{ data.kpi.gap }} 项有缺项（开工较晚）。<a v-if="f" @click="f = ''">显示全部</a> 数据日期 {{ data.data_date || '未知' }} · 按紧迫度排序 · {{ data.notice }}</div>
+          <div class="tiny muted xg-sub">另有 {{ data.kpi.gap }} 项有缺项（开工较晚）。<a v-if="f" @click="f = ''">显示全部</a> 数据日期 {{ data.data_date || '未知' }} · 按紧迫度排序<help-tip v-if="data.notice" label="条件说明" :text="data.notice"></help-tip></div>
           <empty-state v-if="!shown.length" :reason="f ? '该类别下没有作业。' : '未来 ' + days + ' 天没有排期开工的作业。'" :action="emptyAction"></empty-state>
-          <div v-for="it in shown" :key="it.code" :id="'xg-' + it.code" :class="['zb-card', 'xg-card', 'v-' + it.verdict]">
+          <div class="xg-list" v-fit="200" v-if="shown.length"><div v-for="it in vis" :key="it.code" :id="'xg-' + it.code" :class="['zb-card', 'xg-card', 'v-' + it.verdict]">
             <div class="xg-head" @click="toggle(it.code)">
               <div class="row wrap"><span :class="['chip', VERDICT[it.verdict][0]]">{{ it.verdict === 'near' && it.days_to_start < 0 ? '已超开工日' : it.verdict_name }}</span>
                 <span class="xg-title grow" style="word-break: normal; overflow-wrap: break-word"><act-name :c="it.code" :n="it.name" :s="it.short_name"></act-name></span>
@@ -39,9 +39,9 @@
                 <span class="xg-arrow"><ic :n="open === it.code ? 'arrow-up' : 'chevron'"></ic></span></div>
               <div class="tiny muted mt">{{ it.wbs_path || '—' }} · 计划 {{ it.plan_start || '—' }}<template v-if="it.total_float_d != null"> · 总浮时 {{ fmtN(it.total_float_d) }} 天</template> · {{ it.category_name }}
                 · 责任：<template v-if="it.units.length">{{ it.units.join('、') }}<template v-if="it.owners.length">（{{ it.owners.join('、') }}）</template></template><template v-else>未配置责任范围</template></div>
-              <div class="xg-bar"><i :style="{width: (it.need_n ? it.done_n * 100 / it.need_n : 0) + '%'}"></i></div>
-              <div class="tiny mt">已具备 {{ it.done_n }} / {{ it.need_n }}<span v-if="it.na_n" class="muted"> （另 {{ it.na_n }} 项不适用）</span>
-                <span v-if="it.missing_n"> · 缺项 <b class="xg-red">{{ it.missing_n }}</b></span><span v-if="it.unknown_n"> · 待落实 {{ it.unknown_n }}</span><span v-if="it.blocked_n"> · 受阻 <b class="xg-red">{{ it.blocked_n }}</b></span></div>
+              <div class="xg-prog"><div class="xg-bar"><i :style="{width: (it.need_n ? it.done_n * 100 / it.need_n : 0) + '%'}"></i></div>
+              <div class="tiny">已具备 {{ it.done_n }} / {{ it.need_n }}<span v-if="it.na_n" class="muted"> （另 {{ it.na_n }} 项不适用）</span>
+                <span v-if="it.missing_n"> · 缺项 <b class="xg-red">{{ it.missing_n }}</b></span><span v-if="it.unknown_n"> · 待落实 {{ it.unknown_n }}</span><span v-if="it.blocked_n"> · 受阻 <b class="xg-red">{{ it.blocked_n }}</b></span></div></div>
               <div class="xg-gaps" v-if="open !== it.code && it.top_gaps.length">
                 <span v-for="g in it.top_gaps" :key="g.key" :class="['chip', EFF[g.effective][0]]">{{ g.label }}<template v-if="g.owner"> · {{ g.owner }}</template></span>
                 <span class="tiny muted" v-if="it.gap_n > it.top_gaps.length">等 {{ it.gap_n }} 项</span></div></div>
@@ -84,14 +84,17 @@
                   <button class="btn sm" :disabled="busy || newLabel.length < 2" @click="addCustom(it.code)"><ic n="plus"></ic>增加条件</button></div>
                 <div class="tiny muted mt">{{ det[it.code].notice }}</div>
               </template></div>
-          </div>
+          </div></div>
+          <button type="button" class="zb-link zb-more-all xg-all" v-if="vis.length < shown.length" @click="all = true">查看全部 {{ shown.length }} 项<ic n="chevron"></ic></button>
         </template>
       </template>
       <load-state v-else-if="!err" loading></load-state>
       <ai-note page="gate"></ai-note></div>`,
-    data: () => ({ data: null, err: "", days: lsGet("xg_days", 14), f: "", open: "", det: {}, ed: null, newLabel: "", busy: false, VERDICT, EFF, MAN, NOTE_HINT }),
+    data: () => ({ data: null, err: "", days: lsGet("xg_days", 14), f: "", open: "", det: {}, ed: null, newLabel: "", busy: false, all: false, narrow: window.innerWidth < 861, VERDICT, EFF, MAN, NOTE_HINT }),
     computed: {
       shown() { return this.data.items.filter((r) => !this.f || r.verdict === this.f); },
+      // 手机先列最紧迫的 3 项，其余点“查看全部”就地展开（电脑端列表在面板内滚动，不折叠）
+      vis() { return this.narrow && !this.all ? this.shown.slice(0, 3) : this.shown; },
       needNote() { return !!this.ed && this.ed.mode === "state" && ["na", "blocked"].includes(this.ed.state) && (this.ed.note || "").length < 2; },
       emptyAction() {
         if (this.f) return { label: "显示全部", fn: () => { this.f = ""; } };
@@ -102,7 +105,7 @@
       await this.load();
       const o = store.route.params.open;
       if (o && this.data && this.data.items.some((r) => r.code === o)) {
-        this.f = "";
+        this.f = ""; this.all = true;
         await this.toggle(o);
         nextTick(() => { const el = document.getElementById("xg-" + o); if (el && el.scrollIntoView) el.scrollIntoView({ block: "start" }); });
       }
