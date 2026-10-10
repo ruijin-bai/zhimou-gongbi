@@ -2,6 +2,7 @@
 //   页面高度 ÷ 视口高（页面本身是否出现纵向滚动）、横向溢出、大段文字（单块正文超过 3 行）、卡片数，输出超标清单。
 // 口径（RJ 10-10 两档）：一档＝首页/总览类（各岗位首页、领导总览、管理员概况、预测与赶工、产值），电脑 1366×768 与 1440×900 严格一屏；
 //      二档＝列表、台账、详情、文书、配置类，页头与筛选固定、内容在固定高度面板内滚动或分页，整页同样不超过视口（面板内滚动不算超）。
+//      纯罗列列表必须用 <zb-paged> 内部分页：同一容器里同类子项超过 12 个且不在分页组件里，记为“未分页长列表”。
 //      电脑容差 2px；手机页面不超过约 2 屏（≤ 2.1 倍）；任何宽度都不得横向溢出；正文块可见超过 3 行且多于 80 字算“大段文字”（两档都要截断）。
 // 用法：node tools/fit_check.mjs --base http://127.0.0.1:8690 [--roles manager,eng_sup] [--vp 1366x768,1440x900,360x780,390x844,430x932]
 //        [--out 目录] [--cdp-port 9333] [--pages work,eng] [--no-detail] [--shots] [--stress（追加长英文串，查真实数据下的横向溢出）]
@@ -90,6 +91,14 @@ const MEASURE = `(() => {
     longs.push({ el: pathOf(el), chars: t.length, lines: Math.round(shown / lh), text: t.slice(0, 40).replace(/\\s+/g, " ") });
   }
   longs.sort((a, b) => b.lines - a.lines);
+  // 未分页的长列表：同一容器里同样标签+类名的可见子项超过 12 个，且不在 <zb-paged> 里（RJ 10-10：纯罗列列表必须内部分页）
+  const lists = [];
+  for (const el of main.querySelectorAll("*")) {
+    if (el.children.length <= 12 || el.closest(".zb-paged") || !vis(el)) continue;
+    const sig = {}; for (const c of el.children) { if (getComputedStyle(c).display === "none") continue; const k = c.tagName + "." + (c.classList[0] || ""); sig[k] = (sig[k] || 0) + 1; }
+    const top = Object.entries(sig).sort((a, b) => b[1] - a[1])[0];
+    if (top && top[1] > 12 && !/^(OPTION|svg|g|rect|line|text|path|circle)\./i.test(top[0])) lists.push({ el: pathOf(el), n: top[1] });
+  }
   // 卡片：不嵌套在另一张卡片里的 .card / .zb-card / .zb-kpi
   const cards = [...main.querySelectorAll(".card, .zb-card, .zb-kpi, .tl-card, .feed-item, .fi")].filter((el) => vis(el) && !el.parentElement.closest(".card, .zb-card"));
   // 最高的几个区块（主要原因）：main 下第一层到第二层元素按高度排
@@ -98,7 +107,7 @@ const MEASURE = `(() => {
   for (const el of [...top.children]) { if (!vis(el)) continue; const r = el.getBoundingClientRect(); blocks.push({ el: name(el), h: Math.round(r.height), txt: (el.querySelector("h2,h3,b,strong")?.innerText || "").slice(0, 16) }); }
   blocks.sort((a, b) => b.h - a.h);
   const tabbar = document.querySelector(".tabbar"); const tbH = tabbar && vis(tabbar) ? Math.round(tabbar.getBoundingClientRect().height) : 0;
-  return { W, H, docH, ratio: +(docH / H).toFixed(2), overX, offenders, longs: longs.slice(0, 5), nLong: longs.length, cards: cards.length, blocks: blocks.slice(0, 4), tbH, hash: location.hash };
+  return { W, H, docH, ratio: +(docH / H).toFixed(2), overX, offenders, longs: longs.slice(0, 5), nLong: longs.length, lists: lists.slice(0, 4), nList: lists.length, cards: cards.length, blocks: blocks.slice(0, 4), tbH, hash: location.hash };
 })()`;
 
 async function settle() {
@@ -134,6 +143,7 @@ function writeReport(rows) {
     const x = bad.find((r) => r.overX > 1); if (x) a.push(`横向溢出 ${x.overX}px（${x.vp}）：${x.offenders.map((o) => o.el).slice(0, 2).join("；")}`);
     const y = bad.filter((r) => r.overY).sort((p, q) => q.ratio - p.ratio)[0];
     if (y) a.push(`最高块：${y.blocks.slice(0, 2).map((b) => `${b.el}${b.txt ? "「" + b.txt + "」" : ""} ${b.h}px`).join("、")}`);
+    const pl = list.find((r) => r.nList); if (pl) a.push(`未分页长列表 ${pl.nList} 处（如 ${pl.lists[0].el} ${pl.lists[0].n} 项）`);
     const l = list.find((r) => r.nLong); if (l) a.push(`大段文字 ${l.nLong} 处（如 ${l.longs[0].lines} 行「${l.longs[0].text}…」）`);
     return a.join("；");
   };
@@ -141,9 +151,9 @@ function writeReport(rows) {
   md += `- 口径：一档（首页/总览）电脑严格一屏；二档（列表、台账、详情、文书、配置）页头筛选固定、内容在面板内滚动，整页同样 ≤ 1；电脑页面高度 ÷ 视口高 ≤ 1（容差 2px）；手机 ≤ ${MOBILE_MAX}（约 2 屏）；任何宽度不得横向溢出（↔ 为溢出像素）；正文块可见超过 3 行且多于 80 字记为大段文字。\n`;
   md += `- 单元格是“页面高度 ÷ 视口高”，**加粗** = 超标。\n\n`;
   const order = (l) => (tierOf(l[0].k) === 1 ? 0 : 1);
-  const fails = [...byPage.values()].filter((l) => l.some((r) => !r.pass) || l.some((r) => r.nLong)).sort((a, b) => order(a) - order(b));
+  const fails = [...byPage.values()].filter((l) => l.some((r) => !r.pass) || l.some((r) => r.nLong || r.nList)).sort((a, b) => order(a) - order(b));
   const deskFail = rows.filter((r) => !r.mobile && !r.pass).length, mobFail = rows.filter((r) => r.mobile && !r.pass).length;
-  md += `合计 ${byPage.size} 个页面 × ${vpNames.length} 档视口：电脑超标 ${deskFail} 项，手机超标 ${mobFail} 项，含大段文字的页面 ${[...byPage.values()].filter((l) => l.some((r) => r.nLong)).length} 个。\n\n`;
+  md += `合计 ${byPage.size} 个页面 × ${vpNames.length} 档视口：电脑超标 ${deskFail} 项，手机超标 ${mobFail} 项，含大段文字的页面 ${[...byPage.values()].filter((l) => l.some((r) => r.nLong)).length} 个，含未分页长列表的页面 ${[...byPage.values()].filter((l) => l.some((r) => r.nList)).length} 个。\n\n`;
   md += `## 超标清单\n\n| 岗位 | 页面 | ${vpNames.join(" | ")} | 卡片 | 主要原因 |\n|---|---|${vpNames.map(() => "---").join("|")}|---|---|\n`;
   for (const l of fails) { const f = l[0]; md += `| ${f.roleName} | ${f.line} › ${f.label} | ${tierOf(f.k)} | ${vpNames.map((n) => cell(l.find((r) => r.vp === n))).join(" | ")} | ${Math.max(...l.map((r) => r.cards))} | ${reason(l)} |\n`; }
   md += `\n## 已达标\n\n| 岗位 | 页面 | ${vpNames.join(" | ")} |\n|---|---|${vpNames.map(() => "---").join("|")}|\n`;
@@ -202,7 +212,7 @@ for (const u of ROLES) {
         const shot = await cmd("Page.captureScreenshot", { format: "jpeg", quality: 72 });
         fs.writeFileSync(path.join(dir, `${vp.name}_${p.k}.jpg`), Buffer.from(shot.result.data, "base64"));
       }
-      console.log(`${row.pass ? "ok  " : "FAIL"} ${u.role.padEnd(10)} ${vp.name.padEnd(9)} ${p.k.padEnd(15)} ${String(m.ratio).padStart(5)}x ${m.overX ? "overX=" + m.overX : ""} long=${m.nLong} cards=${m.cards}`);
+      console.log(`${row.pass ? "ok  " : "FAIL"} ${u.role.padEnd(10)} ${vp.name.padEnd(9)} ${p.k.padEnd(15)} ${String(m.ratio).padStart(5)}x ${m.overX ? "overX=" + m.overX : ""} long=${m.nLong} list=${m.nList} cards=${m.cards}`);
     }
   }
 }
