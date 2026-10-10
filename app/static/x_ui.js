@@ -404,7 +404,7 @@ const AiNote = {
    - <zb-clamp :text lines title>：正文最多 lines 行（默认 2），超出才出现“全文”，点开在抽屉里看全文；
      也可用默认插槽放富文本、full 插槽放抽屉里的完整内容。
    - <zb-paged :items size :m-size>：纯罗列列表的内部分页（见文件末尾）；<zb-more> 只用于“前几条 + 其余进抽屉”的摘要块。
-   - <zb-more :items limit :m-limit title unit>：只显示前 limit 条（手机 m-limit 条），其余“查看全部 N 条”进抽屉，
+   - <zb-more :items limit :m-limit title unit>：只显示前 limit 条（手机 m-limit 条），其余“查看全部 N 条”进抽屉（抽屉里每页 12 条分页），
      作用域插槽 #default="{ item, i, full }" 渲染每条（full 为 true 表示在抽屉里）。
    ====================================================================== */
 const FIT = { els: new Set(), raf: 0, ro: null, mains: new WeakSet() };
@@ -489,7 +489,7 @@ const ZbMore = {
   props: { items: { type: Array, default: () => [] }, limit: { type: Number, default: 5 }, mLimit: Number, title: { type: String, default: "全部" }, unit: { type: String, default: "条" }, tag: { type: String, default: "div" }, cls: String },
   template: `<component :is="tag" :class="['zb-more', cls]"><template v-for="(item, i) in shown" :key="key(item, i)"><slot :item="item" :i="i" :full="false"></slot></template></component>
     <button v-if="items.length > n" type="button" class="zb-link zb-more-all" @click="open = true">查看全部 {{ items.length }} {{ unit }}<ic n="chevron"></ic></button>
-    <zb-drawer v-if="open" :title="title + ' · ' + items.length + ' ' + unit" @close="open = false"><component :is="tag" :class="['zb-more', 'full', cls]"><template v-for="(item, i) in items" :key="key(item, i)"><slot :item="item" :i="i" :full="true"></slot></template></component></zb-drawer>`,
+    <zb-drawer v-if="open" :title="title + ' · ' + items.length + ' ' + unit" @close="open = false"><zb-paged :items="items" :size="12" :tag="tag" :cls="['zb-more', 'full', cls].filter(Boolean).join(' ')" :unit="unit" :fit="false"><template #default="{ item, i }"><slot :item="item" :i="i" :full="true"></slot></template></zb-paged></zb-drawer>`,
   data: () => ({ open: false, narrow: window.innerWidth < 861 }),
   mounted() { this.onR = () => { this.narrow = window.innerWidth < 861; }; window.addEventListener("resize", this.onR); },
   unmounted() { window.removeEventListener("resize", this.onR); },
