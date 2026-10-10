@@ -37,14 +37,15 @@ const RISK = { high: ["red", "高风险"], medium: ["orange", "待核实"], low:
 const SafeHome = {
   components: { SafetySnap, TodoMobile },
   // 设计 18（RJ 10-10，线程 E）：短横幅写明本人与本单位范围 → 随手拍（唯一拍照入口）→ 三格指标 → 待我处理（候选确认、整改都在这一处）→ 巡查提示与人员名单点开看
-  template: `<div v-if="d" class="zb-m">
+  template: `<div v-if="d" class="zb-m sh-home">
   <section class="zb-hero zb-m-hero"><page-head page="shome" title="随手拍"><template #meta>{{ store.me.user.name }} · {{ d.company || '本单位' }} · 只看本单位</template></page-head></section>
   <div class="zb-card zb-m-snap"><safety-snap :embedded="true"></safety-snap></div>
   <div class="zb-kpis n3 zb-m-kpis">
     <button type="button" :class="['zb-kpi', todo && todo.total ? 'orange' : '']" @click="jump"><div class="zb-kpi-b"><span class="zb-kpi-l">待我处理</span><span class="zb-kpi-v">{{ todo ? todo.total : '—' }}</span></div></button>
     <button type="button" :class="['zb-kpi', todo && todo.overdue ? 'red' : '']" @click="jump"><div class="zb-kpi-b"><span class="zb-kpi-l">其中超期</span><span class="zb-kpi-v">{{ todo ? todo.overdue : '—' }}</span></div></button>
     <button type="button" class="zb-kpi" @click="jump"><div class="zb-kpi-b"><span class="zb-kpi-l">其中 AI 候选</span><span class="zb-kpi-v">{{ todo ? todo.cand : '—' }}</span></div></button></div>
-  <div id="m-todo"><todo-mobile ref="todo" title="待我处理" @vue:mounted="hookTodo"></todo-mobile></div>
+  <div id="m-todo" :class="['zb-m-todo', {all: allTodo}]"><div v-fit="200" class="zb-m-todo-b"><todo-mobile ref="todo" title="待我处理" @vue:mounted="hookTodo"></todo-mobile></div>
+    <button type="button" class="zb-m-more" v-if="todo && todo.n > 2" @click="allTodo = !allTodo">{{ allTodo ? '收起' : '查看全部 ' + todo.n + ' 项' }}</button></div>
   <div :class="['zb-card', {shut: !open.focus}]"><div class="zb-ch zb-m-fold" @click="open.focus = !open.focus"><ic n="eye"></ic><h2>今日重点作业巡查</h2><span class="zb-n">{{ d.focus.length }}</span><span class="grow"></span><span class="zb-m-tg">{{ open.focus ? '收起' : '展开' }}</span></div>
     <div class="zb-body"><div class="readrow" v-for="(a, i) in d.focus" :key="i + a.code">
       <div class="row wrap"><span :class="['chip', a.critical ? 'red' : '']">{{ a.critical ? '关键' : '一般' }}</span><b class="small">{{ a.short_name || a.name }}</b>
@@ -57,12 +58,12 @@ const SafeHome = {
       <div class="tiny muted mt">仅可派单给本单位人员，闭环由项目部安全主管复核。</div></div></div>
   <ai-note page="shome"></ai-note>
 </div><load-state v-else loading :error="err" @retry="load"></load-state>`,
-  data: () => ({ d: null, err: null, store, todo: null, open: { focus: false, team: false } }),
+  data: () => ({ d: null, err: null, store, todo: null, allTodo: false, open: { focus: false, team: false } }),
   mounted() { this.load(); },
   methods: {
     async load() { this.err = null; try { this.d = await GET("/api/safety/home"); } catch (e) { this.err = e; } },
     // 指标读下面待办组件已取到的同一份数据（候选数 = 待办里来源为 AI 候选的条数），不另发请求
-    hookTodo() { if (this.unTodo) this.unTodo(); this.unTodo = this.$watch(() => this.$refs.todo && this.$refs.todo.d, (t) => { this.todo = t ? { total: t.total || 0, overdue: t.overdue || 0, cand: (t.items || []).filter((i) => i.source === "candidate").length } : null; }, { immediate: true }); },
+    hookTodo() { if (this.unTodo) this.unTodo(); this.unTodo = this.$watch(() => this.$refs.todo && this.$refs.todo.d, (t) => { this.todo = t ? { total: t.total || 0, overdue: t.overdue || 0, cand: (t.items || []).filter((i) => i.source === "candidate").length, n: todoEntries(t.items || []).length } : null; }, { immediate: true }); },
     jump() { const el = document.getElementById("m-todo"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); },
   },
 };
@@ -80,6 +81,7 @@ const SafetyDash = { components: { SafetyBoard }, template: `<safety-board></saf
 // - 失败数是近 7 天历史记录，不等于当前待处理数；调度器关闭是隔离环境的启动设置，不标成故障；
 // - 扫码网址用于免登录现场上报（不是扫码登录）；审计只列已记录的操作；
 // - 手机：标题、指标、运行状态、AI 连通在前，其余块点标题展开。
+// - 一屏化（RJ 10-10）：扫码网址收成一行状态 + “设置”，表单在抽屉里就地保存；最近审计电脑端摊开 4 条，全部在“AI 与审计”。
 const SYS_ORG = { harbour: "港湾", sub: "分包", system: "系统" };
 const SysHome = {
   template: `<div class="sy-home">
@@ -130,17 +132,19 @@ const SysHome = {
           <div class="sy-step"><ic n="file"></ic><b>AI 提取</b><small>从现场记录、资料中提取</small></div><ic n="chevron"></ic>
           <div class="sy-step"><ic n="check-circle"></ic><b>人工确认</b><small>岗位人员核对事实</small></div><ic n="chevron"></ic>
           <div class="sy-step"><ic n="clipboard"></ic><b>业务处理</b><small>进入台账与流程闭环</small></div></div>
-        <div class="sy-au" v-for="a in o.audit.slice(0, 5)" :key="a.id"><time>{{ fmtDT(a.created_at).slice(5) }}</time><span :title="(a.name || '系统') + ' ' + a.action_name + ' ' + (a.target_name || '')"><b>{{ a.name || '系统' }}</b> {{ a.action_name }} {{ a.target_name }}</span></div>
+        <div class="sy-au" v-for="a in o.audit.slice(0, 4)" :key="a.id"><time>{{ fmtDT(a.created_at).slice(5) }}</time><span :title="(a.name || '系统') + ' ' + a.action_name + ' ' + (a.target_name || '')"><b>{{ a.name || '系统' }}</b> {{ a.action_name }} {{ a.target_name }}</span></div>
         <div class="zb-empty" v-if="!o.audit.length">还没有操作记录。</div></div></section>
   </div>
 
-  <section :class="['zb-card', 'sy-fold', {shut: shut('qr')}]" v-if="qb"><div class="zb-ch" @click="tog('qr')"><ic n="camera"></ic><h2>免登录现场上报扫码网址</h2><span class="grow"></span>
-      <span class="tiny muted"><i :class="['sy-dot', qbLocal ? 'warn' : 'ok']"></i>{{ qb.base ? '已填写' : '未填写，按本机局域网地址生成' }}</span></div>
-    <div class="zb-body"><div class="sy-qr"><span class="tiny muted nowrap">二维码网址前缀</span><input class="in" v-model.trim="qbase" :placeholder="qb.lan || 'http://可访问地址:8600'"><button class="btn sm" :disabled="qbusy" @click="saveQb">保存</button></div>
-      <div class="tiny muted mt">留空时按本机局域网地址生成{{ qb.lan ? '（当前 ' + qb.lan + '）' : '，但本机未取到局域网地址' }}；正式部署请填写域名。安全员页面只提示“手机需与电脑在同一网络”。</div>
-      <div class="banner warn mt" v-if="qbLocal">当前为 localhost 地址，手机无法打开。请改为局域网地址或部署域名。</div></div></section>
+  <section class="zb-card sy-qrl" v-if="qb"><div class="zb-ch"><ic n="camera"></ic><h2>免登录现场上报扫码网址</h2>
+      <span class="sy-qrl-v" :title="qbase || qb.lan || ''"><i :class="['sy-dot', qbLocal ? 'warn' : 'ok']"></i>{{ qb.base ? '已填写 ' + qb.base : '未填写，按本机局域网地址生成' }}</span>
+      <span class="grow"></span><button type="button" class="zb-link" @click="qrOpen = true">设置 <ic n="chevron"></ic></button></div></section>
+  <zb-drawer v-if="qrOpen && qb" title="免登录现场上报扫码网址" @close="qrOpen = false">
+    <div class="sy-qr"><span class="tiny muted nowrap">二维码网址前缀</span><input class="in" v-model.trim="qbase" :placeholder="qb.lan || 'http://可访问地址:8600'"><button class="btn sm" :disabled="qbusy" @click="saveQb">保存</button></div>
+    <div class="tiny muted mt">留空时按本机局域网地址生成{{ qb.lan ? '（当前 ' + qb.lan + '）' : '，但本机未取到局域网地址' }}；正式部署请填写域名。安全员页面只提示“手机需与电脑在同一网络”。</div>
+    <div class="banner warn mt" v-if="qbLocal">当前为 localhost 地址，手机无法打开。请改为局域网地址或部署域名。</div></zb-drawer>
   </template></div>`,
-  data: () => ({ o: null, err: null, testing: false, testResult: "", qb: null, qbase: "", qbusy: false, opened: {}, SYS_ORG,
+  data: () => ({ o: null, err: null, testing: false, testResult: "", qb: null, qbase: "", qbusy: false, qrOpen: false, opened: {}, SYS_ORG,
     narrow: window.matchMedia("(max-width: 640px)").matches }),
   computed: {
     qbLocal() { return /^https?:\/\/(localhost|127\.|\[::1\])/i.test(this.qbase || (this.qb && this.qb.lan) || location.origin); },

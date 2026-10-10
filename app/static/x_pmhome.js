@@ -6,7 +6,10 @@
      展开才见逐条依据；赶工决定等仍是原待办行（TodoItem 的同一套就地操作）。“建议对接”按岗位分工给出，不是已任命的责任人；
    - 累计产值卡只在产值接口对本岗位开放时出现，拿不到就不显示，不补零；
    - 现场照片 4:3 完整显示（contain），点开看原图；文件缺失如实显示；
-   - 手机：标题、指标网格、简报、经理事项在前；进度/质量/安全/文书/现场默认收起，点标题展开。 */
+   - 手机：标题、指标网格、简报、经理事项在前；进度/质量/安全默认收起，点标题展开。
+   - 一屏化（RJ 10-10）：第四行收成一行入口——工笔文书只放最近一份报表与“起草文书”（全部文书类型在抽屉里分类列出），
+     现场动态只放两张 4:3 小图与“进入现场圈”；口径说明（AI 只整理线索、产值非计量认证）收进“待我处理”标题旁的小问号；
+     简报每方面至多两行、待办说明一行，全文在悬停提示与依据页。 */
 const PM_BRIEF_LABEL = { ai: "AI按当前事实整理", template: "AI 文字未通过核对，改用系统模板", system: "系统按当前事实生成" };
 const PM_CONTACT = { progress: "工程主管", quality: "工程主管", safety: "安全主管", report: "工程主管", site: "工程主管" };
 const PM_TODO_SHOW = 3;
@@ -17,7 +20,7 @@ const PmTodoRow = {
   extends: TodoItem,
   template: `<tr :class="['pm-tr', it.overdue ? 'over' : '']"><td class="pm-tt"><b :title="it.title">{{ it.title }}</b>
       <small :title="it.reason"><span :class="['chip', tone]">{{ it.status }}</span>{{ short }}</small></td>
-    <td class="pm-to">{{ contact }}</td>
+    <td class="pm-to"><span :title="contact">{{ contact }}</span></td>
     <td class="pm-ta"><div class="zb-btns"><button class="btn primary sm" v-if="primary" :disabled="busy" @click="main">{{ busy ? '处理中' : it.action_label }}</button>
       <button v-for="(q, i) in it.quick" :key="i" :class="['btn', 'sm', q.primary && !primary ? 'primary' : '']" :disabled="busy" @click="runQuick(q)">{{ q.label }}</button>
       <a v-for="x in links" :key="x.route" @click="todoGo(x.route)">{{ x.label }}</a><a v-if="it.action_route && !primary" @click="todoGo(it.action_route)">详情</a></div>
@@ -39,7 +42,7 @@ const PmTodoRow = {
 const PmCoordRow = {
   props: { g: Object },
   template: `<tr :class="['pm-tr', g.requested ? 'over' : '']"><td class="pm-tt"><b :title="title">{{ title }}</b><small :title="reason"><span :class="['chip', g.requested ? 'red' : 'orange']">{{ g.requested ? '待协调' : '需关注' }}</span>{{ reason }}</small></td>
-      <td class="pm-to">{{ contact }}</td>
+      <td class="pm-to"><span :title="contact">{{ contact }}</span></td>
       <td class="pm-ta"><div class="zb-btns"><button :class="['btn', 'sm', g.requested ? 'primary' : '']" @click="open = !open">{{ open ? '收起依据' : '查看依据' }}</button></div></td></tr>
     <tr class="pm-tx" v-if="open"><td colspan="3"><div class="pm-tx-i" v-for="it in g.items" :key="it.id"><span :class="['chip', it.overdue ? 'red' : 'orange']">{{ it.status }}</span>
       <span class="pm-tx-t" :title="it.reason">{{ it.title }}</span><a @click="todoGo(it.action_route)">详情</a></div>
@@ -81,7 +84,7 @@ const PmHome = {
           <span class="pm-bl-t" :title="a.full"><em v-if="a.sys" class="zb-sys">{{ a.sys }}</em>{{ a.text }}</span><a class="pm-bl-src" v-if="!narrow" @click="todoGo(a.route)">{{ a.src }}</a></div>
         <div class="pm-basis-m" v-if="narrow"><button v-for="a in briefRows" :key="a.area" class="zb-chip" @click="todoGo(a.route)">{{ a.src }}</button></div></section>
 
-      <section class="zb-card pm-todo"><div class="zb-ch"><ic n="clipboard"></ic><h2>待我处理</h2><span class="zb-n" v-if="entries.length">{{ entries.length }}</span><span class="pm-tally tiny muted" v-if="tally">{{ tally }}</span><span class="grow"></span>
+      <section class="zb-card pm-todo"><div class="zb-ch"><ic n="clipboard"></ic><h2>待我处理</h2><help-tip :text="d.boundary + (out ? '产值为内部产值统计（非计量认证）。' : '')"></help-tip><span class="zb-n" v-if="entries.length">{{ entries.length }}</span><span class="pm-tally tiny muted" v-if="tally">{{ tally }}</span><span class="grow"></span>
           <a class="zb-link" v-if="know.n" @click="todoGo(know.parts[0].route)" :title="know.parts.map((p) => p.label + ' ' + p.n).join('；')">需要知道 {{ know.n }} 项</a></div>
         <table class="pm-todo-t" v-if="entries.length"><thead><tr><th>事项</th><th>建议对接</th><th>下一步</th></tr></thead>
           <tbody><template v-for="e in shownEntries" :key="e.key"><pm-coord-row v-if="e.group" :g="e"></pm-coord-row><pm-todo-row v-else :it="e.it" @changed="load"></pm-todo-row></template></tbody></table>
@@ -112,21 +115,22 @@ const PmHome = {
     </div>
 
     <div class="zb-row pm-r4">
-      <section :class="['zb-card', 'pm-docs', {shut: shut('docs')}]"><div class="zb-ch" @click="tog('docs')"><ic n="file"></ic><h2>工笔文书</h2><span class="grow"></span>
-          <span class="tiny muted" v-if="lastRpt">最近：{{ lastRpt.kind === 'week' ? '周报' : '月报' }} {{ lastRpt.period_start.slice(5) }}～{{ lastRpt.period_end.slice(5) }}
-            <span :class="['chip', lastRpt.status === 'published' ? 'green' : '']">{{ lastRpt.status === 'published' ? '已发布' : '草稿' }}</span> <a @click.stop="todoGo('report?id=' + lastRpt.id)">打开</a></span></div>
-        <div class="zb-body"><div class="pm-dgs"><span class="pm-dg" v-for="g in docGroups" :key="g.name"><span class="pm-dg-h"><b>{{ g.name }}</b><a @click="openDoc(g.items[0])">{{ g.items[0].short }}</a></span><a v-for="t in g.items.slice(1)" :key="t.kind" @click="openDoc(t)">{{ t.short }}</a></span></div>
-        <div class="zb-empty" v-if="!docGroups.length">文书类型加载中</div></div></section>
+      <section class="zb-card pm-docs"><div class="zb-ch"><ic n="file"></ic><h2>工笔文书</h2>
+          <span class="pm-r4-rp" v-if="lastRpt"><span class="pm-r4-m" :title="'最近报表：' + lastRpt.period_start + '～' + lastRpt.period_end">{{ lastRpt.kind === 'week' ? '周报' : '月报' }} {{ lastRpt.period_start.slice(5) }}～{{ lastRpt.period_end.slice(5) }}</span>
+            <span :class="['chip', lastRpt.status === 'published' ? 'green' : '']">{{ lastRpt.status === 'published' ? '已发布' : '草稿' }}</span><a @click.stop="todoGo('report?id=' + lastRpt.id)">打开</a></span>
+          <span class="grow"></span><button class="zb-link" type="button" v-if="docGroups.length" @click="docsOpen = true">起草文书 · {{ types.length }} 类 <ic n="chevron"></ic></button></div></section>
 
-      <section :class="['zb-card', 'pm-site', {shut: shut('site')}]"><div class="zb-ch" @click="tog('site')"><ic n="camera"></ic><h2>现场动态</h2><span class="grow"></span><a class="zb-link" @click.stop="todoGo('circle')">进入现场圈 <ic n="chevron"></ic></a></div>
-        <div class="zb-body"><div class="zb-shots" v-if="shots.length"><figure v-for="p in shots" :key="p.key"><button type="button" class="zb-ph" @click="store.viewer = p.photo.url" :title="'查看原图：' + (p.place || p.text || '')">
+      <section class="zb-card pm-site"><div class="zb-ch"><ic n="camera"></ic><h2>现场动态</h2>
+          <span class="pm-r4-shots" v-if="shots.length"><span class="pm-r4-shot" v-for="p in shots" :key="p.key"><button type="button" class="zb-ph" @click="store.viewer = p.photo.url" :title="'查看原图：' + (p.place || p.text || '')">
             <img v-if="!p.broken" :src="p.photo.thumb" alt="" loading="lazy" @error="p.broken = true"><span v-else class="zb-ph-miss">文件不可用</span></button>
-          <figcaption :title="(p.place || p.text || p.tag) + ' · ' + p.author + ' · ' + p.when"><b>{{ p.place || p.text || p.tag }}</b><small>{{ p.author }} · {{ p.when }}</small></figcaption></figure></div>
-        <div class="zb-empty" v-else-if="shotsLoaded">还没有带照片的现场记录。</div></div></section>
+            <span class="pm-r4-cap" :title="(p.place || p.text || p.tag) + ' · ' + p.author + ' · ' + p.when"><b>{{ p.place || p.text || p.tag }}</b><small>{{ p.author }} · {{ p.when }}</small></span></span></span>
+          <span class="pm-r4-m" v-else-if="shotsLoaded">还没有带照片的现场记录</span>
+          <span class="grow"></span><a class="zb-link" @click.stop="todoGo('circle')">进入现场圈 <ic n="chevron"></ic></a></div></section>
     </div>
-    <div class="zb-note tiny muted">{{ d.boundary }}<template v-if="out"> · 产值为内部产值统计（非计量认证）</template></div>
+    <zb-drawer v-if="docsOpen" title="起草文书" @close="docsOpen = false"><div class="pm-dw-g" v-for="g in docGroups" :key="g.name"><b>{{ g.name }}</b>
+      <div class="zb-btns"><button v-for="t in g.items" :key="t.kind" type="button" class="zb-chip" @click="docsOpen = false; openDoc(t)">{{ t.short }}</button></div></div></zb-drawer>
     </template></div>`,
-  data: () => ({ narrow: window.matchMedia("(max-width: 640px)").matches, opened: {}, allTodo: false, PM_TODO_SHOW,
+  data: () => ({ narrow: window.matchMedia("(max-width: 640px)").matches, opened: {}, allTodo: false, docsOpen: false, PM_TODO_SHOW,
     d: null, cp: null, alerts: [], out: null, rpts: [], types: [], shots: [], shotsLoaded: false, err: null, busy: false, store }),
   computed: {
     projName() { return store.me && store.me.project ? store.me.project.name : ""; },

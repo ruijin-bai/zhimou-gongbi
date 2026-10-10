@@ -96,7 +96,7 @@ function fcPut(f) {
 const PHOTO_MISS_SVG = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 30"><rect width="40" height="30" fill="#eef2f8"/><text x="20" y="19" font-size="8" text-anchor="middle" fill="#64789b">缺文件</text></svg>');
 const TechHome = {
   components: { VoiceButton, TodoMobile },
-  template: `<div v-if="d" class="zb-m">
+  template: `<div v-if="d" class="zb-m tech-home">
   <section class="zb-hero zb-m-hero"><page-head page="tech" title="随手记"><template #meta>{{ store.me.user.name }} · {{ store.me.user.company || '本单位' }} · {{ store.me.user.wbs_scope || '全部工点' }}</template></page-head></section>
   <div class="banner info" v-if="offline && !store.offline">没有网络，显示本机暂存内容</div>
   <div class="zb-card zb-m-cap"><div class="zb-ch"><ic n="edit"></ic><h2>记录现场事实</h2></div>
@@ -108,7 +108,7 @@ const TechHome = {
     <button type="button" class="zb-kpi" @click="jump('m-notes')"><div class="zb-kpi-b"><span class="zb-kpi-l">今日记录</span><span class="zb-kpi-v">{{ notes.length }}</span></div></button>
     <button type="button" :class="['zb-kpi', todo && todo.total ? 'orange' : '']" @click="jump('m-todo')"><div class="zb-kpi-b"><span class="zb-kpi-l">待我处理</span><span class="zb-kpi-v">{{ todo ? todo.total : '—' }}</span></div></button>
     <button type="button" :class="['zb-kpi', todo && todo.overdue ? 'red' : '']" @click="jump('m-todo')"><div class="zb-kpi-b"><span class="zb-kpi-l">已超期</span><span class="zb-kpi-v">{{ todo ? todo.overdue || 0 : '—' }}</span></div></button></div>
-  <div class="zb-card" id="m-notes"><div class="zb-ch"><ic n="clock"></ic><h2>我今天的记录</h2><span class="grow"></span><span class="zb-n" v-if="notes.length">{{ notes.length }}</span></div>
+  <div :class="['zb-card', {all: allNotes}]" id="m-notes"><div class="zb-ch"><ic n="clock"></ic><h2>我今天的记录</h2><span class="grow"></span><span class="zb-n" v-if="notes.length">{{ notes.length }}</span></div>
     <div v-if="notes.length"><div class="tnote" v-for="n in shownNotes" :key="n.id"><div class="readrow row">
       <span class="tiny muted nowrap">{{ n.time }}</span><span class="grow small">{{ n.voice ? voiceLabel(n) : n.text || '（照片）' }}<span class="tiny muted" :title="geoText(n.geo)" v-if="n.geo"> <ic n="map-pin"></ic></span>
         <span class="tiny muted geo-none" v-else-if="!n.queued && !n.asr" @click.stop="wmGeoHelp()"> 未取得定位</span>
@@ -146,9 +146,10 @@ const TechHome = {
           <button class="btn primary sm" :disabled="fqBusy" @click="fqYes(n)">补上</button>
           <button class="btn ghost sm" :disabled="fqBusy" @click="fqNo(n)">先不管</button></div>
         <div class="tiny muted mt">可以不答，周确认时再处理；补上的写回这条随手记</div></div>
-      <div class="tsug done" v-else-if="fqDone(n)"><ic n="check"></ic><span>已补充{{ fqDone(n).supplement.replace(/^（补充/, '').replace(/）$/, '') }}</span></div></div><button type="button" class="zb-m-more" v-if="notes.length > shownNotes.length" @click="allNotes = true">展开其余 {{ notes.length - shownNotes.length }} 条</button><button type="button" class="zb-m-more" v-else-if="allNotes && notes.length > 3" @click="allNotes = false">收起</button></div>
+      <div class="tsug done" v-else-if="fqDone(n)"><ic n="check"></ic><span>已补充{{ fqDone(n).supplement.replace(/^（补充/, '').replace(/）$/, '') }}</span></div></div><div class="th-more"><button type="button" class="zb-m-more th-ask" v-if="!allNotes && asks" @click="allNotes = true"><ic n="sparkles"></ic>AI 有 {{ asks }} 个问题等你确认</button><button type="button" class="zb-m-more" v-if="notes.length > shownNotes.length" @click="allNotes = true">其余 {{ notes.length - shownNotes.length }} 条</button><button type="button" class="zb-m-more" v-else-if="allNotes && (notes.length > 2 || asks)" @click="allNotes = false">收起</button></div></div>
     <div class="zb-empty" v-else>今天还没有随手记。上面说一句、拍一张就行，不用填任何结构。</div></div>
-  <div id="m-todo"><todo-mobile ref="todo" title="待我处理" @loaded="load" @vue:mounted="hookTodo"></todo-mobile></div>
+  <div id="m-todo" :class="['zb-m-todo', {all: allTodo}]"><div v-fit="200" class="zb-m-todo-b"><todo-mobile ref="todo" title="待我处理" @loaded="load" @vue:mounted="hookTodo"></todo-mobile></div>
+    <button type="button" class="zb-m-more" v-if="todo && todo.n > 2" @click="allTodo = !allTodo">{{ allTodo ? '收起' : '查看全部 ' + todo.n + ' 项' }}</button></div>
   <div class="zb-card zb-m-rec" v-if="d.week">
     <div class="zb-m-row zb-m-go" @click="go('week')"><div class="grow"><div class="zb-m-t">本周进度确认 <span :class="['chip', STATUS_CHIP[d.week.status]]">{{ STATUS[d.week.status] }}</span></div>
       <div class="rec-days"><div v-for="w in d.week.days" :key="w.date"><i :class="{on: dayHasContent(w)}"></i><span>{{ weekDayName(w.date).slice(1) }}</span></div></div>
@@ -161,13 +162,14 @@ const TechHome = {
       <button class="btn sm" @click="go('xlsx')"><ic n="file"></ic>导入</button></div></div>
   <ai-note page="tech"></ai-note>
 </div><empty-state v-else-if="err" :reason="err" :action="{ label: '重试', fn: retry }"></empty-state><div v-else class="empty">加载中</div>`,
-  data: () => ({ d: null, text: "", busy: false, upl: false, org: false, t0: 0, sug: {}, sugBusy: false, pickOpen: null, PICK_KINDS: [["hazard", "安全隐患"], ["ticket", "材料/混凝土小票"], ["conceal", "隐蔽验收照片"]], fq: {}, fqForm: {}, fqBusy: false, fill: { part: "", tpl: "" }, offline: false, err: "", replaceVp: 0, playing: 0, todo: null, allNotes: false,
+  data: () => ({ d: null, text: "", busy: false, upl: false, org: false, t0: 0, sug: {}, sugBusy: false, pickOpen: null, PICK_KINDS: [["hazard", "安全隐患"], ["ticket", "材料/混凝土小票"], ["conceal", "隐蔽验收照片"]], fq: {}, fqForm: {}, fqBusy: false, fill: { part: "", tpl: "" }, offline: false, err: "", replaceVp: 0, playing: 0, todo: null, allNotes: false, allTodo: false,
     store, STATUS, STATUS_CHIP, LEVEL_F }),
   computed: {
     // 弱网暂存的随手记、录音（待上传）与服务器上转写中的录音排在前面，联网同步、转写完成后自然并入服务器记录
     notes() { return [...(window.QUICK ? window.QUICK.pendingNotes() : []), ...this.d.notes]; },
-    // 手机首页只摊开最近 3 条和还在等人回答/上传/转写的条目，其余点开看（待办不被记录挤到第二屏以下）
-    shownNotes() { const l = this.notes; if (this.allNotes || l.length <= 3) return l; return l.filter((n, i) => i >= l.length - 3 || n.queued || n.asr || this.sugOf(n) || this.fqOf(n)); },
+    // 首页只摊开最近 2 条和还在上传/转写的条目；AI 的追问只给条数，点开回答（一屏化 RJ 10-10：随手记 + 最要紧的待办在首屏）
+    shownNotes() { const l = this.notes; if (this.allNotes || l.length <= 2) return l; return l.filter((n, i) => i >= l.length - 2 || n.queued || n.asr); },
+    asks() { return this.notes.filter((n) => this.sugOf(n) || this.fqOf(n)).length; },
   },
   async mounted() {
     wmGeoOnce(8000); await this.load(); this.t0 = Date.now();  // 提前请求定位授权并预热，记录时直接带上位置
@@ -194,7 +196,7 @@ const TechHome = {
     },
     retry() { this.err = ""; this.load(); },
     // 指标行的“待我处理/已超期”直接读下面待办组件已取到的数据，不再单独请求
-    hookTodo() { if (this.unTodo) this.unTodo(); this.unTodo = this.$watch(() => this.$refs.todo && this.$refs.todo.d, (t) => { this.todo = t ? { total: t.total || 0, overdue: t.overdue || 0 } : null; }, { immediate: true }); },
+    hookTodo() { if (this.unTodo) this.unTodo(); this.unTodo = this.$watch(() => this.$refs.todo && this.$refs.todo.d, (t) => { this.todo = t ? { total: t.total || 0, overdue: t.overdue || 0, n: todoEntries(t.items || []).length } : null; }, { immediate: true }); },
     // 照片文件缺失（如演示副本不含原图）：显示真实空态“缺文件”，不显示破图
     imgMiss(e) { const im = e.target; if (im.dataset.miss) return; im.dataset.miss = "1"; im.src = PHOTO_MISS_SVG; },
     jump(id) { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); },
