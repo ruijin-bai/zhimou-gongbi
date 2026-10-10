@@ -191,7 +191,7 @@
 
   // ---------------------------------------------------------------------- 例会行动项页（上次例会闭环核对；纪要录入只走顶部统一输入框）
   const MeetingsPage = {
-    template: `<div>
+    template: `<div class="rd-fx">
       <page-head page="meetings"></page-head>
       <load-state class="mb" compact v-if="err || !rv" :loading="!rv && !err" :error="err" @retry="load()"></load-state>
       <section class="zb-card rd-mt" v-if="rv">

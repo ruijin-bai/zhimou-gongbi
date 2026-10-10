@@ -17,16 +17,16 @@ const GB_SHORT = { week: "周报", month: "月报", weekly_en: "英文周报", m
 // 工笔文书页（RJ 10-10 采用 12 号设计：文书类型 | 起草与版本 | 可引用事实）。周报 / 月报在“报表”页，这里不重复列。
 // 数字只取既有接口：类型 /api/gongbi/types、各类已有份数 /api/gongbi/docs、台账数 /api/cockpit 与 /api/alerts、例会 /api/meetings/review；拿不到的块不显示，不补零。
 const GongbiHome = {
-  template: `<div class="gb-home">
+  template: `<div class="gb-home rd-fx">
     <section class="zb-hero gb-hero"><div class="zb-hero-tx"><h1>工笔文书</h1><div class="zb-hero-sub">从项目事实到对内对外文书：数字取自系统，AI 起草，人核对确认</div></div></section>
     <load-state compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
     <div class="gb-cols" v-else-if="list.length">
       <nav class="zb-card gb-nav" aria-label="文书类型"><div class="zb-ch"><ic n="layers"></ic><h2>文书类型</h2></div>
         <label class="gb-pick"><select class="in" v-model="kind" aria-label="文书类型"><optgroup v-for="g in groups" :key="g.name" :label="g.name">
           <option v-for="t in g.items" :key="t.kind" :value="t.kind">{{ t.short }}{{ cnt[t.kind] ? '（' + cnt[t.kind] + '）' : '' }}</option></optgroup></select></label>
-        <div class="gb-grp" v-for="g in groups" :key="g.name"><div class="gb-gn">{{ g.name }}</div>
+        <div class="gb-navl" v-fit><div class="gb-grp" v-for="g in groups" :key="g.name"><div class="gb-gn">{{ g.name }}</div>
           <button v-for="t in g.items" :key="t.kind" type="button" :class="['gb-t', {on: t.kind === kind}]" :aria-current="t.kind === kind ? 'page' : null" @click="kind = t.kind">
-            <ic n="file"></ic><span class="gb-tn">{{ t.short }}</span><small v-if="t.lang === 'en'">EN</small><span class="zb-n" v-if="cnt[t.kind]" :title="'已有 ' + cnt[t.kind] + ' 份（各版本分别计）'">{{ cnt[t.kind] }}</span></button></div></nav>
+            <ic n="file"></ic><span class="gb-tn">{{ t.short }}</span><small v-if="t.lang === 'en'">EN</small><span class="zb-n" v-if="cnt[t.kind]" :title="'已有 ' + cnt[t.kind] + ' 份（各版本分别计）'">{{ cnt[t.kind] }}</span></button></div></div></nav>
       <div class="gb-main"><gongbi-panel v-if="cur" :kind="kind" :type="cur" :preset="preset" :recent="recent" :key="kind + ':' + pick" @changed="loadCounts" @open="open"></gongbi-panel></div>
       <gb-side :type="cur" :rules="rules"></gb-side></div>
     <section class="zb-card" v-else><div class="zb-empty">当前岗位没有可查看的文书类型。</div></section></div>`,
@@ -92,16 +92,14 @@ const GbSide = {
       <div class="zb-body"><div class="gb-fx" v-if="cp"><button v-for="f in facts" :key="f.k" type="button" :class="['gb-f', f.tone]" :disabled="!f.can" @click="go(f.route, f.params)">
           <span class="gb-fl">{{ f.label }}<small>{{ f.sub }}</small></span><b>{{ f.v }}</b><ic n="chevron" v-if="f.can"></ic></button></div>
         <div class="zb-empty" v-else-if="cpErr">台账数暂时取不到。</div><div class="zb-empty" v-else>读取中…</div>
-        <div class="tiny muted gb-fn">当前台账数；起草时系统按所选周期或对象重新取数，冻结在文书里。</div></div></section>
+        <div class="tiny muted gb-fn">当前台账数；起草时系统按所选周期或对象重新取数，冻结在文书里。<help-tip v-if="rules && rules.length" caption="起草规则" label="起草规则"><ul class="gb-rules"><li v-for="r in rules" :key="r">{{ r }}</li></ul></help-tip></div></div></section>
     <section :class="['zb-card', {shut: shut('m')}]" v-if="mt"><div class="zb-ch" @click="tog('m')"><ic n="users"></ic><h2>例会行动项</h2><span class="grow"></span>
         <span class="tiny muted" v-if="mt.meeting">上次 {{ mt.meeting.date.slice(5) }}</span></div>
-      <div class="zb-body"><div class="gb-mt" v-if="mt.stats && mt.stats.total">已确认 <b>{{ mt.stats.total }}</b> 项：已完成 {{ mt.stats.done }}，未完成 {{ mt.stats.open }}<template v-if="mt.stats.overdue">，<span class="gb-red">超期 {{ mt.stats.overdue }}</span></template></div>
-        <div class="zb-empty" v-else>{{ mt.message || '上次例会没有已确认的行动项' }}</div>
-        <div class="zb-foot"><a @click="go('meetings')">去例会核对 <ic n="chevron"></ic></a></div></div></section>
+      <div class="zb-body gb-mtl"><div class="gb-mt" v-if="mt.stats && mt.stats.total">已确认 <b>{{ mt.stats.total }}</b> 项：已完成 {{ mt.stats.done }}，未完成 {{ mt.stats.open }}<template v-if="mt.stats.overdue">，<span class="gb-red">超期 {{ mt.stats.overdue }}</span></template></div>
+        <div class="gb-mt muted" v-else>{{ mt.message || '上次例会没有已确认的行动项' }}</div><a class="gb-mtgo" @click="go('meetings')">去例会核对 <ic n="chevron"></ic></a></div></section>
     <section :class="['zb-card', {shut: shut('s')}]" v-if="links.length"><div class="zb-ch" @click="tog('s')"><ic n="folder"></ic><h2>相关资料</h2><span class="grow"></span></div>
-      <div class="zb-body"><a class="gb-ln" v-for="l in links" :key="l[0]" @click="go(l[1], l[2] || {})"><ic n="file"></ic><span>{{ l[0] }}</span><ic n="chevron"></ic></a></div></section>
-    <section :class="['zb-card', {shut: shut('r')}]" v-if="rules && rules.length"><div class="zb-ch" @click="tog('r')"><ic n="shield"></ic><h2>起草规则</h2><span class="grow"></span></div>
-      <div class="zb-body"><ul class="gb-rules"><li v-for="r in rules" :key="r">{{ r }}</li></ul></div></section></aside>`,
+      <div class="zb-body gb-lns"><a class="gb-ln" v-for="l in links" :key="l[0]" @click="go(l[1], l[2] || {})"><ic n="file"></ic><span>{{ l[0] }}</span><ic n="chevron"></ic></a></div></section>
+</aside>`,
   data: () => ({ cp: null, cpErr: false, alerts: null, mt: null, narrow: window.matchMedia("(max-width: 640px)").matches, opened: {} }),
   computed: {
     day() { return this.cp && this.cp.kpis ? this.cp.kpis.day : ""; },
@@ -276,7 +274,7 @@ GongbiHome.components = { GongbiPanel, GbSide };
 // ---------------------------------------------------------------------------- 致分包文书：接收与销项
 const LettersPage = {
   components: { GongbiDoc },
-  template: `<div class="xs"><page-head page="letters" :title="isSub ? '项目部来函' : ''"></page-head>
+  template: `<div class="xs rd-fx"><page-head page="letters" :title="isSub ? '项目部来函' : ''"></page-head>
     <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
     <div class="gb-letters" v-if="items.length"><div class="zb-card rp-list rd-rpl"><div class="zb-ch rd-rpl-h"><ic n="send"></ic><h2>{{ isSub ? '来函' : '已下发' }}</h2><span class="zb-n">{{ items.length }}</span><span class="grow"></span><span class="zb-src" v-if="openN">未销项 {{ openN }}</span></div><div v-for="x in items" :key="x.id" :class="['rp-li', {on: x.id === sel}]" role="button" tabindex="0" @click="pick(x.id)" @keyup.enter="pick(x.id)">
         <b>{{ x.title }}</b><div class="row wrap rp-chips"><span :class="['chip', tone(x)]">{{ x.status_name }}</span><span class="chip">{{ x.area_name }}</span><span class="chip red" v-if="x.overdue">已超期</span></div>
