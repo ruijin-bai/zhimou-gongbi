@@ -18,7 +18,7 @@ const PmTodoRow = {
   template: `<tr :class="['pm-tr', it.overdue ? 'over' : '']"><td class="pm-tt"><b :title="it.title">{{ it.title }}</b>
       <small :title="it.reason"><span :class="['chip', tone]">{{ it.status }}</span>{{ short }}</small></td>
     <td class="pm-to">{{ contact }}</td>
-    <td class="pm-ta"><div class="pm-btns"><button class="btn primary sm" v-if="primary" :disabled="busy" @click="main">{{ busy ? '处理中' : it.action_label }}</button>
+    <td class="pm-ta"><div class="zb-btns"><button class="btn primary sm" v-if="primary" :disabled="busy" @click="main">{{ busy ? '处理中' : it.action_label }}</button>
       <button v-for="(q, i) in it.quick" :key="i" :class="['btn', 'sm', q.primary && !primary ? 'primary' : '']" :disabled="busy" @click="runQuick(q)">{{ q.label }}</button>
       <a v-for="x in links" :key="x.route" @click="todoGo(x.route)">{{ x.label }}</a><a v-if="it.action_route && !primary" @click="todoGo(it.action_route)">详情</a></div>
       <div class="todo-note" v-if="note" role="status">{{ note }}</div></td></tr>`,
@@ -40,7 +40,7 @@ const PmCoordRow = {
   props: { g: Object },
   template: `<tr :class="['pm-tr', g.requested ? 'over' : '']"><td class="pm-tt"><b :title="title">{{ title }}</b><small :title="reason"><span :class="['chip', g.requested ? 'red' : 'orange']">{{ g.requested ? '待协调' : '需关注' }}</span>{{ reason }}</small></td>
       <td class="pm-to">{{ contact }}</td>
-      <td class="pm-ta"><div class="pm-btns"><button :class="['btn', 'sm', g.requested ? 'primary' : '']" @click="open = !open">{{ open ? '收起依据' : '查看依据' }}</button></div></td></tr>
+      <td class="pm-ta"><div class="zb-btns"><button :class="['btn', 'sm', g.requested ? 'primary' : '']" @click="open = !open">{{ open ? '收起依据' : '查看依据' }}</button></div></td></tr>
     <tr class="pm-tx" v-if="open"><td colspan="3"><div class="pm-tx-i" v-for="it in g.items" :key="it.id"><span :class="['chip', it.overdue ? 'red' : 'orange']">{{ it.status }}</span>
       <span class="pm-tx-t" :title="it.reason">{{ it.title }}</span><a @click="todoGo(it.action_route)">详情</a></div>
       <div class="tiny muted">按责任人所属单位归类；系统未据此派发任务或指定责任人。</div></td></tr>`,
@@ -65,66 +65,66 @@ const PmCoordRow = {
 const PmHome = {
   components: { PmTodoRow, PmCoordRow },
   template: `<div class="pm-home">
-    <section class="pm-hero"><div class="pm-hero-tx"><h1>{{ projName }}</h1><div class="pm-hero-sub">项目经理 · 智能管理台</div></div></section>
+    <section class="zb-hero"><div class="zb-hero-tx"><h1>{{ projName }}</h1><div class="zb-hero-sub">项目经理 · 智能管理台</div></div></section>
     <load-state compact v-if="err && !d" :error="err" @retry="load"></load-state>
     <load-state compact v-else-if="!d" :loading="true"></load-state>
     <template v-if="d">
-    <div :class="['pm-kpis', 'n' + kpis.length]">
-      <button v-for="k in kpis" :key="k.k" :class="['pm-kpi', k.tone]" @click="todoGo(k.route)"><span class="pm-kpi-ic"><ic :n="k.icon"></ic></span>
-        <span class="pm-kpi-b"><span class="pm-kpi-l">{{ k.label }}</span><b class="pm-kpi-v">{{ k.value }}<small v-if="k.unit">{{ k.unit }}</small></b><span class="pm-kpi-s" :title="k.sub">{{ k.sub }}</span></span><ic n="chevron" class="pm-kpi-go"></ic></button></div>
+    <div :class="['zb-kpis', 'n' + kpis.length]">
+      <button v-for="k in kpis" :key="k.k" :class="['zb-kpi', k.tone]" @click="todoGo(k.route)"><span class="zb-kpi-ic"><ic :n="k.icon"></ic></span>
+        <span class="zb-kpi-b"><span class="zb-kpi-l">{{ k.label }}</span><b class="zb-kpi-v">{{ k.value }}<small v-if="k.unit">{{ k.unit }}</small></b><span class="zb-kpi-s" :title="k.sub">{{ k.sub }}</span></span><ic n="chevron" class="zb-kpi-go"></ic></button></div>
 
-    <div class="pm-row pm-r2">
-      <section class="pm-card pm-brief"><div class="pm-ch"><ic n="file"></ic><h2>管理简报</h2><span class="grow"></span>
-          <span :class="['pm-src', brief && brief.source === 'ai' ? 'ai' : '']">{{ briefLabel }}<help-tip v-if="briefNote" :text="briefNote"></help-tip></span>
-          <button class="pm-link" :disabled="busy" @click="refresh"><ic n="refresh"></ic>{{ busy ? '生成中' : (brief ? '刷新' : '生成') }}</button></div>
+    <div class="zb-row pm-r2">
+      <section class="zb-card pm-brief"><div class="zb-ch"><ic n="file"></ic><h2>管理简报</h2><span class="grow"></span>
+          <span :class="['zb-src', brief && brief.source === 'ai' ? 'ai' : '']">{{ briefLabel }}<help-tip v-if="briefNote" :text="briefNote"></help-tip></span>
+          <button class="zb-link" :disabled="busy" @click="refresh"><ic n="refresh"></ic>{{ busy ? '生成中' : (brief ? '刷新' : '生成') }}</button></div>
         <div class="pm-bl" v-for="a in briefRows" :key="a.area"><span :class="['pm-bl-ic', a.cls]"><ic :n="a.icon"></ic></span><b>{{ a.area }}：</b>
-          <span class="pm-bl-t" :title="a.full"><em v-if="a.sys" class="pm-sys">{{ a.sys }}</em>{{ a.text }}</span><a class="pm-bl-src" v-if="!narrow" @click="todoGo(a.route)">{{ a.src }}</a></div>
-        <div class="pm-basis-m" v-if="narrow"><button v-for="a in briefRows" :key="a.area" class="pm-chip" @click="todoGo(a.route)">{{ a.src }}</button></div></section>
+          <span class="pm-bl-t" :title="a.full"><em v-if="a.sys" class="zb-sys">{{ a.sys }}</em>{{ a.text }}</span><a class="pm-bl-src" v-if="!narrow" @click="todoGo(a.route)">{{ a.src }}</a></div>
+        <div class="pm-basis-m" v-if="narrow"><button v-for="a in briefRows" :key="a.area" class="zb-chip" @click="todoGo(a.route)">{{ a.src }}</button></div></section>
 
-      <section class="pm-card pm-todo"><div class="pm-ch"><ic n="clipboard"></ic><h2>待我处理</h2><span class="pm-n" v-if="entries.length">{{ entries.length }}</span><span class="pm-tally tiny muted" v-if="tally">{{ tally }}</span><span class="grow"></span>
-          <a class="pm-link" v-if="know.n" @click="todoGo(know.parts[0].route)" :title="know.parts.map((p) => p.label + ' ' + p.n).join('；')">需要知道 {{ know.n }} 项</a></div>
+      <section class="zb-card pm-todo"><div class="zb-ch"><ic n="clipboard"></ic><h2>待我处理</h2><span class="zb-n" v-if="entries.length">{{ entries.length }}</span><span class="pm-tally tiny muted" v-if="tally">{{ tally }}</span><span class="grow"></span>
+          <a class="zb-link" v-if="know.n" @click="todoGo(know.parts[0].route)" :title="know.parts.map((p) => p.label + ' ' + p.n).join('；')">需要知道 {{ know.n }} 项</a></div>
         <table class="pm-todo-t" v-if="entries.length"><thead><tr><th>事项</th><th>建议对接</th><th>下一步</th></tr></thead>
           <tbody><template v-for="e in shownEntries" :key="e.key"><pm-coord-row v-if="e.group" :g="e"></pm-coord-row><pm-todo-row v-else :it="e.it" @changed="load"></pm-todo-row></template></tbody></table>
-        <div class="pm-more" v-if="entries.length > PM_TODO_SHOW"><button class="pm-link" @click="allTodo = !allTodo">{{ allTodo ? '收起' : '另有 ' + (entries.length - PM_TODO_SHOW) + ' 项，展开' }}</button></div>
-        <div class="pm-empty" v-if="!entries.length">{{ d.empty && d.empty.title ? d.empty.title : '现在没有需要你协调或拍板的事项' }}</div></section>
+        <div class="pm-more" v-if="entries.length > PM_TODO_SHOW"><button class="zb-link" @click="allTodo = !allTodo">{{ allTodo ? '收起' : '另有 ' + (entries.length - PM_TODO_SHOW) + ' 项，展开' }}</button></div>
+        <div class="zb-empty" v-if="!entries.length">{{ d.empty && d.empty.title ? d.empty.title : '现在没有需要你协调或拍板的事项' }}</div></section>
     </div>
 
-    <div class="pm-row pm-r3">
-      <section :class="['pm-card', 'pm-prog', {shut: shut('prog')}]"><div class="pm-ch" @click="tog('prog')"><ic n="flag"></ic><h2>进度与关键节点</h2><span class="grow"></span><span class="tiny muted" v-if="p6">P6 数据日期 {{ p6.data_date }}</span></div>
-        <div class="pm-body"><ol class="pm-ms" v-if="ms.length"><li v-for="m in ms" :key="m.code"><i></i><div><div class="pm-ms-h"><b>{{ m.short_name || m.name }}</b><span>计划 {{ m.p6_date || '—' }}</span></div>
+    <div class="zb-row pm-r3">
+      <section :class="['zb-card', 'pm-prog', {shut: shut('prog')}]"><div class="zb-ch" @click="tog('prog')"><ic n="flag"></ic><h2>进度与关键节点</h2><span class="grow"></span><span class="tiny muted" v-if="p6">P6 数据日期 {{ p6.data_date }}</span></div>
+        <div class="zb-body"><ol class="pm-ms" v-if="ms.length"><li v-for="m in ms" :key="m.code"><i></i><div><div class="pm-ms-h"><b>{{ m.short_name || m.name }}</b><span>计划 {{ m.p6_date || '—' }}</span></div>
           <div class="pm-ms-f">模拟 P50 {{ m.p50 || '—' }} · 按期概率估计 {{ m.prob_label || '未知' }}</div></div></li></ol>
-        <div class="pm-empty" v-else>还没有里程碑预测，导入 P6 计划并运行预测后显示。</div>
-        <div class="pm-foot"><a @click="todoGo('progress?tab=alerts')">已确认进度预警 <b>{{ alertN.all }}</b> 项</a><a @click="todoGo('progress?tab=forecast')">预测与赶工 <ic n="chevron"></ic></a></div></div></section>
+        <div class="zb-empty" v-else>还没有里程碑预测，导入 P6 计划并运行预测后显示。</div>
+        <div class="zb-foot"><a @click="todoGo('progress?tab=alerts')">已确认进度预警 <b>{{ alertN.all }}</b> 项</a><a @click="todoGo('progress?tab=forecast')">预测与赶工 <ic n="chevron"></ic></a></div></div></section>
 
-      <section :class="['pm-card', 'pm-qual', {shut: shut('qual')}]"><div class="pm-ch" @click="tog('qual')"><ic n="shield"></ic><h2>质量态势</h2><span class="grow"></span><span class="tiny muted">未闭环 {{ q.open || 0 }} 项</span></div>
-        <div class="pm-body"><div class="pm-q-zero" v-if="!q.open"><span class="pm-q-ok"><ic n="check-circle"></ic></span><div><b>当前台账暂无未闭环问题</b><div class="tiny muted">验收与整改详情在质量台账查询</div></div></div>
+      <section :class="['zb-card', 'pm-qual', {shut: shut('qual')}]"><div class="zb-ch" @click="tog('qual')"><ic n="shield"></ic><h2>质量态势</h2><span class="grow"></span><span class="tiny muted">未闭环 {{ q.open || 0 }} 项</span></div>
+        <div class="zb-body"><div class="pm-q-zero" v-if="!q.open"><span class="pm-q-ok"><ic n="check-circle"></ic></span><div><b>当前台账暂无未闭环问题</b><div class="tiny muted">验收与整改详情在质量台账查询</div></div></div>
         <div class="pm-q-nums" v-else><div><b>{{ q.open }}</b><span>未闭环</span></div><div :class="{red: q.overdue}"><b>{{ q.overdue || 0 }}</b><span>超期</span></div><div><b>{{ q.reminders || 0 }}</b><span>待执行质控提醒</span></div></div>
-        <div class="pm-foot c"><a @click="todoGo('quality')">查看质量台账 <ic n="chevron"></ic></a></div></div></section>
+        <div class="zb-foot c"><a @click="todoGo('quality')">查看质量台账 <ic n="chevron"></ic></a></div></div></section>
 
-      <section :class="['pm-card', 'pm-safe', {shut: shut('safe')}]"><div class="pm-ch" @click="tog('safe')"><ic n="chart"></ic><h2>安全变化 · 近 7 天</h2><span class="grow"></span><span class="tiny muted">新增 {{ week.n }} · 其中已闭环 {{ week.r }}</span></div>
-        <div class="pm-body"><svg class="pm-bars" viewBox="0 0 420 80" role="img" :aria-label="'近 7 天按发现日新增已确认隐患 ' + week.n + ' 项，其中现已闭环 ' + week.r + ' 项'">
-          <g v-for="(t, i) in ticks" :key="'t' + i"><line x1="22" x2="416" :y1="t.y" :y2="t.y" class="pm-grid"></line><text x="16" :y="t.y + 4" class="pm-ax" text-anchor="end">{{ t.v }}</text></g>
+      <section :class="['zb-card', 'pm-safe', {shut: shut('safe')}]"><div class="zb-ch" @click="tog('safe')"><ic n="chart"></ic><h2>安全变化 · 近 7 天</h2><span class="grow"></span><span class="tiny muted">新增 {{ week.n }} · 其中已闭环 {{ week.r }}</span></div>
+        <div class="zb-body"><svg class="zb-bars" viewBox="0 0 420 80" role="img" :aria-label="'近 7 天按发现日新增已确认隐患 ' + week.n + ' 项，其中现已闭环 ' + week.r + ' 项'">
+          <g v-for="(t, i) in ticks" :key="'t' + i"><line x1="22" x2="416" :y1="t.y" :y2="t.y" class="zb-grid"></line><text x="16" :y="t.y + 4" class="zb-ax" text-anchor="end">{{ t.v }}</text></g>
           <g v-for="b in bars" :key="b.day">
-            <rect :x="b.x" :y="b.y1" width="14" :height="b.h1" class="pm-b1"></rect><rect :x="b.x + 16" :y="b.y2" width="14" :height="b.h2" class="pm-b2"></rect>
-            <text :x="b.x + 7" :y="b.y1 - 3" class="pm-bv" text-anchor="middle" v-if="b.n">{{ b.n }}</text><text :x="b.x + 23" :y="b.y2 - 3" class="pm-bv" text-anchor="middle" v-if="b.r">{{ b.r }}</text>
-            <text :x="b.x + 15" y="79" class="pm-ax" text-anchor="middle">{{ b.day.slice(5) }}</text></g></svg>
-        <div class="pm-foot"><span class="pm-legend"><i class="b1"></i>新增<i class="b2"></i>其中现已闭环</span><span class="tiny muted">按发现日 · 安全台账已确认隐患</span></div></div></section>
+            <rect :x="b.x" :y="b.y1" width="14" :height="b.h1" class="zb-b1"></rect><rect :x="b.x + 16" :y="b.y2" width="14" :height="b.h2" class="zb-b2"></rect>
+            <text :x="b.x + 7" :y="b.y1 - 3" class="zb-bv" text-anchor="middle" v-if="b.n">{{ b.n }}</text><text :x="b.x + 23" :y="b.y2 - 3" class="zb-bv" text-anchor="middle" v-if="b.r">{{ b.r }}</text>
+            <text :x="b.x + 15" y="79" class="zb-ax" text-anchor="middle">{{ b.day.slice(5) }}</text></g></svg>
+        <div class="zb-foot"><span class="zb-legend"><i class="b1"></i>新增<i class="b2"></i>其中现已闭环</span><span class="tiny muted">按发现日 · 安全台账已确认隐患</span></div></div></section>
     </div>
 
-    <div class="pm-row pm-r4">
-      <section :class="['pm-card', 'pm-docs', {shut: shut('docs')}]"><div class="pm-ch" @click="tog('docs')"><ic n="file"></ic><h2>工笔文书</h2><span class="grow"></span>
+    <div class="zb-row pm-r4">
+      <section :class="['zb-card', 'pm-docs', {shut: shut('docs')}]"><div class="zb-ch" @click="tog('docs')"><ic n="file"></ic><h2>工笔文书</h2><span class="grow"></span>
           <span class="tiny muted" v-if="lastRpt">最近：{{ lastRpt.kind === 'week' ? '周报' : '月报' }} {{ lastRpt.period_start.slice(5) }}～{{ lastRpt.period_end.slice(5) }}
             <span :class="['chip', lastRpt.status === 'published' ? 'green' : '']">{{ lastRpt.status === 'published' ? '已发布' : '草稿' }}</span> <a @click.stop="todoGo('report?id=' + lastRpt.id)">打开</a></span></div>
-        <div class="pm-body"><div class="pm-dgs"><span class="pm-dg" v-for="g in docGroups" :key="g.name"><span class="pm-dg-h"><b>{{ g.name }}</b><a @click="openDoc(g.items[0])">{{ g.items[0].short }}</a></span><a v-for="t in g.items.slice(1)" :key="t.kind" @click="openDoc(t)">{{ t.short }}</a></span></div>
-        <div class="pm-empty" v-if="!docGroups.length">文书类型加载中</div></div></section>
+        <div class="zb-body"><div class="pm-dgs"><span class="pm-dg" v-for="g in docGroups" :key="g.name"><span class="pm-dg-h"><b>{{ g.name }}</b><a @click="openDoc(g.items[0])">{{ g.items[0].short }}</a></span><a v-for="t in g.items.slice(1)" :key="t.kind" @click="openDoc(t)">{{ t.short }}</a></span></div>
+        <div class="zb-empty" v-if="!docGroups.length">文书类型加载中</div></div></section>
 
-      <section :class="['pm-card', 'pm-site', {shut: shut('site')}]"><div class="pm-ch" @click="tog('site')"><ic n="camera"></ic><h2>现场动态</h2><span class="grow"></span><a class="pm-link" @click.stop="todoGo('circle')">进入现场圈 <ic n="chevron"></ic></a></div>
-        <div class="pm-body"><div class="pm-shots" v-if="shots.length"><figure v-for="p in shots" :key="p.key"><button type="button" class="pm-ph" @click="store.viewer = p.photo.url" :title="'查看原图：' + (p.place || p.text || '')">
-            <img v-if="!p.broken" :src="p.photo.thumb" alt="" loading="lazy" @error="p.broken = true"><span v-else class="pm-ph-miss">文件不可用</span></button>
+      <section :class="['zb-card', 'pm-site', {shut: shut('site')}]"><div class="zb-ch" @click="tog('site')"><ic n="camera"></ic><h2>现场动态</h2><span class="grow"></span><a class="zb-link" @click.stop="todoGo('circle')">进入现场圈 <ic n="chevron"></ic></a></div>
+        <div class="zb-body"><div class="zb-shots" v-if="shots.length"><figure v-for="p in shots" :key="p.key"><button type="button" class="zb-ph" @click="store.viewer = p.photo.url" :title="'查看原图：' + (p.place || p.text || '')">
+            <img v-if="!p.broken" :src="p.photo.thumb" alt="" loading="lazy" @error="p.broken = true"><span v-else class="zb-ph-miss">文件不可用</span></button>
           <figcaption :title="(p.place || p.text || p.tag) + ' · ' + p.author + ' · ' + p.when"><b>{{ p.place || p.text || p.tag }}</b><small>{{ p.author }} · {{ p.when }}</small></figcaption></figure></div>
-        <div class="pm-empty" v-else-if="shotsLoaded">还没有带照片的现场记录。</div></div></section>
+        <div class="zb-empty" v-else-if="shotsLoaded">还没有带照片的现场记录。</div></div></section>
     </div>
-    <div class="pm-note tiny muted">{{ d.boundary }}<template v-if="out"> · 产值为内部产值统计（非计量认证）</template></div>
+    <div class="zb-note tiny muted">{{ d.boundary }}<template v-if="out"> · 产值为内部产值统计（非计量认证）</template></div>
     </template></div>`,
   data: () => ({ narrow: window.matchMedia("(max-width: 640px)").matches, opened: {}, allTodo: false, PM_TODO_SHOW,
     d: null, cp: null, alerts: [], out: null, rpts: [], types: [], shots: [], shotsLoaded: false, err: null, busy: false, store }),
