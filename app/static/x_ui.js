@@ -426,7 +426,7 @@ function fitSchedule() { if (!FIT.raf) FIT.raf = requestAnimationFrame(() => { F
 function fitContentBottom() {
   const main = document.querySelector("main.main"); if (!main) return document.documentElement.scrollHeight;
   let b = main.getBoundingClientRect().top;
-  for (const c of main.children) { const r = c.getBoundingClientRect(); if (!r.height) continue; b = Math.max(b, r.bottom + (parseFloat(getComputedStyle(c).marginBottom) || 0)); }
+  for (const c of main.children) { const cs = getComputedStyle(c); if (cs.display === "none") continue; b = Math.max(b, c.getBoundingClientRect().bottom + (parseFloat(cs.marginBottom) || 0)); }   // 零高的插槽块也算（它们的外边距同样占位）
   return b + scrollY + (parseFloat(getComputedStyle(main).paddingBottom) || 0);
 }
 function fitRun() {
