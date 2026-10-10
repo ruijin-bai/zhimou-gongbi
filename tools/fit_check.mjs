@@ -3,6 +3,7 @@
 // 口径（RJ 10-10 两档）：一档＝首页/总览类（各岗位首页、领导总览、管理员概况、预测与赶工、产值），电脑 1366×768 与 1440×900 严格一屏；
 //      二档＝列表、台账、详情、文书、配置类，页头与筛选固定、内容在固定高度面板内滚动或分页，整页同样不超过视口（面板内滚动不算超）。
 //      纯罗列列表必须用 <zb-paged> 内部分页：同一容器里同类子项超过 12 个且不在分页组件里，记为“未分页长列表”。
+//      现场圈按朋友圈方式连续下滑，豁免分页检查与手机 2 屏上限。
 //      电脑容差 2px；手机页面不超过约 2 屏（≤ 2.1 倍）；任何宽度都不得横向溢出；正文块可见超过 3 行且多于 80 字算“大段文字”（两档都要截断）。
 // 用法：node tools/fit_check.mjs --base http://127.0.0.1:8690 [--roles manager,eng_sup] [--vp 1366x768,1440x900,360x780,390x844,430x932]
 //        [--out 目录] [--cdp-port 9333] [--pages work,eng] [--no-detail] [--shots] [--stress（追加长英文串，查真实数据下的横向溢出）]
@@ -131,6 +132,8 @@ const DETAILS = [
 // 一档：首页/总览/驾驶舱类（严格一屏）；其余为二档
 const TIER1 = new Set(["home", "shome", "work", "eng", "sdash", "sysh", "cockpit", "progress", "output"]);
 const tierOf = (k) => (TIER1.has(k) ? 1 : 2);
+// 豁免：现场圈按朋友圈方式连续下滑（RJ 10-10），不查分页、不设手机 2 屏上限；电脑端仍须在固定外框内滚动、任何宽度不得横向溢出
+const FEED = new Set(["circle"]);
 function writeReport(rows) {
 // 汇总表：按岗位 + 页面一行，各视口一列
   const vpNames = [...new Set(rows.map((r) => r.vp))];
@@ -204,7 +207,8 @@ for (const u of ROLES) {
       const iw = await ev("innerWidth");
       if (iw > vp.w) { m.overX = Math.max(m.overX, iw - vp.w); m.ratio = +(m.docH * vp.w / iw / vp.h).toFixed(2); }
       const limit = vp.mobile ? MOBILE_MAX : 1;
-      const overY = vp.mobile ? m.ratio > MOBILE_MAX : m.docH > m.H + 2;
+      if (FEED.has(p.k)) { m.nList = 0; m.lists = []; }
+      const overY = vp.mobile ? (!FEED.has(p.k) && m.ratio > MOBILE_MAX) : m.docH > m.H + 2;
       const row = { role: u.role, roleName: u.name, k: p.k, label: p.label, line: p.line, hash: p.hash, vp: vp.name, mobile: vp.mobile, ...m, limit, overY, overXFail: m.overX > 1, pass: !overY && !(m.overX > 1), errors: errs.slice(0, 3) };
       rows.push(row);
       if (SHOTS) {
