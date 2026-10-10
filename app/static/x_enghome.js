@@ -335,14 +335,15 @@ const SafetyBoard = {
       if (this.side === "cat") return "按类别统计当前未闭环的已确认隐患。";
       return "新增按发现日、闭环按闭环日统计的已确认隐患。";
     },
+    // 指标卡各自带筛选进安全页（mgr.js 的 FB_ONLY，与首页数字同一口径），不再四张卡进同一页
     kpis() {
       const k = this.k, nw = this.ov["今日新增隐患"], cn = this.cands.reduce((a, g) => a + g.items.length, 0);
       return [
-        { k: "new", label: "今日新增", icon: "plus", value: nw ? nw.value : "—", sub: "已确认 · 按发现日", route: "safety" },
+        { k: "new", label: "今日新增", icon: "plus", value: nw ? nw.value : "—", sub: "已确认 · 按发现日", route: "safety?only=new" },
         { k: "cand", label: "待确认候选", icon: "sparkles", value: cn, sub: "AI 识别，待人工确认", tone: cn ? "orange" : "", fn: () => this.scrollTo("eh-cand") },
-        { k: "late", label: "超期未闭环", icon: "clock", value: k.overdue, sub: `未闭环 ${k.open} 项中`, tone: k.overdue ? "red" : "", route: "safety" },
-        { k: "high", label: "高风险", icon: "alert", value: k.high, sub: "未闭环中", tone: k.high ? "orange" : "", route: "safety" },
-        { k: "done", label: "本周闭环", icon: "check-circle", value: this.weekDone, sub: k.review ? `另有整改待复核 ${k.review}` : "按闭环日", tone: "green", route: "safety" },
+        { k: "late", label: "超期未闭环", icon: "clock", value: k.overdue, sub: `未闭环 ${k.open} 项中`, tone: k.overdue ? "red" : "", route: "safety?only=overdue" },
+        { k: "high", label: "高风险", icon: "alert", value: k.high, sub: "未闭环中", tone: k.high ? "orange" : "", route: "safety?only=high" },
+        { k: "done", label: "本周闭环", icon: "check-circle", value: this.weekDone, sub: k.review ? `另有整改待复核 ${k.review}` : "按闭环日", tone: "green", route: "safety?only=week" },
       ];
     },
   },
