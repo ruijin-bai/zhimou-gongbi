@@ -394,13 +394,13 @@ const AlertCard = {
   // full：详情页用，页头多写 P6 数据日期（AC-3.6）。声明为布尔，<alert-card full> 的无值写法才是 true（Vue 3 未声明类型时传入的是空字符串）
   props: { a: Object, full: Boolean },
   emits: ["changed"],
-  template: `<div :class="['card', 'alert-card', a.level]">
+  template: `<div :class="['zb-card', 'alert-card', 'rp-ac', a.level]">
   <div class="row between wrap"><div class="row wrap"><level-chip :level="a.level"></level-chip><span class="chip">{{ a.rule_name }}</span>
     <span :class="['chip', a.status === 'open' ? 'orange' : a.status === 'confirmed' ? 'blue' : '']">{{ ALERT_STATUS[a.status] }}</span>
     <span class="chip" v-if="a.replay" title="由历史/反推 P6 计划回放产生，不计入预警命中率与应用成效">回放</span></div>
     <span class="tiny muted">判定日 {{ a.as_of }}<template v-if="full"> · {{ p6Date ? 'P6 数据日期 ' + p6Date : 'P6 数据日期未知' }}</template></span></div>
-  <h3 class="mt" style="cursor:pointer" @click="go('alert', {id: a.id})">{{ a.title }}</h3>
-  <div class="grid g4 mt small">
+  <h3 class="rp-ac-t" @click="go('alert', {id: a.id})">{{ a.title }}</h3>
+  <div class="rp-ac-m small">
     <div><div class="muted tiny">计划应完成<help-tip text="按 P6 计划，到判定日这项作业应完成的百分比。"></help-tip></div><b>{{ fmtN(f.planned_pct) }}%</b></div>
     <div><div class="muted tiny">实际（{{ f.actual_source }}）<help-tip text="括号里是实际进度的来源：日报确认的完成量，或 P6 数据日期时的完成%。与“计划应完成”之差就是落后的进度。"></help-tip></div><b>{{ fmtN(f.actual_pct) }}%</b></div>
     <div><div class="muted tiny">滞后 / 总浮时<help-tip text="滞后：按实际进度折算，比计划晚了多少天（挣值法）。总浮时：这项作业可以推迟而不影响完工的天数。滞后超过总浮时就会拖总工期，判为红色。"></help-tip></div><b>{{ fmtN(f.slip_days) }} 天 / {{ fmtDays(f.total_float_d) }}</b></div>
@@ -421,7 +421,7 @@ const AlertCard = {
     <div class="tiny muted mt" v-if="a.explanation.data_gaps.length">信息缺口：{{ a.explanation.data_gaps.join('；') }}</div>
   </div>
   <div class="small mt muted" v-if="a.feedback_note">反馈：{{ a.feedback_note }}</div>
-  <div class="row wrap mt" v-if="can('progress_ops')">
+  <div class="zb-btns rp-ac-act mt" v-if="can('progress_ops')">
     <button class="btn sm" :disabled="busy" @click="explain">{{ busy ? '分析中…' : (a.explanation ? '重新分析' : '分析原因') }}</button>
     <template v-if="a.status === 'open'"><button class="btn sm primary" :disabled="sending" @click="fb('confirmed')">确认属实</button>
       <button :class="['btn', 'sm', {primary: ask === 'false_alarm'}]" @click="openAsk('false_alarm')">误报</button><button :class="['btn', 'sm', {primary: ask === 'closed'}]" @click="openAsk('closed')">处置关闭</button></template>
@@ -536,23 +536,51 @@ const AlertDigest = {
 
 const Alerts = {
   components: { AlertCard, AlertDigest },
-  template: `<div>
-  <div class="row wrap mb"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}</button></div>
-      <template v-if="can('progress_ops')"><input type="date" class="in" style="width:150px" v-model="asOf"><button class="btn primary" :disabled="busy" @click="detect">{{ busy ? '判定中…' : '运行判定' }}</button></template>
-      <help-tip label="判定规则">判定规则：挣值法计算滞后天数并与 P6 总浮时比较，滞后超过浮时为红色。<template v-if="isAdmin">阈值在 项目与规则 中调整。</template><template v-if="seesGaps">关键作业连续多日没有日报进度属于“数据缺口”（没报，不是落后），不在此列预警，也不计入预警准确率；旧库里留存的此类历史预警标为“数据缺口（历史）”。</template></help-tip></div>
-  <div class="banner info" v-if="stats && (stats.confirmed + stats.false_alarm)">反馈命中率 {{ pct(stats.precision) }}（确认 {{ stats.confirmed }} / 误报 {{ stats.false_alarm }}）<help-tip :text="statsDef + '。例如 80% 表示人工反馈过的预警里，有八成被确认属实。'" label="命中率怎么算"></help-tip></div>
+  // 10-10 改版：先给态势（全部预警、红色预警分开写；人员反馈是确认/误报的人工计数，不是模型准确率），再筛选 + 小结 + 明细。
+  template: `<div class="rp-al-page">
+  <div class="zb-kpis n4 rp-kpis" v-if="all">
+    <button type="button" :class="['zb-kpi', {on: status === '' && !lvl}]" @click="lvl = ''; setStatus('')"><span class="zb-kpi-ic"><ic n="alert"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">全部预警</span>
+      <b class="zb-kpi-v">{{ all.length }}<small> 项</small></b><span class="zb-kpi-s" :title="allSub">{{ allSub }}</span></span></button>
+    <button type="button" :class="['zb-kpi', redN ? 'red' : '', {on: lvl === 'red'}]" @click="lvl = 'red'; setStatus('')"><span class="zb-kpi-ic"><ic n="octagon"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">红色预警</span>
+      <b class="zb-kpi-v">{{ redN }}<small> 项</small></b><span class="zb-kpi-s">{{ redN ? '其中待处理 ' + redOpen + ' 项' : '没有红色预警' }}</span></span></button>
+    <button type="button" :class="['zb-kpi', openN ? 'orange' : 'green', {on: status === 'open' && !lvl}]" @click="lvl = ''; setStatus('open')"><span class="zb-kpi-ic"><ic n="clock"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">待处理</span>
+      <b class="zb-kpi-v">{{ openN }}<small> 项</small></b><span class="zb-kpi-s">{{ openN ? '等待确认属实或误报' : '没有待人工反馈的预警' }}</span></span></button>
+    <div class="zb-kpi rp-static"><span class="zb-kpi-ic"><ic n="users"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">人员反馈<help-tip :text="statsDef + '。例如 80% 表示人工反馈过的预警里，有八成被确认属实。这是人员反馈的计数，不是模型准确率。'" label="确认占比怎么算"></help-tip></span>
+      <b class="zb-kpi-v rp-fb" v-if="stats">确认 {{ stats.confirmed }}<small> · 误报 {{ stats.false_alarm }}</small></b><b class="zb-kpi-v" v-else>—</b>
+      <span class="zb-kpi-s">{{ fbSub }}</span></span></div></div>
+  <div class="rp-bar"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}</button></div>
+      <span class="chip red rp-lvl" v-if="lvl === 'red'">只看红色 <a @click="lvl = ''" aria-label="取消只看红色">×</a></span>
+      <help-tip label="判定规则">判定规则：挣值法计算滞后天数并与 P6 总浮时比较，滞后超过浮时为红色。<template v-if="isAdmin">阈值在 项目与规则 中调整。</template><template v-if="seesGaps">关键作业连续多日没有日报进度属于“数据缺口”（没报，不是落后），不在此列预警，也不计入预警准确率；旧库里留存的此类历史预警标为“数据缺口（历史）”。</template></help-tip>
+      <span class="grow"></span>
+      <template v-if="can('progress_ops')"><label class="rp-asof"><span class="tiny muted">判定日</span><input type="date" class="in" v-model="asOf"></label><button class="btn primary sm" :disabled="busy" @click="detect">{{ busy ? '判定中…' : '运行判定' }}</button></template></div>
   <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
-  <alert-digest v-if="loaded && items.length > 1" :items="items" :status="status" @changed="replace" @only="(v) => (onlyKey = v)"></alert-digest>
-  <div class="ad-fold" v-if="loaded && items.length > 1 && !onlyKey"><a @click="showAll = !showAll">{{ showAll ? '收起明细' : '展开全部 ' + items.length + ' 条明细' }}</a></div>
+  <alert-digest v-if="loaded && items.length > 1 && !lvl" :items="items" :status="status" @changed="replace" @only="(v) => (onlyKey = v)"></alert-digest>
+  <div class="ad-fold" v-if="loaded && items.length > 1 && !onlyKey && !lvl"><a @click="showAll = !showAll">{{ showAll ? '收起明细' : '展开全部 ' + items.length + ' 条明细' }}</a></div>
   <alert-card v-for="a in shownItems" :key="a.id" :a="a" @changed="replace"></alert-card>
-  <empty-state v-if="loaded && !items.length" :reason="emptyReason" :action="emptyAction"></empty-state></div>`,
-  data: () => ({ items: [], status: "open", asOf: "", busy: false, stats: null, loaded: false, err: null, hasPlan: true, showAll: true, onlyKey: false }),
+  <section class="zb-card" v-if="loaded && !shownItems.length && (!items.length || lvl)"><empty-state compact :reason="lvl ? '这个分类下没有红色预警。' : emptyReason" :action="lvl ? {label: '显示全部颜色', fn: () => (lvl = '')} : emptyAction"></empty-state></section></div>`,
+  data: () => ({ items: [], all: null, lvl: "", status: "open", asOf: "", busy: false, stats: null, loaded: false, err: null, hasPlan: true, showAll: true, onlyKey: false }),
   computed: {
     // 明细默认展开（用户 2026-10-08：小结放上面，下面照常列出，避免大片空白），可收起；“只看需拍板”时只列需拍板的那几条
     shownItems() {
+      if (this.lvl) return this.items.filter((a) => a.level === this.lvl);
       if (this.items.length <= 1) return this.items;
       if (this.onlyKey) return this.items.filter(alertIsKey);
       return this.showAll ? this.items : [];
+    },
+    // 态势数字只按接口返回的预警逐条数，不另算口径；全部与红色分开写，不相加
+    redN() { return (this.all || []).filter((a) => a.level === "red").length; },
+    redOpen() { return (this.all || []).filter((a) => a.level === "red" && a.status === "open").length; },
+    openN() { return (this.all || []).filter((a) => a.status === "open").length; },
+    allSub() {
+      const n = (s) => (this.all || []).filter((a) => a.status === s).length;
+      return [["confirmed", "已确认"], ["false_alarm", "误报"], ["closed", "已关闭"]].map(([s, t]) => `${t} ${n(s)}`).join(" · ");
+    },
+    // 人员反馈：确认属实 ÷（确认属实 + 误报），是人工反馈计数；没有反馈时不出百分比
+    fbSub() {
+      const s = this.stats;
+      if (!s) return "—";
+      const n = s.confirmed + s.false_alarm;
+      return n ? `确认占比 ${pct(s.precision)}（${s.confirmed}/${n}），人员反馈计数，不是模型准确率` : "还没有人员反馈，不计算确认占比";
     },
     tabs: () => [["", "全部"], ["open", "待处理"], ["confirmed", "已确认"], ["false_alarm", "误报"], ["closed", "已关闭"]],   // “全部”排第一（RJ 10-09），默认仍看待处理
     isAdmin: () => roleOf() === "admin",  // 阈值只有系统管理员能在“项目与规则”里改，其他岗位不提
@@ -569,6 +597,7 @@ const Alerts = {
     },
     emptyAction() {
       if (this.status && this.status !== "open") return { label: "看待处理的", fn: () => this.setStatus("open") };
+      if (this.status === "open" && this.all && this.all.length) return { label: `看全部 ${this.all.length} 项预警`, fn: () => this.setStatus("") };   // 运行判定已在上方工具行，不重复放
       if (!can("progress_ops")) return null;
       return this.hasPlan ? { label: "运行判定", fn: this.detect } : { label: "去导入 P6 计划", route: "progress?tab=plan", id: "plan-file" };
     },
@@ -581,11 +610,15 @@ const Alerts = {
       this.err = null;
       try {
         this.items = await GET(`/api/alerts?status=${this.status}`); this.stats = await GET("/api/alerts/stats");
+        this.all = this.status === "" ? this.items : await GET("/api/alerts?status=");
         try { this.hasPlan = (await GET("/api/p6/imports")).length > 0; } catch (_) { this.hasPlan = true; }
         this.loaded = true;
       } catch (e) { this.err = e; }
     },
-    replace(a) { const i = this.items.findIndex((x) => x.id === a.id); if (i >= 0) this.items.splice(i, 1, a); },
+    replace(a) {
+      for (const list of [this.items, this.all]) { if (!list) continue; const i = list.findIndex((x) => x.id === a.id); if (i >= 0) list.splice(i, 1, a); }
+      GET("/api/alerts/stats").then((s) => { this.stats = s; }).catch(() => {});
+    },
     async detect() {
       this.busy = true;
       try {
@@ -603,17 +636,20 @@ const AlertDetail = {
   props: ["id"],
   template: `<div v-if="a"><page-head page="alert_detail"><template #meta><a @click="back">← 返回</a></template></page-head>
     <alert-card :a="a" :full="true" @changed="load"></alert-card>
-    <div class="card"><h2>相关日志证据</h2>
-      <div v-for="l in a.logs" :key="l.log_id" class="small" style="padding:4px 0"><a @click="go('log', {id: l.log_id})">日志 {{ l.date }}</a> {{ l.author }}：{{ l.items.concat(l.general).join('；') }}</div>
-      <empty-state compact v-if="!a.logs.length" reason="近 14 天没有提到这项作业的日志，原因分析缺少日志依据。"></empty-state></div>
-    <div class="card"><div class="row between"><h2>推送记录</h2><button class="btn sm" v-if="can('progress_ops')" @click="renotify">重新推送</button></div>
-      <table class="t"><tbody><tr v-for="(n, i) in a.notifications" :key="i"><td>{{ n.name }}</td><td class="small muted">{{ fmtDT(n.created_at) }}</td><td class="small">{{ channels(n.channels_json) }}</td></tr></tbody></table></div>
+    <section class="zb-card rp-sec"><div class="zb-ch"><ic n="file"></ic><h2>相关日志证据</h2><span class="zb-n">{{ a.logs.length }}</span><span class="tiny muted">近 14 天提到这项作业的日志</span></div>
+      <div v-for="l in a.logs" :key="l.log_id" class="rp-log"><a @click="go('log', {id: l.log_id})">日志 {{ l.date }}</a> <span class="muted">{{ l.author }}</span>：{{ logText(l) }}</div>
+      <div class="zb-empty" v-if="!a.logs.length">近 14 天没有提到这项作业的日志，原因分析缺少日志依据。</div></section>
+    <section class="zb-card rp-sec"><div class="zb-ch"><ic n="send"></ic><h2>推送记录</h2><span class="zb-n">{{ a.notifications.length }}</span><span class="grow"></span><button class="btn sm" v-if="can('progress_ops')" @click="renotify">重新推送</button></div>
+      <div class="rp-nt" v-for="(n, i) in a.notifications" :key="i"><b>{{ n.name }}</b><span class="tiny muted">{{ fmtDT(n.created_at) }}</span><span class="small">{{ channels(n.channels_json) }}</span></div>
+      <div class="zb-empty" v-if="!a.notifications.length">还没有推送记录。</div></section>
     <ai-note page="alerts"></ai-note></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
   data: () => ({ a: null, err: null }),
   mounted() { this.load(); },
   methods: {
     go, can, fmtDT,
     back() { history.back(); },
+    // 日志摘录里没有累计值时接口给的是“累计None%”：显示成“累计—”，不当成数字
+    logText(l) { return l.items.concat(l.general).join("；").replace(/None%?/g, "—"); },
     async load() { this.err = null; try { this.a = await GET(`/api/alerts/${this.id}`); } catch (e) { this.err = e; } },
     channels(j) { const c = JSON.parse(j); const n = { inapp: "站内", email: "邮件", webhook: "群机器人" }; const s = { sent: "已发", skipped: "未配置" };
       return Object.entries(c).map(([k, v]) => `${n[k] || k}:${s[v] || v}`).join("  "); },
@@ -624,13 +660,14 @@ const AlertDetail = {
 // ---------------------------------------------------------------------------- P6 计划
 const Plan = {
   components: { LevelChip },
-  template: `<div>
-  <div class="card"><div class="row wrap mb"><input class="in" style="max-width:240px" v-model="q" placeholder="搜索代码/名称/WBS" @keyup.enter="load">
-    <div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: only === s[0]}" @click="only = s[0]; load()">{{ s[1] }}</button></div>
-    <span class="muted small">{{ items.length }} 项</span><span class="grow"></span>
-    <div class="seg" v-if="gantt"><button :class="{on: view === 'gantt'}" @click="view = 'gantt'">横道图</button><button :class="{on: view === 'table'}" @click="view = 'table'">表格</button></div></div>
+  template: `<div class="rp-plan">
+  <section class="zb-card rp-gantt"><div class="zb-ch"><ic n="calendar"></ic><h2>P6 计划</h2><span class="zb-n">{{ items.length }}</span>
+      <span class="tiny muted rp-cur" v-if="imports.length">当前 {{ imports[0].file_name }} · 数据日期 {{ imports[0].data_date || '未知' }}</span><span class="grow"></span>
+      <div class="seg" v-if="gantt"><button :class="{on: view === 'gantt'}" @click="view = 'gantt'">横道图</button><button :class="{on: view === 'table'}" @click="view = 'table'">表格</button></div></div>
+    <div class="rp-bar rp-plan-f"><input class="in rp-q" v-model="q" placeholder="搜索代码/名称/WBS" @keyup.enter="load">
+      <div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: only === s[0]}" @click="only = s[0]; load()">{{ s[1] }}</button></div></div>
     <component :is="gantt" v-if="gantt && view === 'gantt' && loaded && items.length" :items="items"></component>
-    <div class="scroll-x" v-show="view === 'table' || !gantt || !items.length"><table class="t"><thead><tr><th>作业</th><th>WBS</th><th>计划</th><th class="right">总浮时</th><th class="right">P6完成</th><th class="right">日志累计</th><th class="right">今日应完成</th><th>判定</th></tr></thead>
+    <div class="scroll-x rp-plan-t" v-show="view === 'table' || !gantt || !items.length"><table class="t"><thead><tr><th>作业</th><th>WBS</th><th>计划</th><th class="right">总浮时</th><th class="right">P6完成</th><th class="right">日志累计</th><th class="right">今日应完成</th><th>判定</th></tr></thead>
       <tbody><tr v-for="a in items" :key="a.code"><td><span v-if="a.is_critical" class="chip red">关键</span> <b><act-name :c="a.code" :n="a.name" :s="a.short_name"></act-name></b></td>
         <td class="small muted">{{ a.wbs_path }}</td><td class="small nowrap">{{ a.early_start }} ~ {{ a.early_finish }}</td>
         <td class="right nowrap">{{ fmtDays(a.total_float_d) }}</td><td class="right">{{ fmtN(a.phys_pct) }}%</td>
@@ -639,15 +676,16 @@ const Plan = {
         <td class="right">{{ a.plan_pct === null ? '—' : fmtN(a.plan_pct) + '%' }}</td>
         <td><level-chip v-if="a.level" :level="a.level"></level-chip><span class="small" v-if="a.slip"> 滞后{{ fmtN(a.slip) }}天</span><span v-if="a.act_finish" class="chip green">已完成</span></td></tr>
       <tr v-if="loaded && !items.length"><td colspan="8"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr>
-      <tr v-if="err || !loaded"><td colspan="8"><load-state compact :loading="!loaded" :error="err" @retry="load"></load-state></td></tr></tbody></table></div></div>
-  <div class="card" v-if="can('progress_ops')"><div class="row between wrap"><h2>导入 P6 计划<help-tip text="支持 .xer（推荐）或 Excel；XER 含数据日期。每次导入形成新批次，以最新批次为准。"></help-tip></h2>
-      <a class="btn sm" href="/api/p6/export-progress">导出进度表</a></div>
-    <div class="row wrap"><input id="plan-file" type="file" accept=".xer,.xlsx" @change="file = $event.target.files[0]">
+      <tr v-if="err || !loaded"><td colspan="8"><load-state compact :loading="!loaded" :error="err" @retry="load"></load-state></td></tr></tbody></table></div></section>
+  <details class="zb-card rp-imp" v-if="can('progress_ops')" :open="loaded && !imports.length"><summary class="zb-ch"><ic n="download"></ic><h2>导入 P6 计划</h2>
+      <help-tip text="支持 .xer（推荐）或 Excel；XER 含数据日期。每次导入形成新批次，以最新批次为准。"></help-tip>
+      <span class="tiny muted">{{ imports.length ? '新一期 P6 更新到了再导入' : '还没有导入 P6 计划' }}</span><span class="grow"></span><span class="rp-imp-o">展开</span></summary>
+    <div class="rp-imp-b"><div class="row wrap"><input id="plan-file" type="file" accept=".xer,.xlsx" @change="file = $event.target.files[0]">
       <label class="small">数据日期 <input type="date" class="in" style="width:160px;display:inline-block" v-model="dataDate"></label>
-      <button class="btn primary" :disabled="!file || busy" @click="upload">{{ busy ? '导入中…' : '导入' }}</button></div>
-    <div class="small mt" v-if="imports.length">当前：<b>{{ imports[0].file_name }}</b> · 数据日期 {{ imports[0].data_date }} · {{ imports[0].activity_count }} 项作业 / {{ imports[0].relation_count }} 条逻辑关系 · {{ fmtDT(imports[0].imported_at) }} {{ imports[0].imported_by }}</div>
-  </div></div>`,
-  // RJ 10-09：P6 计划默认看横道图（可全屏），表格是可选视图；导入卡片放在图表之后
+      <button class="btn primary sm" :disabled="!file || busy" @click="upload">{{ busy ? '导入中…' : '导入' }}</button><span class="grow"></span><a class="btn sm" href="/api/p6/export-progress">导出进度表</a></div>
+    <div class="small mt" v-if="imports.length">当前：<b>{{ imports[0].file_name }}</b> · 数据日期 {{ imports[0].data_date }} · {{ imports[0].activity_count }} 项作业 / {{ imports[0].relation_count }} 条逻辑关系 · {{ fmtDT(imports[0].imported_at) }} {{ imports[0].imported_by }}</div></div>
+  </details></div>`,
+  // RJ 10-09：P6 计划默认看横道图（可全屏），表格是可选视图；导入卡片放在图表之后。10-10：导入收进图表下方的折叠区（还没导入时自动展开），甘特为主
   data: () => ({ items: [], imports: [], q: "", only: "", file: null, dataDate: "", busy: false, loaded: false, err: null, view: "gantt" }),
   computed: {
     tabs: () => [["", "全部"], ["critical", "关键作业"], ["alert", "触发预警"], ["active", "进行中"]],

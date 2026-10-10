@@ -80,7 +80,7 @@ const btPctTypes = (m) => Object.entries(m || {}).map(([k, n]) => `${BT_PCT_TYPE
 // ---------------------------------------------------------------------------- 结论卡
 const BtSummary = {
   props: ["v"],
-  template: `<div class="card bt-sum">
+  template: `<div class="zb-card bt-sum">
     <div class="bt-line">{{ headline }}</div>
     <div class="grid g3 mt bt-kpis">
       <div class="kpi bt-main"><div class="v">{{ prec.v }}<small v-if="prec.kn">（{{ prec.kn }}）</small></div><div class="l">命中率（主指标）：发出的红色预警中，后来确实延误的比例</div></div>
@@ -130,7 +130,7 @@ const BtSummary = {
 const BtPeriods = {
   props: ["v", "canEdit", "excl"],
   emits: ["update:excl", "rerun"],
-  template: `<div class="card bt-per"><div class="row between wrap"><h2>期次与混淆矩阵</h2>
+  template: `<div class="zb-card bt-per"><div class="row between wrap"><h2>期次与混淆矩阵</h2>
       <span class="tiny muted">上传 {{ s.periods_uploaded }} 期，参与 {{ s.periods }} 期</span></div>
     <div class="scroll-x"><table class="t bt-per-t"><thead><tr><th v-if="canEdit">剔除</th><th>期次</th><th>数据日期</th><th>文件</th><th class="right">作业</th><th>完成%类型</th><th class="right">已完工</th><th class="right">与上期代码重合</th><th>说明</th></tr></thead>
       <tbody><tr v-for="p in v.periods_report" :key="p.data_date" :class="{'bt-off': p.excluded}">
@@ -166,7 +166,7 @@ const BtPeriods = {
 // ---------------------------------------------------------------------------- 误报 / 漏报清单（点开看各期原始值）与数据缺口
 const BtOdd = {
   props: ["v"],
-  template: `<div class="card bt-odd"><div class="row between wrap"><h2>误报与漏报</h2>
+  template: `<div class="zb-card bt-odd"><div class="row between wrap"><h2>误报与漏报</h2>
       <div class="seg"><button v-for="t in tabs" :key="t[0]" :class="{on: kind === t[0]}" @click="setKind(t[0])">{{ t[1] }}（{{ count(t[0]) }}）</button></div></div>
     <div class="tiny muted mb"><help-tip caption="误报 / 漏报怎么算" text="误报：判红但后来没延误；漏报：没判红但后来延误。点一行看这个作业在各期的原始数据。"></help-tip></div>
     <div class="scroll-x" v-if="list.length"><table class="t bt-odd-t"><thead><tr><th>类别</th><th>作业</th><th>判定期</th><th>判定</th><th class="right">总浮时</th><th>计划完成</th><th>事实完成</th><th class="right">推迟</th><th></th></tr></thead>
@@ -217,7 +217,7 @@ const BtOdd = {
 const BtSens = {
   props: ["v", "canAdopt", "liveRed"],
   emits: ["adopted"],
-  template: `<div class="card bt-sens-card"><div class="row between wrap"><h2>阈值敏感性</h2>
+  template: `<div class="zb-card bt-sens-card"><div class="row between wrap"><h2>阈值敏感性</h2>
       <span class="tiny muted" v-if="canAdopt">{{ isReal ? '点一格查看这组阈值，确认后可采用' : '测试数据不能用于调整线上预警，只能查看' }}</span></div>
     <div class="tiny muted mb"><help-tip caption="阈值与容差的含义" text="红色阈值：关键作业、或滞后超过总浮时的作业，滞后达到这个天数判红；容差：判断“确实延误”时允许多推迟的天数。"></help-tip></div>
     <div class="scroll-x"><table class="t bt-sens"><thead><tr><th>红色阈值 \\ 容差</th><th v-for="t in tols" :key="t" class="right">容差 {{ t }} 天</th></tr></thead>
@@ -270,7 +270,7 @@ const BacktestPage = {
         <button class="btn primary" v-if="canRun && !err" @click="openPicker()">上传多期 XER</button></template></page-head>
     <input v-if="canRun" ref="file" type="file" accept=".xer" multiple hidden @change="onPick">
     <div class="banner warn" v-if="v && v.source !== 'real'">测试数据：这次回测用的是仿真/测试数据，只用于核对页面和口径，不计入应用成效，也不能对外表述为预警效果。</div>
-    <div class="card bt-up" v-if="canRun && panel">
+    <div class="zb-card bt-up" v-if="canRun && panel">
       <div class="row between wrap"><h2>上传多期 P6 更新 XER</h2><a class="small" v-if="!busy" @click="closePanel">收起</a></div>
       <div class="tiny muted">同一项目、同一套作业编码的连续多期更新：至少 2 期，建议 3 期以上（最好 6 期）。只在本机计算，不调用 AI，原文件不保存，不读费用字段。</div>
       <div class="row wrap mt"><button class="btn" :disabled="busy" @click="openPicker()">{{ files.length ? '重新选择文件' : '选择 .xer 文件' }}</button><span class="small">{{ btFilesHint(files.length) }}</span></div>
@@ -284,7 +284,7 @@ const BacktestPage = {
       <div class="small mt" v-if="form.exclude.length">将剔除的期次：<span class="chip" v-for="d in form.exclude" :key="d">{{ d }} <a @click="form.exclude = form.exclude.filter((x) => x !== d)" aria-label="取消剔除">×</a></span></div>
       <div class="row wrap mt"><button class="btn primary" :disabled="!can.ok || busy" @click="run">{{ busy ? '回测中…' : '开始回测' }}</button>
         <span class="small bt-warn" v-if="runErr">{{ runErr }}</span><span class="small muted" v-else-if="!can.ok">{{ can.why }}</span></div></div>
-    <div v-if="loading" class="empty">加载中</div>
+    <load-state v-if="loading" loading></load-state>
     <empty-state v-else-if="err" :reason="err"></empty-state>
     <empty-state v-else-if="!v && !panel" :title="emptyTitle" :reason="emptyReason" :action="emptyAction" :alt="emptyAlt"></empty-state>
     <template v-else-if="v">
@@ -292,7 +292,7 @@ const BacktestPage = {
       <bt-periods :v="v" :can-edit="canRun" v-model:excl="excl" @rerun="rerun"></bt-periods>
       <bt-odd :v="v" :key="'odd' + v.id"></bt-odd>
       <bt-sens :v="v" :can-adopt="canAdopt" :live-red="liveRed" :key="'sens' + v.id" @adopted="onAdopted"></bt-sens>
-      <details class="card defs"><summary class="small"><b>口径说明</b></summary><div v-for="(d, k) in v.summary.definitions" :key="k">{{ k }}：{{ d }}</div></details>
+      <details class="zb-card defs"><summary class="small"><b>口径说明</b></summary><div v-for="(d, k) in v.summary.definitions" :key="k">{{ k }}：{{ d }}</div></details>
     </template>
     <ai-note page="backtest"></ai-note></div>`,
   data: () => ({ v: null, src: "real", known: {}, loading: true, err: "", panel: false, files: [], bad: [], busy: false, runErr: "",
