@@ -148,22 +148,20 @@ const GongbiPanel = {
     <load-state compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
     <template v-else-if="items.length">
       <section class="zb-card gb-vers"><div class="zb-ch"><ic n="clipboard"></ic><h2>{{ type.can_draft ? '已起草' : '可查看' }}</h2><span class="zb-n">{{ items.length }}</span></div>
-        <button v-for="d in shown" :key="d.id" type="button" :class="['gb-v', {on: d.id === sel}]" :aria-current="d.id === sel ? 'true' : null" @click="sel = d.id">
+        <zb-paged :items="items" :size="VERS" unit="份" :fit="false"><template #default="{ item: d }"><button type="button" :class="['gb-v', {on: d.id === sel}]" :aria-current="d.id === sel ? 'true' : null" @click="sel = d.id">
           <span class="gb-vt">{{ d.title }}</span>
           <span class="gb-vc"><span :class="['chip', d.status === 'confirmed' ? 'green' : '']">{{ d.status === 'confirmed' ? (sub ? '已下发' : '已确认') : '草稿' }}</span><span class="chip">第 {{ d.version }} 版</span>
             <span :class="['chip', d.warnings ? 'orange' : 'green']">核对 · {{ d.warnings ? d.warnings + ' 处待核' : '通过' }}</span></span>
-          <span class="gb-vm">{{ d.source === 'ai' ? 'AI 起草' : '规则版文字' }} · {{ fmtDT(d.created_at) }}</span></button>
-        <div class="zb-foot" v-if="items.length > VERS"><a @click="all = !all">{{ all ? '收起' : '其余 ' + (items.length - VERS) + ' 份' }}</a></div></section>
+          <span class="gb-vm">{{ d.source === 'ai' ? 'AI 起草' : '规则版文字' }} · {{ fmtDT(d.created_at) }}</span></button></template></zb-paged></section>
       <div class="rp-detail gb-detail" v-if="sel"><gongbi-doc :id="sel" :key="sel" @changed="load"></gongbi-doc></div></template>
     <section class="zb-card gb-none" v-else><span class="gb-none-ic"><ic n="edit"></ic></span><b>{{ type.can_draft ? '尚未起草' : '暂无可查看的文书' }}</b><p>{{ emptyReason }}</p>
       <div class="gb-recent" v-if="recent && recent.length"><div class="gb-rh">最近文书</div>
         <button v-for="x in recent" :key="x.key" type="button" class="gb-rr" @click="$emit('open', x)"><ic n="file"></ic><span class="gb-rt"><b>{{ x.title }}</b><small>{{ x.type }} · {{ fmtDT(x.at) }}</small></span>
           <span class="gb-vc"><span :class="['chip', x.ok ? 'green' : '']">{{ x.ok ? x.okText : '草稿' }}</span><span class="chip orange" v-if="x.warn">{{ x.warn }}</span></span><ic n="chevron"></ic></button></div></section></div>`,
-  data: () => ({ items: [], refs: [], ref: "", busy: false, sec: 0, loaded: false, err: null, sel: null, all: false, VERS: 4 }),
+  data: () => ({ items: [], refs: [], ref: "", busy: false, sec: 0, loaded: false, err: null, sel: null, VERS: 4 }),
   computed: {
     refKind() { return this.type.ref; },
     sub() { return this.kind === "work_contact" || this.kind === "letter_to_sub"; },
-    shown() { return this.all ? this.items : this.items.slice(0, this.VERS).concat(this.items.slice(this.VERS).filter((d) => d.id === this.sel)); },
     refHint() { return { event: "选择延误事件（按通知时效排序）", source: "选择已确认的隐患、质量问题或属实预警", company: "选择分包单位与问题类别" }[this.refKind] || "选择对象"; },
     roNote() {
       if (roleOf() === "leader") return "只读：只列已确认的文书。";
@@ -178,7 +176,7 @@ const GongbiPanel = {
   methods: {
     fmtDT,
     reset() {
-      this.items = []; this.sel = null; this.loaded = false; this.all = false;
+      this.items = []; this.sel = null; this.loaded = false;
       // 默认日期：英文周报报上一个完整周（取上周日）；例会底稿、三周滚动计划看本周往后，月度类取昨天
       if (this.refKind === "week" || this.refKind === "month") { const d = new Date(today()); d.setDate(d.getDate() - (this.kind === "weekly_en" ? d.getDay() || 7 : 1)); this.ref = d.toISOString().slice(0, 10); }
       else this.ref = (this.preset && this.preset.ref) || "";
@@ -276,9 +274,9 @@ const LettersPage = {
   components: { GongbiDoc },
   template: `<div class="xs rd-fx"><page-head page="letters" :title="isSub ? '项目部来函' : ''"></page-head>
     <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
-    <div class="gb-letters" v-if="items.length"><div class="zb-card rp-list rd-rpl"><div class="zb-ch rd-rpl-h"><ic n="send"></ic><h2>{{ isSub ? '来函' : '已下发' }}</h2><span class="zb-n">{{ items.length }}</span><span class="grow"></span><span class="zb-src" v-if="openN">未销项 {{ openN }}</span></div><div v-for="x in items" :key="x.id" :class="['rp-li', {on: x.id === sel}]" role="button" tabindex="0" @click="pick(x.id)" @keyup.enter="pick(x.id)">
+    <div class="gb-letters" v-if="items.length"><div class="zb-card rp-list rd-rpl"><div class="zb-ch rd-rpl-h"><ic n="send"></ic><h2>{{ isSub ? '来函' : '已下发' }}</h2><span class="zb-n">{{ items.length }}</span><span class="grow"></span><span class="zb-src" v-if="openN">未销项 {{ openN }}</span></div><zb-paged :items="items" :size="8" :m-size="5" unit="份" cls="rd-rpl-b"><template #default="{ item: x }"><div :class="['rp-li', {on: x.id === sel}]" role="button" tabindex="0" @click="pick(x.id)" @keyup.enter="pick(x.id)">
         <b>{{ x.title }}</b><div class="row wrap rp-chips"><span :class="['chip', tone(x)]">{{ x.status_name }}</span><span class="chip">{{ x.area_name }}</span><span class="chip red" v-if="x.overdue">已超期</span></div>
-        <div class="tiny muted">{{ x.company }} · 下发 {{ fmtDT(x.issued_at) }}<template v-if="x.due_date"> · 期限 {{ x.due_date }}</template></div></div></div>
+        <div class="tiny muted">{{ x.company }} · 下发 {{ fmtDT(x.issued_at) }}<template v-if="x.due_date"> · 期限 {{ x.due_date }}</template></div></div></template></zb-paged></div>
       <div v-if="v" class="gb-lv">
         <div class="zb-card gb-act"><div class="row between wrap"><div><b>{{ v.area_name }}类 · {{ v.status_name }}</b><div class="small muted">致 {{ v.company }}：{{ v.to.join('、') }}<template v-if="v.cc"> · 抄送 {{ v.cc }} 个账号</template>
               <template v-if="v.due_date"> · 期限 {{ v.due_date }}</template></div></div>

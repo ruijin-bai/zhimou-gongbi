@@ -41,8 +41,9 @@
 .rd-rpl-h { padding: 8px 16px 4px; margin: 0; }
 .rd-rpl-h .zb-src, .rd-rpt .zb-ch .zb-src, .rd-logs .zb-ch .zb-src { border-right: 0; }
 .rd-rpt { padding-bottom: 6px; }
-/* 宽屏左列报告列表：自身限高滚动（右侧正文面板另由 v-fit 限高，两者不在同一行起点，不共用 v-fit 分配） */
-@media (min-width: 1100px) { .rd-rpl-b { max-height: calc(100vh - 320px); min-height: 120px; overflow-y: auto; scrollbar-width: thin; } }
+/* 宽屏左列报告列表：zb-paged 内部分页（每页 8 份），当前页列表自带 v-fit，与右侧正文面板同组分配高度 */
+.rd-rpl .zb-pg { padding: 6px 12px; border-top: 1px solid var(--line2); }
+.rd-hid { padding: 6px 16px 0; }
 .rd-rt { margin: 0; }
 .rd-rt td.rd-p b { margin-right: 4px; }
 .ph-band .rp-date { color: #fff; }

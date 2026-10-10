@@ -310,28 +310,28 @@ const LogList = {
   <section class="zb-card rd-logs">
     <div class="zb-ch"><ic n="file"></ic><h2>{{ listTitle }}</h2><span class="zb-n" v-if="loaded">{{ items.length }}</span>
       <span class="zb-src">{{ isTech() ? '本人日志与周确认，按周归组' : '分包技术员提交，点一行查看与审核' }}</span></div>
-    <div class="scroll-x log-wrap" v-fit>
-    <table class="t log-t"><thead><tr><th>日期</th><th v-if="!isTech()">技术员</th><th>概述</th><th class="hide-m">照片</th><th class="hide-m">需确认</th><th class="hide-m">用时</th><th class="hide-m">修改率</th><th>状态</th></tr></thead>
-    <tbody v-if="isTech()">
-      <template v-for="g in grp.recent" :key="g.label"><tr class="lg-h"><td colspan="8" class="small muted" style="padding-top:12px"><b>{{ g.label }}</b></td></tr>
-        <log-row v-for="l in g.items" :key="l.id" :l="l"></log-row></template>
-      <tr class="lg-h" v-if="loaded && !grp.recent.length && grp.olderN"><td colspan="8" class="small muted">本周和上周还没有日志。</td></tr>
-      <tr class="lg-h" v-if="grp.olderN"><td colspan="8"><a class="small" @click="showOlder = !showOlder">更早的日志（{{ grp.olderN }}）{{ showOlder ? '▴' : '▾' }}</a></td></tr>
-      <tr class="lg-h" v-if="grp.hidden"><td colspan="8" class="tiny muted">已隐藏 {{ grp.hidden }} 份没有任何内容的空草稿</td></tr>
-      <template v-if="showOlder"><template v-for="g in grp.older" :key="g.label"><tr class="lg-h"><td colspan="8" class="small muted" style="padding-top:12px"><b>{{ g.label }}</b></td></tr>
-        <log-row v-for="l in g.items" :key="l.id" :l="l"></log-row></template></template>
-      <tr class="lg-h" v-if="loaded && !grp.recent.length && !grp.olderN"><td colspan="8"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr></tbody>
-    <tbody v-else><tr v-for="l in items" :key="l.id" class="click rd-r" @click="go('log', {id: l.id})">
-      <td class="nowrap rd-d">{{ logDateText(l) }}</td><td v-if="!isTech()" class="nowrap rd-a">{{ l.author }}</td><td class="rd-s">{{ logSummaryText(l) }}</td>
+    <div class="scroll-x log-wrap">
+    <zb-paged v-if="isTech()" tag="table" cls="t log-t" :items="techRows" :size="LOG_PAGE" unit="份">
+      <template #head><thead><tr><th>日期</th><th>概述</th><th class="hide-m">照片</th><th class="hide-m">需确认</th><th class="hide-m">用时</th><th class="hide-m">修改率</th><th>状态</th></tr></thead></template>
+      <template #default="{ item, i }"><tr class="lg-h" v-if="i % LOG_PAGE === 0 || techRows[i - 1]._g !== item._g"><td colspan="8" class="small muted" style="padding-top:12px"><b>{{ item._g }}</b></td></tr>
+        <log-row :l="item"></log-row></template>
+      <template #empty><div class="zb-empty" v-if="loaded"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></div></template></zb-paged>
+    <zb-paged v-else tag="table" cls="t log-t" :items="items" :size="LOG_PAGE" unit="份">
+      <template #head><thead><tr><th>日期</th><th>技术员</th><th>概述</th><th class="hide-m">照片</th><th class="hide-m">需确认</th><th class="hide-m">用时</th><th class="hide-m">修改率</th><th>状态</th></tr></thead></template>
+      <template #default="{ item: l }"><tr class="click rd-r" @click="go('log', {id: l.id})">
+      <td class="nowrap rd-d">{{ logDateText(l) }}</td><td class="nowrap rd-a">{{ l.author }}</td><td class="rd-s">{{ logSummaryText(l) }}</td>
       <td class="hide-m">{{ l.photos }}</td><td class="hide-m"><span :class="['chip', l.flags ? 'orange' : 'green']">{{ l.flags }}</span></td>
       <td class="nowrap hide-m">{{ logMinutesText(l) }}</td><td class="hide-m">{{ l.edit_ratio === null ? '—' : pct(l.edit_ratio) }}</td>
       <td class="rd-st"><span :class="['chip', STATUS_CHIP[l.status]]">{{ STATUS[l.status] }}</span></td>
-      <td class="rd-mm">照片 {{ l.photos }}<template v-if="l.flags"> · <b class="rd-flag">需确认 {{ l.flags }}</b></template></td></tr>
-      <tr class="lg-h" v-if="engHidden && !status"><td colspan="8" class="tiny muted">已隐藏 {{ engHidden }} 份作者还没整理的空草稿</td></tr>
-      <tr class="lg-h" v-if="loaded && !items.length"><td colspan="8"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr></tbody></table></div></section>
+      <td class="rd-mm">照片 {{ l.photos }}<template v-if="l.flags"> · <b class="rd-flag">需确认 {{ l.flags }}</b></template></td></tr></template>
+      <template #empty><div class="zb-empty" v-if="loaded"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></div></template></zb-paged></div>
+    <div class="tiny muted rd-hid" v-if="isTech() ? grp.hidden : engHidden && !status">已隐藏 {{ isTech() ? grp.hidden + ' 份没有任何内容的空草稿' : engHidden + ' 份作者还没整理的空草稿' }}</div></section>
   <div class="tiny mt" v-if="isTech()" style="text-align:right"><a class="muted" style="cursor:pointer" @click="go('manual')">手工对照计时（成效测量用）</a></div></div>`,
-  data: () => ({ rows: [], status: "", loaded: false, err: null, showOlder: false, STATUS, STATUS_CHIP }),
+  data: () => ({ rows: [], status: "", loaded: false, err: null, LOG_PAGE: window.innerWidth < 861 ? 7 : 10, STATUS, STATUS_CHIP }),
   computed: {
+    // 技术员的日志按周归组后逐页显示（电脑每页 10 份、手机 7 份，内部分页，不再“更早的日志”展开追加）：本周、上周在前，更早的（grp.older）接在后面几页；
+    // 每页第一行和换周处带周标题
+    techRows() { return [...this.grp.recent, ...this.grp.older].flatMap((g) => g.items.map((l) => ({ ...l, _g: g.label }))); },
     // 技术员看自己的全部（空草稿由 logWeekGroups 计数隐藏）；审核人看分包日志时不列作者还没整理的空草稿（U-21）
     items() { return isTech() ? this.rows : this.rows.filter((l) => !l.empty); },
     listTitle() { const t = (this.tabs.find((x) => x[0] === this.status) || ["", "全部"])[1]; return t === "全部" ? "全部日志" : t; },
@@ -733,18 +733,18 @@ const Reports = {
       <help-tip text="表格数据取自已提交日志与 P6；叙述中的非统计数字由“数字守卫”标注。"></help-tip></template></template></page-head>
   <template v-if="legacy">
   <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
-  <div class="rp-split" v-if="wide && items.length"><div class="zb-card rp-list rd-rpl"><div class="zb-ch rd-rpl-h"><ic n="file"></ic><h2>{{ kname }}</h2><span class="zb-n">{{ items.length }}</span><span class="grow"></span><span class="zb-src">{{ listSrc }}</span></div><div class="rd-rpl-b"><div v-for="r in items" :key="r.id" :class="['rp-li', {on: r.id === sel}]" role="button" tabindex="0" @click="sel = r.id" @keyup.enter="sel = r.id">
+  <div class="rp-split" v-if="wide && items.length"><div class="zb-card rp-list rd-rpl"><div class="zb-ch rd-rpl-h"><ic n="file"></ic><h2>{{ kname }}</h2><span class="zb-n">{{ items.length }}</span><span class="grow"></span><span class="zb-src">{{ listSrc }}</span></div><zb-paged :items="items" :size="8" :m-size="5" unit="份" cls="rd-rpl-b"><template #default="{ item: r }"><div :class="['rp-li', {on: r.id === sel}]" role="button" tabindex="0" @click="sel = r.id" @keyup.enter="sel = r.id">
       <b>{{ r.kind === 'week' ? '周报' : '月报' }} · {{ r.period_start.slice(5) }} ～ {{ r.period_end.slice(5) }}</b>
       <div class="row wrap rp-chips"><span :class="['chip', r.status === 'published' ? 'green' : '']">{{ r.status === 'published' ? '已发布' : '草稿' }}</span>
         <span :class="['chip', !r.warnings ? 'green' : 'orange']">数字核验 · {{ !r.warnings ? '通过' : r.status === 'published' ? '发布时保留 ' + r.warnings + ' 处' : r.warnings + ' 处待核' }}</span></div>
-      <div class="tiny muted">AI 生成用时 {{ r.gen_seconds }} 秒 · {{ fmtDT(r.created_at) }}</div></div></div></div>
+      <div class="tiny muted">AI 生成用时 {{ r.gen_seconds }} 秒 · {{ fmtDT(r.created_at) }}</div></div></template></zb-paged></div>
     <div class="rp-detail"><component :is="rv" :id="sel" :key="sel" :embed="true" @changed="load"></component></div></div>
   <section class="zb-card rd-rpt" v-else><div class="zb-ch"><ic n="file"></ic><h2>{{ kname }}</h2><span class="zb-n" v-if="loaded">{{ items.length }}</span><span class="grow"></span><span class="zb-src">{{ listSrc }}</span></div>
-    <div class="scroll-x" v-if="items.length" v-fit><table class="t rd-rt"><thead><tr><th>周期</th><th>状态</th><th>数字核验</th><th class="hide-m">生成用时</th><th class="hide-m">生成时间</th></tr></thead>
-    <tbody><tr v-for="r in items" :key="r.id" class="click" @click="go('report', {id: r.id})">
+    <div class="scroll-x" v-if="items.length"><zb-paged tag="table" cls="t rd-rt" :items="items" :size="12" :m-size="6" unit="份"><template #head><thead><tr><th>周期</th><th>状态</th><th>数字核验</th><th class="hide-m">生成用时</th><th class="hide-m">生成时间</th></tr></thead></template>
+    <template #default="{ item: r }"><tr class="click" @click="go('report', {id: r.id})">
       <td class="nowrap rd-p"><b>{{ r.kind === 'week' ? '周报' : '月报' }}</b> {{ r.period_start }} ～ {{ r.period_end }}</td><td class="rd-st"><span :class="['chip', r.status === 'published' ? 'green' : '']">{{ r.status === 'published' ? '已发布' : '草稿' }}</span></td>
       <td class="rd-ck"><span :class="['chip', !r.warnings ? 'green' : r.status === 'published' ? '' : 'orange']">数字核验 · {{ !r.warnings ? '通过' : r.status === 'published' ? '发布时保留 ' + r.warnings + ' 处' : r.warnings + ' 处待核' }}</span></td>
-      <td class="nowrap hide-m">{{ r.gen_seconds }} 秒</td><td class="small muted hide-m">{{ fmtDT(r.created_at) }}</td></tr></tbody></table></div>
+      <td class="nowrap hide-m">{{ r.gen_seconds }} 秒</td><td class="small muted hide-m">{{ fmtDT(r.created_at) }}</td></tr></template></zb-paged></div>
     <div class="zb-empty" v-else-if="loaded"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></div></section></template>
   <ai-note page="reports"></ai-note></div>`,
   data: () => ({ items: [], kind: "week", ref: "", busy: false, sec: 0, loaded: false, err: null, wide: false, sel: null, gb: typeof GongbiHome !== "undefined" }),
