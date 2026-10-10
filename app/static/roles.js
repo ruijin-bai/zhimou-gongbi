@@ -75,38 +75,95 @@ const SafetyDash = { components: { SafetyBoard }, template: `<safety-board></saf
 // ---------------------------------------------------------------------------- 系统管理员
 // 审计的操作名、对象名由后端写成中文（role_views.audit_names：action_name / target_name），这里不再另存一份对照表
 
+// 系统概况（RJ 10-10 采用 16_系统管理员_系统概况，紫改中港蓝）：账号、AI、运行、审计这些系统事务；管理员不参与业务（不生成、不发布报表，不做工程审批）。
+// - 各岗位账号数取真实账号表，不另行分配；没有公告来源，不放系统公告；
+// - 失败数是近 7 天历史记录，不等于当前待处理数；调度器关闭是隔离环境的启动设置，不标成故障；
+// - 扫码网址用于免登录现场上报（不是扫码登录）；审计只列已记录的操作；
+// - 手机：标题、指标、运行状态、AI 连通在前，其余块点标题展开。
+const SYS_ORG = { harbour: "港湾", sub: "分包", system: "系统" };
 const SysHome = {
-  components: { Stat },
-  template: `<div v-if="o"><page-head page="sysh"></page-head>
-  <div class="grid g3">
-    <stat :v="o.users.active + ' / ' + o.users.total" l="启用账号" :sub="o.users.never_logged.length ? o.users.never_logged.length + ' 人从未登录' : '均已登录'"></stat>
-    <stat :v="o.ai.ready ? '就绪' : '未就绪'" :l="'AI：' + o.ai.label" :tone="o.ai.ready ? 'green' : 'red'" :sub="'近7天 ' + o.ai.runs_7d + ' 次，失败 ' + o.ai.failed_7d"></stat>
-    <stat :v="o.system.db_mb + ' MB'" l="数据库" :sub="'照片 ' + o.system.media_count + ' 张 · ' + o.system.media_mb + ' MB'"></stat></div>
-  <div class="grid g2 stack mt">
-    <div class="col">
-      <div class="card"><div class="row between"><h2>AI 连通</h2><span><a class="small" @click="go('aimgr')">模型与额度 →</a>　<button class="btn sm" :disabled="testing" @click="test">{{ testing ? '测试中' : '连通测试' }}</button></span></div>
-        <div class="small">{{ o.ai.label }}<span v-if="o.ai.keys"> · Key {{ o.ai.keys.usable }}/{{ o.ai.keys.total }} 可用</span> · 视觉 {{ o.ai.vision_model }}<span v-if="o.ai.reason" style="color:var(--red)"> · {{ o.ai.reason }}</span></div>
-        <div class="small muted">近7天 {{ o.ai.runs_7d }} 次 · 均耗时 {{ o.ai.avg_latency_s === null ? '—' : o.ai.avg_latency_s + 's' }} · 失败 {{ o.ai.failed_7d }}</div>
-        <div class="small mt" v-if="testResult">{{ testResult }}</div>
-        <div class="tiny muted mt" v-if="o.ai.recent_failures.length">最近失败</div>
-        <div class="tiny" v-for="(f, i) in o.ai.recent_failures.slice(0, 3)" :key="i">{{ fmtDT(f.created_at) }} {{ f.kind }}：{{ (f.error || '').slice(0, 60) }}</div></div>
-      <div class="card"><h2>运行状态</h2><div class="small">上次每日判定：{{ o.system.last_detect ? fmtDT(o.system.last_detect) : '未运行' }}</div>
-        <div class="small">上次晚间整理：{{ o.system.last_evening ? fmtDT(o.system.last_evening) : '未运行' }}</div>
-        <div class="small" v-if="o.system.scheduler" :style="o.system.scheduler.on ? '' : 'color:var(--orange)'">后台调度：{{ o.system.scheduler.detail }}</div></div>
-      <div class="card" v-if="qb"><h2>现场扫码网址</h2>
-        <div class="row mt"><span class="tiny muted nowrap">二维码网址前缀</span><input class="in grow" v-model.trim="qbase" :placeholder="qb.lan || 'http://可访问地址:8600'"><button class="btn sm" :disabled="qbusy" @click="saveQb">保存</button></div>
-        <div class="tiny muted mt">留空时按本机局域网地址生成{{ qb.lan ? '（当前 ' + qb.lan + '）' : '，但本机未取到局域网地址' }}；正式部署请填写域名。安全员页面只提示“手机需与电脑在同一网络”。</div>
-        <div class="banner warn mt" v-if="qbLocal">当前为 localhost 地址，手机无法打开。请改为局域网地址或部署域名。</div></div>
-    </div>
-    <div class="col">
-      <div class="card"><div class="row between"><h2>最近操作</h2><a class="small" @click="go('audit')">AI 与审计 →</a></div>
-        <div class="readrow small" v-for="a in o.audit.slice(0, 8)" :key="a.id"><span class="tiny muted">{{ fmtDT(a.created_at).slice(5) }}</span> {{ a.name || '系统' }} {{ a.action_name }} <span class="muted">{{ a.target_name }}</span></div></div>
-    </div></div></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
-  data: () => ({ o: null, err: null, testing: false, testResult: "", qb: null, qbase: "", qbusy: false }),
-  computed: { qbLocal() { return /^https?:\/\/(localhost|127\.|\[::1\])/i.test(this.qbase || (this.qb && this.qb.lan) || location.origin); } },
-  mounted() { this.load(); },
+  template: `<div class="sy-home">
+  <section class="zb-hero"><div class="zb-hero-tx"><page-head page="sysh"><template #meta>系统管理员 · 账号、AI 与运行审计；不参与业务审批与报表</template>
+    <template #actions><button class="zb-chip" :disabled="testing" @click="test"><ic n="refresh"></ic>{{ testing ? '测试中' : 'AI 连通测试' }}</button></template></page-head></div></section>
+  <load-state compact v-if="!o" :loading="!err" :error="err" @retry="load"></load-state>
+  <template v-if="o">
+  <div class="zb-kpis n4">
+    <component :is="k.route ? 'button' : 'div'" v-for="k in kpis" :key="k.k" :class="['zb-kpi', k.tone, k.route ? '' : 'ld-static']" @click="k.route && go(k.route)">
+      <span class="zb-kpi-ic"><ic :n="k.icon"></ic></span>
+      <span class="zb-kpi-b"><span class="zb-kpi-l">{{ k.label }}</span><b class="zb-kpi-v">{{ k.value }}<small v-if="k.unit">{{ k.unit }}</small></b><span class="zb-kpi-s" :title="k.sub">{{ k.sub }}</span></span>
+      <ic n="chevron" class="zb-kpi-go" v-if="k.route"></ic></component></div>
+
+  <div class="zb-row sy-r2">
+    <section :class="['zb-card', 'sy-fold', {shut: shut('run')}]"><div class="zb-ch" @click="tog('run')"><ic n="signal"></ic><h2>运行状态</h2><span class="grow"></span></div>
+      <div class="zb-body">
+        <div class="sy-kv"><ic n="bot"></ic><span>AI 模式</span><span class="sy-v"><i :class="['sy-dot', o.ai.ready ? 'ok' : 'bad']"></i>{{ o.ai.label }}<small v-if="o.ai.reason">{{ o.ai.reason }}</small></span></div>
+        <div class="sy-kv" v-if="o.system.scheduler"><ic n="clock"></ic><span>后台调度</span><span class="sy-v" :title="o.system.scheduler.detail"><i :class="['sy-dot', o.system.scheduler.on ? 'ok' : 'warn']"></i>{{ o.system.scheduler.on ? '已开启' : '已关闭' }}
+          <small>{{ o.system.scheduler.on ? o.system.scheduler.detail : '按启动设置关闭（隔离环境），定时任务需手动运行' }}</small></span></div>
+        <div class="sy-kv"><ic n="calendar"></ic><span>定时任务</span><span class="sy-v">每日判定 {{ o.system.last_detect ? fmtDT(o.system.last_detect).slice(5) : '未运行' }}<small>晚间整理 {{ o.system.last_evening ? fmtDT(o.system.last_evening).slice(5) : '未运行' }}</small></span></div>
+        <div class="sy-kv"><ic n="database"></ic><span>P6 计划</span><span class="sy-v" v-if="o.system.p6" :title="o.system.p6.file">数据日期 {{ o.system.p6.data_date }}<small>距今 {{ o.system.p6.stale_days }} 天</small></span><span class="sy-v" v-else>未导入</span></div></div></section>
+
+    <section :class="['zb-card', 'sy-fold', {shut: shut('ai')}]"><div class="zb-ch" @click="tog('ai')"><ic n="link"></ic><h2>AI 连通</h2><span class="grow"></span><a class="zb-link" @click.stop="go('aimgr')">模型与额度 <ic n="chevron"></ic></a></div>
+      <div class="zb-body">
+        <div class="sy-kv"><ic n="sliders"></ic><span>Key</span><span class="sy-v" v-if="o.ai.keys">{{ o.ai.keys.usable }} / {{ o.ai.keys.total }} 可用</span><span class="sy-v" v-else>未登记</span></div>
+        <div class="sy-kv"><ic n="camera"></ic><span>视觉模型</span><span class="sy-v">{{ o.ai.vision_model || '—' }}</span></div>
+        <div class="sy-kv"><ic n="chart"></ic><span>近 7 天</span><span class="sy-v">运行 {{ o.ai.runs_7d }} 次 · 失败 {{ o.ai.failed_7d }} · 均耗时 {{ o.ai.avg_latency_s === null ? '—' : o.ai.avg_latency_s + 's' }}
+          <small>失败为历史记录，不等于当前待处理</small></span></div>
+        <div class="sy-kv" v-if="testResult"><ic n="check-circle"></ic><span>连通测试</span><span class="sy-v">{{ testResult }}</span></div>
+        <div class="sy-kv" v-else-if="o.ai.recent_failures.length" :title="o.ai.recent_failures[0].error"><ic n="alert"></ic><span>最近失败</span>
+          <span class="sy-v">{{ fmtDT(o.ai.recent_failures[0].created_at).slice(5) }} {{ o.ai.recent_failures[0].kind }}<small>{{ (o.ai.recent_failures[0].error || '').slice(0, 40) }}</small></span></div></div></section>
+
+    <section :class="['zb-card', 'sy-fold', {shut: shut('proj')}]"><div class="zb-ch" @click="tog('proj')"><ic n="building"></ic><h2>项目与数据</h2><span class="grow"></span><a class="zb-link" @click.stop="go('settings')">项目与规则 <ic n="chevron"></ic></a></div>
+      <div class="zb-body">
+        <div class="sy-kv" v-for="p in o.projects" :key="p.id"><ic n="building"></ic><span>{{ p.current ? '当前项目' : '项目' }}</span><span class="sy-v">{{ p.name }}<small>{{ p.simulation ? '仿真项目 · ' : '' }}启用账号 {{ p.users }} 个</small></span></div>
+        <div class="sy-kv"><ic n="database"></ic><span>数据库</span><span class="sy-v">{{ o.system.db_mb }} MB<small>照片 {{ o.system.media_count }} 张 · {{ o.system.media_mb }} MB</small></span></div>
+        <div class="sy-kv"><ic n="bell"></ic><span>未读消息</span><span class="sy-v">{{ o.system.unread_notifications }} 条<small>全部账号合计</small></span></div></div></section>
+  </div>
+
+  <div class="zb-row sy-r3">
+    <section :class="['zb-card', 'sy-fold', {shut: shut('users')}]"><div class="zb-ch" @click="tog('users')"><ic n="users"></ic><h2>账号与权限</h2><span class="grow"></span><a class="zb-link" @click.stop="go('users')">管理账号 <ic n="chevron"></ic></a></div>
+      <div class="zb-body"><div class="sy-roles"><div class="sy-role" v-for="r in o.users.by_role" :key="r.role"><b>{{ r.name }}</b><small>{{ SYS_ORG[r.org] || r.org }}</small>
+          <span>启用 <b>{{ r.active }}</b><template v-if="r.inactive"> · 停用 {{ r.inactive }}</template></span></div></div>
+        <div class="tiny muted mt" v-if="o.users.never_logged.length" :title="o.users.never_logged.join('、')">从未登录：{{ o.users.never_logged.slice(0, 4).join('、') }}<template v-if="o.users.never_logged.length > 4"> 等 {{ o.users.never_logged.length }} 人</template></div></div></section>
+
+    <section :class="['zb-card', 'sy-fold', {shut: shut('audit')}]"><div class="zb-ch" @click="tog('audit')"><ic n="shield"></ic><h2>AI 治理与审计</h2><span class="grow"></span><a class="zb-link" @click.stop="go('audit')">AI 与审计 <ic n="chevron"></ic></a></div>
+      <div class="zb-body"><div class="sy-flow" aria-label="AI 治理流程：AI 提取，人工确认，业务处理">
+          <div class="sy-step"><ic n="file"></ic><b>AI 提取</b><small>从现场记录、资料中提取</small></div><ic n="chevron"></ic>
+          <div class="sy-step"><ic n="check-circle"></ic><b>人工确认</b><small>岗位人员核对事实</small></div><ic n="chevron"></ic>
+          <div class="sy-step"><ic n="clipboard"></ic><b>业务处理</b><small>进入台账与流程闭环</small></div></div>
+        <div class="sy-au" v-for="a in o.audit.slice(0, 5)" :key="a.id"><time>{{ fmtDT(a.created_at).slice(5) }}</time><span :title="(a.name || '系统') + ' ' + a.action_name + ' ' + (a.target_name || '')"><b>{{ a.name || '系统' }}</b> {{ a.action_name }} {{ a.target_name }}</span></div>
+        <div class="zb-empty" v-if="!o.audit.length">还没有操作记录。</div></div></section>
+  </div>
+
+  <section :class="['zb-card', 'sy-fold', {shut: shut('qr')}]" v-if="qb"><div class="zb-ch" @click="tog('qr')"><ic n="camera"></ic><h2>免登录现场上报扫码网址</h2><span class="grow"></span>
+      <span class="tiny muted"><i :class="['sy-dot', qbLocal ? 'warn' : 'ok']"></i>{{ qb.base ? '已填写' : '未填写，按本机局域网地址生成' }}</span></div>
+    <div class="zb-body"><div class="sy-qr"><span class="tiny muted nowrap">二维码网址前缀</span><input class="in" v-model.trim="qbase" :placeholder="qb.lan || 'http://可访问地址:8600'"><button class="btn sm" :disabled="qbusy" @click="saveQb">保存</button></div>
+      <div class="tiny muted mt">留空时按本机局域网地址生成{{ qb.lan ? '（当前 ' + qb.lan + '）' : '，但本机未取到局域网地址' }}；正式部署请填写域名。安全员页面只提示“手机需与电脑在同一网络”。</div>
+      <div class="banner warn mt" v-if="qbLocal">当前为 localhost 地址，手机无法打开。请改为局域网地址或部署域名。</div></div></section>
+  </template></div>`,
+  data: () => ({ o: null, err: null, testing: false, testResult: "", qb: null, qbase: "", qbusy: false, opened: {}, SYS_ORG,
+    narrow: window.matchMedia("(max-width: 640px)").matches }),
+  computed: {
+    qbLocal() { return /^https?:\/\/(localhost|127\.|\[::1\])/i.test(this.qbase || (this.qb && this.qb.lan) || location.origin); },
+    kpis() {
+      const o = this.o, u = o.users, never = u.never_logged.length;
+      return [
+        { k: "users", label: "启用账号", icon: "users", value: u.active, unit: " / " + u.total, route: "users", tone: "", sub: never ? never + " 人从未登录" : "均已登录" },
+        { k: "ai", label: "AI 状态", icon: "bot", value: o.ai.ready ? "就绪" : "未就绪", route: "aimgr", tone: o.ai.ready ? "green" : "red", sub: (o.ai.label || "").replace(/模型?（.*$/, "") },
+        { k: "runs", label: "近 7 天 AI 运行", icon: "chart", value: o.ai.runs_7d, route: "audit", tone: "", sub: `历史失败 ${o.ai.failed_7d}` },
+        { k: "db", label: "数据库", icon: "database", value: o.system.db_mb + " MB", tone: "", sub: `照片 ${o.system.media_count} 张` },
+      ];
+    },
+  },
+  mounted() {
+    this.load();
+    this.mq = window.matchMedia("(max-width: 640px)"); this.onMq = (e) => { this.narrow = e.matches; }; this.mq.addEventListener("change", this.onMq);
+  },
+  unmounted() { if (this.mq) this.mq.removeEventListener("change", this.onMq); },
   methods: {
     go, fmtDT,
+    // 手机上运行状态、AI 连通默认展开，其余块默认收起，点标题切换；电脑端始终展开
+    shut(k) { return this.narrow && (["run", "ai"].includes(k) ? !!this.opened[k] : !this.opened[k]); },
+    tog(k) { if (this.narrow) this.opened = { ...this.opened, [k]: !this.opened[k] }; },
     async load() {
       this.err = null;
       try { this.o = await GET("/api/admin/overview"); } catch (e) { this.err = e; return; }
