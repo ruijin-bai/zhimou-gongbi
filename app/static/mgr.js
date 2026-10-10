@@ -10,29 +10,35 @@ const Workbench = {
 const FindingBoard = {
   components: { FindingDetail, ListDigest },
   props: ["agent", "page"],
-  template: `<div><page-head :page="page" :steps="agent === 'safety' ? 'hazard' : ''" :current="stepNow" :counts="stepCounts"></page-head>
-  <div class="row wrap mb"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="status = s[0]; load()">{{ s[1] }}</button></div>
-    <button class="btn sm" v-if="agent === 'safety' && can('site_safety')" :disabled="!!busy" @click="rescan">{{ busy === 'scan' ? 'AI 识别中…' : '重新识别' }}</button>
-    <button class="btn sm" v-if="agent === 'quality' && can('site_quality')" :disabled="!!busy" @click="qc">{{ busy === 'qc' ? 'AI 生成中…' : '生成质控提醒' }}</button>
-    <span class="tiny muted" v-if="busy">{{ busy === 'scan' ? 'AI 正在逐张识别照片，照片多时要几分钟，可以先做别的' : 'AI 正在按工序生成质控提醒，请稍候' }}</span></div>
-  <div class="small mb" v-if="agent === 'safety' && candidateN">{{ candidateN }} 条 AI 候选隐患待确认<template v-if="candHere">，<a @click="go(homeOf())">到首页待办里确认 →</a></template><template v-else>，由安全员、安全主管在待办里确认</template></div>
+  template: `<div class="rs-board"><page-head :page="page" :steps="agent === 'safety' ? 'hazard' : ''" :current="stepNow" :counts="stepCounts">
+    <template #meta>{{ scopeText }}<template v-if="agent === 'safety' && candidateN"> · {{ candidateN }} 条 AI 候选隐患待确认<template v-if="candHere">，<a @click="go(homeOf())">到首页待办里确认 →</a></template><template v-else>，由安全员、安全主管在待办里确认</template></template></template>
+    <template #actions><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}</button></div>
+      <button class="btn sm" v-if="agent === 'safety' && can('site_safety')" :disabled="!!busy" @click="rescan">{{ busy === 'scan' ? 'AI 识别中…' : '重新识别' }}</button>
+      <button class="btn sm" v-if="agent === 'quality' && can('site_quality')" :disabled="!!busy" @click="qc">{{ busy === 'qc' ? 'AI 生成中…' : '生成质控提醒' }}</button></template></page-head>
+  <div class="tiny muted mb" v-if="busy" role="status">{{ busy === 'scan' ? 'AI 正在逐张识别照片，照片多时要几分钟，可以先做别的' : 'AI 正在按工序生成质控提醒，请稍候' }}</div>
   <load-state :loading="!loaded" :error="err" @retry="load"></load-state>
-  <list-digest v-if="loaded && items.length > 1" :kind="agent === 'safety' ? 'safety' : 'quality'" :title="agent === 'safety' ? '隐患小结' : '质量小结'" :lead="dg.lead"
+  <div class="zb-card rs-dg-m" v-if="loaded && items.length > 1 && !wide && !dgOpen"><div class="rs-dg-l"><span class="zb-sys">系统统计</span>{{ dg.lead }}</div>
+    <button type="button" class="zb-link" @click="dgOpen = true">展开{{ agent === 'safety' ? '隐患' : '质量' }}小结 <ic n="chevron-down"></ic></button></div>
+  <list-digest v-if="loaded && items.length > 1 && (wide || dgOpen)" :kind="agent === 'safety' ? 'safety' : 'quality'" :title="agent === 'safety' ? '隐患小结' : '质量小结'" :lead="dg.lead"
     key-title="需要先处理" :key-hint="agent === 'safety' ? '高风险且已超期' : '已超期'" :keys="dg.keys" :groups="dg.groups">
     <template #acts="{ g }"><div class="ad-acts" v-if="can('nudge') && g.nudge.length"><button class="btn sm" :disabled="!!nbusy" @click="nudgeAll(g)">{{ nbusy === g.k ? '催办中…' : '催办这 ' + g.nudge.length + ' 项的责任人' }}</button>
       <help-tip text="逐条发催办，和在单条事项上点“催办”一样"></help-tip></div></template></list-digest>
-  <div class="fb-split" v-if="loaded && split && items.length"><div class="card fb-list"><div v-for="f in items" :key="f.id" :class="['fb-li', {on: f.id === sel}]" role="button" tabindex="0" @click="sel = f.id" @keyup.enter="sel = f.id">
-      <span class="fb-th" :style="f.ref_type === 'media' ? {backgroundImage: 'url(/api/media/' + f.ref_id + '/thumb)'} : null"><em :class="['fb-lv', LEVEL_F[f.level]]">{{ (f.level_name || '').slice(0, 1) }}</em><small v-if="f.ref_type !== 'media'">{{ f.kind === 'reported' ? '日志上报' : '无照片' }}</small></span><div class="grow"><b>{{ f.title }}</b>
-        <div class="tiny muted fb-meta"><span>{{ f.assignee || '未指派' }} · {{ f.kind === 'reported' ? '日志上报' : f.kind === 'qc_reminder' ? '质控提醒' : 'AI 发现' }}</span><b :class="f.overdue ? 'tc-over' : ''">{{ f.overdue ? '超期 ' : '期限 ' }}{{ (f.due_date || '').slice(5) }}</b></div></div></div></div>
-    <div class="fb-detail"><finding-detail :id="sel" :key="sel" :embed="true"></finding-detail></div></div>
-  <div class="grid g3 fb-grid" v-else-if="loaded"><div class="card" v-for="f in items" :key="f.id" style="cursor:pointer" @click="go('finding', {id: f.id})">
-    <div class="task"><img v-if="f.ref_type === 'media'" :src="'/api/media/' + f.ref_id + '/thumb'"><div class="grow">
-      <div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.status_name }}</span>
-        <span class="tiny" :style="{color: f.overdue ? 'var(--red)' : ''}">{{ f.overdue ? '超期' : '' }} {{ f.due_date || '' }}</span></div>
-      <div class="small mt"><b>{{ f.title }}</b></div><div class="tiny muted">{{ f.assignee || '未指派' }} · {{ f.kind === 'reported' ? '日志上报' : f.kind === 'qc_reminder' ? '质控提醒' : 'AI 发现' }}</div></div></div></div></div>
-  <empty-state v-if="loaded && !items.length" :reason="emptyReason" :action="emptyAction"></empty-state>
+  <div class="fb-split rs-split" v-if="loaded && split && items.length"><div class="zb-card rs-list"><div class="zb-ch"><ic :n="agent === 'safety' ? 'shield' : 'search'"></ic><h2>{{ listTitle }}</h2><span class="zb-n">{{ items.length }}</span></div>
+      <div class="rs-list-b"><div v-for="f in items" :key="f.id" :class="['rs-li', {on: f.id === sel}]" role="button" tabindex="0" :aria-current="f.id === sel ? 'true' : null" @click="sel = f.id" @keyup.enter="sel = f.id">
+        <ev-photo size="s" :src="thumbOf(f)" :full="fullOf(f)" :label="f.ref_type === 'media' ? '' : srcName(f)"></ev-photo>
+        <div class="rs-li-b"><b><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span>{{ f.title }}</b>
+          <div class="tiny muted rs-li-m"><span>{{ f.assignee || '未指派' }} · {{ srcName(f) }}</span><b :class="{'tc-over': f.overdue}">{{ f.overdue ? '超期 ' : '期限 ' }}{{ (f.due_date || '—').slice(5) || '—' }}</b></div></div></div></div></div>
+    <div class="fb-detail"><finding-detail :id="sel" :embed="true"></finding-detail></div></div>
+  <div class="fb-grid rs-cards" v-else-if="loaded && items.length"><div class="zb-card rs-card" v-for="f in items" :key="f.id" role="button" tabindex="0" @click="go('finding', {id: f.id})" @keyup.enter="go('finding', {id: f.id})">
+    <ev-photo size="s" :src="thumbOf(f)" :full="fullOf(f)" :label="f.ref_type === 'media' ? '' : srcName(f)"></ev-photo>
+    <div class="rs-li-b"><div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.status_name }}</span>
+        <span :class="['tiny', {'tc-over': f.overdue}]">{{ f.overdue ? '超期' : '期限' }} {{ (f.due_date || '—').slice(5) || '—' }}</span></div>
+      <b class="rs-card-t">{{ f.title }}</b><div class="tiny muted">{{ f.assignee || '未指派' }} · {{ srcName(f) }}</div></div></div></div>
+  <div class="zb-card rs-empty" v-if="loaded && !items.length"><div class="zb-ch"><ic :n="agent === 'safety' ? 'shield' : 'search'"></ic><h2>{{ listTitle }}</h2><span class="zb-n">0</span></div>
+    <div class="zb-empty"><b>{{ emptyTitle }}</b><p>{{ emptyReason }}</p><a class="zb-link" v-if="status !== 'active'" @click="setStatus('active')">看待处理的 →</a>
+      <a class="zb-link" v-else-if="agent === 'safety' && isSubOrg()" @click="go('shome')">去随手拍 →</a></div></div>
   <ai-note :page="agent === 'safety' ? 'safety' : 'quality'"></ai-note></div>`,
-  data: () => ({ items: [], activeItems: [], candidateN: 0, loaded: false, err: null, busy: "", status: "active", LEVEL_F, wide: false, sel: null, nbusy: "" }),
+  data: () => ({ items: [], activeItems: [], candidateN: 0, loaded: false, err: null, busy: "", status: "active", LEVEL_F, wide: false, sel: null, nbusy: "", dgOpen: false }),
   computed: {
     // 小结（2026-10-08）：只用本页列表已有字段归类——等级、是否超期、类别（标题冒号前）、责任人、来源；数字都是条数，不另算口径
     dg() {
@@ -64,32 +70,45 @@ const FindingBoard = {
     // 隐患流程各阶段的真实数量（候选 / 确认派单 / 整改 / 复查闭环），当前步骤 = 第一个有数量的阶段
     stepCounts() { return this.agent === "safety" ? hazardCounts(this.activeItems, this.candidateN) : []; },
     stepNow() { return this.stepCounts.findIndex((n) => n > 0); },
+    emptyTitle() {
+      const st = { "": "全部", active: "待处理", resolved: "已闭环", dismissed: "已忽略" }[this.status] || "";
+      return `${st}：没有${this.agent === "safety" ? "隐患" : "质量问题或质控提醒"}`;
+    },
     emptyReason() {
       if (this.status && this.status !== "active") return "这个分类下还没有记录。";
-      return this.agent === "safety" ? "没有待处理的隐患。照片识别出的新隐患会先作为候选，在首页待办里等人确认。" : "没有待处理的质量问题或质控提醒。";
+      if (this.agent === "safety") return "照片识别出的新隐患先作为 AI 候选，经安全员或安全主管确认后才进入台账。";
+      return "质量问题与质控提醒闭环后在“已闭环”里查看。" + (can("site_quality") ? "质控提醒可在页头“生成质控提醒”按工序生成。" : "");
     },
-    emptyAction() {
-      if (this.status && this.status !== "active") return { label: "看待处理的", fn: () => this.setStatus("active") };
-      if (this.agent === "safety") return can("site_safety") ? { label: "重新识别照片", fn: this.rescan } : isSubOrg() ? { label: "随手拍隐患", route: "shome", focus: "snap" } : null;
-      return can("site_quality") ? { label: "生成质控提醒", fn: this.qc } : null;
-    } },
+    // 页头一行：本页范围（分包岗位只看本单位，接口按单位过滤）
+    scopeText() { const u = store.me && store.me.user; return isSubOrg() ? `本单位：${(u && u.company) || "—"}` : "全项目"; },
+    listTitle() { return (this.agent === "safety" ? "隐患" : "质量事项") + ({ "": "（全部）", active: "（待处理）", resolved: "（已闭环）", dismissed: "（已忽略）" }[this.status] || ""); },
+  },
   mounted() { this.mq = window.matchMedia("(min-width: 1100px)"); this.wide = this.mq.matches; this.onMq = (e) => { this.wide = e.matches; }; this.mq.addEventListener("change", this.onMq); this.load(); },
   unmounted() { if (this.mq) this.mq.removeEventListener("change", this.onMq); },
   watch: { items(v) { if (!v.some((f) => f.id === this.sel)) this.sel = v.length ? v[0].id : null; } },
   methods: {
     go, can, isSubOrg, homeOf,
     setStatus(s) { this.status = s; this.load(); },
+    // 快速切换分类时只认最后一次请求的结果（先发后到的旧结果不覆盖当前列表）
     async load() {
+      const n = (this.seq = (this.seq || 0) + 1);
       this.err = null;
-      try { this.items = await GET(`/api/findings?agent=${this.agent}&status=${this.status}`); } catch (e) { this.err = e; return; }
+      let items;
+      try { items = await GET(`/api/findings?agent=${this.agent}&status=${this.status}`); } catch (e) { if (n === this.seq) this.err = e; return; }
+      if (n !== this.seq) return;
+      this.items = items;
       if (this.agent === "safety") {  // 流程各阶段的数量：待处理的已确认隐患 + 待确认候选
         try {
-          this.activeItems = this.status === "active" ? this.items : await GET("/api/findings?agent=safety&status=active");
-          this.candidateN = (await GET("/api/findings?agent=safety&candidates=only", { quiet: true })).length;
-        } catch (_) { this.activeItems = []; this.candidateN = 0; }
+          const act = this.status === "active" ? items : await GET("/api/findings?agent=safety&status=active");
+          const cn = (await GET("/api/findings?agent=safety&candidates=only", { quiet: true })).length;
+          if (n === this.seq) { this.activeItems = act; this.candidateN = cn; }
+        } catch (_) { if (n === this.seq) { this.activeItems = []; this.candidateN = 0; } }
       }
-      this.loaded = true;
+      if (n === this.seq) this.loaded = true;
     },
+    srcName(f) { return f.kind === "reported" ? "日志上报" : f.kind === "qc_reminder" ? "质控提醒" : (f.body && f.body.source === "扫码") ? "扫码上报" : "AI 发现"; },
+    thumbOf(f) { return f.ref_type === "media" ? `/api/media/${f.ref_id}/thumb` : ""; },
+    fullOf(f) { return f.ref_type === "media" ? `/api/media/${f.ref_id}/file` : ""; },
     // 批量催办：对组内每条超期且已指派的事项调用原来的催办接口（与单条“催办”相同，后端照常留痕、通知责任人）
     async nudgeAll(g) {
       this.nbusy = g.k; let ok = 0;

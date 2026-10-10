@@ -652,11 +652,11 @@ EXT.slot("top:shome", OfflineSnap, { order: -900 });
 const TaskList = {
   template: `<div><page-head page="tasks" :title="isTech() ? '我的待办' : '整改单'"><template #actions><div class="seg" v-if="!isTech()"><button v-for="s in segs" :key="s[0]" :class="{on: seg === s[0]}" @click="seg = s[0]">{{ s[1] }} {{ count(s[0]) }}</button></div></template></page-head>
     <div class="banner info" v-if="offline">没有网络，显示本机暂存内容</div>
-    <div class="card task-card" v-for="t in shown" :key="t.id" @click="go('finding', {id: t.id})" style="cursor:pointer">
-      <div class="task"><img v-if="t.ref_type === 'media'" :src="'/api/media/' + t.ref_id + '/thumb'"><div class="grow">
-      <div class="row wrap"><span :class="['chip', LEVEL_F[t.level]]">{{ t.agent_name }}</span><span class="chip">{{ t.status_name }}</span><div class="grow"></div>
-        <span class="tiny" :style="{color: t.overdue ? 'var(--red)' : ''}">{{ t.overdue ? '已超期 ' : '' }}{{ t.due_date }}</span></div>
-      <div class="mt"><b>{{ t.title }}</b></div><div class="tiny muted" v-if="!isTech()">责任人：{{ t.assignee || '未指派' }}</div></div></div></div>
+    <div class="rs-cards"><div class="zb-card rs-card" v-for="t in shown" :key="t.id" role="button" tabindex="0" @click="go('finding', {id: t.id})" @keyup.enter="go('finding', {id: t.id})">
+      <ev-photo size="s" :src="t.ref_type === 'media' ? '/api/media/' + t.ref_id + '/thumb' : ''" :full="t.ref_type === 'media' ? '/api/media/' + t.ref_id + '/file' : ''"></ev-photo>
+      <div class="rs-li-b"><div class="row wrap"><span :class="['chip', LEVEL_F[t.level]]">{{ t.agent_name }}</span><span class="chip">{{ t.status_name }}</span>
+        <span :class="['tiny', {'tc-over': t.overdue}]">{{ t.overdue ? '已超期 ' : '期限 ' }}{{ t.due_date || '—' }}</span></div>
+      <b class="rs-card-t">{{ t.title }}</b><div class="tiny muted" v-if="!isTech()">责任人：{{ t.assignee || '未指派' }}</div></div></div></div>
     <empty-state v-if="err" :reason="err" :action="{ label: '重试', fn: load }"></empty-state>
     <empty-state v-else-if="loaded && !shown.length" :reason="emptyReason" :action="emptyAction"></empty-state>
     <ai-note page="tasks"></ai-note></div>`,
@@ -696,34 +696,37 @@ const TaskList = {
 const AssignBox = {
   props: ["finding"],
   emits: ["changed"],
-  template: `<div class="row wrap"><select class="in" style="width:auto;min-width:170px" v-model="sel"><option :value="0" disabled>改派给</option>
+  template: `<div class="row wrap rs-assign"><select class="in" v-model="sel" aria-label="改派给"><option :value="0" disabled>改派给</option>
       <option v-for="a in people" :key="a.id" :value="a.id">{{ a.name }}（{{ a.company }} · {{ a.role_name }}）</option></select>
     <button class="btn" :disabled="!sel || sel === finding.assignee_id || busy" @click="go">派单</button></div>`,
   data() { return { people: [], sel: 0, busy: false }; },
-  async mounted() { this.people = await (AssignBox._p || (AssignBox._p = GET("/api/assignees"))); this.sel = this.finding.assignee_id || 0; },
+  async mounted() {
+    this.sel = this.finding.assignee_id || 0;
+    try { this.people = await (AssignBox._p || (AssignBox._p = GET("/api/assignees"))); } catch (e) { AssignBox._p = null; toast(e.message, true); }   // 取人员失败不缓存失败结果，下次打开再取
+  },
   methods: { async go() { this.busy = true; try { const f = await PUT(`/api/findings/${this.finding.id}/assignee`, { assignee_id: this.sel }); toast("已派单，已通知对方"); this.$emit("changed", f); } catch (e) { toast(e.message, true); } finally { this.busy = false; } } },
 };
 
+// 本页会话内打开过的事项（只在内存）：台账页在宽窄布局之间切换（窗口缩放、横竖屏、整页截图）会重建右侧详情，
+// 有这份就先显示上次内容、后台刷新，不再停在“加载中”（10-10 差距分析：安全台账右侧详情偶发停在加载中）
+const FD_MEM = new Map();
 const FindingDetail = {
   components: { AssignBox, CandidateBox },
   props: ["id", "embed"],   // embed：嵌在安全/质量页右侧详情栏里，不再出页头和边界说明（页面本身已有）
-  template: `<div v-if="f" :class="{'fd-embed': embed}"><page-head page="finding" :steps="stepFlow" :current="stepNow" v-if="!embed"><template #meta><a @click="back">← 返回</a></template></page-head>
+  template: `<div v-if="f" :class="['rs-fd', {'fd-embed': embed, 'rs-fd-busy': switching}]" :aria-busy="switching ? 'true' : null"><page-head page="finding" :steps="stepFlow" :current="stepNow" v-if="!embed"><template #meta><a @click="back">← 返回</a> · S{{ f.id }} · 发现 {{ fmtDT(f.created_at) }}</template></page-head>
   <div class="banner info" v-if="offline">没有网络，显示本机暂存内容</div>
-  <div class="card"><div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.agent_name }}</span>
-      <span :class="['chip', f.candidate ? 'orange' : '']">{{ f.status_name }}</span><span class="tiny muted">S{{ f.id }} · {{ fmtDT(f.created_at) }}</span></div>
-    <h2 class="mt">{{ f.title }}</h2>
+  <section class="zb-card rs-fd-card" :key="f.id"><div class="row wrap rs-fd-chips"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.agent_name }}</span>
+      <span :class="['chip', f.candidate ? 'orange' : '']">{{ f.status_name }}</span><span class="tiny muted" v-if="embed">S{{ f.id }} · {{ fmtDT(f.created_at) }}</span>
+      <a class="zb-link rs-fd-open" v-if="embed" @click="go('finding', {id: f.id})">单独打开 <ic n="chevron"></ic></a></div>
+    <h2 class="rs-fd-t">{{ f.title }}</h2>
     <candidate-box v-if="f.candidate" :f="f" :thumb="false" @changed="load"></candidate-box>
-    <div class="small" v-if="f.body.source === '扫码'">来源：<ic n="camera"></ic> 扫码上报<span v-if="f.body.reporter">（{{ f.body.reporter }}）</span> · 回执 {{ f.body.receipt }}<span v-if="f.body.report_note"> · 说明：{{ f.body.report_note }}</span></div>
-    <div class="small" v-if="f.body.measure && !f.candidate">整改措施：{{ f.body.measure }}</div><div class="small muted" v-if="f.body.basis && !f.candidate">依据：{{ f.body.basis }}</div>
-    <div class="small" v-if="f.assignee && !f.candidate">责任人：{{ f.assignee }} · 期限 {{ f.due_date }} <b v-if="f.overdue" style="color:var(--red)">已超期</b></div>
+    <dl class="rs-facts" v-if="facts.length"><template v-for="x in facts" :key="x[0]"><dt>{{ x[0] }}</dt><dd :class="x[2]">{{ x[1] }}<b v-if="x[0] === '责任人' && f.overdue" class="tc-over"> 已超期</b></dd></template></dl>
     <div v-if="f.body.points"><div class="small mt" v-for="(p, i) in f.body.points" :key="i"><ic n="square"></ic> [{{ p.stage }}] {{ p.item }} <span class="muted">（{{ p.record }}）</span></div></div>
     <div v-if="f.body.checks"><div class="small mt" v-for="(c, i) in f.body.checks" :key="i">· {{ c.message }}</div></div>
     <a v-if="f.ref_type === 'log' && !isSubOrg()" class="small" @click="go('log', {id: f.ref_id})">查看日志 L{{ f.ref_id }} →</a>
-    <div class="grid g2 mt" v-if="f.photo || f.rectify_photo">
-      <div v-if="f.photo"><div class="tiny muted">发现时</div><img :src="f.photo.url" style="width:100%;border-radius:8px" @click="store.viewer = f.photo.url"></div>
-      <div v-if="f.rectify_photo"><div class="tiny muted">整改后<template v-if="f.rectify_photo.taken_at"> · 拍摄 {{ fmtDT(f.rectify_photo.taken_at) }}</template>
-        <span class="chip orange" v-if="lateUpload(f.rectify_photo)" title="拍完过了一段时间才传上来，时间以拍摄时间为准">补传</span></div>
-        <img :src="f.rectify_photo.url" style="width:100%;border-radius:8px" @click="store.viewer = f.rectify_photo.url"></div></div>
+    <div class="rs-ev" v-if="showPair"><div class="ev-pair">
+      <ev-photo size="f" :src="f.photo && f.photo.thumb" :full="f.photo && f.photo.url" label="整改前 · 发现时" alt="发现时现场照片">{{ beforeCap }}</ev-photo>
+      <ev-photo size="f" :src="f.rectify_photo && f.rectify_photo.thumb" :full="f.rectify_photo && f.rectify_photo.url" label="整改后" alt="整改后现场照片">{{ afterCap }}<span class="chip orange" v-if="lateUpload(f.rectify_photo)" title="拍完过了一段时间才传上来，时间以拍摄时间为准">补传</span></ev-photo></div></div>
     <div class="banner info mt" v-for="a in pend" :key="a.cid">
       <template v-if="a.status === 'failed'">整改照片没有提交：{{ a.err }}<template v-if="a.code === 'photo_before_dispatch' && a.canSafety"> <a @click="asSafety(a)">改作随手拍</a></template></template>
       <template v-else>整改照片已暂存，联网后自动提交复核</template></div>
@@ -733,7 +736,7 @@ const FindingDetail = {
       <div class="small" v-if="vv.reason">{{ vv.reason }}</div>
       <div class="row wrap mt" v-if="vv.marks.length && canJudge"><span class="chip orange" v-for="m in vv.marks" :key="m">{{ m }}</span></div>
       <div class="row wrap mt" v-if="vv.reverify && canReverify"><button class="btn sm" :disabled="busy" @click="reverify">重新让 AI 复核</button></div></div>
-    <div class="row wrap mt" v-if="!isLeader() && !f.candidate">
+    <div class="row wrap mt rs-fd-acts" v-if="!isLeader() && !f.candidate">
       <button class="btn ai" v-if="canRectify && !pend.length" :disabled="upl" @click="rectify"><ic n="camera"></ic> {{ upl ? '上传中' : '拍整改照片' }}</button>
       <button class="btn primary" v-if="f.status !== 'resolved' && canClose" @click="setStatus('resolved')">{{ f.agent === 'safety' ? '人工确认闭环' : '已完成' }}</button>
       <button class="btn" v-if="f.status === 'rectifying' && canJudge" @click="setStatus('open', true)">退回重改</button>
@@ -741,14 +744,33 @@ const FindingDetail = {
       <button class="btn" v-if="canJudge && ['resolved', 'dismissed'].includes(f.status)" @click="setStatus('open')">重新打开</button>
       <button class="btn" v-if="can('nudge') && f.assignee_id && active" @click="nudge"><ic n="bell"></ic> 催办</button>
     </div>
-    <div class="mt" v-if="can('dispatch') && active"><div class="tiny muted mb">派单 / 改派</div><assign-box :finding="f" @changed="load"></assign-box></div>
+    <div class="mt rs-fd-assign" v-if="can('dispatch') && active"><div class="tiny muted mb">派单 / 改派</div><assign-box :finding="f" @changed="load"></assign-box></div>
     <div class="thinking" v-if="upl"><div class="spinner"></div>整改照片上传中，传完即提交复核</div>
     <div class="small mt" v-if="f.feedback_note && f.returned"><b>退回原因：</b>{{ f.feedback_note }}</div>
-    <div class="small muted mt" v-else-if="f.feedback_note">处理说明：{{ f.feedback_note }}</div></div>
+    <div class="small muted mt" v-else-if="f.feedback_note">处理说明：{{ f.feedback_note }}</div></section>
   <ai-note :page="f.agent === 'safety' ? 'safety' : 'quality'" v-if="!embed"></ai-note></div>
-  <empty-state v-else-if="err" :reason="err" :action="{ label: '重试', fn: load }"></empty-state><div v-else class="empty">加载中</div>`,
-  data: () => ({ f: null, busy: false, upl: false, err: "", offline: false, now: Date.now(), polls: 0, store, LEVEL_F }),
+  <load-state v-else :loading="!err" :error="err || null" text="正在打开事项…" @retry="load"></load-state>`,
+  data: () => ({ f: null, busy: false, upl: false, err: "", offline: false, now: Date.now(), polls: 0, switching: false, store, LEVEL_F }),
   computed: {
+    // 事实一行一项（来源、措施、依据、责任人），候选未确认前只看 AI 依据（在 candidate-box 里）
+    facts() {
+      const f = this.f, b = f.body || {}, out = [];
+      if (b.source === "扫码") out.push(["来源", "扫码上报" + (b.reporter ? `（${b.reporter}）` : "") + ` · 回执 ${b.receipt || "—"}` + (b.report_note ? ` · 说明：${b.report_note}` : "")]);
+      if (f.candidate) return out;
+      if (b.measure) out.push(["整改措施", b.measure]);
+      if (b.basis) out.push(["依据", b.basis, "muted"]);
+      if (f.assignee) out.push(["责任人", `${f.assignee} · 期限 ${f.due_date || "—"}`]);
+      return out;
+    },
+    // 整改前后对照：安全隐患或已有照片时显示，两张等宽 4:3；没有的一侧如实写原因
+    showPair() { return !!(this.f.photo || this.f.rectify_photo || (this.f.agent === "safety" && this.f.ref_type === "media")); },
+    beforeCap() { const p = this.f.photo; if (!p) return "没有发现时照片"; return p.taken_at ? "拍摄 " + fmtDT(p.taken_at) : p.uploaded_at ? "上传 " + fmtDT(p.uploaded_at) : "时间未知"; },
+    afterCap() {
+      const p = this.f.rectify_photo;
+      if (p) return p.taken_at ? "拍摄 " + fmtDT(p.taken_at) + " " : p.uploaded_at ? "上传 " + fmtDT(p.uploaded_at) + " " : "时间未知 ";
+      if (this.f.candidate) return "确认派单后由责任人上传";
+      return this.f.status === "resolved" ? "未上传整改照片" : this.f.status === "dismissed" ? "已忽略，无整改" : "待责任人整改后上传";
+    },
     // 隐患流程：候选 → 确认派单 → 整改 → 复查闭环（质量事项与已不采纳的隐患不画流程）
     stepFlow() { return this.f.agent === "safety" && this.f.status !== "dismissed" ? "hazard" : ""; },
     stepNow() { return hazardStep(this.f); },
@@ -763,7 +785,11 @@ const FindingDetail = {
     // 这条隐患还在本机排队（或被拒）的整改提交
     pend() { return window.QUICK ? window.QUICK.pendingActions(this.f.id) : []; },
   },
+  // 安全/质量页右侧详情：换选中事项时不卸载重建，旧内容淡显到新内容到达（不再闪成“加载中”），先发后到的旧结果丢弃
+  watch: { id() { this.polls = 0; this.err = ""; this.switching = !!this.f; this.load(); } },
   mounted() {
+    const m = FD_MEM.get(+this.id);
+    if (m) { this.f = m; this.switching = true; }
     this.load();
     this.onSynced = (e) => { if (((e && e.detail && e.detail.items) || []).some((x) => x.fid === +this.id)) this.load(); };
     this.onOnline = () => this.load();
@@ -774,9 +800,18 @@ const FindingDetail = {
     go, can, isLeader, isSubOrg, fmtDT, lateUpload, back() { history.back(); },
     async load() {
       this.now = Date.now();
-      try { this.f = await GET(`/api/findings/${this.id}`); this.offline = false; this.err = ""; fcPut(this.f); }
+      const id = this.id, n = (this.seq = (this.seq || 0) + 1);
+      try {
+        const f = await GET(`/api/findings/${id}`);
+        if (n !== this.seq) return;
+        this.f = f; this.offline = false; this.err = ""; this.switching = false; FD_MEM.set(+id, f);
+        try { fcPut(f); } catch (_) { /* 本机暂存写不进（空间满）不影响显示 */ }
+      }
       catch (e) {  // 断网：用本机暂存的这张整改单撑着，不白屏（AC-1.12）；本机也没有时给出原因和重试
-        const c = e.offline ? this.f || fcGet(this.id) : null;
+        if (n !== this.seq) return;
+        this.switching = false;
+        if (this.f && this.f.id !== +id) this.f = null;   // 换了事项：不把上一条的内容当成这一条
+        const c = e.offline ? this.f || fcGet(id) : null;
         if (c) { this.f = c; this.offline = true; }
         else if (this.f) toast(e.message, true);
         else this.err = e.offline ? "没有网络，显示本机暂存内容：这张整改单还没在这台手机上打开过，联网后再看" : e.message;

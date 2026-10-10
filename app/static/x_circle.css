@@ -2,10 +2,11 @@
 
 /* Agent 头像与标签：与人的评论区分 */
 .circle .av.ag { background: var(--brand); color: #fff; font-size: 18px; }
-.chip.ag-chip { background: var(--brand); color: #fff; }
+.chip.ag-chip { background: var(--brand-soft); color: var(--brand); font-weight: 600; }   /* 智能体标签用浅底，不与人的评论抢视线（10-10 现场圈降密度） */
+.circle .cm.ag-cm .chip.ag-chip { background: #fff; }
 
 /* 评论区里的 Agent 同事 */
-.circle .cm.ag-cm { display: flex; gap: 8px; align-items: flex-start; margin: 6px -4px; padding: 8px; border-radius: 8px; background: var(--brand-soft); border-left: 1px solid var(--brand); }
+.circle .cm.ag-cm { display: flex; gap: 8px; align-items: flex-start; margin: 4px -4px; padding: 6px 8px; border-radius: 8px; background: var(--brand-soft); border-left: 1px solid var(--brand); }
 .ag-ic { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; }
 .ag-body { flex: 1; min-width: 0; }
 .ag-body .pre { white-space: pre-wrap; margin-top: 2px; }

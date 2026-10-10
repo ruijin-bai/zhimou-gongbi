@@ -64,8 +64,8 @@
         <div class="row post-hd"><span class="av">{{ p.author.name.slice(0, 1) }}</span>
           <div class="grow"><div><b>{{ p.author.name }}</b></div><div class="tiny muted">{{ p.author.role_name }}<template v-if="p.author.company"> · {{ p.author.company }}</template> · {{ ago(p.time) }}</div></div></div>
         <div class="post-tx small pre" v-if="p.text"><template v-for="(sg, i) in atParts(p.text)" :key="i"><b v-if="sg.at" class="at">{{ sg.t }}</b><template v-else>{{ sg.t }}</template></template></div>
-        <div :class="['pics', 'n' + Math.min(p.photos.length, 4)]" v-if="p.photos.length">
-          <div class="pic" v-for="ph in p.photos" :key="ph.id" @click="store.viewer = ph.url"><img :src="ph.thumb" loading="lazy"></div></div>
+        <div class="ev-grid rs-pics" v-if="p.photos.length">
+          <ev-photo v-for="ph in p.photos" :key="ph.id" size="f" :src="ph.thumb" :full="ph.url"></ev-photo></div>
         <div class="row post-ops"><button :class="['btn', 'ghost', 'sm', p.likes.me ? 'liked' : '']" :disabled="!canWrite" @click="like(p)"><ic n="heart"></ic> 赞<template v-if="p.likes.n"> {{ p.likes.n }}</template></button>
           <button class="btn ghost sm" :disabled="!d.can_write" @click="openCmt(p)"><ic n="message"></ic> 评论<template v-if="p.comments.length"> {{ p.comments.length }}</template></button>
           <div class="grow"></div><a class="tiny" v-if="p.author.mine" @click="delPost(p)">删除</a></div>

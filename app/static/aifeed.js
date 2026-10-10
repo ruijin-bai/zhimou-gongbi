@@ -125,7 +125,7 @@ const CandidateBox = {
     <candidate-group v-if="here" :group-key="'finding:' + f.id" :items="[f]" :default-assignee-id="null" :default-due="null" @changed="$emit('changed')"></candidate-group>
     <template v-else>
       <div class="row wrap" style="align-items:flex-start;flex-wrap:nowrap" v-if="thumb && f.ref_type === 'media'">
-        <img class="cand-thumb" :src="'/api/media/' + f.ref_id + '/thumb'" alt="识别所依据的照片" @click="store.viewer = '/api/media/' + f.ref_id + '/file'">
+        <ev-photo size="s" :src="'/api/media/' + f.ref_id + '/thumb'" :full="'/api/media/' + f.ref_id + '/file'" alt="识别所依据的照片"></ev-photo>
         <div class="grow"><div class="tiny muted">AI 依据：<template v-if="b.category">{{ b.category }} · </template>{{ b.desc || f.title }}<template v-if="b.scene">（场景：{{ b.scene }}）</template></div>
           <div class="tiny" v-if="b.measure">AI 建议措施：{{ b.measure }}</div></div></div>
       <template v-else><div class="tiny muted">AI 依据：<template v-if="b.category">{{ b.category }} · </template>{{ b.desc || f.title }}<template v-if="b.scene">（场景：{{ b.scene }}）</template></div>

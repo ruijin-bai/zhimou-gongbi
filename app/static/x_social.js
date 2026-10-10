@@ -39,7 +39,7 @@
       <div class="tiny muted" v-if="orig.hidden">原动态不可见或已删除</div>
       <template v-else><div class="tiny"><b>{{ orig.author.name }}</b> <span class="chip">{{ orig.tag }}</span> <span class="muted">{{ ago(orig.time) }}</span></div>
         <div class="small pre" v-if="orig.text">{{ orig.text }}</div>
-        <div class="orig-pics" v-if="orig.photos.length"><img v-for="ph in orig.photos" :key="ph.id" :src="ph.thumb" loading="lazy" @click.stop="store.viewer = ph.url"></div>
+        <div class="orig-pics" v-if="orig.photos.length"><ev-photo v-for="ph in orig.photos" :key="ph.id" size="s" :src="ph.thumb" :full="ph.url"></ev-photo></div>
         <div class="tiny muted post-geo" v-if="orig.geo_slot"><ic n="map-pin"></ic> {{ geoText(orig.geo) }}</div></template></div>`,
     data: () => ({ store }),
     methods: { ago, geoText },
@@ -105,7 +105,7 @@
           <div class="tiny muted" v-else-if="!posts.length">{{ loaded ? '暂无动态' : '加载中' }}</div>
           <div class="pf-post" v-for="x in posts" :key="x.key"><div class="tiny"><span class="chip">{{ x.tag }}</span> <span class="muted">{{ ago(x.time) }}</span></div>
             <div class="small pre" v-if="x.text">{{ x.text.slice(0, 120) }}</div>
-            <div class="orig-pics" v-if="x.photos.length"><img v-for="ph in x.photos.slice(0, 3)" :key="ph.id" :src="ph.thumb" loading="lazy" @click="store.viewer = ph.url"></div>
+            <div class="orig-pics" v-if="x.photos.length"><ev-photo v-for="ph in x.photos.slice(0, 3)" :key="ph.id" size="s" :src="ph.thumb" :full="ph.url"></ev-photo></div>
             <div class="tiny muted" v-if="x.geo_slot"><ic n="map-pin"></ic> {{ geoText(x.geo) }}</div></div></div>
         <div class="mt" v-else><div class="tiny muted" v-if="!list.length">{{ tab === 'following' ? '还没有关注任何人' : '还没有粉丝' }}</div>
           <a class="pf-person" v-for="u in list" :key="u.id" @click="openUser(u.id)"><span class="av">{{ u.name.slice(0, 1) }}</span>
@@ -159,9 +159,9 @@
         <div class="dm-box" ref="box">
           <div v-for="m in msgs" :key="m.id" :class="['dm-m', m.mine ? 'me' : '']">
             <div class="dm-b"><div class="dm-ref" v-if="m.ref"><div class="tiny muted">引用动态 · {{ m.ref.author }} · {{ m.ref.tag }}</div>
-                <div class="small">{{ m.ref.text }}</div><img v-if="m.ref.thumb" :src="m.ref.thumb"></div>
+                <div class="small">{{ m.ref.text }}</div><ev-photo v-if="m.ref.thumb" size="s" :src="m.ref.thumb"></ev-photo></div>
               <div class="pre" v-if="m.text"><template v-for="(s, i) in atParts(m.text)" :key="i"><b v-if="s.at" class="at">{{ s.t }}</b><template v-else>{{ s.t }}</template></template></div>
-              <div class="dm-ph" v-if="m.files.length"><img v-for="f in m.files" :key="f.id" :src="f.thumb" @click="store.viewer = f.url"></div></div>
+              <div class="dm-ph" v-if="m.files.length"><ev-photo v-for="f in m.files" :key="f.id" size="m" :src="f.thumb" :full="f.url"></ev-photo></div></div>
             <div class="tiny muted">{{ m.time.slice(5, 16).replace('T', ' ') }}<template v-if="m.mine && m.id <= peerRead"> · 已读</template>
               <a v-if="isTech && m.text" @click="toNote(m)"> · 记为随手记</a></div></div>
           <div class="tiny muted" v-if="!msgs.length">还没有消息，发一句吧</div></div>
@@ -259,7 +259,7 @@
           <div class="tiny muted rd-lb" v-if="p.label && labelAt(p)">{{ p.label }}</div>
           <p><template v-for="(s, i) in segs(p)" :key="i"><mark v-if="s.cls" :class="['hl', s.cls]" @click.stop="markClick(s, p)">{{ s.t }}</mark><template v-else>{{ s.t }}</template></template><span class="tiny muted rd-id">{{ p.id }}</span></p>
           <div class="rd-qc" v-for="c in quoted(p)" :key="c.id"><div class="tiny muted">「{{ c.quote }}」</div><b>{{ c.name }}</b>：{{ c.text }}</div></div>
-        <div class="rd-photos" v-if="a.photos.length"><img v-for="ph in a.photos" :key="ph.id" :src="ph.thumb" @click="store.viewer = ph.url"></div>
+        <div class="rd-photos" v-if="a.photos.length"><ev-photo v-for="ph in a.photos" :key="ph.id" size="m" :src="ph.thumb" :full="ph.url"></ev-photo></div>
         <div class="rd-cm"><b>评论 {{ a.comments.length }}</b>
           <div class="cm small" v-for="c in a.comments.filter((x) => !x.quote)" :key="c.id"><span class="chip orange" v-if="c.featured">精选</span> <b>{{ c.name }}</b>：{{ c.text }}</div>
           <div class="tiny muted" v-if="!a.comments.length">还没有评论。选中文字可对着某一句评论。</div></div>

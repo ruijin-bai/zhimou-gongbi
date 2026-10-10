@@ -75,9 +75,9 @@ const CircleFeed = {
         <div class="small mt"><b>已读（{{ reads[p.key].read.length }}）</b>：<span v-if="!reads[p.key].read.length" class="muted">暂无</span>
           <span v-for="(u, i) in reads[p.key].read" :key="u.id">{{ i ? '、' : '' }}{{ u.name }}<span class="tiny muted"> {{ ago(u.read_at) }}</span></span></div></template></div></div>
     <div :class="['post-geo', p.geo ? '' : 'none']" v-if="p.geo_slot"><ic n="map-pin"></ic> <a v-if="p.geo" title="看同一地点的动态" @click="samePlace(p)">{{ geoText(p.geo) }}</a><template v-else>{{ geoText(p.geo) }}</template></div>
-    <div :class="['pics', 'n' + Math.min(p.photos.length, 4)]" v-if="p.photos.length">
-      <div class="pic" v-for="(ph, i) in p.photos" :key="ph.id" @click="store.viewer = ph.url">
-        <img :src="ph.thumb" loading="lazy"><span class="pic-tag" v-if="p.compare">{{ i === 0 ? '整改前' : '整改后' }}</span></div></div>
+    <div :class="[p.compare ? 'ev-pair' : p.photos.length > 1 ? 'ev-grid' : 'rs-one', 'rs-pics']" v-if="p.photos.length">
+      <ev-photo v-for="(ph, i) in p.photos" :key="ph.id" :size="p.photos.length === 1 && !p.compare ? 'l' : 'f'" :src="ph.thumb" :full="ph.url"
+        :label="p.compare ? (i === 0 ? '整改前' : '整改后') : ''" :time="ph.taken_at ? '拍摄 ' + fmtDT(ph.taken_at) : ''"></ev-photo></div>
     <div class="post-ai" v-if="p.ai.length"><div class="row wrap" v-for="a in p.ai" :key="a.id"><span class="chip"><ic n="bot"></ic> 安全智能体</span>
       <span :class="['chip', LEVEL_F[a.level]]">{{ { high: '高', medium: '中', low: '低', info: '提示' }[a.level] }}</span>
       <span class="small grow">{{ a.title }}</span><span :class="['chip', a.candidate ? 'orange' : '']">{{ a.candidate ? '候选·待确认' : (FSTATUS[a.status] || a.status) }}</span></div>
@@ -105,7 +105,8 @@ const CircleFeed = {
             <span class="chip" v-if="c.agent.audience === 'harbour'">仅港湾可见</span> <span class="tiny muted">{{ agentAt(p, c) }}</span></div>
             <div class="ag-q tiny muted" v-if="c.agent.qa && c.agent.question">问：{{ c.agent.question }}</div>
             <div class="ag-stale tiny" v-if="c.agent.stale">情况已变化，此点评已过时 <a @click="evOpen['s' + c.id] = !evOpen['s' + c.id]">{{ evOpen['s' + c.id] ? '收起原文 ▴' : '看原文 ▾' }}</a></div>
-            <div :class="['pre', c.agent.stale ? 'muted ag-stale-text' : '']" v-if="!c.agent.stale || evOpen['s' + c.id]">{{ tx(c.text) }}</div>
+            <div :class="['pre', 'ag-txt', c.agent.stale ? 'muted ag-stale-text' : '', {open: evOpen['t' + c.id]}]" v-if="!c.agent.stale || evOpen['s' + c.id]"
+              :title="evOpen['t' + c.id] ? '' : '点击看全文'" @click="evOpen['t' + c.id] = !evOpen['t' + c.id]">{{ tx(c.text) }}</div>
             <div class="tiny muted" v-if="c.agent.qa && c.agent.scope === 'post'">分包账号：仅依据本动态可见内容回答</div>
             <div class="row wrap"><a class="tiny" v-if="c.agent.evidence.length" @click="evOpen[c.id] = !evOpen[c.id]">{{ c.agent.qa ? '出处' : '依据' }}（{{ c.agent.evidence.length }}）{{ evOpen[c.id] ? '▴' : '▾' }}</a>
               <a class="tiny" v-if="c.agent.mine" @click="delAns(p, c)">删除</a></div>
@@ -172,7 +173,7 @@ const CircleFeed = {
   },
   unmounted() { clearInterval(this.timer); clearInterval(this.dmTimer); },
   methods: {
-    go, ago, geoText,
+    go, ago, geoText, fmtDT,
     // Agent 点评比动态晚一天以上（后来补评的）：写“补评于 MM-DD”，不在旧动态下写“1小时前”（U-20）
     agentAt(p, c) { const late = new Date(c.time) - new Date(p.time) > 86400000; return late ? "补评于 " + fmtDT(c.time).slice(5, 10) : ago(c.time); },
     tx(s) { return isSubOrg() ? actName(s, this.actMap) : s; },  // 分包岗位：作业编码换成作业名
