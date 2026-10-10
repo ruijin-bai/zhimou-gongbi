@@ -218,7 +218,7 @@ const AI_NOTES = {
   reports: "报表由 AI 按模板起草，数字取自系统统计；发布前须人员审核。",
   ask: "回答只依据系统里的记录并标出处，不替代人的判断。",
   agents: "各智能体只起草、发现和提醒，处置由人员确认。",
-  metrics: "数字均来自系统记录，口径见页底；样本不足时不下结论，也不计算节省比例。",
+  metrics: "数字均来自系统记录，口径见各卡的“口径说明”；样本不足时不下结论，也不计算节省比例。",
   backtest: "回测是确定性计算，不调用 AI，数据不出本机；检验的是判定规则在 P6 实绩上的表现，不检验随手记的提取；阈值由工程主管选定。",
 };
 
@@ -436,8 +436,21 @@ function fitRun() {
   const other = fitContentBottom() - groups.reduce((s, g) => s + g.h, 0);
   const avail = window.innerHeight - other - 2;
   const need = groups.reduce((s, g) => s + g.need, 0);
+  // 按“注水”分配：需要少于份额的组拿足所需，最小高度高于份额的组拿最小高度，余下的再按需要量分给其他组
+  if (need > avail) {
+    let left = avail, rest = groups.slice();
+    for (let changed = true; changed && rest.length;) {
+      changed = false; const tot = rest.reduce((s, g) => s + g.need, 0);
+      for (const g of rest.slice()) {
+        const share = left * g.need / tot;
+        if (g.need <= share || g.min >= share) { g.cap = g.need <= share ? g.need : g.min; left -= g.cap; rest.splice(rest.indexOf(g), 1); changed = true; }
+      }
+    }
+    const tot = rest.reduce((s, g) => s + g.need, 0);
+    for (const g of rest) g.cap = Math.max(g.min, Math.floor(left * g.need / tot));
+  }
   for (const g of groups) {
-    const cap = need <= avail ? 0 : Math.max(g.min, Math.floor(avail * g.need / need));
+    const cap = need <= avail ? 0 : g.cap;
     for (const it of g.items) {
       const c = cap ? Math.max(it.min, cap - (it.top - g.top)) : 0;
       const v = c && it.need > c ? c + "px" : "";
