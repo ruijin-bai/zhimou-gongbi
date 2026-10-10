@@ -716,7 +716,7 @@ const FindingDetail = {
   props: ["id", "embed"],   // embed：嵌在安全/质量页右侧详情栏里，不再出页头和边界说明（页面本身已有）
   template: `<div v-if="f" :class="['rs-fd', {'fd-embed': embed, 'rs-fd-busy': switching}]" :aria-busy="switching ? 'true' : null"><page-head page="finding" :steps="stepFlow" :current="stepNow" v-if="!embed"><template #meta><a @click="back">← 返回</a> · S{{ f.id }} · 发现 {{ fmtDT(f.created_at) }}</template></page-head>
   <div class="banner info" v-if="offline">没有网络，显示本机暂存内容</div>
-  <section class="zb-card rs-fd-card" :key="f.id"><div class="row wrap rs-fd-chips"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.agent_name }}</span>
+  <section class="zb-card rs-fd-card" :key="f.id"><div class="rs-fd-a"><div class="row wrap rs-fd-chips"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.agent_name }}</span>
       <span :class="['chip', f.candidate ? 'orange' : '']">{{ f.status_name }}</span><span class="tiny muted" v-if="embed">S{{ f.id }} · {{ fmtDT(f.created_at) }}</span>
       <a class="zb-link rs-fd-open" v-if="embed" @click="go('finding', {id: f.id})">单独打开 <ic n="chevron"></ic></a></div>
     <h2 class="rs-fd-t">{{ f.title }}</h2>
@@ -724,11 +724,11 @@ const FindingDetail = {
     <dl class="rs-facts" v-if="facts.length"><template v-for="x in facts" :key="x[0]"><dt>{{ x[0] }}</dt><dd :class="x[2]">{{ x[1] }}<b v-if="x[0] === '责任人' && f.overdue" class="tc-over"> 已超期</b></dd></template></dl>
     <div v-if="f.body.points"><div class="small mt" v-for="(p, i) in f.body.points" :key="i"><ic n="square"></ic> [{{ p.stage }}] {{ p.item }} <span class="muted">（{{ p.record }}）</span></div></div>
     <div v-if="f.body.checks"><div class="small mt" v-for="(c, i) in f.body.checks" :key="i">· {{ c.message }}</div></div>
-    <a v-if="f.ref_type === 'log' && !isSubOrg()" class="small" @click="go('log', {id: f.ref_id})">查看日志 L{{ f.ref_id }} →</a>
+    <a v-if="f.ref_type === 'log' && !isSubOrg()" class="small" @click="go('log', {id: f.ref_id})">查看日志 L{{ f.ref_id }} →</a></div>
     <div class="rs-ev" v-if="showPair"><div class="ev-pair">
       <ev-photo size="f" :src="f.photo && f.photo.thumb" :full="f.photo && f.photo.url" label="整改前 · 发现时" alt="发现时现场照片">{{ beforeCap }}</ev-photo>
       <ev-photo size="f" :src="f.rectify_photo && f.rectify_photo.thumb" :full="f.rectify_photo && f.rectify_photo.url" label="整改后" alt="整改后现场照片">{{ afterCap }}<span class="chip orange" v-if="lateUpload(f.rectify_photo)" title="拍完过了一段时间才传上来，时间以拍摄时间为准">补传</span></ev-photo></div></div>
-    <div class="banner info mt" v-for="a in pend" :key="a.cid">
+    <div class="rs-fd-b"><div class="banner info mt" v-for="a in pend" :key="a.cid">
       <template v-if="a.status === 'failed'">整改照片没有提交：{{ a.err }}<template v-if="a.code === 'photo_before_dispatch' && a.canSafety"> <a @click="asSafety(a)">改作随手拍</a></template></template>
       <template v-else>整改照片已暂存，联网后自动提交复核</template></div>
     <div :class="['ai-box', 'mt', {muted: vv.back}]" v-if="vv"><div class="hd">安全智能体整改复核<template v-if="vv.back">（上一次提交）</template></div>
@@ -748,7 +748,7 @@ const FindingDetail = {
     <div class="mt rs-fd-assign" v-if="can('dispatch') && active"><div class="tiny muted mb">派单 / 改派</div><assign-box :finding="f" @changed="load"></assign-box></div>
     <div class="thinking" v-if="upl"><div class="spinner"></div>整改照片上传中，传完即提交复核</div>
     <div class="small mt" v-if="f.feedback_note && f.returned"><b>退回原因：</b>{{ f.feedback_note }}</div>
-    <div class="small muted mt" v-else-if="f.feedback_note">处理说明：{{ f.feedback_note }}</div></section>
+    <div class="small muted mt" v-else-if="f.feedback_note">处理说明：{{ f.feedback_note }}</div></div></section>
   <ai-note :page="f.agent === 'safety' ? 'safety' : 'quality'" v-if="!embed"></ai-note></div>
   <load-state v-else :loading="!err" :error="err || null" text="正在打开事项…" @retry="load"></load-state>`,
   data: () => ({ f: null, busy: false, upl: false, err: "", offline: false, now: Date.now(), polls: 0, switching: false, store, LEVEL_F }),

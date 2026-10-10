@@ -3,7 +3,7 @@
    数字由系统统计，AI 只写一段评价并经数字核对。不排名、不打分、不写罚款。 */
 const SubProfilePage = {
   template: `<div class="rs-sp"><page-head title="分包履约画像" purpose="每家分包近 30 天的安全、质量、进度和联系单情况，供管理参考，不排名">
-      <template #meta><template v-if="d && d.items.length">近 {{ d.days }} 天（{{ d.items[0].since }} ~ {{ d.items[0].until }}） · 数字由系统统计 · 不排名、不打分</template><template v-else>近 30 天 · 数字由系统统计 · 不排名、不打分</template></template></page-head>
+      <template #meta><template v-if="d && d.items.length">近 {{ d.days }} 天（{{ d.items[0].since }} ~ {{ d.items[0].until }}） · 数字由系统统计 · 不排名、不打分</template><template v-else>近 30 天 · 数字由系统统计 · 不排名、不打分</template> <help-tip label="数字与评语来源" :text="SRC_NOTE"></help-tip></template></page-head>
     <load-state class="mb" v-if="!d || err" :loading="!d && !err" :error="err" @retry="load"></load-state>
     <template v-if="d"><div class="rs-sp-grid" v-if="d.items.length"><section class="zb-card rs-sp-card" v-for="p in d.items" :key="p.company">
         <div class="zb-ch"><ic n="building"></ic><h2>{{ p.company }}</h2><span class="grow"></span><span class="zb-src rs-sp-src">技术员 {{ p.techs }} 人</span></div>
@@ -15,10 +15,11 @@ const SubProfilePage = {
           <tr v-if="p.logs"><th scope="row">周确认</th><td data-l="近 30 天">{{ p.logs.weeks }} 份</td><td data-l="处理情况">按时 {{ p.logs.on_time }}{{ p.logs.rate === null ? '' : '（' + p.logs.rate + '%）' }}</td><td data-l="需关注">—</td></tr>
         </tbody></table>
         <div :class="['rs-sp-eval', 'is-' + p.eval.source]"><div class="rs-sp-eh"><b>评语</b><span :class="['chip', p.eval.source === 'ai' ? 'blue' : '']">{{ evalTag(p.eval.source) }}</span></div>
-          <p>{{ p.eval.text }}</p><div class="tiny muted" v-if="p.eval.note">{{ p.eval.note }}</div></div></section></div>
+          <zb-clamp class="rs-sp-et" :text="p.eval.text" :lines="3" :title="p.company + ' · 评语'"></zb-clamp><zb-clamp class="tiny muted" v-if="p.eval.note" :text="p.eval.note" :lines="1" title="评语说明"></zb-clamp></div></section></div>
       <div class="zb-card" v-else><div class="zb-empty"><b>还不能按单位统计</b><p>还没有标注所属分包单位的账号。请系统管理员在账号里填写“所属分包单位”。</p></div></div>
-      <div class="tiny muted mt">数字取自系统已确认的隐患、质量问题、进度预警和联系单；评语只在真实模型输出且数字逐个核对通过时标“AI按当前事实整理”，离线模拟模型输出仅供开发测试、不作结论，其余为系统按统计生成的句子。</div></template></div>`,
-  data: () => ({ d: null, err: null }),
+    </template></div>`,
+  data: () => ({ d: null, err: null,
+    SRC_NOTE: "数字取自系统已确认的隐患、质量问题、进度预警和联系单；评语只在真实模型输出且数字逐个核对通过时标“AI按当前事实整理”，离线模拟模型输出仅供开发测试、不作结论，其余为系统按统计生成的句子。" }),
   mounted() { this.load(); },
   methods: {
     dd(v) { return v === null || v === undefined ? "—" : v + " 天"; },
