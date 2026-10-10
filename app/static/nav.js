@@ -50,7 +50,7 @@ const NAV_PAGES = [
   { k: "alerts", route: "progress", params: { tab: "alerts" }, tab: "alerts", alias: ["alert"], label: "预警", short: "预警", icon: "octagon", line: "prog", roles: ["manager", "eng_sup", "leader"] },
   { k: "gate", route: "gate", label: "开工条件", short: "开工条件", icon: "check-circle", line: "prog", roles: ["eng_sup"], feat: "gate" },
   { k: "progress", route: "progress", params: { tab: "forecast" }, tab: "forecast", dflt: true, label: "预测与赶工", short: "预测", icon: "trend", line: "prog", roles: ["manager", "eng_sup", "leader"] },
-  { k: "output", route: "output", label: "产值", short: "产值", icon: "cash", line: "prog", roles: ["eng_sup", "leader"] },
+  { k: "output", route: "output", label: "产值", short: "产值", icon: "cash", line: "prog", roles: ["manager", "eng_sup", "leader"] },
   // ---- 工笔文书：报表（日报＝施工日志、周报、月报合在一页，按岗位给 日/周/月）、其余文书（英文报告、索赔通知函、致分包文书等）与例会
   // 报表的各分页仍是原地址：日报 #/logs、技术员周报 #/week、周报/月报 #/rpt?seg=week|month（旧的 #/reports?kind=week|month 也打开这里）
   { k: "rpt", route: "rpt", alias: ["logs", "log", "manual", "week", "capture", "report"], label: "报表", short: "报表", icon: "clipboard", line: "rep",

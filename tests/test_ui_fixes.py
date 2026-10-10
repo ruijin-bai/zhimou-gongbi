@@ -421,13 +421,14 @@ def test_gate_gap_names_are_not_in_done_tone():
     assert g("自定义条件") == "自定义条件"
 
 
-# ============================================================================ C 级：U-17 项目经理版周报剔除产值节后重新编号
+# ============================================================================ C 级：U-17 剔除产值节后重新编号（项目经理问答引用报表时；报表本身产值节只读照常显示）
 
 def test_pm_report_sections_renumbered():
     from app.ai import report_agent
     from app.services import reports as report_svc
     tpl = report_agent.default_template("week")
-    _f, t, _n, _c = report_svc.pm_scope({"progress": []}, tpl, {}, [])
+    assert [s["title"] for s in report_svc.pm_scope({"progress": []}, tpl, {}, [])[1]["sections"]] == [s["title"] for s in tpl["sections"]]
+    _f, t, _n, _c = report_svc.pm_scope({"progress": []}, tpl, {}, [], drop_output=True)
     titles = [s["title"] for s in t["sections"]]
     assert not any("产值" in x for x in titles)
     nums = [x.split("、")[0] for x in titles if "、" in x]

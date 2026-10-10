@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import re
 from collections import defaultdict
@@ -413,14 +414,22 @@ def overview(conn, project_id: int) -> dict:
     return {"series": series, "month_forecast": month_forecast(series), "boq_items": boq["n"], "currency": boq["cur"] or "",
             "maps_confirmed": mp["c"] or 0, "maps_suggested": mp["s"] or 0,
             "analysis": loads(latest["value_json"]) if latest else None, "has_records": bool(cur_rec),
-            "report": report_kpis(conn, project_id, series)}
+            "report": report_kpis(conn, project_id, series), "kpi10": kpi10(conn, project_id, series=series)}
+
+
+_SPLIT_KEYS = ("system_self", "system_approved", "log_ids_self", "log_ids_approved", "week_self", "week_approved")
+
+
+def strip_review_split(series: list[dict]) -> list[dict]:
+    """项目经理口径：周序列去掉自报/核定拆分与来源日志编号（日志审核数据），合计值照常。"""
+    return [{k: v for k, v in w.items() if k not in _SPLIT_KEYS} for w in series or []]
 
 
 # ----------------------------------------------------------------------------- 周报指标（与项目周报“产值完成情况”同一套口径）
 
 def plan_config(conn, project_id: int) -> dict:
     """项目级产值计划参数（存 projects.config_json 的 output_plan 段，缺即为空，不补零）：
-    合同额、清单总产值（完成百分比的分母，与项目产值台账一致；缺省时用合同额）、年度计划产值、
+    合同额（只作参考显示）、清单总产值（项目整体完成百分比的唯一分母，与项目产值台账一致；缺失即不算）、年度计划产值、
     report_lag_days（周产值按“上报日 = 周末 + N 天”归年度，与台账“记录日期”一致；缺省 0 即按周末日期）。"""
     p = one(conn, "SELECT config_json FROM projects WHERE id=?", (project_id,))
     raw = (loads(p["config_json"], {}) if p else {}).get("output_plan") or {}
@@ -431,7 +440,7 @@ def plan_config(conn, project_id: int) -> dict:
 
 def save_plan_config(conn, project_id: int, user_id: int, contract_amount=None, year: str | None = None, year_plan=None, source: str = "",
                      boq_total=None, report_lag_days: int | None = None) -> dict:
-    """工程主管录入合同额/年度计划产值；传空值即清空该项（显示“未录入”）。"""
+    """工程主管录入合同额/清单总产值/年度计划产值；合同额、年度计划传空值即清空该项（显示“未录入”），清单总产值不传则不改。"""
     p = one(conn, "SELECT config_json FROM projects WHERE id=?", (project_id,))
     cfg = loads(p["config_json"], {}) if p else {}
     plan = dict(cfg.get("output_plan") or {})
@@ -468,11 +477,19 @@ def _pct(a, b):
     return round(a / b * 100, 2) if a is not None and b else None
 
 
+def _money_currencies(conn, project_id: int, last_end: str) -> list[str]:
+    """开累产值（周产值记录）与清单总产值（工程量清单）涉及的币种；多于一种时不算完成百分比（不混币种、不换算）。"""
+    rows = all_(conn, """SELECT DISTINCT currency c FROM output_records WHERE project_id=? AND period_end<=? AND actual IS NOT NULL AND currency<>''
+                         UNION SELECT DISTINCT currency FROM boq_items WHERE project_id=? AND currency<>''""", (project_id, last_end, project_id))
+    return sorted({str(r["c"]).strip().upper() for r in rows if str(r["c"] or "").strip()})
+
+
 def report_kpis(conn, project_id: int, series: list[dict] | None = None, today: date | None = None) -> dict:
     """按项目周报“产值完成情况”的指标给出一组数：上周（基准计划/更新计划/完成/实际与计划差值）、本周计划、
     开累产值与完成百分比、本年度计划与完成。完成值优先取周产值记录，缺失时取系统统计（与周图同一取法）。
-    百分比按产值口径：开累产值 ÷ 合同额；计划完成百分比 = 累计基准计划 ÷ 合同额，只有每周都有基准计划时才算。
-    任何一项缺数据就为 None 并列进 missing（前端显示“未录入”），不补零、不估算。"""
+    项目整体完成百分比按产值口径（RJ 10-10 决定 2）：开累产值 ÷ 清单总产值；清单总产值缺失或为零、或币种不一致时为 None（显示“—”），
+    不用合同额顶替。项目总体计划完成百分比的来源尚未核实，不套用该算法、不推导，恒为 None；进度差随之为 None。
+    任何一项缺数据就为 None 并列进 missing（前端显示“未报送/—”），不补零、不估算。"""
     today = today or date.today()
     series = series if series is not None else weekly_series(conn, project_id, 16, today)
     cur = _currency(conn, project_id)
@@ -503,25 +520,112 @@ def report_kpis(conn, project_id: int, series: list[dict] | None = None, today: 
         c_ytd = compute(conn, project_id, f"{year}-01-01", last_end)["total"]
         cum, ytd = (c_all or None), (c_ytd or None)
         cum_src = "按日志统计累计" if cum else None
-    contract = plan["contract_amount"]
-    denom, denom_name = (plan["boq_total"], "清单总产值") if plan["boq_total"] else (contract, "合同额")
+    contract, boq_total = plan["contract_amount"], plan["boq_total"]
+    curs = _money_currencies(conn, project_id, last_end)
+    pct, pct_why = None, None
+    if cum is None:
+        pct_why = "开累产值未报送"
+    elif not boq_total or boq_total <= 0:
+        pct_why = "清单总产值未录入"
+    elif len(curs) > 1:
+        pct_why = f"开累产值与清单总产值币种不一致（{'、'.join(curs)}），不换算"
+    else:
+        pct = _pct(cum, boq_total)
     base_cum = None
     if with_actual and all(r["baseline"] is not None for r in with_actual):
         base_cum = round(sum(r["baseline"] for r in with_actual), 2)
-    pct, plan_pct = _pct(cum, denom), _pct(base_cum, denom)
     year_plan = plan["year_plan"].get(year)
     out = {
         "currency": cur, "last_week": last, "this_week": this,
-        "cumulative": {"actual": cum, "src": cum_src, "contract": contract, "boq_total": plan["boq_total"], "denom_name": denom_name,
-                       "pct": pct, "baseline_cum": base_cum, "plan_pct": plan_pct,
-                       "gap": round(pct - plan_pct, 2) if pct is not None and plan_pct is not None else None},
+        "cumulative": {"actual": cum, "src": cum_src, "contract": contract, "boq_total": boq_total, "denom_name": "清单总产值",
+                       "pct": pct, "pct_basis": "按产值口径：开累产值 ÷ 清单总产值", "pct_why": pct_why, "currencies": curs,
+                       "baseline_cum": base_cum, "plan_pct": None, "plan_pct_why": "来源未核实，暂不计算", "gap": None},
         "year": {"year": year, "plan": year_plan, "actual": ytd, "pct": _pct(ytd, year_plan)},
         "source": plan["source"],
-        "note": f"完成百分比按产值口径：开累产值 ÷ {denom_name}；计划完成百分比 = 累计基准产值计划 ÷ {denom_name}。内部产值统计，不是业主计量或结算金额。",
+        "note": "项目整体完成百分比按产值口径：开累产值 ÷ 清单总产值（不替代关键路径判断）；项目总体计划完成百分比来源未核实，暂不计算。"
+                "内部产值统计，不是业主计量或结算金额。",
     }
     labels = [("上周基准产值计划", last["baseline"]), ("上周更新产值计划", last["planned"]), ("本周基准产值计划", this["baseline"]),
-              ("本周更新产值计划", this["planned"]), ("合同额", contract), (f"{year} 年度计划产值", year_plan)]
+              ("本周更新产值计划", this["planned"]), ("清单总产值", boq_total), (f"{year} 年度计划产值", year_plan)]
     out["missing"] = [k for k, v in labels if v is None]
-    if with_actual and base_cum is None:
-        out["missing"].append(f"基准产值计划（{sum(r['baseline'] is None for r in with_actual)} 周未录入）")
     return out
+
+
+# ----------------------------------------------------------------------------- 公司周报十项指标（23 号约定）：产值页查询与周报发布快照同一来源
+
+KPI10 = [  # (键, 名称（用户原名，完整显示）, 单位类型, 分组)
+    ("last_baseline", "上周基准产值计划", "money", "上周产值"),
+    ("last_planned", "上周更新产值计划", "money", "上周产值"),
+    ("last_actual", "上周完成产值", "money", "上周产值"),
+    ("last_diff", "上周实际与计划差值", "money", "上周产值"),
+    ("pct", "项目整体完成百分比", "pct", "整体进度"),
+    ("plan_pct", "项目总体计划完成百分比", "pct", "整体进度"),
+    ("gap", "项目实际进度与总体计划进度差", "pp", "整体进度"),
+    ("year_plan", "本年度计划产值", "money", "年度与开累"),
+    ("year_actual", "本年度已完成产值", "money", "年度与开累"),
+    ("cum", "项目开累产值", "money", "年度与开累"),
+]
+_KPI10_NOTE = {
+    "last_diff": "完成产值－更新计划：正值超更新计划，负值低于更新计划；不等于进度正常或滞后",
+    "pct": "按产值口径：开累产值 ÷ 清单总产值；不替代关键路径判断",
+    "gap": "实际百分比－总体计划百分比",
+}
+
+
+def money_unit(cur: str) -> str:
+    c = (cur or "").strip().upper()
+    return "万美元" if c in ("USD", "US$", "美元") else f"万{cur.strip()}" if c else "万（币种未注明）"
+
+
+def kpi10(conn, project_id: int, week: str | None = None, today: date | None = None, series: list[dict] | None = None) -> dict:
+    """十项指标。week=报告所属周的周一（周报用）；缺省为上一个完整周（产值页用）。金额按“万+币种”给出，原币不换算。"""
+    if week:
+        today = date.fromisoformat(week) + timedelta(days=7)   # 让“上周”= 所属周
+    today = today or date.today()
+    rep = report_kpis(conn, project_id, series if series is not None and not week else weekly_series(conn, project_id, 16, today), today)
+    lw, cum, yr = rep["last_week"], rep["cumulative"], rep["year"]
+    wan = lambda v: None if v is None else round(v / 1e4, 2)  # noqa: E731
+    raw = {"last_baseline": wan(lw["baseline"]), "last_planned": wan(lw["planned"]), "last_actual": wan(lw["actual"]),
+           "last_diff": wan(lw["diff"]), "pct": cum["pct"], "plan_pct": cum["plan_pct"],
+           "gap": round(cum["pct"] - cum["plan_pct"], 2) if cum["pct"] is not None and cum["plan_pct"] is not None else None,
+           "year_plan": wan(yr["plan"]), "year_actual": wan(yr["actual"]), "cum": wan(cum["actual"])}
+    why = {"pct": cum["pct_why"], "plan_pct": cum["plan_pct_why"], "gap": "总体计划完成百分比暂不计算" if cum["plan_pct"] is None else None,
+           "last_diff": "缺更新产值计划或完成产值" if lw["diff"] is None else None}
+    unit = money_unit(rep["currency"])
+    units = {"money": unit, "pct": "%", "pp": "个百分点"}
+    items = [{"key": k, "label": lab, "group": grp, "value": raw[k], "unit": units[t], "note": _KPI10_NOTE.get(k, ""),
+              "why": (why.get(k) or "未报送") if raw[k] is None else None} for k, lab, t, grp in KPI10]
+    end = lw["end"]
+    # 来源版本：所用周产值记录与计划参数的摘要（数据不变则版本号不变），用于追溯快照依据
+    recs = all_(conn, """SELECT period_start, period_end, planned, actual, baseline, currency, source FROM output_records
+                         WHERE project_id=? AND period_end<=? ORDER BY period_start, source""", (project_id, end or today.isoformat()))
+    ver = hashlib.sha1(dumps({"r": recs, "p": plan_config(conn, project_id)}).encode("utf-8")).hexdigest()[:10]
+    return {"period": {"week": lw["week"], "start": lw["week"], "end": end}, "year": yr["year"], "currency": rep["currency"], "unit": unit,
+            "items": items, "year_pct": yr["pct"], "actual_src": lw["actual_src"], "cum_src": cum["src"], "basis": rep["note"],
+            "source": {"version": ver, "records": len(recs), "plan_source": rep["source"], "data_date": end}, "kind": "live", "at": now_iso()}
+
+
+def snapshot_report(conn, report: dict) -> dict | None:
+    """周报发布时冻结十项指标（期间、单位、口径、来源版本一并存）；已有快照不覆盖，月报不存。"""
+    if report["kind"] != "week":
+        return None
+    key = str(report["id"])
+    old = one(conn, "SELECT value_json FROM knowledge WHERE project_id=? AND kind='report_kpi10' AND key=?", (report["project_id"], key))
+    if old:
+        return loads(old["value_json"])
+    snap = {**kpi10(conn, report["project_id"], week=report["period_start"]), "kind": "snapshot"}
+    conn.execute("INSERT INTO knowledge (project_id, kind, key, value_json, ai_run_id, updated_at) VALUES (?,?,?,?,?,?)",
+                 (report["project_id"], "report_kpi10", key, dumps(snap), None, now_iso()))
+    return snap
+
+
+def report_kpi10(conn, report: dict) -> dict | None:
+    """报表里的十项指标：已发布读快照；发布于快照上线前的没有快照，如实说明，不回填；草稿为实时查询。"""
+    if report["kind"] != "week":
+        return None
+    if report["status"] == "published":
+        row = one(conn, "SELECT value_json FROM knowledge WHERE project_id=? AND kind='report_kpi10' AND key=?", (report["project_id"], str(report["id"])))
+        if row:
+            return loads(row["value_json"])
+        return {"kind": "none", "note": "该周报发布时尚未保存指标快照，历史报告不回填"}
+    return {**kpi10(conn, report["project_id"], week=report["period_start"]), "kind": "live"}

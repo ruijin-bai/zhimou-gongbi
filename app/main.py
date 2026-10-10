@@ -1000,15 +1000,15 @@ class ReportIn(BaseModel):
     ref_date: str | None = None
 
 
-def report_view(r: dict, role: str = "") -> dict:
+def report_view(r: dict, role: str = "", conn=None) -> dict:
     from .ai import report_agent
     facts = loads(r["facts_json"])
     if roles_mod.hides_fill_rate(role):  # 项目经理口径：应报份数、按时份数是填报率的分子分母，不返回（冻结的事实本身不改）
         facts["logs"] = {k: v for k, v in facts["logs"].items() if k not in ("expected", "on_time", "weeks_expected")}
     tpl = facts.get("template") or report_agent.default_template(r["kind"])
     nar, checks = loads(r["narrative_json"], {}), loads(r["number_check_json"], [])
-    split = not roles_mod.hides_output(role)
-    if not split:  # 项目经理口径：不含产值节、产值事实与自报/核定拆分（仍可审核发布；工程主管、领导看完整版）
+    split = not roles_mod.hides_review_split(role)
+    if not split:  # 项目经理口径：不含工程量自报/核定拆分；产值节只读照常显示（RJ 10-10）
         facts, tpl, nar, checks = report_svc.pm_scope(facts, tpl, nar, checks)
     tables = {}
     for sec in tpl["sections"]:
@@ -1016,14 +1016,15 @@ def report_view(r: dict, role: str = "") -> dict:
             h, rows = report_svc.table_rows(facts, sec["table"], split=split)
             tables[sec["key"]] = {"headers": h, "rows": rows}
     return {**{k: r[k] for k in ("id", "kind", "period_start", "period_end", "status", "created_at", "gen_seconds", "ai_run_id")},
-            "facts": facts, "template": tpl, "tables": tables, "narrative": nar, "number_check": checks}
+            "facts": facts, "template": tpl, "tables": tables, "narrative": nar, "number_check": checks,
+            "kpi10": output_svc.report_kpi10(conn, r) if conn is not None else None}   # 周报十项指标：已发布读发布时快照，草稿实时查询
 
 
 @app.post("/api/reports")
 def create_report(body: ReportIn, user=Depends(need("report_gen")), conn=Depends(db)):
     if body.kind not in ("week", "month"):
         raise HTTPException(400, "kind 只能是 week 或 month")
-    return report_view(report_svc.generate(conn, user["project_id"], user, body.kind, body.ref_date), user["role"])
+    return report_view(report_svc.generate(conn, user["project_id"], user, body.kind, body.ref_date), user["role"], conn)
 
 
 @app.get("/api/reports")
@@ -1031,17 +1032,8 @@ def list_reports(user=Depends(viewer), conn=Depends(db)):
     rows = all_(conn, "SELECT * FROM reports WHERE project_id=? ORDER BY id DESC LIMIT 100", (user["project_id"],))
     if user["role"] == "leader":  # 领导只读：只看已发布的报告，草稿还在审核修改中
         rows = [r for r in rows if r["status"] == "published"]
-    hide = roles_mod.hides_output(user["role"])
-
-    def warnings(r) -> int:
-        checks = loads(r["number_check_json"], [])
-        if hide:  # 项目经理看不到产值节，也不数它的核验提示
-            from .ai import report_agent
-            keys = report_svc.output_keys(loads(r["facts_json"]).get("template") or report_agent.default_template(r["kind"]))
-            checks = [x for x in checks if x.get("field") not in keys]
-        return len(checks)
     return [{k: r[k] for k in ("id", "kind", "period_start", "period_end", "status", "created_at", "gen_seconds")} |
-            {"warnings": warnings(r)} for r in rows]
+            {"warnings": len(loads(r["number_check_json"], []))} for r in rows]
 
 
 @app.get("/api/reports/{rid}")
@@ -1049,7 +1041,7 @@ def get_report(rid: int, user=Depends(viewer), conn=Depends(db)):
     r = one(conn, "SELECT * FROM reports WHERE id=? AND project_id=?", (rid, user["project_id"]))
     if not r or (user["role"] == "leader" and r["status"] != "published"):
         raise HTTPException(404, "报表不存在")
-    return report_view(r, user["role"])
+    return report_view(r, user["role"], conn)
 
 
 class ReportEdit(BaseModel):
@@ -1071,24 +1063,24 @@ def edit_report(rid: int, body: ReportEdit, user=Depends(need("report_gen")), co
     facts = loads(r["facts_json"])
     tpl = facts.get("template") or report_agent.default_template(r["kind"])
     given = dict(body.narrative or {})
-    if given and roles_mod.hides_output(user["role"]):  # 项目经理看不到产值节：保存/发布时原样保留，不被清空
+    if given and roles_mod.output_readonly(user["role"]):  # 项目经理对产值只读：产值节保存/发布时原样保留，不被改写或清空
         old = loads(r["narrative_json"], {})
         given.update({k: old.get(k) for k in report_svc.output_keys(tpl)})
-        # 其他栏目里给项目经理裁掉的产值句：项目经理没改这一栏（提交的就是裁剪后的原文）时保留原文
-        given.update({k: v for k, v in old.items() if k in given and v != given[k] and report_svc.strip_output(v) == given[k]})
     nar = report_agent.normalize({**{s["key"]: given.get(s["key"]) for s in tpl["sections"]}}, tpl) if given else {}
     guard = report_agent.number_guard(nar, report_agent.build_prompt(facts))
     guard += [{"field": x["field"], "number": "", "issue": x["issue"]} for x in report_agent.template_check(nar, tpl)]
     status = "published" if body.status == "published" else "draft"
     if status == "published":  # 数字守卫后端强制：发布者能看到的每个未出自统计的数字都须逐条核实（项目经理看不到的产值节由工程主管核）
-        seen = guard if not roles_mod.hides_output(user["role"]) else report_svc.pm_scope(facts, tpl, nar, guard)[3]
+        seen = guard
         ok = {(str(v.get("field")), str(v.get("number"))) for v in body.verified if isinstance(v, dict)}
         left = [x for x in seen if x["number"] and (x["field"], x["number"]) not in ok]
         if left:
             raise HTTPException(400, f"还有 {len(left)} 处数字没核实，不能发布（先保存，再逐条勾选“已核实”）：" + "、".join(x["number"] for x in left[:5]))
     conn.execute("UPDATE reports SET narrative_json=?, number_check_json=?, status=? WHERE id=?", (dumps(nar), dumps(guard), status, rid))
+    if status == "published":  # 周报发布即冻结十项产值指标快照（期间、单位、口径、来源版本）；已发布报告读快照
+        output_svc.snapshot_report(conn, {**r, "status": status})
     audit(conn, user["id"], f"report.{status}", f"report:{rid}")
-    return report_view(one(conn, "SELECT * FROM reports WHERE id=?", (rid,)), user["role"])
+    return report_view(one(conn, "SELECT * FROM reports WHERE id=?", (rid,)), user["role"], conn)
 
 
 @app.get("/api/reports/{rid}/docx")
@@ -1096,7 +1088,7 @@ def report_docx(rid: int, user=Depends(viewer), conn=Depends(db)):
     r = one(conn, "SELECT * FROM reports WHERE id=? AND project_id=?", (rid, user["project_id"]))
     if not r:
         raise HTTPException(404, "报表不存在")
-    path = report_svc.to_docx(r, hide_output=roles_mod.hides_output(user["role"]))  # 项目经理导出的是不含产值的版本
+    path = report_svc.to_docx(r, hide_split=roles_mod.hides_review_split(user["role"]))  # 项目经理导出的版本不含自报/核定拆分
     name = f"{'周报' if r['kind'] == 'week' else '月报'}_{r['period_start']}_{r['period_end']}.docx"
     return FileResponse(path, filename=name)
 
@@ -1342,9 +1334,7 @@ def get_recovery(user=Depends(viewer), conn=Depends(db)):
 # ----------------------------------------------------------------------------- 产值Agent
 
 def output_viewer(user=Depends(viewer)) -> dict:
-    """产值数据：项目经理不看（产值只在产值页，以及领导、工程主管的视图里出现）。"""
-    if roles_mod.hides_output(user["role"]):
-        raise HTTPException(403, "产值不在项目经理的查看范围")
+    """产值查询：港湾各岗位、领导、管理员可看；项目经理只读（RJ 10-10），写接口仍按 output_ops 校验。"""
     return user
 
 
@@ -1380,11 +1370,17 @@ def output_map_status(body: MapStatusIn, user=Depends(need("output_ops")), conn=
 
 @app.get("/api/output/overview")
 def output_overview(user=Depends(output_viewer), conn=Depends(db)):
-    return output_svc.overview(conn, user["project_id"])
+    ov = output_svc.overview(conn, user["project_id"])
+    if roles_mod.hides_review_split(user["role"]):  # 项目经理：自报/核定拆分属日志审核数据，不给
+        ov["series"] = output_svc.strip_review_split(ov["series"])
+        if ov.get("analysis"):
+            ov["analysis"] = {**ov["analysis"], "series": output_svc.strip_review_split(ov["analysis"].get("series")), "week": None}
+    return ov
 
 
 class OutputPlanIn(BaseModel):
     contract_amount: float | None = None
+    boq_total: float | None = None   # 清单总产值：项目整体完成百分比的分母
     year: str | None = None
     year_plan: float | None = None
 
@@ -1392,7 +1388,7 @@ class OutputPlanIn(BaseModel):
 @app.put("/api/output/plan")
 def output_plan(body: OutputPlanIn, user=Depends(need("output_ops")), conn=Depends(db)):
     try:
-        return output_svc.save_plan_config(conn, user["project_id"], user["id"], body.contract_amount, body.year, body.year_plan)
+        return output_svc.save_plan_config(conn, user["project_id"], user["id"], body.contract_amount, body.year, body.year_plan, boq_total=body.boq_total)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
 
@@ -1408,11 +1404,7 @@ def output_analyze(user=Depends(need("output_ops")), conn=Depends(db)):
 def get_tpl(kind: str, user=Depends(viewer), conn=Depends(db)):
     if kind not in ("week", "month"):
         raise HTTPException(404, "模板不存在")
-    tpl = report_svc.get_template(conn, user["project_id"], kind)
-    if roles_mod.hides_output(user["role"]):
-        hidden = report_svc.output_keys(tpl)
-        tpl = {**tpl, "sections": [x for x in tpl["sections"] if x["key"] not in hidden]}
-    return tpl
+    return report_svc.get_template(conn, user["project_id"], kind)
 
 
 @app.delete("/api/reports/template/{kind}")
@@ -1429,18 +1421,21 @@ def put_tpl(kind: str, body: dict, user=Depends(admin), conn=Depends(db)):
 # ----------------------------------------------------------------------------- 项目首页 / 项目总览 / 简报 / Agent 中心
 
 def _pm_kpis(kpis: dict, role: str) -> dict:
-    """项目经理口径：只看进度、质量、安全，KPI 里不给产值与日志/周确认填报数据（总览用）。"""
-    if not roles_mod.hides_output(role):
+    """项目经理口径：KPI 里不给日志/周确认填报数据（总览用）；产值只读可看（RJ 10-10）。"""
+    if not roles_mod.hides_fill_rate(role):
         return kpis
-    return {k: v for k, v in kpis.items() if k not in ("output", "logs", "weeks")}
+    return {k: v for k, v in kpis.items() if k not in ("logs", "weeks")}
 
 
 @app.get("/api/cockpit")
 def cockpit(user=Depends(viewer), conn=Depends(db)):
     d = brief_svc.cockpit(conn, user["project_id"])
-    if roles_mod.hides_output(user["role"]):  # 项目经理口径：只看进度、质量、安全，不给产值与日志/周确认填报数据
-        for k in ("output_series", "currency", "log_trend"):
-            d.pop(k, None)
+    if roles_mod.hides_fill_rate(user["role"]):  # 项目经理口径：不给日志/周确认填报数据；产值只读可看（RJ 10-10）
+        d.pop("log_trend", None)
+    if roles_mod.hides_review_split(user["role"]):  # 产值只读，但自报/核定拆分属日志审核数据
+        d["output_series"] = output_svc.strip_review_split(d.get("output_series"))
+        if isinstance(d["kpis"].get("output"), dict):
+            d["kpis"]["output"] = output_svc.strip_review_split([d["kpis"]["output"]])[0]
     d["kpis"] = _pm_kpis(d["kpis"], user["role"])
     return d
 

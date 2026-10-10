@@ -222,24 +222,30 @@ def renumber(sections: list[dict]) -> list[dict]:
     return out
 
 
-def pm_scope(facts: dict, tpl: dict, narrative: dict, checks: list[dict]) -> tuple[dict, dict, dict, list[dict]]:
-    """给项目经理看的报表：剔除产值栏目（叙述、表格、数字核验）、产值事实，以及工程量的自报/核定拆分；
-    其他栏目叙述里含“产值”的句子同样裁掉。
-    只裁剪返回给项目经理的视图，冻结入库的事实与叙述不改；工程主管、领导看到的是完整版。"""
-    hidden = output_keys(tpl)
+def pm_scope(facts: dict, tpl: dict, narrative: dict, checks: list[dict], drop_output: bool = False) -> tuple[dict, dict, dict, list[dict]]:
+    """给项目经理看的报表：去掉工程量的自报/核定拆分（日志审核数据，进度表与产值表同口径）；产值节只读照常显示（RJ 10-10）。
+    drop_output=True（问答引用报表时）：另剔除产值栏目（叙述、表格、数字核验）、产值事实，其他栏目里含“产值”的句子同样裁掉——
+    问答不向项目经理推产值。只裁剪返回给项目经理的视图，冻结入库的事实与叙述不改。"""
+    hidden = output_keys(tpl) if drop_output else set()
     tpl = {**tpl, "sections": renumber([s for s in tpl["sections"] if s["key"] not in hidden])}
-    facts = {k: v for k, v in facts.items() if k != "output"}
+    facts = {k: v for k, v in facts.items() if not (drop_output and k == "output")}
     facts["progress"] = [{**{k: v for k, v in p.items() if k not in ("log_ids_self", "log_ids_approved")},
                           "qty": [{k: v for k, v in q.items() if k not in ("self", "approved")} for q in p.get("qty", [])]} for p in facts.get("progress", [])]
+    if isinstance(facts.get("output"), dict):
+        split_keys = {"self_total", "approved_total", "log_ids_self", "log_ids_approved"}
+        o = {k: v for k, v in facts["output"].items() if k not in split_keys}
+        if o.get("by_activity"):
+            o["by_activity"] = [{k: v for k, v in a.items() if not k.endswith(("_self", "_approved"))} for a in o["by_activity"]]
+        facts["output"] = o
     if "template" in facts:
         facts["template"] = tpl
-    narrative = {k: strip_output(v) for k, v in (narrative or {}).items() if k not in hidden}
+    narrative = {k: (strip_output(v) if drop_output else v) for k, v in (narrative or {}).items() if k not in hidden}
     checks = [x for x in checks or [] if x.get("field") not in hidden]
     return facts, tpl, narrative, checks
 
 
 def table_rows(facts: dict, name: str, split: bool = True) -> tuple[list[str], list[list]]:
-    """split=False：进度表不列“其中分包自报/其中港湾核定”（项目经理口径）。"""
+    """split=False：进度表、产值表不列“分包自报/港湾核定”拆分（项目经理口径）。"""
     g = lambda v: "未知" if v is None else f"{v:g}"  # noqa: E731
     if name == "progress":
         if not split:
@@ -254,6 +260,9 @@ def table_rows(facts: dict, name: str, split: bool = True) -> tuple[list[str], l
                 [[f"{m['code']} {m['name']}", m["p6_date"], m["forecast"], m["p80"], m.get("prob_label") or (f"{m['prob_pct']}%" if m["prob_pct"] is not None else "—")] for m in facts.get("milestones", [])])
     if name == "output":
         o = facts.get("output") or {}
+        if not split:
+            return (["作业", "清单", "工程量", "内部产值统计（非计量认证）"],
+                    [[f"{a['activity_code']} {a['name']}", a["boq"], f"{a['qty']:g}{a['unit']}", f"{a['value']:,.2f}"] for a in o.get("by_activity", [])])
         return (["作业", "清单", "工程量（合计）", "分包自报 / 港湾核定", "内部产值统计（非计量认证）", "其中自报 / 核定"],
                 [[f"{a['activity_code']} {a['name']}", a["boq"], f"{a['qty']:g}{a['unit']}",
                   f"{a['qty_self']:g} / {a['qty_approved']:g}{a['unit']}" if "qty_self" in a else "—", f"{a['value']:,.2f}",
@@ -268,8 +277,8 @@ def table_rows(facts: dict, name: str, split: bool = True) -> tuple[list[str], l
     return [], []
 
 
-def to_docx(report: dict, hide_output: bool = False) -> Path:
-    """hide_output=True：项目经理导出的版本，不含产值节、自报/核定列与相关说明。"""
+def to_docx(report: dict, hide_split: bool = False) -> Path:
+    """hide_split=True：项目经理导出的版本，不含自报/核定拆分与相关说明（产值节照常，只读）。"""
     from docx import Document
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.oxml.ns import qn
@@ -278,7 +287,7 @@ def to_docx(report: dict, hide_output: bool = False) -> Path:
     facts, nar = loads(report["facts_json"]), loads(report["narrative_json"], {})
     guard = loads(report["number_check_json"], [])
     tpl = facts.get("template") or report_agent.default_template(report["kind"])
-    if hide_output:
+    if hide_split:
         facts, tpl, nar, guard = pm_scope(facts, tpl, nar, guard)
     doc = Document()
     style = doc.styles["Normal"]
@@ -315,22 +324,22 @@ def to_docx(report: dict, hide_output: bool = False) -> Path:
         elif val:
             doc.add_paragraph(val)
         if sec.get("table"):
-            headers, rows = table_rows(facts, sec["table"], split=not hide_output)
+            headers, rows = table_rows(facts, sec["table"], split=not hide_split)
             if rows:
                 table(headers, rows)
     doc.add_heading("附：数据来源说明", level=1)
     doc.add_paragraph("表格数字由系统从技术员确认提交的施工日志及 P6 计划自动统计；文字部分由中国交建交融大模型起草，经项目部审核。"
                       f"引用编号 L 为施工日志编号（共 {len(facts['logs']['ids'])} 份），W 为进度预警编号。")
-    if not hide_output:
+    if not hide_split:
         doc.add_paragraph("工程量分两层：分包自报＝技术员已提交、待港湾审核的数量；港湾核定＝港湾已审核通过的数量；二者相加为合计。"
                           "被退回的数量不计入。产值为内部产值统计（非计量认证），不是业主计量或结算金额。")
     else:
-        doc.add_paragraph("被退回的数量不计入。")
+        doc.add_paragraph("被退回的数量不计入。产值为内部产值统计（非计量认证），不是业主计量或结算金额。")
     if guard:
         nums = [x["number"] for x in guard if x.get("number")]
         if nums:
             doc.add_paragraph("数字核验提示：叙述中以下数字未在统计事实中找到，请审核人核实：" + "、".join(nums))
-    out = settings.export_dir / f"report_{report['id']}{'_pm' if hide_output else ''}.docx"
+    out = settings.export_dir / f"report_{report['id']}{'_pm' if hide_split else ''}.docx"
     _an.humanize_doc(doc)   # 作业代码 → 中文简称（services/act_names.py）
     doc.save(out)
     return out

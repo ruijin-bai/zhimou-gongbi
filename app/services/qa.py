@@ -72,7 +72,7 @@ def can_ask(user: dict, agent: str | None) -> bool:
     sc = SCOPES.get(agent)
     if not sc:
         return False
-    if R.hides_output(user["role"]) and agent not in R.PM_AGENTS:
+    if user["role"] in R.PM_SCOPE and agent not in R.PM_ASK_AGENTS:
         return False
     if agent == "dispatch":
         from . import cmd as cmd_svc
@@ -190,7 +190,7 @@ EXTRA_FACTS = {"nudge": _nudge_facts, "cmd": _cmd_facts, "claims": _claims_facts
                "gate": _gate_facts, "tickets": _tickets_facts, "conceal": _conceal_facts}
 
 
-# 项目经理问到范围外的事（填报、记录率、日志/数据审核、产值等，关键词表与简报守卫 brief.scope_ok 同一张）：确定性拒答，不调用 AI
+# 项目经理问到范围外的事（填报、记录率、日志/数据审核等，关键词表见 brief.ask_scope_ok；产值可以问，RJ 10-10）：确定性拒答，不调用 AI
 PM_REFUSAL = "不在项目经理的查看范围。可以问进度、质量、安全方面的问题，例如关键作业进度、预警、隐患整改。"
 
 
@@ -217,14 +217,14 @@ def _output_facts(conn, pid: int) -> list[str]:
     return out
 
 
-def _report_facts(conn, pid: int, role: str = "") -> list[str]:
+def _report_facts(conn, pid: int, role: str = "", question: str = "") -> list[str]:
     from ..ai import report_agent
     out = []
     for r in all_(conn, "SELECT id, kind, period_start, period_end, facts_json, narrative_json FROM reports WHERE project_id=? ORDER BY id DESC LIMIT 6", (pid,)):
         nar = loads(r["narrative_json"], {})
-        if R.hides_output(role):  # 项目经理口径：与报表详情同一裁剪（不含产值节，其他节里的产值句也去掉）
+        if role in R.PM_SCOPE and "产值" not in question:  # 项目经理没问产值时不主动带产值（主动问产值则照常引用，RJ 10-10）
             facts = loads(r["facts_json"], {}) or {}
-            _f, _t, nar, _c = report_svc.pm_scope(facts, facts.get("template") or report_agent.default_template(r["kind"]), nar, [])
+            _f, _t, nar, _c = report_svc.pm_scope(facts, facts.get("template") or report_agent.default_template(r["kind"]), nar, [], drop_output=True)
         out.append(f"[R{r['id']}] {'周报' if r['kind'] == 'week' else '月报'} {r['period_start']}~{r['period_end']}：{str(nar)[:500]}")
     from .gongbi_more import lessons   # 已确认的月度复盘经验条目，提问时可引用
     return out + lessons(conn, pid)
@@ -242,14 +242,14 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
     question = question.strip()
     if not question or len(question) > 300:
         raise ValueError("问题不能为空且不超过300字")
-    if agent and R.hides_output(user["role"]) and agent not in R.PM_AGENTS:
-        # 项目经理只关注进度、质量、安全：日志整理、日志预审、产值 Agent 的问答不开放（前端不列，接口同样拒绝）
+    if agent and user["role"] in R.PM_SCOPE and agent not in R.PM_ASK_AGENTS:
+        # 项目经理不审核日志：日志整理、日志预审 Agent 的问答不开放（前端不列，接口同样拒绝）；产值 Agent 可以主动问（RJ 10-10）
         raise PermissionError("该智能体不在项目经理的查看范围")
     if agent in SCOPES and not can_ask(user, agent):
         raise PermissionError("你的岗位看不到这个智能体的数据，不能向它提问")
     if user["role"] in R.PM_SCOPE:
-        from .brief import scope_ok
-        if not scope_ok(question):
+        from .brief import ask_scope_ok
+        if not ask_scope_ok(question):
             return _refuse(question, agent)
     pid = user["project_id"]
     acts = p6.current_activities(conn, pid)
@@ -278,8 +278,10 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
     for s_ in srcs or []:
         if s_.startswith("findings:"):
             facts += _findings_facts(conn, pid, s_.split(":")[1], words)
+    if not scope and "产值" in question:  # 问工笔里明确问产值：带上产值事实（各岗位都能查产值，经理只读）
+        srcs = [*DEFAULT_SOURCES, "output"]
     if srcs:
-        facts += (_dq_facts(conn, pid) if "dq" in srcs else []) + (_output_facts(conn, pid) if "output" in srcs else [])             + (_report_facts(conn, pid, user["role"]) if "reports" in srcs else []) + (_brief_facts(conn, pid) if "brief" in srcs else [])
+        facts += (_dq_facts(conn, pid) if "dq" in srcs else []) + (_output_facts(conn, pid) if "output" in srcs else [])             + (_report_facts(conn, pid, user["role"], question) if "reports" in srcs else []) + (_brief_facts(conn, pid) if "brief" in srcs else [])
         for s_ in srcs:
             if s_ in EXTRA_FACTS:
                 facts += EXTRA_FACTS[s_](conn, user, words)
