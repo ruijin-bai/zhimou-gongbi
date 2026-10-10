@@ -48,15 +48,15 @@
           <button v-if="list.unresolved && list.can_write" class="btn" :disabled="busy" @click="organize">{{ busy ? '归并中' : '归并未识别部位（' + list.unresolved + '）' }}</button>
           <span v-else-if="list.unresolved" class="tiny muted">{{ list.unresolved }} 处部位未识别，已归入“未归部位”</span>
           <span class="grow"></span><span class="tiny muted">共 {{ list.parts.length }} 个部位 · 部位按 P6 作业 WBS 与墩台编号识别</span></div>
-        <div class="xs-grid">
-          <section v-for="p in shownParts" :key="p.name" class="zb-card xs-card" tabindex="0" @click="go('sites', {part: p.name})" @keyup.enter="go('sites', {part: p.name})">
+        <zb-paged v-if="shownParts.length" :items="shownParts" :size="12" :m-size="5" :fit="200" unit="个部位" cls="xs-grid"><template #default="{ item: p }">
+          <section class="zb-card xs-card" tabindex="0" @click="go('sites', {part: p.name})" @keyup.enter="go('sites', {part: p.name})">
             <div class="zb-ch"><ic n="pin"></ic><h2>{{ p.name }}</h2><span class="grow"></span><span class="tiny muted">{{ p.last_update ? '更新 ' + p.last_update.slice(5) : '暂无记录' }}</span></div>
             <div class="row wrap"><span class="chip blue"><ic n="camera"></ic>照片 {{ p.photos }}</span>
               <span :class="['chip', p.hazards_open ? 'red' : (p.hazards ? 'green' : '')]"><ic n="helmet"></ic>隐患 {{ p.hazards }}<template v-if="p.hazards_open"> · 未闭环 {{ p.hazards_open }}</template></span>
               <span class="chip" v-if="p.qc_total"><ic n="search"></ic>质控 {{ p.qc_done }}/{{ p.qc_total }}</span>
               <span class="chip" v-if="p.issues"><ic n="alert"></ic>问题 {{ p.issues }}</span></div>
-            <div class="zb-foot tiny muted">日志 {{ p.log_days }} 天<template v-if="p.activity_count"> · P6 作业 {{ p.activity_count }} 项</template></div></section>
-          <section v-if="!shownParts.length" class="zb-card xs-none"><div class="zb-empty">{{ q ? '没有匹配“' + q + '”的部位' : '暂无部位档案。日志、照片、隐患挂接到部位后自动成档。' }}</div></section></div>
+            <div class="zb-foot tiny muted">日志 {{ p.log_days }} 天<template v-if="p.activity_count"> · P6 作业 {{ p.activity_count }} 项</template></div></section></template></zb-paged>
+        <section v-else class="zb-card xs-none"><div class="zb-empty">{{ q ? '没有匹配“' + q + '”的部位' : '暂无部位档案。日志、照片、隐患挂接到部位后自动成档。' }}</div></section>
       </template>
 
       <template v-if="part && d">
@@ -68,7 +68,7 @@
 
         <section class="zb-card mb" v-if="d.can_write || d.summary"><div class="zb-ch"><ic n="database"></ic><h2>部位概况</h2><span class="grow"></span>
           <span :class="['zb-src', d.summary.source === 'ai' ? 'ai' : '']" v-if="d.summary">{{ d.summary.source === 'ai' ? 'AI 按统计起草' : '系统按统计生成' }} · {{ fmtDT(d.summary.at) }}</span></div>
-          <div v-if="d.summary" class="pre">{{ d.summary.text }}</div><div v-else class="zb-empty">暂无概况，可点页头“生成概况”；数字仅取自下方统计。</div>
+          <zb-clamp v-if="d.summary" :text="d.summary.text" :lines="3" pre title="部位概况"></zb-clamp><div v-else class="zb-empty">暂无概况，可点页头“生成概况”；数字仅取自下方统计。</div>
           <div class="tiny muted mt" v-if="d.summary && d.summary.stale"><span class="chip orange">可能过期</span> 档案已更新，概况未重写。</div>
           <div class="zb-foot tiny muted">概况数字须出自统计，未通过校验时改用规则文字。</div></section>
 
@@ -190,7 +190,7 @@
       <template v-if="pack">
         <div class="tiny muted mb">{{ pack.created_by }} 生成于 {{ fmtDT(pack.created_at) }} · <span :class="['zb-src', pack.narrative.source === 'ai' ? 'ai' : '']">说明：{{ pack.narrative.source === 'ai' ? 'AI 整理' : '系统按规则整理' }}</span></div>
         <div class="banner info" v-if="pack.narrative.note">{{ pack.narrative.note }}</div>
-        <section class="zb-card mb"><div class="zb-ch"><ic n="file"></ic><h2>总说明</h2></div><div class="pre">{{ pack.narrative.overview }}</div></section>
+        <section class="zb-card mb"><div class="zb-ch"><ic n="file"></ic><h2>总说明</h2></div><zb-clamp :text="pack.narrative.overview" :lines="3" pre title="总说明"></zb-clamp></section>
         <section class="zb-card mb" v-for="(e, i) in pack.events" :key="e.key"><div class="zb-ch"><ic n="flag"></ic><h2>事件{{ i + 1 }}：{{ e.cat_name }}</h2><span class="tiny muted">{{ e.company }} · {{ e.date_from }} ~ {{ e.date_to }}</span></div>
           <claim-evidence :e="e" :nar="pack.narrative.events[i]"></claim-evidence></section>
       </template>
@@ -200,10 +200,10 @@
           <div class="row wrap xs-filter"><label class="small">从 <input type="date" class="in xs-date" v-model="from" @change="load"></label>
             <label class="small">到 <input type="date" class="in xs-date" v-model="to" @change="load"></label>
             <select class="in xs-sel" v-model="cat"><option value="">全部类别</option><option v-for="(n, k) in cats" :key="k" :value="k">{{ n }}</option></select></div></div>
-          <div class="tiny muted mb">事件取自施工日志中的停工、缺料、设备故障、天气、变更/指令类问题；天气仅用日志记录。
-            <template v-if="nt.note">通知时效：知悉日起 {{ nt.days }} 天内向监理发出索赔意向通知（{{ nt.clause }}，项目规则可由系统管理员调整），剩 7 天提醒工程主管，剩 3 天升级到项目经理；{{ nt.note }}</template></div>
-          <div class="scroll-x"><table class="t ra-tbl xs-ev-tbl"><thead><tr><th v-if="writer"></th><th>类别</th><th>单位</th><th>时间</th><th>问题记录</th><th>受影响作业</th><th>通知时效</th><th></th></tr></thead><tbody>
-            <template v-for="e in shown" :key="e.key">
+          <div class="tiny muted mb">事件取自施工日志的问题记录<help-tip>事件取自施工日志中的停工、缺料、设备故障、天气、变更/指令类问题；天气仅用日志记录。
+            <template v-if="nt.note">通知时效：知悉日起 {{ nt.days }} 天内向监理发出索赔意向通知（{{ nt.clause }}，项目规则可由系统管理员调整），剩 7 天提醒工程主管，剩 3 天升级到项目经理；{{ nt.note }}</template></help-tip></div>
+          <zb-paged :items="shown" :size="10" :m-size="4" :fit="200" tag="table" cls="t ra-tbl xs-ev-tbl" unit="个事件"><template #head><thead><tr><th v-if="writer"></th><th>类别</th><th>单位</th><th>时间</th><th>问题记录</th><th>受影响作业</th><th>通知时效</th><th></th></tr></thead></template>
+            <template #default="{ item: e }">
               <tr class="click" @click="toggle(e)"><td v-if="writer" data-l="选入" @click.stop><input type="checkbox" class="xs-ck" :checked="sel.includes(e.key)" @change="pick(e.key)"></td>
                 <td data-l="类别"><span class="chip blue">{{ e.cat_name }}</span><span class="chip red" v-if="e.halt">含停工</span></td><td data-l="单位" class="small">{{ e.company }}</td>
                 <td data-l="时间" class="nowrap small">{{ e.date_from }}<template v-if="e.date_to !== e.date_from"> ~ {{ e.date_to.slice(5) }}</template><div class="tiny muted">记录 {{ e.log_days }} 天</div></td>
@@ -218,16 +218,15 @@
                     <a v-if="ns(e).status !== 'pending'" @click="decide(e, 'pending')">撤回决定</a><a @click="aware(e)">改知悉日</a></template>
                   <small>系统不对外发送通知函，发出由人完成，这里只登记。</small></div>
                 <div v-if="!ev[e.key]" class="muted small">加载中</div><claim-evidence v-else :e="ev[e.key]"></claim-evidence></td></tr></template>
-            <tr v-if="!shown.length" class="xs-exrow"><td :colspan="writer ? 8 : 7" class="zb-empty">所选时段暂无索赔相关事件</td></tr></tbody></table></div>
+            <template #empty><div class="zb-empty">所选时段暂无索赔相关事件</div></template></zb-paged>
           <div class="zb-foot xs-make" v-if="writer"><input class="in xs-title" v-model.trim="title" maxlength="60" placeholder="证据包名称（选填）">
             <button class="btn primary" :disabled="!sel.length || busy" @click="make">{{ busy ? '整理中' : '生成证据包（' + sel.length + '）' }}</button>
             <span class="tiny muted">每份最多 8 个事件；生成与导出均记入审计。</span></div>
           <div class="zb-foot tiny muted" v-else>当前角色只读；生成与导出需项目经理、工程主管或安全主管权限。</div></section>
         <section class="zb-card"><div class="zb-ch"><ic n="file"></ic><h2>已生成的证据包</h2><span class="zb-n">{{ packs.length }}</span></div>
           <div v-if="!packs.length" class="zb-empty">暂无证据包。在上方勾选事件后生成。</div>
-          <div class="scroll-x" v-else><table class="t ra-tbl"><thead><tr><th>名称</th><th>事件数</th><th>生成人</th><th>生成时间</th><th>已导出</th></tr></thead><tbody>
-          <tr v-for="p in packs" :key="p.id" class="click" @click="go('claims', {id: p.id})"><td data-l="名称"><b>{{ p.title }}</b></td><td data-l="事件数">{{ p.n_events }}</td><td data-l="生成人">{{ p.created_by }}</td><td data-l="生成时间" class="small muted">{{ fmtDT(p.created_at) }}</td><td data-l="已导出" class="small">{{ p.exported_at ? fmtDT(p.exported_at) : '—' }}</td></tr>
-          </tbody></table></div></section>
+          <zb-paged v-else :items="packs" :size="8" :m-size="4" :fit="140" tag="table" cls="t ra-tbl" unit="份"><template #head><thead><tr><th>名称</th><th>事件数</th><th>生成人</th><th>生成时间</th><th>已导出</th></tr></thead></template>
+          <template #default="{ item: p }"><tr class="click" @click="go('claims', {id: p.id})"><td data-l="名称"><b>{{ p.title }}</b></td><td data-l="事件数">{{ p.n_events }}</td><td data-l="生成人">{{ p.created_by }}</td><td data-l="生成时间" class="small muted">{{ fmtDT(p.created_at) }}</td><td data-l="已导出" class="small">{{ p.exported_at ? fmtDT(p.exported_at) : '—' }}</td></tr></template></zb-paged></section>
       </template>
       <div v-else-if="!err" class="empty">加载中</div></div>`,
     data: () => ({ nt: { notices: {} }, events: [], cats: {}, packs: [], pack: null, notice: "AI整理，待商务/项目经理核实后使用", err: "", from: "", to: "", cat: "", sel: [], open: "", ev: {}, title: "", busy: false, writer: false }),

@@ -70,3 +70,7 @@
   .ct-q { flex-wrap: wrap; } .ct-q .btn { width: 100%; }
   .xl-pick .btn { width: 100%; }
 }
+
+/* ---------- 一屏化（10-10） ---------- */
+/* 部位档案：卡片网格用 zb-paged 内部分页（电脑每页 12 个、手机 5 个），当前页在面板内滚动 */
+.xs .zb-pg-body.zb-fitted { padding: 2px 4px 2px 2px; }

@@ -554,15 +554,17 @@ const AGENT_GROUPS = [
 /// 智能体中心（10-10 改版：每组一张 zb-card，组内是智能体小卡；徽标统一中港蓝；采纳数写明是人员处置计数与样本数，样本不足显示“—（样本不足）”）
 const AgentsCenter = {
   props: ["compact"],
+  // 10-10 一屏化：各分组放进一个面板（电脑端面板内滚动，分组标题吸顶）；卡片职责 2 行；手机每个智能体一行，点开在抽屉里看职责、输入输出与人员反馈并可提问。
   template: `<div v-if="d" class="ra-agents">
   <div class="zb-card ra-pen" v-if="penEmpty"><div class="ra-pen-one"><ic n="chart"></ic><b>AI 渗透率</b><span>{{ penNote }}</span></div></div>
   <section class="zb-card" v-else><div class="zb-ch"><ic n="chart"></ic><h2>AI 渗透率</h2><span class="grow"></span><span class="zb-src">按系统记录统计</span></div>
     <div class="zb-body"><div class="ra-pen-g"><div v-for="(v, k) in d.penetration" :key="k" class="ra-pen-i"><b>{{ v.rate === null || v.rate === undefined ? '—' : pct(v.rate) }}</b>
       <span>{{ k }}<template v-if="v.note">（{{ v.note }}）</template><template v-else>（{{ v.ai }}/{{ v.n }}）</template></span></div></div>
     <details class="tiny muted mt"><summary>口径说明</summary>{{ d.definition }}</details></div></section>
-  <section class="zb-card" v-for="g in groups" :key="g.name"><div class="zb-ch"><ic :n="GROUP_IC[g.name] || 'bot'"></ic><h2>{{ g.name }}</h2><span class="zb-n">{{ g.active.length }}</span><span class="ra-does">{{ g.does }}</span></div>
-  <div class="zb-body"><div class="ra-ag-grid"><div :class="['ra-ag', {askable: askable(a)}]" v-for="a in g.active" :key="a.key"
-      @click="ask(a)" :title="askable(a) ? '点开向' + a.name + '提问' : null">
+  <section class="zb-card ra-ag-box"><div class="ra-ag-scroll" v-fit="220">
+  <div class="ra-ag-sec" v-for="g in groups" :key="g.name"><div class="zb-ch ra-ag-gh"><ic :n="GROUP_IC[g.name] || 'bot'"></ic><h2>{{ g.name }}</h2><span class="zb-n">{{ g.active.length }}</span><span class="ra-does" :title="g.does">{{ g.does }}</span></div>
+  <div class="ra-ag-grid"><div :class="['ra-ag', {askable: askable(a)}]" v-for="a in g.active" :key="a.key"
+      @click="pick(a)" :title="askable(a) ? '点开向' + a.name + '提问' : null">
     <div class="ra-ag-h"><span class="ra-ag-ic"><ic :n="a.icon"></ic></span><b>{{ a.name }}</b><span class="grow"></span><button class="zb-chip ra-ask" v-if="askable(a)" @click.stop="ask(a)"><ic n="message"></ic>提问</button></div>
     <div class="ra-ag-d" :title="a.duty">{{ a.duty }}</div>
     <div class="ra-ag-io" :title="'输入：' + a.inputs + '；输出：' + a.outputs">输入：{{ a.inputs }}<br>输出：{{ a.outputs }}</div>
@@ -572,11 +574,22 @@ const AgentsCenter = {
       <span>人员反馈 {{ a.feedback.decided }} 件：采纳 {{ a.feedback.adopted }} · 驳回 {{ a.feedback.rejected }}</span>
       <span class="ra-rate" v-if="a.feedback.rate !== null">采纳率 {{ pct(a.feedback.rate) }}（{{ a.feedback.adopted }}/{{ a.feedback.decided }}）</span><span class="ra-rate muted" v-else>采纳率 —（样本不足）</span></div>
     <div class="ra-ag-rs" v-if="a.feedback && a.feedback.reasons.length"><span class="muted">驳回原因（人填写）：</span><span class="reason" v-for="r in a.feedback.reasons" :key="r.text">{{ r.text }} ×{{ r.n }}</span></div>
-    </div></div></div></section>
-  <details class="zb-card ra-idle" v-if="idle.length"><summary class="zb-ch"><ic n="clock"></ic><h2>尚未运行的智能体</h2><span class="zb-n">{{ idle.length }}</span><span class="grow"></span><span class="zb-link">展开</span></summary>
-    <div class="ra-ag-grid"><div :class="['ra-ag', 'idle', {askable: askable(a)}]" v-for="a in idle" :key="a.key" @click="ask(a)"><div class="ra-ag-h"><span class="ra-ag-ic"><ic :n="a.icon"></ic></span><b>{{ a.name }}</b><span class="grow"></span><button class="zb-chip ra-ask" v-if="askable(a)" @click.stop="ask(a)"><ic n="message"></ic>提问</button></div>
-      <div class="ra-ag-d">{{ a.duty }}</div><div class="ra-ag-f"><span>所属：{{ a.group }}</span></div></div></div></details></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
-  data: () => ({ d: null, err: null, GROUP_IC: { "现场记录与资料": "edit", "安全与质量": "shield", "进度与产值": "trend", "进度": "trend", "简报与报表": "file", "协同与问答": "message", "其他": "bot" } }),
+    </div></div></div>
+  <details class="ra-idle" v-if="idle.length"><summary class="zb-ch ra-ag-gh"><ic n="clock"></ic><h2>尚未运行的智能体</h2><span class="zb-n">{{ idle.length }}</span><span class="grow"></span><span class="zb-link">展开</span></summary>
+    <div class="ra-ag-grid"><div :class="['ra-ag', 'idle', {askable: askable(a)}]" v-for="a in idle" :key="a.key" @click="pick(a)"><div class="ra-ag-h"><span class="ra-ag-ic"><ic :n="a.icon"></ic></span><b>{{ a.name }}</b><span class="grow"></span><button class="zb-chip ra-ask" v-if="askable(a)" @click.stop="ask(a)"><ic n="message"></ic>提问</button></div>
+      <div class="ra-ag-d">{{ a.duty }}</div><div class="ra-ag-f"><span>所属：{{ a.group }}</span></div></div></div></details></div></section>
+  <zb-drawer v-if="cur" :title="cur.name" @close="cur = null"><div class="ra-ag-dw">
+    <p class="zb-read">{{ cur.duty }}</p>
+    <div class="small"><b>输入</b>：{{ cur.inputs || '—' }}</div><div class="small"><b>输出</b>：{{ cur.outputs || '—' }}</div>
+    <div class="small muted">近 7 天 {{ cur.runs_7d || 0 }} 次<template v-if="cur.last"> · 最近运行 {{ fmtDT(cur.last) }}</template><template v-if="cur.group"> · 所属：{{ cur.group }}</template></div>
+    <div v-if="cur.findings && (cur.findings.open || cur.findings.resolved)"><span class="chip orange" v-if="cur.findings.open">待处理 {{ cur.findings.open }}</span> <span class="chip" v-if="cur.findings.resolved">闭环 {{ cur.findings.resolved }}</span></div>
+    <div class="ra-ag-fb" v-if="cur.feedback"><span>人员反馈 {{ cur.feedback.decided }} 件：采纳 {{ cur.feedback.adopted }} · 驳回 {{ cur.feedback.rejected }}</span>
+      <span class="ra-rate" v-if="cur.feedback.rate !== null">采纳率 {{ pct(cur.feedback.rate) }}（{{ cur.feedback.adopted }}/{{ cur.feedback.decided }}）</span><span class="ra-rate muted" v-else>采纳率 —（样本不足）</span>
+      <span class="tiny muted">只统计人已处置的事项，是人员反馈计数，不是准确率。</span></div>
+    <div class="ra-ag-rs" v-if="cur.feedback && cur.feedback.reasons.length"><span class="muted">驳回原因（人填写）：</span><span class="reason" v-for="r in cur.feedback.reasons" :key="r.text">{{ r.text }} ×{{ r.n }}</span></div></div>
+    <template #foot v-if="askable(cur)"><button class="btn primary" @click="ask(cur)"><ic n="message"></ic>向{{ cur.name }}提问</button></template></zb-drawer>
+  </div><load-state v-else loading :error="err" @retry="load"></load-state>`,
+  data: () => ({ d: null, err: null, cur: null, GROUP_IC: { "现场记录与资料": "edit", "安全与质量": "shield", "进度与产值": "trend", "进度": "trend", "简报与报表": "file", "协同与问答": "message", "其他": "bot" } }),
   computed: {
     // 渗透率各项都没有数（如仿真项目一律不计）时，整张卡收成一行，不铺满屏的“—”
     penEmpty() { return Object.values(this.d.penetration || {}).every((v) => v.rate === null || v.rate === undefined); },
@@ -602,20 +615,21 @@ const AgentsCenter = {
     // 能不能问由后端按岗位给出（qa.can_ask：有问答范围、且本岗位看得到它的数据）；点卡片进入问工笔页，只查这个智能体的数据
     askable(a) { return !!a.askable; },
     ask(a) { if (this.askable(a)) go("agents", { tab: "ask", agent: a.key, name: a.name }); },
+    // 电脑端点能提问的卡片直接进问答；手机（卡片只剩一行）和不能提问的卡片在抽屉里看详情
+    pick(a) { if (window.innerWidth >= 861 && this.askable(a)) this.ask(a); else this.cur = a; },
   },
 };
 
 /// AI 产出被人采纳情况（应用成效页下半部分）：只用系统已有记录；样本不足 / 无记录如实标注。采纳、驳回是人员处置计数，不是准确率
 const AdoptionTable = {
-  template: `<section class="zb-card ra-sec" v-if="a"><div class="zb-ch"><ic n="check-circle"></ic><h2>AI 产出被人采纳情况</h2><span class="zb-n">{{ a.agents.length }}</span><span class="grow"></span><span class="zb-src">按智能体 · 人员处置计数</span></div>
+  template: `<section class="zb-card ra-sec" v-if="a"><div class="zb-ch"><ic n="check-circle"></ic><h2>AI 产出被人采纳情况</h2><span class="zb-n">{{ a.agents.length }}</span><help-tip>只数系统里已有的记录：AI 调用取自调用留痕，采纳/驳回取自人的实际处置（人员反馈计数，括号内为 采纳数/已处置数）；样本不足 {{ a.min_samples }} 显示“—（样本不足）”，没有记录显示“—”。采纳率不是准确率。</help-tip><span class="grow"></span><span class="tiny muted ra-idle-l" v-if="a.idle.length" :title="'还没有记录的智能体：' + a.idle.join('、')">另 {{ a.idle.length }} 个智能体还没有记录</span><span class="chip orange ra-mock" v-if="a.has_mock" title="含离线模拟模型的产出，仅供开发测试，不计入应用成效">含离线模拟 · 不计入成效</span><span class="zb-src">人员处置计数</span>
+    <details class="defs ra-defs"><summary class="small zb-link">口径说明</summary><div class="ra-defs-pop"><div v-for="(v, k) in a.definitions" :key="k">{{ k }}：{{ v }}</div></div></details></div>
     <div class="zb-body">
-    <div class="ra-sim" v-if="a.simulation"><ic n="info"></ic>仿真数据，不计入应用成效，不能作为试点或成效数据对外表述。</div>
-    <div class="ra-sim" v-if="a.has_mock"><ic n="info"></ic>含离线模拟模型的调用与产出，仅供开发测试，不能作为应用成效。</div>
-    <div class="tiny muted">只数系统里已有的记录：AI 调用取自调用留痕，采纳/驳回取自人的实际处置（人员反馈计数，括号内为 采纳数/已处置数）；样本不足 {{ a.min_samples }} 显示“—（样本不足）”，没有记录显示“—”。采纳率不是准确率。</div>
+    <div class="ra-sim" v-if="a.simulation && !sim"><ic n="info"></ic><span>仿真数据，不计入应用成效，不能作为试点或成效数据对外表述。</span></div>
     <empty-state compact class="mt" v-if="!a.agents.length" reason="还没有 AI 调用或人工处置记录。AI 产出被人确认或驳回后，会在这里按智能体统计。"></empty-state>
-    <div class="ra-tw" v-else><table class="t ra-rt mt"><thead><tr><th>智能体</th><th class="right">调用</th><th class="right">成功率</th><th class="right">降级/修复/补跑</th>
-      <th class="right">采纳</th><th class="right">驳回</th><th class="right">修改率</th><th>驳回原因（人填写）</th></tr></thead>
-    <tbody><template v-for="r in a.agents" :key="r.key"><tr>
+    <zb-paged v-else :items="a.agents" :size="10" :m-size="2" :fit="100" tag="table" cls="t ra-rt ra-adp" unit="个智能体"><template #head><thead><tr><th>智能体</th><th class="right">调用</th><th class="right">成功率</th><th class="right">降级/修复/补跑</th>
+      <th class="right">采纳</th><th class="right">驳回</th><th class="right">修改率</th><th>驳回原因（人填写）</th></tr></thead></template>
+    <template #default="{ item: r }"><tr>
       <td class="ra-rt-h"><b>{{ r.name }}</b><span class="chip orange" v-if="r.mock" style="margin-left:6px">含模拟 {{ r.mock }}</span></td>
       <td class="right" data-l="调用">{{ r.calls || '—' }}</td>
       <td class="right" data-l="成功率">{{ cell(r.success) }}</td>
@@ -626,10 +640,10 @@ const AdoptionTable = {
       <td class="small" data-l="驳回原因"><span v-if="!r.reasons.length" class="muted">—</span><span class="reason" v-for="x in r.reasons" :key="x.text">{{ x.text }} ×{{ x.n }}</span></td></tr>
       <tr class="ra-rt-sub" v-if="r.sources.length || r.confirm_only.length"><td colspan="8" class="tiny muted">
         <span v-for="s in r.sources" :key="s.label" style="margin-right:14px">{{ s.label }}：{{ s.adopted }} / {{ s.rejected }}</span>
-        <span v-for="s in r.confirm_only" :key="s.label" style="margin-right:14px">{{ s.label }}：{{ s.done }} / {{ s.offered }}</span></td></tr></template></tbody></table></div>
-    <div class="tiny muted mt" v-if="a.idle.length">还没有记录的智能体：{{ a.idle.join('、') }}</div>
-    <details class="defs mt"><summary class="small muted">口径说明</summary><div v-for="(v, k) in a.definitions" :key="k">{{ k }}：{{ v }}</div></details></div></section>`,
+        <span v-for="s in r.confirm_only" :key="s.label" style="margin-right:14px">{{ s.label }}：{{ s.done }} / {{ s.offered }}</span></td></tr></template></zb-paged>
+    </div></section>`,
   data: () => ({ a: null }),
+  computed: { sim: () => isSim() },   // sim：页面上方已有仿真提示时不再重复   // 手机只列前 2 个智能体，其余进抽屉
   async mounted() { try { this.a = (await GET("/api/metrics")).ai_adoption; } catch (e) { /* 成效页主体已提示 */ } },
   methods: {
     pct,

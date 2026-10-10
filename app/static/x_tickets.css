@@ -76,3 +76,7 @@
   .xt-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .xt-rep, .xt-num, .xt-date, .xt-age { width: calc(50% - 4px); }
 }
+/* 一屏化（10-10）：各页签列表用 zb-paged 内部分页（电脑端当前页在面板内滚动） */
+.xt-list > .xt-card:last-child, .xt-list > :last-child .xt-card { margin-bottom: 0; }
+.xt .zb-paged { margin-bottom: 12px; }
+.xt-card .zb-paged { margin-bottom: 0; }

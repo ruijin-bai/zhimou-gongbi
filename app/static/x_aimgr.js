@@ -6,7 +6,7 @@ const aimNum = (n) => (n >= 10000 ? (n / 10000).toFixed(1).replace(/\.0$/, "") +
 const aimPct = (used, cap) => (cap ? Math.min(100, Math.round((used / cap) * 100)) : 0);
 
 const AiMgrPage = {
-  template: `<div v-if="o" class="ra-aim"><page-head page="aimgr"><template #meta>修改即时生效，密钥不显示；这里只管模型与额度，不涉及业务处理。</template><template #actions><button class="btn" @click="rebalance">推荐分配</button><button class="btn primary" @click="openAdd">添加 Key</button></template></page-head>
+  template: `<div v-if="o" class="ra-aim"><page-head page="aimgr"><template #meta>修改即时生效，密钥不显示<help-tip>这里只管模型与额度，不涉及业务处理；额度按本系统记账的 token 控制，不等同平台侧余额。</help-tip></template><template #actions><button class="btn" @click="rebalance">推荐分配</button><button class="btn primary" @click="openAdd">添加 Key</button></template></page-head>
     <div class="ra-sim aim-warn" v-if="o.provider === 'mock'"><ic n="info"></ic>离线模拟模式：暂无可用 Key，配置将在接入 Key 后生效。</div>
     <div class="ra-sim aim-warn" v-else-if="cfg.paused"><ic n="pause"></ic>已暂停全部 AI 调用。<a class="small" @click="togglePause">恢复</a></div>
     <div class="zb-kpis n4">
@@ -14,10 +14,11 @@ const AiMgrPage = {
       <div class="zb-kpi ld-static"><span class="zb-kpi-ic"><ic n="sparkles"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">今日 token</span><b class="zb-kpi-v">{{ num(o.totals.today.tokens) }}</b><span class="zb-kpi-s">本系统记账</span></span></div>
       <div class="zb-kpi ld-static"><span class="zb-kpi-ic"><ic n="database"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">累计 token</span><b class="zb-kpi-v">{{ num(o.totals.total.tokens) }}</b><span class="zb-kpi-s">不等同平台侧余额</span></span></div>
       <div :class="['zb-kpi', 'ld-static', o.keys.length ? (usable ? 'green' : 'red') : '']"><span class="zb-kpi-ic"><ic n="link"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">可用 Key</span><b class="zb-kpi-v">{{ usable }}<small> / {{ o.keys.length }}</small></b><span class="zb-kpi-s">{{ o.keys.length ? '用尽、失效或限流时自动切换' : '未登记 Key' }}</span></span></div></div>
+    <div class="seg ra-aim-seg"><button v-for="t in SECS" :key="t[0]" :class="{on: sec === t[0]}" @click="sec = t[0]">{{ t[1] }}</button></div>
 
-    <section class="zb-card"><div class="zb-ch"><ic n="link"></ic><h2>Key 池与额度</h2><span class="zb-n">{{ o.keys.length }}</span><span class="grow"></span><span class="zb-src">额度 0 为不限</span></div>
-      <div class="zb-body"><table class="t ra-rt"><thead><tr><th>Key</th><th>状态</th><th>主责线路</th><th style="min-width:170px">今日 token</th><th class="right">今日调用</th><th class="right">累计 token</th><th></th></tr></thead>
-        <tbody><tr v-for="k in o.keys" :key="k.id" :style="{opacity: k.enabled ? 1 : .55}">
+    <section class="zb-card" v-if="sec === 'keys'"><div class="zb-ch"><ic n="link"></ic><h2>Key 池与额度</h2><span class="zb-n">{{ o.keys.length }}</span><span class="grow"></span><span class="zb-src">额度 0 为不限</span></div>
+      <div class="zb-body"><zb-paged :items="o.keys" :size="10" :m-size="4" :fit="160" tag="table" cls="t ra-rt" unit="把"><template #head><thead><tr><th>Key</th><th>状态</th><th>主责线路</th><th style="min-width:170px">今日 token</th><th class="right">今日调用</th><th class="right">累计 token</th><th></th></tr></thead></template>
+        <template #default="{ item: k }"><tr :style="{opacity: k.enabled ? 1 : .55}">
           <td class="ra-rt-h"><b>{{ k.label }}</b><div class="tiny muted">{{ k.mask }}<span v-if="k.note"> · {{ k.note }}</span></div></td>
           <td data-l="状态"><span :class="['chip', STATE[k.state][0]]">{{ STATE[k.state][1] }}</span><div class="tiny muted">{{ k.state === 'ok' ? '' : k.state_note }}<template v-if="k.state === 'ok' && k.checked_at">{{ k.state_note }}</template></div></td>
           <td data-l="主责线路"><span class="chip blue" v-for="l in k.lanes" :key="l" style="margin:1px">{{ laneName(l) }}</span><span class="tiny muted" v-if="!k.lanes.length">仅作备用</span></td>
@@ -26,22 +27,23 @@ const AiMgrPage = {
           <td class="right" data-l="今日调用">{{ k.usage.today.calls }}<span class="tiny muted" v-if="k.daily_calls"> / {{ k.daily_calls }}</span><span class="tiny" style="color:var(--red)" v-if="k.usage.today.fails"> · 失败{{ k.usage.today.fails }}</span></td>
           <td class="right" data-l="累计 token">{{ num(k.usage.total.tokens) }}<span class="tiny muted" v-if="k.total_tokens"> / {{ num(k.total_tokens) }}</span></td>
           <td class="nowrap ra-rt-a"><button class="btn sm" :disabled="busy === 't' + k.id" @click="test(k)">{{ busy === 't' + k.id ? '测试中' : '测试' }}</button>
-            <button class="btn sm" @click="openEdit(k)">编辑</button></td></tr>
-          <tr v-if="!o.keys.length"><td colspan="7"><div class="zb-empty">暂无 Key。点页头“添加 Key”登记后，按主责线路分担调用。</div></td></tr></tbody></table></div></section>
+            <button class="btn sm" @click="openEdit(k)">编辑</button></td></tr></template>
+          <template #empty><div class="zb-empty">暂无 Key。点页头“添加 Key”登记后，按主责线路分担调用。</div></template></zb-paged></div></section>
 
-    <section class="zb-card"><div class="zb-ch"><ic n="sliders"></ic><h2>线路与模型</h2><span class="zb-n">{{ o.lanes.length }}</span><span class="grow"></span><span class="zb-src">各线路可单独指定模型，由主责 Key 优先承担</span></div>
-      <div class="zb-body"><table class="t ra-rt"><thead><tr><th>线路</th><th style="min-width:250px">模型</th><th>主责 Key</th><th></th></tr></thead>
+    <section class="zb-card" v-if="sec === 'lanes'"><div class="zb-ch"><ic n="sliders"></ic><h2>线路与模型</h2><span class="zb-n">{{ o.lanes.length }}</span><span class="grow"></span><span class="zb-src">各线路可单独指定模型，由主责 Key 优先承担</span></div>
+      <div class="zb-body"><div class="ra-tw" v-fit="160"><table class="t ra-rt"><thead><tr><th>线路</th><th style="min-width:250px">模型</th><th>主责 Key</th><th></th></tr></thead>
         <tbody><tr v-for="l in o.lanes" :key="l.key"><td class="ra-rt-h"><b>{{ l.name }}</b><div class="tiny muted">{{ l.desc }}</div></td>
           <td data-l="模型"><input class="in" :list="'aim-' + l.key" v-model.trim="cfg['model_' + l.key]" :placeholder="l.key === 'asr' ? '留空则不启用语音转写' : '模型名'"><datalist :id="'aim-' + l.key"><option v-for="m in modelsFor(l.key)" :key="m.id" :value="m.id"></option></datalist></td>
           <td class="small" data-l="主责 Key"><span v-if="l.keys.length">{{ l.keys.join('、') }}</span><span class="muted" v-else>无，由备用 Key 承担</span></td>
           <td class="nowrap ra-rt-a"><button class="btn sm" v-if="l.key !== 'asr'" :disabled="busy === 'l' + l.key" @click="laneTest(l)">{{ busy === 'l' + l.key ? '测试中' : '测试' }}</button>
-            <div class="tiny" :style="{color: laneRes[l.key] && laneRes[l.key].ok ? 'var(--green)' : 'var(--red)'}" v-if="laneRes[l.key]"><ic :n="laneRes[l.key].ok ? 'check' : 'x'"></ic>{{ laneRes[l.key].ok ? laneRes[l.key].key + ' ' + laneRes[l.key].latency_ms + 'ms' : laneRes[l.key].error }}</div></td></tr></tbody></table>
-      <div class="tiny muted mt" v-if="modelErr">{{ modelErr }}</div>
-      <div class="tiny muted mt" v-else-if="!modelsDone">加载模型清单中</div>
-      <div class="tiny muted mt" v-else-if="!models.length">没有取到可选模型清单，可手动输入模型名。</div>
-      <div class="tiny muted mt" v-else>共 {{ models.length }} 个可选模型；图像线路须选多模态（VL / V）模型。</div></div></section>
+            <div class="tiny" :style="{color: laneRes[l.key] && laneRes[l.key].ok ? 'var(--green)' : 'var(--red)'}" v-if="laneRes[l.key]"><ic :n="laneRes[l.key].ok ? 'check' : 'x'"></ic>{{ laneRes[l.key].ok ? laneRes[l.key].key + ' ' + laneRes[l.key].latency_ms + 'ms' : laneRes[l.key].error }}</div></td></tr></tbody></table></div>
+      <div class="row mt ra-aim-f"><div class="tiny muted" v-if="modelErr">{{ modelErr }}</div>
+      <div class="tiny muted" v-else-if="!modelsDone">加载模型清单中</div>
+      <div class="tiny muted" v-else-if="!models.length">没有取到可选模型清单，可手动输入模型名。</div>
+      <div class="tiny muted" v-else>共 {{ models.length }} 个可选模型；图像线路须选多模态（VL / V）模型。</div><div class="grow"></div>
+      <button class="btn primary" @click="saveCfg">保存模型与限额</button></div></div></section>
 
-    <section class="zb-card"><div class="zb-ch"><ic n="shield"></ic><h2>全局限额</h2><span class="grow"></span><span class="zb-src">{{ o.host_ok ? '境内白名单内' : '不在境内白名单' }}</span></div>
+    <section class="zb-card" v-if="sec === 'limit'"><div class="zb-ch"><ic n="shield"></ic><h2>全局限额</h2><span class="grow"></span><span class="zb-src">{{ o.host_ok ? '境内白名单内' : '不在境内白名单' }}</span></div>
       <div class="zb-body"><div class="ra-fg"><div class="field"><label class="f">每人每日调用上限（0 为不限）</label><input class="in" type="number" min="0" v-model.number="cfg.user_daily_calls"></div>
         <div class="field"><label class="f">单次照片数上限</label><input class="in" type="number" min="1" max="20" v-model.number="cfg.max_images"></div>
         <div class="field"><label class="f">调用超时（秒）</label><input class="in" type="number" min="20" max="600" v-model.number="cfg.timeout"></div></div>
@@ -49,12 +51,12 @@ const AiMgrPage = {
       <div class="row mt2"><button class="btn" :class="{danger: !cfg.paused}" @click="togglePause">{{ cfg.paused ? '恢复 AI 调用' : '暂停全部 AI' }}</button><div class="grow"></div>
         <button class="btn primary" @click="saveCfg">保存模型与限额</button></div></div></section>
 
-    <div class="zb-row ra-aim-r">
+    <div class="zb-row ra-aim-r" v-if="sec === 'use'">
       <section class="zb-card"><div class="zb-ch"><ic n="chart"></ic><h2>近 14 天 token</h2><span class="grow"></span><span class="zb-src">本系统记账</span></div><div class="zb-empty" v-if="!o.by_day.some((d) => d.tokens || d.calls)">近 14 天没有按日记账的调用。</div><div class="bars aim-days" v-else><div v-for="d in o.by_day" :key="d.day" :title="d.day + '：' + d.tokens + ' tokens / ' + d.calls + ' 次'"><i :style="{height: dayPct(d) + '%'}"></i></div></div>
         <div class="row between tiny muted mt"><span>{{ o.by_day[0].day.slice(5) }}</span><span>{{ o.by_day[o.by_day.length - 1].day.slice(5) }}</span></div></section>
-      <section class="zb-card"><div class="zb-ch"><ic n="layers"></ic><h2>近 7 天用量分布</h2><span class="zb-n">{{ o.by_kind.length }}</span></div><table class="t ra-rt"><thead><tr><th>用途</th><th>线路</th><th class="right">次数</th><th class="right">token</th></tr></thead>
-        <tbody><tr v-for="k in o.by_kind" :key="k.kind"><td class="small ra-rt-h">{{ k.kind }}</td><td class="small muted" data-l="线路">{{ laneName(k.lane) }}</td><td class="right" data-l="次数">{{ k.calls }}<span class="tiny" style="color:var(--red)" v-if="k.fails"> · 失败 {{ k.fails }}</span></td><td class="right" data-l="token">{{ num(k.tokens) }}</td></tr>
-          <tr v-if="!o.by_kind.length"><td colspan="4"><div class="zb-empty">近 7 天没有调用。</div></td></tr></tbody></table></section></div>
+      <section class="zb-card"><div class="zb-ch"><ic n="layers"></ic><h2>近 7 天用量分布</h2><span class="zb-n">{{ o.by_kind.length }}</span></div><zb-paged :items="o.by_kind" :size="10" :m-size="5" :fit="160" tag="table" cls="t ra-rt" unit="类"><template #head><thead><tr><th>用途</th><th>线路</th><th class="right">次数</th><th class="right">token</th></tr></thead></template>
+        <template #default="{ item: k }"><tr><td class="small ra-rt-h">{{ k.kind }}</td><td class="small muted" data-l="线路">{{ laneName(k.lane) }}</td><td class="right" data-l="次数">{{ k.calls }}<span class="tiny" style="color:var(--red)" v-if="k.fails"> · 失败 {{ k.fails }}</span></td><td class="right" data-l="token">{{ num(k.tokens) }}</td></tr></template>
+          <template #empty><div class="zb-empty">近 7 天没有调用。</div></template></zb-paged></section></div>
 
     <div class="modal-bg" v-if="form" @click.self="form = null"><div class="modal"><h2>{{ form.id ? '编辑 Key' : '添加 Key' }}</h2>
       <div class="field mt" v-if="!form.id"><label class="f">API Key（保存后不再显示）</label><input class="in" type="password" autocomplete="off" v-model.trim="form.key" placeholder="sk-…"></div>
@@ -69,7 +71,9 @@ const AiMgrPage = {
       <div class="field mt"><label class="f">备注</label><input class="in" v-model.trim="form.note" maxlength="100"></div>
       <div class="row mt2"><button class="btn danger" v-if="form.id" @click="remove">删除</button><label class="small" v-if="form.id"><input type="checkbox" v-model="form.enabled"> 启用</label><div class="grow"></div>
         <button class="btn" @click="form = null">取消</button><button class="btn primary" @click="save">保存</button></div></div></div></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
-  data: () => ({ o: null, err: null, cfg: {}, models: [], modelsDone: false, modelErr: "", form: null, busy: "", laneRes: {}, STATE: AIM_STATE }),
+  data: () => ({ o: null, err: null, cfg: {}, models: [], modelsDone: false, modelErr: "", form: null, busy: "", laneRes: {}, STATE: AIM_STATE,
+    // 10-10 一屏化：四个分区用页签切换，每次只显示一块，长表在面板内滚动
+    sec: "keys", SECS: [["keys", "Key 池与额度"], ["lanes", "线路与模型"], ["limit", "全局限额"], ["use", "用量"]] }),
   computed: { usable() { return this.o.keys.filter((k) => k.state === "ok" || k.state === "cool").length; } },
   mounted() { this.load(); this.loadModels(); },
   methods: {
