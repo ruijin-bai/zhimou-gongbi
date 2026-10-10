@@ -403,6 +403,7 @@ const AiNote = {
    - <zb-drawer title @close>：右侧抽屉（手机为底部抽屉），Esc/点遮罩关闭；插槽 head、默认、foot；wide 为宽抽屉。
    - <zb-clamp :text lines title>：正文最多 lines 行（默认 2），超出才出现“全文”，点开在抽屉里看全文；
      也可用默认插槽放富文本、full 插槽放抽屉里的完整内容。
+   - <zb-paged :items size :m-size>：纯罗列列表的内部分页（见文件末尾）；<zb-more> 只用于“前几条 + 其余进抽屉”的摘要块。
    - <zb-more :items limit :m-limit title unit>：只显示前 limit 条（手机 m-limit 条），其余“查看全部 N 条”进抽屉，
      作用域插槽 #default="{ item, i, full }" 渲染每条（full 为 true 表示在抽屉里）。
    ====================================================================== */
@@ -419,12 +420,18 @@ function fitRun() {
   const els = [...FIT.els].filter((el) => el.isConnected);
   if (window.innerWidth < 861) { for (const el of els) { el.style.maxHeight = ""; el.classList.remove("zb-fitted"); } return; }
   if (!els.length) return;
-  const items = els.map((el) => { const r = el.getBoundingClientRect(); return { el, top: r.top + scrollY, h: el.offsetHeight, need: el.scrollHeight, min: el._fitMin || 140 }; }).sort((a, b) => a.top - b.top);
+  // 纵向范围有重叠的面板（并排两栏，哪怕起点高低不同）算同一组：组的高度按“最低底边”算，组内每块的上限 = 组上限 − 它比组顶低出的距离
+  const items = els.map((el) => { const r = el.getBoundingClientRect(); return { el, top: r.top + scrollY, h: el.offsetHeight, need: Math.max(el.scrollHeight, el.offsetHeight), min: el._fitMin || 140 }; }).sort((a, b) => a.top - b.top);
   const groups = [];
   for (const it of items) {
-    const g = groups.find((x) => it.top < x.top + x.h - 4 && it.top + it.h > x.top + 4);
-    if (g) { g.items.push(it); g.h = Math.max(g.h, it.h); g.need = Math.max(g.need, it.need); g.min = Math.max(g.min, it.min); }
-    else groups.push({ top: it.top, h: it.h, need: it.need, min: it.min, items: [it] });
+    const g = groups.find((x) => it.top < x.bot - 4 && it.top + it.h > x.top + 4);
+    if (g) { g.items.push(it); g.bot = Math.max(g.bot, it.top + it.h); }
+    else groups.push({ top: it.top, bot: it.top + it.h, items: [it] });
+  }
+  for (const g of groups) {
+    g.h = g.bot - g.top;
+    g.need = Math.max(...g.items.map((it) => it.top - g.top + it.need));
+    g.min = Math.max(...g.items.map((it) => it.top - g.top + it.min));
   }
   const other = fitContentBottom() - groups.reduce((s, g) => s + g.h, 0);
   const avail = window.innerHeight - other - 2;
@@ -432,7 +439,8 @@ function fitRun() {
   for (const g of groups) {
     const cap = need <= avail ? 0 : Math.max(g.min, Math.floor(avail * g.need / need));
     for (const it of g.items) {
-      const v = cap && it.need > cap ? cap + "px" : "";
+      const c = cap ? Math.max(it.min, cap - (it.top - g.top)) : 0;
+      const v = c && it.need > c ? c + "px" : "";
       if (it.el.style.maxHeight !== v) it.el.style.maxHeight = v;
       it.el.classList.toggle("zb-fitted", !!v);
     }
@@ -440,6 +448,7 @@ function fitRun() {
 }
 const FitDirective = {
   mounted(el, b) {
+    if (b.value === false) return;   // v-fit="false"：不参与（如 <zb-paged :fit="false">）
     el._fitMin = +b.value || 0; FIT.els.add(el);
     if (!FIT.ro) { FIT.ro = new ResizeObserver(fitSchedule); window.addEventListener("resize", fitSchedule); }
     FIT.ro.observe(el); if (el.firstElementChild) FIT.ro.observe(el.firstElementChild);
@@ -489,4 +498,39 @@ const ZbMore = {
     shown() { return this.items.slice(0, this.n); },
   },
   methods: { key(item, i) { return item && typeof item === "object" && item.id != null ? item.id : i; } },
+};
+
+/* <zb-paged>：纯罗列的列表（预警、隐患、待办、催办记录、台账、消息、记录流……）统一内部分页（RJ 10-10：只能罗列的文字列表必须分页，不靠拉长页面）。
+   每页固定条数（size，手机 m-size），底部一行“共 N 条 · 上一页 1 2 … 下一页”，手机简化为“上一页 2/5 下一页”；
+   items 变了（筛选、搜索、刷新）自动回第 1 页。电脑端当前页列表自带 v-fit（页码条始终在屏内；一页放不下时页内滚动），:fit="false" 关闭。作用域插槽 #default="{ item, i }"（i 为全表序号）；
+   表格用 tag="table"（cls="t" 等），#head 插槽放 <thead>，默认插槽渲染 <tr>；#empty 插槽放空态。 */
+const ZbPaged = {
+  props: { items: { type: Array, default: () => [] }, size: { type: Number, default: 10 }, mSize: Number, tag: { type: String, default: "div" }, cls: String, unit: { type: String, default: "条" }, fit: { type: [Number, Boolean], default: 120 } },
+  template: `<div class="zb-paged"><div class="zb-pg-body" v-fit="fit"><component :is="tag" :class="['zb-pg-list', cls]"><slot name="head"></slot>
+      <tbody v-if="tag === 'table'"><template v-for="(item, i) in shown" :key="key(item, start + i)"><slot :item="item" :i="start + i"></slot></template></tbody>
+      <template v-else v-for="(item, i) in shown" :key="key(item, start + i)"><slot :item="item" :i="start + i"></slot></template></component></div>
+    <slot name="empty" v-if="!items.length"></slot>
+    <nav class="zb-pg" v-if="pages > 1" aria-label="分页"><span class="zb-pg-n">共 {{ items.length }} {{ unit }}</span><span class="grow"></span>
+      <button type="button" class="zb-pg-b prev" :disabled="p <= 1" @click="go(p - 1)" aria-label="上一页"><ic n="chevron"></ic><span v-if="narrow">上一页</span></button>
+      <template v-if="!narrow"><template v-for="(x, k) in nums" :key="k"><span class="zb-pg-gap" v-if="x === 0">…</span><button v-else type="button" :class="['zb-pg-b', {on: x === p}]" :aria-current="x === p ? 'page' : null" @click="go(x)">{{ x }}</button></template></template>
+      <span class="zb-pg-c" v-else>{{ p }} / {{ pages }}</span>
+      <button type="button" class="zb-pg-b next" :disabled="p >= pages" @click="go(p + 1)" aria-label="下一页"><span v-if="narrow">下一页</span><ic n="chevron"></ic></button></nav></div>`,
+  data: () => ({ p: 1, narrow: window.innerWidth < 861 }),
+  mounted() { this.onR = () => { this.narrow = window.innerWidth < 861; }; window.addEventListener("resize", this.onR); },
+  unmounted() { window.removeEventListener("resize", this.onR); },
+  watch: { items() { this.p = 1; }, pages(n) { if (this.p > n) this.p = Math.max(1, n); } },
+  computed: {
+    n() { return this.narrow && this.mSize ? this.mSize : this.size; },
+    pages() { return Math.max(1, Math.ceil(this.items.length / this.n)); },
+    start() { return (this.p - 1) * this.n; },
+    shown() { return this.items.slice(this.start, this.start + this.n); },
+    // 页码：最多 7 格，首尾常驻，中间用 … 省略（0 表示省略号）
+    nums() {
+      const t = this.pages, p = this.p;
+      if (t <= 7) return Array.from({ length: t }, (_, i) => i + 1);
+      const a = [1]; const lo = Math.max(2, Math.min(p - 1, t - 4)), hi = Math.min(t - 1, Math.max(p + 1, 5));
+      if (lo > 2) a.push(0); for (let x = lo; x <= hi; x++) a.push(x); if (hi < t - 1) a.push(0); a.push(t); return a;
+    },
+  },
+  methods: { go(x) { this.p = Math.min(Math.max(1, x), this.pages); }, key(item, i) { return item && typeof item === "object" && item.id != null ? item.id : i; } },
 };
