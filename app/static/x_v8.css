@@ -353,3 +353,45 @@ table.t td { border-bottom: 1px solid var(--line2); }
 @media (max-width: 640px) {
   .ph-steps li.cur::before, .ph-steps li.done + li.cur::before { flex: none; min-width: 0; width: auto; height: auto; margin: 0 4px 0 0; background: none; }
 }
+
+/* ======================================================================
+   全站一屏化（RJ 2026-10-10）：电脑端每页一屏，长内容进面板内滚动 / 抽屉；手机最多约 2 屏、不横向溢出。
+   共享件见 x_ui.js 的 v-fit、zb-drawer、zb-clamp、zb-more；页面样式只引用这里的类，不另写一套。
+   ====================================================================== */
+@media (min-width: 861px) {
+  .main { padding-bottom: 10px; }
+  .run-note { margin: 8px 0 0; line-height: 16px; }
+}
+.zb-fitted { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c3cfe2 transparent; }
+.zb-fitted::-webkit-scrollbar { width: 8px; height: 8px; }
+.zb-fitted::-webkit-scrollbar-thumb { background: #c3cfe2; border-radius: 4px; }
+.zb-fitted thead th { position: sticky; top: 0; z-index: 1; background: var(--th); }
+/* 抽屉：电脑右侧 520px（wide 760px），手机底部占满宽、最高 88% 视口 */
+.zb-dw { position: fixed; inset: 0; z-index: 90; }
+.zb-dw-mask { position: absolute; inset: 0; background: rgba(15, 30, 66, .38); }
+.zb-dw-p { position: absolute; top: 0; right: 0; bottom: 0; width: min(520px, 100%); display: flex; flex-direction: column; background: #fff; box-shadow: -8px 0 28px rgba(15, 30, 66, .18); outline: none; animation: zb-dw-in .16s ease-out; }
+.zb-dw-p.wide { width: min(760px, 100%); }
+@keyframes zb-dw-in { from { transform: translateX(24px); opacity: .6; } to { transform: none; opacity: 1; } }
+@keyframes zb-dw-up { from { transform: translateY(32px); opacity: .6; } to { transform: none; opacity: 1; } }
+.zb-dw-h { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px 8px 20px; border-bottom: 1px solid var(--line); }
+.zb-dw-h > b { flex: 1; min-width: 0; font-size: 16.5px; font-weight: 800; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zb-dw-x { flex: none; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: none; color: var(--ink3); cursor: pointer; }
+.zb-dw-x:hover { background: var(--brand-soft); color: var(--brand); }
+.zb-dw-x .ic { width: 20px; height: 20px; margin: 0; }
+.zb-dw-b { flex: 1; min-height: 0; overflow: auto; padding: 14px 20px 20px; overscroll-behavior: contain; }
+.zb-dw-f { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; padding: 10px 20px; border-top: 1px solid var(--line); }
+html.zb-dw-on, html.zb-dw-on body { overflow: hidden; }
+@media (max-width: 860px) {
+  .zb-dw-p, .zb-dw-p.wide { top: auto; left: 0; width: 100%; max-height: 88vh; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 28px rgba(15, 30, 66, .2); animation-name: zb-dw-up; padding-bottom: env(safe-area-inset-bottom); }
+  .zb-dw-h { padding-left: 16px; }
+  .zb-dw-b { padding: 12px 16px 18px; }
+}
+/* 正文截断：默认 2 行，超出出现“全文” */
+.zb-clamp { min-width: 0; }
+.zb-clamp-t { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.zb-clamp-t.pre { white-space: pre-line; }
+.zb-clamp-more { padding: 0; margin-top: 2px; font-size: 13px; }
+.zb-read { font-size: 14.5px; line-height: 1.75; color: var(--ink); overflow-wrap: anywhere; }
+.zb-read.pre { white-space: pre-wrap; }
+.zb-more-all { margin-top: 4px; }
+@media (max-width: 640px) { .zb-clamp-more, .zb-more-all { min-height: 40px; } }

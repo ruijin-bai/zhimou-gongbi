@@ -393,3 +393,100 @@ const AiNote = {
     },
   },
 };
+
+/* ======================================================================
+   全站一屏化共享件（RJ 2026-10-10）：电脑端页面本身不出现纵向滚动，长列表/表格在固定高度面板内滚动，
+   被略去的条目和全文进抽屉或下一层页面；手机关键信息在首屏，页面最多约 2 屏。各页面只用这几件，不各写一套。
+   - v-fit：放在“会变长”的面板主体上（表格外层、列表、正文）。电脑端（宽 ≥ 861）按页面实际超出视口的量给它设
+     max-height、面板内滚动（表头吸顶）；页面放得下时不设限。同一页多个 v-fit 按各自内容高度分配剩余高度
+     （同一行并排的算一组）；可写 v-fit="200" 指定最小高度（默认 140）。手机不生效。
+   - <zb-drawer title @close>：右侧抽屉（手机为底部抽屉），Esc/点遮罩关闭；插槽 head、默认、foot；wide 为宽抽屉。
+   - <zb-clamp :text lines title>：正文最多 lines 行（默认 2），超出才出现“全文”，点开在抽屉里看全文；
+     也可用默认插槽放富文本、full 插槽放抽屉里的完整内容。
+   - <zb-more :items limit :m-limit title unit>：只显示前 limit 条（手机 m-limit 条），其余“查看全部 N 条”进抽屉，
+     作用域插槽 #default="{ item, i, full }" 渲染每条（full 为 true 表示在抽屉里）。
+   ====================================================================== */
+const FIT = { els: new Set(), raf: 0, ro: null, mains: new WeakSet() };
+function fitSchedule() { if (!FIT.raf) FIT.raf = requestAnimationFrame(() => { FIT.raf = 0; fitRun(); }); }
+// 页面内容的自然底边：main 里最后一块的底边 + main 的下内边距（main 在纵向弹性布局里会被撑高，不能直接用它的高度）
+function fitContentBottom() {
+  const main = document.querySelector("main.main"); if (!main) return document.documentElement.scrollHeight;
+  let b = main.getBoundingClientRect().top;
+  for (const c of main.children) { const r = c.getBoundingClientRect(); if (!r.height) continue; b = Math.max(b, r.bottom + (parseFloat(getComputedStyle(c).marginBottom) || 0)); }
+  return b + scrollY + (parseFloat(getComputedStyle(main).paddingBottom) || 0);
+}
+function fitRun() {
+  const els = [...FIT.els].filter((el) => el.isConnected);
+  if (window.innerWidth < 861) { for (const el of els) { el.style.maxHeight = ""; el.classList.remove("zb-fitted"); } return; }
+  if (!els.length) return;
+  const items = els.map((el) => { const r = el.getBoundingClientRect(); return { el, top: r.top + scrollY, h: el.offsetHeight, need: el.scrollHeight, min: el._fitMin || 140 }; }).sort((a, b) => a.top - b.top);
+  const groups = [];
+  for (const it of items) {
+    const g = groups.find((x) => it.top < x.top + x.h - 4 && it.top + it.h > x.top + 4);
+    if (g) { g.items.push(it); g.h = Math.max(g.h, it.h); g.need = Math.max(g.need, it.need); g.min = Math.max(g.min, it.min); }
+    else groups.push({ top: it.top, h: it.h, need: it.need, min: it.min, items: [it] });
+  }
+  const other = fitContentBottom() - groups.reduce((s, g) => s + g.h, 0);
+  const avail = window.innerHeight - other - 2;
+  const need = groups.reduce((s, g) => s + g.need, 0);
+  for (const g of groups) {
+    const cap = need <= avail ? 0 : Math.max(g.min, Math.floor(avail * g.need / need));
+    for (const it of g.items) {
+      const v = cap && it.need > cap ? cap + "px" : "";
+      if (it.el.style.maxHeight !== v) it.el.style.maxHeight = v;
+      it.el.classList.toggle("zb-fitted", !!v);
+    }
+  }
+}
+const FitDirective = {
+  mounted(el, b) {
+    el._fitMin = +b.value || 0; FIT.els.add(el);
+    if (!FIT.ro) { FIT.ro = new ResizeObserver(fitSchedule); window.addEventListener("resize", fitSchedule); }
+    FIT.ro.observe(el); if (el.firstElementChild) FIT.ro.observe(el.firstElementChild);
+    const main = el.closest("main"); if (main && !FIT.mains.has(main)) { FIT.mains.add(main); FIT.ro.observe(main); for (const c of main.children) FIT.ro.observe(c); }
+    fitSchedule(); setTimeout(fitSchedule, 400);
+  },
+  updated() { fitSchedule(); },
+  unmounted(el) { FIT.els.delete(el); if (FIT.ro) FIT.ro.unobserve(el); },
+};
+
+let DRAWER_OPEN = 0;
+const ZbDrawer = {
+  props: { title: String, wide: Boolean },
+  emits: ["close"],
+  template: `<teleport to="body"><div class="zb-dw" @keydown.esc.stop="$emit('close')"><div class="zb-dw-mask" @click="$emit('close')"></div>
+    <aside :class="['zb-dw-p', {wide}]" role="dialog" aria-modal="true" :aria-label="title" tabindex="-1" ref="p">
+      <header class="zb-dw-h"><b>{{ title }}</b><slot name="head"></slot><button type="button" class="zb-dw-x" aria-label="关闭" @click="$emit('close')"><ic n="x"></ic></button></header>
+      <div class="zb-dw-b"><slot></slot></div><footer class="zb-dw-f" v-if="$slots.foot"><slot name="foot"></slot></footer></aside></div></teleport>`,
+  mounted() { DRAWER_OPEN++; document.documentElement.classList.add("zb-dw-on"); this.$nextTick(() => this.$refs.p && this.$refs.p.focus()); },
+  unmounted() { if (--DRAWER_OPEN <= 0) { DRAWER_OPEN = 0; document.documentElement.classList.remove("zb-dw-on"); } },
+};
+
+const ZbClamp = {
+  components: { ZbDrawer },
+  props: { text: String, lines: { type: Number, default: 2 }, title: { type: String, default: "全文" }, pre: Boolean, more: { type: String, default: "全文" } },
+  template: `<div class="zb-clamp"><div ref="t" :class="['zb-clamp-t', {pre}]" :style="{ WebkitLineClamp: lines }"><slot>{{ text }}</slot></div>
+    <button v-if="over" type="button" class="zb-link zb-clamp-more" @click.stop="open = true">{{ more }}<ic n="chevron"></ic></button>
+    <zb-drawer v-if="open" :title="title" @close="open = false"><div :class="['zb-read', {pre}]"><slot name="full"><slot>{{ text }}</slot></slot></div></zb-drawer></div>`,
+  data: () => ({ over: false, open: false }),
+  mounted() { this.check(); this.ro = new ResizeObserver(() => this.check()); this.ro.observe(this.$refs.t); },
+  updated() { this.check(); },
+  unmounted() { if (this.ro) this.ro.disconnect(); },
+  methods: { check() { const t = this.$refs.t; if (!t) return; const o = t.scrollHeight > t.clientHeight + 2; if (o !== this.over) this.over = o; } },
+};
+
+const ZbMore = {
+  components: { ZbDrawer },
+  props: { items: { type: Array, default: () => [] }, limit: { type: Number, default: 5 }, mLimit: Number, title: { type: String, default: "全部" }, unit: { type: String, default: "条" }, tag: { type: String, default: "div" }, cls: String },
+  template: `<component :is="tag" :class="['zb-more', cls]"><template v-for="(item, i) in shown" :key="key(item, i)"><slot :item="item" :i="i" :full="false"></slot></template></component>
+    <button v-if="items.length > n" type="button" class="zb-link zb-more-all" @click="open = true">查看全部 {{ items.length }} {{ unit }}<ic n="chevron"></ic></button>
+    <zb-drawer v-if="open" :title="title + ' · ' + items.length + ' ' + unit" @close="open = false"><component :is="tag" :class="['zb-more', 'full', cls]"><template v-for="(item, i) in items" :key="key(item, i)"><slot :item="item" :i="i" :full="true"></slot></template></component></zb-drawer>`,
+  data: () => ({ open: false, narrow: window.innerWidth < 861 }),
+  mounted() { this.onR = () => { this.narrow = window.innerWidth < 861; }; window.addEventListener("resize", this.onR); },
+  unmounted() { window.removeEventListener("resize", this.onR); },
+  computed: {
+    n() { return this.narrow && this.mLimit ? this.mLimit : this.limit; },
+    shown() { return this.items.slice(0, this.n); },
+  },
+  methods: { key(item, i) { return item && typeof item === "object" && item.id != null ? item.id : i; } },
+};
