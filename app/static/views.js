@@ -389,8 +389,20 @@ const FB_REASONS = {
   closed: ["已组织赶工", "已调整计划并报批", "已落实人员和机械"],
 };
 
+// 预警原因分析正文的容器（一屏化 10-10）：详情页（full）电脑端放进固定高度面板内滚动，手机收成“原因、影响与措施”一行、点开抽屉看全文；
+// 列表里的卡片（非 full）电脑端原样展开、手机同样收进抽屉。只改排布，不改内容。
+const AcFold = {
+  props: { full: Boolean },
+  template: `<div v-if="!full && !narrow"><slot></slot></div><div v-else-if="!narrow" class="rp-ac-fit" v-fit="120"><slot></slot></div>
+    <div v-else class="rp-ac-fold"><button type="button" class="zb-link" @click="open = true">原因、影响与措施<ic n="chevron"></ic></button>
+      <zb-drawer v-if="open" title="原因分析" @close="open = false"><slot></slot></zb-drawer></div>`,
+  data: () => ({ narrow: window.innerWidth < 861, open: false }),
+  mounted() { this.onR = () => { this.narrow = window.innerWidth < 861; }; window.addEventListener("resize", this.onR); },
+  unmounted() { window.removeEventListener("resize", this.onR); },
+};
+
 const AlertCard = {
-  components: { LevelChip },
+  components: { LevelChip, AcFold },
   // full：详情页用，页头多写 P6 数据日期（AC-3.6）。声明为布尔，<alert-card full> 的无值写法才是 true（Vue 3 未声明类型时传入的是空字符串）
   props: { a: Object, full: Boolean },
   emits: ["changed"],
@@ -409,22 +421,23 @@ const AlertCard = {
   <div class="lvl-bar mt"><i :style="{width: Math.min(100, f.planned_pct || 0) + '%', background: '#cdd9e6'}"></i>
     <i :style="{width: Math.min(100, f.actual_pct || 0) + '%', background: a.level === 'red' ? 'var(--red)' : a.level === 'orange' ? 'var(--orange)' : '#d6b300'}"></i></div>
   <div class="small mt" v-if="f.milestones && f.milestones.length">可能影响里程碑：<span v-for="m in f.milestones" :key="m.code" class="chip red" style="margin-right:4px">{{ m.name }} {{ m.planned }}</span></div>
-  <div class="small mt" v-if="f.risk_signals">日报风险信号：<span v-for="r in f.risk_signals" :key="r.log_id + r.desc"><a @click="go('log', {id: r.log_id})">{{ logRef('L' + r.log_id) }}</a> {{ r.type }}：{{ r.desc }}；</span></div>
+  <zb-clamp class="small mt" v-if="f.risk_signals" :lines="2" title="日报风险信号">日报风险信号：<span v-for="r in f.risk_signals" :key="r.log_id + r.desc"><a @click.stop="go('log', {id: r.log_id})">{{ logRef('L' + r.log_id) }}</a> {{ r.type }}：{{ r.desc }}；</span></zb-clamp>
   <div class="ai-box mt" v-if="a.explanation">
-    <div class="hd">原因分析<template v-if="a.explanation_as_of"> · 基于 {{ a.explanation_as_of }} 判定</template><span class="chip orange" v-if="a.explanation_stale" style="margin-left:6px">基于旧判定</span></div>
-    <div class="tiny muted" v-if="a.explanation_stale">分析之后判定已更新（当前判定日 {{ a.as_of }}：{{ a.title }}），以下分析基于旧判定，请{{ can('progress_ops') ? '点“重新分析”' : '等待工程主管重新分析' }}。</div>
+    <div class="hd">原因分析<template v-if="a.explanation_as_of"> · 基于 {{ a.explanation_as_of }} 判定</template><span class="chip orange" v-if="a.explanation_stale" style="margin-left:6px">基于旧判定</span><help-tip v-if="a.explanation_stale" label="基于旧判定" :text="'分析之后判定已更新（当前判定日 ' + a.as_of + '：' + a.title + '），以下分析基于旧判定，请' + (can('progress_ops') ? '点“重新分析”' : '等待工程主管重新分析') + '。'"></help-tip></div>
     <div :class="a.explanation_stale ? 'muted' : ''"><b>{{ a.explanation.judgement }}</b></div>
+    <ac-fold :full="full">
     <div class="small mt" v-for="(c, i) in a.explanation.causes" :key="i">原因{{ i + 1 }}（{{ c.type }}）：{{ c.cause }}
       <a v-for="e in c.evidence" :key="e" class="src" @click="/^L\d+$/.test(e) && go('log', {id: e.slice(1)})">{{ logRef(e) }}</a></div>
     <div class="small mt" v-if="a.explanation.impact">影响：{{ a.explanation.impact }}</div>
     <div class="small mt" v-for="(m, i) in a.explanation.measures" :key="'m' + i">措施{{ i + 1 }}：{{ m.action }} <span class="muted">（{{ m.owner }}，<b v-if="measureDueBad(m.due, a.as_of)" style="color:var(--red)" title="AI 给的期限不可用（占位符或早于判定日），请人工确定">期限待定</b><template v-else>{{ m.due }}</template>）</span></div>
-    <div class="tiny muted mt" v-if="a.explanation.data_gaps.length">信息缺口：{{ a.explanation.data_gaps.join('；') }}</div>
+    <div class="tiny muted mt" v-if="a.explanation.data_gaps.length">信息缺口：{{ a.explanation.data_gaps.join('；') }}</div></ac-fold>
   </div>
-  <div class="small mt muted" v-if="a.feedback_note">反馈：{{ a.feedback_note }}</div>
+  <div class="small mt muted" v-if="a.feedback_note && !can('progress_ops')">反馈：{{ a.feedback_note }}</div>
   <div class="zb-btns rp-ac-act mt" v-if="can('progress_ops')">
     <button class="btn sm" :disabled="busy" @click="explain">{{ busy ? '分析中…' : (a.explanation ? '重新分析' : '分析原因') }}</button>
     <template v-if="a.status === 'open'"><button class="btn sm primary" :disabled="sending" @click="fb('confirmed')">确认属实</button>
       <button :class="['btn', 'sm', {primary: ask === 'false_alarm'}]" @click="openAsk('false_alarm')">误报</button><button :class="['btn', 'sm', {primary: ask === 'closed'}]" @click="openAsk('closed')">处置关闭</button></template>
+    <span class="small muted rp-ac-fb" v-if="a.feedback_note">反馈：{{ a.feedback_note }}</span>
   </div>
   <div class="mt" v-if="ask && a.status === 'open'">
     <div class="small"><b>{{ ask === 'false_alarm' ? '误报原因（必填）' : '处置说明（可空）' }}</b> <span class="tiny muted">点选常用原因，或在下面补充</span></div>
@@ -537,6 +550,7 @@ const AlertDigest = {
 const Alerts = {
   components: { AlertCard, AlertDigest },
   // 10-10 改版：先给态势（全部预警、红色预警分开写；人员反馈是确认/误报的人工计数，不是模型准确率），再筛选 + 小结 + 明细。
+  // 一屏化：电脑端小结（左）与明细（右）并排，各自面板内滚动；明细内部分页（电脑每页 4 条、手机 2 条）。
   template: `<div class="rp-al-page">
   <div class="zb-kpis n4 rp-kpis" v-if="all">
     <button type="button" :class="['zb-kpi', {on: status === '' && !lvl}]" @click="lvl = ''; setStatus('')"><span class="zb-kpi-ic"><ic n="alert"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">全部预警</span>
@@ -554,11 +568,12 @@ const Alerts = {
       <span class="grow"></span>
       <template v-if="can('progress_ops')"><label class="rp-asof"><span class="tiny muted">判定日</span><input type="date" class="in" v-model="asOf"></label><button class="btn primary sm" :disabled="busy" @click="detect">{{ busy ? '判定中…' : '运行判定' }}</button></template></div>
   <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
-  <alert-digest v-if="loaded && items.length > 1 && !lvl" :items="items" :status="status" @changed="replace" @only="(v) => (onlyKey = v)"></alert-digest>
-  <div class="ad-fold" v-if="loaded && items.length > 1 && !onlyKey && !lvl"><a @click="showAll = !showAll">{{ showAll ? '收起明细' : '展开全部 ' + items.length + ' 条明细' }}</a></div>
-  <alert-card v-for="a in shownItems" :key="a.id" :a="a" @changed="replace"></alert-card>
+  <div :class="{'rp-al-g': loaded && items.length > 1 && !lvl && shownItems.length}"><div class="rp-al-gl" v-if="loaded && items.length > 1 && !lvl">
+  <div class="rp-al-dg" v-fit="160"><alert-digest :items="items" :status="status" @changed="replace" @only="(v) => (onlyKey = v)"></alert-digest></div>
+  <div class="ad-fold" v-if="!onlyKey"><a @click="showAll = !showAll">{{ showAll ? '收起明细' : '展开全部 ' + items.length + ' 条明细' }}</a></div></div>
+  <zb-paged v-if="shownItems.length" :items="shownItems" :size="4" :m-size="2" unit="条" cls="rp-al-list"><template #default="{ item: a }"><alert-card :key="a.id" :a="a" @changed="replace"></alert-card></template></zb-paged></div>
   <section class="zb-card" v-if="loaded && !shownItems.length && (!items.length || lvl)"><empty-state compact :reason="lvl ? '这个分类下没有红色预警。' : emptyReason" :action="lvl ? {label: '显示全部颜色', fn: () => (lvl = '')} : emptyAction"></empty-state></section></div>`,
-  data: () => ({ items: [], all: null, lvl: "", status: "open", asOf: "", busy: false, stats: null, loaded: false, err: null, hasPlan: true, showAll: true, onlyKey: false }),
+  data: () => ({ items: [], all: null, lvl: "", status: "open", asOf: "", busy: false, stats: null, loaded: false, err: null, hasPlan: true, showAll: window.innerWidth >= 861, onlyKey: false }),   // 手机先只看小结，明细点“展开”再看（一屏化）
   computed: {
     // 明细默认展开（用户 2026-10-08：小结放上面，下面照常列出，避免大片空白），可收起；“只看需拍板”时只列需拍板的那几条
     shownItems() {
@@ -605,7 +620,7 @@ const Alerts = {
   mounted() { this.asOf = today(); this.load(); },
   methods: {
     can, pct,
-    setStatus(s) { this.status = s; this.showAll = true; this.onlyKey = false; this.load(); },
+    setStatus(s) { this.status = s; this.showAll = window.innerWidth >= 861; this.onlyKey = false; this.load(); },
     async load() {
       this.err = null;
       try {
@@ -632,16 +647,22 @@ const Alerts = {
 };
 
 const AlertDetail = {
-  components: { AlertCard },
+  components: { AlertCard },   // “慢在哪”（x_slowdiag.js 的 SlowDiag）加载后挂到这里的 components，放在右栏
   props: ["id"],
-  template: `<div v-if="a"><page-head page="alert_detail"><template #meta><a @click="back">← 返回</a></template></page-head>
-    <alert-card :a="a" :full="true" @changed="load"></alert-card>
-    <section class="zb-card rp-sec"><div class="zb-ch"><ic n="file"></ic><h2>相关日志证据</h2><span class="zb-n">{{ a.logs.length }}</span><span class="tiny muted">近 14 天提到这项作业的日志</span></div>
-      <div v-for="l in a.logs" :key="l.log_id" class="rp-log"><a @click="go('log', {id: l.log_id})">日志 {{ l.date }}</a> <span class="muted">{{ l.author }}</span>：{{ logText(l) }}</div>
-      <div class="zb-empty" v-if="!a.logs.length">近 14 天没有提到这项作业的日志，原因分析缺少日志依据。</div></section>
-    <section class="zb-card rp-sec"><div class="zb-ch"><ic n="send"></ic><h2>推送记录</h2><span class="zb-n">{{ a.notifications.length }}</span><span class="grow"></span><button class="btn sm" v-if="can('progress_ops')" @click="renotify">重新推送</button></div>
-      <div class="rp-nt" v-for="(n, i) in a.notifications" :key="i"><b>{{ n.name }}</b><span class="tiny muted">{{ fmtDT(n.created_at) }}</span><span class="small">{{ channels(n.channels_json) }}</span></div>
-      <div class="zb-empty" v-if="!a.notifications.length">还没有推送记录。</div></section>
+  // 一屏化（10-10）：电脑端两列、整页一屏——左栏预警卡（原因分析在面板内滚动），右栏（慢在哪 / 相关日志证据 / 推送记录）与左栏等高、栏内滚动；
+  // 日志摘录每条最多两行，全文点开抽屉；日志与推送记录内部分页（电脑每页 5 条，手机每页 1 条）。
+  template: `<div v-if="a" class="rp-ad"><page-head page="alert_detail"><template #meta><a @click="back">← 返回</a></template></page-head>
+    <div class="rp-ad-g"><div class="rp-ad-l"><alert-card :a="a" :full="true" @changed="load"></alert-card></div>
+    <div class="rp-ad-rw"><div class="rp-ad-r">
+    <slow-diag></slow-diag>
+    <section class="zb-card rp-sec rp-ad-logs"><div class="zb-ch"><ic n="file"></ic><h2>相关日志证据</h2><span class="zb-n">{{ a.logs.length }}</span><span class="tiny muted">近 14 天提到这项作业的日志</span></div>
+      <div><zb-paged :items="a.logs" :size="5" :m-size="1" unit="条" :fit="false"><template #default="{ item: l }">
+        <div class="rp-log" :key="l.log_id"><zb-clamp :lines="2" :title="'日志 ' + l.date + ' ' + (l.author || '')"><a @click.stop="go('log', {id: l.log_id})">日志 {{ l.date }}</a> <span class="muted">{{ l.author }}</span>：{{ logText(l) }}</zb-clamp></div></template></zb-paged>
+      <div class="zb-empty" v-if="!a.logs.length">近 14 天没有提到这项作业的日志，原因分析缺少日志依据。</div></div></section>
+    <section class="zb-card rp-sec rp-ad-nt"><div class="zb-ch"><ic n="send"></ic><h2>推送记录</h2><span class="zb-n">{{ a.notifications.length }}</span><span class="grow"></span><button class="btn sm" v-if="can('progress_ops')" @click="renotify">重新推送</button></div>
+      <div><zb-paged :items="a.notifications" :size="5" :m-size="1" unit="条" :fit="false"><template #default="{ item: n }">
+        <div class="rp-nt"><b>{{ n.name }}</b><span class="tiny muted">{{ fmtDT(n.created_at) }}</span><span class="small">{{ channels(n.channels_json) }}</span></div></template></zb-paged>
+      <div class="zb-empty" v-if="!a.notifications.length">还没有推送记录。</div></div></section></div></div></div>
     <ai-note page="alerts"></ai-note></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
   data: () => ({ a: null, err: null }),
   mounted() { this.load(); },
@@ -667,16 +688,16 @@ const Plan = {
     <div class="rp-bar rp-plan-f"><input class="in rp-q" v-model="q" placeholder="搜索代码/名称/WBS" @keyup.enter="load">
       <div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: only === s[0]}" @click="only = s[0]; load()">{{ s[1] }}</button></div></div>
     <component :is="gantt" v-if="gantt && view === 'gantt' && loaded && items.length" :items="items"></component>
-    <div class="scroll-x rp-plan-t" v-show="view === 'table' || !gantt || !items.length"><table class="t"><thead><tr><th>作业</th><th>WBS</th><th>计划</th><th class="right">总浮时</th><th class="right">P6完成</th><th class="right">日志累计</th><th class="right">今日应完成</th><th>判定</th></tr></thead>
-      <tbody><tr v-for="a in items" :key="a.code"><td><span v-if="a.is_critical" class="chip red">关键</span> <b><act-name :c="a.code" :n="a.name" :s="a.short_name"></act-name></b></td>
+    <div class="scroll-x rp-plan-t" v-show="view === 'table' || !gantt || !items.length"><zb-paged v-if="items.length" :items="items" :size="15" :m-size="8" unit="项作业" tag="table" cls="t" :fit="200"><template #head><thead><tr><th>作业</th><th>WBS</th><th>计划</th><th class="right">总浮时</th><th class="right">P6完成</th><th class="right">日志累计</th><th class="right">今日应完成</th><th>判定</th></tr></thead></template>
+      <template #default="{ item: a }"><tr :key="a.code"><td><span v-if="a.is_critical" class="chip red">关键</span> <b><act-name :c="a.code" :n="a.name" :s="a.short_name"></act-name></b></td>
         <td class="small muted">{{ a.wbs_path }}</td><td class="small nowrap">{{ a.early_start }} ~ {{ a.early_finish }}</td>
         <td class="right nowrap">{{ fmtDays(a.total_float_d) }}</td><td class="right">{{ fmtN(a.phys_pct) }}%</td>
         <td class="right">{{ a.log_pct === null ? '—' : fmtN(a.log_pct) + '%' }}<div class="tiny muted" v-if="a.log_qty">{{ fmtN(a.log_qty, 2) }}{{ a.log_unit }}</div>
           <div class="tiny" v-if="a.log_qty_self || a.log_qty_approved"><trust-split :self="a.log_qty_self" :approved="a.log_qty_approved" :self-ids="a.log_ids_self" :approved-ids="a.log_ids_approved" :unit="a.log_unit"></trust-split></div></td>
         <td class="right">{{ a.plan_pct === null ? '—' : fmtN(a.plan_pct) + '%' }}</td>
-        <td><level-chip v-if="a.level" :level="a.level"></level-chip><span class="small" v-if="a.slip"> 滞后{{ fmtN(a.slip) }}天</span><span v-if="a.act_finish" class="chip green">已完成</span></td></tr>
-      <tr v-if="loaded && !items.length"><td colspan="8"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr>
-      <tr v-if="err || !loaded"><td colspan="8"><load-state compact :loading="!loaded" :error="err" @retry="load"></load-state></td></tr></tbody></table></div></section>
+        <td><level-chip v-if="a.level" :level="a.level"></level-chip><span class="small" v-if="a.slip"> 滞后{{ fmtN(a.slip) }}天</span><span v-if="a.act_finish" class="chip green">已完成</span></td></tr></template></zb-paged>
+      <empty-state compact v-if="loaded && !items.length" :reason="emptyReason" :action="emptyAction"></empty-state>
+      <load-state compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state></div></section>
   <details class="zb-card rp-imp" v-if="can('progress_ops')" :open="loaded && !imports.length"><summary class="zb-ch"><ic n="download"></ic><h2>导入 P6 计划</h2>
       <help-tip text="支持 .xer（推荐）或 Excel；XER 含数据日期。每次导入形成新批次，以最新批次为准。"></help-tip>
       <span class="tiny muted">{{ imports.length ? '新一期 P6 更新到了再导入' : '还没有导入 P6 计划' }}</span><span class="grow"></span><span class="rp-imp-o">展开</span></summary>
@@ -685,7 +706,7 @@ const Plan = {
       <button class="btn primary sm" :disabled="!file || busy" @click="upload">{{ busy ? '导入中…' : '导入' }}</button><span class="grow"></span><a class="btn sm" href="/api/p6/export-progress">导出进度表</a></div>
     <div class="small mt" v-if="imports.length">当前：<b>{{ imports[0].file_name }}</b> · 数据日期 {{ imports[0].data_date }} · {{ imports[0].activity_count }} 项作业 / {{ imports[0].relation_count }} 条逻辑关系 · {{ fmtDT(imports[0].imported_at) }} {{ imports[0].imported_by }}</div></div>
   </details></div>`,
-  // RJ 10-09：P6 计划默认看横道图（可全屏），表格是可选视图；导入卡片放在图表之后。10-10：导入收进图表下方的折叠区（还没导入时自动展开），甘特为主
+  // RJ 10-09：P6 计划默认看横道图（可全屏），表格是可选视图；导入卡片放在图表之后。10-10：导入收进图表下方的折叠区（还没导入时自动展开），甘特为主；一屏化：横道图与表格都在面板内滚动（v-fit），整页一屏
   data: () => ({ items: [], imports: [], q: "", only: "", file: null, dataDate: "", busy: false, loaded: false, err: null, view: "gantt" }),
   computed: {
     tabs: () => [["", "全部"], ["critical", "关键作业"], ["alert", "触发预警"], ["active", "进行中"]],
