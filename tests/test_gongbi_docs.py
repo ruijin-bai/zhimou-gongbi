@@ -140,12 +140,13 @@ def test_pm_never_sees_output_in_any_doc(env):
         d = pm.post("/api/gongbi/docs", json={"kind": kind, "ref": ref}).json()
         assert "id" in d, d
         assert "产值" not in str(d) and "value_approved" not in str(d)
-    # 叙述里被人写进的产值句子，项目经理视图同样裁掉
+    # 叙述里被人写进的产值句子：核对标出（所有岗位一致）；项目经理只读产值（RJ 10-10），看到与工程主管同一份文字，不再单独裁剪
     conn = dbmod.connect()
     did = dbmod.one(conn, "SELECT id FROM gongbi_docs WHERE kind='delay_brief'")["id"]
-    conn.execute("UPDATE gongbi_docs SET narrative_json=? WHERE id=?", (dbmod.dumps({"event": "设备故障。本周产值下降。"}), did))
     conn.close()
-    assert "产值" not in pm.get(f"/api/gongbi/docs/{did}").json()["narrative"]["event"]
+    e = login("eng").put(f"/api/gongbi/docs/{did}", json={"narrative": {"event": "设备故障。本周产值下降。"}}).json()
+    assert any(x["issue"] == "出现产值字样" for x in e["check"])
+    assert pm.get(f"/api/gongbi/docs/{did}").json()["narrative"]["event"] == e["narrative"]["event"]
 
 
 def test_notice_of_claim_no_amounts_and_frozen_versions(env):

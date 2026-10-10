@@ -1,7 +1,7 @@
 """工笔文书（周月报以外的类型）：事实底稿冻结入库 → 交融起草 → 逐栏核对（不过的栏退回规则版）→ 人工核对修改 → 确认冻结 → 导出 Word。
 
 - 类型定义见 ai/docs_registry.py；周报 / 月报仍由 services/reports.py 处理，行为不变；
-- 事实底稿只放系统里已确认的数据：不放人名、不放产值与金额（所有岗位一致，项目经理当然也看不到产值）；
+- 事实底稿只放系统里已确认的数据：不放人名、不放产值与金额（所有岗位一致）；叙述里写进“产值”由核对标出，各岗位看到同一份文字（RJ 10-10 项目经理只读产值后不再单独裁剪）；
 - 确认后的文书冻结，不能再改；再次起草同一对象 = 新版本（version + 1，revision_of 指向上一版）；
 - 对外文书由人发送，系统不对外发送任何信函；通知函的“已发出”在索赔证据页由人登记（claim_notice.decide）。
 """
@@ -246,8 +246,6 @@ def tables(kind: str, f: dict) -> dict:
 def view(conn, r: dict, role: str = "") -> dict:
     t = reg.TYPES[r["kind"]]
     facts, nar, chk = loads(r["facts_json"]), loads(r["narrative_json"], {}), loads(r["check_json"], {}) or {}
-    if role == "manager":   # 项目经理口径：所有文书不出现产值（事实底稿本就不含；叙述里若有含“产值”的句子同样裁掉）
-        nar = {k: reports.strip_output(v) for k, v in nar.items()}
     tpl = reg.template(r["kind"])
     tpl["title"] = r["title"]
     tb = tables(r["kind"], facts)
@@ -295,8 +293,6 @@ def edit(conn, user: dict, did: int, narrative: dict, confirm: bool = False) -> 
     if confirm and r["kind"] == "work_contact" and user["role"] not in sub_letters.ISSUER[facts["area"]]:
         raise PermissionError(f"{facts['area_name']}类工作联系单由{'安全主管' if facts['area'] == 'safety' else '工程主管'}签发")
     old = loads(r["narrative_json"], {})
-    if user["role"] == "manager":   # 项目经理看到的是裁掉含“产值”句子的文字；没改的栏保留原文
-        narrative = {k: (old.get(k) if v == reports.strip_output(old.get(k)) else v) for k, v in narrative.items()}
     nar = reg.normalize(r["kind"], {**old, **(narrative or {})}) if narrative else old
     issues = reg.check(r["kind"], nar, reg.facts_text(r["kind"], facts))
     chk = {**(loads(r["check_json"], {}) or {}), "issues": issues}
