@@ -41,7 +41,7 @@ def test_report_hub_segments_by_role_and_old_addresses():
              is('manager', 'reports', {}), is('eng_sup', 'reports', { kind: 'notice_of_claim' }), is('eng_sup', 'week')],
         seg: [seg('tech', 'logs'), seg('tech', 'week'), seg('eng_sup', 'rpt', {}), seg('eng_sup', 'rpt', { seg: 'month' }), seg('manager', 'reports', { kind: 'week' }),
               seg('leader', 'logs'), seg('manager', 'rpt', { seg: 'day' })],
-        docTypes: Reports.computed.docTypes.call({ types: [{ kind: 'week', legacy: true }, { kind: 'month', legacy: true }, { kind: 'notice_of_claim', legacy: false }] }).map((t) => t.kind),
+        docTypes: GongbiHome.computed.list.call({ types: [{ kind: 'week', legacy: true }, { kind: 'month', legacy: true }, { kind: 'notice_of_claim', legacy: false }] }).map((t) => t.kind),
         reportsTpl: Reports.template,
       };
     """)
@@ -51,7 +51,7 @@ def test_report_hub_segments_by_role_and_old_addresses():
     assert out["is"] == [True, True, True, True, True, False, False, False]           # 其余文书仍走“文书”页；非技术员的 #/week 不进报表
     assert out["seg"] == ["day", "week", "day", "month", "week", "week", "week"]      # 拿不到的分页落到第一个可用分页
     assert out["docTypes"] == ["notice_of_claim"]                                     # 文书页不再重复列周报、月报
-    assert 'v-if="!fixed && docTypes.length"' in out["reportsTpl"]
+    assert '<gongbi-home v-if="!fixed && gb">' in out["reportsTpl"]                  # 不带 fixed 是“文书”页（GongbiHome）
 
 
 def test_report_hub_is_rendered_for_old_routes_and_pm_still_blocked_from_logs():

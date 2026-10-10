@@ -1,5 +1,5 @@
 /* x_docs：工笔文书（工笔文书方案 2026-10-08，用户定名“工笔文书”）。
-   - DocTypes：工笔文书页顶部的文书类型条（周报 / 月报仍走原来的周月报流程，其余类型走本文件的 GongbiPanel）；
+   - GongbiHome：工笔文书页（左文书类型、中起草与版本、右可引用事实）；周报 / 月报仍走原来的周月报流程（“报表”页），其余类型走 GongbiPanel；
    - GongbiPanel：同一套步骤 AI 起草 → 人工核对（数字核对标注）→ 确认（致分包文书 = 确认下发）→ 导出 Word；确认后冻结，再起草即新版本；
    - LettersPage（#/letters）：致分包文书的接收与销项：分包签收、进度类书面回复；工程主管接受或退回；
    - 系统不对外发送任何文书：通知函发出后由人在索赔证据页登记“已发出”。 */
@@ -11,16 +11,41 @@ if (typeof PAGE_HEADS !== "undefined") {
 
 const GB_ESC = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-const DocTypes = {
-  props: { modelValue: String, types: Array },
-  emits: ["update:modelValue"],
-  template: `<div class="gb-types" role="tablist" v-if="groups.length"><div class="gb-grp" v-for="g in groups" :key="g.name"><span class="gb-gn">{{ g.name }}</span>
-      <button v-for="t in g.items" :key="t.kind" role="tab" :aria-selected="t.kind === modelValue" :class="['gb-t', {on: t.kind === modelValue}]" @click="$emit('update:modelValue', t.kind)">
-        <span>{{ t.short }}</span><small v-if="t.lang === 'en'">EN</small></button></div></div>`,
+const GB_SHORT = { week: "周报", month: "月报", weekly_en: "英文周报", monthly_en: "英文月报", notice_of_claim: "索赔意向通知函", delay_brief: "延误分析简报",
+  work_contact: "工作联系单", letter_to_sub: "致分包函" };
+
+// 工笔文书页（RJ 10-10 采用 12 号设计：文书类型 | 起草与版本 | 可引用事实）。周报 / 月报在“报表”页，这里不重复列。
+// 数字只取既有接口：类型 /api/gongbi/types、各类已有份数 /api/gongbi/docs、台账数 /api/cockpit 与 /api/alerts、例会 /api/meetings/review；拿不到的块不显示，不补零。
+const GongbiHome = {
+  template: `<div class="gb-home">
+    <section class="zb-hero gb-hero"><div class="zb-hero-tx"><h1>工笔文书</h1><div class="zb-hero-sub">从项目事实到对内对外文书：数字取自系统，AI 起草，人核对确认</div></div></section>
+    <load-state compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
+    <div class="gb-cols" v-else-if="list.length">
+      <nav class="zb-card gb-nav" aria-label="文书类型"><div class="zb-ch"><ic n="layers"></ic><h2>文书类型</h2></div>
+        <label class="gb-pick"><select class="in" v-model="kind" aria-label="文书类型"><optgroup v-for="g in groups" :key="g.name" :label="g.name">
+          <option v-for="t in g.items" :key="t.kind" :value="t.kind">{{ t.short }}{{ cnt[t.kind] ? '（' + cnt[t.kind] + '）' : '' }}</option></optgroup></select></label>
+        <div class="gb-grp" v-for="g in groups" :key="g.name"><div class="gb-gn">{{ g.name }}</div>
+          <button v-for="t in g.items" :key="t.kind" type="button" :class="['gb-t', {on: t.kind === kind}]" :aria-current="t.kind === kind ? 'page' : null" @click="kind = t.kind">
+            <ic n="file"></ic><span class="gb-tn">{{ t.short }}</span><small v-if="t.lang === 'en'">EN</small><span class="zb-n" v-if="cnt[t.kind]" :title="'已有 ' + cnt[t.kind] + ' 份（各版本分别计）'">{{ cnt[t.kind] }}</span></button></div></nav>
+      <div class="gb-main"><gongbi-panel v-if="cur" :kind="kind" :type="cur" :preset="preset" :recent="recent" :key="kind + ':' + pick" @changed="loadCounts" @open="open"></gongbi-panel></div>
+      <gb-side :type="cur" :rules="rules"></gb-side></div>
+    <section class="zb-card" v-else><div class="zb-empty">当前岗位没有可查看的文书类型。</div></section></div>`,
+  data: () => ({ types: [], rules: [], kind: "", preset: null, cnt: {}, docs: [], rpts: [], pick: 0, loaded: false, err: null }),
   computed: {
+    list() { return this.types.filter((t) => !t.legacy); },
+    cur() { return this.list.find((t) => t.kind === this.kind) || null; },
+    // 最近文书：报表里的中文周报 / 月报与本页各类文书合在一起按起草时间取 3 份，点开直达
+    recent() {
+      const name = (k) => (this.list.find((t) => t.kind === k) || {}).zh || GB_SHORT[k] || k;
+      const r = this.rpts.map((x) => ({ key: "r" + x.id, title: `${x.kind === "week" ? "中文周报" : "中文月报"} ${x.period_start.slice(5)}～${x.period_end.slice(5)}`, type: "报表",
+        ok: x.status === "published", okText: "已发布", warn: x.warnings ? (x.status === "published" ? `发布时保留 ${x.warnings} 处未核数字` : `${x.warnings} 处待核`) : "", at: x.created_at, rpt: x.id }));
+      const d = this.docs.map((x) => ({ key: "d" + x.id, title: x.title, type: name(x.kind), ok: x.status === "confirmed", okText: ["work_contact", "letter_to_sub"].includes(x.kind) ? "已下发" : "已确认",
+        warn: x.warnings ? `${x.warnings} 处待核` : "", at: x.created_at, kind: x.kind, doc: x.id }));
+      return r.concat(d).sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 3);
+    },
     groups() {
       const out = [];
-      (this.types || []).forEach((t) => {
+      this.list.forEach((t) => {
         let g = out.find((x) => x.name === t.group);
         if (!g) out.push((g = { name: t.group, items: [] }));
         g.items.push({ ...t, short: GB_SHORT[t.kind] || t.zh });
@@ -28,45 +53,136 @@ const DocTypes = {
       return out;
     },
   },
+  mounted() {
+    const p = store.route.params || {};
+    if (p.kind) { this.kind = p.kind; this.preset = { ref: p.ref || "", doc: p.doc || "" }; }
+    this.load();
+  },
+  methods: {
+    async load() {
+      this.err = null;
+      try {
+        const r = await GET("/api/gongbi/types"); this.types = r.types || []; this.rules = r.rules || []; this.loaded = true;
+        if (!this.cur) { this.kind = this.list.length ? this.list[0].kind : ""; this.preset = null; }
+        this.loadCounts();
+      } catch (e) { this.err = e; }
+    },
+    loadCounts() {
+      GET("/api/gongbi/docs", { quiet: true }).then((ds) => { const c = {}; ds.forEach((d) => { c[d.kind] = (c[d.kind] || 0) + 1; }); this.cnt = c; this.docs = ds; }).catch(() => { this.cnt = {}; this.docs = []; });
+      GET("/api/reports", { quiet: true }).then((r) => { this.rpts = r; }).catch(() => { this.rpts = []; });
+    },
+    open(x) {
+      if (x.rpt) { go("report", { id: x.rpt }); return; }
+      this.kind = x.kind; this.preset = { ref: "", doc: String(x.doc) }; this.pick++;
+    },
+  },
 };
-const GB_SHORT = { week: "周报", month: "月报", weekly_en: "英文周报", monthly_en: "英文月报", notice_of_claim: "索赔意向通知函", delay_brief: "延误分析简报",
-  work_contact: "工作联系单", letter_to_sub: "致分包函" };
+
+// 右栏：可引用事实（当前台账数，不是文书里冻结的数）、例会行动项、相关资料、起草规则。链接只给本岗位能打开的页面
+const GB_SRC = {
+  period: [["已确认进度预警", "progress", { tab: "alerts" }], ["预测与赶工", "progress", { tab: "forecast" }], ["质量台账", "quality"], ["安全台账", "safety"]],
+  event: [["已确认进度预警", "progress", { tab: "alerts" }], ["部位档案与索赔证据", "claims"], ["预测与赶工", "progress", { tab: "forecast" }]],
+  sub: [["致分包文书签收与回复", "letters"], ["质量台账", "quality"], ["安全台账", "safety"], ["开工条件", "gate"]],
+};
+const GbSide = {
+  props: { type: Object, rules: Array },
+  template: `<aside class="gb-side">
+    <section :class="['zb-card', 'gb-facts', {shut: shut('f')}]"><div class="zb-ch" @click="tog('f')"><ic n="database"></ic><h2>可引用事实</h2><span class="grow"></span>
+        <i class="zb-sys">按台账</i><span class="tiny muted" v-if="day">{{ day.slice(5) }}</span></div>
+      <div class="zb-body"><div class="gb-fx" v-if="cp"><button v-for="f in facts" :key="f.k" type="button" :class="['gb-f', f.tone]" :disabled="!f.can" @click="go(f.route, f.params)">
+          <span class="gb-fl">{{ f.label }}<small>{{ f.sub }}</small></span><b>{{ f.v }}</b><ic n="chevron" v-if="f.can"></ic></button></div>
+        <div class="zb-empty" v-else-if="cpErr">台账数暂时取不到。</div><div class="zb-empty" v-else>读取中…</div>
+        <div class="tiny muted gb-fn">当前台账数；起草时系统按所选周期或对象重新取数，冻结在文书里。</div></div></section>
+    <section :class="['zb-card', {shut: shut('m')}]" v-if="mt"><div class="zb-ch" @click="tog('m')"><ic n="users"></ic><h2>例会行动项</h2><span class="grow"></span>
+        <span class="tiny muted" v-if="mt.meeting">上次 {{ mt.meeting.date.slice(5) }}</span></div>
+      <div class="zb-body"><div class="gb-mt" v-if="mt.stats && mt.stats.total">已确认 <b>{{ mt.stats.total }}</b> 项：已完成 {{ mt.stats.done }}，未完成 {{ mt.stats.open }}<template v-if="mt.stats.overdue">，<span class="gb-red">超期 {{ mt.stats.overdue }}</span></template></div>
+        <div class="zb-empty" v-else>{{ mt.message || '上次例会没有已确认的行动项' }}</div>
+        <div class="zb-foot"><a @click="go('meetings')">去例会核对 <ic n="chevron"></ic></a></div></div></section>
+    <section :class="['zb-card', {shut: shut('s')}]" v-if="links.length"><div class="zb-ch" @click="tog('s')"><ic n="folder"></ic><h2>相关资料</h2><span class="grow"></span></div>
+      <div class="zb-body"><a class="gb-ln" v-for="l in links" :key="l[0]" @click="go(l[1], l[2] || {})"><ic n="file"></ic><span>{{ l[0] }}</span><ic n="chevron"></ic></a></div></section>
+    <section :class="['zb-card', {shut: shut('r')}]" v-if="rules && rules.length"><div class="zb-ch" @click="tog('r')"><ic n="shield"></ic><h2>起草规则</h2><span class="grow"></span></div>
+      <div class="zb-body"><ul class="gb-rules"><li v-for="r in rules" :key="r">{{ r }}</li></ul></div></section></aside>`,
+  data: () => ({ cp: null, cpErr: false, alerts: null, mt: null, narrow: window.matchMedia("(max-width: 640px)").matches, opened: {} }),
+  computed: {
+    day() { return this.cp && this.cp.kpis ? this.cp.kpis.day : ""; },
+    facts() {
+      const k = (this.cp && this.cp.kpis) || {}, q = k.quality || {}, s = k.safety || {}, a = { red: 0, orange: 0, yellow: 0, all: 0 };
+      for (const x of this.alerts || []) { a[x.level] = (a[x.level] || 0) + 1; a.all++; }
+      return [
+        { k: "p", label: "已确认进度预警", v: this.alerts ? a.all : "—", tone: a.red ? "red" : "", route: "progress", params: { tab: "alerts" },
+          sub: this.alerts ? `其中红 ${a.red}` + (a.orange ? ` · 橙 ${a.orange}` : "") + (a.yellow ? ` · 黄 ${a.yellow}` : "") : "未取到" },
+        { k: "q", label: "质量问题未闭环", v: q.open == null ? "—" : q.open, tone: q.overdue ? "red" : q.open === 0 ? "green" : "", route: "quality", params: {}, sub: q.overdue ? `超期 ${q.overdue}` : "当前台账" },
+        { k: "s", label: "安全隐患未闭环", v: s.open == null ? "—" : s.open, tone: s.overdue ? "orange" : s.open === 0 ? "green" : "", route: "safety", params: {}, sub: `高风险 ${s.high || 0} · 超期 ${s.overdue || 0}` },
+      ].map((f) => ({ ...f, can: this.can(f.route, f.params) }));
+    },
+    links() {
+      const r = this.type ? this.type.ref : "", key = ["week", "month"].includes(r) ? "period" : r === "event" ? "event" : "sub";
+      const out = (GB_SRC[key] || []).slice();
+      if (["week", "month"].includes(r)) out.push([r === "week" ? "中文周报" : "中文月报", "rpt", { seg: r }]);
+      return out.filter((l) => this.can(l[1], l[2] || {}));
+    },
+  },
+  mounted() {
+    Promise.all([GET("/api/cockpit", { quiet: true }), GET("/api/alerts?status=confirmed", { quiet: true }).catch(() => null)])
+      .then(([cp, al]) => { this.cp = cp; this.alerts = al; }).catch(() => { this.cpErr = true; });
+    if (this.can("meetings")) GET("/api/meetings/review", { quiet: true }).then((r) => { this.mt = r; }).catch(() => { this.mt = null; });
+  },
+  methods: {
+    go,
+    can(route, params = {}) { return !!navMatch(roleOf(), route, params); },
+    // 手机上辅助块默认收起，点标题展开；电脑端始终展开
+    shut(k) { return this.narrow && !this.opened[k]; },
+    tog(k) { if (this.narrow) this.opened = { ...this.opened, [k]: !this.opened[k] }; },
+  },
+};
 
 const GongbiPanel = {
-  props: { kind: String, type: Object, preset: Object },
+  props: { kind: String, type: Object, preset: Object, recent: Array },
+  emits: ["changed", "open"],
   template: `<div class="gb">
-    <div class="card gb-bar"><div class="gb-intro"><b>{{ type.name }}</b><span class="chip blue" v-if="type.outward">对外</span><span class="chip" v-if="type.lang === 'en'">English</span>
-        <div class="small muted">{{ type.intro }}</div></div>
+    <section class="zb-card gb-head"><div class="zb-ch"><ic n="file"></ic><h2>{{ type.zh }}</h2><span class="chip blue" v-if="type.outward">对外</span><span class="chip" v-if="type.lang === 'en'">English</span></div>
+      <div class="gb-intro"><span v-if="type.lang === 'en'" class="gb-en">{{ type.name }}</span>{{ type.intro }}</div>
       <div class="gb-make" v-if="type.can_draft">
-        <label class="small" v-if="refKind === 'week' || refKind === 'month'">包含日期 <input type="date" class="in" v-model="ref"></label>
-        <select class="in gb-sel" v-else v-model="ref"><option value="">{{ refHint }}</option><option v-for="o in refs" :key="o.key" :value="o.key">{{ o.label }} · {{ o.notice }}</option></select>
+        <label class="gb-ref" v-if="refKind === 'week' || refKind === 'month'"><ic n="calendar"></ic>{{ refKind === 'week' ? '报告周' : '报告月' }}包含日期 <input type="date" class="in" v-model="ref"></label>
+        <select class="in gb-sel" v-else v-model="ref" :aria-label="refHint"><option value="">{{ refHint }}</option><option v-for="o in refs" :key="o.key" :value="o.key">{{ o.label }} · {{ o.notice }}</option></select>
         <button class="btn primary ai" :disabled="busy || !ref" @click="make"><ic n="sparkles"></ic>{{ busy ? '起草中 ' + sec + 's' : 'AI 起草' }}</button></div>
-      <div class="tiny muted" v-else>当前岗位只读{{ type.can_confirm ? '，可确认已起草的文书' : '' }}</div></div>
-    <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
-    <div class="rp-split" v-if="items.length"><div class="card rp-list"><div v-for="d in items" :key="d.id" :class="['rp-li', {on: d.id === sel}]" role="button" tabindex="0" @click="sel = d.id" @keyup.enter="sel = d.id">
-        <b>{{ d.title }}</b>
-        <div class="row wrap rp-chips"><span :class="['chip', d.status === 'confirmed' ? 'green' : '']">{{ d.status === 'confirmed' ? (sub ? '已下发' : '已确认') : '草稿' }}</span><span class="chip">第 {{ d.version }} 版</span>
-          <span :class="['chip', d.warnings ? 'orange' : 'green']">核对 · {{ d.warnings ? d.warnings + ' 处待核' : '通过' }}</span></div>
-        <div class="tiny muted">{{ d.source === 'ai' ? 'AI 起草' : '规则版文字' }} · {{ fmtDT(d.created_at) }}</div></div></div>
-      <div class="rp-detail"><gongbi-doc :id="sel" :key="sel" @changed="load"></gongbi-doc></div></div>
-    <div class="card" v-else-if="loaded"><empty-state compact :reason="emptyReason"></empty-state></div></div>`,
-  data: () => ({ items: [], refs: [], ref: "", busy: false, sec: 0, loaded: false, err: null, sel: null }),
+      <div class="tiny muted" v-else>{{ roNote }}</div></section>
+    <load-state compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
+    <template v-else-if="items.length">
+      <section class="zb-card gb-vers"><div class="zb-ch"><ic n="clipboard"></ic><h2>{{ type.can_draft ? '已起草' : '可查看' }}</h2><span class="zb-n">{{ items.length }}</span></div>
+        <button v-for="d in shown" :key="d.id" type="button" :class="['gb-v', {on: d.id === sel}]" :aria-current="d.id === sel ? 'true' : null" @click="sel = d.id">
+          <span class="gb-vt">{{ d.title }}</span>
+          <span class="gb-vc"><span :class="['chip', d.status === 'confirmed' ? 'green' : '']">{{ d.status === 'confirmed' ? (sub ? '已下发' : '已确认') : '草稿' }}</span><span class="chip">第 {{ d.version }} 版</span>
+            <span :class="['chip', d.warnings ? 'orange' : 'green']">核对 · {{ d.warnings ? d.warnings + ' 处待核' : '通过' }}</span></span>
+          <span class="gb-vm">{{ d.source === 'ai' ? 'AI 起草' : '规则版文字' }} · {{ fmtDT(d.created_at) }}</span></button>
+        <div class="zb-foot" v-if="items.length > VERS"><a @click="all = !all">{{ all ? '收起' : '其余 ' + (items.length - VERS) + ' 份' }}</a></div></section>
+      <div class="rp-detail gb-detail" v-if="sel"><gongbi-doc :id="sel" :key="sel" @changed="load"></gongbi-doc></div></template>
+    <section class="zb-card gb-none" v-else><span class="gb-none-ic"><ic n="edit"></ic></span><b>{{ type.can_draft ? '尚未起草' : '暂无可查看的文书' }}</b><p>{{ emptyReason }}</p>
+      <div class="gb-recent" v-if="recent && recent.length"><div class="gb-rh">最近文书</div>
+        <button v-for="x in recent" :key="x.key" type="button" class="gb-rr" @click="$emit('open', x)"><ic n="file"></ic><span class="gb-rt"><b>{{ x.title }}</b><small>{{ x.type }} · {{ fmtDT(x.at) }}</small></span>
+          <span class="gb-vc"><span :class="['chip', x.ok ? 'green' : '']">{{ x.ok ? x.okText : '草稿' }}</span><span class="chip orange" v-if="x.warn">{{ x.warn }}</span></span><ic n="chevron"></ic></button></div></section></div>`,
+  data: () => ({ items: [], refs: [], ref: "", busy: false, sec: 0, loaded: false, err: null, sel: null, all: false, VERS: 4 }),
   computed: {
     refKind() { return this.type.ref; },
     sub() { return this.kind === "work_contact" || this.kind === "letter_to_sub"; },
+    shown() { return this.all ? this.items : this.items.slice(0, this.VERS).concat(this.items.slice(this.VERS).filter((d) => d.id === this.sel)); },
     refHint() { return { event: "选择延误事件（按通知时效排序）", source: "选择已确认的隐患、质量问题或属实预警", company: "选择分包单位与问题类别" }[this.refKind] || "选择对象"; },
+    roNote() {
+      if (roleOf() === "leader") return "只读：只列已确认的文书。";
+      return this.type.can_confirm ? "当前岗位不起草此类文书，可确认已起草的版本。" : "当前岗位只读。";
+    },
     emptyReason() {
-      return this.type.can_draft ? `还没有起草过${this.type.zh}。先选择${this.refKind === "week" || this.refKind === "month" ? "周期" : "对象"}，再点“AI 起草”；数字由系统填写，AI 只组织文字。`
-        : `还没有${this.type.zh}。`;
+      if (!this.type.can_draft) return roleOf() === "leader" ? `还没有已确认的${this.type.zh}。` : `还没有${this.type.zh}，由负责岗位起草后在这里查看。`;
+      return `先选择${this.refKind === "week" || this.refKind === "month" ? "周期" : "对象"}，再点“AI 起草”。数字由系统填写，AI 只组织文字；起草后人工核对、确认。`;
     },
   },
-  watch: { kind() { this.reset(); } },
   mounted() { this.reset(); },
   methods: {
     fmtDT,
     reset() {
-      this.items = []; this.sel = null; this.loaded = false;
-      if (this.refKind === "week" || this.refKind === "month") { const d = new Date(today()); d.setDate(d.getDate() - 1); this.ref = d.toISOString().slice(0, 10); }
+      this.items = []; this.sel = null; this.loaded = false; this.all = false;
+      // 默认日期：英文周报报上一个完整周（取上周日）；例会底稿、三周滚动计划看本周往后，月度类取昨天
+      if (this.refKind === "week" || this.refKind === "month") { const d = new Date(today()); d.setDate(d.getDate() - (this.kind === "weekly_en" ? d.getDay() || 7 : 1)); this.ref = d.toISOString().slice(0, 10); }
       else this.ref = (this.preset && this.preset.ref) || "";
       this.load();
       if (this.type.can_draft && !["week", "month"].includes(this.refKind)) GET("/api/gongbi/refs?kind=" + this.kind).then((r) => (this.refs = r)).catch(() => (this.refs = []));
@@ -82,7 +198,7 @@ const GongbiPanel = {
     },
     async make() {
       this.busy = true; this.sec = 0; const t = setInterval(() => this.sec++, 1000);
-      try { const d = await POST("/api/gongbi/docs", { kind: this.kind, ref: this.ref }); toast(d.note ? "已起草：" + d.note : "已起草，请人工核对"); await this.load(); this.sel = d.id; }
+      try { const d = await POST("/api/gongbi/docs", { kind: this.kind, ref: this.ref }); toast(d.note ? "已起草：" + d.note : "已起草，请人工核对"); await this.load(); this.sel = d.id; this.$emit("changed"); }
       catch (e) { toast(e.message, true); } finally { clearInterval(t); this.busy = false; }
     },
   },
@@ -154,6 +270,7 @@ const GongbiDoc = {
   },
 };
 GongbiPanel.components = { GongbiDoc };
+GongbiHome.components = { GongbiPanel, GbSide };
 
 // ---------------------------------------------------------------------------- 致分包文书：接收与销项
 const LettersPage = {

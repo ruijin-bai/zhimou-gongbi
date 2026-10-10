@@ -676,17 +676,16 @@ const Plan = {
 };
 
 // ---------------------------------------------------------------------------- 报表
-// 工笔文书（用户 10-08 定名）：顶部选文书类型，类型见 x_docs.js。
-// 周报 / 月报（原来的生成、核验、发布流程）10-09 起与日报合成“报表”（main.js ReportHub），这里以 fixed="week|month" 嵌入；不带 fixed 时只列其余文书。
+// 工笔文书（用户 10-08 定名）：不带 fixed 时是“文书”页，整页交给 x_docs.js 的 GongbiHome（类型 | 起草与版本 | 可引用事实，RJ 10-10 采用 12 号设计）。
+// 周报 / 月报（原来的生成、核验、发布流程）10-09 起与日报合成“报表”（main.js ReportHub），这里以 fixed="week|month" 嵌入。
 const Reports = {
-  components: typeof GongbiPanel !== "undefined" ? { DocTypes, GongbiPanel } : {},
+  components: typeof GongbiHome !== "undefined" ? { GongbiHome } : {},
   props: { fixed: String },
-  template: `<div><page-head :page="fixed ? 'rpt' : 'reports'" :title="fixed ? (fixed === 'week' ? '周报' : '月报') : undefined"><template #actions><template v-if="legacy && can('report_gen')">
+  template: `<gongbi-home v-if="!fixed && gb"></gongbi-home><div v-else><page-head :page="fixed ? 'rpt' : 'reports'" :title="fixed ? (fixed === 'week' ? '周报' : '月报') : undefined"><template #actions><template v-if="legacy && can('report_gen')">
       <label class="small rp-date">包含日期 <input type="date" class="in" v-model="ref"></label>
       <button class="btn primary ai" :disabled="busy" @click="gen"><ic n="sparkles"></ic>{{ busy ? '生成中 ' + sec + 's' : '生成' + (kind === 'week' ? '周报' : '月报') }}</button>
       <help-tip text="表格数据取自已提交日志与 P6；叙述中的非统计数字由“数字守卫”标注。"></help-tip></template></template></page-head>
-  <doc-types v-if="!fixed && docTypes.length" v-model="kind" :types="docTypes"></doc-types>
-  <gongbi-panel v-if="!legacy && curType" :kind="kind" :type="curType" :preset="preset"></gongbi-panel><template v-else-if="legacy">
+  <template v-if="legacy">
   <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
   <div class="rp-split" v-if="wide && items.length"><div class="card rp-list"><div v-for="r in items" :key="r.id" :class="['rp-li', {on: r.id === sel}]" role="button" tabindex="0" @click="sel = r.id" @keyup.enter="sel = r.id">
       <b>{{ r.kind === 'week' ? '周报' : '月报' }} · {{ r.period_start.slice(5) }} ～ {{ r.period_end.slice(5) }}</b>
@@ -701,11 +700,9 @@ const Reports = {
       <td class="nowrap">{{ r.gen_seconds }} 秒</td><td class="small muted">{{ fmtDT(r.created_at) }}</td></tr>
       <tr v-if="loaded && !items.length"><td colspan="6"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></td></tr></tbody></table></div></template>
   <ai-note page="reports"></ai-note></div>`,
-  data: () => ({ items: [], kind: "week", ref: "", busy: false, sec: 0, loaded: false, err: null, wide: false, sel: null, types: [], preset: null }),
+  data: () => ({ items: [], kind: "week", ref: "", busy: false, sec: 0, loaded: false, err: null, wide: false, sel: null, gb: typeof GongbiHome !== "undefined" }),
   computed: {
     legacy() { return this.kind === "week" || this.kind === "month"; },
-    docTypes() { return this.types.filter((t) => !t.legacy); },   // 周报 / 月报在“报表”里，这里不重复列
-    curType() { return this.types.find((t) => t.kind === this.kind) || null; },
     rv() { return ReportView; },
     kname() { return this.kind === "month" ? "月报" : "周报"; },
     emptyReason() { return can("report_gen") ? `还没有生成过${this.kname}。表格数据取自已提交日志和 P6，一键即可起草。` : roleOf() === "leader" ? `还没有已发布的${this.kname}。` : `还没有${this.kname}，请工程主管或项目经理先生成。`; },
@@ -715,11 +712,7 @@ const Reports = {
   mounted() {
     const d = new Date(today()); d.setDate(d.getDate() - 1); this.ref = d.toISOString().slice(0, 10);
     this.mq = window.matchMedia("(min-width: 1100px)"); this.wide = this.mq.matches; this.onMq = (e) => { this.wide = e.matches; }; this.mq.addEventListener("change", this.onMq);
-    const p = store.route.params || {};
-    if (this.fixed) { this.kind = this.fixed; this.load(); return; }
-    this.kind = "";
-    if (p.kind) { this.kind = p.kind; this.preset = { ref: p.ref || "", doc: p.doc || "" }; }
-    if (typeof GongbiPanel !== "undefined") GET("/api/gongbi/types").then((r) => { this.types = r.types; if (!this.curType || this.legacy) this.kind = this.docTypes.length ? this.docTypes[0].kind : ""; }).catch(() => { this.types = []; });
+    if (this.fixed) { this.kind = this.fixed; this.load(); }
   },
   unmounted() { if (this.mq) this.mq.removeEventListener("change", this.onMq); },
   methods: {
