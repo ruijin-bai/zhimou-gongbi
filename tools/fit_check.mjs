@@ -5,6 +5,7 @@
 //      纯罗列列表必须用 <zb-paged> 内部分页：同一容器里同类子项超过 12 个且不在分页组件里，记为“未分页长列表”。
 //      现场圈按朋友圈方式连续下滑，豁免分页检查与手机 2 屏上限。
 //      正文区底部不得有独立的说明段落（免责/口径/来源说明并进页头“?”），记为“底部说明段落”。
+//      非首页不得有实景大横幅，页头高度电脑 ≤ 60px、手机 ≤ 156px（各岗位首页除外）。
 //      电脑容差 2px；手机页面不超过约 2 屏（≤ 2.1 倍）；任何宽度都不得横向溢出；正文块可见超过 3 行且多于 80 字算“大段文字”（两档都要截断）。
 // 用法：node tools/fit_check.mjs --base http://127.0.0.1:8690 [--roles manager,eng_sup] [--vp 1366x768,1440x900,360x780,390x844,430x932]
 //        [--out 目录] [--cdp-port 9333] [--pages work,eng] [--no-detail] [--shots] [--stress（追加长英文串，查真实数据下的横向溢出）]
@@ -111,6 +112,10 @@ const MEASURE = `(() => {
       const hasAct = blk.querySelector && blk.querySelector("a, button, input, select, textarea");
       const fs = parseFloat(getComputedStyle(best).fontSize) || 14;
       if (!inCard && !hasAct && (fs <= 13.5 || /note|muted|tiny|tip|hint/.test(blk.className + " " + best.className))) foot = (blk.innerText || "").trim().slice(0, 40).replace(/\\s+/g, " "); } }
+  // 非首页的页头高度（RJ 10-10：实景大横幅只留各岗位首页，其余页面一行紧凑页头）：取 main 里第一个页头/横幅的高度（不含流程步骤条）
+  const hd = main.querySelector(".zb-hero, .home-hero, .ph-band > .ph-row, .ph-plain > .ph-row, .ph > .ph-row");
+  const headH = hd && vis(hd) ? Math.round(hd.getBoundingClientRect().height) : 0;
+  const heroImg = !!main.querySelector(".zb-hero, .home-hero");
   // 卡片：不嵌套在另一张卡片里的 .card / .zb-card / .zb-kpi
   const cards = [...main.querySelectorAll(".card, .zb-card, .zb-kpi, .tl-card, .feed-item, .fi")].filter((el) => vis(el) && !el.parentElement.closest(".card, .zb-card"));
   // 最高的几个区块（主要原因）：main 下第一层到第二层元素按高度排
@@ -119,7 +124,7 @@ const MEASURE = `(() => {
   for (const el of [...top.children]) { if (!vis(el)) continue; const r = el.getBoundingClientRect(); blocks.push({ el: name(el), h: Math.round(r.height), txt: (el.querySelector("h2,h3,b,strong")?.innerText || "").slice(0, 16) }); }
   blocks.sort((a, b) => b.h - a.h);
   const tabbar = document.querySelector(".tabbar"); const tbH = tabbar && vis(tabbar) ? Math.round(tabbar.getBoundingClientRect().height) : 0;
-  return { W, H, docH, ratio: +(docH / H).toFixed(2), overX, offenders, longs: longs.slice(0, 5), nLong: longs.length, lists: lists.slice(0, 4), nList: lists.length, foot, cards: cards.length, blocks: blocks.slice(0, 4), tbH, hash: location.hash };
+  return { W, H, docH, ratio: +(docH / H).toFixed(2), overX, offenders, longs: longs.slice(0, 5), nLong: longs.length, lists: lists.slice(0, 4), nList: lists.length, foot, headH, heroImg, cards: cards.length, blocks: blocks.slice(0, 4), tbH, hash: location.hash };
 })()`;
 
 async function settle() {
@@ -157,6 +162,7 @@ function writeReport(rows) {
     const x = bad.find((r) => r.overX > 1); if (x) a.push(`横向溢出 ${x.overX}px（${x.vp}）：${x.offenders.map((o) => o.el).slice(0, 2).join("；")}`);
     const y = bad.filter((r) => r.overY).sort((p, q) => q.ratio - p.ratio)[0];
     if (y) a.push(`最高块：${y.blocks.slice(0, 2).map((b) => `${b.el}${b.txt ? "「" + b.txt + "」" : ""} ${b.h}px`).join("、")}`);
+    const hb = list.find((r) => r.headBad); if (hb) a.push(`页头过高 ${hb.headH}px${hb.heroImg ? '（带实景横幅）' : ''}（${hb.vp}）`);
     const ft = list.find((r) => r.foot); if (ft) a.push(`底部说明段落「${ft.foot}…」`);
     const pl = list.find((r) => r.nList); if (pl) a.push(`未分页长列表 ${pl.nList} 处（如 ${pl.lists[0].el} ${pl.lists[0].n} 项）`);
     const l = list.find((r) => r.nLong); if (l) a.push(`大段文字 ${l.nLong} 处（如 ${l.longs[0].lines} 行「${l.longs[0].text}…」）`);
@@ -220,8 +226,10 @@ for (const u of ROLES) {
       if (iw > vp.w) { m.overX = Math.max(m.overX, iw - vp.w); m.ratio = +(m.docH * vp.w / iw / vp.h).toFixed(2); }
       const limit = vp.mobile ? MOBILE_MAX : 1;
       if (FEED.has(p.k)) { m.nList = 0; m.lists = []; }
+      const HOME = ["home", "shome", "work", "eng", "sdash", "sysh", "cockpit"];
+      m.headBad = !HOME.includes(p.k) && (m.heroImg || m.headH > (vp.mobile ? 156 : 60));   // 非首页：不得有实景横幅，页头 ≤ 60px（手机 156px：标题、元信息各一行，操作最多两行——360 宽放不下分段加按钮时折一次）
       const overY = vp.mobile ? (!FEED.has(p.k) && m.ratio > MOBILE_MAX) : m.docH > m.H + 2;
-      const row = { role: u.role, roleName: u.name, k: p.k, label: p.label, line: p.line, hash: p.hash, vp: vp.name, mobile: vp.mobile, ...m, limit, overY, overXFail: m.overX > 1, pass: !overY && !(m.overX > 1), errors: errs.slice(0, 3) };
+      const row = { role: u.role, roleName: u.name, k: p.k, label: p.label, line: p.line, hash: p.hash, vp: vp.name, mobile: vp.mobile, ...m, limit, overY, overXFail: m.overX > 1, pass: !overY && !(m.overX > 1) && !m.headBad, errors: errs.slice(0, 3) };
       rows.push(row);
       if (SHOTS) {
         const dir = path.join(OUT, u.role); fs.mkdirSync(dir, { recursive: true });

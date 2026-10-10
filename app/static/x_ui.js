@@ -323,6 +323,7 @@ const HelpTip = {
 // 详情页（事项、预警、日志、报告）只用紧凑标题（ph-plain）。首页、产值页、文书页自带 zb-hero，页头嵌在横幅里时不再加横幅。
 const PH_BAND_ROUTES = ["circle", "safety", "quality", "subs", "qrcodes", "ledger", "progress", "planck", "gate", "backtest", "rpt", "logs", "week", "reports", "letters",
   "meetings", "conceal", "tickets", "sites", "claims", "contract", "xlsx", "agents", "chase", "aimgr", "audit", "users", "settings", "notices", "tasks"];
+const PH_HOME_ROUTES = ["home", "snap", "shome", "work", "eng", "sdash", "sysh", "cockpit"];   // 各岗位首页：保留实景横幅
 const PH_PLAIN_ROUTES = ["finding", "alert", "log", "report", "manual", "capture"];
 const PH_NEST = ".zb-hero, .home-hero, .cp-hero, .m-hero, .home-head, .rv-embed, .gb-detail, .modal, .ph-band";
 const PageHead = {
@@ -352,7 +353,8 @@ const PageHead = {
     kind() {
       if (this.nested) return "";
       const n = (typeof store !== "undefined" && store.route && store.route.name) || "";
-      return PH_BAND_ROUTES.includes(n) ? "band" : PH_PLAIN_ROUTES.includes(n) ? "plain" : "";
+      // RJ 10-10：实景大横幅只留各岗位首页；其余页面一律紧凑页头（ph-band 现为一行紧凑样式，见 x_v8.css 末尾）
+      return PH_HOME_ROUTES.includes(n) ? "" : PH_PLAIN_ROUTES.includes(n) ? "plain" : "band";
     },
   },
 };

@@ -467,3 +467,53 @@ html.zb-dw-on, html.zb-dw-on body { overflow: hidden; }
 .htip-pop > .htip-note:not(:first-child) { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .25); }
 .hdr-note { flex: none; }
 .topbar .hdr-note { margin-right: 4px; }
+/* ======================================================================
+   紧凑页头（RJ 10-10）：带实景底图的大横幅只留各岗位首页；其余页面的页头（PageHead 的 ph-band）是一行：
+   标题 + “?” + 一行小字元信息，右侧操作/分段；无底图、低高度，项目名不重复（只在顶栏与首页横幅出现）。
+   ====================================================================== */
+.ph.ph-band { margin: 0 0 8px; }
+.ph-band > .ph-row, .ph.ph-band > .ph-row { min-height: 40px; padding: 0 2px; border-radius: 0; overflow: visible; background: none; color: inherit; align-items: center; gap: 12px; }
+.ph-band .ph-main { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 12px; row-gap: 0; min-width: 0; }
+.ph-band .ph-title h1 { color: var(--ink); font-size: 19px; font-weight: 800; letter-spacing: .02em; }
+.ph-band .ph-title .chip, .ph-band .ph-meta .chip { background: var(--brand-soft); color: var(--brand); }
+.ph-band .ph-meta { margin-top: 0; font-size: 13px; color: var(--ink3); }
+.ph-band .ph-meta a { color: var(--link); text-decoration: none; }
+.ph-band .htip-b, .ph-band .htip.open .htip-b { color: var(--ink3); }
+.ph-band .ph-act .btn:not(.primary) { background: #fff; border-color: var(--brand-line); color: var(--brand); }
+.ph-band .ph-act .btn.primary { background: var(--brand); border-color: var(--brand); }
+.ph-band .ph-act .seg { background: #fff; border-color: var(--line); }
+.ph-band .ph-steps { margin-top: 6px; }
+@media (min-width: 1101px) and (max-height: 820px) {
+  .ph-band > .ph-row { min-height: 36px; padding: 0 2px; }
+  .ph-band .ph-title h1 { font-size: 18px; }
+  .ph.ph-band { margin-bottom: 6px; }
+}
+@media (max-width: 640px) {
+  .ph-band > .ph-row { min-height: 36px; padding: 0; border-radius: 0; }
+  .ph-band .ph-title h1 { font-size: 17px; }
+  .ph-band .ph-meta { font-size: 12.5px; }
+}
+@media (max-width: 640px) {
+  .ph-band > .ph-row { flex-wrap: wrap; row-gap: 6px; }
+  .ph-band .ph-main { display: block; width: 100%; }
+  .ph-band .ph-meta { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* 元信息手机只留一行，全文在“?”与下一层 */
+  .ph-band .ph-act { width: auto; max-width: 100%; flex-wrap: wrap; gap: 6px; }
+}
+@media (max-width: 640px) {
+  .ph-band .ph-meta { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; white-space: normal; overflow: hidden; }
+  .ph-band .ph-act .seg button { white-space: nowrap; }
+}
+@media (max-width: 640px) {
+  /* 页头里的分段/页签在手机上排成一行横向滑动，不折成多行格子 */
+  .ph-band .ph-act .seg { display: flex; flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .ph-band .ph-act .seg::-webkit-scrollbar { display: none; }
+  .ph-band .ph-act .seg button { flex: none; }
+}
+@media (max-width: 640px) {
+  /* 页头操作区一行：分段在左（可横滑），按钮在右；覆盖各页早先“分段占满整行、按钮另起一行”的写法 */
+  .main .ph.ph-band .ph-act { width: 100%; flex-wrap: wrap; }
+  .main .ph.ph-band .ph-act .seg { display: flex; flex-wrap: nowrap; width: auto; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow-x: auto; }
+  .main .ph.ph-band .ph-act .seg button { flex: none; }
+  .main .ph.ph-band .ph-act > * { min-width: 0; max-width: 100%; }
+  .main .ph.ph-band .ph-act > .btn { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

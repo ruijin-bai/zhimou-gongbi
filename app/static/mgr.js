@@ -479,7 +479,7 @@ const OutputPlanForm = {
 const OutputPage = {
   components: { BarChart, OutputChart, Kpi10, OutputPlanForm },
   template: `<div v-if="o" class="op-page">
-  <section class="zb-hero"><div class="zb-hero-tx"><page-head page="output" title="进度与产值"><template #meta>{{ projName }}</template></page-head></div></section>
+  <page-head page="output" title="产值"></page-head>
   <div class="op-bar"><b>公司周报报送口径</b><span class="op-per">上周 {{ per }}</span><span class="chip blue" v-if="sim" title="仿真项目数据，只用于演示，不作成效或试点数据">仿真演示</span>
     <span class="tiny muted">金额单位：{{ o.kpi10.unit }}</span><span class="grow"></span>
     <div class="zb-btns" v-if="can('output_ops')"><button class="btn ghost sm" @click="showMaps = true">数据接入</button><button class="btn ghost sm" @click="edit = true">录入计划参数</button>
