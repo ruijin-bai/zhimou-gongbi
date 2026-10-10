@@ -2,25 +2,28 @@
    每家分包一张卡：近 30 天安全、质量、进度预警、联系单（工程主管另有周确认按时率；项目经理不看日志填报）；
    数字由系统统计，AI 只写一段评价并经数字核对。不排名、不打分、不写罚款。 */
 const SubProfilePage = {
-  template: `<div><page-head title="分包履约画像" purpose="每家分包近 30 天的安全、质量、进度和联系单情况，供管理参考，不排名"></page-head>
+  template: `<div class="rs-sp"><page-head title="分包履约画像" purpose="每家分包近 30 天的安全、质量、进度和联系单情况，供管理参考，不排名">
+      <template #meta><template v-if="d && d.items.length">近 {{ d.days }} 天（{{ d.items[0].since }} ~ {{ d.items[0].until }}） · 数字由系统统计 · 不排名、不打分</template><template v-else>近 30 天 · 数字由系统统计 · 不排名、不打分</template></template></page-head>
     <load-state class="mb" v-if="!d || err" :loading="!d && !err" :error="err" @retry="load"></load-state>
-    <template v-if="d"><div class="sp-grid" v-if="d.items.length"><div class="card sp-card" v-for="p in d.items" :key="p.company">
-        <div class="row between"><h2>{{ p.company }}</h2><span class="tiny muted">技术员 {{ p.techs }} 人 · {{ p.since.slice(5) }} ~ {{ p.until.slice(5) }}</span></div>
-        <div class="sp-eval"><span class="chip blue" v-if="p.eval.source === 'ai'">AI 评价 · 数字已核对</span><span class="chip" v-else-if="p.eval.source === 'mock'">离线模拟模型</span><span class="chip" v-else>系统统计</span> {{ p.eval.text }}</div>
-        <div class="tiny muted" v-if="p.eval.note">{{ p.eval.note }}</div>
-        <table class="t mt"><tbody>
-          <tr><td>安全隐患</td><td>{{ p.safety.n }} 项<span class="muted">（高风险 {{ p.safety.high }}）</span></td><td>闭环 {{ p.safety.closed }} · 平均 {{ dd(p.safety.avg_days) }}</td><td :class="{red: p.safety.overdue}">超期 {{ p.safety.overdue }}</td></tr>
-          <tr><td>质量问题</td><td>{{ p.quality.n }} 项</td><td>闭环 {{ p.quality.closed }} · 平均 {{ dd(p.quality.avg_days) }}</td><td :class="{red: p.quality.overdue}">超期 {{ p.quality.overdue }}</td></tr>
-          <tr><td>进度预警</td><td>{{ p.progress.alerts }} 条<span class="muted">（红 {{ p.progress.red }}）</span></td><td>负责作业 {{ p.progress.acts }} 项</td><td>属实 {{ p.progress.confirmed }}</td></tr>
-          <tr><td>工作联系单</td><td>{{ p.letters.n }} 份</td><td>24 小时内签收 {{ p.letters.acked_24h }}{{ p.letters.rate === null ? '' : '（' + p.letters.rate + '%）' }}</td><td :class="{red: p.letters.overdue}">超期未回复 {{ p.letters.overdue }}</td></tr>
-          <tr v-if="p.logs"><td>周确认</td><td>{{ p.logs.weeks }} 份</td><td>按时 {{ p.logs.on_time }}{{ p.logs.rate === null ? '' : '（' + p.logs.rate + '%）' }}</td><td></td></tr>
-        </tbody></table></div></div>
-      <div class="card" v-else><empty-state compact reason="还没有标注所属分包单位的账号，无法按单位统计。请系统管理员在账号里填写“所属分包单位”。"></empty-state></div>
-      <div class="tiny muted mt">数字取自系统已确认的隐患、质量问题、进度预警和联系单；AI 只写评价，数字逐个与统计核对，不过则显示系统统计句。</div></template></div>`,
+    <template v-if="d"><div class="rs-sp-grid" v-if="d.items.length"><section class="zb-card rs-sp-card" v-for="p in d.items" :key="p.company">
+        <div class="zb-ch"><ic n="building"></ic><h2>{{ p.company }}</h2><span class="grow"></span><span class="zb-src rs-sp-src">技术员 {{ p.techs }} 人</span></div>
+        <table class="t rs-sp-t"><thead><tr><th>事项</th><th>近 30 天</th><th>处理情况</th><th>需关注</th></tr></thead><tbody>
+          <tr><th scope="row">安全隐患</th><td data-l="近 30 天">{{ p.safety.n }} 项<span class="muted">（高风险 {{ p.safety.high }}）</span></td><td data-l="处理情况">闭环 {{ p.safety.closed }} · 平均 {{ dd(p.safety.avg_days) }}</td><td data-l="需关注" :class="{'tc-over': p.safety.overdue}">超期 {{ p.safety.overdue }}</td></tr>
+          <tr><th scope="row">质量问题</th><td data-l="近 30 天">{{ p.quality.n }} 项</td><td data-l="处理情况">闭环 {{ p.quality.closed }} · 平均 {{ dd(p.quality.avg_days) }}</td><td data-l="需关注" :class="{'tc-over': p.quality.overdue}">超期 {{ p.quality.overdue }}</td></tr>
+          <tr><th scope="row">进度预警</th><td data-l="近 30 天">{{ p.progress.alerts }} 条<span class="muted">（红 {{ p.progress.red }}）</span></td><td data-l="处理情况">负责作业 {{ p.progress.acts }} 项</td><td data-l="需关注">属实 {{ p.progress.confirmed }}</td></tr>
+          <tr><th scope="row">工作联系单</th><td data-l="近 30 天">{{ p.letters.n }} 份</td><td data-l="处理情况">24 小时内签收 {{ p.letters.acked_24h }}{{ p.letters.rate === null ? '' : '（' + p.letters.rate + '%）' }}</td><td data-l="需关注" :class="{'tc-over': p.letters.overdue}">超期未回复 {{ p.letters.overdue }}</td></tr>
+          <tr v-if="p.logs"><th scope="row">周确认</th><td data-l="近 30 天">{{ p.logs.weeks }} 份</td><td data-l="处理情况">按时 {{ p.logs.on_time }}{{ p.logs.rate === null ? '' : '（' + p.logs.rate + '%）' }}</td><td data-l="需关注">—</td></tr>
+        </tbody></table>
+        <div :class="['rs-sp-eval', 'is-' + p.eval.source]"><div class="rs-sp-eh"><b>评语</b><span :class="['chip', p.eval.source === 'ai' ? 'blue' : '']">{{ evalTag(p.eval.source) }}</span></div>
+          <p>{{ p.eval.text }}</p><div class="tiny muted" v-if="p.eval.note">{{ p.eval.note }}</div></div></section></div>
+      <div class="zb-card" v-else><div class="zb-empty"><b>还不能按单位统计</b><p>还没有标注所属分包单位的账号。请系统管理员在账号里填写“所属分包单位”。</p></div></div>
+      <div class="tiny muted mt">数字取自系统已确认的隐患、质量问题、进度预警和联系单；评语只在真实模型输出且数字逐个核对通过时标“AI按当前事实整理”，离线模拟模型输出仅供开发测试、不作结论，其余为系统按统计生成的句子。</div></template></div>`,
   data: () => ({ d: null, err: null }),
   mounted() { this.load(); },
   methods: {
     dd(v) { return v === null || v === undefined ? "—" : v + " 天"; },
+    // 评语来源如实标注：真实模型且通过数字核对 → AI；离线模拟 → 不作结论；规则兜底 → 系统生成
+    evalTag(src) { return src === "ai" ? "AI按当前事实整理" : src === "mock" ? "离线模拟模型输出 · 不作结论" : "系统按当前事实生成"; },
     async load() { this.err = null; try { this.d = await GET("/api/sub-profiles"); } catch (e) { this.err = e; } },
   },
 };

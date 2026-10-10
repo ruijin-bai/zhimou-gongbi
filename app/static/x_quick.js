@@ -560,36 +560,38 @@ const SCAN_TEXT = { pending: "智能体识别中", hazard: "已识别出隐患",
 
 const QuickQr = {
   components: { CandidateBox },
-  template: `<div><page-head page="qrcodes"><template #meta>扫码人只能提交、不能查看项目数据；提交后进入待认领，由安全员处理。</template></page-head>
-    <div class="card"><h2>生成部位二维码</h2>
-      <div class="row wrap"><input class="in grow" v-model.trim="label" maxlength="40" placeholder="如 3号墩" @keyup.enter="create">
-        <select class="in" style="width:auto" v-model.number="days"><option :value="7">有效 7 天</option><option :value="30">有效 30 天</option><option :value="60">有效 60 天</option><option :value="90">有效 90 天</option></select>
-        <button class="btn primary" :disabled="!label || busy" @click="create">生成</button></div>
-      <div class="tiny muted mt" v-if="base">{{ localBase ? '手机暂时打不开这里生成的二维码，请联系系统管理员设置访问地址。' : lanBase ? (isSubOrg() ? '工友手机要连工地 Wi-Fi 才能扫开。' : '手机需与电脑在同一网络（同一 Wi-Fi）才能打开。') : '' }}</div>
-      <div class="tiny muted mt"><help-tip caption="有效期与限次" text="到期自动失效，可随时作废；每码每小时限 12 次提交。"></help-tip></div></div>
-
-    <div class="card mt"><div class="row between wrap"><h2>扫码上报 <span class="chip orange" v-if="pending">{{ pending }} 待认领</span></h2>
+  template: `<div class="rs-qr"><page-head page="qrcodes"><template #meta>{{ isSubOrg() ? '本单位' : '全项目' }} · 扫码人只能提交、不能查看项目数据；提交后进入待认领，由安全员处理</template></page-head>
+    <div class="rs-qr-grid">
+    <section class="zb-card rs-qr-subs"><div class="zb-ch"><ic n="camera"></ic><h2>扫码上报</h2><span :class="['zb-n', {'rs-n-warn': pending}]" :title="'待认领 ' + pending + ' 条'">待认领 {{ pending }}</span><span class="grow"></span>
         <div class="seg"><button :class="{on: seg === 'all'}" @click="setSeg('all')">全部</button><button :class="{on: seg === 'new'}" @click="setSeg('new')">待认领</button><button :class="{on: seg === 'claimed'}" @click="setSeg('claimed')">已认领</button><button :class="{on: seg === 'invalid'}" @click="setSeg('invalid')">无效</button></div></div>
-      <div class="qsub" v-for="s in subs" :key="s.id">
-        <div class="qs-ph"><img v-for="p in s.photos" :key="p.id" :src="p.thumb" @click="store.viewer = p.url"></div>
-        <div class="grow"><div class="row wrap"><b>{{ s.label }}</b><span class="tiny muted">{{ fmtDT(s.created_at) }}</span><span class="tiny muted">回执 {{ s.receipt }}</span></div>
+      <div class="qsub rs-qsub" v-for="s in subs" :key="s.id">
+        <div class="ev-grid rs-qs-ph"><ev-photo v-for="p in s.photos" :key="p.id" size="f" :src="p.thumb" :full="p.url" alt="扫码上报照片"></ev-photo><ev-photo v-if="!s.photos.length" size="f"></ev-photo></div>
+        <div class="grow rs-qs-b"><div class="row wrap"><b>{{ s.label }}</b><span class="tiny muted">{{ fmtDT(s.created_at) }}</span><span class="tiny muted">回执 {{ s.receipt }}</span></div>
           <div class="small" v-if="s.note">“{{ s.note }}”</div>
           <div class="tiny muted" v-if="s.team || s.name">上报人：{{ [s.team, s.name].filter(Boolean).join(' · ') }}（自填）</div>
           <div class="row wrap mt"><span class="chip" :class="s.scan === 'hazard' ? 'red' : s.scan === 'clear' ? 'green' : ''">{{ SCAN_TEXT[s.scan] }}</span>
             <a class="small" v-for="f in s.findings" :key="f.id" @click="go('finding', {id: f.id})"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip orange" v-if="f.candidate">候选</span> {{ f.title }}</a></div>
           <div class="mt" v-for="f in s.findings.filter((x) => x.candidate)" :key="'c' + f.id"><div class="tiny"><b>待确认：</b>{{ f.title }}</div><candidate-box :f="f" :thumb="false" @changed="loadSubs"></candidate-box></div>
           <div class="row wrap mt" v-if="s.status === 'new'"><button class="btn primary sm" :disabled="busy" @click="act(s, 'claim')">认领</button><button class="btn sm" :disabled="busy" @click="act(s, 'invalid')">标无效</button>
-            <span class="tiny muted">认领后{{ isSubOrg() ? '已确认的未处理隐患归入名下' : '仅作标记，责任人不变' }}；AI 候选隐患须先在上方确认</span></div>
+            <span class="tiny muted">认领后{{ isSubOrg() ? '已确认的未处理隐患归入名下' : '仅作标记，责任人不变' }}；AI 候选隐患须先在待我处理里确认</span></div>
           <div class="tiny muted mt" v-else>{{ s.status === 'claimed' ? '已由 ' + (s.claimed_by || '') + ' 认领' : '已标无效' }} {{ fmtDT(s.claimed_at) }}</div></div></div>
-      <div class="empty" v-if="!subs.length">{{ seg === 'new' ? '暂无待认领上报' : '暂无记录' }}</div></div>
+      <div class="zb-empty" v-if="!subs.length">{{ seg === 'new' ? '暂无待认领上报。工友扫码提交后会出现在这里。' : '这个分类下暂无记录。' }}</div></section>
 
-    <div class="card mt"><h2>{{ isSubOrg() ? '本单位二维码' : '全部二维码' }}</h2>
+    <div class="rs-qr-side">
+    <section class="zb-card"><div class="zb-ch"><ic n="plus"></ic><h2>生成部位二维码</h2></div>
+      <div class="row wrap rs-qr-new"><input class="in grow" v-model.trim="label" maxlength="40" placeholder="如 3号墩" aria-label="部位" @keyup.enter="create">
+        <select class="in" v-model.number="days" aria-label="有效期"><option :value="7">有效 7 天</option><option :value="30">有效 30 天</option><option :value="60">有效 60 天</option><option :value="90">有效 90 天</option></select>
+        <button class="btn primary" :disabled="!label || busy" @click="create">生成</button></div>
+      <div class="tiny muted mt" v-if="base">{{ localBase ? '手机暂时打不开这里生成的二维码，请联系系统管理员设置访问地址。' : lanBase ? (isSubOrg() ? '工友手机要连工地 Wi-Fi 才能扫开。' : '手机需与电脑在同一网络（同一 Wi-Fi）才能打开。') : '' }}</div>
+      <div class="tiny muted mt"><help-tip caption="有效期与限次" text="到期自动失效，可随时作废；每码每小时限 12 次提交。"></help-tip></div></section>
+
+    <section class="zb-card"><div class="zb-ch"><ic n="layers"></ic><h2>{{ isSubOrg() ? '本单位二维码' : '全部二维码' }}</h2><span class="zb-n">{{ qrs.length }}</span></div>
       <div class="qrow2" v-for="q in qrs" :key="q.id">
-        <div class="qthumb" v-html="svg(q)" v-if="q.status === 'active'" @click="poster = q"></div><div class="qthumb off" v-else></div>
+        <button type="button" class="qthumb" v-html="svg(q)" v-if="q.status === 'active'" :aria-label="'打开 ' + q.label + ' 的二维码海报'" @click="poster = q"></button><div class="qthumb off" v-else></div>
         <div class="grow"><div class="row wrap"><b>{{ q.label }}</b><span :class="['chip', q.status === 'active' ? 'green' : '']">{{ {active: '有效', expired: '已过期', revoked: '已作废'}[q.status] }}</span></div>
           <div class="tiny muted">有效期至 {{ q.expires_at.slice(0, 10) }} · 共 {{ q.submissions }} 次上报{{ q.new ? ' · ' + q.new + ' 条待认领' : '' }} · {{ q.created_by }} 生成</div>
           <div class="row wrap mt" v-if="q.status === 'active'"><button class="btn sm primary" @click="poster = q">海报打印</button><button class="btn sm" @click="copy(q)">复制链接</button><button class="btn sm" @click="revoke(q)">作废</button></div></div></div>
-      <div class="empty" v-if="!qrs.length">暂无二维码</div></div>
+      <div class="zb-empty" v-if="!qrs.length">暂无二维码。在上方输入部位生成。</div></section></div></div>
 
     <teleport to="body"><div class="qp-mask" v-if="poster" @click.self="poster = null">
       <div class="qp-bar"><button class="btn primary" @click="printIt">打印 A4 海报</button><button class="btn" @click="poster = null">关闭</button><span class="tiny">建议竖版 A4 打印，关闭页眉页脚</span></div>
