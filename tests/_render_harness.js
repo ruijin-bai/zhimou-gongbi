@@ -81,7 +81,7 @@ const text = (n) => n.comment !== undefined ? '' : n.text !== undefined ? n.text
     const app = createApp(comp, spec.props || {});
     app.config.errorHandler = (e) => errs.push(String(e && e.stack || e).slice(0, 300));
     app.config.warnHandler = noop;
-    for (const [tag, name] of Object.entries({ 'load-state': 'LoadState', 'page-head': 'PageHead', 'empty-state': 'EmptyState', 'ai-note': 'AiNote', ic: 'Ic', 'sim-badge': 'SimBadge', 'trust-tag': 'TrustTag' })) {
+    for (const [tag, name] of Object.entries({ 'load-state': 'LoadState', 'page-head': 'PageHead', 'empty-state': 'EmptyState', 'ai-note': 'AiNote', ic: 'Ic', 'sim-badge': 'SimBadge', 'trust-tag': 'TrustTag', 'zb-more': 'ZbMore' })) {   // zb-more 带作用域插槽，不注册会把插槽当普通子节点渲染而报错
       if (ctx.__c[name]) app.component(tag, ctx.__c[name]);
     }
     const root = mk({ tag: 'root', props: {} });
