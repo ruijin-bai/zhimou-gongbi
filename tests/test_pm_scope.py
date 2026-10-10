@@ -667,5 +667,9 @@ def test_pm_overview_apis_drop_log_review_and_fill_rate(env):
 
 def test_pm_eng_page_hides_record_column():
     from pathlib import Path
-    js = (Path(__file__).resolve().parent.parent / "app" / "static" / "roles.js").read_text(encoding="utf-8")
-    assert '<th class="right" v-if="fill">今日记录</th>' in js
+    st = Path(__file__).resolve().parent.parent / "app" / "static"
+    enghome = st / "x_enghome.js"   # D 线程把工程主管首页的分包单位表搬到 x_enghome.js；合并前仍在 roles.js
+    if enghome.exists():
+        assert '<th v-if="fill">今日记录</th>' in enghome.read_text(encoding="utf-8")
+    else:
+        assert '<th class="right" v-if="fill">今日记录</th>' in (st / "roles.js").read_text(encoding="utf-8")
