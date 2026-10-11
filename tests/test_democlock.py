@@ -684,7 +684,7 @@ def test_page_head_demo_badge_shows_once_per_page():
     d = _ui("demo")
     assert d["both"] == ["演示日 09-22", ""]                          # 同一页两个页头：只有最先挂载的那个显示
     assert d["after"] == "演示日 09-22"                               # 它卸载后由剩下的页头接着显示
-    assert "demoTag" in d["tmpl"]
+    assert "demoTag" not in d["tmpl"]                                 # 验收 I16：开发环境信息不上页面，模板不再渲染演示日标签
     n = _ui("normal")
     assert n["both"] == ["", ""]                                      # 普通实例不显示
     src = (STATIC / "x_ui.js").read_text(encoding="utf-8")

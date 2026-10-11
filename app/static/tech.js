@@ -155,7 +155,7 @@ const TechHome = {
       <div class="rec-days"><div v-for="w in d.week.days" :key="w.date"><i :class="{on: dayHasContent(w)}"></i><span>{{ weekDayName(w.date).slice(1) }}</span></div></div>
       <div class="zb-m-s">{{ d.week.start }} ~ {{ d.week.end }} · 每周确认一次，提交后更新进度计划</div></div><ic n="chevron"></ic></div>
     <div class="zb-m-row" v-if="d.daily_log"><div class="grow"><div class="zb-m-t">今日施工日志 <span class="chip" v-if="!d.day_log">待整理</span></div>
-      <div class="zb-m-s"><template v-if="d.day_log && d.day_log.drafted_at">已按随手记整理，更新于 {{ fmtDT(d.day_log.drafted_at).slice(11) }} · </template>每晚 20:00 统一整理<template v-if="d.auto_organize === false">（自动整理当前未开启，可点“立即整理”）</template></div></div>
+      <div class="zb-m-s"><template v-if="d.day_log && d.day_log.drafted_at">已按随手记整理，更新于 {{ fmtDT(d.day_log.drafted_at).slice(11) }} · </template>每晚 20:00 统一整理，也可点“立即整理”</div></div>
       <div class="zb-btns"><a v-if="d.day_log" @click="go('log', {id: d.day_log.id})">查看</a>
         <button class="btn sm" v-if="d.notes.length" :disabled="org" @click="organize">{{ org ? '整理中' : '立即整理' }}</button></div></div>
     <div class="zb-m-row"><div class="grow"><div class="zb-m-t">已用 Excel 写了日报</div><div class="zb-m-s">导入生产日报 .xlsx，逐行核对后生成当天日志草稿</div></div>
