@@ -192,7 +192,7 @@ const Forecast = {
           <span class="chip orange" v-if="hasRec && recStale" title="方案生成后预测已重新计算">基于旧预测</span></div>
         <div class="zb-body">
           <template v-if="!hasRec"><div class="zb-empty rp-none"><b>尚未生成</b>：当前没有赶工方案。<template v-if="!can('progress_ops')">由项目经理或工程主管生成后，在这里查阅。</template></div>
-            <div class="zb-btns" v-if="can('progress_ops')"><button class="btn sm" :disabled="rbusy" @click="recover"><ic n="sparkles"></ic>{{ rbusy ? '生成中' : '生成赶工方案' }}</button></div>
+            <div class="zb-btns" v-if="can('progress_ops')"><button class="btn sm" :disabled="rbusy" @click="recover"><ic n="sparkles"></ic>{{ rbusy ? '生成中 · 已 ' + rsec + ' 秒' : '生成赶工方案' }}</button></div>
             <div class="tiny muted" v-if="can('progress_ops')">按当前预测提出措施，系统按 CPM 复算提前天数</div></template>
           <template v-else>
             <div class="rp-rec-l"><span :class="['zb-src', {ai: recSrc.startsWith('AI')}]">{{ recSrc }}</span><zb-clamp :text="rec.diagnosis" :lines="2" title="赶工方案 · 诊断"></zb-clamp>
@@ -213,7 +213,7 @@ const Forecast = {
           <span class="chip green" v-for="(g, c) in m.gain" :key="c" v-show="g > 0">{{ tName(c) }} 提前 {{ fmtN(g) }} 天</span></div>
         <div class="small mt">组合效果（系统复算）：<span v-for="t in rec.verified.targets" :key="t.code" class="chip blue" style="margin-right:4px">{{ t.short_name || t.name }} {{ t.base }} → {{ t.after }}（{{ t.gain_days > 0 ? '提前' + fmtN(t.gain_days) + '天' : '无改善' }}）</span></div>
         <div class="tiny muted mt">{{ rec.note }}</div></div>
-      <template #foot v-if="can('progress_ops')"><button class="btn sm" :disabled="rbusy" @click="recover"><ic n="refresh"></ic>{{ rbusy ? '生成中' : '按当前预测重新生成' }}</button></template></zb-drawer>
+      <template #foot v-if="can('progress_ops')"><button class="btn sm" :disabled="rbusy" @click="recover"><ic n="refresh"></ic>{{ rbusy ? '生成中 · 已 ' + rsec + ' 秒' : '按当前预测重新生成' }}</button></template></zb-drawer>
     <zb-drawer v-if="showRain && rain && !rain.none" title="雨季与节假日" @close="showRain = false">
       <div class="tiny muted">P6 日历的例外日 · 未来 {{ rain.window_days }} 天</div>
       <div class="rn-cal" v-for="c in rain.calendars" :key="c.clndr_id"><b>{{ c.name }}</b><span class="tiny muted">{{ c.activities }} 项作业</span>
@@ -224,7 +224,7 @@ const Forecast = {
       <div class="tiny muted mt">{{ rain.note }}</div></zb-drawer>
   </template>
   <load-state v-else loading></load-state></div>`,
-  data: () => ({ f: null, rec: null, busy: false, rbusy: false, loaded: false, hasPlan: false, cd: null, rain: null, showRec: false, showRain: false }),
+  data: () => ({ f: null, rec: null, busy: false, rbusy: false, rsec: 0, loaded: false, hasPlan: false, cd: null, rain: null, showRec: false, showRain: false }),
   computed: {
     // 预测方法与日历口径收进“预测方法”小问号（一屏化：不常驻一行说明）
     methodNote() { const f = this.f || {}; return [f.method, f.calendar_note, f.legacy ? f.legacy.note + "，完工 " + f.legacy.project_finish : ""].filter(Boolean).join(" · "); },
@@ -266,7 +266,11 @@ const Forecast = {
     at(m, s) { const [lo, hi] = this.span(m); return ((Date.parse(s) - lo) / (hi - lo) * 100).toFixed(2) + "%"; },
     band(m) { const a = parseFloat(this.at(m, m.p50)), b = parseFloat(this.at(m, m.p80)); return { left: a + "%", width: Math.max(b - a, 1) + "%" }; },
     async run() { this.busy = true; try { await POST("/api/schedule/forecast", {}); this.f = await GET("/api/schedule/forecast"); this.extras(); } catch (e) { toast(e.message, true); } finally { this.busy = false; } },
-    async recover() { this.rbusy = true; try { this.rec = await POST("/api/schedule/recovery"); this.showRec = true; } catch (e) { toast(e.message, true); } finally { this.rbusy = false; } },
+    // 赶工方案要调用模型，可能要几分钟：按钮上显示已等秒数（验收 I10，不编造预计时长）
+    async recover() {
+      this.rbusy = true; this.rsec = 0; const t = setInterval(() => { this.rsec++; }, 1000);
+      try { this.rec = await POST("/api/schedule/recovery"); this.showRec = true; } catch (e) { toast(e.message, true); } finally { clearInterval(t); this.rbusy = false; }
+    },
   },
 };
 
