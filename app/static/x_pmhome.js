@@ -81,8 +81,7 @@ const PmHome = {
           <span :class="['zb-src', brief && brief.source === 'ai' ? 'ai' : '']">{{ briefLabel }}<help-tip v-if="briefNote" :text="briefNote"></help-tip></span>
           <button class="zb-link" :disabled="busy" @click="refresh"><ic n="refresh"></ic>{{ busy ? '生成中' : (brief ? '刷新' : '生成') }}</button></div>
         <div class="pm-bl" v-for="a in briefRows" :key="a.area"><span :class="['pm-bl-ic', a.cls]"><ic :n="a.icon"></ic></span><b>{{ a.area }}：</b>
-          <span class="pm-bl-t" :title="a.full"><em v-if="a.sys" class="zb-sys">{{ a.sys }}</em>{{ a.text }}</span><a class="pm-bl-src" v-if="!narrow" @click="todoGo(a.route)">{{ a.src }}</a></div>
-        <div class="pm-basis-m" v-if="narrow"><button v-for="a in briefRows" :key="a.area" class="zb-chip" @click="todoGo(a.route)">{{ a.src }}</button></div></section>
+          <span class="pm-bl-t" :title="a.full"><em v-if="a.sys" class="zb-sys">{{ a.sys }}</em>{{ a.text }}</span></div></section>
 
       <section class="zb-card pm-todo"><div class="zb-ch"><ic n="clipboard"></ic><h2>待我处理</h2><help-tip :text="d.boundary + (out ? '产值为内部产值统计（非计量认证）。' : '')"></help-tip><span class="zb-n" v-if="entries.length">{{ entries.length }}</span><span class="pm-tally tiny muted" v-if="tally">{{ tally }}</span><span class="grow"></span>
           <a class="zb-link" v-if="know.n" @click="todoGo(know.parts[0].route)" :title="know.parts.map((p) => p.label + ' ' + p.n).join('；')">需要知道 {{ know.n }} 项</a></div>
@@ -100,9 +99,9 @@ const PmHome = {
         <div class="zb-foot"><a @click="todoGo('progress?tab=alerts&status=confirmed')">已确认进度预警 <b>{{ alertN.all }}</b> 项</a><a @click="todoGo('progress?tab=forecast')">预测与赶工 <ic n="chevron"></ic></a></div></div></section>
 
       <section :class="['zb-card', 'pm-qual', {shut: shut('qual')}]"><div class="zb-ch" @click="tog('qual')"><ic n="shield"></ic><h2>质量态势</h2><span class="grow"></span><span class="tiny muted">未闭环 {{ q.open || 0 }} 项</span></div>
-        <div class="zb-body"><div class="pm-q-zero" v-if="!q.open"><span class="pm-q-ok"><ic n="check-circle"></ic></span><div><b>当前台账暂无未闭环问题</b><div class="tiny muted">验收与整改详情在质量台账查询</div></div></div>
+        <div class="zb-body"><div class="pm-q-zero" v-if="!q.open"><span class="pm-q-ok"><ic n="check-circle"></ic></span><div><b>当前台账暂无未闭环问题</b><div class="tiny muted">验收与整改详情点上方“质量未闭环”进入台账</div></div></div>
         <div class="pm-q-nums" v-else><div><b>{{ q.open }}</b><span>未闭环</span></div><div :class="{red: q.overdue}"><b>{{ q.overdue || 0 }}</b><span>超期</span></div><div><b>{{ q.reminders || 0 }}</b><span>待执行质控提醒</span></div></div>
-        <div class="zb-foot c"><a @click="todoGo('quality')">查看质量台账 <ic n="chevron"></ic></a></div></div></section>
+        </div></section>
 
       <section :class="['zb-card', 'pm-safe', {shut: shut('safe')}]"><div class="zb-ch" @click="tog('safe')"><ic n="chart"></ic><h2>安全变化 · 近 7 天</h2><span class="grow"></span><span class="tiny muted">新增 {{ week.n }} · 其中已闭环 {{ week.r }}</span></div>
         <div class="zb-body"><svg class="zb-bars" viewBox="0 0 420 80" role="img" :aria-label="'近 7 天按发现日新增已确认隐患 ' + week.n + ' 项，其中现已闭环 ' + week.r + ' 项'">
@@ -144,7 +143,7 @@ const PmHome = {
       const a = this.alertN, out = [
         { k: "prog", label: "进度风险", icon: "alert", value: a.red, tone: a.red ? "red" : "", route: "progress?tab=alerts&status=confirmed&level=red",
           sub: "已确认红色预警" + (a.orange || a.yellow ? ` · 另橙 ${a.orange} · 黄 ${a.yellow}` : "") },
-        { k: "qual", label: "质量未闭环", icon: "shield", value: this.q.open || 0, tone: this.q.overdue ? "red" : "green", route: "quality",
+        { k: "qual", label: "质量未闭环", icon: "shield", value: this.q.open || 0, tone: this.q.overdue ? "red" : "green", route: "quality?only=open",
           sub: "当前台账" + (this.q.overdue ? ` · 超期 ${this.q.overdue}` : "") },
         { k: "safe", label: "安全未闭环", icon: "helmet", value: this.s.open || 0, tone: this.s.overdue ? "orange" : "", route: "safety",
           sub: `高风险 ${this.s.high || 0} · 超期 ${this.s.overdue || 0}` },

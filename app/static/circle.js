@@ -69,6 +69,7 @@ const CircleFeed = {
   <div class="card cf-board talk-board" v-if="view === 'talk'" v-fit="300"><talk-board :gid="talkG" :tick="talkTick" @open="openTalk"></talk-board></div>
   <template v-else>
   <div class="place-chip chip blue" v-if="place"><ic n="map-pin"></ic> 同地点：{{ place.label }} <a @click="clearPlace">✕ 返回全部</a></div>
+  <div class="place-chip chip blue" v-if="view === 'notes_today'"><ic n="mic"></ic> 只看今日随手记 <a @click="setView('')">✕ 返回全部</a></div>
   <div class="seg mb" v-if="social && view === 'fav'"><button :class="{on: favTab === 'posts'}" @click="favTab = 'posts'">收藏的动态</button><button :class="{on: favTab === 'hl'}" @click="favTab = 'hl'">我的重点</button></div>
   <my-highlights v-if="social && view === 'fav' && favTab === 'hl'" @open="openReader"></my-highlights>
   <load-state v-else-if="!d" loading :error="err" @retry="load()"></load-state>
@@ -200,6 +201,7 @@ const CircleFeed = {
     tx(s) { return isSubOrg() ? actName(s, this.actMap) : s; },  // 分包岗位：作业编码换成作业名
     fromRoute(reload) {
       const q = (store.route && store.route.params) || {};
+      if (q.view === "notes_today") { this.view = "notes_today"; this.place = null; if (reload) this.load(); return; }
       if (q.view !== "talk") return;
       this.view = "talk"; this.talkG = +q.g || 0; this.place = null;
       if (reload) this.talkTick++;

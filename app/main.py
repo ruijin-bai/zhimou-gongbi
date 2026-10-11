@@ -1728,7 +1728,7 @@ def get_feed(before: str | None = None, limit: int = 20, mine: int = 0, view: st
     if user["role"] == "admin":
         raise HTTPException(403, "系统管理员不参与现场动态")
     geo = {"place": place.strip()[:30], "lat": lat, "lon": lon} if (place.strip() or lat is not None) else None
-    return feed_svc.feed(conn, user, before, limit, bool(mine), view if view in ("follow", "fav", "ai") else "", author, geo)
+    return feed_svc.feed(conn, user, before, limit, bool(mine), view if view in ("follow", "fav", "ai", "notes_today") else "", author, geo)
 
 
 @app.post("/api/feed/like")

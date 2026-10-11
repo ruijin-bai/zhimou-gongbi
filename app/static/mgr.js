@@ -11,6 +11,7 @@ const Workbench = {
 const fbToday = () => (store.me && store.me.today) || new Date().toISOString().slice(0, 10);
 const fbMonday = () => { const d = new Date(fbToday() + "T00:00:00"); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const FB_ONLY = {
+  open: { name: "未闭环（不含质控提醒）", status: "active", test: (f) => f.kind !== "qc_reminder" },   // 首页“质量未闭环 N”点进来看到的就是这 N 条（验收 I5）
   new: { name: "今日新增", status: "", test: (f) => (f.created_at || "").slice(0, 10) === fbToday() },
   overdue: { name: "超期", status: "active", test: (f) => !!f.overdue },
   high: { name: "高风险", status: "active", test: (f) => f.level === "high" },

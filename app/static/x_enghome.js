@@ -217,10 +217,10 @@ const EngBoard = {
     kpis() {
       const a = this.ov["今日随手记"], w = this.ov["本周确认进度"], ent = todoEntries(this.d.items), late = ent.filter((x) => x.overdue).length;
       return [
-        { k: "note", label: "今日随手记", icon: "mic", value: a ? a.value : "—", sub: a ? a.sub || "" : "", route: "circle" },   // 随手记就是现场圈里的动态，今天的排在最上面
+        { k: "note", label: "今日随手记", icon: "mic", value: a ? a.value : "—", sub: a ? a.sub || "" : "", route: "circle?view=notes_today" },   // 随手记就是现场圈里的动态：带筛选只列今天的随手记，条数与卡上一致（验收 I5）
         { k: "todo", label: "待我处理", icon: "clipboard", value: ent.length, sub: late ? `其中已超期 ${late}` : "按期限排序", tone: late ? "orange" : "", fn: () => this.toTodo() },
         { k: "week", label: "本周确认", icon: "calendar", value: w ? w.value : "—", sub: w ? w.sub || "" : "", fn: () => { this.weekOpen = true; } },   // 就地抽屉：各分包本周确认明细（与分包履约画像同一张表）
-        { k: "qual", label: "质量未闭环", icon: "shield", value: this.q.open || 0, sub: "当前台账" + (this.q.overdue ? ` · 超期 ${this.q.overdue}` : ""), tone: this.q.overdue ? "red" : "green", route: "quality" },
+        { k: "qual", label: "质量未闭环", icon: "shield", value: this.q.open || 0, sub: "当前台账" + (this.q.overdue ? ` · 超期 ${this.q.overdue}` : ""), tone: this.q.overdue ? "red" : "green", route: "quality?only=open" },
       ];
     },
   },

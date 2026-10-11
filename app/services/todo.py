@@ -472,9 +472,10 @@ def _know(c: Ctx) -> dict | None:
     _, rest = _escalation(c)
     a = brief_svc.counts(c.conn, c.pid, c.today)["alerts"]       # 与简报“红 x 橙 y”、概览“待确认红橙预警”同一来源（D-1）
     alerts = a["red"] + a["orange"]
-    parts = [{"source": "know_alert", "label": "待工程主管确认的红橙预警", "n": alerts, "route": "progress?tab=alerts"},
-             {"source": "know_safety", "label": "未升级的高风险隐患", "n": sum(1 for f in rest if f["agent"] == "safety"), "route": "safety"},
-             {"source": "know_quality", "label": "未升级的高风险质量问题", "n": sum(1 for f in rest if f["agent"] == "quality"), "route": "quality"}]
+    # 各项带筛选进入（验收 I4）：预警看“待确认”，隐患/质量看“高风险”
+    parts = [{"source": "know_alert", "label": "待工程主管确认的红橙预警", "n": alerts, "route": "progress?tab=alerts&status=open"},
+             {"source": "know_safety", "label": "未升级的高风险隐患", "n": sum(1 for f in rest if f["agent"] == "safety"), "route": "safety?only=high"},
+             {"source": "know_quality", "label": "未升级的高风险质量问题", "n": sum(1 for f in rest if f["agent"] == "quality"), "route": "quality?only=high"}]
     parts = [p for p in parts if p["n"] and p["source"] not in PM_FORBIDDEN and brief_svc.scope_ok(p["label"])]
     return {"n": sum(p["n"] for p in parts), "parts": parts}
 
