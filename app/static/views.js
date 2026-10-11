@@ -1000,7 +1000,8 @@ const Ask = {
   mounted() { const q = store.route.params.q; if (q) { this.q = q; this.send(); } },
   data: () => ({ q: "", msgs: [] }),
   computed: { scopeText() { return this.agent ? ASK_SCOPE[this.agent.key] : ""; }, samples() { return (this.agent && ASK_SAMPLES[this.agent.key]) || ASK_DEFAULT_SAMPLES; },
-    scopeLine() { return this.agent && this.scopeText ? this.scopeText : "项目日志、P6 进度与预警"; } },
+    // 查询范围按最近一次回答实际检索的范围写（问到安全、质量时含对应台账）
+    scopeLine() { const last = [...this.msgs].reverse().find((m) => m.a && m.a.scope); return last ? last.a.scope : this.agent && this.scopeText ? this.scopeText : "项目日志、P6 进度与预警"; } },
   methods: {
     async send() {
       const q = this.q.trim(); if (!q) return; this.q = "";
