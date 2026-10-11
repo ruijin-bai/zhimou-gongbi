@@ -28,3 +28,10 @@ def test_front_cards_carry_filters():
     assert 'open: { name: "未闭环（不含质控提醒）"' in (STATIC / "mgr.js").read_text(encoding="utf8")
     ck = (STATIC / "cockpit.js").read_text(encoding="utf8")
     assert 'fn: () => this.reveal("q")' in ck and 'fn: () => this.reveal("s")' in ck
+
+
+def test_circle_agent_review_is_click_triggered():
+    """RJ 10-11：现场圈打开时不再自动生成 Agent 点评，人点“AI 点评”才调用 /api/circle/review。"""
+    c = (STATIC / "circle.js").read_text(encoding="utf8")
+    assert "afterLoad() { this.markNotices(); }" in c and '@click="runReview"' in c
+    assert c.count("this.review(0") == 1 and "const n = await this.review(0, true)" in c
