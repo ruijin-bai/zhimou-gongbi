@@ -73,7 +73,7 @@ const PmHome = {
     <load-state compact v-else-if="!d" :loading="true"></load-state>
     <template v-if="d">
     <div :class="['zb-kpis', 'n' + kpis.length]">
-      <button v-for="k in kpis" :key="k.k" :class="['zb-kpi', k.tone]" @click="todoGo(k.route)"><span class="zb-kpi-ic"><ic :n="k.icon"></ic></span>
+      <button v-for="k in kpis" :key="k.k" :class="['zb-kpi', k.tone, {wide: k.unit}]" @click="todoGo(k.route)"><span class="zb-kpi-ic"><ic :n="k.icon"></ic></span>
         <span class="zb-kpi-b"><span class="zb-kpi-l">{{ k.label }}</span><b class="zb-kpi-v">{{ k.value }}<small v-if="k.unit">{{ k.unit }}</small></b><span class="zb-kpi-s" :title="k.title || k.sub">{{ k.sub }}</span></span><ic n="chevron" class="zb-kpi-go"></ic></button></div>
 
     <div class="zb-row pm-r2">

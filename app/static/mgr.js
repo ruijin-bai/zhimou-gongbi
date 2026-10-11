@@ -285,10 +285,10 @@ const OutputChart = {
   props: { series: { type: Array, required: true }, currency: String, fit: Boolean },
   template: `<div class="oc" ref="box">
     <div class="oc-sum" v-if="sums.rec !== null || sums.sys !== null">
-      <div v-if="sums.rec !== null"><small>周记录合计（{{ shown.length }} 周）</small><b>{{ m(sums.rec) }}</b><span>{{ currency }}</span></div>
-      <div v-if="sums.sys !== null"><small>系统统计合计 · 核定 {{ m(sums.appr) }} / 自报 {{ m(sums.self) }}</small><b class="sys">{{ m(sums.sys) }}</b><span>{{ currency }}</span></div>
+      <div v-if="sums.rec !== null"><small>周记录合计（{{ recWeeks }} 周）</small><b>{{ m(sums.rec) }}</b><span>{{ currency }}</span></div>
+      <div v-if="sums.sys !== null"><small>系统统计合计<template v-if="split"> · 核定 {{ m(sums.appr) }} / 自报 {{ m(sums.self) }}</template></small><b class="sys">{{ m(sums.sys) }}</b><span>{{ currency }}</span></div>
       <div v-if="trend"><small>最近一周（{{ trend.week }}）比上一周</small><b :class="trend.d >= 0 ? 'up' : 'down'">{{ trend.d >= 0 ? '▲' : '▼' }} {{ Math.abs(trend.pct) }}%</b><span>{{ trend.src }}</span></div></div>
-    <div class="oc-legend"><span><i class="k rec"></i>周记录</span><span><i class="k appr"></i>系统统计 · 核定</span><span><i class="k self"></i>系统统计 · 自报</span><span v-if="hasPlan"><i class="k plan"></i>更新计划</span><span v-if="base.length"><i class="k base"></i>基准计划</span></div>
+    <div class="oc-legend"><span><i class="k rec"></i>周记录</span><template v-if="split"><span><i class="k appr"></i>系统统计 · 核定</span><span><i class="k self"></i>系统统计 · 自报</span></template><span v-else><i class="k appr"></i>系统统计</span><span v-if="hasPlan"><i class="k plan"></i>更新计划</span><span v-if="base.length"><i class="k base"></i>基准计划</span></div>
     <div class="oc-wrap" :style="{height: H + 'px'}" @mouseleave="hv = -1">
       <svg :width="w" :height="H" role="img" :aria-label="'近 ' + shown.length + ' 周产值'">
         <defs><linearGradient id="ocRec" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a86d8"/><stop offset="1" stop-color="#0d5ea8"/></linearGradient>
@@ -312,12 +312,15 @@ const OutputChart = {
       <div v-if="hv >= 0 && shown[hv]" class="bc-tip" :style="tip"><b>{{ shown[hv].week }} 这一周</b>
         <template v-if="shown[hv].has"><div v-if="shown[hv].rec !== null"><span>周记录</span>{{ m(shown[hv].rec) }} {{ currency }}</div>
           <div v-if="shown[hv].sys !== null"><span>系统统计</span>{{ m(shown[hv].sys) }} {{ currency }}</div>
-          <div v-if="shown[hv].sys !== null"><span>　其中核定 / 自报</span>{{ m(shown[hv].appr || 0) }} / {{ m(shown[hv].self || 0) }}</div>
+          <div v-if="split && shown[hv].sys !== null"><span>　其中核定 / 自报</span>{{ m(shown[hv].appr || 0) }} / {{ m(shown[hv].self || 0) }}</div>
           <div v-if="shown[hv].plan"><span>更新计划</span>{{ m(shown[hv].plan) }} {{ currency }}</div>
           <div v-if="shown[hv].base"><span>基准计划</span>{{ m(shown[hv].base) }} {{ currency }}</div></template>
         <div v-else><span>无数据</span>—</div></div></div></div>`,
   data: () => ({ hv: -1, w: 700, H: 300, L: 56, R: 12, T: 26 }),
   computed: {
+    // 项目经理的接口不给自报/核定拆分（日志审核数据）：只写系统统计合计，不显示“核定 X / 自报 0”这种错误拆分（验收 I6）
+    split() { return this.series.some((s) => "system_self" in s); },
+    recWeeks() { return this.shown.filter((x) => x.rec !== null).length; },   // 合计写实际有周记录的周数，不按图上显示的周数（D4）
     rows() {
       return this.series.map((s) => {
         const rec = s.record_actual ?? null, sys = s.system ?? null, plan = s.planned ?? null;
