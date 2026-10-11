@@ -1179,20 +1179,22 @@ const Notices = {
     <load-state :loading="!loaded && !err" :error="err" @retry="load">
     <section class="zb-card ra-nt-box" v-if="items.length"><zb-paged :items="items" :size="NOTICE_PS" :m-size="NOTICE_MPS" :fit="240" cls="ra-nt-list"><template #default="{ item: n, i }">
     <h3 class="ra-nt-dh" v-if="dayHead(i)"><span>{{ dayLabel(n) }}</span><small>{{ dayN[dayOf(n)] }} 条</small></h3>
-    <div :class="['ra-nt', {read: !!n.read_at, act: !!(noticeAction(n, role) || !n.read_at)}]" @click="open(n)">
+    <div :class="['ra-nt', 'act', {read: !!n.read_at}]" @click="open(n)">
       <div class="ra-nt-h"><span class="chip" v-if="n.state_text">{{ n.state_text }}</span><span class="chip blue" v-else-if="!n.read_at">未读</span>
         <b class="ra-nt-t">{{ n.title }}</b><span class="tiny muted nowrap">{{ fmtDT(n.created_at) }}</span></div>
       <zb-clamp class="small ra-nt-b" :text="n.body" :lines="2" pre :title="n.title"></zb-clamp>
       <div class="ra-nt-a" v-if="noticeAction(n, role)"><a class="small zb-link" v-if="noticeAction(n, role).route === 'alert'" @click.stop="open(n)">{{ noticeAction(n, role).label }} <ic n="chevron"></ic></a>
         <button :class="['btn', 'sm', n.state ? '' : 'primary']" v-else @click.stop="open(n)">{{ noticeAction(n, role).label }}</button></div></div></template></zb-paged>
     <div class="ra-nt-more" v-if="more"><span class="tiny muted">已取最近 {{ items.length }} 条</span><button class="zb-link ra-more" :disabled="busy" @click="loadMore">{{ busy ? '加载中' : '更早的消息' }}<ic n="chevron"></ic></button></div></section>
-    <empty-state v-if="loaded && !items.length" reason="没有消息。预警、派单和催办的通知会出现在这里。" :action="{label: '回到首页', fn: toHome}"></empty-state></load-state></div>`,
-  data: () => ({ items: [], loaded: false, err: null, more: false, busy: false, narrow: window.innerWidth < 861, NOTICE_PS, NOTICE_MPS }),
+    <empty-state v-if="loaded && !items.length" reason="没有消息。预警、派单和催办的通知会出现在这里。" :action="{label: '回到首页', fn: toHome}"></empty-state></load-state>
+    <zb-drawer v-if="full" :title="full.title" @close="full = null"><div class="small muted mb">{{ fmtDT(full.created_at) }}</div><div class="pre">{{ full.body || '（这条消息没有正文）' }}</div></zb-drawer></div>`,
+  data: () => ({ items: [], loaded: false, err: null, more: false, busy: false, narrow: window.innerWidth < 861, NOTICE_PS, NOTICE_MPS, full: null }),
   mounted() { this.load(); this.onR = () => { this.narrow = window.innerWidth < 861; }; window.addEventListener("resize", this.onR); },
   unmounted() { window.removeEventListener("resize", this.onR); },
   computed: {
     role: () => roleOf(),
-    unreadN() { return this.items.filter((n) => !n.read_at).length; },
+    // 未读数与铃铛同源：全部未读（服务器数），不是已取到的这一页里的未读（验收 I7）
+    unreadN() { return store.me ? store.me.unread || 0 : this.items.filter((n) => !n.read_at).length; },
     // 每天的条数（按已取到的消息算）
     dayN() { const m = {}; for (const n of this.items) { const d = this.dayOf(n); m[d] = (m[d] || 0) + 1; } return m; },
   },
@@ -1205,7 +1207,10 @@ const Notices = {
     dayHead(i) { const k = this.narrow ? NOTICE_MPS : NOTICE_PS; return i % k === 0 || this.dayOf(this.items[i - 1]) !== this.dayOf(this.items[i]); },
     async load() {
       this.err = null;
-      try { const r = await GET(`/api/notifications?limit=${NOTICE_PAGE}`); this.items = r; this.more = r.length >= NOTICE_PAGE; this.settle(r); }
+      try {
+        const r = await GET(`/api/notifications?limit=${NOTICE_PAGE}`); this.items = r; this.more = r.length >= NOTICE_PAGE;
+        const u = await GET("/api/notifications/unread"); if (store.me) store.me.unread = u.unread;   // 读取时已结清的已计入服务器数
+      }
       catch (e) { this.err = e; } finally { this.loaded = true; }
     },
     async loadMore() {
@@ -1230,6 +1235,7 @@ const Notices = {
         POST(`/api/notifications/${n.id}/read`).then((r) => { if (store.me && r && typeof r.unread === "number") store.me.unread = r.unread; }).catch(() => {});
       }
       if (a) runAction(a);
+      else this.full = n;   // 没有跳转目标的（公告、系统提醒）：就地看全文，不只标已读（验收 I8）
     },
     async readAll() {
       try { await POST("/api/notifications/read"); store.me.unread = 0; await this.load(); } catch (e) { toast(errText(e), true); }

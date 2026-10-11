@@ -202,6 +202,7 @@ const CircleFeed = {
     fromRoute(reload) {
       const q = (store.route && store.route.params) || {};
       if (q.view === "notes_today") { this.view = "notes_today"; this.place = null; if (reload) this.load(); return; }
+      if (q.dm && this.social) { this.openDm(+q.dm || null); return; }   // 私信通知直达对话（验收 I8）
       if (q.view !== "talk") return;
       this.view = "talk"; this.talkG = +q.g || 0; this.place = null;
       if (reload) this.talkTick++;

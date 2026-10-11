@@ -903,6 +903,20 @@ def _notice_enrich(conn, user: dict, rows: list[dict]) -> None:
                 r["link"] = nudge_svc._notif_link([{"link": g["link"], "overdue": 0}], user)
             elif r["title"] == "请确认本周进度" and user["role"] == "tech":
                 r["link"] = {"route": "week", "params": {}}
+            elif r["title"].startswith("放行预警：") and r["title"][5:].split(" ")[0]:
+                r["link"] = {"route": "gate", "params": {"open": r["title"][5:].split(" ")[0]}}
+            elif r["title"].startswith("材料与砼提醒"):
+                r["link"] = {"route": "tickets", "params": {"tab": "pending"} if "待确认" in r["title"] else {}}
+            elif r["title"].startswith("公告："):
+                nt = one(conn, "SELECT body FROM circle_notices WHERE project_id=? AND title=? ORDER BY id DESC LIMIT 1", (user["project_id"], r["title"][3:]))
+                if nt:
+                    r["body"] = nt["body"]   # 旧公告通知只存了前 80 字：补全文，在消息里点开可读
+                if user["role"] in roles_mod.CIRCLE_ROLES:
+                    r["link"] = {"route": "circle", "params": {}}
+            elif r["title"].endswith(" 给你发来私信"):
+                peer = one(conn, "SELECT id FROM users WHERE project_id=? AND name=? ORDER BY id LIMIT 1", (user["project_id"], r["title"][:-7]))
+                if peer:
+                    r["link"] = {"route": "circle", "params": {"dm": str(peer["id"])}}
             elif r["title"].startswith(_FINDING_TITLE_PREFIXES + _NUDGE_TITLE_PREFIXES) and _title_tail(r["title"]):
                 tail = _title_tail(r["title"])
                 f = one(conn, "SELECT id FROM findings WHERE project_id=? AND substr(title, 1, ?)=? ORDER BY (assignee_id=?) DESC, id DESC LIMIT 1",
@@ -983,6 +997,12 @@ def notifications(limit: int = 100, offset: int = 0, user=Depends(current_user),
 
 def _unread_count(conn, uid: int) -> int:
     return one(conn, "SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read_at IS NULL", (uid,))["n"]
+
+
+@app.get("/api/notifications/unread")
+def unread_count(user=Depends(current_user), conn=Depends(db)):
+    """消息页页头与铃铛同一个数（全部未读，不限于已取到的那一页，验收 I7）。"""
+    return {"unread": _unread_count(conn, user["id"])}
 
 
 @app.post("/api/notifications/read")
