@@ -115,7 +115,7 @@
 @media (max-width: 1180px) and (min-width: 861px) { .k10c { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .k10c .k10-year { grid-column: 1 / -1; } }
 @media (max-width: 860px) {
   .k10c, .op-low { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .op-low .oc-legend { margin-left: 0; justify-content: flex-start; }
+  .op-low .oc-legend { margin-left: 0; justify-content: flex-start; flex: 1 1 100%; min-width: 0; }   /* 手机：图例占满一行并换行，不按内容宽度撑出横向溢出（验收 I15） */
   .op-src .op-src-r, .op-src .op-src-l { display: none; }
   .k10c .zb-card { padding: 8px 12px 6px; }
   .op-page .zb-hero { height: 60px; }

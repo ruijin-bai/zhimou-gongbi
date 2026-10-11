@@ -415,6 +415,7 @@ const TechLog = {
     <div class="tiny muted mt">全部回答后，将据此自动修正日志。</div></details>
 
   <template v-if="(log.has_ai_draft || log.imported) || !editable">
+    <div class="rd-body" v-fit="240"><!-- 一屏化（验收 I15）：电脑端日志预览在面板内滚动，提交栏留在面板外 -->
     <div class="card mt" v-if="isWeek && log.week_review && log.week_review.rows.length">
       <review-table title="本周完成工程量：逐个作业核对（提交后更新进度计划）" :rows="wrRows" v-model="decisions" :readonly="!editable" :bulk="true" :cols="WR_COLS"
         hint="AI 汇总来自每日日志，点开“依据”可看是哪几天哪条记录。选“无法判断”或“不采纳”的作业不提交数量，不会补零。"></review-table></div>
@@ -443,6 +444,7 @@ const TechLog = {
     <div class="card mt checks" v-if="warns.length"><b>规则提示 {{ warns.length }}</b>
       <div class="check" v-for="(w, i) in warnGroups" :key="i"><span><ic :n="w.level === 'error' ? 'ban' : 'alert'"></ic></span>
         <span><a class="muted small" v-if="w.where" @click="jump(w)">[{{ w.where }}]</a> {{ w.text }}</span></div></div>
+    </div>
   </template>
   <ai-note :page="isWeek ? 'week' : 'daylog'"></ai-note>
   <div class="bottom-bar" v-if="editable && (log.has_ai_draft || log.imported) && (isWeek || !weeklyMode)">
@@ -800,7 +802,11 @@ const FindingDetail = {
   },
   unmounted() { this.gone = true; clearTimeout(this.pt); window.removeEventListener("zb-quick-synced", this.onSynced); window.removeEventListener("online", this.onOnline); },
   methods: {
-    go, can, isLeader, isSubOrg, fmtDT, lateUpload, back() { history.back(); },
+    go, can, isLeader, isSubOrg, fmtDT, lateUpload,
+    back() {   // 回到这条事项所在的台账（验收 D1）
+      const r = roleOf(), list = r === "tech" ? "tasks" : r === "sub_safety" ? "ledger" : this.f && this.f.agent === "quality" ? "quality" : "safety";
+      backOr(["tasks", "ledger", "quality", "safety"], list);
+    },
     async load() {
       this.now = Date.now();
       const id = this.id, n = (this.seq = (this.seq || 0) + 1);

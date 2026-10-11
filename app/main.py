@@ -61,7 +61,7 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="智眸工笔", version=VERSION, docs_url=None, redoc_url=None, lifespan=lifespan)
+app = FastAPI(title="智眸工笔", version=VERSION, docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)   # 接口清单不对外（验收 D13）
 
 
 # ----------------------------------------------------------------------------- 基础设施

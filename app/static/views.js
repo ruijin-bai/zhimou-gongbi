@@ -7,6 +7,7 @@ const LogEditor = {
     <template #badge><span class="chip blue" v-if="log.auto">随手记自动整理</span>
       <span v-if="log.status" :class="['chip', STATUS_CHIP[log.status]]">{{ STATUS[log.status] }}</span>
       <span class="chip" v-if="!editable">{{ log.author.name }}</span></template>
+    <template #meta><a @click="back">← 返回</a></template>
     <template #actions><div class="row small muted" v-if="editable"><span>用时 {{ mmss(active) }}</span><span v-if="saving">保存中…</span><span v-else-if="dirty">未保存</span><span v-else>已保存</span></div></template></page-head>
   <div class="banner warn" v-if="log.mode === 'manual'">手工对照模式：不使用 AI，按同一模板填写，仅计时，用于与 AI 日志对比耗时。</div>
   <div class="banner warn" v-if="log.status === 'returned'">审核退回：{{ log.review_note }}</div>
@@ -14,6 +15,7 @@ const LogEditor = {
   <log-progress-trust :log="log"></log-progress-trust>
   <div class="banner warn" v-if="store.me.ai.provider === 'mock' && log.mode === 'ai'">当前为离线模拟模型，仅供测试，草稿不代表真实识别能力。</div>
 
+  <div class="rd-body" v-fit="260"><!-- 一屏化（验收 I15）：电脑端日志正文在面板内滚动，提交/审核栏留在面板外 -->
   <div class="grid g2 stack">
     <div class="zb-card rd-card" v-if="log.period !== 'week'">
       <div class="zb-ch"><ic n="camera"></ic><h2>现场照片</h2><span class="zb-n">{{ log.photos.length }}</span><span class="grow"></span>
@@ -114,6 +116,7 @@ const LogEditor = {
       <span v-if="log.reviewer"> · 审核：{{ log.reviewer }} {{ fmtDT(log.reviewed_at) }}</span></div>
   </div>
 
+  </div>
   <div class="bottom-bar" v-if="reviewable">
     <span class="small muted grow">{{ dqLeft ? '还有 ' + dqLeft + ' 条检查结论未决定' : '检查结论已全部决定，可通过或退回' }}</span>
     <button class="btn" :disabled="dqLeft > 0 || reviewing" @click="review('return')">退回</button>
@@ -147,6 +150,7 @@ const LogEditor = {
   unmounted() { clearInterval(this.timer); clearTimeout(this.saveT); if (this.dirty) this.saveNow(); },
   methods: {
     fmtDT, pct,
+    back() { if (roleOf() === "eng_sup") backOr("logs", "logs"); else history.back(); },   // 日志详情返回（验收 D1）：工程主管回日志列表，其他岗位回来处
     mmss(s) { s = Math.round(s); return `${Math.floor(s / 60)}分${String(s % 60).padStart(2, "0")}秒`; },
     async load() {
       this.err = null;
@@ -306,7 +310,7 @@ const LogList = {
   template: `<div>
   <page-head :page="isTech() ? 'logs_tech' : 'logs_eng'"><template #actions><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}</button></div></template></page-head>
   <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
-  <list-digest v-if="loaded && !isTech() && items.length > 1" kind="logs" title="日志小结" :lead="dg.lead" key-title="建议逐份细看" key-hint="数据审核判为高风险" :keys="dg.keys" :groups="dg.groups"></list-digest>
+  <div class="rd-dg" v-fit="140" v-if="loaded && !isTech() && items.length > 1"><list-digest kind="logs" title="日志小结" :lead="dg.lead" key-title="建议逐份细看" key-hint="数据审核判为高风险" :keys="dg.keys" :groups="dg.groups"></list-digest></div>
   <section class="zb-card rd-logs">
     <div class="zb-ch"><ic n="file"></ic><h2>{{ listTitle }}</h2><span class="zb-n" v-if="loaded">{{ items.length }}</span>
       <span class="zb-src">{{ isTech() ? '本人日志与周确认，按周归组' : '分包技术员提交，点一行查看与审核' }}</span></div>
@@ -681,7 +685,7 @@ const AlertDetail = {
   mounted() { this.load(); },
   methods: {
     go, can, fmtDT,
-    back() { history.back(); },
+    back() { backOr("progress", "progress", { tab: "alerts", ...(this.a && this.a.status ? { status: this.a.status } : {}) }); },
     // 日志摘录里没有累计值时接口给的是“累计None%”：显示成“累计—”，不当成数字
     logText(l) { return l.items.concat(l.general).join("；").replace(/None%?/g, "—"); },
     async load() { this.err = null; try { this.a = await GET(`/api/alerts/${this.id}`); } catch (e) { this.err = e; } },
