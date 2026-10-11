@@ -580,7 +580,7 @@ def list_logs(status: str | None = None, date_from: str | None = None, date_to: 
                                                 or r["photos"] or (r["period"] == "day" and r["notes"]))
         out.append({**r, "empty": bool(empty), "summary": c.get("summary", ""), "issues": len(c.get("issues", [])),
                     "flags": sum(1 for x in checks if x["level"] in ("error", "warn")),
-                    "dq_risk": dq["risk"] if dq else None, "dq_score": dq["score"] if dq else None, "dq_summary": dq["summary"] if dq else ""})
+                    "dq_risk": dq["risk"] if dq else None, "dq_score": dq["score"] if dq else None, "dq_summary": site_agents.dq_summary(dq)[0] if dq else ""})
     return out
 
 

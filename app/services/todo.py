@@ -24,6 +24,7 @@ from . import facts as facts_svc
 from . import features as feat_svc
 from . import findings as find_svc
 from . import logs as log_svc
+from . import site_agents
 from . import p6, role_views, site_agents
 
 log = logging.getLogger("zhimou.todo")
@@ -520,8 +521,9 @@ def src_log_review(c: Ctx) -> list[dict]:
     out = []
     for _, l, dq, risk, flags in show:
         name = {"high": "高风险", "medium": "待核实", "none": "未预审"}[risk]
-        out.append(item("log_review", l["id"], "site", f"{l['author']}（{l['company'] or '未标注单位'}）{l['log_date'][5:]} {what}", (dq["summary"] if dq else "尚无数据审核结论") + (f"；{flags} 处提示" if flags else ""),
-                        name, tone="red" if risk == "high" else "orange" if risk == "medium" else "gray", label="去预审", route=f"log?id={l['id']}", ai=bool(dq)))
+        summary, by_ai = site_agents.dq_summary(dq)
+        out.append(item("log_review", l["id"], "site", f"{l['author']}（{l['company'] or '未标注单位'}）{l['log_date'][5:]} {what}", summary + (f"；{flags} 处提示" if flags else ""),
+                        name, tone="red" if risk == "high" else "orange" if risk == "medium" else "gray", label="去预审", route=f"log?id={l['id']}", ai=by_ai))
     out = _cap(out, "log_review", len(show), "份日志待预审", "logs", "site")
     if low_ids:
         out.append(item("log_low", "all", "site", f"低风险日志 {len(low_ids)} 份可一键通过", "数据审核 Agent 已逐份预审，这些日志没有发现问题", "低风险", tone="green",

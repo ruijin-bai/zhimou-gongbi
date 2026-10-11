@@ -567,7 +567,7 @@ def test_dq_review_model_failure_keeps_rule_conclusion(model):
         dq = site_agents.dq_review(conn, ids["m"], env["users"]["admin"])
     finally:
         conn.close()
-    assert "AI预审不可用" in dq["summary"] and dq["risk"] in ("low", "medium", "high") and "score" in dq
+    assert "AI 预审未完成" in dq["summary"] and dq.get("source") == "rule" and "{" not in dq["summary"] and dq["risk"] in ("low", "medium", "high") and "score" in dq
     assert _runs("dq.review")[-1]["ok"] == 0
 
 
