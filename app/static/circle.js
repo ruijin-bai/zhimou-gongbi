@@ -219,7 +219,7 @@ const CircleFeed = {
     afterLoad() { this.review(0); this.markNotices(); },
     hideAgent(ps) { if (!this.agentOn) ps.forEach((p) => { p.comments = p.comments.filter((c) => !c.agent); p.ai_pick = null; }); return ps; },
     async review(round) {
-      if (!this.agentOn) return;
+      if (!this.agentOn || !this.canWrite) return;   // 领导、管理员只读，不触发 Agent 点评生成（验收 I9）
       const keys = this.posts.filter((p) => this.RELAY_KINDS.includes(p.kind) && !this.seen.has(p.key)).map((p) => p.key).slice(0, 30);
       if (!keys.length || round > 4) return;
       keys.forEach((k) => this.seen.add(k));
