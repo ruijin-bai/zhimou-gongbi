@@ -4,22 +4,67 @@
     {
       "name": "zhimou-b-dev",
       "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "set ZB_DEV_LOGIN=1&& set ZB_SCHEDULER=0&& .venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port %PORT% --reload --reload-dir app"],
+      "runtimeArgs": [
+        "/c",
+        "set ZB_DEV_LOGIN=1&& set ZB_SCHEDULER=0&& .venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port %PORT% --reload --reload-dir app"
+      ],
       "port": 8600,
       "autoPort": true
     },
     {
       "name": "zhimou-b-dev-conda",
       "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "set ZB_DEV_LOGIN=1&& set ZB_SCHEDULER=0&& D:\\anaconda\\python.exe -X utf8 -m uvicorn app.main:app --host 127.0.0.1 --port %PORT% --reload --reload-dir app"],
+      "runtimeArgs": [
+        "/c",
+        "set ZB_DEV_LOGIN=1&& set ZB_SCHEDULER=0&& D:\\anaconda\\python.exe -X utf8 -m uvicorn app.main:app --host 127.0.0.1 --port %PORT% --reload --reload-dir app"
+      ],
       "port": 8630,
       "autoPort": true
     },
     {
       "name": "zhimou-b-phone-test",
       "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "set ZB_DEV_LOGIN=1&& set ZB_SCHEDULER=0&& set ZB_AI_PROVIDER=mock&& set ZB_ENV_FILE=NUL&& set ZB_DATA_DIR=C:\\Users\\baiRuijin\\AppData\\Local\\Temp\\zb_phone_test&& .venv\\Scripts\\python.exe -m app serve --https --port 8621"],
+      "runtimeArgs": [
+        "/c",
+        "set ZB_DEV_LOGIN=1&& set ZB_SCHEDULER=0&& set ZB_AI_PROVIDER=mock&& set ZB_ENV_FILE=NUL&& set ZB_DATA_DIR=C:\\Users\\baiRuijin\\AppData\\Local\\Temp\\zb_phone_test&& .venv\\Scripts\\python.exe -m app serve --https --port 8621"
+      ],
       "port": 8621
+    },
+    {
+      "name": "ui-shell-demo",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set PYTHONIOENCODING=utf-8&& D:\\anaconda\\python.exe -X utf8 -m tools.demo_serve --data-dir C:\\Users\\BAIRUI~1\\AppData\\Local\\Temp\\claude\\D-----CHEC----------------------UI--\\eefb2701-d67f-4b18-a30b-61c0d25d5d79\\scratchpad\\data_demo --port 8652"
+      ],
+      "port": 8652
+    },
+    {
+      "name": "integration-demo",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set PYTHONIOENCODING=utf-8&& D:\\anaconda\\python.exe -X utf8 -m tools.demo_serve --data-dir C:\\Users\\BAIRUI~1\\AppData\\Local\\Temp\\claude\\D-----CHEC----------------------UI--\\5832102c-5d5d-44d0-aceb-e014c6c84e0b\\scratchpad\\demo_int --port 8660"
+      ],
+      "port": 8660
+    },
+    {
+      "name": "showcase-demo",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set PYTHONIOENCODING=utf-8&& D:\\anaconda\\python.exe -X utf8 -m tools.demo_serve --data-dir data_showcase --port 8662 --day 2026-10-04 --real-ai"
+      ],
+      "port": 8662
+    },
+    {
+      "name": "showcase-check",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set PYTHONIOENCODING=utf-8&& D:\\anaconda\\python.exe -X utf8 -m tools.demo_serve --data-dir C:\\Users\\BAIRUI~1\\AppData\\Local\\Temp\\claude\\D-----CHEC----------------------UI--\\5c9622dc-81b7-4922-af3c-7439d6982484\\scratchpad\\check --port 8677 --day 2026-10-04"
+      ],
+      "port": 8677
     }
   ]
 }
