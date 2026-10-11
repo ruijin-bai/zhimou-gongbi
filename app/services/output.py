@@ -488,7 +488,7 @@ def report_kpis(conn, project_id: int, series: list[dict] | None = None, today: 
     """按项目周报“产值完成情况”的指标给出一组数：上周（基准计划/更新计划/完成/实际与计划差值）、本周计划、
     开累产值与完成百分比、本年度计划与完成。完成值优先取周产值记录，缺失时取系统统计（与周图同一取法）。
     项目整体完成百分比按产值口径（RJ 10-10 决定 2）：开累产值 ÷ 清单总产值；清单总产值缺失或为零、或币种不一致时为 None（显示“—”），
-    不用合同额顶替。项目总体计划完成百分比的来源尚未核实，不套用该算法、不推导，恒为 None；进度差随之为 None。
+    不用合同额顶替。项目总体计划完成百分比仅取已确认权威台账同周期的原值；来源未核实则为 None，不套用该算法、不推导。
     任何一项缺数据就为 None 并列进 missing（前端显示“未报送/—”），不补零、不估算。"""
     today = today or date.today()
     series = series if series is not None else weekly_series(conn, project_id, 16, today)
@@ -535,16 +535,35 @@ def report_kpis(conn, project_id: int, series: list[dict] | None = None, today: 
     if with_actual and all(r["baseline"] is not None for r in with_actual):
         base_cum = round(sum(r["baseline"] for r in with_actual), 2)
     year_plan = plan["year_plan"].get(year)
+    # RJ 2026-10-11 指定周产值台账为权威：总体计划百分比直接读取同周期来源值，不推导。
+    project_cfg = loads((one(conn, "SELECT config_json FROM projects WHERE id=?", (project_id,)) or {}).get("config_json"), {})
+    ledger = project_cfg.get("output_ledger") or {}
+    source_row = next((r for r in ledger.get("rows", []) if r.get("start") == lw.get("week") and r.get("end") == last_end), None)
+    source_matches = (source_row is not None and ledger.get("confirmed_by") and ledger.get("sha256")
+                      and ledger.get("currency") == cur and len(curs) <= 1 and cum is not None
+                      and _num(source_row.get("cum")) is not None and abs(_num(source_row["cum"]) - cum) <= 0.02
+                      and source_row.get("actual") == lw.get("record_actual")
+                      and source_row.get("planned") == lw.get("planned") and source_row.get("baseline") == lw.get("baseline"))
+    plan_pct = _num(source_row.get("plan_pct")) if source_matches else None
+    plan_pct = round(plan_pct, 2) if plan_pct is not None else None
+    plan_pct_why = None if plan_pct is not None else "来源未核实，暂不计算"
     out = {
         "currency": cur, "last_week": last, "this_week": this,
         "cumulative": {"actual": cum, "src": cum_src, "contract": contract, "boq_total": boq_total, "denom_name": "清单总产值",
                        "pct": pct, "pct_basis": "按产值口径：开累产值 ÷ 清单总产值", "pct_why": pct_why, "currencies": curs,
-                       "baseline_cum": base_cum, "plan_pct": None, "plan_pct_why": "来源未核实，暂不计算", "gap": None},
+                       "baseline_cum": base_cum, "plan_pct": plan_pct, "plan_pct_why": plan_pct_why,
+                       "plan_pct_source": ledger.get("file") if plan_pct is not None else None,
+                       "plan_pct_sha256": ledger.get("sha256") if plan_pct is not None else None,
+                       "gap": round(pct - plan_pct, 2) if pct is not None and plan_pct is not None else None},
         "year": {"year": year, "plan": year_plan, "actual": ytd, "pct": _pct(ytd, year_plan)},
         "source": plan["source"],
         "note": "项目整体完成百分比按产值口径：开累产值 ÷ 清单总产值（不替代关键路径判断）；项目总体计划完成百分比来源未核实，暂不计算。"
                 "内部产值统计，不是业主计量或结算金额。",
     }
+    if plan_pct is not None:
+        out["note"] = ("项目整体完成百分比按产值口径：开累产值 ÷ 清单总产值（不替代关键路径判断）；"
+                       f"项目总体计划完成百分比直接取权威周台账《{ledger['file']}》，记录日期 {source_row['reported']}，不由模型推导。"
+                       "内部产值统计，不是业主计量或结算金额。")
     labels = [("上周基准产值计划", last["baseline"]), ("上周更新产值计划", last["planned"]), ("本周基准产值计划", this["baseline"]),
               ("本周更新产值计划", this["planned"]), ("清单总产值", boq_total), (f"{year} 年度计划产值", year_plan)]
     out["missing"] = [k for k, v in labels if v is None]
@@ -599,7 +618,9 @@ def kpi10(conn, project_id: int, week: str | None = None, today: date | None = N
     # 来源版本：所用周产值记录与计划参数的摘要（数据不变则版本号不变），用于追溯快照依据
     recs = all_(conn, """SELECT period_start, period_end, planned, actual, baseline, currency, source FROM output_records
                          WHERE project_id=? AND period_end<=? ORDER BY period_start, source""", (project_id, end or today.isoformat()))
-    ver = hashlib.sha1(dumps({"r": recs, "p": plan_config(conn, project_id)}).encode("utf-8")).hexdigest()[:10]
+    ver = hashlib.sha1(dumps({"r": recs, "p": plan_config(conn, project_id),
+                             "plan_pct": cum["plan_pct"], "plan_pct_source": cum.get("plan_pct_source"),
+                             "plan_pct_sha256": cum.get("plan_pct_sha256")}).encode("utf-8")).hexdigest()[:10]
     return {"period": {"week": lw["week"], "start": lw["week"], "end": end}, "year": yr["year"], "currency": rep["currency"], "unit": unit,
             "items": items, "year_pct": yr["pct"], "actual_src": lw["actual_src"], "cum_src": cum["src"], "basis": rep["note"],
             "source": {"version": ver, "records": len(recs), "plan_source": rep["source"], "data_date": end}, "kind": "live", "at": now_iso()}
