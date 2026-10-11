@@ -157,7 +157,7 @@ const TechHome = {
     <div class="zb-m-row" v-if="d.daily_log"><div class="grow"><div class="zb-m-t">今日施工日志 <span class="chip" v-if="!d.day_log">待整理</span></div>
       <div class="zb-m-s"><template v-if="d.day_log && d.day_log.drafted_at">已按随手记整理，更新于 {{ fmtDT(d.day_log.drafted_at).slice(11) }} · </template>每晚 20:00 统一整理，也可点“立即整理”</div></div>
       <div class="zb-btns"><a v-if="d.day_log" @click="go('log', {id: d.day_log.id})">查看</a>
-        <button class="btn sm" v-if="d.notes.length" :disabled="org" @click="organize">{{ org ? '整理中' : '立即整理' }}</button></div></div>
+        <button class="btn sm" v-if="d.notes.length" :disabled="org || weekDone" :title="weekDone ? '本周进度已确认提交，日志随周确认一并提交，不再重新整理' : ''" @click="organize">{{ org ? '整理中' : weekDone ? '本周已确认' : '立即整理' }}</button></div></div>
     <div class="zb-m-row"><div class="grow"><div class="zb-m-t">已用 Excel 写了日报</div><div class="zb-m-s">导入生产日报 .xlsx，逐行核对后生成当天日志草稿</div></div>
       <button class="btn sm" @click="go('xlsx')"><ic n="file"></ic>导入</button></div></div>
   <ai-note page="tech"></ai-note>
@@ -165,6 +165,7 @@ const TechHome = {
   data: () => ({ d: null, text: "", busy: false, upl: false, org: false, t0: 0, sug: {}, sugBusy: false, pickOpen: null, PICK_KINDS: [["hazard", "安全隐患"], ["ticket", "材料/混凝土小票"], ["conceal", "隐蔽验收照片"]], fq: {}, fqForm: {}, fqBusy: false, fill: { part: "", tpl: "" }, offline: false, err: "", replaceVp: 0, playing: 0, todo: null, allNotes: false, allTodo: false,
     store, STATUS, STATUS_CHIP, LEVEL_F }),
   computed: {
+    weekDone() { return !!(this.d && this.d.week && ["submitted", "approved"].includes(this.d.week.status)); },   // 本周已确认后不再“立即整理”（D11）
     // 弱网暂存的随手记、录音（待上传）与服务器上转写中的录音排在前面，联网同步、转写完成后自然并入服务器记录
     notes() { return [...(window.QUICK ? window.QUICK.pendingNotes() : []), ...this.d.notes]; },
     // 首页只摊开最近 2 条和还在上传/转写的条目；AI 的追问只给条数，点开回答（一屏化 RJ 10-10：随手记 + 最要紧的待办在首屏）

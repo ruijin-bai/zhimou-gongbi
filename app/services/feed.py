@@ -290,7 +290,7 @@ def _post(conn, user, raw: dict, people: dict[int, dict], hazards: dict[int, lis
         base["tag"] = "周进度确认" if week else "施工日志"
         span = f"{lg['log_date']} ~ {lg['period_end']}" if week and lg["period_end"] else lg["log_date"]
         head = f"提交了{'本周进度确认' if week else '施工日志'}（{span}）"
-        body = "；".join(raw["works"])
+        body = "；".join(w.strip().rstrip("。；;") for w in raw["works"] if w and w.strip())   # 每条去掉句末标点再连，避免“。；”（D5）
         base["text"] = head + (f"\n{body}" + (f" 等 {raw['work_total']} 项" if raw["work_total"] > len(raw["works"]) else "") if body else "")
         if raw["issues"]:
             base["text"] += f"\n记录了 {raw['issues']} 个问题。"
