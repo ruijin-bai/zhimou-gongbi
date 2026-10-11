@@ -42,9 +42,9 @@ const SafeHome = {
   <section class="zb-hero zb-m-hero"><page-head page="shome" title="随手拍"><template #meta>{{ store.me.user.name }} · {{ d.company || '本单位' }} · 只看本单位 · <a class="sh-team-a" @click="open.team = true">本单位 {{ d.team.length }} 人</a></template></page-head></section>
   <div class="zb-card zb-m-snap"><safety-snap :embedded="true"></safety-snap></div>
   <div class="zb-kpis n3 zb-m-kpis">
-    <button type="button" :class="['zb-kpi', todo && todo.total ? 'orange' : '']" @click="jump"><div class="zb-kpi-b"><span class="zb-kpi-l">待我处理</span><span class="zb-kpi-v">{{ todo ? todo.total : '—' }}</span></div></button>
-    <button type="button" :class="['zb-kpi', todo && todo.overdue ? 'red' : '']" @click="jump"><div class="zb-kpi-b"><span class="zb-kpi-l">其中超期</span><span class="zb-kpi-v">{{ todo ? todo.overdue : '—' }}</span></div></button>
-    <button type="button" class="zb-kpi" @click="jump"><div class="zb-kpi-b"><span class="zb-kpi-l">其中 AI 候选</span><span class="zb-kpi-v">{{ todo ? todo.cand : '—' }}</span></div></button></div>
+    <button type="button" :class="['zb-kpi', todo && todo.n ? 'orange' : '']" @click="jump('')"><div class="zb-kpi-b"><span class="zb-kpi-l">待我处理</span><span class="zb-kpi-v">{{ todo ? todo.n : '—' }}<small v-if="todo"> 项</small></span></div></button>
+    <button type="button" :class="['zb-kpi', todo && todo.overdue ? 'red' : '']" @click="jump('overdue')"><div class="zb-kpi-b"><span class="zb-kpi-l">其中超期</span><span class="zb-kpi-v">{{ todo ? todo.overdue : '—' }}<small v-if="todo"> 项</small></span></div></button>
+    <button type="button" class="zb-kpi" @click="jump('cand')"><div class="zb-kpi-b"><span class="zb-kpi-l">其中 AI 候选</span><span class="zb-kpi-v">{{ todo ? todo.cand : '—' }}<small v-if="todo"> 项</small></span><span class="zb-kpi-s" v-if="todo && todo.candItems > todo.cand">共 {{ todo.candItems }} 条隐患</span></div></button></div>
   <div id="m-todo" :class="['zb-m-todo', {all: allTodo}]"><div v-fit="200" class="zb-m-todo-b"><todo-mobile ref="todo" title="待我处理" @vue:mounted="hookTodo"></todo-mobile></div>
     <button type="button" class="zb-m-more" v-if="todo && todo.n > 2" @click="allTodo = !allTodo">{{ allTodo ? '收起' : '查看全部 ' + todo.n + ' 项' }}</button></div>
   <div :class="['zb-card', {shut: !open.focus}]"><div class="zb-ch zb-m-fold" @click="open.focus = !open.focus"><ic n="eye"></ic><h2>今日重点作业巡查</h2><span class="zb-n">{{ d.focus.length }}</span><span class="grow"></span><span class="zb-m-tg">{{ open.focus ? '收起' : '展开' }}</span></div>
@@ -62,9 +62,15 @@ const SafeHome = {
   mounted() { this.load(); },
   methods: {
     async load() { this.err = null; try { this.d = await GET("/api/safety/home"); } catch (e) { this.err = e; } },
-    // 指标读下面待办组件已取到的同一份数据（候选数 = 待办里来源为 AI 候选的条数），不另发请求
-    hookTodo() { if (this.unTodo) this.unTodo(); this.unTodo = this.$watch(() => this.$refs.todo && this.$refs.todo.d, (t) => { this.todo = t ? { total: t.total || 0, overdue: t.overdue || 0, cand: (t.items || []).filter((i) => i.source === "candidate").length, n: todoEntries(t.items || []).length } : null; }, { immediate: true }); },
-    jump() { const el = document.getElementById("m-todo"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); },
+    // 指标读下面待办组件已取到的同一份数据，单位与列表一致（同照片候选合成一项，todoCounts），不另发请求（验收 I2）
+    hookTodo() { if (this.unTodo) this.unTodo(); this.unTodo = this.$watch(() => this.$refs.todo && this.$refs.todo.d, (t) => { this.todo = t ? todoCounts(t.items || []) : null; }, { immediate: true }); },
+    // “超期”“AI 候选”带筛选滚到列表；“待我处理”清除筛选
+    jump(f) {
+      const b = this.$refs.todo && this.$refs.todo.$refs.board;
+      if (b) { if (f) b.setFilter(f, true); else b.reset(); }
+      if (f) this.allTodo = true;
+      const el = document.getElementById("m-todo"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    },
   },
 };
 

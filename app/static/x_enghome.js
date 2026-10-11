@@ -337,7 +337,7 @@ const SafetyBoard = {
     },
     // 指标卡各自带筛选进安全页（mgr.js 的 FB_ONLY，与首页数字同一口径），不再四张卡进同一页
     kpis() {
-      const k = this.k, nw = this.ov["今日新增隐患"], cn = this.cands.reduce((a, g) => a + g.items.length, 0);
+      const k = this.k, nw = this.ov["今日新增隐患"], cn = todoCounts(this.d.items).candItems;   // 含待办折叠掉的“另有 N 项”，与安全隐患页“AI 候选”同源（验收 I1）
       return [
         { k: "new", label: "今日新增", icon: "plus", value: nw ? nw.value : "—", sub: "已确认 · 按发现日", route: "safety?only=new" },
         { k: "cand", label: "待确认候选", icon: "sparkles", value: cn, sub: "AI 识别，待人工确认", tone: cn ? "orange" : "", fn: () => this.scrollTo("eh-cand") },

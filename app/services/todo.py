@@ -107,6 +107,7 @@ def _cap(rows: list[dict], source: str, total: int | None, noun: str, route: str
     if total > len(out):
         out.append(item(source + "_more", "more", module, f"另有 {total - len(out)} 项{noun}", "以上按紧急程度列出前几项，其余请到对应页面查看", "更多", tone="gray",
                         label="查看全部", route=route))
+        out[-1]["more_n"] = total - len(out) + 1   # 折叠掉的条数：首页指标按“列出的 + 折叠的”计，与台账同源（验收 I1）
     return out
 
 
