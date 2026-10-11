@@ -162,7 +162,7 @@ const GongbiPanel = {
         <zb-paged :items="items" :size="VERS" unit="份" :fit="false"><template #default="{ item: d }"><button type="button" :class="['gb-v', {on: d.id === sel}]" :aria-current="d.id === sel ? 'true' : null" @click="sel = d.id">
           <span class="gb-vt">{{ d.title }}</span>
           <span class="gb-vc"><span :class="['chip', d.status === 'confirmed' ? 'green' : '']">{{ d.status === 'confirmed' ? (sub ? '已下发' : '已确认') : '草稿' }}</span><span class="chip">第 {{ d.version }} 版</span>
-            <span :class="['chip', d.warnings ? 'orange' : 'green']">核对 · {{ d.warnings ? d.warnings + ' 处待核' : '通过' }}</span></span>
+            <span :class="['chip', d.warnings ? 'orange' : d.fallback ? '' : 'green']" :title="d.fallback ? 'AI 稿有 ' + d.fallback + ' 个栏目数字对不上，已换成规则版文字' : ''">核对 · {{ d.warnings ? d.warnings + ' 处待核' : d.fallback ? d.fallback + ' 栏换规则版' : '通过' }}</span></span>
           <span class="gb-vm">{{ d.source === 'ai' ? 'AI 起草' : '规则版文字' }} · {{ fmtDT(d.created_at) }}</span></button></template></zb-paged></section>
       <div class="rp-detail gb-detail" v-if="sel"><gongbi-doc :id="sel" :key="sel" @changed="load"></gongbi-doc></div></template>
     <section class="zb-card gb-none" v-else><span class="gb-none-ic"><ic n="edit"></ic></span><b>{{ type.can_draft ? '尚未起草' : '暂无可查看的文书' }}</b><p>{{ emptyReason }}</p>
@@ -230,7 +230,7 @@ const GongbiDoc = {
         <label class="tiny" v-if="d.can_confirm"> <input type="checkbox" v-model="ok[n.field + n.number + n.issue]">已核实</label></span></div>
     <div class="card" v-for="sec in d.template.sections" :key="sec.key">
       <div class="row between"><h2>{{ sec.title }}</h2><span class="tiny muted" v-if="sec.type === 'narrative' && d.can_edit">{{ (nar[sec.key] || '').length }}/{{ sec.max_chars }}</span></div>
-      <template v-if="d.can_edit"><div class="tiny muted mb">写作要求：{{ sec.instruction }}<template v-if="d.fallback.includes(sec.key)"> · <b>本栏 AI 稿数字核对未通过，已换成规则版</b></template></div>
+      <template v-if="d.can_edit"><div class="tiny muted mb">写作要求：{{ sec.instruction }}<template v-if="d.fallback.includes(sec.key)"> · <b>本栏 AI 稿数字与系统事实对不上，已换成规则版文字</b></template></div>
         <textarea v-if="sec.type === 'narrative'" class="in" :rows="sec.max_chars > 400 ? 5 : 3" v-model="nar[sec.key]"></textarea>
         <textarea v-else class="in" rows="2" v-model="lists[sec.key]" placeholder="每行一条"></textarea></template>
       <template v-else><p class="rv-p" v-if="sec.type === 'narrative'" v-html="prose(sec.key, nar[sec.key])"></p>
