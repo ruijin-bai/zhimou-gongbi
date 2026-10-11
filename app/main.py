@@ -160,6 +160,13 @@ def need(cap: str):
     return dep
 
 
+def log_writer(user=Depends(current_user)) -> dict:
+    """施工日志/周进度确认的写接口：只有技术员（roles.LOG_WRITERS）；领导、经理、主管、管理员只读或审核。"""
+    if user["role"] not in roles_mod.LOG_WRITERS:
+        raise HTTPException(403, "只有技术员填写施工日志与周进度确认")
+    return user
+
+
 def viewer(user=Depends(current_user)) -> dict:
     """项目级汇总数据：港湾各角色、领导和管理员可看；分包单位只看自己单位范围（走专门接口）。"""
     if user["role"] not in roles_mod.VIEW_ROLES:
@@ -578,7 +585,7 @@ def list_logs(status: str | None = None, date_from: str | None = None, date_to: 
 
 
 @app.post("/api/logs")
-def create_log(body: LogCreate, user=Depends(current_user), conn=Depends(db)):
+def create_log(body: LogCreate, user=Depends(log_writer), conn=Depends(db)):
     row = log_svc.ensure_log(conn, user, body.log_date, body.mode, body.period)
     return log_view(conn, row, user)
 
@@ -589,7 +596,7 @@ def get_log(log_id: int, user=Depends(current_user), conn=Depends(db)):
 
 
 @app.delete("/api/logs/{log_id}/photos/{mid}")
-def detach(log_id: int, mid: int, user=Depends(current_user), conn=Depends(db)):
+def detach(log_id: int, mid: int, user=Depends(log_writer), conn=Depends(db)):
     row = _log_or_404(conn, log_id, user)
     log_svc.detach_photo(conn, row, mid, user)
     return log_view(conn, log_svc.get_log(conn, log_id), user)
@@ -601,7 +608,7 @@ class DraftIn(BaseModel):
 
 
 @app.post("/api/logs/{log_id}/draft")
-def draft(log_id: int, body: DraftIn, user=Depends(current_user), conn=Depends(db)):
+def draft(log_id: int, body: DraftIn, user=Depends(log_writer), conn=Depends(db)):
     row = _log_or_404(conn, log_id, user)
     return log_view(conn, log_svc.draft(conn, row, user, body.voice_text, body.weather), user)
 
@@ -614,7 +621,7 @@ class LogSave(BaseModel):
 
 
 @app.put("/api/logs/{log_id}")
-def save_log(log_id: int, body: LogSave, user=Depends(current_user), conn=Depends(db)):
+def save_log(log_id: int, body: LogSave, user=Depends(log_writer), conn=Depends(db)):
     row = _log_or_404(conn, log_id, user)
     saved = log_svc.save(conn, row, user, body.content, body.version, body.weather, body.voice_text)
     if saved["mode"] == "ai":
@@ -662,7 +669,7 @@ def _detect_bg(project_id: int, user_id: int | None) -> None:
 
 
 @app.post("/api/logs/{log_id}/submit")
-def submit_log(log_id: int, body: SubmitIn, bg: BackgroundTasks, user=Depends(current_user), conn=Depends(db)):
+def submit_log(log_id: int, body: SubmitIn, bg: BackgroundTasks, user=Depends(log_writer), conn=Depends(db)):
     row = _log_or_404(conn, log_id, user)
     saved = log_svc.submit(conn, row, user, body.version, body.active_seconds, body.decisions)
     if saved["mode"] == "ai":
@@ -1171,13 +1178,13 @@ class AnswerIn(BaseModel):
 
 
 @app.post("/api/logs/{log_id}/answer")
-def answer_q(log_id: int, body: AnswerIn, user=Depends(current_user), conn=Depends(db)):
+def answer_q(log_id: int, body: AnswerIn, user=Depends(log_writer), conn=Depends(db)):
     row = _log_or_404(conn, log_id, user)
     return log_view(conn, log_svc.answer(conn, row, user, body.index, body.answer), user)
 
 
 @app.post("/api/logs/{log_id}/carry")
-def carry(log_id: int, user=Depends(current_user), conn=Depends(db)):
+def carry(log_id: int, user=Depends(log_writer), conn=Depends(db)):
     row = _log_or_404(conn, log_id, user)
     return log_view(conn, log_svc.carry_over(conn, row, user), user)
 
@@ -1539,7 +1546,7 @@ class OrganizeIn(BaseModel):
 
 
 @app.post("/api/logs/organize")
-def organize_now(body: OrganizeIn, user=Depends(current_user), conn=Depends(db)):
+def organize_now(body: OrganizeIn, user=Depends(log_writer), conn=Depends(db)):
     lg = log_svc.organize_day(conn, user, body.day or date.today().isoformat(), force=True)
     if not lg:
         raise HTTPException(400, "今天还没有随手记")
