@@ -158,7 +158,7 @@ const SafetyHub = {
 // 一屏化（10-10）：电脑一屏——方法说明收进“预测方法”小问号；节点至多 3 个（其余“查看全部”抽屉）；关键路径面板内滚动；赶工方案全文、雨季与节假日明细进抽屉。
 const Forecast = {
   template: `<div class="rp-fc">
-  <div class="rp-bar"><span class="rp-meta" v-if="f && !f.none"><span class="chip">模拟预测</span>计算于 {{ fmtDT(f.created_at) }} · {{ f.iterations }} 次模拟 · P6 数据日期 {{ f.data_date || '—' }}
+  <div class="rp-bar"><span class="rp-meta" v-if="f && !f.none"><span class="chip">模拟预测</span>计算于 {{ fmtDT(f.created_at) }} · {{ f.iterations }} 次模拟 · P6 数据日期 {{ f.data_date || '—' }}<b class="tc-over" v-if="f.stale_p6"> · 与当前 P6 批次（{{ f.current_data_date }}）不一致，预测已过期，请重新预测</b>
       <help-tip v-if="loaded" label="预测方法" :text="methodNote"></help-tip></span><span class="grow"></span>
     <button class="btn sm" v-if="can('progress_ops')" :disabled="busy" @click="run"><ic n="refresh"></ic>{{ busy ? '计算中' : '重新预测' }}</button></div>
   <empty-state v-if="loaded && (!f || f.none)" :reason="emptyReason" :action="emptyAction"></empty-state>

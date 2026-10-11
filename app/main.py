@@ -1336,7 +1336,13 @@ def quality_rem(user=Depends(need("site_quality")), conn=Depends(db)):
 
 @app.get("/api/schedule/forecast")
 def get_forecast(user=Depends(viewer), conn=Depends(db)):
-    return sched_svc.latest_forecast(conn, user["project_id"]) or {"none": True}
+    fc = sched_svc.latest_forecast(conn, user["project_id"])
+    if not fc:
+        return {"none": True}
+    # 预测依据的 P6 数据日期与当前 P6 批次不一致（如演示库截掉了后来的批次）：标出来，页面先说明情况变化（验收 I14、易错项 AI-09）
+    imp = p6_svc.current_import(conn, user["project_id"])
+    cur = imp["data_date"] if imp else None
+    return {**fc, "current_data_date": cur, "stale_p6": bool(cur and fc.get("data_date") and fc["data_date"] != cur)}
 
 
 @app.post("/api/schedule/forecast")
