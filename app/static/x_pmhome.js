@@ -97,7 +97,7 @@ const PmHome = {
         <div class="zb-body"><ol class="pm-ms" v-if="ms.length"><li v-for="m in ms" :key="m.code"><i></i><div><div class="pm-ms-h"><b>{{ m.short_name || m.name }}</b><span>计划 {{ m.p6_date || '—' }}</span></div>
           <div class="pm-ms-f">模拟 P50 {{ m.p50 || '—' }} · 按期概率估计 {{ m.prob_label || '未知' }}</div></div></li></ol>
         <div class="zb-empty" v-else>还没有里程碑预测，导入 P6 计划并运行预测后显示。</div>
-        <div class="zb-foot"><a @click="todoGo('progress?tab=alerts')">已确认进度预警 <b>{{ alertN.all }}</b> 项</a><a @click="todoGo('progress?tab=forecast')">预测与赶工 <ic n="chevron"></ic></a></div></div></section>
+        <div class="zb-foot"><a @click="todoGo('progress?tab=alerts&status=confirmed')">已确认进度预警 <b>{{ alertN.all }}</b> 项</a><a @click="todoGo('progress?tab=forecast')">预测与赶工 <ic n="chevron"></ic></a></div></div></section>
 
       <section :class="['zb-card', 'pm-qual', {shut: shut('qual')}]"><div class="zb-ch" @click="tog('qual')"><ic n="shield"></ic><h2>质量态势</h2><span class="grow"></span><span class="tiny muted">未闭环 {{ q.open || 0 }} 项</span></div>
         <div class="zb-body"><div class="pm-q-zero" v-if="!q.open"><span class="pm-q-ok"><ic n="check-circle"></ic></span><div><b>当前台账暂无未闭环问题</b><div class="tiny muted">验收与整改详情在质量台账查询</div></div></div>
@@ -142,7 +142,7 @@ const PmHome = {
     alertN() { const n = { red: 0, orange: 0, yellow: 0, all: 0 }; for (const a of this.alerts) { n[a.level] = (n[a.level] || 0) + 1; n.all++; } return n; },
     kpis() {
       const a = this.alertN, out = [
-        { k: "prog", label: "进度风险", icon: "alert", value: a.red, tone: a.red ? "red" : "", route: "progress?tab=alerts",
+        { k: "prog", label: "进度风险", icon: "alert", value: a.red, tone: a.red ? "red" : "", route: "progress?tab=alerts&status=confirmed&level=red",
           sub: "已确认红色预警" + (a.orange || a.yellow ? ` · 另橙 ${a.orange} · 黄 ${a.yellow}` : "") },
         { k: "qual", label: "质量未闭环", icon: "shield", value: this.q.open || 0, tone: this.q.overdue ? "red" : "green", route: "quality",
           sub: "当前台账" + (this.q.overdue ? ` · 超期 ${this.q.overdue}` : "") },
@@ -170,7 +170,7 @@ const PmHome = {
     briefRows() {
       const items = (this.brief && this.brief.items) || [];
       const out = [];
-      for (const [area, icon, cls, src, route] of [["进度", "trend", "p", "P6 预警", "progress?tab=alerts"], ["质量", "shield", "q", "质量台账", "quality"]]) {
+      for (const [area, icon, cls, src, route] of [["进度", "trend", "p", "P6 预警", "progress?tab=alerts&status=confirmed"], ["质量", "shield", "q", "质量台账", "quality"]]) {
         const it = items.find((x) => x.area === area), r = { area, icon, cls, src, route };
         out.push(it ? { ...r, text: it.action ? `${it.title}，${it.action}` : `${it.title}：${it.detail}`, full: `${it.title}：${it.detail}${it.action ? "。建议：" + it.action : ""}` }
           : { ...r, text: this.factLine(area), full: "", sys: "统计" });

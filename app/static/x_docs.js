@@ -88,10 +88,11 @@ const GongbiHome = {
 // 例会分区（#/meetings，原“例会行动项”页的地址不变）：x_cmd.js 注册路由时若有本组件就用它
 const MeetHub = { components: { GongbiHome }, template: `<gongbi-home cat="meet"></gongbi-home>` };
 
-// 右栏：可引用事实（当前台账数，不是文书里冻结的数）、例会行动项、相关资料、起草规则。链接只给本岗位能打开的页面
+// 右栏：可引用事实（当前台账数，不是文书里冻结的数）、例会行动项、相关资料、起草规则。链接只给本岗位能打开的页面；
+// 已确认进度预警、质量/安全台账在“可引用事实”数字卡上已有入口（带筛选），相关资料不再重复列（验收 I4）
 const GB_SRC = {
-  period: [["已确认进度预警", "progress", { tab: "alerts" }], ["预测与赶工", "progress", { tab: "forecast" }], ["质量台账", "quality"], ["安全台账", "safety"]],
-  event: [["已确认进度预警", "progress", { tab: "alerts" }], ["部位档案与索赔证据", "claims"], ["预测与赶工", "progress", { tab: "forecast" }]],
+  period: [["预测与赶工", "progress", { tab: "forecast" }], ["质量台账", "quality"], ["安全台账", "safety"]],
+  event: [["部位档案与索赔证据", "claims"], ["预测与赶工", "progress", { tab: "forecast" }]],
   sub: [["质量台账", "quality"], ["安全台账", "safety"], ["开工条件", "gate"]],
 };
 const GbSide = {
@@ -117,7 +118,7 @@ const GbSide = {
       const k = (this.cp && this.cp.kpis) || {}, q = k.quality || {}, s = k.safety || {}, a = { red: 0, orange: 0, yellow: 0, all: 0 };
       for (const x of this.alerts || []) { a[x.level] = (a[x.level] || 0) + 1; a.all++; }
       return [
-        { k: "p", label: "已确认进度预警", v: this.alerts ? a.all : "—", tone: a.red ? "red" : "", route: "progress", params: { tab: "alerts" },
+        { k: "p", label: "已确认进度预警", v: this.alerts ? a.all : "—", tone: a.red ? "red" : "", route: "progress", params: { tab: "alerts", status: "confirmed" },
           sub: this.alerts ? `其中红 ${a.red}` + (a.orange ? ` · 橙 ${a.orange}` : "") + (a.yellow ? ` · 黄 ${a.yellow}` : "") : "未取到" },
         { k: "q", label: "质量问题未闭环", v: q.open == null ? "—" : q.open, tone: q.overdue ? "red" : q.open === 0 ? "green" : "", route: "quality", params: {}, sub: q.overdue ? `超期 ${q.overdue}` : "当前台账" },
         { k: "s", label: "安全隐患未闭环", v: s.open == null ? "—" : s.open, tone: s.overdue ? "orange" : s.open === 0 ? "green" : "", route: "safety", params: {}, sub: `高风险 ${s.high || 0} · 超期 ${s.overdue || 0}` },

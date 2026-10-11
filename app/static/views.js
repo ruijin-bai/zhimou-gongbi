@@ -555,15 +555,15 @@ const Alerts = {
   <div class="zb-kpis n4 rp-kpis" v-if="all">
     <button type="button" :class="['zb-kpi', {on: status === '' && !lvl}]" @click="lvl = ''; setStatus('')"><span class="zb-kpi-ic"><ic n="alert"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">全部预警</span>
       <b class="zb-kpi-v">{{ all.length }}<small> 项</small></b><span class="zb-kpi-s" :title="allSub">{{ allSub }}</span></span></button>
-    <button type="button" :class="['zb-kpi', redN ? 'red' : '', {on: lvl === 'red'}]" @click="lvl = 'red'; setStatus('')"><span class="zb-kpi-ic"><ic n="octagon"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">红色预警</span>
-      <b class="zb-kpi-v">{{ redN }}<small> 项</small></b><span class="zb-kpi-s">{{ redN ? '其中待处理 ' + redOpen + ' 项' : '没有红色预警' }}</span></span></button>
-    <button type="button" :class="['zb-kpi', openN ? 'orange' : 'green', {on: status === 'open' && !lvl}]" @click="lvl = ''; setStatus('open')"><span class="zb-kpi-ic"><ic n="clock"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">待处理</span>
+    <button type="button" :class="['zb-kpi', redN ? 'red' : '', {on: lvl === 'red'}]" @click="lvl = 'red'; setStatus('confirmed')"><span class="zb-kpi-ic"><ic n="octagon"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">红色预警</span>
+      <b class="zb-kpi-v">{{ redN }}<small> 项</small></b><span class="zb-kpi-s">{{ (redN ? '已确认未关闭' : '没有已确认未关闭的红色预警') + (redOpen ? ' · 另待确认 ' + redOpen : '') }}</span></span></button>
+    <button type="button" :class="['zb-kpi', openN ? 'orange' : 'green', {on: status === 'open' && !lvl}]" @click="lvl = ''; setStatus('open')"><span class="zb-kpi-ic"><ic n="clock"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">待确认</span>
       <b class="zb-kpi-v">{{ openN }}<small> 项</small></b><span class="zb-kpi-s">{{ openN ? '等待确认属实或误报' : '没有待人工反馈的预警' }}</span></span></button>
     <div class="zb-kpi rp-static"><span class="zb-kpi-ic"><ic n="users"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">人员反馈<help-tip :text="statsDef + '。例如 80% 表示人工反馈过的预警里，有八成被确认属实。这是人员反馈的计数，不是模型准确率。'" label="确认占比怎么算"></help-tip></span>
       <b class="zb-kpi-v rp-fb" v-if="stats">确认 {{ stats.confirmed }}<small> · 误报 {{ stats.false_alarm }}</small></b><b class="zb-kpi-v" v-else>—</b>
       <span class="zb-kpi-s">{{ fbSub }}</span></span></div></div>
   <div class="rp-bar"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}</button></div>
-      <span class="chip red rp-lvl" v-if="lvl === 'red'">只看红色 <a @click="lvl = ''" aria-label="取消只看红色">×</a></span>
+      <span class="chip red rp-lvl" v-if="lvl === 'red'">只看红色{{ status === 'confirmed' ? '（已确认未关闭）' : '' }} <a @click="lvl = ''" aria-label="取消只看红色">×</a></span>
       <help-tip label="判定规则">判定规则：挣值法计算滞后天数并与 P6 总浮时比较，滞后超过浮时为红色。<template v-if="isAdmin">阈值在 项目与规则 中调整。</template><template v-if="seesGaps">关键作业连续多日没有日报进度属于“数据缺口”（没报，不是落后），不在此列预警，也不计入预警准确率；旧库里留存的此类历史预警标为“数据缺口（历史）”。</template></help-tip>
       <span class="grow"></span>
       <template v-if="can('progress_ops')"><label class="rp-asof"><span class="tiny muted">判定日</span><input type="date" class="in" v-model="asOf"></label><button class="btn primary sm" :disabled="busy" @click="detect">{{ busy ? '判定中…' : '运行判定' }}</button></template></div>
@@ -572,8 +572,8 @@ const Alerts = {
   <div class="rp-al-dg" v-fit="160"><alert-digest :items="items" :status="status" @changed="replace" @only="(v) => (onlyKey = v)"></alert-digest></div>
   <div class="ad-fold" v-if="!onlyKey"><a @click="showAll = !showAll">{{ showAll ? '收起明细' : '展开全部 ' + items.length + ' 条明细' }}</a></div></div>
   <zb-paged v-if="shownItems.length" :items="shownItems" :size="4" :m-size="2" unit="条" cls="rp-al-list"><template #default="{ item: a }"><alert-card :key="a.id" :a="a" @changed="replace"></alert-card></template></zb-paged></div>
-  <section class="zb-card" v-if="loaded && !shownItems.length && (!items.length || lvl)"><empty-state compact :reason="lvl ? '这个分类下没有红色预警。' : emptyReason" :action="lvl ? {label: '显示全部颜色', fn: () => (lvl = '')} : emptyAction"></empty-state></section></div>`,
-  data: () => ({ items: [], all: null, lvl: "", status: "open", asOf: "", busy: false, stats: null, loaded: false, err: null, hasPlan: true, showAll: window.innerWidth >= 861, onlyKey: false }),   // 手机先只看小结，明细点“展开”再看（一屏化）
+  <section class="zb-card" v-if="loaded && !shownItems.length && (!items.length || lvl)"><empty-state compact :reason="lvl ? (status === 'confirmed' ? '没有已确认未关闭的红色预警。' : '这个分类下没有红色预警。') : emptyReason" :action="lvl ? {label: '显示全部颜色', fn: () => (lvl = '')} : emptyAction"></empty-state></section></div>`,
+  data: () => ({ store, items: [], all: null, lvl: "", status: "open", asOf: "", busy: false, stats: null, loaded: false, err: null, hasPlan: true, showAll: window.innerWidth >= 861, onlyKey: false }),   // 手机先只看小结，明细点“展开”再看（一屏化）
   computed: {
     // 明细默认展开（用户 2026-10-08：小结放上面，下面照常列出，避免大片空白），可收起；“只看需拍板”时只列需拍板的那几条
     shownItems() {
@@ -582,8 +582,10 @@ const Alerts = {
       if (this.onlyKey) return this.items.filter(alertIsKey);
       return this.showAll ? this.items : [];
     },
-    // 态势数字只按接口返回的预警逐条数，不另算口径；全部与红色分开写，不相加
-    redN() { return (this.all || []).filter((a) => a.level === "red").length; },
+    // 态势数字只按接口返回的预警逐条数，不另算口径；全部与红色分开写，不相加。
+    // “红色预警”与经理首页、领导总览同一口径（验收 B2）：已确认未关闭（status=confirmed，已关闭、误报不计）；待确认的红色另写
+    redN() { return (this.all || []).filter((a) => a.level === "red" && a.status === "confirmed").length; },
+    confirmedN() { return (this.all || []).filter((a) => a.status === "confirmed").length; },
     redOpen() { return (this.all || []).filter((a) => a.level === "red" && a.status === "open").length; },
     openN() { return (this.all || []).filter((a) => a.status === "open").length; },
     allSub() {
@@ -597,7 +599,7 @@ const Alerts = {
       const n = s.confirmed + s.false_alarm;
       return n ? `确认占比 ${pct(s.precision)}（${s.confirmed}/${n}），人员反馈计数，不是模型准确率` : "还没有人员反馈，不计算确认占比";
     },
-    tabs: () => [["", "全部"], ["open", "待处理"], ["confirmed", "已确认"], ["false_alarm", "误报"], ["closed", "已关闭"]],   // “全部”排第一（RJ 10-09），默认仍看待处理
+    tabs: () => [["", "全部"], ["open", "待确认"], ["confirmed", "已确认"], ["false_alarm", "误报"], ["closed", "已关闭"]],   // “全部”排第一（RJ 10-09），默认仍看待处理
     isAdmin: () => roleOf() === "admin",  // 阈值只有系统管理员能在“项目与规则”里改，其他岗位不提
     // “数据缺口”只给工程主管看（同后端 GAP_VIEW_ROLES）；项目经理只关注进度、质量、安全，不出现缺报概念（F-14③）
     seesGaps: () => roleOf() === "eng_sup",
@@ -608,18 +610,29 @@ const Alerts = {
     emptyReason() {
       if (this.status && this.status !== "open") return "这个分类下没有预警。";
       if (!this.hasPlan) return "还没有 P6 计划，没有可判定的作业。";
-      return "没有待处理的预警。最近一次判定没发现滞后，或还没运行过判定。";
+      // 有已确认未关闭的预警时不说“没发现滞后”，免得与首页“进度风险”数字矛盾
+      if (this.confirmedN) return `没有待确认的预警。已确认未关闭的预警 ${this.confirmedN} 项（红 ${this.redN}）在“已确认”页签。`;
+      return "没有待确认的预警。最近一次判定没发现滞后，或还没运行过判定。";
     },
     emptyAction() {
-      if (this.status && this.status !== "open") return { label: "看待处理的", fn: () => this.setStatus("open") };
+      if (this.status && this.status !== "open") return { label: "看待确认的", fn: () => this.setStatus("open") };
+      if (this.status === "open" && this.confirmedN) return { label: `看已确认未关闭的 ${this.confirmedN} 项`, fn: () => this.setStatus("confirmed") };
       if (this.status === "open" && this.all && this.all.length) return { label: `看全部 ${this.all.length} 项预警`, fn: () => this.setStatus("") };   // 运行判定已在上方工具行，不重复放
       if (!can("progress_ops")) return null;
       return this.hasPlan ? { label: "运行判定", fn: this.detect } : { label: "去导入 P6 计划", route: "progress?tab=plan", id: "plan-file" };
     },
   },
+  // 首页卡片带筛选进入：#/progress?tab=alerts&status=confirmed&level=red 直接列出卡上那几条
+  created() { this.fromRoute(); },
   mounted() { this.asOf = today(); this.load(); },
+  watch: { "store.route.params"(p, o) { if (p && (p.status !== (o || {}).status || p.level !== (o || {}).level)) { this.fromRoute(); this.load(); } } },
   methods: {
     can, pct,
+    fromRoute() {
+      const p = store.route.params || {};
+      if ("status" in p && ["", "open", "confirmed", "false_alarm", "closed"].includes(p.status)) this.status = p.status;
+      this.lvl = ["red", "orange", "yellow"].includes(p.level) ? p.level : "";
+    },
     setStatus(s) { this.status = s; this.showAll = window.innerWidth >= 861; this.onlyKey = false; this.load(); },
     async load() {
       this.err = null;

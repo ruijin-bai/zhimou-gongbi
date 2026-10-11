@@ -157,7 +157,7 @@ def test_zero_sample_conclusion_is_withheld(env):
 
 def test_out_of_scope_basis_lines_dropped():
     b = brief.basis({"facts": "日期 x\n进度预警：红1\n今日日志填报 2/4\n本周产值 30 万", "source": "template", "note": "AI 简报与事实底稿不一致"})
-    assert b["lines"] == ["进度预警：红1"] and "模板" in b["source"] and b["note"]
+    assert b["lines"] == ["待确认进度预警：红1"] and "模板" in b["source"] and b["note"]
 
 
 # ----------------------------------------------------------------------------- 1/2/3 前端文案

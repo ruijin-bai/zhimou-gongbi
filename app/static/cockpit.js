@@ -91,7 +91,7 @@ const Cockpit = {
       const a = this.alertN, n = this.projects.length;
       return [
         { k: "proj", label: "已接入项目", icon: "building", value: n, tone: "", sub: n > 1 ? "当前查看：" + ((store.me.project || {}).name || "") : "其他项目尚未接入" },
-        { k: "prog", label: "进度红色预警", icon: "alert", value: a.red, tone: a.red ? "red" : "", route: "progress", params: { tab: "alerts" },
+        { k: "prog", label: "进度红色预警", icon: "alert", value: a.red, tone: a.red ? "red" : "", route: "progress", params: { tab: "alerts", status: "confirmed", level: "red" },
           sub: this.scope + `已确认 · 全部 ${a.all}`, tip: a.all ? `全部已确认进度预警 ${a.all}：红 ${a.red} · 橙 ${a.orange} · 黄 ${a.yellow}` : "" },
         { k: "qual", label: "质量未闭环", icon: "shield", value: this.q.open || 0, tone: this.q.overdue ? "red" : "green", sub: this.scope + "当前台账" + (this.q.overdue ? ` · 超期 ${this.q.overdue}` : "") },
         { k: "safe", label: "安全未闭环", icon: "helmet", value: this.s.open || 0, tone: this.s.overdue ? "orange" : "", sub: this.scope + `高风险 ${this.s.high || 0} · 超期 ${this.s.overdue || 0}` },
