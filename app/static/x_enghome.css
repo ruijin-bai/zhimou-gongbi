@@ -18,7 +18,7 @@
 .eh-brief .zb-link { flex: none; }
 
 /* 领域摘要：进度 | 质量 | 安全提示 | 数据与依据 */
-.eh-r4 { grid-template-columns: minmax(0, 1.25fr) minmax(0, .9fr) minmax(0, 1.1fr); }   /* 进度 | 质量 | 安全提示（数据与依据已移出首页） */
+.eh-r4 { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }   /* 进度 | 质量（RJ 10-11 去掉安全提示卡；安全归安全主管） */
 .eh-li { display: flex; gap: 8px; padding: 3px 0; font-size: 13.5px; line-height: 1.5; }
 .eh-k { flex: none; color: var(--ink3); font-size: 12.5px; line-height: 20px; }
 .eh-v { flex: 1; min-width: 0; color: var(--ink2); }
@@ -300,3 +300,113 @@
 .sp-today-m { min-width: 0; font-size: 13px; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sp-today .zb-link { flex: none; min-height: 32px; }
 @media (max-width: 640px) { .sp-today .zb-link { min-height: 44px; } .sp-today-m { display: none; } }
+/* 人机投入图铺满右侧卡片（RJ 10-11）：卡片主体纵向弹性，图占满剩余高度 */
+.eh-tabs .zb-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.eh-pb { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.eh-pb-c { position: relative; flex: 1; min-height: 150px; }
+.eh-pb-c .eh-bars { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; }
+
+/* 安全主管首页 · 安全态势三窗（x_safewatch.js，RJ 10-11） */
+.sw-row { grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr) minmax(0, 1fr); align-items: stretch; }
+.sw-days { justify-content: space-between; background: linear-gradient(160deg, #eafaf1 0%, #fff 60%); }
+.sw-days-b { display: flex; align-items: baseline; justify-content: center; gap: 6px; padding: 10px 0; }
+.sw-days-b b { font-size: 64px; line-height: 1; font-weight: 800; color: var(--green); font-variant-numeric: tabular-nums; }
+.sw-days-b span { font-size: 18px; font-weight: 700; color: var(--green); }
+.sw-days-b.none span { font-size: 14px; font-weight: 500; color: var(--ink3); }
+.sw-days-f { text-align: center; font-size: 12.5px; color: var(--ink2); }
+.sw-map-b { display: flex; gap: 12px; align-items: stretch; flex: 1; }
+.sw-grid { flex: 1; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(7, minmax(22px, 1fr)); gap: 3px; }
+.sw-st { position: relative; border: 0; border-radius: 4px; padding: 0 2px; font: inherit; font-size: 11px; line-height: 1.15; color: #fff; cursor: default; overflow: hidden; display: flex; align-items: center; justify-content: center; text-align: center; }
+.sw-st.ed { cursor: pointer; outline: 1px dashed rgba(0, 0, 0, .25); }
+.sw-st span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sw-st.l1, .sw-lg i.l1 { background: #2f9e6a; } .sw-st.l2, .sw-lg i.l2 { background: #e0b100; color: #3b2f00; }
+.sw-st.l3, .sw-lg i.l3 { background: #f08c2e; } .sw-st.l4, .sw-lg i.l4 { background: #d64545; }
+.sw-st.pj { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--brand-2); z-index: 1; }
+.sw-st i { position: absolute; top: 1px; right: 2px; font-style: normal; font-size: 9px; font-weight: 700; }
+.sw-lg { flex: none; display: flex; flex-direction: column; justify-content: center; gap: 6px; font-size: 12px; color: var(--ink2); }
+.sw-lg span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.sw-lg i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.sw-src { margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sw-al-l { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 260px; }
+.sw-al { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; border-left: 4px solid; background: #fafbfe; }
+.sw-al.lv-红 { border-color: var(--red); background: #fff5f5; } .sw-al.lv-橙 { border-color: var(--orange); background: #fff8ef; } .sw-al.lv-黄 { border-color: #e0b100; background: #fffbe8; }
+.sw-al-tag { flex: none; padding: 0 6px; border-radius: 4px; font-size: 11.5px; line-height: 20px; background: #fff; color: var(--ink2); border: 1px solid var(--line); }
+.sw-al-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sw-al-b b { font-size: 13.5px; color: var(--ink); }
+.sw-al-b small { font-size: 12px; color: var(--ink2); overflow-wrap: anywhere; }
+.sw-al-x { flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ink3); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.sw-al-x:hover { background: var(--red-soft); color: var(--red); }
+.sw-al-x .ic { width: 14px; height: 14px; margin: 0; }
+.sw-f { display: flex; flex-direction: column; gap: 12px; }
+.sw-f label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--ink2); }
+@media (max-width: 1100px) { .sw-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .sw-map { grid-column: 1 / -1; } }
+@media (max-width: 640px) { .sw-row { grid-template-columns: minmax(0, 1fr); } .sw-days-b b { font-size: 48px; } .sw-st { font-size: 9.5px; } }
+
+/* 技术员随手记（RJ 10-11）：语音放进文本框右侧；“拍一张”独占大按钮 */
+.tech-home .cap-hero.one { grid-template-columns: minmax(0, 1fr); }
+.tech-home .cap-hero.one .cap-photo { flex-direction: row; gap: 10px; }
+.tech-home .cap-in { position: relative; display: flex; min-width: 0; }
+.tech-home .cap-in > .in { flex: 1; min-width: 0; padding-right: 52px; }
+.tech-home .cap-in .voice { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
+.tech-home .cap-in .voice .mic { min-height: 0; height: 36px; padding: 0 10px; border: 0; border-radius: 18px; background: var(--brand-soft); color: var(--brand-2); display: inline-flex; align-items: center; gap: 4px; box-shadow: none; }
+.tech-home .cap-in .voice .mic:not(.on):not(.busy) .mic-t { display: none; }
+.tech-home .cap-in .voice .mic.on { background: var(--red); color: #fff; }
+.tech-home .cap-in .voice .mic svg { width: 18px; height: 18px; }
+/* 技术员随手记（RJ 10-11）：本周进度确认、今日施工日志、Excel 日报三项移到页头下方，一排对齐 */
+@media (min-width: 1101px) {
+  .tech-home { grid-template-areas: "hero hero hero" "rec rec rec" "cap notes todo" "note note note"; grid-template-rows: auto auto 1fr auto; }
+  .tech-home > .zb-m-rec { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding: 4px 0; align-items: stretch; }
+  .tech-home > .zb-m-rec > .zb-m-row { padding: 10px 18px; border: 0; align-items: center; }
+  .tech-home > .zb-m-rec > .zb-m-row + .zb-m-row { border-left: 1px solid var(--line2); }
+}
+/* 待我处理（RJ 10-11）：分类页签放进标题行（定位到标题右侧，不搬 DOM），去掉总数、超期数和问号 */
+.eh-todo { position: relative; }
+.eh-todo .todo-bar .todo-tabs { position: absolute; top: 8px; left: 132px; right: 16px; height: 36px; align-items: center; gap: 14px; z-index: 2; }
+.eh-todo .todo-bar .todo-tabs button { padding: 4px 0 3px; margin-bottom: 0; }
+.eh-todo .todo-bar .todo-tabs button.zero:not(.on) { display: none; }
+.eh-todo .todo-bar { justify-content: flex-end; }   /* 筛选与搜索右对齐 */
+/* 技术员随手记（RJ 10-11）：“记录现场事实”与“我今天的记录”合成左侧一张卡（上记、下看），左栏收窄；“待我处理”加宽；两栏底部对齐 */
+@media (min-width: 1101px) {
+  .tech-home { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); grid-template-areas: "hero hero" "rec rec" "cap todo" "notes todo" "note note"; grid-template-rows: auto auto auto 1fr auto; }
+  .tech-home > .zb-m-rec { grid-column: 1 / -1; }
+  .tech-home > #m-todo { align-self: stretch; }
+  .tech-home > .zb-m-cap { border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; padding-bottom: 12px; }
+  .tech-home > #m-notes { align-self: stretch; margin-top: calc(-1 * var(--gap, 10px)) !important; border-top: 1px dashed var(--line2); border-top-left-radius: 0; border-top-right-radius: 0; }
+  .tech-home > #m-notes > .zb-ch h2 { font-size: 15px; }
+}
+.tech-home > .zb-m-kpis { display: none !important; }   /* 今日记录 / 待我处理 / 已超期三张小卡去掉（RJ 10-11），数字已在各卡标题上 */
+/* “拍一张”蓝底白字（RJ 10-11） */
+.tech-home .cap-photo { background: var(--brand) !important; border-color: var(--brand) !important; color: #fff !important; }
+.tech-home .cap-photo .ic, .tech-home .cap-photo small { color: #fff !important; }
+.tech-home .cap-photo small { opacity: .8; }
+.tech-home .cap-photo:hover { background: var(--brand-2, #2f6fe0) !important; border-color: var(--brand-2, #2f6fe0) !important; }
+/* 重大风险警示改成一行一条（RJ 10-11）：等级色点 + 范围 + 标题 + 日期，右边“详情”在抽屉里看全文 */
+.sw-al-c { gap: 0 !important; }
+.sw-al2 { display: flex; align-items: center; gap: 8px; padding: 9px 4px; border-bottom: 1px dashed var(--line2); min-width: 0; }
+.sw-al2:last-child { border-bottom: 0; }
+.sw-al2 .sw-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #d6b300; } .sw-al2.lv-红 .sw-dot { background: var(--red); } .sw-al2.lv-橙 .sw-dot { background: var(--orange); }
+.sw-al2 .sw-al-tag { flex: none; }
+.sw-al2-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; color: var(--ink); }
+.sw-al2-d { flex: none; color: var(--ink3); font-variant-numeric: tabular-nums; }
+.sw-al2-go { flex: none; font-size: 13px; }
+.sw-al-dw p { line-height: 1.75; }
+/* 待我处理列表铺满卡片（RJ 10-11）：卡片被同排拉高时，列表区跟着撑满，不再固定 180px */
+@media (min-width: 861px) {
+  .eh-todo > .eh-todo-fit { flex: 1 1 0; min-height: 180px; max-height: none !important; overflow-y: auto; }
+  .eh-todo .tt-rest { max-height: 260px; }
+}
+/* 尼日利亚风险地图（RJ 10-12）：真实州界 SVG，按三级风险填色；绿=低、橙=高、红=极高 */
+.sw-geo { display: flex; flex-direction: column; gap: 6px; }
+.sw-svg { width: 100%; height: auto; max-height: 420px; display: block; }
+.sw-g path { stroke: #fff; stroke-width: 1.4; stroke-linejoin: round; transition: filter .12s, opacity .12s; }
+.sw-g.l1 path { fill: #6cbf5a; } .sw-g.l2 path { fill: #f59a2c; } .sw-g.l3 path { fill: #e23a32; }
+.sw-g.hv path { filter: brightness(1.08); stroke: #13254d; stroke-width: 2; }
+.sw-g.ed { cursor: pointer; }
+.sw-g.pj path { stroke: #13254d; stroke-width: 2.6; }
+.sw-lbl text { text-anchor: middle; paint-order: stroke; stroke: rgba(0, 0, 0, .25); stroke-width: 2px; fill: #fff; }
+.sw-lbl .zh { font-size: 15px; font-weight: 700; } .sw-lbl .en { font-size: 11px; font-weight: 500; }
+.sw-pin path { fill: #1a398c; stroke: #fff; stroke-width: 1.5; } .sw-pin circle { fill: #fff; }
+.sw-pin text { font-size: 13px; font-weight: 700; fill: #1a398c; stroke: #fff; stroke-width: 3px; paint-order: stroke; text-anchor: start; }
+.sw-geo .sw-lg { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--ink2); }
+.sw-geo .sw-lg i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.sw-geo .sw-lg i.l1 { background: #6cbf5a; } .sw-geo .sw-lg i.l2 { background: #f59a2c; } .sw-geo .sw-lg i.l3 { background: #e23a32; }

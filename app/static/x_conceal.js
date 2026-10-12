@@ -23,7 +23,7 @@
     props: ["id"],
     components: { VoiceButton },
     template: `<div class="cc ra" v-if="v">
-      <header class="ph ph-plain cc-head"><div class="ph-row"><div class="ph-main"><div class="ph-title"><a class="cc-back" title="返回隐蔽验收" @click="back">←</a><h1>{{ v.title }}</h1>
+      <header class="ph ph-plain cc-head"><div class="ph-row"><div class="ph-main"><div class="ph-title"><a class="cc-back" title="返回工序验收" @click="back">←</a><h1>{{ v.title }}</h1>
           <span :class="['chip', stChip[v.status]]">{{ v.status_name }}</span><span class="chip orange" v-if="v.forced">带缺项确认</span></div>
         <div class="ph-meta tiny muted">{{ v.part }}<template v-if="v.activity_code"> · <act-name :c="v.activity_code" :n="v.activity_name" :s="v.activity_short"></act-name></template> · {{ v.template.name }} · 编制 {{ v.created_by }}
           <template v-if="!v.can.edit"> · 验收日期 {{ v.inspection_date }}</template><template v-if="v.ai.analyzed && v.ai.mock"> · <i class="zb-sys">离线模拟识别</i>仅用于开发测试</template></div></div>
@@ -306,7 +306,7 @@
             <div class="tiny muted" v-if="opt.note">{{ opt.note }}</div>
             <div class="row mt"><button class="btn primary" :disabled="busy || !partName || !nf.template" @click="create">创建并拍照</button><button class="btn" @click="creating = false">取消</button></div></section>
           <div class="muted small mb" v-if="creating && !opt">加载中</div>
-          <section class="zb-card" v-if="!list.records.length"><empty-state compact reason="还没有隐蔽验收记录。随做随拍，资料智能体会把照片归到模板的必拍项并找出缺拍。"></empty-state></section>
+          <section class="zb-card" v-if="!list.records.length"><empty-state compact reason="还没有工序验收记录。随做随拍，资料智能体会把照片归到模板的必拍项并找出缺拍。"></empty-state></section>
           <section v-for="g in groups.filter((x) => x.items.length)" :key="g.key" class="zb-card mb"><div class="zb-ch"><ic :n="g.icon"></ic><h2>{{ g.title }}</h2><span class="zb-n">{{ g.items.length }}</span><span class="grow"></span><span class="tiny muted">{{ g.hint }}</span></div>
             <div class="cc-rec" v-for="r in g.items" :key="r.id" @click="go('conceal', {id: r.id})">
               <div class="grow"><b>{{ r.title }}</b><div class="tiny muted">{{ r.part }} · {{ r.template_name }} · {{ r.inspection_date }} · {{ r.created_by }} · 照片 {{ r.photos }}</div>
@@ -403,7 +403,7 @@
 
   // 部位档案页底部：该部位的隐蔽验收记录（只读）
   const CcPartSection = {
-    template: `<section class="zb-card cc-card mt" v-if="rows.length"><div class="zb-ch"><ic n="file"></ic><h2>隐蔽验收记录</h2><span class="zb-n">{{ rows.length }}</span><span class="grow"></span>
+    template: `<section class="zb-card cc-card mt" v-if="rows.length"><div class="zb-ch"><ic n="file"></ic><h2>工序验收记录</h2><span class="zb-n">{{ rows.length }}</span><span class="grow"></span>
         <a class="zb-link" v-if="okCount" :href="'/api/conceal/docx?part=' + enc(part)"><ic n="download"></ic>导出本部位成册</a></div>
       <div class="cc-rec" v-for="r in rows" :key="r.id" @click="go('conceal', {id: r.id})"><div class="grow"><b>{{ r.template_name }}</b><div class="tiny muted">{{ r.inspection_date }} · {{ r.created_by }} · 照片 {{ r.photos }}</div></div>
         <div class="cc-rec-r"><span :class="['chip', chip[r.status]]">{{ r.status_name }}</span><span class="chip red" v-if="r.missing_shots">缺拍 {{ r.missing_shots }}</span><span class="chip orange" v-if="r.pending_items">待补 {{ r.pending_items }}</span></div></div></section>`,

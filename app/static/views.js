@@ -1,3 +1,10 @@
+// ISO 周：返回 [年, 周]，周一为一周开始，含当年第一个周四的那一周是第 1 周
+function isoWeek(ds) {
+  const d = new Date(ds + "T00:00:00Z"), day = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - day + 3);
+  const y = d.getUTCFullYear(), first = new Date(Date.UTC(y, 0, 4));
+  return [y, 1 + Math.round(((d - first) / 864e5 - 3 + ((first.getUTCDay() + 6) % 7)) / 7)];
+}
 // ---------------------------------------------------------------------------- 日志编辑/查看
 const LogEditor = {
   components: { SrcChips, ReviewTable },
@@ -405,6 +412,16 @@ const AcFold = {
   unmounted() { window.removeEventListener("resize", this.onR); },
 };
 
+// 分部分项（RJ 10-11）：WBS 路径“施工 / 桥梁工程 / … / 上部结构” → 分部（一级工程）与分项（末级 WBS），跳过“施工”这类通用层；
+// 计划体检、工效与预警、开工条件的清单都按分部分组，样式沿用预测页“里程碑节点偏差情况”
+// 操作移到页签行（RJ 10-11）：页面在“现场圈 / 质量控制 …”这类页签下时，把页头操作按钮挪进页签行右端，不再空占一行（宽屏才挪）
+function zbHubOn() { return window.innerWidth >= 900 && !!document.querySelector(".hubbar .hub-slot"); }
+function zbWbs(p) { const s = String(p || "").split(" / ").map((x) => x.trim()).filter((x) => x && x !== "施工"); return { l1: s[0] || "未分 WBS", leaf: s.length > 1 ? s[s.length - 1] : "" }; }
+function zbByWbs(items, pathOf) {
+  const m = new Map();
+  for (const x of items) { const k = zbWbs(pathOf(x)).l1; if (!m.has(k)) m.set(k, { name: k, items: [] }); m.get(k).items.push(x); }
+  return [...m.values()].sort((a, b) => b.items.length - a.items.length);
+}
 const AlertCard = {
   components: { LevelChip, AcFold },
   // full：详情页用，页头多写 P6 数据日期（AC-3.6）。声明为布尔，<alert-card full> 的无值写法才是 true（Vue 3 未声明类型时传入的是空字符串）
@@ -563,23 +580,35 @@ const Alerts = {
       <b class="zb-kpi-v">{{ redN }}<small> 项</small></b><span class="zb-kpi-s">{{ (redN ? '已确认未关闭' : '没有已确认未关闭的红色预警') + (redOpen ? ' · 另待确认 ' + redOpen : '') }}</span></span></button>
     <button type="button" :class="['zb-kpi', openN ? 'orange' : 'green', {on: status === 'open' && !lvl}]" @click="lvl = ''; setStatus('open')"><span class="zb-kpi-ic"><ic n="clock"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">待确认</span>
       <b class="zb-kpi-v">{{ openN }}<small> 项</small></b><span class="zb-kpi-s">{{ openN ? '等待确认属实或误报' : '没有待人工反馈的预警' }}</span></span></button>
-    <div class="zb-kpi rp-static"><span class="zb-kpi-ic"><ic n="users"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">人员反馈<help-tip :text="statsDef + '。例如 80% 表示人工反馈过的预警里，有八成被确认属实。这是人员反馈的计数，不是模型准确率。'" label="确认占比怎么算"></help-tip></span>
-      <b class="zb-kpi-v rp-fb" v-if="stats">确认 {{ stats.confirmed }}<small> · 误报 {{ stats.false_alarm }}</small></b><b class="zb-kpi-v" v-else>—</b>
-      <span class="zb-kpi-s">{{ fbSub }}</span></span></div></div>
+    <button type="button" :class="['zb-kpi', slow && slow.length ? 'orange' : 'green']" @click="slowOpen = true"><span class="zb-kpi-ic"><ic n="hourglass"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">工效偏低作业<help-tip text="按日志实测推进速度与 P6 原定工期比较；“慢于计划 25%”表示剩余工作要多用约 25% 的时间。来自最近一次预测。"></help-tip></span>
+      <b class="zb-kpi-v">{{ slow ? slow.length : '—' }}<small> 项</small></b><span class="zb-kpi-s">{{ slow == null ? '还没有预测' : slow.length ? '实测慢于 P6 原定工效' : '没有工效明显偏低的作业' }}</span></span></button></div>
+  <zb-drawer v-if="slowOpen" title="工效偏低作业" @close="slowOpen = false"><div class="readrow" v-for="x in slow || []" :key="x.code"><b><act-name :c="x.code" :n="x.name" :s="x.short_name"></act-name></b> <span class="chip orange">慢于计划 {{ fmtN((x.productivity_factor - 1) * 100) }}%</span> <span class="tiny muted">{{ x.basis }}</span></div>
+    <div class="zb-empty" v-if="!slow || !slow.length">{{ slow == null ? '还没有预测，到“预测与赶工”运行预测后显示。' : '没有工效明显偏低的作业。' }}</div></zb-drawer>
   <div class="rp-bar"><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}</button></div>
       <span class="chip red rp-lvl" v-if="lvl === 'red'">只看红色{{ status === 'confirmed' ? '（已确认未关闭）' : '' }} <a @click="lvl = ''" aria-label="取消只看红色">×</a></span>
       <help-tip label="判定规则">判定规则：挣值法计算滞后天数并与 P6 总浮时比较，滞后超过浮时为红色。<template v-if="isAdmin">阈值在 项目与规则 中调整。</template><template v-if="seesGaps">关键作业连续多日没有日报进度属于“数据缺口”（没报，不是落后），不在此列预警，也不计入预警准确率；旧库里留存的此类历史预警标为“数据缺口（历史）”。</template></help-tip>
       <span class="grow"></span>
       <template v-if="can('progress_ops')"><label class="rp-asof"><span class="tiny muted">判定日</span><input type="date" class="in" v-model="asOf"></label><button class="btn primary sm" :disabled="busy" @click="detect">{{ busy ? '判定中…' : '运行判定' }}</button></template></div>
   <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
-  <div :class="{'rp-al-g': loaded && items.length > 1 && !lvl && shownItems.length}"><div class="rp-al-gl" v-if="loaded && items.length > 1 && !lvl">
-  <div class="rp-al-dg" v-fit="160"><alert-digest :items="items" :status="status" @changed="replace" @only="(v) => (onlyKey = v)"></alert-digest></div>
-  <div class="ad-fold" v-if="!onlyKey"><a @click="showAll = !showAll">{{ showAll ? '收起明细' : '展开全部 ' + items.length + ' 条明细' }}</a></div></div>
-  <zb-paged v-if="shownItems.length" :items="shownItems" :size="4" :m-size="2" unit="条" cls="rp-al-list"><template #default="{ item: a }"><alert-card :key="a.id" :a="a" @changed="replace"></alert-card></template></zb-paged></div>
-  <section class="zb-card" v-if="loaded && !shownItems.length && (!items.length || lvl)"><empty-state compact :reason="lvl ? (status === 'confirmed' ? '没有已确认未关闭的红色预警。' : '这个分类下没有红色预警。') : emptyReason" :action="lvl ? {label: '显示全部颜色', fn: () => (lvl = '')} : emptyAction"></empty-state></section></div>`,
-  data: () => ({ store, items: [], all: null, lvl: "", status: "open", asOf: "", busy: false, stats: null, loaded: false, err: null, hasPlan: true, showAll: window.innerWidth >= 861, onlyKey: false }),   // 手机先只看小结，明细点“展开”再看（一屏化）
+  <section class="zb-card fc-wbs-l al-list" v-if="loaded && listItems.length"><div class="zb-ch"><ic n="alert"></ic><h2>预警清单</h2><span class="zb-n">{{ listItems.length }}</span><help-tip text="按分部（WBS 一级工程）分组，组内先红后橙黄、再按滞后天数从多到少；名称后的小字是分项（末级 WBS）。进度条是作业实际完成%（浅色刻度为到判定日计划应完成%）；“+N”是挣值法折算的滞后天数。点“详情”看原因分析并确认属实或误报。"></help-tip></div>
+    <div class="fc-wbs-b"><template v-for="g in alGroups" :key="g.name">
+      <div class="fc-wr g zb-fold" @click="tf(g.name)"><span class="fc-wn"><ic n="chevron" :class="['zb-car', {rot: !fold[g.name]}]"></ic><ic n="folder"></ic><b>{{ g.name }}</b><small>{{ g.items.length }} 项预警<template v-if="g.red"> · 红 {{ g.red }}</template></small></span><span class="al-gh">实际 / 计划应完成</span><span></span><span class="fc-wd"></span></div>
+      <div class="fc-wr" v-for="a in (fold[g.name] ? [] : g.items)" :key="a.id"><span class="fc-wn"><i :class="['al-dot', a.level]"></i><span class="act-name" :title="a.title">{{ a.title }}</span><small><b class="neg" v-if="(a.detail || {}).slip_days > 0" :title="'滞后 ' + fmtN(a.detail.slip_days) + ' 天，总浮时 ' + fmtN(a.detail.total_float_d) + ' 天'">+{{ fmtN(a.detail.slip_days) }}</b></small>
+          <small class="al-leaf" v-if="zbWbs(a.wbs_path).leaf" :title="a.wbs_path">{{ zbWbs(a.wbs_path).leaf }}</small>
+          <span :class="['chip', 'al-st', a.status === 'open' ? 'orange' : a.status === 'confirmed' ? 'blue' : '']">{{ ALERT_STATUS[a.status] }}</span></span>
+        <span :class="['fc-wbar', 'alw-bar', a.level]"><i :style="{ width: Math.max(2, Math.min(100, (a.detail || {}).actual_pct || 0)) + '%' }"></i><em v-if="(a.detail || {}).planned_pct != null" :style="{ left: Math.min(100, a.detail.planned_pct) + '%' }"></em></span>
+        <span :class="['fc-wp', 'al-p', a.level]">{{ (a.detail || {}).actual_pct == null ? '—' : fmtN(a.detail.actual_pct) + '%' }}<small v-if="(a.detail || {}).planned_pct != null"> / {{ fmtN(a.detail.planned_pct) }}%</small></span>
+        <span class="fc-wd"><button type="button" class="zb-link" @click="curAl = a">详情<ic n="chevron"></ic></button></span></div></template></div></section>
+  <zb-drawer v-if="curAl" :title="curAl.title" :wide="true" @close="curAl = null"><alert-card :key="curAl.id" :a="curAl" @changed="(x) => { replace(x); curAl = items.find((y) => y.id === curAl.id) || null; }"></alert-card></zb-drawer>
+  <section class="zb-card" v-if="loaded && !listItems.length"><empty-state compact :reason="lvl ? (status === 'confirmed' ? '没有已确认未关闭的红色预警。' : '这个分类下没有红色预警。') : emptyReason" :action="lvl ? {label: '显示全部颜色', fn: () => (lvl = '')} : emptyAction"></empty-state></section></div>`,
+  data: () => ({ store, items: [], all: null, lvl: "", status: "open", asOf: "", busy: false, stats: null, loaded: false, err: null, hasPlan: true, showAll: window.innerWidth >= 861, onlyKey: false, slow: null, slowOpen: false, curAl: null, ALERT_STATUS, zbWbs, fold: {} }),   // 手机先只看小结，明细点“展开”再看（一屏化）
   computed: {
     // 明细默认展开（用户 2026-10-08：小结放上面，下面照常列出，避免大片空白），可收起；“只看需拍板”时只列需拍板的那几条
+    // 预警清单（RJ 10-11）：与预测页“里程碑节点偏差情况”同样式——按颜色分组的滚动列表，点“详情”在抽屉里看原因并办理
+    listItems() { return this.lvl ? this.items.filter((a) => a.level === this.lvl) : this.items; },
+    alGroups() { const o = { red: 0, orange: 1, yellow: 2 };
+      return zbByWbs(this.listItems, (a) => a.wbs_path).map((g) => ({ ...g, red: g.items.filter((a) => a.level === "red").length,
+        items: g.items.slice().sort((x, y) => (o[x.level] ?? 3) - (o[y.level] ?? 3) || ((y.detail || {}).slip_days || 0) - ((x.detail || {}).slip_days || 0)) })); },
     shownItems() {
       if (this.lvl) return this.items.filter((a) => a.level === this.lvl);
       if (this.items.length <= 1) return this.items;
@@ -628,10 +657,13 @@ const Alerts = {
   },
   // 首页卡片带筛选进入：#/progress?tab=alerts&status=confirmed&level=red 直接列出卡上那几条
   created() { this.fromRoute(); },
-  mounted() { this.asOf = today(); this.load(); },
+  mounted() { this.asOf = today(); this.load();
+    // 工效偏低作业（RJ 10-11 从“预测与赶工”移到这里）：取最近一次预测的结果，拿不到就显示“还没有预测”
+    GET("/api/schedule/forecast", { quiet: true }).then((f) => { this.slow = f && !f.none ? f.slow_activities || [] : null; }).catch(() => { this.slow = null; }); },
   watch: { "store.route.params"(p, o) { if (p && (p.status !== (o || {}).status || p.level !== (o || {}).level)) { this.fromRoute(); this.load(); } } },
   methods: {
-    can, pct,
+    tf(k) { this.fold = { ...this.fold, [k]: !this.fold[k] }; },
+    can, pct, fmtN,
     fromRoute() {
       const p = store.route.params || {};
       if ("status" in p && ["", "open", "confirmed", "false_alarm", "closed"].includes(p.status)) this.status = p.status;
@@ -765,7 +797,7 @@ const Plan = {
 const Reports = {
   components: typeof GongbiHome !== "undefined" ? { GongbiHome } : {},
   props: { fixed: String, cat: String, only: String },
-  template: `<gongbi-home v-if="!fixed && gb" :cat="gbCat" :only="only" :key="gbCat"></gongbi-home><div v-else><page-head :page="fixed ? 'rpt' : 'reports'" :title="fixed ? (fixed === 'week' ? '周报' : '月报') : undefined"><template #actions><template v-if="legacy && can('report_gen')">
+  template: `<gongbi-home v-if="!fixed && gb" :cat="gbCat" :only="only" :key="gbCat"></gongbi-home><div v-else><page-head :page="fixed ? 'rpt' : 'reports'" :title="fixed ? (fixed === 'week' ? '周报' : '月报') : undefined"><template #actions><template v-if="legacy && canGen">
       <label class="small rp-date">包含日期 <input type="date" class="in" v-model="ref"></label>
       <button class="btn primary ai" :disabled="busy" @click="gen"><ic n="sparkles"></ic>{{ busy ? '生成中 ' + sec + 's' : '生成' + (kind === 'week' ? '周报' : '月报') }}</button>
       <help-tip text="表格数据取自已提交日志与 P6；叙述中的非统计数字由“数字守卫”标注。"></help-tip></template></template></page-head>
@@ -793,8 +825,10 @@ const Reports = {
     rv() { return ReportView; },
     kname() { return this.kind === "month" ? "月报" : "周报"; },
     listSrc() { return roleOf() === "leader" ? "只列已发布" : "数字取自系统统计，AI 起草"; },
-    emptyReason() { return can("report_gen") ? `还没有生成过${this.kname}。表格数据取自已提交日志和 P6，一键即可起草。` : roleOf() === "leader" ? `还没有已发布的${this.kname}。` : `还没有${this.kname}，请工程主管或项目经理先生成。`; },
-    emptyAction() { return can("report_gen") ? { label: "生成" + this.kname, fn: () => this.gen() } : null; },
+    // 项目经理只查看、审核周报 / 月报，不在这里生成（RJ 10-11）：起草由工程主管做，经理的待办里“去审核”照常
+    canGen() { return can("report_gen") && roleOf() !== "manager"; },
+    emptyReason() { return this.canGen ? `还没有生成过${this.kname}。表格数据取自已提交日志和 P6，一键即可起草。` : roleOf() === "leader" ? `还没有已发布的${this.kname}。` : `还没有${this.kname}，请工程主管先生成。`; },
+    emptyAction() { return this.canGen ? { label: "生成" + this.kname, fn: () => this.gen() } : null; },
   },
   // 宽屏（≥1100px）左边报告列表、右边直接看正文（右侧就是报告页本身，同一套保存、核实、发布）；窄屏仍是表格，点开进报告页
   mounted() {
@@ -860,7 +894,13 @@ const ReportView = {
     // 能改稿（草稿 + 有起草权限）时是编辑框；已发布或只读时按公文排版直接阅读
     editable() { return this.r.status !== "published" && can("report_gen"); },
     f() { return this.r.facts; },
-    title() { return (this.r.template.title || "{project} 施工报告").replace("{project}", this.f.project); },
+    // 标题写明是哪一周 / 哪个月（RJ 10-11）：周报按报告起始日的 ISO 周（周一为一周开始）写“2026年第41周”，月报写“2026年10月”
+    title() {
+      const t = (this.r.template.title || "{project} 施工报告").replace("{project}", this.f.project), s = this.r.period_start || "";
+      if (this.r.kind === "week" && s) { const [y, w] = isoWeek(s); return `${t}（${y}年第${w}周）`; }
+      if (this.r.kind === "month" && s) return `${t}（${s.slice(0, 4)}年${+s.slice(5, 7)}月）`;
+      return t;
+    },
     nums() { return this.r.number_check.filter((x) => x.number); },
     tplIssues() { return this.r.number_check.filter((x) => x.issue); },
     step() { return reportStep(this.r, this.nums.length + this.tplIssues.length); },
@@ -991,8 +1031,10 @@ const Ask = {
   <div class="zb-body"><div class="chat col">
     <template v-for="(m, i) in msgs" :key="i"><div class="q">{{ m.q }}</div>
       <div class="a" v-if="m.a"><span v-for="(seg, j) in split(m.a.answer)" :key="j"><span v-if="seg.ref" class="ref" @click="openRef(seg.ref)">{{ seg.ref }}</span><template v-else>{{ seg.t }}</template></span>
-        <div class="tiny muted mt">检索 {{ m.a.facts_count }} 条记录<span v-if="m.a.plan.date_from"> · {{ m.a.plan.date_from }}~{{ m.a.plan.date_to }}</span><span v-if="m.a.plan.keywords.length"> · 关键词 {{ m.a.plan.keywords.join('、') }}</span></div>
-        <div class="row wrap mt ask-pin" v-if="canPin()"><button class="btn sm" :disabled="!!m.pinned" @click="pin(m, '')"><ic n="pin"></ic>{{ m.pinned ? '已固定' : '固定' }}</button>
+        <div class="tiny muted mt" v-if="m.a.hist">问答记录 · {{ m.a.hist }}</div>
+        <div class="tiny muted mt" v-else-if="m.a.chat">交融大模型直接回答，未检索项目记录；要查本项目数据请问专业智能体</div>
+        <div class="tiny muted mt" v-else>检索 {{ m.a.facts_count }} 条记录<span v-if="m.a.plan.date_from"> · {{ m.a.plan.date_from }}~{{ m.a.plan.date_to }}</span><span v-if="m.a.plan.keywords.length"> · 关键词 {{ m.a.plan.keywords.join('、') }}</span></div>
+        <div class="row wrap mt ask-pin" v-if="canPin() && !m.a.chat && !m.a.hist"><button class="btn sm" :disabled="!!m.pinned" @click="pin(m, '')"><ic n="pin"></ic>{{ m.pinned ? '已固定' : '固定' }}</button>
           <select class="in" :value="m.sub || ''" @change="pin(m, $event.target.value)" title="订阅后按周期自动重跑并通知">
             <option value="">{{ m.sub ? '取消订阅' : '订阅更新' }}</option><option value="daily">每天</option><option value="mon">每周一</option><option value="fri">每周五</option></select>
           <span class="tiny muted" v-if="m.sub">已订阅，按周期自动更新并通知</span></div></div>
@@ -1001,16 +1043,31 @@ const Ask = {
     <div class="ra-samples" v-if="!msgs.length"><div class="tiny muted">可以这样问：</div><button class="zb-chip" v-for="s in samples" :key="s" @click="q = s; send()"><ic n="search"></ic>{{ s }}</button></div>
   </div></div></section>
   <div class="bottom-bar ra-askbar"><input class="in grow" v-model="q" @keyup.enter="send" placeholder="例：上周关键作业滞后原因"><button class="btn primary" @click="send" :disabled="!q.trim()">发送</button></div></div>`,
-  mounted() { const q = store.route.params.q; if (q) { this.q = q; this.send(); } },
+  mounted() {
+    const p = store.route.params, q = p.q;
+    if (p.hist) {   // 问答记录：只显示当时的问答，不重新提问
+      GET("/api/my-asks?limit=200").then((r) => { const h = r.items.find((x) => String(x.id) === String(p.hist));
+        if (h) this.msgs.push(reactive({ q: h.question, a: { answer: h.answer, hist: fmtDT(h.created_at), facts_count: 0, plan: { keywords: [] } }, err: "" })); }).catch(() => {});
+      return;
+    }
+    if (q) { this.q = q; this.send(); }
+  },
   data: () => ({ q: "", msgs: [] }),
   computed: { scopeText() { return this.agent ? ASK_SCOPE[this.agent.key] : ""; }, samples() { return (this.agent && ASK_SAMPLES[this.agent.key]) || ASK_DEFAULT_SAMPLES; },
     // 查询范围按最近一次回答实际检索的范围写（问到安全、质量时含对应台账）
-    scopeLine() { const last = [...this.msgs].reverse().find((m) => m.a && m.a.scope); return last ? last.a.scope : this.agent && this.scopeText ? this.scopeText : "项目日志、P6 进度与预警"; } },
+    scopeLine() { if (this.agent && this.agent.chat) return "交融大模型直接对话，不检索项目记录"; const last = [...this.msgs].reverse().find((m) => m.a && m.a.scope); return last ? last.a.scope : this.agent && this.scopeText ? this.scopeText : "项目日志、P6 进度与预警"; } },
   methods: {
     async send() {
       const q = this.q.trim(); if (!q) return; this.q = "";
       const m = reactive({ q, a: null, err: "" }); this.msgs.push(m);
-      try { m.a = await POST("/api/ask", { question: q, agent: this.agent ? this.agent.key : null }); } catch (e) { m.err = e.message; }
+      if (this.agent && this.agent.chat) {   // 智能体页大提问栏：和交融大模型直接对话（RJ 10-11），带最近几轮上下文，不检索
+        const history = this.msgs.filter((x) => x !== m && x.a).slice(-8).map((x) => ({ q: x.q.slice(0, 1500), a: (x.a.answer || "").slice(0, 1500) }));
+        try { const r = await POST("/api/chat", { message: q, history }); m.a = { ...r, chat: true, facts_count: 0, plan: { keywords: [] } }; } catch (e) { m.err = e.message; }
+        window.dispatchEvent(new Event("zb-asked"));   // 让左侧对话记录刷新
+        return;
+      }
+      try { m.a = await POST("/api/ask", { question: q, agent: this.agent && !this.agent.custom ? this.agent.key : null, custom: this.agent && this.agent.custom ? this.agent.custom : null }); } catch (e) { m.err = e.message; }
+      window.dispatchEvent(new Event("zb-asked"));
     },
     split(text) {
       const out = []; let last = 0; const re = /\[([A-Za-z]+\d+)\]/g; let r;

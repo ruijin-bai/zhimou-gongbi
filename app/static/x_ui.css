@@ -395,3 +395,16 @@ td > .es, .card > .es.es-c, .card > .es { border: 0; background: none; padding: 
 .xl-row.done { opacity: .92; }
 .xl-row .rt-seg button:disabled { opacity: .45; cursor: not-allowed; }
 .xl-go { position: sticky; bottom: 0; z-index: 2; }
+/* 铺满（x_ui.js fillRun，RJ 10-11）：被拉高的那一行里各列等高；列本身是纵向盒子时，最后一块吃掉多出的高度 */
+.zb-filled { align-items: stretch !important; }
+.zb-filled > * { align-self: stretch; }
+.zb-filled > :is(div, aside):not(.zb-card):not(.card):not([class*="-t"]) { display: flex; flex-direction: column; }
+.zb-filled > :is(div, aside):not(.zb-card):not(.card):not([class*="-t"]) > :last-child { flex: 1 0 auto; }
+
+/* 页签页（RJ 10-11）：上方页签已写明当前页，下方重复的页面标题行不再显示；没有说明与按钮的标题栏整条收起。当前页签加粗加亮 */
+.grow:has(> .hubbar) > main.main .ph > .ph-row > .ph-main > .ph-title { display: none; }
+.grow:has(> .hubbar) > main.main .ph:has(.ph-meta:empty):has(.ph-act:empty) { display: none; }
+.hubbar a.on { font-weight: 800; color: var(--brand); border-bottom-color: var(--brand-2); }
+/* 铺满时左右两栏下边缘对齐：列里最后一块若还是一层包裹，继续把多出的高度传给它的最后一张卡 */
+.zb-filled > :is(div, aside):not(.zb-card):not(.card):not([class*="-t"]) > :last-child:is(div):not(.zb-card):not(.card) { display: flex; flex-direction: column; }
+.zb-filled > :is(div, aside):not(.zb-card):not(.card):not([class*="-t"]) > :last-child:is(div):not(.zb-card):not(.card) > :last-child { flex: 1 0 auto; }

@@ -189,10 +189,10 @@ const PAGE_HEADS = {
   settings_user: ["设置", "查看 AI 连接状态，修改自己的密码"],
   aimgr: ["模型与额度", "管理 Key 池、各用途模型与额度"],
   meetings: ["例会行动项", "行动项逐条确认，下次例会前核对闭环"],
-  conceal: ["隐蔽验收", "照片归到必拍项，找缺拍，确认后报验"],
+  conceal: ["工序验收", "照片归到必拍项，找缺拍，确认后报验"],
   chase: ["催办记录", "催办Agent 逐级提醒了谁、处理了没有"],
   qrcodes: ["扫码上报", "生成二维码，班组扫码免登录上报隐患"],
-  tickets: ["材料与砼", "拍小票自动识别，人核对后才入账"],
+  tickets: ["材料", "拍小票自动识别，人核对后才入账"],
   circle: ["现场圈", "现场发布自动汇集，可点赞评论"],
   sites: ["部位档案", "按部位汇集照片、工程量、质控、隐患"],
   claims: ["索赔证据包", "整理停工等事件的工期与费用证据"],
@@ -336,7 +336,7 @@ const PageHead = {
       <div class="ph-act"><slot name="actions"></slot></div></div>
     <ol class="ph-steps" v-if="list.length" :aria-label="'流程：' + list.join('，')">
       <li v-for="(s, i) in list" :key="s" :class="{done: i < current, cur: i === current}" :aria-current="i === current ? 'step' : null">
-        <span class="n"><ic n="check" v-if="i < current"></ic><template v-else>{{ i + 1 }}</template></span>{{ s }}<b class="ph-cnt" v-if="counts && counts[i]">{{ counts[i] }}</b></li></ol></header>`,
+        <span class="n"><ic n="check" v-if="i < current"></ic><template v-else>{{ i + 1 }}</template><b :class="['ph-cnt', {zero: !counts[i]}]" v-if="counts && counts.length">{{ counts[i] || 0 }}</b></span>{{ s }}</li></ol></header>`,
   data: () => ({ nested: true }),
   created() { this.demo = demoDay(); this.demoId = ++demoSeq; },
   mounted() { this.demo.heads.push(this.demoId); const p = this.$el && this.$el.parentElement; this.nested = !!(p && p.closest && p.closest(PH_NEST)); },
@@ -442,7 +442,36 @@ function fitContentBottom() {
   for (const c of main.children) { const cs = getComputedStyle(c); if (cs.display === "none") continue; b = Math.max(b, c.getBoundingClientRect().bottom + fitTailMargin(c, cs)); }   // 零高的插槽块也算（它们的外边距同样占位）
   return b + scrollY + (parseFloat(getComputedStyle(main).paddingBottom) || 0);
 }
-function fitRun() {
+function fitRun() { FIT.busy = true; try { fillReset(); fitPanels(); fillRun(); } finally { setTimeout(() => { FIT.busy = false; }, 0); } }
+// 铺满（RJ 10-11）：电脑端内容比屏幕矮时，把页面最后一排（多列的行或卡片）拉高到屏幕底，屏幕越高卡片越高，不留一截空白。
+// 沿 main 的最后一个可见子块往下找，遇到网格行、横排弹性行或卡片就停；每次排版前先撤掉上一次的拉高再量，避免和 v-fit 互相影响
+const FILL = { el: null };
+function fillReset() { if (FILL.el) { FILL.el.style.minHeight = ""; FILL.el.classList.remove("zb-filled"); FILL.el = null; } }
+function fillRun() {
+  if (window.innerWidth < 861) return;
+  const main = document.querySelector("main.main"); if (!main) return;
+  const gap = Math.floor(window.innerHeight - (fitContentBottom() - scrollY)) - 2;
+  if (gap < 16) return;
+  let t = null;
+  for (let x = main, d = 0; x && d < 6; d++) {
+    let k = x.lastElementChild;
+    for (; k; k = k.previousElementSibling) { const ks = getComputedStyle(k); if (ks.display !== "none" && ks.position !== "absolute" && ks.position !== "fixed" && k.offsetHeight) break; }
+    if (!k) break;
+    const ks = getComputedStyle(k);
+    if (k.classList.contains("zb-card") || k.classList.contains("card") || ks.display === "grid" || (ks.display === "flex" && ks.flexDirection === "row" && k.children.length > 1)) { t = k; break; }
+    x = k;
+  }
+  if (!t || t.classList.contains("zb-nofill")) return;   // 卡片网格（文件夹、智能体快捷方式）不拉高
+  t.style.minHeight = t.offsetHeight + gap + "px"; t.classList.add("zb-filled"); FILL.el = t;   // zb-filled：行内各列拉齐到同高（见 x_ui.css）
+}
+try {   // 没有 v-fit 面板的页面也要铺满：页面内容或窗口高度变化时重排（测试桩等没有完整 DOM 的环境里跳过）
+  window.addEventListener("resize", fitSchedule);
+  window.addEventListener("hashchange", () => setTimeout(fitSchedule, 300));
+  new ResizeObserver(fitSchedule).observe(document.documentElement);
+  // 页面数据异步渲染完（内容变高变矮但窗口没变）也要重排；fitSchedule 按帧合并，频繁变动也只算一次
+  new MutationObserver(() => { if (!FIT.busy) fitSchedule(); }).observe(document.body, { childList: true, subtree: true });
+} catch (_) { /* 无 ResizeObserver：只靠窗口与路由事件 */ }
+function fitPanels() {
   const els = [...FIT.els].filter((el) => el.isConnected);
   if (window.innerWidth < 861) { for (const el of els) { el.style.maxHeight = ""; el.classList.remove("zb-fitted"); } return; }
   if (!els.length) return;

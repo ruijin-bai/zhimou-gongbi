@@ -1,0 +1,10 @@
+/* 卡片放大（RJ 10-11，x_cardmax.js） */
+[data-zbmax] { position: fixed !important; inset: 5vh 5vw !important; width: auto !important; height: auto !important; max-width: none !important; max-height: none !important;
+  margin: 0 !important; z-index: 1001 !important; overflow: auto !important; box-shadow: 0 24px 64px rgba(15, 30, 60, .35) !important; animation: zbmax-in .16s ease-out; background: #fff; }
+.zb-max-bg { position: fixed; inset: 0; z-index: 1000; background: rgba(15, 30, 60, .38); cursor: zoom-out; animation: zbmax-fade .16s ease-out; }
+html.zb-maxed { overflow: hidden; }
+[data-zbmax] .fc-wbs-b, [data-zbmax] .zb-pg-body, [data-zbmax] .zb-fitted, [data-zbmax] [style*="max-height"] { max-height: none !important; }
+[data-zbmax] .fc-wbs-b { height: auto !important; flex: none !important; }
+.zb-card > .zb-ch, .card > .card-h { cursor: default; }
+@keyframes zbmax-in { from { transform: scale(.97); opacity: .6; } to { transform: none; opacity: 1; } }
+@keyframes zbmax-fade { from { opacity: 0; } to { opacity: 1; } }

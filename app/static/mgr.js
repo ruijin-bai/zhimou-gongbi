@@ -20,15 +20,13 @@ const FB_ONLY = {
 const FindingBoard = {
   components: { FindingDetail, ListDigest },
   props: ["agent", "page"],
-  template: `<div class="rs-board"><page-head :page="page" :steps="agent === 'safety' ? 'hazard' : ''" :current="stepNow" :counts="stepCounts">
-    <template #meta>{{ scopeText }}<template v-if="agent === 'safety' && candidateN"> · {{ candidateN }} 条 AI 候选隐患待确认<template v-if="candHere">，<a @click="go(homeOf())">到首页待办里确认 →</a></template><template v-else>，由安全员、安全主管在待办里确认</template></template></template>
-    <template #actions><div class="seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}</button></div>
+  template: `<div :class="['rs-board', 'rs-' + agent, {'rs-hubbed': hubAct}]"><page-head :page="page">
+    <template #actions><div class="hub-act"><div class="seg rs-seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}<em class="rs-segn" v-if="cnt[s[0]] != null">{{ cnt[s[0]] }}</em></button></div>
+      <button class="btn sm ghost" v-if="loaded && items.length > 1" @click="dgOpen = true">{{ agent === 'safety' ? '隐患' : '质量' }}小结</button>
       <button class="btn sm" v-if="agent === 'safety' && can('site_safety')" :disabled="!!busy" @click="rescan">{{ busy === 'scan' ? 'AI 识别中…' : '重新识别' }}</button>
-      <button class="btn sm" v-if="agent === 'quality' && can('site_quality')" :disabled="!!busy" @click="qc">{{ busy === 'qc' ? 'AI 生成中…' : '生成质控提醒' }}</button></template></page-head>
+      <button class="btn sm" v-if="agent === 'quality' && can('site_quality')" :disabled="!!busy" @click="qc">{{ busy === 'qc' ? 'AI 生成中…' : '生成质控提醒' }}</button></div></template></page-head>
   <div class="tiny muted mb" v-if="busy" role="status">{{ busy === 'scan' ? 'AI 正在逐张识别照片，照片多时要几分钟，可以先做别的' : 'AI 正在按工序生成质控提醒，请稍候' }}</div>
   <load-state :loading="!loaded" :error="err" @retry="load"></load-state>
-  <div class="zb-card rs-dg-m" v-if="loaded && items.length > 1"><div class="rs-dg-l"><span class="zb-sys">系统统计</span>{{ dg.lead }}</div>
-    <button type="button" class="zb-link" @click="dgOpen = true">看{{ agent === 'safety' ? '隐患' : '质量' }}小结 <ic n="chevron"></ic></button></div>
   <zb-drawer v-if="dgOpen && loaded && items.length > 1" :wide="true" :title="agent === 'safety' ? '隐患小结' : '质量小结'" @close="dgOpen = false">
   <list-digest :kind="agent === 'safety' ? 'safety' : 'quality'" :title="agent === 'safety' ? '隐患小结' : '质量小结'" :lead="dg.lead"
     key-title="需要先处理" :key-hint="agent === 'safety' ? '高风险且已超期' : '已超期'" :keys="dg.keys" :groups="dg.groups">
@@ -46,12 +44,12 @@ const FindingBoard = {
     <div class="rs-li-b"><div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.status_name }}</span>
         <span :class="['tiny', {'tc-over': f.overdue}]">{{ f.overdue ? '超期' : '期限' }} {{ (f.due_date || '—').slice(5) || '—' }}</span></div>
       <b class="rs-card-t">{{ f.title }}</b><div class="tiny muted">{{ f.assignee || '未指派' }} · {{ srcName(f) }}</div></div></div></template></zb-paged>
-  <div class="zb-card rs-empty" v-if="loaded && !items.length"><div class="zb-ch"><ic :n="agent === 'safety' ? 'shield' : 'search'"></ic><h2>{{ listTitle }}</h2><span class="zb-n">0</span></div>
+  <div class="zb-card rs-empty" v-if="loaded && !items.length"><div class="zb-ch"><ic :n="agent === 'safety' ? 'shield' : 'search'"></ic><h2>{{ listTitle }}</h2></div>
     <div class="zb-empty"><b>{{ emptyTitle }}</b><p>{{ emptyReason }}</p><a class="zb-link" v-if="status !== 'active'" @click="setStatus('active')">看待处理的 →</a>
       <a class="zb-link" v-else-if="agent === 'safety' && isSubOrg()" @click="go('shome')">去随手拍 →</a></div></div>
   <ai-note :page="agent === 'safety' ? 'safety' : 'quality'"></ai-note></div>`,
   // 首页指标卡带 ?only= 进来（今日新增 / 超期 / 高风险 / 本周闭环）：先按对应状态取数，再按与首页同一口径就地筛选（RJ 10-10：指标卡各自指向明细）
-  data: () => { const o = FB_ONLY[store.route.params.only] ? store.route.params.only : ""; return { only: o, items: [], activeItems: [], candidateN: 0, loaded: false, err: null, busy: "", status: o ? FB_ONLY[o].status : "active", LEVEL_F, wide: false, sel: null, nbusy: "", dgOpen: false }; },
+  data: () => { const o = FB_ONLY[store.route.params.only] ? store.route.params.only : ""; return { only: o, items: [], activeItems: [], candidateN: 0, loaded: false, err: null, busy: "", status: o ? FB_ONLY[o].status : "active", LEVEL_F, wide: false, sel: null, nbusy: "", dgOpen: false, cnt: {}, hubAct: false }; },
   computed: {
     // 小结（2026-10-08）：只用本页列表已有字段归类——等级、是否超期、类别（标题冒号前）、责任人、来源；数字都是条数，不另算口径
     dg() {
@@ -77,7 +75,9 @@ const FindingBoard = {
     },
     // 宽屏（≥1100px）左列表右详情：右侧就是隐患详情本身（同一组件、同一套操作），窄屏仍是卡片，点开进详情页
     split() { return this.wide; },
-    tabs: () => [["", "全部"], ["active", "待处理"], ["resolved", "已闭环"], ["dismissed", "已忽略"]],   // “全部”排第一（RJ 10-09），默认仍看待处理
+    // 安全（RJ 10-11）：AI 识别出的隐患先是“候选”，确认后才进台账；安全页加“AI 候选”页签，与首页待办、候选卡同一来源，在这里也能逐条确认派单
+    tabs() { return (this.agent === "safety" && this.canCand ? [["cand", "AI 候选"]] : []).concat([["", "全部"], ["active", "待处理"], ["resolved", "已闭环"], ["dismissed", "已忽略"]]); },
+    canCand() { return !!store.me && ["safety_sup", "sub_safety", "manager"].includes(store.me.user.role); },   // “全部”排第一（RJ 10-09），默认仍看待处理
     // 候选只在待办里确认（同一条候选只有一个决策入口）：安全员、安全主管的首页待办里有候选，其余岗位只看数量
     candHere: () => ["safety_sup", "sub_safety"].includes(roleOf()),
     // 隐患流程各阶段的真实数量（候选 / 确认派单 / 整改 / 复查闭环），当前步骤 = 第一个有数量的阶段
@@ -95,10 +95,11 @@ const FindingBoard = {
     // 页头一行：本页范围（分包岗位只看本单位，接口按单位过滤）
     scopeText() { const u = store.me && store.me.user; return isSubOrg() ? `本单位：${(u && u.company) || "—"}` : "全项目"; },
     onlyName() { return this.only ? FB_ONLY[this.only].name : ""; },
-    listTitle() { return (this.agent === "safety" ? "隐患" : "质量事项") + ({ "": "（全部）", active: "（待处理）", resolved: "（已闭环）", dismissed: "（已忽略）" }[this.status] || ""); },
+    listTitle() { return this.status === "cand" ? "AI 候选隐患（待确认）" : (this.agent === "safety" ? "隐患" : "质量事项") + ({ "": "（全部）", active: "（待处理）", resolved: "（已闭环）", dismissed: "（已忽略）" }[this.status] || ""); },
   },
-  mounted() { this.mq = window.matchMedia("(min-width: 1100px)"); this.wide = this.mq.matches; this.onMq = (e) => { this.wide = e.matches; }; this.mq.addEventListener("change", this.onMq); this.load(); },
-  unmounted() { if (this.mq) this.mq.removeEventListener("change", this.onMq); },
+  mounted() { this.mq = window.matchMedia("(min-width: 1100px)"); this.wide = this.mq.matches; this.onMq = (e) => { this.wide = e.matches; }; this.mq.addEventListener("change", this.onMq); this.load();
+    this.onHub = () => { this.hubAct = zbHubOn(); }; this.onHub(); window.addEventListener("resize", this.onHub); },
+  unmounted() { if (this.mq) this.mq.removeEventListener("change", this.onMq); window.removeEventListener("resize", this.onHub); },
   watch: { items(v) { if (!v.some((f) => f.id === this.sel)) this.sel = v.length ? v[0].id : null; } },
   methods: {
     go, can, isSubOrg, homeOf,
@@ -109,9 +110,15 @@ const FindingBoard = {
       const n = (this.seq = (this.seq || 0) + 1);
       this.err = null;
       let items;
-      try { items = await GET(`/api/findings?agent=${this.agent}&status=${this.status}`); } catch (e) { if (n === this.seq) this.err = e; return; }
+      const url = (k) => k === "cand" ? `/api/findings?agent=${this.agent}&candidates=only` : `/api/findings?agent=${this.agent}&status=${k}`;
+      try { items = await GET(url(this.status)); } catch (e) { if (n === this.seq) this.err = e; return; }
+      // 打开安全页时：台账里没有待处理隐患、但有 AI 候选，直接切到“AI 候选”，不显示空列表
+      if (this.agent === "safety" && this.canCand && this.status === "active" && !items.length && !this.autoCand) {
+        this.autoCand = true; try { const c = await GET(url("cand"), { quiet: true }); if (c.length && n === this.seq) { this.status = "cand"; items = c; } } catch (_) { /* 取不到就照常显示 */ }
+      }
       if (n !== this.seq) return;
       this.items = this.only ? items.filter(FB_ONLY[this.only].test) : items;
+      this.loadCounts(n);
       if (this.agent === "safety") {  // 流程各阶段的数量：待处理的已确认隐患 + 待确认候选
         try {
           const act = this.status === "active" ? items : await GET("/api/findings?agent=safety&status=active");
@@ -120,6 +127,14 @@ const FindingBoard = {
         } catch (_) { if (n === this.seq) { this.activeItems = []; this.candidateN = 0; } }
       }
       if (n === this.seq) this.loaded = true;
+    },
+    // 状态切换上的数字（RJ 10-11，替代原来那行“系统统计”小结）：各状态各取一次条数
+    async loadCounts(n) {
+      try {
+        const ks = this.tabs.map((t) => t[0]);
+        const rs = await Promise.all(ks.map((k) => GET(k === "cand" ? `/api/findings?agent=${this.agent}&candidates=only` : `/api/findings?agent=${this.agent}&status=${k}`, { quiet: true })));
+        if (n === this.seq) this.cnt = Object.fromEntries(ks.map((k, i) => [k, rs[i].length]));
+      } catch (_) { /* 数字拿不到就不显示 */ }
     },
     srcName(f) { return f.kind === "reported" ? "日志上报" : f.kind === "qc_reminder" ? "质控提醒" : (f.body && f.body.source === "扫码") ? "扫码上报" : "AI 发现"; },
     thumbOf(f) { return f.ref_type === "media" ? `/api/media/${f.ref_id}/thumb` : ""; },
@@ -163,30 +178,23 @@ const Forecast = {
     <button class="btn sm" v-if="can('progress_ops')" :disabled="busy" @click="run"><ic n="refresh"></ic>{{ busy ? '计算中' : '重新预测' }}</button></div>
   <empty-state v-if="loaded && (!f || f.none)" :reason="emptyReason" :action="emptyAction"></empty-state>
   <template v-else-if="loaded">
-    <div class="zb-kpis n3 rp-kpis">
-      <div class="zb-kpi rp-static"><span class="zb-kpi-ic"><ic n="calendar"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">预测完工<span class="rp-dt">（确定性）</span><help-tip text="按日志实测进度和工效，沿 P6 逻辑关系推算出的单一完工日期，没有考虑工效波动。"></help-tip></span>
-        <b class="zb-kpi-v">{{ f.project_finish.forecast || '—' }}</b><span class="zb-kpi-s">模拟预测，非实际日期</span></span></div>
-      <div class="zb-kpi rp-static"><span class="zb-kpi-ic"><ic n="target"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">完工 P50<help-tip text="按工效波动做多次模拟：一半的模拟结果早于这个日期，一半晚于，可理解为“五五开”的完工日。"></help-tip></span>
-        <b class="zb-kpi-v">{{ f.project_finish.p50 || '—' }}</b><span class="zb-kpi-s">{{ f.iterations }} 次模拟的中位</span></span></div>
-      <div class="zb-kpi rp-static"><span class="zb-kpi-ic"><ic n="flag"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">完工 P80<help-tip text="100 次模拟里约 80 次不晚于这个日期，比 P50 稳妥，可作对外承诺的参考。"></help-tip></span>
-        <b class="zb-kpi-v">{{ f.project_finish.p80 || '—' }}</b><span class="zb-kpi-s">80% 把握不晚于此日</span></span></div></div>
-    <zb-more :items="f.milestones" :limit="3" :m-limit="2" title="节点" unit="个" cls="fc-ms"><template #default="{ item: m }"><section class="zb-card rp-ms" :key="m.code">
-      <div class="zb-ch"><ic n="flag"></ic><h2><act-name :c="m.code" :n="m.name" :s="m.short_name"></act-name></h2><span class="grow"></span>
-        <div :class="['fc-prob', probClass(m.on_time_prob)]"><b>{{ m.prob_label || probText(m.on_time_prob) }}</b><span>{{ m.prob_detail || '按期概率' }}<help-tip text="按期概率＝模拟中这个节点不晚于 P6 计划日期的次数占比。例如 70% 表示 100 次模拟里约 70 次能按期。"></help-tip></span></div></div>
-      <div class="rp-ms-d"><span>P6 计划 <b>{{ m.p6_date || '—' }}</b></span><span>模拟预测 <b>{{ m.forecast || '—' }}</b></span>
-        <span class="muted">偏差 {{ m.slip_days > 0 ? '+' + fmtN(m.slip_days) + ' 天' : fmtN(m.slip_days) + ' 天' }}<help-tip text="偏差＝预测日期减 P6 计划日期：正数表示预计晚于计划，负数表示早于计划。"></help-tip></span></div>
-      <div class="tiny fc-cd" v-if="cdMap[m.code]">控制日期 {{ cdMap[m.code].deadline }}（{{ cdMap[m.code].type }}）· {{ cdMap[m.code].days_left >= 0 ? '还剩 ' + cdMap[m.code].days_left + ' 天' : '已过 ' + (-cdMap[m.code].days_left) + ' 天' }}
-        <template v-if="cdMap[m.code].margin_days !== null"> · 预测余量 <b :class="cdMap[m.code].margin_days < 0 ? 'neg' : 'pos'">{{ cdMap[m.code].margin_days > 0 ? '+' : '' }}{{ cdMap[m.code].margin_days }} 天</b><help-tip text="预测余量＝控制日期减预测日期：正数是还剩的缓冲天数，负数表示按预测已超出控制日期。"></help-tip></template></div>
-      <div class="fc-axis" :aria-label="'P6 计划 ' + m.p6_date + '，预测 ' + m.forecast + '，P50 ' + m.p50 + '，P80 ' + m.p80">
-        <div class="fc-bar"></div><div class="fc-band" :style="band(m)"></div><div class="fc-p6" :style="{left: at(m, m.p6_date)}"></div><div class="fc-dot" :style="{left: at(m, m.forecast)}"></div>
-        <span class="fc-lb t" :style="{left: at(m, m.p6_date)}"><b>P6 计划</b> {{ m.p6_date.slice(5) }}</span>
-        <span class="fc-lb b" :style="{left: at(m, m.p50)}">P50 {{ m.p50.slice(5) }}</span><span class="fc-lb b" :style="{left: at(m, m.p80)}">P80 {{ m.p80.slice(5) }}</span></div></section></template></zb-more>
+    <section class="zb-card fc-fin"><div class="fc-fin-i"><span class="fc-fin-ic"><ic n="calendar"></ic></span><div><small>预测完工（确定性）<help-tip text="按日志实测进度和工效，沿 P6 逻辑关系推算出的单一完工日期，没有考虑工效波动。"></help-tip></small><b>{{ f.project_finish.forecast || '—' }}</b><em>模拟预测，非实际日期</em></div></div>
+      <div class="fc-fin-i"><span class="fc-fin-ic"><ic n="target"></ic></span><div><small>完工 P50<help-tip text="按工效波动做多次模拟：一半的模拟结果早于这个日期，一半晚于，可理解为“五五开”的完工日。"></help-tip></small><b>{{ f.project_finish.p50 || '—' }}</b><em>{{ f.iterations }} 次模拟的中位</em></div></div>
+      <div class="fc-fin-i"><span class="fc-fin-ic"><ic n="flag"></ic></span><div><small>完工 P80<help-tip text="100 次模拟里约 80 次不晚于这个日期，比 P50 稳妥，可作对外承诺的参考。"></help-tip></small><b>{{ f.project_finish.p80 || '—' }}</b><em>80% 把握不晚于此日</em></div></div></section>
+    <div class="fc-main">
+    <section class="zb-card fc-wbs-l"><div class="zb-ch"><ic n="folder"></ic><h2>里程碑节点偏差情况</h2><span class="zb-n">{{ f.milestones.length }}</span><help-tip text="节点按所收尾的工程归到 WBS 一级。WBS 行的进度条是该工程 P6 作业按原定工期加权的完成百分比；节点行的进度条是模拟预测的按期概率。点“详情”看计划、预测、控制日期与时间轴。"></help-tip></div>
+      <div class="fc-wbs-b"><template v-for="g in msGroups" :key="g.name">
+        <div class="fc-wr g zb-fold" @click="fold = { ...fold, [g.name]: !fold[g.name] }"><span class="fc-wn"><ic n="chevron" :class="['zb-car', {rot: !fold[g.name]}]"></ic><ic n="folder"></ic><b>{{ g.name }}</b><small>{{ g.items.length }} 个节点</small></span>
+          <span class="fc-wbar"><i :style="{ width: (wbsPct[g.name] || 0) + '%' }"></i></span><span class="fc-wp">{{ wbsPct[g.name] == null ? '—' : wbsPct[g.name] + '%' }}</span><span class="fc-wd"></span></div>
+        <div class="fc-wr" v-for="m in (fold[g.name] ? [] : g.items)" :key="m.code"><span class="fc-wn"><act-name :c="m.code" :n="m.name" :s="m.short_name"></act-name><small><b :class="m.slip_days > 0 ? 'neg' : 'pos'" :title="'计划 ' + (m.p6_date || '—') + ' · 预测 ' + (m.forecast || '—')">{{ m.slip_days > 0 ? '+' + fmtN(m.slip_days) : fmtN(m.slip_days) }}</b></small></span>
+          <span :class="['fc-wbar', 'prob', probClass(m.on_time_prob)]"><i :style="{ width: Math.max(2, Math.round((m.on_time_prob || 0) * 100)) + '%' }"></i></span><span :class="['fc-wp', probClass(m.on_time_prob)]">{{ m.prob_label || probText(m.on_time_prob) }}</span>
+          <span class="fc-wd"><button type="button" class="zb-link" @click="curMs = m">详情<ic n="chevron"></ic></button></span></div></template></div></section>
     <div class="fc-low">
       <section class="zb-card fc-cp"><div class="zb-ch"><ic n="trend"></ic><h2>预测关键路径</h2><help-tip text="按预测会决定完工日的作业链，按预测完成日排列。右侧数字是预测比 P6 计划晚（+）或早（−）的天数；标签是预测依据（实测工效或 P6 原定工期）。日期为模拟预测完成日。"></help-tip>
           <span class="zb-n">{{ f.critical_path.length }}</span></div>
         <div class="fc-cp-b"><zb-paged :items="f.critical_path" :size="10" :m-size="3" unit="项" tag="ol" cls="fc-tl" :fit="150"><template #default="{ item: c }">
           <li :key="c.code" :class="{node: msCodes.includes(c.code)}"><span class="fc-d">{{ c.forecast_finish }}</span><span class="fc-pt"></span>
-            <span class="fc-t"><b><act-name :c="c.code" :n="c.name" :s="c.short_name"></act-name></b></span><span class="fc-x"><span class="chip blue" v-if="msCodes.includes(c.code)">节点</span><span class="chip" v-else>{{ c.basis }}</span><span>{{ c.slip_days > 0 ? '+' + fmtN(c.slip_days) : fmtN(c.slip_days) }}</span></span></li></template></zb-paged></div></section>
+            <span class="fc-t"><b><act-name :c="c.code" :n="c.name" :s="c.short_name"></act-name></b><small class="fc-wbs" v-if="wbs[c.code]" :title="wbs[c.code]">{{ wbsShort(wbs[c.code]) }}</small></span><span class="fc-x"><span class="chip blue" v-if="msCodes.includes(c.code)">节点</span><span class="chip" v-else>{{ c.basis }}</span><span>{{ c.slip_days > 0 ? '+' + fmtN(c.slip_days) : fmtN(c.slip_days) }}</span></span></li></template></zb-paged></div></section>
       <section class="zb-card rp-rec" id="fc-recovery"><div class="zb-ch"><ic n="sparkles"></ic><h2>赶工方案</h2>
           <help-tip text="措施由 AI 提出；“工期×0.8”表示该作业工期压缩到原来的 80%；提前天数由系统按 P6 逻辑关系（CPM，关键路径法）重新计算，不是 AI 估计。是否采用由人决定。"></help-tip>
           <span class="chip orange" v-if="hasRec && recStale" title="方案生成后预测已重新计算">基于旧预测</span></div>
@@ -198,14 +206,20 @@ const Forecast = {
             <div class="rp-rec-l"><span :class="['zb-src', {ai: recSrc.startsWith('AI')}]">{{ recSrc }}</span><zb-clamp :text="rec.diagnosis" :lines="2" title="赶工方案 · 诊断"></zb-clamp>
               <span class="tiny muted">{{ (rec.verified.measures || []).length }} 条措施<template v-if="rec.forecast_at"> · 基于 {{ fmtDT(rec.forecast_at) }} 的预测</template></span></div>
             <div class="zb-btns"><button class="btn sm primary" @click="showRec = true">查看赶工方案</button></div></template></div></section>
-      <div class="fc-side">
-        <section class="zb-card fc-slow"><div class="zb-ch"><ic n="hourglass"></ic><h2>工效偏低作业</h2><help-tip text="“慢于计划 25%”表示按日志实测的推进速度，剩余工作要比 P6 计划多用约 25% 的时间（工期系数 1.25）。"></help-tip><span class="zb-n">{{ f.slow_activities.length }}</span></div>
-          <zb-more :items="f.slow_activities" :limit="3" :m-limit="3" title="工效偏低作业" unit="项"><template #default="{ item: s }">
-            <div class="readrow" :key="s.code"><b><act-name :c="s.code" :n="s.name" :s="s.short_name"></act-name></b> <span class="chip orange">慢于计划 {{ fmtN((s.productivity_factor - 1) * 100) }}%</span> <span class="tiny muted">{{ s.basis }}</span></div></template></zb-more>
-          <div class="fc-ok" v-if="!f.slow_activities.length"><ic n="check-circle"></ic>没有工效明显偏低的作业。</div></section>
-        <section class="zb-card fc-rain" v-if="rain && !rain.none && rain.calendars.length"><div class="zb-ch"><ic n="calendar"></ic><h2>雨季与节假日</h2><span class="grow"></span>
-            <button type="button" class="zb-link" @click="showRain = true">详情<ic n="chevron"></ic></button></div>
-          <div class="small">{{ rain.activity_count ? '未来 ' + rain.window_days + ' 天有 ' + rain.activity_count + ' 项作业因例外日少工作日' : '未来 ' + rain.window_days + ' 天没有作业因例外日少工作日' }}</div></section></div></div>
+    </div>
+    </div>
+    <zb-drawer v-if="curMs" :title="curMs.short_name || curMs.name" :wide="true" @close="curMs = null"><template v-for="m in [curMs]" :key="m.code"><section class="rp-ms fc-ms-d">
+      <div class="zb-ch"><ic n="flag"></ic><h2><act-name :c="m.code" :n="m.name" :s="m.short_name"></act-name></h2><span class="grow"></span>
+        <div :class="['fc-prob', probClass(m.on_time_prob)]"><b>{{ m.prob_label || probText(m.on_time_prob) }}</b><span>{{ m.prob_detail || '按期概率' }}<help-tip text="按期概率＝模拟中这个节点不晚于 P6 计划日期的次数占比。例如 70% 表示 100 次模拟里约 70 次能按期。"></help-tip></span></div></div>
+      <div class="rp-ms-d"><span>P6 计划 <b>{{ m.p6_date || '—' }}</b></span><span>模拟预测 <b>{{ m.forecast || '—' }}</b></span>
+        <span class="muted">偏差 {{ m.slip_days > 0 ? '+' + fmtN(m.slip_days) + ' 天' : fmtN(m.slip_days) + ' 天' }}<help-tip text="偏差＝预测日期减 P6 计划日期：正数表示预计晚于计划，负数表示早于计划。"></help-tip></span></div>
+      <div class="tiny fc-cd" v-if="cdMap[m.code]">控制日期 {{ cdMap[m.code].deadline }}（{{ cdMap[m.code].type }}）· {{ cdMap[m.code].days_left >= 0 ? '还剩 ' + cdMap[m.code].days_left + ' 天' : '已过 ' + (-cdMap[m.code].days_left) + ' 天' }}
+        <template v-if="cdMap[m.code].margin_days !== null"> · 预测余量 <b :class="cdMap[m.code].margin_days < 0 ? 'neg' : 'pos'">{{ cdMap[m.code].margin_days > 0 ? '+' : '' }}{{ cdMap[m.code].margin_days }} 天</b><help-tip text="预测余量＝控制日期减预测日期：正数是还剩的缓冲天数，负数表示按预测已超出控制日期。"></help-tip></template></div>
+      <div class="fc-axis" :aria-label="'P6 计划 ' + m.p6_date + '，预测 ' + m.forecast + '，P50 ' + m.p50 + '，P80 ' + m.p80">
+        <div class="fc-bar"></div><div class="fc-band" :style="band(m)"></div><div class="fc-p6" :style="{left: at(m, m.p6_date)}"></div><div class="fc-dot" :style="{left: at(m, m.forecast)}"></div>
+        <span class="fc-lb t" :style="{left: at(m, m.p6_date)}"><b>P6 计划</b> {{ m.p6_date.slice(5) }}</span>
+        <span v-if="m.p50 === m.p80" class="fc-lb b" :style="{left: at(m, m.p50)}">P50 / P80 {{ m.p50.slice(5) }}</span>
+        <template v-else><span :class="['fc-lb', 'b', {l: near(m)}]" :style="{left: at(m, m.p50)}">P50 {{ m.p50.slice(5) }}</span><span :class="['fc-lb', 'b', {r: near(m)}]" :style="{left: at(m, m.p80)}">P80 {{ m.p80.slice(5) }}</span></template></div></section></template></zb-drawer>
     <zb-drawer v-if="showRec && hasRec" title="赶工方案" :wide="true" @close="showRec = false">
       <div class="rp-rec-b"><div class="tiny muted"><span :class="['zb-src', {ai: recSrc.startsWith('AI')}]">{{ recSrc }}</span><template v-if="rec.forecast_at"> · 基于 {{ fmtDT(rec.forecast_at) }} 的预测</template><span class="chip orange" v-if="recStale"> 基于旧预测</span></div>
         <div class="zb-read mt"><b>{{ rec.diagnosis }}</b></div>
@@ -214,6 +228,12 @@ const Forecast = {
         <div class="small mt">组合效果（系统复算）：<span v-for="t in rec.verified.targets" :key="t.code" class="chip blue" style="margin-right:4px">{{ t.short_name || t.name }} {{ t.base }} → {{ t.after }}（{{ t.gain_days > 0 ? '提前' + fmtN(t.gain_days) + '天' : '无改善' }}）</span></div>
         <div class="tiny muted mt">{{ rec.note }}</div></div>
       <template #foot v-if="can('progress_ops')"><button class="btn sm" :disabled="rbusy" @click="recover"><ic n="refresh"></ic>{{ rbusy ? '生成中 · 已 ' + rsec + ' 秒' : '按当前预测重新生成' }}</button></template></zb-drawer>
+    <zb-drawer v-if="showMs" :title="'节点 · ' + f.milestones.length + ' 个'" :wide="true" @close="showMs = false">
+      <div class="tiny muted">P6 中节点都挂在“{{ msWbs || '里程碑' }}”下，这里按节点所收尾的工程归到 WBS 一级（项目总体 / 道路工程 / 桥梁工程），组内按 P6 计划日期排。</div>
+      <table class="fc-wt"><thead><tr><th>WBS / 节点</th><th>P6 计划</th><th>模拟预测</th><th>偏差</th><th>按期概率</th></tr></thead>
+        <tbody v-for="g in msGroups" :key="g.name"><tr class="fc-wt-g"><td colspan="5"><ic n="folder"></ic><b>{{ g.name }}</b><span class="tiny muted">{{ g.items.length }} 个节点<template v-if="g.late"> · {{ g.late }} 个预测晚于计划</template></span></td></tr>
+          <tr v-for="m in g.items" :key="m.code" class="fc-wt-r"><td><span class="fc-wt-n"><act-name :c="m.code" :n="m.name" :s="m.short_name"></act-name></span></td><td>{{ m.p6_date || '—' }}</td><td>{{ m.forecast || '—' }}</td>
+            <td :class="m.slip_days > 0 ? 'neg' : ''">{{ m.slip_days > 0 ? '+' + fmtN(m.slip_days) : fmtN(m.slip_days) }} 天</td><td><span :class="['fc-prob', probClass(m.on_time_prob)]"><b>{{ m.prob_label || probText(m.on_time_prob) }}</b></span></td></tr></tbody></table></zb-drawer>
     <zb-drawer v-if="showRain && rain && !rain.none" title="雨季与节假日" @close="showRain = false">
       <div class="tiny muted">P6 日历的例外日 · 未来 {{ rain.window_days }} 天</div>
       <div class="rn-cal" v-for="c in rain.calendars" :key="c.clndr_id"><b>{{ c.name }}</b><span class="tiny muted">{{ c.activities }} 项作业</span>
@@ -224,10 +244,21 @@ const Forecast = {
       <div class="tiny muted mt">{{ rain.note }}</div></zb-drawer>
   </template>
   <load-state v-else loading></load-state></div>`,
-  data: () => ({ f: null, rec: null, busy: false, rbusy: false, rsec: 0, loaded: false, hasPlan: false, cd: null, rain: null, showRec: false, showRain: false }),
+  data: () => ({ fold: {},  f: null, rec: null, busy: false, rbusy: false, rsec: 0, loaded: false, hasPlan: false, cd: null, rain: null, showRec: false, showRain: false, showMs: false, wbs: {}, msWbs: "", curMs: null, wbsPct: {}, narrow: window.innerWidth < 861 }),
   computed: {
     // 预测方法与日历口径收进“预测方法”小问号（一屏化：不常驻一行说明）
     methodNote() { const f = this.f || {}; return [f.method, f.calendar_note, f.legacy ? f.legacy.note + "，完工 " + f.legacy.project_finish : ""].filter(Boolean).join(" · "); },
+    msTop() { return this.f && this.f.milestones ? this.f.milestones.slice(0, this.narrow ? 2 : 3) : []; },
+    // 节点按所收尾的工程归到 WBS 一级：P6 里节点统一挂在“里程碑”下，没有更细的 WBS，只能按节点名称对应（桥梁先判，“临时钢栈桥”“T梁”归桥梁）
+    msGroups() {
+      const g = { "项目总体": [], "道路工程": [], "桥梁工程": [] };
+      for (const m of (this.f && this.f.milestones) || []) {
+        const n = m.short_name || m.name || "";
+        g[/桥|T梁|桩基/.test(n) ? "桥梁工程" : /路|涵洞|边坡|软土|交通安全/.test(n) ? "道路工程" : "项目总体"].push(m);
+      }
+      return Object.entries(g).filter(([, v]) => v.length).map(([name, items]) => ({ name, late: items.filter((m) => m.slip_days > 0).length,
+        items: items.slice().sort((a, b) => (a.p6_date || "").localeCompare(b.p6_date || "")) }));
+    },
     msCodes() { return this.f && this.f.milestones ? this.f.milestones.map((m) => m.code) : []; },
     cdMap() { return Object.fromEntries(((this.cd && this.cd.rows) || []).map((r) => [r.code, r])); },
     hasRec() { return !!(this.rec && !this.rec.none && this.rec.verified); },
@@ -258,12 +289,27 @@ const Forecast = {
     tName(c) { const t = ((this.rec && this.rec.verified && this.rec.verified.targets) || []).find((x) => x.code === c); return t ? t.short_name || t.name : c; },
     can, fmtN, fmtDT, probText, probClass, pkMonths: (ms) => (typeof pkMonths === "function" ? pkMonths(ms) : ms.join("、")),
     // 控制节点倒计时、雨季提示（x_plan / routers/plan.py）；拿不到时不显示，不影响预测
+    // WBS 层级：去掉阶段（施工/试车/验收移交），保留工程（如桥梁工程）与最后两级，中间省略；完整路径在悬停提示
+    wbsShort(p) { const x = p.split(" / ").slice(1); return (x.length > 3 ? [x[0], "…", ...x.slice(-2)] : x).join(" › "); },
     async extras() {
+      GET("/api/p6/activities?q=&only=", { quiet: true }).then((res) => {
+        const m = {};
+        for (const r of (res && res.items) || []) m[r.code] = r.wbs_path || "";
+        // WBS 一级完成度：按原定工期加权的 P6 完成百分比（项目总体＝全部作业）
+        const acc = {}, add = (k, r) => { const w = r.orig_dur_d || 0; if (!w) return; (acc[k] = acc[k] || [0, 0]); acc[k][0] += w * (r.phys_pct || 0); acc[k][1] += w; };
+        for (const r of (res && res.items) || []) { add("项目总体", r); const top = (r.wbs_path || "").split(" / ")[1] || ""; if (top === "道路工程" || top === "桥梁工程") add(top, r); }
+        this.wbsPct = Object.fromEntries(Object.entries(acc).map(([k, v]) => [k, v[1] ? Math.round(v[0] / v[1] * 10) / 10 : null]));
+        this.wbs = m;
+        const ms = (this.f && this.f.milestones) || [];
+        this.msWbs = ms.length ? m[ms[0].code] || "" : "";
+      }).catch(() => { this.wbs = {}; });
       try { [this.cd, this.rain] = await Promise.all([GET("/api/plan/countdown"), GET("/api/plan/rain")]); } catch (_) { this.cd = this.rain = null; }
     },
     // 节点时间刻度：每个节点各自取 P6/预测/P50/P80 的最早到最晚，两头各留一周，位置按日期等比例
     span(m) { const ds = [m.p6_date, m.forecast, m.p50, m.p80].filter(Boolean).map((s) => Date.parse(s)); return [Math.min(...ds) - 7 * 864e5, Math.max(...ds) + 7 * 864e5]; },
     at(m, s) { const [lo, hi] = this.span(m); return ((Date.parse(s) - lo) / (hi - lo) * 100).toFixed(2) + "%"; },
+    // P50、P80 挨得近（刻度上相距不到 24%）时两个标签分别向左、向右展开，不叠在一起
+    near(m) { return Math.abs(parseFloat(this.at(m, m.p80)) - parseFloat(this.at(m, m.p50))) < 24; },
     band(m) { const a = parseFloat(this.at(m, m.p50)), b = parseFloat(this.at(m, m.p80)); return { left: a + "%", width: Math.max(b - a, 1) + "%" }; },
     async run() { this.busy = true; try { await POST("/api/schedule/forecast", {}); this.f = await GET("/api/schedule/forecast"); this.extras(); } catch (e) { toast(e.message, true); } finally { this.busy = false; } },
     // 赶工方案要调用模型，可能要几分钟：按钮上显示已等秒数（验收 I10，不编造预计时长）
@@ -343,7 +389,7 @@ const OutputChart = {
     max() {
       const m = Math.max(1, ...this.shown.map((x) => Math.max(x.rec || 0, x.sys || 0, x.plan || 0, x.base || 0)));
       const raw = m * 1.12 / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / p;
-      return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p * 4;
+      return (n <= 1 ? 1 : n <= 1.5 ? 1.5 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 3 ? 3 : n <= 4 ? 4 : n <= 5 ? 5 : n <= 6 ? 6 : n <= 8 ? 8 : 10) * p * 4;   // 刻度取得更细，纵轴顶部不留大片空白
     },
     ticks() { return [0, 1, 2, 3, 4].map((k) => ({ v: this.max / 4 * k, y: this.y(this.max / 4 * k) })); },
     hasPlan() { return this.shown.some((x) => x.plan); },
@@ -380,7 +426,7 @@ const OutputChart = {
       if (typeof fitContentBottom !== "function" || (this._n = (this._n || 0) + 1) > 6) return;
       requestAnimationFrame(() => {
         const slack = Math.floor(window.innerHeight - (fitContentBottom() - window.scrollY) - 2);
-        const h = Math.max(140, Math.min(340, this.H + slack));
+        const h = Math.max(240, Math.min(420, this.H + slack));   // RJ 10-11：图至少 240 高，柱子更明显；页面允许略超一屏
         if (Math.abs(h - this.H) > 1) { this.H = h; this.$nextTick(() => this.fitH()); }
       });
     },
@@ -402,7 +448,41 @@ const OutputChart = {
 // 分组：上周履约 → 整体进度 → 年度与开累。项目整体完成百分比按产值口径（开累产值 ÷ 清单总产值），总体计划完成百分比来源未核实不计算。
 const KPI10_IC = { last_baseline: "file", last_planned: "edit", last_actual: "check", last_diff: "calculator", pct: "target", plan_pct: "chart",
   gap: "sliders", year_plan: "calendar", year_actual: "database", cum: "trend" };
+// 环形图（产值页三张卡共用）：rings 从外到内，pct 为 0–100（超出按满圈画，缺数只画底环），颜色用 CSS 变量
+const K10Ring = {
+  props: { rings: { type: Array, default: () => [] } },
+  template: `<svg class="k10-ring" viewBox="0 0 120 120" aria-hidden="true"><g v-for="(r, i) in rings" :key="i">
+    <circle cx="60" cy="60" :r="rad(i)" class="k10-ring-t" :stroke-width="sw"></circle>
+    <circle v-if="r.pct != null && r.pct > 0" cx="60" cy="60" :r="rad(i)" fill="none" :stroke="r.color" :stroke-width="sw" stroke-linecap="round"
+      :stroke-dasharray="arc(i, r.pct) + ' ' + 999" transform="rotate(-90 60 60)"></circle></g></svg>`,
+  computed: { sw() { return this.rings.length > 1 ? 10 : 13; } },
+  methods: {
+    rad(i) { return 52 - this.sw / 2 - i * (this.sw + 4); },
+    arc(i, p) { return (2 * Math.PI * this.rad(i)) * Math.max(0, Math.min(100, p)) / 100; },
+  },
+};
+// 实心饼图（RJ 10-11）：slices = [{v, color}]，按数值占比画扇形；全为 0 或缺数只画浅色底圆
+const K10Pie = {
+  props: { slices: { type: Array, default: () => [] } },
+  template: `<svg class="k10-pie" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="56" class="k10-pie-bg"></circle>
+    <path v-for="(a, i) in arcs" :key="i" :d="a.d" :fill="a.color" stroke="#fff" stroke-width="1.5"></path></svg>`,
+  computed: {
+    arcs() {
+      const xs = this.slices.filter((x) => x.v > 0), tot = xs.reduce((s, x) => s + x.v, 0);
+      if (!tot) return [];
+      if (xs.length === 1) return [{ d: "M60 4 A56 56 0 1 1 59.99 4 Z", color: xs[0].color }];
+      let a0 = -Math.PI / 2; const out = [];
+      for (const x of xs) {
+        const a1 = a0 + (x.v / tot) * Math.PI * 2, big = a1 - a0 > Math.PI ? 1 : 0;
+        const p = (a) => (60 + 56 * Math.cos(a)).toFixed(2) + " " + (60 + 56 * Math.sin(a)).toFixed(2);
+        out.push({ d: `M60 60 L${p(a0)} A56 56 0 ${big} 1 ${p(a1)} Z`, color: x.color }); a0 = a1;
+      }
+      return out;
+    },
+  },
+};
 const Kpi10 = {
+  components: { K10Ring, K10Pie },
   props: { d: { type: Object, required: true }, mode: { type: String, default: "page" } },
   template: `<div v-if="d.kind === 'none'" class="zb-empty k10-none">{{ d.note }}</div>
   <div v-else-if="mode === 'report'" class="k10r">
@@ -410,32 +490,40 @@ const Kpi10 = {
       <span :class="['k10-tag', d.kind]">{{ d.kind === 'snapshot' ? '发布时快照' : '实时查询 · 发布时冻结' }}</span></div>
     <template v-for="(g, gi) in groups" :key="g.name"><div class="k10r-h">{{ '一二三'[gi] }}、{{ g.name }}</div>
       <div :class="['k10r-row', 'n' + g.items.length]"><div v-for="x in g.items" :key="x.key" class="k10r-c"><span class="k10-ic"><ic :n="ic(x.key)"></ic></span>
-        <div class="k10r-b"><small>{{ x.label }}</small><div class="k10-v" :class="tone(x)">{{ val(x) }}<em v-if="x.value != null">{{ x.unit }}</em></div>
+        <div class="k10r-b"><small>{{ x.label }}</small><div class="k10-v" :class="tone(x)">{{ val(x) }}<em v-if="x.value != null">{{ x.unit === '个百分点' ? '%' : x.unit }}</em></div>
           <i v-if="x.value == null">{{ x.why }}</i><i v-else-if="x.key === 'last_diff'">完成产值 − 更新计划</i></div></div></div></template>
     <div class="k10r-foot">{{ d.basis }} 来源版本 {{ d.source.version }} · 数据截至 {{ d.source.data_date || '—' }}<template v-if="d.kind === 'snapshot'"> · 冻结于 {{ fmtDT(d.at) }}</template></div></div>
-  <div v-else class="k10 k10c">
-    <section class="zb-card k10-last"><div class="zb-ch"><ic n="database"></ic><h2>上周产值</h2><span class="zb-src">{{ span }}</span><span class="grow"></span><span class="tiny muted" v-if="d.actual_src">完成值取自{{ d.actual_src }}</span></div>
-      <div class="k10-li" v-for="b in bars" :key="b.key"><span class="k10-li-l">{{ by[b.k] ? by[b.k].label : b.name }}<i class="why" v-if="b.v == null && by[b.k]" :title="by[b.k].why">{{ by[b.k].why }}</i></span>
-        <div class="trk" v-if="b.v != null"><i :class="b.key" :style="{ width: b.w + '%' }"></i></div><b :class="{ na: b.v == null }">{{ b.v == null ? '—' : fmt(b.v) }}</b></div>
-      <div class="k10-li k10-li-d" v-for="x in g('上周产值').filter((y) => y.key === 'last_diff')" :key="x.key"><span class="k10-li-l">{{ x.label }}<help-tip v-if="x.note" :text="x.note"></help-tip><i class="why" v-if="x.value == null" :title="x.why">{{ x.why }}</i></span>
-        <b :class="tone(x)">{{ val(x) }}<em v-if="x.value != null && x.unit !== d.unit">{{ x.unit }}</em></b></div></section>
+  <div v-else class="k10 k10c k10d k10p">
+    <section class="zb-card k10-last"><div class="zb-ch"><ic n="database"></ic><h2>上周产值</h2><span class="zb-src">{{ span }}</span></div>
+      <div class="k10p-top"><k10-pie :slices="lastSlices"></k10-pie><div class="k10p-big"><b>{{ lastPct == null ? '—' : fmtP(lastPct) }}</b><small>完成 / 计划</small></div></div>
+      <div class="k10p-l">
+        <div class="k10p-i" v-for="b in bars" :key="b.key"><i :class="['dot', b.key]"></i><span class="k10p-n" :title="by[b.k] ? by[b.k].label : b.name">{{ by[b.k] ? by[b.k].label : b.name }}</span><b :class="{ na: b.v == null }">{{ b.v == null ? '—' : fmt(b.v) }}</b></div>
+        <div class="k10p-i sum" v-for="x in g('上周产值').filter((y) => y.key === 'last_diff')" :key="x.key"><span class="k10p-n">{{ x.label }}<help-tip v-if="x.note" :text="x.note"></help-tip></span><b :class="tone(x)">{{ val(x) }}</b></div></div></section>
     <section class="zb-card k10-prog"><div class="zb-ch"><ic n="target"></ic><h2>项目整体进度</h2><span class="grow"></span><span class="tiny muted">按产值口径</span></div>
-      <div class="k10-li" v-for="x in g('整体进度').slice(0, 2)" :key="x.key"><span class="k10-li-l">{{ x.label }}<help-tip v-if="x.note" :text="x.note"></help-tip><i class="why" v-if="x.value == null" :title="x.why">{{ x.why }}</i></span>
-        <div class="trk" v-if="x.value != null"><i :style="{ width: clamp(x.value) + '%' }"></i></div><b :class="{ na: x.value == null }">{{ x.value == null ? '—' : x.value + '%' }}</b></div>
-      <div class="k10-li k10-li-d" v-for="x in g('整体进度').slice(2)" :key="x.key"><span class="k10-li-l">{{ x.label }}<help-tip v-if="x.note" :text="x.note"></help-tip><i class="why" v-if="x.value == null" :title="x.why">{{ x.why }}</i></span>
-        <b :class="tone(x)">{{ val(x) }}<em v-if="x.value != null">{{ x.unit }}</em></b></div></section>
+      <div class="k10p-top"><k10-pie :slices="progSlices"></k10-pie><div class="k10p-big"><b>{{ progAct == null ? '—' : fmtP(progAct) }}</b><small>实际完成</small></div></div>
+      <div class="k10p-l">
+        <div class="k10p-i" v-for="(x, i) in g('整体进度').slice(0, 2)" :key="x.key"><i :class="['dot', i ? 'plan' : 'act']"></i><span class="k10p-n" :title="x.label">{{ x.label }}<help-tip v-if="x.note" :text="x.note"></help-tip></span><b :class="{ na: x.value == null }">{{ x.value == null ? '—' : x.value + '%' }}</b></div>
+        <div class="k10p-i sum" v-for="x in g('整体进度').slice(2)" :key="x.key"><span class="k10p-n" :title="x.label">{{ x.label }}<help-tip v-if="x.note" :text="x.note"></help-tip></span><b :class="tone(x)">{{ val(x) }}<em v-if="x.value != null">{{ x.unit === '个百分点' ? '%' : x.unit }}</em></b></div></div></section>
     <section class="zb-card k10-year"><div class="zb-ch"><ic n="calendar"></ic><h2>年度与开累</h2><span class="zb-src">{{ d.year }} 年</span></div>
-      <div class="k10-li" v-for="x in g('年度与开累').slice(0, 2)" :key="x.key"><span class="k10-li-l">{{ x.label }}<i class="why" v-if="x.value == null" :title="x.why">{{ x.why }}</i></span>
-        <b :class="{ na: x.value == null }">{{ val(x) }}<em v-if="x.value != null && x.unit !== d.unit">{{ x.unit }}</em></b></div>
-      <div class="k10-li"><span class="k10-li-l">年度完成率<i class="why" v-if="d.year_pct == null" title="本年度计划产值未报送或为零，不计算">年度计划未报送或为零，不计算</i></span>
-        <b :class="{ na: d.year_pct == null }">{{ d.year_pct == null ? '—' : d.year_pct + '%' }}</b></div>
-      <div class="k10-li k10-li-d k10-cum" v-for="x in g('年度与开累').slice(2)" :key="x.key"><span class="k10-li-l">{{ x.label }}<i class="why" :title="x.value == null ? x.why : ''">{{ x.value == null ? x.why : (d.cum_src || '') + ' · 截至 ' + (d.source.data_date || '—') }}</i></span>
-        <b :class="{ na: x.value == null }">{{ val(x) }}<em v-if="x.value != null && x.unit !== d.unit">{{ x.unit }}</em></b></div></section>
+      <div class="k10p-top"><k10-pie :slices="yearSlices"></k10-pie><div class="k10p-big"><b>{{ d.year_pct == null ? '—' : fmtP(d.year_pct) }}</b><small>年度完成率</small></div></div>
+      <div class="k10p-l">
+        <div class="k10p-i" v-for="(x, i) in g('年度与开累').slice(0, 2)" :key="x.key"><i :class="['dot', i ? 'year' : 'track']"></i><span class="k10p-n" :title="x.label">{{ x.label }}</span><b :class="{ na: x.value == null }">{{ val(x) }}</b></div>
+        <div class="k10p-i sum" v-for="x in g('年度与开累').slice(2)" :key="x.key"><span class="k10p-n" :title="(d.cum_src || '') + ' · 截至 ' + (d.source.data_date || '—')">{{ x.label }}<small>截至 {{ d.source.data_date || '—' }}</small></span><b :class="['big', { na: x.value == null }]">{{ val(x) }}</b></div></div></section>
     <slot name="source"></slot></div>`,
   computed: {
     span() { const p = this.d.period || {}; return p.start ? p.start.slice(5) + "～" + (p.end || "").slice(5) : "—"; },
     by() { return Object.fromEntries((this.d.items || []).map((x) => [x.key, x])); },
     groups() { const out = []; for (const x of this.d.items || []) { let gr = out.find((y) => y.name === x.group); if (!gr) out.push(gr = { name: x.group, items: [] }); gr.items.push(x); } return out; },
+    lastPct() { const a = this.by.last_actual, p = this.by.last_planned; return a && p && a.value != null && p.value ? Math.round(a.value / p.value * 1000) / 10 : null; },
+    progAct() { return this.by.pct ? this.by.pct.value : null; },
+    progPlan() { return this.by.plan_pct ? this.by.plan_pct.value : null; },
+    // 饼图分块：上周 = 完成 + 未完成（相对更新计划）；整体进度 = 实际完成 + 计划已到但未完成 + 其余；年度 = 已完成 + 未完成
+    lastSlices() { const a = this.by.last_actual && this.by.last_actual.value, p = this.by.last_planned && this.by.last_planned.value;
+      return a == null ? [] : [{ v: a, color: "var(--k-act)" }, { v: Math.max(0, (p || 0) - a), color: "var(--k-rest)" }]; },
+    progSlices() { const a = this.progAct, p = this.progPlan; if (a == null) return [];
+      return [{ v: a, color: "var(--k-act)" }, { v: p != null ? Math.max(0, p - a) : 0, color: "var(--k-plan)" }, { v: Math.max(0, 100 - Math.max(a, p || 0)), color: "var(--k-track)" }]; },
+    yearSlices() { const it = this.g("年度与开累"), plan = it[0] && it[0].value, done = it[1] && it[1].value; if (done == null) return [];
+      return [{ v: done, color: "var(--k-year)" }, { v: Math.max(0, (plan || 0) - done), color: "var(--k-track)" }]; },
     bars() {
       const rows = [["base", "基准计划", "last_baseline"], ["plan", "更新计划", "last_planned"], ["act", "实际完成", "last_actual"]].map(([key, name, k]) => ({ key, name, k, v: this.by[k] ? this.by[k].value : null }));
       const max = Math.max(0, ...rows.map((r) => r.v || 0));
@@ -453,6 +541,7 @@ const Kpi10 = {
       return this.fmt(x.value);
     },
     tone(x) { return x.value == null ? "na" : (x.key === "last_diff" || x.key === "gap") && x.value ? (x.value > 0 ? "up" : "down") : ""; },
+    fmtP(v) { return (Math.round(v * 10) / 10) + "%"; },
     clamp(v) { return v == null ? 0 : Math.max(0, Math.min(100, v)); },
   },
 };
@@ -494,18 +583,12 @@ const OutputPage = {
       <button class="btn ai sm" :disabled="abusy" @click="analyze">{{ abusy ? '分析中' : 'AI 产值分析' }}</button></div></div>
   <empty-state v-if="!o.maps_confirmed && can('output_ops')" :reason="mapReason" :action="mapAction"></empty-state>
   <kpi10 :d="o.kpi10" mode="page"></kpi10>
-  <div class="op-low">
+  <div :class="['op-low', {solo: !o.analysis}]">
     <section class="zb-card oc-card" id="output-trend"><div class="zb-ch"><ic n="chart"></ic><h2>每周产值</h2><span class="zb-src">近 16 周内有数据的周</span>
         <help-tip :text="split ? '优先取周记录，缺失时按日志工程量统计。按日志统计的产值分两层：自报＝分包提交、待港湾审核；核定＝港湾已审核；合计为两者之和，被退回的不计入。' : '优先取周记录，缺失时按日志工程量统计。周记录为报送值；系统统计按日志工程量 × 清单单价测算（内部统计，非计量认证）。'"></help-tip></div>
       <output-chart :series="o.series" :currency="o.currency" :fit="true"></output-chart>
       <div class="tiny op-split" v-if="split && last.src === '系统统计' && (last.self || last.approved)">上周系统统计：<trust-split :self="last.self" :approved="last.approved" :self-ids="last.selfIds" :approved-ids="last.approvedIds" :fmt="(v) => money(v, '')"></trust-split></div></section>
-    <div class="op-side">
-      <section class="zb-card op-src"><div class="zb-ch"><ic n="file"></ic><h2>数据来源与口径</h2><help-tip :text="o.kpi10.basis"></help-tip></div>
-        <div class="op-src-r"><b>报送值</b><span>导入的周产值记录<help-tip text="公司周报报送口径：导入的周产值记录（基准 / 更新计划、完成）。"></help-tip></span></div>
-        <div class="op-src-r"><b>系统内部测算</b><span>非计量认证<help-tip text="日志工程量 × 清单单价测算的内部统计，非计量认证，不与报送值混加。"></help-tip></span></div>
-        <div class="tiny muted op-src-l">来源版本 {{ o.kpi10.source.version }} · 周产值记录 {{ o.kpi10.source.records }} 条 · 数据截至 {{ o.kpi10.source.data_date || '—' }}<template v-if="o.report.source"> · 计划来源：{{ o.report.source }}</template></div>
-        <zb-clamp class="tiny orp-miss" v-if="o.report.missing.length" :lines="2" title="未报送（不补零）" :text="'未报送（不补零）：' + o.report.missing.join('、')"></zb-clamp>
-        <div class="tiny muted op-ro" v-if="!can('output_ops')">只读查阅<help-tip :text="'清单导入、映射确认与计划参数由工程主管维护。清单 ' + o.boq_items + ' 项，已确认映射 ' + o.maps_confirmed + ' 条。'"></help-tip></div></section>
+    <div class="op-side" v-if="o.analysis">
       <section class="zb-card op-ana" v-if="o.analysis"><div class="zb-ch"><ic n="sparkles"></ic><h2>产值分析</h2><span class="zb-src">{{ o.analysis.period_label ? o.analysis.period_label + ' · ' : '' }}{{ fmtDT(o.analysis.at) }}</span></div>
         <zb-clamp :text="o.analysis.summary" :lines="2" title="产值分析"><template #full><b>{{ o.analysis.summary }}</b>
           <div class="tiny muted" v-if="o.analysis.note">{{ o.analysis.note }}</div>
@@ -531,7 +614,8 @@ const OutputPage = {
   computed: {
     projName() { return store.me && store.me.project ? store.me.project.name : ""; },
     sim() { return typeof isSim === "function" && isSim(); },
-    split() { return this.o.series.some((w) => "system_self" in w); },   // 项目经理的接口不给自报/核定拆分
+    split() { return this.o.series.some((w) => "system_self" in w); },
+    pm() { return store.me.user.role === "manager"; },   // 项目经理不看“数据来源与口径”卡（RJ 10-11），每周产值图占满一行   // 项目经理的接口不给自报/核定拆分
     per() { const p = this.o.kpi10.period || {}; return p.start ? p.start.slice(5) + "～" + (p.end || "").slice(5) : "—"; },
     // 没有已确认的清单映射时，产值算不出来：按真实进度给出下一步（导入清单 → AI 匹配 → 确认）
     mapReason() {
@@ -672,13 +756,105 @@ const AdoptionTable = {
   },
 };
 
+// 智能体页顶部（RJ 10-11，参照浏览器首页）：大提问栏 → 下面一排专业智能体快捷方式 → 自己添加的智能体 → “添加智能体”。
+// 自定义智能体只属于本人（routers/myagents.py）：选一个专业智能体决定检索范围（可不选＝全部记录），再写回答要求；点开就是向它提问
+// 对话记录侧栏（RJ 10-11，仿 ChatGPT）：智能体页和对话页共用；按“今天 / 昨天 / 近 7 天 / 更早”列出自己问过的问题，点开回看当时的回答，悬停可删除
+const AgentSide = {
+  template: `<aside class="al-side"><button type="button" class="al-new" @click="newChat"><ic n="plus"></ic>新对话</button>
+    <div class="al-sl"><template v-for="g in histGroups" :key="g.name"><div class="al-sg">{{ g.name }}</div>
+      <div :class="['al-si', {on: curHist === h.id}]" v-for="h in g.items" :key="h.id" role="button" tabindex="0" @click="openHist(h)" @keyup.enter="openHist(h)" :title="h.question + ' · ' + (h.agent_name || agentName(h.agent)) + ' · ' + fmtDT(h.created_at)">
+        <ic :n="h.mode === 'chat' ? 'message' : 'sparkles'"></ic><span>{{ h.question }}</span><button type="button" class="al-sx" @click.stop="delHist(h)" :aria-label="'删除 ' + h.question"><ic n="x"></ic></button></div></template>
+      <div class="al-se" v-if="!hist.length">还没有对话记录。<br>在右边提问后，问题和回答会留在这里，随时点开回看。</div></div></aside>`,
+  data: () => ({ hist: [], pros: [] }),
+  computed: {
+    histGroups() {
+      const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+      const t0 = day(0), t1 = day(1), t7 = day(7), gs = [["今天", []], ["昨天", []], ["近 7 天", []], ["更早", []]];
+      for (const h of this.hist) { const d = (h.created_at || "").slice(0, 10); gs[d >= t0 ? 0 : d >= t1 ? 1 : d >= t7 ? 2 : 3][1].push(h); }
+      return gs.filter((g) => g[1].length).map(([name, items]) => ({ name, items }));
+    },
+    curHist() { return Number((store.route.params || {}).hist || 0); },
+  },
+  async mounted() {
+    this.load(); this.onAsk = () => setTimeout(() => this.load(), 300); window.addEventListener("zb-asked", this.onAsk);
+    try { const d = await GET("/api/agents", { quiet: true }); this.pros = d.agents || []; } catch (_) { this.pros = []; }
+  },
+  unmounted() { window.removeEventListener("zb-asked", this.onAsk); },
+  methods: {
+    fmtDT,
+    async load() { try { this.hist = (await GET("/api/my-asks", { quiet: true })).items; } catch (_) { this.hist = []; } },
+    agentName(k) { if (k === "chat") return "交融大模型"; const a = this.pros.find((x) => x.key === k); return a ? a.name : "全部记录"; },
+    openHist(h) { go("agents", { tab: "ask", hist: h.id, name: h.agent_name || this.agentName(h.agent) }); },
+    newChat() { go("agents"); setTimeout(() => { const el = document.querySelector(".al-bar input"); if (el) el.focus(); }, 200); },
+    async delHist(h) { try { await DEL(`/api/my-asks/${h.id}`); this.hist = this.hist.filter((x) => x.id !== h.id); if (this.curHist === h.id) go("agents"); } catch (e) { toast(e.message, true); } },
+  },
+};
+const AgentLaunch = {
+  // 对话记录侧栏（RJ 10-11）：像 ChatGPT 一样，左侧按“今天 / 昨天 / 近 7 天 / 更早”列出自己问过的问题，点开看当时的回答，悬停可删除
+  template: `<section class="al">
+    <div class="al-bar"><ic n="sparkles"></ic><input v-model="q" @keyup.enter="ask" placeholder="问智能体：进度、质量、安全、合同、产值……" aria-label="向智能体提问">
+      <button type="button" class="al-go" :disabled="!q.trim()" @click="ask" aria-label="提问"><ic n="arrow-up"></ic></button></div>
+    <div class="al-tiles zb-nofill">
+      <button type="button" class="al-t" v-for="a in pros" :key="a.key" @click="go('agents', { tab: 'ask', agent: a.key, name: a.name })" :title="a.duty">
+        <span class="al-ic"><ic :n="a.icon"></ic></span><span class="al-tx"><b>{{ a.name }}</b><small>{{ a.duty }}</small></span></button>
+      <div class="al-t mine" v-for="c in mine" :key="'c' + c.id" @click="go('agents', { tab: 'ask', custom: c.id, name: c.name })" :title="c.descr || c.name" role="button" tabindex="0">
+        <span class="al-ic c"><ic :n="c.icon"></ic></span><span class="al-tx"><b>{{ c.name }}</b><small>{{ c.descr || baseName(c.base) }}</small></span>
+        <button type="button" class="al-ed" @click.stop="edit(c)" :aria-label="'编辑' + c.name"><ic n="edit"></ic></button></div>
+      <button type="button" class="al-t add" v-if="mine.length < max" @click="edit(null)"><span class="al-ic add"><ic n="plus"></ic></span><span class="al-tx"><b>添加智能体</b><small>按自己的关注点定制</small></span></button></div>
+    <zb-drawer v-if="f" :title="f.id ? '编辑智能体' : '添加智能体'" @close="f = null"><div class="al-f">
+      <label>名称<input class="in" v-model="f.name" maxlength="20" placeholder="如：进度速报"></label>
+      <label>一句话说明<input class="in" v-model="f.descr" maxlength="60" placeholder="如：三句话说清本周进度"></label>
+      <label>基于哪个专业智能体<select class="in" v-model="f.base"><option value="">全部记录</option><option v-for="a in pros" :key="a.key" :value="a.key">{{ a.name }}</option></select>
+        <small class="muted">决定回答时检索哪些记录</small></label>
+      <label>回答要求<textarea class="in" rows="4" v-model="f.instructions" maxlength="500" placeholder="如：先给结论，再列三条依据；金额用万美元"></textarea>
+        <small class="muted">只影响表达方式和侧重点，回答仍只依据系统记录并标出处</small></label>
+      <div class="al-icons"><button type="button" v-for="i in icons" :key="i" :class="{on: f.icon === i}" @click="f.icon = i" :aria-label="i"><ic :n="i"></ic></button></div></div>
+      <template #foot><button class="btn primary" :disabled="!f.name.trim() || busy" @click="save">保存</button><button class="btn" @click="f = null">取消</button>
+        <span class="grow"></span><button class="btn ghost" v-if="f.id" @click="del">删除</button></template></zb-drawer></section>`,
+  data: () => ({ q: "", pros: [], mine: [], max: 12, icons: [], f: null, busy: false, hist: [], histOpen: false }),
+  computed: {
+    histGroups() {
+      const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+      const t0 = day(0), t1 = day(1), t7 = day(7), gs = [["今天", []], ["昨天", []], ["近 7 天", []], ["更早", []]];
+      for (const h of this.hist) { const d = (h.created_at || "").slice(0, 10); gs[d >= t0 ? 0 : d >= t1 ? 1 : d >= t7 ? 2 : 3][1].push(h); }
+      return gs.filter((g) => g[1].length).map(([name, items]) => ({ name, items }));
+    },
+  },
+  async mounted() {
+    try { const d = await GET("/api/agents", { quiet: true }); this.pros = (d.agents || []).filter((a) => a.askable); } catch (_) { this.pros = []; }
+    this.loadMine();
+    try { this.hist = (await GET("/api/my-asks", { quiet: true })).items; } catch (_) { this.hist = []; }
+  },
+  methods: {
+    go,
+    async loadMine() { try { const r = await GET("/api/my-agents", { quiet: true }); this.mine = r.items; this.max = r.max; this.icons = r.icons; } catch (_) { this.mine = []; } },
+    fmtDT,
+    agentName(k) { if (k === "chat") return "交融大模型"; const a = this.pros.find((x) => x.key === k); return a ? a.name : "全部记录"; },
+    // 问答记录（RJ 10-11）：点开在对话页原样显示当时的问题与回答，不重新提问
+    openHist(h) { go("agents", { tab: "ask", hist: h.id, name: h.agent_name || this.agentName(h.agent) }); },
+        async delHist(h) { try { await DEL(`/api/my-asks/${h.id}`); this.hist = this.hist.filter((x) => x.id !== h.id); } catch (e) { toast(e.message, true); } },
+    baseName(k) { const a = this.pros.find((x) => x.key === k); return a ? "基于" + a.name : "全部记录"; },
+    ask() { const q = this.q.trim(); if (q) go("agents", { tab: "ask", q, chat: 1 }); },   // 大提问栏默认直接和交融大模型对话，不检索
+    edit(c) { this.f = c ? { ...c } : { name: "", descr: "", base: "", instructions: "", icon: "sparkles" }; },
+    async save() {
+      this.busy = true;
+      try { const body = { name: this.f.name, descr: this.f.descr, base: this.f.base, instructions: this.f.instructions, icon: this.f.icon };
+        if (this.f.id) await PUT(`/api/my-agents/${this.f.id}`, body); else await POST("/api/my-agents", body);
+        this.f = null; toast("已保存"); this.loadMine(); }
+      catch (e) { toast(e.message, true); } finally { this.busy = false; }
+    },
+    async del() { if (!confirm(`删除「${this.f.name}」？`)) return; try { await DEL(`/api/my-agents/${this.f.id}`); this.f = null; this.loadMine(); } catch (e) { toast(e.message, true); } },
+  },
+};
+
 const AgentsHub = {
-  components: { AgentsCenter, Ask, Metrics, AdoptionTable },
+  components: { AgentLaunch, AgentSide, AgentsCenter, Ask, Metrics, AdoptionTable },
   template: `<div :class="'ra-hub ra-' + tab"><page-head :page="tab" :title="tab === 'ask' && agent ? '问' + agent.name : undefined">
       <template #meta>{{ meta }}<span class="chip" v-if="sim && tab !== 'ask'">仿真演示数据</span></template>
       <template #actions v-if="tab === 'ask' && agent && hasAgents"><button class="btn ghost sm" @click="go('agents')">换个智能体</button></template></page-head>
-    <agents-center v-if="tab === 'agents'"></agents-center>
-    <ask v-else-if="tab === 'ask'" :agent="agent" :key="agent ? agent.key : 'all'"></ask><div class="ra-metrics" v-else><metrics></metrics><adoption-table></adoption-table></div>
+    <div class="al-wrap" v-if="tab === 'agents' || tab === 'ask'"><agent-side></agent-side>   <!-- RJ 10-11：左侧对话记录（仿 ChatGPT），右侧提问栏或对话 -->
+      <agent-launch v-if="tab === 'agents'"></agent-launch>
+      <div class="al-chat" v-else><ask :agent="agent" :key="agent ? agent.key : 'all'"></ask></div></div><div class="ra-metrics" v-else><metrics></metrics><adoption-table></adoption-table></div>
     <ai-note :page="tab"></ai-note></div>`,
   data: () => ({ tab: "agents", agent: null }),
   computed: {
@@ -696,7 +872,9 @@ const AgentsHub = {
     const p = store.route.params;
     this.tab = p.tab || "agents";
     if (this.tab === "metrics" && store.me && !navRolePages(store.me.user.role).some((x) => x.k === "metrics")) this.tab = "agents";
-    if (p.agent) this.agent = { key: p.agent, name: p.name || p.agent };
+    if (p.chat) this.agent = { key: "chat", chat: true, name: "交融大模型" };
+    else if (p.custom) this.agent = { key: "custom-" + p.custom, custom: +p.custom, name: p.name || "自定义智能体" };
+    else if (p.agent) this.agent = { key: p.agent, name: p.name || p.agent };
   },
 };
 

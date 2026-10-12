@@ -90,6 +90,7 @@
 .k10-li > b em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--ink2); margin-left: 2px; }
 .k10-li.k10-cum > b { font-size: 22px; }
 .op-low { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; align-items: stretch; }
+.op-low.solo { grid-template-columns: minmax(0, 1fr); }
 .op-low .oc-card { margin: 0; }
 .op-low .oc { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
 .op-low .oc-sum { flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; border: 0; border-radius: 0; overflow: visible; }
@@ -303,3 +304,137 @@
   .xg .xg-card { padding: 10px 12px; }
   .rp-imp > summary { min-height: 44px; }
 }
+
+/* 预测与赶工 · WBS 层级（RJ 10-11）：关键路径每项带 WBS 后三级；节点抽屉按 WBS 一级分组的两级表 */
+.rp-fc .fc-t { display: flex; flex-direction: column; line-height: 1.35; }
+.fc-wbs { font-size: 12px; font-weight: 400; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc-wt { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.fc-wt th { padding: 6px 8px; background: var(--th); color: var(--ink3); font-size: 12.5px; font-weight: 600; text-align: left; white-space: nowrap; }
+.fc-wt td { padding: 6px 8px; border-bottom: 1px solid var(--line2); color: var(--ink2); white-space: nowrap; }
+.fc-wt-g td { padding-top: 12px; background: #f7f9fd; border-bottom: 1px solid var(--line); }
+.fc-wt-g td > .ic { width: 16px; height: 16px; margin: 0 6px -3px 0; color: var(--brand-2); }
+.fc-wt-g b { margin-right: 10px; font-size: 14px; color: var(--ink); }
+.fc-wt-r td:first-child { position: relative; padding-left: 34px; white-space: normal; color: var(--ink); }
+.fc-wt-r td:first-child::before { content: ""; position: absolute; left: 14px; top: 0; bottom: 0; border-left: 1px solid var(--brand-line); }
+.fc-wt-r td:first-child::after { content: ""; position: absolute; left: 14px; top: 50%; width: 12px; border-top: 1px solid var(--brand-line); }
+.fc-wt-r:last-child td:first-child::before { bottom: 50%; }
+.fc-wt td.neg { color: var(--red); font-weight: 600; }
+.fc-wt .fc-prob b { font-size: 14px; }
+.fc-lb.b.l { transform: translateX(calc(-100% + 4px)); }
+.fc-lb.b.r { transform: translateX(-4px); }
+.fc-lb.b.l::after { content: " ·"; color: var(--ink3); }
+
+/* 产值页三张指标卡改环形图（RJ 10-11）：左边环、右边图例式数值表；配色：完成=品牌蓝、计划=青、年度=紫、未达计划=橙，底环浅灰蓝 */
+.k10d { --k-act: #2f6fe0; --k-plan: #22b8cf; --k-year: #7c5cff; --k-warn: #f59f00; --k-base: #9fb4d6; --k-track: #e9eff8; }
+.k10d .zb-card { padding-bottom: 12px; }
+.k10d-b { display: flex; align-items: center; gap: 16px; flex: 1; padding-top: 6px; }
+.k10d-ring { position: relative; flex: none; width: 124px; height: 124px; }
+.k10-ring { width: 100%; height: 100%; display: block; }
+.k10-ring-t { fill: none; stroke: var(--k-track); }
+.k10-ring circle + circle { transition: stroke-dasharray .6s ease; }
+.k10d-c { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.15; }
+.k10d-c b { font-size: 21px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.k10d-c small { margin-top: 3px; font-size: 11px; color: var(--ink3); max-width: 76px; }
+.k10d-l { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.k10d-i { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 3px 0; font-size: 13.5px; color: var(--ink); }
+.k10d-i + .k10d-i { border-top: 1px dashed var(--line2); }
+.k10d-i .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--k-track); }
+.k10d-i .dot.base { background: var(--k-base); } .k10d-i .dot.plan { background: var(--k-plan); } .k10d-i .dot.act { background: var(--k-act); }
+.k10d-i .dot.year { background: var(--k-year); } .k10d-i .dot.track { background: #c9d5e8; }
+.k10d-i .k10-li-l { flex: 1; }
+.k10d-i > b { flex: none; text-align: right; font-size: 16px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.k10d-i > b.na { color: var(--ink3); font-weight: 600; }
+.k10d-i > b em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--ink2); margin-left: 2px; }
+.k10d-sum { margin-top: 2px; padding-left: 17px; }
+.k10d-i.k10-cum > b { font-size: 22px; color: var(--brand); }
+@media (max-width: 1280px) { .k10d-ring { width: 104px; height: 104px; } .k10d-c b { font-size: 18px; } }
+@media (max-width: 640px) { .k10d-b { gap: 12px; } .k10d-ring { width: 96px; height: 96px; } }
+/* 预警小结的逐条列表（RJ 10-11）：每条之间加分隔，单双行底色交替，悬停高亮，不再连成一片 */
+.ad-key .ad-k { position: relative; padding-top: 10px; padding-bottom: 10px; }
+.ad-key .ad-k + .ad-k { border-top: 1px solid rgba(214, 69, 69, .18); }
+.ad-key .ad-k:nth-child(even) { background: rgba(255, 255, 255, .55); }
+.ad-key .ad-k:hover { background: #ffe6e2; }
+.ad-key .ad-k, .ad-key .ad-k * { text-decoration: none; }   /* 去掉整条下划线，靠分隔线区分 */
+
+/* 产值页三张卡改实心饼图（RJ 10-11）：上为饼图 + 大数，下为一行一项的数值表（名称不折行，超长省略、悬停看全） */
+.k10p .zb-card { padding-bottom: 12px; }
+.k10p-top { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 10px 0 8px; }
+.k10-pie { width: 112px; height: 112px; flex: none; }
+.k10-pie-bg { fill: #eef2f8; }
+.k10p-big { display: flex; flex-direction: column; line-height: 1.15; }
+.k10p-big b { font-size: 30px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.k10p-big small { margin-top: 4px; font-size: 12.5px; color: var(--ink3); }
+.k10p-l { display: flex; flex-direction: column; border-top: 1px solid var(--line2); }
+.k10p-i { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 2px; border-bottom: 1px dashed var(--line2); font-size: 13.5px; }
+.k10p-i:last-child { border-bottom: 0; }
+.k10p-i .dot { flex: none; width: 10px; height: 10px; border-radius: 3px; background: #c9d5e8; }
+.k10p-i .dot.base { background: var(--k-base); } .k10p-i .dot.plan { background: var(--k-plan); } .k10p-i .dot.act { background: var(--k-act); } .k10p-i .dot.year { background: var(--k-year); }
+.k10p-n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink2); }
+.k10p-n small { margin-left: 6px; font-size: 11.5px; color: var(--ink3); }
+.k10p-i > b { flex: none; font-size: 16px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.k10p-i > b.big { font-size: 16px; color: var(--ink); }   /* RJ 10-11：开累产值与其它数字同字号 */
+.k10p-i > b.na { color: var(--ink3); font-weight: 600; }
+.k10p-i > b em { margin-left: 2px; font-style: normal; font-size: 12px; font-weight: 600; color: var(--ink2); }
+.k10p-i.sum { padding-left: 20px; }
+/* 每周产值图（RJ 10-11）：纵轴刻度字小一号 */
+#output-trend .oc-grid text { font-size: 10px; }
+
+/* 预测与赶工（RJ 10-11）：三个完工日期合成一张卡；节点改为“WBS / 节点”滚动列表（WBS 行是完成度，节点行是按期概率），详情进抽屉 */
+.fc-fin { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 10px 6px; margin-bottom: 12px; }
+.fc-fin-i { display: flex; align-items: center; gap: 14px; padding: 4px 18px; }
+.fc-fin-i + .fc-fin-i { border-left: 1px solid var(--line2); }
+.fc-fin-ic { flex: none; width: 42px; height: 42px; border-radius: 50%; background: var(--brand-soft); color: var(--brand-2); display: inline-flex; align-items: center; justify-content: center; }
+.fc-fin-ic .ic { width: 20px; height: 20px; margin: 0; }
+.fc-fin-i small { display: flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 600; color: var(--ink2); }
+.fc-fin-i b { display: block; font-size: 24px; font-weight: 800; color: var(--brand); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.fc-fin-i em { font-style: normal; font-size: 12px; color: var(--ink3); }
+.fc-wbs-l { margin-bottom: 12px; }
+.fc-wbs-b { max-height: 360px; overflow-y: auto; }
+.fc-wr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 34%) 64px 64px; align-items: center; gap: 12px; padding: 7px 4px 7px 10px; border-bottom: 1px dashed var(--line2); font-size: 13.5px; }
+.fc-wr.g { padding-left: 4px; background: #f7f9fd; border-bottom: 1px solid var(--line2); position: sticky; top: 0; z-index: 1; }
+.fc-wn { min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+.fc-wn > .ic { width: 16px; height: 16px; margin: 0; color: var(--brand-2); align-self: center; }
+.fc-wn b { font-size: 14px; color: var(--ink); }
+.fc-wn .act-name { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc-wn small { font-size: 12px; color: var(--ink3); white-space: nowrap; }
+.fc-wbar { height: 8px; border-radius: 4px; background: #e9eff8; overflow: hidden; }
+.fc-wbar i { display: block; height: 100%; border-radius: 4px; background: var(--brand-2); }
+.fc-wbar.prob i { background: var(--green); } .fc-wbar.prob.yellow i { background: var(--orange); } .fc-wbar.prob.red i { background: var(--red); }
+.fc-wp { font-size: 13px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+.fc-wp.red { color: var(--red); } .fc-wp.yellow { color: var(--orange); } .fc-wp.green { color: var(--green); }
+.fc-wd { text-align: right; }
+.fc-wd .zb-link { font-size: 12.5px; }
+.fc-ms-d { border: 0; padding: 0; }
+@media (max-width: 860px) { .fc-fin { grid-template-columns: 1fr; } .fc-fin-i + .fc-fin-i { border-left: 0; border-top: 1px solid var(--line2); } .fc-wr { grid-template-columns: minmax(0, 1fr) 70px 54px; } .fc-wr .fc-wbar { display: none; } }
+.fc-wn small b { font-weight: 600; } .fc-wn small b.neg { color: var(--red); } .fc-wn small b.pos { color: var(--green); }
+/* 饼图配色（RJ 10-11）：统一用蓝色系深浅——已完成用实色，计划已到未完成用中浅蓝，其余用浅灰蓝底；年度用深海军蓝区分 */
+.k10p { --k-act: #2563eb; --k-plan: #93b4f5; --k-year: #1e3a8a; --k-base: #b9c5d8; --k-rest: #d6e2f8; --k-track: #e9eef6; }
+.k10p .k10-pie path { stroke-width: 2; }
+/* 预测页（RJ 10-11）：里程碑节点偏差列表收窄放左边，关键路径 / 赶工方案 / 雨季三张卡竖排在右边；列表高度跟右栏齐，超出在卡内滚动 */
+.rp-fc .fc-main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: 12px; align-items: stretch; margin-bottom: 12px; }
+.rp-fc .fc-main > .fc-wbs-l { margin: 0; display: flex; flex-direction: column; min-height: 0; }
+.rp-fc .fc-main .fc-wbs-b { flex: 1 1 0; height: 0; min-height: 340px; max-height: none; }
+.rp-fc .fc-main > .fc-low { display: flex; flex-direction: column; gap: 12px; margin: 0; min-width: 0; }
+.rp-fc .fc-main > .fc-low .fc-side { flex-direction: column; }
+.rp-fc .fc-main .fc-wr { grid-template-columns: minmax(0, 1fr) minmax(70px, 24%) 54px 52px; gap: 10px; }
+@media (max-width: 1100px) { .rp-fc .fc-main { grid-template-columns: minmax(0, 1fr); } .rp-fc .fc-main .fc-wbs-b { height: auto; max-height: 360px; } }
+.rp-fc .fc-main > .fc-low > .rp-rec { flex: 1; }   /* 雨季卡已移除（RJ 10-11）：赶工方案撑满，底部与左侧列表对齐 */
+/* 预警清单（RJ 10-11）：沿用 fc-wr 行 */
+.al-list .fc-wbs-b { max-height: calc(100vh - 330px); min-height: 300px; }
+.al-list .fc-wr { grid-template-columns: minmax(0, 1fr) minmax(90px, 26%) 92px 60px; }
+.al-list .fc-wn { align-items: center; }
+.al-list .fc-wn .act-name { flex: 0 1 auto; min-width: 0; }
+.al-st { flex: none; font-size: 11.5px; padding: 0 6px; line-height: 18px; }
+.al-gh { font-size: 12px; color: var(--ink3); }
+.alw-bar { position: relative; overflow: visible; }
+.alw-bar i { border-radius: 4px; } .alw-bar.red i { background: var(--red); } .alw-bar.orange i { background: var(--orange); } .alw-bar.yellow i { background: #d6b300; }
+.alw-bar em { position: absolute; top: -3px; width: 2px; height: 14px; margin-left: -1px; background: var(--ink3); border-radius: 1px; }
+.al-p small { font-weight: 400; color: var(--ink3); } .al-p.red { color: var(--red); } .al-p.orange { color: var(--orange); }
+@media (max-width: 860px) { .al-list .fc-wr { grid-template-columns: minmax(0, 1fr) 80px 50px; } .al-list .alw-bar, .al-gh { display: none; } }
+.al-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #d6b300; align-self: center; } .al-dot.red { background: var(--red); } .al-dot.orange { background: var(--orange); }
+.al-list .fc-wn .al-leaf, .xg-l .fc-wn .xg-leaf { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink3); }
+.al-list .fc-wr.g .fc-wn, .xg-l .fc-wr.g .fc-wn { align-items: center; }
+/* 分组行可收起（RJ 10-11）：点上级行收起 / 展开下级 */
+.fc-wr.zb-fold { cursor: pointer; user-select: none; } .fc-wr.zb-fold:hover { background: #eef3fb; }
+.fc-wn > .zb-car { width: 14px; height: 14px; margin: 0 -2px 0 0; color: var(--ink3); transition: transform .15s; align-self: center; }
+.fc-wn > .zb-car.rot { transform: rotate(90deg); }

@@ -46,3 +46,15 @@
   .xg-act .btn { padding: 7px 12px; }
 }
 .xg-red { color: var(--red); }
+/* 开工条件清单（RJ 10-11）：沿用预测页 fc-wr 行样式 */
+.xg-l .fc-wbs-b { max-height: calc(100vh - 330px); min-height: 300px; }
+.xg-l .fc-wr { grid-template-columns: minmax(0, 1fr) minmax(90px, 28%) 70px 60px; }
+.xg-l .fc-wn { align-items: center; }
+.xg-cp { flex: none; font-size: 11.5px; padding: 0 6px; line-height: 18px; }
+.xg-gh { font-size: 12px; color: var(--ink3); }
+.xg-wb.v-ready i { background: var(--green); } .xg-wb.v-near i { background: var(--orange); } .xg-wb.v-gap i { background: #d6b300; } .xg-wb.v-blocked i { background: var(--red); }
+.xg-wp small { font-weight: 400; color: var(--ink3); } .xg-wp.v-blocked { color: var(--red); } .xg-wp.v-near { color: var(--orange); }
+.xg-dh { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 860px) { .xg-l .fc-wr { grid-template-columns: minmax(0, 1fr) 60px 50px; } .xg-l .xg-wb, .xg-gh { display: none; } }
+.xg-vc { flex: none; font-size: 11.5px; padding: 0 6px; line-height: 18px; }
+.xg-l .fc-wr.g .fc-wn > .ic { width: 16px; height: 16px; margin: 0; color: var(--brand-2); }

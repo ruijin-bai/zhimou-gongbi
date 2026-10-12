@@ -100,9 +100,9 @@ const TechHome = {
   <section class="zb-hero zb-m-hero"><page-head page="tech" title="随手记"><template #meta>{{ store.me.user.name }} · {{ store.me.user.company || '本单位' }} · {{ store.me.user.wbs_scope || '全部工点' }}</template></page-head></section>
   <div class="banner info" v-if="offline && !store.offline">没有网络，显示本机暂存内容</div>
   <div class="zb-card zb-m-cap"><div class="zb-ch"><ic n="edit"></ic><h2>记录现场事实</h2></div>
-    <div class="cap-hero"><voice-button :big="true" mode="note" @audio="saveAudio"></voice-button>
-      <button type="button" class="cap-photo" :disabled="busy || upl" @click="savePhoto"><ic n="camera"></ic><span>{{ upl ? '上传中' : '拍一张' }}</span><small>{{ upl ? '传完再拍下一张' : '自动加水印' }}</small></button></div>
-    <div class="row cap-text"><input id="todo-focus-note" class="in grow" v-model="text" placeholder="或打字，如 3号墩承台浇筑完成" @keyup.enter="saveText">
+    <div class="cap-hero one"><button type="button" class="cap-photo" :disabled="busy || upl" @click="savePhoto"><ic n="camera"></ic><span>{{ upl ? '上传中' : '拍一张' }}</span><small>{{ upl ? '传完再拍下一张' : '自动加水印' }}</small></button></div>
+    <div class="row cap-text"><div class="cap-in grow"><input id="todo-focus-note" class="in" v-model="text" placeholder="打字，或点右侧话筒说一句" @keyup.enter="saveText">
+        <voice-button mode="note" @audio="saveAudio"></voice-button></div>
       <button class="btn primary" :disabled="!text.trim() || busy" @click="saveText">记</button></div></div>
   <div class="zb-kpis n3 zb-m-kpis">
     <button type="button" class="zb-kpi" @click="jump('m-notes')"><div class="zb-kpi-b"><span class="zb-kpi-l">今日记录</span><span class="zb-kpi-v">{{ notes.length }}</span></div></button>

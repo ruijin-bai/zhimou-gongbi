@@ -42,4 +42,4 @@ const ContractPage = {
   },
 };
 EXT.route("contract", ContractPage);
-EXT.nav(["manager", "eng_sup", "safety_sup"], { k: "contract", route: "contract", label: "合同条款", short: "条款", icon: "book", line: "arch" });
+EXT.nav(["manager"], { k: "contract", route: "contract", label: "合同条款", short: "条款", icon: "book", line: "arch" });

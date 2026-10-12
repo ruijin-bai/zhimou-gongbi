@@ -45,6 +45,7 @@ watch(() => store.route, () => { PAGE.err = null; });
 // 其他岗位的首页（工程主管、安全主管、技术员、分包安全员、管理员）：项目经理手输地址也不打开（验收 D6）
 const PM_OTHER_HOMES = ["eng", "sdash", "home", "shome", "sysh"];
 const PM_OFF_ROUTES = ["logs", "week", "capture", "manual", "chase", ...PM_OTHER_HOMES];
+function sideMiniSaved() { try { return localStorage.getItem("zb-side-mini") === "1"; } catch (_) { return false; } }
 const pmOutOfScope = (role, name) => role === "manager" && PM_OFF_ROUTES.includes(name);
 const pmOutReason = (name) => PM_OTHER_HOMES.includes(name) ? "这是其他岗位的工作台；你的首页是智能管理台，进度、质量、安全都在那里。"
   : name === "chase" ? "超期事项的逐级催办由工程主管、安全主管跟进；升级到你的事项在智能管理台的待办里。"
@@ -89,7 +90,8 @@ const Root = {
   template: `<div>
   <login v-if="!store.me && store.route.name === 'login'"></login>
   <div v-else-if="store.me" class="shell" :data-role="store.me.user.role">
-    <aside class="side"><div class="logo"><img class="logo-mk" src="/static/brand/logo-eye.png" alt=""><div class="logo-tx"><b>智眸·工笔</b><small>施工现场 AI 助手</small><small class="logo-org">中国港湾 CHEC</small></div></div>
+    <aside :class="['side', {mini: sideMini}]"><div class="logo"><img class="logo-mk" src="/static/brand/logo-eye.png" alt=""><div class="logo-tx"><b>智眸·工笔</b><small>施工现场 AI 助手</small></div>
+        <button type="button" class="side-tog" :title="sideMini ? '展开侧栏' : '收起侧栏'" :aria-label="sideMini ? '展开侧栏' : '收起侧栏'" :aria-expanded="!sideMini" @click="togSide"><ic :n="sideMini ? 'menu' : 'chevron'"></ic></button></div>
       <nav class="navlines"><a v-for="l in nav.top" :key="l.k" :class="['nl', {on: isOnLine(l)}]" :title="l.title" @click="enterLine(l)"><ic :n="l.icon"></ic>
           <span class="nl-t"><b>{{ l.name }}</b><small v-if="l.sub !== l.name">{{ l.sub }}</small></span></a>
         <div class="sep" v-if="nav.top.length && nav.bottom.length"></div>
@@ -101,7 +103,7 @@ const Root = {
           <option v-for="p in store.me.projects" :key="p.id" :value="p.id">{{ p.name }}</option></select>
         <div class="foot-row"><span v-if="store.me.ai.provider === 'mock'" class="ai-stat warn"><i class="dot"></i>离线模拟模型</span><span v-else :class="['ai-stat', store.me.ai.ready ? 'ok' : 'warn']"><i class="dot"></i>交融大模型 {{ store.me.ai.ready ? '已连接' : '未就绪' }}</span>
         <span class="foot-acts"><a class="foot-out" @click="openPw">修改密码</a><a class="foot-out" @click="logout">退出登录</a></span></div></div>
-      <div class="side-culture">包容 诚信 创新 奉献</div></aside>
+      <div class="side-culture"><span class="side-org">中国港湾 CHEC</span>包容 诚信 创新 奉献</div></aside>
     <div class="grow" style="min-width:0">
       <div class="hdr"><div class="hdr-proj"><ic n="building"></ic><select v-if="store.me.projects.length > 1" :value="store.me.project.id" @change="switchProject($event.target.value)"><option v-for="p in store.me.projects" :key="p.id" :value="p.id">{{ p.name }}</option></select><span v-else>{{ store.me.project ? store.me.project.name : '' }}</span><span class="sim-tag" v-if="sim" title="仿真演示数据，不计入应用成效">仿真演示</span></div>
         <div class="hdr-ask" v-if="showAsk && desk"><ask-bar></ask-bar></div><span class="grow" v-else></span>
@@ -111,8 +113,9 @@ const Root = {
         <a class="hdr-bell" title="消息" @click="go('notices')"><ic n="bell"></ic><span class="badge-dot" v-if="store.me.unread">{{ store.me.unread }}</span></a>
         <div class="hdr-me" @click="meMenu = !meMenu" @mouseleave="meMenu = false"><span class="av">{{ store.me.user.name.slice(0, 1) }}</span><div><b>{{ store.me.user.name }}</b><small>{{ roleName }}<template v-if="store.me.user.company"> · {{ store.me.user.company }}</template></small></div><ic n="chevron-down"></ic>
           <div class="hdr-menu" v-if="meMenu" @click.stop="meMenu = false"><a @click="openPw">修改密码</a><a @click="logout">退出登录</a></div></div></div>
-      <div class="topbar"><span class="t"><img class="logo-mk" src="/static/brand/logo-eye.png" alt="">智眸·工笔 <span class="tiny" style="opacity:.7">{{ roleName }}</span><span class="sim-mini" v-if="sim">仿真</span></span><help-tip v-if="orphanNote" class="hdr-note" :text="orphanNote" label="本页说明"></help-tip><a class="tb-ic" title="消息" @click="go('notices')"><ic n="bell"></ic><span class="badge-dot" v-if="store.me.unread">{{ store.me.unread }}</span></a>
-        <a class="tb-ic" :title="sheetName" @click="sheet = true"><ic :n="sheetLines.length ? 'menu' : 'user'"></ic></a></div>
+      <div :class="['topbar', {'tb-hero': role === 'tech' || role === 'sub_safety'}]"><span class="t"><img class="logo-mk" src="/static/brand/logo-eye.png" alt="">智眸·工笔 <span class="tiny" style="opacity:.7">{{ roleName }}</span><span class="sim-mini" v-if="sim">仿真</span></span><help-tip v-if="orphanNote" class="hdr-note" :text="orphanNote" label="本页说明"></help-tip><a class="tb-ic" title="消息" @click="go('notices')"><ic n="bell"></ic><span class="badge-dot" v-if="store.me.unread">{{ store.me.unread }}</span></a>
+        <a class="tb-ic" :title="sheetName" @click="sheet = true"><ic :n="sheetLines.length ? 'menu' : 'user'"></ic></a>
+        <div class="tb-sub" v-if="role === 'tech' || role === 'sub_safety'">{{ store.me.user.name }} · {{ store.me.user.company || '本单位' }} · {{ role === 'tech' ? (store.me.user.wbs_scope || '全部工点') : '只看本单位' }}</div></div>
       <div class="askrow" v-if="showAsk"><ask-bar v-if="!desk"></ask-bar><ext-slot name="askbar"></ext-slot></div>
       <div class="hubbar" v-if="hubPages.length > 1"><a v-for="p in hubPages" :key="p.k" :class="{on: curPage && curPage.k === p.k}" @click="goPage(p)"><ic :n="p.icon"></ic>{{ p.label }}</a></div>
       <main :class="['main', r.name === 'cockpit' ? 'wide' : '']" :key="routeKey">
@@ -167,7 +170,7 @@ const Root = {
   <div v-if="store.toast" :class="['toast', store.toast.err ? 'err' : '']">{{ store.toast.msg }}</div>
   <div class="viewer" v-if="store.viewer" @click="store.viewer = null"><img :src="store.viewer"></div>
   <watermark-camera v-if="store.cam && store.cam.mode !== 'sheet'"></watermark-camera><watermark-sheet v-if="store.cam && store.cam.mode === 'sheet'"></watermark-sheet><ext-slot name="global"></ext-slot></div>`,
-  data: () => ({ store, sheet: false, pw: null, page: PAGE, meMenu: false, desk: window.matchMedia("(min-width: 861px)").matches }),
+  data: () => ({ store, sheet: false, pw: null, page: PAGE, meMenu: false, desk: window.matchMedia("(min-width: 861px)").matches, sideMini: sideMiniSaved() }),
   // 电脑端统一输入框放在顶栏中间（09_V8），手机端仍在顶栏下面一行；同一时刻只渲染一个，输入状态不分叉
   mounted() { this.mqDesk = window.matchMedia("(min-width: 861px)"); this.onDesk = (e) => { this.desk = e.matches; }; this.mqDesk.addEventListener("change", this.onDesk); },
   unmounted() { this.mqDesk.removeEventListener("change", this.onDesk); },
@@ -203,6 +206,9 @@ const Root = {
   },
   watch: { curPage(p) { if (p) lsSet("zb_line_" + p.line, p.k); }, "store.route.name"() { this.sheet = false; } },
   methods: {
+    // 电脑端侧栏可收起成图标栏（RJ 10-11），记在本机浏览器里，下次打开保持；收起后各页重新铺满
+    togSide() { this.sideMini = !this.sideMini; try { localStorage.setItem("zb-side-mini", this.sideMini ? "1" : ""); } catch (_) { /* 无痕模式：只本次有效 */ }
+      if (typeof fitSchedule === "function") setTimeout(fitSchedule, 220); },
     go,
     retryPage() { PAGE.err = null; PAGE.n++; },
     isOnLine(l) { return !!this.curLine && this.curLine.k === l.k; },

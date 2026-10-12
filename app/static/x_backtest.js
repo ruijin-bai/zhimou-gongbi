@@ -396,4 +396,5 @@ const BacktestPage = {
 };
 
 EXT.route("backtest", BacktestPage);
-EXT.nav(["eng_sup"], { k: "backtest", route: "backtest", label: "历史回测", short: "", icon: "target", line: "ai", after: "metrics" });   // 回测是应用成效的证据，紧挨成效页（导航编排 10-08）
+// RJ 10-11：工程主管导航去掉历史回测，路由保留
+EXT.nav([], { k: "backtest", route: "backtest", label: "历史回测", short: "", icon: "target", line: "ai", after: "metrics" });   // 回测是应用成效的证据，紧挨成效页（导航编排 10-08）

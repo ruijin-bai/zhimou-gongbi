@@ -161,6 +161,7 @@ select.in.ra-sel { width: auto; min-width: 120px; padding: 4px 8px; font-size: 1
 .ra-lg-mark img { width: 72px; height: 72px; }
 .ra-lg-mark b { display: block; font-size: 36px; font-weight: 800; letter-spacing: .1em; }
 .ra-lg-mark small { display: block; font-size: 16px; color: #c3d4f3; letter-spacing: .08em; }
+.ra-lg-org, .ra-lg-cul { padding-left: 88px; }   /* 与标题文字左缘对齐：标识宽 72 + 间距 16 */
 .ra-lg-org { font-size: 15px; letter-spacing: .2em; color: #dbe6fa; }
 .ra-lg-cul { margin-top: 18px; font-size: 14px; letter-spacing: .45em; color: #b9cbef; }
 .ra-login .login { width: 380px; padding: 28px 28px 22px; }
@@ -368,3 +369,72 @@ details.ra-defs > summary::-webkit-details-marker { display: none; }
   table.ra-rt td .ra-dm, table.ra-rt td span { overflow-wrap: anywhere; }
 }
 @media (max-width: 760px) { details.ra-defs, details.ra-defs > summary { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow-wrap: anywhere; white-space: normal; } }
+
+/* 智能体页顶部（RJ 10-11，参照浏览器首页）：居中的大提问栏 + 下面一排快捷智能体卡片 + 添加 */
+.al { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 26px 16px 22px; margin-bottom: 12px; border-radius: 16px;
+  background: radial-gradient(600px 220px at 20% 0%, rgba(47, 111, 224, .14), transparent 70%), radial-gradient(600px 240px at 90% 100%, rgba(34, 184, 207, .12), transparent 70%), #f4f7fd; }
+.al-bar { width: min(760px, 100%); display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 8px 0 20px; background: #fff; border: 1px solid var(--line); border-radius: 28px;
+  box-shadow: 0 4px 18px rgba(16, 42, 90, .08); }
+.al-bar:focus-within { border-color: var(--brand-line); box-shadow: 0 6px 22px rgba(47, 111, 224, .16); }
+.al-bar > .ic { width: 20px; height: 20px; margin: 0; color: var(--brand-2); }
+.al-bar input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font: inherit; font-size: 16px; color: var(--ink); }
+.al-go { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--brand-2); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.al-go:disabled { background: #e3e9f3; color: #9aa9c2; cursor: default; }
+.al-go .ic { width: 18px; height: 18px; margin: 0; }
+.al-tiles { width: min(1000px, 100%); display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.al-t { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 14px; min-height: 64px; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  background: rgba(255, 255, 255, .9); border: 1px solid rgba(214, 225, 242, .9); border-radius: 14px; transition: box-shadow .15s, border-color .15s; }
+.al-t:hover { border-color: var(--brand-line); box-shadow: 0 6px 18px rgba(16, 42, 90, .08); }
+.al-ic { flex: none; width: 38px; height: 38px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--brand-soft); color: var(--brand-2); }
+.al-ic .ic { width: 19px; height: 19px; margin: 0; }
+.al-ic.c { background: #f0ebff; color: #6a4fd1; }
+.al-ic.add { background: #e3f6f3; color: #12937f; }
+.al-tx { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.al-tx b { font-size: 14px; color: var(--ink); }
+.al-tx small { font-size: 12px; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.al-t.add { border-style: dashed; background: rgba(255, 255, 255, .6); }
+.al-ed { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ink3); display: none; align-items: center; justify-content: center; cursor: pointer; }
+.al-t.mine:hover .al-ed { display: inline-flex; }
+.al-ed:hover { background: var(--brand-soft); color: var(--link); }
+.al-ed .ic { width: 14px; height: 14px; margin: 0; }
+.al-f { display: flex; flex-direction: column; gap: 12px; }
+.al-f label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--ink2); }
+.al-f small { font-weight: 400; font-size: 12px; }
+.al-icons { display: flex; flex-wrap: wrap; gap: 6px; }
+.al-icons button { width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.al-icons button.on { border-color: var(--brand-2); background: var(--brand-soft); color: var(--brand-2); }
+.al-icons .ic { width: 18px; height: 18px; margin: 0; }
+@media (max-width: 640px) { .al { padding: 16px 10px; } .al-bar { height: 48px; } .al-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* 智能体页（RJ 10-11）：提问栏与快捷智能体在页面垂直居中；下方是我的问答记录 */
+.ra-hub.ra-agents > .al { min-height: calc(100vh - 190px); justify-content: center; }
+.al-hist { width: min(1000px, 100%); display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-radius: 14px; background: rgba(255, 255, 255, .8); border: 1px solid rgba(214, 225, 242, .9); }
+.al-hist-h { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--ink); padding-bottom: 4px; }
+.al-hist-h .ic { width: 16px; height: 16px; margin: 0; color: var(--brand-2); }
+.al-hq { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 6px 4px; border: 0; border-top: 1px dashed var(--line2); background: none; font: inherit; text-align: left; cursor: pointer; color: var(--ink); }
+.al-hq:hover .al-hq-t { color: var(--link); }
+.al-hq-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; }
+.al-hq small { flex: none; font-size: 12px; color: var(--ink3); }
+.al-hl { display: flex; align-items: center; gap: 6px; }
+.al-hl .al-hq { flex: 1; }
+.al-hx { flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ink3); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.al-hx:hover { background: var(--red-soft); color: var(--red); }
+.al-hx .ic { width: 14px; height: 14px; margin: 0; }
+/* 智能体页对话记录侧栏（RJ 10-11，仿 ChatGPT） */
+.al-wrap { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 14px; flex: 1; min-height: calc(100vh - 190px); }
+.al-wrap > .al { min-height: 0 !important; }
+.al-side { display: flex; flex-direction: column; min-height: 0; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px; overflow: hidden; }
+.al-new { display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.al-new:hover { background: #f3f6fb; } .al-new .ic { width: 16px; height: 16px; margin: 0; color: var(--brand-2); }
+.al-sl { flex: 1; min-height: 0; overflow-y: auto; margin-top: 8px; }
+.al-sg { padding: 10px 8px 4px; font-size: 12px; color: var(--ink3); font-weight: 600; }
+.al-si { position: relative; display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; font-size: 13.5px; color: var(--ink); cursor: pointer; }
+.al-si:hover { background: #eef3fb; } .al-si > .ic { flex: none; width: 14px; height: 14px; margin: 0; color: var(--ink3); }
+.al-si > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.al-sx { flex: none; display: none; border: 0; background: none; padding: 2px; color: var(--ink3); cursor: pointer; border-radius: 4px; } .al-sx .ic { width: 13px; height: 13px; margin: 0; }
+.al-si:hover .al-sx { display: inline-flex; } .al-sx:hover { color: var(--red); background: #fdecea; }
+.al-se { padding: 18px 8px; font-size: 13px; line-height: 1.7; color: var(--ink3); }
+@media (max-width: 900px) { .al-wrap { grid-template-columns: 1fr; } .al-side { order: 2; max-height: 320px; } }
+.al-wrap > .al { justify-content: center; }
+.al-wrap > .al-chat { min-width: 0; display: flex; flex-direction: column; }
+.ra-ask .al-wrap { min-height: calc(100vh - 170px); }
+.al-si.on { background: var(--brand-soft); color: var(--brand); font-weight: 600; }

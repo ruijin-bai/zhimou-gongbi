@@ -25,7 +25,6 @@ const SubToday = {
 };
 const SubProfilePage = {
   template: `<div class="rs-sp"><page-head title="分包履约画像" purpose="每家分包近 30 天的安全、质量、进度和联系单情况，供管理参考，不排名">
-      <template #meta><template v-if="d && d.items.length">近 {{ d.days }} 天（{{ d.items[0].since }} ~ {{ d.items[0].until }}） · 数字由系统统计 · 不排名、不打分</template><template v-else>近 30 天 · 数字由系统统计 · 不排名、不打分</template> <help-tip label="数字与评语来源" :text="SRC_NOTE"></help-tip></template>
       <template #actions><button class="btn sm" type="button" v-if="d && d.items.some((p) => p.eval.can_ai)" :disabled="busy" @click="load(1)">{{ busy ? '生成中…' : 'AI 评语' }}</button></template></page-head>
     <sub-today></sub-today>
     <load-state class="mb" v-if="!d || err" :loading="!d && !err" :error="err" @retry="load"></load-state>

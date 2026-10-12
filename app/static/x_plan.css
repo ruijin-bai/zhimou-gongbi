@@ -33,3 +33,51 @@
   .pk-kpis > div + div { border-left: none; } .pk-kpis > div { border-top: 1px solid var(--line); } .pk-kpis > div:nth-child(-n+2) { border-top: none; }
   .pk-rule { display: none; }
 }
+
+/* 重新诊断（RJ 10-11）：放在体检 / 对比切换这一行的右端，与“本期计划”卡右对齐 */
+.pk-diag { flex: none; height: 30px; min-height: 30px; padding: 0 14px; border-radius: 15px; font-size: 13px; gap: 5px; box-shadow: 0 2px 6px rgba(26, 57, 140, .18); }
+.pk-diag .ic { width: 14px; height: 14px; }
+/* 计划体检列表（RJ 10-11）：沿用预测页 fc-wr 行样式 */
+.pk-list { border-top: 1px solid var(--line2); }
+.pk-g .chip { margin: 0; }
+.pk-gh { font-size: 12px; color: var(--ink3); }
+.pk-list .fc-wn { flex-direction: column; align-items: flex-start; gap: 1px; }
+.pk-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.pk-list .pk-rule { max-width: 100%; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.pk-bar.lv-bad i { background: var(--red); } .pk-bar.lv-warn i { background: var(--orange); } .pk-bar.lv-ok i { background: var(--green); }
+.pk-n { white-space: nowrap; } .pk-n.lv-bad { color: var(--red); } .pk-n.lv-warn { color: var(--orange); } .pk-n small { font-weight: 400; color: var(--ink3); }
+.pk-list .fc-wr { grid-template-columns: minmax(0, 1fr) minmax(120px, 30%) 86px 64px; }
+.pk-d-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; } .pk-d-h b { font-size: 22px; }
+@media (max-width: 860px) { .pk-list .fc-wr { grid-template-columns: minmax(0, 1fr) 70px 54px; } .pk-list .pk-bar, .pk-gh { display: none; } }
+.pk-list .fc-wr.g .fc-wn { flex-direction: row; align-items: center; gap: 8px; }
+/* 计划体检树（RJ 10-11）：检查项 → WBS 一级工程 → 作业，层层缩进，同预测页里程碑卡 */
+.pk-cr { cursor: pointer; } .pk-cr:hover { background: #f7f9fd; }
+.pk-car { width: 14px; height: 14px; margin: 0 4px 0 0; vertical-align: -2px; color: var(--ink3); transition: transform .15s; }
+.pk-car.rot { transform: rotate(90deg); } .pk-car.hid { visibility: hidden; }
+.pk-list .pk-w { padding-left: 30px; background: #fbfcfe; }
+.pk-list .pk-w .fc-wn { flex-direction: row; align-items: center; gap: 8px; }
+.pk-list .pk-w .fc-wn > .ic { width: 15px; height: 15px; margin: 0; color: var(--brand-2); }
+.pk-list .pk-w .fc-wn b { font-size: 13.5px; }
+.pk-list .pk-a { padding-left: 54px; font-size: 13px; }
+.pk-list .pk-a .fc-wn { flex-direction: row; align-items: baseline; gap: 8px; }
+.pk-list .pk-a .fc-wn small { overflow: hidden; text-overflow: ellipsis; }
+.pk-note { font-size: 12px; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; grid-column: 2 / 4; }
+.pk-more small { color: var(--ink3); }
+.pk-sec > .zb-ch, .al-list > .zb-ch, .xg-l > .zb-ch { flex-direction: row !important; align-items: center !important; }
+/* 计划体检按分部分组（RJ 10-11） */
+.pk-list .fc-wr.g .fc-wn > .ic { width: 16px; height: 16px; margin: 0; color: var(--brand-2); }
+.pk-list .fc-wr:not(.g) .fc-wn { flex-direction: row; align-items: center; gap: 8px; }
+.pk-lc { flex: none; font-size: 11.5px; padding: 0 6px; line-height: 18px; margin: 0; }
+.pk-okrow .fc-wn > .ic { color: var(--green) !important; } .pk-okrow small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-okrow { position: static !important; }
+.pk-lf { display: flex; align-items: center; gap: 6px; margin: 12px 0 2px; font-size: 13px; font-weight: 700; color: var(--ink2); }
+.pk-lf .ic { width: 14px; height: 14px; margin: 0; color: var(--brand-2); } .pk-lf small { font-weight: 400; color: var(--ink3); }
+.pk-lfi { padding-left: 20px; }
+/* 两期对比、工效对比按分部分组（RJ 10-11） */
+.pk-cl .fc-wr { grid-template-columns: minmax(0, 1fr) 190px 70px 8px; }
+.pk-pl .fc-wr { grid-template-columns: minmax(0, 1fr) 190px 70px 110px; }
+.pk-list .fc-wr .r, .pk-list .pk-gh.r { text-align: right; }
+.pk-cl .pk-note, .pk-pl .pk-note { grid-column: auto; }
+.pk-late { color: var(--red) !important; } .pk-early { color: var(--green) !important; }
+.pk-cl .fc-wbs-b, .pk-list.pk-cl, .pk-list.pk-pl { max-height: calc(100vh - 380px); min-height: 280px; }
+@media (max-width: 860px) { .pk-cl .fc-wr, .pk-pl .fc-wr { grid-template-columns: minmax(0, 1fr) 60px 60px; } .pk-cl .pk-note, .pk-pl .pk-note { display: none; } }

@@ -196,3 +196,12 @@
   :is(.rd-fx, .rpt-hub) :is(.zb-kpi, .zb-kpi-b, .ph-main, .ph-act) { min-width: 0; max-width: 100%; }
   :is(.rd-fx, .rpt-hub) .ph-title { flex-wrap: wrap; min-width: 0; }
 }
+/* 工笔文书各分区（函件、例会、分析等）左右两栏下边缘对齐（RJ 10-11）：两栏等高，左栏最后一张卡吃掉多出的高度 */
+@media (min-width: 861px) {
+  .gb-cols { align-items: stretch !important; }
+  .gb-cols > .gb-main { display: flex; flex-direction: column; }
+  .gb-cols > .gb-main > .gb { flex: 1 0 auto; display: flex; flex-direction: column; }
+  .gb-cols > .gb-main > .gb > :last-child { flex: 1 0 auto; }
+  .gb-cols > .gb-side { display: flex; flex-direction: column; }
+  .gb-cols > .gb-side > :last-child { flex: 1 0 auto; }
+}

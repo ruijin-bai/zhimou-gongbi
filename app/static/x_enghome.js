@@ -94,23 +94,32 @@ const EhExtra = {
 // 双系列小柱图（近 14 天）：沿用 zb-bars 的样式；日期少于 2 天或全为 0 时由调用方给空态
 const EhPairBars = {
   props: { days: Array, a: String, b: String, aName: String, bName: String, label: String },
-  template: `<div><svg class="zb-bars eh-bars" :viewBox="'0 0 ' + W + ' 86'" role="img" :aria-label="label">
-      <g v-for="(t, i) in ticks" :key="'t' + i"><line x1="24" :x2="W - 2" :y1="t.y" :y2="t.y" class="zb-grid"></line><text x="18" :y="t.y + 4" class="zb-ax" text-anchor="end">{{ t.v }}</text></g>
+  // RJ 10-11：图按所在框的实际宽高绘制（ResizeObserver），铺满卡片剩余高度，不再是固定 420×86 的小图
+  template: `<div class="eh-pb"><div class="eh-pb-c" ref="box"><svg class="eh-bars" :viewBox="'0 0 ' + W + ' ' + H" role="img" :aria-label="label">
+      <g v-for="(t, i) in ticks" :key="'t' + i"><line x1="34" :x2="W - 4" :y1="t.y" :y2="t.y" class="zb-grid"></line><text x="28" :y="t.y + 4" class="zb-ax" text-anchor="end">{{ t.v }}</text></g>
       <g v-for="(d, i) in bars" :key="d.date"><title>{{ d.date }}  {{ aName }} {{ d[a] || 0 }} / {{ bName }} {{ d[b] || 0 }}</title>
-        <rect :x="d.x" :y="d.y1" :width="bw" :height="d.h1" class="zb-b1"></rect><rect :x="d.x + bw + 1" :y="d.y2" :width="bw" :height="d.h2" class="zb-b2"></rect>
-        <text v-if="i % step === 0 || i === bars.length - 1" :x="d.x + bw" y="84" class="zb-ax" text-anchor="middle">{{ d.date.slice(5) }}</text></g></svg>
+        <rect :x="d.x" :y="d.y1" :width="bw" :height="d.h1" rx="3" class="zb-b1"></rect><rect :x="d.x + bw + 3" :y="d.y2" :width="bw" :height="d.h2" rx="3" class="zb-b2"></rect>
+        <text v-if="d[a]" :x="d.x + bw / 2" :y="d.y1 - 4" class="zb-bv" text-anchor="middle">{{ d[a] }}</text><text v-if="d[b]" :x="d.x + bw * 1.5 + 3" :y="d.y2 - 4" class="zb-bv" text-anchor="middle">{{ d[b] }}</text>
+        <text v-if="i % step === 0 || i === bars.length - 1" :x="d.x + bw + 1.5" :y="H - 4" class="zb-ax" text-anchor="middle">{{ d.date.slice(5) }}</text></g></svg></div>
     <div class="zb-foot"><span class="zb-legend"><i class="b1"></i>{{ aName }}<i class="b2"></i>{{ bName }}</span><slot></slot></div></div>`,
-  data: () => ({ W: 420 }),
+  data: () => ({ W: 420, H: 160 }),
+  mounted() {
+    const fit = () => { const b = this.$refs.box; if (b) { this.W = Math.max(240, b.clientWidth); this.H = Math.max(120, b.clientHeight); } };
+    this.ro = new ResizeObserver(fit); this.ro.observe(this.$refs.box); fit();
+  },
+  unmounted() { if (this.ro) this.ro.disconnect(); },
   computed: {
+    base() { return this.H - 20; },
+    plot() { return this.base - 22; },
     max() { return Math.max(1, ...this.days.map((d) => Math.max(d[this.a] || 0, d[this.b] || 0))); },
-    slot() { return (this.W - 30) / Math.max(1, this.days.length); },
-    bw() { return Math.max(3, Math.min(12, this.slot / 2 - 2)); },
+    slot() { return (this.W - 40) / Math.max(1, this.days.length); },
+    bw() { return Math.max(4, Math.min(36, this.slot * 0.34)); },
     step() { return this.days.length > 8 ? 3 : 1; },
-    ticks() { const m = this.max, s = m <= 4 ? 1 : Math.ceil(m / 4), out = []; for (let v = 0; v <= m; v += s) out.push({ v, y: 70 - (v / m) * 58 }); return out; },
+    ticks() { const m = this.max, s = m <= 4 ? 1 : Math.ceil(m / 4), out = []; for (let v = 0; v <= m; v += s) out.push({ v, y: this.base - (v / m) * this.plot }); return out; },
     bars() {
       return this.days.map((d, i) => {
-        const h1 = ((d[this.a] || 0) / this.max) * 58, h2 = ((d[this.b] || 0) / this.max) * 58;
-        return { ...d, x: 28 + i * this.slot + (this.slot - 2 * this.bw - 1) / 2, h1, h2, y1: 70 - h1, y2: 70 - h2 };
+        const h1 = ((d[this.a] || 0) / this.max) * this.plot, h2 = ((d[this.b] || 0) / this.max) * this.plot;
+        return { ...d, x: 38 + i * this.slot + (this.slot - 2 * this.bw - 3) / 2, h1, h2, y1: this.base - h1, y2: this.base - h2 };
       });
     },
   },
@@ -121,8 +130,8 @@ const EhTodo = {
   components: { TodoBoard },
   props: { d: Object, note: String, tip: String },
   emits: ["changed"],
-  template: `<section class="zb-card eh-todo" id="eh-todo"><div class="zb-ch"><ic n="clipboard"></ic><h2>待我处理</h2><span class="zb-n" v-if="n">{{ n }}</span>
-      <span class="tiny muted" v-if="late">其中已超期 {{ late }}</span><help-tip v-if="tip" :text="tip"></help-tip><span class="grow"></span><span class="tiny muted" v-if="note">{{ note }}</span></div>
+  template: `<section class="zb-card eh-todo" id="eh-todo"><div class="zb-ch"><ic n="clipboard"></ic><h2>待我处理</h2>
+      <span class="grow"></span><span class="tiny muted" v-if="note">{{ note }}</span></div>
     <div v-fit="180" :class="['eh-todo-fit', {all}]"><todo-board :d="d" @changed="$emit('changed')"></todo-board></div>
     <button type="button" class="zb-m-more eh-todo-all" v-if="n > 2" @click="all = !all">{{ all ? '收起' : '查看全部 ' + n + ' 项' }}</button></section>`,
   data: () => ({ all: false }),
@@ -142,7 +151,7 @@ const EngBoard = {
     <load-state compact v-if="err && !d" :error="err" @retry="load"></load-state>
     <load-state compact v-else-if="!d" :loading="true"></load-state>
     <template v-if="d">
-    <eh-kpis :list="kpis"></eh-kpis><component :is="subToday" v-if="weekOpen && subToday" bare @close="weekOpen = false"></component>
+    <component :is="subToday" v-if="weekOpen && subToday" bare @close="weekOpen = false"></component>
     <eh-brief :a="d.attention" @changed="load"></eh-brief>
 
     <div class="zb-row eh-r4">
@@ -160,15 +169,8 @@ const EngBoard = {
         <div class="zb-body">
           <div class="eh-nums"><div><b>{{ q.open || 0 }}</b><span>未闭环</span></div><div :class="{red: q.overdue}"><b>{{ q.overdue || 0 }}</b><span>超期</span></div><div><b>{{ q.reminders || 0 }}</b><span>质控提醒</span></div></div>
           <div class="eh-li" v-if="qTodo"><span class="eh-v">资料与试验核对 <b>{{ qTodo }}</b> 项，在待我处理办理</span></div>
-          <div class="zb-foot"><a @click="todoGo('quality')">质量台账</a><a v-if="has('conceal')" @click="todoGo('conceal')">隐蔽验收</a><a v-if="has('tickets')" @click="todoGo('tickets')">材料与砼 <ic n="chevron"></ic></a></div></div></section>
+          <div class="zb-foot"><a @click="todoGo('quality')">质量台账</a><a v-if="has('conceal')" @click="todoGo('conceal')">工序验收</a><a v-if="has('tickets')" @click="todoGo('tickets')">材料 <ic n="chevron"></ic></a></div></div></section>
 
-      <section :class="['zb-card', 'eh-dom', 'eh-tip', {shut: shut('safe')}]"><div class="zb-ch" @click="tog('safe')"><ic n="helmet"></ic><h2>安全提示</h2><span class="grow"></span><em class="zb-sys">只读</em></div>
-        <div class="zb-body">
-          <div class="eh-li" v-if="s.open"><span class="eh-v"><em class="zb-sys">按台账</em>隐患未闭环 <b>{{ s.open }}</b>（高风险 {{ s.high || 0 }}、超期 {{ s.overdue || 0 }}）</span></div>
-          <div class="eh-li" v-else-if="s.total !== undefined"><span class="eh-v"><em class="zb-sys">按台账</em>当前无未闭环安全隐患</span></div>
-          <div class="eh-li" v-if="units.length"><span class="eh-v" :title="units.map((u) => u.name + ' ' + u.open).join('；')">{{ units.map((u) => u.name + ' ' + u.open + (u.overdue ? '（超期 ' + u.overdue + '）' : '')).join('；') }}</span></div>
-          <div class="eh-li eh-tall" v-for="t in tips" :key="t.title"><span class="eh-v" :title="t.detail"><span :class="['lv-dot', t.level]"></span>{{ t.title }}</span></div>
-          <div class="zb-foot"><span class="tiny muted">派单、闭环归安全主管</span><a @click="todoGo('safety')">安全台账 <ic n="chevron"></ic></a></div></div></section>
 
     </div>
 
@@ -223,10 +225,7 @@ const EngBoard = {
     kpis() {
       const a = this.ov["今日随手记"], w = this.ov["本周确认进度"], ent = todoEntries(this.d.items), late = ent.filter((x) => x.overdue).length;
       return [
-        { k: "note", label: "今日随手记", icon: "mic", value: a ? a.value : "—", sub: a ? a.sub || "" : "", route: "circle?view=notes_today" },   // 随手记就是现场圈里的动态：带筛选只列今天的随手记，条数与卡上一致（验收 I5）
-        { k: "todo", label: "待我处理", icon: "clipboard", value: ent.length, sub: late ? `其中已超期 ${late}` : "按期限排序", tone: late ? "orange" : "", fn: () => this.toTodo() },
-        { k: "week", label: "本周确认", icon: "calendar", value: w ? w.value : "—", sub: w ? w.sub || "" : "", fn: () => { this.weekOpen = true; } },   // 就地抽屉：各分包本周确认明细（与分包履约画像同一张表）
-        { k: "qual", label: "质量未闭环", icon: "shield", value: this.q.open || 0, sub: "当前台账" + (this.q.overdue ? ` · 超期 ${this.q.overdue}` : ""), tone: this.q.overdue ? "red" : "green", route: "quality?only=open" },
+        { k: "note", label: "今日随手记", icon: "camera", value: a ? a.value : "—", sub: a ? a.sub || "" : "", route: "circle?view=notes_today" },   // 随手记就是现场圈里的动态：带筛选只列今天的随手记，条数与卡上一致（验收 I5）
       ];
     },
   },
@@ -286,7 +285,7 @@ const EhCands = {
 
 const SafetyBoard = {
   mixins: [ehFold],
-  components: { EhKpis, EhBrief, EhExtra, EhTodo, EhCands, EhPairBars },
+  components: { EhKpis, EhBrief, EhExtra, EhTodo, EhCands, EhPairBars, SafetyWatch },
   template: `<div class="eh-home">
     <section class="zb-hero"><div class="zb-hero-tx"><h1>{{ projName }}</h1><div class="zb-hero-sub">安全主管 · 智能管理台</div></div>
       <button class="btn sm eh-hero-btn" type="button" v-if="can('site_safety')" :disabled="scanning" @click="rescan" title="对未识别的现场照片重新跑一遍 AI 识别">{{ scanning ? '识别中' : '重新识别照片' }}</button></section>
@@ -295,6 +294,7 @@ const SafetyBoard = {
     <template v-if="d && s">
     <eh-kpis :list="kpis"></eh-kpis>
     <eh-brief :a="d.attention" @changed="load"></eh-brief>
+    <safety-watch></safety-watch>
 
     <div class="zb-row eh-r2 sd">
       <eh-todo :d="board" :tip="d.boundary" @changed="load" :note="cands.length ? 'AI 候选在右侧确认' : ''"></eh-todo>

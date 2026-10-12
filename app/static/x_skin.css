@@ -877,3 +877,20 @@ table.t td { border-bottom: 1px solid var(--ln2); }
 }
 .oc-legend .k.base { width: 18px; height: 0; border-radius: 0; border-top: 2px dashed #9fb0c3; vertical-align: 3px; }
 .oc-plan.oc-base { stroke: #9fb0c3; } circle.oc-pt.oc-base { stroke: #9fb0c3; }
+/* 流程步骤（RJ 10-11）：四个环节等宽排开，每个序号圈右上角一个红色数字角标（0 也显示，灰色） */
+.ph-steps:has(.ph-cnt) li, .ph-steps:has(.ph-cnt) li:last-child { flex: 1 1 0; min-width: 0; position: relative; }
+.ph-steps:has(.ph-cnt) li .n { position: relative; }
+.ph-steps .ph-cnt { position: absolute; top: -9px; right: -12px; min-width: 18px; height: 18px; padding: 0 5px; margin: 0; border-radius: 9px; background: var(--red) !important; color: #fff !important;
+  font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px #fff; box-sizing: border-box; }
+.ph-steps .ph-cnt.zero { background: #b9c3d3 !important; }
+.ph-steps:has(.ph-cnt) { overflow: visible; padding-top: 16px; }
+.zb-filled > .zb-ch { flex-direction: row !important; align-items: center !important; }   /* 拉伸填满的卡片：标题行保持横排（RJ 10-11） */
+/* 手机端技术员、分包安全员（RJ 10-11）：顶栏与页头横幅合成一块——深蓝底纹 + 桥梁图，姓名、单位、工点写在顶栏第二行；页面里的横幅不再单独显示 */
+@media (max-width: 860px) {
+  .topbar.tb-hero { flex-wrap: wrap; row-gap: 2px; padding: 10px 14px 12px; border-bottom: 0; color: #fff;
+    background: linear-gradient(90deg, rgba(14, 36, 92, .96) 0%, rgba(24, 58, 134, .86) 55%, rgba(24, 58, 134, .35) 100%), url(/static/brand/hero-bridge.jpg) center 40% / cover; }
+  .topbar.tb-hero .t { color: #fff; } .topbar.tb-hero .t .tiny { color: #dbe7ff; opacity: 1 !important; }
+  .topbar.tb-hero .tb-ic { color: #fff; }
+  .topbar.tb-hero .tb-sub { flex-basis: 100%; padding-left: 2px; font-size: 13px; line-height: 1.5; color: #dbe7ff; overflow-wrap: anywhere; }
+  .grow:has(> .topbar.tb-hero) .zb-m > .zb-m-hero { display: none; }
+}

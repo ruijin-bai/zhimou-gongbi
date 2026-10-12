@@ -48,14 +48,15 @@
           <button v-if="list.unresolved && list.can_write" class="btn" :disabled="busy" @click="organize">{{ busy ? '归并中' : '归并未识别部位（' + list.unresolved + '）' }}</button>
           <span v-else-if="list.unresolved" class="tiny muted">{{ list.unresolved }} 处部位未识别，已归入“未归部位”</span>
           <span class="grow"></span><span class="tiny muted">共 {{ list.parts.length }} 个部位 · 部位按 P6 作业 WBS 与墩台编号识别</span></div>
-        <zb-paged v-if="shownParts.length" :items="shownParts" :size="12" :m-size="5" :fit="200" unit="个部位" cls="xs-grid"><template #default="{ item: p }">
-          <section class="zb-card xs-card" tabindex="0" @click="go('sites', {part: p.name})" @keyup.enter="go('sites', {part: p.name})">
-            <div class="zb-ch"><ic n="pin"></ic><h2>{{ p.name }}</h2><span class="grow"></span><span class="tiny muted">{{ p.last_update ? '更新 ' + p.last_update.slice(5) : '暂无记录' }}</span></div>
-            <div class="row wrap"><span class="chip blue"><ic n="camera"></ic>照片 {{ p.photos }}</span>
-              <span :class="['chip', p.hazards_open ? 'red' : (p.hazards ? 'green' : '')]"><ic n="helmet"></ic>隐患 {{ p.hazards }}<template v-if="p.hazards_open"> · 未闭环 {{ p.hazards_open }}</template></span>
-              <span class="chip" v-if="p.qc_total"><ic n="search"></ic>质控 {{ p.qc_done }}/{{ p.qc_total }}</span>
-              <span class="chip" v-if="p.issues"><ic n="alert"></ic>问题 {{ p.issues }}</span></div>
-            <div class="zb-foot tiny muted">日志 {{ p.log_days }} 天<template v-if="p.activity_count"> · P6 作业 {{ p.activity_count }} 项</template></div></section></template></zb-paged>
+        <section class="zb-card fc-wbs-l xs-tree" v-if="shownParts.length"><div class="zb-ch"><ic n="folder"></ic><h2>部位档案（按 WBS）</h2><span class="zb-n">{{ shownParts.length }}</span><help-tip text="部位按所属 P6 作业的 WBS 归到分部、分项；进度条是该部位 P6 作业完成百分比的简单平均（只作参考）。点分部、分项行可收起或展开，点“详情”看该部位的时间线。"></help-tip></div>
+          <div class="fc-wbs-b"><template v-for="g in partTree" :key="g.name">
+            <div class="fc-wr g zb-fold" @click="tf(g.name)"><span class="fc-wn"><ic n="chevron" :class="['zb-car', {rot: !fold[g.name]}]"></ic><ic n="folder"></ic><b>{{ g.name }}</b><small>{{ g.n }} 个部位 · 照片 {{ g.photos }} · 隐患 {{ g.hazards }}</small></span><span class="xs-gh">P6 完成</span><span></span><span class="fc-wd"></span></div>
+            <template v-if="!fold[g.name]"><template v-for="s in g.subs" :key="g.name + '/' + s.name">
+              <div class="fc-wr xs-sub zb-fold" v-if="s.name" @click="tf(g.name + '/' + s.name)"><span class="fc-wn"><ic n="chevron" :class="['zb-car', {rot: !fold[g.name + '/' + s.name]}]"></ic><b>{{ s.name }}</b><small>{{ s.items.length }} 个部位</small></span><span></span><span></span><span class="fc-wd"></span></div>
+              <template v-if="!fold[g.name + '/' + s.name]"><div :class="['fc-wr', 'xs-row', {deep: s.name}]" v-for="p in s.items" :key="p.name"><span class="fc-wn"><ic n="pin"></ic><b class="xs-pn">{{ p.name }}</b>
+                  <small>P6 作业 {{ p.activity_count }}<template v-if="p.critical"> · 关键 {{ p.critical }}</template> · 日志 {{ p.log_days }} 天<template v-if="p.photos"> · 照片 {{ p.photos }}</template><template v-if="p.hazards"> · 隐患 {{ p.hazards }}<template v-if="p.hazards_open">（未闭环 {{ p.hazards_open }}）</template></template></small></span>
+                <span class="fc-wbar"><i :style="{ width: Math.max(p.p6_pct ? 2 : 0, Math.min(100, p.p6_pct || 0)) + '%' }"></i></span><span class="fc-wp">{{ p.p6_pct == null ? '—' : p.p6_pct + '%' }}</span>
+                <span class="fc-wd"><button type="button" class="zb-link" @click="go('sites', {part: p.name})">详情<ic n="chevron"></ic></button></span></div></template></template></template></template></div></section>
         <section v-else class="zb-card xs-none"><div class="zb-empty">{{ q ? '没有匹配“' + q + '”的部位' : '暂无部位档案。日志、照片、隐患挂接到部位后自动成档。' }}</div></section>
       </template>
 
@@ -107,13 +108,25 @@
           <div class="tiny muted" v-if="d.truncated">仅显示最近 400 条，完整记录见导出文件。</div></section>
       </template>
       <div v-if="!list && !d && !err" class="empty">加载中</div></div>`,
-    data: () => ({ list: null, d: null, err: "", q: "", type: "", busy: false, icon: TYPE_ICON, lv: LV, lvChip: LV_CHIP, fstatus: FSTATUS }),
+    data: () => ({ list: null, d: null, err: "", q: "", type: "", busy: false, icon: TYPE_ICON, lv: LV, lvChip: LV_CHIP, fstatus: FSTATUS, fold: {} }),
     computed: {
       part() { return store.route.params.part || ""; },
       s() { return this.d.stats; },
       canExport() { return true; },
       harbour() { return !isSubOrg(); },
       shownParts() { const q = this.q.toLowerCase(); return this.list.parts.filter((p) => !q || p.name.toLowerCase().includes(q)); },
+      // 部位按 WBS 分组（RJ 10-11）：分部 = WBS 一级工程，分项 = 部位所在 WBS 的上一级（没有就直接挂在分部下）
+      partTree() {
+        const m = new Map();
+        for (const p of this.shownParts) {
+          const segs = String(p.wbs_path || "").split(" / ").map((x) => x.trim()).filter((x) => x && x !== "施工");
+          const l1 = segs[0] || "未分 WBS", l2 = segs.length >= 3 ? segs[segs.length - 2] : (segs.length === 2 ? segs[1] : "");
+          if (!m.has(l1)) m.set(l1, { name: l1, n: 0, photos: 0, hazards: 0, subs: new Map() });
+          const g = m.get(l1); g.n++; g.photos += p.photos || 0; g.hazards += p.hazards || 0;
+          if (!g.subs.has(l2)) g.subs.set(l2, { name: l2, items: [] }); g.subs.get(l2).items.push(p);
+        }
+        return [...m.values()].map((g) => ({ ...g, subs: [...g.subs.values()] })).sort((a, b) => b.n - a.n);
+      },
       groups() {
         const out = [];
         for (const it of this.d.items) { const g = out[out.length - 1]; if (g && g.date === it.date) g.items.push(it); else out.push({ date: it.date, items: [it] }); }
@@ -122,6 +135,7 @@
     },
     mounted() { this.load(); },
     methods: {
+      tf(k) { this.fold = { ...this.fold, [k]: !this.fold[k] }; },
       go, fmtDT, fmtN, enc: encodeURIComponent, qty: qtyText,
       async load() {
         this.err = "";

@@ -1,0 +1,11 @@
+/* 部位档案按 WBS（RJ 10-11），行样式沿用 fc-wr */
+.xs-tree .fc-wbs-b { max-height: calc(100vh - 330px); min-height: 300px; }
+.xs-tree .fc-wr { grid-template-columns: minmax(0, 1fr) minmax(90px, 24%) 56px 60px; }
+.xs-tree .fc-wr.g .fc-wn > .ic:not(.zb-car) { width: 16px; height: 16px; margin: 0; color: var(--brand-2); }
+.xs-tree .xs-sub { padding-left: 26px; background: #fbfcfe; }
+.xs-tree .xs-sub .fc-wn b { font-size: 13.5px; }
+.xs-tree .xs-row { padding-left: 30px; } .xs-tree .xs-row.deep { padding-left: 50px; }
+.xs-tree .xs-row .fc-wn { align-items: center; } .xs-tree .xs-row .fc-wn > .ic { width: 14px; height: 14px; margin: 0; color: var(--ink3); flex: none; }
+.xs-pn { flex: none; font-weight: 600; } .xs-tree .xs-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xs-gh { font-size: 12px; color: var(--ink3); }
+@media (max-width: 860px) { .xs-tree .fc-wr { grid-template-columns: minmax(0, 1fr) 50px 50px; } .xs-tree .fc-wbar, .xs-gh { display: none; } }

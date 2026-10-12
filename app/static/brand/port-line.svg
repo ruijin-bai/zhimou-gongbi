@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 232 300" fill="none" opacity=".32" stroke="#cfe0ff" stroke-linecap="round" stroke-linejoin="round">
+  <!-- 侧栏底部装饰：港口线稿（岸桥、集装箱堆场、货轮、水面）。示意图，不是现场照片 -->
+  <g stroke-width="1.6" opacity=".9">
+    <!-- 岸桥 1 -->
+    <path d="M36 236V128M60 236V128M30 128h104M36 128l24 -22M60 106v22M60 106h-6M98 128v14M92 142h12v8H92z"/>
+    <path d="M36 170h24M36 200h24M36 170l24 30M60 170l-24 30"/>
+    <!-- 岸桥 2 -->
+    <path d="M132 236V150M152 236V150M126 150h86M132 150l20 -18M152 132v18M184 150v12M179 162h10v7h-10z"/>
+    <path d="M132 186h20M132 212h20M132 186l20 26M152 186l-20 26"/>
+  </g>
+  <!-- 集装箱堆场 -->
+  <g stroke-width="1.2" opacity=".75">
+    <path d="M72 236v-14h22v14M94 236v-14h22v14M72 222v-12h22v12M94 222v-12M82 210v-12h22v12"/>
+    <path d="M168 236v-12h20v12M188 236v-12h20v12M178 224v-11h20v11"/>
+  </g>
+  <!-- 货轮 -->
+  <g stroke-width="1.4" opacity=".8">
+    <path d="M150 258h70l-8 12h-56z"/>
+    <path d="M160 258v-8h12v8M172 258v-8h12v8M196 258v-14h10v14M199 244v-6"/>
+  </g>
+  <!-- 码头岸线与水面 -->
+  <path d="M0 236h232" stroke-width="1.6" opacity=".9"/>
+  <g stroke-width="1" opacity=".55">
+    <path d="M8 278c10-3 20 3 30 0s20-3 30 0 20 3 30 0 20-3 30 0"/>
+    <path d="M60 290c10-3 20 3 30 0s20-3 30 0 20 3 30 0 20-3 30 0 20 3 30 0"/>
+    <path d="M0 266c8-2 16 2 24 0s16-2 24 0 16 2 24 0 16-2 24 0"/>
+  </g>
+</svg>

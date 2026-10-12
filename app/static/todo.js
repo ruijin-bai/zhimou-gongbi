@@ -99,7 +99,8 @@ const TodoItem = {
     <template v-else>
     <tr :class="['todo-row', it.overdue ? 'over' : '']">
       <td class="tc-title"><div class="tt"><todo-thumb v-if="it.thumb" :id="it.thumb" sm></todo-thumb>
-        <div class="tt-b"><div class="tt-t">{{ it.title }}<span class="chip blue ai-tag" v-if="it.ai_tag">{{ it.ai_tag }}</span></div><div class="tt-r"><span class="tt-mod">{{ it.module_name }}</span>{{ it.reason }}</div></div></div></td>
+        <div class="tt-b"><div class="tt-t">{{ it.title }}<span class="chip blue ai-tag" v-if="it.ai_tag">{{ it.ai_tag }}</span></div><div class="tt-r"><span class="tt-mod">{{ it.module_name }}</span>{{ it.rest && it.rest.length ? '逐条列在下面，鼠标移入框内可上下滑动' : it.reason }}</div>
+          <div class="tt-rest" v-if="it.rest && it.rest.length"><a v-for="(r, i) in it.rest" :key="r.id + '-' + i" @click="todoGo(r.route)" :title="r.title"><i :class="['tt-dot', r.tone]"></i><span>{{ r.title }}</span><em v-if="r.due">{{ r.due.slice(5) }}</em></a></div></div></div></td>
       <td class="tc-when"><b v-if="it.overdue" class="tc-over">{{ it.status }}</b><span v-else :class="['chip', tone]">{{ it.status }}</span><small v-if="it.due">期限 {{ fmtDue(it) }}</small></td>
       <td class="tc-act"><div class="tc-btns">
         <button class="btn primary sm" v-if="primary" :disabled="busy" @click="main">{{ busy ? '处理中' : it.action_label }}<template v-if="expandable"> {{ open ? '▴' : '▾' }}</template></button>
@@ -270,12 +271,13 @@ const todoUrgent = (i) => i.overdue || i.tone === "red";
 // 页签与筛选的计数按表里实际的行数算（合并行算一行，U-31），点进去看到几行就写几
 const TodoBoard = {
   components: { TodoItem, TodoGroup, TodoCandGroup },
-  props: { d: { type: Object, required: true }, cards: Boolean, skip: String },
+  props: { d: { type: Object, required: true }, cards: Boolean, skip: String, tabsTo: String },
   emits: ["changed"],
   template: `<section :class="['todo-board', asCards ? 'as-cards' : '', d.items.length ? '' : 'is-empty', skip ? 'with-focus' : '']" id="todo-board">
     <div class="todo-cap" v-if="skip && !asCards"><b>其余待办</b></div>
-    <div class="todo-bar" v-if="d.items.length"><div class="todo-tabs" role="tablist"><button v-for="m in d.modules" :key="m.key" role="tab" :aria-selected="tab === m.key" :class="{on: tab === m.key, zero: !tabN[m.key]}" @click="tab = m.key">{{ m.name }}<b>{{ tabN[m.key] }}</b></button></div>
+    <div class="todo-bar" v-if="d.items.length"><div class="todo-tabs" role="tablist"><button v-for="m in shownModules" :key="m.key" role="tab" :aria-selected="tab === m.key" :class="{on: tab === m.key, zero: !tabN[m.key]}" @click="tab = m.key">{{ m.name }}<b>{{ tabN[m.key] }}</b></button></div>
       <div class="todo-tools row wrap" v-if="d.items.length > 3">
+        <button :class="['tfilter', 'tf-over', {on: f === 'overdue'}]" v-if="overN" @click="setFilter('overdue')" title="只看已超期的事项">已超期 <b>{{ overN }}</b></button>
         <button :class="['tfilter', {on: f === 'today'}]" @click="setFilter('today')">今日到期 {{ todayN }}</button>
         <button :class="['tfilter', {on: f === 'urgent'}]" @click="setFilter('urgent')">{{ URGENT_NAME }} {{ urgentN }}</button>
         <span class="chip blue" v-if="f === 'overdue' || f === 'cand'">{{ f === 'overdue' ? '只看超期' : '只看 AI 候选' }} <a @click="setFilter(f)" aria-label="取消筛选">×</a></span>
@@ -287,7 +289,7 @@ const TodoBoard = {
     <div v-else class="todo-cards-list"><template v-for="e in shown" :key="e.id"><todo-cand-group v-if="e.cgroup" :g="e" :cards="true" @changed="$emit('changed')"></todo-cand-group><todo-group v-else-if="e.items" :g="e" :cards="true" @changed="$emit('changed')"></todo-group><todo-item v-else :it="e" :cards="true" @changed="$emit('changed')"></todo-item></template></div>
     <div class="row mt" v-if="entries.length > (asCards ? 8 : LIMIT)"><a class="small" @click="all = !all">{{ all ? '收起' : '显示全部 ' + entries.length + ' 项' }}</a></div>
     <div class="todo-know" v-if="d.know && d.know.n"><span class="todo-know-k">需要知道：</span><b>{{ d.know.n }}</b> 项<span class="todo-know-p" v-for="p in d.know.parts" :key="p.source"> · <a @click="todoGo(p.route)">{{ p.label }} {{ p.n }}</a></span></div></section>`,
-  data: () => ({ tab: "all", f: "", q: "", all: false, LIMIT: 12, narrow: false, URGENT_NAME }),
+  data: () => ({ tab: "all", f: "", q: "", all: false, LIMIT: 12, narrow: false, URGENT_NAME, tpOn: false }),
   mounted() { this.mq = window.matchMedia("(max-width: 760px)"); this.narrow = this.mq.matches; this.onMq = (e) => { this.narrow = e.matches; }; this.mq.addEventListener("change", this.onMq); },
   unmounted() { if (this.mq) this.mq.removeEventListener("change", this.onMq); },
   computed: {
@@ -297,6 +299,10 @@ const TodoBoard = {
     emptyTitle() { const t = this.d.empty ? this.d.empty.title : ""; return t.replace(/^暂无待办[：:]?/, "") || "现在没有待办"; },
     // skip：智能管理台把排第一的那条单独放在“先办这件”主卡里，这里不再重复列出（同一事项只有一个展示位）
     allEntries() { return todoEntries(this.d.items.filter((i) => i.id !== this.skip)); },
+    // 分类页签（RJ 10-11）：工程主管首页把页签放进“待我处理”标题行；不看安全的岗位不显示“安全”
+    shownModules() { const safe = ["safety_sup", "sub_safety", "manager", "leader"].includes(this.d.role) || (store.me && store.me.user && ["safety_sup", "sub_safety", "manager", "leader"].includes(store.me.user.role));
+      return this.d.modules.filter((m) => m.key !== "safety" || safe); },
+    overN() { return this.allEntries.filter((e) => e.overdue).length; },
     tabN() { const n = { all: this.allEntries.length }; for (const m of this.d.modules) if (m.key !== "all") n[m.key] = this.allEntries.filter((e) => e.module === m.key).length; return n; },
     todayN() { return this.allEntries.filter((e) => (e.cgroup || !e.items ? e.due === this.d.day : e.items.some((x) => x.due === this.d.day))).length; },
     urgentN() { return this.allEntries.filter((e) => (e.items ? e.items.some(todoUrgent) : todoUrgent(e))).length; },

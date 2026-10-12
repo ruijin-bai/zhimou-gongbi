@@ -46,6 +46,8 @@ const GongbiHome = {
     extras() {
       const role = roleOf(), out = [];
       if (this.cat === "meet" && ["manager", "eng_sup"].includes(role) && featOn("cmd") && typeof window.MeetingsPage !== "undefined") out.push({ k: "_actions", label: "行动项核对", comp: window.MeetingsPage, first: true });
+      // 收发文登记（RJ 10-11）：项目收发文清单，函件分区第一个页签
+      if (this.cat === "letter" && ["manager", "eng_sup", "safety_sup", "leader"].includes(role) && window.DocRegister) out.push({ k: "_register", label: "收发文登记", comp: window.DocRegister, first: true });
       if (this.cat === "letter" && ["eng_sup", "safety_sup"].includes(role)) out.push({ k: "_letters", label: "签收与回复", comp: LettersPage });
       return out;
     },
@@ -285,11 +287,12 @@ GongbiHome.components = { GongbiPanel, GbSide };
 
 // ---------------------------------------------------------------------------- 致分包文书：接收与销项
 const LettersPage = {
-  components: { GongbiDoc },
+  components: { GongbiDoc, DocRegister: window.DocRegister || { template: "<span></span>" } },
   props: { embed: Boolean },   // embed：函件分区里的“签收与回复”页签，不再出页头
-  template: `<div class="xs rd-fx"><page-head page="letters" :title="isSub ? '项目部来函' : ''" v-if="!embed"></page-head>
+  template: `<div class="xs rd-fx"><page-head page="letters" :title="isSub ? '总经部来文' : ''" v-if="!embed"></page-head>
+    <doc-register v-if="isSub && !embed"></doc-register>
     <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
-    <div class="gb-letters" v-if="items.length"><div class="zb-card rp-list rd-rpl"><div class="zb-ch rd-rpl-h"><ic n="send"></ic><h2>{{ isSub ? '来函' : '已下发' }}</h2><span class="zb-n">{{ items.length }}</span><span class="grow"></span><span class="zb-src" v-if="openN">未销项 {{ openN }}</span></div><zb-paged :items="items" :size="8" :m-size="5" unit="份" cls="rd-rpl-b"><template #default="{ item: x }"><div :class="['rp-li', {on: x.id === sel}]" role="button" tabindex="0" @click="pick(x.id)" @keyup.enter="pick(x.id)">
+    <div class="gb-letters" v-if="items.length"><div class="zb-card rp-list rd-rpl"><div class="zb-ch rd-rpl-h"><ic n="send"></ic><h2>{{ isSub ? '来文' : '已下发' }}</h2><span class="zb-n">{{ items.length }}</span><span class="grow"></span><span class="zb-src" v-if="openN">未销项 {{ openN }}</span></div><zb-paged :items="items" :size="8" :m-size="5" unit="份" cls="rd-rpl-b"><template #default="{ item: x }"><div :class="['rp-li', {on: x.id === sel}]" role="button" tabindex="0" @click="pick(x.id)" @keyup.enter="pick(x.id)">
         <b>{{ x.title }}</b><div class="row wrap rp-chips"><span :class="['chip', tone(x)]">{{ x.status_name }}</span><span class="chip">{{ x.area_name }}</span><span class="chip red" v-if="x.overdue">已超期</span></div>
         <div class="tiny muted">{{ x.company }} · 下发 {{ fmtDT(x.issued_at) }}<template v-if="x.due_date"> · 期限 {{ x.due_date }}</template></div></div></template></zb-paged></div>
       <div v-if="v" class="gb-lv">
@@ -305,15 +308,15 @@ const LettersPage = {
           <div class="gb-form" v-if="v.can_review"><div class="small mb">接受回复只代表收到措施，<b>不改任何进度数据</b>；预警是否解除仍由 P6 和日志计算决定。</div>
             <div class="row wrap"><button class="btn primary" @click="review(true)">接受回复（销项）</button><input class="in" style="max-width:260px" v-model.trim="reason" placeholder="退回原因（退回时必填）"><button class="btn" :disabled="!reason" @click="review(false)">退回</button></div></div>
           <div class="tiny muted mt" v-if="v.area !== 'progress' && v.status !== 'closed'">安全、质量类按整改单的整改复核闭环，整改单闭环后本联系单自动销项。</div></div>
-        <div class="zb-card gb-act"><button class="btn" type="button" @click="docOpen = true"><ic n="file"></ic>{{ isSub ? '查看来函全文' : '查看文书正文' }}</button><span class="tiny muted"> {{ v.doc.title }}</span></div>
+        <div class="zb-card gb-act"><button class="btn" type="button" @click="docOpen = true"><ic n="file"></ic>{{ isSub ? '查看来文全文' : '查看文书正文' }}</button><span class="tiny muted"> {{ v.doc.title }}</span></div>
         <zb-drawer wide v-if="!isSub && docOpen" :title="v.doc.title" @close="docOpen = false"><div class="gb-detail gb-read"><gongbi-doc :id="v.doc.id" :key="v.doc.id"></gongbi-doc></div></zb-drawer>
         <zb-drawer wide v-if="isSub && docOpen" :title="v.doc.title" @close="docOpen = false"><div class="gb-read"><div v-for="sec in v.doc.template.sections" :key="sec.key" class="gb-rs"><b>{{ sec.title }}</b>
           <p v-if="sec.type === 'narrative'">{{ v.doc.narrative[sec.key] }}</p><ol v-else><li v-for="(x, i) in v.doc.narrative[sec.key] || []" :key="i">{{ x }}</li></ol>
           <div class="scroll-x" v-if="v.doc.tables[sec.key] && v.doc.tables[sec.key].rows.length"><zb-paged tag="table" cls="t rv-t" :items="v.doc.tables[sec.key].rows" :size="10" :m-size="5" unit="行" :fit="false">
             <template #head><thead><tr><th v-for="h in v.doc.tables[sec.key].headers" :key="h">{{ h }}</th></tr></thead></template>
             <template #default="{ item: row }"><tr><td v-for="(c, j) in row" :key="j" :data-l="v.doc.tables[sec.key].headers[j]" :class="{nw: String(c).length <= 12}">{{ c }}</td></tr></template></zb-paged></div></div></div></zb-drawer></div></div>
-    <section class="zb-card" v-else-if="loaded"><div class="zb-ch"><ic n="send"></ic><h2>{{ isSub ? '来函' : '已下发' }}</h2><span class="zb-n">0</span></div>
-      <div class="zb-empty"><empty-state compact :reason="(isSub ? '暂无项目部来函' : '暂无致分包文书') + '。项目部下发工作联系单或函件后，会出现在这里和你的待办里。'"></empty-state></div></section></div>`,
+    <section class="zb-card" v-else-if="loaded"><div class="zb-ch"><ic n="send"></ic><h2>{{ isSub ? '来文' : '已下发' }}</h2><span class="zb-n">0</span></div>
+      <div class="zb-empty"><empty-state compact :reason="(isSub ? '暂无总经部来文' : '暂无致分包文书') + '。项目部下发工作联系单或函件后，会出现在这里和你的待办里。'"></empty-state></div></section></div>`,
   data: () => ({ items: [], sel: null, v: null, loaded: false, err: null, reply: "", finish: "", reason: "", docOpen: false }),
   computed: { isSub() { return ["tech", "sub_safety"].includes(roleOf()); }, openN() { return this.items.filter((x) => x.status !== "closed").length; } },
   mounted() { this.load(); },
