@@ -21,7 +21,7 @@ CHECK_PAGE = """<!doctype html>
 <meta name="theme-color" content="#0f2a44">
 <title>离线自检 · 智眸工笔</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" type="image/svg+xml" href="/favicon.ico">
+<link rel="icon" type="image/svg+xml" href="/favicon.ico?v=2">
 <style>
   :root { --brand: #0d5ea8; --ink: #18212f; --ink3: #7b8597; --line: #e2e6ec; --ok: #1f8a4c; --bad: #c0392b; --warn: #d97706; }
   body { margin: 0; background: #f3f5f8; color: var(--ink); font: 15px/1.55 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }

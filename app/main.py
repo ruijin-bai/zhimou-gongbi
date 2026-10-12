@@ -822,7 +822,15 @@ def list_alerts(status: str = "", user=Depends(viewer), conn=Depends(db)):
         q += " AND status=?"
         params.append(status)
     q += " ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, CASE level WHEN 'red' THEN 0 WHEN 'orange' THEN 1 ELSE 2 END, last_detected DESC LIMIT 300"
-    return [prog_svc.serialize_alert(a, conn) for a in all_(conn, q, params)]
+    out = [prog_svc.serialize_alert(a, conn) for a in all_(conn, q, params)]
+    # 预警清单按分部分项分组（RJ 10-11）：带上作业在当前 P6 里的 WBS 路径
+    from .services import p6 as _p6
+    imp = _p6.current_import(conn, user["project_id"])
+    if imp:
+        wbs = {r["code"]: r["wbs_path"] for r in all_(conn, "SELECT code, wbs_path FROM activities WHERE import_id=?", (imp["id"],))}
+        for x in out:
+            x["wbs_path"] = wbs.get(x.get("activity_code") or "", "")
+    return out
 
 
 @app.get("/api/alerts/stats")
@@ -1125,13 +1133,24 @@ def report_docx(rid: int, user=Depends(viewer), conn=Depends(db)):
 class AskIn(BaseModel):
     question: str
     agent: str | None = None
+    custom: int | None = None   # 自定义智能体（routers/myagents.py）：按它选的专业智能体检索，再带上它的回答要求
 
 
 @app.post("/api/ask")
 def ask(body: AskIn, user=Depends(viewer), conn=Depends(db)):
     t0 = time.monotonic()
+    agent, style = body.agent, ""
+    if body.custom:
+        from .routers import myagents
+        ca = myagents.get_mine(conn, user, body.custom)
+        if not ca:
+            raise HTTPException(404, "自定义智能体不存在")
+        agent, style = ca["base"] or None, ca["instructions"]
     try:
-        res = qa_svc.ask(conn, user, body.question, body.agent)
+        res = qa_svc.ask(conn, user, body.question, agent, style)
+        from .routers import myagents as _ma
+        _ma.record_ask(conn, user, "custom" if body.custom else "ask", body.question.strip(), res.get("answer", ""),
+                       str(body.custom) if body.custom else (agent or ""), ca["name"] if body.custom else "")
     except PermissionError as e:  # 项目经理指定了不在其范围内的 Agent（产值、日志预审、日志整理）
         raise HTTPException(403, str(e)) from None
     event(conn, "qa.ask", project_id=user["project_id"], user_id=user["id"], value=round(time.monotonic() - t0, 1))

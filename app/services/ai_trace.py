@@ -49,7 +49,7 @@ KIND_NAME = {
     "log.draft": "日志草稿生成", "log.week": "周确认草稿", "asr": "语音转写", "note.classify": "随手记归类",
     "safety.scan": "照片安全识别", "safety.verify": "整改照片复核", "quality.checklist": "质控点清单", "dq.review": "日志数据预审",
     "alert.explain": "预警原因分析", "progress.recovery": "赶工方案", "progress.health": "计划体检", "output.map": "清单映射建议", "output.analyze": "产值分析",
-    "report.week": "周报撰写", "report.month": "月报撰写", "qa.plan": "问答检索规划", "qa.answer": "问答作答",
+    "report.week": "周报撰写", "report.month": "月报撰写", "qa.plan": "问答检索规划", "qa.answer": "问答作答", "chat.direct": "直接对话",
     "brief.daily": "每日简报", "cmd.parse": "指令转派单", "cmd.minutes": "例会纪要整理", "cmd.intent": "指令意图识别",
     "nudge.plan": "催办安排", "site.archive": "部位档案整理", "claim.pack": "索赔证据包", "feed.comment": "现场圈点评",
     "feed.pick": "现场圈精选", "feed.summary": "现场圈摘要", "gate.classify": "开工条件梳理", "ticket.ocr": "票据识别",

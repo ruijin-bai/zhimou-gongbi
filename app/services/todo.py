@@ -29,7 +29,7 @@ from . import p6, role_views, site_agents
 
 log = logging.getLogger("zhimou.todo")
 
-MODULES = [("site", "现场"), ("progress", "进度"), ("safety", "安全"), ("quality", "质量"), ("report", "报表")]
+MODULES = [("progress", "进度"), ("safety", "安全"), ("quality", "质量"), ("report", "报表"), ("site", "其他")]   # RJ 10-11：原“现场”类改名“其他”并放最后
 MODULE_NAME = dict(MODULES)
 TONE_RANK = {"red": 0, "orange": 1, "blue": 2, "gray": 3, "green": 4}
 MAX_ITEMS = 200
@@ -109,6 +109,9 @@ def _cap(rows: list[dict], source: str, total: int | None, noun: str, route: str
         out.append(item(source + "_more", "more", module, f"另有 {total - len(out)} 项{noun}", "以上按紧急程度列出前几项，其余请到对应页面查看", "更多", tone="gray",
                         label="查看全部", route=route))
         out[-1]["more_n"] = total - len(out) + 1   # 折叠掉的条数：首页指标按“列出的 + 折叠的”计，与台账同源（验收 I1）
+        # 折叠掉的条目也带上标题与直达地址（RJ 10-11）：首页这一行可展开逐条查看（框内悬停滚动），不必跳页
+        out[-1]["rest"] = [{"id": r["id"], "title": r["title"], "route": r.get("action_route") or route, "tone": r.get("tone") or "",
+                            "due": r.get("due") or ""} for r in rows[PER_SOURCE:]]
     return out
 
 
@@ -645,6 +648,8 @@ def src_gate(c: Ctx) -> list[dict]:
                         label="看放行条件", route=f"gate?open={i['code']}"))
     if d["count"] > len(out):
         out.append(item("gate_more", "more", "progress", f"另有 {d['count'] - len(out)} 项作业开工条件未齐", "按紧迫度列出前几项", "更多", tone="gray", label="查看全部", route="gate"))
+        out[-1]["rest"] = [{"id": r["code"], "title": f"{r['code']} {r['name']}" + ("（关键线路）" if r["is_critical"] else ""), "route": f"gate?open={r['code']}",
+                            "tone": "red" if r["verdict"] == "blocked" else "orange", "due": ""} for r in d.get("rest", [])]
     return out
 
 

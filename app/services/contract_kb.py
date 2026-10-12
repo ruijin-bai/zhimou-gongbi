@@ -14,7 +14,7 @@ import re
 
 from ..db import all_, audit, insert, now_iso, one
 
-IMPORTERS = frozenset({"eng_sup"})  # 项目经理只关注进度、质量、安全，条款库只读
+IMPORTERS = frozenset({"eng_sup", "manager"})   # RJ 10-11：合同条款页只给项目经理，导入也由项目经理做；工程主管接口权限保留
 READERS = frozenset({"manager", "eng_sup", "safety_sup"})
 KINDS = {"contract": "合同通用条件", "particular": "合同专用/特殊条款", "spec": "技术规范", "other": "其他"}
 MAX_CHARS = 400_000

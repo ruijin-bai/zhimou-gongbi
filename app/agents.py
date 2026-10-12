@@ -36,7 +36,7 @@ AGENTS = [
     {"key": "analyst", "name": "问工笔Agent", "icon": "💬", "module": "项目首页",
      "duty": "回答自然语言问题：先规划检索、再查询记录、只依据记录作答并标出处",
      "inputs": "日志、P6、预警、产值", "outputs": "有出处的回答",
-     "kinds": ["qa.plan", "qa.answer"]},
+     "kinds": ["qa.plan", "qa.answer", "chat.direct"]},   # chat.direct：智能体页大提问栏直接对话（RJ 10-11）
     {"key": "brief", "name": "简报Agent", "icon": "🧭", "module": "项目首页",
      "duty": "汇总各Agent结果，每天为领导和项目经理生成不超过5条需关注/决策的事项",
      "inputs": "各Agent输出与关键指标", "outputs": "每日简报",

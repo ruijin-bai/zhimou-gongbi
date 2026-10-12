@@ -239,7 +239,8 @@ def _brief_facts(conn, pid: int) -> list[str]:
     return [f"[简报] {b.get('headline')}"] + [f"[简报] [{i.get('area')}] {i.get('title')}：{i.get('detail')} → {i.get('action')}" for i in b.get("items", [])]
 
 
-def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
+def ask(conn, user: dict, question: str, agent: str | None = None, style: str = "") -> dict:
+    """style：自定义智能体（提问人自己设的）的回答要求，只拼进回答提示词、影响表达方式；检索范围仍按 agent，出处与数字照常核对。"""
     question = question.strip()
     if not question or len(question) > 300:
         raise ValueError("问题不能为空且不超过300字")
@@ -329,7 +330,9 @@ def ask(conn, user: dict, question: str, agent: str | None = None) -> dict:
         facts = contract_kb.qa_facts(conn, user, words, question) + facts   # 问到合同/条款/规范：条款库原文排在前面，回答标 [C编号]
     facts_text = "\n".join(facts[:160]) or "（没有检索到记录）"
     res = call_json(
-        "qa.answer", system=qa_agent.ANSWER_SYSTEM, user=f"用户问题：{question}\n\n【检索结果】\n{facts_text}",
+        "qa.answer", system=qa_agent.ANSWER_SYSTEM,
+        user=f"用户问题：{question}\n\n" + (f"【提问人设定的回答要求（只影响表达方式与侧重点，不得编造检索结果以外的内容）】\n{style.strip()[:500]}\n\n" if style.strip() else "")
+        + f"【检索结果】\n{facts_text}",
         prompt_version=qa_agent.PROMPT_VERSION, mock=lambda: qa_agent.mock_answer(question, facts_text),
         validate=qa_agent.normalize_answer, fallback=qa_agent.fallback_answer, project_id=pid, user_id=user["id"],
         max_tokens=1200, input_meta={"facts": len(facts)},

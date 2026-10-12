@@ -51,6 +51,30 @@ def _sample(items: list[dict], n: int = 8) -> list[dict]:
     return [{"code": a["code"], "name": a.get("name", ""), **({"note": a["note"]} if a.get("note") else {})} for a in items[:n]]
 
 
+_WBS_SKIP = {"施工", ""}
+
+
+def _wbs_parts(path: str) -> tuple[str, str]:
+    """WBS 路径“施工 / 桥梁工程 / … / 上部结构” → （一级工程，末级 WBS）；跳过“施工”这类通用层。"""
+    segs = [x.strip() for x in (path or "").split(" / ")]
+    segs = [x for x in segs if x not in _WBS_SKIP]
+    if not segs:
+        return "未分 WBS", ""
+    return segs[0], (segs[-1] if len(segs) > 1 else "")
+
+
+def _by_wbs(items: list[dict], per: int = 30) -> list[dict]:
+    """计划体检树（RJ 10-11）：有问题的作业按 WBS 一级工程归组，每组列前几项（带末级 WBS），供页面按层次展开。"""
+    groups: dict[str, dict] = {}
+    for a in items:
+        l1, leaf = _wbs_parts(a.get("wbs_path", ""))
+        g = groups.setdefault(l1, {"name": l1, "count": 0, "items": []})
+        g["count"] += 1
+        if len(g["items"]) < per:
+            g["items"].append({"code": a["code"], "name": a.get("name", ""), "leaf": leaf, **({"note": a["note"]} if a.get("note") else {})})
+    return sorted(groups.values(), key=lambda g: -g["count"])
+
+
 def _check(key: str, title: str, items: list[dict], total: int, *, warn: float, bad: float, ratio: bool = True,
            rule: str = "", why: str = "") -> dict:
     n = len(items)
@@ -58,7 +82,7 @@ def _check(key: str, title: str, items: list[dict], total: int, *, warn: float, 
     v = share if ratio else n
     level = "bad" if v > bad else ("warn" if v > warn else "ok")
     return {"key": key, "title": title, "count": n, "total": total, "share": round(share * 100, 1), "level": level,
-            "rule": rule, "why": why, "sample": _sample(items)}
+            "rule": rule, "why": why, "sample": _sample(items), "by_wbs": _by_wbs(items)}
 
 
 # --------------------------------------------------------------------------- 体检
@@ -126,6 +150,7 @@ def health(conn, project_id: int) -> dict:
         for r in rs:
             lag = f" 滞后 {r['lag_d']:g} 天" if r["lag_d"] else ""
             out.append({"code": r["succ_code"], "name": (acts.get(r["succ_code"]) or {}).get("name", ""),
+                        "wbs_path": (acts.get(r["succ_code"]) or {}).get("wbs_path", ""),
                         "note": f"{r['pred_code']} → {r['succ_code']} {r['kind']}{lag}"})
         return out
     checks.append(_check("lags", "带滞后的逻辑关系", rel_items(lag_rels), len(rels), warn=0.05, bad=0.10,
@@ -218,6 +243,18 @@ def compare(conn, project_id: int) -> dict:
         tx, ty = x["total_float_d"], y["total_float_d"]
         if tx is not None and ty is not None and ty < tx and not y["act_finish"]:
             float_drop.append({"code": c, "name": y["name"], "before": tx, "after": ty, "days": round(ty - tx, 1)})
+    # 按分部分项看的变化清单（RJ 10-11）：完成日有变化或本期开工/完工的作业，带 WBS 路径，页面按分部分组、可收起
+    changes = []
+    for c in sorted(set(a) & set(b)):
+        x, y = a[c], b[c]
+        fx = x["act_finish"] or x["early_finish"] or (x["act_start"] or x["early_start"] if y["is_milestone"] else None)
+        fy = y["act_finish"] or y["early_finish"] or (y["act_start"] or y["early_start"] if y["is_milestone"] else None)
+        d = (date.fromisoformat(fy) - date.fromisoformat(fx)).days if fx and fy else 0
+        st, fi = bool(y["act_start"] and not x["act_start"]), bool(y["act_finish"] and not x["act_finish"])
+        if d or st or fi:
+            changes.append({"code": c, "name": y["name"], "wbs_path": y["wbs_path"] or "", "before": fx, "after": fy, "days": d,
+                            "critical": bool(y["is_critical"]), "milestone": bool(y["is_milestone"]), "started": st, "finished": fi})
+    changes.sort(key=lambda r: (-abs(r["days"]), r["code"]))
     ms = []
     for c in sorted(set(a) & set(b)):
         x, y = a[c], b[c]
@@ -244,7 +281,7 @@ def compare(conn, project_id: int) -> dict:
                    "added": len(added), "removed": len(removed), "float_drop": len(float_drop),
                    "critical_before": len(crit_a), "critical_after": len(crit_b),
                    "critical_new": len(crit_b - crit_a), "relations_before": prev["relation_count"], "relations_after": cur["relation_count"]},
-        "milestones": ms,
+        "milestones": ms, "changes": changes[:400],
         "slipped": sorted(slipped, key=lambda r: (-r["days"], r["code"]))[:20],
         "gained": sorted(gained, key=lambda r: (r["days"], r["code"]))[:10],
         "started": started[:20], "finished": finished[:20],

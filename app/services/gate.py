@@ -676,7 +676,9 @@ def digest(conn, user: dict, today: date | None = None) -> dict:
             "items": [{"code": r["code"], "name": r["name"], "days_to_start": r["days_to_start"], "verdict": r["verdict"],
                        "verdict_name": r["verdict_name"], "gap_n": r["gap_n"], "is_critical": r["is_critical"], "total_float_d": r["total_float_d"],
                        "short_n": r["short_n"], "unknown_n": r["unknown_n"], "blocked_n": r["blocked_n"], "short_labels": r["short_labels"],
-                       "first_gap": r["top_gaps"][0]["label"] if r["top_gaps"] else None} for r in hot[:5]]}
+                       "first_gap": r["top_gaps"][0]["label"] if r["top_gaps"] else None} for r in hot[:5]],
+            # 其余的只带标题（RJ 10-11）：首页“另有 N 项”可展开逐条查看
+            "rest": [{"code": r["code"], "name": r["name"], "is_critical": r["is_critical"], "days_to_start": r["days_to_start"], "verdict": r["verdict"]} for r in hot[5:]]}
 
 
 # ============================================================================ 写：人工状态、自定义条件、责任人

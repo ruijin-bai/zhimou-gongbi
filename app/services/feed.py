@@ -10,6 +10,7 @@ scope_ids（本单位范围）仍给部位档案等非现场圈功能使用。
 """
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from datetime import date
 
@@ -389,7 +390,7 @@ def _attach_social(conn, user, posts: list[dict]) -> None:
 
 
 def feed(conn, user: dict, before: str | None = None, limit: int = 20, mine: bool = False, view: str = "", author: int | None = None,
-         geo: dict | None = None) -> dict:
+         geo: dict | None = None, _depth: int = 0) -> dict:
     """view：""全部 / "follow" 只看我关注的人 / "fav" 我的收藏 / "ai" AI精选；author 看某人的动态（主页）；geo 同地点动态。"""
     limit = max(1, min(50, limit))
     if view == "fav":
@@ -421,9 +422,46 @@ def feed(conn, user: dict, before: str | None = None, limit: int = 20, mine: boo
     raws.sort(key=lambda x: x["time"], reverse=True)
     more = len(raws) > limit
     raws = raws[:limit]
-    next_cursor = raws[-1]["time"] if more and raws else None
+    next_cursor = raws[-1]["time"] if more and raws else None   # 翻页游标按筛选前的时间窗算，安全岗位筛掉的条目不影响往前翻
     raws = pinned + raws  # 置顶公告固定在第一页最上方
+    if user["role"] in SAFETY_ROLES:
+        raws = _safety_only(conn, raws, user)
+        # 筛完不够一页就接着往前取（最多再翻 12 次），免得第一页全被日志占满、显示成“没有动态”
+        if len(raws) < limit and next_cursor and _depth < 12:
+            rest = feed(conn, user, next_cursor, limit - len(raws), mine, view, author, geo, _depth + 1)
+            seen = {r["key"] for r in raws}
+            out = _assemble(conn, user, raws, rest["next"])
+            out["posts"] += [p for p in rest["posts"] if p["key"] not in seen]
+            return out
     return _assemble(conn, user, raws, next_cursor)
+
+
+# RJ 10-11：安全主管、安全员的现场圈只看安全相关动态——随手拍隐患、整改、公告，分类为安全或写到安全用语的随手记，以及转发这些动态的转发；日志不列
+SAFETY_ROLES = frozenset({"safety_sup", "sub_safety"})
+SAFETY_WORDS = re.compile(r"安全|隐患|防护|安全帽|反光衣|安全带|临边|洞口|坠落|触电|坍塌|倾覆|事故|违章|整改|警示|围挡|消防|动火|未戴|未系|未设")   # 只认安全/隐患用语；基坑、吊装等工序名本身不算
+
+
+def _safety_only(conn, raws: list[dict], user: dict | None = None) -> list[dict]:
+    if user is not None:   # 转发：原动态安全相关（或转发语写到安全用语）才列
+        reps = []
+        for r in raws:
+            if r["kind"] == "repost":
+                try:
+                    o = raw_by_key(conn, user, r["orig_key"])
+                except Exception:  # noqa: BLE001 原动态已不可见
+                    o = None
+                if SAFETY_WORDS.search(r.get("text") or "") or (o and _safety_only(conn, [o])):
+                    reps.append(r["key"])
+    note_ids = [int(r["key"].split(":")[1]) for r in raws if r["kind"] == "note"]
+    kinds = {r["note_id"]: (r["decided_kind"] or r["vision_kind"]) for r in all_(conn, f"SELECT note_id, vision_kind, decided_kind FROM note_classify WHERE note_id IN ({_in(note_ids)})", note_ids)} if note_ids else {}
+    out = []
+    for r in raws:
+        k = r["kind"]
+        if k in ("snap", "rect", "notice") or (k == "repost" and user is not None and r["key"] in reps):
+            out.append(r)
+        elif k == "note" and (kinds.get(int(r["key"].split(":")[1])) == "safety" or SAFETY_WORDS.search(r.get("text") or "")):
+            out.append(r)
+    return out
 
 
 def _assemble(conn, user, raws: list[dict], next_cursor: str | None) -> dict:

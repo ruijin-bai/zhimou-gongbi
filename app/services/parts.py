@@ -274,12 +274,20 @@ def _stats(name: str, d: dict, rs: Resolver) -> dict:
 
 def list_parts(conn, user: dict) -> dict:
     data = collect(conn, user)
+    wbs = {a["code"]: a.get("wbs_path") or "" for a in p6.current_activities(conn, user["project_id"])}
     out = []
     for name, d in data["parts"].items():
         if name == UNASSIGNED and not d["items"] and not d["photos"]:
             continue
         s = _stats(name, d, data["rs"])
-        s["activity_count"] = len(s.pop("activities"))
+        acts = s.pop("activities")
+        s["activity_count"] = len(acts)
+        # 按 WBS 分组展示（RJ 10-11）：部位所属的 WBS 路径取其 P6 作业里最常见的一条；P6 完成% 为各作业的简单平均（只作展示参考）
+        paths = Counter(wbs.get(a["code"], "") for a in acts if wbs.get(a["code"]))
+        s["wbs_path"] = paths.most_common(1)[0][0] if paths else ""
+        pcts = [a["p6_pct"] for a in acts if a.get("p6_pct") is not None]
+        s["p6_pct"] = round(sum(pcts) / len(pcts), 1) if pcts else None
+        s["critical"] = sum(1 for a in acts if a.get("critical"))
         out.append(s)
     out.sort(key=lambda s: sort_key(s["name"]))
     return {"parts": out, "unresolved": sum(data["unresolved"].values()), "unresolved_labels": [k for k, _ in data["unresolved"].most_common(30)],
