@@ -226,7 +226,7 @@ def mock(facts: dict, tpl: dict) -> dict:
         "progress": "（离线模拟）" + ("；".join(f"{p['code']}{p['name']}偏差{p['gap']:g}" for p in behind[:3]) or "各作业基本按计划推进。"),
         "milestones": "（离线模拟）关键节点见下表。", "output": "（离线模拟）产值见下表。",
         "safety": f"（离线模拟）发现隐患{(facts.get('safety') or {}).get('found', 0)}项。", "quality": "（离线模拟）未记录质量问题。",
-        "issues": "（离线模拟）" + ("\n".join(f"{k + 1}.{i['desc']}[L{i['log_id']}]" for k, i in enumerate(facts["issues"][:3])) or "无"),
+        "issues": "（离线模拟）" + ("\n".join(f"· {i['desc']}[L{i['log_id']}]" for i in facts["issues"][:3]) or "无"),  # 不写序号：序号数字会被数字守卫当作无出处的数字
         "next_plan": "（离线模拟）" + "；".join(n["name"] for n in facts["next"][:5]), "coordination": [],
     }
     return {s["key"]: base.get(s["key"], "（离线模拟）" if s["type"] == "narrative" else []) for s in tpl["sections"]}

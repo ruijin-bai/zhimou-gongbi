@@ -288,7 +288,7 @@ function localCacheClear() {
 function meSlim(me) {
   const u = me.user || {}, p = me.project, cfg = (p && p.config) || {};
   return {
-    user: { id: u.id, name: u.name, role: u.role, role_name: u.role_name, org: u.org, company: u.company, wbs_scope: u.wbs_scope },
+    user: { id: u.id, name: u.name, role: u.role, role_name: u.role_name, org: u.org, company: u.company, wbs_scope: u.wbs_scope, local: !!u.local, lang: u.lang || "zh" },
     can: me.can || [], home: me.home || "",
     project: p ? { id: p.id, name: p.name, config: Object.fromEntries(ME_CFG_KEYS.filter((k) => k in cfg).map((k) => [k, cfg[k]])), features: p.features || {} } : null,
     ai: me.ai ? { provider: me.ai.provider, ready: !!me.ai.ready, asr: !!me.ai.asr } : null,

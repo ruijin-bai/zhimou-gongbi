@@ -583,7 +583,7 @@ def remind_week(conn, user: dict, target_id: int, week: str) -> dict:
            (user["project_id"], t["id"], ws.isoformat())):
         raise TodoError(409, "这一周的进度确认已经提交，不用再提醒")
     role_views._notify(conn, user["project_id"], t["id"], "周进度确认提醒",
-                       f"{user['name']}（{R.role_name(user['role'])}）提醒：{ws:%m-%d} 起一周的进度确认还没有提交，请打开确认；提交后更新进度计划。",
+                       f"{user['name']}（{R.user_role_name(user)}）提醒：{ws:%m-%d} 起一周的进度确认还没有提交，请打开确认；提交后更新进度计划。",
                        {"route": "week", "params": {"date": ws.isoformat()}})
     audit(conn, user["id"], "user.nudge", f"user:{t['id']}", f"周进度确认 {ws.isoformat()}")
     return {"ok": True, "user_id": t["id"], "week": ws.isoformat()}

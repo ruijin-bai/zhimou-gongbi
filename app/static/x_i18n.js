@@ -1,0 +1,156 @@
+// 属地员工（港湾现场技术员）英文界面：账号 lang=en 时，把界面固定文字换成英文。
+// 只换界面用语（按钮、标题、提示、状态）；项目数据（作业名称、日志正文、单位名称等）保持原文。
+// 做法：观察 DOM 变化，对文字节点与 placeholder/title/aria-label 按词典整句替换，再按规则替换带数字的句式。
+(function () {
+  const EN = {
+    // 外壳与导航
+    "智眸·工笔": "ZhiMou·GongBi", "施工现场 AI 助手": "Site AI Assistant", "随手记": "Quick Notes", "随手记与待办": "Notes & Tasks",
+    "随手记 · 待办 · 报表": "Notes · Tasks · Reports", "随手记 · 待办": "Notes · Tasks", "报表": "Reports", "智眸现场": "Site", "现场圈": "Site Feed",
+    "消息": "Messages", "我的": "Me", "属地员工": "Local Staff", "中国港湾（属地员工）": "CHEC (Local Staff)", "· 中国港湾（属地员工）": "· CHEC (Local Staff)",
+    "技术员": "Technician", "安全员": "Safety Officer", "工程主管": "Engineering Supervisor", "安全主管": "Safety Supervisor", "项目经理": "Project Manager",
+    "离线模拟模型": "Offline simulation model", "修改密码": "Change password", "退出登录": "Sign out", "中国港湾 CHEC": "CHINA HARBOUR CHEC",
+    "包容 诚信 创新 奉献": "Inclusion · Integrity · Innovation · Dedication", "收起侧栏": "Collapse sidebar", "随手记与待办 · 报表": "Notes & Tasks · Reports",
+    "这一页做什么": "What is this page for", "交融大模型 已连接": "Jiaorong LLM connected", "交融大模型 未就绪": "Jiaorong LLM not ready",
+    "尼日利亚拉各斯第七轴线公路（莱基疏港路）项目LOT1": "7th Axial Road (Lekki Deep Sea Port Access Road) Project LOT1",
+    // 首页：随手记
+    "说一句、拍一张，AI 帮你整理成日志": "Say it or snap it — AI turns it into your daily log",
+    "AI 只整理你说的和拍的，日志与进度由你确认后才提交。": "AI only organizes what you say and photograph; logs and progress are submitted after you confirm.",
+    "记录现场事实": "Record site facts", "拍一张": "Take a photo", "自动加水印": "Auto watermark", "语音": "Voice", "记": "Save",
+    "今日记录": "Today's notes", "待我处理": "My tasks", "已超期": "Overdue", "我今天的记录": "My notes today",
+    "今天还没有随手记。上面说一句、拍一张就行，不用填任何结构。": "No notes yet today. Just say a sentence or take a photo above — no forms to fill.",
+    "打字，或点右侧话筒说一句": "Type, or tap the mic to speak", "点一下开始说，说完再点一下就记下了": "Tap to start speaking, tap again to save",
+    "只看已超期的事项": "Show overdue only", "搜索事项": "Search tasks", "搜索待办": "Search tasks",
+    "全部": "All", "进度": "Progress", "质量": "Quality", "安全": "Safety", "其他": "Other", "报表 ": "Reports",
+    "应开未开": "Start overdue", "临近缺项": "Missing items soon", "看放行条件": "View start conditions", "更多": "More",
+    "按紧迫度列出前几项": "Top items by urgency", "查看全部": "View all", "本周进度确认": "Weekly progress confirmation", "草稿": "Draft",
+    "一": "Mon", "二": "Tue", "三": "Wed", "四": "Thu", "五": "Fri", "六": "Sat", "日": "Sun",
+    "今日施工日志": "Today's daily log", "待整理": "To be organized", "每晚 20:00 统一整理，也可点“立即整理”": "Organized every evening at 20:00, or tap “Organize now”",
+    "立即整理": "Organize now", "已用 Excel 写了日报": "Already wrote an Excel daily report", "导入生产日报 .xlsx，逐行核对后生成当天日志草稿": "Import the .xlsx daily report, check each row, then generate today's log draft",
+    "导入": "Import", "已记下": "Saved", "已记下，待上传": "Saved, waiting to upload", "转写中": "Transcribing", "转写失败": "Transcription failed",
+    "正在上传": "Uploading", "已收到": "Received", "删除": "Delete", "取消": "Cancel", "确定": "OK", "保存": "Save", "提交": "Submit", "关闭": "Close",
+    "重试": "Retry", "放弃": "Discard", "编辑": "Edit", "返回": "Back", "完成": "Done", "下一步": "Next", "确认": "Confirm", "是": "Yes", "不是": "No",
+    "加载中…": "Loading…", "加载失败": "Failed to load", "暂无": "None", "无": "None", "未取得定位": "Location not available",
+    // 报表：日志、周确认
+    "日报": "Daily", "周报": "Weekly", "我的日志": "My logs", "查看 AI 整理的日志和审核状态": "View AI-organized logs and review status",
+    "待审核": "Pending review", "退回": "Returned", "已通过": "Approved", "已提交": "Submitted", "全部日志": "All logs",
+    "本人日志与周确认，按周归组": "My logs and weekly confirmations, grouped by week", "日期": "Date", "概述": "Summary", "照片": "Photos",
+    "需确认": "To confirm", "用时": "Time", "修改率": "Edit ratio", "状态": "Status", "待汇总": "Not summarized",
+    "手工对照计时（成效测量用）": "Manual comparison timing (for benefit measurement)", "报表类型": "Report type",
+    "核对本周完成量，提交后更新进度计划": "Check this week's quantities; progress plan updates after you submit",
+    "AI 汇总来自每日日志，数量以你逐项核对为准；提交后由项目部核定。": "The AI summary comes from daily logs; quantities follow your item-by-item check and are verified by the project team after submission.",
+    "汇总": "Summarize", "核对": "Check", "项目部核定": "Project verification", "离线模拟模型：草稿不代表真实识别能力": "Offline simulation model: drafts do not reflect real recognition",
+    "本周记录": "This week's notes", "周一": "Mon", "周二": "Tue", "周三": "Wed", "周四": "Thu", "周五": "Fri", "周六": "Sat", "周日": "Sun",
+    "无记录": "No record", "本周还没有记录": "No notes this week",
+    "本周还没有记录，先去随手记说一句，AI 会把每天的记录整理进周确认": "No notes this week yet. Add a quick note first; AI will organize each day into the weekly confirmation.",
+    "去随手记": "Go to notes", "AI 汇总本周": "AI summarize this week", "流程：汇总，核对，提交，项目部核定": "Steps: summarize, check, submit, project verification",
+    "点击开始录音": "Tap to start recording", "补充说明（可选）：漏记或需更正内容": "Additional notes (optional): anything missed or to correct",
+    "施工日志": "Daily log", "周确认": "Weekly confirmation", "施工内容": "Work done", "人员": "Labour", "机械": "Equipment", "天气": "Weather",
+    "问题": "Issues", "明日计划": "Tomorrow's plan", "工程量": "Quantities", "重新生成": "Regenerate", "口述记录": "Spoken notes", "现场拍照": "Site photos",
+    "可选": "optional", "拍照": "Take photo", "由随手记自动整理，随本周确认一并提交。去本周确认 →": "Organized automatically from notes and submitted with this week's confirmation. Go to weekly confirmation →",
+    // 日志页、拍照、提示
+    "① 口述记录": "① Spoken notes", "② 现场拍照": "② Site photos", "③ 生成日志": "③ Generate log", "③ 重新生成": "③ Regenerate", "查看": "View",
+    "说明施工内容、完成量、问题与次日计划；人员机械与昨日相同可省略。": "Describe work done, quantities, issues and tomorrow's plan; labour and equipment may be omitted if unchanged from yesterday.",
+    "照片用于形象进度与安全识别": "Photos are used as progress evidence and for safety checks",
+    "例：3号墩承台钢筋绑扎完成六成，钢筋工12人；钢筋缺口8吨；明日继续绑扎、支模。": "e.g. Pier 3 pile cap rebar 60% tied, 12 steel fixers; 8 t rebar short; continue tying and formwork tomorrow.",
+    "工作地点（必填）": "Location (required)", "工作内容（必填）": "Work content (required)", "如 CH10+950 / 3#墩": "e.g. CH10+950 / Pier 3",
+    "如 轨道梁基础开挖换填": "e.g. Foundation excavation and replacement", "边拍边说": "Talk while shooting", "停止录音": "Stop recording",
+    "听": "Play", "停": "Stop", "重新识别": "Re-run recognition", "提交中…": "Submitting…", "定位中": "Locating", "不对？": "Wrong?",
+    "已收到": "Received", "识别中": "Recognizing", "已保存": "Saved", "已记录": "Recorded", "已更新": "Updated", "已补上": "Added",
+    "已重新整理": "Re-organized", "已重新转写": "Re-transcribed", "链接已复制": "Link copied", "已标为误报": "Marked as false alarm",
+    "已回答，正在更新日志": "Answered, updating the log", "已沿用昨日人员机械": "Yesterday's labour and equipment reused",
+    "已改作随手拍，上传后 AI 识别隐患": "Changed to a hazard photo; AI will check it after upload",
+    "已暂存，联网后自动提交复核": "Saved on device; will submit for review when online", "无信号，已暂存，联网后自动上传": "No signal — saved on device, uploads when online",
+    "无信号，照片已暂存，联网后自动上传": "No signal — photo saved on device, uploads when online",
+    "未配置语音识别模型，请使用输入法语音": "Speech recognition is not configured; please use your keyboard's voice input",
+    "点一个作业、填个数量，或说一句": "Pick an activity and enter a quantity, or say a sentence", "照片无法处理，请重拍": "The photo could not be processed, please retake",
+    "请横屏拍摄：竖拍照片已丢弃": "Please shoot in landscape: the portrait photo was discarded", "须现场拍照，不接受相册或旧照片": "Photos must be taken on site; gallery or old photos are not accepted",
+    "识别暂不可用，照片已保存，可由安全员重新识别": "Recognition is unavailable now; the photo is saved and can be re-checked by the safety officer",
+    "打字记下后，这条录音会自动删掉": "After you type it, this recording will be removed automatically",
+    "这台手机播放不了这段录音，录音已保存，上传后可再听": "This phone cannot play the recording; it is saved and can be played after upload",
+    "这天的记录已确认，之后记的内容不改动已确认的数量，会列入下次周确认的“迟到记录”": "This day is already confirmed; new notes will not change confirmed quantities and will appear under “late notes” in the next weekly confirmation",
+    "重录会替换刚才那段语音，继续？": "Re-recording will replace the previous voice note. Continue?", "请稍后再试": "Please try again later", "请重试": "Please retry",
+    "现场": "Site", "未授权": "Not authorized", "无法定位（需 HTTPS）": "Location unavailable (HTTPS required)",
+    "由随手记自动整理，随本周确认一并提交。去本周确认 →": "Organized from notes; submitted with this week's confirmation. Go to weekly confirmation →",
+    "归类": "Classify", "还没整理": "Not organized yet", "当前步骤": "Current step", "有记录": "Has notes", "刚刚": "just now",
+    "已超期": "Overdue", "迟到记录": "Late notes", "本周补充说明": "Additional notes this week",
+    // 现场圈、消息
+    "现场发布自动汇集，可点赞评论": "Site posts gathered automatically; like and comment", "讨论组": "Groups", "我发的": "My posts", "收藏": "Bookmark",
+    "私信": "Direct messages", "刷新": "Refresh", "全文": "Full text", "赞": "Like", "评论": "Comment", "转发": "Share", "阅读": "Read",
+    "智能体接力 ▾": "Agent relay ▾", "加载更早动态": "Load earlier posts", "AI精选": "AI picks", "关注": "Following",
+    "预警、派单、催办的通知都在这里": "Alerts, assignments and reminders appear here", "按日期分组，新消息在前": "Grouped by date, newest first",
+    "全部已读": "Mark all read", "没有消息。预警、派单和催办的通知会出现在这里。": "No messages. Alerts, assignments and reminders will appear here.",
+    "回到首页": "Back to home", "今天": "Today", "昨天": "Yesterday",
+    // 事项与整改
+    "整改": "Rectification", "隐患": "Hazard", "质控": "QC", "待整改": "To rectify", "待复核": "Pending review", "已闭环": "Closed",
+    "拍整改照片": "Take rectification photo", "提交整改": "Submit rectification", "期限": "Due", "责任人": "Assignee", "部位": "Location",
+    "工作地点": "Location", "工作内容": "Work content", "拍摄时间": "Time taken",
+  };
+  // 词组片段（用于句中替换）
+  const PART = [
+    ["前道工序已完成并验收", "preceding work completed and accepted"], ["开工前质控点已完成", "pre-start QC points completed"],
+    ["（关键线路）", " (critical path)"], ["相机不可用：", "Camera unavailable: "], ["无法使用麦克风：", "Microphone unavailable: "],
+    ["照片上传失败：", "Photo upload failed: "], ["本机存储不足，", "Not enough storage on this device, "], ["重新识别没有开始：", "Recognition did not restart: "], ["关键线路", "critical path"], ["中国港湾（属地员工）", "CHEC (Local Staff)"],
+  ];
+  const part = (s) => PART.reduce((t, [a, b]) => t.split(a).join(b), s);
+  const RULES = [
+    [/^已超期 (\d+) 项$/, "$1 overdue"], [/^(\d+) 项$/, "$1 items"], [/^今日到期 (\d+)$/, "Due today $1"], [/^紧急待办 (\d+)$/, "Urgent $1"],
+    [/^已超期 (\d{4}-\d\d-\d\d)$/, "Overdue $1"], [/^期限 (\d{4}-\d\d-\d\d)$/, "Due $1"], [/^查看全部 (\d+) 项$/, "View all $1"],
+    [/^另有 (\d+) 项作业开工条件未齐$/, "$1 more activities not ready to start"],
+    [/^应开未开 (\d+) 天；缺 (\d+) 项：(.+)；另 (\d+) 项待现场确认$/, (m, a, b, c, d) => `Should have started ${a} days ago; ${b} missing: ${part(c)}; ${d} to confirm on site`],
+    [/^今日开工；缺 (\d+) 项：(.+)；另 (\d+) 项待现场确认$/, (m, b, c, d) => `Starts today; ${b} missing: ${part(c)}; ${d} to confirm on site`],
+    [/^(\d{4}-\d\d-\d\d) ~ (\d{4}-\d\d-\d\d) · 每周确认一次，提交后更新进度计划$/, "$1 ~ $2 · Confirm once a week; progress plan updates after you submit"],
+    [/^本周（(.+)）$/, "This week ($1)"], [/^上周（(.+)）$/, "Last week ($1)"], [/^周确认 (.+)$/, "Weekly confirmation $1"], [/^照片 (\d+)$/, "Photos $1"],
+    [/^提交了施工日志（(.+)）$/, "Submitted daily log ($1)"], [/^· (\d+)天前$/, "· $1 days ago"], [/^(\d+)天前$/, "$1 days ago"],
+    [/^· (\d+)小时前$/, "· $1 h ago"], [/^(\d+)小时前$/, "$1 h ago"], [/^· (\d+)分钟前$/, "· $1 min ago"], [/^(\d+)分钟前$/, "$1 min ago"],
+    [/^正在上传 (\d+) 张$/, "Uploading $1 photo(s)"], [/^(\d+) 条随手记$/, "$1 note(s)"],
+    [/^周([一二三四五六日])（(.+)）$/, (m, d, x) => `${({一: "Mon", 二: "Tue", 三: "Wed", 四: "Thu", 五: "Fri", 六: "Sat", 日: "Sun"})[d]} (${x})`], [/^共 (\d+) 项$/, "$1 in total"], [/^共 (\d+) 条$/, "$1 in total"],
+    [/^(.+) · 中国港湾（属地员工） · (.*)$/, (m, a, b) => `${a} · CHEC (Local Staff) · ${b}`],
+    [/^(.*) 等 (\d+) 项$/, "$1 … and $2 more"],
+  ];
+  const HAN = /[一-鿿]/;
+  function tr(raw) {
+    if (raw.includes("\n")) {  // 多行文字（如“提交了施工日志（日期）”加正文）逐行换界面用语，正文保持原文
+      const ls = raw.split("\n"), out = ls.map((l) => trLine(l));
+      return out.some((x) => x !== null) ? ls.map((l, i) => (out[i] === null ? l : out[i])).join("\n") : null;
+    }
+    return trLine(raw);
+  }
+  function trLine(raw) {
+    const t = raw.trim();
+    if (!t || !HAN.test(t)) return null;
+    let out = EN[t];
+    if (out === undefined) {
+      for (const [re, rep] of RULES) { if (re.test(t)) { out = t.replace(re, rep); break; } }
+    }
+    if (out === undefined) { const p = part(t); if (p !== t) out = p; }
+    return out === undefined ? null : raw.replace(t, out);
+  }
+  const ATTRS = ["placeholder", "title", "aria-label"];
+  const on = () => typeof store !== "undefined" && !!(store.me && store.me.user && store.me.user.lang === "en");
+  function walk(root) {
+    if (root.nodeType === 3) { const v = tr(root.nodeValue); if (v !== null && v !== root.nodeValue) root.nodeValue = v; return; }
+    if (root.nodeType !== 1 || root.closest && root.closest("[data-no-i18n]")) return;
+    for (const a of ATTRS) { const v = root.getAttribute && root.getAttribute(a); if (v) { const t = tr(v); if (t !== null && t !== v) root.setAttribute(a, t); } }
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    let n;
+    while ((n = w.nextNode())) {
+      if (n.nodeType === 3) { const v = tr(n.nodeValue); if (v !== null && v !== n.nodeValue) n.nodeValue = v; }
+      else for (const a of ATTRS) { const v = n.getAttribute(a); if (v) { const t = tr(v); if (t !== null && t !== v) n.setAttribute(a, t); } }
+    }
+  }
+  let active = false, mo = null;
+  function sync() {
+    const want = on();
+    if (want === active) return;
+    active = want;
+    document.documentElement.lang = want ? "en" : "zh-CN";
+    document.body.classList.toggle("lang-en", want);
+    if (want) {
+      walk(document.body);
+      mo = new MutationObserver((ms) => { for (const m of ms) { if (m.type === "characterData") walk(m.target); else if (m.type === "attributes") walk(m.target); else m.addedNodes.forEach(walk); } });
+      mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+    } else if (mo) { mo.disconnect(); mo = null; }
+  }
+  window.zbI18n = { tr, sync };
+  document.addEventListener("DOMContentLoaded", () => { sync(); setInterval(sync, 500); });
+})();

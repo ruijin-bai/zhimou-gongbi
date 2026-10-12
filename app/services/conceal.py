@@ -730,7 +730,7 @@ def _notify_submitted(conn, user: dict, row: dict) -> None:
     sup = f"，监理：{row['supervisor_name']}" if row.get("supervisor_name") else ""
     forced = "（带缺项说明确认）" if row.get("ready_note") else ""
     _notify(conn, row, to, f"隐蔽验收待录入监理结果：{row['title']}",
-            f"{user['name']}（{R.role_name(user['role'])}）已报验 {_what(row, _tpl_for(conn, row)['name'])}{forced}{sup}。"
+            f"{user['name']}（{R.user_role_name(user)}）已报验 {_what(row, _tpl_for(conn, row)['name'])}{forced}{sup}。"
             "监理验收后请在记录里录入结果；退回须写明原因。")
 
 
@@ -739,7 +739,7 @@ def _notify_result(conn, user: dict, row: dict, result: str, note: str) -> None:
     ids = [u for u in dict.fromkeys((row.get("created_by"), row.get("submitted_by"))) if u and u != user["id"]]
     to = [r["id"] for r in all_(conn, f"SELECT id FROM users WHERE project_id=? AND active=1 AND id IN ({','.join('?' for _ in ids)})",
                                 (row["project_id"], *ids))] if ids else []
-    who = f"{user['name']}（{R.role_name(user['role'])}）"
+    who = f"{user['name']}（{R.user_role_name(user)}）"
     sup = f"监理 {row['supervisor_name']}" if row.get("supervisor_name") else "监理"
     what = _what(row, _tpl_for(conn, row)["name"])
     if result == "rejected":

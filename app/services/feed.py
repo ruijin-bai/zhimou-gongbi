@@ -248,7 +248,7 @@ def _media_view(mid: int) -> dict:
 
 def _post(conn, user, raw: dict, people: dict[int, dict], hazards: dict[int, list[dict]]) -> dict:
     a = people.get(raw["author_id"], {})
-    author = {"id": raw["author_id"], "name": a.get("name", "已离职"), "role_name": R.role_name(a.get("role", "")),
+    author = {"id": raw["author_id"], "name": a.get("name", "已离职"), "role_name": R.user_role_name(a),
               "company": a.get("company") or "", "mine": raw["author_id"] == user["id"]}
     base = {"key": raw["key"], "kind": raw["kind"], "time": raw["time"], "author": author,
             "text": "", "photos": [_media_view(m) for m in raw.get("media", [])], "tag": None, "ai": [], "link": None,

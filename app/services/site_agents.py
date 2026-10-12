@@ -210,7 +210,7 @@ def paren(text) -> str:
 def _notify_reviewers(conn, f: dict, user: dict, check: str) -> None:
     """整改待复核：通知本项目安全主管（提交人本人除外），消息带隐患跳转。直接写 notifications，不经过 role_views。"""
     note = PHOTO_CHECK_NAME.get(check)
-    body = (f"{user['name']}（{R.role_name(user['role'])}）提交了整改照片。AI 复核结论仅供参考，请看前后照片确认闭环或退回。"
+    body = (f"{user['name']}（{R.user_role_name(user)}）提交了整改照片。AI 复核结论仅供参考，请看前后照片确认闭环或退回。"
             + (f"注意：{note}。" if note else ""))
     for r in all_(conn, "SELECT id FROM users WHERE project_id=? AND role='safety_sup' AND active=1 AND id<>?", (f["project_id"], user["id"])):
         insert(conn, "notifications", {"project_id": f["project_id"], "user_id": r["id"], "alert_id": None, "title": f"整改待复核：{f['title'][:40]}",

@@ -11,7 +11,7 @@ from typing import Any, Iterable, Iterator
 from .config import settings
 from .roles import ROLES
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 _ROLE_CHECK = ",".join(f"'{r}'" for r in ROLES)
 
 SCHEMA = """
@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS users (
     email TEXT NOT NULL DEFAULT '',
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
-    company TEXT NOT NULL DEFAULT ''
+    company TEXT NOT NULL DEFAULT '',
+    local INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS p6_imports (
     id INTEGER PRIMARY KEY,
@@ -519,6 +520,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(output_records)").fetchall()}
         if cols and "baseline" not in cols:  # 表还不存在则随后由 SCHEMA 按新结构创建
             conn.execute("ALTER TABLE output_records ADD COLUMN baseline REAL")
+    if ver < 11:
+        # 属地员工（港湾现场技术员）：users 加 local 标记，岗位仍是技术员（tech），界面用英文；旧账号默认 0
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+        if cols and "local" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN local INTEGER NOT NULL DEFAULT 0")
 
 
 @contextmanager

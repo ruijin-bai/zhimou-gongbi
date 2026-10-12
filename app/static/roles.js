@@ -189,6 +189,10 @@ const SysHome = {
 const CAP_NAME = { progress_ops: "P6与进度判定/赶工", site_safety: "安全隐患闭环/忽略", site_quality: "质量与数据事项闭环", output_ops: "产值映射与导入", log_review: "分包日志审核",
   report_gen: "生成/编辑周月报", report_publish: "审核发布报表", metrics_ops: "应用成效与AI调用", dispatch: "派单/改派", nudge: "催办" };
 
+// 属地员工：港湾现场技术员。不是独立角色码，保存为技术员（tech）+ local 标记，见 app/roles.py 的 is_local
+const LOCAL_ROLE = { key: "local", name: "属地员工", org: "harbour", device: "手机",
+  duty: "港湾现场技术员（英文界面）：现场随手记录、巡查与问题上报，每周确认一次；处理派给自己的整改与质控" };
+
 const UsersPage = {
   template: `<div v-if="info" class="ra-users"><page-head page="users"><template #meta>启用 {{ users.filter((u) => u.active).length }} / 共 {{ users.length }} 个账号<help-tip>账号取自账号表。分包单位设技术员、安全员；港湾设工程主管、安全主管、项目经理。</help-tip></template><template #actions>
     <button class="btn primary" @click="edit({role: 'tech', active: true, wbs_scope: '', email: '', company: ''})">新增账号</button></template></page-head>
@@ -203,7 +207,7 @@ const UsersPage = {
     <zb-paged :items="shown" :size="15" :m-size="6" :fit="200" tag="table" cls="t ra-rt" unit="个">
       <template #head><thead><tr><th>账号</th><th>姓名</th><th>角色</th><th>所属单位</th><th>负责范围</th><th>最近登录</th><th>状态</th><th></th></tr></thead></template>
       <template #default="{ item: u }"><tr :class="{'ra-off': !u.active}"><td class="ra-rt-h"><b class="ra-dm">{{ u.name }} </b><span class="ra-un">{{ u.username }}</span></td><td class="ra-dk">{{ u.name }}</td><td data-l="角色"><span :class="['chip', 'r-chip-' + u.role]">{{ u.role_name }}</span></td>
-        <td class="small" data-l="单位">{{ u.org === 'sub' ? (u.company || '未标注') : u.org === 'harbour' ? '港湾' : '系统' }}</td><td class="small" data-l="范围">{{ u.wbs_scope || (u.org === 'sub' ? '全部' : '—') }}</td>
+        <td class="small" data-l="单位">{{ u.local ? '港湾（属地员工）' : u.org === 'sub' ? (u.company || '未标注') : u.org === 'harbour' ? '港湾' : '系统' }}</td><td class="small" data-l="范围">{{ u.wbs_scope || (u.org === 'sub' ? '全部' : '—') }}</td>
         <td class="tiny muted" data-l="最近登录">{{ u.last_login ? fmtDT(u.last_login) : '从未登录' }}</td><td data-l="状态"><i :class="['sy-dot', u.active ? 'ok' : '']"></i>{{ u.active ? '启用' : '停用' }}</td><td class="ra-rt-a"><button class="btn sm" @click="edit(u)">编辑</button></td></tr></template>
       <template #empty><div class="zb-empty">这个岗位还没有账号。</div></template></zb-paged></div></section>
   <section class="zb-card ra-mx"><div class="zb-ch"><ic n="shield"></ic><h2>权限矩阵</h2><span class="grow"></span><span class="zb-src">系统固定定义</span><button class="zb-link" @click="mx = true">查看<ic n="chevron"></ic></button></div></section>
@@ -218,7 +222,7 @@ const UsersPage = {
     <div class="field"><label class="f">角色</label><select class="in" v-model="form.role">
       <optgroup v-for="g in roleGroups" :key="g.org" :label="g.label"><option v-for="r in g.roles" :key="r.key" :value="r.key">{{ r.name }}</option></optgroup></select>
       <div class="tiny muted mt">{{ roleDuty }}</div></div>
-    <div class="field" v-if="isSub"><label class="f">所属分包单位</label><input class="in" list="company-list" v-model.trim="form.company" placeholder="例如：XX劳务公司"><datalist id="company-list"><option v-for="c in companies" :key="c" :value="c"></option></datalist></div>
+    <div class="field" v-if="isSub"><label class="f">{{ form.role === 'local' ? '所属单位' : '所属分包单位' }}</label><input class="in" list="company-list" v-model.trim="form.company" placeholder="例如：XX劳务公司"><datalist id="company-list"><option v-for="c in companies" :key="c" :value="c"></option></datalist></div>
     <div class="field" v-if="isSub"><label class="f">负责范围（留空为全部）</label><input class="in" v-model="form.wbs_scope" placeholder="WBS 名称或作业代码前缀，逗号分隔"></div>
     <div class="field"><label class="f">邮箱（接收预警）</label><input class="in" v-model.trim="form.email"></div>
     <div class="field"><label class="f">{{ form.id ? '重置密码（留空不改）' : '初始密码（至少6位）' }}</label><input class="in" type="password" v-model="form.password"></div>
@@ -226,24 +230,26 @@ const UsersPage = {
     <div class="row mt2"><div class="grow"></div><button class="btn" @click="form = null">取消</button><button class="btn primary" @click="saveUser">保存</button></div></div></div></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
   data: () => ({ info: null, users: [], form: null, role: "", err: null, CAP_NAME, mx: false }),
   computed: {
-    shown() { return this.users.filter((u) => !this.role || u.role === this.role); },
-    curRole() { return this.role ? this.info.roles.find((r) => r.key === this.role) : null; },
-    roleGroups() { return ["sub", "harbour", "system"].map((org) => ({ org, label: this.info.orgs[org], roles: this.info.roles.filter((r) => r.org === org && r.key !== "leader") })); },
+    shown() { return this.users.filter((u) => !this.role || (this.role === "local" ? u.local : u.role === this.role && !(this.role === "tech" && u.local))); },
+    curRole() { return this.role === "local" ? LOCAL_ROLE : this.role ? this.info.roles.find((r) => r.key === this.role) : null; },
+    roleGroups() { return ["sub", "harbour", "system"].map((org) => ({ org, label: this.info.orgs[org], roles: (org === "harbour" ? [LOCAL_ROLE] : []).concat(this.info.roles.filter((r) => r.org === org && r.key !== "leader")) })); },
     // 筛选按钮列全部岗位（含公司领导），账号数都取自账号表；新增/编辑的岗位下拉沿用 roleGroups
-    chipGroups() { return ["sub", "harbour", "system"].map((org) => ({ org, label: this.info.orgs[org], roles: this.info.roles.filter((r) => r.org === org && (r.key !== "leader" || this.count(r.key))) })).filter((g) => g.roles.length); },
-    roleDuty() { const r = this.info.roles.find((x) => x.key === this.form.role); return r ? r.duty : ""; },
-    isSub() { const r = this.info.roles.find((x) => x.key === this.form.role); return !!r && r.org === "sub"; },
+    chipGroups() { return ["sub", "harbour", "system"].map((org) => ({ org, label: this.info.orgs[org], roles: (org === "harbour" && this.count("local") ? [LOCAL_ROLE] : []).concat(this.info.roles.filter((r) => r.org === org && (r.key !== "leader" || this.count(r.key)))) })).filter((g) => g.roles.length); },
+    roleDuty() { if (this.form.role === "local") return LOCAL_ROLE.duty; const r = this.info.roles.find((x) => x.key === this.form.role); return r ? r.duty : ""; },
+    isSub() { const r = this.info.roles.find((x) => x.key === this.form.role); return this.form.role === "local" || (!!r && r.org === "sub"); },
     companies() { return [...new Set(this.users.filter((u) => u.company).map((u) => u.company))]; },
     matrixRoles() { return this.info.roles.filter((r) => r.key !== "leader"); },
   },
   mounted() { this.load(); },
   methods: {
     fmtDT,
-    count(k) { return this.users.filter((u) => u.role === k && u.active).length; },
+    count(k) { return this.users.filter((u) => u.active && (k === "local" ? u.local : u.role === k && !(k === "tech" && u.local))).length; },
     async load() { this.err = null; try { [this.info, this.users] = await Promise.all([GET("/api/roles"), GET("/api/users")]); } catch (e) { this.err = e; } },
-    edit(u) { this.form = { ...u, password: "" }; },
+    edit(u) { this.form = { ...u, role: u.local ? "local" : u.role, password: "" }; },
     async saveUser() {
-      try { if (this.form.id) await PUT("/api/users/" + this.form.id, this.form); else await POST("/api/users", this.form); this.form = null; toast("已保存"); this.load(); }
+      // 属地员工按技术员岗位保存，带 local 标记（界面英文、单位默认“中国港湾（属地员工）”）
+      const body = this.form.role === "local" ? { ...this.form, role: "tech", local: true } : { ...this.form, local: false };
+      try { if (this.form.id) await PUT("/api/users/" + this.form.id, body); else await POST("/api/users", body); this.form = null; toast("已保存"); this.load(); }
       catch (e) { toast(e.message, true); }
     },
   },

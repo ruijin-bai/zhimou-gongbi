@@ -62,7 +62,7 @@ def visible_peer(conn, user: dict, uid: int | None, dm: bool = False) -> dict | 
 
 
 def _person(u: dict) -> dict:
-    return {"id": u["id"], "name": u["name"], "role_name": R.role_name(u["role"]), "company": u.get("company") or ""}
+    return {"id": u["id"], "name": u["name"], "role_name": R.user_role_name(u), "company": u.get("company") or ""}
 
 
 def people(conn, user: dict) -> list[dict]:

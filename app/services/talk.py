@@ -147,7 +147,7 @@ def set_pinned(conn, user: dict, gid: int, pinned: bool) -> dict:
 
 def _author(conn, uid: int) -> dict:
     u = one(conn, "SELECT id, name, role, company FROM users WHERE id=?", (uid,)) or {"id": uid, "name": "已停用", "role": "", "company": ""}
-    return {"id": u["id"], "name": u["name"], "role_name": R.role_name(u["role"]), "company": u["company"] or ""}
+    return {"id": u["id"], "name": u["name"], "role_name": R.user_role_name(u), "company": u["company"] or ""}
 
 
 def group_view(conn, user: dict, g: dict) -> dict:

@@ -99,8 +99,11 @@ function _navPages() {
 }
 
 // 某岗位能看到的全部页面（不看开关），标签按岗位取 as
+// 属地员工（技术员岗位 + local 标记，英文界面）：只给 随手记与待办、报表（日志/周确认）、现场圈、消息
+const LOCAL_PAGES = new Set(["home", "rpt", "circle", "notices"]);
+const isLocalUser = () => !!(store.me && store.me.user && store.me.user.local);
 function navRolePages(role) {
-  return _navPages().filter((p) => p.roles.includes(role) || p.roles.includes("*")).map((p) => ({ ...p, label: (p.as && p.as[role]) || p.label, line: (p.lineAs && p.lineAs[role]) || p.line }));
+  return _navPages().filter((p) => p.roles.includes(role) || p.roles.includes("*")).filter((p) => !(role === "tech" && isLocalUser()) || LOCAL_PAGES.has(p.k)).map((p) => ({ ...p, label: (p.as && p.as[role]) || p.label, line: (p.lineAs && p.lineAs[role]) || p.line }));
 }
 
 // 构建某岗位的导航：{ top: [业务线…], bottom: [业务线…] }；keep 为当前页的 k：即使它所属能力被隐藏，也留在页签里不让界面跳走
