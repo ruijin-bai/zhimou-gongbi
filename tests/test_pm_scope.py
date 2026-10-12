@@ -316,7 +316,7 @@ def test_nav_project_manager_has_output_but_no_metrics(nav):  # noqa: F811
     for role in ("eng_sup", "leader"):
         line = next(x for x in nav["roles"][role]["top"] if x["k"] == "prog")
         assert line["name"] == "进度与产值" and "output" in line["pages"]          # 导航编排 10-08：各岗位同组同名，产值是“进度”组里的一页
-    assert "agents?tab=metrics" in [p for x in nav["roles"]["eng_sup"]["top"] for p in x["pages"]]
+    assert "agents?tab=metrics" not in [p for x in nav["roles"]["eng_sup"]["top"] for p in x["pages"]]   # RJ 10-11：工程主管也不再看应用成效
 
 
 def test_cockpit_api_strips_log_filling_for_project_manager(env):

@@ -13,12 +13,12 @@ def _keys(c, **q):
     return [p["key"] for p in c.get(f"/api/feed?{qs}").json()["posts"]]
 
 
-def _setup(env):
+def _setup(env):   # 随手记写到安全用语：sa_a 是分包安全员，现场圈只看安全相关动态（RJ 10-11）
     _team(env)
     enable_social(env)
     t1, t2, sa, eng = login("tech1"), login("tech2"), login("sa_a"), login("eng")
-    n1 = t1.post("/api/notes", json={"text": "3号墩承台钢筋绑扎完成六成", "lat": 30.6, "lon": 114.3, "acc": 12, "place": "3号墩承台"}).json()
-    n2 = t2.post("/api/notes", json={"text": "乙分包路基碾压"}).json()
+    n1 = t1.post("/api/notes", json={"text": "3号墩承台钢筋绑扎完成六成，临边防护到位", "lat": 30.6, "lon": 114.3, "acc": 12, "place": "3号墩承台"}).json()
+    n2 = t2.post("/api/notes", json={"text": "乙分包路基碾压，安全帽佩戴齐全"}).json()
     return t1, t2, sa, eng, f"note:{n1['id']}", f"note:{n2['id']}"
 
 

@@ -33,10 +33,9 @@ def test_import_search_and_roles(env):
     assert hits and hits[0]["clause_no"] == "8.5"
     assert eng.get(f"/api/contract/clause/{hits[0]['id']}").json()["clause_no"] == "8.5"
     assert login("ss").post("/api/contract/docs", data={"title": "x", "text": TEXT}).status_code == 403    # 安全主管只读
-    pm = login("pm")   # 项目经理只关注进度、质量、安全：条款库只读，不导入、不删除
-    assert pm.post("/api/contract/docs", data={"title": "x", "text": TEXT}).status_code == 403
-    assert pm.delete(f"/api/contract/docs/{r.json()['id']}").status_code == 403
-    assert pm.get("/api/contract/docs").json()["can_import"] is False and pm.get("/api/contract/search?q=20.2").json()["items"]
+    pm = login("pm")   # RJ 10-11：合同页只给项目经理，项目经理也能导入
+    assert pm.post("/api/contract/docs", data={"title": "x", "text": TEXT}).status_code == 200
+    assert pm.get("/api/contract/docs").json()["can_import"] is True and pm.get("/api/contract/search?q=20.2").json()["items"]
     assert login("ss").get("/api/contract/docs").status_code == 200
     assert login("tech1").get("/api/contract/docs").status_code == 403
 

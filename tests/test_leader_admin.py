@@ -16,7 +16,8 @@ from app.main import app
 STATIC = Path(__file__).resolve().parent.parent / "app" / "static"
 
 # 领导可调用的写方法：只涉及本人会话或提问，不改业务数据
-LEADER_OK = {"/api/notifications/read", "/api/ask", "/api/ai/intent", "/api/me/project", "/api/circle/review"}
+LEADER_OK = {"/api/notifications/read", "/api/ask", "/api/ai/intent", "/api/me/project", "/api/circle/review",
+             "/api/my-agents", "/api/my-agents/{cid}", "/api/chat", "/api/my-asks/{hid}"}   # RJ 10-11：自定义智能体是个人快捷方式，不改项目数据
 
 
 def _body(schema: dict, spec: dict, depth: int = 0):

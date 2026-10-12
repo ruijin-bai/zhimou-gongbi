@@ -24,7 +24,7 @@ def test_feed_notes_today_view(env):
 
 def test_front_cards_carry_filters():
     eh = (STATIC / "x_enghome.js").read_text(encoding="utf8")
-    assert 'route: "circle?view=notes_today"' in eh and 'route: "quality?only=open"' in eh
+    assert 'route: "circle?view=notes_today"' in eh and '质量未闭环' not in eh   # RJ 10-11：工程主管首页去掉质量未闭环指标卡（质量卡里仍有未闭环数与台账入口）
     assert 'open: { name: "未闭环（不含质控提醒）"' in (STATIC / "mgr.js").read_text(encoding="utf8")
     ck = (STATIC / "cockpit.js").read_text(encoding="utf8")
     assert 'fn: () => this.reveal("q")' in ck and 'fn: () => this.reveal("s")' in ck
@@ -33,5 +33,6 @@ def test_front_cards_carry_filters():
 def test_circle_agent_review_is_click_triggered():
     """RJ 10-11：现场圈打开时不再自动生成 Agent 点评，人点“AI 点评”才调用 /api/circle/review。"""
     c = (STATIC / "circle.js").read_text(encoding="utf8")
-    assert "afterLoad() { this.markNotices(); }" in c and '@click="runReview"' in c
+    after = c[c.index("    afterLoad() {"):].splitlines()[0]          # RJ 10-11：宽屏加载后在后台取更早动态（fillAll），仍不自动点评
+    assert "markNotices()" in after and "runReview" not in after and '@click="runReview"' in c
     assert c.count("this.review(0") == 1 and "const n = await this.review(0, true)" in c

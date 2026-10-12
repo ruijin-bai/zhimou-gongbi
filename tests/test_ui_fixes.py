@@ -464,7 +464,7 @@ def test_audit_list_sorted_by_time_with_readable_names(env):
 def test_frontline_menu_is_mine_and_topbar_has_no_logout():
     """U-09：一线岗位菜单里只有修改密码与退出登录，叫“我的”；顶栏不再常驻“退出”。S-8：侧栏副标题与标题相同不显示。"""
     main = read("main.js")
-    top = main[main.index('<div class="topbar">'):main.index('<div class="askrow"')]
+    top = main[main.index("<div :class=\"['topbar'"):main.index('<div class="askrow"')]   # RJ 10-11：手机顶栏按岗位加横幅底纹，改为动态 class
     assert "logout" not in top and ">退出<" not in top
     assert '<small v-if="l.sub !== l.name">' in main
     out = run_js(r"""
@@ -503,7 +503,8 @@ def test_finding_board_ai_buttons_busy_and_candidate_hint():
     mgr = read("mgr.js")
     tpl = mgr[mgr.index("const FindingBoard"):mgr.index("const QualityHub")]
     assert ':disabled="!!busy" @click="rescan"' in tpl and ':disabled="!!busy" @click="qc"' in tpl and "AI 识别中" in tpl
-    assert "条 AI 候选隐患待确认" in tpl and "到首页待办里确认" in tpl
+    # RJ 10-11：页头提示行已删，候选改为安全页里的“AI 候选”页签（与首页候选同一来源，可就地确认）
+    assert '["cand", "AI 候选"]' in tpl and "candidates=only" in tpl
     assert "fb-grid" in tpl and ".fb-grid { grid-template-columns: minmax(0, 1fr); }" in read("x_ui.css")
     out = run_js(r"""
       let calls = 0, toasts = [];

@@ -411,7 +411,8 @@ def test_alerts_gap_sentence_only_for_eng_sup():
     tpl = js[js.index("const Alerts = {"):js.index("const AlertDetail")]
     m = re.search(r'<template v-if="seesGaps">[^<]*没报，不是落后[^<]*</template>', tpl)
     assert m, "数据缺口说明须包在 seesGaps 里"
-    assert ":text=\"statsDef + " in tpl and "stats.definition" not in tpl.split("computed:")[0]      # 命中率口径收进小问号（RJ 10-09）
+    # RJ 10-11：预警页去掉“人员反馈”指标卡；口径仍不常驻页面正文
+    assert "人员反馈<help-tip" not in tpl and "stats.definition" not in tpl.split("computed:")[0]
     out = run_js(r"""
       const def = '人工反馈口径：确认属实/(确认属实+误报)，未反馈与系统关闭的不计入；数据缺口不计入预警准确率';
       store.me = { user: { role: 'manager', name: 'x' }, project: { features: {} } };

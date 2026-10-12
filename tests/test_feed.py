@@ -20,7 +20,9 @@ def test_feed_collects_posts_and_social(env):
     kinds = [p["kind"] for p in mine["posts"]]
     assert "snap" in kinds and "note" in kinds and mine["scope"] == "全项目"
     both = {f"note:{n1['id']}", f"note:{n2['id']}"}
-    assert both <= set(_post_keys(t1)) and both <= set(_post_keys(t2)) and both <= set(_post_keys(sa)) and both <= set(_post_keys(sb))
+    assert both <= set(_post_keys(t1)) and both <= set(_post_keys(t2))
+    # RJ 10-11：分包安全员的现场圈只看安全相关动态——普通随手记不列，随手拍隐患照列
+    assert not both & set(_post_keys(sa)) and not both & set(_post_keys(sb)) and any(k.startswith("snap:") for k in _post_keys(sa))
     assert {f"note:{n1['id']}", f"note:{n2['id']}"} <= set(_post_keys(eng))
     snap = next(p for p in mine["posts"] if p["kind"] == "snap")
     assert snap["ai"] and snap["ai"][0]["title"] and "隐患" in snap["text"]

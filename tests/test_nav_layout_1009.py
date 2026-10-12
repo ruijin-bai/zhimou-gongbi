@@ -85,7 +85,7 @@ def test_plan_defaults_to_gantt_with_fullscreen_and_table_is_optional():
 def test_progress_metrics_have_hover_explanations():
     mgr, views, plan = read("mgr.js"), read("views.js"), read("x_plan.js")
     fc = mgr[mgr.index("const Forecast = {"):mgr.index("const ProgressHub")]
-    for k in ("五五开", "比 P50 稳妥", "按期概率", "偏差＝", "预测余量＝", "CPM", "工期系数"):
+    for k in ("五五开", "比 P50 稳妥", "按期概率", "偏差＝", "预测余量＝", "CPM"):   # 工期系数卡已按 RJ 10-11 移出预测页
         assert re.search(r'<help-tip text="[^"]*' + re.escape(k), fc), k
     card = views[views.index("const AlertCard = {"):views.index("const Alerts = {")]
     for k in ("计划应完成", "总浮时：", "推进速度"):
@@ -110,7 +110,8 @@ def test_filters_put_all_first():
 
 def test_circle_feed_is_one_full_width_board_in_moments_layout():
     tpl = read("circle.js")
-    assert '<div class="card cf-board" v-if="posts.length" v-fit="300">' in tpl   # 动态流整板一个卡片，面板内连续滚动（朋友圈式，不分页）
+    # 动态流整板一个卡片，面板内连续滚动（朋友圈式，不分页）；RJ 10-11 起宽屏两侧加时间轴与悬停预览，动态流本身仍是这一个面板
+    assert """<div :class="['cf-wrap', {wide}]" v-if="posts.length">""" in tpl and '<div class="card cf-board" v-fit="300" ref="board"' in tpl
     assert "<article :class=\"['post', 'k-' + p.kind" in tpl and "['card', 'post'" not in tpl   # 动态不再一条一张卡片
     css = read("x_skin.css")
     assert ".circle .cf-board > article.post > :not(.post-hd) { margin-left: 50px; }" in css

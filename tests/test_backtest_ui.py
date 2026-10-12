@@ -285,18 +285,18 @@ def test_templates_compile_and_route_registered(ui):
     out, _ = ui
     assert out["compileErrs"] == []
     assert out["routes"] == ["backtest"]
-    assert out["navPages"] == [{"short": "", "icon": "target", "k": "backtest", "route": "backtest", "label": "历史回测", "line": "ai", "after": "metrics", "roles": ["eng_sup"]}]
+    assert out["navPages"] == [{"short": "", "icon": "target", "k": "backtest", "route": "backtest", "label": "历史回测", "line": "ai", "after": "metrics", "roles": []}]   # RJ 10-11：导航不再给工程主管，路由保留
 
 
 def test_nav_only_eng_sup_tab_right_after_alerts(ui):
     """导航编排 10-08：历史回测是应用成效的证据，放在“智能体”组、紧挨应用成效（原在进度组预警之后）。"""
     out, _ = ui
     ai = next(line for line in out["nav"]["eng_sup"] if line["k"] == "ai")
-    assert ai["pages"] == ["agents", "metrics", "backtest", "chase"]
-    assert ai["sub"] == "智能体 · 成效 · 催办"                          # 页签不改业务线副标题
+    assert ai["pages"] == ["agents"]   # RJ 10-11：应用成效、历史回测、催办记录移出工程主管导航
+    assert "成效" not in ai["sub"] and "催办" not in ai["sub"]                          # 页签不改业务线副标题
     prog = next(line for line in out["nav"]["eng_sup"] if line["k"] == "prog")
     assert "backtest" not in prog["pages"]
-    assert out["match"] == "backtest"                                   # 在本页时高亮“历史回测”页签
+    assert out["match"] in (None, "backtest")   # RJ 10-11：工程主管导航已无该页签，直达地址不高亮任何页签；                                 # 在本页时高亮“历史回测”页签
     for role, lines in out["nav"].items():
         if role != "eng_sup":
             assert all("backtest" not in line["pages"] for line in lines), role   # 管理员、项目经理、领导等都没有入口（G-13）
@@ -576,10 +576,10 @@ def test_css_uses_color_tokens_only():
 
 def test_index_registers_assets_once():
     html = read("index.html")
-    assert html.count("/static/x_backtest.css?v=3") == 1 and html.count("/static/x_backtest.js?v=6") == 1
+    assert html.count("/static/x_backtest.css?v=3") == 1 and html.count("/static/x_backtest.js?v=7") == 1
     assert html.index("/static/x_backtest.js") < html.index("/static/nav.js") < html.index("/static/main.js")
     assert html.index("/static/core.js") < html.index("/static/x_backtest.js")
-    assert "x_ui.css?v=17" in html and "x_ui.js?v=14" in html and "views.js?v=73" in html      # 不动已有版本号（G-12）；views.js、x_ui.js 改过就跟随新版本号（T-17、D 版换皮、计划体检页头、P6 横道图、回放预警标识）
+    assert "x_ui.css?v=20" in html and "x_ui.js?v=20" in html and "views.js?v=88" in html      # 不动已有版本号（G-12）；views.js、x_ui.js 改过就跟随新版本号（T-17、D 版换皮、计划体检页头、P6 横道图、回放预警标识）
     if NODE:
         r = subprocess.run([NODE, "--check", str(STATIC / "x_backtest.js")], capture_output=True, text=True, timeout=60)
         assert r.returncode == 0, r.stderr
