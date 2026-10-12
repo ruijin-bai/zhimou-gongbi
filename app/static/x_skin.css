@@ -894,3 +894,6 @@ table.t td { border-bottom: 1px solid var(--ln2); }
   .topbar.tb-hero .tb-sub { flex-basis: 100%; padding-left: 2px; font-size: 13px; line-height: 1.5; color: #dbe7ff; overflow-wrap: anywhere; }
   .grow:has(> .topbar.tb-hero) .zb-m > .zb-m-hero { display: none; }
 }
+/* 按钮不跟着卡片拉伸（RJ 10-12）：卡片被“铺满”撑高时，按钮行保持本身高度 */
+.zb-btns { align-items: center; align-content: flex-start; flex: none !important; }
+.zb-btns > .btn { flex-grow: 0; align-self: center; height: auto; }
