@@ -294,11 +294,8 @@ const SafetyBoard = {
     <template v-if="d && s">
     <eh-kpis :list="kpis"></eh-kpis>
     <eh-brief :a="d.attention" @changed="load"></eh-brief>
-    <safety-watch></safety-watch>
-
-    <div class="zb-row eh-r2 sd">
-      <eh-todo :d="board" :tip="d.boundary" @changed="load" :note="cands.length ? 'AI 候选在右侧确认' : ''"></eh-todo>
-      <div class="eh-side"><eh-cands :groups="cands" @changed="load"></eh-cands>
+    <safety-watch><template #under-days>
+<div class="eh-side"><eh-cands :groups="cands" @changed="load"></eh-cands>
       <section :class="['zb-card', 'eh-tabs', {shut: shut('side')}]"><div class="zb-ch"><div class="eh-seg" role="tablist">
           <button v-for="t in sideTabs" :key="t.k" type="button" role="tab" :aria-selected="side === t.k" :class="{on: side === t.k}" @click="pickSide(t.k)">{{ t.name }}</button></div>
           <span class="grow"></span><span class="tiny muted eh-tabs-m">{{ sideMeta }}</span><help-tip :text="sideTip"></help-tip><button type="button" class="zb-link eh-fold-t" v-if="narrow" @click="tog('side')">{{ shut('side') ? '展开' : '收起' }}</button></div>
@@ -314,25 +311,36 @@ const SafetyBoard = {
               <span class="tiny muted">30 天闭环率 {{ k.close_rate_30d === null ? '—' : pct(k.close_rate_30d) }} · 平均 {{ k.avg_close_days === null ? '—' : k.avg_close_days + ' 天' }}</span></eh-pair-bars>
             <div class="zb-empty" v-else>还没有足够的隐患记录画趋势。</div></template>
           <div class="zb-foot"><eh-extra home="sdash"></eh-extra></div></div></section></div>
+    </template></safety-watch>
+
+    <div class="zb-row eh-r2 sd">
+      <eh-todo :d="board" :tip="d.boundary" @changed="load" :note="cands.length ? 'AI 候选在上方确认' : ''"></eh-todo>
+
     </div>
     </template></div>`,
-  data: () => ({ d: null, s: null, err: null, scanning: false, side: "co" }),
+  data: () => ({ d: null, s: null, err: null, scanning: false, side: "co", allCands: null }),
   computed: {
     projName() { return store.me && store.me.project ? store.me.project.name : ""; },
     k() { return this.s.kpis; },
     ov() { const o = {}; for (const x of (this.d && this.d.overview) || []) o[x.label] = x; return o; },
     weekDone() { const w = this.ov["本周已闭环"]; return w ? w.value : "—"; },
     // 候选只在右侧“AI 候选确认”一处展示与办理；待我处理表里不再重复
+    // AI 候选（RJ 10-12 数据打通）：与安全页“AI 候选”同一接口取全部候选，按照片成组；待办接口只取了前几条，不能用来计数
     cands() {
       const out = [], by = {};
-      for (const it of this.d.items.filter((i) => i.source === "candidate")) {
+      const src = this.allCands ? this.allCands.map((f) => ({ id: "c" + f.id, title: f.title, tone: f.level === "high" ? "red" : "orange", source: "candidate",
+        thumb: f.ref_type === "media" ? f.ref_id : null, group_key: f.ref_type && f.ref_id ? f.ref_type + ":" + f.ref_id : "finding:" + f.id, default_assignee_id: f.assignee_id ?? null,
+        finding: { id: f.id, title: f.title, level: f.level, level_name: f.level_name, assignee_id: f.assignee_id, ref_type: f.ref_type, ref_id: f.ref_id,
+          body: { category: (f.body || {}).category, desc: (f.body || {}).desc, measure: (f.body || {}).measure, scene: (f.body || {}).scene } } }))
+        : this.d.items.filter((i) => i.source === "candidate");
+      for (const it of src) {
         const key = it.group_key || "f:" + it.id;
         if (!by[key]) out.push((by[key] = { key, group_key: it.group_key, thumb: it.thumb, default_assignee_id: it.default_assignee_id ?? null, items: [] }));
         by[key].items.push(it);
       }
       return out;
     },
-    board() { return { ...this.d, items: this.d.items.filter((i) => i.source !== "candidate") }; },
+    board() { return { ...this.d, items: this.d.items.filter((i) => i.source !== "candidate" && i.source !== "candidate_more") }; },
     catMax() { return Math.max(1, ...this.s.by_category.map((c) => c.n)); },
     sideTabs() { return [{ k: "co", name: "分包对比" }, { k: "cat", name: "隐患分布" }, { k: "trend", name: "近 14 天" }]; },
     sideMeta() { return this.side === "co" ? "全部分包单位" : this.side === "cat" ? "未闭环合计 " + this.k.open : "本周闭环 " + this.weekDone; },
@@ -360,8 +368,8 @@ const SafetyBoard = {
     scrollTo(id) { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); },
     async load() {
       try {
-        const [d, s] = await Promise.all([GET("/api/todo"), GET("/api/safety/overview")]);
-        this.d = d; this.s = s; this.err = null;
+        const [d, s, c] = await Promise.all([GET("/api/todo"), GET("/api/safety/overview"), GET("/api/findings?agent=safety&candidates=only", { quiet: true }).catch(() => null)]);
+        this.d = d; this.s = s; this.allCands = c; this.err = null;
       } catch (x) { this.err = x; }
     },
     async rescan() {

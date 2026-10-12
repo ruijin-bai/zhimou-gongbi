@@ -378,7 +378,15 @@ const LogList = {
   created() { this.status = !isTech() ? "submitted" : ""; },
   mounted() { this.load(); },
   methods: { go, isTech, pct, logDateText, logSummaryText, logMinutesText, setStatus(s) { this.status = s; this.load(); },
-    async load() { this.err = null; try { this.rows = await GET(`/api/logs?status=${this.status}`); this.loaded = true; } catch (e) { this.err = e; } } },
+    async load() {
+      this.err = null;
+      try {
+        let rows = await GET(`/api/logs?status=${this.status}`);
+        // 首次进入时“待审核”为空就直接显示全部日志（RJ 10-12：不让一进来看到空屏）
+        if (!this.autoAll && this.status === "submitted" && !rows.length) { this.autoAll = true; const all = await GET("/api/logs?status="); if (all.length) { this.status = ""; rows = all; } }
+        this.rows = rows; this.loaded = true;
+      } catch (e) { this.err = e; }
+    } },
 };
 
 // ---------------------------------------------------------------------------- 预警
@@ -675,6 +683,8 @@ const Alerts = {
       try {
         this.items = await GET(`/api/alerts?status=${this.status}`); this.stats = await GET("/api/alerts/stats");
         this.all = this.status === "" ? this.items : await GET("/api/alerts?status=");
+        // 首次进入时“待确认”为空就停在“全部”（RJ 10-12）
+        if (!this.autoAll && this.status === "open" && !this.items.length && this.all.length && !(store.route.params || {}).status) { this.autoAll = true; this.status = ""; this.items = this.all; }
         try { this.hasPlan = (await GET("/api/p6/imports")).length > 0; } catch (_) { this.hasPlan = true; }
         this.loaded = true;
       } catch (e) { this.err = e; }

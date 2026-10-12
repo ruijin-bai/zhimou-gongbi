@@ -167,9 +167,9 @@ def src_candidates(c: Ctx) -> list[dict]:
     同一张照片的候选带同一个 group_key（media:<id>），前端有 CandidateGroup 时按照片成组一次处理（T-05 契约）。"""
     if c.role == "sub_safety":
         ids = role_views.scope_ids(c.conn, c.user) or [c.uid]
-        rows = find_svc.list_for(c.conn, c.pid, agent="safety", candidates="only", assignee_ids=ids, limit=60)
+        rows = find_svc.list_for(c.conn, c.pid, agent="safety", candidates="only", assignee_ids=ids, limit=1000)
     elif c.role == "safety_sup":
-        rows = find_svc.list_for(c.conn, c.pid, agent="safety", candidates="only", limit=60)
+        rows = find_svc.list_for(c.conn, c.pid, agent="safety", candidates="only", limit=1000)
     else:
         return []
     defaults = _default_assignees(c, [f["id"] for f in rows[:PER_SOURCE]])

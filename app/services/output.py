@@ -603,6 +603,14 @@ def kpi10(conn, project_id: int, week: str | None = None, today: date | None = N
     today = today or date.today()
     rep = report_kpis(conn, project_id, series if series is not None and not week else weekly_series(conn, project_id, 16, today), today)
     lw, cum, yr = rep["last_week"], rep["cumulative"], rep["year"]
+    # 产值页（未指定周）：刚跨周时上一周的周产值记录往往还没报送，卡片会整块空掉——退回到最近一个有完成产值的周，并标明是哪一周（RJ 10-12）
+    if not week and lw["actual"] is None:
+        recs = all_(conn, "SELECT period_start FROM output_records WHERE project_id=? AND actual IS NOT NULL AND period_start<? ORDER BY period_start DESC LIMIT 1",
+                    (project_id, lw["week"] or today.isoformat()))
+        if recs:
+            out = kpi10(conn, project_id, week=recs[0]["period_start"])
+            out["fallback"] = {"wanted": lw["week"], "note": f"{(lw['week'] or '')[5:]} 起这一周的周产值记录尚未报送，先显示最近一个已报送的周"}
+            return out
     wan = lambda v: None if v is None else round(v / 1e4, 2)  # noqa: E731
     raw = {"last_baseline": wan(lw["baseline"]), "last_planned": wan(lw["planned"]), "last_actual": wan(lw["actual"]),
            "last_diff": wan(lw["diff"]), "pct": cum["pct"], "plan_pct": cum["plan_pct"],

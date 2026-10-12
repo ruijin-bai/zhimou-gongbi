@@ -427,7 +427,7 @@
       canWrite, canRules, mock: isMock,
       tabs() {
         const ra = this.risks.items.filter((i) => i.level !== "low").length;
-        return [["pending", "待确认", this.drafts.length], ["pours", "浇筑与试块", 0], ["batches", "材料批次", 0], ["alerts", "预警", ra]];
+        return [["pending", "待确认", this.drafts.length], ["pours", "浇筑与试块", this.pours.length], ["batches", "材料批次", this.batches.length], ["alerts", "预警", ra]];
       },
       shownBatches() { return this.batches.filter((b) => !this.cat || b.category === this.cat); },
     },
@@ -448,6 +448,12 @@
           const [d, c, p, b, r] = await Promise.all([GET("/api/tickets?status=draft&limit=50"), GET("/api/tickets?status=confirmed&limit=8"), GET("/api/pours"), GET("/api/batches"), GET("/api/tickets/risks")]);
           this.drafts = d.items.slice().reverse(); this.recent = c.items; this.pours = p.items; this.poursNote = p.note; this.batches = b.items; this.batchNote = b.note; this.risks = r;
           this.now = nowMs();
+          // 首次进入（地址里没指定页签）：默认页签没有内容时，自动停在第一个有内容的页签，不让人一进来看到空屏（RJ 10-12）
+          if (!this.autoTab && !store.route.params.tab) {
+            this.autoTab = true;
+            const has = { pending: this.drafts.length, pours: this.pours.length, batches: this.batches.length, alerts: (this.risks.items || []).length };
+            if (!has[this.tab]) { const k = ["pending", "pours", "batches", "alerts"].find((x) => has[x]); if (k) this.tab = k; }
+          }
           if (!this.drafts.some((t) => xtRecognizing(t) && !xtStuck(t, this.now))) this.polls = 0;
         } catch (e) { this.err = errMsg(e); } finally { this.loading = false; }
         this.schedule();

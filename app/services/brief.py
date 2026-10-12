@@ -455,8 +455,11 @@ def cockpit(conn, project_id: int, day: str | None = None) -> dict:
     ov = output.overview(conn, project_id)
     trend = all_(conn, """SELECT note_date log_date, COUNT(*) n FROM notes WHERE project_id=? AND note_date>? AND note_date<=?
                           GROUP BY note_date ORDER BY note_date""", (project_id, (d - timedelta(days=14)).isoformat(), d.isoformat()))
-    safety_trend = all_(conn, """SELECT substr(created_at,1,10) day, COUNT(*) n, SUM(status='resolved') resolved FROM findings WHERE project_id=? AND agent='safety'
-                                 AND confirmed_at IS NOT NULL AND substr(created_at,1,10)>? GROUP BY day ORDER BY day""", (project_id, (d - timedelta(days=14)).isoformat()))
+    # 安全变化（RJ 10-12）：近 28 天按发现日——已确认隐患数、其中现已闭环数、仍待确认的 AI 候选数（候选单列，不计入台账）
+    safety_trend = all_(conn, """SELECT substr(created_at,1,10) day, SUM(confirmed_at IS NOT NULL) n, SUM(confirmed_at IS NOT NULL AND status='resolved') resolved,
+                                 SUM(confirmed_at IS NULL AND status='open') cand FROM findings WHERE project_id=? AND agent='safety'
+                                 AND substr(created_at,1,10)>? GROUP BY day ORDER BY day""", (project_id, (d - timedelta(days=28)).isoformat()))
     return {"kpis": k, "brief": latest(conn, project_id, d.isoformat()), "milestones": (fc or {}).get("milestones", [])[:8],
             "output_series": ov["series"], "currency": ov["currency"], "log_trend": trend, "safety_trend": safety_trend,
+            "safety_cand": one(conn, "SELECT COUNT(*) n FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NULL AND status='open'", (project_id,))["n"],
             "project": one(conn, "SELECT name, config_json FROM projects WHERE id=?", (project_id,))}

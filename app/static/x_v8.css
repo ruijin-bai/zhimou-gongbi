@@ -609,3 +609,4 @@ html.zb-dw-on, html.zb-dw-on body { overflow: hidden; }
 .side .logo .logo-tx > small:not(.logo-org) { margin-top: 8px; }   /* 副标题与标题之间多留一点白 */
 .side-culture { text-indent: .32em; } .side-culture .side-org { text-indent: .14em; }   /* 抵消字距带来的右偏 */
 .pm-det { color: var(--brand-2, #2f6fe0) !important; font-weight: 500; }   /* 待我处理“详情”蓝色字（RJ 10-11） */
+.pm-sc { fill: #f5b25c; } .zb-legend i.sc { background: #f5b25c; }

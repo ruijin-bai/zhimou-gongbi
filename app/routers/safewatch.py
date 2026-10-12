@@ -31,7 +31,7 @@ ZH = {"Sokoto": "索科托", "Zamfara": "赞法拉", "Katsina": "卡齐纳", "Ka
 _LOW = {"Sokoto", "Kebbi", "Katsina", "Jigawa", "Kwara", "Oyo", "Gombe", "FCT"}
 _RED = {"Zamfara", "Niger", "Kaduna", "Yobe", "Borno", "Adamawa", "Osun", "Ogun"}
 SCHEME = 3
-DEFAULT_MAP = {"source": "项目安保风险清单（RJ 提供）", "as_of": "2026-10-12", "scheme": SCHEME,
+DEFAULT_MAP = {"source": "项目安保风险清单（RJ 提供，2026 年 10 月）", "as_of": "", "scheme": SCHEME,
                "states": {k: (1 if k in _LOW else 3 if k in _RED else 2) for k in TILES}}
 LEVELS = {1: "低风险地区（公司定义）", 2: "高风险地区（橙色风险）", 3: "极高风险地区（红色风险）"}
 

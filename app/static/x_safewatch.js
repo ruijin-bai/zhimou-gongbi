@@ -7,12 +7,12 @@ const SW_OFF = { FCT: [0, 4], Lagos: [-6, 6], Anambra: [-4, 0], Imo: [-2, 2], Ab
 let SW_GEO = null;
 const SafetyWatch = {
   template: `<div class="zb-row sw-row" v-if="d">
-    <section class="zb-card sw-days"><div class="zb-ch"><ic n="shield"></ic><h2>安全无事故</h2><span class="grow"></span>
+    <div class="sw-col">    <section class="zb-card sw-days"><div class="zb-ch"><ic n="shield"></ic><h2>安全无事故</h2><span class="grow"></span>
         <button class="zb-link" v-if="d.can_edit" @click="acc = { last: d.no_accident.last || '', note: d.no_accident.note }"><ic n="edit"></ic>设置</button></div>
       <div class="sw-days-b" v-if="d.no_accident.days !== null"><b>{{ d.no_accident.days }}</b><span>天</span></div>
       <div class="sw-days-b none" v-else><span>未设置最近一次事故日期</span></div>
       <div class="sw-days-f">{{ d.no_accident.last ? '自 ' + d.no_accident.last + ' 起连续安全生产' : (d.can_edit ? '点右上角“设置”录入最近一次事故日期' : '由安全主管录入') }}
-        <template v-if="d.no_accident.note"> · {{ d.no_accident.note }}</template></div></section>
+        <template v-if="d.no_accident.note"> · {{ d.no_accident.note }}</template></div></section><slot name="under-days"></slot></div>
 
     <section class="zb-card sw-map"><div class="zb-ch"><ic n="map-pin"></ic><h2>尼日利亚公共安全风险地图</h2><span class="grow"></span>
         <button class="zb-link" v-if="d.can_edit" @click="mapEdit = !mapEdit">{{ mapEdit ? '完成' : '调整等级' }}</button></div>

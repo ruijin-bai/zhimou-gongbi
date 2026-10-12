@@ -33,7 +33,7 @@ const FindingBoard = {
     <template #acts="{ g }"><div class="ad-acts" v-if="can('nudge') && g.nudge.length"><button class="btn sm" :disabled="!!nbusy" @click="nudgeAll(g)">{{ nbusy === g.k ? '催办中…' : '催办这 ' + g.nudge.length + ' 项的责任人' }}</button>
       <help-tip text="逐条发催办，和在单条事项上点“催办”一样"></help-tip></div></template></list-digest></zb-drawer>
   <div class="rs-only-m" v-if="loaded && !split && onlyName"><button type="button" class="zb-chip rs-only" @click="clearOnly">只看{{ onlyName }} ×</button></div>
-  <div class="fb-split rs-split" v-if="loaded && split && items.length"><div class="zb-card rs-list"><div class="zb-ch"><ic :n="agent === 'safety' ? 'shield' : 'search'"></ic><h2>{{ listTitle }}</h2><span class="zb-n">{{ items.length }}</span><button type="button" class="zb-chip rs-only" v-if="onlyName" @click="clearOnly" title="取消筛选">只看{{ onlyName }} ×</button></div>
+  <div class="fb-split rs-split" v-if="loaded && split && items.length"><div class="zb-card rs-list"><div class="zb-ch"><ic :n="agent === 'safety' ? 'shield' : 'search'"></ic><h2>{{ listTitle }}</h2><span class="zb-n">{{ items.length }}</span><span class="tiny muted" v-if="status === 'cand'">来自 {{ photoN }} 张照片</span><button type="button" class="zb-chip rs-only" v-if="onlyName" @click="clearOnly" title="取消筛选">只看{{ onlyName }} ×</button></div>
       <zb-paged :items="items" :size="8" :fit="200" unit="项" cls="rs-list-b"><template #default="{ item: f }"><div :class="['rs-li', {on: f.id === sel}]" role="button" tabindex="0" :aria-current="f.id === sel ? 'true' : null" @click="sel = f.id" @keyup.enter="sel = f.id">
         <ev-photo size="s" :src="thumbOf(f)" :full="fullOf(f)" :label="f.ref_type === 'media' ? '' : srcName(f)"></ev-photo>
         <div class="rs-li-b"><b><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span>{{ f.title }}</b>
@@ -95,6 +95,7 @@ const FindingBoard = {
     // 页头一行：本页范围（分包岗位只看本单位，接口按单位过滤）
     scopeText() { const u = store.me && store.me.user; return isSubOrg() ? `本单位：${(u && u.company) || "—"}` : "全项目"; },
     onlyName() { return this.only ? FB_ONLY[this.only].name : ""; },
+    photoN() { return new Set(this.items.map((f) => (f.ref_type || "") + ":" + (f.ref_id || f.id))).size; },
     listTitle() { return this.status === "cand" ? "AI 候选隐患（待确认）" : (this.agent === "safety" ? "隐患" : "质量事项") + ({ "": "（全部）", active: "（待处理）", resolved: "（已闭环）", dismissed: "（已忽略）" }[this.status] || ""); },
   },
   mounted() { this.mq = window.matchMedia("(min-width: 1100px)"); this.wide = this.mq.matches; this.onMq = (e) => { this.wide = e.matches; }; this.mq.addEventListener("change", this.onMq); this.load();
@@ -115,6 +116,10 @@ const FindingBoard = {
       // 打开安全页时：台账里没有待处理隐患、但有 AI 候选，直接切到“AI 候选”，不显示空列表
       if (this.agent === "safety" && this.canCand && this.status === "active" && !items.length && !this.autoCand) {
         this.autoCand = true; try { const c = await GET(url("cand"), { quiet: true }); if (c.length && n === this.seq) { this.status = "cand"; items = c; } } catch (_) { /* 取不到就照常显示 */ }
+      }
+      // 通用（RJ 10-12）：首次进入时“待处理”为空就切到“全部”，不让人一进来看到空屏
+      if (this.status === "active" && !items.length && !this.autoAll && !this.only) {
+        this.autoAll = true; try { const all = await GET(url(""), { quiet: true }); if (all.length && n === this.seq) { this.status = ""; items = all; } } catch (_) { /* 照常显示 */ }
       }
       if (n !== this.seq) return;
       this.items = this.only ? items.filter(FB_ONLY[this.only].test) : items;
@@ -203,9 +208,18 @@ const Forecast = {
             <div class="zb-btns" v-if="can('progress_ops')"><button class="btn sm" :disabled="rbusy" @click="recover"><ic n="sparkles"></ic>{{ rbusy ? '生成中 · 已 ' + rsec + ' 秒' : '生成赶工方案' }}</button></div>
             <div class="tiny muted" v-if="can('progress_ops')">按当前预测提出措施，系统按 CPM 复算提前天数</div></template>
           <template v-else>
-            <div class="rp-rec-l"><span :class="['zb-src', {ai: recSrc.startsWith('AI')}]">{{ recSrc }}</span><zb-clamp :text="rec.diagnosis" :lines="2" title="赶工方案 · 诊断"></zb-clamp>
-              <span class="tiny muted">{{ (rec.verified.measures || []).length }} 条措施<template v-if="rec.forecast_at"> · 基于 {{ fmtDT(rec.forecast_at) }} 的预测</template></span></div>
-            <div class="zb-btns"><button class="btn sm primary" @click="showRec = true">查看赶工方案</button></div></template></div></section>
+            <div class="rp-rec-l"><span :class="['zb-src', {ai: recSrc.startsWith('AI')}]">{{ recSrc }}</span><div class="rp-rec-dg">{{ rec.diagnosis }}</div></div>
+            <!-- 赶工方案铺满卡片（RJ 10-12）：措施逐条列出，点一条展开工期系数、代价、风险与系统复算的提前天数；组合效果在最后 -->
+            <div class="rp-rec-ms"><div :class="['rp-rec-m', {open: recOpen[i]}]" v-for="(m, i) in rec.verified.measures" :key="i">
+                <button type="button" class="rp-rec-mh" @click="recOpen = { ...recOpen, [i]: !recOpen[i] }"><span class="rp-rec-no">{{ i + 1 }}</span>
+                  <span class="rp-rec-mt"><b><act-name :c="m.activity_code" :s="m.activity_short"></act-name></b> {{ m.action }}</span>
+                  <span class="chip green" v-if="maxGain(m) > 0">提前 {{ fmtN(maxGain(m)) }} 天</span><ic n="chevron" :class="['zb-car', {rot: recOpen[i]}]"></ic></button>
+                <div class="rp-rec-md" v-if="recOpen[i]">工期×{{ m.duration_factor }}<template v-if="m.cost"> · 代价：{{ m.cost }}</template><template v-if="m.risk"> · 风险：{{ m.risk }}</template>
+                  <div><span class="chip green" v-for="(g, c) in m.gain" :key="c" v-show="g > 0">{{ tName(c) }} 提前 {{ fmtN(g) }} 天</span></div></div></div>
+              <div class="rp-rec-tg" v-if="rec.verified.targets && rec.verified.targets.length"><small>组合效果（系统复算）</small>
+                <span v-for="t in rec.verified.targets" :key="t.code" class="chip blue">{{ t.short_name || t.name }} {{ t.base }} → {{ t.after }}（{{ t.gain_days > 0 ? '提前' + fmtN(t.gain_days) + '天' : '无改善' }}）</span></div></div>
+            <div class="rp-rec-f"><span class="tiny muted">{{ (rec.verified.measures || []).length }} 条措施<template v-if="rec.forecast_at"> · 基于 {{ fmtDT(rec.forecast_at) }} 的预测</template></span><span class="grow"></span>
+              <button type="button" class="zb-link" @click="recAll">{{ allOpen ? '全部收起' : '全部展开' }}</button><button type="button" class="zb-link" @click="showRec = true">全文<ic n="chevron"></ic></button></div></template></div></section>
     </div>
     </div>
     <zb-drawer v-if="curMs" :title="curMs.short_name || curMs.name" :wide="true" @close="curMs = null"><template v-for="m in [curMs]" :key="m.code"><section class="rp-ms fc-ms-d">
@@ -244,8 +258,9 @@ const Forecast = {
       <div class="tiny muted mt">{{ rain.note }}</div></zb-drawer>
   </template>
   <load-state v-else loading></load-state></div>`,
-  data: () => ({ fold: {},  f: null, rec: null, busy: false, rbusy: false, rsec: 0, loaded: false, hasPlan: false, cd: null, rain: null, showRec: false, showRain: false, showMs: false, wbs: {}, msWbs: "", curMs: null, wbsPct: {}, narrow: window.innerWidth < 861 }),
+  data: () => ({ fold: {}, recOpen: {},  f: null, rec: null, busy: false, rbusy: false, rsec: 0, loaded: false, hasPlan: false, cd: null, rain: null, showRec: false, showRain: false, showMs: false, wbs: {}, msWbs: "", curMs: null, wbsPct: {}, narrow: window.innerWidth < 861 }),
   computed: {
+    allOpen() { const n = (this.rec && this.rec.verified && this.rec.verified.measures || []).length; return n > 0 && [...Array(n).keys()].every((i) => this.recOpen[i]); },
     // 预测方法与日历口径收进“预测方法”小问号（一屏化：不常驻一行说明）
     methodNote() { const f = this.f || {}; return [f.method, f.calendar_note, f.legacy ? f.legacy.note + "，完工 " + f.legacy.project_finish : ""].filter(Boolean).join(" · "); },
     msTop() { return this.f && this.f.milestones ? this.f.milestones.slice(0, this.narrow ? 2 : 3) : []; },
@@ -285,6 +300,8 @@ const Forecast = {
     this.extras();
   },
   methods: {
+    maxGain(m) { return Math.max(0, ...Object.values(m.gain || {}).map((g) => +g || 0)); },
+    recAll() { const n = (this.rec && this.rec.verified.measures || []).length, open = !this.allOpen; this.recOpen = Object.fromEntries([...Array(n).keys()].map((i) => [i, open])); },
     // 赶工组合里按代码给的里程碑增益：显示中文简称（取自同一方案的目标里程碑）
     tName(c) { const t = ((this.rec && this.rec.verified && this.rec.verified.targets) || []).find((x) => x.code === c); return t ? t.short_name || t.name : c; },
     can, fmtN, fmtDT, probText, probClass, pkMonths: (ms) => (typeof pkMonths === "function" ? pkMonths(ms) : ms.join("、")),
@@ -577,7 +594,7 @@ const OutputPage = {
   components: { BarChart, OutputChart, Kpi10, OutputPlanForm },
   template: `<div v-if="o" class="op-page">
   <page-head page="output" title="产值"></page-head>
-  <div class="op-bar"><b>公司周报报送口径</b><span class="op-per">上周 {{ per }}</span><span class="chip blue" v-if="sim" title="仿真项目数据，只用于演示，不作成效或试点数据">仿真演示</span>
+  <div class="op-bar"><b>公司周报报送口径</b><span class="op-per">{{ o.kpi10.fallback ? "最近已报送周" : "上周" }} {{ per }}</span><span class="tiny muted op-fb" v-if="o.kpi10.fallback" :title="o.kpi10.fallback.note">（{{ o.kpi10.fallback.note }}）</span><span class="chip blue" v-if="sim" title="仿真项目数据，只用于演示，不作成效或试点数据">仿真演示</span>
     <span class="tiny muted">金额单位：{{ o.kpi10.unit }}</span><span class="grow"></span>
     <div class="zb-btns" v-if="can('output_ops')"><button class="btn ghost sm" @click="showMaps = true">数据接入</button><button class="btn ghost sm" @click="edit = true">录入计划参数</button>
       <button class="btn ai sm" :disabled="abusy" @click="analyze">{{ abusy ? '分析中' : 'AI 产值分析' }}</button></div></div>

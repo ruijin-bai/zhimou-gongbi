@@ -153,15 +153,15 @@ const PmHome = {
         <div class="pm-q-nums" v-else><div :class="{red: q.overdue}"><b>{{ q.overdue || 0 }}</b><span>其中超期</span></div><div><b>{{ q.reminders || 0 }}</b><span>待执行质控提醒</span></div></div>
         </div></section>
 
-      <section :class="['zb-card', 'pm-safe', {shut: shut('safe')}]"><div class="zb-ch" @click="tog('safe')"><ic n="chart"></ic><h2>安全变化 · 近 7 天</h2><span class="grow"></span><span class="tiny muted">新增 {{ week.n }} · 其中已闭环 {{ week.r }}</span></div>
+      <section :class="['zb-card', 'pm-safe', {shut: shut('safe')}]"><div class="zb-ch" @click="tog('safe')"><ic n="chart"></ic><h2>安全变化 · 近 4 周</h2><span class="grow"></span><span class="tiny muted">AI 候选 {{ week.c }} · 确认 {{ week.n }} · 闭环 {{ week.r }}</span></div>
         <pm-head :k="kp.safe"></pm-head>
-        <div class="zb-body"><svg class="zb-bars" viewBox="0 0 420 80" role="img" :aria-label="'近 7 天按发现日新增已确认隐患 ' + week.n + ' 项，其中现已闭环 ' + week.r + ' 项'">
+        <div class="zb-body"><svg class="zb-bars" viewBox="0 0 420 80" role="img" :aria-label="'近 4 周按发现日：AI 候选 ' + week.c + ' 项，确认 ' + week.n + ' 项，其中现已闭环 ' + week.r + ' 项'">
           <g v-for="(t, i) in ticks" :key="'t' + i"><line x1="22" x2="416" :y1="t.y" :y2="t.y" class="zb-grid"></line><text x="16" :y="t.y + 4" class="zb-ax" text-anchor="end">{{ t.v }}</text></g>
-          <g v-for="b in bars" :key="b.day">
-            <rect :x="b.x" :y="b.y1" width="14" :height="b.h1" class="zb-b1"></rect><rect :x="b.x + 16" :y="b.y2" width="14" :height="b.h2" class="zb-b2"></rect>
-            <text :x="b.x + 7" :y="b.y1 - 3" class="zb-bv" text-anchor="middle" v-if="b.n">{{ b.n }}</text><text :x="b.x + 23" :y="b.y2 - 3" class="zb-bv" text-anchor="middle" v-if="b.r">{{ b.r }}</text>
-            <text :x="b.x + 15" y="79" class="zb-ax" text-anchor="middle">{{ b.day.slice(5) }}</text></g></svg>
-        <div class="zb-foot"><span class="zb-legend"><i class="b1"></i>新增<i class="b2"></i>其中现已闭环</span><span class="tiny muted">按发现日 · 安全台账已确认隐患</span></div></div></section>
+          <g v-for="b in bars" :key="b.day"><title>{{ b.day.slice(5) }}～{{ b.end.slice(5) }}：AI 候选 {{ b.c }} · 确认 {{ b.n }} · 闭环 {{ b.r }}</title>
+            <rect :x="b.x" :y="b.y0" width="18" :height="b.h0" class="pm-sc"></rect><rect :x="b.x + 21" :y="b.y1" width="18" :height="b.h1" class="zb-b1"></rect><rect :x="b.x + 42" :y="b.y2" width="18" :height="b.h2" class="zb-b2"></rect>
+            <text :x="b.x + 9" :y="b.y0 - 3" class="zb-bv" text-anchor="middle" v-if="b.c">{{ b.c }}</text><text :x="b.x + 30" :y="b.y1 - 3" class="zb-bv" text-anchor="middle" v-if="b.n">{{ b.n }}</text><text :x="b.x + 51" :y="b.y2 - 3" class="zb-bv" text-anchor="middle" v-if="b.r">{{ b.r }}</text>
+            <text :x="b.x + 30" y="79" class="zb-ax" text-anchor="middle">{{ b.day.slice(5) }} 周</text></g></svg>
+        <div class="zb-foot"><span class="zb-legend"><i class="sc"></i>AI 候选（待确认）<i class="b1"></i>已确认<i class="b2"></i>其中现已闭环</span><span class="tiny muted">按发现日 · 候选确认后才进台账</span></div></div></section>
     </div>
 
     <div class="zb-row pm-r2">
@@ -222,7 +222,7 @@ const PmHome = {
         { k: "qual", label: "质量未闭环", icon: "shield", value: this.q.open || 0, tone: this.q.overdue ? "red" : "green", route: "quality?only=open",
           sub: "当前台账" + (this.q.overdue ? ` · 超期 ${this.q.overdue}` : "") },
         { k: "safe", label: "安全未闭环", icon: "helmet", value: this.s.open || 0, tone: this.s.overdue ? "orange" : "", route: "safety",
-          sub: `高风险 ${this.s.high || 0} · 超期 ${this.s.overdue || 0}` },
+          sub: `高风险 ${this.s.high || 0} · 超期 ${this.s.overdue || 0}` + (this.cp && this.cp.safety_cand ? ` · AI 候选待确认 ${this.cp.safety_cand}` : "") },
       ];
       const r = this.out && this.out.report;
       if (r && r.cumulative && r.cumulative.actual != null) {
@@ -284,16 +284,18 @@ const PmHome = {
     },
     shownEntries() { return this.allTodo ? this.entries : this.entries.slice(0, PM_TODO_SHOW); },
     ms() { return ((this.cp && this.cp.milestones) || []).slice(0, 2); },
-    // 近 7 天（含今天）按发现日统计已确认安全隐患：当天新增数，及其中现在已闭环的数；某天没有记录即 0（台账计数，不是缺数）
+    // 安全变化 · 近 4 周（RJ 10-12）：按周（周一起）统计——AI 候选（待确认，未进台账）、已确认新增、其中现已闭环；某周没有记录即 0
     week() {
-      const day = this.k.day || today(), by = {};
-      for (const r of (this.cp && this.cp.safety_trend) || []) by[r.day] = r;
-      const days = [];
-      for (let i = 6; i >= 0; i--) { const t = new Date(day + "T00:00:00"); t.setDate(t.getDate() - i); const ds = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; days.push({ day: ds, n: (by[ds] || {}).n || 0, r: (by[ds] || {}).resolved || 0 }); }
-      return { days, n: days.reduce((a, x) => a + x.n, 0), r: days.reduce((a, x) => a + x.r, 0), max: Math.max(1, ...days.map((x) => x.n)) };
+      const day = this.k.day || today(), d0 = new Date(day + "T00:00:00"), mon = new Date(d0); mon.setDate(d0.getDate() - ((d0.getDay() + 6) % 7));
+      const iso = (t) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+      const wk = [];
+      for (let i = 3; i >= 0; i--) { const s = new Date(mon); s.setDate(mon.getDate() - 7 * i); const e = new Date(s); e.setDate(s.getDate() + 6); wk.push({ day: iso(s), end: iso(e), c: 0, n: 0, r: 0 }); }
+      for (const r of (this.cp && this.cp.safety_trend) || []) { const w = wk.find((x) => r.day >= x.day && r.day <= x.end); if (w) { w.c += r.cand || 0; w.n += r.n || 0; w.r += r.resolved || 0; } }
+      const sum = (k) => wk.reduce((a, x) => a + x[k], 0);
+      return { days: wk, c: sum("c"), n: sum("n"), r: sum("r"), max: Math.max(1, ...wk.map((x) => Math.max(x.c, x.n))) };
     },
     ticks() { const m = this.week.max, step = m <= 4 ? 1 : Math.ceil(m / 4); const out = []; for (let v = 0; v <= m; v += step) out.push({ v, y: 66 - (v / m) * 54 }); return out; },
-    bars() { const m = this.week.max; return this.week.days.map((x, i) => { const h1 = (x.n / m) * 54, h2 = (x.r / m) * 54; return { ...x, x: 34 + i * 55, h1, h2, y1: 66 - h1, y2: 66 - h2 }; }); },
+    bars() { const m = this.week.max; return this.week.days.map((x, i) => { const h0 = (x.c / m) * 54, h1 = (x.n / m) * 54, h2 = (x.r / m) * 54; return { ...x, x: 40 + i * 96, h0, h1, h2, y0: 66 - h0, y1: 66 - h1, y2: 66 - h2 }; }); },
     docGroups() {
       const out = [];
       for (const t of this.types) {

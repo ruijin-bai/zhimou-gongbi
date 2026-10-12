@@ -45,7 +45,7 @@ const GongbiHome = {
     cur() { return this.list.find((t) => t.kind === this.kind) || null; },
     extras() {
       const role = roleOf(), out = [];
-      if (this.cat === "meet" && ["manager", "eng_sup"].includes(role) && featOn("cmd") && typeof window.MeetingsPage !== "undefined") out.push({ k: "_actions", label: "行动项核对", comp: window.MeetingsPage, first: true });
+      if (this.cat === "meet" && ["manager", "eng_sup"].includes(role) && featOn("cmd") && typeof window.MeetingsPage !== "undefined") out.push({ k: "_actions", label: "行动项核对", comp: window.MeetingsPage });   // RJ 10-12：放到例会底稿、三周滚动计划之后，进例会先看到有内容的底稿
       // 收发文登记（RJ 10-11）：项目收发文清单，函件分区第一个页签
       if (this.cat === "letter" && ["manager", "eng_sup", "safety_sup", "leader"].includes(role) && window.DocRegister) out.push({ k: "_register", label: "收发文登记", comp: window.DocRegister, first: true });
       if (this.cat === "letter" && ["eng_sup", "safety_sup"].includes(role)) out.push({ k: "_letters", label: "签收与回复", comp: LettersPage });
