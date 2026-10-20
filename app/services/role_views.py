@@ -98,7 +98,7 @@ def assign_finding(conn, finding_id: int, user: dict, assignee_id: int) -> dict:
     conn.execute("UPDATE findings SET assignee_id=?, updated_at=? WHERE id=?", (assignee_id, now_iso(), finding_id))
     audit(conn, user["id"], "finding.assign", f"finding:{finding_id}", f"-> user:{assignee_id}")
     if assignee_id != user["id"]:
-        _notify(conn, user["project_id"], assignee_id, f"新派单：{f['title'][:40]}", f"{user['name']}（{R.role_name(user['role'])}）把这项事项派给了你，期限 {f['due_date'] or '未设'}。",
+        _notify(conn, user["project_id"], assignee_id, f"新派单：{f['title'][:40]}", f"{user['name']}（{R.user_role_name(user)}）把这项事项派给了你，期限 {f['due_date'] or '未设'}。",
                 finding_link(finding_id))
     return findings.view(one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)),
                          {u["id"]: u["name"] for u in all_(conn, "SELECT id, name FROM users WHERE project_id=?", (user["project_id"],))})
@@ -117,7 +117,7 @@ def nudge_finding(conn, finding_id: int, user: dict, text: str = "") -> dict:
     if f["status"] not in ACTIVE:
         raise ValueError("该事项已处理完毕")
     _notify(conn, user["project_id"], f["assignee_id"], f"催办：{f['title'][:40]}",
-            f"{user['name']}（{R.role_name(user['role'])}）催办：{text.strip() or '请尽快处理'}。期限 {f['due_date'] or '未设'}。", finding_link(finding_id))
+            f"{user['name']}（{R.user_role_name(user)}）催办：{text.strip() or '请尽快处理'}。期限 {f['due_date'] or '未设'}。", finding_link(finding_id))
     audit(conn, user["id"], "finding.nudge", f"finding:{finding_id}", text[:100])
     return {"ok": True}
 
@@ -128,7 +128,7 @@ def nudge_user(conn, user: dict, target_id: int, text: str) -> dict:
     t = one(conn, "SELECT * FROM users WHERE id=? AND project_id=? AND active=1 AND role IN ('tech','sub_safety')", (target_id, user["project_id"]))
     if not t:
         raise ValueError("人员无效")
-    _notify(conn, user["project_id"], t["id"], "进度记录提醒", f"{user['name']}（{R.role_name(user['role'])}）提醒：{text.strip() or '请尽快补充今日现场记录/本周确认'}。",
+    _notify(conn, user["project_id"], t["id"], "进度记录提醒", f"{user['name']}（{R.user_role_name(user)}）提醒：{text.strip() or '请尽快补充今日现场记录/本周确认'}。",
             {"route": "home", "params": {}, "focus": "note"} if t["role"] == "tech" else None)  # 技术员直达首页随手记
     audit(conn, user["id"], "user.nudge", f"user:{t['id']}", text[:100])
     return {"ok": True}

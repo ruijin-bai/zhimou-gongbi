@@ -429,7 +429,7 @@ def build_card(conn, user: dict, raw: dict, text: str, today: date) -> dict:
     typ = raw["action"]
     cap = "dispatch" if typ == "assign" else "nudge"
     allowed = R.can(user["role"], cap)
-    deny = "" if allowed else f"当前角色（{R.role_name(user['role'])}）无{'派单' if typ == 'assign' else '催办'}权限"
+    deny = "" if allowed else f"当前角色（{R.user_role_name(user)}）无{'派单' if typ == 'assign' else '催办'}权限"
     evidence = [f"原话：{text}"]
     questions: list[str] = []
 
@@ -673,7 +673,7 @@ def _insert_item(conn, user, m, meeting_id, idx, text, owner, owner_name, compan
     if owner and owner["id"] != user["id"]:
         insert(conn, "notifications", {"project_id": user["project_id"], "user_id": owner["id"], "alert_id": None,
                                        "title": f"例会行动项：{text[:30]}",
-                                       "body": f"{user['name']}（{R.role_name(user['role'])}）在「{m['title']}」（{m['meeting_date']}）上把这项事交给你：{text}。期限 {due or '未设'}。",
+                                       "body": f"{user['name']}（{R.user_role_name(user)}）在「{m['title']}」（{m['meeting_date']}）上把这项事交给你：{text}。期限 {due or '未设'}。",
                                        "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(),
                                        # 关联了整改单就去整改单；否则去责任人首页，行动项在待办里可就地标记完成
                                        "link_json": dumps({"route": "finding", "params": {"id": str(fid)}} if fid else {"route": R.ROLES[owner["role"]]["home"], "params": {}})})

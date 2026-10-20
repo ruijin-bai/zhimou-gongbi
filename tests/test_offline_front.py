@@ -578,7 +578,8 @@ return { online, cached, me: store.me, offline: store.offline, day: localDay(ser
     assert out["online"] == {"offline": False, "unread": 3}
     c = out["cached"]
     assert set(c) <= {"user", "can", "home", "project", "ai", "version", "at"}, c
-    assert c["user"] == {"id": 7, "name": "张工", "role": "tech", "role_name": "技术员", "org": "sub", "company": "一分包", "wbs_scope": "3号墩"}
+    assert c["user"] == {"id": 7, "name": "张工", "role": "tech", "role_name": "技术员", "org": "sub", "company": "一分包", "wbs_scope": "3号墩",
+                         "local": False, "lang": "zh"}   # 属地员工标记与界面语言：离线打开时也要按英文显示
     assert c["project"] == {"id": 1, "name": "仿真项目", "config": {"simulation": True, "social_enabled": True}, "features": {"quick": True}}
     assert c["ai"] == {"provider": "mock", "ready": True, "asr": True} and c["can"] == ["note"] and c["home"] == "home"
     raw = json.dumps(c, ensure_ascii=False)

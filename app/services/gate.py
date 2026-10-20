@@ -792,7 +792,7 @@ def assign(conn, user: dict, code: str, key: str, owner_id: int | None, due_date
         if target and target["id"] != user["id"] and (not prev or prev["owner_id"] != target["id"]):
             insert(conn, "notifications", {"project_id": pid, "user_id": target["id"], "alert_id": None,
                                            "title": f"开工条件：{code} {act['name']}",
-                                           "body": f"{user['name']}（{R.role_name(user['role'])}）把“{d['label']}”交给你落实，期限 {due or '未设'}。",
+                                           "body": f"{user['name']}（{R.user_role_name(user)}）把“{d['label']}”交给你落实，期限 {due or '未设'}。",
                                            "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": dumps(gate_link(code))})
     return detail(conn, user, code)
 

@@ -176,7 +176,7 @@ def _notify_rectifier(conn, f: dict, user: dict, status: str, note: str) -> None
     to -= {None, user["id"]}
     if not to:
         return
-    who = f"{user['name']}（{R.role_name(user['role'])}）"
+    who = f"{user['name']}（{R.user_role_name(user)}）"
     why = note.strip()[:200] or "未写明"
     if status == "resolved":
         title, body = f"整改已闭环：{f['title'][:40]}", f"{who}已确认闭环。"
@@ -305,7 +305,7 @@ def _notify_dispatch(conn, user: dict, plans: list[dict]) -> None:
         if p["action"] == "confirm" and p["target_id"] and p["target_id"] != user["id"]:
             by.setdefault(p["target_id"], []).append(p)
     for tid, ps in by.items():
-        who = f"{user['name']}（{R.role_name(user['role'])}）"
+        who = f"{user['name']}（{R.user_role_name(user)}）"
         if len(ps) == 1:
             title, body = f"新派单：{ps[0]['title'][:40]}", f"{who}确认并派给了你，期限 {ps[0]['due']}。"
         else:

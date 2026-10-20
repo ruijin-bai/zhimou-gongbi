@@ -26,6 +26,7 @@ def main(argv: list[str] | None = None) -> int:
     p_user.add_argument("--company", default="", help="分包单位名称（技术员、安全员）")
     p_user.add_argument("--scope", default="", help="技术员负责的 WBS/作业代码前缀，逗号分隔")
     p_user.add_argument("--project-code", default=None)
+    p_user.add_argument("--local", action="store_true", help="属地员工（港湾现场技术员，岗位为技术员，界面英文）")
 
     p_serve = sub.add_parser("serve", help="启动服务")
     p_serve.add_argument("--host", default=None)
@@ -144,8 +145,9 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
             insert(conn, "users", {"username": args.username, "name": args.name, "role": args.role, "password_hash": hash_password(pw),
                                    "project_id": proj["id"], "wbs_scope": args.scope, "email": "", "active": 1, "created_at": now_iso(),
-                                   "company": args.company})
-            print(f"已创建账号 {args.username}（{args.role}）")
+                                   "company": args.company or ("中国港湾（属地员工）" if args.local and args.role == "tech" else ""),
+                                   "local": 1 if args.local and args.role == "tech" else 0})
+            print(f"已创建账号 {args.username}（{'属地员工' if args.local and args.role == 'tech' else args.role}）")
             return 0
     finally:
         conn.close()

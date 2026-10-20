@@ -188,7 +188,8 @@ def sub_user(user=Depends(current_user)) -> dict:
 
 def public_user(u: dict) -> dict:
     return {**{k: u[k] for k in ("id", "username", "name", "role", "project_id", "wbs_scope", "email", "active", "company")},
-            "role_name": roles_mod.role_name(u["role"]), "org": ROLES.get(u["role"], {}).get("org", "")}
+            "role_name": roles_mod.user_role_name(u), "org": ROLES.get(u["role"], {}).get("org", ""),
+            "local": roles_mod.is_local(u), "lang": "en" if roles_mod.is_local(u) else "zh"}
 
 
 def _log_or_404(conn, log_id: int, user: dict) -> dict:
@@ -244,13 +245,13 @@ def _dev_login_allowed(request: Request) -> bool:
 def dev_accounts(request: Request, conn=Depends(db)):
     if not _dev_login_allowed(request):
         return []
-    rows = all_(conn, "SELECT u.id, u.username, u.name, u.role, u.company, p.name AS project, p.code AS project_code FROM users u "
+    rows = all_(conn, "SELECT u.id, u.username, u.name, u.role, u.company, u.local, p.name AS project, p.code AS project_code FROM users u "
                       "LEFT JOIN projects p ON p.id=u.project_id WHERE u.active=1 ORDER BY u.id")
     # ZB_DEV_PROJECT=项目编码：快捷登录只列这个项目的账号（如 CHEC/NG/2025/006）；库里没有该项目的账号时照常列全部
     code = os.environ.get("ZB_DEV_PROJECT", "").strip()
     rows = [r for r in rows if r["project_code"] == code] or rows if code else rows
     order = {r: i for i, r in enumerate(roles_mod.ROLE_ORDER)}
-    return [{**r, "role_name": roles_mod.role_name(r["role"]), "org": ROLES.get(r["role"], {}).get("org", "")} for r in sorted(rows, key=lambda r: (order.get(r["role"], 99), r["id"]))]
+    return [{**r, "role_name": roles_mod.user_role_name(r), "org": ROLES.get(r["role"], {}).get("org", "")} for r in sorted(rows, key=lambda r: (order.get(r["role"], 99), r["id"]))]
 
 
 class DevLoginIn(BaseModel):
@@ -312,6 +313,7 @@ class UserIn(BaseModel):
     email: str = ""
     company: str = Field("", max_length=60)
     active: bool = True
+    local: bool = False  # 属地员工（港湾现场技术员）：只对技术员岗位有效
 
 
 @app.get("/api/roles")
@@ -339,10 +341,12 @@ def create_user(body: UserIn, user=Depends(admin), conn=Depends(db)):
         raise HTTPException(400, "初始密码至少6位")
     if one(conn, "SELECT 1 FROM users WHERE username=?", (body.username,)):
         raise HTTPException(400, "用户名已存在")
+    local = 1 if body.local and body.role == "tech" else 0
+    company = (body.company.strip() or (roles_mod.LOCAL_COMPANY if local else "")) if roles_mod.is_sub(body.role) else ""
     uid = insert(conn, "users", {"username": body.username.strip(), "name": body.name.strip(), "role": body.role,
                                  "password_hash": hash_password(body.password), "project_id": user["project_id"],
                                  "wbs_scope": body.wbs_scope.strip(), "email": body.email.strip(), "active": 1, "created_at": now_iso(),
-                                 "company": body.company.strip() if roles_mod.is_sub(body.role) else ""})
+                                 "company": company, "local": local})
     audit(conn, user["id"], "user.create", f"user:{uid}", body.role)
     return public_user(one(conn, "SELECT * FROM users WHERE id=?", (uid,)))
 
@@ -357,9 +361,10 @@ def update_user(uid: int, body: UserIn, user=Depends(admin), conn=Depends(db)):
     if uid == user["id"] and (body.role != "admin" or not body.active):
         raise HTTPException(400, "不能降低或停用自己的管理员账号")
     ph = hash_password(body.password) if body.password else target["password_hash"]
-    conn.execute("UPDATE users SET name=?, role=?, wbs_scope=?, email=?, active=?, password_hash=?, company=? WHERE id=?",
-                 (body.name, body.role, body.wbs_scope, body.email, 1 if body.active else 0, ph,
-                  body.company.strip() if roles_mod.is_sub(body.role) else "", uid))
+    local = 1 if body.local and body.role == "tech" else 0
+    company = (body.company.strip() or (roles_mod.LOCAL_COMPANY if local else "")) if roles_mod.is_sub(body.role) else ""
+    conn.execute("UPDATE users SET name=?, role=?, wbs_scope=?, email=?, active=?, password_hash=?, company=?, local=? WHERE id=?",
+                 (body.name, body.role, body.wbs_scope, body.email, 1 if body.active else 0, ph, company, local, uid))
     audit(conn, user["id"], "user.update", f"user:{uid}")
     return public_user(one(conn, "SELECT * FROM users WHERE id=?", (uid,)))
 
@@ -693,7 +698,7 @@ def review_log(log_id: int, body: ReviewIn, user=Depends(need("log_review")), co
         link = {"route": "log", "params": {"id": str(row["id"])}}
         insert(conn, "notifications", {"project_id": row["project_id"], "user_id": row["author_id"], "alert_id": None,
                                        "title": f"{what}被退回",
-                                       "body": f"{user['name']}（{roles_mod.role_name(user['role'])}）退回：{body.note.strip()}。改好后重新提交。",
+                                       "body": f"{user['name']}（{roles_mod.user_role_name(user)}）退回：{body.note.strip()}。改好后重新提交。",
                                        "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": dumps(link)})
     return log_view(conn, out, user)
 
@@ -1754,8 +1759,8 @@ def user_nudge(uid: int, body: NudgeIn, user=Depends(current_user), conn=Depends
 def assignees(user=Depends(current_user), conn=Depends(db)):
     """可派单对象：分包单位账号只能看到本单位人员。"""
     ids = role_views.scope_ids(conn, user)
-    rows = all_(conn, "SELECT id, name, role, company FROM users WHERE project_id=? AND active=1 AND role NOT IN ('admin','leader') ORDER BY id", (user["project_id"],))
-    return [{"id": r["id"], "name": r["name"], "role_name": roles_mod.role_name(r["role"]),
+    rows = all_(conn, "SELECT id, name, role, company, local FROM users WHERE project_id=? AND active=1 AND role NOT IN ('admin','leader') ORDER BY id", (user["project_id"],))
+    return [{"id": r["id"], "name": r["name"], "role_name": roles_mod.user_role_name(r),
              "company": role_views.company_label(r["company"]) if roles_mod.is_sub(r["role"]) else "港湾"}
             for r in rows if ids is None or r["id"] in ids]
 

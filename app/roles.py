@@ -101,3 +101,18 @@ def is_sub(role: str) -> bool:
 
 def role_name(role: str) -> str:
     return ROLES.get(role, {}).get("name", role)
+
+
+# 属地员工：港湾在现场的属地技术员。岗位能力与技术员（tech）相同（随手记、日志、周确认、派单与整改），
+# 账号带 local=1 标记，界面用英文，单位默认“中国港湾（属地员工）”。不另设角色码，权限与数据范围沿用技术员。
+LOCAL_NAME = "属地员工"
+LOCAL_COMPANY = "中国港湾（属地员工）"
+
+
+def is_local(u) -> bool:
+    return bool(u and u.get("role") == "tech" and u.get("local"))
+
+
+def user_role_name(u) -> str:
+    """账号的岗位名：属地员工显示“属地员工”，其余按角色。"""
+    return LOCAL_NAME if is_local(u) else role_name(u.get("role", ""))
