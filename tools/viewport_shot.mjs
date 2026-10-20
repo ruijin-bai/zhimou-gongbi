@@ -5,13 +5,14 @@
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { makeProfile, removeProfile } from "./edge_profile.mjs";
 const [BASE, UID, HASH, W, OUT, H0, MODE] = process.argv.slice(2);
 const VP = MODE === "vp";
 if (/:860[01](?!\d)/.test(BASE)) { console.error("拒绝对 8600、8601 截图（连业务库的服务），请用一次性演示实例"); process.exit(2); }
 const W_ = +W, H = +(H0 || (W_ < 600 ? 844 : 900)), mobile = W_ < 600;
 const PORT = 9400 + Math.floor(Math.random() * 400);
 const EDGE = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
-const udd = path.join(path.dirname(path.resolve(OUT)), "_edge_" + PORT);
+const udd = makeProfile("viewport_shot");
 const edge = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${udd}`, "--no-first-run", "--disable-gpu", "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let targets;
@@ -41,5 +42,5 @@ fs.writeFileSync(OUT, Buffer.from(shot.result.data, "base64"));
 console.log(JSON.stringify({ out: OUT, height: ch, overflowX, boxes, logs: logs.filter((l) => !/media\/\d+\/(thumb|file)|output\/overview/.test(l)) }));
 ws.close();
 spawnSync("taskkill", ["/pid", String(edge.pid), "/T", "/F"], { stdio: "ignore" });
-try { fs.rmSync(udd, { recursive: true, force: true }); } catch (_) {}
+await removeProfile(udd);
 process.exit(0);

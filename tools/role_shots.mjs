@@ -6,6 +6,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { makeProfile, removeProfile } from "./edge_profile.mjs";
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
@@ -31,7 +32,7 @@ for (const u of USERS) u.id = (accounts.find((a) => a.username === u.user) || {}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 fs.mkdirSync(OUT, { recursive: true });
-const udd = path.join(OUT, "_edge");
+const udd = makeProfile("role_shots");
 const edge = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${udd}`, "--no-first-run", "--disable-gpu", "about:blank"], { stdio: "ignore" });
 let targets;
 for (let i = 0; i < 40; i++) { try { targets = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json(); if (targets.length) break; } catch (_) {} await sleep(300); }
@@ -84,4 +85,5 @@ fs.writeFileSync(path.join(OUT, "index.json"), JSON.stringify(index, null, 1));
 ws.close();
 // Windows 上 kill 只结束主进程，Edge 的子进程会占着用户数据目录：按进程树结束
 if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(edge.pid), "/T", "/F"], { stdio: "ignore" }); else edge.kill();
+await removeProfile(udd);
 process.exit(0);

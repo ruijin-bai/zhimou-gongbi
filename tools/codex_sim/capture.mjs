@@ -2,12 +2,13 @@
 import {spawn,spawnSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import {makeProfile,removeProfile} from '../edge_profile.mjs';
 const root=process.cwd();
 const OUT=path.resolve(root,'../仿真数据赛马/codex截图/交付视口');
 const DATA=path.resolve(root,'data_codex');
 fs.mkdirSync(OUT,{recursive:true});
 const BASE='http://127.0.0.1:8663', PORT=9440;
-const udd=path.join(DATA,'capture-edge');
+const udd=makeProfile('codex_capture');
 const edge=spawn('C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',['--headless=new',`--remote-debugging-port=${PORT}`,`--user-data-dir=${udd}`,'--no-first-run','--disable-gpu','about:blank'],{stdio:'ignore'});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let tabs;
@@ -51,4 +52,4 @@ for(const vp of [{w:1440,h:900},{w:390,h:844}]){
 }
 fs.writeFileSync(path.join(DATA,'screenshots_readback.json'),JSON.stringify(results,null,2));
 ws.close();spawnSync('taskkill',['/pid',String(edge.pid),'/T','/F'],{stdio:'ignore'});
-// Browser profile intentionally retained only in ignored data_codex; no broad cleanup.
+await removeProfile(udd);

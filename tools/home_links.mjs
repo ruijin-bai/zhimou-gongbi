@@ -7,6 +7,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { makeProfile, removeProfile } from "./edge_profile.mjs";
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
@@ -26,7 +27,7 @@ const accounts = await (await fetch(BASE + "/api/dev/accounts")).json();
 for (const u of ROLES) u.id = (accounts.find((a) => a.username === u.user) || {}).id;
 
 fs.mkdirSync(OUT, { recursive: true });
-const udd = path.join(OUT, "_edge_" + PORT);
+const udd = makeProfile("home_links");
 const edge = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${udd}`, "--no-first-run", "--disable-gpu", "about:blank"], { stdio: "ignore" });
 let targets;
 for (let i = 0; i < 50; i++) { try { targets = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json(); if (targets.length) break; } catch (_) {} await sleep(300); }
@@ -87,5 +88,5 @@ fs.writeFileSync(path.join(OUT, "home_links.md"), md);
 console.log(md);
 ws.close();
 if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(edge.pid), "/T", "/F"], { stdio: "ignore" }); else edge.kill();
-try { fs.rmSync(udd, { recursive: true, force: true }); } catch (_) {}
+await removeProfile(udd);
 process.exit(problems.length ? 1 : 0);
