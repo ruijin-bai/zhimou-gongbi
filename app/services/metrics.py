@@ -30,7 +30,8 @@ def summary(conn, project_id: int, role: str = "") -> dict:
     proj = one(conn, "SELECT config_json FROM projects WHERE id=?", (project_id,))
     cfg = loads(proj["config_json"], {}) if proj else {}
     wpw = float(cfg.get("workdays_per_week") or 6)
-    weekly = cfg.get("cadence", "week") == "week"
+    from .logs import cadence_of
+    weekly = cadence_of(cfg) == "week"
     manual = all_(conn, "SELECT * FROM logs WHERE project_id=? AND mode='manual' AND submitted_at IS NOT NULL", (project_id,))
     man_min = _stats([l["edit_seconds"] / 60 for l in manual if l["edit_seconds"]])
     per = "week" if weekly else "day"

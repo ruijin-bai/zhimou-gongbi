@@ -130,6 +130,7 @@ def docs(conn, pid: int) -> list[dict]:
 
 def _terms(q: str) -> tuple[list[str], list[str]]:
     nums = re.findall(r"\d+(?:\.\d+)+|\b\d{1,3}\b", q)
+    nums += [n for n in re.findall(r"第\s*(\d{1,3}(?:\.\d+)*)\s*[条款]", q) if n not in nums]   # “第20条”：中文字之间 \b 不成立，单独提取
     en = [w.lower() for w in re.findall(r"[A-Za-z]{3,}", q) if w.lower() not in ("the", "and", "for", "what", "which", "clause", "sub")]
     zh = []
     for seg in re.findall(r"[一-龥]+", q):

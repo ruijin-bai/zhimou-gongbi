@@ -37,6 +37,7 @@ class DocIn(BaseModel):
 class DocEdit(BaseModel):
     narrative: dict = Field(default_factory=dict)
     confirm: bool = False
+    verified: list[dict] = Field(default_factory=list)   # 确认时逐条核实过的核对项 [{field, number, issue}]
 
 
 class NoticeIn(BaseModel):
@@ -114,7 +115,7 @@ def register(app) -> None:
 
     @app.put("/api/gongbi/docs/{did}")
     def gongbi_edit(did: int, body: DocEdit, user=Depends(reader), conn=Depends(M.db)):
-        return wrap(svc.edit, conn, user, did, body.narrative, body.confirm)
+        return wrap(svc.edit, conn, user, did, body.narrative, body.confirm, body.verified)
 
     @app.get("/api/gongbi/docs/{did}/docx")
     def gongbi_docx(did: int, user=Depends(reader), conn=Depends(M.db)):

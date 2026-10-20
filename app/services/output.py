@@ -14,6 +14,7 @@ from datetime import date, timedelta
 from ..ai.client import AIError, call_json
 from ..db import all_, audit, dumps, loads, now_iso, one, tx
 from . import p6
+from .p6ext import norm_unit
 from . import act_names as _an
 
 _BOQ_ALIASES = {
@@ -214,7 +215,7 @@ def compute(conn, project_id: int, start: str, end: str) -> dict:
         if not m or m["unit_price"] is None:
             unmapped[f"{r['activity_code']}|{r['unit']}"][k] += r["qty"]
             continue
-        if (r["unit"] or "").lower() != (m["unit"] or "").lower() and m["factor"] == 1:
+        if norm_unit(r["unit"]) != norm_unit(m["unit"]) and m["factor"] == 1:   # m³/方/立方米 与 m3 是同一单位，不算不一致
             unit_mismatch.append({"activity_code": r["activity_code"], "log_unit": r["unit"], "boq_unit": m["unit"]})
             continue
         v = r["qty"] * m["factor"] * m["unit_price"]

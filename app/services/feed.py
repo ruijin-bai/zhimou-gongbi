@@ -166,7 +166,8 @@ def _snaps(conn, user, ids, before, limit, geo=None) -> list[dict]:
 
 
 def _rects(conn, user, ids, before, limit, geo=None) -> list[dict]:
-    q, p = "SELECT * FROM media WHERE project_id=? AND purpose='rectify'", [user["project_id"]]
+    # 只列挂到整改单上的整改照片：被拒收（拍摄早于派单、无权提交）或已被新照片替换的不上墙
+    q, p = "SELECT * FROM media WHERE project_id=? AND purpose='rectify' AND id IN (SELECT rectify_media_id FROM findings WHERE project_id=? AND rectify_media_id IS NOT NULL)", [user["project_id"], user["project_id"]]
     if ids is not None:
         q += f" AND uploader_id IN ({_in(ids)})"
         p += ids
@@ -259,12 +260,15 @@ def _post(conn, user, raw: dict, people: dict[int, dict], hazards: dict[int, lis
         base["tag"] = "口述记录" if raw["voice"] else "随手记"
     elif k == "snap":
         base["tag"] = "随手拍隐患"
-        hz = [h for mid in raw["media"] for h in hazards.get(mid, [])]
+        all_hz = [h for mid in raw["media"] for h in hazards.get(mid, [])]
+        hz = [h for h in all_hz if h["status"] != "dismissed"]   # 不采纳的候选不算“识别出的隐患”
         st = raw["safety"]
         if hz:
             base["ai"] = [{"id": h["id"], "level": h["level"], "title": h["title"], "status": h["status"],
                            "candidate": h["confirmed_at"] is None and h["status"] == "open"} for h in hz]  # 候选：AI 识别、待安全员确认
             base["text"] = f"拍了 {len(raw['media'])} 张现场照片，安全Agent 识别出 {len(hz)} 处隐患。"
+        elif all_hz:
+            base["text"] = f"拍了 {len(raw['media'])} 张现场照片，安全Agent 识别出的疑似隐患经安全员核对未采纳。"
         elif any(s in ("pending",) for s in st):
             base["text"] = f"拍了 {len(raw['media'])} 张现场照片，安全Agent 识别中…"
         elif any(s == "failed" for s in st):
@@ -459,7 +463,7 @@ def _safety_only(conn, raws: list[dict], user: dict | None = None) -> list[dict]
         k = r["kind"]
         if k in ("snap", "rect", "notice") or (k == "repost" and user is not None and r["key"] in reps):
             out.append(r)
-        elif k == "note" and (kinds.get(int(r["key"].split(":")[1])) == "safety" or SAFETY_WORDS.search(r.get("text") or "")):
+        elif k == "note" and (kinds.get(int(r["key"].split(":")[1])) in ("hazard", "safety") or SAFETY_WORDS.search(r.get("text") or "")):
             out.append(r)
     return out
 

@@ -298,7 +298,11 @@ def listing(conn, user: dict, kind: str | None = None, ref: str | None = None) -
              "fallback": len((loads(r["check_json"], {}) or {}).get("fallback", []))} for r in rows if r["kind"] in reg.TYPES]
 
 
-def edit(conn, user: dict, did: int, narrative: dict, confirm: bool = False) -> dict:
+# 这两类由各自页面一键下发（规则版文字），不走逐条核实
+_QUICK_CONFIRM = {"docdebt_notice", "precontrol_notice"}
+
+
+def edit(conn, user: dict, did: int, narrative: dict, confirm: bool = False, verified: list[dict] | None = None) -> dict:
     r = _row(conn, user, did)
     t = _type(r["kind"])
     if r["status"] == "confirmed":
@@ -314,6 +318,11 @@ def edit(conn, user: dict, did: int, narrative: dict, confirm: bool = False) -> 
     nar = reg.normalize(r["kind"], {**old, **(narrative or {})}) if narrative else old
     issues = reg.check(r["kind"], nar, reg.facts_text(r["kind"], facts))
     chk = {**(loads(r["check_json"], {}) or {}), "issues": issues}
+    if confirm and r["kind"] not in _QUICK_CONFIRM:   # 与周报发布同一要求：核对项须逐条核实，不能只靠前端禁用按钮
+        ok = {(str(v.get("field")), str(v.get("number")), str(v.get("issue"))) for v in (verified or []) if isinstance(v, dict)}
+        left = [i for i in issues if (str(i.get("field")), str(i.get("number")), str(i.get("issue"))) not in ok]
+        if left:
+            raise ValueError(f"还有 {len(left)} 处核对项没核实：" + "、".join(f"{i.get('number') or ''}（{i.get('issue')}）" for i in left[:5]))
     fields = {"narrative_json": dumps(nar), "check_json": dumps(chk)}
     if confirm:
         fields |= {"status": "confirmed", "confirmed_by": user["id"], "confirmed_at": now_iso()}

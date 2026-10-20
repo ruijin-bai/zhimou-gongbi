@@ -175,7 +175,9 @@ def scope_ok(text: str) -> bool:
 
 
 # 项目经理主动提问的范围（RJ 10-10）：产值可以问；日志填报、记录率、数据审核仍不答。简报/待办/催办仍用 scope_ok，不主动推产值
-_ASK_OUT_OF_SCOPE = re.compile(_OUT_OF_SCOPE.pattern.replace("|产值", ""))
+# 另补口语问法：“谁没写日志”“日志交了多少份”“没交周确认”“预审结果”“日志评分”
+_ASK_LOG_TALK = r"(?:日志|周确认|周进度确认)[^。？?！!]{0,8}(?:没|未|缺|交了|提交|完成情况|多少份|几份|最少|最多|评分|打分|预审)|(?:没有?|未|谁)(?:写|交|报|提交)[^。？?！!]{0,4}(?:日志|周确认)|预审|日志评分|日志写得"
+_ASK_OUT_OF_SCOPE = re.compile(_OUT_OF_SCOPE.pattern.replace("|产值", "") + "|" + _ASK_LOG_TALK)
 
 
 def ask_scope_ok(text: str) -> bool:
@@ -247,6 +249,10 @@ def generate(conn, project_id: int, user_id: int | None, day: str | None = None)
         if g.source == "template":
             content["note"] = "AI 简报与事实底稿不一致，已改用系统模板文字：" + "；".join(g.problems[:2])
     except AIError as exc:
+        # AI 暂停或调用失败：今天已有简报就保留不动（不让一句报错顶掉）；没有就如实写“暂不可用”，不拿模板顶替
+        prev = latest(conn, project_id, d.isoformat())
+        if prev and prev.get("headline") and not str(prev["headline"]).startswith("简报Agent暂不可用"):
+            return {**prev, "note": f"AI 暂不可用（{exc}），保留今日已有简报"}
         content, run_id = {"headline": f"简报Agent暂不可用：{exc}", "items": []}, None
     content["facts"] = text
     content["refs"] = _refs(snap, content)

@@ -128,7 +128,7 @@ def register(app) -> None:
         rows = all_(conn, "SELECT * FROM doc_register WHERE project_id=? ORDER BY doc_date DESC, id DESC", (user["project_id"],))
         if user["role"] in ("tech", "sub_safety"):
             u = unit_of(user)
-            rows = [r for r in rows if u and (r["from_unit"] == u or r["to_unit"] == u or r["to_unit"] == "SC")] if u else []
+            rows = [r for r in rows if r["to_unit"] == "SC" or (u and (r["from_unit"] == u or r["to_unit"] == u))]   # 发给全部分包（SC）的不依赖单位映射
         for r in rows:
             r["from_name"], r["to_name"] = UNITS.get(r["from_unit"], r["from_unit"]), UNITS.get(r["to_unit"], r["to_unit"])
         return {"items": rows, "units": UNITS, "can_import": user["role"] in IMPORT_ROLES,

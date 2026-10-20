@@ -352,6 +352,10 @@ def accept(conn, user: dict, nid: int, body: dict) -> dict:
             if not ids or not all(rows):
                 raise ClassifyError(400, "没有可识别的隐患照片：请先拍一张")
             found = _hazard_findings(conn, rows)
+            todo = [m["id"] for m in rows if m["safety_status"] in ("skipped", "failed")]   # 补拍时选了“只上传不识别”的照片也补排识别，与提示一致
+            if todo and not found:
+                conn.executemany("UPDATE media SET safety_status='pending' WHERE id=?", [(i,) for i in todo])
+                bg["scan"] = todo
             target = ("finding", found[0]["id"]) if found else ("hazard_pending", None)
     _upsert(conn, note, decision="accepted", decided_kind=kind, target_type=target[0], target_id=target[1], decided_at=now_iso())
     audit(conn, user["id"], "note.classify", f"note:{nid}", f"accept {kind} -> {target[0]}:{target[1]}")

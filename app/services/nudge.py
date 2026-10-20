@@ -233,6 +233,8 @@ def _notif_link(items: list[dict], user: dict) -> dict | None:
         name, _, qs = (it.get("link") or "").partition("?")
         if not name or (name in _TECH_ONLY_ROUTES and user.get("role") != "tech"):
             continue
+        if name == "letters" and R.is_sub(user.get("role") or "") and it.get("owner_id") != user.get("id"):
+            continue  # 联系单只给收件人/抄送人看：升级给同单位安全员时不带这条链接，免得点开“联系单不存在”
         params = dict(p.split("=", 1) for p in qs.split("&") if "=" in p)
         return {"route": name, "params": params}
     return _FALLBACK_LINK.get(user.get("role"))
@@ -398,6 +400,8 @@ def _recipients(stage: int, t: dict, users: dict[int, dict]) -> tuple[list[dict]
             return [], "责任人不属于分包单位，跳过单位安全员这一级"
         r = [u for u in users.values() if u["role"] == "sub_safety" and u["company"] == co and u["id"] != owner["id"]]
         return r, "" if r else f"{co}没有安全员账号，跳过这一级"
+    if owner and owner["role"] == "manager":   # 责任人就是项目经理（如例会行动项）：没有更上一级可升级，不往下发给主管
+        return [], "责任人即项目经理，不再升级"
     if stage == 3:
         role = "safety_sup" if t["area"] == "safety" else "eng_sup"
         r = [u for u in users.values() if u["role"] == role and u["id"] != t["owner_id"]]
@@ -408,6 +412,8 @@ def _recipients(stage: int, t: dict, users: dict[int, dict]) -> tuple[list[dict]
         return [], "进度联系单只升级到工程主管，不升级到项目经理"
     if _stops_at_safety_sup(t):
         return [], "中低风险隐患最高只升级到安全主管"
+    if t.get("kind") == "qc_reminder":   # 质控提醒是给技术员的执行提醒，最高只到工程主管，不升级到项目经理
+        return [], "质控提醒最高只升级到工程主管"
     r = [u for u in users.values() if u["role"] == "manager" and u["id"] != t["owner_id"]]
     return r, "" if r else "项目里没有项目经理账号"
 
@@ -429,17 +435,23 @@ def _load_state(conn, pid: int) -> dict[tuple[str, str], list[dict]]:
     return st
 
 
+def _naive(s: str) -> datetime:
+    """nudge_log.sent_at 按本地时间比较：本程序写的是不带时区的本地时间，导入/仿真数据可能带时区（如 +01:00），统一换成本地时间再去掉时区，避免两种写法比较时报错。"""
+    d = datetime.fromisoformat(s)
+    return d.astimezone().replace(tzinfo=None) if d.tzinfo else d
+
+
 def _plan(conn, pid: int, t: dict, rows: list[dict], users: dict, rules: dict, now: datetime, dry: bool) -> tuple[tuple[int, list[dict]] | None, dict | None]:
     """返回 (本轮要发的 (阶段, 接收人) 或 None, 暂不发送的原因 或 None)。无人可接的阶段写一条 skipped 并顺延到下一阶段。"""
     first = [r for r in rows if r["stage"] == 1 and r["status"] == "sent" and r["to_user_id"] == t["owner_id"]]
     if not first:
         recips, why = _recipients(1, t, users)
         return ((1, recips), None) if recips else (None, {"code": "no_recipient", "reason": why})
-    prev = datetime.fromisoformat(min(r["sent_at"] for r in first))
+    prev = min(_naive(r["sent_at"]) for r in first)
     for stage in (2, 3, 4):
         done = [r for r in rows if r["stage"] == stage]
         if done:
-            prev = max(prev, datetime.fromisoformat(max(r["sent_at"] for r in done)))
+            prev = max(prev, max(_naive(r["sent_at"]) for r in done))
             continue
         if stage == 4 and _stops_at_safety_sup(t):
             break  # 不写“跳过”记录：风险等级日后调为高风险时仍可升级到项目经理
@@ -605,6 +617,7 @@ def _entry(stage: int, u: dict, items: list[dict]) -> dict:
 def run_project(conn, project_id: int, *, now: datetime | None = None, dry: bool = False, actor: dict | None = None) -> dict:
     """对一个项目跑一轮升级链。dry=True 只预览不写库。返回发送清单与“为什么不发”的原因摘要。"""
     now = (now or datetime.now()).replace(microsecond=0)
+    now = now.astimezone().replace(tzinfo=None) if now.tzinfo else now
     today = now.date()
     rules = load_rules(conn, project_id)
     rep: dict = {"at": now.isoformat(timespec="seconds"), "dry": dry, "enabled": rules["enabled"], "sent": [], "deferred": [], "skipped": [],

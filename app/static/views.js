@@ -443,9 +443,9 @@ const AlertCard = {
   <h3 class="rp-ac-t" @click="go('alert', {id: a.id})">{{ a.title }}</h3>
   <div class="rp-ac-m small">
     <div><div class="muted tiny">计划应完成<help-tip text="按 P6 计划，到判定日这项作业应完成的百分比。"></help-tip></div><b>{{ fmtN(f.planned_pct) }}%</b></div>
-    <div><div class="muted tiny">实际（{{ f.actual_source }}）<help-tip text="括号里是实际进度的来源：日报确认的完成量，或 P6 数据日期时的完成%。与“计划应完成”之差就是落后的进度。"></help-tip></div><b>{{ fmtN(f.actual_pct) }}%</b></div>
+    <div><div class="muted tiny">实际<template v-if="f.actual_source">（{{ f.actual_source }}）</template><help-tip text="括号里是实际进度的来源：日报确认的完成量，或 P6 数据日期时的完成%。与“计划应完成”之差就是落后的进度。"></help-tip></div><b>{{ fmtN(f.actual_pct) }}%</b></div>
     <div><div class="muted tiny">滞后 / 总浮时<help-tip text="滞后：按实际进度折算，比计划晚了多少天（挣值法）。总浮时：这项作业可以推迟而不影响完工的天数。滞后超过总浮时就会拖总工期，判为红色。"></help-tip></div><b>{{ fmtN(f.slip_days) }} 天 / {{ fmtDays(f.total_float_d) }}</b></div>
-    <div><div class="muted tiny">预测完成<help-tip text="按目前推进速度推算的完成日期；后面的“计划”是 P6 计划完成日期。"></help-tip></div><b>{{ f.forecast_finish || '—' }}</b> <span class="tiny muted">计划 {{ f.early_finish }}</span></div>
+    <div><div class="muted tiny">预测完成<help-tip text="按目前推进速度推算的完成日期；后面的“计划”是 P6 计划完成日期。"></help-tip></div><b>{{ f.forecast_finish || '—' }}</b> <span class="tiny muted" v-if="f.early_finish">计划 {{ f.early_finish }}</span></div>
   </div>
   <div class="lvl-bar mt"><i :style="{width: Math.min(100, f.planned_pct || 0) + '%', background: '#cdd9e6'}"></i>
     <i :style="{width: Math.min(100, f.actual_pct || 0) + '%', background: a.level === 'red' ? 'var(--red)' : a.level === 'orange' ? 'var(--orange)' : '#d6b300'}"></i></div>
@@ -453,13 +453,13 @@ const AlertCard = {
   <zb-clamp class="small mt" v-if="f.risk_signals" :lines="2" title="日报风险信号">日报风险信号：<span v-for="r in f.risk_signals" :key="r.log_id + r.desc"><a @click.stop="go('log', {id: r.log_id})">{{ logRef('L' + r.log_id) }}</a> {{ r.type }}：{{ r.desc }}；</span></zb-clamp>
   <div class="ai-box mt" v-if="a.explanation">
     <div class="hd">原因分析<template v-if="a.explanation_as_of"> · 基于 {{ a.explanation_as_of }} 判定</template><span class="chip orange" v-if="a.explanation_stale" style="margin-left:6px">基于旧判定</span><help-tip v-if="a.explanation_stale" label="基于旧判定" :text="'分析之后判定已更新（当前判定日 ' + a.as_of + '：' + a.title + '），以下分析基于旧判定，请' + (can('progress_ops') ? '点“重新分析”' : '等待工程主管重新分析') + '。'"></help-tip></div>
-    <div :class="a.explanation_stale ? 'muted' : ''"><b>{{ a.explanation.judgement }}</b></div>
+    <div :class="a.explanation_stale ? 'muted' : ''"><b>{{ ex.judgement }}</b></div>
     <ac-fold :full="full">
-    <div class="small mt" v-for="(c, i) in a.explanation.causes" :key="i">原因{{ i + 1 }}（{{ c.type }}）：{{ c.cause }}
+    <div class="small mt" v-for="(c, i) in ex.causes" :key="i">原因{{ i + 1 }}<template v-if="c.type">（{{ c.type }}）</template>：{{ c.cause }}
       <a v-for="e in c.evidence" :key="e" class="src" @click="/^L\d+$/.test(e) && go('log', {id: e.slice(1)})">{{ logRef(e) }}</a></div>
-    <div class="small mt" v-if="a.explanation.impact">影响：{{ a.explanation.impact }}</div>
-    <div class="small mt" v-for="(m, i) in a.explanation.measures" :key="'m' + i">措施{{ i + 1 }}：{{ m.action }} <span class="muted">（{{ m.owner }}，<b v-if="measureDueBad(m.due, a.as_of)" style="color:var(--red)" title="AI 给的期限不可用（占位符或早于判定日），请人工确定">期限待定</b><template v-else>{{ m.due }}</template>）</span></div>
-    <div class="tiny muted mt" v-if="a.explanation.data_gaps.length">信息缺口：{{ a.explanation.data_gaps.join('；') }}</div></ac-fold>
+    <div class="small mt" v-if="ex.impact">影响：{{ ex.impact }}</div>
+    <div class="small mt" v-for="(m, i) in ex.measures" :key="'m' + i">措施{{ i + 1 }}：{{ m.action }} <span class="muted" v-if="m.owner || m.due">（{{ m.owner }}，<b v-if="measureDueBad(m.due, a.as_of)" style="color:var(--red)" title="AI 给的期限不可用（占位符或早于判定日），请人工确定">期限待定</b><template v-else>{{ m.due }}</template>）</span></div>
+    <div class="tiny muted mt" v-if="ex.data_gaps.length">信息缺口：{{ ex.data_gaps.join('；') }}</div></ac-fold>
   </div>
   <div class="small mt muted" v-if="a.feedback_note && !can('progress_ops')">反馈：{{ a.feedback_note }}</div>
   <div class="zb-btns rp-ac-act mt" v-if="can('progress_ops')">
@@ -476,7 +476,14 @@ const AlertCard = {
       <button class="btn sm primary" :disabled="sending || (ask === 'false_alarm' && !note.trim())" @click="fb(ask)">{{ sending ? '提交中…' : '提交' }}</button></div></div></div>`,
   data: () => ({ busy: false, ask: "", note: "", sending: false, ALERT_STATUS, FB_REASONS }),
   computed: {
-    f() { return this.a.detail || {}; },
+    f() { const d = this.a.detail || {}; return d.planned_pct == null && d.plan_pct != null ? { ...d, planned_pct: d.plan_pct } : d; },   // 兼容导入/仿真数据的旧字段名
+    // 原因分析统一成当前格式：导入/仿真数据可能是 summary/causes(字符串)/actions，缺的栏位按空处理，不让整页报错
+    ex() {
+      const e = this.a.explanation || {};
+      return { judgement: e.judgement || e.summary || "", impact: e.impact || "",
+               causes: (e.causes || []).map((c) => (typeof c === "string" ? { cause: c, evidence: [] } : { ...c, evidence: c.evidence || [] })),
+               measures: e.measures || (e.actions || []).map((x) => (typeof x === "string" ? { action: x } : x)), data_gaps: e.data_gaps || [] };
+    },
     // AC-3.6：预警所依据的 P6 数据日期；老预警取不到时为空，界面写“P6 数据日期未知”，不补默认值
     p6Date() { return this.a.p6_data_date || (this.a.explanation || {}).p6_data_date || ""; },
   },
@@ -815,14 +822,14 @@ const Reports = {
   <load-state class="mb" compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
   <div class="rp-split" v-if="wide && items.length"><div class="zb-card rp-list rd-rpl"><div class="zb-ch rd-rpl-h"><ic n="file"></ic><h2>{{ kname }}</h2><span class="zb-n">{{ items.length }}</span><span class="grow"></span><span class="zb-src">{{ listSrc }}</span></div><zb-paged :items="items" :size="8" :m-size="5" unit="份" cls="rd-rpl-b"><template #default="{ item: r }"><div :class="['rp-li', {on: r.id === sel}]" role="button" tabindex="0" @click="sel = r.id" @keyup.enter="sel = r.id">
       <b>{{ r.kind === 'week' ? '周报' : '月报' }} · {{ r.period_start.slice(5) }} ～ {{ r.period_end.slice(5) }}</b>
-      <div class="row wrap rp-chips"><span :class="['chip', r.status === 'published' ? 'green' : '']">{{ r.status === 'published' ? '已发布' : '草稿' }}</span>
+      <div class="row wrap rp-chips"><span :class="['chip', r.status === 'published' ? 'green' : '']">{{ r.status === 'published' ? '已发布' : r.superseded ? '历史草稿' : '草稿' }}</span>
         <span :class="['chip', !r.warnings ? 'green' : 'orange']">数字核验 · {{ !r.warnings ? '通过' : r.status === 'published' ? '发布时保留 ' + r.warnings + ' 处' : r.warnings + ' 处待核' }}</span></div>
       <div class="tiny muted"><template v-if="r.gen_seconds > 0">AI 生成用时 {{ r.gen_seconds }} 秒 · </template>{{ fmtDT(r.created_at) }}</div></div></template></zb-paged></div>
     <div class="rp-detail"><component :is="rv" :id="sel" :key="sel" :embed="true" @changed="load"></component></div></div>
   <section class="zb-card rd-rpt" v-else><div class="zb-ch"><ic n="file"></ic><h2>{{ kname }}</h2><span class="zb-n" v-if="loaded">{{ items.length }}</span><span class="grow"></span><span class="zb-src">{{ listSrc }}</span></div>
     <div class="scroll-x" v-if="items.length"><zb-paged tag="table" cls="t rd-rt" :items="items" :size="12" :m-size="6" unit="份"><template #head><thead><tr><th>周期</th><th>状态</th><th>数字核验</th><th class="hide-m">生成用时</th><th class="hide-m">生成时间</th></tr></thead></template>
     <template #default="{ item: r }"><tr class="click" @click="go('report', {id: r.id})">
-      <td class="nowrap rd-p"><b>{{ r.kind === 'week' ? '周报' : '月报' }}</b> {{ r.period_start }} ～ {{ r.period_end }}</td><td class="rd-st"><span :class="['chip', r.status === 'published' ? 'green' : '']">{{ r.status === 'published' ? '已发布' : '草稿' }}</span></td>
+      <td class="nowrap rd-p"><b>{{ r.kind === 'week' ? '周报' : '月报' }}</b> {{ r.period_start }} ～ {{ r.period_end }}</td><td class="rd-st"><span :class="['chip', r.status === 'published' ? 'green' : '']" :title="r.superseded ? '同一周期已有更新的版本' : null">{{ r.status === 'published' ? '已发布' : r.superseded ? '历史草稿' : '草稿' }}</span></td>
       <td class="rd-ck"><span :class="['chip', !r.warnings ? 'green' : r.status === 'published' ? '' : 'orange']">数字核验 · {{ !r.warnings ? '通过' : r.status === 'published' ? '发布时保留 ' + r.warnings + ' 处' : r.warnings + ' 处待核' }}</span></td>
       <td class="nowrap hide-m">{{ r.gen_seconds > 0 ? r.gen_seconds + ' 秒' : '—' }}</td><td class="small muted hide-m">{{ fmtDT(r.created_at) }}</td></tr></template></zb-paged></div>
     <div class="zb-empty" v-else-if="loaded"><empty-state compact :reason="emptyReason" :action="emptyAction"></empty-state></div></section></template>
@@ -1210,7 +1217,7 @@ const Settings = {
     go,
     async load() { if (this.isAdmin) { this.th = (await GET("/api/project/thresholds")).values; this.feats = await GET("/api/project/features"); this.claimRule = { ...(await GET("/api/claims/notice-rule").catch(() => null) || {}), basis: "" }; if (!this.claimRule.days) this.claimRule = null; }
       const cfg = store.me.project.config || {};
-      this.pname = store.me.project.name; this.wpw = cfg.workdays_per_week || 7; this.cadence = cfg.cadence || "week"; this.dailyLog = cfg.daily_log !== false; this.socialEnabled = !!cfg.social_enabled; },
+      this.pname = store.me.project.name; this.wpw = cfg.workdays_per_week || 7; this.cadence = cfg.cadence === "day" ? "day" : "week"; this.dailyLog = cfg.daily_log !== false; this.socialEnabled = !!cfg.social_enabled; },
     async saveTh() { try { await PUT("/api/project", { name: this.pname, thresholds: this.th, workdays_per_week: this.wpw, cadence: this.cadence, daily_log: this.dailyLog, social_enabled: this.socialEnabled,
         features: this.feats.length ? Object.fromEntries(this.feats.map((f) => [f.key, f.enabled])) : undefined }); await loadMe(); if (this.isAdmin) this.feats = await GET("/api/project/features"); toast("已保存"); } catch (e) { toast(e.message, true); } },
     async saveClaimRule() { try { const r = await PUT("/api/claims/notice-rule", { days: this.claimRule.days, basis: this.claimRule.basis }); this.claimRule.days = r.days; toast("已保存"); } catch (e) { toast(e.message, true); } },

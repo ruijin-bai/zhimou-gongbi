@@ -234,6 +234,8 @@ def reply(conn, user: dict, lid: int, text: str, finish_date: str) -> dict:
         raise ValueError("安全、质量类请在整改单上传整改照片并说明，按整改复核闭环")
     if row["status"] == "closed":
         raise ValueError("联系单已销项")
+    if row["status"] == "replied" and row["reply_by"] and row["reply_by"] != user["id"]:
+        raise ValueError("已由其他接收人回复，等待项目部审阅；如需补充请在退回后再回复")
     text = (text or "").strip()
     if len(text) < 4:
         raise ValueError("请写明赶工措施")

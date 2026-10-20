@@ -359,7 +359,7 @@ const PmHome = {
     async refresh() {
       if (this.busy) return;
       this.busy = true;
-      try { await POST("/api/brief"); this.cp = await GET("/api/cockpit"); toast("简报已更新"); } catch (e) { toast(e.message, true); } finally { this.busy = false; }
+      try { const b = await POST("/api/brief"); this.cp = await GET("/api/cockpit"); toast(b && b.note && /暂不可用/.test(b.note) ? b.note : "简报已更新", !!(b && b.note && /暂不可用/.test(b.note))); } catch (e) { toast(e.message, true); } finally { this.busy = false; }
     },
   },
 };

@@ -77,7 +77,7 @@ def system_items(conn, user: dict, folder: str) -> list[dict]:
                 route={"name": "contract", "params": {}})
         for r in all_(conn, "SELECT id, title, status, created_at FROM claim_packs WHERE project_id=? ORDER BY id DESC", (pid,)):
             add(key=f"claim:{r['id']}", name=r["title"] or f"索赔证据包 {r['id']}", kind="索赔证据包", note=r["status"], at=r["created_at"],
-                download=f"/api/claims/packs/{r['id']}/docx", ext="docx")
+                **({} if role == "leader" else {"download": f"/api/claims/packs/{r['id']}/docx", "ext": "docx"}))   # 领导只读，证据包不能导出
     elif folder == "04":
         for r in all_(conn, "SELECT id, file_name, data_date, activity_count, is_current, imported_at FROM p6_imports WHERE project_id=? ORDER BY id DESC", (pid,)):
             add(key=f"p6:{r['id']}", name=r["file_name"], kind="P6 计划", ext=(Path(r["file_name"]).suffix[1:] or "xer"),
@@ -106,7 +106,8 @@ def system_items(conn, user: dict, folder: str) -> list[dict]:
             add(key=f"meeting:{r['id']}", name=r["title"] or f"例会 {r['meeting_date']}", kind="例会纪要", note=r["meeting_date"] or "",
                 at=r["created_at"], route={"name": "meetings", "params": {"id": r["id"]}})
     elif folder == "09":
-        for r in all_(conn, "SELECT id, kind, title, status, created_at FROM gongbi_docs WHERE project_id=? ORDER BY id DESC", (pid,)):
+        q = "SELECT id, kind, title, status, created_at FROM gongbi_docs WHERE project_id=?" + (" AND status='confirmed'" if role == "leader" else "")   # 领导只看已确认的文书
+        for r in all_(conn, q + " ORDER BY id DESC", (pid,)):
             add(key=f"doc:{r['id']}", name=r["title"] or f"文书 {r['id']}", kind="工笔文书", ext="docx", note=r["status"] or "",
                 at=r["created_at"], download=f"/api/gongbi/docs/{r['id']}/docx", route={"name": "reports", "params": {"kind": r["kind"], "id": r["id"]}})
     return out

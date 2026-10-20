@@ -174,7 +174,10 @@ def list_groups(conn, user: dict, kind: str = "", status: str = "open", q: str =
         like = f"%{q.strip()}%"
         sql, a = sql + " AND (title LIKE ? OR intro LIKE ? OR part LIKE ?)", a + [like, like, like]
     rows = all_(conn, sql + " ORDER BY pinned DESC, last_at DESC, id DESC LIMIT 200", a)
-    counts = {r["status"]: r["n"] for r in all_(conn, "SELECT status, COUNT(*) n FROM talk_groups WHERE project_id=? GROUP BY status", (user["project_id"],))}
+    cq, ca = "SELECT status, COUNT(*) n FROM talk_groups WHERE project_id=?", [user["project_id"]]
+    if kind in KINDS:   # 计数跟随所选类型，与列表一致
+        cq, ca = cq + " AND kind=?", ca + [kind]
+    counts = {r["status"]: r["n"] for r in all_(conn, cq + " GROUP BY status", ca)}
     return {"items": [group_view(conn, user, g) for g in rows], "counts": {"open": counts.get("open", 0), "closed": counts.get("closed", 0)},
             "can_write": can_write(user)}
 

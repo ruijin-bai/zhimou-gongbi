@@ -470,7 +470,7 @@ PM_EXEC_SOURCES = {"candidate", "gate", "gate_more", "quick", "ticket_risk", "ti
 def test_pm_forbidden_and_allowed_sources():
     from app.services import todo as todo_svc
     assert PM_EXEC_SOURCES <= todo_svc.PM_FORBIDDEN                       # 反向白名单只增不减
-    assert todo_svc.PM_ALLOWED == {"crash", "escalated", "report", "meeting", "claim_notice"}   # claim_notice：索赔通知时效剩 3 天升级（用户 10-08 定）
+    assert todo_svc.PM_ALLOWED == {"crash", "escalated", "report", "meeting", "claim_notice", "doc_confirm"}   # claim_notice：索赔通知时效剩 3 天升级（用户 10-08 定）；doc_confirm：RJ 10-18
     assert not todo_svc.PM_ALLOWED & todo_svc.PM_FORBIDDEN
     assert "alert" not in todo_svc.PM_ALLOWED and "crash" != "alert"         # 赶工决定用新来源名，不与预警反馈重名
 

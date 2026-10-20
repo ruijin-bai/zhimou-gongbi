@@ -125,7 +125,7 @@ def list_for(conn, project_id: int, *, agent: str | None = None, status: str | N
 
 
 def set_status(conn, finding_id: int, user: dict, status: str, note: str = "") -> dict:
-    if status not in ("open", "resolved", "dismissed"):
+    if status not in ("open", "resolved", "dismissed", "rectifying"):
         raise ValueError("状态无效")
     f = one(conn, "SELECT * FROM findings WHERE id=? AND project_id=?", (finding_id, user["project_id"]))
     if not f:
@@ -145,15 +145,21 @@ def set_status(conn, finding_id: int, user: dict, status: str, note: str = "") -
         from .role_views import in_scope
         if not in_scope(conn, user, f["assignee_id"]):
             raise ValueError("只能处理派给本单位的事项")
-        if status != "resolved" or f["agent"] == "safety":
+        # RJ 10-18：分包不能闭环质量问题。质控提醒（执行并勾选）可以自己标完成；质量问题整改完只能“报工程主管复核”，由工程主管确认闭环或退回
+        if f["agent"] == "safety" or not ((status == "resolved" and f["kind"] == "qc_reminder") or (status == "rectifying" and f["kind"] != "qc_reminder")):
             raise ValueError("分包单位只能提交整改，闭环、忽略或重新打开由港湾对应岗位确认")
     else:
-        # 港湾侧：安全事项由安全主管（或项目经理）确认，质量/数据事项由工程主管（或项目经理）确认
+        # 港湾侧：安全事项由安全主管（或项目经理）确认，质量/数据事项由工程主管（或项目经理）确认；派给本人的质控提醒可自己标完成
         cap = "site_safety" if f["agent"] == "safety" else "site_quality"
-        if not R.can(user["role"], cap) and not (status == "resolved" and f["assignee_id"] == user["id"] and f["agent"] != "safety"):
+        own = f["assignee_id"] == user["id"] and f["agent"] != "safety"
+        if not R.can(user["role"], cap) and not (own and ((status == "resolved" and f["kind"] == "qc_reminder") or status == "rectifying")):
             raise ValueError("该事项应由" + ("安全主管" if cap == "site_safety" else "工程主管") + "确认")
+    if status == "rectifying" and (f["agent"] == "safety" or f["kind"] == "qc_reminder" or f["status"] not in ("open", "rejected")):
+        raise ValueError("该事项当前不能报复核" if f["agent"] != "safety" else "安全隐患请拍整改照片提交复核")
     if status == "dismissed" and not note.strip():
         raise ValueError("忽略/误报需写明原因，用于改进 Agent")
+    if status == "open" and f["status"] == "rectifying" and not note.strip():
+        raise ValueError("退回重改需写明原因（将通知责任人）")
     now = now_iso()
     with tx(conn):
         conn.execute("""UPDATE findings SET status=?, feedback_by=?, feedback_note=?, feedback_at=?, updated_at=?,
@@ -161,14 +167,17 @@ def set_status(conn, finding_id: int, user: dict, status: str, note: str = "") -
                      (status, user["id"], note.strip()[:500], now, now, status, now, finding_id))
         audit(conn, user["id"], f"finding.{status}", f"finding:{finding_id}", note[:200])
         _notify_rectifier(conn, f, user, status, note)
+        if status == "rectifying":
+            _notify_quality_review(conn, f, user, note)
     return view(one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)))
 
 
 def _notify_rectifier(conn, f: dict, user: dict, status: str, note: str) -> None:
     """D-2：安全隐患被人确认闭环、退回重改或重新打开后，告知整改责任人和提交整改照片的人（操作人自己除外），消息带隐患跳转；
     退回写明原因。与派单、催办消息同一张 notifications 表。"""
-    if f["agent"] != "safety" or status == f["status"] or status not in ("resolved", "open") or f["status"] == "dismissed":
+    if f["agent"] == "dq" or f["kind"] == "qc_reminder" or status == f["status"] or status not in ("resolved", "open") or f["status"] == "dismissed":
         return
+    redo = "请按要求重新整改并拍整改照片。" if f["agent"] == "safety" else "请按要求重新整改，完成后再报工程主管复核。"
     to = {f["assignee_id"]}
     if f["rectify_media_id"]:
         m = one(conn, "SELECT uploader_id FROM media WHERE id=?", (f["rectify_media_id"],))
@@ -181,13 +190,22 @@ def _notify_rectifier(conn, f: dict, user: dict, status: str, note: str) -> None
     if status == "resolved":
         title, body = f"整改已闭环：{f['title'][:40]}", f"{who}已确认闭环。"
     elif f["status"] == "resolved":
-        title, body = f"隐患重新打开：{f['title'][:40]}", f"{who}重新打开了这条已闭环的隐患，原因：{why}。请重新整改并拍整改照片。"
+        title, body = f"{'隐患' if f['agent'] == 'safety' else '质量问题'}重新打开：{f['title'][:40]}", f"{who}重新打开了这条已闭环的事项，原因：{why}。{redo}"
     else:
-        title, body = f"整改被退回：{f['title'][:40]}", f"{who}退回重改，原因：{why}。请按要求重新整改并拍整改照片。"
+        title, body = f"整改被退回：{f['title'][:40]}", f"{who}退回重改，原因：{why}。{redo}"
     marks = ",".join("?" for _ in to)
     for r in all_(conn, f"SELECT id FROM users WHERE project_id=? AND active=1 AND id IN ({marks}) ORDER BY id", (f["project_id"], *sorted(to))):
         insert(conn, "notifications", {"project_id": f["project_id"], "user_id": r["id"], "alert_id": None, "title": title, "body": body,
                                        "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(),
+                                       "link_json": dumps({"route": "finding", "params": {"id": str(f["id"])}})})
+
+
+def _notify_quality_review(conn, f: dict, user: dict, note: str) -> None:
+    """质量问题报复核：通知本项目工程主管（报的人自己除外），消息带跳转，由工程主管确认闭环或退回。"""
+    body = f"{user['name']}（{R.user_role_name(user)}）报告整改已完成" + (f"：{note.strip()[:200]}" if note.strip() else "") + "。请核实后确认闭环或退回。"
+    for r in all_(conn, "SELECT id FROM users WHERE project_id=? AND role='eng_sup' AND active=1 AND id<>?", (f["project_id"], user["id"])):
+        insert(conn, "notifications", {"project_id": f["project_id"], "user_id": r["id"], "alert_id": None, "title": f"质量整改待复核：{f['title'][:40]}",
+                                       "body": body, "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(),
                                        "link_json": dumps({"route": "finding", "params": {"id": str(f["id"])}})})
 
 
@@ -319,7 +337,10 @@ def confirm_candidate(conn, finding_id: int, user: dict, *, assignee_id: int | N
     """确认并派单：一次操作完成确认 + 指派 + 期限；edits 不为空即“修改后确认”（可改等级/类别/描述/措施，AI 原值留在 body.ai_original）。
     确认后与原来 AI 直接派单的隐患完全一样进入台账与整改流程；责任人不是确认人时才发派单通知。"""
     f = _candidate_of(conn, finding_id, user)
-    p = _plan_confirm(conn, user, f, assignee_id=assignee_id, due_date=due_date, edits=edits)
+    aid = assignee_id or default_assignee(conn, f)   # 与批量接口同一默认：分包安全员上报的候选不默认派给他本人
+    if not aid:
+        raise ValueError("请选择责任人")
+    p = _plan_confirm(conn, user, f, assignee_id=aid, due_date=due_date, edits=edits)
     with tx(conn):
         _apply_confirm(conn, user, p, now_iso())
         _notify_dispatch(conn, user, [p])

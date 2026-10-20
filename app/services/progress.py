@@ -173,6 +173,7 @@ def assess_full(act: dict, st: dict | None, day: date, data_date: date, th: dict
 
 RULE_TITLES = {
     "behind": "进度滞后", "late_start": "应开未开", "stale": "数据缺口（历史）", "risk_signal": "日报风险信号",
+    "slip": "进度滞后",   # 导入/仿真数据里的旧写法，只用于显示
 }
 
 

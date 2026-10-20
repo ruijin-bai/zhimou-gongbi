@@ -277,7 +277,8 @@ const GongbiDoc = {
       const narrative = { ...this.nar };
       Object.entries(this.lists).forEach(([k, v]) => (narrative[k] = v.split("\n").filter((x) => x.trim())));
       if (confirm && !window.confirm(this.sub ? "确认后文书冻结，并下发到分包账号的待办和消息（系统不对外发送）。继续？" : "确认后文书冻结，不能再改；需要修改请重新起草新版本。继续？")) return;
-      try { this.apply(await PUT("/api/gongbi/docs/" + this.id, { narrative, confirm })); toast(confirm ? (this.sub ? "已确认下发" : "已确认") : "已保存"); this.$emit("changed"); }
+      const verified = confirm ? this.checks.filter((n) => this.ok[n.field + n.number + n.issue]).map((n) => ({ field: n.field, number: n.number, issue: n.issue })) : [];
+      try { this.apply(await PUT("/api/gongbi/docs/" + this.id, { narrative, confirm, verified })); toast(confirm ? (this.sub ? "已确认下发" : "已确认") : "已保存"); this.$emit("changed"); }
       catch (e) { toast(e.message, true); }
     },
   },

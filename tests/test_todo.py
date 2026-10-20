@@ -183,7 +183,7 @@ def test_pm_has_no_log_review_gap_or_output_items(world):
 
 # ----------------------------------------------------------------------------- T-06 项目经理待办收敛（AC-6.1～6.3、6.5）
 
-PM_SOURCES = {"crash", "escalated", "report", "meeting", "claim_notice"}   # claim_notice：索赔通知时效剩 3 天升级到项目经理（用户 10-08 定）
+PM_SOURCES = {"crash", "escalated", "report", "meeting", "claim_notice", "doc_confirm"}   # claim_notice：索赔通知时效剩 3 天升级到项目经理（用户 10-08 定）；doc_confirm：须经理确认的工笔文书（RJ 10-18）
 
 
 def test_pm_items_whitelist_and_need_to_know_line(world):

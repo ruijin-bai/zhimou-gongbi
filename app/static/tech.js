@@ -451,7 +451,7 @@ const TechLog = {
   <div class="bottom-bar" v-if="editable && (log.has_ai_draft || log.imported) && (isWeek || !weeklyMode)">
     <span class="small muted grow">用时 {{ Math.floor(active / 60) }}分{{ active % 60 }}秒<b class="rt-left" v-if="wrLeft"> · 还有 {{ wrLeft }} 项作业未决定</b></span>
     <button class="btn primary big" :disabled="submitting || wrLeft > 0" @click="submit">{{ submitting ? '提交中' : '确认提交' }}</button></div>
-</div><div v-else class="empty">{{ err || '加载中' }}</div>`,
+</div><div v-else class="empty">{{ err || '加载中' }} <button class="btn sm" v-if="err" @click="reload">重试</button></div>`,
   data: () => ({ log: null, c: {}, decisions: {}, WR_COLS: { item: "作业", ai: "AI 汇总的本周工程量", ev: "依据（哪几天哪条）", dec: "人工决定" }, voice: "", dirty: false, drafting: false, sec: 0, uploading: false, submitting: false, editing: false,
     active: 0, timer: null, err: "", lateList: [], lateUsed: [], store, STATUS, STATUS_CHIP, SECTIONS, LEVEL_F }),
   computed: {
@@ -495,6 +495,7 @@ const TechLog = {
   unmounted() { clearInterval(this.timer); clearInterval(this.poll); window.removeEventListener("zb-quick-synced", this.onSynced); },
   methods: {
     go, today, dayHasContent, weekDayLabel, lateText,
+    reload() { location.reload(); },
     // 迟到记录（D5）：服务器还没有这个接口或离线时不显示
     async loadLate() {
       if (!this.isWeek) return;
@@ -744,7 +745,8 @@ const FindingDetail = {
       <div class="row wrap mt" v-if="vv.reverify && canReverify"><button class="btn sm" :disabled="busy" @click="reverify">重新让 AI 复核</button></div></div>
     <div class="row wrap mt rs-fd-acts" v-if="!isLeader() && !f.candidate">
       <button class="btn ai" v-if="canRectify && !pend.length" :disabled="upl" @click="rectify"><ic n="camera"></ic> {{ upl ? '上传中' : '拍整改照片' }}</button>
-      <button class="btn primary" v-if="f.status !== 'resolved' && canClose" @click="setStatus('resolved')">{{ f.agent === 'safety' ? '人工确认闭环' : '已完成' }}</button>
+      <button class="btn primary" v-if="f.status !== 'resolved' && canClose" @click="setStatus('resolved')">{{ f.agent === 'safety' ? '人工确认闭环' : f.status === 'rectifying' ? '确认闭环' : '已完成' }}</button>
+      <button class="btn primary" v-if="canReport" @click="setStatus('rectifying')">整改完成，报工程主管复核</button>
       <button class="btn" v-if="f.status === 'rectifying' && canJudge" @click="setStatus('open', true)">退回重改</button>
       <button class="btn" v-if="canJudge && f.status !== 'dismissed' && f.status !== 'resolved'" @click="setStatus('dismissed')">误报/忽略</button>
       <button class="btn" v-if="canJudge && ['resolved', 'dismissed'].includes(f.status)" @click="setStatus('open')">重新打开</button>
@@ -783,7 +785,9 @@ const FindingDetail = {
     active() { return ["open", "rectifying", "rejected"].includes(this.f.status) && !this.f.candidate; },
     // 安全事项由安全主管确认，质量/数据事项由工程主管确认；分包单位只提交整改
     canJudge() { return can(this.f.agent === "safety" ? "site_safety" : "site_quality"); },
-    canClose() { return this.f.agent === "safety" ? can("site_safety") : (can("site_quality") || isSubOrg()); },
+    // RJ 10-18：分包不能闭环质量问题，只有质控提醒可以自己勾选完成；质量问题整改完“报工程主管复核”
+    canClose() { return this.f.agent === "safety" ? can("site_safety") : (can("site_quality") || (isSubOrg() && this.f.kind === "qc_reminder")); },
+    canReport() { return this.f.agent !== "safety" && this.f.kind !== "qc_reminder" && !can("site_quality") && ["open", "rejected"].includes(this.f.status); },
     canRectify() { return this.f.agent === "safety" && !this.f.candidate && ["open", "rejected"].includes(this.f.status) && (isSubOrg() || can("site_safety")); },
     // 复核显示按 4.4 契约（verifyView）；重新让 AI 复核只给安全主管、项目经理
     vv() { return verifyView(this.f, this.now); },
@@ -859,7 +863,7 @@ const FindingDetail = {
       catch (e) { toast(e.message, true); } finally { this.busy = false; }
     },
     async setStatus(s, back) {
-      const note = s === "dismissed" ? prompt("请填写原因：") : back ? prompt("请填写退回原因（将通知责任人）：") : "";
+      const note = s === "dismissed" ? prompt("请填写原因：") : back ? prompt("请填写退回原因（将通知责任人）：") : s === "rectifying" ? prompt("整改说明（可空，将通知工程主管）：", "") : "";
       if (note === null) return;
       if (back && !note.trim()) { toast("请填写退回原因", true); return; }
       try { await POST(`/api/findings/${this.id}/status`, { status: s, note: note || "" }); await this.load(); toast("已更新"); } catch (e) { toast(e.message, true); }

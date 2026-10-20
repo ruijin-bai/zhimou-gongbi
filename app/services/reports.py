@@ -278,6 +278,13 @@ def table_rows(facts: dict, name: str, split: bool = True) -> tuple[list[str], l
     return [], []
 
 
+def superseded_ids(conn, project_id: int) -> set[int]:
+    """历史草稿（RJ 10-18）：同类、同周期已有更新的一份（新起草的或已发布的）后，旧草稿不再算待办，列表里标“历史草稿”，也不能再发布。"""
+    return {r["id"] for r in all_(conn, """SELECT r.id FROM reports r WHERE r.project_id=? AND r.status='draft' AND EXISTS (
+                                          SELECT 1 FROM reports n WHERE n.project_id=r.project_id AND n.kind=r.kind AND n.period_start=r.period_start
+                                          AND n.period_end=r.period_end AND n.id<>r.id AND (n.status='published' OR n.id>r.id))""", (project_id,))}
+
+
 def to_docx(report: dict, hide_split: bool = False) -> Path:
     """hide_split=True：项目经理导出的版本，不含自报/核定拆分与相关说明（产值节照常，只读）。"""
     from docx import Document
@@ -339,7 +346,8 @@ def to_docx(report: dict, hide_split: bool = False) -> Path:
     if guard:
         nums = [x["number"] for x in guard if x.get("number")]
         if nums:
-            doc.add_paragraph("数字核验提示：叙述中以下数字未在统计事实中找到，请审核人核实：" + "、".join(nums))
+            doc.add_paragraph(("数字核验：以下数字不在统计事实中，已由审核人逐条核实后发布：" if report.get("status") == "published"
+                               else "数字核验提示：叙述中以下数字未在统计事实中找到，请审核人核实：") + "、".join(nums))
     out = settings.export_dir / f"report_{report['id']}{'_pm' if hide_split else ''}.docx"
     _an.humanize_doc(doc)   # 作业代码 → 中文简称（services/act_names.py）
     doc.save(out)

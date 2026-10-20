@@ -272,9 +272,9 @@ def run_checks(content: dict, ctx: dict) -> list[dict]:
                 add("error", "progress", i, f"累计完成 {pct}% 低于此前记录 {prev}%")
         if week:
             sm = (ctx.get("sums") or {}).get(code)
-            if row.get("qty") is not None and sm and abs(row["qty"] - sm["qty"]) > 1e-6 and "V" not in row.get("sources", []):
+            if row.get("qty") is not None and sm and sm["qty"] is not None and abs(row["qty"] - sm["qty"]) > 1e-6 and "V" not in row.get("sources", []):
                 add("warn", "progress", i, f"本周工程量 {row['qty']:g} 与每日记录合计 {sm['qty']:g}{sm['unit']} 不一致")
-            if row.get("qty") is not None and not sm and "V" not in row.get("sources", []):
+            if row.get("qty") is not None and (not sm or sm["qty"] is None) and "V" not in row.get("sources", []):
                 add("warn", "progress", i, "每日记录中没有该作业的数量，请核实")
         elif row.get("qty") is not None and not ({"V", "X"} & set(row.get("sources", []))):  # X：技术员确认过的 Excel 日报数量
             add("warn", "progress", i, "工程量不是来自口述，可能是照片估计，请核实数量")
@@ -494,7 +494,12 @@ def recheck(conn, log: dict, user: dict) -> list[dict]:
 def weekly_mode(conn, project_id: int) -> bool:
     """项目是否采用“随手记 + 按周确认”（默认是）。"""
     p = one(conn, "SELECT config_json FROM projects WHERE id=?", (project_id,))
-    return (loads(p["config_json"], {}) if p else {}).get("cadence", "week") == "week"
+    return cadence_of(loads(p["config_json"], {}) if p else {}) == "week"
+
+
+def cadence_of(cfg: dict) -> str:
+    """记录节奏：只有明确写 day 才是“每日提交日志”，其余（含旧写法 weekly、未设置）都是按周确认；与前端 tech.js 的 weeklyMode 同一判断。"""
+    return "day" if (cfg or {}).get("cadence") == "day" else "week"
 
 
 def daily_log_required(conn, project_id: int) -> bool:
@@ -564,7 +569,8 @@ def _has_note(voice_text: str, n: dict) -> bool:
 
 def pending_notes(conn, lg: dict) -> int:
     """当日自动草稿被人工改过后，还没并入草稿（不在整理依据里）的随手记条数；其余情况为 0。"""
-    if lg["period"] != "day" or not lg["auto"] or lg["status"] not in ("draft", "returned") or not (_human_edited(lg) or _imported(conn, lg)):
+    imported = _imported(conn, lg)   # Excel 导入新建的当日日志 auto=0，也要提示之后补到的随手记
+    if lg["period"] != "day" or not (lg["auto"] or imported) or lg["status"] not in ("draft", "returned") or not (_human_edited(lg) or imported):
         return 0
     return sum(1 for n in notes_of(conn, lg["project_id"], lg["author_id"], lg["log_date"]) if n["text"] and not _has_note(lg["voice_text"], n))
 
@@ -659,9 +665,9 @@ def _week_context(conn, log: dict, author: dict) -> dict:
             code = pr.get("activity_code")
             if not code:
                 continue
-            sm = sums.setdefault(code, {"qty": 0.0, "unit": pr.get("unit") or "", "last_pct": None, "days": 0, "refs": []})
+            sm = sums.setdefault(code, {"qty": None, "unit": pr.get("unit") or "", "last_pct": None, "days": 0, "refs": []})   # 没有数量就是 None，不补零
             if pr.get("qty") is not None:
-                sm["qty"] += pr["qty"]
+                sm["qty"] = (sm["qty"] or 0.0) + pr["qty"]
             if pr.get("pct") is not None:
                 sm["last_pct"] = pr["pct"]
             sm["days"] += 1
@@ -673,7 +679,7 @@ def _week_context(conn, log: dict, author: dict) -> dict:
             if x.get("count") is not None:
                 mach.setdefault(x["name"], []).append(x["count"])
     for v in sums.values():
-        v["qty"] = round(v["qty"], 3)
+        v["qty"] = round(v["qty"], 3) if v["qty"] is not None else None
     notes = [{"date": n["note_date"], "time": n["created_at"][11:16], "text": n["text"]} for n in notes_of(conn, log["project_id"], log["author_id"], ws, we) if n["text"]]
     ctx.update({"week_start": ws, "week_end": we, "activities": window, "days": dlist, "sums": sums, "notes": notes,
                 "labor_avg": {k: round(sum(v) / len(v), 1) for k, v in labor.items()},
@@ -689,11 +695,18 @@ def draft_week(conn, log: dict, user: dict, voice_text: str | None = None) -> di
     if not ctx["days"] and not (ctx["voice_text"] or "").strip():
         raise LogError("本周还没有随手记或每日日志；请先随手记，或在补充说明里口述本周情况")
     refs = [d["ref"] for d in ctx["days"]] + ["N"]
-    result = call_json(
-        "log.week", system=log_agent.WEEK_SYSTEM, user=log_agent.build_week_prompt(ctx), prompt_version=log_agent.WEEK_PROMPT_VERSION,
-        mock=lambda: log_agent.mock_week(ctx), validate=lambda d: log_agent.normalize(d, refs), project_id=log["project_id"],
-        user_id=user["id"], max_tokens=4000, input_meta={"log_id": log["id"], "days": len(ctx["days"]), "notes": len(ctx["notes"])})
-    content = log_agent.scrub_inferred(result.data, " ".join([ctx["voice_text"] or ""] + [n["text"] for n in ctx["notes"]] + [d["summary"] for d in ctx["days"]]))
+    try:
+        result = call_json(
+            "log.week", system=log_agent.WEEK_SYSTEM, user=log_agent.build_week_prompt(ctx), prompt_version=log_agent.WEEK_PROMPT_VERSION,
+            mock=lambda: log_agent.mock_week(ctx), validate=lambda d: log_agent.normalize(d, refs), project_id=log["project_id"],
+            user_id=user["id"], max_tokens=4000, input_meta={"log_id": log["id"], "days": len(ctx["days"]), "notes": len(ctx["notes"])})
+        data, run_id, provider, latency = result.data, result.run_id, result.provider, result.latency_ms
+    except AIError as exc:
+        # 周进度确认是一线唯一必做的环节，AI 暂停或调用失败时不能堵死：按每日记录合计出规则汇总，照常逐项人工核对后提交（不补零、不推断）
+        if not ctx["days"]:
+            raise
+        data, run_id, provider, latency = log_agent.normalize(log_agent.rule_week(ctx, str(exc)), refs), None, "rule", 0
+    content = log_agent.scrub_inferred(data, " ".join([ctx["voice_text"] or ""] + [n["text"] for n in ctx["notes"]] + [d["summary"] for d in ctx["days"]]))
     checks = run_checks(content, ctx)
     qa = [q for q in ctx["qa"] if q.get("answer")]
     asked = {q["question"] for q in qa}
@@ -701,9 +714,9 @@ def draft_week(conn, log: dict, user: dict, voice_text: str | None = None) -> di
            for u in content.get("uncertain", []) if u["question"] not in asked]
     with tx(conn):
         conn.execute("""UPDATE logs SET content_json=?, ai_draft_json=?, checks_json=?, ai_run_id=?, drafted_at=?, qa_json=?, version=version+1
-                        WHERE id=?""", (dumps(content), dumps(content), dumps(checks), result.run_id, now_iso(), dumps(qa), log["id"]))
-        event(conn, "log.draft", project_id=log["project_id"], user_id=user["id"], ref_id=log["id"], value=result.latency_ms,
-              data={"provider": result.provider, "period": "week", "days": len(ctx["days"])})
+                        WHERE id=?""", (dumps(content), dumps(content), dumps(checks), run_id, now_iso(), dumps(qa), log["id"]))
+        event(conn, "log.draft", project_id=log["project_id"], user_id=user["id"], ref_id=log["id"], value=latency,
+              data={"provider": provider, "period": "week", "days": len(ctx["days"])})
     return get_log(conn, log["id"])
 
 

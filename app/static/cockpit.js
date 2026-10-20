@@ -152,7 +152,8 @@ const Cockpit = {
     },
     toggleFull() {
       this.full = !this.full;
-      try { if (this.full) document.documentElement.requestFullscreen(); else if (document.fullscreenElement) document.exitFullscreen(); } catch (_) { /* 不支持全屏时仍可用 */ }
+      // requestFullscreen 返回 Promise：浏览器拒绝时要在这里接住，否则冒到全局成了页面报错条；拒绝后仍按页面内的展示模式显示
+      try { const p = this.full ? document.documentElement.requestFullscreen() : document.fullscreenElement ? document.exitFullscreen() : null; if (p && p.catch) p.catch(() => {}); } catch (_) { /* 不支持全屏时仍可用 */ }
     },
   },
 };

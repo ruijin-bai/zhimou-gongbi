@@ -371,7 +371,7 @@ def update_user(uid: int, body: UserIn, user=Depends(admin), conn=Depends(db)):
 
 class ProjectIn(BaseModel):
     name: str
-    thresholds: dict[str, float] = {}
+    thresholds: dict[str, float] | None = None   # 不传就保留原阈值（只改别的设置时不清空）
     workdays_per_week: float | None = Field(None, ge=5, le=7)
     cadence: str | None = None
     daily_log: bool | None = None
@@ -383,7 +383,8 @@ class ProjectIn(BaseModel):
 def update_project(body: ProjectIn, user=Depends(admin), conn=Depends(db)):
     p = one(conn, "SELECT * FROM projects WHERE id=?", (user["project_id"],))
     cfg = loads(p["config_json"], {})
-    cfg["thresholds"] = {k: float(v) for k, v in body.thresholds.items() if k in prog_svc.DEFAULT_THRESHOLDS}
+    if body.thresholds is not None:
+        cfg["thresholds"] = {k: float(v) for k, v in body.thresholds.items() if k in prog_svc.DEFAULT_THRESHOLDS}
     if body.workdays_per_week:
         cfg["workdays_per_week"] = body.workdays_per_week
     if body.cadence in ("day", "week"):
@@ -1072,8 +1073,9 @@ def list_reports(user=Depends(viewer), conn=Depends(db)):
     rows = all_(conn, "SELECT * FROM reports WHERE project_id=? ORDER BY id DESC LIMIT 100", (user["project_id"],))
     if user["role"] == "leader":  # 领导只读：只看已发布的报告，草稿还在审核修改中
         rows = [r for r in rows if r["status"] == "published"]
+    old = report_svc.superseded_ids(conn, user["project_id"])
     return [{k: r[k] for k in ("id", "kind", "period_start", "period_end", "status", "created_at", "gen_seconds")} |
-            {"warnings": len(loads(r["number_check_json"], []))} for r in rows]
+            {"warnings": len(loads(r["number_check_json"], [])), "superseded": r["id"] in old} for r in rows]
 
 
 @app.get("/api/reports/{rid}")
@@ -1099,6 +1101,8 @@ def edit_report(rid: int, body: ReportEdit, user=Depends(need("report_gen")), co
         raise HTTPException(400, "已发布的报表不能修改，请重新生成")
     if body.status == "published" and not roles_mod.can(user["role"], "report_publish"):  # 起草权限不含发布（工程主管可编辑，不能直接调接口发布）
         raise HTTPException(403, "无权发布报表")
+    if body.status == "published" and rid in report_svc.superseded_ids(conn, user["project_id"]):
+        raise HTTPException(400, "这是历史草稿：同一周期已有更新的版本，请在新版本上审核发布")
     from .ai import report_agent
     facts = loads(r["facts_json"])
     tpl = facts.get("template") or report_agent.default_template(r["kind"])
@@ -1126,7 +1130,7 @@ def edit_report(rid: int, body: ReportEdit, user=Depends(need("report_gen")), co
 @app.get("/api/reports/{rid}/docx")
 def report_docx(rid: int, user=Depends(viewer), conn=Depends(db)):
     r = one(conn, "SELECT * FROM reports WHERE id=? AND project_id=?", (rid, user["project_id"]))
-    if not r:
+    if not r or (user["role"] == "leader" and r["status"] != "published"):   # 领导只看已发布的（与详情接口一致）
         raise HTTPException(404, "报表不存在")
     path = report_svc.to_docx(r, hide_split=roles_mod.hides_review_split(user["role"]))  # 项目经理导出的版本不含自报/核定拆分
     name = f"{'周报' if r['kind'] == 'week' else '月报'}_{r['period_start']}_{r['period_end']}.docx"
@@ -1397,12 +1401,22 @@ def output_viewer(user=Depends(viewer)) -> dict:
 
 @app.post("/api/output/boq")
 def output_boq(file: UploadFile = File(...), user=Depends(need("output_ops")), conn=Depends(db)):
-    return output_svc.import_boq(conn, user["project_id"], user["id"], file.file.read(30 * 1024 * 1024))
+    return _xlsx_or_400(lambda: output_svc.import_boq(conn, user["project_id"], user["id"], file.file.read(30 * 1024 * 1024)))
+
+
+def _xlsx_or_400(fn):
+    """上传的不是 Excel（.xlsx）时给 400 和一句说明，不报 500。"""
+    import zipfile
+    from openpyxl.utils.exceptions import InvalidFileException
+    try:
+        return fn()
+    except (zipfile.BadZipFile, InvalidFileException, KeyError):
+        raise HTTPException(400, "文件不是有效的 Excel（.xlsx），旧版 .xls 请先另存为 .xlsx") from None
 
 
 @app.post("/api/output/records")
 def output_records(file: UploadFile = File(...), user=Depends(need("output_ops")), conn=Depends(db)):
-    return output_svc.import_records(conn, user["project_id"], user["id"], file.file.read(30 * 1024 * 1024))
+    return _xlsx_or_400(lambda: output_svc.import_records(conn, user["project_id"], user["id"], file.file.read(30 * 1024 * 1024)))
 
 
 @app.post("/api/output/map/suggest")

@@ -19,7 +19,7 @@ from app.services import todo as todo_svc
 
 def test_gap_text_counts_only_real_gaps():
     gt = gate_svc.gap_text
-    assert gt(["前道工序已完成并验收"], 1, 10) == "缺 1 项：前道工序已完成并验收；另 10 项待现场确认"
+    assert gt(["前道工序已完成并验收"], 1, 10) == "缺 1 项：前道工序；另 10 项待现场确认"   # 去掉完成态（U-35），待办与消息同一写法（10-18）
     assert gt([], 0, 10) == "10 项待现场确认"
     assert gt(["图纸为最新版并已会审"], 1, 0) == "缺 1 项：图纸为最新版并已会审"
     assert gt(["甲", "乙", "丙"], 3, 2) == "缺 3 项：甲、乙等；另 2 项待现场确认"
@@ -50,7 +50,7 @@ def test_todo_gate_reason_and_status(env, monkeypatch):
     with closing(conn):
         out = todo_svc.src_gate(c)
     a, b = out
-    assert "缺 1 项：前道工序已完成并验收；另 10 项待现场确认" in a["reason"]
+    assert "缺 1 项：前道工序；另 10 项待现场确认" in a["reason"]
     assert b["reason"].endswith("10 项待现场确认") and "缺" not in b["reason"].split("；", 1)[1]
     for i in out:
         assert "还缺" not in i["reason"] and "11 项" not in i["reason"]

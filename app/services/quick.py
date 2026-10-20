@@ -447,6 +447,12 @@ def mark_invalid(conn, user: dict, sid: int) -> dict:
         raise QuickError(400, "这条上报已处理过")
     conn.execute("UPDATE quick_submissions SET status='invalid', claimed_by=?, claimed_at=? WHERE id=?", (user["id"], now_iso(), sid))
     audit(conn, user["id"], "quick.invalid", f"quick:{sid}", s["receipt"])
+    for f in _findings_of_media(conn, s["project_id"], loads(s["media_json"], [])):   # 上报无效：它识别出的候选一并不采纳，不留在候选队列
+        if find_svc.is_candidate(f) and f["status"] not in ("dismissed", "resolved"):
+            try:
+                find_svc.dismiss_candidate(conn, f["id"], user, f"{find_svc.DISMISS_REASONS['not_hazard']}：扫码上报已标为无效")
+            except (ValueError, PermissionError):
+                pass
     return _one_view(conn, user, sid)
 
 

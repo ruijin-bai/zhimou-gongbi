@@ -60,7 +60,7 @@ const EhBrief = {
     async make() {
       if (this.busy) return;
       this.busy = true;
-      try { await POST("/api/brief"); toast("简报已更新"); this.$emit("changed"); } catch (e) { toast(e.message, true); } finally { this.busy = false; }
+      try { const b = await POST("/api/brief"); const off = !!(b && b.note && /暂不可用/.test(b.note)); toast(off ? b.note : "简报已更新", off); this.$emit("changed"); } catch (e) { toast(e.message, true); } finally { this.busy = false; }
     },
   },
 };

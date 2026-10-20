@@ -87,7 +87,7 @@ def project_users():
       'content':'10 km 双向四车道，路基、中桥1座(3×25 m)、小桥1座(1×16 m)、箱涵5道、路面及交安',
       'employer':'晨溪交通发展局','engineer':'雁桥工程咨询','contractor':'澄岳国际工程',
       'supplier':'晨洲建材','longitude':None,'latitude':None}
-    cfg={'simulation':True,'cadence':'weekly','workdays_per_week':6,'daily_auto':False,'platform':platform,
+    cfg={'simulation':True,'cadence':'week','workdays_per_week':6,'daily_auto':False,'platform':platform,
       'features':{'gongbi':True,'conceal':True,'tickets':True,'gate':True,'talk':True},
       'thresholds':{'red_days':10,'orange_days':5,'yellow_days':2,'stale_days':3}}
     jput('projects',id=1,name='仿真公路项目',code='SIM-ROAD',config_json=cfg,created_at=ts(START))
@@ -522,7 +522,7 @@ def predictions_briefs(imp):
 def minis():
     # Smaller independent projects exist only for leadership comparison.
     for pid,name,code,pct,amount in [(2,'仿真河谷连接线','SIM-VALLEY',.37,4200000),(3,'仿真山岭养护工程','SIM-RIDGE',.81,1800000)]:
-        cfg={'simulation':True,'cadence':'weekly','workdays_per_week':6,'output_plan':{'boq_total':amount,'year_plan':{'2026':amount*.9},'currency':'USD','source':'独立小项目仿真BOQ与年度目标'},'platform':{'stage':'活跃在建','stage_code':'02','source':'仿真主数据底稿'}}
+        cfg={'simulation':True,'cadence':'week','workdays_per_week':6,'output_plan':{'boq_total':amount,'year_plan':{'2026':amount*.9},'currency':'USD','source':'独立小项目仿真BOQ与年度目标'},'platform':{'stage':'活跃在建','stage_code':'02','source':'仿真主数据底稿'}}
         jput('projects',id=pid,name=name,code=code,config_json=cfg,created_at=ts('2026-02-02'))
         uid=21+pid
         put('users',id=uid,username=f'sim_small{pid}',name='方予辰' if pid==2 else '蒋思遥',role='eng_sup',password_hash=password_hash(uid),project_id=pid,company='澄岳国际工程',created_at=ts('2026-02-02'))

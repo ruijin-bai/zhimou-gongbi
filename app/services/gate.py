@@ -291,6 +291,17 @@ class Ctx:
         for r in all_(conn, "SELECT * FROM gate_items WHERE project_id=? ORDER BY id", (project_id,)):
             self.items.setdefault(r["activity_code"], []).append(r)
         self.users = {u["id"]: u for u in all_(conn, "SELECT id, name, role, company, wbs_scope, active FROM users WHERE project_id=?", (project_id,))}
+        # 材料批次属于哪家分包（RJ 10-18 按单位分区）：批次由谁的进场单/合格证入账，就算哪家的；港湾人员入账的不归单位，全项目通用
+        self.batch_units: dict[int, set[str]] = {}
+        for r in (_opt(conn, "SELECT batch_id, uploaded_by FROM tickets WHERE project_id=? AND batch_id IS NOT NULL AND status='confirmed'", (project_id,)) or []):
+            u = self.users.get(r["uploaded_by"])
+            if u and R.is_sub(u["role"]) and u["company"]:
+                self.batch_units.setdefault(r["batch_id"], set()).add(u["company"])
+
+    def act_units(self, act: dict) -> set[str]:
+        """作业归哪家分包：负责范围（wbs_scope 非空）覆盖这项作业的分包技术员所在单位；没人认领时为空，按全项目判断。"""
+        return {u["company"] for u in self.users.values() if u["role"] == "tech" and u["active"] and u["company"] and (u["wbs_scope"] or "").strip()
+                and p6.in_scope(act, u["wbs_scope"])}
 
     @staticmethod
     def _group(rows):
@@ -380,6 +391,7 @@ def chk_qc(ctx: Ctx, act: dict) -> dict:
 
 _CONCEAL_KW = {"rebar": ("钢筋", "rebar", "reinf"), "form": ("模板", "form"), "cage": ("钢筋笼", "钢筋", "笼", "cage", "rebar", "pile"),
                "hole": ("成孔", "孔", "hole", "bore", "桩", "pile")}
+_NOT_REBAR_TPL = {"formwork", "foundation_pit", "pile", "embedded", "waterproof"}
 _STATUS_NAME = {"draft": "草稿", "ready": "待提交", "submitted": "已提交待验收", "passed": "已通过", "rejected": "未通过"}
 
 
@@ -394,8 +406,8 @@ def chk_conceal(ctx: Ctx, act: dict, kind: str) -> dict:
 
     def explicit(r, k): return any(w in text(r) for w in _CONCEAL_KW[k])
 
-    if kind == "rebar":      # 明确是模板验收的记录不计入钢筋，其余通过的记录计入
-        match = [r for r in rows if not (explicit(r, "form") and not explicit(r, "rebar"))]
+    if kind == "rebar":      # 明确是其他内置模板（模板、基槽、桩基、预埋、防水）的记录不计入钢筋，其余通过的记录计入
+        match = [r for r in rows if explicit(r, "rebar") or not ((r.get("template_key") or "") in _NOT_REBAR_TPL or explicit(r, "form"))]
     else:
         match = [r for r in rows if explicit(r, kind)]
     passed = [r for r in match if r["status"] == "passed"]
@@ -435,6 +447,9 @@ def chk_material(ctx: Ctx, act: dict, cat: str) -> dict:
         names = [x for x in (cn, b.get("name")) if x and len(x) >= 1 and x != "other"]
         if any(k in label for k in kws) or any(n in text for n in names):
             rel.append(b)
+    units = ctx.act_units(act)
+    if units:   # 按单位分区：别家分包入账的批次不影响本作业；不归单位的（港湾入账）仍全项目通用
+        rel = [b for b in rel if not ctx.batch_units.get(b["id"]) or ctx.batch_units[b["id"]] & units]
     if not rel:
         return _unknown(f"没有找到与本作业相关的材料批次（按类别、名称匹配；全项目共 {len(ctx.batches)} 批）")
     fail = [b for b in rel if b["retest_status"] == "fail"]
@@ -545,7 +560,7 @@ def summary(conds: list[dict], days: int | None) -> dict:
                           "owner": c["owner"]["name"] if c["owner"] else None} for c in gaps[:3]]}
 
 
-_DONE_TAIL = re.compile(r"已(?:完成并验收|完成|批|到位|落实)(?=$|[（(，,])")
+_DONE_TAIL = re.compile(r"已(?:完成并验收|完成|批|到位|到场|落实)(?=$|[（(，,])")
 
 
 def gap_name(label: str) -> str:
@@ -557,7 +572,7 @@ def gap_text(short_labels: list[str], short_n: int, unknown_n: int) -> str:
     """待办与消息的统一口径：只把真缺项（受阻 + 系统核到确实缺）算作“缺”，待落实另写“待现场确认”（待落实不等于未做）。"""
     parts = []
     if short_n:
-        shown = list(short_labels[:2])
+        shown = [gap_name(x) for x in short_labels[:2]]   # 待办与消息都去掉完成态（“缺：前道工序”，不写“缺：前道工序已完成”）
         parts.append(f"缺 {short_n} 项：" + "、".join(shown) + ("等" if short_n > len(shown) else ""))
     if unknown_n:
         parts.append(f"另 {unknown_n} 项待现场确认" if parts else f"{unknown_n} 项待现场确认")
@@ -641,6 +656,11 @@ def build_list(conn, user: dict, days: int = 14, today: date | None = None, allo
     return {**base, "kpi": kpi, "items": rows[:MAX_ROWS], "truncated": len(rows) > MAX_ROWS}
 
 
+def _owner_ok(u: dict, act: dict) -> bool:
+    """放行条件的责任人：港湾岗位，或负责范围覆盖这道作业的技术员；分包安全员和他人范围的技术员打不开这道作业的清单，不能指给他们。"""
+    return u["role"] not in ("admin", "leader", "sub_safety") and scope_ok(u, act)
+
+
 def _find_act(conn, user: dict, code: str) -> dict:
     imp = p6.current_import(conn, user["project_id"])
     act = one(conn, "SELECT * FROM activities WHERE import_id=? AND code=?", (imp["id"], code)) if imp else None
@@ -663,7 +683,7 @@ def detail(conn, user: dict, code: str, today: date | None = None) -> dict:
     people = []
     if p["admin"]:
         people = [{"id": u["id"], "name": u["name"], "role_name": R.role_name(u["role"]), "company": u["company"] or ""}
-                  for u in ctx.users.values() if u["active"] and u["role"] not in ("admin", "leader")]
+                  for u in ctx.users.values() if u["active"] and _owner_ok(u, act)]
     return {**head, "conditions": conds, "perms": p, "people": people, "notice": NOTICE, "today": today.isoformat(),
             "can_add_custom": p["admin"] and sum(1 for c in conds if c["custom"]) < MAX_CUSTOM}
 
@@ -783,8 +803,8 @@ def assign(conn, user: dict, code: str, key: str, owner_id: int | None, due_date
     target = None
     if owner_id:
         target = one(conn, "SELECT * FROM users WHERE id=? AND project_id=? AND active=1", (owner_id, pid))
-        if not target or target["role"] in ("admin", "leader"):
-            raise ValueError("责任人无效")
+        if not target or not _owner_ok(target, act):
+            raise ValueError("责任人须是港湾岗位或负责这道作业的技术员（对方要能打开这道作业的放行清单）")
     prev = one(conn, "SELECT owner_id FROM gate_items WHERE project_id=? AND activity_code=? AND cond_key=?", (pid, code, key))
     with tx(conn):
         _upsert(conn, pid, code, d, owner_id=owner_id or None, due_date=due)

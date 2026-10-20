@@ -244,7 +244,7 @@ def build_week_prompt(ctx: dict) -> str:
         L += [f"{n['date']} {n['time']} {n['text']}" for n in ctx["notes"][:80]]
     L.append("\n【每日记录合计（系统计算，直接采用）】作业代码 | 本周合计 | 单位 | 最后一次累计% | 记录天数")
     for code, v in ctx["sums"].items():
-        L.append(f"{code} | {v['qty']:g} | {v['unit']} | {v['last_pct'] if v['last_pct'] is not None else '未知'} | {v['days']}")
+        L.append(f"{code} | {format(v['qty'], 'g') if v['qty'] is not None else '未知'} | {v['unit']} | {v['last_pct'] if v['last_pct'] is not None else '未知'} | {v['days']}")
     if ctx.get("labor_avg"):
         L.append("日均人员：" + "；".join(f"{k} {v:g}" for k, v in ctx["labor_avg"].items()))
     if ctx.get("mach_avg"):
@@ -288,6 +288,14 @@ def mock_week(ctx: dict) -> dict:
             "materials": [], "issues": issues[:8],
             "tomorrow": [{"desc": f"推进{a['name']}", "activity_code": a["code"], "sources": ["PLAN"]} for a in acts if a.get("early_start", "") > ctx["week_end"]][:3],
             "photo_notes": [], "notes": "", "uncertain": unc}
+
+
+def rule_week(ctx: dict, reason: str = "") -> dict:
+    """AI 不可用时的周汇总：只搬每日日志里已有的内容和每日记录合计，不写下周计划、不提问；摘要写明是规则汇总，请人逐项核对。"""
+    out = mock_week(ctx)
+    days = sum(1 for d in ctx["days"] if d["summary"])
+    why = "AI 暂不可用" + (f"（{reason[:60]}）" if reason else "")
+    return {**out, "summary": f"规则汇总：{why}，已按本周 {days} 天的每日记录合计整理，请逐项核对", "tomorrow": [], "uncertain": []}
 
 
 # ============================================================================ “没有记录”不等于“没施工”

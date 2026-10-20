@@ -811,8 +811,8 @@ def covered(conn, project_id: int, activity_code: str | None = None, part: str |
         sql += " AND template_key=?"
         args.append(template_key)
     for r in all_(conn, sql, args):
-        if (activity_code and r["activity_code"] == activity_code) or (part and _np(r["part"]) == _np(part)):
-            return True
+        if (activity_code and r["activity_code"] == activity_code) or (part and not r["activity_code"] and _np(r["part"]) == _np(part)):
+            return True   # 关联了作业的记录只算那个作业；同部位匹配只用于没关联作业的记录（部位常只到“涵洞”一级，不能一份记录盖住同部位全部作业）
     return False
 
 
@@ -822,6 +822,7 @@ def _started(a: dict) -> bool:
     return bool(a.get("act_start") or a.get("act_finish") or a.get("status") in ("进行中", "已完成") or (a.get("phys_pct") or 0) > 0)
 
 
+_PROCURE = re.compile(r"采购|供货|订货|Procure|Purchas|Supply", re.IGNORECASE)
 _GATE_TPL = {"rebar": "rebar", "form": "formwork", "hole": "pile", "cage": "pile"}   # 放行清单 conceal:<kind> → 验收模板
 
 
@@ -880,11 +881,12 @@ def gaps(conn, user: dict) -> dict:
     recs = all_(conn, "SELECT id, activity_code, part, template_key, status, created_by FROM conceal_records WHERE project_id=?", (pid,))
     out, by_part, by_group = [], defaultdict(lambda: {"done": 0, "pending": 0, "missing": 0}), defaultdict(lambda: {"done": 0, "pending": 0, "missing": 0})
     for a in acts:
-        if a.get("is_milestone") or not _started(a):
-            continue
+        if a.get("is_milestone") or not _started(a) or _PROCURE.search(f"{a['name']} {a.get('wbs_path') or ''}"):
+            continue   # 采购/供货类作业名称里带“模板”“桩”也不是要隐蔽验收的施工作业
         part = part_svc.activity_part(a) or part_svc.UNASSIGNED
         for t in match_templates(tpls, f"{a['name']} {a['wbs_path']}"):
-            mine = [r for r in recs if r["template_key"] == t["key"] and (r["activity_code"] == a["code"] or (part != part_svc.UNASSIGNED and _np(r["part"]) == _np(part)))]
+            mine = [r for r in recs if r["template_key"] == t["key"] and (r["activity_code"] == a["code"]
+                    or (not r["activity_code"] and part != part_svc.UNASSIGNED and _np(r["part"]) == _np(part)))]   # 关联作业的记录只算该作业
             if any(r["status"] in OK_STATUS for r in mine):
                 state = "done"
             elif mine:
@@ -927,6 +929,8 @@ def _record_doc_section(doc, conn, v: dict, level: int = 1) -> None:
     part_svc._table(doc, ["部位", "作业", "验收项目", "验收日期", "编制人", "记录状态"],
                     [[v["part"], f"{v['activity_code']} {v['activity_name'] or ''}".strip() if v["activity_code"] else "—", tpl["name"], v["inspection_date"],
                       v["created_by"], v["status_name"] + ("（带缺项确认）" if v["forced"] else "")]])
+    if v.get("supervisor_name") or v.get("result_note"):   # 报验时填的监理姓名与监理意见一并成册
+        doc.add_paragraph("监理：" + (v.get("supervisor_name") or "—") + (f"；监理意见：{v['result_note']}" if v.get("result_note") else ""))
     chk = v["check"]
     doc.add_paragraph("资料检查：" + chk["conclusion"] + ("" if chk["complete"] else
                       "；缺拍：" + ("、".join(m["label"] for m in chk["missing_shots"]) or "无") + "；待补数据：" + ("、".join(m["label"] for m in chk["pending_items"]) or "无")))

@@ -41,7 +41,7 @@ PM_FORBIDDEN = frozenset({"log_review", "log_low", "log_missing", "week_missing"
                           "candidate", "gate", "gate_more", "quick", "ticket_risk", "ticket_pending", "conceal_gap", "conceal_todo", "conceal_result", "alert",
                           "letter", "scan_failed"})   # letter：致分包文书的签收/回复/接受，是执行层事项；scan_failed：照片识别失败重试
 # 项目经理待办的白名单（D7、D19；claim_notice 为索赔通知时效剩 3 天升级，用户 10-08 已定）：赶工决定（crash，不与预警反馈 alert 重名）、升级到经理的高风险隐患、周报发布、本人的例会行动项
-PM_ALLOWED = frozenset({"crash", "escalated", "report", "meeting", "claim_notice"})
+PM_ALLOWED = frozenset({"crash", "escalated", "report", "meeting", "claim_notice", "doc_confirm"})   # doc_confirm：须项目经理确认的工笔文书（RJ 10-18）
 READONLY_ROLES = frozenset({"leader", "admin"})
 # 项目经理“智能体今日处理”只列进度、质量、安全相关的 Agent（与智能应用页同一份，定义在 roles.py）
 PM_AGENTS = R.PM_AGENTS
@@ -106,7 +106,8 @@ def _cap(rows: list[dict], source: str, total: int | None, noun: str, route: str
     total = len(rows) if total is None else total
     out = rows[:PER_SOURCE]
     if total > len(out):
-        out.append(item(source + "_more", "more", module, f"另有 {total - len(out)} 项{noun}", "以上按紧急程度列出前几项，其余请到对应页面查看", "更多", tone="gray",
+        unit = "" if noun[:1] in "条份人个张项件" else "项"   # 名词自带量词（“条已确认红色预警”“人上周进度未确认”）时不再叠“项”
+        out.append(item(source + "_more", "more", module, f"另有 {total - len(out)} {unit}{noun}", "以上按紧急程度列出前几项，其余请到对应页面查看", "更多", tone="gray",
                         label="查看全部", route=route))
         out[-1]["more_n"] = total - len(out) + 1   # 折叠掉的条数：首页指标按“列出的 + 折叠的”计，与台账同源（验收 I1）
         # 折叠掉的条目也带上标题与直达地址（RJ 10-11）：首页这一行可展开逐条查看（框内悬停滚动），不必跳页
@@ -256,22 +257,24 @@ def src_my_findings(c: Ctx) -> list[dict]:
     elif c.role == "sub_safety":
         ids = role_views.scope_ids(c.conn, c.user) or [c.uid]
         rows = find_svc.list_for(c.conn, c.pid, agent="safety", status="active", assignee_ids=ids, limit=60)
+        # 派给分包安全员本人的质量事项/质控提醒也要出现（生产库里有这样派的，原来哪个待办都看不到）
+        rows += [f for f in find_svc.list_for(c.conn, c.pid, status="active", assignee_id=c.uid, limit=60) if f["agent"] != "safety"]
         rows = [f for f in rows if f["status"] in ("open", "rejected")]
     else:
         return []
     rows.sort(key=lambda f: (0 if f["overdue"] else 1, f["due_date"] or "9999", {"high": 0, "medium": 1, "low": 2}.get(f["level"], 3)))
-    out = []
+    out, qc = [], []   # 整改与质控提醒分开限额：大量超期质控提醒不能把新整改、被退回的整改挤进“另有 N 项”
     for f in rows:
         if f["agent"] == "safety" and f["status"] in ("open", "rejected"):
             out.append(_rectify_item(c, f))
         elif f["kind"] == "qc_reminder":
-            out.append(item("qc", f["id"], "quality", f["title"], "开工前质控点：请到场执行并勾选", f["status_name"], tone="red" if f["overdue"] else "blue",
+            qc.append(item("qc", f["id"], "quality", f["title"], "开工前质控点：请到场执行并勾选", f["status_name"], tone="red" if f["overdue"] else "blue",
                             due=f["due_date"], overdue=f["overdue"], label="去执行", route=f"finding?id={f['id']}", trace=None))
         else:
             out.append(item("my_finding", f["id"], _module_of(f["agent"]), f["title"], f"派给你的{f['agent_name']}事项（{f['level_name']}）", f["status_name"],
                             tone="red" if f["overdue"] else "orange" if f["level"] == "high" else "blue", due=f["due_date"], overdue=f["overdue"],
                             route=f"finding?id={f['id']}", thumb=_thumb(f), trace={"type": "finding", "id": f["id"]}))
-    return _cap(out, "my_finding", len(out), "待办事项", "tasks" if c.role == "tech" else "ledger", "safety")
+    return _cap(out, "my_finding", len(out), "待办事项", "tasks" if c.role == "tech" else "ledger", "safety") + _cap(qc, "qc", len(qc), "质控提醒", "tasks" if c.role == "tech" else "ledger", "quality")
 
 
 def _closing_quick(f_id: int) -> list[dict]:
@@ -504,8 +507,10 @@ def src_quality(c: Ctx) -> list[dict]:
         return []
     rows = [f for f in find_svc.list_for(c.conn, c.pid, agent="quality", status="active", limit=100) if f["kind"] != "qc_reminder"]
     rows.sort(key=lambda f: (0 if f["overdue"] else 1, f["due_date"] or "9999"))
-    out = [item("quality", f["id"], "quality", f["title"], f"{f['assignee'] or '未指派'}负责的质量问题（{f['level_name']}）", f["status_name"],
-                tone="red" if f["overdue"] else "orange" if f["level"] == "high" else "blue", due=f["due_date"], overdue=f["overdue"],
+    out = [item("quality", f["id"], "quality", f["title"],
+                f"{f['assignee'] or '分包'}报整改已完成，请核实后确认闭环或退回" if f["status"] == "rectifying" else f"{f['assignee'] or '未指派'}负责的质量问题（{f['level_name']}）",
+                f["status_name"], tone="red" if f["overdue"] else "orange" if f["level"] == "high" or f["status"] == "rectifying" else "blue", due=f["due_date"], overdue=f["overdue"],
+                label="复核" if f["status"] == "rectifying" else "去处理", quick=_closing_quick(f["id"]) if f["status"] == "rectifying" else None,   # 分包报复核的就地确认闭环/退回
                 route=f"finding?id={f['id']}", trace={"type": "finding", "id": f["id"]}) for f in rows]
     return _cap(out, "quality", len(out), "质量问题", "quality", "quality")
 
@@ -744,10 +749,29 @@ def src_reports(c: Ctx) -> list[dict]:
     """周/月报草稿：项目经理审核发布；工程主管审阅修改（草稿已存在才出条目）。"""
     if not (R.can(c.role, "report_publish") or R.can(c.role, "report_gen")) or c.role not in ("manager", "eng_sup"):
         return []
-    rows = all_(c.conn, "SELECT id, kind, period_start, period_end FROM reports WHERE project_id=? AND status='draft' AND narrative_json IS NOT NULL ORDER BY id DESC LIMIT 5", (c.pid,))
-    return [item("report", r["id"], "report", f"{'周报' if r['kind'] == 'week' else '月报'} {r['period_start']}～{r['period_end']}",
+    from . import reports as report_svc
+    old = report_svc.superseded_ids(c.conn, c.pid)   # 历史草稿（同周期已有新版本）不是待办
+    # 按周期倒序（真实库里 id 先后与周期先后不一致，最新一期可能 id 最小）；超出部分折成“另有 N 份”
+    rows = [r for r in all_(c.conn, "SELECT id, kind, period_start, period_end FROM reports WHERE project_id=? AND status='draft' AND narrative_json IS NOT NULL "
+                                    "ORDER BY period_end DESC, id DESC LIMIT 60", (c.pid,)) if r["id"] not in old]
+    return _cap([item("report", r["id"], "report", f"{'周报' if r['kind'] == 'week' else '月报'} {r['period_start']}～{r['period_end']}",
                  "草稿已由报表 Agent 起草，数字经系统校验；请审核后发布" if c.role == "manager" else "草稿已起草，请审阅修改后交项目经理审核发布", "待审核", tone="blue",
-                 label="去审核" if c.role == "manager" else "去审阅", route=f"report?id={r['id']}", ai=True) for r in rows]
+                 label="去审核" if c.role == "manager" else "去审阅", route=f"report?id={r['id']}", ai=True) for r in rows], "report", len(rows), "份周/月报草稿", "rpt", "report")
+
+
+def src_doc_confirm(c: Ctx) -> list[dict]:
+    """工笔文书待确认（RJ 10-18）：致分包函、英文周报/月报、索赔意向通知函等须本岗位确认才生效的草稿；同类同对象只列最新一版。"""
+    from ..ai import docs_registry as reg
+    kinds = [k for k, t in reg.TYPES.items() if not t.get("legacy") and c.role in t.get("confirm", ())]
+    if not kinds:
+        return []
+    marks = ",".join("?" for _ in kinds)
+    rows = all_(c.conn, f"""SELECT d.id, d.kind, d.title, d.created_at FROM gongbi_docs d WHERE d.project_id=? AND d.status='draft' AND d.kind IN ({marks})
+                            AND NOT EXISTS (SELECT 1 FROM gongbi_docs n WHERE n.project_id=d.project_id AND n.kind=d.kind AND n.ref=d.ref AND n.id>d.id)
+                            ORDER BY d.id DESC LIMIT 20""", (c.pid, *kinds))
+    out = [item("doc_confirm", r["id"], "report", r["title"], f"{reg.TYPES[r['kind']].get('zh') or reg.TYPES[r['kind']]['name']}已起草，须你核对确认后才生效",
+                "待确认", tone="blue", label="去确认", route=f"reports?kind={r['kind']}&doc={r['id']}", ai=True) for r in rows]
+    return _cap(out, "doc_confirm", len(out), "文书待确认", "reports", "report")
 
 
 def src_claim_notice(c: Ctx) -> list[dict]:
@@ -788,7 +812,7 @@ def src_letters(c: Ctx) -> list[dict]:
                             "待接受", tone="blue", label="去查看", route=route))
         else:
             out.append(item("letter", r["id"], mod, f"{name}超过 24 小时未签收：{d.get('title', '')}", f"{r['company']}尚未签收，已进入催办", "未签收", tone="orange", label="去查看", route=route))
-    return _cap(out, "letter", len(out), "份致分包文书", "letters", "site")
+    return _cap(out, "letter", len(out), "致分包文书", "letters", "site")
 
 
 def src_meetings(c: Ctx) -> list[dict]:
@@ -823,7 +847,7 @@ def src_quick(c: Ctx) -> list[dict]:
     scan = {"pending": "智能体识别中", "hazard": "已识别出隐患", "clear": "未发现明显隐患", "failed": "识别暂不可用", "skipped": "未做识别"}
     out = []
     for s in rows:
-        if any(f["candidate"] and f["id"] in c._cand_ids for f in s["findings"]):
+        if s["findings"]:   # 识别出过隐患：以候选条目为准（处理完的候选已转入台账），同一件事不再出“待认领”
             continue
         who = " · ".join(x for x in (s["team"], s["name"]) if x)
         out.append(item("quick", s["id"], "safety", f"扫码上报：{s['label']}（回执 {s['receipt']}）",
@@ -842,7 +866,7 @@ SOURCES: dict[str, list] = {
     "eng_sup": [src_decisions, src_quality, src_log_review, src_week_missing, src_data_gap, src_gate, src_mapping, src_site_quality, src_reports, src_claim_notice, src_letters, src_meetings],
     "safety_sup": [src_candidates, src_scan_failed, src_safety_board, src_letters, src_quick, src_meetings],
     # 项目经理只留拍板项（D7）与本人的例会行动项（D19）
-    "manager": [src_crash, src_escalated, src_claim_notice, src_reports, src_meetings],
+    "manager": [src_crash, src_escalated, src_claim_notice, src_reports, src_doc_confirm, src_meetings],
 }
 
 
@@ -1020,6 +1044,9 @@ def build(conn, user: dict, today: date | None = None) -> dict:
             order.setdefault(g["source"].replace("_more", ""), n)
         items += got
     items = _scope_guard(c, items)
+    if R.is_sub(c.role):   # “来历”（/api/ai/trace）只对港湾岗位开放，分包岗位的待办不放这个按钮，免得点开 403
+        for i in items:
+            i["trace"] = None
     items.sort(key=_sort_key(c, order))
     total = len(items)
     items = items[:MAX_ITEMS]
