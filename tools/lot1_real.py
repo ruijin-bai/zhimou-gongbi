@@ -76,8 +76,9 @@ def run(apply=False, weekly=False, confirm_daily=False):
     from app.db import all_, audit, connect, dumps, loads, now_iso, one, tx
     from app.services import logs, output, xlsx_daily
 
-    if settings.db_path.resolve() != (ROOT / "data/zhimou.db").resolve():
-        raise RuntimeError("拒绝：运行配置没有指向本项目正式库 data/zhimou.db")
+    from app import storage
+    if settings.db_path.resolve() != (storage.folder("real") / "zhimou.db").resolve():
+        raise RuntimeError("拒绝：运行配置没有指向本项目正式库")
     c = connect()
     p = one(c, "SELECT id,name FROM projects WHERE code=?", (CODE,))
     if not p:

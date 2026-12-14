@@ -1,4 +1,8 @@
 @echo off
+if exist "%~dp0.zb-separated" (
+  call "%~dp0tools\launch.bat" real %*
+  exit /b
+)
 chcp 65001 >nul
 cd /d %~dp0
 if not exist .venv (

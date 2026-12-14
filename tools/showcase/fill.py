@@ -23,6 +23,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from app import storage
 SEED = 20261011
 LOG: list[str] = []
 SUPERVISOR = "Engr. Okafor（监理）"
@@ -172,7 +174,7 @@ def hazard_photos(c: Ctx):
         cat = (row[0]["title"].split("：")[0] if row else "")
         return {"resolved": True, "same_scene": True, "reason": VERIFY_REASON.get(cat, "整改后照片显示原隐患已消除，同一位置。"), "remaining": ""}
 
-    photos = ROOT / "sim_assets" / "photos"
+    photos = storage.folder("assets") / "photos"
     plan = [  # (照片, 隐患, 整改人, 整改时间, 安全主管复查时间；None=留给演示日待复查)
         ("R08", 14, "zhao", "2026-09-24T10:20:00", "2026-09-24T15:10:00"),
         ("R06", 85, "qian", "2026-09-26T09:50:00", "2026-09-26T16:30:00"),
@@ -255,7 +257,7 @@ def h10(c: Ctx):
     from tools.sim_replay.watermark import stamp
     from tools.showcase.rename import NEW_NAME
     with at("2026-09-30T15:30:00"):
-        raw = stamp(ROOT / "sim_assets" / "photos" / "R10.jpg", datetime(2026, 9, 30, 15, 30), "钢筋加工场", "隐患整改完成", NEW_NAME)
+        raw = stamp(storage.folder("assets") / "photos" / "R10.jpg", datetime(2026, 9, 30, 15, 30), "钢筋加工场", "隐患整改完成", NEW_NAME)
         r = c.call("qian", "POST", "/api/media", files=[("files", ("R10.jpg", raw, "image/jpeg"))],
                    data={"purpose": "rectify", "scan": "0", "taken_at": ["2026-09-30T15:30:00"], "place": ["钢筋加工场"]})
         rid = int(((r.get("items") if isinstance(r, dict) else r) or [{}])[0]["id"])
@@ -279,7 +281,7 @@ def conceal(c: Ctx):
     r = c.q("SELECT status, photos_json FROM conceal_records WHERE id=1")
     if not r or r[0]["status"] != "draft":
         return
-    photos = ROOT / "sim_assets" / "photos"
+    photos = storage.folder("assets") / "photos"
     for code, shot, hm in (("C11", "position", "10:05"), ("C12", "diameter", "11:20"), ("C13", "sediment", "13:40")):
         taken = f"2026-09-17T{hm}:00"
         with at("2026-09-18T09:30:00"):
@@ -618,13 +620,13 @@ STEPS = [("hazard_photos", hazard_photos), ("h10", h10), ("qr", qr), ("conceal",
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data-dir", default=str(ROOT / "data_showcase"))
+    ap.add_argument("--data-dir", default=str(storage.folder("showcase")))
     ap.add_argument("--day", default="2026-10-04")
     ap.add_argument("--mock", action="store_true", help="不装仿真撰写，直接用系统离线结果（调试用）")
     ap.add_argument("--only", default="")
     ap.add_argument("--dump", default="", help="把每次 AI 调用的事实与结果写到这个 JSON 文件（撰写前看事实用）")
     a = ap.parse_args()
-    data_dir = Path(a.data_dir).resolve()
+    data_dir = storage.guard_target(a.data_dir, "showcase")
     if data_dir == (ROOT / "data").resolve() or not (data_dir / "DEMO_COPY.json").exists():
         sys.exit("只能对演示副本运行（需有 DEMO_COPY.json，且不能是 data/）")
     os.environ.update(ZB_DATA_DIR=str(data_dir), ZB_SCHEDULER="0", ZB_DEV_LOGIN="1", ZB_AI_PROVIDER="mock", ZB_ENV_FILE="NUL")

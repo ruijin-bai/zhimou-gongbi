@@ -26,7 +26,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-ASSETS = ROOT / "sim_assets"
+from app import storage
+ASSETS = storage.folder("assets")
 PHOTOS = Path(os.environ.get("SIM_PHOTOS") or (ASSETS / "photos"))
 TZ = datetime.now().astimezone().tzinfo
 PASSWORD = "sim12345"
@@ -907,14 +908,19 @@ def reset(data_dir: Path) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data-dir", default=str(ROOT / "data"))
+    ap.add_argument("--data-dir", default=str(storage.folder("dev") if storage.managed() else ROOT / "data"))
     ap.add_argument("--mock", action="store_true")
     ap.add_argument("--to", default="2026-10-05")
     ap.add_argument("--reset", action="store_true", help="先删除新仿真项目（先自动备份数据库），再从头回放")
     ap.add_argument("--organize-each-note", action="store_true", help="每条随手记后都让 AI 重整当日日志（与产品一致，但慢约 3 倍）")
     ap.add_argument("--ai-timeout", type=float, default=360, help="本回放进程内的单次 AI 调用超时秒数（不改系统设置；高峰期长请求常超过默认 180 秒）")
     a = ap.parse_args()
-    data_dir = Path(a.data_dir).resolve()
+    data_dir = storage.guard_target(a.data_dir, "dev")
+    if storage.managed():
+        if data_dir == storage.folder("dev"):
+            storage.verify_db(data_dir, "dev")
+        storage.offline("dev")
+        a.mock = True
     data_dir.mkdir(parents=True, exist_ok=True)
     db = data_dir / "zhimou.db"
     if db.exists() and (a.reset or not (data_dir / "sim_replay_state.json").exists()):

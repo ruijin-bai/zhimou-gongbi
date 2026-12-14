@@ -7,6 +7,11 @@
 # 其他参数（端口、手机访问等）直接用：.venv/bin/python -m tools.demo_serve --help
 set -e
 cd "$(dirname "$0")"
+if [ -f .zb-separated ]; then
+  PY=.venv/bin/python
+  [ -x "$PY" ] || PY=python3
+  exec "$PY" -X utf8 -m tools.launch demo "$@"
+fi
 PY=.venv/bin/python
 [ -x "$PY" ] || { echo "请先运行 start.sh 创建虚拟环境"; exit 2; }
 "$PY" -c "import time_machine" 2>/dev/null || { echo "缺少演示依赖 time-machine，请先运行：$PY -m pip install -r requirements-demo.txt"; exit 2; }

@@ -59,7 +59,11 @@ def password_hash(i):
 
 def reset_own():
     target=DATA/'zhimou.db'
-    assert target.resolve().parent==DATA.resolve() and DATA.name=='data_codex'
+    from app import storage
+    if storage.managed():
+        raise SystemExit("分离模式请使用恢复决赛演示数据.bat，禁止在运行目录原地重建。")
+    if target.resolve().parent != DATA.resolve() or DATA.name != 'data_codex' or DATA.resolve() != DATA:
+        raise SystemExit("仿真路径不符合预期")
     if target.exists():
         # Refuse rebuild against a running 8663 instance; SQLite backup before reset.
         import socket

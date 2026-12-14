@@ -14,21 +14,25 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from app import storage
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data-dir", default=str(ROOT / "data_showcase"))
+    ap.add_argument("--data-dir", default=str(storage.folder("showcase")))
     ap.add_argument("--day", default="2026-10-05")
     ap.add_argument("--assets", default="")
     a = ap.parse_args()
-    data_dir = Path(a.data_dir).resolve()
+    data_dir = storage.guard_target(a.data_dir, "showcase")
     if data_dir == (ROOT / "data").resolve() or not (data_dir / "DEMO_COPY.json").exists():
         sys.exit("只能对演示副本运行")
     os.environ["ZB_DATA_DIR"] = str(data_dir)
     sys.path.insert(0, str(ROOT))
     from tools.showcase import rename as R
     assets = Path(a.assets) if a.assets else data_dir / "_assets"
+    if storage.managed() and a.assets and assets.resolve() != (data_dir / "_assets").resolve():
+        storage.guard_target(assets)
     R.build_assets(assets)
     conn = sqlite3.connect(data_dir / "zhimou.db", isolation_level=None)
     conn.execute("PRAGMA foreign_keys=OFF")

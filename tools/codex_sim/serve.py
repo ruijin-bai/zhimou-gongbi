@@ -1,6 +1,11 @@
 """python -X utf8 tools/codex_sim/serve.py --port 8663"""
 import sys
-from runtime import configure, ROOT
+from runtime import configure, ROOT, storage
+if storage.managed():
+    from tools.launch import demo_lock, serve
+    with demo_lock():
+        serve("demo", False)
+    raise SystemExit(0)
 configure()
 sys.path.insert(0, str(ROOT))
 import time_machine

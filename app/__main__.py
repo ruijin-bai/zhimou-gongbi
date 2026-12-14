@@ -53,6 +53,12 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
 
+    if args.cmd in ("simulate", "demo-roles", "init"):
+        from . import storage
+        if storage.managed():
+            from .config import settings
+            storage.guard_target(settings.data_dir, "dev")
+
     if args.cmd == "serve":
         import uvicorn
 

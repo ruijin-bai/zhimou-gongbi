@@ -21,6 +21,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from app import storage
 REPORT: list[dict] = []
 UNIT_MAP = {"立方米": "m3", "m³": "m3", "方": "m3", "平方米": "m2", "m²": "m2", "㎡": "m2", "米": "m", "延米": "m"}
 TYPO = [("半河站", "拌合站"), ("母绑", "模板")]
@@ -288,9 +290,9 @@ def typos(conn):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data-dir", default=str(ROOT / "data_showcase"))
+    ap.add_argument("--data-dir", default=str(storage.folder("showcase")))
     a = ap.parse_args()
-    data_dir = Path(a.data_dir).resolve()
+    data_dir = storage.guard_target(a.data_dir, "showcase")
     if data_dir == (ROOT / "data").resolve() or not (data_dir / "DEMO_COPY.json").exists():
         sys.exit("只能对演示副本运行")
     os.environ.update(ZB_DATA_DIR=str(data_dir), ZB_SCHEDULER="0", ZB_DEV_LOGIN="1", ZB_AI_PROVIDER="mock", ZB_ENV_FILE="NUL")

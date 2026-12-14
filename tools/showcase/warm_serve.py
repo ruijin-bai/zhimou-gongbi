@@ -14,6 +14,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from app import storage
 LABEL = "仿真演示（未接入模型）"
 
 
@@ -61,10 +63,12 @@ def install_filter(app):
 
 def main():
     argv = sys.argv[1:]
-    dd = argv[argv.index("--data-dir") + 1] if "--data-dir" in argv else str(ROOT / "data_showcase")
-    os.environ.update(ZB_DATA_DIR=str(Path(dd).resolve()), ZB_SCHEDULER="0", ZB_DEV_LOGIN="1", ZB_AI_PROVIDER="mock", ZB_ENV_FILE=os.devnull)
-    sys.path.insert(0, str(ROOT))
     from tools import demo_serve
+    if "--data-dir" not in argv and not any(a.startswith("--data-dir=") for a in argv):
+        argv.extend(["--data-dir", str(storage.folder("showcase"))])
+    args = demo_serve.parse(argv)
+    dd = storage.guard_target(args.data_dir, "showcase")
+    os.environ.update(ZB_DATA_DIR=str(dd), ZB_SCHEDULER="0", ZB_DEV_LOGIN="1", ZB_AI_PROVIDER="mock", ZB_ENV_FILE=os.devnull)
     from tools.showcase import author
     author.install()
     from app.main import app

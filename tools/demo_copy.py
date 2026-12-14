@@ -341,6 +341,11 @@ def _drop_files(media: Path, rels: set[str]) -> int:
 
 def make_copy(src_dir, dst_dir, day: str = DEFAULT_DAY, force: bool = False) -> dict:
     src_dir, dst = Path(src_dir).resolve(), Path(dst_dir).resolve()
+    from app import storage
+    try:
+        storage.guard_target(dst)
+    except ValueError as exc:
+        raise CheckError(str(exc)) from exc
     day = date.fromisoformat(str(day)).isoformat()
     if _inside(dst, src_dir) or _inside(src_dir, dst):
         raise CheckError("演示副本目录不能与业务数据目录重叠")
@@ -401,7 +406,9 @@ def make_copy(src_dir, dst_dir, day: str = DEFAULT_DAY, force: bool = False) -> 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m tools.demo_copy", description="把业务库只读复制成演示副本，清理晚于演示日的记录")
-    ap.add_argument("--src-dir", default=str(ROOT / "data"), help="业务数据目录（只读），默认 data/")
+    sys.path.insert(0, str(ROOT))
+    from app import storage
+    ap.add_argument("--src-dir", default=str(storage.folder("real")), help="业务数据目录（只读），默认 data/")
     ap.add_argument("--dst", default=str(ROOT / "data_demo"), help="演示副本目录，默认 data_demo/")
     ap.add_argument("--day", default=DEFAULT_DAY, help=f"演示日，默认 {DEFAULT_DAY}")
     ap.add_argument("--force", action="store_true", help="覆盖已有的演示副本")

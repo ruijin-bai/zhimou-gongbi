@@ -21,7 +21,8 @@ from . import scenario as S
 from .docs_render import as_phone_photo, cert, concrete_ticket, material_receipt
 
 ROOT = Path(__file__).resolve().parents[2]
-ASSETS = ROOT / "sim_assets"
+from app import storage
+ASSETS = storage.folder("assets")
 NOTES = ASSETS / "cache" / "notes.json"
 VOICE = ASSETS / "voice"
 DOCS = ASSETS / "docs"
@@ -225,6 +226,9 @@ def main() -> None:
     ap.add_argument("--mock", action="store_true", help="不调模型，用模板生成随手记（调试用）")
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args()
+    if storage.managed():
+        storage.require("assets")
+        a.mock = True
     allp = not (a.notes or a.voice or a.docs)
     if a.notes or allp:
         cache = make_notes(a.mock, a.force)

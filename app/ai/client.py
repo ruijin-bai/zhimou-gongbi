@@ -242,6 +242,8 @@ def _dispatch(lane: str, send: Callable[[pool.PoolKey], Any], events: list[str],
         err.tries = tries[0]
         return err
 
+    if settings.ai_provider == "disabled":
+        raise fail("演示环境已关闭外部 AI 调用", "paused")
     tried: list[int] = []
     net_n = to_n = srv_n = rate_n = 0
     while True:

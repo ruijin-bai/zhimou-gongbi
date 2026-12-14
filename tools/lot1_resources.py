@@ -29,7 +29,8 @@ def run(apply=False):
     from app.db import audit, connect, dumps, loads, now_iso, one, tx
     from app.config import settings
 
-    if settings.db_path.resolve() != (ROOT / "data/zhimou.db").resolve():
+    from app import storage
+    if settings.db_path.resolve() != (storage.folder("real") / "zhimou.db").resolve():
         raise RuntimeError("拒绝：不是指定正式库")
     c = connect()
     project = one(c, "SELECT id FROM projects WHERE code='CHEC/NG/2025/006'")

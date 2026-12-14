@@ -131,7 +131,11 @@ def _add_user(env, username, role, project_id=None):
 
 GOLDEN_SAMPLE = "e42c32217b2ce69720034d58e755a9c65f39d592edbf1297938d3d804a0211ae"
 GOLDEN_REAL_PHYS = "2f01a7ccc82270c77d6355b1e6d9f3c4bab8a74f01db2f32df2605e9c654eac3"
-REAL_XER = Path(r"D:\桌面\CHEC\竞赛\人工智能+竞赛\复选\智眸\XER多期\LOT1_费用资源数量调整版.xer")
+# 文件随竞赛资料归档，优先使用当前目录，兼容旧版资料布局。
+REAL_XER = (Path(__file__).resolve().parents[3] / "06_参考与策划" / "智眸工笔" /
+            "项目源资料" / "P6计划" / "LOT1_费用资源数量调整版.xer")
+if not REAL_XER.is_file():
+    REAL_XER = Path(r"D:\桌面\CHEC\竞赛\人工智能+竞赛\复选\智眸\XER多期\LOT1_费用资源数量调整版.xer")
 
 
 def _h(x) -> str:

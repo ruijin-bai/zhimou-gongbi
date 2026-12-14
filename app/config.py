@@ -79,6 +79,27 @@ class Settings:
 
 
 def load_settings() -> Settings:
+    from . import storage
+    if storage.managed():
+        if not os.environ.get("ZB_DATA_DIR"):
+            raise ValueError("请使用启动真实项目、启动决赛演示或启动开发测试入口")
+        target = Path(os.environ["ZB_DATA_DIR"]).resolve()
+        if target == storage.folder("real").resolve():
+            if os.environ.get("ZB_PROFILE") != "real":
+                raise ValueError("真实项目仅允许从专用入口启动")
+            real = storage.require("real")
+            os.environ["ZB_ENV_FILE"] = str(real / ".env")
+            if os.environ.get("ZB_DEV_LOGIN") != "local":
+                os.environ["ZB_DEV_LOGIN"] = "0"
+        else:
+            storage.guard_target(target, "demo", "dev", "showcase")
+            if target.is_relative_to(storage.HOME.resolve()):
+                os.environ.update(ZB_ENV_FILE=os.devnull, ZB_SCHEDULER="0",
+                                  ZB_AI_PROVIDER="disabled" if target == storage.folder("demo") else "mock")
+                for key in ("ZB_AI_API_KEY", "ZB_AI_API_KEYS", "ZHIMOU_AI_API_KEY", "ZB_SMTP_HOST",
+                            "ZB_SMTP_PASSWORD", "ZB_WEBHOOK_URL", "ZB_SECRET"):
+                    os.environ.pop(key, None)
+        os.environ.setdefault("ZB_ENV_FILE", os.devnull)
     _load_dotenv(Path(os.environ.get("ZB_ENV_FILE", ROOT / ".env")))
     data_dir = Path(os.environ.get("ZB_DATA_DIR", ROOT / "data")).resolve()
     data_dir.mkdir(parents=True, exist_ok=True)

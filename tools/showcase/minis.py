@@ -12,6 +12,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from app import storage
 MINIS = [
     {"prefix": "lk", "code": "SIM-LINK", "name": "仿真港区连接线项目", "weeks": 6, "seed": 71, "lag": 0},
     {"prefix": "br", "code": "SIM-BRIDGE", "name": "仿真桥梁加固项目", "weeks": 4, "seed": 72, "lag": 7},
@@ -20,11 +22,11 @@ MINIS = [
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data-dir", default=str(ROOT / "data_showcase"))
+    ap.add_argument("--data-dir", default=str(storage.folder("showcase")))
     ap.add_argument("--day", default="2026-10-04")
     ap.add_argument("--agents", action="store_true", help="在小项目上跑预警/简报等 Agent（AI 文字由仿真撰写给出，不调用外部模型）")
     a = ap.parse_args()
-    data_dir = Path(a.data_dir).resolve()
+    data_dir = storage.guard_target(a.data_dir, "showcase")
     if data_dir == (ROOT / "data").resolve() or not (data_dir / "DEMO_COPY.json").exists():
         sys.exit("只能对演示副本运行")
     os.environ["ZB_DATA_DIR"] = str(data_dir)

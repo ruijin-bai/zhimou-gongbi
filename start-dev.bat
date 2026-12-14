@@ -1,4 +1,8 @@
 @echo off
+if exist "%~dp0.zb-separated" (
+  call "%~dp0tools\launch.bat" dev %*
+  exit /b
+)
 chcp 65001 >nul
 rem 开发态启动：打开页面自动登录，可点角色按钮切换（无需密码）。正式部署请用 start.bat。
 set ZB_DEV_LOGIN=1

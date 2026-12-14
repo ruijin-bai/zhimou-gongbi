@@ -53,6 +53,11 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
 
 def preflight(args: argparse.Namespace) -> tuple[Path, date]:
     data_dir = Path(args.data_dir).resolve()
+    from app import storage
+    try:
+        storage.guard_target(data_dir, "showcase")
+    except ValueError as exc:
+        raise dc.CheckError(str(exc)) from exc
     if data_dir == (ROOT / "data").resolve():
         raise dc.CheckError("不能直接用业务数据目录 data/ 启动演示实例；先运行 python -m tools.demo_copy 制作副本")
     if args.port in RESERVED_PORTS:

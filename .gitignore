@@ -27,3 +27,7 @@ data_demo/
 
 # 设计插件（impeccable）的本地配置与缓存
 .impeccable/
+.zb-separated
+data_dev/
+data_codex/
+data_showcase/

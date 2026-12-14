@@ -5,7 +5,9 @@ import path from 'node:path';
 import {makeProfile,removeProfile} from '../edge_profile.mjs';
 const root=process.cwd();
 const OUT=path.resolve(root,'../仿真数据赛马/codex截图/交付视口');
-const DATA=path.resolve(root,'data_codex');
+const DATA=fs.existsSync(path.join(root,'.zb-separated'))
+  ? path.resolve(root,'../智眸工笔_数据/02_竞赛仿真/当前演示数据') : path.resolve(root,'data_codex');
+if (!fs.existsSync(path.join(DATA,'manifest.json'))) throw new Error('找不到竞赛仿真数据');
 fs.mkdirSync(OUT,{recursive:true});
 const BASE='http://127.0.0.1:8663', PORT=9440;
 const udd=makeProfile('codex_capture');

@@ -15,7 +15,10 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SIM_ASSETS = ROOT / "sim_assets"
+import sys
+sys.path.insert(0, str(ROOT))
+from app import storage
+SIM_ASSETS = storage.folder("assets")
 NEW_NAME = "仿真公路项目"
 NEW_CODE = "SIM-ROAD"
 

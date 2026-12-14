@@ -1,11 +1,18 @@
 """Isolated simulation runtime; environment is established before any app import."""
 import os
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA = ROOT / 'data_codex'
+sys.path.insert(0, str(ROOT))
+from app import storage
+DATA = storage.require("demo") if storage.managed() else storage.folder("demo")
 
 def configure():
+    if storage.managed():
+        storage.verify_db(DATA, "demo")
+        storage.offline("demo")
+        return
     DATA.mkdir(exist_ok=True)
     envfile=DATA/'isolated.env'
     if not envfile.exists(): envfile.write_text('',encoding='utf-8')

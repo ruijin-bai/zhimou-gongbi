@@ -61,10 +61,14 @@ def transform(value, aliases, factor, key=""):
 
 def build(destination: Path):
     destination = destination.resolve()
-    allowed = (ROOT / "data/competition").resolve()
+    import sys
+    sys.path.insert(0, str(ROOT))
+    from app import storage
+    source = storage.require("real") if ROOT == storage.ROOT and storage.managed() else ROOT / "data"
+    allowed = (source / "competition").resolve()
     if not destination.is_relative_to(allowed) or destination.exists():
         raise ValueError("副本必须是 data/competition 内一个尚不存在的目录")
-    source_path = ROOT / "data/zhimou.db"
+    source_path = source / "zhimou.db"
     src = sqlite3.connect(source_path.as_uri() + "?mode=ro", uri=True)
     src.row_factory = sqlite3.Row
     # 原库只读，敏感原值仅在内存快照中处理；完成后才落盘脱敏副本。

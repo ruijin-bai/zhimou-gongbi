@@ -1,4 +1,8 @@
 @echo off
+if exist "%~dp0.zb-separated" (
+  call "%~dp0tools\launch.bat" demo %*
+  exit /b
+)
 chcp 65001 >nul
 rem 演示实例（D8/D16）：业务库只读复制成演示副本 data_demo\，服务器时钟定在演示日 2026-09-22，调度关闭；业务库不动。
 rem 副本含原始照片（media\），只在本机使用、不外传，录完即可删除整个 data_demo\。

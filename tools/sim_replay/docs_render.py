@@ -152,7 +152,10 @@ def as_phone_photo(doc: Image.Image, seed: int, out_w: int = 1600, out_h: int = 
 
 
 if __name__ == "__main__":  # 样张
-    out = Path(__file__).resolve().parent.parent.parent / "sim_assets" / "docs_sample"
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from app import storage
+    out = storage.folder("assets") / "docs_sample"
     out.mkdir(parents=True, exist_ok=True)
     t = {"supplier": "拉各斯泻湖商品混凝土有限公司", "plant_en": "LAGOON READYMIX LTD.  LEKKI BATCHING PLANT", "ticket_no": "LR-0917-0236", "vehicle": "LND 482 XA",
          "issued_at": "2026-09-17 15:42", "part": "立交桥 3# 桩基 (水下)", "grade": "C30 水下", "qty": 8.0, "cum": 24.0, "slump": 200, "temp": 29,

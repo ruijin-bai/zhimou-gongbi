@@ -36,3 +36,4 @@ Dockerfile.* text eol=lf
 *.tar binary
 *.zip binary
 *.db binary
+*.bat text eol=crlf

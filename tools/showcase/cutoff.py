@@ -15,6 +15,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from app import storage
 D = "2026-10-04"
 C = "2026-10-04T23:59:59"
 
@@ -82,9 +84,9 @@ def run(conn) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data-dir", default=str(ROOT / "data_showcase"))
+    ap.add_argument("--data-dir", default=str(storage.folder("showcase")))
     a = ap.parse_args()
-    data_dir = Path(a.data_dir).resolve()
+    data_dir = storage.guard_target(a.data_dir, "showcase")
     if data_dir == (ROOT / "data").resolve() or not (data_dir / "DEMO_COPY.json").exists():
         sys.exit("只能对演示副本运行")
     conn = sqlite3.connect(data_dir / "zhimou.db", isolation_level=None)

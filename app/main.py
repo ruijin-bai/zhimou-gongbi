@@ -74,6 +74,19 @@ def db():
         conn.close()
 
 
+_REAL_PROJECT_FILTER = "COALESCE(json_extract(p.config_json, '$.simulation'), 0) = 0"
+
+
+def _real_profile() -> bool:
+    return os.environ.get("ZB_PROFILE") == "real"
+
+
+def _account_scope() -> str:
+    if not _real_profile():
+        return ""
+    return f" AND EXISTS (SELECT 1 FROM projects p WHERE p.id=u.project_id AND {_REAL_PROJECT_FILTER})"
+
+
 def _req_names(request: Request):
     """本次请求用户所在项目的作业简称表（services/act_names.py）；未登录或没有计划时为空。"""
     token = request.cookies.get("zb_token") or ""
@@ -145,7 +158,7 @@ def current_user(request: Request, conn=Depends(db)) -> dict:
     payload = read_token(token) if token else None
     if not payload:
         raise HTTPException(401, "请先登录")
-    user = one(conn, "SELECT * FROM users WHERE id=? AND active=1", (payload["u"],))
+    user = one(conn, "SELECT u.* FROM users u WHERE u.id=? AND u.active=1" + _account_scope(), (payload["u"],))
     if not user or user["password_hash"][-12:] != payload.get("p"):
         raise HTTPException(401, "登录已失效")
     return demo_svc.act_as(user, request.cookies)   # 竞赛演示账号按所选岗位处理（services/demo.py）；其他账号原样返回
@@ -213,7 +226,7 @@ class LoginIn(BaseModel):
 @app.post("/api/login")
 def login(body: LoginIn, request: Request, response: Response, conn=Depends(db)):
     name = body.username.strip()
-    u = one(conn, "SELECT * FROM users WHERE username=? AND active=1", (name,))
+    u = one(conn, "SELECT u.* FROM users u WHERE u.username=? AND u.active=1" + _account_scope(), (name,))
     if not u or not verify_password(body.password, u["password_hash"]):
         audit(conn, u["id"] if u else None, "login.fail", detail=f"ip={client_ip(request)}" + ("" if u else f" 账号={name[:40]}"))
         time.sleep(0.5)
@@ -229,11 +242,27 @@ def client_ip(request: Request) -> str:
     return (ip.strip() or (request.client.host if request.client else ""))[:64]
 
 
-# 开发态一键登录：默认关闭；仅在 .env 设置 ZB_DEV_LOGIN=1 且请求来自本机/局域网时可用。正式部署不设置该变量即可。
+def _local_login_enabled() -> bool:
+    return (os.environ.get("ZB_DEV_LOGIN") == "local"
+            and _real_profile()
+            and settings.host == "127.0.0.1")
+
+
+# 真实项目专用入口关闭代理头解析，仅接受回环地址上的同源页面请求。
 def _dev_login_allowed(request: Request) -> bool:
+    host = request.client.host if request.client else ""
+    if _local_login_enabled():
+        return (host == "127.0.0.1"
+                and request.headers.get("host") == f"127.0.0.1:{settings.port}"
+                and request.headers.get("sec-fetch-site") == "same-origin"
+                and request.headers.get("x-zb") == "1"
+                and not any(h in request.headers for h in
+                            ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto",
+                             "x-real-ip", "cf-connecting-ip")))
+    if _real_profile():
+        return False
     if os.environ.get("ZB_DEV_LOGIN", "").strip().lower() not in {"1", "true", "yes", "on"}:
         return False
-    host = request.client.host if request.client else ""
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
@@ -242,11 +271,14 @@ def _dev_login_allowed(request: Request) -> bool:
 
 
 @app.get("/api/dev/accounts")
-def dev_accounts(request: Request, conn=Depends(db)):
+def dev_accounts(request: Request, response: Response, conn=Depends(db)):
+    response.headers["Cache-Control"] = "no-store"
     if not _dev_login_allowed(request):
         return []
+    if _local_login_enabled():
+        response.headers["X-ZB-Login-Mode"] = "local"
     rows = all_(conn, "SELECT u.id, u.username, u.name, u.role, u.company, u.local, p.name AS project, p.code AS project_code FROM users u "
-                      "LEFT JOIN projects p ON p.id=u.project_id WHERE u.active=1 ORDER BY u.id")
+                      "LEFT JOIN projects p ON p.id=u.project_id WHERE u.active=1" + _account_scope() + " ORDER BY u.id")
     # ZB_DEV_PROJECT=项目编码：快捷登录只列这个项目的账号（如 CHEC/NG/2025/006）；库里没有该项目的账号时照常列全部
     code = os.environ.get("ZB_DEV_PROJECT", "").strip()
     rows = [r for r in rows if r["project_code"] == code] or rows if code else rows
@@ -262,11 +294,14 @@ class DevLoginIn(BaseModel):
 def dev_login(body: DevLoginIn, request: Request, response: Response, conn=Depends(db)):
     if not _dev_login_allowed(request):
         raise HTTPException(404, "未开启")
-    u = one(conn, "SELECT * FROM users WHERE id=? AND active=1", (body.user_id,))
+    u = one(conn, "SELECT u.* FROM users u WHERE u.id=? AND u.active=1" + _account_scope(), (body.user_id,))
     if not u:
         raise HTTPException(404, "账号不存在")
     response.set_cookie("zb_token", issue_token(u["id"], u["password_hash"]), httponly=True, samesite="lax", max_age=14 * 86400)
-    audit(conn, u["id"], "dev_login", detail=f"ip={client_ip(request)}")
+    if _local_login_enabled():
+        audit(conn, u["id"], "login", detail=f"ip={client_ip(request)} 本机快捷登录")
+    else:
+        audit(conn, u["id"], "dev_login", detail=f"ip={client_ip(request)}")
     return public_user(u)
 
 
@@ -281,7 +316,10 @@ def me(user=Depends(current_user), conn=Depends(db)):
     project = one(conn, "SELECT id, name, code, config_json FROM projects WHERE id=?", (user["project_id"],))
     unread = one(conn, "SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read_at IS NULL", (user["id"],))["n"]
     imp = p6_svc.current_import(conn, user["project_id"])
-    projects = all_(conn, "SELECT id, name, code FROM projects ORDER BY id") if user["role"] in ("admin", "leader") else []
+    projects = []
+    if user["role"] in ("admin", "leader"):
+        scope = f" WHERE {_REAL_PROJECT_FILTER}" if _real_profile() else ""
+        projects = all_(conn, "SELECT p.id, p.name, p.code FROM projects p" + scope + " ORDER BY p.id")
     return {"user": public_user(user), "can": roles_mod.caps_of(user["role"]), "home": ROLES[user["role"]]["home"],
             "project": {**project, "config": loads(project["config_json"], {}), "features": feat_svc.flags_from_cfg(loads(project["config_json"], {}))} if project else None,
             "projects": projects, "demo": demo_svc.info(user),
@@ -1670,7 +1708,8 @@ class ProjectSwitchIn(BaseModel):
 def switch_project(body: ProjectSwitchIn, user=Depends(current_user), conn=Depends(db)):
     if user["role"] not in ("admin", "leader"):
         raise HTTPException(403, "仅管理员和领导可切换项目")
-    if not one(conn, "SELECT 1 FROM projects WHERE id=?", (body.project_id,)):
+    scope = f" AND {_REAL_PROJECT_FILTER}" if _real_profile() else ""
+    if not one(conn, "SELECT 1 FROM projects p WHERE p.id=?" + scope, (body.project_id,)):
         raise HTTPException(404, "项目不存在")
     conn.execute("UPDATE users SET project_id=? WHERE id=?", (body.project_id, user["id"]))
     return {"ok": True}
@@ -1950,7 +1989,10 @@ app.mount("/static", _RevalidatedStatic(directory=STATIC), name="static")
 
 @app.get("/")
 def index():
-    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+    headers = {"Cache-Control": "no-cache"}
+    if _local_login_enabled():
+        headers["X-Frame-Options"] = "DENY"
+    return FileResponse(STATIC / "index.html", headers=headers)
 
 
 @app.get("/favicon.ico", include_in_schema=False)
