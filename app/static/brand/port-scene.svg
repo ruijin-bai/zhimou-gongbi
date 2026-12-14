@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 232 320" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <!-- 侧栏底部装饰：港口夜景（码头岸桥吊装、靠泊集装箱船、拖轮、海面反光）。示意图，不是现场照片；全部用白/浅蓝半透明，叠在中港蓝渐变上成单色调 -->
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9fc4ff" stop-opacity=".22"/><stop offset=".35" stop-color="#6fa0ee" stop-opacity=".16"/><stop offset="1" stop-color="#1b3f8a" stop-opacity=".28"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9fc4ff" stop-opacity="0"/><stop offset="1" stop-color="#9fc4ff" stop-opacity=".14"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".30"/><stop offset=".55" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="hull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dbe8ff" stop-opacity=".62"/><stop offset="1" stop-color="#8fb3ee" stop-opacity=".42"/></linearGradient>
+    <linearGradient id="refl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dbe8ff" stop-opacity=".22"/><stop offset="1" stop-color="#dbe8ff" stop-opacity="0"/></linearGradient>
+    <pattern id="ripple" width="4" height="3" patternUnits="userSpaceOnUse"><rect width="4" height="1.4" fill="#fff"/></pattern>
+    <mask id="rm"><rect x="0" y="236" width="232" height="84" fill="url(#ripple)"/></mask>
+    <mask id="moon"><circle cx="168" cy="74" r="14" fill="#fff"/><circle cx="162" cy="69" r="12" fill="#000"/></mask>
+  </defs>
+
+  <!-- 天空：海平线上一层微光、月亮、薄云、海鸥 -->
+  <rect x="0" y="60" width="232" height="146" fill="url(#sky)"/>
+  <circle cx="168" cy="74" r="40" fill="url(#glow)"/>
+  <circle cx="168" cy="74" r="14" fill="#f2f7ff" fill-opacity=".7" mask="url(#moon)"/>
+  <g fill="#dbe8ff" fill-opacity=".10">
+    <path d="M24 96c6-7 18-8 24-2 4-4 14-4 18 1 6-1 10 2 10 5H18c0-2 2-4 6-4z"/>
+    <path d="M128 118c4-5 12-5 16-1 3-2 9-2 11 1 4 0 6 2 6 4h-38c0-2 2-4 5-4z"/>
+  </g>
+  <g stroke="#e4eeff" stroke-opacity=".55" stroke-width="1.1">
+    <path d="M70 60c3-3 6-2 7 0 1-2 4-3 7 0"/><path d="M88 52c2-2 5-2 6 0 1-2 4-2 6 0"/><path d="M62 72c2-2 4-2 5 0 1-2 3-2 5 0"/>
+  </g>
+
+  <!-- 远景：对岸山影、防波堤与灯塔、远处货轮 -->
+  <path d="M0 206c14-6 24-10 38-9 12 1 20-6 34-6 10 0 18 6 30 5 14-1 22-8 40-8 16 0 26 8 44 8 18 0 30-7 46-9v19H0z" fill="#b9d2ff" fill-opacity=".13"/>
+  <g fill="#dbe8ff" fill-opacity=".30">
+    <path d="M196 206v-4h36v4z"/>
+    <path d="M214 202v-22l3-2 3 2v22z"/><rect x="214.5" y="178" width="5" height="3" fill="#fff" fill-opacity=".9"/>
+  </g>
+  <circle cx="217" cy="179.5" r="6" fill="url(#glow)"/>
+  <g fill="#dbe8ff" fill-opacity=".26"><path d="M14 206l2-4h30l1 4z"/><rect x="36" y="198" width="6" height="4"/><rect x="20" y="199" width="12" height="3"/></g>
+
+  <!-- 海面 -->
+  <rect x="0" y="205" width="232" height="115" fill="url(#sea)"/>
+  <path d="M0 205h232" stroke="#eaf2ff" stroke-opacity=".45" stroke-width="1"/>
+
+  <!-- 靠泊集装箱船：船体、甲板集装箱、艉楼、烟囱、桅杆 -->
+  <g>
+    <path d="M110 230l12-16h104v24H120z" fill="url(#hull)"/>
+    <path d="M122 214h104" stroke="#f3f7ff" stroke-opacity=".7" stroke-width="1.2"/>
+    <path d="M118 232h108" stroke="#0f2a66" stroke-opacity=".55" stroke-width="2"/>
+    <path d="M124 224h100" stroke="#f3f7ff" stroke-opacity=".22" stroke-width="1"/>
+    <!-- 甲板集装箱 3 层 -->
+    <g>
+      <g fill="#cfe0ff" fill-opacity=".62"><rect x="128" y="207" width="9" height="7"/><rect x="148" y="207" width="9" height="7"/><rect x="168" y="207" width="9" height="7"/><rect x="188" y="207" width="9" height="7"/></g>
+      <g fill="#9ec0ff" fill-opacity=".50"><rect x="138" y="207" width="9" height="7"/><rect x="158" y="207" width="9" height="7"/><rect x="178" y="207" width="9" height="7"/></g>
+      <g fill="#9ec0ff" fill-opacity=".48"><rect x="128" y="200" width="9" height="7"/><rect x="148" y="200" width="9" height="7"/><rect x="178" y="200" width="9" height="7"/></g>
+      <g fill="#e6efff" fill-opacity=".58"><rect x="138" y="200" width="9" height="7"/><rect x="168" y="200" width="9" height="7"/><rect x="188" y="200" width="9" height="7"/></g>
+      <g fill="#cfe0ff" fill-opacity=".52"><rect x="148" y="193" width="9" height="7"/><rect x="168" y="193" width="9" height="7"/><rect x="188" y="193" width="9" height="7"/></g>
+      <g fill="#9ec0ff" fill-opacity=".40"><rect x="158" y="193" width="9" height="7"/><rect x="178" y="193" width="9" height="7"/></g>
+    </g>
+    <!-- 艉楼 -->
+    <rect x="200" y="186" width="18" height="28" fill="#e9f1ff" fill-opacity=".66"/>
+    <g fill="#13306e" fill-opacity=".7"><rect x="203" y="190" width="12" height="3"/><rect x="203" y="196" width="12" height="2"/></g>
+    <rect x="207" y="178" width="6" height="8" fill="#cfe0ff" fill-opacity=".7"/><rect x="207" y="176" width="6" height="2" fill="#0f2a66" fill-opacity=".6"/>
+    <path d="M209 176v-6M206 172h6" stroke="#eaf2ff" stroke-opacity=".7" stroke-width="1"/>
+    <!-- 艏桅与锚链 -->
+    <path d="M126 214v-10M123 206h6" stroke="#eaf2ff" stroke-opacity=".8" stroke-width="1.2"/>
+    <path d="M116 224l-6 10" stroke="#eaf2ff" stroke-opacity=".5" stroke-width="1" stroke-dasharray="1.5 1.5"/>
+  </g>
+
+  <!-- 码头与岸桥（左侧，吊具正把一只集装箱吊向船） -->
+  <g>
+    <!-- 堆场集装箱 -->
+    <g fill="#cfe0ff" fill-opacity=".48"><rect x="4" y="226" width="10" height="6"/><rect x="26" y="226" width="10" height="6"/><rect x="48" y="226" width="10" height="6"/><rect x="15" y="220" width="10" height="6"/><rect x="37" y="220" width="10" height="6"/></g>
+    <g fill="#9ec0ff" fill-opacity=".42"><rect x="15" y="226" width="10" height="6"/><rect x="37" y="226" width="10" height="6"/><rect x="4" y="220" width="10" height="6"/><rect x="26" y="220" width="10" height="6"/><rect x="26" y="214" width="10" height="6"/></g>
+    <!-- 码头面与桩 -->
+    <rect x="0" y="232" width="124" height="7" fill="#dbe8ff" fill-opacity=".55"/>
+    <path d="M0 239h124" stroke="#0f2a66" stroke-opacity=".5" stroke-width="1"/>
+    <g stroke="#cfe0ff" stroke-opacity=".5" stroke-width="2.2"><path d="M8 239v10M38 239v10M68 239v10M98 239v10M120 239v10"/></g>
+    <!-- 岸桥 1（作业中） -->
+    <g stroke="#eaf2ff" stroke-opacity=".85" fill="none">
+      <path d="M22 232V158M50 232V158" stroke-width="3"/>
+      <path d="M26 232v-74M46 232v-74" stroke-width="1.2" stroke-opacity=".5"/>
+      <path d="M22 206l28-22M50 206l-28-22M22 184l28-22M50 184l-28-22" stroke-width="1" stroke-opacity=".55"/>
+      <path d="M14 158h44" stroke-width="4"/>
+      <path d="M36 158V128" stroke-width="2.2"/>
+      <path d="M36 128l-22 20M36 128l20 20" stroke-width="1.6" stroke-opacity=".8"/>
+      <path d="M14 148h138" stroke-width="3"/>
+      <path d="M36 128l62 20M36 128l116 20" stroke-width=".9" stroke-opacity=".7"/>
+      <rect x="128" y="146" width="10" height="5" fill="#eaf2ff" fill-opacity=".9" stroke="none"/>
+      <path d="M131 151v22M135 151v22" stroke-width=".8" stroke-opacity=".85"/>
+    </g>
+    <rect x="26" y="146" width="20" height="10" fill="#eaf2ff" fill-opacity=".82"/>
+    <rect x="128" y="173" width="10" height="7" fill="#f6f9ff" fill-opacity=".92"/>
+    <!-- 岸桥 2（后方，大臂抬起） -->
+    <g stroke="#dbe8ff" stroke-opacity=".6" fill="none">
+      <path d="M78 232V164M102 232V164" stroke-width="2.6"/>
+      <path d="M78 206l24-20M102 206l-24-20M78 186l24-18M102 186l-24-18" stroke-width=".9" stroke-opacity=".5"/>
+      <path d="M72 164h38" stroke-width="3.2"/>
+      <path d="M90 164v-26" stroke-width="2"/>
+      <path d="M72 156h38" stroke-width="2.4"/>
+      <path d="M110 156l34-46" stroke-width="2.6"/>
+      <path d="M90 138l54-28M90 138l-18 18" stroke-width=".8" stroke-opacity=".6"/>
+    </g>
+    <rect x="80" y="154" width="18" height="9" fill="#dbe8ff" fill-opacity=".6"/>
+    <!-- 高杆灯 -->
+    <path d="M118 232v-40" stroke="#eaf2ff" stroke-opacity=".8" stroke-width="1.4"/>
+    <circle cx="118" cy="190" r="10" fill="url(#glow)"/><circle cx="118" cy="190" r="2" fill="#fff" fill-opacity=".95"/>
+  </g>
+
+  <!-- 拖轮（前景，驶向船头） -->
+  <g>
+    <path d="M38 262l4-7h30l6 7z" fill="#e4eeff" fill-opacity=".7"/>
+    <rect x="50" y="247" width="12" height="8" fill="#eaf2ff" fill-opacity=".8"/><rect x="52" y="249" width="8" height="2" fill="#0f2a66" fill-opacity=".6"/>
+    <rect x="63" y="250" width="3" height="5" fill="#cfe0ff" fill-opacity=".7"/>
+    <path d="M56 247v-5" stroke="#eaf2ff" stroke-opacity=".8" stroke-width="1"/>
+    <path d="M30 262c3-2 6-2 9 0" stroke="#fff" stroke-opacity=".5" stroke-width="1"/>
+  </g>
+
+  <!-- 水面反光：船与灯的倒影（横纹遮罩）、月光水道、细波 -->
+  <g mask="url(#rm)">
+    <path d="M110 236l10 2h106v22H120z" fill="url(#refl)"/>
+    <rect x="200" y="236" width="18" height="30" fill="url(#refl)"/>
+    <rect x="112" y="240" width="12" height="40" fill="url(#refl)"/>
+    <rect x="18" y="240" width="36" height="24" fill="url(#refl)"/>
+    <path d="M160 236h16l16 84h-50z" fill="#fff" fill-opacity=".13"/>
+  </g>
+  <g stroke="#eaf2ff" stroke-width="1" fill="none">
+    <path d="M6 250c8-3 16 3 24 0" stroke-opacity=".30"/>
+    <path d="M86 258c8-3 16 3 24 0s16-3 24 0" stroke-opacity=".32"/>
+    <path d="M148 268c10-3 20 3 30 0s20-3 30 0" stroke-opacity=".40"/>
+    <path d="M12 276c10-3 20 3 30 0s20-3 30 0 20 3 30 0" stroke-opacity=".30"/>
+    <path d="M120 286c10-3 20 3 30 0s20-3 30 0 20 3 30 0" stroke-opacity=".34"/>
+    <path d="M30 298c10-3 20 3 30 0s20-3 30 0 20 3 30 0 20-3 30 0" stroke-opacity=".26"/>
+    <path d="M90 310c10-3 20 3 30 0s20-3 30 0 20 3 30 0" stroke-opacity=".22"/>
+  </g>
+</svg>

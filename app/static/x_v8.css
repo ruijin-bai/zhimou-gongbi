@@ -17,10 +17,14 @@ a { color: var(--link); }
 
 /* ---------- 侧栏：深蓝渐变，明亮蓝选中块，单行标签（副标题收进悬停提示） ---------- */
 .side { width: 232px; background: linear-gradient(180deg, var(--side-a) 0%, var(--side-b) 78%, #0b1f4d 100%); color: #d9e5fb; }
-/* 导航下方空白处的港口线稿（装饰示意图，不是现场照片），压在文化语一行之上；矮屏时被导航顶出视区也不影响使用 */
+/* 导航下方空白处的港口夜景插画（brand/port-scene.svg：岸桥吊装、靠泊集装箱船、拖轮、海面反光；装饰示意图，不是现场照片），
+   压在文化语一行之上，上沿渐隐进侧栏底色；矮屏时被导航遮住也不影响使用。RJ 10-25：嫌旧线稿太假，要求用代码画得走心些 */
 @media (min-width: 861px) {
-  .side { background: url(/static/brand/port-line.svg) center bottom 52px / 100% auto no-repeat,
-    linear-gradient(180deg, var(--side-a) 0%, var(--side-b) 78%, #0b1f4d 100%); }
+  .side { isolation: isolate; }
+  .side::before { content: ""; position: absolute; left: 0; right: 0; bottom: 70px; height: 320px; z-index: -1; pointer-events: none;
+    background: url(/static/brand/port-scene.svg) center bottom / 100% auto no-repeat;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 26%); mask-image: linear-gradient(180deg, transparent 0, #000 26%); }
+  .side.mini::before { display: none; }
 }
 .side .logo { min-height: 96px; padding: 18px 18px 16px; border-bottom: 1px solid rgba(255, 255, 255, .1); gap: 12px; }
 .side .logo .logo-mk { width: 42px; height: 42px; }
