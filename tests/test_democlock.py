@@ -502,10 +502,12 @@ def test_d16_mock_by_default_and_real_ai_is_explicit(monkeypatch, tmp, capsys):
         monkeypatch.setenv(k, os.environ.get(k, ""))
     monkeypatch.setenv("ZB_AI_API_KEY", "sk-should-be-dropped")
     monkeypatch.setenv("ZB_AI_API_KEYS", "a,b")
+    monkeypatch.setenv("ZB_DEEPSEEK_API_KEY", "fake-official")
     assert ds.parse([]).real_ai is False                              # 默认 mock
     ds.configure_env(tmp, date(2026, 9, 22), real_ai=False, env_file=tmp / "x.env")
     assert os.environ["ZB_AI_PROVIDER"] == "mock" and os.environ["ZB_ENV_FILE"] == os.devnull
     assert "ZB_AI_API_KEY" not in os.environ and "ZB_AI_API_KEYS" not in os.environ
+    assert "ZB_DEEPSEEK_API_KEY" not in os.environ
     env = tmp / ".env"
     ds.configure_env(tmp, date(2026, 9, 22), real_ai=True, env_file=env)
     assert ds.parse(["--real-ai"]).real_ai is True

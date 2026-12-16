@@ -30,6 +30,44 @@ def test_signals_equipment_is_main(env):
     assert t.startswith("主因：设备（近 14 天有 2 天日志提到") and f"[L{ids['e1']}]" in t
 
 
+def test_as_of_and_returned_logs_are_respected(env):
+    from datetime import date
+    from test_site import _mklog
+    from app.services import progress
+
+    ids = _world(env)
+    aid = _alert(env)
+    conn = dbmod.connect()
+    pid = env["project_id"]
+    conn.execute("UPDATE alerts SET as_of=? WHERE id=?", (D(4), aid))
+    conn.execute("UPDATE logs SET status='returned' WHERE id=?", (ids["e1"],))
+    item = {"progress": [{"activity_code": "A1010", "qty": 0, "unit": "根", "pct": None}], "labor": [{"count": 0}]}
+    zero = _mklog(conn, env, "tech1", D(17), item)
+    _mklog(conn, env, "tech1", D(18), item)
+    logs = progress.related_logs(conn, pid, "A1010", D(4))
+    assert [r["log_id"] for r in logs] == [ids[D(5)], ids[D(6)], zero]
+    assert logs[-1]["items"] == ["进度：0根"]
+    assert not progress.risk_signals(conn, pid, date.fromisoformat(D(4)), 7)
+    conn.close()
+    d = login("pm").get(f"/api/alerts/{aid}/slow-diag").json()
+    assert d["until"] == D(4) and d["since"] == D(17) and d["avg_labor"] == 12
+    assert not d["signals"] and d["logs"] == 3
+
+
+def test_mixed_work_and_missing_resources_are_not_assigned(env):
+    from test_site import _mklog
+    conn = dbmod.connect()
+    item = {"works": [{"activity_code": "A"}, {"activity_code": "B"}], "labor": [{"count": 23}],
+            "issues": [{"type": "设备", "desc": "故障"}], "machinery": [{"count": 3, "status": "故障"}]}
+    shared = _mklog(conn, env, "tech1", D(1), item)
+    _mklog(conn, env, "tech1", D(2), {"works": [{"activity_code": "A"}],
+                                     "labor": [{"count": 10, "sources": ["Y"]}], "machinery": [{"count": None}]})
+    d = svc.signals(conn, env["project_id"], "A")
+    assert not d["signals"] and d["shared_log_ids"] == [shared]
+    assert d["avg_labor"] is None and d["avg_machinery"] is None
+    conn.close()
+
+
 def test_no_logs_no_guess(env):
     _world(env)
     conn = dbmod.connect()
@@ -42,6 +80,11 @@ def test_guard():
     s = {"signals": [{"type": "equipment", "name": "设备", "days": 2, "refs": [7, 8], "samples": []}], "log_ids": [7, 8], "logs": 2}
     assert svc.guard("主因是设备故障，2 天日志提到[L7][L8]", s) == []
     assert svc.guard("主因是设备故障，5 天日志提到[L9]", s) == ["引用L9不在统计里", "数字5无出处"]
+    assert svc.guard("故障持续7天[L7]", s) == ["数字7无出处"]
+    assert svc.guard("2天设备故障，日均7人[L7]", s)
+    assert not svc.guard("2天设备故障，日均7人[L7]", {**s, "avg_labor": 7})
+    assert svc.resource_count([{"count": 2.0}, {"count": "3.0"}, {"count": 0}]) == 5
+    assert svc.resource_count([{"count": 2.1}]) is None
 
 
 def test_api_and_roles(env):

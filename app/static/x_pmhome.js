@@ -25,9 +25,12 @@ const PmTodoRow = {
   template: `<tr :class="['pm-tr', it.overdue ? 'over' : '']"><td class="pm-tt"><b :title="it.title"><span :class="['pm-cat', it.module]">{{ cat }}</span>{{ it.title }}</b>
       <small :title="it.reason"><span :class="['chip', tone]">{{ it.status }}</span>{{ short }}</small></td>
     <td class="pm-to"><span :title="contact">{{ contact }}</span></td>
-    <td class="pm-ta"><button type="button" class="btn sm pm-det" @click="detail">详情</button></td></tr>`,
+    <td class="pm-ta"><button v-if="it.action_route || links.length" type="button" class="btn sm pm-det" @click="detail">{{ it.source==='report' ? '审阅稿件' : (it.action_route || '').startsWith('alert') ? '查预警' : '查看' }}</button>
+      <button v-else-if="it.quick.length" type="button" class="btn sm" :disabled="busy" @click="finish">{{ busy ? '处理中' : it.quick[0].label }}</button></td></tr>`,
   // RJ 10-11：经理首页的待办只给“详情”，采纳、暂不处理等办理动作都在详情页里做
-  methods: { detail() { const r = this.it.action_route || (this.links[0] && this.links[0].route); if (r) todoGo(r); else if (this.primary) this.main(); } },
+  methods: {
+    finish() { if (confirm("确认完成「" + this.it.title + "」？")) this.runQuick(this.it.quick[0]); },
+    detail() { const r = this.it.action_route || (this.links[0] && this.links[0].route); if (r) todoGo(r); else if (this.primary) this.main(); } },
   computed: {
     contact() { return PM_CONTACT[this.it.module] || "—"; },
     cat() { return this.it.module_name || PM_CAT[this.it.module] || "其他"; },
@@ -47,9 +50,10 @@ const PmCoordRow = {
   props: { g: Object },
   template: `<tr :class="['pm-tr', g.requested ? 'over' : '']"><td class="pm-tt"><b :title="title"><span :class="['pm-cat', cat.cls]">{{ cat.label }}</span>{{ title }}</b><small :title="reason"><span :class="['chip', g.requested ? 'red' : 'orange']">{{ g.requested ? '待协调' : '需关注' }}</span>{{ reason }}</small></td>
       <td class="pm-to"><span :title="contact">{{ contact }}</span></td>
-      <td class="pm-ta"><div class="zb-btns"><button type="button" class="btn sm pm-det" @click="open = !open">{{ open ? '收起' : '详情' }}</button></div></td></tr>
+      <td class="pm-ta"><div class="zb-btns"><button v-if="g.items.length === 1 && g.items[0].action_route" type="button" class="btn sm pm-det" @click="todoGo(g.items[0].action_route)">{{ g.items[0].module === 'safety' ? '查隐患' : '查问题' }}</button>
+        <button v-else type="button" class="btn sm pm-det" :aria-expanded="open" @click="open = !open">{{ open ? '收起' : '展开 ' + g.items.length + ' 项' }}</button></div></td></tr>
     <tr class="pm-tx" v-if="open"><td colspan="3"><div class="pm-tx-i" v-for="it in g.items" :key="it.id"><span :class="['chip', it.overdue ? 'red' : 'orange']">{{ it.status }}</span>
-      <span class="pm-tx-t" :title="it.reason">{{ it.title }}</span><a @click="todoGo(it.action_route)">详情</a></div>
+      <span class="pm-tx-t" :title="it.reason">{{ it.title }}</span><button class="zb-link" type="button" v-if="it.action_route" @click="todoGo(it.action_route)">查看记录</button></div>
       <div class="tiny muted">按责任人所属单位归类；系统未据此派发任务或指定责任人。</div></td></tr>`,
   data: () => ({ open: false }),
   computed: {
@@ -136,21 +140,40 @@ const PmHome = {
   components: { PmTodoRow, PmCoordRow, PmHead, PmOutChart },
   template: `<div class="pm-home">
     <section class="zb-hero"><div class="zb-hero-tx"><h1>{{ projName }}</h1><div class="zb-hero-sub">项目经理 · 智能管理台</div></div></section>
-    <load-state compact v-if="err && !d" :error="err" @retry="load"></load-state>
+    <load-state compact v-if="err" :error="err" @retry="load"></load-state>
     <load-state compact v-else-if="!d" :loading="true"></load-state>
-    <template v-if="d">
+    <template v-if="d && !err">
+    <div class="zb-row pm-r2">
+      <section class="zb-card pm-todo"><div class="zb-ch"><ic n="clipboard"></ic><h2>待我处理</h2><help-tip :text="d.boundary + (out ? '产值为内部产值统计（非计量认证）。' : '')"></help-tip><span class="zb-n" v-if="entries.length">{{ entries.length }}</span><span class="pm-tally tiny muted" v-if="tally">{{ tally }}</span><span class="grow"></span>
+          <button class="zb-link" type="button" v-if="know.n" @click="showKnow">需要知道 {{ know.n }} 项 <ic n="chevron"></ic></button></div>
+        <div class="banner warn" role="alert" v-if="d.incomplete">部分待办未加载。<button class="zb-link" @click="load">重新加载</button></div>
+        <zb-drawer v-if="knowOpen" title="需要知道" @close="knowOpen = false">
+          <button type="button" class="pm-know-item" v-for="p in know.parts" :key="p.source" @click="openPart(p)">{{ p.label }}<b>{{ p.n }} 项 <ic n="chevron"></ic></b></button>
+        </zb-drawer>
+        <table class="pm-todo-t" v-if="entries.length"><thead><tr><th>事项</th><th>建议对接</th><th>下一步</th></tr></thead>
+          <tbody><template v-for="e in shownEntries" :key="e.key"><pm-coord-row v-if="e.group" :g="e"></pm-coord-row><pm-todo-row v-else :it="e.it" @changed="load"></pm-todo-row></template></tbody></table>
+        <div class="pm-more" v-if="entries.length > PM_TODO_SHOW"><button class="zb-link" @click="allTodo = !allTodo">{{ allTodo ? '收起' : '另有 ' + (entries.length - PM_TODO_SHOW) + ' 项，展开' }}</button></div>
+        <div class="zb-empty" v-if="!entries.length">{{ d.empty && d.empty.title ? d.empty.title : '现在没有需要你协调或拍板的事项' }}</div></section>
+      <section class="zb-card pm-brief"><div class="zb-ch"><ic n="file"></ic><h2>管理简报</h2><span class="grow"></span>
+          <span :class="['zb-src', brief && brief.source === 'ai' ? 'ai' : '']">{{ briefLabel }}<help-tip v-if="briefNote" :text="briefNote"></help-tip></span>
+          <button class="zb-link" :disabled="busy" @click="refresh"><ic n="refresh"></ic>{{ busy ? '生成中' : (brief ? '刷新' : '生成') }}</button></div>
+        <button type="button" class="pm-bl" @click="todoGo(a.route)" v-for="a in briefRows" :key="a.area"><span :class="['pm-bl-ic', a.cls]"><ic :n="a.icon"></ic></span><b>{{ a.area }}：</b>
+          <span class="pm-bl-t" :title="a.full"><em v-if="a.sys" class="zb-sys">{{ a.sys }}</em>{{ a.text }}</span><ic n="chevron"></ic></button></section>
+
+    </div>
+
     <div class="zb-row pm-r3">
       <section :class="['zb-card', 'pm-prog', {shut: shut('prog')}]"><div class="zb-ch" @click="tog('prog')"><ic n="flag"></ic><h2>进度与关键节点</h2><span class="grow"></span><span class="tiny muted" v-if="p6">P6 数据日期 {{ p6.data_date }}</span></div>
         <pm-head :k="kp.prog"></pm-head>
-        <div class="zb-body"><ol class="pm-ms" v-if="ms.length"><li v-for="m in ms" :key="m.code"><i></i><div><div class="pm-ms-h"><b>{{ m.short_name || m.name }}</b><span>计划 {{ m.p6_date || '—' }}</span></div>
+        <div class="zb-body"><ol class="pm-ms" v-if="ms.length"><li v-for="m in ms" :key="m.code"><i></i><div><div class="pm-ms-h"><button type="button" class="zb-link pm-node" v-if="m.code && d.p6?.import_id" @click="todoGo('planck?node=' + encodeURIComponent(m.code) + '&batch=' + d.p6.import_id)" :title="'倒查节点 · ' + m.name"><b>{{ m.short_name || m.name }}</b><ic n="chevron"></ic></button><b v-else>{{ m.short_name || m.name }}</b><span>计划 {{ m.p6_date || '—' }}</span></div>
           <div class="pm-ms-f">模拟 P50 {{ m.p50 || '—' }} · 按期概率估计 {{ m.prob_label || '未知' }}</div></div></li></ol>
         <div class="zb-empty" v-else>还没有里程碑预测，导入 P6 计划并运行预测后显示。</div>
         <div class="zb-foot"><a @click="todoGo('progress?tab=alerts&status=confirmed')">已确认进度预警 <b>{{ alertN.all }}</b> 项</a><a @click="todoGo('progress?tab=forecast')">预测与赶工 <ic n="chevron"></ic></a></div></div></section>
 
-      <section :class="['zb-card', 'pm-qual', {shut: shut('qual')}]"><div class="zb-ch" @click="tog('qual')"><ic n="shield"></ic><h2>质量态势</h2></div>
+      <section :class="['zb-card', 'pm-qual', {shut: shut('qual')}]"><div class="zb-ch" @click="tog('qual')"><ic n="shield"></ic><h2>质量问题与提醒</h2></div>
         <pm-head :k="kp.qual"></pm-head>
-        <div class="zb-body"><div class="pm-q-zero" v-if="!q.open"><span class="pm-q-ok"><ic n="check-circle"></ic></span><div><b>当前台账暂无未闭环问题</b><div class="tiny muted">验收与整改详情点上方数字进入台账</div></div></div>
-        <div class="pm-q-nums" v-else><div :class="{red: q.overdue}"><b>{{ q.overdue || 0 }}</b><span>其中超期</span></div><div><b>{{ q.reminders || 0 }}</b><span>待执行质控提醒</span></div></div>
+        <div class="zb-body"><div class="pm-q-zero" v-if="q.open === 0 && !q.reminders"><span class="pm-q-ok"><ic n="check-circle"></ic></span><div><b>当前台账暂无未闭环问题</b><div class="tiny muted">已闭环记录可在质量台账查看</div></div></div>
+        <div class="pm-q-nums" v-else><button type="button" :class="{red: q.overdue}" @click="todoGo('quality?only=qualityLate')" :disabled="!q.overdue"><b>{{ q.overdue ?? '—' }}</b><span>其中超期<ic v-if="q.overdue" n="chevron"></ic></span></button><button type="button" @click="todoGo('quality?only=reminders')" :disabled="!q.reminders"><b>{{ q.reminders ?? '—' }}</b><span>待执行质控提醒<ic v-if="q.reminders" n="chevron"></ic></span></button></div>
         </div></section>
 
       <section :class="['zb-card', 'pm-safe', {shut: shut('safe')}]"><div class="zb-ch" @click="tog('safe')"><ic n="chart"></ic><h2>安全变化 · 近 4 周</h2><span class="grow"></span><span class="tiny muted">AI 候选 {{ week.c }} · 确认 {{ week.n }} · 闭环 {{ week.r }}</span></div>
@@ -164,49 +187,38 @@ const PmHome = {
         <div class="zb-foot"><span class="zb-legend"><i class="sc"></i>AI 候选（待确认）<i class="b1"></i>已确认<i class="b2"></i>其中现已闭环</span><span class="tiny muted">按发现日 · 候选确认后才进台账</span></div></div></section>
     </div>
 
-    <div class="zb-row pm-r2">
-      <section class="zb-card pm-brief"><div class="zb-ch"><ic n="file"></ic><h2>管理简报</h2><span class="grow"></span>
-          <span :class="['zb-src', brief && brief.source === 'ai' ? 'ai' : '']">{{ briefLabel }}<help-tip v-if="briefNote" :text="briefNote"></help-tip></span>
-          <button class="zb-link" :disabled="busy" @click="refresh"><ic n="refresh"></ic>{{ busy ? '生成中' : (brief ? '刷新' : '生成') }}</button></div>
-        <div class="pm-bl" v-for="a in briefRows" :key="a.area"><span :class="['pm-bl-ic', a.cls]"><ic :n="a.icon"></ic></span><b>{{ a.area }}：</b>
-          <span class="pm-bl-t" :title="a.full"><em v-if="a.sys" class="zb-sys">{{ a.sys }}</em>{{ a.text }}</span></div></section>
-
-      <section class="zb-card pm-todo"><div class="zb-ch"><ic n="clipboard"></ic><h2>待我处理</h2><help-tip :text="d.boundary + (out ? '产值为内部产值统计（非计量认证）。' : '')"></help-tip><span class="zb-n" v-if="entries.length">{{ entries.length }}</span><span class="pm-tally tiny muted" v-if="tally">{{ tally }}</span><span class="grow"></span>
-          <a class="zb-link" v-if="know.n" @click="todoGo(know.parts[0].route)" :title="know.parts.map((p) => p.label + ' ' + p.n).join('；')">需要知道 {{ know.n }} 项</a></div>
-        <table class="pm-todo-t" v-if="entries.length"><thead><tr><th>事项</th><th>建议对接</th><th>下一步</th></tr></thead>
-          <tbody><template v-for="e in shownEntries" :key="e.key"><pm-coord-row v-if="e.group" :g="e"></pm-coord-row><pm-todo-row v-else :it="e.it" @changed="load"></pm-todo-row></template></tbody></table>
-        <div class="pm-more" v-if="entries.length > PM_TODO_SHOW"><button class="zb-link" @click="allTodo = !allTodo">{{ allTodo ? '收起' : '另有 ' + (entries.length - PM_TODO_SHOW) + ' 项，展开' }}</button></div>
-        <div class="zb-empty" v-if="!entries.length">{{ d.empty && d.empty.title ? d.empty.title : '现在没有需要你协调或拍板的事项' }}</div></section>
-    </div>
-
-    <div :class="['zb-row', 'pm-r4', {'has-out': oc}]">
+    <div :class="['zb-row', 'pm-r4', {'has-out': oc || sideError.out}]">
       <section class="zb-card pm-out" v-if="oc"><div class="zb-ch"><ic n="chart"></ic><h2>产值 · 近 {{ oc.ws.length }} 周</h2><span class="grow"></span>
           <a class="zb-link" @click="todoGo('output')" :title="oc.title">累计 <b class="pm-out-cum">{{ oc.cum }}</b> {{ oc.unit }} <ic n="chevron"></ic></a></div>
         <pm-out-chart :ws="oc.ws" :unit="oc.unit" :aria="oc.aria"></pm-out-chart>
         <div class="zb-foot"><span class="zb-legend"><i class="b2"></i>周完成<i class="pl"></i>周计划</span><span class="tiny muted" :title="oc.title">{{ oc.sub }}</span></div></section>
 
+      <section class="zb-card" v-else-if="sideError.out"><h2>产值</h2><div class="zb-empty">未能读取产值。<button class="zb-link" @click="loadSide('out')">重试</button></div></section>
       <section class="zb-card pm-docs"><div class="zb-ch"><ic n="file"></ic><h2>工笔文书</h2><span class="grow"></span>
-          <button class="zb-link" type="button" v-if="docGroups.length" @click="docsOpen = true">起草文书 · {{ types.length }} 类 <ic n="chevron"></ic></button></div>
+          <button class="zb-link" type="button" v-if="docGroups.length" @click="docsOpen = true">起草文书 · {{ types.length }} 类 <ic n="chevron"></ic></button>
+          <button v-else-if="sideError.types" class="zb-link" @click="loadSide('types')">重试读取文书类型</button></div>
         <ul class="pm-rl" v-if="rpts.length"><li v-for="r in rpts.slice(0, 4)" :key="r.id" @click="todoGo('report?id=' + r.id)" :title="'打开' + (r.kind === 'week' ? '周报' : '月报') + ' ' + r.period_start + '～' + r.period_end">
           <span :class="['pm-rl-k', r.kind]">{{ r.kind === 'week' ? '周' : '月' }}</span><span class="pm-rl-t"><b>{{ r.kind === 'week' ? '周报' : '月报' }} {{ r.period_start.slice(5) }}～{{ r.period_end.slice(5) }}</b>
           <small v-if="r.created_at">生成于 {{ fmtDT(r.created_at) }}</small></span>
           <span :class="['chip', r.status === 'published' ? 'green' : '']">{{ r.status === 'published' ? '已发布' : '草稿' }}</span></li></ul>
-        <div class="zb-empty" v-else>还没有报表，点“起草文书”开始。</div>
-        <div class="zb-foot"><a @click="todoGo('reports')">全部文书 <ic n="chevron"></ic></a></div></section>
+        <div class="zb-empty" v-else-if="sideError.rpts">未能读取报表。<button class="zb-link" @click="loadSide('rpts')">重试</button></div>
+        <div class="zb-empty" v-else>{{ reportsLoaded ? '还没有周报或月报' : '正在读取报表…' }}</div>
+        <div class="zb-foot"><a @click="todoGo('rpt')">周报与月报 <ic n="chevron"></ic></a></div></section>
 
       <section class="zb-card pm-site"><div class="zb-ch"><ic n="camera"></ic><h2>现场动态</h2><span class="grow"></span><a class="zb-link" @click.stop="todoGo('circle')">进入现场圈 <ic n="chevron"></ic></a></div>
-        <div class="pm-shots" v-if="shots.length"><figure v-for="p in shots" :key="p.key"><button type="button" class="zb-ph" @click="store.viewer = p.photo.url" :title="'查看原图：' + (p.place || p.text || '')">
+        <div class="pm-shots" v-if="shots.length"><figure v-for="p in shots" :key="p.key"><button type="button" class="zb-ph" @click="todoGo('circle?key=' + encodeURIComponent(p.key))" :title="'查看原动态 · ' + (p.place || p.text || '')">
             <img v-if="!p.broken" :src="p.photo.thumb" alt="" loading="lazy" @error="p.broken = true"><span v-else class="zb-ph-miss">文件不可用</span></button>
           <figcaption :title="(p.place || p.text || p.tag) + ' · ' + p.author + ' · ' + p.when"><b>{{ p.place || p.text || p.tag }}</b><small>{{ p.author }} · {{ p.when }}</small></figcaption></figure></div>
-        <ul class="pm-rl pm-posts" v-else-if="posts.length"><li v-for="p in posts" :key="p.key" @click="todoGo('circle')" :title="p.text">
+        <ul class="pm-rl pm-posts" v-else-if="posts.length"><li v-for="p in posts" :key="p.key" @click="todoGo('circle?key=' + encodeURIComponent(p.key))" :title="p.text">
           <span class="pm-rl-t"><b>{{ p.text || p.tag }}</b><small>{{ [p.tag, p.place, p.author, p.when].filter(Boolean).join(' · ') }}</small></span></li></ul>
+        <div class="zb-empty" v-else-if="sideError.feed">未能读取现场动态。<button class="zb-link" @click="loadSide('feed')">重试</button></div>
         <div class="zb-empty" v-else-if="shotsLoaded">现场圈还没有记录</div></section>
     </div>
     <zb-drawer v-if="docsOpen" title="起草文书" @close="docsOpen = false"><div class="pm-dw-g" v-for="g in docGroups" :key="g.name"><b>{{ g.name }}</b>
       <div class="zb-btns"><button v-for="t in g.items" :key="t.kind" type="button" class="zb-chip" @click="docsOpen = false; openDoc(t)">{{ t.short }}</button></div></div></zb-drawer>
     </template></div>`,
   data: () => ({ narrow: window.matchMedia("(max-width: 640px)").matches, opened: {}, allTodo: false, docsOpen: false, PM_TODO_SHOW,
-    d: null, cp: null, alerts: [], out: null, rpts: [], types: [], shots: [], posts: [], shotsLoaded: false, err: null, busy: false, store }),
+    sideError: {}, reportsLoaded: false, knowOpen: false, d: null, cp: null, alerts: [], out: null, rpts: [], types: [], shots: [], posts: [], shotsLoaded: false, err: null, busy: false, store }),
   computed: {
     projName() { return store.me && store.me.project ? store.me.project.name : ""; },
     k() { return (this.cp && this.cp.kpis) || {}; },
@@ -247,7 +259,7 @@ const PmHome = {
         aria: `近 ${ws.length} 周产值：` + ws.map((w) => `周起 ${w.week.slice(5)} 完成 ${w.v != null ? pmWan(w.v) : "无数据"}${w.p != null ? "，计划 " + pmWan(w.p) : ""} ${unit}`).join("；") };
     },
     brief() { return (this.cp && this.cp.brief) || null; },
-    briefLabel() { return this.brief ? PM_BRIEF_LABEL[this.brief.source] || "今日简报" : "今日简报尚未生成"; },
+    briefLabel() { return this.brief && (this.brief.items || []).length ? PM_BRIEF_LABEL[this.brief.source] || "今日简报" : "按台账整理"; },
     briefNote() {
       if (!this.brief) return "点“生成”由简报Agent 按当前事实整理";
       return [this.brief.created_at ? "生成于 " + fmtDT(this.brief.created_at) : "", this.brief.source === "system" ? this.brief.note : ""].filter(Boolean).join("。");
@@ -315,6 +327,8 @@ const PmHome = {
   unmounted() { this.mq.removeEventListener("change", this.onMq); },
   methods: {
     todoGo, fmtDT,
+    showKnow() { if (this.know.parts.length === 1) this.openPart(this.know.parts[0]); else this.knowOpen = true; },
+    openPart(p) { this.knowOpen = false; todoGo(p.route + (p.source === "know_alert" ? "&level=red_orange" : p.ids?.length ? "&ids=" + p.ids.join(",") : "")); },
     // 手机上辅助块默认收起，点标题展开；电脑端始终展开
     shut(k) { return this.narrow && !this.opened[k]; },
     tog(k) { if (this.narrow) this.opened = { ...this.opened, [k]: !this.opened[k] }; },
@@ -342,18 +356,23 @@ const PmHome = {
       } catch (e) { this.err = e; }
     },
     // 次要块各自加载，失败只影响本块
-    async loadSide() {
-      GET("/api/output/overview", { quiet: true }).then((o) => { this.out = o; }).catch(() => { this.out = null; });
-      GET("/api/reports", { quiet: true }).then((r) => { this.rpts = r; }).catch(() => { this.rpts = []; });
-      GET("/api/gongbi/types", { quiet: true }).then((r) => { this.types = r.types || []; }).catch(() => { this.types = []; });
-      try {
-        const f = await GET("/api/feed", { quiet: true });
+    async loadSide(only) {
+      const read = async (name, url, apply) => {
+        if (only && name !== only) return;
+        this.sideError[name] = false;
+        try { apply(await GET(url, { quiet: true })); }
+        catch (_) { this.sideError[name] = true; }
+      };
+      read("out", "/api/output/overview", o => { this.out = o; });
+      read("rpts", "/api/reports", r => { this.rpts = r; this.reportsLoaded = true; });
+      read("types", "/api/gongbi/types", r => { this.types = r.types || []; });
+      await read("feed", "/api/feed", f => {
         this.posts = (f.posts || []).slice(0, 4).map((p) => ({ key: p.key, text: (p.text || "").replace(/\s+/g, " ").trim(), tag: p.tag,
           place: p.geo && p.geo.place, author: p.author ? p.author.name : "", when: (p.time || "").slice(5, 10) }));
         this.shots = (f.posts || []).filter((p) => p.photos && p.photos.length).slice(0, 4).map((p) => ({ key: p.key, photo: p.photos[0], text: p.text, tag: p.tag,
           place: p.geo && p.geo.place, author: p.author ? p.author.name : "", when: (p.time || "").slice(5, 10), broken: false }));
-      } catch (_) { this.shots = []; this.posts = []; }
-      this.shotsLoaded = true;
+        this.shotsLoaded = true;
+      });
     },
     openDoc(t) { if (t.kind === "week" || t.kind === "month") go("rpt", { seg: t.kind }); else go("reports", { kind: t.kind }); },
     async refresh() {

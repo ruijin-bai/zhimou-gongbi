@@ -74,3 +74,34 @@
 /* ---------- 一屏化（10-10） ---------- */
 /* 部位档案：卡片网格用 zb-paged 内部分页（电脑每页 12 个、手机 5 个），当前页在面板内滚动 */
 .xs .zb-pg-body.zb-fitted { padding: 2px 4px 2px 2px; }
+
+.ct-imp input[type=file] { display:block; width:100%; padding:4px; font-size:14px; }
+.ct-imp input::file-selector-button { background:white; border:1px solid var(--brand-line); border-radius:8px; font:inherit; font-weight:600; color:var(--brand); min-height:42px; padding:6px 16px; margin-right:12px; cursor:pointer; }
+.ct-doc-open { display:flex; text-align:left; align-items:center; gap:10px; color:var(--ink); padding-block:10px; background:none; border:0; cursor:pointer; overflow-wrap:anywhere; font:inherit; }
+.ct-doc-open span { color:var(--brand); font-size:14px; white-space:nowrap; }
+.ct-book article { padding:16px 0; border-bottom:1px solid var(--line); }
+.ct-book article:first-child { padding-top:0; }
+.ct-book article header { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px; }
+.ct-book article header b { font-size:17px; }
+.ct-book article header button { margin-left:auto; min-height:36px; }
+.ct-book p { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.9; color:var(--ink2); margin:0; }
+@media(max-width:860px) {
+  .ct-doc { flex-wrap:wrap; }
+  .ct-doc-open { flex:1 1 70%; justify-content:space-between; }
+}
+
+.xs-result,.xs-picked{border:1px solid var(--line);padding:12px;border-radius:8px;background:#f5f8fc;font-size:13px;overflow-wrap:anywhere}
+.xs-result summary{cursor:pointer;padding:8px 0;color:var(--blue)}
+.xs-result .chip{white-space:normal;margin:2px}
+.xs-picked{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.xs-picked .btn{white-space:normal;max-width:100%;text-align:left;height:auto;word-break:break-word}
+.xs-picked small{flex:none;color:#965310}
+.xs .xs-filter .xs-sel{width:auto}
+@media(max-width:740px){
+  .xs .xs-filter{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px}
+  .xs .xs-filter label,.xs .xs-filter .in{min-width:0}
+  .xs .xs-filter .in{width:100%;padding-inline:6px}
+  .xs .xs-filter select:last-child{grid-column:1/-1}
+  .xs .xs-make .primary{width:100%}
+  .xs .xs-ev-tbl .xs-expand{display:block;padding:10px}
+}

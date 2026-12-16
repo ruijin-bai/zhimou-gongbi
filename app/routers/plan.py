@@ -14,7 +14,7 @@ READ_ROLES = frozenset({"manager", "eng_sup", "leader", "admin"})
 
 def register(app) -> None:
     from .. import main as M
-    from ..services import plan_health_agent, plan_insight, schedule
+    from ..services import plan_health_agent, plan_insight, plan_trace, schedule
 
     def reader(user=Depends(M.current_user)) -> dict:
         if user["role"] not in READ_ROLES:
@@ -26,13 +26,22 @@ def register(app) -> None:
         h = plan_insight.health(conn, user["project_id"])
         if not h.get("none"):
             ag = plan_health_agent.latest(conn, user["project_id"])
-            h["agent"] = ag if ag and ag.get("import_id") == h["import_id"] else None
+            h["agent"] = ag if ag and ag.get("import_id") == h["import_id"] and ag.get("version") == plan_health_agent.PROMPT_VERSION else None
         return h
 
     @app.post("/api/plan/health/agent")
     def health_agent(user=Depends(M.need("progress_ops")), conn=Depends(M.db)):
         try:
             return plan_health_agent.run(conn, user["project_id"], user["id"])
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+
+    @app.get("/api/plan/trace")
+    def trace(import_id: int, code: str = "", days: int = 14, user=Depends(reader), conn=Depends(M.db)):
+        try:
+            return plan_trace.trace(conn, user, import_id, code, days)
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from None
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
 

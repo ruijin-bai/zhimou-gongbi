@@ -10,7 +10,7 @@ import json
 import re
 from datetime import date, timedelta
 
-PROMPT_VERSION = "qa-v1-20261005"
+PROMPT_VERSION = "qa-v2-20261215"
 
 PLAN_SYSTEM = """你是施工项目数据检索规划器。把用户问题转换为检索指令，只输出JSON：
 {"date_from":"YYYY-MM-DD或空","date_to":"YYYY-MM-DD或空","activity_codes":["P6作业代码"],"keywords":["关键词"],
@@ -84,12 +84,15 @@ def verify_answer(ans: dict, facts_text: str, question: str, n_facts: int) -> tu
     text = ans["answer"]
     for r in bad:
         text = text.replace(f"[{r}]", "")
-    refs = [r for r in dict.fromkeys(ans["refs"]) if r in known]
-    allowed = "\n".join([facts_text, question, " ".join(str(i) for i in range(n_facts + 1))])
+    refs = [r for r in dict.fromkeys(ans["refs"] + _REF.findall(text)) if r in known]
+    # 检索条数只能解释“几条/几项”等计数，不能给模型虚构的工程量、金额或滞后天数背书。
+    numeric_text = re.sub(r"(?<![\d.])(\d+)(?=\s*(?:条|项|处|份|个|次))",
+                          lambda m: "" if len(m[1]) < 8 and int(m[1]) <= n_facts else m[1], text)
+    allowed = "\n".join([facts_text, question])
     problems = [f"出处 {r} 不在检索结果里" for r in bad]
-    nums = [i["number"] for i in number_guard({"answer": text}, allowed)]
+    nums = [i["number"] for i in number_guard({"answer": numeric_text}, allowed)]
     problems += [f"数字 {n} 在记录里查不到" for n in dict.fromkeys(nums)]
-    return {"answer": text.strip(), "refs": refs}, ([] if not nums else problems)
+    return {"answer": text.strip(), "refs": refs}, (problems if nums or (bad and not refs) else [])
 
 
 def rule_answer(facts_text: str, reason: str) -> dict:
@@ -110,13 +113,75 @@ def mock_plan(question: str, acts: list[dict]) -> dict:
         df, dt = (today - timedelta(days=today.weekday())).isoformat(), today.isoformat()
     else:
         df, dt = (today - timedelta(days=30)).isoformat(), today.isoformat()
-    codes = [a["code"] for a in acts if a["code"] in question or (len(a["name"]) >= 2 and a["name"][:4] in question)]
-    words = [w for w in re.findall(r"[一-龥]{2,4}", question) if w not in ("上周", "本周", "为什么", "什么", "多少", "情况", "现在")]
+    if "昨天" in question or "昨日" in question:
+        df = dt = (today - timedelta(days=1)).isoformat()
+    elif "今天" in question or "今日" in question:
+        df = dt = today.isoformat()
+    elif "本月" in question:
+        df = today.replace(day=1).isoformat()
+    elif m := re.search(r"最近(\d{1,3})天", question):
+        df = (today - timedelta(days=max(0, int(m[1])-1))).isoformat()
+    codes = [a["code"] for a in acts if re.search(r"(?<![A-Za-z0-9])" + re.escape(a["code"]) + r"(?![A-Za-z0-9])", question, re.I)
+             or (len(a["name"]) >= 2 and a["name"][:4] in question)]
+    words = re.findall(r"桩基|桥面|墩柱|承台|路基|浇筑|钢筋|混凝土|模板|养护|防护|护栏|雨天|缺料|停工|机械|挖机|工人", question)
     return {"date_from": df, "date_to": dt, "activity_codes": codes[:5], "keywords": words[:5], "need": ["logs", "progress", "alerts", "plan"]}
 
 
-def mock_answer(question: str, facts_text: str) -> dict:
-    refs = list(dict.fromkeys(re.findall(r"\[(L\d+|W\d+|F\d+|R\d+|[A-Z]+\d+)\]", facts_text)))[:6]
-    if not refs:
-        return {"answer": "（离线模拟）现有记录中没有找到与该问题相关的内容。", "refs": []}
-    return {"answer": "（离线模拟）检索到以下相关记录：" + "、".join(f"[{r}]" for r in refs), "refs": refs}
+def mock_answer(question: str, facts_text: str, style: str = "") -> dict:
+    """离线按实际检索行摘录，不推断原因或确认状态，不把指令文本当作证据。"""
+    entries = []
+    for line in facts_text.splitlines():
+        if m := re.match(r"^\[([^\]\s]+)\]\s*(.+)", line):
+            entries.append((m[1], m[2]))
+    if not entries:
+        return {"answer": "（离线模拟）现有记录中没有找到相关内容。可核对作业代码、部位或事项编号后再查。", "refs": []}
+    focus = question.split("\n追问：")[-1] + " " + style
+    owner = bool(re.search("谁|责任人|期限|截止|何时整改", focus))
+
+    def rank(item):
+        key, text = item
+        if owner and "责任人" in text:
+            return 0
+        if "节点" in focus and "下游节点" in text:
+            return 0
+        if re.search("完成|累计|多少根|工程量", focus) and "累计" in text:
+            return 0
+        if re.search("风险|滞后|预警", focus) and key.startswith("W"):
+            return 0
+        return 1
+
+    def group(item):
+        key = item[0]
+        return re.sub(r"\d+$", "", key) or key
+
+    ordered = sorted(entries, key=rank)
+    # 先覆盖各专业，再用同类记录补充。按行首来源去重。
+    first = {}
+    for item in ordered:
+        first.setdefault(group(item), item)
+    requested = re.search(r"(?:只|最多|前|列|给出|限|取)\s*(?:列|说|给|显示|看|前|出)?\s*([一二三四五六1-6])\s*[项条点句]", focus)
+    limit = 4
+    if requested:
+        digit = requested[1]
+        limit = int(digit) if digit.isdigit() else "一二三四五六".index(digit) + 1
+        if "依据" in focus and "结论" in focus and "只" not in focus:
+            limit += 1
+    if re.search("只说结论|只要结论|只给结论|一句话", focus):
+        limit = 1
+    chosen = list(dict.fromkeys([*first.values(), *ordered]))[:limit]
+    lines = []
+    for key, text in chosen:
+        if key.startswith("W"):
+            text = text.split(" 分析：（离线模拟）")[0]
+        if owner and "责任人" in text:
+            text = text.split(" 措施：")[0]
+            if "，责任人" in text:
+                title, due = text.split("，责任人", 1)
+                text = "责任人" + due + " · " + title
+        lines.append(f"{text[:310]} [{key}]")
+    title = "结论" if "结论" in focus else "重点"
+    answer = f"（离线模拟）{title}：{lines[0]}"
+    if len(lines) > 1:
+        answer += "\n依据\n" + "\n".join("· " + line for line in lines[1:])
+    refs = list(dict.fromkeys(key for key, _ in chosen))
+    return {"answer": answer, "refs": refs}

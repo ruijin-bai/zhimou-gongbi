@@ -54,17 +54,23 @@ def companies(conn, pid: int) -> list[str]:
     return sorted({u["company"] for u in all_(conn, "SELECT company FROM users WHERE project_id=? AND active=1 AND role IN ('tech','sub_safety') AND company<>''", (pid,))})
 
 
-def _find_stats(conn, pid: int, company: str, agent: str, since: str, today: str) -> dict:
+def _find_stats(conn, pid: int, company: str, agent: str, since: str, today: str, sources: dict | None = None) -> dict:
     rows = all_(conn, """SELECT f.* FROM findings f JOIN users u ON u.id=f.assignee_id WHERE f.project_id=? AND f.agent=? AND f.kind<>'qc_reminder'
-                         AND f.confirmed_at IS NOT NULL AND u.company=? AND substr(f.created_at,1,10)>=?""", (pid, agent, company, since))
+                         AND f.confirmed_at IS NOT NULL AND f.status<>'dismissed' AND u.company=? AND substr(f.created_at,1,10)>=?""", (pid, agent, company, since))
     closed = [f for f in rows if f["status"] == "resolved"]
     open_ = [f for f in rows if f["status"] in ("open", "rectifying", "rejected")]
+    if sources is not None and agent in sources:
+        # 与统计共用同一批已确认记录。只取需要继续处理的明细，不将标题等交给评语模型。
+        sources[agent] = [{"id": f["id"], "title": f["title"], "due": f["due_date"][:10],
+                           "state": {"rectifying": "待复核", "rejected": "已退回"}.get(f["status"], "待整改")}
+                          for f in sorted(open_, key=lambda r: (r["due_date"] or "", r["id"]))
+                          if f["due_date"] and f["due_date"][:10] < today]
     return {"n": len(rows), "high": sum(1 for f in rows if f["level"] == "high"), "closed": len(closed),
             "avg_days": _avg(_days(f["confirmed_at"] or f["created_at"], f["resolved_at"]) for f in closed),
             "open": len(open_), "overdue": sum(1 for f in open_ if f["due_date"] and f["due_date"][:10] < today)}
 
 
-def profile(conn, pid: int, company: str, with_logs: bool, today: date | None = None) -> dict:
+def profile(conn, pid: int, company: str, with_logs: bool, today: date | None = None, *, sources: dict | None = None) -> dict:
     today = today or date.today()
     t, since = today.isoformat(), (today - timedelta(days=DAYS)).isoformat()
     techs = all_(conn, "SELECT id, wbs_scope FROM users WHERE project_id=? AND active=1 AND role='tech' AND company=?", (pid, company))
@@ -73,14 +79,23 @@ def profile(conn, pid: int, company: str, with_logs: bool, today: date | None = 
     al = [a for a in all_(conn, "SELECT * FROM alerts WHERE project_id=? AND rule<>'stale' AND level IN ('red','orange') AND status IN ('open','confirmed') AND last_detected>=?",
                           (pid, since)) if a["activity_code"] in codes]
     prog = {"acts": len(acts), "alerts": len(al), "red": sum(1 for a in al if a["level"] == "red"), "confirmed": sum(1 for a in al if a["status"] == "confirmed")}
+    if sources is not None and "progress" in sources:
+        sources["progress"] = [{"id": a["id"], "title": a["title"], "code": a["activity_code"],
+                                "state": "已确认" if a["status"] == "confirmed" else "待确认"}
+                               for a in sorted(al, key=lambda r: (r["level"] != "red", r["id"]))]
     letters = {"n": 0, "acked_24h": 0, "rate": None, "overdue": 0}
     if one(conn, "SELECT name FROM sqlite_master WHERE type='table' AND name='sub_letters'"):
         from . import sub_letters
         ls = all_(conn, "SELECT * FROM sub_letters WHERE project_id=? AND company=? AND substr(issued_at,1,10)>=?", (pid, company, since))
         ok = sum(1 for x in ls if x["acked_at"] and (_days(x["issued_at"], x["acked_at"]) or 99) <= 1)
-        letters = {"n": len(ls), "acked_24h": ok, "rate": _pct(ok, len(ls)), "overdue": sum(1 for x in ls if sub_letters.state(conn, x)["overdue"])}
-    out = {"company": company, "since": since, "until": t, "techs": len(techs), "safety": _find_stats(conn, pid, company, "safety", since, t),
-           "quality": _find_stats(conn, pid, company, "quality", since, t), "progress": prog, "letters": letters}
+        late = [x for x in ls if sub_letters.state(conn, x)["overdue"]]
+        letters = {"n": len(ls), "acked_24h": ok, "rate": _pct(ok, len(ls)), "overdue": len(late)}
+        if sources is not None and "letters" in sources:
+            sources["letters"] = [{"id": x["id"], "due": x["due_date"], "state": "已签收" if x["acked_at"] else "待签收",
+                                   "title": sub_letters.AREA_NAME.get(x["area"], "分包") + "函件 #" + str(x["id"])}
+                                  for x in sorted(late, key=lambda r: (r["due_date"] or "", r["id"]))]
+    out = {"company": company, "since": since, "until": t, "techs": len(techs), "safety": _find_stats(conn, pid, company, "safety", since, t, sources),
+           "quality": _find_stats(conn, pid, company, "quality", since, t, sources), "progress": prog, "letters": letters}
     if with_logs:
         ids = [u["id"] for u in techs]
         weeks = all_(conn, f"""SELECT * FROM logs WHERE project_id=? AND mode='ai' AND period='week' AND period_end>=? AND period_end<?
@@ -182,6 +197,12 @@ def listing(conn, user: dict, run: bool = False) -> dict:
     pid = user["project_id"]
     items = []
     for c in companies(conn, pid):
-        p = profile(conn, pid, c, with_logs)
-        items.append({**p, "facts": facts_text(p), "eval": evaluate(conn, pid, p, user["id"], cached_only=not run)})
+        # 岗位所见业务和导航一致，不因能看到汇总就开放其他专业的处理入口。
+        sources = {"letters": []}
+        if user["role"] in ("eng_sup", "manager"):
+            sources.update(quality=[], progress=[])
+        if user["role"] in ("safety_sup", "manager"):
+            sources.update(safety=[])
+        p = profile(conn, pid, c, with_logs, sources=sources)
+        items.append({**p, "sources": sources, "facts": facts_text(p), "eval": evaluate(conn, pid, p, user["id"], cached_only=not run)})
     return {"items": items, "days": DAYS, "with_logs": with_logs, "role_name": R.role_name(user["role"])}

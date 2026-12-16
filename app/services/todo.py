@@ -41,7 +41,7 @@ PM_FORBIDDEN = frozenset({"log_review", "log_low", "log_missing", "week_missing"
                           "candidate", "gate", "gate_more", "quick", "ticket_risk", "ticket_pending", "conceal_gap", "conceal_todo", "conceal_result", "alert",
                           "letter", "scan_failed"})   # letter：致分包文书的签收/回复/接受，是执行层事项；scan_failed：照片识别失败重试
 # 项目经理待办的白名单（D7、D19；claim_notice 为索赔通知时效剩 3 天升级，用户 10-08 已定）：赶工决定（crash，不与预警反馈 alert 重名）、升级到经理的高风险隐患、周报发布、本人的例会行动项
-PM_ALLOWED = frozenset({"crash", "escalated", "report", "meeting", "claim_notice", "doc_confirm"})   # doc_confirm：须项目经理确认的工笔文书（RJ 10-18）
+PM_ALLOWED = frozenset({"crash", "escalated", "report", "meeting", "claim_notice", "doc_confirm", "investigation"})   # doc_confirm：须项目经理确认的工笔文书（RJ 10-18）
 READONLY_ROLES = frozenset({"leader", "admin"})
 # 项目经理“智能体今日处理”只列进度、质量、安全相关的 Agent（与智能应用页同一份，定义在 roles.py）
 PM_AGENTS = R.PM_AGENTS
@@ -271,7 +271,9 @@ def src_my_findings(c: Ctx) -> list[dict]:
             qc.append(item("qc", f["id"], "quality", f["title"], "开工前质控点：请到场执行并勾选", f["status_name"], tone="red" if f["overdue"] else "blue",
                             due=f["due_date"], overdue=f["overdue"], label="去执行", route=f"finding?id={f['id']}", trace=None))
         else:
-            out.append(item("my_finding", f["id"], _module_of(f["agent"]), f["title"], f"派给你的{f['agent_name']}事项（{f['level_name']}）", f["status_name"],
+            redo = f.get("returned") and f["agent"] == "quality"
+            reason = ("退回原因：" + f["feedback_note"]) if redo else f"派给你的{f['agent_name']}事项（{f['level_name']}）"
+            out.append(item("my_finding", f["id"], _module_of(f["agent"]), f["title"], reason, "被退回" if redo else f["status_name"],
                             tone="red" if f["overdue"] else "orange" if f["level"] == "high" else "blue", due=f["due_date"], overdue=f["overdue"],
                             route=f"finding?id={f['id']}", thumb=_thumb(f), trace={"type": "finding", "id": f["id"]}))
     return _cap(out, "my_finding", len(out), "待办事项", "tasks" if c.role == "tech" else "ledger", "safety") + _cap(qc, "qc", len(qc), "质控提醒", "tasks" if c.role == "tech" else "ledger", "quality")
@@ -317,7 +319,8 @@ def src_safety_board(c: Ctx) -> list[dict]:
         if f["id"] not in ids and f["level"] == "high" and not f["assignee_id"] and f["status"] in ("open", "rejected"):
             out.append(item("unassigned", f["id"], "safety", f["title"], "高风险隐患还没有责任人，请派单", "未指派", tone="red", due=f["due_date"], label="去派单",
                             route=f"finding?id={f['id']}", thumb=_thumb(f), trace={"type": "finding", "id": f["id"]}))
-    return _cap(out, "safety_board", len(out), "安全待办", "safety", "safety")
+    # 复核、超期与未派单分别参与首页筛选，不能用一条“更多”遮住超期项。仍受总量上限约束。
+    return out
 
 
 # ============================================================================ 来源：工程主管的预警确认；项目经理的赶工决定与升级隐患；质量问题
@@ -368,11 +371,12 @@ def _slip(a: dict) -> float | None:
 
 def crash_plan(conn, project_id: int) -> dict | None:
     """当前赶工方案：进度Agent 生成、系统按 CPM 复算的项目级方案（knowledge: recovery/latest，完整内容在预测页）。没有就为空。"""
-    row = one(conn, "SELECT value_json, updated_at FROM knowledge WHERE project_id=? AND kind='recovery' AND key='latest'", (project_id,))
-    if not row:
+    from .progress_agent import current_recovery
+    current = current_recovery(conn, project_id)
+    if not current:
         return None
-    v = loads(row["value_json"], {}) or {}
-    return {"at": row["updated_at"], "diagnosis": str(v.get("diagnosis") or ""), "measures": len((v.get("verified") or {}).get("measures") or [])}
+    v, updated = current
+    return {"at": updated, "diagnosis": str(v.get("diagnosis") or ""), "measures": len((v.get("verified") or {}).get("measures") or [])}
 
 
 def crash_reopen(a: dict, dec: dict | None, today: date) -> str | None:
@@ -497,6 +501,9 @@ def _know(c: Ctx) -> dict | None:
     parts = [{"source": "know_alert", "label": "待工程主管确认的红橙预警", "n": alerts, "route": "progress?tab=alerts&status=open"},
              {"source": "know_safety", "label": "未升级的高风险隐患", "n": sum(1 for f in rest if f["agent"] == "safety"), "route": "safety?only=high"},
              {"source": "know_quality", "label": "未升级的高风险质量问题", "n": sum(1 for f in rest if f["agent"] == "quality"), "route": "quality?only=high"}]
+    for part in parts:
+        if part["source"] in ("know_safety", "know_quality"):
+            part["ids"] = [f["id"] for f in rest if f["agent"] == part["source"].removeprefix("know_")]
     parts = [p for p in parts if p["n"] and p["source"] not in PM_FORBIDDEN and brief_svc.scope_ok(p["label"])]
     return {"n": sum(p["n"] for p in parts), "parts": parts}
 
@@ -510,7 +517,10 @@ def src_quality(c: Ctx) -> list[dict]:
     out = [item("quality", f["id"], "quality", f["title"],
                 f"{f['assignee'] or '分包'}报整改已完成，请核实后确认闭环或退回" if f["status"] == "rectifying" else f"{f['assignee'] or '未指派'}负责的质量问题（{f['level_name']}）",
                 f["status_name"], tone="red" if f["overdue"] else "orange" if f["level"] == "high" or f["status"] == "rectifying" else "blue", due=f["due_date"], overdue=f["overdue"],
-                label="复核" if f["status"] == "rectifying" else "去处理", quick=_closing_quick(f["id"]) if f["status"] == "rectifying" else None,   # 分包报复核的就地确认闭环/退回
+                label="核对整改" if f["status"] == "rectifying" else "去处理", quick=_closing_quick(f["id"]) if f["status"] == "rectifying" else None,
+                inline="review" if f["status"] == "rectifying" else None,
+                detail={"before": _thumb(f), "after": f.get("rectify_media_id"), "assignee": f.get("assignee"),
+                        "verify_text": "请核实整改结果，如需更多依据可打开详情。"} if f["status"] == "rectifying" else None,
                 route=f"finding?id={f['id']}", trace={"type": "finding", "id": f["id"]}) for f in rows]
     return _cap(out, "quality", len(out), "质量问题", "quality", "quality")
 
@@ -531,12 +541,14 @@ def src_log_review(c: Ctx) -> list[dict]:
                            WHERE l.project_id=? AND l.status='submitted' AND l.mode='ai' AND l.period=? ORDER BY l.log_date DESC, l.id DESC LIMIT 80""", (c.pid, period))
     what = "起一周进度确认" if period == "week" else "日志"
     rk = {"high": 0, "medium": 1, "none": 2}
-    show, low_ids = [], []
+    show, low_ids, low_records = [], [], []
     for l in rows:
         dq = loads(l["dq_json"])
         risk = dq["risk"] if dq else "none"
         if risk == "low":
-            low_ids.append(l["id"]); continue
+            low_ids.append(l["id"])
+            low_records.append({"id": l["id"], "title": f"{l['author']} · {l['company'] or '未标注单位'} · {l['log_date']} {what} · 低风险"})
+            continue
         flags = sum(1 for x in loads(l["checks_json"], []) if x["level"] in ("error", "warn"))
         show.append((rk.get(risk, 3), l, dq, risk, flags))
     show.sort(key=lambda x: x[0])
@@ -548,9 +560,9 @@ def src_log_review(c: Ctx) -> list[dict]:
                         name, tone="red" if risk == "high" else "orange" if risk == "medium" else "gray", label="去预审", route=f"log?id={l['id']}", ai=by_ai))
     out = _cap(out, "log_review", len(show), "份日志待预审", "logs", "site")
     if low_ids:
-        out.append(item("log_low", "all", "site", f"低风险日志 {len(low_ids)} 份可一键通过", "数据审核 Agent 已逐份预审，这些日志没有发现问题", "低风险", tone="green",
+        out.append(item("log_low", "all", "site", f"低风险日志 {len(low_ids)} 份可一键通过", "已逐份预审，仍请核对现场依据和工程量", "低风险", tone="green",
                         label="一键通过", quick=[{"label": f"通过 {len(low_ids)} 份", "primary": True, "api": {"method": "POST", "url": "/api/logs/batch-approve", "body": {"ids": low_ids[:100]}},
-                                                "confirm": f"通过 {len(low_ids)} 份低风险日志？", "done": "已通过低风险日志"}], route="logs", ai=True))
+                                                "confirm": f"通过 {len(low_ids)} 份低风险日志？", "done": "已通过低风险日志"}], route=f"log?id={low_ids[0]}" if len(low_ids) == 1 else "logs", detail={"records": low_records}, ai=True))
     return out
 
 
@@ -627,6 +639,22 @@ def src_tech_week(c: Ctx) -> list[dict]:
 
 # ============================================================================ 来源：进度侧（放行清单缺项、数据缺口、清单映射）
 
+def src_gate_owner(c: Ctx) -> list[dict]:
+    from urllib.parse import urlencode
+    from .gate import assigned_conditions
+    out = []
+    for r in assigned_conditions(c.conn,c.user):
+        due = r["due_date"]
+        overdue = bool(due and due < c.today.isoformat())
+        review = c.role=="eng_sup"
+        url = urlencode({"open":r["activity_code"],"cond":r["cond_key"],"batch":r["batch"]})
+        out.append(item("gate_owner",r["id"],"progress" if review else "safety",
+                        f"{r['activity_code']} {r['label']}",r["content"] or r["name"],
+                        "待核对反馈" if review else "待反馈", tone="red" if overdue else "orange",
+                        due=due,overdue=overdue,label="核对反馈" if review else "反馈落实情况",route="gate?"+url))
+    return out
+
+
 def src_gate(c: Ctx) -> list[dict]:
     """放行清单：未来 7 天将开工、条件未齐的作业（技术员只看自己负责范围；原先挂在 top:todo 的小卡从未渲染，现并入这里）。
     项目经理不再接收（D7：放行是执行层事项）。"""
@@ -638,22 +666,34 @@ def src_gate(c: Ctx) -> list[dict]:
     except PermissionError:
         return []
     out = []
+    from urllib.parse import quote, urlencode
+
+    def gate_route(code):
+        params = {"open": code}
+        if d.get("import_id"):
+            params.update(batch=d["import_id"], days=7)
+        return "gate?" + urlencode(params, quote_via=quote)
+
     for i in d["items"]:
         dd = i["days_to_start"]
         when = "未排期" if dd is None else "今日开工" if dd == 0 else f"{dd} 天后开工" if dd > 0 else f"应开未开 {-dd} 天"
         due = (c.today + timedelta(days=dd)).isoformat() if dd is not None else None
         # 与放行清单页同一口径：只有受阻/系统核到确实缺才算“缺”，待落实写“待现场确认”（待落实不等于未做）
-        gap = gate_svc.gap_text(i.get("short_labels") or [], i.get("short_n", 0), i.get("unknown_n", 0)) or "开工条件未齐"
+        gaps = (i.get("short_labels") or [], i.get("short_n", 0), i.get("unknown_n", 0))
+        if R.is_local(c.user):
+            reason = gate_svc.start_reason_en(dd, *gaps)
+        else:
+            reason = f"{when}；" + (gate_svc.gap_text(*gaps) or "开工条件未齐")
         # 非关键线路且总浮时充足的作业，晚开一两天不算超期、不进“紧急待办”
         risky = gate_svc.late_is_risky(dd, bool(i["is_critical"]), i.get("total_float_d"))
         blocked = i["verdict"] == "blocked"
         status = "受阻" if blocked else "应开未开" if dd is not None and dd < 0 else "临近缺项" if i.get("short_n") else "待现场确认"
-        out.append(item("gate", i["code"], "progress", f"{i['code']} {i['name']}" + ("（关键线路）" if i["is_critical"] else ""), f"{when}；{gap}", status,
+        out.append(item("gate", i["code"], "progress", f"{i['code']} {i['name']}" + ("（关键线路）" if i["is_critical"] else ""), reason, status,
                         tone="red" if blocked else "orange" if (risky or i.get("short_n")) else "blue", due=due, overdue=risky,
-                        label="看放行条件", route=f"gate?open={i['code']}"))
+                        label="看放行条件", route=gate_route(i["code"])))
     if d["count"] > len(out):
         out.append(item("gate_more", "more", "progress", f"另有 {d['count'] - len(out)} 项作业开工条件未齐", "按紧迫度列出前几项", "更多", tone="gray", label="查看全部", route="gate"))
-        out[-1]["rest"] = [{"id": r["code"], "title": f"{r['code']} {r['name']}" + ("（关键线路）" if r["is_critical"] else ""), "route": f"gate?open={r['code']}",
+        out[-1]["rest"] = [{"id": r["code"], "title": f"{r['code']} {r['name']}" + ("（关键线路）" if r["is_critical"] else ""), "route": gate_route(r["code"]),
                             "tone": "red" if r["verdict"] == "blocked" else "orange", "due": ""} for r in d.get("rest", [])]
     return out
 
@@ -701,9 +741,12 @@ def src_site_quality(c: Ctx) -> list[dict]:
         if c.role == "eng_sup":
             r = tickets_svc.risks(c.conn, c.user) if c.feat("tickets") else {"items": []}
             pri = [i for i in r["items"] if i["level"] != "low"][:3] or [i for i in r["items"]][:1]
+            from urllib.parse import urlencode
             for i in pri:
-                out.append(item("ticket_risk", f"{i['kind']}:{i.get('ref_id', '')}:{len(out)}", "quality", i["title"], (i["detail"] or "系统记录疑点，须人工核实")[:140],
-                                tickets_svc.KIND_NAME.get(i["kind"], "疑点"), tone="red" if i["level"] == "high" else "orange", label="查看", route="tickets?tab=alerts", ai=True))
+                link = i.get("link") or {}
+                target = urlencode({"tab": link.get("tab") or "alerts", "doubt": i.get("key", "")})
+                out.append(item("ticket_risk", i.get("key") or f"{i['kind']}:{len(out)}", "quality", i["title"], (i["detail"] or "系统记录疑点，须人工核实")[:140],
+                                tickets_svc.KIND_NAME.get(i["kind"], "疑点"), tone="red" if i["level"] == "high" else "orange", label="查看", route="tickets?" + target, ai=True))
             g = conceal_svc.gaps(c.conn, c.user) if c.feat("conceal") else {"gaps": []}
             if g["gaps"]:
                 out.append(item("conceal_gap", "all", "quality", f"{len(g['gaps'])} 项已开工作业疑似缺验收资料",
@@ -711,8 +754,8 @@ def src_site_quality(c: Ctx) -> list[dict]:
                                 "疑似缺资料", tone="orange", label="查看缺项", route="conceal?tab=gaps", ai=True))
             sub = conceal_svc.list_records(c.conn, c.user, status="submitted")["records"] if c.feat("conceal") else []
             res = [item("conceal_result", x["id"], "quality", f"{x['part']} {x['template_name']}",
-                        f"已报验（{(x['submitted_at'] or '')[:10] or '日期未记'}），待录入监理结果：监理验收后录入通过或退回（退回须写原因）；记录人 {x['created_by']}",
-                        "待录入监理结果", tone="blue", due=x["inspection_date"], label="录入结果", route=f"conceal?id={x['id']}") for x in sub]
+                        f"已报验。报验日 {(x['submitted_at'] or '')[:10] or '未记'}，验收日期 {x['inspection_date'] or '未记'}。请按监理结果录入通过或退回，退回须写原因。记录人 {x['created_by']}",
+                        "待录入监理结果", tone="blue", label="录入结果", route=f"conceal?id={x['id']}") for x in sub]
             out += _cap(res, "conceal_result", len(res), "份隐蔽验收待录入监理结果", "conceal", "quality")
             if c.feat("conceal"):
                 # 工程主管本人编制、被监理退回的记录：同样逐条带退回原因（编制人负责补正；别人编制的由编制人自己的待办提醒）
@@ -752,11 +795,11 @@ def src_reports(c: Ctx) -> list[dict]:
     from . import reports as report_svc
     old = report_svc.superseded_ids(c.conn, c.pid)   # 历史草稿（同周期已有新版本）不是待办
     # 按周期倒序（真实库里 id 先后与周期先后不一致，最新一期可能 id 最小）；超出部分折成“另有 N 份”
-    rows = [r for r in all_(c.conn, "SELECT id, kind, period_start, period_end FROM reports WHERE project_id=? AND status='draft' AND narrative_json IS NOT NULL "
+    rows = [r for r in all_(c.conn, "SELECT id, kind, period_start, period_end, json_extract(facts_json,'$.draft_provider') AS provider FROM reports WHERE project_id=? AND status='draft' AND narrative_json IS NOT NULL "
                                     "ORDER BY period_end DESC, id DESC LIMIT 60", (c.pid,)) if r["id"] not in old]
     return _cap([item("report", r["id"], "report", f"{'周报' if r['kind'] == 'week' else '月报'} {r['period_start']}～{r['period_end']}",
-                 "草稿已由报表 Agent 起草，数字经系统校验；请审核后发布" if c.role == "manager" else "草稿已起草，请审阅修改后交项目经理审核发布", "待审核", tone="blue",
-                 label="去审核" if c.role == "manager" else "去审阅", route=f"report?id={r['id']}", ai=True) for r in rows], "report", len(rows), "份周/月报草稿", "rpt", "report")
+                 "历史资料补录草稿，请核对来源和缺项后再发布" if r["provider"]=="manual" else "草稿已由报表 Agent 起草，数字经系统校验；请审核后发布" if c.role == "manager" else "草稿已起草，请审阅修改后交项目经理审核发布", "待审核", tone="blue",
+                 label="去审核" if c.role == "manager" else "去审阅", route=f"report?id={r['id']}", ai=r["provider"]!="manual") for r in rows], "report", len(rows), "份周/月报草稿", "rpt", "report")
 
 
 def src_doc_confirm(c: Ctx) -> list[dict]:
@@ -791,6 +834,37 @@ def src_claim_notice(c: Ctx) -> list[dict]:
     return _cap(out, "claim_notice", len(out), "个事件待决定是否发通知函", "claims", "progress")
 
 
+def src_investigation(c: Ctx) -> list[dict]:
+    from . import inquiry_tasks
+    out = []
+    target = "sdash?" if c.role == "safety_sup" else "agents?tab=agents&"
+    outdated = []
+    for task, checks in inquiry_tasks.pending_checks(c.conn, c.user):
+        if task["state"] == "check":
+            outdated.append(task["code"])
+            continue
+        areas = "、".join(x["label"] for x in checks)
+        reason = (areas + "需要本岗核实，登记依据后交下一岗" if checks else "三项均已核实，且无在办事项。请核对依据并决定是否结束跟踪")
+        module = "safety" if c.role == "safety_sup" else ("quality" if checks and all(x["area"] == "quality" for x in checks) else "progress")
+        out.append(item("investigation", task["id"], module, f"调查 · {task['code']} {task['name']}", reason,
+                        task["title"], tone="blue", label="登记核实" if checks else "核对结论", route=target + f"investigation={task['id']}"))
+    if outdated:
+        # 一次巡查会更新整批依据，不给每道作业重复派“立即巡查”。
+        out.insert(0, item("investigation", "refresh", "progress", f"{len(outdated)} 项调查依据已变化",
+                           "、".join(outdated[:3]) + " 等待更新。请在主动调查中点“立即巡查”，再由各岗按新依据核实。",
+                           "待巡查", tone="orange", label="去巡查", route="agents?tab=agents"))
+    return _cap(out, "investigation", len(out), "调查任务", target + "investigation=all", "safety" if c.role=="safety_sup" else "progress")
+
+
+def src_correspondence(c: Ctx) -> list[dict]:
+    from . import correspondence
+    rows = correspondence.pending(c.conn, c.user)
+    return _cap([item("correspondence", r["doc_id"], "report", r["title"], f"收文 {r['code']} · {r['task']}",
+                      "待反馈", tone="red" if r["due_date"] < c.iso else "blue", due=r["due_date"],
+                      overdue=r["due_date"] < c.iso, label="反馈结果", route=f"reports?tab=letter&reg={r['doc_id']}")
+                 for r in rows], "correspondence", len(rows), "收文待反馈", "reports?tab=letter&assigned=1", "report")
+
+
 def src_letters(c: Ctx) -> list[dict]:
     """致分包文书（工笔文书方案 2026-10-08）：分包看“待签收 / 待回复”，工程主管看“进度类回复待接受”，签发人看“超 24 小时未签收”。"""
     from . import sub_letters as sl
@@ -799,15 +873,29 @@ def src_letters(c: Ctx) -> list[dict]:
         d = one(c.conn, "SELECT title FROM gongbi_docs WHERE id=?", (r["doc_id"],)) or {}
         mod = {"safety": "safety", "quality": "quality"}.get(r["area"], "progress")
         name = "工作联系单" if r["kind"] == "work_contact" else "项目部函件"
+        follow = sl.requires_feedback(r)
+        name = {"precontrol_check":"预控提醒", "docdebt_check":"资料补齐通知"}.get(r["src_type"], name)
         route = f"letters?id={r['id']}"
         if r["todo"] == "ack":
             out.append(item("letter", r["id"], mod, f"{name}待签收：{d.get('title', '')}", "项目部已下发，请打开查看并签收" + (f"；期限 {r['due_date']}" if r["due_date"] else ""),
                             "待签收", tone="red" if r["ack_late"] else "orange", due=r["due_date"], overdue=r["overdue"], label="去签收", route=route,
-                            quick=[{"label": "签收", "primary": True, "api": {"method": "POST", "url": f"/api/gongbi/letters/{r['id']}/ack"}, "done": "已签收"}]))
+                            quick=[] if follow else [{"label": "签收", "primary": True, "api": {"method": "POST", "url": f"/api/gongbi/letters/{r['id']}/ack"}, "done": "已签收"}]))
         elif r["todo"] == "reply":
+            if follow:
+                text = "核对原件并补齐资料，无需办理时请说明依据" if r["src_type"] == "docdebt_check" else "反馈安全交底和预控措施落实情况"
+                if sl.company_feedback(r):
+                    text = "请在原函书面回复整改措施和预防措施，现场整改单另行复核"
+                out.append(item("letter",r["id"],mod,f"{name} · {d.get('title','')}", r["return_reason"] or text,
+                                r["status_name"], tone="red" if r["overdue"] else "orange", due=r["due_date"],
+                                overdue=r["overdue"], label="核对原件" if r["src_type"]=="docdebt_check" else "反馈落实", route=route))
+                continue
             out.append(item("letter", r["id"], mod, f"{name}待回复：{d.get('title', '')}", "请书面回复赶工措施及预计完成日期" + ("（上次回复被退回）" if r["status"] == "returned" else ""),
                             "待回复", tone="red" if r["overdue"] else "orange", due=r["due_date"], overdue=r["overdue"], label="去回复", route=route))
         elif r["todo"] == "review":
+            if follow:
+                out.append(item("letter",r["id"],mod,d.get("title", name), f"{r['company']}已反馈，请核对依据后接受或退回",
+                                "待核对", tone="blue", label="核对回复", route=route))
+                continue
             out.append(item("letter", r["id"], mod, f"分包已回复进度联系单：{d.get('title', '')}", f"{r['company']}已回复措施，请接受或退回（接受不改任何进度数据）",
                             "待接受", tone="blue", label="去查看", route=route))
         else:
@@ -827,6 +915,20 @@ def src_meetings(c: Ctx) -> list[dict]:
     out = []
     for i in rows:
         over = i["status"] == "overdue"
+        if i["tracking"]:
+            # 待原单复核、跨单位仅知会、已交给他岗的跟踪，不再让责任人重复提交。
+            f = i["finding"]
+            if not f or (f["status"] == "rectifying" and R.is_sub(c.role)):
+                continue
+            out.append(item("meeting", i["id"], "site", i["text"], "例会跟踪 · " + f["status_name"],
+                            "随原单办理", due=i["due_date"], overdue=over, tone="red" if over else "blue",
+                            label="查看原单", route=f"finding?id={f['id']}"))
+            continue
+        if i["needs_check"]:
+            if cmd_ok(c):
+                out.append(item("meeting", i["id"], "site", i["text"], "原单已忽略或不可用，需核实实际结果", "待核实",
+                                label="核对纪要", route=f"meetings?actions=1&id={i['meeting_id']}"))
+            continue
         out.append(item("meeting", i["id"], "site", i["text"], "例会行动项" + (f"；已逾期 {i['days_over']} 天" if over else ""), "已逾期" if over else "待办", tone="red" if over else "blue",
                         due=i["due_date"], overdue=over, label="标记完成", quick=[{"label": "标记完成", "primary": True, "api": {"method": "POST", "url": f"/api/meetings/items/{i['id']}/done", "body": {"done": True}},
                                                                              "done": "已标记完成"}]))
@@ -863,15 +965,15 @@ def src_quick(c: Ctx) -> list[dict]:
 SOURCES: dict[str, list] = {
     "tech": [src_my_findings, src_letters, src_tech_week, src_gate, src_site_quality, src_meetings, src_scan_failed],
     "sub_safety": [src_candidates, src_scan_failed, src_my_findings, src_letters, src_quick, src_meetings],
-    "eng_sup": [src_decisions, src_quality, src_log_review, src_week_missing, src_data_gap, src_gate, src_mapping, src_site_quality, src_reports, src_claim_notice, src_letters, src_meetings],
-    "safety_sup": [src_candidates, src_scan_failed, src_safety_board, src_letters, src_quick, src_meetings],
+    "eng_sup": [src_decisions, src_quality, src_log_review, src_week_missing, src_data_gap, src_gate_owner, src_gate, src_mapping, src_site_quality, src_reports, src_claim_notice, src_correspondence, src_letters, src_meetings, src_investigation],
+    "safety_sup": [src_candidates, src_scan_failed, src_safety_board, src_gate_owner, src_correspondence, src_letters, src_quick, src_meetings, src_investigation],
     # 项目经理只留拍板项（D7）与本人的例会行动项（D19）
-    "manager": [src_crash, src_escalated, src_claim_notice, src_reports, src_doc_confirm, src_meetings],
+    "manager": [src_crash, src_escalated, src_claim_notice, src_reports, src_doc_confirm, src_meetings, src_investigation],
 }
 
 
 # 来源函数 → 所属的增强能力开关；关闭后该来源不出条目（src_site_quality 同时含材料与资料，在函数内分别判断）
-SOURCE_FEATURE = {"src_gate": "gate", "src_meetings": "cmd", "src_quick": "qr"}
+SOURCE_FEATURE = {"src_gate_owner":"gate", "src_gate": "gate", "src_meetings": "cmd", "src_quick": "qr"}
 
 
 def _sort_key(c: Ctx, order: dict[str, int]):
@@ -1031,6 +1133,7 @@ def build(conn, user: dict, today: date | None = None) -> dict:
                 "attention": {"enabled": False, "items": [], "missing": False, "headline": None, "at": None}, "did": [], "empty": None, "know": None}
     items: list[dict] = []
     order: dict[str, int] = {}
+    incomplete = False
     for n, fn in enumerate(SOURCES.get(c.role, [])):
         feat = SOURCE_FEATURE.get(fn.__name__)
         if feat and not c.feat(feat):
@@ -1038,12 +1141,29 @@ def build(conn, user: dict, today: date | None = None) -> dict:
         try:
             got = fn(c)
         except Exception:  # noqa: BLE001 — 一个来源出错只记录，不拖垮整张待办
+            incomplete = True
             log.exception("待办来源失败：%s", fn.__name__)
             continue
         for g in got:
             order.setdefault(g["source"].replace("_more", ""), n)
         items += got
     items = _scope_guard(c, items)
+    # 同一原单优先保留可直接提交照片/复核的条目。会议要求和原单期限分别保留。
+    by_route = {x["action_route"]: x for x in items if x["source"] != "meeting" and (x["action_route"] or "").startswith("finding?id=")}
+    merged = []
+    for x in items:
+        route = x["action_route"] or ""
+        if x["source"] == "meeting" and route.startswith("finding?id="):
+            if route in by_route:
+                target = by_route[route]
+                target["reason"] = f"例会跟踪 {x['due'] or '未设期限'} · {x['title']}。{target['reason']}"
+                target["overdue"] |= x["overdue"]
+                if x["overdue"]:
+                    target["tone"] = "red"
+                continue
+            by_route[route] = x
+        merged.append(x)
+    items = merged
     if R.is_sub(c.role):   # “来历”（/api/ai/trace）只对港湾岗位开放，分包岗位的待办不放这个按钮，免得点开 403
         for i in items:
             i["trace"] = None
@@ -1055,6 +1175,6 @@ def build(conn, user: dict, today: date | None = None) -> dict:
     urgent = sum(1 for i in items if i["overdue"] or i["tone"] == "red")
     tabs = {"all": total, **{k: sum(1 for i in items if i["module"] == k) for k, _ in MODULES}}
     imp = p6.current_import(conn, c.pid) if c.role in ("manager", "eng_sup", "safety_sup") else None
-    p6info = {"file": imp["file_name"], "data_date": imp["data_date"], "stale_days": (c.today - date.fromisoformat(imp["data_date"])).days} if imp else None
-    return {**base, "readonly": False, "p6": p6info, "items": items, "total": total, "tabs": tabs, "today_due": sum(1 for i in items if i["due"] == c.iso), "overdue": sum(1 for i in items if i["overdue"]),
+    p6info = {"import_id": imp["id"], "file": imp["file_name"], "data_date": imp["data_date"], "stale_days": (c.today - date.fromisoformat(imp["data_date"])).days} if imp else None
+    return {**base, "readonly": False, "incomplete": incomplete, "p6": p6info, "items": items, "total": total, "tabs": tabs, "today_due": sum(1 for i in items if i["due"] == c.iso), "overdue": sum(1 for i in items if i["overdue"]),
             "overview": _overview(c, items, urgent), "attention": _attention(c), "did": _did(c), "empty": None if items else _empty(c), "know": _know(c)}

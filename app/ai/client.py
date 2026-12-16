@@ -1,6 +1,6 @@
-"""交融大模型调用层（OpenAI 兼容 /chat/completions）。
+"""交融与 DeepSeek 调用层（OpenAI 兼容 /chat/completions）。
 
-- 内部数据只发往白名单主机（默认仅交融 c4ai.ccccltd.cn），境外接口在代码层拒绝；
+- 按当前供应商选择地址和密钥，所有重试绑定同一供应商；
 - 每次调用写 ai_runs：模型、提示词版本、输入摘要（不含图片与原文）、耗时、成败；
 - 可靠性（均有上限，且遵守 Key 池换 Key 与“紧急暂停”）：网络错误/超时/5xx 指数退避重试；429 换 Key，无 Key 可换时稍等后再试；
   输出被截断或为空 → 同一请求放大输出上限重答一次；输出不合格 → 带原始要求请模型修正一次；仍失败则按调用方给的降级函数处理，
@@ -20,9 +20,10 @@ from typing import Any, Callable
 
 import httpx
 
-from ..config import settings
+from ..config import PROVIDER_NAMES, settings
 from ..db import connect, dumps, insert, now_iso
-from . import pool
+from . import pool, request_budget
+from .deepseek_audio import AudioConversionError, wav_chunks
 
 log = logging.getLogger(__name__)
 
@@ -55,20 +56,20 @@ class AIError(RuntimeError):
 
 # 失败原因 → 说给人听的原因与下一步（模型故障时不用模板兜底，原因要说到位）
 _CAUSE = {
-    "net": ("连不上交融大模型（网络不通）", "检查网络后点重试"),
-    "timeout": ("交融大模型响应超时，自动重试后仍未返回", "稍后点重试"),
-    "rate": ("交融大模型限流，可用的 Key 都在冷却", "稍等几分钟再试"),
-    "server": ("交融大模型服务端出错", "稍后点重试，持续出现请联系系统管理员"),
+    "net": ("连不上大模型（网络不通）", "检查网络后点重试"),
+    "timeout": ("大模型响应超时，自动重试后仍未返回", "稍后点重试"),
+    "rate": ("大模型限流，可用的 Key 都在冷却", "稍等几分钟再试"),
+    "server": ("大模型服务端出错", "稍后点重试，持续出现请联系系统管理员"),
     "quota": ("AI 额度已用完或没有可用的 Key", "请系统管理员在“模型与额度”里处理"),
     "paused": ("系统管理员已暂停 AI 调用", "请联系系统管理员恢复"),
-    "bad_request": ("请求被交融拒绝，常见于内容或图片过大", "缩小范围或减少图片后再试"),
+    "bad_request": ("请求被模型服务拒绝，常见于内容或图片过大", "缩小范围或减少图片后再试"),
     "format": ("模型返回的内容不合格，已让模型修正一次仍不合格", "点重试，反复出现请联系系统管理员"),
     "config": ("AI 接口配置不对", "请系统管理员检查配置"),
 }
 
 
 def cause_of(exc: "AIError") -> str:
-    """给页面一句简短原因（不带原始报错、接口返回的 JSON），如“交融大模型响应超时，自动重试后仍未返回”。"""
+    """给页面一句简短原因（不带原始报错、接口返回的 JSON），如“大模型响应超时，自动重试后仍未返回”。"""
     return _CAUSE.get(getattr(exc, "kind", "other"), ("模型调用出错", ""))[0]
 
 
@@ -93,28 +94,37 @@ class AIResult:
 
 
 def provider_status() -> dict:
-    if settings.ai_provider == "mock":
+    provider = pool.current_provider()
+    if provider == "disabled":
+        return {"provider": provider, "ready": False, "label": "外部 AI 已关闭", "reason": "当前环境已禁用外部调用",
+                "vision_model": "", "text_model": "", "asr": False}
+    if provider == "mock":
         return {"provider": "mock", "ready": True, "label": "离线模拟模型（仅开发测试，不可用于正式成果）",
                 "vision_model": "mock", "text_model": "mock", "asr": True}
     conn = connect()
     try:
-        total = conn.execute("SELECT COUNT(*) n FROM ai_keys").fetchone()["n"]
-        usable = conn.execute("SELECT COUNT(*) n FROM ai_keys WHERE enabled=1 AND status<>'invalid'").fetchone()["n"]
+        rows = conn.execute("SELECT fp, enabled, status FROM ai_keys WHERE provider=?", (provider,)).fetchall()
+        total = len(rows)
+        legacy = not total and bool(pool.legacy_key(conn, provider))
+        usable = sum(1 for row in rows if row["enabled"] and row["status"] != "invalid" and pool.secret_of(row["fp"]))
     except Exception:  # noqa: BLE001
         total = usable = 0
+        legacy = False
     finally:
         conn.close()
-    has_key = usable > 0 if total else bool(settings.ai_api_key)
-    ready = has_key and settings.ai_host_allowed() and not pool.paused()
+    label = PROVIDER_NAMES[provider]
+    has_key = usable > 0 or legacy
+    ready = has_key and settings.ai_host_allowed(provider) and not pool.paused()
     reason = ""
     if pool.paused():
         reason = "管理员已暂停 AI 调用"
     elif not has_key:
-        reason = "没有可用的交融 API Key" if total else "未配置交融 API Key（ZB_AI_API_KEY）"
-    elif not settings.ai_host_allowed():
+        reason = f"{label} 没有可用的 API Key" if total else f"未配置 {label} API Key"
+    elif not settings.ai_host_allowed(provider):
         reason = "AI 地址不在境内白名单，已拒绝"
-    return {"provider": "jiaorong", "ready": ready, "reason": reason, "label": "中国交建交融大模型",
-            "vision_model": pool.model_for("vision"), "text_model": pool.model_for("core"), "asr": bool(pool.model_for("asr")),
+    return {"provider": provider, "ready": ready, "reason": reason, "label": label + " 大模型",
+            "vision_model": pool.model_for("vision", provider), "text_model": pool.model_for("core", provider),
+            "asr": bool(pool.model_for("asr", provider)) and ready,
             "keys": {"total": total, "usable": usable}}
 
 
@@ -229,7 +239,8 @@ def _retry_after(resp: Any, default: float, cap: float = 60.0) -> float:
         return default
 
 
-def _dispatch(lane: str, send: Callable[[pool.PoolKey], Any], events: list[str], tries: list[int]) -> tuple[pool.PoolKey, Any]:
+def _dispatch(lane: str, send: Callable[[pool.PoolKey], Any], events: list[str], tries: list[int],
+              *, provider: str | None = None, project_id=None, kind="") -> tuple[pool.PoolKey, Any]:
     """带重试与 Key 调度地发出一次请求，只在拿到 HTTP 200 时返回 (key, resp)。
 
     - 网络错误/连接超时：退避重试 MAX_NET_RETRIES 次；读超时：重试 MAX_READ_TIMEOUT_RETRIES 次；5xx：重试 MAX_SERVER_RETRIES 次；
@@ -242,23 +253,32 @@ def _dispatch(lane: str, send: Callable[[pool.PoolKey], Any], events: list[str],
         err.tries = tries[0]
         return err
 
-    if settings.ai_provider == "disabled":
-        raise fail("演示环境已关闭外部 AI 调用", "paused")
+    provider = provider or pool.current_provider()
+    if settings.ai_provider not in PROVIDER_NAMES or provider not in PROVIDER_NAMES:
+        raise fail("当前环境已关闭外部 AI 调用", "paused")
     tried: list[int] = []
     net_n = to_n = srv_n = rate_n = 0
     while True:
+        if kind in request_budget.PATROL and tries[0]:
+            raise fail("主动调查本步未成功，已停止自动重试", "other")
         if pool.paused():
             raise fail("管理员已暂停 AI 调用", "paused")
-        key = pool.acquire(lane, tuple(tried))
+        if provider != pool.current_provider():
+            raise fail("供应商已切换，请重新提交", "config")
+        key = pool.acquire(lane, tuple(tried), provider=provider)
         if key is None:
-            wait = pool.cooldown_wait(lane)
+            wait = pool.cooldown_wait(lane, provider=provider)
             if wait is not None and wait <= MAX_COOL_WAIT and rate_n < MAX_RATE_ROUNDS:
                 rate_n += 1
                 events.append(f"Key 限流冷却中，等待 {wait:.0f} 秒后重试")
                 _sleep(wait + 0.5)
                 tried.clear()
                 continue
-            raise fail(pool.unavailable_message(lane), "rate" if wait is not None else "quota")
+            raise fail(pool.unavailable_message(lane, provider=provider), "rate" if wait is not None else "quota")
+        try:
+            request_budget.reserve(project_id, kind)
+        except request_budget.LimitReached as exc:
+            raise fail(str(exc), "quota") from None
         tried.append(key.id)
         tries[0] += 1
         retried = net_n + to_n + srv_n + rate_n
@@ -273,7 +293,7 @@ def _dispatch(lane: str, send: Callable[[pool.PoolKey], Any], events: list[str],
                 to_n += 1
             else:
                 suffix = f"（已重试 {retried} 次）" if retried else ""
-                raise fail(f"交融模型响应超时{suffix}，请稍后重试或减少照片数量", "timeout") from None
+                raise fail(f"{PROVIDER_NAMES[provider]}模型响应超时{suffix}，请稍后重试或减少照片数量", "timeout") from None
             events.append(f"{'连接' if connect_phase else '读取'}超时，重试")
             tried.remove(key.id)
             _sleep(_backoff(net_n + to_n - 1))
@@ -282,7 +302,7 @@ def _dispatch(lane: str, send: Callable[[pool.PoolKey], Any], events: list[str],
             pool.record(key, lane, False)
             if net_n >= MAX_NET_RETRIES:
                 suffix = f"（已重试 {retried} 次）" if retried else ""
-                raise fail(f"无法连接交融模型：{type(exc).__name__}{suffix}", "net") from None
+                raise fail(f"无法连接{PROVIDER_NAMES[provider]}模型：{type(exc).__name__}{suffix}", "net") from None
             net_n += 1
             events.append(f"网络错误 {type(exc).__name__}，重试")
             tried.remove(key.id)
@@ -308,16 +328,26 @@ def _dispatch(lane: str, send: Callable[[pool.PoolKey], Any], events: list[str],
             continue
         suffix = f"（已重试 {retried} 次）" if retried else ""
         kind = "server" if code >= 500 else "bad_request" if code in (400, 413, 422) else "other"
-        raise fail(f"交融模型返回 HTTP {code}{suffix}：{resp.text[:200].replace(key.secret, '***')}", kind)
+        raise fail(f"{PROVIDER_NAMES[provider]}模型返回 HTTP {code}{suffix}", kind)
 
 
-def _post(model: str, messages: list[dict], max_tokens: int, temperature: float, lane: str = "core") -> tuple[str, dict]:
+def chat_payload(provider: str, model: str, messages: list[dict], max_tokens: int, temperature: float) -> dict:
+    payload = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature, "stream": False}
+    if provider == "deepseek":
+        # 现有任务限定 JSON 回复长度，关闭默认思考以保留正文预算。
+        payload["thinking"] = {"type": "disabled"}
+    return payload
+
+
+def _post(model: str, messages: list[dict], max_tokens: int, temperature: float, lane: str = "core",
+          *, provider: str | None = None, project_id=None, kind="") -> tuple[str, dict]:
+    provider = provider or pool.current_provider()
     events: list[str] = []
-    if not settings.ai_host_allowed():
+    if not settings.ai_host_allowed(provider):
         raise AIError("AI 接口地址不在境内白名单内：按公司规定禁止将内部数据发往境外接口", "config")
     if pool.paused():
         raise AIError("管理员已暂停 AI 调用", "paused")
-    payload = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature, "stream": False}
+    payload = chat_payload(provider, model, messages, max_tokens, temperature)
     # 非流式请求要等整段生成完：输出上限越大需要的时间越长，读超时随之放宽（只放宽，不收紧管理员的设置）
     read_s = max(pool.timeout(), min(300.0, 40.0 + max_tokens * 0.05))
     timeout = httpx.Timeout(read_s, connect=20.0)
@@ -326,19 +356,19 @@ def _post(model: str, messages: list[dict], max_tokens: int, temperature: float,
     def send(key: pool.PoolKey):
         with httpx.Client(timeout=timeout, trust_env=settings.ai_trust_env, follow_redirects=False) as client:
             return client.post(
-                f"{settings.ai_base_url}/chat/completions",
+                f"{settings.base_for(provider)}/chat/completions",
                 headers={"Authorization": f"Bearer {key.secret}", "Content-Type": "application/json", "User-Agent": _UA},
                 json=payload,
             )
 
-    key, resp = _dispatch(lane, send, events, tries)
+    key, resp = _dispatch(lane, send, events, tries, provider=provider, project_id=project_id, kind=kind)
     try:
         body = resp.json()
         choice = body["choices"][0]
         content = choice["message"]["content"]
     except (ValueError, KeyError, IndexError, TypeError):
         pool.record(key, lane, False)
-        err = AIError("交融模型响应格式异常", "server", events)
+        err = AIError(f"{PROVIDER_NAMES[provider]}模型响应格式异常", "server", events)
         err.tries = tries[0]
         raise err from None
     if isinstance(content, list):  # 部分兼容接口返回分段内容
@@ -412,7 +442,8 @@ def _repair_messages(system: str, user: str, bad: str, err: Exception, has_image
 def _call(model: str, messages: list[dict], max_tokens: int, temperature: float, lane: str, st: dict) -> tuple[str, dict]:
     """调用 _post 并把重试事件与 HTTP 请求数累计到 st（成功或失败都记）。"""
     try:
-        text, usage = _post(model, messages, max_tokens, temperature, lane)
+        text, usage = _post(model, messages, max_tokens, temperature, lane, provider=st["provider"],
+                            project_id=st["project_id"], kind=st["kind"])
     except AIError as exc:
         st["events"].extend(exc.events)
         st["calls"] += int(getattr(exc, "tries", 0) or 0)
@@ -453,9 +484,9 @@ def call_json(
     images = images or []
     if _ACT_REF.search(user):   # 事实里作业写成“简称（代码）”（services/act_names.fmt）时，统一要求叙述用简称
         system = system.rstrip() + "\n" + ACT_NAME_RULE
-    provider = settings.ai_provider
+    provider = pool.current_provider()
     lane = pool.lane_of(kind, bool(images))
-    model = "mock" if provider == "mock" else pool.model_for(lane)
+    model = "mock" if provider == "mock" else pool.model_for(lane, provider)
     meta = dict(input_meta or {})
     meta.update({"image_count": len(images), "prompt_chars": len(system) + len(user), "lane": lane})
     started = time.monotonic()
@@ -465,7 +496,7 @@ def call_json(
     err_kind = "other"
     data: Any = None
     repaired, degraded = False, ""
-    st: dict = {"events": [], "calls": 0}
+    st: dict = {"events": [], "calls": 0, "provider": provider, "project_id": project_id, "kind": kind}
     try:
         if provider == "mock":
             data = mock()
@@ -483,6 +514,8 @@ def call_json(
             try:
                 data = _parse(text, validate)
             except _BadOutput as bad:
+                if kind in request_budget.PATROL:
+                    raise AIError("主动调查输出未通过校验，已停止自动重答", "format") from None
                 data, why = _NONE, bad
                 if u.get("_finish") == "length" or not text.strip():
                     # 输出被截断或为空：补救“修复”救不回缺失的部分，直接放大输出上限、同一请求重答一次
@@ -495,7 +528,7 @@ def call_json(
                     except _BadOutput as bad2:
                         why = bad2
                 if data is _NONE:
-                    text, u3 = _call(pool.model_for("core"), _repair_messages(system, user, output_text or "", why, bool(images)),
+                    text, u3 = _call(pool.model_for("core", provider), _repair_messages(system, user, output_text or "", why, bool(images)),
                                      max_tokens, 0.0, "core" if lane == "vision" else lane, st)
                     parts["repair"], output_text = u3, text
                     texts.append(text)
@@ -549,11 +582,11 @@ def call_json(
 
 
 def transcribe(path: str, filename: str, *, project_id: int | None, user_id: int | None) -> AIResult:
-    """语音转写：调用交融 OpenAI 兼容 /audio/transcriptions（语音模型在“模型与额度”或 ZB_AI_ASR_MODEL 配置）。"""
-    provider = settings.ai_provider
+    """语音转写。逐段复用同一供应商的限流、重试、计费和调用留痕。"""
+    provider = pool.current_provider()
     started = time.monotonic()
     text, error = None, None
-    asr_model = pool.model_for("asr") if provider != "mock" else ""
+    asr_model = pool.model_for("asr", provider) if provider != "mock" else ""
     model = "mock" if provider == "mock" else asr_model
     usage: dict = {}
     events: list[str] = []
@@ -563,26 +596,50 @@ def transcribe(path: str, filename: str, *, project_id: int | None, user_id: int
             text = "（离线模拟转写）3#墩桩基施工今天完成2根桩，累计完成82%。明天继续桩基施工"
         else:
             if not asr_model:
-                raise AIError("未配置交融语音识别模型，请管理员在“模型与额度”中设置，或先用手机输入法的语音输入")
-            if not settings.ai_host_allowed():
+                raise AIError("未配置语音识别模型，请管理员在“模型与额度”中设置，或先用手机输入法的语音输入")
+            if not settings.ai_host_allowed(provider):
                 raise AIError("AI 接口地址不在境内白名单内")
             if pool.paused():
                 raise AIError("管理员已暂停 AI 调用")
             _user_cap_check(user_id)
-            def send(key: pool.PoolKey):
-                with open(path, "rb") as fh, httpx.Client(timeout=httpx.Timeout(pool.timeout(), connect=20.0), trust_env=settings.ai_trust_env) as c:
-                    return c.post(f"{settings.ai_base_url}/audio/transcriptions",
-                                  headers={"Authorization": f"Bearer {key.secret}", "User-Agent": _UA},
-                                  data={"model": asr_model, "language": "zh", "response_format": "json"},
-                                  files={"file": (filename, fh, "application/octet-stream")})
+            if provider not in PROVIDER_NAMES:
+                raise AIError("当前环境已关闭外部 AI 调用", "paused")
+            if provider == "deepseek":
+                chunks = wav_chunks(path)
+                url = f"{settings.base_for(provider)}/v1/tools/asr"
+                form = {}
+                upload_name, mime = "speech.wav", "audio/wav"
+            else:
+                with open(path, "rb") as source:
+                    chunks = [source.read()]
+                url = f"{settings.base_for(provider)}/audio/transcriptions"
+                form = {"model": asr_model, "language": "zh", "response_format": "json"}
+                upload_name, mime = filename, "application/octet-stream"
 
-            key, resp = _dispatch("asr", send, events, tries)
-            pool.record(key, "asr", True)
-            usage = {"_key": key.label}
-            text = str((resp.json() or {}).get("text", "")).strip()
-            if not text:
-                raise AIError("语音识别结果为空")
-    except AIError as exc:
+            parts = []
+            for chunk in chunks:
+                def send(key: pool.PoolKey):
+                    with httpx.Client(timeout=httpx.Timeout(pool.timeout(), connect=20.0),
+                                      trust_env=settings.ai_trust_env, follow_redirects=False) as c:
+                        return c.post(url, headers={"Authorization": f"Bearer {key.secret}", "User-Agent": _UA},
+                                      data=form, files={"file": (upload_name, chunk, mime)})
+
+                key, resp = _dispatch("asr", send, events, tries, provider=provider, project_id=project_id, kind="asr")
+                try:
+                    result = resp.json()
+                    segment = result.get("text") if isinstance(result, dict) else None
+                    if not isinstance(segment, str) or not segment.strip():
+                        raise AIError("语音识别结果为空", "format")
+                except (ValueError, AIError):
+                    pool.record(key, "asr", False)
+                    raise AIError("语音识别结果为空或格式异常", "format") from None
+                pool.record(key, "asr", True)
+                parts.append(segment.strip())
+                usage.update(_key=key.label, segments=len(parts))
+            if not parts:
+                raise AIError("录音没有可转写的音频")
+            text = "\n".join(parts)
+    except (AIError, AudioConversionError) as exc:
         error = str(exc)
     except (httpx.HTTPError, ValueError, OSError) as exc:
         error = f"语音识别失败：{type(exc).__name__}"

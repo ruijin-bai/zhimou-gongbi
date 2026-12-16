@@ -37,3 +37,14 @@ def test_guard():
     f = "安全隐患 3 项，已闭环 2 项"
     assert svc.guard("闭环 2 项，较好", f) == []
     assert svc.guard("闭环 5 项，排名第一", f) == ["数字5无出处", "出现罚款/排名字样"]
+
+def test_profile_sources_share_filters_and_job_boundaries(env):
+    _world(env)
+    for user, keys in [("eng", {"quality","progress","letters"}), ("ss", {"safety","letters"}),
+                       ("pm", {"safety","quality","progress","letters"})]:
+        for p in login(user).get("/api/sub-profiles").json()["items"]:
+            assert set(p["sources"]) == keys
+            for key, rows in p["sources"].items():
+                assert len(rows) == p[key]["alerts" if key=="progress" else "overdue"]
+                assert len({r["id"] for r in rows}) == len(rows)
+                assert all(set(r) <= {"title","id","due","state","code"} for r in rows)

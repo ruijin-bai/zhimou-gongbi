@@ -1,12 +1,12 @@
-"""直接对话（RJ 10-11）：智能体页大提问栏默认和交融大模型直接对话，不先检索项目记录。
+"""直接对话（RJ 10-11）：智能体页大提问栏默认和当前模型直接对话，不先检索项目记录。
 
 - 只带本次对话最近几轮（前端传 history，最多 8 轮、每条 ≤ 1500 字），不取库里的业务数据；
-- 模型只发往交融（ai/client 的主机白名单不变），调用照常记入 ai_runs 与额度；
+- 请求按后台选择的供应商和接口白名单发送，调用照常记入 ai_runs 与额度；
 - 回答里不得编造本项目的数据：问到具体进度、产值、隐患等，提示用户点下面的专业智能体（会检索系统记录并标出处）。
 """
 
 SYSTEM = (
-    "你是“智眸工笔”里的通用助手，由交融大模型驱动，服务中国港湾海外公路项目的管理人员。"
+    "你是“智眸工笔”里的通用助手，服务中国港湾海外公路项目的管理人员。"
     "直接、简洁地回答用户问题，可以写方案、解释规范、起草文字、做计算。"
     "你看不到本项目的系统记录：涉及本项目具体的进度、产值、隐患、日志等数据时，不要编造，"
     "提醒用户改问页面上对应的专业智能体（它们会检索系统记录并标出处）。"
@@ -48,5 +48,5 @@ def register(app) -> None:
                         validate=_answer, fallback=lambda t: _answer({"answer": t}),
                         project_id=user["project_id"], user_id=user["id"], max_tokens=1500, temperature=0.4)
         from . import myagents
-        myagents.record_ask(conn, user, "chat", body.message.strip(), res.data["answer"], "chat", "交融大模型")
+        myagents.record_ask(conn, user, "chat", body.message.strip(), res.data["answer"], "chat", "通用对话")
         return {"answer": res.data["answer"], "degraded": bool(res.degraded)}

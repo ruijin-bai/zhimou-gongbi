@@ -233,11 +233,11 @@ def _part(act: dict) -> str:
 
 
 def _log_stats(conn, project_id: int, since: str) -> tuple[dict[str, float], set[str]]:
-    """日志里的进度：各作业累计完成率最大值，及 since 之后有日报进度的作业（只计已提交/已审核、未作废的记录）。"""
-    rows = all_(conn, """SELECT lp.activity_code code, MAX(lp.pct) m, MAX(lp.log_date) last FROM log_progress lp JOIN logs l ON l.id=lp.log_id
-                         WHERE lp.project_id=? AND l.status IN ('submitted','approved') AND lp.voided_at IS NULL GROUP BY lp.activity_code""",
-                (project_id,))
-    return ({r["code"]: r["m"] for r in rows if r["m"] is not None}, {r["code"] for r in rows if (r["last"] or "") >= since})
+    """当前 P6 数据日期后的最新有效完成率和近期填报作业。"""
+    from .logs import progress_state
+    state = progress_state(conn, project_id, p6.current_import(conn, project_id))
+    return ({code: st["pct"] for code, st in state.items() if st["pct"] is not None},
+            {code for code, st in state.items() if st["last_date"] >= since})
 
 
 def patrol_focus(acts: list[dict], day: str, scope: str, logmax: dict[str, float], recent: set[str], limit: int = PATROL_MAX) -> list[dict]:
@@ -529,7 +529,7 @@ AUDIT_NAME = {
     "ai.key.delete": "删除 AI Key", "ai.key.test": "测试 AI Key", "ai.rebalance": "重新分配 AI Key",
     "nudge.auto": "自动催办", "nudge.run": "手动运行催办", "nudge.rules": "修改催办规则", "cmd.assign": "指令派单", "cmd.nudge": "指令催办",
     "meeting.save": "保存例会纪要", "meeting.item": "确认例会行动项", "meeting.done": "完成例会行动项", "meeting.reopen": "重开例会行动项",
-    "gate.state": "更新放行条件", "gate.notify": "发放行预警", "gate.assign": "指定放行条件责任人", "gate.custom_add": "新增放行条件", "gate.custom_del": "删除放行条件",
+    "gate.feedback": "反馈开工条件", "gate.state": "更新放行条件", "gate.notify": "发放行预警", "gate.assign": "指定放行条件责任人", "gate.custom_add": "新增放行条件", "gate.custom_del": "删除放行条件",
     "ticket.upload": "上传单据", "ticket.confirm": "确认单据入账", "ticket.void": "作废单据", "ticket.assign": "指派单据", "tickets.rules": "修改单据规则",
     "specimen.add": "新增试块", "specimen.result": "录入试块结果", "specimen.delete": "删除试块", "batch.retest": "复检",
     "pour.create": "新建浇筑记录", "pour.update": "修改浇筑记录", "pour.delete": "删除浇筑记录",

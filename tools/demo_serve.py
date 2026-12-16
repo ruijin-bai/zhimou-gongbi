@@ -34,7 +34,7 @@ from tools import demo_copy as dc  # noqa: E402
 DEFAULT_PORT = 8650
 DEFAULT_TIME = "22:45"   # 仿真演示库数据截止到演示日 22:40；起点紧跟其后，留出约 75 分钟才跨到次日
 RESERVED_PORTS = (8600, 8601)           # 业务实例
-KEY_ENV = ("ZB_AI_API_KEY", "ZB_AI_API_KEYS", "ZHIMOU_AI_API_KEY")
+KEY_ENV = ("ZB_AI_API_KEY", "ZB_AI_API_KEYS", "ZB_DEEPSEEK_API_KEY", "ZHIMOU_AI_API_KEY")
 KEY_FILES = ("ai_keys.json", "ai_keys.tmp")
 
 

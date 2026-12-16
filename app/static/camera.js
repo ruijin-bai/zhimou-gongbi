@@ -29,13 +29,14 @@ async function wmSync() {
   } catch (_) { /* 取不到就用本机时钟 */ }
 }
 // 服务器时钟 − 本机时钟（毫秒）；serverNow() 返回 Date 或毫秒数都可以
-function wmOff() {
+function wmOff(sample = Date.now()) {
   if (typeof serverNow === "function") {
-    try { const s = +serverNow(); if (Number.isFinite(s) && s > 0) return s - Date.now(); } catch (_) { /* 退回 wmClock */ }
+    try { const s = +serverNow(); if (Number.isFinite(s) && s > 0) return s - sample; } catch (_) { /* 退回 wmClock */ }
   }
   return wmClock.off;
 }
-function wmNow() { return new Date(Date.now() + wmOff()); }
+// 用同一次本机读数换算，避免跨毫秒截断后整天的票据等待时间少显示一天。
+function wmNow() { const sample = Date.now(); return new Date(sample + wmOff(sample)); }
 
 // 每张照片都带拍摄时间、手机定位（无定位传空串，服务端不补默认值）与地点/部位，数组与 files 按序对应
 // scan 为 false 表示拍摄者选了“不识别”（只在会进识别队列的上传里传）
@@ -162,21 +163,21 @@ function wmPortraitOk(opts = {}) { return opts.allowPortrait !== undefined ? !!o
 const wmOrientOk = (w, h, portrait) => !!portrait || w >= h;
 
 // 系统相机路径：只收刚拍（15 分钟内）的照片，竖拍按 portrait 决定；水印时间 = 拍摄时刻（文件时间）按服务器时钟校正，不接受相册旧图
-async function wmStampFile(file, portrait) {
+async function wmStampFile(file, portrait, warn = msg=>toast(msg,true)) {
   let url = "";
   try {
-    if (!file.lastModified || Math.abs(Date.now() - file.lastModified) > 15 * 60000) { toast("须现场拍照，不接受相册或旧照片", true); return null; }
+    if (!file.lastModified || Math.abs(Date.now() - file.lastModified) > 15 * 60000) { warn("须现场拍照，不接受相册或旧照片"); return null; }
     url = URL.createObjectURL(file);
     const img = new Image(); img.src = url; await img.decode();
-    if (!wmOrientOk(img.naturalWidth, img.naturalHeight, portrait)) { toast("请横屏拍摄：竖拍照片已丢弃", true); return null; }
+    if (!wmOrientOk(img.naturalWidth, img.naturalHeight, portrait)) { warn("请横屏拍摄：竖拍照片已丢弃"); return null; }
     const when = new Date(file.lastModified + wmOff()), cv = document.createElement("canvas"), info = wmInfo(when);
     wmRender(cv, img, img.naturalWidth, img.naturalHeight, info, 2560);
     return wmFile(await wmBlob(cv), when, info);
-  } catch (_) { toast("照片无法处理，请重拍", true); return null; }
+  } catch (_) { warn("照片无法处理，请重拍"); return null; }
   finally { if (url) URL.revokeObjectURL(url); }
 }
 
-function wmPickFiles(multi, portrait) {
+function wmPickFiles(multi, portrait, warn) {
   return new Promise((resolve) => {
     const inp = wmPickFiles.inp = document.createElement("input");  // 挂到函数上，避免 iOS 回收导致 change 不触发
     inp.type = "file"; inp.accept = "image/*"; inp.multiple = multi;
@@ -185,7 +186,12 @@ function wmPickFiles(multi, portrait) {
       const files = [...inp.files]; wmPickFiles.inp = null;
       if (!files.length) return resolve([]);
       await wmGeoOnce();
-      resolve((await Promise.all(files.map((f) => wmStampFile(f, portrait)))).filter(Boolean));
+      const stamped=[];
+      for(const f of files){
+        const photo=await wmStampFile(f,portrait,warn);
+        if(photo)stamped.push(photo);
+      }
+      resolve(stamped);
     });
     inp.addEventListener("cancel", () => { wmPickFiles.inp = null; resolve([]); });
     inp.click();
@@ -255,23 +261,36 @@ async function takePhotosToUpload(opts = {}) {
 }
 
 const PhotoConfirm = {
-  template: `<div class="modal-bg pc-bg" v-if="c" @click.self="cancel"><div class="modal pc">
+  template: `<dialog v-if="c" ref="box" class="modal pc capture-sheet" aria-label="上传前核对" @cancel.prevent="cancel">
+    <div class="pc-body" :inert="ask||null">
     <h2>上传 {{ c.files.length }} 张照片</h2>
-    <div class="pc-th"><img v-for="(u, i) in urls" :key="i" :src="u"></div>
+    <div class="pc-review" v-if="urls.length">
+      <button class="pc-hero" @click="zoom=!zoom" :class="{zoom}" :aria-pressed="zoom" aria-label="放大核对水印">
+        <img :src="urls[active]" :alt="'待上传照片 '+(active+1)"><span>{{zoom?'还原':'核对水印'}}</span>
+      </button>
+      <div class="pc-strip" v-if="urls.length>1">
+        <button v-for="(u,i) in urls" :key="u" :aria-label="'查看第 '+(i+1)+' 张'" :aria-pressed="i===active" @click="active=i;zoom=false"><img :src="u" alt=""></button>
+      </div>
+    </div>
     <div class="pc-voice" v-if="c.allowVoice">
       <template v-if="voice"><span class="pc-vi"><ic n="mic"></ic></span><span class="grow"><b class="small">语音说明{{ voice.seconds ? ' ' + voice.seconds + ' 秒' : '' }}</b>
           <span class="tiny muted pc-d">随照片保存，联网后转成文字补进这条记录，原声保留</span></span>
-        <button class="btn ghost sm" type="button" @click="play">{{ playing ? '停' : '听' }}</button><button class="btn ghost sm" type="button" @click="dropVoice">删</button></template>
-      <template v-else><button type="button" :class="['btn', 'sm', rec.st.on ? 'danger' : '']" @click="toggleRec"><ic n="mic"></ic> {{ rec.st.on ? '停止 ' + rec.st.sec + 's' : '补一段语音说明' }}</button>
-        <span class="tiny muted grow">可选；只录音，不当场识别</span></template>
+        <button class="btn ghost sm" type="button" @click="play">{{ playing ? '暂停' : '试听' }}</button><button class="btn ghost sm" type="button" @click="dropVoice">移除</button></template>
+      <template v-else><button type="button" :class="['btn', 'sm', rec.st.on ? 'danger' : '']" :disabled="pending" @click="toggleRec"><ic n="mic"></ic> {{ rec.st.on ? '停止 ' + rec.st.sec + 's' : '补一段语音说明' }}</button>
+        <span class="tiny muted grow">随照片提交，联网后转写</span></template>
       <input ref="vf" type="file" accept="audio/*" capture hidden @change="pickVoice"></div>
     <label class="pc-opt" :class="{on: scan}">
       <input type="checkbox" v-model="scan">
       <span class="pc-sw"><i></i></span>
       <span class="grow"><b>上传后 AI 识别隐患</b>
-        <span class="tiny muted pc-d">{{ scan ? '拍完 AI 识别，不用等，可以接着拍；疑似隐患等安全员确认后再派单' : '只保存照片，不做识别' }}</span></span></label>
-    <div class="row mt"><button class="btn" @click="cancel">放弃</button><div class="grow"></div><button class="btn primary" @click="ok">上传</button></div></div></div>`,
-  data: () => ({ scan: true, urls: [], voice: null, playing: false, rec: camRecorder() }),
+        <span class="tiny muted pc-d">{{ scan ? '后台识别，可继续拍照。疑似隐患等安全员确认后再派单。' : '只保存照片，不做识别' }}</span></span></label>
+    <p class="cc-feedback" role="alert" v-if="notice">{{notice}}</p></div>
+    <footer v-if="ask"><b>放弃 {{urls.length}} 张照片{{voice||rec.st.on?'和语音':''}}？</b>
+      <button class="btn" @click="discard">确认放弃</button><button class="btn primary" ref="stay" @click="ask=false">继续核对</button></footer>
+    <footer v-else><button class="btn" @click="cancel" :disabled="pending">放弃</button>
+      <button class="btn primary" :disabled="pending" @click="ok">{{ pending?'处理中…':rec.st.on?'结束录音并上传':'上传' }}</button></footer>
+  </dialog>`,
+  data: () => ({ scan:true,urls:[],active:0,zoom:false,ask:false,pending:false,notice:"",voice:null,playing:false,rec:camRecorder() }),
   computed: { c() { return photoConfirm.cur; } },
   watch: {
     c: {
@@ -280,30 +299,47 @@ const PhotoConfirm = {
         this.urls.forEach((u) => URL.revokeObjectURL(u));
         this.urls = c ? c.files.map((f) => URL.createObjectURL(f)) : [];
         this.stopPlay(); this.voice = c ? c.voice : null;
-        if (c) this.scan = lsGet(scanPrefKey(), true) !== false;
+        if(c){
+          this.active=0;this.zoom=this.ask=this.pending=false;this.notice="";
+          this.scan=lsGet(scanPrefKey(),true)!==false;
+          this.$nextTick(()=>{const box=this.$refs.box;if(box && !box.open)box.showModal()});
+        }
       },
     },
   },
   created() { this.rec.onMax = () => this.toggleRec(); },
   beforeUnmount() { this.urls.forEach((u) => URL.revokeObjectURL(u)); this.stopPlay(); this.rec.abort(); },
   methods: {
-    done(v) { const c = photoConfirm.cur; photoConfirm.cur = null; this.stopPlay(); if (c) c.resolve(v); },
+    done(v) { this.$refs.box?.close();const c = photoConfirm.cur; photoConfirm.cur = null; this.stopPlay(); if (c) c.resolve(v); },
     async ok() {
+      if(this.pending || this.ask)return;
+      this.pending=true;
       if (this.rec.st.on) this.voice = await this.rec.stop();  // 还在录：录到哪算哪
       lsSet(scanPrefKey(), this.scan); this.done({ scan: this.scan, voice: this.c.allowVoice ? this.voice : null });
     },
-    cancel() { if (confirm(`放弃这 ${this.c.files.length} 张照片${this.voice ? "和语音说明" : ""}？`)) { this.rec.abort(); this.done(null); } },
-    async toggleRec() {
-      if (!camVoiceOk()) { this.$refs.vf.click(); return; }
-      if (this.rec.st.on) { this.voice = await this.rec.stop(); return; }
-      try { await this.rec.start(); } catch (e) { toast("无法使用麦克风：" + e.message, true); }
+    cancel(){
+      if(this.pending)return;
+      if(this.zoom){this.zoom=false;return}
+      this.ask=!this.ask;this.stopPlay();this.$nextTick(()=>this.$refs.stay?.focus());
     },
-    pickVoice(ev) { const f = ev.target.files[0]; ev.target.value = ""; this.voice = camVoiceFromFile(f); },
+    discard(){this.rec.abort();this.done(null)},
+    async toggleRec() {
+      if(this.pending)return;
+      this.notice="";
+      if(!camVoiceOk()){this.$refs.vf.click();return}
+      this.pending=true;
+      try{
+        if(this.rec.st.on)this.voice=await this.rec.stop();
+        else await this.rec.start();
+      }catch(e){this.notice="无法使用麦克风。请检查权限，或先上传照片。"}
+      finally{this.pending=false}
+    },
+    pickVoice(ev) { const f = ev.target.files[0]; ev.target.value = ""; this.voice = camVoiceFromFile(f); this.notice=this.voice?"":"未读取到录音，请重新选择"; },
     dropVoice() { this.stopPlay(); this.voice = null; },
     play() {
       if (this.playing) { this.stopPlay(); return; }
       this.au = new Audio(URL.createObjectURL(this.voice.blob)); this.au.onended = () => this.stopPlay();
-      this.au.play().then(() => { this.playing = true; }).catch(() => toast("这台手机播放不了这段录音，录音已保存，上传后可再听", true));
+      this.au.play().then(() => { this.playing = true; }).catch(() => {this.stopPlay();this.notice="无法在本机试听，录音将随照片上传。"});
     },
     stopPlay() { if (this.au) { this.au.pause(); URL.revokeObjectURL(this.au.src); this.au = null; } this.playing = false; },
   },
@@ -312,22 +348,35 @@ EXT.slot("global", PhotoConfirm);
 
 // 无 HTTPS 时：先填水印信息，再调系统相机（点“开始拍照”本身就是调起相机所需的用户操作）
 const WatermarkSheet = {
-  template: `<div class="modal-bg" @click.self="cancel"><div class="modal">
-    <h2>拍照水印信息</h2>
-    <div class="small muted">拍摄时间由系统生成，不可修改{{ portrait ? '。' : '；须横屏拍摄。' }}</div>
-    <div class="field"><label class="f">工作地点（必填）</label><input class="in" v-model.trim="f.area" maxlength="30" placeholder="如 CH10+950 / 3#墩"></div>
-    <div class="field"><label class="f">工作内容（必填）</label><textarea class="in" rows="3" v-model.trim="f.work" maxlength="120" placeholder="如 轨道梁基础开挖换填"></textarea></div>
-    <div class="row mt" style="justify-content:flex-end"><button class="btn" @click="cancel">取消</button><button class="btn primary" :disabled="!ok" @click="go">开始拍照</button></div></div></div>`,
-  data: () => ({ f: wmForm }),
+  template: `<dialog ref="box" class="modal capture-sheet wm-entry" aria-label="拍照水印信息" @cancel.prevent="cancel">
+    <div class="pc-body"><h2>拍照水印信息</h2>
+      <div class="small muted mb">{{portrait?'横竖屏均可':'须横屏拍摄'}} · 时间自动记录</div>
+      <label class="field"><span>工作地点</span><input class="in" v-model.trim="f.area" maxlength="30" required placeholder="如 CH10+950 / 3#墩"></label>
+      <label class="field"><span>工作内容</span><textarea class="in" rows="3" v-model.trim="f.work" maxlength="120" required placeholder="如 轨道梁基础开挖换填"></textarea></label>
+      <div class="wm-stamp"><small>水印预览 · 请核对上次沿用的信息</small><b>{{f.area || '填写工作地点'}}</b><span>{{f.work || '填写工作内容'}}</span></div>
+      <p v-if="error" class="cc-feedback" role="alert">{{error}}</p></div>
+    <footer><button class="btn" @click="cancel">取消</button>
+      <button class="btn primary" :disabled="!ok || pending" @click="go"><ic n="camera"></ic>{{pending?'正在读取…':error?'重新拍照':'开始拍照'}}</button></footer>
+    </dialog>`,
+  data: () => ({ f:wmForm,error:"",pending:false }),
+  mounted(){this.$refs.box.showModal()},
+  beforeUnmount(){this.$refs.box?.close()},
   computed: { ok() { return wmFormOk(); }, portrait() { return !!(store.cam && store.cam.portrait); } },
   watch: { f: { deep: true, handler: wmFormSave } },
   methods: {
     cancel() { const c = store.cam; store.cam = null; if (c) c.resolve([]); },
     async go() {
-      const c = store.cam; wmFormSave();
-      const files = await wmPickFiles(c.multi, c.portrait);
-      if (store.cam === c) store.cam = null;
-      c.resolve(files);
+      const c=store.cam;
+      if(!c||this.pending||!this.ok)return;
+      this.error="";this.pending=true;wmFormSave();
+      try{
+        const files=await wmPickFiles(c.multi,c.portrait,msg=>{this.error=msg});
+        if(store.cam!==c)return;
+        if(!files.length){if(!this.error)this.error="未选择照片，已保留水印信息";return}
+        if(this.error)toast("部分照片未加入 · "+this.error,true);
+        store.cam=null;c.resolve(files);
+      }catch(e){this.error="未能打开相机，请检查相机权限后重试"}
+      finally{this.pending=false}
     },
   },
 };
@@ -351,7 +400,7 @@ const WatermarkCamera = {
       <button :class="['cam-btn', 'cam-mic', {on: rec.st.on}]" v-if="voiceOk" :aria-label="rec.st.on ? '停止录音' : '边拍边说'" @click="toggleRec"><ic n="mic"></ic></button>
       <div class="grow"></div>
       <img class="cam-last" v-if="shots.length" :src="shots[shots.length - 1].url">
-      <button class="cam-shutter" :disabled="!canShoot" @click="shoot"><i></i></button>
+      <button class="cam-shutter" aria-label="拍照" :disabled="!canShoot" @click="shoot"><i></i></button>
       <button class="cam-done" v-if="store.cam.multi" :disabled="!shots.length" @click="finish">完成{{ shots.length ? ' ' + shots.length : '' }}</button></div>
     <div class="cam-flash" v-if="flash"></div></div>`,
   data: () => ({ store, f: wmForm, shots: [], ready: false, land: true, flash: false, saving: false, facing: "environment", rt: Vue.markRaw({ stream: null, raf: 0, alive: true }),
@@ -491,7 +540,7 @@ const photoFeedback = {
           clearInterval(b.tick); b.tick = 0; b.findings = st.findings || [];
           // 识别失败：不自动收起，写明照片已保存并给“重新识别”（验收 I10）
           if (st.failed && !b.findings.length && !st.items.some((i) => i.status === "clear")) { b.state = "fail"; b.retry = true; b.text = `识别失败：${st.failed} 张没有识别出结果，照片已保存，可以重新识别`; return; }
-          b.state = b.findings.length ? "hazard" : "clear"; b.text = fbSummary(st); photoFeedback.autoClose(b); return;
+          b.state = b.findings.length ? "hazard" : "clear"; b.text = fbSummary(st); photoFeedback.autoClose(b, b.state === "clear" && !st.failed ? 3500 : FB_SHOW_MS); return;
         }
       } catch (_) { /* 轮询失败不打扰，下一轮再试 */ }
       if (k >= FB_POLL_MAX) { clearInterval(b.tick); b.tick = 0; b.state = "fail"; b.retry = true; b.text = "识别超时：等了约 6 分钟仍没有结果，照片已保存；可以重新识别，也会在“待我处理”里提示"; return; }

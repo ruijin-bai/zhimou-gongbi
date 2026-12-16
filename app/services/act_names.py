@@ -261,7 +261,7 @@ CODE_KEYS = {"code": "short_name", "activity_code": "activity_short", "act_code"
 SKIP_KEYS = {"code", "codes", "activity_code", "act_code", "pred_code", "succ_code", "key", "ref", "route", "fingerprint", "id",
              "url", "href", "path", "sha256", "file_name", "token", "prompt", "system", "user_prompt", "output_text", "raw",
              "input_meta", "input_meta_json", "tokens_json", "wbs_path", "boq_code", "fp", "src_ref", "target", "target_key",
-             "dedupe_key", "value", "refs"}
+             "dedupe_key", "value", "refs", "effective_question", "agent_name", "action_target"}
 
 
 def enrich(obj: Any, mp: dict[str, str], _depth: int = 0) -> Any:
@@ -282,7 +282,12 @@ def enrich(obj: Any, mp: dict[str, str], _depth: int = 0) -> Any:
             if k in SKIP_KEYS or k in CODE_KEYS.values() or k.endswith(("_code", "_key", "_id", "_route", "_url", "_path", "_ref")):
                 continue
             if isinstance(v, str):
-                obj[k] = humanize(v, mp, names_ or None)
+                if k == "answer" and "[" in v:
+                    # 方括号里的问答出处供点击定位；只替换正文中的作业简称。
+                    parts = re.split(r"(\[[^\[\]\s]+\])", v)
+                    obj[k] = "".join(p if i % 2 else humanize(p, mp, names_ or None) for i, p in enumerate(parts))
+                else:
+                    obj[k] = humanize(v, mp, names_ or None)
             elif isinstance(v, (dict, list)):
                 enrich(v, mp, _depth + 1)
     elif isinstance(obj, list):

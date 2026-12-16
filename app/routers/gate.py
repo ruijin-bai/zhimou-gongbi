@@ -21,6 +21,11 @@ class StateIn(BaseModel):
     note: str = Field("", max_length=200)
 
 
+class FeedbackIn(BaseModel):
+    batch: int
+    note: str = Field(min_length=1, max_length=300)
+
+
 class CustomIn(BaseModel):
     label: str = Field(max_length=60)
 
@@ -61,6 +66,10 @@ def register(app) -> None:
     @app.put("/api/gate/{activity_code}/items/{cond_key}")
     def gate_state(activity_code: str, cond_key: str, body: StateIn, user=Depends(M.current_user), conn=Depends(M.db)):
         return call(svc.set_state, conn, user, activity_code, cond_key, body.state, body.note)
+
+    @app.post("/api/gate/{activity_code}/items/{cond_key}/feedback")
+    def gate_feedback(activity_code: str, cond_key: str, body: FeedbackIn, user=Depends(M.current_user), conn=Depends(M.db)):
+        return call(svc.send_feedback, conn, user, activity_code, cond_key, body.batch, body.note)
 
     @app.post("/api/gate/{activity_code}/items")
     def gate_add(activity_code: str, body: CustomIn, user=Depends(M.current_user), conn=Depends(M.db)):

@@ -11,6 +11,8 @@ const Workbench = {
 const fbToday = () => (store.me && store.me.today) || new Date().toISOString().slice(0, 10);
 const fbMonday = () => { const d = new Date(fbToday() + "T00:00:00"); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const FB_ONLY = {
+  qualityLate: { name: "已超期的质量问题", status: "active", test: (f) => f.kind !== "qc_reminder" && !!f.overdue },
+  reminders: { name: "待执行质控提醒", status: "active", test: (f) => f.kind === "qc_reminder" },
   open: { name: "未闭环（不含质控提醒）", status: "active", test: (f) => f.kind !== "qc_reminder" },   // 首页“质量未闭环 N”点进来看到的就是这 N 条（验收 I5）
   new: { name: "今日新增", status: "", test: (f) => (f.created_at || "").slice(0, 10) === fbToday() },
   overdue: { name: "超期", status: "active", test: (f) => !!f.overdue },
@@ -21,7 +23,7 @@ const FindingBoard = {
   components: { FindingDetail, ListDigest },
   props: ["agent", "page"],
   template: `<div :class="['rs-board', 'rs-' + agent, {'rs-hubbed': hubAct}]"><page-head :page="page">
-    <template #actions><div class="hub-act"><div class="seg rs-seg"><button v-for="s in tabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}<em class="rs-segn" v-if="cnt[s[0]] != null">{{ cnt[s[0]] }}</em></button></div>
+    <template #actions><div class="hub-act"><div class="seg rs-seg"><button v-for="s in displayTabs" :key="s[0]" :class="{on: status === s[0]}" @click="setStatus(s[0])">{{ s[1] }}<em class="rs-segn" v-if="cnt[s[0]] != null">{{ cnt[s[0]] }}</em></button></div>
       <button class="btn sm ghost" v-if="loaded && items.length > 1" @click="dgOpen = true">{{ agent === 'safety' ? '隐患' : '质量' }}小结</button>
       <button class="btn sm" v-if="agent === 'safety' && can('site_safety')" :disabled="!!busy" @click="rescan">{{ busy === 'scan' ? 'AI 识别中…' : '重新识别' }}</button>
       <button class="btn sm" v-if="agent === 'quality' && can('site_quality')" :disabled="!!busy" @click="qc">{{ busy === 'qc' ? 'AI 生成中…' : '生成质控提醒' }}</button></div></template></page-head>
@@ -32,24 +34,35 @@ const FindingBoard = {
     key-title="需要先处理" :key-hint="agent === 'safety' ? '高风险且已超期' : '已超期'" :keys="dg.keys" :groups="dg.groups">
     <template #acts="{ g }"><div class="ad-acts" v-if="can('nudge') && g.nudge.length"><button class="btn sm" :disabled="!!nbusy" @click="nudgeAll(g)">{{ nbusy === g.k ? '催办中…' : '催办这 ' + g.nudge.length + ' 项的责任人' }}</button>
       <help-tip text="逐条发催办，和在单条事项上点“催办”一样"></help-tip></div></template></list-digest></zb-drawer>
-  <div class="rs-only-m" v-if="loaded && !split && onlyName"><button type="button" class="zb-chip rs-only" @click="clearOnly">只看{{ onlyName }} ×</button></div>
-  <div class="fb-split rs-split" v-if="loaded && split && items.length"><div class="zb-card rs-list"><div class="zb-ch"><ic :n="agent === 'safety' ? 'shield' : 'search'"></ic><h2>{{ listTitle }}</h2><span class="zb-n">{{ items.length }}</span><span class="tiny muted" v-if="status === 'cand'">来自 {{ photoN }} 张照片</span><button type="button" class="zb-chip rs-only" v-if="onlyName" @click="clearOnly" title="取消筛选">只看{{ onlyName }} ×</button></div>
-      <zb-paged :items="items" :size="8" :fit="200" unit="项" cls="rs-list-b"><template #default="{ item: f }"><div :class="['rs-li', {on: f.id === sel}]" role="button" tabindex="0" :aria-current="f.id === sel ? 'true' : null" @click="sel = f.id" @keyup.enter="sel = f.id">
-        <ev-photo size="s" :src="thumbOf(f)" :full="fullOf(f)" :label="f.ref_type === 'media' ? '' : srcName(f)"></ev-photo>
+  <div v-if="loaded && (items.length||query||lane||fresh)" class="work-find">
+    <div class="work-search"><ic n="search"></ic><input type="search" v-model="query" placeholder="找编号、部位、责任人或内容" aria-label="在当前台账中查找"></div>
+    <div class="work-filters" v-if="status==='active' || status===''">
+      <button type="button" v-for="t in lanes" :key="t.key" :aria-pressed="lane===t.key" @click="switchLane(t.key)">{{t.title}} <b>{{t.n}}</b></button>
+    </div>
+    <button class="zb-link" v-if="query||lane" @click="query=lane=''">清除筛选</button>
+    <button type="button" :class="['btn','sm','work-refresh',fresh?'primary':'ghost']" @click="reloadBoard">{{fresh?'有新变化 · 刷新台账':'刷新台账'}}</button>
+    <span class="tiny muted" role="status" v-if="syncFault">{{syncFault}}</span>
+    <span class="tiny muted" v-if="items.length>=300">仅查当前载入的 {{items.length}} 项</span>
+  </div>
+  <div class="rs-only-m" v-if="loaded && (!split || !items.length) && onlyName"><button type="button" class="zb-chip rs-only" @click="clearOnly">只看{{ onlyName }} · {{ items.length }} 项 ×</button></div>
+  <div class="fb-split rs-split" v-if="loaded && split && matching.length"><div class="zb-card rs-list"><div class="zb-ch"><ic :n="agent === 'safety' ? 'shield' : 'search'"></ic><h2>{{ listTitle }}</h2><span class="zb-n">{{ matching.length }}</span><span class="tiny muted" v-if="status === 'cand'">来自 {{ photoN }} 张照片</span><button type="button" class="zb-chip rs-only" v-if="onlyName" @click="clearOnly" title="取消筛选">只看{{ onlyName }} ×</button></div>
+      <zb-paged :items="matching" :size="8" :fit="200" unit="项" cls="rs-list-b"><template #default="{ item: f }"><div :class="['rs-li', {on: f.id === sel}]" role="button" tabindex="0" :aria-current="f.id === sel ? 'true' : null" @click="sel = f.id" @keyup.enter="sel = f.id">
+        <ev-photo size="s" :src="thumbOf(f)" :full="fullOf(f)" v-if="thumbOf(f)"></ev-photo>
         <div class="rs-li-b"><b><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span>{{ f.title }}</b>
-          <div class="tiny muted rs-li-m"><span>{{ f.assignee || '未指派' }} · {{ srcName(f) }}</span><b :class="{'tc-over': f.overdue}">{{ f.overdue ? '超期 ' : '期限 ' }}{{ (f.due_date || '—').slice(5) || '—' }}</b></div></div></div></template></zb-paged></div>
-    <div class="fb-detail rs-fd-pane" v-fit="240"><finding-detail :id="sel" :embed="true"></finding-detail></div></div>
-  <zb-paged v-else-if="loaded && items.length" :items="items" :size="8" :m-size="4" unit="项" cls="fb-grid rs-cards"><template #default="{ item: f }"><div class="zb-card rs-card" role="button" tabindex="0" @click="go('finding', {id: f.id})" @keyup.enter="go('finding', {id: f.id})">
-    <ev-photo size="s" :src="thumbOf(f)" :full="fullOf(f)" :label="f.ref_type === 'media' ? '' : srcName(f)"></ev-photo>
+          <div class="tiny muted rs-li-m"><span>{{ f.assignee || '未指派' }} · {{ f.returned ? '已退回' : f.status==='rectifying'?'待复核':srcName(f) }}</span><b v-if="!f.candidate && f.due_date" :class="{'tc-over': f.overdue}">{{ f.overdue ? '超期 ' : '期限 ' }}{{ (f.due_date || '—').slice(5) || '—' }}</b></div></div></div></template></zb-paged></div>
+    <div class="fb-detail rs-fd-pane" @input="edited=true" v-fit="240"><finding-detail :id="sel" :embed="true" @changed="afterHandling"></finding-detail></div></div>
+  <zb-paged v-else-if="loaded && matching.length" :items="matching" :size="8" :m-size="4" unit="项" cls="fb-grid rs-cards"><template #default="{ item: f }"><div class="zb-card rs-card" role="button" tabindex="0" @click="go('finding', {id: f.id})" @keyup.enter="go('finding', {id: f.id})">
+    <ev-photo size="s" :src="thumbOf(f)" :full="fullOf(f)" v-if="thumbOf(f)"></ev-photo>
     <div class="rs-li-b"><div class="row wrap"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.status_name }}</span>
         <span :class="['tiny', {'tc-over': f.overdue}]">{{ f.overdue ? '超期' : '期限' }} {{ (f.due_date || '—').slice(5) || '—' }}</span></div>
       <b class="rs-card-t">{{ f.title }}</b><div class="tiny muted">{{ f.assignee || '未指派' }} · {{ srcName(f) }}</div></div></div></template></zb-paged>
-  <div class="zb-card rs-empty" v-if="loaded && !items.length"><div class="zb-ch"><ic :n="agent === 'safety' ? 'shield' : 'search'"></ic><h2>{{ listTitle }}</h2></div>
-    <div class="zb-empty"><b>{{ emptyTitle }}</b><p>{{ emptyReason }}</p><a class="zb-link" v-if="status !== 'active'" @click="setStatus('active')">看待处理的 →</a>
+  <div class="zb-card rs-empty" v-if="loaded && !matching.length"><div class="zb-ch"><ic :n="agent === 'safety' ? 'shield' : 'search'"></ic><h2>{{ listTitle }}</h2></div>
+    <div class="zb-empty" v-if="query||lane">当前条件下没有记录。<button type="button" class="zb-link" @click="query=lane=''">清除筛选</button></div>
+    <div class="zb-empty" v-else><b>{{ emptyTitle }}</b><p>{{ emptyReason }}</p><a class="zb-link" v-if="status !== 'active'" @click="setStatus('active')">看待处理的 →</a>
       <a class="zb-link" v-else-if="agent === 'safety' && isSubOrg()" @click="go('shome')">去随手拍 →</a></div></div>
   <ai-note :page="agent === 'safety' ? 'safety' : 'quality'"></ai-note></div>`,
   // 首页指标卡带 ?only= 进来（今日新增 / 超期 / 高风险 / 本周闭环）：先按对应状态取数，再按与首页同一口径就地筛选（RJ 10-10：指标卡各自指向明细）
-  data: () => { const o = FB_ONLY[store.route.params.only] ? store.route.params.only : ""; return { only: o, items: [], activeItems: [], candidateN: 0, loaded: false, err: null, busy: "", status: o ? FB_ONLY[o].status : "active", LEVEL_F, wide: false, sel: null, nbusy: "", dgOpen: false, cnt: {}, hubAct: false }; },
+  data: () => { const o = FB_ONLY[store.route.params.only] ? store.route.params.only : ""; return { query:"", lane:"", fresh:false, edited:false, syncFault:"", only: o, scopeIds: roleOf() === "manager" && o === "high" && store.route.params.ids ? store.route.params.ids.split(",").map(Number) : null, items: [], activeItems: [], candidateN: 0, loaded: false, err: null, busy: "", status: o ? FB_ONLY[o].status : "active", LEVEL_F, wide: false, sel: null, nbusy: "", dgOpen: false, cnt: {}, hubAct: false }; },
   computed: {
     // 小结（2026-10-08）：只用本页列表已有字段归类——等级、是否超期、类别（标题冒号前）、责任人、来源；数字都是条数，不另算口径
     dg() {
@@ -75,71 +88,126 @@ const FindingBoard = {
     },
     // 宽屏（≥1100px）左列表右详情：右侧就是隐患详情本身（同一组件、同一套操作），窄屏仍是卡片，点开进详情页
     split() { return this.wide; },
+    searched(){
+      const q=this.query.trim().toLowerCase();
+      return !q?this.items:this.items.filter(f=>["S"+f.id, f.title, f.assignee, f.activity_code, f.body?.desc, f.body?.part].join(" ").toLowerCase().includes(q));
+    },
+    lanes(){
+      return [["review","待复核",f=>f.status==="rectifying"],["back","已退回",f=>f.returned],["over","已超期",f=>f.overdue]]
+        .map(([key,title,test])=>({key,title,test,n:this.searched.filter(test).length}));
+    },
+    matching(){
+      const filter=this.lanes.find(l=>l.key===this.lane);
+      return filter ? this.searched.filter(filter.test) : this.searched;
+    },
     // 安全（RJ 10-11）：AI 识别出的隐患先是“候选”，确认后才进台账；安全页加“AI 候选”页签，与首页待办、候选卡同一来源，在这里也能逐条确认派单
     tabs() { return (this.agent === "safety" && this.canCand ? [["cand", "AI 候选"]] : []).concat([["", "全部"], ["active", "待处理"], ["resolved", "已闭环"], ["dismissed", "已忽略"]]); },
+    displayTabs() { return this.tabs.filter(([k]) => k === this.status || k === "" || k === "active" || this.cnt[k] !== 0); },
     canCand() { return !!store.me && ["safety_sup", "sub_safety", "manager"].includes(store.me.user.role); },   // “全部”排第一（RJ 10-09），默认仍看待处理
-    // 候选只在待办里确认（同一条候选只有一个决策入口）：安全员、安全主管的首页待办里有候选，其余岗位只看数量
+    // 候选确认在详情与待办共用同一批处理组件。
     candHere: () => ["safety_sup", "sub_safety"].includes(roleOf()),
     // 隐患流程各阶段的真实数量（候选 / 确认派单 / 整改 / 复查闭环），当前步骤 = 第一个有数量的阶段
     stepCounts() { return this.agent === "safety" ? hazardCounts(this.activeItems, this.candidateN) : []; },
     stepNow() { return this.stepCounts.findIndex((n) => n > 0); },
     emptyTitle() {
+      if (this.onlyName) return this.onlyName + " · 没有符合条件的记录";
       const st = { "": "全部", active: "待处理", resolved: "已闭环", dismissed: "已忽略" }[this.status] || "";
       return `${st}：没有${this.agent === "safety" ? "隐患" : "质量问题或质控提醒"}`;
     },
     emptyReason() {
+      if (this.onlyName) return "清除筛选后可查看该分类的完整台账。";
       if (this.status && this.status !== "active") return "这个分类下还没有记录。";
       if (this.agent === "safety") return "照片识别出的新隐患先作为 AI 候选，经安全员或安全主管确认后才进入台账。";
       return "质量问题与质控提醒闭环后在“已闭环”里查看。" + (can("site_quality") ? "质控提醒可在页头“生成质控提醒”按工序生成。" : "");
     },
     // 页头一行：本页范围（分包岗位只看本单位，接口按单位过滤）
     scopeText() { const u = store.me && store.me.user; return isSubOrg() ? `本单位：${(u && u.company) || "—"}` : "全项目"; },
-    onlyName() { return this.only ? FB_ONLY[this.only].name : ""; },
-    photoN() { return new Set(this.items.map((f) => (f.ref_type || "") + ":" + (f.ref_id || f.id))).size; },
+    onlyName() { return this.scopeIds ? "经理首页所列高风险事项" : this.only ? FB_ONLY[this.only].name : ""; },
+    photoN() { return new Set(this.matching.map((f) => (f.ref_type || "") + ":" + (f.ref_id || f.id))).size; },
     listTitle() { return this.status === "cand" ? "AI 候选隐患（待确认）" : (this.agent === "safety" ? "隐患" : "质量事项") + ({ "": "（全部）", active: "（待处理）", resolved: "（已闭环）", dismissed: "（已忽略）" }[this.status] || ""); },
   },
   mounted() { this.mq = window.matchMedia("(min-width: 1100px)"); this.wide = this.mq.matches; this.onMq = (e) => { this.wide = e.matches; }; this.mq.addEventListener("change", this.onMq); this.load();
-    this.onHub = () => { this.hubAct = zbHubOn(); }; this.onHub(); window.addEventListener("resize", this.onHub); },
-  unmounted() { if (this.mq) this.mq.removeEventListener("change", this.onMq); window.removeEventListener("resize", this.onHub); },
-  watch: { items(v) { if (!v.some((f) => f.id === this.sel)) this.sel = v.length ? v[0].id : null; } },
+    this.onHub = () => { this.hubAct = zbHubOn(); }; this.onHub(); window.addEventListener("resize", this.onHub);
+    this.poll=setInterval(this.checkBoard,30000);
+    window.addEventListener("focus",this.checkBoard);
+  },
+  unmounted() { if (this.mq) this.mq.removeEventListener("change", this.onMq); window.removeEventListener("resize", this.onHub); clearInterval(this.poll);window.removeEventListener("focus",this.checkBoard); },
+  watch: { sel(){this.edited=false}, matching(v) { if (!v.some(f => f.id === this.sel)) this.sel = v[0]?.id || null; } },
   methods: {
     go, can, isSubOrg, homeOf,
-    setStatus(s) { this.status = s; this.only = ""; this.load(); },
-    clearOnly() { this.only = ""; this.load(); },
+    // 回到后台打开的台账只探测变动，不销毁正在填写的派单或复核内容。
+    async checkBoard(){
+      if(!this.loaded || this.fresh || document.hidden || this.checking || !["active",""].includes(this.status))return;
+      const seq=this.seq;
+      this.checking=true;
+      try{
+        let rows=await GET("/api/findings?agent="+this.agent+"&status="+this.status,{quiet:true});
+        if(this.seq!==seq || !this.$el?.isConnected)return;
+        if(this.only)rows=rows.filter(FB_ONLY[this.only].test);
+        if(this.scopeIds)rows=rows.filter(f=>this.scopeIds.includes(f.id));
+        const sig=list=>JSON.stringify(list.map(x=>[x.id,x.status,x.updated_at,x.assignee_id,x.returned,x.overdue]));
+        this.fresh=sig(this.items)!==sig(rows);this.syncFault="";
+      }catch(_){if(this.seq===seq)this.syncFault="暂未同步，显示上次结果"}
+      finally{this.checking=false}
+    },
+    switchLane(k){
+      if(this.edited && !confirm("切换筛选将清除未提交的修改，继续？"))return;
+      this.lane=this.lane===k?"":k;
+      this.autoCand=this.autoAll=true;
+      this.load();
+    },
+    reloadBoard(){
+      if ((this.edited||this.$el.querySelector(".cand-form")) && !confirm("刷新将清除尚未提交的派单选择，继续刷新？"))return;
+      this.load();
+    },
+    async afterHandling(id) {
+      const index=this.matching.findIndex(f=>f.id===id);
+      this.autoCand=this.autoAll=true;
+      await this.load();
+      if(this.loaded && !this.matching.some(f=>f.id===id) && index>=0)this.sel=this.matching[Math.min(index,this.matching.length-1)]?.id || null;
+    },
+    setStatus(s) { this.lane = ""; this.status = s; this.only = ""; this.scopeIds = null; this.autoCand = this.autoAll = true; this.load(); },
+    clearOnly() { this.only = ""; this.scopeIds = null; this.load(); },
     // 快速切换分类时只认最后一次请求的结果（先发后到的旧结果不覆盖当前列表）
     async load() {
       const n = (this.seq = (this.seq || 0) + 1);
-      this.err = null;
+      this.err = null; this.loaded = false; this.edited=false; this.fresh=false;this.syncFault="";
       let items;
       const url = (k) => k === "cand" ? `/api/findings?agent=${this.agent}&candidates=only` : `/api/findings?agent=${this.agent}&status=${k}`;
-      try { items = await GET(url(this.status)); } catch (e) { if (n === this.seq) this.err = e; return; }
+      // 同一次刷新中，列表、分类数字和流程进度复用同一份请求。
+      const requests = new Map();
+      const read = (key, quiet = true) => {
+        if (!requests.has(key)) requests.set(key, GET(url(key), { quiet }));
+        return requests.get(key);
+      };
+      try { items = await read(this.status, false); } catch (e) { if (n === this.seq) this.err = e; return; }
       // 打开安全页时：台账里没有待处理隐患、但有 AI 候选，直接切到“AI 候选”，不显示空列表
-      if (this.agent === "safety" && this.canCand && this.status === "active" && !items.length && !this.autoCand) {
-        this.autoCand = true; try { const c = await GET(url("cand"), { quiet: true }); if (c.length && n === this.seq) { this.status = "cand"; items = c; } } catch (_) { /* 取不到就照常显示 */ }
+      if (this.agent === "safety" && this.canCand && this.status === "active" && !items.length && !this.autoCand && !this.only) {
+        this.autoCand = true; try { const c = await read("cand"); if (c.length && n === this.seq) { this.status = "cand"; items = c; } } catch (_) { /* 取不到就照常显示 */ }
       }
       // 通用（RJ 10-12）：首次进入时“待处理”为空就切到“全部”，不让人一进来看到空屏
       if (this.status === "active" && !items.length && !this.autoAll && !this.only) {
-        this.autoAll = true; try { const all = await GET(url(""), { quiet: true }); if (all.length && n === this.seq) { this.status = ""; items = all; } } catch (_) { /* 照常显示 */ }
+        this.autoAll = true; try { const all = await read(""); if (all.length && n === this.seq) { this.status = ""; items = all; } } catch (_) { /* 照常显示 */ }
       }
       if (n !== this.seq) return;
       this.items = this.only ? items.filter(FB_ONLY[this.only].test) : items;
-      this.loadCounts(n);
-      if (this.agent === "safety") {  // 流程各阶段的数量：待处理的已确认隐患 + 待确认候选
-        try {
-          const act = this.status === "active" ? items : await GET("/api/findings?agent=safety&status=active");
-          const cn = (await GET("/api/findings?agent=safety&candidates=only", { quiet: true })).length;
-          if (n === this.seq) { this.activeItems = act; this.candidateN = cn; }
-        } catch (_) { if (n === this.seq) { this.activeItems = []; this.candidateN = 0; } }
-      }
-      if (n === this.seq) this.loaded = true;
+      if (this.scopeIds) this.items = this.items.filter(f => this.scopeIds.includes(f.id));
+      this.loaded = true;
+      this.loadCounts(n, read);
     },
-    // 状态切换上的数字（RJ 10-11，替代原来那行“系统统计”小结）：各状态各取一次条数
-    async loadCounts(n) {
-      try {
-        const ks = this.tabs.map((t) => t[0]);
-        const rs = await Promise.all(ks.map((k) => GET(k === "cand" ? `/api/findings?agent=${this.agent}&candidates=only` : `/api/findings?agent=${this.agent}&status=${k}`, { quiet: true })));
-        if (n === this.seq) this.cnt = Object.fromEntries(ks.map((k, i) => [k, rs[i].length]));
-      } catch (_) { /* 数字拿不到就不显示 */ }
+    async loadCounts(n, read) {
+      this.cnt = {};
+      await Promise.all(this.tabs.map(async ([key]) => {
+        try {
+          const rows = await read(key);
+          if (n !== this.seq) return;
+          this.cnt[key] = rows.length;
+          if (this.agent === "safety") {
+            if (key === "active") this.activeItems = rows;
+            if (key === "cand") this.candidateN = rows.length;
+          }
+        } catch (_) { /* 某一分类读取失败时省略该项数字，其余分类仍可用 */ }
+      }));
     },
     srcName(f) { return f.kind === "reported" ? "日志上报" : f.kind === "qc_reminder" ? "质控提醒" : (f.body && f.body.source === "扫码") ? "扫码上报" : "AI 发现"; },
     thumbOf(f) { return f.ref_type === "media" ? `/api/media/${f.ref_id}/thumb` : ""; },
@@ -217,7 +285,7 @@ const Forecast = {
                 <div class="rp-rec-md" v-if="recOpen[i]">工期×{{ m.duration_factor }}<template v-if="m.cost"> · 代价：{{ m.cost }}</template><template v-if="m.risk"> · 风险：{{ m.risk }}</template>
                   <div><span class="chip green" v-for="(g, c) in m.gain" :key="c" v-show="g > 0">{{ tName(c) }} 提前 {{ fmtN(g) }} 天</span></div></div></div>
               <div class="rp-rec-tg" v-if="rec.verified.targets && rec.verified.targets.length"><small>组合效果（系统复算）</small>
-                <span v-for="t in rec.verified.targets" :key="t.code" class="chip blue">{{ t.short_name || t.name }} {{ t.base }} → {{ t.after }}（{{ t.gain_days > 0 ? '提前' + fmtN(t.gain_days) + '天' : '无改善' }}）</span></div></div>
+                <span v-for="t in rec.verified.targets" :key="t.code" class="chip blue">{{ t.short_name || t.name }} {{ t.base }} → {{ t.after }}（{{ gainText(t.gain_days) }}）</span></div></div>
             <div class="rp-rec-f"><span class="tiny muted">{{ (rec.verified.measures || []).length }} 条措施<template v-if="rec.forecast_at"> · 基于 {{ fmtDT(rec.forecast_at) }} 的预测</template></span><span class="grow"></span>
               <button type="button" class="zb-link" @click="recAll">{{ allOpen ? '全部收起' : '全部展开' }}</button><button type="button" class="zb-link" @click="showRec = true">全文<ic n="chevron"></ic></button></div></template></div></section>
     </div>
@@ -236,10 +304,22 @@ const Forecast = {
         <template v-else><span :class="['fc-lb', 'b', {l: near(m)}]" :style="{left: at(m, m.p50)}">P50 {{ m.p50.slice(5) }}</span><span :class="['fc-lb', 'b', {r: near(m)}]" :style="{left: at(m, m.p80)}">P80 {{ m.p80.slice(5) }}</span></template></div></section></template></zb-drawer>
     <zb-drawer v-if="showRec && hasRec" title="赶工方案" :wide="true" @close="showRec = false">
       <div class="rp-rec-b"><div class="tiny muted"><span :class="['zb-src', {ai: recSrc.startsWith('AI')}]">{{ recSrc }}</span><template v-if="rec.forecast_at"> · 基于 {{ fmtDT(rec.forecast_at) }} 的预测</template><span class="chip orange" v-if="recStale"> 基于旧预测</span></div>
+        <section class="work-gain" v-if="rec.verified.targets?.length" aria-label="组合措施复算">
+          <div class="row wrap"><b>{{recGain}}</b>
+            <span v-if="rec.verified.project_finish?.after">全线预计 <b>{{rec.verified.project_finish.after}}</b></span>
+          </div>
+          <div class="work-gain-row" v-for="t in rec.verified.targets" :key="t.code">
+            <b>{{ t.short_name || t.name || t.code }}</b><span v-if="t.base && t.base===t.after" class="gain-same">仍为 {{t.base}}</span><span v-else>{{t.base || '待核'}} → {{t.after || '待核'}}</span>
+            <span :class="['chip',t.gain_days>0?'green':t.gain_days<0?'red':'']">{{ gainText(t.gain_days) }}</span>
+            <button type="button" class="zb-link" v-if="can('progress_ops') && !recStale && t.code && rec.verified.import_id" :aria-label="'倒查'+(t.short_name || t.name || t.code)" @click="traceTarget(t)">查前置作业 <ic n="chevron"></ic></button>
+          </div>
+        </section>
         <div class="zb-read mt"><b>{{ rec.diagnosis }}</b></div>
-        <div class="small mt" v-for="(m, i) in rec.verified.measures" :key="i">{{ i + 1 }}. <b><act-name :c="m.activity_code" :s="m.activity_short"></act-name></b> {{ m.action }}（工期×{{ m.duration_factor }}；代价：{{ m.cost }}；风险：{{ m.risk }}）
+        <div class="gain-measure" v-for="(m, i) in rec.verified.measures" :key="i">
+          <header><b>{{ i + 1 }}. <act-name :c="m.activity_code" :s="m.activity_short"></act-name></b><span>工期系数 × {{ m.duration_factor }}</span></header>
+          <p>{{ m.action }}</p>
+          <dl><dt>代价</dt><dd>{{ m.cost || '待核实' }}</dd><dt>风险</dt><dd>{{ m.risk || '待核实' }}</dd></dl>
           <span class="chip green" v-for="(g, c) in m.gain" :key="c" v-show="g > 0">{{ tName(c) }} 提前 {{ fmtN(g) }} 天</span></div>
-        <div class="small mt">组合效果（系统复算）：<span v-for="t in rec.verified.targets" :key="t.code" class="chip blue" style="margin-right:4px">{{ t.short_name || t.name }} {{ t.base }} → {{ t.after }}（{{ t.gain_days > 0 ? '提前' + fmtN(t.gain_days) + '天' : '无改善' }}）</span></div>
         <div class="tiny muted mt">{{ rec.note }}</div></div>
       <template #foot v-if="can('progress_ops')"><button class="btn sm" :disabled="rbusy" @click="recover"><ic n="refresh"></ic>{{ rbusy ? '生成中 · 已 ' + rsec + ' 秒' : '按当前预测重新生成' }}</button></template></zb-drawer>
     <zb-drawer v-if="showMs" :title="'节点 · ' + f.milestones.length + ' 个'" :wide="true" @close="showMs = false">
@@ -276,6 +356,13 @@ const Forecast = {
     },
     msCodes() { return this.f && this.f.milestones ? this.f.milestones.map((m) => m.code) : []; },
     cdMap() { return Object.fromEntries(((this.cd && this.cd.rows) || []).map((r) => [r.code, r])); },
+    recGain() {
+      const targets=this.rec.verified.targets;
+      const known=targets.filter(t=>Number.isFinite(t.gain_days));
+      const n=known.filter(t=>t.gain_days>0).length;
+      if(known.length<targets.length)return "组合复算 · "+known.length+" / "+targets.length+" 个节点有结果";
+      return "组合复算 · "+(n ? n+" / "+targets.length+" 个节点提前" : "没有节点提前");
+    },
     hasRec() { return !!(this.rec && !this.rec.none && this.rec.verified); },
     // 来源如实写：只有真 AI 才写“AI 提出”；离线模拟模型、系统模板各写各的
     // 当前接的是离线模拟模型时，接口仍记 source=ai，这里按运行模型如实改写（同 main.js 页脚的判断）
@@ -300,6 +387,14 @@ const Forecast = {
     this.extras();
   },
   methods: {
+    gainText(n){
+      if(!Number.isFinite(n))return "待核";
+      return n===0?"无改善":(n>0?"提前 ":"延后 ")+fmtN(Math.abs(n))+" 天";
+    },
+    traceTarget(t){
+      this.showRec=false;
+      go("planck",{node:t.code,batch:this.rec.verified.import_id},true);
+    },
     maxGain(m) { return Math.max(0, ...Object.values(m.gain || {}).map((g) => +g || 0)); },
     recAll() { const n = (this.rec && this.rec.verified.measures || []).length, open = !this.allOpen; this.recOpen = Object.fromEntries([...Array(n).keys()].map((i) => [i, open])); },
     // 赶工组合里按代码给的里程碑增益：显示中文简称（取自同一方案的目标里程碑）
@@ -512,7 +607,11 @@ const Kpi10 = {
     <div class="k10r-foot">{{ d.basis }} 来源版本 {{ d.source.version }} · 数据截至 {{ d.source.data_date || '—' }}<template v-if="d.kind === 'snapshot'"> · 冻结于 {{ fmtDT(d.at) }}</template></div></div>
   <div v-else class="k10 k10c k10d k10p">
     <section class="zb-card k10-last"><div class="zb-ch"><ic n="database"></ic><h2>上周产值</h2><span class="zb-src">{{ span }}</span></div>
-      <div class="k10p-top"><k10-pie :slices="lastSlices"></k10-pie><div class="k10p-big"><b>{{ lastPct == null ? '—' : fmtP(lastPct) }}</b><small>完成 / 计划</small></div></div>
+      <div class="k10p-top k10-compare"><div class="k10-bars" aria-hidden="true">
+        <div v-for="b in bars" :key="b.key"><span>{{b.name}}</span>
+          <div><i v-if="b.v>0" :class="b.key" :style="{width:b.w+'%'}"></i><span v-if="b.v==null">—</span></div>
+        </div>
+      </div><div class="k10p-big"><b>{{ lastPct == null ? '—' : fmtP(lastPct) }}</b><small>完成 / 更新计划</small></div></div>
       <div class="k10p-l">
         <div class="k10p-i" v-for="b in bars" :key="b.key"><i :class="['dot', b.key]"></i><span class="k10p-n" :title="by[b.k] ? by[b.k].label : b.name">{{ by[b.k] ? by[b.k].label : b.name }}</span><b :class="{ na: b.v == null }">{{ b.v == null ? '—' : fmt(b.v) }}</b></div>
         <div class="k10p-i sum" v-for="x in g('上周产值').filter((y) => y.key === 'last_diff')" :key="x.key"><span class="k10p-n">{{ x.label }}<help-tip v-if="x.note" :text="x.note"></help-tip></span><b :class="tone(x)">{{ val(x) }}</b></div></div></section>
@@ -534,17 +633,15 @@ const Kpi10 = {
     lastPct() { const a = this.by.last_actual, p = this.by.last_planned; return a && p && a.value != null && p.value ? Math.round(a.value / p.value * 1000) / 10 : null; },
     progAct() { return this.by.pct ? this.by.pct.value : null; },
     progPlan() { return this.by.plan_pct ? this.by.plan_pct.value : null; },
-    // 饼图分块：上周 = 完成 + 未完成（相对更新计划）；整体进度 = 实际完成 + 计划已到但未完成 + 其余；年度 = 已完成 + 未完成
-    lastSlices() { const a = this.by.last_actual && this.by.last_actual.value, p = this.by.last_planned && this.by.last_planned.value;
-      return a == null ? [] : [{ v: a, color: "var(--k-act)" }, { v: Math.max(0, (p || 0) - a), color: "var(--k-rest)" }]; },
+    // 上周三项用同一尺度比较，避免超计划完成时被饼图截成满圆；未给出分母时不画完成率。
     progSlices() { const a = this.progAct, p = this.progPlan; if (a == null) return [];
       return [{ v: a, color: "var(--k-act)" }, { v: p != null ? Math.max(0, p - a) : 0, color: "var(--k-plan)" }, { v: Math.max(0, 100 - Math.max(a, p || 0)), color: "var(--k-track)" }]; },
-    yearSlices() { const it = this.g("年度与开累"), plan = it[0] && it[0].value, done = it[1] && it[1].value; if (done == null) return [];
+    yearSlices() { const it = this.g("年度与开累"), plan = it[0] && it[0].value, done = it[1] && it[1].value; if (done == null || !(plan > 0)) return [];
       return [{ v: done, color: "var(--k-year)" }, { v: Math.max(0, (plan || 0) - done), color: "var(--k-track)" }]; },
     bars() {
       const rows = [["base", "基准计划", "last_baseline"], ["plan", "更新计划", "last_planned"], ["act", "实际完成", "last_actual"]].map(([key, name, k]) => ({ key, name, k, v: this.by[k] ? this.by[k].value : null }));
       const max = Math.max(0, ...rows.map((r) => r.v || 0));
-      return rows.map((r) => ({ ...r, w: r.v == null || !max ? 0 : Math.max(1.5, r.v / max * 100) }));
+      return rows.map((r) => ({ ...r, w: r.v == null || !max ? 0 : Math.max(0, r.v / max * 100) }));
     },
   },
   methods: {
@@ -567,22 +664,40 @@ const Kpi10 = {
 const OutputPlanForm = {
   props: { r: { type: Object, required: true } },
   emits: ["saved", "close"],
-  template: `<div class="orp-form">
-    <label>合同额（参考，{{ cur || '原币' }}）<input class="in" type="number" min="0" step="any" v-model="f.contract" placeholder="未录入"></label>
-    <label>清单总产值（{{ cur || '原币' }}）<input class="in" type="number" min="0" step="any" v-model="f.boq" placeholder="未录入"></label>
-    <label>{{ r.year.year }} 年度计划产值<input class="in" type="number" min="0" step="any" v-model="f.year" placeholder="未录入"></label>
-    <div class="zb-btns"><button class="btn primary sm" :disabled="busy" @click="save">保存</button><button class="btn ghost sm" @click="$emit('close')">取消</button></div>
-    <span class="tiny muted">每周基准 / 更新产值计划随周产值记录一起导入（列名：基准产值计划、更新产值计划）。</span></div>`,
-  data() { const c = this.r.cumulative; return { busy: false, f: { contract: c.contract ?? "", boq: c.boq_total ?? "", year: this.r.year.plan ?? "" } }; },
-  computed: { cur() { return this.r.currency || ""; } },
+  template: `<work-edit title="录入计划参数" :subtitle="'金额单位为 '+(cur||'原币')+'，请填写完整金额'" :busy="busy" :error="problem" :ready="changed"  :dirty-state="edited" @changed="problem=''" @save="save" @close="$emit('close')">
+    <div class="field" v-for="item in fields" :key="item.key">
+      <label class="f">{{item.label}}</label>
+      <input class="in" type="number" inputmode="decimal" min="0" step="any" v-model="f[item.key]" placeholder="未录入">
+      <div class="edit-value" v-if="f[item.key]!=='' && Number.isFinite(+f[item.key]) && +f[item.key]>=0">{{moneyText(f[item.key])}} {{cur}}</div>
+      <small class="edit-sub" v-if="item.hint">{{item.hint}}</small>
+      <small class="edit-sub" v-if="original[item.key]!=='' && f[item.key]===''">{{item.key==='boq'?'留空时仍沿用':'保存后会清空原金额'}} {{moneyText(original[item.key])}} {{cur}}</small>
+    </div>
+    <p class="edit-sub">每周基准和更新产值计划随周产值记录导入。</p>
+    <template #actions><button type="button" class="btn ghost" :disabled="!edited||busy" @click="f={...original};problem=''">还原</button></template>
+  </work-edit>`,
+  data() { const c = this.r.cumulative; const original={contract:c.contract??"",boq:c.boq_total??"",year:this.r.year.plan??""};return {busy:false,problem:"",original,f:{...original}}; },
+  computed: {
+    fields(){return [{key:"contract",label:"合同额",hint:"仅作参考"},{key:"boq",label:"清单总产值",hint:"用于计算项目整体完成比例"},{key:"year",label:this.r.year.year+" 年度计划产值"}];},
+    cur(){return this.r.currency||"";},
+    edited(){return Object.keys(this.f).some(k=>String(this.f[k])!==String(this.original[k]));},
+    changed(){return Object.keys(this.f).some(k=>!(k==="boq" && this.f[k]==="") && String(this.f[k])!==String(this.original[k]));}
+  },
   methods: {
+    moneyText(x){return Number(x).toLocaleString("zh-CN",{maximumFractionDigits:12});},
     async save() {
+      if(this.busy||!this.changed)return;
+      for(const {key,label} of this.fields){
+        const v=this.f[key];
+        if(v!=="" && (!Number.isFinite(Number(v)) || (key==="year"?+v<0:+v<=0))){
+          this.problem=label+(key==="year"?"不能为负":"须大于 0");return;
+        }
+      }
       this.busy = true;
       const n = (v) => (v === "" || v === null ? null : Number(v));
       try {
         await PUT("/api/output/plan", { contract_amount: n(this.f.contract), boq_total: n(this.f.boq), year: this.r.year.year, year_plan: n(this.f.year) });
         toast("已保存"); this.$emit("saved");
-      } catch (e) { toast(e.message, true); } finally { this.busy = false; }
+      } catch (e) { this.problem=e.message; } finally { this.busy = false; }
     },
   },
 };
@@ -611,23 +726,47 @@ const OutputPage = {
           <div class="tiny muted" v-if="o.analysis.note">{{ o.analysis.note }}</div>
           <div class="small mt" v-if="o.analysis.drivers.length">主要作业：{{ o.analysis.drivers.join('；') }}</div>
           <div class="small" v-for="(a, i) in o.analysis.actions" :key="i">建议{{ i + 1 }}：{{ a }}</div></template></zb-clamp></section></div></div>
-  <zb-drawer v-if="edit && can('output_ops')" title="录入计划参数" @close="edit = false">
-    <output-plan-form :r="o.report" @saved="edit = false; load()" @close="edit = false"></output-plan-form></zb-drawer>
+  <output-plan-form v-if="edit && can('output_ops')" :r="o.report" @saved="edit=false;load()" @close="edit=false"></output-plan-form>
   <zb-drawer v-if="showMaps && can('output_ops')" title="数据接入" :wide="true" @close="showMaps = false">
-    <div id="output-maps"><div class="row wrap"><label class="btn" id="output-boq" tabindex="0">导入工程量清单<input type="file" accept=".xlsx" hidden @change="imp('boq', $event)"></label>
-      <label class="btn">导入周产值记录<input type="file" accept=".xlsx" hidden @change="imp('records', $event)"></label>
-      <button class="btn ai" :disabled="mbusy" @click="suggest">{{ mbusy ? '匹配中' : 'AI 匹配清单' }}</button>
-      <button class="btn primary" v-if="suggested.length" @click="setMap(suggested.map(m => m.id), 'confirmed')">全部确认 {{ suggested.length }} 条</button></div>
-    <div class="tiny muted mt">内部产值统计（非计量认证）：产值 = 工程量 × 映射系数 × 单价，不是业主计量或结算金额。清单 {{ o.boq_items }} 项，已确认映射 {{ o.maps_confirmed }} 条、待确认 {{ o.maps_suggested }} 条。</div>
-    <div class="scroll-x mt" v-if="maps.length"><zb-paged :items="maps" :size="10" :m-size="5" unit="条映射" tag="table" cls="t op-maps" :fit="false"><template #head><thead><tr><th>P6 作业</th><th>清单子目</th><th>单位</th><th class="right">单价</th><th>AI 理由</th><th>状态</th><th></th></tr></thead></template>
-      <template #default="{ item: m }"><tr :key="m.id"><td><b><act-name :c="m.activity_code" :n="m.activity_name" :s="m.activity_short"></act-name></b></td><td>{{ m.boq_code }} {{ m.boq_name }}</td><td>{{ m.unit }}</td>
-        <td class="right">{{ fmtN(m.unit_price, 2) }}</td><td class="tiny muted">{{ m.reason }}</td>
-        <td><span :class="['chip', m.status === 'confirmed' ? 'green' : m.status === 'rejected' ? 'red' : 'orange']">{{ {confirmed: '已确认', suggested: '待确认', rejected: '已否决'}[m.status] }}</span></td>
-        <td class="nowrap"><button class="btn ghost sm" v-if="m.status !== 'confirmed'" @click="setMap([m.id], 'confirmed')">确认</button>
-          <button class="btn ghost sm" v-if="m.status !== 'rejected'" @click="setMap([m.id], 'rejected')">否决</button></td></tr></template></zb-paged></div></div></zb-drawer>
+    <div id="output-maps">
+      <div class="om-tools">
+        <button class="btn" id="output-boq" :disabled="mbusy" @click="$refs.boq.click()">导入工程量清单</button>
+        <input ref="boq" type="file" accept=".xlsx" hidden @change="imp('boq', $event)">
+        <button class="btn" :disabled="mbusy" @click="$refs.records.click()">导入周产值记录</button>
+        <input ref="records" type="file" accept=".xlsx" hidden @change="imp('records', $event)">
+        <button class="btn ai" :disabled="mbusy" @click="suggest">AI 匹配清单</button>
+      </div>
+      <div class="tiny muted mt">内部产值 = 工程量 × 映射系数 × 单价。仅统计已确认映射，不用于计量认证或结算。</div>
+      <div v-if="maps.length" class="om-filter">
+        <input type="search" class="in" v-model.trim="keyword" aria-label="查找清单映射" placeholder="作业名、清单号或子目">
+        <select v-model="mapStatus" class="in" aria-label="映射状态"><option value="">全部状态</option><option value="suggested">待确认</option><option value="confirmed">已确认</option><option value="rejected">已否决</option></select>
+        <div class="row"><span class="small" role="status">匹配 {{ filteredMaps.length }} / {{ maps.length }} 条</span><span class="grow"></span>
+          <button class="btn sm ghost" v-if="mapStatus || keyword" @click="mapStatus=keyword=''">清除筛选</button>
+          <button class="btn primary sm" v-if="suggested.length" :disabled="mbusy || mapStale" @click="changeMaps(suggested,'confirmed',true)">确认所筛 {{ suggested.length }} 条</button>
+        </div>
+      </div>
+      <div v-else class="empty">清单 {{ o.boq_items }} 项。{{o.boq_items ? '还没有映射，请先匹配作业。' : '请先导入工程量清单。'}}</div>
+      <div v-if="maps.length && !filteredMaps.length" class="empty">没有符合条件的映射，试试其他清单号或状态。</div>
+      <zb-paged v-if="filteredMaps.length" :key="mapStatus+'|'+keyword" :items="filteredMaps" :size="10" :m-size="5" unit="条映射" tag="table" cls="t op-maps" :fit="false">
+        <template #head><thead><tr><th>P6 作业</th><th>清单子目</th><th>单价 / 单位</th><th>AI 理由</th><th>状态</th><th>操作</th></tr></thead></template>
+        <template #default="{ item: m }"><tr :key="m.id">
+          <td><b><act-name :c="m.activity_code" :n="m.activity_name" :s="m.activity_short"></act-name></b></td>
+          <td><span>{{m.boq_code}}</span> {{ m.boq_name }}</td>
+          <td>{{ fmtN(m.unit_price, 2) }} {{m.currency}} / {{ m.unit || '—' }}</td>
+          <td class="tiny muted" v-if="m.reason">AI 理由 · {{ m.reason }}</td><td v-else class="tiny muted">未提供理由</td>
+          <td><span :class="['chip', m.status === 'confirmed' ? 'green' : m.status === 'rejected' ? 'red' : 'orange']">{{ {confirmed:'已确认', suggested:'待确认', rejected:'已否决'}[m.status] }}</span></td>
+          <td><button class="btn sm" :disabled="mbusy || mapStale" v-if="m.status !== 'confirmed'" @click="changeMaps([m],'confirmed')">{{ m.status==='rejected' ? '重新确认' : '确认' }}</button>
+            <button class="btn ghost sm" :disabled="mbusy || mapStale" v-if="m.status !== 'rejected'" @click="changeMaps([m],'rejected')">否决</button></td>
+        </tr></template>
+      </zb-paged>
+    </div>
+    <template #foot><span class="om-note small" :class="{bad:mapError}" :role="mapError?'alert':'status'">{{ mbusy || mapError || mapInfo || ('已确认 '+o.maps_confirmed+' 条 · 待确认 '+o.maps_suggested+' 条') }}</span>
+      <button v-if="mapError && !mapStale && !mbusy" class="btn sm ghost" @click="mapError=''">知道了</button>
+      <button v-if="mapStale" class="btn sm" :disabled="mbusy" @click="reloadMaps">刷新数据</button></template>
+  </zb-drawer>
   <ai-note page="output"></ai-note></div>
   <load-state v-else loading :error="err" @retry="load"></load-state>`,
-  data: () => ({ o: null, maps: [], abusy: false, mbusy: false, err: "", edit: false, showMaps: false }),
+  data: () => ({ o: null, maps: [], abusy: false, mbusy: false, err: "", edit: false, showMaps: false, keyword: "", mapStatus: "", mapError: "", mapInfo: "", mapStale: false }),
   computed: {
     projName() { return store.me && store.me.project ? store.me.project.name : ""; },
     sim() { return typeof isSim === "function" && isSim(); },
@@ -649,16 +788,71 @@ const OutputPage = {
       return { value: w.record_actual ?? w.system, src: w.record_actual !== null && w.record_actual !== undefined ? "周记录" : "系统统计",
                self: w.system_self, approved: w.system_approved, selfIds: w.log_ids_self || [], approvedIds: w.log_ids_approved || [] };
     },
-    suggested() { return this.maps.filter((m) => m.status === "suggested"); },
+    filteredMaps(){
+      const k=this.keyword.toLowerCase();
+      return this.maps.filter(m=>(!this.mapStatus||m.status===this.mapStatus) &&
+        (!k || [m.boq_code,m.boq_name,m.activity_code,m.activity_name,m.activity_short].join(" ").toLowerCase().includes(k)));
+    },
+    suggested() { return this.filteredMaps.filter((m) => m.status === "suggested"); },
   },
   mounted() { this.load(); },
   methods: {
     can, money, fmtN, fmtDT,
-    async load() { this.err = ""; try { this.o = await GET("/api/output/overview"); this.maps = await GET("/api/output/maps"); } catch (e) { this.err = e.message; } },
-    async imp(kind, ev) { const f = ev.target.files[0]; ev.target.value = ""; if (!f) return; const fd = new FormData(); fd.append("file", f);
-      try { const r = await POST(`/api/output/${kind}`, fd); toast(`已导入 ${r.items ?? r.rows} 条`); this.load(); } catch (e) { toast(e.message, true); } },
-    async suggest() { this.mbusy = true; try { const r = await POST("/api/output/map/suggest"); toast(`AI 建议 ${r.suggested} 条映射`); this.load(); } catch (e) { toast(e.message, true); } finally { this.mbusy = false; } },
-    async setMap(ids, status) { await POST("/api/output/maps", { ids, status }); this.load(); },
+    async load() {
+      this.err = "";
+      try {
+        const [o,maps]=await Promise.all([GET("/api/output/overview"),GET("/api/output/maps")]);
+        this.o=o;this.maps=maps;this.mapStale=false;
+        return true;
+      }catch(e){
+        if(!this.o)this.err=e.message;
+        else {this.mapStale=true; this.mapError="刷新失败，仍显示上次数据。"+e.message; if(!this.showMaps)toast(this.mapError,true);}
+        return false;
+      }
+    },
+    async reloadMaps(){
+      this.mbusy="正在刷新…";this.mapError="";
+      try{await this.load()}finally{this.mbusy=false}
+    },
+    async mapJob(label,fn,inDialog=false){
+      if(this.mbusy)return;
+      this.mbusy=label;this.mapError=this.mapInfo="";
+      try{
+        this.mapInfo=await fn();
+        if(await this.load())toast(this.mapInfo);
+        else this.mapError=this.mapInfo+"。"+this.mapError;
+      }catch(e){this.mapError=e.message;if(inDialog)throw e;}
+      finally{this.mbusy=false}
+    },
+    async imp(kind, ev) {
+      const f=ev.target.files[0];ev.target.value="";if(!f)return;
+      const fd=new FormData();fd.append("file",f);
+      await this.mapJob("正在导入 "+f.name,async()=>{
+        const r=await POST(`/api/output/${kind}`,fd);
+        this.keyword=this.mapStatus="";
+        return "已导入 "+(r.items??r.rows)+" 条 · "+f.name;
+      });
+    },
+    async suggest(){
+      await this.mapJob("正在匹配清单…",async()=>{
+        const r=await POST("/api/output/map/suggest");
+        if(r.suggested){this.keyword="";this.mapStatus="suggested"}
+        return "AI 建议 "+r.suggested+" 条映射";
+      });
+    },
+    changeMaps(rows,status,bulk=false){
+      const m=rows[0],ids=rows.map(m=>m.id),reject=status==="rejected";
+      const subject=bulk ? "本次筛选中的 "+ids.length+" 条待确认映射（含其他页）" : m.boq_code+" · "+m.boq_name+" ← "+m.activity_code;
+      const ok=reject?"确认否决":bulk?"确认这 "+ids.length+" 条":"确认映射";
+      decideAt({title:reject?"否决这条映射？":"将映射计入内部产值？",subject,ok,confirmOnly:true,
+        help:reject?"这条映射将不参与内部产值统计。可在已否决列表中重新确认。":"请核对作业、清单子目和单价。确认后将参与内部产值统计。",
+        save:()=>this.mapJob("正在更新映射…",async()=>{
+          const r=await POST("/api/output/maps",{ids,status});
+          if(r.updated!==ids.length)return "已更新 "+r.updated+" / "+ids.length+" 条，请核对剩余记录";
+          return (reject?"已否决 ":"已确认 ")+(bulk?ids.length+" 条映射":m.boq_code);
+        },true)
+      });
+    },
     async analyze() { this.abusy = true; try { await POST("/api/output/analyze"); this.load(); } catch (e) { toast(e.message, true); } finally { this.abusy = false; } },
   },
 };
@@ -777,17 +971,31 @@ const AdoptionTable = {
 // 自定义智能体只属于本人（routers/myagents.py）：选一个专业智能体决定检索范围（可不选＝全部记录），再写回答要求；点开就是向它提问
 // 对话记录侧栏（RJ 10-11，仿 ChatGPT）：智能体页和对话页共用；按“今天 / 昨天 / 近 7 天 / 更早”列出自己问过的问题，点开回看当时的回答，悬停可删除
 const AgentSide = {
-  template: `<aside class="al-side"><button type="button" class="al-new" @click="newChat"><ic n="plus"></ic>新对话</button>
+  template: `<aside class="al-side" :class="{'al-browse':browse}">
+    <button type="button" class="al-new" @click="newChat"><ic n="plus"></ic>新对话</button>
+    <button type="button" v-if="hist.length || loadError" class="al-browse-toggle" :aria-expanded="browse" @click="browse=!browse">
+      <ic n="clock"></ic>{{ browse?'收起记录':'对话记录' }}<span v-if="hist.length">{{hist.length}}</span>
+    </button>
+    <label class="al-filter" v-if="hist.length>4 || term"><ic n="search"></ic><input type="search" aria-label="查找对话" v-model.trim="term" placeholder="按问题查找"></label>
     <div class="al-sl"><template v-for="g in histGroups" :key="g.name"><div class="al-sg">{{ g.name }}</div>
-      <div :class="['al-si', {on: curHist === h.id}]" v-for="h in g.items" :key="h.id" role="button" tabindex="0" @click="openHist(h)" @keyup.enter="openHist(h)" :title="h.question + ' · ' + (h.agent_name || agentName(h.agent)) + ' · ' + fmtDT(h.created_at)">
-        <ic :n="h.mode === 'chat' ? 'message' : 'sparkles'"></ic><span>{{ h.question }}</span><button type="button" class="al-sx" @click.stop="delHist(h)" :aria-label="'删除 ' + h.question"><ic n="x"></ic></button></div></template>
-      <div class="al-se" v-if="!hist.length">还没有对话记录。<br>在右边提问后，问题和回答会留在这里，随时点开回看。</div></div></aside>`,
-  data: () => ({ hist: [], pros: [] }),
+      <div :class="['al-si', {on: curHist === h.id}]" v-for="h in g.items" :key="h.id" role="button" tabindex="0" @click="openHist(h)" @keyup.enter.self="openHist(h)" :title="h.question + ' · ' + (h.agent_name || agentName(h.agent)) + ' · ' + fmtDT(h.created_at)">
+        <ic :n="h.mode === 'chat' ? 'message' : 'sparkles'"></ic><span>{{ h.question }}</span><button type="button" class="al-sx" @click.stop="remove=h" :aria-label="'删除 ' + h.question"><ic n="x"></ic></button></div></template>
+      <div class="al-se" v-if="loadError" role="alert">读取对话失败。<button type="button" class="zb-link" @click="load">重试</button></div>
+      <div class="al-se" v-else-if="!hist.length">提问后，可在这里继续对话。</div>
+      <div class="al-se" v-else-if="!histGroups.length">没有匹配的问题。<button type="button" class="zb-link" @click="term=''">清空筛选</button></div>
+    </div>
+    <zb-drawer v-if="remove" title="删除对话记录" @close="remove=null">
+      <b>{{remove.question}}</b><p>删除后不能从历史记录重新打开。已办理的事项仍保留在原台账。</p>
+      <template #foot><button type="button" class="btn" @click="remove=null">保留记录</button>
+        <button type="button" class="btn danger" @click="delHist(remove);remove=null">确认删除</button></template>
+    </zb-drawer>
+    </aside>`,
+  data: () => ({ hist: [], pros: [], browse:false, remove:null, term:"", loadError:false }),
   computed: {
     histGroups() {
       const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
       const t0 = day(0), t1 = day(1), t7 = day(7), gs = [["今天", []], ["昨天", []], ["近 7 天", []], ["更早", []]];
-      for (const h of this.hist) { const d = (h.created_at || "").slice(0, 10); gs[d >= t0 ? 0 : d >= t1 ? 1 : d >= t7 ? 2 : 3][1].push(h); }
+      for (const h of this.hist) { if(this.term && !String(h.question).toLowerCase().includes(this.term.toLowerCase()))continue;const d = (h.created_at || "").slice(0, 10); gs[d >= t0 ? 0 : d >= t1 ? 1 : d >= t7 ? 2 : 3][1].push(h); }
       return gs.filter((g) => g[1].length).map(([name, items]) => ({ name, items }));
     },
     curHist() { return Number((store.route.params || {}).hist || 0); },
@@ -799,79 +1007,235 @@ const AgentSide = {
   unmounted() { window.removeEventListener("zb-asked", this.onAsk); },
   methods: {
     fmtDT,
-    async load() { try { this.hist = (await GET("/api/my-asks", { quiet: true })).items; } catch (_) { this.hist = []; } },
-    agentName(k) { if (k === "chat") return "交融大模型"; const a = this.pros.find((x) => x.key === k); return a ? a.name : "全部记录"; },
-    openHist(h) { go("agents", { tab: "ask", hist: h.id, name: h.agent_name || this.agentName(h.agent) }); },
-    newChat() { go("agents"); setTimeout(() => { const el = document.querySelector(".al-bar input"); if (el) el.focus(); }, 200); },
-    async delHist(h) { try { await DEL(`/api/my-asks/${h.id}`); this.hist = this.hist.filter((x) => x.id !== h.id); if (this.curHist === h.id) go("agents"); } catch (e) { toast(e.message, true); } },
+    async load() { try { this.hist = (await GET("/api/my-asks", { quiet: true })).items;this.loadError=false; } catch (_) { this.loadError=true; } },
+    agentName(k) { if (k === "chat") return "通用对话"; const a = this.pros.find((x) => x.key === k); return a ? a.name : "全部记录"; },
+    openHist(h) {
+      this.browse=false;
+      const target = h.mode === "custom" ? { custom: h.agent } : h.mode === "chat" ? { chat: 1 } : h.agent ? { agent: h.agent } : {};
+      go("agents", { tab: "ask", hist: h.id, name: h.agent_name || this.agentName(h.agent), ...target });
+    },
+    newChat() { this.browse=false;go("agents"); setTimeout(() => { const el = document.querySelector(".al-bar input"); if (el) el.focus(); }, 200); },
+    async delHist(h) { try { await DEL(`/api/my-asks/${h.id}`); this.hist = this.hist.filter((x) => x.id !== h.id); if (h.joint) window.dispatchEvent(new Event("zb-review-removed")); if (this.curHist === h.id) go("agents"); } catch (e) { toast(e.message, true); } },
   },
 };
 const AgentLaunch = {
-  // 对话记录侧栏（RJ 10-11）：像 ChatGPT 一样，左侧按“今天 / 昨天 / 近 7 天 / 更早”列出自己问过的问题，点开看当时的回答，悬停可删除
+  components: { InvestigationTasks, VoiceButton },
   template: `<section class="al">
-    <div class="al-bar"><ic n="sparkles"></ic><input v-model="q" @keyup.enter="ask" placeholder="问智能体：进度、质量、安全、合同、产值……" aria-label="向智能体提问">
-      <button type="button" class="al-go" :disabled="!q.trim()" @click="ask" aria-label="提问"><ic n="arrow-up"></ic></button></div>
+    <div class="al-question">
+    <div class="al-bar"><ic n="sparkles"></ic><input ref="question" v-model="q" @keydown.enter="!$event.isComposing && ask()" :placeholder="commander ? '问项目、下指令或 @智能体' : '问项目或 @智能体'" aria-label="向智能体提问" :list="q.startsWith('@') ? 'agent-names' : null">
+      <datalist id="agent-names"><option v-for="a in [...mine, ...pros]" :value="'@' + a.name + ' '">{{ a.descr || a.duty }}</option></datalist>
+      <voice-button @text="text => { q = (q + ' ' + text).trim(); $refs.question.focus() }"></voice-button>
+      <button type="button" class="al-go" :disabled="!q.trim() || routing" @click="ask" aria-label="提问"><ic n="arrow-up"></ic></button></div>
+    <div class="al-examples" v-if="!q.trim() && examples.length">
+      <button type="button" v-for="ex in examples" :key="ex" @click="q = ex; $refs.question.focus()">{{ ex }}</button>
+    </div>
+    <div class="al-examples" v-if="intentOptions.length"><span>请选择办理方式</span>
+      <button type="button" v-for="opt in intentOptions" :key="opt.intent" @click="pickIntent(opt.intent)">{{ opt.label }}</button></div>
+    <div class="small muted al-intent" v-else-if="q.trim()" role="status">{{ intentHint }}</div>
+    </div>
+    <investigation-tasks v-if="showTasks" @close="showTasks=false" @changed="refreshRadar"></investigation-tasks>
+    <div v-if="radar" class="jr-alerts zb-nofill">
+      <div class="row wrap" v-if="radar.patrol">
+        <div class="small grow" style="min-width:0;overflow-wrap:anywhere">
+          {{ radar.patrol.summary }}
+          <div class="muted" v-if="radar.patrol.hours && radar.patrol.scheduler">每 {{ radar.patrol.hours }} 小时自动巡查<span v-if="radar.patrol.next_at"> · 下次预计 {{ radar.patrol.next_at.slice(5,16).replace('T',' ') }}</span></div>
+          <div v-if="radar.patrol.latest" class="muted">最近变化 · {{ radar.patrol.latest.subject }} · {{ radar.patrol.latest.ref }} {{ radar.patrol.latest.change }}</div>
+        </div>
+        <button class="btn sm" @click="go('agents', { tab: 'ask', q: '查看后台巡查清单' })">查看巡查清单</button>
+      </div>
+      <section v-if="inquiry" class="small" aria-label="主动调查" style="overflow-wrap:anywhere;border-top:1px solid var(--line);padding:10px 0;line-height:1.65">
+        <div class="row wrap">
+          <b>主动调查{{ inquiry.source ? ' · ' + inquiry.source : '' }}</b>
+          <span class="grow muted" v-if="inquiry.at">{{ inquiry.at.slice(0,16).replace('T',' ') }}<template v-if="inquiry.total != null"> · 已查看 {{ inquiry.sample }} / {{ inquiry.total }} 项未完作业</template></span>
+          <button class="btn sm" @click="showTasks=true">调查任务</button>
+          <button type="button" class="btn sm" @click="rescan" :disabled="rescanning || inquiry.status==='running'">{{ rescanning ? '正在巡查…' : '立即巡查' }}</button>
+        </div>
+        <b>{{ inquiry.summary }}</b>
+        <template v-if="inquiry.status === 'ready'">
+          <div>调查假设　{{ inquiry.question }}</div>
+          <div>会审建议　{{ inquiry.next }}</div>
+          <details class="jr-evidence-list" :key="inquiry.id">
+            <summary>查看取证和三专业意见</summary>
+            <div>选题 #{{ inquiry.choice_id }} · {{ inquiry.code }} · 同作业在办 {{ inquiry.issues }} 项<span v-if="inquiry.refs.length"> · 引用 {{ inquiry.refs.join('、') }}</span></div>
+            <ol><li v-for="e in inquiry.evidence" :key="e.tool"><b>{{ e.label }}</b>　{{ e.text }}</li></ol>
+            <div class="jr-step" v-for="r in inquiry.reviews" :key="r.area">
+              <b>{{ r.area }} · {{ r.stance }}</b>　{{ r.question }}
+              <div class="muted">{{ r.source }} #{{ r.run_id }} · 依据 {{ r.basis.join('、') }}</div>
+            </div>
+            <div>综合会审 · {{ inquiry.source_merge }} #{{ inquiry.merge_id }}　{{ inquiry.next }}</div>
+          </details>
+        </template>
+        <details v-if="inquiry.tracking.length" class="jr-evidence-list">
+          <summary>持续跟踪 · {{ inquiry.tracking.length }} 项作业</summary>
+          <div v-for="record in inquiry.tracking" :key="record.code" class="jr-step">
+            <b>{{ record.name }}</b>　{{ record.note }}
+            <div class="muted" v-if="record.checked_at">最近核查 {{ record.checked_at.slice(0,16).replace('T',' ') }}</div>
+            <details v-if="record.history.length">
+              <summary>查看核查记录</summary>
+              <ol><li v-for="h in record.history"><b>{{ h.at.slice(0,16).replace('T',' ') }}</b> · {{ h.facts.progress }}
+                <div>在办 {{ h.facts.issues.length }} 项　{{ h.facts.issues.join('、') }}</div>
+                <div v-for="f in h.facts.feedback">{{ f }}</div>
+              </li></ol>
+            </details>
+          </div>
+        </details>
+        <div class="muted">仅提供待核线索，不自动派单或修改计划。记录变化不能单独证明措施有效。</div>
+      </section>
+      <div class="jr-lead" v-if="subject">
+        <div class="jr-topics">
+          <label v-if="radar.hot.length>1"><span>建议协同研判</span>
+            <select :value="subject.ref" aria-label="选择研判事项" @change="topic=$event.target.value">
+              <option v-for="t in radar.hot" :key="t.ref" :value="t.ref">{{t.subject}} · {{t.ref}}</option>
+            </select>
+          </label>
+          <b v-else>建议协同研判 · {{subject.subject}}</b>
+          <div class="small muted">{{ subject.reason }}</div>
+        </div>
+        <div class="row wrap"><button class="btn sm primary" @click="consult(subject)">协同研判</button>
+          <button class="btn sm" @click="go('agents', {tab: 'ask', q:'深度研判 ' + subject.ref})">深度研判</button></div>
+      </div>
+      <div class="row wrap" v-if="radar.watches && radar.watches.length">
+        <b class="small">我关注的作业</b><button v-for="w in radar.watches" class="zb-chip" :key="w.history_id" @click="go('agents', { tab: 'ask', hist: w.history_id })">
+          {{ w.subject }} · {{ w.invalid ? '需重新核实' : w.changed + ' 项变化，新增 ' + w.extra + ' 项' }}</button>
+      </div>
+      <div class="row wrap" v-if="radar.tracked.length">
+        <b class="small">持续跟踪</b><button class="zb-chip" v-for="s in radar.tracked.slice(0, 3)" :key="s.history_id" @click="go('agents', { tab: 'ask', hist: s.history_id })">
+          {{ s.subject }} · {{ s.complete ? '已处理' : s.pending + ' 待处理' }}{{ s.changed ? ' · ' + s.changed + ' 项变化' : '' }}{{ s.extra || s.missing ? ' · 需核实' : '' }}</button>
+      </div>
+    </div>
+    <div class="al-directory" v-if="pros.length || mine.length">
+      <b>专业智能体</b><span>{{ pros.length + mine.length }}</span>
+      <label><ic n="search"></ic><input type="search" v-model.trim="skill" aria-label="查找智能体" placeholder="按名称或职责查找"></label>
+    </div>
+    <div class="al-empty" v-if="skill && !filteredPros.length && !filteredMine.length">没有找到匹配项。<button type="button" class="zb-link" @click="skill=''">查看全部</button></div>
     <div class="al-tiles zb-nofill">
-      <button type="button" class="al-t" v-for="a in pros" :key="a.key" @click="go('agents', { tab: 'ask', agent: a.key, name: a.name })" :title="a.duty">
+      <button type="button" class="al-t" v-for="a in filteredPros" :key="a.key" @click="go('agents', { tab: 'ask', agent: a.key, name: a.name })" :title="a.duty">
         <span class="al-ic"><ic :n="a.icon"></ic></span><span class="al-tx"><b>{{ a.name }}</b><small>{{ a.duty }}</small></span></button>
-      <div class="al-t mine" v-for="c in mine" :key="'c' + c.id" @click="go('agents', { tab: 'ask', custom: c.id, name: c.name })" :title="c.descr || c.name" role="button" tabindex="0">
+      <div class="al-t mine" v-for="c in filteredMine" :key="'c' + c.id" @click="open(c)" @keydown.enter.self="open(c)" @keydown.space.self.prevent="open(c)" :title="c.descr || c.name" role="button" tabindex="0">
         <span class="al-ic c"><ic :n="c.icon"></ic></span><span class="al-tx"><b>{{ c.name }}</b><small>{{ c.descr || baseName(c.base) }}</small></span>
         <button type="button" class="al-ed" @click.stop="edit(c)" :aria-label="'编辑' + c.name"><ic n="edit"></ic></button></div>
-      <button type="button" class="al-t add" v-if="mine.length < max" @click="edit(null)"><span class="al-ic add"><ic n="plus"></ic></span><span class="al-tx"><b>添加智能体</b><small>按自己的关注点定制</small></span></button></div>
-    <zb-drawer v-if="f" :title="f.id ? '编辑智能体' : '添加智能体'" @close="f = null"><div class="al-f">
-      <label>名称<input class="in" v-model="f.name" maxlength="20" placeholder="如：进度速报"></label>
+      <button type="button" class="al-t add" v-if="!skill && mine.length < max" @click="edit(null)"><span class="al-ic add"><ic n="plus"></ic></span><span class="al-tx"><b>添加智能体</b><small>按自己的关注点定制</small></span></button></div>
+    <work-edit v-if="f" :title="f.id?'编辑智能体':'添加智能体'" subtitle="仅本人使用，可按常办的工作定制。" :busy="busy" :error="saveError"
+      :dirty-state="draftAgent!==JSON.stringify(f)" @close="f=null" @changed="saveError=''" @save="save">
+      <div class="al-f">
+      <div class="agent-sample"><span class="al-ic c"><ic :n="f.icon"></ic></span>
+        <div><b>{{f.name.trim()||'我的智能体'}}</b><small>{{f.descr || baseName(f.base)}}</small></div></div>
+      <label>名称<input class="in" v-model="f.name" maxlength="20" required placeholder="如：进度速报"></label>
       <label>一句话说明<input class="in" v-model="f.descr" maxlength="60" placeholder="如：三句话说清本周进度"></label>
       <label>基于哪个专业智能体<select class="in" v-model="f.base"><option value="">全部记录</option><option v-for="a in pros" :key="a.key" :value="a.key">{{ a.name }}</option></select>
         <small class="muted">决定回答时检索哪些记录</small></label>
       <label>回答要求<textarea class="in" rows="4" v-model="f.instructions" maxlength="500" placeholder="如：先给结论，再列三条依据；金额用万美元"></textarea>
         <small class="muted">只影响表达方式和侧重点，回答仍只依据系统记录并标出处</small></label>
-      <div class="al-icons"><button type="button" v-for="i in icons" :key="i" :class="{on: f.icon === i}" @click="f.icon = i" :aria-label="i"><ic :n="i"></ic></button></div></div>
-      <template #foot><button class="btn primary" :disabled="!f.name.trim() || busy" @click="save">保存</button><button class="btn" @click="f = null">取消</button>
-        <span class="grow"></span><button class="btn ghost" v-if="f.id" @click="del">删除</button></template></zb-drawer></section>`,
-  data: () => ({ q: "", pros: [], mine: [], max: 12, icons: [], f: null, busy: false, hist: [], histOpen: false }),
+      <div class="al-icons" aria-label="智能体图标"><button type="button" v-for="i in icons" :key="i" :class="{on:f.icon===i}" :aria-pressed="f.icon===i" @click="f.icon=i" :aria-label="iconNames[i]||i" :title="iconNames[i]||i"><ic :n="i"></ic></button></div>
+      <button type="button" v-if="f.id" class="btn ghost" :disabled="busy" @click="del">删除智能体</button></div>
+    </work-edit></section>`,
+  watch: { q() { this.intentOptions = []; } },
+  data: () => ({ q: "", topic:"", skill:"", intentOptions: [], pros: [], mine: [], max: 12, icons: [],iconNames:{sparkles:"星光",bot:"助手",chart:"图表",shield:"安全",helmet:"安全帽",calendar:"日历",file:"文书",search:"查找",trend:"趋势",book:"台账"},draftAgent:"",f: null, busy: false, routing: false, saveError: "", radar: null, radarSeq: 0, rescanning: false, showTasks: !!store.route.params.investigation && ["manager","eng_sup"].includes(roleOf()) }),
   computed: {
-    histGroups() {
-      const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
-      const t0 = day(0), t1 = day(1), t7 = day(7), gs = [["今天", []], ["昨天", []], ["近 7 天", []], ["更早", []]];
-      for (const h of this.hist) { const d = (h.created_at || "").slice(0, 10); gs[d >= t0 ? 0 : d >= t1 ? 1 : d >= t7 ? 2 : 3][1].push(h); }
-      return gs.filter((g) => g[1].length).map(([name, items]) => ({ name, items }));
+    subject(){ const hot=this.radar?.hot || [];return hot.find(x=>String(x.ref)===this.topic)||hot[0]; },
+    filteredPros(){return this.pros.filter(a=>(a.name+" "+a.duty).toLowerCase().includes(this.skill.toLowerCase()));},
+    filteredMine(){return this.mine.filter(a=>(a.name+" "+(a.descr||this.baseName(a.base))).toLowerCase().includes(this.skill.toLowerCase()));},
+    inquiry() { return this.radar?.inquiry; },
+    commander() { return AI_INPUT.commander(); },
+    examples() {
+      if (roleOf() === "manager") return ["哪些节点有延期风险？","哪些隐患需要我协调？","质量问题有哪些超期？"];
+      if (roleOf() === "eng_sup") return ["哪些作业影响关键节点？","比较各分包的工效","哪些开工条件还未满足？"];
+      return [];
+    },
+    intentHint() {
+      if (this.routing) return "正在判断问题类型…";
+      if (this.commander && looksLikeAction(this.q)) return "先核对指令，确认后才执行";
+      return isProjectQuestion(this.q) ? "将查询项目记录" : "将进入通用对话，不查项目记录。可补充项目、作业或工点名称。";
     },
   },
   async mounted() {
-    try { const d = await GET("/api/agents", { quiet: true }); this.pros = (d.agents || []).filter((a) => a.askable); } catch (_) { this.pros = []; }
-    this.loadMine();
-    try { this.hist = (await GET("/api/my-asks", { quiet: true })).items; } catch (_) { this.hist = []; }
+    this.refreshRadar();
+    if (canJointReview()) this.patrolTimer = setInterval(() => {
+      if (!document.hidden) this.refreshRadar();
+    }, 60000);
+    window.addEventListener("zb-command-done", this.refreshRadar);
+    window.addEventListener("zb-recovery-change", this.refreshRadar);
+    window.addEventListener("zb-review-removed", this.refreshRadar);
+    window.addEventListener("focus", this.refreshRadar);
+    try { const d = await GET("/api/agents"); this.pros = (d.agents || []).filter(a => a.askable); }
+    catch (e) { toast(e.message, true); }
+    try { const r = await GET("/api/my-agents"); this.mine = r.items; this.max = r.max; this.icons = r.icons; }
+    catch (e) { toast("读取个人智能体失败，" + e.message, true); }
+  },
+  unmounted() {
+    clearInterval(this.patrolTimer);
+    this.radarSeq++;
+    window.removeEventListener("zb-command-done", this.refreshRadar);
+    window.removeEventListener("zb-recovery-change", this.refreshRadar);
+    window.removeEventListener("zb-review-removed", this.refreshRadar);
+    window.removeEventListener("focus", this.refreshRadar);
   },
   methods: {
     go,
-    async loadMine() { try { const r = await GET("/api/my-agents", { quiet: true }); this.mine = r.items; this.max = r.max; this.icons = r.icons; } catch (_) { this.mine = []; } },
-    fmtDT,
-    agentName(k) { if (k === "chat") return "交融大模型"; const a = this.pros.find((x) => x.key === k); return a ? a.name : "全部记录"; },
-    // 问答记录（RJ 10-11）：点开在对话页原样显示当时的问题与回答，不重新提问
-    openHist(h) { go("agents", { tab: "ask", hist: h.id, name: h.agent_name || this.agentName(h.agent) }); },
-        async delHist(h) { try { await DEL(`/api/my-asks/${h.id}`); this.hist = this.hist.filter((x) => x.id !== h.id); } catch (e) { toast(e.message, true); } },
-    baseName(k) { const a = this.pros.find((x) => x.key === k); return a ? "基于" + a.name : "全部记录"; },
-    ask() { const q = this.q.trim(); if (q) go("agents", { tab: "ask", q, chat: 1 }); },   // 大提问栏默认直接和交融大模型对话，不检索
-    edit(c) { this.f = c ? { ...c } : { name: "", descr: "", base: "", instructions: "", icon: "sparkles" }; },
-    async save() {
-      this.busy = true;
-      try { const body = { name: this.f.name, descr: this.f.descr, base: this.f.base, instructions: this.f.instructions, icon: this.f.icon };
-        if (this.f.id) await PUT(`/api/my-agents/${this.f.id}`, body); else await POST("/api/my-agents", body);
-        this.f = null; toast("已保存"); this.loadMine(); }
-      catch (e) { toast(e.message, true); } finally { this.busy = false; }
+    consult(item) { go("agents", { tab: "ask", q: "协同研判 " + item.ref + " 所在作业，拆解处置任务" }); },
+    async rescan() {
+      if (this.rescanning) return;
+      this.rescanning = true;
+      try {
+        await POST("/api/agent-patrol/run", {});
+        await this.refreshRadar();
+      } catch (e) { toast(e.message, true); }
+      finally { this.rescanning = false; }
     },
-    async del() { if (!confirm(`删除「${this.f.name}」？`)) return; try { await DEL(`/api/my-agents/${this.f.id}`); this.f = null; this.loadMine(); } catch (e) { toast(e.message, true); } },
+    async refreshRadar() {
+      if (!canJointReview()) return;
+      const seq = ++this.radarSeq;
+      try { const data = await GET("/api/agent-reviews", { quiet: true }); if (seq === this.radarSeq) this.radar = data; }
+      catch (_) { if (seq === this.radarSeq) this.radar = null; }
+    },
+    baseName(k) { const a = this.pros.find(x => x.key === k); return a ? "基于" + a.name : "按问题检索项目记录"; },
+    open(c) { go("agents", { tab: "ask", custom: c.id, name: c.name, base: c.base }); },
+    pickIntent(intent) {
+      const q = this.q.trim(); this.intentOptions = [];
+      if (intent === "ask") return go("agents", { tab: "ask", q });
+      openAction(intent, q); this.q = "";
+    },
+    async ask() {
+      const q = this.q.trim(); if (!q || this.routing) return;
+      this.routing = true;
+      try {
+        if (AI_INPUT.commander() && looksLikeAction(q)) {
+          const r = await POST("/api/ai/intent", { text: q });
+          if (this.q.trim() !== q || !this.$el.isConnected) return;
+          if (r.confident && r.intent !== "ask") { openAction(r.intent, q); this.q = ""; return; }
+          if (!r.confident) { this.intentOptions = r.options || []; return; }
+        }
+        go("agents", { tab: "ask", q, ...(isProjectQuestion(q) ? {} : { chat: 1 }) });
+      } catch (e) { toast(e.message, true); } finally { this.routing = false; }
+    },
+    edit(c) { this.saveError = ""; this.f = c ? { ...c } : { name: "", descr: "", base: "", instructions: "", icon: "sparkles" }; this.draftAgent=JSON.stringify(this.f); },
+    async save() {
+      if (this.busy || !this.f.name.trim()) return;
+      this.busy = true; this.saveError = "";
+      try {
+        const { id, ...body } = this.f;
+        const saved = id ? await PUT("/api/my-agents/" + id, body) : await POST("/api/my-agents", body);
+        this.mine = id ? this.mine.map(c => c.id === id ? saved : c) : [...this.mine, saved];
+        this.f = null; toast(saved.name + " 已保存");
+      } catch (e) { this.saveError = e.message; } finally { this.busy = false; }
+    },
+    async del() {
+      if (this.busy || !confirm("删除「" + this.f.name + "」？已固定的问题将停止更新。")) return;
+      this.busy = true;
+      try { await DEL("/api/my-agents/" + this.f.id); this.mine = this.mine.filter(c => c.id !== this.f.id); this.f = null; }
+      catch (e) { this.saveError = e.message; } finally { this.busy = false; }
+    },
   },
 };
 
 const AgentsHub = {
   components: { AgentLaunch, AgentSide, AgentsCenter, Ask, Metrics, AdoptionTable },
-  template: `<div :class="'ra-hub ra-' + tab"><page-head :page="tab" :title="tab === 'ask' && agent ? '问' + agent.name : undefined">
+  template: `<div :class="'ra-hub ra-' + tab"><page-head :page="tab" :title="tab === 'ask' && agent ? agent.name : undefined">
       <template #meta>{{ meta }}<span class="chip" v-if="sim && tab !== 'ask'">仿真演示数据</span></template>
       <template #actions v-if="tab === 'ask' && agent && hasAgents"><button class="btn ghost sm" @click="go('agents')">换个智能体</button></template></page-head>
     <div class="al-wrap" v-if="tab === 'agents' || tab === 'ask'"><agent-side></agent-side>   <!-- RJ 10-11：左侧对话记录（仿 ChatGPT），右侧提问栏或对话 -->
       <agent-launch v-if="tab === 'agents'"></agent-launch>
-      <div class="al-chat" v-else><ask :agent="agent" :key="agent ? agent.key : 'all'"></ask></div></div><div class="ra-metrics" v-else><metrics></metrics><adoption-table></adoption-table></div>
+      <div class="al-chat" v-else><ask :agent="agent" @active="agent = $event"></ask></div></div><div class="ra-metrics" v-else><metrics></metrics><adoption-table></adoption-table></div>
     <ai-note :page="tab"></ai-note></div>`,
   data: () => ({ tab: "agents", agent: null }),
   computed: {
@@ -879,9 +1243,9 @@ const AgentsHub = {
     sim: () => isSim(),
     // 页头一行：范围与来源；仿真项目另加标记（应用成效的数字不能读成成效或试点数据）
     meta() {
-      if (this.tab === "ask") return "回答只依据系统记录并标出处";
+      if (this.tab === "ask") return this.agent && this.agent.chat ? "通用对话，未检索项目记录" : "回答依据项目记录，可点出处核对";
       if (this.tab === "metrics") return "数字取自系统记录；样本不足不下结论，不计算准确率";
-      return "按替谁做什么分组；运行次数、处置数取自系统记录";
+      return "点击专业智能体提问，或在输入框直接描述问题";
     },
   },
   methods: { go },
@@ -889,8 +1253,8 @@ const AgentsHub = {
     const p = store.route.params;
     this.tab = p.tab || "agents";
     if (this.tab === "metrics" && store.me && !navRolePages(store.me.user.role).some((x) => x.k === "metrics")) this.tab = "agents";
-    if (p.chat) this.agent = { key: "chat", chat: true, name: "交融大模型" };
-    else if (p.custom) this.agent = { key: "custom-" + p.custom, custom: +p.custom, name: p.name || "自定义智能体" };
+    if (p.chat) this.agent = { key: "chat", chat: true, name: "通用对话" };
+    else if (p.custom) this.agent = { key: "custom-" + p.custom, custom: +p.custom, base: p.base || "", name: p.name || "自定义智能体" };
     else if (p.agent) this.agent = { key: p.agent, name: p.name || p.agent };
   },
 };
@@ -898,21 +1262,73 @@ const AgentsHub = {
 // 报表模板编辑（设置页内）
 const TemplateEditor = {
   template: `<section class="zb-card ra-sec"><div class="zb-ch"><ic n="file"></ic><h2>周报/月报模板</h2><span class="zb-n" v-if="t">{{ t.sections.length }} 栏</span><span class="grow"></span>
-      <div class="seg"><button :class="{on: kind === 'week'}" @click="kind = 'week'; load()">周报</button><button :class="{on: kind === 'month'}" @click="kind = 'month'; load()">月报</button></div></div>
+      <div class="seg"><button :disabled="busy" :class="{on:kind==='week'}" @click="switchTo('week')">周报</button>
+      <button :disabled="busy" :class="{on:kind==='month'}" @click="switchTo('month')">月报</button></div></div>
     <div class="zb-body"><div class="tiny muted">报表按模板逐栏撰写；栏目标题、写作要求、字数上限在此定义。这里只改模板，不生成、不编辑、不发布报表。</div>
-    <div v-if="t"><div class="field mt"><label class="f">报告标题（{project} 为项目名）</label><input class="in" v-model="t.title"></div>
-      <div class="ra-tpl" v-for="(s, i) in t.sections" :key="s.key"><div class="ra-tpl-h"><span class="ra-tpl-n">{{ i + 1 }}</span><input class="in" v-model="s.title">
+    <div v-if="t">
+      <div class="tpl-bar"><button class="btn sm" :disabled="!modified || busy" @click="revert">还原修改</button>
+        <button class="btn primary sm" :disabled="busy || !modified" @click="save">{{busy?'正在处理…':'保存模板'}}</button>
+        <span role="alert" v-if="err">{{err}}</span></div>
+      <div :inert="busy||null">
+      <label class="field mt"><span class="f">报告标题（{project} 为项目名）</span><input class="in" v-model="t.title" maxlength="60"></label>
+      <div class="ra-tpl" v-for="(s, i) in t.sections" :key="s.key"><div class="ra-tpl-h"><span class="ra-tpl-n">{{ i + 1 }}</span><input class="in" v-model="s.title" :aria-label="'第'+(i+1)+'栏标题'" maxlength="60">
         <span class="chip">{{ s.type === 'list' ? '列表' : '叙述' }}</span><span class="chip blue" v-if="s.table">附表：{{ tables[s.table] }}</span><span class="grow"></span>
-        <label class="small nowrap" v-if="s.type === 'narrative'">字数≤ <input class="in ra-num" type="number" v-model.number="s.max_chars"></label>
-        <button class="btn ghost sm" @click="t.sections.splice(i, 1)">删除</button></div>
-        <textarea class="in" rows="2" v-model="s.instruction" placeholder="写作要求"></textarea></div>
-      <div class="zb-btns mt"><button class="btn primary" @click="save">保存模板</button><button class="btn" @click="reset">恢复默认</button></div></div>
-    <load-state compact v-else loading></load-state></div></section>`,
-  data: () => ({ kind: "week", t: null, tables: { progress: "形象进度", milestones: "节点预测", output: "产值", safety: "安全隐患", issues: "问题清单", next: "下期计划" } }),
+        <label class="small nowrap" v-if="s.type === 'narrative'">字数≤ <input class="in ra-num" type="number" min="1" v-model.number="s.max_chars"></label>
+        <div class="tpl-order">
+          <button type="button" class="btn sm ghost" :disabled="!i" @click="move(i,-1)">上移</button>
+          <button type="button" class="btn sm ghost" :disabled="i===t.sections.length-1" @click="move(i,1)">下移</button>
+          <button type="button" class="btn sm ghost" :disabled="t.sections.length<2" @click="drop(i)">移除</button>
+        </div></div>
+        <textarea class="in" rows="2" v-model="s.instruction" :aria-label="s.title+'写作要求'" placeholder="写作要求" maxlength="300"></textarea></div>
+      <div class="row wrap mt"><button class="btn ghost" @click="reset">恢复默认</button>
+        <span class="grow"></span><button class="btn" @click="save" :disabled="busy || !modified">保存{{kind==='week'?'周报':'月报'}}模板</button></div></div></div>
+    <load-state compact v-else :loading="!err" :error="err" @retry="load"></load-state></div></section>`,
+  computed:{modified(){return !!this.t && JSON.stringify(this.t)!==this.original}},
+  data: () => ({ kind:"week", t:null,original:"",busy:false,err:"",tables: { progress: "形象进度", milestones: "节点预测", output: "产值", safety: "安全隐患", issues: "问题清单", next: "下期计划" } }),
   mounted() { this.load(); },
   methods: {
-    async load() { this.t = await GET(`/api/reports/template/${this.kind}`); },
-    async save() { try { this.t = await PUT(`/api/reports/template/${this.kind}`, this.t); toast("模板已保存"); } catch (e) { toast(e.message, true); } },
-    async reset() { if (!confirm("恢复默认模板？")) return; await DEL(`/api/reports/template/${this.kind}`); this.load(); },
+    apply(t){this.t=t;this.original=JSON.stringify(t);this.err=""},
+    async load(){
+      this.err="";this.busy=true;this.t=null;
+      try{this.apply(await GET("/api/reports/template/"+this.kind))}
+      catch(e){this.err=e.message}
+      finally{this.busy=false}
+    },
+    switchTo(k){
+      if(k===this.kind||this.busy)return;
+      if(this.modified && !confirm("将放弃本页未保存的模板修改，继续切换？"))return;
+      this.kind=k;this.load();
+    },
+    revert(){this.apply(JSON.parse(this.original))},
+    move(i,d){
+      const rows=this.t.sections;
+      if(i+d<0||i+d>=rows.length)return;
+      rows.splice(i+d,0,rows.splice(i,1)[0]);this.err="";
+      this.$nextTick(()=>this.$el.querySelectorAll(".ra-tpl")[i+d]?.scrollIntoView({block:"center"}));
+    },
+    drop(i){if(this.t.sections.length>1){this.t.sections.splice(i,1);this.err=""}},
+    async save(){
+      if(this.busy||!this.modified)return;
+      this.err="";
+      if(!this.t.title.trim()){this.err="请填写报告标题";return}
+      for(const [i,row] of this.t.sections.entries()){
+        if(!row.title.trim()||(row.type==="narrative"&&(!Number.isInteger(row.max_chars)||row.max_chars<=0))){
+          this.err="第 "+(i+1)+" 栏"+(!row.title.trim()?"请填写标题":"字数上限应为正整数");
+          const el=this.$el.querySelectorAll(".ra-tpl")[i];
+          el.querySelector(row.title.trim()?".ra-num":"input")?.focus();el.scrollIntoView({block:"center"});return;
+        }
+      }
+      this.busy=true;
+      try{this.apply(await PUT("/api/reports/template/"+this.kind,this.t));toast("模板已保存")}
+      catch(e){this.err=e.message}
+      finally{this.busy=false}
+    },
+    async reset(){
+      if(this.busy || !confirm("恢复默认模板将替换当前模板及未保存的修改，继续？"))return;
+      this.busy=true;
+      try{await DEL("/api/reports/template/"+this.kind);await this.load()}
+      catch(e){this.err=e.message}
+      finally{this.busy=false}
+    },
   },
 };

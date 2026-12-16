@@ -32,29 +32,33 @@ def summary(conn, project_id: int, role: str = "") -> dict:
     wpw = float(cfg.get("workdays_per_week") or 6)
     from .logs import cadence_of
     weekly = cadence_of(cfg) == "week"
-    manual = all_(conn, "SELECT * FROM logs WHERE project_id=? AND mode='manual' AND submitted_at IS NOT NULL", (project_id,))
+    manual = all_(conn, "SELECT * FROM logs WHERE project_id=? AND mode='manual' AND period='day' AND status IN ('submitted','approved') AND submitted_at IS NOT NULL", (project_id,))
     man_min = _stats([l["edit_seconds"] / 60 for l in manual if l["edit_seconds"]])
     per = "week" if weekly else "day"
-    weeks = all_(conn, "SELECT * FROM logs WHERE project_id=? AND mode='ai' AND period=? AND submitted_at IS NOT NULL" +
+    weeks = all_(conn, "SELECT * FROM logs WHERE project_id=? AND mode='ai' AND period=? AND status IN ('submitted','approved') AND submitted_at IS NOT NULL" +
                  ("" if weekly else " AND ai_draft_json IS NOT NULL"), (project_id, per))
-    days = all_(conn, "SELECT * FROM logs WHERE project_id=? AND mode='ai' AND period='day' AND submitted_at IS NOT NULL AND ai_draft_json IS NOT NULL", (project_id,))
+    days = all_(conn, "SELECT * FROM logs WHERE project_id=? AND mode='ai' AND period='day' AND status IN ('submitted','approved') AND submitted_at IS NOT NULL AND ai_draft_json IS NOT NULL", (project_id,))
     # 每人每周记录负担 = 本周随手记录入时长 + 周确认编写时长
     burden = []
     for w in weeks:
-        n = one(conn, "SELECT SUM(seconds) s, COUNT(*) c FROM notes WHERE author_id=? AND note_date BETWEEN ? AND ?",
-                (w["author_id"], w["log_date"], w["period_end"] or w["log_date"]))
-        burden.append(((n["s"] or 0) + (w["edit_seconds"] or 0)) / 60)
+        n = one(conn, "SELECT SUM(seconds) s, COUNT(*) c, COUNT(seconds) timed FROM notes WHERE project_id=? AND author_id=? AND note_date BETWEEN ? AND ?",
+                (project_id, w["author_id"], w["log_date"], w["period_end"] or w["log_date"]))
+        # 无随手记和有记录却没有计时是两种情况，后者不可按零耗时计入。
+        if n["timed"] == n["c"] and w["edit_seconds"] is not None:
+            burden.append(((n["s"] or 0) + w["edit_seconds"]) / 60)
     sys_week = _stats(burden)
     confirm_min = _stats([w["edit_seconds"] / 60 for w in weeks if w["edit_seconds"]])
     note_sec = _stats([n["seconds"] for n in all_(conn, "SELECT seconds FROM notes WHERE project_id=? AND seconds IS NOT NULL", (project_id,))])
-    rep_base = [b["value"] for b in all_(conn, "SELECT value FROM events WHERE project_id=? AND kind='baseline.report_week'", (project_id,))]
+    rep_base = [b["value"] for b in all_(conn, "SELECT value FROM events WHERE project_id=? AND kind='baseline.report_week' AND value IS NOT NULL", (project_id,))]
     if weekly:
-        base_week = round(man_min["median"] * wpw + (median(rep_base) if rep_base else 0), 1) if man_min["median"] else None
+        base_week = round(man_min["median"] * wpw, 1) if man_min["median"] else None
     else:  # 按日模式：同口径比较单份日志
         base_week = man_min["median"]
     saving = None
     if base_week and sys_week["n"] >= MIN_SAMPLES and man_min["n"] >= MIN_SAMPLES and sys_week["median"] is not None:
         saving = round(1 - sys_week["median"] / base_week, 4)
+    if cfg.get("simulation"):
+        saving = None
     on_time = [w for w in weeks if w["submitted_at"][:10] <= (date.fromisoformat(w["period_end"] or w["log_date"]) + timedelta(days=0 if not weekly else 1)).isoformat()]
     ratios = _stats([w["edit_ratio"] for w in weeks if w["edit_ratio"] is not None])
     adopted = [w for w in weeks if w["edit_ratio"] is not None and w["edit_ratio"] <= 0.3]
@@ -63,9 +67,10 @@ def summary(conn, project_id: int, role: str = "") -> dict:
         "cadence": "week" if weekly else "day",
         "week_minutes": sys_week, "confirm_minutes": confirm_min, "note_seconds": note_sec,
         "manual_minutes": man_min, "baseline_week_minutes": base_week, "workdays_per_week": wpw,
-        "baseline_report_minutes": round(median(rep_base), 1) if rep_base else None,
+        "baseline_report_minutes": None,  # 旧客户端据此拼接日志基线，周报独立列示
         "time_saving": saving,
-        "time_saving_note": None if saving is not None else f"周确认与手工对照日志各需至少{MIN_SAMPLES}份才计算节省比例",
+        "time_saving_note": "仿真项目不计算节省比例" if cfg.get("simulation") else (
+            None if saving is not None else f"系统记录与手工对照日志各需至少{MIN_SAMPLES}份完整计时才计算节省比例"),
         "on_time_rate": round(len(on_time) / len(weeks), 4) if weeks else None,
         "edit_ratio": ratios, "adopted_rate": round(len(adopted) / ratios["n"], 4) if ratios["n"] else None,
         "submitted": len(weeks), "manual_submitted": len(manual), "auto_days": len(days),
@@ -88,7 +93,7 @@ def summary(conn, project_id: int, role: str = "") -> dict:
     gap_now = len(progress_svc.data_gaps(conn, project_id)) if one(conn, "SELECT 1 FROM p6_imports WHERE project_id=? AND is_current=1", (project_id,)) else None
     out = {
         "daily_log": daily,
-        "reports": {"count": len(reports), "gen_seconds": _stats([r["gen_seconds"] for r in reports])},
+        "reports": {"count": len(reports), "baseline_week_minutes": _stats(rep_base)["median"], "gen_seconds": _stats([r["gen_seconds"] for r in reports])},
         "baselines": [{"kind": b["kind"], "minutes": b["value"], **loads(b["data_json"], {}), "at": b["created_at"]} for b in baselines[:30]],
         "ai_runs": [{"kind": r["kind"], "label": ai_trace.kind_name(r["kind"]), "provider": r["provider"], "n": r["n"], "ok": r["ok"],
                      "avg_latency_s": round((r["lat"] or 0) / 1000, 1)} for r in runs],
@@ -103,7 +108,8 @@ def summary(conn, project_id: int, role: str = "") -> dict:
         "definitions": {
             "日报编制耗时": "从开始编写到提交的页面活跃时长（页面在后台时不计），单位分钟，取中位数",
             "手工对照": "同一技术员不使用AI、按同一模板手工填写的日志，用于同口径对比",
-            "节省比例": "1 − AI日志耗时中位数 / 手工日志耗时中位数",
+            "节省比例": ("1 − 每周随手记及确认耗时中位数 /（手工日志耗时中位数 × 每周工作天数），周报另列"
+                      if weekly else "1 − 每份记录耗时中位数 / 手工日志耗时中位数"),
             "当日提交率": "日志日期当天提交的比例",
             "修改率": "提交内容相对AI草稿的文本差异（0=原样采用，1=全部重写）",
             "草稿采纳率": "修改率≤0.3的日志占比",

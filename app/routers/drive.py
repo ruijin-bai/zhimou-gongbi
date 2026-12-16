@@ -12,6 +12,7 @@
 import mimetypes
 import re
 import uuid
+from datetime import date
 from pathlib import Path
 
 SCHEMA = """
@@ -74,7 +75,7 @@ def system_items(conn, user: dict, folder: str) -> list[dict]:
     if folder == "02":
         for r in all_(conn, "SELECT id, title, kind, clauses, created_at FROM contract_docs WHERE project_id=? ORDER BY id DESC", (pid,)):
             add(key=f"contract:{r['id']}", name=r["title"], kind="合同条款", note=f"{r['clauses']} 条", at=r["created_at"],
-                route={"name": "contract", "params": {}})
+                **({} if role == "leader" else {"route": {"name": "contract", "params": {"doc": r["id"]}}}))
         for r in all_(conn, "SELECT id, title, status, created_at FROM claim_packs WHERE project_id=? ORDER BY id DESC", (pid,)):
             add(key=f"claim:{r['id']}", name=r["title"] or f"索赔证据包 {r['id']}", kind="索赔证据包", note=r["status"], at=r["created_at"],
                 **({} if role == "leader" else {"download": f"/api/claims/packs/{r['id']}/docx", "ext": "docx"}))   # 领导只读，证据包不能导出
@@ -82,12 +83,12 @@ def system_items(conn, user: dict, folder: str) -> list[dict]:
         for r in all_(conn, "SELECT id, file_name, data_date, activity_count, is_current, imported_at FROM p6_imports WHERE project_id=? ORDER BY id DESC", (pid,)):
             add(key=f"p6:{r['id']}", name=r["file_name"], kind="P6 计划", ext=(Path(r["file_name"]).suffix[1:] or "xer"),
                 note=f"数据日期 {r['data_date']} · {r['activity_count']} 项作业" + (" · 当前" if r["is_current"] else ""), at=r["imported_at"],
-                route={"name": "progress", "params": {"tab": "plan"}})
+                **({"route": {"name": "progress", "params": {"tab": "plan"}}} if r["is_current"] and role in ("manager", "eng_sup") else {}))
     elif folder == "07":
         for r in ([] if role == "manager" else all_(conn, """SELECT substr(log_date, 1, 7) m, COUNT(*) n FROM logs WHERE project_id=? AND status IN ('submitted','approved')
                                GROUP BY m ORDER BY m DESC""", (pid,))):   # 项目经理不看施工日志（与导航一致）
             add(key=f"logs:{r['m']}", name=f"{r['m']} 施工日志", kind="施工日志", note=f"{r['n']} 份", at=r["m"] + "-01", folderish=True,
-                route={"name": "logs", "params": {}})
+                **({"route": {"name": "logs", "params": {"month": r["m"]}}} if role == "eng_sup" else {}))
         for r in all_(conn, """SELECT substr(COALESCE(taken_at, uploaded_at), 1, 7) m, COUNT(*) n FROM media WHERE project_id=?
                                GROUP BY m ORDER BY m DESC""", (pid,)):
             if r["m"]:
@@ -98,18 +99,27 @@ def system_items(conn, user: dict, folder: str) -> list[dict]:
         if role == "leader":
             q += " AND status='published'"
         for r in all_(conn, q + " ORDER BY period_start DESC", (pid,)):
-            nm = ("周报" if r["kind"] == "week" else "月报") + f" {r['period_start']}～{r['period_end']}"
+            # 使用成稿标题和同一 ISO 周次，允许按“施工周报 第41周 已发布”查找。
+            weekly = r["kind"] == "week"
+            label = "施工周报" if weekly else "施工月报"
+            try:
+                start = date.fromisoformat(r["period_start"])
+                year, week, _ = start.isocalendar()
+                label += f" · {year}年第{week}周" if weekly else f" · {start.year}年{start.month}月"
+            except (TypeError, ValueError):
+                pass
+            nm = label + f" · {r['period_start']}～{r['period_end']}"
             add(key=f"report:{r['id']}", name=nm, kind="周报" if r["kind"] == "week" else "月报", ext="docx",
                 note="已发布" if r["status"] == "published" else "草稿", at=r["created_at"],
                 download=f"/api/reports/{r['id']}/docx", route={"name": "report", "params": {"id": r["id"]}})
         for r in all_(conn, "SELECT id, title, meeting_date, confirmed_at, created_at FROM meetings WHERE project_id=? ORDER BY meeting_date DESC", (pid,)):
             add(key=f"meeting:{r['id']}", name=r["title"] or f"例会 {r['meeting_date']}", kind="例会纪要", note=r["meeting_date"] or "",
-                at=r["created_at"], route={"name": "meetings", "params": {"id": r["id"]}})
+                at=r["created_at"], **({"route": {"name": "meetings", "params": {"id": r["id"]}}} if role in ("manager", "eng_sup") else {}))
     elif folder == "09":
         q = "SELECT id, kind, title, status, created_at FROM gongbi_docs WHERE project_id=?" + (" AND status='confirmed'" if role == "leader" else "")   # 领导只看已确认的文书
         for r in all_(conn, q + " ORDER BY id DESC", (pid,)):
-            add(key=f"doc:{r['id']}", name=r["title"] or f"文书 {r['id']}", kind="工笔文书", ext="docx", note=r["status"] or "",
-                at=r["created_at"], download=f"/api/gongbi/docs/{r['id']}/docx", route={"name": "reports", "params": {"kind": r["kind"], "id": r["id"]}})
+            add(key=f"doc:{r['id']}", name=r["title"] or f"文书 {r['id']}", kind="工笔文书", ext="docx", note={"confirmed": "已确认", "draft": "草稿"}.get(r["status"], r["status"] or ""),
+                at=r["created_at"], download=f"/api/gongbi/docs/{r['id']}/docx", route={"name": "reports", "params": {"kind": r["kind"], "doc": r["id"]}})
     return out
 
 
@@ -140,7 +150,7 @@ def register(app) -> None:
                               WHERE {where} ORDER BY f.created_at DESC""", (user["project_id"], *((folder,) if folder else ()), *args))
         return [{"src": "upload", "key": f"file:{r['id']}", "id": r["id"], "name": r["name"], "size": r["size"], "mime": r["mime"],
                  "ext": Path(r["name"]).suffix[1:].lower(), "at": r["created_at"], "by": r["uploader"] or "",
-                 "can_delete": r["uploaded_by"] == user["id"] or user["role"] == "manager",
+                 "can_delete": user["role"] != "leader" and (r["uploaded_by"] == user["id"] or user["role"] == "manager"),
                  "download": f"/api/drive/files/{r['id']}"} for r in rows]
 
     @app.get("/api/drive/folders")
@@ -156,6 +166,24 @@ def register(app) -> None:
             sys_n = len(system_items(conn, user, fid))
             out.append({"id": fid, "name": name, "desc": desc, "uploads": counts.get(fid, 0), "system": sys_n})
         return {"folders": out, "max_mb": MAX_UPLOAD // 1024 // 1024}
+
+    @app.get("/api/drive/search")
+    def drive_search(q: str, user=Depends(member), conn=Depends(M.db)):
+        """跨目录查找，与打开文件夹使用同一套可见范围和业务入口。"""
+        terms = q.casefold().split()
+        if not terms:
+            return {"items": []}
+        allowed = folders_for(user["role"])
+        found = []
+        for fid, name, _ in FOLDERS:
+            if fid not in allowed:
+                continue
+            for item in uploads(conn, user, fid) + system_items(conn, user, fid):
+                text = " ".join([name, *(str(item.get(k) or "") for k in ("name", "kind", "note", "by", "at", "ext"))]).casefold()
+                if all(word in text for word in terms):
+                    found.append({**item, "folder": fid, "folder_name": name})
+        found.sort(key=lambda item: item.get("at") or "", reverse=True)
+        return {"items": found}
 
     @app.get("/api/drive/folders/{folder}")
     def drive_folder(folder: str, user=Depends(member), conn=Depends(M.db)):
@@ -178,6 +206,8 @@ def register(app) -> None:
     def drive_upload(folder: str, files: list[UploadFile] = File(...), user=Depends(member), conn=Depends(M.db)):
         if folder not in folders_for(user["role"]):
             raise HTTPException(404, "文件夹不存在")
+        if user["role"] == "leader":
+            raise HTTPException(403, "公司领导只读，不能上传项目资料")
         if len(files) > 20:
             raise HTTPException(400, "一次最多上传 20 个文件")
         base = settings.data_dir / "drive" / str(user["project_id"])
@@ -218,7 +248,7 @@ def register(app) -> None:
     @app.delete("/api/drive/files/{fid}")
     def drive_delete(fid: int, user=Depends(member), conn=Depends(M.db)):
         r = _file(conn, user, fid)
-        if r["uploaded_by"] != user["id"] and user["role"] != "manager":
+        if user["role"] == "leader" or (r["uploaded_by"] != user["id"] and user["role"] != "manager"):
             raise HTTPException(403, "只能删除自己上传的文件")
         conn.execute("UPDATE drive_files SET deleted_at=? WHERE id=?", (now_iso(), fid))
         return {"ok": True}

@@ -205,3 +205,16 @@
   .gb-cols > .gb-side { display: flex; flex-direction: column; }
   .gb-cols > .gb-side > :last-child { flex: 1 0 auto; }
 }
+
+.log-filters { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:8px 0; }
+.log-filters .in { width:auto; min-width:0; }
+.log-filters [type=search] { flex:0 1 280px; }
+.log-earlier { margin:8px 0; }
+.dr .dr-chips .dr-search { width:215px; max-width:100%; }
+.ct-doc.ct-current { background:var(--brand-soft); outline:1px solid var(--brand-line); }
+@media(max-width:640px) {
+  .log-filters { gap:6px; }
+  .log-filters [type=search] { flex:1 1 100%; }
+  .log-filters .in:not([type=search]) { flex:1 1 96px; padding:4px 6px; }
+  .log-filters .in, .log-filters .btn { min-height:40px; }
+}

@@ -17,7 +17,7 @@ from ..ai.client import AIError, call_json, cause_of
 from ..db import all_, loads, now_iso, one
 from . import act_names as _an
 
-PROMPT_VERSION = "slowdiag-v1-20261008"
+PROMPT_VERSION = "slowdiag-v2-20261215"
 DAYS = 14
 ORDER = ("stop", "equipment", "material", "labor", "weather", "drawing", "inspect")
 NAME = {"stop": "停工", "equipment": "设备", "material": "材料", "labor": "人员", "weather": "天气", "drawing": "图纸/方案", "inspect": "待验收"}
@@ -48,32 +48,51 @@ def _hits(text: str) -> set[str]:
     return {k for k, ws in WORDS.items() if any(w in (text or "") for w in ws)}
 
 
+def resource_count(items: list[dict] | None) -> int | None:
+    """缺数不能算零。沿用昨日的估计不代表当日实际投入。"""
+    if not items:
+        return None
+    total = 0
+    for x in items:
+        n = x.get("count")
+        if "Y" in (x.get("sources") or []) or not re.fullmatch(r"[0-9]+(?:\.0+)?", str(n)):
+            return None
+        total += int(str(n).split(".")[0])
+    return total
+
+
 def signals(conn, pid: int, code: str, day: str | None = None) -> dict:
     """近 14 天挂接该作业的日志信号。"""
     end = date.fromisoformat(day) if day else date.today()
-    since = (end - timedelta(days=DAYS)).isoformat()
+    since = (end - timedelta(days=DAYS - 1)).isoformat()
     rows = all_(conn, """SELECT id, log_date, weather, content_json FROM logs WHERE project_id=? AND mode='ai' AND period='day'
-                         AND (status IN ('submitted','approved') OR auto=1) AND log_date>=? AND log_date<=? ORDER BY log_date""", (pid, since, end.isoformat()))
+                         AND (status IN ('submitted','approved') OR (status='draft' AND auto=1))
+                         AND log_date BETWEEN ? AND ? ORDER BY log_date, id""", (pid, since, end.isoformat()))
     by: dict[str, dict] = {k: {"days": set(), "refs": [], "samples": []} for k in ORDER}
-    logs, labor, mach = [], [], []
+    logs, daily, shared = [], {}, []
     for r in rows:
         c = loads(r["content_json"], {}) or {}
-        mine = any(w.get("activity_code") == code for w in c.get("works", [])) or any(p.get("activity_code") == code for p in c.get("progress", [])) \
-            or any(i.get("activity_code") == code for i in c.get("issues", []))
-        if not mine:
+        codes = {x["activity_code"] for key in ("works", "progress", "issues")
+                 for x in c.get(key, []) if x.get("activity_code")}
+        if code not in codes:
             continue
         logs.append(r["id"])
-        labor.append(sum(int(x.get("count") or 0) for x in c.get("labor", []) if str(x.get("count") or "").isdigit()))
-        mach.append(sum(int(x.get("count") or 0) for x in c.get("machinery", []) if str(x.get("count") or "").isdigit()))
+        # 人机数是整份日报的合计。多作业或同日多份日报无法直接归属，不分摊、不重复累加。
+        multiple = len(codes) > 1 or any(not w.get("activity_code") for w in c.get("works", []))
+        if multiple:
+            shared.append(r["id"])
+        daily.setdefault(r["log_date"], []).append({
+            "log_id": r["id"], "labor": None if multiple else resource_count(c.get("labor")),
+            "machinery": None if multiple else resource_count(c.get("machinery"))})
         found: dict[str, str] = {}
         for i in c.get("issues", []):
-            if i.get("activity_code") not in (code, "", None):
+            if i.get("activity_code") != code and (multiple or i.get("activity_code")):
                 continue
             desc = str(i.get("desc") or "")
             ks = _hits(desc) | ({ISSUE_TYPE[i.get("type")]} if i.get("type") in ISSUE_TYPE else set())
             for k in ks:
                 found.setdefault(k, desc[:40])
-        for m in c.get("machinery", []):
+        for m in (() if multiple else c.get("machinery", [])):
             if any(w in str(m.get("status") or "") for w in ("故障", "维修", "停机")):
                 found.setdefault("equipment", f"{m.get('name') or '机械'}{m.get('status')}")
         if any(w in (r["weather"] or "") for w in ("雨", "暴雨", "大风", "雷")):
@@ -85,9 +104,17 @@ def signals(conn, pid: int, code: str, day: str | None = None) -> dict:
                 by[k]["samples"].append({"log_id": r["id"], "date": r["log_date"], "text": s})
     sig = [{"type": k, "name": NAME[k], "days": len(v["days"]), "refs": sorted(set(v["refs"]))[:6], "samples": v["samples"]} for k, v in by.items() if v["days"]]
     sig.sort(key=lambda s: (-s["days"], ORDER.index(s["type"])))
-    avg = lambda xs: round(sum(x for x in xs if x) / len([x for x in xs if x]), 1) if any(xs) else None  # noqa: E731  只算记了人机的日子
+    resources = [{"date": d, "log_ids": [x["log_id"] for x in group],
+                  **{key: group[0][key] if len(group) == 1 else None for key in ("labor", "machinery")}}
+                 for d, group in daily.items()]
+
+    def avg(key):
+        values = [r[key] for r in resources if r[key] is not None]
+        return round(sum(values) / len(values), 1) if values else None
+
     return {"code": code, "since": since, "until": end.isoformat(), "logs": len(logs), "log_ids": logs[-10:], "signals": sig,
-            "avg_labor": avg(labor), "avg_machinery": avg(mach), "main": sig[0]["type"] if sig else None}
+            "resource_days": resources, "shared_log_ids": shared, "avg_labor": avg("labor"),
+            "avg_machinery": avg("machinery"), "main": sig[0]["type"] if sig else None}
 
 
 def rule_text(s: dict) -> str:
@@ -103,20 +130,26 @@ def rule_text(s: dict) -> str:
 
 SYSTEM = """你是施工项目的进度智能体。系统已统计某作业近 14 天日志里各类原因信号出现的天数和日志编号。
 请写一句归因（不超过 60 字）：点出主因并引用日志编号（如[L12]），可提一个次要原因。
-硬性要求：只用输入里的数字和日志编号；不得推测输入里没有的原因；没有信号就说“日志未记录原因”。不要 markdown。
+硬性要求：只用输入里的数字和日志编号；不得推测输入里没有的原因。人机数仅是日报记录，不能据此认定缺人或工效低。
+没有信号就说“日志未记录原因”。不要 markdown。
 只输出 JSON：{"text": "……"}"""
 _NUM = re.compile(r"\d+(?:\.\d+)?")
 
 
 def guard(text: str, s: dict) -> list[str]:
     bad = []
-    refs = {f"L{i}" for x in s["signals"] for i in x["refs"]} | {f"L{i}" for i in s["log_ids"]}
+    refs = {f"L{i}" for x in s["signals"] for i in x["refs"]}
     for r in re.findall(r"L\d+", text):
         if r not in refs:
             bad.append(f"引用{r}不在统计里")
-    src = json.dumps(s, ensure_ascii=False) + f" {DAYS}"
-    ok = {f"{float(x):g}" for x in _NUM.findall(src)}
+    # 日期、日志编号、作业编码和资源数量不能给原因持续天数背书。
+    ok = {str(DAYS), *(str(x["days"]) for x in s["signals"])}
     clean = re.sub(r"L\d+|\d{4}-\d{2}-\d{2}|[A-Za-z]+\d+", "", text)
+    for value, unit in re.findall(r"(\d+(?:\.\d+)?)\s*([人台])", clean):
+        expected = s.get("avg_labor" if unit == "人" else "avg_machinery")
+        if expected is None or float(value) != expected:
+            bad.append(f"{value}{unit}与可核日均投入不符")
+    clean = re.sub(r"\d+(?:\.\d+)?\s*[人台]", "", clean)
     bad += [f"数字{x}无出处" for x in _NUM.findall(clean) if f"{float(x):g}" not in ok]
     return bad
 
@@ -161,7 +194,7 @@ def diagnose(conn, pid: int, code: str, name: str = "", user_id: int | None = No
     return out
 
 
-def prompt_lines(conn, pid: int, slow: list[dict]) -> str:
+def prompt_lines(conn, pid: int, slow: list[dict], day: str | None = None) -> str:
     """赶工方案提示词用：工效偏低作业的原因统计（规则句，不额外调用模型）。"""
-    lines = [f"{_an.fmt(x['code'], x.get('name'))}：{rule_text(signals(conn, pid, x['code']))}" for x in slow[:6]]
+    lines = [f"{_an.fmt(x['code'], x.get('name'))}：{rule_text(signals(conn, pid, x['code'], day))}" for x in slow[:6]]
     return "【工效偏低原因（系统按日志统计）】\n" + ("\n".join(lines) if lines else "无")

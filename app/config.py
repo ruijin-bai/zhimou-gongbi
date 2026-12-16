@@ -14,7 +14,9 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # 交融大模型 OpenAI 兼容接口（集团内网/互联网均可达的官方地址）
 JIAORONG_BASE_URL = "https://c4ai.ccccltd.cn/api/compatible/v1"
-# 内部数据只允许发往交融；如集团另有交融私有化地址，用 ZB_AI_ALLOWED_HOSTS 追加
+DEEPSEEK_BASE_URL = "https://api.deepseek.com"
+PROVIDER_NAMES = {"jiaorong": "交融", "deepseek": "DeepSeek"}
+# 交融私有化地址可由服务器追加。DeepSeek 只连接官方固定地址。
 DEFAULT_ALLOWED_AI_HOSTS = ("c4ai.ccccltd.cn",)
 
 
@@ -41,7 +43,7 @@ def _bool(name: str, default: bool) -> bool:
 class Settings:
     data_dir: Path
     secret: str
-    ai_provider: str  # jiaorong | mock
+    ai_provider: str  # 默认供应商或强制离线模式
     ai_base_url: str
     ai_api_key: str = field(repr=False)
     ai_vision_model: str
@@ -73,8 +75,15 @@ class Settings:
     def export_dir(self) -> Path:
         return self.data_dir / "exports"
 
-    def ai_host_allowed(self) -> bool:
+    def base_for(self, provider: str) -> str:
+        return DEEPSEEK_BASE_URL if provider == "deepseek" else self.ai_base_url
+
+    def ai_host_allowed(self, provider: str | None = None) -> bool:
+        if (provider or self.ai_provider) == "deepseek":
+            return self.base_for("deepseek") == "https://api.deepseek.com"
         host = (urlparse(self.ai_base_url).hostname or "").lower()
+        if host == "api.deepseek.com":
+            return False
         return any(host == h or host.endswith("." + h) for h in self.ai_allowed_hosts)
 
 
@@ -96,7 +105,7 @@ def load_settings() -> Settings:
             if target.is_relative_to(storage.HOME.resolve()):
                 os.environ.update(ZB_ENV_FILE=os.devnull, ZB_SCHEDULER="0",
                                   ZB_AI_PROVIDER="disabled" if target == storage.folder("demo") else "mock")
-                for key in ("ZB_AI_API_KEY", "ZB_AI_API_KEYS", "ZHIMOU_AI_API_KEY", "ZB_SMTP_HOST",
+                for key in ("ZB_AI_API_KEY", "ZB_AI_API_KEYS", "ZB_DEEPSEEK_API_KEY", "ZHIMOU_AI_API_KEY", "ZB_SMTP_HOST",
                             "ZB_SMTP_PASSWORD", "ZB_WEBHOOK_URL", "ZB_SECRET"):
                     os.environ.pop(key, None)
         os.environ.setdefault("ZB_ENV_FILE", os.devnull)
@@ -116,7 +125,10 @@ def load_settings() -> Settings:
 
     extra_hosts = tuple(h.strip().lower() for h in os.environ.get("ZB_AI_ALLOWED_HOSTS", "").split(",") if h.strip())
     api_key = os.environ.get("ZB_AI_API_KEY") or os.environ.get("ZHIMOU_AI_API_KEY", "")
-    provider = os.environ.get("ZB_AI_PROVIDER", "jiaorong" if api_key else "mock").strip().lower()
+    default_provider = "jiaorong" if api_key or os.environ.get("ZB_PROFILE") == "real" else "mock"
+    provider = os.environ.get("ZB_AI_PROVIDER", default_provider).strip().lower()
+    if provider not in (*PROVIDER_NAMES, "mock", "disabled"):
+        raise ValueError("ZB_AI_PROVIDER 仅支持 jiaorong、deepseek、mock 或 disabled")
 
     return Settings(
         data_dir=data_dir,

@@ -218,3 +218,21 @@ def test_fallback_note_uses_section_titles_and_rewrites_old_notes():
     assert "fact" not in n and "“" in n
     old = {"note": "以下栏目数字核对未通过，已退回规则版：fact", "fallback": ["fact"]}
     assert gd._note("work_contact", old) == n
+
+def test_open_draft_cannot_overwrite_or_confirm_a_newer_save(env):
+    _world(env)
+    eng, pm = login("eng"), login("pm")
+    doc = eng.post("/api/gongbi/docs", json={"kind": "weekly_en", "ref": D(3)}).json()
+    url = f"/api/gongbi/docs/{doc['id']}"
+    old = pm.get(url).json()
+    revised = eng.put(url, json={"expected_revision": doc["edit_revision"],
+                                 "narrative": {"summary": "Check the updated daily records."}}).json()
+    assert revised["edit_revision"] != old["edit_revision"]
+    assert revised["version"] == old["version"]
+    for confirm in (True, False):
+        response = pm.put(url, json={"expected_revision": old["edit_revision"], "narrative": old["narrative"], "confirm": confirm})
+        assert response.status_code == 409
+    current = pm.get(url).json()
+    assert current["status"] == "draft" and current["narrative"] == revised["narrative"]
+    res = pm.put(url, json={"expected_revision": current["edit_revision"], "narrative": {"summary": "Jointly reviewed."}})
+    assert res.status_code == 200 and res.json()["narrative"]["summary"] == "Jointly reviewed."

@@ -37,15 +37,40 @@ const SubProfilePage = {
           <tr><th scope="row">工作联系单</th><td data-l="近 30 天">{{ p.letters.n }} 份</td><td data-l="处理情况">24 小时内签收 {{ p.letters.acked_24h }}{{ p.letters.rate === null ? '' : '（' + p.letters.rate + '%）' }}</td><td data-l="需关注" :class="{'tc-over': p.letters.overdue}">超期未回复 {{ p.letters.overdue }}</td></tr>
           <tr v-if="p.logs"><th scope="row">周确认</th><td data-l="近 30 天">{{ p.logs.weeks }} 份</td><td data-l="处理情况">按时 {{ p.logs.on_time }}{{ p.logs.rate === null ? '' : '（' + p.logs.rate + '%）' }}</td><td data-l="需关注">—</td></tr>
         </tbody></table>
+        <div class="sp-issues" v-if="available(p).length">
+          <button type="button" v-for="key in available(p)" :key="key" @click="drill(p,key)">
+            <span>{{ labels[key] }}</span><b>{{p.sources[key].length}}</b><ic n="chevron"></ic>
+          </button>
+        </div>
         <div :class="['rs-sp-eval', 'is-' + p.eval.source]"><div class="rs-sp-eh"><b>评语</b><span :class="['chip', p.eval.source === 'ai' ? 'blue' : '']">{{ evalTag(p.eval.source) }}</span></div>
           <zb-clamp class="rs-sp-et" :text="p.eval.text" :lines="3" :title="p.company + ' · 评语'"></zb-clamp><zb-clamp class="tiny muted" v-if="p.eval.note" :text="p.eval.note" :lines="1" title="评语说明"></zb-clamp></div></section></div>
       <div class="zb-card" v-else><div class="zb-empty"><b>还不能按单位统计</b><p>还没有标注所属分包单位的账号。请系统管理员在账号里填写“所属分包单位”。</p></div></div>
-    </template></div>`,
+    </template>
+    <zb-drawer v-if="detail" :title="detail.p.company" @close="detail=null">
+      <div class="sp-period">{{ detail.p.since }} 至 {{ detail.p.until }}</div>
+      <div class="sp-issues">
+        <button type="button" v-for="key in available(detail.p)" :key="key" :aria-pressed="detail.key===key" @click="drill(detail.p,key)">{{ labels[key] }} {{detail.p.sources[key].length}}</button>
+      </div>
+      <div class="sp-records" :key="detail.key">
+        <button type="button" v-for="x in detail.p.sources[detail.key]" :key="x.id" @click="visit(x)">
+          <small>{{x.due ? '限期 '+x.due : x.code}} · {{x.state}}</small><b>{{x.title}}</b><ic n="chevron"></ic>
+        </button>
+      </div>
+    </zb-drawer></div>`,
   components: { SubToday },
   data: () => ({ d: null, err: null, busy: false,
+    detail:null,labels:{safety:"安全超期",quality:"质量超期",progress:"进度预警",letters:"函件超期"},
     SRC_NOTE: "数字取自系统已确认的隐患、质量问题、进度预警和联系单；评语只在真实模型输出且数字逐个核对通过时标“AI按当前事实整理”，离线模拟模型输出仅供开发测试、不作结论，其余为系统按统计生成的句子。" }),
   mounted() { this.load(); },
   methods: {
+    available(p){return Object.keys(this.labels).filter(k=>p.sources?.[k]?.length);},
+    drill(p,key){this.detail={p,key};},
+    visit(x){
+      const key=this.detail.key;
+      const route=key==="letters"?"letters":key==="progress"?"alert":"finding";
+      this.detail=null;
+      go(route,{id:x.id});
+    },
     dd(v) { return v === null || v === undefined ? "—" : v + " 天"; },
     // 评语来源如实标注：真实模型且通过数字核对 → AI；离线模拟 → 不作结论；规则兜底 → 系统生成
     evalTag(src) { return src === "ai" ? "AI按当前事实整理" : src === "mock" ? "离线模拟模型输出 · 不作结论" : "系统按当前事实生成"; },

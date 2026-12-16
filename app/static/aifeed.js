@@ -4,7 +4,7 @@
      【不采纳】从选项里选原因，可补充说明（不弹输入框）；同部位同类别 14 天内未闭环的提示“可能是同一问题，并入 #N”。
      全部经 POST /api/candidates/batch 提交，服务端逐条校验、整批生效或整批拒绝。确认前不进台账、不通知整改人。
      props：groupKey（如 "media:123"）、items（待办 _fmin 结构，或隐患详情）、defaultAssigneeId、defaultDue；事件 done({decided})、changed()。
-   CandidateBox：待办以外的地方只读，给“去处理”回到首页待办（同一条候选只有一个决策入口）；隐患详情页（单条深链）里挂同一个 CandidateGroup。 */
+   CandidateBox：台账详情、单条深链和待办共用 CandidateGroup。 */
 const CAND_DUE_HINT = "期限不填则按风险等级默认（高：当天，中：2 天，低：6 天，从确认当天算起）";
 const CAND_CACHE = { people: null, reasons: null };
 const candPeople = () => CAND_CACHE.people || (CAND_CACHE.people = GET("/api/assignees").catch((e) => { CAND_CACHE.people = null; throw e; }));
@@ -119,7 +119,7 @@ window.CandidateGroup = CandidateGroup;
 
 const CandidateBox = {
   components: { CandidateGroup },
-  props: { f: { type: Object, required: true }, thumb: { type: Boolean, default: true } },
+  props: { f: { type: Object, required: true }, thumb: { type: Boolean, default: true }, detail: Boolean },
   emits: ["changed"],
   template: `<div class="cand-box">
     <candidate-group v-if="here" :group-key="'finding:' + f.id" :items="[f]" :default-assignee-id="null" :default-due="null" @changed="$emit('changed')"></candidate-group>
@@ -131,12 +131,12 @@ const CandidateBox = {
       <template v-else><div class="tiny muted">AI 依据：<template v-if="b.category">{{ b.category }} · </template>{{ b.desc || f.title }}<template v-if="b.scene">（场景：{{ b.scene }}）</template></div>
         <div class="tiny" v-if="b.measure">AI 建议措施：{{ b.measure }}</div></template>
       <div class="tiny muted">确认前不计入台账、不通知整改人。</div>
-      <div class="row wrap mt" v-if="canDecide"><button class="btn primary sm" @click="go(homeOf())">去处理</button><span class="tiny muted">在首页待办里按照片一次处理</span></div>
+      <div class="row wrap mt" v-if="canDecide"><button class="btn primary sm" @click="go('finding',{id:f.id})">去处理</button></div>
       <div class="tiny muted mt" v-else>待本单位安全员或安全主管确认。</div></template></div>`,
   data: () => ({ store }),
   computed: {
     b() { return this.f.body || this.f; },
-    here() { return store.route.name === "finding"; },   // 隐患详情页是这条候选的单条深链：就地处理；其余页面只读
+    here() { return this.detail || store.route.name === "finding"; },   // 台账详情与深链共用同一决策组件
     canDecide() { return can("site_safety") || roleOf() === "sub_safety"; },
   },
   methods: { go, homeOf },
@@ -166,26 +166,42 @@ const AiTrace = {
 // 聚焦且为空时下拉示例问题：按岗位和项目里真实存在的数据出题（/api/ask/suggest），没有数据就不出。
 // 指令/纪要的面板由 x_cmd.js 通过 EXT.slot("askbar") 渲染，经 AI_INPUT.req 接收请求。
 const AI_INPUT = reactive({ req: null, seq: 0, commander: () => false });
+function looksLikeAction(q) {
+  return !/^[@＠]/.test(q) && /派给|改派|指派|转派|分派|交给|转给|催办|提醒|督促|安排给|由.+负责|^请.+处理|整理纪要/.test(q);
+}
+function canJointReview() { return ["eng_sup", "manager", "safety_sup"].includes(roleOf()); }
+function isProjectQuestion(q) {
+  if (/工点|作业|班组|分包|工程|施工|工序|材料|设备|产能|压实|路基|桥梁|护坡|桩号|[Kk]\d+\+\d+|资源比选|人机比选|资源配比|工效|人日投入|量率核对|分包.{0,10}(增人|人均产出|效率最低|投入产出)/.test(q)) return true;
+  if (/巡查|调查任务|主动调查|主动发现|风险跟踪|(?:关注|记住)的(?:作业|工点|事项)|交叉(?:验证|核对|核查)|综合决策|历史经验|赶工/.test(q)) return true;
+  return looksLikeAction(q) || /^[@＠]|研判|会诊|多智能体|拆解任务|拆解处置|联合排查|先处理什么|处置优先级|项目|进度|工期|风险|关键作业|工程量|滞后|预警|节点|质量|安全|整改|隐患|责任人|闭环|复核|台账|票据|小票|复试|试块|验收|放行|开工条件|现场|日志|周报|月报|简报|合同|条款|索赔|产值|例会|行动项|出工|设备故障|施工情况|投入了?多少人|[AFLWRC]\d+|P6|\d+\s*[#号][墩台楼段]/i.test(q);
+}
+function openAction(kind, text) {
+  if (AI_INPUT.commander()) AI_INPUT.req = { kind, text, key: ++AI_INPUT.seq };
+}
 
 const INTENT_HINT = { ask: "查数据、问原因，回答附出处", cmd: "生成派单/催办动作卡，确认后才执行", minutes: "整理成纪要和行动项，逐条确认后记入" };
 
 const AskBar = {
   components: { VoiceButton },
   template: `<div class="askbar"><div class="ask-wrap"><div class="ask-pill"><span class="ask-ic"><ic n="sparkles"></ic></span>
-    <textarea ref="in" class="ask-in" rows="1" v-model="q" maxlength="12000" @input="grow" @keydown.enter="onEnter" @focus="show = true" @blur="hide" @keyup.esc="esc"
+    <textarea ref="in" class="ask-in" rows="1" v-model="q" maxlength="12000" @input="grow" @keydown.enter="onEnter" @focus="suggest" @blur="hide" @keyup.esc="esc"
       :placeholder="ph" aria-label="问工笔、下指令或记纪要"></textarea>
     <select class="ask-mode" v-if="cmdr" v-model="mode" title="输入类型：默认由 AI 判断，也可手动指定" aria-label="输入类型">
       <option value="auto">自动</option><option value="ask">问</option><option value="cmd">指令</option><option value="minutes">纪要</option></select>
     <voice-button @text="onVoice"></voice-button>
-    <button class="ask-go" :disabled="!q.trim() || busy" @click="send()" aria-label="发送"><ic n="arrow-up"></ic></button></div>
-    <div class="ask-sug" v-if="show && !q.trim() && items.length" role="listbox" aria-label="示例问题">
-      <div class="tiny muted ask-sug-h">试试问</div>
-      <button class="ask-sug-i" v-for="s in items" :key="s.q" role="option" @mousedown.prevent="pick(s.q)"><span>{{ s.q }}</span><small class="muted">{{ s.why }}</small></button></div>
+    <button class="ask-go" :disabled="!q.trim() || busy" @click="send()" :aria-label="busy ? '正在判断意图' : '发送'"><span v-if="busy">…</span><ic v-else n="arrow-up"></ic></button></div>
+    <div class="ask-sug" v-if="show && !q.trim() && (items.length || hotspots.length || patrol)" role="listbox" aria-label="示例问题">
+      <button class="ask-sug-i" v-if="patrol" role="option" @mousedown.prevent @click="pick('查看后台巡查清单')">
+        <span>查看巡查清单</span><small class="muted">{{ patrol.status === "ready" ? patrol.scanned_at.slice(5,16).replace("T"," ") + " · 近 7 天 " + patrol.change_count + " 项变化" : "可立即巡查" }}</small></button>
+      <div class="tiny muted ask-sug-h" v-if="hotspots.length">建议协同研判</div>
+      <button class="ask-sug-i" v-for="h in hotspots" :key="h.ref" role="option" @mousedown.prevent @click="pick('协同研判 ' + h.ref + ' 所在作业，拆解处置任务')"><span>{{ h.subject }}</span><small class="muted">{{ h.areas.join('、') }} · {{ h.count }} 项</small></button>
+      <div class="tiny muted ask-sug-h" v-if="items.length">试试问</div>
+      <button class="ask-sug-i" v-for="s in items" :key="s.q" role="option" @mousedown.prevent @click="pick(s.q)"><span>{{ s.q }}</span><small class="muted">{{ s.why }}</small></button></div>
     <div class="ask-sug ask-choice" v-if="choice" role="listbox" aria-label="请选择意图">
       <div class="tiny muted ask-sug-h">{{ choice.reason }}，这句话想做什么？</div>
-      <button class="ask-sug-i" v-for="o in choice.options" :key="o.intent" role="option" @mousedown.prevent="send(o.intent)"><span>{{ o.label }}</span><small class="muted">{{ hint(o.intent) }}</small></button>
-      <button class="ask-sug-i" @mousedown.prevent="choice = null"><span class="muted">取消，继续编辑</span></button></div></div></div>`,
-  data: () => ({ q: "", show: false, items: [], loaded: false, mode: "auto", busy: false, choice: null }),
+      <button class="ask-sug-i" v-for="o in choice.options" :key="o.intent" role="option" @mousedown.prevent @click="send(o.intent)"><span>{{ o.label }}</span><small class="muted">{{ hint(o.intent) }}</small></button>
+      <button class="ask-sug-i" @mousedown.prevent @click="choice = null"><span class="muted">取消，继续编辑</span></button></div></div></div>`,
+  data: () => ({ q: "", show: false, items: [], hotspots: [], patrol: null, loaded: false, mode: "auto", busy: false, choice: null }),
   computed: {
     cmdr() { return !!AI_INPUT.commander(); },
     // 10-10 RJ（09_V8）：管理岗唯一提示“提问、下指令”，只读岗位只写“提问”；纪要识别能力不变（自动判断，或右侧切到“纪要”）
@@ -194,12 +210,21 @@ const AskBar = {
       return { auto: "提问、下指令", ask: "提问", cmd: "下指令：如 3#墩钢筋整改派给乙分包，明日下班前", minutes: "粘贴或口述例会内容，整理为纪要和行动项" }[this.mode];
     },
   },
-  watch: { q() { this.choice = null; } },
+  watch: { q() { this.choice = null; }, mode() { this.choice = null; } },
   async mounted() {
     try { this.items = (await GET("/api/ask/suggest")).items || []; } catch (e) { this.items = []; }
     this.loaded = true;
   },
   methods: {
+    async suggest() {
+      this.show = true; this.hotspots = []; this.patrol = null;
+      if (!canJointReview() || this.q.trim() || this.mode !== "auto") return;
+      try {
+        const d = await GET("/api/agent-reviews", { quiet: true });
+        this.hotspots = d.hot.slice(0, 2);
+        if (d.patrol) this.patrol = d.patrol;
+      } catch (_) { /* 示例仍可用 */ }
+    },
     hint: (i) => INTENT_HINT[i] || "",
     hide() { setTimeout(() => { this.show = false; }, 120); },
     esc() { this.show = false; this.choice = null; },
@@ -215,7 +240,11 @@ const AskBar = {
         if (!this.cmdr) intent = "ask";
         else {
           this.busy = true;
-          try { const r = await POST("/api/ai/intent", { text: t }); if (r.confident) intent = r.intent; else { this.choice = r; return; } }
+          try {
+            const r = await POST("/api/ai/intent", { text: t });
+            if (!this.$el.isConnected || this.q.trim() !== t || this.mode !== "auto") return;
+            if (r.confident) intent = r.intent; else { this.choice = r; return; }
+          }
           catch (e) { toast(e.message, true); return; } finally { this.busy = false; }
         }
       }
@@ -224,7 +253,7 @@ const AskBar = {
     dispatch(intent, t) {
       this.q = ""; this.mode = "auto"; this.$nextTick(this.grow);
       if (intent === "ask") go("agents", { tab: "ask", q: t });
-      else AI_INPUT.req = { kind: intent, text: t, key: ++AI_INPUT.seq };
+      else openAction(intent, t);
     },
   },
 };

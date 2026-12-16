@@ -47,6 +47,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_mitems_src ON meeting_items(meeting_id, src
 
 class ParseIn(BaseModel):
     text: str = Field(max_length=2000)
+    review_id: int | None = None
+    ref: str = Field("", max_length=20)
+    review_version: str = Field("", max_length=64)
 
 
 class IntentIn(BaseModel):
@@ -55,6 +58,9 @@ class IntentIn(BaseModel):
 
 class ExecIn(BaseModel):
     type: str = Field(max_length=20)
+    revision: str | None = None
+    review_id: int | None = None
+    review_version: str | None = None
     finding_id: int | None = None
     assignee_id: int | None = None
     due_date: str | None = Field(None, max_length=10)
@@ -87,6 +93,9 @@ def register(app) -> None:
 
     @app.post("/api/cmd/parse")
     def cmd_parse(body: ParseIn, user=Depends(M.current_user), conn=Depends(M.db)):
+        if body.review_id is not None:
+            from ..services.joint_review import preview
+            return M._guard(preview, conn, user, body.review_id, body.ref, body.review_version)
         return M._guard(svc.parse_command, conn, user, body.text)
 
     @app.post("/api/ai/intent")

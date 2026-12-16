@@ -34,10 +34,11 @@ const TodoBody = {
   template: `<div class="todo-body">
     <candidate-box v-if="it.inline === 'candidate' && open" :f="it.finding" @changed="$emit('changed')"></candidate-box>
     <div v-if="it.inline === 'review' && open" class="pair todo-pair">
-      <div><div class="tiny muted">发现时</div><img v-if="it.detail.before" :src="'/api/media/' + it.detail.before + '/thumb'" alt="发现时" @click="store.viewer = '/api/media/' + it.detail.before + '/file'"></div>
+      <div><div class="tiny muted">发现时</div><img v-if="it.detail.before" :src="'/api/media/' + it.detail.before + '/thumb'" alt="发现时" @click="store.viewer = '/api/media/' + it.detail.before + '/file'"><div class="ph" v-else>无发现时照片</div></div>
       <div><div class="tiny muted">整改后</div><img v-if="it.detail.after" :src="'/api/media/' + it.detail.after + '/thumb'" alt="整改后" @click="store.viewer = '/api/media/' + it.detail.after + '/file'"><div class="ph" v-else>无照片</div></div>
       <div class="grow small" v-if="it.detail.verify_text"><b>{{ it.detail.verify_text }}</b>
         <span class="muted" v-if="it.detail.verify && it.detail.verify.reason && it.detail.verify_text.startsWith('AI 建议')">{{ it.detail.verify.reason }}</span>
+        <button v-if="it.detail.before && it.detail.after" type="button" class="btn work-pair" @click="store.viewer={before:'/api/media/'+it.detail.before+'/file',after:'/api/media/'+it.detail.after+'/file',title:it.title}">放大对照整改前后</button>
         <div v-if="it.detail.photo_check" class="tiny tc-over">注意：{{ it.detail.photo_check }}</div>
         <div v-if="todoClosedText(it.detail)" class="small"><b>{{ todoClosedText(it.detail) }}</b></div>
         <div v-if="it.detail.assignee" class="tiny muted">责任人 {{ it.detail.assignee }}</div>
@@ -79,8 +80,8 @@ const TodoItem = {
         <div class="fc-facts"><div><small>状态</small><b :class="{'tc-over': it.overdue}">{{ it.status }}</b></div><div><small>期限</small><b :class="{'tc-over': it.overdue}">{{ it.due ? fmtDue(it) : '—' }}</b></div><div><small>类别</small><b>{{ it.module_name }}</b></div></div>
         <div class="fc-reason">{{ it.reason }}</div>
         <div class="fk-acts"><button class="btn primary" v-if="primary" :disabled="busy" @click="main">{{ busy ? '处理中' : it.action_label }}<template v-if="expandable"> {{ open ? '▴' : '▾' }}</template></button>
-          <button v-for="(q, i) in it.quick" :key="i" :class="['btn', q.primary && !primary ? 'primary' : '']" :disabled="busy" @click="runQuick(q)">{{ q.label }}</button>
-          <a v-if="it.trace" @click="toggleTrace">{{ traceOpen ? '收起来历' : '来历' }}</a><a v-if="it.action_route && !primary" @click="todoGo(it.action_route)">详情</a><a v-for="x in links" :key="x.route" @click="todoGo(x.route)">{{ x.label }}</a></div>
+          <button v-for="(q, i) in availableQuick" :key="i" :class="['btn', q.primary && !primary ? 'primary' : '']" :disabled="busy" @click="runQuick(q)">{{ q.label }}</button>
+          <a v-if="it.trace" @click="toggleTrace">{{ traceOpen ? '收起来历' : '来历' }}</a><a v-if="it.action_route && (!primary || it.inline === 'rectify' || it.inline === 'review')" @click="todoGo(it.action_route)">详情</a><a v-for="x in links" :key="x.route" @click="todoGo(x.route)">{{ x.label }}</a></div>
         <div class="todo-note" v-if="note" role="status">{{ note }}<button class="btn sm" type="button" v-if="rej && canSafety" :disabled="busy" @click="asSafety">改作随手拍</button></div></div></section>
     <div class="focus-body" v-if="open || traceOpen"><todo-body :it="it" :open="open" :trace-open="traceOpen" :trace="trace" :terr="terr" @changed="$emit('changed')"></todo-body></div></template>
     <template v-else-if="cards">
@@ -90,7 +91,7 @@ const TodoItem = {
       <div class="row mt" style="align-items:flex-start;flex-wrap:nowrap"><todo-thumb v-if="it.thumb" :id="it.thumb"></todo-thumb>
         <div class="grow"><div class="small"><b>{{ it.title }}</b><span class="chip blue ai-tag" v-if="it.ai_tag">{{ it.ai_tag }}</span></div><div class="tiny muted">{{ it.reason }}</div></div></div>
       <div class="row wrap mt todo-acts"><button class="btn primary sm" v-if="primary" :disabled="busy" @click="main">{{ busy ? '处理中' : it.action_label }}<template v-if="expandable"> {{ open ? '▴' : '▾' }}</template></button>
-        <button v-for="(q, i) in it.quick" :key="i" :class="['btn', 'sm', q.primary && !primary ? 'primary' : '']" :disabled="busy" @click="runQuick(q)">{{ q.label }}</button>
+        <button v-for="(q, i) in availableQuick" :key="i" :class="['btn', 'sm', q.primary && !primary ? 'primary' : '']" :disabled="busy" @click="runQuick(q)">{{ q.label }}</button>
         <button class="btn ghost sm" v-if="it.trace" @click="toggleTrace">{{ traceOpen ? '收起来历' : '来历' }}</button>
         <button class="btn ghost sm" v-if="it.action_route && !primary" @click="todoGo(it.action_route)">详情</button>
         <button class="btn ghost sm" v-for="x in links" :key="x.route" @click="todoGo(x.route)">{{ x.label }}</button></div>
@@ -99,12 +100,12 @@ const TodoItem = {
     <template v-else>
     <tr :class="['todo-row', it.overdue ? 'over' : '']">
       <td class="tc-title"><div class="tt"><todo-thumb v-if="it.thumb" :id="it.thumb" sm></todo-thumb>
-        <div class="tt-b"><div class="tt-t">{{ it.title }}<span class="chip blue ai-tag" v-if="it.ai_tag">{{ it.ai_tag }}</span></div><div class="tt-r"><span class="tt-mod">{{ it.module_name }}</span>{{ it.rest && it.rest.length ? '逐条列在下面，鼠标移入框内可上下滑动' : it.reason }}</div>
+        <div class="tt-b"><div class="tt-t">{{ it.title }}<span class="chip blue ai-tag" v-if="it.ai_tag">{{ it.ai_tag }}</span></div><div class="tt-r"><span class="tt-mod">{{ it.module_name }}</span>{{ it.rest && it.rest.length ? '下方可逐条查看' : it.reason }}</div>
           <div class="tt-rest" v-if="it.rest && it.rest.length"><a v-for="(r, i) in it.rest" :key="r.id + '-' + i" @click="todoGo(r.route)" :title="r.title"><i :class="['tt-dot', r.tone]"></i><span>{{ r.title }}</span><em v-if="r.due">{{ r.due.slice(5) }}</em></a></div></div></div></td>
       <td class="tc-when"><b v-if="it.overdue" class="tc-over">{{ it.status }}</b><span v-else :class="['chip', tone]">{{ it.status }}</span><small v-if="it.due">期限 {{ fmtDue(it) }}</small></td>
       <td class="tc-act"><div class="tc-btns">
         <button class="btn primary sm" v-if="primary" :disabled="busy" @click="main">{{ busy ? '处理中' : it.action_label }}<template v-if="expandable"> {{ open ? '▴' : '▾' }}</template></button>
-        <button v-for="(q, i) in it.quick" :key="i" :class="['btn', 'sm', q.primary && !primary ? 'primary' : '']" :disabled="busy" @click="runQuick(q)">{{ q.label }}</button></div>
+        <button v-for="(q, i) in availableQuick" :key="i" :class="['btn', 'sm', q.primary && !primary ? 'primary' : '']" :disabled="busy" @click="runQuick(q)">{{ q.label }}</button></div>
         <div class="todo-note" v-if="note" role="status">{{ note }}<button class="btn sm" type="button" v-if="rej && canSafety" :disabled="busy" @click="asSafety">改作随手拍</button></div>
         <div class="tc-links" v-if="it.trace || (it.action_route && !primary) || links.length"><a v-if="it.trace" @click="toggleTrace">{{ traceOpen ? '收起来历' : '来历' }}</a><a v-if="it.action_route && !primary" @click="todoGo(it.action_route)">详情</a><a v-for="x in links" :key="x.route" @click="todoGo(x.route)">{{ x.label }}</a></div></td></tr>
     <tr class="todo-xr" v-if="open || traceOpen"><td colspan="3"><todo-body :it="it" :open="open" :trace-open="traceOpen" :trace="trace" :terr="terr" @changed="$emit('changed')"></todo-body></td></tr></template>`,
@@ -114,6 +115,8 @@ const TodoItem = {
     tone() { return TODO_TONE[this.it.tone] || ""; },
     links() { return this.it.links || []; },
     canSafety() { return !!window.QUICK; },
+    // 复核人先看到证据，再决定是否闭环。收起时也收起办理按钮。
+    availableQuick() { return this.it.inline === "review" && !this.open ? [] : this.it.quick; },
     expandable() { return ["candidate", "review"].includes(this.it.inline); },
     // 有就地操作的条目：主按钮是“展开处理”或“拍整改照片”；没有就地操作的：主按钮直达处理页面
     primary() { return !!this.it.action_label && (["candidate", "rectify", "review"].includes(this.it.inline) || (!this.it.quick.length && !!this.it.action_route)); },
@@ -131,9 +134,11 @@ const TodoItem = {
       try { this.trace = await GET(`/api/ai/trace?type=${this.it.trace.type}&id=${this.it.trace.id}`); } catch (e) { this.terr = e.message; }
     },
     async runQuick(q) {
+      if (this.busy) return;
+      if (this.it.inline === "review" && (!this.open || (q.api?.body?.status === "resolved" && !confirm("已核对「" + this.it.title + "」的整改证据，确认闭环？")))) return;
       let body = q.api && !Array.isArray(q.api) ? { ...(q.api.body || {}) } : undefined;
       if (q.prompt) {
-        const t = prompt(q.prompt.text); if (t === null) return;
+        const t = await decideAt({title:q.label,subject:this.it.title,label:q.prompt.text,required:q.prompt.required,ok:q.label}); if (t === null) return;
         if (q.prompt.required && !t.trim()) { toast("请填写原因", true); return; }
         body = { ...(body || {}), [q.prompt.field]: t };
       }
@@ -274,20 +279,23 @@ const TodoBoard = {
   props: { d: { type: Object, required: true }, cards: Boolean, skip: String, tabsTo: String },
   emits: ["changed"],
   template: `<section :class="['todo-board', asCards ? 'as-cards' : '', d.items.length ? '' : 'is-empty', skip ? 'with-focus' : '']" id="todo-board">
+    <div v-if="d.incomplete" role="alert" class="banner warn">部分来源未能加载，待办可能不全。<button class="zb-link" @click="$emit('changed')">重新加载</button></div>
     <div class="todo-cap" v-if="skip && !asCards"><b>其余待办</b></div>
-    <div class="todo-bar" v-if="d.items.length"><div class="todo-tabs" role="tablist"><button v-for="m in shownModules" :key="m.key" role="tab" :aria-selected="tab === m.key" :class="{on: tab === m.key, zero: !tabN[m.key]}" @click="tab = m.key">{{ m.name }}<b>{{ tabN[m.key] }}</b></button></div>
-      <div class="todo-tools row wrap" v-if="d.items.length > 3">
-        <button :class="['tfilter', 'tf-over', {on: f === 'overdue'}]" v-if="overN" @click="setFilter('overdue')" title="只看已超期的事项">已超期 <b>{{ overN }}</b></button>
-        <button :class="['tfilter', {on: f === 'today'}]" @click="setFilter('today')">今日到期 {{ todayN }}</button>
-        <button :class="['tfilter', {on: f === 'urgent'}]" @click="setFilter('urgent')">{{ URGENT_NAME }} {{ urgentN }}</button>
-        <span class="chip blue" v-if="f === 'overdue' || f === 'cand'">{{ f === 'overdue' ? '只看超期' : '只看 AI 候选' }} <a @click="setFilter(f)" aria-label="取消筛选">×</a></span>
-        <input class="in tsearch" v-model.trim="q" placeholder="搜索事项" aria-label="搜索待办"></div></div>
-    <empty-state class="todo-empty" v-if="!d.items.length" :title="emptyTitle" :reason="d.empty && !cards ? d.empty.hint : '当前没有需要你办理的事项。'" :actions="d.empty && !cards ? d.empty.actions : []"></empty-state>
-    <empty-state class="todo-empty" compact v-else-if="!rows.length" reason="没有符合条件的事项。" :action="{label: '清除筛选', fn: reset}"></empty-state>
-    <div class="scroll-x" v-else-if="!asCards"><table class="t todo-t"><thead><tr><th>事项与办理原因</th><th>状态与期限</th><th>下一步</th></tr></thead>
+    <div class="todo-bar" v-if="d.items.length"><div class="todo-tabs" v-if="shownModules.length > 2 || tab !== 'all'" role="tablist"><button v-for="m in shownModules" :key="m.key" role="tab" :aria-selected="tab === m.key" :class="{on: tab === m.key, zero: !tabN[m.key]}" @click="tab = m.key; all = !!(q || f)">{{ m.name }}<b>{{ tabN[m.key] }}</b></button></div>
+      <div class="todo-tools row wrap" v-if="d.items.length > 3 || overN || candN || reviewN || q || f || tab !== 'all'">
+        <button :class="['tfilter', 'tf-over', {on: f === 'overdue'}]" v-if="overN || f === 'overdue'" @click="setFilter('overdue')" title="只看已超期的事项">已超期 <b>{{ overN }}</b></button>
+        <button v-if="reviewN || f === 'review'" :class="['tfilter', {on: f === 'review'}]" @click="setFilter('review')">待复核 {{ reviewN }}</button>
+        <button v-if="todayN || f === 'today'" :class="['tfilter', {on: f === 'today'}]" @click="setFilter('today')">今日到期 {{ todayN }}</button>
+        <button v-if="distinctUrgent || f === 'urgent'" :class="['tfilter', {on: f === 'urgent'}]" @click="setFilter('urgent')">{{ URGENT_NAME }} {{ urgentN }}</button>
+        <button v-if="candN || f === 'cand'" :class="['tfilter', {on: f === 'cand'}]" @click="setFilter('cand')">AI 候选 {{ candN }}</button>
+        <input v-if="d.items.length > 4 || q" class="in tsearch" type="search" v-model.trim="q" placeholder="搜索事项" aria-label="搜索待办">
+        <button type="button" class="zb-link todo-reset" v-if="q || f || tab !== 'all'" @click="reset">清除筛选</button></div></div>
+    <empty-state class="todo-empty" v-if="!d.items.length && !d.incomplete" :title="emptyTitle" :reason="d.empty && !cards ? d.empty.hint : '当前没有需要你办理的事项。'" :actions="d.empty && !cards ? d.empty.actions : []"></empty-state>
+    <empty-state class="todo-empty" compact v-else-if="d.items.length && !rows.length" reason="没有符合条件的事项。" :action="{label: '清除筛选', fn: reset}"></empty-state>
+    <div class="scroll-x" v-else-if="d.items.length && !asCards"><table class="t todo-t"><thead><tr><th>事项与办理原因</th><th>状态与期限</th><th>下一步</th></tr></thead>
       <tbody><template v-for="e in shown" :key="e.id"><tr class="todo-grp" v-if="grpHead[e.id]"><td colspan="3"><span :class="grpHead[e.id].cls">{{ grpHead[e.id].label }}</span><i>{{ grpHead[e.id].n }}</i></td></tr><todo-cand-group v-if="e.cgroup" :g="e" @changed="$emit('changed')"></todo-cand-group><todo-group v-else-if="e.items" :g="e" @changed="$emit('changed')"></todo-group><todo-item v-else :it="e" @changed="$emit('changed')"></todo-item></template></tbody></table></div>
     <div v-else class="todo-cards-list"><template v-for="e in shown" :key="e.id"><todo-cand-group v-if="e.cgroup" :g="e" :cards="true" @changed="$emit('changed')"></todo-cand-group><todo-group v-else-if="e.items" :g="e" :cards="true" @changed="$emit('changed')"></todo-group><todo-item v-else :it="e" :cards="true" @changed="$emit('changed')"></todo-item></template></div>
-    <div class="row mt" v-if="entries.length > (asCards ? 8 : LIMIT)"><a class="small" @click="all = !all">{{ all ? '收起' : '显示全部 ' + entries.length + ' 项' }}</a></div>
+    <div class="row mt" v-if="entries.length > limit"><button type="button" class="zb-link todo-expand" :aria-expanded="all" @click="all = !all">{{ all ? '收起' : '查看全部 ' + entries.length + ' 项' }}</button></div>
     <div class="todo-know" v-if="d.know && d.know.n"><span class="todo-know-k">需要知道：</span><b>{{ d.know.n }}</b> 项<span class="todo-know-p" v-for="p in d.know.parts" :key="p.source"> · <a @click="todoGo(p.route)">{{ p.label }} {{ p.n }}</a></span></div></section>`,
   data: () => ({ tab: "all", f: "", q: "", all: false, LIMIT: 12, narrow: false, URGENT_NAME, tpOn: false }),
   mounted() { this.mq = window.matchMedia("(max-width: 760px)"); this.narrow = this.mq.matches; this.onMq = (e) => { this.narrow = e.matches; }; this.mq.addEventListener("change", this.onMq); },
@@ -299,21 +307,28 @@ const TodoBoard = {
     emptyTitle() { const t = this.d.empty ? this.d.empty.title : ""; return t.replace(/^暂无待办[：:]?/, "") || "现在没有待办"; },
     // skip：智能管理台把排第一的那条单独放在“先办这件”主卡里，这里不再重复列出（同一事项只有一个展示位）
     allEntries() { return todoEntries(this.d.items.filter((i) => i.id !== this.skip)); },
-    // 分类页签（RJ 10-11）：工程主管首页把页签放进“待我处理”标题行；不看安全的岗位不显示“安全”
-    shownModules() { const safe = ["safety_sup", "sub_safety", "manager", "leader"].includes(this.d.role) || (store.me && store.me.user && ["safety_sup", "sub_safety", "manager", "leader"].includes(store.me.user.role));
-      return this.d.modules.filter((m) => m.key !== "safety" || safe); },
-    overN() { return this.allEntries.filter((e) => e.overdue).length; },
+    // 按实际待办分类。技术员承担的整改仍要能筛出，空类别不占用手机宽度。
+    shownModules() { return this.d.modules.filter((m) => m.key === "all" || this.tabN[m.key] || this.tab === m.key); },
+    limit() { return this.asCards ? 2 : this.LIMIT; },
+    counts() { return todoCounts(this.d.items.filter(i => i.id !== this.skip)); },
+    overN() { return this.counts.overdue; },
+    candN() { return this.cards ? this.counts.cand : 0; },
+    distinctUrgent() {
+      const items = this.d.items.filter(i => i.id !== this.skip);
+      return this.urgentN && items.some(i => !!i.overdue !== !!todoUrgent(i));
+    },
     tabN() { const n = { all: this.allEntries.length }; for (const m of this.d.modules) if (m.key !== "all") n[m.key] = this.allEntries.filter((e) => e.module === m.key).length; return n; },
+    reviewN() { return this.allEntries.filter((e) => e.inline === "review").length; },
     todayN() { return this.allEntries.filter((e) => (e.cgroup || !e.items ? e.due === this.d.day : e.items.some((x) => x.due === this.d.day))).length; },
     urgentN() { return this.allEntries.filter((e) => (e.items ? e.items.some(todoUrgent) : todoUrgent(e))).length; },
     rows() {
       const q = this.q.toLowerCase();
-      const fit = (i) => (this.f === "today" ? i.due === this.d.day : this.f === "overdue" ? i.overdue : this.f === "cand" ? (i.source === "candidate" || i.source === "candidate_more") : todoUrgent(i));
+      const fit = (i) => (this.f === "review" ? i.inline === "review" : this.f === "today" ? i.due === this.d.day : this.f === "overdue" ? i.overdue : this.f === "cand" ? (i.source === "candidate" || i.source === "candidate_more") : todoUrgent(i));
       return this.d.items.filter((i) => i.id !== this.skip).filter((i) => (this.tab === "all" || i.module === this.tab) && (!this.f || fit(i))
-        && (!q || (i.title + " " + i.reason).toLowerCase().includes(q)));
+        && (!q || [i.title, i.reason, i.status, i.module_name, i.due, ...(i.rest || []).map(x => x.title)].join(" ").toLowerCase().includes(q)));
     },
     entries() { return todoEntries(this.rows); },
-    shown() { return this.all ? this.entries : this.entries.slice(0, this.asCards ? 8 : this.LIMIT); },
+    shown() { return this.all ? this.entries : this.entries.slice(0, this.limit); },
     // 分组标题只是按已有字段归类显示（超期 / 今日到期 / 其余），不改排序：后端已按期限优先、超期置顶排好
     grpHead() {
       const kind = (e) => (e.overdue ? "late" : e.due === this.d.day ? "today" : "rest");
@@ -326,8 +341,8 @@ const TodoBoard = {
   },
   methods: {
     todoGo,
-    setFilter(f, on) { this.f = on ? f : this.f === f ? "" : f; this.tab = "all"; if (on) this.all = true; },
-    reset() { this.tab = "all"; this.f = ""; this.q = ""; },
+    setFilter(f, on) { if (on) this.reset(); this.f = on ? f : this.f === f ? "" : f; this.all = !!this.f; },
+    reset() { this.tab = "all"; this.f = ""; this.q = ""; this.all = false; },
   },
 };
 
@@ -459,7 +474,7 @@ const SiteShots = {
 };
 
 const todoLoad = {
-  async load() { try { this.d = await GET("/api/todo"); this.err = ""; } catch (e) { if (!this.d) this.err = e.message; } },
+  async load() { try { this.d = await GET("/api/todo"); this.err = ""; } catch (e) { this.err = e; } },
 };
 
 // 电脑端岗位首页：页头（PageHead）→ AI 今日结论 → 概览条 → 待办表 | AI 今日要点 → 边界说明；home 取 EXT.feed 的首页键（work / eng / sdash）
@@ -495,7 +510,7 @@ const TodoMobile = {
   components: { TodoBoard, TodoStrip },
   props: { strip: Boolean, title: { type: String, default: "我的待办" } },
   emits: ["loaded"],
-  template: `<div class="todo-mobile" v-if="d"><div class="row between"><h2 class="todo-h">{{ title }}<span class="chip orange" v-if="cnt.n">{{ cnt.n }} 项</span></h2><span class="tiny tc-over" v-if="cnt.overdue">已超期 {{ cnt.overdue }} 项</span></div>
+  template: `<load-state v-if="err || !d" compact :loading="!d" :error="err" @retry="load"></load-state><div class="todo-mobile" v-else><div class="row between"><h2 class="todo-h">{{ title }}</h2></div>
     <todo-strip v-if="strip" :d="d" @filter="f => $refs.board.setFilter(f)"></todo-strip>
     <todo-board ref="board" :d="d" :cards="true" @changed="changed"></todo-board></div>`,
   data: () => ({ d: null, err: "" }),

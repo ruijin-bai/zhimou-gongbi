@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import time
 from datetime import date, timedelta
 from pathlib import Path
@@ -66,6 +67,7 @@ def period_facts(conn, pid: int, kind: str, ref: str | None) -> dict:
         raise ValueError("该周期没有已提交的日志，无法起草")
     out = {
         "project": f["project"], "period_start": start, "period_end": end, "p6": f.get("p6"), "photos": f["photos"],
+        "p6_import_id": f.get("p6_import_id"),
         "logs": {"count": f["logs"]["count"], "ids": f["logs"]["ids"]},
         "progress": [{"code": p["code"], "name": p["name"], "qty": [{"qty": q["qty"], "unit": q["unit"]} for q in p["qty"]],
                       "end_pct": p["end_pct"], "plan_pct": p["plan_pct"], "gap": p["gap"], "critical": p.get("critical", False)} for p in f["progress"]],
@@ -193,6 +195,11 @@ def generate(conn, user: dict, kind: str, ref: str | None) -> dict:
     facts = build_facts(conn, user, kind, ref)
     if kind == "work_contact" and user["role"] not in sub_letters.ISSUER[facts["area"]]:
         raise PermissionError(f"{facts['area_name']}类工作联系单由{'安全主管' if facts['area'] == 'safety' else '工程主管'}签发")
+    if kind in _QUICK_CONFIRM:
+        draft = one(conn, """SELECT * FROM gongbi_docs WHERE project_id=? AND kind=? AND ref=?
+                    ORDER BY version DESC LIMIT 1""", (user["project_id"], kind, _ref_of(kind, facts)))
+        if draft and draft["status"] == "draft" and loads(draft["facts_json"]) == loads(dumps(facts)):
+            return view(conn, draft, user["role"])
     ftext = reg.facts_text(kind, facts)
     source, run_id, note = "ai", None, ""
     try:
@@ -208,8 +215,8 @@ def generate(conn, user: dict, kind: str, ref: str | None) -> dict:
     if back:
         note = "；".join(x for x in (note, fallback_note(kind, back)) if x)
     ref_key = _ref_of(kind, facts)
-    prev = one(conn, "SELECT id, version FROM gongbi_docs WHERE project_id=? AND kind=? AND ref=? ORDER BY version DESC LIMIT 1", (user["project_id"], kind, ref_key))
     with tx(conn):
+        prev = one(conn, "SELECT id, version FROM gongbi_docs WHERE project_id=? AND kind=? AND ref=? ORDER BY version DESC LIMIT 1", (user["project_id"], kind, ref_key))
         did = insert(conn, "gongbi_docs", {
             "project_id": user["project_id"], "kind": kind, "ref": ref_key, "title": _title(kind, facts), "lang": t["lang"],
             "period_start": facts.get("period_start") or facts.get("event", {}).get("date_from") or facts.get("date") or facts.get("since"), "period_end": facts.get("period_end") or facts.get("event", {}).get("date_to") or facts.get("due_date"),
@@ -260,6 +267,15 @@ def tables(kind: str, f: dict) -> dict:
     return out
 
 
+class DraftChanged(ValueError):
+    """打开文书后，已有其他岗位保存或确认。"""
+
+
+def _edit_revision(r: dict) -> str:
+    # 同一份草稿内的改稿校验，不占用正式版本号，不改数据库结构。
+    return hashlib.sha256(f"{r['id']}|{r['status']}|{r['narrative_json']}".encode()).hexdigest()
+
+
 def view(conn, r: dict, role: str = "") -> dict:
     t = reg.TYPES[r["kind"]]
     facts, nar, chk = loads(r["facts_json"]), loads(r["narrative_json"], {}), loads(r["check_json"], {}) or {}
@@ -270,6 +286,7 @@ def view(conn, r: dict, role: str = "") -> dict:
             "type_name": t["name"], "type_zh": t.get("zh") or t["name"], "outward": bool(t.get("outward")), "template": tpl, "narrative": nar,
             "tables": {s["key"]: tb[s["table"]] for s in tpl["sections"] if s.get("table") and s["table"] in tb},
             "check": chk.get("issues", []), "fallback": chk.get("fallback", []), "note": _note(r["kind"], chk), "can_confirm": role in t["confirm"],
+            "edit_revision": _edit_revision(r),
             "can_edit": r["status"] == "draft" and role in t["roles"] | t["confirm"],
             "notice": facts.get("notice"), "event_key": facts.get("key"), "company": facts.get("company"), "area": facts.get("area"),
             "letter": _letter_brief(conn, r["id"]) if r["kind"] in reg.SUB_KINDS else None, "project_title": facts.get("project", ""), "logs": len((facts.get("logs") or {}).get("ids", []))}
@@ -290,9 +307,9 @@ def listing(conn, user: dict, kind: str | None = None, ref: str | None = None) -
         q, a = q + " AND kind=?", a + [kind]
     if ref:
         q, a = q + " AND ref=?", a + [ref]
-    rows = all_(conn, q + " ORDER BY id DESC LIMIT 200", a)
     if user["role"] == "leader":
-        rows = [r for r in rows if r["status"] == "confirmed"]
+        q += " AND status='confirmed'"
+    rows = all_(conn, q + " ORDER BY id DESC LIMIT 200", a)
     return [{**{k: r[k] for k in ("id", "kind", "ref", "title", "lang", "period_start", "period_end", "status", "version", "source", "created_at", "confirmed_at")},
              "type_name": reg.TYPES[r["kind"]]["name"], "warnings": len((loads(r["check_json"], {}) or {}).get("issues", [])),
              "fallback": len((loads(r["check_json"], {}) or {}).get("fallback", []))} for r in rows if r["kind"] in reg.TYPES]
@@ -302,9 +319,12 @@ def listing(conn, user: dict, kind: str | None = None, ref: str | None = None) -
 _QUICK_CONFIRM = {"docdebt_notice", "precontrol_notice"}
 
 
-def edit(conn, user: dict, did: int, narrative: dict, confirm: bool = False, verified: list[dict] | None = None) -> dict:
+def edit(conn, user: dict, did: int, narrative: dict, confirm: bool = False, verified: list[dict] | None = None,
+         expected_revision: str | None = None) -> dict:
     r = _row(conn, user, did)
     t = _type(r["kind"])
+    if expected_revision is not None and expected_revision != _edit_revision(r):
+        raise DraftChanged("其他人已更新这份文书，请对照最新稿后再操作")
     if r["status"] == "confirmed":
         raise ValueError("已确认的文书已冻结，不能修改；如需修改请重新起草新版本")
     if user["role"] not in t["roles"] | t["confirm"]:
@@ -318,7 +338,7 @@ def edit(conn, user: dict, did: int, narrative: dict, confirm: bool = False, ver
     nar = reg.normalize(r["kind"], {**old, **(narrative or {})}) if narrative else old
     issues = reg.check(r["kind"], nar, reg.facts_text(r["kind"], facts))
     chk = {**(loads(r["check_json"], {}) or {}), "issues": issues}
-    if confirm and r["kind"] not in _QUICK_CONFIRM:   # 与周报发布同一要求：核对项须逐条核实，不能只靠前端禁用按钮
+    if confirm and (r["kind"] not in _QUICK_CONFIRM or nar != old):   # 与周报发布同一要求：核对项须逐条核实，不能只靠前端禁用按钮
         ok = {(str(v.get("field")), str(v.get("number")), str(v.get("issue"))) for v in (verified or []) if isinstance(v, dict)}
         left = [i for i in issues if (str(i.get("field")), str(i.get("number")), str(i.get("issue"))) not in ok]
         if left:
@@ -327,8 +347,25 @@ def edit(conn, user: dict, did: int, narrative: dict, confirm: bool = False, ver
     if confirm:
         fields |= {"status": "confirmed", "confirmed_by": user["id"], "confirmed_at": now_iso()}
     with tx(conn):
-        conn.execute(f"UPDATE gongbi_docs SET {', '.join(k + '=?' for k in fields)} WHERE id=?", [*fields.values(), did])
+        if confirm and r["kind"] in ("weekly_en", "monthly_en") and "p6_import_id" in facts:
+            current = period_facts(conn, user["project_id"], r["kind"], r["ref"])
+            if loads(dumps(current)) != facts:
+                raise ValueError("英文报表依据已变化，请重新起草并核对")
+        cur = conn.execute(f"UPDATE gongbi_docs SET {', '.join(k + '=?' for k in fields)} WHERE id=? AND status='draft' AND narrative_json=?",
+                           [*fields.values(), did, r["narrative_json"]])
+        if not cur.rowcount:
+            raise DraftChanged("其他人已更新这份文书，请对照最新稿后再操作")
         if confirm and r["kind"] in reg.SUB_KINDS:      # 确认即下发：只进分包账号的待办和消息，不对外发送；找不到接收人则整体回滚
+            # 下发和事实复验在同一事务内，防止补齐、退回或撤销后仍派发旧通知。
+            ref = r["ref"]
+            if r["kind"] == "work_contact" and facts["src_type"] == "alert":
+                ref = f"alert:{facts['src_id']}|{facts['company']}"
+            try:
+                current = build_facts(conn, user, r["kind"], ref)
+            except (LookupError, ValueError) as exc:
+                raise ValueError(f"下发依据已变化，请重新核对：{exc}") from None
+            if loads(dumps(current)) != facts:
+                raise ValueError("下发依据已变化，请重新起草并核对")
             sub_letters.issue(conn, user, r, facts)
         audit(conn, user["id"], "gongbi.confirm" if confirm else "gongbi.edit", f"gongbi:{did}", r["kind"])
     return get(conn, user, did)
@@ -404,9 +441,19 @@ def to_docx(conn, user: dict, did: int) -> tuple[Path, str]:
         doc.add_paragraph("For and on behalf of the Contractor")
         doc.add_paragraph("[Name and position of the authorised representative]")
     doc.add_heading("Source of data" if en else "附：数据来源说明", level=1)
-    doc.add_paragraph("Figures are compiled by the system from confirmed site daily logs and the P6 programme; references [L] are daily log numbers, [W] programme warnings, "
-                      "[S] safety hazards. The text was drafted with AI assistance and checked against the system facts before review by the project team." if en else
-                      "数字由系统从已确认的施工日志及 P6 计划统计；L 为施工日志编号，W 为进度预警编号，S 为安全隐患编号。文字由交融大模型起草、经数字核对后由项目部审核。")
+    if v["source"] == "rule":
+        mock = "离线模拟" in v["note"]
+        origin = ("Offline simulation, rule-based draft" if mock else "Rule-based draft") if en else ("离线模拟，规则起草" if mock else "规则起草")
+    else:
+        origin = ("AI-assisted draft" if en else "AI 辅助起草")
+        if v["fallback"]:
+            origin += " with rule-based sections" if en else "，部分段落采用规则文本"
+    if en:
+        doc.add_paragraph(f"{origin}. " + ("Draft awaiting confirmation." if draft else "Confirmed in the system.")
+                          + " References [L], [W] and [S] identify daily logs, schedule warnings and safety hazards respectively.")
+    else:
+        doc.add_paragraph(f"{origin}。" + ("草稿，尚未确认。" if draft else "已在系统内确认。")
+                          + "文中 L 为日志编号，W 为进度预警编号，S 为安全隐患编号。")
     if v["kind"] in reg.SUB_KINDS:
         doc.add_paragraph("本文书由系统依据已确认的隐患、质量问题或进度预警记录起草，经签发人确认后下发；不含罚款、扣款及处罚结论。")
     if v["kind"] in ("notice_of_claim", "delay_brief"):
@@ -461,7 +508,7 @@ def _company_refs(conn, user: dict) -> list[dict]:
     pid = user["project_id"]
     since = (date.today() - timedelta(days=sub_letters.REPEAT_DAYS)).isoformat()
     rows = all_(conn, """SELECT u.company, f.agent, COUNT(*) n, SUM(f.status IN ('open','rectifying','rejected')) o FROM findings f JOIN users u ON u.id=f.assignee_id
-                         WHERE f.project_id=? AND f.agent IN ('safety','quality') AND f.kind<>'qc_reminder' AND f.confirmed_at IS NOT NULL AND u.company<>''
+                         WHERE f.project_id=? AND f.agent IN ('safety','quality') AND f.kind<>'qc_reminder' AND f.confirmed_at IS NOT NULL AND f.status<>'dismissed' AND u.company<>''
                          AND substr(f.created_at,1,10)>=? GROUP BY u.company, f.agent ORDER BY n DESC""", (pid, since))
     return [{"key": f"{r['company']}|{r['agent']}", "label": f"{r['company']} · {sub_letters.AREA_NAME[r['agent']]}类问题", "notice": f"近 {sub_letters.REPEAT_DAYS} 天 {r['n']} 项，未闭环 {r['o'] or 0} 项",
              "tone": "red" if (r["o"] or 0) >= 2 else "orange"} for r in rows]

@@ -67,3 +67,55 @@ def test_sub_roles_see_their_folders_only(env):
     assert t1.get("/api/drive/folders/06").status_code == 404
     assert ss.post("/api/drive/folders/03/files", files=[("files", ("a.pdf", b"x", "application/pdf"))]).status_code == 404
     assert len(login("pm").get("/api/drive/folders").json()["folders"]) == 10
+
+def test_leader_cannot_change_project_files(env):
+    from test_roles import _add
+    _add(env, "boss", "leader", "领导")
+    leader = login("boss")
+    assert leader.post("/api/drive/folders/01/files", files={"files": ("a.txt", b"sample")}).status_code == 403
+    item = login("pm").post("/api/drive/folders/01/files", files={"files": ("b.txt", b"sample")}).json()["saved"][0]
+    row = leader.get("/api/drive/folders/01").json()["items"][0]
+    assert not row["can_delete"]
+    assert leader.delete(f"/api/drive/files/{item['id']}").status_code == 403
+
+
+def test_archived_log_month_search_and_paging(env):
+    from test_roles import _add
+    from datetime import date, timedelta
+    _add(env, "eng", "eng_sup", "工程主管")
+    conn = dbmod.connect()
+    try:
+        for i in range(302):
+            dbmod.insert(conn, "logs", {
+                "project_id": env["project_id"], "author_id": env["users"]["tech1"],
+                "log_date": (date(2025, 1, 1) + timedelta(days=i)).isoformat(),
+                "status": "approved" if i != 1 else "draft", "started_at": dbmod.now_iso(),
+                "content_json": dbmod.dumps({"summary": "A段压实" if not i else "现场施工"})})
+    finally:
+        conn.close()
+    eng = login("eng")
+    row = next(x for x in eng.get("/api/drive/folders/07").json()["items"] if x["key"] == "logs:2025-01")
+    assert row["route"]["params"] == {"month": "2025-01"}
+    assert len(eng.get("/api/logs?month=2025-01&archived=true").json()) == 30
+    assert len(eng.get("/api/logs?offset=300").json()) == 2
+    assert len(eng.get("/api/logs?q=张工&month=2025-01").json()) == 31
+    assert eng.get("/api/logs?q=a段").json()[0]["log_date"] == "2025-01-01"
+    assert login("tech2").get("/api/logs?q=张工&month=2025-01").json() == []
+    assert login("pm").get("/api/logs?archived=true").status_code == 403
+
+def test_search_published_report_by_visible_title_week_and_status(env):
+    from test_roles import _add
+    _add(env, "boss", "leader", "领导")
+    conn = dbmod.connect()
+    for state in ("published", "draft"):
+        dbmod.insert(conn, "reports", {"project_id":env["project_id"], "kind":"week", "period_start":"2026-10-05",
+                                      "period_end":"2026-10-11", "status":state, "facts_json":"{}", "narrative_json":"{}",
+                                      "created_at":dbmod.now_iso()})
+    conn.close()
+    def matches(who, q):
+        return login(who).get("/api/drive/search", params={"q":q}).json()["items"]
+    items = matches("boss", "施工周报 第41周 已发布")
+    assert len(items) == 1 and items[0]["route"]["name"] == "report"
+    assert len(matches("pm", "施工周报 2026-10-05")) == 2
+    assert not matches("boss", "施工周报 草稿")
+    assert not matches("tech1", "施工周报")

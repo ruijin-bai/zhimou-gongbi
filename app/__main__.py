@@ -43,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
     p_sim.add_argument("--agents", action="store_true", help="生成后在仿真数据上运行各 Agent")
     p_sim.add_argument("--password", default="sim12345")
 
-    sub.add_parser("check", help="检查交融大模型连通性（文本 + 多模态各一次，使用合成图片）")
+    sub.add_parser("check", help="检查当前大模型连通性（文本 + 多模态各一次，使用合成图片）")
 
     p_bt = sub.add_parser("backtest", help="用多期 P6 .xer 更新文件离线回测进度预警（不写库、不调用 AI）")
     p_bt.add_argument("files", nargs="+")

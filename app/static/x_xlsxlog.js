@@ -39,17 +39,19 @@ const XlsxImportPage = {
           <span :class="['rt-count', {ok: left === 0}]">已决定 {{ p.rows.length - left }}/{{ p.rows.length }} 行</span></div>
         <div class="tiny muted">每行都要决定。系统给的 P6 作业只是按桩号和名称猜的候选，请核对；没有当日数量的行不能计入工程量。</div>
         <div class="row mt" v-if="p.rows.length"><button class="btn sm" @click="suggestAll">按建议先填一遍（仍可逐行改）</button></div>
-        <div class="xl-row" v-for="r in p.rows" :key="r.i" :class="{done: !!dec[r.i].action}">
+        <div class="xl-row" v-for="r in p.rows" :key="r.i" :data-excel="r.excel_row" tabindex="-1" :class="{done: ok(r)}">
           <div class="row wrap" style="gap:6px"><b>{{ r.area ? r.area + ' · ' : '' }}{{ r.content }}</b>
-            <span class="chip orange" v-if="!dec[r.i].action">候选·待确认</span><span class="tiny muted grow">Excel 第 {{ r.excel_row }} 行</span></div>
+            <span class="chip orange" v-if="!ok(r)">{{dec[r.i].action==='p6'?'待核对作业和数量':'候选·待确认'}}</span><span class="tiny muted grow">Excel 第 {{ r.excel_row }} 行</span></div>
           <div class="small muted" v-if="r.location">{{ r.location }}</div>
           <div class="small">当日 <b>{{ xlFmt(r.daily, r.unit) }}</b> · 累计 {{ xlFmt(r.cum, r.unit) }}<template v-if="r.pct_text"> · 占比 {{ r.pct_text }}</template></div>
           <div class="rt-seg mt" role="group"><button type="button" v-for="o in XL_ACTS" :key="o[0]" :class="{on: dec[r.i].action === o[0]}" :disabled="o[0] === 'p6' && r.daily === null" @click="dec[r.i].action = o[0]">{{ o[1] }}</button></div>
           <div class="row wrap mt" style="gap:6px" v-if="dec[r.i].action === 'p6'">
-            <select class="in grow" v-model="dec[r.i].activity_code" style="min-width:0">
+            <label class="work-search work-map"><ic n="search"></ic><input type="search" v-model="dec[r.i].q" placeholder="查作业编码、名称或桩号" :aria-label="'筛选第'+r.excel_row+'行的作业'"><small>{{activities(r).length}} 项</small></label>
+            <select class="in grow" v-model="dec[r.i].activity_code" :aria-label="'第'+r.excel_row+'行挂接作业'" style="min-width:0">
               <option value="" disabled>选择 P6 作业</option>
-              <optgroup label="系统候选（请核对）" v-if="r.candidates.length"><option v-for="c in r.candidates" :key="'c' + c.code" :value="c.code">{{ c.code }} {{ c.name }}</option></optgroup>
-              <optgroup label="全部作业"><option v-for="a in d.activities" :key="a.code" :value="a.code">{{ a.code }} {{ a.name }}</option></optgroup></select>
+              <optgroup label="系统候选（请核对）" v-if="r.candidates.length && !dec[r.i].q"><option v-for="c in r.candidates" :key="'c' + c.code" :value="c.code">{{ c.code }} {{ c.name }}</option></optgroup>
+              <option v-if="dec[r.i].q && dec[r.i].activity_code && !activities(r).some(a=>a.code===dec[r.i].activity_code)" :value="dec[r.i].activity_code">已选 {{selectedLabel(r)}}</option>
+              <optgroup :label="dec[r.i].q?'查找结果':'全部作业'"><option v-for="a in activities(r)" :key="a.code" :value="a.code">{{ a.code }} {{ a.name }}</option></optgroup></select>
             <input class="in" type="number" min="0" step="any" inputmode="decimal" style="width:100px" v-model="dec[r.i].qty"><span class="small">{{ r.unit }}</span></div>
           <div class="tiny rt-warn" v-if="dec[r.i].action === 'p6' && !dec[r.i].activity_code">请选择 P6 作业</div></div>
         <empty-state compact v-if="!p.rows.length" reason="没有识别出进度表的行，只能导入文字部分。"></empty-state></section>
@@ -57,12 +59,15 @@ const XlsxImportPage = {
       <section class="zb-card mb" v-if="p.tomorrow.length"><label class="xl-sec"><input type="checkbox" v-model="keep.tomorrow"><b>明日计划（{{ p.tomorrow.length }} 条）</b><span class="chip orange">候选</span></label>
         <ol class="xl-lines"><li v-for="(x, i) in p.tomorrow" :key="i"><span class="tiny muted" v-if="x.group">{{ x.group }} · </span>{{ x.text }}</li></ol></section>
 
-      <section class="zb-card xl-go"><button class="btn primary big block" :disabled="!ready || saving" @click="confirmIt">{{ saving ? '生成中' : left ? '还有 ' + left + ' 行没决定' : '生成 ' + day + ' 的日志草稿' }}</button>
+      <section class="zb-card xl-go">
+        <button v-if="left" class="btn primary big block" @click="firstMissing">定位第 {{ firstRow }} 行 · 尚有 {{left}} 行待核对</button>
+        <button v-else class="btn primary big block" :disabled="!ready || saving" @click="confirmIt">{{ saving ? '生成中' : left ? '还有 ' + left + ' 行没决定' : '生成 ' + day + ' 的日志草稿' }}</button>
         <div class="tiny muted mt">生成后在日志页核对、提交；导入本身不提交，也不改进度计划。</div></section>
     </template></div>`,
   data: () => ({ d: null, busy: false, saving: false, day: "", dec: {}, keep: { overview: true, tomorrow: true, staff: true, machinery: true }, XL_ACTS }),
   computed: {
     p() { return this.d.parsed; },
+    firstRow(){return this.p.rows.find(r=>!this.ok(r))?.excel_row;},
     left() { return this.p.rows.filter((r) => !this.ok(r)).length; },
     logLocked() { return !!(this.d.day_log && this.day === this.p.date && ["submitted", "approved"].includes(this.d.day_log.status)); },
     ready() { return !!this.day && this.left === 0 && !this.logLocked && !this.d.confirmed_at; },
@@ -73,9 +78,19 @@ const XlsxImportPage = {
   },
   methods: {
     go, today, xlFmt,
+    firstMissing(){
+      const el=this.$el.querySelector('[data-excel="'+this.firstRow+'"]');
+      if(el){el.scrollIntoView({block:"center"});el.focus({preventScroll:true});}
+    },
+    selectedLabel(r){const code=this.dec[r.i].activity_code;return code+" "+(this.d.activities.find(a=>a.code===code)?.name||"");},
+    activities(r){
+      const q=(this.dec[r.i].q||"").toLowerCase().trim().split(/\s+/);
+      if(!q[0])return this.d.activities;
+      return this.d.activities.filter(a=>q.every(w=>(a.code+" "+a.name).toLowerCase().includes(w)));
+    },
     apply(d) {
       this.d = d; this.day = d.parsed.date || "";
-      this.dec = Object.fromEntries(d.parsed.rows.map((r) => [r.i, { action: "", activity_code: "", qty: r.daily === null ? "" : r.daily }]));
+      this.dec = Object.fromEntries(d.parsed.rows.map((r) => [r.i, { action: "", activity_code: "", q:"", qty: r.daily === null ? "" : r.daily }]));
     },
     ok(r) { const x = this.dec[r.i]; return !!x && (x.action === "text" || x.action === "skip" || (x.action === "p6" && !!x.activity_code && String(x.qty).trim() !== "" && +x.qty >= 0)); },
     async pick(ev) {
@@ -95,7 +110,7 @@ const XlsxImportPage = {
     async confirmIt() {
       this.saving = true;
       try {
-        const decisions = this.p.rows.map((r) => ({ i: r.i, ...this.dec[r.i], qty: this.dec[r.i].qty === "" ? null : +this.dec[r.i].qty }));
+        const decisions = this.p.rows.map((r) => ({ i: r.i, action:this.dec[r.i].action, activity_code:this.dec[r.i].activity_code, qty: this.dec[r.i].qty === "" ? null : +this.dec[r.i].qty }));
         const res = await POST(`/api/logs/xlsx/${this.d.import_id}/confirm`, { log_date: this.day, decisions, keep: this.keep });
         toast(`已生成日志草稿：工程量 ${res.progress} 条，施工内容 ${res.works} 条，请核对后提交`);
         go("log", { id: res.log_id });

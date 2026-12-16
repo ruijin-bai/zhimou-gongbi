@@ -14,13 +14,14 @@
     emits: ["done", "cancel"],
     template: `<div class="cmd-card">
       <div class="row between wrap"><b><ic n="target"></ic>{{ card.title }}</b><span :class="['chip', res ? 'green' : 'blue']">{{ res ? '已执行' : '动作卡 · 待确认' }}</span></div>
-      <ul class="cmd-evid"><li v-for="(e, i) in card.evidence" :key="i">{{ e }}</li></ul>
+      <div v-if="card.review_id" class="small muted mt">来自协同研判，已按编号核对台账。请确认{{ card.type === 'assign' ? '责任人和期限' : '催办对象和内容' }}。</div>
+      <ul class="cmd-evid" v-else><li v-for="(e, i) in card.evidence" :key="i">{{ e }}</li></ul>
       <div v-if="card.type === 'unsupported'" class="banner info">{{ card.deny_reason }}</div>
       <template v-else>
         <div class="cmd-f"><label>对象</label><div class="grow">
           <div v-if="sel" class="cmd-pick on"><span class="chip">#{{ sel.id }}</span><span class="grow">{{ sel.title }}</span>
             <span class="tiny muted">{{ sel.status_name }} · 责任人 {{ sel.assignee || '未派' }} · 期限 {{ sel.due_date || '未设' }}</span>
-            <a v-if="!res" class="small" @click="sel = null">换一个</a></div>
+            <a v-if="!res && !card.review_id" class="small" @click="sel = null">换一个</a></div>
           <template v-else>
             <div class="cmd-pick" v-for="c in card.finding_candidates.concat(found)" :key="c.id" @click="sel = c">
               <span class="chip">#{{ c.id }}</span><span class="grow">{{ c.title }}</span>
@@ -70,12 +71,15 @@
         catch (e) { toast(e.message, true); }
       },
       async run() {
+        if (this.busy || this.res || !this.ready) return;
         this.busy = true;
         try {
-          this.res = await POST("/api/cmd/execute", { type: this.card.type, finding_id: this.sel.id, assignee_id: this.card.type === "assign" ? this.assigneeId : null,
+          this.res = await POST("/api/cmd/execute", { type: this.card.type, finding_id: this.sel.id, revision: this.sel.revision,
+            review_id: this.card.review_id, review_version: this.card.review_version, assignee_id: this.card.type === "assign" ? this.assigneeId : null,
             due_date: this.card.type === "assign" ? (this.due || null) : null, note: this.card.type === "nudge" ? this.note : "", source: this.source || "" });
           if (this.res.finding && this.sel) this.sel = { ...this.sel, assignee: this.res.finding.assignee, due_date: this.res.finding.due_date };
           toast(this.res.message); bus.tick++;
+          window.dispatchEvent(new CustomEvent("zb-command-done", { detail: { finding: this.sel.id } }));
         } catch (e) { toast(e.message, true); } finally { this.busy = false; }
       },
     },
@@ -96,7 +100,8 @@
       <div class="cmd-f"><label>期限</label><div class="grow"><input class="in" type="date" v-model="due" :disabled="!!saved" style="max-width:180px"></div></div>
       <div class="cmd-f" v-if="card.finding_candidates.length"><label>关联整改单</label><div class="grow">
         <select class="in" v-model="findingId" :disabled="!!saved"><option :value="null">不关联</option>
-          <option v-for="c in card.finding_candidates" :key="c.id" :value="c.id">#{{ c.id }} {{ c.title.slice(0, 36) }}（{{ c.status_name }}）</option></select></div></div>
+          <option v-for="c in card.finding_candidates" :key="c.id" :value="c.id">#{{ c.id }} {{ c.title.slice(0, 36) }}（{{ c.status_name }}）</option></select>
+        <div v-if="findingId" class="tiny muted">跟踪原单复核结果，闭环和重开同步。不会改派原单。另有独立工作请选“不关联”。</div></div></div>
       <div class="cmd-q" v-if="!saved && card.questions.length"><div v-for="(h, i) in card.questions" :key="i"><ic n="help"></ic>{{ h }}</div></div>
       <div class="row mt" v-if="!saved"><button class="btn primary sm" :disabled="busy || !text.trim()" @click="confirm">{{ busy ? '记录中' : '确认记入' }}</button>
         <help-tip text="确认后通知责任人；关联整改单不改变其状态"></help-tip></div>
@@ -182,9 +187,9 @@
       async parse(r) {
         this.busy = true;
         try {
-          const x = await POST("/api/cmd/parse", { text: r.text });
+          const x = await POST("/api/cmd/parse", { text: r.text, ...(r.review || {}) });
           if (AI_INPUT.req === r) { this.card = x.card; this.source = x.text; }
-        } catch (e) { toast(e.message, true); if (AI_INPUT.req === r) this.close(); } finally { this.busy = false; }
+        } catch (e) { if (AI_INPUT.req === r) { toast(e.message, true); this.close(); } } finally { if (!AI_INPUT.req || AI_INPUT.req === r) this.busy = false; }
       },
     },
   };
@@ -195,9 +200,9 @@
     template: `<div class="rd-fx">
       <page-head page="meetings" v-if="!embed"></page-head>
       <load-state class="mb" compact v-if="err || !rv" :loading="!rv && !err" :error="err" @retry="load()"></load-state>
-      <section class="zb-card rd-mt" v-if="rv">
+      <section class="zb-card rd-mt" v-if="rv && !err">
         <div class="zb-ch"><ic n="users"></ic><h2>上次例会闭环核对</h2><span class="zb-src" v-if="rv.meeting">{{ rv.is_last ? '上次例会' : '历史例会' }}：{{ rv.meeting.title }} · {{ rv.meeting.date }}</span><span class="grow"></span>
-          <select class="in rd-mt-sel" v-if="rv.meetings.length > 1" :value="rv.meeting && rv.meeting.id" @change="load($event.target.value)" aria-label="选择例会">
+          <select class="in rd-mt-sel" :disabled="saving" v-if="rv.meetings.length > 1" :value="rv.meeting && rv.meeting.id" @change="load($event.target.value)" aria-label="选择例会">
             <option v-for="m in rv.meetings" :key="m.id" :value="m.id">{{ m.date }} {{ m.title }}（{{ m.items }}项）</option></select></div>
         <div class="zb-empty" v-if="!rv.meeting">还没有已保存的例会纪要。</div>
         <template v-else>
@@ -207,36 +212,48 @@
             <div :class="['zb-kpi', rv.stats.overdue ? 'red' : '']"><span class="zb-kpi-ic"><ic n="clock"></ic></span><div class="zb-kpi-b"><span class="zb-kpi-l">超期</span><span class="zb-kpi-v">{{ rv.stats.overdue }}</span><span class="zb-kpi-s">已过期限未完成</span></div></div>
             <div :class="['zb-kpi', openN ? 'orange' : '']"><span class="zb-kpi-ic"><ic n="hourglass"></ic></span><div class="zb-kpi-b"><span class="zb-kpi-l">未完成</span><span class="zb-kpi-v">{{ openN }}</span><span class="zb-kpi-s">含超期</span></div></div></div>
           <div class="muted small mt" v-if="rv.message">{{ rv.message }}</div>
+          <div class="mt-act" role="alert" v-if="actionError">{{actionError}}</div>
+          <div class="mt-act undo" role="status" v-else-if="recent && recentMeeting===rv.meeting.id && rv.done_items.some(i=>i.id===recent.id)">
+            <div><b>已完成</b> {{recent.text}}</div><button class="btn sm" :disabled="saving" @click="done(recent,false)">撤销本次完成</button></div>
           <template v-if="rv.open_items.length"><h3 class="rd-mt-h">未完成清单 <span class="zb-n">{{ rv.open_items.length }}</span></h3>
             <zb-paged :items="rv.open_items" :size="6" :m-size="4" unit="项" cls="cmd-rows"><template #default="{ item: i }"><div class="cmd-row">
               <div class="grow"><div>{{ i.text }}</div>
                 <div class="tiny muted">责任人 {{ i.owner || '未指定' }}<span v-if="i.owner_company"> · {{ i.owner_company }}</span> · 期限 {{ i.due_date || '未设' }}
                   <a v-if="i.finding" @click="go('finding', {id: i.finding.id})"> · 整改单#{{ i.finding.id }}（{{ i.finding.status_name }}）</a></div></div>
               <span class="chip red" v-if="i.status === 'overdue'">超期 {{ i.days_over }} 天</span><span class="chip" v-else>进行中</span>
-              <button class="btn sm" @click="done(i, true)">标记完成</button></div></template></zb-paged></template>
+              <button v-if="i.tracking" class="btn sm" @click="go('finding', {id:i.finding.id})">跟进原单</button>
+              <button v-else class="btn sm" :disabled="saving" @click="done(i, true)">{{ i.needs_check ? '核实后办结' : '标记完成' }}</button></div></template></zb-paged></template>
           <div class="zb-empty" v-else-if="rv.stats.total">行动项已全部闭环。</div>
           <details class="mt" v-if="rv.done_items.length"><summary class="small">已闭环 {{ rv.done_items.length }} 项</summary>
             <zb-paged :items="rv.done_items" :size="6" :m-size="4" unit="项" cls="cmd-rows" :fit="false"><template #default="{ item: i }"><div class="cmd-row"><div class="grow"><div>{{ i.text }}</div>
               <div class="tiny muted">责任人 {{ i.owner || '未指定' }} · 完成于 {{ fmtDT(i.done_at) }}</div></div>
-              <span class="chip green">已完成</span><button class="btn ghost sm" @click="done(i, false)">撤销</button></div></template></zb-paged></details>
+              <span class="chip green">已完成</span><button v-if="i.tracking" class="btn ghost sm" @click="go('finding',{id:i.finding.id})">查看闭环依据</button><button v-else class="btn ghost sm" :disabled="saving" @click="done(i, false)">撤销</button></div></template></zb-paged></details>
         </template>
       </section>
       <div class="tiny muted mt"><help-tip caption="怎样记录本次例会" text="记录本次例会：在页面顶部输入框粘贴或口述纪要，AI 识别为纪要后整理成行动项，逐条确认记入（这里只做上次例会的闭环核对）。"></help-tip></div>
     </div>`,
-    data: () => ({ rv: null, err: null }),
+    data:()=>({rv:null,err:null,recent:null,recentMeeting:null,saving:false,actionError:""}),
     watch: { "bus.tick"() { this.load(this.rv && this.rv.meeting ? this.rv.meeting.id : undefined); } },
     computed: { bus: () => bus, openN() { return this.rv && this.rv.stats ? Math.max(0, this.rv.stats.total - this.rv.stats.done) : 0; } },
-    mounted() { this.load(); },
+    mounted() { this.load(Number(store.route.params.id) || undefined); },
     methods: {
       go, fmtDT,
       async load(id) {
-        this.err = null;
-        try { this.rv = await GET("/api/meetings/review" + (id ? "?meeting_id=" + id : "")); }
-        catch (e) { if (this.rv) toast(e.message, true); else this.err = e; }
+        const seq = this.seq = (this.seq || 0) + 1;
+        this.actionError="";this.err = null;
+        try { const data = await GET("/api/meetings/review" + (id ? "?meeting_id=" + id : "")); if (seq === this.seq) this.rv = data; }
+        catch (e) { if (seq === this.seq) this.err = e; }
       },
       async done(i, v) {
-        try { await POST(`/api/meetings/items/${i.id}/done`, { done: v }); toast(v ? "已标记完成" : "已撤销完成"); await this.load(this.rv.meeting.id); }
-        catch (e) { toast(e.message, true); }
+        if (v && i.needs_check && !window.confirm("原单已忽略或不可用。已线下核实此项工作完成？")) return;
+        if(this.saving)return;
+        this.actionError="";this.saving=true;const mid=this.rv.meeting.id;
+        try{
+          await POST(`/api/meetings/items/${i.id}/done`,{done:v});
+          this.recent=v?i:null;this.recentMeeting=mid;toast(v?"已标记完成":"已撤销完成");
+          await this.load(mid);
+        }catch(e){this.actionError=i.text+" · "+e.message;toast(e.message,true)}
+        finally{this.saving=false}
       },
     },
   };

@@ -262,6 +262,12 @@ def _iso_ago(minutes):
 NOW = "var NOW = Date.parse('2026-10-07T10:00:00+08:00'); this.serverNow = () => new Date(NOW);"
 
 
+def test_ticket_wait_boundary_uses_one_clock_sample():
+    out = tk(f"""out.label = D.computed.waitText.call({{t: {{id: 1, created_at: {_iso_ago(15 * 24 * 60)} }}, now: 0}});""",
+             NOW + " let tick = 0; Date.now = () => NOW + tick++;")
+    assert out["label"] == "15 天"
+
+
 def test_ticket_stuck_after_ten_minutes():
     out = tk(f"""
       const st = (s, m) => D.computed.stuck.call({{ t: {{ id: 1, ai_status: s, created_at: {_iso_ago('m')} }}, now: 0 }});

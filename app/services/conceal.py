@@ -803,6 +803,13 @@ def record_result(conn, user: dict, row: dict, result: str, note: str = "", day:
 
 # ----------------------------------------------------------------------------- 其他模块只读口径
 
+def part_matches(act: dict, record: dict) -> bool:
+    """两边都有可识别的墩台等编号时排除明确冲突，保留自定义部位名称。"""
+    expected = part_svc.part_from_text(part_svc.activity_part(act))
+    recorded = part_svc.part_from_text(record.get("part"))
+    return not (expected and recorded and expected != recorded)
+
+
 def covered(conn, project_id: int, activity_code: str | None = None, part: str | None = None, template_key: str | None = None) -> bool:
     """是否已有 ready/submitted/passed 的隐蔽验收记录（供放行清单等引用）。按作业或同部位匹配；可限定模板。"""
     sql = f"SELECT activity_code, part FROM conceal_records WHERE project_id=? AND status IN ({','.join('?' for _ in OK_STATUS)})"
@@ -810,7 +817,10 @@ def covered(conn, project_id: int, activity_code: str | None = None, part: str |
     if template_key:
         sql += " AND template_key=?"
         args.append(template_key)
+    act = _act(conn, project_id, activity_code) if activity_code else None
     for r in all_(conn, sql, args):
+        if act and not part_matches(act, r):
+            continue
         if (activity_code and r["activity_code"] == activity_code) or (part and not r["activity_code"] and _np(r["part"]) == _np(part)):
             return True   # 关联了作业的记录只算那个作业；同部位匹配只用于没关联作业的记录（部位常只到“涵洞”一级，不能一份记录盖住同部位全部作业）
     return False
@@ -862,7 +872,8 @@ def options(conn, user: dict) -> dict:
         by_part[part_svc.activity_part(a) or part_svc.UNASSIGNED].append(
             {"code": a["code"], "name": a["name"], "status": a["status"], "started": _started(a), "templates": [t["key"] for t in ms]})
     parts = [{"name": n, "activities": by_part[n]} for n in sorted(by_part, key=part_svc.sort_key)]
-    return {"parts": parts, "templates": [{"key": t["key"], "name": t["name"], "group": t["group"]} for t in tpls], "has_plan": bool(acts),
+    imp = p6.current_import(conn, pid)
+    return {"import_id": imp["id"] if imp else None, "parts": parts, "templates": [{"key": t["key"], "name": t["name"], "group": t["group"]} for t in tpls], "has_plan": bool(acts),
             "note": "" if acts else "尚未导入 P6 计划（或没有在您范围内的作业），可直接填写部位名称新建。"}
 
 
@@ -870,24 +881,28 @@ def gaps(conn, user: dict) -> dict:
     """已开始/已完成的作业，按作业名与 WBS 匹配验收模板；找不到 ready/submitted/passed 的对应记录就列为“疑似缺验收资料”。"""
     pid = user["project_id"]
     acts = p6.current_activities(conn, pid)
-    note = "“疑似”：依据 = P6 作业状态 + 系统内没找到对应的已齐/已报验/已通过记录；是否确需验收，以设计、规范和监理要求为准。"
+    note = "“疑似”：依据 = P6 作业状态或已提交的进度 + 系统内对应验收资料缺失、未齐或被退回；是否确需验收，以设计、规范和监理要求为准。"
     empty = {"gaps": [], "parts": [], "groups": [], "summary": {"total": 0, "done": 0, "pending": 0, "missing": 0}, "has_plan": False,
              "note": "尚未导入 P6 计划，无法扫描缺验收资料。", "generated_at": now_iso()}
     if not acts:
         return empty
     if user["role"] == "tech":
         acts = [a for a in acts if p6.in_scope(a, user.get("wbs_scope") or "")]
+    from .logs import progress_state
+    progress = progress_state(conn, pid, p6.current_import(conn, pid))
     tpls = templates(conn, pid)
     recs = all_(conn, "SELECT id, activity_code, part, template_key, status, created_by FROM conceal_records WHERE project_id=?", (pid,))
     out, by_part, by_group = [], defaultdict(lambda: {"done": 0, "pending": 0, "missing": 0}), defaultdict(lambda: {"done": 0, "pending": 0, "missing": 0})
     for a in acts:
-        if a.get("is_milestone") or not _started(a) or _PROCURE.search(f"{a['name']} {a.get('wbs_path') or ''}"):
+        pct = (progress.get(a["code"]) or {}).get("pct")
+        if a.get("is_milestone") or (not _started(a) and not (pct and pct > 0)) or _PROCURE.search(f"{a['name']} {a.get('wbs_path') or ''}"):
             continue   # 采购/供货类作业名称里带“模板”“桩”也不是要隐蔽验收的施工作业
         part = part_svc.activity_part(a) or part_svc.UNASSIGNED
         for t in match_templates(tpls, f"{a['name']} {a['wbs_path']}"):
-            mine = [r for r in recs if r["template_key"] == t["key"] and (r["activity_code"] == a["code"]
-                    or (not r["activity_code"] and part != part_svc.UNASSIGNED and _np(r["part"]) == _np(part)))]   # 关联作业的记录只算该作业
-            if any(r["status"] in OK_STATUS for r in mine):
+            mine = [r for r in recs if r["template_key"] == t["key"] and r["activity_code"] == a["code"] and part_matches(a, r)]
+            if not mine and part != part_svc.UNASSIGNED:
+                mine = [r for r in recs if not r["activity_code"] and r["template_key"] == t["key"] and _np(r["part"]) == _np(part)]   # 关联作业的记录只算该作业
+            if mine and all(r["status"] in OK_STATUS for r in mine):
                 state = "done"
             elif mine:
                 state = "pending"
@@ -898,13 +913,16 @@ def gaps(conn, user: dict) -> dict:
             if state == "done":
                 continue
             draft = next((r for r in mine if r["status"] == "draft" and (user["role"] != "tech" or in_scope(conn, user, r["created_by"]))), None)
+            returned = next((r for r in mine if r["status"] == "rejected" and in_scope(conn, user, r["created_by"])), None)
             began = a.get("act_start") or a.get("early_start")
+            basis = (f"P6 作业“{a['status'] or '已开始'}”" + (f"（实际开始 {a['act_start']}）" if a.get("act_start") else "")
+                     if _started(a) else f"日志累计完成 {pct:g}%")
             out.append({"activity_code": a["code"], "activity_name": a["name"], "part": part, "wbs_path": a["wbs_path"], "template_key": t["key"], "template_name": t["name"],
                         "p6_status": a["status"], "act_start": a.get("act_start"), "act_finish": a.get("act_finish"), "state": state,
                         "state_name": "有记录但未齐（草稿/监理退回）" if state == "pending" else "未找到验收记录",
-                        "basis": f"P6 作业“{a['status'] or '已开始'}”" + (f"（实际开始 {a['act_start']}）" if a.get("act_start") else "") + "，" +
+                        "basis": basis + "，" +
                                  ("有对应记录但还没确认齐全或被监理退回" if state == "pending" else "系统内没有找到对应的验收记录"),
-                        "record_ids": [r["id"] for r in mine if user["role"] != "tech" or in_scope(conn, user, r["created_by"])], "draft_id": draft["id"] if draft else None,
+                        "record_ids": [r["id"] for r in mine if user["role"] != "tech" or in_scope(conn, user, r["created_by"])], "draft_id": draft["id"] if draft else None, "returned_id": returned["id"] if returned else None,
                         "_k": (0 if a.get("act_finish") else 1, a.get("act_start") or began or "9999")})
     out.sort(key=lambda g: g.pop("_k"))
     for g in out:

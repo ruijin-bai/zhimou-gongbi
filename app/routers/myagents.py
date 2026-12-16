@@ -32,6 +32,20 @@ CREATE TABLE IF NOT EXISTS ask_history (
   deleted_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_ask_history_user ON ask_history(user_id, project_id, deleted_at, id);
+CREATE TABLE IF NOT EXISTS ask_context (
+  history_id INTEGER PRIMARY KEY REFERENCES ask_history(id) ON DELETE CASCADE,
+  query TEXT NOT NULL,
+  base TEXT NOT NULL DEFAULT '',
+  action_target TEXT
+);
+CREATE TABLE IF NOT EXISTS ask_node_context (
+  history_id INTEGER PRIMARY KEY REFERENCES ask_context(history_id) ON DELETE CASCADE,
+  import_id INTEGER NOT NULL,
+  milestone_code TEXT NOT NULL,
+  focus_code TEXT NOT NULL,
+  slip_days INTEGER NOT NULL,
+  params_json TEXT NOT NULL
+);
 """
 
 
@@ -56,7 +70,7 @@ def _check_base(user: dict, base: str) -> str:
     base = (base or "").strip()
     if not base:
         return ""
-    if base not in qa.SCOPES or not qa.can_ask(user, base) or (user["role"] in R.PM_SCOPE and base not in R.PM_ASK_AGENTS):
+    if not qa.can_ask(user, base) or (user["role"] in R.PM_SCOPE and base not in R.PM_ASK_AGENTS):
         raise ValueError("这个专业智能体不在你的岗位可提问范围内")
     return base
 
@@ -66,7 +80,9 @@ def register(app) -> None:
     from pydantic import BaseModel, Field
 
     from .. import main as M
-    from ..db import all_, insert, now_iso
+    from ..db import all_, insert, now_iso, tx
+    from hashlib import sha256
+    import json
 
     class AgentIn(BaseModel):
         name: str = Field(min_length=1, max_length=20)
@@ -74,9 +90,12 @@ def register(app) -> None:
         base: str = Field("", max_length=40)
         instructions: str = Field("", max_length=500)
         icon: str = Field("sparkles", max_length=20)
+        revision: str | None = None
 
     def out(r: dict) -> dict:
-        return {k: r[k] for k in ("id", "name", "descr", "base", "instructions", "icon")}
+        data = {k: r[k] for k in ("id", "name", "descr", "base", "instructions", "icon")}
+        data["revision"] = sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()[:20]
+        return data
 
     @app.get("/api/my-agents")
     def my_agents(user=Depends(M.viewer), conn=Depends(M.db)):
@@ -85,6 +104,8 @@ def register(app) -> None:
         return {"items": [out(r) for r in rows], "max": MAX_PER_USER, "icons": list(ICONS)}
 
     def clean(user, body: AgentIn) -> dict:
+        if not body.name.strip():
+            raise HTTPException(400, "请填写智能体名称")
         try:
             base = _check_base(user, body.base)
         except ValueError as e:
@@ -94,31 +115,46 @@ def register(app) -> None:
 
     @app.post("/api/my-agents")
     def my_agent_add(body: AgentIn, user=Depends(M.viewer), conn=Depends(M.db)):
-        n = conn.execute("SELECT COUNT(*) FROM custom_agents WHERE user_id=? AND project_id=? AND deleted_at IS NULL",
-                         (user["id"], user["project_id"])).fetchone()
-        if list(n.values())[0] >= MAX_PER_USER:
-            raise HTTPException(400, f"最多添加 {MAX_PER_USER} 个自定义智能体")
-        cid = insert(conn, "custom_agents", {"project_id": user["project_id"], "user_id": user["id"], **clean(user, body), "created_at": now_iso()})
-        return out(get_mine(conn, user, cid))
+        with tx(conn):
+            n = conn.execute("SELECT COUNT(*) n FROM custom_agents WHERE user_id=? AND project_id=? AND deleted_at IS NULL",
+                             (user["id"], user["project_id"])).fetchone()["n"]
+            if n >= MAX_PER_USER:
+                raise HTTPException(400, f"最多添加 {MAX_PER_USER} 个自定义智能体")
+            cid = insert(conn, "custom_agents", {"project_id": user["project_id"], "user_id": user["id"], **clean(user, body), "created_at": now_iso()})
+            return out(get_mine(conn, user, cid))
 
     @app.put("/api/my-agents/{cid}")
     def my_agent_put(cid: int, body: AgentIn, user=Depends(M.viewer), conn=Depends(M.db)):
-        if not get_mine(conn, user, cid):
-            raise HTTPException(404, "自定义智能体不存在")
-        v = clean(user, body)
-        conn.execute("UPDATE custom_agents SET name=?, descr=?, base=?, instructions=?, icon=? WHERE id=?",
-                     (v["name"], v["descr"], v["base"], v["instructions"], v["icon"], cid))
-        return out(get_mine(conn, user, cid))
+        with tx(conn):
+            current = get_mine(conn, user, cid)
+            if not current:
+                raise HTTPException(404, "自定义智能体不存在")
+            if body.revision is not None and body.revision != out(current)["revision"]:
+                raise HTTPException(409, "另一页面已修改该智能体，请刷新后重新核对")
+            v = clean(user, body)
+            conn.execute("UPDATE custom_agents SET name=?, descr=?, base=?, instructions=?, icon=? WHERE id=?",
+                         (v["name"], v["descr"], v["base"], v["instructions"], v["icon"], cid))
+            return out(get_mine(conn, user, cid))
 
     @app.get("/api/my-asks")
-    def my_asks(limit: int = 50, user=Depends(M.current_user), conn=Depends(M.db)):
-        rows = all_(conn, "SELECT id, mode, agent, agent_name, question, answer, created_at FROM ask_history WHERE user_id=? AND project_id=? AND deleted_at IS NULL ORDER BY id DESC LIMIT ?",
-                    (user["id"], user["project_id"], max(1, min(200, limit))))
+    def my_asks(limit: int = 50, history_id: int | None = None, user=Depends(M.current_user), conn=Depends(M.db)):
+        from ..services.contract_kb import check_saved_answers
+        rows = all_(conn, """SELECT h.id, h.mode, h.agent, h.agent_name, h.question, h.answer, h.created_at, c.action_target,
+                    EXISTS(SELECT 1 FROM joint_reviews j WHERE j.history_id=h.id) AS joint
+                    FROM ask_history h LEFT JOIN ask_context c ON c.history_id=h.id WHERE h.user_id=? AND h.project_id=?
+                    AND h.deleted_at IS NULL AND (? IS NULL OR h.id=?) ORDER BY h.id DESC LIMIT ?""",
+                    (user["id"], user["project_id"], history_id, history_id, max(1, min(200, limit))))
+        check_saved_answers(conn, user, rows)
         return {"items": rows}
 
     @app.delete("/api/my-asks/{hid}")
     def my_ask_del(hid: int, user=Depends(M.current_user), conn=Depends(M.db)):
-        conn.execute("UPDATE ask_history SET deleted_at=? WHERE id=? AND user_id=? AND project_id=?", (now_iso(), hid, user["id"], user["project_id"]))
+        with tx(conn):
+            if conn.execute("UPDATE ask_history SET deleted_at=? WHERE id=? AND user_id=? AND project_id=?",
+                            (now_iso(), hid, user["id"], user["project_id"])).rowcount:
+                conn.execute("DELETE FROM ask_context WHERE history_id=?", (hid,))
+                conn.execute("DELETE FROM joint_followups WHERE history_id=? OR review_id=?", (hid, hid))
+                conn.execute("DELETE FROM joint_reviews WHERE history_id=?", (hid,))
         return {"ok": True}
 
     @app.delete("/api/my-agents/{cid}")

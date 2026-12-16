@@ -433,6 +433,8 @@ def test_log_rows_wording_tilde_and_minutes():
     assert "（未生成）" not in lst and "还没整理" in lst                     # U-34
     assert "'~'" not in lst and '"～"' in lst                              # S-4 波浪号统一
     assert "+ '分'" not in lst and "分钟" in lst                            # S-4 时长
+    assert run_js("return ['draft','submitted','returned'].map(status=>logSummaryText({status,summary:' '}));") == [
+        "还没整理", "未填摘要，查看记录", "已退回，查看意见"]
     assert "engHidden" in lst                                            # U-21 分包日志“全部”不列空草稿
 
 
@@ -500,3 +502,36 @@ def test_nudge_chain_follows_d9():
     assert "项目经理待决策" not in js
     assert "进度类催办不发给分包安全员" in js and "中低风险隐患最多升级到安全主管" in js
     assert "v-if=\"'logs' in form.sources\"" in js
+
+
+def test_same_period_report_recovery_keeps_text_and_reuses_newer():
+    result = run_js(r'''
+      const v = { ...ReportView.methods, ...ReportView.data(),
+        r:{id:3,kind:"week",period_start:"2026-10-05",period_end:"2026-10-11"},
+        nar:{summary:"本地改稿"},retryDraft:true };
+      await v.regenerate();
+      return [v.newer.id, v.nar.summary, v.savingReport];
+    ''', {"/api/reports": [
+        {"id": 6, "kind": "week", "period_start": "2026-10-12", "period_end": "2026-10-18"},
+        {"id": 5, "kind": "week", "period_start": "2026-10-05", "period_end": "2026-10-11", "superseded": True},
+        {"id": 4, "kind": "week", "period_start": "2026-10-05", "period_end": "2026-10-11", "status": "draft"},
+    ]})
+    assert result == [4, "本地改稿", False]
+
+
+def test_recovery_no_gain_and_missing_evidence_are_distinct():
+    result = run_js(r'''
+      const title=Forecast.computed.recGain, text=Forecast.methods.gainText;
+      const count=days=>title.call({rec:{verified:{targets:days.map(gain_days=>({gain_days}))}}});
+      return [count([0,0]),count([1,0]),count([null,0]),text(null),text(0),text(-2)];
+    ''')
+    assert result == ["组合复算 · 没有节点提前", "组合复算 · 1 / 2 个节点提前",
+                      "组合复算 · 1 / 2 个节点有结果", "待核", "无改善", "延后 2 天"]
+
+
+def test_alert_excerpt_preserves_identifiers_and_small_quantities():
+    result = run_js(r'''
+      const log={items:["进度：2.87164473684m3，累计92.8%","进度：0.00001t"],general:["原文 2.87164473684"]};
+      return [AlertDetail.methods.logText(log),log.items[0]];
+    ''')
+    assert result == ["进度：≈2.8716m3，累计92.8%；进度：0.00001t；原文 2.87164473684", "进度：2.87164473684m3，累计92.8%"]

@@ -13,6 +13,7 @@ from ..config import settings
 from ..db import all_, dumps, event, insert, loads, now_iso, one, tx
 from . import p6
 from .progress import planned_pct
+from .p6ext import norm_unit
 from . import act_names as _an
 
 LEVEL_NAMES = {"red": "红色", "orange": "橙色", "yellow": "黄色"}
@@ -29,7 +30,7 @@ def period_for(kind: str, ref: str | None) -> tuple[str, str]:
     return start.isoformat(), (nxt - timedelta(days=1)).isoformat()
 
 
-def build_facts(conn, project_id: int, start: str, end: str) -> dict:
+def build_facts(conn, project_id: int, start: str, end: str, *, field_index: dict | None = None) -> dict:
     project = one(conn, "SELECT * FROM projects WHERE id=?", (project_id,))
     # 施工内容/人机料/问题取已确认的每日日志；工程量与累计%只取正式进度记录（周确认），避免重复计量
     logs = all_(conn, """SELECT l.*, u.name author FROM logs l JOIN users u ON u.id=l.author_id WHERE l.project_id=? AND l.mode='ai'
@@ -49,11 +50,29 @@ def build_facts(conn, project_id: int, start: str, end: str) -> dict:
     last_pct: dict[str, float] = {}
     labor_sum, mach_sum, labor_days, mach_days = defaultdict(float), defaultdict(float), defaultdict(set), defaultdict(set)
     materials: dict[tuple, float] = defaultdict(float)
+    # 索引和统计读同一批记录。只保存版本及精确编码关联，不把人员、随手记、照片路径放进起草提示词。
+    by_author_code = defaultdict(list)
+    if field_index is not None:
+        field_index.update(days=[], entries=[])
+        decisions = {(r["ref_id"], r["field_key"]): {"ai": loads(r["ai_value"]), "final": loads(r["final_value"]), "decision": r["decision"]}
+                     for r in all_(conn, """SELECT r.ref_id, r.field_key, r.ai_value, r.final_value, r.decision
+                                            FROM review_fields r JOIN logs l ON l.id=r.ref_id AND l.project_id=r.project_id
+                                            WHERE r.project_id=? AND r.ref_type='log' AND r.kind='week_progress'
+                                            AND l.period='week' AND l.log_date<=? AND l.period_end>=?""", (project_id, end, start))}
     for lg in logs:
         c = loads(lg["content_json"], {})
+        if field_index is not None:
+            field_index["days"].append({"id": lg["id"], "date": lg["log_date"], "version": lg["version"]})
+            for code in {row.get("activity_code") for row in c.get("progress", []) if row.get("activity_code")}:
+                by_author_code[lg["author_id"], code].append((lg["log_date"], lg["id"]))
+        excel_qty = any("X" in (p.get("sources") or []) and p.get("activity_code") for p in c.get("progress", []))
         for w in c.get("works", []):
-            works.append({"log_id": lg["id"], "date": lg["log_date"], "code": w.get("activity_code"),
-                          "text": f"{w.get('part', '')}{w.get('process', '')}：{w.get('desc', '')}".strip("：")})
+            work = {"log_id": lg["id"], "date": lg["log_date"], "code": w.get("activity_code"),
+                    "text": f"{w.get('part', '')}{w.get('process', '')}：{w.get('desc', '')}".strip("：")}
+            # 原表概况与日报自报数可能已被周确认更正。留存原文，起草只带工序，不让旧数成为报表数字依据。
+            if excel_qty and w.get("sources") == ["X"]:
+                work["process_only"] = f"{w.get('part') or ''} {w.get('process') or ''}".strip() if w.get("process") else ""
+            works.append(work)
         for x in c.get("labor", []):
             if x.get("count") is not None:
                 labor_sum[x["trade"]] += x["count"]
@@ -70,13 +89,25 @@ def build_facts(conn, project_id: int, start: str, end: str) -> dict:
 
     # 自报 = 日志待审核；核定 = 港湾已审核；失效（退回）行不计。合计 = 自报 + 核定，口径不变
     qty_by: dict[str, dict[str, dict[str, float]]] = {"self": defaultdict(lambda: defaultdict(float)), "approved": defaultdict(lambda: defaultdict(float))}
+    unit_labels = {}
     prog_logs: dict[str, dict[str, list[int]]] = {"self": defaultdict(list), "approved": defaultdict(list)}
-    for r in all_(conn, """SELECT lp.*, l.status lstatus FROM log_progress lp JOIN logs l ON l.id=lp.log_id WHERE lp.project_id=? AND l.status IN ('submitted','approved')
+    for r in all_(conn, """SELECT lp.*, l.status lstatus, l.author_id, l.version, l.period, l.log_date start_day, l.period_end
+                          FROM log_progress lp JOIN logs l ON l.id=lp.log_id AND l.project_id=lp.project_id WHERE lp.project_id=? AND l.status IN ('submitted','approved')
                           AND lp.voided_at IS NULL AND lp.log_date BETWEEN ? AND ? ORDER BY lp.log_date, lp.id""", (project_id, start, end)):
         tk = "approved" if r["lstatus"] == "approved" else "self"
+        if field_index is not None:
+            # 周确认可能人工更正、补录，不拆摊到天。日报只能作为同人、同期、同作业的对照。
+            related = [lid for day, lid in by_author_code[r["author_id"], r["activity_code"]]
+                       if r["start_day"] <= day <= (r["period_end"] or r["start_day"])]
+            field_index["entries"].append({"log_id": r["log_id"], "version": r["version"], "origin": tk,
+                                           "code": r["activity_code"], "qty": r["qty"], "unit": r["unit"],
+                                           "pct": r["pct"], "period": r["period"], "date": r["log_date"],
+                                           "choice": decisions.get((r["log_id"], r["activity_code"])),
+                                           "days": related if r["period"] == "week" else [r["log_id"]]})
         if r["qty"] is not None:
-            qty[r["activity_code"]][r["unit"] or ""] += r["qty"]
-            qty_by[tk][r["activity_code"]][r["unit"] or ""] += r["qty"]
+            unit = unit_labels.setdefault((r["activity_code"], norm_unit(r["unit"])), r["unit"] or "")
+            qty[r["activity_code"]][unit] += r["qty"]
+            qty_by[tk][r["activity_code"]][unit] += r["qty"]
         if r["log_id"] not in prog_logs[tk][r["activity_code"]]:
             prog_logs[tk][r["activity_code"]].append(r["log_id"])
         if r["pct"] is not None:
@@ -86,7 +117,8 @@ def build_facts(conn, project_id: int, start: str, end: str) -> dict:
     progress = []
     for code in sorted(set(qty) | set(last_pct)):
         a = acts.get(code, {})
-        plan = round(planned_pct(a, min(end_day, date.today()), dd), 1) if a and dd else None
+        planned = planned_pct(a, min(end_day, date.today()), dd) if a and dd else None
+        plan = round(planned, 1) if planned is not None else None
         endp = last_pct.get(code)
         progress.append({"code": code, "name": a.get("name", "（不在当前计划）"),
                          "qty": [{"qty": round(v, 2), "unit": u, "self": round(qty_by["self"][code].get(u, 0.0), 2),
@@ -101,15 +133,32 @@ def build_facts(conn, project_id: int, start: str, end: str) -> dict:
            for a in acts.values() if not a.get("act_finish") and a.get("early_start") and a.get("early_finish")
            and date.fromisoformat(a["early_start"]) <= nxt_end and date.fromisoformat(a["early_finish"]) >= nxt_start]
     nxt.sort(key=lambda n: (not n["critical"], n["start"]))
-    photos = one(conn, """SELECT COUNT(*) n FROM media m JOIN logs l ON l.id=m.log_id WHERE l.project_id=? AND l.mode='ai'
-                          AND l.status IN ('submitted','approved') AND l.log_date BETWEEN ? AND ?""", (project_id, start, end))["n"]
+    # 冻结当时的照片引用，不向报表暴露文件路径、定位或上传者资料。
+    photo_refs = all_(conn, """SELECT m.id, m.log_id, l.log_date, m.taken_at, m.uploaded_at
+                                FROM media m JOIN logs l ON l.id=m.log_id AND l.project_id=m.project_id
+                                WHERE l.project_id=? AND l.mode='ai' AND l.status IN ('submitted','approved')
+                                AND l.log_date BETWEEN ? AND ? ORDER BY l.log_date, l.id, m.id""", (project_id, start, end))
     from . import output as output_svc, schedule
     fc = schedule.latest_forecast(conn, project_id)
     milestones = [{**m, "prob_pct": round(m["on_time_prob"] * 100) if m["on_time_prob"] is not None else None} for m in schedule.with_prob_text(dict(fc or {})).get("milestones", [])][:12]
     out = output_svc.compute(conn, project_id, start, end)
-    rec = one(conn, "SELECT SUM(actual) a, SUM(planned) p, SUM(baseline) b FROM output_records WHERE project_id=? AND period_start BETWEEN ? AND ?", (project_id, start, end))
-    out_facts = {**out, "record_actual": rec["a"], "planned": rec["p"], "baseline": rec["b"]} if (out["by_activity"] or rec["a"] is not None) else {"total": None}
-    fs = all_(conn, """SELECT * FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NOT NULL AND substr(created_at,1,10) BETWEEN ? AND ?""", (project_id, start, end))
+    records = [r for day, r in output_svc.period_records(conn, project_id).items() if start <= day <= end]
+    currencies = {r["currency"] for r in records}
+    if out["by_activity"]:
+        currencies.add(out["currency"])
+    if len(currencies) > 1 or out["currency_conflict"]:
+        out_facts = {"total": None, "note": "币种不一致，未汇总产值"}
+    elif records or out["by_activity"]:
+        def record_sum(key):
+            values = [r[key] for r in records if r[key] is not None]
+            return round(sum(values), 2) if values else None
+        out_facts = {**out, "currency": next(iter(currencies)), "record_actual": record_sum("actual"),
+                     "planned": record_sum("planned"), "baseline": record_sum("baseline")}
+        if not out["by_activity"]:
+            out_facts.update(total=None, self_total=None, approved_total=None)
+    else:
+        out_facts = {"total": None}
+    fs = all_(conn, """SELECT * FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NOT NULL AND status<>'dismissed' AND substr(created_at,1,10) BETWEEN ? AND ?""", (project_id, start, end))
     cats: dict[str, int] = defaultdict(int)
     for f in fs:
         cats[(loads(f["body_json"], {}) or {}).get("category") or "日志上报"] += 1
@@ -117,15 +166,16 @@ def build_facts(conn, project_id: int, start: str, end: str) -> dict:
                               AND status IN ('open','rectifying','rejected') ORDER BY id""", (project_id,))
     safety = {"found": len(fs), "high": sum(1 for f in fs if f["level"] == "high"), "resolved": sum(1 for f in fs if f["status"] == "resolved"),
               "open": sum(1 for f in fs if f["status"] in ("open", "rectifying", "rejected")), "by_category": dict(cats), "open_high": open_high}
-    q = one(conn, """SELECT SUM(kind<>'qc_reminder') i, SUM(kind='qc_reminder') r FROM findings WHERE project_id=? AND agent='quality'
+    q = one(conn, """SELECT SUM(kind<>'qc_reminder') i, SUM(kind='qc_reminder') r FROM findings WHERE project_id=? AND agent='quality' AND status<>'dismissed' AND confirmed_at IS NOT NULL
                      AND substr(created_at,1,10) BETWEEN ? AND ?""", (project_id, start, end))
     return {
         "milestones": milestones, "output": out_facts, "safety": safety, "quality": {"issues": q["i"] or 0, "reminders": q["r"] or 0},
         "project": project["name"], "period_start": start, "period_end": end,
+        "p6_import_id": imp["id"] if imp else None,
         "p6": {"file": imp["file_name"], "data_date": imp["data_date"]} if imp else None,
         "logs": {"count": len(logs), "expected": techs * max(days, 0), "on_time": on_time, "authors": len({l["author_id"] for l in logs}),
                  "ids": [l["id"] for l in logs], "weeks": len(weeks), "weeks_expected": techs * n_weeks},
-        "photos": photos, "works": works, "issues": issues, "progress": progress,
+        "photos": len(photo_refs), "photo_refs": photo_refs, "works": works, "issues": issues, "progress": progress,
         "labor": [{"name": k, "avg": round(v / len(labor_days[k]), 1)} for k, v in sorted(labor_sum.items(), key=lambda x: -x[1])],
         "machinery": [{"name": k, "avg": round(v / len(mach_days[k]), 1)} for k, v in sorted(mach_sum.items(), key=lambda x: -x[1])],
         "materials": [{"name": k[0], "unit": k[1], "action": k[2], "qty": round(v, 2)} for k, v in materials.items()],
@@ -148,10 +198,55 @@ def save_template(conn, project_id: int, kind: str, tpl: dict, user_id: int) -> 
     return clean
 
 
+def sources_changed(conn, project_id: int, facts: dict) -> bool:
+    """新草稿校验主要业务依据。已发布快照及旧版本不回填。"""
+    if "p6_import_id" not in facts:
+        return False
+    index = {} if "field_index" in facts else None
+    fresh = build_facts(conn, project_id, facts["period_start"], facts["period_end"], field_index=index)
+    if index is not None and index != facts["field_index"]:
+        return True
+    fields = ("p6_import_id", "logs", "progress", "output", "works", "labor", "machinery", "materials", "issues",
+              "safety", "quality", "alerts", "milestones")
+    if "photo_refs" in facts:
+        fields += ("photo_refs",)
+    return any(fresh[k] != facts.get(k) for k in fields)
+
+
+def week_handoff(conn, log: dict) -> dict:
+    """核定后只定位原周期，已有同依据的版本优先复用，过期或旧版不自动覆盖。"""
+    start, end = period_for("week", log["log_date"])
+    pid = log["project_id"]
+    census = one(conn, """SELECT COUNT(*) n, COUNT(CASE WHEN status='submitted' THEN 1 END) pending
+                           FROM logs WHERE project_id=? AND mode='ai' AND period='day'
+                           AND status IN ('submitted','approved') AND log_date BETWEEN ? AND ?""", (pid, start, end))
+    last = one(conn, """SELECT id, status, facts_json FROM reports WHERE project_id=? AND kind='week'
+                         AND period_start=? AND period_end=? ORDER BY id DESC LIMIT 1""", (pid, start, end))
+    result = {"start": start, "end": end, "count": census["n"], "pending": census["pending"], "latest": None}
+    if last:
+        facts = loads(last["facts_json"], {})
+        current = "field_index" in facts and not sources_changed(conn, pid, facts)
+        result["latest"] = {"id": last["id"], "status": last["status"], "current": current}
+    return result
+
+
+def report_photos(facts: dict) -> list[dict]:
+    """旧快照只有张数时不拼接后来上传的照片。原图和缩略图沿用受权限控制的媒体接口。"""
+    photos = []
+    for m in facts.get("photo_refs", []):
+        stamp = m["taken_at"] or m["uploaded_at"]
+        prefix = "拍摄" if m["taken_at"] else "上传"
+        photos.append({"id": m["id"], "thumb": f"/api/media/{m['id']}/thumb", "url": f"/api/media/{m['id']}/file",
+                       "time": f"{prefix} {stamp[:16].replace('T', ' ')}" if stamp else "",
+                       "caption": f"{m['log_date']} 施工日志 L{m['log_id']}"})
+    return photos
+
+
 def generate(conn, project_id: int, user: dict, kind: str, ref: str | None) -> dict:
     start, end = period_for(kind, ref)
     t0 = time.monotonic()
-    facts = build_facts(conn, project_id, start, end)
+    index = {}
+    facts = build_facts(conn, project_id, start, end, field_index=index)
     if not facts["logs"]["count"]:
         raise ValueError("该周期没有已提交的日志，无法生成报表")
     tpl = get_template(conn, project_id, kind)
@@ -162,9 +257,11 @@ def generate(conn, project_id: int, user: dict, kind: str, ref: str | None) -> d
         prompt_version=report_agent.PROMPT_VERSION, mock=lambda: report_agent.mock(facts, tpl), validate=lambda d: report_agent.normalize(d, tpl),
         project_id=project_id, user_id=user["id"], max_tokens=3500, input_meta={"logs": facts["logs"]["count"], "period": [start, end]},
     )
+    facts["draft_provider"] = result.provider
     stance = report_agent.stance_fix(result.data, facts)   # 定性与表格/预警矛盾的句子先改掉，再做数字守卫（验收 I11）
     guard = stance + report_agent.number_guard(result.data, prompt)
     tcheck = report_agent.template_check(result.data, tpl)
+    facts["field_index"] = index
     with tx(conn):
         rid = insert(conn, "reports", {
             "project_id": project_id, "kind": kind, "period_start": start, "period_end": end, "facts_json": dumps(facts),
@@ -285,12 +382,13 @@ def superseded_ids(conn, project_id: int) -> set[int]:
                                           AND n.period_end=r.period_end AND n.id<>r.id AND (n.status='published' OR n.id>r.id))""", (project_id,))}
 
 
-def to_docx(report: dict, hide_split: bool = False) -> Path:
+def to_docx(report: dict, hide_split: bool = False, *, images=(), output=None) -> Path | None:
     """hide_split=True：项目经理导出的版本，不含自报/核定拆分与相关说明（产值节照常，只读）。"""
     from docx import Document
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.oxml.ns import qn
-    from docx.shared import Pt
+    from docx.shared import Cm, Pt, RGBColor
+    from docx.oxml import OxmlElement
 
     facts, nar = loads(report["facts_json"]), loads(report["narrative_json"], {})
     guard = loads(report["number_check_json"], [])
@@ -302,6 +400,19 @@ def to_docx(report: dict, hide_split: bool = False) -> Path:
     style.font.name = "宋体"
     style.element.rPr.rFonts.set(qn("w:eastAsia"), "宋体")
     style.font.size = Pt(10.5)
+    section = doc.sections[0]
+    section.page_width, section.page_height = Cm(21), Cm(29.7)
+    section.left_margin = section.right_margin = Cm(2.2)
+    for name, size in (("Title", 20), ("Heading 1", 14)):
+        heading = doc.styles[name]
+        heading.font.name = "黑体"
+        heading.element.rPr.rFonts.set(qn("w:eastAsia"), "黑体")
+        heading.font.color.rgb = RGBColor(0, 0, 0)
+        heading.font.size = Pt(size)
+        heading.paragraph_format.keep_with_next = True
+        rules = heading.element.get_or_add_pPr()
+        for border in rules.findall(qn("w:pBdr")):
+            rules.remove(border)
     tpl0 = facts.get("template") or {}
     title = doc.add_heading((tpl0.get("title") or "{project} 施工报告").replace("{project}", facts["project"]), level=0)
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -319,6 +430,16 @@ def to_docx(report: dict, hide_split: bool = False) -> Path:
             cells = t.add_row().cells
             for i, v in enumerate(r):
                 cells[i].text = "" if v is None else str(v)
+        t.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
+        for ri, row in enumerate(t.rows):
+            row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
+            for cell in row.cells:
+                for par in cell.paragraphs:
+                    par.paragraph_format.space_after = Pt(2)
+                    par.paragraph_format.space_before = Pt(2)
+                    for run in par.runs:
+                        run.bold = ri == 0
+                        run.font.size = Pt(9 if len(headers) >= 7 else 10)
         return t
 
     for sec in tpl["sections"]:
@@ -336,7 +457,10 @@ def to_docx(report: dict, hide_split: bool = False) -> Path:
             if rows:
                 table(headers, rows)
     doc.add_heading("附：数据来源说明", level=1)
-    doc.add_paragraph("表格数字由系统从技术员确认提交的施工日志及 P6 计划自动统计；文字部分由中国交建交融大模型起草，经项目部审核。"
+    provider = facts.get("draft_provider")
+    source = "离线模拟起草，仅供演练" if provider == "mock" else ("AI 辅助起草" if provider else "原起草来源未记录")
+    state = "已审核发布" if report.get("status") == "published" else "草稿，尚未发布"
+    doc.add_paragraph(f"本期数据依据施工日志、计划及相关台账汇总。{source}。{state}。"
                       f"引用编号 L 为施工日志编号（共 {len(facts['logs']['ids'])} 份），W 为进度预警编号。")
     if not hide_split:
         doc.add_paragraph("工程量分两层：分包自报＝技术员已提交、待港湾审核的数量；港湾核定＝港湾已审核通过的数量；二者相加为合计。"
@@ -348,6 +472,31 @@ def to_docx(report: dict, hide_split: bool = False) -> Path:
         if nums:
             doc.add_paragraph(("数字核验：以下数字不在统计事实中，已由审核人逐条核实后发布：" if report.get("status") == "published"
                                else "数字核验提示：叙述中以下数字未在统计事实中找到，请审核人核实：") + "、".join(nums))
+    if images:
+        # 本次导出附件，不修改报告或其发布快照。只使用服务端转码的去元数据副本。
+        import io
+        from docx.image.exceptions import UnexpectedEndOfFileError, UnrecognizedImageError
+        for i, (m, path) in enumerate(images):
+            if i % 2 == 0:
+                title = doc.add_heading("附：现场影像" + ("（续）" if i else ""), level=1)
+                title.paragraph_format.page_break_before = True
+            par = doc.add_paragraph()
+            par.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            par.paragraph_format.keep_with_next = True
+            par.paragraph_format.space_after = Pt(4)
+            try:
+                shape = par.add_run().add_picture(io.BytesIO(path.read_bytes()), width=Cm(13))
+            except (OSError, ValueError, UnrecognizedImageError, UnexpectedEndOfFileError) as exc:
+                raise ValueError("所选的现场影像无法读取，请重新选择后导出") from exc
+            if shape.height > Cm(9.1):
+                shape.width = int(shape.width * Cm(9.1) / shape.height)
+                shape.height = Cm(9.1)
+            caption = doc.add_paragraph(f"图 {i+1}　{m['caption']}　{m['time']}")
+            caption.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    if output is not None:
+        _an.humanize_doc(doc)
+        doc.save(output)
+        return None
     out = settings.export_dir / f"report_{report['id']}{'_pm' if hide_split else ''}.docx"
     _an.humanize_doc(doc)   # 作业代码 → 中文简称（services/act_names.py）
     doc.save(out)

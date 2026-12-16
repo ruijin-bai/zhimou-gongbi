@@ -6,7 +6,9 @@ const SW_LV_CLS = { 1: "l1", 2: "l2", 3: "l3" };
 const SW_OFF = { FCT: [0, 4], Lagos: [-6, 6], Anambra: [-4, 0], Imo: [-2, 2], Abia: [4, 0], Ebonyi: [4, -2], Bayelsa: [0, 6], Ekiti: [0, 0], Osun: [-2, 0] };
 let SW_GEO = null;
 const SafetyWatch = {
-  template: `<div class="zb-row sw-row" v-if="d">
+  template: `<details class="sw-extra" v-if="d" :open="!!d.alerts.length">
+    <summary>安全统计与公共安全风险<span v-if="d.alerts.length" class="chip red">重大风险警示 {{ d.alerts.length }}</span><small v-else>事故记录 · 风险地图 · 发布警示</small></summary>
+    <div class="zb-row sw-row">
     <div class="sw-col">    <section class="zb-card sw-days"><div class="zb-ch"><ic n="shield"></ic><h2>安全无事故</h2><span class="grow"></span>
         <button class="zb-link" v-if="d.can_edit" @click="acc = { last: d.no_accident.last || '', note: d.no_accident.note }"><ic n="edit"></ic>设置</button></div>
       <div class="sw-days-b" v-if="d.no_accident.days !== null"><b>{{ d.no_accident.days }}</b><span>天</span></div>
@@ -36,7 +38,7 @@ const SafetyWatch = {
         <div class="row wrap"><span :class="['chip', cur.level === '红' ? 'red' : cur.level === '橙' ? 'orange' : 'yellow']">{{ cur.level }}色警示</span><span class="chip">{{ cur.scope }}</span><span class="tiny muted">{{ cur.date }}<template v-if="cur.source"> · 来源：{{ cur.source }}</template></span></div>
         <p class="mt">{{ cur.detail || '—' }}</p></div>
         <template #foot v-if="d.can_edit"><span class="grow"></span><button class="btn ghost" @click="delAlert(cur); cur = null"><ic n="x"></ic>删除这条警示</button></template></zb-drawer>
-      <div class="zb-empty" v-else>{{ d.can_edit ? '暂无警示。国内外发生重大安全事故、社会安全事件时，点“添加”发出警示。' : '暂无重大风险警示' }}</div></section>
+      <div class="zb-empty" v-if="!d.alerts.length">{{ d.can_edit ? '暂无警示' : '暂无重大风险警示' }}</div></section>
 
     <zb-drawer v-if="acc" title="最近一次事故" @close="acc = null"><div class="sw-f">
       <label>事故日期<input class="in" type="date" v-model="acc.last" :max="today()"></label>
@@ -51,14 +53,14 @@ const SafetyWatch = {
       <label>来源（可选）<input class="in" v-model="al.source" maxlength="80" placeholder="如：使馆通知、公司安保部"></label>
       <label>日期<input class="in" type="date" v-model="al.date"></label></div>
       <template #foot><button class="btn primary" :disabled="al.title.trim().length < 2" @click="addAlert">发出警示</button><button class="btn" @click="al = null">取消</button></template></zb-drawer>
-  </div>`,
-  data: () => ({ d: null, acc: null, al: null, mapEdit: false, cur: null, geo: SW_GEO, hv: "", OFF: SW_OFF }),
+  </div></details><div v-else-if="err" class="banner warn" role="alert">未能读取公共安全风险和警示。<button class="zb-link" @click="load">重试</button></div>`,
+  data: () => ({ d: null, err: false, acc: null, al: null, mapEdit: false, cur: null, geo: SW_GEO, hv: "", OFF: SW_OFF }),
   computed: { pj() { return this.d ? this.d.risk_map.states.find((s) => s.project) : null; } },
   mounted() { this.load(); if (!this.geo) fetch("/static/brand/ng_states.json?v=1").then((r) => r.json()).then((g) => { SW_GEO = g; this.geo = g; }).catch(() => {}); },
   methods: {
     today,
     lv(n) { return SW_LV_CLS[n] || "l2"; },
-    async load() { try { this.d = await GET("/api/safety/watch", { quiet: true }); } catch (_) { this.d = null; } },
+    async load() { this.err = false; try { this.d = await GET("/api/safety/watch", { quiet: true }); } catch (_) { this.d = null; this.err = true; } },
     async put(url, body) { try { this.d = await PUT(url, body); return true; } catch (e) { toast(e.message, true); return false; } },
     async saveAcc() { if (await this.put("/api/safety/watch/accident", { last: this.acc.last || null, note: this.acc.note || "" })) this.acc = null; },
     async bump(s) { const n = s.level >= 3 ? 1 : s.level + 1; await this.put("/api/safety/watch/map", { states: { [s.key]: n }, source: "安全主管维护", as_of: today() }); },

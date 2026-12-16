@@ -471,6 +471,52 @@ def _kn(cell: str) -> tuple[int, int]:
     return int(m.group(1)), int(m.group(2))
 
 
+def test_critical_followup_separates_forecasts_and_known_outcomes():
+    result = _run([_period(k) for k in range(4)])
+    s = result["summary"]["critical_followup"]
+    assert (s["samples"], s["tp"], s["fp"], s["fn"], s["tn"]) == (20, 10, 5, 0, 5)
+    assert s["precision"] == {"k": 10, "n": 15, "rate": 0.6667}
+    assert s["first_per_activity"]["precision"] == {"k": 5, "n": 10, "rate": 0.5}
+    assert s["groups"] == {"noncritical": 15, "already_complete": 10, "no_later_period": 5, "pending": 10, "eligible": 20}
+    assert all(not r["same_period"] and r["judge_date"] < r["fact_finish"] <= DD[-1]
+               for r in result["rows"] if r["followup"] == "eligible")
+    weak = _run([_period(0), _period(3)])["summary"]["critical_followup"]
+    assert not weak["samples"] and weak["precision"]["rate"] is None
+    one = _run([_period(k, {"T": CLASSES["T"][:1]}) for k in range(4)])["summary"]["critical_followup"]
+    assert one["precision"] == {"k": 2, "n": 2, "rate": None}
+
+
+def test_critical_followup_rejects_mixed_or_retroactive_evidence():
+    from app.services import backtest as bt
+    snaps = _snaps([_period(k) for k in range(4)])
+    snaps[-1]["acts"][0]["act_finish"] = DD[1]
+    snaps[-1]["acts"][1]["act_finish"] = "2027-02-01"
+    snaps[1]["acts"][2]["pct_type"] = "CP_Phys"
+    snaps[0]["acts"][3]["early_finish"] = DD[1]
+    snaps[0]["acts"][4]["phys_pct"] = None
+    snaps[0]["acts"].append(snaps[0]["acts"][5])
+    v = bt.run(snaps)
+    keys = {r["code"]: r["followup"] for r in v["rows"] if r["judge_date"] == DD[1]}
+    assert [keys[c] for c in ("T1", "T2", "T3", "T4", "T5", "F1")] == [
+        "invalid_finish", "invalid_finish", "basis_changed", "due_or_overdue", "invalid_progress", "identity_uncertain"]
+    snaps[2]["proj"] = "different"
+    assert not bt.run(snaps)["summary"]["critical_followup"]["samples"]
+    assert bt.run(snaps, exclude=[DD[2]])["summary"]["critical_followup"]["samples"] > 0
+
+
+def test_simulated_period_cannot_be_mislabeled_real(env):
+    _team(env)
+    eng = login("eng")
+    periods = [_period(k) for k in range(3)]
+    for files in (_files(periods, ["产值反推终版.xer", "1.xer", "2.xer"]),
+                  _files([s.replace("SYN-BT", "LOT1-SIM") for s in periods])):
+        rejected = eng.post("/api/backtest/run", files=files, data={"source": "real"})
+        assert rejected.status_code == 400 and "仿真" in rejected.json()["detail"]
+        v = eng.post("/api/backtest/run", files=files, data={"source": "test"}).json()
+        assert v["summary"]["critical_followup"]["derived_input"]
+    assert eng.get("/api/backtest/latest?source=real").json() is None
+
+
 def test_docx_numbers_match_api(env):
     _team(env)
     eng = login("eng")
@@ -482,6 +528,8 @@ def test_docx_numbers_match_api(env):
     main = next(t for t in tables if t[0][:2] == ["指标", "作业×期次"])
     vals = {row[0]: row[1:] for row in main[1:]}
     s = v["summary"]
+    follow = next(t for t in tables if t[0][:2] == ["统计范围", "样本"])
+    assert "关键作业事前核验" in text and _kn(follow[1][2]) == (10, 15) and _kn(follow[2][2]) == (5, 10)
     for label, key in (("样本数", "samples"), ("TP（命中）", "tp"), ("FP（误报）", "fp"), ("FN（漏报）", "fn"), ("TN", "tn")):
         assert int(vals[label][0]) == s[key], label
         assert int(vals[label][1]) == s["strict"][key] and int(vals[label][2]) == s["by_activity"][key], label

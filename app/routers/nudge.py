@@ -45,6 +45,8 @@ class RunIn(BaseModel):
 
 class PinIn(BaseModel):
     question: str = Field(max_length=300)
+    agent: str | None = None
+    custom: int | None = None
     schedule: str = ""
     answer: dict | None = None
 
@@ -151,7 +153,7 @@ def register(app) -> None:
 
     @app.post("/api/nudge/pins")
     def post_pin(body: PinIn, user=Depends(M.current_user), conn=Depends(M.db)):
-        return guard(svc.create_pin, conn, user, body.question, body.schedule, body.answer)
+        return guard(svc.create_pin, conn, user, body.question, body.schedule, body.answer, body.agent, body.custom)
 
     @app.put("/api/nudge/pins/{pid}")
     def put_pin(pid: int, body: PinPutIn, user=Depends(M.current_user), conn=Depends(M.db)):

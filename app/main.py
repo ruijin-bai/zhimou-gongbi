@@ -105,6 +105,9 @@ async def act_names_out(request: Request, call_next):
     """接口出口：展示文字里的 P6 作业代码换成简短中文名，带代码的对象补 short_name/activity_short（代码字段原样保留）。"""
     if not request.url.path.startswith("/api/"):
         return await call_next(request)
+    # 个人智能体配置是可再次编辑、按名称点名的原始输入，不能把其中的 P6 编码改写成简称。
+    if request.url.path.rstrip("/") == "/api/my-agents" or request.url.path.startswith("/api/my-agents/"):
+        return await call_next(request)
     try:
         mp = _req_names(request)
     except Exception:  # noqa: BLE001  取不到简称表不影响业务
@@ -409,6 +412,10 @@ def update_user(uid: int, body: UserIn, user=Depends(admin), conn=Depends(db)):
 
 class ProjectIn(BaseModel):
     name: str
+    patrol_hours: int | None = Field(None, strict=True, ge=0, le=48)
+    patrol_ai: bool | None = Field(None, strict=True)
+    patrol_daily_requests: int | None = Field(None, strict=True, ge=0, le=100)
+    ai_daily_requests: int | None = Field(None, strict=True, ge=-1, le=100000)
     thresholds: dict[str, float] | None = None   # 不传就保留原阈值（只改别的设置时不清空）
     workdays_per_week: float | None = Field(None, ge=5, le=7)
     cadence: str | None = None
@@ -421,6 +428,17 @@ class ProjectIn(BaseModel):
 def update_project(body: ProjectIn, user=Depends(admin), conn=Depends(db)):
     p = one(conn, "SELECT * FROM projects WHERE id=?", (user["project_id"],))
     cfg = loads(p["config_json"], {})
+    if body.patrol_hours is not None:
+        from .services.agent_patrol import INTERVALS
+        if body.patrol_hours not in INTERVALS:
+            raise HTTPException(422, "巡查周期可选 6、12、24、48 小时或仅手动")
+        cfg["patrol_hours"] = body.patrol_hours
+    if body.patrol_ai is not None:
+        cfg["patrol_ai"] = body.patrol_ai
+    for key in ("patrol_daily_requests", "ai_daily_requests"):
+        value = getattr(body, key)
+        if value is not None:
+            cfg[key] = value
     if body.thresholds is not None:
         cfg["thresholds"] = {k: float(v) for k, v in body.thresholds.items() if k in prog_svc.DEFAULT_THRESHOLDS}
     if body.workdays_per_week:
@@ -579,18 +597,44 @@ def _log_view(conn, row: dict, viewer: dict) -> dict:
         "editable": row["author_id"] == viewer["id"] and row["status"] in ("draft", "returned"),
         # “AI建议｜依据｜人工决定”核对行：周进度确认只给作者本人；日志预审只给工程主管（项目经理不审核日志）
         "week_review": log_svc.week_review(conn, row, author) if row["period"] == "week" and row["mode"] == "ai" and row["author_id"] == viewer["id"] else None,
+        **({"week_choices": log_svc.week_choices(conn, row)} if viewer["role"] == "eng_sup" and row["period"] == "week" else {}),
         "dq_review": ({"rows": log_svc.dq_review_rows(conn, row), "reviewable": row["status"] == "submitted" and row["author_id"] != viewer["id"]}
-                      if viewer["role"] == "eng_sup" and row["dq_json"] else None),
+                      if viewer["role"] == "eng_sup" and (row["dq_json"] or
+                       (row["status"] == "submitted" and row["mode"] == "ai"
+                        and (row["period"] == "week" or not log_svc.weekly_mode(conn, row["project_id"])))) else None),
     }
+
+
+@app.get("/api/field-handoff")
+def field_handoff(log_id: int | None = None, user=Depends(current_user), conn=Depends(db)):
+    """跨端交接的只读信号。只回传更新标识，详情仍从原待办和日志接口读取。"""
+    pid = user["project_id"]
+    if user["role"] == "tech" and log_id is not None:
+        row = one(conn, "SELECT status, version FROM logs WHERE id=? AND author_id=? AND project_id=?",
+                  (log_id, user["id"], pid))
+        if not row:
+            raise HTTPException(404, "记录不存在")
+        return row
+    if user["role"] != "eng_sup" or not roles_mod.can(user["role"], "log_review") or log_id is not None:
+        raise HTTPException(403, "仅工程主管可接收待审核更新")
+    period = "week" if log_svc.weekly_mode(conn, pid) else "day"
+    # 和 src_log_review 按同一周期筛选。回退重提时日期不变，故连同版本和状态一起核对。
+    rows = all_(conn, """SELECT id, version FROM logs WHERE project_id=? AND mode='ai' AND period=?
+                         AND status='submitted' ORDER BY submitted_at DESC, id DESC""", (pid, period))
+    import hashlib
+    token = hashlib.sha256(",".join(f"{r['id']}.{r['version']}" for r in rows).encode()).hexdigest()[:24]
+    return {"token": token, "period": period, "latest": rows[0]["id"] if rows else None}
 
 
 @app.get("/api/logs")
 def list_logs(status: str | None = None, date_from: str | None = None, date_to: str | None = None, mode: str = "ai",
-              author_id: int | None = None, period: str = "", user=Depends(current_user), conn=Depends(db)):
+              author_id: int | None = None, period: str = "", q: str = "", month: str = "", archived: bool = False,
+              offset: int = 0, user=Depends(current_user), conn=Depends(db)):
     if user["role"] == "sub_safety":
         raise HTTPException(403, "安全员不处理施工日志")
     if user["role"] in roles_mod.PM_SCOPE:  # 分包日志列表（审核状态、数据审核风险）由工程主管跟进；项目经理只从进度/质量/安全的出处打开单份日志
         raise HTTPException(403, "施工日志与周确认不在项目经理的查看范围")
+    term = q.strip()[:80]
     q = """SELECT l.id, l.log_date, l.mode, l.status, l.submitted_at, l.edit_seconds, l.edit_ratio, l.content_json, l.checks_json, l.dq_json,
                   l.period, l.period_end, l.auto, l.voice_text, u.name author, u.id author_id, (SELECT COUNT(*) FROM media m WHERE m.log_id=l.id) photos,
                   (SELECT COUNT(*) FROM notes n WHERE n.project_id=l.project_id AND n.author_id=l.author_id AND n.note_date=l.log_date) notes
@@ -612,7 +656,17 @@ def list_logs(status: str | None = None, date_from: str | None = None, date_to: 
         if val:
             q += f" AND {col}{op}?"
             params.append(val)
-    q += " ORDER BY l.log_date DESC, l.id DESC LIMIT 300"
+    if month:
+        q += " AND substr(l.log_date,1,7)=?"
+        params.append(month)
+    if archived:
+        q += " AND l.status IN ('submitted','approved')"
+    if term:
+        q += """ AND (instr(lower(u.name),lower(?)) OR instr(lower(CASE WHEN json_valid(l.content_json)
+                 THEN json_extract(l.content_json,'$.summary') ELSE '' END),lower(?)))"""
+        params.extend([term, term])
+    q += " ORDER BY l.log_date DESC, l.id DESC LIMIT 300 OFFSET ?"
+    params.append(max(0, offset))
     out = []
     for r in all_(conn, q, params):
         c = loads(r.pop("content_json"), {})
@@ -624,6 +678,7 @@ def list_logs(status: str | None = None, date_from: str | None = None, date_to: 
                                                 or r["photos"] or (r["period"] == "day" and r["notes"]))
         out.append({**r, "empty": bool(empty), "summary": c.get("summary", ""), "issues": len(c.get("issues", [])),
                     "flags": sum(1 for x in checks if x["level"] in ("error", "warn")),
+                    "dq_pending": (len((dq or {}).get("checks") or []) if r["status"] == "submitted" else 0),
                     "dq_risk": dq["risk"] if dq else None, "dq_score": dq["score"] if dq else None, "dq_summary": site_agents.dq_summary(dq)[0] if dq else ""})
     return out
 
@@ -683,6 +738,8 @@ def _after_submit(project_id: int, user_id: int, log_id: int) -> None:
     conn = connect()
     try:
         lg = one(conn, "SELECT * FROM logs WHERE id=?", (log_id,))
+        if not lg or lg["status"] not in ("submitted", "approved"):
+            return
         pending = [m["id"] for m in all_(conn, "SELECT id FROM media WHERE log_id=? AND safety_status='pending'", (log_id,))]
         if pending:
             site_agents.safety_scan(conn, pending, user_id)
@@ -728,9 +785,11 @@ class ReviewIn(BaseModel):
 
 
 @app.post("/api/logs/{log_id}/review")
-def review_log(log_id: int, body: ReviewIn, user=Depends(need("log_review")), conn=Depends(db)):
+def review_log(log_id: int, body: ReviewIn, bg: BackgroundTasks, user=Depends(need("log_review")), conn=Depends(db)):
     row = _log_or_404(conn, log_id, user)
     out = log_svc.review(conn, row, user, body.action, body.note, body.decisions)
+    if body.action == "return" and row["mode"] == "ai":
+        bg.add_task(_detect_bg, row["project_id"], user["id"])
     if body.action == "return" and row["author_id"] != user["id"]:
         # 退回通知作者，点消息直达该日志（周确认单同样按 id 打开，不会落到别的周）
         what = f"{row['log_date'][5:]} 起一周进度确认" if row.get("period") == "week" else f"{row['log_date']} 施工日志"
@@ -787,12 +846,12 @@ def p6_activities(q: str = "", only: str = "", user=Depends(viewer), conn=Depend
         plan = prog_svc.planned_pct(a, today, dd)
         items.append({**{k: a[k] for k in ("code", "name", "wbs_path", "status", "early_start", "early_finish", "act_start", "act_finish",
                                            "total_float_d", "phys_pct", "is_critical", "is_milestone", "orig_dur_d")},
-                      "log_pct": st.get("pct"), "log_pct_date": st.get("pct_date"), "log_qty": round(st["qty"], 2) if st.get("qty") else None,
-                      "log_qty_self": round(st["qty_self"], 2) if st.get("qty_self") else None,
-                      "log_qty_approved": round(st["qty_approved"], 2) if st.get("qty_approved") else None,
+                      "log_pct": st.get("pct"), "log_pct_date": st.get("pct_date"), "log_qty": round(st["qty"], 2) if st.get("qty") is not None else None,
+                      "log_qty_self": round(st["qty_self"], 2) if st.get("qty_self") is not None else None,
+                      "log_qty_approved": round(st["qty_approved"], 2) if st.get("qty_approved") is not None else None,
                       "log_ids_self": st.get("log_ids_self", []), "log_ids_approved": st.get("log_ids_approved", []),
                       "log_trust": log_svc.trust_label(st),
-                      "log_unit": st.get("unit"), "reports": st.get("reports", 0), "plan_pct": round(plan, 1) if plan is not None else None,
+                      "log_unit": st.get("unit"), "log_quantities": st.get("quantities", []), "reports": st.get("reports", 0), "plan_pct": round(plan, 1) if plan is not None else None,
                       "level": r["level"] if r else None, "slip": r["facts"].get("slip_days") if r else None})
         if len(items) >= 800:
             break
@@ -803,6 +862,7 @@ def p6_activities(q: str = "", only: str = "", user=Depends(viewer), conn=Depend
 def p6_export(user=Depends(need("progress_ops")), conn=Depends(db)):
     """导出日报确认的进度，供计划工程师在 P6 中更新（不直接写 P6 库）。"""
     from openpyxl import Workbook
+    from openpyxl.comments import Comment
 
     pid = user["project_id"]
     imp = p6_svc.current_import(conn, pid)
@@ -813,6 +873,7 @@ def p6_export(user=Depends(need("progress_ops")), conn=Depends(db)):
     wb = Workbook()
     ws = wb.active
     ws.title = "TASK"
+    evidence = log_svc.progress_sources(conn, pid, imp["data_date"]) if roles_mod.can(user["role"], "log_review") else {}
     ws.append(["task_code", "task_name", "act_start_date", "act_end_date", "phys_complete_pct", "日报最新日期", "数据日期后累计量", "单位", "依据日报数",
                "qty_self", "qty_approved", "approval_status"])
     ws.append(["作业代码", "作业名称", "实际开始", "实际完成", "实物完成%", "日报最新日期", "累计量", "单位", "日报份数",
@@ -823,9 +884,15 @@ def p6_export(user=Depends(need("progress_ops")), conn=Depends(db)):
             continue
         act_start = a["act_start"] or st["first_date"]
         act_end = st["pct_date"] if st.get("pct") is not None and st["pct"] >= 100 else None
-        ws.append([code, a["name"], act_start, act_end, st.get("pct"), st["last_date"], round(st["qty"], 2) if st["qty"] else None,
-                   st["unit"], st["reports"], round(st["qty_self"], 2) or None, round(st["qty_approved"], 2) or None,
+        ws.append([code, a["name"], act_start, act_end, st.get("pct"), st["last_date"], round(st["qty"], 2) if st["qty"] is not None else None,
+                   st["unit"] if len(st["quantities"]) <= 1 else "多单位，未合计", st["reports"],
+                   round(st["qty_self"], 2) if st["qty_self"] is not None else None,
+                   round(st["qty_approved"], 2) if st["qty_approved"] is not None else None,
                    log_svc.trust_label(st)])
+        if code in evidence:
+            # 保留 TASK 原字段及数值格式。原行是核对依据，不计入汇总，也不推导完成率。
+            text = "\n".join(["按有效提交记录计量，原表行仅供核对。", *evidence[code]])
+            ws.cell(ws.max_row, 7).comment = Comment(text, "智眸·工笔", width=390, height=170)
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)
@@ -984,6 +1051,10 @@ def _notice_enrich(conn, user: dict, rows: list[dict]) -> None:
         q = ",".join("?" * len(fids))
         finds = {f["id"]: f for f in all_(conn, f"SELECT id, title, status, assignee_id FROM findings WHERE project_id=? AND id IN ({q})",
                                           (user["project_id"], *fids))}
+    # 与 get_finding 的当前可见范围保持一致。改派、离场后不能用旧通知绕回原记录。
+    # 一页只取一次范围，不能以“不可见”推断已处理或替用户标为已读。
+    scope = role_views.scope_ids(conn, user) if finds else None
+    visible = {fid for fid, f in finds.items() if scope is None or f["assignee_id"] in scope}
     aids = sorted({r["alert_id"] for r in rows if r["alert_id"]})
     alerts = {}
     if aids:
@@ -1002,6 +1073,11 @@ def _notice_enrich(conn, user: dict, rows: list[dict]) -> None:
     for r in rows:
         link, ns = r["link"] or {}, nudges.get(r["id"], [])
         state = None
+        if link.get("route") == "finding":
+            target = str((link.get("params") or {}).get("id", ""))
+            if not target.isdecimal() or int(target) not in visible:
+                r.update(link=None, unavailable=True, state=None, state_text="原记录不可见")
+                continue
         if r["alert_id"]:
             state = "cleared" if alerts.get(r["alert_id"]) in ("closed", "false_alarm") else None
         elif ns and all(n["obj_type"] == "finding" for n in ns):
@@ -1010,6 +1086,18 @@ def _notice_enrich(conn, user: dict, rows: list[dict]) -> None:
         elif link.get("route") == "finding":
             fid = str((link.get("params") or {}).get("id", ""))
             state = "done" if fid.isdigit() and finding_done(finds.get(int(fid)), r["title"], r["title"].startswith(_NUDGE_TITLE_PREFIXES)) else None
+        elif link.get("route") == "reports" and r["title"] == "收文待办理":
+            params = link.get("params") or {}
+            latest = one(conn, """SELECT owner_id,state,version FROM doc_followups WHERE project_id=? AND doc_id=?
+                                 ORDER BY version DESC LIMIT 1""", (user["project_id"], params.get("reg")))
+            if latest and (latest["owner_id"] != user["id"] or latest["state"] != "assigned" or
+                           str(latest["version"]) != str(params.get("rev"))):
+                state = "done" if latest["state"] == "reported" else "cleared"
+        elif link.get("route") == "letters" and (r["title"].startswith("收到") or "回复被退回" in r["title"]):
+            letter = one(conn, "SELECT acked_at,status FROM sub_letters WHERE project_id=? AND id=?",
+                         (user["project_id"], (link.get("params") or {}).get("id")))
+            if letter and (letter["acked_at"] if r["title"].startswith("收到") else letter["status"] in ("replied","closed")):
+                state = "done"
         elif link.get("route") == "log" and "退回" in r["title"]:
             lg = one(conn, "SELECT status FROM logs WHERE id=? AND author_id=?", ((link.get("params") or {}).get("id"), user["id"]))
             state = "done" if lg and lg["status"] in ("submitted", "approved") else None
@@ -1077,11 +1165,29 @@ def read_one(nid: int, user=Depends(current_user), conn=Depends(db)):
 class ReportIn(BaseModel):
     kind: str
     ref_date: str | None = None
+    from_log: int | None = None
+    previous_id: int | None = None
+
+
+def _week_handoff(conn, user, log_id):
+    if user["role"] != "eng_sup":
+        raise HTTPException(403, "由工程主管从已核定记录起草周报")
+    log = _log_or_404(conn, log_id, user)
+    if log["mode"] != "ai" or log["status"] != "approved":
+        raise HTTPException(409, "当前记录尚未核定，请刷新后核对")
+    return report_svc.week_handoff(conn, log)
+
+
+@app.get("/api/logs/{log_id}/weekly-report")
+def weekly_report_target(log_id: int, user=Depends(need("report_gen")), conn=Depends(db)):
+    return _week_handoff(conn, user, log_id)
 
 
 def report_view(r: dict, role: str = "", conn=None) -> dict:
     from .ai import report_agent
     facts = loads(r["facts_json"])
+    if role != "eng_sup":
+        facts.pop("field_index", None)
     if roles_mod.hides_fill_rate(role):  # 项目经理口径：应报份数、按时份数是填报率的分子分母，不返回（冻结的事实本身不改）
         facts["logs"] = {k: v for k, v in facts["logs"].items() if k not in ("expected", "on_time", "weeks_expected")}
     tpl = facts.get("template") or report_agent.default_template(r["kind"])
@@ -1095,7 +1201,7 @@ def report_view(r: dict, role: str = "", conn=None) -> dict:
             h, rows = report_svc.table_rows(facts, sec["table"], split=split)
             tables[sec["key"]] = {"headers": h, "rows": rows}
     return {**{k: r[k] for k in ("id", "kind", "period_start", "period_end", "status", "created_at", "gen_seconds", "ai_run_id")},
-            "facts": facts, "template": tpl, "tables": tables, "narrative": nar, "number_check": checks,
+            "facts": facts, "photos": report_svc.report_photos(facts), "template": tpl, "tables": tables, "narrative": nar, "number_check": checks,
             "kpi10": output_svc.report_kpi10(conn, r) if conn is not None else None}   # 周报十项指标：已发布读发布时快照，草稿实时查询
 
 
@@ -1103,14 +1209,25 @@ def report_view(r: dict, role: str = "", conn=None) -> dict:
 def create_report(body: ReportIn, user=Depends(need("report_gen")), conn=Depends(db)):
     if body.kind not in ("week", "month"):
         raise HTTPException(400, "kind 只能是 week 或 month")
-    return report_view(report_svc.generate(conn, user["project_id"], user, body.kind, body.ref_date), user["role"], conn)
+    ref = body.ref_date
+    if body.from_log is not None:
+        if body.kind != "week":
+            raise HTTPException(400, "从现场复核仅可衔接同周期周报")
+        target = _week_handoff(conn, user, body.from_log)
+        ref = target["start"]
+        last = target["latest"]
+        if last and last["current"]:
+            return get_report(last["id"], user, conn)
+        if (last or {}).get("id") != body.previous_id:
+            raise HTTPException(409, "同周期已有新稿，请刷新后核对")
+    return report_view(report_svc.generate(conn, user["project_id"], user, body.kind, ref), user["role"], conn)
 
 
 @app.get("/api/reports")
 def list_reports(user=Depends(viewer), conn=Depends(db)):
-    rows = all_(conn, "SELECT * FROM reports WHERE project_id=? ORDER BY id DESC LIMIT 100", (user["project_id"],))
-    if user["role"] == "leader":  # 领导只读：只看已发布的报告，草稿还在审核修改中
-        rows = [r for r in rows if r["status"] == "published"]
+    # 先限制岗位可见范围再分页，避免大量未发布草稿挤掉领导可读的报告。
+    scope = " AND status='published'" if user["role"] == "leader" else ""
+    rows = all_(conn, "SELECT * FROM reports WHERE project_id=?" + scope + " ORDER BY id DESC LIMIT 100", (user["project_id"],))
     old = report_svc.superseded_ids(conn, user["project_id"])
     return [{k: r[k] for k in ("id", "kind", "period_start", "period_end", "status", "created_at", "gen_seconds")} |
             {"warnings": len(loads(r["number_check_json"], [])), "superseded": r["id"] in old} for r in rows]
@@ -1145,7 +1262,9 @@ def edit_report(rid: int, body: ReportEdit, user=Depends(need("report_gen")), co
     facts = loads(r["facts_json"])
     tpl = facts.get("template") or report_agent.default_template(r["kind"])
     given = dict(body.narrative or {})
-    if given and roles_mod.output_readonly(user["role"]):  # 项目经理对产值只读：产值节保存/发布时原样保留，不被改写或清空
+    if not given:
+        given = loads(r["narrative_json"], {}) or {}
+    if roles_mod.output_readonly(user["role"]):  # 项目经理对产值只读：产值节保存/发布时原样保留，不被改写或清空
         old = loads(r["narrative_json"], {})
         given.update({k: old.get(k) for k in report_svc.output_keys(tpl)})
     nar = report_agent.normalize({**{s["key"]: given.get(s["key"]) for s in tpl["sections"]}}, tpl) if given else {}
@@ -1158,27 +1277,68 @@ def edit_report(rid: int, body: ReportEdit, user=Depends(need("report_gen")), co
         left = [x for x in seen if x["number"] and (x["field"], x["number"]) not in ok]
         if left:
             raise HTTPException(400, f"还有 {len(left)} 处数字没核实，不能发布（先保存，再逐条勾选“已核实”）：" + "、".join(x["number"] for x in left[:5]))
-    conn.execute("UPDATE reports SET narrative_json=?, number_check_json=?, status=? WHERE id=?", (dumps(nar), dumps(guard), status, rid))
-    if status == "published":  # 周报发布即冻结十项产值指标快照（期间、单位、口径、来源版本）；已发布报告读快照
-        output_svc.snapshot_report(conn, {**r, "status": status})
-    audit(conn, user["id"], f"report.{status}", f"report:{rid}")
+    with tx(conn):
+        if status == "published" and rid in report_svc.superseded_ids(conn, user["project_id"]):
+            raise HTTPException(400, "这是历史草稿，请在新版本上审核发布")
+        if status == "published" and report_svc.sources_changed(conn, user["project_id"], facts):
+            raise HTTPException(409, "报表依据已变化，请重新生成并核对后发布")
+        cur = conn.execute("""UPDATE reports SET narrative_json=?, number_check_json=?, status=?
+                              WHERE id=? AND status='draft' AND narrative_json=?""",
+                           (dumps(nar), dumps(guard), status, rid, r["narrative_json"]))
+        if not cur.rowcount:
+            raise HTTPException(409, "报表已更新，请刷新后重新核对")
+        if status == "published":
+            output_svc.snapshot_report(conn, {**r, "status": status})
+        audit(conn, user["id"], f"report.{status}", f"report:{rid}")
     return report_view(one(conn, "SELECT * FROM reports WHERE id=?", (rid,)), user["role"], conn)
+
+
+def _export_report(conn, user, rid):
+    r = one(conn, "SELECT * FROM reports WHERE id=? AND project_id=?", (rid, user["project_id"]))
+    if not r or (user["role"] == "leader" and r["status"] != "published"):   # 领导只看已发布的（与详情接口一致）
+        raise HTTPException(404, "报表不存在")
+    return r
 
 
 @app.get("/api/reports/{rid}/docx")
 def report_docx(rid: int, user=Depends(viewer), conn=Depends(db)):
-    r = one(conn, "SELECT * FROM reports WHERE id=? AND project_id=?", (rid, user["project_id"]))
-    if not r or (user["role"] == "leader" and r["status"] != "published"):   # 领导只看已发布的（与详情接口一致）
-        raise HTTPException(404, "报表不存在")
+    r = _export_report(conn, user, rid)
     path = report_svc.to_docx(r, hide_split=roles_mod.hides_review_split(user["role"]))  # 项目经理导出的版本不含自报/核定拆分
     name = f"{'周报' if r['kind'] == 'week' else '月报'}_{r['period_start']}_{r['period_end']}.docx"
     return FileResponse(path, filename=name)
+
+
+class ReportImages(BaseModel):
+    photo_ids: list[int]
+
+
+@app.post("/api/reports/{rid}/docx")
+def illustrated_report(rid: int, body: ReportImages, user=Depends(viewer), conn=Depends(db)):
+    report = _export_report(conn, user, rid)
+    allowed = report_svc.report_photos(loads(report["facts_json"], {}))
+    requested = set(body.photo_ids)
+    if not requested or not requested.issubset({p["id"] for p in allowed}):
+        raise HTTPException(400, "请从本版报表的现场影像中勾选照片")
+    images = []
+    for m in allowed:
+        if m["id"] in requested:
+            try:
+                # 复用附件的项目、岗位及媒体目录边界，导出不读取原始上传件。
+                path = _media_file(conn, m["id"], user, "ai_file").path
+            except HTTPException:
+                raise HTTPException(404, f"{m['caption']} 的影像不可用，请取消勾选或核对文件") from None
+            images.append((m, path))
+    data = io.BytesIO()
+    report_svc.to_docx(report, hide_split=roles_mod.hides_review_split(user["role"]), images=images, output=data)
+    return Response(content=data.getvalue(), media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Cache-Control": "private, no-store", "Content-Disposition": f'attachment; filename="report_{rid}_photos.docx"'})
 
 
 # ----------------------------------------------------------------------------- 问答与成效
 
 class AskIn(BaseModel):
     question: str
+    previous_id: int | None = None
     agent: str | None = None
     custom: int | None = None   # 自定义智能体（routers/myagents.py）：按它选的专业智能体检索，再带上它的回答要求
 
@@ -1186,18 +1346,11 @@ class AskIn(BaseModel):
 @app.post("/api/ask")
 def ask(body: AskIn, user=Depends(viewer), conn=Depends(db)):
     t0 = time.monotonic()
-    agent, style = body.agent, ""
-    if body.custom:
-        from .routers import myagents
-        ca = myagents.get_mine(conn, user, body.custom)
-        if not ca:
-            raise HTTPException(404, "自定义智能体不存在")
-        agent, style = ca["base"] or None, ca["instructions"]
+    from .services import agent_session
     try:
-        res = qa_svc.ask(conn, user, body.question, agent, style)
-        from .routers import myagents as _ma
-        _ma.record_ask(conn, user, "custom" if body.custom else "ask", body.question.strip(), res.get("answer", ""),
-                       str(body.custom) if body.custom else (agent or ""), ca["name"] if body.custom else "")
+        res = agent_session.ask(conn, user, body.question, body.agent, body.custom, body.previous_id)
+    except agent_session.AgentMissing as e:
+        raise HTTPException(404, str(e)) from None
     except PermissionError as e:  # 项目经理指定了不在其范围内的 Agent（产值、日志预审、日志整理）
         raise HTTPException(403, str(e)) from None
     event(conn, "qa.ask", project_id=user["project_id"], user_id=user["id"], value=round(time.monotonic() - t0, 1))
@@ -1316,12 +1469,20 @@ def get_finding(fid: int, user=Depends(current_user), conn=Depends(db)):
         raise HTTPException(404, "记录不存在")
     users = {u["id"]: u["name"] for u in all_(conn, "SELECT id, name FROM users WHERE project_id=?", (user["project_id"],))}
     out = find_svc.view(f, users)
+    out["rectification_times"] = find_svc.rectification_times(conn, f)
+    out["handling"] = find_svc.handling_history(conn, f, user, users)
+    if f["agent"] == "quality" and f["status"] == "open":
+        changes = [e for e in out["handling"] if e["action"] in ("退回重改","重新打开")]
+        out["returned"] = bool(changes and changes[-1]["action"] == "退回重改")
+    out["self_submitted"] = f["status"] == "rectifying" and f["agent"] == "quality" and f["feedback_by"] == user["id"]
     if f["ref_type"] == "media":
         m = one(conn, "SELECT * FROM media WHERE id=?", (f["ref_id"],))
         out["photo"] = media_svc.public(m) if m else None
     if f["rectify_media_id"]:
         m = one(conn, "SELECT * FROM media WHERE id=?", (f["rectify_media_id"],))
         out["rectify_photo"] = media_svc.public(m) if m else None
+        if m and f["agent"] == "safety":
+            out["self_submitted"] = m["uploader_id"] == user["id"]
     return out
 
 
@@ -1402,13 +1563,10 @@ def quality_rem(user=Depends(need("site_quality")), conn=Depends(db)):
 
 @app.get("/api/schedule/forecast")
 def get_forecast(user=Depends(viewer), conn=Depends(db)):
-    fc = sched_svc.latest_forecast(conn, user["project_id"])
+    fc = sched_svc.latest_forecast(conn, user["project_id"], include_stale=True)
     if not fc:
         return {"none": True}
-    # 预测依据的 P6 数据日期与当前 P6 批次不一致（如演示库截掉了后来的批次）：标出来，页面先说明情况变化（验收 I14、易错项 AI-09）
-    imp = p6_svc.current_import(conn, user["project_id"])
-    cur = imp["data_date"] if imp else None
-    return {**fc, "current_data_date": cur, "stale_p6": bool(cur and fc.get("data_date") and fc["data_date"] != cur)}
+    return fc
 
 
 @app.post("/api/schedule/forecast")
@@ -1426,8 +1584,8 @@ def run_recovery(user=Depends(need("progress_ops")), conn=Depends(db)):
 
 @app.get("/api/schedule/recovery")
 def get_recovery(user=Depends(viewer), conn=Depends(db)):
-    row = one(conn, "SELECT value_json FROM knowledge WHERE project_id=? AND kind='recovery' AND key='latest'", (user["project_id"],))
-    return loads(row["value_json"]) if row else {"none": True}
+    current = progress_agent.current_recovery(conn, user["project_id"])
+    return current[0] if current else {"none": True}
 
 
 # ----------------------------------------------------------------------------- 产值Agent
@@ -1579,6 +1737,8 @@ def tech_home(user=Depends(current_user), conn=Depends(db)):
     ws, we = log_svc.week_of(today)
     day_log = one(conn, "SELECT id, status, drafted_at FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND mode='ai' AND period='day'",
                   (user["project_id"], user["id"], today))
+    if day_log:
+        day_log["protected_draft"] = log_svc.protected_draft(conn, log_svc.get_log(conn, day_log["id"]))
     wk = log_svc.ensure_log(conn, user, today, "ai", "week")
     prev_ws = (date.fromisoformat(ws) - timedelta(days=7)).isoformat()
     prev = one(conn, "SELECT id, status FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND mode='ai' AND period='week'",
@@ -1645,11 +1805,12 @@ def del_note(nid: int, bg: BackgroundTasks, user=Depends(current_user), conn=Dep
 
 class OrganizeIn(BaseModel):
     day: str | None = None
+    preserve_edits: bool = False
 
 
 @app.post("/api/logs/organize")
 def organize_now(body: OrganizeIn, user=Depends(log_writer), conn=Depends(db)):
-    lg = log_svc.organize_day(conn, user, body.day or date.today().isoformat(), force=True)
+    lg = log_svc.organize_day(conn, user, body.day or date.today().isoformat(), force=not body.preserve_edits)
     if not lg:
         raise HTTPException(400, "今天还没有随手记")
     site_agents.quality_from_log(conn, log_svc.get_log(conn, lg["id"]))
@@ -1826,10 +1987,12 @@ def _feed_writer(user: dict) -> None:
 
 
 @app.get("/api/feed")
-def get_feed(before: str | None = None, limit: int = 20, mine: int = 0, view: str = "", author: int | None = None, place: str = "",
+def get_feed(before: str | None = None, limit: int = 20, key: str | None = None, mine: int = 0, view: str = "", author: int | None = None, place: str = "",
              lat: float | None = None, lon: float | None = None, user=Depends(current_user), conn=Depends(db)):
     if user["role"] == "admin":
         raise HTTPException(403, "系统管理员不参与现场动态")
+    if key is not None:
+        return feed_svc.focused_feed(conn, user, key)
     geo = {"place": place.strip()[:30], "lat": lat, "lon": lon} if (place.strip() or lat is not None) else None
     return feed_svc.feed(conn, user, before, limit, bool(mine), view if view in ("follow", "fav", "ai", "notes_today") else "", author, geo)
 
@@ -1956,8 +2119,25 @@ def _scheduled_jobs(now: datetime) -> None:
         conn.close()
 
 
+def _agent_patrol() -> None:
+    """独立于每日任务，夜间和无页面访问时也核查台账。"""
+    from .services import agent_patrol
+    if os.environ.get("ZB_SCHEDULER", "1") == "0":
+        return
+    conn = connect()
+    try:
+        scope = " WHERE " + _REAL_PROJECT_FILTER if _real_profile() else ""
+        for p in all_(conn, "SELECT p.id FROM projects p" + scope):
+            try:
+                agent_patrol.scan(conn, p["id"], scheduled=True)
+            except Exception:
+                log.exception("智能体巡查失败，保留上次结果，项目 %s", p["id"])
+    finally:
+        conn.close()
+
+
 def _scheduler() -> None:
-    """每天 7 点后对每个项目自动判定一次（服务常驻即生效）。多个进程连同一个库时，只有持有调度锁的进程运行。"""
+    """持锁进程每轮巡查，另按时段运行每日任务。"""
     while True:
         held = jobs.hold_scheduler()
         if held:
@@ -1965,6 +2145,10 @@ def _scheduler() -> None:
                 _scheduled_jobs(datetime.now())
             except Exception:  # noqa: BLE001
                 log.exception("定时判定失败")
+            try:
+                _agent_patrol()
+            except Exception:
+                log.exception("智能体后台巡查失败")
             try:
                 _ai_retries()
             except Exception:  # noqa: BLE001

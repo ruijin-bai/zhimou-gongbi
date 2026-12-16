@@ -32,6 +32,21 @@ CREATE TABLE IF NOT EXISTS doc_register (
   created_at TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_doc_register ON doc_register(project_id, code);
+CREATE TABLE IF NOT EXISTS doc_followups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL,
+  doc_id INTEGER NOT NULL REFERENCES doc_register(id),
+  version INTEGER NOT NULL,
+  state TEXT NOT NULL CHECK(state IN ('assigned','reported','filed')),
+  actor_id INTEGER NOT NULL,
+  issuer_id INTEGER NOT NULL,
+  owner_id INTEGER,
+  task TEXT NOT NULL,
+  due_date TEXT,
+  result TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(project_id,doc_id,version)
+);
 """
 
 UNITS = {
@@ -81,7 +96,9 @@ def parse(text: str) -> tuple[list[dict], list[dict]]:
         if direction == "in" and from_u in ("CA", "CHEC") and SKIP.search(title):
             skip.append({"title": title, "code": code, "why": "公司行政类通知，与项目执行无关"})
             continue
-        key = (re.sub(r"[-－]\d{4}$", "", _na(r.get("发信方编码"))), title)
+        # 分发给不同单位的同名文件须分别保留。没有发信方编号时按文档编码区分。
+        ref = re.sub(r"[-－]\d{4}$", "", _na(r.get("发信方编码")))
+        key = (direction, from_u, to_u, ref or code, title)
         if key in seen:
             skip.append({"title": title, "code": code, "why": "同一文件重发"})
             continue
@@ -94,12 +111,26 @@ def parse(text: str) -> tuple[list[dict], list[dict]]:
 
 
 def import_rows(conn, project_id: int, rows: list[dict]) -> int:
+    from ..db import tx
+    with tx(conn):
+        return _upsert_rows(conn, project_id, rows)
+
+
+def _upsert_rows(conn, project_id: int, rows: list[dict]) -> int:
     from ..db import now_iso
     n = 0
     for x in rows:
+        bound = conn.execute("""SELECT d.* FROM doc_register d WHERE d.project_id=? AND d.code=?
+                            AND EXISTS(SELECT 1 FROM doc_followups h WHERE h.doc_id=d.id AND h.project_id=d.project_id)""",
+                            (project_id, x["code"])).fetchone()
+        if bound and any(bound[k] != x[k] for k in ("direction", "title", "from_unit", "to_unit", "sender_ref")):
+            raise ValueError(f"文档编码 {x['code']} 已有办理记录，本次文件信息不一致。请先核对编码，本批未导入。")
         cur = conn.execute("""INSERT INTO doc_register (project_id, direction, doc_type, title, code, sender_ref, from_unit, to_unit, dept, author, doc_date, channel,
                               registrar, category, action, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                              ON CONFLICT(project_id, code) DO UPDATE SET title=excluded.title, category=excluded.category, action=excluded.action, doc_date=excluded.doc_date""",
+                              ON CONFLICT(project_id, code) DO UPDATE SET direction=excluded.direction, doc_type=excluded.doc_type,
+                              title=excluded.title, sender_ref=excluded.sender_ref, from_unit=excluded.from_unit, to_unit=excluded.to_unit,
+                              dept=excluded.dept, author=excluded.author, doc_date=excluded.doc_date, channel=excluded.channel,
+                              registrar=excluded.registrar, category=excluded.category, action=excluded.action""",
                            (project_id, x["direction"], x["doc_type"], x["title"], x["code"], x["sender_ref"], x["from_unit"], x["to_unit"], x["dept"], x["author"],
                             x["doc_date"], x["channel"], x["registrar"], x["category"], x["action"], now_iso()))
         n += cur.rowcount or 0
@@ -107,8 +138,13 @@ def import_rows(conn, project_id: int, rows: list[dict]) -> int:
 
 
 def unit_of(user: dict):
-    co = user.get("company") or ""
-    return next((u for k, u in COMPANY_UNIT if k in co), None)
+    co = (user.get("company") or "").strip()
+    if co in ("FHB", "FHEC"):
+        return co
+    if not co or co.upper() in UNITS:
+        return None
+    matches = {u for k, u in COMPANY_UNIT if k in co}
+    return next(iter(matches)) if len(matches) == 1 else None
 
 
 VIEW_ROLES = {"manager", "eng_sup", "safety_sup", "leader", "tech", "sub_safety"}
@@ -119,7 +155,20 @@ def register(app) -> None:
     from fastapi import Depends, File, HTTPException, UploadFile
 
     from .. import main as M
-    from ..db import all_
+    from ..db import all_, tx
+    from ..services import correspondence as flow
+
+    @app.post("/api/doc-register/{doc_id}/followup")
+    def handle(doc_id: int, body: dict, user=Depends(M.current_user), conn=Depends(M.db)):
+        try:
+            with tx(conn):
+                return flow.record(conn, user, doc_id, body)
+        except PermissionError as e:
+            raise HTTPException(403, str(e)) from None
+        except LookupError as e:
+            raise HTTPException(409, str(e)) from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
 
     @app.get("/api/doc-register")
     def doc_register(user=Depends(M.current_user), conn=Depends(M.db)):
@@ -128,10 +177,22 @@ def register(app) -> None:
         rows = all_(conn, "SELECT * FROM doc_register WHERE project_id=? ORDER BY doc_date DESC, id DESC", (user["project_id"],))
         if user["role"] in ("tech", "sub_safety"):
             u = unit_of(user)
-            rows = [r for r in rows if r["to_unit"] == "SC" or (u and (r["from_unit"] == u or r["to_unit"] == u))]   # 发给全部分包（SC）的不依赖单位映射
+            # 对缺少 OA 代码的本单位全称只允许精确匹配，保留各分包公共件。禁止把港湾等保留代码当作分包名称。
+            company = (user.get("company") or "").strip()
+            allowed = {u} if u else set()
+            if company and company.upper() not in UNITS and company not in UNITS.values():
+                allowed.add(company)
+            rows = [r for r in rows if r["to_unit"] == "SC" or r["from_unit"] in allowed or r["to_unit"] in allowed]
+        internal = user["role"] in flow.INTERNAL
+        history = flow.history(conn, user["project_id"]) if internal else {}
         for r in rows:
+            if internal and r["direction"] == "in":
+                r["history"] = history.get(r["id"], [])
+                r["follow"] = r["history"][0] if r["history"] else None
+                r["can_report"] = bool(r["follow"] and r["follow"]["state"] == "assigned" and r["follow"]["owner_id"] == user["id"])
             r["from_name"], r["to_name"] = UNITS.get(r["from_unit"], r["from_unit"]), UNITS.get(r["to_unit"], r["to_unit"])
-        return {"items": rows, "units": UNITS, "can_import": user["role"] in IMPORT_ROLES,
+        return {"items": rows, "units": UNITS, "internal": internal,
+                "handlers": flow.handlers(conn, user["project_id"]) if user["role"] in IMPORT_ROLES else [], "can_import": user["role"] in IMPORT_ROLES,
                 "note": "登记信息取自项目收发文清单（OA 导出），只记文件元数据，不含正文；“需办理 / 需审核 / 需配合”是按标题给出的登记提示，以实际办理为准。"}
 
     @app.post("/api/doc-register/import")
@@ -148,5 +209,8 @@ def register(app) -> None:
         keep, skip = parse(text)
         if not keep and not skip:
             raise HTTPException(400, "没有读到收发文记录：请用 OA 导出的收发文清单（CSV 格式）")
-        n = import_rows(conn, user["project_id"], keep)
+        try:
+            n = import_rows(conn, user["project_id"], keep)
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from None
         return {"imported": n, "kept": len(keep), "skipped": skip}

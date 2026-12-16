@@ -30,14 +30,14 @@ const ehFold = {
 const EhKpis = {
   props: { list: Array },
   template: `<div :class="['zb-kpis', 'n' + list.length]">
-    <button v-for="k in list" :key="k.k" type="button" :class="['zb-kpi', k.tone]" @click="pick(k)"><span class="zb-kpi-ic"><ic :n="k.icon"></ic></span>
+    <button v-for="k in list" :key="k.k" type="button" :disabled="k.value === 0 || k.value === '—'" :class="['zb-kpi', k.tone]" @click="pick(k)"><span class="zb-kpi-ic"><ic :n="k.icon"></ic></span>
       <span class="zb-kpi-b"><span class="zb-kpi-l">{{ k.label }}</span><b class="zb-kpi-v">{{ k.value }}<small v-if="k.unit">{{ k.unit }}</small></b><span class="zb-kpi-s" :title="k.sub">{{ k.sub }}</span></span><ic n="chevron" class="zb-kpi-go"></ic></button></div>`,
   methods: { pick(k) { if (k.fn) k.fn(); else todoGo(k.route); } },
 };
 
 // 今日简报一行：取 /api/todo 的 attention（后端已按岗位挑结论句、按 scope_ok 把关）。标签按真实来源，不冒用“AI按当前事实整理”
 const EhBrief = {
-  props: { a: Object },
+  props: { a: Object, fallback: String },
   emits: ["changed"],
   template: `<section class="zb-card eh-brief"><span :class="['zb-src', a && a.source === 'ai' ? 'ai' : '']">{{ label }}<help-tip v-if="tip" :text="tip"></help-tip></span>
     <span class="eh-brief-t" :title="text">{{ text }}</span>
@@ -45,14 +45,16 @@ const EhBrief = {
   data: () => ({ busy: false }),
   computed: {
     missing() { return !this.a || !this.a.enabled || this.a.missing; },
-    label() { return this.missing ? "今日简报尚未生成" : (PM_BRIEF_LABEL[this.a.source] || "今日简报"); },
+    unavailable() { return !this.missing && (!this.a.headline || /^简报Agent暂不可用/.test(this.a.headline)); },
+    label() { return this.unavailable ? "按台账整理" : this.missing ? "今日简报尚未生成" : (PM_BRIEF_LABEL[this.a.source] || "今日简报"); },
     text() {
       if (this.missing) return "简报只汇总进度、质量、安全，点“生成”由简报Agent 按当前事实整理。";
       const h = this.a.headline || "";
-      return /^简报Agent暂不可用/.test(h) || !h ? "简报里没有需要关注的结论。" : h;
+      return this.unavailable ? this.fallback || "简报未形成结论，请核对待办和台账。" : h;
     },
     tip() {
       if (this.missing) return "";
+      if (this.unavailable) return "今日简报未形成有效结论，以下数字取自当前岗位台账。";
       return [this.a.at ? "生成于 " + fmtDT(this.a.at) : "", this.a.source === "system" ? this.a.note : ""].filter(Boolean).join("。");
     },
   },
@@ -132,14 +134,7 @@ const EhTodo = {
   emits: ["changed"],
   template: `<section class="zb-card eh-todo" id="eh-todo"><div class="zb-ch"><ic n="clipboard"></ic><h2>待我处理</h2>
       <span class="grow"></span><span class="tiny muted" v-if="note">{{ note }}</span></div>
-    <div v-fit="180" :class="['eh-todo-fit', {all}]"><todo-board :d="d" @changed="$emit('changed')"></todo-board></div>
-    <button type="button" class="zb-m-more eh-todo-all" v-if="n > 2" @click="all = !all">{{ all ? '收起' : '查看全部 ' + n + ' 项' }}</button></section>`,
-  data: () => ({ all: false }),
-  computed: {
-    entries() { return todoEntries(this.d.items); },
-    n() { return this.entries.length; },
-    late() { return this.entries.filter((e) => e.overdue).length; },
-  },
+    <div v-fit="180" class="eh-todo-fit all"><todo-board ref="board" :d="d" @changed="$emit('changed')"></todo-board></div></section>`,
 };
 
 // ============================================================================ 工程主管
@@ -148,11 +143,14 @@ const EngBoard = {
   components: { EhKpis, EhBrief, EhExtra, EhTodo, EhPairBars },
   template: `<div class="eh-home">
     <section class="zb-hero"><div class="zb-hero-tx"><h1>{{ projName }}</h1><div class="zb-hero-sub">工程主管 · 智能管理台</div></div></section>
-    <load-state compact v-if="err && !d" :error="err" @retry="load"></load-state>
+    <load-state compact v-if="err" :error="err" @retry="load"></load-state>
     <load-state compact v-else-if="!d" :loading="true"></load-state>
-    <template v-if="d">
+    <template v-if="d && !err">
     <component :is="subToday" v-if="weekOpen && subToday" bare @close="weekOpen = false"></component>
-    <eh-brief :a="d.attention" @changed="load"></eh-brief>
+    <field-incoming @change="handoff"></field-incoming>
+    <field-queue :items="d.items" :incoming="incoming"></field-queue>
+    <div v-if="delayed" class="banner warn">待复核列表未更新。<button type="button" class="zb-link" @click="handoff(null)">重新读取</button></div>
+    <eh-brief :a="d.attention" :fallback="engSummary" @changed="load"></eh-brief>
 
     <div class="zb-row eh-r4">
       <section :class="['zb-card', 'eh-dom', {shut: shut('prog')}]"><div class="zb-ch" @click="tog('prog')"><ic n="trend"></ic><h2>进度</h2><span class="grow"></span>
@@ -160,22 +158,22 @@ const EngBoard = {
         <div class="zb-body">
           <div class="eh-li" v-if="slip.length"><span class="eh-k">进度信号</span><span class="eh-v"><template v-for="(s, i) in slip.slice(0, 2)" :key="s.code"><span :class="['chip', s.level === 'red' ? 'red' : 'orange']">{{ s.level === 'red' ? '红' : s.level === 'orange' ? '橙' : '黄' }}</span>{{ s.short_name || s.name }}<small>（{{ s.rule }}）</small><template v-if="i < Math.min(2, slip.length) - 1">；</template></template><template v-if="slip.length > 2"> 等 {{ slip.length }} 项</template></span></div>
           <div class="eh-li" v-else><span class="eh-k">进度信号</span><span class="eh-v muted">暂无</span></div>
-          <div class="eh-li" v-if="ms"><span class="eh-k">关键节点</span><span class="eh-v" :title="ms.name"><b>{{ ms.short_name || ms.name }}</b> 计划 {{ ms.p6_date || '—' }}<small> · 模拟 P50 {{ ms.p50 || '—' }} · 按期概率估计 {{ ms.prob_label || '未知' }}</small></span></div>
+          <div class="eh-li" v-if="ms"><button v-if="ms.code && d.p6?.import_id" type="button" class="zb-link" @click="go('planck',{node:ms.code,batch:d.p6.import_id})">节点倒查</button><span v-else class="eh-k">关键节点</span><span class="eh-v" :title="ms.name"><b>{{ ms.short_name || ms.name }}</b> 计划 {{ ms.p6_date || '—' }}<small> · 模拟 P50 {{ ms.p50 || '—' }} · 按期概率估计 {{ ms.prob_label || '未知' }}</small></span></div>
           <div class="eh-li" v-else><span class="eh-k">关键节点</span><span class="eh-v muted">还没有里程碑预测</span></div>
           <div class="eh-li" v-if="!p6"><span class="eh-v"><a @click="go('progress', {tab: 'plan'})">未导入 P6 计划，去导入</a></span></div>
           <div class="zb-foot"><a @click="todoGo('progress?tab=alerts')">预警</a><a v-if="has('gate')" @click="todoGo('gate')">开工条件</a><a @click="todoGo('progress?tab=forecast')">预测与赶工 <ic n="chevron"></ic></a></div></div></section>
 
       <section :class="['zb-card', 'eh-dom', {shut: shut('qual')}]"><div class="zb-ch" @click="tog('qual')"><ic n="shield"></ic><h2>质量</h2><span class="grow"></span><span class="tiny muted">当前台账</span></div>
         <div class="zb-body">
-          <div class="eh-nums"><div><b>{{ q.open || 0 }}</b><span>未闭环</span></div><div :class="{red: q.overdue}"><b>{{ q.overdue || 0 }}</b><span>超期</span></div><div><b>{{ q.reminders || 0 }}</b><span>质控提醒</span></div></div>
-          <div class="eh-li" v-if="qTodo"><span class="eh-v">资料与试验核对 <b>{{ qTodo }}</b> 项，在待我处理办理</span></div>
+          <div class="eh-nums"><button type="button" @click="todoGo('quality?only=open')" :disabled="!q.open"><b>{{ q.open ?? '—' }}</b><span>未闭环<ic v-if="q.open" n="chevron"></ic></span></button><button type="button" :class="{red: q.overdue}" @click="todoGo('quality?only=qualityLate')" :disabled="!q.overdue"><b>{{ q.overdue ?? '—' }}</b><span>超期<ic v-if="q.overdue" n="chevron"></ic></span></button><button type="button" @click="todoGo('quality?only=reminders')" :disabled="!q.reminders"><b>{{ q.reminders ?? '—' }}</b><span>质控提醒<ic v-if="q.reminders" n="chevron"></ic></span></button></div>
+          <div class="eh-li" v-if="qTodo"><span class="eh-v"><button type="button" class="zb-link" @click="toTodo">查看质量待办 {{ qTodo }} 项 <ic n="chevron"></ic></button></span></div>
           <div class="zb-foot"><a @click="todoGo('quality')">质量台账</a><a v-if="has('conceal')" @click="todoGo('conceal')">工序验收</a><a v-if="has('tickets')" @click="todoGo('tickets')">材料 <ic n="chevron"></ic></a></div></div></section>
 
 
     </div>
 
     <div class="zb-row eh-r2">
-      <eh-todo :d="d" :tip="d.boundary" @changed="load"></eh-todo>
+      <eh-todo ref="tasks" :d="d" :tip="d.boundary" @changed="load"></eh-todo>
       <section :class="['zb-card', 'eh-tabs', {shut: shut('side')}]"><div class="zb-ch"><div class="eh-seg" role="tablist">
           <button v-for="t in sideTabs" :key="t.k" type="button" role="tab" :aria-selected="side === t.k" :class="{on: side === t.k}" @click="pickSide(t.k)">{{ t.name }}<b v-if="t.n">{{ t.n }}</b></button></div>
           <span class="grow"></span><help-tip v-if="sideTip" :text="sideTip"></help-tip><button type="button" class="zb-link eh-fold-t" v-if="narrow" @click="tog('side')">{{ shut('side') ? '展开' : '收起' }}</button></div>
@@ -197,7 +195,7 @@ const EngBoard = {
           <div class="zb-foot"><eh-extra home="eng"></eh-extra></div></div></section>
     </div>
     </template></div>`,
-  data: () => ({ d: null, e: null, p: null, err: null, side: "trend", bkAll: false, weekOpen: false }),
+  data: () => ({incoming:null, delayed:false,  d: null, e: null, p: null, err: null, side: "trend", bkAll: false, weekOpen: false }),
   computed: {
     projName() { return store.me && store.me.project ? store.me.project.name : ""; },
     ov() { const o = {}; for (const x of (this.d && this.d.overview) || []) o[x.label] = x; return o; },
@@ -206,7 +204,13 @@ const EngBoard = {
     s() { return (this.p && this.p.kpis && this.p.kpis.safety) || {}; },
     slip() { return (this.e && this.e.slip) || []; },
     ms() { return (this.p && this.p.kpis && this.p.kpis.milestone) || null; },
-    qTodo() { return this.d.items.filter((i) => i.module === "quality").length; },
+    engSummary() {
+      const parts = [];
+      if (this.slip.length) parts.push("进度信号 " + this.slip.length + " 项");
+      if (this.q.overdue) parts.push("质量超期 " + this.q.overdue + " 项");
+      return parts.join("，");
+    },
+    qTodo() { return todoEntries(this.d.items).filter((i) => i.module === "quality").length; },
     units() { return ((this.p && this.p.companies) || []).filter((c) => c.safety_open).map((c) => ({ name: ehShort(c.company), open: c.safety_open, overdue: c.safety_overdue })); },
     // 本岗相关提醒：简报里排第一的安全条目（只取标题，原文在悬停提示）；整改办理仍在安全台账
     tips() { return ((this.d.attention && this.d.attention.items) || []).filter((i) => i.area === "安全").slice(0, 1); },
@@ -232,9 +236,20 @@ const EngBoard = {
   mounted() { this.load(); },
   methods: {
     go, todoGo, ehShort,
+    async handoff(id){
+      const previous=this.d;
+      try{
+        const fresh=await GET("/api/todo",{quiet:true});
+        if(this.d!==previous)return;
+        this.delayed=false;this.d=fresh;this.incoming=id;
+      }catch(_){this.delayed=true;}
+    },
     has(k) { return navRolePages(roleOf()).some((p) => p.k === k); },
     pickSide(k) { this.side = k; if (this.narrow) this.opened = { ...this.opened, side: true }; },
-    toTodo() { const el = document.getElementById("eh-todo"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); },
+    toTodo() {
+      const b = this.$refs.tasks?.$refs.board;
+      if (b) { b.reset(); b.tab = "quality"; b.all = true; }
+      const el = document.getElementById("eh-todo"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); },
     async load() {
       try {
         const [d, e] = await Promise.all([GET("/api/todo"), GET("/api/eng/overview")]);
@@ -253,8 +268,8 @@ const EhCands = {
   emits: ["changed"],
   template: `<section class="zb-card eh-cand" id="eh-cand"><div class="zb-ch"><ic n="sparkles"></ic><h2>AI 候选确认</h2><span class="zb-n" v-if="n">{{ n }}</span><span class="grow"></span><span class="zb-src">AI 识别 · 人工确认后入台账</span></div>
     <div class="zb-empty" v-if="!groups.length">当前没有待确认的 AI 候选。现场照片识别出疑似隐患后会出现在这里。</div>
-    <div class="eh-cg" v-for="g in groups.slice(0, 1)" :key="g.key"><eh-cand-row :g="g" @open="cur = g"></eh-cand-row></div>
-    <div class="pm-more" v-if="groups.length > 1"><button class="zb-link" type="button" @click="all = true">另有 {{ groups.length - 1 }} 张照片的候选，查看全部 <ic n="chevron"></ic></button></div>
+    <div class="eh-cg" v-for="g in groups.slice(0, previewCount)" :key="g.key"><eh-cand-row :g="g" @open="cur = g"></eh-cand-row></div>
+    <div class="pm-more" v-if="groups.length > previewCount"><button class="zb-link" type="button" @click="all = true">另有 {{ groups.length - previewCount }} 张照片的候选，查看全部 <ic n="chevron"></ic></button></div>
     <zb-drawer v-if="all" :title="'AI 候选确认 · ' + groups.length + ' 张照片'" :wide="true" @close="all = false">
       <zb-paged :items="groups" :size="6" :m-size="4" unit="张照片" :fit="false"><template #default="{ item: g }"><div class="eh-cg"><eh-cand-row :g="g" @open="cur = g"></eh-cand-row></div></template></zb-paged></zb-drawer>
     <zb-drawer v-if="cur" :title="'确认处理 · ' + cur.items.length + ' 项'" :wide="true" @close="cur = null">
@@ -275,7 +290,12 @@ const EhCands = {
     computed: { scene() { const f = this.g.items[0].finding; return (f && f.body && f.body.scene) || ""; } },
     methods: { todoGo, lv(it) { return (it.finding && it.finding.level_name) || (it.tone === "red" ? "高" : "中"); } },
   } },
-  data: () => ({ all: false, cur: null }),
+  data: () => ({ all: false, cur: null, previewCount: 1 }),
+  mounted() {
+    this.onSize = () => { this.previewCount = window.innerWidth < 1100 ? 1 : window.innerHeight >= 860 ? 3 : 2; };
+    this.onSize(); window.addEventListener("resize", this.onSize);
+  },
+  unmounted() { window.removeEventListener("resize", this.onSize); },
   computed: {
     n() { return this.groups.reduce((a, g) => a + g.items.length, 0); },
     comp() { return window.CandidateGroup || null; },
@@ -285,17 +305,25 @@ const EhCands = {
 
 const SafetyBoard = {
   mixins: [ehFold],
-  components: { EhKpis, EhBrief, EhExtra, EhTodo, EhCands, EhPairBars, SafetyWatch },
+  components: { EhKpis, EhBrief, EhExtra, EhTodo, EhCands, EhPairBars, SafetyWatch, InvestigationTasks },
   template: `<div class="eh-home">
     <section class="zb-hero"><div class="zb-hero-tx"><h1>{{ projName }}</h1><div class="zb-hero-sub">安全主管 · 智能管理台</div></div>
-      <button class="btn sm eh-hero-btn" type="button" v-if="can('site_safety')" :disabled="scanning" @click="rescan" title="对未识别的现场照片重新跑一遍 AI 识别">{{ scanning ? '识别中' : '重新识别照片' }}</button></section>
-    <load-state compact v-if="err && !d" :error="err" @retry="load"></load-state>
+      <div class="row wrap eh-hero-btn">
+        <button class="btn sm" type="button" @click="showTasks=true">调查任务</button>
+        <button class="btn sm" type="button" v-if="can('site_safety')" :disabled="scanning" @click="rescan" title="对未识别的现场照片重新跑一遍 AI 识别">{{ scanning ? '识别中' : '重新识别照片' }}</button>
+      </div></section>
+    <investigation-tasks v-if="showTasks" @close="showTasks=false; if (hasTaskLink) go('sdash')" @changed="load"></investigation-tasks>
+    <load-state compact v-if="err" :error="err" @retry="load"></load-state>
     <load-state compact v-else-if="!d" :loading="true"></load-state>
-    <template v-if="d && s">
+    <template v-if="d && s && !err">
     <eh-kpis :list="kpis"></eh-kpis>
-    <eh-brief :a="d.attention" @changed="load"></eh-brief>
+    <eh-brief :a="d.attention" :fallback="safetySummary" @changed="load"></eh-brief>
+    <div class="zb-row sd-work">
+      <eh-todo :d="board" :tip="d.boundary" @changed="load"></eh-todo>
+      <eh-cands v-if="cands.length" :groups="cands" @changed="load"></eh-cands>
+    </div>
     <safety-watch><template #under-days>
-<div class="eh-side"><eh-cands :groups="cands" @changed="load"></eh-cands>
+    <div class="eh-side">
       <section :class="['zb-card', 'eh-tabs', {shut: shut('side')}]"><div class="zb-ch"><div class="eh-seg" role="tablist">
           <button v-for="t in sideTabs" :key="t.k" type="button" role="tab" :aria-selected="side === t.k" :class="{on: side === t.k}" @click="pickSide(t.k)">{{ t.name }}</button></div>
           <span class="grow"></span><span class="tiny muted eh-tabs-m">{{ sideMeta }}</span><help-tip :text="sideTip"></help-tip><button type="button" class="zb-link eh-fold-t" v-if="narrow" @click="tog('side')">{{ shut('side') ? '展开' : '收起' }}</button></div>
@@ -313,12 +341,8 @@ const SafetyBoard = {
           <div class="zb-foot"><eh-extra home="sdash"></eh-extra></div></div></section></div>
     </template></safety-watch>
 
-    <div class="zb-row eh-r2 sd">
-      <eh-todo :d="board" :tip="d.boundary" @changed="load" :note="cands.length ? 'AI 候选在上方确认' : ''"></eh-todo>
-
-    </div>
     </template></div>`,
-  data: () => ({ d: null, s: null, err: null, scanning: false, side: "co", allCands: null }),
+  data: () => ({ d: null, s: null, err: null, scanning: false, side: "co", allCands: null, showTasks:!!store.route.params.investigation }),
   computed: {
     projName() { return store.me && store.me.project ? store.me.project.name : ""; },
     k() { return this.s.kpis; },
@@ -340,6 +364,14 @@ const SafetyBoard = {
       }
       return out;
     },
+    hasTaskLink(){ return !!store.route.params.investigation; },
+    safetySummary() {
+      const parts = [];
+      if (this.k.overdue) parts.push("超期未闭环 " + this.k.overdue + " 项");
+      if (this.k.review) parts.push("整改待复核 " + this.k.review + " 项");
+      if (this.k.high) parts.push("高风险 " + this.k.high + " 项");
+      return parts.join("，");
+    },
     board() { return { ...this.d, items: this.d.items.filter((i) => i.source !== "candidate" && i.source !== "candidate_more") }; },
     catMax() { return Math.max(1, ...this.s.by_category.map((c) => c.n)); },
     sideTabs() { return [{ k: "co", name: "分包对比" }, { k: "cat", name: "隐患分布" }, { k: "trend", name: "近 14 天" }]; },
@@ -357,13 +389,13 @@ const SafetyBoard = {
         { k: "cand", label: "待确认候选", icon: "sparkles", value: cn, sub: "AI 识别，待人工确认", tone: cn ? "orange" : "", fn: () => this.scrollTo("eh-cand") },
         { k: "late", label: "超期未闭环", icon: "clock", value: k.overdue, sub: `未闭环 ${k.open} 项中`, tone: k.overdue ? "red" : "", route: "safety?only=overdue" },
         { k: "high", label: "高风险", icon: "alert", value: k.high, sub: "未闭环中", tone: k.high ? "orange" : "", route: "safety?only=high" },
-        { k: "done", label: "本周闭环", icon: "check-circle", value: this.weekDone, sub: k.review ? `另有整改待复核 ${k.review}` : "按闭环日", tone: "green", route: "safety?only=week" },
+        { k: "done", label: "本周闭环", icon: "check-circle", value: this.weekDone, sub: "按闭环日统计", tone: "green", route: "safety?only=week" },
       ];
     },
   },
   mounted() { this.load(); },
   methods: {
-    can, pct, ehShort,
+    go, can, pct, ehShort,
     pickSide(k) { this.side = k; if (this.narrow) this.opened = { ...this.opened, side: true }; },
     scrollTo(id) { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); },
     async load() {

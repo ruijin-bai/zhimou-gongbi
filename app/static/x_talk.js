@@ -14,7 +14,7 @@
         <div class="seg"><button v-for="k in KINDS" :key="k[0]" :class="{on: kind === k[0]}" @click="kind = k[0]; load()">{{ k[1] }}</button></div>
         <div class="seg"><button :class="{on: status === 'open'}" @click="status = 'open'; load()">进行中<template v-if="counts.open"> {{ counts.open }}</template></button>
           <button :class="{on: status === 'closed'}" @click="status = 'closed'; load()">已关闭<template v-if="counts.closed"> {{ counts.closed }}</template></button></div>
-        <input class="in talk-q" v-model.trim="q" placeholder="搜名称、工点" @keyup.enter="load()">
+        <input class="in talk-q" type="search" aria-label="搜索讨论组名称或工点" v-model.trim="q" placeholder="搜名称、工点" @keyup.enter="!$event.isComposing && load()" @keydown.esc.stop="q = ''">
         <div class="grow"></div>
         <button class="btn primary sm" v-if="canWrite" @click="openNew"><ic n="plus"></ic> 建讨论组</button></div>
       <div class="talk-new" v-if="creating">
@@ -28,9 +28,13 @@
           <input class="in" v-model="nf.part" maxlength="30" list="talk-parts" placeholder="工点（可不填），如 3#墩"><datalist id="talk-parts"><option v-for="p in opts.parts" :key="p" :value="p"></option></datalist></div>
         <div class="row mt" style="justify-content:flex-end"><button class="btn" @click="creating = false">取消</button>
           <button class="btn primary" :disabled="busy || !nf.title.trim()" @click="create">{{ busy ? '创建中' : '建组' }}</button></div></div>
-      <load-state v-if="!list" loading :error="err" @retry="load()"></load-state>
+      <div class="row wrap small mt" v-if="q" aria-live="polite">
+        <span class="muted">{{ err ? '搜索失败' : list ? '找到 ' + list.length + ' 个讨论组' : '正在查找…' }}</span>
+        <button type="button" class="btn sm ghost" @click="q = ''; $el.querySelector('.talk-q')?.focus()">清除搜索</button>
+      </div>
+      <load-state v-if="!list" :loading="!err" :error="err" @retry="load()"></load-state>
       <template v-else>
-        <zb-paged :items="list" :size="10" :m-size="5" :fit="false" unit="个讨论组"><template #default="{ item: x }"><div class="talk-g" @click="$emit('open', x.id)">
+        <zb-paged :items="list" :size="10" :m-size="5" :fit="false" unit="个讨论组"><template #default="{ item: x }"><div class="talk-g" tabindex="0" role="button" @click="$emit('open', x.id)" @keydown.enter.prevent="$emit('open', x.id)" @keydown.space.prevent="$emit('open', x.id)">
           <span :class="['talk-ic', 'k-' + x.kind]"><ic :n="KIND_IC[x.kind]"></ic></span>
           <div class="grow"><div class="talk-t"><b>{{ x.title }}</b> <span class="chip blue">{{ x.kind_name }}</span>
               <span class="chip orange" v-if="x.pinned">置顶</span><span class="chip green" v-if="x.status !== 'open'">{{ x.kind === 'issue' ? '已解决' : '已关闭' }}</span></div>
@@ -83,7 +87,7 @@
     data: () => ({ KINDS: [["", "全部"], ["topic", "话题"], ["issue", "问题"], ["special", "专题"]], KIND_IC,
       KIND_TIP: { topic: "随便聊聊、经验分享", issue: "要解决的事，解决后关闭", special: "围绕一件大事持续讨论" },
       TITLE_TIP: { topic: "话题名称，如：冬季混凝土养护经验", issue: "问题，如：3#墩钢筋到场晚", special: "专题名称，如：雨季施工专题" },
-      kind: "", status: "open", q: "", list: null, counts: {}, err: null, canWrite: false,
+      kind: "", status: "open", q: "", searchTimer: null, listRequest: 0, list: null, counts: {}, err: null, canWrite: false,
       creating: false, opts: { parts: [], activities: [] }, nf: { kind: "topic", title: "", intro: "", part: "", activity_code: "" },
       d: null, draft: "", pics: [], uploading: false, cmt: 0, cdraft: "", replyTo: null, busy: false, store }),
     computed: {
@@ -93,14 +97,30 @@
         return this.status === "closed" ? "没有已关闭的讨论组" : this.canWrite ? "还没有讨论组。点“建讨论组”，按话题、问题或专题拉同事一起讨论" : "还没有讨论组";
       },
     },
-    watch: { gid() { this.reload(); }, tick() { this.reload(); } },
+    watch: {
+      gid() { this.reload(); },
+      tick() { this.reload(); },
+      q() {
+        clearTimeout(this.searchTimer);
+        this.listRequest++;
+        this.err = null;
+        this.list = null;
+        this.searchTimer = setTimeout(() => this.load(), this.q ? 260 : 0);
+      },
+    },
+    beforeUnmount() { clearTimeout(this.searchTimer); this.listRequest++; },
     mounted() { this.reload(); },
     methods: {
       ago, fmtDT, atParts: (t) => window.atParts(t),
       reload() { if (this.gid) this.open(); else this.load(); },
       async load() {
-        try { const r = await GET(`/api/talk/groups?kind=${this.kind}&status=${this.status}&q=${encodeURIComponent(this.q)}`); this.list = r.items; this.counts = r.counts; this.canWrite = r.can_write; this.err = null; }
-        catch (e) { this.err = e; }
+        clearTimeout(this.searchTimer);
+        const request = ++this.listRequest;
+        this.err = null;
+        this.list = null;
+        try { const r = await GET(`/api/talk/groups?kind=${this.kind}&status=${this.status}&q=${encodeURIComponent(this.q)}`); if (request !== this.listRequest) return;
+          this.list = r.items; this.counts = r.counts; this.canWrite = r.can_write; this.err = null; }
+        catch (e) { if (request === this.listRequest) this.err = e; }
       },
       async open() {
         try { this.d = await GET(`/api/talk/groups/${this.gid}`); this.canWrite = !["leader", "admin"].includes(roleOf()); this.cmt = 0; this.replyTo = null; }
@@ -122,9 +142,15 @@
         catch (e) { toast(e.message, true); } finally { this.busy = false; }
       },
       async setStatus(closed, note) { try { this.d = { ...this.d, group: await POST(`/api/talk/groups/${this.gid}/status`, { closed, note }) }; this.open(); } catch (e) { toast(e.message, true); } },
-      close() {
-        const note = prompt(this.g.kind === "issue" ? "怎么解决的？（可不写）" : "关闭说明（可不写）", "");
-        if (note !== null) this.setStatus(true, note);
+      async close() {
+        const issue=this.g.kind==="issue",id=this.gid;
+        const note=await decideAt({title:issue?"关闭问题":"结束讨论",subject:this.g.title,
+          label:issue?"解决方法":"关闭说明",ok:"确认关闭",
+          save:async text=>{
+            const group=await POST(`/api/talk/groups/${id}/status`,{closed:true,note:text});
+            if(this.gid===id)this.d={...this.d,group};
+          }});
+        if(note!==null && this.gid===id)this.open();
       },
       reopen() { this.setStatus(false, ""); },
       async pin() { try { this.d = { ...this.d, group: await POST(`/api/talk/groups/${this.gid}/pin`, { pinned: !this.g.pinned }) }; } catch (e) { toast(e.message, true); } },

@@ -377,7 +377,10 @@ def test_gate_messages_link_to_the_gate_item(env):
     t1 = env["users"]["tech1"]
     assert pm.put("/api/gate/A1020/items/drawing/owner", json={"owner_id": t1}).status_code == 200
     rows = _notes_of(t1, "开工条件%")
-    assert rows and dbmod.loads(rows[-1]["link_json"]) == {"route": "gate", "params": {"open": "A1020"}}
+    batch = pm.get("/api/gate/A1020").json()["import_id"]
+    assert rows and dbmod.loads(rows[-1]["link_json"]) == {
+        "route": "gate", "params": {"open": "A1020", "cond": "drawing", "batch": str(batch)}
+    }
     conn = dbmod.connect()
     try:
         assert gate_svc.notify_due(conn, env["project_id"])["sent"] >= 1
@@ -403,8 +406,13 @@ def test_meeting_action_messages_link_somewhere(env):
     assert pm.post(f"/api/meetings/{mid}/items", json={"idx": 0, "text": a0["text"], "owner_id": a0["owner_id"], "due_date": a0["due_date"], "finding_id": fid}).status_code == 200
     assert pm.post(f"/api/meetings/{mid}/items", json={"idx": 1, "text": a1["text"], "owner_id": a1["owner_id"], "due_date": a1["due_date"]}).status_code == 200
     with_f = _notes_of(a0["owner_id"], "例会行动项%")
-    assert dbmod.loads(with_f[-1]["link_json"]) == {"route": "finding", "params": {"id": str(fid)}}
+    # 乙单位不能凭纪要跳转甲单位原单。本人收到同单位跟踪项时直达原单。
+    assert dbmod.loads(with_f[-1]["link_json"]) == {"route": "home", "params": {}}
+    assert login("tech2").get(f"/api/findings/{fid}").status_code == 404
     plain = _notes_of(a1["owner_id"], "例会行动项%")
+    assert pm.post(f"/api/meetings/{mid}/items", json={"text":"跟踪复核", "owner_id":env["users"]["tech1"], "finding_id":fid}).status_code == 200
+    linked = _notes_of(env["users"]["tech1"], "例会行动项%")
+    assert dbmod.loads(linked[-1]["link_json"]) == {"route": "finding", "params": {"id": str(fid)}}
     assert dbmod.loads(plain[-1]["link_json"]) == {"route": "home", "params": {}}     # 技术员首页的待办里有这条，可就地标记完成
 
 
@@ -536,7 +544,22 @@ def test_aimgr_units_and_model_list_state():
     out = run_js(r"""return [aimNum(999), aimNum(53400), aimNum(508000), aimNum(10000), aimNum(0)];""")
     assert out == ["999", "5.3万", "50.8万", "1万", "0"]
     src = read("x_aimgr.js")
-    assert 'v-else-if="!modelsDone">加载模型清单中' in src and "finally { this.modelsDone = true; }" in src
+    assert 'v-else-if="!modelsDone">加载模型清单中' in src
+    # 直接检验请求结束和切换供应商时的行为，迟到的旧响应不能结束新请求的加载状态。
+    state = run_js(r"""
+      const vm = { ...AiMgrPage.data(), o: { provider: "jiaorong" } };
+      const load = () => AiMgrPage.methods.loadModels.call(vm);
+      const old = load();
+      vm.o.provider = "deepseek";
+      await old;
+      const stale = [vm.modelsDone, vm.models.length];
+      await load();
+      const done = [vm.modelsDone, vm.models.length];
+      window.fetch = async () => { throw new Error("offline"); };
+      await load();
+      return { stale, done, failed: [vm.modelsDone, !!vm.modelErr, vm.models.length] };
+    """, {"/api/admin/ai/models": {"models": ["mock"]}})
+    assert state == {"stale": [False, 0], "done": [True, 1], "failed": [True, True, 0]}
 
 
 def test_circle_relative_time_uses_server_clock_when_available():

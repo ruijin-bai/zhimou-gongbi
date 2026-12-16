@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from .. import roles as R
 from ..agents import AGENT_BY_KEY
@@ -67,6 +67,60 @@ def view(f: dict, users: dict[int, str] | None = None) -> dict:
             "onspot": _is_onspot(f, body), "confirmed_by_name": users.get(f["confirmed_by"]), "returned": is_returned(f)}
 
 
+def handling_history(conn, f: dict, user: dict, names: dict) -> list[dict]:
+    """仅供已通过事项范围检查的详情使用。按动作解读，绝不直接返回审计详情或文件编号。"""
+    from .role_views import AUDIT_NAME, scope_ids
+
+    own = scope_ids(conn, user)
+    actions = {"confirm", "confirm_edit", "assign", "nudge", "rectifying", "resolved", "open", "dismissed"}
+    events = all_(conn, """SELECT action,user_id,created_at,detail FROM audit
+        WHERE target=? AND action LIKE 'finding.%' ORDER BY id""", (f"finding:{f['id']}",))
+    result, state = [], ""
+    for event in events:
+        act = event["action"].split(".", 1)[1]
+        uid = event["user_id"]
+        if act not in actions or uid not in names:
+            continue
+        label = AUDIT_NAME[event["action"]]
+        if act == "open":
+            label = "退回重改" if state == "rectifying" else "重新打开"
+        if act in ("open", "resolved", "rectifying", "dismissed"):
+            state = act
+        # 改派跨单位时，分包看动作，不转发其他单位人员或过往内部批注。
+        visible = own is None or uid in own
+        reason = act in ("open", "resolved", "nudge") or (act == "rectifying" and f["agent"] == "quality")
+        result.append({"action": label, "actor": names[uid] if visible else "",
+                       "at": event["created_at"], "note": event["detail"][:200] if visible and reason else ""})
+    return result
+
+
+def rectification_times(conn, f: dict) -> dict | None:
+    """从人工确认到首次提交整改和最终闭环。保留退回前的首次提交，不推断阅读或到场时间。"""
+    if (f["agent"] not in ("safety", "quality") or f["kind"] == "qc_reminder"
+            or not f["confirmed_at"] or f["status"] == "dismissed" or _is_onspot(f)):
+        return None
+    events = all_(conn, """SELECT action, created_at FROM audit WHERE target=? AND created_at>=?
+                          AND action IN ('finding.rectifying','finding.open','finding.resolved') ORDER BY id""",
+                  (f"finding:{f['id']}", f["confirmed_at"]))
+    submissions = [r["created_at"] for r in events if r["action"] == "finding.rectifying"]
+    returns = sum(prev["action"] == "finding.rectifying" and cur["action"] == "finding.open"
+                  for prev, cur in zip(events, events[1:]))
+
+    def elapsed(stamp):
+        if not stamp:
+            return None
+        try:
+            seconds = (datetime.fromisoformat(stamp) - datetime.fromisoformat(f["confirmed_at"])).total_seconds()
+        except (TypeError, ValueError):
+            return None
+        return int(seconds) if seconds >= 0 else None
+
+    first = submissions[0] if submissions else None
+    return {"first_submitted_at": first, "first_submission_seconds": elapsed(first),
+            "closure_seconds": elapsed(f["resolved_at"]) if f["status"] == "resolved" else None,
+            "submissions": len(submissions), "returns": returns}
+
+
 def is_returned(f: dict) -> bool:
     """整改被人退回重改（或闭环后重新打开）：提交整改照片会把状态置为待复核并写入 verify_json，
     所以“待处理”又带着复核记录，只能是人把它打回来了。退回原因在 feedback_note（D-2、D-4）。"""
@@ -121,7 +175,20 @@ def list_for(conn, project_id: int, *, agent: str | None = None, status: str | N
          " CASE level WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 3 END, id DESC LIMIT ?"
     p.append(limit)
     users = {u["id"]: u["name"] for u in all_(conn, "SELECT id, name FROM users WHERE project_id=?", (project_id,))}
-    return [view(f, users) for f in all_(conn, q, p)]
+    items = [view(f, users) for f in all_(conn, q, p)]
+    # 质量问题按人工提交与退回轨迹判断，不依赖安全照片复核字段。
+    candidates = {f"finding:{r['id']}": r for r in items if r["agent"] == "quality"
+                  and r["status"] == "open" and r["feedback_note"]}
+    if candidates:
+        slots = ",".join("?" for _ in candidates)
+        last = {}
+        for row in all_(conn, f"""SELECT target,action FROM audit WHERE target IN ({slots})
+                         AND action IN ('finding.open','finding.rectifying','finding.resolved','finding.dismissed')
+                         ORDER BY id""", tuple(candidates)):
+            target = row["target"]
+            candidates[target]["returned"] = row["action"] == "finding.open" and last.get(target) == "finding.rectifying"
+            last[target] = row["action"]
+    return items
 
 
 def set_status(conn, finding_id: int, user: dict, status: str, note: str = "") -> dict:
@@ -137,6 +204,10 @@ def set_status(conn, finding_id: int, user: dict, status: str, note: str = "") -
             return dismiss_candidate(conn, finding_id, user, note)
         except PermissionError as exc:  # 本接口一贯以 400 返回权限不足
             raise ValueError(str(exc)) from None
+    if f["confirmed_at"] is None:
+        raise ValueError("未采纳的候选不能直接改为正式事项")
+    if status == "resolved" and f["agent"] == "quality" and f["status"] == "rectifying" and f["feedback_by"] == user["id"]:
+        raise ValueError("整改提交人不能闭环自己提交的整改，请由其他复核人确认")
     if status == "resolved" and f["agent"] == "safety" and f["rectify_media_id"]:
         r = one(conn, "SELECT uploader_id FROM media WHERE id=?", (f["rectify_media_id"],))
         if r and r["uploader_id"] == user["id"]:
@@ -162,9 +233,12 @@ def set_status(conn, finding_id: int, user: dict, status: str, note: str = "") -
         raise ValueError("退回重改需写明原因（将通知责任人）")
     now = now_iso()
     with tx(conn):
-        conn.execute("""UPDATE findings SET status=?, feedback_by=?, feedback_note=?, feedback_at=?, updated_at=?,
-                        resolved_at=CASE WHEN ?='resolved' THEN ? ELSE resolved_at END WHERE id=?""",
-                     (status, user["id"], note.strip()[:500], now, now, status, now, finding_id))
+        cur = conn.execute("""UPDATE findings SET status=?, feedback_by=?, feedback_note=?, feedback_at=?, updated_at=?,
+                              resolved_at=? WHERE id=? AND status=? AND rectify_media_id IS ?""",
+                           (status, user["id"], note.strip()[:500], now, now, now if status == "resolved" else None,
+                            finding_id, f["status"], f["rectify_media_id"]))
+        if not cur.rowcount:
+            raise ValueError("事项已更新，请刷新后核对最新整改记录")
         audit(conn, user["id"], f"finding.{status}", f"finding:{finding_id}", note[:200])
         _notify_rectifier(conn, f, user, status, note)
         if status == "rectifying":

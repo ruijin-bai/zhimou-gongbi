@@ -97,8 +97,8 @@
             <label :class="['xt-opt', {on: pick === 'new'}]"><input type="radio" value="new" v-model="pick"> <ic n="plus"></ic>新建浇筑单元</label>
           </div>
           <div class="xt-grid mt" v-if="pick === 'new'">
-            <label class="xt-f"><span class="xt-fl">部位<b class="xt-req">*</b></span><input class="in" v-model.trim="np.part" placeholder="如 3#墩承台"></label>
-            <label class="xt-f"><span class="xt-fl">强度等级</span><input class="in" v-model.trim="np.grade" placeholder="C30"></label>
+            <label class="xt-f"><span class="xt-fl">部位<b class="xt-req">*</b></span><input class="in" v-model.trim="np.part" maxlength="60" placeholder="如 3#墩承台"></label>
+            <label class="xt-f"><span class="xt-fl">强度等级</span><input class="in" v-model.trim="np.grade" maxlength="20" placeholder="C30"></label>
             <label class="xt-f"><span class="xt-fl">浇筑日期</span><input class="in" type="date" v-model="np.pour_date"></label>
             <label class="xt-f"><span class="xt-fl">理论方量 m³（选填）</span><input class="in" type="number" step="any" v-model="np.design_qty" placeholder="留空显示“理论方量待补”"></label>
           </div>
@@ -205,7 +205,7 @@
 
   // ---------------------------------------------------------------------- 浇筑单元卡（累计 / 偏差 / 试块）
   const XtPour = {
-    props: ["p", "open"],
+    props: ["p", "open", "highlight"],
     emits: ["changed"],
     template: `<section :class="['zb-card xt-card', {hl: open}]" :id="'xt-pour-' + p.id">
       <div class="row between wrap"><div class="row wrap"><h3>{{ p.part }}</h3><span class="chip blue" v-if="p.grade">{{ p.grade }}</span><span class="chip">{{ p.status_name }}</span>
@@ -234,25 +234,29 @@
 
       <div class="sec"><div class="sec-h"><h3>试块（留置 {{ p.specimens.registered }} 组）</h3>
         <button class="btn sm" v-if="canWrite" @click="adding = !adding"><ic n="plus"></ic>登记试块</button></div>
-        <div class="xt-grid" v-if="adding"><label class="xt-f"><span class="xt-fl">组号</span><input class="in" v-model.trim="sp.group_no" :placeholder="'默认第 ' + (p.specimens.registered + 1) + ' 组'"></label>
+        <div class="xt-grid" v-if="adding"><label class="xt-f"><span class="xt-fl">组号</span><input class="in" v-model.trim="sp.group_no" maxlength="20" :placeholder="'默认第 ' + (p.specimens.registered + 1) + ' 组'"></label>
           <label class="xt-f"><span class="xt-fl">成型日期</span><input class="in" type="date" v-model="sp.molded_date" :max="today()"></label>
           <label class="xt-f"><span class="xt-fl">养护方式</span><select class="in" v-model="sp.curing"><option>标准养护</option><option>同条件养护</option></select></label>
           <div class="xt-f"><span class="xt-fl">&nbsp;</span><button class="btn primary" :disabled="busy" @click="addSpec">登记</button></div></div>
-        <div class="xt-spec" v-for="s in p.specimen_list" :key="s.id">
+        <div class="xt-spec" v-for="s in p.specimen_list" :key="s.id" :class="{'work-highlight':highlight===s.id}" tabindex="-1">
           <div class="row wrap"><b>第 {{ s.group_no }} 组</b><span class="tiny muted">{{ s.curing }} · 成型 {{ s.molded_date }}</span>
             <span :class="['chip', chip(s.age7)]">7天 {{ s.age7.due.slice(5) }} {{ label(s.age7, s.r7) }}</span>
             <span :class="['chip', chip(s.age28)]">28天 {{ s.age28.due.slice(5) }} {{ label(s.age28, s.r28) }}</span></div>
           <div class="tiny" v-if="s.r7">7天：{{ s.r7.mpa }} MPa{{ s.r7.report_no ? ' · 报告 ' + s.r7.report_no : '' }}{{ s.r7.tested_at ? ' · ' + s.r7.tested_at : '' }}</div>
           <div class="tiny" v-if="s.r28">28天：{{ s.r28.mpa }} MPa{{ s.r28.report_no ? ' · 报告 ' + s.r28.report_no : '' }}{{ s.r28.tested_at ? ' · ' + s.r28.tested_at : '' }}<div class="muted">{{ s.r28.ref }}</div></div>
-          <div class="row wrap mt" v-if="quality && forms[s.id] && !(s.r28 && s.r7)">
-            <select class="in xt-age" v-model.number="forms[s.id].age"><option :value="28" v-if="!s.r28">28天</option><option :value="7" v-if="!s.r7">7天</option></select>
-            <input class="in xt-num" type="number" step="any" v-model="forms[s.id].mpa" placeholder="强度 MPa"><input class="in xt-rep" v-model.trim="forms[s.id].report_no" placeholder="报告号">
-            <input class="in xt-date" type="date" v-model="forms[s.id].tested_at" :max="today()"><button class="btn sm primary" :disabled="busy" @click="saveRes(s)">录入试验室结果</button></div>
+          <div class="xt-result-form" v-if="quality && forms[s.id] && !(s.r28 && s.r7)">
+            <label>龄期<select class="in xt-age" v-model.number="forms[s.id].age"><option :value="28" v-if="!s.r28">28天</option><option :value="7" v-if="!s.r7">7天</option></select></label>
+            <label>实测强度 · MPa<input class="in xt-num" type="number" inputmode="decimal" step="any" max="200" v-model="forms[s.id].mpa" placeholder="强度 MPa"></label>
+            <label>试验室报告号<input class="in xt-rep" v-model.trim="forms[s.id].report_no" placeholder="报告号" maxlength="60"></label>
+            <label>试验日期<input class="in xt-date" type="date" v-model="forms[s.id].tested_at" :min="s.molded_date" :max="today()"></label>
+            <button class="btn sm primary" :disabled="busy" @click="saveRes(s)">录入试验室结果</button>
+            <span v-if="forms[s.id].error" class="xt-local-error" role="alert">{{forms[s.id].error}}</span>
+          </div>
           <div class="tiny muted" v-else-if="!quality && !s.r28">试验结果由工程主管/项目经理录入，强度评定以试验室/监理为准。</div></div>
         <div class="tiny muted" v-if="!p.specimen_list.length">暂无试块登记</div></div>
       <div class="banner warn mt" v-if="err">{{ err }}</div>
     </section>`,
-    data: () => ({ POUR_ST, showRec: false, adding: false, busy: false, err: "", sp: { group_no: "", molded_date: "", curing: "标准养护" }, forms: {} }),
+    data: () => ({ POUR_ST, showRec: false, adding: false, busy: false, err: "", sp: { group_no: "", molded_date: today(), curing: "标准养护" }, forms: {} }),
     computed: { canWrite, quality() { return canQuality(); } },
     watch: { "p.specimen_list": { immediate: true, handler(list) { for (const s of list || []) if (!this.forms[s.id]) this.forms[s.id] = { age: s.r28 ? 7 : 28, mpa: "", report_no: "", tested_at: "" }; } } },
     methods: {
@@ -261,16 +265,27 @@
       label(a, r) { return a.state === "done" ? "已录入" : a.state === "overdue" ? "超期 " + -a.days_left + " 天未录" : a.state === "soon" ? "还剩 " + a.days_left + " 天" : ""; },
       async run(fn) { this.busy = true; this.err = ""; try { await fn(); this.$emit("changed"); } catch (e) { this.err = errMsg(e); } finally { this.busy = false; } },
       setStatus(v) { return this.run(() => PUT("/api/pours/" + this.p.id, { status: v })); },
-      editDesign() {
-        const v = window.prompt("理论方量（m³，留空表示待补）", this.p.design_qty === null ? "" : this.p.design_qty);
-        if (v === null) return;
-        return this.run(() => PUT("/api/pours/" + this.p.id, { design_qty: v.trim() === "" ? null : +v }));
+      async editDesign() {
+        await decideAt({title:"更新理论方量",subject:this.p.label,label:"理论方量（m³）",help:"留空将标为待补，保留已登记的实收数量。",type:"number",step:"any",min:0,value:this.p.design_qty,ok:"保存方量",
+          save:async v=>{await PUT("/api/pours/"+this.p.id,{design_qty:v===""?null:+v});this.$emit("changed")}});
       },
-      addSpec() { return this.run(async () => { await POST(`/api/pours/${this.p.id}/specimens`, { group_no: this.sp.group_no, molded_date: this.sp.molded_date || today(), curing: this.sp.curing }); this.adding = false; this.sp.group_no = ""; toast("试块已登记"); }); },
+      addSpec() {
+        if(!this.sp.molded_date || this.sp.molded_date>today()){this.err="请选择不晚于今天的成型日期";return}
+        if(this.p.specimen_list.some(s=>s.group_no===this.sp.group_no)){this.err="第 "+this.sp.group_no+" 组已登记，请核对组号";return}
+        return this.run(async () => { await POST(`/api/pours/${this.p.id}/specimens`, { group_no: this.sp.group_no, molded_date: this.sp.molded_date, curing: this.sp.curing }); this.adding = false; this.sp.group_no = ""; toast("试块已登记"); }); },
       saveRes(s) {
         const f = this.forms[s.id];
-        if (f.mpa === "") { this.err = "请填写强度值"; return; }
-        return this.run(async () => { await POST(`/api/specimens/${s.id}/result`, { age: f.age, mpa: +f.mpa, report_no: f.report_no, tested_at: f.tested_at || null }); delete this.forms[s.id]; toast("已录入，强度评定以试验室/监理为准"); });
+        if(this.busy)return;
+        f.error="";
+        if(f.mpa===""){f.error="请填写强度值";return}
+        if(!(f.mpa>0 && f.mpa<=200)){f.error="强度值应大于 0 且不超过 200 MPa";return}
+        if(f.tested_at && (f.tested_at<s.molded_date || f.tested_at>today())){
+          f.error="试验日期应在成型日 "+s.molded_date+" 至今天之间";return;
+        }
+        const row={age:f.age,mpa:+f.mpa,report_no:f.report_no,tested_at:f.tested_at||null};
+        return decideAt({title:"核对试验室结果",subject:this.p.label+" · 第 "+s.group_no+" 组",
+          help:row.age+" 天 · "+row.mpa+" MPa · "+(row.report_no||"未填报告号")+" · "+(row.tested_at||"未填试验日期")+"。录入后该龄期将不再显示录入框，请与原件核对。",ok:"确认录入",confirmOnly:true,
+          save:async()=>{await POST("/api/specimens/"+s.id+"/result",row);delete this.forms[s.id];this.$emit("changed");toast("已录入，强度评定以试验室或监理为准")}});
       },
     },
   };
@@ -279,34 +294,52 @@
   const XtBatch = {
     props: ["b"],
     emits: ["changed"],
-    template: `<section class="zb-card xt-card">
+    template: `<section class="zb-card xt-card zb-nofill">
       <div class="row between wrap"><div class="row wrap"><span class="chip blue">{{ b.category_name }}</span><b>{{ b.name }}</b><span class="muted">{{ b.spec }}</span>
           <span class="tiny muted">批号 {{ b.batch_no || '未记录' }}</span></div>
         <span :class="['chip', RC[b.retest_status]]">{{ b.retest_name }}</span></div>
       <div class="row wrap mt small"><span>累计 <b>{{ q2(b.qty) }}</b> {{ b.unit }}</span><span class="muted">到场 {{ b.arrived_at || '—' }}</span><span class="muted">{{ b.supplier }}</span>
         <span class="muted" v-if="b.report_no">报告 {{ b.report_no }}{{ b.reported_at ? ' · ' + b.reported_at : '' }}</span></div>
       <div class="tiny muted mt" v-if="b.sample_hint">{{ b.sample_hint }}</div>
-      <div class="tiny muted mt">来自 {{ b.tickets.length }} 张票据：{{ b.tickets.map((t) => t.kind_name + (t.qty ? ' ' + q2(t.qty) + t.unit : '')).join('；') }}</div>
+      <div v-if="b.tickets.length" class="tiny muted mt">来自 {{ b.tickets.length }} 张票据：{{ b.tickets.map((t) => t.kind_name + (t.qty ? ' ' + q2(t.qty) + t.unit : '')).join('；') }}</div>
       <div class="row wrap mt" v-if="canWrite">
+        <button class="btn ghost sm" v-if="quality && final" @click="amend=!amend;rep=b.report_no||'';rdate=b.reported_at||today();err=''">{{amend?'取消更正':'更正复试结果'}}</button>
         <button class="btn sm" v-if="b.retest_status === 'pending'" :disabled="busy" @click="mark('sampled')">标记已送检</button>
         <button class="btn sm" v-if="b.retest_status === 'sampled'" :disabled="busy" @click="mark('pending')">改回待取样</button>
-        <template v-if="quality && ['pending', 'sampled', 'fail', 'pass'].includes(b.retest_status)">
-          <input class="in xt-rep" v-model.trim="rep" placeholder="复试报告号"><input class="in xt-date" type="date" v-model="rdate" :max="today()">
-          <button class="btn sm primary" :disabled="busy" @click="mark('pass')">录入：合格</button><button class="btn sm danger" :disabled="busy" @click="mark('fail')">录入：不合格</button></template>
+        <div class="xt-result-form" v-if="quality && (amend || ['pending','sampled'].includes(b.retest_status))">
+          <label>复试报告号<input class="in xt-rep" v-model.trim="rep" maxlength="60" placeholder="复试报告号"></label>
+          <label>报告日期<input class="in xt-date" type="date" v-model="rdate" :max="today()"></label>
+          <button class="btn sm primary" :disabled="busy" @click="mark('pass')">录入：合格</button><button class="btn sm danger" :disabled="busy" @click="mark('fail')">录入：不合格</button>
+        </div>
         <button class="btn ghost sm" v-if="quality && b.retest_status === 'not_required'" :disabled="busy" @click="mark('pending')">改为需复试</button>
         <button class="btn ghost sm" v-else-if="quality && b.retest_status === 'pending'" :disabled="busy" @click="mark('not_required')">无需复试</button></div>
       <div class="banner warn mt" v-if="err">{{ err }}</div>
     </section>`,
-    data() { return { RC: RETEST_CHIP, busy: false, err: "", rep: this.b.report_no || "", rdate: "" }; },
-    computed: { canWrite, quality() { return canQuality(); } },
+    data() { return { RC:RETEST_CHIP,busy:false,amend:false,err:"",rep:this.b.report_no||"",rdate:this.b.reported_at||today() }; },
+    computed: { canWrite, quality() { return canQuality(); },final(){return ["pass","fail"].includes(this.b.retest_status)} },
     methods: {
-      q2, today,
+      q2,today,
       async mark(st) {
-        this.err = "";
-        if ((st === "pass" || st === "fail") && !this.rep) { this.err = "请先填写复试报告号"; return; }
-        this.busy = true;
-        try { await PUT(`/api/batches/${this.b.id}/retest`, { status: st, report_no: this.rep, reported_at: this.rdate || null }); toast("已更新复试状态"); this.$emit("changed"); }
-        catch (e) { this.err = errMsg(e); } finally { this.busy = false; }
+        if(this.busy)return;
+        this.err="";
+        const result=["pass","fail"].includes(st);
+        if(result && !this.rep){this.err="请先填写复试报告号";return}
+        if(result && (!this.rdate || this.rdate>today())){this.err="请填写有效的报告日期，不得晚于今天";return}
+        const labels={pass:"复试合格",fail:"复试不合格",sampled:"已送检",pending:"待取样",not_required:"无需复试"};
+        const body={status:st,report_no:this.rep,reported_at:result?this.rdate:null};
+        const save=async()=>{
+          this.busy=true;
+          try{
+            await PUT("/api/batches/"+this.b.id+"/retest",body);
+            this.amend=false;this.$emit("changed");toast("已更新为"+labels[st]);
+          }finally{this.busy=false}
+        };
+        if(result || st==="not_required"){
+          return decideAt({title:"确认"+labels[st]+"？",subject:this.b.name+" · "+(this.b.batch_no||"未记录批号")+" · "+(this.b.spec||""),
+            help:(this.final?"将更正原结果“"+this.b.retest_name+"”（"+this.b.report_no+"）。":"")+(result?"报告 "+this.rep+" · "+this.rdate+"。请按原件核对该批次结论。":"该批将不再列为待复试，请核对项目检验要求。"),
+            confirmOnly:true,ok:"确认"+labels[st],save});
+        }
+        try{await save()}catch(e){this.err=errMsg(e)}
       },
     },
   };
@@ -353,7 +386,10 @@
       <page-head page="tickets"><template #meta><template v-if="mock"><i class="zb-sys">离线模拟模型</i>识别字段为演示数据，须对照原图核对</template><template v-else>拍小票识别为草稿，人核对后确认入账；草稿不计入累计</template><template v-if="!canWrite"> · 当前岗位只读</template></template></page-head>
       <div class="xt-snap" v-if="canWrite">
         <button class="btn primary xt-shoot" :disabled="busy" @click="snap"><ic n="camera"></ic>{{ busy ? '上传中…' : '拍小票' }}</button>
-        <div class="xt-kindrow"><span class="tiny muted">单据类型</span><div class="seg"><button v-for="k in KIND_PICK" :key="k[0]" :class="{on: kind === k[0]}" @click="setKind(k[0])">{{ k[1] }}</button></div>
+        <div class="xt-kindrow">
+          <select class="in" aria-label="单据类型" :value="kind" :disabled="busy" @change="setKind($event.target.value)">
+            <option v-for="k in KIND_PICK" :key="k[0]" :value="k[0]">{{ k[1] }}</option>
+          </select>
           <help-tip caption="怎么拍" text="单次 1 至 4 张视为同一票据，多张票据请分别拍摄；横拍竖拍都可以，过磅单、送货单按材料进场单拍。"></help-tip></div>
       </div>
       <div class="row between wrap xt-tabrow">
@@ -361,12 +397,18 @@
         <span class="tiny muted" v-if="loading">加载中…</span></div>
       <div class="banner warn mt" v-if="err">{{ err }}</div>
 
+      <div v-if="caseKey && caseTab===tab && !loading" class="work-ticket" role="status">
+        <div><b>{{currentRisk?.title || '这条预警已不在当前列表'}}</b>
+          <div class="small">{{currentRisk?.detail || '可返回预警查看其他事项，或核对最新台账。'}}</div></div>
+        <button class="btn sm" @click="leaveRisk('alerts')">返回预警</button>
+        <button class="btn sm" @click="leaveRisk(tab)">查看全部</button>
+      </div>
       <div v-show="tab === 'pending'" class="mt">
-        <list-digest v-if="drafts.length > 1" kind="tickets" title="票据小结" :lead="dg.lead" key-title="建议先核对" key-hint="识别存疑、疑似重复或识别失败" :keys="dg.keys" :groups="dg.groups"></list-digest>
-        <zb-paged v-if="drafts.length" :items="drafts" :size="3" :m-size="1" :fit="false" unit="张" cls="xt-list"><template #default="{ item: t }"><xt-draft :t="t" :now="now" @changed="reload"></xt-draft></template></zb-paged>
-        <section class="zb-card xt-card" v-if="!drafts.length && !loading"><div class="zb-empty">暂无待确认票据{{ canWrite ? '，拍小票后在这里核对' : '' }}</div></section>
-        <section class="zb-card xt-card" v-if="recent.length"><div class="zb-ch"><ic n="check-circle"></ic><h2>最近已确认</h2><span class="zb-n">{{ recent.length }}</span><span class="grow"></span><span class="zb-src">仅已确认票据计入累计</span></div>
-          <zb-paged :items="recent" :size="8" :m-size="2" :fit="140" unit="张" cls="xt-rlist"><template #default="{ item: t }"><div class="xt-recent">
+        <list-digest v-if="drafts.length > 1 && !onlyTicket && !unlinked" kind="tickets" title="票据小结" :lead="dg.lead" key-title="建议先核对" key-hint="必填缺失、识别存疑或疑似重复" :keys="dg.keys" :groups="dg.groups"></list-digest>
+        <zb-paged v-if="shownDrafts.length" :items="shownDrafts" :size="3" :m-size="1" :fit="false" unit="张" cls="xt-list"><template #default="{ item: t }"><xt-draft :t="t" :now="now" @changed="reload"></xt-draft></template></zb-paged>
+        <section class="zb-card xt-card" v-if="!drafts.length && !unlinked && !loading"><div class="zb-empty">暂无待确认票据{{ canWrite ? '，拍小票后在这里核对' : '' }}</div></section>
+        <section class="zb-card xt-card" v-if="shownRecent.length && !onlyTicket"><div class="zb-ch"><ic n="check-circle"></ic><h2>{{unlinked?"待归入浇筑单元":"最近已确认"}}</h2><span class="zb-n">{{ shownRecent.length }}</span><span class="grow"></span><span class="zb-src">仅已确认票据计入累计</span></div>
+          <zb-paged :items="shownRecent" :size="8" :m-size="2" :fit="140" unit="张" cls="xt-rlist"><template #default="{ item: t }"><div class="xt-recent">
             <ev-photo :src="t.media.length ? t.media[0].thumb : ''" :full="t.media.length ? t.media[0].url : ''" size="s"></ev-photo>
             <div class="grow xt-rb"><div class="row wrap"><span class="chip green">已确认</span><b>{{ t.kind_name }}</b><span class="small">{{ summary(t) }}</span></div>
               <div class="tiny muted">{{ t.uploader }} · {{ fmtDT(t.confirmed_at) }}<template v-if="t.pour"> · 归入 {{ t.pour.label }}</template></div>
@@ -382,17 +424,31 @@
           <label class="xt-f"><span class="xt-fl">强度等级</span><input class="in" v-model.trim="np.grade" placeholder="C30"></label>
           <label class="xt-f"><span class="xt-fl">浇筑日期</span><input class="in" type="date" v-model="np.pour_date"></label>
           <label class="xt-f"><span class="xt-fl">理论方量 m³（选填）</span><input class="in" type="number" step="any" v-model="np.design_qty" placeholder="留空显示“理论方量待补”"></label>
-          <label class="xt-f"><span class="xt-fl">P6 作业（选填）</span><input class="in" v-model.trim="np.activity_code"></label></div>
-          <div class="row mt"><button class="btn primary" @click="createPour">创建</button><button class="btn" @click="newPour = false">取消</button></div></section>
-        <zb-paged v-if="pours.length" :items="pours" :size="6" :m-size="3" :fit="240" unit="个单元" cls="xt-list"><template #default="{ item: p }"><xt-pour :p="p" :open="focusPour === p.id" @changed="reload"></xt-pour></template></zb-paged>
-        <section class="zb-card xt-card" v-if="!pours.length && !loading"><div class="zb-empty">暂无浇筑单元。确认混凝土小票时可归入或新建单元，方量按已确认小票累计。</div></section>
+          <label class="xt-f"><span class="xt-fl">P6 作业（选填）</span><input class="in" v-model.trim="np.activity_code" maxlength="40"></label></div>
+          <div role="alert" v-if="pourError" class="xt-local-error">{{pourError}}</div>
+          <div class="row mt"><button class="btn primary" :disabled="savingPour" @click="createPour">{{savingPour?'创建中…':'创建'}}</button><button class="btn" :disabled="savingPour" @click="newPour = false">取消</button></div></section>
+        <div class="xt-lookup" v-if="!focusPour && pours.length">
+          <input class="in" type="search" v-model.trim="pourQ" placeholder="查部位、试块组号或报告号" aria-label="查找浇筑单元">
+          <span>{{shownPours.length}} 个单元</span><button class="btn ghost sm" v-if="pourQ" @click="pourQ=''">清除</button></div>
+        <div class="zb-empty" v-if="!focusPour && pourQ && !shownPours.length">没有匹配的单元，试试其他组号或部位。</div>
+        <button type="button" v-if="focusPour && !caseKey" class="btn sm mb" @click="focusPour=0">查看全部浇筑单元</button>
+        <zb-paged v-if="shownPours.length" :items="shownPours" :size="6" :m-size="3" :fit="240" unit="个单元" cls="xt-list"><template #default="{ item: p }"><xt-pour :p="p" :open="focusPour === p.id" :highlight="specId" @changed="reload"></xt-pour></template></zb-paged>
+        <div class="zb-empty" v-if="focusPour && !loading && !shownPours.length">未找到对应浇筑单元，请核对项目与查看范围。</div>
+        <section class="zb-card xt-card" v-if="!focusPour && !pours.length && !loading"><div class="zb-empty">暂无浇筑单元。确认混凝土小票时可归入或新建单元，方量按已确认小票累计。</div></section>
       </div>
 
       <div v-show="tab === 'batches'" class="mt">
+        <div v-if="batchIds.length" class="row wrap mb"><b><template v-if="gateCode">开工条件 · {{ gateCode }} · </template>关联批次 {{ shownBatches.length }}</b>
+          <button class="btn sm" v-if="letter && showBack" @click="backLetter">返回补齐通知</button>
+          <button class="btn sm" @click="batchIds=[];cat=''">查看全部批次</button>
+          <button class="btn sm" v-if="gateCode && showBack" @click="backGate">返回核对开工条件</button></div>
         <div class="row wrap mb"><div class="seg"><button :class="{on: !cat}" @click="cat = ''">全部</button><button v-for="(n, k) in CAT" :key="k" :class="{on: cat === k}" @click="cat = k">{{ n }}</button></div>
           <span class="tiny muted">{{ batchNote }}</span></div>
+        <div class="xt-lookup" v-if="batches.length && !caseKey">
+          <input class="in" type="search" v-model.trim="batchQ" placeholder="查材料、批号或报告号" aria-label="查找材料批次">
+          <span>匹配 {{shownBatches.length}} 批</span><button class="btn ghost sm" v-if="batchQ" @click="batchQ=''">清除</button></div>
         <zb-paged v-if="shownBatches.length" :items="shownBatches" :size="6" :m-size="3" :fit="240" unit="批" cls="xt-list"><template #default="{ item: b }"><xt-batch :b="b" @changed="reload"></xt-batch></template></zb-paged>
-        <section class="zb-card xt-card" v-if="!shownBatches.length && !loading"><div class="zb-empty">{{ cat ? '该类别暂无材料批次' : '暂无材料批次。材料进场单确认入账后自动生成批次与复试台账。' }}</div></section>
+        <section class="zb-card xt-card" v-if="!shownBatches.length && !loading"><div class="zb-empty">{{ batchQ ? '没有匹配的批次，请核对批号或类别。' : batchIds.length ? '当前筛选无关联批次。请切回全部类别或返回开工条件重新核对。' : cat ? '该类别暂无材料批次' : '暂无材料批次。材料进场单确认入账后自动生成批次与复试台账。' }}</div></section>
       </div>
 
       <div v-show="tab === 'alerts'" class="mt">
@@ -408,28 +464,56 @@
       </div>
     </div>`,
     data() {
-      return { KIND_PICK, CAT, LV: LV_CHIP, kind: lsGet("zb_xt_kind", "auto"), tab: store.route.params.tab || "pending", busy: false, loading: false, err: "",
+      return { letter:store.route.params.letter, gateCode:store.route.params.gateCode, batchIds:(store.route.params.ids || "").split(",").filter(Boolean), KIND_PICK, CAT, LV: LV_CHIP, kind: lsGet("zb_xt_kind", "auto"), tab: store.route.params.tab || "pending", busy: false, loading: false, err: "",
         drafts: [], recent: [], pours: [], batches: [], poursNote: "", batchNote: "", risks: { items: [], note: "", counts: {}, pending_tickets: 0 }, cat: store.route.params.category || "",
-        newPour: false, np: { part: "", grade: "", pour_date: today(), design_qty: "", activity_code: "" }, rulesOpen: false, focusPour: +store.route.params.pour || 0, timer: 0, polls: 0,
+        batchQ:"",pourQ:"",savingPour:false,pourError:"",newPour: false, np: { part: "", grade: "", pour_date: today(), design_qty: "", activity_code: "" }, rulesOpen: false, focusPour: +(store.route.params.pour || store.route.params.pour_id) || 0,
+        caseKey:store.route.params.doubt || "", caseTab:store.route.params.tab || "", loose:[], singled:null, timer: 0, polls: 0,
         now: nowMs(), clock: 0 };
     },
     computed: {
       // 票据小结（2026-10-08）：只用待确认票据已有字段——单据类型、存疑字段、疑似重复、识别失败；不另算口径
       dg() {
-        const ds = this.drafts, bad = (t) => Object.keys(t.doubts || {}).length || (t.dups || []).length || t.ai_status === "failed";
-        const keys = ds.filter(bad).map((t) => ({ id: t.id, title: t.kind_name + (t.uploader ? " · " + t.uploader : ""), tag: t.ai_status === "failed" ? "识别失败" : (t.dups || []).length ? "疑似重复" : "存疑", tone: "orange",
-          why: t.ai_status === "failed" ? "可重新识别或手填" : (t.dups || []).length ? "与已有票据相似" : Object.keys(t.doubts || {}).length + " 个字段存疑" }));
-        const by = {};
-        for (const t of ds.filter((x) => !bad(x))) (by[t.kind_name] = by[t.kind_name] || []).push(t);
-        const groups = Object.entries(by).map(([k, ts]) => ({ k, title: `${ts.length} 张${k}`, tag: "无疑点", tone: "green", text: ts.some((t) => t.ai_status === "running") ? "部分还在识别中" : "识别完成，没有存疑字段，可以逐张快速确认" }));
-        return { lead: `共 ${ds.length} 张待确认票据` + (keys.length ? `，其中 ${keys.length} 张需要先核对` : "，都没有存疑字段") + (groups.length ? `；其余 ${ds.length - keys.length} 张按单据类型归成 ${groups.length} 组。` : "。"), keys, groups };
+        const ds=this.drafts;
+        const issues=t=>{
+          if(t.ai_status==="failed")return ["识别失败","重新识别或按原件填写"];
+          if(["running","pending"].includes(t.ai_status))return ["识别中","请等待读取结果"];
+          if(t.dups?.length)return ["疑似重复","先与已有票据核对"];
+          const required=[...(REQUIRED[t.doc_kind]||[])];
+          if(t.doc_kind!=="cert")required.push("issued_at");
+          const missing=required.filter(k=>!String(t.ai_fields?.[k]??"").trim());
+          if(missing.length)return ["需补填",missing.map(k=>k==="issued_at"?"日期":FIELDS[t.doc_kind]?.find(f=>f[0]===k)?.[1]||k).join("、")];
+          const doubts=new Set([...Object.keys(t.doubts||{}),...(t.unclear||[])]);
+          return doubts.size?["存疑",doubts.size+" 个字段需核实"]:null;
+        };
+        const groups={},keys=[];
+        for(const t of ds){
+          const issue=issues(t);
+          if(issue)keys.push({id:t.id,title:t.kind_name+(t.uploader?" · "+t.uploader:""),tag:issue[0],tone:"orange",why:issue[1]});
+          else groups[t.kind_name]=(groups[t.kind_name]||0)+1;
+        }
+        return {lead:`待确认 ${ds.length} 张，其中 ${keys.length} 张需补填或重点核对。逐项确认后才计入台账。`,
+          keys,groups:Object.entries(groups).map(([k,n])=>({k,title:n+" 张"+k,tag:"待核对",tone:"blue",text:"请核对原件及数量、单位。"}))};
       },
       canWrite, canRules, mock: isMock,
       tabs() {
         const ra = this.risks.items.filter((i) => i.level !== "low").length;
         return [["pending", "待确认", this.drafts.length], ["pours", "浇筑与试块", this.pours.length], ["batches", "材料批次", this.batches.length], ["alerts", "预警", ra]];
       },
-      shownBatches() { return this.batches.filter((b) => !this.cat || b.category === this.cat); },
+      showBack(){return !store.fromPage;},
+      currentRisk(){ return this.risks.items.find(i=>i.key===this.caseKey); },
+      specId(){return /^specimen_(overdue|due):/.test(this.caseKey)?Number(this.caseKey.split(":")[1]):0;},
+      unlinked(){ return this.currentRisk?.kind==="ticket_unassigned"; },
+      onlyTicket(){ return this.currentRisk?.kind==="ticket_dup"?this.currentRisk.link.id:0; },
+      shownDrafts(){return this.unlinked?[]:this.onlyTicket?[this.singled || this.drafts.find(t=>t.id===this.onlyTicket)].filter(t=>t && t.status==="draft"):this.drafts;},
+      shownRecent(){return this.unlinked?this.loose:this.recent;},
+      shownPours(){
+        if(this.focusPour)return this.pours.filter(p=>p.id===this.focusPour);
+        const k=this.pourQ.toLowerCase();
+        return !k?this.pours:this.pours.filter(p=>[p.label,p.part,p.activity_code,...(p.specimen_list||[]).flatMap(s=>[s.group_no,s.r7?.report_no,s.r28?.report_no])].join(" ").toLowerCase().includes(k));
+      },
+      shownBatches() {
+        if(this.currentRisk?.kind==="retest_fail")return this.batches.filter(b=>b.id===this.currentRisk.link.id);
+        return this.batches.filter((b) => (!this.batchIds.length || this.batchIds.includes(String(b.id))) && (!this.cat || b.category === this.cat) && (!this.batchQ || [b.name,b.batch_no,b.spec,b.report_no].join(" ").toLowerCase().includes(this.batchQ.toLowerCase()))); },
     },
     mounted() { this.reload(); this.clock = setInterval(() => (this.now = nowMs()), 30000); },  // 每 30 秒刷新“已等待”与超时判断
     unmounted() { clearTimeout(this.timer); clearInterval(this.clock); },
@@ -442,11 +526,14 @@
         if (t.doc_kind === "material_receipt") return `${f.material || ''} ${f.spec || ''} ${q2(f.qty)}${f.unit || ''}${f.batch_no ? ' · 批号 ' + f.batch_no : ''}`;
         return `${f.material || ''} ${f.batch_no ? '批号 ' + f.batch_no : ''}`;
       },
+      backLetter(){go("letters",{id:this.letter});},
+      backGate(){ const p=store.route.params; go("gate",{open:p.gateCode,batch:p.gateBatch,days:p.gateDays}); },
       async reload() {
         this.loading = true; this.err = "";
         try {
           const [d, c, p, b, r] = await Promise.all([GET("/api/tickets?status=draft&limit=50"), GET("/api/tickets?status=confirmed&limit=8"), GET("/api/pours"), GET("/api/batches"), GET("/api/tickets/risks")]);
           this.drafts = d.items.slice().reverse(); this.recent = c.items; this.pours = p.items; this.poursNote = p.note; this.batches = b.items; this.batchNote = b.note; this.risks = r;
+          if(this.caseKey)await this.locateRisk();
           this.now = nowMs();
           // 首次进入（地址里没指定页签）：默认页签没有内容时，自动停在第一个有内容的页签，不让人一进来看到空屏（RJ 10-12）
           if (!this.autoTab && !store.route.params.tab) {
@@ -477,37 +564,63 @@
         try {
           const fd = new FormData(); fd.append("doc_kind", this.kind); addPhotos(fd, files);
           const t = await api("POST", "/api/tickets/upload", fd, { noQueue: true });
-          this.tab = "pending"; this.polls = 0;
+          this.leaveRisk("pending"); this.polls = 0;
           this.drafts = [t, ...this.drafts.filter((x) => x.id !== t.id)].slice().sort((a, b) => a.id - b.id);
           this.schedule();
           toast("已上传，识别中");
         } catch (e) { toast(errMsg(e), true); } finally { this.busy = false; }
       },
       async createPour() {
-        if (!this.np.part) { toast("请填写部位", true); return; }
+        if(this.savingPour)return;
+        this.pourError="";
+        if(!this.np.part){this.pourError="请填写浇筑部位";return}
+        if(this.np.design_qty!=="" && !(this.np.design_qty>0 && this.np.design_qty<=100000)){this.pourError="理论方量应大于 0 且不超过 100000 m³";return}
+        this.savingPour=true;
         try {
           await POST("/api/pours", { part: this.np.part, grade: this.np.grade || null, pour_date: this.np.pour_date || null,
             design_qty: this.np.design_qty === "" ? null : +this.np.design_qty, activity_code: this.np.activity_code || "" });
-          this.newPour = false; this.np = { part: "", grade: "", pour_date: today(), design_qty: "", activity_code: "" }; toast("浇筑单元已创建"); this.reload();
-        } catch (e) { toast(errMsg(e), true); }
+          this.newPour = false; this.pourQ=""; this.np = { part: "", grade: "", pour_date: today(), design_qty: "", activity_code: "" }; toast("浇筑单元已创建"); await this.reload();
+        } catch (e) { this.pourError=errMsg(e); }finally{this.savingPour=false}
       },
       async assign(t) {
         const list = this.pours.filter((p) => p.status !== "done");
         if (!list.length) { toast("暂无可归入的浇筑单元，请先新建", true); this.tab = "pours"; return; }
-        const pick = window.prompt("归入浇筑单元，输入编号：\n" + list.map((p, i) => `${i + 1}. ${p.label}`).join("\n"), "1");
-        const p = list[(+pick || 0) - 1]; if (!p) return;
+        const pick = await decideAt({title:"归入浇筑单元",subject:"单据 #"+t.id,label:"选择在浇部位",choices:list,required:true,ok:"确认归入"});
+        const p = list.find(row=>String(row.id)===pick); if (!p) return;
         try { const r = await POST(`/api/tickets/${t.id}/pour`, { pour_id: p.id }); toast("已归入 " + p.label + (r.warnings && r.warnings.length ? "；" + r.warnings.join("；") : ""), !!(r.warnings && r.warnings.length)); this.reload(); } catch (e) { toast(errMsg(e), true); }
       },
       async voidConfirmed(t) {
         if (!window.confirm("确认作废该票据？其方量/数量将从累计中扣除。")) return;
         try { await POST(`/api/tickets/${t.id}/void`, { reason: "更正" }); toast("已作废并重新累计"); this.reload(); } catch (e) { toast(errMsg(e), true); }
       },
-      jump(i) {
-        const l = i.link || {};
-        this.tab = l.tab || "pending";
-        if (l.category) this.cat = l.category;
-        if (l.pour_id) { this.focusPour = l.pour_id; this.$nextTick(() => { const el = document.getElementById("xt-pour-" + l.pour_id); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }); }
-        else window.scrollTo({ top: 0, behavior: "smooth" });
+      leaveRisk(tab){
+        this.caseTab=this.caseKey=""; this.focusPour=0; this.singled=null; this.loose=[]; this.tab=tab;
+      },
+      async locateRisk(){
+        const item=this.currentRisk;
+        if(!item)return;
+        const link=item.link || {};
+        this.tab=this.caseTab=link.tab || "pending";
+        this.focusPour=Number(link.pour_id)||0;
+        if(this.tab==="batches")this.cat=link.category || "";
+        if(this.onlyTicket && !this.drafts.some(t=>t.id===this.onlyTicket)){
+          const t=await GET("/api/tickets/"+this.onlyTicket);
+          if(this.caseKey===item.key)this.singled=t;
+        } else if(this.unlinked) {
+          const q=await GET("/api/tickets?kind=concrete_ticket&status=confirmed&unassigned=true&limit=300");
+          if(this.caseKey===item.key)this.loose=q.items.filter(t=>!t.pour_id);
+        }
+      },
+      async jump(i) {
+        this.caseKey=i.key; this.singled=null; this.err="";
+        try{
+          await this.locateRisk();
+          await this.$nextTick();
+          const el=this.$el.querySelector(".work-ticket, .xt-tabrow");
+          const spec=this.$el.querySelector(".xt-spec.work-highlight");
+          (spec || el)?.scrollIntoView({block:"center"});
+          spec?.focus({preventScroll:true});
+        }catch(e){this.err=errMsg(e);}
       },
     },
   };

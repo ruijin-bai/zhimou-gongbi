@@ -96,6 +96,20 @@ def test_ocr_mock_draft_not_counted_until_confirmed(env):
     assert tech.put(f"/api/tickets/{d['id']}", json={"fields": {"qty": 9}}).status_code == 409
 
 
+def test_unassigned_concrete_queue_scopes_before_limit(env):
+    c = _world(env)
+    eng = c["eng"]
+    pour = _pour(eng)
+    pending = _confirm(eng, _draft(eng)["id"])
+    _confirm(eng, _draft(eng)["id"], pour_id=pour["id"])
+    _draft(eng)
+    url = "/api/tickets?unassigned=true&limit=1"
+    assert [x["id"] for x in eng.get(url).json()["items"]] == [pending["id"]]
+    assert c["tech1"].get(url).json()["items"] == []
+    assert eng.post(f"/api/tickets/{pending['id']}/pour", json={"pour_id": pour["id"]}).status_code == 200
+    assert eng.get(url).json()["items"] == []
+
+
 def test_normalize_range_and_units():
     f, d = TA.normalize_fields({"qty": 25, "unit": "方", "slump": 350, "temp": 80, "grade": "c35p8"}, "concrete_ticket")
     assert f["qty"] is None and f["slump"] is None and f["temp"] is None and f["grade"] == "C35P8"

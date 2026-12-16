@@ -6,7 +6,7 @@
 - 历史隐患：按 WBS 范围找到负责该作业的分包单位，统计该单位近 30 天已确认的安全隐患里与这类作业相关的条数（按类别词归类）；
 - AI 只写一句“预控重点”（交融，数字守卫：句子里的数字必须出自统计），不过或模型不可用用规则句；同一份统计当天只调用一次；
 - 安全主管首页一张卡片（不给项目经理加卡片），可一键起草“高风险作业预控提醒”（致分包文书的一种），安全主管确认后才下发到
-  该单位分包安全员的待办和消息，签收即销项；系统不对外发送，不写罚款。
+  该单位分包安全员的待办和消息，签收后反馈交底及措施落实情况，安全主管核对后销项；系统不对外发送，不写罚款。
 """
 from __future__ import annotations
 
@@ -81,7 +81,7 @@ def history(conn, pid: int, company: str, kind: str, today: date) -> dict:
     words = HAZARD_WORDS[kind]
     hits = []
     for f in all_(conn, """SELECT f.* FROM findings f JOIN users u ON u.id=f.assignee_id WHERE f.project_id=? AND f.agent='safety' AND f.kind<>'qc_reminder'
-                           AND f.confirmed_at IS NOT NULL AND u.company=? AND substr(f.created_at,1,10)>=?""", (pid, company, since)):
+                           AND f.confirmed_at IS NOT NULL AND f.status<>'dismissed' AND u.company=? AND substr(f.created_at,1,10)>=?""", (pid, company, since)):
         text = f["title"] + " " + (_cat_of(f) or "")
         if any(w in text for w in words):
             hits.append({"id": f["id"], "cat": _cat_of(f) or "未分类", "open": f["status"] in ("open", "rectifying", "rejected")})
@@ -242,7 +242,7 @@ def register_type() -> None:
     _s = reg._sec
     reg.TYPES["precontrol_notice"] = {
         "name": "高风险作业预控提醒（致分包）", "zh": "预控提醒", "lang": "zh", "ref": "precontrol", "group": "函件", "outward": True,
-        "roles": ROLES, "confirm": ROLES, "intro": "未来两周的吊装、水上、深基坑、交通导改等作业，开工前提醒负责单位落实预控措施。安全主管确认后下发到该单位分包安全员，签收即销项。不写罚款。",
+        "roles": ROLES, "confirm": ROLES, "intro": "未来两周的吊装、水上、深基坑、交通导改等作业，开工前提醒负责单位落实预控措施。安全主管确认后下发到该单位分包安全员，签收后反馈交底及措施落实情况，安全主管核对后销项。不写罚款。",
         "title": "{company} 高风险作业预控提醒 — {title}",
         "sections": [
             _s("subject", "事由", "一句话写明作业与作业类型。", max_chars=60),

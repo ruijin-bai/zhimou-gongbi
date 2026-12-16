@@ -1,4 +1,4 @@
-"""两周高风险作业安全预控：放行清单里的吊装/水上/深基坑/交通导改作业 + 负责单位历史同类隐患；预控提醒安全主管确认后才下发，签收即销项。合成数据、离线模拟模型。"""
+"""两周高风险作业安全预控：放行清单里的吊装/水上/深基坑/交通导改作业 + 负责单位历史同类隐患；预控提醒安全主管确认后才下发，签收、反馈并复核后销项。合成数据、离线模拟模型。"""
 from conftest import confirm_hazards, login, sample_xer
 from test_roles import _team
 
@@ -48,7 +48,7 @@ def test_only_safety_sup(env):
         assert login(u).get("/api/precontrol").status_code == 403, u
 
 
-def test_notice_confirm_issues_and_ack_closes(env):
+def test_notice_confirm_issue_feedback_return_and_review(env):
     _world(env)
     ss = login("ss")
     d = ss.post("/api/gongbi/docs", json={"kind": "precontrol_notice", "ref": "A1030|甲"})
@@ -56,6 +56,7 @@ def test_notice_confirm_issues_and_ack_closes(env):
     doc = d.json()
     assert doc["check"] == [] and "近 30 天同类安全隐患 1 次" in doc["narrative"]["fact"] and "吊装方案已批" in doc["narrative"]["requirement"]
     assert "罚" not in str(doc["narrative"])
+    assert ss.post("/api/gongbi/docs", json={"kind": "precontrol_notice", "ref": "A1030|甲"}).json()["id"] == doc["id"]
     sa = login("sa_a")
     assert sa.get("/api/gongbi/letters").json() == []                       # 草稿不下发
     assert login("eng").put(f"/api/gongbi/docs/{doc['id']}", json={"narrative": doc["narrative"], "confirm": True}).status_code == 403
@@ -64,7 +65,21 @@ def test_notice_confirm_issues_and_ack_closes(env):
     assert len(got) == 1 and got[0]["status"] == "issued"
     assert login("sa_b").get("/api/gongbi/letters").json() == []            # 乙单位看不到
     assert sa.post(f"/api/gongbi/letters/{got[0]['id']}/ack").status_code == 200
-    assert sa.get("/api/gongbi/letters").json()[0]["status"] == "closed"     # 签收即销项
+    url = f"/api/gongbi/letters/{got[0]['id']}"
+    assert sa.get(url).json()["status"] == "acked" and sa.get(url).json()["can_reply"]
+    def pending(who):
+        return [x for x in who.get("/api/todo").json()["items"] if x["id"] == f"letter:{got[0]['id']}"]
+    assert pending(sa)[0]["action_label"] == "反馈落实"
+    assert sa.post(url+"/reply", json={"text":" "}).status_code == 400
+    assert sa.post(url+"/reply", json={"text":"已组织作业班组交底"}).status_code == 200
+    assert not pending(sa) and pending(ss)
+    assert login("eng").post(url+"/review",json={"accept":True}).status_code == 403
+    assert ss.post(url+"/review",json={"accept":False}).status_code == 400
+    assert ss.post(url+"/review",json={"accept":False,"reason":"缺记录编号"}).status_code == 200
+    assert pending(sa)[0]["reason"] == "缺记录编号"
+    assert sa.post(url+"/reply",json={"text":"已交底，记录编号 A10"}).status_code == 200
+    assert ss.post(url+"/review",json={"accept":True}).status_code == 200
+    assert sa.get(url).json()["status"] == "closed" and not pending(sa) and not pending(ss)
     row = next(r for r in ss.get("/api/precontrol").json()["items"] if r["code"] == "A1030")
     assert row["notice"]["letter_status"] == "已销项"
 

@@ -76,69 +76,83 @@ def _by_wbs(items: list[dict], per: int = 30) -> list[dict]:
 
 
 def _check(key: str, title: str, items: list[dict], total: int, *, warn: float, bad: float, ratio: bool = True,
-           rule: str = "", why: str = "") -> dict:
+           rule: str = "", why: str = "", unavailable: str = "") -> dict:
     n = len(items)
     share = n / total if total else 0.0
     v = share if ratio else n
     level = "bad" if v > bad else ("warn" if v > warn else "ok")
-    return {"key": key, "title": title, "count": n, "total": total, "share": round(share * 100, 1), "level": level,
-            "rule": rule, "why": why, "sample": _sample(items), "by_wbs": _by_wbs(items)}
+    if not total and not unavailable:
+        unavailable = "没有适用的检查对象"
+    return {"key": key, "title": title, "count": n, "total": total, "share": round(share * 100, 1) if total else None,
+            "level": "na" if unavailable else level, "unavailable": unavailable, "rule": rule, "why": why, "_items": items}
 
 
 # --------------------------------------------------------------------------- 体检
 
-def health(conn, project_id: int) -> dict:
-    imp = p6.current_import(conn, project_id)
-    if not imp:
-        return {"none": True}
+def completed(a: dict) -> bool:
+    return bool(a["act_finish"] or (a["task_type"] == "TT_Mile" and a["act_start"]))
+
+
+def _network(conn, imp: dict) -> tuple[dict, list, dict]:
     acts = _acts(conn, imp["id"])
     rels = all_(conn, "SELECT pred_code, succ_code, kind, lag_d FROM relations WHERE import_id=?", (imp["id"],))
     ext = p6ext.ext_map(conn, imp["id"])
+    return acts, rels, ext
+
+
+def _checks(imp: dict, acts: dict, rels: list, ext: dict) -> list[dict]:
+    """保留完整命中行供节点倒查，前端体检树的样例上限不参与计算。"""
     dd = imp["data_date"]
-    tasks = [a for a in acts.values() if not a["is_milestone"]]
+    excel = imp["file_name"].lower().endswith((".xlsx", ".xlsm"))
     has_pred, has_succ = defaultdict(int), defaultdict(int)
     for r in rels:
         has_pred[r["succ_code"]] += 1
         has_succ[r["pred_code"]] += 1
-    open_ = [a for a in acts.values() if not a["act_finish"]]
+    open_ = [a for a in acts.values() if not completed(a)]
+    tasks = [a for a in open_ if not a["is_milestone"]]
+    no_links = "" if rels else "未读到逻辑关系，请核对导出范围"
     starts = {c for c, a in acts.items() if a["is_milestone"] and a["task_type"] == "TT_Mile"}
     finishes = {c for c, a in acts.items() if a["task_type"] == "TT_FinMile"}
-    no_pred = [a for a in open_ if not has_pred[a["code"]] and a["code"] not in starts]
-    no_succ = [a for a in open_ if not has_succ[a["code"]] and a["code"] not in finishes]
+    no_pred = [a for a in open_ if rels and not has_pred[a["code"]] and a["code"] not in starts]
+    no_succ = [a for a in open_ if rels and not has_succ[a["code"]] and a["code"] not in finishes]
     checks = [
-        _check("open_start", "缺紧前作业", no_pred, len(open_), warn=0.02, bad=0.05,
+        _check("open_start", "缺紧前作业", no_pred, len(open_), warn=0.02, bad=0.05, unavailable=no_links,
                rule="未完成的作业（开始里程碑除外）应有紧前作业；阈值 5%",
                why="没有紧前作业，开工日只由数据日期或约束决定，前面工作拖期也传不过来"),
-        _check("open_finish", "缺紧后作业", no_succ, len(open_), warn=0.02, bad=0.05,
+        _check("open_finish", "缺紧后作业", no_succ, len(open_), warn=0.02, bad=0.05, unavailable=no_links,
                rule="未完成的作业（完成里程碑除外）应有紧后作业；阈值 5%",
                why="没有紧后作业，它拖期不会推迟任何节点，关键路径会被漏掉"),
     ]
     hard = []
     for c, e in ext.items():
-        if c in acts and not acts[c]["act_finish"]:
+        if c in acts and not completed(acts[c]):
+            notes = []
             for t, d in ((e.get("cstr_type"), e.get("cstr_date")), (e.get("cstr_type2"), e.get("cstr_date2"))):
                 if t and p6ext.CSTR.get(t, ("", False))[1]:
-                    hard.append({**acts[c], "note": f"{p6ext.CSTR[t][0]} {d or ''}".strip()})
+                    notes.append(f"{p6ext.CSTR[t][0]} {d or ''}".strip())
+            if notes:
+                hard.append({**acts[c], "note": "、".join(notes)})
     checks.append(_check("hard_cstr", "硬约束", hard, len(open_), warn=0.0, bad=0.05,
+                         unavailable="" if ext else "没有作业约束扩展数据",
                          rule="开始于/完成于/强制类约束会覆盖逻辑关系；阈值 5%",
                          why="硬约束让日期不随前序变化，排程显示“按期”可能是约束钉住的，不是真能按期"))
     neg = sorted([a for a in open_ if a["total_float_d"] is not None and a["total_float_d"] < 0], key=lambda a: a["total_float_d"])
-    for a in neg:
-        a["note"] = f"总浮时 {round(a['total_float_d'], 1):g} 天"
-    checks.append(_check("neg_float", "负总浮时", neg, len(open_), warn=0.0, bad=0.0, ratio=False,
+    neg = [{**a, "note": f"总浮时 {round(a['total_float_d'], 1):g} 天"} for a in neg]
+    checks.append(_check("neg_float", "负总浮时", neg, sum(a["total_float_d"] is not None for a in open_), warn=0.0, bad=0.0, ratio=False,
+                         unavailable="未完成作业均无总浮时" if open_ and all(a["total_float_d"] is None for a in open_) else "",
                          rule="出现负浮时即说明按当前逻辑已赶不上约束日期",
                          why="负浮时的作业按当前逻辑已经晚于约束日期，需要调整逻辑或采取措施"))
     high = sorted([a for a in open_ if not a["is_milestone"] and a["total_float_d"] is not None and a["total_float_d"] > HIGH_FLOAT_D],
                   key=lambda a: -a["total_float_d"])
-    for a in high:
-        a["note"] = f"总浮时 {round(a['total_float_d'], 1):g} 天"
-    checks.append(_check("high_float", f"总浮时超过 {HIGH_FLOAT_D} 个工作日", high, len([a for a in open_ if not a["is_milestone"]]),
+    high = [{**a, "note": f"总浮时 {round(a['total_float_d'], 1):g} 天"} for a in high]
+    checks.append(_check("high_float", f"总浮时超过 {HIGH_FLOAT_D} 个工作日", high, sum(a["total_float_d"] is not None for a in tasks),
+                         unavailable="未完成的普通作业均无总浮时" if tasks and all(a["total_float_d"] is None for a in tasks) else "",
                          warn=0.05, bad=0.25, rule=f"阈值：超过 {HIGH_FLOAT_D} 个工作日的作业占比 5%",
                          why="浮时过大通常是缺紧后逻辑或逻辑挂错，作业拖了也不报警"))
-    long_ = sorted([a for a in tasks if not a["act_finish"] and (a["orig_dur_d"] or 0) > LONG_DUR_D], key=lambda a: -(a["orig_dur_d"] or 0))
-    for a in long_:
-        a["note"] = f"原定工期 {round(a['orig_dur_d'], 1):g} 天"
-    checks.append(_check("long_dur", f"原定工期超过 {LONG_DUR_D} 个工作日", long_, len([a for a in tasks if not a["act_finish"]]),
+    long_ = sorted([a for a in tasks if (a["orig_dur_d"] or 0) > LONG_DUR_D], key=lambda a: -a["orig_dur_d"])
+    long_ = [{**a, "note": f"原定工期 {round(a['orig_dur_d'], 1):g} 天"} for a in long_]
+    checks.append(_check("long_dur", f"原定工期超过 {LONG_DUR_D} 个工作日", long_, sum(a["orig_dur_d"] is not None for a in tasks),
+                         unavailable="未完成的普通作业均无原定工期" if tasks and all(a["orig_dur_d"] is None for a in tasks) else "",
                          warn=0.05, bad=0.15, rule=f"阈值：工期超过 {LONG_DUR_D} 个工作日的作业占比 5%",
                          why="工期太长的作业难以按周跟踪，宜按部位或工序拆分"))
     lag_rels = [r for r in rels if (r["lag_d"] or 0) > 0]
@@ -162,45 +176,69 @@ def health(conn, project_id: int) -> dict:
     # 进度数据：实际日期晚于数据日期、逻辑倒置（后续已开工、前序未完成且为 FS）
     bad_act = [{**a, "note": f"实际{'完成' if (a['act_finish'] or '') > dd else '开始'} 晚于数据日期 {dd}"} for a in acts.values()
                if (a["act_start"] and a["act_start"] > dd) or (a["act_finish"] and a["act_finish"] > dd)]
-    checks.append(_check("bad_actual", "实际日期晚于数据日期", bad_act, len(acts), warn=0.0, bad=0.0, ratio=False,
+    dated = sum(bool(a["act_start"] or a["act_finish"]) for a in acts.values())
+    checks.append(_check("bad_actual", "实际日期晚于数据日期", bad_act, dated, warn=0.0, bad=0.0, ratio=False,
+                         unavailable="" if dated else "没有可核对的实际日期",
                          rule="实际开始/完成不能晚于数据日期", why="实际日期在未来，说明更新时填错了"))
-    oos = []
+    oos = defaultdict(list)
     for r in rels:
         p, s = acts.get(r["pred_code"]), acts.get(r["succ_code"])
-        if r["kind"] == "FS" and p and s and s["act_start"] and not p["act_finish"]:
-            oos.append({**s, "note": f"紧前 {p['code']} 未完成"})
-    checks.append(_check("out_of_seq", "逻辑倒置（紧前未完成已开工）", oos, max(1, sum(1 for a in acts.values() if a["act_start"])),
-                      warn=0.0, bad=0.10, rule="FS 紧前未完成，紧后已开工", why="现场实际顺序与计划逻辑不一致，计划需要按实际修正逻辑"))
+        if r["kind"] == "FS" and (r["lag_d"] or 0) >= 0 and p and s and s["act_start"] and not completed(p):
+            oos[s["code"]].append(p["code"])
+    out_of_seq = [{**acts[c], "note": f"紧前 {'、'.join(sorted(set(preds)))} 未完成"} for c, preds in oos.items()]
+    checks.append(_check("out_of_seq", "逻辑倒置（紧前未完成已开工）", out_of_seq, sum(bool(a["act_start"]) for a in acts.values()),
+                      warn=0.0, bad=0.10, rule="非负滞后的 FS 紧前未完成，紧后已开工", why="请复核实际日期、交接范围与计划顺序"))
+    for c in checks:
+        if c["key"] in {"leads", "lags", "non_fs", "out_of_seq"} and (excel or not rels):
+            c.update(level="na", count=0, total=0, share=None, _items=[],
+                     unavailable=no_links or "Excel 只读取紧前编码，未核实关系类型与时距")
     # UDF：计划工效与数量单位、工期是否一致
     unit_bad, prod_bad = [], []
+    unit_total = dur_total = 0
     for c, e in ext.items():
         a = acts.get(c)
         if not a or a["is_milestone"] or not e.get("prod_text"):
             continue
         q, qu = p6ext.quantity_of(e)
         r, ru = p6ext.parse_prod(e.get("prod_text"))
-        if q is None or not r:
+        if q is None or q <= 0 or not r or r <= 0 or not qu or not ru:
             continue
+        unit_total += 1
         q2, ok = _conv(q, qu, ru)
         if not ok:
             unit_bad.append({**a, "note": f"数量 {e.get('qty_text')}（单位 {e.get('unit') or '未填'}），计划工效 {e.get('prod_text')}"})
             continue
         dur = a["orig_dur_d"] or 0
         if dur > 0:
+            dur_total += 1
             need = q2 / r
             if need > dur * 1.5 or need < dur / 1.5:
                 prod_bad.append({**a, "note": f"数量 {e.get('qty_text')} ÷ 工效 {e.get('prod_text')} ≈ {need:.0f} 天，原定工期 {dur:g} 天"})
-    with_prod = sum(1 for c, e in ext.items() if e.get("prod_text") and c in acts and not acts[c]["is_milestone"])
-    checks.append(_check("udf_unit", "工效与数量单位不一致", unit_bad, with_prod, warn=0.0, bad=0.10,
+    checks.append(_check("udf_unit", "工效与数量单位不一致", unit_bad, unit_total, warn=0.0, bad=0.10,
+                         unavailable="" if unit_total else "缺少可核对的数量、工效或单位",
                          rule="计划工效（UDF）的单位应与作业数量单位一致", why="单位不一致时无法用工效核算工期，也无法与现场实测工效对比"))
-    checks.append(_check("udf_dur", "工效推算工期与原定工期相差 1.5 倍以上", prod_bad, with_prod, warn=0.10, bad=0.25,
+    checks.append(_check("udf_dur", "工效推算工期与原定工期相差 1.5 倍以上", prod_bad, dur_total, warn=0.10, bad=0.25,
+                         unavailable="" if dur_total else "缺少可同单位比较的数量、工效或原定工期",
                          rule="数量 ÷ 计划工效 应接近原定工期", why="两者对不上，说明工期或工效有一个没按实际资源编"))
-    order = {"bad": 0, "warn": 1, "ok": 2}
+    order = {"bad": 0, "warn": 1, "ok": 2, "na": 3}
     checks.sort(key=lambda c: order[c["level"]])
+    return checks
+
+
+def health(conn, project_id: int) -> dict:
+    imp = p6.current_import(conn, project_id)
+    if not imp:
+        return {"none": True}
+    acts, rels, ext = _network(conn, imp)
+    checks = _checks(imp, acts, rels, ext)
+    for c in checks:
+        items = c.pop("_items")
+        c.update(sample=_sample(items), by_wbs=_by_wbs(items))
+    dd = imp["data_date"]
     return {"import_id": imp["id"], "data_date": dd, "file": imp["file_name"], "activities": len(acts), "relations": len(rels),
             "has_ext": bool(ext), "checks": checks,
-            "summary": {k: sum(1 for c in checks if c["level"] == k) for k in ("bad", "warn", "ok")},
-            "method": "参照 DCMA 14 点计划质量检查，阈值按工作日；结果只读 P6 导入数据，不改动 P6 计划"}
+            "summary": {k: sum(1 for c in checks if c["level"] == k) for k in ("bad", "warn", "ok", "na")},
+            "method": "按本批次已导入的作业和关系检查。通过仅代表可核查样本未超阈值，未判定项不计入通过。"}
 
 
 def _conv(q: float, qu: str, ru: str) -> tuple[float, bool]:

@@ -191,7 +191,8 @@ def risk_signals(conn, project_id: int, day: date, lookback: int) -> dict[str, l
     since = (day - timedelta(days=lookback)).isoformat()
     # 每日日志（含AI自动整理、尚未周确认的）即可发出风险信号，不必等周确认
     rows = all_(conn, """SELECT id, log_date, content_json FROM logs WHERE project_id=? AND period='day'
-                         AND (status IN ('submitted','approved') OR auto=1) AND log_date>=? AND log_date<=? AND mode='ai'""", (project_id, since, day.isoformat()))
+                         AND (status IN ('submitted','approved') OR (status='draft' AND auto=1))
+                         AND log_date>=? AND log_date<=? AND mode='ai' ORDER BY log_date DESC, id DESC""", (project_id, since, day.isoformat()))
     out: dict[str, list[dict]] = {}
     for r in rows:
         for issue in loads(r["content_json"], {}).get("issues", []):
@@ -236,7 +237,7 @@ def _mentioned_this_week(conn, project_id: int, as_of: str) -> set[str]:
     day = date.fromisoformat(as_of)
     week_start = day - timedelta(days=day.weekday())
     codes: set[str] = set()
-    for r in all_(conn, "SELECT content_json FROM logs WHERE project_id=? AND log_date>=? AND log_date<=?", (project_id, week_start.isoformat(), as_of)):
+    for r in all_(conn, "SELECT content_json FROM logs WHERE project_id=? AND mode='ai' AND status<>'returned' AND log_date>=? AND log_date<=?", (project_id, week_start.isoformat(), as_of)):
         for p in loads(r["content_json"], {}).get("progress") or []:
             if isinstance(p, dict) and p.get("activity_code") and (p.get("qty") is not None or p.get("pct") is not None):
                 codes.add(p["activity_code"])
@@ -296,7 +297,7 @@ def detect(conn, project_id: int, as_of: str | None = None) -> dict:
                 note = "" if reopen else existing["feedback_note"]
                 conn.execute("""UPDATE alerts SET level=?, title=?, detail_json=?, last_detected=?, as_of=?, status=?, import_id=?, feedback_note=?
                                 WHERE id=?""", (r["level"], title, detail, now, ev["as_of"], status, ev["import"]["id"], note, existing["id"]))
-                if up or reopen:
+                if status == "open" and (up or reopen):
                     escalated.append(existing["id"])
         # 条件已解除：系统关闭（不计入人工反馈准确率）
         cleared = 0
@@ -398,18 +399,29 @@ def feedback_stats(conn, project_id: int) -> dict:
 
 
 def related_logs(conn, project_id: int, code: str, day: str, days: int = 14) -> list[dict]:
-    since = (date.fromisoformat(day) - timedelta(days=days)).isoformat()
+    since = (date.fromisoformat(day) - timedelta(days=days - 1)).isoformat()
     rows = all_(conn, """SELECT l.id, l.log_date, l.content_json, u.name author FROM logs l JOIN users u ON u.id=l.author_id
-                         WHERE l.project_id=? AND (l.status IN ('submitted','approved') OR l.auto=1) AND l.log_date>=? AND l.mode='ai'
-                         AND l.period='day' ORDER BY l.log_date DESC""", (project_id, since))
+                         WHERE l.project_id=? AND (l.status IN ('submitted','approved') OR (l.status='draft' AND l.auto=1))
+                         AND l.log_date BETWEEN ? AND ? AND l.mode='ai' AND l.period='day'
+                         ORDER BY l.log_date DESC, l.id DESC""", (project_id, since, day))
     out = []
     for r in rows:
         c = loads(r["content_json"], {})
-        hits = [w["desc"] for w in c.get("works", []) if w.get("activity_code") == code]
-        hits += [f"进度：{p.get('qty') or ''}{p.get('unit') or ''} 累计{p.get('pct')}%" for p in c.get("progress", []) if p.get("activity_code") == code]
+        hits = [w["desc"] for w in c.get("works", []) if w.get("activity_code") == code and w.get("desc")]
+        for p in c.get("progress", []):
+            if p.get("activity_code") != code:
+                continue
+            values = []
+            if p.get("qty") is not None:
+                values.append(f"{p['qty']}{p.get('unit') or ''}")
+            if p.get("pct") is not None:
+                values.append(f"累计{p['pct']}%")
+            if values:
+                hits.append("进度：" + "，".join(values))
         hits += [f"问题({i.get('type')})：{i.get('desc')}" for i in c.get("issues", []) if i.get("activity_code") == code]
-        general = [f"问题({i.get('type')})：{i.get('desc')}" for i in c.get("issues", []) if not i.get("activity_code")]
-        if hits or general:
+        mixed = any(x.get("activity_code") != code for key in ("works", "progress") for x in c.get(key, []))
+        general = [] if mixed else [f"问题({i.get('type')})：{i.get('desc')}" for i in c.get("issues", []) if not i.get("activity_code")]
+        if hits:
             out.append({"log_id": r["id"], "date": r["log_date"], "author": r["author"], "items": hits[:6], "general": general[:3]})
     return out[:10]
 
@@ -417,7 +429,8 @@ def related_logs(conn, project_id: int, code: str, day: str, days: int = 14) -> 
 def _p6_data_date(a: dict, explanation: dict | None, conn=None) -> str | None:
     """预警所依据的 P6 数据日期（AC-3.6）：先取分析留存的 explanation.p6_data_date；老预警没有时按 import_id 查 p6_imports；
     都查不到返回 None（界面写“P6 数据日期未知”，不补默认值）。"""
-    if isinstance(explanation, dict) and explanation.get("p6_data_date"):
+    if (isinstance(explanation, dict) and explanation.get("p6_data_date")
+            and explanation.get("basis", {}).get("import_id", a.get("import_id")) == a.get("import_id")):
         return explanation["p6_data_date"]
     if not a.get("import_id"):
         return None

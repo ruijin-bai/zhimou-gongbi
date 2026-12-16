@@ -31,13 +31,13 @@
           <empty-state v-if="!shown.length" :reason="f ? '该类别下没有作业。' : '未来 ' + days + ' 天没有排期开工的作业。'" :action="emptyAction"></empty-state>
           <section class="zb-card fc-wbs-l xg-l" v-if="shown.length"><div class="zb-ch"><ic n="check-circle"></ic><h2>开工条件清单</h2><span class="zb-n">{{ shown.length }}</span><help-tip text="按分部（WBS 一级工程）分组，组内先受阻、临近缺项，再按开工先后；名称后的小字是分项（末级 WBS）。“+N / 今日 / −N”是距计划开工的天数（负数为应开未开）；进度条是已具备条件占应具备条件的比例。点“详情”逐项核对、标记、指派。"></help-tip></div>
             <div class="fc-wbs-b"><template v-for="g in gateGroups" :key="g.name">
-              <div class="fc-wr g zb-fold" @click="tf(g.name)"><span class="fc-wn"><ic n="chevron" :class="['zb-car', {rot: !fold[g.name]}]"></ic><ic n="folder"></ic><b>{{ g.name }}</b><small>{{ g.items.length }} 项作业<template v-if="g.bad"> · 受阻/临近 {{ g.bad }}</template></small></span><span class="xg-gh">条件已具备</span><span></span><span class="fc-wd"></span></div>
-              <div class="fc-wr" v-for="it in (fold[g.name] ? [] : g.items)" :key="it.code" :id="'xg-' + it.code"><span class="fc-wn"><span :class="['chip', 'xg-vc', VERDICT[it.verdict][0]]">{{ it.verdict === 'near' && it.days_to_start < 0 ? '已超开工日' : VERDICT[it.verdict][1] }}</span><act-name :c="it.code" :n="it.name" :s="it.short_name"></act-name>
-                  <small><b :class="it.days_to_start != null && it.days_to_start <= 3 ? 'neg' : ''" :title="(it.plan_start ? '计划开工 ' + it.plan_start + ' · ' : '') + when(it.days_to_start)">{{ it.days_to_start == null ? '未排期' : it.days_to_start === 0 ? '今日' : it.days_to_start > 0 ? '+' + it.days_to_start : '−' + (-it.days_to_start) }}</b></small>
+              <div class="fc-wr g zb-fold" role="button" tabindex="0" :aria-expanded="!fold[g.name]" @keydown.enter.prevent="tf(g.name)" @click="tf(g.name)"><span class="fc-wn"><ic n="chevron" :class="['zb-car', {rot: !fold[g.name]}]"></ic><ic n="folder"></ic><b>{{ g.name }}</b><small>{{ g.items.length }} 项作业<template v-if="g.bad"> · 受阻/临近 {{ g.bad }}</template></small></span><span class="xg-gh">条件已具备</span><span></span><span class="fc-wd"></span></div>
+              <div class="fc-wr action-row" @click="toggle(it.code)" v-for="it in (fold[g.name] ? [] : g.items)" :key="it.code" :id="'xg-' + it.code"><span class="fc-wn"><span :class="['chip', 'xg-vc', VERDICT[it.verdict][0]]">{{ it.verdict === 'near' && it.days_to_start < 0 ? '已超开工日' : VERDICT[it.verdict][1] }}</span><act-name :c="it.code" :n="it.name" :s="it.short_name"></act-name>
+                  <small><b :class="it.days_to_start != null && it.days_to_start <= 3 ? 'neg' : ''" :title="(it.plan_start ? '计划开工 ' + it.plan_start + ' · ' : '') + when(it.days_to_start)">{{ when(it.days_to_start) }}</b></small>
                   <small class="xg-leaf" v-if="zbWbs(it.wbs_path).leaf" :title="it.wbs_path">{{ zbWbs(it.wbs_path).leaf }}</small><span class="chip red xg-cp" v-if="it.is_critical">关键线路</span></span>
                 <span :class="['fc-wbar', 'xg-wb', 'v-' + it.verdict]"><i :style="{ width: Math.max(it.done_n ? 2 : 0, it.need_n ? Math.round(it.done_n * 100 / it.need_n) : 0) + '%' }"></i></span>
                 <span :class="['fc-wp', 'xg-wp', 'v-' + it.verdict]">{{ it.done_n }}<small> / {{ it.need_n }}</small></span>
-                <span class="fc-wd"><button type="button" class="zb-link" @click="toggle(it.code)">详情<ic n="chevron"></ic></button></span></div></template></div></section>
+                <span class="fc-wd"><button type="button" class="zb-link" @click.stop="toggle(it.code)">详情<ic n="chevron"></ic></button></span></div></template></div></section>
           <zb-drawer v-if="openItem" :title="openItem.short_name || openItem.name" :wide="true" @close="open = ''; ed = null"><template v-for="it in [openItem]" :key="it.code">
             <div class="xg-dh"><span :class="['chip', VERDICT[it.verdict][0]]">{{ it.verdict === 'near' && it.days_to_start < 0 ? '已超开工日' : it.verdict_name }}</span>
               <span :class="['chip', it.days_to_start <= 3 ? 'orange' : 'blue']">{{ when(it.days_to_start) }}</span><span class="chip red" v-if="it.is_critical">关键线路</span></div>
@@ -50,7 +50,7 @@
               <template v-else>
                 <template v-for="g in groups(det[it.code])" :key="g.name">
                   <div class="xg-grp">{{ g.name }}</div>
-                  <div v-for="c in g.list" :key="c.key" :class="['xg-c', 'e-' + c.effective]">
+                  <div v-for="c in g.list" :key="c.key" :class="['xg-c', 'e-' + c.effective, {'xg-target':c.key===target && it.code===focusCode}]">
                     <div class="xg-c-top"><span :class="['chip', EFF[c.effective][0]]"><ic :n="EFF[c.effective][2]"></ic>{{ EFF[c.effective][1] }}</span>
                       <b class="xg-lbl">{{ c.label }}</b><span class="chip" v-if="c.custom">自定义</span>
                       <span class="chip orange" v-if="c.conflict">与系统核验不一致</span>
@@ -58,7 +58,17 @@
                       <span :class="['chip', c.overdue ? 'red' : '']" v-if="c.due_date">期限 {{ c.due_date.slice(5) }}</span></div>
                     <div class="tiny xg-sys" v-if="c.auto">{{ c.auto_state === 'unknown' ? '系统未核到：' : '系统已核到：' }}{{ c.auto_text }}</div>
                     <div class="tiny muted xg-sys" v-else>{{ c.auto_text }}</div>
+                    <div class="row wrap" v-if="c.sources?.length">
+                      <template v-for="s in c.sources" :key="s.label">
+                        <button v-if="s.route==='finding' || featOn(s.route)" type="button" class="zb-link" @click="go(s.route, {...s.params, gateCode:it.code, gateBatch:data.import_id, gateDays:days})">{{ s.label }} ›</button>
+                      </template>
+                    </div>
                     <div class="tiny xg-man" v-if="c.manual">{{ c.manual.by_name || '有权者' }} {{ MAN[c.manual.state] || '' }} · {{ fmtDT(c.manual.at) }}<template v-if="c.manual.note">：{{ c.manual.note }}</template></div>
+                    <div class="work-next xg-feedback" v-if="c.feedback">
+                      <b>{{ c.feedback.name }} · {{ c.feedback.pending && !['ready','na'].includes(c.effective) ? '已反馈，待核对' : '现场反馈' }}</b>
+                      <span class="tiny muted">{{fmtDT(c.feedback.at)}}</span><p>{{c.feedback.text}}</p>
+                    </div>
+                    <button v-if="c.can_feed" class="btn sm primary" @click="feedback(it,c)">{{c.feedback?.pending?'更新落实情况':'反馈落实情况'}}</button>
                     <div class="xg-act" v-if="det[it.code].perms.edit">
                       <button class="btn sm" :disabled="busy" @click="edit(it.code, c, 'ready')">已具备</button>
                       <button class="btn sm" :disabled="busy" @click="edit(it.code, c, 'blocked')">受阻</button>
@@ -88,14 +98,14 @@
       </template>
       <load-state v-else-if="!err" loading></load-state>
       <ai-note page="gate"></ai-note></div>`,
-    data: () => ({ data: null, err: "", days: lsGet("xg_days", 14), f: "", open: "", det: {}, ed: null, newLabel: "", busy: false, VERDICT, EFF, MAN, NOTE_HINT, zbWbs, fold: {}, hubAct: false }),
+    data: () => ({ data: null, err: "", days: lsGet("xg_days", 14), f: "", open: "", target:store.route.params.cond || "", focusCode:store.route.params.open, det: {}, ed: null, newLabel: "", busy: false, VERDICT, EFF, MAN, NOTE_HINT, zbWbs, fold: {}, hubAct: false }),
     computed: {
       shown() { return this.data.items.filter((r) => !this.f || r.verdict === this.f); },
       // 开工条件清单（RJ 10-11）：与预测页“里程碑节点偏差情况”同样式——按放行结论分组的滚动列表，“详情”在抽屉里逐项核对
       gateGroups() { const o = { blocked: 0, near: 1, gap: 2, ready: 3 };
         return zbByWbs(this.shown, (r) => r.wbs_path).map((g) => ({ ...g, bad: g.items.filter((r) => r.verdict === "blocked" || r.verdict === "near").length,
           items: g.items.slice().sort((x, y) => (o[x.verdict] ?? 4) - (o[y.verdict] ?? 4) || (x.days_to_start ?? 999) - (y.days_to_start ?? 999)) })); },
-      openItem() { return (this.data && this.open && this.data.items.find((r) => r.code === this.open)) || null; },
+      openItem() { return (this.data && this.open && (this.det[this.open] || this.data.items.find((r) => r.code === this.open))) || null; },
       needNote() { return !!this.ed && this.ed.mode === "state" && ["na", "blocked"].includes(this.ed.state) && (this.ed.note || "").length < 2; },
       emptyAction() {
         if (this.f) return { label: "显示全部", fn: () => { this.f = ""; } };
@@ -105,16 +115,30 @@
     unmounted() { window.removeEventListener("resize", this.onHub); },
     async mounted() {
       this.onHub = () => { this.hubAct = zbHubOn(); }; this.onHub(); window.addEventListener("resize", this.onHub);
+      const { open: o, batch, days } = store.route.params;
+      if (batch && [7, 14, 21].includes(Number(days))) this.days = Number(days);
       await this.load();
-      const o = store.route.params.open;
-      if (o && this.data && this.data.items.some((r) => r.code === o)) {
+      if (batch && this.data && String(this.data.import_id) !== batch) {
+        this.err = "P6 计划已换批。请返回来源页，按当前计划重新核对作业。";
+        return;
+      }
+      if (o && this.data && (this.target || this.data.items.some((r) => r.code === o))) {
         this.f = "";
         await this.toggle(o);
+        if(this.target && this.det[o]){
+          await nextTick();
+          const found=document.querySelector(".zb-dw .xg-target");
+          if(found)found.scrollIntoView({block:"center"});
+          else toast("该条件已变化，请核对当前清单",true);
+          return;
+        }
         nextTick(() => { const el = document.getElementById("xg-" + o); if (el && el.scrollIntoView) el.scrollIntoView({ block: "start" }); });
+      } else if (batch && o && this.data) {
+        this.err = "该作业已不在当前开工条件清单中，请核对最新状态。";
       }
     },
     methods: {
-      go, can, fmtDT, fmtN, when,
+      go, can, fmtDT, fmtN, when, featOn: key=>featOn(key),
       async load() {
         this.err = "";
         try { this.data = await GET("/api/gate?days=" + this.days); } catch (e) { this.err = e.message; }
@@ -139,6 +163,13 @@
       async loadDetail(code) {
         try { this.det[code] = await GET("/api/gate/" + encodeURIComponent(code)); }
         catch (e) { toast(e.message, true); this.open = ""; }
+      },
+      async feedback(it,c){
+        const note=await decideAt({title:"反馈落实情况",subject:it.code+" · "+c.label,required:true,max:300,
+          label:"现场情况与依据",value:c.feedback?.pending?c.feedback.text:"",
+          help:"工程主管收到后核对。反馈不更改开工条件。",ok:"提交给工程主管",
+          save:async text=>{this.det[it.code]=await POST("/api/gate/"+encodeURIComponent(it.code)+"/items/"+encodeURIComponent(c.key)+"/feedback",{batch:this.data.import_id,note:text});}});
+        if(note!==null)toast("已提交给工程主管，等待核对");
       },
       edit(code, c, state) { this.ed = { code, key: c.key, mode: "state", state, note: state === "ready" && c.manual && c.manual.state === "ready" ? c.manual.note : "" }; },
       editOwner(code, c) { this.ed = { code, key: c.key, mode: "owner", owner_id: c.owner ? c.owner.id : 0, due: c.due_date || "" }; },

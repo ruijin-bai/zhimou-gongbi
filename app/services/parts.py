@@ -21,6 +21,7 @@ from ..db import all_, audit, dumps, loads, now_iso, one
 from .. import roles as R
 from . import p6
 from .feed import scope_ids
+from .p6ext import norm_unit
 from .media import geo_of
 from . import act_names as _an
 
@@ -89,10 +90,6 @@ class Resolver:
 
 # ----------------------------------------------------------------------------- 归集
 
-def _in(ids: list[int]) -> str:
-    return ",".join("?" for _ in ids) or "NULL"
-
-
 def _hhmm(iso: str | None) -> str:
     return iso[11:16] if iso and len(iso) >= 16 else ""
 
@@ -118,17 +115,20 @@ def collect(conn, user: dict) -> dict:
     def put(part: str, item: dict) -> None:
         parts[part or UNASSIGNED]["items"].append(item)
 
-    # ---- 日志（日报）：施工内容、工程量、问题
-    logs = all_(conn, "SELECT * FROM logs WHERE project_id=? AND period='day' AND status<>'returned' ORDER BY log_date, id", (pid,))
+    # 施工、问题只取日报，工程量按实际生效的进度行取日报或周确认。
+    logs = all_(conn, """SELECT * FROM logs WHERE project_id=? AND mode='ai' AND status<>'returned'
+                         ORDER BY log_date, id""", (pid,))
     prog_rows = defaultdict(list)
-    conf_ids = [lg["id"] for lg in logs if lg["status"] in CONFIRMED]
-    for r in all_(conn, f"SELECT * FROM log_progress WHERE voided_at IS NULL AND log_id IN ({_in(conf_ids)}) ORDER BY id", conf_ids):
+    for r in all_(conn, """SELECT lp.* FROM log_progress lp JOIN logs l ON l.id=lp.log_id AND l.project_id=lp.project_id
+                           WHERE lp.project_id=? AND l.mode='ai' AND l.status IN ('submitted','approved')
+                           AND lp.voided_at IS NULL ORDER BY lp.log_date, lp.id""", (pid,)):
         prog_rows[r["log_id"]].append(r)
     log_parts: dict[int, list[str]] = {}
     issue_part: dict[tuple, str] = {}
     log_by_id = {lg["id"]: lg for lg in logs}
     for lg in logs:
-        c = loads(lg["content_json"], {}) or {}
+        weekly = lg["period"] == "week"
+        c = {} if weekly else (loads(lg["content_json"], {}) or {})
         works = defaultdict(list)
         in_log: list[str] = []
         for w in c.get("works", []):
@@ -144,15 +144,19 @@ def collect(conn, user: dict) -> dict:
         for r in prog_rows.get(lg["id"], []):
             p = rs.of_code(r["activity_code"])
             a = rs.acts.get(r["activity_code"]) or {}
-            progs[p or UNASSIGNED].append({"code": r["activity_code"], "name": a.get("name") or "（不在当前计划）", "qty": r["qty"], "unit": r["unit"], "pct": r["pct"]})
+            day = r["log_date"] if weekly else lg["log_date"]
+            progs[(p or UNASSIGNED, day)].append({"code": r["activity_code"], "name": a.get("name") or "（不在当前计划）", "qty": r["qty"], "unit": r["unit"], "pct": r["pct"]})
             if p and p not in in_log:
                 in_log.append(p)
         log_parts[lg["id"]] = in_log
         if lg["status"] not in CONFIRMED or not visible(lg["author_id"]):
             continue
-        for p in set(works) | set(progs):
-            put(p, {"type": "progress", "date": lg["log_date"], "time": "", "title": "施工记录", "log_id": lg["id"], "author": name_of(lg["author_id"]),
-                    "weather": lg["weather"] or "", "works": works.get(p, []), "progress": progs.get(p, [])})
+        for p in works:
+            progs.setdefault((p, lg["log_date"]), [])
+        for (p, day), entries in progs.items():
+            put(p, {"type": "progress", "date": day, "time": "", "title": "周进度确认" if weekly else "施工记录",
+                    "period": lg["period"], "log_id": lg["id"], "author": name_of(lg["author_id"]),
+                    "weather": lg["weather"] or "", "works": works.get(p, []), "progress": entries})
         for k, i in enumerate(c.get("issues", [])):
             p = rs.of_code(i.get("activity_code")) or rs.of_text(i.get("desc")) or (in_log[0] if len(in_log) == 1 else None) or UNASSIGNED
             issue_part[(lg["id"], k)] = p
@@ -169,7 +173,7 @@ def collect(conn, user: dict) -> dict:
 
     # ---- 质控点与隐患
     fmedia: set[int] = set()
-    for f in all_(conn, "SELECT * FROM findings WHERE project_id=? AND agent IN ('safety','quality') AND confirmed_at IS NOT NULL ORDER BY id", (pid,)):
+    for f in all_(conn, "SELECT * FROM findings WHERE project_id=? AND agent IN ('safety','quality') AND confirmed_at IS NOT NULL AND status<>'dismissed' ORDER BY id", (pid,)):
         ref_m = mrows.get(f["ref_id"]) if f["ref_type"] == "media" else None
         rect_m = mrows.get(f["rectify_media_id"]) if f["rectify_media_id"] else None
         ref_lg = log_by_id.get(f["ref_id"]) if f["ref_type"] == "log" else None
@@ -248,19 +252,21 @@ def _stats(name: str, d: dict, rs: Resolver) -> dict:
     hz = [i for i in items if i["type"] == "hazard"]
     # 日志问题里由质量/安全问题生成的待办已在隐患里计数，这里的“问题”只数日志问题条目
     qc = [i for i in items if i["type"] == "qc"]
-    days = {i["date"] for i in items if i["type"] in ("progress", "issue")}
+    days = {i["date"] for i in items if i["type"] in ("progress", "issue") and i.get("period") != "week"}
     acts: dict[str, dict] = {}
     for code, a in rs.acts.items():
         if rs.act_part.get(code) == name and not a.get("is_milestone"):
             acts[code] = {"code": code, "name": a["name"], "plan_start": a.get("early_start"), "plan_finish": a.get("early_finish"), "status": a.get("status"),
                           "p6_pct": a.get("phys_pct"), "qty": [], "log_pct": None, "log_pct_date": None, "critical": bool(a.get("is_critical"))}
     qty: dict[str, dict] = defaultdict(lambda: defaultdict(float))
+    unit_labels = {}
     for i in sorted((i for i in items if i["type"] == "progress"), key=lambda x: x["date"]):
         for p in i["progress"]:
             a = acts.setdefault(p["code"], {"code": p["code"], "name": p["name"], "plan_start": None, "plan_finish": None, "status": None, "p6_pct": None,
                                             "qty": [], "log_pct": None, "log_pct_date": None, "critical": False})
             if p["qty"] is not None:
-                qty[p["code"]][p["unit"] or ""] += p["qty"]
+                unit = unit_labels.setdefault((p["code"], norm_unit(p["unit"])), p["unit"] or "")
+                qty[p["code"]][unit] += p["qty"]
             if p["pct"] is not None:
                 a["log_pct"], a["log_pct_date"] = p["pct"], i["date"]
     for code, a in acts.items():

@@ -5,13 +5,13 @@ import copy
 import re
 from ..services import act_names as _an
 
-PROMPT_VERSION = "report-v3-20261006"
+PROMPT_VERSION = "report-v4-20261215"
 
 _SECTIONS = [
     {"key": "overview", "title": "一、{p}施工概况", "type": "narrative", "max_chars": 180,
      "instruction": "概括{p}完成的主要施工内容和关键节点进展，提及依据的日志份数与主要作业"},
     {"key": "progress", "title": "二、形象进度与计划对比", "type": "narrative", "table": "progress", "max_chars": 220,
-     "instruction": "逐项说明滞后作业的偏差百分点及原因，原因须引用日志编号[L]；无滞后写“各作业基本按计划推进”"},
+     "instruction": "按可比作业说明偏差百分点，原因须引用日志编号[L]。缺少完成率或计划时注明无法判断，不得推断正常或滞后。"},
     {"key": "milestones", "title": "三、关键节点预测", "type": "narrative", "table": "milestones", "max_chars": 150,
      "instruction": "说明按期概率低于60%的节点、预测日期与主要驱动作业；无风险写“关键节点预计按期”"},
     {"key": "output", "title": "四、产值完成情况", "type": "narrative", "table": "output", "max_chars": 150,
@@ -70,6 +70,7 @@ def system_prompt(tpl: dict) -> str:
             "2. 引用日志用[L编号]，引用预警用[W编号]，引用隐患用[S编号]。\n"
             "3. 每栏严格遵守字数与要求，语言正式简洁，可直接报送。\n"
             "4. 产值只写在产值栏（键 output 或挂产值表的栏目），其他栏目一律不提产值、产值金额或产值对比。\n"
+            "5. 工程量及完成率以作业进度表为准。施工摘录仅用于描述工序。没有可比进度时不得写按计划推进。\n"
             "只输出JSON，键名固定如下：\n{" + ",\n".join(slots) + "}")
 
 
@@ -87,7 +88,7 @@ def build_prompt(facts: dict) -> str:
         for m in facts["milestones"]:
             L.append(f"{_an.fmt(m['code'], m['name'])} {m['p6_date']} {m['forecast']} {m['p80']} {m.get('prob_text') or g(m['prob_pct'])}")
     o = facts.get("output") or {}
-    if o.get("total") is not None:
+    if any(o.get(k) is not None for k in ("total", "record_actual", "planned", "baseline")):
         L.append(f"产值（{o.get('currency') or '本币'}）：系统统计{g(o.get('total'))}（内部产值统计，非计量认证；其中分包自报{g(o.get('self_total'))}、港湾核定{g(o.get('approved_total'))}）；记录实际{g(o.get('record_actual'))}；更新产值计划{g(o.get('planned'))}；基准产值计划{g(o.get('baseline'))}；"
                  + "主要作业：" + "；".join(f"{_an.fmt(a['activity_code'], a['name'])} {a['value']:g}" for a in o.get("by_activity", [])[:6]))
     s = facts.get("safety") or {}
@@ -109,7 +110,9 @@ def build_prompt(facts: dict) -> str:
         L.append(f"[W{w['id']}] {w['level_name']} {w['title']}（{w['status_name']}）")
     L.append("\n施工内容摘录：")
     for w in facts["works"][:40]:
-        L.append(f"[L{w['log_id']}] {w['date']} {w['text']}")
+        detail = w.get("process_only", w["text"])
+        if detail:
+            L.append(f"[L{w['log_id']}] {w['date']} {detail}")
     L.append("\n下期P6计划作业：")
     for n in facts["next"][:20]:
         L.append(f"{_an.fmt(n['code'], n['name'])}（{n['start']}~{n['finish']}{'，关键' if n['critical'] else ''}）")
@@ -137,13 +140,19 @@ def stance_fix(narrative: dict, facts: dict) -> list[dict]:
     命中的句子删掉；“形象进度”栏补一句系统按表格列出的滞后作业（数字取自表格，引用预警编号）。原地改 narrative，返回核对提示。"""
     from ..services.facts import CONTRA
     behind, warn = _behind(facts)
-    if not behind and not warn:
+    incomplete = not facts.get("progress") or any(p.get("gap") is None for p in facts["progress"])
+    if not behind and not warn and not incomplete:
         return []
     why = "、".join(x for x in ((f"表格中 {behind[0]['code']} 等作业偏差为负" if behind else ""), ("有未关闭的红橙进度预警" if warn else "")) if x)
     rule = ("本期滞后作业：" + "；".join(f"{p['code']} {p['name']} 偏差 {p['gap']:g} 个百分点" for p in behind[:6]) + "。" if behind else "") + \
            ("相关进度预警：" + "、".join(f"[W{a['id']}]" for a in warn[:6]) + "。" if warn else "") + "滞后原因请核对日志后补充。"
+    if not behind and not warn:
+        why = "作业实际进度或计划依据不足"
+        rule = "本期缺少完整的进度对比依据，无法判断整体进度。"
     out = []
     for key, text in list(narrative.items()):
+        if not behind and not warn and key not in ("progress", "overview"):
+            continue
         if not isinstance(text, str) or not CONTRA.search(text):
             continue
         m = CONTRA.search(text).group(0)
@@ -151,7 +160,7 @@ def stance_fix(narrative: dict, facts: dict) -> list[dict]:
         if keep.strip() and not keep.rstrip().endswith(("。", "；", "\n")):
             keep += "。"
         narrative[key] = (keep + rule) if key == "progress" or not keep.strip() else keep
-        out.append({"field": key, "number": "", "issue": f"AI 稿写“{m}”，与{why}矛盾，已删去该句" + ("并改为系统列出的滞后作业" if key == "progress" or not keep.strip() else "") + "，请人工核对"})
+        out.append({"field": key, "number": "", "issue": f"AI 稿写“{m}”，但{why}，已删去该句，请人工核对"})
     return out
 
 
@@ -221,9 +230,11 @@ def template_check(narrative: dict, tpl: dict) -> list[dict]:
 
 def mock(facts: dict, tpl: dict) -> dict:
     behind = [p for p in facts["progress"] if p["gap"] is not None and p["gap"] < 0]
+    complete = bool(facts["progress"]) and all(p.get("gap") is not None for p in facts["progress"])
+    fallback = "可比作业未见负偏差。" if complete else "本期缺少完整的进度对比依据，无法判断整体进度。"
     base = {
         "overview": f"（离线模拟）本期依据日志{facts['logs']['count']}份。",
-        "progress": "（离线模拟）" + ("；".join(f"{p['code']}{p['name']}偏差{p['gap']:g}" for p in behind[:3]) or "各作业基本按计划推进。"),
+        "progress": "（离线模拟）" + ("；".join(f"{p['name'] or p['code']}较计划低 {-p['gap']:g} 个百分点" for p in behind[:3]) or fallback),
         "milestones": "（离线模拟）关键节点见下表。", "output": "（离线模拟）产值见下表。",
         "safety": f"（离线模拟）发现隐患{(facts.get('safety') or {}).get('found', 0)}项。", "quality": "（离线模拟）未记录质量问题。",
         "issues": "（离线模拟）" + ("\n".join(f"· {i['desc']}[L{i['log_id']}]" for i in facts["issues"][:3]) or "无"),  # 不写序号：序号数字会被数字守卫当作无出处的数字

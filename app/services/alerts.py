@@ -46,10 +46,14 @@ def explain(conn, alert_id: int, user_id: int | None) -> dict:
     g = F.guarded(call, alert_agent.texts, [fact], lambda: alert_agent.template(alert, logs, F.alert_line(fact)), extra=prompt,
                   check=lambda d: alert_agent.measure_problems(d, row["as_of"]))
     # 分析所依据的 P6 批次数据日期一并留存（预警详情“基于 X 判定”可同时写明 P6 数据日期）
-    data = {**g.data, "source": g.source, "facts_sig": F.facts_sig(fact), "p6_data_date": fact.get("alert_p6_date")}
+    data = {**g.data, "source": g.source, "facts_sig": F.facts_sig(fact), "basis": F.explanation_basis(row),
+            "p6_data_date": fact.get("alert_p6_date")}
     if g.problems and g.source == "template":
         data["rejected"] = g.problems[:3]
-    conn.execute("UPDATE alerts SET explanation_json=?, ai_run_id=? WHERE id=?", (dumps(data), g.run_id, alert_id))
+    conn.execute("""UPDATE alerts SET explanation_json=?, ai_run_id=?
+                    WHERE id=? AND import_id IS ? AND as_of=? AND detail_json=? AND level=? AND explanation_json IS ?""",
+                 (dumps(data), g.run_id, alert_id, row["import_id"], row["as_of"], row["detail_json"],
+                  row["level"], row["explanation_json"]))
     return serialize_alert(one(conn, "SELECT * FROM alerts WHERE id=?", (alert_id,)))
 
 
@@ -121,7 +125,7 @@ def notify(conn, alert_id: int) -> dict:
              f"滞后 {f.get('slip_days')} 天，总浮时 {f.get('total_float_d')} 天，预测完成 {f.get('forecast_finish')}"]
     if f.get("milestones"):
         lines.append("可能影响里程碑：" + "、".join(m["name"] for m in f["milestones"]))
-    exp = alert.get("explanation") or {}
+    exp = {} if alert.get("explanation_stale") else (alert.get("explanation") or {})
     if exp.get("judgement"):
         lines.append("AI分析：" + exp["judgement"])
     for m in exp.get("measures", [])[:3]:

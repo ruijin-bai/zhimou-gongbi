@@ -18,3 +18,30 @@
 .dr-kv { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
 .dr-kv small { display: block; font-size: 12px; color: var(--ink3); } .dr-kv b { font-weight: 500; overflow-wrap: anywhere; }
 @media (max-width: 860px) { .dr .fc-wr { grid-template-columns: minmax(0, 1fr) 46px 50px; } .dr-tags, .dr-u { display: none; } .dr-kv { grid-template-columns: 1fr; } }
+
+.dr-work{margin:16px 0;border-top:1px solid var(--line);padding-top:14px;overflow-wrap:anywhere}
+.dr-work h3{font-size:15px;margin:0}
+.dr-work .row,.dr-work form{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+.dr-work label{display:grid;gap:4px;flex:1 1 150px;font-size:13px;min-width:0}
+.dr-work label:last-of-type{flex-basis:100%}
+.dr-work .in{width:100%;min-width:0}
+.dr-work textarea{resize:vertical;height:auto;min-height:80px}
+.dr-entry{border-bottom:1px solid var(--line);padding:10px 0;font-size:13px}
+.dr-entry p{margin:4px 0;white-space:pre-wrap}
+.dr-entry small{color:var(--muted)}
+
+.dr-receipt,.dr-task {font-size:14px;border-left:3px solid var(--brand);padding:12px 14px;background:#f2f6fd;margin:10px 0 16px;line-height:1.6;overflow-wrap:anywhere}
+.dr-receipt.bad {background:#fff4ef;border-color:#c2472e}
+.dr-receipt>button:first-child {float:right}
+.dr-receipt p {margin:4px 0}
+.dr-receipt summary {cursor:pointer;font-size:14px;color:var(--brand)}
+.dr-receipt ul {margin:6px 0 0;padding:0;max-height:200px;overflow:auto;list-style:none}
+.dr-receipt li {border-top:1px solid var(--line);padding:8px 0}
+.dr-receipt small {display:block;color:var(--ink3)}
+.dr-assignment {display:grid;grid-template-columns:1.3fr 1fr;gap:14px}
+.dr-assignment .field {min-width:0}
+@media(max-width:600px){
+  .dr-assignment {display:block}
+  .dr-work .btn,.dr-receipt .btn {min-height:42px}
+  .dr .dr-chips .dr-search.in {width:100%;min-height:42px}
+}

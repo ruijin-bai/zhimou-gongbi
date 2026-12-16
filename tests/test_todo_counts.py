@@ -1,4 +1,4 @@
-"""I1/I2（验收 2026-10-11）：首页候选数与台账同源（“另有 N 项”折叠的条数计入）；分包安全员首页三格与列表同一单位、带筛选。"""
+"""I1/I2（验收 2026-10-11）：首页候选数与台账同源（“另有 N 项”折叠的条数计入）；分包安全员把计数放到同一份列表的筛选上。"""
 from pathlib import Path
 
 from app.services import todo
@@ -19,6 +19,8 @@ def test_front_counts_use_same_unit_and_filters():
     t = (STATIC / "todo.js").read_text(encoding="utf8")
     assert "function todoCounts(list)" in t and 'this.f === "cand"' in t and 'this.f === "overdue"' in t
     r = (STATIC / "roles.js").read_text(encoding="utf8")
-    assert "jump('overdue')" in r and "jump('cand')" in r and "todoCounts(t.items || [])" in r
+    assert "zb-m-kpis" not in r and "<todo-mobile" in r
+    assert "setFilter('overdue')" in t and "setFilter('cand')" in t
+    assert "this.counts.overdue" in t and "this.counts.cand" in t
     e = (STATIC / "x_enghome.js").read_text(encoding="utf8")
     assert "todoCounts(this.d.items).candItems" in e

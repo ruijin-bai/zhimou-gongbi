@@ -564,7 +564,8 @@ const QuickQr = {
     <div class="rs-qr-grid">
     <section class="zb-card rs-qr-subs"><div class="zb-ch"><ic n="camera"></ic><h2>扫码上报</h2><span :class="['zb-n', {'rs-n-warn': pending}]" :title="'待认领 ' + pending + ' 条'">待认领 {{ pending }}</span><span class="grow"></span>
         <div class="seg"><button :class="{on: seg === 'all'}" @click="setSeg('all')">全部</button><button :class="{on: seg === 'new'}" @click="setSeg('new')">待认领</button><button :class="{on: seg === 'claimed'}" @click="setSeg('claimed')">已认领</button><button :class="{on: seg === 'invalid'}" @click="setSeg('invalid')">无效</button></div></div>
-      <zb-paged :items="subs" :size="5" :m-size="3" :fit="220" unit="条" cls="rs-qs-list"><template #default="{ item: s }"><div class="qsub rs-qsub">
+      <div class="banner warn" role="alert" v-if="subErr">{{ subErr }} <button type="button" class="btn sm" @click="loadSubs()">重新加载</button></div>
+      <zb-paged v-else :items="subs" :size="5" :m-size="3" :fit="220" unit="条" cls="rs-qs-list"><template #default="{ item: s }"><div class="qsub rs-qsub">
         <div class="ev-grid rs-qs-ph"><ev-photo v-for="p in s.photos" :key="p.id" size="f" :src="p.thumb" :full="p.url" alt="扫码上报照片"></ev-photo><ev-photo v-if="!s.photos.length" size="f"></ev-photo></div>
         <div class="grow rs-qs-b"><div class="row wrap"><b>{{ s.label }}</b><span class="tiny muted">{{ fmtDT(s.created_at) }}</span><span class="tiny muted">回执 {{ s.receipt }}</span></div>
           <div class="small" v-if="s.note">“{{ s.note }}”</div>
@@ -575,7 +576,7 @@ const QuickQr = {
           <div class="row wrap mt" v-if="s.status === 'new'"><button class="btn primary sm" :disabled="busy" @click="act(s, 'claim')">认领</button><button class="btn sm" :disabled="busy" @click="act(s, 'invalid')">标无效</button>
             <span class="tiny muted">认领后{{ isSubOrg() ? '已确认的未处理隐患归入名下' : '仅作标记，责任人不变' }}；AI 候选隐患须先在待我处理里确认</span></div>
           <div class="tiny muted mt" v-else>{{ s.status === 'claimed' ? '已由 ' + (s.claimed_by || '') + ' 认领' : '已标无效' }} {{ fmtDT(s.claimed_at) }}</div></div></div></template></zb-paged>
-      <div class="zb-empty" v-if="!subs.length">{{ seg === 'new' ? '暂无待认领上报。工友扫码提交后会出现在这里。' : '这个分类下暂无记录。' }}</div></section>
+      <div class="zb-empty" v-if="!subs.length && !subErr">{{ seg === 'new' ? '暂无待认领上报。工友扫码提交后会出现在这里。' : '这个分类下暂无记录。' }}</div></section>
 
     <div class="rs-qr-side">
     <section class="zb-card"><div class="zb-ch"><ic n="plus"></ic><h2>生成部位二维码</h2></div>
@@ -593,8 +594,9 @@ const QuickQr = {
           <div class="row wrap mt" v-if="q.status === 'active'"><button class="btn sm primary" @click="poster = q">海报打印</button><button class="btn sm" @click="copy(q)">复制链接</button><button class="btn sm" @click="revoke(q)">作废</button></div></div></div></template></zb-paged>
       <div class="zb-empty" v-if="!qrs.length">暂无二维码。在上方输入部位生成。</div></section></div></div>
 
-    <teleport to="body"><div class="qp-mask" v-if="poster" @click.self="poster = null">
-      <div class="qp-bar"><button class="btn primary" @click="printIt">打印 A4 海报</button><button class="btn" @click="poster = null">关闭</button><span class="tiny">建议竖版 A4 打印，关闭页眉页脚</span></div>
+    <teleport to="body"><div class="qp-mask" ref="sheet" role="dialog" aria-modal="true" :aria-label="poster.label+'的上报海报'" v-if="poster" @keydown.esc.stop.prevent="poster=null" @keydown.tab.prevent="movePosterFocus" @click.self="poster = null">
+      <div class="qp-bar"><button ref="print" class="btn primary" @click="printIt">打印 A4 海报</button><button ref="exit" class="btn" @click="poster=null">关闭</button><span class="tiny">竖版 A4 · 关闭页眉页脚</span></div>
+      <div v-if="localBase || lanBase" class="qp-network">{{localBase ? '当前地址仅本机可用。请先设置手机能访问的地址，再张贴海报。':'手机需要与电脑在同一网络，请先试扫再张贴。'}}</div>
       <div class="qp-sheet"><div class="qp-poster">
         <div class="qp-brand">{{ store.me.project ? store.me.project.name : '智眸·工笔' }}</div>
         <div class="qp-title">发现隐患 扫码上报</div>
@@ -603,13 +605,21 @@ const QuickQr = {
         <div class="qp-label">{{ poster.label }}</div>
         <div class="qp-foot">有效期至 {{ poster.expires_at.slice(0, 10) }} · 编号 Q{{ poster.id }}{{ poster.company ? ' · ' + poster.company : '' }}</div>
         <div class="qp-url">{{ url(poster) }}</div></div></div></div></teleport></div>`,
-  data: () => ({ label: "", days: 30, busy: false, base: "", qrs: [], subs: [], seg: "new", pending: 0, poster: null, store, SCAN_TEXT, LEVEL_F }),
+  data: () => ({ label: "", days: 30, busy: false, base: "", qrs: [], subs: [], seg: "new", subSeq:0,qrSeq:0,subErr:"",pending: 0, poster: null, store, SCAN_TEXT, LEVEL_F }),
+  watch:{
+    poster(v){
+      if(v){
+        this.posterFrom=document.activeElement;
+        this.$nextTick(()=>this.$refs.exit?.focus({preventScroll:true}));
+      }else this.posterFrom?.focus?.({preventScroll:true});
+    }
+  },
   computed: { localBase() { return LOCAL_RE.test(this.base); }, lanBase() { return LAN_RE.test(this.base); } },
   async mounted() {
     this.base = location.origin;
     try { const b = await GET("/api/quick/base"); this.base = b.base || (LOCAL_RE.test(location.origin) && b.lan ? b.lan : location.origin); } catch (_) { /* 用当前地址 */ }
     await Promise.all([this.loadQrs(), this.loadSubs()]);
-    this.t = setInterval(() => { this.loadSubs(); this.loadQrs(); }, 15000);  // 新上报与识别结果自动刷新
+    this.t = setInterval(() => { if(!this.poster && !document.hidden){this.loadSubs(); this.loadQrs();} }, 15000);  // 新上报与识别结果自动刷新
     this.after = () => document.body.classList.remove("qp-printing");
     window.addEventListener("afterprint", this.after);
   },
@@ -618,32 +628,52 @@ const QuickQr = {
     go, fmtDT, isSubOrg,
     url(q) { return this.base.replace(/\/+$/, "") + q.path; },
     svg(q) { try { return QRGen.svg(this.url(q)); } catch (_) { return ""; } },
-    async loadQrs() { try { this.qrs = await GET("/api/quick/qrs"); } catch (e) { toast(e.message, true); } },
-    async loadSubs() {
-      try {
-        this.subs = await GET("/api/quick/submissions?status=" + this.seg);
-        if (this.seg === "new") this.pending = this.subs.length; else this.pending = (await GET("/api/quick/summary")).new;
-      } catch (_) { /* 轮询失败忽略 */ }
+    movePosterFocus(){(document.activeElement===this.$refs.exit?this.$refs.print:this.$refs.exit)?.focus();},
+    async loadQrs() {
+      const seq=++this.qrSeq;
+      try{const q=await GET("/api/quick/qrs");if(seq===this.qrSeq)this.qrs=q;}
+      catch(e){if(seq===this.qrSeq)toast(e.message,true);}
     },
-    setSeg(s) { this.seg = s; this.loadSubs(); },
+    async loadSubs() {
+      const seq=++this.subSeq,seg=this.seg;
+      try {
+        const subs=await GET("/api/quick/submissions?status="+seg);
+        if(seq!==this.subSeq)return;
+        this.subs=subs;this.subErr="";
+        const n=await GET("/api/quick/summary").catch(()=>null);
+        if(seq===this.subSeq)this.pending=n?.new??(seg==="new"?subs.length:this.pending);
+      }catch(e){if(seq===this.subSeq)this.subErr=e.message;}
+    },
+    setSeg(s) { if(this.seg!==s)this.subs=[];this.seg=s;this.loadSubs(); },
     async create() {
       if (!this.label || this.busy) return;
       this.busy = true;
-      try { const q = await POST("/api/quick/qrs", { label: this.label, days: this.days }); this.label = ""; await this.loadQrs(); this.poster = q; toast("二维码已生成"); }
+      try { const q = await POST("/api/quick/qrs", { label: this.label, days: this.days }); this.label = ""; await this.loadQrs(); this.poster=q; }
       catch (e) { toast(e.message, true); } finally { this.busy = false; }
     },
     async revoke(q) {
-      if (!confirm(`作废「${q.label}」的二维码？作废后立即失效，已张贴的需更换。`)) return;
-      try { await POST(`/api/quick/qrs/${q.id}/revoke`); toast("已作废"); await this.loadQrs(); } catch (e) { toast(e.message, true); }
+      await decideAt({title:"作废这张二维码？",subject:q.label,confirmOnly:true,ok:"确认作废",
+        help:"已张贴的二维码将立即失效，需要换成新海报。原有上报仍可查阅。",
+        save:async()=>{await POST(`/api/quick/qrs/${q.id}/revoke`);toast("已作废");await this.loadQrs();}});
     },
     async copy(q) {
       const t = this.url(q);
       try { await navigator.clipboard.writeText(t); toast("链接已复制"); } catch (_) { prompt("复制链接：", t); }
     },
-    async act(s, what) {
-      this.busy = true;
-      try { await POST(`/api/quick/submissions/${s.id}/${what}`); toast(what === "claim" ? "已认领" : "已标为无效"); await Promise.all([this.loadSubs(), this.loadQrs()]); }
-      catch (e) { toast(e.message, true); } finally { this.busy = false; }
+    async act(s,what){
+      if(this.busy)return;
+      const send=async()=>{
+        this.busy=true;
+        try{
+          await POST(`/api/quick/submissions/${s.id}/${what}`);
+          toast(what==="claim"?"已认领，可在已认领中回查":"已标为无效");
+          await Promise.all([this.loadSubs(),this.loadQrs()]);
+        }finally{this.busy=false;}
+      };
+      if(what==="invalid"){
+        await decideAt({title:"将这条扫码上报标为无效？",subject:s.label+" · 回执 "+s.receipt,confirmOnly:true,ok:"确认标无效",
+          help:"这条记录会移入无效列表，关联的未确认候选隐患将一并不采纳。已确认的隐患仍须单独处理。",save:send});
+      }else try{await send();}catch(e){toast(e.message,true);}
     },
     printIt() { document.body.classList.add("qp-printing"); setTimeout(() => window.print(), 50); },
   },

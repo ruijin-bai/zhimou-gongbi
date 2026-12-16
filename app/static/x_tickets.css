@@ -80,3 +80,17 @@
 .xt-list > .xt-card:last-child, .xt-list > :last-child .xt-card { margin-bottom: 0; }
 .xt .zb-paged { margin-bottom: 12px; }
 .xt-card .zb-paged { margin-bottom: 0; }
+
+.xt-result-form,.xt-lookup {display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;width:100%;margin-top:10px}
+.xt-result-form label,.xt-lookup span {display:grid;gap:5px;color:var(--ink3);font-size:13px;min-width:0}
+.xt-result-form .in,.xt-lookup input.in {min-width:0;max-width:100%;margin:0;height:42px;font-size:15px}
+.xt-result-form .btn {min-height:42px}
+.xt-lookup {align-items:center;margin:8px 0 14px}
+.xt-lookup input.in {flex:1;max-width:460px}
+.xt-local-error {color:#9f3023;line-height:1.6;font-size:14px;margin-top:10px;flex-basis:100%;grid-column:1/-1}
+@media(max-width:860px){
+ .xt-result-form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 8px}
+ .xt-result-form label .in {width:100%;min-width:0;box-sizing:border-box;font-size:15px;padding-inline:8px}
+ .xt-spec .xt-result-form button {grid-column:1/-1}
+ .xt-result-form label:has(.xt-date) {overflow:hidden}
+}

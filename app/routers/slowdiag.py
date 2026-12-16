@@ -14,13 +14,14 @@ VIEW = frozenset({"manager", "eng_sup", "leader"})
 def register(app) -> None:
     from .. import main as M
     from ..db import one
-    from ..services import slow_diag as svc
+    from ..services import progress, slow_diag as svc
 
     @app.get("/api/alerts/{aid}/slow-diag")
     def slow_diag(aid: int, run: int = 0, user=Depends(M.current_user), conn=Depends(M.db)):
         if user["role"] not in VIEW:
             raise HTTPException(403, "当前岗位不查看进度预警")
         a = one(conn, "SELECT * FROM alerts WHERE id=? AND project_id=?", (aid, user["project_id"]))
-        if not a:
+        if not a or (a["rule"] == progress.GAP_RULE and user["role"] not in progress.GAP_VIEW_ROLES):
             raise HTTPException(404, "预警不存在")
-        return svc.diagnose(conn, user["project_id"], a["activity_code"], a["activity_name"], user["id"], ai=user["role"] != "leader", cached_only=not run)
+        return svc.diagnose(conn, user["project_id"], a["activity_code"], a["activity_name"], user["id"],
+                            day=a["as_of"], ai=user["role"] != "leader", cached_only=not run)

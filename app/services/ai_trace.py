@@ -50,6 +50,15 @@ KIND_NAME = {
     "safety.scan": "照片安全识别", "safety.verify": "整改照片复核", "quality.checklist": "质控点清单", "dq.review": "日志数据预审",
     "alert.explain": "预警原因分析", "progress.recovery": "赶工方案", "progress.health": "计划体检", "output.map": "清单映射建议", "output.analyze": "产值分析",
     "report.week": "周报撰写", "report.month": "月报撰写", "qa.plan": "问答检索规划", "qa.answer": "问答作答", "chat.direct": "直接对话",
+    "safety.joint": "协同研判·安全", "quality.joint": "协同研判·质量", "progress.joint": "协同研判·进度",
+    "progress.resources": "进度与人机投入核查",
+    "progress.propose": "赶工自主拟案", "qa.revise": "赶工答复与修订",
+    "qa.reconcile": "会审分歧核查", "progress.alternatives": "赶工备选重拟", "qa.compare": "备选综合比选",
+    "progress.challenge": "赶工质询·进度", "safety.challenge": "赶工质询·安全", "quality.challenge": "赶工质询·质量",
+    "qa.review_plan": "深度研判·任务规划", "qa.review_next": "深度研判·追加取证", "qa.review_merge": "深度研判·交叉核查",
+    "qa.discover": "主动发现·选题", "qa.inquiry": "主动调查·综合会审",
+    "qa.reassess": "调查任务·替代措施复评",
+    "progress.inquiry": "主动调查·进度", "safety.inquiry": "主动调查·安全", "quality.inquiry": "主动调查·质量",
     "brief.daily": "每日简报", "cmd.parse": "指令转派单", "cmd.minutes": "例会纪要整理", "cmd.intent": "指令意图识别",
     "nudge.plan": "催办安排", "site.archive": "部位档案整理", "claim.pack": "索赔证据包", "feed.comment": "现场圈点评",
     "feed.pick": "现场圈精选", "feed.summary": "现场圈摘要", "gate.classify": "开工条件梳理", "ticket.ocr": "票据识别",
@@ -268,6 +277,10 @@ def suggest_questions(conn, user: dict, today: date | None = None, limit: int = 
     al = one(conn, "SELECT COUNT(*) n FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' AND level IN ('red','orange')", (pid,))
     if al["n"]:
         add("progress", "红橙预警涉及哪些关键作业？滞后原因是什么？", f"有 {al['n']} 条红橙预警待确认")
+    from . import node_advice
+    node = node_advice.suggestion(conn, user, today)
+    if node:
+        add("progress", *node)
     lg = one(conn, "SELECT COUNT(*) n FROM logs WHERE project_id=? AND mode='ai' AND status IN ('submitted','approved')", (pid,))
     if lg["n"]:
         add("logs", "上周日志里反映了哪些问题？", f"已有 {lg['n']} 份已提交日志可检索")

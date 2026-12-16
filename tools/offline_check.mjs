@@ -209,7 +209,7 @@ if (STUB) await cmd("Page.addScriptToEvaluateOnNewDocument", { source: STUB_SRC 
 
 async function openHome() {
   await cmd("Page.navigate", { url: BASE + "/?oc=" + Date.now() + "#/home" });  // 带查询串：整页重新加载（只改 # 不会重新登录身份）
-  return waitFor(`typeof store !== "undefined" && store.me && store.me.user.role === "tech" && !!document.querySelector(".cap-card")`, 20000);
+  return waitFor(`typeof store !== "undefined" && store.me && store.me.user.role === "tech" && !!document.querySelector(".tech-home")`, 20000);
 }
 // 以技术员身份登录（开发态快捷登录），停在首页
 await cmd("Page.navigate", { url: BASE + "/" });
@@ -261,11 +261,11 @@ const CASES = [
     const before = (await idb()).filter((r) => r.kind === "voice").length;
     await setOffline(true);
     const r = await ev(`(async () => {
-      const b = document.querySelector(".cap-hero .voice.big button.mic"); if (!b) return { err: "找不到“说一句”按钮" };
+      const b = document.querySelector(".cap-text button.mic"); if (!b) return { err: "找不到“说一句”按钮" };
       b.click(); await new Promise((x) => setTimeout(x, 1800));
       if (!b.classList.contains("on")) return { err: "没有开始录音：" + (store.toast ? store.toast.msg : "麦克风不可用") };
       const t0 = performance.now(); b.click();
-      while (performance.now() - t0 < 5000) { if (document.querySelector(".cap-card").innerText.includes("已记下，待上传")) return { ms: Math.round(performance.now() - t0) }; await new Promise((x) => setTimeout(x, 50)); }
+      while (performance.now() - t0 < 5000) { if (document.querySelector(".tech-home").innerText.includes("已记下，待上传")) return { ms: Math.round(performance.now() - t0) }; await new Promise((x) => setTimeout(x, 50)); }
       return { err: "5 秒内没有出现“已记下，待上传”" };
     })()`);
     const voices = (await idb()).filter((r) => r.kind === "voice");
@@ -317,7 +317,7 @@ const CASES = [
       verify_state: f.verify && f.verify.state, queue_left: left, stub: STUB ? await ev("window.__zbStub") : null } };
   }],
   ["C4", "请求挂起：超时后转入暂存，不一直转圈；之后补传成功", async () => {
-    await go("#/home"); await waitFor(`!!document.querySelector(".cap-card")`, 10000);
+    await go("#/home"); await waitFor(`!!document.querySelector(".tech-home")`, 10000);
     const text = "离线检查C4 " + Date.now();
     let held = null, passed = 0;
     const h = (m) => {
@@ -331,11 +331,11 @@ const CASES = [
       const t0 = Date.now();
       await ev(`(() => { const i = document.getElementById("todo-focus-note"); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event("input")); return 1; })()`);
       await sleep(250);  // 等输入框内容生效、按钮可点
-      await clickText(".cap-text button", "记");
+      await clickText(".cap-text button.btn", "记");
       const q = await waitFor(`qrun("q", "readonly", (s) => s.getAll()).then((rs) => rs.some((r) => r.kind === "note" && r.body.text === ${JSON.stringify(text)}))`, 40000, 300);
       const ms = Date.now() - t0;
-      const ui = await ev(`(() => { const c = document.querySelector(".cap-card"); const row = [...c.querySelectorAll(".tnote")].find((x) => x.innerText.includes(${JSON.stringify(text)}));
-        return { row: !!row, chip: !!row && row.innerText.includes("待上传"), photo_btn_enabled: !c.querySelector(".cap-photo").disabled, spinner: !!document.querySelector(".cap-card .spinner") }; })()`);
+      const ui = await ev(`(() => { const c = document.querySelector(".tech-home"); const row = [...c.querySelectorAll(".tnote")].find((x) => x.innerText.includes(${JSON.stringify(text)}));
+        return { row: !!row, chip: !!row && row.innerText.includes("待上传"), photo_btn_enabled: !c.querySelector(".cap-photo").disabled, spinner: !!document.querySelector(".tech-home .spinner") }; })()`);
       if (held) cmd("Fetch.continueRequest", { requestId: held }).catch(() => {});  // 页面早已放弃这次请求，放行与否都不影响
       const gone = await waitFor(`qrun("q", "readonly", (s) => s.getAll()).then((rs) => !rs.some((r) => r.kind === "note" && r.body.text === ${JSON.stringify(text)}))`, 40000, 500);
       const n = (await serverNotes()).filter((x) => x.text === text).length;
@@ -344,7 +344,7 @@ const CASES = [
     } finally { listeners.delete(h); await cmd("Fetch.disable").catch(() => {}); }
   }],
   ["C5", "响应挂起（服务器已处理）：超时重发并放行，服务器上只有 1 条", async () => {
-    await go("#/home"); await waitFor(`!!document.querySelector(".cap-card")`, 10000);
+    await go("#/home"); await waitFor(`!!document.querySelector(".tech-home")`, 10000);
     const text = "离线检查C5 " + Date.now();
     let held = null, resent = 0;
     const h = (m) => {
@@ -359,7 +359,7 @@ const CASES = [
     try {
       await ev(`(() => { const i = document.getElementById("todo-focus-note"); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event("input")); return 1; })()`);
       await sleep(250);  // 等输入框内容生效、按钮可点
-      await clickText(".cap-text button", "记");
+      await clickText(".cap-text button.btn", "记");
       const q = await waitFor(`qrun("q", "readonly", (s) => s.getAll()).then((rs) => rs.find((r) => r.kind === "note" && r.body.text === ${JSON.stringify(text)})).then((r) => r && r.cid)`, 40000, 300);
       const gone = q && await waitFor(`qrun("q", "readonly", (s) => s.getAll()).then((rs) => !rs.some((r) => r.cid === ${JSON.stringify(q || "")}))`, 40000, 500);
       const n = (await serverNotes()).filter((x) => x.text === text).length;
@@ -382,7 +382,7 @@ const CASES = [
     const fid = await getFinding();
     await go(`#/finding?id=${fid}`);
     await waitFor(`(document.querySelector("main") || document.body).innerText.includes("S${fid}")`, 10000);
-    await go("#/home"); await waitFor(`!!document.querySelector(".cap-card")`, 10000);
+    await go("#/home"); await waitFor(`!!document.querySelector(".tech-home")`, 10000);
     await setOffline(true);
     try {
       const look = async (hash, must) => {
@@ -471,8 +471,8 @@ const SW_CASES = [
   }],
   ["S2", "断网冷启动首页：来自 SW 缓存，离线模式，页头提示，随手记可用", async () => {
     await setNet(true);
-    const r = await coldOpen("#/home", `typeof store !== "undefined" && store.offline && !!document.querySelector(".cap-card")`);
-    const ui = await ev(`(() => { const c = document.querySelector(".cap-card"); return !c ? null : { voice: !!c.querySelector(".voice.big button.mic"), photo: !!c.querySelector(".cap-photo") && !c.querySelector(".cap-photo").disabled,
+    const r = await coldOpen("#/home", `typeof store !== "undefined" && store.offline && !!document.querySelector(".tech-home")`);
+    const ui = await ev(`(() => { const c = document.querySelector(".tech-home"); return !c ? null : { voice: !!c.querySelector(".cap-text button.mic"), photo: !!c.querySelector(".cap-photo") && !c.querySelector(".cap-photo").disabled,
       input: !!document.getElementById("todo-focus-note") }; })()`);
     const st = await offlineState();
     await shot("S2_tech_offline_home");
@@ -486,21 +486,21 @@ const SW_CASES = [
     const before = await idb();
     await ev(`(() => { const i = document.getElementById("todo-focus-note"); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event("input")); return 1; })()`);
     await sleep(250);
-    await clickText(".cap-text button", "记");
+    await clickText(".cap-text button.btn", "记");
     const typed = await waitFor(`qrun("q", "readonly", (s) => s.getAll()).then((rs) => rs.some((r) => r.kind === "note" && r.body.text === ${JSON.stringify(text)}))`, 8000);
     const voice = await ev(`(async () => {
-      const b = document.querySelector(".cap-hero .voice.big button.mic"); if (!b) return { err: "找不到“说一句”按钮" };
+      const b = document.querySelector(".cap-text button.mic"); if (!b) return { err: "找不到“说一句”按钮" };
       b.click(); await new Promise((x) => setTimeout(x, 1800));
       if (!b.classList.contains("on")) return { err: "没有开始录音：" + (store.toast ? store.toast.msg : "麦克风不可用") };
       const t0 = performance.now(); b.click();
-      while (performance.now() - t0 < 5000) { if (document.querySelector(".cap-card").innerText.includes("已记下，待上传")) return { ms: Math.round(performance.now() - t0) }; await new Promise((x) => setTimeout(x, 50)); }
+      while (performance.now() - t0 < 5000) { if (document.querySelector(".tech-home").innerText.includes("已记下，待上传")) return { ms: Math.round(performance.now() - t0) }; await new Promise((x) => setTimeout(x, 50)); }
       return { err: "5 秒内没有出现“已记下，待上传”" };
     })()`);
     await ev(FAKE_PHOTO);
-    await ev(`document.querySelector(".cap-card .cap-photo").click(), 1`);
+    await ev(`document.querySelector(".tech-home .cap-photo").click(), 1`);
     const photo = await waitFor(`qrun("q", "readonly", (s) => s.getAll()).then((rs) => rs.some((r) => r.kind === "media") && rs.some((r) => r.kind === "note" && (r.body.media_ids || []).length))`, 10000);
     const after = await idb();
-    const ui = await ev(`(() => { const c = document.querySelector(".cap-card"), bar = document.querySelector(".qbar");
+    const ui = await ev(`(() => { const c = document.querySelector(".tech-home"), bar = document.querySelector(".qbar");
       return { rows: [...c.querySelectorAll(".tnote")].filter((x) => x.innerText.includes("待上传")).length, typed_row: [...c.querySelectorAll(".tnote")].some((x) => x.innerText.includes(${JSON.stringify(text)})),
                bar: bar ? bar.innerText.trim() : "" }; })()`);
     await shot("S3_tech_offline_queued");

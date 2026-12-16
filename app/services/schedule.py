@@ -49,7 +49,7 @@ def _sub(net: dict, code: str, t: float, d: float) -> float:
     return t - d if c is None else c.sub(t + CAL_SHIFT, d) - CAL_SHIFT
 
 
-def build_network(conn, project_id: int, as_of: date, use_calendar: bool = True) -> dict | None:
+def build_network(conn, project_id: int, as_of: date, use_calendar: bool = True, *, field_state: dict | None = None) -> dict | None:
     imp = p6.current_import(conn, project_id)
     if not imp:
         return None
@@ -59,7 +59,8 @@ def build_network(conn, project_id: int, as_of: date, use_calendar: bool = True)
     cals, cal_names = _calendars(conn, imp, acts, as_of) if use_calendar else ({}, [])
     cal = 1.0 if cals else 7.0 / max(1.0, min(7.0, wpw))   # 有 P6 日历时工期保持工作日，由日历换算日期
     rels = all_(conn, "SELECT pred_code, succ_code, kind, lag_d FROM relations WHERE import_id=?", (imp["id"],))
-    state = progress_state(conn, project_id, imp, before=(as_of + timedelta(days=1)).isoformat())
+    state = (progress_state(conn, project_id, imp, before=(as_of + timedelta(days=1)).isoformat())
+             if field_state is None else field_state)
     dd = _d(imp["data_date"])
     nodes = {}
     for code, a in acts.items():
@@ -264,7 +265,8 @@ def forecast(conn, project_id: int, as_of: str | None = None, iterations: int = 
         "slow_activities": sorted([{"code": c, "name": n["name"], "productivity_factor": n["productivity_factor"], "basis": n["basis"]}
                                    for c, n in nodes.items() if n["started"] and not n["done"] and n["productivity_factor"] > SLOW_FACTOR],
                                   key=lambda x: -x["productivity_factor"])[:10],
-        "method": "基于日志实测工效的CPM前推/后推重排 + 三角分布蒙特卡洛模拟",
+        "method": "CPM前推/后推重排 + 三角分布蒙特卡洛模拟",
+        "productivity_note": "有足够日志观测的作业采用实测工效，其余按 P6 工期或完成率估算，详见各作业依据。",
     }
     insert(conn, "forecasts", {"project_id": project_id, "import_id": net["import"]["id"], "as_of": day.isoformat(),
                                "result_json": dumps(result), "created_at": now_iso()})
@@ -309,9 +311,20 @@ def with_prob_text(result: dict) -> dict:
     return result
 
 
-def latest_forecast(conn, project_id: int) -> dict | None:
-    row = one(conn, "SELECT result_json, created_at FROM forecasts WHERE project_id=? ORDER BY id DESC LIMIT 1", (project_id,))
-    return with_prob_text({**loads(row["result_json"]), "created_at": row["created_at"]}) if row else None
+def latest_forecast(conn, project_id: int, *, include_stale: bool = False) -> dict | None:
+    """详情允许回看历史，预测下游只取与当前批次、数据日期一致的结果。"""
+    row = one(conn, "SELECT id, import_id, result_json, created_at FROM forecasts WHERE project_id=? ORDER BY id DESC LIMIT 1", (project_id,))
+    if not row:
+        return None
+    result = loads(row["result_json"])
+    imp = p6.current_import(conn, project_id)
+    cur = imp["data_date"] if imp else None
+    # 早期预测未写入 data_date，可用持久化的导入批次判断版本。
+    stale = not imp or row["import_id"] != imp["id"] or ("data_date" in result and result["data_date"] != cur)
+    if stale and not include_stale:
+        return None
+    return with_prob_text({**result, "forecast_id": row["id"], "created_at": row["created_at"], "import_id": row["import_id"],
+                           "current_data_date": cur, "stale_p6": stale})
 
 
 def what_if(conn, project_id: int, measures: list[dict], as_of: str | None = None) -> dict:
@@ -328,9 +341,23 @@ def what_if(conn, project_id: int, measures: list[dict], as_of: str | None = Non
         durs = {m["activity_code"]: nodes[m["activity_code"]]["dur"] * m["duration_factor"] for m in ms
                 if m["activity_code"] in nodes and not nodes[m["activity_code"]]["done"]}
         r = forward(net, durs)
-        return {c: round(base[c][1] - r[c][1], 1) for c in targets}
-    singles = [{**m, "gain": run([m])} for m in measures]
-    combined = run(measures)
+        before = max(v[1] for v in base.values())
+        after = max(v[1] for v in r.values())
+        return ({c: round(base[c][1] - r[c][1], 1) for c in targets},
+                {"base": _date(day, before), "after": _date(day, after), "gain_days": round(before - after, 1)})
+    singles = []
+    for m in measures:
+        gains, finish = run([m])
+        singles.append({**m, "gain": gains, "project_finish": finish})
+    combined, project_finish = run(measures)
+    # 在同一份网络上逐一撤下措施，保留其余投入。并行线路的工期收益不可直接相加。
+    for i, single in enumerate(singles):
+        node_gains, without = run(measures[:i] + measures[i + 1:])
+        single["target_loss_days"] = {k: round(combined[k] - g, 1) for k, g in node_gains.items()
+                                      if combined[k] > g}
+        single["without_measure"] = without
+        single["gain_at_risk_days"] = round(project_finish["gain_days"] - without["gain_days"], 1)
     return {"targets": [{"code": c, "name": nodes[c]["name"], "base": _date(day, base[c][1]),
                          "after": _date(day, base[c][1] - combined[c]), "gain_days": combined[c]} for c in targets],
-            "measures": singles}
+            "measures": singles, "project_finish": project_finish, "import_id": net["import"]["id"], "as_of": day.isoformat(),
+            "assumption": "只调整所列作业剩余工期系数，不改变逻辑关系和日历。资源是否到位需现场确认，组合效果单独复算。"}

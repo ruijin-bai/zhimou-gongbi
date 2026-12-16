@@ -337,14 +337,10 @@ def _row_fact(row: dict, cur: dict, is_open: bool = True) -> dict:
 def alert_fact(conn, row: dict) -> dict:
     """某一条预警的事实底稿：作业层事实（日志/P6 进度、里程碑）＋该预警自己的判定数字。
     同一作业有多条预警时，activity_facts 只取主预警；分析/复核次要预警必须用它自己的判定，否则刚生成就“已过期”。"""
-    own = _row_fact(row, _alert_part(row), row.get("status", "open") == "open")
-    base = activity_facts(conn, row["project_id"], row["activity_code"])
-    keep = ("alert_id", "level", "rule", "rule_name", "as_of", "slip_days", "float_total", "float_left", "over_float", "idle_days", "planned_pct", "forecast_finish")
-    out = {**base, **{k: own[k] for k in keep}}
+    # 预警自身已保存当期进度与下游里程碑。历史解释不可拼接另一批次或事后的预测和累计值。
+    out = _row_fact(row, _alert_part(row), row.get("status", "open") == "open")
     out["alert_p6_date"] = import_date(conn, row.get("import_id"))
-    if own["completion_pct"] is not None:
-        out["completion_pct"] = own["completion_pct"]
-    out["has_open_alert"] = base["has_open_alert"] or own["has_open_alert"]
+    out["p6_sync_due"] = False
     return out
 
 
@@ -354,7 +350,7 @@ def alert_judgement(conn, row: dict) -> str:
     text = str(exp.get("judgement") or "").strip()
     cur = _alert_part(row)
     fact = _row_fact(row, cur)
-    if text and not _sig_changed(exp.get("facts_sig"), cur) and not check_text(text, [fact], strict_pct=False):
+    if text and not _basis_changed(exp, row) and not _sig_changed(exp.get("facts_sig"), cur) and not check_text(text, [fact], strict_pct=False):
         return text
     return alert_line(fact)
 
@@ -371,6 +367,16 @@ def _sig_changed(sig: dict | None, cur: dict) -> bool:
     return bool(sig) and any(k in sig and sig[k] != cur.get(k) for k in SIG_KEYS)
 
 
+def explanation_basis(row: dict) -> dict:
+    d = loads(row.get("detail_json"), {}) or {}
+    return {"import_id": row.get("import_id"), "level": row.get("level"), "actual_pct": d.get("actual_pct"),
+            "milestones": d.get("milestones") or [], "risk_signals": d.get("risk_signals") or []}
+
+
+def _basis_changed(exp: dict, row: dict) -> bool:
+    return "basis" in exp and exp["basis"] != explanation_basis(row)
+
+
 def explanation_state(row: dict) -> dict:
     """预警原因分析相对当前判定是否过期：有快照则比对快照；旧分析没有快照时，用当前事实复核其结论句。
     返回 {stale, as_of}（as_of 为分析所依据的判定日，旧分析未知为 None）。"""
@@ -380,7 +386,7 @@ def explanation_state(row: dict) -> dict:
     cur = _alert_part(row)
     sig = exp.get("facts_sig")
     if sig:
-        return {"stale": _sig_changed(sig, cur), "as_of": sig.get("as_of")}
+        return {"stale": _basis_changed(exp, row) or _sig_changed(sig, cur), "as_of": sig.get("as_of")}
     text = str(exp.get("judgement") or "").strip()
     fact = _row_fact(row, cur, row.get("status") == "open")
     return {"stale": bool(text and check_text(text, [fact], strict_pct=False)), "as_of": None}

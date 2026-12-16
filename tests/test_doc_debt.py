@@ -1,4 +1,4 @@
-"""资料欠账：完工作业缺隐蔽验收、已用未复试；补齐通知工程主管确认后才下发给负责单位技术员，签收即销项。合成数据。"""
+"""资料欠账：完工作业缺隐蔽验收、已用未复试；补齐通知工程主管确认后才下发给负责单位技术员，签收后核对原件。合成数据。"""
 from conftest import login
 from test_site import D, _mklog, _world
 
@@ -51,9 +51,26 @@ def test_notice_issue_and_ack(env):
     got = t1.get("/api/gongbi/letters").json()
     assert len(got) == 1 and got[0]["area"] == "quality"
     assert t1.post(f"/api/gongbi/letters/{got[0]['id']}/ack").status_code == 200
-    assert t1.get("/api/gongbi/letters").json()[0]["status"] == "closed"
+    url = f"/api/gongbi/letters/{got[0]['id']}"
+    assert t1.get(url).json()["status"] == "acked"
+    assert len(t1.get(url).json()["outstanding"]) >= 2
     it = next(i for i in eng.get("/api/doc-debt").json()["items"] if i["code"] == "A1010")
-    assert it["notice"]["letter_status"] == "已销项"
+    assert it["notices"]["甲"]["letter_status"] == "待补资料"
+    assert t1.post(url+"/reply",json={"text":"该批次用于其他部位，见调拨记录 B02"}).status_code == 200
+    assert eng.post(url+"/review",json={"accept":False,"reason":"验收还需补正"}).status_code == 200
+    assert t1.get(url).json()["status"] == "returned"
+    conn = dbmod.connect()
+    try:
+        conn.execute("UPDATE material_batches SET retest_status='pass'")
+        for x in it["debts"]:
+            if x["type"]=="conceal":
+                record=t1.post("/api/conceal",json=dict(activity_code="A1010",template_key=x["template_key"],part="3#墩")).json()
+                conn.execute("UPDATE conceal_records SET status='submitted' WHERE id=?", (record["id"],))
+        assert t1.get(url).json()["status_name"] == "资料已补齐"
+        conn.execute("UPDATE conceal_records SET status='rejected' WHERE activity_code='A1010'")
+        assert t1.get(url).json()["status"] == "returned"
+    finally:
+        conn.close()
 
 
 def test_refs_for_docs_page(env):

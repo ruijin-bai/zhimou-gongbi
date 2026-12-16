@@ -185,6 +185,9 @@ def test_dq_review_false_alarm_needs_reason_and_all_decided(env):
     eng = login("eng")
     v = eng.get(f"/api/logs/{lid}").json()
     assert v["dq_review"]["reviewable"] is True and [r["key"] for r in v["dq_review"]["rows"]] == ["c0", "c1", "c2"]
+    def pending():
+        return next(log["dq_pending"] for log in eng.get("/api/logs").json() if log["id"] == lid)
+    assert pending() == 3
     assert v["dq_review"]["rows"][0]["evidence"][1]["log_id"] == 1  # 检查结论里的 L1 可点开
     ok = [{"key": "c0", "decision": "true"}, {"key": "c1", "decision": "true"}, {"key": "c2", "decision": "false", "reason": "该行来自口述"}]
     # 误报无原因（或原因只有空白）不能保存
@@ -198,6 +201,7 @@ def test_dq_review_false_alarm_needs_reason_and_all_decided(env):
     assert after["status"] == "submitted" and _fields("log", lid, "dq_check") == {}  # 被拒后没有任何落库
     r = eng.post(f"/api/logs/{lid}/review", json={"action": "approve", "decisions": ok})
     assert r.status_code == 200 and r.json()["status"] == "approved"
+    assert pending() == 0
     f = _fields("log", lid, "dq_check")
     assert f["c2"]["decision"] == "false" and f["c2"]["reason"] == "该行来自口述" and f["c2"]["final_value"] is None
     assert f["c0"]["decision"] == "true" and f["c0"]["ai_value"] == f["c0"]["final_value"]

@@ -112,7 +112,10 @@ def test_real_todo_matches_gate_page_counts(world):
     items = [i for i in eng.get("/api/todo").json()["items"] if i["source"] == "gate"]
     assert items
     for i in items:
-        code = i["action_route"].split("open=")[1]
+        from urllib.parse import urlsplit, parse_qs
+        params = parse_qs(urlsplit(i["action_route"]).query)
+        code = params["open"][0]
+        assert int(params["batch"][0]) > 0 and params["days"] == ["7"]
         r = page[code]
         short = r["missing_n"] + r["blocked_n"]
         assert "还缺" not in i["reason"]
@@ -185,3 +188,21 @@ def test_pave_template_does_not_swallow_concrete_or_wbs_only_matches():
     assert gate.rule_classify("K0~K2 水泥稳定碎石基层") == "pave"
     assert gate.rule_classify("路缘石安装", "路面工程/K0-K2") != "pave"
     assert gate.rule_classify("人行道铺装", "路面工程/K0-K2") != "pave"
+
+
+def test_local_tech_gate_summary_preserves_project_text(env, monkeypatch):
+    monkeypatch.setattr(gate_svc, "digest", _fake_digest([
+        {"days_to_start": 0},
+        {"days_to_start": 1, "short_n": 0, "short_labels": [], "unknown_n": 3},
+        {"short_n": 3, "unknown_n": 0, "short_labels": ["开工前质控点已完成", "现场自定义", "第三项"]},
+    ]))
+    conn, c = _ctx(env, "tech1")
+    with closing(conn):
+        c.user = dict(c.user, local=1)
+        today, future, late = todo_svc.src_gate(c)
+    assert "水泥稳定碎石基层" in today["title"]
+    assert today["reason"] == "Starts today; 1 missing: preceding work and acceptance; 10 to confirm on site"
+    assert future["reason"] == "Starts in 1 day; 3 to confirm on site"
+    assert late["reason"] == "Should have started 1 day ago; 3 missing: pre-start quality checks, 现场自定义 and 1 more"
+    for group in (gate_svc.GENERAL, *gate_svc.SPECIFIC.values()):
+        assert all(d["label"] in gate_svc._GAP_LABEL_EN for d in group)

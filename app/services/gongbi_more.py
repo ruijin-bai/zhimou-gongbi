@@ -73,18 +73,29 @@ def meeting_facts(conn, user: dict, kind: str, ref: str | None) -> dict:
     since = (d - timedelta(days=7)).isoformat()
     last = one(conn, "SELECT * FROM meetings WHERE project_id=? AND confirmed_at IS NOT NULL AND meeting_date<=? ORDER BY meeting_date DESC, id DESC LIMIT 1",
                (pid, d.isoformat())) if _has_table(conn, "meetings") else None
-    items = []
+    items, earlier = [], []
     if last:
-        for it in all_(conn, "SELECT * FROM meeting_items WHERE meeting_id=? ORDER BY id", (last["id"],)):
-            st = "done" if it["status"] == "done" else ("overdue" if it["due_date"] and it["due_date"] < d.isoformat() else "open")
-            owner = one(conn, "SELECT role, company FROM users WHERE id=?", (it["owner_id"],)) if it["owner_id"] else None
-            unit = (owner or {}).get("company") or it["owner_company"] or ""
-            from .. import roles as R
-            who = (unit + " " if unit else "") + (R.role_name(owner["role"]) if owner else "")
-            items.append({"id": it["id"], "text": it["text"], "who": who.strip() or "未指定", "due": it["due_date"] or "", "status": st})
+        from . import cmd
+        from .. import roles as R
+        rows = all_(conn, """SELECT i.*, m.meeting_date, u.role AS job, u.company AS unit
+            FROM meeting_items i JOIN meetings m ON m.id=i.meeting_id AND m.project_id=i.project_id
+            LEFT JOIN users u ON u.id=i.owner_id AND u.project_id=i.project_id
+            WHERE i.project_id=? AND m.confirmed_at IS NOT NULL AND m.meeting_date<=?
+            AND (m.id=? OR i.status='open') ORDER BY m.meeting_date DESC, m.id DESC, i.id""", (pid, d.isoformat(), last["id"]))
+        for it in rows:
+            view = cmd.item_view(conn, it, today=d.isoformat())
+            recent = it["meeting_id"] == last["id"]
+            if not recent and view["status"] == "done":
+                continue
+            who = ((it["unit"] or it["owner_company"] or "") + " " + (R.role_name(it["job"]) if it["job"] else "")).strip()
+            label = f"〔{it['meeting_date']} 遗留〕" if not recent else ""
+            if view["finding"]:
+                label += f"〔整改单 #{it['finding_id']} · {view['finding']['status_name']}〕"
+            (items if recent else earlier).append({"id": it["id"], "text": label + it["text"], "who": who or "未指定",
+                                                  "due": it["due_date"] or "", "status": view["status"]})
     acts = {"meeting_date": last["meeting_date"] if last else None, "title": last["title"] if last else None, "total": len(items),
             "done": sum(i["status"] == "done" for i in items), "overdue": sum(i["status"] == "overdue" for i in items),
-            "open": sum(i["status"] == "open" for i in items), "items": items}
+            "open": sum(i["status"] == "open" for i in items), "items": items, "earlier": earlier}
     alerts = [{"id": a["id"], "level": {"red": "红", "orange": "橙"}[a["level"]], "code": a["activity_code"], "name": a["activity_name"], "title": a["title"],
                "status": {"open": "待确认", "confirmed": "属实"}.get(a["status"], a["status"]), "first": a["first_detected"][:10]}
               for a in all_(conn, """SELECT * FROM alerts WHERE project_id=? AND level IN ('red','orange') AND status IN ('open','confirmed')
@@ -102,7 +113,7 @@ def meeting_facts(conn, user: dict, kind: str, ref: str | None) -> dict:
             if s["overdue"] or s["ack_late"]:
                 doc = one(conn, "SELECT title FROM gongbi_docs WHERE id=?", (r["doc_id"],))
                 letters.append({"id": r["id"], "company": r["company"], "area": sub_letters.AREA_NAME[r["area"]], "title": (doc or {}).get("title", "")[:60],
-                                "due": r["due_date"] or "", "what": "超期未回复" if s["overdue"] else "超 24 小时未签收"})
+                                "due": r["due_date"] or "", "what": ("超期未补资料" if r["src_type"] == "docdebt_check" and r["acked_at"] else "超期未回复") if s["overdue"] else "超 24 小时未签收"})
     imp = p6.current_import(conn, pid)
     return {"project": _project(conn, pid), "period_start": start, "period_end": end, "meeting_date": d.isoformat(), "since": since,
             "data_date": imp["data_date"] if imp else None, "actions": acts, "alerts": alerts, "hazards": hz, "letters": letters[:15],
@@ -114,7 +125,9 @@ def meeting_text(f: dict) -> str:
     L = [f"【统计事实】项目：{f['project']}；本次例会日期：{f['meeting_date']}；统计近 7 天：{f['since']} 起" + (f"；P6 数据日期：{f['data_date']}" if f["data_date"] else "")]
     if a["meeting_date"]:
         L.append(f"上次例会：{a['meeting_date']}《{a['title']}》，行动项 {a['total']} 项，已完成 {a['done']} 项，未完成 {a['open']} 项，超期 {a['overdue']} 项")
-        for i in a["items"]:
+        if a.get("earlier"):
+            L.append(f"另有更早例会遗留 {len(a['earlier'])} 项，不计入上次例会。")
+        for i in a["items"] + a.get("earlier", []):
             L.append(f"行动项#{i['id']}（{i['who']}，期限 {i['due'] or '未定'}，{ {'done': '已完成', 'open': '未完成', 'overdue': '超期'}[i['status']] }）：{i['text']}")
     else:
         L.append("上次例会：系统里没有已确认的例会纪要")
@@ -138,6 +151,8 @@ def meeting_rule(kind: str, f: dict) -> dict:
     a = f["actions"]
     act = (f"上次例会（{a['meeting_date']}）行动项 {a['total']} 项，已完成 {a['done']} 项，未完成 {a['open']} 项，超期 {a['overdue']} 项。"
            if a["meeting_date"] else "系统里还没有已确认的例会纪要；本次会上用顶部输入框整理纪要后，行动项会进入下次底稿。")
+    if a.get("earlier"):
+        act += f"另有更早例会遗留 {len(a['earlier'])} 项，请一并核对。"
     n_over = sum(h["overdue"] for h in f["hazards"])
     reds = sum(1 for w in f["alerts"] if w["level"] == "红")
     topics = []
@@ -166,7 +181,7 @@ def meeting_rule(kind: str, f: dict) -> dict:
 def meeting_tables(f: dict) -> dict:
     st = {"done": "已完成", "open": "未完成", "overdue": "超期"}
     return {
-        "m_actions": {"headers": ["#", "行动项", "责任单位/岗位", "期限", "状态"], "rows": [[i["id"], i["text"], i["who"], i["due"] or "—", st[i["status"]]] for i in f["actions"]["items"]]},
+        "m_actions": {"headers": ["#", "行动项", "责任单位/岗位", "期限", "状态"], "rows": [[i["id"], i["text"], i["who"], i["due"] or "—", st[i["status"]]] for i in f["actions"]["items"] + f["actions"].get("earlier", [])]},
         "m_alerts": {"headers": ["编号", "等级", "作业", "预警", "状态"], "rows": [[f"W{w['id']}", w["level"], f"{w['code']} {w['name']}", w["title"], w["status"]] for w in f["alerts"]]},
         "m_hazards": {"headers": ["编号", "类别", "问题", "期限"], "rows": [[f"S{h['id']}", f"{h['agent']}·{h['cat']}", h["title"], (h["due"] or "—") + ("（超期）" if h["overdue"] else "")] for h in f["hazards"]]},
         "m_letters": {"headers": ["#", "单位", "类别", "联系单", "情况", "期限"], "rows": [[x["id"], x["company"], x["area"], x["title"], x["what"], x["due"] or "—"] for x in f["letters"]]},
@@ -333,7 +348,7 @@ TYPES = {
         "roles": PACK_ROLES, "confirm": PACK_ROLES, "intro": "会前一键汇总：上次行动项完成情况、新红橙预警、未闭环高风险问题、超期联系单、未来两周放行缺项。会上用顶部输入框录纪要，行动项进待办。",
         "title": "{project} 周生产例会底稿",
         "sections": [
-            _s("actions", "一、上次例会行动项完成情况", "说明上次例会行动项总数、已完成、未完成、超期数，点出超期的事项与责任单位。", table="m_actions", max_chars=260),
+            _s("actions", "一、上次例会行动项与往期遗留", "说明上次例会行动项总数、已完成、未完成、超期数，点出超期的事项与责任单位。", table="m_actions", max_chars=260),
             _s("opening", "二、开场小结", "用 2～3 句概括本周需要会上拍板的重点，按轻重排序。", max_chars=220),
             _s("alerts", "三、近 7 天新的红橙预警", "点出红色预警对应的作业，引用[W编号]。", table="m_alerts", max_chars=220),
             _s("hazards", "四、未闭环的高风险问题", "点出超期的问题，引用[S编号]。", table="m_hazards", max_chars=220),

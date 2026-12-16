@@ -72,3 +72,67 @@ def test_ask_no_clause_for_non_readers(env):
     for who in ("boss", "tech1"):
         a = login(who).post("/api/ask", json={"question": "合同里索赔通知要在多少天内发出？"}).json()
         assert not any(x.startswith("C") for x in a.get("refs", [])), (who, a)
+
+
+def test_deleted_clause_does_not_relink_history_or_pins(env):
+    pm = login("pm")
+    old = pm.post("/api/contract/docs", data={"title": "旧资料", "text": TEXT}).json()
+    q = "合同条款20.2里索赔通知延期怎么登记？"
+    ans = pm.post("/api/ask", json={"question": q}).json()
+    assert len(ans["refs"]) == 1 and "合同条款库" in ans["scope"]
+    ref = ans["refs"][0]
+    assert ref.startswith("C")
+    pin = pm.post("/api/nudge/pins", json={"question": q}).json()
+    assert ref in pin["answer"]["refs"]
+    assert ref in pm.get("/api/my-asks").json()["items"][0]["answer"]
+    assert pm.delete(f"/api/contract/docs/{old['id']}").status_code == 200
+    new = pm.post("/api/contract/docs", data={"title": "替代资料", "text": "Sub-Clause 8.1 其他\n替代资料索赔通知。"}).json()
+    assert new["id"] > old["id"]
+    assert pm.get("/api/contract/clause/" + ref[1:]).status_code == 404
+    assert pm.get("/api/my-asks").json()["items"][0]["answer"] == svc.STALE_CLAUSE
+    shown = pm.get("/api/nudge/pins").json()[0]["answer"]
+    assert shown["answer"] == svc.STALE_CLAUSE and shown["refs"] == []
+    assert all(not r.startswith("C") for r in pm.post("/api/ask", json={"question": q}).json()["refs"])
+
+
+def test_contract_import_rolls_back_all_on_failure(env, monkeypatch):
+    import pytest
+    real = svc.insert
+
+    def fail_second(conn, table, values):
+        if table == "contract_clauses" and values["seq"] == 1:
+            raise RuntimeError("synthetic insert failure")
+        return real(conn, table, values)
+
+    pm = login("pm")
+    monkeypatch.setattr(svc, "insert", fail_second)
+    with pytest.raises(RuntimeError, match="synthetic insert failure"):
+        pm.post("/api/contract/docs", data={"title": "合成失败样本", "text": TEXT})
+    assert not pm.get("/api/contract/docs").json()["docs"]
+    assert not pm.get("/api/contract/search?q=20.2").json()["items"]
+
+
+def test_saved_clause_rechecks_current_visibility(env):
+    from app import db
+    from contextlib import closing
+    pm = login("pm")
+    pm.post("/api/contract/docs", data={"title": "合成资料", "text": TEXT})
+    clause = pm.get("/api/contract/search?q=20.2").json()["items"][0]
+    with closing(db.connect()) as conn:
+        for role, pid in [("tech", env["project_id"]), ("manager", env["project_id"] + 100)]:
+            answers = [{"answer": f"测试 [C{clause['id']}]"}, {"answer": "无引用"}]
+            svc.check_saved_answers(conn, {"role": role, "project_id": pid}, answers)
+            assert answers[0]["answer"] == svc.STALE_CLAUSE and answers[1]["answer"] == "无引用"
+
+def test_reader_can_page_the_original_clauses_without_model(env):
+    _team(env)
+    eng = login("eng")
+    sample = "\n".join(f"{k}.1 内容{k} 条款中规定的报送要求和时间。" for k in range(1, 16))
+    did = eng.post("/api/contract/docs",data={"title":"分页测试","text":sample}).json()["id"]
+    url = f"/api/contract/docs/{did}/clauses"
+    first = login("pm").get(url).json()
+    more = login("ss").get(url+"?offset=12").json()
+    assert len(first["items"]) == 12 and len(more["items"]) == 3
+    assert [r["seq"] for r in first["items"]+more["items"]] == list(range(15))
+    assert login("tech1").get(url).status_code == 403
+    assert eng.get(f"/api/contract/docs/{did+1}/clauses").status_code == 404

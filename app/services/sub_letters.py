@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 
 from .. import roles as R
-from ..db import all_, audit, dumps, insert, loads, now_iso, one
+from ..db import all_, audit, dumps, insert, loads, now_iso, one, tx
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sub_letters (
@@ -125,6 +125,8 @@ def source_facts(conn, pid: int, ref: str) -> dict:
         a = one(conn, "SELECT * FROM alerts WHERE id=? AND project_id=?", (int(sid), pid))
         if not a:
             raise LookupError("进度预警不存在")
+        if a["rule"] == "stale":
+            raise ValueError("数据缺口不能作为滞后预警下发")
         if a["status"] != "confirmed":
             raise ValueError("进度预警须先由工程主管确认属实，才能下发工作联系单")
         d = loads(a["detail_json"], {}) or {}
@@ -133,6 +135,8 @@ def source_facts(conn, pid: int, ref: str) -> dict:
         imp = p6.current_import(conn, pid)
         act = one(conn, "SELECT * FROM activities WHERE import_id=? AND code=?", (imp["id"], a["activity_code"])) if imp else None
         cos = sorted({u["company"] for u in techs if u["company"] and act and (u["wbs_scope"] or "").strip() and p6.in_scope(act, u["wbs_scope"])})
+        if cos and company_hint and company_hint not in cos:
+            raise ValueError("该单位不负责这个作业")
         company = company_hint or (cos[0] if len(cos) == 1 else "")
         if not company:
             raise ValueError("未能按 WBS 范围确定负责该作业的分包单位，请指定单位" if not cos else "该作业涉及多个分包单位，请指定单位：" + "、".join(cos))
@@ -160,12 +164,12 @@ def company_facts(conn, pid: int, ref: str) -> dict:
     probs = []
     if area in ("safety", "quality"):
         for f in all_(conn, """SELECT f.* FROM findings f JOIN users u ON u.id=f.assignee_id WHERE f.project_id=? AND f.agent=? AND f.kind<>'qc_reminder'
-                               AND f.confirmed_at IS NOT NULL AND u.company=? AND substr(f.created_at,1,10)>=? ORDER BY f.id""", (pid, area, company, since)):
+                               AND f.confirmed_at IS NOT NULL AND f.status<>'dismissed' AND u.company=? AND substr(f.created_at,1,10)>=? ORDER BY f.id""", (pid, area, company, since)):
             body = loads(f["body_json"], {}) or {}
             probs.append({"ref": ("S" if area == "safety" else "Q") + str(f["id"]), "date": f["created_at"][:10], "title": f["title"], "category": body.get("category") or "",
                           "status": {"resolved": "已闭环", "dismissed": "已忽略"}.get(f["status"], "未闭环")})
     letters = [x for x in all_(conn, "SELECT * FROM sub_letters WHERE project_id=? AND company=? AND area=? AND kind='work_contact'", (pid, company, area))
-               if x["status"] in ("issued", "acked", "returned") and x["due_date"] and x["due_date"] < date.today().isoformat()]
+               if state(conn, x)["overdue"]]
     if not probs and not letters:
         raise ValueError(f"近 {REPEAT_DAYS} 天{company}没有{AREA_NAME[area]}类问题记录，也没有超期未回复的联系单")
     cats: dict[str, int] = {}
@@ -191,13 +195,24 @@ def issue(conn, user: dict, doc: dict, facts: dict) -> dict:
         if doc["kind"] == "letter_to_sub" else []
     if area == "progress":
         cc = [u for u in cc if u["role"] != "sub_safety"]   # D9：进度类不发给分包安全员
-    lid = insert(conn, "sub_letters", {"project_id": pid, "doc_id": doc["id"], "kind": doc["kind"], "area": area, "src_type": facts["src_type"], "src_id": facts.get("src_id"),
+    # 新通知有落实要求。旧版签收制保留原语义，不追溯派发历史待办。
+    src = {"precontrol": "precontrol_check", "docdebt": "docdebt_check"}.get(facts["src_type"], facts["src_type"])
+    if src == "company" and area in ("safety", "quality"):
+        src = "company_" + area
+    if src in ("precontrol_check", "docdebt_check"):
+        latest = one(conn, """SELECT s.* FROM sub_letters s JOIN gongbi_docs d ON d.id=s.doc_id
+                      WHERE s.project_id=? AND d.kind=? AND d.ref=? AND s.src_type=? ORDER BY s.id DESC LIMIT 1""",
+                     (pid, doc["kind"], doc["ref"], src))
+        if latest and state(conn, latest)["status"] != "closed":
+            raise ValueError("该作业、该单位已有在办通知，请在原件跟进")
+    lid = insert(conn, "sub_letters", {"project_id": pid, "doc_id": doc["id"], "kind": doc["kind"], "area": area, "src_type": src, "src_id": facts.get("src_id"),
                                        "company": company, "to_user_ids": dumps([u["id"] for u in to]), "cc_user_ids": dumps([u["id"] for u in cc]),
                                        "due_date": facts.get("due_date"), "issued_by": user["id"], "issued_at": now_iso(), "status": "issued"})
     name = "工作联系单" if doc["kind"] == "work_contact" else "项目部函件"
     for u in to + cc:
+        copy_only = src in ("company_safety", "company_quality") and u in cc
         insert(conn, "notifications", {"project_id": pid, "user_id": u["id"], "alert_id": None, "title": f"收到{name}：{doc['title'][:40]}",
-                                       "body": f"请打开查看并签收。{facts.get('requirement') or ''}"[:200], "channels_json": dumps({"inapp": "sent"}),
+                                       "body": "本函抄送给你查阅，由主送人签收并回复。" if copy_only else f"请打开查看并签收。{facts.get('requirement') or ''}"[:200], "channels_json": dumps({"inapp": "sent"}),
                                        "created_at": now_iso(), "link_json": dumps({"route": "letters", "params": {"id": lid}})})
     audit(conn, user["id"], "letter.issue", f"letter:{lid}", f"{doc['kind']} {company} {area}")
     return one(conn, "SELECT * FROM sub_letters WHERE id=?", (lid,))
@@ -218,40 +233,91 @@ def _letter(conn, user: dict, lid: int) -> dict:
 
 def ack(conn, user: dict, lid: int) -> dict:
     row = _letter(conn, user, lid)
+    if company_feedback(row) and user["id"] not in loads(row["to_user_ids"], []):
+        raise PermissionError("抄送人可查阅，签收和回复由主送人办理")
     if user["id"] not in loads(row["to_user_ids"], []) + loads(row["cc_user_ids"], []):
         raise PermissionError("只有接收人可以签收")
     if not row["acked_at"]:
-        conn.execute("UPDATE sub_letters SET acked_by=?, acked_at=?, status=CASE WHEN status='issued' THEN 'acked' ELSE status END WHERE id=?", (user["id"], now_iso(), lid))
-        audit(conn, user["id"], "letter.ack", f"letter:{lid}")
+        changed = conn.execute("UPDATE sub_letters SET acked_by=?, acked_at=?, status=CASE WHEN status='issued' THEN 'acked' ELSE status END WHERE id=? AND acked_at IS NULL", (user["id"], now_iso(), lid))
+        if changed.rowcount:
+            audit(conn, user["id"], "letter.ack", f"letter:{lid}")
     return view(conn, user, lid)
 
 
+COMPANY_REVIEW = {"safety": "safety_sup", "quality": "eng_sup"}
+FOLLOW = {"precontrol_check": "safety_sup", "docdebt_check": "eng_sup",
+          **{"company_" + area: role for area, role in COMPANY_REVIEW.items()}}
+
+
+def company_feedback(row):
+    """综合函没有单一原整改单。旧函允许主送人从原件补办，不追派存量签收件。"""
+    return row["area"] in COMPANY_REVIEW and row["src_type"] in ("company", "company_" + row["area"])
+
+
+def requires_feedback(row):
+    return row["src_type"] in FOLLOW or company_feedback(row)
+
+
+def _notify(conn, row, uid, title, body):
+    if uid:
+        insert(conn, "notifications", dict(project_id=row["project_id"],user_id=uid,title=title,body=body,
+                channels_json=dumps({"inapp":"sent"}), created_at=now_iso(),
+                link_json=dumps({"route":"letters","params":{"id":row["id"]}})))
+
+
+def reviewer(row):
+    if company_feedback(row):
+        return COMPANY_REVIEW[row["area"]]
+    return FOLLOW.get(row["src_type"]) or ("eng_sup" if row["area"] == "progress" else None)
+
+
 def reply(conn, user: dict, lid: int, text: str, finish_date: str) -> dict:
+    with tx(conn):
+        return _reply(conn, user, lid, text, finish_date)
+
+
+def _reply(conn, user: dict, lid: int, text: str, finish_date: str) -> dict:
     row = _letter(conn, user, lid)
     if user["id"] not in loads(row["to_user_ids"], []):
         raise PermissionError("只有接收人可以回复")
-    if row["area"] != "progress":
+    if not reviewer(row):
         raise ValueError("安全、质量类请在整改单上传整改照片并说明，按整改复核闭环")
-    if row["status"] == "closed":
+    if state(conn, row)["status"] == "closed":
         raise ValueError("联系单已销项")
+    if requires_feedback(row) and row["status"] not in ("acked", "returned"):
+        raise ValueError("请先签收，已回复的请等待主管核对")
     if row["status"] == "replied" and row["reply_by"] and row["reply_by"] != user["id"]:
         raise ValueError("已由其他接收人回复，等待项目部审阅；如需补充请在退回后再回复")
     text = (text or "").strip()
     if len(text) < 4:
-        raise ValueError("请写明赶工措施")
-    date.fromisoformat(finish_date)
+        raise ValueError("请写明落实情况或说明依据" if requires_feedback(row) else "请写明赶工措施")
+    if requires_feedback(row):
+        finish_date = date.today().isoformat()
+    else:
+        date.fromisoformat(finish_date)
     conn.execute("UPDATE sub_letters SET reply_text=?, reply_date=?, reply_by=?, reply_at=?, acked_by=COALESCE(acked_by, ?), acked_at=COALESCE(acked_at, ?), "
                  "status='replied', return_reason=NULL WHERE id=?", (text[:600], finish_date, user["id"], now_iso(), user["id"], now_iso(), lid))
+    if company_feedback(row):
+        for u in _users(conn, row["project_id"]):
+            if u["role"] == reviewer(row):
+                _notify(conn, row, u["id"], "分包函待核对", f"{row['company']}已反馈，请核对整改措施和防止再次发生的安排。")
+    elif requires_feedback(row):
+        _notify(conn, row, row["issued_by"], "分包已反馈", "请核对原通知、回复内容与办理依据。")
     audit(conn, user["id"], "letter.reply", f"letter:{lid}", text[:120])
     return view(conn, user, lid)
 
 
 def review(conn, user: dict, lid: int, accept: bool, reason: str = "") -> dict:
-    """进度类回复：工程主管接受（销项，只代表收到措施，不改任何进度数据）或退回（必须填原因）。"""
+    with tx(conn):
+        return _review(conn, user, lid, accept, reason)
+
+
+def _review(conn, user: dict, lid: int, accept: bool, reason: str = "") -> dict:
+    """按事项交工程或安全主管核对。接受不改变进度、验收或复试实绩。"""
     row = _letter(conn, user, lid)
-    if user["role"] != "eng_sup":
-        raise PermissionError("进度类回复由工程主管接受或退回")
-    if row["area"] != "progress" or row["status"] != "replied":
+    if user["role"] != reviewer(row):
+        raise PermissionError("请由该事项的主管岗位核对回复")
+    if state(conn, row)["status"] != "replied":
         raise ValueError("当前没有待处理的回复")
     if accept:
         conn.execute("UPDATE sub_letters SET status='closed', closed_by=?, closed_at=? WHERE id=?", (user["id"], now_iso(), lid))
@@ -263,6 +329,12 @@ def review(conn, user: dict, lid: int, accept: bool, reason: str = "") -> dict:
             insert(conn, "notifications", {"project_id": row["project_id"], "user_id": uid, "alert_id": None, "title": "联系单回复被退回",
                                            "body": f"退回原因：{reason.strip()[:120]}", "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(),
                                            "link_json": dumps({"route": "letters", "params": {"id": lid}})})
+    if accept and company_feedback(row):
+        for uid in set(loads(row["to_user_ids"], []) + [row["issued_by"]]):
+            _notify(conn, row, uid, "分包函回复已接受", "函件已销项，现场整改单仍须逐项核实和复查。")
+    elif accept and requires_feedback(row):
+        for uid in loads(row["to_user_ids"], []):
+            _notify(conn, row, uid, "主管已接受回复", "本次通知已处理。验收、复试和开工条件以原记录为准。")
     audit(conn, user["id"], "letter.accept" if accept else "letter.return", f"letter:{lid}", reason[:120])
     return view(conn, user, lid)
 
@@ -273,15 +345,25 @@ def state(conn, row: dict) -> dict:
     fin = None
     if row["src_type"] == "finding" and row["src_id"]:
         fin = one(conn, "SELECT id, status, rectify_media_id, resolved_at FROM findings WHERE id=?", (row["src_id"],))
-        if fin and fin["status"] == "resolved":
+        if fin and fin["status"] in ("resolved", "dismissed"):
             st = "closed"
         elif fin and fin["status"] == "rectifying" and st in ("issued", "acked"):
             st = "replied"
     if row["src_type"] in ("precontrol", "docdebt") and row["acked_at"] and st != "closed":
         st = "closed"   # 预控提醒、资料补齐通知：签收即销项（落实情况由放行清单、资料欠账清单本身跟进）
+    if row["src_type"] == "docdebt_check" and row["acked_at"] and st != "closed":
+        from . import doc_debt
+        if not doc_debt.outstanding(conn, row):
+            st = "closed"
     overdue = bool(row["due_date"] and row["due_date"] < date.today().isoformat() and st in ("issued", "acked", "returned"))
-    ack_late = not row["acked_at"] and row["issued_at"] and datetime.fromisoformat(row["issued_at"][:19]) < datetime.now() - timedelta(hours=ACK_HOURS)
-    return {"status": st, "status_name": STATUS_NAME[st], "overdue": overdue, "ack_late": bool(ack_late), "finding": fin}
+    ack_late = st != "closed" and not row["acked_at"] and row["issued_at"] and datetime.fromisoformat(row["issued_at"][:19]) < datetime.now() - timedelta(hours=ACK_HOURS)
+    label = STATUS_NAME[st]
+    if requires_feedback(row):
+        if st == "acked":
+            label = "待书面回复" if company_feedback(row) else ("待补资料" if row["src_type"] == "docdebt_check" else "待反馈落实情况")
+        if st == "closed" and row["src_type"] == "docdebt_check":
+            label = "说明已接受" if row["closed_at"] else "资料已补齐"
+    return {"status": st, "status_name": label, "overdue": overdue, "ack_late": bool(ack_late), "finding": fin}
 
 
 def view(conn, user: dict, lid: int) -> dict:
@@ -291,24 +373,37 @@ def view(conn, user: dict, lid: int) -> dict:
     names = {u["id"]: u for u in all_(conn, "SELECT id, name, role FROM users WHERE project_id=?", (user["project_id"],))}
     st = state(conn, row)
     mine = user["id"] in loads(row["to_user_ids"], [])
-    return {"id": row["id"], "doc": d, "kind": row["kind"], "area": row["area"], "area_name": AREA_NAME[row["area"]], "company": row["company"], "due_date": row["due_date"],
+    outstanding = []
+    if row["src_type"] == "docdebt_check" and st["status"] != "closed":
+        from . import doc_debt
+        outstanding = doc_debt.outstanding(conn, row, user)
+    can_open = False
+    if row["src_type"] == "finding" and row["src_id"]:
+        from .role_views import in_scope
+        target = one(conn, "SELECT assignee_id FROM findings WHERE id=? AND project_id=?", (row["src_id"],row["project_id"]))
+        can_open = bool(target and in_scope(conn,user,target["assignee_id"]))
+    return {"id": row["id"], "doc": d, "can_open_finding": can_open, "kind": row["kind"], "area": row["area"], "area_name": AREA_NAME[row["area"]], "company": row["company"], "due_date": row["due_date"],
             "issued_at": row["issued_at"], "acked_at": row["acked_at"], "reply_text": row["reply_text"], "reply_date": row["reply_date"], "reply_at": row["reply_at"],
             "return_reason": row["return_reason"], "closed_at": row["closed_at"], **st,
             "to": [R.role_name(names[i]["role"]) + " " + names[i]["name"] for i in loads(row["to_user_ids"], []) if i in names],
             "cc": len(loads(row["cc_user_ids"], [])), "src_type": row["src_type"], "src_id": row["src_id"],
-            "can_ack": _addressed(row, user["id"]) and not row["acked_at"], "can_reply": mine and row["area"] == "progress" and st["status"] in ("issued", "acked", "returned"),
-            "can_review": user["role"] == "eng_sup" and row["area"] == "progress" and st["status"] == "replied"}
+            "company_feedback": company_feedback(row), "copy_only": _addressed(row, user["id"]) and not mine,
+            "can_ack": (mine if company_feedback(row) else _addressed(row, user["id"])) and not row["acked_at"], "outstanding": outstanding,
+            "can_reply": bool(mine and reviewer(row) and (st["status"] in ("acked", "returned") or (row["area"] == "progress" and st["status"] == "issued"))),
+            "can_review": user["role"] == reviewer(row) and st["status"] == "replied"}
 
 
 def listing(conn, user: dict) -> list[dict]:
-    rows = all_(conn, "SELECT * FROM sub_letters WHERE project_id=? ORDER BY id DESC LIMIT 200", (user["project_id"],))
+    # 先按接收人过滤。其他单位的新函件不能把本人未办件挤出可见列表。
+    rows = all_(conn, "SELECT * FROM sub_letters WHERE project_id=? ORDER BY id DESC", (user["project_id"],))
     if R.is_sub(user["role"]):
         rows = [r for r in rows if _addressed(r, user["id"])]
         if user["role"] == "sub_safety":
             rows = [r for r in rows if r["area"] != "progress"]
     elif user["role"] not in ("manager", "eng_sup", "safety_sup", "leader"):
         return []
-    docs = {d["id"]: d for d in all_(conn, f"SELECT id, title, version FROM gongbi_docs WHERE id IN ({','.join(str(r['doc_id']) for r in rows) or 'NULL'})")}
+    docs = {d["id"]: d for d in all_(conn, """SELECT d.id,d.title,d.version FROM gongbi_docs d
+                JOIN sub_letters s ON d.id=s.doc_id AND d.project_id=s.project_id WHERE d.project_id=?""", (user["project_id"],))}
     out = []
     for r in rows:
         st = state(conn, r)
@@ -327,9 +422,11 @@ def pending_for(conn, user: dict) -> list[dict]:
         if R.is_sub(user["role"]) and user["id"] in loads(r["to_user_ids"], []):
             if not r["acked_at"]:
                 out.append({**r, **st, "todo": "ack"})
-            elif r["area"] == "progress" and st["status"] in ("acked", "returned"):
+            elif r["src_type"] == "company" and company_feedback(r) and st["status"] == "acked":
+                continue  # 旧版签收函允许从原件补办，避免升级即批量新增历史待办。
+            elif reviewer(r) and st["status"] in ("acked", "returned"):
                 out.append({**r, **st, "todo": "reply"})
-        elif user["role"] == "eng_sup" and r["area"] == "progress" and st["status"] == "replied":
+        elif user["role"] == reviewer(r) and st["status"] == "replied":
             out.append({**r, **st, "todo": "review"})
         elif r["issued_by"] == user["id"] and st["ack_late"]:
             out.append({**r, **st, "todo": "ack_late"})
@@ -347,7 +444,7 @@ def nudge_targets(conn, pid: int, today: date) -> list[dict]:
         if not r["acked_at"]:
             due = date.fromisoformat(r["issued_at"][:10]) + timedelta(days=1)
             what = "未签收"
-        elif r["area"] == "progress" and r["due_date"]:
+        elif (r["area"] == "progress" or r["src_type"] in ("company_safety", "company_quality")) and r["due_date"]:
             due = date.fromisoformat(r["due_date"])
             what = "未回复"
         else:
@@ -355,6 +452,7 @@ def nudge_targets(conn, pid: int, today: date) -> list[dict]:
         if today < due:
             continue
         lvl = (one(conn, "SELECT level FROM findings WHERE id=?", (r["src_id"],)) or {}).get("level") if r["src_type"] == "finding" else None
-        out.append({"key": str(r["id"]), "area": "letter_progress" if r["area"] == "progress" else r["area"], "level": lvl, "subject": f"工作联系单{what}（{r['company']}）",
+        subject = "致分包函" if r["kind"] == "letter_to_sub" else "工作联系单"
+        out.append({"key": str(r["id"]), "area": "letter_progress" if r["area"] == "progress" else r["area"], "level": lvl, "subject": f"{subject}{what}（{r['company']}）",
                     "due": due, "owner_id": to[0], "link": f"letters?id={r['id']}", "ref_id": r["id"]})
     return out

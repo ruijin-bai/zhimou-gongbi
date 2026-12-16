@@ -13,12 +13,14 @@ const stripRefs = (t) => String(t || "").replace(/\[[A-Za-z]+\d+\]/g, "").replac
 function nudgeRefs(a) {
   if (!a) return [];
   const list = (a.refs && a.refs.length) ? a.refs : (String(a.answer || "").match(/\[([A-Za-z]+\d+)\]/g) || []).map((s) => s.slice(1, -1));
-  return [...new Set(list)].slice(0, 8);
+  return [...new Set(list)].filter(r => /^[A-Za-z]+\d+$/.test(r)).slice(0, 8);
+}
+function nudgeTarget(r) {
+  const route = { L: "log", W: "alert", F: "finding", R: "report", C: "contract" }[r[0]];
+  return route && /^[LWFRC]\d+$/.test(r) ? { route, params: { id: r.slice(1) } } : { route: "progress", params: { tab: "plan", q: r } };
 }
 function nudgeOpenRef(ref) {
-  if (/^L\d+$/.test(ref)) go("log", { id: ref.slice(1) });
-  else if (/^W\d+$/.test(ref)) go("alert", { id: ref.slice(1) });
-  else go("progress", { tab: "plan", q: ref });
+  const target = nudgeTarget(ref); go(target.route, target.params);
 }
 
 // ---------------------------------------------------------------------------- 首页“需要关注”区条目（原“我的看板”卡）
@@ -37,10 +39,10 @@ async function nudgeFeedItems() {
   }
   for (const p of pins || []) {
     const s = p.answer ? stripRefs(p.answer.answer) : "";
-    out.push({ agent: "问工笔", level: "info", title: p.question, at: p.last_run_at || "",
+    out.push({ agent: (p.answer && p.answer.agent_name) || "问工笔", level: "info", title: p.question, at: p.last_run_at || "",
       basis: p.last_error ? `刷新失败：${p.last_error}，仍显示上次结果。${s.slice(0, 80)}` : (s ? (s.length > 120 ? s.slice(0, 120) + "…" : s) : "暂无答案，请刷新"),
       actions: [{ label: "刷新", api: { method: "POST", url: `/api/nudge/pins/${p.id}/refresh` }, done: "已更新" },
-        ...(nudgeRefs(p.answer).slice(0, 2).map((r) => ({ label: "出处 " + r, route: /^L\d+$/.test(r) ? "log" : /^W\d+$/.test(r) ? "alert" : "progress", params: /^[LW]\d+$/.test(r) ? { id: r.slice(1) } : { tab: "plan", q: r } }))),
+        ...(nudgeRefs(p.answer).slice(0, 2).map(r => ({ label: "出处 " + r, ...nudgeTarget(r) }))),
         { label: "取消固定", api: { method: "DELETE", url: `/api/nudge/pins/${p.id}` }, done: "已取消" }] });
   }
   return out;

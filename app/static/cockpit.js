@@ -16,7 +16,7 @@ const Cockpit = {
   template: `<div :class="['ld-home', full ? 'full' : '']">
   <section class="zb-hero ld-hero"><div class="zb-hero-tx"><page-head page="cockpit" title="多项目履约总览"><template #meta>公司领导 · 只读 · 已接入 {{ projects.length }} 个项目<template v-if="p6"> · P6 数据日期 {{ p6.data_date }}</template></template>
     <template #actions><button class="zb-chip ld-full" @click="toggleFull"><ic n="layers"></ic>{{ full ? '退出全屏' : '全屏展示' }}</button></template></page-head></div></section>
-  <load-state compact v-if="err && !d" :error="err" @retry="load"></load-state>
+  <load-state compact v-if="err" :error="err" @retry="load"></load-state>
   <load-state compact v-else-if="!d" :loading="true"></load-state>
   <template v-if="d">
   <div class="zb-kpis n4">
@@ -26,27 +26,23 @@ const Cockpit = {
       <ic n="chevron" class="zb-kpi-go" v-if="k.route || k.fn"></ic></component></div>
 
   <div class="zb-row ld-r2">
-    <section class="zb-card ld-port"><div class="zb-ch"><ic n="building"></ic><h2>项目组合</h2><span class="zb-n">{{ projects.length }}</span><span class="grow"></span>
-        <span class="tiny muted">产值为上周内部统计 · {{ cur || '币种未登记' }}</span><help-tip text="系统核定不等于业主计量认证，产值口径与计量口径不同。"></help-tip></div>
-      <table class="ld-pt"><thead><tr><th>项目</th><th>进度</th><th class="r">质量未闭环</th><th class="r">安全未闭环</th><th class="r">周记录产值</th><th class="r">系统核定产值</th><th></th></tr></thead>
-        <tbody><tr v-for="p in rows" :key="p.id" :class="{on: p.current}"><td class="ld-pn"><b :title="p.name">{{ p.name }}</b><small v-if="p.sim">仿真项目</small></td>
-          <template v-if="p.current"><td><span :class="['chip', prog.tone]">{{ prog.text }}</span></td><td class="r">{{ q.open || 0 }}</td>
-            <td class="r"><b :class="{red: s.overdue}">{{ s.open || 0 }}</b></td><td class="r">{{ out.record }}</td><td class="r">{{ out.approved }}</td>
-            <td class="r"><a class="zb-link" @click="go('progress', {tab: 'alerts', status: 'confirmed'})">已确认预警 {{ alertN.all }} <ic n="chevron"></ic></a></td></template>
-          <template v-else><td colspan="5" class="tiny muted">数据按项目分开查看，此处不做跨项目估算</td>
-            <td class="r"><button class="zb-link" :disabled="busy" @click="switchTo(p)">切换查看 <ic n="chevron"></ic></button></td></template></tr></tbody></table>
-      <div class="ld-none" v-if="projects.length < 2"><ic n="file"></ic><b>其他项目尚未接入</b><small>接入后在此逐项目列出，不做估算或虚构对比</small></div></section>
-
+    <section class="zb-card ld-port"><div class="zb-ch"><ic n="building"></ic><h2>{{ projectName }}</h2><span class="grow"></span>
+        <span class="tiny muted">上周内部统计 · {{ cur || '币种未登记' }}</span><help-tip text="系统核定不等于业主计量认证，产值口径与计量口径不同。"></help-tip></div>
+      <dl class="ld-values"><div><dt>周记录产值</dt><dd>{{ out.record }}</dd></div><div><dt>系统核定产值</dt><dd>{{ out.approved }}</dd></div></dl>
+      <div class="ld-projects" v-if="projects.length > 1">
+        <span class="tiny muted">切换查看</span>
+        <button v-for="p in rows.filter(x => !x.current)" :key="p.id" type="button" class="zb-link" :disabled="busy" @click="switchTo(p)">{{ p.name }}<ic n="chevron"></ic></button>
+      </div></section>
     <section class="zb-card ld-focus"><div class="zb-ch"><ic n="clipboard"></ic><h2>需关注事项</h2><span class="zb-n" v-if="focus.length">{{ focus.length }}</span><span class="grow"></span>
         <span :class="['zb-src', brief && brief.source === 'ai' ? 'ai' : '']">{{ briefLabel }}<help-tip v-if="briefNote || stale" :text="[stale ? staleNote : '', briefNote].filter(Boolean).join('。')"></help-tip></span></div>
       <div class="ld-fi" v-for="(it, i) in shownFocus" :key="i"><span :class="['lv-dot', it.level]"></span>
         <div class="ld-ft"><b><em v-if="it.sys" class="zb-sys">{{ it.sys }}</em>[{{ it.area }}] {{ it.title }}</b><small :title="it.detail + (it.action ? ' → ' + it.action : '')">{{ it.detail }}<template v-if="it.action"> → {{ it.action }}</template></small></div>
-        <a class="zb-link" v-if="it.area === '进度'" @click="go('progress', {tab: 'alerts', status: 'confirmed'})">查看</a></div>
+        <button class="zb-link" type="button" v-if="['进度','安全','质量'].includes(it.area)" @click="locate(it)">{{ it.area === '进度' ? '查预警' : '看' + it.area + '情况' }}</button></div>
       <div class="pm-more" v-if="focus.length > LD_SHOW"><button class="zb-link" @click="all = true">查看全部 {{ focus.length }} 项 <ic n="chevron"></ic></button></div>
       <zb-drawer v-if="all" :title="'需关注事项 · ' + focus.length + ' 项'" @close="all = false"><zb-paged :items="focus" :size="10" :m-size="6" unit="项" :fit="false"><template #default="{ item: it }"><div class="ld-fi"><span :class="['lv-dot', it.level]"></span>
         <div class="ld-ft"><b><em v-if="it.sys" class="zb-sys">{{ it.sys }}</em>[{{ it.area }}] {{ it.title }}</b><small :title="it.detail + (it.action ? ' → ' + it.action : '')">{{ it.detail }}<template v-if="it.action"> → {{ it.action }}</template></small></div>
-        <a class="zb-link" v-if="it.area === '进度'" @click="go('progress', {tab: 'alerts', status: 'confirmed'})">查看</a></div></template></zb-paged></zb-drawer>
-      <div class="zb-empty" v-if="!focus.length">当前没有需关注的进度、质量、安全事项。</div></section>
+        <button class="zb-link" type="button" v-if="['进度','安全','质量'].includes(it.area)" @click="locate(it)">{{ it.area === '进度' ? '查预警' : '看' + it.area + '情况' }}</button></div></template></zb-paged></zb-drawer>
+      <div class="zb-empty" v-if="!focus.length">当前台账未列出红色预警、超期事项或高风险隐患。</div></section>
   </div>
 
   <div class="zb-row ld-r3">
@@ -70,6 +66,7 @@ const Cockpit = {
   data: () => ({ d: null, comps: [], alerts: [], err: null, full: false, t: null, all: false, busy: false, opened: {}, LD_SHOW,
     narrow: window.matchMedia("(max-width: 640px)").matches }),
   computed: {
+    projectName() { return store.me?.project?.name || "当前项目"; },
     projects() { const me = store.me || {}; return me.projects && me.projects.length ? me.projects : me.project ? [me.project] : []; },
     pid() { return store.me && store.me.project ? store.me.project.id : null; },
     sim() { const p = store.me && store.me.project; return !!(p && p.config && p.config.simulation); },
@@ -105,10 +102,10 @@ const Cockpit = {
       if (!o) return { record: "—", approved: "—" };
       return { record: o.week_source === "record" ? ldWan(o.week) + " 万" : "—", approved: o.week_approved != null ? ldWan(o.week_approved) + " 万" : "—" };
     },
-    brief() { return (this.d && this.d.brief) || null; },
+    brief() { const b = this.d && this.d.brief; return b?.items?.length ? b : null; },
     briefLabel() { return this.brief ? LD_BRIEF_LABEL[this.brief.source] || "今日简报" : "按台账整理"; },
     briefNote() {
-      if (!this.brief) return "今日简报尚未生成（简报由项目部生成，领导只读），先按台账列出";
+      if (!this.brief) return "今日简报没有可用条目，按当前项目台账列出";
       return this.brief.created_at ? "生成于 " + fmtDT(this.brief.created_at) : "";
     },
     // 简报失效原因照写；“点刷新重新生成”是给项目部的提示，领导只读，不显示
@@ -118,7 +115,9 @@ const Cockpit = {
     focus() {
       if (this.brief) return [...(this.brief.items || [])].sort((x, y) => (LD_AREA[x.area] ?? 9) - (LD_AREA[y.area] ?? 9));
       const out = [], a = this.alertN;
-      if (a.red) out.push({ level: "high", area: "进度", title: `已确认红色预警 ${a.red} 项`, detail: `全部已确认进度预警 ${a.all} 项`, sys: "按台账" });
+      if (a.red) out.push({ level: "high", area: "进度", redOnly: true, title: `已确认红色预警 ${a.red} 项`, detail: `全部已确认进度预警 ${a.all} 项`, sys: "按台账" });
+      if (this.s.high || (this.s.overdue && !this.comps.some(c => c.safety_overdue)))
+        out.push({ level: "high", area: "安全", title: "高风险隐患 " + (this.s.high ?? "—") + " 项", detail: "安全未闭环 " + (this.s.open ?? "—") + " 项，超期 " + (this.s.overdue ?? "—") + " 项", sys: "按台账" });
       if (this.q.overdue) out.push({ level: "medium", area: "质量", title: `质量问题超期 ${this.q.overdue} 项`, detail: `质量未闭环 ${this.q.open} 项`, sys: "按台账" });
       for (const c of this.comps.filter((x) => x.safety_overdue))
         out.push({ level: "medium", area: "安全", title: `${this.unit(c.company)}超期整改 ${c.safety_overdue} 项`, detail: `该单位安全未闭环 ${c.safety_open} 项，其中高风险 ${c.safety_high} 项`, sys: "按台账" });
@@ -134,6 +133,11 @@ const Cockpit = {
   unmounted() { clearInterval(this.t); if (this.mq) this.mq.removeEventListener("change", this.onMq); if (document.fullscreenElement) document.exitFullscreen().catch(() => null); },
   methods: {
     go, probText, fmtDT,
+    locate(it) {
+      this.all = false;
+      if (it.area === "进度") go("progress", {tab:"alerts", status:"confirmed", ...(it.redOnly ? {level:"red"} : {})});
+      else this.reveal(it.area === "质量" ? "q" : "s");
+    },
     unit(c) { return (c || "未登记单位").replace(/[（(].*?[）)]/g, ""); },   // 简称：“甲分包单位（路基桥梁）”→“甲分包单位”
     shut(k) { return this.narrow && !this.opened[k]; },
     tog(k) { if (this.narrow) this.opened = { ...this.opened, [k]: !this.opened[k] }; },

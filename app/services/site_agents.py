@@ -13,6 +13,7 @@ from ..config import settings
 from ..db import all_, audit, dumps, event, insert, loads, now_iso, one, tx
 from . import findings, p6
 from .media import hamming
+from .p6ext import norm_unit
 
 log = logging.getLogger(__name__)
 
@@ -497,14 +498,26 @@ def _dq_checks(conn, lg: dict) -> list[dict]:
             dup = next((o for o in others if hamming(p["dhash"], o["dhash"]) <= 4), None)
             if dup:
                 add("warn", f"照片与 L{dup['log_id']}（{dup['log_date']}）中的照片高度相似，疑似重复使用")
+    # 同一填报人的同周期、同作业、同单位总量才可比。多行桩号不能充当多天样本。
+    totals = {}
     for pr in c.get("progress", []):
-        if pr.get("qty") is None:
-            continue
-        hist = [r["qty"] for r in all_(conn, """SELECT lp.qty FROM log_progress lp JOIN logs l ON l.id=lp.log_id WHERE lp.project_id=?
-                    AND lp.activity_code=? AND lp.unit=? AND lp.log_id<>? AND lp.qty IS NOT NULL AND lp.voided_at IS NULL AND l.status IN ('submitted','approved')""",
-                    (lg["project_id"], pr["activity_code"], pr.get("unit") or "", lg["id"])) if r["qty"] > 0]
-        if len(hist) >= 3 and pr["qty"] > 3 * median(hist):
-            add("warn", f"{pr['activity_code']} 今日完成 {pr['qty']:g}{pr.get('unit') or ''}，超过历史日均中位数 {median(hist):g} 的3倍")
+        if pr.get("qty") is not None and pr.get("activity_code") and pr.get("unit"):
+            key = (pr["activity_code"], norm_unit(pr["unit"]))
+            totals[key] = totals.get(key, 0) + pr["qty"]
+    for (code, unit), qty in totals.items():
+        prior = {}
+        for r in all_(conn, """SELECT lp.log_id,lp.qty,lp.unit FROM log_progress lp
+                       JOIN logs l ON l.id=lp.log_id AND l.project_id=lp.project_id
+                       WHERE lp.project_id=? AND l.author_id=? AND l.period=? AND l.mode='ai'
+                       AND COALESCE(l.period_end,l.log_date)<? AND lp.activity_code=?
+                       AND lp.qty IS NOT NULL AND lp.voided_at IS NULL AND l.status IN ('submitted','approved')""",
+                      (lg["project_id"], lg["author_id"], lg["period"], lg["log_date"], code)):
+            if norm_unit(r["unit"]) == unit:
+                prior[r["log_id"]] = prior.get(r["log_id"], 0) + r["qty"]
+        hist = [q for q in prior.values() if q > 0]
+        if len(hist) >= 3 and qty > 3 * median(hist):
+            period = "周" if lg["period"] == "week" else "日"
+            add("warn", f"{code} 本{period}完成 {qty:g}{unit}，超过本人历史{period}完成量中位数 {median(hist):g}{unit} 的3倍")
     if c.get("works") and not c.get("labor"):
         add("info", "记录了施工内容但没有人员投入")
     unanswered = [q for q in loads(lg["qa_json"], []) if not q.get("answer")]
@@ -518,10 +531,17 @@ def _dq_checks(conn, lg: dict) -> list[dict]:
     if lg["submitted_at"] and lg["submitted_at"][:10] > due.isoformat():
         add("info", "周确认晚于下周一提交" if lg["period"] == "week" else "日志晚于次日提交")
     if lg["period"] == "week":
-        recorded = one(conn, """SELECT COUNT(DISTINCT note_date) n FROM notes WHERE author_id=? AND note_date BETWEEN ? AND ?""",
-                       (lg["author_id"], lg["log_date"], lg["period_end"]))["n"]
+        from .logs import week_days
+        recorded = sum(1 for d in week_days(conn, lg) if d["notes"] or
+                       (d["status"] in ("submitted", "approved") and (d["summary"] or d["photos"])))
         if recorded < 3:
-            add("info", f"本周只有 {recorded} 天有随手记，周确认主要依赖回忆")
+            imported = one(conn, """SELECT 1 FROM xlsx_imports x JOIN logs d ON d.id=x.log_id
+                                     WHERE d.project_id=? AND d.author_id=? AND d.period='day' AND d.mode='ai'
+                                     AND d.status IN ('submitted','approved') AND d.log_date BETWEEN ? AND ?
+                                     AND x.confirmed_at IS NOT NULL LIMIT 1""",
+                           (lg["project_id"], lg["author_id"], lg["log_date"], lg["period_end"]))
+            source = "，含 Excel 日报" if imported and recorded else ""
+            add("info", f"本周有 {recorded} 天可核对施工记录{source}，请核实本周施工天数及工程量")
     return out
 
 
@@ -561,7 +581,10 @@ def dq_review(conn, log_id: int, user_id: int | None) -> dict:
     elif ai["risk"] == "low" and any(x["level"] == "warn" for x in checks):
         ai["risk"] = "medium"
     dq = {"score": score, **ai, "checks": checks, "at": now_iso()}
-    conn.execute("UPDATE logs SET dq_json=? WHERE id=?", (dumps(dq), log_id))
+    cur = conn.execute("UPDATE logs SET dq_json=? WHERE id=? AND version=? AND status=?",
+                       (dumps(dq), log_id, lg["version"], lg["status"]))
+    if not cur.rowcount:  # 模型返回前已退回、重提或完成审核
+        return dq
     if ai["risk"] == "high":
         findings.create(conn, lg["project_id"], "dq", "log_risk", "medium", f"日志 L{log_id}（{lg['log_date']}）数据审核未通过：{ai['summary']}",
                         {"checks": checks[:6]}, ref_type="log", ref_id=log_id, fingerprint=f"dq:{log_id}")

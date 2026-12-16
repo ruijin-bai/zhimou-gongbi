@@ -41,36 +41,22 @@ const SafeHome = {
   template: `<div v-if="d" class="zb-m sh-home">
   <section class="zb-hero zb-m-hero"><page-head page="shome" title="随手拍"><template #meta>{{ store.me.user.name }} · {{ d.company || '本单位' }} · 只看本单位 · <a class="sh-team-a" @click="open.team = true">本单位 {{ d.team.length }} 人</a></template></page-head></section>
   <div class="zb-card zb-m-snap"><safety-snap :embedded="true"></safety-snap></div>
-  <div class="zb-kpis n3 zb-m-kpis">
-    <button type="button" :class="['zb-kpi', todo && todo.n ? 'orange' : '']" @click="jump('')"><div class="zb-kpi-b"><span class="zb-kpi-l">待我处理</span><span class="zb-kpi-v">{{ todo ? todo.n : '—' }}<small v-if="todo"> 项</small></span></div></button>
-    <button type="button" :class="['zb-kpi', todo && todo.overdue ? 'red' : '']" @click="jump('overdue')"><div class="zb-kpi-b"><span class="zb-kpi-l">其中超期</span><span class="zb-kpi-v">{{ todo ? todo.overdue : '—' }}<small v-if="todo"> 项</small></span></div></button>
-    <button type="button" class="zb-kpi" @click="jump('cand')"><div class="zb-kpi-b"><span class="zb-kpi-l">其中 AI 候选</span><span class="zb-kpi-v">{{ todo ? todo.candItems : '—' }}<small v-if="todo"> 项</small></span><span class="zb-kpi-s" v-if="todo && todo.candItems > todo.cand">共 {{ todo.candItems }} 条隐患</span></div></button></div>
-  <div id="m-todo" :class="['zb-m-todo', {all: allTodo}]"><div v-fit="200" class="zb-m-todo-b"><todo-mobile ref="todo" title="待我处理" @vue:mounted="hookTodo"></todo-mobile></div>
-    <button type="button" class="zb-m-more" v-if="todo && todo.n > 2" @click="allTodo = !allTodo">{{ allTodo ? '收起' : '查看全部 ' + todo.n + ' 项' }}</button></div>
-  <div :class="['zb-card', {shut: !open.focus}]"><div class="zb-ch zb-m-fold" @click="open.focus = !open.focus"><ic n="eye"></ic><h2>今日重点作业巡查</h2><span class="zb-n">{{ d.focus.length }}</span><span class="grow"></span><span class="zb-m-tg">{{ open.focus ? '收起' : '展开' }}</span></div>
+  <div id="m-todo" class="zb-m-todo all"><div v-fit="200" class="zb-m-todo-b"><todo-mobile ref="todo" title="待我处理"></todo-mobile></div>
+  </div>
+  <div v-if="d.focus.length" :class="['zb-card', {shut: !open.focus}]"><div class="zb-ch zb-m-fold" role="button" tabindex="0" :aria-expanded="open.focus" @keydown.enter.prevent="open.focus = !open.focus" @keydown.space.prevent="open.focus = !open.focus" @click="open.focus = !open.focus"><ic n="eye"></ic><h2>今日重点作业巡查</h2><span class="zb-n">{{ d.focus.length }}</span><span class="grow"></span><span class="zb-m-tg">{{ open.focus ? '收起' : '展开' }}</span></div>
     <div class="zb-body"><div class="readrow" v-for="(a, i) in d.focus" :key="i + a.code">
       <div class="row wrap"><span :class="['chip', a.critical ? 'red' : '']">{{ a.critical ? '关键' : '一般' }}</span><b class="small">{{ a.short_name || a.name }}</b>
         <span class="chip orange" v-for="t in a.tags" :key="t">{{ t }}</span></div>
       <div class="tiny muted">{{ a.part }} · {{ a.active ? '施工中' : '计划' }} {{ a.start }} ~ {{ a.finish }}</div></div>
-      <div class="zb-empty" v-if="!d.focus.length">本单位负责范围内今天没有在施作业，作业开工后这里会出现巡查提示。</div>
-      <div class="tiny muted" v-else>按作业名称关键词提示</div></div></div>
+      <div class="tiny muted">按作业名称关键词提示</div></div></div>
   <zb-drawer v-if="open.team" :title="'本单位人员 · ' + d.team.length + ' 人'" @close="open.team = false"><div class="row wrap"><span class="chip blue" v-for="m in d.team" :key="m.id">{{ m.name }} · {{ m.role_name }}</span></div>
     <div class="tiny muted mt">仅可派单给本单位人员，闭环由项目部安全主管复核。</div></zb-drawer>
   <ai-note page="shome"></ai-note>
 </div><load-state v-else loading :error="err" @retry="load"></load-state>`,
-  data: () => ({ d: null, err: null, store, todo: null, allTodo: false, open: { focus: false, team: false } }),
+  data: () => ({ d: null, err: null, store, open: { focus: false, team: false } }),
   mounted() { this.load(); },
   methods: {
     async load() { this.err = null; try { this.d = await GET("/api/safety/home"); } catch (e) { this.err = e; } },
-    // 指标读下面待办组件已取到的同一份数据，单位与列表一致（同照片候选合成一项，todoCounts），不另发请求（验收 I2）
-    hookTodo() { if (this.unTodo) this.unTodo(); this.unTodo = this.$watch(() => this.$refs.todo && this.$refs.todo.d, (t) => { this.todo = t ? todoCounts(t.items || []) : null; }, { immediate: true }); },
-    // “超期”“AI 候选”带筛选滚到列表；“待我处理”清除筛选
-    jump(f) {
-      const b = this.$refs.todo && this.$refs.todo.$refs.board;
-      if (b) { if (f) b.setFilter(f, true); else b.reset(); }
-      if (f) this.allTodo = true;
-      const el = document.getElementById("m-todo"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-    },
   },
 };
 
@@ -97,7 +83,7 @@ const SysHome = {
   <load-state compact v-if="!o" :loading="!err" :error="err" @retry="load"></load-state>
   <template v-if="o">
   <div class="zb-kpis n4">
-    <component :is="k.route ? 'button' : 'div'" v-for="k in kpis" :key="k.k" :class="['zb-kpi', k.tone, k.route ? '' : 'ld-static']" @click="k.route && go(k.route)">
+    <component :is="k.route ? 'button' : 'div'" v-for="k in kpis" :key="k.k" :class="['zb-kpi', k.tone, k.route ? '' : 'ld-static']" @click="k.route && go(k.route, k.params || {})">
       <span class="zb-kpi-ic"><ic :n="k.icon"></ic></span>
       <span class="zb-kpi-b"><span class="zb-kpi-l">{{ k.label }}</span><b class="zb-kpi-v">{{ k.value }}<small v-if="k.unit">{{ k.unit }}</small></b><span class="zb-kpi-s" :title="k.sub">{{ k.sub }}</span></span>
       <ic n="chevron" class="zb-kpi-go" v-if="k.route"></ic></component></div>
@@ -111,7 +97,8 @@ const SysHome = {
         <div class="sy-kv"><ic n="calendar"></ic><span>定时任务</span><span class="sy-v">每日判定 {{ o.system.last_detect ? fmtDT(o.system.last_detect).slice(5) : '未运行' }}<small>晚间整理 {{ o.system.last_evening ? fmtDT(o.system.last_evening).slice(5) : '未运行' }}</small></span></div>
         <div class="sy-kv"><ic n="database"></ic><span>P6 计划</span><span class="sy-v" v-if="o.system.p6" :title="o.system.p6.file">数据日期 {{ o.system.p6.data_date }}<small>距今 {{ o.system.p6.stale_days }} 天</small></span><span class="sy-v" v-else>未导入</span></div></div></section>
 
-    <section :class="['zb-card', 'sy-fold', {shut: shut('ai')}]"><div class="zb-ch" @click="tog('ai')"><ic n="link"></ic><h2>AI 连通</h2><span class="grow"></span></div>
+    <section :class="['zb-card', 'sy-fold', {shut: shut('ai')}]"><div class="zb-ch" @click="tog('ai')"><ic n="link"></ic><h2>AI 连通</h2><span class="grow"></span>
+      <button type="button" class="zb-link" v-if="o.ai.failed_7d" @click.stop="go('audit',{tab:'ai',failed:'1'})">排查失败记录 <ic n="chevron"></ic></button></div>
       <div class="zb-body">
         <div class="sy-kv"><ic n="sliders"></ic><span>Key</span><span class="sy-v" v-if="o.ai.keys">{{ o.ai.keys.usable }} / {{ o.ai.keys.total }} 可用</span><span class="sy-v" v-else>未登记</span></div>
         <div class="sy-kv"><ic n="camera"></ic><span>视觉模型</span><span class="sy-v">{{ o.ai.vision_model || '—' }}</span></div>
@@ -132,13 +119,11 @@ const SysHome = {
     <section :class="['zb-card', 'sy-fold', {shut: shut('users')}]"><div class="zb-ch" @click="tog('users')"><ic n="users"></ic><h2>账号与权限</h2><span class="grow"></span></div>
       <div class="zb-body"><div class="sy-roles"><div class="sy-role" v-for="r in o.users.by_role" :key="r.role"><b>{{ r.name }}</b><small>{{ SYS_ORG[r.org] || r.org }}</small>
           <span>启用 <b>{{ r.active }}</b><template v-if="r.inactive"> · 停用 {{ r.inactive }}</template></span></div></div>
-        <div class="tiny muted mt" v-if="o.users.never_logged.length" :title="o.users.never_logged.join('、')">从未登录：{{ o.users.never_logged.slice(0, 4).join('、') }}<template v-if="o.users.never_logged.length > 4"> 等 {{ o.users.never_logged.length }} 人</template></div></div></section>
+        <button type="button" class="zb-link mt" v-if="o.users.never_logged.length" @click="go('users',{never:'1'})" :title="o.users.never_logged.join('、')">从未登录：{{ o.users.never_logged.slice(0, 4).join('、') }}<template v-if="o.users.never_logged.length > 4"> 等 {{ o.users.never_logged.length }} 人</template><ic n="chevron"></ic></button></div></section>
 
-    <section :class="['zb-card', 'sy-fold', {shut: shut('audit')}]"><div class="zb-ch" @click="tog('audit')"><ic n="shield"></ic><h2>AI 治理与审计</h2><span class="grow"></span></div>
-      <div class="zb-body"><div class="sy-flow" aria-label="AI 治理流程：AI 提取，人工确认，业务处理">
-          <div class="sy-step"><ic n="file"></ic><b>AI 提取</b><small>从现场记录、资料中提取</small></div><ic n="chevron"></ic>
-          <div class="sy-step"><ic n="check-circle"></ic><b>人工确认</b><small>岗位人员核对事实</small></div><ic n="chevron"></ic>
-          <div class="sy-step"><ic n="clipboard"></ic><b>业务处理</b><small>进入台账与流程闭环</small></div></div>
+    <section :class="['zb-card', 'sy-fold', {shut: shut('audit')}]"><div class="zb-ch" @click="tog('audit')"><ic n="shield"></ic><h2>最近操作</h2><span class="grow"></span>
+      <button class="zb-link" type="button" @click.stop="go('audit')">查看操作审计 <ic n="chevron"></ic></button></div>
+      <div class="zb-body">
         <div class="sy-au" v-for="a in o.audit.slice(0, 4)" :key="a.id"><time>{{ fmtDT(a.created_at).slice(5) }}</time><span :title="(a.name || '系统') + ' ' + a.action_name + ' ' + (a.target_name || '')"><b>{{ a.name || '系统' }}</b> {{ a.action_name }} {{ a.target_name }}</span></div>
         <div class="zb-empty" v-if="!o.audit.length">还没有操作记录。</div></div></section>
   </div>
@@ -156,8 +141,8 @@ const SysHome = {
       const o = this.o, u = o.users, never = u.never_logged.length;
       return [
         { k: "users", label: "启用账号", icon: "users", value: u.active, unit: " / " + u.total, route: "users", tone: "", sub: never ? never + " 人从未登录" : "均已登录" },
-        { k: "ai", label: "AI 状态", icon: "bot", value: o.ai.ready ? "就绪" : "未就绪", route: "aimgr", tone: o.ai.ready ? "green" : "red", sub: (o.ai.label || "").replace(/模型?（.*$/, "") },
-        { k: "runs", label: "近 7 天 AI 运行", icon: "chart", value: o.ai.runs_7d, route: "audit", tone: "", sub: `历史失败 ${o.ai.failed_7d}` },
+        { k: "ai", label: "AI 状态", icon: "bot", value: o.ai.provider === "mock" ? "模拟" : o.ai.provider === "disabled" ? "已关闭" : o.ai.ready ? "已配置" : "未就绪", route: "aimgr", tone: o.ai.provider === "mock" ? "" : o.ai.ready ? "green" : "orange", sub: o.ai.provider === "mock" ? "不调用外部模型" : (o.ai.label || "").replace(/模型?（.*$/, "") },
+        { k: "runs", label: "近 7 天 AI 运行", icon: "chart", value: o.ai.runs_7d, route: "audit", params: {tab:"ai"}, tone: o.ai.failed_7d ? "orange" : "", sub: `其中失败 ${o.ai.failed_7d}` },
         { k: "db", label: "数据库", icon: "database", value: o.system.db_mb + " MB", tone: "", sub: `照片 ${o.system.media_count} 张` },
       ];
     },
@@ -196,7 +181,7 @@ const LOCAL_ROLE = { key: "local", name: "属地员工", org: "harbour", device:
 const UsersPage = {
   template: `<div v-if="info" class="ra-users"><page-head page="users"><template #meta>启用 {{ users.filter((u) => u.active).length }} / 共 {{ users.length }} 个账号<help-tip>账号取自账号表。分包单位设技术员、安全员；港湾设工程主管、安全主管、项目经理。</help-tip></template><template #actions>
     <button class="btn primary" @click="edit({role: 'tech', active: true, wbs_scope: '', email: '', company: ''})">新增账号</button></template></page-head>
-  <section class="zb-card"><div class="zb-ch"><ic n="users"></ic><h2>账号</h2><span class="zb-n">{{ shown.length }}</span><span class="grow"></span><span class="zb-src">账号表</span></div>
+  <section class="zb-card"><div class="zb-ch"><ic n="users"></ic><h2>账号</h2><span class="zb-n">{{ shown.length }}</span><span class="grow"></span><button class="zb-link" type="button" v-if="never || users.some(u => u.active && !u.last_login)" :aria-pressed="never" @click="never = !never">{{ never ? '取消从未登录筛选' : '只看从未登录' }}</button></div>
     <div class="zb-body"><select class="in ra-sel ra-role-sel" v-model="role" aria-label="按岗位筛选"><option value="">全部岗位（{{ users.length }}）</option>
       <optgroup v-for="g in chipGroups" :key="g.org" :label="g.label"><option v-for="r in g.roles" :key="r.key" :value="r.key">{{ r.name }}（{{ count(r.key) }}）</option></optgroup></select>
     <div class="rgroups">
@@ -214,23 +199,32 @@ const UsersPage = {
   <zb-drawer v-if="mx" title="权限矩阵" wide @close="mx = false">
     <div class="ra-tw"><table class="t ra-mxt"><thead><tr><th>能力</th><th v-for="r in matrixRoles" :key="r.key" class="right">{{ r.name }}</th></tr></thead>
       <tbody><tr v-for="(n, c) in CAP_NAME" :key="c"><td>{{ n }}</td><td class="right" v-for="r in matrixRoles" :key="r.key"><span v-if="r.caps.includes(c)" style="color:var(--green)">●</span><span v-else class="muted">·</span></td></tr></tbody></table></div>
-    <div class="tiny muted mt">各岗位仅可查看相关数据，分包单位仅限本单位范围。安全隐患闭环/忽略限安全主管与项目经理，质量与日志审核限工程主管与项目经理。</div></zb-drawer>
+    <div class="tiny muted mt">各岗位仅可查看相关数据，分包单位仅限本单位范围。安全隐患闭环/忽略限安全主管与项目经理，工程主管负责日志审核，项目经理不参与日志审核。</div></zb-drawer>
 
-  <div class="modal-bg" v-if="form" @click.self="form = null"><div class="modal"><h2>{{ form.id ? '编辑账号' : '新增账号' }}</h2>
-    <div class="field mt"><label class="f">账号</label><input class="in" v-model.trim="form.username" :disabled="!!form.id"></div>
-    <div class="field"><label class="f">姓名</label><input class="in" v-model.trim="form.name"></div>
-    <div class="field"><label class="f">角色</label><select class="in" v-model="form.role">
+  <work-edit v-if="form" :title="form.id?'编辑账号':'新增账号'" :subtitle="form.id?'账号名不可更改，密码留空则保持不变':'星号为必填项，选择角色后可查看岗位职责'"
+    :ready="canSaveUser" :busy="savingUser" :error="userError" @close="form=null" @save="saveUser" @changed="userError=''">
+    <div class="work-part">
+      <div class="field"><label class="f">账号</label><input required class="in" maxlength="40" autocomplete="off" placeholder="2 至 40 个字符" v-model.trim="form.username" :disabled="!!form.id">
+        <small class="edit-sub" v-if="form.username && form.username.length<2">账号至少 2 个字符</small></div>
+      <div class="field"><label class="f">姓名</label><input required class="in" maxlength="40" placeholder="填写显示姓名" v-model.trim="form.name"></div>
+    </div>
+    <div class="field"><label class="f">角色</label><select class="in" v-model="form.role" :disabled="isMyAccount">
       <optgroup v-for="g in roleGroups" :key="g.org" :label="g.label"><option v-for="r in g.roles" :key="r.key" :value="r.key">{{ r.name }}</option></optgroup></select>
-      <div class="tiny muted mt">{{ roleDuty }}</div></div>
-    <div class="field" v-if="isSub"><label class="f">{{ form.role === 'local' ? '所属单位' : '所属分包单位' }}</label><input class="in" list="company-list" v-model.trim="form.company" placeholder="例如：XX劳务公司"><datalist id="company-list"><option v-for="c in companies" :key="c" :value="c"></option></datalist></div>
-    <div class="field" v-if="isSub"><label class="f">负责范围（留空为全部）</label><input class="in" v-model="form.wbs_scope" placeholder="WBS 名称或作业代码前缀，逗号分隔"></div>
-    <div class="field"><label class="f">邮箱（接收预警）</label><input class="in" v-model.trim="form.email"></div>
-    <div class="field"><label class="f">{{ form.id ? '重置密码（留空不改）' : '初始密码（至少6位）' }}</label><input class="in" type="password" v-model="form.password"></div>
-    <label class="small" v-if="form.id"><input type="checkbox" v-model="form.active"> 启用</label>
-    <div class="row mt2"><div class="grow"></div><button class="btn" @click="form = null">取消</button><button class="btn primary" @click="saveUser">保存</button></div></div></div></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
-  data: () => ({ info: null, users: [], form: null, role: "", err: null, CAP_NAME, mx: false }),
+      <small class="edit-sub">{{isMyAccount?'当前登录的管理员不能停用自己或更改自己的角色。':roleDuty}}</small></div>
+    <template v-if="isSub">
+      <div class="field"><label class="f">{{ form.role==='local'?'所属单位':'所属分包单位' }}</label><input class="in" list="company-list" maxlength="60" v-model.trim="form.company" :placeholder="form.role==='local'?'留空使用属地员工默认单位':'选择已有单位或输入单位全称'"><datalist id="company-list"><option v-for="c in companies" :key="c" :value="c"></option></datalist></div>
+      <div class="field"><label class="f">负责范围</label><input class="in" v-model="form.wbs_scope" placeholder="如 EAR,CUL"><small class="edit-sub">填写 WBS 名称或作业代码前缀，用逗号分隔。留空表示全部。</small></div>
+    </template>
+    <div class="field"><label class="f">预警邮箱</label><input type="email" class="in" placeholder="选填" autocomplete="off" v-model.trim="form.email"></div>
+    <div class="field"><label class="f">{{form.id?'重置密码':'初始密码'}}</label><input class="in" type="password" minlength="6" autocomplete="new-password" :required="!form.id" :placeholder="form.id?'留空不改，重置至少 6 位':'至少 6 位'" v-model="form.password">
+      <small class="edit-sub" v-if="form.password && form.password.length<6">密码至少 6 位</small></div>
+    <label v-if="form.id" class="edit-row"><input type="checkbox" v-model="form.active" :disabled="isMyAccount"> 启用账号</label>
+  </work-edit></div><load-state v-else loading :error="err" @retry="load"></load-state>`,
+  data: () => ({ info: null, users: [], form: null, savingUser:false, userError:"", role: "", never: store.route.params.never === "1", err: null, CAP_NAME, mx: false }),
   computed: {
-    shown() { return this.users.filter((u) => !this.role || (this.role === "local" ? u.local : u.role === this.role && !(this.role === "tech" && u.local))); },
+    canSaveUser(){const f=this.form;return !!(f && f.username?.trim().length>=2 && f.name?.trim() && (f.id&&!f.password || f.password?.length>=6));},
+    isMyAccount(){return !!this.form?.id && this.form.id===store.me.user.id;},
+    shown() { return this.users.filter(u => (!this.never || (u.active && !u.last_login)) && (!this.role || (this.role === "local" ? u.local : u.role === this.role && !(this.role === "tech" && u.local)))); },
     curRole() { return this.role === "local" ? LOCAL_ROLE : this.role ? this.info.roles.find((r) => r.key === this.role) : null; },
     roleGroups() { return ["sub", "harbour", "system"].map((org) => ({ org, label: this.info.orgs[org], roles: (org === "harbour" ? [LOCAL_ROLE] : []).concat(this.info.roles.filter((r) => r.org === org && r.key !== "leader")) })); },
     // 筛选按钮列全部岗位（含公司领导），账号数都取自账号表；新增/编辑的岗位下拉沿用 roleGroups
@@ -245,39 +239,59 @@ const UsersPage = {
     fmtDT,
     count(k) { return this.users.filter((u) => u.active && (k === "local" ? u.local : u.role === k && !(k === "tech" && u.local))).length; },
     async load() { this.err = null; try { [this.info, this.users] = await Promise.all([GET("/api/roles"), GET("/api/users")]); } catch (e) { this.err = e; } },
-    edit(u) { this.form = { ...u, role: u.local ? "local" : u.role, password: "" }; },
+    edit(u) { this.userError="";this.form = { ...u, role: u.local ? "local" : u.role, password: "" }; },
     async saveUser() {
+      if(this.savingUser || !this.canSaveUser)return;
+      this.savingUser=true;this.userError="";
       // 属地员工按技术员岗位保存，带 local 标记（界面英文、单位默认“中国港湾（属地员工）”）
       const body = this.form.role === "local" ? { ...this.form, role: "tech", local: true } : { ...this.form, local: false };
       try { if (this.form.id) await PUT("/api/users/" + this.form.id, body); else await POST("/api/users", body); this.form = null; toast("已保存"); this.load(); }
-      catch (e) { toast(e.message, true); }
+      catch (e) { this.userError=e.message; }
+      finally { this.savingUser=false; }
     },
   },
 };
 
+// 历史动作与新版业务名统一展示，原审计记录保持不变。
+function auditRowLabel(r){
+  const names={
+    "talk.group.create":"新建讨论组","talk.group.close":"关闭讨论组","talk.group.reopen":"重新打开讨论组","talk.group.pin":"调整讨论置顶",
+    "backtest.run":"运行历史回测","p6.import":"导入 P6 计划","findings.rectify":"提交整改","findings.resolve":"确认闭环","findings.confirm":"核实事项",
+    "gongbi.confirm":"确认文书","gongbi.edit":"编辑文书","gongbi.docx":"导出文书"
+  };
+  const kind={talk:"讨论组",backtest:"历史回测",import:"计划批次",gongbi:"文书",batch:"材料批次"};
+  const [key,id]=String(r.target||"").split(":");
+  return {...r,action_name:names[r.action]||r.action_name,
+    target_name:kind[key] && /^\d+$/.test(id) ? kind[key]+" #"+id:r.target_name};
+}
 const AuditPage = {
   template: `<div class="ra-audit"><page-head page="audit"><template #meta>{{ tab === 'audit' ? '只列系统已记录的操作，最近 200 条' : '每次大模型调用的留痕，最近 100 条；仅发往境内白名单主机' }}</template>
     <template #actions><div class="seg"><button v-for="t in tabs" :key="t[0]" :class="{on: tab === t[0]}" @click="tab = t[0]; load()">{{ t[1] }}</button></div></template></page-head>
-  <section class="zb-card" v-if="tab === 'audit'"><div class="zb-ch"><ic n="shield"></ic><h2>操作审计</h2><span class="zb-n">{{ rows.length }}</span><span class="grow"></span>
+  <section class="zb-card" v-if="tab === 'audit'"><div class="zb-ch"><ic n="shield"></ic><h2>操作审计</h2><span class="zb-n">{{ auditRows.length }}</span><span class="grow"></span>
       <select class="in ra-sel" v-model="action" @change="load"><option value="">全部操作</option><option v-for="a in actions" :key="a[0]" :value="a[0]">{{ a[1] }}</option></select>
       <label class="tiny ra-ck"><input type="checkbox" v-model="dev" @change="load"> 显示开发态登录</label></div>
-    <div class="zb-body"><load-state compact v-if="err" :error="err" @retry="load"></load-state>
-    <zb-paged v-else :items="rows" :size="20" :m-size="8" :fit="200" tag="table" cls="t ra-rt">
+    <div class="work-audit"><input class="in" type="search" v-model.trim="filterText" placeholder="查人员、操作、对象或说明" aria-label="在已加载的操作中查找"><button type="button" v-if="filterText" class="btn sm" @click="filterText=''">清除</button><small>在当前 {{rows.length}} 条中查找</small></div>
+    <div class="zb-body"><load-state compact v-if="err || pending" :loading="pending" :error="err" @retry="load"></load-state>
+    <zb-paged v-else :items="auditRows" :size="20" :m-size="8" :fit="200" tag="table" cls="t ra-rt">
       <template #head><thead><tr><th>时间</th><th>人员</th><th>操作</th><th>对象</th><th>说明</th></tr></thead></template>
       <template #default="{ item: a }"><tr><td class="nowrap small ra-rt-t">{{ fmtDT(a.created_at) }}</td><td class="ra-rt-h"><b>{{ a.name || '系统' }}</b> <span class="ra-dm">{{ a.action_name }}</span></td><td class="ra-dk">{{ a.action_name }}</td><td class="small muted" data-l="对象">{{ a.target_name || '—' }}</td><td class="small muted ra-au-d" data-l="说明" :title="a.detail || null">{{ (a.detail || '').slice(0, 80) || '—' }}</td></tr></template>
-      <template #empty><empty-state compact reason="还没有操作记录。登录、改设置、处置事项后会记在这里。"></empty-state></template></zb-paged></div></section>
-  <section class="zb-card" v-else><div class="zb-ch"><ic n="bot"></ic><h2>AI 调用</h2><span class="zb-n">{{ rows.length }}</span><help-tip>记录每次大模型调用：模型、提示词版本、耗时与结果；仅发往境内白名单主机。</help-tip><span class="grow"></span><span class="zb-src" v-if="rows.length">失败 {{ rows.filter((r) => !r.ok).length }} 条（历史记录，不等于当前待处理）</span></div>
-    <div class="zb-body"><load-state compact v-if="err" :error="err" @retry="load"></load-state>
-    <zb-paged v-else :items="rows" :size="20" :m-size="8" :fit="200" tag="table" cls="t ra-rt">
+      <template #empty><empty-state compact :reason="filterText?'当前记录中没有匹配项。可清除搜索词或调整操作类型。':'还没有操作记录。登录、改设置、处置事项后会记在这里。'"></empty-state></template></zb-paged></div></section>
+  <section class="zb-card" v-else><div class="zb-ch"><ic n="bot"></ic><h2>AI 调用</h2><span class="zb-n">{{ rows.length }}</span><help-tip>记录每次大模型调用：模型、提示词版本、耗时与结果；仅发往境内白名单主机。</help-tip><span class="grow"></span><button type="button" class="zb-chip" :class="{on: failedOnly}" v-if="failedOnly || rows.some(r => !r.ok)" :aria-pressed="failedOnly" @click="failedOnly = !failedOnly">{{ failedOnly ? '显示全部' : '只看失败' }} · {{ rows.filter((r) => !r.ok).length }} 条失败</button></div>
+    <div class="zb-body"><load-state compact v-if="err || pending" :loading="pending" :error="err" @retry="load"></load-state>
+    <zb-paged v-else :items="failedOnly ? rows.filter(r => !r.ok) : rows" :size="20" :m-size="8" :fit="200" tag="table" cls="t ra-rt">
       <template #head><thead><tr><th>时间</th><th>用途</th><th>模型</th><th>提示词版本</th><th class="right">耗时</th><th>结果</th></tr></thead></template>
       <template #default="{ item: r }"><tr><td class="nowrap small ra-rt-t">{{ fmtDT(r.created_at) }}</td><td class="ra-rt-h"><b>{{ r.kind }}</b></td><td class="small" data-l="模型">{{ r.provider === 'mock' ? '离线模拟' : r.model }}</td><td class="small muted" data-l="提示词">{{ r.prompt_version || '—' }}</td>
-        <td class="right" data-l="耗时">{{ r.latency_ms === null ? '—' : (r.latency_ms / 1000).toFixed(1) + 's' }}</td><td data-l="结果"><span :class="['chip', r.ok ? 'green' : 'red']">{{ r.ok ? '成功' : '失败' }}</span><span class="tiny muted" v-if="r.error"> {{ r.error.slice(0, 50) }}</span></td></tr></template>
-      <template #empty><empty-state compact reason="还没有 AI 调用记录。日志、预警、问答等用到大模型时会记在这里。"></empty-state></template></zb-paged></div></section></div>`,
-  data: () => ({ tab: "audit", rows: [], action: "", dev: false, err: null }),
+        <td class="right" data-l="耗时">{{ r.latency_ms === null ? '—' : (r.latency_ms / 1000).toFixed(1) + 's' }}</td><td data-l="结果"><span :class="['chip', r.ok ? 'green' : 'red']">{{ r.ok ? '成功' : '失败' }}</span><details class="tiny muted" v-if="r.error"><summary>失败原因</summary>{{ r.error }}</details></td></tr></template>
+      <template #empty><empty-state compact  :reason="failedOnly ? '当前记录中没有失败调用。' : '还没有 AI 调用记录。日志、预警、问答等用到大模型时会记在这里。'"></empty-state></template></zb-paged></div></section></div>`,
+  data: () => ({ tab: store.route.params.tab === "ai" ? "ai" : "audit", rows: [], action: "", filterText:"", failedOnly: store.route.params.failed === "1", pending: false, seq:0, dev: false, err: null }),
   computed: { tabs: () => [["audit", "操作审计"], ["ai", "AI 调用"]],
-    actions: () => [["login", "登录"], ["user.", "账号管理"], ["project.", "项目设置"], ["finding.", "隐患/事项处置"], ["log.", "日志"], ["report.", "报表"], ["ai.", "AI模型与额度"]] },
+    auditRows(){
+      const query=this.filterText.toLowerCase();
+      return this.rows.map(auditRowLabel).filter(r=>!query || [r.name || "系统", r.action_name,r.target_name,r.detail].join(" ").toLowerCase().includes(query));
+    },
+    actions: () => [["login", "登录"], ["user.", "账号管理"], ["project.", "项目设置"], ["finding", "隐患/事项处置"], ["gate.", "开工条件"], ["talk.", "现场讨论"], ["specimen.", "试块"], ["ticket.", "票据"], ["batch.", "材料批次"], ["conceal.", "隐蔽验收"], ["backtest.", "历史回测"], ["gongbi.", "工笔文书"], ["log.", "日志"], ["report.", "报表"], ["ai.", "AI模型与额度"]] },
   mounted() { this.load(); },
-  methods: { fmtDT, async load() { this.err = null;   // 10-10 一屏化：列表用 zb-paged 内部分页（电脑 20 条、手机 8 条）
-    try { this.rows = this.tab === "audit" ? await GET("/api/admin/audit?limit=200&action=" + encodeURIComponent(this.action) + "&dev=" + (this.dev ? 1 : 0)) : await GET("/api/ai/runs"); }
-    catch (e) { this.rows = []; this.err = e; } } },
+  methods: { fmtDT, async load() { const seq = ++this.seq; this.err = null; this.pending = true; this.rows = [];   // 10-10 一屏化：列表用 zb-paged 内部分页（电脑 20 条、手机 8 条）
+    try { const rows = this.tab === "audit" ? await GET("/api/admin/audit?limit=200&action=" + encodeURIComponent(this.action) + "&dev=" + (this.dev ? 1 : 0)) : await GET("/api/ai/runs"); if (seq === this.seq) this.rows = rows; }
+    catch (e) { if (seq === this.seq) this.err = e; } finally { if (seq === this.seq) this.pending = false; } } },
 };

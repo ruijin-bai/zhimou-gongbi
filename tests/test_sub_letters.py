@@ -187,3 +187,38 @@ def test_admin_cannot_generate_reports(env):
         assert adm.post("/api/gongbi/docs", json={"kind": kind, "ref": date.today().isoformat()}).status_code == 403, kind
     assert adm.get("/api/reports").status_code == 200
     assert not any(t["can_draft"] or t["can_confirm"] for t in adm.get("/api/gongbi/types").json()["types"])
+
+
+def test_company_reply_by_area_does_not_close_findings(env):
+    ids = _world(env)
+    _hazard_to_sub(env, ids)
+    pm, ss, eng, sub, tech = map(login, ("pm", "ss", "eng", "sa_a", "tech1"))
+    conn = dbmod.connect()
+    pid = env["project_id"]
+    conn.execute("UPDATE findings SET kind='reported',confirmed_at=created_at WHERE id=?", (ids["qc"],))
+    before = dbmod.all_(conn, "SELECT id,status,resolved_at FROM findings ORDER BY id")
+    conn.close()
+    for area, owner, copy, lead, wrong, key in (("safety", sub, tech, ss, eng, "ss"), ("quality", tech, sub, eng, ss, "eng")):
+        d = lead.post("/api/gongbi/docs", json={"kind":"letter_to_sub", "ref":"甲|"+area}).json()
+        issued = pm.put(f"/api/gongbi/docs/{d['id']}", json={"narrative":{}, "confirm":True}).json()
+        lid = issued["letter"]["id"]
+        url = f"/api/gongbi/letters/{lid}"
+        assert copy.get(url).json()["copy_only"]
+        assert copy.post(url+"/ack").status_code == 403
+        assert owner.post(url+"/reply", json={"text":"尚未签收"}).status_code == 400
+        assert owner.post(url+"/ack").json()["can_reply"]
+        assert copy.post(url+"/reply", json={"text":"抄送不代答"}).status_code == 403
+        assert owner.post(url+"/reply", json={"text":"第一轮已落实"}).json()["status"] == "replied"
+        assert owner.post(url+"/reply", json={"text":"不许覆盖待审内容"}).status_code == 400
+        assert any(i["action_route"] == f"letters?id={lid}" for i in _todo(env,key))
+        assert wrong.post(url+"/review", json={"accept":True}).status_code == 403
+        assert lead.post(url+"/review", json={"accept":False}).status_code == 400
+        assert lead.post(url+"/review", json={"accept":False, "reason":"请补充依据"}).json()["status"] == "returned"
+        assert owner.get(url).json()["return_reason"] == "请补充依据"
+        assert owner.post(url+"/reply", json={"text":"检查记录 A-5"}).json()["status"] == "replied"
+        assert lead.post(url+"/review", json={"accept":True}).json()["status"] == "closed"
+        assert not owner.get(url).json()["can_reply"]
+        assert not any(i["action_route"] == f"letters?id={lid}" for i in _todo(env,key))
+    conn = dbmod.connect()
+    assert before == dbmod.all_(conn, "SELECT id,status,resolved_at FROM findings ORDER BY id")
+    conn.close()

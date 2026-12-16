@@ -1,6 +1,6 @@
 """合同 / 规范条款库与问答引用（2026-10-08 增补能力 10）。
 
-- 导入：工程主管把合同条件、特殊条款、技术规范的文字（粘贴或上传 .txt/.docx）导入本项目的条款库，按条款号自动切分
+- 导入：项目经理或工程主管把合同条件、特殊条款、技术规范的文字（粘贴或上传 .txt/.docx）导入本项目的条款库，按条款号自动切分
   （Sub-Clause 20.2 / Clause 4.20 / 20.2.1 / 第 12 条），切不出条款号的按段落切；原文只存在本机业务库，导入前请确认保密要求；
 - 检索：按条款号、中英文关键词打分（不调用模型），返回条款原文；
 - 问答：统一输入框“提问”里问到合同、条款、规范时，问工笔把命中的条款原文作为检索结果交给交融，回答只能依据这些原文并标 [C编号]
@@ -12,7 +12,7 @@ from __future__ import annotations
 import io
 import re
 
-from ..db import all_, audit, insert, now_iso, one
+from ..db import all_, audit, insert, now_iso, one, tx
 
 IMPORTERS = frozenset({"eng_sup", "manager"})   # RJ 10-11：合同条款页只给项目经理，导入也由项目经理做；工程主管接口权限保留
 READERS = frozenset({"manager", "eng_sup", "safety_sup"})
@@ -41,6 +41,12 @@ CREATE TABLE IF NOT EXISTS contract_clauses (
     text TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_contract_clauses ON contract_clauses(project_id, doc_id);
+-- 老库的 INTEGER PRIMARY KEY 会复用刚删除的最大编号，历史 C 引用因此会指向新文件。
+CREATE TABLE IF NOT EXISTS contract_id_floor (
+    id INTEGER PRIMARY KEY CHECK (id = 1), doc INTEGER NOT NULL, clause INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO contract_id_floor (id, doc, clause)
+VALUES (1, (SELECT COALESCE(MAX(id),0) FROM contract_docs), (SELECT COALESCE(MAX(id),0) FROM contract_clauses));
 """
 
 # 行首的条款号：Sub-Clause 20.2 / Clause 4.20 / 20.2.1 / 第12条 / 第 12.3 条
@@ -97,30 +103,36 @@ def split_clauses(text: str) -> list[dict]:
 
 def import_doc(conn, user: dict, title: str, kind: str, text: str) -> dict:
     if user["role"] not in IMPORTERS:
-        raise KbError(403, "条款库只由工程主管导入")
+        raise KbError(403, "条款库由项目经理或工程主管导入")
     title, text = (title or "").strip()[:80], (text or "").strip()
     if not title or not text:
         raise KbError(400, "请填写文件名称并粘贴或上传条款文字")
     if len(text) > MAX_CHARS:
         raise KbError(400, f"文字超过 {MAX_CHARS // 10000} 万字，请分册导入")
     cs = split_clauses(text)
-    did = insert(conn, "contract_docs", {"project_id": user["project_id"], "title": title, "kind": kind if kind in KINDS else "other", "clauses": len(cs),
-                                         "chars": len(text), "created_by": user["id"], "created_at": now_iso()})
-    for i, c in enumerate(cs):
-        insert(conn, "contract_clauses", {"project_id": user["project_id"], "doc_id": did, "seq": i, **c})
-    audit(conn, user["id"], "contract.import", f"contract_doc:{did}", f"{title} {len(cs)}条")
+    with tx(conn):
+        ids = one(conn, """SELECT MAX(doc, (SELECT COALESCE(MAX(id),0) FROM contract_docs)) doc,
+                           MAX(clause, (SELECT COALESCE(MAX(id),0) FROM contract_clauses)) clause FROM contract_id_floor WHERE id=1""")
+        did = insert(conn, "contract_docs", {"id": ids["doc"] + 1, "project_id": user["project_id"], "title": title,
+                                              "kind": kind if kind in KINDS else "other", "clauses": len(cs),
+                                              "chars": len(text), "created_by": user["id"], "created_at": now_iso()})
+        for i, c in enumerate(cs):
+            insert(conn, "contract_clauses", {"id": ids["clause"] + i + 1, "project_id": user["project_id"], "doc_id": did, "seq": i, **c})
+        conn.execute("UPDATE contract_id_floor SET doc=?, clause=? WHERE id=1", (did, ids["clause"] + len(cs)))
+        audit(conn, user["id"], "contract.import", f"contract_doc:{did}", f"{title} {len(cs)}条")
     return {"id": did, "title": title, "clauses": len(cs)}
 
 
 def delete_doc(conn, user: dict, did: int) -> dict:
     if user["role"] not in IMPORTERS:
-        raise KbError(403, "条款库只由工程主管维护")
-    d = one(conn, "SELECT * FROM contract_docs WHERE id=? AND project_id=?", (did, user["project_id"]))
-    if not d:
-        raise KbError(404, "文件不存在")
-    conn.execute("DELETE FROM contract_clauses WHERE doc_id=?", (did,))
-    conn.execute("DELETE FROM contract_docs WHERE id=?", (did,))
-    audit(conn, user["id"], "contract.delete", f"contract_doc:{did}", d["title"])
+        raise KbError(403, "条款库由项目经理或工程主管维护")
+    with tx(conn):
+        d = one(conn, "SELECT * FROM contract_docs WHERE id=? AND project_id=?", (did, user["project_id"]))
+        if not d:
+            raise KbError(404, "文件不存在")
+        conn.execute("DELETE FROM contract_clauses WHERE doc_id=?", (did,))
+        conn.execute("DELETE FROM contract_docs WHERE id=?", (did,))
+        audit(conn, user["id"], "contract.delete", f"contract_doc:{did}", d["title"])
     return {"ok": True}
 
 
@@ -159,9 +171,45 @@ def search(conn, pid: int, q: str, limit: int = 6) -> list[dict]:
 
 def qa_facts(conn, user: dict, words: list[str], question: str = "") -> list[str]:
     """问工笔的检索结果：命中条款原文（截 500 字），编号 [C条款库编号]。"""
-    hits = search(conn, user["project_id"], question or " ".join(words))
+    # 明确问到某条时，不能仅因“通知”“编号”等词相同就引用别的条款。
+    targets = re.findall(r"(?:条款|(?:sub[- ]?)?clause)\s*(\d+(?:\.\d+)*)", question, re.I)
+    targets += re.findall(r"第\s*(\d+(?:\.\d+)*)\s*[条款]", question)
+    hits = search(conn, user["project_id"], " ".join(targets) if targets else question or " ".join(words))
     return [f"[C{h['id']}] 《{h['doc_title']}》第 {h['clause_no']} 条款{(' ' + h['title']) if h['title'] else ''}：{h['text'][:500]}" for h in hits]
 
 
 def has_library(conn, pid: int) -> bool:
     return bool(one(conn, "SELECT name FROM sqlite_master WHERE type='table' AND name='contract_docs'")) and bool(one(conn, "SELECT 1 x FROM contract_docs WHERE project_id=? LIMIT 1", (pid,)))
+
+
+STALE_CLAUSE = "引用条款已失效或当前岗位无权查看，请按现行资料重新提问。"
+
+
+def check_saved_answers(conn, user: dict, answers: list[dict]) -> None:
+    """按现有权限批量核对历史问答及看板引用。只处理返回副本，保留原始留痕。"""
+    pending = []
+    for answer in answers:
+        if answer.get("mode") == "chat":
+            continue
+        refs = set(re.findall(r"\[C(\d+)\]", answer.get("answer") or ""))
+        refs.update(r[1:] for r in answer.get("refs") or [] if isinstance(r, str) and re.fullmatch(r"C\d+", r))
+        if refs:
+            pending.append((answer, refs))
+    if not pending:
+        return
+    current = {}
+    if user["role"] in READERS:
+        ids = list(set().union(*(refs for _, refs in pending)))
+        for i in range(0, len(ids), 400):
+            batch = ids[i:i + 400]
+            marks = ",".join("?" for _ in batch)
+            rows = all_(conn, f"""SELECT c.id, d.created_at FROM contract_clauses c
+                                  JOIN contract_docs d ON d.id=c.doc_id AND d.project_id=c.project_id
+                                  WHERE c.project_id=? AND c.id IN ({marks})""", (user["project_id"], *batch))
+            current.update((str(r["id"]), r["created_at"]) for r in rows)
+    for answer, refs in pending:
+        at = answer.get("created_at") or answer.get("at")
+        if any(r not in current or (at and current[r] > at) for r in refs):
+            answer["answer"] = STALE_CLAUSE
+            if "refs" in answer:
+                answer.update(refs=[], facts_count=0)

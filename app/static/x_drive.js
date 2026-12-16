@@ -9,49 +9,99 @@ const DRIVE_TAG = { pdf: "PDF", doc: "W", xls: "X", ppt: "P", img: "图", plan: 
 function driveSize(n) { if (n == null) return ""; if (n < 1024) return n + " B"; if (n < 1048576) return (n / 1024).toFixed(0) + " KB"; return (n / 1048576).toFixed(1) + " MB"; }
 
 const DrivePage = {
-  template: `<div class="dv"><page-head title="项目资料" purpose="按项目全周期分好的文件夹：系统成果自动归档，也可以上传自己的文件">
-      <template #meta><span class="dv-crumb"><a @click="open('')">项目资料</a><template v-if="fid"><ic n="chevron"></ic><a @click="open(fid)">{{ folderName }}</a></template>
+  template: `<div class="dv"><page-head title="项目资料"  :purpose="readonly ? '查阅系统归档与项目文件' : '系统成果自动归档，也可以上传自己的文件'">
+      <template #meta><span class="dv-crumb" v-if="fid"><button class="zb-link" type="button" @click="open('')">项目资料</button><ic n="chevron"></ic><button class="zb-link" type="button" v-if="month" @click="open(fid)">{{ folderName }}</button><span v-else>{{ folderName }}</span>
         <template v-if="month"><ic n="chevron"></ic><span>{{ month }} 现场照片</span></template></span></template>
-      <template #actions><input class="in dv-q" v-model="q" :placeholder="fid ? '在本文件夹里找' : '找文件夹'">
-        <template v-if="fid && !month"><input type="file" multiple ref="file" class="dv-hide" @change="upload($event.target.files)">
+      <template #actions><input class="in dv-q" type="search" v-model="q" aria-label="搜索项目资料" :placeholder="fid ? '在本文件夹里找' : '搜索文件、归档或目录'">
+        <template v-if="fid && !month && !readonly"><input type="file" multiple ref="file" class="dv-hide" @change="upload($event.target.files)">
           <button class="btn primary sm" :disabled="busy" @click="$refs.file.click()"><ic n="arrow-up"></ic>{{ busy ? '上传中' : '上传文件' }}</button></template></template></page-head>
 
-    <div class="dv-grid zb-nofill" v-if="!fid && folders"><button type="button" class="dv-folder" v-for="f in shownFolders" :key="f.id" @click="open(f.id)">
+    <template v-if="!fid && folders">
+      <div v-if="q.trim()" class="dv-results" aria-live="polite">
+        <div v-if="waiting">正在查找…</div>
+        <div v-else-if="searchError" role="alert">{{ searchError }} <button class="zb-link" @click="search">重试</button></div>
+        <template v-else-if="hits.length">
+          <h2>文件与归档 · {{ hits.length }}</h2>
+          <div v-for="x in hits.slice(0,take)" :key="x.key" class="dv-hit zb-nofill">
+            <div class="grow"><button type="button" v-if="x.route || x.download || x.photos" class="zb-link" @click="act(x)" :class="{'dv-report-title':period(x)}">{{ itemTitle(x) }}<small v-if="period(x)">{{period(x)}}</small></button><b v-else>{{ x.name }}</b>
+              <div class="tiny muted">{{ [x.folder_name, x.by || x.kind, x.note, (x.at || '').slice(0,10)].filter(Boolean).join(' · ') }}</div></div>
+            <a v-if="x.download" :href="x.download" :aria-label="'下载 ' + x.name">下载</a>
+            <button v-if="x.route || x.photos" type="button" class="zb-link" @click="act(x)">打开</button>
+            <span v-else-if="!x.download" class="tiny muted">仅登记</span>
+          </div>
+          <button class="zb-link" v-if="hits.length > take" @click="take += 25">显示更多</button>
+        </template>
+        <div v-else>没有找到匹配的文件或归档。<button class="zb-link" @click="q = ''">清除搜索</button></div>
+        <h2 v-if="shownFolders.length">相关目录</h2>
+      </div>
+      <div class="field-folders" v-if="!q.trim()">
+        <strong>项目归档 · {{ folders.length }} 类目录</strong>
+        <button type="button" class="zb-link dv-more" v-if="hiddenCount" @click="showAll = !showAll" :aria-expanded="showAll">{{showAll?'只看已有资料':'展开其余 '+hiddenCount+' 个空目录'+(readonly?'':'，按分类上传')}}</button>
+      </div>
+      <div class="dv-grid zb-nofill" v-if="shownFolders.length"><button type="button" class="dv-folder" v-for="f in shownFolders" :key="f.id" @click="open(f.id)">
         <span class="dv-fi"><ic n="folder"></ic><b>{{ f.id }}</b></span><span class="dv-ft"><b>{{ f.name }}</b><small>{{ f.desc }}</small></span>
-        <span class="dv-fc"><span v-if="f.system">系统归档 {{ f.system }}</span><span v-if="f.uploads">上传 {{ f.uploads }}</span><span class="muted" v-if="!f.system && !f.uploads">空文件夹</span></span></button></div>
+        <span class="dv-fc"><span v-if="f.system">系统归档 {{ f.system }}</span><span v-if="f.uploads">上传 {{ f.uploads }}</span><span class="muted" v-if="!f.system && !f.uploads">{{ readonly ? '暂无资料' : '可上传' }}</span></span></button></div>
 
-    <section :class="['zb-card', 'dv-box', {drag}]" v-else-if="fid && !month && d" @dragover.prevent="drag = true" @dragleave.self="drag = false" @drop.prevent="drop">
+    </template>
+
+    <section :class="['zb-card', 'dv-box', {drag}]" v-else-if="fid && !month && d" @dragover.prevent="drag = !readonly" @dragleave.self="drag = false" @drop.prevent="drop">
       <div class="dv-drop" v-if="drag"><ic n="arrow-up"></ic>松开即上传到「{{ folderName }}」</div>
+      <div v-if="uploadError" role="alert" class="banner warn">{{uploadError}} <button type="button" class="btn sm" @click="$refs.file?.click()">重新选文件</button></div>
       <table class="dv-t" v-if="items.length"><thead><tr><th>名称</th><th>类型</th><th>说明</th><th>上传 / 生成</th><th class="r">大小</th><th></th></tr></thead>
         <tbody><tr v-for="x in items" :key="x.key" @dblclick="act(x)">
           <td><span class="dv-n"><span :class="['dv-ic', x.folderish ? 'dir' : (DRIVE_EXT[x.ext] || 'other')]"><ic v-if="x.folderish" n="folder"></ic><template v-else>{{ DRIVE_TAG[DRIVE_EXT[x.ext]] || (x.ext || '·').toUpperCase().slice(0, 3) }}</template></span>
-            <a @click="act(x)" :title="x.name">{{ x.name }}</a></span></td>
+            <a v-if="x.download || x.route || x.photos" role="button" tabindex="0" @keydown.enter.prevent="act(x)" @keydown.space.prevent="act(x)" @click="act(x)" :class="{'dv-report-title':period(x)}" :title="x.name">{{ itemTitle(x) }}<small v-if="period(x)">{{period(x)}}</small></a>
+            <span v-else :title="x.name">{{ x.name }} <small class="muted">仅登记</small></span></span></td>
           <td><span :class="['chip', x.src === 'system' ? 'blue' : '']">{{ x.src === 'system' ? x.kind : '上传' }}</span></td>
-          <td class="muted">{{ x.note || '' }}</td>
+          <td class="muted" :class="{'dv-note':x.note}">{{ x.note || '' }}</td>
           <td class="muted">{{ x.by ? x.by + ' · ' : '' }}{{ (x.at || '').slice(0, 10) }}</td>
           <td class="r muted">{{ driveSize(x.size) }}</td>
-          <td class="r dv-a"><a v-if="x.download" :href="x.download" :title="'下载 ' + x.name"><ic n="download"></ic></a>
-            <a v-if="x.route" @click="act(x)" title="打开"><ic n="chevron"></ic></a>
-            <a v-if="x.can_delete" class="del" @click="del(x)" :title="'删除 ' + x.name"><ic n="x"></ic></a></td></tr></tbody></table>
-      <div class="dv-empty" v-else><ic n="folder"></ic><b>{{ q ? '没有找到匹配的文件' : '这个文件夹还是空的' }}</b><span v-if="!q">点右上角“上传文件”，或把文件直接拖到这里（单个不超过 {{ maxMb }} MB）</span></div></section>
+          <td class="r dv-a"><a v-if="x.download" :href="x.download" :title="'下载 ' + x.name" :aria-label="'下载 '+x.name"><ic n="download"></ic></a>
+            <button v-if="x.route" type="button" @click="act(x)" :aria-label="'打开 '+x.name" title="打开"><ic n="chevron"></ic></button>
+            <button v-if="x.can_delete" type="button" class="del" @click="del(x)" :aria-label="'删除 '+x.name" :title="'删除 ' + x.name"><ic n="x"></ic></button></td></tr></tbody></table>
+      <div class="dv-empty" v-else><ic n="folder"></ic><b>{{ q ? '没有找到匹配的文件' : '这个文件夹还是空的' }}</b><button type="button" v-if="q" class="zb-link" @click="q = ''">清除筛选</button><span v-else-if="!readonly">点右上角“上传文件”，或把文件直接拖到这里（单个不超过 {{ maxMb }} MB）</span></div></section>
 
     <section class="zb-card dv-box" v-else-if="month && photos"><div class="dv-ph"><button type="button" v-for="p in shownPhotos" :key="p.id" @click="store.viewer = p.url" :title="p.name">
         <img :src="p.thumb" alt="" loading="lazy"><span>{{ (p.at || '').slice(5, 16).replace('T', ' ') }}<template v-if="p.place"> · {{ p.place }}</template></span></button></div>
-      <div class="dv-empty" v-if="!shownPhotos.length"><ic n="camera"></ic><b>这个月没有照片</b></div></section>
+      <div class="dv-empty" v-if="!shownPhotos.length"><ic n="camera"></ic><b>{{ q ? '没有找到匹配的照片' : '这个月没有照片' }}</b><button type="button" v-if="q" class="zb-link" @click="q = ''">清除筛选</button></div></section>
     <load-state v-else :loading="!err" :error="err" @retry="load"></load-state></div>`,
-  data: () => ({ folders: null, d: null, photos: null, q: "", busy: false, drag: false, err: null, maxMb: 50, store, DRIVE_EXT, DRIVE_TAG }),
+  data: () => ({ folders: null, showAll: false, hits: [], waiting: false, searchError: "",uploadError:"", take: 25, d: null, photos: null, q: "", busy: false, drag: false, err: null, maxMb: 50, store, DRIVE_EXT, DRIVE_TAG }),
   computed: {
+    readonly() { return roleOf() === "leader"; },
     fid() { return (store.route.params || {}).f || ""; },
     month() { return (store.route.params || {}).m || ""; },
     folderName() { const f = (this.folders || []).find((x) => x.id === this.fid) || this.d; return f ? `${f.id} ${f.name}` : this.fid; },
-    shownFolders() { const q = this.q.trim(); return (this.folders || []).filter((f) => !q || (f.name + f.desc).includes(q)); },
-    items() { const q = this.q.trim().toLowerCase(); return ((this.d && this.d.items) || []).filter((x) => !q || (x.name + (x.note || "") + (x.kind || "")).toLowerCase().includes(q)); },
+    hiddenCount() { const fs = this.folders || []; return fs.some(f => f.system || f.uploads) ? fs.filter(f => !f.system && !f.uploads).length : 0; },
+    shownFolders() { const q = this.q.trim().toLowerCase(); return (this.folders || []).filter((f) => q ? (f.id + f.name + f.desc).toLowerCase().includes(q) : this.showAll || !this.hiddenCount || f.system || f.uploads); },
+    items() {
+      const words=this.q.toLowerCase().trim().split(/\s+/);
+      return (this.d?.items||[]).filter(x=>{
+        const text=[this.d.name,x.name,x.kind,x.note,x.by,x.at,x.ext].join(" ").toLowerCase();
+        return words.every(w=>text.includes(w));
+      });
+    },
     shownPhotos() { const q = this.q.trim(); return (this.photos || []).filter((p) => !q || (p.name + p.place).includes(q)); },
   },
-  watch: { "store.route.params"() { this.q = ""; this.load(); } },
+  watch: { q() { this.search(); } },
+  beforeUnmount() { clearTimeout(this.findTimer); this.ticket = null; },
   mounted() { this.load(); },
   methods: {
     driveSize,
+    period(x){return x.route?.name==="report" && x.name.includes(" · ")?x.name.split(" · ").pop():"";},
+    itemTitle(x){return this.period(x)?x.name.split(" · ").slice(0,-1).join(" · "):x.name;},
+    search() {
+      clearTimeout(this.findTimer);
+      const query = this.q.trim(), ticket = this.ticket = Symbol();
+      this.hits = []; this.take = 25; this.searchError = "";
+      this.waiting = !!query && !this.fid;
+      if (!this.waiting) return;
+      this.findTimer = setTimeout(async () => {
+        try { const r = await GET("/api/drive/search?q=" + encodeURIComponent(query));
+          if (ticket === this.ticket) this.hits = r.items;
+        } catch (e) { if (ticket === this.ticket) this.searchError = e.message; }
+        finally { if (ticket === this.ticket) this.waiting = false; }
+      }, 220);
+    },
     open(f) { go("drive", f ? { f } : {}); },
     async load() {
       this.err = null;
@@ -63,7 +113,7 @@ const DrivePage = {
     },
     async refresh() { this.folders = null; await this.load(); },
     act(x) {
-      if (x.photos) return go("drive", { f: this.fid, m: x.photos });
+      if (x.photos) return go("drive", { f: x.folder || this.fid, m: x.photos });
       if (x.route) return go(x.route.name, x.route.params || {});
       if (x.download) window.location.href = x.download + (/^(img|pdf)$/.test(DRIVE_EXT[x.ext] || "") ? "?inline=1" : "");
     },
@@ -71,16 +121,24 @@ const DrivePage = {
     async upload(list) {
       const files = [...(list || [])];
       if (!files.length || this.busy) return;
+      if(this.$refs.file)this.$refs.file.value="";
+      this.uploadError="";
+      if (this.readonly) return toast("公司领导只读，不能上传项目资料", true);
+      if (files.length > 20) {this.uploadError="每次最多选择 20 个文件，请分批上传";return;}
+      const empty = files.find(f => !f.size);
+      if (empty) {this.uploadError=`「${empty.name}」是空文件，请重新选择`;return;}
       const big = files.find((f) => f.size > this.maxMb * 1048576);
-      if (big) return toast(`「${big.name}」超过 ${this.maxMb} MB`, true);
+      if (big) {this.uploadError=`「${big.name}」超过 ${this.maxMb} MB`;return;}
       const fd = new FormData(); files.forEach((f) => fd.append("files", f));
       this.busy = true;
-      try { const r = await POST(`/api/drive/folders/${this.fid}/files`, fd); toast(`已上传 ${r.saved.length} 个文件`); await this.refresh(); }
-      catch (e) { toast(e.message, true); } finally { this.busy = false; if (this.$refs.file) this.$refs.file.value = ""; }
+      try { const r = await POST(`/api/drive/folders/${this.fid}/files`, fd); this.q = ""; toast(`已上传 ${r.saved.length} 个文件`); await this.refresh(); }
+      catch (e) { this.uploadError=e.message; } finally { this.busy = false; }
     },
     async del(x) {
-      if (!confirm(`删除「${x.name}」？`)) return;
-      try { await DEL(`/api/drive/files/${x.id}`); toast("已删除"); await this.refresh(); } catch (e) { toast(e.message, true); }
+      await decideAt({title:"删除这个文件？",subject:x.name,help:"删除后，其他岗位将无法再从项目资料查阅此文件。",
+        confirmOnly:true,ok:"确认删除",save:async()=>{
+          await DEL(`/api/drive/files/${x.id}`);toast("已删除");await this.refresh();
+        }});
     },
   },
 };

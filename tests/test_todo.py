@@ -183,7 +183,7 @@ def test_pm_has_no_log_review_gap_or_output_items(world):
 
 # ----------------------------------------------------------------------------- T-06 项目经理待办收敛（AC-6.1～6.3、6.5）
 
-PM_SOURCES = {"crash", "escalated", "report", "meeting", "claim_notice", "doc_confirm"}   # claim_notice：索赔通知时效剩 3 天升级到项目经理（用户 10-08 定）；doc_confirm：须经理确认的工笔文书（RJ 10-18）
+PM_SOURCES = {"crash", "escalated", "report", "meeting", "claim_notice", "doc_confirm", "investigation"}   # claim_notice：索赔通知时效剩 3 天升级到项目经理（用户 10-08 定）；doc_confirm：须经理确认的工笔文书（RJ 10-18）
 
 
 def test_pm_items_whitelist_and_need_to_know_line(world):
@@ -799,6 +799,29 @@ def test_gate_item_for_tech_limited_to_own_scope(world):
         assert not any(k in i["title"] for k in ("3#墩",))                                # 乙单位技术员（路基范围）看不到 3#墩作业
 
 
+def test_safety_review_does_not_hide_overdue_tasks(env):
+    _team(env)
+    for n in range(5):
+        _finding(env, f"待复核{n}", status="rectifying")
+    for n in range(6):
+        _finding(env, f"超期{n}", due_days=-3)
+    d = _get(login("ss"))
+    assert len(_src(d, "review")) == 5
+    assert len(_src(d, "overdue")) == 6
+    assert all(i["overdue"] for i in _src(d, "overdue"))
+
+
+def test_quality_review_carries_evidence_before_closing(env):
+    _team(env)
+    _finding(env, "报复核", agent="quality", kind="reported", status="rectifying")
+    _finding(env, "尚未整改", agent="quality", kind="reported")
+    d = {i["title"]: i for i in _src(_get(login("eng")), "quality")}
+    assert d["报复核"]["inline"] == "review"
+    assert {"before", "after", "assignee"} <= d["报复核"]["detail"].keys()
+    assert len(d["报复核"]["quick"]) == 2
+    assert not d["尚未整改"]["quick"] and d["尚未整改"]["inline"] is None
+
+
 def test_items_capped_per_source_with_more_row(env):
     _team(env)
     eng = login("eng")
@@ -841,6 +864,7 @@ def test_one_source_failure_does_not_break_todo(world, monkeypatch):
     monkeypatch.setitem(todo_svc.SOURCES, "tech", [boom] + todo_svc.SOURCES["tech"][1:])
     d = _get(login("tech1"))
     assert d["items"] and d["total"] == len(d["items"])
+    assert d["incomplete"] is True
     assert {"gate", "week"} <= _sources(d)           # 其余来源照常
 
 

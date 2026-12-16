@@ -38,7 +38,7 @@
     template: `<div class="orig" v-if="orig">
       <div class="tiny muted" v-if="orig.hidden">原动态不可见或已删除</div>
       <template v-else><div class="tiny"><b>{{ orig.author.name }}</b> <span class="chip">{{ orig.tag }}</span> <span class="muted">{{ ago(orig.time) }}</span></div>
-        <div class="small pre" v-if="orig.text">{{ orig.text }}</div>
+        <div class="small pre" v-if="orig.text">{{ recordText(orig.text) }}</div>
         <div class="orig-pics" v-if="orig.photos.length"><ev-photo v-for="ph in orig.photos" :key="ph.id" size="s" :src="ph.thumb" :full="ph.url"></ev-photo></div>
         <div class="tiny muted post-geo" v-if="orig.geo_slot"><ic n="map-pin"></ic> {{ geoText(orig.geo) }}</div></template></div>`,
     data: () => ({ store }),
@@ -104,7 +104,7 @@
           <div class="tiny muted" v-if="!p.posts_visible">这位同事的动态不在你的可见范围内。</div>
           <div class="tiny muted" v-else-if="!posts.length">{{ loaded ? '暂无动态' : '加载中' }}</div>
           <div class="pf-post" v-for="x in posts" :key="x.key"><div class="tiny"><span class="chip">{{ x.tag }}</span> <span class="muted">{{ ago(x.time) }}</span></div>
-            <div class="small pre" v-if="x.text">{{ x.text.slice(0, 120) }}</div>
+            <div class="small pre" v-if="x.text">{{ recordText(x.text).slice(0, 120) }}</div>
             <div class="orig-pics" v-if="x.photos.length"><ev-photo v-for="ph in x.photos.slice(0, 3)" :key="ph.id" size="s" :src="ph.thumb" :full="ph.url"></ev-photo></div>
             <div class="tiny muted" v-if="x.geo_slot"><ic n="map-pin"></ic> {{ geoText(x.geo) }}</div></div></div>
         <div class="mt" v-else><div class="tiny muted" v-if="!list.length">{{ tab === 'following' ? '还没有关注任何人' : '还没有粉丝' }}</div>
@@ -159,7 +159,7 @@
         <div class="dm-box" ref="box">
           <div v-for="m in msgs" :key="m.id" :class="['dm-m', m.mine ? 'me' : '']">
             <div class="dm-b"><div class="dm-ref" v-if="m.ref"><div class="tiny muted">引用动态 · {{ m.ref.author }} · {{ m.ref.tag }}</div>
-                <div class="small">{{ m.ref.text }}</div><ev-photo v-if="m.ref.thumb" size="s" :src="m.ref.thumb"></ev-photo></div>
+                <div class="small">{{ recordText(m.ref.text) }}</div><ev-photo v-if="m.ref.thumb" size="s" :src="m.ref.thumb"></ev-photo></div>
               <div class="pre" v-if="m.text"><template v-for="(s, i) in atParts(m.text)" :key="i"><b v-if="s.at" class="at">{{ s.t }}</b><template v-else>{{ s.t }}</template></template></div>
               <div class="dm-ph" v-if="m.files.length"><ev-photo v-for="f in m.files" :key="f.id" size="m" :src="f.thumb" :full="f.url"></ev-photo></div></div>
             <div class="tiny muted">{{ m.time.slice(5, 16).replace('T', ' ') }}<template v-if="m.mine && m.id <= peerRead"> · 已读</template>
@@ -167,7 +167,7 @@
           <div class="tiny muted" v-if="!msgs.length">还没有消息，发一句吧</div></div>
       </template>
       <template #foot><div class="dm-ft" v-if="cur">
-        <div class="dm-refc" v-if="ref"><span class="tiny">引用：{{ ref.text }}</span><a class="tiny" @click="ref = null"> 取消</a></div>
+        <div class="dm-refc" v-if="ref"><span class="tiny">引用：{{ recordText(ref.text) }}</span><a class="tiny" @click="ref = null"> 取消</a></div>
         <div class="row"><button class="btn sm" :disabled="busy" @click="photo"><ic n="camera"></ic></button>
           <textarea class="in grow" v-model="text" rows="1" maxlength="1000" placeholder="输入消息" @keydown.enter.exact.prevent="send"></textarea>
           <button class="btn primary sm" :disabled="busy || !text.trim()" @click="send">发送</button></div></div></template></drawer>`,
@@ -301,7 +301,8 @@
           out.push({ t: p.text.slice(h.i, h.e), cls: h.m.cls, h: h.m.h, n: h.m.n }); pos = h.e;
         }
         if (pos < p.text.length) out.push({ t: p.text.slice(pos) });
-        return out.length ? out : [{ t: p.text }];
+        if (out.length) out[0].t = recordText(out[0].t);
+        return out.length ? out : [{ t: recordText(p.text) }];
       },
       onSel() {
         setTimeout(() => {

@@ -158,6 +158,13 @@ CREATE TABLE IF NOT EXISTS review_fields (
     UNIQUE (kind, ref_type, ref_id, field_key)
 );
 CREATE INDEX IF NOT EXISTS ix_review_proj ON review_fields(project_id, kind);
+CREATE TABLE IF NOT EXISTS ai_request_usage (
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    requests INTEGER NOT NULL,
+    patrol INTEGER NOT NULL,
+    PRIMARY KEY(project_id,day)
+);
 CREATE TABLE IF NOT EXISTS ai_runs (
     id INTEGER PRIMARY KEY,
     project_id INTEGER,

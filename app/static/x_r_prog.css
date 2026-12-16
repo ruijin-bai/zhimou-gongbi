@@ -453,3 +453,15 @@
 .rp-rec-tg { padding: 8px 2px; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; } .rp-rec-tg small { color: var(--ink3); width: 100%; }
 .rp-rec-f { display: flex; align-items: center; gap: 12px; padding-top: 8px; border-top: 1px solid var(--line2); }
 .rp-rec-f .zb-link { white-space: nowrap; flex: none; } .rp-rec-f .tiny { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 上周产值对照按同一零点、同一最大值。金额和完成率仍来自原来的十项指标。 */
+.k10p .k10p-top.k10-compare { padding-inline:14px; min-height:130px; gap:16px; flex-wrap:wrap; }
+.k10-bars { flex:1 1 122px; display:grid; gap:10px; min-width:0; }
+.k10-bars > div { display:grid; grid-template-columns:auto minmax(44px,1fr); gap:8px; align-items:center; }
+.k10-bars > div > span { color:var(--ink2); font-size:13px; }
+.k10-bars > div > div { border-radius:2px; height:10px; line-height:10px; background:var(--th); }
+.k10-bars i { display:block; height:100%; border-radius:2px; }
+.k10-bars .act { background:var(--k-act); }
+.k10-bars .plan { background:var(--k-plan); }
+.k10-bars .base { background:var(--k-base,#b9c5d7); }
+.k10p .k10-compare .k10p-big b { color:var(--brand); }

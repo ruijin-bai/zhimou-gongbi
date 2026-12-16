@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import math
 import re
 from typing import Any
 
@@ -79,10 +80,11 @@ def _num(v: Any) -> float | None:
     if v is None or v == "":
         return None
     try:
-        return float(v)
-    except (TypeError, ValueError):
+        value = float(v)
+    except (TypeError, ValueError, OverflowError):
         m = re.search(r"-?\d+(?:\.\d+)?", str(v))
-        return float(m.group()) if m else None
+        value = float(m.group()) if m else None
+    return value if value is not None and math.isfinite(value) and not isinstance(v, bool) else None
 
 
 def _sources(v: Any, valid: set[str]) -> list[str]:
@@ -221,13 +223,13 @@ def mock_draft(ctx: dict) -> dict:
 
 # ============================================================================ 周确认
 
-WEEK_PROMPT_VERSION = "week-v2-20261006"
+WEEK_PROMPT_VERSION = "week-v3-20261214"
 
 WEEK_SYSTEM = """你是中国港湾海外施工项目的技术员助理。技术员本周每天随手记了语音和照片，系统已整理成每日施工日志。请把本周汇总成《周进度确认单》，供技术员一次性核对提交，并回填P6进度。
 严格遵守：
 1. 依据代号：D1~D7为本周每日日志（按日期顺序），N为随手记原文，V为技术员本次补充说明，PLAN为P6计划作业，Y为上周确认单。每条内容在sources中列出依据。
 2. 本周工程量(progress.qty)必须等于每日日志中该作业数量之和；系统已给出【每日记录合计】，直接采用，不得自行增减；只有技术员补充说明(V)明确更正时才可改动，并在note中说明。
-3. pct为截至本周末的累计完成百分比：优先取每日日志中最后一次明确的累计%；无法确定时填null并在uncertain中提问。
+3. pct为截至本周末的累计完成百分比：取每日日志中最后一次明确的作业累计%，或技术员补充说明中明确的作业完成率。Excel 备注中的累计占比不代表 P6 作业完成率。无法确定时填 null 并在 uncertain 中提问。
 4. labor/machinery写本周日均投入（取每日记录平均，系统已给出），machinery状态有故障要写明。
 5. issues汇总本周问题，同一问题合并，写明是否已解决；tomorrow写下周计划（结合PLAN中下周作业和技术员口述）。
 6. 主动发现：PLAN中本周应进行的关键作业本周没有任何记录、累计%与工程量明显不匹配、问题未闭环等，写入uncertain并给2-4个选项。最多4个问题。

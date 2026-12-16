@@ -531,12 +531,31 @@ let DRAWER_OPEN = 0;
 const ZbDrawer = {
   props: { title: String, wide: Boolean },
   emits: ["close"],
-  template: `<teleport to="body"><div class="zb-dw" @keydown.esc.stop="$emit('close')"><div class="zb-dw-mask" @click="$emit('close')"></div>
+  template: `<teleport to="body"><div class="zb-dw" @keydown.tab="cycle" @keydown.esc.stop.prevent="$emit('close')"><div class="zb-dw-mask" @click="$emit('close')"></div>
     <aside :class="['zb-dw-p', {wide}]" role="dialog" aria-modal="true" :aria-label="title" tabindex="-1" ref="p">
       <header class="zb-dw-h"><b>{{ title }}</b><slot name="head"></slot><button type="button" class="zb-dw-x" aria-label="关闭" @click="$emit('close')"><ic n="x"></ic></button></header>
       <div class="zb-dw-b"><slot></slot></div><footer class="zb-dw-f" v-if="$slots.foot"><slot name="foot"></slot></footer></aside></div></teleport>`,
-  mounted() { DRAWER_OPEN++; document.documentElement.classList.add("zb-dw-on"); this.$nextTick(() => this.$refs.p && this.$refs.p.focus()); },
-  unmounted() { if (--DRAWER_OPEN <= 0) { DRAWER_OPEN = 0; document.documentElement.classList.remove("zb-dw-on"); } },
+  methods: {
+    cycle(e) {
+      const list = [...this.$refs.p.querySelectorAll('a[href],button,input,select,textarea,[tabindex]')].filter(n => n.tabIndex >= 0 && !n.disabled && n.getClientRects().length);
+      if (!list.length) return;
+      if (e.shiftKey && (document.activeElement === list[0] || document.activeElement === this.$refs.p)) { e.preventDefault(); list[list.length - 1].focus(); }
+      else if (!e.shiftKey && document.activeElement === list[list.length - 1]) { e.preventDefault(); list[0].focus(); }
+    },
+  },
+  mounted() {
+    // 重试、删除等操作会移除当前焦点。按 Esc 或 Tab 仍只作用于最上面的抽屉。
+    this.recoverKey=e=>{
+      if(e.defaultPrevented||!["Tab","Escape"].includes(e.key)||e.target!==document.body)return;
+      const panels=document.querySelectorAll(".zb-dw-p"),p=this.$refs.p;
+      if(!p||p!==panels[panels.length-1]||document.querySelector("dialog[open],.modal-bg,.cam"))return;
+      e.preventDefault();
+      if(e.key==="Escape")this.$emit("close");
+      else p.focus({preventScroll:true});
+    };
+    document.addEventListener("keydown",this.recoverKey);
+    this.previous = document.activeElement; DRAWER_OPEN++; document.documentElement.classList.add("zb-dw-on"); this.$nextTick(() => this.$refs.p && this.$refs.p.focus()); },
+  unmounted() { document.removeEventListener("keydown",this.recoverKey); if (this.previous?.isConnected) this.previous.focus({preventScroll:true}); if (--DRAWER_OPEN <= 0) { DRAWER_OPEN = 0; document.documentElement.classList.remove("zb-dw-on"); } },
 };
 
 const ZbClamp = {
@@ -608,5 +627,8 @@ const ZbPaged = {
       if (lo > 2) a.push(0); for (let x = lo; x <= hi; x++) a.push(x); if (hi < t - 1) a.push(0); a.push(t); return a;
     },
   },
-  methods: { go(x) { this.p = Math.min(Math.max(1, x), this.pages); }, key(item, i) { return item && typeof item === "object" && item.id != null ? item.id : i; } },
+  methods: { go(x) { this.p = Math.min(Math.max(1, x), this.pages); this.$nextTick(() => {
+    const body = this.$el.querySelector(".zb-pg-body");
+    if (body) { body.scrollTop = 0; if (body.getBoundingClientRect().top < 0) body.scrollIntoView({block:"start"}); }
+  }); }, key(item, i) { return item && typeof item === "object" && item.id != null ? item.id : i; } },
 };

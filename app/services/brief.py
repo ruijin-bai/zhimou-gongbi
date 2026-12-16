@@ -45,11 +45,11 @@ def counts(conn, project_id: int, day: date) -> dict:
     alerts = {r["level"]: r["n"] for r in all_(conn, "SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' GROUP BY level", (project_id,))}
     safety = one(conn, """SELECT SUM(status IN ('open','rectifying','rejected')) open, SUM(status IN ('open','rectifying','rejected') AND level='high') high,
                           SUM(status IN ('open','rejected') AND due_date < ?) overdue, SUM(status='resolved') resolved, COUNT(*) total
-                          FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NOT NULL""", (d, project_id))
+                          FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NOT NULL AND status<>'dismissed'""", (d, project_id))
     quality = one(conn, """SELECT SUM(kind<>'qc_reminder') open, SUM(kind='qc_reminder') reminders, SUM(kind<>'qc_reminder' AND due_date < ?) overdue
                            FROM findings WHERE project_id=? AND agent='quality' AND confirmed_at IS NOT NULL AND status IN ('open','rectifying','rejected')""", (d, project_id))
     since = (day - timedelta(days=SAMPLE_DAYS)).isoformat()
-    samples = {area: one(conn, f"""SELECT COUNT(*) n FROM findings WHERE project_id=? AND agent=? AND confirmed_at IS NOT NULL AND kind<>'qc_reminder'
+    samples = {area: one(conn, f"""SELECT COUNT(*) n FROM findings WHERE project_id=? AND agent=? AND confirmed_at IS NOT NULL AND status<>'dismissed' AND kind<>'qc_reminder'
                                   AND (substr(created_at,1,10)>? OR status IN ('open','rectifying','rejected'))""", (project_id, agent, since))["n"]
                for area, agent in (("安全", "safety"), ("质量", "quality"))}
     return {

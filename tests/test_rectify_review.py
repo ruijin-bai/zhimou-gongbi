@@ -165,11 +165,18 @@ def test_human_closes_or_returns_and_rectifier_cannot_close_own(env):
     # 安全主管退回重改 → 再提交是一次新的整改，AI 再复核一次
     assert ss.post(f"/api/findings/{fid}/status", json={"status": "open", "note": "防护栏高度不够"}).status_code == 200
     assert _finding(fid)["status"] == "open"
+    first = ss.get(f"/api/findings/{fid}").json()["rectification_times"]
+    assert first["returns"] == first["submissions"] == 1
+    assert first["first_submission_seconds"] >= 0 and first["closure_seconds"] is None
     assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": _photo(tech)["id"]}).status_code == 200
     assert _finding(fid)["status"] == "rectifying" and _verify_runs() == 2
     assert ss.post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 200
     f = _finding(fid)
     assert f["status"] == "resolved" and f["resolved_at"] and f["feedback_by"] == env["users"]["ss"]
+    final = ss.get(f"/api/findings/{fid}").json()["rectification_times"]
+    assert final["first_submitted_at"] == first["first_submitted_at"]
+    assert final["closure_seconds"] >= first["first_submission_seconds"]
+    assert final["returns"] == 1 and final["submissions"] == 2
     # 安全主管自己拍的整改照片：自己不能闭环，由项目经理闭环
     fid2 = _second_finding(env, tech, ss)
     assert ss.post(f"/api/findings/{fid2}/rectify", json={"media_id": _photo(ss)["id"]}).status_code == 200

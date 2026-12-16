@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import sqlite3
 from datetime import date, timedelta
@@ -212,11 +213,17 @@ def _haystack(f: dict) -> str:
     return " ".join(parts)
 
 
+def finding_revision(f: dict) -> str:
+    data = [f.get(k) for k in ("project_id", "id", "agent", "title", "activity_code", "updated_at",
+                               "status", "level", "confirmed_at", "assignee_id", "due_date", "rectify_media_id")]
+    return hashlib.sha256(dumps(data).encode()).hexdigest()[:24]
+
+
 def _cand(f: dict, users: dict[int, str], score: float) -> dict:
     v = find_svc.view(f, users)
     return {"id": f["id"], "title": f["title"], "level": f["level"], "level_name": v["level_name"], "status": f["status"],
             "status_name": v["status_name"], "assignee_id": f["assignee_id"], "assignee": v["assignee"], "due_date": f["due_date"],
-            "overdue": v["overdue"], "agent_name": v["agent_name"], "score": round(score, 2)}
+            "overdue": v["overdue"], "agent_name": v["agent_name"], "score": round(score, 2), "revision": finding_revision(f)}
 
 
 def _users_map(conn, project_id: int) -> dict[int, str]:
@@ -271,7 +278,7 @@ def search_findings(conn, project_id: int, q: str) -> list[dict]:
     if not q:
         return []
     users = _users_map(conn, project_id)
-    if m := re.fullmatch(r"#?(\d{1,9})", q):
+    if m := re.fullmatch(r"[#Ff]?(\d{1,9})", q):
         f = one(conn, "SELECT * FROM findings WHERE id=? AND project_id=? AND status IN ('open','rectifying','rejected') AND confirmed_at IS NOT NULL", (int(m[1]), project_id))
         return [_cand(f, users, 1.0)] if f else []
     return find_findings(conn, project_id, q, min_score=0.3, limit=8)
@@ -309,8 +316,14 @@ def intent_rules(text: str, today: date | None = None) -> dict:
 
     if not n:
         return res("ask", True, ["ask"], "空输入")
+    if t.startswith("资源比选"):
+        return res("ask", True, ["ask"], "只读人机与费用试算")
     q_end = bool(_Q_END.search(t))
     q = q_end or bool(_Q_WORD.search(t)) or bool(_Q_VERB.search(t))
+    if (t.startswith(("@", "＠")) or _Q_VERB.search(t)
+            or re.search(r"(?:派给|交给|改派给|指派给|催办了)(?:了)?谁|谁(?:被催办|在负责)|(?:派单|催办|改派)(?:过|了)?[吗么]", t)
+            or (q_end and (len(lines) >= 4 or n >= 150))):
+        return res("ask", True, ["ask"], "点名提问或查询已有记录")
     if n >= 150 or len(lines) >= 4:
         return res("minutes", True, ["minutes"], "文字较长或多行，按会议记录处理")
     if n >= 40 and _MIN_WORD.search(t) and not q_end:
@@ -446,11 +459,25 @@ def build_card(conn, user: dict, raw: dict, text: str, today: date) -> dict:
     # 对象（隐患/整改单）
     remove = pp["matched"]
     obj_hint = raw["object"]
-    cands = find_findings(conn, user["project_id"], obj_hint, remove=remove, assignee_id=(pp["auto"] or {}).get("id") if typ == "nudge" else None)
-    chosen = pick_finding(cands)
+    # 用户明确写出的编号优先，无法定位时禁止靠相似标题猜另一个对象。
+    ids = list(dict.fromkeys(re.findall(r"(?<![a-z0-9])(?:F|整改单\s*#?)\s*(\d+)(?![a-z0-9])", text, re.I)))
+    unresolved = not ids and bool(re.search(r"这条|该条|这项|该项|这件|这单|这个隐患|该隐患", text))
+    if unresolved:
+        cands = []
+        questions.append("请指定一条整改单编号，或在列表选择后核对")
+    elif ids:
+        cands = [f for fid in ids[:10] if len(fid) <= 9 for f in search_findings(conn, user["project_id"], fid)]
+        evidence.append("原文指定整改单 " + "、".join("F" + fid for fid in ids))
+    else:
+        cands = find_findings(conn, user["project_id"], obj_hint, remove=remove, assignee_id=(pp["auto"] or {}).get("id") if typ == "nudge" else None)
+    chosen = pick_finding(cands) if len(ids) <= 1 else None
     if chosen:
         evidence.append(f"对象：“{_clean_hint(obj_hint, remove) or obj_hint}”→ 整改单#{chosen['id']}「{chosen['title'][:30]}」（匹配度{int(chosen['score'] * 100)}%）"
                         if chosen["score"] else f"对象：{pp['auto']['name']}手上唯一进行中的事项 → 整改单#{chosen['id']}「{chosen['title'][:30]}」")
+    elif unresolved:
+        evidence.append("原文未指定可核对的整改单编号")
+    elif len(ids) > 1:
+        questions.append("一次只处理一条整改单，请明确选择本次对象")
     elif cands:
         evidence.append(f"对象：“{_clean_hint(obj_hint, remove) or obj_hint}”匹配到 {len(cands)} 项，不能确定是哪一项")
         questions.append("对象有多个候选，请点选")
@@ -477,6 +504,19 @@ def build_card(conn, user: dict, raw: dict, text: str, today: date) -> dict:
             "due_date": due, "due_hint": raw["due_hint"], "note": note}
 
 
+def _verify_preview(conn, user, body):
+    """与派单和催办写入同一事务，防止确认旧卡覆盖刚发生的转派、整改或闭环。"""
+    row = one(conn, "SELECT * FROM findings WHERE id=? AND project_id=?", (body["finding_id"], user["project_id"]))
+    if not row:
+        raise ValueError("记录不存在")
+    if body.get("revision") and body["revision"] != finding_revision(row):
+        raise ValueError("整改单已变更，请刷新后重新核对动作卡")
+    if body.get("review_id") is not None:
+        from .joint_review import verify_action
+        verify_action(conn, user, body["review_id"], "F" + str(row["id"]), body.get("review_version"), body["type"])
+    return row
+
+
 def execute_card(conn, user: dict, body: dict) -> dict:
     """人点“确认执行”后才调用：所有字段在服务端重新校验，复用既有派单/催办逻辑。"""
     require_commander(user)
@@ -491,15 +531,13 @@ def execute_card(conn, user: dict, body: dict) -> dict:
     if due and due < date.today().isoformat():
         raise ValueError("期限不能早于今天")
     source = str(body.get("source") or "")[:200]
-    f = one(conn, "SELECT * FROM findings WHERE id=? AND project_id=?", (fid, user["project_id"]))
-    if not f:
-        raise ValueError("记录不存在")
     users = _users_map(conn, user["project_id"])
     if typ == "assign":
         aid = body.get("assignee_id")
         if not aid:
             raise ValueError("请先选定责任人")
         with tx(conn):
+            f = _verify_preview(conn, user, body)
             if due and due != f["due_date"]:
                 # 期限先落库，随后的通知里显示的就是新期限；派单校验失败时整体回滚
                 conn.execute("UPDATE findings SET due_date=?, updated_at=? WHERE id=?", (due, now_iso(), fid))
@@ -510,6 +548,7 @@ def execute_card(conn, user: dict, body: dict) -> dict:
                 "message": f"已派给 {users.get(int(aid), '责任人')}" + (f"，期限 {due}" if due else "") + "，并已通知"}
     note = str(body.get("note") or "")[:200]
     with tx(conn):
+        f = _verify_preview(conn, user, body)
         role_views.nudge_finding(conn, fid, user, note)
         audit(conn, user["id"], "cmd.nudge", f"finding:{fid}", dumps({"note": note[:80], "from": source}))
     event(conn, "cmd.exec", project_id=user["project_id"], user_id=user["id"], ref_id=fid, data={"type": "nudge"})
@@ -644,8 +683,6 @@ def confirm_item(conn, user: dict, meeting_id: int, body: dict) -> dict:
         if not owner:
             raise ValueError("责任人无效")
     fid = body.get("finding_id") or None
-    if fid and not one(conn, "SELECT 1 FROM findings WHERE id=? AND project_id=?", (int(fid), user["project_id"])):
-        raise ValueError("关联的整改单不存在")
     idx = body.get("idx")
     if idx is not None and one(conn, "SELECT 1 FROM meeting_items WHERE meeting_id=? AND src_idx=?", (meeting_id, int(idx))):
         raise ValueError("这条行动项已经确认过了")
@@ -655,6 +692,9 @@ def confirm_item(conn, user: dict, meeting_id: int, body: dict) -> dict:
         company = role_views.company_label(owner["company"]) if R.is_sub(owner["role"]) else "港湾"
     try:
         with tx(conn):
+            if fid and not one(conn, """SELECT 1 FROM findings WHERE id=? AND project_id=? AND confirmed_at IS NOT NULL
+                                        AND status IN ('open','rectifying','rejected')""", (int(fid), user["project_id"])):
+                raise ValueError("关联的整改单不存在、未确认或已处理，请重新选择")
             iid = _insert_item(conn, user, m, meeting_id, idx, text, owner, owner_name, company, due, fid)
     except sqlite3.IntegrityError:
         raise ValueError("这条行动项已经确认过了") from None
@@ -671,12 +711,13 @@ def _insert_item(conn, user, m, meeting_id, idx, text, owner, owner_name, compan
         conn.execute("UPDATE meetings SET confirmed_at=? WHERE id=?", (now_iso(), meeting_id))
     audit(conn, user["id"], "meeting.item", f"meeting:{meeting_id}", dumps({"item": iid, "owner_id": owner["id"] if owner else None, "due": due, "finding_id": fid}))
     if owner and owner["id"] != user["id"]:
+        follow = "此项跟踪原单，由原单责任人办理，随原单闭环。" if fid else ""
         insert(conn, "notifications", {"project_id": user["project_id"], "user_id": owner["id"], "alert_id": None,
                                        "title": f"例会行动项：{text[:30]}",
-                                       "body": f"{user['name']}（{R.user_role_name(user)}）在「{m['title']}」（{m['meeting_date']}）上把这项事交给你：{text}。期限 {due or '未设'}。",
+                                       "body": f"{user['name']}（{R.user_role_name(user)}）在「{m['title']}」（{m['meeting_date']}）上把这项事交给你：{text}。期限 {due or '未设'}。{follow}",
                                        "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(),
                                        # 关联了整改单就去整改单；否则去责任人首页，行动项在待办里可就地标记完成
-                                       "link_json": dumps({"route": "finding", "params": {"id": str(fid)}} if fid else {"route": R.ROLES[owner["role"]]["home"], "params": {}})})
+                                       "link_json": dumps({"route": "finding", "params": {"id": str(fid)}} if fid and can_view_link(conn, owner, linked_finding(conn, user["project_id"], fid)) else {"route": R.ROLES[owner["role"]]["home"], "params": {}})})
     return iid
 
 
@@ -700,16 +741,31 @@ def _state(it: dict, today: str) -> str:
     return "overdue" if it["due_date"] and it["due_date"] < today else "open"
 
 
-def item_view(conn, it: dict) -> dict:
-    today = date.today().isoformat()
+def linked_finding(conn, pid, fid):
+    if not fid:
+        return None
+    return one(conn, "SELECT * FROM findings WHERE project_id=? AND id=? AND confirmed_at IS NOT NULL", (pid, fid))
+
+
+def can_view_link(conn, user, f):
+    return bool(f and (not R.is_sub(user["role"]) or role_views.in_scope(conn, user, f["assignee_id"])))
+
+
+def item_view(conn, it: dict, viewer=None, today=None) -> dict:
+    """关联项是对原单的跟踪。保留历史手动完成记录，新跟踪项随原单闭环及重开。"""
+    today = today or date.today().isoformat()
     owner = one(conn, "SELECT name, role, company FROM users WHERE id=?", (it["owner_id"],)) if it["owner_id"] else None
-    f = one(conn, "SELECT * FROM findings WHERE id=?", (it["finding_id"],)) if it["finding_id"] else None
-    state = _state(it, today)
+    f = linked_finding(conn, it["project_id"], it["finding_id"])
+    tracking = bool(it["finding_id"] and it["status"] != "done" and f and f["status"] != "dismissed")
+    settled = tracking and f["status"] == "resolved"
+    state = "done" if settled else _state(it, today)
+    visible = viewer is None or can_view_link(conn, viewer, f)
     over = (date.fromisoformat(today) - date.fromisoformat(it["due_date"])).days if state == "overdue" else 0
     return {"id": it["id"], "meeting_id": it["meeting_id"], "text": it["text"], "owner_id": it["owner_id"],
             "owner": owner["name"] if owner else (it["owner_name"] or None), "owner_company": it["owner_company"] or None,
-            "due_date": it["due_date"], "status": state, "days_over": over, "done_at": it["done_at"],
-            "finding": {"id": f["id"], "title": f["title"], "status": f["status"], "status_name": find_svc.STATUS_NAME[f["status"]]} if f else None}
+            "due_date": it["due_date"], "status": state, "days_over": over, "done_at": f["resolved_at"] if settled else it["done_at"],
+            "tracking": tracking, "needs_check": bool(it["finding_id"] and not tracking and state != "done"),
+            "finding": {"id": f["id"], "title": f["title"], "status": f["status"], "status_name": find_svc.STATUS_NAME[f["status"]]} if f and visible else None}
 
 
 def meeting_list(conn, project_id: int, limit: int = 12) -> list[dict]:
@@ -746,13 +802,18 @@ def mark_done(conn, user: dict, item_id: int, done: bool = True) -> dict:
     commander = is_commander(user)
     if not (commander or (done and it["owner_id"] == user["id"])):
         raise PermissionError("只有责任人或管理岗可以标记完成")
+    current = item_view(conn, it, user)
+    if current["tracking"]:
+        raise ValueError("该行动项随原整改单同步，请在原单办理或复核")
+    if current["needs_check"] and not commander:
+        raise PermissionError("原整改单已忽略或不可用，请由会议管理岗核实")
     if done and it["status"] != "done":
         conn.execute("UPDATE meeting_items SET status='done', done_at=?, done_by=? WHERE id=?", (now_iso(), user["id"], item_id))
         audit(conn, user["id"], "meeting.done", f"meeting_item:{item_id}", it["text"][:60])
     elif not done and it["status"] == "done":
         conn.execute("UPDATE meeting_items SET status='open', done_at=NULL, done_by=NULL WHERE id=?", (item_id,))
         audit(conn, user["id"], "meeting.reopen", f"meeting_item:{item_id}", it["text"][:60])
-    return item_view(conn, one(conn, "SELECT * FROM meeting_items WHERE id=?", (item_id,)))
+    return item_view(conn, one(conn, "SELECT * FROM meeting_items WHERE id=?", (item_id,)), user)
 
 
 def my_items(conn, user: dict) -> list[dict]:
@@ -760,4 +821,4 @@ def my_items(conn, user: dict) -> list[dict]:
     if user["role"] == "admin":
         raise PermissionError("系统管理员不参与业务")
     rows = all_(conn, "SELECT * FROM meeting_items WHERE project_id=? AND owner_id=? ORDER BY status DESC, due_date IS NULL, due_date, id", (user["project_id"], user["id"]))
-    return [item_view(conn, r) for r in rows]
+    return [item_view(conn, r, user) for r in rows]

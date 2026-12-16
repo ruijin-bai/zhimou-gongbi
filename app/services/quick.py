@@ -671,8 +671,8 @@ body{margin:0;background:#eef3fa;color:#13254d;font:16px/1.5 -apple-system,"Ping
 .add svg{width:40px;height:40px;stroke:#2f6fe0}.add b{font-size:17px}.add span{font-size:13px;color:#64789b}
 .th{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.th:empty{display:none}
 .th div{position:relative;aspect-ratio:4/3;border-radius:8px;overflow:hidden;background:#dfe7f3}.th img{width:100%;height:100%;object-fit:contain;display:block}
-.th b{position:absolute;right:0;top:0;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer}
-.th b::before{content:"×";width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;text-align:center;line-height:26px;font-size:16px}
+.th button{border:0;background:transparent;position:absolute;right:0;top:0;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.th button::before{content:"×";width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;text-align:center;line-height:26px;font-size:16px}
 .add.more{min-height:48px;flex-direction:row;gap:8px}.add.more svg{width:22px;height:22px}.add.more span{display:none}
 label.f{display:block;margin-top:12px;font-size:15px;font-weight:600;color:#13254d}label.f small{font-weight:400;color:#64789b}
 input,textarea{width:100%;border:1px solid #d3dbe5;border-radius:10px;padding:11px 12px;font-size:16px;font-family:inherit;color:#13254d;margin-top:6px;background:#fff}
@@ -719,7 +719,7 @@ def public_page(t: dict) -> str:
 <div class="row"><div><label class="f" for="name">姓名<small>（可选）</small></label><input id="name" maxlength="20" placeholder="姓名" autocomplete="off"></div>
 <div><label class="f" for="team">班组<small>（可选）</small></label><input id="team" maxlength="20" placeholder="班组" autocomplete="off"></div></div>
 <div class="tip"><i>!</i><div><b>先确保自身安全，再拍照上报。</b></div></div>
-<div class="err" id="err"></div>
+<div class="err" id="err" role="alert"></div>
 <button class="btn" id="go" type="button" disabled>提交上报</button>
 <div class="tiny">提交后由项目安全员核实处理；本页不显示项目内部信息。</div></div></div>
 <div id="done" class="card ok" hidden><i>✓</i><h1>已收到</h1><div class="sub">谢谢！安全员会核实处理。回执号</div><div class="rc" id="rc"></div>
@@ -728,8 +728,10 @@ def public_page(t: dict) -> str:
 (function(){
 var MAXN=4,files=[],busy=false,cid=gid(),$=function(i){return document.getElementById(i)};
 function gid(){var a=new Uint8Array(12);(window.crypto||window.msCrypto).getRandomValues(a);return Array.prototype.map.call(a,function(x){return('0'+x.toString(16)).slice(-2)}).join('')}
-function draw(){var th=$('th');th.innerHTML='';files.forEach(function(f,i){var d=document.createElement('div'),im=new Image(),b=document.createElement('b');
-im.src=f.url;b.textContent='×';b.onclick=function(){URL.revokeObjectURL(f.url);files.splice(i,1);draw()};d.appendChild(im);d.appendChild(b);th.appendChild(d)});
+function draw(){var th=$('th');th.innerHTML='';files.forEach(function(f,i){var d=document.createElement('div'),im=new Image(),b=document.createElement('button');
+im.src=f.url;im.alt='上报照片 '+(i+1);b.type='button';b.setAttribute('aria-label','移除照片 '+(i+1));b.disabled=busy;
+b.onclick=function(){if(busy)return;URL.revokeObjectURL(f.url);files.splice(i,1);draw()};d.appendChild(im);d.appendChild(b);th.appendChild(d)});
+$('add').disabled=busy;['team','name','note'].forEach(function(k){$(k).readOnly=busy});
 $('go').disabled=!files.length||busy;$('add').style.display=files.length>=MAXN?'none':'';$('add').className=files.length?'add more':'add'}
 function shrink(f){return new Promise(function(res){
 try{var im=new Image(),u=URL.createObjectURL(f);im.onload=function(){var k=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');
@@ -738,14 +740,16 @@ c.toBlob(function(b){res(b&&b.size<f.size?b:f)},'image/jpeg',.82)};im.onerror=fu
 $('add').onclick=function(){$('file').click()};
 $('note').oninput=function(){$('nc').textContent=this.value.length};
 $('file').onchange=function(){var l=[].slice.call(this.files);this.value='';$('err').textContent='';
+if(busy)return;
+if(l.length>MAXN-files.length)$('err').textContent='每次最多上报 4 张，超出的照片未添加。可提交后再报一处。';
 l.slice(0,MAXN-files.length).forEach(function(f){files.push({blob:f,url:URL.createObjectURL(f)})});draw()};
-$('go').onclick=function(){if(busy||!files.length)return;busy=true;$('go').disabled=true;$('go').textContent='提交中…';$('err').textContent='';
+$('go').onclick=function(){if(busy||!files.length)return;busy=true;draw();$('go').textContent='提交中…';$('err').textContent='';
 Promise.all(files.map(function(f){return shrink(f.blob)})).then(function(bl){var fd=new FormData();
 bl.forEach(function(b,i){fd.append('files',b,'p'+(i+1)+'.jpg')});
 fd.append('note',$('note').value);fd.append('team',$('team').value);fd.append('name',$('name').value);fd.append('cid',cid);
 return fetch(location.pathname.replace(/\\/$/,'')+'/submit',{method:'POST',body:fd,headers:{'x-zb':'1'}})})
 .then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok)throw new Error(j.detail||'提交失败（'+r.status+'）');return j})})
-.then(function(j){$('form').hidden=true;$('done').hidden=false;$('rc').textContent=j.receipt||''})
+.then(function(j){$('form').hidden=true;$('done').hidden=false;$('rc').textContent=j.receipt||'';$('again').focus()})
 .catch(function(e){$('err').textContent=(e&&e.message&&e.message!=='Failed to fetch'?e.message:'网络不好，请稍后再点一次提交（照片不会重复）')})
 .then(function(){busy=false;$('go').textContent='提交上报';draw()})};
 $('again').onclick=function(){files.forEach(function(f){URL.revokeObjectURL(f.url)});files=[];cid=gid();$('note').value='';$('nc').textContent='0';$('done').hidden=true;$('form').hidden=false;draw()};

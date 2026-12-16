@@ -35,6 +35,7 @@ class DocIn(BaseModel):
 
 
 class DocEdit(BaseModel):
+    expected_revision: str | None = Field(None, max_length=64)
     narrative: dict = Field(default_factory=dict)
     confirm: bool = False
     verified: list[dict] = Field(default_factory=list)   # 确认时逐条核实过的核对项 [{field, number, issue}]
@@ -51,7 +52,7 @@ class NoticeIn(BaseModel):
 
 class ReplyIn(BaseModel):
     text: str = Field(..., max_length=600)
-    finish_date: str
+    finish_date: str = ""
 
 
 class ReviewIn(BaseModel):
@@ -93,6 +94,8 @@ def register(app) -> None:
             raise HTTPException(403, str(e)) from None
         except LookupError as e:
             raise HTTPException(404, str(e)) from None
+        except svc.DraftChanged as e:
+            raise HTTPException(409, str(e)) from None
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
 
@@ -115,7 +118,7 @@ def register(app) -> None:
 
     @app.put("/api/gongbi/docs/{did}")
     def gongbi_edit(did: int, body: DocEdit, user=Depends(reader), conn=Depends(M.db)):
-        return wrap(svc.edit, conn, user, did, body.narrative, body.confirm, body.verified)
+        return wrap(svc.edit, conn, user, did, body.narrative, body.confirm, body.verified, body.expected_revision)
 
     @app.get("/api/gongbi/docs/{did}/docx")
     def gongbi_docx(did: int, user=Depends(reader), conn=Depends(M.db)):

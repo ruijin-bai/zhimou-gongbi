@@ -165,7 +165,8 @@ def run(apply=False, weekly=False, confirm_daily=False):
         touched.add((owner["id"],logs.week_of(original["date"])[0]))
         (directory / "result.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     if apply and weekly:
-        if settings.ai_provider != "jiaorong":
+        from app.ai.pool import current_provider
+        if current_provider() not in ("jiaorong", "deepseek"):
             raise RuntimeError("拒绝用mock确认真实周记录")
         for uid,week in sorted(touched):
             owner = one(c,"SELECT * FROM users WHERE id=?",(uid,))
@@ -190,7 +191,7 @@ def run(apply=False, weekly=False, confirm_daily=False):
                     user=text,prompt_version="lot1-real-source-week-v1",mock=lambda: (_ for _ in ()).throw(RuntimeError("真实接入禁止mock")),
                     validate=lambda v:log_agent.normalize(v,refs),project_id=pid,user_id=actor["id"],max_tokens=1500,
                     input_meta={"log_id":lg["id"],"period":[week,lg["period_end"]],"source":"real_xlsx","days":len(facts)})
-                if result.provider != "jiaorong":
+                if result.provider not in ("jiaorong", "deepseek"):
                     raise RuntimeError("真实日报周确认拒绝模拟模型结果")
                 content = result.data
                 nums = lambda s: {float(v) for v in re.findall(r"(?<![A-Za-z])\d+(?:\.\d+)?",s.replace(",", ""))}

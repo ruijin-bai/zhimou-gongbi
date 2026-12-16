@@ -7,14 +7,14 @@
   ② 材料复试：作业所属工序用到的材料类别（混凝土类 → 水泥、砂、石子、外加剂；钢筋/模板、桩基、混凝土 → 钢筋）
      在作业完工前到场、复试仍是待取样 / 已送检 / 不合格的批次，列为“已用未复试请核对”；
 - “疑似”口径与资料Agent 一致：是否确需验收、复试，以设计、规范和监理要求为准；
-- 可一键起草“资料补齐通知”（致分包文书的一种），工程主管确认后才下发到负责该作业的分包技术员，签收即销项；资料补齐后欠账自动消失。
+- 可一键起草“资料补齐通知”（致分包文书的一种），工程主管确认后才下发到负责该作业的分包技术员，签收后跟踪原验收和复试资料，补齐后自动解除，特殊情况书面说明。
 """
 from __future__ import annotations
 
 from datetime import date, timedelta
 
-from ..db import all_, one
-from . import conceal, p6
+from ..db import all_, loads, one
+from . import conceal, gate, p6
 from .logs import progress_state
 from .parts import activity_part
 from . import act_names as _an
@@ -66,26 +66,32 @@ def build(conn, user: dict) -> dict:
             debts.setdefault(g["activity_code"], []).append({"type": "conceal", "text": f"{g['template_name']}：{g['state_name']}",
                                                              "record_ids": g["record_ids"], "template_key": g["template_key"]})
     # ② 材料复试
-    try:
-        from . import gate
-        cats = gate.classify_all(conn, pid, acts, allow_ai=False)
-    except Exception:  # noqa: BLE001  放行归类不可用时只是少一类核对
-        cats = {}
+    cats = gate.classify_all(conn, pid, acts, allow_ai=False)
+    batch_units = gate.batch_companies(conn, pid)
     batches = all_(conn, "SELECT * FROM material_batches WHERE project_id=? AND retest_status IN ('pending','sampled','fail') AND arrived_at IS NOT NULL", (pid,)) \
         if one(conn, "SELECT name FROM sqlite_master WHERE type='table' AND name='material_batches'") else []
     from ..ai.ticket_agent import CATEGORIES
     for a in acts:
         need = MAT_BY_CAT.get((cats.get(a["code"]) or {}).get("category"), ())
         fin = a["_finish"] or date.today().isoformat()
+        units = set(_units(conn, pid, a)) if batches and need else set()
         for b in batches:
+            owners = batch_units.get(b["id"])
+            if units and owners and not units.intersection(owners):
+                continue
             if b["category"] in need and b["arrived_at"][:10] <= fin:
                 debts.setdefault(a["code"], []).append({"type": "material", "batch_id": b["id"],
                                                         "text": f"{CATEGORIES.get(b['category'], b['category'])} {b['name'] or ''} 批号{b['batch_no'] or '未记录'}（{b['arrived_at'][:10]} 到场）：{RETEST_NAME[b['retest_status']]}，请核对是否已用于本作业"})
     items = []
     for code, ds in debts.items():
         a = done[code]
-        items.append({"code": code, "name": a["name"], "part": activity_part(a) or "未归部位", "basis": a["_basis"], "finish": a["_finish"], "units": _units(conn, pid, a),
-                      "debts": ds, "notice": _notice(conn, pid, code)})
+        # 单位归属明确的复试批次只列给该单位，项目部保留核对全表。
+        for x in ds:
+            x["units"] = sorted(batch_units.get(x.get("batch_id")) or [])
+        units = [u for u in _units(conn, pid, a) if any(not x["units"] or u in x["units"] for x in ds)]
+        notices = {u: _notice(conn, pid, code, u) for u in units}
+        items.append({"code": code, "name": a["name"], "part": activity_part(a) or "未归部位", "basis": a["_basis"], "finish": a["_finish"], "units": units,
+                      "debts": ds, "notices": notices, "notice": notices[units[0]] if len(units) == 1 else None})
     items.sort(key=lambda x: (x["finish"] or "9999", x["code"]))
     return {"items": items, "summary": {"acts": len(items), "conceal": sum(1 for i in items for d in i["debts"] if d["type"] == "conceal"),
                                         "material": sum(1 for i in items for d in i["debts"] if d["type"] == "material")},
@@ -96,10 +102,10 @@ def conceal_note() -> str:
     return "“疑似”：依据 = 作业已完工 + 系统内没找到对应的已齐/已报验/已通过验收记录或复试结果；是否确需验收、复试，以设计、规范和监理要求为准。"
 
 
-def _notice(conn, pid: int, code: str) -> dict | None:
+def _notice(conn, pid: int, code: str, unit: str) -> dict | None:
     if not one(conn, "SELECT name FROM sqlite_master WHERE type='table' AND name='gongbi_docs'"):
         return None
-    d = one(conn, "SELECT id, status, ref FROM gongbi_docs WHERE project_id=? AND kind='docdebt_notice' AND ref LIKE ? ORDER BY id DESC LIMIT 1", (pid, code + "|%"))
+    d = one(conn, "SELECT id, status, ref FROM gongbi_docs WHERE project_id=? AND kind='docdebt_notice' AND ref=? ORDER BY id DESC LIMIT 1", (pid, code + "|" + unit))
     if not d:
         return None
     out = {"doc_id": d["id"], "status": d["status"]}
@@ -124,10 +130,56 @@ def notice_facts(conn, user: dict, kind: str, ref: str | None) -> dict:
     project = one(conn, "SELECT name FROM projects WHERE id=?", (user["project_id"],))["name"]
     due = (date.today() + timedelta(days=3)).isoformat()
     from . import sub_letters
-    return {"project": project, "ref": f"{code}|{company}", "key": f"{code}|{company}", "src_type": "docdebt", "src_id": None, "area": "quality", "area_name": "质量",
+    own = [d for d in hit["debts"] if not d["units"] or company in d["units"]]
+    return {"p6_import_id": p6.current_import(conn, user["project_id"])["id"],
+            "evidence": [{"type": d["type"], "key": d.get("batch_id") or d.get("template_key")} for d in own],
+            "project": project, "ref": f"{code}|{company}", "key": f"{code}|{company}", "src_type": "docdebt", "src_id": None, "area": "quality", "area_name": "质量",
             "company": company, "title": f"{code} {hit['name']}", "activity_code": code, "activity_name": hit["name"], "part": hit["part"], "basis_done": hit["basis"],
-            "debts": [d["text"] for d in hit["debts"]], "date": date.today().isoformat(), "due_date": due,
+            "debts": [d["text"] for d in own], "date": date.today().isoformat(), "due_date": due,
             "requirement": "请补齐下列验收资料或复试报告，在系统中完成验收记录或录入复试结果；确无需验收或复试的请书面说明", "basis": sub_letters.basis(conn, user["project_id"], "quality")}
+
+
+def outstanding(conn, row, user=None):
+    """跟踪发函时列明的原件。换计划或原件失效时留给工程主管核对，不能因查不到就认定已补齐。"""
+    from . import tickets
+    from .role_views import in_scope
+    pid = row["project_id"]
+    d = one(conn, "SELECT facts_json FROM gongbi_docs WHERE project_id=? AND id=?", (pid, row["doc_id"]))
+    facts = loads(d["facts_json"], {}) if d else {}
+    imp = p6.current_import(conn, pid)
+    if not imp or imp["id"] != facts.get("p6_import_id") or not facts.get("evidence"):
+        return [{"label": "计划或资料依据已变化，请联系工程主管重新核对"}]
+    code, pending = facts["activity_code"], []
+    visible = None
+    for part in facts["evidence"]:
+        key = part["key"]
+        if part["type"] == "material":
+            b = one(conn, "SELECT retest_status FROM material_batches WHERE project_id=? AND id=?", (pid, key))
+            if b and b["retest_status"] in ("pass","not_required"):
+                continue
+            item = {"label": "复试资料待工程主管核实"}
+            if user and user["role"] in ("eng_sup","tech"):
+                if visible is None:
+                    visible = {x["id"] for x in tickets.batch_rows(conn, user)}
+                if key in visible:
+                    item.update(route="tickets", params={"tab": "batches", "ids": str(key)}, label=f"核对材料批次 #{key}")
+            pending.append(item)
+        else:
+            act = one(conn, "SELECT * FROM activities WHERE import_id=? AND code=?", (imp["id"], code))
+            rows = [r for r in all_(conn, """SELECT id,status,part,created_by FROM conceal_records
+                    WHERE project_id=? AND activity_code=? AND template_key=? ORDER BY id DESC""", (pid,code,key))
+                    if act and conceal.part_matches(act, r)]
+            if rows and all(r["status"] in conceal.OK_STATUS for r in rows):
+                continue
+            item = {"label": "验收资料待原填报人补正"}
+            if user and user["role"] in ("eng_sup","tech"):
+                rec = next((r for r in rows if r["status"] not in conceal.OK_STATUS and in_scope(conn,user,r["created_by"])), None)
+                if rec:
+                    item.update(route="conceal", params={"id":rec["id"]}, label=f"继续验收 #{rec['id']}")
+                elif not rows and act and (user["role"] == "eng_sup" or p6.in_scope(act, user.get("wbs_scope") or "")):
+                    item.update(route="conceal", params={"new":1, "code":code, "tpl":key, "gateBatch":imp["id"]}, label=f"补验收 · {code}")
+            pending.append(item)
+    return pending
 
 
 def notice_text(f: dict) -> str:
@@ -139,7 +191,7 @@ def notice_text(f: dict) -> str:
 def notice_rule(kind: str, f: dict) -> dict:
     return {"subject": f"关于{f['activity_code']} {f['activity_name']}完工资料补齐",
             "fact": f"{f['activity_code']} {f['activity_name']}（{f['part']}）已完工（{f['basis_done']}），系统核对发现以下资料尚未齐全：" + "；".join(f["debts"]) + "。",
-            "requirement": f["requirement"] + "。", "deadline": f"请于 {f['due_date']} 前补齐并签收回复。", "basis": f["basis"] + "。"}
+            "requirement": f["requirement"] + "。", "deadline": f"请于 {f['due_date']} 前补齐，确无需办理时请书面说明。", "basis": f["basis"] + "。"}
 
 
 def notice_refs(conn, user: dict) -> list[dict]:
@@ -154,7 +206,7 @@ def register_type() -> None:
     _s = reg._sec
     reg.TYPES["docdebt_notice"] = {
         "name": "资料补齐通知（致分包）", "zh": "资料补齐通知", "lang": "zh", "ref": "docdebt", "group": "函件", "outward": True,
-        "roles": ROLES, "confirm": ROLES, "intro": "完工作业缺隐蔽验收记录或材料复试结果时，通知负责单位补齐。工程主管确认后下发到该单位技术员，签收即销项；资料补齐后欠账自动消失。不写罚款。",
+        "roles": ROLES, "confirm": ROLES, "intro": "完工作业缺隐蔽验收记录或材料复试结果时，通知负责单位补齐。工程主管确认后下发到该单位技术员，签收后跟踪原验收和复试资料，补齐后自动解除，特殊情况书面说明。不写罚款。",
         "title": "{company} 资料补齐通知 — {title}",
         "sections": [
             _s("subject", "事由", "一句话写明作业与资料补齐。", max_chars=60),

@@ -64,6 +64,11 @@ CREATE TABLE IF NOT EXISTS ask_pins (
     last_error_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_ask_pins_user ON ask_pins(project_id, user_id);
+CREATE TABLE IF NOT EXISTS ask_pin_route (
+    pin_id INTEGER PRIMARY KEY REFERENCES ask_pins(id) ON DELETE CASCADE,
+    agent TEXT NOT NULL DEFAULT '',
+    custom INTEGER
+);
 """
 
 STAGE_NAME = {1: "提醒本人", 2: "提醒单位安全员", 3: "升级到主管", 4: "升级到项目经理"}
@@ -770,10 +775,14 @@ def today_summary(conn, project_id: int, now: datetime | None = None, role: str 
 
 # ----------------------------------------------------------------------------- 固定与订阅式提问
 
-def _pin_view(p: dict) -> dict:
+def _pin_view(conn, user: dict, p: dict) -> dict:
+    from .contract_kb import check_saved_answers
+    answer = loads(p["last_answer_json"], None)
+    if answer:
+        check_saved_answers(conn, user, [answer])
     return {"id": p["id"], "question": p["question"], "schedule": p["schedule"], "schedule_name": SCHEDULES.get(p["schedule"], ""),
             "created_at": p["created_at"], "last_run_at": p["last_run_at"], "last_error": p["last_error"], "last_error_at": p["last_error_at"],
-            "answer": loads(p["last_answer_json"], None)}
+            "answer": answer}
 
 
 def _clean_answer(a: dict | None) -> dict | None:
@@ -794,34 +803,39 @@ def _pin_user_ok(user: dict) -> None:
 
 def list_pins(conn, user: dict) -> list[dict]:
     _pin_user_ok(user)
-    return [_pin_view(p) for p in all_(conn, "SELECT * FROM ask_pins WHERE project_id=? AND user_id=? ORDER BY id DESC", (user["project_id"], user["id"]))]
+    return [_pin_view(conn, user, p) for p in all_(conn, "SELECT * FROM ask_pins WHERE project_id=? AND user_id=? ORDER BY id DESC", (user["project_id"], user["id"]))]
 
 
-def create_pin(conn, user: dict, question: str, schedule: str = "", answer: dict | None = None) -> dict:
+def create_pin(conn, user: dict, question: str, schedule: str = "", answer: dict | None = None, agent=None, custom=None) -> dict:
     _pin_user_ok(user)
     question = (question or "").strip()
     if not question or len(question) > 300:
         raise ValueError("问题不能为空且不超过300字")
     if schedule not in ("", *SCHEDULES):
         raise ValueError("订阅周期只能是每天/每周一/每周五")
-    ex = one(conn, "SELECT * FROM ask_pins WHERE project_id=? AND user_id=? AND question=?", (user["project_id"], user["id"], question))
-    ans = None  # 前端回传的答案不可信，一律由服务端按本人权限重问（见下方 run_pin）
-    if ex:  # 同一问题只保留一条：更新订阅周期与答案
-        conn.execute("UPDATE ask_pins SET schedule=?, last_answer_json=COALESCE(?, last_answer_json), last_run_at=CASE WHEN ? IS NULL THEN last_run_at ELSE ? END WHERE id=?",
-                     (schedule, dumps(ans) if ans else None, ans and 1, now_iso(), ex["id"]))
-        pid = ex["id"]
-    else:
-        if one(conn, "SELECT COUNT(*) n FROM ask_pins WHERE project_id=? AND user_id=?", (user["project_id"], user["id"]))["n"] >= MAX_PINS_PER_USER:
-            raise ValueError(f"最多固定 {MAX_PINS_PER_USER} 个问题，请先取消不用的")
-        pid = insert(conn, "ask_pins", {"project_id": user["project_id"], "user_id": user["id"], "question": question, "schedule": schedule,
-                                        "created_at": now_iso(), "last_run_at": now_iso() if ans else None,
-                                        "last_answer_json": dumps(ans) if ans else None})
+    from .agent_session import resolve
+    with tx(conn):
+        resolve(conn, user, agent, custom)
+        # 自定义智能体按本人卡片 ID 绑定，改名、换专业后刷新按新设置重查。
+        key = "" if custom is not None else (agent or "")
+        ex = one(conn, """SELECT p.id FROM ask_pins p LEFT JOIN ask_pin_route r ON r.pin_id=p.id
+                          WHERE p.project_id=? AND p.user_id=? AND p.question=? AND COALESCE(r.agent,'')=? AND r.custom IS ?""",
+                 (user["project_id"], user["id"], question, key, custom))
+        if ex:
+            pid = ex["id"]
+            conn.execute("UPDATE ask_pins SET schedule=? WHERE id=?", (schedule, pid))
+        else:
+            if one(conn, "SELECT COUNT(*) n FROM ask_pins WHERE project_id=? AND user_id=?", (user["project_id"], user["id"]))["n"] >= MAX_PINS_PER_USER:
+                raise ValueError(f"最多固定 {MAX_PINS_PER_USER} 个问题，请先取消不用的")
+            pid = insert(conn, "ask_pins", {"project_id": user["project_id"], "user_id": user["id"], "question": question,
+                                          "schedule": schedule, "created_at": now_iso()})
+            conn.execute("INSERT INTO ask_pin_route(pin_id,agent,custom) VALUES(?,?,?)", (pid, key, custom))
     audit(conn, user["id"], "ask.pin", f"pin:{pid}", f"{schedule or '仅固定'} {question[:60]}")
     pin = one(conn, "SELECT * FROM ask_pins WHERE id=?", (pid,))
-    if not pin["last_answer_json"]:  # 没带回答（接口直调）就现问一次，保证看板上有内容
-        run_pin(conn, pin, user)
-        pin = one(conn, "SELECT * FROM ask_pins WHERE id=?", (pid,))
-    return _pin_view(pin)
+    # 不信任页面回传的答案，按当前配置与权限重新取数。
+    run_pin(conn, pin, user)
+    pin = one(conn, "SELECT * FROM ask_pins WHERE id=?", (pid,))
+    return _pin_view(conn, user, pin)
 
 
 def _own_pin(conn, user: dict, pin_id: int) -> dict:
@@ -837,7 +851,7 @@ def set_pin_schedule(conn, user: dict, pin_id: int, schedule: str) -> dict:
     if schedule not in ("", *SCHEDULES):
         raise ValueError("订阅周期只能是每天/每周一/每周五")
     conn.execute("UPDATE ask_pins SET schedule=? WHERE id=?", (schedule, p["id"]))
-    return _pin_view(one(conn, "SELECT * FROM ask_pins WHERE id=?", (p["id"],)))
+    return _pin_view(conn, user, one(conn, "SELECT * FROM ask_pins WHERE id=?", (p["id"],)))
 
 
 def delete_pin(conn, user: dict, pin_id: int) -> None:
@@ -849,12 +863,15 @@ def delete_pin(conn, user: dict, pin_id: int) -> None:
 def run_pin(conn, pin: dict, user: dict, *, notify: bool = False) -> dict:
     """重跑一次问答。失败只记录错误，不覆盖上次成功的答案。"""
     try:
-        res = qa_svc.ask(conn, user, pin["question"])
+        from .agent_session import resolve
+        route = one(conn, "SELECT * FROM ask_pin_route WHERE pin_id=?", (pin["id"],)) or {}
+        agent, style, name = resolve(conn, user, route.get("agent") or None, route.get("custom"))
+        res = qa_svc.ask(conn, user, pin["question"], agent, style) if route else qa_svc.ask(conn, user, pin["question"])
     except Exception as exc:  # noqa: BLE001  AI 失败、权限、问题非法都按“失败不覆盖”处理
         msg = str(exc)[:200] or exc.__class__.__name__
         conn.execute("UPDATE ask_pins SET last_error=?, last_error_at=? WHERE id=?", (msg, now_iso(), pin["id"]))
         return {"ok": False, "error": msg}
-    ans = {"answer": res["answer"], "refs": res["refs"], "facts_count": res["facts_count"],
+    ans = {"agent_name": name, "agent": agent, "custom": route.get("custom"), "answer": res["answer"], "refs": res["refs"], "facts_count": res["facts_count"],
            "plan": {"date_from": res["plan"].get("date_from"), "date_to": res["plan"].get("date_to"), "keywords": res["plan"].get("keywords", [])},
            "at": now_iso()}
     conn.execute("UPDATE ask_pins SET last_answer_json=?, last_run_at=?, last_error=NULL, last_error_at=NULL WHERE id=?", (dumps(ans), now_iso(), pin["id"]))
@@ -868,7 +885,7 @@ def run_pin(conn, pin: dict, user: dict, *, notify: bool = False) -> dict:
 def refresh_pin(conn, user: dict, pin_id: int) -> dict:
     p = _own_pin(conn, user, pin_id)
     r = run_pin(conn, p, user)
-    return {**_pin_view(one(conn, "SELECT * FROM ask_pins WHERE id=?", (p["id"],))), "ok": r["ok"], "error": r.get("error")}
+    return {**_pin_view(conn, user, one(conn, "SELECT * FROM ask_pins WHERE id=?", (p["id"],))), "ok": r["ok"], "error": r.get("error")}
 
 
 def pin_due(pin: dict, now: datetime) -> bool:

@@ -126,6 +126,36 @@ def test_candidates_are_suggestions_by_chainage_and_keywords():
 
 # ============================================================================ 接口：预览、确认生成草稿
 
+def test_no_bulk_pick_for_tied_or_partial_chainage():
+    acts = [{"code": "C1", "name": "Subgrade Fill CH1+000-CH1+250"},
+            {"code": "C2", "name": "Subgrade Fill CH3+000-CH4+000"}]
+    parsed = {"warnings": [], "rows": [
+        {"excel_row": i, "area": "", "content": "路基填砂", "location": loc, "daily": 10}
+        for i, loc in enumerate(["CH1+020-CH1+240", "", "CH1+200-CH1+500",
+                                 "CH1+100-CH1+150、CH3+200-CH3+300"], 10)]}
+    x._match_rows(parsed, acts)
+    assert parsed["rows"][0]["candidates"][0]["code"] == "C1"
+    assert all(not r["candidates"] and r["review_reason"] for r in parsed["rows"][1:])
+    assert len(parsed["warnings"]) == 3
+
+
+def test_scope_and_changed_schedule_require_recheck(env):
+    _p6()
+    tech = login("tech1")
+    item = _upload(tech).json()
+    url = f"/api/logs/xlsx/{item['import_id']}"
+    decisions = [{"i": 0, "action": "p6", "activity_code": "A3010"}] + [{"i": i, "action": "skip"} for i in range(1, 4)]
+    body = {"log_date": DAY, "decisions": decisions}
+    assert tech.post(url + "/confirm", json=body).status_code == 400
+    _q("UPDATE p6_imports SET is_current=0")
+    decisions[0]["activity_code"] = "A1010"
+    assert tech.post(url + "/confirm", json=body).status_code == 409
+    assert not any(row["candidates"] for row in tech.get(url).json()["parsed"]["rows"])
+    assert _q("SELECT COUNT(*) n FROM logs")[0]["n"] == 0
+    decisions[0]["action"] = "text"
+    assert tech.post(url + "/confirm", json=body).json()["progress"] == 0
+
+
 def test_only_tech_can_import(env):
     assert _upload(login("pm")).status_code == 403
     r = _upload(login("tech1"), b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 64, "old.xls")

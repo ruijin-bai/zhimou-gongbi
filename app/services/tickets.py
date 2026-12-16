@@ -299,12 +299,14 @@ def ticket_view(conn, t: dict, user: dict, scope: list[int] | None = None, names
     }
 
 
-def list_tickets(conn, user: dict, kind: str = "", status: str = "", pour_id: int | None = None, limit: int = 100) -> dict:
+def list_tickets(conn, user: dict, kind: str = "", status: str = "", pour_id: int | None = None, limit: int = 100, *, unassigned: bool = False) -> dict:
     sc = scope_of(conn, user)
     sql, args = "SELECT * FROM tickets WHERE project_id=?", [user["project_id"]]
     if sc is not None:
         sql += f" AND uploaded_by IN ({_in(sc)})"
         args += sc
+    if unassigned:
+        sql += " AND doc_kind='concrete_ticket' AND status='confirmed' AND pour_id IS NULL"
     if kind in DOC_KINDS:
         sql += " AND doc_kind=?"
         args.append(kind)
@@ -939,7 +941,7 @@ def batch_view(conn, b: dict, mat_rules: dict, with_tickets: bool = True) -> dic
     return out
 
 
-def list_batches(conn, user: dict, category: str = "", retest: str = "") -> dict:
+def batch_rows(conn, user: dict, category: str = "", retest: str = "") -> list[dict]:
     sc = scope_of(conn, user)
     sql, args = "SELECT * FROM material_batches WHERE project_id=?", [user["project_id"]]
     if category in CATEGORIES:
@@ -951,7 +953,11 @@ def list_batches(conn, user: dict, category: str = "", retest: str = "") -> dict
     if sc is not None:
         sql += f" AND id IN (SELECT batch_id FROM tickets WHERE batch_id IS NOT NULL AND uploaded_by IN ({_in(sc)}))"
         args += sc
-    rows = all_(conn, sql + " ORDER BY arrived_at DESC, id DESC LIMIT 300", args)
+    return all_(conn, sql + " ORDER BY arrived_at DESC, id DESC LIMIT 300", args)
+
+
+def list_batches(conn, user: dict, category: str = "", retest: str = "") -> dict:
+    rows = batch_rows(conn, user, category, retest)
     mr = rules(conn, user["project_id"])["material_rules"]
     return {"items": [batch_view(conn, b, mr) for b in rows], "note": NOTE_MATERIAL, "categories": CATEGORIES, "retests": RETEST,
             "can_write": user["role"] in WRITE_ROLES, "can_quality": is_quality(user)}

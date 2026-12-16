@@ -42,7 +42,15 @@ function apiTimeout(body) {
 function errInfo(data, status) {
   const d = data && data.detail, obj = d && typeof d === "object" && !Array.isArray(d);
   let msg = obj ? d.msg || d.message || "" : d;
-  if (Array.isArray(msg)) msg = msg.map((m) => m.msg).join("；");
+  if (Array.isArray(msg)) {
+    const names={username:"账号",name:"名称",title:"标题",content:"内容",email:"邮箱",password:"密码",role:"角色",qty:"数量",amount:"金额",unit:"单位",due_date:"截止日期",inspection_date:"验收日期",log_date:"日志日期",date:"日期",reason:"原因",part:"部位",note:"说明",assignee_id:"责任人",activity_code:"作业编码",text:"正文",year_plan:"年度计划产值",contract_amount:"合同额",boq_total:"清单总产值"};
+    msg=[...new Set(msg.map(m=>{
+      if(typeof m==="string")return m;
+      const key=(m?.loc||[]).slice(-1)[0],name=names[key]||"此项",c=m?.ctx||{};
+      const phr={missing:"请填写"+name,string_too_short:name+"至少需要 "+c.min_length+" 个字符",string_too_long:name+"最多填写 "+c.max_length+" 个字符",greater_than:name+"应大于 "+c.gt,greater_than_equal:name+"不能小于 "+c.ge,less_than:name+"应小于 "+c.lt,less_than_equal:name+"不能超过 "+c.le,float_parsing:name+"应填写数字",int_parsing:name+"应填写整数",int_type:name+"应填写整数",date_from_datetime_parsing:name+"的日期格式不正确"};
+      return phr[m?.type] || (/Field required/i.test(m?.msg||"")?"请填写"+name:m?.msg || "请核对输入内容");
+    }))].join("；");
+  }
   return { msg: msg || `请求失败（${status}）`, code: (data && data.code) || (obj && d.code) || "" };
 }
 function netError(method, timeout) {
@@ -150,12 +158,17 @@ const ExtSlot = {
   computed: { list() { return EXT.slotList(this.name); } },
 };
 
-function go(name, params = {}) {
+function go(name, params = {}, primary = false) {
   const q = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
-  location.hash = `#/${name}${q ? "?" + q : ""}`;
+  const target = `#/${name}${q ? "?" + q : ""}`;
+  if (location.hash !== target) {
+    if (window.zbFlow) window.zbFlow.drill = !primary;
+    location.hash = target;
+  }
 }
 // 详情页“← 返回”（验收 D1）：从对应列表进来的就退回列表（保留筛选）；从首页、消息等别处进来的，回到该事项所在的列表
 function backOr(names, name, params = {}) {
+  if (window.zbFlow) return store.fromPage ? history.back() : go(name, params);
   const prev = store.prevRoute;
   if (prev && [].concat(names).includes(prev.name)) history.back(); else go(name, params);
 }
@@ -165,6 +178,7 @@ function parseRoute() {
   const [name, qs] = h.split("?");
   const params = {};
   (qs || "").split("&").filter(Boolean).forEach((p) => { const [k, v] = p.split("="); params[k] = decodeURIComponent(v || ""); });
+  if (window.zbFlow) window.zbFlow.visit(name, params);
   store.route = { name: name || "", params };
 }
 window.addEventListener("hashchange", parseRoute);
@@ -182,6 +196,14 @@ const STATUS_CHIP = { draft: "", submitted: "blue", approved: "green", returned:
 const ALERT_STATUS = { open: "待处理", confirmed: "已确认", false_alarm: "误报", closed: "已关闭" };
 const ISSUE_TYPES = ["安全", "质量", "材料", "设备", "人员", "天气", "图纸", "外部", "其他"];
 const SRC_NAME = { V: "口述", PLAN: "P6计划", Y: "昨日日志", X: "Excel 日报" };
+// 历史资料的来源前缀仅存于原文，编辑往返保留原标识。
+const archivePrefix = "【资料代录】";
+function recordText(value) {
+  return typeof value === "string" && value.startsWith(archivePrefix) ? value.slice(archivePrefix.length) : value;
+}
+function preserveRecordPrefix(original, value) {
+  return original?.startsWith(archivePrefix) ? archivePrefix + recordText(value ?? "") : value;
+}
 const clone = (o) => JSON.parse(JSON.stringify(o));
 function lsGet(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } }
 function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* 隐私模式忽略 */ } }
@@ -203,6 +225,29 @@ const SECTIONS = [
     { k: "desc", label: "问题", grow: true }, { k: "measure", label: "措施", w: 160 }, { k: "activity_code", label: "影响作业", type: "act", w: 120 }] },
   { key: "tomorrow", title: "次日计划", cols: [{ k: "desc", label: "计划", grow: true }, { k: "activity_code", label: "P6作业", type: "act", w: 130 }] },
 ];
+// 编辑中保留输入原文（例如 0.、误贴单位），只在发送副本中转换数字。
+function logNumberBad(v){
+  if(v==null||String(v).trim()==="")return false;
+  return !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(String(v).trim())||!Number.isFinite(Number(v));
+}
+function logPayload(raw,root,locate=true){
+  const copy=clone(raw);
+  for(const sec of SECTIONS)for(const [i,row] of (copy[sec.key]||[]).entries()){
+    for(const col of sec.cols){
+      if(col.type!=="num"||!(col.k in row))continue;
+      const v=row[col.k];
+      if(logNumberBad(v)){
+        if(locate){
+          const bad=root?.querySelector?.('.cell[aria-invalid="true"]');
+          bad?.focus({preventScroll:true});bad?.scrollIntoView({block:"center"});
+        }
+        throw new Error(`${sec.title}第 ${i+1} 行的“${col.label}”请填写数字，单位单独填写`);
+      }
+      row[col.k]=v==null||String(v).trim()===""?null:Number(v);
+    }
+  }
+  return copy;
+}
 function blankRow(sec) {
   const r = { sources: [] };
   sec.cols.forEach((c) => (r[c.k] = c.type === "num" ? null : c.type === "sel" ? c.opts[0] : ""));
@@ -229,21 +274,54 @@ const Login = {
   template: `<div class="login-wrap ra-login"><div class="ra-lg-brand" aria-hidden="true"><div class="ra-lg-mark"><img src="/static/brand/logo-eye.png" alt=""><div><b>智眸·工笔</b><small>施工现场 AI 助手</small></div></div>
       <div class="ra-lg-org">中国港湾 CHEC</div><div class="ra-lg-cul">包容 诚信 创新 奉献</div></div>
     <form class="login" @submit.prevent="submit">
-    <div class="ra-lg-h"><img class="ra-lg-logo" src="/static/brand/logo-eye.png" alt=""><div><h1>智眸·工笔</h1><div class="sub">分包现场记录 · 港湾协同管控</div></div></div>
-    <div v-show="!localQuick || passwordForm">
-      <div class="field"><label class="f">账号</label><input class="in" v-model.trim="u" autocomplete="username"></div>
-      <div class="field"><label class="f">密码</label><input class="in" type="password" v-model="p" autocomplete="current-password"></div>
+    <div class="ra-lg-h"><img class="ra-lg-logo" src="/static/brand/logo-eye.png" alt=""><div><h1><span class="lg-product">智眸·工笔</span><span class="lg-choice">{{ dev.length && !passwordForm?'选择工作账号':'账号登录' }}</span></h1><div class="sub">分包现场记录 · 港湾协同管控</div></div></div>
+    <div v-if="localQuick || chooseRole" class="account-mode">
+        <button type="button" :aria-pressed="!passwordForm" @click="passwordForm=false" :disabled="busy">选择账号</button>
+        <button type="button" :aria-pressed="passwordForm" @click="passwordForm=true" :disabled="busy">使用密码登录</button>
+    </div>
+    <div v-show="!(localQuick || chooseRole) || passwordForm">
+      <div class="field"><label class="f" for="lg-user">账号</label><input id="lg-user" class="in" v-model.trim="u" autocomplete="username"></div>
+      <div class="field"><label class="f" for="lg-pw">密码</label><input id="lg-pw" class="in" type="password" v-model="p" autocomplete="current-password"></div>
       <button class="btn primary big block mt2" :disabled="busy">{{ busy ? '登录中' : '登录' }}</button>
     </div>
-    <div v-if="dev.length" class="mt2 devbox">
-      <div class="tiny muted" style="margin-bottom:8px">{{ localQuick ? '选择账号登录' : '开发态快捷登录' }}</div>
-      <div v-for="g in devGroups" :key="g.org" class="devgrp"><div class="tiny muted">{{ ORG_NAME[g.org] }}</div>
-        <div class="row wrap" style="gap:6px"><button type="button" :class="['btn', 'rolebtn', 'r-' + a.role]" v-for="a in g.items" :key="a.id" :disabled="busy" @click="quick(a)"
-          :title="a.username + (a.company ? ' · ' + a.company : '')"><b>{{ a.role_name }}</b><span class="tiny muted">{{ a.name }}</span></button></div></div></div>
-    <button v-if="localQuick" type="button" class="btn sm mt2" :aria-expanded="passwordForm" :disabled="busy" @click="passwordForm = !passwordForm">{{ passwordForm ? '收起密码登录' : '使用密码登录' }}</button>
-    <div class="tiny muted mt" style="text-align:center">内部数据仅经中国交建交融大模型处理</div><div class="ra-lg-cul2">包容 诚信 创新 奉献</div></form></div>`,
-  data: () => ({ u: "", p: "", busy: false, dev: [], localQuick: false, passwordForm: false, ORG_NAME }),
-  computed: { devGroups() { return ["sub", "harbour", "system"].map((org) => ({ org, items: this.dev.filter((a) => a.org === org) })).filter((g) => g.items.length); } },
+    <div v-if="dev.length" v-show="!passwordForm" class="mt2 devbox">
+      <div class="tiny muted" style="margin-bottom:8px">{{ chooseRole ? '仿真试用 · 选择岗位和姓名进入，退出登录可换岗' : localQuick ? '选择账号登录' : '开发态快捷登录' }}</div>
+      <div class="account-search" v-if="dev.length>6"><ic n="search"></ic>
+        <input v-model.trim="accountFilter" type="search" aria-label="查找可用账号" placeholder="按姓名、岗位或单位查找" @keydown.enter.prevent @keydown.esc="accountFilter=''" autocomplete="off">
+      </div>
+      <div class="account-list" v-if="devGroups.length">
+        <section v-for="g in devGroups" :key="g.org" class="devgrp">
+          <h2>{{ORG_NAME[g.org]}}</h2>
+          <div v-for="row in g.roles" :key="row.key" class="account-role">
+            <b>{{row.label}}</b>
+            <div class="account-buttons">
+              <button type="button" :class="['btn','rolebtn','r-'+a.role]" v-for="a in row.people" :key="a.id"
+                :disabled="busy" @click="quick(a)" :aria-label="a.role_name+' '+a.name+(a.company?' '+a.company:'')"
+                :title="a.username + (a.company ? ' · ' + a.company : '')">{{a.name}}
+                <small v-if="row.people.some(x=>x.name===a.name && x.id!==a.id)">{{a.company || a.username}}</small>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div v-else class="account-empty" role="status">找不到对应账号。<button type="button" class="zb-link" @click="accountFilter=''">清空筛选</button></div>
+    </div>
+    <div class="tiny muted mt" style="text-align:center">请按项目数据使用要求提交资料</div><div class="ra-lg-cul2">包容 诚信 创新 奉献</div></form></div>`,
+  data: () => ({ u: "", p: "", busy: false, dev: [], accountFilter:"", localQuick: false, passwordForm: false, ORG_NAME }),
+  computed: {
+    chooseRole() { return !this.localQuick && this.dev.length > 0 && this.dev.every(a => a.project_code === "SIM-ROAD") && new URLSearchParams(location.search).get("choose") === "1"; },
+    devGroups() {
+      const q=this.accountFilter.toLowerCase();
+      return ["sub","harbour","system"].map(org=>{
+        const groups=new Map();
+        for(const a of this.dev){
+          if(a.org!==org || ![a.name,a.username,a.role_name,a.company].join(" ").toLowerCase().includes(q))continue;
+          if(!groups.has(a.role))groups.set(a.role,{key:a.role,label:a.role_name,people:[]});
+          groups.get(a.role).people.push(a);
+        }
+        return {org,roles:[...groups.values()]};
+      }).filter(g=>g.roles.length);
+    } },
   async created() {
     try {
       const res = await GET("/api/dev/accounts", { quiet: true, raw: true });
@@ -252,7 +330,8 @@ const Login = {
         this.localQuick = this.dev.length > 0 && res.headers.get("X-ZB-Login-Mode") === "local";
       }
     } catch { this.dev = []; }
-    if (this.localQuick) return;
+    // 走查链接可先选岗位，只有服务端已开放的仿真账号才显示。
+    if (this.localQuick || this.chooseRole) return;
     // 开发态免登录：自动以上次选的账号（默认第一个，即管理员）进入；点「退出登录」后停止自动登录，直到再点一次角色按钮。
     let skip = false, last = "";
     try { skip = !!sessionStorage.getItem("zb_no_auto"); last = localStorage.getItem("zb_dev_user") || ""; } catch (_) { /* 无存储时照常自动登录 */ }
@@ -270,7 +349,7 @@ const Login = {
       } catch (e) { toast(e.message, true); } finally { this.busy = false; }
     },
     async submit() {
-      if (this.localQuick && !this.passwordForm) return;
+      if ((this.localQuick || this.chooseRole) && !this.passwordForm) return;
       this.busy = true;
       // quiet：密码错误显示“用户名或密码错误”，不当成登录过期
       try { await POST("/api/login", { username: this.u, password: this.p }, { quiet: true }); await loadMe(); go(homeOf()); }
@@ -292,6 +371,7 @@ let meProbing = false, meProbeT = 0;
 // 不清：暂存队列（IndexedDB zb_quick，没上传的记录按人隔离，原用户再登录时补传）、时钟偏差、导航记忆、拍照识别偏好这类不含业务内容的设置。
 const LOCAL_DATA_PREFIXES = [ME_CACHE_KEY, "zb_home_cache_", "zb_fcache_", "zb_tasks_", "zb_wm_place_", "zb_wm_work_"];
 function localCacheClear() {
+  try { for (const k of Object.keys(sessionStorage)) if (k.startsWith("zb_note_draft_")) sessionStorage.removeItem(k); } catch (_) {}
   try {
     const ks = [];
     for (let i = 0; i < localStorage.length; i++) ks.push(localStorage.key(i));
@@ -474,16 +554,17 @@ const LogProgressTrust = {
     <div v-if="pr.active.length && counted"><b>已计入统计的工程量</b>
       <div class="small" v-for="(r, i) in pr.active" :key="'a' + i"><trust-tag :kind="log.status === 'approved' ? 'approved' : 'self'" :ids="[log.id]"></trust-tag>
         <act-name :c="r.activity_code" :s="r.activity_short"></act-name> <template v-if="r.qty !== null">{{ fmtN(r.qty, 2) }}{{ r.unit }}</template><template v-else>仅填累计%</template></div></div>
-    <div v-if="pr.voided.length" :class="{ mt: pr.active.length && counted }"><b>已退回，原数量（不计入）</b>
+    <details v-if="pr.voided.length" :key="log.id+'-'+log.version" class="field-history">
+      <summary>已退回，原数量（不计入）<ic n="chevron"></ic></summary>
       <div class="small" v-for="(r, i) in pr.voided" :key="'v' + i"><act-name :c="r.activity_code" :s="r.activity_short"></act-name> <template v-if="r.qty !== null">{{ fmtN(r.qty, 2) }}{{ r.unit }}</template><template v-else>仅填累计%</template>
-        <span class="muted">· {{ r.void_reason }}</span></div></div></div>`,
+        <span class="muted" v-if="r.void_reason && (log.status!=='returned' || !log.review_note || ![log.review_note,'项目部退回：'+log.review_note].includes(r.void_reason))">· {{ r.void_reason }}</span></div></details></div>`,
   computed: { pr() { return this.log && this.log.progress_rows; }, counted() { return ["submitted", "approved"].includes(this.log.status); } },
   methods: { fmtN },
 };
 // 仿真项目角标统一样式见 x_ui.js 的 SimBadge；只在侧栏项目名下显示一次（手机顶栏用“仿真”小标），页头不再重复
 const SimBanner = { template: `<div class="sim-strip" v-if="isSim()"><sim-badge></sim-badge></div>`, methods: { isSim } };
 
-// ---------------------------------------------------------------------------- 语音输入（交融 ASR，降级为输入法语音）
+// ---------------------------------------------------------------------------- 语音输入（ASR，降级为输入法语音）
 // mode="note"（技术员随手记）：录完立即交出录音（@audio：blob、录音时间、时长），由暂存队列上传、服务器后台转写，人不用等；
 // 其余位置（提问、纪要、隐蔽验收口述、日志补充）仍同步转写，拿到文字再继续（@text）。
 const VoiceButton = {
@@ -493,7 +574,7 @@ const VoiceButton = {
     <button type="button" :class="['mic', rec ? 'on' : '', busy ? 'busy' : '']" :title="hint" @click="toggle" :disabled="busy">
       <svg v-if="!rec && !busy" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
       <span class="mic-i" v-else>{{ busy ? '…' : '■' }}</span><span class="mic-t">{{ label }}</span></button>
-    <div class="small muted" v-if="big">{{ hint }}</div>
+    <div class="small muted" v-if="big">{{ mode === 'note' ? (rec ? '再点一下结束' : asr ? '录音转文字' : '先保存录音') : hint }}</div>
     <input ref="file" type="file" accept="audio/*" capture hidden @change="pick"></div>`,
   data: () => ({ rec: null, chunks: [], busy: false, sec: 0, t: null, at: null }),
   computed: {

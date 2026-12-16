@@ -6,6 +6,7 @@
   与判定所用计划完成日相比推迟超过当时总浮时 + 容差，即为“确实延误”。另给“只算已完工”的严格口径；
 - 主指标“命中率”＝TP/(TP+FP)，同时给召回率、实际延误占比、样本数；(TP+TN)/N 只作参考；
   主表按“作业×期次”统计，另附按作业去重；
+- 单列关键作业事前核验，只用判定后至末期数据日期内的实绩，不改变主表和敏感性表；
 - 完成%按 P6 作业自身的类型读取（p6.typed_pct），工期%换算；
 - 数据缺口（完成%未知等“没报/证据不足”）与末期缺失的作业不进入混淆矩阵，单列数量；分母不足 MIN_RATE_DENOM 不给百分比。
 
@@ -117,8 +118,13 @@ def parse_files(files: list[tuple[str, bytes]]) -> list[dict]:
             raise BacktestError(f"{short}：{exc}") from None
         if not meta.get("data_date"):
             raise BacktestError(f"{short} 未读取到数据日期（Data Date）")
+        project = (meta.get("proj_name") or "").strip()
+        # 只识别明确的模拟标记。没有标记也不能据此认定来源真实。
+        derived = bool(re.search(r"产值反推|模拟更新|模拟进度|仿真计划|(?:^|[-_ ])backcast(?:[-_ .]|$)", name, re.I)
+                       or re.search(r"(?:^|[-_ ])SIM(?:[-_ ]|$)|模拟更新|产值反推", project, re.I))
         snaps.append({"file": short, "sha12": hashlib.sha256(raw).hexdigest()[:12], "data_date": meta["data_date"],
-                      "proj": hashlib.sha256((meta.get("proj_name") or "").encode()).hexdigest()[:8], "acts": acts})
+                      "proj": hashlib.sha256(project.encode()).hexdigest()[:8] if project else "",
+                      "derived": derived, "acts": acts})
     dates = Counter(s["data_date"] for s in snaps)
     dup = sorted(d for d, n in dates.items() if n > 1)
     if dup:
@@ -212,6 +218,70 @@ def _evaluate(used: list[dict], th: dict, tol: float) -> dict:
                          "predicted": predicted, "fact_finish": fin, "fact_kind": "actual" if outcome.get("act_finish") else "forecast",
                          "true_delay": delay, "actual": actual, "outcome": _outcome(predicted, actual), "same_period": same})
     return {"rows": rows, "gaps": gaps, "skipped": dict(skipped)}
+
+
+FOLLOWUP_EXCLUSIONS = {
+    "identity_uncertain": "项目或编码待核", "basis_changed": "口径变化", "invalid_progress": "进度异常",
+    "already_complete": "判定时已完成", "no_later_period": "缺后续期", "pending": "待完工",
+    "invalid_finish": "完成日期不符", "due_or_overdue": "已到期",
+}
+
+
+def _critical_followup(used: list[dict], rows: list[dict], tol: float) -> dict:
+    """标明每条主表记录的核验去向，不把预测或未决当成实际结果。"""
+    last_date = used[-1]["data_date"]
+    projects = {s.get("proj") for s in used}
+    by_date, duplicate = {}, set()
+    for snap in used:
+        lookup = {}
+        for act in snap["acts"]:
+            if act["code"] in lookup:
+                duplicate.add(act["code"])
+            lookup[act["code"]] = act
+        by_date[snap["data_date"]] = lookup
+
+    def classify(r):
+        if not r["critical"]:
+            return "noncritical"
+        code, jd = r["code"], r["judge_date"]
+        a = by_date[r["plan_date"]][code]
+        b = by_date[jd][code]
+        f = by_date[last_date][code]
+        if len(projects) != 1 or not all(projects) or code in duplicate:
+            return "identity_uncertain"
+        if b.get("is_milestone") or f.get("is_milestone") or a.get("pct_type") != b.get("pct_type"):
+            return "basis_changed"
+        if b.get("act_finish") or b.get("status") == "已完成" or (r["pct_actual"] or 0) >= 100:
+            return "already_complete"
+        if any((t.get("act_start") and t["act_start"] > d)
+               or (t.get("phys_pct") is None and t.get("status") != "未开始")
+               or (t.get("phys_pct") is not None and not 0 <= t["phys_pct"] <= 100)
+               for t, d in ((a, r["plan_date"]), (b, jd))):
+            return "invalid_progress"
+        if r["same_period"]:
+            return "no_later_period"
+        if r["fact_kind"] != "actual":
+            return "pending"
+        if not jd < r["fact_finish"] <= last_date or (f.get("act_start") and f["act_start"] > r["fact_finish"]):
+            return "invalid_finish"
+        if _days(jd, r["plan_finish"]) >= max(0.0, r["float"]) + tol:
+            return "due_or_overdue"
+        return "eligible"
+
+    groups = Counter()
+    eligible, first = [], {}
+    for r in rows:
+        key = classify(r)
+        r["followup"] = key
+        groups[key] += 1
+        if key == "eligible":
+            eligible.append(r)
+            first.setdefault(r["code"], r)
+    lead = [_days(r["plan_finish"], r["judge_date"]) for r in eligible if r["outcome"] == "TP"]
+    return {**_counts(eligible), "first_per_activity": _counts(list(first.values())),
+            "groups": dict(groups), "critical_rows": len(rows) - groups["noncritical"],
+            "median_days_to_plan_at_hit": median(lead) if lead else None,
+            "derived_input": any(s.get("derived") for s in used)}
 
 
 def _by_activity(rows: list[dict]) -> list[dict]:
@@ -319,6 +389,9 @@ def _definitions(tol: float) -> dict:
         "实际延误占比": "(TP+FN)/样本数",
         "(TP+TN)/N": "只作参考：大多数作业本来就不延误，此数天然偏高",
         "只算已完工": "严格口径：只统计最晚一期已实际完工的样本",
+        "关键作业事前核验": "主表中按计划期关键标记或项目浮时阈值判定的作业，判定早于计划完成日加非负浮时和容差，"
+                       "实际完成日须晚于判定日且不晚于末期数据日期。排除同期、预测、已完工及依据不清的记录。"
+                       "去重时仅取首次符合条件的判定。此项检验作业滞后，不代表里程碑延误或通知送达。",
         "按作业去重": "每个作业只计一次：任一期判红即为预测预警；是否延误以该作业首次进入样本那一期的计划与浮时衡量",
         "提前量": "对确实延误的作业：P6 总浮时首次转负的期次数据日期 − 本规则首次判红的期次数据日期（天，正数＝本规则更早）",
         "数据缺口": prog.GAP_NOTE + "：完成%未知或没有进度记录的作业不进入混淆矩阵，只单列数量",
@@ -389,6 +462,11 @@ def run(snaps: list[dict], th: dict | None = None, tolerance_days: float = 0.0, 
         notes.append(f"有 {len(suspect)} 期疑似大范围重排或代码变动较大，未剔除：{'、'.join(suspect)}")
     if pct_types.get("CP_Drtn"):
         notes.append("完成%按 P6 工期%换算：（原定工期−尚需工期）/原定工期")
+    follow = _critical_followup(used, rows, tol)
+    if follow["derived_input"]:
+        notes.append("含模拟或反推计划，仅用于检验程序，不能作为项目实绩或预警效果。")
+    notes.append(f"关键作业事前核验：{follow['samples']} 条，涉及 {follow['first_per_activity']['samples']} 个作业，"
+                 f"命中率 {fmt_rate(follow['precision'], '无预警样本')}。主表含同期或预测的结果不代表这一指标。")
     summary = {
         "periods": len(used), "periods_uploaded": len(snaps), "excluded_periods": sorted(excl),
         "data_date_from": used[0]["data_date"], "data_date_to": used[-1]["data_date"], "fact_date": used[-1]["data_date"],
@@ -398,6 +476,7 @@ def run(snaps: list[dict], th: dict | None = None, tolerance_days: float = 0.0, 
         "fact_actual": fact_actual, "fact_forecast": len(rows) - fact_actual,
         "same_period_samples": sum(1 for r in rows if r["same_period"]),
         "strict": _counts([r for r in rows if r["fact_kind"] == "actual"]),
+        "critical_followup": follow,
         "by_activity": _counts(_by_activity(rows)),
         "by_period": by_period, "lead_mean_days": lead["mean_days"],
         "pct_types": dict(pct_types), "min_rate_denom": MIN_RATE_DENOM,
@@ -429,6 +508,8 @@ def run_files(conn, user: dict, files: list[tuple[str, bytes]], source: str | No
     src = normalize_source(source)
     excl = parse_exclude(exclude)
     snaps = parse_files(files)
+    if src == "real" and any(s["derived"] for s in snaps):
+        raise BacktestError("文件或项目标有模拟更新或产值反推，请选择仿真/测试数据，或改用现场实际更新的 XER。")
     res = run(snaps, prog.thresholds(conn, pid), tolerance_days, excl)
     s = res["summary"]
     with tx(conn):
@@ -513,6 +594,7 @@ def metrics_brief(conn, project_id: int) -> dict | None:
             "precision_n": (s.get("precision") or {}).get("n"),
             "recall": (s.get("recall") or {}).get("rate"), "delay_share": (s.get("delay_share") or {}).get("rate"),
             "data_gaps": s.get("data_gaps"), "lead_mean_days": s.get("lead_mean_days"), "weak": s.get("weak"),
+            "critical_followup": s.get("critical_followup"),
             "link": f"#/backtest?id={row['id']}"}
 
 
@@ -585,6 +667,20 @@ def to_docx(v: dict, project_id: int) -> Path:
         ["(TP+TN)/N（仅作参考）", fmt_rate(s["accuracy_ref"]), fmt_rate(st["accuracy_ref"]), fmt_rate(ba["accuracy_ref"])],
         ["数据缺口（不计入）", s["data_gaps"], "—", "—"],
     ])
+
+    follow = s.get("critical_followup")
+    if follow:
+        doc.add_heading("关键作业事前核验", level=2)
+        table(["统计范围", "样本", "命中率", "召回率", "总体准确率"], [
+            [name, part["samples"], fmt_rate(part["precision"], "无预警样本"),
+             fmt_rate(part["recall"]), fmt_rate(part["accuracy_ref"])]
+            for name, part in (("作业×期次", follow), ("每项首次", follow["first_per_activity"]))])
+        desc = "、".join(f"{name} {follow['groups'][key]}" for key, name in FOLLOWUP_EXCLUSIONS.items()
+                        if follow["groups"].get(key))
+        doc.add_paragraph(f"主表关键作业共 {follow['critical_rows']} 条。" + (f"未计入的记录包括{desc}。" if desc else ""))
+        doc.add_paragraph(f"按作业×期次，命中 {follow['tp']}，误报 {follow['fp']}，漏报 {follow['fn']}，"
+                          f"正确未报 {follow['tn']}。命中时距原计划完成日的天数中位数为 "
+                          f"{_cnt(follow['median_days_to_plan_at_hit'])}。")
 
     doc.add_heading("三、期次校验", level=1)
     table(["期次", "数据日期", "作业数", "完成%类型", "已完工", "与上期代码重合率", "说明"], [

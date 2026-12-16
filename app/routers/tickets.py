@@ -202,8 +202,8 @@ def register(app) -> None:
         return g(svc.save_rules, conn, user, body.model_dump(exclude_none=True))
 
     @app.get("/api/tickets")
-    def ticket_list(kind: str = "", status: str = "", pour_id: int | None = None, limit: int = 100, user=Depends(reader), conn=Depends(M.db)):
-        return svc.list_tickets(conn, user, kind, status, pour_id, limit)
+    def ticket_list(kind: str = "", status: str = "", pour_id: int | None = None, limit: int = 100, unassigned: bool = False, user=Depends(reader), conn=Depends(M.db)):
+        return svc.list_tickets(conn, user, kind, status, pour_id, limit, unassigned=unassigned)
 
     @app.get("/api/tickets/{tid}")
     def ticket_get(tid: int, user=Depends(reader), conn=Depends(M.db)):

@@ -42,6 +42,13 @@ CREATE TABLE IF NOT EXISTS gate_items (
     UNIQUE (project_id, activity_code, cond_key)
 );
 CREATE INDEX IF NOT EXISTS ix_gate_items_act ON gate_items(project_id, activity_code);
+CREATE TABLE IF NOT EXISTS gate_feedback (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL, import_id INTEGER NOT NULL,
+    activity_code TEXT NOT NULL, cond_key TEXT NOT NULL, author_id INTEGER NOT NULL,
+    content TEXT NOT NULL, created_at TEXT NOT NULL, handled_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_gate_feedback_open ON gate_feedback(project_id,import_id,activity_code,cond_key,handled_at);
 CREATE TABLE IF NOT EXISTS gate_class (
     id INTEGER PRIMARY KEY,
     project_id INTEGER NOT NULL,
@@ -267,6 +274,18 @@ def _opt(conn, sql: str, params=()) -> list[dict] | None:
         return None
 
 
+def batch_companies(conn, project_id: int) -> dict[int, set[str]]:
+    """放行、资料欠账共用已确认票据的分包归属，港湾自行入账的批次全项目通用。"""
+    result: dict[int, set[str]] = {}
+    rows = _opt(conn, """SELECT t.batch_id, u.role, u.company FROM tickets t JOIN users u ON u.id=t.uploaded_by
+                         WHERE t.project_id=? AND u.project_id=t.project_id AND t.batch_id IS NOT NULL AND t.status='confirmed'""",
+                (project_id,))
+    for r in rows or []:
+        if R.is_sub(r["role"]) and r["company"]:
+            result.setdefault(r["batch_id"], set()).add(r["company"])
+    return result
+
+
 class Ctx:
     def __init__(self, conn, project_id: int, acts: list[dict], today: date):
         self.today, self.project_id = today, project_id
@@ -276,27 +295,21 @@ class Ctx:
         self.preds: dict[str, list[dict]] = {}
         for r in rels:
             self.preds.setdefault(r["succ_code"], []).append(r)
-        self.logmax = {r["activity_code"]: r["m"] for r in all_(
-            conn, """SELECT lp.activity_code, MAX(lp.pct) m FROM log_progress lp JOIN logs l ON l.id=lp.log_id
-                     WHERE lp.project_id=? AND l.status IN ('submitted','approved') AND lp.voided_at IS NULL AND lp.pct IS NOT NULL GROUP BY lp.activity_code""",
-            (project_id,))}
+        from .logs import progress_state
+        state = progress_state(conn, project_id, imp, before=(today + timedelta(days=1)).isoformat())
+        self.logmax = {code: st["pct"] for code, st in state.items() if st["pct"] is not None}
         self.qc: dict[str, list[dict]] = {}
-        for f in all_(conn, """SELECT activity_code, status, due_date FROM findings WHERE project_id=? AND agent='quality'
-                               AND kind='qc_reminder' AND activity_code IS NOT NULL""", (project_id,)):
+        for f in all_(conn, """SELECT id, assignee_id, activity_code, status, due_date FROM findings WHERE project_id=? AND agent='quality'
+                               AND kind='qc_reminder' AND confirmed_at IS NOT NULL AND activity_code IS NOT NULL""", (project_id,)):
             self.qc.setdefault(f["activity_code"], []).append(f)
         self.conceal = self._group(_opt(conn, "SELECT id, activity_code, part, template_key, status, inspection_date FROM conceal_records WHERE project_id=?", (project_id,)))
         self.pours = self._group(_opt(conn, "SELECT id, activity_code, part, grade, pour_date, status FROM pours WHERE project_id=?", (project_id,)))
-        self.batches = _opt(conn, "SELECT id, category, name, retest_status, arrived_at FROM material_batches WHERE project_id=? ORDER BY id DESC LIMIT 500", (project_id,))
+        self.batches = _opt(conn, "SELECT id, category, name, retest_status, arrived_at FROM material_batches WHERE project_id=? ORDER BY id DESC", (project_id,))
         self.items: dict[str, list[dict]] = {}
         for r in all_(conn, "SELECT * FROM gate_items WHERE project_id=? ORDER BY id", (project_id,)):
             self.items.setdefault(r["activity_code"], []).append(r)
         self.users = {u["id"]: u for u in all_(conn, "SELECT id, name, role, company, wbs_scope, active FROM users WHERE project_id=?", (project_id,))}
-        # 材料批次属于哪家分包（RJ 10-18 按单位分区）：批次由谁的进场单/合格证入账，就算哪家的；港湾人员入账的不归单位，全项目通用
-        self.batch_units: dict[int, set[str]] = {}
-        for r in (_opt(conn, "SELECT batch_id, uploaded_by FROM tickets WHERE project_id=? AND batch_id IS NOT NULL AND status='confirmed'", (project_id,)) or []):
-            u = self.users.get(r["uploaded_by"])
-            if u and R.is_sub(u["role"]) and u["company"]:
-                self.batch_units.setdefault(r["batch_id"], set()).add(u["company"])
+        self.batch_units = batch_companies(conn, project_id)
 
     def act_units(self, act: dict) -> set[str]:
         """作业归哪家分包：负责范围（wbs_scope 非空）覆盖这项作业的分包技术员所在单位；没人认领时为空，按全项目判断。"""
@@ -395,12 +408,11 @@ _NOT_REBAR_TPL = {"formwork", "foundation_pit", "pile", "embedded", "waterproof"
 _STATUS_NAME = {"draft": "草稿", "ready": "待提交", "submitted": "已提交待验收", "passed": "已通过", "rejected": "未通过"}
 
 
-def chk_conceal(ctx: Ctx, act: dict, kind: str) -> dict:
-    if ctx.conceal is None:
-        return _unknown("隐蔽验收记录尚未建立，系统无法核验")
-    rows = ctx.conceal.get(act["code"], [])
+def _inspection_matches(ctx, act, kind):
+    from .conceal import part_matches
+    rows = [r for r in ctx.conceal.get(act["code"], []) if part_matches(act, r)]
     if not rows:
-        return _unknown("系统里没有该作业的隐蔽验收记录")
+        return [], []
 
     def text(r): return f"{r.get('template_key') or ''} {r.get('part') or ''}".lower()
 
@@ -410,14 +422,25 @@ def chk_conceal(ctx: Ctx, act: dict, kind: str) -> dict:
         match = [r for r in rows if explicit(r, "rebar") or not ((r.get("template_key") or "") in _NOT_REBAR_TPL or explicit(r, "form"))]
     else:
         match = [r for r in rows if explicit(r, kind)]
+    return rows, match
+
+
+def chk_conceal(ctx: Ctx, act: dict, kind: str) -> dict:
+    if ctx.conceal is None:
+        return _unknown("隐蔽验收记录尚未建立，系统无法核验")
+    rows, match = _inspection_matches(ctx, act, kind)
+    if not rows:
+        return _unknown("系统里没有该作业的隐蔽验收记录")
     passed = [r for r in match if r["status"] == "passed"]
-    if passed:
+    if passed and len(passed) == len(match):
         r = passed[0]
         return _ok(f"隐蔽验收已通过 {len(passed)} 条（{r.get('part') or '未注部位'}" + (f" {r['inspection_date']}" if r.get("inspection_date") else "") + "）")
     if match:
+        if passed and not any(r["status"] == "rejected" for r in match):
+            return _unknown(f"隐蔽验收已通过 {len(passed)} 条，另有 {len(match) - len(passed)} 条待核验")
         rej = [r for r in match if r["status"] == "rejected"]
         if rej:
-            return _missing(f"隐蔽验收未通过 {len(rej)} 条，尚无通过记录")
+            return _missing(f"隐蔽验收未通过 {len(rej)} 条，请复核退回部位")
         return _unknown(f"已有 {len(match)} 条验收记录（" + "、".join(sorted({_STATUS_NAME.get(r['status'], r['status']) for r in match})) + "），尚无通过记录")
     others = [r for r in rows if r["status"] == "passed"]
     if others:
@@ -435,9 +458,7 @@ _MAT_KW = {"concrete": ("水泥", "砂", "石", "骨料", "外加剂", "粉煤�
 _BATCH_CAT_CN = {"rebar": "钢筋", "cement": "水泥", "sand": "砂", "stone": "石", "admixture": "外加剂"}
 
 
-def chk_material(ctx: Ctx, act: dict, cat: str) -> dict:
-    if ctx.batches is None:
-        return _unknown("材料批次记录尚未建立，系统无法核验材料到场与复试")
+def _material_matches(ctx, act, cat):
     text = f"{act['name']} {act.get('wbs_path') or ''}"
     kws = _MAT_KW.get(cat, ())
     rel = []
@@ -450,6 +471,13 @@ def chk_material(ctx: Ctx, act: dict, cat: str) -> dict:
     units = ctx.act_units(act)
     if units:   # 按单位分区：别家分包入账的批次不影响本作业；不归单位的（港湾入账）仍全项目通用
         rel = [b for b in rel if not ctx.batch_units.get(b["id"]) or ctx.batch_units[b["id"]] & units]
+    return rel
+
+
+def chk_material(ctx: Ctx, act: dict, cat: str) -> dict:
+    if ctx.batches is None:
+        return _unknown("材料批次记录尚未建立，系统无法核验材料到场与复试")
+    rel = _material_matches(ctx, act, cat)
     if not rel:
         return _unknown(f"没有找到与本作业相关的材料批次（按类别、名称匹配；全项目共 {len(ctx.batches)} 批）")
     fail = [b for b in rel if b["retest_status"] == "fail"]
@@ -579,6 +607,44 @@ def gap_text(short_labels: list[str], short_n: int, unknown_n: int) -> str:
     return "；".join(parts)
 
 
+# 属地员工待办用缺项名，不把完成态当成事实。自定义条件保留项目原文。
+_GAP_EN = {
+    "drawing": "drawing review", "scheme": "method statement approval", "disclosure": "technical and safety briefing",
+    "prev_done": "preceding work and acceptance", "resources": "labour and equipment", "material": "material delivery and tests",
+    "qc_points": "pre-start quality checks", "rebar_conceal": "rebar inspection", "formwork": "formwork and support inspection",
+    "mix_design": "mix design and trial batch", "sampling": "test specimens and sampling", "trucks": "truck and pump booking",
+    "weather": "pouring weather window", "layout": "setting-out check", "bar_ready": "rebar and joint tests",
+    "form_ready": "formwork and supports", "pile_layout": "pile position check", "hole_accept": "borehole inspection",
+    "cage_accept": "rebar cage inspection", "excav_scheme": "excavation plan approval", "monitor": "monitoring baseline",
+    "dewater": "dewatering", "underground": "underground utility check", "pave_base": "underlying layer acceptance",
+    "pave_mix": "mix and raw material approval", "pave_trial": "trial section", "pave_equip": "paving equipment",
+    "pave_weather": "paving weather window", "lift_scheme": "lifting plan approval", "crane_cert": "crane and operator certification",
+    "wind": "wind conditions", "ground": "ground bearing capacity", "tide": "tide and water conditions",
+    "vessel_report": "vessel and work permits", "marine_equip": "marine and rescue equipment", "precast_ready": "precast unit readiness",
+}
+_GAP_LABEL_EN = {d["label"]: _GAP_EN[d["key"]] for group in (GENERAL, *SPECIFIC.values()) for d in group if d["key"] in _GAP_EN}
+
+
+def start_reason_en(days: int | None, labels: list[str], missing: int, unknown: int) -> str:
+    if days is None:
+        when = "Not scheduled"
+    elif days == 0:
+        when = "Starts today"
+    else:
+        span = f"{abs(days)} day" + ("s" if abs(days) != 1 else "")
+        when = f"Starts in {span}" if days > 0 else f"Should have started {span} ago"
+    parts = [when]
+    if missing:
+        shown = [_GAP_LABEL_EN.get(label, label) for label in labels[:2]]
+        names = ", ".join(shown) + (f" and {missing - len(shown)} more" if shown and missing > len(shown) else "")
+        parts.append(f"{missing} missing" + (f": {names}" if names else ""))
+    if unknown:
+        parts.append(f"{unknown} to confirm on site")
+    if not missing and not unknown:
+        parts.append("Start conditions not met")
+    return "; ".join(parts)
+
+
 def late_is_risky(days_to_start: int | None, is_critical: bool, total_float_d: float | None) -> bool:
     """应开未开是否算超期/高风险：关键线路、浮时未知、浮时不足 FLOAT_SLACK_D 天、或晚开天数已吃掉浮时，才算。"""
     if days_to_start is None or days_to_start >= 0:
@@ -643,7 +709,7 @@ def build_list(conn, user: dict, days: int = 14, today: date | None = None, allo
     today = today or date.today()
     pid = user["project_id"]
     imp = p6.current_import(conn, pid)
-    base = {"today": today.isoformat(), "days": days, "notice": NOTICE, "perms": perms(user), "has_plan": bool(imp),
+    base = {"today": today.isoformat(), "days": days, "notice": NOTICE, "perms": perms(user), "has_plan": bool(imp), "import_id": imp["id"] if imp else None,
             "data_date": imp["data_date"] if imp else None, "cats": CAT_NAME}
     if not imp:
         return {**base, "kpi": {"total": 0, "ready": 0, "near": 0, "gap": 0, "blocked": 0}, "items": [], "truncated": False}
@@ -671,6 +737,45 @@ def _find_act(conn, user: dict, code: str) -> dict:
     return act
 
 
+def _source_actions(conn, user, ctx, act, cat, conds):
+    """只在详情拿可见原件。用核验时同一匹配规则，未通过的记录继续在原件上补正。"""
+    if user["role"] not in ("tech", "eng_sup"):
+        return
+    from . import conceal, role_views, tickets
+    code = act["code"]
+    kinds = {d["key"]: d.get("auto") for d in defs_for(cat)}
+    for c in conds:
+        kind = kinds.get(c["key"]) or ""
+        links = c["sources"] = []
+        if kind.startswith("conceal:") and ctx.conceal is not None:
+            k = kind.split(":")[1]
+            _, matches = _inspection_matches(ctx, act, k)
+            creators = {row["id"]: row["created_by"] for row in (_opt(conn,
+                "SELECT id,created_by FROM conceal_records WHERE project_id=? AND activity_code=?", (user["project_id"], code)) or [])}
+            for r in sorted(matches, key=lambda r: (r["status"] == "passed", -r["id"])):
+                if r["id"] in creators and role_views.in_scope(conn, user, creators[r["id"]]):
+                    links.append(dict(route="conceal", params={"id": r["id"]},
+                                      label=f"验收 #{r['id']} · {_STATUS_NAME.get(r['status'], '查看')}"))
+            if not matches and k in conceal._GATE_TPL:
+                links.append(dict(route="conceal", params={"new": 1, "code": code, "tpl": conceal._GATE_TPL[k]},
+                                  label="按此作业补验收"))
+        elif kind == "material" and ctx.batches is not None:
+            matches = _material_matches(ctx, act, cat)
+            if matches:
+                # 与台账同一单位权限和分页范围，避免给出打不开的批次。
+                visible = {b["id"] for b in tickets.batch_rows(conn, user)}
+                ids = [str(b["id"]) for b in matches if b["id"] in visible and b["retest_status"] in ("pending","sampled","fail")]
+                if not ids:
+                    ids = [str(b["id"]) for b in matches if b["id"] in visible]
+                if ids:
+                    links.append(dict(route="tickets", params={"tab":"batches", "ids":",".join(ids)},
+                                      label=f"核对复试 · {len(ids)} 批"))
+        elif kind == "qc":
+            for r in ctx.qc.get(code, []):
+                if r["status"] in ("open","rejected","rectifying") and role_views.in_scope(conn, user, r["assignee_id"] if user["role"] == "tech" else user["id"]):
+                    links.append(dict(route="finding", params={"id":r["id"]}, label=f"办理质控提醒 #{r['id']}"))
+
+
 def detail(conn, user: dict, code: str, today: date | None = None) -> dict:
     require_view(user)
     today = today or date.today()
@@ -679,12 +784,25 @@ def detail(conn, user: dict, code: str, today: date | None = None) -> dict:
     cat = classify_all(conn, pid, [act])[code]
     ctx = Ctx(conn, pid, p6.current_activities(conn, pid), today)
     head, conds = _act_block(ctx, act, cat)
+    _source_actions(conn, user, ctx, act, cat["category"], conds)
+    batch = act["import_id"]
+    if user["role"] in ("safety_sup", "eng_sup", "manager"):
+        rows = all_(conn, """SELECT a.*, u.name FROM gate_feedback a JOIN users u ON u.id=a.author_id
+                           WHERE a.project_id=? AND a.import_id=? AND a.activity_code=? ORDER BY a.id""", (pid,batch,code))
+        last = {(r["cond_key"],r["author_id"]):r for r in rows}
+        for c in conds:
+            owner = (c["owner"] or {}).get("id")
+            fb = last.get((c["key"], owner))
+            if fb and (user["role"]!="safety_sup" or owner==user["id"]):
+                c["feedback"] = {"name":fb["name"],"text":fb["content"],"at":fb["created_at"],"pending":not fb["handled_at"]}
+            c["can_feed"] = (user["role"]=="safety_sup" and owner==user["id"]
+                             and c["effective"] not in ("ready","na"))
     p = perms(user)
     people = []
     if p["admin"]:
         people = [{"id": u["id"], "name": u["name"], "role_name": R.role_name(u["role"]), "company": u["company"] or ""}
                   for u in ctx.users.values() if u["active"] and _owner_ok(u, act)]
-    return {**head, "conditions": conds, "perms": p, "people": people, "notice": NOTICE, "today": today.isoformat(),
+    return {**head, "import_id":batch, "conditions": conds, "perms": p, "people": people, "notice": NOTICE, "today": today.isoformat(),
             "can_add_custom": p["admin"] and sum(1 for c in conds if c["custom"]) < MAX_CUSTOM}
 
 
@@ -692,7 +810,7 @@ def digest(conn, user: dict, today: date | None = None) -> dict:
     """首页预警小卡：未来 7 天临近缺项/受阻的作业数与前 5 项。不触发模型。"""
     data = build_list(conn, user, 7, today, allow_ai=False)
     hot = [r for r in data["items"] if r["verdict"] in ("near", "blocked")]
-    return {"count": len(hot), "blocked": sum(1 for r in hot if r["verdict"] == "blocked"), "has_plan": data["has_plan"],
+    return {"import_id": data.get("import_id"), "count": len(hot), "blocked": sum(1 for r in hot if r["verdict"] == "blocked"), "has_plan": data["has_plan"],
             "items": [{"code": r["code"], "name": r["name"], "days_to_start": r["days_to_start"], "verdict": r["verdict"],
                        "verdict_name": r["verdict_name"], "gap_n": r["gap_n"], "is_critical": r["is_critical"], "total_float_d": r["total_float_d"],
                        "short_n": r["short_n"], "unknown_n": r["unknown_n"], "blocked_n": r["blocked_n"], "short_labels": r["short_labels"],
@@ -735,6 +853,80 @@ def _upsert(conn, pid: int, code: str, d: dict, **cols) -> None:
                                     "category": d["category"], "custom": 1 if d["category"] == "custom" else 0, **cols})
 
 
+def condition_link(act, key):
+    return {"route":"gate", "params":{"open":act["code"], "cond":key, "batch":str(act["import_id"])}}
+
+
+def finish_feedback(conn, pid, code, key):
+    conn.execute("""UPDATE gate_feedback SET handled_at=? WHERE project_id=? AND activity_code=?
+                    AND cond_key=? AND handled_at IS NULL""", (now_iso(),pid,code,key))
+
+
+def send_feedback(conn, user, code, key, batch, note):
+    """受指派的安全主管只能回报依据，不替工程主管更改条件。"""
+    if user["role"] != "safety_sup":
+        raise PermissionError("仅限本项指定的安全主管反馈")
+    note = note.strip()
+    if not note:
+        raise ValueError("请填写现场落实情况")
+    pid = user["project_id"]
+    with tx(conn):
+        act = _find_act(conn, user, code)
+        if act["import_id"] != batch:
+            raise ValueError("计划已换批，请按新计划核对")
+        row = one(conn, """SELECT * FROM gate_items WHERE project_id=? AND activity_code=? AND cond_key=?""",(pid,code,key))
+        if not row or row["owner_id"] != user["id"]:
+            raise PermissionError("仅限本人负责的条件，若已改派请刷新")
+        # 只核验当前仍存在的条件，避免分类变化后写到旧项。
+        cat = classify_all(conn, pid, [act])[code]["category"]
+        context = Ctx(conn, pid, p6.current_activities(conn, pid), date.today())
+        cond = next((c for c in conditions(context,act,cat) if c["key"] == key), None)
+        if not cond or cond["effective"] in ("ready","na"):
+            raise ValueError("条件已变化，请刷新核对")
+        old = one(conn, """SELECT content FROM gate_feedback WHERE project_id=? AND activity_code=? AND cond_key=?
+                           AND import_id=? AND author_id=? AND handled_at IS NULL""",(pid,code,key,batch,user["id"]))
+        if not old or old["content"] != note:
+            leads = all_(conn, "SELECT id FROM users WHERE project_id=? AND role='eng_sup' AND active=1", (pid,))
+            if not leads:
+                raise ValueError("项目没有可接收的工程主管，请先联系管理员")
+            finish_feedback(conn,pid,code,key)
+            insert(conn,"gate_feedback",{"project_id":pid,"activity_code":code,"cond_key":key,"import_id":batch,
+                    "author_id":user["id"],"content":note,"created_at":now_iso()})
+            for lead in leads:
+                insert(conn,"notifications",{"project_id":pid,"user_id":lead["id"],"alert_id":None,
+                    "title":f"开工条件待核对：{code} {row['label']}", "body":f"{user['name']}反馈：{note}",
+                    "channels_json":dumps({"inapp":"sent"}),"created_at":now_iso(),"link_json":dumps(condition_link(act,key))})
+            audit(conn,user["id"],"gate.feedback",f"gate:{code}:{key}","提交落实情况")
+    return detail(conn,user,code)
+
+
+def assigned_conditions(conn, user):
+    """按责任人精确取未决条件，不受首页七天窗口和前几项限制。"""
+    role,pid = user["role"],user["project_id"]
+    if role not in ("safety_sup","eng_sup"):
+        return []
+    imp = p6.current_import(conn,pid)
+    if not imp:
+        return []
+    where = "g.owner_id=? AND r.id IS NULL" if role=="safety_sup" else "r.id IS NOT NULL"
+    rows = all_(conn, f"""SELECT g.*,a.name,r.content FROM gate_items g
+        JOIN activities a ON a.import_id=? AND a.code=g.activity_code
+        LEFT JOIN gate_feedback r ON r.project_id=g.project_id AND r.import_id=a.import_id
+        AND r.activity_code=g.activity_code AND r.cond_key=g.cond_key AND r.author_id=g.owner_id AND r.handled_at IS NULL
+        WHERE g.project_id=? AND g.manual_state NOT IN ('ready','na') AND {where}
+        ORDER BY g.due_date IS NULL,g.due_date,g.id""", (imp["id"],pid,*([user["id"]] if role=="safety_sup" else [])))
+    if not rows:
+        return []
+    acts = p6.current_activities(conn,pid)
+    by_code = {a["code"]: a for a in acts if not a["is_milestone"]}
+    cat = classify_all(conn,pid,list(by_code.values()))
+    ctx = Ctx(conn,pid,acts,date.today())
+    live = {code:{c["key"] for c in conditions(ctx, by_code[code], cat[code]["category"])
+                  if c["effective"] not in ("ready","na")}
+            for code in {r["activity_code"] for r in rows} if code in by_code}
+    return [{**r,"batch":imp["id"]} for r in rows if r["cond_key"] in live.get(r["activity_code"],set())]
+
+
 def set_state(conn, user: dict, code: str, key: str, state: str, note: str = "") -> dict:
     if state not in ALL_STATES:
         raise ValueError("状态无效")
@@ -750,6 +942,8 @@ def set_state(conn, user: dict, code: str, key: str, state: str, note: str = "")
             _upsert(conn, pid, code, d, manual_state="pending", manual_note="", manual_by=None, manual_at=None)
         else:
             _upsert(conn, pid, code, d, manual_state=state, manual_note=note, manual_by=user["id"], manual_at=now_iso())
+        if user["role"] in ADMINS or state in ("ready","na"):
+            finish_feedback(conn,pid,code,key)
         audit(conn, user["id"], "gate.state", f"gate:{code}:{key}", f"{state} {note[:120]}")
     return detail(conn, user, code)
 
@@ -784,6 +978,7 @@ def delete_custom(conn, user: dict, code: str, key: str) -> dict:
     if not row:
         raise NotFound("条件不存在")
     with tx(conn):
+        finish_feedback(conn, user["project_id"], code, key)
         conn.execute("DELETE FROM gate_items WHERE id=?", (row["id"],))
         audit(conn, user["id"], "gate.custom_del", f"gate:{code}:{key}", row["label"])
     return detail(conn, user, code)
@@ -807,13 +1002,15 @@ def assign(conn, user: dict, code: str, key: str, owner_id: int | None, due_date
             raise ValueError("责任人须是港湾岗位或负责这道作业的技术员（对方要能打开这道作业的放行清单）")
     prev = one(conn, "SELECT owner_id FROM gate_items WHERE project_id=? AND activity_code=? AND cond_key=?", (pid, code, key))
     with tx(conn):
+        if prev and prev["owner_id"] != owner_id:
+            finish_feedback(conn,pid,code,key)
         _upsert(conn, pid, code, d, owner_id=owner_id or None, due_date=due)
         audit(conn, user["id"], "gate.assign", f"gate:{code}:{key}", f"-> user:{owner_id or '-'} due={due or '-'}")
         if target and target["id"] != user["id"] and (not prev or prev["owner_id"] != target["id"]):
             insert(conn, "notifications", {"project_id": pid, "user_id": target["id"], "alert_id": None,
                                            "title": f"开工条件：{code} {act['name']}",
                                            "body": f"{user['name']}（{R.user_role_name(user)}）把“{d['label']}”交给你落实，期限 {due or '未设'}。",
-                                           "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": dumps(gate_link(code))})
+                                           "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": dumps(condition_link(act,key))})
     return detail(conn, user, code)
 
 

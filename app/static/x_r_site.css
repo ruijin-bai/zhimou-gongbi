@@ -384,13 +384,26 @@ button.qthumb { padding: 0; }
   .ph-act .hub-act.mob-one > .seg { flex: 1 1 auto; min-width: 0; }
   .ph-act .hub-act.mob-one > .btn { padding: 0 10px; }
 }
-@media (max-width: 860px) { .ph-act .hub-act.mob-one > .btn, .ph-act .hub-act.mob-one > .seg { height: 34px !important; min-height: 34px !important; } .ph-act .hub-act.mob-one > .seg > button { padding: 0 10px; } }
+@media (max-width: 860px) { .ph-act .hub-act.mob-one > .btn, .ph-act .hub-act.mob-one > .seg { height: 44px !important; min-height: 44px !important; } .ph-act .hub-act.mob-one > .seg > button { padding: 0 10px; } }
 @media (max-width: 860px) { .ph-act .hub-act.mob-one > .seg > button { height: 100% !important; min-height: 0 !important; font-size: 13px; } .ph-act .hub-act.mob-one > .btn { font-size: 13px; } }   /* 手机端最小点击高度 44 把切换文字压到了下面（RJ 10-11） */
 /* 手机端页头操作统一（RJ 10-11）：切换与按钮同一行（切换可横向滑动，按钮靠右）；切换文字上下左右居中，与按钮同字号同高 */
 @media (max-width: 860px) {
   .ph-act { flex-wrap: nowrap !important; align-items: center; gap: 6px; }
-  .ph-act > .seg, .ph-act .hub-act > .seg { flex: 1 1 auto !important; min-width: 0; height: 34px; }
+  .ph-act > .seg, .ph-act .hub-act > .seg { flex: 1 1 auto !important; min-width: 0; height: 44px; }
   .ph-act .seg > button { height: 100% !important; min-height: 0 !important; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; text-align: center; padding: 0 10px; }
-  .ph-act > .btn, .ph-act .hub-act > .btn { flex: none; height: 34px !important; min-height: 34px !important; font-size: 13px; padding: 0 10px; white-space: nowrap; }
+  .ph-act > .btn, .ph-act .hub-act > .btn { flex: none; height: 44px !important; min-height: 44px !important; font-size: 13px; padding: 0 10px; white-space: nowrap; }
   .ph-act > .btn .ic { width: 15px; height: 15px; }
 }
+
+/* 仅列可办理的来源。与当前公司的统计使用同一批记录。 */
+.sp-issues { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0; }
+.sp-issues button,.sp-records button { font:inherit; font-size:14px; border:0; color:var(--brand); cursor:pointer; }
+.sp-issues button { display:inline-flex; align-items:center; gap:7px; padding:7px 10px; background:var(--brand-soft); border-radius:7px; min-height:38px; }
+.sp-issues .ic { margin:0; width:14px; height:14px; }
+.sp-issues button[aria-pressed=true] { background:var(--brand); color:white; }
+.sp-period,.sp-records small { font-size:13px; color:var(--ink3); }
+.sp-records button { display:grid; width:100%; grid-template-columns:1fr 24px; align-items:center; text-align:left; gap:5px; color:var(--ink); border-bottom:1px solid var(--line); padding:16px 10px; background:white; overflow-wrap:anywhere; }
+.sp-records button .ic { grid-column:2; grid-row:1/3; color:var(--brand); }
+.sp-records button:hover { background:var(--th); }
+.sp-records small { grid-row:1; }
+.sp-records b { font-size:15px; grid-row:2; }

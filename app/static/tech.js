@@ -100,17 +100,19 @@ const TechHome = {
   <section class="zb-hero zb-m-hero"><page-head page="tech" title="随手记"><template #meta>{{ store.me.user.name }} · {{ store.me.user.company || '本单位' }} · {{ store.me.user.wbs_scope || '全部工点' }}</template></page-head></section>
   <div class="banner info" v-if="offline && !store.offline">没有网络，显示本机暂存内容</div>
   <div class="zb-card zb-m-cap"><div class="zb-ch"><ic n="edit"></ic><h2>记录现场事实</h2></div>
-    <div class="cap-hero one"><button type="button" class="cap-photo" :disabled="busy || upl" @click="savePhoto"><ic n="camera"></ic><span>{{ upl ? '上传中' : '拍一张' }}</span><small>{{ upl ? '传完再拍下一张' : '自动加水印' }}</small></button></div>
-    <div class="row cap-text"><div class="cap-in grow"><input id="todo-focus-note" class="in" v-model="text" placeholder="打字，或点右侧话筒说一句" @keyup.enter="saveText">
-        <voice-button mode="note" @audio="saveAudio"></voice-button></div>
-      <button class="btn primary" :disabled="!text.trim() || busy" @click="saveText">记</button></div></div>
-  <div class="zb-kpis n3 zb-m-kpis">
-    <button type="button" class="zb-kpi" @click="jump('m-notes')"><div class="zb-kpi-b"><span class="zb-kpi-l">今日记录</span><span class="zb-kpi-v">{{ notes.length }}</span></div></button>
-    <button type="button" :class="['zb-kpi', todo && todo.n ? 'orange' : '']" @click="jump('m-todo')"><div class="zb-kpi-b"><span class="zb-kpi-l">待我处理</span><span class="zb-kpi-v">{{ todo ? todo.n : '—' }}</span></div></button>
-    <button type="button" :class="['zb-kpi', todo && todo.overdue ? 'red' : '']" @click="jump('m-todo')"><div class="zb-kpi-b"><span class="zb-kpi-l">已超期</span><span class="zb-kpi-v">{{ todo ? todo.overdue || 0 : '—' }}</span></div></button></div>
-  <div :class="['zb-card', {all: allNotes}]" id="m-notes"><div class="zb-ch"><ic n="clock"></ic><h2>我今天的记录</h2><span class="grow"></span><span class="zb-n" v-if="notes.length">{{ notes.length }}</span></div>
+    <div class="cap-hero field-capture">
+      <button type="button" class="cap-photo" :disabled="busy || upl" @click="savePhoto">
+        <span class="field-lens"><ic n="camera"></ic></span><span>{{ upl ? '上传中' : '拍一张' }}</span><small>{{ upl ? '传完再拍下一张' : '自动加水印' }}</small>
+      </button>
+      <voice-button mode="note" :big="true" @audio="saveAudio"></voice-button>
+    </div>
+    <div class="row cap-text"><div class="cap-in grow"><textarea id="todo-focus-note" class="in" rows="2" v-model="text" aria-label="随手记内容" placeholder="写下部位和工作量，如 3 号墩绑扎钢筋 2 吨" :readonly="busy" @keydown.enter="noteEnter"></textarea>
+        </div>
+      <button class="btn primary" :disabled="!text.trim() || busy" @click="saveText">{{ busy ? '保存中' : '记下' }}</button></div>
+    <div class="tiny muted note-draft" v-if="text.trim() && !busy" role="status">{{ draftSaved ? '未提交，当前标签页已暂存' : '未提交' }}<button type="button" class="zb-link" @click="discardNote">清空</button></div></div>
+  <div :class="['zb-card', {all: allNotes}]" id="m-notes" v-if="notes.length || offline"><div class="zb-ch"><ic n="clock"></ic><h2>我今天的记录</h2><span class="grow"></span><span class="zb-n" v-if="notes.length">{{ notes.length }}</span></div>
     <div v-if="notes.length"><zb-paged :items="shownNotes" :size="8" :m-size="6" unit="条" :fit="false"><template #default="{ item: n }"><div class="tnote"><div class="readrow row">
-      <span class="tiny muted nowrap">{{ n.time }}</span><span class="grow small">{{ n.voice ? voiceLabel(n) : n.text || '（照片）' }}<span class="tiny muted" :title="geoText(n.geo)" v-if="n.geo"> <ic n="map-pin"></ic></span>
+      <span class="tiny muted nowrap">{{ n.time }}</span><span class="grow small">{{ n.voice ? voiceLabel(n) : recordText(n.text) || '（照片）' }}<span class="tiny muted" :title="geoText(n.geo)" v-if="n.geo"> <ic n="map-pin"></ic></span>
         <span class="tiny muted geo-none" v-else-if="!n.queued && !n.asr" @click.stop="wmGeoHelp()"> 未取得定位</span>
         <span class="chip orange" v-if="n.queued" title="信号恢复后自动上传">{{ n.voice ? '已记下，待上传' : '待上传' }}</span>
         <template v-else-if="n.asr"><span :class="['chip', n.asr === 'failed' ? 'red' : 'blue']" :title="n.err">{{ n.asr === 'failed' ? '转写失败' : '转写中' }}</span>
@@ -119,7 +121,7 @@ const TechHome = {
       <img v-for="m in n.media" :key="m" :src="'/api/media/' + m + '/thumb'" alt="" style="width:34px;height:34px;object-fit:cover;border-radius:4px" @error="imgMiss" @click="store.viewer = '/api/media/' + m + '/file'">
       <button type="button" class="btn ghost sm nowrap" v-for="a in n.audio || []" :key="'a' + a" :title="'回放原声'" @click="playAudio(a)"><ic n="mic"></ic>{{ playing === a ? '停' : '原声' }}</button>
       <a class="tiny muted nowrap" v-if="canPick(n)" @click="pickOpen = pickOpen === n.id ? null : n.id">归类</a>
-      <button class="btn ghost sm" v-if="n.asr !== 'pending' && n.asr !== 'running'" @click="del(n)"><ic n="x"></ic></button></div>
+      <button class="btn ghost sm" aria-label="删除这条记录" v-if="n.asr !== 'pending' && n.asr !== 'running'" @click="del(n)"><ic n="x"></ic></button></div>
       <div class="tsug" v-if="pickOpen === n.id && canPick(n)"><div class="tiny muted">这条记录其实是：</div>
         <div class="row mt" style="gap:6px;flex-wrap:wrap"><button class="btn sm" v-for="k in PICK_KINDS" :key="k[0]" :disabled="sugBusy" @click="sugPick(n, k[0])">{{ k[1] }}</button>
           <button class="btn ghost sm" @click="pickOpen = null">取消</button></div></div>
@@ -147,23 +149,38 @@ const TechHome = {
           <button class="btn ghost sm" :disabled="fqBusy" @click="fqNo(n)">先不管</button></div>
         <div class="tiny muted mt">可以不答，周确认时再处理；补上的写回这条随手记</div></div>
       <div class="tsug done" v-else-if="fqDone(n)"><ic n="check"></ic><span>已补充{{ fqDone(n).supplement.replace(/^（补充/, '').replace(/）$/, '') }}</span></div></div></template></zb-paged><div class="th-more"><button type="button" class="zb-m-more th-ask" v-if="!allNotes && asks" @click="allNotes = true"><ic n="sparkles"></ic>AI 有 {{ asks }} 个问题等你确认</button><button type="button" class="zb-m-more" v-if="notes.length > shownNotes.length" @click="allNotes = true">其余 {{ notes.length - shownNotes.length }} 条</button><button type="button" class="zb-m-more" v-else-if="allNotes && (notes.length > 2 || asks)" @click="allNotes = false">收起</button></div></div>
-    <div class="zb-empty" v-else>今天还没有随手记。上面说一句、拍一张就行，不用填任何结构。</div></div>
-  <div id="m-todo" :class="['zb-m-todo', {all: allTodo}]"><div v-fit="200" class="zb-m-todo-b"><todo-mobile ref="todo" title="待我处理" @loaded="load" @vue:mounted="hookTodo"></todo-mobile></div>
-    <button type="button" class="zb-m-more" v-if="todo && todo.n > 2" @click="allTodo = !allTodo">{{ allTodo ? '收起' : '查看全部 ' + todo.n + ' 项' }}</button></div>
+    <div class="zb-empty" v-else>离线时可继续记录，联网后自动补传。</div></div>
   <div class="zb-card zb-m-rec" v-if="d.week">
-    <div class="zb-m-row zb-m-go" @click="go('week')"><div class="grow"><div class="zb-m-t">本周进度确认 <span :class="['chip', STATUS_CHIP[d.week.status]]">{{ STATUS[d.week.status] }}</span></div>
+    <div class="zb-m-row field-ready" v-if="d.daily_log && (d.day_log || d.notes.length)">
+      <div class="grow"><div class="zb-m-t"><ic n="sparkles"></ic> <span>今日施工日志</span></div>
+        <div class="zb-m-s" v-if="weekDone">本周已提交，新记录留待下次确认</div>
+        <div class="zb-m-s" v-else-if="d.day_log?.protected_draft">已保留手改或导入内容</div>
+        <div class="zb-m-s" v-else-if="d.day_log?.drafted_at">已整理，核对后随本周提交</div>
+        <div class="zb-m-s" v-else>{{ d.auto_organize ? '每天 20:00 自动整理' : '按今天的记录生成草稿' }}</div></div>
+      <button type="button" class="btn primary" v-if="d.day_log && (d.day_log.drafted_at || weekDone || d.day_log.protected_draft || !d.notes.length)" :disabled="busy || upl" @click="go('log',{id:d.day_log.id})">{{ weekDone ? '查看日志' : '核对日志' }}</button>
+      <button type="button" class="btn primary" v-else-if="d.notes.length && !weekDone" :disabled="org || upl || busy || offline" @click="organize">{{ org ? '整理中' : '立即整理' }}</button>
+    </div>
+    <div class="zb-m-row zb-m-go" role="button" tabindex="0" @keydown.enter.prevent="go('week')" @click="go('week')"><div class="grow"><div class="zb-m-t">本周进度确认 <span :class="['chip', STATUS_CHIP[d.week.status]]">{{ STATUS[d.week.status] }}</span></div>
       <div class="rec-days"><div v-for="w in d.week.days" :key="w.date"><i :class="{on: dayHasContent(w)}"></i><span>{{ weekDayName(w.date).slice(1) }}</span></div></div>
       <div class="zb-m-s">{{ d.week.start }} ~ {{ d.week.end }} · 每周确认一次，提交后更新进度计划</div></div><ic n="chevron"></ic></div>
-    <div class="zb-m-row" v-if="d.daily_log"><div class="grow"><div class="zb-m-t">今日施工日志 <span class="chip" v-if="!d.day_log">待整理</span></div>
-      <div class="zb-m-s"><template v-if="d.day_log && d.day_log.drafted_at">已按随手记整理，更新于 {{ fmtDT(d.day_log.drafted_at).slice(11) }} · </template>每晚 20:00 统一整理，也可点“立即整理”</div></div>
-      <div class="zb-btns"><a v-if="d.day_log" @click="go('log', {id: d.day_log.id})">查看</a>
-        <button class="btn sm" v-if="d.notes.length" :disabled="org || weekDone" :title="weekDone ? '本周进度已确认提交，日志随周确认一并提交，不再重新整理' : ''" @click="organize">{{ org ? '整理中' : weekDone ? '本周已确认' : '立即整理' }}</button></div></div>
-    <div class="zb-m-row"><div class="grow"><div class="zb-m-t">已用 Excel 写了日报</div><div class="zb-m-s">导入生产日报 .xlsx，逐行核对后生成当天日志草稿</div></div>
-      <button class="btn sm" @click="go('xlsx')"><ic n="file"></ic>导入</button></div></div>
+
+    </div>
+  <div id="m-todo" class="zb-m-todo all"><div v-fit="200" class="zb-m-todo-b"><todo-mobile ref="todo" title="待我处理" @loaded="load"></todo-mobile></div>
+  </div>
   <ai-note page="tech"></ai-note>
 </div><empty-state v-else-if="err" :reason="err" :action="{ label: '重试', fn: retry }"></empty-state><div v-else class="empty">加载中</div>`,
-  data: () => ({ d: null, text: "", busy: false, upl: false, org: false, t0: 0, sug: {}, sugBusy: false, pickOpen: null, PICK_KINDS: [["hazard", "安全隐患"], ["ticket", "材料/混凝土小票"], ["conceal", "隐蔽验收照片"]], fq: {}, fqForm: {}, fqBusy: false, fill: { part: "", tpl: "" }, offline: false, err: "", replaceVp: 0, playing: 0, todo: null, allNotes: false, allTodo: false,
-    store, STATUS, STATUS_CHIP, LEVEL_F }),
+  data: () => ({ d: null, text: "", busy: false, upl: false, org: false, t0: 0, sug: {}, sugBusy: false, pickOpen: null, PICK_KINDS: [["hazard", "安全隐患"], ["ticket", "材料/混凝土小票"], ["conceal", "隐蔽验收照片"]], fq: {}, fqForm: {}, fqBusy: false, fill: { part: "", tpl: "" }, offline: false, err: "", replaceVp: 0, playing: 0, allNotes: false,
+    store, STATUS, STATUS_CHIP, LEVEL_F, draftSaved:false, draftKey:"" }),
+  watch: {
+    text(value) {
+      if (!this.draftKey) return;
+      try {
+        if (value.trim()) sessionStorage.setItem(this.draftKey, value);
+        else sessionStorage.removeItem(this.draftKey);
+        this.draftSaved = !!value.trim();
+      } catch (_) { this.draftSaved = false; }
+    },
+  },
   computed: {
     weekDone() { return !!(this.d && this.d.week && ["submitted", "approved"].includes(this.d.week.status)); },   // 本周已确认后不再“立即整理”（D11）
     // 弱网暂存的随手记、录音（待上传）与服务器上转写中的录音排在前面，联网同步、转写完成后自然并入服务器记录
@@ -173,7 +190,9 @@ const TechHome = {
     asks() { return this.notes.filter((n) => this.sugOf(n) || this.fqOf(n)).length; },
   },
   async mounted() {
-    wmGeoOnce(8000); await this.load(); this.t0 = Date.now();  // 提前请求定位授权并预热，记录时直接带上位置
+    this.draftKey = ["zb_note_draft", store.me.user.id, store.me.project?.id, today()].join("_");
+    try { this.text = sessionStorage.getItem(this.draftKey) || ""; } catch (_) {}
+    wmGeoOnce(8000); await this.load(); if (this.gone) return; this.t0 = Date.now();  // 提前请求定位授权并预热，记录时直接带上位置
     this.onSynced = () => this.load();
     for (const ev of ["zb-quick-synced", "zb-voice-done", "online"]) window.addEventListener(ev, this.onSynced);  // 补传完、转写完、来网了：重新拉取
     if (window.QUICK) window.QUICK.loadVoice();
@@ -182,8 +201,9 @@ const TechHome = {
   methods: {
     go, fmtDT, geoText, wmGeoHelp, dayHasContent, weekDayName,
     async load() {
+      if (this.gone || !store.me) return;
       const ckey = "zb_home_cache_" + store.me.user.id;
-      try { const d = await GET("/api/tech/home"); this.d = d; this.offline = false; this.err = ""; lsSet(ckey, d); }
+      try { const d = await GET("/api/tech/home"); if (this.gone || !store.me) return; this.d = d; this.offline = false; this.err = ""; lsSet(ckey, d); }
       catch (e) {  // 信号差时用上次的首页数据撑着，随手记照常可用；本机也没有时给出原因和重试，不白屏（AC-1.12）
         if (!e.offline) { if (this.d) toast(e.message, true); else this.err = e.message; return; }
         const c = this.d || lsGet(ckey, null);
@@ -197,10 +217,8 @@ const TechHome = {
     },
     retry() { this.err = ""; this.load(); },
     // 指标行的“待我处理/已超期”直接读下面待办组件已取到的数据，不再单独请求
-    hookTodo() { if (this.unTodo) this.unTodo(); this.unTodo = this.$watch(() => this.$refs.todo && this.$refs.todo.d, (t) => { this.todo = t ? todoCounts(t.items || []) : null; }, { immediate: true }); },
     // 照片文件缺失（如演示副本不含原图）：显示真实空态“缺文件”，不显示破图
     imgMiss(e) { const im = e.target; if (im.dataset.miss) return; im.dataset.miss = "1"; im.src = PHOTO_MISS_SVG; },
-    jump(id) { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); },
     // 归类建议：AI 只建议。拿不准或普通进度记录不出建议；离线/失败时随手记照常
     async loadSug(tries = 0) {
       clearTimeout(this.sugTimer);
@@ -296,7 +314,8 @@ const TechHome = {
         if (body.lat == null) { const g = await wmGeoOnce(6000); if (g) Object.assign(body, { lat: g.lat, lon: g.lon, acc: Math.round(g.acc) }); }
         const r = await POST("/api/notes", body);
         if (r && r.queued) { toast("无信号，已暂存，联网后自动上传"); return true; }
-        toast("已记录"); await this.load(); setTimeout(() => this.load(), 4000); setTimeout(() => this.loadSug().catch(() => {}), 9000);
+        toast("已记录"); if (this.gone) return true;
+        await this.load(); setTimeout(() => !this.gone && this.load(), 4000); setTimeout(() => !this.gone && this.loadSug().catch(() => {}), 9000);
         return true;
       } catch (e) { toast(e.message, true); return false; } finally { this.busy = false; this.t0 = Date.now(); }
     },
@@ -318,14 +337,19 @@ const TechHome = {
     async voiceRetry(n) { try { await window.QUICK.voiceRetry(n.pid); toast("已重新转写"); } catch (e) { toast(e.message, true); } },
     // 改打字：先打字记下，记上之后这条转写失败的录音自动删掉（不先删，免得什么都没留下）
     voiceType(n) { this.replaceVp = n.pid; const el = document.getElementById("todo-focus-note"); if (el) el.focus(); toast("打字记下后，这条录音会自动删掉"); },
-    saveText() {
-      const t = this.text.trim(); if (!t) return;
-      const secs = Math.min(300, (Date.now() - this.t0) / 1000);
-      this.text = "";
-      this.add({ text: t, source: "text", seconds: secs }).then((ok) => {
-        if (!ok) { if (!this.text) this.text = t; return; }  // 没记上：把字还回输入框
-        if (this.replaceVp) { const id = this.replaceVp; this.replaceVp = 0; window.QUICK.voiceDiscard(id).catch(() => {}); }
-      });
+    noteEnter(e) {
+      if (e.isComposing || e.keyCode === 229 || e.shiftKey || window.matchMedia("(pointer:coarse)").matches) return;
+      e.preventDefault(); this.saveText();
+    },
+    discardNote() { if (confirm("清空尚未提交的文字？")) { this.text = ""; this.replaceVp = 0; } },
+    async saveText() {
+      const t = this.text.trim(); if (!t || this.busy) return;
+      const secs = Math.min(300, Math.max(0, (Date.now() - this.t0) / 1000));
+      const voice = this.replaceVp;
+      if (!await this.add({ text: t, source: "text", seconds: secs })) return;
+      if (this.text.trim() === t) this.text = "";
+      try { if (sessionStorage.getItem(this.draftKey)?.trim() === t) sessionStorage.removeItem(this.draftKey); } catch (_) {}
+      if (voice && this.replaceVp === voice) { this.replaceVp = 0; window.QUICK.voiceDiscard(voice).catch(() => {}); }
     },
     // 拍一张：可边拍边说（或在上传确认里补录）。语音只存本机、跟在这条照片记录后面补传，服务器后台转成文字补进这条记录
     async savePhoto() {
@@ -339,8 +363,10 @@ const TechHome = {
       this.upl = true;  // 上传完成前拍照按钮不可再点，按钮上写“上传中”；慢网超时自动转本机暂存
       try {
         const ms = await POST("/api/media", fd); fb.sent(ms); this.upl = false;
-        if (await this.add({ text: this.text, media_ids: ms.map((m) => m.id), source: "photo", seconds: 8, ...(cid ? { client_id: cid } : {}) })) noteCid = cid;
-        this.text = "";
+        if (await this.add({ text: this.text, media_ids: ms.map((m) => m.id), source: "photo", seconds: 8, ...(cid ? { client_id: cid } : {}) })) {
+          noteCid = cid;
+          this.text = "";
+        }
       }
       catch (e) { fb.fail(e.message); toast(e.message, true); }
       finally {
@@ -361,8 +387,8 @@ const TechHome = {
     async organize() {
       // 已确认的日子不再重新整理（F-12）：之后记的内容不改动已确认的数量，列入下一次周确认的“迟到记录”，由技术员决定是否补入
       const done = (st) => ["submitted", "approved"].includes(st);
-      if (done(this.d.week.status) || (this.d.day_log && done(this.d.day_log.status))) { toast("这天的记录已确认，之后记的内容不改动已确认的数量，会列入下次周确认的“迟到记录”"); return; }
-      this.org = true; try { const l = await POST("/api/logs/organize", {}); go("log", { id: l.id }); } catch (e) { toast(e.message, true); } finally { this.org = false; }
+      if (done(this.d.week?.status) || (this.d.day_log && done(this.d.day_log.status))) { toast("这天的记录已确认，之后记的内容不改动已确认的数量，会列入下次周确认的“迟到记录”"); return; }
+      this.org = true; try { const l = await POST("/api/logs/organize", { preserve_edits:true }); go("log", { id: l.id }); } catch (e) { toast(e.message, true); } finally { this.org = false; }
     },
   },
 };
@@ -370,32 +396,69 @@ const TechHome = {
 // 日志采集：语音优先
 const TechLog = {
   components: { VoiceButton, SrcChips, ReviewTable },
-  template: `<div v-if="log" class="rd-fx"><page-head :page="isWeek ? 'week' : 'daylog'" :title="isWeek ? undefined : log.log_date + ' 施工日志'" :steps="isWeek ? 'week' : ''" :current="step">
+  template: `<div v-if="log" :class="['rd-fx','field-tech',{'field-ready-log':prepared,'field-week':isWeek}]"><page-head :page="isWeek ? 'week' : 'daylog'" :title="isWeek ? undefined : log.log_date + ' 施工日志'" :steps="isWeek ? 'week' : ''" :current="step">
     <template #badge><span :class="['chip', STATUS_CHIP[log.status]]">{{ STATUS[log.status] }}</span></template>
     <template #meta><template v-if="isWeek">{{ log.log_date }} ~ {{ log.period_end }}</template></template></page-head>
-  <div class="banner info" v-if="!isWeek && log.auto && weeklyMode">由随手记自动整理，随本周确认一并提交。<a v-if="log.week_log_id" @click="go('log', {id: log.week_log_id})">去本周确认 →</a></div>
-  <div class="banner warn" v-if="log.status === 'returned'">审核退回：{{ log.review_note }}</div>
+  <section v-if="!isWeek && prepared" class="field-result">
+    <div class="field-result-head">
+      <div><b>{{ log.imported ? '日报导入结果' : log.has_ai_draft ? 'AI 整理结果' : '施工日志' }}</b><small>{{ log.log_date }} · {{ STATUS[log.status] }}</small></div>
+      <button type="button" v-if="weeklyMode && log.week_log_id" :disabled="linking || drafting || uploading" @click="toWeek">{{ dirty ? '保存并去周确认' : '去本周确认' }}<ic n="chevron"></ic></button>
+    </div>
+    <div class="field-extract" v-if="c.progress?.length">
+      <button type="button" v-for="(a,i) in c.progress" :key="i" @click="inspectRow(i)">
+        <span>{{ activityTitle(a) }}<small>{{ a.activity_code || '未挂接 P6' }}</small></span>
+        <strong v-if="a.qty != null">{{ a.qty }} <small>{{ a.unit }}</small></strong>
+        <strong v-else-if="a.pct != null"><small>累计</small> {{ a.pct }}%</strong><span v-else>数量待核</span><ic n="chevron"></ic>
+      </button>
+    </div>
+    <div class="field-result-text" v-else>{{ recordText(c.summary) || '未提取到工程量，请检查记录' }}</div>
+    <div class="field-raw" v-if="voice || log.photos.length">
+      <button v-if="log.photos.length" type="button" class="field-shot" aria-label="查看现场原图" @click="store.viewer=log.photos[0].url || log.photos[0].thumb"><img :src="log.photos[0].thumb" alt=""><small v-if="log.photos.length>1">{{ log.photos.length }}</small></button>
+      <button type="button" class="field-quote" @click="sourceOpen = !sourceOpen" :aria-expanded="sourceOpen"><b>{{ log.imported ? '导入说明' : '整理依据' }}</b><span>{{ voice || '查看现场照片' }}</span></button>
+    </div>
+    <button v-if="editable" :aria-expanded="sourceOpen" type="button" class="field-adjust" @click="sourceOpen = !sourceOpen">{{ sourceOpen ? '收起原始记录' : '补充口述、照片或重新生成' }}<ic n="chevron"></ic></button>
+  </section>
+  <div class="field-sent" role="status" v-if="log.status === 'submitted' && (isWeek || !weeklyMode)"><ic n="check-circle"></ic><b>已交工程主管复核</b><button type="button" class="zb-link" @click="go('home')">回到随手记</button></div>
+  <div class="field-sent" role="status" v-if="log.status==='approved' && (isWeek || !weeklyMode)">
+    <ic n="check-circle"></ic><b>复核通过</b><span>{{log.reviewer || '工程主管'}}　{{(log.reviewed_at || '').slice(5,16).replace('T',' ')}}</span>
+    <button type="button" class="zb-link" @click="go('home')">回到随手记</button>
+  </div>
+  <div class="field-paused" v-if="awaitingInfo && log.status==='submitted'" role="status">暂时无法更新复核状态。<button type="button" class="zb-link" @click="refreshPhotos">重试</button></div>
+  <section class="field-return" v-if="log.status==='returned'">
+    <header><b>退回补正</b><span v-if="log.reviewer">{{log.reviewer}}</span></header>
+    <p role="status">{{ log.review_note || '请核对原记录后重新提交' }}</p>
+    <div v-if="isWeek && editable">
+      <button type="button" class="btn" v-if="prepared && wrRows.length" @click="correctAt('qty')">核改工程量</button>
+      <button type="button" class="btn" @click="correctAt('note')">补充说明</button>
+    </div>
+  </section>
   <div class="banner warn" v-if="!isWeek && log.pending_notes">你改过这份草稿，之后又记了 {{ log.pending_notes }} 条随手记，还没并入。<a @click="reorganize">重新整理（会覆盖你的修改）</a></div>
   <log-progress-trust :log="log"></log-progress-trust>
   <div class="banner warn" v-if="store.me.ai.provider === 'mock'">离线模拟模型：草稿不代表真实识别能力</div>
-  <div class="card" v-if="isWeek"><h2>本周记录</h2>
+  <button v-if="isWeek && prepared" class="field-week-toggle" type="button" @click="openDays=!openDays" :aria-expanded="openDays">
+    <ic n="calendar"></ic><span>本周记录</span><b>{{ log.days.filter(dayHasContent).length }} <span>{{store.me.user.lang==="en" && log.days.filter(dayHasContent).length===1 ? "day" : "天"}}</span></b>
+    <span class="grow"></span>{{ openDays ? '收起' : '核对来源与补充' }}<ic n="chevron"></ic>
+  </button>
+  <div class="card" v-if="isWeek" v-show="!prepared || openDays"><h2 v-if="!prepared">本周记录</h2>
     <div class="wk-days"><div v-for="d in log.days" :key="'t' + d.date" :class="['wk-day', {on: dayHasContent(d), today: d.date === today()}]"><b>{{ weekDayLabel(d.date).slice(0, 2) }}</b><span>{{ d.date.slice(8) }}</span><i>{{ dayHasContent(d) ? '有记录' : '无记录' }}</i></div></div>
     <div class="wk-empty" v-if="editable && weekEmpty"><span class="wk-empty-i"><ic n="mic"></ic></span><b>本周还没有记录</b><div class="tiny muted">本周还没有记录，先去随手记说一句，AI 会把每天的记录整理进周确认</div>
       <button class="btn primary" type="button" @click="go('home')"><ic n="mic"></ic> 去随手记</button></div>
     <div class="readrow row" v-for="d in log.days.filter(dayHasContent)" :key="d.date"><span class="chip nowrap" :class="dayHasContent(d) ? 'blue' : ''">{{ weekDayLabel(d.date) }}</span>
       <span class="tiny muted nowrap" v-if="d.log_id" title="周日志里的来源标签 D 编号对应这一天">D{{ dayRef(d) }}</span>
-      <span class="grow small">{{ d.summary || (d.notes ? d.notes + ' 条随手记' : '无记录') }}</span>
+      <span class="grow small">{{ recordText(d.summary) || (d.notes ? d.notes + ' 条随手记' : '无记录') }}</span>
       <a class="small" v-if="d.log_id && dayHasContent(d)" @click="go('log', {id: d.log_id})">查看</a></div>
-    <div class="rd-wsup" v-if="editable"><div class="mt"><voice-button @text="addVoice"></voice-button></div>
-      <textarea class="in mt" rows="2" v-model="voice" @input="dirty = true" placeholder="补充说明（可选）：漏记或需更正内容"></textarea></div></div>
+    <div class="rd-wsup" v-if="editable">
+      <button v-if="!voice" type="button" class="zb-link field-addon" :aria-expanded="extra" @click="extra=!extra">{{ extra ? '收起补充说明' : '补充本周遗漏或更正' }}</button>
+      <div v-show="extra || voice"><div class="mt"><voice-button @text="addVoice"></voice-button></div>
+      <textarea ref="supplement" class="in mt" rows="2" v-model="voice" @input="dirty = true" placeholder="补充说明（可选）：漏记或需更正内容"></textarea></div></div></div>
   <div class="card mt" v-if="isWeek && (late.inWeek.length || (editable && late.carry.length))"><h2>迟到记录</h2>
     <div class="tiny muted">按记录时间归入当天。所属周已确认的，不改动已确认的数量；要不要补进本周，由你决定。</div>
     <div class="readrow row" v-for="n in late.inWeek" :key="'i' + n.note_id"><span class="chip orange nowrap">{{ lateText(n) }}</span>
-      <span class="grow small">{{ weekDayLabel(n.note_date) }}{{ n.time ? ' ' + n.time : '' }} · {{ n.text || '随手记' }}<span class="tiny muted" v-if="n.week_confirmed"> · 本周已确认，数量未改动</span></span></div>
+      <span class="grow small">{{ weekDayLabel(n.note_date) }}{{ n.time ? ' ' + n.time : '' }} · {{ recordText(n.text) || '随手记' }}<span class="tiny muted" v-if="n.week_confirmed"> · 本周已确认，数量未改动</span></span></div>
     <template v-if="editable"><div class="readrow row" v-for="n in late.carry" :key="'c' + n.note_id"><span class="chip orange nowrap">{{ lateText(n) }}</span>
-      <span class="grow small">{{ weekDayLabel(n.note_date) }}{{ n.time ? ' ' + n.time : '' }} · {{ n.text || '随手记' }}<span class="tiny muted"> · 所属周已确认</span></span>
+      <span class="grow small">{{ weekDayLabel(n.note_date) }}{{ n.time ? ' ' + n.time : '' }} · {{ recordText(n.text) || '随手记' }}<span class="tiny muted"> · 所属周已确认</span></span>
       <button class="btn sm" :disabled="lateUsed.includes(n.note_id)" @click="takeLate(n)">{{ lateUsed.includes(n.note_id) ? '已补入' : '补入本周' }}</button></div></template></div>
-  <template v-if="editable && !isWeek">
+  <div v-if="editable && !isWeek" v-show="!prepared || sourceOpen" class="field-source">
     <div class="card"><h2>① 口述记录</h2>
       <voice-button @text="addVoice"></voice-button>
       <textarea class="in mt" rows="4" v-model="voice" @input="dirty = true" placeholder="例：3号墩承台钢筋绑扎完成六成，钢筋工12人；钢筋缺口8吨；明日继续绑扎、支模。"></textarea>
@@ -405,8 +468,10 @@ const TechLog = {
         <div class="rd-phw" v-for="(p, i) in log.photos" :key="p.id"><ev-photo :src="p.thumb" :full="p.url" :label="'P' + (i + 1)" size="f" :time="phTime(p)">{{ safetyText(p) ? (phTime(p) ? ' · ' : '') + safetyText(p) : '' }}</ev-photo>
           <button class="rd-phx" @click="removePhoto(p)" title="移除这张照片" aria-label="移除这张照片"><ic n="x"></ic></button></div>
         <button type="button" class="rd-phadd" :disabled="uploading" @click="upload()"><ic n="camera"></ic><span>{{ uploading ? '上传中' : '拍照' }}</span></button></div></div>
-  </template>
-  <button v-if="editable" class="btn ai big block mt" :disabled="drafting || weekEmpty || (!isWeek && !voice.trim() && !log.photos.length)" @click="draft">
+  </div>
+  <div class="field-readonly" v-if="prepared && !isWeek && !editable && sourceOpen"><p>{{ voice }}</p>
+    <ev-photo v-for="p in log.photos" :key="p.id" :src="p.thumb" :full="p.url" size="f"></ev-photo></div>
+  <button v-if="editable" class="btn ai big block mt" v-show="!prepared || (isWeek ? openDays : sourceOpen)" :disabled="drafting || weekEmpty || (!isWeek && !voice.trim() && !log.photos.length)" @click="draft">
     {{ drafting ? (isWeek ? 'AI 汇总中 ' : 'AI 生成中 ') + sec + 's' : isWeek ? ((log.has_ai_draft || log.imported) ? '重新汇总' : 'AI 汇总本周') : ((log.has_ai_draft || log.imported) ? '③ 重新生成' : '③ 生成日志') }}</button>
 
   <details class="card mt" v-if="openQs.length && editable"><summary><b>待确认疑问 {{ openQs.length }} 项</b> <span class="tiny muted">可选答，不影响提交</span></summary>
@@ -417,26 +482,30 @@ const TechLog = {
 
   <template v-if="(log.has_ai_draft || log.imported) || !editable">
     <div class="rd-body" v-fit="240"><!-- 一屏化（验收 I15）：电脑端日志预览在面板内滚动，提交栏留在面板外 -->
-    <div class="card mt" v-if="isWeek && log.week_review && log.week_review.rows.length">
-      <review-table title="本周完成工程量：逐个作业核对（提交后更新进度计划）" :rows="wrRows" v-model="decisions" :readonly="!editable" :bulk="true" :cols="WR_COLS"
+    <div ref="weekCheck" tabindex="-1" class="card mt field-check" v-if="isWeek && log.week_review && log.week_review.rows.length">
+      <review-table title="核对本周工程量" :rows="wrRows" v-model="decisions" :readonly="!editable" :bulk="true" :cols="WR_COLS"
         hint="AI 汇总来自每日日志，点开“依据”可看是哪几天哪条记录。选“无法判断”或“不采纳”的作业不提交数量，不会补零。"></review-table></div>
     <div class="card mt" v-if="log.hazards && log.hazards.length"><h2><ic n="helmet"></ic> 照片识别隐患 {{ log.hazards.length }} 项</h2>
       <div class="readrow" v-for="h in log.hazards" :key="h.id" @click="go('finding', {id: h.id})" style="cursor:pointer"><span :class="['chip', LEVEL_F[h.level]]">{{ h.level_name }}</span><span class="chip orange" v-if="h.candidate">候选</span> {{ h.title }}</div></div>
-    <div class="card mt"><div class="row between"><h2>日志预览</h2><button class="btn sm" v-if="editable" @click="toggleEdit">{{ editing ? '完成修改' : '修改' }}</button></div>
-      <div class="small mt"><b>{{ c.summary }}</b></div>
+    <div class="card mt" :class="{'log-editing':editing}" :inert="logSaving || null"><div class="row between"><h2>{{ editing ? '修改日志' : '日志预览' }}</h2><button class="btn sm" v-if="editable && !editing" @click="toggleEdit">修改</button></div>
+      <div class="small mt"><b>{{ recordText(c.summary) }}</b></div>
       <div v-for="sec in SECTIONS" :key="sec.key" class="sec" v-show="!(isWeek && sec.key === 'progress') && ((c[sec.key] || []).length || editing)">
         <div class="sec-h"><h3>{{ secTitle(sec) }}</h3><div class="grow"></div>
-          <button class="btn ghost sm" v-if="editing && (sec.key === 'labor' || sec.key === 'machinery')" @click="carry">同昨日</button>
-          <button class="btn ghost sm" v-if="editing" @click="addRow(sec)"><ic n="plus"></ic></button></div>
+          <button class="btn ghost sm" v-if="editing && sec.key === 'labor'" @click="carry">沿用上次人机</button>
+          <button class="btn ghost sm" v-if="editing" :aria-label="'添加'+secTitle(sec)" @click="addRow(sec)"><ic n="plus"></ic>添加</button></div>
         <div v-for="(row, i) in c[sec.key]" :key="i" :id="'row-' + sec.key + '-' + i" :class="['item', rowFlag(sec.key, i)]">
           <template v-if="editing">
-            <template v-for="col in sec.cols" :key="col.k">
-              <select v-if="col.type === 'act'" :class="['in', col.grow ? 'wide' : '']" v-model="row[col.k]" @change="dirty = true"><option value="">（未挂接）</option>
-                <option v-for="a in actOptions(row[col.k])" :key="a.code" :value="a.code">{{ a.short_name || a.name }}</option></select>
-              <select v-else-if="col.type === 'sel'" class="in" v-model="row[col.k]" @change="dirty = true"><option v-for="o in col.opts" :key="o">{{ o }}</option></select>
-              <input v-else :class="['cell', col.type === 'num' ? 'num' : '', col.grow ? 'wide' : '']" :placeholder="col.label" :value="row[col.k]"
-                @input="setCell(row, col, $event.target.value)" :inputmode="col.type === 'num' ? 'decimal' : 'text'">
-            </template><button class="btn ghost sm del" @click="c[sec.key].splice(i, 1); dirty = true"><ic n="x"></ic></button>
+            <div class="log-line"><b>{{ secTitle(sec).split('（')[0] }} {{ i+1 }}</b><button class="btn ghost sm del" @click="removeLine(sec,i)" :aria-label="'删除'+secTitle(sec)+'第'+(i+1)+'行'">移除</button></div>
+            <label v-for="col in sec.cols" :key="col.k" :class="{'log-span':col.type==='act'||col.k==='desc'||col.k==='measure'||col.k==='note'}">
+              <span>{{col.label}}</span>
+              <select v-if="col.type === 'act'" class="in" v-model="row[col.k]" @change="dirty=true"><option value="">（未挂接）</option>
+                <option v-for="a in actOptions(row[col.k])" :key="a.code" :value="a.code">{{ a.short_name || a.name || a.code }}</option></select>
+              <select v-else-if="col.type === 'sel'" class="in" v-model="row[col.k]" @change="dirty=true"><option v-for="o in col.opts" :key="o">{{ o }}</option></select>
+              <textarea v-else-if="col.k==='desc'||col.k==='measure'" class="in" rows="2" v-model="row[col.k]" @input="dirty=true"></textarea>
+              <input v-else class="cell in" v-model="row[col.k]" @input="dirty=true" :inputmode="col.type === 'num' ? 'decimal' : 'text'"
+                :aria-invalid="col.type==='num' && logNumberBad(row[col.k])">
+              <small v-if="col.type==='num' && logNumberBad(row[col.k])" role="alert">只填数字，不含单位</small>
+            </label>
           </template>
           <div v-else class="grow small">{{ readable(sec.key, row) }} <src-chips :sources="row.sources" :photos="log.photos"></src-chips></div>
         </div></div>
@@ -448,15 +517,21 @@ const TechLog = {
     </div>
   </template>
   <ai-note :page="isWeek ? 'week' : 'daylog'"></ai-note>
-  <div class="bottom-bar" v-if="editable && (log.has_ai_draft || log.imported) && (isWeek || !weeklyMode)">
+  <div class="bottom-bar log-finish" v-if="editing && editable">
+    <div class="grow small" aria-live="polite">
+      <template v-if="removed">已移除一行 <button class="btn sm" :disabled="logSaving" @click="undoLine">撤销</button></template>
+      <template v-else>{{ dirty ? '修改尚未保存' : '编辑中' }}</template></div>
+    <button class="btn primary" :disabled="logSaving || submitting" @click="toggleEdit">{{logSaving ? '保存中…' : '完成修改'}}</button></div>
+  <div class="bottom-bar" v-else-if="editable && (log.has_ai_draft || log.imported) && (isWeek || !weeklyMode)">
     <span class="small muted grow">用时 {{ Math.floor(active / 60) }}分{{ active % 60 }}秒<b class="rt-left" v-if="wrLeft"> · 还有 {{ wrLeft }} 项作业未决定</b></span>
-    <button class="btn primary big" :disabled="submitting || wrLeft > 0" @click="submit">{{ submitting ? '提交中' : '确认提交' }}</button></div>
+    <button class="btn primary big" :disabled="submitting || wrLeft > 0" @click="submit">{{ submitting ? '提交中' : log.status==='returned' ? '重新提交' : '确认提交' }}</button></div>
 </div><div v-else class="empty">{{ err || '加载中' }} <button class="btn sm" v-if="err" @click="reload">重试</button></div>`,
-  data: () => ({ log: null, c: {}, decisions: {}, WR_COLS: { item: "作业", ai: "AI 汇总的本周工程量", ev: "依据（哪几天哪条）", dec: "人工决定" }, voice: "", dirty: false, drafting: false, sec: 0, uploading: false, submitting: false, editing: false,
+  data: () => ({ removed:null,logSaving:false,awaitingInfo:false, sourceOpen: false, openDays:false, extra:false, linking:false, log: null, c: {}, decisions: {}, WR_COLS: { item: "作业", ai: "AI 汇总的本周工程量", ev: "依据（哪几天哪条）", dec: "人工决定" }, voice: "", dirty: false, drafting: false, sec: 0, uploading: false, submitting: false, editing: false,
     active: 0, timer: null, err: "", lateList: [], lateUsed: [], store, STATUS, STATUS_CHIP, SECTIONS, LEVEL_F }),
   computed: {
     editable() { return this.log && this.log.editable; },
     isWeek() { return this.log && this.log.period === "week"; },
+    prepared() { return !!(this.log && (this.log.has_ai_draft || this.log.imported || !this.editable)); },
     weeklyMode() { return ((store.me.project || {}).config || {}).cadence !== "day"; },
     openQs() { return (this.log.qa || []).map((q, i) => ({ ...q, i })).filter((q) => !q.answer); },
     // 周确认里“与每日合计不一致/没有数量”的提示已在核对表对应行显示，这里不重复
@@ -476,7 +551,11 @@ const TechLog = {
     },
     wrLeft() { return this.isWeek && this.log.week_review && this.editable ? reviewStatus(this.wrRows, this.decisions, "adopt").remaining : 0; },
     // 周确认流程：汇总 → 核对 → 提交 → 项目部核定；当前步骤由日志真实状态与未决定的行数算出
-    step() { return this.isWeek ? weekStep(this.log, this.wrLeft) : -1; },
+    step() {
+      if(!this.isWeek)return -1;
+      if(this.log.status==='returned' && this.prepared && this.wrRows.length)return 1;
+      return weekStep(this.log, this.wrLeft);
+    },
   },
   async mounted() {
     try {
@@ -488,13 +567,42 @@ const TechLog = {
       this.loadLate();
     } catch (e) { this.err = e.message; }
     this.timer = setInterval(() => { if (this.editable && document.visibilityState === "visible") { this.active++; if (this.active % 5 === 0) lsSet(`zb_active_${this.log.id}`, this.active); } }, 1000);
-    this.poll = setInterval(() => this.refreshPhotos(), 8000);
+    this.poll = setInterval(() => this.refreshPhotos(), 6000);
+    document.addEventListener("visibilitychange", this.refreshPhotos);
     this.onSynced = () => { if (this.log) GET(`/api/logs/${this.log.id}`).then((l) => { this.log = { ...this.log, photos: l.photos, hazards: l.hazards }; }).catch(() => {}); };
     window.addEventListener("zb-quick-synced", this.onSynced);
   },
-  unmounted() { clearInterval(this.timer); clearInterval(this.poll); window.removeEventListener("zb-quick-synced", this.onSynced); },
+  unmounted() { clearInterval(this.timer); clearInterval(this.poll); document.removeEventListener("visibilitychange",this.refreshPhotos); window.removeEventListener("zb-quick-synced", this.onSynced); },
   methods: {
     go, today, dayHasContent, weekDayLabel, lateText,
+    activityTitle(a) {
+      const x = this.log.activities.find(x => x.code === a.activity_code);
+      return x?.short_name || x?.name || a.activity_short || a.activity_code || "工程量";
+    },
+    async correctAt(target) {
+      if(target==='note'){this.openDays=true; this.extra=true;}
+      await this.$nextTick();
+      let el=this.$refs[target==='note'?'supplement':'weekCheck'];
+      if(!el)return;
+      // 只有一项且已选择修改时，才直接选中原值。多项时不替用户推断退回针对哪一行。
+      if(target==='qty' && this.wrRows.length===1)el=el.querySelector('input.rt-in')||el;
+      el.focus({preventScroll:true});
+      if(target==='qty' && el.tagName==='INPUT')el.select();
+      el.scrollIntoView({block:el.tagName==='DIV'?'start':'center'});
+    },
+    inspectRow(i) {
+      const row = document.getElementById("row-progress-" + i);
+      if (row) { row.scrollIntoView({block:"center"}); row.tabIndex=-1; row.focus({preventScroll:true}); }
+    },
+    async toWeek() {
+      if (this.linking) return;
+      this.linking=true;
+      try {
+        await this.save();
+        if (!this.dirty) go("log",{id:this.log.week_log_id});
+      } catch(e) { toast(e.message,true); }
+      finally { this.linking=false; }
+    },
     reload() { location.reload(); },
     // 迟到记录（D5）：服务器还没有这个接口或离线时不显示
     async loadLate() {
@@ -514,7 +622,7 @@ const TechLog = {
     },
     dayRef(d) { return this.log.days.filter((x) => x.log_id && x.date <= d.date).length || "-"; },  // 与日志正文来源标签的 D 编号一致（按有日志的天排序）
     apply(l) {
-      this.log = l; this.c = clone(l.content); this.voice = l.voice_text; this.dirty = false;
+      this.removed=null; this.log = l; this.c = clone(l.content); this.voice = l.voice_text; this.dirty = false;
       this.decisions = l.week_review ? reviewFromSaved(l.week_review.rows) : {};  // 退回后重新提交：带出上次的决定，可改
     },
     async reorganize() {  // 新随手记未并入人工改过的草稿：技术员确认后才按全部随手记重新整理（覆盖手改）
@@ -525,12 +633,30 @@ const TechLog = {
     phTime(p) { return String(p.taken_at || p.uploaded_at || "").slice(5, 16).replace("T", " "); },   // 照片时间：拍摄时间优先，没有则写上传时间（MM-DD HH:mm）
     safetyText(p) { return { queued: "待上传", pending: "识别中", hazard: "发现隐患", clear: "未见隐患", failed: "识别失败", skipped: "未识别" }[p.safety_status] || ""; },
     async refreshPhotos() {
-      if (!this.log || !this.log.photos.some((p) => p.safety_status === "pending")) return;
-      const l = await GET(`/api/logs/${this.log.id}`); this.log = { ...this.log, photos: l.photos, hazards: l.hazards };
+      const current=this.log;
+      if(!current || document.hidden || this.refreshing)return;
+      const pending=current.photos.some(p=>p.safety_status==="pending");
+      const waiting=current.status==="submitted" && (this.isWeek || !this.weeklyMode);
+      if(!pending && !waiting)return;
+      this.refreshing=true;
+      try{
+        if(waiting && !pending){
+          const t=await GET("/api/field-handoff?log_id="+current.id,{quiet:true});
+          this.awaitingInfo=false;
+          if(t.status===current.status && t.version===current.version)return;
+        }
+        const latest=await GET("/api/logs/"+current.id,{quiet:true});
+        if(current!==this.log || latest.id!==current.id)return;
+        if(waiting && !this.submitting && !this.dirty && latest.status!==current.status){
+          this.apply(latest);
+          if(["approved","returned"].includes(latest.status))toast(latest.status==="approved"?"工程主管已复核通过":"已退回，请查看复核意见");
+        }else this.log={...current,photos:latest.photos,hazards:latest.hazards};
+      }catch(_){this.awaitingInfo=waiting;}
+      finally{this.refreshing=false;}
     },
     async toggleEdit() {
-      if (this.editing) { try { await this.save(); if (this.dirty === false) toast("已保存"); } catch (e) { toast(e.message, true); } }
-      this.editing = !this.editing;
+      if (this.editing) { try { await this.save(); if (this.dirty === false) toast("已保存"); } catch (e) { toast(e.message, true); return; } }
+      this.removed=null; this.editing = !this.editing;
     },
     secTitle(sec) { return this.isWeek ? ({ tomorrow: "下周计划", progress: "本周完成工程量（提交后更新进度计划）", labor: "人员投入（日均）", machinery: "机械投入（日均）" }[sec.key] || sec.title) : sec.title; },
     readable(key, r) {
@@ -547,12 +673,33 @@ const TechLog = {
     },
     rowFlag(sec, i) { const c = this.log.checks.filter((x) => x.section === sec && x.index === i); return c.some((x) => x.level === "error") ? "err" : c.some((x) => x.level === "warn") ? "flag" : ""; },
     actOptions(cur) { const list = this.log.activities.slice(); if (cur && !list.find((a) => a.code === cur)) list.unshift({ code: cur, name: "" }); return list; },
-    setCell(row, col, v) { if (col.type === "num") { const n = v.trim() === "" ? null : Number(v); if (!Number.isNaN(n)) row[col.k] = n; } else row[col.k] = v; this.dirty = true; },
-    addRow(sec) { (this.c[sec.key] = this.c[sec.key] || []).push(blankRow(sec)); this.dirty = true; },
+    logNumberBad,
+    removeLine(sec,i){
+      const [row]=this.c[sec.key].splice(i,1);
+      this.removed={key:sec.key,i,row};this.dirty=true;
+    },
+    undoLine(){
+      if(!this.removed)return;
+      const {key,i,row}=this.removed;
+      this.c[key].splice(i,0,row);this.removed=null;this.dirty=true;
+    },
+    addRow(sec) {
+      const rows=this.c[sec.key] ||= [];
+      rows.push(blankRow(sec)); this.dirty=true;
+      this.$nextTick(()=>{const row=this.$el.querySelector(`#row-${sec.key}-${rows.length-1}`);row?.scrollIntoView({block:"center"});row?.querySelector("input,textarea,select")?.focus({preventScroll:true});});
+    },
     async save() {
-      if (!this.dirty) return;
-      const l = await PUT(`/api/logs/${this.log.id}`, { content: this.c, version: this.log.version, voice_text: this.voice });
-      this.log = l; this.dirty = false;
+      if(this.logSaving)throw new Error("日志正在保存，请稍候");
+      if(!this.dirty)return;
+      const content=logPayload(this.c,this.$el),voice_text=this.voice;
+      this.logSaving=true;
+      try{
+        const l=await PUT(`/api/logs/${this.log.id}`,{content,version:this.log.version,voice_text});
+        this.log=l;
+        if(voice_text!==this.voice||JSON.stringify(content)!==JSON.stringify(logPayload(this.c,this.$el)))
+          throw new Error("保存期间有新修改，请再次保存");
+        this.c=content;this.dirty=false;this.removed=null;
+      }finally{this.logSaving=false;}
     },
     async upload() {
       const got = await takePhotosToUpload(); if (!got) return;
@@ -574,7 +721,7 @@ const TechLog = {
     },
     async draft() {
       this.drafting = true; this.sec = 0; const t = setInterval(() => this.sec++, 1000);
-      try { await this.save(); this.apply(await POST(`/api/logs/${this.log.id}/draft`, { voice_text: this.voice })); }
+      try { await this.save(); this.apply(await POST(`/api/logs/${this.log.id}/draft`, { voice_text: this.voice })); this.sourceOpen = false; this.openDays = false; }
       catch (e) { toast(e.message, true); } finally { clearInterval(t); this.drafting = false; }
     },
     async answer(i, v) {
@@ -584,8 +731,12 @@ const TechLog = {
         if (!this.openQs.length) { toast("已回答，正在更新日志"); await this.draft(); }
       } catch (e) { toast(e.message, true); }
     },
-    other(i) { const v = prompt("请输入说明："); if (v && v.trim()) this.answer(i, v.trim()); },
-    async carry() { try { await this.save(); this.apply(await POST(`/api/logs/${this.log.id}/carry`)); toast("已沿用昨日人员机械"); } catch (e) { toast(e.message, true); } },
+    async other(i) { const v = await decideAt({title:"补充现场说明",label:"补充内容",required:true,ok:"填入说明"}); if (v && v.trim()) this.answer(i, v.trim()); },
+    async carry(){
+      await decideAt({title:"沿用上次人员和机械",subject:`将替换人员 ${this.c.labor?.length||0} 行和机械 ${this.c.machinery?.length||0} 行`,
+        help:"取本人此前最近一份已提交或通过的日志。当前其他修改一并保存，请核对现场变化。",confirmOnly:true,ok:"替换两栏",
+        save:async()=>{await this.save();this.apply(await POST(`/api/logs/${this.log.id}/carry`));toast("人员和机械已更新，请核对");}});
+    },
     async submit() {
       this.submitting = true;
       try {
@@ -719,22 +870,26 @@ const AssignBox = {
 const FD_MEM = new Map();
 const FindingDetail = {
   components: { AssignBox, CandidateBox },
+  emits: ["changed"],
   props: ["id", "embed"],   // embed：嵌在安全/质量页右侧详情栏里，不再出页头和边界说明（页面本身已有）
-  template: `<div v-if="f" :class="['rs-fd', {'fd-embed': embed, 'rs-fd-busy': switching}]" :aria-busy="switching ? 'true' : null"><page-head page="finding" :steps="stepFlow" :current="stepNow" v-if="!embed"><template #meta><a @click="back">← 返回</a> · S{{ f.id }} · 发现 {{ fmtDT(f.created_at) }}</template></page-head>
+  template: `<div v-if="f" :class="['rs-fd', {'fd-embed': embed, 'rs-fd-busy': switching}]" :aria-busy="switching ? 'true' : null"><page-head page="finding" :steps="stepFlow" :current="stepNow" v-if="!embed"><template #meta><a v-if="!$fromPage?.()" @click="back">← 返回 · </a>S{{ f.id }} · 发现 {{ fmtDT(f.created_at) }}</template></page-head>
   <div class="banner info" v-if="offline">没有网络，显示本机暂存内容</div>
   <section class="zb-card rs-fd-card" :key="f.id"><div class="rs-fd-a"><div class="row wrap rs-fd-chips"><span :class="['chip', LEVEL_F[f.level]]">{{ f.level_name }}</span><span class="chip">{{ f.agent_name }}</span>
       <span :class="['chip', f.candidate ? 'orange' : '']">{{ f.status_name }}</span><span class="tiny muted" v-if="embed">S{{ f.id }} · {{ fmtDT(f.created_at) }}</span>
       <a class="zb-link rs-fd-open" v-if="embed" @click="go('finding', {id: f.id})">单独打开 <ic n="chevron"></ic></a></div>
     <h2 class="rs-fd-t">{{ f.title }}</h2>
-    <candidate-box v-if="f.candidate" :f="f" :thumb="false" @changed="load"></candidate-box>
+    <div v-if="f.candidate && f.photo" class="work-origin"><ev-photo size="f" :src="f.photo.thumb" :full="f.photo.url" label="识别依据" alt="现场候选照片"></ev-photo></div>
+    <candidate-box v-if="f.candidate" :f="f" :thumb="false" :detail="true" @changed="updated"></candidate-box>
     <dl class="rs-facts" v-if="facts.length"><template v-for="x in facts" :key="x[0]"><dt>{{ x[0] }}</dt><dd :class="x[2]">{{ x[1] }}<b v-if="x[0] === '责任人' && f.overdue" class="tc-over"> 已超期</b></dd></template></dl>
     <div v-if="f.body.points"><div class="small mt" v-for="(p, i) in f.body.points" :key="i"><ic n="square"></ic> [{{ p.stage }}] {{ p.item }} <span class="muted">（{{ p.record }}）</span></div></div>
     <div v-if="f.body.checks"><div class="small mt" v-for="(c, i) in f.body.checks" :key="i">· {{ c.message }}</div></div>
-    <a v-if="f.ref_type === 'log' && !isSubOrg()" class="small" @click="go('log', {id: f.ref_id})">查看日志 L{{ f.ref_id }} →</a></div>
-    <div class="rs-ev" v-if="showPair"><div class="ev-pair">
+    <a v-if="f.ref_type === 'log' && !isSubOrg() && !['manager','leader'].includes(roleOf())" class="small" @click="go('log', {id: f.ref_id})">查看日志 L{{ f.ref_id }} →</a></div>
+    <div class="rs-ev" v-if="showPair && !f.candidate"><div class="ev-pair">
       <ev-photo size="f" :src="f.photo && f.photo.thumb" :full="f.photo && f.photo.url" label="整改前 · 发现时" alt="发现时现场照片">{{ beforeCap }}</ev-photo>
       <ev-photo size="f" :src="f.rectify_photo && f.rectify_photo.thumb" :full="f.rectify_photo && f.rectify_photo.url" label="整改后" alt="整改后现场照片">{{ afterCap }}<span class="chip orange" v-if="lateUpload(f.rectify_photo)" title="拍完过了一段时间才传上来，时间以拍摄时间为准">补传</span></ev-photo></div></div>
-    <div class="rs-fd-b"><div class="banner info mt" v-for="a in pend" :key="a.cid">
+    <div class="rs-fd-b">
+      <button v-if="f.photo && f.rectify_photo" type="button" class="btn work-pair" @click="store.viewer={before:f.photo.url,after:f.rectify_photo.url,title:f.title,beforeTime:beforeCap,afterTime:afterCap}"><ic n="search"></ic>放大对照整改前后</button>
+      <div class="banner info mt" v-for="a in pend" :key="a.cid">
       <template v-if="a.status === 'failed'">整改照片没有提交：{{ a.err }}<template v-if="a.code === 'photo_before_dispatch' && a.canSafety"> <a @click="asSafety(a)">改作随手拍</a></template></template>
       <template v-else>整改照片已暂存，联网后自动提交复核</template></div>
     <div :class="['ai-box', 'mt', {muted: vv.back}]" v-if="vv"><div class="hd">安全智能体整改复核<template v-if="vv.back">（上一次提交）</template></div>
@@ -743,19 +898,24 @@ const FindingDetail = {
       <div class="small" v-if="vv.reason">{{ vv.reason }}</div>
       <div class="row wrap mt" v-if="vv.marks.length && canJudge"><span class="chip orange" v-for="m in vv.marks" :key="m">{{ m }}</span></div>
       <div class="row wrap mt" v-if="vv.reverify && canReverify"><button class="btn sm" :disabled="busy" @click="reverify">重新让 AI 复核</button></div></div>
+    <div class="work-next" v-if="!f.candidate && nextStep"><b>{{nextStep}}</b>
+      <p v-if="f.feedback_note && (f.returned || (f.status==='rectifying' && f.agent==='quality'))">{{f.returned?'退回原因':'整改说明'}}：{{f.feedback_note}}</p>
+    </div>
     <div class="row wrap mt rs-fd-acts" v-if="!isLeader() && !f.candidate">
       <button class="btn ai" v-if="canRectify && !pend.length" :disabled="upl" @click="rectify"><ic n="camera"></ic> {{ upl ? '上传中' : '拍整改照片' }}</button>
-      <button class="btn primary" v-if="f.status !== 'resolved' && canClose" @click="setStatus('resolved')">{{ f.agent === 'safety' ? '人工确认闭环' : f.status === 'rectifying' ? '确认闭环' : '已完成' }}</button>
+      <button class="btn primary" v-if="active && canClose && !f.self_submitted" @click="setStatus('resolved')">{{ f.agent === 'safety' ? '人工确认闭环' : f.status === 'rectifying' ? '确认闭环' : '已完成' }}</button>
       <button class="btn primary" v-if="canReport" @click="setStatus('rectifying')">整改完成，报工程主管复核</button>
       <button class="btn" v-if="f.status === 'rectifying' && canJudge" @click="setStatus('open', true)">退回重改</button>
       <button class="btn" v-if="canJudge && f.status !== 'dismissed' && f.status !== 'resolved'" @click="setStatus('dismissed')">误报/忽略</button>
       <button class="btn" v-if="canJudge && ['resolved', 'dismissed'].includes(f.status)" @click="setStatus('open')">重新打开</button>
       <button class="btn" v-if="can('nudge') && f.assignee_id && active" @click="nudge"><ic n="bell"></ic> 催办</button>
     </div>
-    <div class="mt rs-fd-assign" v-if="can('dispatch') && active"><div class="tiny muted mb">派单 / 改派</div><assign-box :finding="f" @changed="load"></assign-box></div>
+    <div class="mt rs-fd-assign" v-if="can('dispatch') && active"><div class="tiny muted mb">派单 / 改派</div><assign-box :finding="f" @changed="updated"></assign-box></div>
     <div class="thinking" v-if="upl"><div class="spinner"></div>整改照片上传中，传完即提交复核</div>
-    <div class="small mt" v-if="f.feedback_note && f.returned"><b>退回原因：</b>{{ f.feedback_note }}</div>
-    <div class="small muted mt" v-else-if="f.feedback_note">处理说明：{{ f.feedback_note }}</div></div></section>
+    <div class="small muted mt" v-if="f.feedback_note && !f.returned && f.status!=='rectifying'">处理说明：{{ f.feedback_note }}</div>
+    <details class="work-history" v-if="f.handling?.length"><summary>办理记录 · {{ f.handling.length }} 次<span>{{ f.handling.at(-1).action }}</span></summary>
+      <ol><li v-for="(a,i) in f.handling" :key="i"><span>{{fmtDT(a.at)}}</span><b>{{a.action}}</b> {{a.actor}}<p v-if="a.note">{{a.note}}</p></li></ol>
+    </details></div></section>
   <ai-note :page="f.agent === 'safety' ? 'safety' : 'quality'" v-if="!embed"></ai-note></div>
   <load-state v-else :loading="!err" :error="err || null" text="正在打开事项…" @retry="load"></load-state>`,
   data: () => ({ f: null, busy: false, upl: false, err: "", offline: false, now: Date.now(), polls: 0, switching: false, store, LEVEL_F }),
@@ -784,6 +944,15 @@ const FindingDetail = {
     stepNow() { return hazardStep(this.f); },
     active() { return ["open", "rectifying", "rejected"].includes(this.f.status) && !this.f.candidate; },
     // 安全事项由安全主管确认，质量/数据事项由工程主管确认；分包单位只提交整改
+    nextStep(){
+      const f=this.f;
+      if(!this.active)return "";
+      if(f.status==="rectifying")return f.self_submitted ? "已提交，请其他复核人核对" : (this.canJudge ? "待复核，请核对整改依据" : f.agent==="safety" ? "已提交，等待安全主管复核" : "已提交，等待工程主管复核");
+      if(f.returned)return "需重新整改"+(f.assignee?" · "+f.assignee:"");
+      if(f.kind==="qc_reminder")return "按质控点检查，落实后标记完成";
+      if(!f.assignee_id)return "尚未指派责任人";
+      return f.assignee+" · "+(f.agent==="safety"?"整改后回传现场照片":"整改后提交工程主管复核");
+    },
     canJudge() { return can(this.f.agent === "safety" ? "site_safety" : "site_quality"); },
     // RJ 10-18：分包不能闭环质量问题，只有质控提醒可以自己勾选完成；质量问题整改完“报工程主管复核”
     canClose() { return this.f.agent === "safety" ? can("site_safety") : (can("site_quality") || (isSubOrg() && this.f.kind === "qc_reminder")); },
@@ -807,9 +976,10 @@ const FindingDetail = {
   },
   unmounted() { this.gone = true; clearTimeout(this.pt); window.removeEventListener("zb-quick-synced", this.onSynced); window.removeEventListener("online", this.onOnline); },
   methods: {
-    go, can, isLeader, isSubOrg, fmtDT, lateUpload,
+    go, can, roleOf, isLeader, isSubOrg, fmtDT, lateUpload,
+    async updated(){ if(this.embed)this.$emit("changed", this.f.id);else await this.load(); },
     back() {   // 回到这条事项所在的台账（验收 D1）
-      const r = roleOf(), list = r === "tech" ? "tasks" : r === "sub_safety" ? "ledger" : this.f && this.f.agent === "quality" ? "quality" : "safety";
+      const r = roleOf(), list = r === "tech" ? "home" : r === "sub_safety" ? "ledger" : this.f && this.f.agent === "quality" ? "quality" : "safety";
       backOr(["tasks", "ledger", "quality", "safety"], list);
     },
     async load() {
@@ -840,13 +1010,14 @@ const FindingDetail = {
       this.polls++; this.pt = setTimeout(() => this.load(), 5000);
     },
     async rectify() {
-      const [file] = await takePhotos({ multi: false }); if (!file) return;
+      const fid=this.f.id;
+      const [file] = await takePhotos({ multi: false }); if (!file || +this.id!==fid) return;
       this.upl = true;  // 上传完成前按钮不可再点；慢网超时自动转本机暂存
       try {
         const fd = new FormData(); fd.append("purpose", "rectify"); addPhotos(fd, [file]); const [m] = await POST("/api/media", fd);
-        const r = await POST(`/api/findings/${this.id}/rectify`, { media_id: m.id });
+        const r = await POST(`/api/findings/${fid}/rectify`, { media_id: m.id });
         if (r && r.queued) { toast("已暂存，联网后自动提交复核"); return; }  // 本机暂存：不刷新（断网刷新只会失败），补传成功后自动刷新
-        this.polls = 0; await this.load();
+        this.polls = 0; if(fid===+this.id) await this.updated();
       } catch (e) {
         if (e.code === "photo_before_dispatch") this.rejected(e.message, file); else toast(e.message, true);
       } finally { this.upl = false; }
@@ -863,11 +1034,18 @@ const FindingDetail = {
       catch (e) { toast(e.message, true); } finally { this.busy = false; }
     },
     async setStatus(s, back) {
-      const note = s === "dismissed" ? prompt("请填写原因：") : back ? prompt("请填写退回原因（将通知责任人）：") : s === "rectifying" ? prompt("整改说明（可空，将通知工程主管）：", "") : "";
-      if (note === null) return;
-      if (back && !note.trim()) { toast("请填写退回原因", true); return; }
-      try { await POST(`/api/findings/${this.id}/status`, { status: s, note: note || "" }); await this.load(); toast("已更新"); } catch (e) { toast(e.message, true); }
+      if (this.switching || this.busy) return;
+      const f=this.f, id=f.id;
+      const title=back?"退回重改":s==="dismissed"?"不采纳":s==="rectifying"?"提交整改":s==="open"?"重新打开":f.kind==="qc_reminder"?"确认完成":"确认闭环";
+      const help=back?"责任人将收到原因和需要补充的内容。":s==="rectifying"?"提交后，由工程主管核对处理结果。":s==="resolved" && f.kind!=="qc_reminder"?(f.status==="rectifying"?"请确认已核对整改依据。":"尚无待复核的整改提交，请核实现场后再闭环。"):"";
+      const note=await decideAt({title,subject:f.title,help,label:back?"退回原因":s==="dismissed"?"不采纳原因":s==="rectifying"?"整改说明":"办理说明",
+        required:back || s==="dismissed",max:200, save:value=>POST("/api/findings/"+id+"/status",{status:s,note:value})});
+      if(note!==null){toast(s==="rectifying"?"已报工程主管复核":back?"已退回，等待重新整改":"已更新");if(id===+this.id) await this.updated();}
     },
-    async nudge() { const t = prompt("催办说明（可空）：", ""); if (t === null) return; try { await POST(`/api/findings/${this.id}/nudge`, { text: t }); toast("已催办，已通知对方"); } catch (e) { toast(e.message, true); } },
+    async nudge() {
+      const id=this.f.id;
+      const v=await decideAt({title:"催办",subject:this.f.title,label:"补充说明",help:"接收人　"+this.f.assignee,ok:"发送催办",max:100,save:text=>POST("/api/findings/"+id+"/nudge",{text})});
+      if(v!==null){toast("已发送催办");if(id===+this.id)await this.load();}
+    },
   },
 };

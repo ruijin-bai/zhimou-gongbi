@@ -23,6 +23,11 @@
 .cmd-row:last-child { border-bottom: none; }
 @media (max-width: 760px) {
   .cmd-panel { padding: 8px 12px 14px; }
+  .askrow .cmd .cmd-panel { max-height: calc(100vh - 210px); max-height: calc(100dvh - 210px); overflow-y: auto; }
+  .cmd-f > .grow { width: 100%; min-width: 0; }
+  .cmd-pick > .grow { flex: 1 1 65%; overflow-wrap: anywhere; }
+  .cmd-pick > .tiny { flex: 1 0 100%; overflow-wrap: anywhere; }
+  .cmd-f .in { max-width: 100%; }
   .cmd-f { flex-direction: column; gap: 2px; } .cmd-f > label { padding-top: 0; flex: none; }
   .cmd-row { flex-wrap: wrap; }
 }

@@ -17,6 +17,7 @@ from ..db import all_, audit, dumps, insert, loads, now_iso, one
 from . import p6
 from .parts import PROMPT_VERSION, _doc_base, _table, add_photos
 from .role_views import company_label
+from .p6ext import norm_unit
 from . import act_names as _an
 
 NOTICE = "AI整理，待商务/项目经理核实后使用"
@@ -120,13 +121,21 @@ def _impact(conn, pid: int, ev: dict, acts: dict) -> dict:
     total, has = 0.0, False
     for code in ev["codes"]:
         a = acts.get(code) or {}
-        rows = all_(conn, """SELECT lp.log_date, lp.qty, lp.unit FROM log_progress lp JOIN logs l ON l.id=lp.log_id
-                             WHERE lp.project_id=? AND lp.activity_code=? AND lp.qty IS NOT NULL AND lp.voided_at IS NULL AND l.status IN ('submitted','approved') AND l.period='day'
-                             ORDER BY lp.log_date""", (pid, code))
-        units = [r["unit"] for r in rows]
-        unit = max(set(units), key=units.count) if units else ""
-        base = [r["qty"] for r in rows if r["unit"] == unit and r["log_date"] not in dates and r["qty"] > 0]
-        evq = [{"date": r["log_date"], "qty": r["qty"]} for r in rows if r["unit"] == unit and r["log_date"] in dates]
+        rows = all_(conn, """SELECT lp.log_date, lp.qty, lp.unit, u.company FROM log_progress lp
+                             JOIN logs l ON l.id=lp.log_id AND l.project_id=lp.project_id JOIN users u ON u.id=l.author_id
+                             WHERE lp.project_id=? AND lp.activity_code=? AND lp.qty IS NOT NULL AND lp.voided_at IS NULL
+                             AND l.mode='ai' AND l.status IN ('submitted','approved') AND l.period='day'
+                             ORDER BY lp.log_date, lp.id""", (pid, code))
+        # 同一施工日多条记录先合计。周确认量不能当成一天的产量，也不借用其他分包的工效。
+        rows = [r for r in rows if company_label(r["company"]) == ev["company"]]
+        units = {norm_unit(r["unit"]) for r in rows}
+        unit = rows[0]["unit"] if len(units) == 1 else ""
+        daily = {}
+        if unit:
+            for r in rows:
+                daily[r["log_date"]] = daily.get(r["log_date"], 0) + r["qty"]
+        base = [v for day, v in daily.items() if day not in dates and v > 0]
+        evq = [{"date": day, "qty": v} for day, v in daily.items() if day in dates]
         baseline = round(sum(base) / len(base), 2) if len(base) >= 3 else None
         loss = round(sum(max(0.0, 1 - e["qty"] / baseline) for e in evq), 1) if baseline and evq else None
         if loss is not None:
@@ -172,7 +181,7 @@ def evidence(conn, user: dict, ev: dict) -> dict:
         for m in all_(conn, f"SELECT * FROM media WHERE id IN ({','.join('?' for _ in mids) or 'NULL'}) AND project_id=?", mids + [pid]):
             photos.setdefault(m["id"], _photo(m, f"随手记 {n['note_date']}"))
     # 相关指令/整改：挂在这些日志上的事项，或同作业在事件前后几天内产生的事项
-    fq = f"SELECT * FROM findings WHERE project_id=? AND kind<>'qc_reminder' AND confirmed_at IS NOT NULL AND ((ref_type='log' AND ref_id IN ({marks}))"
+    fq = f"SELECT * FROM findings WHERE project_id=? AND kind<>'qc_reminder' AND confirmed_at IS NOT NULL AND status<>'dismissed' AND ((ref_type='log' AND ref_id IN ({marks}))"
     fp: list = [pid] + log_ids
     if ev["codes"]:
         fq += f" OR (activity_code IN ({','.join('?' for _ in ev['codes'])}) AND substr(created_at,1,10) BETWEEN ? AND ?)"

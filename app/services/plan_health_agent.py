@@ -15,9 +15,10 @@ from . import facts as F
 from . import plan_insight
 from . import act_names as _an
 
-PROMPT_VERSION = "plan-health-v1-20261008"
+PROMPT_VERSION = "plan-health-v2-20261215"
 
-SYSTEM = """你是中国港湾海外项目的计划工程师，负责审核 P6 进度计划的编制质量。系统已按 DCMA 14 点检查算出各项结果。
+SYSTEM = """你是中国港湾海外项目的计划工程师，负责审核 P6 进度计划的编制质量。系统已按可核查的导入字段计算各项结果。
+未判定项不算通过，不据此判断计划整体可用或认定现场延误。
 请据此写：一句话总体诊断；针对未通过的检查项给出 2-4 条整改建议（先改最影响关键路径与节点判断的）。
 要求：
 1. 只针对清单里“未通过”的检查项，每条建议写明改什么、为什么（对预测与预警的影响）；可点名清单中给出的作业代码；
@@ -33,6 +34,9 @@ _MONEY = re.compile(r"产值|费用|金额|成本|[元$￥¥€]|美元|USD|NGN|
 def _prompt(h: dict) -> str:
     lines = [f"数据日期 {h['data_date']}，作业 {h['activities']} 项，逻辑关系 {h['relations']} 条。"]
     for c in h["checks"]:
+        if c["level"] == "na":
+            lines.append(f"[{c['key']}] {c['title']}：未判定，{c['unavailable']}。")
+            continue
         state = {"bad": "未通过", "warn": "需关注", "ok": "通过"}[c["level"]]
         eg = "；".join(f"{_an.fmt(s['code'], s['name'])}" + (f"（{s['note']}）" if s.get("note") else "") for s in c["sample"][:5])
         lines.append(f"[{c['key']}] {c['title']}：{state}，{c['count']} 项（占 {c['share']:g}%）；规则：{c['rule']}；影响：{c['why']}" + (f"；例：{eg}" if eg else ""))
@@ -66,23 +70,24 @@ def problems(text: str, prompt: str) -> list[str]:
 
 
 def template(h: dict) -> dict:
-    bad = [c for c in h["checks"] if c["level"] != "ok"]
+    bad = [c for c in h["checks"] if c["level"] in {"bad", "warn"}]
+    coverage = f"另有 {h['summary']['na']} 项未判定，请核对适用范围和数据。" if h["summary"]["na"] else ""
     if not bad:
-        return {"diagnosis": "各项检查均通过，计划逻辑完整，可直接用于预测与预警。", "advice": []}
+        return {"diagnosis": "已核查的项目未超出检查阈值。" + coverage, "advice": []}
     top = bad[0]
     diag = f"共 {h['summary']['bad']} 项未通过、{h['summary']['warn']} 项需关注，最突出的是“{top['title']}”（{top['count']} 项）。"
     adv = []
     for c in bad[:4]:
         eg = "、".join(s["code"] for s in c["sample"][:3])
         adv.append({"key": c["key"], "text": f"{c['title']} {c['count']} 项：{c['why']}。" + (f"可先核对 {eg}。" if eg else "")})
-    return {"diagnosis": diag, "advice": adv}
+    return {"diagnosis": diag + coverage, "advice": adv}
 
 
 def run(conn, project_id: int, user_id: int | None) -> dict:
     h = plan_insight.health(conn, project_id)
     if h.get("none"):
         raise ValueError("尚未导入 P6 计划")
-    keys = {c["key"] for c in h["checks"] if c["level"] != "ok"}
+    keys = {c["key"] for c in h["checks"] if c["level"] in {"bad", "warn"}}
     prompt = _prompt(h)
     tpl = lambda: template(h)  # noqa: E731
 
@@ -98,8 +103,11 @@ def run(conn, project_id: int, user_id: int | None) -> dict:
     titles = {c["key"]: c["title"] for c in h["checks"]}
     for a in data["advice"]:
         a["title"] = titles.get(a["key"], a["key"])
-    out = {**data, "import_id": h["import_id"], "data_date": h["data_date"], "ai_run_id": run_id, "source": source, "created_at": now_iso(),
-           "note": "检查项与数量由系统计算，诊断与建议由交融大模型撰写" + ("（AI 文字未通过校验，已改用系统模板）" if source == "template" and keys else "")}
+    run_info = one(conn, "SELECT provider FROM ai_runs WHERE id=? AND project_id=?", (run_id, project_id)) if run_id else None
+    provider = run_info["provider"] if run_info else None
+    origin = "系统模板" if source == "template" else ("离线模拟" if provider == "mock" else "模型建议")
+    out = {**data, "version": PROMPT_VERSION, "import_id": h["import_id"], "data_date": h["data_date"], "ai_run_id": run_id, "source": source,
+           "provider": provider, "created_at": now_iso(), "note": f"检查项与数量由系统计算，诊断与建议来源为{origin}"}
     conn.execute("INSERT OR REPLACE INTO knowledge (project_id, kind, key, value_json, ai_run_id, updated_at) VALUES (?,?,?,?,?,?)",
                  (project_id, "plan_health", "latest", dumps(out), run_id, now_iso()))
     return out

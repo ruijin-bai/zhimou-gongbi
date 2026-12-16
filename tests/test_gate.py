@@ -446,3 +446,42 @@ def test_notify_skips_when_nothing_missing(world):
     conn = dbmod.connect()
     assert gate_svc.notify_due(conn, world["project_id"])["sent"] == 0
     conn.close()
+
+
+def test_gate_reuses_inspection_source(world):
+    eng = login("eng")
+    def source():
+        return _cond(eng.get("/api/gate/A1030").json(), "rebar_conceal")["sources"]
+    [new] = source()
+    assert {k: new["params"][k] for k in ("code","tpl","new")} == {"code": "A1030", "tpl": "rebar", "new": 1}
+    record = eng.post("/api/conceal", json=dict(activity_code="A1030", template_key="rebar", part="3#墩承台")).json()
+    [linked] = source()
+    assert linked["params"] == {"id": record["id"]}
+    assert "草稿" in linked["label"]
+
+def test_assigned_safety_feedback_cannot_release_gate(world):
+    eng, safety, tech = login("eng"), login("ss"), login("tech1")
+    path = "/api/gate/A1020/items/drawing"
+    def inbox(c):
+        return [i for i in c.get("/api/todo").json()["items"] if i["source"]=="gate_owner"]
+    body = {"owner_id":world["users"]["ss"]}
+    d = eng.put(path+"/owner", json=body).json()
+    original = _cond(d,"drawing")["effective"]
+    assert inbox(safety) and "cond=drawing" in inbox(safety)[0]["action_route"]
+    assert safety.put(path, json={"state":"ready"}).status_code==403
+    msg = {"batch":d["import_id"],"note":"已上传现场核查记录，请复核"}
+    assert tech.post(path+"/feedback",json=msg).status_code==403
+    assert safety.post(path+"/feedback",json={**msg,"batch":-1}).status_code==400
+    assert safety.post(path+"/feedback",json={**msg,"note":" "}).status_code==400
+    for _ in range(2):
+        r = safety.post(path+"/feedback",json=msg)
+        assert r.status_code==200, r.text[:180]
+        assert _cond(r.json(),"drawing")["effective"]==original
+    assert not inbox(safety) and len(inbox(eng))==1
+    assert "feedback" not in _cond(tech.get("/api/gate/A1020").json(),"drawing")
+    assert not inbox(login("pm"))
+    resolved = eng.put(path,json={"state":"ready","note":"已核对"}).json()
+    assert not _cond(resolved,"drawing")["feedback"]["pending"]
+    assert not inbox(eng) and not inbox(safety)
+    assert eng.put(path+"/owner",json={"owner_id":world["users"]["tech1"]}).is_success
+    assert safety.post(path+"/feedback",json=msg).status_code==403

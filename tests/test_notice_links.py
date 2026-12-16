@@ -167,8 +167,10 @@ process.stdout.write(JSON.stringify([
   noticeAction({ alert_id: 3 }, 'manager'),
   noticeAction({ alert_id: null, link: null }, 'tech'),
   noticeAction({}, 'eng_sup'),
+  ...['tech','sub_safety','eng_sup'].map(role => noticeAction({alert_id: 4, link: {route:'alert',params:{id:4}}}, role)),
+  noticeAction({alert_id:4, state:'closed',link:{route:'alert',params:{id:4}}},'tech'),
 ]));""")
-    circle, finding, week, log, tech_alert, mgr_alert, none1, none2 = out
+    circle, finding, week, log, tech_alert, mgr_alert, none1, none2, linked, sub, eng, closed = out
     assert circle == {"label": "去回复", "route": "circle", "params": {"key": "note:1"}}
     assert finding["label"] == "去处理" and finding["route"] == "finding" and finding["params"] == {"id": "5"}
     assert week["label"] == "去确认" and week["route"] == "week"
@@ -176,6 +178,8 @@ process.stdout.write(JSON.stringify([
     assert tech_alert == {"label": "去说明原因", "route": "home", "params": {}, "focus": "note"}
     assert mgr_alert == {"label": "查看预警", "route": "alert", "params": {"id": 3}}
     assert none1 is None and none2 is None
+    assert linked == tech_alert and sub is None and closed is None
+    assert eng["route"] == "alert" and eng["params"] == {"id": 4}
     tpl = src[src.index("const Notices"):]
     assert "noticeAction(n, role)" in tpl and "runAction(" in tpl
     assert "查看预警 →" not in tpl  # 文案统一由 noticeAction 给出
@@ -223,3 +227,48 @@ def test_alerts_threshold_hint_only_for_admin():
     assert "阈值于「设置」调整" not in src
     assert '<template v-if="isAdmin">阈值在 项目与规则 中调整。</template>' in tpl
     assert 'isAdmin: () => roleOf() === "admin"' in tpl
+
+def test_finding_notification_rechecks_current_scope_on_transfer(env):
+    _team(env)
+    fid = _finding(env, "tech1")
+    c = dbmod.connect()
+    uid = c.execute("SELECT id FROM users WHERE username='sa_a'").fetchone()["id"]
+    link = {"route": "finding", "params": {"id": str(fid)}}
+    c.execute("INSERT INTO notifications(project_id,user_id,title,body,created_at,link_json) VALUES(?,?,?,?,?,?)",
+              (env["project_id"], uid, "整改跟进", "通知原文", dbmod.now_iso(), json.dumps(link)))
+    c.close()
+    sa = login("sa_a")
+    assert sa.get("/api/notifications").json()[0]["link"] == link
+    c = dbmod.connect()
+    c.execute("UPDATE findings SET assignee_id=?, status='resolved' WHERE id=?", (env["users"]["tech2"], fid))
+    c.close()
+    assert sa.get(f"/api/findings/{fid}").status_code == 404
+    item = sa.get("/api/notifications").json()[0]
+    assert item["unavailable"] and item["link"] is None and item["body"] == "通知原文"
+    assert not item["read_at"] and not item["state"]
+    assert _link(_rows(uid)[-1]) == link  # 不改写原通知
+
+def test_handoff_tracks_only_author_and_engineering_review_period(env):
+    _team(env)
+    pm, tech = _setup_daily()
+    eng = login("eng")
+    url = "/api/field-handoff"
+    first = eng.get(url).json()
+    assert first["period"] == "day" and first["latest"] is None
+    d = _draft_today(tech)
+    _submit(tech, d["id"], d["version"])
+    new = eng.get(url).json()
+    assert new["token"] != first["token"] and new["latest"] == d["id"]
+    assert set(new) == {"period", "token", "latest"}
+    mine = f"{url}?log_id={d['id']}"
+    assert set(tech.get(mine).json()) == {"status", "version"}
+    assert tech.get(mine).json()["status"] == "submitted"
+    assert login("tech2").get(mine).status_code == 404
+    for other in (tech, pm, login("sa_a"), login("ss"), login("admin")):
+        assert other.get(url).status_code == 403
+    assert pm.get(mine).status_code == 403
+    assert eng.get(mine).status_code == 403
+    reply = eng.post(f"/api/logs/{d['id']}/review", json={"action":"return", "note":"复核部位"})
+    assert reply.status_code == 200
+    assert tech.get(mine).json()["status"] == "returned"
+    assert eng.get(url).json() == first

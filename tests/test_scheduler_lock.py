@@ -214,8 +214,18 @@ def test_daily_jobs_respect_runs_recorded_before_upgrade(env, monkeypatch):
 
 # ---------------------------------------------------------------- AI 补跑：多进程同时补跑会重复调用 AI
 
-def _event_ago(pid, kind, minutes):
-    at = (datetime.now().astimezone() - timedelta(minutes=minutes)).isoformat(timespec="seconds")
+@pytest.fixture
+def retry_clock(monkeypatch):
+    """构造当天的定时补跑。实际在零点后运行也不把 40 分钟前的失败误设为昨天。"""
+    noon = datetime.now().astimezone().replace(hour=12, minute=0, second=0, microsecond=0)
+    retry = M.site_agents.retry_quality
+    monkeypatch.setattr(M.site_agents, "retry_quality", lambda conn, pid: retry(conn, pid, now=noon))
+    monkeypatch.setattr(dbmod, "now_iso", lambda: noon.isoformat(timespec="seconds"))
+    return noon
+
+
+def _event_ago(pid, kind, minutes, now):
+    at = (now - timedelta(minutes=minutes)).isoformat(timespec="seconds")
     conn = dbmod.connect()
     try:
         dbmod.insert(conn, "events", {"project_id": pid, "kind": kind, "data_json": "{}", "created_at": at})
@@ -231,9 +241,9 @@ def _retry_rows():
         conn.close()
 
 
-def test_ai_retries_call_ai_once_under_concurrency(env, monkeypatch):
+def test_ai_retries_call_ai_once_under_concurrency(env, monkeypatch, retry_clock):
     pid = env["project_id"]
-    _event_ago(pid, "qc.fail", 40)
+    _event_ago(pid, "qc.fail", 40, retry_clock)
     calls = []
     lock = threading.Lock()
     n = 4
@@ -261,16 +271,16 @@ def test_ai_retries_call_ai_once_under_concurrency(env, monkeypatch):
     assert _retry_rows() == ["qc.retry#1"]
 
 
-def test_ai_retry_claim_is_returned_when_nothing_was_retried(env, monkeypatch):
+def test_ai_retry_claim_is_returned_when_nothing_was_retried(env, monkeypatch, retry_clock):
     pid = env["project_id"]
     calls = []
     monkeypatch.setattr(M.site_agents, "_ai_ready", lambda: True)
     monkeypatch.setattr(M.site_agents, "quality_reminders", lambda conn, p, *a, **k: calls.append(p) or 0)
-    _event_ago(pid, "qc.fail", 5)
+    _event_ago(pid, "qc.fail", 5, retry_clock)
     M._ai_retries()                                                          # 间隔未到：不补跑，退回认领
     assert calls == [] and _retry_rows() == []
     conn = dbmod.connect()
-    conn.execute("UPDATE events SET created_at=? WHERE kind='qc.fail'", ((datetime.now().astimezone() - timedelta(minutes=40)).isoformat(timespec="seconds"),))
+    conn.execute("UPDATE events SET created_at=? WHERE kind='qc.fail'", ((retry_clock - timedelta(minutes=40)).isoformat(timespec="seconds"),))
     conn.close()
     M._ai_retries()                                                          # 满 30 分钟：补跑第 1 次
     assert calls == [pid] and _retry_rows() == ["qc.retry#1"]
@@ -312,3 +322,11 @@ def test_takeover_within_one_cycle_after_holder_exits(monkeypatch):
     waits = sleeps[:-1]   # 接管前每次等待都是重试间隔，不超过一个调度周期（定时判定 600 秒、催办 30 分钟）
     assert waits and all(w == jobs.RETRY_SECONDS for w in waits) and jobs.RETRY_SECONDS < 600 <= nudge_rt.TICK_SECONDS
     assert sleeps[-1] == 600
+
+
+def test_ai_retry_excludes_failure_from_previous_day(env, monkeypatch, retry_clock):
+    pid = env["project_id"]
+    monkeypatch.setattr(M.site_agents, "_ai_ready", lambda: True)
+    _event_ago(pid, "qc.fail", 12 * 60 + 10, retry_clock)
+    M._ai_retries()
+    assert _retry_rows() == []

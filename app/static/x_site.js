@@ -41,13 +41,20 @@
         <template #actions><template v-if="part && d"><a v-if="canExport" class="btn" :href="'/api/sites/docx?part=' + enc(part)"><ic n="download"></ic>导出 Word</a>
             <button v-if="d.can_write" class="btn primary" :disabled="busy" @click="summarize">{{ busy ? '生成中' : (d.summary ? '重写概况' : '生成概况') }}</button></template>
           <site-tabs v-else cur="sites"></site-tabs></template></page-head>
-      <div v-if="err" class="banner warn">{{ err }}</div>
+      <div v-if="err" role="alert" class="banner warn">{{ err }} <button class="btn sm" @click="load">重新加载</button></div>
 
       <template v-if="!part && list">
-        <div class="xs-bar"><input class="in xs-q" v-model.trim="q" placeholder="搜索部位，如 3#墩">
+        <div class="xs-bar"><input class="in xs-q" v-model.trim="q" aria-label="搜索部位" placeholder="搜索部位，如 3#墩"><button class="btn sm" v-if="q" @click="q=''">清除搜索</button>
           <button v-if="list.unresolved && list.can_write" class="btn" :disabled="busy" @click="organize">{{ busy ? '归并中' : '归并未识别部位（' + list.unresolved + '）' }}</button>
           <span v-else-if="list.unresolved" class="tiny muted">{{ list.unresolved }} 处部位未识别，已归入“未归部位”</span>
           <span class="grow"></span><span class="tiny muted">共 {{ list.parts.length }} 个部位 · 部位按 P6 作业 WBS 与墩台编号识别</span></div>
+        <div v-if="org && list.can_write" class="xs-result mb" role="status">
+          <b>本次核对 {{ org.labels }} 种写法，{{ org.merged ? '已归并 ' + org.merged + ' 处' : '未找到可靠匹配' }}</b>
+          <template v-if="list.unresolved"> · {{ list.unresolved }} 处仍保留在原记录中
+            <button v-if="list.parts.some(p=>p.name==='未归部位')" class="btn sm" @click="go('sites',{part:'未归部位'})">查看未归部位</button>
+            <details v-if="list.unresolved_labels?.length"><summary>待核实的写法（列出 {{ list.unresolved_labels.length }} 种）</summary>
+              <span v-for="l in list.unresolved_labels" :key="l" class="chip">{{ l }}</span></details></template>
+        </div>
         <section class="zb-card fc-wbs-l xs-tree" v-if="shownParts.length"><div class="zb-ch"><ic n="folder"></ic><h2>部位档案（按 WBS）</h2><span class="zb-n">{{ shownParts.length }}</span><help-tip text="部位按所属 P6 作业的 WBS 归到分部、分项；进度条是该部位 P6 作业完成百分比的简单平均（只作参考）。点分部、分项行可收起或展开，点“详情”看该部位的时间线。"></help-tip></div>
           <div class="fc-wbs-b"><template v-for="g in partTree" :key="g.name">
             <div class="fc-wr g zb-fold" @click="tf(g.name)"><span class="fc-wn"><ic n="chevron" :class="['zb-car', {rot: !fold[g.name]}]"></ic><ic n="folder"></ic><b>{{ g.name }}</b><small>{{ g.n }} 个部位 · 照片 {{ g.photos }} · 隐患 {{ g.hazards }}</small></span><span class="xs-gh">P6 完成</span><span></span><span class="fc-wd"></span></div>
@@ -108,7 +115,7 @@
           <div class="tiny muted" v-if="d.truncated">仅显示最近 400 条，完整记录见导出文件。</div></section>
       </template>
       <div v-if="!list && !d && !err" class="empty">加载中</div></div>`,
-    data: () => ({ list: null, d: null, err: "", q: "", type: "", busy: false, icon: TYPE_ICON, lv: LV, lvChip: LV_CHIP, fstatus: FSTATUS, fold: {} }),
+    data: () => ({ list: null, seq:0, org:null, d: null, err: "", q: "", type: "", busy: false, icon: TYPE_ICON, lv: LV, lvChip: LV_CHIP, fstatus: FSTATUS, fold: {} }),
     computed: {
       part() { return store.route.params.part || ""; },
       s() { return this.d.stats; },
@@ -138,11 +145,13 @@
       tf(k) { this.fold = { ...this.fold, [k]: !this.fold[k] }; },
       go, fmtDT, fmtN, enc: encodeURIComponent, qty: qtyText,
       async load() {
-        this.err = "";
+        const seq=++this.seq;
+        this.err="";
         try {
-          if (this.part) this.d = await GET("/api/sites/detail?part=" + encodeURIComponent(this.part) + (this.type ? "&types=" + this.type : ""));
-          else this.list = await GET("/api/sites");
-        } catch (e) { this.err = e.message; }
+          const result=await GET(this.part ? "/api/sites/detail?part=" + encodeURIComponent(this.part) + (this.type ? "&types=" + this.type : "") : "/api/sites");
+          if(seq===this.seq)this[this.part?"d":"list"]=result;
+        } catch (e) { if(seq===this.seq){this.err=e.message;this.type=this.loadedType||"";} }
+        if(seq===this.seq && !this.err)this.loadedType=this.type;
       },
       setType(t) { this.type = t; this.load(); },
       async summarize() {
@@ -152,7 +161,7 @@
       },
       async organize() {
         this.busy = true;
-        try { const r = await POST("/api/sites/organize"); toast(r.merged ? "已归并 " + r.merged + " 处" : "暂无可归并项"); await this.load(); }
+        try { this.org = await POST("/api/sites/organize"); await this.load(); }
         catch (e) { toast(e.message, true); } finally { this.busy = false; }
       },
     },
@@ -177,7 +186,7 @@
       <div class="xs-sec" v-if="nar && nar.evidence && nar.evidence.length"><b>证据清单</b><ul><li v-for="(t, i) in nar.evidence" :key="i" class="small">{{ t }}</li></ul></div>
       <div class="xs-sec"><b>当日日志原文</b>
         <div v-for="l in e.logs" :key="l.id" class="xs-log"><div class="tiny muted">L{{ l.id }} · {{ l.date }} · {{ l.author }} · 天气：{{ l.weather || '日志未记录' }}<span v-if="!l.confirmed" class="chip orange">未周确认</span></div>
-          <div class="small pre">{{ l.voice_text || l.summary || '（无口述原文）' }}</div>
+          <div class="small pre">{{ l.voice_text || recordText(l.summary) || '（无口述原文）' }}</div>
           <div class="small" v-for="(i, j) in l.issues" :key="j">• {{ i.type }}/{{ i.severity }}：{{ i.desc }}<span class="muted"> · 措施：{{ i.measure || '未填' }}</span></div></div></div>
       <div class="xs-sec"><b>当日人机投入（费用依据）</b><div class="scroll-x"><table class="t ra-tbl"><thead><tr><th>日期</th><th>人员</th><th>机械</th></tr></thead><tbody>
         <tr v-for="x in e.labor_machinery" :key="x.log_id"><td data-l="日期" class="nowrap">{{ x.date }}</td>
@@ -199,7 +208,7 @@
       <page-head page="claims" :title="pack ? pack.title : undefined" :purpose="id ? '' : undefined">
         <template #meta><template v-if="id"><a @click="go('claims')">← 全部证据包</a> · </template>{{ notice }}</template>
         <template #actions><a v-if="pack && writer" class="btn primary" :href="'/api/claims/packs/' + pack.id + '/docx'"><ic n="download"></ic>导出 Word</a><site-tabs v-if="!id" cur="claims"></site-tabs></template></page-head>
-      <div v-if="err" class="banner warn">{{ err }}</div>
+      <div v-if="err" role="alert" class="banner warn">{{ err }} <button class="btn sm" @click="load">重新加载</button></div>
 
       <template v-if="pack">
         <div class="tiny muted mb">{{ pack.created_by }} 生成于 {{ fmtDT(pack.created_at) }} · <span :class="['zb-src', pack.narrative.source === 'ai' ? 'ai' : '']">说明：{{ pack.narrative.source === 'ai' ? 'AI 整理' : '系统按规则整理' }}</span></div>
@@ -213,28 +222,35 @@
         <section class="zb-card mb"><div class="zb-ch"><ic n="flag"></ic><h2>可汇集的事件</h2><span class="zb-n">{{ shown.length }}</span><span class="grow"></span>
           <div class="row wrap xs-filter"><label class="small">从 <input type="date" class="in xs-date" v-model="from" @change="load"></label>
             <label class="small">到 <input type="date" class="in xs-date" v-model="to" @change="load"></label>
-            <select class="in xs-sel" v-model="cat"><option value="">全部类别</option><option v-for="(n, k) in cats" :key="k" :value="k">{{ n }}</option></select></div></div>
+            <select class="in xs-sel" aria-label="事件类别" v-model="cat"><option value="">全部类别</option><option v-for="(n, k) in cats" :key="k" :value="k">{{ n }}</option></select>
+            <button v-if="from||to||cat" class="btn sm" @click="from=to=cat='';load()">重置筛选</button></div></div>
           <div class="tiny muted mb">事件取自施工日志的问题记录<help-tip>事件取自施工日志中的停工、缺料、设备故障、天气、变更/指令类问题；天气仅用日志记录。
             <template v-if="nt.note">通知时效：知悉日起 {{ nt.days }} 天内向监理发出索赔意向通知（{{ nt.clause }}，项目规则可由系统管理员调整），剩 7 天提醒工程主管，剩 3 天升级到项目经理；{{ nt.note }}</template></help-tip></div>
-          <zb-paged :items="shown" :size="10" :m-size="4" :fit="200" tag="table" cls="t ra-tbl xs-ev-tbl" unit="个事件"><template #head><thead><tr><th v-if="writer"></th><th>类别</th><th>单位</th><th>时间</th><th>问题记录</th><th>受影响作业</th><th>通知时效</th><th></th></tr></thead></template>
+          <div role="alert" class="banner warn" v-if="invalid">结束日期早于开始日期，请调整日期范围。</div>
+          <div role="status" class="zb-empty" v-else-if="loading">正在核对记录…</div>
+          <zb-paged v-else-if="!err" :items="shown" :size="10" :m-size="4" :fit="200" tag="table" cls="t ra-tbl xs-ev-tbl" unit="个事件"><template #head><thead><tr><th v-if="writer"></th><th>类别</th><th>单位</th><th>时间</th><th>问题记录</th><th>受影响作业</th><th>通知时效</th><th></th></tr></thead></template>
             <template #default="{ item: e }">
-              <tr class="click" @click="toggle(e)"><td v-if="writer" data-l="选入" @click.stop><input type="checkbox" class="xs-ck" :checked="sel.includes(e.key)" @change="pick(e.key)"></td>
+              <tr class="click" @click="toggle(e)"><td v-if="writer" data-l="选入" @click.stop><input type="checkbox" class="xs-ck" :aria-label="'选入 '+labelOf(e)" :checked="sel.includes(e.key)" :disabled="busy || (sel.length>=8&&!sel.includes(e.key))" @change="pick(e.key)"></td>
                 <td data-l="类别"><span class="chip blue">{{ e.cat_name }}</span><span class="chip red" v-if="e.halt">含停工</span></td><td data-l="单位" class="small">{{ e.company }}</td>
                 <td data-l="时间" class="nowrap small">{{ e.date_from }}<template v-if="e.date_to !== e.date_from"> ~ {{ e.date_to.slice(5) }}</template><div class="tiny muted">记录 {{ e.log_days }} 天</div></td>
                 <td data-l="问题记录" class="small">{{ e.descs[0] }}<div class="tiny muted" v-if="e.n_issues > 1">等 {{ e.n_issues }} 条</div></td>
                 <td data-l="受影响作业" class="small">{{ e.activities.length ? e.activities.map(a => a.short_name || a.code).join('、') : '待补' }}</td>
                 <td data-l="通知时效" class="nowrap"><template v-if="ns(e)"><span :class="['chip', ns(e).tone]">{{ ns(e).label }}</span><div class="tiny muted">期限 {{ ns(e).deadline }}</div></template></td>
-                <td class="tiny ra-act"><span class="chip orange" v-if="e.unconfirmed">含未周确认日志</span> {{ open === e.key ? '收起' : '查看证据' }}
+                <td class="tiny ra-act"><span class="chip orange" v-if="e.unconfirmed">含未周确认日志</span> <button class="btn sm" @click.stop="toggle(e)" :aria-expanded="open===e.key">{{ open === e.key ? '收起' : '查看证据' }}</button>
                   <div v-if="writer && ns(e) && ns(e).status === 'pending'"><a class="nc-draft" @click.stop="draft(e)">{{ ns(e).letter ? '查看通知函' : '起草通知函' }}</a></div></td></tr>
               <tr v-if="open === e.key" class="xs-exrow"><td :colspan="writer ? 8 : 7" class="xs-expand">
                 <div class="nc-box" v-if="ns(e)"><b>通知时效</b><span>知悉日 {{ ns(e).aware_date }}<template v-if="!ns(e).aware_default">（已人工修改）</template> · 期限 {{ ns(e).deadline }} · {{ ns(e).status_name }}<template v-if="ns(e).reason">：{{ ns(e).reason }}</template></span>
                   <template v-if="writer"><a v-if="ns(e).status === 'pending'" @click="decide(e, 'sent')">登记已发出</a><a v-if="ns(e).status === 'pending'" @click="decide(e, 'waived')">不发（填原因）</a>
                     <a v-if="ns(e).status !== 'pending'" @click="decide(e, 'pending')">撤回决定</a><a @click="aware(e)">改知悉日</a></template>
                   <small>系统不对外发送通知函，发出由人完成，这里只登记。</small></div>
-                <div v-if="!ev[e.key]" class="muted small">加载中</div><claim-evidence v-else :e="ev[e.key]"></claim-evidence></td></tr></template>
-            <template #empty><div class="zb-empty">所选时段暂无索赔相关事件</div></template></zb-paged>
-          <div class="zb-foot xs-make" v-if="writer"><input class="in xs-title" v-model.trim="title" maxlength="60" placeholder="证据包名称（选填）">
-            <button class="btn primary" :disabled="!sel.length || busy" @click="make">{{ busy ? '整理中' : '生成证据包（' + sel.length + '）' }}</button>
+                <div v-if="evErr[e.key]" role="alert" class="banner warn">{{ evErr[e.key] }} <button class="btn sm" @click="evidence(e)">重试加载证据</button></div>
+                <div v-else-if="!ev[e.key]" class="muted small">加载中</div><claim-evidence v-else :e="ev[e.key]"></claim-evidence></td></tr></template>
+            <template #empty><div class="zb-empty">{{ cat ? "当前筛选条件下没有事件" : "所选时段暂无索赔相关事件" }}</div></template></zb-paged>
+          <div v-if="writer && picked.length" class="xs-picked"><b>已选 {{ picked.length }} / 8</b>
+            <button type="button" v-for="e in picked" :key="e.key" class="btn sm" :disabled="busy" @click="pick(e.key)" :aria-label="'移除 '+labelOf(e)">
+              {{ labelOf(e) }}<small v-if="cat && cat!==e.cat">筛选外</small><ic n="x"></ic></button></div>
+          <div class="zb-foot xs-make" v-if="writer"><input class="in xs-title" aria-label="证据包名称" :disabled="busy" v-model.trim="title" maxlength="60" placeholder="证据包名称（选填）">
+            <button class="btn primary" :disabled="!sel.length || busy || loading || invalid || !!err" @click="make">{{ busy ? '整理中' : '生成证据包（' + sel.length + '）' }}</button>
             <span class="tiny muted">每份最多 8 个事件；生成与导出均记入审计。</span></div>
           <div class="zb-foot tiny muted" v-else>当前角色只读；生成与导出需项目经理、工程主管或安全主管权限。</div></section>
         <section class="zb-card"><div class="zb-ch"><ic n="file"></ic><h2>已生成的证据包</h2><span class="zb-n">{{ packs.length }}</span></div>
@@ -243,30 +259,40 @@
           <template #default="{ item: p }"><tr class="click" @click="go('claims', {id: p.id})"><td data-l="名称"><b>{{ p.title }}</b></td><td data-l="事件数">{{ p.n_events }}</td><td data-l="生成人">{{ p.created_by }}</td><td data-l="生成时间" class="small muted">{{ fmtDT(p.created_at) }}</td><td data-l="已导出" class="small">{{ p.exported_at ? fmtDT(p.exported_at) : '—' }}</td></tr></template></zb-paged></section>
       </template>
       <div v-else-if="!err" class="empty">加载中</div></div>`,
-    data: () => ({ nt: { notices: {} }, events: [], cats: {}, packs: [], pack: null, notice: "AI整理，待商务/项目经理核实后使用", err: "", from: "", to: "", cat: "", sel: [], open: "", ev: {}, title: "", busy: false, writer: false }),
+    data: () => ({ seq:0, loading:false, evErr:{}, nt: { notices: {} }, events: [], cats: {}, packs: [], pack: null, notice: "AI整理，待商务/项目经理核实后使用", err: "", from: "", to: "", cat: "", sel: [], open: "", ev: {}, title: "", busy: false, writer: false }),
     computed: {
       id() { return store.route.params.id || ""; },
+      invalid(){return !!(this.from && this.to && this.from>this.to);},
+      picked(){return this.sel.map(k=>this.events.find(e=>e.key===k)).filter(Boolean);},
       // 按通知时效排序：待处理在前、剩余天数少的（含已过期）最前；已发出 / 不发排后（工笔文书方案 2026-10-08）
       shown() {
         const rank = (e) => { const n = this.ns(e); return !n ? [2, 0] : n.status === "pending" ? [0, n.remain] : [1, 0]; };
-        return this.events.filter((e) => !this.cat || e.cat === this.cat).slice().sort((a, b) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1]; });
+        return (this.loading||this.err||this.invalid?[]:this.events).filter((e) => !this.cat || e.cat === this.cat).slice().sort((a, b) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1]; });
       },
     },
     mounted() { this.writer = canWrite(); this.load(); },
     methods: {
       go, fmtDT,
       async load() {
-        this.err = "";
+        const seq=++this.seq;
+        this.err=""; this.open="";this.loading=!this.invalid;
+        if(this.invalid)return;
         try {
-          if (this.id) { this.pack = await GET("/api/claims/packs/" + this.id); this.notice = this.pack.notice; return; }
+          if (this.id) {
+            const pack=await GET("/api/claims/packs/" + this.id);
+            if(seq===this.seq){this.pack=pack;this.notice=pack.notice;} return;
+          }
           const q = [this.from && "date_from=" + this.from, this.to && "date_to=" + this.to].filter(Boolean).join("&");
-          const r = await GET("/api/claims/events" + (q ? "?" + q : ""));
-          this.events = r.events; this.cats = r.cats; this.notice = r.notice; this.writer = r.can_write;
-          this.sel = this.sel.filter((k) => r.events.some((e) => e.key === k));
-          this.packs = await GET("/api/claims/packs");
-          try { this.nt = await GET("/api/claims/notices"); } catch (_) { this.nt = { notices: {} }; }
-        } catch (e) { this.err = e.message; }
+          const [r,packs,nt]=await Promise.all([GET("/api/claims/events" + (q ? "?" + q : "")), GET("/api/claims/packs"), GET("/api/claims/notices").catch(()=>null)]);
+          if(seq!==this.seq)return;
+          this.events=r.events;this.cats=r.cats;this.notice=r.notice;this.writer=r.can_write;
+          this.sel=this.sel.filter(k=>r.events.some(e=>e.key===k));
+          this.packs=packs;this.nt=nt||{notices:{}};this.ev={};this.evErr={};
+          if(!nt)toast("通知时效未能加载，请重新加载后核对",true);
+        } catch (e) { if(seq===this.seq)this.err=e.message; }
+        finally{if(seq===this.seq)this.loading=false;}
       },
+      labelOf(e){return [e.date_from,e.cat_name,e.company,e.descs[0]].filter(Boolean).join(" · ");},
       ns(e) { return (this.nt.notices || {})[e.key] || null; },
       async draft(e) {
         const n = this.ns(e);
@@ -275,27 +301,40 @@
         catch (x) { toast(x.message, true); }
       },
       async decide(e, status) {
-        let reason = "";
-        if (status === "waived") { reason = (window.prompt("不发通知函的原因（必填，例如：商务判断属承包商自身原因）") || "").trim(); if (!reason) return; }
-        if (status === "sent" && !window.confirm("登记为“已发出”？请确认通知函已由人发给监理（系统不对外发送）。")) return;
-        const n = this.ns(e);
-        try { await PUT("/api/claims/notices", { key: e.key, status, reason, letter_id: status === "sent" && n && n.letter && n.letter.status === "confirmed" ? n.letter.id : null }); toast("已登记"); this.nt = await GET("/api/claims/notices"); }
-        catch (x) { toast(x.message, true); }
+        if(status==="sent" && !window.confirm("请确认通知函已由人发给监理。此操作仅在项目内登记。"))return;
+        const n=this.ns(e);
+        const submit=reason=>PUT("/api/claims/notices",{key:e.key,status,reason,
+          letter_id:status==="sent" && n?.letter?.status==="confirmed"?n.letter.id:null});
+        try{
+          if(status==="waived"){
+            if(await decideAt({title:"登记不发函",subject:this.eventLabel(e),label:"不发通知函的原因",required:true,ok:"确认登记",save:submit})===null)return;
+          }else await submit("");
+          toast("已登记"); this.nt=await GET("/api/claims/notices");
+        }catch(x){toast(x.message,true);}
       },
+      eventLabel(e){return [e.company,e.cat_name,e.date_from].filter(Boolean).join(" · ");},
       async aware(e) {
-        const n = this.ns(e);
-        const d = (window.prompt("知悉日（YYYY-MM-DD，不早于事件起始日；修改留痕）", n ? n.aware_date : e.date_from) || "").trim();
-        if (!d) return;
-        const note = (window.prompt("修改依据（选填，例如：监理书面确认日）") || "").trim();
-        try { await PUT("/api/claims/notices", { key: e.key, aware_date: d, note }); toast("已修改，期限已重算"); this.nt = await GET("/api/claims/notices"); }
-        catch (x) { toast(x.message, true); }
+        const n=this.ns(e);
+        const d=await decideAt({title:"修改知悉日",subject:this.eventLabel(e),type:"date",min:e.date_from,
+          value:n?.aware_date || e.date_from,label:"知悉日",help:"修改会留痕并重算通知期限。日期不能早于事件起始日。",required:true,
+          noteLabel:"修改依据",ok:"保存并重算",save:(date,note)=>PUT("/api/claims/notices",{key:e.key,aware_date:date,note})});
+        if(!d)return;
+        toast("知悉日已修改，期限已重算");
+        try{this.nt=await GET("/api/claims/notices");}catch(x){toast(x.message,true);}
       },
       pick(k) { const i = this.sel.indexOf(k); if (i >= 0) this.sel.splice(i, 1); else if (this.sel.length < 8) this.sel.push(k); else toast("每份最多 8 个事件", true); },
       async toggle(e) {
         this.open = this.open === e.key ? "" : e.key;
-        if (this.open && !this.ev[e.key]) { try { this.ev[e.key] = await GET("/api/claims/events/detail?key=" + encodeURIComponent(e.key)); } catch (x) { toast(x.message, true); } }
+        if (this.open && !this.ev[e.key]) await this.evidence(e);
+      },
+      async evidence(e){
+        const seq=this.seq;
+        this.evErr[e.key]="";
+        try{const v=await GET("/api/claims/events/detail?key="+encodeURIComponent(e.key));if(this.seq===seq)this.ev[e.key]=v;}
+        catch(x){if(this.seq===seq)this.evErr[e.key]=x.message;}
       },
       async make() {
+        if(this.busy||this.loading||this.invalid||this.err||!this.sel.length)return;
         this.busy = true;
         try { const p = await POST("/api/claims/packs", { keys: this.sel, title: this.title }); toast("证据包已生成，待核实后使用"); go("claims", { id: p.id }); }
         catch (e) { toast(e.message, true); } finally { this.busy = false; }

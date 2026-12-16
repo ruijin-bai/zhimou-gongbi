@@ -3,6 +3,45 @@
 // 做法：观察 DOM 变化，对文字节点与 placeholder/title/aria-label 按词典整句替换，再按规则替换带数字的句式。
 (function () {
   const EN = {
+    "AI 汇总来自每日日志，点开“依据”可看是哪几天哪条记录。选“无法判断”或“不采纳”的作业不提交数量，不会补零。":"Open Sources to check daily logs. Unsure and Reject both omit the quantity. Neither counts as zero.",
+    "AI 汇总的本周工程量":"AI weekly quantity", "依据（哪几天哪条）":"Daily records", "人工决定":"Your decision",
+    "不采纳":"Reject", "无法判断":"Unsure", "候选·待确认":"To review", "AI 未给出":"No estimate",
+    "修改后的值":"Revised quantity", "请填写修改后的值":"Enter a revised quantity", "请填写不小于 0 的数字":"Enter zero or a positive number",
+    "人员投入（日均）":"Daily average workforce", "机械投入（日均）":"Daily average equipment",
+    "已退回":"Returned", "待处理":"Open", "收发文":"Letters", "项目资料":"Files", "收起":"Collapse",
+    "仅填累计%":"Cumulative % only", "仅作核对，不重复计入":"For reference only. Not counted twice.",
+    "周确认内容":"Weekly details", "补充说明（可选）：漏记或需更正内容":"Omissions or corrections (optional)",
+    "退回补正":"Revision needed", "核改工程量":"Check quantities", "补充说明":"Add a note", "重新提交":"Resubmit",
+    "请核对原记录后重新提交":"Check the original entry and resubmit.",
+    "已退回，原数量（不计入）":"Previous quantities (excluded)", "已计入统计的工程量":"Quantities counted",
+    "复核通过":"Approved", "工程主管已复核通过":"Approved by the engineering supervisor",
+    "已退回，请查看复核意见":"Returned. Read the reviewer’s comments.",
+    "暂时无法更新复核状态。":"Review status unavailable.", "暂时无法更新复核状态":"Review status unavailable",
+    "两图同步缩放":"Linked zoom", "滑动对照":"Slide to compare", "左右对照":"Side by side",
+    "未填摘要，查看记录":"No summary. View log", "已退回，查看意见":"Returned. View feedback",
+    "本周已确认：每日日志一并提交，进度计划随之更新":"Week confirmed. Daily logs submitted and progress updated.",
+    "已提交，进度计划随之更新，审核智能体预审中":"Submitted. Progress updated. AI review in progress.",
+    "日志预览":"Log preview", "修改":"Edit", "口述":"Spoken note", "确认提交":"Confirm and submit", "提交中":"Submitting…",
+    "关闭原图":"Close photo", "查看原图":"View photo", "整改前后对照":"Before and after", "整改前":"Before", "整改后":"After",
+    "放大":"Zoom in", "缩小":"Zoom out", "还原":"Reset", "两图同步缩放，拍摄角度可能不同":"Linked zoom. Camera angles may differ.",
+    "放大对照整改前后":"Compare before and after", "办理记录":"Activity history", "去执行":"Open task", "处理说明":"Action taken",
+    "仿真": "Sim", "说一句": "Voice note", "现在没有待办": "No open tasks",
+    "当前没有需要你办理的事项。": "You're all caught up.", "其他记录方式": "Other entry methods",
+    "核对来源与补充": "Review sources", "本周记录": "This week", "核对本周工程量": "Check weekly quantities",
+    "离线模拟模型：草稿不代表真实识别能力": "Simulated draft. Not a live AI result.",
+    "天": "days", "手动填写": "Manual entry", "返回随手记": "Back to notes",
+    "写下部位和工作量，如 3 号墩绑扎钢筋 2 吨": "Location and quantity, e.g. 2 t of rebar at Pier 3",
+    "录音转文字": "Transcribe audio", "先保存录音": "Save audio", "再点一下结束": "Tap to stop",
+    "删除这条记录": "Delete this note", "本周已提交，新记录留待下次确认": "Submitted. Review late notes next week.",
+    "已保留手改或导入内容": "Edits and imports kept", "已整理，核对后随本周提交": "Review before weekly submission",
+    "每天 20:00 自动整理": "Drafted daily at 20:00", "按今天的记录生成草稿": "Draft from today’s notes",
+    "查看日志": "View log", "核对日志": "Check log", "日报导入结果": "Imported log", "AI 整理结果": "AI draft",
+    "保存并去周确认": "Save & review week", "去本周确认": "Review week", "未挂接 P6": "Not linked to P6",
+    "数量待核": "Check quantity", "未提取到工程量，请检查记录": "No quantities found. Check your notes.",
+    "查看现场原图": "Open original photo", "导入说明": "Import notes", "整理依据": "Source", "查看现场照片": "Site photos",
+    "补充口述、照片或重新生成": "Edit notes, add photos or regenerate", "收起原始记录": "Hide source",
+    "补充本周遗漏或更正": "Add notes or corrections", "收起补充说明": "Hide notes", "已交工程主管复核": "Sent for engineering review",
+    "回到随手记": "Back to notes",
     // 外壳与导航
     "智眸·工笔": "ZhiMou·GongBi", "施工现场 AI 助手": "Site AI Assistant", "随手记": "Quick Notes", "随手记与待办": "Notes & Tasks",
     "随手记 · 待办 · 报表": "Notes · Tasks · Reports", "随手记 · 待办": "Notes · Tasks", "报表": "Reports", "智眸现场": "Site", "现场圈": "Site Feed",
@@ -12,6 +51,12 @@
     "包容 诚信 创新 奉献": "Inclusion · Integrity · Innovation · Dedication", "收起侧栏": "Collapse sidebar", "随手记与待办 · 报表": "Notes & Tasks · Reports",
     "这一页做什么": "What is this page for", "交融大模型 已连接": "Jiaorong LLM connected", "交融大模型 未就绪": "Jiaorong LLM not ready",
     "尼日利亚拉各斯第七轴线公路（莱基疏港路）项目LOT1": "7th Axial Road (Lekki Deep Sea Port Access Road) Project LOT1",
+    "找功能": "Find", "查找本岗位功能": "Find a task", "输入功能或业务名称": "Search tasks",
+    "未提交，当前标签页已暂存": "Draft saved in this tab", "未提交": "Not sent", "清空": "Clear", "记下": "Save", "保存中": "Saving",
+    "随手记内容": "Site note", "说或写下部位、工作量和问题": "Location, work done, issues",
+    "还没有记录。试着说“3 号墩绑扎钢筋 2 吨，下午因雨停工”。": "Example: Fixed 2 t of rebar at Pier 3. Rain stopped work after lunch.",
+    "搜索日志概述": "Search log summaries", "日志月份": "Month", "记录类型": "Type", "全部类型": "All types", "查找": "Search",
+    "全部标为已读": "Mark all as read", "周进度确认": "Weekly progress",
     // 首页：随手记
     "说一句、拍一张，AI 帮你整理成日志": "Say it or snap it — AI turns it into your daily log",
     "AI 只整理你说的和拍的，日志与进度由你确认后才提交。": "AI only organizes what you say and photograph; logs and progress are submitted after you confirm.",
@@ -93,6 +138,18 @@
   ];
   const part = (s) => PART.reduce((t, [a, b]) => t.split(a).join(b), s);
   const RULES = [
+    [/^已决定 (\d+)\/(\d+) 项$/, "Reviewed $1/$2"],
+    [/^依据 (\d+) 条 ([▾▴▲▼])$/, "Sources ($1) $2"],
+    [/^无存疑项一键确认（(\d+)）$/, "Confirm unflagged ($1)"],
+    [/^AI 有 (\d+) 个问题等你确认$/, "Questions from AI ($1)"],
+    [/^(.*) 的人工决定$/, "Decision for $1"], [/^(.*) 修改后的值$/, "Revised quantity for $1"],
+    [/^修改为 (.+)$/, "Revised to $1"],
+    [/^(\d+(?:\.\d+)?)\s*立方米$/,"$1 m³"], [/^(\d+(?:\.\d+)?)\s*平方米$/,"$1 m²"],
+    [/^· 项目部退回：([\s\S]*)$/, "· Returned for revision — $1"],
+    [/^审核退回：([\s\S]*)$/, "Returned for revision — $1"],
+    [/^(\d{4}-\d\d-\d\d)\s*·\s*草稿$/, "$1 · Draft"],
+    [/^用时 (\d+)分(\d+)秒$/, "Elapsed $1m $2s"],
+    [/^· 还有 (\d+) 项作业未决定$/, "· $1 activities pending"],
     [/^已超期 (\d+) 项$/, "$1 overdue"], [/^(\d+) 项$/, "$1 items"], [/^今日到期 (\d+)$/, "Due today $1"], [/^紧急待办 (\d+)$/, "Urgent $1"],
     [/^已超期 (\d{4}-\d\d-\d\d)$/, "Overdue $1"], [/^期限 (\d{4}-\d\d-\d\d)$/, "Due $1"], [/^查看全部 (\d+) 项$/, "View all $1"],
     [/^另有 (\d+) 项作业开工条件未齐$/, "$1 more activities not ready to start"],
@@ -125,7 +182,7 @@
     if (out === undefined) { const p = part(t); if (p !== t) out = p; }
     return out === undefined ? null : raw.replace(t, out);
   }
-  const ATTRS = ["placeholder", "title", "aria-label"];
+  const ATTRS = ["placeholder", "title", "aria-label", "data-l"];
   const on = () => typeof store !== "undefined" && !!(store.me && store.me.user && store.me.user.lang === "en");
   function walk(root) {
     if (root.nodeType === 3) { const v = tr(root.nodeValue); if (v !== null && v !== root.nodeValue) root.nodeValue = v; return; }

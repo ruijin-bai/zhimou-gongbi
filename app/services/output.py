@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import math
 import re
 from collections import defaultdict
 from datetime import date, timedelta
@@ -57,7 +58,8 @@ def _num(v):
     if v in (None, ""):
         return None
     try:
-        return float(str(v).replace(",", "").strip())
+        number = float(str(v).replace(",", "").strip())
+        return number if math.isfinite(number) else None
     except ValueError:
         return None
 
@@ -98,6 +100,10 @@ def import_records(conn, project_id: int, user_id: int, raw: bytes, source: str 
             if not s:
                 continue
             e = _d(g("end")) or (date.fromisoformat(s) + timedelta(days=6)).isoformat()
+            currency = str(g("currency") or "").strip().upper()
+            old = one(conn, "SELECT currency FROM output_records WHERE project_id=? AND period_start=? AND source=?", (project_id, s, source))
+            if old and currency and old["currency"] and currency != old["currency"].strip().upper():
+                raise ValueError(f"{s} 已有台账币种为 {old['currency']}，不能用 {currency} 覆盖")
             # 只更新本次文件里有的列：单独导入一份计划表不会把已有实际值清空
             vals = {k: _num(g(k)) for k in ("planned", "actual", "baseline") if k in m}
             sets = ", ".join(f"{k}=excluded.{k}" for k in vals)
@@ -105,7 +111,7 @@ def import_records(conn, project_id: int, user_id: int, raw: bytes, source: str 
                              VALUES (?,?,?,{",".join("?" for _ in vals)},?,?)
                              ON CONFLICT(project_id, period_start, source) DO UPDATE SET period_end=excluded.period_end, {sets},
                              currency=CASE WHEN excluded.currency<>'' THEN excluded.currency ELSE output_records.currency END""",
-                         (project_id, s, e, *vals.values(), str(g("currency") or ""), source))
+                         (project_id, s, e, *vals.values(), currency, source))
             n += 1
         audit(conn, user_id, "output.records", f"project:{project_id}", f"{n} rows {source}")
     return {"rows": n}
@@ -205,7 +211,7 @@ def compute(conn, project_id: int, start: str, end: str) -> dict:
                       (project_id, start, end))
     by_act: dict[str, dict] = {}
     by_day: dict[str, float] = defaultdict(float)
-    unmapped, unit_mismatch, currency = defaultdict(lambda: {"self": 0.0, "approved": 0.0}), [], ""
+    unmapped, unit_mismatch = defaultdict(lambda: {"self": 0.0, "approved": 0.0}), []
     src: dict[str, list[int]] = {"self": [], "approved": []}
     for r in rows:
         k = "approved" if r["status"] == "approved" else "self"
@@ -219,8 +225,8 @@ def compute(conn, project_id: int, start: str, end: str) -> dict:
             unit_mismatch.append({"activity_code": r["activity_code"], "log_unit": r["unit"], "boq_unit": m["unit"]})
             continue
         v = r["qty"] * m["factor"] * m["unit_price"]
-        currency = currency or m["currency"]
-        a = by_act.setdefault(r["activity_code"], {"activity_code": r["activity_code"], "name": m["activity_name"], "boq": m["boq_code"],
+        currency = (m["currency"] or "").strip().upper()
+        a = by_act.setdefault(r["activity_code"], {"activity_code": r["activity_code"], "name": m["activity_name"], "boq": m["boq_code"], "currency": currency,
                                                     "qty": 0.0, "unit": m["unit"], "value": 0.0, "qty_self": 0.0, "qty_approved": 0.0,
                                                     "value_self": 0.0, "value_approved": 0.0, "log_ids_self": [], "log_ids_approved": []})
         a["qty"] += r["qty"] * m["factor"]
@@ -230,34 +236,52 @@ def compute(conn, project_id: int, start: str, end: str) -> dict:
         if r["log_id"] not in a["log_ids_" + k]:
             a["log_ids_" + k].append(r["log_id"])
         by_day[r["log_date"]] += v
-    total = round(sum(a["value"] for a in by_act.values()), 2)
+    currencies = {a["currency"] for a in by_act.values()}
+    mixed = len(currencies) > 1
+    currency = next(iter(currencies)) if len(currencies) == 1 else ""
+    total = None if mixed else round(sum(a["value"] for a in by_act.values()), 2)
     r2 = lambda x: round(x, 2)  # noqa: E731
     return {"start": start, "end": end, "total": total, "currency": currency,
-            "self_total": r2(sum(a["value_self"] for a in by_act.values())), "approved_total": r2(sum(a["value_approved"] for a in by_act.values())),
+            "currency_conflict": mixed, "self_total": None if mixed else r2(sum(a["value_self"] for a in by_act.values())),
+            "approved_total": None if mixed else r2(sum(a["value_approved"] for a in by_act.values())),
             "log_ids_self": src["self"], "log_ids_approved": src["approved"],
             "by_activity": sorted(({**a, "qty": r2(a["qty"]), "value": r2(a["value"]), "qty_self": r2(a["qty_self"]), "qty_approved": r2(a["qty_approved"]),
                                     "value_self": r2(a["value_self"]), "value_approved": r2(a["value_approved"])} for a in by_act.values()), key=lambda a: -a["value"]),
-            "by_day": [{"day": d, "value": round(v, 2)} for d, v in sorted(by_day.items())],
+            "by_day": [] if mixed else [{"day": d, "value": round(v, 2)} for d, v in sorted(by_day.items())],
             "unmapped": [{"activity_code": k.split("|")[0], "unit": k.split("|")[1], "qty": r2(v["self"] + v["approved"]),
                           "qty_self": r2(v["self"]), "qty_approved": r2(v["approved"])} for k, v in unmapped.items()],
             "unit_mismatch": unit_mismatch[:20],
-            "note": "内部产值统计（非计量认证）：日志工程量×清单单价，不是业主计量或结算金额；自报=分包提交待审核，核定=港湾已审核"}
+            "note": ("币种不一致，金额未合计。" if mixed else "") + "内部产值统计（非计量认证）：日志工程量×清单单价，不是业主计量或结算金额；自报=分包提交待审核，核定=港湾已审核"}
+
+
+def period_records(conn, project_id: int) -> dict[str, dict]:
+    """同一周只用一条记录，正式台账优先，避免周图、累计和报表各取一套数。"""
+    result = {}
+    for r in all_(conn, """SELECT period_start, period_end, planned, actual, baseline, currency, source FROM output_records
+                           WHERE project_id=? ORDER BY period_start, source<>'record', source""", (project_id,)):
+        r["currency"] = (r["currency"] or "").strip().upper()
+        result.setdefault(r["period_start"], r)
+    return result
 
 
 def weekly_series(conn, project_id: int, weeks: int = 16, end: date | None = None) -> list[dict]:
     end = end or date.today()
     monday = end - timedelta(days=end.weekday())
-    recs = {r["period_start"]: r for r in all_(conn, "SELECT * FROM output_records WHERE project_id=? ORDER BY period_start", (project_id,))}
+    recs = period_records(conn, project_id)
     out = []
     for i in range(weeks - 1, -1, -1):
         s = monday - timedelta(days=7 * i)
         e = s + timedelta(days=6)
         c = compute(conn, project_id, s.isoformat(), e.isoformat())
         rec = recs.get(s.isoformat())
-        out.append({"week": s.isoformat(), "system": c["total"] or None, "record_actual": rec["actual"] if rec else None,
+        has_system = bool(c["by_activity"]) and not c["currency_conflict"]
+        cur = rec["currency"] if rec else ""
+        if cur and c["currency"] and cur != c["currency"]:
+            has_system = False
+        out.append({"week": s.isoformat(), "currency": cur or c["currency"], "system": c["total"] if has_system else None, "record_actual": rec["actual"] if rec else None,
                     "planned": rec["planned"] if rec else None, "baseline": rec["baseline"] if rec else None, "source": rec["source"] if rec else None,
                     # 系统统计的自报/核定拆分（自报+核定=system）与来源日志；无统计时为 None（不补零）
-                    "system_self": c["self_total"] if c["total"] else None, "system_approved": c["approved_total"] if c["total"] else None,
+                    "system_self": c["self_total"] if has_system else None, "system_approved": c["approved_total"] if has_system else None,
                     "log_ids_self": c["log_ids_self"], "log_ids_approved": c["log_ids_approved"]})
     return out
 
@@ -266,6 +290,9 @@ def month_forecast(series: list[dict], today: date | None = None) -> dict:
     """月末预测：近4周平均周产值 × 本月剩余周数 + 本月已完成（只用实际值，不足4周不预测）。"""
     today = today or date.today()
     vals = [w["record_actual"] if w["record_actual"] is not None else w["system"] for w in series]
+    if len({w.get("currency") for w, v in zip(series, vals) if v is not None and
+            (w in series[-5:-1] or date.fromisoformat(w["week"]) >= today.replace(day=1))}) > 1:
+        return {"forecast": None, "note": "币种不一致，不做预测"}
     recent = [v for v in vals[-5:-1] if v is not None]
     if len(recent) < 4:
         return {"forecast": None, "note": "近4周产值数据不足，不做预测"}
@@ -351,11 +378,12 @@ ANALYZE_SYSTEM = """你是项目商务经理。系统已算好上周产值与计
 
 
 def _currency(conn, project_id: int) -> str:
-    r = one(conn, "SELECT MAX(currency) c FROM boq_items WHERE project_id=?", (project_id,))
-    if r and r["c"]:
-        return r["c"]
-    r = one(conn, "SELECT MAX(currency) c FROM output_records WHERE project_id=? AND currency<>''", (project_id,))
-    return (r or {}).get("c") or ""
+    records = period_records(conn, project_id)
+    cur = next((r["currency"] for r in reversed(records.values()) if r["currency"] and r["actual"] is not None), "")
+    if cur:
+        return cur
+    rows = all_(conn, "SELECT DISTINCT UPPER(TRIM(currency)) c FROM boq_items WHERE project_id=? AND currency<>''", (project_id,))
+    return rows[0]["c"] if len(rows) == 1 else ""
 
 
 def analyze(conn, project_id: int, user_id: int | None) -> dict:
@@ -365,9 +393,9 @@ def analyze(conn, project_id: int, user_id: int | None) -> dict:
     start = w["week"]
     end = (date.fromisoformat(start) + timedelta(days=6)).isoformat()
     week = compute(conn, project_id, start, end)
-    cur = _currency(conn, project_id)
     val = lambda x: x["record_actual"] if x["record_actual"] is not None else x["system"]  # noqa: E731
-    actual, prev = val(w), val(pw)
+    cur = w.get("currency") or _currency(conn, project_id)
+    actual, prev = val(w), val(pw) if w.get("currency") == pw.get("currency") else None
     label = f"上周（{start[5:]}～{end[5:]}）"
     comps = {"计划": compare(actual, w["planned"]), "前一周": compare(actual, prev)}
     fc = month_forecast(series)
@@ -380,11 +408,12 @@ def analyze(conn, project_id: int, user_id: int | None) -> dict:
     issues = []
     for r in all_(conn, "SELECT id, content_json FROM logs WHERE project_id=? AND log_date BETWEEN ? AND ? AND status IN ('submitted','approved')", (project_id, start, end)):
         issues += [f"L{r['id']} {i.get('desc')}" for i in loads(r["content_json"], {}).get("issues", [])[:2]]
+    contributors = [a for a in week["by_activity"] if a["currency"] == cur and not week["currency_conflict"]]
     facts = ("【系统已算好的比较】" + cmp_text +
-             "\n近8周（周起 系统统计 记录实际 计划）：\n" + "\n".join(f"{x['week']} {M(x['system'])} {M(x['record_actual'])} {M(x['planned'])}" for x in series) +
-             f"\n上周按作业：" + ("；".join(f"{_an.fmt(a['activity_code'], a['name'])} {M(a['value'])}" for a in week["by_activity"][:8]) or "无") +
+             "\n近8周（周起 系统统计 记录实际 计划）：\n" + "\n".join(f"{x['week']} {fmt_money(x['system'], x['currency'])} {fmt_money(x['record_actual'], x['currency'])} {fmt_money(x['planned'], x['currency'])}" for x in series) +
+             f"\n上周按作业：" + ("；".join(f"{_an.fmt(a['activity_code'], a['name'])} {M(a['value'])}" for a in contributors[:8]) or "无") +
              f"\n月末预测：{M(fc.get('forecast'))}（{fc['note']}）\n上周日志问题：" + ("；".join(issues[:10]) or "无"))
-    template = lambda: {"summary": cmp_text + "。", "drivers": [a["name"] for a in week["by_activity"][:2]], "actions": []}  # noqa: E731
+    template = lambda: {"summary": cmp_text + "。", "drivers": [a["name"] for a in contributors[:2]], "actions": []}  # noqa: E731
 
     def call(feedback: str):
         return call_json("output.analyze", system=ANALYZE_SYSTEM, user=facts + feedback, prompt_version="output-v2-20261006",
@@ -393,13 +422,17 @@ def analyze(conn, project_id: int, user_id: int | None) -> dict:
                                              "actions": [str(x) for x in d.get("actions") or []][:4]},
                          project_id=project_id, user_id=user_id, max_tokens=800)
     # 比较词/正负号/数字与系统计算不一致：带原因重试一次，仍不过用系统模板
-    g = F.guarded(call, lambda d: "", None, template,
-                  check=lambda d: check_summary(" ".join([d["summary"], *d["drivers"]]), comps, facts)
-                  + check_summary(" ".join(d["actions"]), comps, facts + " " + " ".join(re.findall(r"\d+(?:\.\d+)?", " ".join(d["actions"]))), words=False))  # 措施只查数字与正负号，不查比较词
+    try:
+        g = F.guarded(call, lambda d: "", None, template,
+                      check=lambda d: check_summary(" ".join([d["summary"], *d["drivers"]]), comps, facts)
+                      + check_summary(" ".join(d["actions"]), comps, facts, words=False))
+    except AIError:
+        g = F.Guarded(template(), None, "template", ["模型暂不可用"])
     out = {**g.data, "source": g.source, "period_label": label, "comparisons": comps, "currency": cur,
            "week": week, "series": series, "month_forecast": fc, "at": now_iso()}
     if g.source == "template":
-        out["note"] = "AI 文字与系统计算不一致（比较方向/数字），已改用系统模板文字"
+        out["note"] = ("模型暂不可用，已采用系统计算结果" if g.problems == ["模型暂不可用"]
+                       else "AI 文字与系统计算不一致（比较方向/数字），已改用系统模板文字")
         out["rejected"] = g.problems[:3]
     conn.execute("INSERT OR REPLACE INTO knowledge (project_id, kind, key, value_json, ai_run_id, updated_at) VALUES (?,?,?,?,?,?)",
                  (project_id, "output_analysis", "latest", dumps(out), g.run_id, now_iso()))
@@ -411,10 +444,13 @@ def overview(conn, project_id: int) -> dict:
     boq = one(conn, "SELECT COUNT(*) n, MAX(currency) cur FROM boq_items WHERE project_id=?", (project_id,))
     mp = one(conn, "SELECT SUM(status='confirmed') c, SUM(status='suggested') s FROM boq_map WHERE project_id=?", (project_id,))
     latest = one(conn, "SELECT value_json FROM knowledge WHERE project_id=? AND kind='output_analysis' AND key='latest'", (project_id,))
+    analysis = loads(latest["value_json"]) if latest else None
+    if analysis and analysis.get("series") != series[-8:]:
+        analysis = None  # 台账或日志已更正，不能继续引用旧分析
     cur_rec = [w for w in series if w["record_actual"] is not None]
-    return {"series": series, "month_forecast": month_forecast(series), "boq_items": boq["n"], "currency": boq["cur"] or "",
+    return {"series": series, "month_forecast": month_forecast(series), "boq_items": boq["n"], "currency": _currency(conn, project_id),
             "maps_confirmed": mp["c"] or 0, "maps_suggested": mp["s"] or 0,
-            "analysis": loads(latest["value_json"]) if latest else None, "has_records": bool(cur_rec),
+            "analysis": analysis, "has_records": bool(cur_rec),
             "report": report_kpis(conn, project_id, series), "kpi10": kpi10(conn, project_id, series=series)}
 
 
@@ -478,13 +514,6 @@ def _pct(a, b):
     return round(a / b * 100, 2) if a is not None and b else None
 
 
-def _money_currencies(conn, project_id: int, last_end: str) -> list[str]:
-    """开累产值（周产值记录）与清单总产值（工程量清单）涉及的币种；多于一种时不算完成百分比（不混币种、不换算）。"""
-    rows = all_(conn, """SELECT DISTINCT currency c FROM output_records WHERE project_id=? AND period_end<=? AND actual IS NOT NULL AND currency<>''
-                         UNION SELECT DISTINCT currency FROM boq_items WHERE project_id=? AND currency<>''""", (project_id, last_end, project_id))
-    return sorted({str(r["c"]).strip().upper() for r in rows if str(r["c"] or "").strip()})
-
-
 def report_kpis(conn, project_id: int, series: list[dict] | None = None, today: date | None = None) -> dict:
     """按项目周报“产值完成情况”的指标给出一组数：上周（基准计划/更新计划/完成/实际与计划差值）、本周计划、
     开累产值与完成百分比、本年度计划与完成。完成值优先取周产值记录，缺失时取系统统计（与周图同一取法）。
@@ -504,36 +533,45 @@ def report_kpis(conn, project_id: int, series: list[dict] | None = None, today: 
             "diff": round(actual - lw["planned"], 2) if actual is not None and lw.get("planned") is not None else None}
     this = {"week": tw.get("week"), "baseline": tw.get("baseline"), "planned": tw.get("planned")}
     # 开累与本年：周产值记录逐周累计；没有任何记录时按日志统计（两者不混加）
-    by_week: dict[str, dict] = {}
-    for r in all_(conn, """SELECT period_start, period_end, actual, baseline, source FROM output_records WHERE project_id=? AND period_end<=?
-                           ORDER BY period_start, source<>'record'""", (project_id, last_end)):
-        by_week.setdefault(r["period_start"], r)   # 同一周有多个来源时取真实记录（record）
-    with_actual = [r for r in by_week.values() if r["actual"] is not None]
+    with_actual = [r for r in period_records(conn, project_id).values() if r["period_end"] <= last_end and r["actual"] is not None]
+    actual_curs = {r["currency"] for r in with_actual}
+    cur = lw.get("currency") or (with_actual[-1]["currency"] if with_actual else cur)
+    mixed = len(actual_curs) > 1
     lag = timedelta(days=plan["report_lag_days"])
     year_of = lambda end: str((date.fromisoformat(end) + lag).year)  # noqa: E731
     year = year_of(last_end)
-    if with_actual:
+    if mixed:
+        cum = ytd = cum_src = None
+    elif with_actual:
         cum = round(sum(r["actual"] for r in with_actual), 2)
-        ytd = round(sum(r["actual"] for r in with_actual if year_of(r["period_end"]) == year), 2)
+        year_values = [r["actual"] for r in with_actual if year_of(r["period_end"]) == year]
+        ytd = round(sum(year_values), 2) if year_values else None
         cum_src = "周产值记录累计"
     else:
-        c_all = compute(conn, project_id, "1900-01-01", last_end)["total"]
-        c_ytd = compute(conn, project_id, f"{year}-01-01", last_end)["total"]
-        cum, ytd = (c_all or None), (c_ytd or None)
-        cum_src = "按日志统计累计" if cum else None
+        c_all = compute(conn, project_id, "1900-01-01", last_end)
+        c_ytd = compute(conn, project_id, f"{year}-01-01", last_end)
+        mixed = c_all["currency_conflict"]
+        cum = c_all["total"] if c_all["by_activity"] else None
+        ytd = c_ytd["total"] if c_ytd["by_activity"] and not mixed else None
+        cum_src = "按日志统计累计" if cum is not None else None
     contract, boq_total = plan["contract_amount"], plan["boq_total"]
-    curs = _money_currencies(conn, project_id, last_end)
+    boq_curs = {r["c"] for r in all_(conn, "SELECT DISTINCT UPPER(TRIM(currency)) c FROM boq_items WHERE project_id=?", (project_id,))}
+    curs = sorted((boq_curs | actual_curs) - {""})
     pct, pct_why = None, None
-    if cum is None:
+    if mixed:
+        pct_why = "产值币种不一致或未注明，不跨币种累计"
+    elif cum is None:
         pct_why = "开累产值未报送"
     elif not boq_total or boq_total <= 0:
         pct_why = "清单总产值未录入"
+    elif not curs or "" in actual_curs or "" in boq_curs:
+        pct_why = "产值币种未核实，不计算完成百分比"
     elif len(curs) > 1:
         pct_why = f"开累产值与清单总产值币种不一致（{'、'.join(curs)}），不换算"
     else:
         pct = _pct(cum, boq_total)
     base_cum = None
-    if with_actual and all(r["baseline"] is not None for r in with_actual):
+    if with_actual and not mixed and all(r["baseline"] is not None for r in with_actual):
         base_cum = round(sum(r["baseline"] for r in with_actual), 2)
     year_plan = plan["year_plan"].get(year)
     # RJ 2026-10-11 指定周产值台账为权威：总体计划百分比直接读取同周期来源值，不推导。
@@ -606,8 +644,8 @@ def kpi10(conn, project_id: int, week: str | None = None, today: date | None = N
     lw, cum, yr = rep["last_week"], rep["cumulative"], rep["year"]
     # 产值页（未指定周）：刚跨周时上一周的周产值记录往往还没报送，卡片会整块空掉——退回到最近一个有完成产值的周，并标明是哪一周（RJ 10-12）
     if not week and lw["actual"] is None:
-        recs = all_(conn, "SELECT period_start FROM output_records WHERE project_id=? AND actual IS NOT NULL AND period_start<? ORDER BY period_start DESC LIMIT 1",
-                    (project_id, lw["week"] or today.isoformat()))
+        recs = [r for r in reversed(period_records(conn, project_id).values())
+                if r["actual"] is not None and r["period_start"] < (lw["week"] or today.isoformat())]
         if recs:
             out = kpi10(conn, project_id, week=recs[0]["period_start"])
             out["fallback"] = {"wanted": lw["week"], "note": f"{(lw['week'] or '')[5:]} 起这一周的周产值记录尚未报送，先显示最近一个已报送的周"}
@@ -625,9 +663,8 @@ def kpi10(conn, project_id: int, week: str | None = None, today: date | None = N
               "why": (why.get(k) or "未报送") if raw[k] is None else None} for k, lab, t, grp in KPI10]
     end = lw["end"]
     # 来源版本：所用周产值记录与计划参数的摘要（数据不变则版本号不变），用于追溯快照依据
-    recs = all_(conn, """SELECT period_start, period_end, planned, actual, baseline, currency, source FROM output_records
-                         WHERE project_id=? AND period_end<=? ORDER BY period_start, source""", (project_id, end or today.isoformat()))
-    ver = hashlib.sha1(dumps({"r": recs, "p": plan_config(conn, project_id),
+    recs = [r for r in period_records(conn, project_id).values() if r["period_end"] <= (end or today.isoformat())]
+    ver = hashlib.sha1(dumps({"r": recs, "values": raw, "currency": rep["currency"], "p": plan_config(conn, project_id),
                              "plan_pct": cum["plan_pct"], "plan_pct_source": cum.get("plan_pct_source"),
                              "plan_pct_sha256": cum.get("plan_pct_sha256")}).encode("utf-8")).hexdigest()[:10]
     return {"period": {"week": lw["week"], "start": lw["week"], "end": end}, "year": yr["year"], "currency": rep["currency"], "unit": unit,

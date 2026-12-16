@@ -574,8 +574,34 @@ def toggle_like(conn, user: dict, key: str) -> dict:
     return {"n": len(rows), "me": not ex, "names": [r["name"] for r in rows][:8]}
 
 
+def focused_feed(conn, user: dict, key: str) -> dict:
+    """从消息或首页直达原动态。失效和不可见返回同一空结果，不回退到全项目列表。"""
+    rows = []
+    if re.fullmatch(r"[a-z]+:[1-9][0-9]{0,18}", key) and int(key.split(":")[1]) < 2**63:
+        try:
+            _author_of(conn, user, key)
+        except ValueError:
+            pass
+        else:
+            raw = raw_by_key(conn, user, key)
+            # 与时间线一致，排除被拒收、被替换的照片及随周确认提交的日报。
+            if raw and raw["kind"] == "rect" and not one(
+                conn, "SELECT 1 FROM findings WHERE project_id=? AND rectify_media_id=?",
+                (user["project_id"], int(key.split(":")[1])),
+            ):
+                raw = None
+            if raw and raw["kind"] == "log":
+                log = raw["log"]
+                if (log["mode"] != "ai" or log["status"] not in ("submitted", "approved", "returned")
+                        or (log["period"] != "week" and log["auto"] != 0)):
+                    raw = None
+            if raw:
+                rows = _safety_only(conn, [raw], user) if user["role"] in SAFETY_ROLES else [raw]
+    return _assemble(conn, user, rows, None)
+
+
 def circle_link(key: str) -> dict:
-    """消息跳转目标：现场圈的某条动态（key 供现场圈定位；现场圈暂不按 key 定位时只到现场圈）。"""
+    """消息跳转目标：现场圈的某条动态。"""
     return {"route": "circle", "params": {"key": key}}
 
 

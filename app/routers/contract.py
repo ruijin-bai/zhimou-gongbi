@@ -1,7 +1,7 @@
 """合同 / 规范条款库（报表与档案线的一个页签）。提问不在这里：统一输入框问到合同、条款、规范时，问工笔自动检索条款库并标 [C编号]。
 
 - GET    /api/contract/docs              条款库文件清单
-- POST   /api/contract/docs              导入（表单：title, kind, text 或 file=.txt/.docx）；仅工程主管
+- POST   /api/contract/docs              导入（表单：title, kind, text 或 file=.txt/.docx）；项目经理或工程主管
 - DELETE /api/contract/docs/{id}         删除
 - GET    /api/contract/search?q=         按条款号、关键词检索条款原文（不调用模型）
 - GET    /api/contract/clause/{id}       单条条款原文（问答里 [C编号] 点开）
@@ -31,6 +31,18 @@ def register(app) -> None:
     @app.get("/api/contract/docs")
     def contract_docs(user=Depends(reader), conn=Depends(M.db)):
         return {"docs": svc.docs(conn, user["project_id"]), "kinds": svc.KINDS, "can_import": user["role"] in svc.IMPORTERS}
+
+    @app.get("/api/contract/docs/{did}/clauses")
+    def contract_text(did: int, offset: int = 0, user=Depends(reader), conn=Depends(M.db)):
+        from ..db import all_, one
+        pid = user["project_id"]
+        doc = one(conn, "SELECT title, clauses FROM contract_docs WHERE project_id=? AND id=?", (pid, did))
+        if not doc:
+            raise HTTPException(404, "没有这份文件，可能已移除")
+        rows = all_(conn, """SELECT id, seq, title, clause_no, text FROM contract_clauses
+                              WHERE project_id=? AND doc_id=? ORDER BY seq, id LIMIT 12 OFFSET ?""",
+                    (pid, did, min(max(offset, 0), doc["clauses"])))
+        return {**doc, "items": rows}
 
     @app.post("/api/contract/docs")
     async def contract_import(title: str = Form(""), kind: str = Form("other"), text: str = Form(""), file: UploadFile | None = File(None),

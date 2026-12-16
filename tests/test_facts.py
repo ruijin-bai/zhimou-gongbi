@@ -122,6 +122,40 @@ def test_alert_explain_retries_once_then_uses_template(env, monkeypatch):
     assert exp["facts_sig"] == {"as_of": "2026-10-05", "slip_days": 8.0, "float_left": -8.0, "forecast_finish": "2026-10-08"}
 
 
+def test_changed_evidence_invalidates_old_explanation_and_push(env, monkeypatch):
+    _setup_site(env)
+    aid = _add_alert(env["project_id"])
+    _bad_call(monkeypatch, "alerts", "alert.explain", [_explain_payload("旧判断需检查")])
+    with closing(dbmod.connect()) as conn:
+        a = alert_svc.explain(conn, aid, None)
+        assert not a["explanation_stale"] and "旧判断" in a["explanation"]["judgement"]
+        d = a["detail"]
+        d["risk_signals"] = [{"type": "材料", "date": a["as_of"], "log_id": 3, "desc": "待复核"}]
+        conn.execute("UPDATE alerts SET detail_json=? WHERE id=?", (dbmod.dumps(d), aid))
+        row = dbmod.one(conn, "SELECT * FROM alerts WHERE id=?", (aid,))
+        assert F.explanation_state(row)["stale"] and "旧判断" not in F.alert_judgement(conn, row)
+        monkeypatch.setattr(alert_svc, "_send_webhook", lambda *_: "skipped")
+        monkeypatch.setattr(alert_svc, "_send_email", lambda *_: "skipped")
+        alert_svc.notify(conn, aid)
+        messages = dbmod.all_(conn, "SELECT body FROM notifications WHERE alert_id=?", (aid,))
+        assert messages and all("旧判断" not in n["body"] for n in messages)
+
+
+def test_older_analysis_cannot_overwrite_a_new_decision(env, monkeypatch):
+    _setup_site(env)
+    aid = _add_alert(env["project_id"])
+    real = alert_svc.call_json
+
+    def change(*args, **kw):
+        _bump(aid)
+        return real(*args, **kw)
+
+    monkeypatch.setattr(alert_svc, "call_json", change)
+    with closing(dbmod.connect()) as conn:
+        a = alert_svc.explain(conn, aid, None)
+        assert a["explanation"] is None and a["detail"]["slip_days"] == 14
+
+
 def test_stale_explanation_is_replaced_in_decision_queue(env):
     """标题已更新到滞后 8 天，旧的 AI 分析还写滞后 7 天：首页依据不得沿用旧数字。"""
     _setup_site(env)

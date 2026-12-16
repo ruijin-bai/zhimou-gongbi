@@ -3,7 +3,8 @@
    1440×900 舒展：页头 88 · 指标 80 · 简报 40 · 领域摘要 ≈160。 */
 .eh-home { --gap: 12px; display: flex; flex-direction: column; gap: var(--gap); }
 .eh-home .zb-hero { flex: none; }
-.eh-hero-btn { position: absolute; right: 22px; top: 50%; transform: translateY(-50%); background: rgba(255, 255, 255, .92); border-color: transparent; color: var(--brand); }
+.eh-hero-btn { position: absolute; right: 22px; top: 50%; transform: translateY(-50%); justify-content: flex-end; }
+.eh-hero-btn .btn { background: rgba(255, 255, 255, .96); border-color: transparent; color: var(--brand); }
 .zb-kpis.n5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .zb-kpis.n5 .zb-kpi { gap: 10px; padding: 0 12px; }
 .zb-kpis.n5 .zb-kpi-ic { width: 38px; height: 38px; }
@@ -132,7 +133,8 @@
   .eh-home { --gap: 10px; }
   .eh-home .zb-hero:has(.eh-hero-btn) { height: auto; min-height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 8px 14px; }
   .eh-home .zb-hero:has(.eh-hero-btn) .zb-hero-tx { position: static; transform: none; min-width: 0; }
-  .eh-hero-btn { position: static; transform: none; flex: none; min-height: 44px; }
+  .eh-hero-btn { position: static; transform: none; flex: none; flex-direction: column; align-items: stretch; gap: 5px; }
+  .eh-hero-btn .btn { min-height: 44px; width: 100%; }
   .zb-kpis.n5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .zb-kpis.n5 > :last-child { grid-column: 1 / -1; }
   .eh-brief { flex-wrap: wrap; align-items: flex-start; }
@@ -160,12 +162,6 @@
   .eh-cg-b .zb-btns .btn, .eh-cg-b .zb-btns a, .eh-ln { min-height: 44px; }
   .eh-extra .zb-link { min-height: 44px; }
   .eh-hb { grid-template-columns: 72px minmax(0, 1fr) 26px; }
-}
-
-/* 手机：待我处理只摊开前 2 项（同一份数据），其余“查看全部”就地展开 */
-@media (max-width: 760px) {
-  .eh-todo-fit:not(.all) .todo-cards-list > :nth-child(n+3) { display: none; }
-  .eh-todo-all { display: block; }
 }
 
 /* 一屏化（续）：领域摘要压到约 110px（1366×768），待我处理表行收紧、零计数页签不占位 */
@@ -224,8 +220,6 @@
 /* ===== 技术员 · 随手记与待办（tech.js TechHome）、分包安全员 · 今日安全（roles.js SafeHome）一屏化（RJ 10-10） =====
    首屏 = 随手记/随手拍 + 最要紧的 2 项待办；其余待办“查看全部”就地展开；随手记只摊开最近 2 条，AI 追问给条数、点开回答。
    电脑端分栏一屏：技术员三栏（记录｜今天的记录｜待办），安全员两栏（随手拍与指标｜待办），待办在 v-fit 面板内滚动。 */
-.zb-m-todo:not(.all) .todo-cards-list > :nth-child(n+3) { display: none; }
-.zb-m-todo:not(.all) .todo-board .row.mt:has(> a.small) { display: none; }   /* 待办组件自带的“显示全部”与本页“查看全部”重复 */
 .tech-home #m-notes:not(.all) .tsug { display: none; }
 .th-ask { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--brand); font-weight: 600; }
 .th-ask .ic { width: 16px; height: 16px; margin: 0; }
@@ -417,3 +411,70 @@
 .sw-col > .eh-side { display: flex; flex-direction: column; gap: 12px; flex: 1; min-width: 0; }
 .eh-r2.sd { grid-template-columns: minmax(0, 1fr) !important; }
 @media (max-width: 1100px) { .sw-row:has(.sw-col .eh-side) { grid-template-columns: minmax(0, 1fr); } }
+
+/* 办理区先于统计与地图。卡片、表格只在 TodoBoard 内按筛选结果展开。 */
+.zb-row.sd-work { grid-template-columns: minmax(0, 1.85fr) minmax(315px, 1fr); align-items: stretch; }
+.sd-work .eh-todo { display:flex; flex-direction:column; }
+.sd-work .eh-todo > .eh-todo-fit { flex: auto; max-height: min(44vh, 440px) !important; overflow-y: auto; }
+.sd-work .eh-cand, .eh-todo, .zb-m-todo, .zb-pg-body { scroll-margin-top: 110px; }
+.eh-todo .todo-tabs { min-width: 0; overflow-x: auto; }
+.eh-todo .todo-tools { flex-wrap: wrap; }
+.eh-todo .todo-tools .tsearch { min-width: 110px; }
+.todo-board .todo-expand { width: 100%; min-height: 40px; justify-content: center; }
+.todo-board .todo-reset { white-space: nowrap; }
+.todo-board .tc-when .tc-over, .todo-board .tc-over { color: var(--red); }
+.tech-home textarea#todo-focus-note { resize: vertical; height:auto; min-height:64px; max-height:192px; line-height:1.45; padding-block:9px; }
+.tech-home .cap-text { align-items:stretch; }
+.tech-home .note-draft { margin-top:4px; display:flex; align-items:center; justify-content:space-between; }
+.tech-home .cap-in > .voice { z-index: 1; }
+.pm-node { min-width:0; max-width:65%; }
+.pm-node b { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+.pm-node:hover b { text-decoration:underline; }
+.pm-know-item, .task-result { width:100%; display:flex; align-items:center; gap:10px; text-align:left; padding:13px 8px; color:var(--ink); font:inherit; border:0; border-bottom:1px solid var(--line); background:transparent; cursor:pointer; }
+.pm-know-item b, .task-result small { margin-left:auto; color:var(--brand); white-space:nowrap; }
+.pm-know-item:hover, .task-result:hover { background:var(--brand-soft); }
+.task-result b { font-weight:600; flex:1; }
+.task-result .ic { color:var(--brand); }
+.task-query { position:sticky; top:0; z-index:1; background:#fff; padding:4px 0; }
+.task-query .in { min-height:44px; margin-bottom:6px; }
+.find-task { display:inline-flex; align-items:center; justify-content:center; font:inherit; font-size:14px; gap:5px; padding:0; border:0; background:transparent; color:var(--brand); min-height:40px; white-space:nowrap; cursor:pointer; }
+.find-task .ic { width:19px; height:19px; }
+.find-task:hover { text-decoration:underline; }
+.shell .navlines [role=button]:focus-visible { outline:2px solid white; outline-offset:-2px; }
+:is(.shell,.zb-dw) :is(button,a,input,textarea,select,[tabindex]):focus-visible { outline:2px solid var(--brand-2); outline-offset:1px; }
+@media(max-width:1100px) {
+  .zb-row.sd-work { grid-template-columns:minmax(0,1fr); }
+  .hdr .find-task span { display:none; }
+  .sd-work .eh-todo > .eh-todo-fit { max-height:none !important; overflow:visible; }
+}
+@media(max-width:860px) {
+  .topbar .tb-ic { min-width:36px; min-height:40px; }
+  .topbar .find-task { color:var(--brand); }
+  .topbar.tb-hero .find-task { color:#fff; }
+  .topbar .t { min-width:0; }
+  .eh-todo .todo-bar .todo-tabs { position:static; width:100%; height:auto; }
+  .eh-todo .todo-bar .todo-tabs button, .todo-mobile .todo-tabs button { min-height:40px; }
+  .todo-mobile .todo-tools, .eh-todo .todo-tools { display:flex; width:100%; gap:6px; }
+  .todo-mobile .todo-tools .tsearch, .eh-todo .todo-tools .tsearch { flex:1 1 140px; width:100%; min-height:40px; }
+  .todo-board .todo-tools .tfilter { min-height:38px; font-size:13px; padding-inline:9px; }
+  .todo-board .todo-acts button, .todo-board .todo-expand { min-height:44px; }
+  .todo-board .todo-acts { gap:8px; }
+  .todo-board .todo-tabs button.zero:not(.on) { display:none; }
+  .sd-work .eh-todo { order:0; }
+  .eh-home .sd-work { order:0; }
+  .eh-brief .eh-brief-t { white-space:normal; }
+  .tech-home .cap-in .voice .mic { width:42px; height:42px; justify-content:center; }
+  .tech-home .cap-in .voice .mic.on { width:auto; }
+}
+
+@media(max-width:860px) {
+  .shell .topbar, .shell .topbar.tb-hero { padding:4px 8px; column-gap:3px; }
+  .shell .topbar .t { white-space:nowrap; gap:4px; font-size:16px; overflow:hidden; }
+  .shell .topbar .t .logo-mk { width:22px; height:22px; }
+  .shell .topbar .sim-mini { margin-left:0; padding:0 4px; flex:none; }
+  .shell .topbar .t .tiny { font-size:11.5px; overflow:hidden; text-overflow:ellipsis; }
+  .shell .topbar .tb-ic { justify-content:center; flex:0 0 36px; padding:2px; }
+  .eh-todo .todo-bar .todo-tabs { gap:10px; flex-wrap:nowrap; overflow-x:auto; }
+  .todo-board .todo-tabs button { flex:none; white-space:nowrap; }
+}
+@media(max-width:350px) { .shell .topbar .t .tiny { display:none; } }

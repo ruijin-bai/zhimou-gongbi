@@ -58,12 +58,35 @@
 .qp-foot { font-size: 4.2mm; margin-top: 8mm; color: #5b6b7d; }
 .qp-url { font: 3.4mm/1.4 ui-monospace, Menlo, Consolas, monospace; margin-top: 3mm; color: #7a8a9b; word-break: break-all; }
 
+@media screen {
+  html:has(.qp-mask){overflow:hidden}
+  .qp-mask{padding:12px 14px calc(20px + env(safe-area-inset-bottom));overscroll-behavior:contain;background:rgba(10,28,55,.92)}
+  .qp-bar,.qp-sheet,.qp-network{width:min(100%,570px);flex:none}
+  .qp-bar{flex-wrap:nowrap;justify-content:space-between;position:sticky;top:0;z-index:1;background:#0f2445;border-radius:10px;padding:8px}
+  .qp-bar .btn{min-height:42px}
+  .qp-bar .btn:not(.primary){order:3;background:white}
+  .qp-bar .tiny{font-size:12px;text-wrap:balance;line-height:1.4;text-align:center;color:#ced9ec}
+  .rs-qs-b a.small{display:block;line-height:1.85;max-width:100%;overflow-wrap:anywhere}
+  .rs-qs-b .chip{white-space:nowrap;vertical-align:middle;word-break:keep-all}
+  .qp-bar .btn{flex:none}
+  @media(max-width:373px){.qp-bar .tiny{display:none}}
+  .qp-network{font-size:13px;line-height:1.5;color:#ffe6b4}
+  .qp-sheet{border-radius:10px;box-shadow:0 6px 20px #0002}
+  .qp-poster{min-height:0;padding:clamp(18px,5vw,40px);gap:14px}
+  .qp-poster>*{margin:0;max-width:100%;overflow-wrap:anywhere}
+  .qp-brand{font-size:14px;letter-spacing:.08em}
+  .qp-title{font-size:clamp(22px,6vw,31px)}
+  .qp-sub,.qp-foot,.qp-url{font-size:13px}
+  .qp-url{line-height:1.5;font-size:12px}
+  .qp-qr{width:min(290px,100%,38vh);height:auto;aspect-ratio:1;padding:6px;border-width:2px}
+  .qp-label{font-size:20px;padding:6px 18px;border-radius:6px}
+}
 @page { size: A4 portrait; margin: 0; }
 @media print {
   body.qp-printing > #app { display: none !important; }
   body.qp-printing > *:not(.qp-mask):not(script) { display: none !important; }
   body.qp-printing .qp-mask { position: static; background: #fff; padding: 0; display: block; overflow: visible; }
-  body.qp-printing .qp-bar { display: none !important; }
+  body.qp-printing .qp-bar,body.qp-printing .qp-network { display: none !important; }
   body.qp-printing .qp-sheet { box-shadow: none; width: 210mm; }
   body.qp-printing .qp-poster { height: 296mm; min-height: 0; overflow: hidden; page-break-inside: avoid; }
   .pfb-wrap, .qbar-wrap { display: none !important; }

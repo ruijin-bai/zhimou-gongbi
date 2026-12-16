@@ -1,4 +1,4 @@
-"""交融 Key 池、分线路模型与额度。
+"""按供应商隔离的 Key 池、分线路模型与额度。
 
 - 线路（lane）：按用途把调用分成 vision/core/agent/asr/admin，每条线路可单独指定模型；
 - Key：每个 Key 可设“主责线路”、每日/累计 token 与每日调用额度；选 Key 时先主责线路、再按当日用量占比均衡，
@@ -16,7 +16,7 @@ import time
 from dataclasses import dataclass
 from datetime import date
 
-from ..config import settings
+from ..config import PROVIDER_NAMES, settings
 from ..db import all_, connect, dumps, insert, loads, now_iso, one
 
 LANES = {
@@ -52,6 +52,8 @@ class PoolKey:
 def lane_of(kind: str, has_images: bool = False) -> str:
     if kind == "asr":
         return "asr"
+    if kind == "ai.check.vision":
+        return "vision"
     if kind.startswith(("ai.test", "ai.check")):
         return "admin"
     if has_images:
@@ -117,44 +119,71 @@ def secret_of(fp: str) -> str:
 
 # ----------------------------------------------------------------------------- 配置
 
-def _defaults() -> dict:
+def current_provider() -> str:
+    """离线模式始终优先。真实模式用管理员已保存的选择，首次沿用启动配置。"""
+    if settings.ai_provider not in PROVIDER_NAMES:
+        return settings.ai_provider
+    conn = connect()
+    try:
+        row = one(conn, "SELECT v FROM ai_settings WHERE k='active_provider'")
+    finally:
+        conn.close()
+    return row["v"] if row and row["v"] in PROVIDER_NAMES else settings.ai_provider
+
+
+def _defaults(provider: str) -> dict:
     vision = settings.ai_vision_model
     text = settings.ai_text_model
+    asr = settings.ai_asr_model
+    if provider == "deepseek":
+        vision = text = "deepseek-flash"
+        asr = "deepseek-asr"
     return {
-        "model_vision": vision, "model_core": text, "model_agent": text, "model_asr": settings.ai_asr_model, "model_admin": text,
+        "model_vision": vision, "model_core": text, "model_agent": text, "model_asr": asr, "model_admin": text,
         "max_images": settings.ai_max_images, "timeout": settings.ai_timeout, "user_daily_calls": 0, "paused": 0,
     }
 
 
-def get_config(fresh: bool = False) -> dict:
+def _config_key(provider: str, key: str) -> str:
+    # 保留旧库交融配置的键名。暂停与用量限制仍对所有供应商生效。
+    return "deepseek." + key if provider == "deepseek" and key.startswith("model_") else key
+
+
+def get_config(fresh: bool = False, *, provider: str | None = None) -> dict:
+    provider = provider or current_provider()
     now = time.monotonic()
-    if not fresh and _cfg_cache["val"] is not None and now - _cfg_cache["at"] < 3:
+    if not fresh and _cfg_cache.get("provider") == provider and _cfg_cache["val"] is not None and now - _cfg_cache["at"] < 3:
         return _cfg_cache["val"]
-    cfg = _defaults()
+    cfg = _defaults(provider)
     try:
         conn = connect()
         try:
-            for r in all_(conn, "SELECT k, v FROM ai_settings"):
-                if r["k"] in cfg:
-                    cfg[r["k"]] = loads(r["v"], cfg[r["k"]])
+            saved = {r["k"]: r["v"] for r in all_(conn, "SELECT k, v FROM ai_settings")}
+            for key, default in cfg.items():
+                name = _config_key(provider, key)
+                if name in saved:
+                    cfg[key] = loads(saved[name], default)
         finally:
             conn.close()
     except Exception:  # noqa: BLE001  表尚未建立时退回默认
         pass
-    _cfg_cache.update(at=now, val=cfg)
+    _cfg_cache.update(at=now, val=cfg, provider=provider)
     return cfg
 
 
-def set_config(conn, values: dict) -> None:
-    allowed = set(_defaults())
+def set_config(conn, values: dict, *, provider: str | None = None) -> None:
+    provider = provider or current_provider()
+    allowed = set(_defaults(provider))
     for k, v in values.items():
         if k in allowed:
-            conn.execute("INSERT INTO ai_settings(k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, dumps(v)))
+            conn.execute("INSERT INTO ai_settings(k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (_config_key(provider, k), dumps(v)))
     _cfg_cache["val"] = None
 
 
-def model_for(lane: str) -> str:
-    cfg = get_config()
+def model_for(lane: str, provider: str | None = None) -> str:
+    cfg = get_config(provider=provider)
+    if lane == "asr":
+        return str(cfg["model_asr"] or "")
     return str(cfg.get(f"model_{lane}") or cfg["model_core"] or "")
 
 
@@ -233,18 +262,30 @@ def exhausted_reason(row: dict, usage: dict | None) -> str:
     return ""
 
 
-def acquire(lane: str, exclude: tuple[int, ...] = ()) -> PoolKey | None:
+def legacy_key(conn, provider: str) -> str:
+    """仅兼容尚未导入过的旧配置，管理员删除的 Key 不再启用。"""
+    if provider != "jiaorong" or not settings.ai_api_key:
+        return ""
+    row = one(conn, "SELECT v FROM ai_settings WHERE k='seeded_fps'")
+    if row and fingerprint(settings.ai_api_key) in loads(row["v"], []):
+        return ""
+    return settings.ai_api_key
+
+
+def acquire(lane: str, exclude: tuple[int, ...] = (), *, provider: str | None = None) -> PoolKey | None:
     """挑选一个可用 Key：主责线路优先，其次按当日用量占比均衡。没有任何 Key 记录时退回环境变量里的单 Key。"""
+    provider = provider or current_provider()
     conn = connect()
     try:
-        rows = all_(conn, "SELECT * FROM ai_keys ORDER BY id")
+        rows = all_(conn, "SELECT * FROM ai_keys WHERE provider=? ORDER BY id", (provider,))
+        if not rows:
+            secret = legacy_key(conn, provider)
+            if secret and -1 not in exclude:
+                return PoolKey(-1, "环境变量", secret, fingerprint(secret))
+            return None
         usage = usage_map(conn)
     finally:
         conn.close()
-    if not rows:
-        if settings.ai_api_key and -1 not in exclude:
-            return PoolKey(-1, "环境变量", settings.ai_api_key, fingerprint(settings.ai_api_key))
-        return None
     now = time.monotonic()
     cands = []
     for r in rows:
@@ -265,18 +306,19 @@ def acquire(lane: str, exclude: tuple[int, ...] = ()) -> PoolKey | None:
     return cands[0][3]
 
 
-def cooldown_wait(lane: str) -> float | None:
+def cooldown_wait(lane: str, *, provider: str | None = None) -> float | None:
     """可用 Key 全都只是在冷却（限流）时，返回最近一把恢复所需的秒数；已有不在冷却的可用 Key 返回 0；没有任何可用 Key 返回 None。
     只用于“稍等再试”的判断，不改变选 Key 的规则。"""
+    provider = provider or current_provider()
     conn = connect()
     try:
-        rows = all_(conn, "SELECT * FROM ai_keys ORDER BY id")
+        rows = all_(conn, "SELECT * FROM ai_keys WHERE provider=? ORDER BY id", (provider,))
+        if not rows:
+            return max(0.0, _cool.get(-1, 0) - time.monotonic()) if legacy_key(conn, provider) else None
         usage = usage_map(conn)
     finally:
         conn.close()
     now = time.monotonic()
-    if not rows:  # 只有环境变量里的单 Key
-        return max(0.0, _cool.get(-1, 0) - now) if settings.ai_api_key else None
     waits = []
     for r in rows:
         if not r["enabled"] or r["status"] == "invalid" or not secret_of(r["fp"]) or exhausted_reason(r, usage.get(r["id"])):
@@ -300,27 +342,31 @@ def mark_status(key: PoolKey, status: str, note: str = "") -> None:
         conn.close()
 
 
-def unavailable_message(lane: str) -> str:
+def unavailable_message(lane: str, *, provider: str | None = None) -> str:
+    provider = provider or current_provider()
     conn = connect()
     try:
-        rows = all_(conn, "SELECT * FROM ai_keys ORDER BY id")
+        rows = all_(conn, "SELECT * FROM ai_keys WHERE provider=? ORDER BY id", (provider,))
         usage = usage_map(conn)
     finally:
         conn.close()
     if not rows:
-        return "未配置交融 API Key，无法调用模型"
+        return f"未配置{PROVIDER_NAMES.get(provider, provider)} API Key，无法调用模型"
     if all(not r["enabled"] for r in rows):
         return "所有 Key 均已停用，请管理员在“模型与额度”中启用"
     bad = [r for r in rows if r["enabled"] and r["status"] == "invalid"]
     spent = [r for r in rows if r["enabled"] and r["status"] != "invalid" and exhausted_reason(r, usage.get(r["id"]))]
     if spent and len(spent) + len(bad) >= sum(1 for r in rows if r["enabled"]):
         return "各 Key 的 AI 额度已用完，请管理员在“模型与额度”中调整额度或添加 Key"
-    return "暂无可用的交融 Key（被限流或失效），请稍后重试或联系管理员"
+    return f"暂无可用的{PROVIDER_NAMES.get(provider, provider)} Key（被限流或失效），请稍后重试或联系管理员"
 
 
 # ----------------------------------------------------------------------------- 增删与导入
 
-def add_key(conn, secret: str, label: str = "", lanes: list[str] | None = None, **quota) -> int:
+def add_key(conn, secret: str, label: str = "", lanes: list[str] | None = None,
+            *, provider: str = "jiaorong", **quota) -> int:
+    if provider not in PROVIDER_NAMES:
+        raise ValueError("不支持的供应商")
     secret = secret.strip()
     fp = fingerprint(secret)
     if one(conn, "SELECT 1 FROM ai_keys WHERE fp=?", (fp,)):
@@ -330,7 +376,7 @@ def add_key(conn, secret: str, label: str = "", lanes: list[str] | None = None, 
     _write_secrets(secrets_)
     n = one(conn, "SELECT COUNT(*) n FROM ai_keys")["n"]
     return insert(conn, "ai_keys", {
-        "label": label.strip() or f"交融Key{n + 1}", "fp": fp, "tail": secret[-4:], "enabled": 1,
+        "label": label.strip() or f"{PROVIDER_NAMES[provider]}Key{n + 1}", "provider": provider, "fp": fp, "tail": secret[-4:], "enabled": 1,
         "lanes_json": dumps([l for l in (lanes or []) if l in LANES]),
         "daily_tokens": int(quota.get("daily_tokens") or 0), "total_tokens": int(quota.get("total_tokens") or 0),
         "daily_calls": int(quota.get("daily_calls") or 0), "status": "unknown", "status_note": "", "note": quota.get("note", ""),
@@ -351,7 +397,8 @@ def delete_key(conn, key_id: int) -> None:
 
 
 def rebalance(conn) -> None:
-    ids = [r["id"] for r in all_(conn, "SELECT id FROM ai_keys WHERE enabled=1 ORDER BY id")]
+    provider = current_provider()
+    ids = [r["id"] for r in all_(conn, "SELECT id FROM ai_keys WHERE enabled=1 AND provider=? ORDER BY id", (provider,))]
     for i, kid in enumerate(ids):
         conn.execute("UPDATE ai_keys SET lanes_json=? WHERE id=?", (dumps(plan_lanes(len(ids), i)), kid))
 
@@ -359,6 +406,12 @@ def rebalance(conn) -> None:
 def seed_from_env(conn) -> None:
     """首次启动把 .env 中的 Key 导入池；已导入或已被管理员删除的不再重复导入。"""
     raw = [os.environ.get("ZB_AI_API_KEY", ""), *os.environ.get("ZB_AI_API_KEYS", "").split(","), os.environ.get("ZHIMOU_AI_API_KEY", "")]
+    _seed_keys(conn, "jiaorong", raw)
+    if settings.ai_provider in PROVIDER_NAMES:
+        _seed_keys(conn, "deepseek", [os.environ.get("ZB_DEEPSEEK_API_KEY", "")])
+
+
+def _seed_keys(conn, provider: str, raw: list[str]) -> None:
     keys, seen = [], set()
     for k in (x.strip() for x in raw):
         if k and k not in seen:
@@ -369,11 +422,11 @@ def seed_from_env(conn) -> None:
     fresh = [k for k in keys if fingerprint(k) not in done]
     if not fresh:
         return
-    existing = one(conn, "SELECT COUNT(*) n FROM ai_keys")["n"]
+    existing = one(conn, "SELECT COUNT(*) n FROM ai_keys WHERE provider=?", (provider,))["n"]
     total = existing + len(fresh)
     for i, k in enumerate(fresh):
         try:
-            add_key(conn, k, lanes=plan_lanes(total, i) if existing == 0 else [])
+            add_key(conn, k, provider=provider, lanes=plan_lanes(total, i) if existing == 0 else [])
         except ValueError:
             pass
         done.add(fingerprint(k))

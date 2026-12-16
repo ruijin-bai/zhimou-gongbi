@@ -4,13 +4,18 @@
 """
 from __future__ import annotations
 
+import base64
+import io
 import re
 import time
 from datetime import date, timedelta
 
 import httpx
+from PIL import Image
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from ..config import PROVIDER_NAMES
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ai_settings (
@@ -21,6 +26,7 @@ CREATE TABLE IF NOT EXISTS ai_keys (
     id INTEGER PRIMARY KEY,
     label TEXT NOT NULL,
     fp TEXT NOT NULL UNIQUE,
+    provider TEXT NOT NULL DEFAULT 'jiaorong',
     tail TEXT NOT NULL DEFAULT '',
     enabled INTEGER NOT NULL DEFAULT 1,
     lanes_json TEXT NOT NULL DEFAULT '[]',
@@ -48,10 +54,18 @@ CREATE INDEX IF NOT EXISTS ix_ai_runs_user_day ON ai_runs(created_by, created_at
 
 def migrate(conn) -> None:
     from ..ai import pool
+    if not any(row["name"] == "provider" for row in conn.execute("PRAGMA table_info(ai_keys)")):
+        conn.execute("ALTER TABLE ai_keys ADD COLUMN provider TEXT NOT NULL DEFAULT 'jiaorong'")
+    pool._cfg_cache["val"] = None
     pool.seed_from_env(conn)
 
 
+class ProviderIn(BaseModel):
+    provider: str
+
+
 class ConfigIn(BaseModel):
+    provider: str | None = None
     model_vision: str = Field("", max_length=80)
     model_core: str = Field("", max_length=80)
     model_agent: str = Field("", max_length=80)
@@ -64,6 +78,7 @@ class ConfigIn(BaseModel):
 
 
 class KeyIn(BaseModel):
+    provider: str = "jiaorong"
     key: str = Field(min_length=8, max_length=200)
     label: str = Field("", max_length=30)
     lanes: list[str] = []
@@ -97,7 +112,7 @@ def register(app) -> None:
     from .. import main as M
     from ..ai import client, pool
     from ..config import settings
-    from ..db import all_, audit, dumps, loads, now_iso, one
+    from ..db import all_, audit, dumps, loads, now_iso, one, tx
 
     def key_row(conn, kid: int) -> dict:
         row = one(conn, "SELECT * FROM ai_keys WHERE id=?", (kid,))
@@ -117,9 +132,11 @@ def register(app) -> None:
             state, note = "spent", spent
         elif cooling:
             state, note = "cool", f"被限流，{cooling}s 后恢复"
+        elif row["status"] == "unknown":
+            state, note = "unknown", row["status_note"] or "未测试"
         else:
-            state, note = "ok", row["status_note"] if row["status"] == "ok" else "未测试"
-        return {"id": row["id"], "label": row["label"], "mask": f"sk-…{row['tail']}", "enabled": bool(row["enabled"]),
+            state, note = "ok", row["status_note"]
+        return {"id": row["id"], "provider": row["provider"], "label": row["label"], "mask": f"sk-…{row['tail']}", "enabled": bool(row["enabled"]),
                 "lanes": loads(row["lanes_json"], []), "daily_tokens": row["daily_tokens"], "total_tokens": row["total_tokens"],
                 "daily_calls": row["daily_calls"], "status": row["status"], "state": state, "state_note": note,
                 "checked_at": row["checked_at"], "note": row["note"], "usage": u,
@@ -127,7 +144,8 @@ def register(app) -> None:
 
     @app.get("/api/admin/ai")
     def ai_overview(user=Depends(M.admin), conn=Depends(M.db)):
-        cfg = pool.get_config(fresh=True)
+        provider = pool.current_provider()
+        cfg = pool.get_config(fresh=True, provider=provider)
         usage = pool.usage_map(conn)
         now = time.monotonic()
         keys = [view_key(r, usage, now) for r in all_(conn, "SELECT * FROM ai_keys ORDER BY id")]
@@ -137,7 +155,7 @@ def register(app) -> None:
                 for f in ("calls", "fails", "tokens"):
                     tot[w][f] += k["usage"][w][f]
         lanes = [{"key": k, "name": v[0], "desc": v[1], "model": cfg.get(f"model_{k}", ""),
-                  "keys": [x["label"] for x in keys if k in x["lanes"] and x["enabled"]]} for k, v in pool.LANES.items()]
+                  "keys": [x["label"] for x in keys if x["provider"] == provider and k in x["lanes"] and x["enabled"]]} for k, v in pool.LANES.items()]
         since = (date.today() - timedelta(days=13)).isoformat()
         series = {r["day"]: r for r in all_(conn, "SELECT day, SUM(calls) calls, SUM(fails) fails, SUM(tokens) tokens FROM ai_usage WHERE day>=? GROUP BY day", (since,))}
         days = [(date.today() - timedelta(days=i)).isoformat() for i in range(13, -1, -1)]
@@ -151,13 +169,32 @@ def register(app) -> None:
             k["fails"] += 0 if r["ok"] else 1
             k["tokens"] += _tokens_from_json(r["tokens_json"])
         by_kind = sorted(kinds.values(), key=lambda x: (-x["tokens"], -x["calls"]))[:12]
-        return {"provider": settings.ai_provider, "base_url": settings.ai_base_url, "host_ok": settings.ai_host_allowed(),
+        return {"provider": provider, "providers": PROVIDER_NAMES, "base_url": settings.base_for(provider),
+                "host_ok": settings.ai_host_allowed(provider),
                 "config": cfg, "lanes": lanes, "keys": keys, "totals": tot, "by_day": by_day, "by_kind": by_kind,
                 "user_calls_today": (one(conn, "SELECT COUNT(DISTINCT created_by) n FROM ai_runs WHERE provider<>'mock' AND created_at>=?", (pool.today(),)) or {}).get("n", 0)}
 
+    @app.put("/api/admin/ai/provider")
+    def select_provider(body: ProviderIn, user=Depends(M.admin), conn=Depends(M.db)):
+        if settings.ai_provider not in PROVIDER_NAMES:
+            raise HTTPException(400, "当前环境已关闭外部 AI 调用")
+        if body.provider not in PROVIDER_NAMES or not settings.ai_host_allowed(body.provider):
+            raise HTTPException(400, "供应商或接口地址不可用")
+        with tx(conn):
+            rows = all_(conn, "SELECT fp FROM ai_keys WHERE provider=? AND enabled=1 AND status<>'invalid'", (body.provider,))
+            if not any(pool.secret_of(row["fp"]) for row in rows):
+                raise HTTPException(400, "请先添加并启用该供应商的 Key")
+            conn.execute("INSERT INTO ai_settings(k, v) VALUES ('active_provider', ?) "
+                         "ON CONFLICT(k) DO UPDATE SET v=excluded.v", (body.provider,))
+            audit(conn, user["id"], "ai.provider", "ai", body.provider)
+        return {"ok": True, "provider": body.provider}
+
     @app.put("/api/admin/ai/config")
     def ai_config(body: ConfigIn, user=Depends(M.admin), conn=Depends(M.db)):
-        values = body.model_dump()
+        provider = pool.current_provider()
+        if body.provider and body.provider != provider:
+            raise HTTPException(409, "供应商已切换，请刷新后重新配置")
+        values = body.model_dump(exclude={"provider"})
         values["paused"] = 1 if body.paused else 0
         for k in ("model_vision", "model_core", "model_agent", "model_admin"):
             values[k] = values[k].strip()
@@ -167,23 +204,44 @@ def register(app) -> None:
         for k in [k for k in values if k.startswith("model_")]:
             if not re.fullmatch(r"[\w.\-:/]*", values[k]):
                 raise HTTPException(400, "模型名只能包含字母、数字和 . - _ : /")
-        pool.set_config(conn, values)
-        audit(conn, user["id"], "ai.config", "ai", dumps({k: v for k, v in values.items()}))
+        if provider == "deepseek":
+            if values["model_vision"] != "deepseek-flash" or values["model_asr"] not in ("", "deepseek-asr"):
+                raise HTTPException(400, "DeepSeek 照片识别请使用 deepseek-flash，语音请使用 deepseek-asr 或留空")
+            if any(values[k] not in ("deepseek-flash", "deepseek-v4-pro") for k in ("model_core", "model_agent", "model_admin")):
+                raise HTTPException(400, "请选择 DeepSeek Flash 或 Pro 模型")
+        with tx(conn):
+            pool.set_config(conn, values, provider=provider)
+            audit(conn, user["id"], "ai.config", "ai", dumps({"provider": provider, **values}))
+        pool._cfg_cache["val"] = None
         return {"ok": True}
 
     @app.get("/api/admin/ai/models")
     def ai_models(user=Depends(M.admin)):
-        """从交融实时拉取可用模型清单，供下拉选择。"""
-        if settings.ai_provider == "mock":
-            return {"models": [], "error": "当前为离线模拟模式"}
-        key = pool.acquire("admin")
+        """DeepSeek 语音使用独立工具接口，按产品支持的协议返回选项。"""
+        provider = pool.current_provider()
+        if provider not in PROVIDER_NAMES:
+            return {"models": [], "error": "当前环境已关闭外部 AI 调用"}
+        if provider == "deepseek":
+            return {"models": [{"id": "deepseek-flash", "tag": "vision"},
+                               {"id": "deepseek-v4-pro", "tag": "text"},
+                               {"id": "deepseek-asr", "tag": "asr"}], "error": ""}
+        if not settings.ai_host_allowed(provider) or pool.paused():
+            return {"models": [], "error": "接口地址不可用或管理员已暂停调用"}
+        key = pool.acquire("admin", provider=provider)
         if key is None:
-            return {"models": [], "error": pool.unavailable_message("admin")}
+            return {"models": [], "error": pool.unavailable_message("admin", provider=provider)}
         try:
-            r = httpx.get(f"{settings.ai_base_url}/models", headers={"Authorization": f"Bearer {key.secret}", "User-Agent": client._UA},
+            client.request_budget.reserve(user["project_id"], "ai.models")
+        except client.request_budget.LimitReached as exc:
+            return {"models": [], "error": str(exc)}
+        try:
+            r = httpx.get(f"{settings.base_for(provider)}/models", headers={"Authorization": f"Bearer {key.secret}", "User-Agent": client._UA},
                           timeout=30, trust_env=settings.ai_trust_env, follow_redirects=False)
             r.raise_for_status()
-            ids = sorted({m["id"] for m in r.json().get("data", []) if isinstance(m, dict) and m.get("id")})
+            data = r.json().get("data")
+            if not isinstance(data, list):
+                raise ValueError("模型列表不可用")
+            ids = sorted({m["id"] for m in data if isinstance(m, dict) and m.get("id")})
         except (httpx.HTTPError, ValueError, KeyError):
             return {"models": [], "error": "拉取模型清单失败，可手工输入模型名"}
         def tag(i: str) -> str:
@@ -201,9 +259,13 @@ def register(app) -> None:
     def key_add(body: KeyIn, user=Depends(M.admin), conn=Depends(M.db)):
         if not re.fullmatch(r"[\x21-\x7e]{8,200}", body.key.strip()):
             raise HTTPException(400, "Key 格式不正确（不能含空格或中文）")
-        kid = pool.add_key(conn, body.key, body.label, body.lanes, daily_tokens=body.daily_tokens, total_tokens=body.total_tokens,
-                           daily_calls=body.daily_calls, note=body.note)
-        audit(conn, user["id"], "ai.key.add", f"key:{kid}", body.label)
+        if body.provider not in PROVIDER_NAMES:
+            raise HTTPException(400, "不支持的供应商")
+        with tx(conn):
+            kid = pool.add_key(conn, body.key, body.label, body.lanes, provider=body.provider,
+                               daily_tokens=body.daily_tokens, total_tokens=body.total_tokens,
+                               daily_calls=body.daily_calls, note=body.note)
+            audit(conn, user["id"], "ai.key.add", f"key:{kid}", body.label)
         return {"ok": True, "id": kid}
 
     @app.put("/api/admin/ai/keys/{kid}")
@@ -231,9 +293,10 @@ def register(app) -> None:
 
     @app.delete("/api/admin/ai/keys/{kid}")
     def key_delete(kid: int, user=Depends(M.admin), conn=Depends(M.db)):
-        row = key_row(conn, kid)
-        pool.delete_key(conn, kid)
-        audit(conn, user["id"], "ai.key.delete", f"key:{kid}", row["label"])
+        with tx(conn):
+            row = key_row(conn, kid)
+            pool.delete_key(conn, kid)
+            audit(conn, user["id"], "ai.key.delete", f"key:{kid}", row["label"])
         return {"ok": True}
 
     @app.post("/api/admin/ai/keys/{kid}/test")
@@ -243,24 +306,37 @@ def register(app) -> None:
         secret = pool.secret_of(row["fp"])
         if not secret:
             raise HTTPException(400, "该 Key 的密钥文件缺失，请删除后重新添加")
-        if settings.ai_provider == "mock":
-            raise HTTPException(400, "当前为离线模拟模式，无法测试真实 Key")
-        if not settings.ai_host_allowed():
+        provider = row["provider"]
+        if settings.ai_provider not in PROVIDER_NAMES or pool.paused():
+            raise HTTPException(400, "已关闭或暂停外部 AI 调用，无法测试真实 Key")
+        if provider not in PROVIDER_NAMES or not settings.ai_host_allowed(provider):
             raise HTTPException(400, "AI 接口地址不在境内白名单内")
         key = pool.PoolKey(row["id"], row["label"], secret, row["fp"])
+        try:
+            client.request_budget.reserve(user["project_id"], "ai.test")
+        except client.request_budget.LimitReached as exc:
+            return {"ok": False, "error": str(exc)}
         started = time.monotonic()
         try:
-            r = httpx.post(f"{settings.ai_base_url}/chat/completions", timeout=60, trust_env=settings.ai_trust_env, follow_redirects=False,
+            r = httpx.post(f"{settings.base_for(provider)}/chat/completions", timeout=60, trust_env=settings.ai_trust_env, follow_redirects=False,
                            headers={"Authorization": f"Bearer {secret}", "Content-Type": "application/json", "User-Agent": client._UA},
-                           json={"model": pool.model_for("admin"), "messages": [{"role": "user", "content": "回复OK"}], "max_tokens": 8, "stream": False})
+                           json=client.chat_payload(provider, pool.model_for("admin", provider),
+                                                    [{"role": "user", "content": "回复OK"}], 16, 0))
         except httpx.HTTPError as exc:
-            return {"ok": False, "error": f"无法连接交融：{type(exc).__name__}"}
+            return {"ok": False, "error": f"无法连接{PROVIDER_NAMES[provider]}：{type(exc).__name__}"}
         ms = int((time.monotonic() - started) * 1000)
         if r.status_code == 200:
             try:
-                used = pool.tokens_of(r.json().get("usage"))
-            except ValueError:
-                used = 0
+                data = r.json()
+                if not (data["choices"][0]["message"]["content"] or "").strip():
+                    raise ValueError("空回复")
+                used = pool.tokens_of(data.get("usage"))
+            except (ValueError, TypeError, KeyError, IndexError, AttributeError):
+                pool.record(key, "admin", False)
+                conn.execute("UPDATE ai_keys SET status=CASE WHEN status='invalid' THEN status ELSE 'unknown' END, status_note='未返回有效回复', checked_at=? WHERE id=?",
+                             (now_iso(), kid))
+                audit(conn, user["id"], "ai.key.test", f"key:{kid}", "invalid response")
+                return {"ok": False, "error": "未返回有效回复，请检查密钥及模型权限"}
             pool.record(key, "admin", True, used)
             conn.execute("UPDATE ai_keys SET status='ok', status_note=?, checked_at=? WHERE id=?", (f"测试通过 {ms}ms", now_iso(), kid))
             pool._cool.pop(kid, None)
@@ -270,9 +346,9 @@ def register(app) -> None:
         if r.status_code == 401:
             conn.execute("UPDATE ai_keys SET status='invalid', status_note='HTTP 401 Key 无效或已被回收', checked_at=? WHERE id=?", (now_iso(), kid))
         else:
-            conn.execute("UPDATE ai_keys SET status_note=?, checked_at=? WHERE id=?", (f"测试返回 HTTP {r.status_code}", now_iso(), kid))
+            conn.execute("UPDATE ai_keys SET status=CASE WHEN status='invalid' THEN status ELSE 'unknown' END, status_note=?, checked_at=? WHERE id=?", (f"测试返回 HTTP {r.status_code}", now_iso(), kid))
         audit(conn, user["id"], "ai.key.test", f"key:{kid}", f"HTTP {r.status_code}")
-        return {"ok": False, "error": f"交融返回 HTTP {r.status_code}"}
+        return {"ok": False, "error": f"{PROVIDER_NAMES[provider]}返回 HTTP {r.status_code}"}
 
     @app.post("/api/admin/ai/rebalance")
     def ai_rebalance(user=Depends(M.admin), conn=Depends(M.db)):
@@ -288,9 +364,22 @@ def register(app) -> None:
             raise HTTPException(400, "该线路不支持文字测试")
         if settings.ai_provider == "mock":
             return {"ok": True, "mock": True, "model": "mock", "latency_ms": 0}
+        provider = pool.current_provider()
+        model = pool.model_for(body.lane, provider)
         started = time.monotonic()
         try:
-            text, usage = client._post(pool.model_for(body.lane), [{"role": "user", "content": "回复OK"}], 8, 0, body.lane)
+            content = "回复OK"
+            if body.lane == "vision":
+                # 用合成图测试真实的图文协议，不读取现场照片。
+                buf = io.BytesIO()
+                Image.new("RGB", (128, 128), "blue").save(buf, format="JPEG")
+                url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+                content = [{"type": "text", "text": "图片的主色是什么？只回复颜色名称。"},
+                           {"type": "image_url", "image_url": {"url": url}}]
+            text, usage = client._post(model, [{"role": "user", "content": content}], 16, 0, body.lane, provider=provider,
+                                       project_id=user["project_id"], kind="ai.check." + body.lane)
+            if not text.strip():
+                return {"ok": False, "error": "模型未返回有效回复"}
         except client.AIError as exc:
             return {"ok": False, "error": str(exc)}
-        return {"ok": True, "model": pool.model_for(body.lane), "key": usage.get("_key", ""), "latency_ms": int((time.monotonic() - started) * 1000)}
+        return {"ok": True, "model": model, "key": usage.get("_key", ""), "latency_ms": int((time.monotonic() - started) * 1000)}
