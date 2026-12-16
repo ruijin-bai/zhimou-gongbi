@@ -13,9 +13,11 @@
 """
 from __future__ import annotations
 
+from hashlib import sha256
 from datetime import date, datetime, timedelta
 
 from .. import roles as R
+from .findings import current_body
 from ..db import all_, audit, dumps, insert, loads, now_iso, one, tx
 
 SCHEMA = """
@@ -43,6 +45,19 @@ CREATE TABLE IF NOT EXISTS sub_letters (
     closed_at TEXT,
     return_reason TEXT,
     status TEXT NOT NULL DEFAULT 'issued' CHECK (status IN ('issued','acked','replied','returned','closed'))
+);
+CREATE TABLE IF NOT EXISTS letter_responses (
+    id INTEGER PRIMARY KEY,
+    letter_id INTEGER NOT NULL REFERENCES sub_letters(id),
+    actor_id INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_letter_responses ON letter_responses(letter_id,id);
+CREATE TABLE IF NOT EXISTS letter_receipts (
+    response_id INTEGER PRIMARY KEY REFERENCES letter_responses(id),
+    file_id INTEGER NOT NULL REFERENCES drive_files(id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_sub_letters_doc ON sub_letters(doc_id);
 CREATE INDEX IF NOT EXISTS ix_sub_letters ON sub_letters(project_id, status);
@@ -110,9 +125,11 @@ def source_facts(conn, pid: int, ref: str) -> dict:
             raise ValueError("AI 候选隐患尚未确认，不能下发工作联系单")
         if f["status"] in ("resolved", "dismissed"):
             raise ValueError("该问题已闭环，无需下发")
-        body = loads(f["body_json"], {}) or {}
+        body = current_body(f)
         area = f["agent"]
-        company = _company_of(conn, f["assignee_id"]) or company_hint
+        company = _company_of(conn, f["assignee_id"])
+        if f.get("assigned_company") not in (None, company):
+            raise ValueError("责任人所属单位已变化，请先重新派单")
         if not company:
             raise ValueError("该问题还没有派给分包单位，请先派单")
         req = body.get("measure") or body.get("suggestion") or "请按整改要求落实整改，上传整改照片"
@@ -164,8 +181,9 @@ def company_facts(conn, pid: int, ref: str) -> dict:
     probs = []
     if area in ("safety", "quality"):
         for f in all_(conn, """SELECT f.* FROM findings f JOIN users u ON u.id=f.assignee_id WHERE f.project_id=? AND f.agent=? AND f.kind<>'qc_reminder'
-                               AND f.confirmed_at IS NOT NULL AND f.status<>'dismissed' AND u.company=? AND substr(f.created_at,1,10)>=? ORDER BY f.id""", (pid, area, company, since)):
-            body = loads(f["body_json"], {}) or {}
+                               AND f.confirmed_at IS NOT NULL AND f.status<>'dismissed' AND u.company=? AND (f.assigned_company IS NULL OR f.assigned_company=u.company)
+                               AND substr(f.created_at,1,10)>=? ORDER BY f.id""", (pid, area, company, since)):
+            body = current_body(f)
             probs.append({"ref": ("S" if area == "safety" else "Q") + str(f["id"]), "date": f["created_at"][:10], "title": f["title"], "category": body.get("category") or "",
                           "status": {"resolved": "已闭环", "dismissed": "已忽略"}.get(f["status"], "未闭环")})
     letters = [x for x in all_(conn, "SELECT * FROM sub_letters WHERE project_id=? AND company=? AND area=? AND kind='work_contact'", (pid, company, area))
@@ -211,7 +229,7 @@ def issue(conn, user: dict, doc: dict, facts: dict) -> dict:
     name = "工作联系单" if doc["kind"] == "work_contact" else "项目部函件"
     for u in to + cc:
         copy_only = src in ("company_safety", "company_quality") and u in cc
-        insert(conn, "notifications", {"project_id": pid, "user_id": u["id"], "alert_id": None, "title": f"收到{name}：{doc['title'][:40]}",
+        insert(conn, "notifications", {"project_id": pid, "user_id": u["id"], "alert_id": None, "title": f"收到{name}：{doc['title']}",
                                        "body": "本函抄送给你查阅，由主送人签收并回复。" if copy_only else f"请打开查看并签收。{facts.get('requirement') or ''}"[:200], "channels_json": dumps({"inapp": "sent"}),
                                        "created_at": now_iso(), "link_json": dumps({"route": "letters", "params": {"id": lid}})})
     audit(conn, user["id"], "letter.issue", f"letter:{lid}", f"{doc['kind']} {company} {area}")
@@ -222,17 +240,89 @@ def _addressed(row: dict, uid: int) -> bool:
     return uid in loads(row["to_user_ids"], []) or uid in loads(row["cc_user_ids"], [])
 
 
+def addressed(row, user):
+    """发出时名单和当前归属都满足，账号调岗不能沿用原单位的签收权。"""
+    if not _addressed(row, user["id"]) or not row["company"] or user.get("company") != row["company"]:
+        return False
+    if user["id"] in loads(row["to_user_ids"], []):
+        return user["role"] == ("sub_safety" if row["area"] == "safety" else "tech")
+    return user["role"] != "sub_safety" or row["area"] != "progress"
+
+
+def _main_recipients(conn, row):
+    to = loads(row["to_user_ids"], [])
+    return [u["id"] for u in _users(conn, row["project_id"]) if u["id"] in to and addressed(row, u)]
+
+
+def _history(conn, row):
+    return all_(conn, """SELECT id, actor_id, action, text, created_at FROM letter_responses
+                         WHERE letter_id=? ORDER BY id""", (row["id"],))
+
+
+def _receipts(conn, row, user, fid=None):
+    """综合函仅引用同专业、本单位已有文件。原件的查阅仍按项目文件夹权限。"""
+    from ..routers.drive import folders_for
+    folder = {"safety": "06", "quality": "05"}.get(row["area"])
+    if not company_feedback(row) or not row["company"] or user["role"] == "admin" or folder not in folders_for(user["role"]):
+        return []
+    if R.is_sub(user["role"]) and not addressed(row, user):
+        return []
+    sql = """SELECT id,name,created_at FROM drive_files WHERE project_id=? AND folder=?
+             AND company=? AND deleted_at IS NULL"""
+    args = [row["project_id"], folder, row["company"]]
+    if fid is not None:
+        sql += " AND id=?"
+        args.append(fid)
+    return all_(conn, sql + " ORDER BY id DESC", args)
+
+
+def _with_receipts(conn, row, user, history):
+    current = None
+    for entry in history:
+        if entry["action"] != "reply":
+            continue
+        entry["receipt"] = current = None
+        link = one(conn, "SELECT file_id FROM letter_receipts WHERE response_id=?", (entry["id"],))
+        if link:
+            files = _receipts(conn, row, user, link["file_id"])
+            entry["receipt"] = current = files[0] if files else {"unavailable": True}
+    return current
+
+
+def _record(conn, row, user, action, text, receipt_id=None):
+    response_id = insert(conn, "letter_responses", dict(letter_id=row["id"], actor_id=user["id"],
+                         action=action, text=text, created_at=now_iso()))
+    if receipt_id is not None:
+        insert(conn, "letter_receipts", dict(response_id=response_id, file_id=receipt_id))
+
+
+def _revision(row, history):
+    # 秒级时间相同、回复内容相同，仍按提交轮次区分。
+    return sha256(dumps([row, history[-1]["id"] if history else 0]).encode()).hexdigest()
+
+
+def _check_revision(conn, row, expected):
+    if (expected is not None or requires_feedback(row)) and expected != _revision(row, _history(conn, row)):
+        from .gongbi_docs import DraftChanged
+        raise DraftChanged("这份函件已有新回复或已处理，请刷新后核对当前内容")
+
+
 def _letter(conn, user: dict, lid: int) -> dict:
-    row = one(conn, "SELECT * FROM sub_letters WHERE id=? AND project_id=?", (lid, user["project_id"]))
+    if user["role"] == "admin":
+        raise PermissionError("当前岗位不能查阅函件回执")
+    row = one(conn, """SELECT s.* FROM sub_letters s JOIN gongbi_docs d ON d.id=s.doc_id AND d.project_id=s.project_id
+                     WHERE s.id=? AND s.project_id=? AND d.status='confirmed'""", (lid, user["project_id"]))
     if not row:
         raise LookupError("联系单不存在")
-    if R.is_sub(user["role"]) and not _addressed(row, user["id"]):
+    if R.is_sub(user["role"]) and not addressed(row, user):
         raise LookupError("联系单不存在")
     return row
 
 
 def ack(conn, user: dict, lid: int) -> dict:
     row = _letter(conn, user, lid)
+    if not R.is_sub(user["role"]):
+        raise PermissionError("只有接收人可以签收")
     if company_feedback(row) and user["id"] not in loads(row["to_user_ids"], []):
         raise PermissionError("抄送人可查阅，签收和回复由主送人办理")
     if user["id"] not in loads(row["to_user_ids"], []) + loads(row["cc_user_ids"], []):
@@ -271,14 +361,14 @@ def reviewer(row):
     return FOLLOW.get(row["src_type"]) or ("eng_sup" if row["area"] == "progress" else None)
 
 
-def reply(conn, user: dict, lid: int, text: str, finish_date: str) -> dict:
+def reply(conn, user: dict, lid: int, text: str, finish_date: str, expected_revision=None, receipt_id=None) -> dict:
     with tx(conn):
-        return _reply(conn, user, lid, text, finish_date)
+        return _reply(conn, user, lid, text, finish_date, expected_revision, receipt_id)
 
 
-def _reply(conn, user: dict, lid: int, text: str, finish_date: str) -> dict:
+def _reply(conn, user: dict, lid: int, text: str, finish_date: str, expected_revision, receipt_id) -> dict:
     row = _letter(conn, user, lid)
-    if user["id"] not in loads(row["to_user_ids"], []):
+    if not R.is_sub(user["role"]) or user["id"] not in loads(row["to_user_ids"], []):
         raise PermissionError("只有接收人可以回复")
     if not reviewer(row):
         raise ValueError("安全、质量类请在整改单上传整改照片并说明，按整改复核闭环")
@@ -291,6 +381,9 @@ def _reply(conn, user: dict, lid: int, text: str, finish_date: str) -> dict:
     text = (text or "").strip()
     if len(text) < 4:
         raise ValueError("请写明落实情况或说明依据" if requires_feedback(row) else "请写明赶工措施")
+    _check_revision(conn, row, expected_revision)
+    if receipt_id is not None and not _receipts(conn, row, user, receipt_id):
+        raise ValueError("凭证不属于本单位、本专业或已撤下，请重新选择")
     if requires_feedback(row):
         finish_date = date.today().isoformat()
     else:
@@ -303,38 +396,43 @@ def _reply(conn, user: dict, lid: int, text: str, finish_date: str) -> dict:
                 _notify(conn, row, u["id"], "分包函待核对", f"{row['company']}已反馈，请核对整改措施和防止再次发生的安排。")
     elif requires_feedback(row):
         _notify(conn, row, row["issued_by"], "分包已反馈", "请核对原通知、回复内容与办理依据。")
+    _record(conn, row, user, "reply", text[:600], receipt_id)
     audit(conn, user["id"], "letter.reply", f"letter:{lid}", text[:120])
     return view(conn, user, lid)
 
 
-def review(conn, user: dict, lid: int, accept: bool, reason: str = "") -> dict:
+def review(conn, user: dict, lid: int, accept: bool, reason: str = "", expected_revision=None) -> dict:
     with tx(conn):
-        return _review(conn, user, lid, accept, reason)
+        return _review(conn, user, lid, accept, reason, expected_revision)
 
 
-def _review(conn, user: dict, lid: int, accept: bool, reason: str = "") -> dict:
+def _review(conn, user: dict, lid: int, accept: bool, reason: str, expected_revision) -> dict:
     """按事项交工程或安全主管核对。接受不改变进度、验收或复试实绩。"""
     row = _letter(conn, user, lid)
     if user["role"] != reviewer(row):
         raise PermissionError("请由该事项的主管岗位核对回复")
     if state(conn, row)["status"] != "replied":
         raise ValueError("当前没有待处理的回复")
+    if not accept and not (reason or "").strip():
+        raise ValueError("退回须填写原因")
+    _check_revision(conn, row, expected_revision)
     if accept:
+        if (_with_receipts(conn, row, user, _history(conn, row)) or {}).get("unavailable"):
+            raise ValueError("本轮凭证已撤下，请退回并要求补交")
         conn.execute("UPDATE sub_letters SET status='closed', closed_by=?, closed_at=? WHERE id=?", (user["id"], now_iso(), lid))
     else:
-        if not (reason or "").strip():
-            raise ValueError("退回须填写原因")
         conn.execute("UPDATE sub_letters SET status='returned', return_reason=? WHERE id=?", (reason.strip()[:300], lid))
-        for uid in loads(row["to_user_ids"], []):
+        for uid in _main_recipients(conn, row):
             insert(conn, "notifications", {"project_id": row["project_id"], "user_id": uid, "alert_id": None, "title": "联系单回复被退回",
                                            "body": f"退回原因：{reason.strip()[:120]}", "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(),
                                            "link_json": dumps({"route": "letters", "params": {"id": lid}})})
     if accept and company_feedback(row):
-        for uid in set(loads(row["to_user_ids"], []) + [row["issued_by"]]):
+        for uid in set(_main_recipients(conn, row) + [row["issued_by"]]):
             _notify(conn, row, uid, "分包函回复已接受", "函件已销项，现场整改单仍须逐项核实和复查。")
     elif accept and requires_feedback(row):
-        for uid in loads(row["to_user_ids"], []):
+        for uid in _main_recipients(conn, row):
             _notify(conn, row, uid, "主管已接受回复", "本次通知已处理。验收、复试和开工条件以原记录为准。")
+    _record(conn, row, user, "accept" if accept else "return", "接受回复" if accept else reason.strip()[:300])
     audit(conn, user["id"], "letter.accept" if accept else "letter.return", f"letter:{lid}", reason[:120])
     return view(conn, user, lid)
 
@@ -369,35 +467,58 @@ def state(conn, row: dict) -> dict:
 def view(conn, user: dict, lid: int) -> dict:
     row = _letter(conn, user, lid)
     from . import gongbi_docs
-    d = gongbi_docs.view(conn, one(conn, "SELECT * FROM gongbi_docs WHERE id=?", (row["doc_id"],)), user["role"])
+    doc = one(conn, "SELECT * FROM gongbi_docs WHERE project_id=? AND id=?", (row["project_id"], row["doc_id"]))
+    if not doc:
+        raise LookupError("原函不存在")
+    d = gongbi_docs.view(conn, doc, user["role"])
+    history = _history(conn, row)
+    problems = []
+    if company_feedback(row):
+        from .findings import STATUS_NAME as finding_names, in_scope
+        for item in (loads(doc["facts_json"], {}) or {}).get("problems", []):
+            tag = item.get("ref", "")
+            if tag[:1] != ("S" if row["area"] == "safety" else "Q") or not tag[1:].isdigit():
+                continue
+            f = one(conn, "SELECT id,status,assignee_id,assigned_company FROM findings WHERE project_id=? AND agent=? AND id=?",
+                    (row["project_id"], row["area"], int(tag[1:])))
+            if f and in_scope(conn, user, f):
+                problems.append({"id": f["id"], "status": f["status"], "ref": tag,
+                                 "title": item["title"], "label": finding_names.get(f["status"], "待核")})
     names = {u["id"]: u for u in all_(conn, "SELECT id, name, role FROM users WHERE project_id=?", (user["project_id"],))}
     st = state(conn, row)
-    mine = user["id"] in loads(row["to_user_ids"], [])
+    mine = R.is_sub(user["role"]) and user["id"] in loads(row["to_user_ids"], [])
     outstanding = []
     if row["src_type"] == "docdebt_check" and st["status"] != "closed":
         from . import doc_debt
         outstanding = doc_debt.outstanding(conn, row, user)
     can_open = False
     if row["src_type"] == "finding" and row["src_id"]:
-        from .role_views import in_scope
-        target = one(conn, "SELECT assignee_id FROM findings WHERE id=? AND project_id=?", (row["src_id"],row["project_id"]))
-        can_open = bool(target and in_scope(conn,user,target["assignee_id"]))
-    return {"id": row["id"], "doc": d, "can_open_finding": can_open, "kind": row["kind"], "area": row["area"], "area_name": AREA_NAME[row["area"]], "company": row["company"], "due_date": row["due_date"],
+        from .findings import in_scope
+        target = one(conn, "SELECT assignee_id,assigned_company FROM findings WHERE id=? AND project_id=?", (row["src_id"],row["project_id"]))
+        can_open = bool(target and in_scope(conn, user, target))
+    if not can_open and R.is_sub(user["role"]):
+        st["finding"] = None
+    can_reply = bool(mine and reviewer(row) and (st["status"] in ("acked", "returned") or (row["area"] == "progress" and st["status"] == "issued")))
+    return {"revision": _revision(row, history), "history": history, "problems": problems,
+            "receipts": _receipts(conn, row, user) if can_reply else [],
+            "latest_receipt": _with_receipts(conn, row, user, history),
+            "id": row["id"], "doc": d, "can_open_finding": can_open, "kind": row["kind"], "area": row["area"], "area_name": AREA_NAME[row["area"]], "company": row["company"], "due_date": row["due_date"],
             "issued_at": row["issued_at"], "acked_at": row["acked_at"], "reply_text": row["reply_text"], "reply_date": row["reply_date"], "reply_at": row["reply_at"],
             "return_reason": row["return_reason"], "closed_at": row["closed_at"], **st,
             "to": [R.role_name(names[i]["role"]) + " " + names[i]["name"] for i in loads(row["to_user_ids"], []) if i in names],
             "cc": len(loads(row["cc_user_ids"], [])), "src_type": row["src_type"], "src_id": row["src_id"],
             "company_feedback": company_feedback(row), "copy_only": _addressed(row, user["id"]) and not mine,
-            "can_ack": (mine if company_feedback(row) else _addressed(row, user["id"])) and not row["acked_at"], "outstanding": outstanding,
-            "can_reply": bool(mine and reviewer(row) and (st["status"] in ("acked", "returned") or (row["area"] == "progress" and st["status"] == "issued"))),
+            "can_ack": R.is_sub(user["role"]) and (mine if company_feedback(row) else _addressed(row, user["id"])) and not row["acked_at"], "outstanding": outstanding,
+            "can_reply": can_reply,
             "can_review": user["role"] == reviewer(row) and st["status"] == "replied"}
 
 
 def listing(conn, user: dict) -> list[dict]:
     # 先按接收人过滤。其他单位的新函件不能把本人未办件挤出可见列表。
-    rows = all_(conn, "SELECT * FROM sub_letters WHERE project_id=? ORDER BY id DESC", (user["project_id"],))
+    rows = all_(conn, """SELECT s.* FROM sub_letters s JOIN gongbi_docs d ON d.id=s.doc_id AND d.project_id=s.project_id
+                        WHERE s.project_id=? AND d.status='confirmed' ORDER BY s.id DESC""", (user["project_id"],))
     if R.is_sub(user["role"]):
-        rows = [r for r in rows if _addressed(r, user["id"])]
+        rows = [r for r in rows if addressed(r, user)]
         if user["role"] == "sub_safety":
             rows = [r for r in rows if r["area"] != "progress"]
     elif user["role"] not in ("manager", "eng_sup", "safety_sup", "leader"):
@@ -419,7 +540,7 @@ def pending_for(conn, user: dict) -> list[dict]:
         st = state(conn, r)
         if st["status"] == "closed":
             continue
-        if R.is_sub(user["role"]) and user["id"] in loads(r["to_user_ids"], []):
+        if R.is_sub(user["role"]) and addressed(r, user) and user["id"] in loads(r["to_user_ids"], []):
             if not r["acked_at"]:
                 out.append({**r, **st, "todo": "ack"})
             elif r["src_type"] == "company" and company_feedback(r) and st["status"] == "acked":
@@ -438,7 +559,7 @@ def nudge_targets(conn, pid: int, today: date) -> list[dict]:
     out = []
     for r in all_(conn, "SELECT * FROM sub_letters WHERE project_id=? AND status IN ('issued','acked','returned')", (pid,)):
         st = state(conn, r)
-        to = loads(r["to_user_ids"], [])
+        to = _main_recipients(conn, r)
         if st["status"] == "closed" or not to:
             continue
         if not r["acked_at"]:

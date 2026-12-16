@@ -41,6 +41,8 @@ def create(conn, project_id: int, agent: str, kind: str, level: str, title: str,
     if fingerprint:
         ex = one(conn, "SELECT id, status FROM findings WHERE project_id=? AND fingerprint=?", (project_id, fingerprint))
         if ex:
+            if candidate:
+                return None  # 晚到的重复识别不得覆盖人员核对后的内容、原图归属或整改依据。
             conn.execute("UPDATE findings SET title=?, body_json=?, level=?, updated_at=? WHERE id=?",
                          (title, dumps(body or {}), level, now, ex["id"]))
             return None
@@ -53,16 +55,89 @@ def create(conn, project_id: int, agent: str, kind: str, level: str, title: str,
     })
 
 
-def view(f: dict, users: dict[int, str] | None = None) -> dict:
+def in_scope(conn, user: dict, f: dict) -> bool:
+    from . import role_views
+    if not R.is_sub(user["role"]):
+        return True
+    return (f.get("assigned_company") in (None, user.get("company") or "")
+            and role_views.in_scope(conn, user, f["assignee_id"]))
+
+
+def _scan_home(conn, user: dict, mid: int) -> bool:
+    return bool(one(conn, """SELECT 1 FROM quick_submissions s JOIN quick_tokens t ON t.id=s.token_id
+                JOIN json_each(s.media_json) j ON j.value=?
+                WHERE s.project_id=? AND t.org='sub' AND t.company=?""",
+                    (mid, user["project_id"], user.get("company") or "")))
+
+
+def scan_photo_allowed(conn, user: dict, m: dict) -> bool:
+    if user["role"] == "sub_safety" and _scan_home(conn, user, m["id"]):
+        return True
+    # 明确转派的责任人可看现场问题，不附带扫码人的联系信息。
+    return any(in_scope(conn, user, f) for f in all_(conn,
+        "SELECT * FROM findings WHERE project_id=? AND ref_type='media' AND ref_id=? AND confirmed_at IS NOT NULL",
+        (user["project_id"], m["id"])))
+
+
+def mask_source(conn, user: dict | None, item: dict) -> None:
+    b = item.get("body") or {}
+    if b.get("source") != "扫码":
+        return
+    if user and (not R.is_sub(user["role"]) or (user["role"] == "sub_safety" and _scan_home(conn, user, item["ref_id"]))):
+        return
+    for key in ("reporter", "receipt", "report_note"):
+        b.pop(key, None)
+
+
+def revision(f: dict) -> str:
+    return f"{f['id']}:{f.get('handling_version', 0)}"
+
+
+def require_current(f: dict, expected: str | None) -> None:
+    if expected != revision(f):
+        raise ValueError("事项或整改依据已变化，请刷新原单，核对后再操作")
+
+
+_PROPOSAL = ("level", "title", "category", "desc", "measure", "basis", "scene", "severity",
+             "suggestion", "standard", "evidence")
+
+
+def current_body(f: dict) -> dict:
+    """旧版仅在 ai_original 中保存了部分原值。读时分开，绝不回写旧单或签发快照。"""
+    body = loads(f.get("body_json"), {}) or {}
+    orig = body.get("ai_original")
+    if not isinstance(orig, dict) or f.get("agent", "safety") != "safety" or "basis" in orig:
+        return body
+    # 旧确认接口不允许编辑依据、场景。更正后仍存的这些字段只能来自原候选。
+    changed = {k for k in ("category", "desc", "measure") if (body.get(k) or "") != (orig.get(k) or "")}
+    orig.update({k: body.get(k) for k in ("basis", "scene", "severity", "suggestion", "standard", "evidence")})
+    if changed:
+        for k in ("basis", "standard", "evidence", "suggestion"):
+            body.pop(k, None)
+        body["basis_source"] = "pending"
+        if changed & {"desc", "category"}:
+            body.pop("scene", None)
+            if "measure" not in changed:
+                body.pop("measure", None)
+    if f.get("level"):
+        body["severity"] = f["level"]
+    return body
+
+
+def view(f: dict, users: dict[int, str] | None = None, *, conn=None) -> dict:
     users = users or {}
     cand = is_candidate(f)
     overdue = bool(not cand and f["due_date"] and f["status"] in ("open", "rejected") and f["due_date"] < date.today().isoformat())
-    body = loads(f["body_json"], {})
+    body = current_body(f)
+    verify = loads(f["verify_json"])
+    if conn is not None and verify:
+        from .site_agents import photo_check_view
+        verify = photo_check_view(conn, f, verify)
     return {**{k: f[k] for k in ("id", "agent", "kind", "level", "title", "ref_type", "ref_id", "activity_code", "status",
                                  "assignee_id", "due_date", "created_at", "updated_at", "resolved_at", "feedback_note", "rectify_media_id",
                                  "confirmed_by", "confirmed_at")},
-            "agent_name": AGENT_BY_KEY.get(f["agent"], {}).get("name", f["agent"]), "body": body,
-            "verify": loads(f["verify_json"]), "level_name": LEVEL_NAME[f["level"]], "status_name": status_label(f),
+            "revision": revision(f), "agent_name": AGENT_BY_KEY.get(f["agent"], {}).get("name", f["agent"]), "body": body,
+            "verify": verify, "level_name": LEVEL_NAME[f["level"]], "status_name": status_label(f),
             "assignee": users.get(f["assignee_id"]), "overdue": overdue, "candidate": cand,
             "onspot": _is_onspot(f, body), "confirmed_by_name": users.get(f["confirmed_by"]), "returned": is_returned(f)}
 
@@ -76,7 +151,9 @@ def handling_history(conn, f: dict, user: dict, names: dict) -> list[dict]:
     events = all_(conn, """SELECT action,user_id,created_at,detail FROM audit
         WHERE target=? AND action LIKE 'finding.%' ORDER BY id""", (f"finding:{f['id']}",))
     result, state = [], ""
-    for event in events:
+    # 改派前的主管批注只给项目侧查看，分包能追溯本轮退回原因。
+    last_assignment = max((i for i, e in enumerate(events) if e["action"] == "finding.assign"), default=-1)
+    for i, event in enumerate(events):
         act = event["action"].split(".", 1)[1]
         uid = event["user_id"]
         if act not in actions or uid not in names:
@@ -89,8 +166,15 @@ def handling_history(conn, f: dict, user: dict, names: dict) -> list[dict]:
         # 改派跨单位时，分包看动作，不转发其他单位人员或过往内部批注。
         visible = own is None or uid in own
         reason = act in ("open", "resolved", "nudge") or (act == "rectifying" and f["agent"] == "quality")
-        result.append({"action": label, "actor": names[uid] if visible else "",
-                       "at": event["created_at"], "note": event["detail"][:200] if visible and reason else ""})
+        show_note = visible or (i > last_assignment and act == "open")
+        item = {"action": label, "actor": names[uid] if visible else "",
+                "at": event["created_at"], "note": event["detail"][:200] if show_note and reason else ""}
+        if visible and act == "rectifying" and f["agent"] == "safety":
+            match = re.match(r"media:(\d+)\b", event["detail"])
+            if match and one(conn, "SELECT id FROM media WHERE id=? AND project_id=? AND uploader_id=? AND purpose='rectify'",
+                             (int(match[1]), f["project_id"], uid)):
+                item["photo"] = f"/api/media/{match[1]}/file"
+        result.append(item)
     return result
 
 
@@ -168,6 +252,8 @@ def list_for(conn, project_id: int, *, agent: str | None = None, status: str | N
     if assignee_ids is not None:
         q += f" AND assignee_id IN ({','.join('?' for _ in assignee_ids) or 'NULL'})"
         p.extend(assignee_ids)
+    if assignee_ids is not None or assignee_id:
+        q += " AND (assigned_company IS NULL OR assigned_company=(SELECT company FROM users WHERE id=findings.assignee_id))"
     if kinds:
         q += f" AND kind IN ({','.join('?' for _ in kinds)})"
         p.extend(kinds)
@@ -175,9 +261,16 @@ def list_for(conn, project_id: int, *, agent: str | None = None, status: str | N
          " CASE level WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 3 END, id DESC LIMIT ?"
     p.append(limit)
     users = {u["id"]: u["name"] for u in all_(conn, "SELECT id, name FROM users WHERE project_id=?", (project_id,))}
-    items = [view(f, users) for f in all_(conn, q, p)]
-    # 质量问题按人工提交与退回轨迹判断，不依赖安全照片复核字段。
-    candidates = {f"finding:{r['id']}": r for r in items if r["agent"] == "quality"
+    items = [view(f, users, conn=conn) for f in all_(conn, q, p)]
+    for item in items:
+        mask_source(conn, None, item)
+    _open_states(conn, items)
+    return items
+
+
+def _open_states(conn, items: list[dict]) -> None:
+    """按实际提交、复核、退回轨迹区分重开与退回。保留缺少早期日志时的旧单显示。"""
+    candidates = {f"finding:{r['id']}": r for r in items if r["agent"] in ("safety", "quality")
                   and r["status"] == "open" and r["feedback_note"]}
     if candidates:
         slots = ",".join("?" for _ in candidates)
@@ -186,12 +279,23 @@ def list_for(conn, project_id: int, *, agent: str | None = None, status: str | N
                          AND action IN ('finding.open','finding.rectifying','finding.resolved','finding.dismissed')
                          ORDER BY id""", tuple(candidates)):
             target = row["target"]
-            candidates[target]["returned"] = row["action"] == "finding.open" and last.get(target) == "finding.rectifying"
+            if row["action"] == "finding.open":
+                item = candidates[target]
+                item["reopened"] = last.get(target) in ("finding.resolved", "finding.dismissed")
+                item["returned"] = not item["reopened"] and (last.get(target) == "finding.rectifying" or item["returned"])
+                if item["reopened"]:
+                    item["status_name"] = "已重开"
             last[target] = row["action"]
-    return items
 
 
-def set_status(conn, finding_id: int, user: dict, status: str, note: str = "") -> dict:
+def visible_view(conn, user: dict, f: dict, names: dict | None = None) -> dict:
+    item = view(f, names, conn=conn)
+    mask_source(conn, user, item)
+    _open_states(conn, [item])
+    return item
+
+
+def set_status(conn, finding_id: int, user: dict, status: str, note: str = "", *, expected: str | None = None) -> dict:
     if status not in ("open", "resolved", "dismissed", "rectifying"):
         raise ValueError("状态无效")
     f = one(conn, "SELECT * FROM findings WHERE id=? AND project_id=?", (finding_id, user["project_id"]))
@@ -213,8 +317,7 @@ def set_status(conn, finding_id: int, user: dict, status: str, note: str = "") -
         if r and r["uploader_id"] == user["id"]:
             raise ValueError("整改提交人不能闭环自己提交的整改，请由安全主管或其他人员确认")
     if R.is_sub(user["role"]):
-        from .role_views import in_scope
-        if not in_scope(conn, user, f["assignee_id"]):
+        if not in_scope(conn, user, f):
             raise ValueError("只能处理派给本单位的事项")
         # RJ 10-18：分包不能闭环质量问题。质控提醒（执行并勾选）可以自己标完成；质量问题整改完只能“报工程主管复核”，由工程主管确认闭环或退回
         if f["agent"] == "safety" or not ((status == "resolved" and f["kind"] == "qc_reminder") or (status == "rectifying" and f["kind"] != "qc_reminder")):
@@ -231,19 +334,36 @@ def set_status(conn, finding_id: int, user: dict, status: str, note: str = "") -
         raise ValueError("忽略/误报需写明原因，用于改进 Agent")
     if status == "open" and f["status"] == "rectifying" and not note.strip():
         raise ValueError("退回重改需写明原因（将通知责任人）")
+    if f["agent"] in ("safety", "quality") and f["kind"] != "qc_reminder":
+        if status == "resolved":
+            if f["status"] != "rectifying":
+                raise ValueError("请先提交整改，再由其他复核人核对后闭环")
+            if f["agent"] == "safety" and not one(conn, """SELECT id FROM media
+                    WHERE id=? AND project_id=? AND purpose='rectify'""", (f["rectify_media_id"], f["project_id"])):
+                raise ValueError("缺少整改照片，请退回补拍")
+            if f["agent"] == "quality" and (not f["feedback_by"] or not (f["feedback_note"] or "").strip()):
+                raise ValueError("缺少整改说明，请退回补充")
+        if status == "open" and (f["status"] not in ("rectifying", "resolved", "dismissed") or not note.strip()):
+            raise ValueError("只能退回待复核事项或重新打开已办事项，请写明原因")
+        if status == "rectifying" and not note.strip():
+            raise ValueError("请写明整改内容和复验依据")
+        if status == "dismissed" and f["status"] not in ("open", "rejected"):
+            raise ValueError("只能对待处理事项标记误报")
+        require_current(f, expected)
     now = now_iso()
     with tx(conn):
         cur = conn.execute("""UPDATE findings SET status=?, feedback_by=?, feedback_note=?, feedback_at=?, updated_at=?,
-                              resolved_at=? WHERE id=? AND status=? AND rectify_media_id IS ?""",
+                              resolved_at=?, body_json=CASE WHEN ? AND json_valid(body_json) THEN json_remove(body_json,'$.onspot') ELSE body_json END
+                              WHERE id=? AND handling_version=? AND status=? AND rectify_media_id IS ?""",
                            (status, user["id"], note.strip()[:500], now, now, now if status == "resolved" else None,
-                            finding_id, f["status"], f["rectify_media_id"]))
+                            status == "open" and _is_onspot(f), finding_id, f["handling_version"], f["status"], f["rectify_media_id"]))
         if not cur.rowcount:
             raise ValueError("事项已更新，请刷新后核对最新整改记录")
         audit(conn, user["id"], f"finding.{status}", f"finding:{finding_id}", note[:200])
         _notify_rectifier(conn, f, user, status, note)
         if status == "rectifying":
             _notify_quality_review(conn, f, user, note)
-    return view(one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)))
+    return visible_view(conn, user, one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)))
 
 
 def _notify_rectifier(conn, f: dict, user: dict, status: str, note: str) -> None:
@@ -253,7 +373,7 @@ def _notify_rectifier(conn, f: dict, user: dict, status: str, note: str) -> None
         return
     redo = "请按要求重新整改并拍整改照片。" if f["agent"] == "safety" else "请按要求重新整改，完成后再报工程主管复核。"
     to = {f["assignee_id"]}
-    if f["rectify_media_id"]:
+    if f["rectify_media_id"] and f["status"] == "rectifying":
         m = one(conn, "SELECT uploader_id FROM media WHERE id=?", (f["rectify_media_id"],))
         to.add(m["uploader_id"] if m else None)
     to -= {None, user["id"]}
@@ -319,8 +439,7 @@ def can_decide(conn, user: dict, f: dict) -> bool:
     if R.can(user["role"], "site_safety"):
         return True
     if user["role"] == "sub_safety":
-        from .role_views import in_scope
-        return in_scope(conn, user, f["assignee_id"])
+        return in_scope(conn, user, f)
     return False
 
 
@@ -335,7 +454,7 @@ def _candidate_of(conn, finding_id: int, user: dict) -> dict:
     return f
 
 
-EDIT_FIELDS = ("level", "category", "desc", "measure")
+EDIT_FIELDS = ("level", "category", "desc", "measure", "basis", "keep_desc")
 
 
 def _plan_assignee(conn, user: dict, assignee_id: int | None) -> int | None:
@@ -354,18 +473,35 @@ def _plan_assignee(conn, user: dict, assignee_id: int | None) -> int | None:
 def _plan_confirm(conn, user: dict, f: dict, *, assignee_id: int | None, due_date: str | None, edits: dict | None) -> dict:
     """确认并派单的校验与取值（不写库）。"""
     from ..ai.safety_agent import DUE
-    edits = {k: v for k, v in (edits or {}).items() if k in EDIT_FIELDS and v not in (None, "")}
     body = loads(f["body_json"], {}) or {}
     level, title = f["level"], f["title"]
+    prior = {**body, "level": level, "title": title}
+    keep_desc = (edits or {}).get("keep_desc") is True
+    edits = {k: str(v).strip()[:200] for k, v in (edits or {}).items()
+             if k != "keep_desc" and k in EDIT_FIELDS and v is not None and str(v).strip() != str(prior.get(k) or "").strip()}
+    if "category" in edits and "desc" not in edits and not (keep_desc and (body.get("desc") or "").strip()):
+        raise ValueError("类别已更改，请改写问题描述或核对后勾选保留原描述")
+    if any(k in edits and not edits[k] for k in ("level", "category", "desc")):
+        raise ValueError("修改风险等级、类别或描述时请填写内容")
     if edits:
         if "level" in edits and edits["level"] not in ("high", "medium", "low"):
             raise ValueError("风险等级无效")
-        body.setdefault("ai_original", {"level": f["level"], "title": f["title"], **{k: body.get(k) for k in ("category", "desc", "measure")}})
-        for k in ("category", "desc", "measure"):
-            if k in edits:
-                body[k] = str(edits[k]).strip()[:200]
+        body["ai_original"] = {k: prior.get(k) for k in _PROPOSAL}
+        changed = bool({"category", "desc"} & edits.keys())
+        if changed:
+            # 原场景和建议可能描述另一个问题。只有本次填入的新措施可用于派单和文书。
+            body.pop("scene", None)
+            body.pop("measure", None)
+        if changed or "measure" in edits or "basis" in edits:
+            for k in ("basis", "suggestion", "standard", "evidence"):
+                body.pop(k, None)
+            body["basis_source"] = "manual" if edits.get("basis") else "pending"
+        body.update({k: v for k, v in edits.items() if k != "level" and v})
         level = edits.get("level", level)
-        if "category" in edits or "desc" in edits:
+        body["severity"] = level
+        if "category" in edits and "desc" not in edits:
+            body["description_confirmed"] = True
+        if changed:
             title = f"{body.get('category') or '隐患'}：{body.get('desc') or ''}"[:200]
     target_id = _plan_assignee(conn, user, assignee_id) or f["assignee_id"]
     if due_date:
@@ -408,7 +544,7 @@ def _notify_dispatch(conn, user: dict, plans: list[dict]) -> None:
 
 def confirm_candidate(conn, finding_id: int, user: dict, *, assignee_id: int | None = None, due_date: str | None = None,
                       edits: dict | None = None) -> dict:
-    """确认并派单：一次操作完成确认 + 指派 + 期限；edits 不为空即“修改后确认”（可改等级/类别/描述/措施，AI 原值留在 body.ai_original）。
+    """确认并派单：一次操作完成确认 + 指派 + 期限；edits 不为空即“修改后确认”（可改等级/类别/描述/措施/依据，AI 原值留在 body.ai_original）。
     确认后与原来 AI 直接派单的隐患完全一样进入台账与整改流程；责任人不是确认人时才发派单通知。"""
     f = _candidate_of(conn, finding_id, user)
     aid = assignee_id or default_assignee(conn, f)   # 与批量接口同一默认：分包安全员上报的候选不默认派给他本人
@@ -416,10 +552,11 @@ def confirm_candidate(conn, finding_id: int, user: dict, *, assignee_id: int | N
         raise ValueError("请选择责任人")
     p = _plan_confirm(conn, user, f, assignee_id=aid, due_date=due_date, edits=edits)
     with tx(conn):
+        require_current(_candidate_of(conn, finding_id, user), revision(f))
         _apply_confirm(conn, user, p, now_iso())
         _notify_dispatch(conn, user, [p])
     users = {u["id"]: u["name"] for u in all_(conn, "SELECT id, name FROM users WHERE project_id=?", (user["project_id"],))}
-    return view(one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)), users)
+    return visible_view(conn, user, one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)), users)
 
 
 def _apply_dismiss(conn, user: dict, fid: int, note: str, now: str) -> None:
@@ -434,8 +571,9 @@ def dismiss_candidate(conn, finding_id: int, user: dict, reason: str) -> dict:
     if not (reason or "").strip():
         raise ValueError("不采纳需写明原因，用于改进 Agent")
     with tx(conn):
+        _candidate_of(conn, finding_id, user)
         _apply_dismiss(conn, user, finding_id, reason.strip(), now_iso())
-    return view(one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)))
+    return visible_view(conn, user, one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)))
 
 
 # ----------------------------------------------------------------------------- T-05 候选收敛：默认责任人、当场已纠正、批量处理、同类合并
@@ -447,6 +585,8 @@ def default_assignee(conn, f: dict) -> int | None:
       同单位只有一位技术员时取这位；仍定不下来返回 None，由人在组件里选。"""
     users = {u["id"]: u for u in all_(conn, "SELECT id, role, company, wbs_scope, active FROM users WHERE project_id=?", (f["project_id"],))}
     cur = users.get(f["assignee_id"]) if f.get("assignee_id") else None
+    if f.get("assigned_company") is not None and (not cur or cur["company"] != f["assigned_company"]):
+        return None  # 负责人已调换单位，须主管重新指定
     cur = cur if cur and cur["active"] else None
     reporter = None
     if f.get("ref_type") == "media" and f.get("ref_id"):
@@ -542,7 +682,7 @@ def similar_open(conn, f: dict, user: dict | None = None, rs=None) -> dict | Non
         from .role_views import scope_ids
         ids = scope_ids(conn, user)
     for r in _open_safety(conn, f["project_id"], f["id"]):
-        if ids is not None and r["assignee_id"] not in ids:
+        if ids is not None and not in_scope(conn, user, r):
             continue
         rb = loads(r["body_json"], {}) or {}
         if _cat_of(r, rb) == cat and _part_of(conn, rs, r, rb) == part:
@@ -608,7 +748,9 @@ def _plan(conn, user: dict, f: dict, it: dict) -> dict:
             raise ValueError("请选择责任人")
         return _plan_confirm(conn, user, f, assignee_id=aid, due_date=it.get("due_date"), edits={k: it.get(k) for k in EDIT_FIELDS})
     if action == "onspot":
-        return {"action": "onspot", "f": f, "target_id": _plan_assignee(conn, user, it.get("assignee_id")) or f["assignee_id"]}
+        plan = _plan_confirm(conn, user, f, assignee_id=it.get("assignee_id"), due_date=None,
+                             edits={k: it.get(k) for k in EDIT_FIELDS})
+        return {**plan, "action": "onspot"}
     if action == "dismiss":
         code, note = it.get("reason_code") or "", str(it.get("reason_note") or "").strip()
         if code not in DISMISS_REASONS:
@@ -631,11 +773,11 @@ def _plan(conn, user: dict, f: dict, it: dict) -> dict:
 def _apply_onspot(conn, user: dict, p: dict, now: str) -> None:
     """D6：候选确认即闭环——confirmed_at、resolved_at 同时写入，计入台账（已闭环），标注“当场纠正、无整改照片”，不派单不通知。"""
     f = p["f"]
-    body = loads(f["body_json"], {}) or {}
+    body = p["body"]
     body["onspot"] = True
-    conn.execute("""UPDATE findings SET confirmed_by=?, confirmed_at=?, status='resolved', resolved_at=?, assignee_id=?, body_json=?,
+    conn.execute("""UPDATE findings SET confirmed_by=?, confirmed_at=?, status='resolved', resolved_at=?, assignee_id=?, level=?, title=?, body_json=?,
                     feedback_by=?, feedback_note=?, feedback_at=?, updated_at=? WHERE id=?""",
-                 (user["id"], now, now, p["target_id"], dumps(body), user["id"], ONSPOT_NOTE, now, now, f["id"]))
+                 (user["id"], now, now, p["target_id"], p["level"], p["title"], dumps(body), user["id"], ONSPOT_NOTE, now, now, f["id"]))
     audit(conn, user["id"], "finding.resolved", f"finding:{f['id']}", f"{ONSPOT_NOTE}（AI 候选确认即闭环）")
 
 
@@ -681,6 +823,10 @@ def decide_batch(conn, user: dict, items: list[dict]) -> dict:
     now = now_iso()
     with tx(conn):
         for p in plans:
+            f = p["f"]
+            current = one(conn, "SELECT * FROM findings WHERE id=? AND project_id=?", (f["id"], user["project_id"]))
+            if not current or not is_candidate(current) or revision(current) != revision(f) or not can_decide(conn, user, current):
+                raise BatchRejected(400, "候选已变化，请刷新后再处理", [{"id": f["id"], "reason": "候选已变化"}])
             if p["action"] == "confirm":
                 _apply_confirm(conn, user, p, now)
             elif p["action"] == "onspot":
@@ -701,6 +847,6 @@ def candidate_count(conn, project_id: int, user: dict | None = None) -> int:
             return 0
         from .role_views import scope_ids
         ids = scope_ids(conn, user) or [user["id"]]
-        return one(conn, f"SELECT COUNT(*) n FROM findings WHERE project_id=? AND confirmed_at IS NULL AND status='open' AND assignee_id IN ({','.join('?' for _ in ids)})",
-                   (project_id, *ids))["n"]
+        return one(conn, f"SELECT COUNT(*) n FROM findings WHERE project_id=? AND confirmed_at IS NULL AND status='open' AND (assigned_company IS NULL OR assigned_company=?) AND assignee_id IN ({','.join('?' for _ in ids)})",
+                   (project_id, user.get("company") or "", *ids))["n"]
     return one(conn, "SELECT COUNT(*) n FROM findings WHERE project_id=? AND confirmed_at IS NULL AND status='open'", (project_id,))["n"]

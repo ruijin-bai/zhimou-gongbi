@@ -1,8 +1,8 @@
 """Excel 日报导入（RJ 2026-10-09 意见 7）：按“生产日报/Daily Report”模板识别 → 预览 → 技术员逐行决定后生成当天日志草稿。
 
 - 识别是规则解析：表头标签定位、合并单元格续行沿用上一行的内容和单位、“\\”和空白记为未填（None，不当 0）、文字数量写进 warnings；
-- 只有技术员能导入；每行必须决定（计入工程量 / 只记施工内容 / 不导入），计入工程量必须选 P6 作业且有数量；
-- 生成的是草稿：不提交、不改进度；并入当天已有草稿时同一作业的工程量以 Excel 为准；后台整理随手记不覆盖导入的内容；
+- 只有技术员能导入；每行必须决定（计入工程量 / 分段核量 / 只记施工内容 / 不导入），计入工程量必须选 P6 作业且有数量；
+- 生成的是草稿：不提交、不改进度；并入已有草稿时按批次和原行保留数量；后台整理随手记不覆盖导入的内容；
 - 已提交的那天不能导入；同一份导入只能确认一次；旧版 .xls、非 Excel 文件当场拒收。
 样例工作簿是合成的（结构仿项目模板，数字为虚构），不含真实项目数据。
 """
@@ -19,7 +19,7 @@ from conftest import TODAY, login, sample_xer
 DAY = (TODAY - timedelta(days=1)).isoformat()
 
 
-def book(day=DAY, daily_bad=False) -> bytes:
+def book(day=DAY, daily_bad=False, *, original=2) -> bytes:
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Sheet1"
@@ -40,7 +40,7 @@ def book(day=DAY, daily_bad=False) -> bytes:
         ["序号/No", "施工区域/Construction Area", "施工内容/Construction content", "单位/unit", "设计总工程量/Total design quantity",
          "完成桩号段落/位置Complete Chainage /Location", "当日完成数量/Daily completed quantity", "累计完成数量/Accumulated completed quantity",
          "累计完成占比/Accumulated completion percentage"],
-        [1, "LOT1", "桩基钻孔", "根", 16, "3#墩", "约2" if daily_bad else 2, 10, 0.625],
+        [1, "LOT1", "桩基钻孔", "根", 16, "3#墩", "约2" if daily_bad else original, 10, 0.625],
         [2, None, "路基填筑/ subgrade", "m³", "\\", "CH1+000-CH1+200", 300, 5200, "\\"],
         [None, None, None, None, None, "CH1+300-CH1+350", None, 800, None],
         [3, "莱基半岛", "清表", "㎡", "\\", "", "\\", 4000, "\\"],
@@ -66,7 +66,7 @@ def _q(sql, params=()):
 
 
 def _p6():
-    assert login("pm").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
+    assert login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
 
 
 def _upload(c, raw=None, name="生产日报.xlsx"):
@@ -118,9 +118,11 @@ def test_candidates_are_suggestions_by_chainage_and_keywords():
     acts = [{"code": "C1", "name": "Subgrade Fill - CH0+950-CH1+250"}, {"code": "C2", "name": "Subgrade Fill - CH3+000-CH4+000"},
             {"code": "C3", "name": "Bored Pile Construction"}, {"code": "C4", "name": "3#墩桩基施工"}]
     road = {"area": "LOT1", "content": "填砂路基/ subgrade", "location": "CH1+000-CH1+200"}
-    assert [c["code"] for c in x.candidates(acts, road)][:2] == ["C1", "C2"]  # 桩号重叠的排前面
+    assert [c["code"] for c in x._rank(acts, road)][:2] == ["C1", "C2"]  # 桩号重叠的排前面
     pile = {"area": "", "content": "桩基钻孔", "location": "3#墩"}
-    assert {c["code"] for c in x.candidates(acts, pile)} >= {"C3", "C4"}
+    assert {c["code"] for c in x._rank(acts, pile)} >= {"C3", "C4"}
+    assert [c["code"] for c in x.candidates(acts, road)] == ["C1"]
+    assert [c["code"] for c in x.candidates(acts, pile)] == ["C4"]
     assert x.candidates(acts, {"area": "", "content": "营地板房", "location": ""}) == []
 
 
@@ -183,7 +185,9 @@ def test_preview_then_confirm_creates_draft_log(env):
     dec[2] = {"i": 2, "action": "p6", "activity_code": "A3020"}
     assert "没有当日完成数量" in t1.post(f"/api/logs/xlsx/{iid}/confirm", json={"log_date": DAY, "decisions": dec}).json()["detail"]
     dec[2] = {"i": 2, "action": "skip"}
-    dec[0]["qty"] = 1.5  # 人改了数量，以人为准
+    dec[0]["qty"] = 1.5
+    assert "依据" in t1.post(f"/api/logs/xlsx/{iid}/confirm", json={"log_date": DAY, "decisions": dec}).json()["detail"]
+    dec[0]["reason"] = "现场核量单 01"
     r = t1.post(f"/api/logs/xlsx/{iid}/confirm", json={"log_date": DAY, "decisions": dec})
     assert r.status_code == 200, r.text
     res = r.json()
@@ -213,16 +217,23 @@ def test_preview_then_confirm_creates_draft_log(env):
 def test_keep_switches_and_merge_into_existing_draft(env):
     _p6()
     t1 = login("tech1")
-    first = _upload(t1).json()
+    raw = book(original=4)
+    first = _upload(t1, raw).json()
     dec = [{"i": 0, "action": "p6", "activity_code": "A1010"}, {"i": 1, "action": "skip"}, {"i": 2, "action": "skip"}, {"i": 3, "action": "skip"}]
     log_id = t1.post(f"/api/logs/xlsx/{first['import_id']}/confirm", json={"log_date": DAY, "decisions": dec}).json()["log_id"]
-    second = _upload(t1).json()
+    second = _upload(t1, raw).json()
+    dec[0].update(qty=3, reason="按测量单减量")
+    body = {"log_date": DAY, "decisions": dec, "keep": {"overview": False, "tomorrow": False, "staff": False, "machinery": False}}
+    assert t1.post(f"/api/logs/xlsx/{second['import_id']}/confirm", json=body).status_code == 409
+    url = f"/api/logs/xlsx/{first['import_id']}"
+    body["revision"] = t1.get(url).json()["revision"]
+    dec[0]["qty"] = 5
+    assert t1.post(url + "/confirm", json=body).status_code == 400
     dec[0]["qty"] = 3
-    r = t1.post(f"/api/logs/xlsx/{second['import_id']}/confirm",
-                json={"log_date": DAY, "decisions": dec, "keep": {"overview": False, "tomorrow": False, "staff": False, "machinery": False}})
+    r = t1.post(url + "/confirm", json=body)
     assert r.json()["log_id"] == log_id
     c = dbmod.loads(_q("SELECT content_json FROM logs WHERE id=?", (log_id,))[0]["content_json"], {})
-    assert [(p["activity_code"], p["qty"]) for p in c["progress"]] == [("A1010", 3.0)]  # 同一作业以后一次为准，不重复
+    assert [(p["activity_code"], p["qty"]) for p in c["progress"]] == [("A1010", 3.0)]  # 只改本批原行，不重复
     assert len(c["tomorrow"]) == 2  # 第二次没带明日计划，第一次的还在
 
 

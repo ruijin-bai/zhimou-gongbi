@@ -81,7 +81,7 @@ def test_d1_alert_card_in_lists_keeps_short_header(env):
 
 def _submitted(env):
     tech, ss, fid = _dispatched(env)
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": _photo(tech)["id"]}).status_code == 200
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": _photo(tech)["id"]}).status_code == 200
     return tech, ss, fid
 
 
@@ -91,7 +91,7 @@ def _msgs(c, word):
 
 def test_d2_return_notifies_assignee_with_link_and_reason(env):
     tech, ss, fid = _submitted(env)
-    assert ss.post(f"/api/findings/{fid}/status", json={"status": "open", "note": "照片看不到防护鞋，请重拍"}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "open", "note": "照片看不到防护鞋，请重拍"}).status_code == 200
     got = _msgs(tech, "退回")
     assert len(got) == 1, [n["title"] for n in tech.get("/api/notifications").json()]
     assert got[0]["link"] == {"route": "finding", "params": {"id": str(fid)}}
@@ -104,7 +104,7 @@ def test_d2_return_notifies_assignee_with_link_and_reason(env):
 
 def test_d2_close_notifies_assignee(env):
     tech, ss, fid = _submitted(env)
-    assert ss.post(f"/api/findings/{fid}/status", json={"status": "resolved", "note": ""}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "resolved", "note": ""}).status_code == 200
     got = _msgs(tech, "闭环")
     assert len(got) == 1 and got[0]["link"] == {"route": "finding", "params": {"id": str(fid)}}
     assert "安全主管" in got[0]["body"]
@@ -115,8 +115,8 @@ def test_d2_subcontractor_submitter_also_notified(env):
     """分包安全员替本单位提交的整改：提交人和责任人都收到退回消息。"""
     tech, ss, fid = _dispatched(env)
     sa = login("sa_a")
-    assert sa.post(f"/api/findings/{fid}/rectify", json={"media_id": _photo(sa)["id"]}).status_code == 200
-    assert ss.post(f"/api/findings/{fid}/status", json={"status": "open", "note": "防护栏高度不够"}).status_code == 200
+    assert sa.post(f"/api/findings/{fid}/rectify", json={"revision": sa.get(f"/api/findings/{fid}").json()["revision"], "media_id": _photo(sa)["id"]}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "open", "note": "防护栏高度不够"}).status_code == 200
     for c in (tech, sa):
         got = _msgs(c, "退回")
         assert len(got) == 1 and "防护栏高度不够" in got[0]["body"]
@@ -141,7 +141,7 @@ def test_d4_verify_label_after_return():
 
 def test_d4_finding_detail_marks_ai_suggestion_overruled(env):
     tech, ss, fid = _submitted(env)
-    assert ss.post(f"/api/findings/{fid}/status", json={"status": "open", "note": "照片看不到防护鞋，请重拍"}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "open", "note": "照片看不到防护鞋，请重拍"}).status_code == 200
     f = tech.get(f"/api/findings/{fid}").json()
     assert f["returned"] is True and f["verify"]["suggest"] == "resolved"
     out = render("FindingDetail", {"id": fid}, _me(tech), {f"/api/findings/{fid}": f, "/api/assignees": []})
@@ -150,7 +150,7 @@ def test_d4_finding_detail_marks_ai_suggestion_overruled(env):
     assert "待安全主管确认" not in out["text"]
     assert "退回原因：照片看不到防护鞋，请重拍" in out["text"]
     # 待复核时照常是 AI 建议
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": _photo(tech)["id"]}).status_code == 200
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": _photo(tech)["id"]}).status_code == 200
     f = tech.get(f"/api/findings/{fid}").json()
     assert f["returned"] is False
     out = render("FindingDetail", {"id": fid}, _me(tech), {f"/api/findings/{fid}": f, "/api/assignees": []})

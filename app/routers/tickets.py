@@ -26,6 +26,11 @@ CREATE TABLE IF NOT EXISTS pours (
     updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_pours_proj ON pours(project_id, pour_date);
+CREATE TABLE IF NOT EXISTS retest_history (
+    id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, batch_id INTEGER NOT NULL,
+    at TEXT NOT NULL, actor INTEGER NOT NULL, previous_json TEXT NOT NULL, result_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_retest_batch ON retest_history(project_id, batch_id);
 CREATE TABLE IF NOT EXISTS material_batches (
     id INTEGER PRIMARY KEY,
     project_id INTEGER NOT NULL REFERENCES projects(id),
@@ -48,6 +53,10 @@ CREATE TABLE IF NOT EXISTS material_batches (
     updated_by INTEGER
 );
 CREATE INDEX IF NOT EXISTS ix_batches_proj ON material_batches(project_id, category, arrived_at);
+CREATE TABLE IF NOT EXISTS material_batch_scope (
+    batch_id INTEGER PRIMARY KEY REFERENCES material_batches(id) ON DELETE CASCADE,
+    import_id INTEGER NOT NULL, company TEXT NOT NULL, part TEXT NOT NULL, first_ticket INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS tickets (
     id INTEGER PRIMARY KEY,
     project_id INTEGER NOT NULL REFERENCES projects(id),
@@ -97,6 +106,29 @@ CREATE INDEX IF NOT EXISTS ix_specimens_proj ON specimens(project_id, due_28);
 """
 
 
+def migrate(conn) -> None:
+    """票据沿用原件上传身份，计划批次按首次入账固定。无原始凭据的旧单不根据今日账号补写。"""
+    from ..db import tx
+
+    with tx(conn):
+        for table in ("tickets", "pours", "specimens"):
+            fields = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+            for key in ("unit_company", "unit_role"):
+                if key not in fields:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {key} TEXT")
+            if table != "tickets" or "import_id" in fields:
+                continue
+            conn.execute("ALTER TABLE tickets ADD COLUMN import_id INTEGER")
+            # 既有批次仅技术员能以分包身份入账。项目部票据不猜原岗位。
+            conn.execute("""UPDATE tickets AS t SET import_id=s.import_id,
+                    unit_company=CASE WHEN s.company LIKE '个人#%' THEN '' ELSE s.company END,
+                    unit_role=CASE WHEN s.company<>'' THEN 'tech' END
+                FROM material_batch_scope s JOIN material_batches b ON s.batch_id=b.id
+                WHERE t.project_id=b.project_id AND t.batch_id=b.id AND t.doc_kind='material_receipt'
+                AND t.status IN ('confirmed','void') AND trim(coalesce(t.part,''))=s.part
+                AND (s.company NOT LIKE '个人#%' OR s.company='个人#'||t.uploaded_by)""")
+
+
 class ConfirmIn(BaseModel):
     doc_kind: str | None = None
     fields: dict = Field(default_factory=dict)
@@ -141,6 +173,7 @@ class ResultIn(BaseModel):
 
 
 class RetestIn(BaseModel):
+    version: str | None = None
     status: str
     report_no: str = Field("", max_length=60)
     reported_at: str | None = Field(None, max_length=10)

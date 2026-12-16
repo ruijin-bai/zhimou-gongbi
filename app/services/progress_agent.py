@@ -11,7 +11,7 @@ import re
 from datetime import date, timedelta
 
 from ..ai.client import call_json
-from ..db import all_, dumps, loads, now_iso, one
+from ..db import all_, dumps, loads, now_iso, one, tx
 from . import facts as F
 from . import recovery_memory, schedule, slow_diag
 from . import act_names as _an
@@ -114,13 +114,25 @@ def template(crit: list[dict], slow: list[dict]) -> dict:
          "cost": "增加 1 个班组的人员及配套机械（人/台/班）", "risk": "工作面受限，需协调交叉作业"} for c in pick]}
 
 
-def recovery(conn, project_id: int, user_id: int | None) -> dict:
+def _saved(conn, pid):
+    row = one(conn, "SELECT value_json FROM knowledge WHERE project_id=? AND kind='recovery' AND key='latest'", (pid,))
+    return row and row["value_json"]
+
+
+def recovery(conn, project_id: int, user_id: int | None, *, expected=None, prior=None) -> dict:
+    from uuid import uuid4
+    original = _saved(conn, project_id)
     fc = schedule.latest_forecast(conn, project_id)
+    if expected is not None and (fc or {}).get("forecast_id", 0) != expected:
+        raise ValueError("预测已更新，请刷新后再生成")
+    if prior is not None and (current_recovery(conn, project_id) or ({},))[0].get("revision", "") != prior:
+        raise ValueError("赶工方案已更新，请刷新后再生成")
     if not fc:
         schedule.forecast(conn, project_id)
         fc = schedule.latest_forecast(conn, project_id)
     if not fc:
         raise ValueError("尚未导入 P6 计划")
+    basis = recovery_memory.conditions_version(conn, project_id)
     late = [m for m in fc["milestones"] if (m["slip_days"] or 0) > 0 or (m["on_time_prob"] is not None and m["on_time_prob"] < 0.6)]
     crit = [c for c in fc["critical_path"] if c["remaining_d"] > 0][:15]
     if not crit:
@@ -130,7 +142,11 @@ def recovery(conn, project_id: int, user_id: int | None) -> dict:
     since = (date.fromisoformat(fc["as_of"]) - timedelta(days=6)).isoformat()
     res_lines = []
     for r in all_(conn, """SELECT id, log_date, content_json FROM logs WHERE project_id=? AND log_date BETWEEN ? AND ?
-                          AND mode='ai' AND period='day' AND status IN ('submitted','approved') ORDER BY log_date DESC, id DESC""",
+                          AND (EXISTS (SELECT 1 FROM log_plan_basis b JOIN p6_imports i ON i.id=b.import_id
+                                 WHERE b.log_id=logs.id AND i.project_id=logs.project_id AND i.is_current=1)
+                       OR (NOT EXISTS (SELECT 1 FROM log_plan_basis b WHERE b.log_id=logs.id)
+                           AND (SELECT COUNT(*) FROM p6_imports i WHERE i.project_id=logs.project_id)<=1))
+                         AND mode='ai' AND period='day' AND status IN ('submitted','approved') ORDER BY log_date DESC, id DESC""",
                   (project_id, since, fc["as_of"])):
         c = loads(r["content_json"], {})
         codes = {x["activity_code"] for key in ("works", "progress", "issues") for x in c.get(key, []) if x.get("activity_code")}
@@ -183,12 +199,21 @@ def recovery(conn, project_id: int, user_id: int | None) -> dict:
         raise ValueError("项目复盘已变化，请重新生成赶工方案")
     if not current or current["forecast_id"] != fc["forecast_id"]:
         raise ValueError("进度预测已变化，请重新生成赶工方案")
-    out = {"diagnosis": g.data["diagnosis"], "verified": verified, "forecast_at": fc.get("created_at"), "ai_run_id": g.run_id,
+    out = {"revision": uuid4().hex, "condition_version": basis, "diagnosis": g.data["diagnosis"], "verified": verified, "forecast_at": fc.get("created_at"), "ai_run_id": g.run_id,
            "forecast_id": fc["forecast_id"], "experience_version": version,
            "source": g.source, "provider": provider,
            "note": f"{label}。工期效果由系统按 CPM 逻辑复算，代价只列资源（人/台/班），不估算金额。{verified['assumption']}"}
-    conn.execute("INSERT OR REPLACE INTO knowledge (project_id, kind, key, value_json, ai_run_id, updated_at) VALUES (?,?,?,?,?,?)",
-                 (project_id, "recovery", "latest", dumps(out), g.run_id, now_iso()))
+    out["holds"] = recovery_memory.holds(conn, project_id, verified["measures"])
+    # 计算期间不持锁。写入时比较预测、复盘及原案。
+    with tx(conn):
+        latest = schedule.latest_forecast(conn, project_id)
+        if (not latest or latest["forecast_id"] != fc["forecast_id"] or recovery_memory.version(conn, project_id) != version
+                or _saved(conn, project_id) != original or recovery_memory.conditions_version(conn, project_id) != basis):
+            raise ValueError("依据或原方案已变化，请刷新核对")
+        if g.source == "template" and current_recovery(conn, project_id):
+            raise ValueError("新建议未通过校验，已保留当前方案")
+        conn.execute("INSERT OR REPLACE INTO knowledge (project_id, kind, key, value_json, ai_run_id, updated_at) VALUES (?,?,?,?,?,?)",
+                     (project_id, "recovery", "latest", dumps(out), g.run_id, now_iso()))
     return out
 
 
@@ -199,7 +224,8 @@ def current_recovery(conn, project_id: int) -> tuple[dict, str] | None:
         return None
     plan = loads(row["value_json"], {}) or {}
     current = schedule.latest_forecast(conn, project_id)
-    if (not current or plan.get("forecast_id") != current["forecast_id"]
+    if (not current or plan.get("condition_version") != recovery_memory.conditions_version(conn, project_id)
+            or plan.get("forecast_id") != current["forecast_id"]
             or plan.get("experience_version", "") != recovery_memory.version(conn, project_id)):
         return None
     return plan, row["updated_at"]

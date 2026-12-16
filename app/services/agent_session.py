@@ -2,9 +2,23 @@
 import re
 
 from ..agents import AGENT_BY_KEY
-from ..db import all_, one, tx
+from ..db import all_, dumps, one, tx
 from ..routers import myagents
 from . import qa
+
+
+class PlanChanged(ValueError):
+    pass
+
+
+def _require_batch(conn, user, expected):
+    if expected is None:
+        return
+    from . import p6
+    if user["role"] not in ("manager", "eng_sup"):
+        raise PermissionError("当前岗位不能从计划体检转问")
+    if (p6.current_import(conn, user["project_id"]) or {}).get("id") != expected:
+        raise PlanChanged("P6 已换版，原节点没有提交。请核对当前批次、节点名称和日期后重新提问。")
 
 
 class AgentMissing(ValueError):
@@ -49,7 +63,8 @@ _FOLLOW = re.compile(r"^(?:请|能否|能不能)?(?:那|它|这|该|其中|还�
 _NEW = re.compile(r"[A-Za-z]+\d+|\d+\s*[#号]|换个问题|另外|新问题")
 
 
-def ask(conn, user, text, agent=None, custom=None, previous_id=None):
+def ask(conn, user, text, agent=None, custom=None, previous_id=None, *, plan_batch=None):
+    _require_batch(conn, user, plan_batch)
     question = text.strip()
     if question.startswith(("@", "＠")):
         agent, custom, question = addressed(conn, user, question)
@@ -57,6 +72,10 @@ def ask(conn, user, text, agent=None, custom=None, previous_id=None):
     if not question or len(question) > 300:
         raise ValueError("问题不能为空且不超过300字")
     agent, style, name = resolve(conn, user, agent, custom)
+    if previous_id and one(conn, """SELECT 1 FROM ask_answer_basis b JOIN ask_history h ON h.id=b.history_id
+                         WHERE h.id=? AND h.project_id=? AND h.user_id=? AND b.role<>?""",
+                         (previous_id, user["project_id"], user["id"], user["role"])):
+        previous_id = None
     mode, key = ("custom", str(custom)) if custom is not None else ("ask", agent or "")
     effective = question
     from . import agent_patrol, resource_agent
@@ -80,8 +99,10 @@ def ask(conn, user, text, agent=None, custom=None, previous_id=None):
     from . import joint_review, review_memory, review_tools, node_advice, p6, recovery_memory, recovery_review
     from .brief import ask_scope_ok
     from .. import roles
-    can_review = agent in (None, "", "analyst") and (user["role"] not in roles.PM_SCOPE or ask_scope_ok(question))
-    result = None if recovery_review.requested(question) else node_advice.try_ask(conn, user, question, agent, previous_id, mode, key)
+    result = qa.project_refusal(conn, user, question, agent)
+    can_review = not result and agent in (None, "", "analyst") and (user["role"] not in roles.PM_SCOPE or ask_scope_ok(question))
+    if not result and not recovery_review.requested(question):
+        result = node_advice.try_ask(conn, user, question, agent, previous_id, mode, key)
     shortcut = (review_tools.clarify_scenario(conn, user, previous_id, mode, key, agent, question)
                 if previous_id and can_review and joint_review.allowed(user) else None)
     if result:
@@ -129,16 +150,25 @@ def ask(conn, user, text, agent=None, custom=None, previous_id=None):
     if not result:
         result = qa.ask(conn, user, effective, agent, style)
     with tx(conn):
+        # 读取后若换版，在写事务内再拦截一次，不落入问答历史或计量。
+        _require_batch(conn, user, plan_batch or result.get("comparison_batch"))
         context = result.pop("_node_context", None)
         if context and (p6.current_import(conn, user["project_id"]) or {}).get("id") != context[0]:
             raise ValueError("P6 已换版，请重新指定节点")
         hid = myagents.record_ask(conn, user, mode, question, result["answer"], key, name)
+        # 会审单另有不可变快照和失效规则，保留原决定供复查。
+        refs = [] if result.get("_snapshot") or result.get("tracking_id") else result.get("refs") or []
+        conn.execute("INSERT INTO ask_answer_basis(history_id,role,basis_json) VALUES(?,?,?)",
+                     (hid, user["role"], dumps(myagents.reference_basis(conn, user, refs))))
         if not result.get("out_of_scope"):
             conn.execute("INSERT INTO ask_context(history_id,query,base,action_target) VALUES(?,?,?,?)",
                          (hid, effective, agent or "", result.get("action_target")))
         if context:
             conn.execute("INSERT INTO ask_node_context(history_id,import_id,milestone_code,focus_code,slip_days,params_json) VALUES(?,?,?,?,?,?)",
                          (hid, *context))
+            transfer = result.get("node", {}).get("calc", {}).get("transfer") or {}
+            for ordinal, option in enumerate(transfer.get("options", []), 1):
+                option["reference"] = f"{hid}/{ordinal}"
         snapshot = result.pop("_snapshot", None)
         if snapshot:
             result["review"] = joint_review.record(conn, user, hid, snapshot)

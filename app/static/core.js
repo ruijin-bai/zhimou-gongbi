@@ -59,10 +59,23 @@ function netError(method, timeout) {
 }
 
 async function api(method, url, body, opts = {}) {
+  const owner = store.me?.user?.id, project = store.me?.project?.id, session = store.me?.session_version;
+  const warningSource = store.me?.warning_access?.source;
+  const unitOf = () => JSON.stringify([store.me?.user?.role,store.me?.user?.company || ""]);
+  const unit = unitOf();
+  const scoped = owner && url.startsWith("/api/") && !["/api/me","/api/login","/api/dev/login","/api/logout"].includes(url);
+  function checkOwner() {
+    if (scoped && (owner !== store.me?.user?.id || project !== store.me?.project?.id ||
+                   unit !== unitOf() || session !== store.me?.session_version || warningSource !== store.me?.warning_access?.source)) {
+      const e = new Error("填报身份已切换。本次请求请用原身份核对。");
+      e.code = "context_changed"; e.status = 409; throw e;
+    }
+  }
   const off = !opts.noQueue && typeof window.__zbOffline === "function" ? window.__zbOffline : null;
   let queue = false;
   if (off) {
     const pre = await off("pre", method, url, body);
+    checkOwner();
     if (pre && pre.data !== undefined) return pre.data;
     if (pre && pre.url) { url = pre.url; body = pre.body; }
     queue = !!(pre && pre.queue);
@@ -70,6 +83,13 @@ async function api(method, url, body, opts = {}) {
   const logout = String(method).toUpperCase() === "POST" && url === "/api/logout";
   if (logout) localCacheClear();  // 退出登录：本机缓存的身份与业务数据先清掉（离线时点也清）；暂存队列不动
   const init = { method, headers: { "x-zb": "1" }, credentials: "same-origin" };
+  if (scoped) {
+    init.headers["x-zb-user"] = String(owner);
+    if (warningSource) init.headers["x-zb-warning-source"] = warningSource;
+    if (session!=null) init.headers["x-zb-session"] = String(session);
+    if (queue && store.me.user.role) init.headers["x-zb-unit"] = encodeURIComponent(unit);
+    if (project != null) init.headers["x-zb-project"] = String(project);
+  }
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined) { init.body = JSON.stringify(body); init.headers["Content-Type"] = "application/json"; }
   // 离线模式下读接口也加超时：连着 Wi-Fi 但服务器不可达时，页面尽快给出“信号不好”，不一直“加载中”
@@ -85,12 +105,18 @@ async function api(method, url, body, opts = {}) {
   } catch (err) {
     const timedOut = !!(ctl && ctl.signal.aborted);
     if (!(err instanceof TypeError) && !timedOut) throw err;
+    checkOwner();
     const q = off ? await off("err", method, url, body, { timeout: timedOut }) : null;
+    checkOwner();
     if (q && q.data !== undefined) return q.data;
     if (logout) throw new Error("没有网络，联网后才能退出登录");  // 登录凭据在服务器那边作废，离线做不到
     throw netError(method, timedOut);
   } finally { clearTimeout(timer); }
+  checkOwner();
   if (store.offline && !meProbing) setTimeout(() => meRecheck(), 0);  // 离线模式下服务器有了回应：马上确认是否已连回
+  if (res.status === 401 && res.headers?.get?.("X-ZB-Session")==="changed") {
+    try {sessionStorage.setItem("zb_no_auto","1");localStorage.removeItem("zb_dev_user");}catch{}
+  }
   if (res.status === 401 && !opts.quiet) { localCacheClear(); store.offline = false; store.me = null; go("login"); throw new Error("请先登录"); }
   if (opts.raw) return res;
   if (!res.ok) {
@@ -195,7 +221,7 @@ const STATUS = { draft: "草稿", submitted: "待审核", approved: "已审核",
 const STATUS_CHIP = { draft: "", submitted: "blue", approved: "green", returned: "red", none: "orange" };
 const ALERT_STATUS = { open: "待处理", confirmed: "已确认", false_alarm: "误报", closed: "已关闭" };
 const ISSUE_TYPES = ["安全", "质量", "材料", "设备", "人员", "天气", "图纸", "外部", "其他"];
-const SRC_NAME = { V: "口述", PLAN: "P6计划", Y: "昨日日志", X: "Excel 日报" };
+const SRC_NAME = { V: "来源待核", PLAN: "P6计划", Y: "昨日日志", X: "Excel 日报" };
 // 历史资料的来源前缀仅存于原文，编辑往返保留原标识。
 const archivePrefix = "【资料代录】";
 function recordText(value) {
@@ -257,11 +283,11 @@ function blankRow(sec) {
 
 // ---------------------------------------------------------------------------- 通用组件
 const SrcChips = {
-  props: ["sources", "photos"],
+  props: ["sources", "photos", "record"],
   template: `<span><span v-for="s in sources || []" :key="s" :class="['src', s.startsWith('P') && s !== 'PLAN' ? '' : s]"
-      :title="title(s)" @click.stop="open(s)">{{ s === 'PLAN' ? '计划' : s === 'V' ? '口述' : s === 'Y' ? '昨日' : s === 'N' ? '随手记' : s === 'X' ? 'Excel' : s }}</span></span>`,
+      :title="title(s)" @click.stop="open(s)">{{ s === 'PLAN' ? '计划' : s === 'V' ? title(s) : s === 'Y' ? '昨日' : s === 'N' ? '随手记' : s === 'X' ? 'Excel' : s }}</span></span>`,
   methods: {
-    title(s) { return SRC_NAME[s] || (/^D\d/.test(s) ? `本周第${s.slice(1)}份每日日志` : s === "N" ? "随手记原文" : `照片 ${s}`); },
+    title(s) { return (s === "V" && this.record) || SRC_NAME[s] || (/^D\d/.test(s) ? `本周第${s.slice(1)}份每日日志` : s === "N" ? "随手记原文" : `照片 ${s}`); },
     open(s) { const i = /^P(\d+)$/.exec(s); if (i && this.photos && this.photos[+i[1] - 1]) store.viewer = this.photos[+i[1] - 1].url; },
   },
 };
@@ -421,7 +447,7 @@ async function meRecheck(fromEvent) {
 window.addEventListener("online", () => meRecheck(true));
 
 // 页头提示（所有页面顶部共用插槽）：只在离线模式下出现。
-// 手机上暂存条（x_quick 的 .qbar，浮在右上角）会压住第一行右半边：标题单独一行靠左，说明放第二行，不被挡住
+// 手机暂存条紧接离线说明单独展示，避免覆盖顶部导航。
 const OfflineBanner = {
   name: "OfflineBanner",
   template: `<div class="banner info zb-offline" role="status" v-if="store.offline"><b style="display:block">离线模式：</b>记录会先存在本机，联网后自动上传</div>`,
@@ -546,6 +572,18 @@ const TrustSplit = {
   template: `<span class="trust-split" v-if="self || approved"><span class="ts-i"><trust-tag kind="self" :ids="selfIds"></trust-tag>{{ fmt(self || 0) }}{{ unit }}</span>
     <span class="ts-i"><trust-tag kind="approved" :ids="approvedIds"></trust-tag>{{ fmt(approved || 0) }}{{ unit }}</span></span>`,
 };
+// 只为英文界面补充计量说明，原单位和数量按原单保存，不换算。计数词需有明确作业对象。
+function fieldUnitText(unit, activity, qty) {
+  const raw = String(unit || "").trim();
+  if (store.me?.user?.lang !== "en") return raw;
+  if (raw === "根" && /(?:桩基施工|钻孔灌注桩|预制桩|管桩|打桩|灌注桩|桩基)$/.test(String(activity || "").trim())) {
+    return (Number(qty) === 1 ? "pile" : "piles") + " (根)";
+  }
+  const units = new Map([["立方米","m³"],["方","m³"],["m3","m³"],["m³","m³"],["平方米","m²"],["m2","m²"],["m²","m²"],
+    ["米","m"],["m","m"],["公里","km"],["km","km"],["吨","t"],["t","t"],["千克","kg"],["kg","kg"]]);
+  const gloss = units.get(raw);
+  return gloss ? (gloss === raw ? raw : gloss + " (" + raw + ")") : (raw ? raw + " · " : "") + "unit to verify";
+}
 // 日志详情：已计入的工程量（自报/核定）与被退回失效的原数量（留痕，不计入）
 const LogProgressTrust = {
   components: { TrustTag },
@@ -553,13 +591,13 @@ const LogProgressTrust = {
   template: `<div v-if="pr && (pr.active.length || pr.voided.length)" class="trust-box">
     <div v-if="pr.active.length && counted"><b>已计入统计的工程量</b>
       <div class="small" v-for="(r, i) in pr.active" :key="'a' + i"><trust-tag :kind="log.status === 'approved' ? 'approved' : 'self'" :ids="[log.id]"></trust-tag>
-        <act-name :c="r.activity_code" :s="r.activity_short"></act-name> <template v-if="r.qty !== null">{{ fmtN(r.qty, 2) }}{{ r.unit }}</template><template v-else>仅填累计%</template></div></div>
+        <act-name :c="r.activity_code" :s="r.activity_short"></act-name> <strong v-if="r.qty !== null">{{ quantity(r) }}</strong><template v-else>仅填累计%</template></div></div>
     <details v-if="pr.voided.length" :key="log.id+'-'+log.version" class="field-history">
       <summary>已退回，原数量（不计入）<ic n="chevron"></ic></summary>
-      <div class="small" v-for="(r, i) in pr.voided" :key="'v' + i"><act-name :c="r.activity_code" :s="r.activity_short"></act-name> <template v-if="r.qty !== null">{{ fmtN(r.qty, 2) }}{{ r.unit }}</template><template v-else>仅填累计%</template>
+      <div class="small" v-for="(r, i) in pr.voided" :key="'v' + i"><act-name :c="r.activity_code" :s="r.activity_short"></act-name> <template v-if="r.qty !== null">{{ quantity(r) }}</template><template v-else>仅填累计%</template>
         <span class="muted" v-if="r.void_reason && (log.status!=='returned' || !log.review_note || ![log.review_note,'项目部退回：'+log.review_note].includes(r.void_reason))">· {{ r.void_reason }}</span></div></details></div>`,
   computed: { pr() { return this.log && this.log.progress_rows; }, counted() { return ["submitted", "approved"].includes(this.log.status); } },
-  methods: { fmtN },
+  methods: { quantity(r) { return fmtN(r.qty, 2) + (store.me?.user?.lang === "en" ? " " : "") + fieldUnitText(r.unit, r.activity_short, r.qty); } },
 };
 // 仿真项目角标统一样式见 x_ui.js 的 SimBadge；只在侧栏项目名下显示一次（手机顶栏用“仿真”小标），页头不再重复
 const SimBanner = { template: `<div class="sim-strip" v-if="isSim()"><sim-badge></sim-badge></div>`, methods: { isSim } };

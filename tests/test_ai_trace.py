@@ -38,7 +38,7 @@ def _alert(env, status="open"):
 def test_trace_finding_shows_basis_run_and_human_step(env):
     fid = _finding(env)
     pm = login("pm")
-    assert pm.post(f"/api/findings/{fid}/status", json={"status": "dismissed", "note": "已有防护，拍摄角度问题"}).status_code == 200
+    assert pm.post(f"/api/findings/{fid}/status", json={"revision": pm.get(f"/api/findings/{fid}").json()["revision"], "status": "dismissed", "note": "已有防护，拍摄角度问题"}).status_code == 200
     t = pm.get(f"/api/ai/trace?type=finding&id={fid}").json()
     assert t["detector"] == "AI 识别" and t["run"]["prompt_version"] == "safety-v1" and t["run"]["mock"] is True
     assert any("临边未设防护栏杆" in b for b in t["basis"]) and any("A1010" in b for b in t["basis"])

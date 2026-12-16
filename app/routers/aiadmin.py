@@ -13,7 +13,7 @@ from datetime import date, timedelta
 import httpx
 from PIL import Image
 from fastapi import Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ..config import PROVIDER_NAMES
 
@@ -48,6 +48,12 @@ CREATE TABLE IF NOT EXISTS ai_usage (
     tokens INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (key_id, day, lane)
 );
+CREATE TABLE IF NOT EXISTS ai_user_usage (
+    user_id INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    tasks INTEGER NOT NULL,
+    PRIMARY KEY (user_id, day)
+);
 CREATE INDEX IF NOT EXISTS ix_ai_runs_user_day ON ai_runs(created_by, created_at);
 """
 
@@ -79,13 +85,21 @@ class ConfigIn(BaseModel):
 
 class KeyIn(BaseModel):
     provider: str = "jiaorong"
-    key: str = Field(min_length=8, max_length=200)
+    key: str = Field(repr=False)
     label: str = Field("", max_length=30)
     lanes: list[str] = []
     daily_tokens: int = Field(0, ge=0)
     total_tokens: int = Field(0, ge=0)
     daily_calls: int = Field(0, ge=0)
     note: str = Field("", max_length=100)
+
+    @field_validator("key", mode="before")
+    @classmethod
+    def validate_secret(cls, value):
+        # 框架默认的 422 响应会带回整个 input，密钥一律返回固定错误。
+        if not isinstance(value, str) or len(value) > 200 or not re.fullmatch(r"[\x21-\x7e]{8,200}", value.strip()):
+            raise HTTPException(400, "Key 格式不正确（不能含空格或中文）")
+        return value.strip()
 
 
 class KeyPatch(BaseModel):
@@ -106,6 +120,51 @@ def _tokens_from_json(raw: str | None) -> int:
     from ..ai import pool
     from ..db import loads
     return pool.tokens_of(loads(raw, {}))
+
+
+def run_list(conn, pid, run=None):
+    """管理员只看核查字段。原始异常、降级正文、文件名和原单索引不下发。"""
+    from ..db import all_, dumps, one
+    from ..services.metric_sources import obj
+
+    reasons = {"quota": "额度不足或无可用 Key", "paused": "调用已暂停", "rate": "接口限流",
+               "format": "返回格式不合格", "timeout": "请求超时", "net": "网络异常",
+               "config": "配置不可用或已切换", "bad_request": "请求被拒", "server": "服务端异常"}
+    rows = all_(conn, """SELECT id, created_by, kind, provider, model, prompt_version, ok, latency_ms, created_at,
+                         input_meta_json FROM ai_runs WHERE project_id=? AND (? IS NULL OR id=?) ORDER BY id DESC LIMIT 100""", (pid, run, run))
+    if not rows:
+        return []
+    # 问答出口还会校验数字与出处。模型返回成功不等于整条回答通过。
+    from ..services.ai_trace import answer_fallbacks
+    fallbacks = answer_fallbacks(conn.execute(
+        "SELECT user_id,data_json FROM events WHERE project_id=? AND kind='qa.ask'", (pid,)))
+    for row in rows:
+        actor = row.pop("created_by")
+        meta = obj(row.pop("input_meta_json"))
+        period = meta.get("period")
+        if type(meta.get("log_id")) is int:
+            log = one(conn, "SELECT log_date FROM logs WHERE id=? AND project_id=?", (meta["log_id"], pid))
+            period = [log["log_date"]] if log else []
+        elif not isinstance(period, list):
+            period = [meta.get("day")]
+        valid = 1 <= len(period) <= 2 and all(isinstance(d, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", d)
+                                               for d in period)
+        calls = 0 if row["provider"] == "mock" else meta.get("http_calls")
+        if type(calls) is not int or calls < 0:
+            calls = None
+        row.update(requests=calls, business_period=" 至 ".join(period) if valid else "",
+                   degraded=bool(meta.get("degraded") or (row["kind"] == "qa.answer" and (row["id"], actor) in fallbacks)),
+                   repaired=bool(meta.get("repaired")), regen=bool(meta.get("regen")),
+                   background=bool(meta.get("background")),
+                   error=None if row["ok"] else reasons.get(str(meta.get("error_kind")), "任务失败，具体原因未分类"))
+        if run is not None and not row["ok"]:
+            # 与消息消退使用相同的匹配条件。仅核查单项时查后续记录，不能由客户端指定成功编号。
+            from ..services.ops_notices import issue
+            linked = issue(conn, pid, row["id"])
+            row["recovery"] = linked["success"] if linked else None
+        row["input_meta_json"] = dumps(dict(http_calls=calls, repaired=row["repaired"],
+                                            degraded=row["degraded"], regen=row["regen"]))
+    return rows
 
 
 def register(app) -> None:
@@ -172,7 +231,7 @@ def register(app) -> None:
         return {"provider": provider, "providers": PROVIDER_NAMES, "base_url": settings.base_for(provider),
                 "host_ok": settings.ai_host_allowed(provider),
                 "config": cfg, "lanes": lanes, "keys": keys, "totals": tot, "by_day": by_day, "by_kind": by_kind,
-                "user_calls_today": (one(conn, "SELECT COUNT(DISTINCT created_by) n FROM ai_runs WHERE provider<>'mock' AND created_at>=?", (pool.today(),)) or {}).get("n", 0)}
+                "user_calls_today": one(conn, "SELECT COUNT(*) n FROM ai_user_usage WHERE day=?", (pool.today(),))["n"]}
 
     @app.put("/api/admin/ai/provider")
     def select_provider(body: ProviderIn, user=Depends(M.admin), conn=Depends(M.db)):
@@ -231,7 +290,7 @@ def register(app) -> None:
         if key is None:
             return {"models": [], "error": pool.unavailable_message("admin", provider=provider)}
         try:
-            client.request_budget.reserve(user["project_id"], "ai.models")
+            client.request_budget.reserve(user["project_id"], "ai.models", key=key, lane="admin", provider=provider)
         except client.request_budget.LimitReached as exc:
             return {"models": [], "error": str(exc)}
         try:
@@ -242,8 +301,10 @@ def register(app) -> None:
             if not isinstance(data, list):
                 raise ValueError("模型列表不可用")
             ids = sorted({m["id"] for m in data if isinstance(m, dict) and m.get("id")})
-        except (httpx.HTTPError, ValueError, KeyError):
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+            pool.record(key, "admin", False)
             return {"models": [], "error": "拉取模型清单失败，可手工输入模型名"}
+        pool.record(key, "admin", True)
         def tag(i: str) -> str:
             low = i.lower()
             if any(w in low for w in ("embed", "rerank", "bge", "large-zh")):
@@ -257,8 +318,8 @@ def register(app) -> None:
 
     @app.post("/api/admin/ai/keys")
     def key_add(body: KeyIn, user=Depends(M.admin), conn=Depends(M.db)):
-        if not re.fullmatch(r"[\x21-\x7e]{8,200}", body.key.strip()):
-            raise HTTPException(400, "Key 格式不正确（不能含空格或中文）")
+        if body.key in body.label or body.key in body.note:
+            raise HTTPException(400, "名称和备注中不能包含 Key")
         if body.provider not in PROVIDER_NAMES:
             raise HTTPException(400, "不支持的供应商")
         with tx(conn):
@@ -313,7 +374,7 @@ def register(app) -> None:
             raise HTTPException(400, "AI 接口地址不在境内白名单内")
         key = pool.PoolKey(row["id"], row["label"], secret, row["fp"])
         try:
-            client.request_budget.reserve(user["project_id"], "ai.test")
+            client.request_budget.reserve(user["project_id"], "ai.test", key=key, lane="admin", provider=provider)
         except client.request_budget.LimitReached as exc:
             return {"ok": False, "error": str(exc)}
         started = time.monotonic()
@@ -323,6 +384,8 @@ def register(app) -> None:
                            json=client.chat_payload(provider, pool.model_for("admin", provider),
                                                     [{"role": "user", "content": "回复OK"}], 16, 0))
         except httpx.HTTPError as exc:
+            pool.record(key, "admin", False)
+            audit(conn, user["id"], "ai.key.test", f"key:{kid}", type(exc).__name__)
             return {"ok": False, "error": f"无法连接{PROVIDER_NAMES[provider]}：{type(exc).__name__}"}
         ms = int((time.monotonic() - started) * 1000)
         if r.status_code == 200:

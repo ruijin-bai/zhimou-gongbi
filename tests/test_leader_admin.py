@@ -52,6 +52,82 @@ def test_leader_write_routes_are_rejected(env):
     assert ld.post("/api/reports", json={"kind": "week"}).status_code == 403
 
 
+def test_switch_project_scopes_notification_counts_and_reads(env):
+    from contextlib import closing
+    from app import db
+    _add(env, "boss", "leader", "领导")
+    boss = login("boss")
+    here = env["project_id"]
+    with closing(db.connect()) as c:
+        there = db.insert(c, "projects", dict(name="合成乙", code="TEST-OTHER", created_at=db.now_iso()))
+        old, _, current = [db.insert(c, "notifications", dict(user_id=env["users"]["boss"],
+                project_id=pid, title="项目收件", body="", created_at=db.now_iso())) for pid in (here, here, there)]
+
+    def check(n):
+        assert boss.get("/api/me").json()["unread"] == n
+        assert boss.get("/api/notifications/unread").json()["unread"] == n
+        assert sum(not item["read_at"] for item in boss.get("/api/notifications").json()) == n
+
+    check(2)
+    assert boss.put("/api/me/project", json={"project_id":there}).is_success
+    check(1)
+    assert boss.post(f"/api/notifications/{old}/read").status_code == 404
+    assert boss.post("/api/notifications/read").is_success
+    check(0)
+    assert boss.put("/api/me/project", json={"project_id":here}).is_success
+    check(2)
+    assert boss.post(f"/api/notifications/{current}/read").status_code == 404
+    assert boss.post(f"/api/notifications/{old}/read").json()["unread"] == 1
+    check(1)
+
+
+def test_leader_sees_only_confirmed_meetings_and_letter_receipts(env):
+    from contextlib import closing
+    from app import db
+    from test_site import _world
+    from test_sub_letters import _alert
+    _world(env)
+    with closing(db.connect()) as c:
+        for i in (0, 1):
+            db.insert(c, "meetings", dict(project_id=env["project_id"], title=f"合成会议{i}",
+                     meeting_date="2026-10-01", created_at=db.now_iso(), confirmed_at=db.now_iso() if i else None))
+    boss, eng = login("boss"), login("eng")
+    assert [r["name"] for r in boss.get("/api/drive/search?q=合成会议").json()["items"]] == ["合成会议1"]
+    assert len(eng.get("/api/drive/search?q=合成会议").json()["items"]) == 2
+    doc = eng.post("/api/gongbi/docs", json=dict(kind="work_contact", ref=f"alert:{_alert(env)}|甲")).json()
+    issued = eng.put(f"/api/gongbi/docs/{doc['id']}", json={"confirm":True, "expected_revision":doc["edit_revision"],
+                                                            "verified":doc["check"]}).json()
+    path = f"/api/gongbi/letters/{issued['letter']['id']}"
+    assert login("admin").get(path).status_code == 403
+    assert boss.post(path+"/ack").status_code == 403
+    with closing(db.connect()) as c:
+        c.execute("UPDATE sub_letters SET to_user_ids=? WHERE id=?", (db.dumps([env["users"]["boss"]]), issued["letter"]["id"]))
+        view = boss.get(path).json()
+        assert not any(view[key] for key in ("can_ack", "can_reply", "can_review"))
+        assert view["doc"]["narrative"] == issued["narrative"]
+        c.execute("UPDATE gongbi_docs SET status='draft' WHERE id=?", (doc["id"],))
+        assert boss.get(path).status_code == 404
+        assert boss.get("/api/gongbi/letters").json() == []
+
+
+def test_month_trends_compare_frozen_complete_periods_only(env):
+    from app import db
+    from app.services.gongbi_docs import _review_indicators
+
+    def month(i, period, n, revision=1, status="confirmed", end=31):
+        day = period + "-01"
+        return dict(id=i, kind="monthly_review", status=status, version=revision,
+                    period_start=day, period_end=f"{period}-{end}",
+                    facts_json=db.dumps(dict(closed=n, still_open={"n":0}, alerts={"handled":1}, followup={})))
+    result = _review_indicators([month(1,"2025-01",6), month(2,"2025-12",2), month(3,"2025-12",4,2),
+                                  month(4,"2025-12",90,3,"draft"), month(5,"2026-01",5), month(6,"2026-02",4,end=18)])
+    assert 4 not in result
+    assert result[5]["mom"] == {"period":"2025-12", "version":2, "delta":[1,0,0]}
+    assert result[5]["yoy"]["delta"] == [-1,0,0]
+    assert not result[6]["mom"] and not result[6]["yoy"]
+    assert result[1]["mom"] is None and result[1]["yoy"] is None
+
+
 def test_admin_does_not_generate_or_publish_reports(env):
     adm = login("admin")
     assert adm.post("/api/reports", json={"kind": "week"}).status_code == 403

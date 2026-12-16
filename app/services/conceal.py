@@ -19,10 +19,10 @@ from .. import roles as R
 from ..ai import conceal_agent
 from ..ai.client import AIError, call_json
 from ..config import settings
-from ..db import all_, audit, dumps, insert, loads, now_iso, one
-from . import p6
+from ..db import tx, all_, audit, dumps, insert, loads, now_iso, one
+from . import log_units, p6
 from . import parts as part_svc
-from .media import MediaError, geo_of, save_photo
+from .media import MediaError, geo_of, original_valid, save_photo, thumbnail_bytes
 from .role_views import in_scope
 from . import act_names as _an
 
@@ -228,20 +228,107 @@ def _scope_ok(user: dict, act: dict | None) -> bool:
     return p6.in_scope(act, user["wbs_scope"])
 
 
+def visible(conn, user, row):
+    """原岗位、原单位和本人同时匹配。项目内部岗位按已有授权查看。"""
+    if not row or user["role"] not in READ_ROLES or row["project_id"] != user["project_id"]:
+        return False
+    if user["role"] != "tech":
+        return True
+    if row["created_by"] != user["id"]:
+        return False
+    if row.get("unit_role") is not None or row.get("unit_company") is not None:
+        return log_units.same(row, user)
+    # 旧单不回填当前账号身份。仅在编制人上传的原件快照一致时承认原有可见性。
+    try:
+        history = all_(conn, "SELECT snapshot FROM conceal_versions WHERE project_id=? AND record_id=?",
+                       (row["project_id"], row["id"]))
+        records = [row] + [loads(h["snapshot"], {}) for h in history]
+        ids = {p["media_id"] for rec in records for p in loads(rec["photos_json"], [])}
+        metas = _meta(conn, list(ids))
+        own = [m for m in metas.values() if m["uploader_id"] == user["id"]]
+        return bool(own and len(ids) == len(metas) and all(log_units.same(m, user) for m in own))
+    except (ValueError, TypeError, KeyError):
+        return False
+
+
+def _can_reference(conn, user, m):
+    if not m or m["project_id"] != user["project_id"] or not in_scope(conn, user, m["uploader_id"]):
+        return False
+    return m["uploader_id"] != user["id"] or log_units.same(m, user)
+
+
 def get_row(conn, user: dict, rid: int) -> dict:
     row = one(conn, "SELECT * FROM conceal_records WHERE id=? AND project_id=?", (rid, user["project_id"]))
     if not row:
         raise ConcealError(404, "验收记录不存在")
-    if user["role"] == "tech" and not in_scope(conn, user, row["created_by"]):
+    if not visible(conn, user, row):
         raise ConcealError(403, "不在您的范围内")
     return row
+
+
+def _basis(conn, row):
+    if not row.get("activity_code"):
+        return None, True
+    pid = row["project_id"]
+    current = p6.current_import(conn, pid)
+    base = one(conn, "SELECT import_id FROM gate_plan_basis WHERE project_id=? AND kind='conceal_records' AND ref_id=?", (pid, row["id"]))
+    if not base and not one(conn, "SELECT 1 FROM p6_imports WHERE project_id=? LIMIT 1 OFFSET 1", (pid,)):
+        base = current and {"import_id": current["id"]}
+    batch = base and base["import_id"]
+    if current is None and not one(conn,"SELECT 1 FROM p6_imports WHERE project_id=?", (pid,)):
+        return None, True
+    return batch, bool(current and current["id"] == batch)
+
+
+def _version(conn, row, meta=None):
+    import hashlib
+    if meta is None:
+        meta = _evidence(conn, row, loads(row["photos_json"], []) or [])
+    proof = [(k, m.get("sha256"), m["valid"]) for k, m in sorted(meta.items())]
+    basis = dumps([_tpl_for(conn, row), proof, row["photos_json"]])
+    return f"{row['id']}-{row['revision']}-{hashlib.sha256(basis.encode()).hexdigest()[:16]}"
+
+
+def check_write(conn, user, rid, version):
+    row = get_row(conn, user, rid)
+    if not _basis(conn, row)[1]:
+        raise ConcealError(409, "计划已换批，历史验收只供追溯，请按现行作业重新建单")
+    if (version is not None or row["correcting"]) and version != _version(conn, row):
+        raise ConcealError(409, "验收单、模板或影像原件已变更，请刷新后核对原单和本次证据")
+
+
+def _archive(conn, user, row, action, note, meta=None):
+    # 原单保留登记时快照，归档时的核验结果独立保存，避免恢复原图后抹去曾经的异常。
+    photos = loads(row["photos_json"], []) or []
+    if meta is None:
+        meta = _evidence(conn, row, photos)
+    originals = {str(mid): {"valid": m["valid"], "sha256": m.get("sha256")} for mid, m in meta.items()}
+    insert(conn, "conceal_versions", dict(project_id=row["project_id"], record_id=row["id"],
+           action=action, note=note, actor=user["id"], at=now_iso(), snapshot=dumps(dict(row, originals=originals))))
+
+
+def _versions(conn, row, users, cache, user):
+    out = []
+    for r in all_(conn, "SELECT * FROM conceal_versions WHERE project_id=? AND record_id=? ORDER BY id",
+                  (row["project_id"], row["id"])):
+        old = loads(r["snapshot"], {})
+        photos = loads(old["photos_json"], [])
+        meta = _evidence(conn, old, photos, cache)
+        saved = old.get("originals") or {}
+        out.append(dict(action=r["action"], reason=r["note"], at=r["at"], by=users.get(r["actor"], {}).get("name"),
+                   revision=old["revision"], status=old["status"], part=old["part"], supervisor=old["supervisor_name"],
+                   result=old["result_note"], date=old["result_at"], submitted_at=old["submitted_at"],
+                   missing=loads(old["missing_json"], {}), ready_note=old["ready_note"],
+                   fields=loads(old["fields_json"], {}), template=loads(old["template_json"], {}),
+                   photos=[_photo_view(conn, user, p, meta[p["media_id"]], None, saved.get(str(p["media_id"]))) for p in photos]))
+    return out
 
 
 def _tpl_for(conn, row: dict) -> dict:
     """草稿用最新模板（模板被改后下一次检查生效）；已确认及之后用建档时的快照，保证报验依据不变。"""
     snap = loads(row.get("template_json"), None)
     live = get_template(conn, row["project_id"], row["template_key"])
-    tpl = (live or snap) if row["status"] == "draft" else (snap or live)
+    tpl = (live or snap) if row["status"] == "draft" and not row.get("correcting") else (snap or live)
     return tpl or {"key": row["template_key"], "name": row["template_key"], "group": "", "keywords": [], "shots": [], "items": [], "roles": [], "builtin": False, "customized": False}
 
 
@@ -249,6 +336,31 @@ def _meta(conn, ids: list[int]) -> dict[int, dict]:
     if not ids:
         return {}
     return {m["id"]: m for m in all_(conn, f"SELECT * FROM media WHERE id IN ({','.join('?' for _ in ids)})", ids)}
+
+
+def _evidence(conn, row, photos, cache=None, previews=None):
+    """单次读取内，共用同一媒体核验结果；跨次读取必须重新核对原件。"""
+    cache = {} if cache is None else cache
+    ids = {p["media_id"] for p in photos}
+    missing = ids.difference(cache)
+    for mid, m in _meta(conn, list(missing)).items():
+        if m["project_id"] != row["project_id"] or m["purpose"] == "ticket":
+            continue
+        if previews is not None:
+            previews[mid] = thumbnail_bytes(m)
+            valid = previews[mid] is not None
+        else:
+            valid = original_valid(m)
+        cache[mid] = dict(m, valid=valid)
+    meta = {}
+    for p in photos:
+        mid = p["media_id"]
+        m = cache.get(mid, {})
+        valid = bool(m.get("valid") and mid not in meta
+                     and ("sha256" not in p or p["sha256"] == m.get("sha256"))
+                     and not part_svc.conflicts(m.get("geo_place"), row["part"]))
+        meta[mid] = dict(m, valid=valid)
+    return meta
 
 
 def _hist(row: dict, user: dict, action: str, note: str = "") -> str:
@@ -261,13 +373,20 @@ def _hist(row: dict, user: dict, action: str, note: str = "") -> str:
 
 def check(tpl: dict, photos: list[dict], fields: dict, meta: dict[int, dict], ai: dict | None = None) -> dict:
     by_shot: dict[str, list[dict]] = defaultdict(list)
+    invalid = []
     for p in photos:
-        if p.get("shot"):
+        m = meta.get(p["media_id"])
+        if not m or not (m["valid"] if "valid" in m else original_valid(m)):
+            invalid.append(p["media_id"])
+        elif p.get("shot"):
             by_shot[p["shot"]].append(p)
     miss_shots = [{"key": s["key"], "label": s["label"], "hint": s.get("hint", "")} for s in tpl["shots"] if s.get("required", True) and not by_shot.get(s["key"])]
     pend = [{"key": i["key"], "label": i["label"], "unit": i.get("unit", "")} for i in tpl["items"]
             if i.get("required", True) and (fields.get(i["key"]) or {}).get("value") in (None, "")]
     warns = []
+    if invalid:
+        refs = "、".join(f"#{mid}" for mid in invalid)
+        warns.append({"kind": "invalid_original", "text": f"照片 {refs} 原件缺失或核验失败，不能作为验收凭据。请核实原件或补拍。"})
     if photos:
         ms = [meta.get(p["media_id"]) or {} for p in photos]
         no_t = [m for m in ms if not m.get("taken_at")]
@@ -288,8 +407,8 @@ def check(tpl: dict, photos: list[dict], fields: dict, meta: dict[int, dict], ai
             ps = by_shot.get(s["key"]) or []
             if ps and all((aip.get(str(p["media_id"])) or {}).get("clear") is False for p in ps):
                 warns.append({"kind": "unclear", "text": f"“{s['label']}”的照片经识别不够清晰，建议重拍"})
-    complete = not miss_shots and not pend
-    return {"missing_shots": miss_shots, "pending_items": pend, "warnings": warns, "complete": complete,
+    complete = not miss_shots and not pend and not invalid
+    return {"invalid_photos": invalid, "missing_shots": miss_shots, "pending_items": pend, "warnings": warns, "complete": complete,
             "conclusion": "资料齐全，可报验" if complete else "有缺项",
             "counts": {"shots_required": sum(1 for s in tpl["shots"] if s.get("required", True)), "shots_missing": len(miss_shots),
                        "items_required": sum(1 for i in tpl["items"] if i.get("required", True)), "items_pending": len(pend), "photos": len(photos)}}
@@ -297,21 +416,54 @@ def check(tpl: dict, photos: list[dict], fields: dict, meta: dict[int, dict], ai
 
 def _snapshot(chk: dict) -> str:
     return dumps({"shots": [m["key"] for m in chk["missing_shots"]], "fields": [m["key"] for m in chk["pending_items"]],
-                  "warnings": [w["kind"] for w in chk["warnings"]], "complete": chk["complete"], "conclusion": chk["conclusion"], "at": now_iso()})
+                  "warnings": [w["kind"] for w in chk["warnings"]], "invalid_photos": chk["invalid_photos"], "complete": chk["complete"], "conclusion": chk["conclusion"], "at": now_iso()})
+
+
+def verified_snapshot(conn, row, *, meta=None):
+    """旧快照不能单独证明当前仍持有本次报验资料。只读复核，保留登记时原值。"""
+    try:
+        saved = loads(row.get("missing_json"), {}) or {}
+        if not isinstance(saved, dict) or any(not isinstance(saved.get(k, []), list) for k in ("shots","fields")):
+            raise ValueError()
+        if saved.get("complete") is not True or saved.get("shots") or saved.get("fields"):
+            if saved.get("shots") or saved.get("fields") or row.get("photos_json"):
+                saved["complete"] = False
+            return saved
+        tpl = loads(row.get("template_json"), {})
+        if not tpl or tpl.get("key") != row["template_key"]:
+            raise ValueError()
+        photos = loads(row["photos_json"], []) or []
+        if meta is None:
+            meta = _evidence(conn, row, photos)
+        # 只核当时的编制和上传快照，转岗或换单位后不按人员现状倒填。
+        # 老单未存身份时，编制人自己的原图必须能给出唯一且完整的归属。
+        ident = (row.get("unit_role"), row.get("unit_company"))
+        sources = {(m.get("unit_role"), m.get("unit_company")) for m in meta.values()
+                   if m.get("uploader_id") == row.get("created_by")}
+        if ident == (None, None) and len(sources) == 1:
+            ident = next(iter(sources))
+        if not ident[0] or ident[1] is None or sources - {ident}:
+            return {"complete": False, "invalid": True, "identity_missing": True}
+        live = check(tpl, photos, loads(row["fields_json"], {}) or {}, meta)
+        if not live["complete"]:
+            return loads(_snapshot(live))
+        return saved
+    except (KeyError, AttributeError, ValueError, TypeError):
+        return {"complete":False, "shots":[], "fields":[], "invalid":True}
 
 
 def _refresh(conn, row: dict) -> dict:
     """重算并写回 missing_json 快照（供其他模块直接 SQL 读取），返回检查结果。"""
     tpl = _tpl_for(conn, row)
     photos = loads(row["photos_json"], []) or []
-    chk = check(tpl, photos, loads(row["fields_json"], {}) or {}, _meta(conn, [p["media_id"] for p in photos]), loads(row["ai_json"], {}) or {})
+    chk = check(tpl, photos, loads(row["fields_json"], {}) or {}, _evidence(conn, row, photos), loads(row["ai_json"], {}) or {})
     conn.execute("UPDATE conceal_records SET missing_json=?, updated_at=? WHERE id=?", (_snapshot(chk), now_iso(), row["id"]))
     return chk
 
 
 def _save(conn, rid: int, **cols) -> dict:
     cols["updated_at"] = now_iso()
-    conn.execute(f"UPDATE conceal_records SET {', '.join(k + '=?' for k in cols)} WHERE id=?", (*cols.values(), rid))
+    conn.execute(f"UPDATE conceal_records SET revision=revision+1, {', '.join(k + '=?' for k in cols)} WHERE id=?", (*cols.values(), rid))
     return one(conn, "SELECT * FROM conceal_records WHERE id=?", (rid,))
 
 
@@ -321,11 +473,17 @@ def _users(conn, pid: int) -> dict[int, dict]:
     return {u["id"]: u for u in all_(conn, "SELECT id, name, company FROM users WHERE project_id=?", (pid,))}
 
 
-def _photo_view(p: dict, m: dict | None, ai: dict | None) -> dict:
-    m = m or {}
-    return {"media_id": p["media_id"], "shot": p.get("shot"), "shot_src": p.get("shot_src"), "source": p.get("source"),
-            "thumb": f"/api/media/{p['media_id']}/thumb", "url": f"/api/media/{p['media_id']}/file", "taken_at": m.get("taken_at"),
-            "uploaded_at": m.get("uploaded_at"), "geo": geo_of(m) if m else None, "ai": ai}
+def _photo_view(conn, user, p: dict, m: dict, ai: dict | None, archived=None) -> dict:
+    restricted = bool(m.get("id") and not _can_reference(conn, user, m))
+    valid = m["valid"]
+    if archived and archived.get("sha256") != m.get("sha256"):
+        valid = False
+    if restricted:
+        m = {}
+    return {"restricted": restricted, "valid": valid, "archived_valid": (archived or {}).get("valid"), "media_id": p["media_id"], "shot": p.get("shot"), "shot_src": p.get("shot_src"), "source": p.get("source"),
+            "thumb": f"/api/media/{p['media_id']}/thumb" if valid and not restricted else None,
+            "url": f"/api/media/{p['media_id']}/file" if valid and not restricted else None, "taken_at": m.get("taken_at"),
+            "uploaded_at": m.get("uploaded_at"), "geo": geo_of(m) if m else None, "ai": ai if valid and not restricted else None}
 
 
 def can_flags(user: dict, status: str) -> dict:
@@ -335,16 +493,29 @@ def can_flags(user: dict, status: str) -> dict:
             "delete": w and status == "draft", "template": r}
 
 
-def view(conn, user: dict, row: dict, users: dict | None = None) -> dict:
+def view(conn, user: dict, row: dict, users: dict | None = None, *, previews=None) -> dict:
     tpl = _tpl_for(conn, row)
     users = users or _users(conn, row["project_id"])
     photos = loads(row["photos_json"], []) or []
-    meta = _meta(conn, [p["media_id"] for p in photos])
+    cache = {}
+    meta = _evidence(conn, row, photos, cache, previews)
     ai = loads(row["ai_json"], {}) or {}
     fields = loads(row["fields_json"], {}) or {}
     chk = check(tpl, photos, fields, meta, ai)
     aip = ai.get("photos") or {}
     act = _act(conn, row["project_id"], row["activity_code"])
+    batch, current = _basis(conn, row)
+    if not current:
+        act = one(conn, "SELECT name FROM activities WHERE import_id=? AND code=?", (batch, row["activity_code"]))
+    flags = can_flags(user, row["status"])
+    evidence = verified_snapshot(conn, row, meta=meta) if row["status"] == "passed" else {}
+    if row["status"] == "passed" and chk["complete"] and evidence.get("complete") is not True:
+        chk.update(complete=False, conclusion="登记时的凭据不完整，请核对后补正")
+    flags["correct"] = (row["status"] == "passed" and user["role"] in RESULT_ROLES
+                        and (not chk["complete"] or evidence.get("complete") is not True))
+    flags["delete"] = flags["delete"] and not row["correcting"] and not row.get("submitted_by")
+    if not current:
+        flags = dict.fromkeys(flags, False)
     fv = {}
     for k, f in fields.items():
         it = next((i for i in tpl["items"] if i["key"] == k), None)
@@ -355,26 +526,27 @@ def view(conn, user: dict, row: dict, users: dict | None = None) -> dict:
     return {"id": row["id"], "project_id": row["project_id"], "title": row["title"], "part": row["part"], "activity_code": row["activity_code"],
             "activity_name": act["name"] if act else None, "template_key": row["template_key"], "template": tpl,
             "status": row["status"], "status_name": STATUS_NAME[row["status"]], "inspection_date": row["inspection_date"],
-            "fields": fv, "narration": row.get("narration") or "", "photos": [_photo_view(p, meta.get(p["media_id"]), aip.get(str(p["media_id"]))) for p in photos],
+            "fields": fv, "narration": row.get("narration") or "", "photos": [_photo_view(conn, user, p, meta[p["media_id"]], aip.get(str(p["media_id"]))) for p in photos],
             "ai": {"analyzed": bool(ai.get("analyzed_at")), "analyzed_at": ai.get("analyzed_at"), "mock": bool(ai.get("mock")), "provider": ai.get("provider"),
                    "model": ai.get("model"), "fields": ai.get("fields") or [], "notice": "离线模拟识别，仅供开发测试" if ai.get("mock") else "AI 识别结果仅供参考，须人工核对后采用"},
             "check": chk, "ready_note": row.get("ready_note") or "", "forced": row["status"] != "draft" and bool(row.get("ready_note")),
             "supervisor_name": row.get("supervisor_name") or "", "submitted_at": row.get("submitted_at"), "result_note": row.get("result_note") or "",
             "result_at": row.get("result_at"), "created_by": users.get(row["created_by"], {}).get("name", "已离职"), "created_at": row["created_at"],
             "history": [{"at": h["at"], "name": h["name"], "action": h["action"], "note": h.get("note", "")} for h in (loads(row.get("history_json"), []) or [])],
-            "can": can_flags(user, row["status"]), "notice": NOTICE, "measure_note": MEASURE_NOTE, "status_names": STATUS_NAME}
+            "can": flags, "batch": batch, "current": current, "version": _version(conn, row, meta),
+            "correcting": bool(row["correcting"]), "versions": _versions(conn, row, users, cache, user), "notice": NOTICE, "measure_note": MEASURE_NOTE, "status_names": STATUS_NAME}
 
 
 def _brief(conn, row: dict, tpls: dict, users: dict) -> dict:
-    ms = loads(row.get("missing_json"), {}) or {}
+    ms = verified_snapshot(conn, row)
     t = tpls.get(row["template_key"])
     photos = loads(row["photos_json"], []) or []
-    return {"id": row["id"], "title": row["title"], "part": row["part"], "activity_code": row["activity_code"], "template_key": row["template_key"],
+    return {"id": row["id"], "current": _basis(conn,row)[1], "title": row["title"], "part": row["part"], "activity_code": row["activity_code"], "template_key": row["template_key"],
             "template_name": (t or loads(row.get("template_json"), {}) or {}).get("name", row["template_key"]), "status": row["status"],
             "status_name": STATUS_NAME[row["status"]], "inspection_date": row["inspection_date"], "photos": len(photos),
             "missing_shots": len(ms.get("shots") or []), "pending_items": len(ms.get("fields") or []), "complete": bool(ms.get("complete")),
             "forced": row["status"] != "draft" and bool(row.get("ready_note")), "created_by": users.get(row["created_by"], {}).get("name", "已离职"),
-            "company": users.get(row["created_by"], {}).get("company", ""), "submitted_at": row.get("submitted_at"), "result_at": row.get("result_at"),
+            "company": row.get("unit_company") if row.get("unit_company") is not None else "历史单位待核", "submitted_at": row.get("submitted_at"), "result_at": row.get("result_at"),
             "result_note": row.get("result_note") or "", "updated_at": row.get("updated_at") or row["created_at"]}
 
 
@@ -393,7 +565,7 @@ def list_records(conn, user: dict, status: str = "", part: str = "", activity: s
     if template:
         sql += " AND template_key=?"
         args.append(template)
-    rows = [r for r in all_(conn, sql + " ORDER BY id DESC LIMIT 500", args) if in_scope(conn, user, r["created_by"])]
+    rows = [r for r in all_(conn, sql + " ORDER BY id DESC LIMIT 500", args) if visible(conn, user, r)]
     tpls = {t["key"]: t for t in templates(conn, pid)}
     users = _users(conn, pid)
     items = [_brief(conn, r, tpls, users) for r in rows]
@@ -412,13 +584,18 @@ def _date(s: str | None, default: str | None = None) -> str:
         raise ConcealError(400, "日期格式应为 YYYY-MM-DD") from None
 
 
-def create(conn, user: dict, part: str, template_key: str, activity_code: str | None = None, inspection_date: str | None = None, title: str = "") -> dict:
+def create(conn, user: dict, part: str, template_key: str, activity_code: str | None = None, inspection_date: str | None = None, title: str = "", *, batch=None) -> dict:
     pid = user["project_id"]
     tpl = get_template(conn, pid, template_key)
     if not tpl:
         raise ConcealError(400, "验收模板不存在")
     act = None
     if activity_code:
+        from .gate import check_batch, ChangedPlan
+        try:
+            check_batch(conn, pid, batch, write=True)
+        except ChangedPlan as e:
+            raise ConcealError(409, str(e)) from None
         act = _act(conn, pid, activity_code)
         if not act:
             raise ConcealError(400, "作业不在当前 P6 计划里")
@@ -427,10 +604,16 @@ def create(conn, user: dict, part: str, template_key: str, activity_code: str | 
         raise ConcealError(400, "请选择或填写部位")
     if not _scope_ok(user, act):
         raise ConcealError(403, SCOPE_MSG)
-    rid = insert(conn, "conceal_records", {
+    if act and part_svc.conflicts(part_svc.activity_part(act), part):
+        raise ConcealError(400, "验收部位与所选作业的墩号或桩号不符，请核对后再创建")
+    # 作废草稿也保留原编号，防止旧链接指向新单。
+    next_id = one(conn, """SELECT MAX(n)+1 AS n FROM (SELECT COALESCE(MAX(id),0) n FROM conceal_records
+                        UNION ALL SELECT COALESCE(MAX(record_id),0) n FROM conceal_versions)""")["n"]
+    rid = insert(conn, "conceal_records", {"id": next_id,
         "project_id": pid, "activity_code": activity_code or None, "part": part[:40], "template_key": template_key,
         "title": (title or "").strip()[:60] or f"{part}{tpl['name']}", "status": "draft", "inspection_date": _date(inspection_date),
         "fields_json": "{}", "photos_json": "[]", "ai_json": "{}", "missing_json": "{}", "template_json": dumps(tpl), "history_json": "[]",
+        "unit_company": log_units.identity(user)[0], "unit_role": user["role"],
         "created_by": user["id"], "created_at": now_iso(), "updated_at": now_iso()})
     row = one(conn, "SELECT * FROM conceal_records WHERE id=?", (rid,))
     row = _save(conn, rid, history_json=_hist(row, user, "创建"))
@@ -454,8 +637,13 @@ def update_meta(conn, user: dict, row: dict, title=None, inspection_date=None, n
     if narration is not None:
         cols["narration"] = narration.strip()[:1500]
     if part is not None and part.strip():
-        if not _scope_ok(user, _act(conn, row["project_id"], row["activity_code"])):
+        if (row["correcting"] or row.get("submitted_by") or loads(row["photos_json"], [])) and part.strip() != row["part"]:
+            raise ConcealError(409, "已有照片或报验记录，不可更换部位")
+        act = _act(conn, row["project_id"], row["activity_code"])
+        if not _scope_ok(user, act):
             raise ConcealError(403, SCOPE_MSG)
+        if act and part.strip() != row["part"] and part_svc.conflicts(part_svc.activity_part(act), part):
+            raise ConcealError(400, "验收部位与所选作业的墩号或桩号不符，请核对后再修改")
         cols["part"] = part.strip()[:40]
     row = _save(conn, row["id"], **cols) if cols else row
     _refresh(conn, row)
@@ -465,6 +653,9 @@ def update_meta(conn, user: dict, row: dict, title=None, inspection_date=None, n
 
 def delete(conn, user: dict, row: dict) -> dict:
     _draft(row)
+    if row["correcting"] or row.get("submitted_by"):
+        raise ConcealError(409, "已报验的原单不可删除，请补齐后重新报验")
+    _archive(conn, user, row, "作废草稿", "")
     conn.execute("DELETE FROM conceal_records WHERE id=?", (row["id"],))
     audit(conn, user["id"], "conceal.delete", f"conceal:{row['id']}", row["title"])
     return {"ok": True}
@@ -529,11 +720,15 @@ def add_uploads(conn, user: dict, row: dict, files: list[dict], shot: str | None
         raise ConcealError(400, "一次最多上传20张")
     entries = []
     for f in files:
+        if part_svc.conflicts((f.get("geo") or {}).get("place"), row["part"]):
+            raise ConcealError(400, "拍摄地点与本单部位不符，请核对墩号或桩号")
         try:
             m = save_photo(conn, user["project_id"], user["id"], f["name"], f["raw"], "conceal", taken_hint=f.get("taken_at"), geo=f.get("geo"))
         except MediaError as exc:
             raise ConcealError(400, f"{f['name']}: {exc}") from None
-        entries.append({"media_id": m["id"], "shot": shot, "shot_src": "人工" if shot else None, "source": "当场拍摄", "added_by": user["id"], "added_at": now_iso()})
+        if m["purpose"] == "ticket" or part_svc.conflicts(m.get("geo_place"), row["part"]):
+            raise ConcealError(400, "原照片属于票据或其他部位，不能用于本单")
+        entries.append({"media_id": m["id"], "sha256": m["sha256"], "shot": shot, "shot_src": "人工" if shot else None, "source": "当场拍摄", "added_by": user["id"], "added_at": now_iso()})
     row = _add_photos(conn, user, row, entries)
     audit(conn, user["id"], "conceal.photo", f"conceal:{row['id']}", f"upload={len(entries)} shot={shot or '-'}")
     return view(conn, user, row)
@@ -554,12 +749,16 @@ def attach_existing(conn, user: dict, row: dict, media_ids: list[int], shot: str
     entries, skipped = [], []
     for mid in media_ids:
         m = meta.get(mid)
-        if not m or m["project_id"] != row["project_id"] or not in_scope(conn, user, m["uploader_id"]):
+        if not _can_reference(conn, user, m):
             skipped.append({"media_id": mid, "why": "照片不存在或无权引用"})
+        elif m["purpose"] == "ticket" or part_svc.conflicts(m.get("geo_place"), row["part"]):
+            skipped.append({"media_id": mid, "why": "票据或其他部位的照片不能作为本单凭据"})
+        elif not original_valid(m):
+            skipped.append({"media_id": mid, "why": "照片原件缺失或核验失败，请重新拍摄"})
         elif _media_day(m) not in ok_days:
             skipped.append({"media_id": mid, "why": "照片不在验收日期前后 1 天内"})
         else:
-            entries.append({"media_id": mid, "shot": shot, "shot_src": "人工" if shot else None, "source": "部位已有照片", "added_by": user["id"], "added_at": now_iso()})
+            entries.append({"media_id": mid, "sha256": m["sha256"], "shot": shot, "shot_src": "人工" if shot else None, "source": "部位已有照片", "added_by": user["id"], "added_at": now_iso()})
     if not entries:
         raise ConcealError(400, "没有可引用的照片：" + "；".join(s["why"] for s in skipped[:3]))
     row = _add_photos(conn, user, row, entries)
@@ -569,6 +768,12 @@ def attach_existing(conn, user: dict, row: dict, media_ids: list[int], shot: str
     return out
 
 
+def _check_photo_edit(conn, user, mid):
+    m = _meta(conn, [mid]).get(mid)
+    if m and not _can_reference(conn, user, m):
+        raise ConcealError(403, "不能改动超出本人权限的照片，请联系工程主管核实")
+
+
 def set_photo_shot(conn, user: dict, row: dict, mid: int, shot: str | None) -> dict:
     _draft(row)
     shot = _valid_shot(_tpl_for(conn, row), shot)
@@ -576,6 +781,7 @@ def set_photo_shot(conn, user: dict, row: dict, mid: int, shot: str | None) -> d
     p = next((x for x in photos if x["media_id"] == mid), None)
     if not p:
         raise ConcealError(404, "记录里没有这张照片")
+    _check_photo_edit(conn, user, mid)
     p["shot"], p["shot_src"] = shot, ("人工" if shot else None)
     row = _save(conn, row["id"], photos_json=dumps(photos))
     _refresh(conn, row)
@@ -586,7 +792,11 @@ def set_photo_shot(conn, user: dict, row: dict, mid: int, shot: str | None) -> d
 def remove_photo(conn, user: dict, row: dict, mid: int) -> dict:
     """只是把照片从记录里取下，照片原件仍留在照片库（原件不可改写）。"""
     _draft(row)
-    photos = [p for p in (loads(row["photos_json"], []) or []) if p["media_id"] != mid]
+    current = loads(row["photos_json"], []) or []
+    photos = [p for p in current if p["media_id"] != mid]
+    if len(current) == len(photos):
+        raise ConcealError(404, "记录里没有这张照片")
+    _check_photo_edit(conn, user, mid)
     row = _save(conn, row["id"], photos_json=dumps(photos))
     _refresh(conn, row)
     audit(conn, user["id"], "conceal.photo", f"conceal:{row['id']}", f"remove media={mid}")
@@ -603,6 +813,7 @@ def accept_ai_shots(conn, user: dict, row: dict, media_ids: list[int] | None = N
     for p in photos:
         sug = (ai.get(str(p["media_id"])) or {}).get("shot")
         if not p.get("shot") and sug in keys and (not media_ids or p["media_id"] in media_ids):
+            _check_photo_edit(conn, user, p["media_id"])
             p["shot"], p["shot_src"] = sug, "AI建议·人确认"
             n += 1
     row = _save(conn, row["id"], photos_json=dumps(photos))
@@ -620,7 +831,7 @@ def candidates(conn, user: dict, part: str, day: str | None, record_id: int | No
     ok_days = {(d0 + timedelta(days=d)).isoformat() for d in (-1, 0, 1)}
     have = set()
     if record_id:
-        r = one(conn, "SELECT photos_json FROM conceal_records WHERE id=? AND project_id=?", (record_id, user["project_id"]))
+        r = get_row(conn, user, record_id)
         have = {p["media_id"] for p in (loads(r["photos_json"], []) if r else [])}
 
     def pick(name: str, unassigned: bool) -> list[dict]:
@@ -635,9 +846,9 @@ def candidates(conn, user: dict, part: str, day: str | None, record_id: int | No
                     continue
                 seen.add(p["id"])
                 m = _meta(conn, [p["id"]]).get(p["id"])
-                if not m or not in_scope(conn, user, m["uploader_id"]):
+                if not _can_reference(conn, user, m):
                     continue
-                if ((p.get("taken_at") or p.get("uploaded_at") or "")[:10]) in ok_days:
+                if ((p.get("taken_at") or p.get("uploaded_at") or "")[:10]) in ok_days and original_valid(m):
                     out.append({"media_id": p["id"], "thumb": p["thumb"], "url": p["url"], "taken_at": p.get("taken_at"), "uploaded_at": p.get("uploaded_at"),
                                 "geo": p.get("geo"), "purpose_name": p.get("purpose_name"), "in_record": p["id"] in have, "unassigned": unassigned})
         return out
@@ -654,14 +865,17 @@ def candidates(conn, user: dict, part: str, day: str | None, record_id: int | No
 
 def analyze(conn, user: dict, row: dict, narration: str | None = None) -> dict:
     _draft(row)
+    version = _version(conn, row)
     if narration is not None:
-        row = _save(conn, row["id"], narration=narration.strip()[:1500])
+        row["narration"] = narration.strip()[:1500]
     narr = (row.get("narration") or "").strip()
     tpl = _tpl_for(conn, row)
     photos = loads(row["photos_json"], []) or []
     if not photos and not narr:
         raise ConcealError(400, "先拍几张照片或写一段口述，再让资料Agent整理")
-    meta = _meta(conn, [p["media_id"] for p in photos])
+    meta = _evidence(conn, row, photos)
+    if not all(m["valid"] and _can_reference(conn, user, m) for m in meta.values()):
+        raise ConcealError(409, "照片原件核验失败或超出查看范围，请联系主管核实后再识别")
     refs = [(f"P{i + 1}", p) for i, p in enumerate(photos)]
     assign = conceal_agent.mock_assign(tpl, [{"ref": r, "shot": p.get("shot")} for r, p in refs])
     merged_photos: dict[str, dict] = {}
@@ -697,8 +911,10 @@ def analyze(conn, user: dict, row: dict, narration: str | None = None) -> dict:
     by_media = {str(photos[int(r[1:]) - 1]["media_id"]): v for r, v in norm["photos"].items()}
     ai = {"analyzed_at": now_iso(), "provider": provider, "model": model, "mock": provider == "mock", "run_ids": run_ids,
           "prompt_version": conceal_agent.PROMPT_VERSION, "photos": by_media, "fields": norm["fields"], "narration": narr}
-    row = _save(conn, row["id"], ai_json=dumps(ai))
-    _refresh(conn, row)
+    with tx(conn):
+        check_write(conn, user, row["id"], version)
+        row = _save(conn, row["id"], ai_json=dumps(ai), narration=narr)
+        _refresh(conn, row)
     audit(conn, user["id"], "conceal.analyze", f"conceal:{row['id']}", f"photos={len(photos)} runs={len(run_ids)} provider={provider}")
     return view(conn, user, one(conn, "SELECT * FROM conceal_records WHERE id=?", (row["id"],)))
 
@@ -713,6 +929,9 @@ def link(rid: int) -> dict:
 def _notify(conn, row: dict, uids: list[int], title: str, body: str) -> None:
     """站内消息，带记录跳转。收件人按岗位职责定，不发项目经理（AGENTS.md：项目经理只看进度、质量、安全）。"""
     for uid in uids:
+        recipient = one(conn, "SELECT id, role, company, project_id FROM users WHERE id=? AND active=1", (uid,))
+        if not recipient or not visible(conn, recipient, row):
+            continue
         insert(conn, "notifications", {"project_id": row["project_id"], "user_id": uid, "alert_id": None, "title": title[:80], "body": body,
                                        "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": dumps(link(row["id"]))})
 
@@ -756,6 +975,10 @@ def set_ready(conn, user: dict, row: dict, note: str = "") -> dict:
     _draft(row)
     chk = _refresh(conn, row)
     note = (note or "").strip()
+    if chk["invalid_photos"]:
+        raise ConcealError(400, "照片原件核验失败，请先取下异常照片并补拍")
+    if row["correcting"] and not chk["complete"]:
+        raise ConcealError(400, "补正须补齐原模板要求的照片和数据，缺项说明不能代替凭据")
     if not chk["complete"] and not note:
         raise ConcealError(400, "还有缺项：请补齐，或写明缺项说明后再确认")
     row = _save(conn, row["id"], status="ready", ready_note=note[:300] if not chk["complete"] else "", ready_by=user["id"], ready_at=now_iso(),
@@ -764,19 +987,58 @@ def set_ready(conn, user: dict, row: dict, note: str = "") -> dict:
     return view(conn, user, row)
 
 
+def correct(conn, user, row, reason):
+    if user["role"] not in RESULT_ROLES:
+        raise ConcealError(403, "仅原监理结果登记岗位可启动补正")
+    if not reason.strip():
+        raise ConcealError(400, "请记录补正原因")
+    photos = loads(row["photos_json"], []) or []
+    meta = _evidence(conn, row, photos)
+    if row["status"] != "passed" or verified_snapshot(conn, row, meta=meta).get("complete") is True:
+        raise ConcealError(409, "仅已登记通过但证据缺失的原单可启动补正")
+    _archive(conn, user, row, "启动补正", reason.strip(), meta)
+    # 原单保留异常影像编号与核验结论，补正稿仅沿用仍可核实的照片。
+    valid = [p for p in photos if meta[p["media_id"]]["valid"]]
+    row = _save(conn, row["id"], status="draft", correcting=1, photos_json=dumps(valid),
+                ai_json=row["ai_json"] if len(valid) == len(photos) else "{}", ready_note="", ready_by=None, ready_at=None,
+                submitted_at=None, submitted_by=None, supervisor_name="", result_note="", result_at=None, result_by=None,
+                history_json=_hist(row, user, "启动补正", reason.strip()))
+    _refresh(conn, row)
+    audit(conn, user["id"], "conceal.correct", f"conceal:{row['id']}", reason.strip())
+    recipient = one(conn, "SELECT id FROM users WHERE id=? AND project_id=? AND active=1 AND role IN ('tech','eng_sup')",
+                    (row["created_by"], row["project_id"]))
+    if recipient and recipient["id"] != user["id"]:
+        _notify(conn, row, [recipient["id"]], "验收资料待补正", reason.strip())
+    return view(conn, user, row)
+
+
 def reopen(conn, user: dict, row: dict) -> dict:
     if row["status"] not in ("ready", "rejected"):
         raise ConcealError(409, "只有“已齐待报验”或“监理退回”的记录可退回补资料")
-    row = _save(conn, row["id"], status="draft", ready_note="", ready_by=None, ready_at=None, submitted_at=None, supervisor_name="", result_note="", result_at=None,
+    if row["status"] == "rejected":
+        _archive(conn, user, row, "退回补资料", row["result_note"])
+    row = _save(conn, row["id"], status="draft", result_by=None, ready_note="", ready_by=None, ready_at=None, submitted_at=None, supervisor_name="", result_note="", result_at=None,
                 history_json=_hist(row, user, "退回补资料", row.get("result_note") or ""))
     _refresh(conn, row)
     audit(conn, user["id"], "conceal.reopen", f"conceal:{row['id']}", "")
     return view(conn, user, one(conn, "SELECT * FROM conceal_records WHERE id=?", (row["id"],)))
 
 
+def _check_submission(conn, row):
+    photos = loads(row["photos_json"], []) or []
+    meta = _evidence(conn, row, photos)
+    if not all(m["valid"] for m in meta.values()):
+        raise ConcealError(409, "照片原件核验失败，请退回补齐后重新报验")
+    # 允许原业务凭缺项说明登记。补正、已确认齐全的报验均不能用缺项通过。
+    if (row["correcting"] or not row.get("ready_note")) and not verified_snapshot(conn, row, meta=meta).get("complete"):
+        raise ConcealError(409, "本次报验凭据缺失，请退回补齐后重新报验")
+    return meta
+
+
 def submit(conn, user: dict, row: dict, supervisor_name: str = "") -> dict:
     if row["status"] != "ready":
         raise ConcealError(409, "需先确认资料（已齐待报验）才能报验")
+    _check_submission(conn, row)
     row = _save(conn, row["id"], status="submitted", submitted_at=now_iso(), submitted_by=user["id"], supervisor_name=(supervisor_name or "").strip()[:30],
                 result_note="", result_at=None, history_json=_hist(row, user, "报验", supervisor_name or ""))
     audit(conn, user["id"], "conceal.submit", f"conceal:{row['id']}", row["supervisor_name"])
@@ -793,9 +1055,15 @@ def record_result(conn, user: dict, row: dict, result: str, note: str = "", day:
     note = (note or "").strip()
     if result == "rejected" and not note:
         raise ConcealError(400, "退回须写明原因")
+    if result == "passed":
+        meta = _check_submission(conn, row)
+        if row["correcting"] and not note:
+            raise ConcealError(400, "请填写本次补正复核意见")
     sup = (supervisor_name or "").strip()[:30] or row.get("supervisor_name") or ""
     row = _save(conn, row["id"], status=result, result_note=note[:300], result_at=_date(day), result_by=user["id"], supervisor_name=sup,
                 history_json=_hist(row, user, "监理通过" if result == "passed" else "监理退回", note))
+    if row["correcting"] and result == "passed":
+        _archive(conn, user, row, "补正复核通过", note, meta)
     audit(conn, user["id"], "conceal.result", f"conceal:{row['id']}", result)
     _notify_result(conn, user, row, result, note[:300])
     return view(conn, user, row)
@@ -805,24 +1073,29 @@ def record_result(conn, user: dict, row: dict, result: str, note: str = "", day:
 
 def part_matches(act: dict, record: dict) -> bool:
     """两边都有可识别的墩台等编号时排除明确冲突，保留自定义部位名称。"""
+    if part_svc.conflicts(part_svc.activity_part(act), record.get("part")):
+        return False
     expected = part_svc.part_from_text(part_svc.activity_part(act))
     recorded = part_svc.part_from_text(record.get("part"))
+    if part_svc.station(expected) and part_svc.station(expected) != part_svc.station(recorded):
+        return False
     return not (expected and recorded and expected != recorded)
 
 
 def covered(conn, project_id: int, activity_code: str | None = None, part: str | None = None, template_key: str | None = None) -> bool:
     """是否已有 ready/submitted/passed 的隐蔽验收记录（供放行清单等引用）。按作业或同部位匹配；可限定模板。"""
-    sql = f"SELECT activity_code, part FROM conceal_records WHERE project_id=? AND status IN ({','.join('?' for _ in OK_STATUS)})"
+    sql = f"SELECT * FROM conceal_records WHERE project_id=? AND status IN ({','.join('?' for _ in OK_STATUS)})"
     args = [project_id, *OK_STATUS]
     if template_key:
         sql += " AND template_key=?"
         args.append(template_key)
     act = _act(conn, project_id, activity_code) if activity_code else None
     for r in all_(conn, sql, args):
-        if act and not part_matches(act, r):
+        if not _basis(conn, r)[1] or (act and not part_matches(act, r)):
             continue
         if (activity_code and r["activity_code"] == activity_code) or (part and not r["activity_code"] and _np(r["part"]) == _np(part)):
-            return True   # 关联了作业的记录只算那个作业；同部位匹配只用于没关联作业的记录（部位常只到“涵洞”一级，不能一份记录盖住同部位全部作业）
+            if verified_snapshot(conn, r).get("complete") is True:
+                return True
     return False
 
 
@@ -889,9 +1162,10 @@ def gaps(conn, user: dict) -> dict:
     if user["role"] == "tech":
         acts = [a for a in acts if p6.in_scope(a, user.get("wbs_scope") or "")]
     from .logs import progress_state
-    progress = progress_state(conn, pid, p6.current_import(conn, pid))
+    progress = progress_state(conn, pid, p6.current_import(conn, pid), current_batch=True)
     tpls = templates(conn, pid)
-    recs = all_(conn, "SELECT id, activity_code, part, template_key, status, created_by FROM conceal_records WHERE project_id=?", (pid,))
+    recs = all_(conn, "SELECT * FROM conceal_records WHERE project_id=?", (pid,))
+    recs = [dict(r, verified=verified_snapshot(conn,r).get("complete"), visible=visible(conn,user,r)) for r in recs if _basis(conn,r)[1]]
     out, by_part, by_group = [], defaultdict(lambda: {"done": 0, "pending": 0, "missing": 0}), defaultdict(lambda: {"done": 0, "pending": 0, "missing": 0})
     for a in acts:
         pct = (progress.get(a["code"]) or {}).get("pct")
@@ -902,7 +1176,7 @@ def gaps(conn, user: dict) -> dict:
             mine = [r for r in recs if r["template_key"] == t["key"] and r["activity_code"] == a["code"] and part_matches(a, r)]
             if not mine and part != part_svc.UNASSIGNED:
                 mine = [r for r in recs if not r["activity_code"] and r["template_key"] == t["key"] and _np(r["part"]) == _np(part)]   # 关联作业的记录只算该作业
-            if mine and all(r["status"] in OK_STATUS for r in mine):
+            if mine and all(r["status"] in OK_STATUS and r["verified"] is not False for r in mine):
                 state = "done"
             elif mine:
                 state = "pending"
@@ -912,8 +1186,8 @@ def gaps(conn, user: dict) -> dict:
             by_group[t["group"] or "其他"][state] += 1
             if state == "done":
                 continue
-            draft = next((r for r in mine if r["status"] == "draft" and (user["role"] != "tech" or in_scope(conn, user, r["created_by"]))), None)
-            returned = next((r for r in mine if r["status"] == "rejected" and in_scope(conn, user, r["created_by"])), None)
+            draft = next((r for r in mine if r["status"] == "draft" and r["visible"]), None)
+            returned = next((r for r in mine if r["status"] == "rejected" and r["visible"]), None)
             began = a.get("act_start") or a.get("early_start")
             basis = (f"P6 作业“{a['status'] or '已开始'}”" + (f"（实际开始 {a['act_start']}）" if a.get("act_start") else "")
                      if _started(a) else f"日志累计完成 {pct:g}%")
@@ -922,7 +1196,7 @@ def gaps(conn, user: dict) -> dict:
                         "state_name": "有记录但未齐（草稿/监理退回）" if state == "pending" else "未找到验收记录",
                         "basis": basis + "，" +
                                  ("有对应记录但还没确认齐全或被监理退回" if state == "pending" else "系统内没有找到对应的验收记录"),
-                        "record_ids": [r["id"] for r in mine if user["role"] != "tech" or in_scope(conn, user, r["created_by"])], "draft_id": draft["id"] if draft else None, "returned_id": returned["id"] if returned else None,
+                        "record_ids": [r["id"] for r in mine if r["visible"]], "draft_id": draft["id"] if draft else None, "returned_id": returned["id"] if returned else None,
                         "_k": (0 if a.get("act_finish") else 1, a.get("act_start") or began or "9999")})
     out.sort(key=lambda g: g.pop("_k"))
     for g in out:
@@ -931,7 +1205,7 @@ def gaps(conn, user: dict) -> dict:
     tot["total"] = sum(tot.values())
     plist = [{"part": n, "total": sum(by_part[n].values()), **by_part[n]} for n in sorted(by_part, key=part_svc.sort_key)]
     glist = [{"group": n, "total": sum(v.values()), **v} for n, v in sorted(by_group.items())]
-    return {"gaps": out, "parts": plist, "groups": glist, "summary": tot, "has_plan": True, "note": note, "generated_at": now_iso()}
+    return {"import_id": p6.current_import(conn, pid)["id"], "gaps": out, "parts": plist, "groups": glist, "summary": tot, "has_plan": True, "note": note, "generated_at": now_iso()}
 
 
 # ----------------------------------------------------------------------------- Word 成册
@@ -949,6 +1223,11 @@ def _record_doc_section(doc, conn, v: dict, level: int = 1) -> None:
                       v["created_by"], v["status_name"] + ("（带缺项确认）" if v["forced"] else "")]])
     if v.get("supervisor_name") or v.get("result_note"):   # 报验时填的监理姓名与监理意见一并成册
         doc.add_paragraph("监理：" + (v.get("supervisor_name") or "—") + (f"；监理意见：{v['result_note']}" if v.get("result_note") else ""))
+    doc.add_paragraph(f"原单 #{v['id']}    计划批次 {v['batch'] or '未关联'}" + ("" if v["current"] else "（历史）"))
+    for event in v["versions"]:
+        refs = "、".join(str(p["media_id"]) + ("（归档时核验失败）" if p["archived_valid"] is False else "")
+                        + ("" if p["valid"] else "（现无法核验）") for p in event["photos"]) or "无"
+        doc.add_paragraph(f"{event['at']}  {event['by']}  {event['action']}  {event['reason']}  原意见 {event['result'] or '—'}  影像编号 {refs}")
     chk = v["check"]
     doc.add_paragraph("资料检查：" + chk["conclusion"] + ("" if chk["complete"] else
                       "；缺拍：" + ("、".join(m["label"] for m in chk["missing_shots"]) or "无") + "；待补数据：" + ("、".join(m["label"] for m in chk["pending_items"]) or "无")))
@@ -969,17 +1248,20 @@ def _record_doc_section(doc, conn, v: dict, level: int = 1) -> None:
     doc.add_paragraph("设计值/要求值、允许偏差以设计文件、项目验收规范和监理要求为准，由人填写。")
     doc.add_heading("二、验收照片", level=level + 1)
     for s in tpl["shots"]:
-        ps = [p for p in v["photos"] if p["shot"] == s["key"]]
-        doc.add_paragraph(f"{s['label']}" + ("" if s.get("required", True) else "（可选）") + (f"：{s['hint']}" if s.get("hint") else "") + ("" if ps else "　【缺拍】"))
+        refs = [p for p in v["photos"] if p["shot"] == s["key"] and p["valid"]]
+        ps = [p for p in refs if not p["restricted"]]
+        doc.add_paragraph(f"{s['label']}" + ("" if s.get("required", True) else "（可选）") + (f"：{s['hint']}" if s.get("hint") else "") + ("" if refs else "　【缺拍】"))
+        if len(ps) < len(refs):
+            doc.add_paragraph("部分影像超出当前查看范围，未引用。")
         if ps:
-            part_svc.add_photos(doc, conn, [{"id": p["media_id"], "taken_at": p["taken_at"], "uploaded_at": p["uploaded_at"], "geo": p["geo"]} for p in ps], limit=9)
+            part_svc.add_photos(doc, conn, [{"id": p["media_id"], "taken_at": p["taken_at"], "uploaded_at": p["uploaded_at"], "geo": p["geo"]} for p in ps], limit=9, previews=v["_previews"])
             notes = [f"P{p['media_id']}：{p['ai']['scene']}" for p in ps if p.get("ai") and p["ai"].get("scene")]
             if notes:
                 doc.add_paragraph("（AI 识别画面，仅供参考）" + "；".join(notes))
-    left = [p for p in v["photos"] if not p["shot"]]
+    left = [p for p in v["photos"] if not p["shot"] and p["valid"] and not p["restricted"]]
     if left:
         doc.add_paragraph("未归入清单项的照片：")
-        part_svc.add_photos(doc, conn, [{"id": p["media_id"], "taken_at": p["taken_at"], "uploaded_at": p["uploaded_at"], "geo": p["geo"]} for p in left], limit=9)
+        part_svc.add_photos(doc, conn, [{"id": p["media_id"], "taken_at": p["taken_at"], "uploaded_at": p["uploaded_at"], "geo": p["geo"]} for p in left], limit=9, previews=v["_previews"])
     doc.add_heading("三、验收意见", level=level + 1)
     if v["result_at"]:
         doc.add_paragraph(f"系统登记的监理结果（仅供核对，以签认为准）：{v['status_name']}，{v['result_at']}" + (f"，{v['result_note']}" if v["result_note"] else ""))
@@ -999,12 +1281,19 @@ def _title(doc, text: str, sub: str) -> None:
     doc.add_paragraph(sub).alignment = WD_ALIGN_PARAGRAPH.CENTER
 
 
+def _export_view(conn, user, row, users=None):
+    previews = {}
+    v = view(conn, user, row, users, previews=previews)
+    v["_previews"] = previews
+    return v
+
+
 def to_docx(conn, user: dict, row: dict):
-    v = view(conn, user, row)
+    v = _export_view(conn, user, row)
     doc = _new_doc()
     _title(doc, "隐蔽工程验收记录", f"导出日期：{_today()}    导出人：{user['name']}" + ("    （照片归类含离线模拟识别）" if v["ai"]["mock"] else ""))
     _record_doc_section(doc, conn, v, level=1)
-    out = settings.export_dir / f"conceal_{user['project_id']}_{row['id']}.docx"
+    out = settings.export_dir / f"conceal_{user['project_id']}_{user['id']}_{row['id']}.docx"
     _an.humanize_doc(doc)   # 作业代码 → 中文简称（services/act_names.py）
     doc.save(out)
     audit(conn, user["id"], "conceal.export", f"conceal:{row['id']}", "single")
@@ -1014,11 +1303,11 @@ def to_docx(conn, user: dict, row: dict):
 def part_docx(conn, user: dict, part: str, include_draft: bool = False):
     sts = ("draft", *OK_STATUS) if include_draft else OK_STATUS
     rows = [r for r in all_(conn, f"SELECT * FROM conceal_records WHERE project_id=? AND part=? AND status IN ({','.join('?' for _ in sts)}) ORDER BY inspection_date, id",
-                            (user["project_id"], part, *sts)) if in_scope(conn, user, r["created_by"])]
+                            (user["project_id"], part, *sts)) if visible(conn, user, r)]
     if not rows:
         raise ConcealError(404, "该部位还没有已确认的隐蔽验收记录")
     users = _users(conn, user["project_id"])
-    views = [view(conn, user, r, users) for r in rows]
+    views = [_export_view(conn, user, r, users) for r in rows]
     doc = _new_doc()
     _title(doc, f"隐蔽工程验收资料册：{part}", f"导出日期：{_today()}    导出人：{user['name']}    共 {len(views)} 份记录")
     part_svc._table(doc, ["序号", "验收项目", "作业", "验收日期", "记录状态", "资料检查", "监理结果"],
@@ -1029,7 +1318,7 @@ def part_docx(conn, user: dict, part: str, include_draft: bool = False):
         doc.add_page_break()
         _record_doc_section(doc, conn, v, level=1)
     safe = re.sub(r"[^0-9A-Za-z一-鿿]+", "_", part)[:20]
-    out = settings.export_dir / f"conceal_{user['project_id']}_part_{safe}.docx"
+    out = settings.export_dir / f"conceal_{user['project_id']}_{user['id']}_part_{safe}.docx"
     _an.humanize_doc(doc)   # 作业代码 → 中文简称（services/act_names.py）
     doc.save(out)
     audit(conn, user["id"], "conceal.export", f"conceal-part:{part}", f"records={len(views)}")

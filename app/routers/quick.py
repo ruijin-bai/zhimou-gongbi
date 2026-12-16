@@ -75,6 +75,7 @@ CREATE TABLE IF NOT EXISTS voice_pending (
     last_error TEXT NOT NULL DEFAULT '',
     note_id INTEGER,
     note_cid TEXT NOT NULL DEFAULT '',
+    trial_origin TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL,
     UNIQUE (user_id, client_id)
 );
@@ -84,9 +85,14 @@ CREATE INDEX IF NOT EXISTS ix_voice_pending_note ON voice_pending(note_id);
 
 
 def migrate(conn) -> None:
+    conn.execute("""CREATE TRIGGER IF NOT EXISTS quick_revoke_on_move AFTER UPDATE OF company,role,project_id ON users
+        WHEN NEW.company IS NOT OLD.company OR NEW.role IS NOT OLD.role OR NEW.project_id IS NOT OLD.project_id
+        BEGIN UPDATE quick_tokens SET revoked_at=datetime('now') WHERE created_by=OLD.id AND revoked_at IS NULL; END""")
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(voice_pending)").fetchall()}
     if "note_cid" not in cols:
         conn.execute("ALTER TABLE voice_pending ADD COLUMN note_cid TEXT NOT NULL DEFAULT ''")
+    if "trial_origin" not in cols:
+        conn.execute("ALTER TABLE voice_pending ADD COLUMN trial_origin TEXT NOT NULL DEFAULT ''")
 
 
 class QrIn(BaseModel):
@@ -116,6 +122,7 @@ class RescanIn(BaseModel):
 
 
 class SyncRectifyIn(BaseModel):
+    revision: str | None = None
     client_id: str = Field(min_length=8, max_length=64)
     finding_id: int
     media_id: int
@@ -249,8 +256,8 @@ def register(app) -> None:
         return guard(quick.revoke_token, conn, user, tid)
 
     @app.get("/api/quick/submissions")
-    def sub_list(status: str = "new", user=Depends(qr_user), conn=Depends(M.db)):
-        return quick.list_submissions(conn, user, status)
+    def sub_list(status: str = "new", receipt: str = "", user=Depends(qr_user), conn=Depends(M.db)):
+        return quick.list_submissions(conn, user, status, receipt=receipt)
 
     @app.get("/api/quick/summary")
     def sub_summary(user=Depends(M.current_user), conn=Depends(M.db)):
@@ -329,15 +336,28 @@ def register(app) -> None:
         这个结果也记进幂等位，同一 client_id 再交返回同样的 422（N-8）。其他拒绝（400 等）不占幂等位，改正后可再交。"""
         state, hit = guard(quick.idem_begin, conn, user["id"], body.client_id, "rectify")
         if state == "done":
+            if (hit.get("id", hit.get("finding_id")) != body.finding_id
+                    or hit.get("rectify_media_id", hit.get("media_id")) != body.media_id):
+                raise HTTPException(409, "此编号已用于其他整改，请核对原单和照片")
+            from ..services import findings
+            current = one(conn, "SELECT * FROM findings WHERE id=? AND project_id=?", (body.finding_id, user["project_id"]))
+            if not current or not findings.in_scope(conn, user, current):
+                raise HTTPException(404, "原单已不可见，请核对后再操作")
+            if hit.get("verify"):
+                hit["verify"] = site_agents.photo_check_view(conn, hit, hit["verify"])
+            if hit.get("body"):
+                from ..db import dumps
+                hit["body"] = findings.current_body({**hit, "body_json": dumps(hit["body"])})
+            findings.mask_source(conn, user, hit)
             if hit.get("_status") == 422:
                 return JSONResponse({k: hit[k] for k in ("detail", "code", "media_id")}, status_code=422)
             return hit
         if state == "busy":
             raise HTTPException(409, "这条整改正在提交，请稍后重试")
         try:
-            out = site_agents.safety_rectify(conn, body.finding_id, user, body.media_id, bg=bg)
+            out = site_agents.safety_rectify(conn, body.finding_id, user, body.media_id, bg=bg, expected=body.revision)
         except site_agents.RectifyPhotoError as exc:
-            res = {"_status": 422, "detail": str(exc), "code": exc.code, "media_id": exc.media_id}
+            res = {"_status": 422, "finding_id": body.finding_id, "detail": str(exc), "code": exc.code, "media_id": exc.media_id}
             quick.idem_done(conn, user["id"], body.client_id, res)
             return JSONResponse({k: res[k] for k in ("detail", "code", "media_id")}, status_code=422)
         except BaseException:
@@ -397,7 +417,7 @@ def register(app) -> None:
     @app.get("/api/quick/voice/{pid}/audio")
     def voice_audio(pid: int, user=Depends(M.current_user), conn=Depends(M.db)):
         path, mime = guard(voice.audio_of, conn, user, pid)
-        return FileResponse(path, media_type=mime, headers={"Cache-Control": "private, max-age=3600"})
+        return FileResponse(path, media_type=mime, headers={"Cache-Control": "private, no-store"})
 
     @app.get("/api/quick/late-notes")
     def late_notes(days: int = 21, user=Depends(M.current_user), conn=Depends(M.db)):

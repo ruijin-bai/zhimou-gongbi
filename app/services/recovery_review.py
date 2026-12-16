@@ -68,9 +68,9 @@ def _trial(conn, user, run, pool, rows, previous=None):
     result = schedule.what_if(conn, user["project_id"], params)
     if result["import_id"] != run["batch"]:
         raise ValueError("试算期间计划变更")
-    plan = [dict(m, name=pool[m["activity_code"]]["名称"], single=x["project_finish"]["gain_days"],
+    plan = [dict(m, name=pool[m["activity_code"]]["名称"], single=x["project_finish"]["gain_days"], without=x["without_measure"]["after"],
                  marginal=x["gain_at_risk_days"]) for m, x in zip(rows, result["measures"], strict=True)]
-    targets = {t["code"]: {"name": t["name"], "gain": t["gain_days"]} for t in result["targets"]
+    targets = {t["code"]: {"name": t["name"], "gain": t["gain_days"], "code": t["code"], "base": t["base"], "after": t["after"]} for t in result["targets"]
                if user["role"] not in roles.PM_SCOPE or brief.scope_ok(t["name"])}
     for m, detail in zip(plan, result["measures"], strict=True):
         lost = [{"name": targets[k]["name"], "days": v} for k, v in detail["target_loss_days"].items()
@@ -88,6 +88,9 @@ def _trial(conn, user, run, pool, rows, previous=None):
         records = (memory.recall(conn, user["project_id"], run["batch"], {k: v["名称"] for k, v in pool.items()})
                    if history["total"] > len(history["items"]) else history["items"])
         trial["feedback_checks"] = memory.cautions(records, plan)
+    constraints = memory.holds(conn, user["project_id"], plan)
+    if constraints:
+        trial.setdefault("feedback_checks", []).extend(constraints)
     if previous is not None:
         if previous.keys() != targets.keys():
             raise ValueError("两轮节点不一致")
@@ -422,6 +425,9 @@ def _negotiate(conn, user, question, run, groups, pool, targets, status, note):
         return stop("比选结果不完整或未通过限制校验。")
     pick = n["pick"] = comparison["data"]["pick"]
     gains = "，".join(f"{k} 案预计提前 {r['trial']['project']['gain_days']:g} 天" for k, r in options.items())
+    if pick in options:
+        delta = round(options[pick]["trial"]["project"]["gain_days"] - latest["trial"]["project"]["gain_days"], 1)
+        gains += f"。仅在 A、B 中比选，所选方案较前稿全线提前量变化 {delta:+g} 天"
     if pick == "hold":
         return _summary(run, "disputed", gains + "。暂缓取舍，先补充核查资料。")
     return _summary(run, "verify", gains + f"。建议优先核查 {pick} 案的实施条件，尚不能实施。")

@@ -23,5 +23,7 @@ def register(app) -> None:
         a = one(conn, "SELECT * FROM alerts WHERE id=? AND project_id=?", (aid, user["project_id"]))
         if not a or (a["rule"] == progress.GAP_RULE and user["role"] not in progress.GAP_VIEW_ROLES):
             raise HTTPException(404, "预警不存在")
+        if one(conn,"SELECT 1 FROM p6_imports WHERE project_id=? AND is_current=1 AND id<>?", (user["project_id"],a["import_id"])):
+            raise HTTPException(409, "原预警已换版，请核对留存的判定依据")
         return svc.diagnose(conn, user["project_id"], a["activity_code"], a["activity_name"], user["id"],
                             day=a["as_of"], ai=user["role"] != "leader", cached_only=not run)

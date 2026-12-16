@@ -5,7 +5,7 @@ import copy
 import re
 from ..services import act_names as _an
 
-PROMPT_VERSION = "report-v4-20261215"
+PROMPT_VERSION = "report-v5-20261216"
 
 _SECTIONS = [
     {"key": "overview", "title": "一、{p}施工概况", "type": "narrative", "max_chars": 180,
@@ -98,6 +98,10 @@ def build_prompt(facts: dict) -> str:
         L.append(f"[S{h['id']}] 未闭环高风险：{h['title']}（期限{h['due_date']}）")
     q = facts.get("quality") or {}
     L.append(f"质量：质量问题{q.get('issues', 0)}项，质控提醒{q.get('reminders', 0)}项。")
+    if "records" in q:
+        L.append(f"按发现日期归期，状态取起草时记录。本期质量问题中已闭环{q['resolved']}项。")
+        for item in q["inspections"][:12]:
+            L.append(f"隐蔽验收单#{item['id']} {item['part']} {item['label']}。仅列登记情况，不能据此判断开工。")
     if facts["labor"]:
         L.append("人员（工种 日均人数）：" + "；".join(f"{x['name']} {x['avg']:g}" for x in facts["labor"]))
     if facts["machinery"]:
@@ -105,6 +109,10 @@ def build_prompt(facts: dict) -> str:
     L.append("\n问题记录：")
     for i in facts["issues"][:25]:
         L.append(f"[L{i['log_id']}] {i['date']} {i['type']}/{i['severity']}：{i['desc']}（措施：{i['measure'] or '未写'}）")
+    if facts.get("recovery_changes"):
+        L.append("本期赶工跟踪（写入问题措施栏。签收与执行分列，现场反馈不代表全线效果，换版仅供追溯）：")
+        for r in facts["recovery_changes"][:25]:
+            L.append(f"复盘#{r['case']} / 行动项#{r['item']} {r['status']}")
     L.append("\n进度预警：")
     for w in facts["alerts"][:15]:
         L.append(f"[W{w['id']}] {w['level_name']} {w['title']}（{w['status_name']}）")
@@ -232,12 +240,17 @@ def mock(facts: dict, tpl: dict) -> dict:
     behind = [p for p in facts["progress"] if p["gap"] is not None and p["gap"] < 0]
     complete = bool(facts["progress"]) and all(p.get("gap") is not None for p in facts["progress"])
     fallback = "可比作业未见负偏差。" if complete else "本期缺少完整的进度对比依据，无法判断整体进度。"
+    issues = [f"· {i['desc']}[L{i['log_id']}]" for i in facts["issues"][:3]]
+    if facts.get("recovery_changes"):
+        issues.insert(0, "本期有赶工跟踪，详见下表。现场反馈仅针对原措施，全线效果待核。")
     base = {
         "overview": f"（离线模拟）本期依据日志{facts['logs']['count']}份。",
         "progress": "（离线模拟）" + ("；".join(f"{p['name'] or p['code']}较计划低 {-p['gap']:g} 个百分点" for p in behind[:3]) or fallback),
         "milestones": "（离线模拟）关键节点见下表。", "output": "（离线模拟）产值见下表。",
-        "safety": f"（离线模拟）发现隐患{(facts.get('safety') or {}).get('found', 0)}项。", "quality": "（离线模拟）未记录质量问题。",
-        "issues": "（离线模拟）" + ("\n".join(f"· {i['desc']}[L{i['log_id']}]" for i in facts["issues"][:3]) or "无"),  # 不写序号：序号数字会被数字守卫当作无出处的数字
+        "safety": f"（离线模拟）发现隐患{(facts.get('safety') or {}).get('found', 0)}项。", "quality": (
+            f"（离线模拟）质量问题{q['issues']}项，其中已闭环{q['resolved']}项。"
+            if (q := facts.get("quality") or {}).get("issues") and "resolved" in q else "（离线模拟）未记录质量问题。"),
+        "issues": "（离线模拟）" + ("\n".join(issues) or "无"),
         "next_plan": "（离线模拟）" + "；".join(n["name"] for n in facts["next"][:5]), "coordination": [],
     }
     return {s["key"]: base.get(s["key"], "（离线模拟）" if s["type"] == "narrative" else []) for s in tpl["sections"]}

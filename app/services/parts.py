@@ -17,10 +17,11 @@ from datetime import date
 from ..ai import report_agent
 from ..ai.client import AIError, call_json
 from ..config import settings
-from ..db import all_, audit, dumps, loads, now_iso, one
+from ..db import tx, all_, audit, dumps, loads, now_iso, one
 from .. import roles as R
 from . import p6
 from .feed import scope_ids
+from . import log_units
 from .p6ext import norm_unit
 from .media import geo_of
 from . import act_names as _an
@@ -34,20 +35,55 @@ PURPOSE_NAME = {"log": "日志照片", "safety": "随手拍隐患", "rectify": "
 
 # 3#墩 / 3号桥台 / 1#盖板涵 / 2#承台 → 统一写成 “编号#类型”
 _PART_RE = re.compile(r"(\d+)\s*[#＃号]\s*(?:盖板|圆管|箱|拱|桥)?(墩|台|涵|承台|桩|梁)")
+# 仅用于排除明确冲突。英文写法不自动归并至中文档案。
+_PIER_RE = re.compile(r"(?<![A-Za-z])pier\s*(?:no\.?\s*|[#＃]\s*)?(\d+)(?![A-Za-z0-9]|\s*[-–/]\s*\d)", re.I)
+
+
+_STA = re.compile(r"(?<![A-Za-z])(?:CH|K|桩号)\s*(\d{1,5})\s*\+\s*(\d{1,3}(?:\.\d+)?)", re.I)
+
+
+def station(text):
+    hit = _STA.search(text or "")
+    if not hit:
+        return None
+    metres = hit.group(2).split(".")
+    fraction = metres[1].rstrip("0") if len(metres) == 2 else ""
+    return f"K{int(hit[1])}+{int(metres[0]):03d}" + ("." + fraction if fraction else "")
+
+
+def _numbered_part(text):
+    m = _PART_RE.search(text or "")
+    if m:
+        return int(m[1]), m[2]
+    piers = {int(number) for number in _PIER_RE.findall(text or "")}
+    if len(piers) == 1:
+        return piers.pop(), "墩"
+    return None
+
+
+def conflicts(left, right):
+    a, b = station(left), station(right)
+    if a and b and a != b:
+        return True
+    x, y = _numbered_part(left), _numbered_part(right)
+    return bool(x and y and x != y)
 
 
 def part_from_text(text: str | None) -> str | None:
     m = _PART_RE.search(text or "")
-    return f"{int(m.group(1))}#{m.group(2)}" if m else None
+    key = f"{int(m.group(1))}#{m.group(2)}" if m else None
+    chain = station(text)
+    return f"{key} {chain}" if key and chain else chain or key
 
 
 def activity_part(a: dict) -> str | None:
     """P6 作业所属部位：WBS 各级名称（由深到浅）里的墩台编号 → 作业名称里的编号 → 最末级 WBS 名称；里程碑不归部位。"""
     segs = [s.strip() for s in (a.get("wbs_path") or "").split("/") if s.strip()]
+    chain = station(a.get("name")) or station(a.get("wbs_path"))
     for s in reversed(segs):
         p = part_from_text(s)
         if p:
-            return p
+            return f"{p} {chain}" if chain and not station(p) else p
     p = part_from_text(a.get("name"))
     if p:
         return p
@@ -57,7 +93,7 @@ def activity_part(a: dict) -> str | None:
 
 
 def sort_key(name: str):
-    return (name == UNASSIGNED, [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", name)])
+    return (name == UNASSIGNED, [(0, int(t)) if t.isdigit() else (1, t) for t in re.split(r"(\d+)", name)])
 
 
 class Resolver:
@@ -118,6 +154,12 @@ def collect(conn, user: dict) -> dict:
     # 施工、问题只取日报，工程量按实际生效的进度行取日报或周确认。
     logs = all_(conn, """SELECT * FROM logs WHERE project_id=? AND mode='ai' AND status<>'returned'
                          ORDER BY log_date, id""", (pid,))
+    def visible_record(r):
+        if r.get("author_id", r.get("uploader_id")) == user["id"]:
+            return log_units.same(r, user)
+        return ids is None or log_units.shared(r, user)
+
+    logs = [r for r in logs if visible_record(r)]
     prog_rows = defaultdict(list)
     for r in all_(conn, """SELECT lp.* FROM log_progress lp JOIN logs l ON l.id=lp.log_id AND l.project_id=lp.project_id
                            WHERE lp.project_id=? AND l.mode='ai' AND l.status IN ('submitted','approved')
@@ -132,7 +174,8 @@ def collect(conn, user: dict) -> dict:
         works = defaultdict(list)
         in_log: list[str] = []
         for w in c.get("works", []):
-            p = rs.of_code(w.get("activity_code")) or rs.of_label(w.get("part")) or rs.of_text(w.get("desc"))
+            p = rs.of_label(w.get("part")) if station(w.get("part")) else None
+            p = p or rs.of_code(w.get("activity_code")) or rs.of_label(w.get("part")) or rs.of_text(w.get("desc"))
             if not p:
                 raw = (w.get("part") or "").strip()
                 if raw and visible(lg["author_id"]):
@@ -165,7 +208,12 @@ def collect(conn, user: dict) -> dict:
                     "activity_code": i.get("activity_code") or "", "k": k})
 
     # ---- 照片全表（用于解析隐患的位置；可见性另算）
-    mrows = {m["id"]: m for m in all_(conn, "SELECT * FROM media WHERE project_id=?", (pid,))}
+    mrows = {m["id"]: m for m in all_(conn, "SELECT * FROM media WHERE project_id=?", (pid,)) if visible_record(m)}
+    original = {}
+    for rec in all_(conn, "SELECT id, part, photos_json, created_by FROM conceal_records WHERE project_id=?", (pid,)):
+        if visible(rec["created_by"]):
+            for ph in loads(rec["photos_json"], []):
+                original[ph["media_id"]] = (rs.of_label(rec["part"]) or rec["part"], rec["id"])
     for m in mrows.values():
         raw = (m["geo_place"] or "").strip()
         if raw and not rs.of_label(raw) and visible(m["uploader_id"]):
@@ -177,6 +225,8 @@ def collect(conn, user: dict) -> dict:
         ref_m = mrows.get(f["ref_id"]) if f["ref_type"] == "media" else None
         rect_m = mrows.get(f["rectify_media_id"]) if f["rectify_media_id"] else None
         ref_lg = log_by_id.get(f["ref_id"]) if f["ref_type"] == "log" else None
+        if (f["ref_type"] == "log" and not ref_lg) or (f["ref_type"] == "media" and not ref_m):
+            continue
         owners = [f["assignee_id"], ref_m["uploader_id"] if ref_m else None, ref_lg["author_id"] if ref_lg else None, rect_m["uploader_id"] if rect_m else None]
         if ids is not None and not any(o in ids for o in owners if o is not None):
             continue
@@ -209,7 +259,7 @@ def collect(conn, user: dict) -> dict:
     # ---- 随手记
     note_media_part: dict[int, str] = {}
     for n in all_(conn, "SELECT * FROM notes WHERE project_id=? ORDER BY created_at", (pid,)):
-        if not visible(n["author_id"]):
+        if not visible(n["author_id"]) or not visible_record(n):
             continue
         mids = [int(x) for x in loads(n["media_json"], [])]
         p = rs.of_text(n["text"]) or rs.of_label(n["geo_place"]) or next((rs.of_label(mrows[i]["geo_place"]) for i in mids if i in mrows and rs.of_label(mrows[i]["geo_place"])), None) or UNASSIGNED
@@ -232,12 +282,13 @@ def collect(conn, user: dict) -> dict:
             continue  # 已随随手记出现
         geo_p = rs.of_label(m["geo_place"])
         lg_p = log_parts.get(m["log_id"], []) if m["log_id"] else []
-        ps = [geo_p] if geo_p else (lg_p or [UNASSIGNED])
+        source, rid = original.get(mid, (None, None))
+        ps = [source or geo_p] if source or geo_p else (lg_p or [UNASSIGNED])
         shared = len(ps) > 1  # 同一日志涉及多个部位、照片又没有地点时，在各部位都出现
         for p in ps:
             parts[p]["photos"].add(mid)
             put(p, {"type": "photo", "date": (m["taken_at"] or m["uploaded_at"])[:10], "time": _hhmm(m["taken_at"] or m["uploaded_at"]),
-                    "title": PURPOSE_NAME.get(m["purpose"], "照片"), "author": name_of(m["uploader_id"]), "photos": [_photo_view(m)],
+                    "conceal_id": rid, "title": f"验收 #{rid} · 隐蔽验收照片" if rid else PURPOSE_NAME.get(m["purpose"], "照片"), "author": name_of(m["uploader_id"]), "photos": [_photo_view(m)],
                     "time_src": "taken" if m["taken_at"] else "uploaded", "shared": shared})
 
     # ---- P6 作业清单也算部位（无记录时显示 0，这是真实计数）；分包只看自己有记录的部位
@@ -296,7 +347,8 @@ def list_parts(conn, user: dict) -> dict:
         s["critical"] = sum(1 for a in acts if a.get("critical"))
         out.append(s)
     out.sort(key=lambda s: sort_key(s["name"]))
-    return {"parts": out, "unresolved": sum(data["unresolved"].values()), "unresolved_labels": [k for k, _ in data["unresolved"].most_common(30)],
+    aliases = data["rs"].alias if user["role"] in ("manager","eng_sup","safety_sup") else {}
+    return {"aliases": aliases, "parts": out, "unresolved": sum(data["unresolved"].values()), "unresolved_labels": [k for k, _ in data["unresolved"].most_common(30)],
             "scope": (user.get("company") or "本单位") if R.is_sub(user["role"]) else "全项目",
             "note": "日志与工程量只计技术员已确认的日志；识别不出部位的记录归“未归部位”。"}
 
@@ -391,6 +443,25 @@ ORG_SYSTEM = """你是工程项目的档案员。给你一批现场记录里写�
 请把每个写法归并到最匹配的规范部位名称；拿不准、或明显是新部位的，目标留空字符串，不要猜。只输出JSON：{"map":{"写法":"规范部位名或空"}}"""
 
 
+def change_alias(conn, user, label, expected, target):
+    # 只调整档案检索写法，不改日志、作业编码、票据及验收单。
+    pid = user["project_id"]
+    with tx(conn):
+        data = collect(conn, user)
+        old = data["rs"].alias.get(label, "")
+        if expected != old or (not old and label not in data["unresolved"]):
+            raise ValueError("写法已变化，请刷新后再核对")
+        if target:
+            if target not in data["parts"] or target == UNASSIGNED or conflicts(label, target):
+                raise ValueError("请选择本项目已有且编号相符的部位")
+            conn.execute("""INSERT OR REPLACE INTO knowledge(project_id,kind,key,value_json,updated_at)
+                         VALUES (?,'part_alias',?,?,?)""", (pid,label,dumps(dict(to=target)),now_iso()))
+        else:
+            conn.execute("DELETE FROM knowledge WHERE project_id=? AND kind='part_alias' AND key=?", (pid,label))
+        audit(conn, user["id"], "site.alias", f"site:{label}", dumps(dict(previous=old, target=target)))
+    return {"ok": True}
+
+
 def organize(conn, user: dict) -> dict:
     """档案Agent归并部位写法：结果存入 knowledge(kind=part_alias)，之后的归集按此识别。"""
     data = collect(conn, user)
@@ -418,10 +489,10 @@ def organize(conn, user: dict) -> dict:
                     input_meta={"task": "organize", "labels": len(labels)})
     n = 0
     for lb, to in res.data["map"].items():
-        if to:
-            conn.execute("INSERT OR REPLACE INTO knowledge (project_id, kind, key, value_json, ai_run_id, updated_at) VALUES (?,?,?,?,?,?)",
+        if to and not conflicts(lb, to):
+            saved = conn.execute("INSERT OR IGNORE INTO knowledge (project_id, kind, key, value_json, ai_run_id, updated_at) VALUES (?,?,?,?,?,?)",
                          (user["project_id"], "part_alias", lb, dumps({"to": to}), res.run_id, now_iso()))
-            n += 1
+            n += saved.rowcount
     audit(conn, user["id"], "site.organize", "site", f"labels={len(labels)} merged={n}")
     return {"merged": n, "labels": len(labels)}
 
@@ -452,8 +523,10 @@ def _table(doc, headers, rows):
     return t
 
 
-def add_photos(doc, conn, photos: list[dict], per_row: int = 3, limit: int = 12, width_cm: float = 4.6) -> None:
-    """照片缩略图表格，每张下方写拍摄时间与地点；文件缺失的只写文字说明。"""
+def add_photos(doc, conn, photos: list[dict], per_row: int = 3, limit: int = 12, width_cm: float = 4.6, *, previews=None) -> None:
+    """从已核原件生成缩略图。单据已在本次导出时生成的预览可直接复用。"""
+    from io import BytesIO
+    from .media import thumbnail_bytes
     from docx.shared import Cm
     photos = photos[:limit]
     if not photos:
@@ -462,14 +535,13 @@ def add_photos(doc, conn, photos: list[dict], per_row: int = 3, limit: int = 12,
     t = doc.add_table(rows=rows, cols=per_row)
     for idx, p in enumerate(photos):
         cell = t.rows[idx // per_row].cells[idx % per_row]
-        m = one(conn, "SELECT thumb FROM media WHERE id=?", (p["id"],))
+        preview = (previews.get(p["id"]) if previews is not None else
+                   thumbnail_bytes(one(conn, "SELECT * FROM media WHERE id=?", (p["id"],))))
         para = cell.paragraphs[0]
-        try:
-            path = (settings.media_dir / m["thumb"]).resolve()
-            if m and settings.media_dir.resolve() in path.parents and path.is_file():
-                para.add_run().add_picture(str(path), width=Cm(width_cm))
-        except Exception:  # noqa: BLE001 — 单张图坏了不影响整份导出
-            pass
+        if preview:
+            para.add_run().add_picture(BytesIO(preview), width=Cm(width_cm))
+        else:
+            para.add_run("原件缺失或核验失败，未引用")
         g = p.get("geo") or {}
         where = g.get("place") or (f"{g['lat']:.5f},{g['lon']:.5f}" if g.get("lat") is not None else "未取得定位")
         when = (p.get("taken_at") or "").replace("T", " ") or f"拍摄时间未知（上传 {(p.get('uploaded_at') or '').replace('T', ' ')[:16]}）"

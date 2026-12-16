@@ -30,7 +30,7 @@ def _boq_confirmed(pm):
 
 def _setup_daily():
     pm = login("pm")
-    assert pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
+    assert login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
     _boq_confirmed(pm)
     return pm, login("tech1")
 
@@ -116,10 +116,11 @@ def test_return_voids_instead_of_deleting_and_resubmit_does_not_double_count(env
     assert w["system"] == 10000 and w["system_self"] == 10000 and w["system_approved"] == 0
     assert _a1010(pm)["log_qty"] == 2
     # 再次退回 → 再次通过，仍只有一份有效数量，历史失效行都保留
-    _reviewer().post(f"/api/logs/{d['id']}/review", json={"action": "return", "note": "再核对"})
+    assert _reviewer().post(f"/api/logs/{d['id']}/review", json={"action": "return", "note": "再核对", "version": s2["version"]}).is_success
     v = tech.get(f"/api/logs/{d['id']}").json()
-    _submit(tech, d["id"], v["version"])
-    _reviewer().post(f"/api/logs/{d['id']}/review", json={"action": "approve"})
+    s3 = _submit(tech, d["id"], v["version"])
+    assert _reviewer().post(f"/api/logs/{d['id']}/review", json={"action": "approve"}).status_code == 409
+    assert _reviewer().post(f"/api/logs/{d['id']}/review", json={"action": "approve", "version": s3["version"]}).is_success
     rows = _rows(d["id"])
     assert len(rows) == 3 and sum(1 for x in rows if x["voided_at"] is None) == 1
     assert _week(pm)["system"] == 10000 and _week(pm)["system_approved"] == 10000
@@ -183,7 +184,7 @@ def test_report_and_output_split(env):
 def test_weekly_return_voids_and_resubmit_keeps_daily_flow(env):
     _weekly_project(env)
     pm = login("pm")
-    assert pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(data_date=(LAST_MON - timedelta(days=1)).isoformat()),
+    assert login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(data_date=(LAST_MON - timedelta(days=1)).isoformat()),
                                                      "application/octet-stream")}).status_code == 200
     _boq_confirmed(pm)
     tech = login("tech1")
@@ -214,8 +215,9 @@ def test_weekly_return_voids_and_resubmit_keeps_daily_flow(env):
     # 重新提交 + 通过：只计一份，核定 = 合计
     v = tech.get(f"/api/logs/{wk['id']}").json()
     assert v["progress_rows"]["voided"] and not v["progress_rows"]["active"]
-    _submit(tech, wk["id"], v["version"])
-    ok = _reviewer().post(f"/api/logs/{wk['id']}/review", json={"action": "approve"}).json()
+    latest = _submit(tech, wk["id"], v["version"])
+    assert _reviewer().post(f"/api/logs/{wk['id']}/review", json={"action": "approve", "version": v["version"]}).status_code == 409
+    ok = _reviewer().post(f"/api/logs/{wk['id']}/review", json={"action": "approve", "version": latest["version"]}).json()
     assert ok["status"] == "approved" and all(d["status"] == "approved" for d in ok["days"] if d["log_id"])
     series = login("admin").get("/api/output/overview").json()["series"]
     wk_row = next(x for x in series if x["week"] == LAST_MON.isoformat())

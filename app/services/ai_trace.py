@@ -95,16 +95,36 @@ def since_days(days: int, today: date | None = None) -> str:
     return ((today or date.today()) - timedelta(days=days - 1)).isoformat()
 
 
+def answer_fallbacks(events):
+    """问答出口的数字或出处校验也可能触发降级，保留原调用成功状态。"""
+    import json
+    result = set()
+    for event in events:
+        try:
+            data = json.loads(event["data_json"] or "{}")
+        except (TypeError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("degraded") and type(data.get("run_id")) is int:
+            result.add((data["run_id"], event["user_id"]))
+    return result
+
+
 def call_stats(conn, project_id: int, since: str | None = None) -> dict[str, dict]:
     """按智能体汇总 ai_runs：调用次数（每条留痕记一次，失败也计）、成功数、修复/补跑/降级、模拟、最近运行。
     “智能应用”页与“应用成效”页都只用这一个函数，口径一致。"""
-    sql = "SELECT kind, provider, ok, input_meta_json, created_at FROM ai_runs WHERE project_id=?"
+    sql = "SELECT id, created_by, kind, provider, ok, input_meta_json, created_at FROM ai_runs WHERE project_id=?"
     args: tuple = (project_id,)
     if since:
         sql += " AND created_at >= ?"
         args += (since,)
+    events = conn.execute("SELECT user_id,data_json FROM events WHERE project_id=? AND kind='qa.ask'", (project_id,))
+    return aggregate_calls(all_(conn, sql, args), answer_fallbacks(events))
+
+
+def aggregate_calls(rows, fallbacks=()) -> dict[str, dict]:
+    """复用同一调用计数规则，调用方决定取运营全量还是已核验记录。"""
     out: dict[str, dict] = {}
-    for r in all_(conn, sql, args):
+    for r in rows:
         key = agent_of_kind(r["kind"])
         if not key:
             continue
@@ -114,7 +134,7 @@ def call_stats(conn, project_id: int, since: str | None = None) -> dict[str, dic
         a["ok"] += 1 if r["ok"] else 0
         a["repaired"] += 1 if meta.get("repaired") else 0
         a["regen"] += 1 if meta.get("regen") else 0
-        a["degraded"] += 1 if meta.get("degraded") else 0
+        a["degraded"] += int(bool(meta.get("degraded") or (r["kind"] == "qa.answer" and (r.get("id"), r.get("created_by")) in fallbacks)))
         a["mock"] += 1 if r["provider"] == "mock" else 0
         a["last"] = max(a["last"] or "", r["created_at"] or "") or None
     return out
@@ -146,13 +166,15 @@ def _finding_trace(conn, user: dict, fid: int) -> dict:
     f = one(conn, "SELECT * FROM findings WHERE id=? AND project_id=?", (fid, user["project_id"]))
     if not f:
         raise NotFound("事项不存在")
-    body, verify = loads(f["body_json"], {}) or {}, loads(f["verify_json"]) or {}
+    body, verify = findings_svc.current_body(f), loads(f["verify_json"]) or {}
     basis = []
     if body.get("desc"):
         basis.append(str(body["desc"])[:200])
     for k, label in (("basis", "依据"), ("standard", "规范"), ("evidence", "证据")):
         if body.get(k):
             basis.append(f"{label}：{str(body[k])[:200]}")
+    if body.get("basis_source") == "pending":
+        basis.append("问题已更正，当前依据待核实")
     src = {"log": "施工日志", "media": "现场照片", "note": "随手记"}.get(f["ref_type"] or "", "")
     if src:
         basis.append(f"来源：{src} #{f['ref_id']}" if f["ref_id"] else f"来源：{src}")

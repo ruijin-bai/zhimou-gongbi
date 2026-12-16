@@ -4,6 +4,21 @@
 权限一律后端强制：现场圈全项目可见（10-09），领导只读，系统管理员不参与；公告发布仅港湾管理岗。
 """
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS circle_replies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    client_id TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    comment_id INTEGER UNIQUE REFERENCES feed_comments(id) ON DELETE SET NULL,
+    photo BLOB,
+    UNIQUE(project_id, user_id, client_id)
+);
+CREATE TRIGGER IF NOT EXISTS retire_circle_reply BEFORE DELETE ON feed_comments
+BEGIN
+    UPDATE circle_replies SET photo=NULL, comment_id=NULL WHERE comment_id=OLD.id;
+END;
+
 CREATE TABLE IF NOT EXISTS feed_agent_notes (
     id INTEGER PRIMARY KEY,
     project_id INTEGER NOT NULL,
@@ -55,7 +70,9 @@ CREATE TABLE IF NOT EXISTS circle_picks (
 
 
 def register(app) -> None:
-    from fastapi import Depends, HTTPException
+    from fastapi import Depends, HTTPException, File, Form, UploadFile, Response
+    from ..services import feed
+    from ..db import one
     from pydantic import BaseModel, Field
 
     from .. import main as M
@@ -98,6 +115,22 @@ def register(app) -> None:
 
     class PinIn(BaseModel):
         pinned: bool
+
+    @app.post("/api/circle/replies")
+    def send_reply(key: str = Form(max_length=40), text: str = Form(max_length=300),
+                   client_id: str = Form(min_length=8, max_length=80), reply_to: int | None = Form(None),
+                   photo: UploadFile | None = File(None), user=Depends(writer), conn=Depends(M.db)):
+        data = photo.file.read(25 * 1024 * 1024 + 1) if photo else None
+        return feed.send_reply(conn, user, key, text, reply_to, client_id, data)
+
+    @app.get("/api/circle/replies/{rid}/photo")
+    def reply_photo(rid: int, user=Depends(viewer), conn=Depends(M.db)):
+        row = one(conn, """SELECT c.post_key,r.photo FROM circle_replies r JOIN feed_comments c
+                         ON r.comment_id=c.id AND r.project_id=c.project_id AND r.user_id=c.user_id
+                         WHERE r.id=? AND r.project_id=?""", (rid, user["project_id"]))
+        if not row or not row["photo"] or not feed.focused_feed(conn, user, row["post_key"])["posts"]:
+            raise HTTPException(404, "补图不可见")
+        return Response(row["photo"], media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
 
     @app.get("/api/circle/meta")
     def circle_meta(user=Depends(viewer), conn=Depends(M.db)):

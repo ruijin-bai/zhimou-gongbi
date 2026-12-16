@@ -75,7 +75,10 @@ def test_return_daily_invalidates_parent_until_resubmitted(env, conn):
     assert tech.post(url + "/submit", json={"version": returned["version"],
                        "decisions": [{"key": "A1010", "decision": "modify", "final": 7}]}).status_code == 200
     assert not logs.get_log(conn, day)["reviewed_at"]
-    assert eng.post(url + "/review", json={"action": "approve"}).status_code == 200
+    assert eng.post(url + "/review", json={"action": "approve"}).status_code == 409
+    current = eng.get(url).json()
+    assert current["version"] > returned["version"]
+    assert eng.post(url + "/review", json={"action": "approve", "version": current["version"]}).status_code == 200
     rows = logs.progress_rows_of(conn, w["id"])
     assert [r["qty"] for r in rows["active"]] == [7]
     assert [r["qty"] for r in rows["voided"]] == [6]

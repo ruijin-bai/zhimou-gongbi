@@ -59,7 +59,7 @@ def build_network(conn, project_id: int, as_of: date, use_calendar: bool = True,
     cals, cal_names = _calendars(conn, imp, acts, as_of) if use_calendar else ({}, [])
     cal = 1.0 if cals else 7.0 / max(1.0, min(7.0, wpw))   # 有 P6 日历时工期保持工作日，由日历换算日期
     rels = all_(conn, "SELECT pred_code, succ_code, kind, lag_d FROM relations WHERE import_id=?", (imp["id"],))
-    state = (progress_state(conn, project_id, imp, before=(as_of + timedelta(days=1)).isoformat())
+    state = (progress_state(conn, project_id, imp, before=(as_of + timedelta(days=1)).isoformat(), current_batch=True)
              if field_state is None else field_state)
     dd = _d(imp["data_date"])
     nodes = {}
@@ -344,20 +344,21 @@ def what_if(conn, project_id: int, measures: list[dict], as_of: str | None = Non
         before = max(v[1] for v in base.values())
         after = max(v[1] for v in r.values())
         return ({c: round(base[c][1] - r[c][1], 1) for c in targets},
-                {"base": _date(day, before), "after": _date(day, after), "gain_days": round(before - after, 1)})
+                {"base": _date(day, before), "after": _date(day, after), "gain_days": round(before - after, 1)},
+                {c: _date(day, r[c][1]) for c in targets})
     singles = []
     for m in measures:
-        gains, finish = run([m])
-        singles.append({**m, "gain": gains, "project_finish": finish})
-    combined, project_finish = run(measures)
+        gains, finish, dates = run([m])
+        singles.append({**m, "target_dates": dates, "gain": gains, "project_finish": finish})
+    combined, project_finish, dates = run(measures)
     # 在同一份网络上逐一撤下措施，保留其余投入。并行线路的工期收益不可直接相加。
     for i, single in enumerate(singles):
-        node_gains, without = run(measures[:i] + measures[i + 1:])
+        node_gains, without, single["without_dates"] = run(measures[:i] + measures[i + 1:])
         single["target_loss_days"] = {k: round(combined[k] - g, 1) for k, g in node_gains.items()
                                       if combined[k] > g}
         single["without_measure"] = without
         single["gain_at_risk_days"] = round(project_finish["gain_days"] - without["gain_days"], 1)
     return {"targets": [{"code": c, "name": nodes[c]["name"], "base": _date(day, base[c][1]),
-                         "after": _date(day, base[c][1] - combined[c]), "gain_days": combined[c]} for c in targets],
+                         "after": dates[c], "gain_days": combined[c]} for c in targets],
             "measures": singles, "project_finish": project_finish, "import_id": net["import"]["id"], "as_of": day.isoformat(),
             "assumption": "只调整所列作业剩余工期系数，不改变逻辑关系和日历。资源是否到位需现场确认，组合效果单独复算。"}

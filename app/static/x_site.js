@@ -48,6 +48,20 @@
           <button v-if="list.unresolved && list.can_write" class="btn" :disabled="busy" @click="organize">{{ busy ? '归并中' : '归并未识别部位（' + list.unresolved + '）' }}</button>
           <span v-else-if="list.unresolved" class="tiny muted">{{ list.unresolved }} 处部位未识别，已归入“未归部位”</span>
           <span class="grow"></span><span class="tiny muted">共 {{ list.parts.length }} 个部位 · 部位按 P6 作业 WBS 与墩台编号识别</span></div>
+        <details class="zb-card mb" v-if="list.can_write && (list.unresolved || Object.keys(list.aliases||{}).length)">
+          <summary>核对部位归属 · {{list.unresolved}} 处未识别</summary>
+          <div class="small muted mt">同一写法统一归档。撤回后按原记录检索，原单内容保持不变。</div>
+          <div class="row wrap mt" v-for="(target,label) in list.aliases" :key="label">
+            <span>{{label}} → {{target}}</span>
+            <button class="btn sm" :disabled="busy" @click="reassign(label,target,'')">撤回归并</button>
+          </div>
+          <div class="row wrap mt" v-for="label in list.unresolved_labels" :key="label">
+            <b>{{label}}</b><select class="in" :aria-label="label+'的归属部位'" v-model="targets[label]">
+              <option v-for="p in list.parts.filter(x=>x.name!=='未归部位')" :value="p.name">{{p.name}}</option>
+            </select>
+            <button class="btn sm" :disabled="busy || !targets[label]" @click="reassign(label,'',targets[label])">确认归属</button>
+          </div>
+        </details>
         <div v-if="org && list.can_write" class="xs-result mb" role="status">
           <b>本次核对 {{ org.labels }} 种写法，{{ org.merged ? '已归并 ' + org.merged + ' 处' : '未找到可靠匹配' }}</b>
           <template v-if="list.unresolved"> · {{ list.unresolved }} 处仍保留在原记录中
@@ -94,7 +108,7 @@
             <div v-for="(it, i) in g.items" :key="g.date + i" :class="['xs-item', 't-' + it.type]">
               <div class="xs-ico"><ic :n="icon[it.type]"></ic></div>
               <div class="grow">
-                <div class="row wrap"><b>{{ it.title }}</b>
+                <div class="row wrap"><b>{{ it.title }}</b><button class="btn sm" v-if="it.conceal_id && harbour" @click="go('conceal',{id:it.conceal_id})">查看验收原单</button>
                   <span v-if="it.type === 'hazard'" :class="['chip', lvChip[it.level]]">{{ lv[it.level] }}级</span>
                   <span v-if="it.type === 'hazard'" :class="['chip', it.open ? 'orange' : (it.status === 'resolved' ? 'green' : '')]">{{ fstatus[it.status] }}</span>
                   <span v-if="it.type === 'qc'" :class="['chip', it.done ? 'green' : 'orange']">{{ it.done ? '已完成' : '待完成' }}</span>
@@ -115,7 +129,7 @@
           <div class="tiny muted" v-if="d.truncated">仅显示最近 400 条，完整记录见导出文件。</div></section>
       </template>
       <div v-if="!list && !d && !err" class="empty">加载中</div></div>`,
-    data: () => ({ list: null, seq:0, org:null, d: null, err: "", q: "", type: "", busy: false, icon: TYPE_ICON, lv: LV, lvChip: LV_CHIP, fstatus: FSTATUS, fold: {} }),
+    data: () => ({ list: null, seq:0, org:null, targets:{}, d: null, err: "", q: "", type: "", busy: false, icon: TYPE_ICON, lv: LV, lvChip: LV_CHIP, fstatus: FSTATUS, fold: {} }),
     computed: {
       part() { return store.route.params.part || ""; },
       s() { return this.d.stats; },
@@ -159,6 +173,14 @@
         try { const r = await POST("/api/sites/summary", { part: this.part }); toast(r.source === "ai" ? "概况已生成" : "模型输出未通过数字校验，已改用规则概况"); await this.load(); }
         catch (e) { toast(e.message, true); } finally { this.busy = false; }
       },
+      async reassign(label,expected,target) {
+        this.busy=true;
+        try {
+          await PUT("/api/sites/alias",{label,expected,target});
+          this.org=null; this.targets={}; await this.load();
+          toast(target?"已重新归档":"已撤回归并");
+        } catch(e) { toast(e.message,true); } finally { this.busy=false; }
+      },
       async organize() {
         this.busy = true;
         try { this.org = await POST("/api/sites/organize"); await this.load(); }
@@ -185,7 +207,7 @@
         <div class="tiny muted">{{ e.impact.basis }}。</div></div>
       <div class="xs-sec" v-if="nar && nar.evidence && nar.evidence.length"><b>证据清单</b><ul><li v-for="(t, i) in nar.evidence" :key="i" class="small">{{ t }}</li></ul></div>
       <div class="xs-sec"><b>当日日志原文</b>
-        <div v-for="l in e.logs" :key="l.id" class="xs-log"><div class="tiny muted">L{{ l.id }} · {{ l.date }} · {{ l.author }} · 天气：{{ l.weather || '日志未记录' }}<span v-if="!l.confirmed" class="chip orange">未周确认</span></div>
+        <div v-for="l in e.logs" :key="l.id" class="xs-log"><div class="tiny muted"><a :href="'#/log?id='+l.id">查看日志 L{{ l.id }}</a> · {{ l.date }} · {{ l.author }} · 天气：{{ l.weather || '日志未记录' }}<span v-if="!l.confirmed" class="chip orange">未周确认</span></div>
           <div class="small pre">{{ l.voice_text || recordText(l.summary) || '（无口述原文）' }}</div>
           <div class="small" v-for="(i, j) in l.issues" :key="j">• {{ i.type }}/{{ i.severity }}：{{ i.desc }}<span class="muted"> · 措施：{{ i.measure || '未填' }}</span></div></div></div>
       <div class="xs-sec"><b>当日人机投入（费用依据）</b><div class="scroll-x"><table class="t ra-tbl"><thead><tr><th>日期</th><th>人员</th><th>机械</th></tr></thead><tbody>

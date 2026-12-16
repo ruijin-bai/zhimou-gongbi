@@ -26,7 +26,7 @@ def world(env):
     conn.execute("UPDATE users SET company='甲' WHERE username='tech1'")
     conn.execute("UPDATE users SET company='乙' WHERE username='tech2'")
     conn.close()
-    assert login("pm").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
+    assert login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
     return env
 
 
@@ -133,7 +133,7 @@ def test_prev_done_missing_then_ok(world):
     c = _cond(d, "prev_done")
     assert c["auto_state"] == "missing" and c["effective"] == "missing" and "3#墩桩基施工" in c["auto_text"] and "80%" in c["auto_text"]
     # 前道工序完成 100% → 自动具备
-    assert login("pm").post("/api/p6/import", files={"file": ("plan2.xer", sample_xer(progress={"M0000": 100, "A1010": 100, "A2010": 60, "A3010": 50, "A4010": 10}), "application/octet-stream")}).status_code == 200
+    assert login("admin").post("/api/p6/import", files={"file": ("plan2.xer", sample_xer(progress={"M0000": 100, "A1010": 100, "A2010": 60, "A3010": 50, "A4010": 10}), "application/octet-stream")}).status_code == 200
     c = _cond(eng.get("/api/gate/A1020").json(), "prev_done")
     assert c["auto_state"] == "ok" and c["effective"] == "ready" and c["source"] == "auto" and c["manual"] is None
 
@@ -143,7 +143,7 @@ def test_prev_done_from_confirmed_logs(world):
     pid, uid = world["project_id"], world["users"]["tech1"]
     today = date.today().isoformat()
     lid = dbmod.insert(conn, "logs", {"project_id": pid, "author_id": uid, "log_date": today, "mode": "ai", "status": "approved",
-                                      "content_json": "{}", "started_at": "x", "period": "day", "auto": 1})
+                                      "content_json": "{}", "started_at": "x", "submitted_at": dbmod.now_iso(), "period": "day", "auto": 1})
     dbmod.insert(conn, "log_progress", {"log_id": lid, "project_id": pid, "log_date": today, "activity_code": "A1010", "qty": 1, "unit": "根", "pct": 100, "note": ""})
     conn.close()
     eng = login("eng")
@@ -286,7 +286,7 @@ def test_verdicts(world):
     # 全部落实 → 可开工；有受阻 → 受阻
     for c in eng.get("/api/gate/A1030").json()["conditions"]:
         st = "na" if c["key"] == "weather" else "ready"
-        eng.put(f"/api/gate/A1030/items/{c['key']}", json={"state": st, "note": "季节无需考虑" if st == "na" else ""})
+        eng.put(f"/api/gate/A1030/items/{c['key']}", json={"state": st, "note": "季节无需考虑" if st == "na" else "现场已核原件", "evidence_version": c.get("evidence_version")})
     d = eng.get("/api/gate/A1030").json()
     assert d["verdict"] == "ready" and d["verdict_name"] == "可开工" and d["gap_n"] == 0 and d["na_n"] == 1
     d = eng.put("/api/gate/A1030/items/trucks", json={"state": "blocked", "note": "泵车检修"}).json()
@@ -403,7 +403,7 @@ def test_digest(world):
     # 全部落实后不再出现
     for code in ("A1020", "A3020"):
         for c in eng.get(f"/api/gate/{code}").json()["conditions"]:
-            eng.put(f"/api/gate/{code}/items/{c['key']}", json={"state": "ready"})
+            eng.put(f"/api/gate/{code}/items/{c['key']}", json={"state": "ready", "note": "现场已核原件", "evidence_version": c.get("evidence_version")})
     assert {i["code"] for i in _digest("eng")["items"]}.isdisjoint({"A1020", "A3020"})
 
 
@@ -442,7 +442,7 @@ def test_notify_skips_when_nothing_missing(world):
     eng = login("eng")
     for code in ("A1020", "A3020"):
         for c in eng.get(f"/api/gate/{code}").json()["conditions"]:
-            eng.put(f"/api/gate/{code}/items/{c['key']}", json={"state": "ready"})
+            eng.put(f"/api/gate/{code}/items/{c['key']}", json={"state": "ready", "note": "现场已核原件", "evidence_version": c.get("evidence_version")})
     conn = dbmod.connect()
     assert gate_svc.notify_due(conn, world["project_id"])["sent"] == 0
     conn.close()

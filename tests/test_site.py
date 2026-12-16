@@ -40,7 +40,7 @@ def _world(env):
     _team(env)
     _add_boss(env)
     pm = login("pm")
-    assert pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
+    assert login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
     conn = dbmod.connect()
     pid = env["project_id"]
     work = lambda d, code="A1010": {"part": "3#墩", "process": "桩基", "desc": f"3#墩桩基施工 {d}", "activity_code": code}  # noqa: E731
@@ -63,7 +63,7 @@ def _world(env):
     ids["x"] = _mklog(conn, env, "tech1", D(7), {"works": [], "labor": [], "machinery": [], "issues": [
         {"type": "安全", "severity": "低", "desc": "个别工人未戴手套", "measure": "已纠正", "activity_code": ""}]})
     # 照片：日志照片（带拍摄时间与地点）、随手拍隐患（地点写3#墩东侧）、随手记照片
-    taken = f"{D(4)}T14:20:00"
+    taken = f"{D(4)}T14:20:37"
     ids["p_log"] = _photo(conn, env, "tech1", (90, 100, 110), ids["e1"], taken=taken, place="3#墩", lat=22.5)
     ids["p_hz"] = _photo(conn, env, "tech1", (200, 50, 50), purpose="safety", place="3#墩东侧")
     ids["p_note"] = _photo(conn, env, "tech1", (50, 120, 60))
@@ -120,7 +120,7 @@ def test_parts_archive_and_scope(env):
     act = next(a for a in d["stats"]["activities"] if a["code"] == "A1010")
     assert act["qty"] == [{"qty": 36.0, "unit": "根"}] and act["log_pct"] == 30
     ph = next(i for i in d["items"] if i["type"] == "photo")["photos"][0]
-    assert ph["taken_at"] == f"{D(4)}T14:20" and ph["geo"]["lat"] == 22.5
+    assert ph["taken_at"] == f"{D(4)}T14:20:37" and ph["geo"]["lat"] == 22.5
     hz = next(i for i in d["items"] if i["type"] == "hazard")
     assert hz["open"] and hz["photos"] and hz["finding_id"] == ids["hz"]
     only = pm.get("/api/sites/detail", params={"part": "3#墩", "types": "hazard,qc"}).json()
@@ -215,7 +215,7 @@ def test_claim_events_and_pack(env):
     # 基线：D6/D5/D2 三天均10根；事件日2根、4根 → 损失 0.8+0.6=1.4 天
     assert imp["code"] == "A1010" and imp["baseline"] == 10 and imp["loss_days"] == 1.4 and ev["impact"]["est_loss_days"] == 1.4
     assert [l["date"] for l in ev["logs"]] == [D(4), D(3)] and ev["logs"][0]["voice_text"].startswith("旋挖钻故障")
-    assert ev["photos"][0]["taken_at"] == f"{D(4)}T14:20" and ev["photos"][0]["id"] == ids["p_log"]
+    assert ev["photos"][0]["taken_at"] == f"{D(4)}T14:20:37" and ev["photos"][0]["id"] == ids["p_log"]
     assert any(p["id"] == ids["p_note"] for p in ev["photos"])  # 事件日的随手记照片
     assert ev["labor_machinery"][0]["machinery"][0]["status"] == "故障" and ev["labor_machinery"][0]["labor"][0]["count"] == 12
     gap_items = " ".join(g["item"] for g in ev["gaps"])

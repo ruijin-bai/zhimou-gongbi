@@ -240,7 +240,7 @@ def _retry_after(resp: Any, default: float, cap: float = 60.0) -> float:
 
 
 def _dispatch(lane: str, send: Callable[[pool.PoolKey], Any], events: list[str], tries: list[int],
-              *, provider: str | None = None, project_id=None, kind="") -> tuple[pool.PoolKey, Any]:
+              *, provider: str | None = None, project_id=None, kind="", task=None) -> tuple[pool.PoolKey, Any]:
     """带重试与 Key 调度地发出一次请求，只在拿到 HTTP 200 时返回 (key, resp)。
 
     - 网络错误/连接超时：退避重试 MAX_NET_RETRIES 次；读超时：重试 MAX_READ_TIMEOUT_RETRIES 次；5xx：重试 MAX_SERVER_RETRIES 次；
@@ -276,7 +276,10 @@ def _dispatch(lane: str, send: Callable[[pool.PoolKey], Any], events: list[str],
                 continue
             raise fail(pool.unavailable_message(lane, provider=provider), "rate" if wait is not None else "quota")
         try:
-            request_budget.reserve(project_id, kind)
+            request_budget.reserve(project_id, kind, key=key, lane=lane, provider=provider, task=task)
+        except request_budget.KeyUnavailable:
+            tried.append(key.id)
+            continue
         except request_budget.LimitReached as exc:
             raise fail(str(exc), "quota") from None
         tried.append(key.id)
@@ -340,7 +343,7 @@ def chat_payload(provider: str, model: str, messages: list[dict], max_tokens: in
 
 
 def _post(model: str, messages: list[dict], max_tokens: int, temperature: float, lane: str = "core",
-          *, provider: str | None = None, project_id=None, kind="") -> tuple[str, dict]:
+          *, provider: str | None = None, project_id=None, kind="", task=None) -> tuple[str, dict]:
     provider = provider or pool.current_provider()
     events: list[str] = []
     if not settings.ai_host_allowed(provider):
@@ -361,7 +364,7 @@ def _post(model: str, messages: list[dict], max_tokens: int, temperature: float,
                 json=payload,
             )
 
-    key, resp = _dispatch(lane, send, events, tries, provider=provider, project_id=project_id, kind=kind)
+    key, resp = _dispatch(lane, send, events, tries, provider=provider, project_id=project_id, kind=kind, task=task)
     try:
         body = resp.json()
         choice = body["choices"][0]
@@ -380,21 +383,6 @@ def _post(model: str, messages: list[dict], max_tokens: int, temperature: float,
     usage["_events"] = events
     usage["_tries"] = tries[0]
     return content or "", usage
-
-
-def _user_cap_check(user_id: int | None) -> None:
-    cap = int(pool.get_config().get("user_daily_calls") or 0)
-    if not cap or user_id is None:
-        return
-    conn = connect()
-    try:
-        role = conn.execute("SELECT role FROM users WHERE id=?", (user_id,)).fetchone()
-        if role and role["role"] == "admin":
-            return
-        if pool.user_calls_today(conn, user_id) >= cap:
-            raise AIError(f"今日 AI 调用已达个人上限（{cap} 次），明天自动恢复，或联系管理员调整")
-    finally:
-        conn.close()
 
 
 class _BadOutput(ValueError):
@@ -443,7 +431,7 @@ def _call(model: str, messages: list[dict], max_tokens: int, temperature: float,
     """调用 _post 并把重试事件与 HTTP 请求数累计到 st（成功或失败都记）。"""
     try:
         text, usage = _post(model, messages, max_tokens, temperature, lane, provider=st["provider"],
-                            project_id=st["project_id"], kind=st["kind"])
+                            project_id=st["project_id"], kind=st["kind"], task=st["task"])
     except AIError as exc:
         st["events"].extend(exc.events)
         st["calls"] += int(getattr(exc, "tries", 0) or 0)
@@ -457,6 +445,16 @@ def _call(model: str, messages: list[dict], max_tokens: int, temperature: float,
 _ACT_REF = re.compile(r"（[A-Z]{1,5}-?\d{2,6}）")
 ACT_NAME_RULE = ("【作业称呼】给人看的文字里提到 P6 作业时，只写事实中“简称（代码）”的中文简称，不写作业代码；"
                  "要求输出代码的结构化字段（如 activity_code、refs）照常填代码。")
+
+
+def _notify_ops(pid, rid):
+    from ..services.ops_notices import on_failure
+    from contextlib import closing
+    try:
+        with closing(connect()) as conn:
+            on_failure(conn, pid, rid)
+    except Exception:
+        log.warning("站内运维提示未写入，运行记录 #%s", rid)
 
 
 def call_json(
@@ -496,7 +494,9 @@ def call_json(
     err_kind = "other"
     data: Any = None
     repaired, degraded = False, ""
-    st: dict = {"events": [], "calls": 0, "provider": provider, "project_id": project_id, "kind": kind}
+    st: dict = {"events": [], "calls": 0, "provider": provider, "project_id": project_id, "kind": kind,
+                "task": request_budget.Task(user_id)}
+    parts: dict[str, dict] = {}
     try:
         if provider == "mock":
             data = mock()
@@ -504,9 +504,7 @@ def call_json(
             if validate:
                 data = validate(data)
         else:
-            _user_cap_check(user_id)
             messages = _messages(system, user, images)
-            parts: dict[str, dict] = {}
             texts: list[str] = []
             text, u = _call(model, messages, max_tokens, temperature, lane, st)
             parts["first"], output_text = u, text
@@ -548,7 +546,6 @@ def call_json(
                                 continue
                         if data is _NONE:
                             raise AIError(f"模型输出无法解析为约定结构：{why}", "format") from None
-            usage = parts["first"] if len(parts) == 1 else parts
     except AIError as exc:
         error, err_kind = str(exc), exc.kind
     except (ValueError, TypeError, KeyError) as exc:  # 离线 mock 的校验失败
@@ -557,8 +554,11 @@ def call_json(
         log.exception("AI 调用内部错误：%s", kind)
         error, err_kind = f"内部错误（{type(exc).__name__}）", "other"
     latency = int((time.monotonic() - started) * 1000)
-    if st["calls"]:
-        meta["http_calls"] = st["calls"]
+    # 修复/重答被额度、暂停或拒绝打断时，也要保留前几步已收到的用量。
+    usage = parts["first"] if len(parts) == 1 else parts
+    meta["http_calls"] = st["calls"]
+    if error:
+        meta["error_kind"] = err_kind
     if st["events"]:
         meta["events"] = st["events"][:12]
     if repaired:
@@ -576,6 +576,7 @@ def call_json(
     finally:
         conn.close()
     if error:
+        _notify_ops(project_id, run_id)
         raise AIError(error, err_kind, st["events"])
     return AIResult(data=data, run_id=run_id, provider=provider, model=model, latency_ms=latency,
                     repaired=repaired, degraded=degraded, events=st["events"] or None)
@@ -601,7 +602,7 @@ def transcribe(path: str, filename: str, *, project_id: int | None, user_id: int
                 raise AIError("AI 接口地址不在境内白名单内")
             if pool.paused():
                 raise AIError("管理员已暂停 AI 调用")
-            _user_cap_check(user_id)
+            task = request_budget.Task(user_id)
             if provider not in PROVIDER_NAMES:
                 raise AIError("当前环境已关闭外部 AI 调用", "paused")
             if provider == "deepseek":
@@ -624,34 +625,41 @@ def transcribe(path: str, filename: str, *, project_id: int | None, user_id: int
                         return c.post(url, headers={"Authorization": f"Bearer {key.secret}", "User-Agent": _UA},
                                       data=form, files={"file": (upload_name, chunk, mime)})
 
-                key, resp = _dispatch("asr", send, events, tries, provider=provider, project_id=project_id, kind="asr")
+                key, resp = _dispatch("asr", send, events, tries, provider=provider, project_id=project_id,
+                                      kind="asr", task=task)
+                used = 0
                 try:
                     result = resp.json()
                     segment = result.get("text") if isinstance(result, dict) else None
+                    if isinstance(result, dict) and isinstance(result.get("usage"), dict):
+                        used = pool.tokens_of(result["usage"])
+                        usage["total_tokens"] = usage.get("total_tokens", 0) + used
                     if not isinstance(segment, str) or not segment.strip():
                         raise AIError("语音识别结果为空", "format")
                 except (ValueError, AIError):
-                    pool.record(key, "asr", False)
+                    pool.record(key, "asr", False, used)
                     raise AIError("语音识别结果为空或格式异常", "format") from None
-                pool.record(key, "asr", True)
+                pool.record(key, "asr", True, used)
                 parts.append(segment.strip())
                 usage.update(_key=key.label, segments=len(parts))
             if not parts:
                 raise AIError("录音没有可转写的音频")
             text = "\n".join(parts)
     except (AIError, AudioConversionError) as exc:
-        error = str(exc)
+        error, reason = str(exc), getattr(exc, "kind", "format")
     except (httpx.HTTPError, ValueError, OSError) as exc:
         error = f"语音识别失败：{type(exc).__name__}"
+        reason = "timeout" if isinstance(exc, httpx.TimeoutException) else "net" if isinstance(exc,httpx.HTTPError) else "other"
     latency = int((time.monotonic() - started) * 1000)
     conn = connect()
     try:
         run_id = insert(conn, "ai_runs", {"project_id": project_id, "kind": "asr", "provider": provider, "model": model or "",
-                                          "prompt_version": "asr", "input_meta_json": dumps({"file": filename[-40:], "lane": "asr", "http_calls": tries[0], **({"events": events[:12]} if events else {})}),
+                                          "prompt_version": "asr", "input_meta_json": dumps({"lane": "asr", "http_calls": tries[0], **({"error_kind": reason} if error else {}), **({"events": events[:12]} if events else {})}),
                                           "output_text": (text or "")[:4000], "ok": 0 if error else 1, "latency_ms": latency,
                                           "tokens_json": dumps(usage), "error": error, "created_by": user_id, "created_at": now_iso()})
     finally:
         conn.close()
     if error:
+        _notify_ops(project_id, run_id)
         raise AIError(error)
     return AIResult(data=text, run_id=run_id, provider=provider, model=model, latency_ms=latency)

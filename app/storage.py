@@ -4,6 +4,14 @@ import os
 import sqlite3
 from contextlib import closing
 
+SCHEMA_VERSION = 17
+
+
+def check_version(version):
+    if version < 0 or version > SCHEMA_VERSION:
+        raise ValueError(f"数据库版本 {version} 与当前程序不兼容（最高 {SCHEMA_VERSION}），请使用配套版本，禁止降级覆盖")
+
+
 ROOT = Path(__file__).resolve().parents[1]
 HOME = ROOT.parent / "智眸工笔_数据"
 BACKUPS = ROOT.parent / "智眸工笔_备份"
@@ -39,6 +47,7 @@ def require(role):
 def verify_db(path, role, *, immutable=False):
     db = path / "zhimou.db"
     with closing(sqlite3.connect(db.as_uri() + "?mode=ro" + ("&immutable=1" if immutable else ""), uri=True)) as c:
+        check_version(c.execute("PRAGMA user_version").fetchone()[0])
         total, sim, road = c.execute(
             "SELECT count(*), sum(CASE WHEN json_extract(config_json,'$.simulation')=1 THEN 1 ELSE 0 END),"
             "sum(code='SIM-ROAD') FROM projects").fetchone()

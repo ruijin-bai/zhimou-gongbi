@@ -10,8 +10,9 @@ from typing import Any, Iterable, Iterator
 
 from .config import settings
 from .roles import ROLES
+from . import trial_source
+from .storage import SCHEMA_VERSION, check_version
 
-SCHEMA_VERSION = 11
 _ROLE_CHECK = ",".join(f"'{r}'" for r in ROLES)
 
 SCHEMA = """
@@ -34,7 +35,8 @@ CREATE TABLE IF NOT EXISTS users (
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     company TEXT NOT NULL DEFAULT '',
-    local INTEGER NOT NULL DEFAULT 0
+    local INTEGER NOT NULL DEFAULT 0,
+    session_version INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS p6_imports (
     id INTEGER PRIMARY KEY,
@@ -125,7 +127,56 @@ CREATE TABLE IF NOT EXISTS logs (
     period TEXT NOT NULL DEFAULT 'day' CHECK (period IN ('day','week')),
     period_end TEXT,
     auto INTEGER NOT NULL DEFAULT 0,
-    UNIQUE (project_id, author_id, log_date, mode, period)
+    unit_owner TEXT, unit_role TEXT, unit_scope TEXT, unit_company TEXT,
+    unit_source TEXT, unit_version INTEGER,
+    UNIQUE (project_id, author_id, log_date, mode, period, unit_owner, unit_role)
+);
+CREATE TABLE IF NOT EXISTS log_unit_history (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    log_id INTEGER NOT NULL REFERENCES logs(id) ON DELETE CASCADE,
+    version INTEGER NOT NULL, company TEXT, submit_role TEXT, scope TEXT,
+    source TEXT NOT NULL, operator_id INTEGER NOT NULL REFERENCES users(id),
+    recorded_at TEXT NOT NULL, evidence TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS ix_log_unit ON log_unit_history(log_id, id);
+
+CREATE TABLE IF NOT EXISTS log_plan_basis (
+    log_id INTEGER PRIMARY KEY REFERENCES logs(id) ON DELETE CASCADE,
+    import_id INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS warning_targets (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    import_id INTEGER NOT NULL UNIQUE REFERENCES p6_imports(id) ON DELETE CASCADE,
+    approval_ref TEXT NOT NULL,
+    thresholds_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    reviewer INTEGER NOT NULL REFERENCES users(id),
+    UNIQUE(project_id,approval_ref)
+);
+CREATE TABLE IF NOT EXISTS warning_checks (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    import_id INTEGER NOT NULL REFERENCES p6_imports(id) ON DELETE CASCADE,
+    judge_date TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    signature TEXT NOT NULL,
+    evidence_json TEXT NOT NULL,
+    UNIQUE(project_id,import_id,judge_date,signature)
+);
+CREATE TABLE IF NOT EXISTS warning_reviews (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    check_id INTEGER NOT NULL REFERENCES warning_checks(id) ON DELETE CASCADE,
+    code TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    outcome_import INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    reference TEXT NOT NULL,
+    reviewer INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL,
+    UNIQUE(check_id,code,kind)
 );
 CREATE TABLE IF NOT EXISTS log_progress (
     id INTEGER PRIMARY KEY,
@@ -183,6 +234,7 @@ CREATE TABLE IF NOT EXISTS ai_runs (
 );
 CREATE TABLE IF NOT EXISTS alerts (
     id INTEGER PRIMARY KEY,
+    review_round INTEGER NOT NULL DEFAULT 1,
     project_id INTEGER NOT NULL REFERENCES projects(id),
     import_id INTEGER NOT NULL,
     fingerprint TEXT NOT NULL,
@@ -393,6 +445,8 @@ def connect() -> sqlite3.Connection:
     conn.row_factory = _dict_factory
     conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA busy_timeout=15000")
+    if trial_source.current.get():
+        trial_source.attach(conn, now_iso)
     return conn
 
 
@@ -405,12 +459,18 @@ def init_db() -> None:
         settings.export_dir.mkdir(parents=True, exist_ok=True)
         conn = connect()
         try:
+            from .services import log_units
+            version = conn.execute("PRAGMA user_version").fetchone()["user_version"]
+            check_version(version)
+            log_units.backup_before_upgrade(conn, settings.db_path, version)
             conn.execute("PRAGMA journal_mode=WAL")
             _migrate(conn)
             conn.executescript(SCHEMA)
             from . import routers  # 扩展模块自带的表（延迟导入，避免循环）
             routers.apply_schema(conn)
-            conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            if "trial_origin" not in {r["name"] for r in conn.execute("PRAGMA table_info(voice_pending)")}:
+                raise ValueError("语音来源迁移失败，未更新版本")
+            log_units.install(conn)
         finally:
             conn.close()
         _initialized = True
@@ -418,7 +478,8 @@ def init_db() -> None:
 
 def _migrate(conn: sqlite3.Connection) -> None:
     ver = conn.execute("PRAGMA user_version").fetchone()["user_version"]
-    if ver == 0 or ver >= SCHEMA_VERSION:
+    check_version(ver)
+    if ver == 0 or ver == SCHEMA_VERSION:
         return
     if ver < 2:
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(media)").fetchall()}
@@ -532,6 +593,14 @@ def _migrate(conn: sqlite3.Connection) -> None:
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
         if cols and "local" not in cols:
             conn.execute("ALTER TABLE users ADD COLUMN local INTEGER NOT NULL DEFAULT 0")
+    if ver < 12:
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(alerts)")}
+        if cols and "review_round" not in cols:
+            conn.execute("ALTER TABLE alerts ADD COLUMN review_round INTEGER NOT NULL DEFAULT 1")
+    if ver < 13:
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)")}
+        if cols and "session_version" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0")
 
 
 @contextmanager
@@ -556,9 +625,19 @@ def all_(conn: sqlite3.Connection, sql: str, params: Iterable = ()) -> list[dict
 
 
 def insert(conn: sqlite3.Connection, table: str, values: dict) -> int:
+    if table in {"logs","notes","media","xlsx_imports","voice_pending"}:
+        from .services import log_units
+        values = log_units.on_create(conn, table, values)
     cols = ", ".join(values)
     marks = ", ".join("?" for _ in values)
-    cur = conn.execute(f"INSERT INTO {table} ({cols}) VALUES ({marks})", tuple(values.values()))
+    if table == "notes" and "id" not in values:
+        # 原单删除后仍有来源、离线回执与审计引用，不能让 SQLite 把已用过的编号分配给新随手记。
+        cur = conn.execute(f"""INSERT INTO notes (id, {cols})
+                    SELECT MAX(COALESCE((SELECT MAX(id) FROM notes),0),
+                               COALESCE((SELECT MAX(ref_id) FROM events WHERE kind IN ('note.add','historical.source','note.retired')),0))
+                           + 1, {marks}""", tuple(values.values()))
+    else:
+        cur = conn.execute(f"INSERT INTO {table} ({cols}) VALUES ({marks})", tuple(values.values()))
     return int(cur.lastrowid)
 
 

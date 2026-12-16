@@ -54,7 +54,7 @@ vm.runInContext(fs.readFileSync(path.join(dir, 'vendor/vue.global.prod.js'), 'ut
 // 与 core.js 同形的扩展点与全局函数（桩）
 ctx.EXT = { routes: {}, navPages: [], aliases: {}, route(n, c) { this.routes[n] = c; },
   nav(role, page) { this.navPages.push({ short: '', icon: 'layers', ...page, roles: role === '*' ? ['*'] : [].concat(role) }); } };
-ctx.store = { me: { user: { role: 'eng_sup' }, project: { features: {} } }, route: { name: 'backtest', params: {} } };
+ctx.store = { me: { warning_access: {source:'business', real:true, writable:true}, user: { role: 'eng_sup' }, project: { features: {} } }, route: { name: 'backtest', params: {} } };
 ctx.roleOf = () => ctx.store.me.user.role;
 ctx.go = (...a) => calls.push(['go', ...a]);
 ctx.toast = (m, e) => calls.push(['toast', m, !!e]);
@@ -116,7 +116,7 @@ const lastOf = (kind) => calls.filter((c) => c[0] === kind).pop();
   out.split = { ok: out.split.ok.map((f) => f.name), bad: out.split.bad.map((f) => f.name) };
   out.exclOk = [M.btExcludeOk(VIEW.periods_report, []), M.btExcludeOk(VIEW.periods_report, VIEW.periods_report.slice(0, 2).map((p) => p.data_date)),
                 M.btExcludeOk(VIEW.periods_report, VIEW.periods_report.slice(0, 3).map((p) => p.data_date))];
-  const real = { ...clone(VIEW), source: 'real', source_name: '真实项目数据', source_note: '真实数据，不在仿真时间线内', label: 'LPR1', created_at: '2026-10-08T21:30:00' };
+  const real = { ...clone(VIEW), source: 'real', can_adopt: true, source_name: '真实项目数据', source_note: '真实数据，不在仿真时间线内', label: 'LPR1', created_at: '2026-10-08T21:30:00' };
   out.meta = { test: M.btMeta(VIEW), real: M.btMeta(real) };
   out.headline = { test: M.btHeadline(VIEW), real: M.btHeadline(real) };
 
@@ -162,6 +162,8 @@ const lastOf = (kind) => calls.filter((c) => c[0] === kind).pop();
   const ro = inst(C.BtSens, { v: real, canAdopt: false, liveRed: 1 });
   ro.pick(2, 3);
   out.sens.readonlySel = ro.sel;
+  out.sens.notes = ["仅允许演练","需要管理员重新核定阈值"].map(adopt_note =>
+    inst(C.BtSens,{v:{...real,adopt_note},canAdopt:false,accessMessage:"仅允许演练"}).adoptNote);
 
   // 6. 页面：默认先看真实数据，没有再看测试数据；两者都没有显示空状态，按钮直接打开文件选择
   let clicks = 0;
@@ -215,6 +217,32 @@ const lastOf = (kind) => calls.filter((c) => c[0] === kind).pop();
   await byId.load();
   out.page.byId = { id: byId.v && byId.v.id, src: byId.src, get: calls.filter((c) => c[0] === 'GET').map((c) => c[1]).includes('/api/backtest/' + VIEW.id) };
   ctx.store.route.params = {};
+  // 试填和仿真可跑测试，不能复用真实回测、采用阈值或把待核旧稿当新来源。
+  const locked = [];
+  for (const access of [{source:'trial', writable:false}, {source:'simulation', writable:true}]) {
+    ctx.store.me.warning_access = {...access, real:false};
+    const guarded = P('eng_sup', {v:real});
+    clicks = 0; calls.length = 0;
+    guarded.rerun(ex);
+    guarded.onPick({target:{files:[{name:'a.xer',size:5},{name:'b.xer',size:6}]}});
+    const selected = guarded.form.source;
+    guarded.form.source = 'real';
+    await guarded.run();
+    const denied = calls.every(c=>c[0]!=='POST');
+    guarded.form.source = 'test'; await guarded.run();
+    locked.push({selected,denied,clicks,canAdopt:guarded.canAdopt,test:lastOf('POST')?.[1]});
+  }
+  ctx.store.me.warning_access = {source:'business',real:true,writable:true};
+  replies = { '/api/backtest/latest?source=pending': {...real, source:'pending', can_adopt:false} };
+  const pending = P('eng_sup');
+  await pending.load();
+  clicks = 0; calls.length = 0;
+  pending.rerun(ex);
+  const noOrigin = P('eng_sup', {v:{...real,can_adopt:false}});
+  const stale = P('eng_sup', {v:real, thresholdIssue:'需要核定阈值'});
+  out.guard = {locked, pending:pending.src, readOnly:!pending.canAdopt && !pending.canRerun,
+    clicks, post:calls.some(c=>c[0]==='POST'), unknown:noOrigin.canAdopt, stale:stale.canAdopt,
+    canAdopt:P('eng_sup',{v:real}).canAdopt};
   process.stdout.write(JSON.stringify(out), () => process.exit(0));
 })().catch((e) => { process.stderr.write(String(e && e.stack || e)); process.exit(1); });
 """
@@ -397,7 +425,7 @@ def test_metrics_page_keeps_one_backtest_line_only():
     if not NODE:
         pytest.skip("没有 node")
     o = run_js(r"""
-      store.me = { user: { role: 'eng_sup', name: 'x' }, can: ['progress_ops'], project: { features: {} } };
+      store.me = { user: { role: 'eng_sup', name: 'x' }, can: ['progress_ops','plan_import'], project: { features: {} } };
       const c = Metrics.computed;
       const real = { at: '2026-10-08T21:30:00', source_note: '真实数据，不在仿真时间线内', periods: 6, samples: 420, precision: 0.6, precision_k: 12, precision_n: 20,
                      recall: 0.5, data_gaps: 7, weak: false, link: '#/backtest?id=3' };
@@ -420,7 +448,7 @@ def test_plan_empty_state_opens_file_picker_and_load_error_kept():
     plan = js[js.index("const Plan = {"):js.index("\n};", js.index("const Plan = {"))]
     assert "<load-state" in plan and 'class="empty">加载中' not in plan and "fmtDays" in plan     # S-1；T-12b 的 fmtDays 保留
     o = run_js(r"""
-      store.me = { user: { role: 'eng_sup', name: 'x' }, can: ['progress_ops'], project: { features: {} } };
+      store.me = { user: { role: 'eng_sup', name: 'x' }, can: ['progress_ops','plan_import'], project: { features: {} } };
       const clicks = [];
       document.getElementById = (id) => ({ click: () => clicks.push(id), focus: () => {}, scrollIntoView: () => {} });
       const a = Plan.computed.emptyAction.call({ imports: [] });
@@ -517,6 +545,28 @@ def test_page_load_prefers_real_then_test_and_role_handling(ui):
     assert "工程主管" in p["pm"]["err"] and p["pm"]["v"] is None
 
 
+def test_warning_receipt_keeps_auto_settlement_separate():
+    if not NODE:
+        pytest.skip("没有 node")
+    assert run_js(r"""
+      return [{settled_at:'1'}, {receipt_pending:true}, {read_at:'1'}, {}].map(warningReceipt);
+    """) == ["自动收起", "签收待核", "已读", "未读"]
+
+
+def test_warning_source_boundaries(ui):
+    out, _ = ui
+    assert out["sens"]["notes"] == ["", "需要管理员重新核定阈值"]
+    assert out["guard"] == {
+        "locked": [{"selected": "test", "denied": True, "clicks": 0, "canAdopt": False,
+                    "test": "/api/backtest/run"}] * 2,
+        "pending": "pending", "readOnly": True, "clicks": 0, "post": False,
+        "unknown": False, "stale": False, "canAdopt": True,
+    }
+    js = read("core.js")
+    assert 'if (warningSource) init.headers["x-zb-warning-source"] = warningSource;' in js
+    assert "warningSource !== store.me?.warning_access?.source" in js
+
+
 def test_adopt_rejected_for_test_source(env):
     """leader 决定（10-08）：仿真/测试数据的回测不能用于调整线上预警，采用阈值返回 409，项目设置与审计都不动。"""
     from contextlib import closing
@@ -576,10 +626,13 @@ def test_css_uses_color_tokens_only():
 
 def test_index_registers_assets_once():
     html = read("index.html")
-    assert html.count("/static/x_backtest.css?v=3") == 1 and html.count("/static/x_backtest.js?v=7") == 1
+    assert html.count("/static/x_backtest.css?v=4") == 1 and html.count("/static/x_backtest.js?v=12") == 1
     assert html.index("/static/x_backtest.js") < html.index("/static/nav.js") < html.index("/static/main.js")
     assert html.index("/static/core.js") < html.index("/static/x_backtest.js")
-    assert "x_ui.css?v=20" in html and "x_ui.js?v=21" in html and "views.js?v=110" in html      # 不动已有版本号（G-12）；views.js、x_ui.js 改过就跟随新版本号（T-17、D 版换皮、计划体检页头、P6 横道图、回放预警标识）
+    # 共享资源各加载一次，升级时同时核对缓存版本，不能混入旧版。
+    for asset, version in (("aifeed.js", 51), ("work.js", 3), ("x_gate.js", 20), ("cockpit.js", 39), ("x_docreg.js", 6), ("x_flow.css", 4), ("x_cmd.js", 16), ("x_pmhome.js", 34), ("x_drive.js", 7), ("x_flow.js", 4), ("circle.js", 53), ("x_conceal.js", 23), ("x_site.js", 11), ("x_tickets.js", 24), ("x_ui.css", 20), ("x_ui.js", 24), ("x_docs.js", 25), ("views.js", 138), ("x_plan.js", 23), ("core.js", 63), ("x_quick.js", 22), ("field.css", 7), ("field.js", 8), ("x_i18n.js", 9), ("tech.js", 80), ("x_xlsxlog.js", 4), ("xlsxlog.css", 1), ("camera.js", 35), ("todo.js", 30), ("mgr.js", 130), ("roles.js", 63), ("x_aimgr.js", 44), ("x_subprofile.js", 8), ("x_r_ai.css", 21)):
+        urls = re.findall(rf'(?:src|href)="(/static/{re.escape(asset)}(?:\?[^"]*)?)"', html)
+        assert urls == [f"/static/{asset}?v={version}"], asset
     if NODE:
         r = subprocess.run([NODE, "--check", str(STATIC / "x_backtest.js")], capture_output=True, text=True, timeout=60)
         assert r.returncode == 0, r.stderr

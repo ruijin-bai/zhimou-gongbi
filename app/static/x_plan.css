@@ -133,3 +133,21 @@
  .pk-network .zb-link,.pk-total button {min-height:42px}
  .pk-network .pk-job {font-size:15px;margin-bottom:3px}
 }
+
+.pk-preview, .pk-revisions, .pk-batch { overflow-wrap:anywhere; line-height:1.7; padding:8px 14px; }
+.pk-batch { padding-block:4px; gap:10px; }
+.pk-batch select, .pk-preview select { max-width:100%; font:inherit; padding:5px; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:5px; }
+.pk-preview, .pk-revisions { max-height:30vh; overflow:auto; border-block:1px solid var(--line); }
+.pk-preview { max-height:none; margin-top:8px; }
+.pk-check-item, .pk-edge { padding:6px 0; border-top:1px solid var(--line); }
+.pk-edge { display:flex; flex-wrap:wrap; gap:6px 18px; }
+.pk-batch summary, .pk-revisions summary { cursor:pointer; font-weight:600; }
+.gt .gt-vl.pk-dayline { border-left:2px solid var(--brand); }
+@media(max-width:860px) {
+ .pk-batch select { width:100%; min-width:0; }
+ .pk-batch, .pk-preview, .pk-revisions { padding-inline:10px; }
+ .pk-revisions { max-height:none; }
+ .pk-edge { display:grid; }
+ .pk-edge .zb-link { text-align:left; min-height:36px; }
+ .rp-plan .rp-imp-b input[type=file] { max-width:100%; min-width:0; }
+}

@@ -1,5 +1,6 @@
 """参赛版端到端走查（2026-10-18）发现的断点回归：催办时区、记录节奏、放行/隐蔽验收匹配、产值单位、简报与周确认在 AI 不可用时的降级、
 项目经理问答口径、扫码上报待认领、领导只看已发布、条款检索等。"""
+from contextlib import closing
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
@@ -61,15 +62,32 @@ def test_gate_rebar_not_satisfied_by_other_template():
 
 
 def test_conceal_record_linked_to_activity_does_not_cover_sibling(env):
-    conn = dbmod.connect()
-    dbmod.insert(conn, "conceal_records", {"project_id": env["project_id"], "activity_code": "CUL001", "part": "涵洞", "template_key": "foundation_pit",
-                                          "status": "ready", "created_at": dbmod.now_iso()})
-    assert conceal_svc.covered(conn, env["project_id"], activity_code="CUL001")
-    assert not conceal_svc.covered(conn, env["project_id"], activity_code="CUL002", part="涵洞")
-    dbmod.insert(conn, "conceal_records", {"project_id": env["project_id"], "activity_code": None, "part": "涵洞", "template_key": "foundation_pit",
-                                          "status": "ready", "created_at": dbmod.now_iso()})
-    assert conceal_svc.covered(conn, env["project_id"], activity_code="CUL002", part="涵洞")
-    conn.close()
+    from test_conceal import _new, _up
+
+    pm = login("pm")
+    pid = env["project_id"]
+
+    def ready(k):
+        record = _new(pm, "foundation_pit", "涵洞", None)
+        rid = record["id"]
+        for i, shot in enumerate(record["template"]["shots"]):
+            _up(pm, rid, shot=shot["key"], place="涵洞", color=(45 + i * 25, k, 120))
+        assert pm.put(f"/api/conceal/{rid}/fields", json={"fields": {
+            "elev": {"value": 10}, "strata": {"value": "合成试样"}}}).is_success
+        response = pm.post(f"/api/conceal/{rid}/ready", json={})
+        assert response.is_success and response.json()["status"] == "ready", response.text
+        return rid
+
+    with closing(dbmod.connect()) as conn:
+        dbmod.insert(conn, "conceal_records", {"project_id": pid, "activity_code": "CUL001", "part": "涵洞",
+            "template_key": "foundation_pit", "status": "ready", "created_at": dbmod.now_iso()})
+        assert not conceal_svc.covered(conn, pid, activity_code="CUL001")
+        rid = ready(40)
+        conn.execute("UPDATE conceal_records SET activity_code='CUL001' WHERE id=?", (rid,))
+        assert conceal_svc.covered(conn, pid, activity_code="CUL001")
+        assert not conceal_svc.covered(conn, pid, activity_code="CUL002", part="涵洞")
+        ready(60)
+        assert conceal_svc.covered(conn, pid, activity_code="CUL002", part="涵洞")
 
 
 def test_output_unit_aliases():
@@ -131,15 +149,15 @@ def test_sub_cannot_close_quality_issue_only_report_for_review(env):
     conn.close()
     tech = login("tech1")
     assert tech.post(f"/api/findings/{q}/status", json={"status": "resolved"}).status_code == 400
-    assert tech.post(f"/api/findings/{qc}/status", json={"status": "resolved"}).status_code == 200      # 质控提醒可自己勾选完成
-    r = tech.post(f"/api/findings/{q}/status", json={"status": "rectifying", "note": "已补垫块"})
+    assert tech.post(f"/api/findings/{qc}/status", json={"revision": tech.get(f"/api/findings/{qc}").json()["revision"], "status": "resolved"}).status_code == 200      # 质控提醒可自己勾选完成
+    r = tech.post(f"/api/findings/{q}/status", json={"revision": tech.get(f"/api/findings/{q}").json()["revision"], "status": "rectifying", "note": "已补垫块"})
     assert r.status_code == 200 and r.json()["status"] == "rectifying"
     eng = login("eng")
     todo = eng.get("/api/todo").json()["items"]
     it = next(i for i in todo if i["id"] == f"quality:{q}")
     assert [b["label"] for b in it["quick"]] == ["确认闭环", "退回重改"]
     assert any("质量整改待复核" in n["title"] for n in eng.get("/api/notifications").json())
-    assert eng.post(f"/api/findings/{q}/status", json={"status": "resolved"}).json()["status"] == "resolved"
+    assert eng.post(f"/api/findings/{q}/status", json={"revision": eng.get(f"/api/findings/{q}").json()["revision"], "status": "resolved"}).json()["status"] == "resolved"
 
 
 def test_pm_todo_lists_docs_waiting_for_confirmation(env):

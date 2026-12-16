@@ -146,11 +146,16 @@ window.QRGen = QRGen;
 // 失败指数退避重试；补传请求自身也有超时，挂住的请求不卡住整个队列；登录过期时保留队列并提示重新登录。
 // 暂存记录 kind：note 随手记 | media 照片 | voice 录音 | action 整改提交（带一份照片留底：拍摄时间早于派单被拒时可“改作随手拍”，照片不丢）。
 // core.js 的 api() 只在这里注册的钩子 window.__zbOffline 上留了入口，在线行为不变。
-const QQ = Vue.reactive({ items: [], n: 0, bad: 0, sync: "idle", online: navigator.onLine !== false, open: false, showDone: false, db: true });
+const QQ = Vue.reactive({ items: [], n: 0, bad: 0, active: "", sync: "idle", online: navigator.onLine !== false, open: false, showDone: false, db: true });
 const QV = Vue.reactive({ items: [] });  // 服务器上本人还没转写完的录音
 const isLocalRef = (x) => typeof x === "string" && x.startsWith("local:");
 const newCid = (p) => { const a = new Uint8Array(10); (window.crypto || window.msCrypto).getRandomValues(a); return p + Array.from(a, (x) => x.toString(16).padStart(2, "0")).join(""); };
 const qMyUid = () => (store.me ? store.me.user.id : 0);
+const qProject = () => store.me?.project?.id;
+// 旧暂存未记岗位/单位，不凭本次登录自动接管项目记录。
+const qUnit = () => store.me ? JSON.stringify([store.me.user.role, store.me.user.company || ""]) : "";
+const qMine = r => r.uid === qMyUid() && r.project === qProject() &&
+  (r.unit === qUnit() || (r.unit == null && qProject() == null));
 const qThumbs = new Map();  // 暂存照片的本地预览地址
 const qRectFiles = new Map();  // 刚上传成功的整改照片：服务器编号 → 照片留底（只在内存，30 分钟）；提交整改超时转暂存时随记录带上
 let qSeq = 0;
@@ -194,16 +199,15 @@ function qView(r, doneMap) {
 
 async function qRefresh() {
   if (!QQ.db) return;
-  const uid = qMyUid();
   const [recs, dones] = await Promise.all([qrun("q", "readonly", (s) => s.getAll()), qrun("done", "readonly", (s) => s.getAll())]);
-  const doneMap = new Map(dones.map((d) => [d.cid, d.sid]));
-  for (const r of recs) {
+  const doneMap = new Map(dones.filter(qMine).map((d) => [d.cid, d.sid]));
+  for (const r of recs.filter(qMine)) {
     const b = r.kind === "media" ? r.blob : r.kind === "action" && r.photo ? r.photo.blob : null;
     if (b && !qThumbs.has(r.cid)) qThumbs.set(r.cid, URL.createObjectURL(b));
   }
   const live = new Set(recs.map((r) => r.cid));
   for (const [cid, u] of qThumbs) if (!live.has(cid) && !recs.some((r) => r.kind === "note" && (r.body.media_ids || []).includes("local:" + cid))) { URL.revokeObjectURL(u); qThumbs.delete(cid); }
-  const mine = recs.filter((r) => r.uid === uid).sort((a, b) => a.seq - b.seq);
+  const mine = recs.filter((r) => qMine(r)).sort((a, b) => a.seq - b.seq);
   QQ.items = mine.map((r) => qView(r, doneMap));
   QQ.n = mine.filter((r) => r.status !== "failed").length;
   QQ.bad = mine.filter((r) => r.status === "failed").length;
@@ -213,15 +217,17 @@ async function qRefresh() {
 }
 
 async function qEnqueueMedia(fd) {
+  const owner={uid:qMyUid(),project:qProject(),unit:qUnit()};
   const files = fd.getAll("files"), purpose = fd.get("purpose") || "log", scan = fd.get("scan") === "0" ? 0 : 1;
   if (!files.length) return null;
   const out = [];
   try {
     for (let i = 0; i < files.length; i++) {
       const p = qPhotoOf(fd, i), cid = newCid("m");
-      const rec = { cid, kind: "media", uid: qMyUid(), seq: qNextSeq(), created: serverNow().toISOString(), status: "pending", tries: 0, next: 0, err: "",
+      const rec = { cid, kind: "media", ...owner, seq: qNextSeq(), created: serverNow().toISOString(), status: "pending", tries: 0, next: 0, err: "",
         blob: p.blob, name: p.name, purpose, scan, log_id: fd.get("log_id") || null, taken_at: p.taken_at, lat: p.lat, lon: p.lon, acc: p.acc, place: p.place };
       await qPut(rec);
+      if (!qMine(rec)) continue;
       qThumbs.set(cid, URL.createObjectURL(p.blob));
       out.push({ id: "local:" + cid, thumb: qThumbs.get(cid), url: qThumbs.get(cid), taken_at: rec.taken_at, name: rec.name, purpose, log_id: rec.log_id, safety_status: "queued", queued: true,
         geo: rec.lat != null ? { lat: rec.lat, lon: rec.lon, acc: rec.acc, place: rec.place } : null });
@@ -233,7 +239,7 @@ async function qEnqueueMedia(fd) {
 
 async function qEnqueueNote(body) {
   const cid = body.client_id || newCid("n");
-  const rec = { cid, kind: "note", uid: qMyUid(), seq: qNextSeq(), created: body.client_time || serverNow().toISOString(), status: "pending", tries: 0, next: 0, err: "",
+  const rec = { cid, kind: "note", uid: qMyUid(), project: qProject(), unit: qUnit(), seq: qNextSeq(), created: body.client_time || serverNow().toISOString(), status: "pending", tries: 0, next: 0, err: "",
     body: { text: body.text || "", media_ids: body.media_ids || [], seconds: body.seconds, source: body.source || "text", lat: body.lat, lon: body.lon, acc: body.acc, place: body.place || "" } };
   try { await qPut(rec); } catch (e) { toast("本机存储不足，记录未能暂存：" + e.message, true); return null; }
   await qRefresh(); qKick();
@@ -245,7 +251,7 @@ async function qEnqueueNote(body) {
 // note_cid：拍照时同时录的语音，指向那条照片随手记的 client_id，服务器转写后把文字补进那条记录（那条不在了就单独成一条）
 function qVoiceRec(v) {
   const g = v.geo || null;
-  return { cid: newCid("v"), kind: "voice", uid: qMyUid(), seq: qNextSeq(), created: (v.recordedAt ? new Date(v.recordedAt) : serverNow()).toISOString(), status: "pending", tries: 0, next: 0, err: "",
+  return { cid: newCid("v"), kind: "voice", uid: qMyUid(), project: qProject(), unit: qUnit(), seq: qNextSeq(), created: (v.recordedAt ? new Date(v.recordedAt) : serverNow()).toISOString(), status: "pending", tries: 0, next: 0, err: "",
     blob: v.blob, name: v.name || "voice.webm", seconds: v.seconds || null, lat: g ? g.lat : null, lon: g ? g.lon : null, acc: g && g.acc != null ? g.acc : null, place: (g && g.place) || "",
     note_cid: v.noteCid || "" };
 }
@@ -277,19 +283,20 @@ async function qAddVoice(v) {
   catch (_) { /* 本机存储不可用 */ }
   const fd = qVoiceForm(rec);
   const data = await api("POST", "/api/quick/sync/voice", fd, { timeout: apiTimeout(fd), noQueue: true });
-  qVoiceLoad(true);
+  qVoiceReceipt(rec, data);
   return { queued: false, data };
 }
 
 // 整改提交入队：照片还在本机的，等照片传完再提交；同时留一份照片，被拒收时可改作随手拍
 async function qEnqueueAction(b) {
+  const owner={uid:qMyUid(),project:qProject(),unit:qUnit()};
   const cid = b.client_id || newCid("a"), mid = b.media_id, fid = +b.finding_id;
   try {
     let photo = null;
-    if (isLocalRef(mid)) { const m = await qrun("q", "readonly", (s) => s.get(mid.slice(6))); if (m && m.blob) photo = { blob: m.blob, name: m.name, taken_at: m.taken_at, lat: m.lat, lon: m.lon, acc: m.acc, place: m.place }; }
+    if (isLocalRef(mid)) { const m = await qrun("q", "readonly", (s) => s.get(mid.slice(6))); if (m && qMine(owner) && qMine(m) && m.blob) photo = { blob: m.blob, name: m.name, taken_at: m.taken_at, lat: m.lat, lon: m.lon, acc: m.acc, place: m.place }; }
     else if (qRectFiles.has(mid)) { const { at, ...p } = qRectFiles.get(mid); photo = p; }
-    await qPut({ cid, kind: "action", act: "rectify", uid: qMyUid(), seq: qNextSeq(), created: serverNow().toISOString(), status: "pending", tries: 0, next: 0, err: "", code: "",
-      body: { finding_id: fid, media_id: mid }, photo });
+    await qPut({ cid, kind: "action", act: "rectify", ...owner, seq: qNextSeq(), created: serverNow().toISOString(), status: "pending", tries: 0, next: 0, err: "", code: "",
+      body: { finding_id: fid, media_id: mid, revision:b.revision }, photo });
   } catch (e) { toast("本机存储不足，整改提交未能暂存：" + e.message, true); return null; }
   await qRefresh(); qKick();
   return { data: { queued: true, client_id: cid, finding_id: fid } };
@@ -306,14 +313,14 @@ async function qAsSafety(x) {
   let photo = null, drop = "";
   if (typeof x === "string") {
     const r = await qrun("q", "readonly", (s) => s.get(x.replace(/^local:/, ""))).catch(() => null);
-    if (r && r.kind === "action" && r.photo && r.photo.blob) { photo = r.photo; drop = r.cid; }
+    if (r && qMine(r) && r.kind === "action" && r.photo && r.photo.blob) { photo = r.photo; drop = r.cid; }
   } else if (x && x.size !== undefined) {
     const g = x.geo || null;
     photo = { blob: x, name: x.name || "photo.jpg", taken_at: x.takenAt || "", lat: g ? g.lat : null, lon: g ? g.lon : null, acc: g ? g.acc : null, place: x.place || "" };
   }
   if (!photo) { toast("找不到这张照片，无法改作随手拍", true); return false; }
   try {
-    await qPut({ cid: newCid("m"), kind: "media", uid: qMyUid(), seq: qNextSeq(), created: serverNow().toISOString(), status: "pending", tries: 0, next: 0, err: "",
+    await qPut({ cid: newCid("m"), kind: "media", uid: qMyUid(), project: qProject(), unit: qUnit(), seq: qNextSeq(), created: serverNow().toISOString(), status: "pending", tries: 0, next: 0, err: "",
       blob: photo.blob, name: photo.name || "photo.jpg", purpose: "safety", scan: 1, log_id: null, taken_at: photo.taken_at || "",
       lat: photo.lat ?? null, lon: photo.lon ?? null, acc: photo.acc ?? null, place: photo.place || "" });
     if (drop) await qDel(drop);
@@ -331,7 +338,7 @@ function qPlan(method, url, body) {
   }
   const m = /^\/api\/findings\/(\d+)\/rectify$/.exec(url);
   if (m && body && !(body instanceof FormData)) {
-    const b = { client_id: body.client_id || newCid("a"), finding_id: +m[1], media_id: body.media_id };
+    const b = { client_id: body.client_id || newCid("a"), finding_id: +m[1], media_id: body.media_id, revision:body.revision };
     return isLocalRef(b.media_id) ? { enqueue: "action", body: b } : { url: "/api/quick/sync/rectify", body: b, queue: true };
   }
   if (url === "/api/media" && body instanceof FormData) return { queue: true };
@@ -359,8 +366,15 @@ window.__zbOffline = function (phase, method, url, body, info) {
 
 // ---- 补传
 const qBackoff = (tries) => Math.min(300000, 4000 * 2 ** Math.min(tries, 7)) * (0.8 + Math.random() * 0.4);
-async function qFetch(url, body) {
+async function qFetch(url, body, owner) {
   const init = { method: "POST", headers: { "x-zb": "1" }, credentials: "same-origin" };
+  if (owner) {
+    if (!qMine(owner)) return {code:"context_changed"};
+    init.headers["x-zb-user"] = String(owner.uid);
+    if (store.me.session_version!=null) init.headers["x-zb-session"]=String(store.me.session_version);
+    if (owner.unit) init.headers["x-zb-unit"]=encodeURIComponent(owner.unit);
+    if (owner.project != null) init.headers["x-zb-project"] = String(owner.project);
+  }
   if (body instanceof FormData) init.body = body; else { init.body = JSON.stringify(body); init.headers["Content-Type"] = "application/json"; }
   const ctl = typeof AbortController === "function" ? new AbortController() : null;
   if (ctl) init.signal = ctl.signal;
@@ -375,6 +389,7 @@ async function qFetch(url, body) {
 // 一次补传的结局：net 网络不通（停下等网）| retry 稍后再试 | auth 登录过期 | ok | fix 整改照片早于派单被拒 | fail 服务器明确拒绝
 function qOutcome(out) {
   if (out.net) return "net";
+  if (out.code === "context_changed") return "changed";
   if (out.status === 401) return "auth";
   if (out.ok) return "ok";
   if (out.status === 422 && out.code === "photo_before_dispatch") return "fix";
@@ -389,33 +404,33 @@ async function qStep(r) {
     fd.append("client_id", r.cid); fd.append("purpose", r.purpose || "log"); fd.append("scan", r.scan === 0 ? 0 : 1); if (r.log_id) fd.append("log_id", r.log_id);
     fd.append("taken_at", r.taken_at || ""); fd.append("geo_lat", r.lat ?? ""); fd.append("geo_lon", r.lon ?? ""); fd.append("geo_acc", r.acc ?? ""); fd.append("place", r.place || "");
     fd.append("file", r.blob, r.name || "photo.jpg");
-    out = await qFetch("/api/quick/sync/media", fd);
+    out = await qFetch("/api/quick/sync/media", fd, r);
   } else if (r.kind === "voice") {
     // 拍照时录的语音：等那条照片随手记先传上去（还在本机排队就等一等），这样转写的文字能补进那条记录
     if (r.note_cid) { const n = await qrun("q", "readonly", (s) => s.get(r.note_cid)).catch(() => null); if (n && n.status !== "failed") return "wait"; }
-    out = await qFetch("/api/quick/sync/voice", qVoiceForm(r));
+    out = await qFetch("/api/quick/sync/voice", qVoiceForm(r), r);
   } else {
     // 把"本地照片编号"换成服务器编号：照片还没传完则等一等（undefined），照片已被放弃则不再引用（null）
     const [dones, recs] = await Promise.all([qrun("done", "readonly", (s) => s.getAll()), qrun("q", "readonly", (s) => s.getAll())]);
-    const dm = new Map(dones.map((d) => [d.cid, d.sid])), pend = new Set(recs.map((x) => x.cid));
+    const dm = new Map(dones.filter(qMine).map((d) => [d.cid, d.sid])), pend = new Set(recs.filter(qMine).map((x) => x.cid));
     const real = (id) => (!isLocalRef(id) ? id : dm.has(id.slice(6)) ? dm.get(id.slice(6)) : pend.has(id.slice(6)) ? undefined : null);
     if (r.kind === "action") {
       const mid = real(r.body.media_id);
       if (mid === undefined) return "wait";
       if (mid === null) { r.status = "failed"; r.err = "整改照片已放弃，无法提交"; await qPut(r); return "fail"; }
-      out = await qFetch("/api/quick/sync/rectify", { client_id: r.cid, finding_id: r.body.finding_id, media_id: mid });
+      out = await qFetch("/api/quick/sync/rectify", { client_id: r.cid, finding_id: r.body.finding_id, media_id: mid, revision:r.body.revision }, r);
     } else {
       const ids = [];
       for (const id of r.body.media_ids || []) { const x = real(id); if (x === undefined) return "wait"; if (x !== null) ids.push(x); }
       if (!ids.length && !(r.body.text || "").trim()) { r.status = "failed"; r.err = "照片已放弃且无文字，无可上传内容"; await qPut(r); return "fail"; }
-      out = await qFetch("/api/quick/sync/note", { ...r.body, media_ids: ids, client_id: r.cid, client_time: r.created });
+      out = await qFetch("/api/quick/sync/note", { ...r.body, media_ids: ids, client_id: r.cid, client_time: r.created }, r);
     }
   }
   const res = qOutcome(out);
   if (res === "net" || res === "retry") { r.tries = (r.tries || 0) + 1; r.err = res === "net" ? "网络不通" : out.msg; r.next = Date.now() + qBackoff(r.tries); await qPut(r); return res; }
-  if (res === "auth") return "auth";
+  if (res === "auth" || res === "changed") return res;
   if (res === "ok") {
-    if (r.kind === "media") await qrun("done", "readwrite", (s) => s.put({ cid: r.cid, sid: out.data.id, ts: Date.now() }));
+    if (r.kind === "media") await qrun("done", "readwrite", (s) => s.put({ cid: r.cid, uid:r.uid, project:r.project, unit:r.unit, sid: out.data.id, ts: Date.now() }));
     await qDel(r.cid);
     r.okData = out.data || {};
     return "ok";
@@ -427,17 +442,23 @@ async function qStep(r) {
 
 let qBusy = false, qTimer = 0;
 async function qSyncCore(force) {
-  const uid = qMyUid();
-  const recs = (await qrun("q", "readonly", (s) => s.getAll())).filter((r) => r.uid === uid && r.status !== "failed").sort((a, b) => a.seq - b.seq);
+  const recs = (await qrun("q", "readonly", (s) => s.getAll())).filter((r) => qMine(r) && r.status !== "failed").sort((a, b) => a.seq - b.seq);
   let auth = false, net = false;
   const done = [];
   for (const r of recs) {
+    if (!qMine(r)) break;
     if (!force && r.next > Date.now()) continue;
-    const res = await qStep(r);
+    QQ.active = r.cid;
+    let res;
+    try { res = await qStep(r); } finally { QQ.active = ""; }
+    if (!qMine(r)) return;
+    if (res === "changed") { QQ.sync = "changed"; return; }
     if (res === "ok") done.push({ kind: r.kind, fid: r.kind === "action" ? r.body.finding_id : null, late: +(r.okData.late_days || 0) });
     else if (res === "auth") { auth = true; break; }
     else if (res === "net") { net = true; break; }
     await qRefresh();
+    // 每段录音按自己的回执转入转写列表，不能等后面另一笔慢请求结束。
+    if (res === "ok" && r.kind === "voice") qVoiceReceipt(r, r.okData);
   }
   await qRefresh();
   QQ.sync = auth ? "auth" : net ? "net" : "idle";
@@ -445,7 +466,6 @@ async function qSyncCore(force) {
     window.dispatchEvent(new CustomEvent("zb-quick-synced", { detail: { uploaded: done.length, items: done } }));
     const late = done.filter((d) => d.late >= 1);  // 迟到补传：按记录时间归入当天，告诉本人一声
     if (late.length) toast(late.length === 1 ? `已补传，按记录时间归入当天（迟到补传 ${late[0].late} 天）` : `已补传 ${done.length} 条，其中 ${late.length} 条按记录时间归入当天（迟到补传）`);
-    if (done.some((d) => d.kind === "voice")) qVoiceLoad(true);
     if (!QQ.n && !QQ.bad) { QQ.showDone = true; setTimeout(() => (QQ.showDone = false), 3500); }
   }
 }
@@ -461,11 +481,13 @@ function qKick(ms = 1200) { clearTimeout(qTimer); qTimer = setTimeout(() => qSyn
 
 async function qRetry(cid) {
   const recs = await qrun("q", "readonly", (s) => s.getAll());
-  for (const r of recs.filter((x) => x.uid === qMyUid() && (!cid || x.cid === cid))) { r.status = "pending"; r.tries = 0; r.next = 0; r.err = ""; r.code = ""; await qPut(r); }
+  for (const r of recs.filter((x) => qMine(x) && (!cid || x.cid === cid))) { r.status = "pending"; r.tries = 0; r.next = 0; r.err = ""; r.code = ""; await qPut(r); }
   await qRefresh(); return qSync(true);
 }
 async function qDiscard(id) {
   const cid = String(id).replace(/^local:/, "");
+  const record = await qrun("q","readonly",s=>s.get(cid));
+  if (!record || !qMine(record)) return;
   await qDel(cid);
   if (qThumbs.has(cid)) { URL.revokeObjectURL(qThumbs.get(cid)); qThumbs.delete(cid); }
   await qRefresh();
@@ -474,21 +496,46 @@ async function qDiscard(id) {
 // ---- 服务器上还没转写完的录音：与本机待上传的一起并入随手记列表；转完（或失败）通知页面重新拉取。
 // 这个接口会顺带清理过期录音、把搁置的转写重新排队，所以看得克制：两次至少隔 4 秒，有在转写的才接着看，间隔逐步拉长到 30 秒，最多看约 15 分钟
 const qvBusy = (v) => v.status === "pending" || v.status === "running";
-let qvTimer = 0, qvRounds = 0, qvLast = 0;
+let qvTimer = 0, qvRounds = 0, qvLast = 0, qvRequest = 0;
+function qVoiceReceipt(r, data) {
+  if (!qMine(r)) return;
+  if (data?.pending_id && !QV.items.some(v => v.pending_id === data.pending_id)) {
+    QV.items.push({ pending_id: data.pending_id, recorded_at: data.recorded_at || r.created, seconds: r.seconds, status: "pending" });
+  }
+  qvRounds = 0;
+  qVoiceLoad(true);
+}
 async function qVoiceLoad(force) {
   clearTimeout(qvTimer);
   if (!store.me || store.me.user.role !== "tech") return;
   if (!force && Date.now() - qvLast < 4000) { qvTimer = setTimeout(() => qVoiceLoad(true), 4000); return; }
   qvLast = Date.now();
+  const owner = {uid:qMyUid(), project:qProject(), unit:qUnit()};
+  const request = ++qvRequest;
   let list;
-  try { list = await GET("/api/quick/voice-pending", { quiet: true }); } catch (_) { return; }  // 离线或服务器还没有这个接口：不显示
+  try { list = await GET("/api/quick/voice-pending", { quiet: true }); }
+  catch (_) {
+    if (request === qvRequest && qMine(owner) && QV.items.some(qvBusy) && qvRounds++ < 40)
+      qvTimer = setTimeout(() => qVoiceLoad(true), Math.min(30000, 5000 + qvRounds * 2500));
+    return;
+  }
+  if (!qMine(owner) || request !== qvRequest) return;
   const was = QV.items.filter(qvBusy).map((v) => v.pending_id);
   QV.items = Array.isArray(list) ? list : [];
   const busy = QV.items.filter(qvBusy);
   if (was.some((id) => !busy.some((v) => v.pending_id === id))) window.dispatchEvent(new CustomEvent("zb-voice-done"));
   if (busy.length && qvRounds < 40) { qvRounds++; qvTimer = setTimeout(() => qVoiceLoad(true), Math.min(30000, 5000 + qvRounds * 2500)); } else qvRounds = 0;
 }
-async function qVoiceAct(id, act) { await POST(`/api/quick/voice/${id}/${act}`); qvRounds = 0; await qVoiceLoad(true); }
+async function qVoiceAct(id, act) {
+  const owner = { uid: qMyUid(), project: qProject(), unit: qUnit() };
+  await POST(`/api/quick/voice/${id}/${act}`);
+  if (!qMine(owner)) return;
+  // 重试可能快于第一次轮询。先将该行转回待转写，确保接口返回空列表时也拉取成稿。
+  const row = QV.items.find(v => v.pending_id === id);
+  if (act === "retry" && row) Object.assign(row, { status: "pending", last_error: "" });
+  qvRounds = 0;
+  await qVoiceLoad(true);
+}
 
 window.QUICK = {
   retry: qRetry, discard: qDiscard, addVoice: qAddVoice, asSafety: qAsSafety, newCid,
@@ -497,7 +544,8 @@ window.QUICK = {
   // 随手记页面把待上传的记录与转写中的录音排在列表前面
   pendingNotes: () => [
     ...QQ.items.filter((x) => x.kind === "note" || x.kind === "voice").map((x) => ({ id: "local:" + x.cid, time: qHHMM(x.created), text: x.kind === "voice" || x.label === "（照片）" ? "" : x.label,
-      media: [], thumbs: x.thumbs || [], geo: null, queued: true, status: x.status, voice: x.kind === "voice", seconds: x.seconds || null, err: x.err })),
+      media: [], thumbs: x.thumbs || [], geo: null, queued: true, status: x.status, voice: x.kind === "voice", seconds: x.seconds || null, err: x.err,
+      uploading: QQ.active === x.cid, retrying: x.tries > 0, expired: QQ.sync === "auth" })),
     ...QV.items.map((v) => ({ id: "vp:" + v.pending_id, pid: v.pending_id, time: qHHMM(v.recorded_at), text: "", media: [], thumbs: [], geo: null, voice: true,
       seconds: v.seconds || null, asr: v.status, err: v.last_error || "" })),
   ],
@@ -509,38 +557,48 @@ window.addEventListener("online", () => { QQ.online = true; qRefresh().then(() =
 window.addEventListener("offline", () => { QQ.online = false; });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") qRefresh().then(() => qKick(500)); });
 setInterval(() => { if (store.me && QQ.db && (QQ.n || QQ.bad)) qSync(false); }, 12000);
-watch(() => store.me && store.me.user.id, (id) => { if (id) { qRefresh().then(() => qKick(800)).catch(() => {}); qVoiceLoad(); } });  // 登录/切换账号后，只处理本人的暂存
+watch(() => [qMyUid(), qProject(), qUnit()], ([id]) => {
+  for (const url of qThumbs.values()) URL.revokeObjectURL(url);
+  qThumbs.clear(); qRectFiles.clear();
+  QQ.items = []; QQ.n = QQ.bad = 0; QQ.active = ""; QQ.sync = "idle"; QQ.showDone = QQ.open = false; QV.items = [];
+  clearTimeout(qvTimer); qvRounds = 0; ++qvRequest;
+  if (id) { qRefresh().then(() => qKick(800)).catch(() => {}); qVoiceLoad(); }
+}, {flush:"sync"});  // 登录/切换账号后，只处理本人的暂存
 
 const QuickBar = {
+  name:"QuickBar",
   template: `<div class="qbar-wrap" v-if="show">
     <div :class="['qbar', cls]" @click="QQ.open = !QQ.open"><span class="qbar-dot"></span><span>{{ text }}</span>
       <a v-if="QQ.sync === 'auth'" @click.stop="relogin">重新登录</a>
-      <a v-else-if="QQ.n || QQ.bad" @click.stop="retry">立即重试</a></div>
+      <a v-else-if="(QQ.n || QQ.bad) && QQ.sync !== 'syncing'" @click.stop="retry">立即重试</a></div>
     <div class="qpanel" v-if="QQ.open && QQ.items.length">
       <div class="qrow" v-for="it in QQ.items" :key="it.cid">
         <img v-if="it.thumb" :src="it.thumb" alt=""><span class="qi" v-else><ic :n="it.kind === 'voice' ? 'mic' : it.kind === 'note' ? 'edit' : 'camera'"></ic></span>
         <div class="grow"><div class="small">{{ Q_KIND[it.kind] || '记录' }}：{{ it.label }}</div>
           <div class="tiny" :class="it.status === 'failed' ? 'bad' : 'muted'">{{ state(it) }}</div></div>
         <button class="btn sm" v-if="it.code === 'photo_before_dispatch' && it.canSafety" @click="asSafety(it)">改作随手拍</button>
-        <button class="btn sm" v-else-if="it.status === 'failed' || it.tries" @click="one(it)">重试</button>
-        <button class="btn ghost sm" @click="drop(it)">放弃</button></div></div></div>`,
+        <button class="btn sm" v-else-if="it.status === 'failed' || it.tries" :disabled="QQ.sync === 'syncing'" @click="one(it)">重试</button>
+        <button class="btn ghost sm" :disabled="QQ.active === it.cid" @click="drop(it)">放弃</button></div></div></div>`,
   data: () => ({ QQ, Q_KIND }),
   computed: {
-    show() { return !!store.me && store.route.name !== "login" && (QQ.n + QQ.bad > 0 || QQ.showDone); },
+    show() { return !!store.me && store.route.name !== "login" && (QQ.n + QQ.bad > 0 || (QQ.showDone && !QV.items.length)); },
     cls() { return QQ.n + QQ.bad === 0 ? "ok" : QQ.sync === "auth" || QQ.bad ? "warn" : QQ.sync === "syncing" ? "busy" : ""; },
     text() {
       const n = QQ.n + QQ.bad;
-      if (!n) return "已全部同步";
+      if (!n) return "已全部上传";
+      if (QQ.sync === "changed") return "账号或项目已切换，暂存记录请用原账号补传";
       if (QQ.sync === "auth") return `登录已过期，${n} 条待上传`;
-      if (QQ.sync === "syncing") return `上传中 ${n} 条`;
+      if (QQ.active && !QQ.bad) return QQ.n > 1 ? `上传中 1 条，另 ${QQ.n - 1} 条待上传` : "上传中 1 条";
+      if (!QQ.n) return `上传失败 ${QQ.bad} 条`;
       const tail = QQ.bad ? `，${QQ.bad} 条失败` : "";
-      return (!QQ.online ? "无网络，" : "") + `待上传 ${n} 条` + tail;
+      return (!QQ.online ? "无网络，" : "") + `待上传 ${QQ.n} 条` + tail;
     },
   },
   methods: {
     state(it) {
+      if (QQ.active === it.cid) return "正在上传";
       if (it.status === "failed") return (it.code === "photo_before_dispatch" ? "未提交：" : "失败：") + it.err;
-      return it.tries ? `重试中（第 ${it.tries} 次）${it.err ? "：" + it.err : ""}` : QQ.online ? "等待上传" : "等待网络";
+      return !QQ.online ? "等待网络" : it.tries ? "等待重试" : "等待上传";
     },
     retry() { qRetry(); },
     one(it) { qRetry(it.cid); },
@@ -549,7 +607,7 @@ const QuickBar = {
     async relogin() { try { await POST("/api/logout"); } catch (_) { /* 已过期 */ } store.me = null; go("login"); },
   },
 };
-EXT.slot("global", QuickBar);
+EXT.slot("top:*", QuickBar, {order:-850});
 
 // ============================================================================ 现场扫码上报
 const QR_ROLES = ["sub_safety", "safety_sup", "manager"];
@@ -564,6 +622,10 @@ const QuickQr = {
     <div class="rs-qr-grid">
     <section class="zb-card rs-qr-subs"><div class="zb-ch"><ic n="camera"></ic><h2>扫码上报</h2><span :class="['zb-n', {'rs-n-warn': pending}]" :title="'待认领 ' + pending + ' 条'">待认领 {{ pending }}</span><span class="grow"></span>
         <div class="seg"><button :class="{on: seg === 'all'}" @click="setSeg('all')">全部</button><button :class="{on: seg === 'new'}" @click="setSeg('new')">待认领</button><button :class="{on: seg === 'claimed'}" @click="setSeg('claimed')">已认领</button><button :class="{on: seg === 'invalid'}" @click="setSeg('invalid')">无效</button></div></div>
+      <form class="row wrap" @submit.prevent="searchReceipt">
+        <input type="search" class="in grow" style="width:12em;min-width:0" placeholder="输入完整回执号" aria-label="回执号" maxlength="32" v-model.trim="receipt">
+        <button type="submit" class="btn sm">查回执</button><button type="button" class="btn sm" v-if="lookup" @click="setSeg('all')">清除</button>
+      </form>
       <div class="banner warn" role="alert" v-if="subErr">{{ subErr }} <button type="button" class="btn sm" @click="loadSubs()">重新加载</button></div>
       <zb-paged v-else :items="subs" :size="5" :m-size="3" :fit="220" unit="条" cls="rs-qs-list"><template #default="{ item: s }"><div class="qsub rs-qsub">
         <div class="ev-grid rs-qs-ph"><ev-photo v-for="p in s.photos" :key="p.id" size="f" :src="p.thumb" :full="p.url" alt="扫码上报照片"></ev-photo><ev-photo v-if="!s.photos.length" size="f"></ev-photo></div>
@@ -576,7 +638,7 @@ const QuickQr = {
           <div class="row wrap mt" v-if="s.status === 'new'"><button class="btn primary sm" :disabled="busy" @click="act(s, 'claim')">认领</button><button class="btn sm" :disabled="busy" @click="act(s, 'invalid')">标无效</button>
             <span class="tiny muted">认领后{{ isSubOrg() ? '已确认的未处理隐患归入名下' : '仅作标记，责任人不变' }}；AI 候选隐患须先在待我处理里确认</span></div>
           <div class="tiny muted mt" v-else>{{ s.status === 'claimed' ? '已由 ' + (s.claimed_by || '') + ' 认领' : '已标无效' }} {{ fmtDT(s.claimed_at) }}</div></div></div></template></zb-paged>
-      <div class="zb-empty" v-if="!subs.length && !subErr">{{ seg === 'new' ? '暂无待认领上报。工友扫码提交后会出现在这里。' : '这个分类下暂无记录。' }}</div></section>
+      <div class="zb-empty" v-if="!subs.length && !subErr">{{ lookup ? '本范围内未找到该回执，请核对完整编号。' : seg === 'new' ? '暂无待认领上报。工友扫码提交后会出现在这里。' : '这个分类下暂无记录。' }}</div></section>
 
     <div class="rs-qr-side">
     <section class="zb-card"><div class="zb-ch"><ic n="plus"></ic><h2>生成部位二维码</h2></div>
@@ -605,7 +667,7 @@ const QuickQr = {
         <div class="qp-label">{{ poster.label }}</div>
         <div class="qp-foot">有效期至 {{ poster.expires_at.slice(0, 10) }} · 编号 Q{{ poster.id }}{{ poster.company ? ' · ' + poster.company : '' }}</div>
         <div class="qp-url">{{ url(poster) }}</div></div></div></div></teleport></div>`,
-  data: () => ({ label: "", days: 30, busy: false, base: "", qrs: [], subs: [], seg: "new", subSeq:0,qrSeq:0,subErr:"",pending: 0, poster: null, store, SCAN_TEXT, LEVEL_F }),
+  data: () => ({ label: "", days: 30, busy: false, base: "", qrs: [], subs: [], seg: "new", receipt:"", lookup:"", subSeq:0,qrSeq:0,subErr:"",pending: 0, poster: null, store, SCAN_TEXT, LEVEL_F }),
   watch:{
     poster(v){
       if(v){
@@ -637,14 +699,15 @@ const QuickQr = {
     async loadSubs() {
       const seq=++this.subSeq,seg=this.seg;
       try {
-        const subs=await GET("/api/quick/submissions?status="+seg);
+        const subs=await GET("/api/quick/submissions?status="+seg+(this.lookup?"&receipt="+encodeURIComponent(this.lookup):""));
         if(seq!==this.subSeq)return;
         this.subs=subs;this.subErr="";
         const n=await GET("/api/quick/summary").catch(()=>null);
         if(seq===this.subSeq)this.pending=n?.new??(seg==="new"?subs.length:this.pending);
       }catch(e){if(seq===this.subSeq)this.subErr=e.message;}
     },
-    setSeg(s) { if(this.seg!==s)this.subs=[];this.seg=s;this.loadSubs(); },
+    searchReceipt() { this.seg="all";this.lookup=this.receipt;this.subs=[];this.loadSubs(); },
+    setSeg(s) { if(this.seg!==s || this.lookup)this.subs=[];this.seg=s;this.receipt=this.lookup="";this.loadSubs(); },
     async create() {
       if (!this.label || this.busy) return;
       this.busy = true;
@@ -673,7 +736,7 @@ const QuickQr = {
       if(what==="invalid"){
         await decideAt({title:"将这条扫码上报标为无效？",subject:s.label+" · 回执 "+s.receipt,confirmOnly:true,ok:"确认标无效",
           help:"这条记录会移入无效列表，关联的未确认候选隐患将一并不采纳。已确认的隐患仍须单独处理。",save:send});
-      }else try{await send();}catch(e){toast(e.message,true);}
+      }else try{await send();}catch(e){toast(e.message,true);await this.loadSubs();}
     },
     printIt() { document.body.classList.add("qp-printing"); setTimeout(() => window.print(), 50); },
   },

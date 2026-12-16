@@ -181,6 +181,42 @@ def test_delay_brief_reference_only(env):
     assert "affected" in d["tables"] and "est_loss_days" not in str(d) and "loss_days" not in str(d)
 
 
+def test_claim_confirmation_rechecks_period_and_registration_is_atomic(env):
+    _world(env)
+    eng, pm = login("eng"), login("pm")
+    key = _eq_key(pm)
+    other = next(e["key"] for e in pm.get("/api/claims/events").json()["events"] if e["key"] != key)
+    url = "/api/claims/notices"
+
+    def draft(kind="notice_of_claim", event=key):
+        return eng.post("/api/gongbi/docs", json={"kind":kind,"ref":event}).json()
+
+    def confirm(d):
+        return pm.put(f"/api/gongbi/docs/{d['id']}", json={"expected_revision":d["edit_revision"],
+                                                           "confirm":True,"verified":d["check"]})
+
+    def register(d, **fields):
+        return pm.put(url, json={"key":key,"status":"sent","letter_id":d["id"],**fields})
+
+    notice, brief, unrelated = draft(), draft("delay_brief"), draft(event=other)
+    assert confirm(unrelated).is_success
+    assert register(unrelated, aware_date=D(3)).status_code == 400
+    assert register(notice).status_code == 400
+    assert pm.get(url).json()["notices"][key]["aware_date"] == D(4)
+    revised = eng.put(url, json={"key":key,"aware_date":D(3)}).json()
+    for stale in (notice, brief):
+        result = confirm(stale)
+        assert result.status_code == 400 and "重新起草" in result.json()["detail"]
+        assert pm.get(f"/api/gongbi/docs/{stale['id']}").json()["status"] == "draft"
+    new = draft()
+    assert new["notice"]["deadline"] == revised["deadline"]
+    assert confirm(new).is_success and confirm(draft("delay_brief")).is_success
+    assert register(new, aware_date=D(2)).status_code == 400
+    got = register(new).json()
+    assert got["letter_id"] == new["id"] and got["aware_date"] == D(3)
+    assert got["status"] == "sent"
+
+
 def test_guard_failure_falls_back_to_rule(env, monkeypatch):
     _world(env)
     eng = login("eng")
@@ -218,6 +254,36 @@ def test_fallback_note_uses_section_titles_and_rewrites_old_notes():
     assert "fact" not in n and "“" in n
     old = {"note": "以下栏目数字核对未通过，已退回规则版：fact", "fallback": ["fact"]}
     assert gd._note("work_contact", old) == n
+
+def test_download_matches_displayed_revision_and_respects_reader_scope(env):
+    import io
+    from docx import Document
+    _world(env)
+    eng, pm, leader = login("eng"), login("pm"), login("boss")
+    doc = eng.post("/api/gongbi/docs", json={"kind": "weekly_en", "ref": D(3)}).json()
+    url = f"/api/gongbi/docs/{doc['id']}"
+
+    def download(reader, snapshot):
+        return reader.get(url + "/docx", params={"expected_revision": snapshot["edit_revision"]})
+
+    old = pm.get(url).json()
+    revised = eng.put(url, json={"expected_revision": doc["edit_revision"],
+                                 "narrative": {"summary": "Updated by the project engineer."}}).json()
+    stale = download(pm, old)
+    assert stale.status_code == 409 and "未下载" in stale.json()["detail"]
+    assert "content-disposition" not in stale.headers
+    assert download(leader, old).status_code == 404
+    assert download(login("tech1"), old).status_code == 403
+    exported = download(pm, revised)
+    assert exported.is_success and pm.get(url + "/docx").is_success
+    paragraphs = Document(io.BytesIO(exported.content)).paragraphs
+    assert any("Updated by the project engineer." in p.text for p in paragraphs)
+    confirmed = pm.put(url, json={"expected_revision": revised["edit_revision"], "confirm": True,
+                                  "verified": revised["check"]}).json()
+    assert confirmed["status"] == "confirmed"
+    assert download(pm, revised).status_code == 409
+    assert download(leader, confirmed).is_success
+
 
 def test_open_draft_cannot_overwrite_or_confirm_a_newer_save(env):
     _world(env)

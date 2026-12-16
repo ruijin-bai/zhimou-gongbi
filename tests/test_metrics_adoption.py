@@ -46,7 +46,9 @@ def _notes_classify(env, accepted=0, dismissed=0):
 def _row(env, key):
     conn = dbmod.connect()
     try:
-        out = metrics.summary(conn, env["project_id"])["ai_adoption"]
+        m = metrics.summary(conn, env["project_id"])
+        assert not m["ai_adoption"]["agents"]  # 旧样本均无核验记录，原断言继续逐项验证运营口径
+        out = m["operations"]["ai_adoption"]
     finally:
         conn.close()
     return out, next((r for r in out["agents"] if r["key"] == key), None)
@@ -138,7 +140,9 @@ def test_simulation_and_mock_flags_and_endpoint(env):
         conn.close()
     _runs(env, "report.week", 1, provider="mock")
     pm = login("pm")
-    a = login("admin").get("/api/metrics").json()["ai_adoption"]
+    m = login("admin").get("/api/metrics").json()
+    assert m["ai_adoption"]["simulation"] and not m["ai_adoption"]["agents"]
+    a = m["operations"]["ai_adoption"]
     assert a["simulation"] is True and a["has_mock"] is True and a["agents"][0]["mock"] == 1
     assert login("tech1").get("/api/metrics").status_code == 403
 

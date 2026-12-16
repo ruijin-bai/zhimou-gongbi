@@ -14,7 +14,7 @@
   const FIELDS = {
     concrete_ticket: [["supplier", "供应商/搅拌站"], ["ticket_no", "票号"], ["vehicle", "车牌/车号"], ["grade", "强度等级", "text", "如 C30、C35P8"], ["qty", "本车方量 m³", "num"],
       ["slump", "坍落度 mm", "num"], ["temp", "入模温度 ℃", "num"], ["part", "浇筑部位", "text", "按票面填写"], ["receiver", "签收人"], ["remark", "备注"]],
-    material_receipt: [["supplier", "供应商/厂家"], ["ticket_no", "单号"], ["vehicle", "车牌/车号"], ["material", "材料名称"], ["spec", "规格/牌号", "text", "如 HRB400E Φ25"],
+    material_receipt: [["part","使用部位","text","按进场凭据填写墩号、桩号等"], ["supplier", "供应商/厂家"], ["ticket_no", "单号"], ["vehicle", "车牌/车号"], ["material", "材料名称"], ["spec", "规格/牌号", "text", "如 HRB400E Φ25"],
       ["qty", "数量", "num"], ["unit", "单位", "text", "吨、袋"], ["batch_no", "批号/炉批号"], ["receiver", "签收人"], ["remark", "备注"]],
     cert: [["supplier", "厂家/出具单位"], ["ticket_no", "编号"], ["material", "材料名称"], ["spec", "规格/牌号"], ["batch_no", "批号/炉批号"], ["remark", "备注"]],
   };
@@ -80,8 +80,7 @@
         <a @click="retry">重新识别</a>。</div>
       <template v-if="t.ai_status === 'done' || t.ai_status === 'failed' || manual">
         <div class="tiny muted mt" v-if="t.mock"><i class="zb-sys">离线模拟模型</i>字段为演示数据，须对照原图核对</div>
-        <div class="banner warn mt" v-if="t.dups.length"><b>疑似重复：</b><div v-for="d in t.dups" :key="d.text">{{ d.text }}</div>
-          <label class="row mt"><input type="checkbox" v-model="force"> 已核对，非重复票据，仍入账</label></div>
+        <div class="banner warn mt" v-if="t.dups.length"><b>疑似重复：</b><div v-for="d in t.dups" :key="d.text">{{ d.text }}</div></div>
         <div class="mt"><review-table title="识别字段核对：确认后才入账" :rows="rowsT" v-model="decisions" :bulk="true" :cols="TK_COLS"
           hint="每个字段一行：AI 读到的值、对照的原图，由你决定确认、修改、不采纳或无法判断；必填项只能确认或修改，看不清的不要猜。"></review-table></div>
         <div class="xt-grid mt" v-if="kind !== 'concrete_ticket'">
@@ -90,6 +89,7 @@
         </div>
         <div class="xt-pour mt" v-if="kind === 'concrete_ticket'">
           <div class="sec-h"><h3>归入浇筑单元</h3><span class="tiny muted">系统仅推荐；未选则方量暂不计入</span></div>
+          <div v-if="candError" role="alert" class="banner warn">{{candError}} <button class="btn sm" @click="loadCands">重试</button></div>
           <div class="xt-opts">
             <label :class="['xt-opt', {on: pick === null}]"><input type="radio" :value="null" v-model="pick"> 暂不归入</label>
             <label v-for="c in cands" :key="c.id" :class="['xt-opt', {on: pick === c.id}]"><input type="radio" :value="c.id" v-model="pick">
@@ -103,15 +103,18 @@
             <label class="xt-f"><span class="xt-fl">理论方量 m³（选填）</span><input class="in" type="number" step="any" v-model="np.design_qty" placeholder="留空显示“理论方量待补”"></label>
           </div>
         </div>
-        <div class="banner warn mt" v-if="err">{{ err }}</div>
-        <div class="row mt wrap"><button class="btn primary" :disabled="busy || left > 0" @click="confirm">{{ busy ? '入账中…' : '确认入账' }}</button>
+        <div class="banner warn mt" role="alert" v-if="err">{{ err }}
+          <button v-if="err.includes('票号、供应商、日期相同')" type="button" class="btn sm" @click="editNumber">核对票号</button></div>
+        <label class="row mt" v-if="t.can_confirm && (t.dups.length || err.includes('疑似重复票据'))"><input type="checkbox" v-model="force"> 已核对，非重复票据，仍入账</label>
+        <div class="row mt wrap"><button v-if="t.can_confirm" class="btn primary" :disabled="busy || left > 0" @click="confirm">{{ busy ? '入账中…' : '确认入账' }}</button>
           <span class="tiny rt-left" v-if="left > 0">还有 {{ left }} 项字段未决定</span>
-          <button class="btn danger" :disabled="busy" @click="voidIt">作废</button>
-          <span class="tiny muted" v-if="!t.can_confirm">仅上传人或工程主管可确认</span></div>
+          <button v-if="t.can_void" class="btn danger" :disabled="busy" @click="voidIt">作废</button>
+          <span class="tiny muted" v-if="!t.can_confirm">本岗仅可查看这张票据</span></div>
       </template>
       <div class="row mt" v-else-if="t.can_void"><button class="btn danger sm" @click="voidIt">作废</button></div>
     </section>`,
     data() { return { KIND, CAT, TK_COLS: { item: "字段", ai: "AI 识别", ev: "依据（原图 / 存疑）", dec: "人工决定" }, decisions: {}, kind: this.t.doc_kind, category: this.t.category || "other", force: false, busy: false, err: "", cands: [], pick: null, manual: false,
+      candError: "", candSeq: 0, candTimer: 0,
       np: { part: this.t.fields.part || "", grade: this.t.fields.grade || "", pour_date: dayOf(this.t.fields.issued_at) || today(), design_qty: "" } }; },
     computed: {
       recognizing() { return xtRecognizing(this.t); },
@@ -123,7 +126,10 @@
       req() { return REQUIRED[this.kind]; },
       // 识别字段一行一个：AI 原值 | 依据（原图、存疑原因）| 人工决定。必填项只能确认/修改；AI 没识别出的选填项不强制决定
       rowsT() {
-        const ai = this.t.ai_fields || {}, doubts = this.t.doubts || {};
+        const ai = this.t.ai_fields || {}, doubts = { ...(this.t.doubts || {}) };
+        if (this.kind === "concrete_ticket" && !doubts.qty && (doubts.unit || (ai.unit && ai.unit !== "m³"))) {
+          doubts.qty = (doubts.unit || "票面单位为 " + ai.unit) + "，请对照原件核实方量，不能直接换算。";
+        }
         const defs = this.fieldDefs.slice();
         defs.splice(Math.min(2, defs.length), 0, ["issued_at", this.kind === "concrete_ticket" ? "发货时间" : "到场/出具日期", "text", "如 2026-10-06 08:30"]);
         return defs.map((f) => {
@@ -138,14 +144,35 @@
         });
       },
       left() { return reviewStatus(this.rowsT, this.decisions, "adopt").remaining; },
+      pourQuery() {
+        if (this.kind !== "concrete_ticket" || (this.recognizing && !this.manual)) return "";
+        return new URLSearchParams({part:this.tent("part"), grade:this.tent("grade"), day:this.tent("issued_at").slice(0,10)}).toString();
+      },
     },
     watch: {
-      "t.ai_status"() { this.decisions = {}; this.kind = this.t.doc_kind; this.category = this.t.category || "other"; this.loadCands(); },
-      kind() { this.loadCands(); },
+      "t.ai_status"() { this.decisions = {}; this.kind = this.t.doc_kind; this.category = this.t.category || "other"; },
+      decisions() { this.force = false; this.err = ""; },
+      kind() { this.force = false; this.err = ""; },
+      pourQuery: { immediate:true, handler(query) {
+        clearTimeout(this.candTimer);
+        this.candSeq++; this.cands = []; this.pick = null; this.candError = "";
+        if (!query) return;
+        this.np.part = this.tent("part"); this.np.grade = this.tent("grade");
+        this.np.pour_date = this.tent("issued_at").slice(0,10) || today();
+        this.candTimer = setTimeout(() => this.loadCands(), 180);
+      } },
     },
-    mounted() { if (this.t.ai_status === "done") this.loadCands(); },
+    unmounted() { clearTimeout(this.candTimer); this.candSeq++; },
     methods: {
       fmtDT,
+      async editNumber() {
+        const n = this.rowsT.findIndex(r => r.key === "ticket_no");
+        if (n < 0) return;
+        this.decisions = { ...this.decisions, ticket_no:{decision:"modify", final:this.tent("ticket_no")} };
+        await this.$nextTick();
+        const input = this.$el.querySelectorAll(".rt-tr:not(.rt-th)")[n]?.querySelector("input.rt-in");
+        if (input) { input.focus(); input.select(); input.scrollIntoView({block:"center"}); }
+      },
       // 候选浇筑单元用的“当前值”：已决定的取人工值，没决定先用 AI 原值
       tent(k) {
         const d = this.decisions[k] || {}, r = this.rowsT.find((x) => x.key === k) || {};
@@ -153,14 +180,13 @@
         return v === null || v === undefined ? "" : String(v);
       },
       async loadCands() {
-        if (this.kind !== "concrete_ticket" || this.t.ai_status !== "done") return;
+        if (!this.pourQuery) return;
+        const seq = ++this.candSeq;
+        this.candError = "";
         try {
-          const part = this.tent("part"), grade = this.tent("grade"), day = this.tent("issued_at").slice(0, 10);
-          const q = [`ticket_id=${this.t.id}`, part ? "part=" + encodeURIComponent(part) : "", grade ? "grade=" + encodeURIComponent(grade) : "", day ? "day=" + day : ""].filter(Boolean).join("&");
-          const r = await GET("/api/pours/candidates?" + q);
-          this.cands = r.items;
-          if (r.suggest_new) { this.np.part = this.np.part || r.suggest_new.part || ""; this.np.grade = this.np.grade || r.suggest_new.grade || ""; }
-        } catch (_) { this.cands = []; }
+          const r = await GET("/api/pours/candidates?" + this.pourQuery);
+          if (seq === this.candSeq) this.cands = r.items;
+        } catch (e) { if (seq === this.candSeq) this.candError = "候选单元未加载。" + errMsg(e); }
       },
       payload() {
         const fields = {};
@@ -169,6 +195,8 @@
           const v = d.decision === "confirm" ? r.ai_raw : d.decision === "modify" ? (r.numeric ? +d.final : String(d.final).trim()) : null;
           fields[r.key] = v === undefined || v === "" ? null : v;
         }
+        // 该行按 m³ 核对。人工改填方量后须一起更正 AI 识别错的单位。
+        if (this.kind === "concrete_ticket" && this.decisions.qty?.decision === "modify") fields.unit = "m³";
         const body = { doc_kind: this.kind, fields, force_dup: this.force, decisions: reviewPayload(this.rowsT, this.decisions) };
         if (this.kind !== "concrete_ticket") body.category = this.category;
         else if (this.pick === "new") body.new_pour = { part: this.np.part, grade: this.np.grade || fields.grade, pour_date: this.np.pour_date || (fields.issued_at || "").slice(0, 10), design_qty: this.np.design_qty === "" ? null : +this.np.design_qty };
@@ -176,6 +204,7 @@
         return body;
       },
       async confirm() {
+        if (this.busy || !this.t.can_confirm) return;
         this.err = "";
         if (this.pick === "new" && !this.np.part) { this.err = "请填写部位"; return; }
         this.busy = true;
@@ -210,12 +239,12 @@
     template: `<section :class="['zb-card xt-card', {hl: open}]" :id="'xt-pour-' + p.id">
       <div class="row between wrap"><div class="row wrap"><h3>{{ p.part }}</h3><span class="chip blue" v-if="p.grade">{{ p.grade }}</span><span class="chip">{{ p.status_name }}</span>
           <span class="tiny muted" v-if="p.pour_date">{{ p.pour_date }}</span></div>
-        <select class="in xt-st" v-if="canWrite" :value="p.status" @change="setStatus($event.target.value)"><option v-for="(n, k) in POUR_ST" :key="k" :value="k">{{ n }}</option></select></div>
+        <select class="in xt-st" v-if="canEditPour" :value="p.status" @change="setStatus($event.target.value)"><option v-for="(n, k) in POUR_ST" :key="k" :value="k">{{ n }}</option></select></div>
       <div class="banner info mt" v-if="p.partial">仅显示本人/本单位上传的小票，完整累计与偏差由港湾岗位查看。</div>
       <div class="xt-kpis mt">
         <div class="xt-kpi"><div class="v">{{ q2(p.actual_qty) }}<small> m³</small></div><div class="l">已确认累计 · {{ p.trucks }} 车</div></div>
         <div class="xt-kpi"><div class="v" :class="{pending: p.design_qty === null}">{{ p.design_qty === null ? '待补' : q2(p.design_qty) }}<small v-if="p.design_qty !== null"> m³</small></div>
-          <div class="l">{{ p.design_qty === null ? '理论方量待补' : '理论方量（人工填写）' }} <a v-if="canWrite" @click="editDesign">{{ p.design_qty === null ? '填写' : '修改' }}</a></div></div>
+          <div class="l">{{ p.design_qty === null ? '理论方量待补' : '理论方量（人工）' }} <a class="nowrap" v-if="canEditPour" @click="editDesign">{{ p.design_qty === null ? '填写' : '修改' }}</a></div></div>
         <div class="xt-kpi"><div class="v" :class="{warn: p.deviation_flag}">{{ p.deviation_pct === null ? '—' : (p.deviation_pct > 0 ? '+' : '') + p.deviation_pct + '%' }}</div><div class="l">偏差（阈值 ±{{ p.threshold_pct }}%）</div></div>
         <div class="xt-kpi"><div class="v" :class="{warn: p.specimens.missing > 0}">{{ p.specimens.required === null ? '—' : p.specimens.required }} / {{ p.specimens.registered }}</div><div class="l">应留 / 已留试块（组）</div></div>
       </div>
@@ -226,11 +255,13 @@
       <div class="tiny muted" v-if="p.grade_mismatch">{{ p.grade_mismatch }} 张小票强度等级与本单元不一致，请核对归属。</div>
 
       <div class="sec"><div class="sec-h"><h3>车次记录</h3><span class="tiny muted">票面缺失项显示“未记录”</span>
-        <button class="btn ghost sm" @click="showRec = !showRec">{{ showRec ? '收起' : '展开 ' + p.trucks + ' 车' }}</button></div>
-        <div class="scroll-x" v-if="showRec && p.records && p.records.length"><table class="t nw ra-tbl"><thead><tr><th>时间</th><th>车号</th><th>方量</th><th>坍落度</th><th>入模温度</th><th>票号</th></tr></thead>
-          <tbody><tr v-for="r in p.records" :key="r.ticket_id"><td data-l="时间">{{ r.time.slice(5) }}</td><td data-l="车号">{{ r.vehicle || '未记录' }}</td><td data-l="方量">{{ q2(r.qty) }}</td>
+        <button class="btn ghost sm" :aria-expanded="showRec" @click="toggleRecords">{{ showRec ? '收起' : '展开 ' + p.trucks + ' 车' }}</button></div>
+        <div class="banner warn" v-if="showRec && recError" role="alert">{{recError}} <button class="btn sm" @click="loadRecords">重试</button></div>
+        <div v-else-if="showRec && !records" role="status">正在核对车次…</div>
+        <div class="scroll-x" v-else-if="showRec && records.length"><table class="t nw ra-tbl"><thead><tr><th>时间</th><th>车号</th><th>方量 m³</th><th>坍落度</th><th>入模温度</th><th>票号</th></tr></thead>
+          <tbody><tr v-for="r in records" :key="r.ticket_id"><td data-l="时间">{{ r.time.slice(5) }}</td><td data-l="车号">{{ r.vehicle || '未记录' }}</td><td data-l="方量 m³">{{ q2(r.qty) }}</td>
             <td data-l="坍落度" :class="{muted: r.slump === null}">{{ r.slump === null ? '未记录' : r.slump + ' mm' }}</td><td data-l="入模温度" :class="{muted: r.temp === null}">{{ r.temp === null ? '未记录' : r.temp + ' ℃' }}</td><td data-l="票号">{{ r.ticket_no || '—' }}</td></tr></tbody></table></div>
-        <div class="tiny muted" v-if="showRec && !(p.records && p.records.length)">暂无已确认小票</div></div>
+        <div class="tiny muted" v-else-if="showRec">暂无已确认小票</div></div>
 
       <div class="sec"><div class="sec-h"><h3>试块（留置 {{ p.specimens.registered }} 组）</h3>
         <button class="btn sm" v-if="canWrite" @click="adding = !adding"><ic n="plus"></ic>登记试块</button></div>
@@ -256,11 +287,28 @@
         <div class="tiny muted" v-if="!p.specimen_list.length">暂无试块登记</div></div>
       <div class="banner warn mt" v-if="err">{{ err }}</div>
     </section>`,
-    data: () => ({ POUR_ST, showRec: false, adding: false, busy: false, err: "", sp: { group_no: "", molded_date: today(), curing: "标准养护" }, forms: {} }),
-    computed: { canWrite, quality() { return canQuality(); } },
-    watch: { "p.specimen_list": { immediate: true, handler(list) { for (const s of list || []) if (!this.forms[s.id]) this.forms[s.id] = { age: s.r28 ? 7 : 28, mpa: "", report_no: "", tested_at: "" }; } } },
+    data: () => ({ POUR_ST, showRec: false, records:null, recError:"", recSeq:0, adding: false, busy: false, err: "", sp: { group_no: "", molded_date: today(), curing: "标准养护" }, forms: {} }),
+    computed: {
+      canWrite, quality() { return canQuality(); },
+      canEditPour() { return this.canWrite && (roleOf() !== "tech" || this.p.created_by === store.me.user.id); },
+    },
+    watch: {
+      p() { if (this.showRec) this.loadRecords(); },
+      "p.specimen_list": { immediate: true, handler(list) { for (const s of list || []) if (!this.forms[s.id]) this.forms[s.id] = { age: s.r28 ? 7 : 28, mpa: "", report_no: "", tested_at: "" }; } },
+    },
     methods: {
       q2, today,
+      toggleRecords() { this.showRec = !this.showRec; if (this.showRec) this.loadRecords(); },
+      async loadRecords() {
+        this.records = null; this.recError = "";
+        const seq = ++this.recSeq;
+        try {
+          const detail = await GET("/api/pours/" + this.p.id);
+          if (seq !== this.recSeq) return;
+          if (detail.trucks !== this.p.trucks || detail.actual_qty !== this.p.actual_qty) this.$emit("changed");
+          else this.records = detail.records;
+        } catch (e) { if (seq === this.recSeq) this.recError = "车次未加载。" + errMsg(e); }
+      },
       chip(a) { return { done: "green", overdue: "red", soon: "orange", ok: "" }[a.state]; },
       label(a, r) { return a.state === "done" ? "已录入" : a.state === "overdue" ? "超期 " + -a.days_left + " 天未录" : a.state === "soon" ? "还剩 " + a.days_left + " 天" : ""; },
       async run(fn) { this.busy = true; this.err = ""; try { await fn(); this.$emit("changed"); } catch (e) { this.err = errMsg(e); } finally { this.busy = false; } },
@@ -301,7 +349,10 @@
       <div class="row wrap mt small"><span>累计 <b>{{ q2(b.qty) }}</b> {{ b.unit }}</span><span class="muted">到场 {{ b.arrived_at || '—' }}</span><span class="muted">{{ b.supplier }}</span>
         <span class="muted" v-if="b.report_no">报告 {{ b.report_no }}{{ b.reported_at ? ' · ' + b.reported_at : '' }}</span></div>
       <div class="tiny muted mt" v-if="b.sample_hint">{{ b.sample_hint }}</div>
-      <div v-if="b.tickets.length" class="tiny muted mt">来自 {{ b.tickets.length }} 张票据：{{ b.tickets.map((t) => t.kind_name + (t.qty ? ' ' + q2(t.qty) + t.unit : '')).join('；') }}</div>
+      <details v-if="b.history?.length" class="small mt"><summary>复试记录 · {{b.history.length}} 次</summary>
+        <p v-for="(h,i) in b.history" :key="i">{{fmtDT(h.at)}} · {{h.by}} · {{h.previous.report_no || '—'}} → {{h.result.report_no || '—'}} {{h.result.status==='pass'?'合格':h.result.status==='fail'?'不合格':h.result.status==='sampled'?'已送检':h.result.status==='pending'?'待取样':'无需复试'}}</p>
+      </details>
+      <div v-if="b.tickets.length" class="tiny muted mt">来自 {{ b.tickets.length }} 张票据：{{ b.tickets.map((t) => t.kind_name + ' #' + t.id + ' ' + (t.part || '') + (t.qty ? ' ' + q2(t.qty) + t.unit : '')).join('；') }}</div>
       <div class="row wrap mt" v-if="canWrite">
         <button class="btn ghost sm" v-if="quality && final" @click="amend=!amend;rep=b.report_no||'';rdate=b.reported_at||today();err=''">{{amend?'取消更正':'更正复试结果'}}</button>
         <button class="btn sm" v-if="b.retest_status === 'pending'" :disabled="busy" @click="mark('sampled')">标记已送检</button>
@@ -318,7 +369,7 @@
     data() { return { RC:RETEST_CHIP,busy:false,amend:false,err:"",rep:this.b.report_no||"",rdate:this.b.reported_at||today() }; },
     computed: { canWrite, quality() { return canQuality(); },final(){return ["pass","fail"].includes(this.b.retest_status)} },
     methods: {
-      q2,today,
+      q2,today,fmtDT,
       async mark(st) {
         if(this.busy)return;
         this.err="";
@@ -326,7 +377,7 @@
         if(result && !this.rep){this.err="请先填写复试报告号";return}
         if(result && (!this.rdate || this.rdate>today())){this.err="请填写有效的报告日期，不得晚于今天";return}
         const labels={pass:"复试合格",fail:"复试不合格",sampled:"已送检",pending:"待取样",not_required:"无需复试"};
-        const body={status:st,report_no:this.rep,reported_at:result?this.rdate:null};
+        const body={version:this.b.version,status:st,report_no:this.rep,reported_at:result?this.rdate:null};
         const save=async()=>{
           this.busy=true;
           try{
@@ -411,7 +462,7 @@
           <zb-paged :items="shownRecent" :size="8" :m-size="2" :fit="140" unit="张" cls="xt-rlist"><template #default="{ item: t }"><div class="xt-recent">
             <ev-photo :src="t.media.length ? t.media[0].thumb : ''" :full="t.media.length ? t.media[0].url : ''" size="s"></ev-photo>
             <div class="grow xt-rb"><div class="row wrap"><span class="chip green">已确认</span><b>{{ t.kind_name }}</b><span class="small">{{ summary(t) }}</span></div>
-              <div class="tiny muted">{{ t.uploader }} · {{ fmtDT(t.confirmed_at) }}<template v-if="t.pour"> · 归入 {{ t.pour.label }}</template></div>
+              <div class="tiny muted"><template v-if="t.fields.ticket_no">票号 {{ t.fields.ticket_no }} · </template>{{ t.uploader }} · {{ fmtDT(t.confirmed_at) }}<template v-if="t.pour"> · 归入 {{ t.pour.label }}</template><template v-else-if="t.fields.part"> · {{t.fields.part}}</template></div>
               <span class="chip orange" v-if="!t.pour && t.doc_kind === 'concrete_ticket'">未归浇筑单元</span></div>
             <div class="xt-ra"><button class="btn sm" v-if="t.doc_kind === 'concrete_ticket' && !t.pour && canWrite" @click="assign(t)">归入单元</button>
               <button class="btn ghost sm" v-if="t.can_void" @click="voidConfirmed(t)">作废</button></div></div></template></zb-paged></section>
@@ -585,7 +636,7 @@
       async assign(t) {
         const list = this.pours.filter((p) => p.status !== "done");
         if (!list.length) { toast("暂无可归入的浇筑单元，请先新建", true); this.tab = "pours"; return; }
-        const pick = await decideAt({title:"归入浇筑单元",subject:"单据 #"+t.id,label:"选择在浇部位",choices:list,required:true,ok:"确认归入"});
+        const pick = await decideAt({title:"归入浇筑单元",subject:["单据 #"+t.id,t.fields.ticket_no,t.fields.part].filter(Boolean).join(" · "),label:"选择在浇部位",choices:list,required:true,ok:"确认归入"});
         const p = list.find(row=>String(row.id)===pick); if (!p) return;
         try { const r = await POST(`/api/tickets/${t.id}/pour`, { pour_id: p.id }); toast("已归入 " + p.label + (r.warnings && r.warnings.length ? "；" + r.warnings.join("；") : ""), !!(r.warnings && r.warnings.length)); this.reload(); } catch (e) { toast(errMsg(e), true); }
       },

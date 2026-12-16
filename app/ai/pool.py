@@ -47,6 +47,7 @@ class PoolKey:
     label: str
     secret: str
     fp: str
+    reserved_day: str = ""
 
 
 def lane_of(kind: str, has_images: bool = False) -> str:
@@ -210,31 +211,36 @@ def tokens_of(usage: dict | None) -> int:
         return 0
     if any(k in usage for k in ("first", "regen", "repair")):
         return sum(tokens_of(usage.get(k)) for k in ("first", "regen", "repair"))
-    total = usage.get("total_tokens")
-    if isinstance(total, (int, float)):
-        return int(total)
-    return int(usage.get("prompt_tokens") or 0) + int(usage.get("completion_tokens") or 0)
+    def count(value):
+        try:
+            return max(0, int(value))
+        except (TypeError, ValueError, OverflowError):
+            return 0
+
+    return count(usage.get("total_tokens")) or count(usage.get("prompt_tokens")) + count(usage.get("completion_tokens"))
 
 
 def record(key: PoolKey | None, lane: str, ok: bool, tokens: int = 0) -> None:
+    """次数已在发送前占用。结果只补失败和用量，不跨日、不写给重用同一编号的新 Key。"""
     if key is None:
         return
     try:
         conn = connect()
         try:
-            conn.execute("""INSERT INTO ai_usage(key_id, day, lane, calls, fails, tokens) VALUES (?, ?, ?, 1, ?, ?)
-                            ON CONFLICT(key_id, day, lane) DO UPDATE SET calls=calls+1, fails=fails+excluded.fails, tokens=tokens+excluded.tokens""",
-                         (key.id, today(), lane, 0 if ok else 1, int(tokens)))
+            conn.execute("""UPDATE ai_usage SET fails=fails+?, tokens=tokens+?
+                            WHERE key_id=? AND day=? AND lane=?
+                            AND (key_id=-1 OR EXISTS(SELECT 1 FROM ai_keys WHERE id=? AND fp=?))""",
+                         (0 if ok else 1, max(0, int(tokens)), key.id, key.reserved_day, lane, key.id, key.fp))
         finally:
             conn.close()
     except Exception:  # noqa: BLE001  记账失败不影响业务调用
         pass
 
 
-def usage_map(conn) -> dict[int, dict]:
+def usage_map(conn, day: str | None = None) -> dict[int, dict]:
     """{key_id: {today:{calls,fails,tokens}, total:{...}}}"""
     out: dict[int, dict] = {}
-    day = today()
+    day = day or today()
     for r in all_(conn, "SELECT key_id, day, SUM(calls) calls, SUM(fails) fails, SUM(tokens) tokens FROM ai_usage GROUP BY key_id, day"):
         u = out.setdefault(r["key_id"], {"today": {"calls": 0, "fails": 0, "tokens": 0}, "total": {"calls": 0, "fails": 0, "tokens": 0}})
         for k in ("calls", "fails", "tokens"):
@@ -244,9 +250,17 @@ def usage_map(conn) -> dict[int, dict]:
     return out
 
 
-def user_calls_today(conn, user_id: int) -> int:
-    row = one(conn, "SELECT COUNT(*) n FROM ai_runs WHERE created_by=? AND provider<>'mock' AND created_at>=?", (user_id, today()))
-    return int(row["n"]) if row else 0
+def user_calls_today(conn, user_id: int, day: str | None = None) -> int:
+    day = day or today()
+    row = one(conn, "SELECT tasks FROM ai_user_usage WHERE user_id=? AND day=?", (user_id, day))
+    if row:
+        return row["tasks"]
+    # 升级当天沿用旧任务计数，缺少请求字段的旧记录不重置额度。
+    row = one(conn, """SELECT COUNT(*) n FROM ai_runs WHERE created_by=? AND provider<>'mock'
+            AND created_at>=? AND substr(created_at,1,10)=? AND
+            (CASE WHEN json_valid(input_meta_json) THEN json_extract(input_meta_json,'$.http_calls') END) IS NOT 0""",
+              (user_id, day, day))
+    return row["n"]
 
 
 # ----------------------------------------------------------------------------- 选 Key

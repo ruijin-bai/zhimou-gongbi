@@ -10,9 +10,11 @@ const GT_LEFT = 300;
 const gtDay = (s) => (s ? Date.parse(s + "T00:00:00") : null);
 
 const PlanGantt = {
-  props: { items: Array },
+  props: { items: Array, batch:Number },
   template: `<div :class="['gt', {'gt-full': full}]">
   <div class="row wrap gt-bar"><div class="seg"><button v-for="s in scales" :key="s[0]" :class="{on: scale === s[0]}" @click="scale = s[0]">{{ s[1] }}</button></div>
+    <span class="row" v-if="scale === 'week'"><button class="btn sm" @click="move(-1)">上周</button>
+      <span class="tiny">{{weekDay}}</span><button class="btn sm" @click="move(1)">下周</button></span>
     <span class="gt-lg"><i class="gt-sw"></i>计划/实际</span><span class="gt-lg"><i class="gt-sw crit"></i>关键</span><span class="gt-lg"><i class="gt-sw done"></i>已完成</span>
     <span class="gt-lg"><i class="gt-sw base"></i>目标计划</span><span class="gt-lg"><i class="gt-dm"></i>里程碑</span>
     <span class="gt-lg"><i class="gt-ln"></i>数据日期 {{ dd || '—' }}</span><span class="gt-lg"><i class="gt-ln td"></i>今天</span>
@@ -26,6 +28,7 @@ const PlanGantt = {
       <div class="gt-body">
         <div class="gt-vg" v-for="t in ticks" :key="'g' + t.k" :style="{left: (left + t.x) + 'px'}"></div>
         <div class="gt-vl" v-if="xdd !== null" :style="{left: (left + xdd) + 'px'}"></div>
+        <div class="gt-vl pk-dayline" v-if="xweek !== null" :style="{left: (left + xweek) + 'px'}"></div>
         <div class="gt-vl td" v-if="xtd !== null" :style="{left: (left + xtd) + 'px'}"></div>
         <template v-for="g in rows" :key="g.key">
           <div class="gt-row gt-grp" @click="toggle(g.key)"><div class="gt-l"><ic n="chevron-down" :class="['pk-chev', {rot: !closed[g.key]}]"></ic><b>{{ g.name || '（无 WBS）' }}</b><span class="tiny muted">{{ g.items.length }}</span></div>
@@ -39,14 +42,20 @@ const PlanGantt = {
             </div></div></template>
         </template></div></div></div>
   <div class="zb-empty" v-else>没有可画的作业（缺计划日期）。</div></div>`,
-  data: () => ({ scale: "month", base: {}, dd: null, closed: {}, full: false, narrow: typeof window !== "undefined" && window.innerWidth <= 860 }),
+  data: () => ({ scale: "month", offset:0, base: {}, dd: null, closed: {}, full: false, narrow: typeof window !== "undefined" && window.innerWidth <= 860 }),
   computed: {
     scales: () => GT_SCALES,
+    weekDay() {
+      if (!this.dd) return "日期待核";
+      const day = new Date(this.dd + "T12:00:00");
+      day.setDate(day.getDate() + this.offset * 7);
+      return [day.getFullYear(), String(day.getMonth()+1).padStart(2,"0"), String(day.getDate()).padStart(2,"0")].join("-");
+    },
     left() { return this.narrow ? 160 : GT_LEFT; },   // 与 x_gantt.css 的左栏宽度一致（手机 160）
     ppd() { return (GT_SCALES.find((s) => s[0] === this.scale) || GT_SCALES[1])[2]; },
     acts() {
       return (this.items || []).map((a) => {
-        const b = this.base[a.code] || [];
+        const b = Object.hasOwn(this.base,a.code) ? this.base[a.code] : [];
         return { ...a, s: a.act_start || a.early_start, f: a.act_finish || a.early_finish, bs: b[0], bf: b[1], pct: a.act_finish ? 100 : a.phys_pct };
       });
     },
@@ -54,6 +63,7 @@ const PlanGantt = {
     range() {
       let lo = Infinity, hi = -Infinity;
       for (const a of this.acts) for (const d of [a.s, a.f, a.bs, a.bf]) if (d) { const t = gtDay(d); if (t < lo) lo = t; if (t > hi) hi = t; }
+      if (this.scale === "week" && this.dd) { const t = gtDay(this.weekDay); lo = Math.min(lo,t); hi = Math.max(hi,t); }
       if (this.dd) { const t = gtDay(this.dd); lo = Math.min(lo, t); hi = Math.max(hi, t); }
       return lo === Infinity ? null : [lo - 10 * 864e5, hi + 20 * 864e5];
     },
@@ -89,6 +99,7 @@ const PlanGantt = {
       return out;
     },
     xdd() { return this.dd && this.range ? this.x(this.dd) : null; },
+    xweek() { return this.dd && this.range && this.scale === "week" ? this.x(this.weekDay) : null; },
     xtd() {
       if (!this.range) return null;
       const n = new Date(), t = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
@@ -97,13 +108,29 @@ const PlanGantt = {
     allClosed() { return this.rows.length > 0 && this.rows.every((g) => this.closed[g.key]); },
   },
   async mounted() {
-    try { const r = await GET("/api/plan/gantt"); if (!r.none) { this.base = r.baseline || {}; this.dd = r.data_date; } } catch (_) { /* 拿不到目标计划时只画当前计划 */ }
+    const p = store.route.params;
+    if (p.week != null && Number.isInteger(+p.week) && Math.abs(+p.week) <= 520) { this.offset = +p.week; this.scale = "week"; }
+    try { const r = await GET("/api/plan/gantt?import_id=" + this.batch); if (!r.none && r.import_id === this.batch) { this.base = r.baseline || {}; this.dd = r.data_date; } } catch (_) { /* 拿不到目标计划时只画当前计划 */ }
     // 打开时把数据日期滚到可见处
-    this.$nextTick(() => { const w = this.$refs.wrap; if (w && this.xdd !== null) w.scrollLeft = Math.max(0, this.xdd - 200); });
+    this.focusDay();
   },
+  watch: { scale() { this.focusDay(); } },
   unmounted() { this.setFull(false); },
   methods: {
     fmtN,
+    focusDay() {
+      this.$nextTick(() => {
+        const w = this.$refs.wrap;
+        if (w && this.dd && this.range) w.scrollLeft = Math.max(0, this.x(this.scale === "week" ? this.weekDay : this.dd) - 36);
+      });
+    },
+    move(n) {
+      this.offset = Math.max(-520, Math.min(520, this.offset + n));
+      const url = new URL(location.href);
+      url.hash = url.hash.replace(/&week=[^&]*/g,"") + "&week=" + this.offset;
+      history.replaceState(history.state, "", url);
+      this.focusDay();
+    },
     setFull(on) {
       this.full = on;
       document.body.classList.toggle("gt-lock", on);

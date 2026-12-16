@@ -13,12 +13,13 @@
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 from datetime import date, datetime, timedelta
 
 from .. import roles as R
-from ..db import all_, audit, insert, loads, now_iso, one, tx
+from ..db import all_, audit, dumps, insert, loads, now_iso, one, tx
 from . import brief as brief_svc
 from . import facts as facts_svc
 from . import features as feat_svc
@@ -120,7 +121,7 @@ def _fmin(f: dict) -> dict:
     """候选隐患给 CandidateBox 用的字段（只带处理所需，不带台账内部字段）。"""
     b = f.get("body") or {}
     return {"id": f["id"], "title": f["title"], "level": f["level"], "level_name": f["level_name"], "assignee_id": f["assignee_id"],
-            "ref_type": f["ref_type"], "ref_id": f["ref_id"], "body": {k: b.get(k) for k in ("category", "desc", "measure", "scene")}}
+            "ref_type": f["ref_type"], "ref_id": f["ref_id"], "body": {k: b.get(k) for k in ("category", "desc", "measure", "scene", "basis")}}
 
 
 def _thumb(f: dict) -> int | None:
@@ -247,7 +248,7 @@ def _rectify_item(c: Ctx, f: dict) -> dict:
         reason = f"责任人 {f['assignee'] or '未指派'}；{reason}"
     return item("rectify", f["id"], "safety", f["title"], reason, "被退回" if returned else f["status_name"], tone="red" if (f["overdue"] or f["level"] == "high") else "orange",
                 due=f["due_date"], overdue=f["overdue"], label="拍整改照片", route=f"finding?id={f['id']}", inline="rectify", thumb=_thumb(f),
-                finding={"id": f["id"]}, trace={"type": "finding", "id": f["id"]})
+                finding={"id": f["id"], "revision": f["revision"]}, trace={"type": "finding", "id": f["id"]})
 
 
 def src_my_findings(c: Ctx) -> list[dict]:
@@ -279,9 +280,10 @@ def src_my_findings(c: Ctx) -> list[dict]:
     return _cap(out, "my_finding", len(out), "待办事项", "tasks" if c.role == "tech" else "ledger", "safety") + _cap(qc, "qc", len(qc), "质控提醒", "tasks" if c.role == "tech" else "ledger", "quality")
 
 
-def _closing_quick(f_id: int) -> list[dict]:
-    return [{"label": "确认闭环", "primary": True, "api": {"method": "POST", "url": f"/api/findings/{f_id}/status", "body": {"status": "resolved", "note": ""}}, "done": "已确认闭环"},
-            {"label": "退回重改", "api": {"method": "POST", "url": f"/api/findings/{f_id}/status", "body": {"status": "open"}},
+def _closing_quick(f: dict) -> list[dict]:
+    f_id = f["id"]
+    return [{"label": "确认闭环", "primary": True, "api": {"method": "POST", "url": f"/api/findings/{f_id}/status", "body": {"status": "resolved", "note": "", "revision": f["revision"]}}, "done": "已确认闭环"},
+            {"label": "退回重改", "api": {"method": "POST", "url": f"/api/findings/{f_id}/status", "body": {"status": "open", "revision": f["revision"]}},
              "prompt": {"text": "退回原因（将通知责任人）：", "field": "note", "required": True}, "done": "已退回重改"}]
 
 
@@ -290,10 +292,10 @@ def _review_item(c: Ctx, f: dict) -> dict:
     v = f.get("verify") or {}
     text, stuck = verify_text(f)
     why = site_agents.paren(v.get("reason")) if text.startswith("AI 建议") else ""           # mock 理由自带括号时不再套一层（D-5）
-    photo = site_agents.PHOTO_CHECK_NAME.get(v.get("photo_check") or "")
+    photo = site_agents.photo_check_label(v)
     reason = f"整改照片已提交；{text}{why}" + ("" if "待安全主管确认" in text or text == PENDING_STALE_TEXT else "；需安全主管确认闭环") + (f"；注意：{photo}" if photo else "")
     return item("review", f["id"], "safety", f["title"], reason,
-                "整改待复核", tone="orange", label="看前后照片", route=f"finding?id={f['id']}", quick=_closing_quick(f["id"]) if R.can(c.role, "site_safety") else [],
+                "整改待复核", tone="orange", label="看前后照片", route=f"finding?id={f['id']}", quick=_closing_quick(f) if R.can(c.role, "site_safety") else [],
                 inline="review", finding={"id": f["id"]}, thumb=_thumb(f), trace={"type": "finding", "id": f["id"]},
                 detail={"before": _thumb(f), "after": f.get("rectify_media_id"), "verify": v or None, "verify_text": text,
                         "reverify": stuck and c.role in site_agents.REVERIFY_ROLES, "photo_check": photo, "assignee": f.get("assignee"),
@@ -376,7 +378,7 @@ def crash_plan(conn, project_id: int) -> dict | None:
     if not current:
         return None
     v, updated = current
-    return {"at": updated, "diagnosis": str(v.get("diagnosis") or ""), "measures": len((v.get("verified") or {}).get("measures") or [])}
+    return {"at": updated, "revision": v["revision"], "holds": v.get("holds"), "diagnosis": str(v.get("diagnosis") or ""), "measures": len((v.get("verified") or {}).get("measures") or [])}
 
 
 def crash_reopen(a: dict, dec: dict | None, today: date) -> str | None:
@@ -399,54 +401,88 @@ def crash_reopen(a: dict, dec: dict | None, today: date) -> str | None:
     return None
 
 
-def src_crash(c: Ctx) -> list[dict]:
+def _decision_version(a, dec, plan):
+    state = [a["id"], a["import_id"], a.get("review_round"), a["feedback_at"], a["level"], a["detail_json"], dec and dec["id"],
+             plan and plan["revision"]]
+    return hashlib.sha256(dumps(state).encode()).hexdigest()
+
+
+def src_crash(c: Ctx, *, alert_id=None) -> list[dict]:
     """项目经理：工程主管已确认属实的红色预警，要不要赶工（直接查 confirmed 且 red 且非历史数据缺口、尚无有效决定的预警，不动 brief.py，G-04）。
     就地两个选项“采纳赶工方案 / 暂不处理”，只留痕、记审计，不派单；还没有赶工方案时先就地生成（既有接口 POST /api/schedule/recovery）。"""
     if c.role != "manager":
         return []
     plan = crash_plan(c.conn, c.pid)
+    from . import p6, schedule
+    forecast = schedule.latest_forecast(c.conn, c.pid) or {}
+    current = p6.current_import(c.conn, c.pid) or {}
     out = []
-    for a in all_(c.conn, "SELECT * FROM alerts WHERE project_id=? AND status='confirmed' AND level='red' AND rule<>'stale' ORDER BY id DESC LIMIT 30", (c.pid,)):
+    for a in all_(c.conn, "SELECT * FROM alerts WHERE project_id=? AND NOT EXISTS (SELECT 1 FROM p6_imports i WHERE i.id=alerts.import_id AND i.project_id=alerts.project_id AND i.is_current=0) AND status='confirmed' AND level='red' AND rule<>'stale' AND (? IS NULL OR id=?) ORDER BY id DESC LIMIT 30", (c.pid, alert_id, alert_id)):
         dec = one(c.conn, "SELECT * FROM alert_decisions WHERE project_id=? AND alert_id=? ORDER BY id DESC LIMIT 1", (c.pid, a["id"]))
         why = crash_reopen(a, dec, c.today)
         if why is None:
             continue
-        api = lambda d: {"method": "POST", "url": f"/api/todo/alerts/{a['id']}/crash-decision", "body": {"decision": d}}  # noqa: E731
+        api = lambda d: {"method": "POST", "url": f"/api/todo/alerts/{a['id']}/crash-decision", "body": {"decision": d, "revision": _decision_version(a, dec, plan)}}  # noqa: E731
         defer = {"label": CRASH_NAME["defer"], "api": api("defer"), "confirm": f"暂不处理？滞后再多 {DEFER_SLIP_DAYS:g} 天、预警升级或满 {DEFER_DAYS} 天会再次提请。",
                  "done": "已记录：暂不处理"}
-        if plan:
+        if plan and plan["holds"]:
+            quick = [defer]
+            plan_text = "方案存在限制，请先核查。" + "。".join(plan["holds"][:2])
+        elif plan:
             quick = [{"label": CRASH_NAME["adopt"], "primary": True, "api": api("adopt"), "confirm": "采纳当前赶工方案？只记录决定，不自动派单。", "done": "已记录：采纳赶工方案"}, defer]
             plan_text = f"赶工方案（{plan['at'][5:10]} 生成）：" + (plan["diagnosis"][:60] or f"{plan['measures']} 项措施")
         else:
-            quick = [{"label": "生成赶工方案", "primary": True, "api": {"method": "POST", "url": "/api/schedule/recovery"}, "done": "赶工方案已生成，请查看后决定"}, defer]
+            quick = [{"label": "生成赶工方案", "primary": True, "api": {"method": "POST", "url": "/api/schedule/recovery",
+                      "body": {"prior": "", "forecast_id": forecast.get("forecast_id", 0), "batch": current.get("id", 0)}}, "done": "赶工方案已生成，请查看后决定"}, defer]
             plan_text = "尚无赶工方案，可先生成（进度Agent 提出措施，系统按 CPM 复算工期效果）"
         reason = facts_svc.alert_judgement(c.conn, a) + (f"；重新提请：{why}" if why else "") + f"；{plan_text}"
         status = f"上次{'暂不处理' if dec['decision'] == 'defer' else '已采纳赶工方案'}（{dec['decided_at'][5:10]}）" if dec else "已确认红色预警"
         out.append(item("crash", a["id"], "progress", a["title"], reason, status, tone="red", label="看预警", route=f"alert?id={a['id']}", quick=quick,
-                        trace={"type": "alert", "id": a["id"]}, ai=True, links=[{"label": "查看赶工方案", "route": "progress?tab=forecast"}] if plan else None))
+                        trace={"type": "alert", "id": a["id"], "import_id": a["import_id"]}, detail={"plan": plan_text}, ai=True, links=[{"label": "查看赶工方案", "route": "progress?tab=forecast"}] if plan else None))
     return _cap(out, "crash", len(out), "条已确认红色预警", "progress?tab=alerts", "progress")
 
 
-def crash_decide(conn, user: dict, alert_id: int, decision: str, note: str = "") -> dict:
+def crash_decide(conn, user: dict, alert_id: int, decision: str, note: str = "", revision=None) -> dict:
     """记录项目经理的赶工决定：只留痕、记审计，不派单、不发通知、不改预警状态。失效后由 src_crash 重新提请（N-7）。"""
     if user["role"] != "manager":
         raise TodoError(403, "赶工决定由项目经理做")
+    from ..trial_source import require_warning
+    require_warning(conn, user["project_id"])
     if decision not in CRASH_NAME:
         raise TodoError(400, "决定只能是“采纳赶工方案”或“暂不处理”")
+    with tx(conn):
+        return _write_decision(conn, user, alert_id, decision, note, revision)
+
+
+def _write_decision(conn, user, alert_id, decision, note, revision):
     a = one(conn, "SELECT * FROM alerts WHERE id=? AND project_id=?", (alert_id, user["project_id"]))
     if not a or a["rule"] == "stale":
         raise TodoError(404, "预警不存在")
+    if one(conn, "SELECT 1 FROM p6_imports WHERE id=? AND project_id=? AND is_current=0", (a["import_id"],user["project_id"])):
+        raise TodoError(409, "原预警已换版，请刷新")
     if a["status"] != "confirmed" or a["level"] != "red":
         raise TodoError(409, "只有工程主管已确认属实的红色预警需要做赶工决定")
     plan = crash_plan(conn, user["project_id"])
     if decision == "adopt" and not plan:
         raise TodoError(409, "尚无赶工方案，请先生成赶工方案")
+    dec = one(conn, "SELECT * FROM alert_decisions WHERE project_id=? AND alert_id=? ORDER BY id DESC LIMIT 1",
+              (user["project_id"], alert_id))
+    if crash_reopen(a, dec, date.today()) is None:
+        raise TodoError(409, "本次预警已有有效决定，请刷新")
+    if (revision or decision == "adopt") and revision != _decision_version(a, dec, plan):
+        raise TodoError(409, "预警或方案已变化，请刷新核对后再决定")
+    if decision == "adopt" and plan["holds"]:
+        raise TodoError(409, "当前方案存在未消除的限制，请重新核查")
     at = now_iso()
-    with tx(conn):
-        insert(conn, "alert_decisions", {"project_id": user["project_id"], "alert_id": alert_id, "decision": decision, "level_at": a["level"], "slip_at": _slip(a),
+    did = insert(conn, "alert_decisions", {"project_id": user["project_id"], "alert_id": alert_id, "decision": decision, "level_at": a["level"], "slip_at": _slip(a),
                                          "feedback_at": a["feedback_at"], "plan_at": plan["at"] if plan else None, "note": (note or "").strip()[:300],
                                          "decided_by": user["id"], "decided_at": at})
-        audit(conn, user["id"], "alert.crash", f"alert:{alert_id}", (CRASH_NAME[decision] + (f"：{note.strip()}" if (note or "").strip() else ""))[:200])
+    from .warning_origin import seal
+    seal(conn, user["project_id"], "decision", did)
+    if decision == "adopt":
+        from .progress_agent import _saved
+        insert(conn, "crash_snapshots", {"decision_id": did, "plan_json": _saved(conn, user["project_id"])})
+    audit(conn, user["id"], "alert.crash", f"alert:{alert_id}", (CRASH_NAME[decision] + (f"：{note.strip()}" if (note or "").strip() else ""))[:200])
     return {"ok": True, "alert_id": alert_id, "decision": decision, "decision_name": CRASH_NAME[decision], "decided_at": at}
 
 
@@ -517,10 +553,10 @@ def src_quality(c: Ctx) -> list[dict]:
     out = [item("quality", f["id"], "quality", f["title"],
                 f"{f['assignee'] or '分包'}报整改已完成，请核实后确认闭环或退回" if f["status"] == "rectifying" else f"{f['assignee'] or '未指派'}负责的质量问题（{f['level_name']}）",
                 f["status_name"], tone="red" if f["overdue"] else "orange" if f["level"] == "high" or f["status"] == "rectifying" else "blue", due=f["due_date"], overdue=f["overdue"],
-                label="核对整改" if f["status"] == "rectifying" else "去处理", quick=_closing_quick(f["id"]) if f["status"] == "rectifying" else None,
+                label="核对整改" if f["status"] == "rectifying" else "去处理", quick=_closing_quick(f) if f["status"] == "rectifying" else None,
                 inline="review" if f["status"] == "rectifying" else None,
                 detail={"before": _thumb(f), "after": f.get("rectify_media_id"), "assignee": f.get("assignee"),
-                        "verify_text": "请核实整改结果，如需更多依据可打开详情。"} if f["status"] == "rectifying" else None,
+                        "verify_text": "整改说明：" + (f["feedback_note"] or "缺少说明，请退回补充")} if f["status"] == "rectifying" else None,
                 route=f"finding?id={f['id']}", trace={"type": "finding", "id": f["id"]}) for f in rows]
     return _cap(out, "quality", len(out), "质量问题", "quality", "quality")
 
@@ -537,7 +573,9 @@ def src_log_review(c: Ctx) -> list[dict]:
     if c.role != "eng_sup" or not R.can(c.role, "log_review"):
         return []
     period = "week" if log_svc.weekly_mode(c.conn, c.pid) else "day"
-    rows = all_(c.conn, """SELECT l.id, l.log_date, l.author_id, l.dq_json, l.checks_json, u.name author, u.company FROM logs l JOIN users u ON u.id=l.author_id
+    rows = all_(c.conn, """SELECT l.id, l.version, l.log_date, l.author_id, l.dq_json, l.checks_json, u.name author,
+                                  COALESCE(NULLIF(l.unit_company,''),'归属待核') company
+                           FROM logs l JOIN users u ON u.id=l.author_id AND u.project_id=l.project_id
                            WHERE l.project_id=? AND l.status='submitted' AND l.mode='ai' AND l.period=? ORDER BY l.log_date DESC, l.id DESC LIMIT 80""", (c.pid, period))
     what = "起一周进度确认" if period == "week" else "日志"
     rk = {"high": 0, "medium": 1, "none": 2}
@@ -561,7 +599,8 @@ def src_log_review(c: Ctx) -> list[dict]:
     out = _cap(out, "log_review", len(show), "份日志待预审", "logs", "site")
     if low_ids:
         out.append(item("log_low", "all", "site", f"低风险日志 {len(low_ids)} 份可一键通过", "已逐份预审，仍请核对现场依据和工程量", "低风险", tone="green",
-                        label="一键通过", quick=[{"label": f"通过 {len(low_ids)} 份", "primary": True, "api": {"method": "POST", "url": "/api/logs/batch-approve", "body": {"ids": low_ids[:100]}},
+                        label="一键通过", quick=[{"label": f"通过 {len(low_ids)} 份", "primary": True, "api": {"method": "POST", "url": "/api/logs/batch-approve",
+                                                "body": {"ids": low_ids[:100], "versions": {r["id"]:r["version"] for r in rows if r["id"] in low_ids[:100]}}},
                                                 "confirm": f"通过 {len(low_ids)} 份低风险日志？", "done": "已通过低风险日志"}], route=f"log?id={low_ids[0]}" if len(low_ids) == 1 else "logs", detail={"records": low_records}, ai=True))
     return out
 
@@ -574,7 +613,9 @@ def src_week_missing(c: Ctx) -> list[dict]:
     cmap = {u["id"]: (u["company"] or "未标注单位") for u in c.users.values()}
     lws = (c.today - timedelta(days=c.today.weekday() + 7)).isoformat()
     unconf = all_(c.conn, """SELECT u.id, u.name FROM users u WHERE u.project_id=? AND u.role='tech' AND u.active=1 AND NOT EXISTS
-                             (SELECT 1 FROM logs l WHERE l.author_id=u.id AND l.period='week' AND l.log_date=? AND l.status IN ('submitted','approved'))""", (c.pid, lws))
+                             (SELECT 1 FROM logs l WHERE l.project_id=u.project_id AND l.author_id=u.id
+                              AND l.unit_owner IS u.company AND l.unit_role=u.role AND l.period='week'
+                              AND l.log_date=? AND l.status IN ('submitted','approved'))""", (c.pid, lws))
 
     def remind(uid: int) -> list[dict]:
         return [{"label": "提醒", "primary": True, "api": {"method": "POST", "url": "/api/todo/remind-week", "body": {"user_id": uid, "week": lws}}, "done": "已发提醒"}]
@@ -596,8 +637,9 @@ def remind_week(conn, user: dict, target_id: int, week: str) -> dict:
     t = one(conn, "SELECT * FROM users WHERE id=? AND project_id=? AND active=1 AND role='tech'", (target_id, user["project_id"]))
     if not t:
         raise TodoError(400, "只能提醒本项目在岗的技术员")
-    if one(conn, "SELECT 1 x FROM logs WHERE project_id=? AND author_id=? AND period='week' AND log_date=? AND status IN ('submitted','approved')",
-           (user["project_id"], t["id"], ws.isoformat())):
+    if one(conn, """SELECT 1 x FROM logs WHERE project_id=? AND author_id=? AND period='week' AND log_date=?
+                  AND unit_owner IS ? AND unit_role=? AND status IN ('submitted','approved')""",
+           (user["project_id"], t["id"], ws.isoformat(), t.get("company") or "", t["role"])):
         raise TodoError(409, "这一周的进度确认已经提交，不用再提醒")
     role_views._notify(conn, user["project_id"], t["id"], "周进度确认提醒",
                        f"{user['name']}（{R.user_role_name(user)}）提醒：{ws:%m-%d} 起一周的进度确认还没有提交，请打开确认；提交后更新进度计划。",
@@ -613,8 +655,10 @@ def src_tech_week(c: Ctx) -> list[dict]:
         return []
     ws = _week_start(c.today)
     pws = (date.fromisoformat(ws) - timedelta(days=7)).isoformat()
+    owner = c.user.get("company") or ""
     rows = all_(c.conn, """SELECT log_date, status, review_note FROM logs WHERE project_id=? AND author_id=? AND period='week' AND mode='ai' AND log_date<=?
-                           AND status IN ('draft','returned') ORDER BY log_date DESC LIMIT 30""", (c.pid, c.uid, ws))
+                           AND unit_owner IS ? AND unit_role='tech'
+                           AND status IN ('draft','returned') ORDER BY log_date DESC LIMIT 30""", (c.pid, c.uid, ws, owner))
     out = []
     for r in rows:
         cur = r["log_date"] == ws
@@ -628,7 +672,8 @@ def src_tech_week(c: Ctx) -> list[dict]:
         else:
             out.append(item("week", r["log_date"], "site", f"{when}进度确认", f"{when}进度还没有提交确认；提交后更新进度计划", "上周未确认" if when == "上周" else "未确认",
                             tone="red", due=due, overdue=True, label="去确认", route=f"week?date={r['log_date']}"))
-    if log_svc.weekly_mode(c.conn, c.pid) and not one(c.conn, "SELECT 1 x FROM logs WHERE project_id=? AND author_id=? AND period='week' AND log_date=?", (c.pid, c.uid, pws)):
+    if log_svc.weekly_mode(c.conn, c.pid) and not one(c.conn, """SELECT 1 x FROM logs WHERE project_id=? AND author_id=?
+            AND period='week' AND log_date=? AND unit_owner IS ? AND unit_role='tech'""", (c.pid, c.uid, pws, owner)):
         me = one(c.conn, "SELECT created_at FROM users WHERE id=?", (c.uid,))
         end = (date.fromisoformat(pws) + timedelta(days=6)).isoformat()
         if (me["created_at"] or "")[:10] <= end:
@@ -794,11 +839,17 @@ def src_reports(c: Ctx) -> list[dict]:
         return []
     from . import reports as report_svc
     old = report_svc.superseded_ids(c.conn, c.pid)   # 历史草稿（同周期已有新版本）不是待办
+    returned = report_svc.returned_ids(c.conn, c.pid)
+    if c.role == "manager":
+        old |= returned
     # 按周期倒序（真实库里 id 先后与周期先后不一致，最新一期可能 id 最小）；超出部分折成“另有 N 份”
     rows = [r for r in all_(c.conn, "SELECT id, kind, period_start, period_end, json_extract(facts_json,'$.draft_provider') AS provider FROM reports WHERE project_id=? AND status='draft' AND narrative_json IS NOT NULL "
                                     "ORDER BY period_end DESC, id DESC LIMIT 60", (c.pid,)) if r["id"] not in old]
+    rows.sort(key=lambda r: r["id"] not in returned)
     return _cap([item("report", r["id"], "report", f"{'周报' if r['kind'] == 'week' else '月报'} {r['period_start']}～{r['period_end']}",
-                 "历史资料补录草稿，请核对来源和缺项后再发布" if r["provider"]=="manual" else "草稿已由报表 Agent 起草，数字经系统校验；请审核后发布" if c.role == "manager" else "草稿已起草，请审阅修改后交项目经理审核发布", "待审核", tone="blue",
+                 "经理已退回，请按意见修改后重新送审" if r["id"] in returned else
+                 "历史资料补录草稿，请核对来源和缺项后再发布" if r["provider"]=="manual" else "草稿已由报表 Agent 起草，数字经系统校验；请审核后发布" if c.role == "manager" else "草稿已起草，请审阅修改后交项目经理审核发布",
+                 "退回改稿" if r["id"] in returned else "待审核", tone="orange" if r["id"] in returned else "blue",
                  label="去审核" if c.role == "manager" else "去审阅", route=f"report?id={r['id']}", ai=r["provider"]!="manual") for r in rows], "report", len(rows), "份周/月报草稿", "rpt", "report")
 
 
@@ -909,12 +960,17 @@ def src_meetings(c: Ctx) -> list[dict]:
         return []
     from . import cmd as cmd_svc
     try:
-        rows = [i for i in cmd_svc.my_items(c.conn, c.user) if i["status"] != "done"]
+        rows = [i for i in cmd_svc.my_items(c.conn, c.user) if i["status"] != "done" and not i.get("recovery_readonly")]
     except PermissionError:
         return []
     out = []
     for i in rows:
         over = i["status"] == "overdue"
+        if i.get("recovery_locked"):
+            out.append(item("meeting", i["id"], "site", i["text"], "例会核实 · " + i["recovery_state"],
+                            "查原复盘", due=i["due_date"], overdue=over, tone="red" if over else "blue",
+                            label="查原复盘", route=f"agents?tab=ask&ledger={i['recovery_case']}"))
+            continue
         if i["tracking"]:
             # 待原单复核、跨单位仅知会、已交给他岗的跟踪，不再让责任人重复提交。
             f = i["finding"]
@@ -930,7 +986,7 @@ def src_meetings(c: Ctx) -> list[dict]:
                                 label="核对纪要", route=f"meetings?actions=1&id={i['meeting_id']}"))
             continue
         out.append(item("meeting", i["id"], "site", i["text"], "例会行动项" + (f"；已逾期 {i['days_over']} 天" if over else ""), "已逾期" if over else "待办", tone="red" if over else "blue",
-                        due=i["due_date"], overdue=over, label="标记完成", quick=[{"label": "标记完成", "primary": True, "api": {"method": "POST", "url": f"/api/meetings/items/{i['id']}/done", "body": {"done": True}},
+                        due=i["due_date"], overdue=over, label="标记完成", quick=[{"label": "标记完成", "primary": True, "api": {"method": "POST", "url": f"/api/meetings/items/{i['id']}/done", "body": {"done": True, "revision": i["revision"]}},
                                                                              "done": "已标记完成"}]))
     return _cap(out, "meeting", len(out), "例会行动项", "meetings" if cmd_ok(c) else "", "site")
 
@@ -1010,16 +1066,22 @@ def _overview(c: Ctx, items: list[dict], urgent: int) -> list[dict]:
     conn, pid, iso = c.conn, c.pid, c.iso
     ws = _week_start(c.today)
     if c.role == "tech":
-        n = _count(conn, "SELECT COUNT(*) n FROM notes WHERE project_id=? AND author_id=? AND note_date=?", (pid, c.uid, iso))
-        wk = one(conn, "SELECT status FROM logs WHERE project_id=? AND author_id=? AND period='week' AND mode='ai' AND log_date=?", (pid, c.uid, ws))
-        days = _count(conn, "SELECT COUNT(DISTINCT note_date) n FROM notes WHERE project_id=? AND author_id=? AND note_date BETWEEN ? AND ?", (pid, c.uid, ws, iso))
+        owner = c.user.get("company") or ""
+        n = _count(conn, """SELECT COUNT(*) n FROM notes WHERE project_id=? AND author_id=? AND note_date=?
+                            AND unit_company IS ? AND unit_role='tech'""", (pid, c.uid, iso, owner))
+        wk = one(conn, """SELECT status FROM logs WHERE project_id=? AND author_id=? AND period='week' AND mode='ai'
+                          AND log_date=? AND unit_owner IS ? AND unit_role='tech'""", (pid, c.uid, ws, owner))
+        days = _count(conn, """SELECT COUNT(DISTINCT note_date) n FROM notes WHERE project_id=? AND author_id=?
+                               AND note_date BETWEEN ? AND ? AND unit_company IS ? AND unit_role='tech'""", (pid, c.uid, ws, iso, owner))
         done = bool(wk and wk["status"] in ("submitted", "approved"))
         return [q("今日随手记", n), pending, attn, q("本周确认", "已确认" if done else "未确认", sub=f"本周 {days} 天有记录", route="week", tone="green" if done else "")]
     if c.role == "sub_safety":
         ids = role_views.scope_ids(conn, c.user) or [c.uid]
         mk = ",".join("?" for _ in ids)
-        photos = _count(conn, f"SELECT COUNT(*) n FROM media WHERE project_id=? AND purpose='safety' AND substr(uploaded_at,1,10)=? AND uploader_id IN ({mk})", (pid, iso, *ids))
-        res = _count(conn, f"SELECT COUNT(*) n FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NOT NULL AND status='resolved' AND substr(resolved_at,1,10)>=? AND assignee_id IN ({mk})", (pid, ws, *ids))
+        photos = _count(conn, f"""SELECT COUNT(*) n FROM media WHERE project_id=? AND purpose='safety' AND substr(uploaded_at,1,10)=?
+                                   AND uploader_id IN ({mk}) AND unit_company IS ? AND unit_role IN ('tech','sub_safety')""",
+                        (pid, iso, *ids, c.user.get("company") or ""))
+        res = _count(conn, f"SELECT COUNT(*) n FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NOT NULL AND status='resolved' AND substr(resolved_at,1,10)>=? AND (assigned_company IS NULL OR assigned_company=?) AND assignee_id IN ({mk})", (pid, ws, c.user.get("company") or "", *ids))
         return [q("今日随手拍", photos, sub="张"), {**pending, "label": "待整改与确认"}, attn, q("本周已闭环", res, tone="green")]
     k = brief_svc.counts(conn, pid, c.today)
     s, qa = k["safety"], k["quality"]
@@ -1027,7 +1089,10 @@ def _overview(c: Ctx, items: list[dict], urgent: int) -> list[dict]:
     if c.role == "eng_sup":
         n = _count(conn, "SELECT COUNT(*) n FROM notes WHERE project_id=? AND note_date=?", (pid, iso))
         techs = _count(conn, "SELECT COUNT(*) n FROM users WHERE project_id=? AND role='tech' AND active=1", (pid,))
-        conf = _count(conn, "SELECT COUNT(*) n FROM logs WHERE project_id=? AND period='week' AND log_date=? AND status IN ('submitted','approved')", (pid, ws))
+        conf = _count(conn, """SELECT COUNT(DISTINCT l.author_id) n FROM logs l
+                    JOIN users u ON u.id=l.author_id AND u.project_id=l.project_id AND l.unit_owner IS u.company AND l.unit_role=u.role
+                    WHERE l.project_id=? AND l.period='week' AND l.log_date=? AND u.role='tech' AND u.active=1
+                    AND l.status IN ('submitted','approved')""", (pid, ws))
         # 数字与名称连读：“2 / 今日随手记 / 全项目”，不再拼成“2 今日新增记录 条随手记”（F-18③、U-31）
         return [q("今日随手记", n, sub="全项目", route="logs"), pending,
                 q("超期质量问题", qa["overdue"], sub=f"质量问题未闭环 {qa['open']}", route="quality", tone="red" if qa["overdue"] else ""),

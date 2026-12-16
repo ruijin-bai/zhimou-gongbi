@@ -9,6 +9,8 @@
 下载一律按附件返回（Content-Disposition: attachment），图片、PDF 才允许 ?inline=1 在浏览器里预览，避免上传的网页文件在站内执行。
 """
 
+import hashlib
+import json
 import mimetypes
 import re
 import uuid
@@ -30,6 +32,14 @@ CREATE TABLE IF NOT EXISTS drive_files (
   deleted_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_drive_files_folder ON drive_files(project_id, folder, deleted_at);
+CREATE TABLE IF NOT EXISTS drive_upload_batches (
+  project_id INTEGER NOT NULL,
+  uploaded_by INTEGER NOT NULL,
+  client_id TEXT NOT NULL,
+  fingerprint TEXT NOT NULL,
+  file_ids TEXT NOT NULL,
+  PRIMARY KEY (project_id, uploaded_by, client_id)
+);
 """
 
 # 项目全周期文件夹（编号决定顺序）
@@ -98,7 +108,7 @@ def system_items(conn, user: dict, folder: str) -> list[dict]:
         q = "SELECT id, kind, period_start, period_end, status, created_at FROM reports WHERE project_id=?"
         if role == "leader":
             q += " AND status='published'"
-        for r in all_(conn, q + " ORDER BY period_start DESC", (pid,)):
+        for r in all_(conn, q + " ORDER BY period_start DESC, id DESC", (pid,)):
             # 使用成稿标题和同一 ISO 周次，允许按“施工周报 第41周 已发布”查找。
             weekly = r["kind"] == "week"
             label = "施工周报" if weekly else "施工月报"
@@ -108,11 +118,13 @@ def system_items(conn, user: dict, folder: str) -> list[dict]:
                 label += f" · {year}年第{week}周" if weekly else f" · {start.year}年{start.month}月"
             except (TypeError, ValueError):
                 pass
-            nm = label + f" · {r['period_start']}～{r['period_end']}"
+            nm = label + f" · {r['period_start']}～{r['period_end']} · R{r['id']}"
             add(key=f"report:{r['id']}", name=nm, kind="周报" if r["kind"] == "week" else "月报", ext="docx",
                 note="已发布" if r["status"] == "published" else "草稿", at=r["created_at"],
                 download=f"/api/reports/{r['id']}/docx", route={"name": "report", "params": {"id": r["id"]}})
-        for r in all_(conn, "SELECT id, title, meeting_date, confirmed_at, created_at FROM meetings WHERE project_id=? ORDER BY meeting_date DESC", (pid,)):
+        for r in all_(conn, """SELECT id,title,meeting_date,confirmed_at,created_at FROM meetings
+                           WHERE project_id=? AND (?<>'leader' OR confirmed_at IS NOT NULL) ORDER BY meeting_date DESC""",
+                      (pid, role)):
             add(key=f"meeting:{r['id']}", name=r["title"] or f"例会 {r['meeting_date']}", kind="例会纪要", note=r["meeting_date"] or "",
                 at=r["created_at"], **({"route": {"name": "meetings", "params": {"id": r["id"]}}} if role in ("manager", "eng_sup") else {}))
     elif folder == "09":
@@ -126,7 +138,9 @@ def system_items(conn, user: dict, folder: str) -> list[dict]:
 def _visible_uploads_sql(user: dict, alias: str = "") -> tuple[str, tuple]:
     from .. import roles as roles_mod
     if roles_mod.is_sub(user["role"]):
-        return f" AND {alias}company=?", (user.get("company") or "",)
+        if not (user.get("company") or "").strip():
+            return f" AND {alias}uploaded_by=?", (user["id"],)
+        return f" AND {alias}company=?", (user["company"],)
     return "", ()
 
 
@@ -136,7 +150,7 @@ def register(app) -> None:
 
     from .. import main as M
     from ..config import settings
-    from ..db import all_, insert, now_iso, one
+    from ..db import all_, insert, now_iso, one, tx
 
     def member(user: dict = Depends(M.current_user)) -> dict:
         if user["role"] == "admin":
@@ -147,9 +161,10 @@ def register(app) -> None:
         extra, args = _visible_uploads_sql(user, "f.")
         where = "f.project_id=? AND f.deleted_at IS NULL" + (" AND f.folder=?" if folder else "") + extra
         rows = all_(conn, f"""SELECT f.*, u.name AS uploader FROM drive_files f LEFT JOIN users u ON u.id=f.uploaded_by
-                              WHERE {where} ORDER BY f.created_at DESC""", (user["project_id"], *((folder,) if folder else ()), *args))
+                              WHERE {where} ORDER BY f.created_at DESC, f.id DESC""", (user["project_id"], *((folder,) if folder else ()), *args))
         return [{"src": "upload", "key": f"file:{r['id']}", "id": r["id"], "name": r["name"], "size": r["size"], "mime": r["mime"],
                  "ext": Path(r["name"]).suffix[1:].lower(), "at": r["created_at"], "by": r["uploader"] or "",
+                 "note": f"附件 #{r['id']} · {r['company'] or '项目部'}",
                  "can_delete": user["role"] != "leader" and (r["uploaded_by"] == user["id"] or user["role"] == "manager"),
                  "download": f"/api/drive/files/{r['id']}"} for r in rows]
 
@@ -179,6 +194,9 @@ def register(app) -> None:
             if fid not in allowed:
                 continue
             for item in uploads(conn, user, fid) + system_items(conn, user, fid):
+                if item["key"].startswith("report:") and any(
+                        re.fullmatch(r"r\d+", word) and word != "r" + item["key"].split(":")[1] for word in terms):
+                    continue
                 text = " ".join([name, *(str(item.get(k) or "") for k in ("name", "kind", "note", "by", "at", "ext"))]).casefold()
                 if all(word in text for word in terms):
                     found.append({**item, "folder": fid, "folder_name": name})
@@ -203,29 +221,74 @@ def register(app) -> None:
                  "thumb": f"/api/media/{r['id']}/thumb", "url": f"/api/media/{r['id']}/file"} for r in rows]
 
     @app.post("/api/drive/folders/{folder}/files")
-    def drive_upload(folder: str, files: list[UploadFile] = File(...), user=Depends(member), conn=Depends(M.db)):
+    def drive_upload(folder: str, files: list[UploadFile] = File(...), client_id: str = Form(""),
+                     expected_user: int | None = Form(None), expected_project: int | None = Form(None),
+                     expected_team: str = Form(""), user=Depends(member), conn=Depends(M.db)):
         if folder not in folders_for(user["role"]):
             raise HTTPException(404, "文件夹不存在")
         if user["role"] == "leader":
             raise HTTPException(403, "公司领导只读，不能上传项目资料")
         if len(files) > 20:
             raise HTTPException(400, "一次最多上传 20 个文件")
+        if client_id:
+            if not re.fullmatch(r"[A-Za-z0-9_-]{12,80}", client_id):
+                raise HTTPException(400, "上传编号无效，请重新选择文件")
+            if (expected_user, expected_project, expected_team) != (user["id"], user["project_id"], user.get("company") or ""):
+                raise HTTPException(409, "账号、项目或单位已变更，请刷新并重新核对文件")
         base = settings.data_dir / "drive" / str(user["project_id"])
         base.mkdir(parents=True, exist_ok=True)
-        saved = []
+        # 先校验全批再落盘。每次只读取一件，失败只卸下本次创建的临时文件。
+        batch = []
         for f in files:
-            data = f.file.read(MAX_UPLOAD + 1)
-            if len(data) > MAX_UPLOAD:
-                raise HTTPException(400, f"「{f.filename}」超过 {MAX_UPLOAD // 1024 // 1024} MB")
-            if not data:
-                raise HTTPException(400, f"「{f.filename}」是空文件")
-            name = _safe_name(f.filename)
-            path = base / f"{uuid.uuid4().hex}{Path(name).suffix.lower()[:12]}"
-            path.write_bytes(data)
-            mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
-            fid = insert(conn, "drive_files", {"project_id": user["project_id"], "folder": folder, "name": name, "path": str(path.relative_to(settings.data_dir)),
-                                               "size": len(data), "mime": mime, "uploaded_by": user["id"], "company": user.get("company") or "", "created_at": now_iso()})
-            saved.append({"id": fid, "name": name})
+            f.file.seek(0, 2)
+            size = f.file.tell()
+            f.file.seek(0)
+            if not size or size > MAX_UPLOAD:
+                issue = "是空文件" if not size else f"超过 {MAX_UPLOAD // 1024 // 1024} MB"
+                raise HTTPException(400, f"「{f.filename}」{issue}")
+        # 回执丢失时只重放同一批内容。主动再选同名文件是新批次。
+        committed = False
+        signatures = []
+        try:
+            for f in files:
+                name = _safe_name(f.filename)
+                path = base / f"{uuid.uuid4().hex}{Path(name).suffix.lower()[:12]}"
+                data = f.file.read(MAX_UPLOAD + 1)
+                batch.append((name, path, len(data)))
+                if client_id:
+                    signatures.append((name, hashlib.sha256(data).hexdigest()))
+                path.write_bytes(data)
+            with tx(conn):
+                if client_id:
+                    key = (user["project_id"], user["id"], client_id)
+                    fingerprint = hashlib.sha256(json.dumps([folder, expected_team, signatures]).encode()).hexdigest()
+                    prior = one(conn, """SELECT fingerprint,file_ids FROM drive_upload_batches
+                                      WHERE project_id=? AND uploaded_by=? AND client_id=?""", key)
+                    if prior:
+                        if prior["fingerprint"] != fingerprint:
+                            raise HTTPException(409, "上传批次的文件或目录已变更，请重新核对")
+                        repeated = []
+                        for fid in json.loads(prior["file_ids"]):
+                            item = _file(conn, user, fid)
+                            if not (settings.data_dir / item["path"]).is_file():
+                                raise HTTPException(409, "原件已不可用，请重新核对")
+                            repeated.append({"id": fid, "name": item["name"]})
+                        return {"saved": repeated}
+                saved = []
+                for name, path, size in batch:
+                    mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
+                    fid = insert(conn, "drive_files", {"project_id": user["project_id"], "folder": folder, "name": name,
+                             "path": str(path.relative_to(settings.data_dir)), "size": size, "mime": mime,
+                             "uploaded_by": user["id"], "company": user.get("company") or "", "created_at": now_iso()})
+                    saved.append({"id": fid, "name": name})
+                if client_id:
+                    conn.execute("""INSERT INTO drive_upload_batches(project_id,uploaded_by,client_id,fingerprint,file_ids)
+                                    VALUES(?,?,?,?,?)""", (*key, fingerprint, json.dumps([x["id"] for x in saved])))
+            committed = True
+        finally:
+            if not committed:
+                for _, path, _ in batch:
+                    path.unlink(missing_ok=True)
         return {"saved": saved}
 
     def _file(conn, user, fid: int) -> dict:
@@ -243,7 +306,7 @@ def register(app) -> None:
             raise HTTPException(404, "文件不存在")
         show = inline and r["mime"].startswith(INLINE_OK)
         return FileResponse(path, media_type=r["mime"] if show else "application/octet-stream", filename=r["name"],
-                            content_disposition_type="inline" if show else "attachment", headers={"Cache-Control": "private, no-cache"})
+                            content_disposition_type="inline" if show else "attachment", headers={"Cache-Control": "private, no-store"})
 
     @app.delete("/api/drive/files/{fid}")
     def drive_delete(fid: int, user=Depends(member), conn=Depends(M.db)):

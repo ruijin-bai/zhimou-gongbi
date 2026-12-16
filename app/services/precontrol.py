@@ -17,7 +17,7 @@ from collections import Counter
 from datetime import date, timedelta
 
 from ..ai.client import AIError, call_json
-from ..db import all_, now_iso, one
+from ..db import all_, loads, now_iso, one
 from . import gate, p6
 from . import act_names as _an
 
@@ -81,7 +81,7 @@ def history(conn, pid: int, company: str, kind: str, today: date) -> dict:
     words = HAZARD_WORDS[kind]
     hits = []
     for f in all_(conn, """SELECT f.* FROM findings f JOIN users u ON u.id=f.assignee_id WHERE f.project_id=? AND f.agent='safety' AND f.kind<>'qc_reminder'
-                           AND f.confirmed_at IS NOT NULL AND f.status<>'dismissed' AND u.company=? AND substr(f.created_at,1,10)>=?""", (pid, company, since)):
+                           AND f.confirmed_at IS NOT NULL AND f.status<>'dismissed' AND COALESCE(f.assigned_company,u.company)=? AND substr(f.created_at,1,10)>=?""", (pid, company, since)):
         text = f["title"] + " " + (_cat_of(f) or "")
         if any(w in text for w in words):
             hits.append({"id": f["id"], "cat": _cat_of(f) or "未分类", "open": f["status"] in ("open", "rectifying", "rejected")})
@@ -176,9 +176,10 @@ def card(conn, user: dict, today: date | None = None) -> dict:
 
 def notice_state(conn, pid: int, ref: str) -> dict | None:
     """这条作业 + 单位最近一份预控提醒：草稿 / 已下发（签收状态）。"""
-    d = one(conn, "SELECT id, status FROM gongbi_docs WHERE project_id=? AND kind='precontrol_notice' AND ref=? ORDER BY version DESC LIMIT 1", (pid, ref)) \
+    d = one(conn, "SELECT id, status, facts_json FROM gongbi_docs WHERE project_id=? AND kind='precontrol_notice' AND ref=? ORDER BY version DESC LIMIT 1", (pid, ref)) \
         if one(conn, "SELECT name FROM sqlite_master WHERE type='table' AND name='gongbi_docs'") else None
-    if not d:
+    batch = (p6.current_import(conn, pid) or {}).get("id")
+    if not d or batch is None or loads(d["facts_json"], {}).get("p6_import_id") != batch:
         return None
     out = {"doc_id": d["id"], "status": d["status"]}
     lt = one(conn, "SELECT * FROM sub_letters WHERE doc_id=?", (d["id"],)) if d["status"] == "confirmed" else None
@@ -202,7 +203,8 @@ def notice_facts(conn, user: dict, kind: str, ref: str | None) -> dict:
     project = one(conn, "SELECT name FROM projects WHERE id=?", (user["project_id"],))["name"]
     due = (date.fromisoformat(hit["start"][:10]) - timedelta(days=1)).isoformat() if hit.get("start") and hit["start"][:10] > today.isoformat() else today.isoformat()
     from . import sub_letters
-    return {"project": project, "ref": f"{code}|{company}", "key": f"{code}|{company}", "src_type": "precontrol", "src_id": None, "area": "safety", "area_name": "安全", "company": company,
+    return {"p6_import_id": (p6.current_import(conn, user["project_id"]) or {}).get("id"),
+            "project": project, "ref": f"{code}|{company}", "key": f"{code}|{company}", "src_type": "precontrol", "src_id": None, "area": "safety", "area_name": "安全", "company": company,
             "title": f"{code} {hit['name']}", "activity_code": code, "activity_name": hit["name"], "start": (hit.get("start") or "")[:10], "kind_name": hit["kind_name"],
             "hist": hit["hist"], "checks": hit["checks"], "gate": hit["gate"], "date": today.isoformat(), "due_date": due,
             "requirement": "请在开工前逐项落实下列预控措施，并组织作业班组安全交底；落实情况在开工前回复", "basis": sub_letters.basis(conn, user["project_id"], "safety")}

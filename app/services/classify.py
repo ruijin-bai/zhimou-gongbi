@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 
 from ..ai.client import AIError, call_json, provider_status
 from ..config import settings
-from ..db import all_, audit, connect, dumps, insert, loads, now_iso, one
+from ..db import all_, audit, connect, dumps, event, insert, loads, now_iso, one
 from . import conceal as conceal_svc
 from . import media as media_svc
 from . import parts as part_svc
@@ -82,7 +82,7 @@ def text_signals(text: str) -> list[dict]:
 # ----------------------------------------------------------------------------- 一条随手记的上下文
 
 def _note(conn, user: dict, nid: int) -> dict | None:
-    return one(conn, "SELECT * FROM notes WHERE id=? AND author_id=? AND project_id=?", (nid, user["id"], user["project_id"]))
+    return one(conn, "SELECT * FROM notes WHERE id=? AND author_id=? AND project_id=? AND unit_company=? AND unit_role=?", (nid, user["id"], user["project_id"], user.get("company") or "", user["role"]))
 
 
 def _media(conn, note: dict) -> list[dict]:
@@ -187,7 +187,7 @@ def result_of(conn, st: dict) -> dict:
 def batch(conn, user: dict, ids: list[int] | None = None) -> list[dict]:
     """今天（或指定）的随手记的归类建议；纯照片需要视觉分类的返回 state=pending 并带 need_vision，由路由丢到后台。"""
     if ids is None:
-        rows = all_(conn, "SELECT * FROM notes WHERE author_id=? AND project_id=? AND note_date=? ORDER BY id", (user["id"], user["project_id"], datetime.now().date().isoformat()))
+        rows = all_(conn, "SELECT * FROM notes WHERE author_id=? AND project_id=? AND note_date=? AND unit_company=? AND unit_role=? ORDER BY id", (user["id"], user["project_id"], datetime.now().date().isoformat(), user.get("company") or "", user["role"]))
     else:
         ids = [int(i) for i in ids][:60]
         rows = [r for r in (_note(conn, user, i) for i in ids) if r]
@@ -272,11 +272,27 @@ def manual(conn, user: dict, nid: int, kind: str) -> dict:
     return {"note_id": nid, "state": "suggested", "suggestion": _sug(kind, "manual", "你选的类别", needs_photo=(kind == "hazard" and (not media or clear)))}
 
 
+def _trace_decision(conn, note, user, suggestion, decision, kind=None):
+    state = _state(conn, note["id"])
+    source = (suggestion or {}).get("source", "manual")
+    if kind and kind != (suggestion or {}).get("kind"):
+        source = "manual"
+    event(conn, "classify.source", project_id=note["project_id"], user_id=user["id"], ref_id=note["id"],
+          data={"source": source, "decision": decision, "run_id": state.get("vision_run_id") if source == "vision" else None})
+
+
 def dismiss(conn, user: dict, nid: int) -> dict:
     note = _note(conn, user, nid)
     if not note:
         raise ClassifyError(404, "记录不存在")
+    state = _state(conn, nid)
+    if state and state["decision"] == "accepted":
+        raise ClassifyError(409, "该建议已经接受，不能重复忽略")
+    if state and state["decision"] == "dismissed":
+        return {"ok": True, "state": "dismissed"}
+    suggestion = suggest(conn, note).get("suggestion")
     _upsert(conn, note, decision="dismissed", decided_at=now_iso())
+    _trace_decision(conn, note, user, suggestion, "dismissed")
     audit(conn, user["id"], "note.classify", f"note:{nid}", "dismiss")
     return {"ok": True, "state": "dismissed"}
 
@@ -287,6 +303,7 @@ def _ticket_from_media(conn, user: dict, media: list[dict], doc_kind: str) -> di
     pick = media[:ticket_svc.MAX_PHOTOS]
     kind = doc_kind if doc_kind in ticket_svc.DOC_KINDS else "concrete_ticket"
     tid = insert(conn, "tickets", {
+        **ticket_svc._identity(user),
         "project_id": user["project_id"], "doc_kind": kind, "status": "draft", "ai_status": "pending",
         "media_ids_json": dumps([m["id"] for m in pick]), "sha_json": dumps([m["sha256"] for m in pick]), "uploaded_by": user["id"],
         "kind_hint": doc_kind if doc_kind in ticket_svc.DOC_KINDS else "auto", "created_at": now_iso(), "updated_at": now_iso()})
@@ -358,5 +375,6 @@ def accept(conn, user: dict, nid: int, body: dict) -> dict:
                 bg["scan"] = todo
             target = ("finding", found[0]["id"]) if found else ("hazard_pending", None)
     _upsert(conn, note, decision="accepted", decided_kind=kind, target_type=target[0], target_id=target[1], decided_at=now_iso())
+    _trace_decision(conn, note, user, sug, "accepted", kind)
     audit(conn, user["id"], "note.classify", f"note:{nid}", f"accept {kind} -> {target[0]}:{target[1]}")
     return {"state": "accepted", "result": result_of(conn, _state(conn, nid)), "bg": bg}

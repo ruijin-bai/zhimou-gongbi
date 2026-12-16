@@ -24,6 +24,7 @@ function reviewProblem(row, d) {
     const v = d.final;
     if (v === undefined || v === null || String(v).trim() === "") return "请填写修改后的值";
     if (row.numeric && (!Number.isFinite(+v) || +v < 0)) return "请填写不小于 0 的数字";
+    if (row.correction && !String(d.reason || "").trim()) return "请说明改量依据";
   }
   if (d.decision === "false" && !String(d.reason || "").trim()) return "误报需填写原因";
   return "";
@@ -48,7 +49,7 @@ function reviewPayload(rows, dec) {
     if (!d || !d.decision) continue;
     const o = { key: r.key, decision: d.decision };
     if (d.decision === "modify") o.final = r.numeric ? +d.final : String(d.final).trim();
-    if (d.decision === "false") o.reason = String(d.reason || "").trim();
+    if (d.decision === "false" || (d.decision === "modify" && r.correction)) o.reason = String(d.reason || "").trim();
     out.push(o);
   }
   return out;
@@ -77,7 +78,7 @@ const ReviewTable = {
       <div v-for="r in rows" :key="r.key" :class="['rt-tr', rowCls(r)]" role="row">
         <div class="rt-c rt-item" role="cell"><b>{{ r.label }}</b><div class="tiny muted" v-if="r.sub">{{ r.sub }}</div>
           <span class="chip orange" v-if="!decided(r) && !r.optional && !readonly">候选·待确认</span>
-          <span :class="['chip', RT_CHIP[cur(r).decision]]" v-else-if="cur(r).decision">{{ RT_NAME[cur(r).decision] }}</span></div>
+          <span :class="['chip', RT_CHIP[cur(r).decision]]" v-else-if="cur(r).decision">{{ readonly && cur(r).decision === 'modify' ? '已修改' : RT_NAME[cur(r).decision] }}</span></div>
         <div class="rt-c rt-ai" :data-l="cols.ai" role="cell">
           <div class="rt-aiv" v-if="r.ai_text !== null && r.ai_text !== undefined && r.ai_text !== ''">{{ r.ai_text }}</div><div class="rt-aiv muted" v-else>AI 未给出</div>
           <div class="rt-flag" v-if="r.flag"><ic n="alert"></ic>{{ r.flag }}</div><div class="tiny muted" v-if="r.note">{{ r.note }}</div></div>
@@ -90,8 +91,9 @@ const ReviewTable = {
           <template v-if="readonly"><span class="small">{{ decText(r) }}</span></template>
           <template v-else>
             <div class="rt-seg" role="group" :aria-label="r.label + ' 的人工决定'"><button type="button" v-for="o in optsOf(r)" :key="o[0]" :class="{on: cur(r).decision === o[0]}" @click="pick(r, o[0])">{{ o[1] }}</button></div>
-            <input v-if="cur(r).decision === 'modify'" class="in rt-in" :type="r.input || (r.numeric ? 'number' : 'text')" :step="r.numeric ? 'any' : null" :min="r.numeric ? 0 : null" inputmode="decimal"
+            <input v-if="cur(r).decision === 'modify'" class="in rt-in" :type="r.input || (r.numeric ? 'number' : 'text')" :step="r.numeric ? 'any' : null" :min="r.numeric ? 0 : null" :inputmode="r.numeric ? 'decimal' : 'text'"
               :placeholder="r.placeholder || '修改后的值'" :value="cur(r).final" @input="setField(r, 'final', $event.target.value)" :aria-label="r.label + ' 修改后的值'">
+            <input v-if="r.correction && cur(r).decision === 'modify'" class="in rt-why" type="text" maxlength="200" placeholder="改量依据，如实测扣除重复量" :value="cur(r).reason" @input="setField(r,'reason',$event.target.value)" aria-label="改量依据">
             <input v-if="cur(r).decision === 'false'" class="in rt-in" type="text" maxlength="200" placeholder="误报原因（必填）" :value="cur(r).reason" @input="setField(r, 'reason', $event.target.value)" :aria-label="r.label + ' 误报原因'">
             <div class="tiny rt-warn" v-if="problemOf(r)">{{ problemOf(r) }}</div></template></div>
       </div></div>
@@ -130,7 +132,10 @@ const ReviewTable = {
     decText(r) {
       const d = this.cur(r);
       if (!d.decision) return "未逐条核对";
-      if (d.decision === "modify") return `${r.modifyLabel || "修改为"} ${d.final}${r.unit ? " " + r.unit : ""}`;
+      if (d.decision === "modify") {
+        const unit = r.correction ? fieldUnitText(r.unit, r.label, d.final) : r.unit;
+        return `${r.modifyLabel || "修改为"} ${d.final}${unit ? " " + unit : ""}${d.reason ? " · "+d.reason : ""}`;
+      }
       if (d.decision === "false") return `误报：${d.reason || ""}`;
       return RT_NAME[d.decision];
     },

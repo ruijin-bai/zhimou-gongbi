@@ -96,7 +96,7 @@ def built():
 
     with time_machine.travel(at(2026, 9, 20, 9), tick=False):
         pm = _client("d_pm")
-        r = pm.post("/api/p6/import", files={"file": ("plan.xer", make_xer("2026-09-19", start="2026-09-01",
+        r = _client("d_eng").post("/api/p6/import", files={"file": ("plan.xer", make_xer("2026-09-19", start="2026-09-01",
                                                                             progress={"M0000": 100, "A1010": 60, "A2010": 30}).encode(), "application/octet-stream")})
         assert r.status_code == 200, r.text
         tech = _client("d_tech")

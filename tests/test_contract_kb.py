@@ -95,6 +95,31 @@ def test_deleted_clause_does_not_relink_history_or_pins(env):
     assert all(not r.startswith("C") for r in pm.post("/api/ask", json={"question": q}).json()["refs"])
 
 
+def test_explicit_clause_reference_cannot_follow_replacement_by_keyword(env):
+    pm = login("pm")
+    def add(edition):
+        text = f"20.2 资料移交\n{edition}资料移交应留原始记录。\n20.2.1 附件\n附件另交。"
+        return pm.post("/api/contract/docs", data={"title":"合成条件", "text":text}).json()["id"]
+
+    old = add("首版")
+    q = "合同条款20.2里原始记录怎样交付？"
+    answer = pm.post("/api/ask", json={"question": q}).json()
+    assert len(answer["refs"]) == 1
+    ref = answer["refs"][0]
+    assert pm.delete(f"/api/contract/docs/{old}").is_success
+    add("二版")
+    fresh = pm.post("/api/ask", json={"question": q}).json()
+    now = fresh["refs"][0]
+    assert now != ref and "二版" in fresh["answer"]
+    for text in (f"合同引用 [{ref}] 的资料移交原文", f"查合同 {ref} 和 {now} 资料移交", f"[{ref}] 资料移交"):
+        r = pm.post("/api/ask", json={"question":text,"previous_id":answer["history_id"]}).json()
+        assert r["answer"] == svc.STALE_CLAUSE and not r["refs"] and not r["facts_count"]
+    r = pm.post("/api/ask", json={"question":f"请查合同引用 [{now}] 的资料移交原文"}).json()
+    assert r["refs"] == [now] and "二版" in r["answer"]
+    assert not svc.cited_ids("C1010 作业进度")
+    assert not svc.cited_ids("按合同 C30混凝土是否用于作业 C1010？")
+
+
 def test_contract_import_rolls_back_all_on_failure(env, monkeypatch):
     import pytest
     real = svc.insert

@@ -116,7 +116,7 @@ def event_facts(conn, user: dict, kind: str, key: str) -> dict:
     project = one(conn, "SELECT name FROM projects WHERE id=?", (pid,))["name"]
     affected = [{k: a.get(k) for k in ("code", "name", "plan_start", "plan_finish", "float_d", "critical")} for a in evd["impact"]["activities"]]
     out = {
-        "project": project, "key": key,
+        "project": project, "key": key, "p6_import_id": (p6.current_import(conn, pid) or {}).get("id"),
         "event": {"key": key, "cat": ev["cat"], "cat_name": ev["cat_name"], "cat_en": reg.CAT_EN[ev["cat"]], "date_from": ev["date_from"], "date_to": ev["date_to"],
                   "log_days": len(ev["dates"]), "halt_dates": evd["impact"]["halt_dates"],
                   "issues": [{k: i[k] for k in ("log_id", "date", "type", "severity", "desc", "measure")} for i in ev["issues"]],
@@ -148,13 +148,13 @@ def build_facts(conn, user: dict, kind: str, ref: str | None) -> dict:
 def finalize(kind: str, narrative: dict, facts: dict, ai: bool) -> tuple[dict, list[dict], list[str]]:
     """逐栏核对；AI 稿里核对不过的栏目退回规则版文字。返回（最终文字，剩余提示，退回规则版的栏目）。"""
     ftext = reg.facts_text(kind, facts)
-    issues = reg.check(kind, narrative, ftext)
+    issues = reg.check(kind, narrative, ftext) + reg.period_checks(kind, narrative, facts)
     back: list[str] = []
     if ai and issues:
         rule = reg.rule(kind, facts)
         back = sorted({x["field"] for x in issues if x["field"] in rule})
         narrative = {**narrative, **{k: rule[k] for k in back}}
-        issues = reg.check(kind, narrative, ftext)
+        issues = reg.check(kind, narrative, ftext) + reg.period_checks(kind, narrative, facts)
     return narrative, issues, back
 
 
@@ -183,7 +183,7 @@ def _ref_of(kind: str, facts: dict) -> str:
 def _title(kind: str, facts: dict) -> str:
     t = reg.TYPES[kind]["title"]
     ev = facts.get("event")
-    t = t.replace("{company}", facts.get("company", "")).replace("{title}", (facts.get("title") or "")[:40]).replace("{area}", facts.get("area_name", ""))
+    t = t.replace("{company}", facts.get("company", "")).replace("{title}", facts.get("title") or "").replace("{area}", facts.get("area_name", ""))
     return t.replace("{project}", facts["project"]).replace("{event}", f"{ev['cat_en'] if reg.TYPES[kind]['lang'] == 'en' else ev['cat_name']} {ev['date_from']}" if ev else "")
 
 
@@ -301,6 +301,41 @@ def get(conn, user: dict, did: int) -> dict:
     return view(conn, _row(conn, user, did), user["role"])
 
 
+def _review_indicators(rows: list[dict]) -> dict:
+    """领导按已确认月报的冻结统计量查趋势。只对完整月、相同截断口径做差，不推算降幅。"""
+    from calendar import monthrange
+    latest, result = {}, {}
+    for row in rows:
+        if row["kind"] != "monthly_review" or row["status"] != "confirmed":
+            continue
+        f = loads(row["facts_json"], {}) or {}
+        try:
+            start = date.fromisoformat(row["period_start"])
+            end = date.fromisoformat(row["period_end"])
+            values = [f["closed"], f["still_open"]["n"], f["alerts"]["handled"]]
+        except (TypeError, KeyError, ValueError):
+            continue
+        if start.year == 1 or not all(type(v) is int and v >= 0 for v in values):
+            continue
+        complete = start.day == 1 and end == start.replace(day=monthrange(start.year, start.month)[1])
+        snapshot = dict(start=start.isoformat(), version=row["version"], values=values, complete=complete,
+                        comparable="followup" in f and complete and any(values))
+        result[row["id"]] = snapshot
+        if start not in latest or latest[start]["version"] < snapshot["version"]:
+            latest[start] = snapshot
+    for current in result.values():
+        day = date.fromisoformat(current["start"])
+        for label, prior in (("mom", (day - timedelta(days=1)).replace(day=1)),
+                             ("yoy", day.replace(day=1, year=day.year-1))):
+            base = latest.get(prior)
+            if not base or not base["comparable"] or not current["comparable"]:
+                current[label] = None
+            else:
+                current[label] = dict(period=base["start"][:7], version=base["version"],
+                                      delta=[v - old for v, old in zip(current["values"], base["values"])])
+    return result
+
+
 def listing(conn, user: dict, kind: str | None = None, ref: str | None = None) -> list[dict]:
     q, a = "SELECT * FROM gongbi_docs WHERE project_id=?", [user["project_id"]]
     if kind:
@@ -310,7 +345,9 @@ def listing(conn, user: dict, kind: str | None = None, ref: str | None = None) -
     if user["role"] == "leader":
         q += " AND status='confirmed'"
     rows = all_(conn, q + " ORDER BY id DESC LIMIT 200", a)
+    metrics = _review_indicators(rows) if kind == "monthly_review" and user["role"] == "leader" else {}
     return [{**{k: r[k] for k in ("id", "kind", "ref", "title", "lang", "period_start", "period_end", "status", "version", "source", "created_at", "confirmed_at")},
+             **({"indicators": metrics[r["id"]]} if r["id"] in metrics else {}),
              "type_name": reg.TYPES[r["kind"]]["name"], "warnings": len((loads(r["check_json"], {}) or {}).get("issues", [])),
              "fallback": len((loads(r["check_json"], {}) or {}).get("fallback", []))} for r in rows if r["kind"] in reg.TYPES]
 
@@ -336,7 +373,7 @@ def edit(conn, user: dict, did: int, narrative: dict, confirm: bool = False, ver
         raise PermissionError(f"{facts['area_name']}类工作联系单由{'安全主管' if facts['area'] == 'safety' else '工程主管'}签发")
     old = loads(r["narrative_json"], {})
     nar = reg.normalize(r["kind"], {**old, **(narrative or {})}) if narrative else old
-    issues = reg.check(r["kind"], nar, reg.facts_text(r["kind"], facts))
+    issues = reg.check(r["kind"], nar, reg.facts_text(r["kind"], facts)) + reg.period_checks(r["kind"], nar, facts)
     chk = {**(loads(r["check_json"], {}) or {}), "issues": issues}
     if confirm and (r["kind"] not in _QUICK_CONFIRM or nar != old):   # 与周报发布同一要求：核对项须逐条核实，不能只靠前端禁用按钮
         ok = {(str(v.get("field")), str(v.get("number")), str(v.get("issue"))) for v in (verified or []) if isinstance(v, dict)}
@@ -347,10 +384,22 @@ def edit(conn, user: dict, did: int, narrative: dict, confirm: bool = False, ver
     if confirm:
         fields |= {"status": "confirmed", "confirmed_by": user["id"], "confirmed_at": now_iso()}
     with tx(conn):
+        if confirm and r["kind"] in ("monthly_review", "meeting_pack", "three_week_plan"):
+            # 草稿绑定当次底稿。退回、复验或重开后须重新核对，已确认的版本保留原貌。
+            current = build_facts(conn, user, r["kind"], facts.get("meeting_date") or r["ref"])
+            if loads(dumps(current)) != facts:
+                raise ValueError("行动项或统计依据已变化，请重新起草并核对原单")
         if confirm and r["kind"] in ("weekly_en", "monthly_en") and "p6_import_id" in facts:
             current = period_facts(conn, user["project_id"], r["kind"], r["ref"])
             if loads(dumps(current)) != facts:
                 raise ValueError("英文报表依据已变化，请重新起草并核对")
+        if confirm and r["kind"] in ("notice_of_claim", "delay_brief"):
+            try:
+                current = event_facts(conn, user, r["kind"], r["ref"])
+            except LookupError as exc:
+                raise ValueError("索赔事件已变化，请重新核对原事件") from exc
+            if loads(dumps(current)) != facts:
+                raise ValueError("事件、通知期限或计划依据已变化，请重新起草并核对")
         cur = conn.execute(f"UPDATE gongbi_docs SET {', '.join(k + '=?' for k in fields)} WHERE id=? AND status='draft' AND narrative_json=?",
                            [*fields.values(), did, r["narrative_json"]])
         if not cur.rowcount:
@@ -373,13 +422,15 @@ def edit(conn, user: dict, did: int, narrative: dict, confirm: bool = False, ver
 
 # ----------------------------------------------------------------------------- Word
 
-def to_docx(conn, user: dict, did: int) -> tuple[Path, str]:
+def to_docx(conn, user: dict, did: int, *, output=None, expected_revision: str | None = None) -> tuple[Path | None, str]:
     from docx import Document
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.oxml.ns import qn
     from docx.shared import Pt
 
     v = get(conn, user, did)
+    if expected_revision is not None and expected_revision != v["edit_revision"]:
+        raise DraftChanged("文书已更新，本次未下载。请读取最新稿并核对后再导出。")
     en = v["lang"] == "en"
     doc = Document()
     st = doc.styles["Normal"]
@@ -401,7 +452,7 @@ def to_docx(conn, user: dict, did: int) -> tuple[Path, str]:
         h = doc.add_heading(v["title"], level=0)
         h.alignment = WD_ALIGN_PARAGRAPH.CENTER
         if v["period_start"] and reg.TYPES[v["kind"]]["ref"] != "event":
-            p = doc.add_paragraph((f"Reporting period: {v['period_start']} to {v['period_end']}    Based on {v['logs']} confirmed daily logs") if en
+            p = doc.add_paragraph((f"Reporting period: {v['period_start']} to {v['period_end']}    Based on {v['logs']} submitted logs") if en
                                   else f"期间：{v['period_start']} 至 {v['period_end']}")
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     if draft:
@@ -461,12 +512,15 @@ def to_docx(conn, user: dict, did: int) -> tuple[Path, str]:
     nums = [x["number"] for x in v["check"] if x.get("number")]
     if nums and draft:
         doc.add_paragraph("核对提示：以下内容请审核人核实：" + "、".join(dict.fromkeys(nums)))
-    out = settings.export_dir / f"gongbi_{did}_v{v['version']}.docx"
-    _an.humanize_doc(doc)   # 作业代码 → 中文简称（services/act_names.py）
-    doc.save(out)
+    out = None if output is not None else settings.export_dir / f"gongbi_{did}_v{v['version']}.docx"
+    # 英文报表的 Code 列、现场原文及名称均来自本版底稿，禁止用最新 P6 改写。
+    if v["kind"] not in ("weekly_en", "monthly_en"):
+        _an.humanize_doc(doc)
+    reports._save_docx(doc, output if output is not None else out)
     audit(conn, user["id"], "gongbi.docx", f"gongbi:{did}", v["kind"])
     safe = "".join(c for c in v["title"] if c not in '\\/:*?"<>|').strip()[:60]
-    return out, f"{safe}_v{v['version']}.docx"
+    period = "_" + v["period_start"][:7] if v["kind"] == "monthly_review" and v.get("period_start") else ""
+    return out, f"{safe}{period}_v{v['version']}.docx"
 
 
 def ref_suggest(conn, user: dict, kind: str) -> list[dict]:
@@ -493,13 +547,14 @@ def _source_refs(conn, user: dict) -> list[dict]:
     if areas:
         for f in all_(conn, f"""SELECT f.id, f.agent, f.title, f.level, f.due_date, u.company FROM findings f LEFT JOIN users u ON u.id=f.assignee_id
                                WHERE f.project_id=? AND f.agent IN ({','.join('?' for _ in areas)}) AND f.kind<>'qc_reminder' AND f.confirmed_at IS NOT NULL
+                               AND (f.assigned_company IS NULL OR f.assigned_company=u.company)
                                AND f.status IN ('open','rectifying','rejected') ORDER BY f.id DESC LIMIT 60""", [pid] + areas):
             if f["company"]:
-                out.append({"key": f"finding:{f['id']}", "label": f"{sub_letters.AREA_NAME[f['agent']]} · {f['title'][:40]}", "notice": f"{f['company']} · 期限 {(f['due_date'] or '—')[:10]}",
+                out.append({"key": f"finding:{f['id']}", "label": f"{sub_letters.AREA_NAME[f['agent']]} · {f['title']}", "notice": f"{f['company']} · 期限 {(f['due_date'] or '—')[:10]}",
                             "tone": "red" if f["level"] == "high" else "orange"})
     if user["role"] in sub_letters.ISSUER["progress"]:
-        for a in all_(conn, "SELECT id, title, level, activity_code, as_of FROM alerts WHERE project_id=? AND status='confirmed' AND rule<>'stale' ORDER BY as_of DESC, id DESC LIMIT 40", (pid,)):
-            out.append({"key": f"alert:{a['id']}", "label": f"进度 · {a['title'][:40]}", "notice": "已确认属实" + (f" · 判定 {a['as_of'][5:10]}" if a.get("as_of") else ""),
+        for a in all_(conn, "SELECT id, title, level, activity_code, as_of FROM alerts WHERE project_id=? AND NOT EXISTS (SELECT 1 FROM p6_imports i WHERE i.id=alerts.import_id AND i.project_id=alerts.project_id AND i.is_current=0) AND status='confirmed' AND rule<>'stale' ORDER BY as_of DESC, id DESC LIMIT 40", (pid,)):
+            out.append({"key": f"alert:{a['id']}", "label": f"进度 · {a['title']}", "notice": "已确认属实" + (f" · 判定 {a['as_of'][5:10]}" if a.get("as_of") else ""),
                         "tone": {"red": "red", "orange": "orange"}.get(a["level"], "blue")})
     return out
 
@@ -509,6 +564,7 @@ def _company_refs(conn, user: dict) -> list[dict]:
     since = (date.today() - timedelta(days=sub_letters.REPEAT_DAYS)).isoformat()
     rows = all_(conn, """SELECT u.company, f.agent, COUNT(*) n, SUM(f.status IN ('open','rectifying','rejected')) o FROM findings f JOIN users u ON u.id=f.assignee_id
                          WHERE f.project_id=? AND f.agent IN ('safety','quality') AND f.kind<>'qc_reminder' AND f.confirmed_at IS NOT NULL AND f.status<>'dismissed' AND u.company<>''
+                         AND (f.assigned_company IS NULL OR f.assigned_company=u.company)
                          AND substr(f.created_at,1,10)>=? GROUP BY u.company, f.agent ORDER BY n DESC""", (pid, since))
     return [{"key": f"{r['company']}|{r['agent']}", "label": f"{r['company']} · {sub_letters.AREA_NAME[r['agent']]}类问题", "notice": f"近 {sub_letters.REPEAT_DAYS} 天 {r['n']} 项，未闭环 {r['o'] or 0} 项",
              "tone": "red" if (r["o"] or 0) >= 2 else "orange"} for r in rows]

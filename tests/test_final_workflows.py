@@ -22,23 +22,27 @@ def conn(env):
 
 
 def test_log_time_keeps_report_baseline_separate(env, conn):
+    from test_metric_sources import mark, pair, note
+
     _weekly_project(env)
     pid = env["project_id"]
     for i in range(3):
         day = (LAST_MON - timedelta(weeks=i)).isoformat()
-        common = dict(project_id=pid, author_id=env["users"]["tech1"], log_date=day, status="submitted",
-                      started_at=day, submitted_at=day)
-        db.insert(conn, "logs", dict(common, mode="manual", period="day", edit_seconds=1200))
-        db.insert(conn, "logs", dict(common, mode="ai", period="week", edit_seconds=600))
-        db.insert(conn, "notes", dict(project_id=pid, author_id=common["author_id"], note_date=day,
-                                     text="合成", seconds=600, created_at=day))
-    db.event(conn, "baseline.report_week", project_id=pid, value=60)
+        mid, _, _ = pair(conn, env, day, period="week", seconds=600)
+        conn.execute("UPDATE logs SET edit_seconds=1200 WHERE id=?", (mid,))
+        mark(conn, env, "log", mid)
+        mark(conn, env, "note", note(conn, env, day, 600, text="合成"))
+    db.event(conn, "baseline.report_week", project_id=pid, user_id=env["users"]["admin"], value=60)
+    mark(conn, env, "event", db.one(conn, "SELECT MAX(id) i FROM events")["i"])
     m = metrics.summary(conn, pid)
     assert m["daily_log"]["baseline_week_minutes"] == 120
     assert m["daily_log"]["time_saving"] == 0.8333
     assert m["reports"]["baseline_week_minutes"] == 60
     assert m["daily_log"]["baseline_report_minutes"] is None
     conn.execute("UPDATE notes SET seconds=NULL")
+    assert metrics.summary(conn, pid)["daily_log"]["time_saving"] is None
+    for n in db.all_(conn, "SELECT id FROM notes"):
+        mark(conn, env, "note", n["id"])
     assert metrics.summary(conn, pid)["daily_log"]["time_saving"] is None
 
 
@@ -275,12 +279,17 @@ def test_recovery_failure_preserves_verified_result_and_calendar_assumptions(env
 
 
 def test_batch_and_receipt_follow_company_scope(env, conn):
+    from test_tickets import _receipt
+
     _world(env)
-    _finish_a1010(env)
+    _finish_a1010(env, batch=False)
     pid = env["project_id"]
-    bid = db.one(conn, "SELECT id FROM material_batches WHERE batch_no='B-01'")["id"]
-    db.insert(conn, "tickets", dict(project_id=pid, doc_kind="material_receipt", status="confirmed", batch_id=bid,
-                                    uploaded_by=env["users"]["tech2"], created_at=db.now_iso(), updated_at=db.now_iso()))
+
+    def receipt(who, number):
+        row = _receipt(login(who), material="HRB400 钢筋", batch_no=number, part="3#墩桩基", qty=5, issued_at=D(8))
+        return row["batch_id"]
+
+    bid = receipt("tech2", "B-01")
     eng = login("eng")
 
     def check():
@@ -291,7 +300,9 @@ def test_batch_and_receipt_follow_company_scope(env, conn):
         return (any(d.get("batch_id") == bid for d in row["debts"]),
                 gate.chk_material(ctx, ctx.by_code["A1010"], "pile")["state"])
     assert check() == (False, "unknown")
-    conn.execute("UPDATE tickets SET uploaded_by=? WHERE batch_id=?", (env["users"]["tech1"], bid))
+    conn.execute("UPDATE users SET company='甲' WHERE id=?", (env["users"]["tech2"],))
+    assert check() == (False, "unknown")  # 原单仍为乙，不能随上传人换单位。
+    bid = receipt("tech1", "B-02")
     assert check() == (True, "missing")
 
 
@@ -359,11 +370,11 @@ def test_quality_review_cannot_be_self_approved(env, conn):
     eng = db.one(conn, "SELECT * FROM users WHERE username='eng'")
     fid = findings.create(conn, env["project_id"], "quality", "reported", "medium", "试验不合格",
                           assignee_id=eng["id"], fingerprint="test-self", confirmed_by=eng["id"])
-    findings.set_status(conn, fid, eng, "rectifying", "已处理")
+    submitted = findings.set_status(conn, fid, eng, "rectifying", "已处理", expected=findings.revision(db.one(conn, "SELECT * FROM findings WHERE id=?", (fid,))))
     with pytest.raises(ValueError, match="自己"):
-        findings.set_status(conn, fid, eng, "resolved")
+        findings.set_status(conn, fid, eng, "resolved", expected=submitted["revision"])
     pm = db.one(conn, "SELECT * FROM users WHERE username='pm'")
-    findings.set_status(conn, fid, pm, "resolved")
+    findings.set_status(conn, fid, pm, "resolved", expected=submitted["revision"])
     assert db.one(conn, "SELECT status FROM findings WHERE id=?", (fid,))["status"] == "resolved"
 
 

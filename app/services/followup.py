@@ -222,12 +222,12 @@ def refine(note_id: int) -> None:
 # ----------------------------------------------------------------------------- 一条随手记的追问状态
 
 def _note(conn, user: dict, nid: int) -> dict | None:
-    return one(conn, "SELECT * FROM notes WHERE id=? AND author_id=? AND project_id=?", (nid, user["id"], user["project_id"]))
+    return one(conn, "SELECT * FROM notes WHERE id=? AND author_id=? AND project_id=? AND unit_company=? AND unit_role=?", (nid, user["id"], user["project_id"], user.get("company") or "", user["role"]))
 
 
 def _day_locked(conn, note: dict) -> bool:
-    d = one(conn, "SELECT status FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND period='day' AND mode='ai'",
-            (note["project_id"], note["author_id"], note["note_date"]))
+    d = one(conn, "SELECT status FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND period='day' AND mode='ai' AND unit_owner=? AND unit_role=?",
+            (note["project_id"], note["author_id"], note["note_date"],note["unit_company"],note["unit_role"]))
     return bool(d and d["status"] in ("submitted", "approved"))
 
 

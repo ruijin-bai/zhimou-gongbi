@@ -119,7 +119,7 @@ def test_backtest_api_and_metrics_report_gap_count(env):
 
 def test_feedback_stats_and_metrics_exclude_stale_history(env):
     pm = login("pm")
-    pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
+    login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
     pid = env["project_id"]
     a1 = _add_alert(pid, code="A1020", rule="behind", status="confirmed")
     a2 = _add_alert(pid, code="A1030", rule="stale", level="orange", status="false_alarm")
@@ -130,7 +130,9 @@ def test_feedback_stats_and_metrics_exclude_stale_history(env):
     assert st["confirmed"] == 1 and st["false_alarm"] == 0 and st["precision"] == 1.0  # 误报的旧 stale 不拉低命中率
     assert "stale" not in st["by_rule"] and st["data_gap_history"] == 2
     assert "数据缺口不计入预警准确率" in st["definition"]
-    m = login("admin").get("/api/metrics").json()["alerts"]
+    summary = login("admin").get("/api/metrics").json()
+    assert summary["alerts"]["confirmed"] == 0 and summary["alerts"]["feedback_precision"] is None
+    m = summary["operations"]["alerts"]
     assert m["total"] == 1 and m["confirmed"] == 1 and m["false_alarm"] == 0 and m["data_gaps_history"] == 2
     assert pm.get("/api/alerts/stats").json()["data_gap_history"] == 2
 
@@ -138,7 +140,7 @@ def test_feedback_stats_and_metrics_exclude_stale_history(env):
 def test_historical_stale_alerts_hidden_from_pm_and_brief_shown_as_history_to_eng(env):
     _team(env)
     pm, eng = login("pm"), login("eng")
-    pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
+    login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
     pid = env["project_id"]
     aid = _add_alert(pid, code="A1030", rule="stale", level="orange", status="open")
     _add_alert(pid, code="A1020", rule="behind", level="red", status="open")
@@ -165,7 +167,7 @@ def _gap_env(env):
     """数据日期 5 天前：A1010 在数据日期时已 80%，之后没有任何日报 → 数据缺口（责任人 tech1=张工，甲单位）。"""
     _team(env)
     pm = login("pm")
-    r = pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(data_date=(TODAY - timedelta(days=5)).isoformat()), "application/octet-stream")})
+    r = login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(data_date=(TODAY - timedelta(days=5)).isoformat()), "application/octet-stream")})
     assert r.status_code == 200, r.text
     return pm
 
@@ -302,7 +304,7 @@ def test_gap_waived_by_pct_row_and_nudge_follows(env):
 
 def test_reopened_alert_clears_system_close_note(env, monkeypatch):
     pm = login("pm")
-    pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
+    login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
     pid = env["project_id"]
     with closing(dbmod.connect()) as conn:
         imp = conn.execute("SELECT * FROM p6_imports WHERE project_id=? AND is_current=1", (pid,)).fetchone()
@@ -312,6 +314,7 @@ def test_reopened_alert_clears_system_close_note(env, monkeypatch):
     with closing(dbmod.connect()) as conn:
         assert len(prog.detect(conn, pid)["new"]) == 1
         aid = conn.execute("SELECT id FROM alerts WHERE project_id=? AND fingerprint='behind:A1020'", (pid,)).fetchone()["id"]
+        old = pm.get(f"/api/alerts/{aid}").json()["revision"]
         state["results"] = []                         # 条件解除：系统关闭并写说明
         assert prog.detect(conn, pid)["cleared"] == 1
         row = conn.execute("SELECT status, feedback_note FROM alerts WHERE id=?", (aid,)).fetchone()
@@ -321,11 +324,13 @@ def test_reopened_alert_clears_system_close_note(env, monkeypatch):
         row = conn.execute("SELECT status, feedback_note FROM alerts WHERE id=?", (aid,)).fetchone()
     assert row["status"] == "open" and row["feedback_note"] == ""
     assert pm.get(f"/api/alerts/{aid}").json()["feedback_note"] == ""
+    assert pm.get(f"/api/alerts/{aid}").json()["revision"] != old
+    assert pm.post(f"/api/alerts/{aid}/feedback", json={"status": "false_alarm", "note": "上一轮", "revision":old}).status_code == 409
 
 
 def test_serialize_alert_p6_data_date(env):
     pm = login("pm")
-    pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
+    login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
     pid = env["project_id"]
     a_new = _add_alert(pid, code="A1020", explanation={"p6_data_date": "2026-09-21"})
     a_old = _add_alert(pid, code="A1030")                               # 老预警：explanation 里没有，按 import_id 查

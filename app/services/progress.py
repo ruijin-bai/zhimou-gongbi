@@ -4,8 +4,8 @@
 - 计划曲线：P6 数据日期时的完成% 到最早完成日之间按日线性推进（P6 最早日期已含逻辑与日历）；
 - 实际进度：日报中技术员确认的累计完成%（数据日期之后）；
 - 滞后天数（Earned Schedule 挣值进度法）：实际完成%对应计划曲线上的日期与当前日期之差；
-- 关键路径影响：滞后天数 − P6 总浮时 > 0 即会推迟后续关键节点/完工；
-- 下游节点：沿 P6 逻辑关系查找受影响的里程碑。
+- 关键路径影响：作业提前量与总浮时只用于筛查，节点影响另行核实；
+- 下游节点：沿 P6 逻辑关系查找待核的里程碑。
 AI（交融）只负责解释原因、关联日报证据、提出措施，不参与判定，保证判定可回测。
 
 “数据缺口”与“进度滞后”分开：已开工关键作业连续 stale_days 天没有日报进度，说明的是“没报/证据不足”，不是“实际落后”。
@@ -121,17 +121,19 @@ def assess_full(act: dict, st: dict | None, day: date, data_date: date, th: dict
     if plan is None:
         return None, None
     es = _d(act.get("early_start"))
+    if st and st.get("pct_conflict"):
+        return None,None
     reported = st is not None and st.get("pct") is not None
     actual = st["pct"] if reported else pct0
     started = bool(act.get("act_start")) or actual > 0 or (st is not None and st.get("reports", 0) > 0)
     rule, slip = None, 0.0
     if reported:
         rule, slip = "behind", earned_schedule_slip(act, actual, day, data_date) or 0.0
-    elif not started and es and day > es + timedelta(days=th["start_grace_days"]):
+    elif not started and act.get("phys_pct") is not None and es and day > es + timedelta(days=th["start_grace_days"]):
         rule, slip = "late_start", float((day - es).days)
     float_left = (tf - slip) if tf is not None else None
     facts = {
-        "planned_pct": round(plan, 1), "actual_pct": round(actual, 1),
+        "planned_pct": round(plan, 1), "actual_pct": round(actual, 1) if reported or act.get("phys_pct") is not None else None,
         "actual_source": "日报确认" if reported else ("P6数据日期" if started else "无开工记录"),
         "pct_date": st.get("pct_date") if st else None, "slip_days": slip, "total_float_d": tf,
         "float_left_d": round(float_left, 1) if float_left is not None else None, "critical": critical,
@@ -150,7 +152,7 @@ def assess_full(act: dict, st: dict | None, day: date, data_date: date, th: dict
     # 数据缺口：已开工的关键作业在计划推进期内连续 N 天没有日报进度。
     # 未知不当作零进度，也不当作落后：只提示补报，不产生进度预警、不推送项目经理、不计入预警准确率。
     gap = None
-    if not level and critical and started and plan > actual:
+    if not level and critical and (started or act.get("phys_pct") is None) and plan > actual:
         last = _d(st.get("last_date")) if st else None
         idle = (day - (last or data_date)).days
         if idle >= th["stale_days"]:
@@ -191,6 +193,9 @@ def risk_signals(conn, project_id: int, day: date, lookback: int) -> dict[str, l
     since = (day - timedelta(days=lookback)).isoformat()
     # 每日日志（含AI自动整理、尚未周确认的）即可发出风险信号，不必等周确认
     rows = all_(conn, """SELECT id, log_date, content_json FROM logs WHERE project_id=? AND period='day'
+                         AND ((SELECT COUNT(*) FROM p6_imports WHERE project_id=logs.project_id)<=1 OR
+                         EXISTS (SELECT 1 FROM log_plan_basis b JOIN p6_imports i ON b.import_id=i.id
+                                 WHERE b.log_id=logs.id AND i.is_current=1 AND i.project_id=logs.project_id))
                          AND (status IN ('submitted','approved') OR (status='draft' AND auto=1))
                          AND log_date>=? AND log_date<=? AND mode='ai' ORDER BY log_date DESC, id DESC""", (project_id, since, day.isoformat()))
     out: dict[str, list[dict]] = {}
@@ -214,7 +219,7 @@ def evaluate(conn, project_id: int, as_of: str | None = None) -> dict:
     acts = p6.current_activities(conn, project_id)
     by_code = {a["code"]: a for a in acts}
     rels = all_(conn, "SELECT * FROM relations WHERE import_id=?", (imp["id"],))
-    state = progress_state(conn, project_id, imp, before=(day + timedelta(days=1)).isoformat())
+    state = progress_state(conn, project_id, imp, before=(day + timedelta(days=1)).isoformat(), current_batch=True)
     risks = risk_signals(conn, project_id, day, int(th["risk_lookback_days"]))
     results, gaps = [], []
     for a in acts:
@@ -222,7 +227,10 @@ def evaluate(conn, project_id: int, as_of: str | None = None) -> dict:
         if res:
             if res["level"] == "red":
                 res["facts"]["milestones"] = downstream_milestones(a["code"], rels, by_code)
-            results.append({"activity": a, **res})
+            st = state.get(a["code"], {})
+            basis = set(st.get("log_ids_approved", ())) | set(st.get("log_ids_self", ()))
+            basis.update(r["log_id"] for r in risks.get(a["code"], ()))
+            results.append({"activity": a, "basis_ids": sorted(basis), **res})
         if gap:
             gaps.append({"activity": a, **gap})
     results.sort(key=lambda r: (-LEVEL_RANK[r["level"]], -(r["facts"].get("slip_days") or 0)))
@@ -267,44 +275,82 @@ def data_gaps(conn, project_id: int, as_of: str | None = None, ev: dict | None =
     return out
 
 
-def detect(conn, project_id: int, as_of: str | None = None) -> dict:
+def detect(conn, project_id: int, as_of: str | None = None, *, actor=None) -> dict:
     """运行判定并落库：新增/升级的预警返回给调用方去推送与 AI 解释。"""
+    with tx(conn):
+        from ..trial_source import require_warning
+        require_warning(conn, project_id)
+        return _detect_locked(conn, project_id, as_of, actor)
+
+
+def _detect_locked(conn, project_id, as_of, actor):
+    from .warning_origin import seal
+    from .backtest import threshold_origin
     ev = evaluate(conn, project_id, as_of)
     if not ev["import"]:
         return {**ev, "new": [], "escalated": [], "cleared": 0}
     now = now_iso()
     new, escalated, seen = [], [], set()
-    with tx(conn):
-        for r in ev["results"]:
-            a = r["activity"]
-            fp = f"{r['rule'] if r['rule'] != 'risk_signal' else 'risk'}:{a['code']}"
-            seen.add(fp)
+    from .warning_evidence import prepare, capture
+    prepared = prepare(conn, project_id, ev)
+    threshold = dict(threshold_origin(conn, project_id), values=ev.get("thresholds"))
+    # 同号更新或升级也会改变原单依据。只在依据改变时追加，绝不覆盖首报或给旧单补首报。
+    last_basis = {}
+    for event in all_(conn, """SELECT e.ref_id,e.data_json FROM events e JOIN alerts a ON a.id=e.ref_id
+             WHERE e.project_id=? AND a.import_id=? AND e.kind IN ('warning.source','warning.followup')
+             AND json_extract(e.data_json,'$.kind')='alert' ORDER BY e.id""", (project_id, ev["import"]["id"])):
+        proof = loads(event["data_json"])
+        last_basis[event["ref_id"]] = (proof.get("logs"), proof.get("threshold"))
+    versions = {r["id"]: r["version"] for r in all_(conn, "SELECT id,version FROM logs WHERE project_id=?", (project_id,))}
+    ids = set()
+    for r in ev["results"]:
+        a = r["activity"]
+        basis = [[lid, versions.get(lid)] for lid in r.pop("basis_ids", ())]
+        fp = f"{r['rule'] if r['rule'] != 'risk_signal' else 'risk'}:{a['code']}"
+        existing = one(conn, "SELECT * FROM alerts WHERE project_id=? AND fingerprint=?", (project_id, fp))
+        if existing and existing["import_id"] != ev["import"]["id"]:
+            fp = f"v{ev['import']['id']}:{fp}"
             existing = one(conn, "SELECT * FROM alerts WHERE project_id=? AND fingerprint=?", (project_id, fp))
-            detail = dumps(r["facts"])
-            title = _title(a, r)
-            if not existing:
-                aid = insert(conn, "alerts", {
-                    "project_id": project_id, "import_id": ev["import"]["id"], "fingerprint": fp, "activity_code": a["code"],
-                    "activity_name": a["name"], "level": r["level"], "rule": r["rule"], "title": title, "detail_json": detail,
-                    "first_detected": now, "last_detected": now, "as_of": ev["as_of"],
-                })
-                new.append(aid)
-            else:
-                up = LEVEL_RANK[r["level"]] > LEVEL_RANK[existing["level"]]
-                reopen = existing["status"] == "closed" and not existing["feedback_by"]
-                status = "open" if (reopen or (up and existing["status"] != "false_alarm")) else existing["status"]
-                # 系统关闭后条件再现而重开：清掉“系统：触发条件已解除”（F-13）；人工反馈过的不会走到重开
-                note = "" if reopen else existing["feedback_note"]
-                conn.execute("""UPDATE alerts SET level=?, title=?, detail_json=?, last_detected=?, as_of=?, status=?, import_id=?, feedback_note=?
-                                WHERE id=?""", (r["level"], title, detail, now, ev["as_of"], status, ev["import"]["id"], note, existing["id"]))
-                if status == "open" and (up or reopen):
-                    escalated.append(existing["id"])
-        # 条件已解除：系统关闭（不计入人工反馈准确率）
-        cleared = 0
-        for row in all_(conn, "SELECT id, fingerprint FROM alerts WHERE project_id=? AND status='open'", (project_id,)):
-            if row["fingerprint"] not in seen and not row["fingerprint"].startswith(GAP_RULE + ":"):  # 历史“数据缺口”旧预警不动
-                conn.execute("UPDATE alerts SET status='closed', feedback_note='系统：触发条件已解除' WHERE id=?", (row["id"],))
-                cleared += 1
+        if existing and prepared and a["code"] in prepared[3] and r["rule"]=="behind" and r["level"]=="red":
+            conn.execute("""UPDATE alerts SET fingerprint=?,status=CASE WHEN status='open' THEN 'closed' ELSE status END
+                            WHERE id=?""",(f"prior:{existing['id']}:{fp}",existing["id"]))
+            existing = None
+        seen.add(fp)
+        if existing:
+            ids.add(existing["id"])
+        detail = dumps(r["facts"])
+        title = _title(a, r)
+        if not existing:
+            aid = insert(conn, "alerts", {
+                "project_id": project_id, "import_id": ev["import"]["id"], "fingerprint": fp, "activity_code": a["code"],
+                "activity_name": a["name"], "level": r["level"], "rule": r["rule"], "title": title, "detail_json": detail,
+                "first_detected": now, "last_detected": now, "as_of": ev["as_of"],
+            })
+            seal(conn, project_id, "alert", aid, actor, logs=basis, threshold=threshold)
+            new.append(aid)
+            ids.add(aid)
+        else:
+            if last_basis.get(existing["id"]) != (basis, threshold):
+                seal(conn, project_id, "alert", existing["id"], actor, followup=True, logs=basis, threshold=threshold)
+            up = LEVEL_RANK[r["level"]] > LEVEL_RANK[existing["level"]]
+            reopen = existing["status"] == "closed" and not existing["feedback_by"]
+            status = "open" if (reopen or (up and existing["status"] != "false_alarm")) else existing["status"]
+            # 系统关闭后条件再现而重开：清掉“系统：触发条件已解除”（F-13）；人工反馈过的不会走到重开
+            note = "" if reopen else existing["feedback_note"]
+            conn.execute("""UPDATE alerts SET level=?, title=?, detail_json=?, last_detected=?, as_of=?, status=?, import_id=?, feedback_note=?,
+                            review_round=review_round+? WHERE id=?""",
+                         (r["level"], title, detail, now, ev["as_of"], status, ev["import"]["id"], note,
+                          int(status == "open" and (up or reopen)), existing["id"]))
+            if status == "open" and (up or reopen):
+                escalated.append(existing["id"])
+    # 条件已解除：系统关闭（不计入人工反馈准确率）
+    cleared = 0
+    for row in all_(conn, "SELECT id, import_id, fingerprint FROM alerts WHERE project_id=? AND status='open'", (project_id,)):
+        if row["fingerprint"] not in seen and not row["fingerprint"].startswith(GAP_RULE + ":"):  # 历史“数据缺口”旧预警不动
+            note = "系统：计划已换版" if row["import_id"] != ev["import"]["id"] else "系统：触发条件已解除"
+            conn.execute("UPDATE alerts SET status='closed', feedback_note=? WHERE id=?", (note,row["id"]))
+            cleared += 1
+    capture(conn, project_id, ev, ids, prepared, actor, threshold)
     return {**ev, "new": new, "escalated": escalated, "cleared": cleared}
 
 
@@ -401,7 +447,9 @@ def feedback_stats(conn, project_id: int) -> dict:
 def related_logs(conn, project_id: int, code: str, day: str, days: int = 14) -> list[dict]:
     since = (date.fromisoformat(day) - timedelta(days=days - 1)).isoformat()
     rows = all_(conn, """SELECT l.id, l.log_date, l.content_json, u.name author FROM logs l JOIN users u ON u.id=l.author_id
-                         WHERE l.project_id=? AND (l.status IN ('submitted','approved') OR (l.status='draft' AND l.auto=1))
+                         WHERE l.project_id=? AND ((SELECT COUNT(*) FROM p6_imports WHERE project_id=l.project_id)<=1 OR
+                         EXISTS (SELECT 1 FROM log_plan_basis b JOIN p6_imports i ON b.import_id=i.id
+                                 WHERE b.log_id=l.id AND i.is_current=1 AND i.project_id=l.project_id)) AND (l.status IN ('submitted','approved') OR (l.status='draft' AND l.auto=1))
                          AND l.log_date BETWEEN ? AND ? AND l.mode='ai' AND l.period='day'
                          ORDER BY l.log_date DESC, l.id DESC""", (project_id, since, day))
     out = []
@@ -450,11 +498,17 @@ def _is_replay(conn, alert_id: int) -> bool:
     return alert_id in alert_tags.replay_ids(conn, [alert_id])
 
 
+def alert_revision(a):
+    import hashlib
+    fields = ("id", "import_id", "review_round", "status", "feedback_at", "feedback_note", "level", "as_of", "detail_json")
+    return hashlib.sha256(repr([a.get(k) for k in fields]).encode()).hexdigest()
+
+
 def serialize_alert(a: dict, conn=None) -> dict:
     from .facts import explanation_state  # facts 依赖本模块，延迟导入
     st = explanation_state(a)
     explanation = loads(a["explanation_json"])
-    return {**{k: a[k] for k in ("id", "activity_code", "activity_name", "level", "rule", "title", "status", "feedback_note",
+    return {"revision": alert_revision(a), **{k: a[k] for k in ("id", "import_id", "activity_code", "activity_name", "level", "rule", "title", "status", "feedback_note",
                                  "first_detected", "last_detected", "as_of", "feedback_at")},
             "rule_name": RULE_TITLES.get(a["rule"], a["rule"]), "detail": loads(a["detail_json"], {}),
             "explanation": explanation, "ai_run_id": a["ai_run_id"],

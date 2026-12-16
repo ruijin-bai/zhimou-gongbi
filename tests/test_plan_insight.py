@@ -216,7 +216,9 @@ def test_replay_alerts_excluded_from_stats(env):
     assert alert_tags.tag(conn, ids[1:], alert_tags.REPLAY, "测试回放") == 2
     s = progress.feedback_stats(conn, pid)
     assert s["confirmed"] == 1 and s["false_alarm"] == 0 and s["precision"] == 1.0 and s["replay_excluded"] == 2
-    m = metrics.summary(conn, pid)
+    result = metrics.summary(conn, pid)
+    assert result["alerts"]["feedback_precision"] is None and result["alerts"]["replay_excluded"] == 2
+    m = result["operations"]
     assert m["alerts"]["total"] == 1 and m["alerts"]["replay_excluded"] == 2 and m["alerts"]["feedback_precision"] == 1.0
     rows = {a["id"]: a for a in login("pm").get("/api/alerts").json()}
     assert rows[ids[1]]["replay"] is True and rows[ids[0]]["replay"] is False

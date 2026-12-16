@@ -9,7 +9,7 @@ from app.services import precontrol as svc
 
 def _world(env):
     _team(env)
-    assert login("pm").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
+    assert login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
     conn = dbmod.connect()
     conn.execute("UPDATE activities SET name='3#墩预制梁吊装' WHERE code='A1030'")
     conn.execute("UPDATE activities SET name='路基段夜间交通导改' WHERE code='A3020'")
@@ -71,14 +71,14 @@ def test_notice_confirm_issue_feedback_return_and_review(env):
         return [x for x in who.get("/api/todo").json()["items"] if x["id"] == f"letter:{got[0]['id']}"]
     assert pending(sa)[0]["action_label"] == "反馈落实"
     assert sa.post(url+"/reply", json={"text":" "}).status_code == 400
-    assert sa.post(url+"/reply", json={"text":"已组织作业班组交底"}).status_code == 200
+    assert sa.post(url+"/reply", json={"text":"已组织作业班组交底","expected_revision":sa.get(url).json()["revision"]}).status_code == 200
     assert not pending(sa) and pending(ss)
     assert login("eng").post(url+"/review",json={"accept":True}).status_code == 403
     assert ss.post(url+"/review",json={"accept":False}).status_code == 400
-    assert ss.post(url+"/review",json={"accept":False,"reason":"缺记录编号"}).status_code == 200
+    assert ss.post(url+"/review",json={"accept":False,"reason":"缺记录编号","expected_revision":ss.get(url).json()["revision"]}).status_code == 200
     assert pending(sa)[0]["reason"] == "缺记录编号"
-    assert sa.post(url+"/reply",json={"text":"已交底，记录编号 A10"}).status_code == 200
-    assert ss.post(url+"/review",json={"accept":True}).status_code == 200
+    assert sa.post(url+"/reply",json={"text":"已交底，记录编号 A10","expected_revision":sa.get(url).json()["revision"]}).status_code == 200
+    assert ss.post(url+"/review",json={"accept":True,"expected_revision":ss.get(url).json()["revision"]}).status_code == 200
     assert sa.get(url).json()["status"] == "closed" and not pending(sa) and not pending(ss)
     row = next(r for r in ss.get("/api/precontrol").json()["items"] if r["code"] == "A1030")
     assert row["notice"]["letter_status"] == "已销项"

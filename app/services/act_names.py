@@ -261,7 +261,8 @@ CODE_KEYS = {"code": "short_name", "activity_code": "activity_short", "act_code"
 SKIP_KEYS = {"code", "codes", "activity_code", "act_code", "pred_code", "succ_code", "key", "ref", "route", "fingerprint", "id",
              "url", "href", "path", "sha256", "file_name", "token", "prompt", "system", "user_prompt", "output_text", "raw",
              "input_meta", "input_meta_json", "tokens_json", "wbs_path", "boq_code", "fp", "src_ref", "target", "target_key",
-             "dedupe_key", "value", "refs", "effective_question", "agent_name", "action_target"}
+             "dedupe_key", "value", "refs", "effective_question", "agent_name", "action_target",
+             "voice_text", "correction_reason", "review_note"}
 
 
 def enrich(obj: Any, mp: dict[str, str], _depth: int = 0) -> Any:
@@ -269,6 +270,9 @@ def enrich(obj: Any, mp: dict[str, str], _depth: int = 0) -> Any:
     if not mp or _depth > 40:
         return obj
     if isinstance(obj, dict):
+        # 历史例会事项和复盘变动已按原版措施还原，不套当前同码作业简称。
+        if obj.get("recovery_readonly") or (obj.get("previous") and "case" in obj and "activities" in obj):
+            return obj
         names_ = {}
         for k, sk in CODE_KEYS.items():
             v = obj.get(k)
@@ -279,6 +283,8 @@ def enrich(obj: Any, mp: dict[str, str], _depth: int = 0) -> Any:
                 if isinstance(nm, str):
                     names_[v] = nm
         for k, v in list(obj.items()):
+            if k == "text" and "media" in obj and "time" in obj:  # 现场原话，作业编码也是证据
+                continue
             if k in SKIP_KEYS or k in CODE_KEYS.values() or k.endswith(("_code", "_key", "_id", "_route", "_url", "_path", "_ref")):
                 continue
             if isinstance(v, str):

@@ -26,7 +26,7 @@ from .. import roles as R
 from ..config import settings
 from ..db import all_, audit, dumps, event, insert, loads, now_iso, one, tx
 from . import findings as find_svc
-from . import media as media_svc
+from . import media as media_svc, log_units
 
 log = logging.getLogger(__name__)
 
@@ -174,7 +174,10 @@ def find_token(conn, token: str) -> dict | None:
     """只返回当前可用的令牌（格式正确、未过期、未作废、生成人仍在岗）；其余情形调用方一律当"无效"处理，不区分原因。"""
     if not TOKEN_RE.match(token or ""):
         return None
-    t = one(conn, "SELECT t.* FROM quick_tokens t JOIN users u ON u.id=t.created_by AND u.active=1 WHERE t.token=?", (token,))
+    t = one(conn, """SELECT t.* FROM quick_tokens t JOIN users u ON u.id=t.created_by AND u.active=1
+                    AND u.project_id=t.project_id WHERE t.token=? AND (
+                        (t.org='sub' AND u.role='sub_safety' AND t.company=u.company)
+                        OR (t.org='harbour' AND u.role IN ('safety_sup','manager','admin')))""", (token,))
     return t if t and token_status(t) == "active" else None
 
 
@@ -303,7 +306,24 @@ def submit(conn, t: dict, uploads: list[bytes], name: str, team: str, note: str,
         raise QuickError(400, f"请拍 1~{MAX_PHOTOS} 张照片")
     for raw in uploads:
         check_image(raw)
+    with tx(conn):
+        if not find_token(conn, t["token"]):
+            raise QuickError(404, "二维码已失效，请重新扫码")
+        if cid:
+            prior = one(conn, "SELECT id,receipt FROM quick_submissions WHERE token_id=? AND client_id=?", (t["id"], cid))
+            if prior:
+                return {"receipt": prior["receipt"], "media_ids": [], "submission_id": prior["id"], "dup": True}
+        return _save_submission(conn, t, uploads, name, team, note, cid, ip)
+
+
+def _save_submission(conn, t, uploads, name, team, note, cid, ip):
     _rate_check(conn, t)
+    # save_photo 按上传人复用原媒体。新扫码单不得借用他单原图，否则无效处理和备注会串单。
+    hashes = {hashlib.sha256(raw).hexdigest() for raw in uploads}
+    if len(hashes) != len(uploads) or one(conn,
+            f"SELECT 1 FROM media WHERE project_id=? AND uploader_id=? AND sha256 IN ({','.join('?' * len(hashes))})",
+            (t["project_id"], t["created_by"], *hashes)):
+        raise QuickError(400, "照片重复，请移除重复照片或重新拍摄后提交")
     receipt = _receipt(conn)
     media_ids = []
     for i, raw in enumerate(uploads, 1):
@@ -313,18 +333,16 @@ def submit(conn, t: dict, uploads: list[bytes], name: str, team: str, note: str,
         except media_svc.MediaError as exc:
             raise QuickError(400, str(exc)) from None
         media_ids.append(m["id"])
-    with tx(conn):
-        _rate_check(conn, t)  # 事务内复核，防并发突破上限
-        sid = insert(conn, "quick_submissions", {
+    sid = insert(conn, "quick_submissions", {
             "project_id": t["project_id"], "token_id": t["id"], "receipt": receipt, "client_id": cid or None,
             "reporter_name": _clean(name, 20), "reporter_team": _clean(team, 20), "note": _clean(note, 200),
             "media_json": dumps(media_ids), "status": "new", "ip_hash": ip_key(ip), "created_at": now_iso()})
-        insert(conn, "notifications", {
+    insert(conn, "notifications", {
             "project_id": t["project_id"], "user_id": t["created_by"], "alert_id": None, "title": f"扫码上报：{t['label']}",
             "body": f"现场人员通过二维码提交了 {len(media_ids)} 张照片（回执 {receipt}），安全Agent 正在识别，请到「现场扫码」认领。",
             "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(),
             "link_json": dumps({"route": "qrcodes", "params": {}})})  # 点消息直达「现场扫码」认领
-        event(conn, "quick.submit", project_id=t["project_id"], user_id=t["created_by"], ref_id=sid, value=len(media_ids))
+    event(conn, "quick.submit", project_id=t["project_id"], user_id=t["created_by"], ref_id=sid, value=len(media_ids))
     return {"receipt": receipt, "media_ids": media_ids, "submission_id": sid, "dup": False}
 
 
@@ -335,7 +353,6 @@ def scan_in_background(media_ids: list[int], creator_id: int, submission_id: int
     conn = connect()
     try:
         site_agents.safety_scan(conn, media_ids, creator_id)
-        tag_findings(conn, submission_id)
     except Exception:  # noqa: BLE001
         log.exception("扫码上报识别失败")
     finally:
@@ -348,17 +365,25 @@ def scan_in_background(media_ids: list[int], creator_id: int, submission_id: int
         conn.close()
 
 
-def tag_findings(conn, submission_id: int) -> None:
-    s = one(conn, "SELECT * FROM quick_submissions WHERE id=?", (submission_id,))
-    ids = loads(s["media_json"], []) if s else []
+def scan_source(conn, m: dict) -> dict | None:
+    """按原始回执归属取来源。历史重复图即使曾挂入第二张单，也只能随原单处理。"""
+    name = m.get("original_name") or ""
+    if not name.startswith("扫码_"):
+        return None
+    return one(conn, """SELECT s.*, t.company AS original_company, t.org FROM quick_submissions s
+                         JOIN quick_tokens t ON t.id=s.token_id JOIN json_each(s.media_json) j ON j.value=?
+                         WHERE s.project_id=? AND s.receipt=?""",
+               (m["id"], m["project_id"], name[3:].rsplit("_", 1)[0]))
+
+
+def _owned_media(conn, s: dict) -> list[int]:
+    ids = loads(s["media_json"], [])
     if not ids:
-        return
-    mark = ",".join("?" for _ in ids)
-    who = " · ".join(x for x in (s["reporter_team"], s["reporter_name"]) if x)
-    for f in all_(conn, f"SELECT id, body_json FROM findings WHERE project_id=? AND agent='safety' AND ref_type='media' AND ref_id IN ({mark})", (s["project_id"], *ids)):
-        body = loads(f["body_json"], {})
-        body.update({"source": "扫码", "receipt": s["receipt"], "reporter": who, "report_note": s["note"]})
-        conn.execute("UPDATE findings SET body_json=? WHERE id=?", (dumps(body), f["id"]))
+        return []
+    prefix = f"扫码_{s['receipt']}_"
+    return [r["id"] for r in all_(conn, f"""SELECT id FROM media WHERE project_id=?
+            AND id IN ({','.join('?' * len(ids))}) AND substr(original_name,1,?)=? ORDER BY id""",
+            (s["project_id"], *ids, len(prefix), prefix))]
 
 
 # ----------------------------------------------------------------------------- 待认领
@@ -380,11 +405,11 @@ def _findings_of_media(conn, project_id: int, ids: list[int]) -> list[dict]:
     return all_(conn, f"SELECT * FROM findings WHERE project_id=? AND agent='safety' AND ref_type='media' AND ref_id IN ({mark}) ORDER BY id", (project_id, *ids))
 
 
-def submission_view(conn, s: dict, label: str, names: dict[int, str]) -> dict:
-    ids = loads(s["media_json"], [])
+def submission_view(conn, s: dict, label: str, names: dict[int, str], user: dict) -> dict:
+    ids = _owned_media(conn, s)
     ms = [one(conn, "SELECT id, safety_status FROM media WHERE id=?", (i,)) for i in ids]
     ms = [m for m in ms if m]
-    fs = _findings_of_media(conn, s["project_id"], ids)
+    fs = [f for f in _findings_of_media(conn, s["project_id"], ids) if find_svc.in_scope(conn, user, f)]
     return {"id": s["id"], "receipt": s["receipt"], "label": label, "name": s["reporter_name"], "team": s["reporter_team"], "note": s["note"],
             "status": s["status"], "created_at": s["created_at"], "claimed_by": names.get(s["claimed_by"]), "claimed_at": s["claimed_at"],
             "photos": [{"id": m["id"], "thumb": f"/api/media/{m['id']}/thumb", "url": f"/api/media/{m['id']}/file"} for m in ms],
@@ -395,16 +420,19 @@ def submission_view(conn, s: dict, label: str, names: dict[int, str]) -> dict:
                           "desc": loads(f["body_json"], {}).get("desc", ""), "measure": loads(f["body_json"], {}).get("measure", "")} for f in fs]}
 
 
-def list_submissions(conn, user: dict, status: str = "new", limit: int = 60) -> list[dict]:
+def list_submissions(conn, user: dict, status: str = "new", limit: int = 60, receipt: str = "") -> list[dict]:
     clause, params = scope_clause(user)
     q = f"SELECT s.*, t.label FROM quick_submissions s JOIN quick_tokens t ON t.id=s.token_id WHERE s.project_id=?{clause}"
     p = [user["project_id"], *params]
-    if status in ("new", "claimed", "invalid"):
+    if receipt.strip():
+        q += " AND s.receipt=?"
+        p.append(receipt.strip().upper())
+    elif status in ("new", "claimed", "invalid"):
         q += " AND s.status=?"
         p.append(status)
     rows = all_(conn, q + " ORDER BY s.id DESC LIMIT ?", [*p, limit])
     names = {u["id"]: u["name"] for u in all_(conn, "SELECT id, name FROM users WHERE project_id=?", (user["project_id"],))}
-    return [submission_view(conn, s, s["label"], names) for s in rows]
+    return [submission_view(conn, s, s["label"], names, user) for s in rows]
 
 
 def _submission_in_scope(conn, user: dict, sid: int) -> dict:
@@ -418,7 +446,7 @@ def _submission_in_scope(conn, user: dict, sid: int) -> dict:
 def _one_view(conn, user: dict, sid: int) -> dict:
     s = one(conn, "SELECT s.*, t.label FROM quick_submissions s JOIN quick_tokens t ON t.id=s.token_id WHERE s.id=?", (sid,))
     names = {u["id"]: u["name"] for u in all_(conn, "SELECT id, name FROM users WHERE project_id=?", (user["project_id"],))}
-    return submission_view(conn, s, s["label"], names)
+    return submission_view(conn, s, s["label"], names, user)
 
 
 def claim(conn, user: dict, sid: int) -> dict:
@@ -428,14 +456,16 @@ def claim(conn, user: dict, sid: int) -> dict:
         raise QuickError(400, "这条上报已处理过")
     now = now_iso()
     with tx(conn):
-        conn.execute("UPDATE quick_submissions SET status='claimed', claimed_by=?, claimed_at=? WHERE id=?", (user["id"], now, sid))
+        cur = conn.execute("UPDATE quick_submissions SET status='claimed', claimed_by=?, claimed_at=? WHERE id=? AND status='new'", (user["id"], now, sid))
+        if not cur.rowcount:
+            raise QuickError(400, "这条上报已处理过，请刷新确认")
         audit(conn, user["id"], "quick.claim", f"quick:{sid}", s["receipt"])
     if R.is_sub(user["role"]):
         from . import role_views
-        for f in _findings_of_media(conn, s["project_id"], loads(s["media_json"], [])):
+        for f in _findings_of_media(conn, s["project_id"], _owned_media(conn, s)):
             if f["status"] in ("open", "rejected") and f["assignee_id"] != user["id"] and not find_svc.is_candidate(f):  # 候选须先确认，认领不改派
                 try:
-                    role_views.assign_finding(conn, f["id"], user, user["id"])
+                    role_views.assign_finding(conn, f["id"], user, user["id"], find_svc.revision(f))
                 except (ValueError, PermissionError):
                     pass  # 改派不成功不影响认领，仍可在隐患台账里手动派单
     return _one_view(conn, user, sid)
@@ -445,14 +475,17 @@ def mark_invalid(conn, user: dict, sid: int) -> dict:
     s = _submission_in_scope(conn, user, sid)
     if s["status"] != "new":
         raise QuickError(400, "这条上报已处理过")
-    conn.execute("UPDATE quick_submissions SET status='invalid', claimed_by=?, claimed_at=? WHERE id=?", (user["id"], now_iso(), sid))
-    audit(conn, user["id"], "quick.invalid", f"quick:{sid}", s["receipt"])
-    for f in _findings_of_media(conn, s["project_id"], loads(s["media_json"], [])):   # 上报无效：它识别出的候选一并不采纳，不留在候选队列
-        if find_svc.is_candidate(f) and f["status"] not in ("dismissed", "resolved"):
-            try:
-                find_svc.dismiss_candidate(conn, f["id"], user, f"{find_svc.DISMISS_REASONS['not_hazard']}：扫码上报已标为无效")
-            except (ValueError, PermissionError):
-                pass
+    with tx(conn):
+        cur = conn.execute("UPDATE quick_submissions SET status='invalid', claimed_by=?, claimed_at=? WHERE id=? AND status='new'", (user["id"], now_iso(), sid))
+        if not cur.rowcount:
+            raise QuickError(400, "这条上报已处理过，请刷新确认")
+        audit(conn, user["id"], "quick.invalid", f"quick:{sid}", s["receipt"])
+        # 同一事务中撤回本回执尚未确认的候选。若识别稍后完成，入库前会核对本回执状态。
+        for f in _findings_of_media(conn, s["project_id"], _owned_media(conn, s)):
+            if find_svc.is_candidate(f):
+                if not find_svc.can_decide(conn, user, f):
+                    raise QuickError(403, "候选责任范围已变，请联系安全主管处理")
+                find_svc._apply_dismiss(conn, user, f["id"], f"{find_svc.DISMISS_REASONS['not_hazard']}：扫码上报已标为无效", now_iso())
     return _one_view(conn, user, sid)
 
 
@@ -477,11 +510,11 @@ def scan_problems(conn, user: dict, days: int = 7) -> list[dict]:
     now = datetime.fromisoformat(now_iso())
     stuck = (now - timedelta(minutes=SCAN_STUCK_MIN)).isoformat(timespec="seconds")
     since = (now - timedelta(days=days)).isoformat(timespec="seconds")
-    q = ("SELECT id, uploader_id, safety_status, uploaded_at FROM media WHERE project_id=? AND purpose IN ('safety','log') AND uploaded_at>=? "
+    q = ("SELECT id, project_id, unit_company, unit_role, uploader_id, safety_status, uploaded_at FROM media WHERE project_id=? AND purpose IN ('safety','log') AND uploaded_at>=? "
          "AND (safety_status='failed' OR (safety_status='pending' AND uploaded_at<?))")
     rows = all_(conn, q + " ORDER BY uploaded_at DESC LIMIT 40", (user["project_id"], since, stuck))
     ids = role_views.scope_ids(conn, user) if user["role"] != "safety_sup" else None
-    return [r for r in rows if ids is None or r["uploader_id"] in ids]
+    return [r for r in rows if (ids is None and r["uploader_id"] != user["id"]) or ((ids is None or r["uploader_id"] in ids) and log_units.shared(r,user))]
 
 
 def rescan_claim(conn, user: dict, ids: list[int] | None) -> list[int]:
@@ -498,8 +531,8 @@ def media_status(conn, user: dict, ids: list[int]) -> dict:
     ids = [int(i) for i in ids][:20]
     out, kept = [], []
     for mid in ids:
-        m = one(conn, "SELECT id, uploader_id, safety_status, purpose FROM media WHERE id=? AND project_id=?", (mid, user["project_id"]))
-        if not m:
+        m = one(conn, "SELECT id, uploader_id, project_id, unit_company, unit_role, safety_status, purpose FROM media WHERE id=? AND project_id=?", (mid, user["project_id"]))
+        if not m or not log_units.shared(m,user):
             continue
         if m["uploader_id"] != user["id"]:
             from . import role_views
@@ -507,7 +540,7 @@ def media_status(conn, user: dict, ids: list[int]) -> dict:
                 continue
         kept.append(m["id"])
         out.append({"id": m["id"], "status": m["safety_status"]})
-    fs = _findings_of_media(conn, user["project_id"], kept)
+    fs = [f for f in _findings_of_media(conn, user["project_id"], kept) if find_svc.in_scope(conn, user, f)]
     scenes = []
     for f in fs:
         sc = (loads(f["body_json"], {}).get("scene") or "").strip()
@@ -515,7 +548,7 @@ def media_status(conn, user: dict, ids: list[int]) -> dict:
             scenes.append(sc)
     return {"items": out, "pending": sum(1 for o in out if o["status"] == "pending"), "failed": sum(1 for o in out if o["status"] == "failed"),
             "scenes": scenes[:3],
-            "findings": [{"id": f["id"], "title": f["title"], "level": f["level"], "level_name": find_svc.LEVEL_NAME[f["level"]], "status": f["status"],
+            "findings": [{"id": f["id"], "title": f["title"], "level": f["level"], "level_name": find_svc.LEVEL_NAME[f["level"]], "status": f["status"], "revision": find_svc.revision(f),
                           "candidate": find_svc.is_candidate(f), "category": loads(f["body_json"], {}).get("category", ""), "measure": loads(f["body_json"], {}).get("measure", "")} for f in fs]}
 
 
@@ -533,6 +566,9 @@ def idem_begin(conn, user_id: int, cid: str, kind: str) -> tuple[str, dict | Non
         raise QuickError(400, "缺少 client_id")
     with tx(conn):
         ex = one(conn, "SELECT * FROM quick_idem WHERE user_id=? AND client_id=?", (user_id, cid))
+        owner = one(conn, "SELECT role,company,project_id FROM users WHERE id=? AND active=1", (user_id,))
+        if not owner or (ex and not log_units.same(ex,owner)):
+            raise QuickError(409, "该回执属于原填报身份，请核对后换一个编号重新提交")
         if ex:
             if ex["kind"] != kind:
                 raise QuickError(400, "client_id 已用于另一条记录，请换一个编号重新提交")
@@ -541,7 +577,8 @@ def idem_begin(conn, user_id: int, cid: str, kind: str) -> tuple[str, dict | Non
             if (_parse(ex["created_at"]) or _now()) > _now() - timedelta(minutes=2):
                 return "busy", None
             conn.execute("DELETE FROM quick_idem WHERE user_id=? AND client_id=?", (user_id, cid))  # 上次处理中途中断，接管重做
-        conn.execute("INSERT INTO quick_idem (user_id, client_id, kind, result_json, created_at) VALUES (?,?,?,?,?)", (user_id, cid, kind, "", now_iso()))
+        conn.execute("INSERT INTO quick_idem (user_id, client_id, kind, result_json, created_at, unit_company, unit_role) VALUES (?,?,?,?,?,?,?)",
+                     (user_id, cid, kind, "", now_iso(), *log_units.identity(owner)))
     return "new", None
 
 
@@ -591,7 +628,8 @@ def late_days(recorded: str | None, received: str | None) -> int:
 def reuse_rectify_photo(conn, media_id: int, purpose: str, scan: bool) -> bool:
     """整改照片被拒（N-8：拍摄早于派单）后“改作随手拍”：同一张照片按内容去重会拿回那条整改照片记录，
     它没挂到任何整改上时改成这次的用途（进识别队列）；已挂到整改上的是整改证据，不动。返回是否改了。"""
-    if one(conn, "SELECT 1 FROM findings WHERE rectify_media_id=?", (media_id,)):
+    if (one(conn, "SELECT 1 FROM findings WHERE rectify_media_id=?", (media_id,))
+            or one(conn, "SELECT 1 FROM audit WHERE action='finding.rectifying' AND detail LIKE ?", (f"media:{media_id} %",))):
         return False
     cur = conn.execute("UPDATE media SET purpose=?, safety_status=? WHERE id=? AND purpose='rectify'",
                        (purpose, "pending" if scan else "skipped", media_id))
@@ -610,8 +648,8 @@ def late_notes(conn, user: dict, days: int = 21) -> list[dict]:
     rows = all_(conn, """SELECT n.id, n.note_date, n.text, n.created_at, MIN(e.id) seq, MIN(e.created_at) added_at, v.received_at
                          FROM events e JOIN notes n ON n.id=e.ref_id
                          LEFT JOIN voice_pending v ON v.note_id=n.id
-                         WHERE e.kind='note.add' AND e.user_id=? AND e.created_at>=? AND n.author_id=? AND n.project_id=?
-                         GROUP BY n.id""", (user["id"], _iso(_now() - timedelta(days=days)), user["id"], user["project_id"]))
+                         WHERE e.kind='note.add' AND e.user_id=? AND e.created_at>=? AND n.author_id=? AND n.project_id=? AND n.unit_company=? AND n.unit_role=?
+                         GROUP BY n.id""", (user["id"], _iso(_now() - timedelta(days=days)), user["id"], user["project_id"], *log_units.identity(user)))
     weekly = log_svc.weekly_mode(conn, user["project_id"])
     confirmed: dict[str, dict | None] = {}
 
@@ -619,9 +657,9 @@ def late_notes(conn, user: dict, days: int = 21) -> list[dict]:
         """所属周（或当天）现在的确认：{seq: 最近一次提交事件编号, at: 提交时间}；未确认（草稿、退回）为 None。"""
         key = log_svc.week_of(day)[0] if weekly else day
         if key not in confirmed:
-            lg = one(conn, """SELECT id, submitted_at FROM logs WHERE project_id=? AND author_id=? AND period=? AND log_date=?
+            lg = one(conn, """SELECT id, submitted_at FROM logs WHERE project_id=? AND author_id=? AND period=? AND log_date=? AND unit_owner=? AND unit_role=?
                               AND status IN ('submitted','approved') ORDER BY submitted_at DESC LIMIT 1""",
-                     (user["project_id"], user["id"], "week" if weekly else "day", key))
+                     (user["project_id"], user["id"], "week" if weekly else "day", key, *log_units.identity(user)))
             ev = one(conn, "SELECT MAX(id) seq FROM events WHERE kind='log.submit' AND ref_id=?", (lg["id"],)) if lg else None
             confirmed[key] = {"seq": ev["seq"] if ev else None, "at": lg["submitted_at"]} if lg else None
         return confirmed[key]

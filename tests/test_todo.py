@@ -339,6 +339,9 @@ def test_crash_decision_only_manager_and_needs_plan_to_adopt(world):
     assert _decide(pm, 999999, "defer").status_code == 404
     # 生成赶工方案（既有接口）后可以采纳
     assert pm.post("/api/schedule/recovery").status_code == 200
+    saved = pm.get("/api/schedule/recovery").json()
+    assert pm.post(gen[0]["api"]["url"], json=gen[0]["api"]["body"]).status_code == 400
+    assert pm.get("/api/schedule/recovery").json() == saved
     it = _crash(_get(pm), aid)
     assert "尚无赶工方案" not in it["reason"] and "赶工方案" in it["reason"]
     assert [q["label"] for q in it["quick"]] == ["采纳赶工方案", "暂不处理"]
@@ -351,8 +354,11 @@ def test_crash_adopt_only_records_and_item_disappears(world):
     with closing(dbmod.connect()) as conn:
         n_notif = conn.execute("SELECT COUNT(*) n FROM notifications").fetchone()["n"]
         n_find = conn.execute("SELECT COUNT(*) n FROM findings").fetchone()["n"]
-    r = _decide(pm, aid, "adopt", note="按方案加开一个工作面")
+    revision = _crash(_get(pm), aid)["quick"][0]["api"]["body"]["revision"]
+    assert _decide(pm, aid, "adopt").status_code == 409
+    r = _decide(pm, aid, "adopt", revision=revision, note="按方案加开一个工作面")
     assert r.status_code == 200, r.text
+    assert _decide(pm, aid, "adopt", revision=revision).status_code == 409
     assert _crash(_get(pm), aid) is None                                      # 就地完成，条目消失
     with closing(dbmod.connect()) as conn:
         row = conn.execute("SELECT * FROM alert_decisions WHERE alert_id=?", (aid,)).fetchone()
@@ -371,6 +377,28 @@ def test_crash_adopt_only_records_and_item_disappears(world):
     with closing(dbmod.connect()) as conn:
         conn.execute("UPDATE alert_decisions SET level_at='red', slip_at=1.0 WHERE alert_id=?", (aid,))
     assert _crash(_get(pm), aid) is None
+
+
+def test_manager_decision_read_only_for_engineer_and_old_round_never_current(world):
+    aid, pm, eng = world["aid_conf"], login("pm"), login("eng")
+    path = f"/api/alerts/{aid}"
+    rev = pm.get(path).json()["pending_decision"][-1]["api"]["body"]["revision"]
+    assert _decide(pm, aid, "defer", note="次日复查", revision=rev).status_code == 200
+    after = eng.get(path).json()
+    assert "pending_decision" not in after and after["last_decision"]["readonly"]
+    assert after["last_decision"]["current"] and after["last_decision"]["note"] == "次日复查"
+    assert _decide(eng, aid, "adopt", revision=rev).status_code == 403
+    assert _decide(pm, aid, "defer", revision=rev).status_code == 409
+    closed = {"status": "closed", "note": "处置核查", "revision": after["revision"]}
+    assert eng.post(path + "/feedback", json=closed).status_code == 200
+    assert eng.post(path + "/feedback", json=closed).status_code == 200
+    assert eng.post(path + "/feedback", json={"status": "confirmed", "revision": after["revision"]}).status_code == 409
+    assert not eng.get(path).json()["last_decision"]["current"]
+    assert eng.post(path + "/notify").status_code == 409
+    assert eng.post("/api/p6/import", files={"file": ("new.xer", sample_xer(), "application/octet-stream")}).status_code == 200
+    old = pm.get(path).json()
+    assert old["archived"] and "pending_decision" not in old
+    assert old["last_decision"]["readonly"] and not old["last_decision"]["current"]
 
 
 def _defer_then(world, sql: str, params=()):
@@ -525,10 +553,22 @@ def test_weekly_mode_pre_review_points_to_week_log(world):
 
 def _conceal(env, status, by="tech1", note=""):
     with closing(dbmod.connect()) as conn:
+        # 模拟当前版本正常建单时冻结的身份。无单位依据的旧单另测拒读。
+        author = dbmod.one(conn, "SELECT role,company FROM users WHERE id=?", (env["users"][by],))
         return dbmod.insert(conn, "conceal_records", {"project_id": env["project_id"], "part": "3#墩", "template_key": "rebar", "title": "3#墩承台钢筋",
+                                                      "unit_role": author["role"], "unit_company": (author["company"] or "").strip(),
                                                       "status": status, "inspection_date": TODAY.isoformat(), "created_by": env["users"][by],
                                                       "created_at": dbmod.now_iso(), "submitted_at": dbmod.now_iso() if status != "draft" else None,
                                                       "supervisor_name": "王监理", "result_note": note})
+
+
+def test_unproven_legacy_conceal_stays_out_of_personal_todo(world):
+    rid = _conceal(world, "rejected", note="无原身份依据")
+    with closing(dbmod.connect()) as conn:
+        conn.execute("UPDATE conceal_records SET unit_role=NULL,unit_company=NULL WHERE id=?", (rid,))
+    t = login("tech1")
+    assert t.get(f"/api/conceal/{rid}").status_code == 403
+    assert not [i for i in _src(_get(t), "conceal_todo") if i["action_route"] == f"conceal?id={rid}"]
 
 
 def test_conceal_submitted_and_rejected_in_todo(world):

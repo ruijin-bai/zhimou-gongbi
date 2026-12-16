@@ -11,7 +11,7 @@ VOICE = ("3#墩桩基施工今天完成2根桩，累计完成82%。钢筋工12�
 
 
 def _import(pm, **kw):
-    r = pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(**kw), "application/octet-stream")})
+    r = login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(**kw), "application/octet-stream")})
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -40,7 +40,7 @@ def test_p6_import(env):
     acts = pm.get("/api/p6/activities").json()["items"]
     a1010 = next(a for a in acts if a["code"] == "A1010")
     assert a1010["is_critical"] == 1 and a1010["wbs_path"].endswith("3#墩")
-    bad = pm.post("/api/p6/import", files={"file": ("plan.txt", b"abc")})
+    bad = login("admin").post("/api/p6/import", files={"file": ("plan.txt", b"abc")})
     assert bad.status_code == 400
 
 
@@ -161,7 +161,9 @@ def test_report_and_qa_and_metrics(env):
     assert qa.status_code == 200, qa.text
     assert qa.json()["facts_count"] > 0
     m = login("admin").get("/api/metrics").json()
-    assert m["daily_log"]["submitted"] == 1 and m["daily_log"]["ai_minutes"]["median"] == 5.0
+    raw = m["operations"]["daily_log"]
+    assert raw["submitted"] == 1 and raw["ai_minutes"]["median"] == 5.0
+    assert m["daily_log"]["submitted"] == 0
     assert m["daily_log"]["time_saving"] is None and m["daily_log"]["time_saving_note"]
     assert login("admin").post("/api/metrics/baseline", json={"kind": "report_week", "minutes": 90, "note": "手工汇总"}).status_code == 200
     assert login("admin").get("/api/metrics").json()["baselines"][0]["minutes"] == 90
@@ -179,7 +181,9 @@ def test_manual_baseline_log(env):
     backdate(log["id"])
     s = tech.post(f"/api/logs/{log['id']}/submit", json={"version": v, "active_seconds": 1800}).json()
     assert s["status"] == "submitted" and s["edit_ratio"] is None
-    m = login("admin").get("/api/metrics").json()["daily_log"]
+    summary = login("admin").get("/api/metrics").json()
+    assert summary["daily_log"]["manual_submitted"] == 0
+    m = summary["operations"]["daily_log"]
     assert m["manual_submitted"] == 1 and m["manual_minutes"]["median"] == 30.0
 
 

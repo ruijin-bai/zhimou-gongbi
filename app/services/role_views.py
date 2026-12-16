@@ -4,6 +4,8 @@
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import os
 from collections import Counter
 from datetime import date, datetime, timedelta
@@ -11,8 +13,8 @@ from datetime import date, datetime, timedelta
 from .. import roles as R
 from ..ai.client import provider_status
 from ..config import settings
-from ..db import all_, audit, dumps, insert, loads, now_iso, one
-from . import findings, p6
+from ..db import all_, audit, dumps, insert, loads, now_iso, one, tx
+from . import field_efficiency, findings, log_units, p6
 from . import progress as prog_svc
 from .site_agents import missing_logs
 
@@ -32,6 +34,8 @@ def scope_ids(conn, user: dict) -> list[int] | None:
     if role == "tech":
         return [user["id"]]
     if role == "sub_safety":
+        if not (user.get("company") or "").strip():
+            return [user["id"]]
         rows = all_(conn, "SELECT id FROM users WHERE project_id=? AND company=? AND role IN ('tech','sub_safety') AND active=1",
                     (user["project_id"], user.get("company") or ""))
         return [r["id"] for r in rows] or [user["id"]]
@@ -51,20 +55,6 @@ def _company_map(conn, project_id: int) -> dict[int, str]:
     return {u["id"]: company_label(u["company"]) for u in _members(conn, project_id)}
 
 
-def _responsible(acts_by_code: dict, members: list[dict], code: str) -> list[str]:
-    """按负责范围（WBS/作业前缀）推断作业所属分包单位；范围为空的人员不参与推断。"""
-    act = acts_by_code.get(code)
-    if not act:
-        return []
-    out = []
-    for m in members:
-        if m["wbs_scope"] and p6.in_scope(act, m["wbs_scope"]):
-            c = company_label(m["company"])
-            if c not in out:
-                out.append(c)
-    return out
-
-
 # ----------------------------------------------------------------------------- 派单与催办
 
 def finding_link(finding_id: int) -> dict:
@@ -77,7 +67,14 @@ def _notify(conn, project_id: int, user_id: int, title: str, body: str, link: di
                                    "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": dumps(link) if link else None})
 
 
-def assign_finding(conn, finding_id: int, user: dict, assignee_id: int) -> dict:
+def assign_finding(conn, finding_id: int, user: dict, assignee_id: int, expected: str | None = None) -> dict:
+    # 指令与扫码在自己的事务中已锁定原单。页面改派须核验用户看过的版本。
+    internal = conn.in_transaction
+    with nullcontext() if internal else tx(conn):
+        return _assign_finding(conn, finding_id, user, assignee_id, expected, internal)
+
+
+def _assign_finding(conn, finding_id, user, assignee_id, expected, internal):
     f = one(conn, "SELECT * FROM findings WHERE id=? AND project_id=?", (finding_id, user["project_id"]))
     if not f:
         raise ValueError("记录不存在")
@@ -85,22 +82,26 @@ def assign_finding(conn, finding_id: int, user: dict, assignee_id: int) -> dict:
         raise PermissionError("当前角色不能派单")
     if findings.is_candidate(f):
         raise ValueError("这是 AI 候选隐患，请用“确认并派单”，确认前不能派单或通知")
+    if f["status"] == "rectifying":
+        raise ValueError("待复核时不能改派，请先退回并写明原因")
     if f["status"] in ("resolved", "dismissed"):
         raise ValueError("已闭环或已忽略的事项不能再派单")
     target = one(conn, "SELECT * FROM users WHERE id=? AND project_id=? AND active=1", (assignee_id, user["project_id"]))
     if not target or target["role"] in ("admin", "leader"):
         raise ValueError("责任人无效")
     if R.is_sub(user["role"]):
-        if not in_scope(conn, user, f["assignee_id"]):
+        if not findings.in_scope(conn, user, f):
             raise PermissionError("只能处理本单位的事项")
         if not in_scope(conn, user, target["id"]):
             raise ValueError("只能派给本单位人员")
+    if not internal or expected is not None:
+        findings.require_current(f, expected)
     conn.execute("UPDATE findings SET assignee_id=?, updated_at=? WHERE id=?", (assignee_id, now_iso(), finding_id))
     audit(conn, user["id"], "finding.assign", f"finding:{finding_id}", f"-> user:{assignee_id}")
     if assignee_id != user["id"]:
         _notify(conn, user["project_id"], assignee_id, f"新派单：{f['title'][:40]}", f"{user['name']}（{R.user_role_name(user)}）把这项事项派给了你，期限 {f['due_date'] or '未设'}。",
                 finding_link(finding_id))
-    return findings.view(one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)),
+    return findings.visible_view(conn, user, one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)),
                          {u["id"]: u["name"] for u in all_(conn, "SELECT id, name FROM users WHERE project_id=?", (user["project_id"],))})
 
 
@@ -173,32 +174,46 @@ def company_rollup(conn, project_id: int, day: date | None = None) -> list[dict]
     for m in members:
         groups.setdefault(company_label(m["company"]), []).append(m)
     ws = (day - timedelta(days=day.weekday())).isoformat()
-    acts = {a["code"]: a for a in p6.current_activities(conn, project_id)}
-    alerts = all_(conn, "SELECT activity_code, level FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' AND level IN ('red','orange')", (project_id,))
-    finds = all_(conn, "SELECT f.agent, f.status, f.level, f.due_date, f.assignee_id FROM findings f WHERE f.project_id=? AND f.status IN ('open','rectifying','rejected') "
-                       "AND f.kind<>'qc_reminder' AND f.confirmed_at IS NOT NULL", (project_id,))
+    # 人数、当日记录、周确认按单据当时的不同身份归组。调岗后同人同日可有两份日单。
+    records, weeks, people = {}, {}, Counter()
+    for note in all_(conn, """SELECT author_id,unit_company FROM notes
+              WHERE project_id=? AND note_date=? AND unit_role='tech'""", (project_id, iso)):
+        records.setdefault(note["unit_company"] or log_units.PENDING, set()).add(note["author_id"])
+    for row in all_(conn, """SELECT author_id,period,content_json,unit_company,unit_role,unit_source,unit_version,
+                     submitted_at,version,status FROM logs WHERE project_id=? AND mode='ai'
+                     AND ((period='day' AND log_date=?) OR (period='week' AND log_date=?))
+                     AND (status IN ('submitted','approved') OR (period='day' AND status='draft' AND auto=1))""",
+                     (project_id, iso, ws)):
+        name = field_efficiency.submitted_unit(row) if row["status"] != "draft" else row["unit_company"]
+        name = name or log_units.PENDING
+        if row["period"] == "week":
+            weeks.setdefault(name, set()).add(row["author_id"])
+            continue
+        records.setdefault(name, set()).add(row["author_id"])
+        if name != log_units.PENDING:
+            people[name] += sum(int(x.get("count") or 0) for x in loads(row["content_json"], {}).get("labor", []))
+    alerts = all_(conn, """SELECT id,activity_code,level,first_detected,as_of FROM alerts
+              WHERE project_id=? AND status='open' AND rule<>'stale' AND level IN ('red','orange')
+              AND import_id=? AND substr(first_detected,1,10)<=?""",
+              (project_id,(p6.current_import(conn,project_id) or {}).get("id"),iso))
+    observed = field_efficiency.progress_units(conn, project_id, str(day-timedelta(days=29)), iso)
+    related = field_efficiency.alert_units(conn, project_id, alerts, observed)
+    finds = all_(conn, """SELECT f.agent, f.status, f.level, f.due_date, f.assigned_company FROM findings f
+                    WHERE f.project_id=? AND f.status IN ('open','rectifying','rejected')
+                    AND f.kind<>'qc_reminder' AND f.confirmed_at IS NOT NULL""", (project_id,))
+    for name in (set(records) | set(weeks) | {name for names in related.values() for name in names}
+                 | {f["assigned_company"] for f in finds if f["assigned_company"]}):
+        groups.setdefault(name, [])
     out = []
     for name, ms in groups.items():
-        ids = {m["id"] for m in ms}
         techs = [m for m in ms if m["role"] == "tech"]
-        done = 0
-        wk = 0
-        people = 0
-        for t in techs:
-            has = one(conn, "SELECT 1 FROM notes WHERE author_id=? AND note_date=? UNION SELECT 1 FROM logs WHERE author_id=? AND log_date=? AND period='day' AND mode='ai' "
-                      "AND (status IN ('submitted','approved') OR auto=1)",
-                      (t["id"], iso, t["id"], iso))
-            done += 1 if has else 0
-            if one(conn, "SELECT 1 FROM logs WHERE author_id=? AND period='week' AND log_date=? AND status IN ('submitted','approved')", (t["id"], ws)):
-                wk += 1
-            lg = one(conn, "SELECT content_json FROM logs WHERE author_id=? AND log_date=? AND period='day' AND mode='ai'", (t["id"], iso))
-            if lg:
-                people += sum(int(x.get("count") or 0) for x in loads(lg["content_json"], {}).get("labor", []))
-        mine = [f for f in finds if f["assignee_id"] in ids]
+        done = len(records.get(name, ()))
+        wk = len(weeks.get(name, ()))
+        mine = [f for f in finds if f["assigned_company"] == name]
         saf = [f for f in mine if f["agent"] == "safety"]
         qua = [f for f in mine if f["agent"] == "quality"]
-        red = [a for a in alerts if name in _responsible(acts, ms, a["activity_code"])]
-        out.append({"company": name, "members": len(ms), "techs": len(techs), "record_today": done, "week_confirmed": wk, "people_today": people,
+        red = [a for a in alerts if name in related[a["id"]]]
+        out.append({"company": name, "members": len(ms), "techs": len(techs), "record_today": done, "week_confirmed": wk, "people_today": people[name] if name != log_units.PENDING else None,
                     "safety_open": len(saf), "safety_high": sum(1 for f in saf if f["level"] == "high"),
                     "safety_overdue": sum(1 for f in saf if f["status"] != "rectifying" and f["due_date"] and f["due_date"] < iso),
                     "quality_open": len(qua), "alerts": len(red), "alerts_red": sum(1 for a in red if a["level"] == "red")})
@@ -276,11 +291,15 @@ def safety_home(conn, user: dict) -> dict:
     cands = all_(conn, f"SELECT * FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NULL AND status='open' AND assignee_id IN ({mark}) "
                        "ORDER BY CASE level WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, id DESC", (pid, *ids))
     users = {u["id"]: u["name"] for u in all_(conn, "SELECT id, name FROM users WHERE project_id=?", (pid,))}
+    rows = [f for f in rows if f.get("assigned_company") in (None, user.get("company") or "")]
+    cands = [f for f in cands if f.get("assigned_company") in (None, user.get("company") or "")]
     active = [f for f in rows if f["status"] in ACTIVE]
     wk0 = (today - timedelta(days=today.weekday())).isoformat()
-    due = [findings.view(f, users) for f in active]
+    due = [findings.view(f, users, conn=conn) for f in active]
+    for item in due:
+        findings.mask_source(conn, user, item)
     due.sort(key=lambda f: (0 if f["overdue"] else 1, f["due_date"] or "9999", {"high": 0, "medium": 1, "low": 2}.get(f["level"], 3)))
-    snaps = all_(conn, f"SELECT safety_status FROM media WHERE project_id=? AND purpose='safety' AND substr(uploaded_at,1,10)=? AND uploader_id IN ({mark})", (pid, iso, *ids))
+    snaps = all_(conn, f"SELECT safety_status FROM media WHERE project_id=? AND purpose='safety' AND substr(uploaded_at,1,10)=? AND uploader_id IN ({mark}) AND unit_company=? AND unit_role IN ('tech','sub_safety')", (pid, iso, *ids, user.get('company') or ''))
     imp = p6.current_import(conn, pid)
     focus = []
     if imp:
@@ -297,7 +316,7 @@ def safety_home(conn, user: dict) -> dict:
                             "pending": sum(1 for s in snaps if s["safety_status"] == "pending")},
             "due": due[:20], "focus": focus,
             # AI 候选隐患：待本单位安全员确认，不计入上面的整改数、超期数
-            "candidates": [findings.view(f, users) for f in cands[:20]], "candidate_count": len(cands),
+            "candidates": [findings.view(f, users, conn=conn) for f in cands[:20]], "candidate_count": len(cands),
             "team": [{"id": m["id"], "name": m["name"], "role": m["role"], "role_name": R.role_name(m["role"])} for m in _members(conn, pid) if m["id"] in ids]}
 
 
@@ -315,6 +334,8 @@ def safety_overview(conn, project_id: int) -> dict:
 
     def comp(f):
         u = users.get(f["assignee_id"])
+        if f.get("assigned_company") is not None:
+            return company_label(f["assigned_company"])
         return company_label(u["company"]) if u and R.is_sub(u["role"]) else ("港湾" if u else "未指派")
 
     def days_open(f):
@@ -354,7 +375,7 @@ def safety_overview(conn, project_id: int) -> dict:
         by_company.append(g)
     by_company.sort(key=lambda g: (-g["overdue"], -g["open"], g["company"]))
     cats = Counter(loads(f["body_json"], {}).get("category") or "其他" for f in active)
-    fv = lambda f: findings.view(f, {k: v["name"] for k, v in users.items()}) | {"company": comp(f)}  # noqa: E731
+    fv = lambda f: findings.view(f, {k: v["name"] for k, v in users.items()}, conn=conn) | {"company": comp(f)}  # noqa: E731
     review = [fv(f) for f in active if f["status"] in ("rectifying", "rejected")]
     od = []
     for f in sorted(overdue, key=lambda f: f["due_date"]):
@@ -383,7 +404,7 @@ def eng_overview(conn, project_id: int) -> dict:
     iso = today.isoformat()
     imp = p6.current_import(conn, project_id)
     cmap = _company_map(conn, project_id)
-    subs = all_(conn, """SELECT l.id, l.log_date, l.author_id, l.submitted_at, l.dq_json, l.checks_json, u.name author FROM logs l JOIN users u ON u.id=l.author_id
+    subs = all_(conn, """SELECT l.id, l.log_date, l.author_id, l.submitted_at, l.dq_json, l.checks_json, l.unit_company, u.name author FROM logs l JOIN users u ON u.id=l.author_id AND u.project_id=l.project_id
                          WHERE l.project_id=? AND l.status='submitted' AND l.mode='ai' AND l.period='day' ORDER BY l.log_date DESC, l.id DESC LIMIT 60""", (project_id,))
     risk = Counter()
     review, low_ids = [], []
@@ -393,23 +414,24 @@ def eng_overview(conn, project_id: int) -> dict:
         risk[r] += 1
         if r == "low":
             low_ids.append(l["id"])
-        review.append({"id": l["id"], "date": l["log_date"], "author": l["author"], "company": cmap.get(l["author_id"], NO_COMPANY), "risk": r,
+        review.append({"id": l["id"], "date": l["log_date"], "author": l["author"], "company": log_units.label(l), "risk": r,
                        "score": dq["score"] if dq else None, "summary": dq["summary"] if dq else "", "flags": sum(1 for x in loads(l["checks_json"], []) if x["level"] in ("error", "warn"))})
     review.sort(key=lambda x: {"high": 0, "medium": 1, "none": 2, "low": 3}.get(x["risk"], 4))
     miss = [{"id": m["id"], "name": m["name"], "company": cmap.get(m["id"], NO_COMPANY)} for m in missing_logs(conn, project_id, iso)]
     lws = (today - timedelta(days=today.weekday() + 7)).isoformat()
     unconfirmed = all_(conn, """SELECT u.id, u.name FROM users u WHERE u.project_id=? AND u.role='tech' AND u.active=1 AND NOT EXISTS
-                                (SELECT 1 FROM logs l WHERE l.author_id=u.id AND l.period='week' AND l.log_date=? AND l.status IN ('submitted','approved'))""", (project_id, lws))
-    members = _members(conn, project_id)
-    acts = {a["code"]: a for a in p6.current_activities(conn, project_id)} if imp else {}
+                                (SELECT 1 FROM logs l WHERE l.project_id=u.project_id AND l.author_id=u.id AND l.unit_owner IS u.company AND l.unit_role=u.role AND l.period='week' AND l.log_date=? AND l.status IN ('submitted','approved'))""", (project_id, lws))
+    observed = field_efficiency.progress_units(conn, project_id, str(today - timedelta(days=29)), iso)
     slip, gaps = [], []
     if imp:
         ev = prog_svc.evaluate(conn, project_id)
         gaps = prog_svc.data_gaps(conn, project_id, ev=ev)
         for r in ev["results"][:8]:
             a = r["activity"]
+            units = {team for _, _, team in observed.get(a["code"], ())}
             slip.append({"code": a["code"], "name": a["name"], "level": r["level"], "rule": prog_svc.RULE_TITLES.get(r["rule"], r["rule"]), "critical": bool(a["is_critical"]),
-                         "slip": r["facts"].get("slip_days"), "float": r["facts"].get("total_float_d"), "companies": _responsible(acts, members, a["code"])})
+                         "slip": r["facts"].get("slip_days"), "float": r["facts"].get("total_float_d"),
+                         "companies": sorted(units) if len(units)==1 and "" not in units else []})
     qrows = findings.list_for(conn, project_id, agent="quality", status="active", limit=100)
     qissues = [f for f in qrows if f["kind"] != "qc_reminder"]
     unmapped = one(conn, """SELECT COUNT(DISTINCT lp.activity_code) n FROM log_progress lp WHERE lp.project_id=? AND lp.voided_at IS NULL AND NOT EXISTS
@@ -435,26 +457,28 @@ def production_overview(conn, project_id: int) -> dict:
     iso = today.isoformat()
     k = brief_svc.kpis(conn, project_id, today)
     trend = _labor_machinery(conn, project_id, (today - timedelta(days=13)).isoformat(), iso)
-    cmap = _company_map(conn, project_id)
     since = (today - timedelta(days=6)).isoformat()
     kinds = ("材料", "设备", "图纸", "外部", "天气", "人员")
     blockers, cnt = [], Counter()
-    for r in all_(conn, """SELECT l.id, l.log_date, l.author_id, l.content_json, u.name author FROM logs l JOIN users u ON u.id=l.author_id
+    for r in all_(conn, """SELECT l.id, l.log_date, l.author_id, l.content_json,l.unit_company,u.name author FROM logs l JOIN users u ON u.id=l.author_id AND u.project_id=l.project_id
                            WHERE l.project_id=? AND l.period='day' AND l.mode='ai' AND l.log_date>=? ORDER BY l.log_date DESC""", (project_id, since)):
         for i in loads(r["content_json"], {}).get("issues", []):
             if i.get("type") in kinds:
                 cnt[i["type"]] += 1
-                blockers.append({"log_id": r["id"], "date": r["log_date"], "author": r["author"], "company": cmap.get(r["author_id"], NO_COMPANY), "type": i["type"],
+                blockers.append({"log_id": r["id"], "date": r["log_date"], "author": r["author"], "company": log_units.label(r), "type": i["type"],
                                  "severity": i.get("severity"), "desc": i.get("desc"), "measure": i.get("measure"), "activity_code": i.get("activity_code")})
     blockers.sort(key=lambda b: b["date"], reverse=True)
     blockers.sort(key=lambda b: {"高": 0, "中": 1, "低": 2}.get(b["severity"], 3))
-    members = _members(conn, project_id)
-    acts = {a["code"]: a for a in p6.current_activities(conn, project_id)}
     critical = []
-    for a in all_(conn, "SELECT * FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' AND level IN ('red','orange') ORDER BY level DESC, id DESC LIMIT 8", (project_id,)):
+    alerts = all_(conn, """SELECT * FROM alerts WHERE project_id=? AND import_id=? AND status='open'
+                    AND rule<>'stale' AND level IN ('red','orange') ORDER BY level DESC, id DESC LIMIT 8""",
+                    (project_id,(p6.current_import(conn,project_id) or {}).get("id")))
+    observed = field_efficiency.progress_units(conn, project_id, str(today - timedelta(days=29)), iso)
+    related = field_efficiency.alert_units(conn, project_id, alerts, observed)
+    for a in alerts:
         d = loads(a["detail_json"], {})
         critical.append({"id": a["id"], "level": a["level"], "title": a["title"], "code": a["activity_code"], "slip": d.get("slip_days"), "float": d.get("total_float_d"),
-                         "forecast": d.get("forecast_finish"), "companies": _responsible(acts, members, a["activity_code"])})
+                         "forecast": d.get("forecast_finish"), "companies": sorted(related[a["id"]])})
     return {"kpis": k, "trend": trend, "companies": company_rollup(conn, project_id, today), "critical": critical,
             "blockers": {"counts": [{"type": t, "n": cnt[t]} for t in kinds if cnt[t]], "items": blockers[:12], "days": 7}}
 
@@ -494,7 +518,8 @@ def admin_overview(conn, user: dict) -> dict:
     never = [u["name"] for u in users if u["active"] and u["id"] not in last]
     since7 = (datetime.now().astimezone() - timedelta(days=7)).isoformat(timespec="seconds")
     runs = one(conn, "SELECT COUNT(*) n, SUM(ok) ok, AVG(latency_ms) lat FROM ai_runs WHERE project_id=? AND created_at>=?", (pid, since7))
-    fails = all_(conn, "SELECT kind, error, created_at FROM ai_runs WHERE project_id=? AND ok=0 ORDER BY id DESC LIMIT 5", (pid,))
+    from .ops_notices import issue
+    fails = [issue(conn, pid, row["id"]) for row in all_(conn, "SELECT id FROM ai_runs WHERE project_id=? AND ok=0 ORDER BY id DESC LIMIT 5", (pid,))]
     ev = {r["kind"]: r["last"] for r in all_(conn, "SELECT kind, MAX(created_at) last FROM events WHERE project_id=? AND kind IN ('detect.daily','evening') GROUP BY kind", (pid,))}
     db_size = settings.db_path.stat().st_size if settings.db_path.exists() else 0
     imp = p6.current_import(conn, pid)

@@ -119,3 +119,53 @@ def test_search_published_report_by_visible_title_week_and_status(env):
     assert len(matches("pm", "施工周报 2026-10-05")) == 2
     assert not matches("boss", "施工周报 草稿")
     assert not matches("tech1", "施工周报")
+
+
+def test_upload_retries_bind_batch_and_actor(env):
+    _companies(env, tech1="甲分包", tech2="乙分包")
+    owner, other = login("tech1"), login("tech2")
+    scope = dict(expected_user=env["users"]["tech1"], expected_project=env["project_id"],
+                 expected_team="甲分包", client_id="drive-repeat-01")
+
+    def send(who=owner, folder="05", content=b"first", **overrides):
+        files = [("files", ("原单.txt", content)), ("files", ("原单.txt", b"second"))]
+        return who.post(f"/api/drive/folders/{folder}/files", files=files, data={**scope, **overrides})
+
+    assert send(other).status_code == 409
+    assert send(expected_project=env["project_id"]+1).status_code == 409
+    assert send(expected_team="乙分包").status_code == 409
+    first = send().json()["saved"]
+    assert send().json()["saved"] == first
+    assert send(content=b"changed").status_code == 409
+    assert send(folder="07").status_code == 409
+    assert [owner.get(f"/api/drive/files/{x['id']}").content for x in first] == [b"first", b"second"]
+    again = send(client_id="drive-repeat-02").json()["saved"]
+    assert len({x["id"] for x in first + again}) == 4
+    assert owner.delete(f"/api/drive/files/{first[0]['id']}").status_code == 200
+    assert send().status_code == 404
+    assert len(owner.get("/api/drive/folders/05").json()["items"]) == 3
+
+
+def test_parallel_upload_retries_accept_one_batch(env):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from app.config import settings
+
+    _companies(env, tech1="甲分包")
+    clients = [login("tech1") for _ in range(3)]
+    gate = Barrier(len(clients))
+
+    def submit(client):
+        gate.wait(timeout=10)
+        r = client.post("/api/drive/folders/05/files", files={"files": ("同名.txt", b"content")},
+                        data=dict(expected_user=env["users"]["tech1"], expected_project=env["project_id"],
+                                  expected_team="甲分包", client_id="drive-concurrent"))
+        assert r.status_code == 200
+        return r.json()["saved"][0]["id"]
+
+    base = settings.data_dir / "drive" / str(env["project_id"])
+    before = set(base.glob("*"))
+    with ThreadPoolExecutor(max_workers=len(clients)) as pool:
+        assert len(set(pool.map(submit, clients))) == 1
+    assert len(clients[0].get("/api/drive/folders/05").json()["items"]) == 1
+    assert len(set(base.glob("*")) - before) == 1

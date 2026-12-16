@@ -29,12 +29,17 @@ CREATE TABLE IF NOT EXISTS alert_decisions (
     decided_by INTEGER NOT NULL,
     decided_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS crash_snapshots (
+    decision_id INTEGER PRIMARY KEY REFERENCES alert_decisions(id) ON DELETE CASCADE,
+    plan_json TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS ix_alert_decisions ON alert_decisions(project_id, alert_id, id);
 """
 
 
 class CrashIn(BaseModel):
     decision: str
+    revision: str | None = None
     note: str = Field("", max_length=300)
 
 
@@ -61,7 +66,7 @@ def register(app) -> None:
     def crash_decision(aid: int, body: CrashIn, user=Depends(M.current_user), conn=Depends(M.db)):
         if user["role"] != "manager":
             raise HTTPException(403, "赶工决定由项目经理做")
-        return g(svc.crash_decide, conn, user, aid, body.decision, body.note)
+        return g(svc.crash_decide, conn, user, aid, body.decision, body.note, body.revision)
 
     @app.post("/api/todo/remind-week")
     def remind_week(body: RemindWeekIn, user=Depends(M.current_user), conn=Depends(M.db)):

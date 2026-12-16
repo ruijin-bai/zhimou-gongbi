@@ -1,5 +1,7 @@
 """无人提问时的立题、复审、跟踪、失效、限次及隔离。"""
 import json
+from datetime import datetime, timedelta
+
 import pytest
 
 from conftest import login
@@ -13,6 +15,7 @@ from app import main
 from app.ai import patrol_inquiry as bot
 from app.ai.client import AIError, AIResult
 from app.db import one, insert, now_iso
+from app.services import agent_patrol
 from app.services import patrol_inquiry as inquiry
 
 RUN = "/api/agent-patrol/run"
@@ -45,6 +48,10 @@ def test_project_scope_single_review_no_chat_or_command(site, env, monkeypatch):
     seed(site)
     assert active(eng)["status"] == "waiting"
     before = counts(c)
+    # 同秒重试保持原结果。跨秒人工巡查只更新核查时间，不能重复调查或新增调用。
+    later = datetime.fromisoformat(now_iso())
+    stamp = (later - timedelta(seconds=1)).isoformat()
+    monkeypatch.setattr(agent_patrol, "now_iso", lambda: stamp)
     watch(monkeypatch)
     result = active(eng)
     assert result == active(ss) == active(pm)
@@ -60,6 +67,14 @@ def test_project_scope_single_review_no_chat_or_command(site, env, monkeypatch):
     main._agent_patrol()
     ok(eng.post(RUN))
     assert active(eng) == result
+    assert len(result["tracking"]) == 1 and result["tracking"][0]["checked_at"] == stamp
+    stamp = later.isoformat()
+    ok(eng.post(RUN))
+    assert active(eng) == {**result, "tracking": [{**result["tracking"][0], "checked_at": stamp}]}
+    # 两次手动巡查各写一条操作审计，不能带来通知、对话、会审或隐患记录。
+    assert counts(c) == [before[0]+5, before[1], before[2]+2, *before[3:]]
+    assert one(c, "SELECT count(*) n FROM audit WHERE action='agent.patrol'")["n"] == 2
+    assert one(c, "SELECT count(*) n FROM agent_inquiries")["n"] == 1
     for q in ["查看主动调查", "主动发现了什么？", "查看后台巡查清单"]:
         ans = ask(pm, q)
         assert "主动调查" in ans["answer"] and "路基填筑" in ans["answer"] and not ans["action_target"]

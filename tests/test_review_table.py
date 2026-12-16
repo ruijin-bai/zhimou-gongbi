@@ -15,7 +15,7 @@ def _week_ready(env, who="tech1", extra_row=False):
     """每日日志三天（A1010 完成 2、3、1 → 合计 6）→ 周确认 AI 草稿。extra_row：AI 草稿里再多一个每日记录没有数量的作业 A1020。"""
     _weekly_project(env)
     pm = login("pm")
-    assert pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(data_date=(LAST_MON - timedelta(days=1)).isoformat()),
+    assert login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(data_date=(LAST_MON - timedelta(days=1)).isoformat()),
                                                      "application/octet-stream")}).status_code == 200
     tech = login(who)
     _note_on(tech, LAST_MON, "3#墩桩基施工今天完成2根，累计完成30%。钢筋工12人")
@@ -151,7 +151,7 @@ def test_week_log_progress_same_as_legacy_for_same_input(env):
 
 def test_week_decisions_only_for_week_logs(env):
     pm = login("pm")
-    pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
+    login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
     tech = login("tech1")
     day = tech.post("/api/logs", json={}).json()
     d = tech.post(f"/api/logs/{day['id']}/draft", json={"voice_text": "3#墩桩基施工完成2根，累计完成30%。钢筋工5人"}).json()
@@ -164,7 +164,7 @@ def test_week_decisions_only_for_week_logs(env):
 def _submitted_log_with_dq(env):
     _team(env)
     pm = login("pm")
-    pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
+    login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
     tech = login("tech1")
     log = tech.post("/api/logs", json={}).json()
     d = tech.post(f"/api/logs/{log['id']}/draft", json={"voice_text": "3#墩桩基施工完成2根，累计完成30%。钢筋工5人"}).json()

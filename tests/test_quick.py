@@ -301,7 +301,7 @@ def test_media_status_for_feedback_bubble(env):
     # 原有"误报"入口的权限不变：分包不能忽略，安全主管可以（反馈气泡据此隐藏/显示按钮）
     fid = st["findings"][0]["id"]
     assert t1.post(f"/api/findings/{fid}/status", json={"status": "dismissed", "note": "误报"}).status_code == 400
-    assert ss.post(f"/api/findings/{fid}/status", json={"status": "dismissed", "note": "拍摄者反馈：误报"}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "dismissed", "note": "拍摄者反馈：误报"}).status_code == 200
 
 
 def test_qr_encoder_selfcheck():

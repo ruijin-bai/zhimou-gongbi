@@ -1,6 +1,6 @@
 // 问答内的现场工效与资源比选。只提供试算参数，所有结论均从服务端重查和复算。
 const ResourceLens = {
-  props: ["answer", "busy"],
+  props: ["answer", "busy", "standalone"],
   emits: ["ask", "open"],
   data() {
     const d = this.answer.resource, p = d.quote?.params || {};
@@ -41,7 +41,17 @@ const ResourceLens = {
         "天，每天最多" + f.people + "人" + f.machines + "台，人工" + f.labor + f.currency + "/人天，机械" + f.machine +
         f.currency + "/台天" + (f.budget !== "" && f.budget != null ? "，预算" + f.budget + f.currency : "") + (f.conservative ? "，按样本低值" : ""));
     },
-    metric(d, k) { return d && d[k] != null ? Number(d[k].toFixed(4)).toLocaleString("zh-CN",{maximumFractionDigits:4}) : "—"; },
+    metric(d, k) { return d && d[k] != null ? d[k].toLocaleString("zh-CN",{maximumFractionDigits:6}) : "—"; },
+    async source(id, w) {
+      if (w.versions?.[id]) {
+        try {
+          const [entry, plans] = await Promise.all([GET("/api/logs/" + id), GET("/api/p6/imports")]);
+          if (entry.version !== w.versions[id] || plans.find(p => p.is_current)?.id !== this.d.batch)
+            return toast("原单或计划版本已变化，请重新核对两期工效。", true);
+        } catch (e) { return toast(e.message, true); }
+      }
+      this.$emit("open", "L"+id);
+    },
     cost(s) { return Number(s).toLocaleString("zh-CN",{maximumFractionDigits:2}) + " " + this.fmtCurrency(); },
     fmtCurrency() { return this.quote.params.currency; },
   },
@@ -58,27 +68,28 @@ const ResourceLens = {
       <small class="muted">{{ filtered.length }} 组</small></div>
     <article v-for="(r,i) in filtered.slice(0,limit)" :key="[r.team,r.code,r.unit,i].join('|')" class="rs-item">
       <div class="rs-line"><b>{{ r.team }} · {{ r.name }} <span class="muted">{{ r.code }}</span></b>
-        <button type="button" class="btn sm" @click="edit(r)">按此作业比选</button></div>
+        <button v-if="!standalone" type="button" class="btn sm" @click="edit(r)">按此作业比选</button></div>
       <div class="small muted">{{ r.section }} · {{ r.unit }}　{{ r.peers ? '同组 ' + r.peers + ' 支队伍' : '无横向排名' }}<span v-if="r.most"> · 人日投入最多</span><span v-if="r.lowest"> · 人日产出最低</span></div>
       <div class="rs-stats"><div v-for="m in [['核定量','approved'],['人日','people'],['台日','machines'],['产出 / 人日','rate']]" :key="m[1]">
         <small class="muted">{{ m[0] }}</small><b>{{ metric(r.now,m[1]) }}</b><small class="muted">前期 {{ metric(r.old,m[1]) }}</small>
       </div></div>
-      <div class="small"><span v-if="r.now.reported != null">另有自报 {{ r.now.reported }}{{ r.unit }}　</span>{{ r.now.date }} 累计完成 {{ r.now.pct == null ? '待核' : r.now.pct + '%' }} · 同日计划 {{ r.now.plan == null ? '待核' : r.now.plan + '%' }}<span v-if="r.now.gap != null"> · 偏差 {{ r.now.gap }} 个百分点</span></div>
+      <div v-if="r.now.date" class="small"><span v-if="r.now.reported != null">自报 {{ r.now.reported }}{{ r.unit }}　</span>{{ r.now.date }} 累计完成 {{ r.now.pct == null ? '待核' : r.now.pct + '%' }} · 同日计划 {{ r.now.plan == null ? '待核' : r.now.plan + '%' }}<span v-if="r.now.gap != null"> · 偏差 {{ r.now.gap }} 个百分点</span></div>
       <div class="rs-flags" v-if="r.flags.length">{{ r.flags.join(' · ') }}</div>
       <div class="small" v-if="r.now.reasons.length">未计工效　{{ r.now.reasons.join('、') }}</div>
       <details><summary>核对两期依据</summary>
         <div v-for="(w,j) in [r.now,r.old]" :key="j" class="rs-source small">
           <b>{{ j ? '前期' : '本期' }}</b>　
-          <template v-if="w">{{ w.date }} · <span v-if="w.approved != null">核定 {{ w.approved }}{{ r.unit }} · </span><span v-if="w.reported != null">自报 {{ w.reported }}{{ r.unit }} · </span>完成率 {{ w.pct == null ? '待核' : w.pct + '%' }} · 计划 {{ w.plan == null ? '待核' : w.plan + '%' }}
-          <div>{{ w.reasons.join('、') || '核定量 ÷ 同源人日，共 ' + w.days + ' 个记录日' }}</div>
-          <button v-for="v in w.refs" :key="v" type="button" class="ref" @click="$emit('open','L'+v)">L{{ v }}</button></template>
+          <template v-if="w?.date">{{ w.date }} · <span v-if="w.approved != null">核定 {{ w.approved }}{{ r.unit }} · </span><span v-if="w.reported != null">自报 {{ w.reported }}{{ r.unit }} · </span>完成率 {{ w.pct == null ? '待核' : w.pct + '%' }} · 计划 {{ w.plan == null ? '待核' : w.plan + '%' }}
+          <div>{{ w.reasons.join('、') || w.approved + r.unit + ' ÷ ' + w.people + ' 人日 ＝ ' + metric(w,'rate') + r.unit + '/人日' }}</div>
+          <div v-for="s in w.daily" :key="s.id">L{{ s.id }} · {{ s.day }}　{{ s.qty }}{{ r.unit }} · {{ s.people }} 人 · {{ s.machines }} 台</div>
+          <button v-for="v in w.refs" :key="v" type="button" class="ref" @click="source(v,w)">L{{ v }}<template v-if="w.versions?.[v]"> · 第{{w.versions[v]}}版</template></button></template>
           <template v-else>无同口径依据</template></div>
       </details></article>
     <button v-if="filtered.length > limit" class="btn sm" @click="limit += 10">继续展开</button>
     <div v-if="d.total > d.rows.length" class="small muted">共 {{ d.total }} 组，显示前 {{ d.rows.length }} 组。提问加“分包=名称”或“区段=名称”可缩小范围。</div>
     <div class="small muted" v-if="d.skipped && Object.keys(d.skipped).length">项目同期未计入　<span v-for="(n,k) in d.skipped" :key="k">{{ k }} {{ n }} 条　</span></div>
     <p class="small muted">工效只计可核对的核定量和专属投入。完成率沿用填报值，计划取现行批次同日值，不按数量推算。— 表示无法确认。</p>
-    <button v-if="!editing" class="btn sm" @click="edit()">填写资源比选条件</button>
+    <button v-if="!editing && !standalone" class="btn sm" @click="edit()">填写资源比选条件</button>
   </template>
   <template v-else>
     <div class="small muted"><template v-if="quote.profiles">人机上限内 {{ quote.eligible }} / {{ quote.profiles }} 种配置</template><template v-else>缺少可比配置，暂不估算成本</template> · 人工 {{ cost(quote.params.labor) }}/人天 · 机械 {{ cost(quote.params.machine) }}/台天</div>
@@ -117,4 +128,37 @@ const ResourceLens = {
     <button type="submit" class="btn primary" :disabled="busy">比较可行方案</button></div>
   </form>
   </div>`,
+};
+
+// 工效与预警页和问答共用核定量、人机、两期原单展示。现场核对只读，不发起问答。
+const FieldEfficiency = {
+  components: { ResourceLens },
+  data: () => ({ visible: ["eng_sup", "manager"].includes(roleOf()), open: false, current: false,
+    busy: false, error: "", data: null }),
+  methods: {
+    async show(current) {
+      if (this.busy) return;
+      this.open = true; this.busy = true; this.current = current; this.error = ""; this.data = null;
+      try { this.data = await GET("/api/field-efficiency?current=" + current); }
+      catch (e) { this.error = e.message; }
+      finally { this.busy = false; }
+    },
+    see(ref) { go("log", { id: ref.slice(1) }); },
+  },
+  template: `<template v-if="visible">
+    <button type="button" class="btn sm" @click="show(false)">现场工效</button>
+    <zb-drawer v-if="open" title="两期现场工效" :wide="true" @close="open=false">
+      <div class="row wrap mb">
+        <div class="seg"><button :class="{on: !current}" :disabled="busy" @click="show(false)">上周与前一周</button>
+        <button :class="{on: current}" :disabled="busy" @click="show(true)">本周与上周同期</button></div>
+        <button class="btn sm" :disabled="busy" @click="show(current)">重新核对</button>
+      </div>
+      <div v-if="error" class="banner warn">{{ error }}</div>
+      <load-state v-else-if="busy" loading></load-state>
+      <template v-else-if="data">
+        <div class="small muted">两期按同批次、同作业和原单位比较。计划日期 {{ data.as_of || '待核' }}。换版前的记录不计入本版工效，报量变化不能据此判为计划调整。</div>
+        <resource-lens :answer="{ resource:data, answer:'没有可比的现场数量。' }" :standalone="true" @open="see"></resource-lens>
+      </template>
+    </zb-drawer>
+  </template>`,
 };

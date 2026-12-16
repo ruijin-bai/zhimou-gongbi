@@ -14,9 +14,8 @@ from ..ai import report_agent
 from ..ai.client import AIError, call_json
 from ..config import settings
 from ..db import all_, audit, dumps, insert, loads, now_iso, one
-from . import p6
+from . import field_efficiency, log_units, p6
 from .parts import PROMPT_VERSION, _doc_base, _table, add_photos
-from .role_views import company_label
 from .p6ext import norm_unit
 from . import act_names as _an
 
@@ -62,8 +61,12 @@ def _event_key(cat: str, start: str, company: str) -> str:
 
 def all_events(conn, project_id: int, merge_gap: int = 2) -> list[dict]:
     """全项目事件：同类别、同单位、记录日期相隔不超过 merge_gap 天的合并为一个事件。"""
-    users = {u["id"]: u for u in all_(conn, "SELECT id, name, company FROM users WHERE project_id=?", (project_id,))}
-    rows = all_(conn, "SELECT * FROM logs WHERE project_id=? AND period='day' AND status<>'returned' ORDER BY log_date, id", (project_id,))
+    users = {u["id"]: u for u in all_(conn, "SELECT id, name FROM users WHERE project_id=?", (project_id,))}
+    rows = all_(conn, """SELECT l.*, b.import_id FROM logs l LEFT JOIN log_plan_basis b ON b.log_id=l.id
+                  WHERE l.project_id=? AND l.period='day' AND l.status<>'returned' ORDER BY l.log_date, l.id""", (project_id,))
+    batches = {r["id"]:r["import_id"] for r in rows}
+    plans = all_(conn, "SELECT id FROM p6_imports WHERE project_id=? LIMIT 2", (project_id,))
+    sole = plans[0]["id"] if len(plans) == 1 else None
     cand = []
     for lg in rows:
         c = loads(lg["content_json"], {}) or {}
@@ -72,13 +75,15 @@ def all_events(conn, project_id: int, merge_gap: int = 2) -> list[dict]:
             if not cat:
                 continue
             u = users.get(lg["author_id"], {})
-            cand.append({"cat": cat, "company": company_label(u.get("company")), "date": lg["log_date"], "log_id": lg["id"], "k": k, "author_id": lg["author_id"],
+            company = field_efficiency.submitted_unit(lg) if lg["status"] in CONFIRMED else lg["unit_company"]
+            cand.append({"cat": cat, "company": company or log_units.PENDING, "date": lg["log_date"], "log_id": lg["id"], "k": k, "author_id": lg["author_id"],
                          "author": u.get("name", "已离职"), "type": i.get("type") or "其他", "severity": i.get("severity") or "中", "desc": (i.get("desc") or "").strip(),
                          "measure": (i.get("measure") or "").strip(), "activity_code": i.get("activity_code") or "", "halt": halt, "confirmed": lg["status"] in CONFIRMED})
     events: list[dict] = []
     open_ev: dict[tuple, dict] = {}
     for x in sorted(cand, key=lambda x: (x["cat"], x["company"], x["date"], x["log_id"], x["k"])):
-        g = (x["cat"], x["company"])
+        # 归属待核不是一家单位。每份缺证原单单列，防止把两人的现场材料拼成一个事件。
+        g = (x["cat"], x["company"], x["log_id"] if x["company"] == log_units.PENDING else None)
         ev = open_ev.get(g)
         if ev and (date.fromisoformat(x["date"]) - date.fromisoformat(ev["date_to"])).days <= merge_gap:
             ev["date_to"] = max(ev["date_to"], x["date"])
@@ -89,7 +94,11 @@ def all_events(conn, project_id: int, merge_gap: int = 2) -> list[dict]:
         ev["issues"].append(x)
     for ev in events:
         ev["key"] = _event_key(ev["cat"], ev["date_from"], ev["company"])
+        if ev["company"] == log_units.PENDING:
+            ev["key"] += "-L" + str(ev["issues"][0]["log_id"])
         ev["dates"] = sorted({i["date"] for i in ev["issues"]})
+        source = {batches[i["log_id"]] if batches[i["log_id"]] is not None else sole for i in ev["issues"]}
+        ev["batch"] = next(iter(source)) if len(source) == 1 else None
         ev["halt"] = any(i["halt"] for i in ev["issues"])
         ev["codes"] = sorted({i["activity_code"] for i in ev["issues"] if i["activity_code"]})
         ev["unconfirmed"] = any(not i["confirmed"] for i in ev["issues"])
@@ -100,6 +109,7 @@ def list_events(conn, user: dict, date_from: str | None = None, date_to: str | N
     today = date.today()
     df = date_from or (today - timedelta(days=120)).isoformat()
     dt = date_to or today.isoformat()
+    batch = (p6.current_import(conn, user["project_id"]) or {}).get("id")
     acts = {a["code"]: a for a in p6.current_activities(conn, user["project_id"])}
     out = []
     for ev in all_events(conn, user["project_id"]):
@@ -108,7 +118,8 @@ def list_events(conn, user: dict, date_from: str | None = None, date_to: str | N
         out.append({"key": ev["key"], "cat": ev["cat"], "cat_name": ev["cat_name"], "company": ev["company"], "date_from": ev["date_from"], "date_to": ev["date_to"],
                     "log_days": len(ev["dates"]), "n_issues": len(ev["issues"]), "halt": ev["halt"], "unconfirmed": ev["unconfirmed"],
                     "descs": [i["desc"] for i in ev["issues"][:2]],
-                    "activities": [{"code": c, "name": (acts.get(c) or {}).get("name") or "（不在当前计划）"} for c in ev["codes"]]})
+                    "activities": [{"code": c, "name": (acts.get(c) or {}).get("name") if batch and batch == ev["batch"] and c in acts
+                                    else "（原计划批次待核）"} for c in ev["codes"]]})
     return out
 
 
@@ -117,17 +128,23 @@ def list_events(conn, user: dict, date_from: str | None = None, date_to: str | N
 def _impact(conn, pid: int, ev: dict, acts: dict) -> dict:
     """受影响作业与工期：天数只用日志工程量对比估算；基线不足 3 个正常施工日或事件日无工程量记录则留空（待补）。"""
     dates = set(ev["dates"])
+    batch = (p6.current_import(conn, pid) or {}).get("id")
+    single = not one(conn, "SELECT 1 FROM p6_imports WHERE project_id=? LIMIT 1 OFFSET 1", (pid,))
+    current = batch and batch == ev.get("batch")
     items = []
     total, has = 0.0, False
     for code in ev["codes"]:
-        a = acts.get(code) or {}
-        rows = all_(conn, """SELECT lp.log_date, lp.qty, lp.unit, u.company FROM log_progress lp
-                             JOIN logs l ON l.id=lp.log_id AND l.project_id=lp.project_id JOIN users u ON u.id=l.author_id
+        a = (acts.get(code) or {}) if current else {}
+        rows = all_(conn, """SELECT lp.log_date, lp.qty, lp.unit,l.unit_company,l.unit_role,l.unit_source,
+                                    l.unit_version,l.version,l.submitted_at,l.status FROM log_progress lp
+                             JOIN logs l ON l.id=lp.log_id AND l.project_id=lp.project_id AND lp.log_date=l.log_date
+                             LEFT JOIN log_plan_basis b ON b.log_id=l.id
                              WHERE lp.project_id=? AND lp.activity_code=? AND lp.qty IS NOT NULL AND lp.voided_at IS NULL
                              AND l.mode='ai' AND l.status IN ('submitted','approved') AND l.period='day'
-                             ORDER BY lp.log_date, lp.id""", (pid, code))
+                             AND (b.import_id=? OR (b.import_id IS NULL AND ?))
+                             ORDER BY lp.log_date, lp.id""", (pid, code, batch, single)) if current else []
         # 同一施工日多条记录先合计。周确认量不能当成一天的产量，也不借用其他分包的工效。
-        rows = [r for r in rows if company_label(r["company"]) == ev["company"]]
+        rows = [r for r in rows if field_efficiency.submitted_unit(r) == ev["company"]]
         units = {norm_unit(r["unit"]) for r in rows}
         unit = rows[0]["unit"] if len(units) == 1 else ""
         daily = {}
@@ -154,7 +171,7 @@ def evidence(conn, user: dict, ev: dict) -> dict:
     acts = {a["code"]: a for a in p6.current_activities(conn, pid)}
     log_ids = sorted({i["log_id"] for i in ev["issues"]})
     marks = ",".join("?" for _ in log_ids)
-    logs = all_(conn, f"SELECT * FROM logs WHERE id IN ({marks}) ORDER BY log_date, id", log_ids)
+    logs = all_(conn, f"SELECT * FROM logs WHERE project_id=? AND id IN ({marks}) ORDER BY log_date, id", [pid]+log_ids)
     users = {u["id"]: u["name"] for u in all_(conn, "SELECT id, name FROM users WHERE project_id=?", (pid,))}
     ev_logs, labor, weather = [], [], []
     for lg in logs:
@@ -170,12 +187,15 @@ def evidence(conn, user: dict, ev: dict) -> dict:
                       "machinery": [{"name": x.get("name") or "", "count": x.get("count"), "status": x.get("status") or ""} for x in c.get("machinery", [])]})
     # 照片：日志照片 + 当事人事件日的随手记照片（均带拍摄时间/定位）
     photos: dict[int, dict] = {}
-    for m in all_(conn, f"SELECT * FROM media WHERE log_id IN ({marks}) ORDER BY COALESCE(taken_at, uploaded_at), id", log_ids):
+    for m in all_(conn, f"SELECT * FROM media WHERE project_id=? AND log_id IN ({marks}) ORDER BY COALESCE(taken_at, uploaded_at), id", [pid]+log_ids):
         photos[m["id"]] = _photo(m, f"日志 L{m['log_id']}")
     authors = sorted({i["author_id"] for i in ev["issues"]})
+    sources = {(lg["author_id"], lg["log_date"], *log_units.original(lg)) for lg in logs if lg["unit_owner"]}
     notes = []
     for n in all_(conn, f"SELECT * FROM notes WHERE project_id=? AND author_id IN ({','.join('?' for _ in authors)}) AND note_date IN ({','.join('?' for _ in ev['dates'])}) ORDER BY created_at",
                   [pid] + authors + ev["dates"]):
+        if (n["author_id"], n["note_date"], *log_units.original(n)) not in sources:
+            continue
         mids = [int(i) for i in loads(n["media_json"], [])]
         notes.append({"id": n["id"], "date": n["note_date"], "author": users.get(n["author_id"], ""), "text": n["text"], "media": mids})
         for m in all_(conn, f"SELECT * FROM media WHERE id IN ({','.join('?' for _ in mids) or 'NULL'}) AND project_id=?", mids + [pid]):
@@ -241,6 +261,8 @@ def gaps(e: dict) -> list[dict]:
         add("采取的措施", "部分问题记录未写措施")
     if any(not l["confirmed"] for l in e["logs"]):
         add("日志确认", "部分日志尚未经技术员周确认")
+    if e["company"] == log_units.PENDING:
+        add("施工单位", "原单缺单位凭据，不能据此估算分包工效")
     return out
 
 

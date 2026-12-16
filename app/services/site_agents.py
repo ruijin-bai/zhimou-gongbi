@@ -12,7 +12,7 @@ from ..ai.client import AIError, call_json, cause_of
 from ..config import settings
 from ..db import all_, audit, dumps, event, insert, loads, now_iso, one, tx
 from . import findings, p6
-from .media import hamming
+from .media import capture_time, hamming
 from .p6ext import norm_unit
 
 log = logging.getLogger(__name__)
@@ -39,11 +39,21 @@ def _scan_group(conn, batch: list[dict], user_id: int | None, created: list[int]
         for m in batch:
             conn.execute("UPDATE media SET safety_status='failed' WHERE id=?", (m["id"],))
         return len(batch)
+    from . import quick
     by_ref = {p["photo"]: p for p in res.data}
     failed = 0
     try:
         with tx(conn):
             for j, m in enumerate(batch):
+                # 初次及重试都在同一写事务内核对回执、标记来源，避免后台晚到重新派生作废候选。
+                sub = quick.scan_source(conn, m)
+                if sub and sub["status"] == "invalid":
+                    conn.execute("UPDATE media SET safety_status='skipped' WHERE id=?", (m["id"],))
+                    continue
+                source = {}
+                if sub:
+                    who = " · ".join(x for x in (sub["reporter_team"], sub["reporter_name"]) if x)
+                    source = {"source": "扫码", "receipt": sub["receipt"], "reporter": who, "report_note": sub["note"]}
                 p = by_ref.get(refs[j])
                 if p is None:  # 模型没给这张照片的结果：不能当作“无隐患”，保留失败状态以便补跑
                     conn.execute("UPDATE media SET safety_status='failed' WHERE id=?", (m["id"],))
@@ -53,11 +63,13 @@ def _scan_group(conn, batch: list[dict], user_id: int | None, created: list[int]
                 for k, h in enumerate(p["hazards"]):
                     fid = findings.create(
                         conn, m["project_id"], "safety", "hazard", h["severity"], f"{h['category']}：{h['desc']}",
-                        {**h, "scene": p.get("scene"), "media_id": m["id"], "log_id": m["log_id"]},
+                        {**h, **source, "scene": p.get("scene"), "media_id": m["id"], "log_id": m["log_id"]},
                         ref_type="media", ref_id=m["id"], fingerprint=f"hz:{m['id']}:{k}",
                         assignee_id=m["uploader_id"], due_days=safety_agent.DUE[h["severity"]], ai_run_id=res.run_id,
                         candidate=True)  # AI 识别的隐患先作“候选”，由安全员/安全主管确认后才进台账、派单、通知
                     if fid:
+                        if sub and sub["org"] == "sub":
+                            conn.execute("UPDATE findings SET assigned_company=? WHERE id=?", (sub["original_company"], fid))
                         created.append(fid)
     except Exception:  # noqa: BLE001  入库异常：照片标记失败待补跑，不影响同次其他批次
         log.exception("安全识别结果入库失败")
@@ -98,16 +110,12 @@ def _older_than(ts: str | None, minutes: int, now: datetime) -> bool:
 
 
 def after_rescan(conn, media_ids: list[int]) -> None:
-    """人工“重新识别”成功后补齐首次识别流程里“识别完成后”才做的两件事：扫码照片的来源标注与归类。失败只记日志。"""
-    from . import quick
+    """人工重新识别成功后补齐扫码照片归类。失败只记日志。"""
     try:
         mark = ",".join("?" for _ in media_ids)
         done = {r["id"] for r in all_(conn, f"SELECT id FROM media WHERE id IN ({mark}) AND safety_status IN ('hazard','clear')", media_ids)}
         if not done:
             return
-        for sub in all_(conn, "SELECT id, media_json FROM quick_submissions WHERE media_json<>'[]'"):
-            if done & set(loads(sub["media_json"], [])):
-                quick.tag_findings(conn, sub["id"])
         dmark = ",".join("?" for _ in done)
         conn.execute(f"UPDATE media SET purpose='log' WHERE id IN ({dmark}) AND purpose='safety' AND substr(original_name,1,3)='扫码_'", list(done))
     except Exception:  # noqa: BLE001
@@ -119,14 +127,15 @@ def after_rescan(conn, media_ids: list[int]) -> None:
 #   state        pending 待复核 / running 复核中 / done 已给建议 / failed 调用失败
 #   suggest      resolved / not_resolved / None（AI 建议，不是确认）
 #   started_at   本次 AI 复核开始时间（认领时写入，也是写回结果时的核对凭据）
-#   photo_check  ok / unknown 拍摄时间未知 / early 早于派单（24 小时内）/ clock_skew 手机时间异常
+#   photo_check  ok / unknown 拍摄时间未知 / uncertain 时序待核 / early 早于派单 / clock_skew 手机时间异常
 #   resolved、reason、remaining、at、by 旧键保留，含义同为 AI 建议；photo_taken_at 仅 clock_skew 时记手机原拍摄时间
 
 VERIFY_STALE_MIN = 10        # running 超过这么久视为未完成（进程重启或模型长时间无响应）
 PHOTO_EARLY_MAX = timedelta(hours=24)
 PHOTO_SKEW_MAX = timedelta(minutes=10)
 REVERIFY_ROLES = ("safety_sup", "manager")
-PHOTO_CHECK_NAME = {"unknown": "拍摄时间未知", "early": "拍摄时间早于派单，请核实", "clock_skew": "手机时间异常"}
+PHOTO_CHECK_NAME = {"unknown": "拍摄时间未知", "early": "拍摄时间早于派单，请核实", "clock_skew": "手机时间异常",
+                    "uncertain": "拍摄时序待核，时间精度不足"}
 
 
 class RectifyPhotoError(ValueError):
@@ -142,32 +151,98 @@ class VerifyConflict(ValueError):
     """当前复核状态不允许“重新让 AI 复核”（接口返回 409）。"""
 
 
-def _ts(s) -> datetime | None:
-    """ISO 时间 → 带时区的 datetime；照片的拍摄时间不带时区，按服务器本地时间理解。无法解析返回 None。"""
-    try:
-        t = datetime.fromisoformat(str(s).strip())
-    except (TypeError, ValueError):
-        return None
-    return t if t.tzinfo else t.astimezone()
+def _photo_dispatch(conn, f, *, submitted_media=None):
+    """新提交看最近改派或退回重开。读旧件只取该媒体提交之前的事件，不让新轮次倒改旧轮次。"""
+    target = f"finding:{f['id']}"
+    before = None
+    if submitted_media is not None:
+        before = one(conn, """SELECT id FROM audit WHERE target=? AND action='finding.rectifying'
+                        AND (detail=? OR detail LIKE ?) ORDER BY id DESC LIMIT 1""",
+                     (target, f"media:{submitted_media}", f"media:{submitted_media} %"))
+    changed = one(conn, """SELECT action,created_at FROM audit WHERE target=?
+                      AND action IN ('finding.assign','finding.open') AND (? IS NULL OR id < ?)
+                      ORDER BY id DESC LIMIT 1""", (target, before and before["id"], before and before["id"]))
+    if changed:
+        if submitted_media is not None and before is None:
+            return None, None   # 旧件缺对应提交审计，不能凭当前改派或重开时间推定
+        return changed["created_at"], changed["action"].split(".")[1]
+    if f.get("confirmed_at"):
+        return f["confirmed_at"], "confirm"
+    return f.get("created_at"), "created"
 
 
-def photo_check(f: dict, m: dict, now: datetime | None = None) -> tuple[str, str | None]:
-    """整改照片拍摄时间校验（N-8，给手机时钟留容差）。返回 (photo_check, 改记的拍摄时间或 None)。
-    派单时间取 confirmed_at，没有时取 created_at；早于派单超过 24 小时抛 RectifyPhotoError，其余只标记、不拒收。"""
-    now = now or datetime.now().astimezone()
-    taken = _ts(m.get("taken_at")) if m.get("taken_at") else None
-    if taken is None:
+def photo_check(f: dict, m: dict, now: datetime | None = None) -> tuple[str, None]:
+    """N-8。按各自的时间精度比较，重叠时不判先后。保留原二元返回接口，不回填拍摄时间。"""
+    shot = capture_time(m.get("taken_at"))
+    if not shot:
         return "unknown", None
-    if taken - now > PHOTO_SKEW_MAX:  # 手机时钟快了：拍摄时间改记为服务器收到照片的时间
-        got = _ts(m.get("uploaded_at")) or now
-        return "clock_skew", got.astimezone().replace(tzinfo=None).isoformat(timespec="minutes")
-    dispatched = _ts(f["confirmed_at"] or f["created_at"])
-    if dispatched and dispatched - taken > PHOTO_EARLY_MAX:
-        raise RectifyPhotoError(f"整改照片拍摄于 {taken:%m-%d %H:%M}，早于派单时间 {dispatched.astimezone():%m-%d %H:%M} 超过 24 小时，"
+    taken, duration = shot
+    upload = capture_time(m.get("uploaded_at"))
+    second = timedelta(seconds=1)
+    reference, accuracy = upload or ((now or datetime.now()).astimezone().replace(microsecond=0), second)
+    ahead = taken - reference
+    if ahead >= PHOTO_SKEW_MAX + accuracy:
+        return "clock_skew", None
+    if ahead + duration > PHOTO_SKEW_MAX + min(second, duration, accuracy):
+        return "uncertain", None   # 既可能在容差内，也可能超出，不能假定上传或拍摄在整分
+    basis = f.get("photo_dispatch_at", f.get("confirmed_at") or f.get("created_at"))
+    dispatch = capture_time(basis)
+    if not dispatch:
+        return "uncertain", None
+    dispatched, resolution = dispatch
+    gap = dispatched - taken
+    # 仅整个拍摄区间都早于 24 小时界线才拒绝。恰满 24 小时沿用原标记。
+    if gap >= PHOTO_EARLY_MAX + duration:
+        raise RectifyPhotoError(f"整改照片拍摄于 {m['taken_at']}，早于派单时间 {basis} 超过 24 小时，"
                                 "不能作为本次整改照片，请现场重拍（这张照片已保存）", m.get("id"))
-    if dispatched and taken < dispatched:
-        return "early", None
-    return "ok", None
+    if gap + resolution > PHOTO_EARLY_MAX + min(second, duration, resolution) or -resolution < gap < duration:
+        return "uncertain", None
+    return ("early" if gap >= duration else "ok"), None
+
+
+def photo_check_label(v: dict | None) -> str:
+    """同一提交在通知、待办和原单采用同一时间提示。"""
+    v = v or {}
+    check = v.get("photo_check")
+    if check == "early":
+        name = {"assign": "改派", "open": "本轮退回或重开", "created": "建单"}.get(v.get("photo_dispatch_kind"), "派单")
+        extra = "超过 24 小时" if v.get("photo_outside_window") else ""
+        return f"拍摄时间早于{name}{extra}，请核实"
+    return PHOTO_CHECK_NAME.get(check, "")
+
+
+def photo_check_view(conn, f: dict, verify: dict | None) -> dict | None:
+    """仅修正本次显示。保留原结论、AI 建议和历史审批，不改媒体及 verify_json。"""
+    mid = f.get("rectify_media_id")
+    if not mid or not verify or f.get("agent", "safety") != "safety":
+        return verify
+    v = dict(verify)
+    m = one(conn, """SELECT m.id,m.taken_at,m.uploaded_at FROM media m JOIN findings f
+                    ON f.project_id=m.project_id
+                    WHERE f.id=? AND m.id=? AND m.purpose='rectify' AND
+                    (f.rectify_media_id=m.id OR EXISTS(SELECT 1 FROM audit a
+                        WHERE a.action='finding.rectifying' AND a.target='finding:'||f.id
+                        AND (a.detail='media:'||m.id OR a.detail LIKE 'media:'||m.id||' %')))""",
+            (f["id"], mid))
+    if "photo_dispatch_at" not in v:
+        v["photo_dispatch_at"], v["photo_dispatch_kind"] = _photo_dispatch(conn, f, submitted_media=mid)
+    original = v.get("photo_check_original") or v.get("photo_check")
+    if original == "clock_skew":
+        # 旧版曾将时间改成上传时刻；只认当时保留的手机值，缺少时也不能恢复为正常。
+        check = "clock_skew"
+    elif not m or not capture_time(m["uploaded_at"]):
+        check = "unknown"
+    else:
+        try:
+            check, _ = photo_check(v, m)
+        except RectifyPhotoError:
+            check = "early"
+            v["photo_outside_window"] = True
+    if original and original != check:
+        v["photo_check_original"] = original
+    v["photo_check"] = check
+    v["photo_check_label"] = photo_check_label(v)
+    return v
 
 
 def verify_stale(v: dict | None, now: datetime | None = None) -> bool:
@@ -208,9 +283,9 @@ def paren(text) -> str:
     return t if t.startswith("（") and t.endswith("）") else f"（{t}）"
 
 
-def _notify_reviewers(conn, f: dict, user: dict, check: str) -> None:
+def _notify_reviewers(conn, f: dict, user: dict, verify: dict) -> None:
     """整改待复核：通知本项目安全主管（提交人本人除外），消息带隐患跳转。直接写 notifications，不经过 role_views。"""
-    note = PHOTO_CHECK_NAME.get(check)
+    note = photo_check_label(verify)
     body = (f"{user['name']}（{R.user_role_name(user)}）提交了整改照片。AI 复核结论仅供参考，请看前后照片确认闭环或退回。"
             + (f"注意：{note}。" if note else ""))
     for r in all_(conn, "SELECT id FROM users WHERE project_id=? AND role='safety_sup' AND active=1 AND id<>?", (f["project_id"], user["id"])):
@@ -219,16 +294,17 @@ def _notify_reviewers(conn, f: dict, user: dict, check: str) -> None:
                                        "link_json": dumps({"route": "finding", "params": {"id": str(f["id"])}})})
 
 
-def rectify_submit(conn, finding_id: int, user: dict, media_id: int) -> dict:
+def rectify_submit(conn, finding_id: int, user: dict, media_id: int, *, expected: str | None = None) -> dict:
     """提交整改照片（同步，不调用 AI）：校验拍摄时间 → 状态置“待复核”、verify_json 置 pending → 写审计、通知安全主管。
     返回整改单视图。拍摄时间早于派单超过 24 小时抛 RectifyPhotoError，照片留在服务器上但不挂到这条整改。"""
     f = one(conn, "SELECT * FROM findings WHERE id=? AND project_id=? AND agent='safety'", (finding_id, user["project_id"]))
     if not f:
         raise ValueError("隐患不存在")
     if R.is_sub(user["role"]):
-        from .role_views import in_scope
-        if not in_scope(conn, user, f["assignee_id"]):
+        if not findings.in_scope(conn, user, f):
             raise ValueError("该隐患未派给你或你的单位")
+    elif not R.can(user["role"], "site_safety"):
+        raise ValueError("当前岗位无权提交安全整改")
     if findings.is_candidate(f):
         raise ValueError("这是 AI 候选隐患，须先由安全员或安全主管确认后再整改")
     if f["status"] not in ("open", "rejected"):
@@ -236,22 +312,38 @@ def rectify_submit(conn, finding_id: int, user: dict, media_id: int) -> dict:
     after = one(conn, "SELECT * FROM media WHERE id=? AND project_id=?", (media_id, user["project_id"]))
     if not after:
         raise ValueError("整改照片不存在")
-    check, taken_fix = photo_check(f, after)
+    if after["purpose"] != "rectify" or after["uploader_id"] != user["id"]:
+        raise ValueError("请提交本人拍摄的整改照片，不可引用原图或他人附件")
     body = loads(f["body_json"], {}) or {}
-    v = {"state": "pending", "suggest": None, "started_at": None, "photo_check": check,
+    v = {"state": "pending", "suggest": None, "started_at": None,
          "resolved": None, "reason": "", "remaining": "", "at": None, "by": "safety_agent", "body": body.get("desc")}
-    if taken_fix:
-        v["photo_taken_at"] = after["taken_at"]
     now = now_iso()
     with tx(conn):
+        v["photo_dispatch_at"], v["photo_dispatch_kind"] = _photo_dispatch(conn, f)
+        check, _ = photo_check(v, after)
+        v["photo_check"] = check
+        v["photo_check_label"] = photo_check_label(v)
+        if check == "clock_skew":
+            v["photo_taken_at"] = after["taken_at"]
+        # 同一原图用其他账号再次上传也不能用作整改。用 SHA-256 核对原图与所有历史提交。
+        if one(conn, """SELECT 1 FROM media m WHERE m.project_id=? AND m.sha256=? AND
+                (m.id=? OR m.id=? OR EXISTS(SELECT 1 FROM findings f WHERE f.project_id=m.project_id AND
+                  (f.rectify_media_id=m.id OR (f.ref_type='media' AND f.ref_id=m.id))) OR
+                  EXISTS(SELECT 1 FROM audit a WHERE a.action='finding.rectifying'
+                  AND a.detail LIKE 'media:'||m.id||' %'))""",
+               (f["project_id"], after["sha256"], f["ref_id"] if f["ref_type"] == "media" else None, f["rectify_media_id"])):
+            raise ValueError("这张照片已经使用过，请重新拍摄整改结果")
+        if not one(conn, "SELECT id FROM media WHERE id=? AND purpose='rectify'", (media_id,)):
+            raise ValueError("整改照片用途已变化，请重新拍摄")
+        findings.require_current(f, expected)
         cur = conn.execute("""UPDATE findings SET status='rectifying', rectify_media_id=?, verify_json=?, updated_at=?, resolved_at=NULL
-                              WHERE id=? AND status IN ('open','rejected')""", (media_id, dumps(v), now, finding_id))
+                              WHERE id=? AND handling_version=? AND status IN ('open','rejected')""",
+                           (media_id, dumps(v), now, finding_id, f["handling_version"]))
         if cur.rowcount != 1:  # 并发重复提交：只有第一次生效
             raise ValueError("该隐患当前不需要整改")
-        conn.execute("UPDATE media SET purpose='rectify', taken_at=COALESCE(?, taken_at) WHERE id=?", (taken_fix, media_id))
         audit(conn, user["id"], "finding.rectifying", f"finding:{finding_id}", f"media:{media_id} photo_check:{check}")
-        _notify_reviewers(conn, f, user, check)
-    return findings.view(one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)))
+        _notify_reviewers(conn, f, user, v)
+    return findings.visible_view(conn, user, one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)))
 
 
 def rectify_verify(conn, finding_id: int, user_id: int | None = None) -> dict | None:
@@ -282,9 +374,9 @@ def rectify_verify(conn, finding_id: int, user_id: int | None = None) -> dict | 
         out = {"state": "failed", "suggest": None, "resolved": None, "reason": f"AI 复核失败：{exc}"[:300], "remaining": ""}
     now = now_iso()
     with tx(conn):
-        cur = one(conn, "SELECT verify_json FROM findings WHERE id=?", (finding_id,))
+        cur = one(conn, "SELECT verify_json,rectify_media_id FROM findings WHERE id=?", (finding_id,))
         cv = (loads(cur["verify_json"], {}) or {}) if cur else {}
-        if cv.get("state") != "running" or cv.get("started_at") != started:
+        if cv.get("state") != "running" or cv.get("started_at") != started or cur["rectify_media_id"] != f["rectify_media_id"]:
             return None
         cv.update(out, at=now, by="safety_agent")
         conn.execute("UPDATE findings SET verify_json=?, updated_at=? WHERE id=?", (dumps(cv), now, finding_id))
@@ -310,12 +402,12 @@ def _queue_verify(conn, finding_id: int, user_id: int, bg) -> None:
         rectify_verify(conn, finding_id, user_id)
 
 
-def safety_rectify(conn, finding_id: int, user: dict, media_id: int, bg=None) -> dict:
+def safety_rectify(conn, finding_id: int, user: dict, media_id: int, bg=None, *, expected: str | None = None) -> dict:
     """提交整改照片并安排 AI 复核。传入 FastAPI 的 BackgroundTasks 时，复核在响应发出之后执行，返回时状态为“待复核”、
     verify.state=pending；不传时同步复核。无论 AI 结论如何，状态都停在“待复核”，由安全主管确认闭环或退回。"""
-    rectify_submit(conn, finding_id, user, media_id)
+    rectify_submit(conn, finding_id, user, media_id, expected=expected)
     _queue_verify(conn, finding_id, user["id"], bg)
-    return findings.view(one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)))
+    return findings.visible_view(conn, user, one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)))
 
 
 def rectify_reverify(conn, finding_id: int, user: dict, bg=None) -> dict:
@@ -335,7 +427,7 @@ def rectify_reverify(conn, finding_id: int, user: dict, bg=None) -> dict:
         conn.execute("UPDATE findings SET verify_json=?, updated_at=? WHERE id=?", (dumps(v), now_iso(), finding_id))
         audit(conn, user["id"], "finding.reverify", f"finding:{finding_id}", f"上次状态：{prev}")
     _queue_verify(conn, finding_id, user["id"], bg)
-    return findings.view(one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)))
+    return findings.visible_view(conn, user, one(conn, "SELECT * FROM findings WHERE id=?", (finding_id,)))
 
 
 # ============================================================================ 质量 Agent
@@ -443,6 +535,7 @@ def retry_quality(conn, project_id: int, now: datetime | None = None) -> dict:
 def quality_reminders(conn, project_id: int, day: str | None = None, user_id: int | None = None, horizon: int = 2) -> int:
     """对即将开工/正在施工的作业派发质控提醒给负责技术员。"""
     d = date.fromisoformat(day) if day else date.today()
+    batch = (p6.current_import(conn, project_id) or {}).get("id")
     acts = p6.current_activities(conn, project_id)
     targets = []
     for a in acts:
@@ -457,16 +550,27 @@ def quality_reminders(conn, project_id: int, day: str | None = None, user_id: in
     pts = qc_points(conn, project_id, [a["name"] for a, _ in targets], user_id)
     techs = all_(conn, "SELECT * FROM users WHERE project_id=? AND role='tech' AND active=1", (project_id,))
     n = 0
-    for a, stage in targets:
-        items = [p for p in pts.get(a["name"], []) if p["stage"] == stage] or pts.get(a["name"], [])[:2]
-        if not items:
-            continue
-        owner = next((t for t in techs if t["wbs_scope"] and p6.in_scope(a, t["wbs_scope"])), None)
-        fid = findings.create(conn, project_id, "quality", "qc_reminder", "info",
-                              f"{a['code']} {a['name']} 计划 {a['early_start']} 开工：请完成开工前质控",
-                              {"points": items, "early_start": a["early_start"]}, activity_code=a["code"],
-                              fingerprint=f"qc:{a['code']}:{stage}", assignee_id=owner["id"] if owner else None, due_days=horizon)
-        n += 1 if fid else 0
+    with tx(conn):
+        if not batch or (p6.current_import(conn,project_id) or {}).get("id") != batch:
+            return 0
+        # 旧单保持原计划批次与已办理结论。现行计划内相同开工提醒只生成一次。
+        existing = {f["activity_code"] for f in all_(conn, """SELECT f.activity_code FROM findings f
+                      LEFT JOIN gate_plan_basis b ON b.ref_id=f.id AND b.kind='findings' AND b.project_id=f.project_id
+                      WHERE f.project_id=? AND f.kind='qc_reminder' AND f.agent='quality' AND
+                      (b.import_id=? OR (b.import_id IS NULL AND (SELECT COUNT(*) FROM p6_imports WHERE project_id=f.project_id)=1))""",
+                      (project_id, batch))}
+        for a, stage in targets:
+            if a["code"] in existing:
+                continue
+            items = [p for p in pts.get(a["name"], []) if p["stage"] == stage] or pts.get(a["name"], [])[:2]
+            if not items:
+                continue
+            owner = next((t for t in techs if t["wbs_scope"] and p6.in_scope(a, t["wbs_scope"])), None)
+            fid = findings.create(conn, project_id, "quality", "qc_reminder", "info",
+                                  f"{a['code']} {a['name']} 计划 {a['early_start']} 开工：请完成开工前质控",
+                                  {"points": items, "early_start": a["early_start"]}, activity_code=a["code"],
+                                  fingerprint=f"qc:{batch}:{a['code']}:{stage}", assignee_id=owner["id"] if owner else None, due_days=horizon)
+            n += 1 if fid else 0
     return n
 
 
@@ -485,7 +589,7 @@ def _dq_checks(conn, lg: dict) -> list[dict]:
         out.append({"level": level, "message": msg, "source": "审核Agent"})
     if lg["period"] == "week":
         photos = all_(conn, """SELECT m.* FROM media m JOIN logs d ON d.id=m.log_id WHERE d.project_id=? AND d.author_id=? AND d.period='day'
-                               AND d.log_date BETWEEN ? AND ?""", (lg["project_id"], lg["author_id"], lg["log_date"], lg["period_end"]))
+                               AND d.unit_owner IS ? AND d.unit_role IS ? AND d.log_date BETWEEN ? AND ?""", (lg["project_id"], lg["author_id"], lg["unit_owner"], lg["unit_role"], lg["log_date"], lg["period_end"]))
     else:
         photos = all_(conn, "SELECT * FROM media WHERE log_id=?", (lg["id"],))
     own_ids = {p["log_id"] for p in photos}
@@ -509,9 +613,9 @@ def _dq_checks(conn, lg: dict) -> list[dict]:
         for r in all_(conn, """SELECT lp.log_id,lp.qty,lp.unit FROM log_progress lp
                        JOIN logs l ON l.id=lp.log_id AND l.project_id=lp.project_id
                        WHERE lp.project_id=? AND l.author_id=? AND l.period=? AND l.mode='ai'
-                       AND COALESCE(l.period_end,l.log_date)<? AND lp.activity_code=?
+                       AND COALESCE(l.unit_company,'')=COALESCE(?,'') AND l.unit_role IS ? AND l.unit_owner IS ? AND COALESCE(l.period_end,l.log_date)<? AND lp.activity_code=?
                        AND lp.qty IS NOT NULL AND lp.voided_at IS NULL AND l.status IN ('submitted','approved')""",
-                      (lg["project_id"], lg["author_id"], lg["period"], lg["log_date"], code)):
+                      (lg["project_id"], lg["author_id"], lg["period"], lg["unit_company"], lg["unit_role"], lg["unit_owner"], lg["log_date"], code)):
             if norm_unit(r["unit"]) == unit:
                 prior[r["log_id"]] = prior.get(r["log_id"], 0) + r["qty"]
         hist = [q for q in prior.values() if q > 0]
@@ -537,9 +641,9 @@ def _dq_checks(conn, lg: dict) -> list[dict]:
         if recorded < 3:
             imported = one(conn, """SELECT 1 FROM xlsx_imports x JOIN logs d ON d.id=x.log_id
                                      WHERE d.project_id=? AND d.author_id=? AND d.period='day' AND d.mode='ai'
-                                     AND d.status IN ('submitted','approved') AND d.log_date BETWEEN ? AND ?
+                                     AND d.status IN ('submitted','approved') AND d.unit_owner IS ? AND d.unit_role IS ? AND d.log_date BETWEEN ? AND ?
                                      AND x.confirmed_at IS NOT NULL LIMIT 1""",
-                           (lg["project_id"], lg["author_id"], lg["log_date"], lg["period_end"]))
+                           (lg["project_id"], lg["author_id"], lg["unit_owner"], lg["unit_role"], lg["log_date"], lg["period_end"]))
             source = "，含 Excel 日报" if imported and recorded else ""
             add("info", f"本周有 {recorded} 天可核对施工记录{source}，请核实本周施工天数及工程量")
     return out
@@ -594,8 +698,8 @@ def dq_review(conn, log_id: int, user_id: int | None) -> dict:
 def missing_logs(conn, project_id: int, day: str) -> list[dict]:
     """当天没有任何现场记录（随手记或日志）的活跃技术员。"""
     return all_(conn, """SELECT u.id, u.name FROM users u WHERE u.project_id=? AND u.role='tech' AND u.active=1
-                         AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.author_id=u.id AND n.note_date=?)
-                         AND NOT EXISTS (SELECT 1 FROM logs l WHERE l.author_id=u.id AND l.log_date=? AND l.mode='ai' AND l.period='day'
+                         AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.author_id=u.id AND n.unit_company=u.company AND n.unit_role=u.role AND n.note_date=?)
+                         AND NOT EXISTS (SELECT 1 FROM logs l WHERE l.author_id=u.id AND l.unit_owner=u.company AND l.unit_role=u.role AND l.log_date=? AND l.mode='ai' AND l.period='day'
                                          AND (l.status IN ('submitted','approved') OR l.auto=1))""", (project_id, day, day))
 
 

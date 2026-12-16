@@ -95,3 +95,59 @@ def test_disabled_blocks_dispatch(monkeypatch):
     monkeypatch.setattr(client.settings, "ai_provider", "disabled")
     with pytest.raises(client.AIError):
         client._dispatch("core", lambda *_: pytest.fail("unexpected network"), [], [0])
+
+
+def test_newer_db_never_relabelled(tmp_path, monkeypatch):
+    from app import db
+    monkeypatch.setattr(db.settings, "data_dir", tmp_path)
+    monkeypatch.setattr(db, "_initialized", False)
+    with closing(sqlite3.connect(db.settings.db_path)) as c:
+        c.execute(f"PRAGMA user_version={db.SCHEMA_VERSION + 1}")
+    before = db.settings.db_path.read_bytes()
+    with pytest.raises(ValueError, match="版本"):
+        db.init_db()
+    assert not db._initialized and before == db.settings.db_path.read_bytes()
+
+
+@pytest.mark.parametrize("fault", ["future", "missing", "altered", "thumb", "foreign_key", "drive", "voice", "dm", "none"])
+def test_standard_content_before_switch(layout, fault):
+    from app import db
+    (layout / "keep").touch()
+    source = layout.parent / "synthetic.db"
+    raw = b"synthetic-photo"
+    with closing(sqlite3.connect(source)) as c:
+        c.execute("CREATE TABLE projects(code PRIMARY KEY, config_json)")
+        c.execute("INSERT INTO projects VALUES ('SIM-ROAD', '{\"simulation\":true}')")
+        c.execute("CREATE TABLE media(file,ai_file,thumb,sha256)")
+        c.execute("INSERT INTO media VALUES ('a.jpg','a.jpg','t.jpg',?)", (hashlib.sha256(raw).hexdigest(),))
+        if fault == "future":
+            c.execute(f"PRAGMA user_version={db.SCHEMA_VERSION + 1}")
+        if fault == "foreign_key":
+            c.execute("CREATE TABLE extra(code REFERENCES projects(code))")
+            c.execute("INSERT INTO extra VALUES ('UNKNOWN')")
+        if fault == "drive":
+            c.execute("CREATE TABLE drive_files(path,deleted_at,size)")
+            c.execute("INSERT INTO drive_files VALUES ('drive/1/a.txt',NULL,8)")
+        if fault == "voice":
+            c.execute("CREATE TABLE voice_pending(audio_file)")
+            c.execute("INSERT INTO voice_pending VALUES ('voice/a.wav')")
+        if fault == "dm":
+            c.execute("CREATE TABLE dm_files(file,thumb)")
+            c.execute("INSERT INTO dm_files VALUES ('dm/img.jpg','dm/s.jpg')")
+        c.commit()
+    archive = layout.parent / "标准演示数据.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.write(source, "zhimou.db")
+        if fault != "missing":
+            z.writestr("media/a.jpg", b"tampered" if fault == "altered" else raw)
+        if fault != "thumb":
+            z.writestr("media/t.jpg", b"thumbnail")
+    archive.with_suffix(".sha256").write_text(hashlib.sha256(archive.read_bytes()).hexdigest())
+    if fault == "none":
+        launch.restore()
+        assert (layout / "media/a.jpg").read_bytes() == raw
+        assert len(list(storage.BACKUPS.rglob("keep"))) == 1
+        return
+    with pytest.raises(ValueError):
+        launch.restore()
+    assert (layout / "keep").exists() and not storage.BACKUPS.exists()

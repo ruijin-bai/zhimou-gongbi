@@ -20,12 +20,23 @@ const pmUnit = (cur) => "万" + (cur ? (PM_CUR[cur] || " " + cur) : "");
 const pmWan = (v) => (v == null ? "—" : (Math.round(v / 1000) / 10).toLocaleString("zh-CN"));   // 原值 → “万”，一位小数
 
 // 经理待办的一行：沿用 TodoItem 的数据与就地操作（主按钮、快捷决定、确认提示），只换成“事项｜建议对接｜下一步”三栏、去掉来历与长说明
+// 关联时同时核验预警批次、模拟批次、节点和目标日。条件推算与随机模拟各自保留原值。
+function pmNodeDifference(a, node, cp, batch) {
+  if (!batch || a?.archived || a?.import_id!==batch || cp?.forecast_import_id!==batch ||
+      !node?.code || !node.target || !node.projected || typeof node.predicted!=="boolean") return "";
+  const m=cp.milestones?.find(x=>x.code===node.code && x.p6_date===node.target);
+  if (!m?.p50 || (m.p50>node.target)===node.predicted) return "";
+  return "预测有分歧 · 模拟 P50 "+m.p50+" · 先核进度、剩余工期和约束";
+}
 const PmTodoRow = {
   extends: TodoItem,
+  props: { impact: String, difference: String },
   template: `<tr :class="['pm-tr', it.overdue ? 'over' : '']"><td class="pm-tt"><b :title="it.title"><span :class="['pm-cat', it.module]">{{ cat }}</span>{{ it.title }}</b>
-      <small :title="it.reason"><span :class="['chip', tone]">{{ it.status }}</span>{{ short }}</small></td>
+      <small v-if="impact" class="pm-impact">{{ impact }}</small>
+      <small v-else :title="it.reason"><span :class="['chip', tone]">{{ it.status }}</span>{{ short }}</small>
+      <small v-if="difference" class="pm-impact pm-diff">{{difference}}</small></td>
     <td class="pm-to"><span :title="contact">{{ contact }}</span></td>
-    <td class="pm-ta"><button v-if="it.action_route || links.length" type="button" class="btn sm pm-det" @click="detail">{{ it.source==='report' ? '审阅稿件' : (it.action_route || '').startsWith('alert') ? '查预警' : '查看' }}</button>
+    <td class="pm-ta"><button v-if="it.action_route || links.length" type="button" class="btn sm pm-det" @click="detail">{{ it.source==='crash' ? '看依据' : it.source==='report' ? '审阅稿件' : (it.action_route || '').startsWith('alert') ? '查预警' : '查看' }}</button>
       <button v-else-if="it.quick.length" type="button" class="btn sm" :disabled="busy" @click="finish">{{ busy ? '处理中' : it.quick[0].label }}</button></td></tr>`,
   // RJ 10-11：经理首页的待办只给“详情”，采纳、暂不处理等办理动作都在详情页里做
   methods: {
@@ -33,7 +44,7 @@ const PmTodoRow = {
     detail() { const r = this.it.action_route || (this.links[0] && this.links[0].route); if (r) todoGo(r); else if (this.primary) this.main(); } },
   computed: {
     contact() { return PM_CONTACT[this.it.module] || "—"; },
-    cat() { return this.it.module_name || PM_CAT[this.it.module] || "其他"; },
+    cat() { if(this.it.source==="crash")return "待拍板"; return this.it.module_name || PM_CAT[this.it.module] || "其他"; },
     // 说明只留标题里没有的信息：去掉括号里的机制说明，丢掉数字都已在标题里出现的分句；完整说明在悬停提示
     short() {
       const nums = (t) => t.match(/\d+/g) || [];
@@ -67,9 +78,13 @@ const PmCoordRow = {
     reason() {
       const late = this.g.items.filter((i) => i.overdue), max = Math.max(0, ...late.map((i) => +((i.status.match(/(\d+)/) || [])[1] || 0)));
       const t = late.length ? `最长超期 ${max} 天` : "催办链已提请";
-      return this.g.requested ? `${t}；需协调该单位领导层督办` : `${t}；安全主管督办`;
+      return this.g.requested ? `${t}；需协调该单位领导层督办` : t + " · 主管跟进";
     },
-    contact() { return this.g.requested ? `安全主管、${this.unit || "该单位"}负责人` : "安全主管"; },
+    contact() {
+      const roles=[...new Set(this.g.items.map(i=>PM_CONTACT[i.module]).filter(Boolean))];
+      if (this.g.requested) roles.push((this.unit || "该单位")+"负责人");
+      return roles.join("、");
+    },
   },
   methods: { todoGo },
 };
@@ -144,14 +159,14 @@ const PmHome = {
     <load-state compact v-else-if="!d" :loading="true"></load-state>
     <template v-if="d && !err">
     <div class="zb-row pm-r2">
-      <section class="zb-card pm-todo"><div class="zb-ch"><ic n="clipboard"></ic><h2>待我处理</h2><help-tip :text="d.boundary + (out ? '产值为内部产值统计（非计量认证）。' : '')"></help-tip><span class="zb-n" v-if="entries.length">{{ entries.length }}</span><span class="pm-tally tiny muted" v-if="tally">{{ tally }}</span><span class="grow"></span>
+      <section class="zb-card pm-todo"><div class="zb-ch"><ic n="clipboard"></ic><h2>待我处理</h2><help-tip :text="d.boundary + (out ? '产值为内部产值统计（非计量认证）。' : '')"></help-tip><span class="zb-n" v-if="entries.length">{{ entries.length }} 组</span><span class="pm-tally tiny muted" v-if="tally">{{ tally }}</span><span class="grow"></span>
           <button class="zb-link" type="button" v-if="know.n" @click="showKnow">需要知道 {{ know.n }} 项 <ic n="chevron"></ic></button></div>
         <div class="banner warn" role="alert" v-if="d.incomplete">部分待办未加载。<button class="zb-link" @click="load">重新加载</button></div>
         <zb-drawer v-if="knowOpen" title="需要知道" @close="knowOpen = false">
           <button type="button" class="pm-know-item" v-for="p in know.parts" :key="p.source" @click="openPart(p)">{{ p.label }}<b>{{ p.n }} 项 <ic n="chevron"></ic></b></button>
         </zb-drawer>
         <table class="pm-todo-t" v-if="entries.length"><thead><tr><th>事项</th><th>建议对接</th><th>下一步</th></tr></thead>
-          <tbody><template v-for="e in shownEntries" :key="e.key"><pm-coord-row v-if="e.group" :g="e"></pm-coord-row><pm-todo-row v-else :it="e.it" @changed="load"></pm-todo-row></template></tbody></table>
+          <tbody><template v-for="e in shownEntries" :key="e.key"><pm-coord-row v-if="e.group" :g="e"></pm-coord-row><pm-todo-row v-else :it="e.it" :impact="impact(e.it)" :difference="difference(e.it)" @changed="load"></pm-todo-row></template></tbody></table>
         <div class="pm-more" v-if="entries.length > PM_TODO_SHOW"><button class="zb-link" @click="allTodo = !allTodo">{{ allTodo ? '收起' : '另有 ' + (entries.length - PM_TODO_SHOW) + ' 项，展开' }}</button></div>
         <div class="zb-empty" v-if="!entries.length">{{ d.empty && d.empty.title ? d.empty.title : '现在没有需要你协调或拍板的事项' }}</div></section>
       <section class="zb-card pm-brief"><div class="zb-ch"><ic n="file"></ic><h2>管理简报</h2><span class="grow"></span>
@@ -166,8 +181,9 @@ const PmHome = {
       <section :class="['zb-card', 'pm-prog', {shut: shut('prog')}]"><div class="zb-ch" @click="tog('prog')"><ic n="flag"></ic><h2>进度与关键节点</h2><span class="grow"></span><span class="tiny muted" v-if="p6">P6 数据日期 {{ p6.data_date }}</span></div>
         <pm-head :k="kp.prog"></pm-head>
         <div class="zb-body"><ol class="pm-ms" v-if="ms.length"><li v-for="m in ms" :key="m.code"><i></i><div><div class="pm-ms-h"><button type="button" class="zb-link pm-node" v-if="m.code && d.p6?.import_id" @click="todoGo('planck?node=' + encodeURIComponent(m.code) + '&batch=' + d.p6.import_id)" :title="'倒查节点 · ' + m.name"><b>{{ m.short_name || m.name }}</b><ic n="chevron"></ic></button><b v-else>{{ m.short_name || m.name }}</b><span>计划 {{ m.p6_date || '—' }}</span></div>
-          <div class="pm-ms-f">模拟 P50 {{ m.p50 || '—' }} · 按期概率估计 {{ m.prob_label || '未知' }}</div></div></li></ol>
-        <div class="zb-empty" v-else>还没有里程碑预测，导入 P6 计划并运行预测后显示。</div>
+          <div class="pm-ms-f">模拟 P50 {{ m.p50 || '—' }} · 按期概率估计 {{ m.prob_label || '未知' }}</div>
+          <button type="button" class="zb-link pm-diff" v-if="compareNode(m)" @click="todoGo('alert?id='+compareNode(m).id)">{{ compareNode(m).label }}</button></div></li></ol>
+        <div class="zb-empty" v-else>{{ p6 ? '暂无里程碑预测。进入“预测与赶工”核对当前批次和节点。' : '尚无当前计划，请工程主管先导入 P6 计划。' }}</div>
         <div class="zb-foot"><a @click="todoGo('progress?tab=alerts&status=confirmed')">已确认进度预警 <b>{{ alertN.all }}</b> 项</a><a @click="todoGo('progress?tab=forecast')">预测与赶工 <ic n="chevron"></ic></a></div></div></section>
 
       <section :class="['zb-card', 'pm-qual', {shut: shut('qual')}]"><div class="zb-ch" @click="tog('qual')"><ic n="shield"></ic><h2>质量问题与提醒</h2></div>
@@ -288,7 +304,8 @@ const PmHome = {
           groups[k].items.push(it);
         } else out.push({ key: it.id, it });
       }
-      return out;
+      // 仅把待知会的分组移到正式决定后。已明确提请协调的事项保留优先级。
+      return out.filter(e=>!e.group || e.requested).concat(out.filter(e=>e.group && !e.requested));
     },
     tally() {
       const g = this.entries.filter((e) => e.group), a = g.filter((e) => e.requested).length, w = g.length - a;
@@ -327,6 +344,28 @@ const PmHome = {
   unmounted() { this.mq.removeEventListener("change", this.onMq); },
   methods: {
     todoGo, fmtDT,
+    compareNode(m) {
+      for (const a of this.alerts) {
+        const n=a.detail?.node_impacts?.find(x=>x.code===m.code && x.target===m.p6_date);
+        if(pmNodeDifference(a,n,this.cp,this.d.p6?.import_id))
+          return {id:a.id,label:"与交接推算 "+n.projected+" 有分歧 · 核对依据 →"};
+      }
+    },
+    difference(it) {
+      if (it.source!=="crash" || !it.trace) return "";
+      const a=this.alerts.find(x=>x.id===it.trace.id && x.import_id===it.trace.import_id);
+      const nodes=a?.detail?.node_impacts || [];
+      return pmNodeDifference(a,nodes.find(x=>x.predicted)||nodes[0],this.cp,this.d.p6?.import_id);
+    },
+    impact(it) {
+      if (it.source!=="crash" || !it.trace) return "";
+      const a=this.alerts.find(x=>x.id===it.trace.id && x.import_id===it.trace.import_id && x.import_id===this.d.p6?.import_id);
+      if (!a) return "判定已变化，请核对原单";
+      const nodes=a.detail?.node_impacts || [];
+      const m=nodes.find(x=>x.predicted) || nodes[0];
+      if (!m) return "节点影响待核 · 查看原单";
+      return (m.short_name || m.name || m.code)+" · 目标 "+(m.target||"待核")+" · 条件推算 "+(m.projected||"待核")+(nodes.length>1?" 等 "+nodes.length+" 个节点":"");
+    },
     showKnow() { if (this.know.parts.length === 1) this.openPart(this.know.parts[0]); else this.knowOpen = true; },
     openPart(p) { this.knowOpen = false; todoGo(p.route + (p.source === "know_alert" ? "&level=red_orange" : p.ids?.length ? "&ids=" + p.ids.join(",") : "")); },
     // 手机上辅助块默认收起，点标题展开；电脑端始终展开

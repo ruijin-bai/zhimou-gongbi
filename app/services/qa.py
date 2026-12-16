@@ -34,7 +34,7 @@ SCOPES: dict[str, dict] = {
     "archivist": {"sources": ["claims"], "scope": "从日志归并出的停工、缺料、故障等索赔事件和已生成的部位档案概况",
                   "roles": ("manager", "eng_sup", "safety_sup", "leader")},
     "circle": {"sources": ["circle"], "scope": "现场圈里智能体的点评、对 @工笔 的回答和 AI 精选理由", "roles": ("tech", "sub_safety", "manager", "eng_sup", "safety_sup")},
-    "gate": {"sources": ["gate"], "scope": "未来 14 天要开工作业的放行清单：开工结论、缺项和受阻条件", "roles": ("manager", "eng_sup", "safety_sup", "leader", "tech")},
+    "gate": {"sources": ["gate"], "scope": "指定作业的开工条件或未来 14 天的放行清单：开工结论、缺项和受阻条件", "roles": ("manager", "eng_sup", "safety_sup", "leader", "tech")},
     "material": {"sources": ["tickets"], "scope": "材料票据与复试台账：待确认票据、疑点、试块到期和复试状态", "roles": ("tech", "eng_sup", "manager", "safety_sup", "leader")},
     "records": {"sources": ["conceal"], "scope": "隐蔽验收记录（状态、缺拍、待填项）和疑似缺验收资料的作业", "roles": ("manager", "eng_sup", "tech", "safety_sup", "leader")},
 }
@@ -50,12 +50,15 @@ TOPICS = {
     "circle": r"现场圈|精选", "dq": r"日志预审|预审评分", "scribe": r"施工日志|出工|人员投入|机械投入|投入了?多少人|设备故障",
 }
 FID = re.compile(r"(?<![a-z0-9])F(\d{1,9})(?![a-z0-9])", re.I)
+REPORT_ID = re.compile(r"(?<![a-z0-9])R(\d{1,12})(?![a-z0-9])", re.I)
 PART = re.compile(r"(?<!\d)(\d+)\s*[#号]\s*(墩|台|桥|楼|桩|孔|区|段)")
 
 
 def _topics(user, question, agent):
     if agent in SCOPES:
         return [agent]
+    if REPORT_ID.search(question) and re.search(r"周报|月报", question):
+        return ["report"] if can_ask(user, "report") else []
     matched = [key for key, pattern in TOPICS.items() if re.search(pattern, question, re.I)]
     if not {"safety", "quality"}.intersection(matched) and (FID.search(question) or "整改" in question):
         matched += ["safety", "quality"]
@@ -64,8 +67,13 @@ def _topics(user, question, agent):
     return [key for key in matched or ["progress"] if can_ask(user, key)]
 
 
+def _quality_matches(question: str, text: str) -> bool:
+    terms = re.findall(r"钢筋|混凝土|模板|焊缝|保护层|防水|压实度", question)
+    return not terms or any(t in text for t in terms)
+
+
 def _findings_facts(conn, pid: int, agent: str, words: list[str], question="", codes=None, dates=None) -> list[str]:
-    from .findings import LEVEL_NAME, status_label
+    from .findings import LEVEL_NAME, current_body, status_label
     sql = """SELECT f.*,u.name owner FROM findings f LEFT JOIN users u
              ON u.id=f.assignee_id AND u.project_id=f.project_id
              WHERE f.project_id=? AND f.agent=? AND f.confirmed_at IS NOT NULL AND f.status<>'dismissed'"""
@@ -91,9 +99,14 @@ def _findings_facts(conn, pid: int, agent: str, words: list[str], question="", c
                 CASE f.level WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END,f.id DESC LIMIT 160""", params)
     out = []
     for r in rows:
-        body, ver = loads(r["body_json"], {}), loads(r["verify_json"]) or {}
+        body, ver = current_body(r), loads(r["verify_json"]) or {}
         text = f"{r['title']} {body.get('desc', '')} {body.get('measure', '')}"
+        points = "、".join(str(pt.get("item") or "") if isinstance(pt, dict) else str(pt)
+                          for pt in (body.get("points") or []) if pt)
+        text += " " + points
         if not ids:
+            if agent == "quality" and not _quality_matches(question, text):
+                continue
             places = set(PART.findall(text))
             if parts and not parts.intersection(places) and (places or r["activity_code"] not in (codes or ())):
                 continue
@@ -101,6 +114,8 @@ def _findings_facts(conn, pid: int, agent: str, words: list[str], question="", c
                 continue
         out.append(f"[F{r['id']}] {r['created_at'][:10]} {'安全' if agent == 'safety' else '质量'}·{LEVEL_NAME[r['level']]}·{status_label(r)} {r['title']}，"
                    f"责任人{r['owner'] or '未指定'}，期限{r['due_date'] or '未填'}"
+                   + (f" {body['desc']}" if body.get("desc") and body["desc"] != r["title"] else "")
+                   + (f" 质控点：{points[:320]}" if points else "")
                    + (f" 措施：{body.get('measure')}" if body.get("measure") else "") + _verify_fact(ver, r["status"]))
     return out[:40]
 
@@ -130,12 +145,14 @@ def can_ask(user: dict, agent: str | None) -> bool:
     return "roles" not in sc or user["role"] in sc["roles"]
 
 
-def _nudge_facts(conn, user: dict, words: list[str]) -> list[str]:
+def _nudge_facts(conn, user: dict, words: list[str], question="") -> list[str]:
     from . import nudge as nudge_svc
     s = nudge_svc.today_summary(conn, user["project_id"], role=user["role"])
     out = [f"[催办] 今天（{s['day']}）自动提醒 {s['persons']} 人、{s['objects']} 件，升级到主管及以上 {s['escalated_n']} 件，"
            f"因静默时段延后 {s['deferred_quiet']} 件、因每日上限延后 {s['deferred_cap']} 件；催办{'已开启' if s['enabled'] else '已关闭'}"]
     for r in nudge_svc.recent_log(conn, user["project_id"], 60, user["role"]):
+        if re.search("今日|今天", question) and r["at"][:10] != s["day"]:
+            continue
         text = f"{r['subject']} {r['status_text']} {r['to']} {r['owner']}"
         if words and not any(w in text for w in words) and len(out) > 30:
             continue
@@ -146,16 +163,27 @@ def _nudge_facts(conn, user: dict, words: list[str]) -> list[str]:
     return out
 
 
-def _cmd_facts(conn, user: dict, words: list[str]) -> list[str]:
+def _cmd_facts(conn, user: dict, words: list[str], question="") -> list[str]:
     from . import cmd as cmd_svc
     pid, out = user["project_id"], []
+    unfinished = re.search("未完成|没完成|未办结|未结项|未落实|未关闭", question)
     for m in cmd_svc.meeting_list(conn, pid, 8):
-        out.append(f"[例会] {m['date']} {m['title']}")
-        for i in all_(conn, "SELECT * FROM meeting_items WHERE meeting_id=? ORDER BY id", (m["id"],)):
+        if not unfinished:
+            out.append(f"[例会] {m['date']} {m['title']}")
+        for i in all_(conn, "SELECT * FROM meeting_items WHERE meeting_id=? AND project_id=? ORDER BY id", (m["id"], pid)):
             it = cmd_svc.item_view(conn, i)
+            if it.get("recovery_readonly"):
+                if not unfinished and not re.search("超期|逾期|在办|待办|未办|没办|待执行|未执行", question):
+                    out.append(f"[例会] {m['date']} 原批次 #{it['recovery_batch']} 复盘#{it['recovery_case']} "
+                               f"行动项 #{it['id']} {it['recovery_state']}，计划已换版，仅供查阅")
+                continue
+            if unfinished and it["status"] == "done":
+                continue
             state = {"done": "已完成", "overdue": f"超期{it['days_over']}天"}.get(it["status"], "进行中")
-            out.append(f"[例会] {m['date']} 行动项：{it['text']}（责任人{it['owner'] or '未定'}，期限{it['due_date'] or '未定'}，{state}）"
+            out.append(f"[例会] {m['date']} {m['title']} 行动项：{it['text']}（责任人{it['owner'] or '未定'}，期限{it['due_date'] or '未定'}，{state}）"
                        + (f" 关联[F{it['finding']['id']}]{it['finding']['status_name']}" if it["finding"] else ""))
+    if unfinished or "行动项" in question:
+        return out
     names = {u["id"]: u["name"] for u in all_(conn, "SELECT id, name FROM users WHERE project_id=?", (pid,))}
     rows = all_(conn, "SELECT * FROM audit WHERE action IN ('cmd.assign','cmd.nudge') AND user_id IN (SELECT id FROM users WHERE project_id=?) ORDER BY id DESC LIMIT 40", (pid,))
     for a in rows:
@@ -170,15 +198,17 @@ def _cmd_facts(conn, user: dict, words: list[str]) -> list[str]:
     return out
 
 
-def _claims_facts(conn, user: dict, words: list[str]) -> list[str]:
+def _claims_facts(conn, user: dict, words: list[str], dates=None) -> list[str]:
     from . import claims as claim_svc
     out = []
-    for e in claim_svc.list_events(conn, user):
+    for e in claim_svc.list_events(conn, user, *(dates or ())):
         acts = "、".join(f"{_an.fmt(a['code'], a['name'])}" for a in e["activities"][:3])
         out.append(f"[索赔事件] {e['date_from']}~{e['date_to']} {e['cat_name']}（{e['company']}）：涉及{e['log_days']}天日志、{e['n_issues']}条问题"
                    + ("，有停工" if e["halt"] else "") + ("，含未审核日志" if e["unconfirmed"] else "") + (f"；作业 {acts}" if acts else "")
                    + (f"；例：{'；'.join(e['descs'])}" if e["descs"] else ""))
     for r in all_(conn, "SELECT part, summary, created_at FROM site_summaries WHERE project_id=? ORDER BY created_at DESC LIMIT 20", (user["project_id"],)):
+        if dates and not dates[0] <= r["created_at"][:10] <= dates[1]:
+            continue
         out.append(f"[部位档案] {r['part']}（{r['created_at'][:10]}）：{r['summary'][:200]}")
     return out
 
@@ -195,8 +225,24 @@ def _circle_facts(conn, user: dict, words: list[str]) -> list[str]:
     return out
 
 
-def _gate_facts(conn, user: dict, words: list[str]) -> list[str]:
+def _gate_facts(conn, user: dict, words: list[str], codes=None) -> list[str]:
     from . import gate as gate_svc
+    if codes is not None:
+        out = []
+        imp = p6.current_import(conn, user["project_id"])
+        if not imp:
+            return out
+        for code in sorted(codes)[:15]:
+            try:
+                record = gate_svc.detail(conn, user, code, batch=imp["id"])
+            except (gate_svc.NotFound, PermissionError):
+                continue
+            missing = [f"{item['label']}（{item['effective_name']}）" for item in record["conditions"]
+                       if item["effective"] not in ("ready", "na")]
+            gaps = "、".join(missing) or "当前记录未列缺项，实际开工仍需现场核实"
+            out.append(f"[{code}] {record['name']} 批次 {record['import_id']}，计划开工 {record['plan_start'] or '未填'}，"
+                       f"开工条件{record['verdict_name']}，缺项及受阻条件：{gaps}")
+        return out
     d = gate_svc.build_list(conn, user, 14, allow_ai=False)
     if not d["has_plan"]:
         return ["[放行] 还没有导入 P6 计划，没有放行清单"]
@@ -209,8 +255,24 @@ def _gate_facts(conn, user: dict, words: list[str]) -> list[str]:
     return out
 
 
-def _tickets_facts(conn, user: dict, words: list[str]) -> list[str]:
+def _tickets_facts(conn, user: dict, words: list[str], question="") -> list[str]:
     from . import tickets as tk
+    if "试块" in question and re.search(r"到期|临期|送检|逾期|超期", question):
+        # 到期清单按报告强度是否录入判断。送检凭证须另查。
+        upcoming = bool(re.search(r"即将|将要|临期|未来|快到期|近期", question))
+        cutoff = 14 if upcoming else -1 if re.search("逾期|超期", question) else 0
+        parts = set(PART.findall(question))
+        ages = set(re.findall(r"(?<!\d)(7|28)\s*(?:天|日|d)", question, re.I))
+        out = []
+        for item in tk.due_list(conn, user, cutoff)["items"]:
+            if parts and not parts.intersection(PART.findall(item["part"] or "")):
+                continue
+            if ages and str(item["age"]) not in ages or (upcoming and item["days_left"] < 0):
+                continue
+            out.append(f"[试块#{item['specimen_id']}] 浇筑单 {item['pour_id']} {item['part'] or '部位未填'} "
+                       f"{item['grade'] or ''} 第{item['group_no']}组 {item['age']}天龄期 {item['due']} 到期，"
+                       "强度结果未录，是否送检待核对送检凭证")
+        return out[:40]
     rk = tk.risks(conn, user)
     out = [f"[材料] 待确认票据 {rk['pending_tickets']} 张，核对出的疑点 {rk['total']} 条（{rk['note']}）"]
     out += [f"[材料疑点] {tk.KIND_NAME.get(i['kind'], i['kind'])}：{i['title']} {i['detail']}" for i in rk["items"][:40]]
@@ -223,11 +285,14 @@ def _tickets_facts(conn, user: dict, words: list[str]) -> list[str]:
     return out
 
 
-def _conceal_facts(conn, user: dict, words: list[str]) -> list[str]:
+def _conceal_facts(conn, user: dict, words: list[str], question="") -> list[str]:
     from . import conceal as cc
     out = [f"[验收#{r['id']}] {r['part']} {r['template_name']}（{r['status_name']}）验收日{r['inspection_date'] or '未定'}，照片{r['photos']}张"
            + (f"，缺拍{r['missing_shots']}项" if r["missing_shots"] else "") + (f"，待填{r['pending_items']}项" if r["pending_items"] else "")
-           + (f"，监理意见：{r['result_note']}" if r["result_note"] else "") for r in cc.list_records(conn, user)["records"][:60]]
+           + (f"，监理意见：{r['result_note']}" if r["result_note"] else "") for r in cc.list_records(conn, user)["records"]
+           if r["missing_shots"] or not re.search("缺照片|缺拍|缺少照片", question)][:60]
+    if re.search("缺照片|缺拍|缺少照片", question):
+        return out
     g = cc.gaps(conn, user)
     if g["has_plan"]:
         s = g["summary"]
@@ -258,9 +323,27 @@ def _dq_facts(conn, pid: int) -> list[str]:
     return out
 
 
-def _output_facts(conn, pid: int) -> list[str]:
+def _output_facts(conn, pid: int, dates: tuple[str, str] | None = None) -> list[str]:
     ov = output_svc.overview(conn, pid)
-    out = [f"[产值] 周产值 {w['week']}：实际{w['record_actual'] if w['record_actual'] is not None else w['system']}，计划{w['planned']}（{w.get('currency') or '币种未注明'}）" for w in ov["series"][-12:]]
+    out = []
+    for w in reversed(ov["series"][-12:]):
+        start = w["week"]
+        end = (date.fromisoformat(start) + timedelta(days=6)).isoformat()
+        if dates and (end < dates[0] or start > dates[1]):
+            continue
+        actual, planned, system = w["record_actual"], w["planned"], w["system"]
+        if actual is None and planned is None and system is None:
+            continue
+        currency = w.get("currency") or "币种未注明"
+        line = f"[产值] 周产值 {start} 至 {end}（{currency}）："
+        line += f"台账实际 {actual}" if actual is not None else "台账实际未登记"
+        if actual is None and system is not None:
+            line += f"，内部测算 {system}（非业主认证）"
+        line += f"，计划 {planned}" if planned is not None else "，计划未登记"
+        out.append(line)
+    if dates:
+        # 指定期间不夹带其他周的分析或全项目清单数。空周不作证据。
+        return out
     if ov.get("analysis"):
         out.append(f"[产值] 产值分析：{str(ov['analysis'].get('summary') or ov['analysis'])[:400]}")
     out.append(f"[产值] 清单映射：已确认{ov['maps_confirmed']}条，待确认{ov['maps_suggested']}条")
@@ -270,20 +353,44 @@ def _output_facts(conn, pid: int) -> list[str]:
 def _report_facts(conn, pid: int, role: str = "", question: str = "") -> list[str]:
     from ..ai import report_agent
     out = []
-    old = report_svc.superseded_ids(conn, pid)
+    old = report_svc.superseded_ids(conn, pid) | report_svc.returned_ids(conn, pid)
+    requested = {int(i) for i in REPORT_ID.findall(question)}
+    seen = set()
+    kinds = {kind for kind, title in (("week", "周报"), ("month", "月报")) if title in question}
     for r in all_(conn, """SELECT id, kind, status, period_start, period_end, facts_json, narrative_json FROM reports
                            WHERE project_id=? AND (?<>'leader' OR status='published') ORDER BY id DESC""", (pid, role)):
-        if r["id"] in old:
+        period = r["kind"], r["period_start"], r["period_end"]
+        if r["id"] in old or (requested and r["id"] not in requested) or (kinds and r["kind"] not in kinds):
+            continue
+        if (not requested and period in seen) or ("已发布" in question and r["status"] != "published"):
             continue
         if len(out) >= 6:
             break
-        facts = loads(r["facts_json"], {}) or {}
+        try:
+            facts = loads(r["facts_json"], {}) or {}
+        except ValueError:
+            continue
+        if not report_svc.has_snapshot(facts):
+            continue
         if r["status"] == "draft" and report_svc.sources_changed(conn, pid, facts):
             continue
         nar = loads(r["narrative_json"], {})
         if role in R.PM_SCOPE and "产值" not in question:  # 项目经理没问产值时不主动带产值（主动问产值则照常引用，RJ 10-10）
             _f, _t, nar, _c = report_svc.pm_scope(facts, facts.get("template") or report_agent.default_template(r["kind"]), nar, [], drop_output=True)
-        out.append(f"[R{r['id']}] {'周报' if r['kind'] == 'week' else '月报'} {r['period_start']}~{r['period_end']}：{str(nar)[:500]}")
+        # 最新版只按原报告统计行回答。点名 R 编号时不给其他版本兜底，也不带入后来的计划名称。
+        names = report_svc.snapshot_names(facts)
+        quantities = []
+        for row in facts["progress"]:
+            qty = "、".join(f"{x['qty']:g}{x['unit']}" for x in row["qty"])
+            if qty:
+                quantities.append(f"{names.get(row['code'], row['name'])} {qty}")
+        amounts = "本期完成量 " + "；".join(quantities[:10]) + "。" if quantities else ""
+        state = "已发布" if r["status"] == "published" else "未发布草稿"
+        prose = str(_an.enrich(nar, names)).replace("【资料代录】", "")
+        out.append(f"[R{r['id']}] {'周报' if r['kind'] == 'week' else '月报'} {r['period_start']}~{r['period_end']} {state}。{amounts}{prose[:500]}")
+        seen.add(period)
+    if requested:
+        return out
     from .gongbi_more import lessons   # 已确认的月度复盘经验条目，提问时可引用
     return out + lessons(conn, pid)
 
@@ -296,6 +403,24 @@ def _brief_facts(conn, pid: int) -> list[str]:
     return [f"[简报] {b.get('headline')}"] + [f"[简报] [{i.get('area')}] {i.get('title')}：{i.get('detail')} → {i.get('action')}" for i in b.get("items", [])]
 
 
+def project_refusal(conn, user, question, agent):
+    """明确跨项目或指定其他项目时，不拿本项目的同码记录代答。只核对当前项目，不查询别项是否存在。"""
+    if not re.search("项目|project", question, re.I):
+        return None
+    conflict = re.search(r"跨项目|(?:其他|其它|别的|另一[个座]?|上个|所有|全部|多个|各个)项目|"
+                         r"\b(?:other|another|all|across)\s+projects?\b", question, re.I)
+    targets = re.findall(r"(?:项目(?:编号|编码|代码|[=:：#])|project\s+(?:code|id))\s*[=:：#]?\s*([A-Z0-9][A-Z0-9_./-]*)", question, re.I)
+    targets += re.findall(r"([A-Z][A-Z0-9_./-]*[0-9]|[\u4e00-\u9fffA-Z0-9]{2,24}(?:桥|公路|隧道|[一二三四五六七八九0-9]期))项目", question, re.I)
+    if targets:
+        current = conn.execute("SELECT code,name FROM projects WHERE id=?", (user["project_id"],)).fetchone()
+        labels = {(x or "").casefold().removesuffix("项目") for x in (current["name"], current["code"])}
+        conflict = conflict or any(re.sub(r"^(?:请|帮我|查询|切到|查看|调出|看|查)+", "", t).casefold() not in labels
+                                   for t in targets)
+    if conflict:
+        return {**_refuse(question, agent), "answer": "仅能查询当前项目。请核对项目与作业编号后重新提问。"}
+    return None
+
+
 def ask(conn, user: dict, question: str, agent: str | None = None, style: str = "") -> dict:
     """style：自定义智能体（提问人自己设的）的回答要求，只拼进回答提示词、影响表达方式；检索范围仍按 agent，出处与数字照常核对。"""
     question = question.strip()
@@ -306,10 +431,16 @@ def ask(conn, user: dict, question: str, agent: str | None = None, style: str = 
         raise PermissionError("该智能体不在项目经理的查看范围")
     if not can_ask(user, agent):
         raise PermissionError("你的岗位看不到这个智能体的数据，不能向它提问")
+    if refusal := project_refusal(conn, user, question, agent):
+        return refusal
     if user["role"] in R.PM_SCOPE:
         from .brief import ask_scope_ok
         if not ask_scope_ok(question):
             return _refuse(question, agent)
+    # 点名合同引用时，撤版或无权的 C 编号不可用同号新条文代答。
+    if contract_kb.cited_ids(question) and (user["role"] not in contract_kb.READERS or
+            not contract_kb.qa_facts(conn, user, [], question)):
+        return {**_refuse(question, agent), "answer": contract_kb.STALE_CLAUSE}
     from . import resource_agent
     if agent in (None, "", "analyst", "progress") and resource_agent.INTENT.search(question.split("\n追问：")[0]):
         if user["role"] not in ("eng_sup", "manager"):
@@ -344,7 +475,11 @@ def ask(conn, user: dict, question: str, agent: str | None = None, style: str = 
     plan["need"] = [n for n in ("logs", "alerts", "plan") if n in srcs]
     if "plan" in srcs and "logs" in srcs:
         plan["need"].append("progress")
-    explicit = set(re.findall(r"(?<![A-Z0-9])A\d{3,}(?![A-Z0-9])", question.upper()))
+    # 点名陌生作业不能回退到全项目。F/W/L/R/C 等单据编号和 P6 不是作业代码。
+    named = set(re.findall(r"(?<![A-Z0-9])[A-Z]+\d+(?![A-Z0-9])", question.upper()))
+    actual_codes = {k.upper() for k in by_code}
+    explicit = {k for k in named if k in actual_codes or re.fullmatch(r"(?![FWLRC]\d)[A-Z]+\d{3,}", k)}
+    documents = {k for k in named - actual_codes if re.fullmatch(r"[WL]\d+", k)}
     if explicit:
         codes = {k for k in by_code if k.upper() in explicit}
         plan["activity_codes"] = sorted(codes)
@@ -353,7 +488,12 @@ def ask(conn, user: dict, question: str, agent: str | None = None, style: str = 
         local = {a["code"] for a in acts if parts.intersection(PART.findall(a["name"]))}
         codes = codes.intersection(local) or local
         plan["activity_codes"] = sorted(codes)[:10]
-    missing_target = bool((explicit or parts) and not codes)
+    labor = bool(re.search("多少人|出工|人工投入|人员投入", question))
+    both = labor and bool(re.search("完成量|工程量|完成(?:了)?多少", question))
+    if both and words and not explicit:
+        codes = {a["code"] for a in acts if (not parts or a["code"] in codes) and any(w in a["name"] for w in words)}
+        plan["activity_codes"] = sorted(codes)[:10]
+    missing_target = bool((explicit or parts or (both and words)) and not codes)
     if missing_target or (FID.search(question) and "progress" not in topics):
         plan["need"] = []
     dated = bool(re.search(r"上周|本周|本月|今天|今日|昨天|昨日|最近\d+天", question))
@@ -366,17 +506,52 @@ def ask(conn, user: dict, question: str, agent: str | None = None, style: str = 
         if "dq" in srcs:
             facts += _dq_facts(conn, pid)
         if "output" in srcs:
-            facts += _output_facts(conn, pid)
+            facts += _output_facts(conn, pid, (df, dt) if dated else None)
         if "reports" in srcs:
             facts += _report_facts(conn, pid, user["role"], question)
         if "brief" in srcs:
             facts += _brief_facts(conn, pid)
         for s_ in srcs:
-            if s_ in EXTRA_FACTS:
+            if s_ == "gate" and (explicit or parts or codes):
+                targets = {a["code"] for a in acts if a["code"] in codes and
+                           (not parts or parts.intersection(PART.findall(a["name"])))}
+                facts += _gate_facts(conn, user, words, targets)
+            elif s_ in ("tickets", "cmd", "nudge", "conceal"):
+                facts += EXTRA_FACTS[s_](conn, user, words, question)
+            elif s_ == "claims":
+                facts += _claims_facts(conn, user, words, (df, dt) if dated else None)
+            elif s_ in EXTRA_FACTS:
                 facts += EXTRA_FACTS[s_](conn, user, words)
     other_facts, facts = facts, []
-    if "logs" in plan["need"] or "progress" in plan["need"]:
-        rows = all_(conn, """SELECT l.id, l.log_date, l.period, l.content_json, u.name author FROM logs l JOIN users u ON u.id=l.author_id
+    # 直接问实做量时只用有效工程量行。日志原文、计划百分比、预警标题都不能代替工程量。
+    quantity_only = ("logs" in plan["need"]
+                     and re.search(r"完成量|工程量|完成(?:了)?多少|多少(?:根|方|米|吨|立方|平方)|how many (?:piles|units)|quantity", question, re.I)
+                     and not re.search(r"原因|为什么|预警|滞后|对比|计划|风险|多少人|台班|人工|机械|问题|工效", question))
+    if quantity_only:
+        # 点名作业问“完成了多少”时保留可点的作业出处。量仍只引用本期有效行，不掺入计划百分比。
+        link_plan = "plan" in plan["need"] and explicit and re.search(r"完成(?:了)?多少\s*[?？]?\s*$", question)
+        linked = {}
+        plan["need"] = ["logs"]
+        for row in all_(conn, """SELECT lp.log_id,lp.log_date,lp.qty,lp.unit,lp.activity_code,u.name author
+                               FROM log_progress lp JOIN logs l ON l.id=lp.log_id AND l.project_id=lp.project_id
+                               JOIN users u ON u.id=l.author_id
+                               WHERE lp.project_id=? AND l.mode='ai' AND l.status IN ('submitted','approved')
+                               AND lp.voided_at IS NULL AND lp.qty IS NOT NULL AND lp.log_date BETWEEN ? AND ?
+                               ORDER BY lp.log_date DESC, lp.id DESC""", (pid, df, dt)):
+            code = row["activity_code"]
+            label = _an.fmt(code)
+            if (codes and code not in codes) or (not codes and words and not any(w in label for w in words)):
+                continue
+            facts.append(f"[L{row['log_id']}] {row['log_date']} {row['author']} {label} 完成量 {row['qty']:g}{row['unit']}")
+            if link_plan and code in by_code:
+                linked[code] = label
+            if len(facts) >= 120:
+                break
+        facts.extend(f"[{code}] 作业：{name}" for code, name in linked.items())
+    elif "logs" in plan["need"] or "progress" in plan["need"]:
+        rows = all_(conn, """SELECT l.id, l.author_id, l.unit_owner, l.unit_role, l.log_date, l.period, l.content_json, u.name author, b.import_id batch
+                             FROM logs l JOIN users u ON u.id=l.author_id
+                             LEFT JOIN log_plan_basis b ON b.log_id=l.id
                              WHERE l.project_id=? AND l.mode='ai' AND l.status IN ('submitted','approved') AND (l.log_date BETWEEN ? AND ? OR EXISTS (
                                 SELECT 1 FROM log_progress p WHERE p.log_id=l.id AND p.voided_at IS NULL AND p.log_date BETWEEN ? AND ?))
                              ORDER BY l.log_date DESC LIMIT 120""", (pid, df, dt, df, dt))
@@ -385,21 +560,79 @@ def ask(conn, user: dict, question: str, agent: str | None = None, style: str = 
                                WHERE lp.project_id=? AND lp.voided_at IS NULL AND l.status IN ('submitted','approved')
                                AND lp.log_date BETWEEN ? AND ? ORDER BY lp.log_date DESC, lp.id DESC""", (pid, df, dt)):
             progress_by_log.setdefault(p["log_id"], []).append(p)
+        # 其他综合问题也要屏蔽改量、弃用或待核作业的旧施工摘录；保留其他工序和人机记录。
+        changed = {}
+        for item in all_(conn, """SELECT w.author_id,w.unit_owner,w.unit_role,w.log_date,w.period_end,f.field_key FROM logs w
+                                JOIN review_fields f ON f.project_id=w.project_id AND f.ref_id=w.id
+                                WHERE w.project_id=? AND w.mode='ai' AND w.period='week'
+                                AND w.status IN ('submitted','approved') AND w.log_date<=? AND w.period_end>=?
+                                AND f.kind='week_progress' AND f.ref_type='log' AND f.decision IN ('modify','reject','unknown')""",
+                         (pid, dt, df)):
+            changed.setdefault((item["author_id"],item["unit_owner"],item["unit_role"]), []).append(item)
+        current = p6.current_import(conn, pid) if labor and codes else None
+        multi = current and len(all_(conn, "SELECT id FROM p6_imports WHERE project_id=? LIMIT 2", (pid,))) > 1
         for r in rows:
+            if current and r["batch"] != current["id"] and (multi or r["batch"] is not None):
+                continue
             c = loads(r["content_json"], {}) if df <= r["log_date"] <= dt else {}
-            items = [("施工", w.get("activity_code"), f"{w.get('part', '')}{w.get('process', '')}：{w.get('desc', '')}") for w in c.get("works", [])]
+            if labor and (codes or both):
+                # 合问分别查生效数量和日报投入。投入看原日志全部作业，无法分摊时不按比例归属。
+                amounts = {}
+                if both:
+                    for line in progress_by_log.get(r["id"], []):
+                        code = line["activity_code"]
+                        if line["qty"] is not None and (not codes or code in codes):
+                            amounts.setdefault(code, []).append(f"{line['qty']:g}{line['unit'] or '（单位待核）'}")
+                assigned = {x.get("activity_code") for field in ("works", "progress") for x in c.get(field) or []}
+                assigned.update(x["activity_code"] for x in progress_by_log.get(r["id"], []))
+                staffing = "、".join(f"{x.get('trade') or '人员'}{x['count']}人" for x in c.get("labor") or []
+                                     if x.get("count") is not None) if r["period"] == "day" else ""
+                if staffing and assigned.intersection(codes):
+                    for code in sorted(assigned.intersection(codes)):
+                        amounts.setdefault(code, [])
+                for code, qty in amounts.items():
+                    pieces = ["完成量 " + "、".join(qty)] if qty else []
+                    if staffing and assigned == {code}:
+                        pieces.append("日报投入 " + staffing)
+                    elif staffing:
+                        pieces.append("同一日报涉及多项或归属不清，人员不可分摊")
+                    if pieces:
+                        facts.append(f"[L{r['id']}] {r['log_date']} {r['author']} {_an.fmt(code)} " + "，".join(pieces))
+                continue
+            skip = {x["field_key"] for x in changed.get((r["author_id"],r["unit_owner"],r["unit_role"]), [])
+                    if x["log_date"] <= r["log_date"] <= x["period_end"]}
+            items = [("施工", w.get("activity_code"), "：".join(filter(None, [
+                         (w.get("part") or "") + (w.get("process") or ""), w.get("desc")])))
+                     for w in c.get("works", []) if not skip or (w.get("activity_code") and w["activity_code"] not in skip)]
             # 同一工程量不同时引用日草稿和周确认，逐项决定以实际生效行和归属日期为准。
             for p in progress_by_log.get(r["id"], []):
                 amount = f"{p['qty']:g}{p['unit']}" if p["qty"] is not None else ""
                 pct = f"累计{p['pct']:g}%" if p["pct"] is not None else ""
-                items.append(("进度", p["activity_code"], f"{p['log_date']} {amount} {pct}"))
-            items += [("问题", i.get("activity_code"), f"{i.get('type')}/{i.get('severity')}：{i.get('desc')} 措施：{i.get('measure')}") for i in c.get("issues", [])]
+                if amount or pct:
+                    items.append(("进度", p["activity_code"], f"{p['log_date']} {amount} {pct}"))
+            for issue in c.get("issues", []):
+                if topics == ["quality"] and issue.get("type") not in ("质量", "quality"):
+                    continue
+                detail = " ".join(filter(None, [issue.get("type"), issue.get("severity"), issue.get("desc"),
+                                               "措施：" + issue["measure"] if issue.get("measure") else ""]))
+                if issue.get("desc") or issue.get("measure"):
+                    items.append(("问题", issue.get("activity_code"), detail))
             if r["period"] == "day":
                 items += [("人员", None, f"{x['trade']}{x['count']}人") for x in c.get("labor", []) if x.get("count") is not None]
                 items += [("机械", None, f"{x['name']}{x['count']}台 {x.get('status', '')}") for x in c.get("machinery", []) if x.get("count") is not None]
             for kind, code, text in items:
-                hit = code in codes if codes else (not words or any(w in text for w in words))
-                if re.search("多少人|出工|人工投入", question) and kind != "人员":
+                if not text.strip():
+                    continue
+                if topics == ["quality"]:
+                    if kind != "问题" or not _quality_matches(question, text):
+                        continue
+                    places = set(PART.findall(text))
+                    if parts and places and not parts.intersection(places):
+                        continue
+                    hit = (code in codes if codes else not parts) or bool(not explicit and parts.intersection(places))
+                else:
+                    hit = code in codes if codes else (not words or any(w in text for w in words))
+                if labor and kind != "人员":
                     hit = False
                 if hit:
                     facts.append(f"[L{r['id']}] {r['log_date']} {r['author']} {kind}{'(' + _an.fmt(code) + ')' if code else ''}：{text}")
@@ -416,7 +649,12 @@ def ask(conn, user: dict, question: str, agent: str | None = None, style: str = 
                 d = loads(a["detail_json"], {})
                 judge = facts_svc.alert_judgement(conn, a) if a["explanation_json"] else ""  # 与最新判定天数不一致的旧分析不再引用
                 milestones = "、".join(m["name"] for m in d.get("milestones") or [] if m.get("name"))
-                slip = f"，滞后{d['slip_days']}天" if d.get("slip_days") is not None and "滞后" not in a["title"] else ""
+                slip = ""
+                if not re.search(r"滞后\s*\d+(?:\.\d+)?\s*天", a["title"]):
+                    if d.get("slip_days") is not None:
+                        slip = f"，滞后{d['slip_days']}天"
+                    elif re.search("滞后(?:了)?(?:多少|几)天", question):
+                        slip = "，本条预警未记录滞后天数，请核对同期进度与计划依据"
                 slack = f"，总浮时{d['total_float_d']}天" if d.get("total_float_d") is not None and "浮时" not in a["title"] else ""
                 status = {"open": "待确认", "pending": "待确认", "confirmed": "已确认", "closed": "已关闭"}.get(a["status"], a["status"])
                 facts.append(f"[W{a['id']}] {a['as_of']} {a['title']}（{status}{slip}{slack}）"
@@ -434,6 +672,8 @@ def ask(conn, user: dict, question: str, agent: str | None = None, style: str = 
             facts.append(f"[{a['code']}] {_an.label(a['code'], a['name'])}：P6计划 {a.get('early_start') or '未填'}~{a.get('early_finish') or '未填'}{slack}，"
                          f"{baseline}（数据日期{imp['data_date'] if imp else '无'}），{latest}")
     facts = facts + other_facts[:80] + log_facts
+    if documents and topics == ["progress"]:
+        facts = [line for line in facts if line.partition("]")[0][1:] in documents]
     if not scope and user["role"] in contract_kb.READERS and contract_kb.CONTRACT_RE.search(question) and contract_kb.has_library(conn, pid):
         scope_text = "、".join(filter(None, (scope_text, "合同条款库")))
         facts = contract_kb.qa_facts(conn, user, words, question) + facts   # 问到合同/条款/规范：条款库原文排在前面，回答标 [C编号]
@@ -454,10 +694,25 @@ def ask(conn, user: dict, question: str, agent: str | None = None, style: str = 
     ans, problems = qa_agent.verify_answer(res.data, facts_text, question, len(facts))   # 出处只认检索结果里的编号，数字必须有出处
     if problems:
         ans = qa_agent.rule_answer(facts_text, "回答里的数字或出处无法核实")
+    if not facts and len(topics) == 1:
+        gap = {"quality": "未查到匹配的已确认质量问题、质控提醒或有效质量日志，请核对部位及质控记录。",
+               "gate": "未查到适用的作业条件，请核对当前计划批次、作业编号、部位和查看范围。不能据此放行。",
+               "output": "未查到所问期间可用的周产值记录。请核对台账、币种与清单映射，实际与计划均不能按零处理。"}
+        if both:
+            gap["scribe"] = "未找到所问作业的有效数量或可归属人员记录。请核对期间、部位和原日志。"
+        if "行动项" in question:
+            gap["dispatch"] = "最近八次已确认例会中未查到匹配的行动项。请核对会议、责任人及关联原单。"
+        if re.search("缺照片|缺拍|缺少照片", question):
+            gap["records"] = "未查到已登记且标为缺拍的验收记录。未报验的作业须另查，不能据此认定资料已齐。"
+        if "试块" in question:
+            gap["material"] = "可查台账中未找到对应的到期缺结果记录。请核对留样、龄期、送检凭证及试验报告，不能据此确认已送检。"
+        if topics[0] in gap:
+            ans = {"answer": gap[topics[0]], "refs": []}
     # 卡片交接要求检索对象和正文引用均唯一；即便模型只展示第一条，也不代替人选择。
     target = next(iter(targets_for_action)) if len(targets_for_action) == 1 else None
     if not target or problems or target not in ans["refs"] or set(FID.findall(ans["answer"])) != {target[1:]}:
         target = None
     return {"question": question, "plan": plan, "answer": ans["answer"], "refs": ans["refs"], "facts_count": len(facts),
             "action_target": target,
+            "_answer_run_id": res.run_id, "_plan_run_id": getattr(plan_res, "run_id", None),
             "topics": topics, "provider": res.provider, "agent": agent if scope else None, "scope": scope_text, "degraded": bool(res.degraded or plan_res.degraded or problems)}

@@ -78,7 +78,7 @@ def test_dispatch_and_nudge_link_to_finding(env):
     _team(env)
     fid = _finding(env, None)
     ss = login("ss")
-    assert ss.put(f"/api/findings/{fid}/assignee", json={"assignee_id": env["users"]["tech1"]}).status_code == 200
+    assert ss.put(f"/api/findings/{fid}/assignee", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "assignee_id": env["users"]["tech1"]}).status_code == 200
     assert ss.post(f"/api/findings/{fid}/nudge", json={"text": "今天完成"}).status_code == 200
     want = {"route": "finding", "params": {"id": str(fid)}}
     assert _link(_rows(env["users"]["tech1"], "新派单%")[-1]) == want

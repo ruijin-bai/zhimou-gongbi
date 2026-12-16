@@ -329,6 +329,85 @@ def test_specimen_required_missing_and_due(env):
     assert eng.delete(f"/api/specimens/{s3['id']}").status_code == 200
 
 
+def test_concrete_wrong_units_need_explicit_correction(env, monkeypatch):
+    c = _world(env)
+    tech = c["tech1"]
+    draft = _draft(tech)
+    for qty in ("8 吨", "8kg", "8 m²", "8-9"):
+        _confirm(tech, draft["id"], expect=400, fields={"qty": qty})
+    assert _confirm(tech, draft["id"], fields={"qty": "8.5 m³"})["fields"]["qty"] == 8.5
+    original = TA.mock_payload
+    monkeypatch.setattr(TA, "mock_payload", lambda *a: {**original(*a), "qty": 8, "unit": "吨"})
+    bad = _draft(tech)
+    assert bad["fields"]["qty"] is None and bad["fields"]["unit"] == "吨"
+    _confirm(tech, bad["id"], expect=400, fields={"qty": 8})
+    fixed = _confirm(tech, bad["id"], fields={"qty": 8, "unit": "m³"})
+    assert fixed["fields"]["unit"] == "m³" and fixed["ai_fields"]["unit"] == "吨"
+
+
+def test_concrete_assignment_excludes_neighboring_parts_and_foreign_units(env):
+    c = _world(env)
+    tech, other, eng = c["tech1"], c["tech2"], c["eng"]
+    a, b = [_pour(tech, part=part)["id"] for part in ("3#墩承台", "4#墩承台")]
+    f = {"qty": 8, "part": "3号墩承台"}
+    tid = _draft(tech)["id"]
+    _confirm(tech, tid, expect=400, fields=f, pour_id=b)
+    _confirm(tech, tid, expect=400, fields={**f, "part":"Pier No. 3"}, pour_id=b)
+    _confirm(tech, tid, expect=400, fields=f, new_pour={"part":"5#墩"})
+    assert len(eng.get("/api/pours").json()["items"]) == 2
+    cand = tech.get("/api/pours/candidates", params={"part":f["part"], "grade":"C30", "day":D(0)})
+    assert [p["id"] for p in cand.json()["items"]] == [a]
+    assert tech.get("/api/pours/candidates?day=not-a-day").status_code == 400
+    _confirm(tech, tid, fields=f, pour_id=a)
+    assert tech.post(f"/api/tickets/{tid}/pour", json={"pour_id": b}).status_code == 400
+    _confirm(eng, tid, expect=400, fields={"part":"4#墩承台"})
+    assert tech.put(f"/api/pours/{a}", json={"part":"5#墩承台"}).status_code == 409
+    _confirm(other, _draft(other)["id"], expect=404, fields=f, new_pour={"part":"3#墩承台"})
+    assert other.get(f"/api/pours/{a}").status_code == 404
+    assert [_pour_view(eng, p)["actual_qty"] for p in (a,b)] == [8,0]
+    assert _pour_view(eng, a)["records"][0]["ticket_id"] == tid
+
+
+def test_concrete_pier_number_english_is_only_a_conflict_guard():
+    from app.services import parts
+    assert parts.conflicts("Pier 3", "Pier 4")
+    assert parts.conflicts("Pier No. 03", "4#墩承台")
+    assert parts.conflicts("PIER #3", "4号墩")
+    assert not parts.conflicts("Pier 3", "3号墩")
+    assert not parts.conflicts("Pier 3 and Pier 4", "4号墩")
+    assert not parts.conflicts("Pier 3-4", "4号墩")
+    assert not parts.conflicts("Pier 3A", "4号墩")
+    assert parts.part_from_text("Pier 3") is None
+
+
+def test_concrete_bound_activity_and_station(env):
+    from conftest import sample_xer
+    c = _world(env)
+    assert c["admin"].post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).is_success
+    tech = c["tech1"]
+    assert tech.post("/api/pours", json={"part":"4#墩承台", "activity_code":"A1030"}).status_code == 400
+    pid = _pour(tech, part="3#墩 K1+015", activity_code="A1030")["id"]
+    _confirm(tech, _draft(tech)["id"], expect=400, fields={"part":"3#墩 K1+105"}, pour_id=pid)
+    assert tech.put(f"/api/pours/{pid}", json={"part":"4#墩 K1+015"}).status_code == 400
+    assert _pour_view(tech,pid)["trucks"] == 0
+
+
+def test_specimen_result_old_window_cannot_replace_original(env):
+    c = _world(env)
+    tech, eng, pm = c["tech1"], c["eng"], c["pm"]
+    p = _pour(tech)
+    path = f"/api/pours/{p['id']}"
+    s = tech.post(path + "/specimens", json={"group_no":"S-1","molded_date":D(30)}).json()
+    url = f"/api/specimens/{s['id']}/result"
+    assert eng.post(url, json={"age":28,"mpa":32.1,"report_no":"R-1"}).status_code == 200
+    assert pm.post(url, json={"age":28,"mpa":25.2,"report_no":"R-2"}).status_code == 409
+    assert tech.put(path, json={"part":"4#墩承台"}).status_code == 409
+    assert pm.post(url, json={"age":7,"mpa":22.0,"report_no":"R-3"}).status_code == 200
+    result = _pour_view(tech,p["id"])["specimen_list"][0]
+    assert result["r28"]["report_no"] == "R-1" and result["r28"]["mpa"] == 32.1
+    assert result["r7"]["report_no"] == "R-3"
+
+
 def test_specimen_required_by_volume(env):
     c = _world(env)
     eng = c["eng"]
@@ -452,9 +531,12 @@ def test_used_before_retest_warning(env):
     # 已送检 / 不合格同样预警；合格后消失；无需复试不预警
     eng.put(f"/api/batches/{r['batch_id']}/retest", json={"status": "sampled"})
     assert len(_used(eng)) == 1
-    eng.put(f"/api/batches/{r['batch_id']}/retest", json={"status": "fail", "report_no": "F1"})
+    failed = eng.put(f"/api/batches/{r['batch_id']}/retest", json={"status": "fail", "report_no": "F1"})
+    assert failed.status_code == 200
     assert len(_used(eng)) == 1
-    eng.put(f"/api/batches/{r['batch_id']}/retest", json={"status": "pass", "report_no": "P1"})
+    path = f"/api/batches/{r['batch_id']}/retest"
+    assert eng.put(path, json={"status": "pass", "report_no": "P1"}).status_code == 409
+    assert eng.put(path, json={"status": "pass", "report_no": "P1", "version":failed.json()["version"]}).status_code == 200
     assert _used(eng) == []
     # 分包单位只会被自己范围内的日志触发
     r2 = _receipt(tech, qty=10, batch_no="U2", issued_at=D(5))
@@ -650,3 +732,15 @@ def test_risks_shape(env):
     r = eng.get("/api/tickets/risks").json()
     assert r["counts"] == {"ticket_unassigned": 1}                     # 砼小票未归单元也要提示
     assert all("_to" not in i for i in r["items"])
+
+
+def test_agent_due_specimens_need_report_not_assumed_shipping(env):
+    eng = _world(env)["eng"]
+    p = _pour(eng, day=D(29))
+    url = f"/api/pours/{p['id']}/specimens"
+    for offset in (29, 28, 27):
+        assert eng.post(url, json={"molded_date": D(offset), "group_no": "T" + str(offset)}).status_code == 200
+    d = eng.post("/api/ask", json={"agent": "material", "question": "28天试块有哪些到期未送检？"}).json()
+    assert d["facts_count"] == 2 and len(d["refs"]) == 2
+    assert "T28" in d["answer"] and "T29" in d["answer"] and "T27" not in d["answer"]
+    assert "待核对送检凭证" in d["answer"] and "待确认票据" not in d["answer"]

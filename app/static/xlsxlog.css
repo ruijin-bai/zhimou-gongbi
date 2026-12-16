@@ -1,0 +1,38 @@
+/* Excel 日报核量。只作用于本页，长作业名在选择框下方完整显示。 */
+.ra.xl :is(.zb-card, .xl-row, .xl-segment, .xl-activity, .xl-kv label) { min-width: 0; overflow-wrap: anywhere; }
+.ra.xl .xl-row { padding-block: 18px; margin-top: 12px; scroll-margin-block: 88px 178px; }
+.ra.xl .xl-row.done { opacity: 1; }
+.ra.xl .xl-row-id { color: var(--brand); font-weight: 600; font-size: 13px; }
+.ra.xl .xl-row > .small, .ra.xl .xl-kv { margin-top: 5px; }
+.ra.xl .xl-note, .ra.xl .xl-activity span { color: var(--ink2); }
+.ra.xl .xl-err { color: var(--red); margin-block: 6px; }
+.ra.xl .xl-segment { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px 12px; margin: 12px 0; }
+.ra.xl .xl-segment legend { padding-inline: 6px; color: var(--brand); font-size: 14px; font-weight: 600; }
+.ra.xl .xl-whole, .ra.xl .xl-seg-fields { display: grid; gap: 10px; align-items: end; font-size: 13px; }
+.ra.xl .xl-whole { grid-template-columns: 1fr minmax(132px, 18%); margin-top: 12px; align-items: start; }
+.ra.xl .xl-seg-fields { grid-template-columns: minmax(0, 2fr) minmax(130px, 1fr) auto; }
+.ra.xl .xl-seg-fields .xl-activity, .ra.xl .xl-reason-field { grid-column: 1 / -1; }
+.ra.xl .xl-seg-fields .xl-proof { grid-column: 1 / 3; }
+.ra.xl .xl-whole .xl-activity { padding-top: 1.55em; }
+.ra.xl .xl-activity { display: grid; gap: 6px 10px; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.ra.xl .xl-activity span { grid-column: 1 / -1; }
+.ra.xl .xl-row .in { display: block; width: 100%; min-width: 0; max-width: 100%; margin: 0; }
+.ra.xl .xl-row :is(input, select, button) { scroll-margin-block: 80px 180px; }
+.ra.xl .xl-split-foot { display: flex; gap: 6px 14px; align-items: center; flex-wrap: wrap; }
+.ra.xl .xl-balance { font-weight: 600; font-size: 14px; color: var(--brand); font-variant-numeric: tabular-nums; }
+.ra.xl .xl-go { padding-block: 10px; }
+.ra.xl .xl-go .xl-err { max-height: 6em; overflow-y: auto; }
+@media (max-width: 860px) {
+  .ra.xl .xl-go { bottom: calc(58px + env(safe-area-inset-bottom)); }
+  .ra.xl .xl-row .rt-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ra.xl .xl-row .rt-seg button { min-height: 44px; padding-inline: 3px; }
+  .ra.xl .xl-whole, .ra.xl .xl-seg-fields, .ra.xl .xl-activity { grid-template-columns: minmax(0, 1fr); }
+  .ra.xl .xl-whole .xl-activity { padding-top: 0; }
+  .ra.xl .xl-seg-fields .xl-proof { grid-column: auto; }
+  .ra.xl .xl-row .work-search input { min-height: 44px; }
+  .ra.xl .xl-row label { font-size: 14px; }
+  .ra.xl .xl-remove { justify-self: end; }
+}
+@media (max-height: 520px) {
+  .ra.xl .xl-go { position: static; }
+}

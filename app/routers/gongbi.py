@@ -51,11 +51,14 @@ class NoticeIn(BaseModel):
 
 
 class ReplyIn(BaseModel):
+    receipt_id: int | None = Field(None, gt=0)
+    expected_revision: str | None = Field(None, max_length=64)
     text: str = Field(..., max_length=600)
     finish_date: str = ""
 
 
 class ReviewIn(BaseModel):
+    expected_revision: str | None = Field(None, max_length=64)
     accept: bool
     reason: str = Field("", max_length=300)
 
@@ -67,7 +70,9 @@ class RuleIn(BaseModel):
 
 def register(app) -> None:
     from fastapi import Depends, HTTPException
-    from fastapi.responses import FileResponse
+    from io import BytesIO
+    from urllib.parse import quote
+    from fastapi.responses import Response
 
     from .. import main as M
     from ..ai import docs_registry as reg
@@ -121,9 +126,13 @@ def register(app) -> None:
         return wrap(svc.edit, conn, user, did, body.narrative, body.confirm, body.verified, body.expected_revision)
 
     @app.get("/api/gongbi/docs/{did}/docx")
-    def gongbi_docx(did: int, user=Depends(reader), conn=Depends(M.db)):
-        path, name = wrap(svc.to_docx, conn, user, did)
-        return FileResponse(path, filename=name)
+    def gongbi_docx(did: int, expected_revision: str | None = None, user=Depends(reader), conn=Depends(M.db)):
+        # 每个请求持有自己的文件，避免旧草稿下载和确认件共用路径。
+        buf = BytesIO()
+        _, name = wrap(svc.to_docx, conn, user, did, output=buf, expected_revision=expected_revision)
+        return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        headers={"Cache-Control": "private, no-store",
+                                 "Content-Disposition": f"attachment; filename*=utf-8''{quote(name)}"})
 
     @app.get("/api/gongbi/refs")
     def gongbi_refs(kind: str, user=Depends(reader), conn=Depends(M.db)):
@@ -145,11 +154,11 @@ def register(app) -> None:
 
     @app.post("/api/gongbi/letters/{lid}/reply")
     def gongbi_letter_reply(lid: int, body: ReplyIn, user=Depends(M.current_user), conn=Depends(M.db)):
-        return wrap(sl.reply, conn, user, lid, body.text, body.finish_date)
+        return wrap(sl.reply, conn, user, lid, body.text, body.finish_date, body.expected_revision, body.receipt_id)
 
     @app.post("/api/gongbi/letters/{lid}/review")
     def gongbi_letter_review(lid: int, body: ReviewIn, user=Depends(M.current_user), conn=Depends(M.db)):
-        return wrap(sl.review, conn, user, lid, body.accept, body.reason)
+        return wrap(sl.review, conn, user, lid, body.accept, body.reason, body.expected_revision)
 
     @app.get("/api/claims/notices")
     def claim_notices(user=Depends(claim_reader), conn=Depends(M.db)):
@@ -162,14 +171,17 @@ def register(app) -> None:
 
     @app.put("/api/claims/notices")
     def claim_notice_set(body: NoticeIn, user=Depends(claim_writer), conn=Depends(M.db)):
-        out = None
-        if body.aware_date:
-            out = wrap(cn.set_aware, conn, user, body.key, body.aware_date, body.note)
-        if body.status:
-            out = wrap(cn.decide, conn, user, body.key, body.status, body.reason, body.letter_id)
-        if out is None:
-            raise HTTPException(400, "未提供要修改的内容")
-        return out
+        from ..db import tx
+        # 同一次登记的日期和关联函一并核验，拒绝时不保留半次变更。
+        with tx(conn):
+            out = None
+            if body.aware_date:
+                out = wrap(cn.set_aware, conn, user, body.key, body.aware_date, body.note)
+            if body.status:
+                out = wrap(cn.decide, conn, user, body.key, body.status, body.reason, body.letter_id)
+            if out is None:
+                raise HTTPException(400, "未提供要修改的内容")
+            return out
 
     @app.get("/api/claims/notice-rule")
     def claim_notice_rule(user=Depends(M.current_user), conn=Depends(M.db)):

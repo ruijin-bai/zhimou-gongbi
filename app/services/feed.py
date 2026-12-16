@@ -11,12 +11,15 @@ scope_ids（本单位范围）仍给部位档案等非现场圈功能使用。
 from __future__ import annotations
 
 import re
+import hashlib
+from io import BytesIO
+from PIL import Image, ImageOps
 from collections import defaultdict
 from datetime import date
 
 from .. import roles as R
 from ..db import all_, audit, dumps, insert, loads, now_iso, one
-from . import circle_board as board
+from . import circle_board as board, log_units
 from .media import geo_of
 
 
@@ -42,8 +45,11 @@ def can_see_author(conn, user: dict, uid: int | None) -> bool:
 
 def media_in_circle(conn, user: dict, m: dict) -> bool:
     """这张照片是否出现在现场圈里（随手拍、整改照片、随手记附图、讨论组帖子）：分包单位可看现场圈里的照片，其他照片仍按本单位范围。"""
-    if m["purpose"] in ("safety", "rectify"):
-        return True
+    if m["purpose"] == "safety":
+        return not (m.get("original_name") or "").startswith("扫码_")
+    if m["purpose"] == "rectify":
+        return bool(one(conn, "SELECT id FROM findings WHERE project_id=? AND rectify_media_id=?",
+                        (user["project_id"], m["id"])))
     for n in all_(conn, "SELECT media_json FROM notes WHERE project_id=? AND media_json LIKE ?", (user["project_id"], f"%{m['id']}%")):
         if m["id"] in loads(n["media_json"], []):
             return True
@@ -93,7 +99,7 @@ def _geo_sql(geo: dict | None) -> tuple[str, list]:
 
 
 def _note_raw(conn, n: dict) -> dict:
-    return {"key": f"note:{n['id']}", "kind": "note", "author_id": n["author_id"], "time": n["created_at"], "text": n["text"],
+    return {"key": f"note:{n['id']}", "kind": "note", "unit_company": n.get("unit_company"), "unit_role": n.get("unit_role"), "author_id": n["author_id"], "time": n["created_at"], "text": n["text"],
             "media": loads(n["media_json"], []), "voice": n["source"] == "voice", "geo": _note_geo(conn, n)}
 
 
@@ -105,6 +111,11 @@ def _snap_raw(uid: int, ms: list[dict]) -> dict:
 
 def _rect_raw(conn, user, m: dict) -> dict:
     f = one(conn, "SELECT * FROM findings WHERE rectify_media_id=? AND project_id=?", (m["id"], user["project_id"]))
+    if f and f["ref_type"] == "media" and R.is_sub(user["role"]):
+        from . import findings
+        origin = one(conn, "SELECT id,original_name FROM media WHERE id=? AND project_id=?", (f["ref_id"], user["project_id"]))
+        if origin and (origin["original_name"] or "").startswith("扫码_") and not findings.scan_photo_allowed(conn, user, origin):
+            f = None
     return {"key": f"rect:{m['id']}", "kind": "rect", "author_id": m["uploader_id"], "time": m["uploaded_at"], "media": [m["id"]],
             "finding": f, "geo": geo_of(m)}
 
@@ -144,7 +155,7 @@ def _notes(conn, user, ids, before, limit, geo=None) -> list[dict]:
 
 def _snaps(conn, user, ids, before, limit, geo=None) -> list[dict]:
     """随手拍：同一人同一分钟上传的归为一条，组内取最小照片 id 作键，后续补传不改变键。"""
-    q, p = "SELECT * FROM media WHERE project_id=? AND purpose='safety'", [user["project_id"]]
+    q, p = "SELECT * FROM media WHERE project_id=? AND purpose='safety' AND substr(original_name,1,3)<>'扫码_'", [user["project_id"]]
     if ids is not None:
         q += f" AND uploader_id IN ({_in(ids)})"
         p += ids
@@ -220,10 +231,10 @@ def raw_by_key(conn, user: dict, key: str) -> dict | None:
         n = one(conn, "SELECT * FROM notes WHERE id=? AND project_id=?", (rid, pid))
         return _note_raw(conn, n) if n else None
     if kind == "snap":
-        m = one(conn, "SELECT * FROM media WHERE id=? AND project_id=? AND purpose='safety'", (rid, pid))
+        m = one(conn, "SELECT * FROM media WHERE id=? AND project_id=? AND purpose='safety' AND substr(original_name,1,3)<>'扫码_'", (rid, pid))
         if not m:
             return None
-        ms = all_(conn, "SELECT * FROM media WHERE project_id=? AND purpose='safety' AND uploader_id=? AND substr(uploaded_at,1,16)=substr(?,1,16) ORDER BY id",
+        ms = all_(conn, "SELECT * FROM media WHERE project_id=? AND purpose='safety' AND substr(original_name,1,3)<>'扫码_' AND uploader_id=? AND substr(uploaded_at,1,16)=substr(?,1,16) ORDER BY id",
                   (pid, m["uploader_id"], m["uploaded_at"]))
         raw = _snap_raw(m["uploader_id"], ms or [m])
         raw["key"] = key
@@ -249,6 +260,9 @@ def _media_view(mid: int) -> dict:
 
 def _post(conn, user, raw: dict, people: dict[int, dict], hazards: dict[int, list[dict]]) -> dict:
     a = people.get(raw["author_id"], {})
+    record = raw.get("log") or raw
+    if "unit_company" in record:
+        a = dict(a, company=log_units.label(record), role=record.get("unit_role") or "")
     author = {"id": raw["author_id"], "name": a.get("name", "已离职"), "role_name": R.user_role_name(a),
               "company": a.get("company") or "", "mine": raw["author_id"] == user["id"]}
     base = {"key": raw["key"], "kind": raw["kind"], "time": raw["time"], "author": author,
@@ -300,7 +314,7 @@ def _post(conn, user, raw: dict, people: dict[int, dict], hazards: dict[int, lis
         if raw["issues"]:
             base["text"] += f"\n记录了 {raw['issues']} 个问题。"
         # 技术员只能打开自己的日志；安全员不看施工日志；港湾岗位可看
-        if user["role"] != "sub_safety" and (not R.is_sub(user["role"]) or lg["author_id"] == user["id"]):
+        if (not R.is_sub(user["role"]) and lg["author_id"] != user["id"]) or (lg["author_id"] == user["id"] and log_units.same(lg,user)):
             base["link"] = {"route": "log", "params": {"id": lg["id"]}}
     elif k == "notice":
         base["tag"] = "置顶公告" if raw.get("pinned") else "公告"
@@ -365,12 +379,15 @@ def _attach_social(conn, user, posts: list[dict]) -> None:
                         f"WHERE l.project_id=? AND l.post_key IN ({marks}) ORDER BY l.created_at", [user["project_id"], *keys]):
         likes[r["post_key"]].append(r)
     comments: dict[str, list[dict]] = defaultdict(list)
-    rows = all_(conn, f"SELECT c.id, c.post_key, c.user_id, c.text, c.created_at, c.reply_to, c.quote, c.featured, u.name, u.role, u.company FROM feed_comments c "
+    rows = all_(conn, f"SELECT c.id, c.post_key, c.user_id, c.text, c.created_at, c.reply_to, c.quote, c.featured, u.name, u.role, u.company, "
+                      "CASE WHEN r.photo IS NOT NULL THEN r.id END photo_id FROM feed_comments c "
+                      "LEFT JOIN circle_replies r ON r.comment_id=c.id AND r.project_id=c.project_id AND r.user_id=c.user_id "
                       f"JOIN users u ON u.id=c.user_id WHERE c.project_id=? AND c.post_key IN ({marks}) ORDER BY c.id", [user["project_id"], *keys])
     who = {r["id"]: r["name"] for r in rows}
     for r in rows:
         comments[r["post_key"]].append({"id": r["id"], "name": r["name"], "role_name": R.role_name(r["role"]), "text": r["text"],
                                         "time": r["created_at"], "mine": r["user_id"] == user["id"], "quote": r["quote"] or "",
+                                        "photo": f"/api/circle/replies/{r['photo_id']}/photo" if r["photo_id"] else None,
                                         "featured": bool(r["featured"]), "reply_to": {"id": r["reply_to"], "name": who.get(r["reply_to"], "已删除的评论")} if r["reply_to"] else None})
     # Agent 同事的点评与 @工笔 回答并入同一评论区（带 agent 标记），同秒时人的评论在前
     from . import feed_agents
@@ -552,9 +569,10 @@ def _author_of(conn, user: dict, key: str) -> int | None:
     if kind == "note":
         row = one(conn, "SELECT author_id a FROM notes WHERE id=? AND project_id=?", (rid, pid))
     elif kind == "snap":
-        row = one(conn, "SELECT uploader_id a FROM media WHERE id=? AND project_id=? AND purpose='safety'", (rid, pid))
+        row = one(conn, "SELECT uploader_id a FROM media WHERE id=? AND project_id=? AND purpose='safety' AND substr(original_name,1,3)<>'扫码_'", (rid, pid))
     elif kind == "rect":
-        row = one(conn, "SELECT uploader_id a FROM media WHERE id=? AND project_id=? AND purpose='rectify'", (rid, pid))
+        row = one(conn, """SELECT uploader_id a FROM media WHERE id=? AND project_id=? AND purpose='rectify'
+                          AND EXISTS (SELECT 1 FROM findings WHERE project_id=? AND rectify_media_id=?)""", (rid, pid, pid, rid))
     else:
         row = one(conn, "SELECT author_id a FROM logs WHERE id=? AND project_id=? AND submitted_at IS NOT NULL", (rid, pid))
     if not row or not can_see_author(conn, user, row["a"]):
@@ -637,6 +655,57 @@ def add_comment(conn, user: dict, key: str, text: str, reply_to: int | None = No
     tell(author, f"{user['name']} 评论了你的现场动态")
     return {"id": cid, "name": user["name"], "role_name": R.role_name(user["role"]), "text": text, "time": now_iso(), "mine": True, "quote": quote,
             "featured": False, "reply_to": {"id": parent["id"], "name": parent["name"]} if parent else None}
+
+
+def _discussion_photo(data: bytes) -> bytes:
+    # 仅留压缩的交流图，去除定位及原件元数据。不写入计量、隐患或验收附件库。
+    if len(data) > 25 * 1024 * 1024:
+        raise ValueError("单张照片不超过 25MB")
+    try:
+        with Image.open(BytesIO(data)) as src:
+            if src.width * src.height > 60_000_000:
+                raise ValueError("图片像素过大")
+            src.draft("RGB", (1280, 1280))
+            image = ImageOps.exif_transpose(src).convert("RGB")
+            image.thumbnail((1280, 1280))
+            buf = BytesIO()
+            image.save(buf, "JPEG", quality=80)
+            return buf.getvalue()
+    except (Image.DecompressionBombError, OSError):
+        raise ValueError("请选择有效的照片") from None
+
+
+def send_reply(conn, user, key, text, reply_to, client_id, data):
+    """补证与通知同一事务。响应丢失时查回原评论，已撤回的不复活。"""
+    if data is not None and not key.startswith(("note:", "snap:")):
+        raise ValueError("仅随手记和随手拍可在评论补图")
+    digest = hashlib.sha256(dumps([key, text, reply_to, data is not None]).encode() + (data or b"")).hexdigest()
+    photo = _discussion_photo(data) if data is not None else None
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        _author_of(conn, user, key)
+        if photo and not focused_feed(conn, user, key)["posts"]:
+            raise ValueError("动态不可见")
+        params = (user["project_id"], user["id"], client_id)
+        old = one(conn, """SELECT digest,comment_id FROM circle_replies
+                        WHERE project_id=? AND user_id=? AND client_id=?""", params)
+        if old:
+            if old["digest"] != digest or not old["comment_id"]:
+                raise ValueError("该次回复已变更或已撤回，请刷新核对")
+            post = {"key": key, "kind": key.split(":")[0]}
+            _attach_social(conn, user, [post])
+            result = next(c for c in post["comments"] if c["id"] == old["comment_id"])
+        else:
+            result = add_comment(conn, user, key, text, reply_to)
+            rid = insert(conn, "circle_replies", dict(project_id=params[0], user_id=params[1],
+                         client_id=client_id, digest=digest, comment_id=result["id"], photo=photo))
+            if photo:
+                result["photo"] = f"/api/circle/replies/{rid}/photo"
+        conn.commit()
+        return result
+    except Exception:
+        conn.rollback()
+        raise
 
 
 def delete_comment(conn, user: dict, cid: int) -> None:

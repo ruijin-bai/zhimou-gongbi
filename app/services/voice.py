@@ -18,11 +18,11 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .. import roles as R
+from .. import roles as R, trial_source
 from ..ai.client import AIError, transcribe
 from ..config import settings
-from ..db import all_, audit, connect, insert, loads, one, tx
-from . import logs as log_svc
+from ..db import all_, audit, connect, event, insert, loads, one, tx
+from . import logs as log_svc, log_units
 from .quick import QuickError, clean_cid, late_days, note_stamp
 
 log = logging.getLogger(__name__)
@@ -123,13 +123,14 @@ def receive(conn, user: dict, raw: bytes, client_id: str, recorded_at: str | Non
     (settings.data_dir / rel).write_bytes(raw)
     try:
         pid = insert(conn, "voice_pending", {
+            "trial_origin": (trial_source.current.get() or (None, ""))[1],
             "project_id": user["project_id"], "user_id": user["id"], "client_id": cid, "audio_file": rel, "mime": kind[1],
             "seconds": _seconds(seconds), "recorded_at": stamp[1] if stamp else now, "received_at": now,
             "geo_lat": geo["lat"] if geo else None, "geo_lon": geo["lon"] if geo else None, "geo_acc": geo["acc"] if geo else None,
             "geo_place": geo["place"] if geo else "", "note_cid": clean_cid(note_cid) if note_cid else "", "status": "pending", "tries": 0, "last_error": "", "updated_at": now})
     except sqlite3.IntegrityError:  # 同一条已登记过（幂等记录被接管重做时）：不重复存，按原来那条回
         _unlink(rel)
-        return receipt(one(conn, "SELECT * FROM voice_pending WHERE user_id=? AND client_id=?", (user["id"], cid)))
+        return receipt(_mine(conn, user, one(conn, "SELECT id FROM voice_pending WHERE user_id=? AND client_id=?", (user["id"], cid))["id"]))
     except BaseException:
         _unlink(rel)
         raise
@@ -138,7 +139,7 @@ def receive(conn, user: dict, raw: bytes, client_id: str, recorded_at: str | Non
 
 def pending_of(conn, user: dict) -> list[dict]:
     """本人未完成的转写（转写中、失败），按录音时间排。"""
-    return [view(r) for r in all_(conn, "SELECT * FROM voice_pending WHERE user_id=? AND status<>'done' ORDER BY recorded_at, id", (user["id"],))]
+    return [view(r) for r in all_(conn, "SELECT * FROM voice_pending WHERE user_id=? AND status<>'done' AND unit_company=? AND unit_role=? ORDER BY recorded_at, id", (user["id"], *log_units.identity(user)))]
 
 
 def requeue_ids(conn, user_id: int) -> list[int]:
@@ -151,7 +152,7 @@ def requeue_ids(conn, user_id: int) -> list[int]:
 
 def _mine(conn, user: dict, pid: int) -> dict:
     row = one(conn, "SELECT * FROM voice_pending WHERE id=? AND user_id=?", (pid, user["id"]))
-    if not row:
+    if not log_units.same(row,user):
         raise QuickError(404, "录音记录不存在")
     return row
 
@@ -213,10 +214,21 @@ def _photo_note(conn, row: dict) -> dict | None:
         return None
     idem = one(conn, "SELECT result_json FROM quick_idem WHERE user_id=? AND client_id=? AND kind='note'", (row["user_id"], row["note_cid"]))
     nid = (loads(idem["result_json"], {}) or {}).get("id") if idem and idem["result_json"] else None
-    return one(conn, "SELECT * FROM notes WHERE id=? AND author_id=?", (nid, row["user_id"])) if nid else None
+    return one(conn, "SELECT * FROM notes WHERE id=? AND author_id=? AND unit_company IS ? AND unit_role IS ?", (nid, row["user_id"], row["unit_company"],row["unit_role"])) if nid else None
 
 
 def transcribe_claimed(conn, row: dict, after=None) -> int | None:
+    # 重试/重排可能来自另一会话。保留最初接收时的来源，派生整理及模型调用也使用该来源。
+    if not row.get("trial_origin"):
+        return _transcribe_claimed(conn, row, after)
+    token = trial_source.current.set((row["user_id"], row["trial_origin"]))
+    try:
+        return _transcribe_claimed(conn, row, after)
+    finally:
+        trial_source.current.reset(token)
+
+
+def _transcribe_claimed(conn, row: dict, after=None) -> int | None:
     """转写一条已认领的录音。成功：写成随手记（时间＝录音时间；拍照时录的补进那条照片随手记）、标 done，音频保留供回放，
     再调 after(user_id, 日期) 整理当天日志；失败：标 failed 并保留音频。认领已被接管（tries 变了）或记录已放弃时什么也不写。
     返回随手记的 id。"""
@@ -233,6 +245,9 @@ def transcribe_claimed(conn, row: dict, after=None) -> int | None:
         _fail(conn, row, str(exc))
         return None
     user = one(conn, "SELECT * FROM users WHERE id=?", (row["user_id"],))
+    if not user or not user["active"] or not log_units.same(row,user):
+        _fail(conn, row, "录音填报身份已变化，请由原单位核对")
+        return None
     day = datetime.fromisoformat(row["recorded_at"]).astimezone().date().isoformat()
     geo = {"lat": row["geo_lat"], "lon": row["geo_lon"], "acc": row["geo_acc"], "place": row["geo_place"]} \
         if row["geo_lat"] is not None or row["geo_place"] else None
@@ -252,6 +267,9 @@ def transcribe_claimed(conn, row: dict, after=None) -> int | None:
                     conn.execute("UPDATE notes SET created_at=? WHERE id=?", (row["recorded_at"], n["id"]))
                     nid = n["id"]
                 conn.execute("UPDATE voice_pending SET note_id=? WHERE id=?", (nid, row["id"]))
+                if row.get("trial_origin"):
+                    event(conn, "trial.source", user_id=row["user_id"], project_id=row["project_id"],
+                          ref_id=nid, data={"kind": "note", "source": row["trial_origin"]})
     except log_svc.LogError as exc:
         _fail(conn, row, str(exc))
         return None
@@ -280,7 +298,7 @@ def process(pending_id: int, after=None) -> None:
 def audio_of(conn, user: dict, pid: int) -> tuple[Path, str]:
     """回放录音：本人，或同项目有日志审核权的人（工程主管）。返回 (文件, mime)。"""
     row = one(conn, "SELECT * FROM voice_pending WHERE id=?", (pid,))
-    if not row or (row["user_id"] != user["id"] and not (R.can(user["role"], "log_review") and row["project_id"] == user["project_id"])):
+    if not row or (row["user_id"] == user["id"] and not log_units.same(row,user)) or (row["user_id"] != user["id"] and not (R.can(user["role"], "log_review") and row["project_id"] == user["project_id"])):
         raise QuickError(404, "录音不存在")
     path = _abs(row["audio_file"])
     if not path or not path.is_file():

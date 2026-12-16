@@ -256,7 +256,7 @@ def _safety_comment(c, key):
 def test_rectify_review_is_ai_suggestion_until_human_closes(env):
     tech, ss, fid = _dispatched(env)
     m = _photo(tech)
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": m["id"]}).status_code == 200
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": m["id"]}).status_code == 200
     key = _rect_key(tech, m["id"])
     # 接力：AI 结论只是建议
     texts = _relay_safety(ss, key)
@@ -270,7 +270,7 @@ def test_rectify_review_is_ai_suggestion_until_human_closes(env):
         assert not (AFFIRM.search(s) and not re.search("建议|待", s)), s
     assert not c["agent"]["stale"]
     # 安全主管确认闭环之后才写“已闭环（谁确认）”
-    assert ss.post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "resolved"}).status_code == 200
     assert any("已闭环（安全主管确认）" in t for t in _relay_safety(ss, key))
 
 
@@ -278,7 +278,7 @@ def test_relay_shows_pending_failed_and_returned_states(env, monkeypatch):
     tech, ss, fid = _dispatched(env)
     _ai(monkeypatch, verdict={"resolved": False, "same_scene": True, "reason": "临边仍无防护", "remaining": "临边防护缺失"})
     m = _photo(tech)
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": m["id"]}).status_code == 200
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": m["id"]}).status_code == 200
     key = _rect_key(tech, m["id"])
     texts = _relay_safety(ss, key)
     assert any("AI 建议：仍存在临边防护缺失" in t for t in texts)
@@ -288,7 +288,7 @@ def test_relay_shows_pending_failed_and_returned_states(env, monkeypatch):
     _set_verify(fid, state="pending")
     assert any("AI 复核中" in t for t in _relay_safety(ss, key))
     # 安全主管退回重改：不再写“待安全主管确认”
-    assert ss.post(f"/api/findings/{fid}/status", json={"status": "open", "note": "防护栏高度不够"}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "open", "note": "防护栏高度不够"}).status_code == 200
     texts = _relay_safety(ss, key)
     assert any("安全主管已退回重改" in t for t in texts) and not any("待安全主管确认" in t for t in texts)
 
@@ -297,7 +297,7 @@ def test_ai_comment_claiming_closure_falls_back_to_template(env, monkeypatch):
     from app.ai import client
     tech, ss, fid = _dispatched(env)
     m = _photo(tech)
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": m["id"]}).status_code == 200
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": m["id"]}).status_code == 200
     orig = client.call_json
 
     def bad(kind, **kw):
@@ -313,7 +313,7 @@ def test_cached_closure_comment_is_marked_stale_until_closed(env):
     """早先生成的点评（T-13 之前）里写着“已确认消除”：隐患还没人确认闭环时按当前事实判为过时，依据改写为当前的 AI 建议。"""
     tech, ss, fid = _dispatched(env)
     m = _photo(tech)
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": m["id"]}).status_code == 200
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": m["id"]}).status_code == 200
     key = _rect_key(tech, m["id"])
     conn = dbmod.connect()
     try:
@@ -328,7 +328,7 @@ def test_cached_closure_comment_is_marked_stale_until_closed(env):
     ev = " ".join(e["text"] for e in c["agent"]["evidence"])
     assert "已确认消除" not in ev and "AI 建议：已消除，待安全主管确认" in ev
     # 人确认闭环之后，原点评不再算过时
-    assert ss.post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "resolved"}).status_code == 200
     assert _finding(fid)["status"] == "resolved"
     c = _safety_comment(ss, key)
     assert not c["agent"]["stale"]
@@ -373,7 +373,7 @@ def test_gate_messages_link_to_the_gate_item(env):
     from app.services import gate as gate_svc
     _add(env, "eng", "eng_sup", "工程主管")
     pm = login("pm")
-    assert pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
+    assert login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
     t1 = env["users"]["tech1"]
     assert pm.put("/api/gate/A1020/items/drawing/owner", json={"owner_id": t1}).status_code == 200
     rows = _notes_of(t1, "开工条件%")

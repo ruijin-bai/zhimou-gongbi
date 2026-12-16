@@ -52,7 +52,9 @@ def test_api_and_same_node_follow(case):
     node = a["node"]
     assert node["focus_code"] == "A1020" and node["milestone_code"] == "M9000"
     assert "进度待现场核实" in a["answer"] and "近 14 天" in a["answer"]
-    s = node["calc"]
+    assert node["calc"]["slip"] == 0 and node["calc"]["arrival"]["kind"] == "baseline"
+    a = pm.post("/api/ask", json={"question":"设备晚到3天", "previous_id":a["history_id"]}).json()
+    s = a["node"]["calc"]
     assert s["recent"] and s["slip"] == 3 and [x["cut"] for x in s["options"]] == [10, 20]
     assert s["options"][1]["demand"] == "37.5 m/天"
     b = ask(case, "那设备晚到7天呢？", a["history_id"])

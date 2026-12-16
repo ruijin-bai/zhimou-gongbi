@@ -14,11 +14,12 @@ import io
 import math
 import re
 import zipfile
+from decimal import Decimal
 from datetime import date, datetime
 
-from ..db import all_, dumps, insert, loads, now_iso, one, tx
+from ..db import all_, dumps, event, insert, loads, now_iso, one, tx
 from . import logs as log_svc
-from . import p6
+from . import p6, p6ext, xlsx_location as location
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_ROWS, MAX_COLS = 400, 30
@@ -50,10 +51,12 @@ def num(v) -> float | None:
         return None
     if isinstance(v, (int, float)):
         return float(v)
-    s = _text(v).replace(",", "").replace("，", "")
+    s = _text(v).replace("，", ",")
+    if re.fullmatch(r"-?\d{1,3}(?:,\d{3})+(?:\.\d+)?", s):
+        s = s.replace(",", "")
     if s in _BLANK:
         return None
-    return float(s) if re.fullmatch(r"-?\d+(\.\d+)?", s) else None
+    return float(s) if re.fullmatch(r"-?\d+(\.\d+)?", s) and math.isfinite(float(s)) else None
 
 
 def _count(v) -> int | None:
@@ -263,6 +266,13 @@ def parse(raw: bytes, filename: str = "") -> dict:
             if not any(_text(v) not in ("",) for v in vals.values()):
                 continue
             area, content, unit = _text(vals["area"]), _text(vals["content"]), _text(vals["unit"])
+            if not unit and "unit" in cols:
+                col = cols["unit"] + 1
+                for merged in ws.merged_cells.ranges:
+                    if merged.min_col == col == merged.max_col and merged.min_row < r_i + 1 <= merged.max_row:
+                        unit = _text(ws.cell(merged.min_row, col).value)
+                        break
+            unit_missing = not unit
             # 合并单元格的续行：施工区域、内容（以及单位）沿用上一行
             area = area or prev["area"]
             if not content:
@@ -273,8 +283,10 @@ def parse(raw: bytes, filename: str = "") -> dict:
             prev = {"area": area, "content": content, "unit": unit}
             daily, cum = num(vals["daily"]), num(vals["cum"])
             item = {"i": len(rows), "excel_row": r_i + 1, "area": area, "content": content, "unit": unit,
-                    "design": num(vals["design"]), "location": _text(vals["location"]), "daily": daily, "cum": cum,
+                    "design": num(vals["design"]), "location": _text(vals["location"]), "daily": daily, "raw_daily": _text(vals["daily"]), "cum": cum,
                     "pct_text": _pct_text(vals["pct"])}
+            if unit_missing and unit:
+                item["unit_inherited"] = True
             if daily is None and _text(vals["daily"]) not in _BLANK:
                 warnings.append(f"第 {r_i + 1} 行当日完成数量“{_text(vals['daily'])}”不是数字，按未填处理")
             if not content:
@@ -358,67 +370,90 @@ def _score(row: dict, act: dict) -> int:
         if cn in text and any(e in name for e in ens):
             s += 3
     s += min(5, sum(1 for ch in set(re.sub(r"[^一-龥]", "", f"{text} {row['location']}")) if ch in name))  # 中文作业名
-    s += 2 * sum(1 for t in re.findall(r"\d+#[一-龥]", f"{text} {row['location']}") if t in name)  # 3#墩 这类部位
+    s += 2 * sum(1 for t in re.findall(r"\d+#[一-龥]", f"{text} {row['location']}") if re.search(r"(?<!\d)" + re.escape(t), name))  # 3#墩 这类部位
     rr, ar = _ranges(f"{row['location']} {row['content']}"), _ranges(act.get("name") or "")
     if rr and ar:
         s += 5 if _overlap(rr, ar) else -2
-    if act.get("code") and act["code"].lower() in text.lower():
+    if act.get("code") and re.search(r"(?<![a-z0-9])" + re.escape(act["code"].lower()) + r"(?![a-z0-9])", text.lower()):
         s += 10
     return s
 
 
-def candidates(acts: list[dict], row: dict, limit: int = 3) -> list[dict]:
+def _rank(acts: list[dict], row: dict, limit: int = 3, *, minimum: int = 3) -> list[dict]:
     scored = sorted(((_score(row, a), a) for a in acts), key=lambda x: (-x[0], x[1]["code"]))
-    return [{"code": a["code"], "name": a["name"], "score": sc} for sc, a in scored[:limit] if sc >= 3]
+    return [{"code": a["code"], "name": a["name"], "score": sc} for sc, a in scored[:limit] if sc >= minimum]
+
+
+def candidates(acts: list[dict], row: dict, limit: int = 3) -> list[dict]:
+    """对外与预览共享相同的部位、工序、单位及同分保护。"""
+    item = {"daily": None, "excel_row": 0, **row}
+    _match_rows({"rows": [item], "warnings": []}, acts)
+    return item["candidates"][:limit]
 
 
 def _acts(conn, user: dict) -> list[dict]:
-    acts = [a for a in p6.current_activities(conn, user["project_id"]) if not a.get("is_milestone")]
-    return [a for a in acts if p6.in_scope(a, user.get("wbs_scope", ""))]
+    pid = user["project_id"]
+    acts = [a for a in p6.current_activities(conn, pid)
+            if not a.get("is_milestone") and p6.in_scope(a, user.get("wbs_scope", ""))]
+    ext = p6ext.ext_map(conn, acts[0]["import_id"]) if acts else {}
+    for act in acts:
+        act["unit"] = p6ext.quantity_of(ext.get(act["code"], {}))[1]
+    return acts
 
 
 def _match_rows(parsed: dict, acts: list[dict]) -> None:
-    """一键建议只采用可区分的候选，模糊行仍能在全部作业中手选。"""
-    review = {}
+    """先校验部位再排序。候选只代表能整行归属的作业，分段另行校验。"""
+    acts_by_code = {a["code"]: a for a in acts}
     for r in parsed["rows"]:
-        ranked = candidates(acts, r)
-        ranges = _ranges(r["location"]) or _ranges(r["content"])
-        reason = ""
-        if len(set(ranges)) > 1:
-            reason = "一行含多段桩号"
-        elif ranked and len(ranked) > 1 and ranked[0]["score"] == ranked[1]["score"]:
-            reason = "多个作业同分"
-        elif ranked and ranges:
-            ar = _ranges(ranked[0]["name"])
-            if not ar or not all(any(y0 <= x0 and x1 <= y1 for y0, y1 in ar) for x0, x1 in ranges):
-                reason = "作业桩号未能覆盖原行"
-            elif _score({**r, "location": ""}, {"name": _CH.sub("", ranked[0]["name"]), "code": ranked[0]["code"]}) < 3:
-                reason = "仅有桩号线索"
-        r["candidates"] = [] if reason else ranked
-        r["review_reason"] = reason
-        if reason and r["daily"]:
-            review.setdefault(reason, []).append(str(r["excel_row"]))
-    for reason, numbers in review.items():
-        parsed["warnings"].append(f"第 {'、'.join(numbers)} 行{reason}。一键建议只记施工内容，核对作业和分段数量后可手选。")
+        ranked, reason = [], ""
+        for item in _rank(acts, r, len(acts), minimum=2):
+            act = acts_by_code[item["code"]]
+            error = location.check(r, act)
+            if not error:
+                words = _score({**r, "area": "", "location": "", "content": _CH.sub("", r["content"])},
+                               {**act, "name": _CH.sub("", act["name"])})
+                if words < 2:
+                    error = "只有部位线索，工序不明"
+            if error:
+                reason = reason or error
+            else:
+                ranked.append(item)
+        if r.get("unit_inherited"):
+            reason, ranked = "原行未写单位，仅展示上行单位供核实", []
+        if ranked:
+            reason = ""
+            if len(ranked) > 1 and ranked[0]["score"] == ranked[1]["score"]:
+                reason = "多个作业同分，须补充分段依据"
+                ranked = []
+        else:
+            reason = reason or "无可核实的匹配作业"
+        r["allowed_codes"] = [a["code"] for a in ranked]
+        r["candidates"], r["review_reason"] = ranked[:3], reason
+        if reason and r["daily"] is not None:
+            parsed["warnings"].append(f"第 {r['excel_row']} 行{reason}。请留作文字或按凭据分段核量。")
 
 
-# ----------------------------------------------------------------------------- 导入记录
+def _key(parsed):
+    # Excel 另存会改变 zip 时间。按同一日期的原表行识别重传，不采信客户端的行号或候选快照。
+    rows = [[r.get(k) for k in ("area", "content", "unit", "unit_inherited", "location", "daily", "raw_daily", "cum", "design")]
+            for r in parsed["rows"]]
+    return hashlib.sha256(dumps([parsed.get("date"), rows]).encode()).hexdigest()
+
 
 def preview(conn, user: dict, raw: bytes, filename: str) -> dict:
-    """识别并登记一次导入（只存识别结果与文件指纹），返回预览：识别结果 + 每行候选作业 + 可选作业清单 + 当天日志状态。"""
     parsed = parse(raw, filename)
-    parsed["p6_import_id"] = (p6.current_import(conn, user["project_id"]) or {}).get("id")
-    _match_rows(parsed, _acts(conn, user))
+    parsed["source_key"] = _key(parsed)
     sha = hashlib.sha256(raw).hexdigest()
     with tx(conn):
-        iid = insert(conn, "xlsx_imports", {"project_id": user["project_id"], "user_id": user["id"], "filename": (filename or "")[:120],
-                                             "sha256": sha, "parsed_json": dumps(parsed), "created_at": now_iso()})
+        parsed["p6_import_id"] = (p6.current_import(conn, user["project_id"]) or {}).get("id")
+        iid = insert(conn, "xlsx_imports", {"project_id": user["project_id"], "user_id": user["id"],
+                     "filename": (filename or "")[:120], "sha256": sha, "parsed_json": dumps(parsed), "created_at": now_iso()})
     return view(conn, user, iid)
 
 
 def _mine(conn, user: dict, iid: int) -> dict:
     row = one(conn, "SELECT * FROM xlsx_imports WHERE id=? AND user_id=? AND project_id=?", (iid, user["id"], user["project_id"]))
-    if not row:
+    if not log_svc.log_units.same(row,user):
         raise XlsxError("导入记录不存在", 404)
     return row
 
@@ -426,177 +461,306 @@ def _mine(conn, user: dict, iid: int) -> dict:
 def view(conn, user: dict, iid: int) -> dict:
     row = _mine(conn, user, iid)
     parsed = loads(row["parsed_json"], {})
-    same = one(conn, "SELECT id, log_id, confirmed_at FROM xlsx_imports WHERE project_id=? AND user_id=? AND sha256=? AND id<>? AND confirmed_at IS NOT NULL ORDER BY id DESC LIMIT 1",
-               (user["project_id"], user["id"], row["sha256"], iid))
+    same = one(conn, """SELECT id,log_id,confirmed_at FROM xlsx_imports WHERE project_id=? AND user_id=?
+                       AND sha256=? AND id<>? AND unit_company=? AND unit_role=? AND confirmed_at IS NOT NULL ORDER BY id DESC LIMIT 1""",
+               (user["project_id"], user["id"], row["sha256"], iid, *log_svc.log_units.identity(user)))
     acts = _acts(conn, user)
-    if not row["confirmed_at"]:
-        if parsed.get("p6_import_id") != (p6.current_import(conn, user["project_id"]) or {}).get("id"):
-            parsed["warnings"].append("进度计划已更新。要计入工程量，请重新上传日报核对作业。")
-            acts = []
-        allowed = {a["code"] for a in acts}
-        for r in parsed["rows"]:
-            r["candidates"] = [c for c in r.get("candidates", []) if c["code"] in allowed]
+    current = parsed.get("p6_import_id") == (p6.current_import(conn, user["project_id"]) or {}).get("id")
+    if not current:
+        parsed["warnings"].append("进度计划已更新。要计入工程量，请重新上传日报核对作业。")
+        acts = []
+    _match_rows(parsed, acts)
     day = parsed.get("date")
-    lg = one(conn, "SELECT id, status FROM logs WHERE project_id=? AND author_id=? AND log_date=? AND mode='ai' AND period='day'",
-             (user["project_id"], user["id"], day)) if day else None
-    return {"import_id": iid, "filename": row["filename"], "parsed": parsed, "confirmed_at": row["confirmed_at"], "log_id": row["log_id"],
+    lg = log_svc.get_log(conn, row["log_id"]) if row["log_id"] else None
+    if not lg and day:
+        lg = one(conn, """SELECT id,status,log_date,version FROM logs WHERE project_id=? AND author_id=?
+                         AND log_date=? AND mode='ai' AND period='day' AND unit_owner=? AND unit_role=?""", (user["project_id"], user["id"], day, *log_svc.log_units.identity(user)))
+    editable = bool(lg and row["confirmed_at"] and current and parsed.get("source_key")
+                    and not parsed.get("superseded_by") and lg["status"] in ("draft", "returned"))
+    choices = [{k: v for k, v in d.items() if k not in ("progress", "works")} for d in loads(row["decisions_json"], [])]
+    return {"import_id": iid, "filename": row["filename"], "parsed": parsed, "confirmed_at": row["confirmed_at"],
+            "log_id": row["log_id"], "log_date": lg["log_date"] if lg else day,
+            "can_revise": editable, "revision": lg["version"] if editable else None,
+            "keep": parsed.get("keep", {}), "decisions": choices,
             "imported_before": {"log_id": same["log_id"], "at": same["confirmed_at"]} if same else None,
-            "activities": [{"code": a["code"], "name": a["name"]} for a in acts],
-            "day_log": lg}
+            "activities": [{k: a[k] for k in ("code", "name", "unit")} for a in acts],
+            "day_log": {"id": lg["id"], "status": lg["status"]} if lg else None}
 
 
 def _works_from(parsed: dict) -> list[dict]:
     return [{"part": x["group"], "process": "", "desc": x["text"], "activity_code": "", "sources": [SRC]} for x in parsed.get("overview", [])]
 
 
-def _check_reuse(conn, record: dict, log_id: int | None, selected: dict) -> None:
-    """同一人的同一文件，原行仍在另一天或另一作业时，不能再次计量。"""
-    targets = {i: str(d["activity_code"]).strip() for i, d in selected.items() if d["action"] == "p6"}
-    if not targets:
+def _qty(v, line):
+    try:
+        if isinstance(v, bool):
+            raise ValueError
+        q = float(v)
+    except (TypeError, ValueError, OverflowError):
+        raise XlsxError(f"{line}数量不是数字") from None
+    if not math.isfinite(q) or q < 0:
+        raise XlsxError(f"{line}数量须为非负有限数字")
+    return q
+
+
+def _string(value, size, line):
+    if not isinstance(value, str) or not value.strip() or len(value.strip()) > size:
+        raise XlsxError(f"{line}请填明部位和核量凭据（各限 120、300 字）")
+    return value.strip()
+
+
+def _decide(r, choice, acts, iid):
+    action = choice["action"]
+    line = f"第 {r['excel_row']} 行"
+    d = {"i": r["i"], "action": action, "progress": [], "works": []}
+    if choice.get("reason"):
+        d["reason"] = _string(choice["reason"], 300, line)
+    label = (r["area"] + " " + r["content"]).strip()
+    where = f"（{r['location']}）" if r["location"] else ""
+    original = r["daily"]
+    unit = r["unit"]
+
+    def work(desc, code=""):
+        d["works"].append({"part": r["area"], "process": r["content"], "desc": desc, "activity_code": code, "sources": [SRC]})
+
+    if action == "skip":
+        return d
+    if action == "text":
+        suffix = "" if original is None else f"，当日完成 {original:g}{unit}"
+        work(f"{label}{where}{suffix}")
+        return d
+    if original is None or original < 0:
+        raise XlsxError(f"{line}没有当日完成数量或为负，不能计入工程量（可改为只记施工内容）")
+    if r.get("unit_inherited"):
+        raise XlsxError(f"{line}原行未写明单位，不能据上行推断，请核对原表")
+    split = action == "split"
+    parts = choice.get("segments") if split else [choice]
+    if not isinstance(parts, list) or not 1 <= len(parts) <= 100 or not all(isinstance(s, dict) for s in parts):
+        raise XlsxError(f"{line}请按凭据填写 1 到 100 段")
+    total, segments = Decimal(0), []
+    for n, part in enumerate(parts, 1):
+        code = str(part.get("activity_code") or "").strip()
+        if not code:
+            raise XlsxError(f"{line}请选择 P6 作业")
+        if code not in acts:
+            raise XlsxError(f"{line}请选择负责范围内的非里程碑作业")
+        qty = _qty(part.get("qty", None if split else original), line)
+        target = acts[code]
+        if split:
+            if not qty:
+                raise XlsxError(f"{line}分段须为正量，明示零请按整行办理")
+            loc = _string(part.get("location"), 120, line)
+            proof = _string(part.get("evidence"), 300, line)
+            if proof.lower() in _BLANK | {"无依据", "待核", "待补", "无凭据"}:
+                raise XlsxError(f"{line}缺少核量凭据，未核部分请保留待核")
+            if any(location.overlap(s["location"], loc) for s in segments):
+                raise XlsxError(f"{line}分段部位重复或重叠")
+            total += Decimal(str(qty))
+            if total > Decimal(str(original)):
+                raise XlsxError(f"{line}分段合计超过原表当日量 {original:g}{unit}")
+            segment = {"activity_code": code, "location": loc, "qty": qty, "unit": part.get("unit"), "evidence": proof}
+            error = location.check(r, target, segment)
+            if error:
+                raise XlsxError(line + error)
+            segments.append(segment)
+            note = f"Excel #{iid} 第{r['excel_row']}行／段{n} {loc} · {proof}"
+            work(f"{label}（{loc}），当日完成 {qty:g}{unit}", code)
+        else:
+            if code not in r["allowed_codes"] or "unit" in part and part["unit"] != unit:
+                raise XlsxError(line + (r["review_reason"] or "部位、工序或单位不符，请核对原行"))
+            if qty > original:
+                raise XlsxError(f"{line}计入量不能超过原表当日量 {original:g}{unit}")
+            if qty != original and not d.get("reason"):
+                raise XlsxError(f"{line}请填写与原表数量不一致的依据")
+            d.update(activity_code=code, qty=qty)
+            note = f"Excel：{label}{where}" + (f"，累计 {r['cum']:g}{unit}" if r["cum"] is not None else "") + (f"，累计占比 {r['pct_text']}" if r["pct_text"] else "")
+            work(f"{label}{where}，当日完成 {qty:g}{unit}", code)
+        d["progress"].append({"activity_code": code, "qty": qty, "unit": unit, "pct": None, "note": note[:200], "sources": [SRC]})
+    if split:
+        d.update(segments=segments, pending=float(Decimal(str(original)) - total))
+    return d
+
+
+def _previous(conn, user, record, parsed, choices, day):
+    """同表重传只允许原选择幂等覆盖，分段调整走带版本的修订。"""
+    previous = None
+    for item in all_(conn, """SELECT x.*,l.log_date FROM xlsx_imports x JOIN logs l ON l.id=x.log_id
+                     WHERE x.project_id=? AND x.confirmed_at IS NOT NULL AND l.project_id=x.project_id
+                     AND (x.sha256=? OR json_extract(x.parsed_json,'$.source_key')=?)""",
+                     (user["project_id"], record["sha256"], parsed["source_key"])):
+        old = loads(item["parsed_json"], {})
+        if old.get("superseded_by"):
+            continue
+        if not log_svc.log_units.same(item,user) or item["user_id"] != user["id"] or item["log_date"] != day:
+            raise XlsxError("同一日报已在其他记录中确认，请核对原日志，不能重复计量", 409)
+        if not old.get("source_key") or old.get("p6_import_id") != parsed.get("p6_import_id"):
+            raise XlsxError("这份日报已有历史记录，不能覆盖旧版，请核对原日志", 409)
+        for d in loads(item["decisions_json"], []):
+            new = choices[d["i"]]
+            if (d["action"] != new["action"] or
+                d.get("reason", "") != (new.get("reason") or "") or
+                d["action"] == "p6" and (d["activity_code"] != new.get("activity_code") or
+                    d["qty"] != new.get("qty", parsed["rows"][d["i"]]["daily"])) or
+                d["action"] == "split" and d["segments"] != new.get("segments")):
+                raise XlsxError("请从原日志修订该行，不能重传后改挂或移除原有量", 409)
+        previous = item
+    return previous
+
+
+def _replace_rows(base, previous, selected):
+    """仅取出原批次的确切明细，保留同一作业的其他来源和手填完成率。"""
+    if not previous:
         return
-    for prev in all_(conn, """SELECT x.log_id,x.decisions_json,l.content_json,l.log_date FROM xlsx_imports x
-                              JOIN logs l ON l.id=x.log_id AND l.project_id=x.project_id AND l.author_id=x.user_id
-                              WHERE x.user_id=? AND x.sha256=? AND x.project_id=? AND x.confirmed_at IS NOT NULL""",
-                     (record["user_id"], record["sha256"], record["project_id"])):
-        existing = {p.get("activity_code") for p in loads(prev["content_json"], {}).get("progress", [])}
-        for d in loads(prev["decisions_json"], []):
-            if d.get("action") != "p6":
-                continue
-            code = str(d.get("activity_code") or "").strip()
-            target = targets.get(int(d["i"])) if str(d.get("i")).isdigit() else None
-            if target and code in existing and (prev["log_id"] != log_id or target != code):
-                raise XlsxError(f"同一日报原行已计入 {prev['log_date']} 的 {code}，请先核对原日志，不能重复计量", 409)
+    for d in loads(previous["decisions_json"], []):
+        incoming = list(selected[d["i"]]["progress"])
+        for src in d["progress"]:
+            keys = ("activity_code", "unit", "qty", "sources", "note")
+            old = next((p for p in base["progress"] if all(p.get(k) == src[k] for k in keys)), None)
+            if old is None:
+                raise XlsxError("日报数量或来源已经修改，请先核对原日志，未覆盖任何行", 409)
+            if old.get("pct") is not None:
+                same = next((p for p in incoming if all(p[k] == old.get(k) for k in keys)), None)
+                if not same:
+                    raise XlsxError("已填写累计完成率，请在原日志核对工程量和完成率", 409)
+                same["pct"] = old["pct"]
+                incoming.remove(same)
+            base["progress"].remove(old)
+        for src in d["works"]:
+            old = next((w for w in base["works"] if all(w.get(k) == v for k, v in src.items())), None)
+            if old:
+                base["works"].remove(old)
 
 
-def confirm(conn, user: dict, iid: int, log_date: str, decisions: list[dict], keep: dict | None = None) -> dict:
-    """技术员逐行决定后生成（或并入）当天的日志草稿。decisions: [{i, action: p6|text|skip, activity_code?, qty?}]，必须覆盖进度表每一行。
-    keep: {overview, tomorrow, staff, machinery} 各段是否带入（默认都带）。只写草稿，不提交、不改进度计划。"""
-    row = _mine(conn, user, iid)
-    if row["confirmed_at"]:
-        raise XlsxError("这份导入已生成过日志，如需重来请重新上传", 409)
-    parsed = loads(row["parsed_json"], {})
+def _check_segments(conn, log, parsed, selected, previous):
+    # 同日同作业的多行、多批次也要对照；不同工序可在同一地点施工。
+    seen = {}
+
+    def add(source, entries, existing=False):
+        for d in entries:
+            r = source["rows"][d["i"]]
+            for n, p in enumerate(d.get("progress", [])):
+                if p["qty"] == 0:
+                    continue
+                split = d["action"] == "split"
+                loc = d["segments"][n]["location"] if split else (r["location"] + " " + r["content"])
+                prior = seen.setdefault(p["activity_code"], [])
+                for other, was_split in prior:
+                    if not existing and (split or was_split or _ranges(loc)) and location.overlap(loc, other):
+                        raise XlsxError(f"第 {r['excel_row']} 行与本日同一作业已登记部位重复或重叠")
+                prior.append((loc, split))
+
+    for item in all_(conn, """SELECT id,parsed_json,decisions_json FROM xlsx_imports
+                           WHERE project_id=? AND log_id=? AND confirmed_at IS NOT NULL""",
+                     (log["project_id"], log["id"])):
+        src = loads(item["parsed_json"], {})
+        if not src.get("superseded_by") and (not previous or item["id"] != previous["id"]):
+            add(src, loads(item["decisions_json"], []), True)
+    add(parsed, selected.values())
+
+
+def _merge(base, parsed, selected, keep, row, revise):
+    progress = [p for d in selected.values() for p in d["progress"]]
+    works = _works_from(parsed) if keep["overview"] and not revise else []
+    works.extend(w for d in selected.values() for w in d["works"])
+    base["progress"].extend(progress)
+    base["works"].extend(works)
+    if revise:
+        return progress, works
+    if keep["staff"]:
+        labor = [{"trade": t, "count": parsed.get(k), "sources": [SRC]} for k, t in
+                 (("staff_cn", "中方人员"), ("staff_local", "属地员工")) if parsed.get(k) is not None]
+        if labor:
+            base["labor"] = labor
+    if keep["machinery"]:
+        machinery = [{"name": m["name"], "count": m["count"], "status": "正常", "sources": [SRC]} for m in parsed.get("machines", [])]
+        if not machinery and parsed.get("equipment_count") is not None:
+            machinery = [{"name": "进场设备（合计）", "count": parsed["equipment_count"], "status": "正常", "sources": [SRC]}]
+        if machinery:
+            base["machinery"] = machinery
+    if keep["tomorrow"]:
+        for x in parsed.get("tomorrow", []):
+            item = {"desc": (f"{x['group']}：" if x["group"] else "") + x["text"], "activity_code": "", "sources": [SRC]}
+            if item not in base["tomorrow"]:
+                base["tomorrow"].append(item)
+    src_note = f"已从 Excel 日报导入（{row['filename'] or '未命名'}，填报人 {parsed.get('reporter') or '未填'}）"
+    if parsed.get("equipment") and keep["machinery"]:
+        src_note += f"；进场设备原文：{parsed['equipment']}"
+    if src_note not in (base.get("notes") or "").splitlines():
+        base["notes"] = (base.get("notes") + "\n" if base.get("notes") else "") + src_note
+    return progress, works
+
+
+def confirm(conn, user, iid, log_date, decisions, keep=None, revision=None):
     try:
         day = date.fromisoformat(log_date or "").isoformat()
     except ValueError:
         raise XlsxError("请选择施工日期") from None
     if day > date.today().isoformat():
         raise XlsxError("施工日期不能晚于今天")
-    keep = {"overview": True, "tomorrow": True, "staff": True, "machinery": True, **(keep or {})}
-    rows = parsed.get("rows", [])
-    by_i = {}
-    indices = {r["i"] for r in rows}
-    for d in decisions or []:
-        try:
-            i = int(d.get("i"))
-        except (TypeError, ValueError):
-            raise XlsxError("日报行号无效，请重新核对") from None
-        if i in by_i or i not in indices:
-            raise XlsxError("日报行号重复或不存在，请重新核对")
-        by_i[i] = d
-    left = [r["i"] for r in rows if (by_i.get(r["i"]) or {}).get("action") not in ("p6", "text", "skip")]
-    if left:
-        raise XlsxError(f"还有 {len(left)} 行没决定（计入工程量 / 只记施工内容 / 不导入）")
-    codes = {a["code"] for a in _acts(conn, user)}
-    if any(by_i[r["i"]]["action"] == "p6" for r in rows):
-        if parsed.get("p6_import_id") != (p6.current_import(conn, user["project_id"]) or {}).get("id"):
-            raise XlsxError("进度计划已更新，请重新上传日报核对作业", 409)
-    progress, works = [], _works_from(parsed) if keep["overview"] else []
-    for r in rows:
-        d = by_i[r["i"]]
-        label = "".join(x for x in (r["area"] + " " if r["area"] else "", r["content"]))
-        where = f"（{r['location']}）" if r["location"] else ""
-        if d["action"] == "skip":
-            continue
-        if d["action"] == "text":
-            qty = "" if r["daily"] is None else f"，当日完成 {r['daily']:g}{r['unit']}"
-            works.append({"part": r["area"], "process": r["content"], "desc": f"{label}{where}{qty}".strip(), "activity_code": "", "sources": [SRC]})
-            continue
-        code = str(d.get("activity_code") or "").strip()
-        if not code:
-            raise XlsxError(f"第 {r['excel_row']} 行“{r['content']}”请选择 P6 作业")
-        q = d.get("qty", r["daily"])
-        try:
-            qty = None if q in (None, "") else float(q)
-        except (TypeError, ValueError):
-            raise XlsxError(f"第 {r['excel_row']} 行数量不是数字") from None
-        if qty is not None and not math.isfinite(qty):
-            raise XlsxError(f"第 {r['excel_row']} 行数量须为有限数字")
-        if qty is not None and qty < 0:
-            raise XlsxError(f"第 {r['excel_row']} 行数量不能为负")
-        if qty is None:
-            raise XlsxError(f"第 {r['excel_row']} 行“{r['content']}”没有当日完成数量，不能计入工程量（可改为只记施工内容）")
-        if code not in codes:
-            raise XlsxError(f"第 {r['excel_row']} 行请选择负责范围内的非里程碑作业")
-        note = f"Excel：{label}{where}" + (f"，累计 {r['cum']:g}{r['unit']}" if r["cum"] is not None else "") + (f"，累计占比 {r['pct_text']}" if r["pct_text"] else "")
-        progress.append({"activity_code": code, "qty": qty, "unit": r["unit"], "pct": None, "note": note[:200], "sources": [SRC]})
-        works.append({"part": r["area"], "process": r["content"], "desc": f"{label}{where}，当日完成 {qty:g}{r['unit']}", "activity_code": code, "sources": [SRC]})
-    labor = []
-    if keep["staff"]:
-        labor = [{"trade": t, "count": parsed.get(k), "sources": [SRC]} for k, t in (("staff_cn", "中方人员"), ("staff_local", "属地员工")) if parsed.get(k) is not None]
-    machinery = []
-    if keep["machinery"]:
-        machinery = [{"name": m["name"], "count": m["count"], "status": "正常", "sources": [SRC]} for m in parsed.get("machines", [])]
-        if not machinery and parsed.get("equipment_count") is not None:
-            machinery = [{"name": "进场设备（合计）", "count": parsed["equipment_count"], "status": "正常", "sources": [SRC]}]
-    tomorrow = [{"desc": (f"{x['group']}：" if x["group"] else "") + x["text"], "activity_code": "", "sources": [SRC]}
-                for x in parsed.get("tomorrow", [])] if keep["tomorrow"] else []
-
-    if progress:
-        target = one(conn, """SELECT id FROM logs WHERE project_id=? AND author_id=? AND log_date=?
-                              AND mode='ai' AND period='day'""", (user["project_id"], user["id"], day))
-        _check_reuse(conn, row, target["id"] if target else None, by_i)
-    lg = log_svc.ensure_log(conn, user, day, "ai", "day")
-    log_svc._editable(lg, user)
-    content = loads(lg["content_json"], {}) or {}
-    base = {k: content.get(k, v) for k, v in log_svc.log_agent.empty_content().items()}
-    # 并入当天已有草稿：工程量按作业替换（同一作业以 Excel 为准），其余各段追加；人员、机械以 Excel 为准
-    new_codes = {p["activity_code"] for p in progress}
-    for code in new_codes:
-        old = [p for p in base["progress"] if p.get("activity_code") == code]
-        incoming = [p for p in progress if p["activity_code"] == code]
-        if any(p.get("pct") is not None for p in old):
-            # 接口会补 activity_short 等展示字段，原样重传仅比较计量与来源字段。
-            if len(old) != len(incoming) or any(
-                p.get(k) != q[k] for p, q in zip(old, incoming) for k in ("qty", "unit", "note", "sources")
-            ):
-                raise XlsxError(f"{code} 已填写累计完成率，导入内容有变化，请在原日志核对工程量和完成率", 409)
-            for p, source in zip(incoming, old):
-                p["pct"] = source.get("pct")
-    base["progress"] = [p for p in base["progress"] if p.get("activity_code") not in new_codes] + progress
-    # 计量行的配套施工描述也随该作业替换，保留其他来源和只记文字的行。
-    base["works"] = [w for w in base["works"] if not (
-        w.get("activity_code") in new_codes and w.get("sources") == [SRC]
-        and re.search(r"，当日完成 [\d.]+[^，。\s]*$", w.get("desc") or "")
-    )]
-    # 跨次重传只补缺少的明细；同一张表中相同的两行仍保留原次数。
-    for key, incoming in (("works", works), ("tomorrow", tomorrow)):
-        previous = list(base[key])
-        for item in incoming:
-            if item in previous:
-                previous.remove(item)
-            else:
-                base[key].append(item)
-    if labor:
-        base["labor"] = labor
-    if machinery:
-        base["machinery"] = machinery
-    src_note = f"已从 Excel 日报导入（{row['filename'] or '未命名'}，填报人 {parsed.get('reporter') or '未填'}）"
-    if parsed.get("equipment") and keep["machinery"]:
-        src_note += f"；进场设备原文：{parsed['equipment']}"
-    if src_note not in (base.get("notes") or "").splitlines():
-        base["notes"] = (base.get("notes") + "\n" if base.get("notes") else "") + src_note
     with tx(conn):
-        _check_reuse(conn, row, lg["id"], by_i)
-        if progress and parsed.get("p6_import_id") != (p6.current_import(conn, user["project_id"]) or {}).get("id"):
+        row = _mine(conn, user, iid)
+        parsed = loads(row["parsed_json"], {})
+        revise = bool(row["confirmed_at"])
+        if not parsed.get("source_key") or parsed.get("superseded_by"):
+            raise XlsxError("此为旧版导入记录，请核对当前日志", 409)
+        if revise:
+            current = log_svc.get_log(conn, row["log_id"])
+            if not log_svc.log_units.same(current,user) or revision != current["version"] or current["log_date"] != day:
+                raise XlsxError("该日报已生成过日志，请从最新原单修订", 409)
+        elif revision is not None:
+            raise XlsxError("导入状态已变，请刷新核对", 409)
+        choices = {}
+        for d in decisions:
+            i = d.get("i")
+            if type(i) is not int or i < 0 or i >= len(parsed["rows"]) or i in choices:
+                raise XlsxError("日报行号重复或不存在，请重新核对")
+            if d.get("action") in ("p6", "split", "skip", "text"):
+                choices[i] = d
+        left = len(parsed["rows"]) - len(choices)
+        if left:
+            raise XlsxError(f"还有 {left} 行没决定（计入工程量 / 分段核量 / 只记施工内容 / 不导入）")
+        previous = row if revise else _previous(conn, user, row, parsed, choices, day)
+        plan_id = (p6.current_import(conn, user["project_id"]) or {}).get("id")
+        moving = any(d["action"] in ("p6", "split") for d in choices.values())
+        if (revise or moving) and parsed.get("p6_import_id") != plan_id:
             raise XlsxError("进度计划已更新，请重新上传日报核对作业", 409)
-        if not conn.execute("""UPDATE xlsx_imports SET confirmed_at=?, log_id=?, decisions_json=?
-                               WHERE id=? AND confirmed_at IS NULL""",
-                            (now_iso(), lg["id"], dumps(list(by_i.values())), iid)).rowcount:
-            raise XlsxError("这份导入已生成过日志，请刷新", 409)
-        if not conn.execute("""UPDATE logs SET content_json=?, weather=CASE WHEN weather='' THEN ? ELSE weather END, version=version+1
-                               WHERE id=? AND version=? AND status IN ('draft','returned')""",
-                            (dumps(base), parsed.get("weather") or "", lg["id"], lg["version"])).rowcount:
-            raise XlsxError("日志已更新，请刷新后再导入", 409)
+        owner = one(conn, "SELECT wbs_scope FROM users WHERE id=? AND project_id=?", (user["id"], user["project_id"]))
+        if not owner:
+            raise XlsxError("当前项目成员身份已变", 403)
+        acts = _acts(conn, {**user, **owner})
+        temp = {"rows": [dict(r) for r in parsed["rows"]], "warnings": []}
+        _match_rows(temp, acts)
+        codes = {a["code"]: a for a in acts}
+        selected = {r["i"]: _decide(r, choices[r["i"]], codes, iid) for r in temp["rows"]}
+        lg = log_svc.ensure_log(conn, user, day, "ai", "day")
+        log_svc._editable(lg, user)
+        basis = one(conn, "SELECT import_id FROM log_plan_basis WHERE log_id=?", (lg["id"],))
+        if one(conn, """SELECT 1 FROM xlsx_imports WHERE log_id=? AND confirmed_at IS NOT NULL
+                               AND json_extract(parsed_json,'$.source_key') IS NULL""", (lg["id"],)):
+            raise XlsxError("日志含旧版 Excel 明细，不能自动合并，请核对原单", 409)
+        if moving and basis and plan_id != basis["import_id"]:
+            raise XlsxError("原日志属于旧版计划，请先核对", 409)
+        _check_segments(conn, lg, parsed, selected, previous)
+        content = loads(lg["content_json"], {}) or {}
+        base = {k: content.get(k, v) for k, v in log_svc.log_agent.empty_content().items()}
+        _replace_rows(base, previous, selected)
+        if previous:
+            old = loads(previous["parsed_json"], {})
+            keep = old["keep"]
+            if not revise:
+                old["superseded_by"] = iid
+                conn.execute("UPDATE xlsx_imports SET parsed_json=? WHERE id=?", (dumps(old), previous["id"]))
+        else:
+            keep = {"overview": True, "tomorrow": True, "staff": True, "machinery": True, **(keep or {})}
+        progress, works = _merge(base, parsed, selected, keep, row, bool(previous))
+        parsed.update(keep=keep, confirmed_version=lg["version"] + 1)
+        conn.execute("UPDATE xlsx_imports SET confirmed_at=?,log_id=?,decisions_json=?,parsed_json=? WHERE id=?",
+                     (now_iso(), lg["id"], dumps(list(selected.values())), dumps(parsed), iid))
+        conn.execute("""UPDATE logs SET content_json=?,weather=CASE WHEN weather='' THEN ? ELSE weather END,
+                     version=version+1 WHERE id=?""", (dumps(base), parsed.get("weather") or "", lg["id"]))
+        event(conn, "xlsx.revise" if previous else "xlsx.confirm", project_id=user["project_id"], user_id=user["id"],
+              ref_id=iid, data={"log_id": lg["id"], "version": lg["version"] + 1, "plan": plan_id,
+                                "previous": previous["id"] if previous else None, "decisions": list(selected.values())})
     lg = log_svc.get_log(conn, lg["id"])
     log_svc.recheck(conn, lg, user)
     return {"log_id": lg["id"], "log_date": day, "progress": len(progress), "works": len(works)}

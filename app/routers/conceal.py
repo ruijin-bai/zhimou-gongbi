@@ -10,10 +10,16 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import Body, Depends, File, Form, HTTPException, UploadFile
+from fastapi import Request, Body, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS conceal_versions (
+    id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, record_id INTEGER NOT NULL,
+    action TEXT NOT NULL, note TEXT NOT NULL, actor INTEGER NOT NULL,
+    at TEXT NOT NULL, snapshot TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_conceal_versions ON conceal_versions(project_id, record_id);
 CREATE TABLE IF NOT EXISTS conceal_records (
     id INTEGER PRIMARY KEY,
     project_id INTEGER NOT NULL REFERENCES projects(id),
@@ -32,6 +38,8 @@ CREATE TABLE IF NOT EXISTS conceal_records (
     result_note TEXT NOT NULL DEFAULT '',
     result_at TEXT,
     created_by INTEGER,
+    unit_company TEXT,
+    unit_role TEXT,
     created_at TEXT NOT NULL DEFAULT '',
     narration TEXT NOT NULL DEFAULT '',
     ready_note TEXT NOT NULL DEFAULT '',
@@ -57,7 +65,7 @@ CREATE TABLE IF NOT EXISTS conceal_templates (
 );
 """
 
-_EXTRA_COLS = {"narration": "TEXT NOT NULL DEFAULT ''", "ready_note": "TEXT NOT NULL DEFAULT ''", "ready_by": "INTEGER", "ready_at": "TEXT",
+_EXTRA_COLS = {"unit_company": "TEXT", "unit_role": "TEXT", "revision": "INTEGER NOT NULL DEFAULT 1", "correcting": "INTEGER NOT NULL DEFAULT 0", "narration": "TEXT NOT NULL DEFAULT ''", "ready_note": "TEXT NOT NULL DEFAULT ''", "ready_by": "INTEGER", "ready_at": "TEXT",
                "submitted_by": "INTEGER", "result_by": "INTEGER", "template_json": "TEXT NOT NULL DEFAULT ''",
                "history_json": "TEXT NOT NULL DEFAULT '[]'", "updated_at": "TEXT"}
 
@@ -70,7 +78,12 @@ def migrate(conn) -> None:
             conn.execute(f"ALTER TABLE conceal_records ADD COLUMN {name} {ddl}")
 
 
+class CorrectionIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=300)
+
+
 class CreateIn(BaseModel):
+    batch: int | None = None
     part: str = Field("", max_length=40)
     template_key: str = Field(min_length=1, max_length=24)
     activity_code: str | None = Field(None, max_length=40)
@@ -149,6 +162,23 @@ def register(app) -> None:
             raise HTTPException(403, "仅工程主管、项目经理可录入监理结果或修改验收模板")
         return user
 
+    def write_conn(rid: int, request: Request, version: str | None = None, user=Depends(writer), conn=Depends(M.db)):
+        # 同一写事务内核对单号、版本和计划，防止双窗重复处置。AI 运行时不占写锁。
+        from ..db import tx
+        if request.url.path.endswith("/analyze"):
+            guard(svc.check_write, conn, user, rid, version)
+            yield conn
+            return
+        if request.url.path.endswith("/correct") and not version:
+            raise HTTPException(409, "请刷新原单后启动补正")
+        with tx(conn):
+            guard(svc.check_write, conn, user, rid, version)
+            if request.url.path.endswith("/result") and not version:
+                from ..db import one
+                if one(conn, "SELECT 1 FROM conceal_versions WHERE project_id=? AND record_id=?", (user["project_id"], rid)):
+                    raise HTTPException(409, "验收已重新提交，请刷新后核对本轮证据")
+            yield conn
+
     # ------------------------------------------------------------------ 模板
     @app.get("/api/conceal/templates")
     def tpl_list(user=Depends(reader), conn=Depends(M.db)):
@@ -188,28 +218,30 @@ def register(app) -> None:
 
     @app.post("/api/conceal")
     def create(body: CreateIn, user=Depends(writer), conn=Depends(M.db)):
-        return guard(svc.create, conn, user, body.part, body.template_key, body.activity_code, body.inspection_date, body.title)
+        from ..db import tx
+        with tx(conn):
+            return guard(svc.create, conn, user, body.part, body.template_key, body.activity_code, body.inspection_date, body.title, batch=body.batch)
 
     @app.get("/api/conceal/{rid}")
     def detail(rid: int, user=Depends(reader), conn=Depends(M.db)):
         return svc.view(conn, user, guard(svc.get_row, conn, user, rid))
 
     @app.put("/api/conceal/{rid}")
-    def meta(rid: int, body: MetaIn, user=Depends(writer), conn=Depends(M.db)):
+    def meta(rid: int, body: MetaIn, user=Depends(writer), conn=Depends(write_conn)):
         return guard(svc.update_meta, conn, user, guard(svc.get_row, conn, user, rid), body.title, body.inspection_date, body.narration, body.part)
 
     @app.delete("/api/conceal/{rid}")
-    def remove(rid: int, user=Depends(writer), conn=Depends(M.db)):
+    def remove(rid: int, user=Depends(writer), conn=Depends(write_conn)):
         return guard(svc.delete, conn, user, guard(svc.get_row, conn, user, rid))
 
     @app.put("/api/conceal/{rid}/fields")
-    def fields(rid: int, body: FieldsIn, user=Depends(writer), conn=Depends(M.db)):
+    def fields(rid: int, body: FieldsIn, user=Depends(writer), conn=Depends(write_conn)):
         return guard(svc.set_fields, conn, user, guard(svc.get_row, conn, user, rid), body.fields)
 
     # ---- 照片
     @app.post("/api/conceal/{rid}/photos")
     def upload(rid: int, files: list[UploadFile] = File(...), shot: str = Form(""), taken_at: list[str] = Form([]), geo_lat: list[str] = Form([]),
-               geo_lon: list[str] = Form([]), geo_acc: list[str] = Form([]), place: list[str] = Form([]), user=Depends(writer), conn=Depends(M.db)):
+               geo_lon: list[str] = Form([]), geo_acc: list[str] = Form([]), place: list[str] = Form([]), user=Depends(writer), conn=Depends(write_conn)):
         row = guard(svc.get_row, conn, user, rid)
         items = []
         for i, f in enumerate(files):
@@ -218,40 +250,44 @@ def register(app) -> None:
         return guard(svc.add_uploads, conn, user, row, items, shot or None)
 
     @app.post("/api/conceal/{rid}/photos/attach")
-    def attach(rid: int, body: AttachIn, user=Depends(writer), conn=Depends(M.db)):
+    def attach(rid: int, body: AttachIn, user=Depends(writer), conn=Depends(write_conn)):
         return guard(svc.attach_existing, conn, user, guard(svc.get_row, conn, user, rid), body.media_ids, body.shot)
 
     @app.post("/api/conceal/{rid}/photos/accept-ai")
-    def accept_ai(rid: int, body: AcceptIn, user=Depends(writer), conn=Depends(M.db)):
+    def accept_ai(rid: int, body: AcceptIn, user=Depends(writer), conn=Depends(write_conn)):
         return guard(svc.accept_ai_shots, conn, user, guard(svc.get_row, conn, user, rid), body.media_ids)
 
     @app.put("/api/conceal/{rid}/photos/{mid}")
-    def photo_shot(rid: int, mid: int, body: ShotIn, user=Depends(writer), conn=Depends(M.db)):
+    def photo_shot(rid: int, mid: int, body: ShotIn, user=Depends(writer), conn=Depends(write_conn)):
         return guard(svc.set_photo_shot, conn, user, guard(svc.get_row, conn, user, rid), mid, body.shot)
 
     @app.delete("/api/conceal/{rid}/photos/{mid}")
-    def photo_remove(rid: int, mid: int, user=Depends(writer), conn=Depends(M.db)):
+    def photo_remove(rid: int, mid: int, user=Depends(writer), conn=Depends(write_conn)):
         return guard(svc.remove_photo, conn, user, guard(svc.get_row, conn, user, rid), mid)
 
     # ---- AI 与状态流转
     @app.post("/api/conceal/{rid}/analyze")
-    def analyze(rid: int, body: AnalyzeIn, user=Depends(writer), conn=Depends(M.db)):
+    def analyze(rid: int, body: AnalyzeIn, user=Depends(writer), conn=Depends(write_conn)):
         return guard(svc.analyze, conn, user, guard(svc.get_row, conn, user, rid), body.narration)
 
     @app.post("/api/conceal/{rid}/ready")
-    def ready(rid: int, body: ReadyIn, user=Depends(writer), conn=Depends(M.db)):
+    def ready(rid: int, body: ReadyIn, user=Depends(writer), conn=Depends(write_conn)):
         return guard(svc.set_ready, conn, user, guard(svc.get_row, conn, user, rid), body.note)
 
     @app.post("/api/conceal/{rid}/reopen")
-    def reopen(rid: int, user=Depends(writer), conn=Depends(M.db)):
+    def reopen(rid: int, user=Depends(writer), conn=Depends(write_conn)):
         return guard(svc.reopen, conn, user, guard(svc.get_row, conn, user, rid))
 
+    @app.post("/api/conceal/{rid}/correct")
+    def correct(rid: int, body: CorrectionIn, user=Depends(judge), conn=Depends(write_conn)):
+        return guard(svc.correct, conn, user, guard(svc.get_row, conn, user, rid), body.reason)
+
     @app.post("/api/conceal/{rid}/submit")
-    def submit(rid: int, body: SubmitIn, user=Depends(writer), conn=Depends(M.db)):
+    def submit(rid: int, body: SubmitIn, user=Depends(writer), conn=Depends(write_conn)):
         return guard(svc.submit, conn, user, guard(svc.get_row, conn, user, rid), body.supervisor_name)
 
     @app.post("/api/conceal/{rid}/result")
-    def result(rid: int, body: ResultIn, user=Depends(judge), conn=Depends(M.db)):
+    def result(rid: int, body: ResultIn, user=Depends(judge), conn=Depends(write_conn)):
         return guard(svc.record_result, conn, user, guard(svc.get_row, conn, user, rid), body.result, body.note, body.date, body.supervisor_name)
 
     @app.get("/api/conceal/{rid}/docx")

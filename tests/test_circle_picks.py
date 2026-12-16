@@ -20,9 +20,9 @@ def _hazard_closed(tech, n=1):
         _snap(tech, (200 - i * 20, 50, 50))
     ss = login("ss")
     for f in tech.get("/api/findings?agent=safety&status=active&mine=1").json():
-        rect = tech.post("/api/media", data={"purpose": "rectify"}, files=[("files", (f"r{f['id']}.jpg", jpeg((20 + f["id"], 210, 20)), "image/jpeg"))]).json()[0]
-        assert tech.post(f"/api/findings/{f['id']}/rectify", json={"media_id": rect["id"]}).status_code == 200
-        assert ss.post(f"/api/findings/{f['id']}/status", json={"status": "resolved"}).status_code == 200
+        rect = tech.post("/api/media", data={"purpose": "rectify"}, files=[("files", (f"r{f['id']}.jpg", jpeg((20 + f["id"] * 12, 210, 20)), "image/jpeg"))]).json()[0]
+        assert tech.post(f"/api/findings/{f['id']}/rectify", json={"revision": tech.get(f"/api/findings/{f['id']}").json()["revision"], "media_id": rect["id"]}).status_code == 200
+        assert ss.post(f"/api/findings/{f['id']}/status", json={"revision": ss.get(f"/api/findings/{f['id']}").json()["revision"], "status": "resolved"}).status_code == 200
 
 
 def _ai_posts(c, **q):
@@ -105,7 +105,8 @@ def test_max_three_per_round_and_no_repeat(env):
         assert len(first) == 3 and len({c["post_key"] for c in first}) == 3
         assert all(c["post_key"].startswith("rect:") for c in first)
         second = picks.generate_picks(conn, env["project_id"])  # 已精选的不重复，剩下的才进
-        assert len(second) == 1 and second[0]["post_key"] not in {c["post_key"] for c in first}
+        assert len(second) == 2 and len({c["post_key"] for c in first + second}) == 5
+        assert all(c["post_key"].startswith("rect:") for c in second)
         assert picks.generate_picks(conn, env["project_id"]) == []  # 没有候选就不凑数
     finally:
         conn.close()

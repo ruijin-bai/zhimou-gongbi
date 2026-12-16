@@ -25,8 +25,8 @@ def login(user_id, ip):
     if type(user_id) is not int or not 0 < user_id < 2**63:
         return None
     with closing(db.connect()) as conn, db.tx(conn):
-        u = db.one(conn, "SELECT u.id,u.password_hash" + _scope() + " AND u.id=?", (*_ALLOWED, user_id))
+        u = db.one(conn, "SELECT u.id,u.password_hash,u.session_version" + _scope() + " AND u.id=?", (*_ALLOWED, user_id))
         if not u:
             return None
         db.audit(conn, u["id"], "login", detail=f"ip={ip[:64]} 队友隧道快捷登录（共享验证）")
-        return security.issue_token(u["id"], u["password_hash"])
+        return security.issue_token(u["id"], u["password_hash"], u["session_version"], trial=True)

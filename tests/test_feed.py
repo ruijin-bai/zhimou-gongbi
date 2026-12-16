@@ -64,7 +64,7 @@ def test_feed_rectify_log_roles_and_paging(env):
     confirm_hazards()
     fid = t1.get("/api/findings?agent=safety&status=active&mine=1").json()[0]["id"]
     rect = t1.post("/api/media", data={"purpose": "rectify"}, files=[("files", ("r.jpg", jpeg((20, 210, 20)), "image/jpeg"))]).json()[0]
-    assert t1.post(f"/api/findings/{fid}/rectify", json={"media_id": rect["id"]}).status_code == 200
+    assert t1.post(f"/api/findings/{fid}/rectify", json={"revision": t1.get(f"/api/findings/{fid}").json()["revision"], "media_id": rect["id"]}).status_code == 200
     rp = next(p for p in t1.get("/api/feed").json()["posts"] if p["kind"] == "rect")
     assert rp["compare"] and len(rp["photos"]) == 2 and rp["ai"][0]["id"] == fid and "整改" in rp["text"]
 
@@ -90,3 +90,28 @@ def test_feed_rectify_log_roles_and_paging(env):
     key = first["posts"][0]["key"]
     assert boss.post("/api/feed/like", json={"key": key}).status_code == 403
     assert boss.post("/api/feed/comments", json={"key": key, "text": "x"}).status_code == 403
+
+def test_supplement_keeps_original_post_and_retry_identity(env):
+    _team(env)
+    t, other, eng = map(login, ("tech1", "tech2", "eng"))
+    key = "note:" + str(t.post("/api/notes", json={"text":"3号墩 15 方"}).json()["id"])
+    question = eng.post("/api/feed/comments", json={"key":key, "text":"请补全景"}).json()
+    fields = dict(key=key, text="全景见图", reply_to=question["id"], client_id="mobile-06")
+    def send(client, **overrides):
+        return client.post("/api/circle/replies", data={**fields, **overrides},
+                           files={"photo": ("a.jpg", jpeg(), "image/jpeg")})
+    first = send(t).json()
+    assert first["id"] == send(t).json()["id"]
+    assert send(t, text="另一笔").status_code == 400
+    assert send(login("admin")).status_code == 403
+    assert len([n for n in eng.get("/api/notifications").json() if n["body"] == "全景见图"]) == 1
+    post = other.get("/api/feed", params={"key":key}).json()["posts"][0]
+    assert post["comments"][-1]["reply_to"]["id"] == question["id"]
+    assert not post["photos"] and post["text"] == "3号墩 15 方"
+    assert other.get(first["photo"]).headers["content-type"] == "image/jpeg"
+    assert eng.delete(f"/api/feed/comments/{first['id']}").status_code == 403
+    assert t.delete(f"/api/feed/comments/{first['id']}").status_code == 200
+    assert send(t).status_code == 400
+    assert other.get(first["photo"]).status_code == 404
+    assert send(t, client_id="mobile-07").json()["photo"] != first["photo"]
+    assert other.get(first["photo"]).status_code == 404

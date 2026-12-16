@@ -47,7 +47,8 @@ LOG_WRITERS = frozenset({"tech"})
 
 _HARBOUR_OPS = {"manager", "admin"}
 CAPS: dict[str, frozenset[str]] = {k: frozenset(v) for k, v in {
-    # 进度域：P6 导入导出、判定、预测、赶工、预警反馈
+    # 进度域：P6 导出、判定、预测、赶工、预警反馈
+    "plan_import": {"eng_sup", "admin"},
     "progress_ops": _HARBOUR_OPS | {"eng_sup"},
     # 现场安全：重新识别、人工闭环/忽略安全隐患、督办
     "site_safety": _HARBOUR_OPS | {"safety_sup"},

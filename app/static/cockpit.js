@@ -14,7 +14,7 @@ const ldWan = (v) => (v == null ? "—" : (Math.round(v / 1000) / 10).toLocaleSt
 
 const Cockpit = {
   template: `<div :class="['ld-home', full ? 'full' : '']">
-  <section class="zb-hero ld-hero"><div class="zb-hero-tx"><page-head page="cockpit" title="多项目履约总览"><template #meta>公司领导 · 只读 · 已接入 {{ projects.length }} 个项目<template v-if="p6"> · P6 数据日期 {{ p6.data_date }}</template></template>
+  <section class="zb-hero ld-hero"><div class="zb-hero-tx"><page-head page="cockpit" title="多项目履约总览"><template #meta>公司领导 · 只读 · 已接入 {{ projects.length }} 个项目<template v-if="k.day"><br v-if="narrow"><template v-else> · </template>统计截至 {{ k.day }}</template><template v-if="p6"> · P6 数据日期 {{ p6.data_date || '未登记' }}</template><template v-else-if="d"> · 未导入 P6 计划</template></template>
     <template #actions><button class="zb-chip ld-full" @click="toggleFull"><ic n="layers"></ic>{{ full ? '退出全屏' : '全屏展示' }}</button></template></page-head></div></section>
   <load-state compact v-if="err" :error="err" @retry="load"></load-state>
   <load-state compact v-else-if="!d" :loading="true"></load-state>
@@ -48,8 +48,9 @@ const Cockpit = {
   <div class="zb-row ld-r3">
     <section :class="['zb-card', {shut: shut('ms')}]"><div class="zb-ch" @click="tog('ms')"><ic n="flag"></ic><h2>进度里程碑</h2><span class="grow"></span><span class="tiny muted" v-if="ms.length">计划与模拟预测分开写</span></div>
       <div class="zb-body"><ol class="pm-ms" v-if="ms.length"><li v-for="m in ms" :key="m.code"><i></i><div><div class="pm-ms-h"><b>{{ m.short_name || m.name }}</b><span>计划 {{ m.p6_date || '—' }}</span></div>
-          <div class="pm-ms-f" :title="m.prob_text">模拟 P50 {{ m.p50 || '—' }} · 按期概率估计 {{ m.prob_label || probText(m.on_time_prob) }}<template v-if="m.prob_detail"> · {{ m.prob_detail }}</template></div></div></li></ol>
-        <div class="zb-empty" v-else>还没有里程碑预测，项目部导入 P6 计划并运行预测后显示。</div></div></section>
+          <div class="pm-ms-f" :title="m.prob_text">模拟 P50 {{ m.p50 || '—' }} · 按期概率估计 {{ m.prob_label || probText(m.on_time_prob) }}<template v-if="m.prob_detail"> · {{ m.prob_detail }}</template></div>
+          <button v-for="a in differences.get(m.code)" :key="a.id" class="zb-link small" type="button" @click="go('alert',{id:a.id})">预测有分歧 · 交接推算 {{ a.date }} · 查预警 #{{ a.id }}</button></div></li></ol>
+        <div class="zb-empty" v-else>{{ p6 ? '已导入 P6 计划，尚无里程碑预测。请项目部核对当前批次和节点。' : '尚无当前计划，请工程主管先导入 P6 计划。' }}</div></div></section>
 
     <section id="ld-q" :class="['zb-card', {shut: shut('q')}]"><div class="zb-ch" @click="tog('q')"><ic n="shield"></ic><h2>质量情况</h2><span class="grow"></span><span class="tiny muted">当前台账</span></div>
       <div class="zb-body"><div class="pm-q-zero" v-if="!q.open"><span class="pm-q-ok"><ic n="check-circle"></ic></span><div><b>质量未闭环 0</b><div class="tiny muted">当前台账没有未闭环质量问题</div></div></div>
@@ -96,7 +97,8 @@ const Cockpit = {
     },
     // 产值：上一个完整周。周记录与系统核定是两个口径，分两列写，不相加
     o() { return this.k.output || null; },
-    cur() { return (this.o && this.o.currency) || ""; },
+    // 与周记录、核定产值同取上一个完整周，不能套用最近一次登记的币种。
+    cur() { const rows = this.d?.output_series || []; return rows[rows.length - 2]?.currency || ""; },
     out() {
       const o = this.o;
       if (!o) return { record: "—", approved: "—" };
@@ -125,6 +127,7 @@ const Cockpit = {
     },
     shownFocus() { return this.focus.slice(0, LD_SHOW); },   // 其余在“查看全部”抽屉里分页看，首页不拉长
     ms() { return ((this.d && this.d.milestones) || []).slice(0, 3); },
+    differences() { return forecastDifferences(this.alerts, this.d?.forecast_import_id, this.ms); },
   },
   async mounted() {
     await this.load(); this.t = setInterval(() => this.load(), 60000);

@@ -11,6 +11,27 @@ from fastapi import BackgroundTasks, Depends, HTTPException
 from fastapi.responses import JSONResponse
 
 
+def migrate(conn) -> None:
+    # 同秒内可能多次退回。AI 参考意见不改变人工提交的依据和轮次。
+    if "handling_version" not in {r["name"] for r in conn.execute("PRAGMA table_info(findings)")}:
+        conn.execute("ALTER TABLE findings ADD COLUMN handling_version INTEGER NOT NULL DEFAULT 0")
+    if "assigned_company" not in {r["name"] for r in conn.execute("PRAGMA table_info(findings)")}:
+        # 不反推历史单位。旧扫码候选可按码上的原始归属核对。
+        conn.execute("ALTER TABLE findings ADD COLUMN assigned_company TEXT")
+        conn.execute("""UPDATE findings SET assigned_company=(
+            SELECT t.company FROM quick_submissions s JOIN quick_tokens t ON t.id=s.token_id
+            JOIN json_each(s.media_json) j ON j.value=findings.ref_id
+            WHERE t.org='sub' AND s.project_id=findings.project_id LIMIT 1)
+            WHERE ref_type='media' AND agent='safety' AND confirmed_at IS NULL""")
+    for name, event in (("created", "INSERT"), ("assigned", "UPDATE OF assignee_id")):
+        conn.execute(f"""CREATE TRIGGER IF NOT EXISTS finding_company_{name} AFTER {event} ON findings
+            BEGIN UPDATE findings SET assigned_company=(SELECT company FROM users
+                WHERE id=NEW.assignee_id AND role IN ('tech','sub_safety')) WHERE id=NEW.id; END""")
+    conn.execute("""CREATE TRIGGER IF NOT EXISTS finding_handling_version
+        AFTER UPDATE OF status,rectify_media_id,assignee_id,confirmed_at,due_date,level,body_json,title ON findings
+        BEGIN UPDATE findings SET handling_version=OLD.handling_version+1 WHERE id=NEW.id; END""")
+
+
 def register(app) -> None:
     from .. import main as M
     from ..services import site_agents as svc

@@ -47,6 +47,7 @@ const DocRegister = {
         <div v-if="!mode" class="row wrap">
           <button v-if="cur.can_report" class="btn primary sm" @click="change('reported')">反馈办理结果</button>
           <template v-if="d.can_import">
+            <button v-if="cur.follow?.state==='assigned' && !cur.can_report" :disabled="busy" class="btn sm" @click="remind">催办</button>
             <button class="btn sm" @click="change('assigned')">{{ !cur.follow ? '交办' : cur.follow.state==='assigned' ? '改派或调整' : '补充交办' }}</button>
             <button v-if="!cur.follow || cur.follow.state==='assigned'" class="btn sm" @click="change('filed')">{{ cur.follow?'撤回并归档':'阅知归档' }}</button>
           </template>
@@ -98,6 +99,18 @@ const DocRegister = {
       const f=this.cur.follow;
       this.formError="";this.mode=mode; this.owner=f?.owner_id||""; this.due=f?.due_date||"";
       this.note=mode==="assigned" && f?.state==="assigned" ? f.task : "";
+    },
+    async remind(){
+      if(this.busy)return;
+      const {id,code,follow}=this.cur;
+      const ok=await decideAt({title:"提醒承办人",subject:code+" · "+follow.owner+" · 限 "+follow.due_date,
+        help:"仅发站内消息。同一版交办当天只提醒一次，不改变原期限和责任人。",ok:"确认催办",confirmOnly:true});
+      if(ok===null)return;
+      this.busy=true;
+      try{
+        const r=await POST("/api/doc-register/"+id+"/followup",{state:"remind",version:follow.version});
+        toast(r.repeated?"本次交办今天已提醒":"已提醒承办人");
+      }catch(e){toast(e.message,true)}finally{this.busy=false}
     },
     async send(){
       if(this.busy || !this.note) return;

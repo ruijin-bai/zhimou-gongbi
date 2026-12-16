@@ -83,10 +83,10 @@ def test_tracking_verified_across_assignment_review_and_closure(site, env):
     assert eng.post("/api/cmd/execute", json=nudge).status_code == 400
     assert one(c, "SELECT COUNT(*) n FROM audit WHERE action='cmd.nudge'")["n"] == 1
     url = f"/api/findings/{q}/status"
-    ok(login("tech1").post(url, json={"status": "rectifying", "note": "已补交资料"}))
+    ok(login("tech1").post(url, json={"revision": eng.get(f"/api/findings/{q}").json()["revision"], "status": "rectifying", "note": "已补交资料"}))
     t = next(x for x in current(eng, answer)["tasks"] if x["ref"] == f"F{q}")
     assert not t["action"] and t["state"] == "待复核" and t["nudged_at"]
-    ok(eng.post(url, json={"status": "resolved", "note": "复核通过"}))
+    ok(eng.post(url, json={"revision": eng.get(f"/api/findings/{q}").json()["revision"], "status": "resolved", "note": "复核通过"}))
     assert current(eng, answer)["finished"] == 1
     assert not current(eng, answer)["complete"]
     assert ok(eng.get("/api/my-asks"))["items"][0]["answer"] == answer["answer"]

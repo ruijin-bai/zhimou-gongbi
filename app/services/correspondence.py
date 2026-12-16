@@ -44,6 +44,22 @@ def record(conn, user, doc_id, body):
     version = last["version"] if last else 0
     if body.get("version") != version:
         raise LookupError("办理记录已更新，请重新打开原件核对")
+    if state == "remind":
+        if not last or last["state"] != "assigned" or last["owner_id"] == uid:
+            raise ValueError("只可提醒正在办理的其他承办人")
+        owner = last["owner_id"]
+        if owner not in {o["id"] for o in handlers(conn, pid)}:
+            raise ValueError("承办人已变化，请先核对交办对象")
+        stamp = now_iso()
+        link = dumps({"route": "reports", "params": {"tab": "letter", "reg": str(doc_id), "rev": str(version)}})
+        sent = one(conn, """SELECT id FROM notifications WHERE project_id=? AND user_id=? AND title='收文催办'
+                           AND link_json=? AND substr(created_at,1,10)=?""", (pid, owner, link, stamp[:10]))
+        if not sent:
+            insert(conn, "notifications", dict(project_id=pid, user_id=owner, title="收文催办",
+                   body=f"文档 {doc['code']}，办理期限 {last['due_date']}。请核对交办要求后反馈。",
+                   channels_json=dumps({"inapp":"sent"}), created_at=stamp, link_json=link))
+            audit(conn, uid, "doc_register.remind", f"doc_register:{doc_id}", dumps({"version": version, "owner": owner}))
+        return {"state": "assigned", "version": version, "repeated": bool(sent)}
     note = body.get("note")
     if not isinstance(note, str) or not 1 <= len(note.strip()) <= 500:
         raise ValueError("请填写办理要求、处理结果或归档依据，限 500 字")

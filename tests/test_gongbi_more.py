@@ -68,9 +68,152 @@ def test_three_week_plan(env):
     assert d["check"] == []
 
 
+def test_three_week_confirmation_rechecks_import(env):
+    from conftest import sample_xer
+    from app.services import p6
+    _world(env)
+    pm = login("pm")
+    d = _draft(pm, "three_week_plan")
+    conn = dbmod.connect()
+    p6.import_schedule(conn, env["project_id"], env["users"]["eng"], "revision.xer", sample_xer())
+    conn.close()
+    r = pm.put(f"/api/gongbi/docs/{d['id']}", json={"narrative": d["narrative"], "confirm": True})
+    assert r.status_code == 400 and "重新起草" in r.text
+
+
 def test_three_week_plan_needs_p6(env):
     r = login("pm").post("/api/gongbi/docs", json={"kind": "three_week_plan", "ref": TODAY.isoformat()})
     assert r.status_code in (400, 422) and "P6" in r.text
+
+
+def test_three_week_day_selects_window_not_forecast_origin(env):
+    _world(env)
+    pm = login("pm")
+    monday = TODAY - timedelta(days=TODAY.weekday())
+    for first in (monday, monday + timedelta(days=7)):
+        a, b = [_draft(pm, "three_week_plan", (first + timedelta(days=i)).isoformat()) for i in (0, 6)]
+        assert a["period_start"] == b["period_start"] == first.isoformat()
+        assert a["tables"] == b["tables"] and a["narrative"] == b["narrative"]
+        assert f"推演基准日为 {TODAY.isoformat()}" in a["narrative"]["summary"]
+        assert f"as of {TODAY.isoformat()}" in a["narrative"]["en_summary"]
+        assert pm.put(f"/api/gongbi/docs/{a['id']}", json={"confirm": True, "verified": a["check"]}).is_success
+
+
+def test_review_preserves_period_end_before_resolution_and_reopening(env):
+    from app.services import findings
+    _world(env)
+    c, pid = dbmod.connect(), env["project_id"]
+    prev = (TODAY.replace(day=1) - timedelta(days=1)).isoformat()
+    at = prev + "T09:00:00"
+    ids = []
+    for i in range(2):
+        fid = findings.create(c, pid, "quality", "reported", "high", "合成检查", {"category": "钢筋"},
+                              fingerprint=f"cross:{i}", due_days=2)
+        c.execute("UPDATE findings SET confirmed_at=?,created_at=? WHERE id=?", (at, at, fid))
+        ids.append(fid)
+    c.execute("UPDATE findings SET status='resolved',resolved_at=? WHERE id=?", (prev + "T11:00:00", ids[1]))
+    dbmod.insert(c, "audit", dict(action="finding.resolved", target=f"finding:{ids[1]}", created_at=prev+"T11:00:00"))
+    user = {"project_id":pid}
+    old = gm.review_facts(c, user, "monthly_review", prev)
+    c.execute("UPDATE findings SET status='resolved',resolved_at=? WHERE id=?", (D(0), ids[0]))
+    c.execute("UPDATE findings SET status='open',resolved_at=NULL,feedback_at=? WHERE id=?", (D(0), ids[1]))
+    dbmod.insert(c, "audit", dict(action="finding.open", target=f"finding:{ids[1]}", created_at=D(0)))
+    assert old["closed"] == old["still_open"]["n"] == 1
+    assert gm.review_facts(c, user, "monthly_review", prev) == old
+    assert gm.review_facts(c, user, "monthly_review", D(0))["closed"] == 1
+    c.close()
+
+
+def _followup_case(env, c):
+    from app.services import p6
+    pid, users = env["project_id"], env["users"]
+    bid = p6.current_import(c, pid)["id"]
+    first = TODAY.replace(day=1)
+    prev = (first - timedelta(days=1)).isoformat()
+    this = TODAY.isoformat()
+    c.execute("UPDATE p6_imports SET imported_at=?,data_date=? WHERE id=?", (prev,prev,bid))
+    private = "合成私密备注"
+    mid = dbmod.insert(c, "meetings", dict(project_id=pid, title=private, meeting_date=prev, created_at=prev, confirmed_at=prev))
+    item = dbmod.insert(c, "meeting_items", dict(project_id=pid, meeting_id=mid, text=private, owner_id=users["eng"],
+                                              due_date=prev, created_at=prev))
+    case = dbmod.insert(c, "recovery_cases", dict(project_id=pid, batch=bid, source_hid=1, plan="revision",
+               fingerprint="test-mr", measures_json=dbmod.dumps([dict(activity_code="A1010", action=private)]),
+               created_by=users["pm"], created_at=prev))
+    dbmod.insert(c, "recovery_trials", dict(case_id=case, basis="A", feedback="B",
+             summary_json=dbmod.dumps({"project":{"after":D(-14)}})))
+    dbmod.insert(c, "recovery_links", dict(case_id=case, item_id=item, owner_id=users["eng"], owner=private, due=prev,
+             linked_at=prev, actor=users["pm"], decision=private, ack_at=prev, executed_at=this, execution=private))
+    for i, kind in enumerate(("ineffective", "missing", "effective", "available")):
+        dbmod.insert(c, "recovery_experience", dict(case_id=case, kind=kind, day=this, code="A1010", reason="",
+                 resource={1:"人员", 3:"设备"}.get(i, ""), evidence=private, actor=users["eng"], actor_role="eng_sup",
+                 created_at=D(-1) if i==2 else this))
+    aid = dbmod.insert(c, "alerts", dict(project_id=pid, import_id=bid, fingerprint="followup", activity_code="A1010",
+             activity_name="作业", level="red", rule="behind", title=private, first_detected=prev, last_detected=this,
+             as_of=this, status="confirmed", feedback_at=prev, detail_json=dbmod.dumps({"slip_days":99})))
+    did = dbmod.insert(c, "alert_decisions", dict(project_id=pid, alert_id=aid, decision="adopt", level_at="red",
+             slip_at=4, decided_by=users["pm"], decided_at=prev+"T14:00:00", note=private))
+    dbmod.insert(c, "crash_snapshots", dict(decision_id=did, plan_json=dbmod.dumps({
+             "verified":{"import_id":bid, "project_finish":{"after":D(-10)}}, "diagnosis":private})))
+    for i in (1, 2):
+        row = dict(code="A1010", kind="activity", predicted=True, reason="", alerts=[aid], projected=first.isoformat() if i==1 else D(-2))
+        dbmod.insert(c, "warning_checks", dict(project_id=pid, import_id=bid, judge_date=prev,
+                  created_at=prev+f"T1{i}:00:00", signature=f"case{i}", evidence_json=dbmod.dumps({"rows":[row]})))
+    log_id = dbmod.insert(c, "logs", dict(project_id=pid, author_id=users["pm"], status="approved", log_date=this,
+                    started_at=this, submitted_at=this, reviewed_at=this, reviewed_by=users["eng"]))
+    dbmod.insert(c, "log_plan_basis", dict(log_id=log_id, import_id=bid))
+    dbmod.insert(c, "log_progress", dict(project_id=pid, log_id=log_id, log_date=this, activity_code="A1010", pct=72))
+    return case, item, aid, did, log_id
+
+
+def test_review_frozen_source_numbers_no_private_notes_or_cross_batch(env):
+    from conftest import sample_xer
+    from app.services import p6
+    import io
+    from docx import Document
+    _world(env)
+    c, pm = dbmod.connect(), login("pm")
+    case, item, aid, did, log_id = _followup_case(env, c)
+    d = _draft(pm, "monthly_review")
+    url = f"/api/gongbi/docs/{d['id']}"
+    track, alert = d["tables"]["summary"]["rows"]
+    assert f"复盘#{case}" in track[0] and f"行动项#{item}" in track[1]
+    assert "晚于限期" in track[3] and "未达预期" in track[3] and "资源未落实" in track[3] and "重新会审" in track[4]
+    assert "现场核实有效" not in track[3] and "合成私密备注" not in str(d)
+    assert f"W{aid}" in alert[0] and f"决定#{did}" in alert[1]
+    assert f"作业预计 {TODAY.replace(day=1)}" in alert[2] and "滞后 4 天" in alert[2] and D(-10) in alert[2]
+    assert f"72% L{log_id}" in alert[3] and "原因待核" in alert[4]
+    assert "合成私密备注" not in dbmod.one(c, "SELECT facts_json FROM gongbi_docs WHERE id=?", (d["id"],))["facts_json"]
+    assert pm.put(url, json={"confirm": True,"verified": d["check"]}).is_success
+    doc = Document(io.BytesIO(login("boss").get(url+"/docx").content))
+    assert "未达预期" in doc.tables[0].rows[1].cells[3].text
+    draft = _draft(pm, "monthly_review")
+    c.execute("UPDATE recovery_experience SET revoked_at=? WHERE case_id=? AND kind='ineffective'", (D(0), case))
+    c.execute("UPDATE logs SET status='returned' WHERE id=?", (log_id,))
+    assert pm.put(f"/api/gongbi/docs/{draft['id']}", json={"confirm":True,"verified":draft["check"]}).status_code==400
+    fresh = _draft(pm, "monthly_review")
+    assert "未达预期" not in str(fresh["tables"]) and "缺本月同批已核进度" in str(fresh["tables"])
+    p6.import_schedule(c, env["project_id"], env["users"]["eng"], "revision.xer", sample_xer())
+    assert "summary" not in _draft(pm, "monthly_review")["tables"]
+    assert pm.get(url).json()["tables"] == d["tables"]
+    c.close()
+
+
+def test_review_prior_alert_feedback_and_conflicting_progress(env):
+    _world(env)
+    c, pid = dbmod.connect(), env["project_id"]
+    _, _, aid, _, lid = _followup_case(env, c)
+    first = TODAY.replace(day=1)
+    prev = (first - timedelta(days=1)).isoformat()
+    old = gm.review_facts(c, {"project_id":pid}, "monthly_review", prev)
+    dbmod.insert(c, "audit", dict(action="alert.feedback", target=f"alert:{aid}", detail="confirmed", created_at=prev))
+    c.execute("UPDATE alerts SET status='closed',feedback_at=? WHERE id=?", (D(0), aid))
+    assert old["alerts"]["confirmed"] == 1
+    assert gm.review_facts(c, {"project_id":pid}, "monthly_review", prev) == old
+    dbmod.insert(c, "log_progress", dict(project_id=pid,log_id=lid,log_date=D(0),activity_code="A1010",pct=61))
+    fresh = _draft(login("pm"), "monthly_review")
+    assert "同日进度冲突" in fresh["tables"]["summary"]["rows"][1][3]
+    assert "72%" not in str(fresh["tables"])
+    c.close()
 
 
 def test_monthly_review_counts_closed_items(env):
@@ -78,12 +221,13 @@ def test_monthly_review_counts_closed_items(env):
     conn = dbmod.connect()
     now = dbmod.now_iso()
     from app.services import findings as find_svc
-    for i in range(3):
+    for i in range(4):
         fid = find_svc.create(conn, env["project_id"], "safety", "hazard", "medium", f"未系安全带 {i}", {"category": "高处作业", "measure": "现场教育并补系安全带"},
                               fingerprint=f"t:mr{i}", due_days=2)
-        conn.execute("UPDATE findings SET status='resolved', confirmed_at=created_at, resolved_at=? WHERE id=?", (now, fid))
+        conn.execute("UPDATE findings SET status='resolved', confirmed_at=created_at, resolved_at=? WHERE id=?", (now if i < 3 else (TODAY+timedelta(days=1)).isoformat(), fid))
     conn.close()
     d = _draft(login("pm"), "monthly_review")
+    assert d["period_end"] == TODAY.isoformat()
     assert d["period_start"] == TODAY.replace(day=1).isoformat()
     row = next(r for r in d["tables"]["top"]["rows"] if r[0] == "安全·高处作业")
     assert row[1] == 3

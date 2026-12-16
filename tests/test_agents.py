@@ -8,7 +8,7 @@ VOICE = "3#墩桩基施工今天完成2根桩，累计完成82%。钢筋工12人
 
 def _setup():
     pm = login("pm")
-    assert pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
+    assert login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
     return pm, login("tech1")
 
 
@@ -38,14 +38,14 @@ def test_safety_scan_and_rectify_loop(env):
     rect = other.post("/api/media", data={"purpose": "rectify"}, files=[("files", ("r.jpg", jpeg((10, 200, 10)), "image/jpeg"))]).json()[0]
     assert other.post(f"/api/findings/{fid}/rectify", json={"media_id": rect["id"]}).status_code == 400
     mine = tech.post("/api/media", data={"purpose": "rectify"}, files=[("files", ("r2.jpg", jpeg((20, 210, 20)), "image/jpeg"))]).json()[0]
-    r = tech.post(f"/api/findings/{fid}/rectify", json={"media_id": mine["id"]})
+    r = tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": mine["id"]})
     assert r.status_code == 200, r.text
     # AI 复核只给建议，状态停在“待复核”，由人确认闭环（见 test_rectify_review.py）
     assert r.json()["status"] == "rectifying"
     v = pm.get(f"/api/findings/{fid}").json()
     assert v["status"] == "rectifying" and v["verify"]["suggest"] == "resolved" and v["verify"]["resolved"] is True
     assert tech.post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 400  # 整改人不能闭环
-    assert pm.post(f"/api/findings/{fid}/status", json={"status": "resolved"}).json()["status"] == "resolved"
+    assert pm.post(f"/api/findings/{fid}/status", json={"revision": pm.get(f"/api/findings/{fid}").json()["revision"], "status": "resolved"}).json()["status"] == "resolved"
     # 整改照片不再被当作隐患照片识别
     assert all(f["ref_id"] != mine["id"] for f in pm.get("/api/findings?agent=safety&status=").json())
     assert pm.post(f"/api/findings/{fid}/status", json={"status": "dismissed"}).status_code == 400  # 需原因

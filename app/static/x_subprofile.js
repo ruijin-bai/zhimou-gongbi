@@ -52,9 +52,38 @@ const SubProfilePage = {
         <button type="button" v-for="key in available(detail.p)" :key="key" :aria-pressed="detail.key===key" @click="drill(detail.p,key)">{{ labels[key] }} {{detail.p.sources[key].length}}</button>
       </div>
       <div class="sp-records" :key="detail.key">
-        <button type="button" v-for="x in detail.p.sources[detail.key]" :key="x.id" @click="visit(x)">
-          <small>{{x.due ? '限期 '+x.due : x.code}} · {{x.state}}</small><b>{{x.title}}</b><ic n="chevron"></ic>
-        </button>
+        <div v-for="x in detail.p.sources[detail.key]" :key="x.id">
+          <button type="button" @click="visit(x)">
+            <small>{{x.due ? '限期 '+x.due : x.code}} · {{x.state}}</small><b>{{x.title}}</b><ic n="chevron"></ic>
+          </button>
+          <template v-for="e in [detail.key==='progress' && detail.p.evidence?.[x.id]]">
+            <section class="zb-body" v-if="e">
+              <b>本单位同作业工效 · 计划批次 {{e.batch}}</b>
+              <div v-if="!e.samples.length" class="small muted mt">近两个完整周无同作业样本，不能按零计算。</div>
+              <div v-for="r in e.samples" :key="r.unit" class="mt">
+                <b>{{r.name}} · {{r.unit}}</b>
+                <div v-for="i in [1,0]" :key="i" class="mt small">
+                  <div class="muted">{{i ? '上周' : '前周'}}　{{e.windows[i].join(' 至 ')}}</div>
+                  <template v-for="w in [i ? r.now : r.old]">
+                    <template v-if="w">
+                      <div>核定量 {{w.approved ?? '—'}}{{r.unit}}　{{w.people ?? '—'}} 人日　{{w.machines ?? '—'}} 台日</div>
+                      <strong v-if="w.rate != null">人均日产 {{w.rate}} {{r.unit}}</strong>
+                      <span v-else class="muted">不计工效 · {{w.reasons.join('、')}}</span>
+                      <button type="button" v-for="id in w.refs" :key="id" @click="source(id,w,e.batch)">
+                        <b>查看原单 L{{id}} · 第 {{w.versions[id]}} 版</b><ic n="chevron"></ic>
+                      </button>
+                    </template>
+                    <span v-else>无同口径样本</span>
+                  </template>
+                </div>
+              </div>
+              <div class="mt small muted">{{e.letters.length ? '签收或接受回复不代表进度已恢复。' : '本单位未关联此预警的工作联系单。'}}</div>
+              <button v-for="l in e.letters" type="button" :key="l.id" @click="go('letters',{id:l.id})">
+                <small>{{l.issued}} · {{l.label}}</small><b>工作联系单 #{{l.id}}</b><ic n="chevron"></ic>
+              </button>
+            </section>
+          </template>
+        </div>
       </div>
     </zb-drawer></div>`,
   components: { SubToday },
@@ -63,8 +92,21 @@ const SubProfilePage = {
     SRC_NOTE: "数字取自系统已确认的隐患、质量问题、进度预警和联系单；评语只在真实模型输出且数字逐个核对通过时标“AI按当前事实整理”，离线模拟模型输出仅供开发测试、不作结论，其余为系统按统计生成的句子。" }),
   mounted() { this.load(); },
   methods: {
+    go,
     available(p){return Object.keys(this.labels).filter(k=>p.sources?.[k]?.length);},
     drill(p,key){this.detail={p,key};},
+    async source(id,w,batch){
+      try{
+        const [log,plans]=await Promise.all([GET("/api/logs/"+id),GET("/api/p6/imports")]);
+        if(log.version!==w.versions[id] || !["approved","submitted"].includes(log.status) ||
+           plans.find(p=>p.is_current)?.id!==batch) {
+          this.detail=null;
+          toast("原单或计划已变化，请重新核对工效。",true);
+          return this.load();
+        }
+        go("log",{id});
+      }catch(e){toast(e.message,true);}
+    },
     visit(x){
       const key=this.detail.key;
       const route=key==="letters"?"letters":key==="progress"?"alert":"finding";

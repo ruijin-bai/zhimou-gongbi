@@ -91,7 +91,10 @@ def parse(text: str) -> tuple[list[dict], list[dict]]:
         title, code = _na(r.get("标题")), _na(r.get("文档编码")).replace(" ", "")
         if not title or not code:
             continue
-        direction = "out" if (r.get("收发文") or "").strip() == "发文" else "in"
+        label = (r.get("收发文") or "").strip()
+        if label not in ("收文", "发文"):
+            raise ValueError(f"文档编码 {code} 未标明收文或发文，请更正清单后重新导入。")
+        direction = "out" if label == "发文" else "in"
         from_u, to_u = _na(r.get("发文单位")), _na(r.get("收文单位"))
         if direction == "in" and from_u in ("CA", "CHEC") and SKIP.search(title):
             skip.append({"title": title, "code": code, "why": "公司行政类通知，与项目执行无关"})
@@ -120,11 +123,16 @@ def _upsert_rows(conn, project_id: int, rows: list[dict]) -> int:
     from ..db import now_iso
     n = 0
     for x in rows:
-        bound = conn.execute("""SELECT d.* FROM doc_register d WHERE d.project_id=? AND d.code=?
-                            AND EXISTS(SELECT 1 FROM doc_followups h WHERE h.doc_id=d.id AND h.project_id=d.project_id)""",
+        # 未交办时也可能已有窗口打开原件。相同编码不得覆盖另一文件。
+        bound = conn.execute("SELECT * FROM doc_register WHERE project_id=? AND code=?",
                             (project_id, x["code"])).fetchone()
-        if bound and any(bound[k] != x[k] for k in ("direction", "title", "from_unit", "to_unit", "sender_ref")):
-            raise ValueError(f"文档编码 {x['code']} 已有办理记录，本次文件信息不一致。请先核对编码，本批未导入。")
+        # 已发文在后续批次可以更正接收方，重新按当前收件单位过滤。
+        # 收文的办理链绑定双方，不能沿用旧交办替换收件单位。
+        identity = ("direction", "title", "from_unit", "sender_ref", "doc_date")
+        if x["direction"] == "in":
+            identity += ("to_unit",)
+        if bound and any(bound[k] != x[k] for k in identity):
+            raise ValueError(f"文档编码 {x['code']} 已登记，本次文件信息不一致。请先核对编码，本批未导入。")
         cur = conn.execute("""INSERT INTO doc_register (project_id, direction, doc_type, title, code, sender_ref, from_unit, to_unit, dept, author, doc_date, channel,
                               registrar, category, action, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                               ON CONFLICT(project_id, code) DO UPDATE SET direction=excluded.direction, doc_type=excluded.doc_type,
@@ -206,7 +214,10 @@ def register(app) -> None:
             text = raw.decode("utf-8-sig")
         except UnicodeDecodeError:
             text = raw.decode("gb18030", errors="replace")
-        keep, skip = parse(text)
+        try:
+            keep, skip = parse(text)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
         if not keep and not skip:
             raise HTTPException(400, "没有读到收发文记录：请用 OA 导出的收发文清单（CSV 格式）")
         try:

@@ -66,9 +66,15 @@ def signals(conn, pid: int, code: str, day: str | None = None) -> dict:
     end = date.fromisoformat(day) if day else date.today()
     since = (end - timedelta(days=DAYS - 1)).isoformat()
     rows = all_(conn, """SELECT id, log_date, weather, content_json FROM logs WHERE project_id=? AND mode='ai' AND period='day'
+                         AND (EXISTS (SELECT 1 FROM log_plan_basis b JOIN p6_imports i ON i.id=b.import_id
+                                 WHERE b.log_id=logs.id AND i.project_id=logs.project_id AND i.is_current=1)
+                       OR (NOT EXISTS (SELECT 1 FROM log_plan_basis b WHERE b.log_id=logs.id)
+                           AND (SELECT COUNT(*) FROM p6_imports i WHERE i.project_id=logs.project_id)<=1))
                          AND (status IN ('submitted','approved') OR (status='draft' AND auto=1))
                          AND log_date BETWEEN ? AND ? ORDER BY log_date, id""", (pid, since, end.isoformat()))
     by: dict[str, dict] = {k: {"days": set(), "refs": [], "samples": []} for k in ORDER}
+    from .xlsx_evidence import pending_inputs
+    pending = pending_inputs(conn, pid, since, end.isoformat())
     logs, daily, shared = [], {}, []
     for r in rows:
         c = loads(r["content_json"], {}) or {}
@@ -78,7 +84,7 @@ def signals(conn, pid: int, code: str, day: str | None = None) -> dict:
             continue
         logs.append(r["id"])
         # 人机数是整份日报的合计。多作业或同日多份日报无法直接归属，不分摊、不重复累加。
-        multiple = len(codes) > 1 or any(not w.get("activity_code") for w in c.get("works", []))
+        multiple = r["id"] in pending or len(codes) > 1 or any(not w.get("activity_code") for w in c.get("works", []))
         if multiple:
             shared.append(r["id"])
         daily.setdefault(r["log_date"], []).append({

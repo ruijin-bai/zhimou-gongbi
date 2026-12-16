@@ -19,8 +19,9 @@ const PlanTrace = {
         <label>里程碑 <select aria-label="选择里程碑" :value="res.target.code" @change="load($event.target.value)">
           <option v-for="m in res.nodes" :key="m.code" :value="m.code" :title="m.code + ' · ' + m.name">{{ m.short_name || m.name }}　{{ m.date || '日期待核' }}{{ m.done ? ' · 已完成' : '' }}</option>
         </select></label>
-        <span class="small muted">P6 数据日期 {{ res.data_date }}</span>
-        <button v-if="!res.target.done && res.rows.length" class="btn sm" @click="go('agents',{tab:'ask',q:res.target.code + ' 节点怎么保住？'})">问工笔怎么保节点</button>
+        <span class="small muted">#{{res.import_id}} · 数据日期 {{ res.data_date }}</span>
+        <button class="btn sm" @click="gantt(res.target.code)">看节点横道图</button>
+        <button v-if="!res.target.done && res.rows.length" class="btn sm" @click="go('agents',{tab:'ask',plan_batch:res.import_id,q:res.target.code + ' 节点怎么保住？'})">问工笔怎么保节点</button>
         <help-tip label="倒查范围" text="逐层追溯已导入的紧前关系，同一作业只计一次。详情展示一条经过关系数最少的路径。关键标记取自当前计划，关系可达不代表控制该节点，延期天数需另行复算。"></help-tip>
         <div class="seg"><button v-for="n in [7,14,21]" :key="n" :class="{on: days === n}" @click="load(res.target.code,n)">未来 {{ n }} 天</button></div>
       </div>
@@ -68,6 +69,7 @@ const PlanTrace = {
           <button type="button" class="btn sm" @click="go('gate',{open:cur.code,batch:res.import_id,days})">核对开工条件</button></template>
         <h4 v-if="cur.checks.length">本批计划核查线索</h4>
         <div v-for="(t,i) in cur.checks" :key="i" class="readrow"><b>{{ t.title }}</b><div class="small">{{ t.note || rule(t.key) }}</div></div>
+        <button class="btn sm" @click="gantt(cur.code)">看横道图与现场依据</button>
         <h4>到里程碑的一条关系链</h4>
         <ol class="pk-path"><li v-for="a in path" :key="a.code"><act-name :c="a.code" :n="a.name" :s="a.short_name"></act-name>
           <div v-if="a.edge" class="tiny muted">{{ relText(a.edge) }}</div></li></ol>
@@ -107,11 +109,16 @@ const PlanTrace = {
     const p = typeof store !== "undefined" && store.route?.params || {};
     if (p.node && String(p.batch) !== String(this.health.import_id)) {
       toast("计划已换版，先核对本批次的里程碑", true);
-      this.load();
-    } else this.load(p.node || "");
+      this.err = {status:409,message:"链接所指计划已换版，请在 P6 计划查看原批次。"};
+    } else this.load(p.node || "", [7,14,21].includes(+p.days) ? +p.days : 14);
   },
   methods: {
     go,
+    gantt(code) {
+      const node = this.res.target.code, batch = this.res.import_id;
+      history.replaceState(history.state, "", "#/planck?node=" + encodeURIComponent(node) + "&batch=" + batch + "&days=" + this.days);
+      go("progress",{tab:"plan",import_id:batch,code,node,days:this.days});
+    },
     floatText: r => r.total_float_d == null ? "—" : r.total_float_d + " 天",
     notes: r => r.checks.map(t => t.title + " " + t.note).join("\n"),
     rule(key) { return this.health.checks.find(c => c.key === key)?.rule || ""; },
@@ -122,7 +129,7 @@ const PlanTrace = {
     gateText(g) {
       return [g.blocked && "受阻 " + g.blocked + " 项", g.missing && "缺 " + g.missing + " 项", g.unknown && "待核 " + g.unknown + " 项"].filter(Boolean).join(" · ") || "条件已具备";
     },
-    retry() { if (this.err?.status === 409) this.$emit("refresh"); else this.load(this.requested); },
+    retry() { if (this.err?.status === 409 && store.route.params.node) go("planck",{view:"trace"}); else if (this.err?.status === 409) this.$emit("refresh"); else this.load(this.requested); },
     async load(code = "", days = this.days) {
       const seq = ++this.requestSeq; this.requested = code;
       this.res = this.err = this.cur = null;
@@ -137,7 +144,7 @@ const PlanCheckPage = {
   components: {PlanTrace},
   template: `<div class="pk"><page-head page="planck"></page-head>
   <load-state class="mb" v-if="err || !h" :loading="!h" :error="err" @retry="load"></load-state>
-  <empty-state v-else-if="h.none" reason="还没有导入 P6 计划。导入 XER 后，这里会体检计划逻辑、约束、浮时和工效。" :action="can('progress_ops') ? {label: '去导入 P6 计划', route: 'progress?tab=plan'} : null"></empty-state>
+  <empty-state v-else-if="h.none" reason="还没有导入 P6 计划。导入 XER 后，这里会体检计划逻辑、约束、浮时和工效。" :action="can('plan_import') ? {label: '去导入 P6 计划', route: 'progress?tab=plan'} : null"></empty-state>
   <template v-else>
     <div class="zb-kpis n4 rp-kpis">
       <div :class="['zb-kpi', 'rp-static', h.summary.bad ? 'red' : 'green']"><span class="zb-kpi-ic"><ic n="x"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">未通过</span>
@@ -153,6 +160,12 @@ const PlanCheckPage = {
       <button class="btn primary ai sm pk-diag" v-if="view === 'health' && can('progress_ops')" :disabled="abusy" @click="runAgent" :title="h.agent ? '重新让计划体检智能体诊断' : '让计划体检智能体诊断'"><ic n="sparkles"></ic>{{ abusy ? '诊断中' : (h.agent ? '重新诊断' : 'AI 诊断') }}</button></div>
     <section class="zb-card rp-sec pk-sec" v-if="view === 'health'"><div class="zb-ch"><ic n="clipboard"></ic><h2>计划体检</h2><help-tip text="按分部核对逻辑、约束、浮时和工效。每行显示该分部命中数和全项目命中数。点详情查看规则和依据。"></help-tip>
         <span class="zb-src">系统按 P6 导入数据计算</span><help-tip label="检查方法" :text="h.method"></help-tip></div>
+      <details class="pk-na small"><summary>核对 {{h.checks.length}} 项依据 · 关系去重 {{h.duplicate_relations}} 条</summary>
+        <div class="muted">{{h.method}} 未纳入关系 {{ h.unknown_relations == null ? '待核' : h.unknown_relations + h.unresolved_relations + ' 条' }}。</div>
+        <div class="pk-check-item" v-for="c in h.checks" :key="c.key">
+          <b>{{c.title}}</b>　{{c.unavailable || lv(c)[0] + ' · ' + c.count + ' / ' + c.total}}<br>{{c.rule}}
+        </div>
+      </details>
       <details v-if="h.summary.na" class="pk-na small"><summary>未判定 {{ h.summary.na }} 项 · 查看原因</summary>
         <div v-for="c in h.checks.filter(x => x.level === 'na')" :key="c.key">{{ c.title }}　<span class="muted">{{ c.unavailable }}</span></div></details>
       <div class="ai-box pk-agent" v-if="h.agent"><div class="hd">计划体检智能体 · {{ srcText(h.agent.source) }} · {{ fmtDT(h.agent.created_at) }}</div>
@@ -170,7 +183,8 @@ const PlanCheckPage = {
       <div class="pk-d-h"><span :class="['chip', lv(c)[1]]">{{ lv(c)[0] }}</span><b>{{ curW ? curW.count : c.count }}</b><span class="muted">项<template v-if="curW">（全项目 {{ c.count }}<template v-if="c.total"> / {{ c.total }}</template>）</template></span></div>
       <p class="small">{{ c.why }}</p><p class="tiny muted">判定：{{ c.rule }}</p>
       <template v-for="lf in leafGroups" :key="lf.name"><div class="pk-lf"><ic n="folder"></ic>{{ lf.name || '（分部本级）' }}<small>{{ lf.items.length }}</small></div>
-        <div class="readrow pk-lfi" v-for="s in lf.items" :key="s.code + (s.note || '')"><b><act-name :c="s.code" :n="s.name"></act-name></b> <span class="tiny muted" v-if="s.note">{{ s.note }}</span></div></template>
+        <div class="readrow pk-lfi" v-for="(s,j) in lf.items" :key="j"><b><act-name :c="s.code" :n="s.name"></act-name></b> <span class="tiny muted" v-if="s.note">{{ s.note }}</span>
+          <button class="zb-link" @click="go('progress',{tab:'plan',import_id:h.import_id,code:s.code})">查紧前与现场依据</button></div></template>
       <div class="tiny muted" v-if="curW && curW.count > curW.items.length">另有 {{ curW.count - curW.items.length }} 项，可在“P6 计划”页按代码搜索。</div></template></zb-drawer></section>
 
     <plan-trace v-else-if="view === 'trace'" :health="h" :key="h.import_id" @refresh="load"></plan-trace>
@@ -179,6 +193,28 @@ const PlanCheckPage = {
       <load-state compact v-if="!cmp" :loading="!cmpErr" :error="cmpErr" @retry="loadSection('cmp')"></load-state>
       <div class="zb-empty" v-else-if="cmp.none">{{ cmp.reason || '没有可对比的上一期。' }}</div>
       <template v-else>
+        <div class="pk-revisions small">
+          <div><b>#{{cmp.previous.id}} → #{{cmp.current.id}}　{{cmp.same_date ? '同日修订' : cmp.date_reversed ? '数据日期回退' : '前后两版'}}</b>　日期变化请核对排程与实绩，可达节点需另算工期影响。</div>
+          <details v-if="movedMs.length" open><summary>节点日期变化 {{movedMs.length}} 项 · 查看依据</summary>
+            <div v-for="m in movedMs" :key="m.code" class="pk-edge">
+              <span>{{m.name}}　{{m.before || '未知'}} → {{m.after || '未知'}}　{{m.days == null ? '不可比较' : pkSign(m.days)+' 天'}}</span>
+              <span>P6 目标 {{m.target_before || '未知'}} → {{m.target_after || '未知'}}</span>
+              <span>{{m.basis}}</span>
+              <button class="zb-link" @click="go('planck',{node:m.code,batch:cmp.current.id})">倒查节点紧前</button>
+            </div>
+          </details>
+          <details v-if="cmp.logic_changes.length" open><summary>关系变更 {{cmp.logic_changes.length}} 组 · 删除看原版，新增看现版</summary>
+            <div v-for="(e,i) in cmp.logic_changes" :key="i" class="pk-edge">
+              <span>{{e.action === 'added' ? '新增' : '移除'}} ×{{e.count}}　{{e.pred_code}} {{e.pred_name}} → {{e.succ_code}} {{e.succ_name}}　{{e.kind}} {{pkSign(e.lag_d)}} 天</span>
+              <span v-if="e.nodes.length">可达节点 <button v-for="m in e.nodes" :key="m.code" class="zb-link" @click="go('progress',{tab:'plan',import_id:e.import_id,code:m.code})">{{m.name}} #{{e.import_id}}</button></span>
+              <span v-else>未追到可达节点</span>
+              <button class="zb-link" @click="go('progress',{tab:'plan',import_id:e.import_id,code:e.succ_code})">核对本版关系</button>
+            </div>
+          </details>
+          <details v-if="cmp.identity_changes.length" open><summary>同码身份变化 {{cmp.identity_changes.length}} 项 · 不比较作业实绩</summary>
+            <div v-for="x in cmp.identity_changes" :key="x.code">{{x.code}}　{{x.before}} → {{x.after}}</div>
+          </details>
+        </div>
         <div class="pk-kpis rp-k5"><div><div class="l">P6 完工</div><div class="v">{{ cmp.project_finish.after || '—' }}</div><div :class="['tiny', cmp.project_finish.days > 0 ? 'pk-late' : 'muted']">较上期 {{ pkSign(cmp.project_finish.days) }} 天</div></div>
           <div><div class="l">本期开工 / 完工</div><div class="v">{{ cmp.counts.started }} / {{ cmp.counts.finished }}</div><div class="tiny muted">项作业</div></div>
           <div><div class="l">完成日推迟</div><div class="v">{{ cmp.counts.slipped }}</div><div class="tiny muted">提前 {{ cmp.counts.gained }} 项</div></div>
@@ -190,13 +226,14 @@ const PlanCheckPage = {
               <span class="chip green pk-lc" v-if="r.finished">本期完工</span><span class="chip blue pk-lc" v-else-if="r.started">本期开工</span></span>
             <span class="pk-note">{{ r.before || '—' }} → {{ r.after || '—' }}</span>
             <span :class="['fc-wp', r.days > 0 ? 'pk-late' : r.days < 0 ? 'pk-early' : '']">{{ r.days ? pkSign(r.days) + ' 天' : '—' }}</span><span class="fc-wd"></span></div></template>
-          <div class="zb-empty" v-if="!cmpGroups.length">两期之间没有日期变化的作业。</div></div></template></section>
+          <div class="zb-empty" v-if="!cmpGroups.length">可比作业未发现日期变化。</div></div></template></section>
 
     <section class="zb-card rp-sec pk-sec" v-else><div class="zb-ch"><ic n="hourglass"></ic><h2>计划工效对实测工效</h2><help-tip text="系数＝计划工效 ÷ 实测工效。×1.00 表示和计划一样快；×1.25 表示实际比计划慢，同样的量要多用约 25% 的时间（橙色）；小于 1 表示比计划快（绿色）。"></help-tip><span class="tiny muted" v-if="pr && pr.previous">{{ pr.previous.data_date }} → {{ pr.current.data_date }}</span>
         <help-tip v-if="pr && !pr.none" label="计算方法" :text="pr.method + '。未比较：无工效或数量 ' + pr.skipped.no_prod + ' 项，单位对不上 ' + pr.skipped.unit + ' 项。'"></help-tip></div>
       <load-state compact v-if="!pr" :loading="!prErr" :error="prErr" @retry="loadSection('pr')"></load-state>
       <div class="zb-empty" v-else-if="pr.none">{{ pr.reason }}</div>
       <template v-else>
+        <div class="tiny muted">不参与计算　缺完成率或身份、类型不可比 {{pr.skipped.incomparable}} 项 · 缺可用日历 {{pr.skipped.no_calendar}} 项</div>
         <div class="fc-wbs-b pk-list pk-pl" v-if="pr.rows.length"><template v-for="g in prGroups" :key="'p' + g.name">
           <div class="fc-wr g zb-fold" @click="tf('p' + g.name)"><span class="fc-wn"><ic n="chevron" :class="['zb-car', {rot: !fold['p' + g.name]}]"></ic><ic n="folder"></ic><b>{{ g.name }}</b><small>{{ g.items.length }} 项作业<template v-if="g.slow"> · 偏慢 {{ g.slow }}</template></small></span><span class="pk-gh">计划 / 实测工效</span><span class="pk-gh r">系数</span><span class="pk-gh r">期间完成</span></div>
           <div class="fc-wr" v-for="r in (fold['p' + g.name] ? [] : g.items)" :key="r.code"><span class="fc-wn"><span v-if="r.critical" class="chip red pk-lc">关键</span><act-name :c="r.code" :n="r.name" :s="r.short_name"></act-name><small v-if="zbWbs(r.wbs_path).leaf" :title="r.wbs_path">{{ zbWbs(r.wbs_path).leaf }}</small></span>
@@ -230,11 +267,11 @@ const PlanCheckPage = {
     cmpGroups() { return this.cmp && this.cmp.changes ? zbByWbs(this.cmp.changes, (r) => r.wbs_path).map((g) => ({ ...g, late: g.items.filter((r) => r.days > 0).length })) : []; },
     prGroups() { return this.pr && this.pr.rows ? zbByWbs(this.pr.rows, (r) => r.wbs_path).map((g) => ({ ...g, slow: g.items.filter((r) => r.level === "slow").length,
       items: g.items.slice().sort((x, y) => (y.factor || 0) - (x.factor || 0)) })) : []; },
-    movedMs() { return this.cmp && this.cmp.milestones ? this.cmp.milestones.filter((m) => m.days).slice(0, 8) : []; },
+    movedMs() { return this.cmp && this.cmp.milestones ? this.cmp.milestones.filter((m) => m.basis) : []; },
   },
   mounted() { this.load(); },
   methods: {
-    can, fmtN, fmtDT, pkSign, zbWbs,
+    go, can, fmtN, fmtDT, pkSign, zbWbs,
     lv(c) { return PK_LEVEL[c.level] || ["", ""]; },
     srcText: (s) => (s === "ai" && store.me.ai && store.me.ai.provider === "mock" ? "离线模拟模型" : s === "ai" ? "AI 撰写" : s === "mock" ? "离线模拟模型" : s ? "系统模板" : "来源未标注"),   // 只有真 AI 才写 AI
     tf(k) { this.fold = { ...this.fold, [k]: !this.fold[k] }; },
@@ -255,6 +292,9 @@ const PlanCheckPage = {
       try {
         const data = await GET(key === "cmp" ? "/api/plan/compare" : "/api/plan/productivity");
         if (seq !== this.seq) return;
+        if (data.current && data.current.id !== this.h.import_id) {
+          this.err = {message:"计划已换版，请刷新后核对。"}; return;
+        }
         this[key] = data;
         if (key === "cmp") {
           const f = { ...this.fold };

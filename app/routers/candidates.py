@@ -27,6 +27,8 @@ class BatchItem(BaseModel):
     category: str | None = Field(None, max_length=40)
     desc: str | None = Field(None, max_length=200)
     measure: str | None = Field(None, max_length=200)
+    basis: str | None = Field(None, max_length=200)
+    keep_desc: bool = Field(False, strict=True)
 
 
 class BatchIn(BaseModel):

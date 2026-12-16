@@ -9,6 +9,7 @@
    - 明细很大（700 作业 × 6 期约 2MB）：结果整体不做深层响应式，清单分页、各期原始值点开才渲染。 */
 
 const BT_SOURCES = [["real", "真实项目数据"], ["test", "仿真/测试数据"]];
+const BT_FILTERS = [...BT_SOURCES, ["pending", "来源待核"]];
 const BT_TOLS = [0, 3, 7];
 const BT_MIN_FILES = 2;
 const BT_STEP = 20;
@@ -45,7 +46,7 @@ function btMeta(v) { return `回测于 ${btMMDD(v.created_at)}（${v.source_note
 // 结论一句话：来源 · 标签 · N 期 · 数据日期 · 样本 · 命中率 · 召回率 · 平均提前 · 数据缺口
 function btHeadline(v) {
   const s = v.summary || {}, lt = v.lead_time || {};
-  const out = [v.source === "real" ? "真实项目" : "测试数据"];
+  const out = [v.source === "real" ? "真实项目" : v.source === "test" ? "测试数据" : "来源待核"];
   if (v.label) out.push(v.label);
   out.push(`${s.periods} 期`, `数据日期 ${s.data_date_from}～${s.data_date_to}`, `样本 ${s.samples}`,
     `命中率 ${btRateText(s.precision, "无预警样本")}`, `召回率 ${btRateText(s.recall)}`);
@@ -63,7 +64,7 @@ function btSplitFiles(list) {
 function btCanRun(f) {
   const n = (f.files || []).length;
   if (n < BT_MIN_FILES) return { ok: false, why: n ? `还差 ${BT_MIN_FILES - n} 期：回测至少要 2 期 .xer（建议 3 期以上）` : "请选择 .xer 文件：至少 2 期，建议 3 期以上" };
-  if (!f.source) return { ok: false, why: "请选择数据来源：真实项目数据，或仿真/测试数据" };
+  if (!BT_SOURCES.some(([value]) => value === f.source)) return { ok: false, why: "请选择数据来源：真实项目数据，或仿真/测试数据" };
   return { ok: true, why: "" };
 }
 function btFilesHint(n) {
@@ -83,7 +84,7 @@ const BtSummary = {
   template: `<div class="zb-card bt-sum">
     <div class="bt-line">{{ headline }}</div>
     <div class="grid g3 mt bt-kpis">
-      <div class="kpi bt-main"><div class="v">{{ prec.v }}<small v-if="prec.kn">（{{ prec.kn }}）</small></div><div class="l">命中率（主指标）：发出的红色预警中，后来确实延误的比例</div></div>
+      <div class="kpi bt-main"><div class="v">{{ prec.v }}<small v-if="prec.kn">（{{ prec.kn }}）</small></div><div class="l">命中率（主指标）：作业逐期诊断，含预测完成日</div></div>
       <div class="kpi"><div class="v">{{ rec.v }}<small v-if="rec.kn">（{{ rec.kn }}）</small></div><div class="l">召回率：确实延误的样本中，被提前判红的比例</div></div>
       <div class="kpi"><div class="v">{{ share.v }}<small v-if="share.kn">（{{ share.kn }}）</small></div><div class="l">实际延误占比：样本里本来就有多少延误</div></div>
       <div class="kpi"><div class="v">{{ s.samples }}</div><div class="l">样本（作业×期次）· 数据缺口 {{ s.data_gaps }} 个不计入</div></div>
@@ -215,10 +216,11 @@ const BtOdd = {
 
 // ---------------------------------------------------------------------------- 3×3 阈值敏感性表与“采用阈值”（只给工程主管，留审计）
 const BtSens = {
-  props: ["v", "canAdopt", "liveRed"],
+  props: ["v", "canAdopt", "liveRed", "accessMessage"],
   emits: ["adopted"],
   template: `<div class="zb-card bt-sens-card"><div class="row between wrap"><h2>阈值敏感性</h2>
       <span class="tiny muted" v-if="canAdopt">{{ isReal ? '点一格查看这组阈值，确认后可采用' : '测试数据不能用于调整线上预警，只能查看' }}</span></div>
+    <div class="small bt-warn mt" v-if="adoptNote">{{ adoptNote }}</div>
     <div class="tiny muted mb"><help-tip caption="阈值与容差的含义" text="红色阈值：关键作业、或滞后超过总浮时的作业，滞后达到这个天数判红；容差：判断“确实延误”时允许多推迟的天数。"></help-tip></div>
     <div class="scroll-x"><table class="t bt-sens"><thead><tr><th>红色阈值 \\ 容差</th><th v-for="t in tols" :key="t" class="right">容差 {{ t }} 天</th></tr></thead>
       <tbody><tr v-for="r in reds" :key="r"><th class="nowrap">{{ r }} 天</th>
@@ -238,7 +240,11 @@ const BtSens = {
     cells() { return this.v.sensitivity || []; },
     reds() { return [...new Set(this.cells.map((c) => c.red_slip_days))].sort((a, b) => a - b); },
     tols() { return [...new Set(this.cells.map((c) => c.tolerance_days))].sort((a, b) => a - b); },
-    isReal() { return this.v.source === "real"; },   // leader 决定（10-08）：测试来源不能采用阈值，接口也返回 409
+    adoptNote() {
+      const note = this.v.adopt_note;
+      return !this.canAdopt && note && note !== this.v.source_note && note !== this.accessMessage ? note : "";
+    },
+    isReal() { return this.v.source === "real" && this.v.can_adopt === true; },
     same() { const a = this.v.adopted; return !!(this.sel && a && a.red_slip_days === this.sel[0] && a.tolerance_days === this.sel[1] && this.liveRed === this.sel[0]); },
   },
   methods: {
@@ -248,7 +254,7 @@ const BtSens = {
     cls(r, t) { return { "bt-cell": true, pick: this.canAdopt, sel: !!(this.sel && this.sel[0] === r && this.sel[1] === t) }; },
     pick(r, t) { if (this.canAdopt && this.cell(r, t)) this.sel = [r, t]; },
     async adopt() {
-      if (!this.sel || !this.isReal) return;
+      if (this.busy || !this.canAdopt || !this.sel || !this.isReal || this.same) return;
       this.busy = true;
       try {
         const v = await POST(`/api/backtest/${this.v.id}/adopt`, { red_slip_days: this.sel[0], tolerance_days: this.sel[1] });
@@ -260,16 +266,21 @@ const BtSens = {
 
 // ---------------------------------------------------------------------------- 页面
 const BacktestPage = {
-  components: { BtSummary, BtPeriods, BtOdd, BtSens },
+  components: { ...(typeof WarningBook==="undefined"?{}:{WarningBook}), BtSummary, BtPeriods, BtOdd, BtSens },
   template: `<div class="bt">
     <page-head page="backtest">
       <template #badge><template v-if="v"><span :class="['chip', v.source === 'real' ? 'blue' : 'orange']">{{ v.source_name }}</span><span class="chip orange" v-if="v.summary && v.summary.weak">弱口径</span></template></template>
       <template #meta><template v-if="v">{{ btMeta(v) }}<span v-if="v.created_by"> · {{ v.created_by }} 运行</span></template></template>
-      <template #actions><div class="seg" v-if="!err"><button v-for="s in SOURCES" :key="s[0]" :class="{on: src === s[0]}" @click="switchSrc(s[0])">{{ s[1] }}</button></div>
+      <template #actions>
         <a class="btn" v-if="v" :href="'/api/backtest/' + v.id + '/docx'">导出 Word</a>
         <button class="btn primary" v-if="canRun && !err" @click="openPicker()">上传多期 XER</button></template></page-head>
+    <div class="seg bt-filters mb" role="group" aria-label="按回测来源查阅" v-if="!err"><button v-for="s in FILTERS" :disabled="busy || loading" :key="s[0]" :class="{on: src === s[0]}" :aria-pressed="src === s[0]" @click="switchSrc(s[0])">{{ s[1] }}</button></div>
     <input v-if="canRun" ref="file" type="file" accept=".xer" multiple hidden @change="onPick">
-    <div class="banner warn" v-if="v && v.source !== 'real'">测试数据：这次回测用的是仿真/测试数据，只用于核对页面和口径，不计入应用成效，也不能对外表述为预警效果。</div>
+    <div class="banner warn" v-if="access.message">{{ access.message }}</div>
+    <div class="banner warn" v-if="thresholdIssue">{{thresholdIssue}}</div>
+    <div class="small mb" v-if="v"><b>回测 #{{ v.id }} · {{ v.source_name }}</b>
+      <span v-if="v && v.source !== 'real'">　{{ v.source_note }}。<template v-if="v.source === 'pending'">保留原件，请核实来源后重新回测。</template><template v-else>测试数据：只可演练，不能采用阈值。</template></span>
+    </div>
     <div class="zb-card bt-up" v-if="canRun && panel">
       <div class="row between wrap"><h2>上传多期 P6 更新 XER</h2><a class="small" v-if="!busy" @click="closePanel">收起</a></div>
       <div class="tiny muted">同一项目、同一套作业编码的连续多期更新：至少 2 期，建议 3 期以上（最好 6 期）。只在本机计算，不调用 AI，原文件不保存，不读费用字段。</div>
@@ -277,7 +288,7 @@ const BacktestPage = {
       <ul class="bt-files" v-if="files.length"><li v-for="f in files" :key="f.name + f.size"><span>{{ f.name }}</span><span class="tiny muted">{{ btSize(f.size) }}</span></li></ul>
       <div class="small bt-warn mt" v-if="bad.length">以下文件不是 .xer，已忽略：{{ bad.join('、') }}</div>
       <div class="bt-src mt" role="radiogroup" aria-label="数据来源"><span class="small">数据来源（必选）</span>
-        <label v-for="s in SOURCES" :key="s[0]" :class="['bt-opt', {on: form.source === s[0]}]"><input type="radio" name="bt-src" :value="s[0]" v-model="form.source" :disabled="busy">{{ s[1] }}</label></div>
+        <label v-for="s in SOURCES" :key="s[0]" :class="['bt-opt', {on: form.source === s[0]}]"><input type="radio" name="bt-src" :value="s[0]" v-model="form.source" :disabled="busy || (s[0] === 'real' && (!access.real || thresholdIssue))">{{ s[1] }}</label></div>
       <div class="row wrap mt bt-fields">
         <label class="small">标签（选填，会显示在报告上）<input class="in" v-model="form.label" maxlength="40" placeholder="如 LOT1 更新01-06" :disabled="busy"></label>
         <label class="small">回测容差<select class="in" v-model.number="form.tol" :disabled="busy"><option v-for="t in tolOpts" :key="t" :value="t">{{ t }} 天</option></select></label></div>
@@ -291,30 +302,35 @@ const BacktestPage = {
       <!-- 一屏化（验收 I15）：四块结果分页签逐块看，不再上下堆成近 3 屏 -->
       <div class="seg bt-tabs mb"><button v-for="s in SECS" :key="s[0]" :class="{on: sec === s[0]}" @click="sec = s[0]">{{ s[1] }}</button></div>
       <div class="bt-sec" v-fit="200">
-      <template v-if="sec === 'sum'"><bt-summary :v="v"></bt-summary>
+      <template v-if="sec === 'sum'"><div class="zb-card mb" v-if="v.evidence"><div class="row wrap"><b>首次事前判定</b><warning-book :history="v.evidence"></warning-book></div>
+        <div class="small" v-for="(c,k) in v.evidence.summary">{{k==='node'?'节点':'作业'}} · 命中 {{c.tp}} · 误报 {{c.fp}} · 漏报 {{c.fn}} · 正确未报 {{c.tn}} · 待核 {{c.unknown}}</div></div>
+        <p class="small muted">以下为作业逐期诊断，含重复判定、已知结果和预测。不能用于证明事前预警成效。</p><bt-summary :v="v"></bt-summary>
         <div class="small mt"><a @click="defsOpen = true">口径说明（{{ Object.keys(v.summary.definitions || {}).length }} 条）</a></div></template>
-      <bt-periods v-else-if="sec === 'per'" :v="v" :can-edit="canRun" v-model:excl="excl" @rerun="rerun"></bt-periods>
+      <bt-periods v-else-if="sec === 'per'" :v="v" :can-edit="canRerun" v-model:excl="excl" @rerun="rerun"></bt-periods>
       <bt-odd v-else-if="sec === 'odd'" :v="v" :key="'odd' + v.id"></bt-odd>
-      <bt-sens v-else :v="v" :can-adopt="canAdopt" :live-red="liveRed" :key="'sens' + v.id" @adopted="onAdopted"></bt-sens></div>
+      <bt-sens v-else :v="v" :can-adopt="canAdopt" :access-message="access.message" :live-red="liveRed" :key="'sens' + v.id" @adopted="onAdopted"></bt-sens></div>
       <zb-drawer v-if="defsOpen" title="口径说明" @close="defsOpen = false"><div class="small mb" v-for="(d, k) in v.summary.definitions" :key="k"><b>{{ k }}</b>：{{ d }}</div></zb-drawer>
     </template>
     <ai-note page="backtest"></ai-note></div>`,
   data: () => ({ v: null, src: "real", known: {}, loading: true, err: "", panel: false, files: [], bad: [], busy: false, runErr: "",
-    form: { source: "", label: "", tol: 0, exclude: [] }, excl: [], last: null, liveRed: null, SOURCES: BT_SOURCES,
+    form: { source: "", label: "", tol: 0, exclude: [] }, excl: [], last: null, liveRed: null, thresholdIssue: "", SOURCES: BT_SOURCES, FILTERS: BT_FILTERS,
     sec: "sum", defsOpen: false, SECS: [["sum", "汇总"], ["per", "期次与混淆矩阵"], ["odd", "误报与漏报"], ["sens", "阈值敏感性"]] }),
   computed: {
     role: () => roleOf(),
     canRun() { return this.role === "eng_sup"; },          // 管理员只读（G-13）；接口另有本地校验
-    canAdopt() { return this.role === "eng_sup"; },
+    access: () => store.me?.warning_access || { real: false, message: "未取得预警权限，请刷新后重试。" },
+    canAdopt() { return this.canRun && this.access.real && !this.thresholdIssue && (this.v?.source === "test" || (this.v?.source === "real" && this.v.can_adopt === true)); },
+    canRerun() { return this.canRun && (this.v?.source === "test" || (this.v?.source === "real" && this.access.real && !this.thresholdIssue)); },
     can() { return btCanRun({ files: this.files, source: this.form.source }); },
     tolOpts() { return [...new Set([...BT_TOLS, +this.form.tol || 0])].sort((a, b) => a - b); },
-    srcName() { return (BT_SOURCES.find((s) => s[0] === this.src) || [])[1] || ""; },
-    emptyTitle() { return this.known.real === false && this.known.test === false ? "还没有回测" : `还没有${this.srcName}的回测`; },
+    srcName() { return (BT_FILTERS.find((s) => s[0] === this.src) || [])[1] || ""; },
+    emptyTitle() { return this.known.real === false && this.known.test === false && this.known.pending === false ? "还没有回测" : `还没有${this.srcName}的回测`; },
     emptyReason() {
+      if (this.src === "pending") return "这里保留来源不完整或已转为历史资料的旧回测，供查阅。";
       if (!this.canRun) return "回测由工程主管上传多期 P6 更新 XER 后运行，这里只能查看结果。";
       return "回测要用同一项目连续多期的 P6 更新 XER：至少 2 期，建议 3 期以上。只在本机计算，不调用 AI，原文件不保存。";
     },
-    emptyAction() { return this.canRun ? { label: "选择 .xer 文件", fn: () => this.openPicker() } : null; },
+    emptyAction() { return this.canRun && this.src !== "pending" ? { label: "选择 .xer 文件", fn: () => this.openPicker() } : null; },
     emptyAlt() {
       const other = this.src === "real" ? "test" : "real";
       return this.known[other] ? { label: `看${BT_SOURCES.find((s) => s[0] === other)[1]}的回测`, fn: () => this.switchSrc(other) } : null;
@@ -335,17 +351,20 @@ const BacktestPage = {
           let v = await GET("/api/backtest/latest?source=real"), src = "real";
           this.known.real = !!v;
           if (!v) { v = await GET("/api/backtest/latest?source=test"); this.known.test = !!v; if (v) src = "test"; }
+          if (!v) { v = await GET("/api/backtest/latest?source=pending"); this.known.pending = !!v; if (v) src = "pending"; }
           this.setView(v); this.src = src;
         }
       } catch (e) { this.err = e.status === 403 ? "历史回测只对工程主管开放，不在你的查看范围。" : e.status === 404 ? "没有找到这次回测记录。" : e.message; }
       finally { this.loading = false; }
-      if (this.canAdopt && !this.err) await this.loadThresholds();
+      if (this.canRun && this.access.real && !this.err) await this.loadThresholds();
     },
-    async loadThresholds() { try { this.liveRed = (await GET("/api/project/thresholds")).values.red_slip_days; } catch (_) { this.liveRed = null; } },
+    async loadThresholds() { try { const t = await GET("/api/project/thresholds"); this.liveRed = t.values.red_slip_days; this.thresholdIssue = t.source_issue || ""; } catch (_) { this.liveRed = null; } },
     async switchSrc(s) {
-      if (this.busy) return;
-      this.src = s; this.loading = true; this.err = "";
-      try { const v = await GET(`/api/backtest/latest?source=${s}`); this.known[s] = !!v; this.setView(v); }
+      if (this.busy || this.loading) return;
+      this.setView(null); this.src = s; this.loading = true; this.err = "";
+      try { const v = await GET(`/api/backtest/latest?source=${s}`); this.known[s] = !!v; this.setView(v);
+        history.replaceState(null, "", v ? `#/backtest?id=${v.id}` : "#/backtest");
+      }
       catch (e) { this.err = e.message; } finally { this.loading = false; }
     },
     // 空状态、页头按钮、重跑都直接弹出文件选择，不先跳到别处（U-05①）
@@ -360,10 +379,13 @@ const BacktestPage = {
       const { ok, bad } = btSplitFiles([...(ev.target.files || [])]);
       ev.target.value = "";
       if (!ok.length && !bad.length) return;
+      if (!this.access.real || this.thresholdIssue) this.form.source = "test";
       this.files = ok; this.bad = bad.map((f) => f.name); this.panel = true; this.runErr = "";
     },
     closePanel() { this.panel = false; this.files = []; this.bad = []; this.runErr = ""; this.form = { source: "", label: "", tol: 0, exclude: [] }; },
     async run(files) {
+      if (this.busy || !this.canRun) return;
+      if (this.form.source === "real" && (!this.access.real || this.thresholdIssue)) { this.runErr = this.thresholdIssue || "当前身份仅可运行仿真/测试回测。"; return; }
       const list = Array.isArray(files) ? files : this.files;
       const c = btCanRun({ files: list, source: this.form.source });
       if (!c.ok) { this.runErr = c.why; return; }
@@ -377,7 +399,7 @@ const BacktestPage = {
         this.last = { id: v.id, files: list, form: { ...this.form, exclude: [] } };
         this.files = []; this.bad = []; this.panel = false; this.form = { source: "", label: "", tol: 0, exclude: [] };
         this.setView(v); this.src = v.source; this.known[v.source] = true;
-        if (store.route.params && store.route.params.id) history.replaceState(null, "", "#/backtest");
+        history.replaceState(null, "", `#/backtest?id=${v.id}`);
         const s = v.summary || {};
         toast(`回测完成：${s.periods} 期，样本 ${s.samples}，数据缺口 ${s.data_gaps} 个不计入`);
       } catch (e) { this.runErr = e.message; toast(e.message, true); }
@@ -386,7 +408,7 @@ const BacktestPage = {
     // 剔除期次后重跑：本次会话刚跑过这一批就直接重跑；否则预填来源/标签/容差/剔除，请人重新选择同一批文件
     rerun(excl) {
       const v = this.v;
-      if (!v) return;
+      if (!this.canRerun || this.busy) return;
       const preset = { source: v.source, label: v.label || "", tol: +((v.params || {}).tolerance_days || 0), exclude: excl };
       if (this.last && this.last.id === v.id && this.last.files.length) { this.form = { ...preset }; this.run(this.last.files); return; }
       this.openPicker(preset);

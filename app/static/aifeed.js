@@ -19,14 +19,20 @@ const CandidateGroup = {
       <label class="small"><input type="checkbox" v-model="sel[f.id]" :disabled="!!busy || !canDecide" v-if="items.length > 1">
         <span :class="['chip', tone(f)]">{{ levelName(f) }}</span> <template v-if="b(f).category">{{ b(f).category }} · </template>{{ b(f).desc || f.title }}</label>
       <div class="tiny muted" v-if="b(f).scene || b(f).measure"><template v-if="b(f).scene">场景：{{ b(f).scene }}　</template><template v-if="b(f).measure">AI 建议措施：{{ b(f).measure }}</template></div>
+      <div class="tiny muted" v-if="b(f).basis">候选依据　{{ b(f).basis }}</div>
       <div class="tiny tc-over" v-if="sim(f)">可能是同一问题，并入 #{{ sim(f).id }}（{{ sim(f).title }}）
         <a class="link" href="" v-if="canDecide" @click.prevent="merge(f)">并入 #{{ sim(f).id }}</a></div>
       <div class="tiny" v-if="canDecide"><a class="link" href="" @click.prevent="toggleEdit(f)">{{ ed[f.id] ? '不修改' : '修改等级/描述' }}</a></div>
       <div class="grid g2" v-if="ed[f.id]">
         <label class="tiny muted">风险等级<select class="in" v-model="ed[f.id].level"><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></label>
-        <label class="tiny muted">类别<input class="in" v-model="ed[f.id].category" maxlength="40"></label>
-        <label class="tiny muted" style="grid-column:1/-1">描述<input class="in" v-model="ed[f.id].desc" maxlength="200"></label>
-        <label class="tiny muted" style="grid-column:1/-1">整改措施<input class="in" v-model="ed[f.id].measure" maxlength="200"></label></div></div>
+        <label class="tiny muted">类别<input class="in" v-model="ed[f.id].category" @input="ed[f.id].keep_desc=false" maxlength="40"></label>
+        <label class="tiny muted" style="grid-column:1/-1">描述<input class="in" v-model="ed[f.id].desc" @input="ed[f.id].keep_desc=false" maxlength="200"></label>
+        <label class="small" style="grid-column:1/-1" v-if="sameDesc(f)"><input type="checkbox" v-model="ed[f.id].keep_desc"> 已核对新类别下的原描述，确认保留</label>
+        <label class="tiny muted" style="grid-column:1/-1">整改措施<input class="in" v-model="ed[f.id].measure" maxlength="200"></label>
+        <label class="tiny muted" style="grid-column:1/-1">本次核实依据（选填）<textarea class="in" rows="2" maxlength="200" v-model.trim="ed[f.id].basis" placeholder="填写核实记录或凭证编号"></textarea></label>
+        <div class="tiny tc-over" style="grid-column:1/-1" v-if="changedProblem(f)">已修改问题，原依据和未修改的建议措施只作历史记录。请核对本次措施和依据。</div>
+        <div class="tiny muted" style="grid-column:1/-1" v-else-if="ed[f.id].measure !== (b(f).measure || '')">已调整措施，未填写新依据时将标为待核实。</div>
+      </div></div>
     <div class="tiny muted mt" v-if="!canDecide">待本单位安全员或安全主管确认。确认前不计入台账、不通知整改人。</div>
     <div class="cand-form mt" v-else>
       <div class="grid g2">
@@ -78,12 +84,21 @@ const CandidateGroup = {
     levelName(f) { const l = this.ed[f.id] && this.ed[f.id].level; return l ? { high: "高", medium: "中", low: "低" }[l] : f.level_name; },
     toggleEdit(f) {
       if (this.ed[f.id]) { const { [f.id]: _, ...rest } = this.ed; this.ed = rest; return; }
-      this.ed = { ...this.ed, [f.id]: { level: f.level, category: this.b(f).category || "", desc: this.b(f).desc || "", measure: this.b(f).measure || "" } };
+      this.ed = { ...this.ed, [f.id]: { level: f.level, category: this.b(f).category || "", desc: this.b(f).desc || "", measure: this.b(f).measure || "", basis: "" } };
+    },
+    sameDesc(f) {
+      const e=this.ed[f.id], b=this.b(f);
+      return e.category.trim() !== (b.category || "").trim() && e.desc.trim() && e.desc.trim() === (b.desc || "").trim();
+    },
+    changedProblem(f) {
+      return ["category","desc"].some(k => this.ed[f.id][k].trim() !== (this.b(f)[k] || "").trim());
     },
     edits(f) {   // 只带改动过的字段（与 AI 原值相同的不算修改）
       const e = this.ed[f.id], out = {};
       if (!e) return out;
       for (const k of ["level", "category", "desc", "measure"]) { const o = k === "level" ? f.level : (this.b(f)[k] || ""); if ((e[k] || "") !== o) out[k] = e[k]; }
+      if (e.basis) out.basis = e.basis;
+      if (this.sameDesc(f) && e.keep_desc) out.keep_desc = true;
       return out;
     },
     async openDismiss() {
@@ -94,7 +109,7 @@ const CandidateGroup = {
       const items = this.chosen.map((f) => {
         const it = { id: f.id, action };
         if (action === "confirm") Object.assign(it, { assignee_id: this.assignee || null, due_date: this.due || null }, this.edits(f));
-        if (action === "onspot" && this.assignee) it.assignee_id = this.assignee;
+        if (action === "onspot") Object.assign(it, {assignee_id: this.assignee || null}, this.edits(f));
         if (action === "dismiss") Object.assign(it, { reason_code: this.reason, reason_note: this.note.trim() || null });
         return it;
       });

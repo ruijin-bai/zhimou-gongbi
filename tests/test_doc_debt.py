@@ -56,8 +56,8 @@ def test_notice_issue_and_ack(env):
     assert len(t1.get(url).json()["outstanding"]) >= 2
     it = next(i for i in eng.get("/api/doc-debt").json()["items"] if i["code"] == "A1010")
     assert it["notices"]["甲"]["letter_status"] == "待补资料"
-    assert t1.post(url+"/reply",json={"text":"该批次用于其他部位，见调拨记录 B02"}).status_code == 200
-    assert eng.post(url+"/review",json={"accept":False,"reason":"验收还需补正"}).status_code == 200
+    assert t1.post(url+"/reply",json={"text":"该批次用于其他部位，见调拨记录 B02","expected_revision":t1.get(url).json()["revision"]}).status_code == 200
+    assert eng.post(url+"/review",json={"accept":False,"reason":"验收还需补正","expected_revision":eng.get(url).json()["revision"]}).status_code == 200
     assert t1.get(url).json()["status"] == "returned"
     conn = dbmod.connect()
     try:
@@ -66,6 +66,16 @@ def test_notice_issue_and_ack(env):
             if x["type"]=="conceal":
                 record=t1.post("/api/conceal",json=dict(activity_code="A1010",template_key=x["template_key"],part="3#墩")).json()
                 conn.execute("UPDATE conceal_records SET status='submitted' WHERE id=?", (record["id"],))
+        # 仅变更登记状态不能补齐。按原模板上传、录入并重新提交后，才沿用既有正例。
+        assert t1.get(url).json()["status"] == "returned"
+        from test_conceal import _complete_pile
+        for rec in dbmod.all_(conn, "SELECT id,template_key FROM conceal_records WHERE activity_code='A1010'"):
+            assert rec["template_key"] == "pile"
+            conn.execute("UPDATE conceal_records SET status='draft' WHERE id=?", (rec["id"],))
+            _complete_pile(t1, rec["id"])
+            path=f"/api/conceal/{rec['id']}"
+            assert t1.post(path+"/ready",json={}).is_success
+            assert t1.post(path+"/submit",json={}).is_success
         assert t1.get(url).json()["status_name"] == "资料已补齐"
         conn.execute("UPDATE conceal_records SET status='rejected' WHERE activity_code='A1010'")
         assert t1.get(url).json()["status"] == "returned"

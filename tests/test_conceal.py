@@ -25,7 +25,7 @@ def _q(fn, *a, **kw):
 def _world(env):
     _team(env)
     _add(env, "boss", "leader", "领导")
-    assert login("pm").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
+    assert login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
 
 
 def _up(c, rid, n=1, shot="", color=(100, 110, 120), taken=True, place="3#墩"):
@@ -47,11 +47,24 @@ def _new(c, tpl="pile", part="3#墩", code="A1010"):
 
 
 def _complete_pile(c, rid):
+    place = c.get(f"/api/conceal/{rid}").json()["part"]
     for k, s in enumerate(("position", "depth", "diameter", "cage", "sediment")):
-        _up(c, rid, 1, s, color=(20 + k * 40, 90, 150))
+        _up(c, rid, 1, s, place=place, color=(20 + k * 40, 90, 150))
     r = c.put(f"/api/conceal/{rid}/fields", json={"fields": {"pile_no": {"value": "12#"}, "depth": {"value": 28.5, "design": "≥28"}, "dia": {"value": 1500}, "sediment": {"value": 40}}})
     assert r.status_code == 200, r.text
     return r.json()
+
+
+def test_known_part_conflict_only_blocked_on_linked_records(env):
+    _world(env)
+    tech = login("tech1")
+    body = dict(activity_code="A1030", template_key="rebar", part="4#墩承台")
+    assert tech.post("/api/conceal", json=body).status_code == 400
+    rec = _new(tech, "rebar", "3号墩承台", "A1030")
+    path = f"/api/conceal/{rec['id']}"
+    assert tech.put(path, json={"part": "4#墩承台"}).status_code == 400
+    assert tech.get(path).json()["part"] == "3号墩承台"
+    assert _new(tech, "rebar", "4#墩承台", None)["part"] == "4#墩承台"
 
 
 def test_templates_match_and_edit(env):
@@ -265,7 +278,7 @@ def test_status_flow_and_forced_ready(env):
     assert [h["action"] for h in t1.get(f"/api/conceal/{rid}").json()["history"]][-1] == "退回补资料"
     r = t1.post(f"/api/conceal/{rid}/ready", json={}).json()
     t1.post(f"/api/conceal/{rid}/submit", json={})
-    ps = pm.post(f"/api/conceal/{rid}/result", json={"result": "passed", "note": "同意进入下道工序", "supervisor_name": "王监理"}).json()
+    ps = pm.post(f"/api/conceal/{rid}/result", params={"version":pm.get(f"/api/conceal/{rid}").json()["version"]}, json={"result": "passed", "note": "同意进入下道工序", "supervisor_name": "王监理"}).json()
     assert ps["status"] == "passed" and ps["result_at"] == TODAY.isoformat() and ps["supervisor_name"] == "王监理"
     assert t1.post(f"/api/conceal/{rid}/reopen").status_code == 409                                       # 通过后不可改
     assert t1.put(f"/api/conceal/{rid}", json={"title": "改名"}).status_code == 409
@@ -333,7 +346,7 @@ def test_gaps_scan(env):
     g = pm.get("/api/conceal/gaps").json()
     assert g["gaps"] == [] and g["parts"] == [] and g["has_plan"] is False and "P6" in g["note"] and g["summary"]["total"] == 0
     assert pm.get("/api/conceal/options").json()["parts"] == []
-    assert pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
+    assert login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
     g = pm.get("/api/conceal/gaps").json()
     got = {(x["activity_code"], x["template_key"]): x for x in g["gaps"]}
     # 已开始的作业：A1010(3#墩桩基) A2010(4#墩桩基)；未开始的承台钢筋 A1020 不列；里程碑/路基不匹配模板
@@ -526,7 +539,7 @@ def test_submit_and_result_notify_with_link(env):
     t1.post(f"/api/conceal/{rid}/ready", json={})
     t1.post(f"/api/conceal/{rid}/submit", json={})
     assert len(_notes(uid["eng"], "%隐蔽验收%")) == 2
-    assert eng.post(f"/api/conceal/{rid}/result", json={"result": "passed", "note": "同意进入下道工序"}).status_code == 200
+    assert eng.post(f"/api/conceal/{rid}/result", params={"version":eng.get(f"/api/conceal/{rid}").json()["version"]}, json={"result": "passed", "note": "同意进入下道工序"}).status_code == 200
     ok = [x for x in t1.get("/api/notifications").json() if "隐蔽验收" in x["title"] and "通过" in x["title"]]
     assert len(ok) == 1 and ok[0]["link"] == link and "同意进入下道工序" in ok[0]["body"]
     assert len(_notes(uid["pm"])) == before_pm
@@ -560,8 +573,19 @@ def test_options_include_unstarted_gate_activities(env):
     # 关联后放行清单能核到
     rid = _new(t1, "rebar", "3#墩", "A1030")["id"]
     _up(t1, rid, 1, "overview")
-    assert t1.post(f"/api/conceal/{rid}/ready", json={"note": "其余照片待补"}).status_code == 200
-    t1.post(f"/api/conceal/{rid}/submit", json={})
-    login("eng").post(f"/api/conceal/{rid}/result", json={"result": "passed"})
+    # 缺照不能放行，补齐后仍须验证未开工作业能正确关联并自动核到。缺照登记通过另有反例。
+    def gate():
+        return next(x for x in login("eng").get("/api/gate/A1030").json()["conditions"] if x["key"]=="rebar_conceal")
+    assert gate()["auto_state"]=="missing"
+    tpl = next(t for t in t1.get("/api/conceal/templates").json()["templates"] if t["key"]=="rebar")
+    for j, shot in enumerate(tpl["shots"]):
+        if shot["key"]!="overview":
+            _up(t1, rid, shot=shot["key"], color=(20+j*10, 100, 150))
+    fields = {x["key"]:{"value":x.get("min",1) if x["type"]=="number" else "合成"} for x in tpl["items"]}
+    assert t1.put(f"/api/conceal/{rid}/fields", json={"fields":fields}).status_code==200
+    assert t1.post(f"/api/conceal/{rid}/ready", json={}).status_code == 200
+    assert t1.post(f"/api/conceal/{rid}/submit", json={}).status_code==200
+    assert gate()["auto_state"]!="ok"
+    assert login("eng").post(f"/api/conceal/{rid}/result", json={"result": "passed"}).status_code==200
     g = login("eng").get("/api/gate/A1030").json()
     assert next(x for x in g["conditions"] if x["key"] == "rebar_conceal")["auto_state"] == "ok"

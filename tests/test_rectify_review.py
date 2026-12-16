@@ -30,7 +30,7 @@ def _photo(c, taken_at: str | None = None, exif: str | None = None) -> dict:
     data = {"purpose": "rectify"}
     if taken_at:
         data["taken_at"] = taken_at
-    r = c.post("/api/media", data=data, files=[("files", ("r.jpg", jpeg((20 + _color[0] % 200, 210, 20 + _color[0] // 200), exif_date=exif), "image/jpeg"))])
+    r = c.post("/api/media", data=data, files=[("files", ("r.jpg", jpeg((20 + (_color[0] % 20) * 10, 210, 20 + (_color[0] // 20) % 20 * 10), exif_date=exif), "image/jpeg"))])
     assert r.status_code == 200, r.text
     return r.json()[0]
 
@@ -106,7 +106,7 @@ def _verify_runs() -> int:
 def test_ai_resolved_is_only_a_suggestion(env):
     tech, ss, fid = _dispatched(env)
     m = _photo(tech)
-    r = tech.post(f"/api/findings/{fid}/rectify", json={"media_id": m["id"]})
+    r = tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": m["id"]})
     assert r.status_code == 200, r.text
     assert r.json()["status"] == "rectifying"
     f = _finding(fid)
@@ -123,7 +123,7 @@ def test_ai_resolved_is_only_a_suggestion(env):
 def test_ai_not_resolved_does_not_reject(env, monkeypatch):
     tech, ss, fid = _dispatched(env)
     _ai(monkeypatch, verdict={"resolved": False, "same_scene": True, "reason": "临边仍无防护", "remaining": "临边防护缺失"})
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": _photo(tech)["id"]}).status_code == 200
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": _photo(tech)["id"]}).status_code == 200
     f, v = _finding(fid), _verify(fid)
     assert f["status"] == "rectifying"  # 不再由 AI 置为“复核未通过”
     assert v["state"] == "done" and v["suggest"] == "not_resolved" and v["resolved"] is False and v["remaining"] == "临边防护缺失"
@@ -132,18 +132,18 @@ def test_ai_not_resolved_does_not_reject(env, monkeypatch):
 def test_ai_failure_waits_for_human(env, monkeypatch):
     tech, ss, fid = _dispatched(env)
     _ai(monkeypatch, error="模型超时")
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": _photo(tech)["id"]}).status_code == 200
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": _photo(tech)["id"]}).status_code == 200
     v = _verify(fid)
     assert _finding(fid)["status"] == "rectifying" and v["state"] == "failed" and v["suggest"] is None and v["resolved"] is None
     # 失败也能直接人工闭环
-    assert ss.post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "resolved"}).status_code == 200
 
 
 # ----------------------------------------------------------------------------- AC-F1 通知安全主管
 
 def test_safety_sup_gets_message_with_finding_link(env):
     tech, ss, fid = _dispatched(env)
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": _photo(tech)["id"]}).status_code == 200
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": _photo(tech)["id"]}).status_code == 200
     msgs = [n for n in ss.get("/api/notifications").json() if "整改待复核" in n["title"]]
     assert len(msgs) == 1 and msgs[0]["link"] == {"route": "finding", "params": {"id": str(fid)}}
     assert "张工" in msgs[0]["body"]
@@ -157,20 +157,20 @@ def test_safety_sup_gets_message_with_finding_link(env):
 def test_human_closes_or_returns_and_rectifier_cannot_close_own(env):
     tech, ss, fid = _dispatched(env)
     pm, sa_a = login("pm"), login("sa_a")
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": _photo(tech)["id"]}).status_code == 200
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": _photo(tech)["id"]}).status_code == 200
     assert _verify(fid)["suggest"] == "resolved" and _finding(fid)["status"] == "rectifying"
     # 分包（技术员、分包安全员）不能闭环安全隐患
     assert tech.post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 400
     assert sa_a.post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 400
     # 安全主管退回重改 → 再提交是一次新的整改，AI 再复核一次
-    assert ss.post(f"/api/findings/{fid}/status", json={"status": "open", "note": "防护栏高度不够"}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "open", "note": "防护栏高度不够"}).status_code == 200
     assert _finding(fid)["status"] == "open"
     first = ss.get(f"/api/findings/{fid}").json()["rectification_times"]
     assert first["returns"] == first["submissions"] == 1
     assert first["first_submission_seconds"] >= 0 and first["closure_seconds"] is None
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": _photo(tech)["id"]}).status_code == 200
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": _photo(tech)["id"]}).status_code == 200
     assert _finding(fid)["status"] == "rectifying" and _verify_runs() == 2
-    assert ss.post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "resolved"}).status_code == 200
     f = _finding(fid)
     assert f["status"] == "resolved" and f["resolved_at"] and f["feedback_by"] == env["users"]["ss"]
     final = ss.get(f"/api/findings/{fid}").json()["rectification_times"]
@@ -179,10 +179,10 @@ def test_human_closes_or_returns_and_rectifier_cannot_close_own(env):
     assert final["returns"] == 1 and final["submissions"] == 2
     # 安全主管自己拍的整改照片：自己不能闭环，由项目经理闭环
     fid2 = _second_finding(env, tech, ss)
-    assert ss.post(f"/api/findings/{fid2}/rectify", json={"media_id": _photo(ss)["id"]}).status_code == 200
-    r = ss.post(f"/api/findings/{fid2}/status", json={"status": "resolved"})
+    assert ss.post(f"/api/findings/{fid2}/rectify", json={"revision": ss.get(f"/api/findings/{fid2}").json()["revision"], "media_id": _photo(ss)["id"]}).status_code == 200
+    r = ss.post(f"/api/findings/{fid2}/status", json={"revision": ss.get(f"/api/findings/{fid2}").json()["revision"], "status": "resolved"})
     assert r.status_code == 400 and "整改提交人" in r.json()["detail"]
-    assert pm.post(f"/api/findings/{fid2}/status", json={"status": "resolved"}).status_code == 200
+    assert pm.post(f"/api/findings/{fid2}/status", json={"revision": pm.get(f"/api/findings/{fid2}").json()["revision"], "status": "resolved"}).status_code == 200
 
 
 def _second_finding(env, tech, ss):
@@ -211,8 +211,9 @@ def test_submit_responds_before_ai_returns(env, monkeypatch):
     c.headers.update({"x-zb": "1"})
     assert c.post("/api/login", json={"username": "tech1", "password": PW}).status_code == 200
     m = _photo(c)
+    revision = c.get(f"/api/findings/{fid}").json()["revision"]
     sent.clear()
-    r = c.post(f"/api/findings/{fid}/rectify", json={"media_id": m["id"]})
+    r = c.post(f"/api/findings/{fid}/rectify", json={"revision": revision, "media_id": m["id"]})
     assert r.status_code == 200 and r.json()["status"] == "rectifying"
     assert r.json()["verify"]["state"] == "pending"  # 响应里还没有 AI 结论
     assert seen == [True]
@@ -227,7 +228,7 @@ def test_service_with_bg_returns_before_ai_and_script_runs_sync(env, monkeypatch
     try:
         user = conn.execute("SELECT * FROM users WHERE username='tech1'").fetchone()
         bg = BackgroundTasks()
-        out = SA.safety_rectify(conn, fid, user, m["id"], bg)
+        out = SA.safety_rectify(conn, fid, user, m["id"], bg, expected=SA.findings.revision(_finding(fid)))
         assert out["status"] == "rectifying" and out["verify"]["state"] == "pending" and calls == []
         assert len(bg.tasks) == 1
         for t in bg.tasks:
@@ -235,7 +236,7 @@ def test_service_with_bg_returns_before_ai_and_script_runs_sync(env, monkeypatch
         assert len(calls) == 1 and _verify(fid)["state"] == "done"
         # 没有 bg 的调用方（脚本）：同步复核，返回时已有建议，状态仍是待复核
         conn.execute("UPDATE findings SET status='open' WHERE id=?", (fid,))
-        out = SA.safety_rectify(conn, fid, user, _photo(tech)["id"])
+        out = SA.safety_rectify(conn, fid, user, _photo(tech)["id"], expected=SA.findings.revision(_finding(fid)))
         assert out["status"] == "rectifying" and out["verify"]["state"] == "done" and out["verify"]["suggest"] == "resolved"
         assert len(calls) == 2
     finally:
@@ -255,7 +256,7 @@ def test_verify_claimed_once_under_concurrency(env, monkeypatch):
     conn = dbmod.connect()
     try:
         user = conn.execute("SELECT * FROM users WHERE username='tech1'").fetchone()
-        SA.rectify_submit(conn, fid, user, _photo(tech)["id"])
+        SA.rectify_submit(conn, fid, user, _photo(tech)["id"], expected=SA.findings.revision(_finding(fid)))
     finally:
         conn.close()
     assert _verify(fid)["state"] == "pending" and calls == []
@@ -292,23 +293,24 @@ def test_verify_claimed_once_under_concurrency(env, monkeypatch):
 def test_photo_time_rules(env):
     tech, ss, fid = _dispatched(env)
     # 早于派单不超过 24 小时：接收，标 early
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": _photo(tech, taken_at=_ago(hours=2))["id"]}).status_code == 200
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": _photo(tech, taken_at=_ago(hours=2))["id"]}).status_code == 200
     assert _verify(fid)["photo_check"] == "early"
-    assert ss.post(f"/api/findings/{fid}/status", json={"status": "open", "note": "重拍"}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "open", "note": "重拍"}).status_code == 200
     # 早于派单超过 24 小时：422，照片仍在服务器上，但不挂到这条整改
     old = _photo(tech, taken_at=_ago(days=3))
-    r = tech.post(f"/api/findings/{fid}/rectify", json={"media_id": old["id"]})
+    r = tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": old["id"]})
     assert r.status_code == 422 and r.json()["code"] == "photo_before_dispatch" and r.json()["detail"]
     f = _finding(fid)
     assert f["status"] == "open" and f["rectify_media_id"] != old["id"]
     assert _row("SELECT id FROM media WHERE id=?", (old["id"],)) and tech.get(f"/api/media/{old['id']}/thumb").status_code == 200
     assert _verify_runs() == 1  # 被拒的这次没有调用 AI
-    # 晚于服务器时间超过 10 分钟（手机时钟异常）：接收，拍摄时间改记为收到时间
+    # 晚于收到时间超过 10 分钟（手机时钟异常）：保留手机原值及真实上传时刻，明确异常
     fut = _photo(tech, exif="2031:01:01 08:00:00")
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": fut["id"]}).status_code == 200
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": fut["id"]}).status_code == 200
     v, m = _verify(fid), _row("SELECT * FROM media WHERE id=?", (fut["id"],))
-    assert v["photo_check"] == "clock_skew" and v["photo_taken_at"] == "2031-01-01T08:00"
-    assert m["taken_at"] == m["uploaded_at"][:16]
+    assert v["photo_check"] == "clock_skew" and v["photo_taken_at"] == "2031-01-01T08:00:00"
+    assert m["taken_at"] == fut["taken_at"] == v["photo_taken_at"]
+    assert m["uploaded_at"] == fut["uploaded_at"] and m["taken_at"] != m["uploaded_at"]
 
 
 def test_photo_time_unknown_and_late_upload(env):
@@ -317,11 +319,11 @@ def test_photo_time_unknown_and_late_upload(env):
     conn = dbmod.connect()
     conn.execute("UPDATE findings SET confirmed_at=? WHERE id=?", (_aware_ago(days=3), fid))
     conn.close()
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": _photo(tech, taken_at=_ago(days=2))["id"]}).status_code == 200
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": _photo(tech, taken_at=_ago(days=2))["id"]}).status_code == 200
     assert _verify(fid)["photo_check"] == "ok"
-    assert ss.post(f"/api/findings/{fid}/status", json={"status": "open", "note": "重拍"}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "open", "note": "重拍"}).status_code == 200
     # 没有拍摄时间：接收，标 unknown
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": _photo(tech)["id"]}).status_code == 200
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": _photo(tech)["id"]}).status_code == 200
     assert _verify(fid)["photo_check"] == "unknown"
 
 
@@ -329,14 +331,16 @@ def test_photo_check_boundaries():
     now = datetime(2026, 10, 7, 12, 0).astimezone()
     disp = now - timedelta(days=1)
 
-    def chk(taken, confirmed=disp, created=None):
+    def chk(taken, confirmed=disp, created=None, precision="minutes"):
         f = {"confirmed_at": confirmed.isoformat() if confirmed else None, "created_at": (created or disp).isoformat()}
-        m = {"taken_at": taken.replace(tzinfo=None).isoformat(timespec="minutes") if taken else None, "uploaded_at": now.isoformat(timespec="seconds")}
+        m = {"taken_at": taken.replace(tzinfo=None).isoformat(timespec=precision) if taken else None, "uploaded_at": now.isoformat(timespec="seconds")}
         return SA.photo_check(f, m, now)[0]
     assert chk(None) == "unknown"
     assert chk(disp + timedelta(hours=1)) == "ok"
     assert chk(disp - timedelta(hours=24)) == "early"            # 恰好 24 小时：放行
-    assert chk(now + timedelta(minutes=10)) == "ok"              # 恰好 10 分钟：不算异常
+    assert chk(now + timedelta(minutes=10), precision="seconds") == "ok"     # 恰好 10 分钟
+    assert chk(now + timedelta(minutes=10)) == "uncertain"                   # 原分钟值可能超出容差
+    assert chk(now + timedelta(minutes=10, seconds=1), precision="seconds") == "clock_skew"
     assert chk(now + timedelta(minutes=11)) == "clock_skew"
     try:
         chk(disp - timedelta(hours=24, minutes=1))
@@ -358,7 +362,7 @@ def test_reverify_roles_states_and_audit(env, monkeypatch):
     tech, ss, fid = _dispatched(env)
     pm, eng, sa_a = login("pm"), login("eng"), login("sa_a")
     calls = _ai(monkeypatch, error="模型超时")
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": _photo(tech)["id"]}).status_code == 200
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": _photo(tech)["id"]}).status_code == 200
     assert _verify(fid)["state"] == "failed" and len(calls) == 1
     for c in (tech, eng, sa_a):
         assert c.post(f"/api/findings/{fid}/reverify").status_code == 403
@@ -376,7 +380,7 @@ def test_reverify_roles_states_and_audit(env, monkeypatch):
     assert pm.post(f"/api/findings/{fid}/reverify").status_code == 200
     assert len(calls) == 2 and _verify(fid)["state"] == "done"
     # 已闭环：409
-    assert ss.post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "resolved"}).status_code == 200
     _set_verify(fid, state="failed")
     assert ss.post(f"/api/findings/{fid}/reverify").status_code == 409
     assert len(calls) == 2
@@ -396,7 +400,7 @@ def test_stuck_running_human_can_close_and_stale_result_is_dropped(env, monkeypa
     calls = _ai(monkeypatch, before=block)
     conn = dbmod.connect()
     try:
-        SA.rectify_submit(conn, fid, conn.execute("SELECT * FROM users WHERE username='tech1'").fetchone(), _photo(tech)["id"])
+        SA.rectify_submit(conn, fid, conn.execute("SELECT * FROM users WHERE username='tech1'").fetchone(), _photo(tech)["id"], expected=SA.findings.revision(_finding(fid)))
     finally:
         conn.close()
     out = {}
@@ -428,7 +432,7 @@ def test_stuck_running_human_can_close_and_stale_result_is_dropped(env, monkeypa
     assert out["old"] is None  # 旧的复核结果作废，不覆盖
     assert _verify(fid)["suggest"] == "not_resolved" and _verify(fid)["state"] == "done"
     # 人工随时可以直接闭环
-    assert ss.post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "resolved"}).status_code == 200
 
 
 # ----------------------------------------------------------------------------- N-2 统一文案、来历
@@ -451,12 +455,12 @@ def test_verify_label_contract():
 
 def test_trace_step_is_ai_suggestion(env):
     tech, ss, fid = _dispatched(env)
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": _photo(tech)["id"]}).status_code == 200
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": _photo(tech)["id"]}).status_code == 200
     tr = ss.get(f"/api/ai/trace?type=finding&id={fid}").json()
     step = next(s for s in tr["steps"] if s["what"] == "整改照片复核")
     assert step["note"].startswith("AI 建议：已消除，待安全主管确认")
     assert "已确认消除" not in str(tr) and any(s["what"] == "提交整改" for s in tr["steps"])
-    assert ss.post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "resolved"}).status_code == 200
     tr = ss.get(f"/api/ai/trace?type=finding&id={fid}").json()
     step = next(s for s in tr["steps"] if s["what"] == "整改照片复核")
     assert step["note"].startswith("AI 建议：已消除") and "待安全主管确认" not in step["note"]

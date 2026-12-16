@@ -67,17 +67,16 @@ def build(conn, user: dict) -> dict:
                                                              "record_ids": g["record_ids"], "template_key": g["template_key"]})
     # ② 材料复试
     cats = gate.classify_all(conn, pid, acts, allow_ai=False)
-    batch_units = gate.batch_companies(conn, pid)
+    ctx = gate.Ctx(conn, pid, acts, date.today())
     batches = all_(conn, "SELECT * FROM material_batches WHERE project_id=? AND retest_status IN ('pending','sampled','fail') AND arrived_at IS NOT NULL", (pid,)) \
         if one(conn, "SELECT name FROM sqlite_master WHERE type='table' AND name='material_batches'") else []
     from ..ai.ticket_agent import CATEGORIES
     for a in acts:
         need = MAT_BY_CAT.get((cats.get(a["code"]) or {}).get("category"), ())
         fin = a["_finish"] or date.today().isoformat()
-        units = set(_units(conn, pid, a)) if batches and need else set()
+        matches = {b["id"] for b in gate._material_matches(ctx, a, cats[a["code"]]["category"])} if need and batches else set()
         for b in batches:
-            owners = batch_units.get(b["id"])
-            if units and owners and not units.intersection(owners):
+            if b["id"] not in matches:
                 continue
             if b["category"] in need and b["arrived_at"][:10] <= fin:
                 debts.setdefault(a["code"], []).append({"type": "material", "batch_id": b["id"],
@@ -87,7 +86,7 @@ def build(conn, user: dict) -> dict:
         a = done[code]
         # 单位归属明确的复试批次只列给该单位，项目部保留核对全表。
         for x in ds:
-            x["units"] = sorted(batch_units.get(x.get("batch_id")) or [])
+            x["units"] = sorted(ctx.batch_units.get(x.get("batch_id")) or [])
         units = [u for u in _units(conn, pid, a) if any(not x["units"] or u in x["units"] for x in ds)]
         notices = {u: _notice(conn, pid, code, u) for u in units}
         items.append({"code": code, "name": a["name"], "part": activity_part(a) or "未归部位", "basis": a["_basis"], "finish": a["_finish"], "units": units,
@@ -166,14 +165,16 @@ def outstanding(conn, row, user=None):
             pending.append(item)
         else:
             act = one(conn, "SELECT * FROM activities WHERE import_id=? AND code=?", (imp["id"], code))
-            rows = [r for r in all_(conn, """SELECT id,status,part,created_by FROM conceal_records
+            rows = [r for r in all_(conn, """SELECT * FROM conceal_records
                     WHERE project_id=? AND activity_code=? AND template_key=? ORDER BY id DESC""", (pid,code,key))
-                    if act and conceal.part_matches(act, r)]
-            if rows and all(r["status"] in conceal.OK_STATUS for r in rows):
+                    if act and conceal.part_matches(act, r) and conceal._basis(conn,r)[1]]
+            def complete(r):
+                return r["status"] in conceal.OK_STATUS and conceal.verified_snapshot(conn,r).get("complete") is True
+            if rows and all(complete(r) for r in rows):
                 continue
             item = {"label": "验收资料待原填报人补正"}
             if user and user["role"] in ("eng_sup","tech"):
-                rec = next((r for r in rows if r["status"] not in conceal.OK_STATUS and in_scope(conn,user,r["created_by"])), None)
+                rec = next((r for r in rows if not complete(r) and in_scope(conn,user,r["created_by"])), None)
                 if rec:
                     item.update(route="conceal", params={"id":rec["id"]}, label=f"继续验收 #{rec['id']}")
                 elif not rows and act and (user["role"] == "eng_sup" or p6.in_scope(act, user.get("wbs_scope") or "")):

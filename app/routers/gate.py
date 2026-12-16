@@ -14,9 +14,12 @@ from pydantic import BaseModel, Field
 from ..services import gate as svc
 
 SCHEMA = svc.SCHEMA
+migrate = svc.migrate
 
 
 class StateIn(BaseModel):
+    evidence_version: str | None = Field(None, max_length=64)
+    batch: int | None = None
     state: str = Field(max_length=10)
     note: str = Field("", max_length=200)
 
@@ -27,10 +30,12 @@ class FeedbackIn(BaseModel):
 
 
 class CustomIn(BaseModel):
+    batch: int | None = None
     label: str = Field(max_length=60)
 
 
 class AssignIn(BaseModel):
+    batch: int | None = None
     owner_id: int | None = None
     due_date: str | None = Field(None, max_length=10)
 
@@ -45,8 +50,15 @@ def register(app) -> None:
             return fn(*a, **kw)
         except PermissionError as exc:
             raise HTTPException(403, str(exc))
+        except svc.ChangedPlan as exc:
+            raise HTTPException(409, str(exc))
         except LookupError as exc:
             raise HTTPException(404, str(exc))
+
+    @app.get("/api/field-efficiency")
+    def field_report(current: bool = False, user=Depends(M.current_user), conn=Depends(M.db)):
+        from ..services import field_efficiency
+        return call(field_efficiency.report, conn, user, current)
 
     @app.get("/api/gate")
     def gate_list(days: int = 14, user=Depends(M.current_user), conn=Depends(M.db)):
@@ -54,18 +66,18 @@ def register(app) -> None:
 
     # 固定路径必须写在 {activity_code} 之前
     @app.post("/api/gate/notify")
-    def gate_notify(user=Depends(M.current_user), conn=Depends(M.db)):
+    def gate_notify(batch: int | None = None, user=Depends(M.current_user), conn=Depends(M.db)):
         if user["role"] not in svc.ADMINS:
             raise HTTPException(403, "仅项目经理、工程主管可以发放行预警")
-        return svc.notify_due(conn, user["project_id"], date.today(), actor_id=user["id"])
+        return call(svc.notify_due, conn, user["project_id"], date.today(), actor_id=user["id"], batch=batch)
 
     @app.get("/api/gate/{activity_code}")
-    def gate_detail(activity_code: str, user=Depends(M.current_user), conn=Depends(M.db)):
-        return call(svc.detail, conn, user, activity_code)
+    def gate_detail(activity_code: str, batch: int | None = None, user=Depends(M.current_user), conn=Depends(M.db)):
+        return call(svc.detail, conn, user, activity_code, batch=batch)
 
     @app.put("/api/gate/{activity_code}/items/{cond_key}")
     def gate_state(activity_code: str, cond_key: str, body: StateIn, user=Depends(M.current_user), conn=Depends(M.db)):
-        return call(svc.set_state, conn, user, activity_code, cond_key, body.state, body.note)
+        return call(svc.set_state, conn, user, activity_code, cond_key, body.state, body.note, batch=body.batch, evidence_version=body.evidence_version)
 
     @app.post("/api/gate/{activity_code}/items/{cond_key}/feedback")
     def gate_feedback(activity_code: str, cond_key: str, body: FeedbackIn, user=Depends(M.current_user), conn=Depends(M.db)):
@@ -73,12 +85,12 @@ def register(app) -> None:
 
     @app.post("/api/gate/{activity_code}/items")
     def gate_add(activity_code: str, body: CustomIn, user=Depends(M.current_user), conn=Depends(M.db)):
-        return call(svc.add_custom, conn, user, activity_code, body.label)
+        return call(svc.add_custom, conn, user, activity_code, body.label, batch=body.batch)
 
     @app.delete("/api/gate/{activity_code}/items/{cond_key}")
-    def gate_del(activity_code: str, cond_key: str, user=Depends(M.current_user), conn=Depends(M.db)):
-        return call(svc.delete_custom, conn, user, activity_code, cond_key)
+    def gate_del(activity_code: str, cond_key: str, batch: int | None = None, user=Depends(M.current_user), conn=Depends(M.db)):
+        return call(svc.delete_custom, conn, user, activity_code, cond_key, batch=batch)
 
     @app.put("/api/gate/{activity_code}/items/{cond_key}/owner")
     def gate_owner(activity_code: str, cond_key: str, body: AssignIn, user=Depends(M.current_user), conn=Depends(M.db)):
-        return call(svc.assign, conn, user, activity_code, cond_key, body.owner_id, body.due_date)
+        return call(svc.assign, conn, user, activity_code, cond_key, body.owner_id, body.due_date, batch=body.batch)

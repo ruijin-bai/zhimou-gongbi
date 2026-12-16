@@ -12,6 +12,11 @@ from . import p6
 from .p6cal import parse_calendar
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS p6_import_review (
+    import_id INTEGER PRIMARY KEY REFERENCES p6_imports(id) ON DELETE CASCADE,
+    source_id TEXT NOT NULL,
+    review_json TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS p6_calendars (
     import_id INTEGER NOT NULL REFERENCES p6_imports(id) ON DELETE CASCADE,
     clndr_id TEXT NOT NULL,
@@ -55,14 +60,16 @@ def _udf_kind(label: str) -> str | None:
 
 
 def extract(tables: dict, codes: set[str]) -> tuple[list[dict], list[dict]]:
-    """XER 表 → (日历行, 作业扩展行)。只取导入的那个项目（作业最多的 proj_id），与 p6.activities_from_xer 一致。"""
+    """XER 表 → (日历行, 作业扩展行)。与 p6.activities_from_xer 共享预检所选的唯一项目。"""
     tasks = tables.get("TASK") or []
     counts: dict[str, int] = {}
     for r in tasks:
         counts[r.get("proj_id", "")] = counts.get(r.get("proj_id", ""), 0) + 1
     if not counts:
         return [], []
-    proj_id = max(counts, key=counts.get)
+    if len(counts) != 1:
+        raise p6.P6Error("请先选择唯一项目再解析扩展数据")
+    proj_id = next(iter(counts))
     project = next((p for p in tables.get("PROJECT", []) if p.get("proj_id") == proj_id), {})
     cal_rows = {c.get("clndr_id"): c for c in tables.get("CALENDAR", [])}
     hpd = {cid: p6._f(c.get("day_hr_cnt")) or 8.0 for cid, c in cal_rows.items()}
@@ -77,7 +84,7 @@ def extract(tables: dict, codes: set[str]) -> tuple[list[dict], list[dict]]:
     acts, used = [], set()
     for r in tasks:
         code = (r.get("task_code") or "").strip()
-        if r.get("proj_id") != proj_id or code not in codes:
+        if r.get("proj_id", "") != proj_id or code not in codes:
             continue
         cid = r.get("clndr_id") or ""
         used.add(cid)
@@ -108,6 +115,11 @@ def save(conn, import_id: int, tables: dict, codes: set[str]) -> dict:
                      [(import_id, a["code"], a["clndr_id"], a["cstr_type"], a["cstr_date"], a["cstr_type2"], a["cstr_date2"],
                        a["free_float_d"], a["qty_text"], a["unit"], a["prod_text"]) for a in acts])
     return {"calendars": len(cals), "parsed": sum(1 for c in cals if c["spec_json"]), "ext": len(acts)}
+
+
+def review(conn, import_id: int) -> dict:
+    row = one(conn, "SELECT review_json FROM p6_import_review WHERE import_id=?", (import_id,))
+    return loads(row["review_json"], {}) if row else {}
 
 
 def has_ext(conn, import_id: int) -> bool:

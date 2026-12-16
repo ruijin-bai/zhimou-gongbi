@@ -116,10 +116,11 @@ const TodoItem = {
     links() { return this.it.links || []; },
     canSafety() { return !!window.QUICK; },
     // 复核人先看到证据，再决定是否闭环。收起时也收起办理按钮。
-    availableQuick() { return this.it.inline === "review" && !this.open ? [] : this.it.quick; },
+    warningLocked() { return this.it.trace?.type === "alert" && !store.me?.warning_access?.writable; },
+    availableQuick() { return this.warningLocked || this.it.inline === "review" && !this.open ? [] : this.it.quick; },
     expandable() { return ["candidate", "review"].includes(this.it.inline); },
     // 有就地操作的条目：主按钮是“展开处理”或“拍整改照片”；没有就地操作的：主按钮直达处理页面
-    primary() { return !!this.it.action_label && (["candidate", "rectify", "review"].includes(this.it.inline) || (!this.it.quick.length && !!this.it.action_route)); },
+    primary() { return !!this.it.action_label && (["candidate", "rectify", "review"].includes(this.it.inline) || (!this.availableQuick.length && !!this.it.action_route)); },
   },
   methods: {
     todoGo, fmtDue,
@@ -134,7 +135,7 @@ const TodoItem = {
       try { this.trace = await GET(`/api/ai/trace?type=${this.it.trace.type}&id=${this.it.trace.id}`); } catch (e) { this.terr = e.message; }
     },
     async runQuick(q) {
-      if (this.busy) return;
+      if (this.busy || this.warningLocked) return;
       if (this.it.inline === "review" && (!this.open || (q.api?.body?.status === "resolved" && !confirm("已核对「" + this.it.title + "」的整改证据，确认闭环？")))) return;
       let body = q.api && !Array.isArray(q.api) ? { ...(q.api.body || {}) } : undefined;
       if (q.prompt) {
@@ -148,6 +149,11 @@ const TodoItem = {
         const calls = Array.isArray(q.api) ? q.api : [q.api];
         for (const a of calls) {
           const r = await api(a.method || "POST", a.url, Array.isArray(q.api) ? a.body : body);
+          if (a.url === "/api/logs/batch-approve" && r?.skipped) {
+            toast(`已通过 ${r.approved} 份，${r.skipped} 份状态有变，请重新核对`, true);
+            this.$emit("changed");
+            return;
+          }
           if (r && r.ok === false) throw new Error(r.error || "未成功，请稍后重试");
         }
         toast(q.done || "已完成"); this.$emit("changed");
@@ -155,11 +161,12 @@ const TodoItem = {
     },
     // 整改照片横拍竖拍都收（D4，显式传 allowPortrait）
     async rectify() {
+      const {id, revision}=this.it.finding;
       const [file] = await takePhotos({ multi: false, allowPortrait: true }); if (!file) return;
       this.busy = true; this.note = ""; this.rej = null;
       try {
         const fd = new FormData(); fd.append("purpose", "rectify"); addPhotos(fd, [file]); const [m] = await POST("/api/media", fd);
-        const r = await POST("/api/findings/" + this.it.finding.id + "/rectify", { media_id: m.id });
+        const r = await POST("/api/findings/" + id + "/rectify", { media_id: m.id, revision });
         // 离线或信号差时（T-09a 的暂存钩子）先入队：就地提示已暂存，不刷新列表（断网刷新只会失败），补传成功后由 zb-quick-synced 刷新
         if (r && r.queued) { this.note = TODO_QUEUED; toast(TODO_QUEUED); return; }
         toast("整改照片已提交，等待安全主管复核"); this.$emit("changed");
@@ -485,7 +492,7 @@ const TodoHome = {
   template: `<div class="todo-home" v-if="d">
     <section class="home-hero"><div class="hero-img"><div class="hero-proj">{{ projName }}</div>
     <page-head :title="title" page="desk"><template #meta><template v-if="d.p6">P6 数据日期 {{ d.p6.data_date }}<template v-if="d.p6.stale_days > 0"> · 距今 {{ d.p6.stale_days }} 天</template><span class="chip p6-stale" v-if="d.p6.stale_days > 14">需更新</span></template>
-        <a v-else-if="d.role !== 'safety_sup'" @click="go('progress', {tab: 'plan'})">未导入 P6 计划，去导入</a></template>
+        <span v-else-if="d.role === 'manager'">请工程主管导入 P6 计划</span><a v-else-if="d.role !== 'safety_sup'" @click="go('progress', {tab: 'plan'})">未导入 P6 计划，去导入</a></template>
       <template #actions><slot name="actions"></slot></template></page-head></div>
     <todo-strip :d="d" @filter="f => $refs.board.setFilter(f)"></todo-strip></section>
     <div :class="['home-grid', focus ? '' : 'no-focus']">

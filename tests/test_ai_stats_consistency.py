@@ -48,7 +48,9 @@ def test_agents_page_and_metrics_page_same_call_numbers(env):
     _runs(env, "safety.scan", 1)
     adm = login("admin")
     cards = {a["key"]: a for a in adm.get("/api/agents").json()["agents"]}
-    rows = {r["key"]: r for r in adm.get("/api/metrics").json()["ai_adoption"]["agents"]}
+    summary = adm.get("/api/metrics").json()
+    assert summary["ai_adoption"]["agents"] == []
+    rows = {r["key"]: r for r in summary["operations"]["ai_adoption"]["agents"]}
     assert cards["circle"]["runs"] == rows["circle"]["calls"] == 28
     assert cards["circle"]["ok"] == rows["circle"]["success"]["k"] == 23
     for k, r in rows.items():                     # 每个 Agent 两页数字一致

@@ -89,7 +89,10 @@ def test_metrics_hide_on_time_rate_from_project_manager(env):
     with closing(dbmod.connect()) as conn:   # 服务层的剔除仍保留作双保险
         pm_m = metrics_svc.summary(conn, env["project_id"], "manager")
     assert "on_time_rate" not in pm_m["daily_log"] and "按时" not in str(pm_m) and "应报" not in str(pm_m)
-    assert {k: v for k, v in eng_m["daily_log"].items() if k != "on_time_rate"} == pm_m["daily_log"]
+    for source in (pm_m, pm_m["operations"]):
+        assert {"on_time_rate", "on_time_count"}.isdisjoint(source["daily_log"])
+    assert "on_time_count" in eng_m["daily_log"]
+    assert {k: v for k, v in eng_m["daily_log"].items() if k not in ("on_time_rate", "on_time_count")} == pm_m["daily_log"]
 
 
 def test_report_hides_expected_counts_from_project_manager(env):
@@ -620,7 +623,7 @@ def test_rectify_verify_shown_as_ai_suggestion_in_feed_and_qa(env):
     confirm_hazards()
     fid = tech.get("/api/findings?agent=safety&status=active&mine=1").json()[0]["id"]
     mine = tech.post("/api/media", data={"purpose": "rectify"}, files=[("files", ("r.jpg", jpeg((20, 210, 20)), "image/jpeg"))]).json()[0]
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": mine["id"]}).json()["status"] == "rectifying"
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": mine["id"]}).json()["status"] == "rectifying"
     for c in (pm, login("eng")):
         rect = next(p for p in c.get("/api/feed?limit=50").json()["posts"] if p["kind"] == "rect")
         assert rect["ai"][0]["reason"].startswith("AI 建议：已消除，待安全主管确认"), rect["ai"][0]["reason"]

@@ -390,6 +390,15 @@ body:has(.rv.field-stage) { overflow:hidden; }
 .field-origin>button:hover { color:var(--brand); }
 
 /* 退回意见与补正操作放在同处。原数量仍可展开核对。 */
+@media(max-width:899px) {
+  main .qbar-wrap { position:static; max-width:100%; margin:0 0 8px; align-items:stretch; flex:none; }
+  main .qbar { border-radius:8px; padding:8px 12px; box-shadow:none; min-height:40px; }
+  main .qbar a { margin-left:auto; flex-shrink:0; }
+  main .qbar-wrap .qpanel { max-width:100%; }
+}
+@media(max-width:600px) {
+  .lang-en .ph-steps li.cur::before { content:"Current step"; }
+}
 .field-return { flex:none; padding:12px 14px; border:1px solid #ecd3af; border-radius:10px; color:#744011; background:#fffbf3; }
 .field-return header { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; font-size:15px; }
 .field-return header span { font-size:13px; }
@@ -401,6 +410,8 @@ body:has(.rv.field-stage) { overflow:hidden; }
 .field-history summary::-webkit-details-marker{display:none}
 .field-history[open] summary .ic { transform:rotate(90deg); }
 .field-history .small { padding:5px 0; overflow-wrap:anywhere; }
+.trust-box details.field-history { white-space:normal; overflow-wrap:anywhere; }
+.trust-box .small strong { white-space:normal; overflow-wrap:anywhere; }
 .trust-box:has(>.field-history:only-child){ padding-block:0; }
 .trust-box > div+.field-history{margin-top:6px; border-top:1px solid var(--line); }
 .field-tech .field-check { scroll-margin-top:122px; }
@@ -440,3 +451,54 @@ body:has(.rv.field-stage) { overflow:hidden; }
  .field-tech .log-editing .item{grid-template-columns:repeat(4,minmax(0,1fr))}
  .log-editing .log-span{grid-column:span 2}
 }
+
+/* 现场复核时提示随正文滚动，保留底栏和输入区域。 */
+main .pfb-wrap { position:static; width:100%; transform:none; margin-bottom:8px; }
+main .pfb-wrap .pfb { box-shadow:none; padding:8px 12px; }
+.tech-home .pfb-wrap { margin-block:8px; }
+.tech-home .pfb-row { flex-wrap:wrap; }
+.tech-home .pfb-x,.tech-home .pfb-row button { min-height:40px; min-width:40px; }
+.tech-home .tnote .chip { white-space:normal; }
+.field-gap { display:flex; align-items:center; gap:12px; padding:12px 16px; font-size:15px; line-height:1.55; }
+.field-gap .btn { flex:none; min-height:40px; }
+.field-check .rt-why { margin-top:6px; width:100%; min-width:0; }
+.field-tech :is(input,select,textarea,.field-check) { scroll-margin-block:90px 145px; }
+.field-reviewing .field-qtylist { max-height:none; }
+.field-qty > div { min-width:0; flex:1; }
+.field-qty > strong { max-width:none; flex:none; text-align:right; }
+.field-qty > strong small,.field-decision b,.field-change,.field-marks b { white-space:nowrap; }
+.field-why { flex:1 0 100%; color:#263e5c; line-height:1.55; }
+.field-sign { margin:0 0 12px; font-size:14px; color:#395877; }
+.field-recording audio { width:100%; height:40px; margin:5px 0; display:block; }
+.field-recording { max-width:100%; }
+.field-copy:has(audio) { flex:1; width:100%; }
+.field-reviewing .field-check { scroll-margin-top:14px; }
+.field-reviewing .bottom-bar > button { flex:none; white-space:nowrap; }
+@media (max-width:600px){
+ .field-reviewing .bottom-bar > .grow { font-size:12px; line-height:1.3; }
+ .field-reviewing .bottom-bar { gap:7px; }
+ .field-reviewing .bottom-bar > .btn { padding-inline:10px; }
+ .field-qty > strong { font-size:20px; max-width:42%; }
+ .field-qty > strong small { display:block; }
+ .field-check .rt-why { font-size:16px; }
+ .field-gap { flex-wrap:wrap; }
+ .field-gap .grow { flex-basis:155px; }
+}
+
+.field-excel { margin-block:12px; padding:12px; border:1px solid var(--line); border-radius:10px; line-height:1.65; overflow-wrap:anywhere; }
+.field-excel summary { color:var(--brand); font-weight:600; cursor:pointer; }
+.field-excel p { margin:8px 0 0; }
+.field-raw .xl-revise { margin:4px 0 4px 8px; }
+.field-raw .grow, .field-proof .field-original { overflow-wrap:anywhere; }
+.field-lookup { scroll-margin-block:110px; }
+.field-review > .field-origin { padding:14px 16px; }
+.field-review > .field-origin .field-original { overflow-wrap:anywhere; font-size:14px; }
+.field-sheet-line { padding-block:8px; line-height:1.6; }
+.field-sheet-line + .field-sheet-line { border-top:1px solid var(--line); }
+.log-unit { flex:none; padding:12px 16px; margin:0 0 10px; overflow-wrap:anywhere; }
+.log-unit .row,.log-unit form { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
+.log-unit form { align-items:end; }
+.log-unit form label { flex:1 1 200px; min-width:0; font-size:14px; }
+.log-unit input { display:block; width:100%; margin-top:4px; }
+.log-unit details { margin-top:6px; line-height:1.65; }
+.log-unit summary { color:var(--brand); cursor:pointer; }

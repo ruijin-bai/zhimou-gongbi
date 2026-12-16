@@ -56,7 +56,7 @@ def history(pair):
                   activity_code="H100", qty=data["progress"][0]["qty"], unit="米", pct=10*i))
 
 
-def ask(pair, q="LOT1 边坡防护完成节点资源调配", prev=None):
+def ask(pair, q="LOT1 边坡防护完成节点资源调配，假设设备晚到3天", prev=None):
     return agent_session.ask(*pair[:2], q, previous_id=prev)
 
 
@@ -67,7 +67,7 @@ def tr(r):
 def test_question_then_assumed_transfer_and_short_follow(pair):
     c, u = pair[:2]
     client = login("pm")
-    first = client.post("/api/ask", json={"question":"LOT1护坡节点怎么保住？"}).json()
+    first = client.post("/api/ask", json={"question":"LOT1护坡节点怎么保住？设备晚到3天"}).json()
     answer = client.post("/api/ask", json={"question":ASK,"previous_id":first["history_id"]}).json()
     assert answer["continued"] and not tr(answer)["options"]
     assert tr(answer)["sources"][0]["code"] == "D100" and "缺少" in tr(answer)["summary"]

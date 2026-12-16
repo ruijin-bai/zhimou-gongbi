@@ -45,7 +45,7 @@ const GongbiHome = {
     cur() { return this.list.find((t) => t.kind === this.kind) || null; },
     extras() {
       const role = roleOf(), out = [];
-      if (this.cat === "meet" && ["manager", "eng_sup"].includes(role) && featOn("cmd") && typeof window.MeetingsPage !== "undefined") out.push({ k: "_actions", label: "行动项核对", comp: window.MeetingsPage });   // RJ 10-12：放到例会底稿、三周滚动计划之后，进例会先看到有内容的底稿
+      if (this.cat === "meet" && ["manager", "eng_sup", "safety_sup"].includes(role) && can("dispatch") && featOn("cmd") && typeof window.MeetingsPage !== "undefined") out.push({ k: "_actions", label: "行动项核对", comp: window.MeetingsPage });   // RJ 10-12：放到例会底稿、三周滚动计划之后，进例会先看到有内容的底稿
       // 收发文登记（RJ 10-11）：项目收发文清单，函件分区第一个页签
       if (this.cat === "letter" && ["manager", "eng_sup", "safety_sup", "leader"].includes(role) && window.DocRegister) out.push({ k: "_register", label: "收发文登记", comp: window.DocRegister, first: true });
       if (this.cat === "letter" && ["eng_sup", "safety_sup"].includes(role)) out.push({ k: "_letters", label: "签收与回复", comp: LettersPage });
@@ -168,21 +168,27 @@ const GongbiPanel = {
       </template></section>
     <load-state compact v-if="err || !loaded" :loading="!loaded" :error="err" @retry="load"></load-state>
     <template v-else-if="items.length">
-      <section class="zb-card gb-vers"><div class="zb-ch"><ic n="clipboard"></ic><h2>{{ type.can_draft ? '已起草' : '可查看' }}</h2><span class="zb-n">{{ items.length }}</span></div>
-        <zb-paged :items="items" :size="VERS" unit="份" :fit="false"><template #default="{ item: d }"><button type="button" :class="['gb-v', {on: d.id === sel}]" :aria-current="d.id === sel ? 'true' : null" @click="sel = d.id; reading = true">
-          <span class="gb-vt">{{ d.title }}</span>
+      <section class="zb-card gb-vers"><div class="zb-ch"><ic n="clipboard"></ic><h2>{{ type.can_draft ? '已起草' : '可查看' }}</h2><span class="zb-n">{{ shown.length }}</span>
+        <select v-if="months.length" v-model="month" class="in" style="width:auto;margin-left:auto" aria-label="复盘月份" @change="selectDoc(null)">
+          <option value="">全部月份</option><option v-for="m in months" :key="m" :value="m">{{m}}</option>
+        </select></div>
+        <zb-paged :key="month" :items="shown" :size="VERS" unit="份" :fit="false"><template #default="{ item: d }"><button type="button" :class="['gb-v', {on: d.id === sel}]" :aria-current="d.id === sel ? 'true' : null" @click="selectDoc(d.id)">
+          <span class="gb-vt">{{ periodTitle(d) }}</span>
           <span class="gb-vc"><span :class="['chip', d.status === 'confirmed' ? 'green' : '']">{{ d.status === 'confirmed' ? (sub ? '已下发' : '已确认') : '草稿' }}</span><span class="chip">第 {{ d.version }} 版</span>
             <span :class="['chip', d.warnings ? 'orange' : d.fallback ? '' : 'green']" :title="d.fallback ? 'AI 稿有 ' + d.fallback + ' 个栏目数字对不上，已换成规则版文字' : ''">核对 · {{ d.warnings ? d.warnings + ' 处待核' : d.fallback ? d.fallback + ' 栏换规则版' : '通过' }}</span></span>
           <span class="gb-vm">{{ d.source === 'ai' ? 'AI 起草' : '规则版文字' }} · {{ fmtDT(d.created_at) }}</span></button></template></zb-paged></section>
-      <zb-drawer wide v-if="sel && reading" :title="selTitle" @close="if(!$refs.draft || $refs.draft.mayClose()) reading=false;"><div class="gb-detail gb-read"><gongbi-doc ref="draft" @discard="reading=false" :id="sel" :key="sel" @changed="load"></gongbi-doc></div></zb-drawer></template>
+      <zb-drawer wide v-if="sel && reading" :title="selTitle" @close="if(!$refs.draft || $refs.draft.mayClose()) closeDoc();"><div class="gb-detail gb-read"><gongbi-doc ref="draft" @discard="reading=false" :id="sel" :key="sel" :indicators="indicators" @changed="load"></gongbi-doc></div></zb-drawer></template>
     <section class="zb-card gb-none" v-else><span class="gb-none-ic"><ic n="edit"></ic></span><b>{{ type.can_draft ? '尚未起草' : '暂无可查看的文书' }}</b><p>{{ emptyReason }}</p>
       <div class="gb-recent" v-if="recent && recent.length"><div class="gb-rh">最近文书</div>
         <button v-for="x in recent" :key="x.key" type="button" class="gb-rr" @click="$emit('open', x)"><ic n="file"></ic><span class="gb-rt"><b>{{ x.title }}</b><small>{{ x.type }} · {{ fmtDT(x.at) }}</small></span>
           <span class="gb-vc"><span :class="['chip', x.ok ? 'green' : '']">{{ x.ok ? x.okText : '草稿' }}</span><span class="chip orange" v-if="x.warn">{{ x.warn }}</span></span><ic n="chevron"></ic></button></div></section></div>`,
   // 一屏化（验收 I15）：选中的文书在右侧宽抽屉里阅读、核对、确认，不再接在列表下方把整页拉长
-  data: () => ({ items: [], refs: [], refBusy:false,refErr:"",draftErr:"", ref: "", busy: false, sec: 0, loaded: false, err: null, sel: null, reading: false, VERS: 4 }),
+  data: () => ({ items: [], month:"", refs: [], refBusy:false,refErr:"",draftErr:"", ref: "", busy: false, sec: 0, loaded: false, err: null, sel: null, reading: false, VERS: 4 }),
   computed: {
-    selTitle() { const d = this.items.find((x) => x.id === this.sel); return d ? d.title : "文书"; },
+    months() { return this.kind==="monthly_review" && roleOf()==="leader" ? [...new Set(this.items.map(d=>d.period_start?.slice(0,7)).filter(Boolean))].sort().reverse() : []; },
+    shown() { return this.month ? this.items.filter(d=>d.period_start?.startsWith(this.month)) : this.items; },
+    indicators() { return this.items.find(d=>d.id===this.sel)?.indicators; },
+    selTitle() { const d = this.items.find((x) => x.id === this.sel); return d ? this.periodTitle(d) : "文书"; },
     refKind() { return this.type.ref; },
     noRefs(){
       if(this.refKind==="event")return "还没有可引用的延误事件。先到索赔证据核对施工日志中的问题记录。";
@@ -204,8 +210,17 @@ const GongbiPanel = {
   mounted() { this.reset(); },
   methods: {
     fmtDT,
+    periodTitle(d) { return d.kind==="monthly_review" && d.period_start ? d.period_start.slice(0,7)+" · "+d.title : d.title; },
+    selectDoc(id) {
+      this.sel=id; this.reading=!!id;
+      if(this.months.length) {
+        const url="#/reports?kind=monthly_review"+(this.month?"&month="+encodeURIComponent(this.month):"")+(id?"&doc="+id:"");
+        history.replaceState(history.state,"",url);
+      }
+    },
+    closeDoc() { if(this.months.length) this.selectDoc(null); else this.reading=false; },
     reset() {
-      this.items = []; this.sel = null; this.loaded = false;
+      this.month = ""; this.items = []; this.sel = null; this.loaded = false;
       // 默认日期：英文周报报上一个完整周（取上周日）；例会底稿、三周滚动计划看本周往后，月度类取昨天
       if (this.refKind === "week" || this.refKind === "month") { const d = new Date(today()); d.setDate(d.getDate() - (this.kind === "weekly_en" ? d.getDay() || 7 : 1)); this.ref = d.toISOString().slice(0, 10); }
       else this.ref = (this.preset && this.preset.ref) || "";
@@ -226,6 +241,8 @@ const GongbiPanel = {
       try {
         this.items = await GET("/api/gongbi/docs?kind=" + this.kind); this.loaded = true;
         const want = this.preset && this.preset.doc ? Number(this.preset.doc) : null;
+        const month = store.route.params?.month;
+        if(this.months.includes(month) && (!want || this.items.some(d=>d.id===want && d.period_start?.startsWith(month))))this.month=month;
         if (want && this.items.some((d) => d.id === want)) { this.sel = want; this.reading = true; }
         else if (want) { this.sel = null; this.reading = false; toast("所选文书已移除或不可见，请核对文书版本", true); }
         else if (!this.items.some((d) => d.id === this.sel)) this.sel = this.items.length ? this.items[0].id : null;
@@ -242,7 +259,7 @@ const GongbiPanel = {
 };
 
 const GongbiDoc = {
-  props: { id: Number },
+  props: { id: Number, indicators: Object },
   emits: ["changed","discard"],
   template: `<div v-if="d" class="rv rv-embed gb-doc">
     <nav class="gb-save" aria-label="文书操作">
@@ -255,7 +272,7 @@ const GongbiDoc = {
         <button type="button" class="btn sm primary" :disabled="saving" @click="compareDraft">{{saving?'读取中…':latest?'核对差异':'读取最新稿'}}</button>
       </template>
       <template v-else>
-        <a class="btn sm" v-if="!modified && !saving" :href="'/api/gongbi/docs/' + d.id + '/docx'"><ic n="download"></ic>导出 Word</a>
+        <a class="btn sm" v-if="!modified && !saving" :href="docxUrl" @click.prevent="downloadDoc" :aria-busy="exporting"><ic n="download"></ic>{{exporting?'导出中…':'导出 Word'}}</a>
         <span class="small muted" v-if="modified" role="status">有修改 · 保存后可导出</span>
         <span v-else-if="!d.can_edit" class="chip">{{d.status==='confirmed'?'已确认':'只读'}}</span>
         <span class="grow"></span>
@@ -284,9 +301,16 @@ const GongbiDoc = {
     <div :inert="saving||leaving||stale||null">
     <div class="muted small mb">第 {{ d.version }} 版<template v-if="d.revision_of">（修订自上一版）</template> · {{ d.source === 'ai' ? 'AI 起草' : '规则版文字' }}<template v-if="d.logs"> · 依据日志 {{ d.logs }} 份</template>
       <template v-if="d.period_start"> · {{ d.period_start }}<template v-if="d.period_end && d.period_end !== d.period_start"> ～ {{ d.period_end }}</template></template></div>
+    <section class="banner info" v-if="indicators" aria-label="复盘指标对照">
+      <b>截至 {{d.period_end}} · 已确认底稿</b>
+      <div v-if="indicators.values.some(Boolean)">当期闭环 {{indicators.values[0]}} 项 · 当期新增未结 {{indicators.values[1]}} 项 · 预警已处理 {{indicators.values[2]}} 条</div>
+      <div v-else>本期未见可统计记录，覆盖情况待核。</div>
+      <div v-for="(label,key) in {mom:'环比',yoy:'同比'}" :key="key">{{ label }}<template v-if="indicators[key]">（{{indicators[key].period}} 第 {{indicators[key].version}} 版）闭环 {{delta(indicators[key].delta[0])}} 项，新增未结 {{delta(indicators[key].delta[1])}} 项，预警处理 {{delta(indicators[key].delta[2])}} 条</template><template v-else>不可比</template></div>
+      <small>仅与同口径的完整月确认稿比较数量。缺期、月中稿或无统计记录时不计算差值。</small>
+    </section>
     <div class="banner info" v-if="d.note">{{ d.note }}</div>
-    <div class="banner warn" v-if="d.notice">通知期限 <b>{{ d.notice.deadline }}</b>（知悉日 {{ d.notice.aware_date }}，{{ d.notice.days }} 天，{{ d.notice.clause }}），当前：{{ d.notice.status_name }}。
-      系统不对外发送；发出后请到 <a @click="go('claims')">索赔证据</a> 登记“已发出”。是否构成索赔事件以商务和合同部门判断为准。</div>
+    <div class="banner warn" v-if="d.notice">本稿通知期限 <b>{{ d.notice.deadline }}</b>（知悉日 {{ d.notice.aware_date }}，{{ d.notice.days }} 天，{{ d.notice.clause }}），起草时为{{ d.notice.status_name }}。
+      系统不对外发送。<template v-if="canRegister">发出后请到 <a @click="go('claims')">索赔证据</a> 登记“已发出”。</template><template v-else>实际发出情况由项目部核实。</template>是否构成索赔事件以商务和合同部门判断为准。</div>
     <div class="banner info" v-if="sub && d.letter">已下发 · {{ d.letter.status_name }}<template v-if="d.letter.acked_at"> · 签收于 {{ fmtDT(d.letter.acked_at) }}</template><template v-if="!onLetters"> · <a @click="go('letters', {id: d.letter.id})">查看签收与回复</a></template></div>
     <div class="banner info" v-else-if="sub && d.status !== 'confirmed'">致：{{ d.company }}。{{ kind === 'letter_to_sub' ? '项目经理确认后才算正式下发，抄送该单位全部账号' : '签发人确认后下发到分包账号的待办和消息' }}；系统不对外发送，需要纸质版请导出 Word 盖章。</div>
     <div ref="issues" class="banner warn gb-issues" v-if="checks.length && d.status !== 'confirmed'">人工核对：以下内容未在系统事实中找到或不符合口径，请核实或改掉<template v-if="d.can_confirm">；逐条勾选“已核实”后才能确认</template>：
@@ -300,17 +324,19 @@ const GongbiDoc = {
         <div class="tiny muted" :class="{'gb-over':listItems(sec.key).length>sec.max_items}" v-if="sec.type==='list'">共 {{listItems(sec.key).length}} / {{sec.max_items}} 条</div></template>
       <template v-else><p class="rv-p" v-if="sec.type === 'narrative'" v-html="prose(sec.key, nar[sec.key])"></p>
         <ol class="rv-ol" v-else-if="listItems(sec.key).length"><li v-for="(x, i) in listItems(sec.key)" :key="i">{{ x }}</li></ol><p class="muted small" v-else>无</p></template>
-      <div class="scroll-x mt" v-if="d.tables[sec.key] && d.tables[sec.key].rows.length"><zb-paged tag="table" cls="t" :items="d.tables[sec.key].rows" :size="10" :m-size="6" unit="行" :fit="false">
+      <div class="scroll-x mt" v-if="d.tables[sec.key] && d.tables[sec.key].rows.length"><zb-paged tag="table" cls="t rv-t" :items="d.tables[sec.key].rows" :size="10" :m-size="6" unit="行" :fit="false">
         <template #head><thead><tr><th v-for="h in d.tables[sec.key].headers" :key="h">{{ h }}</th></tr></thead></template>
         <template #default="{ item: row }"><tr><td v-for="(c, j) in row" :key="j" :data-l="d.tables[sec.key].headers[j]">{{ c }}</td></tr></template></zb-paged></div></div>
     <div class="tiny muted gb-foot"><help-tip caption="数字与文字从哪来" text="表格数字由系统直接填写；文字由当前大模型起草，数字逐个与系统事实核对，核对不过的栏目退回规则版文字。确认后冻结，再次起草即为新版本。"></help-tip></div></div></div>
     <load-state v-else loading :error="err" @retry="load"></load-state>`,
-  data: () => ({ d: null, err: null, nar: {}, lists: {}, ok: {}, saving:false, leaving:false, original:"", saveError:"", stale:false,latest:null,choices:{},changes:[] }),
+  data: () => ({ d: null, err: null, nar: {}, lists: {}, ok: {}, saving:false, exporting:false, leaving:false, original:"", saveError:"", stale:false,latest:null,choices:{},changes:[] }),
   computed: {
     modified(){return !!this.d?.can_edit && this.original!==JSON.stringify([this.nar,this.lists])},
+    docxUrl() { return "/api/gongbi/docs/" + this.d.id + "/docx?expected_revision=" + encodeURIComponent(this.d.edit_revision); },
     kind() { return this.d.kind; },
     sub() { return ["work_contact","letter_to_sub","precontrol_notice","docdebt_notice"].includes(this.kind); },
     onLetters() { return store.route.name === "letters"; },   // 在致分包文书页里不再放指回本页的链接
+    canRegister() { return ["manager","eng_sup","safety_sup"].includes(roleOf()); },
     checks() { return this.d.check || []; },
     left() { return this.d.status === "confirmed" ? 0 : this.checks.filter((n) => !this.ok[n.field + n.number + n.issue]).length; },
     step() { return this.d.status === "confirmed" ? 3 : this.checks.length ? 1 : 2; },
@@ -324,6 +350,34 @@ const GongbiDoc = {
   beforeUnmount(){window.removeEventListener("beforeunload",this.before)},
   methods: {
     go, fmtDT,
+    delta(n) { return n > 0 ? "+" + n : String(n); },
+    async downloadDoc() {
+      if (this.modified || this.saving || this.exporting) return;
+      this.exporting = true;
+      this.saveError = "";
+      const doc = this.d;
+      try {
+        const response = await GET(this.docxUrl, {raw:true, noQueue:true});
+        if (!response.ok) {
+          const problem = await response.json().catch(()=>({}));
+          if (this.d !== doc) return;
+          if (response.status === 409) this.stale = true;
+          this.saveError = problem.detail || "导出失败，请核对文书和权限";
+          return;
+        }
+        const file = await response.blob();
+        if (this.d !== doc || this.modified || !this.$el?.isConnected) return;
+        if (!file.size) throw new Error();
+        const encoded = response.headers.get("content-disposition")?.match(/filename\*=utf-8''([^;]+)/i);
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(file);
+        link.download = encoded ? decodeURIComponent(encoded[1]) : doc.title + ".docx";
+        document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+      } catch (_) {
+        if (this.d === doc) this.saveError = "文书未下载，请检查网络后重试导出 Word。";
+      } finally { this.exporting = false; }
+    },
     mayClose(){
       if(this.saving)return false;
       if(!this.modified && !Object.values(this.ok).some(Boolean))return true;
@@ -434,6 +488,7 @@ const LettersPage = {
         <button type="button" class="work-inbox" @click="reading=false">‹　{{isSub?'返回来文':'返回签收与回复'}}　·　{{openN}} 份未销项</button>
         <div class="zb-card gb-act zb-nofill">
           <div v-if="readOnly" class="small muted">签收与回复 · 只读</div><h3 class="work-subject"><span class="work-number">#{{v.id}}</span> {{v.doc.title}}</h3>
+          <div class="small muted" v-if="readOnly">发文单位　{{v.doc.project_title || '项目部'}} · {{fmtDT(v.issued_at)}}</div>
           <div class="row between wrap"><div><b>{{ v.area_name }}类 · {{ v.status_name }}</b><div class="small muted">致 {{ v.company }}：{{ v.to.join('、') }}<template v-if="v.cc"> · 抄送 {{ v.cc }} 个账号</template>
               <template v-if="v.due_date"> · 期限 {{ v.due_date }}</template></div></div>
             <div class="row wrap"><button class="btn primary" v-if="!readOnly && v.can_ack" :disabled="acting" @click="ack">{{ acting ? '签收中' : '签收' }}</button>
@@ -441,6 +496,13 @@ const LettersPage = {
           <div v-if="v.company_feedback" class="work-next">
             <b>{{ v.copy_only ? '本函抄送查阅' : v.status==='closed' ? '回复已接受' : v.status==='replied' ? '已回复，待主管核对' : (v.area==='safety'?'安全主管':'工程主管')+'核对书面回复' }}</b>
             <p>主送人签收后回复整改措施和预防安排。函件销项后，现场整改单仍须逐项复核。</p>
+            <details v-if="v.problems?.length" open>
+              <summary>原函所列整改单 · 当前可查 {{v.problems.length}} 项</summary>
+              <div v-for="x in v.problems" :key="x.id" class="row wrap mt">
+                <button v-if="!readOnly && !v.copy_only" type="button" class="btn sm" @click="go('finding',{id:x.id})">查看 {{x.ref}}</button>
+                <span v-else>{{x.ref}}</span><b>{{x.label}}</b><span>{{x.title}}</span>
+              </div>
+            </details>
           </div>
           <div v-else-if="follow" class="mt">
             <p v-if="v.status==='closed'" class="small muted">{{ debt ? '办理结论见上方状态，复试和验收结果以原件为准。' : '主管已核对反馈，开工条件以现场核验为准。' }}</p>
@@ -449,8 +511,20 @@ const LettersPage = {
               <button v-if="!readOnly && x.route && featOn(x.route)" class="btn sm" @click="go(x.route, {...x.params,letter:v.id})">{{ x.label }} ›</button>
               <span v-else class="small muted">{{ x.label }}</span>
             </div>
+            <button v-if="debt && isSub && !readOnly && v.can_reply && drivePage" type="button" class="btn sm mt" :disabled="acting" @click="receiptOpen=true">查看质量管理文件夹</button>
           </div>
-          <div class="gb-reply" v-if="v.reply_text"><div class="small"><b>分包回复</b> · {{ fmtDT(v.reply_at) }} · {{ follow ? '登记日期' : '预计完成' }} {{ v.reply_date }}</div><p>{{ v.reply_text }}</p></div>
+          <div class="gb-reply" v-if="v.reply_text"><div class="small"><b>分包回复</b> · {{ fmtDT(v.reply_at) }} · {{ follow ? '登记日期' : '预计完成' }} {{ v.reply_date }}</div><p>{{ v.reply_text }}</p>
+            <a v-if="v.latest_receipt?.id" :href="'/api/drive/files/'+v.latest_receipt.id" class="btn sm" style="white-space:normal;overflow-wrap:anywhere">下载本轮凭证 #{{v.latest_receipt.id}} · {{v.latest_receipt.name}}</a>
+            <span v-else-if="v.latest_receipt?.unavailable" class="small muted">凭证已撤下或当前无权查阅</span>
+          </div>
+          <details v-if="v.history?.length>1" class="mt">
+            <summary>办理记录 · {{v.history.length}} 条</summary>
+            <p v-for="entry in v.history" :key="entry.id" class="small mt" style="overflow-wrap:anywhere">
+              <b>{{ {reply:'提交',return:'退回',accept:'销函'}[entry.action] }}</b> · {{fmtDT(entry.created_at)}} · {{entry.text}}
+              <a v-if="entry.receipt?.id" :href="'/api/drive/files/'+entry.receipt.id"> 下载凭证 #{{entry.receipt.id}}</a>
+              <span v-else-if="entry.receipt?.unavailable"> 凭证已撤下或不可见</span>
+            </p>
+          </details>
           <div class="banner warn" v-if="v.return_reason && v.status === 'returned'">回复被退回：{{ v.return_reason }}</div>
           <div class="work-next" v-if="v.src_type==='finding' && v.status!=='closed' && !v.can_open_finding">
             <b>{{v.finding ? '当前账号无权打开原整改单' : '原整改单不可用'}}</b>
@@ -458,6 +532,16 @@ const LettersPage = {
           </div>
           <div v-if="actionError && !docOpen" class="cc-feedback" role="alert">{{actionError}}</div>
           <div class="gb-form" v-if="!readOnly && v.can_reply"><div class="small mb"><b>{{ v.company_feedback ? '整改与预防措施' : debt ? '无需办理的书面说明' : follow ? '反馈落实情况' : '书面回复' }}</b>{{ follow ? '' : ' · 赶工措施及预计完成日期' }}</div>
+            <label v-if="v.company_feedback" class="small">本轮凭证（选填，取自本单位{{v.area==='safety'?'安全环保':'质量管理'}}文件夹）
+              <select class="in mb" style="width:100%;min-width:0" v-model="receiptId" aria-label="本轮凭证" :disabled="acting">
+                <option :value="null">不附文件</option>
+                <option v-for="x in v.receipts" :key="x.id" :value="x.id">#{{x.id}} · {{x.name}} · {{fmtDT(x.created_at)}}</option>
+              </select>
+            </label>
+            <button v-if="v.company_feedback && drivePage" type="button" class="btn sm mb" :disabled="acting" @click="receiptOpen=true">去文件夹补交凭证</button>
+            <zb-drawer v-if="receiptOpen" wide title="本单位项目文件夹" @close="closeReceipt">
+              <component :is="drivePage" ref="receiptDrive" :fixed-folder="v.area==='safety'?'06':'05'" :pick-receipt="!!v.company_feedback" @receipt="chooseReceipt"></component>
+            </zb-drawer>
             <textarea class="in" rows="3" v-model.trim="reply" maxlength="600" aria-label="书面回复" :placeholder="v.company_feedback?'请写明整改措施、责任人和防止再次发生的安排':debt ? '请说明不适用原因与核定依据' : follow ? '请写明交底时间、落实的措施和凭证编号' : '例如增加一台旋挖钻，两班作业'"></textarea>
             <div class="row wrap mt"><small class="muted">{{reply.length}} / 600 · 至少 4 字</small><label v-if="!follow" class="small">预计完成 <input type="date" class="in" v-model="finish"></label><button class="btn primary" :disabled="acting || reply.length<4 || (!follow && !finish)" @click="send">提交回复</button></div></div>
           <div class="gb-form" v-if="!readOnly && v.can_review"><div class="small mb" v-if="follow">{{ v.company_feedback?'核对整改措施和预防安排。接受只结束本函，相关整改单保持原状态。':debt ? '接受说明只结束本通知，验收与复试原始记录保留。' : '核对交底和预控措施，接受回复不会改变开工条件。' }}</div>
@@ -477,9 +561,10 @@ const LettersPage = {
       <div class="zb-card zb-empty" v-else-if="v && !visible">打开筛选结果中的一份函件查看。<button class="zb-link" @click="filter=term=''">回到 #{{v.id}}</button></div>
       </div>
     <section class="zb-card" v-else-if="loaded"><div class="zb-ch"><ic n="send"></ic><h2>{{ isSub ? '来文' : '已下发' }}</h2><span class="zb-n">0</span></div>
-      <div class="zb-empty"><empty-state compact :reason="(isSub ? '暂无总经部来文' : '暂无致分包文书') + '。项目部下发工作联系单或函件后，会出现在这里和你的待办里。'"></empty-state></div></section></div>`,
-  data: () => ({ items: [], sel: null, v: null, loaded: false, err: null, acting: false, reading:!!store.route.params.id,letterSeq: 0, actionError:"",term:"",filter:"",pickError:"",reply: "", finish: "", reason: "", docOpen: false }),
+      <div class="zb-empty"><empty-state compact :reason="readOnly ? '当前项目暂无可查阅的已下发函件。' : (isSub ? '暂无总经部来文' : '暂无致分包文书') + '。项目部下发工作联系单或函件后，会出现在这里和你的待办里。'"></empty-state></div></section></div>`,
+  data: () => ({ items: [], sel: null, v: null, loaded: false, err: null, acting: false, reading:!!store.route.params.id,letterSeq: 0, actionError:"",term:"",filter:"",pickError:"",receiptId:null,receiptOpen:false,reply: "", finish: "", reason: "", docOpen: false }),
   computed: {
+    drivePage() { return EXT.routes.drive; },
     filtered(){const q=this.term.trim().toLowerCase();return this.items.filter(x=>(!this.filter||x.status_name===this.filter)&&
       (!q||[x.title,x.company,"#"+x.id].join(" ").toLowerCase().includes(q)));},
     states(){return [...new Set(this.items.map(x=>x.status_name))];},
@@ -490,6 +575,27 @@ const LettersPage = {
   mounted() { this.load(); },
   methods: {
     go, fmtDT, featOn: key=>featOn(key),
+    closeReceipt() {
+      if (this.$refs.receiptDrive?.busy) return toast("正在上传，请稍候");
+      this.receiptOpen = false;
+    },
+    async chooseReceipt(id) {
+      if (this.acting || !this.receiptOpen || !this.v?.can_reply) return;
+      this.receiptOpen = false;
+      this.acting = true;
+      this.actionError = "";
+      this.receiptId = null;
+      try {
+        const current = await GET("/api/gongbi/letters/" + this.sel);
+        if (current.revision !== this.v.revision || !current.can_reply)
+          throw new Error("函件已更新，请重新打开来文核对");
+        this.v.receipts = current.receipts;
+        if (!current.receipts.some(x=>x.id===id)) throw new Error("凭证已撤下或不可见，请重新选择");
+        this.receiptId = id;
+      } catch (e) {
+        this.actionError = "未选中凭证 #" + id + "。" + e.message + "，请复查文件夹。";
+      } finally { this.acting = false; }
+    },
     tone(x) { return { closed: "green", replied: "blue", returned: "orange", issued: "orange" }[x.status] || ""; },
     async load() {
       this.err = null;
@@ -506,10 +612,10 @@ const LettersPage = {
       await this.pick(id); if(this.v?.id===id){this.reading=true;this.$nextTick(()=>this.$el.querySelector(".work-inbox")?.focus({preventScroll:true}));}
     },
     async pick(id) {
-      if (this.acting || (id === this.sel && this.v)) return;
-      if (this.sel && (this.reply.trim() || this.reason.trim() || this.finish) && await decideAt({title:"放弃当前输入并切换函件？",subject:this.v?.doc.title,help:"已输入的回复或退回原因还没有提交。",confirmOnly:true,ok:"放弃并切换"})===null) return;
+      if (this.acting || this.receiptOpen || (id === this.sel && this.v)) return;
+      if (this.sel && (this.reply.trim() || this.reason.trim() || this.finish || this.receiptId) && await decideAt({title:"放弃当前输入并切换函件？",subject:this.v?.doc.title,help:"已输入的回复或退回原因还没有提交。",confirmOnly:true,ok:"放弃并切换"})===null) return;
       const seq = ++this.letterSeq;this.pickError=this.actionError="";
-      this.sel = id; this.v = null; this.docOpen = false; this.reply = ""; this.reason = ""; this.finish = "";
+      this.sel = id; this.v = null; this.docOpen = false; this.receiptId=null; this.reply = ""; this.reason = ""; this.finish = "";
       if (!id) return;
       try {
         const data = await GET("/api/gongbi/letters/" + id);
@@ -520,19 +626,21 @@ const LettersPage = {
       if (this.acting || !this.v) return;
       this.actionError="";this.acting = true;
       try {
-        this.v = await fn();this.docOpen=false;this.filter="";toast(msg); this.reply = this.reason = this.finish = "";
+        this.v = await fn();this.docOpen=false;this.filter="";toast(msg); this.receiptId=null; this.reply = this.reason = this.finish = "";
         try { this.items = await GET("/api/gongbi/letters"); }
         catch (_) { toast(msg + "，列表未刷新，请重新打开来文", true); }
       } catch (e) { this.actionError=e.message; } finally { this.acting = false; }
     },
     ack() { return this.act(() => POST(`/api/gongbi/letters/${this.sel}/ack`), "已签收"); },
-    send() { return this.act(() => POST(`/api/gongbi/letters/${this.sel}/reply`, { text: this.reply, finish_date: this.finish }), "已提交回复"); },
+    send() { return this.act(() => POST(`/api/gongbi/letters/${this.sel}/reply`, { text: this.reply, finish_date: this.finish, expected_revision:this.v.revision, receipt_id:this.receiptId }), "已提交回复"); },
     async review(accept) {
       if(this.acting || !this.v)return;
+      const target=this.v;
       if(accept && await decideAt({title:"接受回复并销项？",subject:this.v.doc.title,
         help:this.v.company_feedback?"只结束本函，现场整改单仍需逐项复核。":this.follow?"请核对落实情况和凭证。只结束这份通知。":"只确认收到措施，进度实绩不变。",
         confirmOnly:true,ok:"接受并销项"})===null)return;
-      return this.act(() => POST(`/api/gongbi/letters/${this.sel}/review`, { accept, reason: this.reason }), accept ? "已接受，联系单销项" : "已退回"); },
+      if(this.v!==target || this.sel!==target.id)return;
+      return this.act(() => POST(`/api/gongbi/letters/${this.sel}/review`, { accept, reason: this.reason, expected_revision:target.revision }), accept ? "已接受，联系单销项" : "已退回"); },
   },
 };
 
@@ -540,6 +648,6 @@ const LettersPage = {
 const LettersRoute = {
   components: { LettersPage, GongbiHome },
   template: `<letters-page v-if="sub || tracking" :read-only="tracking"></letters-page><gongbi-home v-else cat="letter" start="_letters"></gongbi-home>`,
-  computed: { sub() { return ["tech", "sub_safety"].includes(roleOf()); }, tracking(){return roleOf()==="manager" && !!store.route.params.id;} },
+  computed: { sub() { return ["tech", "sub_safety"].includes(roleOf()); }, tracking(){return ["manager","leader"].includes(roleOf()) && !!store.route.params.id;} },
 };
 EXT.route("letters", LettersRoute);

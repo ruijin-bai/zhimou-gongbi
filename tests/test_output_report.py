@@ -75,6 +75,90 @@ def test_plan_only_file_keeps_actual_and_missing_baseline_not_zero(env):
     assert rep["cumulative"]["actual"] == 120 and rep["cumulative"]["baseline_cum"] is None and rep["cumulative"]["plan_pct"] is None
 
 
+def test_weekly_import_conflicts_rollback_without_clearing_actuals(env):
+    _eng(env)
+    eng, pm = login("eng"), login("pm")
+    start = _weeks()[2]
+    row = [start, 150000, 120000, "usd"]
+
+    def upload(*rows):
+        data = [["Week Start", "Actual", "Plan", "Currency"], *rows]
+        return eng.post("/api/output/records", files={"file": ("ledger.xlsx", _xlsx(data))})
+
+    def check():
+        return pm.get("/api/output/overview").json()["kpi10"]
+
+    assert upload(row, row).json()["rows"] == 1
+    before = check()
+    assert before["calculation"]["actual"] == 150000
+    assert upload(row).json()["rows"] == 1
+    for bad in ([start, "待复核", 100, "USD"], [start, 90, 100, "NGN"], ["2026-02-30", 150000, 1, "USD"]):
+        assert upload([_weeks()[1], 10, 12, "USD"], bad).status_code == 400
+        assert check()["source"] == before["source"]
+    assert upload([start, 90, 100, "USD"], [start, 95, 100, "USD"]).status_code == 400
+    assert check()["source"] == before["source"]
+    assert upload([start, None, 0, "USD"]).status_code == 200
+    assert check()["calculation"]["actual"] == 150000
+    assert check()["items"][1]["value"] == 0
+    assert upload([_weeks()[1], 600000, 700000, "NGN"]).status_code == 200
+    mixed = check()["calculation"]
+    assert mixed["actual"] is None and mixed["pct"] is None and "不跨币种" in mixed["why"]
+
+
+def test_boq_update_requires_new_review_and_stale_batch_is_atomic(env):
+    from conftest import sample_xer
+    _eng(env)
+    eng = login("eng")
+    adm = login("admin")
+    assert adm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer())}).status_code == 200
+    header = ["Item No.", "Description", "Unit Price", "Unit", "Currency"]
+    row = ["B1", "3#墩桩基施工", 10000, "根", "USD"]
+    revised = [*row[:2], 15000, "根", "USD"]
+
+    def upload(*rows):
+        return eng.post("/api/output/boq", files={"file": ("boq.xlsx", _xlsx([header, *rows]))})
+
+    def maps():
+        return eng.get("/api/output/maps").json()
+
+    def current():
+        return next(m for m in maps() if m["activity_code"] == "A1010")
+
+    def decide(m, status="confirmed", legacy=False):
+        data = {"ids": [m["id"]], "status": status}
+        if not legacy:
+            data["versions"] = {m["id"]: m["version"]}
+        return eng.post("/api/output/maps", json=data)
+
+    assert upload(row, row).json()["items"] == 1
+    assert eng.post("/api/output/map/suggest").json()["suggested"] > 0
+    suggested = current()
+    assert not any(m["activity_code"] == "A2010" for m in maps())  # 4#墩不能按 3#墩专属单价计
+    assert not output._mapping_conflict("4#墩桩基施工", "桩基施工")
+    assert not output._mapping_conflict("4#墩桩基施工", "3#墩、4#墩桩基施工")
+    assert output._mapping_conflict("Pier 4", "3#墩桩基施工")
+    assert suggested["unit"] == "根" and suggested["unit_price"] == 10000
+    assert decide(suggested).json()["updated"] == 1
+    confirmed = current()
+    assert upload(row).json()["review"] == 0
+    assert upload(revised, row).status_code == 400
+    assert current() == confirmed
+    assert upload(revised).json()["review"] == 1
+    new = current()
+    assert new["status"] == "suggested" and new["confirmed_by"] is None and new["unit_price"] == 15000
+    assert decide(suggested).status_code == decide(confirmed).status_code == 409
+    assert decide(confirmed, legacy=True).status_code == 409
+    batch = {"ids": [new["id"], 99999999], "status": "confirmed", "versions": {new["id"]: new["version"]}}
+    assert eng.post("/api/output/maps", json=batch).status_code == 409
+    assert current() == new
+    assert decide(new, "rejected").status_code == 200
+    assert decide(new).status_code == 409
+    assert decide(current()).status_code == 200
+    assert current()["status"] == "confirmed"
+    assert upload(revised[:-1] + ["NGN"]).json()["review"] == 1
+    assert current()["status"] == "suggested"
+
+
 def test_plan_api_validation_and_roles(env):
     _eng(env)
     c = login("eng")
@@ -169,3 +253,43 @@ def test_report_publish_freezes_kpi10_snapshot(env):
     conn = dbmod.connect()
     assert conn.execute("SELECT COUNT(*) n FROM knowledge WHERE kind='report_kpi10'").fetchone()["n"] == 0
     conn.close()
+
+
+def test_output_questions_respect_week_and_currency(env):
+    pm = login("pm")
+    monday = date.today() - timedelta(days=date.today().weekday())
+
+    def ask(week):
+        response = pm.post("/api/ask", json={"question": week + "产值计划和实际分别是多少？", "agent": "output"})
+        assert response.status_code == 200
+        return response.json()
+
+    def record(start, actual, planned, cur):
+        conn = dbmod.connect()
+        dbmod.insert(conn, "output_records", {"project_id": env["project_id"], "period_start": start.isoformat(),
+                                              "period_end": (start + timedelta(days=6)).isoformat(), "actual": actual,
+                                              "planned": planned, "currency": cur, "source": "record"})
+        conn.close()
+
+    record(monday - timedelta(days=7), 15700, None, "NGN")
+    empty = ask("本周")
+    assert not empty["refs"] and empty["facts_count"] == 0
+    assert not any(word in empty["answer"] for word in ("15700", "NGN", "None"))
+    record(monday, 0, 350, "USD")
+    current = ask("本周")
+    assert current["facts_count"] == 1 and current["refs"] == ["产值"]
+    assert all(word in current["answer"] for word in (monday.isoformat(), "USD", "台账实际 0", "计划 350"))
+    assert "15700" not in current["answer"] and "NGN" not in current["answer"]
+    last = ask("上周")["answer"]
+    assert all(word in last for word in ("15700", "NGN", "计划未登记"))
+    assert not any(word in last for word in ("USD", "None", "350.0"))
+
+
+def test_output_question_keeps_internal_estimate_separate(monkeypatch):
+    from app.services import qa
+
+    row = dict(week="2026-01-05", record_actual=None, system=24, planned=0, currency="")
+    monkeypatch.setattr(output, "overview", lambda *_: {"series": [row]})
+    line, = qa._output_facts(None, 1, ("2026-01-05", "2026-01-06"))
+    assert "台账实际未登记" in line and "内部测算 24" in line and "非业主认证" in line
+    assert "币种未注明" in line and "计划 0" in line and "None" not in line

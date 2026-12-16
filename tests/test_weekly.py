@@ -33,7 +33,7 @@ def _note_on(tech, day, text, photo=False):
 def test_notes_daily_auto_and_weekly_confirm(env):
     _weekly_project(env)
     pm = login("pm")
-    assert pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(data_date=(LAST_MON - timedelta(days=1)).isoformat()),
+    assert login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(data_date=(LAST_MON - timedelta(days=1)).isoformat()),
                                                      "application/octet-stream")}).status_code == 200
     tech = login("tech1")
     d1 = _note_on(tech, LAST_MON, "3#墩桩基施工今天完成2根，累计完成30%。钢筋工12人", photo=True)
@@ -76,7 +76,9 @@ def test_notes_daily_auto_and_weekly_confirm(env):
     rep = pm.post("/api/reports", json={"kind": "week", "ref_date": LAST_MON.isoformat()}).json()
     assert rep["facts"]["logs"]["count"] == 3 and rep["facts"]["logs"]["weeks"] == 1
     assert next(p for p in rep["facts"]["progress"] if p["code"] == "A1010")["qty"][0]["qty"] == 6
-    m = login("admin").get("/api/metrics").json()["daily_log"]
+    summary = login("admin").get("/api/metrics").json()
+    assert summary["daily_log"]["submitted"] == 0
+    m = summary["operations"]["daily_log"]
     assert m["cadence"] == "week" and m["submitted"] == 1 and m["week_minutes"]["median"] == round((36 + 180) / 60, 2)
     # 已确认的随手记不能删除
     conn = dbmod.connect()
@@ -88,7 +90,7 @@ def test_notes_daily_auto_and_weekly_confirm(env):
 def test_tech_home_and_risk_from_auto_log(env):
     _weekly_project(env)
     pm = login("pm")
-    pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
+    login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
     tech = login("tech1")
     tech.post("/api/notes", json={"text": "3#墩桩基施工旋挖钻故障停工，等配件", "seconds": 8, "source": "voice"})
     h = tech.get("/api/tech/home").json()

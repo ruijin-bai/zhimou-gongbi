@@ -42,10 +42,22 @@ CREATE TABLE IF NOT EXISTS meeting_items (
 CREATE INDEX IF NOT EXISTS ix_mitems_meeting ON meeting_items(meeting_id);
 CREATE INDEX IF NOT EXISTS ix_mitems_owner ON meeting_items(project_id, owner_id, status);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_mitems_src ON meeting_items(meeting_id, src_idx) WHERE src_idx IS NOT NULL;
+CREATE TABLE IF NOT EXISTS recovery_meeting_items (
+    case_id INTEGER PRIMARY KEY REFERENCES recovery_cases(id),
+    item_id INTEGER NOT NULL UNIQUE REFERENCES meeting_items(id),
+    meeting_id INTEGER NOT NULL REFERENCES meetings(id),
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    batch INTEGER NOT NULL,
+    owner_id INTEGER NOT NULL REFERENCES users(id),
+    due_date TEXT NOT NULL,
+    text TEXT NOT NULL,
+    confirmed_at TEXT NOT NULL
+);
 """
 
 
 class ParseIn(BaseModel):
+    post_key: str | None = Field(None, max_length=48)
     text: str = Field(max_length=2000)
     review_id: int | None = None
     ref: str = Field("", max_length=20)
@@ -57,6 +69,7 @@ class IntentIn(BaseModel):
 
 
 class ExecIn(BaseModel):
+    post_key: str | None = Field(None, max_length=48)
     type: str = Field(max_length=20)
     revision: str | None = None
     review_id: int | None = None
@@ -83,19 +96,42 @@ class ItemIn(BaseModel):
     finding_id: int | None = None
 
 
+def migrate(conn):
+    if "revision" not in {r["name"] for r in conn.execute("PRAGMA table_info(meeting_items)")}:
+        conn.execute("ALTER TABLE meeting_items ADD COLUMN revision INTEGER NOT NULL DEFAULT 1")
+
+
+class RecoveryMeetingIn(BaseModel, extra="forbid"):
+    revision: int = Field(gt=0, strict=True)
+    owner_id: int = Field(gt=0, strict=True, le=2**63-1)
+    due_date: str = Field(min_length=10, max_length=10)
+    title: str = Field(min_length=1, max_length=60)
+    note: str = Field(min_length=4, max_length=180)
+
+
 class DoneIn(BaseModel):
     done: bool = True
+    revision: int | None = None
+
+
+class ChangeIn(BaseModel):
+    revision: int
+    owner_id: int
+    due_date: str = Field(max_length=10)
+    reason: str = Field(max_length=200)
 
 
 def register(app) -> None:
     from .. import main as M
-    from ..services import cmd as svc
+    from ..services import cmd as svc, recovery_meeting
 
     @app.post("/api/cmd/parse")
     def cmd_parse(body: ParseIn, user=Depends(M.current_user), conn=Depends(M.db)):
         if body.review_id is not None:
             from ..services.joint_review import preview
             return M._guard(preview, conn, user, body.review_id, body.ref, body.review_version)
+        if body.post_key:
+            return M._guard(svc.preview_post, conn, user, body.post_key)
         return M._guard(svc.parse_command, conn, user, body.text)
 
     @app.post("/api/ai/intent")
@@ -117,6 +153,15 @@ def register(app) -> None:
     def cmd_minutes(body: MinutesIn, user=Depends(M.current_user), conn=Depends(M.db)):
         return M._guard(svc.parse_minutes, conn, user, body.text, body.title, body.date)
 
+    @app.get("/api/meetings/recovery/{cid}")
+    def recovery_draft(cid: int, user=Depends(M.current_user), conn=Depends(M.db)):
+        return M._guard(recovery_meeting.preview, conn, user, cid)
+
+    @app.post("/api/meetings/recovery/{cid}")
+    def recovery_confirm(cid: int, body: RecoveryMeetingIn, user=Depends(M.current_user), conn=Depends(M.db)):
+        M.trial_source.require_warning(conn, user["project_id"])
+        return M._guard(recovery_meeting.confirm, conn, user, cid, body)
+
     @app.post("/api/meetings/{mid}/items")
     def meeting_item(mid: int, body: ItemIn, user=Depends(M.current_user), conn=Depends(M.db)):
         return M._guard(svc.confirm_item, conn, user, mid, body.model_dump())
@@ -135,4 +180,14 @@ def register(app) -> None:
 
     @app.post("/api/meetings/items/{iid}/done")
     def meeting_done(iid: int, body: DoneIn, user=Depends(M.current_user), conn=Depends(M.db)):
-        return M._guard(svc.mark_done, conn, user, iid, body.done)
+        try:
+            return M._guard(svc.mark_done, conn, user, iid, body.done, body.revision)
+        except svc.ItemChanged as err:
+            raise HTTPException(409, str(err)) from None
+
+    @app.put("/api/meetings/items/{iid}")
+    def meeting_change(iid: int, body: ChangeIn, user=Depends(M.current_user), conn=Depends(M.db)):
+        try:
+            return M._guard(svc.change_item, conn, user, iid, body.model_dump())
+        except svc.ItemChanged as err:
+            raise HTTPException(409, str(err)) from None

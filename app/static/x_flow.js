@@ -45,6 +45,7 @@ window.zbFlow = (() => {
     if (store.me && store.route.name && store.route.name !== "login") visit(store.route.name, store.route.params);
     app.config.globalProperties.$fromPage = () => store.fromPage;
     const fields = new Map([
+      [Notices, ["notices", "restoreCount restoreId"]],
       [TodoBoard, ["todo", "tab f q all"]], [FindingBoard, ["findings", "status only scopeIds sel query lane"]],
       [DrivePage, ["drive", "q showAll"]], [LogList, ["logs", "term month period archive status query"]],
       [Alerts, ["alerts", "status lvl showAll onlyKey"]], [AuditPage, ["audit", "action failedOnly tab"]],
@@ -83,6 +84,11 @@ window.zbFlow = (() => {
       }
     });
   }
-  const api = { visit, install, drill:false };
+  // 消耗一次性操作参数时，保留当前访问的返回来源和滚动位置。
+  function replaceHash(hash) {
+    history.replaceState(history.state, "", hash);
+    if (current && current.key === history.state?.zbVisit) current.hash = location.hash;
+  }
+  const api = { visit, install, replaceHash, drill:false };
   return api;
 })();

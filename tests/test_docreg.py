@@ -11,6 +11,43 @@ CSV = """收发文,类型,标题,文档编码,发信方编码,收文单位,发�
 """
 
 
+def test_import_rejects_ambiguous_direction_and_atomic_conflict(env):
+    pm = login("pm")
+    def upload(text):
+        return pm.post("/api/doc-register/import", files={"file": ("sample.csv", text.encode("utf-8-sig"), "text/csv")})
+    header, sent, received = CSV.splitlines()[:3]
+    assert upload("\n".join([header, sent.replace("发文,", "待定,")])).status_code == 400
+    assert upload("\n".join([header, received])).status_code == 200
+    other = received.replace("甲供砂", "甲供钢")
+    assert upload("\n".join([header, sent, other])).status_code == 409
+    changed_unit = received.replace(",CHEC,FHEC,", ",OTHER,FHEC,")
+    assert changed_unit != received
+    assert upload("\n".join([header, changed_unit])).status_code == 409
+    rows = pm.get("/api/doc-register").json()["items"]
+    assert len(rows) == 1 and "甲供砂" in rows[0]["title"]
+
+
+def test_followup_reminder_keeps_version_and_stops_after_response(env):
+    from conftest import TODAY
+    from test_roles import _team
+    _team(env)
+    pm, eng = login("pm"), login("eng")
+    assert pm.post("/api/doc-register/import", files={"file": ("sample.csv", CSV.encode("utf-8-sig"), "text/csv")}).is_success
+    doc = next(i for i in pm.get("/api/doc-register").json()["items"] if i["direction"] == "in")
+    path = f"/api/doc-register/{doc['id']}/followup"
+    payload = {"version": 0, "state": "assigned", "owner_id": env["users"]["eng"], "due_date": TODAY.isoformat(), "note": "核对原件"}
+    assert pm.post(path, json=payload).is_success
+    req = {"state": "remind", "version": 1}
+    assert login("tech1").post(path, json=req).status_code == 403
+    for flag in (False, True):
+        response = pm.post(path, json=req).json()
+        assert response == {"state": "assigned", "repeated": flag, "version": 1}
+    assert eng.post(path, json={"state":"reported", "version":1, "note":"已查明"}).is_success
+    assert pm.post(path, json=req).status_code == 409
+    notices = [n for n in eng.get("/api/notifications").json() if n["title"] == "收文催办"]
+    assert len(notices) == 1 and notices[0]["state"] == "done"
+
+
 def test_import_curates_and_scopes(env):
     pm = login("pm")
     r = pm.post("/api/doc-register/import", files={"file": ("table_1.xls", CSV.encode("utf-8-sig"), "text/csv")})

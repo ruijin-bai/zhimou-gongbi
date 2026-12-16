@@ -10,7 +10,7 @@ import sqlite3
 import sys
 import tempfile
 import zipfile
-from contextlib import contextmanager, nullcontext
+from contextlib import closing, contextmanager, nullcontext
 from datetime import datetime
 from pathlib import Path
 
@@ -40,6 +40,39 @@ def demo_lock():
         yield
 
 
+def check_standard_files(dst):
+    """只在解包暂存区校验。压缩包摘要正确也可能打包时就已丢件。"""
+    def attachment(folder, name):
+        base = dst / folder
+        if not isinstance(name, str) or not name or Path(name).anchor or ".." in Path(name).parts:
+            raise ValueError("标准包附件路径无效")
+        file = (base / name).resolve()
+        if base not in file.parents or not file.is_file() or not file.stat().st_size:
+            raise ValueError("标准包缺少关联附件，未切换")
+        return file
+
+    uri = (dst / "zhimou.db").as_uri() + "?mode=ro&immutable=1"
+    with closing(sqlite3.connect(uri, uri=True)) as c:
+        if c.execute("PRAGMA integrity_check").fetchone() != ("ok",) or c.execute("PRAGMA foreign_key_check").fetchone():
+            raise ValueError("标准包完整性或外键校验失败")
+        tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "media" in tables:
+            for name, ai, thumb, expected in c.execute("SELECT file,ai_file,thumb,sha256 FROM media"):
+                original = attachment("media", name)
+                attachment("media", ai)
+                attachment("media", thumb)
+                if hashlib.sha256(original.read_bytes()).hexdigest() != expected:
+                    raise ValueError("标准包照片与原单摘要不符，未切换")
+        if "dm_files" in tables:
+            for name, thumb in c.execute("SELECT file,thumb FROM dm_files"):
+                attachment("media", name)
+                attachment("media", thumb)
+        # 演示标准包不允许带项目网盘与录音目录，存在对应引用时不能静默丢件。
+        if (("drive_files" in tables and c.execute("SELECT 1 FROM drive_files WHERE deleted_at IS NULL").fetchone())
+                or ("voice_pending" in tables and c.execute("SELECT 1 FROM voice_pending WHERE audio_file<>''").fetchone())):
+            raise ValueError("标准包引用未纳入的资料或录音，请重制纯仿真包")
+
+
 def unpack_standard(dst, role):
     if role not in ("dev", "demo") or dst.resolve() != dst or any(dst.iterdir()):
         raise ValueError("只能解包到空的仿真目录")
@@ -57,6 +90,7 @@ def unpack_standard(dst, role):
                     raise ValueError("标准包中出现非仿真文件")
                 z.extract(item, dst)
     storage.verify_db(dst, role, immutable=True)
+    check_standard_files(dst)
     (dst / ".zb-role").write_text(role, encoding="utf-8")
 
 

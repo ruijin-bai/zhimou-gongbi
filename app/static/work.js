@@ -5,16 +5,22 @@ function decideAt(options) {
 }
 const WorkDecision = {
   props:['task'],
-  data(){return {value:String(this.task.value ?? ''), query:'',note:'',err:'',discard:false,saving:false};},
+  data(){return {value:String(this.task.value ?? ''), query:'',note:'',err:'',discard:false,saving:false,conflict:false};},
   computed:{
     allowed(){ return this.task.choices?.filter(c=>c.label.toLowerCase().includes(this.query.trim().toLowerCase())) || []; },
-    valid(){ return !this.saving && (!this.task.required || !!String(this.value).trim()) && (!this.task.choices || this.allowed.some(c=>String(c.id)===this.value)); }
+    valid(){ return !this.conflict && !this.saving && (!this.task.required || !!String(this.value).trim()) && (!this.task.choices || this.allowed.some(c=>String(c.id)===this.value)); }
   },
   template: `<teleport to="body">
     <dialog class="work-dialog" aria-labelledby="work-title" ref="dialog" @cancel.prevent="cancel">
       <form @submit.prevent="send">
-        <header><h2 id="work-title">{{task.title}}</h2><button class="btn ghost" type="button" aria-label="取消操作" :disabled="saving" @click="cancel"><ic n="x"></ic></button></header>
-        <div class="work-contents" :inert="saving||discard||null">
+        <header><h2 id="work-title">{{conflict?'请核对新整改':task.title}}</h2><button class="btn ghost" type="button" aria-label="取消操作" :disabled="saving" @click="cancel"><ic n="x"></ic></button></header>
+        <div v-if="conflict" class="work-contents work-conflict">
+          <strong>{{task.subject}}</strong>
+          <p role="alert">整改依据已变化，旧决定未提交。请对照新照片和退回意见，再重新办理。</p>
+          <details v-if="value.trim()"><summary>旧意见草稿 · 不会自动提交</summary><p>{{value}}</p></details>
+          <p v-if="err" role="alert">{{err}}</p>
+        </div>
+        <div v-else class="work-contents" :inert="saving||discard||null">
           <strong v-if="task.subject">{{task.subject}}</strong>
           <p v-if="task.help">{{task.help}}</p>
           <template v-if="task.choices">
@@ -31,7 +37,11 @@ const WorkDecision = {
           </label>
           <p v-if="err" role="alert">{{err}}</p>
         </div>
-        <footer v-if="discard" class="edit-discard">
+        <footer v-if="conflict" class="work-recover">
+          <button type="button" class="btn" :disabled="saving" @click="cancel">稍后核对</button>
+          <button type="button" class="btn primary" ref="recover" :disabled="saving" @click="recover">{{saving?'刷新中…':'刷新并对照新整改'}}</button>
+        </footer>
+        <footer v-else-if="discard" class="edit-discard">
           <b>有未提交的内容</b><button type="button" class="btn" @click="end(null)">放弃修改</button>
           <button type="button" class="btn primary" ref="remain" @click="stay">继续填写</button>
         </footer>
@@ -44,6 +54,7 @@ const WorkDecision = {
     stay(){this.discard=false;this.$nextTick(()=>this.$refs.dialog?.querySelector('textarea,input')?.focus());},
     cancel(){
       if(this.saving)return;
+      if(this.conflict){this.end(null);return}
       if(this.discard){this.stay();return}
       if(String(this.value)!==String(this.task.value??"")||this.note){
         this.discard=true;this.$nextTick(()=>this.$refs.remain?.focus());return;
@@ -51,11 +62,29 @@ const WorkDecision = {
       this.end(null);
     },
     end(value,force=false){if((this.saving&&!force)||this.task!==store.decision)return;this.$refs.dialog.close();store.decision=null;this.task.resolve(value);},
+    async recover(){
+      if(!this.conflict || this.saving || this.task!==store.decision)return;
+      this.saving=true; this.err="";
+      try { await this.task.recover(); this.end(null,true); }
+      catch(e){
+        this.err=e.message||"刷新未完成，请重新尝试";
+        this.$nextTick(()=>{this.$refs.recover?.focus();this.$refs.dialog?.querySelector('[role=alert]:last-child')?.scrollIntoView({block:'nearest'});});
+      }finally{this.saving=false;}
+    },
     async send(){
       if(this.discard||!this.valid)return;
       const value=String(this.value).trim(); this.saving=true;this.err="";
       try{if(this.task.save)await this.task.save(value,this.note);this.end(value,true);}
-      catch(e){this.err=e.message||"未能提交，请核实后重试";this.$nextTick(()=>this.$refs.dialog?.querySelector('[role=alert]')?.scrollIntoView({block:'nearest'}));}finally{this.saving=false;}
+      catch(e){
+        if(this.task===store.decision && this.task.recover && this.task.onConflict?.(e,value)){
+          this.conflict=true;this.$nextTick(()=>this.$refs.recover?.focus());return;
+        }
+        this.err=e.message||"未能提交，请核实后重试";
+        this.$nextTick(()=>{
+          if(this.task.onConflict)this.$refs.dialog?.querySelector('textarea,input')?.focus({preventScroll:true});
+          this.$refs.dialog?.querySelector('[role=alert]')?.scrollIntoView({block:'nearest'});
+        });
+      }finally{this.saving=false;}
     }
   }
 };

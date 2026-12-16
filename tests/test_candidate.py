@@ -140,7 +140,7 @@ def test_confirm_and_dispatch_enters_original_flow(env):
     assert sa_a.post(f"/api/findings/{fid}/dismiss", json={"reason": "x"}).status_code == 400
     # 原整改流程照常：技术员拍整改照片 → AI 复核
     rect = tech.post("/api/media", data={"purpose": "rectify"}, files=[("files", ("r.jpg", jpeg((20, 210, 20)), "image/jpeg"))]).json()[0]
-    assert tech.post(f"/api/findings/{fid}/rectify", json={"media_id": rect["id"]}).status_code == 200
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": rect["id"]}).status_code == 200
 
 
 def test_confirm_by_harbour_safety_sup_with_due_and_scope(env):
@@ -209,7 +209,7 @@ def test_old_dismiss_entry_applies_to_candidates(env):
     ss = login("ss")
     assert tech.post(f"/api/findings/{fid}/status", json={"status": "dismissed", "note": "误报"}).status_code == 400
     assert ss.post(f"/api/findings/{fid}/status", json={"status": "dismissed", "note": ""}).status_code == 400
-    assert ss.post(f"/api/findings/{fid}/status", json={"status": "dismissed", "note": "拍摄者反馈：误报"}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "dismissed", "note": "拍摄者反馈：误报"}).status_code == 200
     assert _row(fid)["confirmed_at"] is None and _row(fid)["status"] == "dismissed"
 
 
@@ -253,11 +253,11 @@ def test_rectifier_cannot_close_own_rectification(env):
     conn = dbmod.connect()
     conn.execute("UPDATE findings SET status='rectifying', rectify_media_id=? WHERE id=?", (rect["id"], fid))
     conn.close()
-    r = ss.post(f"/api/findings/{fid}/status", json={"status": "resolved"})
+    r = ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "resolved"})
     assert r.status_code == 400 and "整改" in r.json()["detail"]
     assert _row(fid)["status"] == "rectifying"
     # 别的有权人员可以闭环
-    assert pm.post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 200
+    assert pm.post(f"/api/findings/{fid}/status", json={"revision": pm.get(f"/api/findings/{fid}").json()["revision"], "status": "resolved"}).status_code == 200
     assert _row(fid)["status"] == "resolved"
 
 
@@ -269,7 +269,7 @@ def test_non_rectifier_safety_sup_can_close_normal_rectification(env):
     conn = dbmod.connect()
     conn.execute("UPDATE findings SET status='rectifying', rectify_media_id=? WHERE id=?", (rect["id"], fid))
     conn.close()
-    assert ss.post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "resolved"}).status_code == 200
 
 
 # ----------------------------------------------------------------------------- 6 首页“待确认事项”计入候选
@@ -286,7 +286,7 @@ def _queue_cands(env, role):
 def test_home_todo_counts_candidates(env):
     """原 /api/ai/feed 的 todo（已下线）：安全主管在 /api/todo 看到候选；服务层 decision_queue 的候选口径不变。"""
     tech, fid = _cand(env)
-    login("pm").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
+    login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
     ss, pm, eng = login("ss"), login("pm"), login("eng")
     assert ss.get("/api/ai/feed").status_code == 404
     c = next(i for i in _cands(ss) if i["finding"]["id"] == fid)

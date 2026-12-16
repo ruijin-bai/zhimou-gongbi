@@ -127,7 +127,11 @@ def _public(conn, t, snap, user):
                            status=OUTCOMES[event["outcome"]] if event and state != "check" else "待核实",
                            verified=bool(event and event["outcome"] == "verified" and state != "check"),
                            writable=k in WRITES[user["role"]] and state not in ("check", "closed")))
+    # _tasks 已核对项目、批次、作业编码和名称。只复用当前会审快照中明确关联的在办原单。
+    refs = [dict(id=int(x["ref"][1:]), area=x["area"], state=x["state"])
+            for x in snap["rows"][t["code"]]["issues"] if re.fullmatch(r"F[1-9]\d*", x["ref"])]
     return dict(id=t["id"], revision=t["revision"], code=t["code"], name=t["name"], inquiry=t["inquiry_id"],
+                findings=refs if state not in ("check", "closed") else [],
                 created=t["created_at"], source=plan["source"], state=state, title=TITLES[state], question=plan["question"],
                 checks=checks, can_close=state == "close" and user["role"] == "manager",
                 previous=[e["ref"] for e in s["previous"]] if state != "check" else [],

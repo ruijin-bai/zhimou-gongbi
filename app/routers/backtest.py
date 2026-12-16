@@ -37,6 +37,7 @@ class AdoptIn(BaseModel):
 
 def register(app) -> None:
     from fastapi.responses import FileResponse
+    from starlette.background import BackgroundTask
 
     from .. import main as M
     from ..services import backtest as svc
@@ -70,23 +71,23 @@ def register(app) -> None:
     # 固定路径放在 {bid} 之前
     @app.get("/api/backtest/latest")
     def latest(source: str = "", user=Depends(reader), conn=Depends(M.db)):
-        src = guard(svc.normalize_source, source) if source else None
+        src = "pending" if source == "pending" else guard(svc.normalize_source, source) if source else None
         row = svc.latest(conn, user["project_id"], src)
-        return svc.view(conn, row) if row else None
+        return svc.view(conn, row, user) if row else None
 
     @app.get("/api/backtest/{bid}")
     def detail(bid: int, user=Depends(reader), conn=Depends(M.db)):
-        return svc.view(conn, guard(svc.get, conn, user["project_id"], bid))
+        return svc.view(conn, guard(svc.get, conn, user["project_id"], bid), user)
 
     @app.get("/api/backtest/{bid}/docx")
     def docx(bid: int, user=Depends(reader), conn=Depends(M.db)):
-        v = svc.view(conn, guard(svc.get, conn, user["project_id"], bid))
+        v = svc.view(conn, guard(svc.get, conn, user["project_id"], bid), user)
         path = svc.to_docx(v, user["project_id"])
-        return FileResponse(path, filename=f"预警回测报告_{bid}.docx")
+        return FileResponse(path, filename=f"预警回测报告_{bid}.docx", headers={"Cache-Control": "private, no-store"},
+                            background=BackgroundTask(path.unlink, missing_ok=True))
 
     @app.post("/api/backtest/{bid}/adopt")
     def adopt(bid: int, body: AdoptIn, user=Depends(adopter), conn=Depends(M.db)):
         row = guard(svc.get, conn, user["project_id"], bid)
-        if row["source"] != "real":  # leader 决定（10-08）：仿真/测试数据只用于核对页面与口径，不能改线上预警阈值
-            raise HTTPException(409, "测试数据不能用于调整线上预警，请用真实项目数据的回测")
+        # 服务层在同一写事务复查项目、当前身份、回测来源及敏感性版本。
         return guard(svc.adopt, conn, user, row, body.red_slip_days, body.tolerance_days)

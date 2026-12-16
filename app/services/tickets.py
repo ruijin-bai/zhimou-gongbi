@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
 import re
@@ -20,8 +21,9 @@ from ..ai.client import AIError
 from ..config import settings
 from ..db import all_, audit, connect, dumps, event, insert, loads, now_iso, one, tx
 from . import media as media_svc
+from . import parts as part_svc
 from . import review as review_svc
-from . import role_views
+from . import log_units, role_views
 
 log = logging.getLogger("zhimou.tickets")
 
@@ -34,7 +36,7 @@ MAX_PHOTOS = 4
 # 各类单据在核对界面里出现的字段（与前端 x_tickets.js 的字段表一致；混凝土小票的单位固定 m³，不逐项核对）
 KIND_FIELDS = {
     "concrete_ticket": ("supplier", "ticket_no", "vehicle", "issued_at", "grade", "qty", "slump", "temp", "part", "receiver", "remark"),
-    "material_receipt": ("supplier", "ticket_no", "vehicle", "issued_at", "material", "spec", "qty", "unit", "batch_no", "receiver", "remark"),
+    "material_receipt": ("part", "supplier", "ticket_no", "vehicle", "issued_at", "material", "spec", "qty", "unit", "batch_no", "receiver", "remark"),
     "cert": ("supplier", "ticket_no", "issued_at", "material", "spec", "batch_no", "remark"),
 }
 
@@ -88,6 +90,38 @@ def is_quality(user: dict) -> bool:
 def scope_of(conn, user: dict) -> list[int] | None:
     """None=全项目；否则只看这些人上传的票据（分包单位）。"""
     return role_views.scope_ids(conn, user)
+
+
+def _original_scope(ids, owner="uploaded_by", company="unit_company"):
+    """调用处同时限定项目和原作者。登录人换岗、换单位后不可沿本人编号取回原身份资料。"""
+    return f"""({owner}, {company}, unit_role) IN
+        (SELECT id, trim(coalesce(company,'')), role FROM users WHERE active=1 AND id IN ({_in(ids)}))"""
+
+
+def _owner_visible(conn, row, ids, key="uploaded_by"):
+    if ids is None:
+        return True
+    uid = row[key]
+    return uid in ids and one(conn, """SELECT 1 FROM users WHERE id=? AND active=1
+        AND trim(coalesce(company,''))=? AND role=?""", (uid, row["unit_company"], row["unit_role"])) is not None
+
+
+def _identity(user):
+    company, role = log_units.identity(user)
+    return {"unit_company": company, "unit_role": role}
+
+
+def media_allowed(conn, user, m) -> bool:
+    """只用于票据原件和缩略图。分包须同时满足本人原身份及原票范围。"""
+    if user["role"] not in READ_ROLES or m["project_id"] != user["project_id"]:
+        return False
+    if not R.is_sub(user["role"]):
+        return True
+    if m["uploader_id"] != user["id"] or not log_units.same(m, user):
+        return False
+    return one(conn, """SELECT 1 FROM tickets t JOIN json_each(t.media_ids_json) j ON j.value=?
+        WHERE t.project_id=? AND t.uploaded_by=? AND t.unit_company=? AND t.unit_role=?""",
+        (m["id"], user["project_id"], user["id"], *log_units.identity(user))) is not None
 
 
 def _names(conn, ids) -> dict[int, str]:
@@ -157,7 +191,7 @@ def _row(conn, tid: int, user: dict) -> dict:
     if not t:
         raise TicketError(404, "票据不存在")
     sc = scope_of(conn, user)
-    if sc is not None and t["uploaded_by"] not in sc:
+    if not _owner_visible(conn, t, sc):
         raise TicketError(404, "票据不存在")
     return t
 
@@ -185,6 +219,7 @@ def create_draft(conn, user: dict, files: list[tuple[str, bytes, str | None, dic
         shas.append(m["sha256"])
     kind = doc_kind if doc_kind in DOC_KINDS else "concrete_ticket"
     tid = insert(conn, "tickets", {
+        **_identity(user),
         "project_id": user["project_id"], "doc_kind": kind, "status": "draft", "ai_status": "pending",
         "media_ids_json": dumps([m["id"] for m in media]), "sha_json": dumps(shas), "uploaded_by": user["id"],
         "kind_hint": doc_kind, "created_at": now_iso(), "updated_at": now_iso()})
@@ -249,8 +284,10 @@ def find_dups(conn, t: dict, fields: dict, scope: list[int] | None = None, confi
     confirmed_only=True 用于确认时拦截：只有已入账的票据才会挡住。"""
     shas = set(loads(t.get("sha_json"), []))
     key_no, key_sup, key_day = _norm_key(fields.get("ticket_no")), _norm_key(fields.get("supplier")), (fields.get("issued_at") or "")[:10]
-    rows = all_(conn, "SELECT id, status, sha_json, ai_json, confirmed_json, uploaded_by, doc_kind FROM tickets WHERE project_id=? AND id<>? AND status<>'void' "
-                      "ORDER BY id DESC LIMIT 3000", (t["project_id"], t["id"]))
+    # 草稿页仅展示近期线索。最终入账在写事务内校验全部已确认票，避免并发或旧票漏检。
+    where = "status='confirmed' ORDER BY id DESC" if confirmed_only else "status<>'void' ORDER BY id DESC LIMIT 3000"
+    rows = conn.execute("SELECT id, status, sha_json, ai_json, confirmed_json, uploaded_by, unit_role, unit_company, doc_kind FROM tickets WHERE project_id=? AND id<>? AND "
+                        + where, (t["project_id"], t["id"]))
     out = []
     for r in rows:
         if r["status"] != "confirmed" and (confirmed_only or r["id"] > t["id"]):
@@ -264,7 +301,7 @@ def find_dups(conn, t: dict, fields: dict, scope: list[int] | None = None, confi
                 reasons.append("票号、供应商、日期相同")
         if not reasons:
             continue
-        hidden = scope is not None and r["uploaded_by"] not in scope
+        hidden = not _owner_visible(conn, r, scope)
         out.append({"ticket_id": None if hidden else r["id"], "status": r["status"], "reason": "、".join(reasons),
                     "text": ("项目内已有" if hidden else f"与票据 #{r['id']}（{'已确认' if r['status'] == 'confirmed' else '草稿'}）") + "：" + "、".join(reasons)})
     return out
@@ -303,7 +340,7 @@ def list_tickets(conn, user: dict, kind: str = "", status: str = "", pour_id: in
     sc = scope_of(conn, user)
     sql, args = "SELECT * FROM tickets WHERE project_id=?", [user["project_id"]]
     if sc is not None:
-        sql += f" AND uploaded_by IN ({_in(sc)})"
+        sql += f" AND {_original_scope(sc)}"
         args += sc
     if unassigned:
         sql += " AND doc_kind='concrete_ticket' AND status='confirmed' AND pour_id IS NULL"
@@ -318,7 +355,7 @@ def list_tickets(conn, user: dict, kind: str = "", status: str = "", pour_id: in
         args.append(pour_id)
     rows = all_(conn, sql + " ORDER BY id DESC LIMIT ?", args + [max(1, min(limit, 300))])
     names = _names(conn, [r["uploaded_by"] for r in rows] + [r["confirmed_by"] for r in rows])
-    counts = {r["status"]: r["n"] for r in all_(conn, "SELECT status, COUNT(*) n FROM tickets WHERE project_id=?" + (f" AND uploaded_by IN ({_in(sc)})" if sc is not None else "")
+    counts = {r["status"]: r["n"] for r in all_(conn, "SELECT status, COUNT(*) n FROM tickets WHERE project_id=?" + (f" AND {_original_scope(sc)}" if sc is not None else "")
                                                  + " GROUP BY status", [user["project_id"]] + (sc or []))}
     return {"items": [ticket_view(conn, r, user, sc, names) for r in rows], "counts": counts, "kinds": DOC_KINDS}
 
@@ -344,6 +381,12 @@ def confirm(conn, user: dict, tid: int, payload: dict) -> dict:
     if kind not in DOC_KINDS:
         raise TicketError(400, "单据类型不正确")
     raw = {**_fields_of(t), **(payload.get("fields") or {})}
+    if kind == "concrete_ticket" and isinstance(raw.get("qty"), str):
+        # 不能用 OCR 留下的 m³ 覆盖人工输入的「8 吨」。
+        match = re.fullmatch(r"([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(.*)", TA._nk(raw["qty"]))
+        if not match or (match[2] and TA.norm_unit(match[2]) != "m³"):
+            raise TicketError(400, "混凝土方量请按 m³ 填写，不能直接换算其他单位")
+        raw["qty"] = float(match[1])
     try:
         fields, _ = TA.normalize_fields(raw, kind, strict=True)
     except ValueError as exc:
@@ -372,9 +415,6 @@ def confirm(conn, user: dict, tid: int, payload: dict) -> dict:
         if category not in CATEGORIES:
             raise TicketError(400, "材料类别不正确")
     sc = scope_of(conn, user)
-    dups = find_dups(conn, t, fields, sc, confirmed_only=True)
-    if dups and not payload.get("force_dup"):
-        raise TicketError(409, "疑似重复票据：" + "；".join(d["text"] for d in dups[:3]) + "。确认不是同一张再选“仍要入账”")
     warnings: list[str] = []
     ai = loads(t["ai_json"], None) or {}
     ai_f = ai.get("fields") or {}
@@ -400,14 +440,34 @@ def confirm(conn, user: dict, tid: int, payload: dict) -> dict:
             review_rows.append({"key": k, "label": TA.LABEL.get(k, k), "ai": ai_f.get(k), "final": fields.get(k), "decision": dec, "reason": ""})
     old_batch = t["batch_id"]
     with tx(conn):
-        cur = one(conn, "SELECT * FROM tickets WHERE id=?", (tid,))
-        if cur["status"] == "void" or (cur["status"] == "confirmed" and t["status"] == "draft"):
+        cur = _row(conn, tid, user)
+        if cur["status"] == "void" or cur["status"] != t["status"] or cur["confirmed_json"] != t["confirmed_json"] or cur["pour_id"] != t["pour_id"]:
             raise TicketError(409, "票据状态已变化，请刷新")
+        if kind in ("material_receipt", "cert"):
+            if cur["unit_company"] is None:
+                raise TicketError(409, "原票上传单位待核，不能按当前账号归类")
+            if cur["import_id"] is None:
+                if cur["status"] != "draft":
+                    raise TicketError(409, "原票计划批次待核，不能按当前计划重挂")
+                conn.execute("""UPDATE tickets SET import_id=coalesce(
+                    (SELECT id FROM p6_imports WHERE project_id=? AND is_current=1),0) WHERE id=?""",
+                    (user["project_id"], tid))
+        old_receipt = cur["status"] == "confirmed" and cur["doc_kind"] == "material_receipt"
+        changed = old_receipt and (kind != cur["doc_kind"] or category != cur["category"] or any(
+            fields[k] != cur[k] for k in ("supplier", "material", "spec", "batch_no", "part", "unit", "qty", "issued_at")))
+        if changed:
+            _protect_failed(conn, cur)
+            _record_batch_change(conn, cur, user, "更正")
+        dups = find_dups(conn, t, fields, sc, confirmed_only=True)
+        if dups and not payload.get("force_dup"):
+            raise TicketError(409, "疑似重复票据：" + "；".join(d["text"] for d in dups[:3]) + "。请改正票号，或核对原件后选择仍入账")
         pour_id = cur["pour_id"]
         if kind != "concrete_ticket":
             pour_id = None
         elif "pour_id" in payload or payload.get("new_pour"):
             pour_id = _pick_pour(conn, user, payload, fields, warnings)
+        elif pour_id is not None:
+            _check_pour_part(fields, _pour_row(conn, user, pour_id))
         conn.execute(
             "UPDATE tickets SET doc_kind=?, status='confirmed', confirmed_json=?, ticket_no=?, supplier=?, vehicle=?, issued_at=?, ticket_date=?, part=?, material=?, "
             "category=?, grade=?, spec=?, qty=?, unit=?, batch_no=?, slump=?, temp=?, receiver=?, remark=?, pour_id=?, confirmed_by=?, confirmed_at=?, updated_at=? WHERE id=?",
@@ -417,13 +477,18 @@ def confirm(conn, user: dict, tid: int, payload: dict) -> dict:
         t2 = one(conn, "SELECT * FROM tickets WHERE id=?", (tid,))
         batch_id = None
         if kind == "material_receipt":
-            batch_id = _attach_batch(conn, user, t2)
+            batch_id = old_batch if old_receipt and not changed else _attach_batch(conn, user, t2)
+            conn.execute("""INSERT OR IGNORE INTO gate_plan_basis(project_id,kind,ref_id,import_id)
+                          VALUES (?,'tickets',?,?)""",
+                         (t["project_id"], tid, t2["import_id"]))
         elif kind == "cert":
             batch_id = _attach_cert(conn, t2)
         conn.execute("UPDATE tickets SET batch_id=? WHERE id=?", (batch_id, tid))
         review_svc.save_rows(conn, t["project_id"], "ticket", "ticket", tid, review_rows, user["id"])
         for b in {old_batch, batch_id} - {None}:
             recalc_batch(conn, b)
+        if old_receipt or kind == "material_receipt":
+            _check_cert_links(conn, user, cur["batch_no"], t2["batch_no"])
         audit(conn, user["id"], "ticket.confirm", f"ticket:{tid}",
               f"{DOC_KINDS[kind]} 票号{fields['ticket_no'] or '-'} {fields['qty'] if fields['qty'] is not None else ''}{fields['unit'] or ''}"
               f"{' 改动:' + ','.join(edited) if edited else ''}{' 重复仍入账' if dups else ''}"[:200])
@@ -433,17 +498,24 @@ def confirm(conn, user: dict, tid: int, payload: dict) -> dict:
     return out
 
 
+def _check_pour_part(fields: dict, pour: dict) -> None:
+    if part_svc.conflicts(fields.get("part"), pour["part"]):
+        raise TicketError(400, "小票与浇筑单元的墩号或桩号不符，请核对票面部位或另选单元")
+
+
 def _pick_pour(conn, user: dict, payload: dict, fields: dict, warnings: list[str]) -> int | None:
     new = payload.get("new_pour")
     if new:
         body = {"part": new.get("part") or fields.get("part"), "grade": new.get("grade") or fields.get("grade"),
                 "pour_date": new.get("pour_date") or (fields.get("issued_at") or "")[:10], "design_qty": new.get("design_qty"),
                 "activity_code": new.get("activity_code") or ""}
-        return int(create_pour(conn, user, body, _inner=True)["id"])
-    pid = payload.get("pour_id")
-    if pid is None:
-        return None
-    p = _pour_row(conn, user, int(pid))
+        p = create_pour(conn, user, body, _inner=True)
+    else:
+        pid = payload.get("pour_id")
+        if pid is None:
+            return None
+        p = _pour_row(conn, user, int(pid))
+    _check_pour_part(fields, p)
     if p["grade"] and fields.get("grade") and p["grade"] != fields["grade"]:
         warnings.append(f"小票强度等级 {fields['grade']} 与浇筑单元的 {p['grade']} 不一致，请确认归属")
     if p["status"] == "done":
@@ -459,15 +531,31 @@ def assign_pour(conn, user: dict, tid: int, payload: dict) -> dict:
         raise TicketError(409, "只有已确认的混凝土小票可以归入浇筑单元")
     if user["role"] == "tech" and t["uploaded_by"] != user["id"]:
         raise TicketError(403, "技术员只能调整本人上传的票据")
-    fields = _fields_of(t)
     warnings: list[str] = []
     with tx(conn):
-        pid = _pick_pour(conn, user, {"pour_id": payload.get("pour_id"), "new_pour": payload.get("new_pour")}, fields, warnings)
+        cur = _row(conn, tid, user)
+        if cur["status"] != "confirmed" or cur["confirmed_json"] != t["confirmed_json"] or cur["pour_id"] != t["pour_id"]:
+            raise TicketError(409, "票据状态已变化，请刷新")
+        pid = _pick_pour(conn, user, payload, _fields_of(cur), warnings)
         conn.execute("UPDATE tickets SET pour_id=?, updated_at=? WHERE id=?", (pid, now_iso(), tid))
         audit(conn, user["id"], "ticket.assign", f"ticket:{tid}", f"pour:{pid}")
     out = get_ticket(conn, user, tid)
     out["warnings"] = warnings
     return out
+
+
+def _record_batch_change(conn, t, user, action):
+    if t["doc_kind"] == "material_receipt" and t["batch_id"]:
+        audit(conn, user["id"], "batch.receipt_changed", f"batch:{t['batch_id']}",
+              f"{action}原票 #{t['id']}，原部位 {t['part'] or '未填'}，原批号 {t['batch_no'] or '未填'}，"
+              f"原数量 {t['qty']} {t['unit'] or ''}")
+
+
+def _protect_failed(conn, t):
+    if t["doc_kind"] == "material_receipt" and t["batch_id"] and one(conn,
+            "SELECT 1 FROM material_batches WHERE id=? AND project_id=? AND retest_status='fail'",
+            (t["batch_id"], t["project_id"])):
+        raise TicketError(409, "该批复试不合格，请先由主管在原批次登记新复试报告，不能以改票或作废解除限制")
 
 
 def void(conn, user: dict, tid: int, reason: str = "") -> dict:
@@ -481,10 +569,17 @@ def void(conn, user: dict, tid: int, reason: str = "") -> dict:
     if t["status"] == "draft" and t["uploaded_by"] != user["id"] and not is_quality(user):
         raise TicketError(403, "只能作废本人上传的票据")
     with tx(conn):
+        cur = _row(conn, tid, user)
+        if cur != t:
+            raise TicketError(409, "票据已变化，请刷新后核对原单")
+        _protect_failed(conn, cur)
+        _record_batch_change(conn, cur, user, "作废")
         conn.execute("UPDATE tickets SET status='void', void_by=?, void_at=?, void_reason=?, updated_at=? WHERE id=?",
                      (user["id"], now_iso(), (reason or "")[:100], now_iso(), tid))
         if t["batch_id"]:
             recalc_batch(conn, t["batch_id"])
+            if t["doc_kind"] == "material_receipt":
+                _check_cert_links(conn, user, t["batch_no"])
         audit(conn, user["id"], "ticket.void", f"ticket:{tid}", (reason or "")[:100])
     return get_ticket(conn, user, tid)
 
@@ -506,19 +601,23 @@ def _pour_row(conn, user: dict, pid: int) -> dict:
 
 
 def _pour_visible(conn, p: dict, sc: list[int]) -> bool:
-    if p["created_by"] in sc:
+    if _owner_visible(conn, p, sc, "created_by"):
         return True
-    return bool(one(conn, f"SELECT 1 x FROM tickets WHERE pour_id=? AND uploaded_by IN ({_in(sc)}) LIMIT 1", [p["id"]] + sc))
+    return bool(one(conn, f"SELECT 1 x FROM tickets WHERE pour_id=? AND status='confirmed' AND {_original_scope(sc)} LIMIT 1", [p["id"]] + sc))
 
 
-def _check_activity(conn, project_id: int, code: str) -> str:
+def _check_activity(conn, project_id: int, code: str, part: str) -> str:
     code = (code or "").strip()[:40]
     if not code:
         return ""
     from . import p6 as p6_svc
     imp = p6_svc.current_import(conn, project_id)
-    if imp and not one(conn, "SELECT 1 x FROM activities WHERE import_id=? AND code=?", (imp["id"], code)):
-        raise TicketError(400, f"当前 P6 计划里没有作业 {code}")
+    if imp:
+        act = one(conn, "SELECT * FROM activities WHERE import_id=? AND code=?", (imp["id"], code))
+        if not act:
+            raise TicketError(400, f"当前 P6 计划里没有作业 {code}")
+        if part_svc.conflicts(part, part_svc.activity_part(act)):
+            raise TicketError(400, "浇筑部位与所选作业的墩号或桩号不符，请核对")
     return code
 
 
@@ -549,13 +648,16 @@ def create_pour(conn, user: dict, body: dict, _inner: bool = False) -> dict:
     status = body.get("status") or "planned"
     if status not in POUR_STATUS:
         raise TicketError(400, "状态应为 planned/pouring/done")
-    code = _check_activity(conn, user["project_id"], body.get("activity_code") or "")
+    code = _check_activity(conn, user["project_id"], body.get("activity_code") or "", part)
     dup = one(conn, "SELECT id FROM pours WHERE project_id=? AND part=? AND grade=? AND IFNULL(pour_date,'')=?", (user["project_id"], part, grade, day or ""))
     if dup:
-        if _inner:  # 确认票据时“新建”撞上同名单元：直接复用，避免重复单元
-            return one(conn, "SELECT * FROM pours WHERE id=?", (dup["id"],))
+        visible = _pour_row(conn, user, dup["id"])
+        if _inner:  # 只允许复用本岗可见的同名单元，不能借新建绕过范围检查。
+            if code and visible["activity_code"] != code:
+                raise TicketError(409, "同名浇筑单元的作业不同，请核实后选择")
+            return visible
         raise TicketError(409, f"已有相同部位、等级、日期的浇筑单元 #{dup['id']}")
-    pid = insert(conn, "pours", {"project_id": user["project_id"], "part": part, "activity_code": code, "grade": grade,
+    pid = insert(conn, "pours", {**_identity(user), "project_id": user["project_id"], "part": part, "activity_code": code, "grade": grade,
                                  "design_qty": _design_qty(body.get("design_qty")), "pour_date": day, "status": status,
                                  "note": (body.get("note") or "")[:200], "created_by": user["id"], "created_at": now_iso(), "updated_at": now_iso()})
     audit(conn, user["id"], "pour.create", f"pour:{pid}", f"{part} {grade} {day or ''}"[:120])
@@ -588,13 +690,25 @@ def update_pour(conn, user: dict, pid: int, body: dict) -> dict:
             raise TicketError(400, "状态应为 planned/pouring/done")
         sets["status"] = body["status"]
     if "activity_code" in body:
-        sets["activity_code"] = _check_activity(conn, user["project_id"], body["activity_code"] or "")
+        sets["activity_code"] = (body["activity_code"] or "").strip()[:40]
     if "note" in body:
         sets["note"] = (body["note"] or "")[:200]
     if not sets:
         return pour_view(conn, p, scope_of(conn, user), rules(conn, user["project_id"]), True)
     sets["updated_at"] = now_iso()
     with tx(conn):
+        current = _pour_row(conn, user, pid)
+        if "activity_code" in sets or "part" in sets:
+            part = sets.get("part", current["part"])
+            _check_activity(conn, user["project_id"], sets.get("activity_code", current["activity_code"]), part)
+            if part != current["part"]:
+                if one(conn, "SELECT 1 FROM specimens WHERE pour_id=? LIMIT 1", (pid,)):
+                    raise TicketError(409, "已登记试块，不能更换浇筑部位")
+                linked = all_(conn, "SELECT part FROM tickets WHERE pour_id=? AND status='confirmed'", (pid,))
+                if linked and part_svc.conflicts(current["part"], part):
+                    raise TicketError(409, "已有小票归入，不能改到其他墩号或桩号")
+                for ticket in linked:
+                    _check_pour_part(ticket, {"part": part})
         conn.execute(f"UPDATE pours SET {', '.join(k + '=?' for k in sets)} WHERE id=?", list(sets.values()) + [pid])
         audit(conn, user["id"], "pour.update", f"pour:{pid}", dumps({k: v for k, v in sets.items() if k != "updated_at"})[:200])
     return pour_view(conn, one(conn, "SELECT * FROM pours WHERE id=?", (pid,)), scope_of(conn, user), rules(conn, user["project_id"]), True)
@@ -663,16 +777,16 @@ def pour_view(conn, p: dict, scope: list[int] | None, conc_rules: dict, detail: 
     today = _today()
     sql, args = "SELECT * FROM tickets WHERE pour_id=? AND status='confirmed' AND doc_kind='concrete_ticket'", [p["id"]]
     if scope is not None:
-        sql += f" AND uploaded_by IN ({_in(scope)})"
+        sql += f" AND {_original_scope(scope)}"
         args += scope
     ts = all_(conn, sql + " ORDER BY issued_at, id", args)
     partial = scope is not None and one(conn, "SELECT 1 x FROM tickets WHERE pour_id=? AND status='confirmed' AND doc_kind='concrete_ticket'"
-                                                f" AND uploaded_by NOT IN ({_in(scope)}) LIMIT 1", [p["id"]] + scope) is not None
+                                                f" AND NOT coalesce({_original_scope(scope)},0) LIMIT 1", [p["id"]] + scope) is not None
     actual = round(sum(t["qty"] or 0 for t in ts), 3)
     days = sorted({t["ticket_date"] for t in ts if t["ticket_date"]})
     sps = all_(conn, "SELECT * FROM specimens WHERE pour_id=? ORDER BY CAST(group_no AS INTEGER), group_no, id", (p["id"],))
     if scope is not None:
-        sps = [s for s in sps if s["created_by"] in scope]
+        sps = [s for s in sps if _owner_visible(conn, s, scope, "created_by")]
     design, thr = p["design_qty"], float(conc["deviation_pct"])
     dev, dev_flag, dev_text = None, None, None
     if design is None:
@@ -742,6 +856,8 @@ def candidates(conn, user: dict, ticket_id: int | None = None, part: str = "", g
         f = _fields_of(_row(conn, ticket_id, user))
         part, grade, day = part or f.get("part") or "", grade or f.get("grade") or "", day or (f.get("issued_at") or "")[:10]
     grade = TA.norm_grade(grade) or ""
+    if day:
+        day = _iso(day, "发货", future_ok=True)
     sc = scope_of(conn, user)
     rows = all_(conn, "SELECT * FROM pours WHERE project_id=? ORDER BY id DESC LIMIT 300", (user["project_id"],))
     if sc is not None:
@@ -749,6 +865,8 @@ def candidates(conn, user: dict, ticket_id: int | None = None, part: str = "", g
     sp = _simple(part)
     out = []
     for p in rows:
+        if part_svc.conflicts(part, p["part"]):
+            continue
         score, why = 0, []
         pp = _simple(p["part"])
         if sp and pp:
@@ -800,6 +918,7 @@ def add_specimen(conn, user: dict, pid: int, body: dict) -> dict:
         raise TicketError(409, f"第 {group_no} 组已登记")
     d = date.fromisoformat(molded)
     sid = insert(conn, "specimens", {
+        **_identity(user),
         "project_id": user["project_id"], "pour_id": pid, "group_no": group_no, "grade": p["grade"], "curing": curing, "molded_date": molded,
         "due_7": (d + timedelta(days=7)).isoformat(), "due_28": (d + timedelta(days=28)).isoformat(), "note": (body.get("note") or "")[:100],
         "created_by": user["id"], "created_at": now_iso()})
@@ -812,7 +931,7 @@ def _spec_row(conn, user: dict, sid: int) -> dict:
     if not s:
         raise TicketError(404, "试块不存在")
     sc = scope_of(conn, user)
-    if sc is not None and s["created_by"] not in sc:
+    if not _owner_visible(conn, s, sc, "created_by"):
         raise TicketError(404, "试块不存在")
     return s
 
@@ -841,8 +960,11 @@ def record_result(conn, user: dict, sid: int, body: dict) -> dict:
         raise TicketError(400, "试验日期不能早于成型日期")
     report = (body.get("report_no") or "").strip()[:60] or None
     with tx(conn):
-        conn.execute(f"UPDATE specimens SET r{age}_mpa=?, r{age}_report_no=?, r{age}_tested_at=?, r{age}_by=?, r{age}_at=? WHERE id=?",
-                     (round(mpa, 2), report, tested, user["id"], now_iso(), sid))
+        changed = conn.execute(f"UPDATE specimens SET r{age}_mpa=?, r{age}_report_no=?, r{age}_tested_at=?, r{age}_by=?, r{age}_at=? "
+                               f"WHERE id=? AND project_id=? AND r{age}_mpa IS NULL",
+                               (round(mpa, 2), report, tested, user["id"], now_iso(), sid, user["project_id"]))
+        if not changed.rowcount:
+            raise TicketError(409, "试块已变更或该龄期已有结果，请刷新核对原报告")
         audit(conn, user["id"], "specimen.result", f"specimen:{sid}", f"{age}天 {mpa:g}MPa 报告{report or '-'}"[:150])
     return _spec_one(conn, user, sid)
 
@@ -865,7 +987,7 @@ def due_list(conn, user: dict, within: int = 14) -> dict:
     warn = int(conc["warn_days"])
     rows = all_(conn, "SELECT s.*, p.part pour_part, p.grade pour_grade FROM specimens s JOIN pours p ON p.id=s.pour_id WHERE s.project_id=?", (user["project_id"],))
     if sc is not None:
-        rows = [r for r in rows if r["created_by"] in sc]
+        rows = [r for r in rows if _owner_visible(conn, r, sc, "created_by")]
     today, items = _today(), []
     for r in rows:
         st = _spec_state(r, today, warn)
@@ -879,6 +1001,13 @@ def due_list(conn, user: dict, within: int = 14) -> dict:
 
 # ----------------------------------------------------------------------------- 材料批次与复试
 
+def _scope_key(conn, ticket):
+    company = ticket["unit_company"]
+    if not company and ticket.get("unit_role") == "tech":
+        company = f"个人#{ticket['uploaded_by']}"
+    return ticket["import_id"], company, (ticket.get("part") or "").strip()
+
+
 def _attach_batch(conn, user: dict, t: dict) -> int:
     cat = t["category"] or "other"
     spec, bno, unit = (t["spec"] or ""), (t["batch_no"] or ""), (t["unit"] or "")
@@ -887,22 +1016,54 @@ def _attach_batch(conn, user: dict, t: dict) -> int:
     if not bno:  # 没有批号的进场单不能凭规格合并，按供应商+到场日区分
         sql += " AND supplier=? AND arrived_at=?"
         args += [t["supplier"] or "", t["ticket_date"]]
-    hit = one(conn, sql, args)
+    # 同号不等于同一处使用。批号、供应商、单位、部位与计划批次同时一致才归入原复试单。
+    batch, company, part = _scope_key(conn, t)
+    # 新进场单、改位及重新入账不得搭用此前已出具的合格报告。
+    sql += """ AND retest_status<>'pass' AND supplier=? AND id IN (SELECT batch_id FROM material_batch_scope
+              WHERE import_id=? AND company=? AND part=?) AND EXISTS (
+              SELECT 1 FROM tickets WHERE batch_id=material_batches.id AND status='confirmed' AND doc_kind='material_receipt')"""
+    hit = one(conn, sql, [*args,t["supplier"] or "",batch,company,part])
     if hit:
         return hit["id"]
     required = rules(conn, t["project_id"])["material_rules"][cat].get("required")
-    return insert(conn, "material_batches", {
+    # 无复试的空批可按旧规则删除。保留作废原票中的批次编号，不让重新入账借用旧编号。
+    next_id = one(conn, """SELECT max(coalesce((SELECT max(id) FROM material_batches),0),
+        coalesce((SELECT max(batch_id) FROM tickets),0))+1 AS next""")["next"]
+    bid = insert(conn, "material_batches", {
+        "id": next_id,
         "project_id": t["project_id"], "category": cat, "name": t["material"] or CATEGORIES[cat], "spec": spec, "supplier": t["supplier"] or "", "batch_no": bno,
         "qty": 0, "unit": unit, "arrived_at": t["ticket_date"], "retest_status": "pending" if required else "not_required",
         "created_by": user["id"], "created_at": now_iso(), "updated_at": now_iso()})
+    insert(conn, "material_batch_scope", dict(batch_id=bid, import_id=batch, company=company, part=part, first_ticket=t["id"]))
+    from .gate_evidence import stamp_assignment
+    stamp_assignment(conn, bid, t["project_id"])
+    return bid
 
 
 def _attach_cert(conn, t: dict) -> int | None:
     """合格证只挂到已存在的同批号批次上（不新建批次、不计数量）。"""
     if not t["batch_no"]:
         return None
-    hit = one(conn, "SELECT id FROM material_batches WHERE project_id=? AND batch_no=? ORDER BY id DESC", (t["project_id"], t["batch_no"]))
-    return hit["id"] if hit else None
+    batch, company, part = _scope_key(conn, t)
+    hits = all_(conn, """SELECT b.id FROM material_batches b JOIN material_batch_scope s ON b.id=s.batch_id
+                WHERE b.project_id=? AND b.batch_no=? AND s.import_id=? AND s.company=?
+                AND (?='' OR s.part=?) AND (?='' OR b.supplier=?) AND b.qty>0
+                AND EXISTS (SELECT 1 FROM tickets r WHERE r.batch_id=b.id AND r.project_id=b.project_id
+                            AND r.status='confirmed' AND r.doc_kind='material_receipt')""",
+                (t["project_id"], t["batch_no"], batch, company, part, part, t["supplier"] or "", t["supplier"] or ""))
+    return hits[0]["id"] if len(hits) == 1 else None
+
+
+def _check_cert_links(conn, user, *numbers):
+    """同号后来出现第二处使用或原票撤回时，原关联退回待核，不自动改挂到别处。"""
+    for number in set(numbers) - {"", None}:
+        pending = all_(conn, """SELECT * FROM tickets WHERE project_id=? AND doc_kind='cert'
+            AND batch_no=? AND batch_id IS NOT NULL AND status='confirmed'""", (user["project_id"], number))
+        for cert in pending:
+            if _attach_cert(conn, cert) != cert["batch_id"]:
+                conn.execute("UPDATE tickets SET batch_id=NULL,updated_at=? WHERE id=?", (now_iso(), cert["id"]))
+                audit(conn, user["id"], "ticket.cert_unlinked", f"ticket:{cert['id']}",
+                      f"进场单变化，原批次 #{cert['batch_id']} 不再唯一匹配，合格证待核")
 
 
 def recalc_batch(conn, bid: int) -> None:
@@ -912,6 +1073,7 @@ def recalc_batch(conn, bid: int) -> None:
     ts = all_(conn, "SELECT * FROM tickets WHERE batch_id=? AND status='confirmed' AND doc_kind='material_receipt' ORDER BY ticket_date, id", (bid,))
     if not ts:
         if b["retest_status"] in ("pending", "not_required") and not b["report_no"] and not one(
+                conn, "SELECT 1 FROM retest_history WHERE batch_id=?", (bid,)) and not one(
                 conn, "SELECT 1 x FROM tickets WHERE batch_id=? AND status='confirmed'", (bid,)):
             conn.execute("DELETE FROM material_batches WHERE id=?", (bid,))
         else:
@@ -922,7 +1084,18 @@ def recalc_batch(conn, bid: int) -> None:
     conn.execute("UPDATE material_batches SET qty=?, arrived_at=?, supplier=?, updated_at=? WHERE id=?", (qty, ts[0]["ticket_date"], sup or "", now_iso(), bid))
 
 
-def batch_view(conn, b: dict, mat_rules: dict, with_tickets: bool = True) -> dict:
+def _retest_version(conn, b):
+    last = one(conn, "SELECT MAX(id) AS n FROM retest_history WHERE project_id=? AND batch_id=?", (b["project_id"], b["id"]))
+    scope = one(conn, "SELECT * FROM material_batch_scope WHERE batch_id=?", (b["id"],))
+    # 同批同量仍可能换票。复试依据包含原单集合及确认字段，版本本身不泄露其他人的票号。
+    receipts = all_(conn, """SELECT id,unit_company,import_id,confirmed_json,media_ids_json
+        FROM tickets WHERE batch_id=? AND project_id=? AND status='confirmed' AND doc_kind='material_receipt'
+        ORDER BY id""", (b["id"], b["project_id"]))
+    facts = [b["project_id"], b["id"], scope, last["n"], b["retest_status"], b["qty"], b["report_no"], receipts]
+    return hashlib.sha256(dumps(facts).encode()).hexdigest()[:32]
+
+
+def batch_view(conn, b: dict, mat_rules: dict, with_tickets: bool = True, *, scope=None) -> dict:
     rule = mat_rules.get(b["category"]) or {}
     hint = None
     if rule.get("required"):
@@ -935,9 +1108,16 @@ def batch_view(conn, b: dict, mat_rules: dict, with_tickets: bool = True) -> dic
     out = {k: b[k] for k in ("id", "category", "name", "spec", "supplier", "batch_no", "qty", "unit", "arrived_at", "retest_status", "report_no", "reported_at")}
     out.update({"category_name": CATEGORIES.get(b["category"], b["category"]), "retest_name": RETEST[b["retest_status"]], "retest_note": b["retest_note"],
                 "sampled_at": b["sampled_at"], "sample_hint": hint, "required": bool(rule.get("required"))})
+    out["version"] = _retest_version(conn, b)
+    out["history"] = [dict(at=r["at"], by=r["name"], previous=loads(r["previous_json"]), result=loads(r["result_json"]))
+                      for r in all_(conn, """SELECT h.*, u.name FROM retest_history h LEFT JOIN users u ON u.id=h.actor
+                         WHERE h.project_id=? AND h.batch_id=? ORDER BY h.id""", (b["project_id"], b["id"]))]
     if with_tickets:
+        owned = "" if scope is None else f" AND {_original_scope(scope)}"
         out["tickets"] = [{"id": t["id"], "kind": t["doc_kind"], "kind_name": DOC_KINDS[t["doc_kind"]], "qty": t["qty"], "unit": t["unit"], "date": t["ticket_date"],
-                           "ticket_no": t["ticket_no"]} for t in all_(conn, "SELECT * FROM tickets WHERE batch_id=? AND status='confirmed' ORDER BY ticket_date, id", (b["id"],))]
+                           "ticket_no": t["ticket_no"], "part": t["part"]} for t in all_(conn,
+                           "SELECT * FROM tickets WHERE batch_id=? AND status='confirmed'" + owned + " ORDER BY ticket_date, id",
+                           [b["id"], *(scope or [])])]
     return out
 
 
@@ -951,7 +1131,7 @@ def batch_rows(conn, user: dict, category: str = "", retest: str = "") -> list[d
         sql += " AND retest_status=?"
         args.append(retest)
     if sc is not None:
-        sql += f" AND id IN (SELECT batch_id FROM tickets WHERE batch_id IS NOT NULL AND uploaded_by IN ({_in(sc)}))"
+        sql += f" AND id IN (SELECT batch_id FROM tickets WHERE batch_id IS NOT NULL AND status='confirmed' AND {_original_scope(sc)})"
         args += sc
     return all_(conn, sql + " ORDER BY arrived_at DESC, id DESC LIMIT 300", args)
 
@@ -959,14 +1139,15 @@ def batch_rows(conn, user: dict, category: str = "", retest: str = "") -> list[d
 def list_batches(conn, user: dict, category: str = "", retest: str = "") -> dict:
     rows = batch_rows(conn, user, category, retest)
     mr = rules(conn, user["project_id"])["material_rules"]
-    return {"items": [batch_view(conn, b, mr) for b in rows], "note": NOTE_MATERIAL, "categories": CATEGORIES, "retests": RETEST,
+    sc = scope_of(conn, user)
+    return {"items": [batch_view(conn, b, mr, scope=sc) for b in rows], "note": NOTE_MATERIAL, "categories": CATEGORIES, "retests": RETEST,
             "can_write": user["role"] in WRITE_ROLES, "can_quality": is_quality(user)}
 
 
 def set_retest(conn, user: dict, bid: int, body: dict) -> dict:
     b = one(conn, "SELECT * FROM material_batches WHERE id=? AND project_id=?", (bid, user["project_id"]))
     sc = scope_of(conn, user)
-    if not b or (sc is not None and not one(conn, f"SELECT 1 x FROM tickets WHERE batch_id=? AND uploaded_by IN ({_in(sc)}) LIMIT 1", [bid] + sc)):
+    if not b or (sc is not None and not one(conn, f"SELECT 1 x FROM tickets WHERE batch_id=? AND status='confirmed' AND {_original_scope(sc)} LIMIT 1", [bid] + sc)):
         raise TicketError(404, "批次不存在")
     status = body.get("status")
     if status not in RETEST:
@@ -977,6 +1158,11 @@ def set_retest(conn, user: dict, bid: int, body: dict) -> dict:
         if not is_quality(user):
             raise TicketError(403, "录入复试结果、调整复试要求需工程主管/项目经理")
     report = (body.get("report_no") or "").strip()[:60] or None
+    if b["retest_status"] == "fail":
+        if status not in ("pass", "fail"):
+            raise TicketError(409, "复试不合格不得改为免试或待检，请登记新复试报告")
+        if status == "pass" and report and _norm_key(report) == _norm_key(b["report_no"]):
+            raise TicketError(409, "复试不合格转合格，请填写新报告号")
     reported = _iso(body["reported_at"], "报告") if body.get("reported_at") else None
     if status in ("pass", "fail"):
         report = report or b["report_no"]
@@ -986,10 +1172,26 @@ def set_retest(conn, user: dict, bid: int, body: dict) -> dict:
     else:
         report, reported = (report or b["report_no"]) if status == "sampled" else None, None
     with tx(conn):
+        latest = one(conn, "SELECT * FROM material_batches WHERE id=? AND project_id=?", (bid, user["project_id"]))
+        if one(conn, "SELECT 1 FROM material_batch_scope WHERE batch_id=?", (bid,)) and not one(conn,
+                "SELECT 1 FROM tickets WHERE batch_id=? AND project_id=? AND doc_kind='material_receipt' AND status='confirmed'",
+                (bid, user["project_id"])):
+            raise TicketError(409, "该批次已无有效进场单，原报告仅供追溯")
+        changed = one(conn, """SELECT 1 FROM audit WHERE target=? AND action='batch.receipt_changed' LIMIT 1""",
+                      (f"batch:{bid}",))
+        must_match = changed or (b["retest_status"] in ("pass", "fail") and one(conn,
+            "SELECT 1 FROM retest_history WHERE batch_id=? AND project_id=?", (bid, user["project_id"])))
+        if latest != b or ((must_match or body.get("version") is not None) and body.get("version") != _retest_version(conn, b)):
+            raise TicketError(409, "该批复试记录已变更，请刷新后核对报告")
+        if status in ("pass", "fail") and b["retest_status"] in ("pass", "fail") and not body.get("report_no", "").strip():
+            raise TicketError(400, "更正时请核对并填写本次报告号")
+        previous = {k: b[k] for k in ("retest_status", "report_no", "reported_at", "retest_note", "updated_by")}
+        insert(conn, "retest_history", dict(project_id=user["project_id"], batch_id=bid, actor=user["id"], at=now_iso(),
+               previous_json=dumps(previous), result_json=dumps(dict(status=status, report_no=report, reported_at=reported, note=body.get("note")))))
         conn.execute("UPDATE material_batches SET retest_status=?, report_no=?, reported_at=?, retest_note=?, sampled_at=COALESCE(?, sampled_at), updated_by=?, updated_at=? WHERE id=?",
                      (status, report, reported, (body.get("note") or "")[:120], _today() if status == "sampled" else None, user["id"], now_iso(), bid))
         audit(conn, user["id"], "batch.retest", f"batch:{bid}", f"{b['name']} {b['spec']} {b['batch_no'] or '-'} → {status} 报告{report or '-'}"[:200])
-    return batch_view(conn, one(conn, "SELECT * FROM material_batches WHERE id=?", (bid,)), rules(conn, user["project_id"])["material_rules"])
+    return batch_view(conn, one(conn, "SELECT * FROM material_batches WHERE id=?", (bid,)), rules(conn, user["project_id"])["material_rules"], scope=sc)
 
 
 def used_before_retest(conn, project_id: int, authors: list[int] | None = None) -> list[dict]:
@@ -999,7 +1201,11 @@ def used_before_retest(conn, project_id: int, authors: list[int] | None = None) 
         return []
     lsql, largs = "SELECT id, log_date, author_id, content_json FROM logs WHERE project_id=? AND status IN ('submitted','approved') AND period='day'", [project_id]
     if authors is not None:
-        lsql += f" AND author_id IN ({_in(authors)})"
+        allowed = {r["batch_id"] for r in all_(conn,
+            f"SELECT batch_id FROM tickets WHERE project_id=? AND status='confirmed' AND {_original_scope(authors)}",
+            [project_id, *authors])}
+        bs = [b for b in bs if b["id"] in allowed]
+        lsql += f" AND {_original_scope(authors, 'author_id', 'unit_owner')}"
         largs += authors
     logs = all_(conn, lsql + " ORDER BY log_date", largs)
     out = []
@@ -1027,12 +1233,20 @@ def _md(d: str) -> str:
     return f"{int(d[5:7])}月{int(d[8:10])}日"
 
 
+def _recipients(conn, project_id, field, key):
+    """旧单上传人若已调岗，原单位的疑点不能发到新身份。"""
+    return [r["uploaded_by"] for r in all_(conn, f"""SELECT DISTINCT t.uploaded_by FROM tickets t
+            JOIN users u ON u.id=t.uploaded_by AND u.project_id=t.project_id AND u.active=1
+                AND trim(coalesce(u.company,''))=t.unit_company AND u.role=t.unit_role
+            WHERE t.project_id=? AND t.status='confirmed' AND t.{field}=?""", (project_id, key))]
+
+
 def risk_items(conn, project_id: int, scope: list[int] | None = None) -> list[dict]:
     """全部预警项（含通知对象 _to）。scope 非 None 时只含分包单位自己范围的数据。"""
     items: list[dict] = []
     rl = rules(conn, project_id)
     conc, mat = rl["concrete_rules"], rl["material_rules"]
-    sc_sql = f" AND uploaded_by IN ({_in(scope)})" if scope is not None else ""
+    sc_sql = f" AND {_original_scope(scope)}" if scope is not None else ""
     sc_args = list(scope or [])
     managers = [u["id"] for u in all_(conn, "SELECT id FROM users WHERE project_id=? AND active=1 AND role='eng_sup'", (project_id,))] or \
                [u["id"] for u in all_(conn, "SELECT id FROM users WHERE project_id=? AND active=1 AND role='manager'", (project_id,))]
@@ -1063,7 +1277,9 @@ def risk_items(conn, project_id: int, scope: list[int] | None = None) -> list[di
     today = _today()
     for p in pours:
         v = pour_view(conn, p, scope, rl, True)
-        uploaders = [r["uploaded_by"] for r in all_(conn, "SELECT DISTINCT uploaded_by FROM tickets WHERE pour_id=? AND status='confirmed'", (p["id"],))] + [p["created_by"]]
+        uploaders = _recipients(conn, project_id, "pour_id", p["id"])
+        if _owner_visible(conn, p, [p["created_by"]], "created_by"):
+            uploaders.append(p["created_by"])
         to = uploaders + managers
         if v["deviation_flag"]:
             add("qty_deviation", "medium", f"{v['label']}：方量差异疑点", v["deviation_text"],
@@ -1089,14 +1305,14 @@ def risk_items(conn, project_id: int, scope: list[int] | None = None) -> list[di
         first = h["logs"][0]
         bt = [f"{b['name']} {b['spec'] or ''} 批号{b['batch_no'] or '未记录'}，{_md(b['arrived_at'])}到场，{RETEST[b['retest_status']]}" for b in h["batches"]]
         lg = [f"{_md(x['date'])} 日志：{x['name']} 消耗{'' if x['qty'] is None else ' ' + format(x['qty'], 'g')}{x['unit'] or ''}" for x in h["logs"][:6]]
-        tos = [r["uploaded_by"] for b in h["batches"] for r in all_(conn, "SELECT DISTINCT uploaded_by FROM tickets WHERE batch_id=?", (b["id"],))]
+        tos = [uid for b in h["batches"] for uid in _recipients(conn, project_id, "batch_id", b["id"])]
         add("used_before_retest", "high", f"{name}：存在未出复试结果的批次",
             f"{name}存在未出复试结果的批次（{len(h['batches'])} 个），{_md(first['date'])}日志记录了{first['name']}消耗，请核对是否已使用未复试批次。日志无法精确到批次，仅作提示。",
             bt + lg, "batches", None, tos + managers, category=cat)
     for b in all_(conn, "SELECT * FROM material_batches WHERE project_id=? AND retest_status='fail'", (project_id,)):
-        if scope is not None and not one(conn, f"SELECT 1 x FROM tickets WHERE batch_id=? AND uploaded_by IN ({_in(scope)}) LIMIT 1", [b["id"]] + scope):
+        if scope is not None and not one(conn, f"SELECT 1 x FROM tickets WHERE batch_id=? AND status='confirmed' AND {_original_scope(scope)} LIMIT 1", [b["id"]] + scope):
             continue
-        tos = [r["uploaded_by"] for r in all_(conn, "SELECT DISTINCT uploaded_by FROM tickets WHERE batch_id=?", (b["id"],))]
+        tos = _recipients(conn, project_id, "batch_id", b["id"])
         add("retest_fail", "high", f"{b['name']} {b['spec'] or ''}（批号{b['batch_no'] or '未记录'}）复试不合格",
             f"{_md(b['arrived_at'])}到场的这批材料复试结果为不合格（报告号 {b['report_no'] or '未填'}），请按项目程序处理，并核对是否已用于工程。",
             [f"累计 {b['qty']:g} {b['unit']}"], "batches", b["id"], tos + managers)
@@ -1111,7 +1327,7 @@ def risks(conn, user: dict) -> dict:
     counts: dict[str, int] = {}
     for i in items:
         counts[i["kind"]] = counts.get(i["kind"], 0) + 1
-    pend = one(conn, "SELECT COUNT(*) n FROM tickets WHERE project_id=? AND status='draft'" + (f" AND uploaded_by IN ({_in(sc)})" if sc is not None else ""),
+    pend = one(conn, "SELECT COUNT(*) n FROM tickets WHERE project_id=? AND status='draft'" + (f" AND {_original_scope(sc)}" if sc is not None else ""),
                [user["project_id"]] + (sc or []))["n"]
     return {"items": [{k: v for k, v in i.items() if k != "_to"} for i in items], "counts": counts, "total": len(items), "pending_tickets": pend,
             "alerts": sum(1 for i in items if i["level"] in ("high", "medium")),
@@ -1129,7 +1345,6 @@ _DAY_COUNTER = re.compile(r"(已过|还剩)\s*-?\d+\s*天")      # 逐日变化�
 
 def _doubt_sig(it: dict) -> str:
     """疑点内容指纹：标题 + 说明（去掉逐日变化的“已过/还剩 N 天”）。方量、组数、批次等实质内容变了指纹才变。"""
-    import hashlib
     text = it["title"] + "|" + _DAY_COUNTER.sub(r"\1N天", it["detail"])
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:12]
 
@@ -1147,6 +1362,32 @@ def _doubt_pushed(conn, uid: int, key: str, sig: str, title: str, body: str, cut
     return bool(last) and same and last["created_at"][:10] > cutoff
 
 
+def notice_allowed(conn, user, params) -> bool:
+    """不以今天账号解释历史消息。分包还须有对应单据权限，旧汇总无原身份时不展示。"""
+    if user["role"] not in READ_ROLES or not isinstance(params, dict):
+        return False
+    stamped = "unit_role" in params
+    if stamped and not log_units.same(params, user):
+        return False
+    if not R.is_sub(user["role"]):
+        return True
+    kind, _, ref = str(params.get("doubt") or "").partition(":")
+    sc = scope_of(conn, user)
+    if kind == "retest_fail":
+        return bool(ref.isdecimal() and one(conn, f"""SELECT 1 FROM tickets WHERE project_id=? AND batch_id=?
+              AND doc_kind='material_receipt' AND status='confirmed' AND {_original_scope(sc)}""",
+              [user["project_id"], ref, *sc]))
+    if params.get("pour_id") is not None:
+        pour = one(conn, "SELECT * FROM pours WHERE project_id=? AND id=?", (user["project_id"], str(params["pour_id"])))
+        if not pour or not _pour_visible(conn, pour, sc):
+            return False
+        if kind in ("specimen_due", "specimen_overdue"):
+            spec = one(conn, "SELECT * FROM specimens WHERE id=? AND pour_id=?", (ref, pour["id"]))
+            return bool(spec and _owner_visible(conn, spec, sc, "created_by"))
+        return True
+    return stamped and (kind == "used_before_retest" or (not kind and params.get("tab") == "pending"))
+
+
 def notify_due(conn, project_id: int) -> dict:
     """向责任人发站内消息（票据上传人 + 工程主管；无工程主管时给项目经理）。可反复调用。
     材料疑点（方量差异、少留试块、试块到期、复试等）同一疑点对同一人只推一次（C14 / AC-4.7）：疑点内容变了、或 7 天后仍未核对，才再推一次；
@@ -1154,13 +1395,16 @@ def notify_due(conn, project_id: int) -> dict:
     day = _today()
     cutoff = (date.fromisoformat(day) - timedelta(days=DOUBT_REPUSH_DAYS)).isoformat()
     sent = skipped = 0
-    active = {u["id"] for u in all_(conn, "SELECT id FROM users WHERE project_id=? AND active=1 AND role NOT IN ('admin','leader')", (project_id,))}
+    active = {u["id"]: u for u in all_(conn, """SELECT id, project_id, role, company FROM users
+             WHERE project_id=? AND active=1 AND role NOT IN ('admin','leader')""", (project_id,))}
     pend_by_user: dict[int, int] = {}
     for it in risk_items(conn, project_id, None):
         if it["kind"] in ("ticket_unassigned", "ticket_dup"):
             continue
         if it["kind"] == "ticket_pending":
-            for d in all_(conn, "SELECT uploaded_by FROM tickets WHERE project_id=? AND status='draft' AND created_at<?", (project_id, day)):
+            for d in all_(conn, """SELECT t.uploaded_by FROM tickets t JOIN users u ON u.id=t.uploaded_by
+                           AND u.project_id=t.project_id AND u.role=t.unit_role AND trim(coalesce(u.company,''))=t.unit_company
+                           WHERE t.project_id=? AND t.status='draft' AND t.created_at<?""", (project_id, day)):
                 pend_by_user[d["uploaded_by"]] = pend_by_user.get(d["uploaded_by"], 0) + 1
             continue
         title = f"材料与砼提醒：{KIND_NAME.get(it['kind'], it['kind'])}"
@@ -1171,15 +1415,28 @@ def notify_due(conn, project_id: int) -> dict:
         for k in ("pour_id", "category"):
             if lk.get(k) is not None:
                 params[k] = str(lk[k])
-        link = dumps({"route": "tickets", "params": params})
         for uid in it["_to"]:
             if uid not in active:
                 continue
+            recipient = active[uid]
+            target = {**params, **_identity(recipient)}
+            if not notice_allowed(conn, recipient, target):
+                continue
+            if it["kind"] == "used_before_retest" and R.is_sub(recipient["role"]):
+                # 全项目汇总可能含其他单位批号、数量与日志，只有自己范围内产生同一疑点时才发。
+                local = next((i for i in risk_items(conn, project_id, [uid]) if i["key"] == it["key"]), None)
+                if not local:
+                    continue
+                detail = f"{local['title']}。{local['detail']}"
+                fingerprint = target["sig"] = _doubt_sig(local)
+            else:
+                detail, fingerprint = body, sig
+            link = dumps({"route": "tickets", "params": target})
             with tx(conn):
-                if _doubt_pushed(conn, uid, it["key"], sig, title, body, cutoff):
+                if _doubt_pushed(conn, uid, it["key"], fingerprint, title, detail, cutoff):
                     skipped += 1
                     continue
-                insert(conn, "notifications", {"project_id": project_id, "user_id": uid, "alert_id": None, "title": title, "body": body,
+                insert(conn, "notifications", {"project_id": project_id, "user_id": uid, "alert_id": None, "title": title, "body": detail,
                                                "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(), "link_json": link})
             sent += 1
     for uid, n in pend_by_user.items():
@@ -1192,6 +1449,6 @@ def notify_due(conn, project_id: int) -> dict:
                 continue
             insert(conn, "notifications", {"project_id": project_id, "user_id": uid, "alert_id": None, "title": title, "body": body,
                                            "channels_json": dumps({"inapp": "sent"}), "created_at": now_iso(),
-                                           "link_json": dumps({"route": "tickets", "params": {"tab": "pending"}})})
+                                           "link_json": dumps({"route": "tickets", "params": {"tab": "pending", **_identity(active[uid])}})})
         sent += 1
     return {"sent": sent, "skipped": skipped}

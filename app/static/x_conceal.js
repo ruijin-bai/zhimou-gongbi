@@ -30,6 +30,15 @@
         <div class="ph-act" v-if="v.can.edit"><label class="small">验收日期 <input type="date" class="in cc-date" v-model="date" :disabled="!!busy" @change="saveDate()"></label>
           <help-tip text="引用既有照片限验收日期前后 1 天"></help-tip></div></div></header>
 
+      <div v-if="!v.current" class="work-return" role="status">历史计划批次 {{v.batch || '待核'}} · 本单仅供追溯，请按现行计划建单。</div>
+      <div class="work-return" v-else-if="v.status==='passed' && (!v.check.complete || v.can.correct)">
+        <div><b>原单 #{{v.id}} 已登记通过，资料仍缺，不能自动放行</b>
+        <template v-if="v.can.correct">
+          <p>保留原单、影像编号和原意见。核验失败的照片只从补正稿中取下。按原模板补齐后，需重新报验并登记复核意见。</p>
+          <textarea class="in" rows="2" maxlength="300" v-model.trim="reason" placeholder="补正原因（必填）"></textarea>
+          <button class="btn primary mt" :disabled="busy || !reason" @click="correct">启动补正</button>
+        </template><p v-else>请工程主管或项目经理核实原单并启动补正。</p></div></div>
+      <div class="work-return" v-else-if="v.correcting && v.status!=='passed'"><b>原单 #{{v.id}} 补正中 · 复核通过前不放行</b></div>
       <div v-if="dateError" class="work-return" role="alert"><div><b>验收日期未修改</b><p>{{dateError}} · 仍按 {{v.inspection_date}} 选取照片</p></div>
         <button v-if="failedDate" class="btn" :disabled="!!busy" @click="saveDate(failedDate)">重试 {{failedDate}}</button></div>
       <div v-if="v.status==='rejected'" class="work-return">
@@ -37,7 +46,12 @@
         <button v-if="v.can.reopen" class="btn primary" :disabled="busy" @click="reopen">退回补资料</button>
       </div>
       <div :class="['cc-check', v.check.complete ? 'ok' : 'bad']">
-        <div class="cc-conc"><ic :n="v.check.complete ? 'check-circle' : 'alert'"></ic>{{ v.check.conclusion }}</div>
+        <div class="cc-conc"><ic :n="v.check.complete ? 'check-circle' : 'alert'"></ic>{{
+          !v.check.complete ? v.check.conclusion
+            : v.status === 'passed' ? '已登记通过，当前资料齐全'
+            : v.status === 'submitted' ? '已报验，待登记监理结果'
+            : v.status === 'rejected' ? '资料已齐，请按退回意见核对'
+            : v.check.conclusion }}</div>
         <div class="small" v-if="!v.check.complete">缺拍 {{ v.check.missing_shots.length }} 项 · 待补数据 {{ v.check.pending_items.length }} 项
           <span class="muted">（必拍 {{ v.check.counts.shots_required }} 项、必填 {{ v.check.counts.items_required }} 项）</span></div>
         <div class="row wrap mt" v-if="!v.check.complete"><button class="work-chip" type="button" v-for="m in v.check.missing_shots" :key="'s' + m.key" @click="locate('shot',m.key)"><ic n="camera"></ic>{{m.label}} <ic n="chevron"></ic></button>
@@ -51,7 +65,9 @@
             <div class="cc-shot-h"><b>{{ s.label }}</b><span class="chip" v-if="!s.required">可选</span><span class="chip red" v-if="isMiss(s)">缺拍</span></div>
             <div class="tiny muted" v-if="s.hint">{{ s.hint }}</div>
             <div class="cc-photos"><div class="cc-ph" v-for="p in photosOf(s.key)" :key="p.media_id">
-              <ev-photo :src="p.thumb" :full="p.url" size="f" :time="cap(p)"></ev-photo><button class="cc-x" v-if="v.can.edit" title="从记录取下" @click="unlink(p)">×</button>
+              <ev-photo v-if="p.thumb" :src="p.thumb" :full="p.url" size="f" :time="cap(p)"></ev-photo>
+              <div v-else class="tiny cc-warn">#{{p.media_id}} {{p.restricted ? '无权查看' : '原件核验失败'}}</div>
+              <button class="cc-x" v-if="v.can.edit && !p.restricted" title="从记录取下" @click="unlink(p)">×</button>
               <div class="tiny muted">{{ geo(p.geo) }}</div>
               <div class="tiny cc-ai" v-if="p.ai"><span class="chip blue">AI</span> {{ p.ai.scene }}<span class="chip orange" v-if="p.ai.clear === false">不够清晰</span>
                 <div v-for="(r, j) in p.ai.readings" :key="j" class="muted">读数：{{ r.label }} {{ r.value != null ? r.value + (r.unit || '') : (r.text || '') }}<span class="cc-doubt" v-if="r.doubt">（存疑：{{ r.doubt }}）</span></div></div></div></div>
@@ -59,11 +75,13 @@
           <div class="cc-shot loose" v-if="loose.length || v.can.edit">
             <div class="cc-shot-h"><b>未归类照片</b><span class="tiny muted">由资料智能体归类</span></div>
             <div class="cc-photos"><div class="cc-ph" v-for="p in loose" :key="p.media_id">
-              <ev-photo :src="p.thumb" :full="p.url" size="f" :time="cap(p)"></ev-photo><button class="cc-x" v-if="v.can.edit" title="从记录取下" @click="unlink(p)">×</button>
+              <ev-photo v-if="p.thumb" :src="p.thumb" :full="p.url" size="f" :time="cap(p)"></ev-photo>
+              <div v-else class="tiny cc-warn">#{{p.media_id}} {{p.restricted ? '无权查看' : '原件核验失败'}}</div>
+              <button class="cc-x" v-if="v.can.edit && !p.restricted" title="从记录取下" @click="unlink(p)">×</button>
               <div class="tiny muted">{{ geo(p.geo) }}</div>
               <div class="tiny cc-ai" v-if="p.ai"><span class="chip blue">AI</span> {{ p.ai.scene }}<span class="chip orange" v-if="p.ai.clear === false">不够清晰</span></div>
               <div class="tiny" v-if="p.ai && p.ai.shot && v.can.edit">AI 建议：{{ shotName(p.ai.shot) }} <a @click="setShot(p, p.ai.shot)">采用</a></div>
-              <select class="in cc-sel" v-if="v.can.edit" @change="setShot(p, $event.target.value)"><option value="">归入</option><option v-for="s in v.template.shots" :key="s.key" :value="s.key">{{ s.label }}</option></select></div></div>
+              <select class="in cc-sel" v-if="v.can.edit && p.valid && !p.restricted" @change="setShot(p, $event.target.value)"><option value="">归入</option><option v-for="s in v.template.shots" :key="s.key" :value="s.key">{{ s.label }}</option></select></div></div>
             <div class="row wrap" v-if="v.can.edit"><button class="btn" :disabled="busy" @click="shoot('')"><ic n="camera"></ic>拍照</button><button class="btn" :disabled="busy" @click="pick('')"><ic n="image"></ic>选已有</button>
               <button class="btn" v-if="hasSuggest" :disabled="busy" @click="acceptAi">采用全部 AI 归类建议</button></div></div></div></section>
 
@@ -95,22 +113,24 @@
         <template v-if="v.status === 'draft'">
           <div v-if="v.can.ready">
             <div class="small" v-if="v.check.complete">资料齐全。确认后进入“已齐待报验”，不可再改，可退回补资料。</div>
-            <div v-else><div class="small">存在缺项，请补齐；确无法补齐的，须填写缺项说明后确认。</div>
-              <textarea class="in mt" rows="2" v-model="readyNote" maxlength="300" placeholder="缺项说明（必填），如：钢筋笼已入孔，照片待补"></textarea></div>
-            <div class="row wrap mt"><button class="btn primary" :disabled="busy || (!v.check.complete && !readyNote.trim())" @click="ready"><template v-if="v.check.complete"><ic n="check-circle"></ic>确认齐全</template><template v-else>带缺项确认</template></button>
-              <button class="btn danger" :disabled="busy" @click="remove">删除草稿</button></div></div>
+            <div class="small" v-else-if="invalidOriginals">请先核对或取下异常照片并补拍，缺项说明不能代替原件。</div>
+            <div v-else><div class="small">{{v.correcting ? '补正须补齐原模板照片和数据后再确认。' : '存在缺项，请补齐。确无法补齐的，须填写缺项说明后确认。'}}</div>
+              <textarea class="in mt" rows="2" v-if="!v.correcting" v-model="readyNote" maxlength="300" placeholder="缺项说明（必填），如：钢筋笼已入孔，照片待补"></textarea></div>
+            <div class="row wrap mt"><button class="btn primary" :disabled="busy || invalidOriginals || (!v.check.complete && (v.correcting || !readyNote.trim()))" @click="ready"><template v-if="v.check.complete"><ic n="check-circle"></ic>确认齐全</template><template v-else>带缺项确认</template></button>
+              <button class="btn danger" v-if="v.can.delete" :disabled="busy" @click="remove">作废草稿</button></div></div>
           <div class="muted small" v-else>当前角色只读。</div></template>
         <template v-else-if="v.status === 'ready'">
-          <div class="small">已确认{{ v.forced ? '（带缺项说明）' : '齐全' }}。报验后等待监理结果。</div>
+          <div class="small" v-if="invalidOriginals">原件核验失败，请退回补资料。</div>
+          <div class="small" v-else>已确认{{ v.forced ? '（带缺项说明）' : '齐全' }}。报验后等待监理结果。</div>
           <div class="row wrap mt" v-if="v.can.submit"><input class="in cc-sup" v-model.trim="supervisor" maxlength="30" placeholder="监理工程师姓名（选填）">
-            <button class="btn primary" :disabled="busy" @click="submit"><ic n="send"></ic>报验</button><button class="btn" :disabled="busy" @click="reopen">退回补资料</button></div></template>
+            <button class="btn primary" :disabled="busy || invalidOriginals" @click="submit"><ic n="send"></ic>报验</button><button class="btn" :disabled="busy" @click="reopen">退回补资料</button></div></template>
         <template v-else-if="v.status === 'submitted'">
           <div class="small">已于 {{ fmtDT(v.submitted_at) }} 报验<template v-if="v.supervisor_name">，监理：{{ v.supervisor_name }}</template>。</div>
           <div v-if="v.can.result" class="mt"><div class="small muted mb">监理意见与日期由人工录入，系统不判定合格。</div>
-            <div class="row wrap"><label class="small"><input type="radio" value="passed" v-model="res.result"> 监理通过</label><label class="small"><input type="radio" value="rejected" v-model="res.result"> 监理退回</label>
+            <div class="row wrap"><label class="small"><input type="radio" value="passed" :disabled="invalidOriginals" v-model="res.result"> 监理通过</label><label class="small"><input type="radio" value="rejected" v-model="res.result"> 监理退回</label>
               <input type="date" class="in cc-date" v-model="res.date"><input class="in cc-sup" v-model.trim="res.sup" maxlength="30" placeholder="监理姓名（选填）"></div>
-            <textarea class="in mt" rows="2" v-model="res.note" maxlength="300" :placeholder="res.result === 'rejected' ? '退回原因（必填）' : '监理意见（选填）'"></textarea>
-            <div class="row mt"><button class="btn primary" :disabled="busy || (res.result === 'rejected' && !res.note.trim())" @click="record">记录监理结果</button></div></div>
+            <textarea class="in mt" rows="2" v-model="res.note" maxlength="300" :placeholder="res.result === 'rejected' ? '退回原因（必填）' : v.correcting ? '补正复核意见（必填）' : '监理意见（选填）'"></textarea>
+            <div class="row mt"><button class="btn primary" :disabled="busy || (invalidOriginals && res.result === 'passed') || ((v.correcting || res.result === 'rejected') && !res.note.trim())" @click="record">记录监理结果</button></div></div>
           <div class="muted small mt" v-else>报验时已发消息给工程主管，等待其录入监理结果。</div></template>
         <template v-else>
           <div class="small"><span :class="['chip', stChip[v.status]]">{{ v.status_name }}</span> {{ v.result_at }}<template v-if="v.supervisor_name"> · {{ v.supervisor_name }}</template></div>
@@ -119,6 +139,19 @@
         <div class="row wrap mt"><a class="btn" :href="'/api/conceal/' + v.id + '/docx'"><ic n="download"></ic>导出本条 Word</a>
           <a class="btn" :href="'/api/conceal/docx?part=' + enc(v.part)"><ic n="download"></ic>导出本部位成册</a><span class="tiny muted">成册仅含已确认记录，签认以纸质或监理系统为准</span></div></section>
 
+      <section v-if="v.versions.length" class="zb-card mb">
+        <div class="zb-ch"><h2>原单与复核凭据</h2></div>
+        <details class="small mt" v-for="r in v.versions" :key="r.revision">
+          <summary>{{r.action}} · 版本 {{r.revision}} · {{r.photos.length}} 张 · {{r.by}} · {{fmtDT(r.at)}}</summary>
+          <p>{{r.part}} · {{r.template.name}} · {{r.supervisor}} {{r.date}} · {{r.result}}</p>
+          <p>{{r.reason}} {{r.ready_note}}</p>
+          <div v-for="x in r.template.items" :key="x.key">{{x.label}}　{{r.fields[x.key]?.value ?? '待补'}} {{x.unit}}</div>
+          <div class="row wrap mt"><div v-for="p in r.photos" :key="p.media_id"><ev-photo v-if="p.thumb" :src="p.thumb" :full="p.url"></ev-photo>
+            <div>#{{p.media_id}} {{shotName(p.shot)}}</div>
+            <div class="tiny cc-warn" v-if="p.archived_valid === false">归档时原件核验失败</div>
+            <div class="tiny" v-if="p.restricted">无权查看</div>
+            <div class="tiny" v-else-if="!p.valid">现无法核验</div></div></div>
+        </details></section>
       <section class="zb-card" v-if="v.history.length"><div class="zb-ch"><ic n="clock"></ic><h2>处理记录</h2><span class="zb-n">{{ v.history.length }}</span></div><div class="small cc-hist" v-for="(h, i) in v.history" :key="i">{{ fmtDT(h.at) }} · {{ h.name }} · {{ h.action }}<span class="muted" v-if="h.note"> · {{ h.note }}</span></div></section>
       <ai-note v-if="v.notice" :text="v.notice"></ai-note>
 
@@ -144,9 +177,10 @@
           <button class="btn primary" v-else :disabled="!!busy" @click="shootInstead"><ic n="camera"></ic>现场补拍</button></template>
       </zb-drawer>
     </div><div v-else class="empty">{{ err || '加载中' }}</div>`,
-    data: () => ({ v: null, err: "", busy: false, narr: "", date: "", failedDate:"",dateError:"",fieldError:"",form: {}, readyNote: "", supervisor: "", res: { result: "passed", note: "", date: "", sup: "" },
+    data: () => ({ v: null, reason: "", err: "", busy: false, narr: "", date: "", failedDate:"",dateError:"",fieldError:"",form: {}, readyNote: "", supervisor: "", res: { result: "passed", note: "", date: "", sup: "" },
                    picker: null, stChip: ST_CHIP, store, dirty: {}, narrDirty: false }),
     computed: {
+      invalidOriginals() { return !!this.v.check.invalid_photos?.length; },
       loose() { return this.v.photos.filter((p) => !p.shot); },
       hasSuggest() { return this.loose.some((p) => p.ai && p.ai.shot); },
     },
@@ -176,6 +210,7 @@
       },
       apply(v) {
         this.v = v; this.err = "";
+        if (v.status === "submitted" && this.invalidOriginals) this.res.result = "rejected";
         this.date = v.inspection_date;
         if (!this.narrDirty) this.narr = v.narration || "";
         const f = {};   // 没点“保存数据”的录入不被拍照/归类等操作冲掉
@@ -196,7 +231,7 @@
         if(!next){this.date=this.v.inspection_date;this.dateError="请选择有效日期";return}
         if(this.busy || next===this.v.inspection_date)return;
         this.busy="date";
-        try{this.apply(await PUT("/api/conceal/"+this.id,{inspection_date:next}));toast("已更新验收日期")}
+        try{this.apply(await PUT(this.writePath(),{inspection_date:next}));toast("已更新验收日期")}
         catch(e){this.date=this.v.inspection_date;this.failedDate=next;this.dateError=e.message}
         finally{this.busy=false}
       },
@@ -205,7 +240,7 @@
         const files = await takePhotos(); if (!files.length) return;
         await this.run(async () => {
           const fd = new FormData(); addPhotos(fd, files); fd.append("shot", shot || "");
-          this.apply(await POST("/api/conceal/" + this.id + "/photos", fd)); toast("已加入 " + files.length + " 张");
+          this.apply(await POST(this.writePath("/photos"), fd)); toast("已加入 " + files.length + " 张");
         });
       },
       async pick(shot) {
@@ -224,17 +259,17 @@
       async attach() {
         const { shot, sel } = this.picker;
         await this.run(async () => {
-          const r = await POST("/api/conceal/" + this.id + "/photos/attach", { media_ids: sel, shot: shot || null });
+          const r = await POST(this.writePath("/photos/attach"), { media_ids: sel, shot: shot || null });
           this.apply(r); this.picker = null;
           toast(r.skipped && r.skipped.length ? "已引用，另有 " + r.skipped.length + " 张不符合条件" : "已引用 " + sel.length + " 张");
         });
       },
-      async unlink(p) { if (!confirm("移出这张照片？照片库保留原件。")) return; await this.run(async () => this.apply(await DEL("/api/conceal/" + this.id + "/photos/" + p.media_id))); },
-      async setShot(p, shot) { if (!shot) return; await this.run(async () => this.apply(await PUT("/api/conceal/" + this.id + "/photos/" + p.media_id, { shot }))); },
-      async acceptAi() { await this.run(async () => { const r = await POST("/api/conceal/" + this.id + "/photos/accept-ai", {}); this.apply(r); toast("已采用 " + r.accepted + " 张的归类建议"); }); },
+      async unlink(p) { if (!confirm("移出这张照片？照片库保留原件。")) return; await this.run(async () => this.apply(await DEL(this.writePath("/photos/" + p.media_id)))); },
+      async setShot(p, shot) { if (!shot) return; await this.run(async () => this.apply(await PUT(this.writePath("/photos/" + p.media_id), { shot }))); },
+      async acceptAi() { await this.run(async () => { const r = await POST(this.writePath("/photos/accept-ai"), {}); this.apply(r); toast("已采用 " + r.accepted + " 张的归类建议"); }); },
       async analyze() {
         await this.run(async () => {
-          const r = await POST("/api/conceal/" + this.id + "/analyze", { narration: this.narr }); this.narrDirty = false; this.apply(r);
+          const r = await POST(this.writePath("/analyze"), { narration: this.narr }); this.narrDirty = false; this.apply(r);
           toast(this.v.ai.mock ? "已整理（离线模拟识别）" : "已整理，请核对后采用");
         }, "ai");
       },
@@ -258,7 +293,7 @@
         if(remove.length && !confirm("将清除已保存的"+remove.join("、")+"，确定继续？"))return;
         this.busy="fields";
         try{
-          const r=await PUT("/api/conceal/"+this.id+"/fields",{fields:body});
+          const r=await PUT(this.writePath("/fields"),{fields:body});
           for(const [k,x] of Object.entries(body)){
             if(this.form[k]?.value===x.value && this.form[k]?.design===x.design)delete this.dirty[k];
           }
@@ -276,17 +311,24 @@
           this.$el.querySelector("textarea[placeholder^='口述']")?.focus();return;
         }
         if (!this.v.check.complete && !confirm("存在缺项，将按“带缺项说明”确认，是否继续？")) return;
-        await this.run(async () => { this.apply(await POST("/api/conceal/" + this.id + "/ready", { note: this.readyNote })); this.readyNote=""; toast("已确认"); });
+        await this.run(async () => { this.apply(await POST(this.writePath("/ready"), { note: this.readyNote })); this.readyNote=""; toast("已确认"); });
       },
-      async reopen() { await this.run(async () => { this.apply(await POST("/api/conceal/" + this.id + "/reopen")); toast("已退回补资料"); }); },
-      async submit() { await this.run(async () => { this.apply(await POST("/api/conceal/" + this.id + "/submit", { supervisor_name: this.supervisor })); toast("已报验"); }); },
+      writePath(suffix = "") { return "/api/conceal/" + this.v.id + suffix + "?version=" + enc(this.v.version); },
+      async correct() {
+        await this.run(async () => {
+          this.apply(await POST(this.writePath("/correct"), {reason:this.reason}));
+          this.reason=""; toast("已保存原单，补齐后请重新报验");
+        });
+      },
+      async reopen() { await this.run(async () => { this.apply(await POST(this.writePath("/reopen"))); toast("已退回补资料"); }); },
+      async submit() { await this.run(async () => { this.apply(await POST(this.writePath("/submit"), { supervisor_name: this.supervisor })); toast("已报验"); }); },
       async record() {
         await this.run(async () => {
-          this.apply(await POST("/api/conceal/" + this.id + "/result", { result: this.res.result, note: this.res.note, date: this.res.date, supervisor_name: this.res.sup }));
+          this.apply(await POST(this.writePath("/result"), { result: this.res.result, note: this.res.note, date: this.res.date, supervisor_name: this.res.sup }));
           toast("已记录监理结果");
         });
       },
-      async remove() { if (!confirm("删除该草稿？照片库保留原件。")) return; await this.run(async () => { await DEL("/api/conceal/" + this.id); toast("已删除"); go("conceal"); }); },
+      async remove() { if (!confirm("作废该草稿？原单存档，照片库保留原件。")) return; await this.run(async () => { await DEL(this.writePath()); toast("草稿已作废，原单已存档"); go("conceal"); }); },
     },
   };
 
@@ -386,10 +428,10 @@
           <section class="zb-card" v-if="!list.records.length"><empty-state compact reason="还没有工序验收记录。随做随拍，资料智能体会把照片归到模板的必拍项并找出缺拍。"></empty-state></section>
           <section v-for="g in groups.filter((x) => x.items.length)" :key="g.key" class="zb-card mb"><div class="zb-ch"><ic :n="g.icon"></ic><h2>{{ g.title }}</h2><span class="zb-n">{{ g.items.length }}</span><span class="grow"></span><span class="tiny muted">{{ g.hint }}</span></div>
             <div class="cc-rec" v-for="r in g.items" :key="r.id" @click="go('conceal', {id: r.id})">
-              <div class="grow"><b>{{ r.title }}</b><div class="tiny muted">{{ r.part }} · {{ r.template_name }} · {{ r.inspection_date }} · {{ r.created_by }} · 照片 {{ r.photos }}</div>
+              <div class="grow"><b>{{ r.title }}</b><span class="chip" v-if="!r.current">历史计划</span><div class="tiny muted">{{ r.part }} · {{ r.template_name }} · {{ r.inspection_date }} · {{ r.created_by }} · 照片 {{ r.photos }}</div>
                 <div class="tiny" v-if="r.status === 'rejected' && r.result_note"><span class="chip red">退回</span> {{ r.result_note }}</div></div>
               <div class="cc-rec-r"><span :class="['chip', chip[r.status]]">{{ r.status_name }}</span>
-                <span class="chip red" v-if="r.missing_shots">缺拍 {{ r.missing_shots }}</span><span class="chip orange" v-if="r.pending_items">待补 {{ r.pending_items }}</span>
+                <span class="chip red" v-if="r.missing_shots">缺拍 {{ r.missing_shots }} 项</span><span class="chip red" v-else-if="r.status==='passed' && !r.complete">原件待核</span><span class="chip orange" v-if="r.pending_items">待补 {{ r.pending_items }}</span>
                 <span class="chip orange" v-if="r.forced">带缺项</span></div></div></section>
           <ai-note v-if="list.notice" :text="list.notice"></ai-note>
         </template>
@@ -466,7 +508,7 @@
         if (!part || (p.gateBatch && String(this.opt.import_id)!==p.gateBatch)) {
           this.creating=false; toast("当前计划或作业范围已变化，请返回开工条件重新核对", true); return;
         }
-        const pending=this.list.records.find(x=>x.activity_code===p.code && x.template_key===p.tpl && x.status!=="passed");
+        const pending=this.list.records.find(x=>x.current && x.activity_code===p.code && x.part===part.name && x.template_key===p.tpl && (x.status!=="passed" || !x.complete));
         if (pending) { toast("已有在办记录，已打开原件"); this.openRecord(pending.id); return; }
         Object.assign(this.nf,{part:part.name,activity:p.code,template:p.tpl});
       },
@@ -481,14 +523,14 @@
         if(this.busy||!this.partName||!this.nf.template||!this.nf.date)return;
         this.createError="";this.busy = true;
         try {
-          const r = await POST("/api/conceal", { part: this.partName, template_key: this.nf.template, activity_code: this.nf.activity || null, inspection_date: this.nf.date || null });
+          const r = await POST("/api/conceal", { batch:this.opt.import_id, part: this.partName, template_key: this.nf.template, activity_code: this.nf.activity || null, inspection_date: this.nf.date || null });
           this.openRecord(r.id);
         } catch (e) { this.createError=e.message; } finally { this.busy = false; }
       },
       async fromGap(g) {
         this.busy = true;
         try {
-          const r = await POST("/api/conceal", { part: g.part === UNASSIGNED ? "" : g.part, template_key: g.template_key, activity_code: g.activity_code });
+          const r = await POST("/api/conceal", { batch:this.gaps.import_id, part: g.part === UNASSIGNED ? "" : g.part, template_key: g.template_key, activity_code: g.activity_code });
           go("conceal", { id: r.id });
         } catch (e) { toast(e.message, true); } finally { this.busy = false; }
       },
@@ -503,7 +545,7 @@
     template: `<section class="zb-card cc-card mt" v-if="rows.length"><div class="zb-ch"><ic n="file"></ic><h2>工序验收记录</h2><span class="zb-n">{{ rows.length }}</span><span class="grow"></span>
         <a class="zb-link" v-if="okCount" :href="'/api/conceal/docx?part=' + enc(part)"><ic n="download"></ic>导出本部位成册</a></div>
       <div class="cc-rec" v-for="r in rows" :key="r.id" @click="go('conceal', {id: r.id})"><div class="grow"><b>{{ r.template_name }}</b><div class="tiny muted">{{ r.inspection_date }} · {{ r.created_by }} · 照片 {{ r.photos }}</div></div>
-        <div class="cc-rec-r"><span :class="['chip', chip[r.status]]">{{ r.status_name }}</span><span class="chip red" v-if="r.missing_shots">缺拍 {{ r.missing_shots }}</span><span class="chip orange" v-if="r.pending_items">待补 {{ r.pending_items }}</span></div></div></section>`,
+        <div class="cc-rec-r"><span :class="['chip', chip[r.status]]">{{ r.status_name }}</span><span class="chip red" v-if="r.missing_shots">缺拍 {{ r.missing_shots }} 项</span><span class="chip red" v-else-if="r.status==='passed' && !r.complete">原件待核</span><span class="chip orange" v-if="r.pending_items">待补 {{ r.pending_items }}</span></div></div></section>`,
     data: () => ({ rows: [], chip: ST_CHIP }),
     computed: { part() { return store.route.params.part || ""; }, okCount() { return this.rows.filter((r) => ["ready", "submitted", "passed"].includes(r.status)).length; } },
     async mounted() {

@@ -67,6 +67,9 @@
 @media (max-width: 640px) {
   .bt-mx { grid-template-columns: auto 1fr 1fr; width: 100%; }
   .bt-fields label:first-child, .bt-fields label:last-child { flex: 1 1 100%; }
-  .bt-cell { min-width: 120px; }
+  .bt .bt-filters { display: flex; width: 100%; }
+  .bt .bt-filters button { flex: 1 1 auto; padding-inline: 4px; min-height: 44px; }
+  .bt .bt-sens { table-layout: auto; min-width: 490px; }
+  .bt .bt-sens .bt-cell { min-width: 130px; }
   .bt-line { font-size: 14px; }
 }

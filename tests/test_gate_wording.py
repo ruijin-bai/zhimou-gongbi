@@ -92,7 +92,7 @@ def test_late_is_risky_helper():
 @pytest.fixture()
 def world(env):
     _add(env, "eng", "eng_sup", "工程主管")
-    assert login("pm").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
+    assert login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
     return env
 
 

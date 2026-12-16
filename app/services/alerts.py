@@ -15,16 +15,26 @@ from ..config import settings
 from ..db import all_, audit, dumps, insert, loads, now_iso, one, tx
 from . import act_names as _an
 from . import facts as F
-from . import p6
+from . import p6, warning_origin
 from .progress import related_logs, serialize_alert
 
 log = logging.getLogger(__name__)
+
+
+def is_archived(conn, row: dict) -> bool:
+    """撤销唯一版本后，仍须保留历史原单，禁止再处置。"""
+    if "import_id" not in row:
+        return False
+    current = p6.current_import(conn, row["project_id"])
+    return row["import_id"] != (current or {}).get("id")
 
 
 def explain(conn, alert_id: int, user_id: int | None) -> dict:
     row = one(conn, "SELECT * FROM alerts WHERE id=?", (alert_id,))
     if not row:
         raise ValueError("预警不存在")
+    if is_archived(conn, row):
+        return serialize_alert(row, conn)
     alert = serialize_alert(row)
     act = one(conn, "SELECT * FROM activities WHERE import_id=? AND code=?", (row["import_id"], row["activity_code"])) or {
         "code": row["activity_code"], "name": row["activity_name"]}
@@ -51,7 +61,9 @@ def explain(conn, alert_id: int, user_id: int | None) -> dict:
     if g.problems and g.source == "template":
         data["rejected"] = g.problems[:3]
     conn.execute("""UPDATE alerts SET explanation_json=?, ai_run_id=?
-                    WHERE id=? AND import_id IS ? AND as_of=? AND detail_json=? AND level=? AND explanation_json IS ?""",
+                    WHERE id=? AND import_id IS ? AND as_of=? AND detail_json=? AND level=? AND explanation_json IS ?
+                    AND import_id IS (SELECT id FROM p6_imports WHERE project_id=alerts.project_id
+                                      AND is_current=1 ORDER BY id DESC LIMIT 1)""",
                  (dumps(data), g.run_id, alert_id, row["import_id"], row["as_of"], row["detail_json"],
                   row["level"], row["explanation_json"]))
     return serialize_alert(one(conn, "SELECT * FROM alerts WHERE id=?", (alert_id,)))
@@ -63,7 +75,7 @@ def recipients(conn, project_id: int, code: str) -> list[dict]:
     users = all_(conn, "SELECT * FROM users WHERE project_id=? AND active=1", (project_id,))
     out = []
     for u in users:
-        if u["role"] in ("manager", "admin", "eng_sup"):
+        if u["role"] in ("manager", "eng_sup"):
             out.append(u)
         elif u["role"] == "tech" and act and u["wbs_scope"] and p6.in_scope(act, u["wbs_scope"]):
             out.append(u)
@@ -113,8 +125,14 @@ def tech_message(row: dict, f: dict) -> tuple[str, str]:
     return f"进度提醒：{head}", body
 
 
-def notify(conn, alert_id: int) -> dict:
+def notify(conn, alert_id: int, *, actor=None) -> dict:
     row = one(conn, "SELECT * FROM alerts WHERE id=?", (alert_id,))
+    from ..trial_source import require_warning
+    require_warning(conn, row["project_id"])
+    if is_archived(conn, row):
+        return {"skipped": "原计划已换版", "recipients":[]}
+    if row.get("status") in ("closed", "false_alarm"):
+        return {"skipped": "已关闭或已认定误报，不再推送", "recipients": []}
     alert = serialize_alert(row)
     f = alert["detail"]
     lvl = {"red": "【红色预警】", "orange": "【橙色预警】", "yellow": "【黄色预警】"}[row["level"]]
@@ -123,8 +141,10 @@ def notify(conn, alert_id: int) -> dict:
     imp = one(conn, "SELECT data_date FROM p6_imports WHERE id=?", (row["import_id"],)) if row.get("import_id") else None
     lines = [f"{F.judged_on(row['as_of'], (imp or {}).get('data_date'))}：计划应完成 {f.get('planned_pct')}%，实际 {f.get('actual_pct')}%（{f.get('actual_source')}）",
              f"滞后 {f.get('slip_days')} 天，总浮时 {f.get('total_float_d')} 天，预测完成 {f.get('forecast_finish')}"]
-    if f.get("milestones"):
-        lines.append("可能影响里程碑：" + "、".join(m["name"] for m in f["milestones"]))
+    for node in f.get("node_impacts", []):
+        lines.append(f"节点条件推算 {node['name']}：目标 {node['target']}，预计 {node['projected']}，需核实交接。")
+    if f.get("milestones") and not f.get("node_impacts"):
+        lines.append("下游关联（延期待核）：" + "、".join(m["name"] for m in f["milestones"]))
     exp = {} if alert.get("explanation_stale") else (alert.get("explanation") or {})
     if exp.get("judgement"):
         lines.append("AI分析：" + exp["judgement"])
@@ -139,8 +159,10 @@ def notify(conn, alert_id: int) -> dict:
     for u in recipients(conn, row["project_id"], row["activity_code"]):
         t, b = (tech_title, tech_body) if u["role"] == "tech" else (title, body)  # 技术员看大白话；管理岗原文不变
         ch = {"inapp": "sent", "email": _send_email(u["email"], t, b) if row["level"] != "yellow" else "skipped"}
-        insert(conn, "notifications", {"project_id": row["project_id"], "user_id": u["id"], "alert_id": alert_id, "title": t,
-                                       "body": b, "channels_json": dumps({**ch, **channels}), "created_at": now_iso()})
+        with tx(conn):
+            nid = insert(conn, "notifications", {"project_id": row["project_id"], "user_id": u["id"], "alert_id": alert_id,
+                         "title": t, "body": b, "channels_json": dumps({**ch, **channels}), "created_at": now_iso()})
+            warning_origin.seal(conn, row["project_id"], "notification", nid, actor)
         sent.append({"user": u["name"], **ch})
     return {"recipients": sent, **channels}
 
@@ -163,11 +185,11 @@ def process_new(conn, alert_ids: list[int], user_id: int | None, explain_limit: 
             state = F.ALERT_STATUS_NAME.get(cur["status"], "已关闭") if cur else "已不存在"
             out.append({"alert_id": r["id"], "ai_error": err, "push": {"skipped": f"预警{state}，不再推送"}})
             continue
-        out.append({"alert_id": r["id"], "ai_error": err, "push": notify(conn, r["id"])})
+        out.append({"alert_id": r["id"], "ai_error": err, "push": notify(conn, r["id"], actor=user_id)})
     return out
 
 
-def feedback(conn, alert_id: int, user: dict, status: str, note: str) -> dict:
+def feedback(conn, alert_id: int, user: dict, status: str, note: str, revision=None) -> dict:
     if not R.can(user["role"], "progress_ops"):
         raise ValueError("只有港湾项目部相关岗位可以反馈预警")
     if status not in ("confirmed", "false_alarm", "closed"):
@@ -175,11 +197,29 @@ def feedback(conn, alert_id: int, user: dict, status: str, note: str) -> dict:
     if status == "false_alarm" and not note.strip():
         raise ValueError("标记误报请写明原因，用于优化阈值")
     with tx(conn):
+        row = one(conn, "SELECT * FROM alerts WHERE id=? AND project_id=?", (alert_id,user["project_id"]))
+        if row and is_archived(conn, row):
+            raise ValueError("原计划已换版，旧预警只读")
+        if row and row["status"]==status and row["feedback_note"]==note.strip()[:500] and row["feedback_by"]==user["id"]:
+            return serialize_alert(row,conn)
+        from .progress import alert_revision
+        from .logs import Conflict
+        # 误报可凭新证据纠正。必须重新查阅该次结论，旧卡不准覆盖，首判审计保留。
+        correcting = row and row["status"] == "false_alarm" and status == "confirmed" and revision and note.strip()
+        if row and (row["status"] == "closed" or (row["status"] == "false_alarm" and not correcting)
+                    or (revision is not None and revision != alert_revision(row))):
+            raise Conflict("预警状态或判定已变化，请刷新原单后重新核对")
+        at = now_iso()
+        if row and row["feedback_at"] and at <= row["feedback_at"]:
+            from datetime import datetime, timedelta
+            at = (datetime.fromisoformat(row["feedback_at"]) + timedelta(microseconds=1)).isoformat()
         cur = conn.execute("UPDATE alerts SET status=?, feedback_by=?, feedback_note=?, feedback_at=? WHERE id=? AND project_id=?",
-                           (status, user["id"], note.strip()[:500], now_iso(), alert_id, user["project_id"]))
+                           (status, user["id"], note.strip()[:500], at, alert_id, user["project_id"]))
         if cur.rowcount != 1:
             raise ValueError("预警不存在")
         audit(conn, user["id"], "alert.feedback", f"alert:{alert_id}", status)
+        audit_id = one(conn, "SELECT last_insert_rowid() id")["id"]
+        warning_origin.seal(conn, user["project_id"], "feedback", audit_id)
     return serialize_alert(one(conn, "SELECT * FROM alerts WHERE id=?", (alert_id,)))
 
 

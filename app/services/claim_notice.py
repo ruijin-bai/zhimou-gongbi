@@ -132,8 +132,16 @@ def decide(conn, user: dict, key: str, status: str, reason: str = "", letter_id:
     reason = (reason or "").strip()
     if status == "waived" and not reason:
         raise ValueError("选择“不发”须填写原因")
-    if letter_id is not None and not one(conn, "SELECT 1 FROM gongbi_docs WHERE id=? AND project_id=? AND kind='notice_of_claim'", (letter_id, pid)):
-        raise ValueError("关联的通知函不存在")
+    if letter_id is not None:
+        letter = one(conn, """SELECT facts_json FROM gongbi_docs WHERE id=? AND project_id=?
+                              AND kind='notice_of_claim' AND ref=? AND status='confirmed'""", (letter_id, pid, key))
+        if not letter:
+            raise ValueError("请关联本事件已确认的通知函")
+        facts = loads(letter["facts_json"], {}) or {}
+        current = view_one(conn, pid, key)
+        if facts.get("key") != key or any((facts.get("notice") or {}).get(k) != current[k]
+                                         for k in ("aware_date", "deadline", "days")):
+            raise ValueError("通知函的事件或期限已变化，请重新核对原件")
     _upsert(conn, pid, ev, {"status": status, "reason": reason[:300] or None, "decided_by": user["id"] if status != "pending" else None,
                             "decided_at": now_iso() if status != "pending" else None, "letter_id": letter_id if status == "sent" else None})
     audit(conn, user["id"], f"claim.notice.{status}", f"claim:{key}", reason[:200])

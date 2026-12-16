@@ -74,7 +74,10 @@ def _collect(conn, user, keep=()):
     tasks = {}
     rows = all_(conn, """SELECT f.*, u.name owner, a.name act_name FROM findings f
              LEFT JOIN users u ON u.id=f.assignee_id AND u.project_id=f.project_id
+             LEFT JOIN gate_plan_basis b ON b.project_id=f.project_id AND b.kind='findings' AND b.ref_id=f.id
              LEFT JOIN activities a ON a.import_id=? AND a.code=f.activity_code
+                   AND (b.import_id=a.import_id OR (b.import_id IS NULL AND
+                       (SELECT COUNT(*) FROM p6_imports WHERE project_id=f.project_id)=1))
              WHERE f.project_id=? AND f.agent IN ('safety','quality') AND f.confirmed_at IS NOT NULL
              AND f.status!='dismissed' AND (f.status IN ('open','rectifying','rejected')
              OR f.id IN (SELECT value FROM json_each(?)))""", (imp["id"] if imp else None, pid, dumps(keep_f)))
@@ -470,7 +473,10 @@ def radar(conn, user):
            (len({t["agent"] for t in items}) > 1 or _headline(items)["urgent"])]
     tracked.sort(key=lambda x: (x["complete"], not (x["changed"] or x["extra"] or x["missing"])))
     report = agent_patrol.present(patrol, tasks, groups)
-    return {"hot": hot[:3], "tracked": tracked[:5], "checked_at": now_iso(),
+    from datetime import timedelta
+    from . import recovery_tracking
+    updates = recovery_tracking.changes(conn, user["project_id"], str(date.today()-timedelta(days=6)), str(date.today()))
+    return {"recovery_changes": updates, "hot": hot[:3], "tracked": tracked[:5], "checked_at": now_iso(),
             "inquiry": patrol_inquiry.read(conn, user),
             "watches": review_memory.summary(conn, user),
             "patrol": {"status": report["status"], "scanned_at": report["scanned_at"],

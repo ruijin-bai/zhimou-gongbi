@@ -8,10 +8,11 @@ from __future__ import annotations
 import codecs
 import hashlib
 import io
+import math
 from datetime import date, datetime
 from typing import Any
 
-from ..db import all_, audit, insert, now_iso, one, tx
+from ..db import all_, audit, dumps, insert, now_iso, one, tx
 
 
 class P6Error(ValueError):
@@ -73,7 +74,8 @@ def _f(value: Any) -> float | None:
     if value in (None, ""):
         return None
     try:
-        return float(str(value).replace(",", "").replace("%", "").strip())
+        v = float(str(value).replace(",", "").replace("%", "").strip())
+        return v if math.isfinite(v) else None
     except ValueError:
         return None
 
@@ -102,7 +104,8 @@ def typed_pct(row: dict) -> float | None:
     """
     kind = (row.get("complete_pct_type") or "").strip()
     if kind not in ("CP_Drtn", "CP_Units"):
-        return _f(row.get("phys_complete_pct"))
+        v = _f(row.get("phys_complete_pct"))
+        return v if kind in ("", "CP_Phys") and v is not None and 0 <= v <= 100 else None
     if row.get("status_code") == "TK_Complete" or _d(row.get("act_end_date")):
         return 100.0
     if row.get("status_code") == "TK_NotStart" and not _d(row.get("act_start_date")):
@@ -119,22 +122,59 @@ def typed_pct(row: dict) -> float | None:
     return None
 
 
-def activities_from_xer(text: str, pct_mode: str = "phys") -> tuple[dict, list[dict], list[dict]]:
-    """解析 XER。pct_mode="phys"（默认）照旧读实物%；"typed" 按作业的完成%类型读取（见 typed_pct），并记录 pct_type。
+def _projects(t: dict) -> list[dict]:
+    rows = {p.get("proj_id", ""): p for p in t.get("PROJECT", [])}
+    counts = {}
+    for a in t.get("TASK", []):
+        key = a.get("proj_id", "")
+        counts[key] = counts.get(key, 0) + 1
+    if not counts:
+        raise P6Error("文件中没有 TASK 表，请确认是 P6 导出的 .xer 文件")
+    choices = []
+    for key, count in counts.items():
+        p = rows.get(key, {})
+        choices.append({"source_id": key, "source_name": p.get("proj_short_name") or p.get("proj_name") or "",
+                        "data_date": _d(p.get("last_recalc_date") or p.get("next_data_date")), "tasks": count})
+    return choices
 
-    两种模式对不带 complete_pct_type 的 XER 结果一致（typed 只多一个 pct_type=""）。
-    """
+
+def _select(t: dict, source_id: str | None) -> dict:
+    """范围一次确认，日历、约束、UDF 与主作业共用选择，外部关系不拼到同号作业。"""
+    projects = _projects(t)
+    if source_id is None:
+        if len(projects) != 1:
+            raise P6Error("文件含多个项目，请先预检并选择一个项目")
+        source_id = projects[0]["source_id"]
+    if not any(p["source_id"] == source_id for p in projects):
+        raise P6Error("所选项目不在本次文件内")
+    result = dict(t)
+    for key in ("PROJECT", "TASK", "TASKPRED", "PROJWBS", "CALENDAR", "UDFVALUE"):
+        result[key] = [r for r in t.get(key, []) if (r.get("proj_id", "") == source_id or
+                       (key not in ("PROJECT", "TASK") and not r.get("proj_id")))
+                       and (key != "TASKPRED" or not r.get("pred_proj_id") or r["pred_proj_id"] == source_id)]
+    if len(projects) > 1:
+        foreign = {r.get("task_id") for r in t["TASK"] if r.get("proj_id", "") != source_id}
+        overlap = {r.get("task_id") for r in result["TASK"]} & foreign
+        if overlap and (any(not v.get("proj_id") and v.get("fk_id") in overlap for v in result["UDFVALUE"])
+                        or any((not r.get("proj_id") and r.get("task_id") in overlap)
+                               or (not r.get("pred_proj_id") and r.get("pred_task_id") in overlap)
+                               for r in result["TASKPRED"])):
+            raise P6Error("多个源项目重用作业编号，部分关系或扩展数据无法区分，请分项目导出")
+    if len(result["PROJECT"]) > 1:
+        raise P6Error("源项目编号重复，请核对导出范围")
+    return result
+
+
+def activities_from_xer(text: str, pct_mode: str = "phys", *, source_id: str | None = None) -> tuple[dict, list[dict], list[dict]]:
+    """多项目必须显式选择；typed 按各作业完成率类型读取，默认照读实物%。"""
+    return _activities(_select(parse_xer(text), source_id), pct_mode)
+
+
+def _activities(t: dict, pct_mode: str) -> tuple[dict, list[dict], list[dict]]:
     if pct_mode not in PCT_MODES:
         raise ValueError(f"未知的完成%读取方式：{pct_mode}")
-    t = parse_xer(text)
-    tasks = t.get("TASK") or []
-    if not tasks:
-        raise P6Error("文件中没有 TASK 表，请确认是 P6 导出的 .xer 文件")
-    # 多项目 XER：取作业最多的项目
-    counts: dict[str, int] = {}
-    for row in tasks:
-        counts[row.get("proj_id", "")] = counts.get(row.get("proj_id", ""), 0) + 1
-    proj_id = max(counts, key=counts.get)
+    tasks = t["TASK"]
+    proj_id = tasks[0].get("proj_id", "")
     project = next((p for p in t.get("PROJECT", []) if p.get("proj_id") == proj_id), {})
     calendars = {c.get("clndr_id"): _f(c.get("day_hr_cnt")) or 8.0 for c in t.get("CALENDAR", [])}
     wbs = {w.get("wbs_id"): w for w in t.get("PROJWBS", [])}
@@ -152,7 +192,7 @@ def activities_from_xer(text: str, pct_mode: str = "phys") -> tuple[dict, list[d
 
     acts, by_id = [], {}
     for row in tasks:
-        if row.get("proj_id") != proj_id or row.get("task_type") in ("TT_WBS", "TT_LOE"):
+        if row.get("proj_id", "") != proj_id or row.get("task_type") in ("TT_WBS", "TT_LOE"):
             continue
         hpd = calendars.get(row.get("clndr_id"), 8.0)
         tf = _hours_to_days(_f(row.get("total_float_hr_cnt")), hpd)
@@ -261,29 +301,101 @@ def activities_from_xlsx(raw: bytes) -> tuple[dict, list[dict], list[dict]]:
 
 # --------------------------------------------------------------------------- 入库
 
-def import_schedule(conn, project_id: int, user_id: int, file_name: str, raw: bytes, data_date: str | None = None) -> dict:
+def _prepare(file_name: str, raw: bytes, data_date: str | None, source_id: str | None, preview=False):
     if len(raw) > 60 * 1024 * 1024:
         raise P6Error("文件超过 60MB")
     lower = file_name.lower()
-    tables = None
+    sha = hashlib.sha256(raw).hexdigest()
+    tables, choices, missing, parsed = None, [], [], 0
+    unresolved = unknown = 0
     if lower.endswith(".xer"):
-        # D2（10-07 用户确认）：完成%按 P6 作业自身的类型读取，工期%类型按工期换算；不带类型的 XER（含仿真）结果不变
-        text = decode(raw)
-        meta, acts, rels = activities_from_xer(text, pct_mode="typed")
-        tables = parse_xer(text)
+        from . import p6ext
+        t = parse_xer(decode(raw))
+        choices = _projects(t)
+        if source_id is None and len(choices) > 1 and preview:
+            return {"projects": choices, "sha256": sha, "select": True}, None, [], []
+        tables = _select(t, source_id)
+        source_id = tables["TASK"][0].get("proj_id", "")
+        ids = {a["task_id"] for a in tables["TASK"] if a.get("task_id")}
+        if len(ids) != len(tables["TASK"]):
+            raise P6Error("源作业编号缺失或重复，无法核对关系")
+        # 只核查选中项目相关关系。外部紧前/未知时距不假设为本项目 FS +0。
+        scoped = []
+        for r in t.get("TASKPRED", []):
+            if r.get("proj_id") and r["proj_id"] != source_id:
+                continue
+            if r.get("task_id") not in ids and len(choices) > 1 and not r.get("proj_id"):
+                continue
+            if r.get("pred_proj_id") and r["pred_proj_id"] != source_id:
+                unresolved += 1
+            elif r.get("pred_type") not in _REL or _f(r.get("lag_hr_cnt")) is None:
+                unknown += 1
+            else:
+                scoped.append(r)
+        tables["TASKPRED"] = scoped
+        meta, acts, rels = _activities(tables, "typed")
+        unresolved += len(scoped) - len(rels)
+        cals, ext = p6ext.extract(tables, {a["code"] for a in acts})
+        usable = {r["clndr_id"] for r in cals if r["spec_json"]}
+        parsed = len(usable)
+        missing = [e["code"] for e in ext if e["clndr_id"] not in usable]
     elif lower.endswith((".xlsx", ".xlsm")):
         meta, acts, rels = activities_from_xlsx(raw)
+        missing = [a["code"] for a in acts]
+        source_id = ""
     else:
         raise P6Error("仅支持 P6 导出的 .xer 或 .xlsx 文件")
-    meta["data_date"] = data_date or meta.get("data_date")
-    if not meta["data_date"]:
+    if data_date and _d(data_date) != data_date:
+        raise P6Error("请核对数据日期")
+    meta["file_date"] = meta.get("data_date")
+    meta["data_date"] = data_date or meta["file_date"]
+    if not preview and not meta["data_date"]:
         raise P6Error("未读取到数据日期（Data Date），请在导入时填写")
     codes = {a["code"] for a in acts}
+    if not codes:
+        raise P6Error("所选项目没有可导入的作业")
     if len(codes) != len(acts):
         raise P6Error("作业代码重复，请检查导出范围")
+    unresolved += sum(r["pred_code"] not in codes or r["succ_code"] not in codes for r in rels)
     rels = [r for r in rels if r["pred_code"] in codes and r["succ_code"] in codes]
-    sha = hashlib.sha256(raw).hexdigest()
+    successors = {r["succ_code"] for r in rels}
+    unique = {(r["pred_code"], r["succ_code"], r["kind"], r["lag_d"]) for r in rels}
+    pct_types = {}
+    for a in acts:
+        k = a.get("pct_type") or "未标注"
+        pct_types[k] = pct_types.get(k, 0) + 1
+    review = {**meta, "source_id": source_id, "source_name": meta.get("proj_name"), "sha256": sha,
+              "projects": choices, "activities": len(acts), "relations": len(rels), "pct_types": pct_types,
+              "pct_by_code": {a["code"]: a.get("pct_type", "") for a in acts},
+              "missing_calendars": missing, "calendars": parsed,
+              "constraints_available": bool(tables and any("cstr_type" in a for a in tables["TASK"])),
+              "missing_predecessors": sum(a["task_type"] != "TT_Mile" and a["code"] not in successors for a in acts),
+              "unresolved_relations": unresolved, "unknown_relations": unknown, "duplicate_relations": len(rels) - len(unique),
+              "unknown_types": sum(a.get("pct_type") not in ("CP_Phys", "CP_Drtn", "CP_Units") for a in acts),
+              "unknown_pct": sum(a["phys_pct"] is None for a in acts),
+              "critical": sum(a["is_critical"] for a in acts), "has_float": any(a["total_float_d"] is not None for a in acts)}
+    return review, tables, acts, rels
+
+
+def preview_schedule(file_name, raw, data_date=None, source_id=None):
+    review, _, _, _ = _prepare(file_name, raw, data_date, source_id, preview=True)
+    return {k: v for k, v in review.items() if k != "pct_by_code"}
+
+
+class RevisionConflict(P6Error):
+    pass
+
+
+def import_schedule(conn, project_id: int, user_id: int, file_name: str, raw: bytes, data_date: str | None = None,
+                    *, source_id=None, expected_current=None, expected_sha=None) -> dict:
+    meta, tables, acts, rels = _prepare(file_name, raw, data_date, source_id)
+    codes = {a["code"] for a in acts}
+    sha = meta["sha256"]
+    if expected_sha is not None and sha != expected_sha:
+        raise RevisionConflict("文件与预检不一致，请重新预检")
     with tx(conn):
+        if expected_current is not None and (current_import(conn, project_id) or {}).get("id", 0) != expected_current:
+            raise RevisionConflict("计划已换版，请重新预检后再确认")
         conn.execute("UPDATE p6_imports SET is_current=0 WHERE project_id=?", (project_id,))
         import_id = insert(conn, "p6_imports", {
             "project_id": project_id, "file_name": file_name[:200], "sha256": sha, "proj_name": meta.get("proj_name"),
@@ -305,15 +417,26 @@ def import_schedule(conn, project_id: int, user_id: int, file_name: str, raw: by
         if tables is not None:  # 日历、约束、UDF（数量/计划工效）另存扩展表，见 p6ext
             from . import p6ext
             ext = p6ext.save(conn, import_id, tables, codes)
+        conn.execute("INSERT INTO p6_import_review(import_id,source_id,review_json) VALUES(?,?,?)",
+                     (import_id, meta["source_id"], dumps({k: v for k, v in meta.items() if k != "projects"})))
+        from .warning_origin import seal
+        from .warning_evidence import synthetic
+        full_name = next((p.get("proj_name") for p in (tables or {}).get("PROJECT", [])
+                          if p.get("proj_id") == meta["source_id"]), "")
+        marked = any(synthetic({"file_name": file_name, "proj_name": name})
+                     for name in (meta.get("proj_name"), full_name))
+        seal(conn, project_id, "import", import_id, synthetic=marked)
         audit(conn, user_id, "p6.import", f"import:{import_id}", f"{file_name} sha256={sha[:12]} acts={len(acts)}")
-    pct_types: dict[str, int] = {}
-    for a in acts:
-        if "pct_type" in a:
-            key = a["pct_type"] or "未标注"
-            pct_types[key] = pct_types.get(key, 0) + 1
-    return {"import_id": import_id, "activities": len(acts), "relations": len(rels), **meta,
-            "critical": sum(a["is_critical"] for a in acts), "has_float": any(a["total_float_d"] is not None for a in acts),
-            "pct_types": pct_types, "ext": ext}
+    return {"import_id": import_id, "ext": ext, **{k: v for k, v in meta.items() if k not in {"projects", "pct_by_code"}}}
+
+
+def selected_import(conn, project_id: int, import_id: int | None) -> dict | None:
+    if import_id is None:
+        return current_import(conn, project_id)
+    imp = one(conn, "SELECT * FROM p6_imports WHERE project_id=? AND id=?", (project_id, import_id))
+    if not imp:
+        raise LookupError("该批次不可用，请核对所属项目和版本")
+    return imp
 
 
 def current_import(conn, project_id: int) -> dict | None:
@@ -329,10 +452,8 @@ def current_activities(conn, project_id: int) -> list[dict]:
 
 def in_scope(act: dict, scope: str) -> bool:
     """技术员负责范围：WBS 路径或作业代码前缀，多个用逗号分隔；空表示全部。"""
-    parts = [p.strip() for p in (scope or "").replace("，", ",").split(",") if p.strip()]
-    if not parts:
-        return True
-    return any(p in (act.get("wbs_path") or "") or (act.get("code") or "").startswith(p) for p in parts)
+    from .xlsx_location import scope as matches_scope
+    return matches_scope(act, scope)
 
 
 def window_activities(acts: list[dict], day: str, scope: str = "", horizon_days: int = 7, limit: int = 40) -> list[dict]:

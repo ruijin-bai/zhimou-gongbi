@@ -37,9 +37,13 @@ def _unb64(text: str) -> bytes:
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
-def issue_token(user_id: int, password_hash: str) -> str:
+def issue_token(user_id: int, password_hash: str, session_version: int = 0, *, trial=False, demo=False) -> str:
     # 口令指纹绑定令牌：改密码即令旧会话失效
-    payload = {"u": user_id, "e": int(time.time()) + SESSION_SECONDS, "p": password_hash[-12:]}
+    payload = {"u": user_id, "v": session_version, "e": int(time.time()) + SESSION_SECONDS, "p": password_hash[-12:]}
+    if trial:
+        payload["trial"] = True
+    if demo:
+        payload["demo"] = True
     body = _b64(json.dumps(payload, separators=(",", ":")).encode())
     sig = _b64(hmac.new(settings.secret.encode(), body.encode(), hashlib.sha256).digest())
     return f"{body}.{sig}"

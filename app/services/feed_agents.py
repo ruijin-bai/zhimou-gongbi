@@ -83,7 +83,7 @@ def load_post(conn, key: str) -> dict | None:
         base = {"key": key, "kind": kind, "project_id": m["project_id"], "author_id": m["uploader_id"], "time": m["uploaded_at"],
                 "day": m["uploaded_at"][:10], "text": "", "place": m["geo_place"] or "", "log": None, "voice": False}
         if kind == "snap":
-            ms = all_(conn, "SELECT id FROM media WHERE project_id=? AND purpose='safety' AND uploader_id=? AND substr(uploaded_at,1,16)=substr(?,1,16) ORDER BY id",
+            ms = all_(conn, "SELECT id FROM media WHERE project_id=? AND purpose='safety' AND substr(original_name,1,3)<>'扫码_' AND uploader_id=? AND substr(uploaded_at,1,16)=substr(?,1,16) ORDER BY id",
                       (m["project_id"], m["uploader_id"], m["uploaded_at"]))
             return {**base, "media": [x["id"] for x in ms] or [rid], "finding": None}
         f = one(conn, "SELECT * FROM findings WHERE rectify_media_id=? AND project_id=?", (rid, m["project_id"]))
@@ -505,6 +505,8 @@ def _link(user: dict, ref: dict | None) -> dict | None:
     if not ref:
         return None
     t = ref.get("type")
+    if t == "post":
+        return {"route": "circle", "params": {"key": ref["key"]}, "photos": ref["photos"]}
     if t == "finding":
         return {"route": "finding", "params": {"id": ref["id"]}}
     if t == "log":
@@ -712,6 +714,8 @@ def _scoped_answer(conn, user: dict, post: dict, facts: list[dict], q: str) -> d
     def mock():
         terms = _terms(q)
         hit = [f for f in facts if terms & _terms(f["text"])][:3]
+        if q.startswith(("本条", "本图", "这条动态")):
+            return {"answer": "本动态原始记录：" + base[0]["text"], "refs": ["P0"]}
         if not hit and not (terms & _terms(base[0]["text"])):
             return {"answer": "这条动态里没有找到能回答这个问题的记录（分包单位账号只能依据本动态可见内容回答）。", "refs": []}
         use = hit or base
@@ -767,9 +771,9 @@ def ask(conn, user: dict, key: str, text: str) -> dict:
     post = load_post(conn, key)
     if not post:
         raise ValueError("动态不存在")
-    if R.is_sub(user["role"]):
+    if R.is_sub(user["role"]) or q.startswith(("本条", "本图", "这条动态")):
         res = _scoped_answer(conn, user, post, collect_facts(conn, post), q)
-        answer, evidence, run_id, scope, audience = res["answer"], res["evidence"], res["run_id"], "post", "all"
+        answer, evidence, run_id, scope, audience = res["answer"], res["evidence"], res["run_id"], "post", ("all" if R.is_sub(user["role"]) else "harbour")
     else:
         from . import qa
         author = one(conn, "SELECT * FROM users WHERE id=?", (post["author_id"],))
@@ -778,6 +782,10 @@ def ask(conn, user: dict, key: str, text: str) -> dict:
         r = qa.ask(conn, user, (q + ctx)[:300])
         answer, run_id, scope, audience = r["answer"], None, "project", "harbour"
         evidence = [{"text": e["text"], "ref": e["ref"]} for e in _qa_evidence(conn, user, r["refs"])]
+    if not R.is_sub(user["role"]):
+        # 原帖和项目检索结果分开标示。图片只允许从当前账号可见的动态中打开。
+        original = " · ".join(str(v) for v in [key, post["place"], post["text"][:160]] if v)
+        evidence.insert(0, {"text": "提问原帖 · " + original, "ref": {"type": "post", "key": key, "photos": post["media"]}})
     cm = feed_svc.add_comment(conn, user, key, text)
     nid = insert(conn, "feed_agent_notes", {
         "project_id": user["project_id"], "post_key": key, "perspective": "qa", "text": answer[:1200], "evidence_json": dumps(evidence),

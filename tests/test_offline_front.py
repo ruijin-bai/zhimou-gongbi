@@ -713,6 +713,7 @@ return { home: names('top:home'), work: names('top:work'), shome: names('top:sho
 """)
     assert out["home"][0] == "OfflineBanner" and out["work"][0] == "OfflineBanner"
     assert out["shome"][:2] == ["OfflineBanner", "OfflineSnap"]
+    assert out["shome"][2] == "QuickBar" and out["home"][1] == "QuickBar"
     assert "OfflineBanner" not in out["login"]
     core, tech = read("core.js"), read("tech.js")
     banner = core[core.index("const OfflineBanner"):]

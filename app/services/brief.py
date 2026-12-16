@@ -42,7 +42,7 @@ SYSTEM = """你是项目经理的参谋。根据各智能体汇总的项目今�
 def counts(conn, project_id: int, day: date) -> dict:
     """进度预警、安全隐患、质量问题的计数与近期样本数（KPI 与简报失效复核共用同一口径，均为轻量计数查询）。"""
     d = day.isoformat()
-    alerts = {r["level"]: r["n"] for r in all_(conn, "SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' GROUP BY level", (project_id,))}
+    alerts = {r["level"]: r["n"] for r in all_(conn, f"SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND {F.CURRENT_ALERT} AND status='open' AND rule<>'stale' GROUP BY level", (project_id,))}
     safety = one(conn, """SELECT SUM(status IN ('open','rectifying','rejected')) open, SUM(status IN ('open','rectifying','rejected') AND level='high') high,
                           SUM(status IN ('open','rejected') AND due_date < ?) overdue, SUM(status='resolved') resolved, COUNT(*) total
                           FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NOT NULL AND status<>'dismissed'""", (d, project_id))
@@ -66,8 +66,8 @@ def kpis(conn, project_id: int, day: date) -> dict:
     techs = one(conn, "SELECT COUNT(*) n FROM users WHERE project_id=? AND role='tech' AND active=1", (project_id,))["n"]
     # 今日有现场记录（随手记/日志）的技术员数；本周已确认的技术员数
     done = one(conn, """SELECT COUNT(DISTINCT u.id) n FROM users u WHERE u.project_id=? AND u.role='tech' AND u.active=1 AND (
-                        EXISTS (SELECT 1 FROM notes n WHERE n.author_id=u.id AND n.note_date=?) OR
-                        EXISTS (SELECT 1 FROM logs l WHERE l.author_id=u.id AND l.log_date=? AND l.period='day' AND l.mode='ai'))""",
+                        EXISTS (SELECT 1 FROM notes n WHERE n.author_id=u.id AND n.unit_company=u.company AND n.unit_role=u.role AND n.note_date=?) OR
+                        EXISTS (SELECT 1 FROM logs l WHERE l.author_id=u.id AND l.unit_owner=u.company AND l.unit_role=u.role AND l.log_date=? AND l.period='day' AND l.mode='ai'))""",
                (project_id, d, d))["n"]
     ws = (day - timedelta(days=day.weekday())).isoformat()
     lws = (day - timedelta(days=day.weekday() + 7)).isoformat()
@@ -92,7 +92,7 @@ def kpis(conn, project_id: int, day: date) -> dict:
                    "week_source": "record" if wk.get("record_actual") is not None else ("system" if wk.get("system") is not None else None),
                    "week_self": wk.get("system_self"), "week_approved": wk.get("system_approved"),
                    "week_planned": wk.get("planned"), "prev_week": prev.get("record_actual") if prev.get("record_actual") is not None else prev.get("system"),
-                   "currency": ov["currency"], "month_forecast": ov["month_forecast"]},
+                   "currency": wk.get("currency") or "", "month_forecast": ov["month_forecast"]},
         "p6": {"data_date": imp["data_date"], "file": imp["file_name"]} if imp else None,
         "samples": c["samples"],
     }
@@ -130,7 +130,7 @@ def facts_text(conn, project_id: int, k: dict, pf: dict | None = None) -> str:
     # 依据第一行就写明所用 P6 批次；每条预警写明判定日与它判定时的 P6 数据日期
     L.append(f"待确认进度预警：红{k['alerts']['red']} 橙{k['alerts']['orange']} 黄{k['alerts']['yellow']}"
              + (f"（P6 数据日期 {pf['p6_data_date']}）" if pf.get("p6_data_date") else ""))
-    for a in all_(conn, "SELECT * FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' AND level IN ('red','orange') ORDER BY level DESC, id LIMIT 5", (project_id,)):
+    for a in all_(conn, f"SELECT * FROM alerts WHERE project_id=? AND {F.CURRENT_ALERT} AND status='open' AND rule<>'stale' AND level IN ('red','orange') ORDER BY level DESC, id LIMIT 5", (project_id,)):
         L.append(f"[W{a['id']}] {a['title']}（{F.judged_on(a['as_of'], F.import_date(conn, a['import_id']))}）；分析：{F.alert_judgement(conn, a)}")
     L.append("【事实底稿】\n" + F.render_project(pf))  # 里程碑按期概率缺值写“未知”，不当作 0%
     s = k["safety"]
@@ -289,7 +289,8 @@ def _snapshot(conn, project_id: int, k: dict, pf: dict) -> dict:
     """生成简报时的依据快照：当前 P6 批次、最新里程碑预测、未关闭预警、事实底稿列出的预警、计数签名。"""
     _an.names(conn, project_id)   # 载入作业简称表，_mentions 按简称也能认出提到的作业
     return {"imp": p6.current_import(conn, project_id), "forecast": _forecast_ref(conn, project_id),
-            "rows": all_(conn, "SELECT * FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' ORDER BY id", (project_id,)),
+            "rows": all_(conn, f"SELECT * FROM alerts WHERE project_id=? AND {F.CURRENT_ALERT} AND status='open' AND rule<>'stale' ORDER BY id", (project_id,)),
+            "node_warnings": pf.get("node_warnings", []),
             "listed": {i for f in pf["lag_alerts"] for i in f["alert_ids"]}, "counts": count_sig(k)}
 
 
@@ -300,7 +301,7 @@ def _refs(snap: dict, content: dict) -> dict:
     imp = snap["imp"]
     return {"p6_import": imp["id"] if imp else None, "p6_data_date": imp["data_date"] if imp else None, "forecast": snap["forecast"],
             "alerts": [F.alert_ref(r) for r in snap["rows"] if r["id"] in snap["listed"] or r["activity_code"] in codes],
-            "codes": codes, "counts": snap["counts"]}
+            "codes": codes, "counts": snap["counts"], "node_warnings": snap["node_warnings"]}
 
 
 def stale_reasons(conn, project_id: int, c: dict, k: dict) -> tuple[list[str], set[str]]:
@@ -311,11 +312,16 @@ def stale_reasons(conn, project_id: int, c: dict, k: dict) -> tuple[list[str], s
     _an.names(conn, project_id)
     refs = c.get("refs")
     texts = _texts(c)
-    open_codes = {r["activity_code"] for r in all_(conn, "SELECT DISTINCT activity_code FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale'", (project_id,))}
+    open_codes = {r["activity_code"] for r in all_(conn, f"SELECT DISTINCT activity_code FROM alerts WHERE project_id=? AND {F.CURRENT_ALERT} AND status='open' AND rule<>'stale'", (project_id,))}
     if refs is not None:
         imp = p6.current_import(conn, project_id)
         if (imp["id"] if imp else None) != refs.get("p6_import"):
-            reasons.append(f"P6 数据日期 {refs.get('p6_data_date') or '无'} → {imp['data_date'] if imp else '无'}")
+            if imp and refs.get("p6_data_date") == imp["data_date"] and refs.get("p6_import"):
+                reasons.append(f"P6 同日换版（{imp['data_date']}），批次 #{refs['p6_import']} → #{imp['id']}")
+            else:
+                reasons.append(f"P6 数据日期 {refs.get('p6_data_date') or '无'} → {imp['data_date'] if imp else '无'}")
+        if refs.get("node_warnings", []) != F.node_warnings(conn, project_id):
+            reasons.append("节点条件推算或处置状态已更新")
         fc, old_fc = _forecast_ref(conn, project_id), refs.get("forecast")
         if "forecast" in refs and (fc or {}).get("sig") != (old_fc or {}).get("sig"):
             reasons.append(f"里程碑预测已重算（{(fc or {}).get('at', '')[5:16].replace('T', ' ') or '无'}）")
@@ -412,7 +418,7 @@ def latest(conn, project_id: int, day: str | None = None) -> dict | None:
     c["basis"] = basis(c)
     # 旧简报底稿只有待确认的计数：补一行当前“已确认未关闭”的真实数（经理首页“进度风险”、预警页“红色预警”同一口径，验收 B2）
     if not any("已确认未关闭" in t for t in c["basis"]["lines"]):
-        cf = {r["level"]: r["n"] for r in all_(conn, "SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND status='confirmed' AND rule<>'stale' GROUP BY level", (project_id,))}
+        cf = {r["level"]: r["n"] for r in all_(conn, f"SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND {F.CURRENT_ALERT} AND status='confirmed' AND rule<>'stale' GROUP BY level", (project_id,))}
         c["basis"]["lines"].insert(min(1, len(c["basis"]["lines"])), f"已确认未关闭进度预警（当前）：红 {cf.get('red', 0)} 橙 {cf.get('orange', 0)} 黄 {cf.get('yellow', 0)}")
     return c
 
@@ -421,7 +427,7 @@ def decision_queue(conn, project_id: int, limit: int = 30, role: str | None = No
     """项目经理“待我决策”：各 Agent 需要人拍板的事项，统一排序。
     AI 候选隐患也在这里（type=candidate，“确认并派单/不采纳”）：安全主管看全部，其他岗位（项目经理）只看高风险候选。"""
     q = []
-    for a in all_(conn, "SELECT * FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' AND level IN ('red','orange') ORDER BY level DESC, id DESC LIMIT 15", (project_id,)):
+    for a in all_(conn, f"SELECT * FROM alerts WHERE project_id=? AND {F.CURRENT_ALERT} AND status='open' AND rule<>'stale' AND level IN ('red','orange') ORDER BY level DESC, id DESC LIMIT 15", (project_id,)):
         exp = loads(a["explanation_json"], {}) or {}
         q.append({"type": "alert", "id": a["id"], "agent": "进度Agent", "agent_key": "progress", "status": a["status"], "level": "high" if a["level"] == "red" else "medium", "title": a["title"],
                   "detail": F.alert_judgement(conn, a), "suggest": (exp.get("measures") or [{}])[0].get("action", ""), "link": f"alert?id={a['id']}"})
@@ -466,6 +472,7 @@ def cockpit(conn, project_id: int, day: str | None = None) -> dict:
                                  SUM(confirmed_at IS NULL AND status='open') cand FROM findings WHERE project_id=? AND agent='safety'
                                  AND substr(created_at,1,10)>? GROUP BY day ORDER BY day""", (project_id, (d - timedelta(days=28)).isoformat()))
     return {"kpis": k, "brief": latest(conn, project_id, d.isoformat()), "milestones": (fc or {}).get("milestones", [])[:8],
+            "forecast_import_id": (fc or {}).get("import_id"),
             "output_series": ov["series"], "currency": ov["currency"], "log_trend": trend, "safety_trend": safety_trend,
             "safety_cand": one(conn, "SELECT COUNT(*) n FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NULL AND status='open'", (project_id,))["n"],
             "project": one(conn, "SELECT name, config_json FROM projects WHERE id=?", (project_id,))}

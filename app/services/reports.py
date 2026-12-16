@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 import time
+import io
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 from collections import defaultdict
 from datetime import date, timedelta
 from pathlib import Path
@@ -18,6 +20,112 @@ from . import act_names as _an
 
 LEVEL_NAMES = {"red": "红色", "orange": "橙色", "yellow": "黄色"}
 STATUS_NAMES = {"open": "待处理", "confirmed": "已确认", "false_alarm": "误报", "closed": "已关闭"}
+_QUANTITY = re.compile(r"(?<![A-Za-z\d.])(\d+(?:\.\d+)?)\s*"
+                       r"(立方米|平方米|立方|平方|方(?!面)|米|吨|根|片|㎡|(?:m\^?[23]|m[²³]|km|m|t|nos?)(?![a-z\d]))", re.I)
+_TEXT_QUANTITY = re.compile(r"[零一二三四五六七八九十百千万]+\s*(方|根|米|吨|立方|平方)")
+
+
+# 按完整标识核验。保留编号前缀、大小写、前导零，不能因数字恰好等于工程量而放行。
+_REFERENCE = re.compile(
+    r"(?P<date>(?<!\d)(?:\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?|\d{1,2}月\d{1,2}日)(?!\d))"
+    r"|(?P<station>(?<![A-Za-z\d])(?:[A-Za-z]*[Kk]|[Cc][Hh])\s*\d+\s*\+\s*\d+(?:\.\d+)?)"
+    r"|(?P<pier>(?<![\d.])\d+\s*[#号]\s*墩)"
+    r"|(?P<document>(?<![A-Za-z\d])(?=[A-Za-z\d_－./-]*\d)(?=[A-Za-z\d./]*[-_－])"
+    r"[A-Za-z][A-Za-z\d]*(?:[-_－./][A-Za-z\d]+)+)")
+_DOCUMENT_CONTEXT = re.compile(r"编号|单号|票号|原单|登记|重复|重报|剔除|扣除|核减|更正|冲销|作废")
+
+
+def _document_use(text, match):
+    """只认可有单号或更正语境的独立标记，不能把紧跟单位的数值当作编号。"""
+    before = re.split(r"[。；;，,\n]", text[:match.start()])[-1][-16:]
+    after = re.split(r"[。；;，,\n]", text[match.end():], maxsplit=1)[0][:16]
+    return (_DOCUMENT_CONTEXT.search(before + " " + after)
+            and not re.search(r"[-_－/＋+.·]\s*$", before)
+            and not re.match(r"\s*(?:[-_－/＋+]|[.·][A-Za-z\d]|[%％]|立方|平方|[米吨根片方人台张项天个套车次]|m|km|t|nos?\b)", after, re.I))
+
+
+def _verified_documents(facts):
+    """只读本报冻结索引，不把更正理由里的旧数量或其他数字送进起草提示词。"""
+    approved = {(p.get("code"), lid): p for p in facts.get("progress", []) for lid in p.get("log_ids_approved", [])}
+    references = defaultdict(list)
+    totals = defaultdict(float)
+    for entry in (facts.get("field_index") or {}).get("entries", []):
+        code = entry.get("code")
+        if ((code, entry.get("log_id")) in approved and entry.get("origin") == "approved"
+                and isinstance(entry.get("qty"), (int, float))):
+            totals[code, norm_unit(entry.get("unit") or "")] += entry["qty"]
+        reason = entry.get("correction_reason") or ""
+        numbers = [m for m in _REFERENCE.finditer(reason) if m.lastgroup == "document"]
+        for m in numbers:
+            references[m[0]].append((entry, len(numbers) == 1 and _document_use(reason, m)))
+    verified = set()
+    for token, uses in references.items():
+        if len(uses) != 1:  # 同号多处引用，不能判定是哪笔更正
+            continue
+        e, explicit = uses[0]
+        choice = e.get("choice") or {}
+        progress = approved.get((e.get("code"), e.get("log_id")))
+        unit = norm_unit(e.get("unit") or "")
+        total = round(totals[e.get("code"), unit], 2)
+        if (explicit and progress and e.get("period") == "week" and e.get("origin") == "approved"
+                and e.get("confirmed_at") and choice.get("decision") == "modify"
+                and e.get("qty") is not None and choice.get("final") == e["qty"] and choice.get("ai") != e["qty"]
+                and unit and any(norm_unit(q["unit"]) == unit and q.get("approved") == total
+                                 and q.get("qty") == round(total + q.get("self", 0), 2) for q in progress["qty"])):
+            verified.add(token)
+    return verified
+
+
+def _reference_key(m):
+    if m.lastgroup == "date":
+        return ("date", *(int(n) for n in re.findall(r"\d+", m[0])))
+    return m.lastgroup, re.sub(r"\s+", "", m[0]).upper().replace("#", "号")
+
+
+def number_checks(narrative: dict, facts: dict, prompt: str) -> list[dict]:
+    """同一个数字也可能是日期、人数或百分比。写作完成量时，另核对数量和单位。"""
+    issues = []
+    known = {_reference_key(m) for m in _REFERENCE.finditer(prompt) if m.lastgroup != "document"}
+    known |= {("date", key[2], key[3]) for key in known if key[0] == "date" and len(key) == 4}
+    documents = _verified_documents(facts)
+    allowed = {(q["qty"], norm_unit(q["unit"])) for p in facts.get("progress", []) for q in p["qty"]}
+    fields = {"progress", "overview"} | {s["key"] for s in facts.get("template", {}).get("sections", [])
+                                        if s.get("table") == "progress"}
+    for field, value in narrative.items():
+        text = "；".join(value) if isinstance(value, list) else str(value)
+
+        def check_reference(match):
+            if match.lastgroup == "document":
+                valid = field in fields and match[0] in documents and _document_use(text, match)
+            else:
+                valid = _reference_key(match) in known
+            if not valid:
+                issues.append({"field": field, "number": match[0]})
+            return " "  # 仅遮住本次已核验的完整标识，不影响相邻数字
+
+        scrub = _REFERENCE.sub(check_reference, text)
+        issues.extend(report_agent.number_guard({field: scrub}, prompt))
+        if field not in fields:
+            continue
+        for match in _QUANTITY.finditer(text):
+            number, unit = match.groups()
+            if (float(number), norm_unit(unit)) not in allowed:
+                issue = {"field": field, "number": number}
+                if issue not in issues:
+                    issues.append(issue)
+    return issues
+
+
+def has_snapshot(facts: dict) -> bool:
+    """详情、起草和 Word 都要用的基础底稿。旧稿没有后增的溯源索引也可照常阅读。"""
+    if not isinstance(facts, dict) or not isinstance(facts.get("logs"), dict):
+        return False
+    logs = facts["logs"]
+    return (all(isinstance(facts.get(k), str) and facts[k] for k in ("project", "period_start", "period_end"))
+            and isinstance(facts.get("photos"), int) and isinstance(logs.get("ids"), list)
+            and all(isinstance(logs.get(k), int) for k in ("count", "authors"))
+            and all(isinstance(facts.get(k), list) for k in
+                    ("progress", "issues", "next", "labor", "machinery", "alerts", "works")))
 
 
 def period_for(kind: str, ref: str | None) -> tuple[str, str]:
@@ -28,6 +136,43 @@ def period_for(kind: str, ref: str | None) -> tuple[str, str]:
     start = d.replace(day=1)
     nxt = (start + timedelta(days=32)).replace(day=1)
     return start.isoformat(), (nxt - timedelta(days=1)).isoformat()
+
+
+def _finding_sources(rows):
+    from .findings import status_label
+    result = []
+    for row in rows:
+        data = loads(row["body_json"], {}) or {}
+        original = row["ref_id"] if row["ref_type"] == "media" else data.get("media_id")
+        result.append({"id": row["id"], "title": row["title"], "created_at": row["created_at"],
+                       "confirmed_at": row["confirmed_at"], "resolved_at": row["resolved_at"],
+                       "revision": row.get("handling_version"), "status": row["status"],
+                       "label": status_label(row),
+                       "before": original if isinstance(original, int) else None, "after": row["rectify_media_id"]})
+    return result
+
+
+def _inspections(conn, pid, start, end):
+    """保留监理登记与证据齐备两个结论。旧批次保留在原期，不能证明本批放行。"""
+    from . import conceal
+    rows = all_(conn, """SELECT * FROM conceal_records WHERE project_id=?
+            AND substr(COALESCE(NULLIF(inspection_date,''),created_at),1,10) BETWEEN ? AND ? ORDER BY id""",
+                (pid, start, end))
+    out = []
+    for row in rows:
+        check = conceal.verified_snapshot(conn, row)
+        missing = check.get("shots") or []
+        complete = check.get("complete") is True
+        batch, current = conceal._basis(conn, row)
+        status = conceal.STATUS_NAME.get(row["status"], "待核")
+        if row["status"] == "passed" and not complete:
+            status = "已登记通过，证据待补核"
+        elif row.get("correcting"):
+            status = "补正复核通过" if row["status"] == "passed" else "补正中 · " + status
+        out.append({"id": row["id"], "revision": row.get("revision"), "part": row["part"],
+                    "date": row["inspection_date"] or row["created_at"][:10], "batch": batch, "current": current,
+                    "status": row["status"], "label": status, "complete": complete, "missing_shots": missing})
+    return out
 
 
 def build_facts(conn, project_id: int, start: str, end: str, *, field_index: dict | None = None) -> dict:
@@ -50,12 +195,20 @@ def build_facts(conn, project_id: int, start: str, end: str, *, field_index: dic
     last_pct: dict[str, float] = {}
     labor_sum, mach_sum, labor_days, mach_days = defaultdict(float), defaultdict(float), defaultdict(set), defaultdict(set)
     materials: dict[tuple, float] = defaultdict(float)
-    # 索引和统计读同一批记录。只保存版本及精确编码关联，不把人员、随手记、照片路径放进起草提示词。
+    # 索引和统计读同一批记录。更正、确认人及时间只进入留档索引，不进入起草提示词。
     by_author_code = defaultdict(list)
     if field_index is not None:
         field_index.update(days=[], entries=[])
-        decisions = {(r["ref_id"], r["field_key"]): {"ai": loads(r["ai_value"]), "final": loads(r["final_value"]), "decision": r["decision"]}
-                     for r in all_(conn, """SELECT r.ref_id, r.field_key, r.ai_value, r.final_value, r.decision
+        excel_sources = {}
+        for event in all_(conn, """SELECT e.ref_id,e.data_json FROM events e JOIN logs l
+                                 ON e.ref_id=l.id AND e.project_id=l.project_id
+                                 WHERE e.kind='log.submit' AND e.project_id=? AND l.log_date<=?
+                                 AND COALESCE(l.period_end,l.log_date)>=? ORDER BY e.id""", (project_id, end, start)):
+            frozen = loads(event["data_json"], {}) or {}
+            if frozen.get("excel_sources"):
+                excel_sources[event["ref_id"]] = frozen["excel_sources"]
+        decisions = {(r["ref_id"], r["field_key"]): r
+                     for r in all_(conn, """SELECT r.ref_id, r.field_key, r.ai_value, r.final_value, r.decision, r.reason
                                             FROM review_fields r JOIN logs l ON l.id=r.ref_id AND l.project_id=r.project_id
                                             WHERE r.project_id=? AND r.ref_type='log' AND r.kind='week_progress'
                                             AND l.period='week' AND l.log_date<=? AND l.period_end>=?""", (project_id, end, start))}
@@ -64,14 +217,14 @@ def build_facts(conn, project_id: int, start: str, end: str, *, field_index: dic
         if field_index is not None:
             field_index["days"].append({"id": lg["id"], "date": lg["log_date"], "version": lg["version"]})
             for code in {row.get("activity_code") for row in c.get("progress", []) if row.get("activity_code")}:
-                by_author_code[lg["author_id"], code].append((lg["log_date"], lg["id"]))
-        excel_qty = any("X" in (p.get("sources") or []) and p.get("activity_code") for p in c.get("progress", []))
+                by_author_code[lg["author_id"],lg["unit_owner"],lg["unit_role"],code].append((lg["log_date"], lg["id"]))
         for w in c.get("works", []):
             work = {"log_id": lg["id"], "date": lg["log_date"], "code": w.get("activity_code"),
                     "text": f"{w.get('part', '')}{w.get('process', '')}：{w.get('desc', '')}".strip("：")}
-            # 原表概况与日报自报数可能已被周确认更正。留存原文，起草只带工序，不让旧数成为报表数字依据。
-            if excel_qty and w.get("sources") == ["X"]:
-                work["process_only"] = f"{w.get('part') or ''} {w.get('process') or ''}".strip() if w.get("process") else ""
+            # 各渠道日报原数都可能在周确认时更正。留原文供追溯，起草及数字守卫不采信自由文本中的旧量。
+            if c.get("progress") or _QUANTITY.search(work["text"]) or _TEXT_QUANTITY.search(work["text"]):
+                process = (w.get("process") or "").strip()
+                work["process_only"] = process if not _QUANTITY.search(process) and not _TEXT_QUANTITY.search(process) else ""
             works.append(work)
         for x in c.get("labor", []):
             if x.get("count") is not None:
@@ -91,18 +244,29 @@ def build_facts(conn, project_id: int, start: str, end: str, *, field_index: dic
     qty_by: dict[str, dict[str, dict[str, float]]] = {"self": defaultdict(lambda: defaultdict(float)), "approved": defaultdict(lambda: defaultdict(float))}
     unit_labels = {}
     prog_logs: dict[str, dict[str, list[int]]] = {"self": defaultdict(list), "approved": defaultdict(list)}
-    for r in all_(conn, """SELECT lp.*, l.status lstatus, l.author_id, l.version, l.period, l.log_date start_day, l.period_end
-                          FROM log_progress lp JOIN logs l ON l.id=lp.log_id AND l.project_id=lp.project_id WHERE lp.project_id=? AND l.status IN ('submitted','approved')
+    for r in all_(conn, """SELECT lp.*, l.status lstatus, l.author_id, l.version, l.period, l.log_date start_day,
+                          l.period_end, u.name reviewer, l.reviewed_at,l.unit_owner,l.unit_role,l.unit_company,l.unit_source,l.unit_version
+                          FROM log_progress lp JOIN logs l ON l.id=lp.log_id AND l.project_id=lp.project_id
+                          LEFT JOIN users u ON u.id=l.reviewed_by AND u.project_id=l.project_id
+                          WHERE lp.project_id=? AND l.status IN ('submitted','approved')
                           AND lp.voided_at IS NULL AND lp.log_date BETWEEN ? AND ? ORDER BY lp.log_date, lp.id""", (project_id, start, end)):
         tk = "approved" if r["lstatus"] == "approved" else "self"
         if field_index is not None:
             # 周确认可能人工更正、补录，不拆摊到天。日报只能作为同人、同期、同作业的对照。
-            related = [lid for day, lid in by_author_code[r["author_id"], r["activity_code"]]
+            related = [lid for day, lid in by_author_code[r["author_id"],r["unit_owner"],r["unit_role"],r["activity_code"]]
                        if r["start_day"] <= day <= (r["period_end"] or r["start_day"])]
-            field_index["entries"].append({"log_id": r["log_id"], "version": r["version"], "origin": tk,
+            decision = decisions.get((r["log_id"], r["activity_code"]))
+            choice = ({"ai": loads(decision["ai_value"]), "final": loads(decision["final_value"]),
+                       "decision": decision["decision"]} if decision else None)
+            excel = excel_sources.get(r["log_id"], {}).get(str(r["id"]))
+            field_index["entries"].append({**({"excel_rows": excel} if excel else {}), "log_id": r["log_id"], "version": r["version"], "origin": tk,
+                                           "company": r["unit_company"] or "归属待核", "unit_source":r["unit_source"] or "旧版缺证",
+                                           "unit_version":r["unit_version"],
                                            "code": r["activity_code"], "qty": r["qty"], "unit": r["unit"],
                                            "pct": r["pct"], "period": r["period"], "date": r["log_date"],
-                                           "choice": decisions.get((r["log_id"], r["activity_code"])),
+                                           "choice": choice, "correction_reason": decision["reason"] if decision else "",
+                                           "confirmed_by": r["reviewer"] if tk == "approved" else None,
+                                           "confirmed_at": r["reviewed_at"] if tk == "approved" else None,
                                            "days": related if r["period"] == "week" else [r["log_id"]]})
         if r["qty"] is not None:
             unit = unit_labels.setdefault((r["activity_code"], norm_unit(r["unit"])), r["unit"] or "")
@@ -158,18 +322,27 @@ def build_facts(conn, project_id: int, start: str, end: str, *, field_index: dic
             out_facts.update(total=None, self_total=None, approved_total=None)
     else:
         out_facts = {"total": None}
-    fs = all_(conn, """SELECT * FROM findings WHERE project_id=? AND agent='safety' AND confirmed_at IS NOT NULL AND status<>'dismissed' AND substr(created_at,1,10) BETWEEN ? AND ?""", (project_id, start, end))
+    rows = all_(conn, """SELECT * FROM findings WHERE project_id=? AND agent IN ('safety','quality')
+                     AND status<>'dismissed' AND substr(created_at,1,10) BETWEEN ? AND ? ORDER BY id""",
+                (project_id, start, end))
+    fs = [x for x in rows if x["agent"] == "safety" and x["confirmed_at"]]
+    candidates = [x["id"] for x in rows if x["agent"] == "safety" and not x["confirmed_at"] and x["status"] == "open"]
+    qs = [x for x in rows if x["agent"] == "quality" and x["confirmed_at"] and x["kind"] != "qc_reminder"]
     cats: dict[str, int] = defaultdict(int)
     for f in fs:
         cats[(loads(f["body_json"], {}) or {}).get("category") or "日志上报"] += 1
     open_high = all_(conn, """SELECT id, title, due_date FROM findings WHERE project_id=? AND agent='safety' AND level='high' AND confirmed_at IS NOT NULL
-                              AND status IN ('open','rectifying','rejected') ORDER BY id""", (project_id,))
-    safety = {"found": len(fs), "high": sum(1 for f in fs if f["level"] == "high"), "resolved": sum(1 for f in fs if f["status"] == "resolved"),
+                              AND substr(created_at,1,10)<=? AND status IN ('open','rectifying','rejected') ORDER BY id""", (project_id, end))
+    safety = {"pending": len(candidates), "pending_ids": candidates, "records": _finding_sources(fs),
+              "found": len(fs), "high": sum(1 for f in fs if f["level"] == "high"), "resolved": sum(1 for f in fs if f["status"] == "resolved"),
               "open": sum(1 for f in fs if f["status"] in ("open", "rectifying", "rejected")), "by_category": dict(cats), "open_high": open_high}
-    q = one(conn, """SELECT SUM(kind<>'qc_reminder') i, SUM(kind='qc_reminder') r FROM findings WHERE project_id=? AND agent='quality' AND status<>'dismissed' AND confirmed_at IS NOT NULL
-                     AND substr(created_at,1,10) BETWEEN ? AND ?""", (project_id, start, end))
+    quality = {"issues": len(qs), "resolved": sum(x["status"] == "resolved" for x in qs), "records": _finding_sources(qs),
+               "reminders": sum(x["agent"] == "quality" and x["kind"] == "qc_reminder" and bool(x["confirmed_at"]) for x in rows),
+               "inspections": _inspections(conn, project_id, start, end)}
+    from . import recovery_tracking
     return {
-        "milestones": milestones, "output": out_facts, "safety": safety, "quality": {"issues": q["i"] or 0, "reminders": q["r"] or 0},
+        "recovery_changes": recovery_tracking.changes(conn, project_id, start, end),
+        "milestones": milestones, "output": out_facts, "safety": safety, "quality": quality,
         "project": project["name"], "period_start": start, "period_end": end,
         "p6_import_id": imp["id"] if imp else None,
         "p6": {"file": imp["file_name"], "data_date": imp["data_date"]} if imp else None,
@@ -207,7 +380,9 @@ def sources_changed(conn, project_id: int, facts: dict) -> bool:
     if index is not None and index != facts["field_index"]:
         return True
     fields = ("p6_import_id", "logs", "progress", "output", "works", "labor", "machinery", "materials", "issues",
-              "safety", "quality", "alerts", "milestones")
+              "safety", "quality", "alerts", "milestones", "next")
+    if "recovery_changes" in facts:
+        fields += ("recovery_changes",)
     if "photo_refs" in facts:
         fields += ("photo_refs",)
     return any(fresh[k] != facts.get(k) for k in fields)
@@ -242,7 +417,16 @@ def report_photos(facts: dict) -> list[dict]:
     return photos
 
 
-def generate(conn, project_id: int, user: dict, kind: str, ref: str | None) -> dict:
+def snapshot_names(facts):
+    """重开、下载均按成稿时的作业名称展示，旧稿从已冻结的统计行还原。"""
+    rows = [r for k in ("progress", "milestones", "next") for r in facts.get(k, [])
+            if r.get("code") and r.get("name")]
+    names = _an.build(rows)
+    names.update(facts.get("activity_labels", {}))
+    return names
+
+
+def generate(conn, project_id: int, user: dict, kind: str, ref: str | None, *, previous_id=-1) -> dict:
     start, end = period_for(kind, ref)
     t0 = time.monotonic()
     index = {}
@@ -255,14 +439,23 @@ def generate(conn, project_id: int, user: dict, kind: str, ref: str | None) -> d
     result = call_json(
         f"report.{kind}", system=report_agent.system_prompt(tpl), user=prompt,
         prompt_version=report_agent.PROMPT_VERSION, mock=lambda: report_agent.mock(facts, tpl), validate=lambda d: report_agent.normalize(d, tpl),
-        project_id=project_id, user_id=user["id"], max_tokens=3500, input_meta={"logs": facts["logs"]["count"], "period": [start, end]},
+        project_id=project_id, user_id=user["id"], max_tokens=3500, input_meta={"logs": facts["logs"]["count"], "period": [start, end],
+            "day_ids": sorted({d["id"] for d in index["days"]} | {e["log_id"] for e in index["entries"]})},
     )
     facts["draft_provider"] = result.provider
     stance = report_agent.stance_fix(result.data, facts)   # 定性与表格/预警矛盾的句子先改掉，再做数字守卫（验收 I11）
-    guard = stance + report_agent.number_guard(result.data, prompt)
-    tcheck = report_agent.template_check(result.data, tpl)
     facts["field_index"] = index
+    guard = stance + number_checks(result.data, facts, prompt)
+    tcheck = report_agent.template_check(result.data, tpl)
+    names = _an.names(conn, project_id)
+    facts["activity_labels"] = {c: names[c] for c in snapshot_names(facts) if c in names}
     with tx(conn):
+        # 另一窗口在模型运行期间已起草同周期稿件，沿用该稿，避免一次交接生成两版。
+        if previous_id != -1:
+            latest = one(conn, """SELECT * FROM reports WHERE project_id=? AND kind=? AND period_start=?
+                              AND period_end=? ORDER BY id DESC LIMIT 1""", (project_id, kind, start, end))
+            if latest and latest["id"] != previous_id:
+                return latest
         rid = insert(conn, "reports", {
             "project_id": project_id, "kind": kind, "period_start": start, "period_end": end, "facts_json": dumps(facts),
             "narrative_json": dumps(result.data), "number_check_json": dumps(guard + [{"field": x["field"], "number": "", "issue": x["issue"]} for x in tcheck]),
@@ -369,7 +562,11 @@ def table_rows(facts: dict, name: str, split: bool = True) -> tuple[list[str], l
         s = facts.get("safety") or {}
         return (["类别", "数量"], [[k, v] for k, v in (s.get("by_category") or {}).items()])
     if name == "issues":
-        return (["日期", "类型", "等级", "问题", "措施", "来源"], [[i["date"], i["type"], i["severity"], i["desc"], i["measure"], f"L{i['log_id']}"] for i in facts["issues"]])
+        return (["日期", "类型", "等级", "问题", "措施", "来源"], [[i["date"], i["type"], i["severity"], i["desc"], i["measure"], f"L{i['log_id']}"] for i in facts["issues"]] +
+                [[r["day"], "赶工跟踪", "—", f"{r['label']} · 原试算全线 {r['expected']}" +
+                  (" · " + "、".join(a["name"] for a in r["activities"]) if r.get("activities") else ""), r["status"],
+                  (f"例会#{r['meeting']} / " if r.get("meeting") else "") + f"复盘#{r['case']} / 行动项#{r['item']}"]
+                 for r in facts.get("recovery_changes", [])])
     if name == "next":
         return (["作业", "计划开始", "计划完成", "关键"], [[f"{n['code']} {n['name']}", n["start"], n["finish"], "是" if n["critical"] else ""] for n in facts["next"]])
     return [], []
@@ -379,10 +576,69 @@ def superseded_ids(conn, project_id: int) -> set[int]:
     """历史草稿（RJ 10-18）：同类、同周期已有更新的一份（新起草的或已发布的）后，旧草稿不再算待办，列表里标“历史草稿”，也不能再发布。"""
     return {r["id"] for r in all_(conn, """SELECT r.id FROM reports r WHERE r.project_id=? AND r.status='draft' AND EXISTS (
                                           SELECT 1 FROM reports n WHERE n.project_id=r.project_id AND n.kind=r.kind AND n.period_start=r.period_start
-                                          AND n.period_end=r.period_end AND n.id<>r.id AND (n.status='published' OR n.id>r.id))""", (project_id,))}
+                                          AND n.period_end=r.period_end AND n.id>r.id)""", (project_id,))}
 
 
-def to_docx(report: dict, hide_split: bool = False, *, images=(), output=None) -> Path | None:
+def read_version(conn, project_id: int, rid: int):
+    """一次读出同一版本的正文和最近一次写入。用审计流水号区分同秒、同文的多次改稿。"""
+    return one(conn, """SELECT r.*, COALESCE(a.id,0) AS revision, a.created_at AS revised_at,
+                          CASE WHEN a.action='report.returned' THEN a.detail ELSE '' END AS return_reason
+                        FROM reports r LEFT JOIN audit a ON a.id=(
+                          SELECT id FROM audit WHERE target='report:'||r.id
+                          AND action IN ('report.draft','report.returned','report.published') ORDER BY id DESC LIMIT 1)
+                        WHERE r.id=? AND r.project_id=?""", (rid, project_id))
+
+
+def returned_ids(conn, project_id: int) -> set[int]:
+    """只选最近一次处理仍是退回的草稿，供主管待办及报告清单显示。"""
+    return {row["id"] for row in all_(conn, """
+        SELECT r.id FROM reports r JOIN (
+            SELECT target, MAX(id) last_id FROM audit
+            WHERE action IN ('report.draft','report.returned','report.published') GROUP BY target
+        ) t ON t.target='report:'||r.id JOIN audit a ON a.id=t.last_id
+        WHERE r.project_id=? AND r.status='draft' AND a.action='report.returned'""", (project_id,))}
+
+
+def quantity_sources(index):
+    """经理核对数值及更正出处，不下发日志预审、自报和核定拆分。"""
+    allowed = ("log_id","version","code","qty","unit","pct","period","date","choice",
+               "correction_reason","confirmed_by","confirmed_at","days","excel_rows","company","unit_source","unit_version")
+    return {"days": [{k:d[k] for k in ("date","id","version") if k in d} for d in index["days"]],
+            "entries": [{k:e[k] for k in allowed if k in e} for e in index["entries"]]}
+
+
+_EN_SECTION = {
+    "本周施工概况": "Weekly overview", "本月施工概况": "Monthly overview", "形象进度与计划对比": "Progress against plan",
+    "关键节点预测": "Milestone forecast", "产值完成情况": "Value of work", "安全管理": "Safety", "质量管理": "Quality",
+    "存在问题及解决措施": "Issues and actions", "下周工作计划": "Next week", "下月工作计划": "Next month", "需协调事项": "Coordination",
+}
+_EN_HEAD = {
+    "作业代码": "Code", "作业名称": "Activity", "本期完成量": "Quantity", "本期完成量（合计）": "Total qty",
+    "其中分包自报": "Reported", "其中港湾核定": "Checked", "期末累计%": "Actual %", "期末计划%": "Plan %", "偏差": "Gap (pp)",
+    "节点": "Milestone", "P6日期": "P6 date", "预测": "Forecast", "按期概率": "On time", "作业": "Activity", "清单": "BOQ",
+    "工程量": "Quantity", "内部产值统计（非计量认证）": "Internal value", "工程量（合计）": "Total qty",
+    "分包自报 / 港湾核定": "Reported / checked", "其中自报 / 核定": "Reported / checked",
+    "类别": "Category", "数量": "Count", "日期": "Date", "类型": "Type", "等级": "Level", "问题": "Issue", "措施": "Action",
+    "来源": "Source", "计划开始": "Start", "计划完成": "Finish", "关键": "Critical", "指标": "Indicator", "数值": "Value", "单位": "Unit",
+}
+_EN_KPI = {
+    "last_baseline": "Weekly baseline", "last_planned": "Weekly updated plan", "last_actual": "Weekly actual",
+    "last_diff": "Weekly actual less updated plan", "pct": "Overall progress by value",
+    "plan_pct": "Planned progress", "gap": "Progress variance", "year_plan": "Annual target",
+    "year_actual": "Year to date", "cum": "Cumulative value",
+}
+
+
+def _save_docx(doc, target):
+    """统一 ZIP 元数据，使同一版本、语言、岗位和附图选择的重复下载可以按哈希复核。"""
+    raw = io.BytesIO()
+    doc.save(raw)
+    with ZipFile(raw) as src, ZipFile(target, "w") as dst:
+        for key in sorted(src.namelist()):
+            dst.writestr(ZipInfo(key), src.read(key), compress_type=ZIP_DEFLATED)
+
+
+def to_docx(report: dict, hide_split: bool = False, *, images=(), output=None, lang="zh", kpi10=None) -> Path | None:
     """hide_split=True：项目经理导出的版本，不含自报/核定拆分与相关说明（产值节照常，只读）。"""
     from docx import Document
     from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -390,14 +646,20 @@ def to_docx(report: dict, hide_split: bool = False, *, images=(), output=None) -
     from docx.shared import Cm, Pt, RGBColor
     from docx.oxml import OxmlElement
 
+    en = lang == "en"
+    published = report.get("status") == "published"
     facts, nar = loads(report["facts_json"]), loads(report["narrative_json"], {})
     guard = loads(report["number_check_json"], [])
     tpl = facts.get("template") or report_agent.default_template(report["kind"])
     if hide_split:
         facts, tpl, nar, guard = pm_scope(facts, tpl, nar, guard)
+    # 与页面一样按冻结的名称替换一次，避免遍历 Word 时临时 XML 节点地址复用导致漏处理。
+    names = snapshot_names(facts)
+    _an.enrich(nar, names)
+    _an.enrich(tpl, names)
     doc = Document()
     style = doc.styles["Normal"]
-    style.font.name = "宋体"
+    style.font.name = "Arial" if en else "宋体"
     style.element.rPr.rFonts.set(qn("w:eastAsia"), "宋体")
     style.font.size = Pt(10.5)
     section = doc.sections[0]
@@ -405,7 +667,7 @@ def to_docx(report: dict, hide_split: bool = False, *, images=(), output=None) -
     section.left_margin = section.right_margin = Cm(2.2)
     for name, size in (("Title", 20), ("Heading 1", 14)):
         heading = doc.styles[name]
-        heading.font.name = "黑体"
+        heading.font.name = "Arial" if en else "黑体"
         heading.element.rPr.rFonts.set(qn("w:eastAsia"), "黑体")
         heading.font.color.rgb = RGBColor(0, 0, 0)
         heading.font.size = Pt(size)
@@ -413,23 +675,32 @@ def to_docx(report: dict, hide_split: bool = False, *, images=(), output=None) -
         rules = heading.element.get_or_add_pPr()
         for border in rules.findall(qn("w:pBdr")):
             rules.remove(border)
-    tpl0 = facts.get("template") or {}
-    title = doc.add_heading((tpl0.get("title") or "{project} 施工报告").replace("{project}", facts["project"]), level=0)
+    kind = "Weekly" if report["kind"] == "week" else "Monthly"
+    title_text = (tpl.get("title") or "{project} 施工报告").replace("{project}", facts["project"])
+    if en:
+        title_text = f"{facts['project']} · {kind} Construction Report"
+    title = doc.add_heading(title_text, level=0)
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p = doc.add_paragraph(f"报告期：{facts['period_start']} 至 {facts['period_end']}    "
-                          f"依据日报 {facts['logs']['count']} 份 / 照片 {facts['photos']} 张"
-                          + (f"    P6数据日期：{facts['p6']['data_date']}" if facts.get("p6") else ""))
+    date_text = f"{facts['period_start']} – {facts['period_end']}"
+    summary = (f"{facts['logs']['count']} daily logs / {facts['photos']} log photos" if en
+               else f"依据日报 {facts['logs']['count']} 份 / 日志照片 {facts['photos']} 张")
+    if facts.get("p6"):
+        summary += ("    P6 data date " if en else "    P6 数据日期 ") + str(facts["p6"]["data_date"])
+    p = doc.add_paragraph(f"R{report['id']}    {date_text}    {summary}")
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    if en:
+        doc.add_paragraph("English layout. Narrative, names and source units are retained as recorded.")
 
     def table(headers, rows):
         t = doc.add_table(rows=1, cols=len(headers))
         t.style = "Table Grid"
         for i, h in enumerate(headers):
-            t.rows[0].cells[i].text = h
+            t.rows[0].cells[i].text = _EN_HEAD.get(h, h) if en else h
         for r in rows:
             cells = t.add_row().cells
             for i, v in enumerate(r):
-                cells[i].text = "" if v is None else str(v)
+                value = "" if v is None else str(v)
+                cells[i].text = {"未知":"Unknown", "是":"Yes"}.get(value, value) if en else value
         t.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
         for ri, row in enumerate(t.rows):
             row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
@@ -442,43 +713,81 @@ def to_docx(report: dict, hide_split: bool = False, *, images=(), output=None) -
                         run.font.size = Pt(9 if len(headers) >= 7 else 10)
         return t
 
-    for sec in tpl["sections"]:
-        doc.add_heading(sec["title"], level=1)
+    for i, sec in enumerate(tpl["sections"], 1):
+        title = sec["title"]
+        if en:
+            text = _SEC_NO.sub("", title)
+            title = f"{i}. {_EN_SECTION.get(text, text)}"
+        doc.add_heading(title, level=1)
         val = nar.get(sec["key"])
         if sec["type"] == "list":
             for c in val or []:
-                doc.add_paragraph(c, style="List Bullet")
+                doc.add_paragraph(c.removeprefix("【资料代录】"), style="List Bullet")
             if not val:
-                doc.add_paragraph("无")
+                doc.add_paragraph("None" if en else "无")
         elif val:
-            doc.add_paragraph(val)
+            doc.add_paragraph(val.removeprefix("【资料代录】"))
+        if sec["key"] in ("safety", "quality"):
+            safety = sec["key"] == "safety"
+            group = facts.get(sec["key"]) or {}
+            if "records" in group:
+                if safety:
+                    doc.add_paragraph(f"本期发现，按起草时状态统计。待确认候选 {group['pending']} 项，另列不计入台账。"
+                                      f"已确认 {group['found']} 项，其中已闭环 {group['resolved']} 项。")
+                else:
+                    doc.add_paragraph(f"本期质量问题 {group['issues']} 项，其中已闭环 {group['resolved']} 项。")
+                if group["records"]:
+                    table(["编号", "发现日期", "问题", "起草时状态", "原图 / 整改图编号"],
+                          [[("S" if safety else "Q") + str(x["id"]), x["created_at"][:10], x["title"], x["label"],
+                            f"{x['before'] or '—'} / {x['after'] or '—'}"] for x in group["records"]])
+                if group.get("inspections"):
+                    table(["验收单", "日期", "部位", "登记与核查", "缺照"],
+                          [[f"#{x['id']}", x["date"], x["part"], x["label"] + ("" if x["current"] else "（非当前批次）"),
+                            len(x["missing_shots"]) if x["complete"] or x["missing_shots"] else "待核"] for x in group["inspections"]])
         if sec.get("table"):
             headers, rows = table_rows(facts, sec["table"], split=not hide_split)
             if rows:
-                table(headers, rows)
-    doc.add_heading("附：数据来源说明", level=1)
+                table(headers, _an.enrich(rows, names))
+    if kpi10 and kpi10.get("items"):
+        doc.add_heading("Weekly indicators" if en else "公司周报十项指标", level=1)
+        items = [[_EN_KPI.get(k["key"], k["label"]) if en else k["label"],
+                  "—" if k["value"] is None else str(k["value"]), k["unit"]] for k in kpi10["items"]]
+        table(["指标", "数值", "单位"], items)
+        doc.add_paragraph(("Source version " if en else "来源版本 ") + str(kpi10["source"]["version"])
+                          + ("    — indicates missing data." if en else "    — 表示暂无数据。"))
+    doc.add_heading("Source notes" if en else "附：数据来源说明", level=1)
     provider = facts.get("draft_provider")
-    source = "离线模拟起草，仅供演练" if provider == "mock" else ("AI 辅助起草" if provider else "原起草来源未记录")
-    state = "已审核发布" if report.get("status") == "published" else "草稿，尚未发布"
-    doc.add_paragraph(f"本期数据依据施工日志、计划及相关台账汇总。{source}。{state}。"
-                      f"引用编号 L 为施工日志编号（共 {len(facts['logs']['ids'])} 份），W 为进度预警编号。")
-    if not hide_split:
-        doc.add_paragraph("工程量分两层：分包自报＝技术员已提交、待港湾审核的数量；港湾核定＝港湾已审核通过的数量；二者相加为合计。"
-                          "被退回的数量不计入。产值为内部产值统计（非计量认证），不是业主计量或结算金额。")
+    if en:
+        source = {"mock":"Offline simulation for rehearsal only", "manual":"Manual draft"}.get(
+            provider, "AI-assisted draft" if provider else "Drafting source unavailable")
+        state = "Reviewed and published" if published else "Unpublished draft"
+        doc.add_paragraph(f"{source}. {state}. L identifies daily logs. W identifies schedule alerts.")
+        if not hide_split:
+            doc.add_paragraph("Totals include reported quantities pending review and checked quantities.")
+        doc.add_paragraph("Returned quantities are excluded. Work values are internal estimates only.")
     else:
+        source = {"mock":"离线模拟起草，仅供演练", "manual":"人工起草"}.get(
+            provider, "AI 辅助起草" if provider else "原起草来源未记录")
+        state = "已审核发布" if published else "草稿，尚未发布"
+        doc.add_paragraph(f"本期数据依据施工日志、计划及相关台账汇总。{source}。{state}。"
+                          f"引用编号 L 为施工日志编号（共 {len(facts['logs']['ids'])} 份），W 为进度预警编号。")
+        if not hide_split:
+            doc.add_paragraph("分包自报为技术员已提交、待港湾审核的数量。港湾核定为港湾已审核通过的数量。二者相加为合计。")
         doc.add_paragraph("被退回的数量不计入。产值为内部产值统计（非计量认证），不是业主计量或结算金额。")
     if guard:
         nums = [x["number"] for x in guard if x.get("number")]
         if nums:
-            doc.add_paragraph(("数字核验：以下数字不在统计事实中，已由审核人逐条核实后发布：" if report.get("status") == "published"
-                               else "数字核验提示：叙述中以下数字未在统计事实中找到，请审核人核实：") + "、".join(nums))
+            note = "以下表外数字已由审核人逐条核实后发布" if published else "以下表外数字请审核人核实"
+            if en:
+                note = "Reviewer-verified additional figures" if published else "Additional figures pending review"
+            doc.add_paragraph(note + "    " + (", " if en else "、").join(nums))
     if images:
         # 本次导出附件，不修改报告或其发布快照。只使用服务端转码的去元数据副本。
-        import io
         from docx.image.exceptions import UnexpectedEndOfFileError, UnrecognizedImageError
         for i, (m, path) in enumerate(images):
             if i % 2 == 0:
-                title = doc.add_heading("附：现场影像" + ("（续）" if i else ""), level=1)
+                label = "Site photos" + (" (continued)" if i else "") if en else "附：现场影像" + ("（续）" if i else "")
+                title = doc.add_heading(label, level=1)
                 title.paragraph_format.page_break_before = True
             par = doc.add_paragraph()
             par.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -491,13 +800,14 @@ def to_docx(report: dict, hide_split: bool = False, *, images=(), output=None) -
             if shape.height > Cm(9.1):
                 shape.width = int(shape.width * Cm(9.1) / shape.height)
                 shape.height = Cm(9.1)
-            caption = doc.add_paragraph(f"图 {i+1}　{m['caption']}　{m['time']}")
+            caption_text = f"图 {i+1}　{m['caption']}　{m['time']}"
+            if en:
+                caption_text = caption_text.replace("图 ", "Fig. ").replace("施工日志", "Daily log").replace("拍摄", "Taken").replace("上传", "Uploaded")
+            caption = doc.add_paragraph(caption_text)
             caption.alignment = WD_ALIGN_PARAGRAPH.CENTER
     if output is not None:
-        _an.humanize_doc(doc)
-        doc.save(output)
+        _save_docx(doc, output)
         return None
-    out = settings.export_dir / f"report_{report['id']}{'_pm' if hide_split else ''}.docx"
-    _an.humanize_doc(doc)   # 作业代码 → 中文简称（services/act_names.py）
-    doc.save(out)
+    out = settings.export_dir / f"report_{report['id']}{'_pm' if hide_split else ''}{'_en' if en else ''}.docx"
+    _save_docx(doc, out)
     return out

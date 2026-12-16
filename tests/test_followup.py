@@ -7,7 +7,7 @@ from app.services import followup as svc
 
 def _p6():
     pm = login("pm")
-    r = pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
+    r = login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
     assert r.status_code == 200, r.text
 
 

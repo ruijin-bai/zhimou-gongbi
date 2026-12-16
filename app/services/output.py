@@ -1,4 +1,4 @@
-"""产值Agent：清单只在后台使用。AI 建立 P6 作业→清单单价映射，商务确认一次；此后按日志工程量自动算产值。
+"""产值Agent：AI 建立 P6 作业→清单单价映射，经授权确认后按日志工程量自动算产值。清单计价依据变化须复核。
 
 产值 = Σ 日志确认工程量 × 映射系数 × 清单单价（单位一致才计入；不一致或未映射的工程量单列，不补零）。
 这是内部产值统计（非计量认证），不是业主计量或结算金额。工程量分两层：分包自报（日志待审核）与港湾核定（日志已审核），合计=两者之和。
@@ -10,11 +10,11 @@ import io
 import math
 import re
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from ..ai.client import AIError, call_json
 from ..db import all_, audit, dumps, loads, now_iso, one, tx
-from . import p6
+from . import p6, parts
 from .p6ext import norm_unit
 from . import act_names as _an
 
@@ -45,10 +45,12 @@ def _sheet_rows(raw: bytes, aliases: dict) -> tuple[list[tuple], dict]:
         for i, row in enumerate(rows[:8]):
             labels = [str(c).strip().lower() if c is not None else "" for c in row]
             found = {}
-            for key, names in aliases.items():
-                for j, lab in enumerate(labels):
-                    if lab in names or any(lab.startswith(n) for n in names if len(n) >= 2):
-                        found.setdefault(key, j)
+            for j, lab in enumerate(labels):
+                # 一列只对应一个字段。英文 Unit Price 不能同时充当 Unit。
+                hits = [(len(n), key) for key, names in aliases.items() for n in names
+                        if lab == n or len(n) >= 2 and lab.startswith(n)]
+                if hits:
+                    found.setdefault(max(hits)[1], j)
             if len(found) >= 2:
                 return rows[i + 1:], found
     raise ValueError("未找到可识别的表头")
@@ -64,11 +66,25 @@ def _num(v):
         return None
 
 
+def _amount(value, label):
+    if value is None or not str(value).strip():
+        return None
+    n = _num(value)
+    if n is None:
+        raise ValueError(f"{label}不是有效数字，请核对原表")
+    return n
+
+
+def _map_time():
+    # 同一秒内否决、恢复也应区分确认依据。
+    return datetime.now().astimezone().isoformat(timespec="microseconds")
+
+
 def import_boq(conn, project_id: int, user_id: int, raw: bytes) -> dict:
     rows, m = _sheet_rows(raw, _BOQ_ALIASES)
     if "code" not in m or "name" not in m:
         raise ValueError("清单需包含“编码”和“名称”列")
-    n = 0
+    seen, review = {}, 0
     with tx(conn):
         for r in rows:
             code = str(r[m["code"]] or "").strip() if m["code"] < len(r) else ""
@@ -76,13 +92,28 @@ def import_boq(conn, project_id: int, user_id: int, raw: bytes) -> dict:
             if not code or not name:
                 continue
             g = lambda k: r[m[k]] if k in m and m[k] < len(r) else None  # noqa: E731
+            if len(code) > 60:
+                raise ValueError("清单编码超过 60 个字符，不能截断后合并")
+            data = (name[:200], str(g("unit") or "").strip(), _amount(g("unit_price"), f"{code} 单价"),
+                    str(g("currency") or "").strip().upper(), _amount(g("contract_qty"), f"{code} 数量"))
+            if code in seen:
+                if seen[code] != data:
+                    raise ValueError(f"清单编码 {code} 有冲突行，请核对后重新导入")
+                continue
+            seen[code] = data
+            old = one(conn, "SELECT * FROM boq_items WHERE project_id=? AND code=?", (project_id, code))
+            if old and (old["name"], old["unit"], old["unit_price"], old["currency"].strip().upper()) != data[:4]:
+                review += conn.execute("""UPDATE boq_map SET status='suggested', confirmed_by=NULL, updated_at=?
+                    WHERE project_id=? AND boq_id=? AND status='confirmed'""", (_map_time(), project_id, old["id"])).rowcount
+                audit(conn, user_id, "boq.update", f"boq:{old['id']}", dumps({"before": old, "after": data}))
             conn.execute("""INSERT INTO boq_items (project_id, code, name, unit, unit_price, currency, contract_qty) VALUES (?,?,?,?,?,?,?)
                             ON CONFLICT(project_id, code) DO UPDATE SET name=excluded.name, unit=excluded.unit, unit_price=excluded.unit_price,
                             currency=excluded.currency, contract_qty=excluded.contract_qty""",
-                         (project_id, code[:60], name[:200], str(g("unit") or "").strip(), _num(g("unit_price")), str(g("currency") or "").strip(), _num(g("contract_qty"))))
-            n += 1
-        audit(conn, user_id, "boq.import", f"project:{project_id}", f"{n} items")
-    return {"items": n}
+                         (project_id, code, *data))
+        if not seen:
+            raise ValueError("没有有效清单行，请核对编码和名称")
+        audit(conn, user_id, "boq.import", f"project:{project_id}", f"{len(seen)} items, {review} need review")
+    return {"items": len(seen), "review": review}
 
 
 def import_records(conn, project_id: int, user_id: int, raw: bytes, source: str = "record") -> dict:
@@ -92,29 +123,44 @@ def import_records(conn, project_id: int, user_id: int, raw: bytes, source: str 
     rows, m = _sheet_rows(raw, _REC_ALIASES)
     if "start" not in m or not {"actual", "planned", "baseline"} & set(m):
         raise ValueError("产值记录需包含开始日期及实际/计划产值列")
-    n = 0
+    seen = {}
     with tx(conn):
         for r in rows:
             g = lambda k: r[m[k]] if k in m and m[k] < len(r) else None  # noqa: E731
             s = _d(g("start"))
             if not s:
+                if g("start") not in (None, "") and any(g(k) not in (None, "") for k in ("planned", "actual", "baseline")):
+                    raise ValueError("产值记录开始日期无效，请核对原表")
                 continue
             e = _d(g("end")) or (date.fromisoformat(s) + timedelta(days=6)).isoformat()
+            if e < s or (g("end") not in (None, "") and not _d(g("end"))):
+                raise ValueError(f"{s} 的结束日期无效或早于开始日期")
             currency = str(g("currency") or "").strip().upper()
-            old = one(conn, "SELECT currency FROM output_records WHERE project_id=? AND period_start=? AND source=?", (project_id, s, source))
+            vals = {k: _amount(g(k), f"{s} {_REC_ALIASES[k][0]}金额") for k in ("planned", "actual", "baseline")
+                    if k in m and g(k) is not None and str(g(k)).strip()}
+            if not vals:
+                continue
+            if s in seen:
+                if seen[s] != (e, currency, vals):
+                    raise ValueError(f"{s} 存在同一期不同金额、币种或日期的记录，请核对后重新导入")
+                continue
+            seen[s] = e, currency, vals
+            old = one(conn, "SELECT * FROM output_records WHERE project_id=? AND period_start=? AND source=?", (project_id, s, source))
             if old and currency and old["currency"] and currency != old["currency"].strip().upper():
                 raise ValueError(f"{s} 已有台账币种为 {old['currency']}，不能用 {currency} 覆盖")
             # 只更新本次文件里有的列：单独导入一份计划表不会把已有实际值清空
-            vals = {k: _num(g(k)) for k in ("planned", "actual", "baseline") if k in m}
+            if old and any(old[k] != v for k, v in vals.items()):
+                audit(conn, user_id, "output.revise", f"output:{old['id']}", dumps({"before": old, "after": vals}))
             sets = ", ".join(f"{k}=excluded.{k}" for k in vals)
             conn.execute(f"""INSERT INTO output_records (project_id, period_start, period_end, {", ".join(vals)}, currency, source)
                              VALUES (?,?,?,{",".join("?" for _ in vals)},?,?)
                              ON CONFLICT(project_id, period_start, source) DO UPDATE SET period_end=excluded.period_end, {sets},
                              currency=CASE WHEN excluded.currency<>'' THEN excluded.currency ELSE output_records.currency END""",
                          (project_id, s, e, *vals.values(), currency, source))
-            n += 1
-        audit(conn, user_id, "output.records", f"project:{project_id}", f"{n} rows {source}")
-    return {"rows": n}
+        if not seen:
+            raise ValueError("没有可导入的产值，请核对起始日期和金额")
+        audit(conn, user_id, "output.records", f"project:{project_id}", f"{len(seen)} rows {source}")
+    return {"rows": len(seen)}
 
 
 # ----------------------------------------------------------------------------- AI 映射
@@ -127,6 +173,15 @@ MAP_SYSTEM = """你是工程商务人员，负责把P6进度作业对应到工�
 def _grams(s: str) -> set[str]:
     s = re.sub(r"[\s\d#（）()\-_/、，,.]+", "", s or "")
     return {s[i:i + 2] for i in range(len(s) - 1)} | set(s)
+
+
+def _mapping_conflict(activity: str, name: str) -> bool:
+    # 只排除两端均有明确、单一部位的冲突。适用于多部位或区间的清单留给人工核对。
+    if not parts.conflicts(activity, name):
+        return False
+    return not any(re.search(r"[、,，~～至]|\d\s*[-–—/]\s*\d", label)
+                   or len(re.findall(r"\d+\s*[#＃号]|(?:CH|K|桩号)\s*\d+\s*\+", label, re.I)) > 1
+                   for label in (activity, name))
 
 
 def suggest_map(conn, project_id: int, user_id: int | None, limit: int = 120) -> dict:
@@ -143,7 +198,8 @@ def suggest_map(conn, project_id: int, user_id: int | None, limit: int = 120) ->
         lines, cands = [], {}
         for a in batch:
             ag = _grams(a["name"] + (a["wbs_path"] or "").split(" / ")[-1])
-            ranked = sorted(bg, key=lambda x: -len(ag & x[1]))[:6]
+            ranked = [pair for pair in sorted(bg, key=lambda x: -len(ag & x[1]))[:6]
+                      if not _mapping_conflict(a["name"], pair[0]["name"])]
             cands[a["code"]] = {b["code"] for b, _ in ranked}
             lines.append(f"作业 {a['code']} {a['name']}（{a['wbs_path']}）候选：" + "；".join(f"{b['code']} {b['name']} [{b['unit']}]" for b, _ in ranked))
 
@@ -170,33 +226,58 @@ def suggest_map(conn, project_id: int, user_id: int | None, limit: int = 120) ->
                 code = str(mp.get("boq_code") or "")
                 if code not in cands[mp["activity_code"]]:
                     continue
-                f = _num(mp.get("factor")) or 1.0
+                f = _num(mp.get("factor", 1))
+                if f is None or f <= 0:
+                    continue
                 conn.execute("""INSERT INTO boq_map (project_id, activity_code, boq_id, factor, status, reason, ai_run_id, updated_at)
                                 VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(project_id, activity_code) DO UPDATE SET boq_id=excluded.boq_id,
                                 factor=excluded.factor, reason=excluded.reason, ai_run_id=excluded.ai_run_id, updated_at=excluded.updated_at
                                 WHERE boq_map.status='suggested'""",
-                             (project_id, mp["activity_code"], by_code[code]["id"], f, "suggested", str(mp.get("reason") or "")[:200], res.run_id, now_iso()))
+                             (project_id, mp["activity_code"], by_code[code]["id"], f, "suggested", str(mp.get("reason") or "")[:200], res.run_id, _map_time()))
                 made += 1
     return {"suggested": made, "activities": len(acts)}
 
 
-def mappings(conn, project_id: int) -> list[dict]:
+def mappings(conn, project_id: int, *, versioned: bool = True) -> list[dict]:
     acts = {a["code"]: a for a in p6.current_activities(conn, project_id)}
     rows = all_(conn, """SELECT m.*, b.code boq_code, b.name boq_name, b.unit, b.unit_price, b.currency FROM boq_map m
                          JOIN boq_items b ON b.id=m.boq_id WHERE m.project_id=? ORDER BY m.status, m.activity_code""", (project_id,))
-    return [{**r, "activity_name": acts.get(r["activity_code"], {}).get("name", "（不在当前计划）")} for r in rows]
+    for r in rows:
+        act = acts.get(r["activity_code"]) or {}
+        r["activity_name"] = act.get("name", "（不在当前计划）")
+        if versioned:
+            r["version"] = hashlib.sha256(dumps([act.get("import_id"), r]).encode()).hexdigest()[:24]
+    return rows
 
 
-def set_map(conn, project_id: int, user_id: int, ids: list[int], status: str) -> int:
+class MappingChanged(Exception):
+    pass
+
+
+def set_map(conn, project_id: int, user_id: int, ids: list[int], status: str, versions: dict[int, str] | None = None) -> int:
     if status not in ("confirmed", "rejected", "suggested"):
         raise ValueError("状态无效")
-    n = 0
+    if not ids or len(set(ids)) != len(ids):
+        raise ValueError("请选择映射，不能重复提交同一行")
     with tx(conn):
+        current = {m["id"]: m for m in mappings(conn, project_id)}
+        # 老客户端无版本时只兼容首次确认，不能在清单改价后接受旧窗。
+        revised = {a["target"] for a in all_(conn, "SELECT DISTINCT target FROM audit WHERE action='boq.update'")} if versions is None else set()
         for i in ids:
-            n += conn.execute("UPDATE boq_map SET status=?, confirmed_by=?, updated_at=? WHERE id=? AND project_id=?",
-                              (status, user_id, now_iso(), i, project_id)).rowcount
-        audit(conn, user_id, f"boq_map.{status}", f"project:{project_id}", f"{n}")
-    return n
+            m = current.get(i)
+            if not m or (versions is not None and versions.get(i) != m["version"]) or (
+                    versions is None and (m["status"] != "suggested" or m["confirmed_by"] or f"boq:{m['boq_id']}" in revised)):
+                raise MappingChanged("清单、计划或映射已变化，请刷新后重新核对")
+            if status == "confirmed" and (m["unit_price"] is None or not m["unit"] or m["factor"] <= 0):
+                raise ValueError(f"{m['boq_code']} 缺少单价、单位或有效系数，请更正清单或重新匹配")
+            if status == "confirmed" and _mapping_conflict(m["activity_name"], m["boq_name"]):
+                raise ValueError(f"{m['activity_code']} 与清单 {m['boq_code']} 部位不一致，请核对后重新匹配")
+            conn.execute("UPDATE boq_map SET status=?, confirmed_by=?, updated_at=? WHERE id=? AND project_id=?",
+                         (status, user_id, _map_time(), i, project_id))
+            audit(conn, user_id, f"boq_map.{status}", f"map:{i}",
+                  dumps({k: m[k] for k in ("activity_code", "boq_code", "unit_price", "unit", "currency", "factor", "version", "status")}))
+        audit(conn, user_id, f"boq_map.{status}", f"project:{project_id}", str(len(ids)))
+    return len(ids)
 
 
 # ----------------------------------------------------------------------------- 产值计算
@@ -204,7 +285,7 @@ def set_map(conn, project_id: int, user_id: int, ids: list[int], status: str) ->
 def compute(conn, project_id: int, start: str, end: str) -> dict:
     """产值统计。total = 自报 + 核定（原口径不变）；另给出拆分：
     自报 = 来自“待审核”日志的工程量；核定 = 来自“港湾已审核”日志的工程量。失效（退回）行不计。"""
-    maps = {m["activity_code"]: m for m in mappings(conn, project_id) if m["status"] == "confirmed"}
+    maps = {m["activity_code"]: m for m in mappings(conn, project_id, versioned=False) if m["status"] == "confirmed"}
     rows = all_(conn, """SELECT lp.activity_code, lp.log_date, lp.qty, lp.unit, lp.log_id, l.status FROM log_progress lp JOIN logs l ON l.id=lp.log_id
                          WHERE lp.project_id=? AND l.status IN ('submitted','approved') AND lp.voided_at IS NULL
                          AND lp.log_date BETWEEN ? AND ? AND lp.qty IS NOT NULL ORDER BY lp.log_date, lp.id""",
@@ -276,9 +357,9 @@ def weekly_series(conn, project_id: int, weeks: int = 16, end: date | None = Non
         rec = recs.get(s.isoformat())
         has_system = bool(c["by_activity"]) and not c["currency_conflict"]
         cur = rec["currency"] if rec else ""
-        if cur and c["currency"] and cur != c["currency"]:
+        if rec and cur != c["currency"]:
             has_system = False
-        out.append({"week": s.isoformat(), "currency": cur or c["currency"], "system": c["total"] if has_system else None, "record_actual": rec["actual"] if rec else None,
+        out.append({"week": s.isoformat(), "currency": cur if rec else c["currency"], "system": c["total"] if has_system else None, "record_actual": rec["actual"] if rec else None,
                     "planned": rec["planned"] if rec else None, "baseline": rec["baseline"] if rec else None, "source": rec["source"] if rec else None,
                     # 系统统计的自报/核定拆分（自报+核定=system）与来源日志；无统计时为 None（不补零）
                     "system_self": c["self_total"] if has_system else None, "system_approved": c["approved_total"] if has_system else None,
@@ -394,7 +475,7 @@ def analyze(conn, project_id: int, user_id: int | None) -> dict:
     end = (date.fromisoformat(start) + timedelta(days=6)).isoformat()
     week = compute(conn, project_id, start, end)
     val = lambda x: x["record_actual"] if x["record_actual"] is not None else x["system"]  # noqa: E731
-    cur = w.get("currency") or _currency(conn, project_id)
+    cur = w.get("currency", "")
     actual, prev = val(w), val(pw) if w.get("currency") == pw.get("currency") else None
     label = f"上周（{start[5:]}～{end[5:]}）"
     comps = {"计划": compare(actual, w["planned"]), "前一周": compare(actual, prev)}
@@ -535,7 +616,10 @@ def report_kpis(conn, project_id: int, series: list[dict] | None = None, today: 
     # 开累与本年：周产值记录逐周累计；没有任何记录时按日志统计（两者不混加）
     with_actual = [r for r in period_records(conn, project_id).values() if r["period_end"] <= last_end and r["actual"] is not None]
     actual_curs = {r["currency"] for r in with_actual}
-    cur = lw.get("currency") or (with_actual[-1]["currency"] if with_actual else cur)
+    if actual is not None or lw.get("source"):
+        cur = lw.get("currency", "")
+    elif with_actual:
+        cur = with_actual[-1]["currency"]
     mixed = len(actual_curs) > 1
     lag = timedelta(days=plan["report_lag_days"])
     year_of = lambda end: str((date.fromisoformat(end) + lag).year)  # noqa: E731
@@ -589,6 +673,7 @@ def report_kpis(conn, project_id: int, series: list[dict] | None = None, today: 
     out = {
         "currency": cur, "last_week": last, "this_week": this,
         "cumulative": {"actual": cum, "src": cum_src, "contract": contract, "boq_total": boq_total, "denom_name": "清单总产值",
+                       "boq_currency": next(iter(boq_curs)) if len(boq_curs) == 1 else (cur if not boq_curs else ""),
                        "pct": pct, "pct_basis": "按产值口径：开累产值 ÷ 清单总产值", "pct_why": pct_why, "currencies": curs,
                        "baseline_cum": base_cum, "plan_pct": plan_pct, "plan_pct_why": plan_pct_why,
                        "plan_pct_source": ledger.get("file") if plan_pct is not None else None,
@@ -664,11 +749,15 @@ def kpi10(conn, project_id: int, week: str | None = None, today: date | None = N
     end = lw["end"]
     # 来源版本：所用周产值记录与计划参数的摘要（数据不变则版本号不变），用于追溯快照依据
     recs = [r for r in period_records(conn, project_id).values() if r["period_end"] <= (end or today.isoformat())]
+    calculation = {"actual": cum["actual"], "total": cum["boq_total"], "boq_currency": cum["boq_currency"],
+                   "pct": cum["pct"], "why": cum["pct_why"]}
     ver = hashlib.sha1(dumps({"r": recs, "values": raw, "currency": rep["currency"], "p": plan_config(conn, project_id),
+                             "calculation": calculation,
                              "plan_pct": cum["plan_pct"], "plan_pct_source": cum.get("plan_pct_source"),
                              "plan_pct_sha256": cum.get("plan_pct_sha256")}).encode("utf-8")).hexdigest()[:10]
     return {"period": {"week": lw["week"], "start": lw["week"], "end": end}, "year": yr["year"], "currency": rep["currency"], "unit": unit,
             "items": items, "year_pct": yr["pct"], "actual_src": lw["actual_src"], "cum_src": cum["src"], "basis": rep["note"],
+            "calculation": calculation,
             "source": {"version": ver, "records": len(recs), "plan_source": rep["source"], "data_date": end}, "kind": "live", "at": now_iso()}
 
 

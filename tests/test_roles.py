@@ -56,7 +56,7 @@ def test_migration_to_v4_keeps_users_and_adds_roles():
 
 def test_role_homes_and_visibility(env):
     _team(env)
-    login("pm").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
+    login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
     _hazard(env)
     me = login("sa_a").get("/api/me").json()
     assert me["home"] == "shome" and me["user"]["org"] == "sub" and "dispatch" in me["can"] and "site_safety" not in me["can"]
@@ -92,11 +92,11 @@ def test_company_scope_and_dispatch(env):
     # 安全员只能在本单位内派单
     assert sa_a.put(f"/api/findings/{fid}/assignee", json={"assignee_id": env["users"]["tech2"]}).status_code == 400
     assert sa_b.put(f"/api/findings/{fid}/assignee", json={"assignee_id": env["users"]["tech2"]}).status_code == 403
-    r = sa_a.put(f"/api/findings/{fid}/assignee", json={"assignee_id": env["users"]["sa_a"]})
+    r = sa_a.put(f"/api/findings/{fid}/assignee", json={"revision": sa_a.get(f"/api/findings/{fid}").json()["revision"], "assignee_id": env["users"]["sa_a"]})
     assert r.status_code == 200 and r.json()["assignee"] == "安全员甲"
     # 港湾安全主管可派给任何人并催办；技术员收到消息
     ss = login("ss")
-    assert ss.put(f"/api/findings/{fid}/assignee", json={"assignee_id": env["users"]["tech1"]}).status_code == 200
+    assert ss.put(f"/api/findings/{fid}/assignee", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "assignee_id": env["users"]["tech1"]}).status_code == 200
     assert ss.post(f"/api/findings/{fid}/nudge", json={"text": "今天必须完成"}).status_code == 200
     assert any("催办" in n["title"] for n in tech.get("/api/notifications").json())
     assert tech.put(f"/api/findings/{fid}/assignee", json={"assignee_id": env["users"]["tech1"]}).status_code == 403
@@ -112,7 +112,11 @@ def test_close_authority_by_role(env):
     assert tech.post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 400
     assert login("sa_a").post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 400
     assert login("eng").post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 400
-    assert login("ss").post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 200
+    ss = login("ss")
+    assert ss.post(f"/api/findings/{fid}/status", json={"status": "resolved"}).status_code == 400
+    rect = tech.post("/api/media", data={"purpose": "rectify"}, files={"files": ("r.jpg", jpeg((35, 150, 50)), "image/jpeg")}).json()[0]
+    assert tech.post(f"/api/findings/{fid}/rectify", json={"revision": tech.get(f"/api/findings/{fid}").json()["revision"], "media_id": rect["id"]}).status_code == 200
+    assert ss.post(f"/api/findings/{fid}/status", json={"revision": ss.get(f"/api/findings/{fid}").json()["revision"], "status": "resolved"}).status_code == 200
     assert login("ss").get("/api/safety/overview").json()["kpis"]["resolved_7d"] == 1
 
 
@@ -132,7 +136,7 @@ def test_user_admin_roles_and_company(env):
 def test_ai_did_by_role(env):
     """原 /api/ai/feed（已下线）的“智能体今日处理”口径，现由 /api/todo 的 did 承担；项目级汇总对分包单位仍 403（/api/cockpit）。"""
     _team(env)
-    login("pm").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
+    login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")})
     _hazard(env)
     assert login("pm").get("/api/ai/feed").status_code == 404
     pm = login("pm").get("/api/todo").json()

@@ -26,6 +26,9 @@ from . import act_names as _an
 log = logging.getLogger(__name__)
 
 LEVEL_NAME = {"red": "红色", "orange": "橙色", "yellow": "黄色"}
+# 未关联计划的历史记录仍可检索，已撤销版本不得计入本期简报。
+CURRENT_ALERT = """NOT EXISTS (SELECT 1 FROM p6_imports i WHERE i.id=alerts.import_id
+                 AND i.project_id=alerts.project_id AND i.is_current=0)"""
 LAG_RULES = ("behind", "late_start")  # 这两类规则的 slip_days 是“滞后天数”
 
 
@@ -79,7 +82,7 @@ def activity_facts(conn, project_id: int, code: str, ctx: dict | None = None) ->
     """某个作业的确定性事实。has_open_alert 为真时，任何“按计划/正常推进”的说法都与底稿矛盾。"""
     ctx = ctx or context(conn, project_id)
     act = ctx["acts"].get(code) or {}
-    rows = all_(conn, "SELECT * FROM alerts WHERE project_id=? AND activity_code=? AND status='open' AND rule<>'stale' ORDER BY id", (project_id, code))
+    rows = all_(conn, f"SELECT * FROM alerts WHERE project_id=? AND {CURRENT_ALERT} AND activity_code=? AND status='open' AND rule<>'stale' ORDER BY id", (project_id, code))
     parts = [_alert_part(r) for r in rows]
     primary = next((p for p in parts if p["rule"] in LAG_RULES), parts[0] if parts else None)
     st = ctx["state"].get(code) or {}
@@ -109,18 +112,33 @@ def activity_facts(conn, project_id: int, code: str, ctx: dict | None = None) ->
     }
 
 
+def node_warnings(conn, project_id: int) -> list[dict]:
+    """未处置完的节点条件推算。和模拟排程分开，保留原单编号及判定日。"""
+    rows = all_(conn, """SELECT a.id,a.status,a.as_of,a.detail_json FROM alerts a
+        JOIN p6_imports i ON i.id=a.import_id AND i.project_id=a.project_id AND i.is_current=1
+        WHERE a.project_id=? AND a.rule='behind' AND a.status IN ('open','confirmed')
+        AND a.level='red' ORDER BY a.status,a.id""", (project_id,))
+    out = []
+    for row in rows:
+        for m in (loads(row["detail_json"], {}) or {}).get("node_impacts", []):
+            if m.get("predicted"):
+                out.append(dict(id=row["id"], status=row["status"], as_of=row["as_of"],
+                                code=m["code"], name=m["name"], target=m["target"], projected=m["projected"]))
+    return out
+
+
 def project_facts(conn, project_id: int, ctx: dict | None = None, limit: int = 5) -> dict:
     """项目层事实：未关闭预警数量与头部作业、里程碑按期概率（缺值写未知，不当作 0）、P6 数据日期。"""
     ctx = ctx or context(conn, project_id)
-    cnt = {r["level"]: r["n"] for r in all_(conn, "SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' GROUP BY level", (project_id,))}
+    cnt = {r["level"]: r["n"] for r in all_(conn, f"SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND {CURRENT_ALERT} AND status='open' AND rule<>'stale' GROUP BY level", (project_id,))}
     # 已确认属实、尚未关闭的预警（经理首页“进度风险”、领导总览、预警页“红色预警”同一口径）：底稿另列，免得依据行只写待确认的 0
-    conf = {r["level"]: r["n"] for r in all_(conn, "SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND status='confirmed' AND rule<>'stale' GROUP BY level", (project_id,))}
+    conf = {r["level"]: r["n"] for r in all_(conn, f"SELECT level, COUNT(*) n FROM alerts WHERE project_id=? AND {CURRENT_ALERT} AND status='confirmed' AND rule<>'stale' GROUP BY level", (project_id,))}
     lag = [activity_facts(conn, project_id, r["activity_code"], ctx) for r in all_(
-        conn, "SELECT activity_code FROM alerts WHERE project_id=? AND status='open' AND rule<>'stale' AND level IN ('red','orange') ORDER BY level DESC, id LIMIT ?", (project_id, limit))]
+        conn, f"SELECT activity_code FROM alerts WHERE project_id=? AND {CURRENT_ALERT} AND status='open' AND rule<>'stale' AND level IN ('red','orange') ORDER BY level DESC, id LIMIT ?", (project_id, limit))]
     fc = ctx["forecast"] or {}
     return {"kind": "project", "p6_data_date": ctx["imp"]["data_date"] if ctx["imp"] else None,
             "alerts": {k: cnt.get(k, 0) for k in ("red", "orange", "yellow")}, "confirmed": {k: conf.get(k, 0) for k in ("red", "orange", "yellow")},
-            "lag_alerts": lag,
+            "lag_alerts": lag, "node_warnings": node_warnings(conn, project_id),
             "milestones": [{"code": m["code"], "name": m["name"], "p6_date": m["p6_date"], "forecast": m["forecast"], "p50": m.get("p50"), "p80": m.get("p80"),
                             "on_time_prob": m["on_time_prob"]} for m in fc.get("milestones", [])[:6]],
             "iterations": fc.get("iterations"), "project_finish": fc.get("project_finish"), "forecast_at": fc.get("created_at")}
@@ -178,6 +196,12 @@ def render_project(p: dict) -> str:
     c = p.get("confirmed") or {}
     L = [f"P6 数据日期 {p['p6_data_date'] or '无'}；待确认进度预警：红 {a['red']} 橙 {a['orange']} 黄 {a['yellow']}"
          + (f"；已确认未关闭：红 {c.get('red', 0)} 橙 {c.get('orange', 0)} 黄 {c.get('yellow', 0)}" if c else "")]
+    projections = {m["code"]: m.get("forecast") for m in p["milestones"]}
+    for w in p.get("node_warnings", [])[:5]:
+        other = projections.get(w["code"])
+        diff = f"。排程模拟为 {other}，两者有差异，请核实剩余工期和交接条件" if other and other != w["projected"] else ""
+        label = "已确认未关闭" if w["status"] == "confirmed" else "待确认"
+        L.append(f"[W{w['id']}] {w['name']}（{label}）{w['as_of']} 节点条件推算 {w['projected']}，目标 {w['target']}{diff}")
     for f in p["lag_alerts"]:
         L.append(render(f))
     if p["milestones"]:

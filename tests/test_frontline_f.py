@@ -54,6 +54,12 @@ def _notify(monkeypatch, rule="behind", slip=7.0):
     facts = {"planned_pct": 60, "actual_pct": 40, "actual_source": "日报确认", "slip_days": slip, "total_float_d": 0.0,
              "forecast_finish": "2026-11-01", "milestones": [{"name": "路基交验"}]}
     users = [{"id": 10, "name": "经理", "role": "manager", "email": ""}, {"id": 20, "name": "技术员", "role": "tech", "email": ""}]
+    # 此处仅检查不同收件人的文案。路由鉴权、事务留痕另用隔离真库验证。
+    from contextlib import nullcontext
+    from app import trial_source
+    monkeypatch.setattr(trial_source, "require_warning", lambda *_: None)
+    monkeypatch.setattr(alert_svc, "tx", lambda _: nullcontext())
+    monkeypatch.setattr(alert_svc.warning_origin, "seal", lambda *_: None)
     sent = {}
     monkeypatch.setattr(alert_svc, "one", lambda conn, sql, args=(): row)
     monkeypatch.setattr(alert_svc, "serialize_alert", lambda r: {"detail": facts, "explanation": {"judgement": "关键线路受影响"}})

@@ -113,3 +113,58 @@
   .pm-home .pm-r3 .zb-ch::after { margin-left:auto; }
   .pm-home .pm-ta .pm-det { min-height:38px; }
 }
+
+/* 同一行读出预警、节点和责任岗。手机保留节点与两个日期，不依赖悬停。 */
+.pm-home .pm-todo-t .pm-tt b { text-wrap:pretty; }
+.pm-home .pm-todo-t .pm-impact.pm-diff, .pm-home .pm-ms .pm-diff { color:#87430c; font-weight:600; white-space:normal; text-align:left; line-height:1.45; font-size:13px; overflow-wrap:anywhere; }
+.pm-home .pm-todo-t .pm-impact { color:var(--brand); font-size:13px; line-height:1.55; overflow-wrap:anywhere; white-space:normal; }
+.pm-home .pm-todo-t .pm-tr .pm-to { line-height:1.55; white-space:normal; overflow-wrap:anywhere; }
+.pm-home .pm-todo-t .pm-det { min-height:36px; min-width:56px; color:var(--brand); }
+.pm-home .pm-todo-t .pm-cat.progress { white-space:nowrap; color:var(--link); }
+/* 详情按钮沿用全站链接蓝。覆盖旧按钮色变量，按下时保留深底白字。 */
+.pm-home .pm-todo-t .pm-det { --brand-2:var(--link); }
+.pm-home .pm-todo-t .pm-det:active { --brand-2:white; background:var(--brand); }
+.pm-home .pm-todo-t .pm-impact.pm-diff { max-inline-size:24em; text-wrap:pretty; }
+.pm-choice { border-left:3px solid var(--brand); background:var(--brand-soft); margin-block:10px; padding:10px 12px; line-height:1.55; overflow-wrap:anywhere; }
+.pm-choice .small { margin:3px 0 6px; }
+.pm-choice [role=alert] { color:var(--red); }
+@media(min-width:861px) {
+  .pm-home .pm-todo-t th:nth-child(2){width:90px}
+  .pm-home .pm-todo-t th:nth-child(3){width:92px}
+}
+@media(max-width:860px) {
+  .pm-home .pm-todo-t .pm-det,.pm-choice .btn.sm {min-height:44px}
+}
+
+/* 安全原单换轮后只留草稿与取回新证据的入口。 */
+.work-dialog .work-recover { flex-wrap:wrap; padding:12px 16px; }
+.work-dialog .work-recover .btn, .rs-fd .fd-review-change .btn { min-height:44px; }
+.rs-fd .fd-review-change { border-left:3px solid var(--brand); background:var(--brand-soft); padding:12px 14px; margin-bottom:10px; overflow-wrap:anywhere; }
+.rs-fd .fd-review-change p, .work-dialog .work-conflict details p { white-space:pre-wrap; margin:6px 0; font-size:14px; line-height:1.6; }
+.rs-fd .fd-review-change [role=alert] { color:var(--red); }
+.rs-fd .fd-review-change summary, .work-dialog .work-conflict summary { padding-block:8px; color:var(--brand); cursor:pointer; }
+.rs-fd .fd-review-change label { display:flex; align-items:center; min-height:44px; gap:8px; cursor:pointer; }
+.rs-fd .fd-review-change input { width:20px; height:20px; flex:none; accent-color:var(--brand); }
+
+/* 预测列表。组呈现工程完成率，节点保留目标、确定性偏差和模拟结果。 */
+.main .rp-fc .fc-wbs-l .fc-wr.fc-group {
+  grid-template-columns:minmax(0,1fr) minmax(52px,20%) auto;
+  width:100%; min-height:44px; font-family:inherit; text-align:left; border:0; border-bottom:1px solid var(--line2);
+}
+.main .rp-fc .fc-group .fc-wn { align-items:center; flex-wrap:wrap; }
+.main .rp-fc .fc-group .fc-wbar.empty { visibility:hidden; }
+.main .rp-fc .fc-wbs-l .fc-wr.fc-node {
+  grid-template-columns:minmax(0,1fr) auto; gap:6px; padding:10px 4px 10px 10px;
+}
+.fc-node .fc-node-facts { min-width:0; font-variant-numeric:tabular-nums; line-height:1.55; }
+.fc-node .fc-node-facts .act-name { display:block; white-space:normal; overflow-wrap:anywhere; font-size:14px; font-weight:600; }
+.fc-node .fc-node-line { display:flex; align-items:center; flex-wrap:wrap; gap:0 14px; margin-top:2px; font-size:13px; }
+.fc-node .fc-node-line b { font-weight:500; }
+.fc-node .fc-node-line .fc-wbar { width:20%; min-width:52px; }
+.fc-node .fc-wd button { min-width:44px; min-height:44px; }
+.fc-node .fc-wd button:focus-visible,.fc-group:focus-visible { outline:2px solid var(--brand); outline-offset:-2px; }
+@media(max-width:860px){
+  .main .rp-fc .fc-wbs-l .fc-wr.fc-group { grid-template-columns:minmax(0,1fr) auto; justify-content:space-between; }
+  .main .rp-fc .fc-wbs-l .fc-group .fc-wn { gap:4px; }
+  .main .rp-fc .fc-wbs-l .fc-node .fc-node-line { column-gap:10px; }
+}

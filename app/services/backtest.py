@@ -22,15 +22,18 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 from statistics import median
+from uuid import uuid4
 
+from .. import trial_source
 from ..config import settings
 from ..db import audit, dumps, insert, loads, now_iso, one, tx
 from . import p6
 from . import progress as prog
 from . import act_names as _an
 
-SOURCES = {"real": "真实项目数据", "test": "仿真/测试数据"}
-SOURCE_NOTES = {"real": "真实数据，不在仿真时间线内", "test": "仿真/测试数据，不计入应用成效"}
+SOURCES = {"real": "真实项目数据", "test": "仿真/测试数据", "pending": "来源待核"}
+SOURCE_NOTES = {"real": "真实数据，不在仿真时间线内", "test": "仿真/测试数据，不计入应用成效",
+                "pending": "来源缺失或存在冲突，仅供查阅，不计入应用成效，不可采用阈值"}
 _SOURCE_ALIASES = {"real": "real", "真实": "real", "真实项目数据": "real",
                    "test": "test", "sim": "test", "仿真": "test", "测试": "test", "仿真/测试数据": "test"}
 READ_ROLES = ("eng_sup", "admin")   # 运行、查看、导出；项目经理、领导等 403（G-13）
@@ -113,18 +116,25 @@ def parse_files(files: list[tuple[str, bytes]]) -> list[dict]:
         if len(raw) > MAX_BYTES:
             raise BacktestError(f"{short} 超过 60MB")
         try:
-            meta, acts, _ = p6.activities_from_xer(p6.decode(raw), pct_mode="typed")
+            meta, tables, acts, rels = p6._prepare(short, raw, None, None)
         except p6.P6Error as exc:
             raise BacktestError(f"{short}：{exc}") from None
         if not meta.get("data_date"):
             raise BacktestError(f"{short} 未读取到数据日期（Data Date）")
         project = (meta.get("proj_name") or "").strip()
-        # 只识别明确的模拟标记。没有标记也不能据此认定来源真实。
-        derived = bool(re.search(r"产值反推|模拟更新|模拟进度|仿真计划|(?:^|[-_ ])backcast(?:[-_ .]|$)", name, re.I)
-                       or re.search(r"(?:^|[-_ ])SIM(?:[-_ ]|$)|模拟更新|产值反推", project, re.I))
-        snaps.append({"file": short, "sha12": hashlib.sha256(raw).hexdigest()[:12], "data_date": meta["data_date"],
+        from . import p6ext, warning_evidence
+        # 与在线预警共用显式标记。项目简称存在时也要核对全称，存档只保留判定结果。
+        full_name = next((p.get("proj_name") or "" for p in tables.get("PROJECT", [])), "")
+        derived = warning_evidence.synthetic({"file_name": short, "proj_name": f"{project} {full_name}"})
+        calendars, extensions = p6ext.extract(tables, {a["code"] for a in acts})
+        bindings = sorted((x["code"],x["clndr_id"],x["cstr_type"],x["cstr_date"],x["cstr_type2"],x["cstr_date2"]) for x in extensions)
+        calendar_key = warning_evidence.digest([bindings,sorted((c["clndr_id"],c["day_hr"],c["spec_json"]) for c in calendars)])
+        meta["missing_calendars"].extend(x["code"] for x in extensions if x["cstr_type"] or x["cstr_type2"])
+        snaps.append({"calendar_key": calendar_key, "file": short, "sha12": hashlib.sha256(raw).hexdigest()[:12], "data_date": meta["data_date"],
                       "proj": hashlib.sha256(project.encode()).hexdigest()[:8] if project else "",
-                      "derived": derived, "acts": acts})
+                      "derived": derived, "acts": acts, "rels": rels, "project_key": meta["source_id"],
+                      "unavailable": ([a["code"] for a in acts] if meta["unknown_relations"] or meta["unresolved_relations"]
+                                      or meta["duplicate_relations"] else meta["missing_calendars"])})
     dates = Counter(s["data_date"] for s in snaps)
     dup = sorted(d for d, n in dates.items() if n > 1)
     if dup:
@@ -365,7 +375,7 @@ def _periods_report(snaps: list[dict], excluded: set[str]) -> list[dict]:
         if used:
             role = "首期计划" if s is used_list[0] else ("事实（最晚一期）" if s is used_list[-1] else "计划/判定")
         out.append({
-            "index": k, "data_date": s["data_date"], "file": s["file"], "sha12": s["sha12"],
+            "index": k, "data_date": s["data_date"], "file": s["file"], "sha12": s["sha12"], "derived": s.get("derived"),
             "activities": len(acts), "milestones": sum(1 for a in acts if a.get("is_milestone")),
             "completed": sum(1 for a in acts if a.get("act_finish")),
             "in_progress": sum(1 for a in acts if a.get("act_start") and not a.get("act_finish")),
@@ -493,11 +503,168 @@ def run(snaps: list[dict], th: dict | None = None, tolerance_days: float = 0.0, 
                     "act_start": a.get("act_start"), "act_finish": a.get("act_finish")})
     params = {"thresholds": {k: th[k] for k in prog.DEFAULT_THRESHOLDS}, "tolerance_days": tol,
               "exclude_periods": sorted(excl), "pct_mode": "typed", "red_grid": list(RED_GRID), "tolerance_grid": list(TOL_GRID)}
-    return {"params": params, "summary": summary, "periods_report": report, "rows": rows, "gap_rows": gaps,
+    from .warning_evidence import history as first_decisions
+    evidence = first_decisions(used, th, tol)
+    summary["first_decisions"] = evidence["summary"]
+    return {"evidence": evidence, "params": params, "summary": summary, "periods_report": report, "rows": rows, "gap_rows": gaps,
             "history": history, "sensitivity": sensitivity, "lead_time": lead}
 
 
 # ----------------------------------------------------------------------------- 存取
+
+def _object(raw) -> dict:
+    try:
+        data = loads(raw, {})
+    except (TypeError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _stamp(row: dict) -> str:
+    """同事务的运行审计绑定项目、创建人、来源、版本与计算结果。采用阈值不改写原计算。"""
+    params = _object(row["params_json"])
+    params.pop("adopted", None)
+    h = hashlib.sha256(dumps(params).encode())
+    for key in ("id", "project_id", "created_by", "created_at", "source", "label",
+                "files_json", "summary_json", "rows_json", "sensitivity_json"):
+        h.update(b"\0")
+        h.update(str(row[key]).encode())
+    return h.hexdigest()
+
+
+def _direct_source(conn, row: dict, simulation: bool) -> tuple[str, str]:
+    """来源由当时的身份和审计决定。跨表同编号不关联，历史或试填标记优先于表单。"""
+    target = f"backtest:{row['id']}"
+    if one(conn, "SELECT 1 FROM audit WHERE action='historical.backfill' AND target=?", (target,)):
+        return "pending", "historical"
+    for e in conn.execute("""SELECT kind, data_json FROM events WHERE project_id=? AND ref_id=?
+                          AND kind IN ('trial.source','metrics.source','historical.source')""",
+                          (row["project_id"], row["id"])):
+        data = _object(e["data_json"])
+        if data.get("kind") != "backtest":
+            continue
+        src = data.get("source")
+        if e["kind"] == "historical.source" or src == "historical":
+            return "pending", "historical"
+        if e["kind"] == "trial.source" or src != "field":
+            return "pending", src if src in ("trial", "simulation") else "unknown"
+    origin = _object(row["params_json"]).get("origin")
+    if origin not in ("business", "trial", "simulation"):
+        return "pending", "unknown"
+    log = one(conn, """SELECT detail FROM audit WHERE action='backtest.run' AND target=? AND user_id=?
+                       ORDER BY id DESC LIMIT 1""", (target, row["created_by"]))
+    if not log or not log["detail"].endswith(" sha256=" + _stamp(row)):
+        return "pending", "unknown"
+    if row["source"] == "real":
+        if origin != "business":
+            return "pending", origin
+        from .warning_evidence import synthetic
+        # 旧记录未留完整项目名，不能仅凭文件名无标记追认为正式样本。
+        periods = loads(row["files_json"], [])
+        if not periods or any(p.get("derived") is not False or synthetic({"file_name": p.get("file")}) for p in periods):
+            return "pending", "unknown"
+    return ("test" if simulation else row["source"]), origin
+
+
+def _receipt(pid, marker) -> str:
+    return hashlib.sha256(json.dumps([pid, marker], sort_keys=True).encode()).hexdigest()
+
+
+def _adoption_logged(conn, bid, receipt) -> bool:
+    return bool(isinstance(receipt, str) and re.fullmatch("[0-9a-f]{64}", receipt)
+                and one(conn, """SELECT 1 FROM audit WHERE action='backtest.adopt' AND target=?
+                    AND detail LIKE 'source=real origin=business %' AND substr(detail,-64)=?""",
+                        (f"backtest:{bid}", receipt)))
+
+
+def _record_source(conn, row: dict, simulation: bool) -> tuple[str, str]:
+    """追溯计算当时的阈值。只向同项目的更早版本查找，不引用现行设置，避免回环。"""
+    src, origin = _direct_source(conn, row, simulation)
+    if src != "real":
+        return src, origin
+    pid = row["project_id"]
+    while True:
+        proof = _object(row["params_json"]).get("threshold_origin")
+        if not isinstance(proof, dict) or proof.get("source") not in ("default", "business"):
+            return "pending", "unknown"
+        parent = proof.get("backtest_id")
+        if parent is None:  # 当时使用默认值或经管理员独立核定，之后调整项目设置不改变历史。
+            return "real", origin
+        if (type(parent) is not int or not 0 < parent < row["id"]
+                or not _adoption_logged(conn, parent, proof.get("receipt"))):
+            return "pending", "unknown"
+        row = one(conn, "SELECT * FROM backtests WHERE project_id=? AND id=?", (pid, parent))
+        if not row or _direct_source(conn, row, simulation)[0] != "real":
+            return "pending", "unknown"
+
+
+def _allow_run(conn, pid: int, src: str) -> str:
+    access = trial_source.warning_access(conn, pid)
+    if src == "real" and not access["real"]:
+        raise BacktestError(access["message"], 409)
+    return access["source"]
+
+
+def qualified(conn, pid: int, bid: int) -> bool:
+    """复核冻结目标所依赖的原版回测，不因项目后来采用其他版本而失效。"""
+    if type(bid) is not int or not 0 < bid < 2**63:
+        return False
+    row = one(conn, "SELECT * FROM backtests WHERE project_id=? AND id=?", (pid, bid))
+    return bool(row and _record_source(conn, row, trial_source.sim_project(conn, pid))[0] == "real")
+
+
+def threshold_origin(conn, pid: int) -> dict:
+    """现行设置的来源。既有自定义值和无来源的历史采用须由管理员重新核定。"""
+    unknown = dict(source="unknown", backtest_id=None, reason="现行预警阈值来源待核，请系统管理员在项目设置重新核定阈值")
+    project = one(conn, "SELECT config_json FROM projects WHERE id=?", (pid,))
+    if not project:
+        return unknown
+    cfg = _object(project["config_json"])
+    values = cfg.get("thresholds", {})
+    if cfg.get("simulation") or not isinstance(values, dict):
+        return unknown
+    if "threshold_manual" in cfg:
+        m = cfg["threshold_manual"]
+        if (isinstance(m, dict) and "threshold_backtest" not in cfg and m.get("source") == "business"
+                and m.get("user_id") and m.get("at") and m.get("values") == values):
+            return dict(source="business", backtest_id=None, reason="")
+        return unknown
+    if "threshold_backtest" in cfg:
+        mark = cfg["threshold_backtest"]
+        if not isinstance(mark, dict) or mark.get("values") != values:
+            return unknown
+        bid = mark.get("id")
+        if not qualified(conn, pid, bid):
+            return unknown
+        row = one(conn, "SELECT params_json,adopted_at,adopted_by FROM backtests WHERE project_id=? AND id=?", (pid, bid))
+        selected = _object(row["params_json"]).get("adopted")
+        if (isinstance(selected, dict) and selected.get("red_slip_days") in RED_GRID
+                and mark.get("adopted_at") == row["adopted_at"] and mark.get("adopted_by") == row["adopted_by"]
+                and mark.get("red_slip_days") == values.get("red_slip_days") == selected.get("red_slip_days")
+                and _adoption_logged(conn, bid, _receipt(pid, mark))):
+            return dict(source="business", backtest_id=bid, reason="")
+        return unknown
+    if prog.thresholds(conn, pid) == prog.DEFAULT_THRESHOLDS and not one(conn, """
+            SELECT 1 FROM backtests b WHERE b.project_id=? AND (b.adopted_at IS NOT NULL OR b.adopted_by IS NOT NULL
+            OR EXISTS (SELECT 1 FROM audit a WHERE a.action='backtest.adopt' AND a.target='backtest:'||b.id))""", (pid,)):
+        return dict(source="default", backtest_id=None, reason="")
+    return unknown
+
+
+def _run_basis(conn, pid, src):
+    origin = _allow_run(conn, pid, src)
+    values = prog.thresholds(conn, pid)
+    if src == "test":
+        return origin, values, {"source": "test"}
+    proof = threshold_origin(conn, pid)
+    if proof["source"] == "unknown":
+        raise BacktestError(proof["reason"] + "。仍可选择仿真/测试数据。", 409)
+    if proof["source"] == "business":
+        cfg = _object(one(conn, "SELECT config_json FROM projects WHERE id=?", (pid,))["config_json"])
+        mark = cfg["threshold_backtest" if proof["backtest_id"] else "threshold_manual"]
+        proof["receipt"] = _receipt(pid, mark)
+    return origin, values, proof
+
 
 def run_files(conn, user: dict, files: list[tuple[str, bytes]], source: str | None, label: str | None = "",
               tolerance_days: float = 0.0, exclude=None) -> dict:
@@ -506,23 +673,32 @@ def run_files(conn, user: dict, files: list[tuple[str, bytes]], source: str | No
     if not pid:
         raise BacktestError("账号未关联项目")
     src = normalize_source(source)
+    # 文件解析和计算不占写锁，落库前再核对整份依据，防止中途换版或来源失效。
+    with tx(conn):
+        origin, thresholds, proof = _run_basis(conn, pid, src)
     excl = parse_exclude(exclude)
     snaps = parse_files(files)
     if src == "real" and any(s["derived"] for s in snaps):
-        raise BacktestError("文件或项目标有模拟更新或产值反推，请选择仿真/测试数据，或改用现场实际更新的 XER。")
-    res = run(snaps, prog.thresholds(conn, pid), tolerance_days, excl)
+        raise BacktestError("文件或项目标有反推、模拟、仿真或回放，请选择仿真/测试数据，或改用现场实际更新的 XER。")
+    res = run(snaps, thresholds, tolerance_days, excl)
     s = res["summary"]
     with tx(conn):
+        if _run_basis(conn, pid, src) != (origin, thresholds, proof):
+            raise BacktestError("计算期间预警阈值或来源发生变更，请刷新后重新回测", 409)
+        res["params"]["origin"] = origin
+        res["params"]["threshold_origin"] = proof
         bid = insert(conn, "backtests", {
             "project_id": pid, "source": src, "label": (label or "").strip()[:LABEL_MAX], "created_by": user["id"], "created_at": now_iso(),
             "params_json": dumps(res["params"]), "files_json": dumps(res["periods_report"]),
             "summary_json": dumps({"summary": s, "lead_time": res["lead_time"]}),
-            "rows_json": dumps({"rows": res["rows"], "gap_rows": res["gap_rows"], "history": res["history"]}),
+            "rows_json": dumps({"evidence": res["evidence"], "rows": res["rows"], "gap_rows": res["gap_rows"], "history": res["history"]}),
             "sensitivity_json": dumps(res["sensitivity"]),
         })
+        row = get(conn, pid, bid)
         audit(conn, user["id"], "backtest.run", f"backtest:{bid}",
-              f"source={src} periods={s['periods']} samples={s['samples']} tp={s['tp']} fp={s['fp']} fn={s['fn']} tn={s['tn']} gaps={s['data_gaps']}")
-    return view(conn, get(conn, pid, bid))
+              f"source={src} periods={s['periods']} samples={s['samples']} tp={s['tp']} fp={s['fp']} fn={s['fn']} tn={s['tn']} gaps={s['data_gaps']}"
+              f" origin={origin} project={pid} sha256={_stamp(row)}")
+    return view(conn, row, user)
 
 
 def get(conn, project_id: int, bid: int) -> dict:
@@ -533,52 +709,98 @@ def get(conn, project_id: int, bid: int) -> dict:
 
 
 def latest(conn, project_id: int, source: str | None = None) -> dict | None:
-    if source:
-        return one(conn, "SELECT * FROM backtests WHERE project_id=? AND source=? ORDER BY id DESC LIMIT 1", (project_id, source))
-    return one(conn, "SELECT * FROM backtests WHERE project_id=? ORDER BY id DESC LIMIT 1", (project_id,))
+    # 旧稿仍能按编号查看。最新一份来源失效时，继续向前找同项目的合格记录。
+    sim = trial_source.sim_project(conn, project_id)
+    if sim and source == "real":
+        return None
+    sql = "SELECT * FROM backtests WHERE project_id=?"
+    args = (project_id,)
+    if not sim and source in ("real", "test"):
+        sql += " AND source=?"
+        args += (source,)
+    for row in conn.execute(sql + " ORDER BY id DESC", args):
+        if not source or _record_source(conn, row, sim)[0] == source:
+            return row
+    return None
 
 
-def view(conn, row: dict) -> dict:
+def view(conn, row: dict, user: dict | None = None) -> dict:
     sj = loads(row["summary_json"], {})
     rj = loads(row["rows_json"], {})
-    params = loads(row["params_json"], {})
+    params = _object(row["params_json"])
+    access = trial_source.warning_access(conn, row["project_id"])
+    src, origin = _record_source(conn, row, access["simulation"])
+    note = SOURCE_NOTES[src]
+    if src != "real":
+        note = {"historical": "历史补录，", "trial": "队友试填，", "simulation": "演示或仿真，"}.get(origin, "") + note
+    reason = access["message"] or (note if src != "real" else "")
+    if not reason and user and user["role"] not in ADOPT_ROLES:
+        reason = "仅工程主管可采用阈值"
+    if not reason:
+        reason = threshold_origin(conn, row["project_id"])["reason"]
     who = one(conn, "SELECT name FROM users WHERE id=?", (row["created_by"],)) if row["created_by"] else None
     adopted = None
-    if row["adopted_at"]:
+    selected = params.get("adopted")
+    if (row["adopted_at"] and isinstance(selected, dict) and selected.get("red_slip_days") in RED_GRID
+            and selected.get("tolerance_days") in TOL_GRID):
         by = one(conn, "SELECT name FROM users WHERE id=?", (row["adopted_by"],)) if row["adopted_by"] else None
-        adopted = {**(params.get("adopted") or {}), "at": row["adopted_at"], "by": by["name"] if by else None}
+        adopted = {**selected, "at": row["adopted_at"], "by": by["name"] if by else None}
     return {
         "id": row["id"], "created_at": row["created_at"], "created_by": who["name"] if who else None,
-        "source": row["source"], "source_name": SOURCES.get(row["source"], row["source"]), "source_note": SOURCE_NOTES.get(row["source"], ""),
+        "source": src, "source_name": SOURCES[src], "source_note": note, "origin": origin,
+        "can_adopt": not reason, "adopt_note": reason,
         "label": row["label"], "params": params,
         "summary": sj.get("summary", {}), "lead_time": sj.get("lead_time", {}),
         "periods_report": loads(row["files_json"], []), "sensitivity": loads(row["sensitivity_json"], []),
-        "rows": rj.get("rows", []), "gap_rows": rj.get("gap_rows", []), "history": rj.get("history", {}),
+        "evidence": rj.get("evidence"), "rows": rj.get("rows", []), "gap_rows": rj.get("gap_rows", []), "history": rj.get("history", {}),
         "adopted": adopted,
     }
 
 
 def adopt(conn, user: dict, row: dict, red_slip_days: float, tolerance_days: float) -> dict:
     """由工程主管从敏感性表里选定一组阈值：红色阈值写入项目设置（线上预警判定随之改变），容差记入回测记录；留审计。"""
-    cells = loads(row["sensitivity_json"], [])
+    if user["role"] not in ADOPT_ROLES:
+        raise BacktestError("仅工程主管可采用阈值", 403)
     red, tol = float(red_slip_days), float(tolerance_days)
-    if not any(abs(c["red_slip_days"] - red) < 1e-9 and abs(c["tolerance_days"] - tol) < 1e-9 for c in cells):
-        raise BacktestError("只能采用敏感性表中的一组阈值")
     with tx(conn):
+        # 创建人与采用人可以是不同工程主管，二者的来源必须分别合格。与设置写入共用事务。
+        row = get(conn, user["project_id"], row["id"])
+        access = trial_source.warning_access(conn, user["project_id"])
+        if not access["real"]:
+            raise BacktestError(access["message"], 409)
+        source, _ = _record_source(conn, row, access["simulation"])
+        if source == "test":
+            raise BacktestError("测试数据不能用于调整线上预警，请用真实项目数据的回测", 409)
+        if source != "real":
+            raise BacktestError(SOURCE_NOTES["pending"], 409)
+        cells = loads(row["sensitivity_json"], [])
+        if not any(c["red_slip_days"] == red and c["tolerance_days"] == tol for c in cells):
+            raise BacktestError("只能采用敏感性表中的一组阈值")
         proj = one(conn, "SELECT config_json FROM projects WHERE id=?", (row["project_id"],))
         cfg = loads(proj["config_json"], {}) if proj else {}
         ths = dict(cfg.get("thresholds") or {})
         old = ths.get("red_slip_days", prog.DEFAULT_THRESHOLDS["red_slip_days"])
+        params = loads(row["params_json"], {})
+        prev = params.get("adopted") or {}
+        prior = threshold_origin(conn, user["project_id"])
+        if prior["source"] == "unknown":
+            raise BacktestError(prior["reason"], 409)
+        if (prior["backtest_id"] == row["id"] and row["adopted_at"] and prev.get("red_slip_days") == old == red
+                and prev.get("tolerance_days") == tol):
+            return view(conn, row, user)
         ths["red_slip_days"] = red
         cfg["thresholds"] = ths
-        conn.execute("UPDATE projects SET config_json=? WHERE id=?", (dumps(cfg), row["project_id"]))
-        params = loads(row["params_json"], {})
-        params["adopted"] = {"red_slip_days": red, "tolerance_days": tol, "previous_red_slip_days": old}
         at = now_iso()
+        cfg.pop("threshold_manual", None)
+        cfg["threshold_backtest"] = dict(id=row["id"], red_slip_days=red, adopted_at=at, adopted_by=user["id"],
+                                         values=ths, tolerance_days=tol)
+        conn.execute("UPDATE projects SET config_json=? WHERE id=?", (dumps(cfg), row["project_id"]))
+        params["adopted"] = {"red_slip_days": red, "tolerance_days": tol, "previous_red_slip_days": old}
         conn.execute("UPDATE backtests SET params_json=?, adopted_at=?, adopted_by=? WHERE id=?", (dumps(params), at, user["id"], row["id"]))
         audit(conn, user["id"], "backtest.adopt", f"backtest:{row['id']}",
-              f"source={row['source']} 红色阈值 {old:g}→{red:g} 天，回测容差 {tol:g} 天")
-    return view(conn, get(conn, row["project_id"], row["id"]))
+              f"source={row['source']} origin={access['source']} 红色阈值 {old:g}→{red:g} 天，回测容差 {tol:g} 天"
+              f" sha256={_receipt(user['project_id'], cfg['threshold_backtest'])}")
+    return view(conn, get(conn, row["project_id"], row["id"]), user)
 
 
 def metrics_brief(conn, project_id: int) -> dict | None:
@@ -594,7 +816,7 @@ def metrics_brief(conn, project_id: int) -> dict | None:
             "precision_n": (s.get("precision") or {}).get("n"),
             "recall": (s.get("recall") or {}).get("rate"), "delay_share": (s.get("delay_share") or {}).get("rate"),
             "data_gaps": s.get("data_gaps"), "lead_mean_days": s.get("lead_mean_days"), "weak": s.get("weak"),
-            "critical_followup": s.get("critical_followup"),
+            "critical_followup": s.get("critical_followup"), "first_decisions": s.get("first_decisions"),
             "link": f"#/backtest?id={row['id']}"}
 
 
@@ -644,7 +866,11 @@ def to_docx(v: dict, project_id: int) -> Path:
                           f"回测于 {(v['created_at'] or '')[:10]}")
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
-    doc.add_heading("一、结论", level=1)
+    doc.add_heading("一、首次事前判定", level=1)
+    for kind, c in (s.get("first_decisions") or {}).items():
+        doc.add_paragraph(f"{'节点' if kind=='node' else '作业'}  命中 {c['tp']}，误报 {c['fp']}，漏报 {c['fn']}，正确未报 {c['tn']}，待核 {c['unknown']}。")
+    doc.add_paragraph("首期目标仅作历史对照，未核批准文件及实际送达。以下为作业逐期诊断，含重复、已知结果和预测，不能作为事前预警成效。")
+
     lead = f"，平均提前 {lt['mean_days']:g} 天（{lt['compared']} 个作业可比）" if lt.get("mean_days") is not None else ""
     doc.add_paragraph(f"共 {s['periods']} 期（数据日期 {s['data_date_from']} 至 {s['data_date_to']}），样本 {s['samples']}，"
                       f"命中率 {fmt_rate(s['precision'], '无预警样本')}，"
@@ -722,7 +948,8 @@ def to_docx(v: dict, project_id: int) -> Path:
     for k, d in s["definitions"].items():
         doc.add_paragraph(f"{k}：{d}", style="List Bullet")
 
-    out = settings.export_dir / f"backtest_{project_id}_{v['id']}.docx"
+    # 并发下载及转为待核后的重新导出互不覆盖，响应结束由路由清理临时件。
+    out = settings.export_dir / f"backtest_{project_id}_{v['id']}_{uuid4().hex}.docx"
     out.parent.mkdir(parents=True, exist_ok=True)
     _an.humanize_doc(doc)   # 作业代码 → 中文简称（services/act_names.py）
     doc.save(str(out))

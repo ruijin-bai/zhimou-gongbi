@@ -18,7 +18,7 @@ IMPORTERS = frozenset({"eng_sup", "manager"})   # RJ 10-11：合同条款页只�
 READERS = frozenset({"manager", "eng_sup", "safety_sup"})
 KINDS = {"contract": "合同通用条件", "particular": "合同专用/特殊条款", "spec": "技术规范", "other": "其他"}
 MAX_CHARS = 400_000
-CONTRACT_RE = re.compile(r"合同|条款|规范|FIDIC|[Ss]ub-?[Cc]lause|[Cc]lause|[Ss]pecification|通用条件|专用条件|特殊条件|索赔通知|期限.*通知")
+CONTRACT_RE = re.compile(r"合同|条款|规范|FIDIC|[Ss]ub-?[Cc]lause|[Cc]lause|[Ss]pecification|通用条件|专用条件|特殊条件|索赔通知|期限.*通知|\[[Cc]\d+\]")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS contract_docs (
@@ -169,12 +169,34 @@ def search(conn, pid: int, q: str, limit: int = 6) -> list[dict]:
              "title": r["title"], "text": r["text"], "score": s} for s, r in scored[:limit]]
 
 
+def cited_ids(question: str) -> list[str]:
+    """先确认合同语境，再认 C 引用。计划中的普通作业编码仍按原路径查询。"""
+    if not CONTRACT_RE.search(question):
+        return []
+    # 混凝土等级和作业编码也会在合同问题中出现，不据此判定旧引用。
+    text = re.sub(r"(?:混凝土|砼|强度等级|作业)\s*C\d+|C\d+\s*(?:混凝土|砼|强度等级|作业)", " ", question, flags=re.I)
+    return list(dict.fromkeys(re.findall(r"(?<![a-z0-9])C(\d+)(?![a-z0-9])", text, re.I)))
+
+
 def qa_facts(conn, user: dict, words: list[str], question: str = "") -> list[str]:
     """问工笔的检索结果：命中条款原文（截 500 字），编号 [C条款库编号]。"""
     # 明确问到某条时，不能仅因“通知”“编号”等词相同就引用别的条款。
     targets = re.findall(r"(?:条款|(?:sub[- ]?)?clause)\s*(\d+(?:\.\d+)*)", question, re.I)
     targets += re.findall(r"第\s*(\d+(?:\.\d+)*)\s*[条款]", question)
-    hits = search(conn, user["project_id"], " ".join(targets) if targets else question or " ".join(words))
+    ids = cited_ids(question)
+    if ids:
+        marks = ",".join("?" for _ in ids)
+        rows = all_(conn, f"""SELECT c.*, d.title doc_title FROM contract_clauses c
+                             JOIN contract_docs d ON d.id=c.doc_id AND d.project_id=c.project_id
+                             WHERE c.project_id=? AND c.id IN ({marks})""", (user["project_id"], *ids))
+        by_id = {str(row["id"]): row for row in rows}
+        if set(ids) != set(by_id):
+            return []
+        hits = [by_id[key] for key in ids]
+    else:
+        hits = search(conn, user["project_id"], " ".join(targets) if targets else question or " ".join(words))
+        if targets:
+            hits = [h for h in hits if h["clause_no"] in targets]
     return [f"[C{h['id']}] 《{h['doc_title']}》第 {h['clause_no']} 条款{(' ' + h['title']) if h['title'] else ''}：{h['text'][:500]}" for h in hits]
 
 

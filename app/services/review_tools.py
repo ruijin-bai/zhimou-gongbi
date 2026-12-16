@@ -91,6 +91,7 @@ def stamp(conn, user, key, used):
             values.append(all_(conn, """SELECT pred_code,succ_code,kind,lag_d FROM relations
                           WHERE import_id=? ORDER BY rowid""", (bid,)))
         if "proposal" in used:
+            values.append(recovery_memory.conditions_version(conn, pid))
             feedback_version = recovery_memory.version(conn, pid)
             if feedback_version:
                 values.append(("recovery_feedback", feedback_version))
@@ -110,14 +111,14 @@ def stamp(conn, user, key, used):
                            FROM activities WHERE import_id=? ORDER BY code""", (bid,)))
             values.append(one(conn, "SELECT json_extract(config_json,'$.workdays_per_week') w FROM projects WHERE id=?", (pid,)))
         if "actual" in used or network:
-            values.append(all_(conn, """SELECT lp.id,lp.activity_code,lp.log_date,lp.pct,l.status FROM log_progress lp
-                JOIN logs l ON l.id=lp.log_id AND l.project_id=lp.project_id WHERE lp.project_id=?
+            values.append(all_(conn, """SELECT lp.id,lp.activity_code,lp.log_date,lp.pct,l.status,l.submitted_at,b.import_id FROM log_progress lp
+                JOIN logs l ON l.id=lp.log_id AND l.project_id=lp.project_id LEFT JOIN log_plan_basis b ON b.log_id=l.id WHERE lp.project_id=?
                 AND lp.voided_at IS NULL AND l.status IN ('submitted','approved') AND lp.log_date>=?
                 AND (? OR lp.activity_code=?) ORDER BY lp.id""", (pid, current["data_date"], int(network), code)))
         if "forecast" in used:
             values.append(one(conn, "SELECT id,created_at FROM forecasts WHERE project_id=? ORDER BY id DESC LIMIT 1", (pid,)))
         if "inspection" in used:
-            values.append(all_(conn, """SELECT id,status,inspection_date,result_at,created_by FROM conceal_records
+            values.append(all_(conn, """SELECT id,status,inspection_date,result_at,created_by,missing_json,part,revision FROM conceal_records
                          WHERE project_id=? AND activity_code=? ORDER BY id""", (pid, code)))
         if "experience" in used:
             values.append(_previous_cases(conn, user, current, code))
@@ -141,7 +142,7 @@ def _actual(ctx):
     a, imp, code = ctx["act"], ctx["imp"], ctx["code"]
     if not a or not imp.get("data_date"):
         return "gap", "缺少现行计划日期，无法核对进度。"
-    st = logs.progress_state(ctx["conn"], ctx["pid"], imp, before=(date.today()+timedelta(days=1)).isoformat()).get(code) or {}
+    st = logs.progress_state(ctx["conn"], ctx["pid"], imp, before=(date.today()+timedelta(days=1)).isoformat(), current_batch=True).get(code) or {}
     pct = st.get("pct")
     when = st.get("pct_date")
     ctx["pct"] = pct
@@ -229,11 +230,13 @@ def _remedy(ctx):
 
 def _inspection(ctx):
     records = conceal.list_records(ctx["conn"], ctx["user"], activity=ctx["code"])["records"]
+    records = [r for r in records if conceal._basis(ctx["conn"], dict(r, project_id=ctx["user"]["project_id"]))[1]
+               and conceal.part_matches(ctx["act"], r)]
     if not records:
         return "gap", "同作业未查到隐蔽验收记录，需先核实该工序是否适用。"
-    pending = sum(r["status"] != "passed" for r in records)
+    pending = sum(r["status"] != "passed" or not r["complete"] for r in records)
     sample = "、".join(f"验收#{r['id']} {r['status_name']}" for r in records[:4])
-    return ("hold" if pending else "ok"), f"按作业编码匹配 {len(records)} 份，未通过或待确认 {pending} 份。{sample}。不代替整体验收。"
+    return ("hold" if pending else "ok"), f"按作业编码匹配 {len(records)} 份，未通过、资料不全或待确认 {pending} 份。{sample}。不代替整体验收。"
 
 
 def _previous_cases(conn, user, imp, code):

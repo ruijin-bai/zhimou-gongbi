@@ -45,6 +45,12 @@ class SummaryIn(BaseModel):
     part: str = Field(min_length=1, max_length=40)
 
 
+class AliasIn(BaseModel):
+    label: str = Field(min_length=1, max_length=40)
+    expected: str = Field(max_length=40)
+    target: str = Field(max_length=40)
+
+
 class PackIn(BaseModel):
     keys: list[str] = Field(min_length=1, max_length=8)
     title: str = Field(default="", max_length=60)
@@ -97,6 +103,13 @@ def register(app) -> None:
     @app.post("/api/sites/summary")
     def site_summary(body: SummaryIn, user=Depends(writer), conn=Depends(M.db)):
         return part_svc.make_summary(conn, user, body.part)
+
+    @app.put("/api/sites/alias")
+    def change_alias(body: AliasIn, user=Depends(writer), conn=Depends(M.db)):
+        try:
+            return part_svc.change_alias(conn, user, body.label, body.expected, body.target)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
 
     @app.post("/api/sites/organize")
     def site_organize(user=Depends(writer), conn=Depends(M.db)):

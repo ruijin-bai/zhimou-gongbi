@@ -18,7 +18,7 @@ def test_watermark_camera_taken_at(env):
     assert _up(tech, "胡写", (62, 72, 82)) is None                        # 非法值忽略
     future = (datetime.now() + timedelta(days=2)).isoformat(timespec="minutes")
     assert _up(tech, future, (63, 73, 83)) is None                        # 未来时间不采信
-    assert _up(tech, ts, (64, 74, 84), exif_date="2020:01:02 03:04:05") == "2020-01-02T03:04"  # 有 EXIF 以 EXIF 为准
+    assert _up(tech, ts, (64, 74, 84), exif_date="2020:01:02 03:04:05") == "2020-01-02T03:04:05"  # 有 EXIF 以 EXIF 为准，保留秒
 
 
 def _geo_form(lat, lon, acc="12", place=""):
@@ -67,8 +67,8 @@ def test_watermark_labels_all_chinese():
         texts, xs = out[k]["t"], out[k]["x"]
         labels = [t for t in texts if t.endswith("：") or t.endswith(":")]
         assert labels == ["工作地点：", "工作内容：", "拍摄时间："], texts
-        assert "2026.10.07 09:05" in texts
+        assert "2026.10.07 09:05:00" in texts
         x = dict(zip(texts, xs))
-        assert x["CH10+950 3#墩"] == x["承台钢筋绑扎"] == x["2026.10.07 09:05"], (k, x)
+        assert x["CH10+950 3#墩"] == x["承台钢筋绑扎"] == x["2026.10.07 09:05:00"], (k, x)
     src = (STATIC / "camera.js").read_text(encoding="utf-8")
     assert not re.search(r"Work (Area|Content)", src)

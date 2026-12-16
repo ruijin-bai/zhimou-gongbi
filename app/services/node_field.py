@@ -45,7 +45,11 @@ def resources(conn, imp, today, codes):
     daily = defaultdict(list)
     start = max(str(today - timedelta(days=13)), imp["data_date"])
     rows = all_(conn, """SELECT log_date,status,content_json FROM logs WHERE project_id=? AND mode='ai'
-                 AND period='day' AND status IN ('approved','submitted') AND submitted_at>=?
+                 AND (EXISTS (SELECT 1 FROM log_plan_basis b JOIN p6_imports i ON i.id=b.import_id
+                                 WHERE b.log_id=logs.id AND i.project_id=logs.project_id AND i.is_current=1)
+                       OR (NOT EXISTS (SELECT 1 FROM log_plan_basis b WHERE b.log_id=logs.id)
+                           AND (SELECT COUNT(*) FROM p6_imports i WHERE i.project_id=logs.project_id)<=1))
+                         AND period='day' AND status IN ('approved','submitted') AND submitted_at>=?
                  AND log_date BETWEEN ? AND ? ORDER BY log_date DESC,id DESC""",
                 (imp["project_id"], imp["imported_at"], start, str(today)))
     for r in rows:
@@ -82,7 +86,7 @@ def conditions(conn, imp, today, acts, focus, states):
     if not features.enabled(conn, pid, "gate"):
         return "开工条件模块未启用，请现场确认。", []
     ctx = gate.Ctx(conn, pid, list(acts.values()), today)
-    ctx.logmax = {c: st["pct"] for c, st in states.items() if st.get("pct") is not None}
+    ctx.logmax = {c: st["pct"] for c, st in states.items() if st.get("pct") is not None and st.get("pct_status") == "approved"}
     cat = gate.classify_all(conn, pid, [focus], allow_ai=False)[focus["code"]]["category"]
     buckets = defaultdict(list)
     for r in gate.conditions(ctx, focus, cat):

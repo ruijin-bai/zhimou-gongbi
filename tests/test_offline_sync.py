@@ -397,7 +397,7 @@ def test_late_note_leaves_confirmed_week_untouched(env):
     _weekly(env)
     _team(env)
     pm = login("pm")
-    assert pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(data_date=(LAST_MON - timedelta(days=1)).isoformat()),
+    assert login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(data_date=(LAST_MON - timedelta(days=1)).isoformat()),
                                                      "application/octet-stream")}).status_code == 200
     t1 = login("tech1")
     n1 = _note(t1, "note-cid-wk0001", _at(LAST_MON), "3#墩桩基施工今天完成2根，累计完成30%")
@@ -427,7 +427,7 @@ def test_late_note_leaves_confirmed_week_untouched(env):
 def test_late_note_leaves_confirmed_day_untouched(env):
     """按日确认的项目：当天日志已确认后补传的随手记不改数量，同样列入迟到记录。"""
     pm = login("pm")
-    assert pm.post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
+    assert login("admin").post("/api/p6/import", files={"file": ("plan.xer", sample_xer(), "application/octet-stream")}).status_code == 200
     t1 = login("tech1")
     day = TODAY - timedelta(days=3)
     n1 = _note(t1, "note-cid-dy0001", _at(day), "3#墩桩基施工今天完成2根桩，累计完成82%。钢筋工12人")
@@ -480,7 +480,7 @@ def test_sync_media_accepts_rectify_and_keeps_shot_time(env):
     assert m1.json() == m2.json() and m1.json()["purpose"] == "rectify" and m1.json()["taken_at"] == shot
     assert _q("SELECT COUNT(*) n FROM media WHERE purpose='rectify'")[0]["n"] == 1
     assert not _q("SELECT 1 FROM findings WHERE ref_id=?", (m1.json()["id"],))  # 整改照片不当隐患照片识别
-    assert t1.post(f"/api/findings/{fid}/rectify", json={"media_id": m1.json()["id"]}).status_code == 200
+    assert t1.post(f"/api/findings/{fid}/rectify", json={"revision": t1.get(f"/api/findings/{fid}").json()["revision"], "media_id": m1.json()["id"]}).status_code == 200
     f = t1.get(f"/api/findings/{fid}").json()
     assert f["rectify_photo"]["taken_at"] == shot and f["rectify_photo"]["uploaded_at"] > shot
 
@@ -500,7 +500,7 @@ def test_rejected_rectify_photo_can_become_snap(env):
     fid = _q("SELECT id FROM findings WHERE ref_id=?", (up["id"],))[0]["id"]
     raw2 = jpeg((90, 60, 30))
     e = t1.post("/api/quick/sync/media", files={"file": ("e.jpg", raw2, "image/jpeg")}, data={"client_id": "media-cid-rj003", "purpose": "rectify"}).json()
-    assert t1.post(f"/api/findings/{fid}/rectify", json={"media_id": e["id"]}).status_code == 200
+    assert t1.post(f"/api/findings/{fid}/rectify", json={"revision": t1.get(f"/api/findings/{fid}").json()["revision"], "media_id": e["id"]}).status_code == 200
     again = t1.post("/api/quick/sync/media", files={"file": ("e.jpg", raw2, "image/jpeg")}, data={"client_id": "media-cid-rj004", "purpose": "safety"})
     assert again.status_code == 200 and again.json()["purpose"] == "rectify"
 
@@ -541,7 +541,7 @@ def _fake_rectify(monkeypatch, behave=None):
     """契约形状的替身：只看本接口自己的幂等与出错处理（调用几次、bg 是否交出），不跑 T-13 的复核。真实联调见 test_sync_rectify_with_t13。"""
     calls = []
 
-    def fake(conn, fid, user, media_id, bg=None):
+    def fake(conn, fid, user, media_id, bg=None, *, expected=None):
         calls.append({"fid": fid, "media_id": media_id, "bg": bg is not None})
         if behave:
             behave(len(calls))
@@ -628,7 +628,7 @@ def test_sync_rectify_with_t13(env):
     shot = datetime.combine(TODAY - timedelta(days=1), time(15, 20)).isoformat(timespec="minutes")
     m = t1.post("/api/quick/sync/media", files={"file": ("r.jpg", jpeg((20, 210, 20)), "image/jpeg")},
                 data={"client_id": "media-cid-t13001", "purpose": "rectify", "taken_at": shot}).json()
-    body = {"client_id": "act-cid-t13001", "finding_id": fid, "media_id": m["id"]}
+    body = {"revision": t1.get(f"/api/findings/{fid}").json()["revision"], "client_id": "act-cid-t13001", "finding_id": fid, "media_id": m["id"]}
     runs = _q("SELECT COUNT(*) n FROM ai_runs WHERE kind='safety.verify'")[0]["n"]
     r1 = t1.post("/api/quick/sync/rectify", json=body)
     r2 = t1.post("/api/quick/sync/rectify", json=body)

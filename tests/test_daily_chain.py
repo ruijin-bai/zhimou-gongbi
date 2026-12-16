@@ -31,7 +31,8 @@ def plan(eng):
 
 def excel(tech, qty=2, day=DAY, code=CODE, raw=None):
     data = ok(_upload(tech, raw or book(day=day)))
-    choices = [{"i": 0, "action": "p6", "activity_code": code, "qty": qty},
+    choices = [{"i": 0, "action": "p6", "activity_code": code, "qty": qty,
+                "reason": "实测回单" if qty != data["parsed"]["rows"][0]["daily"] else ""},
                *({"i": n, "action": "skip"} for n in range(1, 4))]
     res = tech.post(f"/api/logs/xlsx/{data['import_id']}/confirm", json={"log_date": day, "decisions": choices})
     return data, res
@@ -57,12 +58,12 @@ def submit(tech, w, decisions=CHOOSE):
 
 
 @pytest.fixture
-def case(env):
+def case(env, request):
     _weekly_project(env)
     _add(env, "eng", "eng_sup", "工程主管")
     tech, eng = login("tech1"), login("eng")
     plan(eng)
-    raw = book(day=DAY)
+    raw = book(day=DAY, original=getattr(request, "param", 2))
     data, res = excel(tech, raw=raw)
     data["test_raw"] = raw
     lid = ok(res)["log_id"]
@@ -73,16 +74,26 @@ def case(env):
         conn.close()
 
 
+def revise(tech, data, qty):
+    url = f"/api/logs/xlsx/{data['import_id']}"
+    choices = [{"i": 0, "action": "p6", "activity_code": CODE, "qty": qty, "reason": "实测回单"},
+               *({"i": n, "action": "skip"} for n in range(1, 4))]
+    return tech.post(url + "/confirm", json={"log_date": DAY, "decisions": choices,
+                                              "revision": ok(tech.get(url))["revision"]})
+
+
+@pytest.mark.parametrize("case", [10], indirect=True)
 @pytest.mark.parametrize("reason", ["edit", "replace", "add", "batch", "legacy"])
 def test_week_draft_cannot_submit_stale_basis(case, reason):
-    tech, eng, conn, lid, _ = case
+    tech, eng, conn, lid, data = case
     w = draft(tech)
     if reason == "batch":
         plan(eng)  # 作业编码不变，计划已换批
     elif reason == "add":
         ok(excel(tech, 1, (LAST_MON + timedelta(days=1)).isoformat())[1])
     elif reason == "replace":
-        ok(excel(tech, 3)[1])
+        assert excel(tech, 3, raw=data["test_raw"])[1].status_code == 409
+        ok(revise(tech, data, 3))
     else:
         change(tech, lid, qty=3)
     stale = submit(tech, w, None if reason == "legacy" else CHOOSE)
@@ -90,8 +101,15 @@ def test_week_draft_cannot_submit_stale_basis(case, reason):
     assert not db.all_(conn, "SELECT * FROM log_progress")
     assert logs.get_log(conn, lid)["status"] == "draft"
     fresh = draft(tech)
-    assert ok(submit(tech, fresh))["status"] == "submitted"
-    assert [x["qty"] for x in logs.progress_rows_of(conn, w["id"])["active"]] == [2 if reason == "batch" else 3]
+    result = submit(tech, fresh)
+    if reason == "batch":
+        # 已换计划，重新汇总也不能自动把原 Excel 批次算进新计划。
+        assert result.status_code == 409 and "计划已更新" in result.text
+        assert not logs.progress_rows_of(conn, w["id"])["active"]
+        assert logs.get_log(conn, lid)["status"] == "draft"
+        return
+    assert ok(result)["status"] == "submitted"
+    assert [x["qty"] for x in logs.progress_rows_of(conn, w["id"])["active"]] == [3]
 
 
 def test_week_rejects_late_model_response(case, monkeypatch):
@@ -204,10 +222,11 @@ def test_excel_to_approval_alert_return_report_and_p6(case, env):
     w = draft(tech)
     assert w["week_review"]["rows"][0]["saved"] is None
     assert db.one(conn, "SELECT 1 FROM events WHERE kind='log.week_history' AND ref_id=?", (w["id"],))
-    ok(submit(tech, w))
+    resubmitted = ok(submit(tech, w))
     assert amount() == (300, 300, 0)
     pending = create_report()
-    ok(eng.post(url + "/review", json={"action": "approve"}))
+    assert eng.post(url + "/review", json={"action": "approve"}).status_code == 409
+    ok(eng.post(url + "/review", json={"action": "approve", "version": resubmitted["version"]}))
     assert publish(pending).status_code == 409
     assert amount() == (300, 0, 300)
     a = current()
@@ -287,9 +306,11 @@ def test_week_changes_quantity_without_rewriting_raw_evidence(case):
     assert ok(tech.get(f"/api/logs/{lid}"))["content"]["progress"][0]["qty"] == 2
 
 
+@pytest.mark.parametrize("case", [10], indirect=True)
 def test_rejected_qty_has_no_progress_or_value_and_reimport_same_code_keeps_one_work(case):
     tech, eng, conn, lid, data = case
-    ok(excel(tech, qty=4, raw=data["test_raw"])[1])
+    assert excel(tech, qty=4, raw=data["test_raw"])[1].status_code == 409
+    ok(revise(tech, data, 4))
     day = ok(tech.get(f"/api/logs/{lid}"))
     assert [w["desc"] for w in day["content"]["works"] if w["activity_code"] == CODE] == ["LOT1 桩基钻孔（3#墩），当日完成 4根"]
     w = draft(tech)
@@ -298,12 +319,14 @@ def test_rejected_qty_has_no_progress_or_value_and_reimport_same_code_keeps_one_
     assert not ok(eng.post("/api/reports", json={"kind": "week", "ref_date": DAY}))["facts"]["progress"]
 
 
+@pytest.mark.parametrize("case", [10], indirect=True)
 def test_review_uses_daily_evidence_and_prior_comparable_weeks(case, env):
     from app.services import site_agents
     from test_site import _mklog
 
     tech, eng, conn, lid, data = case
-    ok(excel(tech, qty=9, raw=data["test_raw"])[1])
+    assert excel(tech, qty=9, raw=data["test_raw"])[1].status_code == 409
+    ok(revise(tech, data, 9))
     w = draft(tech)
     ok(submit(tech, w))
     week = logs.get_log(conn, w["id"])

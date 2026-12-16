@@ -291,7 +291,7 @@ def _collect_logs(conn, pid: int, rules: dict, today: date, users: dict[int, dic
             for u in techs:
                 if (u["created_at"] or "")[:10] > (ws + timedelta(days=6)).isoformat():
                     continue  # 本周之后才开的账号不追
-                done = one(conn, "SELECT 1 x FROM logs WHERE author_id=? AND period='week' AND mode='ai' AND log_date=? AND status IN ('submitted','approved')",
+                done = one(conn, "SELECT 1 x FROM logs l JOIN users u ON u.id=l.author_id AND u.project_id=l.project_id WHERE (l.unit_role IS NULL OR (l.unit_owner=u.company AND l.unit_role=u.role)) AND author_id=? AND period='week' AND mode='ai' AND log_date=? AND status IN ('submitted','approved')",
                            (u["id"], ws.isoformat()))
                 if not done:
                     out.append(_target("weeklog", f"{u['id']}:{ws.isoformat()}", "log", f"{u['name']}的{ws.strftime('%m-%d')}起一周进度确认未提交",
@@ -346,6 +346,16 @@ def _collect_actions(conn, pid: int, today: date, lead: int) -> tuple[list[dict]
         if not (ass and due and title and status and "id" in cols):
             continue
         where, args = ("project_id=?", (pid,)) if "project_id" in cols else ("1=1", ())
+        if tbl == "meeting_items" and conn.execute(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('recovery_links','recovery_cases','p6_imports') HAVING COUNT(*)=3"
+                ).fetchone():
+            where += """ AND NOT EXISTS (SELECT 1 FROM recovery_links l JOIN recovery_cases c ON c.id=l.case_id
+                     LEFT JOIN p6_imports p ON p.id=c.batch AND p.project_id=c.project_id AND p.is_current=1
+                     WHERE l.item_id=meeting_items.id AND (p.id IS NULL OR c.archived_at IS NOT NULL))"""
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery_meeting_items'").fetchone():
+                where += """ AND NOT EXISTS (SELECT 1 FROM recovery_meeting_items r JOIN recovery_cases c ON c.id=r.case_id
+                         LEFT JOIN p6_imports p ON p.id=c.batch AND p.project_id=c.project_id AND p.is_current=1
+                         WHERE r.item_id=meeting_items.id AND (p.id IS NULL OR c.archived_at IS NOT NULL))"""
         link = ", finding_id fid" if "finding_id" in cols else ", NULL fid"
         for r in conn.execute(f"SELECT id, {ass} a, {due} d, {title} t, {status} s{link} FROM {tbl} WHERE {where}", args).fetchall():
             if str(r["s"] or "").strip().lower() in _DONE_WORDS or not r["d"] or r["fid"]:
@@ -776,9 +786,16 @@ def today_summary(conn, project_id: int, now: datetime | None = None, role: str 
 # ----------------------------------------------------------------------------- 固定与订阅式提问
 
 def _pin_view(conn, user: dict, p: dict) -> dict:
+    from ..routers.myagents import check_references
     from .contract_kb import check_saved_answers
     answer = loads(p["last_answer_json"], None)
     if answer:
+        if answer.pop("_role", user["role"]) != user["role"] or not qa_svc.can_ask(user, answer.get("agent")):
+            return {"id": p["id"], "question": "原岗位的固定提问", "schedule": p["schedule"],
+                    "schedule_name": SCHEDULES.get(p["schedule"], ""), "created_at": p["created_at"],
+                    "last_run_at": None, "last_error": "当前岗位不可查看原答案，请取消固定。", "last_error_at": None,
+                    "answer": None}
+        check_references(conn, user, answer, answer.pop("_basis", None))
         check_saved_answers(conn, user, [answer])
     return {"id": p["id"], "question": p["question"], "schedule": p["schedule"], "schedule_name": SCHEDULES.get(p["schedule"], ""),
             "created_at": p["created_at"], "last_run_at": p["last_run_at"], "last_error": p["last_error"], "last_error_at": p["last_error_at"],
@@ -832,8 +849,9 @@ def create_pin(conn, user: dict, question: str, schedule: str = "", answer: dict
             conn.execute("INSERT INTO ask_pin_route(pin_id,agent,custom) VALUES(?,?,?)", (pid, key, custom))
     audit(conn, user["id"], "ask.pin", f"pin:{pid}", f"{schedule or '仅固定'} {question[:60]}")
     pin = one(conn, "SELECT * FROM ask_pins WHERE id=?", (pid,))
-    # 不信任页面回传的答案，按当前配置与权限重新取数。
-    run_pin(conn, pin, user)
+    # 同题同路由重复固定只改周期，防止重复扣次。另有明确刷新入口。
+    if not ex:
+        run_pin(conn, pin, user)
     pin = one(conn, "SELECT * FROM ask_pins WHERE id=?", (pid,))
     return _pin_view(conn, user, pin)
 
@@ -863,7 +881,11 @@ def delete_pin(conn, user: dict, pin_id: int) -> None:
 def run_pin(conn, pin: dict, user: dict, *, notify: bool = False) -> dict:
     """重跑一次问答。失败只记录错误，不覆盖上次成功的答案。"""
     try:
+        from ..routers.myagents import reference_basis
         from .agent_session import resolve
+        if user["project_id"] != pin["project_id"] or user["id"] != pin["user_id"] or (
+                loads(pin["last_answer_json"], {}).get("_role", user["role"]) != user["role"]):
+            raise PermissionError("固定提问所属项目或岗位已变化，请按当前身份重新提问")
         route = one(conn, "SELECT * FROM ask_pin_route WHERE pin_id=?", (pin["id"],)) or {}
         agent, style, name = resolve(conn, user, route.get("agent") or None, route.get("custom"))
         res = qa_svc.ask(conn, user, pin["question"], agent, style) if route else qa_svc.ask(conn, user, pin["question"])
@@ -872,6 +894,7 @@ def run_pin(conn, pin: dict, user: dict, *, notify: bool = False) -> dict:
         conn.execute("UPDATE ask_pins SET last_error=?, last_error_at=? WHERE id=?", (msg, now_iso(), pin["id"]))
         return {"ok": False, "error": msg}
     ans = {"agent_name": name, "agent": agent, "custom": route.get("custom"), "answer": res["answer"], "refs": res["refs"], "facts_count": res["facts_count"],
+           "_role": user["role"], "_basis": reference_basis(conn, user, res["refs"]),
            "plan": {"date_from": res["plan"].get("date_from"), "date_to": res["plan"].get("date_to"), "keywords": res["plan"].get("keywords", [])},
            "at": now_iso()}
     conn.execute("UPDATE ask_pins SET last_answer_json=?, last_run_at=?, last_error=NULL, last_error_at=NULL WHERE id=?", (dumps(ans), now_iso(), pin["id"]))
@@ -916,7 +939,7 @@ def run_due_pins(conn, now: datetime | None = None, limit: int = 20) -> int:
             break
         if not pin_due(p, now):
             continue
-        u = one(conn, "SELECT * FROM users WHERE id=? AND active=1", (p["user_id"],))
+        u = one(conn, "SELECT * FROM users WHERE id=? AND project_id=? AND active=1", (p["user_id"], p["project_id"]))
         if not u or u["role"] not in PIN_ROLES:
             continue
         run_pin(conn, p, u, notify=True)

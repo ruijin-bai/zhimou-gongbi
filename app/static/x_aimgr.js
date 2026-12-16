@@ -11,13 +11,13 @@ const AiMgrPage = {
     <div class="ra-sim aim-warn" v-else-if="o.provider === 'disabled'">演示环境已关闭外部 AI 调用。</div>
     <div class="ra-sim aim-warn" v-else-if="cfg.paused"><ic n="pause"></ic>已暂停全部 AI 调用。<button type="button" class="zb-link" :disabled="savingConfig" @click="togglePause">恢复</button></div>
     <div class="zb-kpis n4">
-      <div :class="['zb-kpi', 'ld-static', o.totals.today.fails ? 'orange' : '']"><span class="zb-kpi-ic"><ic n="chart"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">今日调用</span><b class="zb-kpi-v">{{ o.totals.today.calls }}</b><span class="zb-kpi-s">{{ o.totals.today.fails ? '其中失败 ' + o.totals.today.fails : '无失败' }}</span></span></div>
+      <div :class="['zb-kpi', 'ld-static', o.totals.today.fails ? 'orange' : '']"><span class="zb-kpi-ic"><ic n="chart"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">今日 Key 请求</span><b class="zb-kpi-v">{{ o.totals.today.calls }}</b><span class="zb-kpi-s">{{ o.totals.today.fails ? '其中失败 ' + o.totals.today.fails : '无失败' }}</span></span></div>
       <div class="zb-kpi ld-static"><span class="zb-kpi-ic"><ic n="sparkles"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">今日 token</span><b class="zb-kpi-v">{{ num(o.totals.today.tokens) }}</b><span class="zb-kpi-s">本系统记账</span></span></div>
       <div class="zb-kpi ld-static"><span class="zb-kpi-ic"><ic n="database"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">累计 token</span><b class="zb-kpi-v">{{ num(o.totals.total.tokens) }}</b><span class="zb-kpi-s">不等同平台侧余额</span></span></div>
-      <div :class="['zb-kpi', 'ld-static', o.keys.length ? (usable ? 'green' : 'red') : '']"><span class="zb-kpi-ic"><ic n="link"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">可用 Key</span><b class="zb-kpi-v">{{ usable }}<small> / {{ activeKeys.length }}</small></b><span class="zb-kpi-s">{{ activeKeys.length ? '同一供应商内自动切换' : '当前供应商未登记 Key' }}</span></span></div></div>
+      <div :class="['zb-kpi', 'ld-static', o.keys.length ? (usable ? 'green' : 'red') : '']"><span class="zb-kpi-ic"><ic n="link"></ic></span><span class="zb-kpi-b"><span class="zb-kpi-l">测试通过且可用</span><b class="zb-kpi-v">{{ usable }}<small> / {{ activeKeys.length }}</small></b><span class="zb-kpi-s">{{ activeKeys.length ? '同一供应商内自动切换' : '当前供应商未登记 Key' }}</span></span></div></div>
     <div class="seg ra-aim-seg"><button v-for="t in SECS" :key="t[0]" :class="{on: sec === t[0]}" @click="sec = t[0]">{{ t[1] }}</button></div>
 
-    <section class="zb-card" v-if="sec === 'keys'"><div class="zb-ch"><ic n="link"></ic><h2>Key 池与额度</h2><span class="zb-n">{{ o.keys.length }}</span><span class="grow"></span><span class="zb-src">额度 0 为不限</span></div>
+    <section class="zb-card" v-if="sec === 'keys'"><div class="zb-ch"><ic n="link"></ic><h2>Key 池与额度</h2><span class="zb-n">{{ o.keys.length }}</span><span class="grow"></span><span class="zb-src">含测试、目录及重试 · 额度 0 为不限</span></div>
       <div class="zb-body"><zb-paged :items="o.keys" :size="10" :m-size="4" :fit="160" tag="table" cls="t ra-rt" unit="把"><template #head><thead><tr><th>Key</th><th>状态</th><th>主责线路</th><th style="min-width:170px">今日 token</th><th class="right">今日调用</th><th class="right">累计 token</th><th></th></tr></thead></template>
         <template #default="{ item: k }"><tr :style="{opacity: k.enabled ? 1 : .55}">
           <td class="ra-rt-h"><b>{{ k.label }}</b><div class="tiny muted">{{ providerName(k.provider) }} · {{ k.mask }}<span v-if="k.note"> · {{ k.note }}</span></div></td>
@@ -27,8 +27,8 @@ const AiMgrPage = {
             <div class="tiny muted">{{ num(k.usage.today.tokens) }} / {{ k.daily_tokens ? num(k.daily_tokens) : '不限' }}</div></td>
           <td class="right" data-l="今日调用">{{ k.usage.today.calls }}<span class="tiny muted" v-if="k.daily_calls"> / {{ k.daily_calls }}</span><span class="tiny" style="color:var(--red)" v-if="k.usage.today.fails"> · 失败{{ k.usage.today.fails }}</span></td>
           <td class="right" data-l="累计 token">{{ num(k.usage.total.tokens) }}<span class="tiny muted" v-if="k.total_tokens"> / {{ num(k.total_tokens) }}</span></td>
-          <td class="nowrap ra-rt-a"><button v-if="online && k.provider !== o.provider && k.enabled && k.state !== 'bad' && k.has_secret" class="btn sm" :disabled="!!busy" @click="switchTo(k.provider)">切换到{{ providerName(k.provider) }}</button>
-            <button class="btn sm" :disabled="!!busy || !online || cfg.paused" @click="test(k)">{{ busy === 't' + k.id ? '测试中' : '测试' }}</button>
+          <td class="nowrap ra-rt-a"><button v-if="online && k.provider !== o.provider && k.enabled && !['bad','cool','spent'].includes(k.state) && k.has_secret" class="btn sm" :disabled="!!busy" @click="switchTo(k.provider)">切换到{{ providerName(k.provider) }}</button>
+            <button class="btn sm" :disabled="!!busy || !online || cfg.paused || !k.enabled || !k.has_secret || ['spent','cool'].includes(k.state)" @click="test(k)">{{ busy === 't' + k.id ? '测试中' : '测试' }}</button>
             <button class="btn sm" @click="openEdit(k)">编辑</button></td></tr></template>
           <template #empty><div class="zb-empty">暂无 Key。点页头“添加 Key”登记后，按主责线路分担调用。</div></template></zb-paged></div></section>
 
@@ -43,14 +43,16 @@ const AiMgrPage = {
           <td class="small" data-l="主责 Key"><span v-if="l.keys.length">{{ l.keys.join('、') }}</span><span class="muted" v-else>无，由备用 Key 承担</span></td>
           <td class="nowrap ra-rt-a"><button class="btn sm" v-if="l.key !== 'asr'" :disabled="!online || !!busy || cfg.paused || cfg['model_' + l.key] !== l.model" @click="laneTest(l)">{{ busy === 'l' + l.key ? '测试中' : '测试' }}</button>
             <div class="tiny" :style="{color: laneRes[l.key] && laneRes[l.key].ok ? 'var(--green)' : 'var(--red)'}" v-if="laneRes[l.key]"><ic :n="laneRes[l.key].ok ? 'check' : 'x'"></ic>{{ laneRes[l.key].ok ? laneRes[l.key].key + ' ' + laneRes[l.key].latency_ms + 'ms' : laneRes[l.key].error }}</div></td></tr></tbody></table></div>
-      <div class="row mt ra-aim-f"><div class="tiny muted" v-if="modelErr">{{ modelErr }}</div>
+      <div class="row mt ra-aim-f">
+        <button class="btn sm" v-if="o.provider === 'jiaorong'" :disabled="!modelsDone || savingConfig || !!busy || cfg.paused" @click="refreshModels">读取清单（占 1 次请求）</button>
+        <div class="tiny muted" v-if="modelErr">{{ modelErr }}</div>
       <div class="tiny muted" v-else-if="!modelsDone">加载模型清单中</div>
-      <div class="tiny muted" v-else-if="!models.length">没有取到可选模型清单，可手动输入模型名。</div>
+      <div class="tiny muted" v-else-if="!models.length">可手动输入模型名。</div>
       <div class="tiny muted" v-else>当前使用 {{ providerName(o.provider) }}，照片识别须选支持图片的模型。</div><div class="grow"></div>
       <button class="btn primary" :disabled="savingConfig || !!busy" @click="saveCfg()">{{ savingConfig ? '保存中…' : '保存模型与限额' }}</button></div></div></section>
 
     <section class="zb-card" v-if="sec === 'limit'"><div class="zb-ch"><ic n="shield"></ic><h2>全局限额</h2><span class="grow"></span><span class="zb-src">{{ o.host_ok ? '境内白名单内' : '不在境内白名单' }}</span></div>
-      <div class="zb-body"><div class="ra-fg"><div class="field"><label class="f" for="ai-user_daily_calls">每人每日调用上限（0 为不限）</label>
+      <div class="zb-body"><div class="ra-fg"><div class="field"><label class="f" for="ai-user_daily_calls">每人每日任务上限（0 为不限）</label>
           <input class="in" type="number" id="ai-user_daily_calls" min="0" max="100000" step="1" :disabled="savingConfig" v-model.number="cfg.user_daily_calls"
             :aria-invalid="invalidLimit === 'user_daily_calls'" :aria-describedby="invalidLimit === 'user_daily_calls' ? 'ai-problem' : null" @input="clearLimitError('user_daily_calls')">
           <span v-if="invalidLimit === 'user_daily_calls'" id="ai-problem" class="small" style="color:var(--red)" role="alert">{{ configError }}</span></div>
@@ -62,15 +64,15 @@ const AiMgrPage = {
           <input class="in" type="number" id="ai-timeout" min="20" max="600" step="any" :disabled="savingConfig" v-model.number="cfg.timeout"
             :aria-invalid="invalidLimit === 'timeout'" :aria-describedby="invalidLimit === 'timeout' ? 'ai-problem' : null" @input="clearLimitError('timeout')">
           <span v-if="invalidLimit === 'timeout'" id="ai-problem" class="small" style="color:var(--red)" role="alert">{{ configError }}</span></div></div>
-      <div class="tiny muted">接口地址 {{ o.base_url }}（{{ o.host_ok ? '境内白名单内' : '不在境内白名单，已拒绝调用' }}）；地址与白名单不可在页面修改。今日 {{ o.user_calls_today }} 位用户使用 AI。</div>
+      <div class="tiny muted">接口地址 {{ o.base_url }}（{{ o.host_ok ? '境内白名单内' : '不在境内白名单，已拒绝调用' }}）；地址与白名单不可在页面修改。今日 {{ o.user_calls_today }} 位用户发起模型任务。管理员不受个人限额约束。语音分段、重试和修复共用同一任务，每次请求另计入 Key 和项目额度。token 按已返回用量记账，未返回用量及在途请求无法预扣。</div>
       <div class="row mt2"><button class="btn" :class="{danger: !cfg.paused}" :disabled="savingConfig || !!busy" @click="togglePause">{{ cfg.paused ? '恢复 AI 调用' : '暂停全部 AI' }}</button><div class="grow"></div>
         <button class="btn primary" :disabled="savingConfig || !!busy" @click="saveCfg()">{{ savingConfig ? '保存中…' : '保存模型与限额' }}</button></div></div></section>
 
     <div class="zb-row ra-aim-r" v-if="sec === 'use'">
       <section class="zb-card"><div class="zb-ch"><ic n="chart"></ic><h2>近 14 天 token</h2><span class="grow"></span><span class="zb-src">本系统记账</span></div><div class="zb-empty" v-if="!o.by_day.some((d) => d.tokens || d.calls)">近 14 天没有按日记账的调用。</div><div class="bars aim-days" v-else><div v-for="d in o.by_day" :key="d.day" :title="d.day + '：' + d.tokens + ' tokens / ' + d.calls + ' 次'"><i :style="{height: dayPct(d) + '%'}"></i></div></div>
         <div class="row between tiny muted mt"><span>{{ o.by_day[0].day.slice(5) }}</span><span>{{ o.by_day[o.by_day.length - 1].day.slice(5) }}</span></div></section>
-      <section class="zb-card"><div class="zb-ch"><ic n="layers"></ic><h2>近 7 天用量分布</h2><span class="zb-n">{{ o.by_kind.length }}</span></div><zb-paged :items="o.by_kind" :size="10" :m-size="5" :fit="160" tag="table" cls="t ra-rt" unit="类"><template #head><thead><tr><th>用途</th><th>线路</th><th class="right">次数</th><th class="right">token</th></tr></thead></template>
-        <template #default="{ item: k }"><tr><td class="small ra-rt-h">{{ k.kind }}</td><td class="small muted" data-l="线路">{{ laneName(k.lane) }}</td><td class="right" data-l="次数">{{ k.calls }}<span class="tiny" style="color:var(--red)" v-if="k.fails"> · 失败 {{ k.fails }}</span></td><td class="right" data-l="token">{{ num(k.tokens) }}</td></tr></template>
+      <section class="zb-card"><div class="zb-ch"><ic n="layers"></ic><h2>近 7 天模型任务</h2><span class="zb-n">{{ o.by_kind.length }}</span></div><zb-paged :items="o.by_kind" :size="10" :m-size="5" :fit="160" tag="table" cls="t ra-rt" unit="类"><template #head><thead><tr><th>用途</th><th>线路</th><th class="right">任务数</th><th class="right">token</th></tr></thead></template>
+        <template #default="{ item: k }"><tr><td class="small ra-rt-h">{{ k.kind }}</td><td class="small muted" data-l="线路">{{ laneName(k.lane) }}</td><td class="right" data-l="任务数">{{ k.calls }}<span class="tiny" style="color:var(--red)" v-if="k.fails"> · 失败 {{ k.fails }}</span></td><td class="right" data-l="token">{{ num(k.tokens) }}</td></tr></template>
           <template #empty><div class="zb-empty">近 7 天没有调用。</div></template></zb-paged></section></div>
 
     <work-edit v-if="form" :title="form.id?'编辑 Key':'添加 Key'" subtitle="按供应商配置，保存后请先验证线路" :ready="!!(form.id||form.key)" :busy="keyBusy" :error="keyError" @changed="keyError=''" @save="save" @close="form=null">
@@ -130,8 +132,22 @@ const AiMgrPage = {
         const oldProvider = this.o?.provider;
         this.o = await GET("/api/admin/ai");
         this.cfg = { ...this.o.config, provider: this.o.provider, paused: !!this.o.config.paused };
-        if (oldProvider !== this.o.provider) await this.loadModels();
+        if (oldProvider !== this.o.provider) {
+          this.models = []; this.modelsDone = true; this.modelErr = "";
+          if (this.o.provider === "deepseek") await this.loadModels(); // 只读本机内置选项
+        }
       } catch (e) { this.err = e; }
+    },
+    async refreshModels() {
+      if (this.busy || this.savingConfig || !this.modelsDone || this.cfg.paused) return;
+      this.busy = "catalogue";
+      try {
+        await this.loadModels();
+        // 只刷新记账结果，保留正在编辑的线路与限额。
+        const info = await GET("/api/admin/ai");
+        if (this.o.provider === info.provider) this.o = info;
+      } catch (e) { this.modelErr = e.message; }
+      finally { this.busy = ""; }
     },
     async loadModels() {
       this.models = []; this.modelsDone = false; this.modelErr = "";
@@ -197,7 +213,7 @@ const AiMgrPage = {
       try {
         if (f.id) await PUT("/api/admin/ai/keys/" + f.id, { ...body, enabled: f.enabled });
         else { if (!f.key) return toast("请填写 Key", true); await POST("/api/admin/ai/keys", { ...body, provider: f.provider, key: f.key }); }
-        this.form = null; toast("已保存"); await this.load(); if (!f.id && f.provider === this.o.provider) await this.loadModels();
+        this.form = null; toast("已保存"); await this.load();
       } catch (e) { this.keyError=e.message; } finally { this.keyBusy=false; }
     },
     async remove() {
@@ -206,11 +222,13 @@ const AiMgrPage = {
       try { await DEL("/api/admin/ai/keys/" + this.form.id); this.form = null; toast("已删除"); await this.load(); } catch (e) { this.keyError=e.message; } finally { this.keyBusy=false; }
     },
     async test(k) {
+      if (this.busy || !k.enabled || !k.has_secret || ["spent","cool"].includes(k.state)) return;
       this.busy = "t" + k.id;
       try { const r = await POST(`/api/admin/ai/keys/${k.id}/test`); toast(r.ok ? `${k.label} 可用（${r.latency_ms}ms）` : `${k.label}：${r.error}`, !r.ok); await this.load(); }
       catch (e) { toast(e.message, true); } finally { this.busy = ""; }
     },
     async laneTest(l) {
+      if (this.busy || this.savingConfig || this.cfg.paused) return;
       this.busy = "l" + l.key;
       try { this.laneRes = { ...this.laneRes, [l.key]: await POST("/api/admin/ai/lane-test", { lane: l.key }) }; await this.load(); }
       catch (e) { this.laneRes = { ...this.laneRes, [l.key]: { ok: false, error: e.message } }; } finally { this.busy = ""; }

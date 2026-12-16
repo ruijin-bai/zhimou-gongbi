@@ -6,7 +6,11 @@
    水印直接烧进像素；拍摄时间随文件上传（taken_at），供数据审核判断“照片是否当天所拍”。 */
 
 const pad2 = (n) => String(n).padStart(2, "0");
-const wmIso = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+const wmIso = (d) => {
+  const east = -d.getTimezoneOffset(), minutes = Math.abs(east);
+  const offset = `${east < 0 ? "-" : "+"}${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}${offset}`;
+};
 const wmStamp = (d) => `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
 const wmGeo = { cur: null, id: null };
 const WM_PLACE_KEY = () => "zb_wm_place_" + (store.me ? store.me.user.id : 0);
@@ -109,7 +113,7 @@ function wmDraw(ctx, w, h, info) {
   const u = w / 2000, x0 = 30 * u, y0 = 30 * u, pw = Math.min(746 * u, w * 0.5), hh = 174 * u, pad = 22 * u;
   const fs = 46 * u, lh = 57 * u, gap = 14 * u;
   const fam = '"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif';
-  const d = info.when, stamp = `${d.getFullYear()}.${pad2(d.getMonth() + 1)}.${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  const stamp = wmIso(info.when).slice(0, 19).replaceAll("-", ".").replace("T", " ");
   ctx.save(); ctx.textBaseline = "alphabetic";
   ctx.font = `600 ${52 * u}px ${fam}`;
   const title = wmWrap(ctx, info.proj || "", pw - hh - 48 * u).slice(0, 2);
@@ -135,7 +139,7 @@ function wmDraw(ctx, w, h, info) {
     ls.forEach((l, i) => ctx.fillText(l, x0 + pad + labW, y + i * lh));
     y += ls.length * lh + gap;
   });
-  ctx.fillText("拍摄时间：", x0 + pad, y); ctx.fillText(stamp, x0 + pad + labW, y);
+  ctx.fillText("拍摄时间：", x0 + pad, y); ctx.fillText(stamp, x0 + pad + labW, y, pw - 2 * pad - labW);
   ctx.restore();
 }
 
@@ -517,6 +521,7 @@ const photoFeedback = {
       // 上传成功：才说"已收到"并开始轮询；若照片只是暂存在本机（弱网），提示联网后自动上传
       sent: (media) => {
         landed();
+        if (!fbState.items.includes(b)) return;
         const list = [].concat(media || []);
         if (list.some((m) => m && m.queued)) { b.state = "queued"; b.text = `已暂存 ${list.length} 张，联网后自动上传${scan ? "并识别" : ""}`; photoFeedback.autoClose(b); return; }
         const ids = list.map((m) => m.id).filter((x) => Number.isInteger(x));
@@ -558,7 +563,9 @@ const photoFeedback = {
     if (!b.ids || b.busy) return;
     b.busy = true;
     try {
-      await POST("/api/quick/media-rescan", { ids: b.ids }); b.retry = false; b.state = "wait"; b.findings = [];
+      await POST("/api/quick/media-rescan", { ids: b.ids });
+      if (!fbState.items.includes(b)) return;
+      b.retry = false; b.state = "wait"; b.findings = []; b.text = "重新识别中";
       const t0 = Date.now(); b.tick = setInterval(() => { if (b.state === "wait") b.text = `重新识别中 · 已等 ${Math.round((Date.now() - t0) / 1000)} 秒`; }, 1000);
       photoFeedback.watch(b, b.ids);
     } catch (e) { b.text = "重新识别没有开始：" + (e.message || "请稍后再试"); } finally { b.busy = false; }
@@ -581,7 +588,7 @@ const PhotoBubble = {
     </div></div>`,
   data: () => ({ LEVEL_F, busy: 0 }),
   computed: {
-    items() { return fbState.items; },
+    items() { return ["log","week"].includes(store.route?.name) || (store.route?.name === "home" && roleOf() === "tech") ? [] : fbState.items; },
     canFix() { return can("site_safety") || roleOf() === "sub_safety"; },
   },
   methods: {
@@ -591,9 +598,19 @@ const PhotoBubble = {
     open(f) { go("finding", { id: f.id }); },
     async wrong(b, f) {
       this.busy = f.id; b.hold = true;
-      try { await POST(`/api/findings/${f.id}/status`, { status: "dismissed", note: "拍摄者现场反馈：识别有误（误报）" }); b.fixed[f.id] = true; toast("已标为误报"); photoFeedback.autoClose(b, 4000); }
+      try { await POST(`/api/findings/${f.id}/status`, { status: "dismissed", revision:f.revision, note: "拍摄者现场反馈：识别有误（误报）" }); b.fixed[f.id] = true; toast("已标为误报"); photoFeedback.autoClose(b, 4000); }
       catch (e) { toast(e.message, true); } finally { this.busy = 0; b.hold = false; }
     },
   },
 };
-EXT.slot("global", PhotoBubble);
+EXT.slot("global", {
+  ...PhotoBubble,
+  computed: { ...PhotoBubble.computed, owner() { return JSON.stringify([store.me?.project?.id, store.me?.user?.id, store.me?.user?.role, store.me?.user?.company]); } },
+  // 清掉前一账号的识别进度和重试入口。
+  watch: { owner() { for (const b of [...fbState.items]) photoFeedback.close(b); } },
+});
+// 技术员首页在录入区下方显示，日志页在表单之前显示，避免挡住待办、输入框或提交按钮。
+const InlinePhotoBubble = {
+  ...PhotoBubble, computed:{...PhotoBubble.computed, items(){return fbState.items;}}
+};
+for (const page of ["log", "week"]) EXT.slot("top:"+page, InlinePhotoBubble);

@@ -20,10 +20,16 @@ const FieldEvidence = {
         <header><b>{{ d.author.name }}</b><span>{{ d.log_date }} · L{{ d.id }}</span>
           <a v-if="!compact" class="zb-link" :href="'#/log?id='+d.id" target="_blank" rel="noopener" title="在新窗口查看，不丢失当前复核结果">查看日报<ic n="chevron"></ic></a>
         </header>
-        <p v-if="d.voice_text" class="field-original">{{ d.voice_text }}</p>
+        <p v-if="d.voice_text" class="field-original">{{ recordText(d.voice_text) }}</p>
         <p v-else-if="d.imported && imported.length" class="field-original"><b>Excel 日报 · 施工内容</b><br>{{imported.join('；')}}</p>
         <p v-else-if="d.imported">来自 Excel 日报，以下为日志已采用的数据。</p>
         <p v-else>{{ recordText(d.content?.summary) || (d.photos.length ? '本日仅附现场影像' : '没有可展示的原始文字') }}</p>
+        <div v-for="n in recordings" :key="n.id" class="field-recording">
+          <small>{{n.time}} · 原声及转写</small>
+          <p v-if="!d.voice_text?.includes(n.text)">{{recordText(n.text)}}</p>
+          <audio v-for="a in n.audio" :key="a" controls preload="none" :aria-label="n.time+' 原声'" :src="'/api/quick/voice/'+a+'/audio'"></audio>
+        </div>
+        <p v-for="line in excel" :key="line" class="field-original">{{line}}</p>
         <div class="field-marks">
           <span v-for="(r,i) in rows" :key="i">{{ r.activity_short || r.activity_code || '未挂接作业' }} <b>{{ value(r) }}</b></span>
           <span v-for="(r,i) in d.content?.labor || []" :key="'l'+i">{{ r.trade }} <b>{{r.count ?? '—'}} 人</b></span>
@@ -35,6 +41,9 @@ const FieldEvidence = {
   </section>`,
   computed:{
     store:()=>store, frame(){return this.d.photos[this.photo];},
+    recordings(){return (this.d.notes||[]).filter(n=>n.audio?.length);},
+    excel(){return Object.entries(this.d.excel_rows||{}).filter(([key])=>!this.code||key===this.code||key==="未计量"&&!this.compact)
+      .flatMap(([key,lines])=>lines.map(line=>key+' · '+line));},
     imported(){return [...new Set((this.d.content?.works||[]).filter(w=>w.sources?.includes("X") && (!this.code || this.code===w.activity_code)).map(w=>w.desc||w.process).filter(Boolean))];},
     rows(){return (this.d.content?.progress||[]).filter(p=>!this.code || p.activity_code===this.code);}
   },
@@ -67,6 +76,7 @@ const FieldDecision = {
     <span>周汇总建议 <b>{{ choice.ai==null ? '未提取' : choice.ai+' '+(unit||'') }}</b></span>
     <ic n="chevron"></ic><span>{{choice.decision==='modify'?'技术员改为':'技术员确认'}} <b>{{qty}} {{unit}}</b></span>
     <span class="field-change" v-if="difference">{{ difference }}</span>
+    <span class="field-why" v-if="choice.correction_reason">改量依据　{{choice.correction_reason}}</span>
   </div>`
 };
 
@@ -127,6 +137,12 @@ const FieldReview = {
         <small>当日记录用于对照，人工更正、跨日汇总以周确认单为准。</small>
       </div>
     </div>
+    <div class="field-origin" v-else-if="log.imported">
+      <header class="field-unit"><h3>Excel 原表核对</h3><span>日报 L{{log.id}} · v{{log.version}}</span></header>
+      <div class="field-copy" v-for="(lines,code) in log.excel_rows" :key="code">
+        <b>{{code}}</b><p class="field-original" v-for="line in lines" :key="line">{{line}}</p>
+      </div>
+    </div>
   </section>`,
   computed:{
     STATUS:()=>STATUS, last(){return this.target?.latest;},
@@ -169,16 +185,21 @@ const FieldDossier = {
         <span v-if="item.end_pct != null">期末累计 {{item.end_pct}}%</span></div></header>
       <div class="field-audit-head"><b>成稿依据</b>
         <span>{{entries.length}} 条入账记录</span>
-        <span v-if="entries.some(e=>e.origin!=='approved')">含未核定自报量</span>
+        <span v-if="entries.some(e=>e.origin==='self')">含未核定自报量</span>
       </div>
       <div class="field-sources">
         <button type="button" v-for="(e,i) in entries" :key="i" :aria-pressed="i===selected" @click="select(i)">
-          <span><b>{{ e.period==='week'?'周确认':'日报' }} L{{e.log_id}}</b> · {{ e.origin==='approved'?'核定':'自报' }}<small>入账日 {{e.date}}</small></span>
+          <span><b>{{ e.period==='week'?'周确认':'日报' }} L{{e.log_id}} · v{{e.version}}</b><template v-if="e.origin"> · {{ e.origin==='approved'?'核定':'自报' }}</template><small>入账日 {{e.date}} · {{e.company || "归属待核"}}{{ e.unit_source ? " · "+e.unit_source : "" }}</small></span>
           <strong>{{ e.qty==null ? '' : e.qty+' '+(e.unit||'') }}<small v-if="e.pct!=null">累计 {{e.pct}}%</small></strong>
         </button>
       </div>
       <template v-if="entry">
-        <field-decision :choice="entry.choice" :qty="entry.qty" :unit="entry.unit"></field-decision>
+        <field-decision :choice="entry.choice && {...entry.choice, correction_reason:entry.correction_reason}" :qty="entry.qty" :unit="entry.unit"></field-decision>
+        <p v-if="entry.confirmed_by" class="field-sign">确认人　{{entry.confirmed_by}}　{{entry.confirmed_at?.slice(0,16).replace('T',' ')}}</p>
+        <details v-if="entry.excel_rows?.length" class="field-excel">
+          <summary>成稿时的 Excel 依据 · {{entry.excel_rows.length}} 条</summary>
+          <p class="field-original" v-for="line in entry.excel_rows" :key="line">{{line}}</p>
+        </details>
         <div class="field-unit"><h3>对照现场日报</h3><small class="muted" v-if="entry.period==='week'">仅作核对，不重复计入</small><div class="field-days">
           <button v-for="d in days" :key="d.id" type="button" :aria-pressed="active?.id===d.id" @click="day=d.id">{{ d.date.slice(5) }} · L{{ d.id }}</button>
         </div></div>
@@ -192,9 +213,10 @@ const FieldDossier = {
   data:()=>({selected:0,day:null}),
   computed:{
     item(){return this.facts.progress.find(x=>x.code===this.code);},
-    entries(){return this.facts.field_index.entries.filter(e=>e.code===this.code);},
+    index(){return this.facts.field_index || this.facts.quantity_sources || {entries:[],days:[]};},
+    entries(){return this.index.entries.filter(e=>e.code===this.code);},
     entry(){return this.entries[this.selected];},
-    days(){const ids=new Set(this.entry?.days||[]);return this.facts.field_index.days.filter(d=>ids.has(d.id));},
+    days(){const ids=new Set(this.entry?.days||[]);return this.index.days.filter(d=>ids.has(d.id));},
     active(){return this.days.find(d=>d.id===this.day)||this.days[0];}
   },
   created(){

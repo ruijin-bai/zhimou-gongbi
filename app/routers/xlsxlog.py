@@ -2,7 +2,7 @@
 
 - POST /api/logs/xlsx            上传 .xlsx（multipart file），返回预览 {import_id, parsed, activities, day_log, imported_before}
 - GET  /api/logs/xlsx/{id}       再次打开预览
-- POST /api/logs/xlsx/{id}/confirm  {log_date, decisions:[{i, action: p6|text|skip, activity_code?, qty?}], keep?}
+- POST /api/logs/xlsx/{id}/confirm  {log_date, decisions:[{i, action: p6|split|text|skip, activity_code?, qty?, reason?, segments?}], keep?, revision?}
                                  → {log_id, log_date, progress, works}；只写草稿，不提交
 """
 from __future__ import annotations
@@ -32,6 +32,7 @@ class ConfirmIn(BaseModel):
     log_date: str = Field(..., max_length=10)
     decisions: list[dict] = []
     keep: dict[str, bool] = {}
+    revision: int | None = None
 
 
 def register(app) -> None:
@@ -62,4 +63,4 @@ def register(app) -> None:
 
     @app.post("/api/logs/xlsx/{iid}/confirm")
     def xlsx_confirm(iid: int, body: ConfirmIn, user=Depends(tech), conn=Depends(M.db)):
-        return guard(svc.confirm, conn, user, iid, body.log_date, body.decisions, body.keep)
+        return guard(svc.confirm, conn, user, iid, body.log_date, body.decisions, body.keep, body.revision)

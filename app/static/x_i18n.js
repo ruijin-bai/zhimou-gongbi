@@ -3,8 +3,34 @@
 // 做法：观察 DOM 变化，对文字节点与 placeholder/title/aria-label 按词典整句替换，再按规则替换带数字的句式。
 (function () {
   const EN = {
+    "部位":"Location", "工序":"Operation", "内容":"Description", "P6作业":"P6 activity", "今日完成量":"Daily quantity",
+    "单位":"Unit", "累计%":"Cumulative %", "备注":"Remarks", "添加":"Add", "移除":"Remove", "核定":"Approved", "自报":"Reported",
+    "修改日志":"Edit daily log", "修改尚未保存":"Changes not saved", "编辑中":"Editing", "完成修改":"Save changes",
+    "（未挂接）":"(Not linked)", "已移除一行":"Row removed", "撤销":"Undo", "只填数字，不含单位":"Enter a number without a unit",
+    "工种":"Trade", "人数":"Headcount", "台数":"Equipment count", "数量":"Quantity", "重新汇总":"Summarize again",
+    "本周日报、补充说明或 P6 计划已变化，请重新汇总后逐项核对":"Sources changed. Summarize the week again and check each item.",
+    "账号或项目已切换，暂存记录请用原账号补传":"Account or project changed. Return to the original account to upload.",
+    "账号或项目已切换，请刷新后核对。暂存内容保留给原账号。":"Account or project changed. Refresh this page. Pending entries stay with the original account.",
+    "请选择作业并填写数量和单位":"Choose an activity and enter the quantity and unit", "人工填写":"Entered manually",
+    "待上传":"Pending upload", "立即重试":"Retry now", "离线模式：":"Offline", "记录会先存在本机，联网后自动上传":"Saved here until you reconnect",
+    "信号不好，没连上服务器。网络恢复后点“重试”。":"Cannot reach the server. Retry when connected.",
+    "照片内容待核实（离线模拟草稿）":"Verify photo contents (simulated draft)", "下周计划":"Next week",
+    "计划":"Plan", "没有网络，显示本机暂存内容":"Offline. Showing entries saved on this device.",
+    "工程量须为非负有限数字":"Enter a valid quantity of zero or more", "未取得定位":"No location",
+    "等待网络":"Waiting for connection", "等待上传":"Waiting to upload", "网络不通":"Offline", "重新登录":"Sign in again",
+    "已全部上传":"All uploads complete", "已上传，转写中":"Uploaded · Transcribing", "上传失败":"Upload failed",
+    "等待重试":"Waiting to retry", "已暂存，等待重试":"Saved on device · Waiting to retry", "请重新登录后上传":"Sign in again to upload",
+    "重新识别":"Retry scan", "重新识别中":"Scanning again", "稍后再说":"Later", "原声":"Audio", "回放原声":"Play recording",
+    "识别超时：等了约 6 分钟仍没有结果，照片已保存；可以重新识别，也会在“待我处理”里提示":"No scan result after 6 minutes. Photo saved. Retry now or check your tasks later.",
+    "实际完成了哪项作业？请补数量和单位，不确定可留空。":"Which activity did you complete? Enter the quantity and unit, or leave them blank if unsure.",
+    "补录工程量":"Add quantity", "请核对原声与转写":"Check the recording against the transcript",
+    "请核对数量、单位和作业归属。":"Check the quantity, unit and activity.", "照片内容待核实":"Photo pending verification",
+    "改量依据":"Reason for change", "请说明改量依据":"Explain the change", "改量依据，如实测扣除重复量":"Reason, e.g. duplicate quantities removed",
+    "原单已更新，请刷新后再起草":"This record changed. Refresh it before drafting again.",
+    "未发现明显隐患（离线模拟识别，仅供演示）":"No obvious hazards flagged (offline simulation only)",
+    "现场施工（离线模拟草稿）":"Site work (simulated draft)", "次日计划":"Next day", "可选答，不影响提交":"Optional. You can still submit.",
     "AI 汇总来自每日日志，点开“依据”可看是哪几天哪条记录。选“无法判断”或“不采纳”的作业不提交数量，不会补零。":"Open Sources to check daily logs. Unsure and Reject both omit the quantity. Neither counts as zero.",
-    "AI 汇总的本周工程量":"AI weekly quantity", "依据（哪几天哪条）":"Daily records", "人工决定":"Your decision",
+    "AI 汇总的本周工程量":"AI suggestion", "依据（哪几天哪条）":"Daily records", "人工决定":"Your decision", "已修改":"Revised",
     "不采纳":"Reject", "无法判断":"Unsure", "候选·待确认":"To review", "AI 未给出":"No estimate",
     "修改后的值":"Revised quantity", "请填写修改后的值":"Enter a revised quantity", "请填写不小于 0 的数字":"Enter zero or a positive number",
     "人员投入（日均）":"Daily average workforce", "机械投入（日均）":"Daily average equipment",
@@ -38,6 +64,10 @@
     "查看日志": "View log", "核对日志": "Check log", "日报导入结果": "Imported log", "AI 整理结果": "AI draft",
     "保存并去周确认": "Save & review week", "去本周确认": "Review week", "未挂接 P6": "Not linked to P6",
     "数量待核": "Check quantity", "未提取到工程量，请检查记录": "No quantities found. Check your notes.",
+    "现场记录": "Field notes", "① 现场记录": "① Field notes", "文字": "Typed text", "录音转写": "Audio transcript",
+    "来源待核": "Source unverified", "文字、照片": "Typed text and photos", "录音转写、照片": "Transcript and photos",
+    "文字、录音转写": "Typed text and transcript", "文字、录音转写、照片": "Typed text, transcript and photos",
+    "补充记录或照片": "Add notes or photos", "补充记录、照片或重新生成": "Edit notes, add photos or regenerate",
     "查看现场原图": "Open original photo", "导入说明": "Import notes", "整理依据": "Source", "查看现场照片": "Site photos",
     "补充口述、照片或重新生成": "Edit notes, add photos or regenerate", "收起原始记录": "Hide source",
     "补充本周遗漏或更正": "Add notes or corrections", "收起补充说明": "Hide notes", "已交工程主管复核": "Sent for engineering review",
@@ -119,6 +149,17 @@
     "归类": "Classify", "还没整理": "Not organized yet", "当前步骤": "Current step", "有记录": "Has notes", "刚刚": "just now",
     "已超期": "Overdue", "迟到记录": "Late notes", "本周补充说明": "Additional notes this week",
     // 现场圈、消息
+    "作业":"Activity", "本单位":"My team", "关联动态":"Linked post", "查看全部动态":"All posts",
+    "未读":"Unread", "上一页":"Previous", "下一页":"Next", "看通知原文":"Read notice", "返回消息":"Back to messages",
+    "查看结果":"View result", "当前已核定":"Approved", "已重报，待核定":"Resubmitted for review", "已处理":"Handled", "已解除":"Cleared",
+    "更早的消息":"Older messages", "查看动态":"View post", "回复":"Reply", "发送":"Send", "提问":"Ask",
+    "AI 点评":"AI review", "请选择有效的照片":"Choose a valid photo", "查看补图":"View photo",
+    "照片说明":"Photo caption", "补图":"Add photo", "移除补图":"Remove photo", "补图随原帖共享，不作计量或整改凭证":"Shared with this post. For discussion only.",
+    "请输入补图说明":"Add a caption", "输入评论":"Write a comment", "输入评论，@工笔 可提问":"Write a comment or ask @工笔",
+    "输入评论，@工笔 本条… 可追问原帖":"Comment, or start with @工笔 本条 to ask about this post", "原单派发":"Assign linked issue", "仅依据本动态可见内容回答":"Based on content visible in this post only",
+    "向工笔提问":"Ask @工笔", "刚刚":"Just now", "全部评论":"All comments", "@同事":"@Colleague",
+    "当前评论还没发出，放弃并切换动态？":"Discard this unsent comment and switch posts?",
+    "放弃还没发出的评论？":"Discard this unsent comment?",
     "现场发布自动汇集，可点赞评论": "Site posts gathered automatically; like and comment", "讨论组": "Groups", "我发的": "My posts", "收藏": "Bookmark",
     "私信": "Direct messages", "刷新": "Refresh", "全文": "Full text", "赞": "Like", "评论": "Comment", "转发": "Share", "阅读": "Read",
     "智能体接力 ▾": "Agent relay ▾", "加载更早动态": "Load earlier posts", "AI精选": "AI picks", "关注": "Following",
@@ -138,6 +179,34 @@
   ];
   const part = (s) => PART.reduce((t, [a, b]) => t.split(a).join(b), s);
   const RULES = [
+    [/^已取最近 (\d+) 条$/, "Latest $1 messages"],
+    [/^未读 (\d+) 条 · 按日期分组，新消息在前$/, "$1 unread · Newest first"],
+    [/^(\d+) 条$/, "$1 items"],
+    [/^(\d\d-\d\d) 起一周进度确认被退回$/, "Weekly progress returned · Week of $1"],
+    [/^(\d{4}-\d\d-\d\d) 施工日志被退回$/, "Daily log returned · $1"],
+    [/^(.+?)（[^（）]+）退回：([\s\S]*)。改好后重新提交。$/, "Returned by $1. Revise and resubmit. Feedback — $2"],
+    [/^(.+?)（[^（）]+）退回：([\s\S]*)$/, "Earlier feedback from $1 — $2"],
+    [/^回复 (.+)$/, "Reply to $1"],
+    [/^(.+) 评论了你的现场动态$/, "$1 commented on your post"],
+    [/^(.+) 回复了你的评论$/, "$1 replied to your comment"],
+    [/^(.+) · 本单位 · 全部工点$/, "$1 · My team · All locations"],
+    [/^(.+) · 本单位 · (.+)$/, "$1 · My team · $2"],
+    [/^(.+) · 全部工点$/, "$1 · All locations"],
+    [/^查看全部 (\d+) 条评论$/, "View all $1 comments"],
+    [/^全部评论 · (\d+) 条$/, "All comments · $1"],
+    [/^（离线模拟）本周记录 (\d+) 天$/, "Simulated summary · $1 day(s) recorded"],
+    [/^无网络，待上传 (\d+) 条$/, "Offline · $1 pending"],
+    [/^待上传 (\d+) 条$/, "$1 pending"],
+    [/^上传失败 (\d+) 条$/, "$1 failed to upload"],
+    [/^待上传 (\d+) 条，(\d+) 条失败$/, "$1 pending · $2 failed"],
+    [/^上传中 1 条，另 (\d+) 条待上传$/, "Uploading 1 · $1 waiting"],
+    [/^上传中 (\d+) 条$/, "Uploading $1"],
+    [/^已收到 (\d+) 张，识别中(?: · 已等 (\d+) 秒)?$/, (_, n, s) => "Received " + n + " photo(s) · Scanning" + (s ? " · " + s + " s" : "")],
+    [/^重新识别中 · 已等 (\d+) 秒$/, "Scanning again · $1 s"],
+    [/^识别失败：(\d+) 张没有识别出结果，照片已保存，可以重新识别$/, "Scan failed for $1 photo(s). Photos saved. Retry the scan."],
+    [/^登录已过期，(\d+) 条待上传$/, "Session expired · $1 pending"],
+    [/^待确认疑问 (\d+) 项$/, "$1 open questions"],
+    [/^修改为 (.+)$/, "Revised to $1"],
     [/^已决定 (\d+)\/(\d+) 项$/, "Reviewed $1/$2"],
     [/^依据 (\d+) 条 ([▾▴▲▼])$/, "Sources ($1) $2"],
     [/^无存疑项一键确认（(\d+)）$/, "Confirm unflagged ($1)"],
@@ -209,5 +278,9 @@
     } else if (mo) { mo.disconnect(); mo = null; }
   }
   window.zbI18n = { tr, sync };
-  document.addEventListener("DOMContentLoaded", () => { sync(); setInterval(sync, 500); });
+  document.addEventListener("DOMContentLoaded", () => {
+    sync();
+    if (typeof Vue !== "undefined" && Vue.watch) Vue.watch(on, sync, {flush:"post"});
+    else setInterval(sync, 500);
+  });
 })();

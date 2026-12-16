@@ -45,7 +45,7 @@ def _handover(net, today, prev, ext, assumed):
 
 
 def compare(conn, imp, today, trace, focus, ext, states, slip, cuts, prev=None, assumed=None,
-            *, transfer=None, acts=None, urgent=None):
+            *, transfer=None, acts=None, urgent=None, arrival=None):
     """旧基线不能直接推到今天。仅在近期更新且有实绩时用现场状态重排。"""
     code, target = focus["code"], trace["target"]["code"]
     due = date.fromisoformat(trace["target"]["date"])
@@ -84,7 +84,7 @@ def compare(conn, imp, today, trace, focus, ext, states, slip, cuts, prev=None, 
         finish = schedule._date(origin, fw[target][1])
         work = dur / net["cal_factor"]
         demand = ceil(qty * 10 / work) / 10 if qty else None
-        return dict(cut=pct, finish=finish, delta=(date.fromisoformat(finish) - due).days,
+        return dict(cut=pct, finish=finish, delta=round(fw[target][1] - (due-origin).days, 4),
                     project=schedule._date(origin, max(f for _, f in fw.values())),
                     start=schedule._date(origin, fw[code][0]), work=round(work, 2),
                     demand=f"{demand:g} {unit}/天" if demand else "待核量")
@@ -118,12 +118,19 @@ def compare(conn, imp, today, trace, focus, ext, states, slip, cuts, prev=None, 
     basis = ("按现有进度重排，含自报数据时仍需核实。" if recent else
              "仅按原计划试算，其他作业按计划推进，未将缺失实绩当成滞后。")
     basis += "采用 P6 工作日历。" if net["cals"] else "无 P6 日历，按项目每周工作天数近似折算。"
+    basis += "日期按整日显示，偏差按未取整排程核对。"
     if qty:
         basis += f"按本段全量 {qty:g} {unit} 除以有效工作日，日产向上取至一位小数。"
     if rate and unit:
         basis += f"P6 计划工效 {rate:g} {unit}/天。"
     result = dict(base=base, delayed=delayed, options=options, minimum=minimum, action=action, note=basis,
                   slip=slip, ready=ready.isoformat(), handover=handover, recent=recent)
+    from . import node_inputs
+    result["arrival"] = dict(arrival or {"kind":"late" if slip else "on_time", "offset":slip})
+    result["arrival_text"] = node_inputs.arrival_text(result["arrival"], focus["start"])
+    if result["arrival"]["kind"] == "pending":
+        result["action"] = "仅列原计划基准，待设备到场条件确认后再判断。"
+        result.update(minimum=None, options=[])
     if transfer is not None:
         from . import node_transfer
         result["transfer"] = node_transfer.compare(conn, net, acts, ext, states, today, target, str(due), code,

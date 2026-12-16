@@ -1,9 +1,9 @@
-"""日报智能体：照片 + 口述 + P6 当日作业 + 昨日日报 → 整份结构化日报草稿。
+"""日报智能体：照片 + 文字或录音转写 + P6 当日作业 + 昨日日报 → 整份结构化日报草稿。
 
 与“逐张识别字段”的区别：
-1. 多源联合推理：照片看现场、口述给数量、P6 给作业清单与编码、昨日日报给连续性；
-2. 每条内容必须标注依据（P1..Pn 照片 / V 口述 / PLAN 计划 / Y 昨日），没有依据就不写；
-3. 工程量只能来自口述或明确可读的标识，照片目测数量被规则层标记为“需核实”；
+1. 多源联合推理：照片看现场、现场记录给数量、P6 给作业清单与编码、昨日日报给连续性；
+2. 每条内容必须标注依据（P1..Pn 照片 / V 现场记录 / PLAN 计划 / Y 昨日），没有依据就不写；
+3. 工程量只采信技术员明确记录的数值和单位，照片仅作现场依据；
 4. 模型主动列出“需要技术员确认的问题”，技术员只处理被标记的地方。
 """
 from __future__ import annotations
@@ -12,21 +12,21 @@ import math
 import re
 from typing import Any
 
-PROMPT_VERSION = "log-v3-20261006"
+PROMPT_VERSION = "log-v5-20261216"
 
 SECTIONS = ("works", "progress", "labor", "machinery", "materials", "issues", "tomorrow")
 ISSUE_TYPES = ("安全", "质量", "材料", "设备", "人员", "天气", "图纸", "外部", "其他")
 
-SYSTEM = """你是中国港湾海外施工项目的资深技术员助理，负责把技术员的语音口述和现场照片整理成规范的《施工日志》，目标是让技术员几乎不用打字。
+SYSTEM = """你是中国港湾海外施工项目的资深技术员助理，负责把技术员的现场记录和照片整理成规范的《施工日志》，目标是让技术员几乎不用打字。
 严格遵守：
-1. 只写有依据的内容。依据代号：P1、P2…为照片，V为技术员口述，PLAN为P6计划作业，Y为昨日日志。每条内容在sources中列出依据。
-2. 工程量、人数、机械台数只能来自口述(V)；口述没提到的人员和机械，沿用昨日日志(Y)并标注来源Y；不要从照片数人数和机械台数，也不要凭照片估计方量长度。
-3. 照片用于说明施工部位与形象进度、发现安全质量问题；照片与口述矛盾时写入uncertain。
+1. 只写有依据的内容。依据代号：P1、P2…为照片，V为技术员记录（文字、录音转写或补充回答，不能推断采集方式），PLAN为P6计划作业，Y为昨日日志。每条内容在sources中列出依据。
+2. 工程量、人数、机械台数只能来自记录(V)；记录没提到的人员和机械，沿用昨日日志(Y)并标注来源Y；不要从照片数人数和机械台数，也不要凭照片估计方量长度。
+3. 照片用于说明施工部位与形象进度、发现安全质量问题；照片与记录矛盾时写入uncertain。
 4. 施工内容和工程量尽量挂接到给定的P6作业代码；确实无法确定时留空并在uncertain中提问，不要编造代码。
-5. pct为该作业累计完成百分比(0-100)，只有口述明确或可由“已完成量/总量”推出时才填，否则填null。
-6. 主动发现遗漏：关键作业今天没有进展、口述提到停工/缺料/设备故障、昨日问题今天未交代等，写入uncertain。
+5. pct为该作业累计完成百分比(0-100)，只有技术员明确说出完成率时才填，否则填null。记录有噪声、单位不明、同名作业或语义歧义时先问作业、数量和单位，不猜数。
+6. 主动发现遗漏：关键作业今天没有进展、记录提到停工/缺料/设备故障、昨日问题今天未交代等，写入uncertain。
 7. uncertain 中每个问题都给出2-4个简短选项(options)，让技术员点选即可；最多4个问题，只问真正影响记录准确性的事。
-8. 看不清、未提及的内容不要猜；不要输出置信度数字。没有记录的内容只能写“无记录”，不得据此推断“未施工/未进行作业/停工”，除非口述明确这样说。用简洁规范的中文工程语言。只输出一个JSON对象。"""
+8. 看不清、未提及的内容不要猜；不要输出置信度数字。没有记录的内容只能写“无记录”，不得据此推断“未施工/未进行作业/停工”，除非记录已明确说明。用简洁规范的中文工程语言。只输出一个JSON对象。"""
 
 SCHEMA_HINT = """输出JSON结构：
 {
@@ -48,7 +48,7 @@ def build_user_prompt(ctx: dict) -> str:
     lines = [f"日志日期：{ctx['log_date']}；项目：{ctx['project_name']}；技术员：{ctx['author']}；负责范围：{ctx.get('scope') or '全部'}"]
     if ctx.get("weather"):
         lines.append(f"天气：{ctx['weather']}")
-    lines.append("\n【技术员口述 V】\n" + (ctx.get("voice_text") or "（无口述）"))
+    lines.append("\n【技术员记录 V】\n" + (ctx.get("voice_text") or "（无文字记录）"))
     photos = ctx.get("photos") or []
     if photos:
         lines.append("\n【照片】按顺序附图，编号依次为：" + "、".join(
@@ -68,7 +68,7 @@ def build_user_prompt(ctx: dict) -> str:
         lines.append("\n【Y 昨日日志摘要】\n" + ctx["yesterday"])
     answered = [q for q in ctx.get("qa") or [] if q.get("answer")]
     if answered:
-        lines.append("\n【技术员对上次提问的回答（视同口述V，据此修正日志，不要再问同样问题）】")
+        lines.append("\n【技术员对上次提问的回答（视同记录V，据此修正日志，不要再问同样问题）】")
         lines += [f"问：{q['question']} 答：{q['answer']}" for q in answered]
     lines.append("\n" + SCHEMA_HINT)
     return "\n".join(lines)
@@ -148,12 +148,138 @@ def empty_content() -> dict:
             "tomorrow": [], "photo_notes": [], "notes": "", "uncertain": []}
 
 
-# ----------------------------------------------------------------------------- 离线模拟（仅开发测试）
+# ----------------------------------------------------------------------------- 原文核量
 
-_QTY = re.compile(r"(\d+(?:\.\d+)?)\s*(方|m3|立方米|米|m|吨|t|根|片|个|榀|延米|平方米|m2|平方)")
+QUANTITY_QUESTION = "实际完成了哪项作业？请补数量和单位，不确定可留空。"
+VERIFY_QUESTION = "请核对数量、单位和作业归属。"
+_ZH = "零一二三四五六七八九"
+_EN = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+_EN_TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+_EN_NUM = "|".join(_EN + [t + r"(?:[ -](?:" + "|".join(_EN[1:10]) + "))?" for t in _EN_TENS])
+_QTY = re.compile(
+    rf"(?<![\d.A-Za-z+−-])(\d+(?:\.\d+)?|(?<![百千万点])(?:[一二两三四五六七八九]?十[一二三四五六七八九]?|[零一二两三四五六七八九])|{_EN_NUM})"
+    r"\s*(立方米|立方|方|平方米|平方|平米|延米|米|吨|根|片|个|榀|节|孔|块|跨|层|段|㎡|㎥|"
+    r"(?:cubic |square )?met(?:er|re)s?|tonnes?|piles?|m(?:\^?[23]|[³²])?|km|kg|t|nos?)(?![A-Za-z\d³²^/])", re.I)
+_PCT = re.compile(r"(?:累计完成|完成率|累计|进度|完成|progress|completion|completed)\s*(?:为|达|至|[:：])?\s*(\d{1,3}(?:\.\d+)?)\s*[%％]", re.I)
+_UNCLEAR = re.compile(r"听不清|噪[声音]|杂音|不确定|可能|还是|或|待核|不[是到]|未完成|没完成|计划|预计|明天|次日|明日|[?？]|"
+                      r"停工|缺料|还[差剩需]|需要|未到|剩余|[一二两三四五六七八九十\d]\s*、\s*[一二两三四五六七八九十\d]|"
+                      r"\b(?:unclear|inaudible|noise|or|maybe|not|plan(?:ned)?|tomorrow|need(?:ed)?|remaining)\b", re.I)
+# 识别范围和负号前先剔除桩号，避免把 K0+000—1+200 的末段当成完成量区间。
+_CHAINAGE = re.compile(r"(?:[A-Z]{1,4}\s*)?\d{1,5}\s*\+\s*\d{3}(?:\.\d+)?", re.I)
+_NUMBER = rf"(?:[零一二两三四五六七八九十\d]|(?:{_EN_NUM})\b)"
+_LARGE_OR_RANGE = re.compile(
+    rf"{_NUMBER}\s*(?:[,，~～至到/]|(?<![a-z])[-－−–—]|\b(?:to|through|and)\b)\s*{_NUMBER}|"
+    rf"(?:负|(?<![a-z])[-－−–—]|\b(?:minus|negative)\b)\s*{_NUMBER}|"
+    r"[一二两三四五六七八九十零\d][百千万点]|(?:hundred|thousand)\b|\.\.\.|…", re.I)
+
+
+def _ambiguous(text: str) -> bool:
+    return bool(_UNCLEAR.search(text) or _LARGE_OR_RANGE.search(_CHAINAGE.sub(" ", text)))
+
+
+_UNITS = {u: symbol for symbol, names in (
+    ("m³", ("cubic meters", "cubic metres", "cubic meter", "cubic metre", "㎥")),
+    ("m²", ("square meters", "square metres", "square meter", "square metre", "平米", "㎡")),
+    ("m", ("meters", "metres", "meter", "metre")), ("t", ("tonnes", "tonne")),
+) for u in names}
+
+
+def _unit(unit: str) -> str:
+    return _UNITS.get(unit.lower(), unit)
+
+
+def _amount(raw: str) -> float:
+    raw = raw.lower().replace("两", "二")
+    if raw[0].isdigit():
+        return float(raw)
+    if "十" in raw:
+        high, low = raw.split("十")
+        return 10 * _ZH.index(high or "一") + _ZH.index(low or "零")
+    if raw in _ZH:
+        return _ZH.index(raw)
+    if raw in _EN:
+        return _EN.index(raw)
+    tens, *ones = raw.replace("-", " ").split()
+    return (_EN_TENS.index(tens) + 2) * 10 + (_EN.index(ones[0]) if ones else 0)
+
+
+def _activity(text: str, ctx: dict) -> dict | None:
+    """先找完整编码，再查作业名称。重名用全计划判断，不因窗口只剩一行就猜选。"""
+    acts = ctx.get("activities") or []
+    all_acts = (ctx.get("all_codes") or {}).values() or acts
+    folded = text.casefold()
+    codes = [a for a in all_acts if a["code"].casefold() in folded and
+             re.search(rf"(?<![A-Za-z0-9_-]){re.escape(a['code'])}(?![A-Za-z0-9_-])", text, re.I)]
+    phrase = re.sub(r"\s+", "", folded).replace("号墩", "#墩")
+    named = []
+    for a in all_acts:
+        name = re.sub(r"\s+", "", a["name"].casefold()).replace("号墩", "#墩")
+        short = name.removesuffix("施工")
+        if name and (name in phrase or (len(short) >= 3 and short in phrase)):
+            named.append(a)
+    matches = [a for a in codes if not named or a in named] if codes else named
+    if len(codes) > 1 or len(matches) != 1 or matches[0].get("is_milestone"):
+        return None
+    return next((a for a in acts if a["code"] == matches[0]["code"]), None)
+
+
+def _sentences(ctx: dict) -> list[str]:
+    source = [ctx.get("voice_text") or ""] + [q["answer"] for q in ctx.get("qa") or [] if q.get("answer")]
+    text = re.sub(r"\[\d{1,2}:\d{2}\]\s*", "", "\n".join(source))
+    return [s.strip() for s in re.split(r"[。；;\n]|\.(?=\s|$)", text) if s.strip()]
+
+
+def spoken_progress(ctx: dict) -> list[dict]:
+    """保守识别可核对的量，按句关联工点。包含歧义、多个量、缺单位时留待人工补充。"""
+    rows = []
+    for text in _sentences(ctx):
+        if _ambiguous(text):
+            continue
+        amounts = _QTY.findall(text)
+        rates = _PCT.findall(text)
+        if len(amounts) > 1 or len(rates) > 1 or not (amounts or rates):
+            continue
+        act = _activity(text, ctx)
+        if act:
+            rows.append({"activity_code": act["code"], "qty": _amount(amounts[0][0]) if amounts else None,
+                         "unit": _unit(amounts[0][1]) if amounts else "", "pct": float(rates[0]) if rates else None,
+                         "note": "", "sources": ["V"]})
+    return rows
+
+
+def check_numeric_text(content: dict, source: str, rows: list[dict], *, photo_only=False) -> None:
+    """模型摘要、图注和施工描述不能把被排除的数值写回成事实。保留可核的原文和施工描述。"""
+    quantities = {(_amount(q), _unit(u)) for q, u in _QTY.findall(source)}
+    quantities.update((r["qty"], _unit(r["unit"])) for r in rows if r["qty"] is not None)
+    rates = {r["pct"] for r in rows if r["pct"] is not None}
+    rate = re.compile(r"(\d+(?:\.\d+)?)\s*[%％]")
+    rates.update(float(x) for x in rate.findall(source))
+
+    def safe(text):
+        text = _QTY.sub(lambda m: m[0] if (_amount(m[1]), _unit(m[2])) in quantities else "数量待核", text)
+        text = rate.sub(lambda m: m[0] if float(m[1]) in rates else "完成率待核", text)
+        return re.sub(r"完成\s*\d+(?:\.\d+)?", "数量待核", text) if photo_only else text
+
+    content["summary"] = safe(content.get("summary") or "")
+    content["notes"] = safe(content.get("notes") or "")
+    for key in ("works", "issues", "tomorrow", "photo_notes"):
+        for row in content.get(key, []):
+            for k in ("desc", "caption", "measure", "process"):
+                if row.get(k):
+                    row[k] = safe(row[k])
+    if not photo_only:
+        return
+    for row in content.get("materials", []):
+        row.update(qty=None, unit="")
+    for key in ("labor", "machinery"):
+        for row in content.get(key, []):
+            if "Y" not in row.get("sources", []):
+                row["count"] = None
+
+
+# ----------------------------------------------------------------------------- 离线模拟（仅开发测试）
 _PEOPLE = re.compile(r"([一-龥]{1,4}工)\s*(\d+)\s*(?:人|名)")
 _MACH = re.compile(r"(泵车|挖机|挖掘机|吊车|汽车吊|履带吊|装载机|压路机|罐车|搅拌车|旋挖钻|振动锤|发电机)\s*(\d+)?\s*台?")
-_PCT = re.compile(r"(?:完成|累计)\s*(\d{1,3}(?:\.\d+)?)\s*%")
 
 
 def mock_draft(ctx: dict) -> dict:
@@ -161,22 +287,11 @@ def mock_draft(ctx: dict) -> dict:
     acts = ctx.get("activities") or []
     photos = [p["ref"] for p in ctx.get("photos") or []]
 
-    def match_act(text: str) -> dict | None:
-        best, score = None, 0
-        for a in acts:
-            name = a["name"]
-            common = sum(1 for ch in set(name) if ch in text and "一" <= ch <= "龥")
-            if a["code"] in text:
-                common += 10
-            if common > score:
-                best, score = a, common
-        return best if score >= 2 else None
-
-    voice = re.sub(r"\[\d{1,2}:\d{2}\]\s*", "", voice)
-    sentences = [s.strip() for s in re.split(r"[。；;\n]", voice) if s.strip()]
-    works, progress, materials, issues, tomorrow = [], [], [], [], []
+    sentences = _sentences(ctx)
+    progress = spoken_progress(ctx)
+    works, materials, issues, tomorrow = [], [], [], []
     for sent in sentences:
-        act = match_act(sent)
+        act = _activity(sent, ctx)
         code = act["code"] if act else ""
         if any(k in sent for k in ("明天", "明日", "次日")):
             tomorrow.append({"desc": sent, "activity_code": code, "sources": ["V"]})
@@ -188,13 +303,9 @@ def mock_draft(ctx: dict) -> dict:
         works.append({"part": act["wbs_path"].split(" / ")[-1] if act and act.get("wbs_path") else "",
                       "process": act["name"] if act else "", "desc": sent, "activity_code": code,
                       "sources": ["V"] + photos[:1]})
-        q = _QTY.search(sent)
-        p = _PCT.search(sent)
-        if code and (q or p):
-            progress.append({"activity_code": code, "qty": float(q.group(1)) if q else None, "unit": q.group(2) if q else "",
-                             "pct": float(p.group(1)) if p else None, "note": "", "sources": ["V"]})
-        if q and any(k in sent for k in ("混凝土", "钢筋", "砂", "碎石", "水泥")):
-            materials.append({"name": sent[:8], "qty": float(q.group(1)), "unit": q.group(2), "action": "消耗", "sources": ["V"]})
+        qs = _QTY.findall(sent)
+        if len(qs) == 1 and not _ambiguous(sent) and any(k in sent for k in ("混凝土", "钢筋", "砂", "碎石", "水泥")):
+            materials.append({"name": sent[:8], "qty": _amount(qs[0][0]), "unit": qs[0][1], "action": "消耗", "sources": ["V"]})
     labor = [{"trade": t, "count": float(n), "sources": ["V"]} for t, n in _PEOPLE.findall(voice)]
     machinery = [{"name": m, "count": float(n) if n else None, "status": "正常", "sources": ["V"]} for m, n in _MACH.findall(voice)]
     y = ctx.get("yesterday_content") or {}
@@ -203,14 +314,14 @@ def mock_draft(ctx: dict) -> dict:
     if not machinery:
         machinery = [dict(x, sources=["Y"]) for x in y.get("machinery", [])]
     if not works and photos:
-        works.append({"part": "", "process": "", "desc": "现场施工（离线模拟：未调用真实模型，照片内容未识别）",
+        works.append({"part": "", "process": "", "desc": "照片内容待核实",
                       "activity_code": "", "sources": photos})
     for a in acts:
         if a.get("is_critical") and not any(p["activity_code"] == a["code"] for p in progress):
             tomorrow.append({"desc": f"推进{a['name']}", "activity_code": a["code"], "sources": ["PLAN"]})
             break
     return {
-        "summary": (sentences[0] if sentences else "现场施工") + "（离线模拟草稿）",
+        "summary": (sentences[0] if sentences else "照片内容待核实") + "（离线模拟草稿）",
         "works": works, "progress": progress, "labor": labor, "machinery": machinery, "materials": materials,
         "issues": issues, "tomorrow": tomorrow,
         "photo_notes": [{"photo": r, "caption": "离线模拟：未识别"} for r in photos],

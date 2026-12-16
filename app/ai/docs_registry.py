@@ -16,7 +16,7 @@ import re
 from . import report_agent
 from ..services import act_names as _an
 
-PROMPT_VERSION = "gongbi-docs-v1-20261008"
+PROMPT_VERSION = "gongbi-docs-v2-20261216"
 
 ENG = frozenset({"eng_sup"})
 REPORT_GEN = frozenset({"manager", "eng_sup"})      # 与周月报 report_gen 一致（系统管理员不生成报表，RJ 10-09）
@@ -50,8 +50,8 @@ TYPES: dict[str, dict] = {
         "title": "{project} — Weekly Progress Report",
         "sections": [
             _sec("summary", "1. Executive Summary", "Summarise the main works completed this week and the overall progress status, citing the number of daily logs relied on.", max_chars=600),
-            _sec("progress", "2. Progress against Programme", "For each activity behind programme, state the variance in percentage points and the recorded cause with [L] references; if none, say activities are generally on programme.", table="progress", max_chars=700),
-            _sec("milestones", "3. Key Milestones Forecast", "Name milestones with on-time probability below 60%, their forecast dates and drivers; if none, say key milestones are forecast on time.", table="milestones", max_chars=450),
+            _sec("progress", "2. Progress against Programme", "For each activity behind programme, state the variance in percentage points and the recorded cause with [L] references. Missing progress or plan means the comparison is unknown.", table="progress", max_chars=700),
+            _sec("milestones", "3. Key Milestones Forecast", "Name milestones with on-time probability below 60%, their forecast dates and drivers. State when a forecast is unavailable.", table="milestones", max_chars=450),
             _sec("safety", "4. Health and Safety", "State hazards found, main categories, close-out status, and any open high-risk hazards with [S] references.", table="safety", max_chars=450),
             _sec("quality", "5. Quality", "State quality issues and QC reminders recorded; if none, say no quality issues were recorded this week.", max_chars=300),
             _sec("issues", "6. Issues and Mitigation Measures", "List main issues with the measures taken or proposed, one per line numbered 1., 2., with [L] references.", table="issues", max_chars=800),
@@ -70,7 +70,7 @@ TYPES: dict[str, dict] = {
             _sec("quality", "4. Quality Assurance (Sub-Clause 4.20(d))", "State quality issues and QC reminders recorded in the month.", max_chars=350),
             _sec("notices", "5. Notices and Claims (Sub-Clause 4.20(e))", "List delay events recorded in the month with their notice status as given; do not judge entitlement and do not mention amounts.", table="notices", max_chars=500),
             _sec("safety", "6. Health and Safety (Sub-Clause 4.20(f))", "State hazards found, categories, close-out status, and open high-risk hazards with [S] references.", table="safety", max_chars=450),
-            _sec("comparison", "7. Comparison of Actual and Planned Progress (Sub-Clause 4.20(g))", "State activities behind programme with variance and causes [L], milestone forecasts, and the measures being taken.", table="milestones", max_chars=800),
+            _sec("comparison", "7. Comparison of Actual and Planned Progress (Sub-Clause 4.20(g))", "State activities behind programme with variance and causes [L], milestone forecasts, and the measures being taken. Leave unsupported assessments unknown.", table="milestones", max_chars=800),
             _sec("next_plan", "8. Programme for Next Month", "State the key activities planned for next month from the programme.", table="next", max_chars=450),
         ],
     },
@@ -204,7 +204,7 @@ def _sub_text(f: dict) -> str:
 
 def _period_text(f: dict) -> str:
     L = [f"[FACTS] Project: {f['project']}; period: {f['period_start']} to {f['period_end']}",
-         f"Basis: {f['logs']['count']} confirmed daily logs; {f['photos']} site photos." + (f" Programme data date: {f['p6']['data_date']}." if f.get("p6") else "")]
+         f"Basis: {f['logs']['count']} submitted logs; {f['photos']} site photos." + (f" Programme data date: {f['p6']['data_date']}." if f.get("p6") else "")]
     L.append("Activity progress (code name: quantity this period; cumulative %; planned %; variance in percentage points):")
     for p in f["progress"]:
         qty = ", ".join(f"{q['qty']:g} {q['unit']}" for q in p["qty"]) or "no quantity"
@@ -283,7 +283,9 @@ def _rule_sub(kind: str, f: dict) -> dict:
         tag = f"[{'S' if f['area'] == 'safety' else 'Q'}{f['src_id']}]"
         fact = (f"{f['date']} 检查发现：{f['desc']}{tag}" + (f"，部位/场景：{f['scene']}" if f.get("scene") else "")
                 + (f"，见照片 {'、'.join('M' + str(i) for i in f['photos'])}" if f["photos"] else "") + "。")
-        subject = f"关于{f['area_name']}问题“{f['title'][:30]}”的整改"
+        subject = f"关于{f['area_name']}问题“{f['title']}”的整改"
+        if len(subject) > 50:
+            subject = f"关于{f['area_name']}问题{tag}的整改"
     elif f["src_type"] == "alert":
         fact = (f"[W{f['src_id']}] 作业 {f['activity_code']} {f['activity_name']}" + (f"按 {f['as_of']} 判定" if f.get("as_of") else "")
                 + f"计划完成 {_g(f.get('planned_pct'))}%，实际完成 {_g(f.get('actual_pct'))}%，"
@@ -304,19 +306,67 @@ def _behind(f):
     return [p for p in f["progress"] if p["gap"] is not None and p["gap"] < 0]
 
 
+def _incomplete(f):
+    return not f["progress"] or any(p.get("gap") is None for p in f["progress"])
+
+
+def period_checks(kind, narrative, facts):
+    """数字吻合仍不能用缺失的实绩、计划或预测推断如期。"""
+    if kind not in ("weekly_en", "monthly_en"):
+        return []
+    issues = []
+    milestones = facts.get("milestones", [])
+    missing = not milestones or any(not m.get("forecast") or not m.get("p6_date") for m in milestones)
+    late = any(m.get("forecast") and m.get("p6_date") and m["forecast"] > m["p6_date"] for m in milestones)
+    # 逐分句判断。前句谈到不确定，不能给转折后无依据的肯定句放行。
+    clauses = r"[.!?;,\n—]|\b(?:but|however|yet|nevertheless|nonetheless|although|whereas|despite|and)\b"
+    claim = (r"\b(?:on[- ](?:time|track|programme|schedule)|ahead of (?:the )?(?:programme|schedule)|"
+             r"no delays?|in line with (?:the )?(?:programme|schedule))\b(?!\s+(?:probability|likelihood|chance))")
+    for key in ("summary", "progress", "comparison", "milestones"):
+        for clause in re.split(clauses, _flat(narrative.get(key)), flags=re.I):
+            if not re.search(claim, clause, re.I):
+                continue
+            if re.search(r"\b(?:whether|cannot|unable to|not (?:confirmed|on|yet)|no evidence|unclear if)\b", clause, re.I):
+                continue
+            ms = key == "milestones" or re.search(r"\bmilestones?\b", clause, re.I)
+            if ms and (missing or late):
+                issue = "节点预测不支持如期结论"
+            elif not ms and (_incomplete(facts) or _behind(facts)):
+                issue = "进度对比不支持如期结论"
+            else:
+                continue
+            issues.append({"field": key, "number": "", "issue": issue})
+            break
+    return issues
+
+
 def _rule_period(kind: str, f: dict) -> dict:
     wk = kind == "weekly_en"
     per = "week" if wk else "month"
     s, q = f.get("safety") or {}, f.get("quality") or {}
     behind = _behind(f)
     prog = "; ".join(f"{p['code']} {p['name']} is {-p['gap']:g} percentage points behind programme (cumulative {_g(p['end_pct'])}% against {_g(p['plan_pct'])}% planned)" for p in behind[:5])
-    risky = [m for m in f.get("milestones", []) if m.get("prob_pct") is not None and m["prob_pct"] < 60]
-    ms = "; ".join(f"{m['code']} {m['name']} is forecast for {m['forecast']} against {m['p6_date']} (on-time probability {m['prob_pct']}%)" for m in risky[:4])
+    if _incomplete(f):
+        status = "Progress cannot be assessed for activities with missing actual or planned percentages."
+    else:
+        status = "No reported activity with comparable data is behind programme."
+    if behind:
+        status = "Some activities are behind programme." + (" Other comparisons are incomplete." if _incomplete(f) else "")
+    progress = prog + "." if prog else status
+    if behind and _incomplete(f):
+        progress += " Other comparisons are incomplete."
+    milestones = f.get("milestones", [])
+    known = [m for m in milestones if m.get("forecast") and m.get("p6_date")]
+    known.sort(key=lambda m: (m["forecast"] <= m["p6_date"], m["prob_pct"] if m.get("prob_pct") is not None else 101))
+    ms = " ".join(f"{m['code']} {m['name']} is forecast for {m['forecast']} against {m['p6_date']}."
+                  + (f" Probability of meeting the planned date is {m['prob_pct']}%." if m.get("prob_pct") is not None else "")
+                  for m in known[:4])
+    if not known or len(known) < len(milestones):
+        ms = (ms + " Milestone forecasts are incomplete.").strip()
     out = {
-        "summary": f"This report covers {f['period_start']} to {f['period_end']} and is based on {f['logs']['count']} confirmed daily logs and {f['photos']} site photos. "
-                   + ("Some activities are behind programme, as set out under Progress against Programme." if behind else "Activities are generally progressing on programme."),
-        "progress": (prog + ".") if prog else "Activities are generally progressing on programme.",
-        "milestones": (ms + ".") if ms else "Key milestones are forecast to be achieved on time.",
+        "summary": f"This report covers {f['period_start']} to {f['period_end']} and is based on {f['logs']['count']} submitted logs and {f['photos']} site photos. " + status,
+        "progress": progress,
+        "milestones": ms,
         "safety": f"{s.get('found', 0)} hazards were found this {per}, of which {s.get('resolved', 0)} were closed and {s.get('open', 0)} remain open."
                   + "".join(f" Open high-risk hazard [S{h['id']}]: {h['title']}." for h in s.get("open_high", [])[:3]),
         "quality": f"{q.get('issues', 0)} quality issues and {q.get('reminders', 0)} QC reminders were recorded this {per}.",
@@ -327,7 +377,7 @@ def _rule_period(kind: str, f: dict) -> dict:
                      + ". Average daily equipment: " + ("; ".join(f"{x['name']} {x['avg']:g}" for x in f.get("machinery", [])) or "not recorded") + ".",
         "notices": ("; ".join(f"{n['cat_en']} from {n['date_from']} to {n['date_to']}, notice deadline {n['deadline']}, status: {n['status_en']}" for n in (f.get("notices") or [])[:6]) + ".")
                    if f.get("notices") else "No delay events were recorded in this period.",
-        "comparison": ((prog + ". ") if prog else "Activities are generally progressing on programme. ") + ((ms + ".") if ms else "Key milestones are forecast to be achieved on time."),
+        "comparison": progress + " " + ms,
     }
     return {sec["key"]: out.get(sec["key"], "" if sec["type"] == "narrative" else []) for sec in TYPES[kind]["sections"]}
 

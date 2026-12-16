@@ -232,6 +232,24 @@ def _confirm(pm, mid, text, owner=None, due=None, idx=None, finding=None):
     return r.json()
 
 
+def test_meeting_duplicate_and_transfer_keep_one_live_owner(env):
+    _team(env)
+    pm, first, second = login("pm"), login("tech1"), login("tech2")
+    mid = pm.post("/api/cmd/minutes", json={"text": "议题一：核对吊装准备"}).json()["meeting"]["id"]
+    due = (date.today() + timedelta(days=2)).isoformat()
+    a, b = env["users"]["tech1"], env["users"]["tech2"]
+    it = _confirm(pm, mid, "补交记录", a, due, idx=0)
+    assert pm.post(f"/api/meetings/{mid}/items", json={"idx": 1, "text": "补交记录", "owner_id": a, "due_date": due}).status_code == 400
+    path = f"/api/meetings/items/{it['id']}"
+    payload = {"revision": it["revision"], "owner_id": b, "due_date": due, "reason": "本周轮换"}
+    assert first.put(path, json=payload).status_code == 403
+    changed = pm.put(path, json=payload)
+    assert changed.status_code == 200 and changed.json()["revision"] == 2
+    assert pm.put(path, json=payload).status_code == 409
+    assert first.post(path + "/done", json={"revision": 1}).status_code == 403
+    assert second.post(path + "/done", json={"revision": 2}).status_code == 200
+
+
 def test_review_numbers_come_from_table(env):
     _team(env)
     pm, eng, t1, t2 = login("pm"), login("eng"), login("tech1"), login("tech2")
@@ -250,13 +268,15 @@ def test_review_numbers_come_from_table(env):
         _confirm(pm, mid, "事项丁", None, None)["id"],
     ]
     # 责任人本人可完成；无关的人不能；撤销完成只有管理岗
-    assert t1.post(f"/api/meetings/items/{ids[0]}/done", json={}).status_code == 200
+    assert t1.post(f"/api/meetings/items/{ids[0]}/done", json={"revision": 1}).status_code == 200
     assert t1.post(f"/api/meetings/items/{ids[1]}/done", json={}).status_code == 403
-    assert t2.post(f"/api/meetings/items/{ids[2]}/done", json={}).status_code == 200
+    assert t2.post(f"/api/meetings/items/{ids[2]}/done", json={"revision": 1}).status_code == 200
     assert t2.post(f"/api/meetings/items/{ids[2]}/done", json={"done": False}).status_code == 403
-    assert eng.post(f"/api/meetings/items/{ids[2]}/done", json={"done": False}).status_code == 200
+    assert eng.post(f"/api/meetings/items/{ids[2]}/done", json={"done": False, "revision": 2}).status_code == 200
+    assert t2.post(f"/api/meetings/items/{ids[2]}/done", json={"revision": 1}).status_code == 409
+    assert t2.post(f"/api/meetings/items/{ids[2]}/done", json={}).status_code == 409
     assert login("admin").post(f"/api/meetings/items/{ids[3]}/done", json={}).status_code == 403
-    assert eng.post(f"/api/meetings/items/{ids[3]}/done", json={}).status_code == 200
+    assert eng.post(f"/api/meetings/items/{ids[3]}/done", json={"revision": 1}).status_code == 200
 
     rv = pm.get("/api/meetings/review").json()
     assert rv["meeting"]["id"] == mid and rv["is_last"] and [m["id"] for m in rv["meetings"]] == [mid, old]

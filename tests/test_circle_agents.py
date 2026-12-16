@@ -131,6 +131,36 @@ def test_relay_timeline_uses_real_records(env):
 
 # ----------------------------------------------------------------------------- 2 @工笔
 
+def test_questions_and_assignment_are_bound_to_the_visible_photo(env):
+    from app.services import findings
+    eng = _setup_site(env)
+    pm, t1 = login("pm"), login("tech1")
+    keys, ids = [], []
+    for part in [3, 13]:
+        photo = t1.post("/api/media", files={"files": ("pier.jpg", jpeg((part, 40, 80)), "image/jpeg")}, data={"scan": "0"}).json()[0]
+        n = t1.post("/api/notes", json={"text": f"{part}号墩浇筑", "media_ids": [photo["id"]]}).json()
+        keys.append(f"note:{n['id']}")
+        conn = dbmod.connect()
+        fid = findings.create(conn, env["project_id"], "quality", "quality_issue", "high", "承台试样待查",
+                              ref_type="media", ref_id=photo["id"])
+        conn.close()
+        ids.append(fid)
+        answer = eng.post("/api/circle/ask", json={"key": keys[-1], "text": "@工笔 本条部位是哪？"}).json()["answer"]
+        assert answer["agent"]["scope"] == "post"
+        assert answer["agent"]["evidence"][0]["link"]["photos"] == [photo["id"]]
+        assert answer["text"].split("：")[-1].startswith(f"{part}号墩")
+    data = {"text": "原单派发", "post_key": keys[0]}
+    assert t1.post("/api/cmd/parse", json=data).status_code == 403
+    card = pm.post("/api/cmd/parse", json=data).json()["card"]
+    assert [c["id"] for c in card["finding_candidates"]] == [ids[0]]
+    req = dict(type="assign", finding_id=ids[0], assignee_id=env["users"]["tech1"], post_key=keys[0])
+    assert pm.post("/api/cmd/execute", json=req).status_code == 400
+    req["revision"] = card["finding"]["revision"]
+    assert pm.post("/api/cmd/execute", json={**req, "post_key": keys[1]}).status_code == 400
+    assert pm.post("/api/cmd/execute", json=req).status_code == 200
+    assert pm.post("/api/cmd/execute", json=req).status_code == 400
+
+
 def test_ask_gongbi_in_comments_with_scope(env):
     eng = _setup_site(env)
     t1, sa, sb = login("tech1"), login("sa_a"), login("tech2")

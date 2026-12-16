@@ -50,15 +50,18 @@ const CM_TPL = (inDw) => `<div :class="['cm', 'small', c.agent ? 'ag-cm' : '']">
             <div class="ag-stale tiny" v-if="c.agent.stale">情况已变化，此点评已过时 <a @click="evOpen['s' + c.id] = !evOpen['s' + c.id]">{{ evOpen['s' + c.id] ? '收起原文 ▴' : '看原文 ▾' }}</a></div>
             <div :class="['pre', 'ag-txt', c.agent.stale ? 'muted ag-stale-text' : '', {open: evOpen['t' + c.id]}]" v-if="!c.agent.stale || evOpen['s' + c.id]"
               :title="evOpen['t' + c.id] ? '' : '点击看全文'" @click="evOpen['t' + c.id] = !evOpen['t' + c.id]">{{ tx(c.text) }}</div>
-            <div class="tiny muted" v-if="c.agent.qa && c.agent.scope === 'post'">分包账号：仅依据本动态可见内容回答</div>
+            <div class="tiny muted" v-if="c.agent.qa && c.agent.scope === 'post'">仅依据本动态可见内容回答</div>
             <div class="row wrap"><a class="tiny" v-if="c.agent.evidence.length" @click="evOpen[c.id] = !evOpen[c.id]">{{ c.agent.qa ? '出处' : '依据' }}（{{ c.agent.evidence.length }}）{{ evOpen[c.id] ? '▴' : '▾' }}</a>
               <a class="tiny" v-if="c.agent.mine" @click="delAns(p, c)">删除</a></div>
             <ul class="ag-ev" v-if="evOpen[c.id]"><li v-for="(e, i) in c.agent.evidence" :key="i">{{ tx(e.text) }}
-              <a v-if="e.link" @click="go(e.link.route, e.link.params)"> {{ tx(e.label) || '查看' }} →</a></li></ul></div></template>
-        <template v-else><span class="cm-av">{{ (c.name || '?').slice(0, 1) }}</span>
+              <template v-if="e.link?.route==='circle' && e.link.params.key===p.key">
+                <button type="button" class="btn sm" v-for="ph in p.photos.filter(ph=>e.link.photos.includes(ph.id))" :key="ph.id" @click="store.viewer=ph.url">查看原图 #{{ph.id}}</button>
+              </template><a v-else-if="e.link" @click="go(e.link.route, e.link.params)"> {{ tx(e.label) || '查看' }} →</a></li></ul></div></template>
+        <template v-else><span data-no-i18n class="cm-av">{{ (c.name || '?').slice(0, 1) }}</span>
           <div class="cm-b"><div class="cm-h"><b>{{ c.name }}</b><span class="cm-role">{{ c.role_name }}</span><span class="chip orange" v-if="c.featured">精选</span>
             <template v-if="c.reply_to"><span class="cm-re">回复</span><b>{{ c.reply_to.name }}</b></template></div>
           <div class="cm-t"><span class="cm-quote" v-if="c.quote">「{{ c.quote }}」</span><template v-for="(sg, i) in atParts(c.text)" :key="i"><b v-if="sg.at" class="at">{{ sg.t }}</b><template v-else>{{ sg.t }}</template></template></div>
+          <button v-if="c.photo" class="btn sm" @click="store.viewer=c.photo"><img width="54" height="42" style="object-fit:cover" :src="c.photo" alt=""><span>查看补图</span></button>
           <div class="cm-f"><span>{{ ago(c.time) }}</span>${inDw ? "" : '<a v-if="canWrite" @click="reply(p, c)">回复</a>'}
             <a v-if="social && meta.can_publish" @click="feature(p, c)">{{ c.featured ? '取消精选' : '设为精选' }}</a><a v-if="c.mine" @click="delCmt(p, c)">删除</a></div></div></template></div>`;
 
@@ -68,6 +71,7 @@ const CF_OPS = `    <div class="row post-ops"><button :class="['btn', 'ghost', '
       <button class="btn ghost sm" v-if="social && canWrite && p.kind !== 'repost'" @click="repostOpen = repostOpen === p.key ? '' : p.key"><ic n="send"></ic> 转发<template v-if="p.reposts"> {{ p.reposts }}</template></button>
       <button class="btn ghost sm" v-if="social && p.article" @click="openReader(p.key)"><ic n="book"></ic> 阅读</button>
       <button class="btn ghost sm" v-if="social && canWrite && p.author.id && !p.author.mine && !p.author.agent" @click="openDm(p.author.id, p.key)"><ic n="message"></ic> 私信</button>
+      <button class="btn ghost sm" v-if="canOrder && ['note','snap','rect','log'].includes(p.kind)" @click="postOrder(p)">原单派发</button>
       <button class="btn ghost sm" v-if="agentOn && RELAY_KINDS.includes(p.kind)" @click="toggleRelay(p)"><ic n="link"></ic> 智能体接力 {{ relayOpen[p.key] ? '▴' : '▾' }}</button>
 </div>
     <repost-box v-if="social && repostOpen === p.key" :post="p" @cancel="repostOpen = ''" @done="onReposted"></repost-box>
@@ -85,10 +89,15 @@ const CF_OPS = `    <div class="row post-ops"><button :class="['btn', 'ghost', '
         <zb-paged :items="p.comments" :size="12" :fit="false" unit="条" cls="cm-list">
           <template #default="{ item: c }">${CM_TPL(true)}</template></zb-paged></zb-drawer>
       <div class="reply-chip" v-if="cmt === p.key && replyTo && replyTo.key === p.key">回复 {{ replyTo.name }} <a @click="replyTo = null">✕</a></div>
-      <div class="row cm-in" v-if="cmt === p.key"><input class="in grow" v-model="draft" :disabled="sending" maxlength="300" :placeholder="replyTo && replyTo.key === p.key ? '回复 ' + replyTo.name : (agentOn ? ASK_HINT : '输入评论')" @keyup.enter="send(p)" ref="cin">
-        <mention-btn @pick="addAt"></mention-btn>
-        <button class="btn sm" v-if="agentOn" title="向工笔提问" @click="askMention">@工笔</button>
-        <button class="btn primary sm" :disabled="!draft.trim() || sending" @click="send(p)">{{ isAsk ? '提问' : '发送' }}</button></div>
+      <div class="row wrap cm-in" v-if="cmt === p.key"><input class="in grow" v-model="draft" style="flex-basis:100%;min-width:0" :disabled="sending" maxlength="300" :placeholder="attachment ? '照片说明' : replyTo && replyTo.key === p.key ? '回复 ' + replyTo.name : (agentOn ? ASK_HINT : '输入评论')" @keyup.enter="send(p)" ref="cin">
+        <template v-if="['note','snap'].includes(p.kind) && (!isAsk || attachment)">
+          <input type="file" hidden accept="image/*" @change="attachReply">
+          <button type="button" class="btn sm" :disabled="sending" @click="attachment ? attachReply() : $event.currentTarget.previousElementSibling.click()">{{ attachment ? '移除补图' : '补图' }}</button>
+        </template>
+        <mention-btn v-if="!sending" @pick="addAt"></mention-btn>
+        <button class="btn sm" v-if="agentOn && !attachment && !sending" title="向工笔提问" @click="askMention">@工笔</button>
+        <button class="btn primary sm" :disabled="!draft.trim() || sending || (attachment && isAsk)" @click="send(p)">{{ isAsk ? '提问' : '发送' }}</button></div>
+      <div class="row wrap small" v-if="cmt===p.key && attachment"><img :src="preview" style="max-width:72px;max-height:72px" alt=""><span class="grow">补图随原帖共享，不作计量或整改凭证</span></div>
       <div class="tiny muted ag-tip" v-if="cmt === p.key && isAsk">{{ asking ? '工笔检索记录中' : askTip }}</div></div>`;
 
 const CircleFeed = {
@@ -116,9 +125,9 @@ const CircleFeed = {
   <div class="card cf-board" v-fit="300" ref="board" @scroll.passive="onBoardScroll"><template v-for="(p, i) in posts" :key="p.key">
   <div class="cf-day" v-if="dayHead(i)" :data-day="dayText(p)">{{ dayText(p) }}</div>
   <article :class="['post', 'k-' + p.kind, p.pinned ? 'pinned' : '', {hov: wide && hover === p}]" @mouseenter="hoverPost(p)" :tabindex="wide?0:null" @focus.self="hoverPost(p)" @keyup.enter.self="showPost(p)">
-    <div class="row post-hd"><span :class="['av', p.author.agent ? 'ag' : (p.author.id ? 'click' : '')]" @click="openProfile(p.author)"><ic v-if="p.author.agent" :n="p.author.icon"></ic><template v-else>{{ p.author.name.slice(0, 1) }}</template></span>
+    <div class="row post-hd"><span data-no-i18n :class="['av', p.author.agent ? 'ag' : (p.author.id ? 'click' : '')]" @click="openProfile(p.author)"><ic v-if="p.author.agent" :n="p.author.icon"></ic><template v-else>{{ p.author.name.slice(0, 1) }}</template></span>
       <div class="grow"><div><b>{{ p.author.name }}</b> <span :class="['chip', p.author.agent ? 'ag-chip' : 'blue']">{{ p.tag }}</span> <span class="chip blue pick-chip" v-if="p.ai_pick"><ic n="bot"></ic> AI精选</span><span class="post-loc" v-if="wide && p.geo"><ic n="map-pin"></ic>{{ geoText(p.geo) }}</span></div>
-        <div class="tiny muted">{{ p.author.role_name }}<template v-if="p.author.company"> · {{ p.author.company }}</template> · {{ sourceTime(p) || ago(p.time) }}</div></div>
+        <div class="tiny muted">{{ p.author.role_name }}<template v-if="p.author.company"> · {{ p.author.company }}</template> · <span>{{ sourceTime(p) || ago(p.time) }}</span></div></div>
       <button type="button" v-if="wide" class="work-preview" :aria-pressed="hover?.key===p.key" :aria-label="'查看'+p.author.name+'的'+p.tag+'与评论'" @click="showPost(p,true)"><ic n="message"></ic>{{p.comments.length||'评论'}}</button>
       <a class="post-more" v-if="p.link" @click="go(p.link.route, p.link.params)">详情<ic n="chevron"></ic></a></div>
     <zb-clamp class="post-tx small" v-if="p.text" :lines="3" pre :title="p.author.name + ' · ' + p.tag"><template v-for="(sg, i) in atParts(postText(p))" :key="i"><b v-if="sg.at" class="at">{{ sg.t }}</b><template v-else>{{ sg.t }}</template></template></zb-clamp>
@@ -151,7 +160,7 @@ ${CF_OPS}
   <div class="row cf-more" ref="tail" v-if="d.next"><button class="btn" :disabled="busy" @click="more">{{ busy ? '加载中' : '加载更早动态' }}</button></div>
   <div class="tiny muted cf-end" v-else-if="posts.length > 5">没有更早的动态了</div></div>
   <aside class="cf-pv" v-if="wide" aria-label="动态预览"><template v-if="hover">
-    <div class="cf-pv-h"><span :class="['av', hover.author.agent ? 'ag' : '']"><ic v-if="hover.author.agent" :n="hover.author.icon"></ic><template v-else>{{ hover.author.name.slice(0, 1) }}</template></span>
+    <div class="cf-pv-h"><span data-no-i18n :class="['av', hover.author.agent ? 'ag' : '']"><ic v-if="hover.author.agent" :n="hover.author.icon"></ic><template v-else>{{ hover.author.name.slice(0, 1) }}</template></span>
       <div class="grow"><div><b>{{ hover.author.name }}</b> <span class="chip">{{ hover.tag }}</span></div>
         <div class="tiny muted">{{ hover.author.role_name }}<template v-if="hover.author.company"> · {{ hover.author.company }}</template></div><div class="tiny muted">{{ sourceTime(hover) ? "录入时间 " : "" }}{{ fmtDT(hover.time) }}</div></div></div>
     <div class="cf-pv-sec" v-if="hover.kind === 'notice'"><b>{{ hover.notice.title }}</b><div class="pre cf-pv-tx">{{ hover.notice.body }}</div></div>
@@ -170,12 +179,12 @@ ${CF_OPS}
   <reader-panel v-if="social && drawer && drawer.type === 'reader'" :post-key="drawer.key" @close="drawer = null" @changed="load(true)"></reader-panel>
   </div>`,
   data: () => ({ hubAct: false, narrowW: typeof window !== "undefined" && window.innerWidth <= 860, rv: { busy: false, sec: 0, err: "", done: "" }, d: null, err: null, posts: [], view: "", place: null, favTab: "posts", repostOpen: "", replyTo: null, drawer: null, dmUnread: 0,
-    VIEWS: [["", "全部"], ["ai", "AI精选"], ["talk", "讨论组"], ["follow", "关注"], ["mine", "我发的"], ["fav", "收藏"]], talkG: 0, talkTick: 0, busy: false, sending:false, cmt: "", draft: "", store, LEVEL_F, timer: null,
+    VIEWS: [["", "全部"], ["ai", "AI精选"], ["talk", "讨论组"], ["follow", "关注"], ["mine", "我发的"], ["fav", "收藏"]], talkG: 0, talkTick: 0, busy: false, sending:false, attachment:null, preview:"", attempt:null, cmt: "", draft: "", store, LEVEL_F, timer: null,
     meta: { can_publish: false, companies: [] }, compose: false, asking: false,
     feedSeq: 0, gone: false, filling: false, moreFailed: false,
     narrow: window.innerWidth < 861, cmtAll: "", wideScreen: window.innerWidth >= 1280, focusKey: "", hover: null, curDay: "",
     relayOpen: {}, relay: {}, evOpen: {}, readsOpen: {}, reads: {}, RELAY_KINDS: ["note", "snap", "rect", "log"],
-    ASK_HINT: "输入评论，@工笔 可提问",
+    ASK_HINT: "输入评论，@工笔 本条… 可追问原帖",
     FSTATUS: { open: "待整改", rectifying: "待复核", resolved: "已闭环", rejected: "复核未通过", dismissed: "已忽略" } }),
   computed: {
     days() {
@@ -192,6 +201,7 @@ ${CF_OPS}
     // 社交层（关注/收藏/转发/私信/划重点）默认关闭，管理员在“项目与规则”开启；点赞、评论、Agent 点评、公告不受影响
     social() { const p = store.me && store.me.project; return !!(p && p.config && p.config.social_enabled); },
     // 项目设置里隐藏“现场圈 Agent”后：不显示 Agent 点评、接力时间线、AI精选与 @工笔（动态、点赞、评论、公告照旧）
+    canOrder() { return this.canWrite && AI_INPUT.commander(); },
     agentOn() { return featOn("circle_agent"); },
     // AI精选、讨论组对所有人可见，不受社交层开关影响
     wide() { return this.wideScreen && !this.focusKey; },
@@ -235,7 +245,7 @@ ${CF_OPS}
     this.timer = setInterval(() => { if (!document.hidden && !this.cmt && this.view !== "talk" && this.posts.length <= 20) this.load(true); }, 30000);
   },
   updated() { const t = this.$refs.tail; if (t !== this.ioEl) { if (this.ioEl) this.io.unobserve(this.ioEl); this.ioEl = t; if (t) this.io.observe(t); } },
-  unmounted() { this.gone = true; this.feedSeq++; clearTimeout(this.jumpT); clearInterval(this.timer); clearInterval(this.dmTimer); window.removeEventListener("resize", this.onR); window.removeEventListener("resize", this.onHub); if (this.io) this.io.disconnect(); },
+  unmounted() { this.gone = true; this.attachReply(); this.feedSeq++; clearTimeout(this.jumpT); clearInterval(this.timer); clearInterval(this.dmTimer); window.removeEventListener("resize", this.onR); window.removeEventListener("resize", this.onHub); if (this.io) this.io.disconnect(); },
   methods: {
     go, ago, geoText, fmtDT,
     // 代录资料按原始资料时间分组。实际写入时间仍用于分页和详情。
@@ -269,7 +279,7 @@ ${CF_OPS}
     showPost(p,comment=false){
       if(!this.wide||this.sending)return;
       if(this.cmt && this.cmt!==p.key){
-        if(this.draft.trim()&&!confirm("当前评论还没发出，放弃并切换动态？"))return;
+        if(!this.discardReply())return;
         this.cmt=""; this.replyTo=null; this.draft="";
       }
       this.hover=p;
@@ -297,6 +307,7 @@ ${CF_OPS}
     agentAt(p, c) { const late = new Date(c.time) - new Date(p.time) > 86400000; return late ? "补评于 " + fmtDT(c.time).slice(5, 10) : ago(c.time); },
     tx(s) { return isSubOrg() ? actName(s, this.actMap) : s; },  // 分包岗位：作业编码换成作业名
     fromRoute(reload) {
+      this.attachReply(); this.draft="";
       const q = (store.route && store.route.params) || {};
       this.focusKey = q.key || "";
       this.replyTo = null; this.cmt = ""; this.place = null; this.hover = null;
@@ -410,10 +421,11 @@ ${CF_OPS}
       return this.view === "mine" ? "&mine=1" : this.view ? "&view=" + this.view : "";
     },
     setView(v) {
+      if (this.sending || (this.cmt && !this.discardReply())) return;
       if (this.focusKey || (store.route.params.view && store.route.params.view !== v)) return go("circle", v ? { view: v } : {});
       if (this.view !== v || this.place || (v === "talk" && this.talkG)) { this.view = v; this.place = null; this.cmt = ""; this.replyTo = null; this.talkG = 0; if (v !== "talk") this.load(); } },
     samePlace(p) { const g = p.geo; this.applyPlace({ place: g.place || "", lat: g.lat, lon: g.lon, label: geoText(g) }); },
-    applyPlace(g) { this.focusKey = ""; this.drawer = null; this.place = { place: g.place || "", lat: g.lat ?? null, lon: g.lon ?? null, label: g.label || g.place }; this.view = ""; this.load(); },
+    applyPlace(g) { if(this.sending || (this.cmt && !this.discardReply()))return; this.cmt=""; this.focusKey = ""; this.drawer = null; this.place = { place: g.place || "", lat: g.lat ?? null, lon: g.lon ?? null, label: g.label || g.place }; this.view = ""; this.load(); },
     clearPlace() { this.place = null; this.load(); },
     openProfile(a) { if (a && a.id && !a.agent) this.drawer = { type: "profile", id: a.id }; },
     openDm(id, ref) { this.drawer = { type: "dm", id: id || null, ref: ref || null }; },
@@ -423,18 +435,39 @@ ${CF_OPS}
     openReader(key) { this.drawer = { type: "reader", key }; },
     async fav(p) { try { p.fav = await POST("/api/social/fav", { key: p.key }); if (this.view === "fav" && !p.fav.me) this.posts = this.posts.filter((x) => x.key !== p.key); } catch (e) { toast(e.message, true); } },
     onReposted() { this.repostOpen = ""; this.load(true); },
-    reply(p, c) { this.cmt = p.key; this.replyTo = { key: p.key, id: c.id, name: c.name }; this.$nextTick(() => { const i = this.$refs.cin; (Array.isArray(i) ? i[0] : i)?.focus(); }); },
+    attachReply(e) {
+      if (this.preview) URL.revokeObjectURL(this.preview);
+      this.attachment = e?.target.files[0] || null;
+      this.preview = this.attachment ? URL.createObjectURL(this.attachment) : "";
+      if (e) {
+        e.target.value = "";
+        const form = e.target.closest(".cm-in");
+        this.$nextTick(()=>form?.scrollIntoView({block:"center"}));
+      }
+      this.attempt = null;
+    },
+    discardReply(close=false) {
+      const msg = close ? "放弃还没发出的评论？" : "当前评论还没发出，放弃并切换动态？";
+      if ((this.draft.trim() || this.attachment) && !confirm(store.me.user.lang==="en" ? window.zbI18n.tr(msg) : msg)) return false;
+      this.attachReply(); this.draft=""; this.replyTo=null;
+      return true;
+    },
+    reply(p, c) { if (this.sending || (this.cmt!==p.key && !this.discardReply())) return; this.cmt = p.key; this.replyTo = { key: p.key, id: c.id, name: c.name }; this.$nextTick(() => { const i = this.$refs.cin; (Array.isArray(i) ? i[0] : i)?.focus(); }); },
     addAt(name) { this.draft += (this.draft && !/\s$/.test(this.draft) ? " " : "") + "@" + name + " "; },
+    postOrder(p) {
+      if (!this.canOrder || this.sending || AI_INPUT.req) return;
+      AI_INPUT.req = { kind:"cmd", text:"原单派发", post_key:p.key, key:++AI_INPUT.seq };
+    },
     async feature(p, c) {
       try { await POST(`/api/social/comments/${c.id}/feature`, { featured: !c.featured }); c.featured = !c.featured; p.comments = [...p.comments].sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0)); }
       catch (e) { toast(e.message, true); }
     },
     atParts: (t) => window.atParts(t),
     async like(p) { try { p.likes = await POST("/api/feed/like", { key: p.key }); } catch (e) { toast(e.message, true); } },
-    openCmt(p) { if(this.sending)return; if(this.cmt===p.key && this.draft.trim()&&!confirm("放弃还没发出的评论？"))return;
+    openCmt(p) { if(this.sending)return; if(!this.discardReply(this.cmt===p.key))return;
       this.cmt = this.cmt === p.key ? "" : p.key; this.draft = ""; this.replyTo = null; if (this.cmt) this.$nextTick(() => { const i = this.$refs.cin; (Array.isArray(i) ? i[0] : i)?.focus(); }); },
     async send(p) {
-      if (this.sending || !this.draft.trim()) return;
+      if (this.sending || this.cmt!==p.key || !this.draft.trim() || (this.isAsk && this.attachment)) return;
       this.sending = true;
       try {
         if (this.isAsk) {  // @工笔：就地问答，回答作为 Agent 评论出现在本帖下，不跳页
@@ -443,7 +476,17 @@ ${CF_OPS}
           p.comments.push(r.comment, r.answer); this.draft = "";
         } else {
           const re = this.replyTo && this.replyTo.key === p.key ? this.replyTo.id : null;
-          p.comments.push(await POST("/api/feed/comments", { key: p.key, text: this.draft, reply_to: re })); this.draft = ""; this.replyTo = null;
+          const fingerprint = JSON.stringify([p.key, this.draft, re]);
+          if (this.attempt?.fingerprint !== fingerprint) this.attempt = {
+            fingerprint, id: Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-")
+          };
+          const form = new FormData();
+          form.append("key",p.key); form.append("text",this.draft); form.append("client_id",this.attempt.id);
+          if (re) form.append("reply_to",String(re));
+          if (this.attachment) form.append("photo",this.attachment);
+          const result = await POST("/api/circle/replies", form, {timeout:apiTimeout(form)});
+          if (!p.comments.some(c=>c.id===result.id)) p.comments.push(result);
+          this.attachReply(); this.draft = ""; this.replyTo = null;
         }
       } catch (e) { toast(e.message, true); } finally { this.sending = false; this.asking = false; }
     },

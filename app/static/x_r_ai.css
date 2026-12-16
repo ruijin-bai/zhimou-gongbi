@@ -289,7 +289,32 @@ details.ra-idle[open] > .ra-ag-grid { margin-top: 2px; }
 .ra-metrics .ra-mk { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .ra-metrics .ra-mk-i { padding: 6px 10px; }
 .ra-metrics .ra-mk-i b { font-size: 21px; }
-.ra-metrics .ra-mk-i span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ra-metrics .ra-mk-i span { overflow-wrap: anywhere; }
+.ra-metrics .ra-measure-note, .ra-metrics .ra-operations, .ra-source-meta {
+  display: flex; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; font-size: 13px; line-height: 1.55; color: var(--ink2);
+}
+.ra-metrics .ra-measure-note { margin: 2px 0 8px; justify-content: space-between; }
+.ra-measure-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ra-metrics .ra-operations { margin-top: 8px; }
+.ra-metrics .ra-operations b { color: var(--ink); }
+.ra-metrics .ra-sec .zb-pg-body { overflow-x: auto; }
+.ra-metrics table.ra-adp td { overflow-wrap: anywhere; }
+.ra-sources { min-width: 0; overflow-wrap: anywhere; }
+.ra-sources .ra-distribution { font-size: 13px; font-variant-numeric: tabular-nums; }
+.ra-sources .ra-distribution th, .ra-sources .ra-distribution td { padding: 6px 4px; }
+.ra-sources .ra-distribution .right, .ra-metrics .ra-adp .right { text-align: right; }
+.ra-sources .ra-lookup { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.ra-lookup select.in { width: auto; }
+.ra-lookup input.in { min-width: 0; flex: 1 1 120px; }
+.ra-source-row { padding: 10px 0; border-bottom: 1px solid var(--line2); }
+.ra-source-header { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ra-source-header button { margin-left: auto; }
+.ra-source-edit > .ra-source-header { margin: 12px 0 6px; }
+.ra-source-edit .field { margin-top: 14px; }
+.ra-source-meta { margin-top: 4px; font-variant-numeric: tabular-nums; }
+.ra-source-meta > span { min-width: 0; max-width: 100%; }
+.ra-baseline-day { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+.ra-baseline-day input.in { width: auto; }
 .ra-mk-f { display: flex; align-items: baseline; gap: 12px; margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line2); }
 .ra-mk-f .ra-bt { flex: 1; min-width: 0; font-size: 13px; color: var(--ink2); }
 .ra-mk-f .ra-idle-l { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -362,7 +387,16 @@ details.ra-defs > summary::-webkit-details-marker { display: none; }
 }
 .ra-mx.zb-card { padding-bottom: 10px; }
 .ra-mx .zb-ch { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
-@media (max-width: 640px) { .ra-adp tr.ra-rt-sub { display: none; } }   /* 手机只看各智能体合计；按来源的细分在电脑端 */
+@media (max-width: 640px) {
+  .ra-metrics .seg button, .ra-metrics .zb-ch .btn, .ra-sources :is(.btn, .in, .seg button, .zb-link) { min-height: 44px; }
+  .ra-measure-actions { flex-basis: 100%; margin: 4px 0; }
+  .ra-measure-actions .btn { flex: 1 1 auto; justify-content: center; }
+  .ra-metrics .ra-adp .right, .ra-sources .ra-distribution .right { text-align: left; }
+  .ra-sources .ra-distribution td { padding: 0; }
+  .ra-metrics .ra-adp .ra-rt-sub { padding-top: 3px; }
+  .ra-metrics .ra-adp .ra-rt-sub span { display: block; }
+  .ra-metrics .ra-mk-f details[open], .ra-metrics .ra-sec details[open] { flex-basis: 100%; }
+}
 @media (max-width: 640px) { .ra-metrics .ra-mk { gap: 6px; } .ra-metrics .ra-mk-i { padding: 4px 8px; gap: 0; } .ra-metrics .ra-mk-i b { font-size: 18px; } }
 @media (max-width: 760px) {
   .ra-mk-f details.defs, .ra-mk-f details.defs > summary, .ra-mk-f > .zb-link { min-width: 0; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
@@ -461,6 +495,15 @@ details.ra-defs > summary::-webkit-details-marker { display: none; }
 .jr-comparison caption { text-align:left; font-size:13px; font-weight:600; margin-bottom:4px; }
 .jr-comparison th,.jr-comparison td { text-align:left; border-bottom:1px solid var(--line); padding:5px 9px; white-space:normal; }
 .jr-comparison th { background:var(--brand-soft); }
+@media(max-width:650px) {
+  .jr-alternatives, .jr-alternatives caption, .jr-alternatives tbody { display:block; }
+  .jr-alternatives thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .jr-alternatives tr { display:grid; grid-template-columns:42px minmax(0,1fr); border-top:1px solid var(--line); padding:6px 0; }
+  .jr-alternatives.jr-comparison td { grid-column:2; display:block; padding:3px; font-size:13px; border:none; }
+  .jr-alternatives.jr-comparison td:first-child { grid-column:1; grid-row:1 / span 3; color:var(--brand); }
+  .jr-alternatives td:last-child > div + div { margin-top:5px; }
+  .jr-rounds.jr-comparison td:nth-child(3) { white-space:nowrap; }
+}
 .node-answer .jr-comparison { max-width: 780px; margin: 6px 0; }
 .node-answer .node-min { font-weight: 650; background: var(--brand-soft); }
 .node-answer .jr-step > div { margin-bottom: 5px; }
@@ -640,4 +683,60 @@ details.ra-defs > summary::-webkit-details-marker { display: none; }
   .al-directory input { height:40px; font-size:16px; }
   .al-directory input::placeholder { font-size:14px; }
   .ra .ra-ck { min-height:44px; cursor:pointer; }
+}
+.ops-pair { padding:0 0 14px; overflow-wrap:anywhere; }
+.ops-evidence { display:grid; grid-template-columns:1fr 1fr; border-block:1px solid var(--line); margin-bottom:10px; }
+.ops-evidence > div { padding:14px; background:var(--brand-soft); }
+.ops-evidence > div + div { border-left:1px solid var(--line); background:transparent; }
+.ops-evidence p { margin:6px 0 0; }
+.ops-evidence strong { font-variant-numeric:tabular-nums; margin-left:6px; }
+.ops-evidence .muted { margin-top:6px; }
+@media(max-width:720px){
+  .ops-evidence { grid-template-columns:minmax(0,1fr); }
+  .ops-evidence > div { padding:10px; }
+  .ops-evidence > div + div { border:0; border-top:1px solid var(--line); }
+  .ops-pair .grow { flex-basis:100%; }
+  .ops-pair button { min-height:44px; }
+}
+
+/* 借调按结论、代价、核实入口、依据的次序阅读。 */
+.ra-askp .chat .a.jr-box:has(.node-move) { scroll-margin-top:76px; }
+.move-title,.move-next { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; }
+.move-title { margin:10px 0 4px; }
+.move-title strong { font-size:17px; }
+.move-title b { font-size:14px; }
+.move-warning { color:#984005; }
+.move-choice + .move-choice { border-top:2px solid var(--line); padding-top:6px; }
+.move-route { margin:0; }
+.move-summary { margin:8px 0; border-block:1px solid var(--line); font-size:14px; font-variant-numeric:tabular-nums; }
+.move-summary > div { display:grid; grid-template-columns:5em minmax(0,1fr); padding:7px 0; }
+.move-summary > div + div { border-top:1px solid var(--line); }
+.move-summary dt { color:var(--ink2); }
+.move-summary dd { margin:0; display:flex; gap:0 14px; flex-wrap:wrap; }
+.move-summary dd > * { white-space:normal; }
+.move-next { margin:12px 0 4px; }
+.move-next span { flex:1 1 150px; }
+.move-next button, .recovery-panel .btn, .node-move-form button { min-height:38px; }
+.move-detail { color:var(--ink2); font-size:14px; }
+.move-detail p { margin:6px 0; }
+.node-answer summary,.recovery-panel summary { color:var(--link); padding:6px 0; font-size:14px; }
+.recovery-panel .jr-step { font-size:14px; }
+.recovery-panel label.f { display:block; margin-top:10px; }
+.recovery-panel .in, .node-move-form .in { scroll-margin-block:84px; }
+.node-answer :is(button,summary):focus-visible, .recovery-panel :is(button,summary):focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+@media(max-width:640px) {
+  .move-next button,.node-answer summary,.node-move-form .in,.node-move-form button,.recovery-panel .btn,.recovery-panel .in,.recovery-panel summary { min-height:44px; }
+  .node-answer summary,.recovery-panel summary { padding:10px 0; }
+  .node-answer details,.recovery-panel details { margin-top:2px; }
+  .move-summary > div { grid-template-columns:4.8em minmax(0,1fr); }
+  .move-summary > div:first-child strong { flex-basis:100%; }
+  .move-summary dd { column-gap:9px; }
+  .recovery-panel .in,.node-move-form .in { font-size:16px; }
+  .move-next { gap:8px; }
+}
+
+.recovery-panel .move-next { padding-block:8px; border-block:1px solid var(--line); }
+.recovery-panel form[tabindex="-1"] { scroll-margin-top:14px; }
+@media(max-width:640px) {
+  .work-panel.recovery-panel > .row:first-child .btn, .move-next .btn, .node-answer .move-next button.btn, .node-answer .node-move-form button.btn { min-height:44px; }
 }
